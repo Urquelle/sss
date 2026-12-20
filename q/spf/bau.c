@@ -347,8 +347,8 @@ spf_bau_übersetzen_quellen(
     for (;;)
     {
         SEM_zone_t* system = spf_sem_zone(schöpfer->pspeicher, bis_text("system"), NULL);
-        SEM_zone_t* global = spf_sem_zone(schöpfer->pspeicher, bis_text("global"), system);
         sem_system_zone_init(schöpfer->pspeicher, system);
+        SEM_zone_t* global = spf_sem_zone(schöpfer->pspeicher, bis_text("global"), system);
 
         if (klonen)
         {
@@ -402,6 +402,12 @@ spf_bau_übersetzen_quellen(
                 e->SemantikFertig(e->melden_kontext, semantik, asb);
             }
             return bau_abbruch(e, diag);
+        }
+        // Die nächste Runde baut `system`, `umgebung_plan` und `monomorph_typen_cache` neu auf;
+        // die Modul-Zwischenablage wird an Ort und Stelle geleert, damit Zeiger darauf gültig bleiben.
+        if (schöpfer->module != NULL)
+        {
+            spf_modul_speicher_init(schöpfer->pspeicher, schöpfer->module);
         }
     }
     schöpfer->stamm_asb = NULL;

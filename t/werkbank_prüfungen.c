@@ -347,8 +347,8 @@ werkbank_prüfer_statistik_prüfen(BIS_betriebssystem_t* bs)
         "Ausführen || () -> G32 { ergo Wähle(5) + Hilfe/Doppelt(2) - 2 - DREI. }\n";
     static const char programm[] =
         "#lade \"std/ersteller.sss\"\n"
-        "#lade \"std/text.sss\"\n"
-        "#lade \"std/ea.sss\"\n"
+        "#import \"std/text.sss\".\n"
+        "#import \"std/ea.sss\".\n"
         "Z || schablone { t | Textwirt. negativ | Bool. }\n"
         "Zeile || (z | *Z; format | Text; werte | ..*dyn Formatierbar)\n"
         "{\n"
@@ -633,8 +633,8 @@ werkbank_prüfer_einspeisen_prüfen(BIS_betriebssystem_t* bs)
     // 1. Generator + Ketten-Einspeisung über 2 Runden + Diagnosenamen (benannt und <generiert:N>) + 64-Runden-Grenze
     static const char skript[] =
         "#lade \"std/ersteller.sss\"\n"
-        "#lade \"std/text.sss\"\n"
-        "#lade \"std/ea.sss\"\n"
+        "#import \"std/text.sss\".\n"
+        "#import \"std/ea.sss\".\n"
         "Selbst || #import \"std/selbst.sss\".\n"
         "Z || schablone { bank | *Werkbank. runde | G32. lex_gen | Bool. dekl_gen | Bool. modus | G32. }\n"
         "B || (z | *Z; e | Ereignis) -> Antwort\n"

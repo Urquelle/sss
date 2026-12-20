@@ -1,0 +1,72 @@
+## Prüfprogramm (t/stdlib_prüfungen.c): Eigenständige Module std/diff und std/syntax (ohne GUI)
+
+Syntax || #import "std/syntax.sss".
+Diff   || #import "std/diff.sss".
+#import "std/sammlung.sss".
+#lade "std/prüf.sss"
+
+PrüfeSyntax || ()
+{
+    PrüfeWahr(Syntax/SYNTAX_ANZAHL == 10; »SYNTAX_ANZAHL«).
+    PrüfeWahr(N64(Syntax/SyntaxArt/Text) == 0 ∧ N64(Syntax/SyntaxArt/Konstante) == 9; »SyntaxArt als N64«).
+    PrüfeWahr(Syntax/SyntaxSpracheAusName(»SSS«) == /Sss; »SSS«).
+    PrüfeWahr(Syntax/SyntaxSpracheAusName(»C++«) == /C; »C++«).
+    PrüfeWahr(Syntax/SyntaxSpracheAusName(»TypeScript«) == /Js; »TS«).
+    PrüfeWahr(Syntax/SyntaxSpracheAusName(»SQL«) == /Sql; »SQL«).
+    PrüfeWahr(Syntax/SyntaxSpracheAusName(»unbekannt«) == /Keine; »unbekannt«).
+
+    toks | [64]Syntax/SyntaxToken = {}.
+    in_block | Bool = unwahr.
+    z1 | Text = »#import "std/diff.sss". ## Kommentar«.
+    n1 | N64 = Syntax/SyntaxZerlegen(/Sss; z1; &in_block; toks).
+    PrüfeWahr(n1 >= 4 ∧ ¬in_block; »SSS Zeile«).
+    PrüfeWahr(toks[0]/art == /Präprozessor; »SSS Direktive«).
+    PrüfeWahr(toks[n1 - 1]/art == /Kommentar; »SSS Kommentar«).
+
+    ## Mehrzeiliger Blockkommentar in C
+    n2 | N64 = Syntax/SyntaxZerlegen(/C; »int /* offen«; &in_block; toks).
+    PrüfeWahr(n2 >= 2 ∧ in_block; »Blockkommentar offen«).
+    PrüfeWahr(Syntax/SyntaxBlockStand(/C; »immer noch im kommentar«; in_block); »BlockStand bleibt offen«).
+    n3 | N64 = Syntax/SyntaxZerlegen(/C; »ende */ return 0;«; &in_block; toks).
+    PrüfeWahr(n3 >= 3 ∧ ¬in_block ∧ toks[0]/art == /Kommentar; »Blockkommentar geschlossen«).
+
+    ## SQL ohne Groß-/Kleinschreibung & JSON-Schlüssel
+    n4 | N64 = Syntax/SyntaxZerlegen(/Sql; »SELECT id FROM nutzer«; &in_block; toks).
+    PrüfeWahr(n4 >= 5 ∧ toks[0]/art == /Schlüsselwort; »SQL Schlüsselwort«).
+    n5 | N64 = Syntax/SyntaxZerlegen(/Json; »"name": "Ada"«; &in_block; toks).
+    PrüfeWahr(n5 >= 3 ∧ toks[0]/art == /Routine; »JSON Schlüssel«).
+}
+
+PrüfeDiff || ()
+{
+    blöcke | Liste[Diff/DiffBlock] = Liste[Diff/DiffBlock]/Neu().
+    final blöcke/Freigeben().
+
+    st0 | Diff/DiffStatistik = Diff/DiffBerechnen(»a\nb\nc«; »a\nb\nc«; &blöcke).
+    PrüfeWahr(st0/blöcke == 0 ∧ st0/hinzugefügt == 0 ∧ st0/entfernt == 0; »identisch«).
+
+    st1 | Diff/DiffStatistik = Diff/DiffBerechnen(»eins\nzwei\ndrei«; »eins\nZWEI\ndrei\nvier«; &blöcke).
+    PrüfeWahr(st1/blöcke == 2 ∧ st1/entfernt == 1 ∧ st1/hinzugefügt == 2; »Änderung + Anhang«).
+    PrüfeWahr(blöcke[0]/alt_anfang == 1 ∧ blöcke[0]/alt_anzahl == 1 ∧ blöcke[0]/neu_anfang == 1 ∧ blöcke[0]/neu_anzahl == 1; »Block 0«).
+    PrüfeWahr(blöcke[1]/alt_anfang == 3 ∧ blöcke[1]/alt_anzahl == 0 ∧ blöcke[1]/neu_anfang == 3 ∧ blöcke[1]/neu_anzahl == 1; »Block 1«).
+
+    ## Wort-Diff mit Unicode
+    sa | Liste[Diff/DiffSpanne] = Liste[Diff/DiffSpanne]/Neu().
+    sb | Liste[Diff/DiffSpanne] = Liste[Diff/DiffSpanne]/Neu().
+    final sa/Freigeben().
+    final sb/Freigeben().
+    alt_z | Text = »größe | N64 = 10.«.
+    neu_z | Text = »größe | N64 = 20.«.
+    Diff/DiffWörter(alt_z; neu_z; &sa; &sb).
+    PrüfeWahr(sa/länge == 1 ∧ sb/länge == 1; »Wort-Diff genau 1 Spanne«).
+    PrüfeGleich(alt_z/Teiltext(N64(sa[0]/anfang); N64(sa[0]/anfang + sa[0]/länge)); »10«; »Wort alt«).
+    PrüfeGleich(neu_z/Teiltext(N64(sb[0]/anfang); N64(sb[0]/anfang + sb[0]/länge)); »20«; »Wort neu«).
+}
+
+Ausführen || () -> G32
+{
+    PrüfeSyntax().
+    PrüfeDiff().
+    #ausgabe 1618
+    ergo 0.
+}

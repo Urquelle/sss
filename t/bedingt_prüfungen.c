@@ -453,8 +453,8 @@ bedingt_prüfer_seitenwirt_prüfen(SPF_schöpfer_t* schöpfer, Bedingt_Prüfer* 
     BIS_betriebssystem_t bs = bis_bs();
 
     const char* quelle =
-        "#lade \"std/speicher.sss\"\n"
-        "#lade \"std/seiten.sss\"\n"
+        "#import \"std/speicher.sss\".\n"
+        "#import \"std/seiten.sss\".\n"
         "Ausführen || () -> G32\n"
         "{\n"
         "  s | Systemspeicherwirt = { /belegt = 0 }.\n"

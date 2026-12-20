@@ -1,7 +1,7 @@
 ## Prüfprogramm (t/stdlib_prüfungen.c): std/datum (sss-9jn)
 
 #lade "std/datum.sss"
-#lade "std/text.sss"
+#import "std/text.sss".
 #lade "std/prüf.sss"
 
 Tag || (jahr | G32; monat | G32; tag | G32) -> Datum { ergo { /jahr = jahr; /monat = monat; /tag = tag }. }

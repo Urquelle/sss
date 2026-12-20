@@ -1,14 +1,14 @@
 ## Standardmodul: JSON — Lesen in einen Baum und Schreiben in jede `SchreiberQuelle` (k/stdlib.md 6)
 ##
-## Einbinden mit:  #lade "std/json.sss"
+## Einbinden mit:  #import "std/json.sss".   oder   Json || #import "std/json.sss".
 ## Andere Tiefe:   Json || #import "std/json.sss" { /JSON_TIEFE = 16 }.
 ##
 ## Lesen folgt RFC 8259: genau ein Wert, keine Kommentare, keine hängenden Kommas. Bytes in
 ## Zeichenketten werden unverändert übernommen. Die Glieder eines Objekts liegen in einer
 ## `Tabelle`: ihre Reihenfolge ist nicht die der Eingabe, und bei doppeltem Namen gilt der letzte.
 
-#lade "text.sss"
-#lade "sammlung/tabelle.sss"
+#import "std/text.sss".
+#import "std/sammlung/tabelle.sss".
 
 ##* Höchste Schachtelung von Feldern und Objekten, beim Lesen und beim Schreiben
 #parameter (JSON_TIEFE | N64 = 128).
@@ -223,12 +223,11 @@ impl JsonLeser
         summe | N32 = 0.
         für i | 0..4
         {
-            b | N8 = ego/Blick().
-            ziffer | N32 = 0.
-            wenn b >= 48 ∧ b <= 57 { ziffer = N32(b) - 48. }
-            sonst wenn b >= 65 ∧ b <= 70 { ziffer = N32(b) - 55. }
-            sonst wenn b >= 97 ∧ b <= 102 { ziffer = N32(b) - 87. }
-            sonst { ergo 0; /UngültigesFormat. }
+            ziffer | N32 = weiche HexWert(ego/Blick())
+            {
+                /Etwas(w) => N32(w).
+                /Nichts   => { ergo 0; /UngültigesFormat. }
+            }.
             summe = summe * 16 + ziffer.
             ego/stelle += 1.
         }

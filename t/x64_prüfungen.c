@@ -1361,7 +1361,7 @@ x64_prüfer_typkonstanten_parität_prüfen(SPF_schöpfer_t* schöpfer, X64_Prüf
 {
     (void)prüfer;
     const char* quelle =
-        "#lade \"std/ea.sss\"\n"
+        "#import \"std/ea.sss\".\n"
         "#lade \"std/mathe.sss\"\n"
         "#lade \"std/grafik/bild.sss\"\n"
         "#lade \"std/zeit.sss\"\n"

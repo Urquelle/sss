@@ -5,12 +5,12 @@ sidebar:
   order: 6
 ---
 
-A `Text` is a view on UTF-8 bytes and does not own them. `#lade "std/text.sss"` adds methods on
-`Text`, the owning type `Textwirt` and routines that parse numbers. Positions and lengths count
-bytes.
+A `Text` is a view on UTF-8 bytes and does not own them. `#import "std/text.sss".` (or `#lade`) adds
+methods on `Text`, the owning type `Textwirt`, ASCII case-insensitive helpers, hex helpers, UTF-8
+code-point navigation and routines that parse numbers. Positions and lengths count bytes.
 
 ```sss
-#lade "std/text.sss"
+#import "std/text.sss".
 
 Ausführen || () -> G32
 {
@@ -42,14 +42,20 @@ None of these copies: the results are parts of the original and valid as long as
 | `Teiltext(von; bis)` | the bytes `von..bis` |
 | `Finde(teil)`, `FindeRückwärts(teil)` | `Option[N64]` |
 | `Enthält`, `StartetMit`, `EndetMit` | `Bool` |
-| `EnthältOhneGroß(teil)` | `Bool`; like `Enthält`, but ASCII upper and lower case are equal (umlauts are not folded) |
+| `GleichOhneGroß(anderer)`, `EnthältOhneGroß(teil)`, `StartetMitOhneGroß(präfix)`, `EndetMitOhneGroß(suffix)` | `Bool`; ASCII case-insensitive (umlauts are not folded) |
+| `FindeOhneGroß(teil)`, `FindeRückwärtsOhneGroß(teil)` | `Option[N64]`; ASCII case-insensitive search |
 | `UnscharfeWertung(suche)` | `G32`; fuzzy match score: -1 unless all bytes of `suche` occur in this order (ASCII case ignored), 0 for an empty search, else higher is better (start, word starts, adjacent hits and a whole substring count more; gaps and long texts cost a little). Used by the command palette |
+| `ZeichenDavor(pos)`, `ZeichenDanach(pos)` | `N64`; byte offset of the previous/next UTF-8 code point boundary |
+| `ZeichenBis(pos)`, `ZeichenZahl()`, `ByteStelle(n)` | `N64`; count UTF-8 code points up to byte `pos` or in the whole text, and convert a code-point index back to a byte offset |
 | `Zuschneiden`, `ZuschneidenLinks`, `ZuschneidenRechts` | without spaces, tabs and line ends |
 | `Teile(trenner)` | iterator over the parts; `»a,,b«` gives `a`, an empty text and `b` |
 | `Zeilen()` | iterator over the lines, without `\n` or `\r\n` |
 | `Zeichen()` | iterator over the code points (`Zeichen` is `N32`); invalid bytes give U+FFFD |
 
 A method needs a variable or field in front of the `/`; a literal does not work there.
+
+Free byte/hex/UTF-8 helpers in `std/text.sss`: `KleinByte(b)`, `GroßByte(b)`, `TextPasstOhneGroß(text; anfang; muster)`,
+`IstHexZiffer(b)`, `HexWert(b) -> Option[N8]`, `FormatiereHex(puffer; wert; stellen) -> Text` and `IstUtf8Folgebyte(b)`.
 
 ## Textwirt
 

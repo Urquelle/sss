@@ -55,3 +55,29 @@ pointers or `Text`), hex-byte `#ausgabe` and `Selbst/Info` (`/Vereinigung`).
 A `schablone` field can declare a default (`x | G32 = 4.`). It applies wherever no value is given: a plain
 declaration, `{}`, omitted fields in a literal and array elements. `undefiniert` initializes nothing.
 The default has to be known at compile time (a literal or `#!`). `vereinigung` fields cannot have defaults.
+
+## Converting payload-free variants to integers
+
+A `variante` whose entries carry no payload can be converted explicitly to any integer type
+(`N8`..`N128`, `G8`..`G128`), both at runtime and in compile-time constant expressions (constants,
+fixed array lengths and `#wenn`). Payload-bearing variants and non-integer target types (`D64`,
+`Bool`) are rejected.
+
+```sss
+Ampel || variante(N8)
+{
+    Rot.
+    Gelb.
+    Grün.
+}
+
+AMPEL_ANZAHL || N64(Ampel/Grün) + 1.
+
+Ausführen || () -> G32
+{
+    namen | [AMPEL_ANZAHL]Text = { »Rot«; »Gelb«; »Grün« }.
+    a | Ampel = /Gelb.
+    #ausgabe namen[N64(a)]
+    ergo 0.
+}
+```

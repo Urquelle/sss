@@ -181,12 +181,12 @@ impl Maler für TextfeldInhalt
 
 IstFolgebyte || (b | N8) -> Bool
 {
-    ergo b >= 128 ∧ b < 192.
+    ergo IstUtf8Folgebyte(b).
 }
 
 IstTrenner || (b | N8) -> Bool
 {
-    ergo b == 32 ∨ b == 9 ∨ b == 10 ∨ b == 13.
+    ergo IstLeerraum(b).
 }
 
 KleinerN || (a | N64; b | N64) -> N64
@@ -204,43 +204,25 @@ GrößerN || (a | N64; b | N64) -> N64
 ##* Der Anfang des Zeichens vor `pos`
 ZeichenDavor || (text | Text; pos | N64) -> N64
 {
-    wenn pos == 0 { ergo 0. }
-    p | N64 = pos - 1.
-    solange p > 0 ∧ IstFolgebyte(text/daten[p]) { p -= 1. }
-    ergo p.
+    ergo text/ZeichenDavor(pos).
 }
 
 ##* Das Ende des Zeichens ab `pos`
 ZeichenDanach || (text | Text; pos | N64) -> N64
 {
-    wenn pos >= text/länge { ergo text/länge. }
-    p | N64 = pos + 1.
-    solange p < text/länge ∧ IstFolgebyte(text/daten[p]) { p += 1. }
-    ergo p.
+    ergo text/ZeichenDanach(pos).
 }
 
 ##* Wie viele Zeichen vor dem Byte `pos` stehen
 ZeichenZahl || (text | Text; pos | N64) -> N64
 {
-    n | N64 = 0.
-    für j | 0..pos
-    {
-        wenn ¬IstFolgebyte(text/daten[N64(j)]) { n += 1. }
-    }
-    ergo n.
+    ergo text/ZeichenBis(pos).
 }
 
 ##* Das Byte, vor dem das `n`-te Zeichen steht
 ByteStelle || (text | Text; n | N64) -> N64
 {
-    p | N64 = 0.
-    k | N64 = 0.
-    solange p < text/länge ∧ k < n
-    {
-        p = ZeichenDanach(text; p).
-        k += 1.
-    }
-    ergo p.
+    ergo text/ByteStelle(n).
 }
 
 ##* Der Anfang des Worts vor `pos` (Strg+Links)

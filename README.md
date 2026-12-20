@@ -64,7 +64,7 @@ SSS trennt syntaktische Rollen eindeutig — ohne mehrdeutige Mehrfachbelegung v
 
 ## Erstellen & Prüfen (C17 mit Clang)
 
-Das Projekt nutzt einen schnellen Unity-Build (`b/sss.c` für den Ersteller, `t/qs.c` für die Testsuite mit aktuell **381 Prüfungen**, strikt `-Wall -Wextra -Werror` ohne `-Wno-*`-Ausnahmen):
+Das Projekt nutzt einen schnellen Unity-Build (`b/sss.c` für den Ersteller, `t/qs.c` für die Testsuite mit aktuell **410 Prüfungen**, strikt `-Wall -Wextra -Werror` ohne `-Wno-*`-Ausnahmen):
 
 ### Windows (Clang / MSVC-SDK)
 ```bat
@@ -174,7 +174,7 @@ Alle eingebauten Zahltypen bringen passende Typkonstanten über `Typ/KONSTANTE` 
 
 ### 2. Schablonen, Vereinigungen & Varianten (`schablone`, `vereinigung`, `variante`)
 
-`schablone` definiert benannte Produkt-Typen (Structs), `vereinigung` rohe Speicherüberlagerungen ohne Kennzahl (C-`union`: alle Felder an Versatz `0`, kompatibel mit `fremd`, `--dekl`, `mit`-Einbettung, Generics, `#!`, `#ausgabe` und `Selbst/Info`), und `variante` vereint Enums und Tagged Unions mit optionalem Tag-Typ (`variante(N8)`) und expliziten Diskriminanten.
+`schablone` definiert benannte Produkt-Typen (Structs), `vereinigung` rohe Speicherüberlagerungen ohne Kennzahl (C-`union`: alle Felder an Versatz `0`, kompatibel mit `fremd`, `--dekl`, `mit`-Einbettung, Generics, `#!`, `#ausgabe` und `Selbst/Info`), und `variante` vereint Enums und Tagged Unions mit optionalem Tag-Typ (`variante(N8)`), expliziten Diskriminanten und expliziter Ganzzahl-Umwandlung für nutzdatenfreie Varianten (`N64(Status/Fehler)`, auch in Konstanten, Feldgrößen und `#wenn`).
 
 Felder einer `schablone` können wie in Jai einen Standard haben (`x | G32 = 4.`). Er gilt überall, wo ein Wert nicht angegeben wird: `a | L.`, `{}`, ausgelassene Felder im Literal und Elemente fester Felder; `undefiniert` initialisiert nicht. Der Standard muss zur Erstellungszeit feststehen (Literal oder `#!`). Die Zuweisung eines Literals ersetzt den ganzen Wert. Bei einer `vereinigung` darf ein Literal höchstens ein benanntes Feld enthalten (`{ /komma = 1,0 }`) und nullt vorher alle Restbytes.
 
@@ -975,6 +975,7 @@ Alle Kernfeatures lassen sich direkt mit dem Ersteller ausführen:
 | [`d/beispiel_stdlib_stufe1.sss`](d/beispiel_stdlib_stufe1.sss) | Standardbibliothek Stufe 1 (`std/kern.sss`, `Haldenwirt`, `MitIndex`, `Iterator`/`MitIteration`, `oder_ergo` mit `Aus`/`Option`) | `e/sss d/beispiel_stdlib_stufe1.sss` |
 | [`d/beispiel_sammlungen.sss`](d/beispiel_sammlungen.sss) | `Liste`, `Tabelle`, `Menge`, `Ring`, Sortieren und Suchen (`std/sammlung.sss`) | `e/sss d/beispiel_sammlungen.sss` |
 | [`d/beispiel_textwirt.sss`](d/beispiel_textwirt.sss) | `Textwirt`, Teilen, Zuschneiden, Ersetzen, Zahlen lesen (`std/text.sss`) | `e/sss d/beispiel_textwirt.sss` |
+| [`d/beispiel_diff_syntax.sss`](d/beispiel_diff_syntax.sss) | Eigenständige `#import`-Module `std/syntax.sss` & `std/diff.sss`, `std/text.sss`-Helfer & direkte `variante` -> Ganzzahl-Umwandlung (`N64(art)`) | `e/sss d/beispiel_diff_syntax.sss` |
 | [`d/beispiel_ergo_weiterreichen.sss`](d/beispiel_ergo_weiterreichen.sss) | `ergo F().` reicht alle Werte eines Aufrufs weiter | `e/sss d/beispiel_ergo_weiterreichen.sss` |
 | [`d/beispiel_generik_eigener_typ.sss`](d/beispiel_generik_eigener_typ.sss) | Methoden generischer Typen nennen ihren Typ in Signaturen (`-> Kiste[T]`, `-> Paar[B; A]`) | `e/sss d/beispiel_generik_eigener_typ.sss` |
 | [`d/beispiel_generik_verschachtelt.sss`](d/beispiel_generik_verschachtelt.sss) | Verschachtelte Generik hinter Zeigern (`*Stufe[Stufe[T]]`) | `e/sss d/beispiel_generik_verschachtelt.sss` |
@@ -1039,9 +1040,9 @@ Alle Kernfeatures lassen sich direkt mit dem Ersteller ausführen:
 | `q/spf/` (**SPF**) | Lexer (`lexer.c`), Pratt-Parser (`syntax.c`), Modulsystem (`modul.c`), Semantik & Generics (`semantik.c`, `semantik_generik.c`, `datentyp.c`), Comptime `#!` (`comptime.c`), aktives Ereignis-System (`ereignis.c`), Übersetzungsablauf (`bau.c`), Werkbänke (`werkbank.c`), parallele Multi-Datei-Pipeline (`parallel.c`), Language-Server-Bibliothek (`lsp.c`), Erzeuger der Syntaxdateien für Neovim/Vim und JSON (`syntaxdatei.c`) & C-Header-Erzeuger (`c_dekl.c`), typisierte SSA-IR mit Block-Parametern, Verifier & parallelen Optimierungspässen (`ir.c`, `senker.c`, `opt.c`), Backend-Schnittstelle (`backend.h`), Register-Bytecode-VM (`vm.c`), natives x86-64-AOT-Backend (`x64_kodierer.c`, `x64_regalloc.c`, `x64_objekt.c`, `x64.c`) & REPL (`repl.c`) |
 | `q/rt/` (**Laufzeit**) | Kompakte C17-Laufzeitbibliothek (`sss_rt.c`) für nativ kompilierte x86-64-Programme und exportierte C-Bibliotheken |
 | `b/sss.c` | Ausführbarer Einstiegspunkt (Unity-Build, inkl. `--backend x64`, `-o`, `-c`, `--bib`, `--dekl`, `--lsp`, `--syntax vim|json` & `--threads <N>`) |
-| `t/qs.c` | Vollständige Qualitätssicherung (306 Tests inkl. Standardbibliothek Stufe 1 & H1/H2/H3/H5, Werkbank, x86-64-Backend & VM-Parität, Nebenläufigkeit, paralleler Pipeline, JSON, LSP, SSA-Optimierung, Hook-/Ereignis-System, Fuzz-Corpus-Replay & 500 Mutationen, Unity-Build) |
+| `t/qs.c` | Vollständige Qualitätssicherung (410 Tests inkl. Standardbibliothek, `std/diff` & `std/syntax`, `std/wieland` Ausbaustufen 1–6, Werkbank, x86-64-Backend & VM-Parität, Nebenläufigkeit, paralleler Pipeline, JSON, LSP, SSA-Optimierung, Hook-/Ereignis-System, Fuzz-Corpus-Replay & 500 Mutationen, Unity-Build) |
 | `t/fuzz/` | LibFuzzer-Harness (`fuzz_pipeline.c`) & Seed-/Regression-Corpus (`t/fuzz/corpus/`) |
-| `d/std/` | Standardbibliothek (`kern.sss`, `speicher.sss`, `ea.sss`, `sammlung.sss`, `text.sss`, `datei.sss`, `pfad.sss`, `zeit.sss`, `datum.sss`, `system.sss`, `mathe.sss`, `zufall.sss`, `json.sss`, `prüf.sss`, `fenster.sss`, `grafik/` inkl. `bild.sss`, `einheit.sss`, `software.sss`, `d3d12.sss`, `hlsl.sss`, `zeichner2d.sss`, `schrift.sss`, `parallel.sss`, `atomar.sss`, `selbst.sss`, `ersteller.sss`, `ersteller_statistik.sss`, `c.sss`) |
+| `d/std/` | Standardbibliothek (`kern.sss`, `speicher.sss`, `ea.sss`, `sammlung.sss`, `text.sss`, `diff.sss`, `syntax.sss`, `datei.sss`, `pfad.sss`, `zeit.sss`, `datum.sss`, `system.sss`, `mathe.sss`, `zufall.sss`, `json.sss`, `prüf.sss`, `fenster.sss`, `grafik/` inkl. `bild.sss`, `einheit.sss`, `software.sss`, `d3d12.sss`, `hlsl.sss`, `zeichner2d.sss`, `schrift.sss`, `wieland/`, `parallel.sss`, `atomar.sss`, `selbst.sss`, `ersteller.sss`, `ersteller_statistik.sss`, `c.sss`) |
 
 ---
 

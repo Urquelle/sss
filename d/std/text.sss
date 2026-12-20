@@ -1,13 +1,13 @@
 ## Standardmodul: Text — Textwirt, Suchen, Teilen und Zahlen lesen (k/stdlib.md 4.2)
 ##
-## Einbinden mit:  #lade "std/text.sss"
+## Einbinden mit:  #import "std/text.sss".   oder   TextHilfen || #import "std/text.sss".
 ##
 ## Ein `Text` besitzt seine Bytes nicht. Alles, was Ausschnitte liefert, kopiert nicht; die
 ## Ergebnisse gelten so lange wie der Ausgangstext. Stellen und Längen zählen Bytes.
 
-#lade "sammlung/gemeinsam.sss"
-#lade "sammlung/liste.sss"
-#lade "ea.sss"
+#import "std/sammlung/gemeinsam.sss".
+#import "std/sammlung/liste.sss".
+#import "std/ea.sss".
 
 ##* Ein Unicode-Codepunkt
 Zeichen || typ = N32.
@@ -65,6 +65,62 @@ KleinByte || (b | N8) -> N8
     ergo b.
 }
 
+##* Der ASCII-Großbuchstabe zu `b` (alles andere bleibt)
+GroßByte || (b | N8) -> N8
+{
+    wenn b >= 97 ∧ b <= 122 { ergo b - 32. }
+    ergo b.
+}
+
+##* Ob `b` eine ASCII-Hexadezimalziffer (`0`–`9`, `A`–`F`, `a`–`f`) ist
+IstHexZiffer || (b | N8) -> Bool
+{
+    ergo (b >= 48 ∧ b <= 57) ∨ (b >= 65 ∧ b <= 70) ∨ (b >= 97 ∧ b <= 102).
+}
+
+##* Zahlenwert (0..15) einer ASCII-Hexadezimalziffer, sonst `/Nichts`
+HexWert || (b | N8) -> Option[N8]
+{
+    wenn b >= 48 ∧ b <= 57 { ergo /Etwas(b - 48). }
+    wenn b >= 65 ∧ b <= 70 { ergo /Etwas(b - 55). }
+    wenn b >= 97 ∧ b <= 102 { ergo /Etwas(b - 87). }
+    ergo /Nichts.
+}
+
+##* Schreibt die unteren `stellen` Hexadezimalziffern (Großbuchstaben) von `wert` ohne Allokation in `puffer`
+FormatiereHex || (puffer | []N8; wert | N64; stellen | N64) -> Text
+{
+    n | N64 = stellen.
+    wenn n > puffer/länge { n = puffer/länge. }
+    wenn n == 0 { ergo »«. }
+    hx | Text = »0123456789ABCDEF«.
+    v | N64 = wert.
+    i | N64 = n.
+    solange i > 0
+    {
+        i -= 1.
+        puffer[i] = hx/daten[v % 16].
+        v = v : 16.
+    }
+    ergo { /daten = puffer/daten; /länge = n }.
+}
+
+##* Ob `b` ein UTF-8-Folgebyte (`0x80`..`0xBF`) ist
+IstUtf8Folgebyte || (b | N8) -> Bool
+{
+    ergo b >= 128 ∧ b < 192.
+}
+
+## Passt `teil` an der Stelle `ab` ohne Beachtung von ASCII-Groß-/Kleinschreibung? Nur aufrufen, wenn er hineinpasst
+TextPasstOhneGroß || (t | Text; ab | N64; teil | Text) -> Bool
+{
+    für i | 0..teil/länge
+    {
+        wenn KleinByte(t/daten[ab + i]) != KleinByte(teil/daten[i]) { ergo unwahr. }
+    }
+    ergo wahr.
+}
+
 ##* Ob nach `b` ein Wort beginnt (Leerraum, Bindestrich, Unterstrich, Punkt, Schrägstrich, Klammer auf)
 IstWorttrenner || (b | N8) -> Bool
 {
@@ -115,23 +171,45 @@ impl Text
         }
     }
 
+    ##* Vergleicht zwei Texte ohne Beachtung von ASCII-Groß- und Kleinschreibung (Umlaute werden nicht gefaltet)
+    GleichOhneGroß || (*ego; andere | Text) -> Bool
+    {
+        ergo ego/länge == andere/länge ∧ TextPasstOhneGroß(*ego; 0; andere).
+    }
+
+    ##* Erste Stelle von `teil`, ohne auf ASCII-Groß- und Kleinschreibung zu achten (Umlaute werden nicht gefaltet)
+    FindeOhneGroß || (*ego; teil | Text) -> Option[N64]
+    {
+        wenn teil/länge > ego/länge { ergo /Nichts. }
+        für i | 0..=ego/länge - teil/länge
+        {
+            wenn TextPasstOhneGroß(*ego; i; teil) { ergo /Etwas(i). }
+        }
+        ergo /Nichts.
+    }
+
+    ##* Letzte Stelle von `teil`, ohne auf ASCII-Groß- und Kleinschreibung zu achten (Umlaute werden nicht gefaltet)
+    FindeRückwärtsOhneGroß || (*ego; teil | Text) -> Option[N64]
+    {
+        wenn teil/länge > ego/länge { ergo /Nichts. }
+        i | N64 = ego/länge - teil/länge.
+        solange wahr
+        {
+            wenn TextPasstOhneGroß(*ego; i; teil) { ergo /Etwas(i). }
+            wenn i == 0 { ergo /Nichts. }
+            i -= 1.
+        }
+        ergo /Nichts.
+    }
+
     ##* Ob `teil` vorkommt, ohne auf ASCII-Groß- und Kleinschreibung zu achten (Umlaute werden nicht gefaltet)
     EnthältOhneGroß || (*ego; teil | Text) -> Bool
     {
-        wenn teil/länge == 0 { ergo wahr. }
-        wenn teil/länge > ego/länge { ergo unwahr. }
-        heu | []N8 = { /daten = ego/daten; /länge = ego/länge }.
-        nadel | []N8 = { /daten = teil/daten; /länge = teil/länge }.
-        für a | 0..=ego/länge - teil/länge
+        weiche ego/FindeOhneGroß(teil)
         {
-            gleich | Bool = wahr.
-            für b | 0..teil/länge
-            {
-                wenn KleinByte(heu[a + b]) != KleinByte(nadel[b]) { gleich = unwahr. raus. }
-            }
-            wenn gleich { ergo wahr. }
+            /Etwas(*) => { ergo wahr. }
+            /Nichts   => { ergo unwahr. }
         }
-        ergo unwahr.
     }
 
     StartetMit || (*ego; anfang | Text) -> Bool
@@ -139,9 +217,19 @@ impl Text
         ergo anfang/länge <= ego/länge ∧ TextPasst(*ego; 0; anfang).
     }
 
+    StartetMitOhneGroß || (*ego; anfang | Text) -> Bool
+    {
+        ergo anfang/länge <= ego/länge ∧ TextPasstOhneGroß(*ego; 0; anfang).
+    }
+
     EndetMit || (*ego; ende | Text) -> Bool
     {
         ergo ende/länge <= ego/länge ∧ TextPasst(*ego; ego/länge - ende/länge; ende).
+    }
+
+    EndetMitOhneGroß || (*ego; ende | Text) -> Bool
+    {
+        ergo ende/länge <= ego/länge ∧ TextPasstOhneGroß(*ego; ego/länge - ende/länge; ende).
     }
 
     ##* Unscharfe Suche: Wie gut passt `suche` zu diesem Text? Alle Bytes der Suche müssen in dieser Reihenfolge vorkommen
@@ -227,6 +315,58 @@ impl Text
     {
         wenn trenner/länge == 0 { StdKern/Panik(»Teile: der Trenner ist leer«). }
         ergo { /text = *ego; /trenner = trenner; /stelle = 0; /fertig = unwahr }.
+    }
+
+    ##* Byte-Stelle am Anfang des UTF-8-Zeichens vor `pos`
+    ZeichenDavor || (*ego; pos | N64) -> N64
+    {
+        p | N64 = pos.
+        wenn p > ego/länge { p = ego/länge. }
+        wenn p == 0 { ergo 0. }
+        p -= 1.
+        solange p > 0 ∧ IstUtf8Folgebyte(ego/daten[p]) { p -= 1. }
+        ergo p.
+    }
+
+    ##* Byte-Stelle direkt nach dem UTF-8-Zeichen ab `pos`
+    ZeichenDanach || (*ego; pos | N64) -> N64
+    {
+        wenn pos >= ego/länge { ergo ego/länge. }
+        p | N64 = pos + 1.
+        solange p < ego/länge ∧ IstUtf8Folgebyte(ego/daten[p]) { p += 1. }
+        ergo p.
+    }
+
+    ##* Zahl der UTF-8-Zeichen vor Byte-Stelle `pos`
+    ZeichenBis || (*ego; pos | N64) -> N64
+    {
+        bis | N64 = pos.
+        wenn bis > ego/länge { bis = ego/länge. }
+        n | N64 = 0.
+        für j | 0..bis
+        {
+            wenn ¬IstUtf8Folgebyte(ego/daten[j]) { n += 1. }
+        }
+        ergo n.
+    }
+
+    ##* Zahl aller UTF-8-Zeichen dieses Textes
+    ZeichenZahl || (*ego) -> N64
+    {
+        ergo ego/ZeichenBis(ego/länge).
+    }
+
+    ##* Byte-Stelle vor dem `n`-ten UTF-8-Zeichen (0-basiert)
+    ByteStelle || (*ego; n | N64) -> N64
+    {
+        p | N64 = 0.
+        k | N64 = 0.
+        solange p < ego/länge ∧ k < n
+        {
+            p = ego/ZeichenDanach(p).
+            k += 1.
+        }
+        ergo p.
     }
 }
 

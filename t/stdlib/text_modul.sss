@@ -1,7 +1,7 @@
 ## Prüfprogramm (t/stdlib_prüfungen.c): std/text (sss-ng5.6)
 
-#lade "std/text.sss"
-#lade "std/sammlung.sss"
+#import "std/text.sss".
+#import "std/sammlung.sss".
 
 Stelle || (o | Option[N64]) -> G64
 {
@@ -29,6 +29,57 @@ SuchenPrüfen || ()
     gross2 |= z/EnthältOhneGroß(»HALLO sch«).
     nein |= z/EnthältOhneGroß(»WELTEN«).
     annahme(z/EnthältOhneGroß(»wELT«) ∧ z/EnthältOhneGroß(»«) ∧ gross2 ∧ ¬nein ∧ ¬gross).
+
+    ## GleichOhneGroß, FindeOhneGroß, FindeRückwärtsOhneGroß, StartetMitOhneGroß, EndetMitOhneGroß
+    annahme(KleinByte(65) == 97 ∧ KleinByte(90) == 122 ∧ KleinByte(97) == 97).
+    annahme(GroßByte(97) == 65 ∧ GroßByte(122) == 90 ∧ GroßByte(65) == 65).
+    g1 |= z/GleichOhneGroß(»HALLO schöne WELT«).
+    g2 |= z/GleichOhneGroß(»hallo schöne welt«).
+    g3 |= z/GleichOhneGroß(»HALLO SCHÖNE WELT«).
+    g4 |= z/GleichOhneGroß(»Hallo«).
+    annahme(g1 ∧ g2 ∧ ¬g3 ∧ ¬g4).
+    s_ok |= z/StartetMitOhneGroß(»hAlLo«).
+    s_no |= z/StartetMitOhneGroß(»Welt«).
+    e_ok |= z/EndetMitOhneGroß(»wElT«).
+    e_no |= z/EndetMitOhneGroß(»Hallo«).
+    annahme(s_ok ∧ ¬s_no ∧ e_ok ∧ ¬e_no).
+    fo1 | Option[N64] = z/FindeOhneGroß(»wElT«).
+    fo2 | Option[N64] = z/FindeOhneGroß(»xyz«).
+    annahme(Stelle(fo1) == 14 ∧ Stelle(fo2) == -1).
+    ab | Text = »abABab«.
+    fr1 | Option[N64] = ab/FindeRückwärtsOhneGroß(»AB«).
+    fr2 | Option[N64] = ab/FindeRückwärtsOhneGroß(»cd«).
+    annahme(Stelle(fr1) == 4 ∧ Stelle(fr2) == -1).
+
+    ## Hex-Helfer
+    annahme(IstHexZiffer(48) ∧ IstHexZiffer(57) ∧ IstHexZiffer(65) ∧ IstHexZiffer(70) ∧ IstHexZiffer(97) ∧ IstHexZiffer(102)).
+    annahme(¬IstHexZiffer(47) ∧ ¬IstHexZiffer(71) ∧ ¬IstHexZiffer(103)).
+    weiche HexWert(48)  { /Etwas(v) => { annahme(v == 0). }  /Nichts => { annahme(unwahr). } }
+    weiche HexWert(70)  { /Etwas(v) => { annahme(v == 15). } /Nichts => { annahme(unwahr). } }
+    weiche HexWert(97)  { /Etwas(v) => { annahme(v == 10). } /Nichts => { annahme(unwahr). } }
+    weiche HexWert(120) { /Etwas(*) => { annahme(unwahr). }  /Nichts => {} }
+    hbuf | [8]N8 = {}.
+    ht1 |= FormatiereHex(hbuf; 48879; 4).
+    annahme(ht1 == »BEEF«).
+    ht2 |= FormatiereHex(hbuf; 10; 2).
+    annahme(ht2 == »0A«).
+    ht3 |= FormatiereHex(hbuf; 255; 0).
+    annahme(ht3 == »«).
+
+    ## UTF-8 Byte-Navigation
+    u | Text = »aä😀b«.
+    uz |= u/ZeichenZahl().
+    ub |= u/ZeichenBis(7).
+    ud0 |= u/ZeichenDanach(0).
+    ud1 |= u/ZeichenDanach(1).
+    ud3 |= u/ZeichenDanach(3).
+    uv7 |= u/ZeichenDavor(7).
+    uv3 |= u/ZeichenDavor(3).
+    uv0 |= u/ZeichenDavor(0).
+    bs2 |= u/ByteStelle(2).
+    bs4 |= u/ByteStelle(4).
+    annahme(uz == 4 ∧ ub == 3 ∧ ud0 == 1 ∧ ud1 == 3 ∧ ud3 == 7 ∧ uv7 == 3 ∧ uv3 == 1 ∧ uv0 == 0 ∧ bs2 == 3 ∧ bs4 == 8).
+
     teil | Text = z/Teiltext(6; 13).
     annahme(teil == »schöne«).
     ## unscharfe Suche: Anfang und Wortanfänge zählen, fehlende Zeichen schließen aus, leere Suche ist 0

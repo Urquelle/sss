@@ -8,7 +8,7 @@
 
 ## 1. Leitprinzipien & Konventionen
 
-1. **Explizite Module ohne Prelude:** Alle Standardmodule liegen unter `d/std/` und werden explizit per `#import` oder `#lade` eingebunden. Flache Kernmodule (`std/kern.sss`, `std/speicher.sss`, `std/text.sss`, …) werden für größere Domänen durch Unterordner (`std/sammlung/...`, `std/grafik/...`) ergänzt.
+1. **Explizite Module ohne Prelude:** Alle Standardmodule liegen unter `d/std/` und werden explizit per `#import` (bevorzugt, als Modul mit eigener Übersetzungseinheit; die Kernmodule `kern`, `speicher`, `seiten`, `ea`, `sammlung/*`, `text`, `json`, `diff` und `syntax` importieren einander durchgehend per `#import "std/..."`) oder `#lade` eingebunden. Flache Kernmodule (`std/kern.sss`, `std/speicher.sss`, `std/text.sss`, …) werden für größere Domänen durch Unterordner (`std/sammlung/...`, `std/grafik/...`) ergänzt.
 2. **Echte deutsche Zusammenschreibung (keine Binnen-Majuskeln bei zusammengesetzten Substantiven):**
    - Richtig: `Prüfwirt`, `Pufferwirt`, `Arenawirt`, `Systemspeicherwirt`, `Haldenwirt`, `Textwirt`, `Grafikeinheit`, `Softwaregrafikeinheit`, `Befehlsliste`, `Zeichendurchgang`, `Oberflächenkennung`, `Pufferkennung`.
    - Begriffe: **Sammlung** (statt Container), **Textwirt** (besitzender dynamischer UTF-8-Text), **Grafikeinheit** (GPU-Schnittstelle).
@@ -100,7 +100,7 @@ Alle dynamischen Sammlungen nutzen verzögert gebundene `Option[*dyn Speicherwir
 ### 4.2 `std/text.sss`
 
 - **`Textwirt`:** Einziger besitzender dynamischer UTF-8-Texttyp (verzögert gebundener `Speicherwirt`, hält abschließendes Nullbyte bereit, erfüllt `SchreiberQuelle`, `Formatierbar`, `Gleich`, `Ordnung`, `MitStreuung`, `MitFreigabe`, `MitKlon`). Methoden: `AlsText() -> Text`, `AnhängenText`/`VersucheAnhängenText`, `AnhängenZeichen`/`VersucheAnhängenZeichen`, `Leeren`, `FormatiereIn(...)`.
-- **Allokationsfreie Operationen auf `Text`:** `Zeichen || typ = N32.` (Unicode-Codepoint) sowie die Methoden `t/Zeichen()`, `t/Zeilen()`, `t/Teile(trenner)` (Iteratoren), `t/Zuschneiden`/`ZuschneidenLinks`/`ZuschneidenRechts`, `t/Enthält`, `t/EnthältOhneGroß` (ASCII ohne Groß-/Kleinschreibung; dazu die freie Routine `KleinByte`), `t/StartetMit`, `t/EndetMit`, `t/Finde`, `t/FindeRückwärts`, `t/Teiltext`, `t/UnscharfeWertung(suche)` (unscharfe Suche: -1 ohne Treffer, sonst eine Wertung; für Befehlspaletten, dazu die freie Routine `IstWorttrenner`). Methoden statt freier Routinen: so stößt `Zeichen` nicht mit dem Typ und `Finde` nicht mit der Sichten-Suche zusammen.
+- **Allokationsfreie Operationen auf `Text`:** `Zeichen || typ = N32.` (Unicode-Codepoint) sowie die Methoden `t/Zeichen()`, `t/Zeilen()`, `t/Teile(trenner)` (Iteratoren), `t/Zuschneiden`/`ZuschneidenLinks`/`ZuschneidenRechts`, `t/Enthält`, `t/StartetMit`, `t/EndetMit`, `t/Finde`, `t/FindeRückwärts`, `t/Teiltext`, ASCII-fallunabhängige Gegenstücke `t/GleichOhneGroß`, `t/EnthältOhneGroß`, `t/StartetMitOhneGroß`, `t/EndetMitOhneGroß`, `t/FindeOhneGroß`, `t/FindeRückwärtsOhneGroß` (dazu freie Routinen `KleinByte`, `GroßByte`, `TextPasstOhneGroß`), UTF-8-Navigation (`IstUtf8Folgebyte`, `t/ZeichenDavor(pos)`, `t/ZeichenDanach(pos)`, `t/ZeichenBis(pos)`, `t/ZeichenZahl()`, `t/ByteStelle(n)`), Hex-Helfer (`IstHexZiffer`, `HexWert`, `FormatiereHex`) und `t/UnscharfeWertung(suche)` (unscharfe Suche: -1 ohne Treffer, sonst eine Wertung; für Befehlspaletten, dazu die freie Routine `IstWorttrenner`). Methoden statt freier Routinen: so stößt `Zeichen` nicht mit dem Typ und `Finde` nicht mit der Sichten-Suche zusammen.
 - **Erzeugende Operationen (liefern `Textwirt` bzw. schreiben in `*Textwirt`):** `Ersetze`, `Verbinde`, `FormatiereText`, `FormatiereTemp` (nutzt `umgebung/temp_speicherwirt`).
 - **Zahl-Parsing:** `LeseG64`, `LeseN64`, `LeseD64`, `LeseBool` -> `(wert; fehler | Fehler)`.
 
@@ -131,6 +131,8 @@ Alle dynamischen Sammlungen nutzen verzögert gebundene `Option[*dyn Speicherwir
 - **`std/mathe.sss`:** Skalarfunktionen (`Wurzel`, `Sin`, `Kos`, `Tan`, `Asin`, `Akos`, `Atan`, `Atan2`, `Potenz`, `Exp`, `Log`, `Log2`, `Log10`, `Abs`, `Boden`, `Decke`, `Runde`, `Mische`/`Lerp`), Konstanten (`PI`, `TAU`, `E`), Grafik-Mathematik auf `D32`: `Vek2`, `Vek3`, `Vek4`, `Mat4` (Spaltenmatrix `[16]D32`), `Quat` — erfüllen `Addierbar`/`Subtrahierbar`/`Multiplizierbar`/`Gleich`; **rechtshändiges Koordinatensystem mit Tiefe `0..1`** (plus optionale linkshändige Perspektiv-Hilfe).
 - **`std/zufall.sss`:** Deterministischer PRNG `Zufall` (PCG64 / Xoshiro256++), `AusSaat(saat | N64)`, `NächsteN64`, `BereichG64`, `BereichD64`, `Mischen([]T)`.
 - **`std/json.sss`:** UTF-8 JSON-Parser & -Schreiber (`JsonWert`-Variante auf `Liste`/`Tabelle`/`Textwirt`, plus Streaming-Schreiber über `SchreiberQuelle`).
+- **`std/diff.sss`:** Eigenständiger, GUI-freier Zeilen- und Wort-Diff nach Myers O(ND) mit Schrittbudget und Leerzeilen-Verschiebung (`DiffBlock`, `DiffSpanne`, `DiffStatistik`, `DiffBerechnen`, `DiffWörter`).
+- **`std/syntax.sss`:** Eigenständiger, GUI-freier Syntax-Tokenizer (`SyntaxArt`, `SYNTAX_ANZAHL`, `SyntaxToken`, `SyntaxSprache`, `SyntaxSpracheAusName`, `SyntaxZerlegen`, `SyntaxBlockStand`) für SSS, C/C++, JavaScript/TypeScript, Python, Rust, Go, Shell, SQL, JSON und Klartext.
 - **`std/prüf.sss`:** Schlanke Test-Helfer (`PrüfeGleich`, `PrüfeWahr`, `PrüfeFehler`, …).
 
 ---

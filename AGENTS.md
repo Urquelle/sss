@@ -82,7 +82,7 @@ eine diagnose zurückgeben können ohne abzustürzen, da der compiler auch als l
 halte die README.md immer aktuell mit der aktuellen implementierung und beispielen
 
 ## abschluss einer umsetzung
-nach jeder abgeschlossenen umsetzung (wenn alle tests unter `s\c.bat` und `s\c.bat asan` grün sind):
+nach jeder abgeschlossenen umsetzung:
 - lege ein ausführbares beispielprogramm in `d/` für die neue funktionalität an und prüfe es mit `e\sss.exe`
 - aktualisiere `CHANGELOG.md` (neuer SemVer-Abschnitt `## [<version>] - YYYY-MM-DD`, z. B. Minor-Erhöhung `0.x.0` bei neuer funktionalität, Patch-Erhöhung `0.x.y` bei fehlerbehebung)
 - erstelle einen commit in `jj` (`jj commit -m "..."`) mit detaillierter beschreibung der umsetzung, der geänderten bereiche und der testergebnisse und aktualisiere das `master`-bookmark (`jj bookmark set master -r @-`)
@@ -92,20 +92,6 @@ nach jeder abgeschlossenen umsetzung (wenn alle tests unter `s\c.bat` und `s\c.b
 alle erstellfunktionen geben einen zeiger zurück, kein speicher-id. die arena-allokation
 garantiert gültigkeit des zeigers solange die arena existiert. zeiger werden direkt als
 parameter an funktionen übergeben. bei `Zurücksetzen` werden alle zeiger ungültig.
-
-## Agent skills
-
-### Issue tracker
-
-Local markdown files under `.scratch/`. See `docs/agents/issue-tracker.md`.
-
-### Triage labels
-
-Default canonical labels (needs-triage, needs-info, ready-for-agent, ready-for-human, wontfix). See `docs/agents/triage-labels.md`.
-
-### Domain docs
-
-Single-context: one `CONTEXT.md` + `docs/adr/` at repo root. See `docs/agents/domain.md`.
 
 <!-- BEGIN BEADS INTEGRATION v:1 profile:minimal hash:1105d646 -->
 ## Beads Issue Tracker

@@ -407,6 +407,105 @@ bed_namen_sammeln(BED_t* b, BED_namen_t* namen, const SPF_syntax_t* datei, g32 a
     }
 }
 
+// In einer `variante`-Deklaration sind die Namen der Einträge selbst (`Fläche.`, `Fehler = 1.`)
+// eigene Deklarationen und keine Verweise auf gleichnamige Symbole der Dateiebene.
+static void
+bed_variante_namen_sammeln(BED_t* b, BED_namen_t* namen, const SPF_syntax_t* datei, g32 anfang, g32 ende)
+{
+    g32 anzahl = bis_feld_anzahl(datei->glieder);
+    g32 i = anfang;
+    // Kopf bis `{`: z. B. `|| variante(N8)` oder Generik-Schranken
+    while (i < ende && i < anzahl && bed_glied(datei, i)->art != SPF_GLIED_GKLAMMER_AUF)
+    {
+        SPF_glied_t* g = bed_glied(datei, i);
+        if (g->art == SPF_GLIED_BEZEICHNER && (i == 0 || bed_glied(datei, i - 1)->art != SPF_GLIED_PISA)
+            && !bed_ist_eingebauter_typ(b, g->text))
+        {
+            bed_name_merken(b, namen, g->text, false, false);
+        }
+        ++i;
+    }
+    if (i >= ende || i >= anzahl)
+    {
+        return;
+    }
+
+    w32 ist_eintrag_block[64] = {0};
+    g32 tiefe = 1;
+    g32 klammer = 0;
+    ist_eintrag_block[1] = true;
+    w32 erwartet_eintrag = true;
+    w32 in_wenn_kopf = false;
+    ++i; // hinter öffnende `{`
+
+    for (; i < ende && i < anzahl && tiefe > 0; ++i)
+    {
+        SPF_glied_t* g = bed_glied(datei, i);
+        if (g->art == SPF_GLIED_RKLAMMER_AUF || g->art == SPF_GLIED_EKLAMMER_AUF)
+        {
+            ++klammer;
+            continue;
+        }
+        if (g->art == SPF_GLIED_RKLAMMER_ZU || g->art == SPF_GLIED_EKLAMMER_ZU)
+        {
+            if (klammer > 0) --klammer;
+            continue;
+        }
+        if (g->art == SPF_GLIED_GKLAMMER_AUF)
+        {
+            w32 einträge_hier = in_wenn_kopf || (erwartet_eintrag && tiefe < 64 && ist_eintrag_block[tiefe]);
+            ++tiefe;
+            if (tiefe < 64) ist_eintrag_block[tiefe] = einträge_hier;
+            in_wenn_kopf = false;
+            erwartet_eintrag = einträge_hier;
+            continue;
+        }
+        if (g->art == SPF_GLIED_GKLAMMER_ZU)
+        {
+            --tiefe;
+            erwartet_eintrag = (tiefe > 0 && tiefe < 64 && ist_eintrag_block[tiefe]);
+            continue;
+        }
+        if (g->art == SPF_GLIED_PUNKT && klammer == 0 && tiefe < 64 && ist_eintrag_block[tiefe])
+        {
+            erwartet_eintrag = true;
+            continue;
+        }
+        if (g->art == SPF_GLIED_RAUTE && i + 1 < ende && i + 1 < anzahl)
+        {
+            SPF_glied_t* dir = bed_glied(datei, i + 1);
+            if (dir->art == SPF_GLIED_BEZEICHNER && bis_text_ist_gleich(dir->text, bis_text(SCHLÜSSELWORT_WENN)))
+            {
+                in_wenn_kopf = true;
+                erwartet_eintrag = false;
+                ++i;
+                continue;
+            }
+            if (dir->art == SPF_GLIED_BEZEICHNER && bis_text_ist_gleich(dir->text, bis_text(SCHLÜSSELWORT_MARKE)))
+            {
+                i += 2; // `#`, `marke` und Markenname übergehen
+                continue;
+            }
+        }
+        if (g->art == SPF_GLIED_BEZEICHNER)
+        {
+            if (erwartet_eintrag && !in_wenn_kopf)
+            {
+                if (bis_text_ist_gleich(g->text, bis_text(SCHLÜSSELWORT_SONST)))
+                {
+                    continue;
+                }
+                erwartet_eintrag = false;
+                continue;
+            }
+            if ((i == 0 || bed_glied(datei, i - 1)->art != SPF_GLIED_PISA) && !bed_ist_eingebauter_typ(b, g->text))
+            {
+                bed_name_merken(b, namen, g->text, false, false);
+            }
+        }
+    }
+}
+
 // Wird `name` zwischen `anfang` und `ende` als Variable oder Parameter eingeführt (`name |` oder `a, name |`)?
 static w32
 bed_ist_lokale_variable(const SPF_syntax_t* datei, g32 anfang, g32 ende, BIS_text_t name)
@@ -769,9 +868,13 @@ bed_element_aufnehmen(BED_t* b, BED_abschluss_t* a, SYN_knoten_t* knoten)
         return BED_OK;
     }
     // Der eigene Name eines Typs holte sonst dessen `impl` dazu, auch wenn nur `TypGröße(Name)` fragt
+    if (dekl != NULL && dekl->art == AST_KNOTEN_DEKLARATION_VARIANTE)
+    {
+        bed_variante_namen_sammeln(b, &a->namen, knoten->herkunft, knoten->glied_anfang + 1, knoten->glied_ende);
+        return BED_OK;
+    }
     w32 ist_typ = dekl != NULL && (dekl->art == AST_KNOTEN_DEKLARATION_TYP_ALIAS
-        || dekl->art == AST_KNOTEN_DEKLARATION_SCHABLONE || dekl->art == AST_KNOTEN_DEKLARATION_VEREINIGUNG
-        || dekl->art == AST_KNOTEN_DEKLARATION_VARIANTE);
+        || dekl->art == AST_KNOTEN_DEKLARATION_SCHABLONE || dekl->art == AST_KNOTEN_DEKLARATION_VEREINIGUNG);
     bed_namen_sammeln(
         b, &a->namen, knoten->herkunft, knoten->glied_anfang + (ist_typ ? 1 : 0), knoten->glied_ende, false);
     return BED_OK;

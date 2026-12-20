@@ -902,19 +902,7 @@ ProtokollStufe || variante(N8)
     Fehler.
 }
 
-PROTOKOLL_STUFEN || 5.
-
-ProtokollStufeNr || (s | ProtokollStufe) -> N64
-{
-    ergo weiche s
-    {
-        /Spur    => 0.
-        /Debug   => 1.
-        /Info    => 2.
-        /Warnung => 3.
-        /Fehler  => 4.
-    }.
-}
+PROTOKOLL_STUFEN || N64(ProtokollStufe/Fehler) + 1.
 
 ProtokollStufeTag || (s | ProtokollStufe) -> Text
 {
@@ -963,7 +951,7 @@ impl ProtokollPuffer
     {
         wenn ego/anzahl == 0 { ergo. }
         o | ProtokollZeile = ego/zeilen[N64(ego/erste)].
-        sn | N64 = ProtokollStufeNr(o/stufe).
+        sn | N64 = N64(o/stufe).
         wenn ego/stufen_anzahl[sn] > 0 { ego/stufen_anzahl[sn] -= 1. }
         ego/erste = (ego/erste + 1) % N32(ego/zeilen/länge).
         ego/anzahl -= 1.
@@ -1004,7 +992,7 @@ impl ProtokollPuffer
         ego/zeilen[N64(idx)] = { /versatz = start; /länge = n; /zeit = zeit; /stufe = stufe }.
         ego/anzahl += 1.
         ego/gesamt += 1.
-        ego/stufen_anzahl[ProtokollStufeNr(stufe)] += 1.
+        ego/stufen_anzahl[N64(stufe)] += 1.
     }
 
     Leeren || (*ego)
@@ -1081,22 +1069,6 @@ ProtokollFreigeben || (z | *ProtokollZustand)
     z/zeilen/Freigeben().
 }
 
-ProtokollFindeOhneFall || (text | Text; q | Text) -> G64
-{
-    wenn q/länge == 0 { ergo 0. }
-    wenn q/länge > text/länge { ergo -1. }
-    für i | 0..=(text/länge - q/länge)
-    {
-        passt | Bool = wahr.
-        für k | 0..q/länge
-        {
-            wenn AsciiKlein(text/daten[i + k]) != AsciiKlein(q/daten[k]) { passt = unwahr. raus. }
-        }
-        wenn passt { ergo G64(i). }
-    }
-    ergo -1.
-}
-
 ProtokollZeitText || (buf | []N8; t | D64) -> Text
 {
     v | D64 = t.
@@ -1144,10 +1116,10 @@ ProtokollAktualisiere || (z | *ProtokollZustand; p | *ProtokollPuffer)
         ok; zl; txt |= p/ZeilePerSeq(z/gescannt).
         wenn ok
         {
-            sn | N64 = ProtokollStufeNr(zl/stufe).
+            sn | N64 = N64(zl/stufe).
             wenn (maske |> N32(sn)) % 2 == 1
             {
-                wenn q/länge == 0 ∨ ProtokollFindeOhneFall(txt; q) >= 0
+                wenn q/länge == 0 ∨ txt/EnthältOhneGroß(q)
                 {
                     z/zeilen/Anhängen(z/gescannt).
                 }
@@ -1198,7 +1170,7 @@ impl Maler für ProtokollInhalt
                 ok; zl; txt |= ego/puffer/ZeilePerSeq(seq).
                 wenn ¬ok { weiter. }
                 y | D32 = rechteck/y + 6,0 + D32(ri) * ego/lh - ego/sy.
-                sn | N64 = ProtokollStufeNr(zl/stufe).
+                sn | N64 = N64(zl/stufe).
                 gewählt | Bool = z/hat_wahl ∧ seq >= sel_lo ∧ seq <= sel_hi.
                 zr | Rechteck = { /x = rechteck/x; /y = y; /breite = rechteck/breite; /höhe = ego/lh }.
 
@@ -1224,13 +1196,16 @@ impl Maler für ProtokollInhalt
                 tx | D32 = rechteck/x + ego/x_text.
                 wenn q/länge > 0
                 {
-                    pos | G64 = ProtokollFindeOhneFall(txt; q).
-                    wenn pos >= 0
+                    weiche txt/FindeOhneGroß(q)
                     {
-                        w0; * |= ego/satz/Maß(txt/Teiltext(0; N64(pos)); &ts; ego/skalierung).
-                        w1; * |= ego/satz/Maß(txt/Teiltext(N64(pos); N64(pos) + q/länge); &ts; ego/skalierung).
-                        zeichner/RundRechteck({ /x = tx + w0 - 1,0; /y = y + 2,0; /breite = w1 + 2,0; /höhe = ego/lh - 4,0 };
-                                              3,0; ego/treffer).
+                        /Etwas(pos) =>
+                        {
+                            w0; * |= ego/satz/Maß(txt/Teiltext(0; pos); &ts; ego/skalierung).
+                            w1; * |= ego/satz/Maß(txt/Teiltext(pos; pos + q/länge); &ts; ego/skalierung).
+                            zeichner/RundRechteck({ /x = tx + w0 - 1,0; /y = y + 2,0; /breite = w1 + 2,0; /höhe = ego/lh - 4,0 };
+                                                  3,0; ego/treffer).
+                        }
+                        /Nichts => {}
                     }
                 }
                 zeichner/TextMittig(ego/satz; txt; { /x = tx; /y = y; /breite = Größte(rechteck/breite - ego/x_text - 8,0; 20,0); /höhe = ego/lh };
@@ -1617,28 +1592,6 @@ HexPasseGeom || (cw | D32; ziffern | N32; wunsch_bpr | N32; ascii | Bool; breite
     ergo HexBaueGeom(cw; ziffern; 4; unwahr; wahr).
 }
 
-HexZiffern || (buf | []N8; wert | N64; n | N32) -> Text
-{
-    hx | Text = »0123456789ABCDEF«.
-    v | N64 = wert.
-    i | N32 = n.
-    solange i > 0
-    {
-        i -= 1.
-        buf[N64(i)] = hx/daten[v % 16].
-        v = v : 16.
-    }
-    ergo { /daten = buf/daten; /länge = N64(n) }.
-}
-
-HexZifferWert || (c | Zeichen) -> G32
-{
-    wenn c >= 48 ∧ c <= 57 { ergo G32(c - 48). }
-    wenn c >= 97 ∧ c <= 102 { ergo G32(c - 87). }
-    wenn c >= 65 ∧ c <= 70 { ergo G32(c - 55). }
-    ergo -1.
-}
-
 HexAnker || (s | *HexAuswahl) -> N64
 {
     wenn s/länge == 0 { ergo s/cursor. }
@@ -1753,12 +1706,12 @@ impl Maler für HexInhalt
             {
                 cf | Farbe = ego/gedämpft.
                 wenn G32(i) == schweb_col { cf = ego/sekundär. }
-                zeichner/TextMittig(ego/satz; HexZiffern(buf; N64(i); 2);
+                zeichner/TextMittig(ego/satz; FormatiereHex(buf; N64(i); 2);
                                     { /x = rechteck/x + HexZelleX(&ego/g; N32(i)); /y = rechteck/y; /breite = ego/g/cw * 2,5; /höhe = ego/lh };
                                     &ts; cf).
                 wenn ego/g/ascii
                 {
-                    zeichner/TextMittig(ego/satz; HexZiffern(buf; N64(i); 1);
+                    zeichner/TextMittig(ego/satz; FormatiereHex(buf; N64(i); 1);
                                         { /x = rechteck/x + ego/g/x_ascii + D32(i) * ego/g/cw; /y = rechteck/y; /breite = ego/g/cw + 2,0; /höhe = ego/lh };
                                         &ts; cf).
                 }
@@ -1832,7 +1785,7 @@ impl Maler für HexInhalt
                 ## Adresse
                 hier | Bool = zeile == schweb_zeile ∨ (ego/zeige_cursor ∧ ego/cursor >= b0 ∧ ego/cursor <= b1).
                 af | Farbe = ego/gedämpft. wenn hier { af = ego/sekundär. }
-                zeichner/TextMittig(ego/satz; HexZiffern(buf; ego/basis_adresse + b0; ego/g/ziffern);
+                zeichner/TextMittig(ego/satz; FormatiereHex(buf; ego/basis_adresse + b0; N64(ego/g/ziffern));
                                     { /x = rechteck/x + ego/g/x_off; /y = y; /breite = D32(ego/g/ziffern) * ego/g/cw + 4,0; /höhe = ego/lh };
                                     &ts; af).
 
@@ -1854,7 +1807,7 @@ impl Maler für HexInhalt
                         tc = ego/fg. leise = ego/sekundär.
                     }
                     hc | Farbe = tc. wenn c == 0 { hc = leise. }
-                    zeichner/TextMittig(ego/satz; HexZiffern(buf; N64(c); 2);
+                    zeichner/TextMittig(ego/satz; FormatiereHex(buf; N64(c); 2);
                                         { /x = rechteck/x + HexZelleX(&ego/g; N32(i)); /y = y; /breite = ego/g/cw * 2,5; /höhe = ego/lh };
                                         &ts; hc).
                     wenn ego/g/ascii
@@ -2096,20 +2049,25 @@ impl Wieland
                 lo | N64 = N64/MAX. hi | N64 = 0. benutzt | Bool = unwahr.
                 für j | 0..ego/eingabe/zeichen/länge
                 {
-                    v | G32 = HexZifferWert(ego/eingabe/zeichen[j]).
-                    wenn v < 0 { weiter. }
+                    zc | Zeichen = ego/eingabe/zeichen[j].
+                    wenn zc >= 128 { weiter. }
+                    v | N8 = weiche HexWert(N8(zc))
+                    {
+                        /Etwas(w) => w.
+                        /Nichts   => { weiter. }
+                    }.
                     benutzt = wahr.
                     at | N64 = wahl/cursor.
                     alt_b | N8 = daten[at].
                     wenn ¬z/nibble
                     {
-                        daten[at] = N8(v * 16) + (alt_b % 16).
+                        daten[at] = v * 16 + (alt_b % 16).
                         z/nibble = wahr.
                         z/nibble_stelle = at.
                     }
                     sonst
                     {
-                        daten[at] = (alt_b - (alt_b % 16)) + N8(v).
+                        daten[at] = (alt_b - (alt_b % 16)) + v.
                         z/nibble = unwahr.
                         wenn at < letztes { wahl/cursor = at + 1. }
                     }

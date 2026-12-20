@@ -17,6 +17,7 @@ const ohneWasm = {
     bedingte_generik: fremd,
     bedingte_uebersetzung: fremd,
     dateisystem: fremd, // Dateien, Uhr und Prozesse kommen vom Betriebssystem
+    diff_syntax: /Fremder Code ist hier nicht erlaubt/, // Haldenwirt ruft das Betriebssystem
     faeden_vm: fäden,
     fenster: fremd, // Fenster kommen vom Betriebssystem
     fremd,
@@ -28,7 +29,7 @@ const ohneWasm = {
     fremd_variadisch: fremd,
     fremd_vm: fremd,
     fremd_zeiger: fremd,
-    lade_einmal: fremd, // SeitenWirt holt Speicher über mmap
+    lade_einmal: fremd, // std/datei.sss ruft das Betriebssystem
     leckmeldung: /Fremder Code ist hier nicht erlaubt/,
     parallel: fäden,
     pool: fäden,

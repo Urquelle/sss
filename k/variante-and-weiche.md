@@ -81,6 +81,10 @@ The leading `/` guarantees zero ambiguity between variant names and local patter
 
 A payload-bearing `variante` has no built-in value comparison. `==` / `!=` compare the tag when one side is written as a payload-free entry (`x == /Leer`, `x != Form/Leer`). Any other `==` / `!=` requires an `impl` of `Gleich`, and `<`, `<=`, `>`, `>=` require `Ordnung`; otherwise the compiler reports an error. An `impl`, if present, also handles comparisons with payload-free entries.
 
+### 2.6 Explicit Integer Conversion (Payload-Free Variants)
+
+A **payload-free `variante`** can be explicitly converted to any integer type (`N8`..`N128`, `G8`..`G128`) using standard cast syntax (`N64(v)`, `N8(Status/Fehler)`, `G32(art)`). This works both at runtime and in compile-time constant expressions (constants, fixed array lengths `[N64(Art/Letzter) + 1]T`, and `#wenn`). Conversions from payload-bearing variants or to non-integer types (`D64`, `Bool`) are rejected with a type error.
+
 ---
 
 ## 3. Pattern Matching (`weiche`)

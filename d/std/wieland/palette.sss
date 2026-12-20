@@ -260,50 +260,7 @@ FarbToken || variante(N8)
 }
 
 ##* Anzahl der Tokens
-TOKEN_ANZAHL || 35.
-
-##* Stelle eines Tokens in `Farbtafel/farben`
-TokenStelle || (t | FarbToken) -> N64
-{
-    ergo weiche t
-    {
-        /Hintergrund        => 0.
-        /Fläche             => 1.
-        /FlächeErhöht       => 2.
-        /FlächeGedämpft     => 3.
-        /Vordergrund        => 4.
-        /TextSekundär       => 5.
-        /TextGedämpft       => 6.
-        /Rahmen             => 7.
-        /RahmenLeise        => 8.
-        /RahmenStark        => 9.
-        /Akzent             => 10.
-        /AkzentStark        => 11.
-        /AkzentLeise        => 12.
-        /AkzentVordergrund  => 13.
-        /Erfolg             => 14.
-        /Warnung            => 15.
-        /Gefahr             => 16.
-        /Hinweis            => 17.
-        /SteuerAktiv        => 18.
-        /SteuerZeichen      => 19.
-        /SteuerBahn         => 20.
-        /SteuerBahnSchweben => 21.
-        /SteuerKnopf        => 22.
-        /SteuerKnopfAktiv   => 23.
-        /SteuerWahl         => 24.
-        /Schweben           => 25.
-        /Aktiv              => 26.
-        /Schleier           => 27.
-        /Fokusring          => 28.
-        /Reihe1             => 29.
-        /Reihe2             => 30.
-        /Reihe3             => 31.
-        /Reihe4             => 32.
-        /Reihe5             => 33.
-        /Reihe6             => 34.
-    }.
-}
+TOKEN_ANZAHL || N64(FarbToken/Reihe6) + 1.
 
 ##* Die Werte eines Akzents im hellen und im dunklen Modus
 AkzentWerte || schablone
@@ -410,12 +367,12 @@ impl Farbtafel
 {
     Farbe || (*ego; token | FarbToken) -> Farbe
     {
-        ergo ego/farben[TokenStelle(token)].
+        ergo ego/farben[N64(token)].
     }
 
     Setze || (*ego; token | FarbToken; farbe | Farbe)
     {
-        ego/farben[TokenStelle(token)] = farbe.
+        ego/farben[N64(token)] = farbe.
     }
 
     ##* Schatten einer Erhebungsstufe
@@ -573,7 +530,7 @@ BaueFarbtafel || (modus | Farbmodus; akzent | Akzent) -> Farbtafel
         stelle | N64 = (erste + N64(i)) % 6.
         farbzahl | N32 = reihen_hell[stelle].
         wenn dunkel { farbzahl = reihen_dunkel[stelle]. }
-        p/farben[TokenStelle(/Reihe1) + N64(i)] = Hex(farbzahl).
+        p/farben[N64(FarbToken/Reihe1) + N64(i)] = Hex(farbzahl).
     }
 
     ## Schatten: nur schwebende Ebenen werfen sie
@@ -806,7 +763,7 @@ impl Palette
 
     Farbe || (*ego; token | FarbToken) -> Farbe
     {
-        ergo ego/aktuell/farben[TokenStelle(token)].
+        ergo ego/aktuell/farben[N64(token)].
     }
 
     ##* Beginnt einen Übergang zur Farbtafel von `modus` und `akzent`

@@ -281,6 +281,7 @@ ir_vm_prüfer_alle_prüfungen_ausführen(SPF_schöpfer_t* schöpfer, IR_VM_Prüf
     ir_vm_prüfer_ausführen(schöpfer, prüfer, bis_text("E2E Vereinigungen: Layout, Bit-Uminterpretation, mit-Einbettung, Generik, #!, #ausgabe & Selbst"), ir_vm_prüfer_vereinigung_prüfen, ausgabe);
     ir_vm_prüfer_ausführen(schöpfer, prüfer, bis_text("E2E Vereinigungen: Diagnosen & Fehlerfälle"), ir_vm_prüfer_vereinigung_fehlerfälle_prüfen, ausgabe);
     ir_vm_prüfer_ausführen(schöpfer, prüfer, bis_text("E2E Typkonstanten: Zahltypen, Aliase, #wenn, weiche, impl & Verträge"), ir_vm_prüfer_typkonstanten_prüfen, ausgabe);
+    ir_vm_prüfer_ausführen(schöpfer, prüfer, bis_text("E2E Variante ohne Nutzdaten -> Ganzzahl (N64, N8, G64 & Konstanten)"), ir_vm_prüfer_variante_ganzzahl_umwandlung_prüfen, ausgabe);
 }
 
 Prüfung_Ergebnis
@@ -3883,6 +3884,82 @@ ir_vm_prüfer_typkonstanten_prüfen(SPF_schöpfer_t* schöpfer, IR_VM_Prüfer* p
             "Ausführen || () { }\n",
             NULL),
         "Falscher Typ einer assoziierten Vertragskonstante muss Diagnose melden");
+
+    return prüfung_ergebnis_erfolg();
+}
+
+Prüfung_Ergebnis
+ir_vm_prüfer_variante_ganzzahl_umwandlung_prüfen(SPF_schöpfer_t* schöpfer, IR_VM_Prüfer* prüfer)
+{
+    (void)prüfer;
+
+    // 1. Gültige Umwandlungen: nutzdatenfreie Varianten mit impliziten, expliziten & negativen Diskriminanten,
+    //    als Variable, Literale, in Konstanten, Feldgrößen und #wenn
+    QS_e2e_ergebnis_t erg = qs_e2e_ausführen(schöpfer, "variante_ganzzahl.sss",
+        "Art || variante(N8)\n"
+        "{\n"
+        "    Text.\n"
+        "    Fläche.\n"
+        "    Kommentar.\n"
+        "}\n"
+        "ART_ANZAHL || N64(Art/Kommentar) + 1.\n"
+        "Tafel || schablone { werte | [ART_ANZAHL]G32. }\n"
+        "Fläche || (t | *Tafel) -> G32 { ergo t/werte[0]. }\n"
+        "Vergleich || variante(G8)\n"
+        "{\n"
+        "    Kleiner = -1.\n"
+        "    Gleich = 0.\n"
+        "    Größer = 1.\n"
+        "}\n"
+        "Code || variante\n"
+        "{\n"
+        "    Ok = 200.\n"
+        "    Fehlt = 404.\n"
+        "}\n"
+        "#wenn N64(Art/Kommentar) == 2 { KONST_OK || wahr. } sonst { KONST_OK || unwahr. }\n"
+        "Stelle || (a | Art) -> N64 { ergo N64(a). }\n"
+        "Ausführen || () -> G32\n"
+        "{\n"
+        "    annahme(ART_ANZAHL == 3 ∧ KONST_OK).\n"
+        "    tafel | [N64(Art/Kommentar) + 1]G32 = { 10; 20; 30 }.\n"
+        "    t | Tafel = { /werte = { 7; 8; 9 } }.\n"
+        "    annahme(Fläche(&t) == 7).\n"
+        "    a | Art = /Fläche.\n"
+        "    annahme(N64(a) == 1 ∧ N8(a) == 1 ∧ G32(a) == 1).\n"
+        "    annahme(tafel[N64(a)] == 20 ∧ tafel[Stelle(/Kommentar)] == 30).\n"
+        "    v | Vergleich = /Kleiner.\n"
+        "    annahme(G64(v) == -1 ∧ G8(v) == -1 ∧ G32(Vergleich/Größer) == 1).\n"
+        "    c | Code = /Fehlt.\n"
+        "    annahme(N64(c) == 404 ∧ G32(Code/Ok) == 200).\n"
+        "    ergo 42.\n"
+        "}\n",
+        0);
+
+    TEST_ANNAHME_GL_G32(1, erg.kompilierung_ok, "Variante->Ganzzahl E2E: Kompilierung fehlgeschlagen");
+    TEST_ANNAHME_GL_G32(1, erg.vm_ergebnis.erfolgreich, "Variante->Ganzzahl E2E: VM-Ausführung fehlgeschlagen");
+    TEST_ANNAHME_GL_G32(42, (g32)erg.vm_ergebnis.rückgabe_ganz, "Variante->Ganzzahl E2E: falsches Ergebnis");
+
+    // 2. Fehlerfälle: Variante mit Nutzdaten sowie Umwandlung in Dezimalzahl / Bool müssen abgelehnt werden
+    TEST_ANNAHME(
+        ir_vm_hat_diagnose_mit_text(schöpfer, "var_err_payload.sss",
+            "Form || variante { Leer. Kreis | D32. }\n"
+            "Ausführen || () -> N64 { f | Form = /Leer. ergo N64(f). }\n",
+            NULL),
+        "Variante mit Nutzdaten darf nicht nach N64 umgewandelt werden");
+
+    TEST_ANNAHME(
+        ir_vm_hat_diagnose_mit_text(schöpfer, "var_err_dezimal.sss",
+            "Art || variante(N8) { A. B. }\n"
+            "Ausführen || () -> D64 { a | Art = /B. ergo D64(a). }\n",
+            NULL),
+        "Variante darf nicht direkt nach D64 umgewandelt werden");
+
+    TEST_ANNAHME(
+        ir_vm_hat_diagnose_mit_text(schöpfer, "var_err_bool.sss",
+            "Art || variante(N8) { A. B. }\n"
+            "Ausführen || () -> Bool { a | Art = /B. ergo Bool(a). }\n",
+            NULL),
+        "Variante darf nicht direkt nach Bool umgewandelt werden");
 
     return prüfung_ergebnis_erfolg();
 }

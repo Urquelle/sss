@@ -203,6 +203,43 @@ spf_modul_lade_beenden(SPF_schöpfer_t* schöpfer)
     bis_sf_entfernen_ende(&schöpfer->module->lade_stapel);
 }
 
+// Kanonischer Pfadschlüssel für Cache und Zyklenprüfung: löst relative und Bibliotheks-Pfade
+// auf denselben vollständigen Pfad auf (wie `#lade` in syntax.c).
+static BIS_text_t
+modul_pfad_kanonisieren(SPF_schöpfer_t* schöpfer, BIS_text_t pfad)
+{
+    if (schöpfer == NULL || pfad.daten == NULL || pfad.größe <= 0)
+    {
+        return pfad;
+    }
+    BIS_speicher_t* speicher = schöpfer->pspeicher;
+    char roh[4096];
+    char voll[4096];
+    int n = snprintf(roh, sizeof(roh), "%.*s", (int)pfad.größe, pfad.daten);
+    if (n <= 0 || n >= (int)sizeof(roh))
+    {
+        return pfad;
+    }
+    const char* quelle = bis_bs_vollständiger_pfad(roh, voll, (g64)sizeof(voll)) ? voll : roh;
+    size_t länge = strlen(quelle);
+    char* erg = (char*)speicher->Anfordern(speicher, (g64)länge + 1);
+    for (size_t i = 0; i <= länge; ++i)
+    {
+        char z = quelle[i];
+#if defined(_WIN32) || defined(WIN32)
+        z = (z >= 'A' && z <= 'Z') ? (char)(z - 'A' + 'a') : z;
+        z = (z == '\\') ? '/' : z;
+#endif
+        erg[i] = z;
+    }
+    BIS_text_t t = bis_text(erg);
+    if (schöpfer->intern != NULL)
+    {
+        return bis_intern_text(speicher, schöpfer->intern, t);
+    }
+    return t;
+}
+
 w32
 spf_modul_wurzel_import_beginnen(SPF_schöpfer_t* schöpfer, BIS_text_t dateiname)
 {
@@ -217,10 +254,7 @@ spf_modul_wurzel_import_beginnen(SPF_schöpfer_t* schöpfer, BIS_text_t dateinam
     }
 
     BIS_text_t norm = spf_modul_pfad_normalisieren(schöpfer->pspeicher, dateiname);
-    if (schöpfer->intern != NULL)
-    {
-        norm = bis_intern_text(schöpfer->pspeicher, schöpfer->intern, norm);
-    }
+    norm = modul_pfad_kanonisieren(schöpfer, norm);
 
     bis_sf_hinzufügen(schöpfer->pspeicher, &schöpfer->module->import_stapel, norm);
     return true;
@@ -307,7 +341,8 @@ spf_modul_importieren(
 
     SPF_modul_speicher_t* ms = schöpfer->module;
     BIS_text_t basis_datei = (aufrufer->asb != NULL) ? aufrufer->asb->dateiname : bis_text("");
-    BIS_text_t schlüssel = spf_modul_pfad_auflösen(schöpfer, basis_datei, dateiname);
+    BIS_text_t aufgelöst = spf_modul_pfad_auflösen(schöpfer, basis_datei, dateiname);
+    BIS_text_t schlüssel = modul_pfad_kanonisieren(schöpfer, aufgelöst);
     BIS_text_t zusatz = modul_argumente_text(speicher, argumente);
     BIS_text_t typargumente = modul_typargumente_identität(speicher, argumente);
 
@@ -337,16 +372,17 @@ spf_modul_importieren(
 
     // 3. Datei einlesen: zuerst relativ aufgelöster Pfad, sonst Fallback auf Originalpfad
     BIS_datei_t datei = {0};
-    BIS_text_t geladener_pfad = schlüssel;
-    w32 gelesen = spf_schöpfer_datei_einlesen(schöpfer, speicher, schlüssel, &datei);
+    BIS_text_t geladener_pfad = aufgelöst;
+    w32 gelesen = spf_schöpfer_datei_einlesen(schöpfer, speicher, aufgelöst, &datei);
 
-    if (!gelesen && !bis_text_ist_gleich(schlüssel, dateiname))
+    if (!gelesen && !bis_text_ist_gleich(aufgelöst, dateiname))
     {
-        BIS_text_t fallback_schlüssel = spf_modul_pfad_normalisieren(speicher, dateiname);
+        BIS_text_t fallback_pfad = spf_modul_pfad_normalisieren(speicher, dateiname);
         if (schöpfer->intern != NULL)
         {
-            fallback_schlüssel = bis_intern_text(speicher, schöpfer->intern, fallback_schlüssel);
+            fallback_pfad = bis_intern_text(speicher, schöpfer->intern, fallback_pfad);
         }
+        BIS_text_t fallback_schlüssel = modul_pfad_kanonisieren(schöpfer, fallback_pfad);
 
         if (spf_modul_stapel_enthält(&ms->import_stapel.basis, fallback_schlüssel))
         {
@@ -375,13 +411,13 @@ spf_modul_importieren(
         if (gelesen)
         {
             schlüssel = fallback_schlüssel;
-            geladener_pfad = fallback_schlüssel;
+            geladener_pfad = fallback_pfad;
         }
     }
 
     if (!gelesen)
     {
-        BIS_text_t bibliothek_pfad = schlüssel;
+        BIS_text_t bibliothek_pfad = aufgelöst;
         gelesen = spf_syn_aus_bibliothek_einlesen(schöpfer, dateiname, &datei, &bibliothek_pfad);
         if (gelesen)
         {
@@ -389,15 +425,21 @@ spf_modul_importieren(
             {
                 bibliothek_pfad = bis_intern_text(speicher, schöpfer->intern, bibliothek_pfad);
             }
+            BIS_text_t bib_schlüssel = modul_pfad_kanonisieren(schöpfer, bibliothek_pfad);
             // Dasselbe Bibliotheksmodul wird nur einmal geladen
+            if (spf_modul_stapel_enthält(&ms->import_stapel.basis, bib_schlüssel))
+            {
+                spf_diagnostik_melden_fehler_zirkuläre_abhängigkeit(speicher, aufrufer->diagnostik, spanne);
+                return spf_modul_suchen(ms, bib_schlüssel);
+            }
             SPF_modul_t* geladen = spf_modul_suchen(
-                ms, modul_schlüssel(schöpfer, bibliothek_pfad, zusatz, typargumente));
+                ms, modul_schlüssel(schöpfer, bib_schlüssel, zusatz, typargumente));
             if (geladen != NULL)
             {
                 ms->cache_treffer += 1;
                 return geladen;
             }
-            schlüssel = bibliothek_pfad;
+            schlüssel = bib_schlüssel;
             geladener_pfad = bibliothek_pfad;
         }
     }
@@ -444,10 +486,7 @@ spf_modul_importieren(
     SEM_zone_t* global_neu = spf_sem_zone(speicher, geladener_pfad, aufrufer->system);
     SEM_t* semantik_neu = sem_neu(speicher, asb, aufrufer->system, global_neu);
     semantik_neu->umgebung_plan = aufrufer->umgebung_plan;
-    if (!aufrufer->ist_teilprogramm)
-    {
-        semantik_neu->monomorph_typen_cache = aufrufer->monomorph_typen_cache;
-    }
+    semantik_neu->monomorph_typen_cache = aufrufer->monomorph_typen_cache;
     semantik_neu->ist_modul = true;
     semantik_neu->modul = modul;
     semantik_neu->typgeber = typargumente.größe > 0 ? aufrufer : NULL;

@@ -457,7 +457,7 @@ Acht Code- und Text-Komponenten in vier Dateien, nach dem Vorbild von CUI (Codeb
 ### Gemeinsame Bausteine
 
 - **Kern (`kern.sss`):** `Wieland/TabFangen(kennung)` meldet eine fokussierte Komponente (wie `Codeeditor`) dafür an, `/Tabulator` selbst zu verarbeiten statt den Tastaturfokus weiterzuschalten; `Escape` gibt `Tab` frei.
-- **Syntaxfarben & Fläche (`code.sss`):** `SyntaxFarben`, `SyntaxZerlegen`, `SyntaxBlockStand`, `ZeichneCodezeile` und `CodeFläche` werden gemeinsam von Codeblock, Code-Editor, Diff-Ansicht, JSON-Ansicht, Log-Konsole und Hex-Ansicht genutzt.
+- **Syntaxfarben & Fläche (`code.sss`, `std/syntax.sss`, `std/diff.sss`):** Der GUI-freie Tokenizer (`SyntaxArt`, `SyntaxToken`, `SyntaxSprache`, `SyntaxZerlegen`, `SyntaxBlockStand`) liegt im eigenständigen Modul `std/syntax.sss`, die Myers-O(ND)-Diff-Engine (`DiffBlock`, `DiffSpanne`, `DiffStatistik`, `DiffBerechnen`, `DiffWörter`) im eigenständigen Modul `std/diff.sss`; `code.sss` bzw. `diff.sss` binden beide per `#import` ein. `SyntaxFarben`, `ZeichneCodezeile` und `CodeFläche` werden gemeinsam von Codeblock, Code-Editor, Diff-Ansicht, JSON-Ansicht, Log-Konsole und Hex-Ansicht genutzt. Nutzdatenfreie Varianten (`SyntaxArt`, `FarbToken`, `ProtokollStufe`, `Farbton`) werden per direktem `N64(…)` statt manueller `weiche`-Umwandlungen indiziert.
 - **Qualitätssicherung:** `t/stdlib/wieland_code.sss`, `wieland_diff_md.sss`, `wieland_konsole.sss` und `wieland_lecks_code.sss` (alle 8 Komponenten unter dem `Prüfwirt`, stationäres Einzelbild ohne Anforderung); Beispiel `d/beispiel_wieland_code.sss` sowie das Register »Code« in `d/beispiel_wieland_galerie.sss`.
 
 ---

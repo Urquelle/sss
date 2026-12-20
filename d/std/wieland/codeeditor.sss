@@ -235,12 +235,7 @@ EdKlammerPaar || (s | Text; cursor | N64) -> (a | G64; b | G64)
 
 EdTrefferAn || (s | Text; stelle | N64; q | Text) -> Bool
 {
-    wenn q/länge == 0 ∨ stelle + q/länge > s/länge { ergo unwahr. }
-    für k | 0..q/länge
-    {
-        wenn AsciiKlein(s/daten[stelle + k]) != AsciiKlein(q/daten[k]) { ergo unwahr. }
-    }
-    ergo wahr.
+    ergo q/länge > 0 ∧ stelle + q/länge <= s/länge ∧ TextPasstOhneGroß(s; stelle; q).
 }
 
 ## Sucht `q` ab `ab` in Richtung `dir` (+1 vorwärts, -1 rückwärts) mit Umlauf; -1 wenn kein Treffer
@@ -252,30 +247,39 @@ EdSuche || (s | Text; q | Text; ab | N64; dir | G32) -> G64
     {
         start | N64 = ab.
         wenn start > letzte { start = 0. }
-        für i | start..=letzte
+        weiche s/Teiltext(start; s/länge)/FindeOhneGroß(q)
         {
-            wenn EdTrefferAn(s; i; q) { ergo G64(i). }
+            /Etwas(p) => { ergo G64(start + p). }
+            /Nichts   => {}
         }
-        für i | 0..start
+        wenn start > 0
         {
-            wenn EdTrefferAn(s; i; q) { ergo G64(i). }
+            ende | N64 = start + q/länge - 1.
+            wenn ende > s/länge { ende = s/länge. }
+            weiche s/Teiltext(0; ende)/FindeOhneGroß(q)
+            {
+                /Etwas(p) => { ergo G64(p). }
+                /Nichts   => {}
+            }
         }
     }
     sonst
     {
-        start | G64 = G64(ab) - 1.
-        wenn start > G64(letzte) { start = G64(letzte). }
-        i | G64 = start.
-        solange i >= 0
+        start | N64 = ab.
+        wenn start > 0
         {
-            wenn EdTrefferAn(s; N64(i); q) { ergo i. }
-            i -= 1.
+            ende | N64 = start - 1 + q/länge.
+            wenn ende > s/länge { ende = s/länge. }
+            weiche s/Teiltext(0; ende)/FindeRückwärtsOhneGroß(q)
+            {
+                /Etwas(p) => { ergo G64(p). }
+                /Nichts   => {}
+            }
         }
-        i = G64(letzte).
-        solange i > start
+        weiche s/FindeRückwärtsOhneGroß(q)
         {
-            wenn EdTrefferAn(s; N64(i); q) { ergo i. }
-            i -= 1.
+            /Etwas(p) => { ergo G64(p). }
+            /Nichts   => {}
         }
     }
     ergo -1.
@@ -307,25 +311,6 @@ CodeeditorInhalt || schablone
     farben | [SYNTAX_ANZAHL]Farbe.
     marken_farben | [13]Farbe.
     num_farbe, num_aktiv, band, auswahl, treffer_bg, treffer_rand, kl_bg, kl_rand, strich, gedämpft, linie, balken | Farbe.
-}
-
-EdFarbtonStelle || (t | Farbton) -> N64
-{
-    ergo weiche t
-    {
-        /Standard => 0.
-        /Akzent   => 1.
-        /Erfolg   => 2.
-        /Warnung  => 3.
-        /Gefahr   => 4.
-        /Hinweis  => 5.
-        /Reihe1   => 6.
-        /Reihe2   => 7.
-        /Reihe3   => 8.
-        /Reihe4   => 9.
-        /Reihe5   => 10.
-        /Reihe6   => 11.
-    }.
 }
 
 EdMarkenFarbe || (ui | *Wieland; ton | Farbton; dunkel | Bool) -> Farbe
@@ -417,7 +402,7 @@ impl Maler für CodeeditorInhalt
                         b | N64 = KleinerN(mk/bis; le).
                         xa | D32 = D32(EdSpalte(ego/text; la; a; ego/tab)) * ego/cw.
                         xb | D32 = D32(EdSpalte(ego/text; la; b; ego/tab)) * ego/cw.
-                        f_idx | N64 = EdFarbtonStelle(mk/farbe).
+                        f_idx | N64 = N64(mk/farbe).
                         zeichner/RundRechteck({ /x = x0 + xa; /y = zy + 1,0; /breite = Größte(xb - xa; 2,0); /höhe = ego/lh - 2,0 };
                                               2,0; ego/marken_farben[f_idx]).
                     }

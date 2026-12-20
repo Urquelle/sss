@@ -4,9 +4,18 @@ Alle wesentlichen Änderungen am **SSS**-Ersteller, der Bytecode-VM, der Standar
 
 Das Format orientiert sich an [Keep a Changelog](https://keepachangelog.com/de/1.1.0/), und Releases folgen [Semantic Versioning](https://semver.org/lang/de/).
 
-## [Unveröffentlicht]
+## [0.46.0] - 2026-12-20
 
 ### Hinzugefügt
+- **Explizite Ganzzahl-Umwandlung für nutzdatenfreie `variante`n (`q/spf/semantik.c`):** Werte einer `variante` ohne Nutzdaten lassen sich direkt in jeden Ganzzahltyp umwandeln (`N64(v)`, `N8(Status/Fehler)`, `G32(art)` …), sowohl zur Laufzeit als auch in Konstanten, Feldgrößen (`[N64(Art/Letzter) + 1]T`) und `#wenn`. Nutzdatentragende Varianten und Nicht-Ganzzahlziele (`D64`, `Bool`) werden mit Typfehler abgelehnt. Manuelle `weiche`-Indizierungsfunktionen (`SyntaxArtStelle`, `TokenStelle`, `EdFarbtonStelle`, `ProtokollStufeNr`) in `std/wieland/` entfallen dadurch. Prüfung in `t/ir_vm_prüfungen.c`.
+- **Eigenständige Standardmodule `std/syntax.sss` und `std/diff.sss`:**
+  - `d/std/syntax.sss` (`#import`): GUI-freier Syntax-Tokenizer (`SyntaxArt`, `SYNTAX_ANZAHL`, `SyntaxToken`, `SyntaxSprache`, `SyntaxSpracheAusName`, `SyntaxIstWortStart`, `SyntaxIstWortZeichen`, `SyntaxZerlegen`, `SyntaxBlockStand`) für 10 Sprachen, aus `std/wieland/code.sss` herausgelöst.
+  - `d/std/diff.sss` (`#import`): GUI-freie Myers-O(ND)-Diff-Engine (`DiffBlock`, `DiffSpanne`, `DiffStatistik`, `DiffBerechnen`, `DiffWörter`) auf `StdKern/Streuer` und `std/text.sss`, aus `std/wieland/diff.sss` herausgelöst.
+  - Beispiel `d/beispiel_diff_syntax.sss` und Prüfung `t/stdlib/diff_syntax.sss`.
+- **Erweiterungen in `std/text.sss`:**
+  - ASCII-fallunabhängige Vergleiche & Suchen: `t/GleichOhneGroß`, `t/FindeOhneGroß`, `t/FindeRückwärtsOhneGroß`, `t/StartetMitOhneGroß`, `t/EndetMitOhneGroß` (`EnthältOhneGroß` nutzt jetzt `FindeOhneGroß`) sowie freie Routinen `GroßByte` und `TextPasstOhneGroß`.
+  - Hex-Helfer: `IstHexZiffer`, `HexWert(b) -> Option[N8]` und `FormatiereHex(puffer; wert; stellen) -> Text` (genutzt von `std/json.sss`, `std/wieland/code.sss` und `std/wieland/konsole.sss`).
+  - UTF-8-Navigation: `IstUtf8Folgebyte`, `t/ZeichenDavor(pos)`, `t/ZeichenDanach(pos)`, `t/ZeichenBis(pos)`, `t/ZeichenZahl()` und `t/ByteStelle(n)` (genutzt von `std/diff.sss`, `std/wieland/textfeld.sss` und `std/wieland/code.sss`).
 - **Wieland Ausbaustufe 6: Code- und Text-Werkzeuge (`sss-nlc.13`, `d/std/wieland/code.sss`, `codeeditor.sss`, `diff.sss`, `konsole.sss`):**
   - Gemeinsamer Syntax-Tokenizer (`SyntaxSprache`, `SyntaxToken`, `SyntaxFarben`, `SyntaxZerlegen`, `SyntaxBlockStand`, `ZeichneCodezeile`) für SSS (inkl. `##`, `»…«`, `#lade`, deutsche Schlüsselwörter/Typen), C/C++, JavaScript/TypeScript, Python, Rust, Go, Shell, SQL, JSON und Klartext.
   - `Codeblock`: Syntaxhervorhebung in Festbreite, Kopfzeile mit Titel, Sprach-Abzeichen und Kopierknopf (1,2 s Haken-Feedback), Zeilennummern, Zeilenhervorhebung (`hervorheben_von`..`hervorheben_bis`) und optionaler Blätterbereich (`max_höhe`).
@@ -29,11 +38,16 @@ Das Format orientiert sich an [Keep a Changelog](https://keepachangelog.com/de/1
 - **`Zeichner/TextMittig` (`sss-nlc.32`, `d/std/wieland/text.sss`):** wie `Text`, aber senkrecht mittig in der Fläche, für Beschriftungen in Zeilen, Balken und Hervorhebungen.
 
 ### Geändert
+- **Kernmodule der Standardbibliothek auf `#import` umgestellt (`d/std/`):** `speicher.sss`, `seiten.sss`, `ea.sss`, `sammlung/*`, `sammlung.sss`, `text.sss`, `json.sss`, `diff.sss` und `syntax.sss` importieren ihre Abhängigkeiten durchgehend über kanonische `#import "std/..."`-Pfade statt `#lade`. Betroffene Einbindungen in `d/std/`, `d/` und `t/` sowie `std/wieland/` (~1 200 Zeilen Duplikate entfernt) wurden angepasst.
 - **Vertrag `Speicherwirt` steht in `std/kern.sss` (`sss-by8.5`):** Bisher bekam jede Einheit, die `std/speicher.sss` per `#lade` einbindet, ihren eigenen Vertrag; ein Wirt des Programms scheiterte an der Schranke `W | Speicherwirt` eines importierten Moduls (E0041) und ließ sich nicht als `*dyn Speicherwirt` übergeben. Jetzt ist es überall derselbe. `std/speicher.sss` stellt den Namen weiter bereit, ebenso alle Module, die `std/kern_import.sss` laden (etwa `std/ea.sss`): Ein eigener Name `Speicherwirt` stößt dort an. `umgebung/speicherwirt` gibt es weiterhin erst mit `std/speicher.sss`. Beispiel `d/beispiel_speicherwirt_modul.sss`, Prüfung `t/stdlib/speicherwirt.sss`.
 - **Wieland-Segmentauswahl (nicht abwärtskompatibel):** Der letzte Parameter ist statt `deaktiviert | Bool` die Schablone `SegmentStil`: `{ /deaktiviert = wahr }`.
 - **Wieland nutzt `std/datum.sss` (`sss-9jn`, nicht abwärtskompatibel):** Die freien Routinen entfallen. `DatumGültig(d)` → `d/Gültig()`, `DatumGleich(a; b)` → `a == b`, `TageSeit1970(d)` → `d/VergangenSeit(Datum/UNIX_EPOCHE; /Tage)`, `DatumVonTagen(n)` → `Datum/UNIX_EPOCHE + { /tage = n }`, `DatumVonUnixSekunden(s)` → `Datum/AusUnixSekunden(s)`, `DatumPlusMonate(d; n)` → `d + { /monate = n }`, `Wochentag(d)` → `d/Wochentag()`, `DatumText(ui; d)` und `UhrzeitText(ui; u)` → `TextFormat(ui; »{}«; d)`.
 
 ### Behoben
+- **Kanonische Modul-Zwischenablage & Monomorph-Cache über `#import` (`q/spf/modul.c`, `q/spf/bau.c`, `q/spf/bedingt.c`):**
+  - `modul.c` kanonisiert Modulpfade über `bis_bs_vollständiger_pfad` (inkl. Kleinbuchstaben/`/` unter Windows), sodass relative und Bibliotheks-Importe derselben Datei denselben Cache-Eintrag teilen, und reicht `monomorph_typen_cache` auch in Teilprogrammen (`bedingt.c`) an importierte Module weiter.
+  - `bedingt.c` ignoriert bei der Abhängigkeitsanalyse Namen von Varianten-Einträgen und eingebaute Tag-Typen (`variante(N8)`), sodass Konstanten wie `N64(FarbToken/Reihe6) + 1` bei gleichnamigen Top-Level-Routinen keinen falschen Zyklus melden.
+  - `bau.c` leert die Modul-Zwischenablage (`schöpfer->module`) vor jeder neuen `Einspeisen`-Runde an Ort und Stelle, sodass `system`, `umgebung_plan` und `monomorph_typen_cache` zwischen Werkbank-Runden konsistent bleiben.
 - **Methoden generischer Typen aus einem Modul waren mehrdeutig (E0040):** Prägten Modul und Importeur denselben Typ aus (`A/Kiste[G32]`), gab es dessen `impl[T] Vertrag für Kiste[T]` zweimal, und `kiste/Methode()` war ein Fehler. Je Typ zählt jetzt nur eine Ausprägung.
 - **Falscher Zyklus bei `TypGröße(T)` in Konstanten und `#wenn` (`q/spf/bedingt.c`):** Die Frage nach der Größe zog alle `impl` des Typs in die Auswertung. Ebenso meldete ein Argument eines `#import` einen Zyklus, wenn ein Feld der `umgebung` einen Typ dieses Moduls hatte.
 - **Gleichnamige Typen aus zwei Modulen teilten sich die Methodentabelle (`q/spf/senker.c`):** Hatten zwei Module je einen Typ und einen Vertrag gleichen Namens, rief `*dyn` für den zweiten die Methoden des ersten auf. Jeder Typ hat jetzt seine eigene Tabelle.

@@ -1,0 +1,508 @@
+## Standardmodul: Syntax — gemeinsamer Syntax-Tokenizer (ohne GUI-Abhängigkeit)
+##
+## Einbinden mit:  #import "std/syntax.sss".   oder   Syntax || #import "std/syntax.sss".
+##
+## Zerlegt Quelltext zeilenweise und allokationsfrei in typisierte Byte-Spannen (`SyntaxToken`)
+## für SSS, C/C++, JavaScript/TypeScript, Python, Rust, Go, Shell, SQL, JSON und Klartext.
+## Mehrzeilige Blockkommentare werden über `*in_block` zwischen Zeilen weitergereicht.
+
+#import "std/text.sss".
+
+##* Token-Arten der Syntaxhervorhebung
+SyntaxArt || variante(N8)
+{
+    Text.
+    Schlüsselwort.
+    Typ.
+    Zeichenkette.
+    Zahl.
+    Kommentar.
+    Routine.
+    Präprozessor.
+    Zeichen.
+    Konstante.
+}
+
+##* Zahl der Token-Arten (direkt aus der letzten Variante berechnet)
+SYNTAX_ANZAHL || N64(SyntaxArt/Konstante) + 1.
+
+##* Ein einzelnes hervorgehobenes Stück innerhalb einer Zeile (Byte-Spanne)
+SyntaxToken || schablone
+{
+    anfang | N32.
+    länge  | N32.
+    art    | SyntaxArt.
+}
+
+##* Unterstützte Sprachen der eingebauten Hervorhebung
+SyntaxSprache || variante(N8)
+{
+    Keine.
+    Sss.
+    C.
+    Js.
+    Python.
+    Rust.
+    Go.
+    Shell.
+    Sql.
+    Json.
+    Text.
+}
+
+##* Ordnet einen Sprachnamen (z. B. »sss«, »c«, »ts«, »py«, »rs«, »sql«, »json«) der `SyntaxSprache` zu
+SyntaxSpracheAusName || (name | Text) -> SyntaxSprache
+{
+    wenn name/länge == 0 { ergo /Keine. }
+    wenn name/GleichOhneGroß(»sss«) { ergo /Sss. }
+    wenn name/GleichOhneGroß(»c«) ∨ name/GleichOhneGroß(»cpp«) ∨ name/GleichOhneGroß(»c++«) ∨ name/GleichOhneGroß(»h«) { ergo /C. }
+    wenn name/GleichOhneGroß(»js«) ∨ name/GleichOhneGroß(»ts«) ∨ name/GleichOhneGroß(»javascript«) ∨ name/GleichOhneGroß(»typescript«) { ergo /Js. }
+    wenn name/GleichOhneGroß(»py«) ∨ name/GleichOhneGroß(»python«) { ergo /Python. }
+    wenn name/GleichOhneGroß(»rs«) ∨ name/GleichOhneGroß(»rust«) { ergo /Rust. }
+    wenn name/GleichOhneGroß(»go«) { ergo /Go. }
+    wenn name/GleichOhneGroß(»sh«) ∨ name/GleichOhneGroß(»bash«) ∨ name/GleichOhneGroß(»shell«) { ergo /Shell. }
+    wenn name/GleichOhneGroß(»sql«) { ergo /Sql. }
+    wenn name/GleichOhneGroß(»json«) { ergo /Json. }
+    wenn name/GleichOhneGroß(»text«) ∨ name/GleichOhneGroß(»plain«) { ergo /Text. }
+    ergo /Keine.
+}
+
+SyntaxIstWortStart || (b | N8) -> Bool
+{
+    ergo (b >= 97 ∧ b <= 122) ∨ (b >= 65 ∧ b <= 90) ∨ b == 95 ∨ b >= 128.
+}
+
+SyntaxIstWortZeichen || (b | N8) -> Bool
+{
+    ergo SyntaxIstWortStart(b) ∨ (b >= 48 ∧ b <= 57).
+}
+
+SyntaxInListe || (wort | Text; liste | []Text; ohne_fall | Bool) -> Bool
+{
+    für i | 0..liste/länge
+    {
+        wenn ohne_fall
+        {
+            wenn wort/GleichOhneGroß(liste[i]) { ergo wahr. }
+        }
+        sonst
+        {
+            wenn wort == liste[i] { ergo wahr. }
+        }
+    }
+    ergo unwahr.
+}
+
+SyntaxPrüfeWort || (sprache | SyntaxSprache; wort | Text; vor_klammer | Bool) -> SyntaxArt
+{
+    weiche sprache
+    {
+        /Json => { ergo /Konstante. }
+        /Sss =>
+        {
+            kw | [29]Text = {
+                »wenn«; »sonst«; »für«; »solange«; »weiche«; »ergo«; »raus«; »weiter«;
+                »mit«; »final«; »schablone«; »variante«; »vereinigung«; »vertrag«; »impl«;
+                »typ«; »fremd«; »wobei«; »als«; »wert«; »oder_ergo«; »annahme«;
+                »unerreichbar«; »umgebung«; »ego«; »Ego«; »undefiniert«; »dyn«; »in«
+            }.
+            ty | [23]Text = {
+                »G8«; »G16«; »G32«; »G64«; »G128«; »N8«; »N16«; »N32«; »N64«; »N128«;
+                »D32«; »D64«; »Bool«; »Text«; »Zeichen«; »Einheit«; »Option«;
+                »Liste«; »Tabelle«; »Menge«; »Ring«; »Textwirt«; »Fehler«
+            }.
+            ko | [3]Text = { »wahr«; »unwahr«; »nichts« }.
+            wenn SyntaxInListe(wort; kw; unwahr) { ergo /Schlüsselwort. }
+            wenn SyntaxInListe(wort; ty; unwahr) { ergo /Typ. }
+            wenn SyntaxInListe(wort; ko; unwahr) { ergo /Konstante. }
+            wenn vor_klammer { ergo /Routine. }
+            wenn wort/länge > 1 ∧ wort/daten[0] >= 65 ∧ wort/daten[0] <= 90 { ergo /Typ. }
+            ergo /Text.
+        }
+        /C =>
+        {
+            kw | [30]Text = {
+                »if«; »else«; »for«; »while«; »do«; »switch«; »case«; »default«; »break«; »continue«;
+                »return«; »goto«; »typedef«; »struct«; »union«; »enum«; »static«; »const«; »extern«;
+                »volatile«; »inline«; »sizeof«; »class«; »public«; »private«; »protected«; »namespace«;
+                »template«; »constexpr«; »auto«
+            }.
+            ty | [19]Text = {
+                »void«; »char«; »short«; »int«; »long«; »float«; »double«; »bool«; »unsigned«; »signed«;
+                »size_t«; »uint8_t«; »uint16_t«; »uint32_t«; »uint64_t«; »int8_t«; »int16_t«; »int32_t«; »int64_t«
+            }.
+            ko | [4]Text = { »true«; »false«; »NULL«; »nullptr« }.
+            wenn SyntaxInListe(wort; kw; unwahr) { ergo /Schlüsselwort. }
+            wenn SyntaxInListe(wort; ty; unwahr) { ergo /Typ. }
+            wenn SyntaxInListe(wort; ko; unwahr) { ergo /Konstante. }
+            wenn vor_klammer { ergo /Routine. }
+            wenn wort/länge > 1 ∧ wort/daten[0] >= 65 ∧ wort/daten[0] <= 90 { ergo /Typ. }
+            ergo /Text.
+        }
+        /Js =>
+        {
+            kw | [30]Text = {
+                »if«; »else«; »for«; »while«; »do«; »switch«; »case«; »default«; »break«; »continue«;
+                »return«; »function«; »const«; »let«; »var«; »new«; »class«; »extends«; »import«; »export«;
+                »from«; »async«; »await«; »try«; »catch«; »throw«; »typeof«; »in«; »of«; »interface«
+            }.
+            ty | [10]Text = { »string«; »number«; »boolean«; »any«; »unknown«; »never«; »void«; »Promise«; »Array«; »Record« }.
+            ko | [4]Text = { »true«; »false«; »null«; »undefined« }.
+            wenn SyntaxInListe(wort; kw; unwahr) { ergo /Schlüsselwort. }
+            wenn SyntaxInListe(wort; ty; unwahr) { ergo /Typ. }
+            wenn SyntaxInListe(wort; ko; unwahr) { ergo /Konstante. }
+            wenn vor_klammer { ergo /Routine. }
+            wenn wort/länge > 1 ∧ wort/daten[0] >= 65 ∧ wort/daten[0] <= 90 { ergo /Typ. }
+            ergo /Text.
+        }
+        /Python =>
+        {
+            kw | [28]Text = {
+                »if«; »elif«; »else«; »for«; »while«; »def«; »class«; »return«; »import«; »from«;
+                »as«; »with«; »try«; »except«; »finally«; »raise«; »lambda«; »yield«; »pass«; »break«;
+                »continue«; »in«; »is«; »not«; »and«; »or«; »async«; »await«
+            }.
+            ty | [10]Text = { »int«; »float«; »str«; »bool«; »list«; »dict«; »tuple«; »set«; »bytes«; »self« }.
+            ko | [3]Text = { »True«; »False«; »None« }.
+            wenn SyntaxInListe(wort; kw; unwahr) { ergo /Schlüsselwort. }
+            wenn SyntaxInListe(wort; ty; unwahr) { ergo /Typ. }
+            wenn SyntaxInListe(wort; ko; unwahr) { ergo /Konstante. }
+            wenn vor_klammer { ergo /Routine. }
+            wenn wort/länge > 1 ∧ wort/daten[0] >= 65 ∧ wort/daten[0] <= 90 { ergo /Typ. }
+            ergo /Text.
+        }
+        /Rust =>
+        {
+            kw | [28]Text = {
+                »fn«; »let«; »mut«; »if«; »else«; »match«; »for«; »while«; »loop«; »return«;
+                »struct«; »enum«; »impl«; »trait«; »pub«; »use«; »mod«; »crate«; »self«; »Self«;
+                »where«; »as«; »async«; »await«; »const«; »static«; »unsafe«; »in«
+            }.
+            ty | [20]Text = {
+                »i8«; »i16«; »i32«; »i64«; »u8«; »u16«; »u32«; »u64«; »f32«; »f64«;
+                »usize«; »isize«; »bool«; »char«; »str«; »String«; »Vec«; »Option«; »Result«; »Box«
+            }.
+            ko | [2]Text = { »true«; »false« }.
+            wenn SyntaxInListe(wort; kw; unwahr) { ergo /Schlüsselwort. }
+            wenn SyntaxInListe(wort; ty; unwahr) { ergo /Typ. }
+            wenn SyntaxInListe(wort; ko; unwahr) { ergo /Konstante. }
+            wenn vor_klammer { ergo /Routine. }
+            wenn wort/länge > 1 ∧ wort/daten[0] >= 65 ∧ wort/daten[0] <= 90 { ergo /Typ. }
+            ergo /Text.
+        }
+        /Go =>
+        {
+            kw | [23]Text = {
+                »func«; »package«; »import«; »var«; »const«; »type«; »struct«; »interface«; »map«; »chan«;
+                »if«; »else«; »for«; »range«; »switch«; »case«; »default«; »return«; »break«; »continue«;
+                »go«; »defer«; »select«
+            }.
+            ty | [12]Text = { »int«; »int64«; »int32«; »uint«; »uint64«; »float64«; »float32«; »string«; »bool«; »byte«; »rune«; »error« }.
+            ko | [3]Text = { »true«; »false«; »nil« }.
+            wenn SyntaxInListe(wort; kw; unwahr) { ergo /Schlüsselwort. }
+            wenn SyntaxInListe(wort; ty; unwahr) { ergo /Typ. }
+            wenn SyntaxInListe(wort; ko; unwahr) { ergo /Konstante. }
+            wenn vor_klammer { ergo /Routine. }
+            wenn wort/länge > 1 ∧ wort/daten[0] >= 65 ∧ wort/daten[0] <= 90 { ergo /Typ. }
+            ergo /Text.
+        }
+        /Shell =>
+        {
+            kw | [20]Text = {
+                »if«; »then«; »else«; »elif«; »fi«; »for«; »in«; »do«; »done«; »while«;
+                »case«; »esac«; »function«; »return«; »export«; »local«; »echo«; »cd«; »git«; »make«
+            }.
+            wenn SyntaxInListe(wort; kw; unwahr) { ergo /Schlüsselwort. }
+            wenn vor_klammer { ergo /Routine. }
+            ergo /Text.
+        }
+        /Sql =>
+        {
+            kw | [36]Text = {
+                »select«; »from«; »where«; »and«; »or«; »not«; »in«; »is«; »as«; »on«;
+                »join«; »inner«; »left«; »right«; »outer«; »group«; »by«; »order«; »having«; »limit«;
+                »offset«; »union«; »distinct«; »insert«; »into«; »values«; »update«; »set«; »delete«; »create«;
+                »table«; »view«; »index«; »primary«; »key«; »drop«
+            }.
+            ty | [14]Text = {
+                »integer«; »int«; »bigint«; »decimal«; »numeric«; »real«; »float«;
+                »double«; »boolean«; »bool«; »varchar«; »text«; »date«; »timestamp«
+            }.
+            ko | [3]Text = { »null«; »true«; »false« }.
+            wenn SyntaxInListe(wort; kw; wahr) { ergo /Schlüsselwort. }
+            wenn SyntaxInListe(wort; ty; wahr) { ergo /Typ. }
+            wenn SyntaxInListe(wort; ko; wahr) { ergo /Konstante. }
+            wenn vor_klammer { ergo /Routine. }
+            ergo /Text.
+        }
+        sonst =>
+        {
+            ko | [5]Text = { »true«; »false«; »null«; »NULL«; »None« }.
+            wenn SyntaxInListe(wort; ko; unwahr) { ergo /Konstante. }
+            wenn vor_klammer { ergo /Routine. }
+            wenn wort/länge > 1 ∧ wort/daten[0] >= 65 ∧ wort/daten[0] <= 90 { ergo /Typ. }
+            ergo /Text.
+        }
+    }
+    ergo /Text.
+}
+
+SyntaxHatBlockkommentar || (sprache | SyntaxSprache) -> Bool
+{
+    ergo sprache == /C ∨ sprache == /Js ∨ sprache == /Rust ∨ sprache == /Go ∨ sprache == /Sql.
+}
+
+SyntaxHatBacktick || (sprache | SyntaxSprache) -> Bool
+{
+    ergo sprache == /Js ∨ sprache == /Go.
+}
+
+## Prüft ob an Stelle `i` ein Zeilenkommentar der Sprache beginnt
+SyntaxZeilenkommentar || (sprache | SyntaxSprache; s | Text; i | N64) -> Bool
+{
+    n | N64 = s/länge.
+    b | N8 = s/daten[i].
+    weiche sprache
+    {
+        /Sss => { ergo b == 35 ∧ i + 1 < n ∧ s/daten[i + 1] == 35. }
+        /C => { ergo b == 47 ∧ i + 1 < n ∧ s/daten[i + 1] == 47. }
+        /Js => { ergo b == 47 ∧ i + 1 < n ∧ s/daten[i + 1] == 47. }
+        /Rust => { ergo b == 47 ∧ i + 1 < n ∧ s/daten[i + 1] == 47. }
+        /Go => { ergo b == 47 ∧ i + 1 < n ∧ s/daten[i + 1] == 47. }
+        /Python => { ergo b == 35. }
+        /Shell => { ergo b == 35. }
+        /Sql => { ergo b == 45 ∧ i + 1 < n ∧ s/daten[i + 1] == 45. }
+        sonst => { ergo unwahr. }
+    }
+    ergo unwahr.
+}
+
+##* Zerlegt eine Zeile `s` in hervorgehobene Spannen `aus` (höchstens `aus/länge`). `*in_block` trägt einen offenen
+##* Blockkommentar über Zeilengrenzen hinweg.
+SyntaxZerlegen || (sprache | SyntaxSprache; s | Text; in_block | *Bool; aus | []SyntaxToken) -> N64
+{
+    n | N64 = s/länge.
+    anzahl | N64 = 0.
+    cap | N64 = aus/länge.
+    wenn n == 0 { ergo 0. }
+    wenn sprache == /Text
+    {
+        wenn cap > 0
+        {
+            aus[0] = { /anfang = 0; /länge = N32(n); /art = /Text }.
+            ergo 1.
+        }
+        ergo 0.
+    }
+    block_ok | Bool = SyntaxHatBlockkommentar(sprache).
+    backtick | Bool = SyntaxHatBacktick(sprache).
+    ist_json | Bool = sprache == /Json.
+    ist_sss | Bool = sprache == /Sss.
+    i | N64 = 0.
+    solange i < n
+    {
+        wenn *in_block
+        {
+            st | N64 = i.
+            solange i < n ∧ ¬(s/daten[i] == 42 ∧ i + 1 < n ∧ s/daten[i + 1] == 47) { i += 1. }
+            wenn i < n
+            {
+                i += 2.
+                *in_block = unwahr.
+            }
+            wenn anzahl < cap
+            {
+                aus[anzahl] = { /anfang = N32(st); /länge = N32(i - st); /art = /Kommentar }.
+                anzahl += 1.
+            }
+            weiter.
+        }
+        b | N8 = s/daten[i].
+        ## Leerraum
+        wenn b == 32 ∨ b == 9
+        {
+            st | N64 = i.
+            solange i < n ∧ (s/daten[i] == 32 ∨ s/daten[i] == 9) { i += 1. }
+            wenn anzahl < cap
+            {
+                aus[anzahl] = { /anfang = N32(st); /länge = N32(i - st); /art = /Text }.
+                anzahl += 1.
+            }
+            weiter.
+        }
+        ## Zeilenkommentar (vor Präprozessor prüfen wegen `##` in SSS)
+        wenn SyntaxZeilenkommentar(sprache; s; i)
+        {
+            wenn anzahl < cap
+            {
+                aus[anzahl] = { /anfang = N32(i); /länge = N32(n - i); /art = /Kommentar }.
+                anzahl += 1.
+            }
+            raus.
+        }
+        ## Blockkommentar `/* ... */`
+        wenn block_ok ∧ b == 47 ∧ i + 1 < n ∧ s/daten[i + 1] == 42
+        {
+            *in_block = wahr.
+            weiter.
+        }
+        ## Präprozessor / SSS-Direktiven `#...`
+        wenn (sprache == /C ∨ ist_sss) ∧ b == 35
+        {
+            st | N64 = i.
+            i += 1.
+            wenn i < n ∧ s/daten[i] == 33 { i += 1. }
+            solange i < n ∧ SyntaxIstWortZeichen(s/daten[i]) { i += 1. }
+            wenn anzahl < cap
+            {
+                aus[anzahl] = { /anfang = N32(st); /länge = N32(i - st); /art = /Präprozessor }.
+                anzahl += 1.
+            }
+            weiter.
+        }
+        ## SSS-Guillemets `»...«` (UTF-8: 0xC2 0xBB .. 0xC2 0xAB)
+        wenn ist_sss ∧ b == 194 ∧ i + 1 < n ∧ s/daten[i + 1] == 187
+        {
+            st | N64 = i.
+            i += 2.
+            solange i < n
+            {
+                wenn s/daten[i] == 92 ∧ i + 1 < n { i += 2. weiter. }
+                wenn s/daten[i] == 194 ∧ i + 1 < n ∧ s/daten[i + 1] == 171 { i += 2. raus. }
+                i += 1.
+            }
+            wenn anzahl < cap
+            {
+                aus[anzahl] = { /anfang = N32(st); /länge = N32(i - st); /art = /Zeichenkette }.
+                anzahl += 1.
+            }
+            weiter.
+        }
+        ## Zeichenketten `"..."`, `'...'`, `` `...` ``
+        wenn b == 34 ∨ b == 39 ∨ (backtick ∧ b == 96)
+        {
+            st | N64 = i.
+            i += 1.
+            solange i < n ∧ s/daten[i] != b
+            {
+                wenn s/daten[i] == 92 ∧ i + 1 < n { i += 1. }
+                i += 1.
+            }
+            wenn i < n { i += 1. }
+            art | SyntaxArt = /Zeichenkette.
+            wenn ist_json
+            {
+                k | N64 = i.
+                solange k < n ∧ s/daten[k] == 32 { k += 1. }
+                wenn k < n ∧ s/daten[k] == 58 { art = /Routine. }
+            }
+            wenn anzahl < cap
+            {
+                aus[anzahl] = { /anfang = N32(st); /länge = N32(i - st); /art = art }.
+                anzahl += 1.
+            }
+            weiter.
+        }
+        ## Zahlen
+        wenn (b >= 48 ∧ b <= 57) ∨ (ist_json ∧ b == 45 ∧ i + 1 < n ∧ s/daten[i + 1] >= 48 ∧ s/daten[i + 1] <= 57)
+        {
+            st | N64 = i.
+            i += 1.
+            solange i < n
+            {
+                c | N8 = s/daten[i].
+                wenn SyntaxIstWortZeichen(c) ∨ c == 46 { i += 1. weiter. }
+                wenn ist_sss ∧ c == 44 ∧ i + 1 < n ∧ s/daten[i + 1] >= 48 ∧ s/daten[i + 1] <= 57 { i += 1. weiter. }
+                raus.
+            }
+            wenn anzahl < cap
+            {
+                aus[anzahl] = { /anfang = N32(st); /länge = N32(i - st); /art = /Zahl }.
+                anzahl += 1.
+            }
+            weiter.
+        }
+        ## Bezeichner (inkl. UTF-8-Buchstaben wie äöüß; SSS-Guillemets oben abgefangen)
+        wenn SyntaxIstWortStart(b)
+        {
+            st | N64 = i.
+            solange i < n
+            {
+                c | N8 = s/daten[i].
+                wenn ist_sss ∧ c == 194 ∧ i + 1 < n ∧ (s/daten[i + 1] == 187 ∨ s/daten[i + 1] == 171) { raus. }
+                ## logische Operatoren ∧ ∨ ¬ (0xE2 0x88 .. / 0xC2 0xAC) sind Zeichen, keine Wörter
+                wenn c == 226 ∧ i + 2 < n ∧ s/daten[i + 1] == 136 ∧ (s/daten[i + 2] == 167 ∨ s/daten[i + 2] == 168) { raus. }
+                wenn c == 194 ∧ i + 1 < n ∧ s/daten[i + 1] == 172 { raus. }
+                wenn SyntaxIstWortZeichen(c) { i += 1. weiter. }
+                raus.
+            }
+            wenn i == st
+            {
+                ## Einzelnes Unicode-Operatorzeichen
+                e | N64 = s/ZeichenDanach(i).
+                wenn anzahl < cap
+                {
+                    aus[anzahl] = { /anfang = N32(st); /länge = N32(e - st); /art = /Zeichen }.
+                    anzahl += 1.
+                }
+                i = e.
+                weiter.
+            }
+            wort | Text = s/Teiltext(st; i).
+            k | N64 = i.
+            solange k < n ∧ s/daten[k] == 32 { k += 1. }
+            vor_klammer | Bool = k < n ∧ s/daten[k] == 40.
+            art | SyntaxArt = SyntaxPrüfeWort(sprache; wort; vor_klammer).
+            wenn anzahl < cap
+            {
+                aus[anzahl] = { /anfang = N32(st); /länge = N32(i - st); /art = art }.
+                anzahl += 1.
+            }
+            weiter.
+        }
+        ## Satzzeichen / Operatoren (ganzes UTF-8-Zeichen)
+        e | N64 = s/ZeichenDanach(i).
+        wenn anzahl < cap
+        {
+            aus[anzahl] = { /anfang = N32(i); /länge = N32(e - i); /art = /Zeichen }.
+            anzahl += 1.
+        }
+        i = e.
+    }
+    ergo anzahl.
+}
+
+##* Schnellscan für den Blockkommentar-Zustand nach einer Zeile (ohne Token-Ausgabe)
+SyntaxBlockStand || (sprache | SyntaxSprache; s | Text; in_block | Bool) -> Bool
+{
+    wenn ¬SyntaxHatBlockkommentar(sprache) { ergo unwahr. }
+    n | N64 = s/länge.
+    in | Bool = in_block.
+    backtick | Bool = SyntaxHatBacktick(sprache).
+    i | N64 = 0.
+    solange i < n
+    {
+        wenn in
+        {
+            solange i < n ∧ ¬(s/daten[i] == 42 ∧ i + 1 < n ∧ s/daten[i + 1] == 47) { i += 1. }
+            wenn i < n { i += 2. in = unwahr. }
+            weiter.
+        }
+        wenn SyntaxZeilenkommentar(sprache; s; i) { raus. }
+        b | N8 = s/daten[i].
+        wenn b == 47 ∧ i + 1 < n ∧ s/daten[i + 1] == 42 { in = wahr. i += 2. weiter. }
+        wenn b == 34 ∨ b == 39 ∨ (backtick ∧ b == 96)
+        {
+            i += 1.
+            solange i < n ∧ s/daten[i] != b
+            {
+                wenn s/daten[i] == 92 ∧ i + 1 < n { i += 1. }
+                i += 1.
+            }
+            wenn i < n { i += 1. }
+            weiter.
+        }
+        i += 1.
+    }
+    ergo in.
+}

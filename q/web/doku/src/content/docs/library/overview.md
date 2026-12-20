@@ -13,20 +13,22 @@ module with `#lade "std/name.sss"` (names go into your scope) or import it as a 
 | Module | Load as | Contents | Page |
 |---|---|---|---|
 | `std/kern.sss` | `Kern \|\| #import` | `Option`, `Fehler`, `Vergleich`, `Streuer`, `MitRahmen`, the contracts for operators, indexing, iteration, hashing and allocators, `Tausche`, `Min`, `Max`, `Begrenze` | |
-| `std/speicher.sss` | `#lade` | `Speicherwirt` (contract from `std/kern.sss`), `Haldenwirt`, `Pufferwirt`, `Arenawirt`, `Prüfwirt`, `Systemspeicherwirt`, allocation helpers | [Allocators](../memory/) |
-| `std/seiten.sss` | `#lade` | only loads `speicher.sss`, which holds `Systemspeicherwirt` | [Allocators](../memory/) |
-| `std/sammlung.sss` | `#lade` | `Liste`, `Tabelle`, `Menge`, `Ring`, sorting and searching | [Collections](../collections/) |
-| `std/text.sss` | `#lade` | `Textwirt`, searching and splitting `Text`, parsing numbers | [Text](../text/) |
+| `std/speicher.sss` | `#import` or `#lade` | `Speicherwirt` (contract from `std/kern.sss`), `Haldenwirt`, `Pufferwirt`, `Arenawirt`, `Prüfwirt`, `Systemspeicherwirt`, allocation helpers | [Allocators](../memory/) |
+| `std/seiten.sss` | `#import` or `#lade` | re-exports `speicher.sss`, which holds `Systemspeicherwirt` | [Allocators](../memory/) |
+| `std/sammlung.sss` | `#import` or `#lade` | `Liste`, `Tabelle`, `Menge`, `Ring`, sorting and searching | [Collections](../collections/) |
+| `std/text.sss` | `#import` or `#lade` | `Textwirt`, searching/splitting/UTF-8 navigation on `Text`, ASCII case-insensitive & hex helpers, parsing numbers | [Text](../text/) |
+| `std/diff.sss` | `#import` | GUI-free Myers O(ND) line & word diff (`DiffBerechnen`, `DiffWörter`, `DiffBlock`, `DiffSpanne`, `DiffStatistik`) | |
+| `std/syntax.sss` | `#import` | GUI-free syntax tokenizer (`SyntaxArt`, `SyntaxToken`, `SyntaxSprache`, `SyntaxZerlegen`, `SyntaxBlockStand`) for 10 languages | |
 | `std/mathe.sss` | `#lade` or `#import` | scalar functions, `Vek2`, `Vek3`, `Vek4`, `Mat4`, `Quat` | [Math and random numbers](../math/) |
 | `std/zufall.sss` | `#lade` or `#import` | `Zufall` (xoshiro256++), ranges, `Mischen` | [Math and random numbers](../math/) |
-| `std/json.sss` | `#lade` | `JsonLese`, `JsonWert`, `JsonSchreibe`, `JsonSchreiber` | [JSON](../json/) |
+| `std/json.sss` | `#import` or `#lade` | `JsonLese`, `JsonWert`, `JsonSchreibe`, `JsonSchreiber` | [JSON](../json/) |
 | `std/grafik/bild.sss` | `#lade` | `Bild`, `Farbe`, reading and writing BMP and PPM | [Images](../graphics/) |
 | `std/grafik/einheit.sss`, `std/grafik/software.sss` | `#lade` | `Grafikeinheit`, `Shader`, `Softwaregrafikeinheit` | [Graphics unit](../gpu/) |
 | `std/grafik/zeichner2d.sss` | `#lade` | `Zeichner2D`: shapes, sprites, text | [Drawing in 2D](../drawing-2d/) |
 | `std/wieland.sss` | `#lade` | Wieland, the immediate-mode GUI: frame, ids and typed state, input and focus, layout, palette and motion (headless core) | [Wieland](../wieland/) |
 | `std/fenster.sss` | `#lade` | `Fenster`, `Ereignis`, `Taste`, showing a `Bild` in a window (Windows, Linux with X11) | [Windows](../window/) |
 | `std/prüf.sss` | `#lade` | `PrüfeWahr`, `PrüfeGleich`, `PrüfeNahe`, `PrüfeFehler` for test programs | |
-| `std/ea.sss` | `#lade` | `Schreiber`, `Leser`, `PufferSchreiber`, `PufferLeser`, `Konsole`, `StandardEingabe`, `StandardFehler`, `Ausgabe`, `AusgabeZeile`, formatting | [Input and output](../io/), [Formatting](../formatting/) |
+| `std/ea.sss` | `#import` or `#lade` | `Schreiber`, `Leser`, `PufferSchreiber`, `PufferLeser`, `Konsole`, `StandardEingabe`, `StandardFehler`, `Ausgabe`, `AusgabeZeile`, formatting | [Input and output](../io/), [Formatting](../formatting/) |
 | `std/datei.sss` | `#lade` | `Datei`, `Verzeichnis`, `Dateiinfo` | [Files, time and system](../system/) |
 | `std/pfad.sss` | `#lade` | `Pfad`: join, split and normalize paths | [Files, time and system](../system/) |
 | `std/zeit.sss` | `#lade` | `Dauer`, `Uhr`, `Zeitpunkt` | [Files, time and system](../system/) |

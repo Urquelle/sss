@@ -7,8 +7,8 @@
 ## `Typ()` und `Bezug()` aus dem Syntaxbaum.
 
 #lade "std/ersteller.sss"
-#lade "std/text.sss"
-#lade "std/ea.sss"
+#import "std/text.sss".
+#import "std/ea.sss".
 
 Selbst || #import "std/selbst.sss".
 
@@ -166,7 +166,7 @@ Behandle || (z | *Zustand; e | Ereignis) -> Antwort
 
 Ausführen || () -> G32
 {
-    ziel_quelltext |= »#lade "std/ea.sss"
+    ziel_quelltext |= »#import "std/ea.sss".
 
 SammelProtokoll || schablone { anzahl | G32. }
 

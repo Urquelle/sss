@@ -1,0 +1,81 @@
+## Beispielprogramm: Eigenständige Standardmodule std/diff, std/syntax, std/text & Variante -> Ganzzahl
+## Aufruf: e/sss d/beispiel_diff_syntax.sss
+## Nativ:  e/sss --backend x64 -o e/diff_syntax.exe d/beispiel_diff_syntax.sss
+
+Syntax || #import "std/syntax.sss".
+Diff   || #import "std/diff.sss".
+#import "std/sammlung.sss".
+#import "std/text.sss".
+#import "std/ea.sss".
+
+## Direkte Ganzzahl-Umwandlung einer nutzdatenfreien Variante ohne manuelle `weiche`:
+## `Syntax/SYNTAX_ANZAHL` ist selbst als `N64(SyntaxArt/Konstante) + 1` definiert.
+ART_NAMEN || (art | Syntax/SyntaxArt) -> Text
+{
+    namen | [Syntax/SYNTAX_ANZAHL]Text = {
+        »Text«; »Schlüsselwort«; »Typ«; »Zeichenkette«; »Zahl«;
+        »Kommentar«; »Routine«; »Präprozessor«; »Zeichen«; »Konstante«
+    }.
+    ergo namen[N64(art)].
+}
+
+Ausführen || () -> G32
+{
+    ## 1. std/syntax: Quelltext ohne GUI zerlegen
+    sprache |= Syntax/SyntaxSpracheAusName(»SSS«).
+    annahme(sprache == /Sss).
+    zeile | Text = »#import "std/diff.sss". wenn n == 42 { ergo wahr. } ## ok«.
+    toks | [64]Syntax/SyntaxToken = {}.
+    in_block | Bool = unwahr.
+    anzahl |= Syntax/SyntaxZerlegen(sprache; zeile; &in_block; toks).
+    annahme(anzahl > 8 ∧ ¬in_block).
+    AusgabeZeile(»Syntax ({} Tokens):«; anzahl).
+    für i | 0..anzahl
+    {
+        tk | Syntax/SyntaxToken = toks[i].
+        stück | Text = zeile/Teiltext(N64(tk/anfang); N64(tk/anfang + tk/länge)).
+        wenn tk/art != /Text
+        {
+            AusgabeZeile(»  [{}] {} -> {}«; N64(tk/art); ART_NAMEN(tk/art); stück).
+        }
+    }
+
+    ## 2. std/diff: Zeilen- und Wort-Diff nach Myers O(ND)
+    alt | Text = »eins\ngröße | N64 = 10.\ndrei«.
+    neu | Text = »eins\ngröße | N64 = 20.\ndrei\nvier«.
+    blöcke | Liste[Diff/DiffBlock] = Liste[Diff/DiffBlock]/Neu().
+    final blöcke/Freigeben().
+    stat |= Diff/DiffBerechnen(alt; neu; &blöcke).
+    annahme(stat/blöcke == 2 ∧ stat/entfernt == 1 ∧ stat/hinzugefügt == 2).
+    AusgabeZeile(»Diff: +{} -{} in {} Blöcken«; stat/hinzugefügt; stat/entfernt; stat/blöcke).
+
+    sa | Liste[Diff/DiffSpanne] = Liste[Diff/DiffSpanne]/Neu().
+    sb | Liste[Diff/DiffSpanne] = Liste[Diff/DiffSpanne]/Neu().
+    final sa/Freigeben().
+    final sb/Freigeben().
+    z_alt | Text = »größe | N64 = 10.«.
+    z_neu | Text = »größe | N64 = 20.«.
+    Diff/DiffWörter(z_alt; z_neu; &sa; &sb).
+    annahme(sa/länge == 1 ∧ sb/länge == 1).
+    AusgabeZeile(»Wort-Diff: "{}" -> "{}"«;
+        z_alt/Teiltext(N64(sa[0]/anfang); N64(sa[0]/anfang + sa[0]/länge));
+        z_neu/Teiltext(N64(sb[0]/anfang); N64(sb[0]/anfang + sb[0]/länge))).
+
+    ## 3. std/text: Fallunabhängiger Vergleich/Suche, Hex-Helfer & UTF-8-Navigation
+    titel | Text = »Hallo Welt 😀«.
+    g_ok |= titel/StartetMitOhneGroß(»hAlLo«).
+    annahme(g_ok).
+    weiche titel/FindeOhneGroß(»wElT«)
+    {
+        /Etwas(pos) => { annahme(pos == 6). }
+        /Nichts     => { annahme(unwahr). }
+    }
+    hex_puffer | [8]N8 = {}.
+    hex_text |= FormatiereHex(hex_puffer; 48879; 4).
+    annahme(hex_text == »BEEF«).
+    z_anz |= titel/ZeichenZahl().
+    annahme(z_anz == 12).
+    AusgabeZeile(»Text: {} Zeichen, Hex: 0x{}«; z_anz; hex_text).
+
+    ergo 0.
+}

@@ -2411,6 +2411,67 @@ sem_konstante_ganzzahl_auswerten(SYN_knoten_t* knoten, g64* erg)
             }
         }
 
+        case AST_KNOTEN_AUSDRUCK_AUFRUF:
+        {
+            SYN_knoten_t* basis = knoten->ausdruck->aufruf.basis;
+            if (basis == NULL || basis->symbol == NULL || basis->symbol->art != SYM_DATENTYP ||
+                !Datentyp_Gültig(basis->datentyp) ||
+                basis->datentyp->art != SPF_DATENTYP_ART_GANZE_ZAHL ||
+                basis->datentyp->größe > 8 ||
+                bis_feld_anzahl(knoten->ausdruck->aufruf.argumente) != 1)
+            {
+                return false;
+            }
+            SYN_knoten_t* arg = bis_feld_zgr_element(knoten->ausdruck->aufruf.argumente, 0);
+            while (arg != NULL && arg->art == AST_KNOTEN_AUSDRUCK_KLAMMER)
+            {
+                arg = arg->ausdruck->klammer.ausdruck;
+            }
+            g64 v = 0;
+            w32 ok = sem_konstante_ganzzahl_auswerten(arg, &v);
+            if (!ok && arg != NULL && Datentyp_Gültig(arg->datentyp) &&
+                arg->datentyp->art == SPF_DATENTYP_ART_VARIANTE && !arg->datentyp->variante.hat_payload)
+            {
+                SYN_knoten_t* quelle = arg;
+                if (quelle->art == AST_KNOTEN_AUSDRUCK_BEZEICHNER &&
+                    quelle->symbol != NULL && quelle->symbol->konst_ausdruck != NULL)
+                {
+                    quelle = quelle->symbol->konst_ausdruck;
+                }
+                if (quelle->art == AST_KNOTEN_AUSDRUCK_EIGENSCHAFT &&
+                    quelle->ausdruck->eigenschaft.eigenschaft != NULL)
+                {
+                    BIS_text_t ename = SynAusdr_Text(quelle->ausdruck->eigenschaft.eigenschaft).wert;
+                    g32 vidx = sem_datentyp_variante_suchen(arg->datentyp, ename);
+                    if (vidx >= 0)
+                    {
+                        SEM_datentyp_variante_eintrag_t* ve =
+                            bis_feld_zgr_element(arg->datentyp->variante.einträge, vidx);
+                        if (ve != NULL)
+                        {
+                            v = ve->tag;
+                            ok = true;
+                        }
+                    }
+                }
+                else if (quelle->wert != NULL && quelle->wert->art == BIS_WERT_ART_GANZZAHL)
+                {
+                    v = quelle->wert->wert_g64;
+                    ok = true;
+                }
+            }
+            if (!ok)
+            {
+                return false;
+            }
+            w32 vorzeichenlos = (basis->datentyp->merkmale & SPF_DATENTYP_MERKMAL_VORZEICHENLOS) != 0;
+            if (basis->datentyp->größe == 1)      v = vorzeichenlos ? (g64)(n8)v  : (g64)(g8)v;
+            else if (basis->datentyp->größe == 2) v = vorzeichenlos ? (g64)(n16)v : (g64)(g16)v;
+            else if (basis->datentyp->größe == 4) v = vorzeichenlos ? (g64)(n32)v : (g64)(g32)v;
+            if (erg != NULL) *erg = v;
+            return true;
+        }
+
         default:
             return false;
     }
@@ -7282,6 +7343,7 @@ sem_ausdruck_analysieren_kern(
             }
 
             // Explizite skalare Typumwandlung: `n8(x)`, `g64(x)`, `n64(x)`, `d64(x)`, `bool(x)`
+            // sowie nutzdatenfreie `variante` -> Ganzzahl: `N64(art)`, `N8(art)`, `G32(art)`
             if (basis != NULL && basis->symbol != NULL && basis->symbol->art == SYM_DATENTYP &&
                 Datentyp_Gültig(basis->datentyp) &&
                 (sem_datentyp_ist_arithmetisch(basis->datentyp) || basis->datentyp->art == SPF_DATENTYP_ART_BOOL) &&
@@ -7289,9 +7351,19 @@ sem_ausdruck_analysieren_kern(
             {
                 SYN_knoten_t* arg = bis_feld_zgr_element(ausdruck->aufruf.argumente, 0);
                 sem_ausdruck_analysieren(speicher, semantik, arg, NULL);
+                if (Datentyp_Gültig(arg->datentyp) && arg->datentyp->art == SPF_DATENTYP_ART_VARIANTE)
+                {
+                    sem_datentyp_abschließen(speicher, semantik, arg->datentyp->symbol, arg->datentyp, false);
+                }
+                w32 ist_variante_zu_ganzzahl =
+                    basis->datentyp->art == SPF_DATENTYP_ART_GANZE_ZAHL &&
+                    Datentyp_Gültig(arg->datentyp) &&
+                    arg->datentyp->art == SPF_DATENTYP_ART_VARIANTE &&
+                    !arg->datentyp->variante.hat_payload;
                 if (Datentyp_Gültig(arg->datentyp) &&
                     !sem_datentyp_ist_arithmetisch(arg->datentyp) &&
-                    arg->datentyp->art != SPF_DATENTYP_ART_BOOL)
+                    arg->datentyp->art != SPF_DATENTYP_ART_BOOL &&
+                    !ist_variante_zu_ganzzahl)
                 {
                     spf_diagnostik_melden_fehler_datentypen_inkompatibel(
                         speicher, semantik->diagnostik, arg->spanne, basis->datentyp, arg->datentyp);

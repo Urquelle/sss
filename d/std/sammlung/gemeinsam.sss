@@ -1,8 +1,8 @@
 ## Interne Hilfsdatei der Sammlungen und des Textwirts (k/stdlib.md): der verzögert gebundene
 ## Speicherwirt und das Wachsen.
 
-#lade "../kern_import.sss"
-#lade "../speicher.sss"
+#import "std/kern_import.sss".
+#import "std/speicher.sss".
 
 ##* Liefert den Wirt eines besitzenden Werts. Beim ersten Mal wird `umgebung/speicherwirt`
 ##* festgehalten, damit Wachsen und Freigeben denselben Wirt treffen.
