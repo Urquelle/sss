@@ -63,9 +63,9 @@ Ausführen || () -> G32
 
     ## 3. std/text: Fallunabhängiger Vergleich/Suche, Hex-Helfer & UTF-8-Navigation
     titel | Text = »Hallo Welt 😀«.
-    g_ok |= titel/StartetMitOhneGroß(»hAlLo«).
+    g_ok |= titel/StartetMit(»hAlLo«; /GroßKleinschreibungIgnorieren).
     annahme(g_ok).
-    weiche titel/FindeOhneGroß(»wElT«)
+    weiche titel/Finde(»wElT«; /GroßKleinschreibungIgnorieren)
     {
         /Etwas(pos) => { annahme(pos == 6). }
         /Nichts     => { annahme(unwahr). }

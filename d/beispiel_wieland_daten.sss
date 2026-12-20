@@ -136,7 +136,7 @@ impl Daten
         für i | 0..ego/namen/länge
         {
             wenn ¬FilterPasst(ego/masken[0]; ego/team[N64(i)]) ∨ ¬FilterPasst(ego/masken[1]; ego/ort[N64(i)]) { weiter. }
-            wenn suche/länge > 0 ∧ ¬ego/namen[N64(i)]/AlsText()/EnthältOhneGroß(suche) { weiter. }
+            wenn suche/länge > 0 ∧ ¬ego/namen[N64(i)]/AlsText()/Enthält(suche; /GroßKleinschreibungIgnorieren) { weiter. }
             ego/sicht/Anhängen(N64(i)).
         }
         n | N64 = ego/sicht/länge.

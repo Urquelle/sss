@@ -235,7 +235,7 @@ EdKlammerPaar || (s | Text; cursor | N64) -> (a | G64; b | G64)
 
 EdTrefferAn || (s | Text; stelle | N64; q | Text) -> Bool
 {
-    ergo q/länge > 0 ∧ stelle + q/länge <= s/länge ∧ TextPasstOhneGroß(s; stelle; q).
+    ergo q/länge > 0 ∧ stelle + q/länge <= s/länge ∧ TextPasst(s; stelle; q; /GroßKleinschreibungIgnorieren).
 }
 
 ## Sucht `q` ab `ab` in Richtung `dir` (+1 vorwärts, -1 rückwärts) mit Umlauf; -1 wenn kein Treffer
@@ -247,7 +247,7 @@ EdSuche || (s | Text; q | Text; ab | N64; dir | G32) -> G64
     {
         start | N64 = ab.
         wenn start > letzte { start = 0. }
-        weiche s/Teiltext(start; s/länge)/FindeOhneGroß(q)
+        weiche s/Teiltext(start; s/länge)/Finde(q; /GroßKleinschreibungIgnorieren)
         {
             /Etwas(p) => { ergo G64(start + p). }
             /Nichts   => {}
@@ -256,7 +256,7 @@ EdSuche || (s | Text; q | Text; ab | N64; dir | G32) -> G64
         {
             ende | N64 = start + q/länge - 1.
             wenn ende > s/länge { ende = s/länge. }
-            weiche s/Teiltext(0; ende)/FindeOhneGroß(q)
+            weiche s/Teiltext(0; ende)/Finde(q; /GroßKleinschreibungIgnorieren)
             {
                 /Etwas(p) => { ergo G64(p). }
                 /Nichts   => {}
@@ -270,13 +270,13 @@ EdSuche || (s | Text; q | Text; ab | N64; dir | G32) -> G64
         {
             ende | N64 = start - 1 + q/länge.
             wenn ende > s/länge { ende = s/länge. }
-            weiche s/Teiltext(0; ende)/FindeRückwärtsOhneGroß(q)
+            weiche s/Teiltext(0; ende)/FindeRückwärts(q; /GroßKleinschreibungIgnorieren)
             {
                 /Etwas(p) => { ergo G64(p). }
                 /Nichts   => {}
             }
         }
-        weiche s/FindeRückwärtsOhneGroß(q)
+        weiche s/FindeRückwärts(q; /GroßKleinschreibungIgnorieren)
         {
             /Etwas(p) => { ergo G64(p). }
             /Nichts   => {}

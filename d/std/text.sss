@@ -46,11 +46,26 @@ TeileIterator || schablone
 ## Allokationsfreie Methoden auf Text
 ## ---------------------------------------------------------------------------
 
-## Passt `teil` an der Stelle `ab`? Nur aufrufen, wenn er dort ganz hineinpasst
-TextPasst || (t | Text; ab | N64; teil | Text) -> Bool
+##* Ob ein Textvergleich auf Groß- und Kleinschreibung achtet. Nur ASCII wird gefaltet, Umlaute nicht
+Textvergleich || variante(N8)
+{
+    GroßKleinschreibungBeachten.
+    GroßKleinschreibungIgnorieren.
+}
+
+##* Passt `teil` an der Stelle `ab`? Nur aufrufen, wenn er dort ganz hineinpasst
+TextPasst || (t | Text; ab | N64; teil | Text; vergleich | Textvergleich = /GroßKleinschreibungBeachten) -> Bool
 {
     wenn teil/länge == 0 { ergo wahr. }
-    ergo SpeicherVergleichen(t/daten + ab; teil/daten; teil/länge) == 0.
+    wenn vergleich == /GroßKleinschreibungBeachten
+    {
+        ergo SpeicherVergleichen(t/daten + ab; teil/daten; teil/länge) == 0.
+    }
+    für i | 0..teil/länge
+    {
+        wenn KleinByte(t/daten[ab + i]) != KleinByte(teil/daten[i]) { ergo unwahr. }
+    }
+    ergo wahr.
 }
 
 IstLeerraum || (byte | N8) -> Bool
@@ -111,16 +126,6 @@ IstUtf8Folgebyte || (b | N8) -> Bool
     ergo b >= 128 ∧ b < 192.
 }
 
-## Passt `teil` an der Stelle `ab` ohne Beachtung von ASCII-Groß-/Kleinschreibung? Nur aufrufen, wenn er hineinpasst
-TextPasstOhneGroß || (t | Text; ab | N64; teil | Text) -> Bool
-{
-    für i | 0..teil/länge
-    {
-        wenn KleinByte(t/daten[ab + i]) != KleinByte(teil/daten[i]) { ergo unwahr. }
-    }
-    ergo wahr.
-}
-
 ##* Ob nach `b` ein Wort beginnt (Leerraum, Bindestrich, Unterstrich, Punkt, Schrägstrich, Klammer auf)
 IstWorttrenner || (b | N8) -> Bool
 {
@@ -137,99 +142,57 @@ impl Text
         ergo { /daten = ego/daten + von; /länge = bis - von }.
     }
 
+    ##* Ob beide Texte dieselben Bytes haben; mit `/GroßKleinschreibungIgnorieren` gilt ASCII-Groß gleich Klein
+    Gleich || (*ego; andere | Text; vergleich | Textvergleich = /GroßKleinschreibungBeachten) -> Bool
+    {
+        ergo ego/länge == andere/länge ∧ TextPasst(*ego; 0; andere; vergleich).
+    }
+
     ##* Erste Stelle von `teil`
-    Finde || (*ego; teil | Text) -> Option[N64]
+    Finde || (*ego; teil | Text; vergleich | Textvergleich = /GroßKleinschreibungBeachten) -> Option[N64]
     {
         wenn teil/länge > ego/länge { ergo /Nichts. }
         für i | 0..=ego/länge - teil/länge
         {
-            wenn TextPasst(*ego; i; teil) { ergo /Etwas(i). }
+            wenn TextPasst(*ego; i; teil; vergleich) { ergo /Etwas(i). }
         }
         ergo /Nichts.
     }
 
     ##* Letzte Stelle von `teil`
-    FindeRückwärts || (*ego; teil | Text) -> Option[N64]
+    FindeRückwärts || (*ego; teil | Text; vergleich | Textvergleich = /GroßKleinschreibungBeachten) -> Option[N64]
     {
         wenn teil/länge > ego/länge { ergo /Nichts. }
         i | N64 = ego/länge - teil/länge.
         solange wahr
         {
-            wenn TextPasst(*ego; i; teil) { ergo /Etwas(i). }
+            wenn TextPasst(*ego; i; teil; vergleich) { ergo /Etwas(i). }
             wenn i == 0 { ergo /Nichts. }
             i -= 1.
         }
         ergo /Nichts.
     }
 
-    Enthält || (*ego; teil | Text) -> Bool
+    ##* Ob `teil` vorkommt
+    Enthält || (*ego; teil | Text; vergleich | Textvergleich = /GroßKleinschreibungBeachten) -> Bool
     {
-        weiche ego/Finde(teil)
+        weiche ego/Finde(teil; vergleich)
         {
             /Etwas(*) => { ergo wahr. }
             /Nichts   => { ergo unwahr. }
         }
     }
 
-    ##* Vergleicht zwei Texte ohne Beachtung von ASCII-Groß- und Kleinschreibung (Umlaute werden nicht gefaltet)
-    GleichOhneGroß || (*ego; andere | Text) -> Bool
+    ##* Ob der Text mit `anfang` beginnt
+    StartetMit || (*ego; anfang | Text; vergleich | Textvergleich = /GroßKleinschreibungBeachten) -> Bool
     {
-        ergo ego/länge == andere/länge ∧ TextPasstOhneGroß(*ego; 0; andere).
+        ergo anfang/länge <= ego/länge ∧ TextPasst(*ego; 0; anfang; vergleich).
     }
 
-    ##* Erste Stelle von `teil`, ohne auf ASCII-Groß- und Kleinschreibung zu achten (Umlaute werden nicht gefaltet)
-    FindeOhneGroß || (*ego; teil | Text) -> Option[N64]
+    ##* Ob der Text mit `ende` aufhört
+    EndetMit || (*ego; ende | Text; vergleich | Textvergleich = /GroßKleinschreibungBeachten) -> Bool
     {
-        wenn teil/länge > ego/länge { ergo /Nichts. }
-        für i | 0..=ego/länge - teil/länge
-        {
-            wenn TextPasstOhneGroß(*ego; i; teil) { ergo /Etwas(i). }
-        }
-        ergo /Nichts.
-    }
-
-    ##* Letzte Stelle von `teil`, ohne auf ASCII-Groß- und Kleinschreibung zu achten (Umlaute werden nicht gefaltet)
-    FindeRückwärtsOhneGroß || (*ego; teil | Text) -> Option[N64]
-    {
-        wenn teil/länge > ego/länge { ergo /Nichts. }
-        i | N64 = ego/länge - teil/länge.
-        solange wahr
-        {
-            wenn TextPasstOhneGroß(*ego; i; teil) { ergo /Etwas(i). }
-            wenn i == 0 { ergo /Nichts. }
-            i -= 1.
-        }
-        ergo /Nichts.
-    }
-
-    ##* Ob `teil` vorkommt, ohne auf ASCII-Groß- und Kleinschreibung zu achten (Umlaute werden nicht gefaltet)
-    EnthältOhneGroß || (*ego; teil | Text) -> Bool
-    {
-        weiche ego/FindeOhneGroß(teil)
-        {
-            /Etwas(*) => { ergo wahr. }
-            /Nichts   => { ergo unwahr. }
-        }
-    }
-
-    StartetMit || (*ego; anfang | Text) -> Bool
-    {
-        ergo anfang/länge <= ego/länge ∧ TextPasst(*ego; 0; anfang).
-    }
-
-    StartetMitOhneGroß || (*ego; anfang | Text) -> Bool
-    {
-        ergo anfang/länge <= ego/länge ∧ TextPasstOhneGroß(*ego; 0; anfang).
-    }
-
-    EndetMit || (*ego; ende | Text) -> Bool
-    {
-        ergo ende/länge <= ego/länge ∧ TextPasst(*ego; ego/länge - ende/länge; ende).
-    }
-
-    EndetMitOhneGroß || (*ego; ende | Text) -> Bool
-    {
-        ergo ende/länge <= ego/länge ∧ TextPasstOhneGroß(*ego; ego/länge - ende/länge; ende).
+        ergo ende/länge <= ego/länge ∧ TextPasst(*ego; ego/länge - ende/länge; ende; vergleich).
     }
 
     ##* Unscharfe Suche: Wie gut passt `suche` zu diesem Text? Alle Bytes der Suche müssen in dieser Reihenfolge vorkommen
@@ -266,7 +229,7 @@ impl Text
             }
         }
         wenn j < suche/länge { ergo -1. }
-        wenn ego/EnthältOhneGroß(suche) { punkte += 20. }
+        wenn ego/Enthält(suche; /GroßKleinschreibungIgnorieren) { punkte += 20. }
         länge | N64 = ego/länge.
         wenn länge > 60 { länge = 60. }
         punkte -= G32(länge : 6).

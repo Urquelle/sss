@@ -623,7 +623,7 @@ GalerieOrdnen || (g | *Galerie)
     {
         p | N64 = N64(i).
         wenn ¬FilterPasst(g/masken[0]; p % TEAMS) { weiter. }
-        wenn g/suche/länge > 0 ∧ ¬g/personen[p]/AlsText()/EnthältOhneGroß(g/suche/AlsText()) { weiter. }
+        wenn g/suche/länge > 0 ∧ ¬g/personen[p]/AlsText()/Enthält(g/suche/AlsText(); /GroßKleinschreibungIgnorieren) { weiter. }
         ## einfügen nach der Sortierung
         stelle | N64 = g/sicht/länge.
         solange stelle > 0 ∧ PersonVergleichen(g; g/sicht[stelle - 1]; p) > 0 { stelle -= 1. }

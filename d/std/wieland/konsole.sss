@@ -1119,7 +1119,7 @@ ProtokollAktualisiere || (z | *ProtokollZustand; p | *ProtokollPuffer)
             sn | N64 = N64(zl/stufe).
             wenn (maske |> N32(sn)) % 2 == 1
             {
-                wenn q/länge == 0 ∨ txt/EnthältOhneGroß(q)
+                wenn q/länge == 0 ∨ txt/Enthält(q; /GroßKleinschreibungIgnorieren)
                 {
                     z/zeilen/Anhängen(z/gescannt).
                 }
@@ -1196,7 +1196,7 @@ impl Maler für ProtokollInhalt
                 tx | D32 = rechteck/x + ego/x_text.
                 wenn q/länge > 0
                 {
-                    weiche txt/FindeOhneGroß(q)
+                    weiche txt/Finde(q; /GroßKleinschreibungIgnorieren)
                     {
                         /Etwas(pos) =>
                         {

@@ -660,7 +660,7 @@ impl Wieland
             wenn ¬stil/versteckte ∧ name/länge > 0 ∧ name/daten[0] == 46 { weiter. }
             wenn stil/nur_ordner ∧ ¬ordner { weiter. }
             wenn ¬ordner ∧ ¬FilterMusterPasst(name; stil/filter) { weiter. }
-            wenn suche/länge > 0 ∧ ¬name/EnthältOhneGroß(suche) { weiter. }
+            wenn suche/länge > 0 ∧ ¬name/Enthält(suche; /GroßKleinschreibungIgnorieren) { weiter. }
             z/ordnung/Anhängen(N64(i)).
         }
         n | N64 = z/ordnung/länge.
@@ -940,7 +940,7 @@ impl Wieland
                     {
                         r | N64 = (start + N64(j)) % Größte64(anzahl; 1).
                         name | Text = z/inhalt/Name(z/ordnung[r]).
-                        wenn name/länge >= tipp/länge ∧ name/Teiltext(0; tipp/länge)/EnthältOhneGroß(tipp)
+                        wenn name/länge >= tipp/länge ∧ name/Teiltext(0; tipp/länge)/Enthält(tipp; /GroßKleinschreibungIgnorieren)
                         {
                             rz/cursor = r + 1.
                             rz/anker = r.

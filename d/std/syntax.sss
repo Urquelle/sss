@@ -55,16 +55,17 @@ SyntaxSprache || variante(N8)
 SyntaxSpracheAusName || (name | Text) -> SyntaxSprache
 {
     wenn name/länge == 0 { ergo /Keine. }
-    wenn name/GleichOhneGroß(»sss«) { ergo /Sss. }
-    wenn name/GleichOhneGroß(»c«) ∨ name/GleichOhneGroß(»cpp«) ∨ name/GleichOhneGroß(»c++«) ∨ name/GleichOhneGroß(»h«) { ergo /C. }
-    wenn name/GleichOhneGroß(»js«) ∨ name/GleichOhneGroß(»ts«) ∨ name/GleichOhneGroß(»javascript«) ∨ name/GleichOhneGroß(»typescript«) { ergo /Js. }
-    wenn name/GleichOhneGroß(»py«) ∨ name/GleichOhneGroß(»python«) { ergo /Python. }
-    wenn name/GleichOhneGroß(»rs«) ∨ name/GleichOhneGroß(»rust«) { ergo /Rust. }
-    wenn name/GleichOhneGroß(»go«) { ergo /Go. }
-    wenn name/GleichOhneGroß(»sh«) ∨ name/GleichOhneGroß(»bash«) ∨ name/GleichOhneGroß(»shell«) { ergo /Shell. }
-    wenn name/GleichOhneGroß(»sql«) { ergo /Sql. }
-    wenn name/GleichOhneGroß(»json«) { ergo /Json. }
-    wenn name/GleichOhneGroß(»text«) ∨ name/GleichOhneGroß(»plain«) { ergo /Text. }
+    v | Textvergleich = /GroßKleinschreibungIgnorieren.
+    wenn name/Gleich(»sss«; v) { ergo /Sss. }
+    wenn name/Gleich(»c«; v) ∨ name/Gleich(»cpp«; v) ∨ name/Gleich(»c++«; v) ∨ name/Gleich(»h«; v) { ergo /C. }
+    wenn name/Gleich(»js«; v) ∨ name/Gleich(»ts«; v) ∨ name/Gleich(»javascript«; v) ∨ name/Gleich(»typescript«; v) { ergo /Js. }
+    wenn name/Gleich(»py«; v) ∨ name/Gleich(»python«; v) { ergo /Python. }
+    wenn name/Gleich(»rs«; v) ∨ name/Gleich(»rust«; v) { ergo /Rust. }
+    wenn name/Gleich(»go«; v) { ergo /Go. }
+    wenn name/Gleich(»sh«; v) ∨ name/Gleich(»bash«; v) ∨ name/Gleich(»shell«; v) { ergo /Shell. }
+    wenn name/Gleich(»sql«; v) { ergo /Sql. }
+    wenn name/Gleich(»json«; v) { ergo /Json. }
+    wenn name/Gleich(»text«; v) ∨ name/Gleich(»plain«; v) { ergo /Text. }
     ergo /Keine.
 }
 
@@ -78,18 +79,11 @@ SyntaxIstWortZeichen || (b | N8) -> Bool
     ergo SyntaxIstWortStart(b) ∨ (b >= 48 ∧ b <= 57).
 }
 
-SyntaxInListe || (wort | Text; liste | []Text; ohne_fall | Bool) -> Bool
+SyntaxInListe || (wort | Text; liste | []Text; vergleich | Textvergleich = /GroßKleinschreibungBeachten) -> Bool
 {
     für i | 0..liste/länge
     {
-        wenn ohne_fall
-        {
-            wenn wort/GleichOhneGroß(liste[i]) { ergo wahr. }
-        }
-        sonst
-        {
-            wenn wort == liste[i] { ergo wahr. }
-        }
+        wenn wort/Gleich(liste[i]; vergleich) { ergo wahr. }
     }
     ergo unwahr.
 }
@@ -113,9 +107,9 @@ SyntaxPrüfeWort || (sprache | SyntaxSprache; wort | Text; vor_klammer | Bool) -
                 »Liste«; »Tabelle«; »Menge«; »Ring«; »Textwirt«; »Fehler«
             }.
             ko | [3]Text = { »wahr«; »unwahr«; »nichts« }.
-            wenn SyntaxInListe(wort; kw; unwahr) { ergo /Schlüsselwort. }
-            wenn SyntaxInListe(wort; ty; unwahr) { ergo /Typ. }
-            wenn SyntaxInListe(wort; ko; unwahr) { ergo /Konstante. }
+            wenn SyntaxInListe(wort; kw) { ergo /Schlüsselwort. }
+            wenn SyntaxInListe(wort; ty) { ergo /Typ. }
+            wenn SyntaxInListe(wort; ko) { ergo /Konstante. }
             wenn vor_klammer { ergo /Routine. }
             wenn wort/länge > 1 ∧ wort/daten[0] >= 65 ∧ wort/daten[0] <= 90 { ergo /Typ. }
             ergo /Text.
@@ -133,9 +127,9 @@ SyntaxPrüfeWort || (sprache | SyntaxSprache; wort | Text; vor_klammer | Bool) -
                 »size_t«; »uint8_t«; »uint16_t«; »uint32_t«; »uint64_t«; »int8_t«; »int16_t«; »int32_t«; »int64_t«
             }.
             ko | [4]Text = { »true«; »false«; »NULL«; »nullptr« }.
-            wenn SyntaxInListe(wort; kw; unwahr) { ergo /Schlüsselwort. }
-            wenn SyntaxInListe(wort; ty; unwahr) { ergo /Typ. }
-            wenn SyntaxInListe(wort; ko; unwahr) { ergo /Konstante. }
+            wenn SyntaxInListe(wort; kw) { ergo /Schlüsselwort. }
+            wenn SyntaxInListe(wort; ty) { ergo /Typ. }
+            wenn SyntaxInListe(wort; ko) { ergo /Konstante. }
             wenn vor_klammer { ergo /Routine. }
             wenn wort/länge > 1 ∧ wort/daten[0] >= 65 ∧ wort/daten[0] <= 90 { ergo /Typ. }
             ergo /Text.
@@ -149,9 +143,9 @@ SyntaxPrüfeWort || (sprache | SyntaxSprache; wort | Text; vor_klammer | Bool) -
             }.
             ty | [10]Text = { »string«; »number«; »boolean«; »any«; »unknown«; »never«; »void«; »Promise«; »Array«; »Record« }.
             ko | [4]Text = { »true«; »false«; »null«; »undefined« }.
-            wenn SyntaxInListe(wort; kw; unwahr) { ergo /Schlüsselwort. }
-            wenn SyntaxInListe(wort; ty; unwahr) { ergo /Typ. }
-            wenn SyntaxInListe(wort; ko; unwahr) { ergo /Konstante. }
+            wenn SyntaxInListe(wort; kw) { ergo /Schlüsselwort. }
+            wenn SyntaxInListe(wort; ty) { ergo /Typ. }
+            wenn SyntaxInListe(wort; ko) { ergo /Konstante. }
             wenn vor_klammer { ergo /Routine. }
             wenn wort/länge > 1 ∧ wort/daten[0] >= 65 ∧ wort/daten[0] <= 90 { ergo /Typ. }
             ergo /Text.
@@ -165,9 +159,9 @@ SyntaxPrüfeWort || (sprache | SyntaxSprache; wort | Text; vor_klammer | Bool) -
             }.
             ty | [10]Text = { »int«; »float«; »str«; »bool«; »list«; »dict«; »tuple«; »set«; »bytes«; »self« }.
             ko | [3]Text = { »True«; »False«; »None« }.
-            wenn SyntaxInListe(wort; kw; unwahr) { ergo /Schlüsselwort. }
-            wenn SyntaxInListe(wort; ty; unwahr) { ergo /Typ. }
-            wenn SyntaxInListe(wort; ko; unwahr) { ergo /Konstante. }
+            wenn SyntaxInListe(wort; kw) { ergo /Schlüsselwort. }
+            wenn SyntaxInListe(wort; ty) { ergo /Typ. }
+            wenn SyntaxInListe(wort; ko) { ergo /Konstante. }
             wenn vor_klammer { ergo /Routine. }
             wenn wort/länge > 1 ∧ wort/daten[0] >= 65 ∧ wort/daten[0] <= 90 { ergo /Typ. }
             ergo /Text.
@@ -184,9 +178,9 @@ SyntaxPrüfeWort || (sprache | SyntaxSprache; wort | Text; vor_klammer | Bool) -
                 »usize«; »isize«; »bool«; »char«; »str«; »String«; »Vec«; »Option«; »Result«; »Box«
             }.
             ko | [2]Text = { »true«; »false« }.
-            wenn SyntaxInListe(wort; kw; unwahr) { ergo /Schlüsselwort. }
-            wenn SyntaxInListe(wort; ty; unwahr) { ergo /Typ. }
-            wenn SyntaxInListe(wort; ko; unwahr) { ergo /Konstante. }
+            wenn SyntaxInListe(wort; kw) { ergo /Schlüsselwort. }
+            wenn SyntaxInListe(wort; ty) { ergo /Typ. }
+            wenn SyntaxInListe(wort; ko) { ergo /Konstante. }
             wenn vor_klammer { ergo /Routine. }
             wenn wort/länge > 1 ∧ wort/daten[0] >= 65 ∧ wort/daten[0] <= 90 { ergo /Typ. }
             ergo /Text.
@@ -200,9 +194,9 @@ SyntaxPrüfeWort || (sprache | SyntaxSprache; wort | Text; vor_klammer | Bool) -
             }.
             ty | [12]Text = { »int«; »int64«; »int32«; »uint«; »uint64«; »float64«; »float32«; »string«; »bool«; »byte«; »rune«; »error« }.
             ko | [3]Text = { »true«; »false«; »nil« }.
-            wenn SyntaxInListe(wort; kw; unwahr) { ergo /Schlüsselwort. }
-            wenn SyntaxInListe(wort; ty; unwahr) { ergo /Typ. }
-            wenn SyntaxInListe(wort; ko; unwahr) { ergo /Konstante. }
+            wenn SyntaxInListe(wort; kw) { ergo /Schlüsselwort. }
+            wenn SyntaxInListe(wort; ty) { ergo /Typ. }
+            wenn SyntaxInListe(wort; ko) { ergo /Konstante. }
             wenn vor_klammer { ergo /Routine. }
             wenn wort/länge > 1 ∧ wort/daten[0] >= 65 ∧ wort/daten[0] <= 90 { ergo /Typ. }
             ergo /Text.
@@ -213,7 +207,7 @@ SyntaxPrüfeWort || (sprache | SyntaxSprache; wort | Text; vor_klammer | Bool) -
                 »if«; »then«; »else«; »elif«; »fi«; »for«; »in«; »do«; »done«; »while«;
                 »case«; »esac«; »function«; »return«; »export«; »local«; »echo«; »cd«; »git«; »make«
             }.
-            wenn SyntaxInListe(wort; kw; unwahr) { ergo /Schlüsselwort. }
+            wenn SyntaxInListe(wort; kw) { ergo /Schlüsselwort. }
             wenn vor_klammer { ergo /Routine. }
             ergo /Text.
         }
@@ -230,16 +224,16 @@ SyntaxPrüfeWort || (sprache | SyntaxSprache; wort | Text; vor_klammer | Bool) -
                 »double«; »boolean«; »bool«; »varchar«; »text«; »date«; »timestamp«
             }.
             ko | [3]Text = { »null«; »true«; »false« }.
-            wenn SyntaxInListe(wort; kw; wahr) { ergo /Schlüsselwort. }
-            wenn SyntaxInListe(wort; ty; wahr) { ergo /Typ. }
-            wenn SyntaxInListe(wort; ko; wahr) { ergo /Konstante. }
+            wenn SyntaxInListe(wort; kw; /GroßKleinschreibungIgnorieren) { ergo /Schlüsselwort. }
+            wenn SyntaxInListe(wort; ty; /GroßKleinschreibungIgnorieren) { ergo /Typ. }
+            wenn SyntaxInListe(wort; ko; /GroßKleinschreibungIgnorieren) { ergo /Konstante. }
             wenn vor_klammer { ergo /Routine. }
             ergo /Text.
         }
         sonst =>
         {
             ko | [5]Text = { »true«; »false«; »null«; »NULL«; »None« }.
-            wenn SyntaxInListe(wort; ko; unwahr) { ergo /Konstante. }
+            wenn SyntaxInListe(wort; ko) { ergo /Konstante. }
             wenn vor_klammer { ergo /Routine. }
             wenn wort/länge > 1 ∧ wort/daten[0] >= 65 ∧ wort/daten[0] <= 90 { ergo /Typ. }
             ergo /Text.

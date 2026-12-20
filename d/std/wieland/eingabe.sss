@@ -986,7 +986,7 @@ impl Wieland
         für n | 0..optionen/länge
         {
             b | Beschriftung = Beschriftung/Von(optionen[N64(n)]).
-            wenn treffer/länge < maximal ∧ b/anzeige/EnthältOhneGroß(text/AlsText()) { treffer/Anhängen(N64(n)). }
+            wenn treffer/länge < maximal ∧ b/anzeige/Enthält(text/AlsText(); /GroßKleinschreibungIgnorieren) { treffer/Anhängen(N64(n)). }
         }
         anzahl | G32 = G32(treffer/länge).
         wenn r/geändert

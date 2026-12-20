@@ -40,10 +40,8 @@ None of these copies: the results are parts of the original and valid as long as
 | Method | Result |
 |---|---|
 | `Teiltext(von; bis)` | the bytes `von..bis` |
-| `Finde(teil)`, `FindeRückwärts(teil)` | `Option[N64]` |
-| `Enthält`, `StartetMit`, `EndetMit` | `Bool` |
-| `GleichOhneGroß(anderer)`, `EnthältOhneGroß(teil)`, `StartetMitOhneGroß(präfix)`, `EndetMitOhneGroß(suffix)` | `Bool`; ASCII case-insensitive (umlauts are not folded) |
-| `FindeOhneGroß(teil)`, `FindeRückwärtsOhneGroß(teil)` | `Option[N64]`; ASCII case-insensitive search |
+| `Finde(teil; vergleich)`, `FindeRückwärts(teil; vergleich)` | `Option[N64]` |
+| `Gleich(andere; vergleich)`, `Enthält(teil; vergleich)`, `StartetMit(anfang; vergleich)`, `EndetMit(ende; vergleich)` | `Bool` |
 | `UnscharfeWertung(suche)` | `G32`; fuzzy match score: -1 unless all bytes of `suche` occur in this order (ASCII case ignored), 0 for an empty search, else higher is better (start, word starts, adjacent hits and a whole substring count more; gaps and long texts cost a little). Used by the command palette |
 | `ZeichenDavor(pos)`, `ZeichenDanach(pos)` | `N64`; byte offset of the previous/next UTF-8 code point boundary |
 | `ZeichenBis(pos)`, `ZeichenZahl()`, `ByteStelle(n)` | `N64`; count UTF-8 code points up to byte `pos` or in the whole text, and convert a code-point index back to a byte offset |
@@ -54,7 +52,27 @@ None of these copies: the results are parts of the original and valid as long as
 
 A method needs a variable or field in front of the `/`; a literal does not work there.
 
-Free byte/hex/UTF-8 helpers in `std/text.sss`: `KleinByte(b)`, `GroßByte(b)`, `TextPasstOhneGroß(text; anfang; muster)`,
+The optional last argument `vergleich` is a `Textvergleich` switch: `/GroßKleinschreibungBeachten` (the default)
+or `/GroßKleinschreibungIgnorieren`, which treats ASCII upper and lower case as equal (umlauts are not folded):
+
+```sss
+#import "std/text.sss".
+
+Ausführen || () -> G32
+{
+    name | Text = »JSON«.
+    zeile | Text = »Fehler: Datei fehlt«.
+    wenn ¬name/Gleich(»json«; /GroßKleinschreibungIgnorieren) { ergo 1. }
+    wenn name/Gleich(»json«) { ergo 2. }
+    weiche zeile/Finde(»fehler«; /GroßKleinschreibungIgnorieren)
+    {
+        /Etwas(stelle) => { ergo G32(stelle). }
+        /Nichts        => { ergo 3. }
+    }
+}
+```
+
+Free byte/hex/UTF-8 helpers in `std/text.sss`: `KleinByte(b)`, `GroßByte(b)`, `TextPasst(text; ab; teil; vergleich)`,
 `IstHexZiffer(b)`, `HexWert(b) -> Option[N8]`, `FormatiereHex(puffer; wert; stellen) -> Text` and `IstUtf8Folgebyte(b)`.
 
 ## Textwirt

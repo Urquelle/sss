@@ -206,7 +206,7 @@ Dynamische Datenstrukturen der Standardbibliothek (`Liste[T]`, `Tabelle[K; W]`, 
 _Avoid_: Container
 
 **Textwirt** (`d/std/text.sss`, `k/stdlib.md`):
-Besitzender, dynamisch wachsender UTF-8-Textpuffer (erfüllt `SchreiberQuelle`, `MitFreigabe`, `MitKlon`) als Gegenstück zur nicht-besitzenden Sicht `Text`. `std/text.sss` stellt zudem ASCII-fallunabhängige Vergleiche/Suchen (`GleichOhneGroß`, `FindeOhneGroß`, `FindeRückwärtsOhneGroß`, `StartetMitOhneGroß`, `EndetMitOhneGroß`, `EnthältOhneGroß`, `KleinByte`, `GroßByte`, `TextPasstOhneGroß`), Hex-Helfer (`IstHexZiffer`, `HexWert`, `FormatiereHex`) und UTF-8-Navigation (`IstUtf8Folgebyte`, `ZeichenDavor`, `ZeichenDanach`, `ZeichenBis`, `ZeichenZahl`, `ByteStelle`) bereit.
+Besitzender, dynamisch wachsender UTF-8-Textpuffer (erfüllt `SchreiberQuelle`, `MitFreigabe`, `MitKlon`) als Gegenstück zur nicht-besitzenden Sicht `Text`. `std/text.sss` stellt zudem Vergleiche/Suchen mit dem Schalter `Textvergleich` (`t/Gleich`, `t/Finde`, `t/FindeRückwärts`, `t/Enthält`, `t/StartetMit`, `t/EndetMit`, `TextPasst`; `/GroßKleinschreibungIgnorieren` faltet ASCII) sowie `KleinByte`, `GroßByte`, Hex-Helfer (`IstHexZiffer`, `HexWert`, `FormatiereHex`) und UTF-8-Navigation (`IstUtf8Folgebyte`, `ZeichenDavor`, `ZeichenDanach`, `ZeichenBis`, `ZeichenZahl`, `ByteStelle`) bereit.
 _Avoid_: StringBuilder, TextBauer
 
 **`std/diff.sss` & `std/syntax.sss`** (`k/stdlib.md`):

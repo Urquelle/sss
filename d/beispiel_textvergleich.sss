@@ -1,0 +1,45 @@
+## Beispiel: Textvergleich mit Schalter
+##
+## Gleich, Finde, FindeRückwärts, Enthält, StartetMit und EndetMit achten von sich aus auf
+## Groß- und Kleinschreibung. Der Schalter /GroßKleinschreibungIgnorieren als letztes Argument
+## faltet ASCII-Buchstaben (Umlaute nicht).
+
+#import "std/text.sss".
+
+Ausführen || () -> G32
+{
+    datei | Text = »Bericht.JSON«.
+    zeile | Text = »WARNUNG: Speicher knapp, Warnung wiederholt«.
+
+    ## Ohne Schalter zählt jedes Byte
+    wenn datei/EndetMit(».json«) { ergo 1. }
+    wenn ¬datei/EndetMit(».json«; /GroßKleinschreibungIgnorieren) { ergo 2. }
+
+    wenn datei/Gleich(»bericht.json«) { ergo 3. }
+    wenn ¬datei/Gleich(»bericht.json«; /GroßKleinschreibungIgnorieren) { ergo 4. }
+
+    wenn ¬zeile/StartetMit(»warnung«; /GroßKleinschreibungIgnorieren) { ergo 5. }
+    wenn ¬zeile/Enthält(»SPEICHER«; /GroßKleinschreibungIgnorieren) { ergo 6. }
+
+    ## Die letzte »warnung« in beliebiger Schreibweise
+    letzte | N64 = 0.
+    weiche zeile/FindeRückwärts(»warnung«; /GroßKleinschreibungIgnorieren)
+    {
+        /Etwas(stelle) => { letzte = stelle. }
+        /Nichts        => { ergo 7. }
+    }
+    wenn letzte != 25 { ergo 10. }
+
+    ## Mit Beachtung findet sich nur das erste, großgeschriebene Wort
+    weiche zeile/Finde(»WARNUNG«)
+    {
+        /Etwas(stelle) => { wenn stelle != 0 { ergo 8. } }
+        /Nichts        => { ergo 9. }
+    }
+
+    ## Umlaute werden nicht gefaltet
+    groß | Text = »GRÖSSE«.
+    wenn groß/Gleich(»grösse«; /GroßKleinschreibungIgnorieren) { ergo 11. }
+
+    ergo 0.
+}

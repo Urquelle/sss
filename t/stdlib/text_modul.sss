@@ -25,30 +25,30 @@ SuchenPrüfen || ()
     ende |= z/EndetMit(»Welt«).
     falsch |= z/EndetMit(»Weg«).
     annahme(hat ∧ anfang ∧ ende ∧ ¬falsch).
-    gross |= z/EnthältOhneGroß(»SCHÖNE«).
-    gross2 |= z/EnthältOhneGroß(»HALLO sch«).
-    nein |= z/EnthältOhneGroß(»WELTEN«).
-    annahme(z/EnthältOhneGroß(»wELT«) ∧ z/EnthältOhneGroß(»«) ∧ gross2 ∧ ¬nein ∧ ¬gross).
+    gross |= z/Enthält(»SCHÖNE«; /GroßKleinschreibungIgnorieren).
+    gross2 |= z/Enthält(»HALLO sch«; /GroßKleinschreibungIgnorieren).
+    nein |= z/Enthält(»WELTEN«; /GroßKleinschreibungIgnorieren).
+    annahme(z/Enthält(»wELT«; /GroßKleinschreibungIgnorieren) ∧ z/Enthält(»«; /GroßKleinschreibungIgnorieren) ∧ gross2 ∧ ¬nein ∧ ¬gross).
 
-    ## GleichOhneGroß, FindeOhneGroß, FindeRückwärtsOhneGroß, StartetMitOhneGroß, EndetMitOhneGroß
+    ## Gleich, Finde, FindeRückwärts, StartetMit, EndetMit mit /GroßKleinschreibungIgnorieren
     annahme(KleinByte(65) == 97 ∧ KleinByte(90) == 122 ∧ KleinByte(97) == 97).
     annahme(GroßByte(97) == 65 ∧ GroßByte(122) == 90 ∧ GroßByte(65) == 65).
-    g1 |= z/GleichOhneGroß(»HALLO schöne WELT«).
-    g2 |= z/GleichOhneGroß(»hallo schöne welt«).
-    g3 |= z/GleichOhneGroß(»HALLO SCHÖNE WELT«).
-    g4 |= z/GleichOhneGroß(»Hallo«).
+    g1 |= z/Gleich(»HALLO schöne WELT«; /GroßKleinschreibungIgnorieren).
+    g2 |= z/Gleich(»hallo schöne welt«; /GroßKleinschreibungIgnorieren).
+    g3 |= z/Gleich(»HALLO SCHÖNE WELT«; /GroßKleinschreibungIgnorieren).
+    g4 |= z/Gleich(»Hallo«; /GroßKleinschreibungIgnorieren).
     annahme(g1 ∧ g2 ∧ ¬g3 ∧ ¬g4).
-    s_ok |= z/StartetMitOhneGroß(»hAlLo«).
-    s_no |= z/StartetMitOhneGroß(»Welt«).
-    e_ok |= z/EndetMitOhneGroß(»wElT«).
-    e_no |= z/EndetMitOhneGroß(»Hallo«).
+    s_ok |= z/StartetMit(»hAlLo«; /GroßKleinschreibungIgnorieren).
+    s_no |= z/StartetMit(»Welt«; /GroßKleinschreibungIgnorieren).
+    e_ok |= z/EndetMit(»wElT«; /GroßKleinschreibungIgnorieren).
+    e_no |= z/EndetMit(»Hallo«; /GroßKleinschreibungIgnorieren).
     annahme(s_ok ∧ ¬s_no ∧ e_ok ∧ ¬e_no).
-    fo1 | Option[N64] = z/FindeOhneGroß(»wElT«).
-    fo2 | Option[N64] = z/FindeOhneGroß(»xyz«).
+    fo1 | Option[N64] = z/Finde(»wElT«; /GroßKleinschreibungIgnorieren).
+    fo2 | Option[N64] = z/Finde(»xyz«; /GroßKleinschreibungIgnorieren).
     annahme(Stelle(fo1) == 14 ∧ Stelle(fo2) == -1).
     ab | Text = »abABab«.
-    fr1 | Option[N64] = ab/FindeRückwärtsOhneGroß(»AB«).
-    fr2 | Option[N64] = ab/FindeRückwärtsOhneGroß(»cd«).
+    fr1 | Option[N64] = ab/FindeRückwärts(»AB«; /GroßKleinschreibungIgnorieren).
+    fr2 | Option[N64] = ab/FindeRückwärts(»cd«; /GroßKleinschreibungIgnorieren).
     annahme(Stelle(fr1) == 4 ∧ Stelle(fr2) == -1).
 
     ## Hex-Helfer
