@@ -145,6 +145,18 @@ Anweisung die am Ende der aktuellen Zone ausgeführt wird (Deferred Execution, w
 **#lade** / **#import** / **#!** / **#umgebung**:
 Direktiven zum Einbinden externer Module (`#lade`, `#import`), zur Ausführung von Code zur Erstellungszeit (`#!`) sowie zum Erweitern der impliziten `Umgebung`-Struktur (`#umgebung feld | Typ = standard.`). `#lade` bindet jede Datei je Übersetzungseinheit nur einmal ein (verglichen nach vollständigem Pfad); jedes `#import`-Modul ist eine eigene Einheit. Zyklen bleiben ein Fehler.
 
+**Modulparameter** (`#parameter`) / **Programmparameter** (`#programmparameter`) (`k/module-parameters.md`, entworfen, noch nicht umgesetzt):
+Ein Modul deklariert Konstanten und Typen mit Standardwert, die der Importeur einstellt: `#parameter (TIEFE | N64 = 128; Element | typ = G32).`, gesetzt mit `#import "datei.sss" { /TIEFE = 64 }`. Programmparameter sind Konstanten, die nur das Hauptprogramm, die Werkbank oder die Kommandozeile setzt und die programmweit gelten. `#lade` nimmt keine Argumente.
+_Avoid_: Modulargument, Funktor, Define
+
+**Modulausprägung**:
+Ein Modul mit festen Parameterwerten. Gleiche Werte ergeben dasselbe Modul, verschiedene Werte getrennte Module mit eigenen Typen, globalen Variablen und eigenem Code.
+_Avoid_: Modulinstanz
+
+**#lokal** (`k/module-parameters.md`, entworfen, noch nicht umgesetzt):
+Hält einen Namen der Dateiebene im Modul zurück; ohne `#lokal` ist jeder Name für Importeure sichtbar. Die Grenze ist das Modul, per `#lade` verbundene Dateien sehen den Namen weiterhin.
+_Avoid_: privat, intern, öffentlich
+
 **Protokollierer** / **Panik-Steuerung**:
 Die eingebauten Felder `umgebung/protokoll` (`*dyn Protokollierer`, Stufen `Ablauf`, `Hinweis`, `Warnung`, `Fehler`) und `umgebung/panik_steuerung` (Routine `(nachricht | Text; ort | QuellOrt)`, ersetzt die Zeile »Laufzeitfehler: …«; danach endet das Programm). Beide stehen in `std/kern.sss`.
 _Avoid_: Handler, Logger, panik_handler
