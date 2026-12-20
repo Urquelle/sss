@@ -3,9 +3,15 @@
 //
 // Der Importeur wertet seine Argumente selbst aus (spf/bedingt.c). Hier wird aus jedem Wert wieder ein
 // Literal, das anstelle des Standardwerts in der Deklaration steht. Typ und Bereich prüft danach die
-// Auflösung des Moduls, genau wie beim Standardwert.
+// Auflösung des Moduls, genau wie beim Standardwert. Ein Typ bleibt dagegen derselbe `SEM_datentyp_t`
+// wie beim Importeur (semantik_import.c).
 //
 // Wird von modul.c eingebunden.
+
+static BIS_text_t sem_typ_kurzname(BIS_speicher_t* speicher, SEM_datentyp_t* dt);
+static BIS_text_t sem_typ_identität(BIS_speicher_t* speicher, SEM_datentyp_t* dt);
+static BIS_text_t sem_texte_verbinden(BIS_speicher_t* speicher, BIS_text_t erster, BIS_text_t zweiter);
+static SYN_knoten_t* sem_ausdruck_als_typ(BIS_speicher_t* speicher, SYN_knoten_t* knoten);
 
 static void
 modul_parameter_melden(
@@ -118,6 +124,7 @@ typedef struct MODUL_wertangabe_t
     const BIS_wert_t* wert; // NULL: `eintrag` gilt
     const SEM_datentyp_t* typ;
     BIS_text_t eintrag;
+    w32 ist_typ; // `eintrag` benennt einen Typ
 } MODUL_wertangabe_t;
 
 typedef BIS_SegmentFeld(MODUL_wertangabe_t) MODUL_wertangaben_t;
@@ -165,7 +172,11 @@ modul_wertangaben_text(BIS_speicher_t* speicher, MODUL_wertangaben_t* liste)
         {
             eintrag = modul_variante_eintrag(a->typ, a->wert->wert_g64);
         }
-        if (a->wert == NULL || a->typ->art == SPF_DATENTYP_ART_VARIANTE)
+        if (a->ist_typ)
+        {
+            n += (n64)snprintf(puffer + n, platz - n, "%.*s", (int)eintrag.größe, eintrag.daten);
+        }
+        else if (a->wert == NULL || a->typ->art == SPF_DATENTYP_ART_VARIANTE)
         {
             n += (n64)snprintf(puffer + n, platz - n, "/%.*s", (int)eintrag.größe, eintrag.daten);
         }
@@ -230,7 +241,16 @@ modul_argumente_text(BIS_speicher_t* speicher, const SYN_knoten_t* argumente)
         SYN_ausdruck_kompositum_eigenschaft_t* e =
             bis_feld_zgr_element(argumente->ausdruck->kompositum.eigenschaften, i);
         w32 kurz = e->ausdruck->art == AST_KNOTEN_AUSDRUCK_VARIANTE_KURZ;
-        if (kurz || e->ausdruck->wert != NULL)
+        if (e->ist_typ)
+        {
+            if (e->typ != NULL)
+            {
+                MODUL_wertangabe_t neu = {
+                    .name = e->name, .eintrag = sem_typ_kurzname(speicher, e->typ), .ist_typ = true };
+                modul_wertangabe_einsortieren(speicher, &liste, neu);
+            }
+        }
+        else if (kurz || e->ausdruck->wert != NULL)
         {
             MODUL_wertangabe_t neu = {
                 .name = e->name,
@@ -244,6 +264,27 @@ modul_argumente_text(BIS_speicher_t* speicher, const SYN_knoten_t* argumente)
     return bis_sf_anzahl(&liste) > 0 ? modul_wertangaben_text(speicher, &liste) : bis_text("");
 }
 
+// Hält Ausprägungen auseinander, deren Typargumente gleich heißen; leer ohne Typargumente
+static BIS_text_t
+modul_typargumente_identität(BIS_speicher_t* speicher, const SYN_knoten_t* argumente)
+{
+    BIS_text_t erg = bis_text("");
+    for (g32 i = 0; argumente != NULL && i < bis_feld_anzahl(argumente->ausdruck->kompositum.eigenschaften); ++i)
+    {
+        SYN_ausdruck_kompositum_eigenschaft_t* e =
+            bis_feld_zgr_element(argumente->ausdruck->kompositum.eigenschaften, i);
+        if (e->ist_typ && e->typ != NULL)
+        {
+            // Geordnet wird nicht: in anderer Reihenfolge entsteht eine zweite, die `ersatz` ablöst
+            erg = sem_texte_verbinden(speicher, erg, e->name);
+            erg = sem_texte_verbinden(speicher, erg, bis_text("="));
+            erg = sem_texte_verbinden(speicher, erg, sem_typ_identität(speicher, e->typ));
+            erg = sem_texte_verbinden(speicher, erg, bis_text(";"));
+        }
+    }
+    return erg;
+}
+
 // Alle Werte nach der Auflösung, auch die Standardwerte; leer ohne Parameter oder nach einem Fehler
 static BIS_text_t
 modul_parameter_text(BIS_speicher_t* speicher, const SYN_asb_t* asb)
@@ -255,6 +296,18 @@ modul_parameter_text(BIS_speicher_t* speicher, const SYN_asb_t* asb)
         SYN_knoten_t* dekl = bis_sf_element(&asb->auflösung->konstanten, i)->knoten;
         if (!modul_ist_parameter(asb, dekl))
         {
+            continue;
+        }
+        if (dekl->art == AST_KNOTEN_DEKLARATION_TYP_ALIAS)
+        {
+            SEM_symbol_t* symbol = dekl->deklaration->symbol;
+            if (symbol == NULL || !Datentyp_Gültig(symbol->datentyp))
+            {
+                return bis_text("");
+            }
+            MODUL_wertangabe_t typ = { .name = modul_parameter_name(dekl),
+                .eintrag = sem_typ_identität(speicher, symbol->datentyp), .ist_typ = true };
+            modul_wertangabe_einsortieren(speicher, &liste, typ);
             continue;
         }
         SYN_knoten_t* wert = dekl->deklaration->initialisierung;
@@ -319,6 +372,21 @@ modul_argumente_einsetzen(
             modul_unbekannten_parameter_melden(speicher, diagnostik, asb, e);
             erg = false;
         }
+        else if (dekl->art == AST_KNOTEN_DEKLARATION_TYP_ALIAS)
+        {
+            if (!e->ist_typ)
+            {
+                modul_parameter_melden(speicher, diagnostik, e->spanne,
+                    "Dieser Parameter ist ein Typ: erwartet wird '/Name = Typ'.", SPF_DIAGNOSTIK_SCHWERE_FEHLER);
+                erg = false;
+            }
+            else if (e->typ != NULL)
+            {
+                dekl->deklaration->parameter_typ = e->typ;
+                dekl->deklaration->parameter_spanne = e->ausdruck->spanne;
+                dekl->deklaration->parameter_gesetzt = true;
+            }
+        }
         else if (e->ausdruck->wert != NULL || e->ausdruck->art == AST_KNOTEN_AUSDRUCK_VARIANTE_KURZ)
         {
             SYN_knoten_t* literal = modul_argument_literal(speicher, e->ausdruck);
@@ -333,6 +401,101 @@ modul_argumente_einsetzen(
         }
     }
     return erg;
+}
+
+// Könnte das Argument einen Typ nennen? Literale nicht
+static w32
+modul_argument_kann_typ_sein(const SYN_knoten_t* ausdruck)
+{
+    switch (ausdruck->art)
+    {
+        case AST_KNOTEN_AUSDRUCK_TYP:
+        case AST_KNOTEN_AUSDRUCK_BEZEICHNER:
+        case AST_KNOTEN_AUSDRUCK_EIGENSCHAFT:
+        case AST_KNOTEN_AUSDRUCK_INDEX:
+        case AST_KNOTEN_AUSDRUCK_GENERIK_INSTANZ: return true;
+        case AST_KNOTEN_AUSDRUCK_KLAMMER: return modul_argument_kann_typ_sein(ausdruck->ausdruck->klammer.ausdruck);
+        case AST_KNOTEN_AUSDRUCK_UNÄR: return ausdruck->ausdruck->unär.op == AST_AUSDRUCK_UNÄR_DEREF;
+        default: return false;
+    }
+}
+
+static w32
+modul_glied_ist(BIS_Feld(SPF_glied_t*) glieder, g32 i, g32 art, const char* text)
+{
+    if (i >= bis_feld_anzahl(glieder))
+    {
+        return false;
+    }
+    SPF_glied_t* g = bis_feld_zgr_element(glieder, i);
+    return (g32)g->art == art && (text == NULL || bis_text_ist_gleich(g->text, bis_text((char*)text)));
+}
+
+void
+spf_modul_typargumente_kennzeichnen(
+    SPF_schöpfer_t* schöpfer, BIS_text_t basis_datei, BIS_text_t dateiname, SYN_knoten_t* argumente)
+{
+    BIS_feld_t liste = argumente->ausdruck->kompositum.eigenschaften;
+    w32 fraglich = false;
+    for (g32 i = 0; i < bis_feld_anzahl(liste); ++i)
+    {
+        SYN_ausdruck_kompositum_eigenschaft_t* e = bis_feld_zgr_element(liste, i);
+        fraglich = fraglich || (!e->ist_typ && e->ausdruck->wert == NULL && modul_argument_kann_typ_sein(e->ausdruck));
+    }
+    if (!fraglich)
+    {
+        return;
+    }
+
+    // Dieselbe Suche wie beim Import; fehlt die Datei, meldet er es
+    BIS_speicher_t* speicher = schöpfer->pspeicher;
+    BIS_datei_t datei = {0};
+    BIS_text_t pfad = spf_modul_pfad_auflösen(schöpfer, basis_datei, dateiname);
+    if (!spf_schöpfer_datei_einlesen(schöpfer, speicher, pfad, &datei)
+        && !spf_schöpfer_datei_einlesen(schöpfer, speicher, dateiname, &datei)
+        && !spf_syn_aus_bibliothek_einlesen(schöpfer, dateiname, &datei, &pfad))
+    {
+        return;
+    }
+    BIS_kette_eintrag_t* empfänger = schöpfer->empfänger.stamm;
+    schöpfer->empfänger.stamm = NULL;
+    SPF_lexer_t* lexer = spf_lexer(speicher, pfad, datei.inhalt);
+    BIS_Feld(SPF_glied_t*) glieder = spf_lexer_starten(schöpfer, lexer, 0);
+    schöpfer->empfänger.stamm = empfänger;
+
+    g32 i = 0;
+    g32 anzahl = bis_feld_anzahl(glieder);
+    while (i < anzahl && !(modul_glied_ist(glieder, i, SPF_GLIED_RAUTE, NULL)
+        && modul_glied_ist(glieder, i + 1, SPF_GLIED_BEZEICHNER, SCHLÜSSELWORT_PARAMETER)
+        && modul_glied_ist(glieder, i + 2, SPF_GLIED_RKLAMMER_AUF, NULL)))
+    {
+        i += 1;
+    }
+    g32 tiefe = 0;
+    for (i += 2; i < anzahl; ++i)
+    {
+        w32 auf = modul_glied_ist(glieder, i, SPF_GLIED_RKLAMMER_AUF, NULL);
+        w32 zu = modul_glied_ist(glieder, i, SPF_GLIED_RKLAMMER_ZU, NULL);
+        w32 anfang = tiefe == 1 ? modul_glied_ist(glieder, i, SPF_GLIED_STRICHPUNKT, NULL) : tiefe == 0 && auf;
+        tiefe += auf ? 1 : zu ? -1 : 0;
+        if (tiefe == 0)
+        {
+            break;
+        }
+        if (!anfang || !modul_glied_ist(glieder, i + 1, SPF_GLIED_BEZEICHNER, NULL)
+            || !modul_glied_ist(glieder, i + 2, SPF_GLIED_BALKEN, NULL)
+            || !modul_glied_ist(glieder, i + 3, SPF_GLIED_BEZEICHNER, SCHLÜSSELWORT_TYP))
+        {
+            continue;
+        }
+        SPF_glied_t* name = bis_feld_zgr_element(glieder, i + 1);
+        for (g32 k = 0; k < bis_feld_anzahl(liste); ++k)
+        {
+            SYN_ausdruck_kompositum_eigenschaft_t* e = bis_feld_zgr_element(liste, k);
+            e->ist_typ = e->ist_typ
+                || (bis_text_ist_gleich(e->name, name->text) && modul_argument_kann_typ_sein(e->ausdruck));
+        }
+    }
 }
 
 // Stehen alle Werte fest: gibt es diese Ausprägung schon? Dann gilt sie auch hier, und `unwahr` beendet die

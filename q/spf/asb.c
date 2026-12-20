@@ -1975,6 +1975,10 @@ syn_knoten_klonen_intern(BIS_speicher_t* speicher, SYN_knoten_t* knoten, w32 id_
                         SYN_ausdruck_kompositum_eigenschaft_t* e = bis_feld_zgr_element(q->kompositum.eigenschaften, i);
                         SYN_ausdruck_kompositum_eigenschaft_t* ek = syn_ausdruck_kompositum_eigenschaft(
                             speicher, e->spanne, e->name, KLON_K(e->ausdruck), e->ist_benamt);
+                        ek->glied_anfang = e->glied_anfang;
+                        ek->glied_ende = e->glied_ende;
+                        ek->ist_typ = e->ist_typ;
+                        ek->typ = e->typ;
                         bis_feld_zgr_hinzufügen(speicher, &z->kompositum.eigenschaften, ek);
                     }
                 } break;
@@ -2140,6 +2144,12 @@ syn_knoten_klonen_intern(BIS_speicher_t* speicher, SYN_knoten_t* knoten, w32 id_
             z->ist_parameter = q->ist_parameter;
             z->parameter_gesetzt = q->parameter_gesetzt;
             z->parameter_zuweisung = q->parameter_zuweisung;
+            z->parameter_typ = q->parameter_typ;
+            z->parameter_spanne = q->parameter_spanne;
+            if (q->ist_parameter && knoten->art == AST_KNOTEN_DEKLARATION_TYP_ALIAS)
+            {
+                z->parameter_schranken = KLON_F(q->parameter_schranken);
+            }
             z->generik_parameter = syn_generik_parameter_klonen(speicher, q->generik_parameter, id_behalten);
             z->wobei_schranken = syn_wobei_schranken_klonen(speicher, q->wobei_schranken, id_behalten);
             z->ist_fremd = q->ist_fremd;

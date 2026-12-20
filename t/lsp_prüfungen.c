@@ -2460,6 +2460,33 @@ lsp_prüfer_modulparameter_prüfen(SPF_schöpfer_t* schöpfer, LSP_Prüfer* prü
     TEST_ANNAHME(!qs_completion_hat_label(items, "HILFE") && !qs_completion_hat_label(items, "Wert"),
         "Completion darf nur Parameter vorschlagen");
 
+    // Typparameter: Schranke, Standardtyp und Verwendung sind auflösbar, im Importeur auch der übergebene Typ
+    static const char* typmodul =
+        "Z || vertrag { W || (*ego) -> G32. }\n"
+        "#parameter (Element | typ | Z = S; N | N64 = 1).\n"
+        "S || schablone { }\n"
+        "impl Z für S { W || (*ego) -> G32 { ergo 1. } }\n"
+        "F || (e | Element) -> G32 { ergo e/W(). }\n";
+    SPF_lsp_dokument_t* tm = qs_lsp_dokument_öffnen(&sp, &server, "file:///virt/typ_mod.sss", bis_text((char*)typmodul));
+    TEST_ANNAHME_GL_G32(0, qs_lsp_fehlerzahl(tm), "Modul mit Typparameter ist für sich fehlerfrei");
+    TEST_ANNAHME_GL_G32(0, qs_lsp_ohne_eintrag(tm), "Typmodul: jeder Bezeichner braucht einen Eintrag");
+    static const char* typquelle =
+        "M || #import »typ_mod.sss« { /Element = Eigen; /N = 2 }.\n"
+        "Eigen || schablone { w | G32. }\n"
+        "impl M2/Z für Eigen { W || (*ego) -> G32 { ergo ego/w. } }\n"
+        "M2 || #import »typ_mod.sss«.\n"
+        "Ausführen || () -> G32 { ergo M/F({}). }\n";
+    SPF_lsp_dokument_t* td = qs_lsp_dokument_öffnen(&sp, &server, "file:///virt/typ.sss", bis_text((char*)typquelle));
+    TEST_ANNAHME(td != NULL && td->verzeichnis != NULL, "Importeur mit Typargument muss sich öffnen lassen");
+    const SPF_name_stelle_t* typstelle = spf_verzeichnis_stelle_bei(
+        td->verzeichnis, td->quelle->name, qs_lsp_versatz(typquelle, "Eigen; /N", 0, 0));
+    TEST_ANNAHME(typstelle != NULL && typstelle->dekl_von == qs_lsp_versatz(typquelle, "Eigen ||", 0, 0),
+        "Der übergebene Typ meint die Deklaration des Importeurs");
+    const SPF_name_stelle_t* parameter = spf_verzeichnis_stelle_bei(
+        td->verzeichnis, td->quelle->name, qs_lsp_versatz(typquelle, "Element =", 0, 0));
+    TEST_ANNAHME(parameter != NULL && qs_text_enthält(parameter->dekl_datei, "typ_mod.sss") &&
+        parameter->dekl_von == qs_lsp_versatz(typmodul, "Element", 0, 0), "Der Name meint den Typparameter des Moduls");
+
     spf_lsp_server_zerstören(&server);
     bis_speicher_arena_zerstören(&sp);
     return prüfung_ergebnis_erfolg();

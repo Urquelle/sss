@@ -1,0 +1,102 @@
+## Prüfprogramm (t/stdlib_prüfungen.c): Typparameter von Modulen (k/module-parameters.md, sss-by8.2)
+
+#lade "std/prüf.sss"
+#lade "std/sammlung.sss"
+
+T || #import "modultypen_typen.sss".
+
+Vorgabe || #import "modultypen_modul.sss".
+Gleich  || #import "modultypen_modul.sss" { /Element = T/Punkt }.
+Eigen   || #import "modultypen_modul.sss" { /FAKTOR = VIELFACH - 1; /Element = Konto }.
+Anders  || #import "modultypen_modul.sss" { /Element = Punkt }.
+Kiste   || #import "modultypen_modul.sss" { /Element = T/Kiste[Konto] }.
+Reihe   || #import "modultypen_modul.sss" { /Sammlung = Liste[Konto] }.
+Weiter  || #import "modultypen_weiter.sss" { /Stück = Konto }.
+Mal3    || #import "modultypen_modul.sss" { /Element = Konto; /FAKTOR = 3 }.
+## Der übergebene Typ braucht selbst ein Modul mit Typparameter, das weiter unten steht
+Kette   || #import "modultypen_modul.sss" { /Element = Glied }.
+Davor   || #import "modultypen_modul.sss" { /Element = Punkt; /FAKTOR = 7 }.
+
+VIELFACH || 3.
+## Konstanten des Importeurs dürfen vom Modul abhängen, dem er seinen Typ gibt
+PLÄTZE || Eigen/BREITE * 2.
+#wenn Eigen/ART == »breit« { GELESEN || wahr. } sonst { GELESEN || unwahr. }
+
+mit Davor/{ FAKTOR }.
+
+Konto || schablone
+{
+    stand | G64.
+    teil  | Teil.
+}
+Teil || schablone { wert | G32. }
+impl Teil { Doppelt || (*ego) -> G32 { ergo ego/wert * 2. } }
+impl T/Zahl für Konto
+{
+    ## Der Rumpf darf Module benutzen, die den Typ bekommen
+    Wert || (*ego) -> G32 { ergo G32(ego/stand) + ego/teil/Doppelt() + Weiter/ZWEI. }
+}
+impl Konto
+{
+    Neu || (stand | G64; wirt | *dyn Speicherwirt = umgebung/speicherwirt) -> Konto { ergo { /stand = stand }. }
+}
+
+## Heißt wie der Typ aus dem Modul
+Punkt || schablone { x, y | G16. }
+impl T/Zahl für Punkt { Wert || (*ego) -> G32 { ergo G32(ego/x) * 10 + G32(ego/y). } }
+
+Glied || schablone { davor | Davor/Merker. }
+impl T/Zahl für Glied { Wert || (*ego) -> G32 { ergo ego/davor/zahl. } }
+
+merker | Eigen/Merker = { /zahl = 5 }.
+#umgebung gemerkt | *Eigen/Merker = &merker.
+#umgebung stufe | G32 = 3.
+
+Ausführen || () -> G32
+{
+    ## Dieselben Werte, dasselbe Modul
+    alt | Vorgabe/Merker = { /zahl = 4 }.
+    neu | Gleich/Merker = alt.
+    PrüfeWahr(neu/zahl == 4 ∧ Vorgabe/VORGABE ∧ ¬Eigen/VORGABE ∧ ¬Anders/VORGABE; »Standardtyp«).
+
+    konten | [2]Konto.
+    konten[0] = { /stand = 1; /teil = { /wert = 1 } }.
+    konten[1] = Konto/Neu(10).
+    PrüfeWahr(Eigen/Summe(konten) == 426; »eigener Typ«).
+    PrüfeWahr(Eigen/ÜberDyn(&konten[0]) == 103; »*dyn im Modul«).
+    PrüfeWahr(Weiter/Beides(konten) == 742; »weitergereicht«).
+    PrüfeWahr(Mal3/Summe(konten) == 639 ∧ Mal3/rufe == 2 ∧ Eigen/rufe == 1; »dieselbe Ausprägung aus zwei Dateien«).
+    PrüfeWahr(Eigen/Ausgeführt() == 100; »#! in einer Routine«).
+
+    punkte | [1]Punkt. punkte[0] = { /x = 4; /y = 2 }.
+    PrüfeWahr(Anders/Summe(punkte) == 42 ∧ Davor/Summe(punkte) == 294; »gleichnamige Typen«).
+
+    ## Größe, Art und eigene Verträge je Ausprägung
+    PrüfeWahr(Vorgabe/BREITE == 1 ∧ Eigen/vorrat/länge == 16 ∧ PLÄTZE == 32; »TypGröße«).
+    PrüfeGleich(Vorgabe/ART; »schmal«; »#wenn«).
+    PrüfeGleich(Eigen/Benenne(&konten[0]); »breit«; »eigener Vertrag«).
+    PrüfeGleich(Anders/Benenne(&punkte[0]); »schmal«; »eigener Vertrag je Ausprägung«).
+    PrüfeWahr(GELESEN ∧ ¬Eigen/GEORDNET; »Lesen von außen«).
+    PrüfeWahr(FAKTOR == 7; »mit auf Dateiebene«).
+
+    ## Generische Typen aus Modulen und aus #lade
+    kiste | T/Kiste[Konto] = {}.
+    PrüfeWahr(Kiste/ÜberDyn(&kiste) == 11 ∧ kiste/Doppelt() == 22; »generischer Typ eines Moduls«).
+    offen | T/Kiste[G32] = {}.
+    PrüfeWahr(T/Offen(&offen) == 33 ∧ offen/Wert() == 11; »Ausprägung aus dem Modul«).
+    liste | Liste[Konto] = {}.
+    liste/Anhängen(konten[1]).
+    PrüfeWahr(Reihe/Füllstand(&liste) == 1; »Liste«).
+    liste/Freigeben().
+
+    glied | Glied = { /davor = { /zahl = 8 } }.
+    PrüfeWahr(Kette/ÜberDyn(&glied) == 8; »Typ über ein anderes Modul«).
+
+    ## `umgebung` mit einem Typ aus so einem Modul
+    PrüfeWahr(umgebung/gemerkt/zahl == 5 ∧ umgebung/stufe == 3; »umgebung«).
+    anderer | Eigen/Merker = { /zahl = 9 }.
+    mit umgebung/gemerkt = &anderer { PrüfeWahr(umgebung/gemerkt/zahl == 9 ∧ umgebung/stufe == 3; »mit umgebung«). }
+
+    #ausgabe 1618
+    ergo 0.
+}

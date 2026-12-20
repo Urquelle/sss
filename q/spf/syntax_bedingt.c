@@ -229,27 +229,52 @@ spf_syn_parameter_überspringen(SPF_syntax_t* syntax)
     }
 }
 
-// `Name | Typ = Standard`: eine Konstante mit Typ, die der Importeur setzen darf; NULL nach einem Fehler
+// `typ = Standard` oder `typ | Vertrag ∧ Vertrag = Standard` hinter `Name |`: ein Typ-Alias, den der
+// Importeur setzen darf; NULL nach einem Fehler
 static SYN_knoten_t*
-spf_syn_parameter_einlesen(BIS_speicher_t* speicher, SPF_syntax_t* syntax)
+spf_syn_typparameter_einlesen(BIS_speicher_t* speicher, SPF_syntax_t* syntax, SPF_glied_t* name)
 {
-    g32 anfang_index = syntax->glied_index;
-    SPF_glied_t* name = spf_syn_glied(syntax, 0);
-    if (!spf_syn_ist(syntax, SPF_GLIED_BEZEICHNER, 0) || !spf_syn_ist(syntax, SPF_GLIED_BALKEN, 1) ||
-        spf_syn_ist(syntax, SPF_GLIED_BALKEN, 2))
+    spf_syn_weiter(syntax, 1); // 'typ'
+    BIS_Feld(SYN_knoten_t*) schranken = bis_feld_zgr(speicher, sizeof(SYN_knoten_t));
+    if (spf_syn_passt(syntax, SPF_GLIED_BALKEN))
     {
-        spf_syn_parameter_melden(speicher, syntax, name->spanne, "Ein Modulparameter hat die Form 'Name | Typ = Standard'.");
+        do
+        {
+            SYN_knoten_t* schranke = spf_syn_spezifizierung_einlesen(speicher, syntax);
+            if (!Spezifizierung_Gültig(schranke))
+            {
+                return NULL; // gemeldet
+            }
+            bis_feld_zgr_hinzufügen(speicher, &schranken, schranke);
+        }
+        while (spf_syn_passt(syntax, SPF_GLIED_LUND));
+    }
+    g32 zuweisung = syntax->glied_index;
+    if (!spf_syn_passt(syntax, SPF_GLIED_ZUWEISUNG))
+    {
+        spf_syn_parameter_melden(speicher, syntax, name->spanne,
+            "Jeder Modulparameter braucht einen Standardwert: 'Name | typ = Typ'.");
         return NULL;
     }
-    spf_syn_weiter(syntax, 2);
-
-    if (spf_syn_ist_schlüsselwort(syntax, SCHLÜSSELWORT_TYP, 0))
+    SYN_knoten_t* ziel = spf_syn_spezifizierung_einlesen(speicher, syntax);
+    if (!Spezifizierung_Gültig(ziel))
     {
-        spf_syn_parameter_melden(speicher, syntax, spf_spanne_bereich(name->spanne, spf_syn_glied(syntax, 0)->spanne),
-            "Typparameter ('Name | typ = …') gibt es bei Modulen noch nicht; bisher sind nur Konstanten möglich.");
         return NULL;
     }
 
+    BIS_Feld(Syn_Ausdruck) namen = bis_feld_zgr(speicher, sizeof(Syn_Ausdruck));
+    bis_feld_zgr_hinzufügen(speicher, &namen, syn_ausdruck_bezeichner(speicher, name->spanne, name->text));
+    SYN_knoten_t* dekl = syn_deklaration_typ_alias(
+        speicher, spf_spanne_bereich(name->spanne, ziel->spanne), namen, ziel);
+    dekl->deklaration->parameter_zuweisung = zuweisung;
+    dekl->deklaration->parameter_schranken = schranken;
+    return dekl;
+}
+
+// `Name | Typ = Standard`: eine Konstante mit Typ
+static SYN_knoten_t*
+spf_syn_wertparameter_einlesen(BIS_speicher_t* speicher, SPF_syntax_t* syntax, SPF_glied_t* name)
+{
     SYN_knoten_t* spezifizierung = spf_syn_spezifizierung_einlesen(speicher, syntax);
     g32 zuweisung = syntax->glied_index;
     if (!spf_syn_passt(syntax, SPF_GLIED_ZUWEISUNG))
@@ -266,15 +291,39 @@ spf_syn_parameter_einlesen(BIS_speicher_t* speicher, SPF_syntax_t* syntax)
 
     BIS_Feld(Syn_Ausdruck) namen = bis_feld_zgr(speicher, sizeof(Syn_Ausdruck));
     bis_feld_zgr_hinzufügen(speicher, &namen, syn_ausdruck_bezeichner(speicher, name->spanne, name->text));
-    SPF_spanne_t spanne = spf_spanne_bereich(name->spanne, ausdruck->spanne);
     SYN_knoten_t* dekl = syn_deklaration(
-        speicher, AST_KNOTEN_DEKLARATION_KONSTANTE, spanne, namen, spezifizierung, ausdruck);
-    dekl->deklaration->ist_parameter = true;
+        speicher, AST_KNOTEN_DEKLARATION_KONSTANTE, spf_spanne_bereich(name->spanne, ausdruck->spanne),
+        namen, spezifizierung, ausdruck);
     dekl->deklaration->parameter_zuweisung = zuweisung;
+    return dekl;
+}
+
+// Ein Eintrag aus `#parameter (…)`; NULL nach einem Fehler
+static SYN_knoten_t*
+spf_syn_parameter_einlesen(BIS_speicher_t* speicher, SPF_syntax_t* syntax)
+{
+    g32 anfang_index = syntax->glied_index;
+    SPF_glied_t* name = spf_syn_glied(syntax, 0);
+    if (!spf_syn_ist(syntax, SPF_GLIED_BEZEICHNER, 0) || !spf_syn_ist(syntax, SPF_GLIED_BALKEN, 1) ||
+        spf_syn_ist(syntax, SPF_GLIED_BALKEN, 2))
+    {
+        spf_syn_parameter_melden(speicher, syntax, name->spanne, "Ein Modulparameter hat die Form 'Name | Typ = Standard'.");
+        return NULL;
+    }
+    spf_syn_weiter(syntax, 2);
+
+    SYN_knoten_t* dekl = spf_syn_ist_schlüsselwort(syntax, SCHLÜSSELWORT_TYP, 0)
+        ? spf_syn_typparameter_einlesen(speicher, syntax, name)
+        : spf_syn_wertparameter_einlesen(speicher, syntax, name);
+    if (dekl == NULL)
+    {
+        return NULL;
+    }
+    dekl->deklaration->ist_parameter = true;
     spf_syn_herkunft_setzen(syntax, dekl, anfang_index);
     spf_auflösung_konstante_merken(speicher, syntax, dekl);
 
-    SYN_knoten_t* erg = syn_anweisung_deklaration(speicher, spanne, dekl);
+    SYN_knoten_t* erg = syn_anweisung_deklaration(speicher, dekl->spanne, dekl);
     spf_syn_herkunft_setzen(syntax, erg, anfang_index);
     return erg;
 }
@@ -327,13 +376,14 @@ spf_syn_parameter_liste_einlesen(BIS_speicher_t* speicher, SPF_syntax_t* syntax,
 
 // `{ /Name = Wert; … }` hinter dem Dateinamen eines `#import`; NULL, wenn nichts übergeben wird
 static SYN_knoten_t*
-spf_syn_import_argumente_einlesen(BIS_speicher_t* speicher, SPF_syntax_t* syntax)
+spf_syn_import_argumente_einlesen(BIS_speicher_t* speicher, SPF_syntax_t* syntax, BIS_text_t dateiname)
 {
     if (!spf_syn_ist(syntax, SPF_GLIED_GKLAMMER_AUF, 0))
     {
         return NULL;
     }
     g32 anfang_index = syntax->glied_index;
+    syntax->in_import_argumenten = true;
     SYN_knoten_t* erg = spf_syn_kompositum_ausdruck_einlesen(speicher, syntax);
     if (erg->art != AST_KNOTEN_AUSDRUCK_KOMPOSITUM || bis_feld_anzahl(erg->ausdruck->kompositum.eigenschaften) == 0)
     {
@@ -361,7 +411,7 @@ spf_syn_import_argumente_einlesen(BIS_speicher_t* speicher, SPF_syntax_t* syntax
             }
         }
     }
-    spf_auflösung_import_merken(speicher, syntax, erg);
+    spf_auflösung_import_merken(speicher, syntax, erg, dateiname);
     return erg;
 }
 

@@ -111,6 +111,8 @@ modul_prüfer_alle_prüfungen_ausführen(SPF_schöpfer_t* schöpfer, Modul_Prüf
     modul_prüfer_ausführen(schöpfer, prüfer, bis_text("Modul Gleichnamige Typargumente (sss-1as)"), modul_prüfer_gleichnamige_typargumente_prüfen, ausgabe);
     modul_prüfer_ausführen(schöpfer, prüfer, bis_text("Modul #parameter: gleiche Werte, gleiches Modul (sss-by8.1)"), modul_prüfer_parameter_ausprägungen_prüfen, ausgabe);
     modul_prüfer_ausführen(schöpfer, prüfer, bis_text("Modul #parameter: Fehlermeldungen (sss-by8.1)"), modul_prüfer_parameter_fehler_prüfen, ausgabe);
+    modul_prüfer_ausführen(schöpfer, prüfer, bis_text("Modul #parameter: Typen, gleiche Typen, gleiches Modul (sss-by8.2)"), modul_prüfer_typparameter_ausprägungen_prüfen, ausgabe);
+    modul_prüfer_ausführen(schöpfer, prüfer, bis_text("Modul #parameter: Fehlermeldungen zu Typen (sss-by8.2)"), modul_prüfer_typparameter_fehler_prüfen, ausgabe);
 }
 
 Prüfung_Ergebnis
@@ -688,7 +690,7 @@ modul_prüfer_parameter_fehler_prüfen(SPF_schöpfer_t* schöpfer, Modul_Prüfer
         { "M || #import »kreis.sss«.", SPF_FEHLER_KENNUNG_ZIRKULÄRE_ABHÄNGIGKEIT, "Selbstimport mit anderen Werten" },
         { "M || #import »kaputt.sss« { /AN = wahr }.", SPF_FEHLER_KENNUNG_MODULPARAMETER, "Hinweis auf die Ausprägung" },
         { "#parameter (A | N64).", SPF_FEHLER_KENNUNG_MODULPARAMETER, "fehlender Standardwert" },
-        { "#parameter (A | typ = G32).", SPF_FEHLER_KENNUNG_MODULPARAMETER, "Typparameter" },
+        { "#parameter (A | typ).", SPF_FEHLER_KENNUNG_MODULPARAMETER, "fehlender Standardtyp" },
         { "#parameter (A || 3).", SPF_FEHLER_KENNUNG_MODULPARAMETER, "falsche Form" },
         { "#parameter (A | G32 = 1).\n#parameter (B | G32 = 1).", SPF_FEHLER_KENNUNG_MODULPARAMETER, "zweite Liste" },
         { "#wenn wahr { #parameter (A | G32 = 1). }", SPF_FEHLER_KENNUNG_MODULPARAMETER, "Liste in #wenn" },
@@ -711,5 +713,152 @@ modul_prüfer_parameter_fehler_prüfen(SPF_schöpfer_t* schöpfer, Modul_Prüfer
         &lokal, "mf/haupt.sss", "M || #import »kaputt.sss«.\nAusführen || () -> G32 { ergo 0. }\n", true, NULL);
     TEST_ANNAHME_GL_G32(0, bis_feld_anzahl(gut->diagnostik->meldungen), "Mit Standardwerten ist das Modul fehlerfrei");
 
+    return prüfung_ergebnis_erfolg();
+}
+
+Prüfung_Ergebnis
+modul_prüfer_typparameter_ausprägungen_prüfen(SPF_schöpfer_t* schöpfer, Modul_Prüfer* prüfer)
+{
+    (void)prüfer;
+    QS_virtuelle_datei_t dateien[] = {
+        {
+            .pfad = "mt/t.sss",
+            .inhalt = "P || schablone { x | G32. }\nZ || vertrag { W || (*ego) -> G32. }\n"
+                      "impl Z für P { W || (*ego) -> G32 { ergo ego/x. } }\n",
+        },
+        {
+            .pfad = "mt/m.sss",
+            .inhalt = "T || #import »t.sss«.\n#parameter (E | typ | T/Z = T/P; N | N64 = 2).\n"
+                      "K || schablone { w | [N]E. }\n",
+        },
+        { .pfad = "mt/zwei.sss", .inhalt = "T || #import »t.sss«.\nM || #import »m.sss« { /N = 2; /E = T/P }.\n" },
+        { .pfad = "mt/g.sss", .inhalt = "#lade »m.sss«\nX || (k | K) -> N64 { ergo k/w/länge. }\n" },
+    };
+    SPF_schöpfer_t lokal = qs_modul_schöpfer_neu(schöpfer->pspeicher, dateien, 4);
+    SEM_t* sem = qs_modul_analysieren(
+        &lokal,
+        "mt/haupt.sss",
+        "T || #import »t.sss«.\n"
+        "A || #import »m.sss«.\n"
+        "B || #import »m.sss« { /E = T/P }.\n"
+        "C || #import »m.sss« { /E = P }.\n"
+        "D || #import »m.sss« { /E = Q }.\n"
+        "Z || #import »zwei.sss«.\n"
+        "G || #import »g.sss«.\n"
+        "P || schablone { x | G32. }\n"
+        "Q || typ = P.\n"
+        "impl T/Z für P { W || (*ego) -> G32 { ergo D/T/Z/W(ego) - ego/x. } }\n"
+        "Ausführen || () -> G32 { c | C/K = {}. d | D/K = c. a | A/K = {}. z | Z/M/K = a. ergo 0. }\n",
+        true,
+        NULL);
+    TEST_ANNAHME_GL_G32(0, bis_feld_anzahl(sem->diagnostik->meldungen), "Typen als Parameter müssen fehlerfrei sein");
+    SEM_symbol_t* a = qs_modul_symbol(sem, "A");
+    SEM_symbol_t* b = qs_modul_symbol(sem, "B");
+    SEM_symbol_t* c_ = qs_modul_symbol(sem, "C");
+    SEM_symbol_t* d = qs_modul_symbol(sem, "D");
+    SEM_symbol_t* z = spf_sem_zone_symbol_suchen(qs_modul_symbol(sem, "Z")->zone, bis_text("M"), false);
+    TEST_ANNAHME(a->zone == b->zone, "Der ausdrücklich übergebene Standardtyp ergibt dasselbe Modul");
+    TEST_ANNAHME(a->zone == z->zone, "Gleiche Typen ergeben auch aus einer anderen Datei dasselbe Modul");
+    TEST_ANNAHME(c_->zone == d->zone, "Ein Alias ist derselbe Typ");
+    TEST_ANNAHME(a->zone != c_->zone, "Gleichnamige Typen aus verschiedenen Dateien ergeben verschiedene Module");
+    TEST_ANNAHME_GL_G32(0, (g32)bis_sf_anzahl(&lokal.module->import_stapel), "Import-Stapel muss balanciert enden");
+
+    // Die Schlüssel stehen in den Namen der IR: ohne Adressen, also bei jedem Lauf gleich
+    w32 ohne_adresse = true;
+    for (n64 i = 0; i < bis_sf_anzahl(&lokal.module->module); ++i)
+    {
+        SPF_modul_t* m = bis_sf_element(&lokal.module->module, i);
+        ohne_adresse = ohne_adresse && strstr(m->schlüssel.daten, "0000") == NULL;
+    }
+    TEST_ANNAHME(ohne_adresse, "Schlüssel nennen Typen mit Namen, nicht mit Adressen");
+    return prüfung_ergebnis_erfolg();
+}
+
+Prüfung_Ergebnis
+modul_prüfer_typparameter_fehler_prüfen(SPF_schöpfer_t* schöpfer, Modul_Prüfer* prüfer)
+{
+    (void)prüfer;
+    QS_virtuelle_datei_t dateien[] = {
+        { .pfad = "me/v.sss", .inhalt = "Z || vertrag { W || (*ego) -> G32. }\n" },
+        {
+            .pfad = "me/m.sss",
+            .inhalt = "V || #import »v.sss«.\n#parameter (E | typ | V/Z = S; N | N64 = 2).\nS || schablone { }\n"
+                      "impl V/Z für S { W || (*ego) -> G32 { ergo 1. } }\n"
+                      "F || (e | E) -> G32 { ergo e/W(). }\n",
+        },
+        {
+            .pfad = "me/lader.sss",
+            .inhalt = "#lade »v.sss«\n#parameter (E | typ | Z = S).\nS || schablone { }\n"
+                      "impl Z für S { W || (*ego) -> G32 { ergo 1. } }\nG || (x | ?T | Z) -> G32 { ergo x/W(). }\n",
+        },
+        { .pfad = "me/frei.sss", .inhalt = "#parameter (E | typ = G32).\nP || (a | E; b | E) -> E { ergo a * b. }\nK || schablone { e | E. }\n" },
+        { .pfad = "me/ruf.sss",
+          .inhalt = "V || #import »v.sss«.\n#parameter (E | typ | V/Z = S).\nS || schablone { }\n"
+                    "impl V/Z für S { W || (*ego) -> G32 { ergo 1. } }\nR || () -> G32 { e | E = {}. ergo e/W(). }\nX || #! R().\n" },
+        { .pfad = "me/leer.sss", .inhalt = "#parameter (E | typ = G32).\nKasten || schablone { e | E. }\n" },
+        { .pfad = "me/vorgabe.sss", .inhalt = "V || #import »v.sss«.\n#parameter (E | typ | V/Z = G32).\n" },
+        { .pfad = "me/keinvertrag.sss", .inhalt = "#parameter (E | typ | G32 = G32).\n" },
+    };
+
+    // Jeder Fall ergibt genau einen Fehler, ohne Folgefehler; Hinweise zählen nicht
+    static const struct
+    {
+        const char* kopf;
+        g32 kennung;
+        const char* text;
+    } fälle[] = {
+        { "M || #import »m.sss« { /E = G32 }.", SPF_FEHLER_KENNUNG_GENERIK_FEHLER, "»G32« erfüllt den Vertrag »Z« nicht" },
+        { "M || #import »m.sss« { /E = X }.\nX || schablone { }", SPF_FEHLER_KENNUNG_GENERIK_FEHLER, "Modulparameter »E«" },
+        { "M || #import »vorgabe.sss«.", SPF_FEHLER_KENNUNG_GENERIK_FEHLER, "»G32« erfüllt den Vertrag »Z« nicht" },
+        { "M || #import »keinvertrag.sss«.", SPF_FEHLER_KENNUNG_GENERIK_FEHLER, "ist ein Vertrag" },
+        { "#lade »v.sss«\nM || #import »lader.sss« { /E = X }.\nX || schablone { }\n"
+          "impl Z für X { W || (*ego) -> G32 { ergo 2. } }", SPF_FEHLER_KENNUNG_GENERIK_FEHLER, "aus einer anderen Einbindung von me/v.sss: in me/haupt.sss und in me/lader.sss" },
+        { "#lade »v.sss«\nM || #import »lader.sss«.\nX || schablone { }\n"
+          "impl Z für X { W || (*ego) -> G32 { ergo 2. } }\nA || () -> G32 { x | X = {}. ergo M/G(x). }",
+          SPF_FEHLER_KENNUNG_GENERIK_FEHLER, "zwei verschiedene Verträge" },
+        { "M || #import »frei.sss« { /E = X }.\nX || schablone { a | Y. }\nY || schablone { b | *M/K. }",
+          SPF_FEHLER_KENNUNG_MODULPARAMETER, "Zyklus: ein hier übergebener Typ braucht selbst etwas aus »M«" },
+        { "A || #import »frei.sss« { /E = X }.\nB || #import »frei.sss« { /E = Y }.\n"
+          "X || schablone { a | *B/K. }\nY || schablone { b | *A/K. }", SPF_FEHLER_KENNUNG_MODULPARAMETER, "Zyklus" },
+        { "#import »leer.sss« { /E = X }.\nX || schablone { k | *Kasten. }", SPF_FEHLER_KENNUNG_UNBEKANNTER_DATENTYP, "Kasten" },
+        { "M || #import »frei.sss« { /E = 5 }.", SPF_FEHLER_KENNUNG_MODULPARAMETER, "erwartet wird '/Name = Typ'" },
+        { "M || #import »frei.sss« { /E = Gibtsnicht }.", SPF_FEHLER_KENNUNG_UNBEKANNTER_DATENTYP, "Gibtsnicht" },
+        { "M || #import »frei.sss« { /F = G32 }.", SPF_FEHLER_KENNUNG_MODULPARAMETER, "es gibt: E" },
+        { "M || #import »ruf.sss« { /E = X }.\nV || #import »v.sss«.\nX || schablone { }\n"
+          "impl V/Z für X { W || (*ego) -> G32 { ergo 2. } }", SPF_FEHLER_KENNUNG_AUSDRUCK_NICHT_AUFGELÖST, "keine Methoden eines übergebenen Typs" },
+    };
+    for (g32 i = 0; i < (g32)(sizeof(fälle) / sizeof(fälle[0])); ++i)
+    {
+        SPF_schöpfer_t lokal = qs_modul_schöpfer_neu(schöpfer->pspeicher, dateien, 8);
+        char quelle[1024];
+        snprintf(quelle, sizeof(quelle), "%s\nAusführen || () -> G32 { ergo 0. }\n", fälle[i].kopf);
+        SEM_t* sem = qs_modul_analysieren(&lokal, "me/haupt.sss", quelle, true, NULL);
+        g32 fehler = 0;
+        w32 passt = false;
+        for (g32 k = 0; k < bis_feld_anzahl(sem->diagnostik->meldungen); ++k)
+        {
+            SPF_meldung_t* m = bis_feld_zgr_element(sem->diagnostik->meldungen, k);
+            if (m->fehler->schwere == SPF_DIAGNOSTIK_SCHWERE_FEHLER)
+            {
+                fehler += 1;
+                passt = passt || (m->fehler->kennung == fälle[i].kennung && strstr(m->fehler->text.daten, fälle[i].text) != NULL);
+            }
+        }
+        TEST_ANNAHME(passt, (char*)fälle[i].text);
+        TEST_ANNAHME_GL_G32(1, fehler, (char*)fälle[i].text);
+    }
+
+    // Ein Fehler, der erst mit dem übergebenen Typ entsteht, nennt Ausprägung und Import
+    SPF_schöpfer_t lokal = qs_modul_schöpfer_neu(schöpfer->pspeicher, dateien, 8);
+    SEM_t* rumpf = qs_modul_analysieren(&lokal, "me/haupt.sss",
+        "G || #import »frei.sss«.\nM || #import »frei.sss« { /E = Text }.\nAusführen || () -> G32 { ergo 0. }\n", true, NULL);
+    w32 hinweis = false;
+    for (g32 k = 0; k < bis_feld_anzahl(rumpf->diagnostik->meldungen); ++k)
+    {
+        SPF_meldung_t* m = bis_feld_zgr_element(rumpf->diagnostik->meldungen, k);
+        hinweis = hinweis || (strstr(m->fehler->text.daten, "frei.sss{E=Text}") != NULL
+            && m->fehler->schwere == SPF_DIAGNOSTIK_SCHWERE_HINWEIS);
+    }
+    TEST_ANNAHME(hinweis, "Der Hinweis muss die Ausprägung nennen");
     return prüfung_ergebnis_erfolg();
 }

@@ -32,6 +32,8 @@ typedef struct BED_name_t
 {
     BIS_text_t name;
     w32 direkt; // steht in der Bedingung bzw. im Ausdruck selbst
+    w32 ohne_impl; // `TypGröße(Name)`: die `impl` des Typs spielen keine Rolle
+    w32 nur_impl;  // Name eines übergebenen Typs: im Modul kann er etwas anderes bedeuten
 } BED_name_t;
 
 typedef BIS_SegmentFeld(BED_name_t) BED_namen_t;
@@ -116,6 +118,13 @@ spf_auflösung_konstante_merken(BIS_speicher_t* speicher, SPF_syntax_t* syntax, 
         SYN_knoten_t* alt = bis_sf_element(&a->konstanten, i)->knoten;
         if (alt->herkunft == syntax && alt->glied_anfang == knoten->glied_anfang)
         {
+            if (alt->art == AST_KNOTEN_DEKLARATION_TYP_ALIAS)
+            {
+                knoten->deklaration->parameter_gesetzt = alt->deklaration->parameter_gesetzt;
+                knoten->deklaration->parameter_typ = alt->deklaration->parameter_typ;
+                knoten->deklaration->parameter_spanne = alt->deklaration->parameter_spanne;
+                return;
+            }
             SYN_knoten_t* wert = alt->deklaration->initialisierung;
             if (alt->deklaration->parameter_gesetzt)
             {
@@ -130,7 +139,8 @@ spf_auflösung_konstante_merken(BIS_speicher_t* speicher, SPF_syntax_t* syntax, 
 }
 
 void
-spf_auflösung_import_merken(BIS_speicher_t* speicher, SPF_syntax_t* syntax, SYN_knoten_t* argumente)
+spf_auflösung_import_merken(
+    BIS_speicher_t* speicher, SPF_syntax_t* syntax, SYN_knoten_t* argumente, BIS_text_t dateiname)
 {
     SPF_auflösung_t* a = syntax->auflösung;
     if (a == NULL)
@@ -139,7 +149,7 @@ spf_auflösung_import_merken(BIS_speicher_t* speicher, SPF_syntax_t* syntax, SYN
     }
     if (!syntax->nachlesen)
     {
-        SPF_auflösung_eintrag_t eintrag = { .knoten = argumente };
+        SPF_auflösung_eintrag_t eintrag = { .knoten = argumente, .dateiname = dateiname };
         bis_sf_hinzufügen(speicher, &a->importe, eintrag);
         return;
     }
@@ -154,10 +164,12 @@ spf_auflösung_import_merken(BIS_speicher_t* speicher, SPF_syntax_t* syntax, SYN
         BIS_feld_t nach = argumente->ausdruck->kompositum.eigenschaften;
         for (g32 j = 0; j < bis_feld_anzahl(von) && j < bis_feld_anzahl(nach); ++j)
         {
-            SYN_knoten_t* q = ((SYN_ausdruck_kompositum_eigenschaft_t*)bis_feld_zgr_element(von, j))->ausdruck;
-            SYN_knoten_t* z = ((SYN_ausdruck_kompositum_eigenschaft_t*)bis_feld_zgr_element(nach, j))->ausdruck;
-            z->wert = q->wert;
-            z->datentyp = q->datentyp;
+            // Der Typ eines Typarguments bleibt offen: jedes Teilprogramm löst ihn mit seinen Modulen auf
+            SYN_ausdruck_kompositum_eigenschaft_t* q = bis_feld_zgr_element(von, j);
+            SYN_ausdruck_kompositum_eigenschaft_t* z = bis_feld_zgr_element(nach, j);
+            z->ist_typ = q->ist_typ;
+            z->ausdruck->wert = q->ausdruck->wert;
+            z->ausdruck->datentyp = q->ausdruck->datentyp;
         }
         return;
     }
@@ -325,17 +337,18 @@ bed_zweig_deklariert(BIS_Feld(SYN_knoten_t*) zweig, BIS_text_t name, w32* lädt)
 // --- Namen aus Gliedern -------------------------------------------------------------------------
 
 static void
-bed_name_merken(BED_t* b, BED_namen_t* namen, BIS_text_t name, w32 direkt)
+bed_name_merken(BED_t* b, BED_namen_t* namen, BIS_text_t name, w32 direkt, w32 ohne_impl)
 {
     for (n64 i = 0; i < bis_sf_anzahl(namen); ++i)
     {
+        // Werden die `impl` doch noch gebraucht, kommt der Name ein zweites Mal dran
         BED_name_t* n = bis_sf_element(namen, i);
-        if (bis_text_ist_gleich(n->name, name))
+        if (bis_text_ist_gleich(n->name, name) && !n->nur_impl && (!n->ohne_impl || ohne_impl))
         {
             return;
         }
     }
-    BED_name_t neu = { .name = name, .direkt = direkt };
+    BED_name_t neu = { .name = name, .direkt = direkt, .ohne_impl = ohne_impl };
     bis_sf_hinzufügen(b->speicher, namen, neu);
 }
 
@@ -344,6 +357,18 @@ bed_ist_eingebauter_typ(BED_t* b, BIS_text_t name)
 {
     SEM_symbol_t* sys = spf_sem_zone_symbol_suchen(b->semantik->system, name, false);
     return sys != NULL && sys->art == SYM_DATENTYP;
+}
+
+// Steht an `i` das Argument von `TypGröße(…)` oder `TypAusrichtung(…)`?
+static w32
+bed_ist_typabfrage(const SPF_syntax_t* datei, g32 i)
+{
+    if (i < 2 || bed_glied(datei, i - 1)->art != SPF_GLIED_RKLAMMER_AUF)
+    {
+        return false;
+    }
+    BIS_text_t name = bed_glied(datei, i - 2)->text;
+    return bis_text_ist_gleich(name, bis_text("TypGröße")) || bis_text_ist_gleich(name, bis_text("TypAusrichtung"));
 }
 
 // Namen hinter '/' sind Felder, Methoden oder Varianten und bleiben außen vor
@@ -377,7 +402,7 @@ bed_namen_sammeln(BED_t* b, BED_namen_t* namen, const SPF_syntax_t* datei, g32 a
             {
                 continue;
             }
-            bed_name_merken(b, namen, g->text, direkt);
+            bed_name_merken(b, namen, g->text, direkt, bed_ist_typabfrage(datei, i));
         }
     }
 }
@@ -732,8 +757,49 @@ bed_element_aufnehmen(BED_t* b, BED_abschluss_t* a, SYN_knoten_t* knoten)
     }
 
     bis_sf_hinzufügen(b->speicher, &a->elemente, knoten);
-    bed_namen_sammeln(b, &a->namen, knoten->herkunft, knoten->glied_anfang, knoten->glied_ende, false);
+    if (dekl != NULL && dekl->art == AST_KNOTEN_DEKLARATION_TYP_ALIAS && dekl->deklaration->parameter_gesetzt)
+    {
+        // Standard und Schranken zählen nicht mehr; eigene `impl` für den übergebenen Typ schon
+        SEM_datentyp_t* typ = dekl->deklaration->parameter_typ;
+        if (typ->symbol != NULL)
+        {
+            BED_name_t name = { .name = typ->symbol->name, .nur_impl = true };
+            bis_sf_hinzufügen(b->speicher, &a->namen, name);
+        }
+        return BED_OK;
+    }
+    // Der eigene Name eines Typs holte sonst dessen `impl` dazu, auch wenn nur `TypGröße(Name)` fragt
+    w32 ist_typ = dekl != NULL && (dekl->art == AST_KNOTEN_DEKLARATION_TYP_ALIAS
+        || dekl->art == AST_KNOTEN_DEKLARATION_SCHABLONE || dekl->art == AST_KNOTEN_DEKLARATION_VEREINIGUNG
+        || dekl->art == AST_KNOTEN_DEKLARATION_VARIANTE);
+    bed_namen_sammeln(
+        b, &a->namen, knoten->herkunft, knoten->glied_anfang + (ist_typ ? 1 : 0), knoten->glied_ende, false);
     return BED_OK;
+}
+
+// Nennt die Anweisung ein Modul, dessen Argumente gerade ausgewertet werden?
+static w32
+bed_nennt_laufenden_import(BED_t* b, const SYN_knoten_t* knoten)
+{
+    BIS_Feld(SYN_knoten_t*) anweisungen = b->semantik->asb->anweisungen;
+    for (g32 i = 0; knoten->herkunft != NULL && i < bis_feld_anzahl(anweisungen); ++i)
+    {
+        SYN_knoten_t* k = bis_feld_zgr_element(anweisungen, i);
+        const SPF_auflösung_eintrag_t* argumente = bed_import_suchen(b, k);
+        if (argumente == NULL || argumente->zustand != SPF_AUFLÖSUNG_LÄUFT)
+        {
+            continue;
+        }
+        for (g32 g = knoten->glied_anfang; g < knoten->glied_ende && g < bis_feld_anzahl(knoten->herkunft->glieder); ++g)
+        {
+            const SPF_glied_t* glied = bed_glied(knoten->herkunft, g);
+            if (glied->art == SPF_GLIED_BEZEICHNER && bed_deklariert(k, glied->text))
+            {
+                return true;
+            }
+        }
+    }
+    return false;
 }
 
 // `eigentümer`: die Anweisung der Dateiebene, in der die Bedingung bzw. lokale Konstante steht, oder NULL
@@ -773,8 +839,10 @@ bed_abschluss_bilden(BED_t* b, BED_abschluss_t* a, const SPF_auflösung_eintrag_
                 {
                     continue;
                 }
+                // Ebenso ein Feld der `umgebung` mit einem Typ aus diesem Modul
                 if (k->art == AST_KNOTEN_ANWEISUNG_MIT || k->art == AST_KNOTEN_ANWEISUNG_IMPORT
-                    || (dekl != NULL && dekl->art == AST_KNOTEN_DEKLARATION_UMGEBUNG_FELD))
+                    || (dekl != NULL && dekl->art == AST_KNOTEN_DEKLARATION_UMGEBUNG_FELD
+                        && !bed_nennt_laufenden_import(b, k)))
                 {
                     BED_ergebnis_e erg = bed_element_aufnehmen(b, a, k);
                     if (erg != BED_OK)
@@ -792,7 +860,7 @@ bed_abschluss_bilden(BED_t* b, BED_abschluss_t* a, const SPF_auflösung_eintrag_
         BED_name_t name = bis_sf_wert(&a->namen, n);
         w32 gefunden = false;
 
-        for (n64 i = 0; eigentümer != NULL && i < bis_sf_anzahl(&b->auflösung->konstanten); ++i)
+        for (n64 i = 0; eigentümer != NULL && !name.nur_impl && i < bis_sf_anzahl(&b->auflösung->konstanten); ++i)
         {
             SPF_auflösung_eintrag_t* e = bis_sf_element(&b->auflösung->konstanten, i);
             SYN_knoten_t* dekl = e->knoten;
@@ -826,7 +894,8 @@ bed_abschluss_bilden(BED_t* b, BED_abschluss_t* a, const SPF_auflösung_eintrag_
         for (g32 i = 0; i < anzahl; ++i)
         {
             SYN_knoten_t* k = bis_feld_zgr_element(anweisungen, i);
-            if (!bed_deklariert(k, name.name))
+            if (!bed_deklariert(k, name.name)
+                || (bed_deklaration(k)->art == AST_KNOTEN_DEKLARATION_IMPL ? name.ohne_impl : name.nur_impl))
             {
                 continue;
             }
@@ -836,6 +905,11 @@ bed_abschluss_bilden(BED_t* b, BED_abschluss_t* a, const SPF_auflösung_eintrag_
             {
                 return erg;
             }
+        }
+
+        if (name.nur_impl)
+        {
+            continue;
         }
 
         // Deklariert erst der eigene Zweig den Namen, den die Bedingung braucht?
@@ -947,6 +1021,94 @@ bed_gleiche_deklaration(const SEM_datentyp_t* a, const SEM_datentyp_t* b)
             a->deklaration->spanne.von.quelldatei, b->deklaration->spanne.von.quelldatei));
 }
 
+static w32
+bed_ist_typ(BED_t* b, SEM_t* sem, SYN_knoten_t* ausdruck)
+{
+    if (ausdruck->art == AST_KNOTEN_AUSDRUCK_TYP)
+    {
+        return true;
+    }
+    if (ausdruck->art == AST_KNOTEN_AUSDRUCK_UNÄR)
+    {
+        return ausdruck->ausdruck->unär.op == AST_AUSDRUCK_UNÄR_DEREF
+            && bed_ist_typ(b, sem, ausdruck->ausdruck->unär.ausdruck);
+    }
+    SYN_knoten_t* spez = sem_ausdruck_als_typ(b->speicher, ausdruck);
+    SEM_symbol_t* symbol = spez != NULL ? sem_spezifizierung_symbol_suchen(sem, sem->zone, spez) : NULL;
+    return symbol != NULL && symbol->art == SYM_DATENTYP;
+}
+
+static SYN_knoten_t*
+bed_wahrheitswert(BED_t* b, SPF_spanne_t spanne, w32 wahr)
+{
+    return syn_ausdruck_bezeichner(b->speicher, spanne, bis_text(wahr ? SCHLÜSSELWORT_WAHR : SCHLÜSSELWORT_UNWAHR));
+}
+
+// Die VM kennt keine Typen: `T == G32` und `T | Vertrag ∧ Vertrag` mit einem Typparameter des Moduls (oder
+// einem anderen festen Typ) werden vorher zu `wahr` oder `unwahr`. `subjekt`: der Typ, für den `∧ Vertrag`
+// weiterfragt
+static SYN_knoten_t*
+bed_typfragen_beantworten(BED_t* b, SEM_t* sem, SYN_knoten_t* k, SEM_datentyp_t** subjekt)
+{
+    SYN_ausdruck_t* a = k->ausdruck;
+    SEM_datentyp_t* innen = NULL;
+    switch (k->art)
+    {
+        case AST_KNOTEN_AUSDRUCK_KLAMMER:
+            a->klammer.ausdruck = bed_typfragen_beantworten(b, sem, a->klammer.ausdruck, &innen);
+            return k;
+        case AST_KNOTEN_AUSDRUCK_UNÄR:
+            if (a->unär.op == AST_AUSDRUCK_UNÄR_NEGIERUNG)
+            {
+                a->unär.ausdruck = bed_typfragen_beantworten(b, sem, a->unär.ausdruck, &innen);
+            }
+            return k;
+        case AST_KNOTEN_AUSDRUCK_BINÄR: break;
+        default: return k;
+    }
+
+    g32 op = a->binär.op;
+    SEM_bedingt_wert_t wert = {0};
+    if (op == AST_AUSDRUCK_BINÄR_LUND || op == AST_AUSDRUCK_BINÄR_LODER)
+    {
+        a->binär.links = bed_typfragen_beantworten(b, sem, a->binär.links, subjekt);
+        if (op == AST_AUSDRUCK_BINÄR_LUND && *subjekt != NULL && bed_ist_typ(b, sem, a->binär.rechts))
+        {
+            SEM_bedingt_wert_t vertrag = {
+                .art = SEM_BEDINGT_TYP, .typ = sem_generik_typ_argument(b->speicher, sem, a->binär.rechts) };
+            if (Datentyp_Gültig(vertrag.typ))
+            {
+                sem_bedingt_vertrag(b->speicher, sem, k, *subjekt, vertrag, &wert);
+            }
+            a->binär.rechts = bed_wahrheitswert(b, a->binär.rechts->spanne, wert.zahl != 0);
+            return k;
+        }
+        a->binär.rechts = bed_typfragen_beantworten(b, sem, a->binär.rechts, &innen);
+        return k;
+    }
+    w32 vergleich = op == AST_AUSDRUCK_BINÄR_GLEICH || op == AST_AUSDRUCK_BINÄR_UNGLEICH;
+    if (op != AST_AUSDRUCK_BINÄR_ERFÜLLT
+        && (!vergleich || !bed_ist_typ(b, sem, a->binär.links) || !bed_ist_typ(b, sem, a->binär.rechts)))
+    {
+        return k;
+    }
+    SEM_datentyp_t* links = sem_generik_typ_argument(b->speicher, sem, a->binär.links);
+    SEM_datentyp_t* rechts = sem_generik_typ_argument(b->speicher, sem, a->binär.rechts);
+    if (!Datentyp_Gültig(links) || !Datentyp_Gültig(rechts))
+    {
+        return bed_wahrheitswert(b, k->spanne, false); // gemeldet
+    }
+    if (vergleich)
+    {
+        w32 gleich = sem_bedingt_typ_gleich(links, rechts);
+        return bed_wahrheitswert(b, k->spanne, op == AST_AUSDRUCK_BINÄR_GLEICH ? gleich : !gleich);
+    }
+    SEM_bedingt_wert_t vertrag = { .art = SEM_BEDINGT_TYP, .typ = rechts };
+    sem_bedingt_vertrag(b->speicher, sem, k, links, vertrag, &wert);
+    *subjekt = links;
+    return bed_wahrheitswert(b, k->spanne, wert.zahl != 0);
+}
+
 // Baut das Teilprogramm, prüft `ziel` und führt es aus. Bei Erfolg trägt `ziel` Wert und Typ.
 // `spezifizierung` (oder NULL): Typ eines Modulparameters, in dem der Wert stehen soll.
 // `bindungen` (oder NULL): Typ- und Wertparameter eines abhängigen `#wenn`, für `ziel` sichtbar
@@ -1021,6 +1183,7 @@ bed_teilprogramm_ausführen(
     SEM_t* sem = sem_neu(sp, asb, b->semantik->system, global);
     sem->verzeichnis = b->semantik->verzeichnis; // Konstanten und Bedingungen liest nur dieser Lauf
     sem->ist_teilprogramm = true;
+    sem->typgeber = b->semantik->typgeber;
     sem->haupt = bindungen != NULL ? b->semantik : NULL;
     sem->bedingt_tiefe = b->semantik->bedingt_tiefe + 1;
     sem_starten(sch, sem, false);
@@ -1043,6 +1206,9 @@ bed_teilprogramm_ausführen(
     SEM_datentyp_t* übergeben = ziel->ausdruck->ausführen.ausdruck->datentyp;
     if (typ == NULL || Datentyp_Gültig(typ))
     {
+        SEM_datentyp_t* subjekt = NULL;
+        ziel->ausdruck->ausführen.ausdruck =
+            bed_typfragen_beantworten(b, sem, ziel->ausdruck->ausführen.ausdruck, &subjekt);
         sem_ausdruck_analysieren(sp, sem, ziel, typ);
     }
     if (typ != NULL && Datentyp_Gültig(typ) && Datentyp_Gültig(ziel->datentyp)
@@ -1214,6 +1380,10 @@ bed_konstante_auswerten(BED_t* b, SPF_auflösung_eintrag_t* e)
 {
     SYN_knoten_t* dekl = e->knoten;
     SYN_knoten_t* name = bis_feld_zgr_element(dekl->deklaration->namen, 0);
+    if (dekl->art == AST_KNOTEN_DEKLARATION_TYP_ALIAS)
+    {
+        return BED_OK; // ein Typparameter: ihn löst die Semantik auf (semantik_import.c)
+    }
     switch (e->zustand)
     {
         case SPF_AUFLÖSUNG_FERTIG: return BED_OK;
@@ -1280,7 +1450,7 @@ bed_konstante_auswerten(BED_t* b, SPF_auflösung_eintrag_t* e)
 }
 
 // Wertet die Argumente eines `#import` beim Importeur aus. Wert und Typ stehen danach am Ausdruck jedes
-// Arguments; `/Eintrag` bleibt offen, weil erst das Modul den Typ kennt
+// Arguments; `/Eintrag` bleibt offen, weil erst das Modul den Typ kennt, und Typen löst die Semantik auf
 static BED_ergebnis_e
 bed_import_auswerten(BED_t* b, SPF_auflösung_eintrag_t* e)
 {
@@ -1299,13 +1469,15 @@ bed_import_auswerten(BED_t* b, SPF_auflösung_eintrag_t* e)
         case SPF_AUFLÖSUNG_OFFEN: break;
     }
     e->zustand = SPF_AUFLÖSUNG_LÄUFT;
+    spf_modul_typargumente_kennzeichnen(b->schöpfer, b->semantik->asb->dateiname, e->dateiname, argumente);
 
     BED_ergebnis_e erg = BED_OK;
     BIS_feld_t werte = argumente->ausdruck->kompositum.eigenschaften;
     for (g32 i = 0; i < bis_feld_anzahl(werte) && erg != BED_BLOCKIERT; ++i)
     {
-        SYN_knoten_t* ausdruck = ((SYN_ausdruck_kompositum_eigenschaft_t*)bis_feld_zgr_element(werte, i))->ausdruck;
-        if (ausdruck->art == AST_KNOTEN_AUSDRUCK_VARIANTE_KURZ || ausdruck->wert != NULL)
+        SYN_ausdruck_kompositum_eigenschaft_t* argument = bis_feld_zgr_element(werte, i);
+        SYN_knoten_t* ausdruck = argument->ausdruck;
+        if (argument->ist_typ || ausdruck->art == AST_KNOTEN_AUSDRUCK_VARIANTE_KURZ || ausdruck->wert != NULL)
         {
             continue;
         }
@@ -1315,7 +1487,7 @@ bed_import_auswerten(BED_t* b, SPF_auflösung_eintrag_t* e)
             ziel = syn_ausdruck_ausführen(b->speicher, ausdruck->spanne, ziel);
         }
         BED_ergebnis_e teil = bed_auswerten(
-            b, e, argumente->herkunft, argumente->glied_anfang, argumente->glied_ende, NULL, ziel, NULL);
+            b, e, argumente->herkunft, argument->glied_anfang, argument->glied_ende, NULL, ziel, NULL);
         if (teil == BED_OK)
         {
             ausdruck->wert = ziel->wert;
@@ -1336,20 +1508,6 @@ bed_import_auswerten(BED_t* b, SPF_auflösung_eintrag_t* e)
     return e->zustand == SPF_AUFLÖSUNG_FEHLER ? BED_FEHLER : erg;
 }
 
-static w32
-bed_hat_typfrage(const SYN_knoten_t* k)
-{
-    switch (k->art)
-    {
-        case AST_KNOTEN_AUSDRUCK_BINÄR:
-            return k->ausdruck->binär.op == AST_AUSDRUCK_BINÄR_ERFÜLLT
-                || bed_hat_typfrage(k->ausdruck->binär.links) || bed_hat_typfrage(k->ausdruck->binär.rechts);
-        case AST_KNOTEN_AUSDRUCK_UNÄR: return bed_hat_typfrage(k->ausdruck->unär.ausdruck);
-        case AST_KNOTEN_AUSDRUCK_KLAMMER: return bed_hat_typfrage(k->ausdruck->klammer.ausdruck);
-        default: return false;
-    }
-}
-
 static BED_ergebnis_e
 bed_bedingung_auswerten(BED_t* b, SPF_auflösung_eintrag_t* e, w32* wahr)
 {
@@ -1361,13 +1519,6 @@ bed_bedingung_auswerten(BED_t* b, SPF_auflösung_eintrag_t* e, w32* wahr)
     SYN_knoten_t* ausdruck = spf_syn_ausdruck_einlesen(b->speicher, datei);
     datei->in_bedingung -= 1;
     bed_lesen_beenden(datei, stand);
-    if (bed_hat_typfrage(ausdruck))
-    {
-        bed_melden(b, ausdruck->spanne,
-            "'T | Vertrag' fragt nach einem Typparameter und steht nur in generischen Deklarationen.%.*s",
-            bis_text(""));
-        return BED_FEHLER;
-    }
     SYN_knoten_t* ziel = ausdruck->art == AST_KNOTEN_AUSDRUCK_AUSFÜHREN
         ? ausdruck
         : syn_ausdruck_ausführen(b->speicher, ausdruck->spanne, ausdruck);

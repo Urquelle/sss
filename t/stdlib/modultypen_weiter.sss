@@ -1,0 +1,8 @@
+## Modul für t/stdlib/modultypen.sss: reicht seinen Typparameter weiter
+
+T || #import "modultypen_typen.sss".
+#parameter (Stück | typ | T/Zahl = T/Punkt).
+Innen || #import "modultypen_modul.sss" { /Element = Stück; /FAKTOR = 3 }.
+
+ZWEI || 100.
+Beides || (feld | []Stück) -> G32 { ergo Innen/Summe(feld) + Innen/ÜberDyn(&feld[0]). }

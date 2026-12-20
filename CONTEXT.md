@@ -146,7 +146,7 @@ Anweisung die am Ende der aktuellen Zone ausgeführt wird (Deferred Execution, w
 Direktiven zum Einbinden externer Module (`#lade`, `#import`), zur Ausführung von Code zur Erstellungszeit (`#!`) sowie zum Erweitern der impliziten `Umgebung`-Struktur (`#umgebung feld | Typ = standard.`). `#lade` bindet jede Datei je Übersetzungseinheit nur einmal ein (verglichen nach vollständigem Pfad); jedes `#import`-Modul ist eine eigene Einheit. Zyklen bleiben ein Fehler.
 
 **Modulparameter** (`#parameter`) / **Programmparameter** (`#programmparameter`) (`k/module-parameters.md`):
-Ein Modul deklariert Konstanten mit Typ und Standardwert, die der Importeur einstellt: `#parameter (TIEFE | N64 = 128).`, gesetzt mit `#import "datei.sss" { /TIEFE = 64 }`. Noch nicht umgesetzt: Typparameter (`Element | typ = G32`) und Programmparameter. Programmparameter sind Konstanten, die nur das Hauptprogramm, die Werkbank oder die Kommandozeile setzt und die programmweit gelten. `#lade` nimmt keine Argumente.
+Ein Modul deklariert Konstanten mit Typ und Standardwert und **Typparameter** (`Element | typ | Vertrag = G32`), die der Importeur einstellt: `#parameter (TIEFE | N64 = 128).`, gesetzt mit `#import "datei.sss" { /TIEFE = 64 }`. Jede Zusammenstellung von Werten ergibt eine eigene **Ausprägung** des Moduls. Noch nicht umgesetzt: Programmparameter. Programmparameter sind Konstanten, die nur das Hauptprogramm, die Werkbank oder die Kommandozeile setzt und die programmweit gelten. `#lade` nimmt keine Argumente.
 _Avoid_: Modulargument, Funktor, Define
 
 **Modulausprägung**:

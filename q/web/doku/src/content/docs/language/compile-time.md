@@ -99,8 +99,8 @@ The bundled standard library is searched relative to the source file first, then
 
 ### Module parameters
 
-A module declares parameters with `#parameter`: constants with a type and a default value, which the
-importer may set.
+A module declares parameters with `#parameter`: constants with a type and a default value, or types with
+a default type. The importer may set both.
 
 ```sss
 #parameter (
@@ -122,7 +122,8 @@ Groß  || #import "ring.sss" { /PLÄTZE = ZEILEN * 2; /STATISTIK = wahr }.
 ```
 
 - Every parameter needs a default, which may use other parameters (`DOPPELT | N64 = PLÄTZE * 2`). The
-  type is `Bool`, a number, `Text` or a variant without payload. Type parameters do not exist yet.
+  type is `Bool`, a number, `Text` or a variant without payload. For types see
+  [below](#type-parameters).
 - Inside the module a parameter is a constant with that type. It works in array sizes and in `#wenn`, also
   around `#lade`, `#import` and `#bibliothek`. From outside it can be read (`Groß/PLÄTZE`).
 - Arguments are named and evaluated in the importing file: literals, its constants, `#!`. `/Eintrag`
@@ -134,3 +135,41 @@ Groß  || #import "ring.sss" { /PLÄTZE = ZEILEN * 2; /STATISTIK = wahr }.
 - A file has at most one `#parameter`, at file level and not inside `#wenn`. A module that imports itself
   is an error, whatever the arguments.
 - If an error only shows in one instance, a hint names the `#import` that created it.
+
+### Type parameters
+
+`Name | typ = default` is a parameter that stands for a type, `Name | typ | Contract = default` one that
+must implement a contract (`∧` joins several). Inside the module it works like a type alias.
+
+```sss
+## bestenliste.sss
+Kern || #import "std/kern.sss".
+#parameter (Eintrag | typ | Kern/Ordnung = G32; PLÄTZE | N64 = 3).
+
+Bestenliste || schablone { plätze | [PLÄTZE]Eintrag. länge | N64. }
+```
+
+```sss fragment
+Kern   || #import "std/kern.sss".
+Zahlen || #import "bestenliste.sss".
+Spiele || #import "bestenliste.sss" { /Eintrag = Spielstand; /PLÄTZE = 2 }.
+
+Spielstand || schablone { name | Text. punkte | G32. }
+impl Kern/Gleich für Spielstand { … }
+impl Kern/Ordnung für Spielstand { … }
+```
+
+- The argument is any type: built in, from another module, or declared in the importing file, above or
+  below the `#import`. `[]Punkt`, `*Punkt` and `Liste[Punkt]` work as well.
+- The contract is checked first, at the argument. After that the module is checked with the concrete type, so
+  the body may use everything that type offers. The default must satisfy the contract, too.
+- Both sides must mean the same contract. Take it from a file that both `#import`: each `#lade` of a file
+  creates a contract of its own. The error message (E0041) names both places in that case.
+- Two types are equal if they are the same declaration. Types with the same name from different files give
+  different modules.
+- `TypGröße(Eintrag)`, `Eintrag == G32` and `Eintrag | Kern/Ordnung` work in the constants and `#wenn` of the
+  module. These cannot call methods of a passed type; `#!` inside a routine can.
+- A passed type cannot use anything from the module it is passed to. This is reported as a cycle. The bodies of
+  its methods may use the module.
+
+`d/beispiel_modultypen.sss` is the complete program.

@@ -56,6 +56,9 @@ impl Konto
 }
 ```
 
+Types can be compared as well (`T == G32`), and `T | Gleich` asks whether a type implements a contract. This
+is meant for the [type parameters of a module](../compile-time/#type-parameters).
+
 ## In generic code
 
 A condition that uses a type or value parameter is decided for each instantiation. Besides constants,

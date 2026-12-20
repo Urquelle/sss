@@ -414,6 +414,10 @@ struct SYN_ausdruck_kompositum_eigenschaft_t
     BIS_text_t name;
     Syn_Ausdruck* ausdruck;
     w32 ist_benamt;
+    g32 glied_anfang, glied_ende; // der Wert in den Gliedern seiner Datei
+    // Argument eines `#import` für einen Typparameter (k/module-parameters.md)
+    w32 ist_typ;
+    struct SEM_datentyp_t* typ; // beim Importeur aufgelöst; NULL: noch nicht oder fehlerhaft
 };
 
 struct SYN_ausdruck_t
@@ -718,10 +722,14 @@ struct SYN_deklaration_t
     w32 ist_eingebettet; // Schablonenfeld mit vorangestelltem »mit«
     BIS_Feld(SYN_marke_t*) marken; // `#marke` davor (k/introspection.md Abschnitt 6)
     w32 ist_beliebig; // `schablone #eingebaut`: `Selbst/Beliebig`
-    // Konstante aus `#parameter (Name | Typ = Standard)`; `spezifizierung` trägt den Typ
+    // Aus `#parameter (Name | Typ = Standard; Name | typ | Vertrag = Standard)`: eine Konstante, deren Typ
+    // `spezifizierung` trägt, oder ein Typ-Alias
     w32 ist_parameter;
-    w32 parameter_gesetzt;   // `initialisierung` ist der Wert des Importeurs statt des Standards
+    w32 parameter_gesetzt;   // der Importeur bestimmt den Wert (`initialisierung`) bzw. Typ (`parameter_typ`)
     g32 parameter_zuweisung; // Index des '=' in den Gliedern
+    BIS_Feld(SYN_knoten_t*) parameter_schranken; // Typparameter: die Verträge
+    struct SEM_datentyp_t* parameter_typ;
+    SPF_spanne_t parameter_spanne; // Argument des Importeurs
     BIS_Feld(SYN_generik_param_t*) generik_parameter;
     BIS_Feld(SYN_wobei_schranke_t*) wobei_schranken;
 
@@ -1002,6 +1010,7 @@ struct SYN_anweisung_t
             SYN_knoten_t* versteckte_deklaration;   // von der Semantik erzeugt: Zeiger auf das Ziel
             BIS_text_t versteckter_name;            // stabil über AST-Klone hinweg
             BIS_Feld(SEM_symbol_t) symbole;         // eingeführte Namen (für den Language-Server)
+            w32 erledigt;                           // auf Dateiebene schon ausgeführt
         } mit;
 
         struct

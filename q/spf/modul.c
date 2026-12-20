@@ -250,7 +250,7 @@ spf_modul_suchen(SPF_modul_speicher_t* modul_speicher, BIS_text_t schlüssel)
 
 // Schlüssel im Modulspeicher: der Pfad, bei einem Import mit Argumenten samt deren Werten
 static BIS_text_t
-modul_schlüssel(SPF_schöpfer_t* schöpfer, BIS_text_t pfad, BIS_text_t argumente)
+modul_schlüssel_bilden(SPF_schöpfer_t* schöpfer, BIS_text_t pfad, BIS_text_t argumente)
 {
     if (argumente.größe == 0)
     {
@@ -262,6 +262,27 @@ modul_schlüssel(SPF_schöpfer_t* schöpfer, BIS_text_t pfad, BIS_text_t argumen
         (int)pfad.größe, pfad.daten, (int)argumente.größe, argumente.daten);
     BIS_text_t erg = bis_text(puffer);
     return schöpfer->intern != NULL ? bis_intern_text(schöpfer->pspeicher, schöpfer->intern, erg) : erg;
+}
+
+// Verschiedene Typen gleichen Namens bekommen `~2`, `~3` angehängt, denn der Schlüssel steht in den
+// Namen der IR und soll bei jedem Lauf derselbe sein
+static BIS_text_t
+modul_schlüssel(SPF_schöpfer_t* schöpfer, BIS_text_t pfad, BIS_text_t argumente, BIS_text_t typargumente)
+{
+    BIS_text_t erg = modul_schlüssel_bilden(schöpfer, pfad, argumente);
+    for (g32 nummer = 2; typargumente.größe > 0; ++nummer)
+    {
+        const SPF_modul_t* vorhanden = spf_modul_suchen(schöpfer->module, erg);
+        if (vorhanden == NULL || bis_text_ist_gleich(vorhanden->typargumente, typargumente))
+        {
+            break;
+        }
+        char ende[16];
+        snprintf(ende, sizeof(ende), "~%d", (int)nummer);
+        erg = modul_schlüssel_bilden(
+            schöpfer, pfad, sem_texte_verbinden(schöpfer->pspeicher, argumente, bis_text(ende)));
+    }
+    return erg;
 }
 
 SPF_modul_t*
@@ -288,6 +309,7 @@ spf_modul_importieren(
     BIS_text_t basis_datei = (aufrufer->asb != NULL) ? aufrufer->asb->dateiname : bis_text("");
     BIS_text_t schlüssel = spf_modul_pfad_auflösen(schöpfer, basis_datei, dateiname);
     BIS_text_t zusatz = modul_argumente_text(speicher, argumente);
+    BIS_text_t typargumente = modul_typargumente_identität(speicher, argumente);
 
     // 1. Zyklenpruefung gegen aktiven Import-Stapel (inkl. Wurzeldatei)
     if (spf_modul_stapel_enthält(&ms->import_stapel.basis, schlüssel))
@@ -297,7 +319,7 @@ spf_modul_importieren(
     }
 
     // 2. Cache-Abfrage fuer relativ aufgeloesten Pfad
-    SPF_modul_t* vorhanden = spf_modul_suchen(ms, modul_schlüssel(schöpfer, schlüssel, zusatz));
+    SPF_modul_t* vorhanden = spf_modul_suchen(ms, modul_schlüssel(schöpfer, schlüssel, zusatz, typargumente));
     if (vorhanden != NULL)
     {
         if (vorhanden->status == SPF_MODUL_STATUS_WIRD_GELADEN)
@@ -332,7 +354,8 @@ spf_modul_importieren(
             return spf_modul_suchen(ms, fallback_schlüssel);
         }
 
-        SPF_modul_t* fallback_vorhanden = spf_modul_suchen(ms, modul_schlüssel(schöpfer, fallback_schlüssel, zusatz));
+        SPF_modul_t* fallback_vorhanden = spf_modul_suchen(
+            ms, modul_schlüssel(schöpfer, fallback_schlüssel, zusatz, typargumente));
         if (fallback_vorhanden != NULL)
         {
             if (fallback_vorhanden->status == SPF_MODUL_STATUS_WIRD_GELADEN)
@@ -367,7 +390,8 @@ spf_modul_importieren(
                 bibliothek_pfad = bis_intern_text(speicher, schöpfer->intern, bibliothek_pfad);
             }
             // Dasselbe Bibliotheksmodul wird nur einmal geladen
-            SPF_modul_t* geladen = spf_modul_suchen(ms, modul_schlüssel(schöpfer, bibliothek_pfad, zusatz));
+            SPF_modul_t* geladen = spf_modul_suchen(
+                ms, modul_schlüssel(schöpfer, bibliothek_pfad, zusatz, typargumente));
             if (geladen != NULL)
             {
                 ms->cache_treffer += 1;
@@ -391,7 +415,8 @@ spf_modul_importieren(
         return NULL;
     }
 
-    modul->schlüssel = modul_schlüssel(schöpfer, schlüssel, zusatz);
+    modul->schlüssel = modul_schlüssel(schöpfer, schlüssel, zusatz, typargumente);
+    modul->typargumente = typargumente;
     modul->pfad = schlüssel;
     modul->dateiname = dateiname;
     modul->parameterwerte = bis_text("");
@@ -405,7 +430,7 @@ spf_modul_importieren(
     bis_sf_hinzufügen(speicher, &ms->import_stapel, schlüssel);
     ms->lade_zugriffe += 1;
     spf_schöpfer_modul_geladen(
-        schöpfer, modul_schlüssel(schöpfer, dateiname, zusatz), geladener_pfad, basis_datei, true);
+        schöpfer, modul_schlüssel_bilden(schöpfer, dateiname, zusatz), geladener_pfad, basis_datei, true);
 
     // 5. Lexer -> Syntax -> Semantik ausfuehren und Diagnosen uebernehmen
     g32 meldungen_vorher = bis_feld_anzahl(aufrufer->diagnostik->meldungen);
@@ -425,6 +450,7 @@ spf_modul_importieren(
     }
     semantik_neu->ist_modul = true;
     semantik_neu->modul = modul;
+    semantik_neu->typgeber = typargumente.größe > 0 ? aufrufer : NULL;
     sem_starten(schöpfer, semantik_neu, false);
 
     if (modul->ersatz != NULL)
@@ -438,12 +464,14 @@ spf_modul_importieren(
 
     spf_diagnostik_übernehmen(speicher, aufrufer->diagnostik, &lexer->diagnostik);
     spf_diagnostik_übernehmen(speicher, aufrufer->diagnostik, &syntax_neu->diagnostik);
-    spf_diagnostik_übernehmen(speicher, aufrufer->diagnostik, semantik_neu->diagnostik);
+    // Passt ein Typ nicht auf seine Schranke, sind die Fehler im Rumpf nur Folgen davon
+    spf_diagnostik_übernehmen(speicher, aufrufer->diagnostik, semantik_neu->schranken_diagnostik != NULL
+        ? semantik_neu->schranken_diagnostik : semantik_neu->diagnostik);
     modul_ausprägung_hinweisen(
         speicher, aufrufer->diagnostik, meldungen_vorher, spanne, dateiname, zusatz);
-    if (!alle_bekannt)
+    if (!alle_bekannt || semantik_neu->schranken_diagnostik != NULL)
     {
-        // Ein zweiter Import mit demselben falschen Namen soll ihn wieder melden
+        // Ein zweiter Import mit demselben falschen Namen oder Typ soll ihn wieder melden
         bis_tabelle_setzen(speicher, ms->nach_pfad, modul->schlüssel, NULL);
     }
 

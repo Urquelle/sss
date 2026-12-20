@@ -37,7 +37,19 @@ typedef struct SEM_impl_assoz_konst_t  SEM_impl_assoz_konst_t;
 typedef struct SEM_impl_eintrag_t      SEM_impl_eintrag_t;
 typedef struct SEM_monomorph_typ_t     SEM_monomorph_typ_t;
 typedef struct SEM_monomorph_routine_t SEM_monomorph_routine_t;
+typedef struct SEM_später_import_t     SEM_später_import_t;
 typedef struct SEM_t                   SEM_t;
+
+// Ein `#import`, der Typen übergibt: er läuft erst, wenn diese Typen samt ihren `impl` feststehen
+struct SEM_später_import_t
+{
+    SYN_knoten_t* anweisung;
+    SYN_knoten_t* argumente;
+    BIS_text_t name; // leer ohne `Name ||`
+    w32 läuft;
+    w32 fertig;
+    w32 zyklus; // gemeldet
+};
 
 struct SEM_impl_methode_t
 {
@@ -83,9 +95,11 @@ struct SEM_impl_eintrag_t
     w32 ist_analysiert;
     w32 verworfen; // wie bei den Routinen-Ausprägungen
     w32 super_geprüft; // Super-Verträge geprüft, auch bei aus Modulen übernommenen
+    w32 nur_signatur; // die Rümpfe sind noch ungeprüft: ein Aufruf bricht ab (semantik_import.c)
     // Ausprägung, deren Rümpfe noch zu prüfen sind, weil sie beim Vorbereiten eines `impl` entstand
     w32 rumpf_ausstehend;
     SEM_zone_t* bindungs_zone; // ihre Typargumente
+    SYN_knoten_t* vorlage; // das `impl[T] …`, aus dem sie entstand: je Typ zählt nur eine, auch über Module hinweg
 };
 
 struct SEM_monomorph_typ_t
@@ -187,6 +201,11 @@ struct SEM_t
     SEM_t* haupt;
     SYN_knoten_t* bedingt_wenn; // das abhängige `#wenn`, das gerade entschieden wird
     g32 bedingt_tiefe;
+    // Typparameter eines Moduls (semantik_import.c)
+    SEM_t* typgeber; // der Importeur: aus ihm stammen die übergebenen Typen und ihre `impl`
+    SPF_diagnostik_t* schranken_diagnostik; // ein übergebener Typ verletzt seine Schranke; sonst NULL
+    BIS_SegmentFeld(SEM_später_import_t) späte_importe;
+    w32 umgebung_unfertig; // ihre Felder stehen erst nach den späten Importen fest
     SEM_zone_t* zone;
     SEM_zone_t* system;
     SEM_zone_t* global;

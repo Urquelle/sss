@@ -7288,6 +7288,28 @@ senker_einzel_routine_gemessen_senken(SPF_senker_t* s, SPF_ir_routine_t* r, SEM_
     r->senken_ns += spf_schöpfer_zeit_ns(s->schöpfer) - anfang;
 }
 
+// Methode eines Typs, der einem Modul übergeben wurde, im Teilprogramm einer Bedingung oder Konstanten
+// dieses Moduls: ihr Rumpf ist dort noch nicht geprüft (semantik_import.c)
+static void
+senker_ohne_rumpf_senken(SPF_senker_t* s, SPF_ir_routine_t* r, SEM_datentyp_t* r_dt)
+{
+    if (bis_sf_anzahl(&r->blöcke) > 0)
+    {
+        return;
+    }
+    s->aktuelle_routine = r;
+    s->aktuelle_routine_dt = r_dt;
+    bis_sf_leeren(&s->lokale_symbole);
+    s->aktueller_block = spf_ir_block_hinzufügen(s->speicher, r, bis_text("einstieg"))->id;
+    senker_emit_panik(s,
+        "Konstanten und #wenn eines Moduls können keine Methoden eines übergebenen Typs aufrufen; "
+        "»#!« in einer Routine kann es.");
+    if (!senker_block_abgeschlossen(s))
+    {
+        senker_emit_rückgabe(s, SPF_IR_WERT_UNGÜLTIG);
+    }
+}
+
 static void
 senker_impls_und_generiks_senken(SPF_senker_t* s)
 {
@@ -7305,6 +7327,11 @@ senker_impls_und_generiks_senken(SPF_senker_t* s)
             if (e != NULL && e->routine_id != SPF_IR_ROUTINE_UNGÜLTIG)
             {
                 SPF_ir_routine_t* r = bis_sf_element(&s->modul->routinen, (n64)e->routine_id);
+                if (imp->nur_signatur)
+                {
+                    senker_ohne_rumpf_senken(s, r, e->datentyp);
+                    continue;
+                }
                 senker_einzel_routine_gemessen_senken(s, r, e->datentyp, me->deklaration);
             }
         }

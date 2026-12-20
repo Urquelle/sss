@@ -1815,7 +1815,8 @@ static void spf_syn_parameter_melden(
     BIS_speicher_t* speicher, SPF_syntax_t* syntax, SPF_spanne_t spanne, const char* text);
 static void spf_syn_parameter_liste_einlesen(
     BIS_speicher_t* speicher, SPF_syntax_t* syntax, BIS_Feld(SYN_knoten_t*)* liste);
-static SYN_knoten_t* spf_syn_import_argumente_einlesen(BIS_speicher_t* speicher, SPF_syntax_t* syntax);
+static SYN_knoten_t* spf_syn_import_argumente_einlesen(
+    BIS_speicher_t* speicher, SPF_syntax_t* syntax, BIS_text_t dateiname);
 
 // Folgt hinter `||` eine Routine, ein Typ oder eine Direktive? Alles andere ist eine Konstante.
 static w32
@@ -4238,6 +4239,8 @@ spf_syn_kompositum_ausdruck_einlesen(BIS_speicher_t* speicher, SPF_syntax_t* syn
 {
     SPF_glied_t* klammer_auf = spf_syn_weiter(syntax, 1);
     w32 ist_benamt = false;
+    w32 import_argumente = syntax->in_import_argumenten;
+    syntax->in_import_argumenten = false;
 
     BIS_Feld(SYN_ausdruck_kompositum_eigenschaft_t*) eigenschaften = bis_feld_zgr(speicher, sizeof(SYN_ausdruck_kompositum_eigenschaft_t));
     if (!spf_syn_ist(syntax, SPF_GLIED_GKLAMMER_ZU, 0))
@@ -4252,7 +4255,10 @@ spf_syn_kompositum_ausdruck_einlesen(BIS_speicher_t* speicher, SPF_syntax_t* syn
                 SYN_knoten_t* a = spf_syn_basis_ausdruck_einlesen(speicher, syntax);
                 spf_syn_erwarte(speicher, syntax, SPF_GLIED_ZUWEISUNG);
 
-                SYN_knoten_t* ausdruck = spf_syn_ausdruck_einlesen(speicher, syntax);
+                g32 wert_anfang = syntax->glied_index;
+                SYN_knoten_t* ausdruck = import_argumente
+                    ? spf_syn_argument_einlesen(speicher, syntax)
+                    : spf_syn_ausdruck_einlesen(speicher, syntax);
                 if (a->art == AST_KNOTEN_AUSDRUCK_BEZEICHNER)
                 {
                     SPF_spanne_t spanne = spf_spanne_bereich(a->spanne, ausdruck->spanne);
@@ -4262,6 +4268,8 @@ spf_syn_kompositum_ausdruck_einlesen(BIS_speicher_t* speicher, SPF_syntax_t* syn
                         a->ausdruck->bezeichner.wert,
                         ausdruck,
                         ist_benamt);
+                    eigenschaft->glied_anfang = wert_anfang;
+                    eigenschaft->glied_ende = syntax->glied_index;
 
                     bis_feld_zgr_hinzufügen(speicher, &eigenschaften, eigenschaft);
                 }
@@ -4521,7 +4529,8 @@ spf_syn_basis_ausdruck_einlesen(BIS_speicher_t* speicher, SPF_syntax_t* syntax)
                     return syn_ausdruck_ungültig(speicher, dateiname->spanne);
                 }
 
-                SYN_knoten_t* argumente = spf_syn_import_argumente_einlesen(speicher, syntax);
+                SYN_knoten_t* argumente =
+                    spf_syn_import_argumente_einlesen(speicher, syntax, dateiname->ausdruck->text.wert);
                 SPF_spanne_t spanne = spf_spanne_bereich(
                     raute->spanne, argumente != NULL ? argumente->spanne : dateiname->spanne);
                 SYN_knoten_t* erg = syn_ausdruck_import(

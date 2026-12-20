@@ -1,6 +1,6 @@
 # Concept: Module parameters (`#parameter`, `#programmparameter`) and local names (`#lokal`)
 
-**Status:** Designed (grilled on 2026-12-20); stage 1 (`sss-by8.1`) and stage 5 (`sss-by8.5`) implemented  
+**Status:** Designed (grilled on 2026-12-20); stages 1 (`sss-by8.1`), 2 (`sss-by8.2`) and 5 (`sss-by8.5`) implemented  
 **Related Issues:** `sss-by8` (epic), `sss-by8.1` to `sss-by8.5`
 
 ---
@@ -42,7 +42,7 @@ Inside the module a parameter behaves like a constant (`TIEFE || 128.`) or a typ
 
 - `#import "file" { /Name = value; … }`, named only, with or without a module name in front. An unknown name is an error that lists the existing parameters.
 - The left name belongs to the target, the right side is evaluated in the importer. Forwarding is `B || #import "b.sss" { /TIEFE = TIEFE }`.
-- Types declared in the importing file itself are allowed. If such a type depends on the imported module, this is an error that shows the cycle.
+- Types declared in the importing file itself are allowed. If such a type depends on the imported module, this is an error that shows the cycle. Bodies of its methods do not count, they may use the module.
 - **`#lade` takes no arguments**; the diagnostic points to `#import`. A file with `#parameter` can still be `#lade`d: its parameters are then ordinary constants and types with their default values. They do not become parameters of the loading module. If `std/wieland.sss` should offer `DOCK_MAX_FELDER`, it has to declare that parameter itself.
 
 ### 2.3 Instances
@@ -61,7 +61,7 @@ Inside the module a parameter behaves like a constant (`TIEFE || 128.`) or a typ
 
 ### 2.5 Contract identity
 
-The contract of a bound must be the same declaration for both sides, so it must come from a file that both `#import`. If each side `#lade`s the file, these are two different contracts (E0041 today). The diagnostic should recognize this case and name both inclusions.
+The contract of a bound must be the same declaration for both sides, so it must come from a file that both `#import`. If each side `#lade`s the file, these are two different contracts (E0041 today). The diagnostic recognizes this case and names both inclusions, for type parameters and for the bounds of generics.
 
 `Speicherwirt` used to be declared in `std/speicher.sss`, which is usually `#lade`d. It is now in `std/kern.sss`, so that `Wirt | typ | Speicherwirt` is usable (`sss-by8.5`); `std/speicher.sss` passes the name on through `std/kern_import.sss`. The fields `umgebung/speicherwirt` and `umgebung/temp_speicherwirt` still appear only with `std/speicher.sss`, which gives them their default. Making equal declarations identical across all modules was rejected: with parameters the same file is supposed to yield different types.
 
@@ -148,12 +148,24 @@ Only the type's own declaration counts. `-> Kern/Option[G32]` is fine even if th
 - Equally named types of two instances have separate vtables; before, two modules with the same type and contract name shared one.
 - Not distinguished yet: `Selbst/EigenesModul()` gives all instances of a file the same name.
 
+### 5.2 Notes on stage 2
+
+- A type parameter is a type alias declaration with `ist_parameter`, its bounds and the place of its argument. The passed `SEM_datentyp_t` is the importer's own; it is never copied or looked up again (`q/spf/semantik_import.c`).
+- Whether an argument is a type is decided by the parameter list of the target file, which is lexed for this before the import. The syntax alone is ambiguous: `Punkt` could be a constant.
+- Imports with type arguments are deferred until the declarations of the importer are registered. What a type needs is collected from the names in its tokens, without method bodies: its declarations, its `impl`, and other deferred imports, which run first. These parts are prepared early; the normal passes skip them.
+- The module receives the `impl` of the passed type and of all types reachable from it, as far as they stand in the same unit as the type. Other `impl` stand with the contract, and the module only knows them if it imports that contract. The bodies stay with the importer.
+- Constants and `#wenn` of the module run in a separate program in which those bodies are still unchecked. A call to such a method stops with its own message instead of running.
+- The key of an instance contains the name of the type. Different types of the same name get `~2`, `~3`, because the key is part of the IR names and must not contain addresses. Whether two imports agree is decided by the identity of the types.
+- If a bound is violated, only this error is reported, not those in the body.
+- `umgebung` exists before the deferred imports, for defaults like `= umgebung/speicherwirt`. Fields whose type comes from such a module are added afterwards.
+- Generic `impl` instances are now unique per template and type across modules. Before, module and importer each made one, and a method of a contract became ambiguous.
+
 ---
 
 ## 6. Stages
 
 1. `sss-by8.1`: `#parameter` with constants, arguments at `#import`, instances, diagnostics, language server; `JSON_TIEFE` in `std/json.sss` as first real use.
-2. `sss-by8.2`: type parameters with bounds, first with types from other modules, then with the importer's own. Depends on 1.
+2. `sss-by8.2`: type parameters with bounds, with types from other modules and the importer's own, `T == U` and `T | Vertrag` in `#wenn`. Depends on 1.
 3. `sss-by8.3`: `#programmparameter`, workbench and command line. Depends on 1.
 4. `sss-by8.4`: `#lokal`. Independent; `#lokal` inside a parameter list comes with whichever of 1 and 4 is later.
 5. `sss-by8.5`: move `Speicherwirt` to `std/kern.sss`. Done.

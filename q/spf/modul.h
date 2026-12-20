@@ -28,6 +28,7 @@ struct SPF_modul_t
     BIS_text_t schlüssel; // Pfad, bei einer Ausprägung mit Argumenten dahinter `{Name=Wert;…}`
     BIS_text_t pfad;
     BIS_text_t dateiname;
+    BIS_text_t typargumente;   // Identität der übergebenen Typen: im Schlüssel steht nur ihr Name
     BIS_text_t parameterwerte; // alle Werte aus `#parameter`, auch die Standardwerte; sonst leer
     SPF_modul_t* ersatz;       // eine andere Ausprägung hat dieselben Werte: sie gilt statt dieser
     SPF_modul_status_e status;
@@ -78,6 +79,9 @@ SPF_modul_t* spf_modul_importieren(
     BIS_text_t dateiname,
     struct SYN_knoten_t* argumente, // `{ /Name = Wert }`, schon ausgewertet, oder NULL
     SPF_spanne_t spanne);
+// Welche Argumente setzen einen Typparameter (`ist_typ`)? Das entscheidet die Parameterliste der Datei
+void spf_modul_typargumente_kennzeichnen(
+    struct SPF_schöpfer_t* schöpfer, BIS_text_t basis_datei, BIS_text_t dateiname, struct SYN_knoten_t* argumente);
 w32 spf_modul_ausprägung_eintragen(struct SPF_schöpfer_t* schöpfer, struct SEM_t* semantik);
 
 #endif

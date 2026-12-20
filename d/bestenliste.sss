@@ -1,0 +1,38 @@
+## Die besten Einträge, der beste zuerst; Modul zu beispiel_modultypen.sss
+
+Kern || #import "std/kern.sss".
+
+#parameter (
+    ##* Was verglichen wird; der Vertrag muss auch für den Typ des Importeurs gelten
+    Eintrag | typ | Kern/Ordnung = G32;
+    ##* So viele Einträge bleiben stehen
+    PLÄTZE | N64 = 3
+).
+
+##* Ohne Speicherwirt: die Plätze liegen im Wert selbst
+Bestenliste || schablone
+{
+    plätze | [PLÄTZE]Eintrag.
+    länge  | N64.
+}
+
+impl Bestenliste
+{
+    ##* Reiht `neu` ein; `unwahr`, wenn es für keinen Platz reicht
+    Melde || (*ego; neu | Eintrag) -> Bool
+    {
+        stelle | N64 = ego/länge.
+        solange stelle > 0 ∧ neu > ego/plätze[stelle - 1] { stelle -= 1. }
+        wenn stelle == PLÄTZE { ergo unwahr. }
+
+        wenn ego/länge < PLÄTZE { ego/länge += 1. }
+        i | N64 = ego/länge - 1.
+        solange i > stelle
+        {
+            ego/plätze[i] = ego/plätze[i - 1].
+            i -= 1.
+        }
+        ego/plätze[stelle] = neu.
+        ergo wahr.
+    }
+}

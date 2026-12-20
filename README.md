@@ -546,7 +546,7 @@ Das Ergebnis darf eine Zahl, ein `Bool`, ein `Text` oder daraus zusammengesetzt 
 
 #### Modulparameter (`#parameter`)
 
-Ein Modul deklariert Konstanten mit Typ und Standardwert, der Importeur darf sie setzen:
+Ein Modul deklariert Konstanten und Typen mit Standardwert, der Importeur darf sie setzen:
 
 ```sss
 ## ring.sss
@@ -567,7 +567,23 @@ Groß  || #import "ring.sss" { /PLÄTZE = ZEILEN * 2; /STATISTIK = wahr }.
 - `#lade` nimmt keine Argumente; die Parameter der geladenen Datei sind dann Konstanten mit ihren Standardwerten.
 - `std/json.sss` stellt so seine größte Schachtelung ein: `#import "std/json.sss" { /JSON_TIEFE = 16 }`.
 
-Beispiel: [`d/beispiel_modulparameter.sss`](d/beispiel_modulparameter.sss). Einzelheiten: [`k/module-parameters.md`](k/module-parameters.md).
+Ein Typparameter heißt `Name | typ = Standard`, mit Schranke `Name | typ | Vertrag = Standard`:
+
+```sss
+## bestenliste.sss
+Kern || #import "std/kern.sss".
+#parameter (Eintrag | typ | Kern/Ordnung = G32; PLÄTZE | N64 = 3).
+
+## Hauptprogramm: auch ein eigener Typ, vor oder nach dem #import deklariert
+Spiele || #import "bestenliste.sss" { /Eintrag = Spielstand; /PLÄTZE = 2 }.
+```
+
+- Die Schranke wird zuerst geprüft und am Argument gemeldet, danach das Modul mit dem konkreten Typ.
+- Beide Seiten müssen denselben Vertrag meinen, also aus einer Datei, die beide per `#import` einbinden. Stammt er aus zwei `#lade`, nennt E0041 beide Stellen.
+- Im Modul gehen `TypGröße(Eintrag)`, `Eintrag == G32` und `Eintrag | Kern/Ordnung` auch in `#wenn` und Konstanten.
+- Ein übergebener Typ darf in seinen Feldern und Signaturen nichts aus dem Modul brauchen, das ihn bekommt (Zyklus).
+
+Beispiele: [`d/beispiel_modulparameter.sss`](d/beispiel_modulparameter.sss), [`d/beispiel_modultypen.sss`](d/beispiel_modultypen.sss). Einzelheiten: [`k/module-parameters.md`](k/module-parameters.md).
 
 #### Binär-Einbettung (`#einbetten`)
 
@@ -969,6 +985,7 @@ Alle Kernfeatures lassen sich direkt mit dem Ersteller ausführen:
 | [`d/beispiel_bedingte_generik.sss`](d/beispiel_bedingte_generik.sss) | `#wenn` in Typen, `impl`, `fremd` und Generik | `e/sss d/beispiel_bedingte_generik.sss` |
 | [`d/beispiel_konstanten.sss`](d/beispiel_konstanten.sss) | Eigene Konstanten (`Name \|\| …`) und `#wenn` damit | `e/sss d/beispiel_konstanten.sss` |
 | [`d/beispiel_modulparameter.sss`](d/beispiel_modulparameter.sss) | Modulparameter: `#parameter`, Ausprägungen mit `#import "…" { /NAME = Wert }` | `e/sss d/beispiel_modulparameter.sss` |
+| [`d/beispiel_modultypen.sss`](d/beispiel_modultypen.sss) | Typparameter eines Moduls mit Schranke: `Eintrag \| typ \| Kern/Ordnung = G32`, eigener Typ des Importeurs | `e/sss d/beispiel_modultypen.sss` |
 | [`d/beispiel_typkonstanten.sss`](d/beispiel_typkonstanten.sss) | Eingebaute Typkonstanten (`MIN`, `MAX`, `BITS`, `EPSILON`, `UNENDLICH`, `NAN`, …) & assoziierte `impl`-Konstanten (`Farbe`, `Vek3`, `Dauer`) | `e/sss d/beispiel_typkonstanten.sss` |
 | [`d/beispiel_fremd.sss`](d/beispiel_fremd.sss) | `fremd`-Block, C-Laufzeit, `Option[[*]T]`, `std/c.sss` | `e/sss --backend x64 -o e/fremd.exe d/beispiel_fremd.sss` |
 | [`d/beispiel_fremd_bereich.sss`](d/beispiel_fremd_bereich.sss) | Benannter Bereich `C \|\| fremd »c« { … }`, gleiche C-Namen, `mit` | `e/sss --backend x64 -o e/bereich.exe d/beispiel_fremd_bereich.sss` |

@@ -1,0 +1,37 @@
+## Modul für t/stdlib/modultypen.sss: ein Typparameter mit Schranke
+
+#lade "std/speicher.sss"
+T || #import "modultypen_typen.sss".
+
+#parameter (Element | typ | T/Zahl = T/Punkt; FAKTOR | N64 = 1; Sammlung | typ = []N8).
+
+## Größe und Art des Typs stehen in Konstanten, `#wenn` und Feldgrößen fest
+BREITE || TypGröße(Element).
+vorrat | [BREITE]N8.
+#wenn TypGröße(Element) > 4 { ART || »breit«. } sonst { ART || »schmal«. }
+#wenn Element == T/Punkt { VORGABE || wahr. } sonst { VORGABE || unwahr. }
+#wenn Element | T/Kern/Ordnung ∧ T/Kern/Gleich { GEORDNET || wahr. } sonst { GEORDNET || unwahr. }
+
+## Ein eigener Vertrag für den übergebenen Typ: je Ausprägung ein anderer
+Nennbar || vertrag { Name || (*ego) -> Text. }
+impl Nennbar für Element { Name || (*ego) -> Text { ergo ART. } }
+
+rufe | N64.
+
+Summe || (feld | []Element) -> G32
+{
+    rufe += 1.
+    erg | G32 = 0.
+    für e | feld { erg += e/Wert(). }
+    ergo erg * G32(FAKTOR).
+}
+
+Über || (x | *dyn T/Zahl) -> G32 { ergo x/Wert(). }
+ÜberDyn || (x | *Element) -> G32 { ergo Über(x). }
+Benenne || (x | *dyn Nennbar) -> Text { ergo x/Name(). }
+Füllstand || (s | *Sammlung) -> N64 { ergo s/länge. }
+Vorab || () -> G32 { x | Element = {}. ergo x/Wert(). }
+Ausgeführt || () -> G32 { ergo #! Vorab(). }
+
+## Auch ein Feld der `umgebung` darf den Typ nennen
+Merker || schablone { letzter | Element. zahl | G32. }

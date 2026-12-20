@@ -1,0 +1,44 @@
+## Beispielprogramm: Typparameter eines Moduls (k/module-parameters.md)
+## Ausführen: e/sss d/beispiel_modultypen.sss
+## Nativ:     e/sss --backend x64 -o e/modultypen.exe d/beispiel_modultypen.sss
+
+Kern || #import "std/kern.sss".
+
+## Ohne Argument gilt der Standardtyp G32
+Zahlen || #import "bestenliste.sss".
+
+## Ein eigener Typ: er muss den Vertrag `Kern/Ordnung` erfüllen, sonst meldet es der Ersteller hier
+Spiele || #import "bestenliste.sss" { /Eintrag = Spielstand; /PLÄTZE = 2 }.
+
+Spielstand || schablone
+{
+    name   | Text.
+    punkte | G32.
+}
+
+impl Kern/Gleich für Spielstand
+{
+    IstGleich || (*ego; andere | *Ego) -> Bool { ergo ego/punkte == andere/punkte. }
+}
+
+impl Kern/Ordnung für Spielstand
+{
+    Vergleiche || (*ego; andere | *Ego) -> G32 { ergo ego/punkte - andere/punkte. }
+}
+
+Ausführen || () -> G32
+{
+    zahlen | Zahlen/Bestenliste = {}.
+    für i | 0..8 { zahlen/Melde((i * 5) % 7). }
+    #ausgabe zahlen/plätze                    ## { 6; 5; 4 }
+
+    spiele | Spiele/Bestenliste = {}.
+    spiele/Melde({ /name = »Ada«; /punkte = 40 }).
+    spiele/Melde({ /name = »Konrad«; /punkte = 70 }).
+    dabei |= spiele/Melde({ /name = »Grace«; /punkte = 10 }).
+    #ausgabe dabei                            ## unwahr: nur zwei Plätze
+    #ausgabe spiele/plätze[0]                 ## { /name = »Konrad«; /punkte = 70 }
+
+    annahme(zahlen/plätze[0] == 6 ∧ spiele/plätze[0]/punkte == 70 ∧ spiele/plätze[1]/punkte == 40 ∧ ¬dabei).
+    ergo 0.
+}

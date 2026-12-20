@@ -1,0 +1,13 @@
+## Typen und Verträge für t/stdlib/modultypen.sss; beide Seiten binden die Datei per `#import` ein
+
+Kern || #import "std/kern.sss".
+
+Zahl || vertrag { Wert || (*ego) -> G32. }
+
+Punkt || schablone { a | G8. }
+impl Zahl für Punkt { Wert || (*ego) -> G32 { ergo G32(ego/a). } }
+
+Kiste[T] || schablone { inhalt | T. }
+impl[T] Zahl für Kiste[T] { Wert || (*ego) -> G32 { ergo 11. } }
+impl[T] Kiste[T] { Doppelt || (*ego) -> G32 { ergo ego/Wert() * 2. } }
+Offen || (k | *Kiste[G32]) -> G32 { ergo k/Wert() + k/Doppelt(). }

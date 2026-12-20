@@ -28,5 +28,7 @@ Prüfung_Ergebnis modul_prüfer_generische_typen_aus_modulen_prüfen(SPF_schöpf
 Prüfung_Ergebnis modul_prüfer_gleichnamige_typargumente_prüfen(SPF_schöpfer_t* schöpfer, Modul_Prüfer* prüfer);
 Prüfung_Ergebnis modul_prüfer_parameter_ausprägungen_prüfen(SPF_schöpfer_t* schöpfer, Modul_Prüfer* prüfer);
 Prüfung_Ergebnis modul_prüfer_parameter_fehler_prüfen(SPF_schöpfer_t* schöpfer, Modul_Prüfer* prüfer);
+Prüfung_Ergebnis modul_prüfer_typparameter_ausprägungen_prüfen(SPF_schöpfer_t* schöpfer, Modul_Prüfer* prüfer);
+Prüfung_Ergebnis modul_prüfer_typparameter_fehler_prüfen(SPF_schöpfer_t* schöpfer, Modul_Prüfer* prüfer);
 
 #endif

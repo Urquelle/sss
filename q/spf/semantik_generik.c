@@ -37,6 +37,9 @@ static void sem_impl_eintrag_vorbereiten(
     SEM_zone_t* extra_zone);
 
 static void sem_impl_ausstehende_analysieren(BIS_speicher_t* speicher, SEM_t* semantik);
+static void sem_schranke_melden(
+    BIS_speicher_t* speicher, SEM_t* semantik, SPF_diagnostik_t* diagnostik, SPF_spanne_t spanne,
+    SEM_datentyp_t* typ, SEM_datentyp_t* vertrag, BIS_text_t sonst);
 
 static void sem_impl_eintrag_analysieren(
     BIS_speicher_t* speicher,
@@ -1772,8 +1775,8 @@ sem_generik_schranken_prüfen(
                 {
                     if (!still)
                     {
-                        spf_diagnostik_melden_fehler_generik(
-                            speicher, semantik->diagnostik, spanne,
+                        sem_schranke_melden(
+                            speicher, semantik, semantik->diagnostik, spanne, arg_dt, v_dt,
                             bis_text("Typargument erfüllt die erforderliche Vertragsschranke nicht."));
                     }
                     ok = false;
@@ -1798,8 +1801,8 @@ sem_generik_schranken_prüfen(
                 {
                     if (!still)
                     {
-                        spf_diagnostik_melden_fehler_generik(
-                            speicher, semantik->diagnostik, spanne,
+                        sem_schranke_melden(
+                            speicher, semantik, semantik->diagnostik, spanne, ziel_dt, v_dt,
                             bis_text("wobei-Schranke ist für das konkrete Typargument nicht erfüllt."));
                     }
                     ok = false;
@@ -1899,6 +1902,19 @@ sem_impl_für_typ_instanziieren(
             continue;
         }
 
+        // Ein importiertes Modul (oder der Importeur eines übergebenen Typs) hat sie vielleicht schon angelegt
+        SEM_impl_eintrag_t* vorhanden = NULL;
+        for (n64 k = 0; k < bis_sf_anzahl(&semantik->impls) && vorhanden == NULL; ++k)
+        {
+            SEM_impl_eintrag_t* da = bis_sf_element(&semantik->impls, k);
+            vorhanden = da->vorlage == vorlage_imp->deklaration && da->ziel_typ == ziel_typ && !da->verworfen ? da : NULL;
+        }
+        if (vorhanden != NULL)
+        {
+            bis_tabelle_setzen(speicher, semantik->monomorph_impl_cache, cache_key, vorhanden);
+            continue;
+        }
+
         // `#wenn` zwischen den Mitgliedern braucht feste Parameter
         w32 offene_argumente = false;
         for (g32 k = 0; k < bis_feld_anzahl(ziel_typ->generik_typ_args); ++k)
@@ -1969,6 +1985,7 @@ sem_impl_für_typ_instanziieren(
         SEM_impl_eintrag_t* neu = bis_sf_anfügen(speicher, &semantik->impls);
         memset(neu, 0, sizeof(SEM_impl_eintrag_t));
         neu->deklaration = k_impl_dekl;
+        neu->vorlage = orig;
         neu->ziel_typ = ziel_typ;
         neu->ist_generisch_vorlage = false;
         neu->modul_quelle = vorlage_imp->modul_quelle;

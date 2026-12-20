@@ -382,7 +382,9 @@ bedingt_prüfer_mitglieder_prüfen(SPF_schöpfer_t* schöpfer, Bedingt_Prüfer* 
         {"F || (x | ?T) { #wenn T == G32 { #lade »x.sss« } }", "abhängigen Zweig"},
         {"F || (f | *[?N]G32) { K || N * 2. }", "Wertparametern"},
         {"S || (f | *[?N]G32) { #wenn N < 2 { #fehler »zu klein« } }\nR || () { a | [1]G32. S(&a). }", "zu klein"},
-        {"#wenn G32 | Q { }", "Typparameter"},
+        {"#wenn G32 | Gibtsnicht { }", "Gibtsnicht"},
+        {"#wenn 3 | G32 { }", "Typ erwartet"},
+        {"#wenn G32 | N8 { }", "'Typ | Vertrag'"},
         {"B || [T] schablone { w | T. #wenn T == G32 { s | G32. } }\nR || (b | *B[Bool]) { x |= b/s. }", "'s'"},
     };
     for (size_t i = 0; i < sizeof(fälle) / sizeof(fälle[0]); ++i)

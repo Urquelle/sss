@@ -483,6 +483,28 @@ sem_routine_signaturen_analysieren(BIS_speicher_t* speicher, SEM_t* semantik)
 }
 
 static void
+sem_vertrag_oder_alias_vorbereiten(BIS_speicher_t* speicher, SEM_t* semantik, SYN_knoten_t* dekl)
+{
+    if (dekl->art == AST_KNOTEN_DEKLARATION_TYP_ALIAS &&
+        bis_feld_anzahl(dekl->deklaration->generik_parameter) == 0 &&
+        dekl->deklaration->symbol != NULL)
+    {
+        SEM_symbol_t* sym = dekl->deklaration->symbol;
+        if (sym->status == SYM_UNBEHANDELT)
+        {
+            sym->status = SYM_IN_BEHANDLUNG;
+            sem_alias_auflösen(speicher, semantik, sym, dekl->deklaration->typ_alias.ziel);
+            dekl->datentyp = sym->datentyp;
+        }
+    }
+    else if (dekl->art == AST_KNOTEN_DEKLARATION_VERTRAG && dekl->deklaration->symbol != NULL)
+    {
+        sem_vertrag_analysieren(speicher, semantik, dekl->deklaration->symbol, dekl);
+        dekl->deklaration->symbol->status = SYM_BEHANDELT;
+    }
+}
+
+static void
 sem_verträge_und_aliase_vorbereiten(BIS_speicher_t* speicher, SEM_t* semantik)
 {
     g32 anz = bis_feld_anzahl(semantik->asb->anweisungen);
@@ -491,24 +513,9 @@ sem_verträge_und_aliase_vorbereiten(BIS_speicher_t* speicher, SEM_t* semantik)
         SYN_knoten_t* anw = bis_feld_zgr_element(semantik->asb->anweisungen, i);
         if (anw->art != AST_KNOTEN_ANWEISUNG_DEKLARATION) continue;
         SYN_knoten_t* dekl = anw->anweisung->deklaration.deklaration;
-        if (dekl == NULL) continue;
-
-        if (dekl->art == AST_KNOTEN_DEKLARATION_TYP_ALIAS &&
-            bis_feld_anzahl(dekl->deklaration->generik_parameter) == 0 &&
-            dekl->deklaration->symbol != NULL)
+        if (dekl != NULL)
         {
-            SEM_symbol_t* sym = dekl->deklaration->symbol;
-            if (sym->status == SYM_UNBEHANDELT)
-            {
-                sym->status = SYM_IN_BEHANDLUNG;
-                sem_alias_auflösen(speicher, semantik, sym, dekl->deklaration->typ_alias.ziel);
-                dekl->datentyp = sym->datentyp;
-            }
-        }
-        else if (dekl->art == AST_KNOTEN_DEKLARATION_VERTRAG && dekl->deklaration->symbol != NULL)
-        {
-            sem_vertrag_analysieren(speicher, semantik, dekl->deklaration->symbol, dekl);
-            dekl->deklaration->symbol->status = SYM_BEHANDELT;
+            sem_vertrag_oder_alias_vorbereiten(speicher, semantik, dekl);
         }
     }
 }
@@ -628,12 +635,15 @@ static void
 sem_umgebung_als_teil_prüfen(
     BIS_speicher_t* speicher, SEM_t* semantik, const SEM_datentyp_t* teil, SPF_spanne_t spanne)
 {
-    if (semantik->ist_modul && teil != NULL && teil->ist_umgebung)
+    if ((semantik->ist_modul || semantik->umgebung_unfertig) && teil != NULL && teil->ist_umgebung)
     {
         spf_diagnostik_melden_fehler_speicher_sicherheit(
             speicher, semantik->diagnostik, spanne,
-            bis_text("In einem importierten Modul kann 'Umgebung' nicht Teil eines anderen Typs sein; "
-                     "verwende '*Umgebung'."));
+            bis_text(semantik->ist_modul
+                ? "In einem importierten Modul kann 'Umgebung' nicht Teil eines anderen Typs sein; "
+                  "verwende '*Umgebung'."
+                : "Ein Typ, der an ein #import übergeben wird, kann 'Umgebung' nicht enthalten; "
+                  "verwende '*Umgebung'."));
     }
 }
 
@@ -667,6 +677,111 @@ sem_umgebung_importe_übernehmen(BIS_speicher_t* speicher, SEM_t* semantik, SEM_
             sem_registrieren_symbol(speicher, semantik, u_zone, feld->name, &fs);
         }
     }
+}
+
+static w32 sem_braucht_späten_import(SEM_t* semantik, const SYN_knoten_t* dekl);
+
+// Nimmt die Felder einer eigenen `#umgebung`-Deklaration auf
+static void
+sem_umgebung_erweiterung_aufnehmen(
+    BIS_speicher_t* speicher, SEM_t* semantik, SEM_datentyp_t* u_dt, SEM_zone_t* u_zone, SYN_knoten_t* dekl)
+{
+    SYN_knoten_t* spez = dekl->deklaration->spezifizierung;
+    SYN_knoten_t* init = dekl->deklaration->initialisierung;
+
+    if (!Ausdruck_Gültig(init))
+    {
+        spf_diagnostik_melden_fehler_speicher_sicherheit(
+            speicher, semantik->diagnostik, dekl->spanne,
+            bis_text("#umgebung-Erweiterung erfordert einen Standardwert (= ...)."));
+    }
+
+    SEM_datentyp_t* fdt = NULL;
+    if (Spezifizierung_Gültig(spez))
+    {
+        fdt = sem_spezifizierung_analysieren(speicher, semantik, spez);
+        if (Datentyp_Gültig(fdt) && fdt->symbol != NULL)
+        {
+            sem_datentyp_abschließen(speicher, semantik, fdt->symbol, fdt, false);
+        }
+    }
+
+    // Ohne Typangabe bestimmt der Standard den Typ und muss sofort analysiert werden.
+    // Mit Typangabe folgt er nach den Signaturen (sem_umgebung_standardwerte_analysieren).
+    if (Ausdruck_Gültig(init) && !Spezifizierung_Gültig(spez))
+    {
+        sem_ausdruck_analysieren(speicher, semantik, init, NULL);
+        fdt = sem_typ_konkretisieren(semantik, init->datentyp);
+    }
+
+    if (!Datentyp_Gültig(fdt))
+    {
+        fdt = semantik->typen.ungültig;
+    }
+    dekl->datentyp = fdt;
+
+    g32 n_anz = bis_feld_anzahl(dekl->deklaration->namen);
+    for (g32 ni = 0; ni < n_anz; ++ni)
+    {
+        SYN_knoten_t* nk = bis_feld_zgr_element(dekl->deklaration->namen, ni);
+        BIS_text_t fn = nk->ausdruck->bezeichner.wert;
+        if (!sem_datentyp_schablone_eigenschaft_hinzufügen(speicher, u_dt, fdt, 0, fn))
+        {
+            spf_diagnostik_melden_fehler_eigenschaft_bereits_vorhanden(
+                speicher, semantik->diagnostik, nk->spanne, fn);
+            continue;
+        }
+        g64 platz = sem_umgebung_platz(speicher, semantik, fn, fdt, init, nk->spanne);
+        if (platz < 0)
+        {
+            char puffer[256];
+            snprintf(puffer, sizeof(puffer),
+                "#umgebung-Feld '%.*s' ist in einer anderen Datei des Programms mit anderem Typ deklariert.",
+                (int)fn.größe, (const char*)fn.daten);
+            g64 länge = (g64)strlen(puffer);
+            char* meldung = speicher->Anfordern(speicher, länge + 1);
+            memcpy(meldung, puffer, (size_t)länge + 1);
+            spf_diagnostik_melden_fehler_speicher_sicherheit(
+                speicher, semantik->diagnostik, nk->spanne, bis_text(meldung));
+            continue;
+        }
+        SEM_datentyp_schablone_eigenschaft_t* e = bis_feld_zgr_element(
+            u_dt->schablone.eigenschaften, bis_feld_anzahl(u_dt->schablone.eigenschaften) - 1);
+        e->versatz = platz;
+        SEM_symbol_t fs = sem_symbol_datentyp(speicher, nk->spanne, SYM_VARIABLE, SYM_BEHANDELT, fn, fdt);
+        sem_registrieren_symbol(speicher, semantik, u_zone, fn, &fs);
+        sem_verweis_auf(semantik, fn, nk->spanne, nk->spanne, SPF_NAME_FELD, fdt);
+    }
+}
+
+// Alle Sichten sind so groß wie die ganze `umgebung`, damit Kopien vollständig bleiben
+static void
+sem_umgebung_größe_angleichen(SEM_umgebung_plan_t* plan)
+{
+    for (n64 i = 0; i < bis_sf_anzahl(&plan->typen); ++i)
+    {
+        SEM_datentyp_t* sicht = bis_sf_wert(&plan->typen, i);
+        sicht->ausrichtung = plan->ausrichtung;
+        sicht->größe = sem_datentyp_ausrichten(plan->größe, plan->ausrichtung);
+    }
+}
+
+// Was auf Importe mit Typargumenten warten musste (semantik_import.c): eigene Felder und die jener Module
+static void
+sem_umgebung_nachholen(BIS_speicher_t* speicher, SEM_t* semantik)
+{
+    SEM_datentyp_t* u_dt = semantik->umgebung_typ;
+    SEM_zone_t* u_zone = semantik->umgebung_typ_symbol->zone;
+    for (g32 i = 0; i < bis_feld_anzahl(semantik->umgebung_erweiterungen); ++i)
+    {
+        SYN_knoten_t* dekl = bis_feld_zgr_element(semantik->umgebung_erweiterungen, i);
+        if (dekl != NULL && dekl->deklaration != NULL && dekl->datentyp == NULL)
+        {
+            sem_umgebung_erweiterung_aufnehmen(speicher, semantik, u_dt, u_zone, dekl);
+        }
+    }
+    sem_umgebung_importe_übernehmen(speicher, semantik, u_dt, u_zone);
+    sem_umgebung_größe_angleichen(semantik->umgebung_plan);
 }
 
 static void
@@ -728,72 +843,9 @@ sem_umgebung_typ_synthetisieren(BIS_speicher_t* speicher, SEM_t* semantik)
     {
         SYN_knoten_t* dekl = bis_feld_zgr_element(semantik->umgebung_erweiterungen, i);
         if (dekl == NULL || dekl->deklaration == NULL || sem_umgebung_eingebauter_platz(dekl) >= 0) continue;
-
-        SYN_knoten_t* spez = dekl->deklaration->spezifizierung;
-        SYN_knoten_t* init = dekl->deklaration->initialisierung;
-
-        if (!Ausdruck_Gültig(init))
+        if (!sem_braucht_späten_import(semantik, dekl))
         {
-            spf_diagnostik_melden_fehler_speicher_sicherheit(
-                speicher, semantik->diagnostik, dekl->spanne,
-                bis_text("#umgebung-Erweiterung erfordert einen Standardwert (= ...)."));
-        }
-
-        SEM_datentyp_t* fdt = NULL;
-        if (Spezifizierung_Gültig(spez))
-        {
-            fdt = sem_spezifizierung_analysieren(speicher, semantik, spez);
-            if (Datentyp_Gültig(fdt) && fdt->symbol != NULL)
-            {
-                sem_datentyp_abschließen(speicher, semantik, fdt->symbol, fdt, false);
-            }
-        }
-
-        // Ohne Typangabe bestimmt der Standard den Typ und muss sofort analysiert werden.
-        // Mit Typangabe folgt er nach den Signaturen (sem_umgebung_standardwerte_analysieren).
-        if (Ausdruck_Gültig(init) && !Spezifizierung_Gültig(spez))
-        {
-            sem_ausdruck_analysieren(speicher, semantik, init, NULL);
-            fdt = sem_typ_konkretisieren(semantik, init->datentyp);
-        }
-
-        if (!Datentyp_Gültig(fdt))
-        {
-            fdt = semantik->typen.ungültig;
-        }
-        dekl->datentyp = fdt;
-
-        g32 n_anz = bis_feld_anzahl(dekl->deklaration->namen);
-        for (g32 ni = 0; ni < n_anz; ++ni)
-        {
-            SYN_knoten_t* nk = bis_feld_zgr_element(dekl->deklaration->namen, ni);
-            BIS_text_t fn = nk->ausdruck->bezeichner.wert;
-            if (!sem_datentyp_schablone_eigenschaft_hinzufügen(speicher, u_dt, fdt, 0, fn))
-            {
-                spf_diagnostik_melden_fehler_eigenschaft_bereits_vorhanden(
-                    speicher, semantik->diagnostik, nk->spanne, fn);
-                continue;
-            }
-            g64 platz = sem_umgebung_platz(speicher, semantik, fn, fdt, init, nk->spanne);
-            if (platz < 0)
-            {
-                char puffer[256];
-                snprintf(puffer, sizeof(puffer),
-                    "#umgebung-Feld '%.*s' ist in einer anderen Datei des Programms mit anderem Typ deklariert.",
-                    (int)fn.größe, (const char*)fn.daten);
-                g64 länge = (g64)strlen(puffer);
-                char* meldung = speicher->Anfordern(speicher, länge + 1);
-                memcpy(meldung, puffer, (size_t)länge + 1);
-                spf_diagnostik_melden_fehler_speicher_sicherheit(
-                    speicher, semantik->diagnostik, nk->spanne, bis_text(meldung));
-                continue;
-            }
-            SEM_datentyp_schablone_eigenschaft_t* e = bis_feld_zgr_element(
-                u_dt->schablone.eigenschaften, bis_feld_anzahl(u_dt->schablone.eigenschaften) - 1);
-            e->versatz = platz;
-            SEM_symbol_t fs = sem_symbol_datentyp(speicher, nk->spanne, SYM_VARIABLE, SYM_BEHANDELT, fn, fdt);
-            sem_registrieren_symbol(speicher, semantik, u_zone, fn, &fs);
-            sem_verweis_auf(semantik, fn, nk->spanne, nk->spanne, SPF_NAME_FELD, fdt);
+            sem_umgebung_erweiterung_aufnehmen(speicher, semantik, u_dt, u_zone, dekl);
         }
     }
 
@@ -802,15 +854,8 @@ sem_umgebung_typ_synthetisieren(BIS_speicher_t* speicher, SEM_t* semantik)
     u_dt->status = SPF_DATENTYP_STATUS_BEHANDELT;
     u_dt->ist_abgeschlossen = true;
 
-    // Alle Sichten sind so groß wie die ganze `umgebung`, damit Kopien vollständig bleiben
-    SEM_umgebung_plan_t* plan = semantik->umgebung_plan;
-    bis_sf_hinzufügen(speicher, &plan->typen, u_dt);
-    for (n64 i = 0; i < bis_sf_anzahl(&plan->typen); ++i)
-    {
-        SEM_datentyp_t* sicht = bis_sf_wert(&plan->typen, i);
-        sicht->ausrichtung = plan->ausrichtung;
-        sicht->größe = sem_datentyp_ausrichten(plan->größe, plan->ausrichtung);
-    }
+    bis_sf_hinzufügen(speicher, &semantik->umgebung_plan->typen, u_dt);
+    sem_umgebung_größe_angleichen(semantik->umgebung_plan);
 
     semantik->umgebung_typ = u_dt;
     semantik->umgebung_typ_symbol = u_sym;
@@ -910,6 +955,10 @@ sem_init(
     semantik->umgebung_plan->größe = SEM_UMGEBUNG_EINGEBAUT_GRÖSSE;
     semantik->umgebung_plan->ausrichtung = 8;
     bis_sf_init(&semantik->umgebung_importe);
+    bis_sf_init(&semantik->späte_importe);
+    semantik->umgebung_unfertig = false;
+    semantik->typgeber = NULL;
+    semantik->schranken_diagnostik = NULL;
     semantik->ist_modul = false;
     semantik->modul = NULL;
     semantik->unentschieden = false;
@@ -920,6 +969,10 @@ sem_init(
 
 static void
 sem_globale_mit_registrieren(BIS_speicher_t* speicher, SEM_t* semantik);
+static w32 sem_hat_typparameter(const SEM_t* semantik);
+static w32 sem_späten_import_vormerken(BIS_speicher_t* speicher, SEM_t* semantik, SYN_knoten_t* anweisung);
+static w32 sem_impl_vorhanden(SEM_t* semantik, const SEM_impl_eintrag_t* imp);
+static w32 sem_typen_übergeben(SPF_schöpfer_t* schöpfer, SEM_t* semantik, w32 hat_typparameter);
 static void
 sem_einbettung_alle_methoden_prüfen(BIS_speicher_t* speicher, SEM_t* semantik);
 
@@ -1097,19 +1150,28 @@ sem_starten(SPF_schöpfer_t* schöpfer, SEM_t* semantik, w32 mit_hauptmethode)
     // Pass 0: eingebaute Konstanten, dann `#wenn` und `Name || …` auflösen
     sem_vorspann_registrieren(schöpfer, semantik->system);
     spf_bedingt_auflösen(schöpfer, semantik);
-    if (!spf_modul_ausprägung_eintragen(schöpfer, semantik))
+    // Standardtypen stehen erst später fest
+    w32 hat_typparameter = sem_hat_typparameter(semantik);
+    if (!hat_typparameter && !spf_modul_ausprägung_eintragen(schöpfer, semantik))
     {
         spf_schöpfer_semantik_beendet(schöpfer, quelle, semantik, semantik->asb, semantik->diagnostik);
         return;
     }
 
-    // Pass 1: Importe
+    // Pass 1: Importe; die mit Typargumenten werden nur vorgemerkt
     sem_importe_registrieren(schöpfer, semantik);
     // Pass 2: Alle Top-Level-Deklarationen registrieren
     sem_deklarationen_registrieren(schöpfer->pspeicher, semantik);
     sem_konstanten_registrieren(schöpfer->pspeicher, semantik);
     // Pass 2+: »mit« auf Dateiebene (Typen aus Modulen müssen vor den Signaturen sichtbar sein)
     sem_globale_mit_registrieren(schöpfer->pspeicher, semantik);
+    // Pass 2++: Typparameter des Moduls und Importe, denen dieses Programm Typen übergibt
+    if ((hat_typparameter || bis_sf_anzahl(&semantik->späte_importe) > 0)
+        && !sem_typen_übergeben(schöpfer, semantik, hat_typparameter))
+    {
+        spf_schöpfer_semantik_beendet(schöpfer, quelle, semantik, semantik->asb, semantik->diagnostik);
+        return;
+    }
     // Signaturen lassen generische Ausprägungen entstehen. Deren Methodenrümpfe warten, bis alle `impl`
     // erfasst sind: `-> Tabelle[K; W]` braucht sonst `impl MitStreuung für K`, bevor es da ist (sss-1j7)
     semantik->impl_vorbereitungen += 1;
@@ -1164,6 +1226,22 @@ sem_starten(SPF_schöpfer_t* schöpfer, SEM_t* semantik, w32 mit_hauptmethode)
     spf_schöpfer_semantik_beendet(schöpfer, quelle, semantik, semantik->asb, semantik->diagnostik);
 }
 
+// Derselbe `impl`, oder eine Ausprägung derselben Vorlage, die ein anderes Modul angelegt hat
+static w32
+sem_impl_vorhanden(SEM_t* semantik, const SEM_impl_eintrag_t* imp)
+{
+    for (n64 i = 0; i < bis_sf_anzahl(&semantik->impls); ++i)
+    {
+        const SEM_impl_eintrag_t* da = bis_sf_element(&semantik->impls, i);
+        if (da->ziel_typ == imp->ziel_typ && (da->deklaration == imp->deklaration
+                || (da->vorlage != NULL && da->vorlage == imp->vorlage && !da->verworfen && !imp->verworfen)))
+        {
+            return true;
+        }
+    }
+    return false;
+}
+
 // impl-Blöcke und im Modul entstandene Generik-Ausprägungen gelten auch beim Importeur: ohne sie
 // wären Methoden importierter Typen unbekannt und ihre Rümpfe würden nicht übersetzt
 static void
@@ -1185,13 +1263,7 @@ sem_import_impls_übernehmen(BIS_speicher_t* speicher, SEM_t* semantik, SPF_modu
     for (n64 i = 0; i < anzahl; ++i)
     {
         SEM_impl_eintrag_t* eintrag = bis_sf_element(&quelle->impls, i);
-        w32 vorhanden = false;
-        for (n64 k = 0; k < bis_sf_anzahl(&semantik->impls) && !vorhanden; ++k)
-        {
-            SEM_impl_eintrag_t* da = bis_sf_element(&semantik->impls, k);
-            vorhanden = da->deklaration == eintrag->deklaration && da->ziel_typ == eintrag->ziel_typ;
-        }
-        if (!vorhanden)
+        if (!sem_impl_vorhanden(semantik, eintrag))
         {
             SEM_impl_eintrag_t* neu = bis_sf_anfügen(speicher, &semantik->impls);
             *neu = *eintrag;
@@ -1306,6 +1378,50 @@ sem_import_argumente_verweisen(SEM_t* semantik, const SPF_modul_t* modul, const 
     }
 }
 
+// Lädt das Modul eines `#import` und macht es bekannt
+static void
+sem_import_registrieren(SPF_schöpfer_t* schöpfer, SEM_t* semantik, SYN_knoten_t* anweisung)
+{
+    BIS_speicher_t* speicher = schöpfer->pspeicher;
+    if (anweisung->art == AST_KNOTEN_ANWEISUNG_IMPORT)
+    {
+        SYN_knoten_t* argumente = anweisung->anweisung->import.argumente;
+        SPF_modul_t* modul = spf_modul_importieren(
+            schöpfer, semantik, anweisung->anweisung->import.dateiname, argumente, anweisung->spanne);
+        sem_import_argumente_verweisen(semantik, modul, argumente);
+        sem_import_symbole_übernehmen(speicher, semantik, modul);
+        return;
+    }
+
+    Syn_Deklaration* deklaration = SynAnw_Dekl(anweisung).deklaration;
+    Syn_Ausdruck* name_knoten = bis_feld_zgr_element(deklaration->deklaration->namen, 0);
+    if (name_knoten == NULL || name_knoten->art != AST_KNOTEN_AUSDRUCK_BEZEICHNER)
+    {
+        spf_diagnostik_melden_fehler_bezeichner_erwartet(speicher, semantik->diagnostik, deklaration->spanne);
+        return;
+    }
+    BIS_text_t name = SynAusdr_Text(name_knoten).wert;
+    SYN_knoten_t* argumente = SynAusdr_Import(SynDekl_Import(deklaration).ausdruck).argumente;
+    SPF_modul_t* modul = spf_modul_importieren(
+        schöpfer, semantik, SynAusdr_Import(SynDekl_Import(deklaration).ausdruck).dateiname, argumente,
+        deklaration->spanne);
+    if (modul == NULL || modul->zone == NULL)
+    {
+        return;
+    }
+    sem_import_argumente_verweisen(semantik, modul, argumente);
+    sem_import_impls_übernehmen(speicher, semantik, modul);
+
+    SEM_symbol_t* symbol = sem_symbol_zone(
+        speicher, deklaration->spanne, SYM_MODUL, SYM_BEHANDELT, name, modul->zone);
+    deklaration->deklaration->symbol = symbol;
+    if (!sem_registrieren_symbol(speicher, semantik, semantik->zone, symbol->name, symbol))
+    {
+        spf_diagnostik_melden_fehler_bezeichner_bereits_vorhanden(
+            speicher, semantik->diagnostik, deklaration->spanne, name);
+    }
+}
+
 void
 sem_importe_registrieren(SPF_schöpfer_t* schöpfer, SEM_t* semantik)
 {
@@ -1317,62 +1433,13 @@ sem_importe_registrieren(SPF_schöpfer_t* schöpfer, SEM_t* semantik)
     for (g32 i = 0; i < anzahl_anweisungen; ++i)
     {
         SYN_knoten_t* anweisung = bis_feld_zgr_element(semantik->asb->anweisungen, i);
-        if (anweisung->art == AST_KNOTEN_ANWEISUNG_IMPORT)
+        Syn_Deklaration* deklaration = anweisung->art == AST_KNOTEN_ANWEISUNG_DEKLARATION
+            ? SynAnw_Dekl(anweisung).deklaration : NULL;
+        if ((anweisung->art == AST_KNOTEN_ANWEISUNG_IMPORT
+                || (deklaration != NULL && deklaration->art == AST_KNOTEN_DEKLARATION_IMPORT))
+            && !sem_späten_import_vormerken(schöpfer->pspeicher, semantik, anweisung))
         {
-            SPF_modul_t* modul = spf_modul_importieren(
-                schöpfer,
-                semantik,
-                anweisung->anweisung->import.dateiname,
-                anweisung->anweisung->import.argumente,
-                anweisung->spanne);
-            sem_import_argumente_verweisen(semantik, modul, anweisung->anweisung->import.argumente);
-            sem_import_symbole_übernehmen(schöpfer->pspeicher, semantik, modul);
-        }
-        else if (anweisung->art == AST_KNOTEN_ANWEISUNG_DEKLARATION)
-        {
-            Syn_Deklaration* deklaration = SynAnw_Dekl(anweisung).deklaration;
-            if (deklaration == NULL || deklaration->art != AST_KNOTEN_DEKLARATION_IMPORT)
-            {
-                continue;
-            }
-
-            BIS_text_t dateiname = SynAusdr_Import(SynDekl_Import(deklaration).ausdruck).dateiname;
-
-            Syn_Ausdruck* name_knoten = bis_feld_zgr_element(deklaration->deklaration->namen, 0);
-            if (name_knoten == NULL || name_knoten->art != AST_KNOTEN_AUSDRUCK_BEZEICHNER)
-            {
-                spf_diagnostik_melden_fehler_bezeichner_erwartet(
-                    schöpfer->pspeicher, semantik->diagnostik, deklaration->spanne);
-                continue;
-            }
-            BIS_text_t name = SynAusdr_Text(name_knoten).wert;
-
-            SPF_modul_t* modul = spf_modul_importieren(
-                schöpfer,
-                semantik,
-                dateiname,
-                SynAusdr_Import(SynDekl_Import(deklaration).ausdruck).argumente,
-                deklaration->spanne);
-            if (modul == NULL || modul->zone == NULL)
-            {
-                continue;
-            }
-            sem_import_argumente_verweisen(
-                semantik, modul, SynAusdr_Import(SynDekl_Import(deklaration).ausdruck).argumente);
-            sem_import_impls_übernehmen(schöpfer->pspeicher, semantik, modul);
-
-            SEM_symbol_t* symbol = sem_symbol_zone(
-                schöpfer->pspeicher,
-                deklaration->spanne,
-                SYM_MODUL, SYM_BEHANDELT, name, modul->zone);
-
-            deklaration->deklaration->symbol = symbol;
-
-            if (!sem_registrieren_symbol(schöpfer->pspeicher, semantik, semantik->zone, symbol->name, symbol))
-            {
-                spf_diagnostik_melden_fehler_bezeichner_bereits_vorhanden(
-                    schöpfer->pspeicher, semantik->diagnostik, deklaration->spanne, name);
-            }
+            sem_import_registrieren(schöpfer, semantik, anweisung);
         }
     }
 
@@ -5097,19 +5164,7 @@ sem_einbettung_prüfen_vorab(BIS_speicher_t* speicher, SEM_t* semantik, SEM_date
     sem_einbettung_prüfen(speicher, semantik, datentyp, spanne);
 }
 
-static void
-sem_globale_mit_registrieren(BIS_speicher_t* speicher, SEM_t* semantik)
-{
-    g32 anzahl = bis_feld_anzahl(semantik->asb->anweisungen);
-    for (g32 i = 0; i < anzahl; ++i)
-    {
-        SYN_knoten_t* anweisung = bis_feld_zgr_element(semantik->asb->anweisungen, i);
-        if (anweisung->art == AST_KNOTEN_ANWEISUNG_MIT)
-        {
-            sem_mit_analysieren(speicher, semantik, anweisung, true);
-        }
-    }
-}
+#include "spf/semantik_import.c"
 
 /* ausdruck analysieren {{{ */
 static w32
