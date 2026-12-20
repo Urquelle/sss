@@ -1,0 +1,52 @@
+## Beispielprogramm: eigener Speicherwirt auf der Schranke eines Moduls (k/module-parameters.md, 2.5)
+## Ausführen: e/sss d/beispiel_speicherwirt_modul.sss
+## Nativ:     e/sss --backend x64 -o e/speicherwirt_modul.exe d/beispiel_speicherwirt_modul.sss
+##
+## Programm und Modul binden std/speicher.sss je selbst per `#lade` ein. Der Vertrag `Speicherwirt`
+## steht in std/kern.sss und ist deshalb auf beiden Seiten derselbe.
+
+#lade "std/speicher.sss"
+
+Z || #import "zwischenspeicher.sss".
+
+## Ein eigener Wirt: gibt an einen Pufferwirt weiter und zählt die offenen Bytes
+Zählwirt || schablone
+{
+    basis | Pufferwirt.
+    offen | N64.
+}
+
+impl Speicherwirt für Zählwirt
+{
+    Anfordern || (*ego; anzahl | N64; ausrichtung | N64) -> Option[[*]N8]
+    {
+        erg | Option[[*]N8] = ego/basis/Anfordern(anzahl; ausrichtung).
+        wenn erg != /Nichts { ego/offen += anzahl. }
+        ergo erg.
+    }
+    Anpassen  || (*ego; alt | []N8; ausrichtung | N64; neue_größe | N64) -> Bool { ergo unwahr. }
+    Umziehen  || (*ego; alt | []N8; ausrichtung | N64; neue_größe | N64) -> Option[[*]N8] { ergo /Nichts. }
+    Freigeben || (*ego; speicher | []N8; ausrichtung | N64)
+    {
+        ego/offen -= speicher/länge.
+        ego/basis/Freigeben(speicher; ausrichtung).
+    }
+}
+
+Ausführen || () -> G32
+{
+    block | [256]N8.
+    z | Z/Zwischenspeicher[Zählwirt] = { /wirt = { /basis = Pufferwirt/Neu(block) } }.
+
+    z/Fülle(100; 7).
+    #ausgabe z/bytes[99]        ## 7
+    #ausgabe z/wirt/offen       ## 100
+    annahme(z/bytes[99] == 7 ∧ z/wirt/offen == 100).
+    z/Leere().
+    #ausgabe z/wirt/offen       ## 0
+
+    z/Fülle(1000; 7).
+    #ausgabe z/fehler           ## /KeinSpeicher
+    annahme(z/wirt/offen == 0 ∧ z/fehler == /KeinSpeicher).
+    ergo 0.
+}

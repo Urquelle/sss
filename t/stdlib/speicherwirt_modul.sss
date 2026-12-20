@@ -1,0 +1,41 @@
+## Modul für t/stdlib/speicherwirt.sss: bindet std/speicher.sss selbst per `#lade` ein
+
+#lade "std/speicher.sss"
+
+##* Fordert an, gibt wieder frei und meldet die Größe; 0 ohne Speicher
+Probe || (wirt | *?W | Speicherwirt; anzahl | N64) -> N64
+{
+    weiche wirt/Anfordern(anzahl; 8)
+    {
+        /Nichts     => { ergo 0. }
+        /Etwas(zgr) =>
+        {
+            bytes | []N8 = { /daten = zgr; /länge = anzahl }.
+            wirt/Freigeben(bytes; 8).
+            ergo anzahl.
+        }
+    }
+}
+
+##* Dasselbe über `*dyn`
+ProbeDyn || (anzahl | N64; wirt | *dyn Speicherwirt = umgebung/speicherwirt) -> N64
+{
+    b; fehler |= AnfordernBytes(anzahl; wirt).
+    final FreigebenBytes(b; wirt).
+    ergo b/länge.
+}
+
+##* Besitzt seinen Wirt als Wert, ohne Methodentabelle
+Vorrat[W | Speicherwirt] || schablone
+{
+    wirt  | W.
+    summe | N64.
+}
+
+impl[W | Speicherwirt] Vorrat[W]
+{
+    Nimm || (*ego; anzahl | N64)
+    {
+        ego/summe += Probe(&ego/wirt; anzahl).
+    }
+}

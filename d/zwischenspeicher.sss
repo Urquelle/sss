@@ -1,0 +1,36 @@
+## Modul für d/beispiel_speicherwirt_modul.sss: ein Zwischenspeicher für Bytes
+##
+## Der Wirt ist ein Typparameter mit der Schranke `Speicherwirt`. Er liegt als Wert im
+## Zwischenspeicher, seine Methoden werden direkt aufgerufen statt über eine Methodentabelle.
+
+#lade "std/speicher.sss"
+
+Zwischenspeicher[W | Speicherwirt] || schablone
+{
+    wirt   | W.
+    bytes  | []N8.
+    fehler | Fehler.
+}
+
+impl[W | Speicherwirt] Zwischenspeicher[W]
+{
+    ##* Fordert `anzahl` Bytes an und setzt sie auf `wert`
+    Fülle || (*ego; anzahl | N64; wert | N8)
+    {
+        weiche ego/wirt/Anfordern(anzahl; 1)
+        {
+            /Nichts     => { ego/fehler = /KeinSpeicher. }
+            /Etwas(roh) =>
+            {
+                ego/bytes = { /daten = roh; /länge = anzahl }.
+                SpeicherSetzen(roh; wert; anzahl).
+            }
+        }
+    }
+
+    Leere || (*ego)
+    {
+        wenn ego/bytes/länge > 0 { ego/wirt/Freigeben(ego/bytes; 1). }
+        ego/bytes = {}.
+    }
+}

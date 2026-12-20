@@ -560,37 +560,53 @@ sem_umgebung_platz(
     return neu.versatz;
 }
 
-// Die Standardbibliothek gibt den eingebauten Speicherwirt-Feldern ihren Anfangswert, mit
-// `#umgebung`-Deklarationen unter deren Namen. Sie behalten ihren festen Platz.
-static w32
-sem_umgebung_eingebauten_standard_setzen(
-    BIS_speicher_t* speicher, SEM_t* semantik, SYN_knoten_t* dekl, BIS_text_t name, SPF_spanne_t spanne,
-    SEM_datentyp_t* dt)
+// Fester Platz von `#umgebung speicherwirt` und `#umgebung temp_speicherwirt` der Standardbibliothek,
+// sonst -1. In Programmen sind das gewöhnliche Namen (neben std/speicher.sss eine doppelte Eigenschaft).
+static g64
+sem_umgebung_eingebauter_platz(const SYN_knoten_t* dekl)
 {
-    g64 versatz;
+    if (bis_feld_anzahl(dekl->deklaration->namen) != 1 ||
+        !spf_syn_pfad_ist_mitgeliefert(dekl->spanne.von.quelldatei))
+    {
+        return -1;
+    }
+    const SYN_knoten_t* nk = bis_feld_zgr_element(dekl->deklaration->namen, 0);
+    BIS_text_t name = nk->ausdruck->bezeichner.wert;
     if (bis_text_ist_gleich(name, bis_text("speicherwirt")))
     {
-        versatz = SEM_UMGEBUNG_SPEICHERWIRT_VERSATZ;
+        return SEM_UMGEBUNG_SPEICHERWIRT_VERSATZ;
     }
-    else if (bis_text_ist_gleich(name, bis_text("temp_speicherwirt")))
+    if (bis_text_ist_gleich(name, bis_text("temp_speicherwirt")))
     {
-        versatz = SEM_UMGEBUNG_TEMP_SPEICHERWIRT_VERSATZ;
+        return SEM_UMGEBUNG_TEMP_SPEICHERWIRT_VERSATZ;
     }
-    else
+    return -1;
+}
+
+// Nimmt ein eingebautes Speicherwirt-Feld samt Anfangswert auf. Eine spätere Deklaration (Prüfwirt
+// im Modus »debug«) ersetzt nur den Anfangswert.
+static void
+sem_umgebung_eingebautes_feld_setzen(
+    BIS_speicher_t* speicher, SEM_t* semantik, SEM_datentyp_t* u_dt, SEM_zone_t* u_zone,
+    SYN_knoten_t* dekl, g64 versatz)
+{
+    SYN_knoten_t* nk = bis_feld_zgr_element(dekl->deklaration->namen, 0);
+    BIS_text_t name = nk->ausdruck->bezeichner.wert;
+    SEM_datentyp_t* dt = sem_spezifizierung_analysieren(speicher, semantik, dekl->deklaration->spezifizierung);
+    dekl->datentyp = dt;
+    if (sem_datentyp_schablone_eigenschaft_hinzufügen(speicher, u_dt, dt, versatz, name))
     {
-        return false;
+        SEM_symbol_t fs = sem_symbol_datentyp(speicher, nk->spanne, SYM_VARIABLE, SYM_BEHANDELT, name, dt);
+        sem_registrieren_symbol(speicher, semantik, u_zone, name, &fs);
     }
-    if (!spf_syn_pfad_ist_mitgeliefert(dekl->spanne.von.quelldatei))
-    {
-        return false; // in Programmen bleibt es eine doppelte Eigenschaft
-    }
+    sem_verweis_auf(semantik, name, nk->spanne, nk->spanne, SPF_NAME_FELD, dt);
 
     SEM_umgebung_feld_t neu = {
         .name = name,
         .versatz = versatz,
         .datentyp = dt,
         .standard = dekl->deklaration->initialisierung,
-        .spanne = spanne,
+        .spanne = nk->spanne,
         .eingebaut = true,
     };
     SEM_umgebung_plan_t* plan = semantik->umgebung_plan;
@@ -600,11 +616,10 @@ sem_umgebung_eingebauten_standard_setzen(
         if (bis_text_ist_gleich(feld->name, name))
         {
             *feld = neu;
-            return true;
+            return;
         }
     }
     bis_sf_hinzufügen(speicher, &plan->felder, neu);
-    return true;
 }
 
 // In einem Modul kann die `Umgebung` noch wachsen, nachdem ein sie enthaltender Typ schon
@@ -694,33 +709,25 @@ sem_umgebung_typ_synthetisieren(BIS_speicher_t* speicher, SEM_t* semantik)
         sem_registrieren_symbol(speicher, semantik, u_zone, fs.name, &fs);
     }
 
-    // 2. Eingebaute Speicherwirt-Felder, sofern vertrag Speicherwirt im Geltungsbereich existiert
-    {
-        SEM_symbol_t* sw_sym = spf_sem_zone_symbol_suchen(semantik->global, bis_text("Speicherwirt"), true);
-        if (sw_sym != NULL && sw_sym->art == SYM_DATENTYP && sw_sym->datentyp != NULL &&
-            sw_sym->datentyp->art == SPF_DATENTYP_ART_VERTRAG)
-        {
-            sem_vertrag_analysieren(speicher, semantik, sw_sym, sw_sym->knoten);
-            SEM_datentyp_t* dyn_sw = sem_datentyp_zeiger(speicher, sem_datentyp_dyn(speicher, sw_sym->datentyp));
-            dyn_sw->ist_abgeschlossen = true;
-            const char* felder[2] = { "speicherwirt", "temp_speicherwirt" };
-            for (g32 k = 0; k < 2; ++k)
-            {
-                BIS_text_t fn = bis_text((char*)felder[k]);
-                versatz = k == 0 ? SEM_UMGEBUNG_SPEICHERWIRT_VERSATZ : SEM_UMGEBUNG_TEMP_SPEICHERWIRT_VERSATZ;
-                sem_datentyp_schablone_eigenschaft_hinzufügen(speicher, u_dt, dyn_sw, versatz, fn);
-                SEM_symbol_t fs = sem_symbol_datentyp(speicher, spf_spanne(), SYM_VARIABLE, SYM_BEHANDELT, fn, dyn_sw);
-                sem_registrieren_symbol(speicher, semantik, u_zone, fn, &fs);
-            }
-        }
-    }
-
-    // 3. Benutzerdefinierte #umgebung-Erweiterungen
+    // 2. Eingebaute Speicherwirt-Felder, sobald std/speicher.sss sie deklariert. Der Vertrag allein
+    //    (std/kern.sss) genügt nicht, ohne Anfangswert wären die Felder leere Zeiger.
     g32 erw_anz = bis_feld_anzahl(semantik->umgebung_erweiterungen);
     for (g32 i = 0; i < erw_anz; ++i)
     {
         SYN_knoten_t* dekl = bis_feld_zgr_element(semantik->umgebung_erweiterungen, i);
         if (dekl == NULL || dekl->deklaration == NULL) continue;
+        g64 platz = sem_umgebung_eingebauter_platz(dekl);
+        if (platz >= 0)
+        {
+            sem_umgebung_eingebautes_feld_setzen(speicher, semantik, u_dt, u_zone, dekl, platz);
+        }
+    }
+
+    // 3. Benutzerdefinierte #umgebung-Erweiterungen
+    for (g32 i = 0; i < erw_anz; ++i)
+    {
+        SYN_knoten_t* dekl = bis_feld_zgr_element(semantik->umgebung_erweiterungen, i);
+        if (dekl == NULL || dekl->deklaration == NULL || sem_umgebung_eingebauter_platz(dekl) >= 0) continue;
 
         SYN_knoten_t* spez = dekl->deklaration->spezifizierung;
         SYN_knoten_t* init = dekl->deklaration->initialisierung;
@@ -761,11 +768,6 @@ sem_umgebung_typ_synthetisieren(BIS_speicher_t* speicher, SEM_t* semantik)
         {
             SYN_knoten_t* nk = bis_feld_zgr_element(dekl->deklaration->namen, ni);
             BIS_text_t fn = nk->ausdruck->bezeichner.wert;
-            if (sem_umgebung_eingebauten_standard_setzen(speicher, semantik, dekl, fn, nk->spanne, fdt))
-            {
-                sem_verweis_auf(semantik, fn, nk->spanne, nk->spanne, SPF_NAME_FELD, fdt);
-                continue;
-            }
             if (!sem_datentyp_schablone_eigenschaft_hinzufügen(speicher, u_dt, fdt, 0, fn))
             {
                 spf_diagnostik_melden_fehler_eigenschaft_bereits_vorhanden(

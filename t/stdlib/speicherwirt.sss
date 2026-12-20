@@ -1,0 +1,70 @@
+## Prüfprogramm (t/stdlib_prüfungen.c): der Vertrag Speicherwirt über Modulgrenzen (sss-by8.5)
+##
+## Dieses Programm und das Modul binden std/speicher.sss je selbst per `#lade` ein. Der Vertrag steht
+## in std/kern.sss und ist deshalb auf beiden Seiten derselbe.
+
+#lade "std/prüf.sss"
+#lade "std/speicher.sss"
+
+Modul || #import "speicherwirt_modul.sss".
+Kern  || #import "std/kern.sss".
+
+## Ein eigener Wirt, der nur mitzählt und an den Standard weitergibt
+Zähler || schablone { rufe | N64. }
+
+impl Speicherwirt für Zähler
+{
+    Anfordern || (*ego; anzahl | N64; ausrichtung | N64) -> Option[[*]N8]
+    {
+        ego/rufe += 1.
+        ergo umgebung/speicherwirt/Anfordern(anzahl; ausrichtung).
+    }
+    Anpassen || (*ego; alt | []N8; ausrichtung | N64; neue_größe | N64) -> Bool
+    {
+        ergo umgebung/speicherwirt/Anpassen(alt; ausrichtung; neue_größe).
+    }
+    Umziehen || (*ego; alt | []N8; ausrichtung | N64; neue_größe | N64) -> Option[[*]N8]
+    {
+        ergo umgebung/speicherwirt/Umziehen(alt; ausrichtung; neue_größe).
+    }
+    Freigeben || (*ego; speicher | []N8; ausrichtung | N64)
+    {
+        ego/rufe += 10.
+        umgebung/speicherwirt/Freigeben(speicher; ausrichtung).
+    }
+}
+
+## Über den Namen aus std/kern.sss ist es derselbe Vertrag
+Größer || (wirt | *?W | Kern/Speicherwirt) -> N64 { ergo Modul/Probe(wirt; 24). }
+
+Ausführen || () -> G32
+{
+    ## Wirte aus std/speicher.sss dieser Datei auf der Schranke des Moduls
+    roh | [64]N8.
+    puffer | Pufferwirt = Pufferwirt/Neu(roh).
+    PrüfeWahr(Modul/Probe(&puffer; 40) == 40; »Pufferwirt«).
+    PrüfeWahr(Modul/Probe(&puffer; 400) == 0; »Pufferwirt voll«).
+
+    ## Ein eigener Wirt, auch mit der Schranke über std/kern.sss
+    zähler | Zähler = {}.
+    PrüfeWahr(Modul/Probe(&zähler; 16) == 16 ∧ zähler/rufe == 11; »eigener Wirt«).
+    PrüfeWahr(Größer(&zähler) == 24 ∧ zähler/rufe == 22; »Schranke aus std/kern.sss«).
+
+    ## Als `*dyn` hinüber, mit und ohne Angabe
+    PrüfeWahr(Modul/ProbeDyn(32; &zähler) == 32 ∧ zähler/rufe == 33; »*dyn«).
+    PrüfeWahr(Modul/ProbeDyn(8) == 8; »Standard des Moduls«).
+
+    ## Ein Wirt des Moduls auf der Schranke dieser Datei
+    anderer_roh | [64]N8.
+    anderer | Modul/Pufferwirt = Modul/Pufferwirt/Neu(anderer_roh).
+    PrüfeWahr(Größer(&anderer) == 24; »Wirt des Moduls«).
+
+    ## Schranke an einer Schablone
+    vorrat | Modul/Vorrat[Zähler] = {}.
+    vorrat/Nimm(8).
+    vorrat/Nimm(16).
+    PrüfeWahr(vorrat/summe == 24 ∧ vorrat/wirt/rufe == 22; »Schablone«).
+
+    #ausgabe 1618
+    ergo 0.
+}

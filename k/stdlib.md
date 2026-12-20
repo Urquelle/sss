@@ -65,13 +65,14 @@ Zentrales Grundmodul für Grundtypen, Fehler, Standardverträge und Basis-Hilfen
   - `Iterator` (`Element | typ.`, `Nächstes || (*ego) -> Option[Ego/Element].`)
   - `MitIteration` (`Iter | typ | Iterator.`, `Iterator || (*ego) -> Ego/Iter.`)
   - `Aus[Q]` (`Wandle || (quelle | Q) -> Ego.`)
+  - `Speicherwirt` (`Anfordern`, `Anpassen`, `Umziehen`, `Freigeben`; siehe 3.2)
 - **Standard-Implementierungen & Hilfsroutinen:**
   - `impl Gleich`, `impl Ordnung`, `impl MitStreuung` für alle Ganzzahlen (`G8..G64`, `N8..N64`), `Bool`, `Text`, `[]N8`.
   - Generische Hilfen: `Min`, `Max`, `Begrenze`, `Tausche`.
 
 ### 3.2 `std/speicher.sss`
 
-- **Vertrag `Speicherwirt`** bleibt unverändert bei seinen 4 Primitiven (`Anfordern`, `Anpassen`, `Umziehen`, `Freigeben`).
+- **Vertrag `Speicherwirt`** bleibt unverändert bei seinen 4 Primitiven (`Anfordern`, `Anpassen`, `Umziehen`, `Freigeben`). Er steht in `std/kern.sss` (`sss-by8.5`), damit er in jeder Einheit derselbe ist, auch wenn mehrere `std/speicher.sss` per `#lade` einbinden; `std/speicher.sss` stellt den Namen weiter bereit.
 - **Speicherwirte (deutsche Zusammenschreibung):**
   - **`Haldenwirt`** *(neu, neuer Standard von `umgebung/speicherwirt` und `umgebung/temp_speicherwirt`)*: ruft OS-Heap-Funktionen auf — Windows `HeapAlloc`/`HeapReAlloc`/`HeapFree` (über `GetProcessHeap()`, mit Ausrichtungs-Kopf für Ausrichtungen > 16 Bytes), Linux `posix_memalign`/`free` (mit sicherer Größenanpassung) in `halde_system.sss`. Fadensicher.
   - **`Systemspeicherwirt`** *(umbenannt aus `SeitenWirt`, 1:1)*: ganze Seiten direkt vom Betriebssystem (`VirtualAlloc` / `mmap`) über `seiten_system.sss`.

@@ -372,6 +372,14 @@ stdlib_prüfer_modulparameter_prüfen(SPF_schöpfer_t* schöpfer, Stdlib_Prüfer
 }
 
 Prüfung_Ergebnis
+stdlib_prüfer_speicherwirt_prüfen(SPF_schöpfer_t* schöpfer, Stdlib_Prüfer* prüfer)
+{
+    (void)schöpfer;
+    (void)prüfer;
+    return qs_stdlib_programm_prüfen("t/stdlib/speicherwirt.sss");
+}
+
+Prüfung_Ergebnis
 stdlib_prüfer_pruef_prüfen(SPF_schöpfer_t* schöpfer, Stdlib_Prüfer* prüfer)
 {
     (void)schöpfer;
@@ -768,6 +776,7 @@ stdlib_prüfer_alle_prüfungen_ausführen(SPF_schöpfer_t* schöpfer, Stdlib_Pr�
     stdlib_prüfer_prüfung_ausführen(schöpfer, prüfer, bis_text("std/datum: Vergleichen, Rechnen, Vergangen, Unixzeit, Ausgabe"), stdlib_prüfer_datum_prüfen, ausgabe);
     stdlib_prüfer_prüfung_ausführen(schöpfer, prüfer, bis_text("std/json: Lesen, Schreiben, Fehler, Speicher"), stdlib_prüfer_json_prüfen, ausgabe);
     stdlib_prüfer_prüfung_ausführen(schöpfer, prüfer, bis_text("Modulparameter: Ausprägungen, #wenn, Verträge, JSON_TIEFE"), stdlib_prüfer_modulparameter_prüfen, ausgabe);
+    stdlib_prüfer_prüfung_ausführen(schöpfer, prüfer, bis_text("Speicherwirt: Schranke über Modulgrenzen"), stdlib_prüfer_speicherwirt_prüfen, ausgabe);
     stdlib_prüfer_prüfung_ausführen(schöpfer, prüfer, bis_text("std/prüf: Prüfhelfer"), stdlib_prüfer_pruef_prüfen, ausgabe);
     stdlib_prüfer_prüfung_ausführen(schöpfer, prüfer, bis_text("std/grafik/bild: Pixel, BMP, PPM"), stdlib_prüfer_bild_prüfen, ausgabe);
     stdlib_prüfer_prüfung_ausführen(schöpfer, prüfer, bis_text("std/grafik: Grafikeinheit und Softwarerasterer"), stdlib_prüfer_grafik_prüfen, ausgabe);

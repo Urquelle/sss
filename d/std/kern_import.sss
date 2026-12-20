@@ -1,5 +1,5 @@
 ## Interne Hilfsdatei für Standardmodule: bindet `std/kern.sss` genau einmal je Einheit ein
-## und stellt `Option[T]` sowie `Fehler` als einheitliche Aliase bereit.
+## und stellt `Option[T]`, `Fehler`, `Speicherwirt` und andere Grundtypen als einheitliche Aliase bereit.
 
 StdKern || #import "std/kern.sss".
 
@@ -9,3 +9,4 @@ QuellOrt       || typ = StdKern/QuellOrt.
 PanikSteuerung || typ = StdKern/PanikSteuerung.
 Protokollstufe || typ = StdKern/Protokollstufe.
 Protokollierer || typ = StdKern/Protokollierer.
+Speicherwirt   || typ = StdKern/Speicherwirt.

@@ -1,6 +1,6 @@
 # Concept: Module parameters (`#parameter`, `#programmparameter`) and local names (`#lokal`)
 
-**Status:** Designed (grilled on 2026-12-20); stage 1 implemented (`sss-by8.1`)  
+**Status:** Designed (grilled on 2026-12-20); stage 1 (`sss-by8.1`) and stage 5 (`sss-by8.5`) implemented  
 **Related Issues:** `sss-by8` (epic), `sss-by8.1` to `sss-by8.5`
 
 ---
@@ -63,7 +63,7 @@ Inside the module a parameter behaves like a constant (`TIEFE || 128.`) or a typ
 
 The contract of a bound must be the same declaration for both sides, so it must come from a file that both `#import`. If each side `#lade`s the file, these are two different contracts (E0041 today). The diagnostic should recognize this case and name both inclusions.
 
-`Speicherwirt` is declared in `std/speicher.sss`, which is usually `#lade`d. It moves to `std/kern.sss` so that `Wirt | typ | Speicherwirt` becomes usable (`sss-by8.5`). Making equal declarations identical across all modules was rejected: with parameters the same file is supposed to yield different types.
+`Speicherwirt` used to be declared in `std/speicher.sss`, which is usually `#lade`d. It is now in `std/kern.sss`, so that `Wirt | typ | Speicherwirt` is usable (`sss-by8.5`); `std/speicher.sss` passes the name on through `std/kern_import.sss`. The fields `umgebung/speicherwirt` and `umgebung/temp_speicherwirt` still appear only with `std/speicher.sss`, which gives them their default. Making equal declarations identical across all modules was rejected: with parameters the same file is supposed to yield different types.
 
 ---
 
@@ -156,7 +156,7 @@ Only the type's own declaration counts. `-> Kern/Option[G32]` is fine even if th
 2. `sss-by8.2`: type parameters with bounds, first with types from other modules, then with the importer's own. Depends on 1.
 3. `sss-by8.3`: `#programmparameter`, workbench and command line. Depends on 1.
 4. `sss-by8.4`: `#lokal`. Independent; `#lokal` inside a parameter list comes with whichever of 1 and 4 is later.
-5. `sss-by8.5`: move `Speicherwirt` to `std/kern.sss`. Independent.
+5. `sss-by8.5`: move `Speicherwirt` to `std/kern.sss`. Done.
 
 ---
 

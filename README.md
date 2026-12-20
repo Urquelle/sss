@@ -427,7 +427,7 @@ Ausführen || (parameter | []Text)
 
 #### Speicherwirt und gepufferte E/A
 
-Die Standardbibliothek liefert das Grundmodul ([`d/std/kern.sss`](d/std/kern.sss) mit `Option[T]`, einheitlichem `Fehler`, `Vergleich`, `Streuer`, Operator- und `Mit...`-Verträgen wie `MitIndex[S]`, `MitFreigabe`, `MitKlon`, `MitStreuung`, `MitIteration`, `Iterator`, `Aus[Q]`), austauschbare Speicherverwalter samt typisierten Allokations-Helfern und Speicher-Intrinsics ([`d/std/speicher.sss`](d/std/speicher.sss)) sowie gepufferte E/A ohne globale Allokationen ([`d/std/ea.sss`](d/std/ea.sss)):
+Die Standardbibliothek liefert das Grundmodul ([`d/std/kern.sss`](d/std/kern.sss) mit `Option[T]`, einheitlichem `Fehler`, `Vergleich`, `Streuer`, Operator- und `Mit...`-Verträgen wie `MitIndex[S]`, `MitFreigabe`, `MitKlon`, `MitStreuung`, `MitIteration`, `Iterator`, `Aus[Q]` und `Speicherwirt`), austauschbare Speicherverwalter samt typisierten Allokations-Helfern und Speicher-Intrinsics ([`d/std/speicher.sss`](d/std/speicher.sss)) sowie gepufferte E/A ohne globale Allokationen ([`d/std/ea.sss`](d/std/ea.sss)):
 
 ```sss
 #lade "std/speicher.sss"
@@ -963,6 +963,7 @@ Alle Kernfeatures lassen sich direkt mit dem Ersteller ausführen:
 | [`d/beispiel_generik_verschachtelt.sss`](d/beispiel_generik_verschachtelt.sss) | Verschachtelte Generik hinter Zeigern (`*Stufe[Stufe[T]]`) | `e/sss d/beispiel_generik_verschachtelt.sss` |
 | [`d/beispiel_seitenwirt.sss`](d/beispiel_seitenwirt.sss) | `Systemspeicherwirt` mit `VirtualAlloc`/`mmap`, `Arenawirt` darauf | `e/sss d/beispiel_seitenwirt.sss` |
 | [`d/beispiel_standardwirt.sss`](d/beispiel_standardwirt.sss) | `umgebung/speicherwirt` ab Programmstart, in `{}` und in Fäden | `e/sss d/beispiel_standardwirt.sss` |
+| [`d/beispiel_speicherwirt_modul.sss`](d/beispiel_speicherwirt_modul.sss) | Eigener `Speicherwirt` auf der Schranke `W \| Speicherwirt` eines importierten Moduls | `e/sss d/beispiel_speicherwirt_modul.sss` |
 | [`d/beispiel_leckmeldung.sss`](d/beispiel_leckmeldung.sss) | Leckmeldung im Modus `debug`, `SICHERHEITSMODUS` | `e/sss d/beispiel_leckmeldung.sss` |
 | [`d/beispiel_bedingte_uebersetzung.sss`](d/beispiel_bedingte_uebersetzung.sss) | `#wenn`, `#fehler`, `fremd` je Plattform | `e/sss d/beispiel_bedingte_uebersetzung.sss` |
 | [`d/beispiel_bedingte_generik.sss`](d/beispiel_bedingte_generik.sss) | `#wenn` in Typen, `impl`, `fremd` und Generik | `e/sss d/beispiel_bedingte_generik.sss` |

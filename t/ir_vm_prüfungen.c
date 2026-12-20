@@ -1869,8 +1869,10 @@ ir_vm_prüfer_umgebung_und_mit_umgebung_prüfen(SPF_schöpfer_t* schöpfer, IR_V
         "#umgebung stufe | G32 = 1.\nAusführen || () -> G32 { mit umgebung/stufe/x = 3 { } ergo 0. }\n",
         "#umgebung stufe | G32 = 1.\nAusführen || () -> G32 { mit umgebung. stufe = 3. ergo 0. }\n",
         "Ausführen || () -> G32 { x | G32 = 1. mit x = 3 { } ergo 0. }\n",
+        // Der Vertrag allein genügt nicht: ohne std/speicher.sss gibt es keinen Standard
+        "#lade \"std/kern_import.sss\"\nAusführen || () -> G32 { w | *dyn Speicherwirt = umgebung/speicherwirt. ergo 0. }\n",
     };
-    for (g32 i = 0; i < 4; ++i)
+    for (g32 i = 0; i < 5; ++i)
     {
         QS_e2e_ergebnis_t f = qs_e2e_ausführen(schöpfer, "umgebung_fehler.sss", abgelehnt[i], 0);
         TEST_ANNAHME_GL_G32(0, f.kompilierung_ok, "Unzulaessige Form muss abgelehnt werden");

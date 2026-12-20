@@ -349,6 +349,15 @@ MitKlon || vertrag
     Klone || (*ego) -> Ego.
 }
 
+##* Einheitlicher Allokator-Vertrag mit 4 Primitiven
+Speicherwirt || vertrag
+{
+    Anfordern || (*ego; anzahl | N64; ausrichtung | N64) -> Option[[*]N8].
+    Anpassen  || (*ego; alt | []N8; ausrichtung | N64; neue_größe | N64) -> Bool.
+    Umziehen  || (*ego; alt | []N8; ausrichtung | N64; neue_größe | N64) -> Option[[*]N8].
+    Freigeben || (*ego; speicher | []N8; ausrichtung | N64).
+}
+
 ##* Zustand eines Streuwert-Berechners (64-Bit-FNV/SplitMix-Stil)
 Streuer || schablone
 {

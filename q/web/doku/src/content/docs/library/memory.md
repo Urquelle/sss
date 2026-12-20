@@ -117,7 +117,9 @@ them stops the program, so use `Pufferwirt` or `Arenawirt` there.
 
 ## Reference
 
-`Speicherwirt` is a contract with four methods:
+`Speicherwirt` is a contract with four methods. It is declared in `std/kern.sss` and therefore the
+same contract in every module, so an allocator of your program also fits a bound like
+`W | Speicherwirt` in an imported module:
 
 | Method | Meaning |
 |---|---|

@@ -12,7 +12,7 @@ SSS adopts Zig's minimal VTable allocator interface (`std.mem.Allocator`) combin
 
 ### 1.1 Object-Safe Core Contract (`Speicherwirt`)
 
-All allocators implement the 4 low-level VTable primitives (with explicit alignment):
+All allocators implement the 4 low-level VTable primitives (with explicit alignment). The contract is declared in `std/kern.sss` (`sss-by8.5`), so a bound such as `Wirt | typ | Speicherwirt` means the same contract in every module; `std/speicher.sss` provides the name and the allocators:
 
 ```sss
 Speicherwirt || vertrag

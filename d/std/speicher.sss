@@ -36,7 +36,7 @@ BytesAlsMehrfach || (?T | typ; adresse | [*]N8) -> [*]T #eingebaut.
 ZeigerAlsBytes   || (zeiger | ?T) -> [*]N8 #eingebaut.
 
 ## ---------------------------------------------------------------------------
-## Vertrag & Prüfergebnis
+## Prüfergebnis (der Vertrag `Speicherwirt` steht in std/kern.sss)
 ## ---------------------------------------------------------------------------
 
 ##* Befund eines Prüfwirts nach Abschluss eines Bereichs
@@ -45,15 +45,6 @@ Prüfergebnis || variante(N8)
     InOrdnung.
     Speicherleck.
     DoppelteFreigabe.
-}
-
-##* Einheitlicher Allokator-Vertrag mit 4 Primitiven
-Speicherwirt || vertrag
-{
-    Anfordern || (*ego; anzahl | N64; ausrichtung | N64) -> Option[[*]N8].
-    Anpassen  || (*ego; alt | []N8; ausrichtung | N64; neue_größe | N64) -> Bool.
-    Umziehen  || (*ego; alt | []N8; ausrichtung | N64; neue_größe | N64) -> Option[[*]N8].
-    Freigeben || (*ego; speicher | []N8; ausrichtung | N64).
 }
 
 ## ---------------------------------------------------------------------------
