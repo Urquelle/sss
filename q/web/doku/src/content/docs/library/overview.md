@@ -6,7 +6,8 @@ sidebar:
 ---
 
 The bundled modules live in [`d/std/`](https://github.com/Urquelle/sss/tree/master/d/std). The
-compiler searches them relative to the source file first, then next to the `sss` program. Load a
+compiler takes a `std/…` path from the library next to the `sss` program (a different copy of
+`std/` next to the source file is not used for files the library has). Load a
 module with `#lade "std/name.sss"` (names go into your scope) or import it as a namespace with
 `Name || #import "std/name.sss".` (used as `Name/…`).
 

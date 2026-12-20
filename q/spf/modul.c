@@ -72,6 +72,10 @@ spf_modul_pfad_normalisieren(BIS_speicher_t* speicher, BIS_text_t pfad)
     return bis_text(puffer);
 }
 
+static BIS_text_t modul_pfad_kanonisieren(SPF_schöpfer_t* schöpfer, BIS_text_t pfad);
+static w32 modul_bibliothek_vorziehen(
+    SPF_schöpfer_t* schöpfer, BIS_text_t aufgelöst, BIS_text_t ziel_pfad, BIS_text_t* erg);
+
 BIS_text_t
 spf_modul_pfad_auflösen(
     SPF_schöpfer_t* schöpfer,
@@ -98,11 +102,50 @@ spf_modul_pfad_auflösen(
     }
 
     BIS_text_t norm = bis_text(puffer);
+    BIS_text_t bibliothek = bis_text("");
+    if (modul_bibliothek_vorziehen(schöpfer, norm, ziel_pfad, &bibliothek))
+    {
+        norm = bibliothek;
+    }
     if (schöpfer->intern != NULL)
     {
         return bis_intern_text(speicher, schöpfer->intern, norm);
     }
     return norm;
+}
+
+// »std/…« meint die mitgelieferte Bibliothek. Liegt neben dem Programm eine andere Kopie (d/std unter
+// einem installierten Ersteller oder im WebAssembly-Wirt), fände ein Modul aus d/ die Kopie, eines aus
+// der Bibliothek aber die Bibliothek: dasselbe Modul käme unter zwei Pfaden zweimal herein. Dann gilt
+// die Bibliothek. Ist die gefundene Datei die Bibliothek selbst (Ersteller in e/, Bibliothek in d/std),
+// bleibt der Pfad, wie er ist.
+static w32
+modul_bibliothek_vorziehen(SPF_schöpfer_t* schöpfer, BIS_text_t aufgelöst, BIS_text_t ziel_pfad, BIS_text_t* erg)
+{
+    // Auch in anderer Schreibweise (»./std/../std/zeit.sss«)
+    ziel_pfad = spf_modul_pfad_normalisieren(schöpfer->pspeicher, ziel_pfad);
+    if (ziel_pfad.größe < 4 || memcmp(ziel_pfad.daten, "std", 3) != 0
+        || (ziel_pfad.daten[3] != '/' && ziel_pfad.daten[3] != '\\'))
+    {
+        return false;
+    }
+    BIS_text_t bibliothek = bis_text("");
+    if (!spf_syn_bibliothek_pfad(schöpfer, ziel_pfad, &bibliothek))
+    {
+        return false;
+    }
+    BIS_text_t bib_schlüssel = modul_pfad_kanonisieren(schöpfer, bibliothek);
+    if (bis_text_ist_gleich(bib_schlüssel, modul_pfad_kanonisieren(schöpfer, aufgelöst)))
+    {
+        return false;
+    }
+    // Der Rückgriff auf den Pfad vom Arbeitsverzeichnis aus trifft womöglich die Bibliothek selbst
+    if (bis_text_ist_gleich(bib_schlüssel, modul_pfad_kanonisieren(schöpfer, ziel_pfad)))
+    {
+        return false;
+    }
+    *erg = bibliothek;
+    return true;
 }
 
 w32

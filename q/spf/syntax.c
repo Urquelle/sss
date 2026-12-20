@@ -952,6 +952,35 @@ spf_syn_dateiende(SPF_syntax_t* syntax)
     return erg;
 }
 
+// Wo die mitgelieferte Bibliothek `dateiname` (z. B. »std/ea.sss«) hat, ohne sie zu lesen: neben dem Programm bzw. in ../d
+w32
+spf_syn_bibliothek_pfad(SPF_schöpfer_t* schöpfer, BIS_text_t dateiname, BIS_text_t* pfad)
+{
+    char verzeichnis[4096];
+    if (bis_bs_pfad_ist_absolut(dateiname) || !bis_bs_programm_verzeichnis(verzeichnis, (g64)sizeof(verzeichnis)))
+    {
+        return false;
+    }
+
+    const char* orte[] = { "", "/../d" };
+    for (g32 i = 0; i < 2; ++i)
+    {
+        char voll[8192];
+        int n = snprintf(voll, sizeof(voll), "%s%s/%.*s", verzeichnis, orte[i], (int)dateiname.größe, dateiname.daten);
+        if (n <= 0 || n >= (int)sizeof(voll))
+        {
+            continue;
+        }
+        BIS_text_t kandidat = spf_modul_pfad_normalisieren(schöpfer->pspeicher, bis_text(voll));
+        if (bis_bs_datei_existiert(&schöpfer->bs, kandidat))
+        {
+            *pfad = kandidat;
+            return true;
+        }
+    }
+    return false;
+}
+
 // Mitgelieferte Bibliothek (z. B. »std/ea.sss«): neben dem Programm bzw. in ../d
 w32
 spf_syn_aus_bibliothek_einlesen(SPF_schöpfer_t* schöpfer, BIS_text_t dateiname, BIS_datei_t* datei, BIS_text_t* pfad)

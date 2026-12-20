@@ -29,7 +29,6 @@ const ohneWasm = {
     fremd_variadisch: fremd,
     fremd_vm: fremd,
     fremd_zeiger: fremd,
-    lade_einmal: fremd, // std/datei.sss ruft das Betriebssystem
     leckmeldung: /Fremder Code ist hier nicht erlaubt/,
     parallel: fäden,
     pool: fäden,

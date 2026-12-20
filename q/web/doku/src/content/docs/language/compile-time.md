@@ -94,8 +94,10 @@ Ausführen || () -> G32
 M || #import »mathe.sss«.
 ```
 
-The bundled standard library is searched relative to the source file first, then next to the
-`sss` program.
+A path that starts with `std/` names the bundled standard library next to the `sss` program. If
+the library has the file, it is used even when another copy of `std/` lies next to the source
+file, so each module is loaded only once; otherwise the path is searched relative to the source
+file first.
 
 ### Module parameters
 
