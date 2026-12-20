@@ -351,7 +351,8 @@ ReglerSeite || (ui | *Wieland; g | *Galerie)
 EinstellungenSeite || (ui | *Wieland; g | *Galerie)
 {
     modi | [2]Text = { »Hell«; »Dunkel« }.
-    wenn ui/Segmentauswahl(»Darstellung##modus«; modi; &g/modus)
+    symbole | [2]SymbolArt = { SymbolArt/Sonne; SymbolArt/Mond }.
+    wenn ui/Segmentauswahl(»Darstellung##modus«; modi; &g/modus; { /symbole = symbole })
     {
         wenn g/modus == 1 { ui/palette/SetzeModus(/Dunkel). } sonst { ui/palette/SetzeModus(/Hell). }
     }

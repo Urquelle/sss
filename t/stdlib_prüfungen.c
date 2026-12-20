@@ -437,6 +437,14 @@ stdlib_prüfer_wieland_komponenten_prüfen(SPF_schöpfer_t* schöpfer, Stdlib_Pr
 }
 
 Prüfung_Ergebnis
+stdlib_prüfer_wieland_segmente_prüfen(SPF_schöpfer_t* schöpfer, Stdlib_Prüfer* prüfer)
+{
+    (void)schöpfer;
+    (void)prüfer;
+    return qs_stdlib_programm_prüfen("t/stdlib/wieland_segmente.sss");
+}
+
+Prüfung_Ergebnis
 stdlib_prüfer_wieland_eingaben_prüfen(SPF_schöpfer_t* schöpfer, Stdlib_Prüfer* prüfer)
 {
     (void)schöpfer;
@@ -760,6 +768,7 @@ stdlib_prüfer_alle_prüfungen_ausführen(SPF_schöpfer_t* schöpfer, Stdlib_Pr�
     stdlib_prüfer_prüfung_ausführen(schöpfer, prüfer, bis_text("std/wieland: Kern, Zustand, Eingabe, Anordnung und Palette"), stdlib_prüfer_wieland_prüfen, ausgabe);
     stdlib_prüfer_prüfung_ausführen(schöpfer, prüfer, bis_text("std/wieland: Zeichenliste, SDF-Shader (Software und D3D12), Text und Symbole"), stdlib_prüfer_wieland_zeichnen_prüfen, ausgabe);
     stdlib_prüfer_prüfung_ausführen(schöpfer, prüfer, bis_text("std/wieland: Basis-Komponenten, Steuerelemente, Textfeld und Überlagerungen"), stdlib_prüfer_wieland_komponenten_prüfen, ausgabe);
+    stdlib_prüfer_prüfung_ausführen(schöpfer, prüfer, bis_text("std/wieland: Segmentauswahl mit Hervorhebung und Symbolen"), stdlib_prüfer_wieland_segmente_prüfen, ausgabe);
     stdlib_prüfer_prüfung_ausführen(schöpfer, prüfer, bis_text("std/wieland: Erweiterte Eingaben (Textbereich, Zahlen- und Währungsfeld, Schlagwörter, Einmalcode, Kombifeld, Mehrfachauswahl)"), stdlib_prüfer_wieland_eingaben_prüfen, ausgabe);
     stdlib_prüfer_prüfung_ausführen(schöpfer, prüfer, bis_text("std/wieland: Kalenderrechnung, Datums- und Zeitraumwähler"), stdlib_prüfer_wieland_datum_prüfen, ausgabe);
     stdlib_prüfer_prüfung_ausführen(schöpfer, prüfer, bis_text("std/wieland: Monate und Jahre im Kalender der Wähler"), stdlib_prüfer_wieland_kalenderebenen_prüfen, ausgabe);

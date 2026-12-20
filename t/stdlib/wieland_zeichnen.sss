@@ -582,6 +582,17 @@ TextZeichnenPrüfen || ()
     annahme(b/zeichner/liste/ecken[0]/x > anfang/x + 3,0).
     annahme(b/zeichner/liste/ecken[0]/x < b/zeichner/liste/ecken[0]/x + 40,0).
 
+    ## `TextMittig`: Ziffern sitzen senkrecht auf der Mitte der Fläche, auch wenn sie niedriger ist als die Zeile (sss-nlc.32)
+    für h | 0..3
+    {
+        höhe | D32 = 10,0 + D32(h) * 11,0.
+        b/zeichner/Beginne(D32(BREITE); D32(HÖHE); 1,0).
+        b/zeichner/TextMittig(&satz; »18«; { /x = 4; /y = 4; /breite = 56; /höhe = höhe }; &stil; Schwarz()).
+        ziffern | *Zeichenliste = &b/zeichner/liste.
+        annahme(ziffern/ecken/länge == 8).
+        annahme(Nahe((ziffern/ecken[0]/y + ziffern/ecken[2]/y) * 0,5; 4,0 + höhe * 0,5; 1,01)).
+    }
+
     ## Ein Schnittbereich schneidet Text ab
     b/zeichner/Beginne(D32(BREITE); D32(HÖHE); 1,0).
     mit b/zeichner/Beschneide({ /x = 0; /y = 40; /breite = 64; /höhe = 8 })

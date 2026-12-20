@@ -1,0 +1,148 @@
+## Prüfprogramm (t/stdlib_prüfungen.c): std/wieland, Segmentauswahl (sss-nlc.28, sss-nlc.30)
+## Lage und Farbe der Hervorhebung, Symbole je Möglichkeit; alles ohne Fenster.
+
+#lade "std/wieland.sss"
+#lade "std/grafik/software.sss"
+
+BREITE || 480,0.
+HÖHE || 120,0.
+
+Nahe || (a | D32; b | D32; eps | D32) -> Bool
+{
+    ergo Abs(a - b) <= eps.
+}
+
+##* Das Rechteck der Kennung im vorigen Einzelbild (leer, wenn es keins gibt)
+Fläche || (ui | *Wieland; id | Kennung) -> Rechteck
+{
+    weiche ui/Vorbild(id)
+    {
+        /Etwas(r) => { ergo r. }
+        /Nichts => { ergo {}. }
+    }
+    unerreichbar.
+}
+
+##* Ein Linksklick in der Mitte der Fläche
+KlickAuf || (ui | *Wieland; r | Rechteck)
+{
+    x | D32 = r/x + r/breite * 0,5.
+    y | D32 = r/y + r/höhe * 0,5.
+    ui/MausTaste(/Links; wahr; x; y).
+    ui/MausTaste(/Links; unwahr; x; y).
+}
+
+SegmentBild || (ui | *Wieland; wahl | *G32)
+{
+    optionen | [3]Text = { »Tag«; »Woche«; »Monat« }.
+    mit ui/Einzelbild(BREITE; HÖHE; 1,0; 0,016)
+    {
+        mit ui/Spalte({ /quer = /Anfang; /innenabstand = 8,0 }) { ui/Segmentauswahl(»Zeitraum«; optionen; wahl). }
+    }
+}
+
+##* Die Hervorhebung einer Segmentauswahl deckt die gewählte Möglichkeit genau und hebt sich von der Bahn ab, in beiden
+##* Modi als die hellere Fläche (sss-nlc.28)
+SegmentHervorhebungPrüfen || (ui | *Wieland)
+{
+    vorher | Bool = ui/palette/reduzierte_bewegung.
+    ui/palette/SetzeReduzierteBewegung(wahr).
+    für m | 0..2
+    {
+        wenn m == 1 { ui/palette/SetzeModus(/Dunkel). }
+        wahl | G32 = 1.
+        SegmentBild(ui; &wahl).
+        SegmentBild(ui; &wahl).
+        r | Rechteck = Fläche(ui; ui/KennungAus(ui/Kennung(»Zeitraum«); »Woche«)).
+        soll | Farbe = ui/palette/Farbe(/SteuerWahl).
+        liste | *Zeichenliste = ui/Zeichenliste().
+        gefunden | Bool = unwahr.
+        für i | 0..liste/ecken/länge
+        {
+            e | *ZeichenEcke = &liste/ecken[N64(i)].
+            wenn e/modus == MODUS_RUNDRECHTECK ∧ e/farbe == soll ∧ Nahe(e/hb; r/breite * 0,5; 0,01)
+            {
+                ## (lx, ly) ist der Abstand der Ecke von der Mitte der Form
+                annahme(Nahe(e/x - e/lx; r/x + r/breite * 0,5; 0,01)).
+                annahme(Nahe(e/y - e/ly; r/y + r/höhe * 0,5; 0,01) ∧ Nahe(e/hh; r/höhe * 0,5; 0,01)).
+                gefunden = wahr.
+            }
+        }
+        annahme(gefunden).
+        ## die Bahn ist durchscheinend: über der Fläche gemischt vergleichen
+        bahn | Farbe = FarbeMischen(ui/palette/Farbe(/Fläche); ui/palette/Farbe(/Vordergrund); 0,08).
+        annahme(Leuchtdichte(soll) > Leuchtdichte(bahn)).
+        kontrast | D32 = Kontrast(soll; bahn).
+        annahme(kontrast >= 1,15).
+    }
+    ui/palette/SetzeModus(/Hell).
+    ui/palette/SetzeReduzierteBewegung(vorher).
+}
+
+##* Wie viele Glyphen (auch Symbole) der Schrift im Rechteck liegen
+Glyphen || (ui | *Wieland; r | Rechteck) -> N64
+{
+    erg | N64 = 0.
+    liste | *Zeichenliste = ui/Zeichenliste().
+    i | N64 = 0.
+    solange i + 3 < liste/ecken/länge
+    {
+        e | *ZeichenEcke = &liste/ecken[i].
+        wenn e/modus == MODUS_TEXT ∧ r/Enthält(e/x; e/y) { erg += 1. }
+        i += 4.
+    }
+    ergo erg.
+}
+
+SymbolBild || (ui | *Wieland; wahl | *G32; deaktiviert | Bool)
+{
+    optionen | [3]Text = { »Hell«; »##dunkel«; »Auto« }.
+    symbole | [2]SymbolArt = { SymbolArt/Sonne; SymbolArt/Mond }.
+    mit ui/Einzelbild(BREITE; HÖHE; 1,0; 0,016)
+    {
+        mit ui/Spalte({ /quer = /Anfang; /innenabstand = 8,0 })
+        {
+            ui/Segmentauswahl(»Modus«; optionen; wahl; { /symbole = symbole; /deaktiviert = deaktiviert }).
+        }
+    }
+}
+
+SymbolePrüfen || (ui | *Wieland)
+{
+    wahl | G32 = 0.
+    SymbolBild(ui; &wahl; unwahr).
+    SymbolBild(ui; &wahl; unwahr).
+    basis | Kennung = ui/Kennung(»Modus«).
+    hell | Rechteck = Fläche(ui; ui/KennungAus(basis; »Hell«)).
+    dunkel | Rechteck = Fläche(ui; ui/KennungAus(basis; »##dunkel«)).
+    auto | Rechteck = Fläche(ui; ui/KennungAus(basis; »Auto«)).
+    ## Symbol und Text, nur Symbol (quadratisch), nur Text
+    annahme(Glyphen(ui; hell) == 5 ∧ Glyphen(ui; dunkel) == 1 ∧ Glyphen(ui; auto) == 4).
+    annahme(Nahe(dunkel/breite; dunkel/höhe; 0,01)).
+    KlickAuf(ui; dunkel).
+    SymbolBild(ui; &wahl; unwahr).
+    annahme(wahl == 1).
+    ## Deaktiviert ändert ein Klick nichts
+    KlickAuf(ui; hell).
+    SymbolBild(ui; &wahl; wahr).
+    annahme(wahl == 1).
+}
+
+Ausführen || () -> G32
+{
+    einheit | Softwaregrafikeinheit = Softwaregrafikeinheit/Neu().
+    final einheit/Freigeben().
+    satz; f |= Schriftsatz/Neu(&einheit).
+    annahme(f == /KeinFehler).
+    final satz/Freigeben().
+    satz/seitengröße = 64.
+    ui; g |= Wieland/Neu().
+    annahme(g == /KeinFehler).
+    final ui/Freigeben().
+    ui/SetzeSchriften(&satz).
+
+    SegmentHervorhebungPrüfen(&ui).
+    SymbolePrüfen(&ui).
+    #ausgabe 1618
+    ergo 0.
+}

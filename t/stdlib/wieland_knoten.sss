@@ -80,7 +80,7 @@ BaueGraph || (ui | *Wieland; g | *Graph)
             {
                 k | *KnotenDaten = &g/knoten[i].
                 wenn ¬k/aktiv { weiter. }
-                mit kn |= ke/Knoten(k/id; &k/x; &k/y; k/titel; { /breite = 150,0 })
+                mit kn |= ke/Knoten(k/id; &k/x; &k/y; k/titel; { /breite = 150,0; /farbe = /Reihe2 })
                 {
                     wenn k/pin_ein > 0
                     {
@@ -222,6 +222,37 @@ LeitungFolgtPrüfen || (ui | *Wieland)
     BaueLeitung(ui; &ansicht; 40,0; unwahr).
 }
 
+## Die Pins sitzen mit der Mitte auf der Kante ihres Knotens, der Kopf malt innerhalb des Rahmens und ist nur oben rund:
+## so umschließt der Auswahlrahmen den ganzen Knoten (sss-nlc.31)
+KnotenFormPrüfen || (ui | *Wieland; basis | Kennung; gewählt | Bool)
+{
+    k1, k2, p11, p20 | Rechteck = {}.
+    weiche ui/Vorbild(KennungNr(ui/KennungAus(basis; »knoten«); 1)) { /Etwas(r) => { k1 = r. } /Nichts => { annahme(unwahr). } }
+    weiche ui/Vorbild(KennungNr(ui/KennungAus(basis; »knoten«); 2)) { /Etwas(r) => { k2 = r. } /Nichts => { annahme(unwahr). } }
+    weiche ui/Vorbild(KennungNr(ui/KennungAus(basis; »pin«); 11)) { /Etwas(r) => { p11 = r. } /Nichts => { annahme(unwahr). } }
+    weiche ui/Vorbild(KennungNr(ui/KennungAus(basis; »pin«); 20)) { /Etwas(r) => { p20 = r. } /Nichts => { annahme(unwahr). } }
+    annahme(Abs(p11/x + p11/breite * 0,5 - (k1/x + k1/breite)) < 0,01).
+    annahme(Abs(p20/x + p20/breite * 0,5 - k2/x) < 0,01).
+
+    rand | D32 = 1,0.
+    wenn gewählt { rand = 2,0. }
+    kopf | Farbe = FarbeMischen(ui/palette/Farbe(/Fläche); ui/palette/Farbe(/Reihe2); 0,24).
+    liste | *Zeichenliste = ui/Zeichenliste().
+    gefunden | Bool = unwahr.
+    für i | 0..liste/ecken/länge
+    {
+        e | *ZeichenEcke = &liste/ecken[N64(i)].
+        wenn e/modus == MODUS_RUNDRECHTECK ∧ e/farbe == kopf ∧ Abs(e/x - e/lx - (k1/x + k1/breite * 0,5)) < 0,01
+        {
+            annahme(Abs(e/hb - (k1/breite * 0,5 - rand)) < 0,01).
+            annahme(Abs(e/y - e/ly - e/hh - (k1/y + rand)) < 0,01).
+            annahme(Abs(e/r_ol - (KNOTEN_RADIUS - rand)) < 0,01 ∧ e/r_ul == 0,0).
+            gefunden = wahr.
+        }
+    }
+    annahme(gefunden).
+}
+
 KnoteneditorPrüfen || ()
 {
     einheit | Softwaregrafikeinheit = Softwaregrafikeinheit/Neu().
@@ -248,6 +279,8 @@ KnoteneditorPrüfen || ()
     BaueGraph(&ui; &g).
 
     basis | Kennung = ui/Kennung(»material«).
+
+    KnotenFormPrüfen(&ui; basis; unwahr).
 
     ## 1. Leitung von Ausgangs-Pin 11 (Typ 1) zu kompatiblem Eingangs-Pin 20 (Typ 1) ziehen
     p11_r | Rechteck = {}.
@@ -306,6 +339,7 @@ KnoteneditorPrüfen || ()
     BaueGraph(&ui; &g).
     annahme(Abs(g/knoten[0]/x - (alt_x + 30,0)) < 1,0).
     annahme(Abs(g/knoten[0]/y - (alt_y + 20,0)) < 1,0).
+    KnotenFormPrüfen(&ui; basis; wahr).
 
     ## 3. Zoomen mit Mausrad und Schwenken mit mittlerer Maustaste
     ui/MausBewegt(200,0; 200,0).

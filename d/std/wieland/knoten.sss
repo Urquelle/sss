@@ -28,6 +28,10 @@ KNOTEN_MAX          || 64.
 KNOTEN_PIN_MAX      || 256.
 KNOTEN_VERB_MAX     || 256.
 KNOTEN_EREIGNIS_MAX || 64.
+KNOTEN_RADIUS || 10,0.
+## Abstand von Beschriftungen und Inhalt zur Kante des Knotens; die Pins (Durchmesser `KNOTEN_PIN_D`) sitzen auf ihr
+KNOTEN_EINZUG || 14,0.
+KNOTEN_PIN_D  || 10,0.
 
 ##* Kamera eines Knoten-Editors (vom Programm gehalten); `zoom <= 0` bedeutet 1,0
 KnotenAnsicht || schablone
@@ -261,12 +265,14 @@ impl Maler für KnotenHintergrundMaler
     Male || (*ego; z | *Zeichner; r | Rechteck)
     {
         t | *Farbtafel = ego/tafel.
+        radius | D32 = 0,0.
         wenn ¬ego/schlicht
         {
+            radius = 12,0.
             rand | Farbe = t/Farbe(/Rahmen).
             rb | D32 = 1,0.
             wenn ego/fokussiert { rand = t/Farbe(/Fokusring). rb = 2,0. }
-            z/RundRechteck(r; 12,0; t/Farbe(/Hintergrund); rb; rand).
+            z/RundRechteck(r; radius; t/Farbe(/Hintergrund); rb; rand).
         }
 
         mit z/Beschneide(r)
@@ -284,7 +290,8 @@ impl Maler für KnotenHintergrundMaler
                     cx | G32 = 0.
                     solange gx <= r/x + r/breite ∧ cx < 120
                     {
-                        z/Linie(gx; r/y; gx; r/y + r/höhe; 1,0; gf; unwahr).
+                        rund | D32 = EckenEinzug(gx; r/x; r/x + r/breite; radius).
+                        z/Linie(gx; r/y + rund; gx; r/y + r/höhe - rund; 1,0; gf; unwahr).
                         gx += schritt.
                         cx += 1.
                     }
@@ -292,7 +299,8 @@ impl Maler für KnotenHintergrundMaler
                     cy | G32 = 0.
                     solange gy <= r/y + r/höhe ∧ cy < 120
                     {
-                        z/Linie(r/x; gy; r/x + r/breite; gy; 1,0; gf; unwahr).
+                        rund | D32 = EckenEinzug(gy; r/y; r/y + r/höhe; radius).
+                        z/Linie(r/x + rund; gy; r/x + r/breite - rund; gy; 1,0; gf; unwahr).
                         gy += schritt.
                         cy += 1.
                     }
@@ -429,6 +437,27 @@ impl Maler für KnotenVordergrundMaler
 ## Rahmen für Knoten-Inhalt, einzelnen Knoten und Knoten-Editor
 ## ---------------------------------------------------------------------------
 
+## Der Knotenkopf: malt innerhalb des Rahmens und mit dessen oberen Rundungen, so umschließt der Rahmen (auch der der
+## Auswahl) den ganzen Knoten; darunter eine Trennlinie
+KnotenKopfMaler || schablone
+{
+    füllung, linie | Farbe.
+    ## Rahmenbreite und Radius des Knotens
+    rand, radius | D32.
+}
+
+impl Maler für KnotenKopfMaler
+{
+    Male || (*ego; z | *Zeichner; r | Rechteck)
+    {
+        innen | D32 = Größte(ego/radius - ego/rand; 0,0).
+        b | D32 = Größte(r/breite - 2,0 * ego/rand; 0,0).
+        z/RundRechteckEcken({ /x = r/x + ego/rand; /y = r/y + ego/rand; /breite = b; /höhe = r/höhe - ego/rand };
+                            innen; innen; 0,0; 0,0; ego/füllung).
+        z/Rechteck({ /x = r/x + ego/rand; /y = r/y + r/höhe - 1,0; /breite = b; /höhe = 1,0 }; ego/linie).
+    }
+}
+
 ##* Eingebetteter Wieland-Inhalt innerhalb eines Knotens (`mit kn/Inhalt() { ... }`)
 KnotenInhaltRahmen || schablone
 {
@@ -495,30 +524,28 @@ impl KnotenRahmen
             }
         }
 
+        ## Die Mitte des Pins liegt auf der Kante des Knotens: ein negativer Außenabstand schiebt ihn über den Einzug
+        ## hinaus, der Abstand dahinter lässt die Beschriftung am Einzug beginnen
+        hinaus | D32 = 0,0 - KNOTEN_EINZUG - KNOTEN_PIN_D * 0,5.
+        punkt | Kastenstil = {
+            /kennung = pid; /interaktiv = wahr;
+            /breite = /Punkt(KNOTEN_PIN_D); /höhe = /Punkt(KNOTEN_PIN_D);
+            /dekor = { /füllung = füll; /rand_farbe = farbe; /rand_breite = 2,0; /radius = KNOTEN_PIN_D * 0,5 }
+        }.
+        wenn ist_ausgang { punkt/außen/ende = hinaus. }
+        sonst { punkt/außen/anfang = hinaus. }
         stelle | N32 = 0.
-        mit ui/Zeile({ /breite = /Füllen; /abstand = 6,0; /quer = /Mitte })
+        mit ui/Zeile({ /breite = /Füllen; /abstand = KNOTEN_EINZUG - KNOTEN_PIN_D * 0,5; /quer = /Mitte })
         {
             wenn ¬ist_ausgang
             {
-                stelle = ui/Blatt({
-                    /kennung = pid;
-                    /interaktiv = wahr;
-                    /breite = /Punkt(10,0);
-                    /höhe = /Punkt(10,0);
-                    /dekor = { /füllung = füll; /rand_farbe = farbe; /rand_breite = 2,0; /radius = 5,0 }
-                }).
+                stelle = ui/Blatt(punkt).
                 ui/Textblatt(beschriftung; { /rolle = /Fließtext; /größe = 12,0; /ellipsis = wahr }; ui/palette/Farbe(/Vordergrund); { /breite = /Füllen }).
             }
             sonst
             {
                 ui/Textblatt(beschriftung; { /rolle = /Fließtext; /größe = 12,0; /ausrichtung = /Rechts; /ellipsis = wahr }; ui/palette/Farbe(/Vordergrund); { /breite = /Füllen }).
-                stelle = ui/Blatt({
-                    /kennung = pid;
-                    /interaktiv = wahr;
-                    /breite = /Punkt(10,0);
-                    /höhe = /Punkt(10,0);
-                    /dekor = { /füllung = füll; /rand_farbe = farbe; /rand_breite = 2,0; /radius = 5,0 }
-                }).
+                stelle = ui/Blatt(punkt).
             }
         }
         wenn z/pins_jetzt_n < KNOTEN_PIN_MAX
@@ -641,7 +668,7 @@ impl KnoteneditorRahmen
             rb = 2,0.
             wenn z/zieh_modus == 1 { erh = /Schwebend. }
         }
-        kopf_f | Farbe = ui/palette/Farbe(/FlächeGedämpft).
+        kopf_f | Farbe = Farbe/TRANSPARENT.
         wenn stil/farbe != /Standard
         {
             kopf_f = FarbeMischen(ui/palette/Farbe(/Fläche); ui/palette/Farbe(FarbtonToken(stil/farbe)); 0,24).
@@ -654,25 +681,30 @@ impl KnoteneditorRahmen
             /kennung = kid;
             /interaktiv = wahr;
             /fokussierbar = wahr;
-            /beschneiden = wahr;
-            /dekor = { /füllung = ui/palette/Farbe(/Fläche); /rand_farbe = rand; /rand_breite = rb; /radius = 10,0; /erhebung = erh }
+            /dekor = { /füllung = ui/palette/Farbe(/Fläche); /rand_farbe = rand; /rand_breite = rb; /radius = KNOTEN_RADIUS; /erhebung = erh }
         }).
 
         ## Knotenkopf
+        km | *KnotenKopfMaler = Bilddaten(ui; KnotenKopfMaler; {
+            /füllung = kopf_f; /linie = ui/palette/Farbe(/Rahmen); /rand = rb; /radius = KNOTEN_RADIUS
+        }).
+        kdyn | *dyn Maler = km.
         mit ui/Zeile({
             /breite = /Füllen;
-            /innen = { /anfang = 10,0; /ende = 10,0; /oben = 6,0; /unten = 6,0 };
-            /dekor = { /füllung = kopf_f }
+            /maler = /Etwas(kdyn)
         })
         {
-            ui/Textblatt(titel; { /rolle = /Mittel; /größe = 12,0; /ellipsis = wahr }; ui/palette/Farbe(/Vordergrund); { /breite = /Füllen }).
+            ## Der Abstand liegt am Titel: ein Maler bekommt nur die Fläche innerhalb des Innenabstands
+            ui/Textblatt(titel; { /rolle = /Mittel; /größe = 12,0; /ellipsis = wahr }; ui/palette/Farbe(/Vordergrund); {
+                /breite = /Füllen; /außen = { /anfang = 12,0; /ende = 12,0; /oben = 8,0; /unten = 8,0 }
+            }).
         }
 
         ## Knotenkörper
         ui/anordnung/Öffne({
             /art = /Spalte;
             /breite = /Füllen;
-            /innenabstand = 8,0;
+            /innen = { /anfang = KNOTEN_EINZUG; /ende = KNOTEN_EINZUG; /oben = 8,0; /unten = 8,0 };
             /abstand = 6,0
         }).
         ui/SchiebeKennung(TextFormat(ui; »kn_{}«; knoten_id)).

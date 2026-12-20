@@ -322,53 +322,6 @@ SchalterfarbenPrüfen || (ui | *Wieland)
     ui/palette/SetzeReduzierteBewegung(vorher).
 }
 
-SegmentBild || (ui | *Wieland; wahl | *G32)
-{
-    optionen | [3]Text = { »Tag«; »Woche«; »Monat« }.
-    mit ui/Einzelbild(BREITE; HÖHE; 1,0; 0,016)
-    {
-        mit ui/Spalte({ /quer = /Anfang; /innenabstand = 8,0 }) { ui/Segmentauswahl(»Zeitraum«; optionen; wahl). }
-    }
-}
-
-##* Die Hervorhebung einer Segmentauswahl deckt die gewählte Möglichkeit genau und hebt sich von der Bahn ab, in beiden
-##* Modi als die hellere Fläche (sss-nlc.28)
-SegmentHervorhebungPrüfen || (ui | *Wieland)
-{
-    vorher | Bool = ui/palette/reduzierte_bewegung.
-    ui/palette/SetzeReduzierteBewegung(wahr).
-    für m | 0..2
-    {
-        wenn m == 1 { ui/palette/SetzeModus(/Dunkel). }
-        wahl | G32 = 1.
-        SegmentBild(ui; &wahl).
-        SegmentBild(ui; &wahl).
-        r | Rechteck = Fläche(ui; ui/KennungAus(ui/Kennung(»Zeitraum«); »Woche«)).
-        soll | Farbe = ui/palette/Farbe(/SteuerWahl).
-        liste | *Zeichenliste = ui/Zeichenliste().
-        gefunden | Bool = unwahr.
-        für i | 0..liste/ecken/länge
-        {
-            e | *ZeichenEcke = &liste/ecken[N64(i)].
-            wenn e/modus == MODUS_RUNDRECHTECK ∧ e/farbe == soll ∧ Nahe(e/hb; r/breite * 0,5; 0,01)
-            {
-                ## (lx, ly) ist der Abstand der Ecke von der Mitte der Form
-                annahme(Nahe(e/x - e/lx; r/x + r/breite * 0,5; 0,01)).
-                annahme(Nahe(e/y - e/ly; r/y + r/höhe * 0,5; 0,01) ∧ Nahe(e/hh; r/höhe * 0,5; 0,01)).
-                gefunden = wahr.
-            }
-        }
-        annahme(gefunden).
-        ## die Bahn ist durchscheinend: über der Fläche gemischt vergleichen
-        bahn | Farbe = FarbeMischen(ui/palette/Farbe(/Fläche); ui/palette/Farbe(/Vordergrund); 0,08).
-        annahme(Leuchtdichte(soll) > Leuchtdichte(bahn)).
-        kontrast | D32 = Kontrast(soll; bahn).
-        annahme(kontrast >= 1,15).
-    }
-    ui/palette/SetzeModus(/Hell).
-    ui/palette/SetzeReduzierteBewegung(vorher).
-}
-
 ## ---------------------------------------------------------------------------
 ## Textfeld
 ## ---------------------------------------------------------------------------
@@ -801,7 +754,6 @@ Ausführen || () -> G32
     KnöpfePrüfen(&ui).
     SteuerungPrüfen(&ui).
     SchalterfarbenPrüfen(&ui).
-    SegmentHervorhebungPrüfen(&ui).
     TextfeldPrüfen(&ui).
     AuswahlPrüfen(&ui).
     DialogPrüfen(&ui).

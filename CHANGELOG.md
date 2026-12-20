@@ -9,10 +9,16 @@ Das Format orientiert sich an [Keep a Changelog](https://keepachangelog.com/de/1
 ### Hinzugefügt
 - **Standardmodul `std/datum.sss` (`sss-9jn`):** `Datum` und `Uhrzeit` samt Kalenderrechnung, bisher Teil von `std/wieland/wähler.sss`. Vergleichen mit `==`, `<` …; Tage, Monate und Jahre addieren und subtrahieren mit `d + { /monate = 1; /tage = -3 }` (`Kalenderspanne`); vergangene Zeit ab jedem Tag mit `d/VergangenSeit(früher; /Tage)` (`/Monate`, `/Jahre`) oder zerlegt mit `d/VergangenSeit(früher)`; Ausgabe mit `»{}«`; `Datum/AusUnixSekunden`, `Uhrzeit/AusUnixSekunden`. Beispiel `d/beispiel_datum.sss`, Prüfung `t/stdlib/datum.sss`.
 
+- **Wieland-Segmentauswahl: Symbole je Möglichkeit (`sss-nlc.30`, `d/std/wieland/steuerung.sss`):** `ui/Segmentauswahl(»…«; optionen; &wert; { /symbole = symbole })` mit `symbole | [2]SymbolArt = { SymbolArt/Sonne; SymbolArt/Mond }`. Eine Möglichkeit ohne sichtbaren Text (»##hell«) zeigt nur ihr Symbol und ist quadratisch. Prüfung `t/stdlib/wieland_segmente.sss`.
+- **`Zeichner/TextMittig` (`sss-nlc.32`, `d/std/wieland/text.sss`):** wie `Text`, aber senkrecht mittig in der Fläche, für Beschriftungen in Zeilen, Balken und Hervorhebungen.
+
 ### Geändert
+- **Wieland-Segmentauswahl (nicht abwärtskompatibel):** Der letzte Parameter ist statt `deaktiviert | Bool` die Schablone `SegmentStil`: `{ /deaktiviert = wahr }`.
 - **Wieland nutzt `std/datum.sss` (`sss-9jn`, nicht abwärtskompatibel):** Die freien Routinen entfallen. `DatumGültig(d)` → `d/Gültig()`, `DatumGleich(a; b)` → `a == b`, `TageSeit1970(d)` → `d/VergangenSeit(Datum/UNIX_EPOCHE; /Tage)`, `DatumVonTagen(n)` → `Datum/UNIX_EPOCHE + { /tage = n }`, `DatumVonUnixSekunden(s)` → `Datum/AusUnixSekunden(s)`, `DatumPlusMonate(d; n)` → `d + { /monate = n }`, `Wochentag(d)` → `d/Wochentag()`, `DatumText(ui; d)` und `UhrzeitText(ui; u)` → `TextFormat(ui; »{}«; d)`.
 
 ### Behoben
+- **Wieland-Knoteneditor (`sss-nlc.31`, `d/std/wieland/knoten.sss`):** Der Kopf malte eckig über Rundung und Rahmen des Knotens, der Auswahlrahmen umschloss sichtbar nur den unteren Teil. Jetzt malt er innerhalb des Rahmens mit dessen Rundung; ohne eigene Farbe hat er wie in CUI die Fläche des Knotens und eine Trennlinie. Die Andockpunkte sitzen auf der Kante des Knotens statt darin, Beschriftungen und Inhalt beginnen 14 Punkte weiter innen. Die Rasterlinien enden an den runden Ecken. Prüfung in `t/stdlib/wieland_knoten.sss`.
+- **Wieland-Wochenkalender, Gantt, Zeitleiste und Dockbereich (`sss-nlc.32`):** Die hervorgehobene Tageszahl, Aufgaben- und Spurnamen, Balken- und Cliptitel sitzen senkrecht mittig statt zu hoch. Kopfband, Wochenenden und Zeilenlinien von Gantt und Zeitleiste ragen nicht mehr über die runden Ecken und den Rahmen. Prüfung in `t/stdlib/wieland_zeichnen.sss`.
 - **Operatoren mit `{ … }` oder einem fremden Typ rechts (`sss-aml`, `q/spf/semantik.c`, `semantik_überladung.c`):** `p == { /a = 1 }` legte das Literal ohne den Typ von `p` an (G32-Felder in Schreibreihenfolge, fehlende Felder uninitialisiert) und verglich still falsch; betroffen waren auch `<`, `+` und die anderen Operatoren. Das Literal hat jetzt den linken Typ bzw. den des einzigen `…Mit[R]`, Kurzformen wie `/Name` darin gehen auch. `a == b` mit zwei verschiedenen Schablonen wurde übersetzt und las den falschen Typ; jetzt E0016.
 
 ## [0.45.0] - 2026-12-18

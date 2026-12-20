@@ -186,7 +186,7 @@ focus, `Eingabe` and `Leertaste` trigger, the focus ring shows after keyboard us
 | Layout | `Kasten`, `Spalte`, `Zeile`, `Stapel`, `Raster`, `Blätterbereich`, `Teiler`, `Karte`, `Trennlinie`, `Abstand`, `Dehner` |
 | Display | `Text`, `TextFormat`, `Überschrift` (levels 1 to 4), `Nebentext`, `Symbol`, `Abzeichen`, `Bildansicht`, `Fortschrittsbalken`, `Ladekreis`, `Hinweiskasten`, `Leerzustand` |
 | Actions | `Knopf` (`Primär`, `Sekundär`, `Geist`, `Gefahr`; three sizes; optional icon; disabled), `Symbolknopf`, `Umschaltknopf`, `Link` |
-| Controls | `Kontrollkästchen`, `Schalter`, `Auswahlpunkt`, `Schieberegler`, `Segmentauswahl` |
+| Controls | `Kontrollkästchen`, `Schalter`, `Auswahlpunkt`, `Schieberegler`, `Segmentauswahl` (an icon per option with `{ /symbole = symbole }`, where `symbole \| [2]SymbolArt = { SymbolArt/Sonne; SymbolArt/Mond }`) |
 | Input and overlays | `Textfeld`, `Auswahlfeld`, `Kurzinfo`, `Dialog`, `Meldung`, `Register` |
 
 ```sss fragment
@@ -413,7 +413,7 @@ ui/DockLaden(»main«; saved/AlsText()).
 | `Gantt` | Task list and horizontally scrollable timeline | Month/day bands, shaded weekends, Today line, `GanttZustand` (`/Auto`, `/Geplant`, `/Aktiv`, `/Fertig`), progress fill, milestones and dependency arrows (`abhängig_von`); drag bar or edges to reschedule/resize |
 | `Kurveneditor`, `KurveAuswerten` | Keyframe easing & response curve editor | `Kurvenart`: `/Weich` (monotone cubic, no overshoot), `/Frei` (Bézier tangent handles), `/Linear`, `/Stufe`. Drag keys/handles, double-click to insert, `Entfernen` to delete (keeps ≥ 2); `KurveAuswerten` evaluates the exact same curve at runtime |
 | `Zeitleiste` | Dope sheet for keyframes and clips | Shares `Kurvenschlüssel` directly with `Kurveneditor` (`aktuelle_spur`/`aktueller_schlüssel`). Track groups, hide/lock toggles, zoomable ruler (`/Bilder`, `/Sekunden`, `/Zeitcode`), playhead, in/out range, box/multi-select keys, draggable/trimmable clips |
-| `Knoteneditor` | Zoomable node graph canvas | Pan (`Mitte` or `Leertaste`+drag), zoom around pointer (`+`/`-`/`0`/`F`), typed pins with series colors, cubic Bézier wires (snap, replace input, detach), embedded Wieland widgets via `kn/Inhalt()`, marquee selection, delete with attached wires, minimap |
+| `Knoteneditor` | Zoomable node graph canvas | Pan (`Mitte` or `Leertaste`+drag), zoom around pointer (`+`/`-`/`0`/`F`), typed pins on the node's edge with series colors, cubic Bézier wires (snap, replace input, detach), embedded Wieland widgets via `kn/Inhalt()`, marquee selection, delete with attached wires, minimap |
 
 The runnable example `d/beispiel_wieland_planung.sss` demonstrates all seven components across five tabs, and `d/beispiel_wieland_galerie.sss` includes them on its »Planung« tab.
 

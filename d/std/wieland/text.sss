@@ -783,16 +783,39 @@ impl Zeichner
     Text || (*ego; satz | *Schriftsatz; text | Text; r | Rechteck; stil | *Textstil; farbe | Farbe)
     {
         wenn ego/leer ∨ text/länge == 0 ∨ farbe/a == 0 { ergo. }
-        s | D32 = ego/skalierung.
-        ph | D32 = Schriftsatz/Pixelhöhe(stil/größe; s).
+        ph | D32 = ego/LegeText(satz; text; r; stil).
+        ego/ZeichneZeilen(satz; text; r; stil; farbe; ph; Boden(r/y * ego/skalierung + 0,5)).
+    }
+
+    ##* Wie `Text`, aber senkrecht mittig in `r`: für Beschriftungen in Zeilen, Balken und Hervorhebungen. Ziffern und
+    ##* Großbuchstaben sitzen auf der Mitte.
+    TextMittig || (*ego; satz | *Schriftsatz; text | Text; r | Rechteck; stil | *Textstil; farbe | Farbe)
+    {
+        wenn ego/leer ∨ text/länge == 0 ∨ farbe/a == 0 { ergo. }
+        ph | D32 = ego/LegeText(satz; text; r; stil).
+        höhe | D32 = satz/Zeilenhöhe(stil; ph) * D32(satz/zeilen/länge).
+        ego/ZeichneZeilen(satz; text; r; stil; farbe; ph; r/y * ego/skalierung + (r/höhe * ego/skalierung - höhe) * 0,5).
+    }
+
+    ## Bricht `text` für die Breite von `r` um (Ergebnis in `satz/zeilen`) und liefert die Pixelhöhe der Schrift
+    LegeText || (*ego; satz | *Schriftsatz; text | Text; r | Rechteck; stil | *Textstil) -> D32
+    {
+        ph | D32 = Schriftsatz/Pixelhöhe(stil/größe; ego/skalierung).
         grenze | D32 = 0,0.
-        wenn stil/umbruch ∨ stil/ellipsis { grenze = r/breite * s. }
+        wenn stil/umbruch ∨ stil/ellipsis { grenze = r/breite * ego/skalierung. }
         satz/Lege(text; stil; ph; grenze).
+        ergo ph.
+    }
+
+    ## Zeichnet die Zeilen aus `LegeText`; die erste beginnt bei `oben` (Pixel)
+    ZeichneZeilen || (*ego; satz | *Schriftsatz; text | Text; r | Rechteck; stil | *Textstil; farbe | Farbe; ph | D32;
+                      oben | D32)
+    {
+        s | D32 = ego/skalierung.
         lh | D32 = satz/Zeilenhöhe(stil; ph).
         m | Schriftmetrik = satz/Metrik(stil/rolle; ph).
         ## so viel Platz über der Grundlinie, damit die Zeile mittig in ihrer Höhe sitzt
         halb | D32 = (lh - (m/oberlänge - m/unterlänge)) * 0,5.
-        oben | D32 = Boden(r/y * s + 0,5).
         links | D32 = r/x * s.
         n | N64 = satz/zeilen/länge.
         für k | 0..n

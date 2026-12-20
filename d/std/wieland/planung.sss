@@ -25,6 +25,16 @@ ZeichneRaute || (z | *Zeichner; mx | D32; my | D32; r | D32; dicke | D32; farbe 
     z/Linie(mx - r; my; mx; my - r; dicke; farbe).
 }
 
+##* Wie weit die Kante eines Kastens mit runden Ecken (`radius`) an der Stelle `pos` zwischen `von` und `bis` nach innen
+##* rückt: so enden Linien von Rand zu Rand an der Rundung statt davor herauszuragen
+EckenEinzug || (pos | D32; von | D32; bis | D32; radius | D32) -> D32
+{
+    ab | D32 = radius - Kleinste(pos - von; bis - pos).
+    wenn ab <= 0,0 { ergo 0,0. }
+    ab = Kleinste(ab; radius).
+    ergo radius - Wurzel(radius * radius - ab * ab).
+}
+
 ##* Zeichnet eine kleine Pfeilspitze nach rechts an (`x`; `y`)
 ZeichnePfeilRechts || (z | *Zeichner; x | D32; y | D32; größe | D32; farbe | Farbe)
 {
@@ -642,7 +652,7 @@ impl Maler für WochenMaler
                 z/Kreis(dx + tag_b * 0,5; r/y + 30,0; 11,0; t/Farbe(/Akzent)).
                 tf = t/Farbe(/AkzentVordergrund).
             }
-            z/Text(ego/satz; num_txt; { /x = dx; /y = r/y + 22,0; /breite = tag_b; /höhe = 18,0 }; &ts_kopf; tf).
+            z/TextMittig(ego/satz; num_txt; { /x = dx; /y = r/y + 19,0; /breite = tag_b; /höhe = 22,0 }; &ts_kopf; tf).
         }
         z/Linie(r/x; raster_y; r/x + r/breite; raster_y; 1,0; t/Farbe(/Rahmen); unwahr).
         z/Linie(raster_x; r/y; raster_x; r/y + r/höhe; 1,0; t/Farbe(/RahmenLeise); unwahr).
@@ -865,13 +875,12 @@ impl Maler für GanttMaler
     Male || (*ego; z | *Zeichner; r | Rechteck)
     {
         t | *Farbtafel = ego/tafel.
-        wenn ¬ego/schlicht
-        {
-            rand | Farbe = t/Farbe(/Rahmen).
-            rb | D32 = 1,0.
-            wenn ego/fokussiert { rand = t/Farbe(/Fokusring). rb = 2,0. }
-            z/RundRechteck(r; 12,0; t/Farbe(/Fläche); rb; rand).
-        }
+        rand | Farbe = t/Farbe(/Rahmen).
+        rb | D32 = 1,0.
+        wenn ego/fokussiert { rand = t/Farbe(/Fokusring). rb = 2,0. }
+        radius | D32 = 12,0.
+        wenn ego/schlicht { radius = 0,0. rb = 0,0. }
+        sonst { z/RundRechteck(r; radius; t/Farbe(/Fläche)). }
         lb | D32 = Kleinste(ego/listenbreite; r/breite * 0,45).
         zeit_x | D32 = r/x + lb.
         zeit_b | D32 = Größte(r/breite - lb; 10,0).
@@ -879,12 +888,12 @@ impl Maler für GanttMaler
         zeit_h | D32 = Größte(r/höhe - GANTT_KOPF_H; 10,0).
 
         ## Kopfband und Trennlinien
-        z/Rechteck({ /x = r/x; /y = r/y; /breite = r/breite; /höhe = GANTT_KOPF_H }; t/Farbe(/FlächeGedämpft)).
+        z/RundRechteckEcken({ /x = r/x; /y = r/y; /breite = r/breite; /höhe = GANTT_KOPF_H }; radius; radius; 0,0; 0,0; t/Farbe(/FlächeGedämpft)).
         z/Linie(r/x; zeit_y; r/x + r/breite; zeit_y; 1,0; t/Farbe(/Rahmen); unwahr).
         z/Linie(zeit_x; r/y; zeit_x; r/y + r/höhe; 1,0; t/Farbe(/Rahmen); unwahr).
 
         ts_kopf | Textstil = { /rolle = /Mittel; /größe = 12,0; /ellipsis = wahr }.
-        z/Text(ego/satz; »Aufgabe«; { /x = r/x + 12,0; /y = r/y + 14,0; /breite = lb - 20,0; /höhe = 18,0 }; &ts_kopf; t/Farbe(/TextSekundär)).
+        z/TextMittig(ego/satz; »Aufgabe«; { /x = r/x + 12,0; /y = r/y; /breite = lb - 20,0; /höhe = GANTT_KOPF_H }; &ts_kopf; t/Farbe(/TextSekundär)).
 
         ## Aufgabenliste links
         ts_name | Textstil = { /rolle = /Mittel; /größe = 12,0; /ellipsis = wahr }.
@@ -899,16 +908,17 @@ impl Maler für GanttMaler
                 {
                     z/Rechteck({ /x = r/x; /y = ry; /breite = lb; /höhe = GANTT_ZEILE_H }; t/Farbe(/AkzentLeise)).
                 }
-                z/Linie(r/x; ry + GANTT_ZEILE_H; r/x + lb; ry + GANTT_ZEILE_H; 1,0; t/Farbe(/RahmenLeise); unwahr).
+                lx | D32 = r/x + EckenEinzug(ry + GANTT_ZEILE_H; r/y; r/y + r/höhe; radius).
+                z/Linie(lx; ry + GANTT_ZEILE_H; r/x + lb; ry + GANTT_ZEILE_H; 1,0; t/Farbe(/RahmenLeise); unwahr).
                 a | GanttAufgabe = ego/aufgaben[i].
                 wenn a/zuständig/länge > 0
                 {
-                    z/Text(ego/satz; a/name; { /x = r/x + 12,0; /y = ry + 4,0; /breite = lb - 20,0; /höhe = 15,0 }; &ts_name; t/Farbe(/Vordergrund)).
-                    z/Text(ego/satz; a/zuständig; { /x = r/x + 12,0; /y = ry + 19,0; /breite = lb - 20,0; /höhe = 13,0 }; &ts_sub; t/Farbe(/TextGedämpft)).
+                    z/TextMittig(ego/satz; a/name; { /x = r/x + 12,0; /y = ry + 4,0; /breite = lb - 20,0; /höhe = 15,0 }; &ts_name; t/Farbe(/Vordergrund)).
+                    z/TextMittig(ego/satz; a/zuständig; { /x = r/x + 12,0; /y = ry + 19,0; /breite = lb - 20,0; /höhe = 13,0 }; &ts_sub; t/Farbe(/TextGedämpft)).
                 }
                 sonst
                 {
-                    z/Text(ego/satz; a/name; { /x = r/x + 12,0; /y = ry + 10,0; /breite = lb - 20,0; /höhe = 16,0 }; &ts_name; t/Farbe(/Vordergrund)).
+                    z/TextMittig(ego/satz; a/name; { /x = r/x + 12,0; /y = ry; /breite = lb - 20,0; /höhe = GANTT_ZEILE_H }; &ts_name; t/Farbe(/Vordergrund)).
                 }
             }
         }
@@ -929,7 +939,12 @@ impl Maler für GanttMaler
                 wt | G32 = dt/Wochentag().
                 wenn wt >= 5
                 {
-                    z/Rechteck({ /x = dx; /y = zeit_y; /breite = ego/tagbreite; /höhe = zeit_h }; MitAlpha(t/Farbe(/FlächeGedämpft); 0,7)).
+                    ## Am rechten Rand folgt der Streifen der runden Ecke
+                    rechts | D32 = Kleinste(dx + ego/tagbreite; zeit_x + zeit_b).
+                    ecke | D32 = 0,0.
+                    wenn rechts >= zeit_x + zeit_b { ecke = radius. }
+                    z/RundRechteckEcken({ /x = dx; /y = zeit_y; /breite = rechts - dx; /höhe = zeit_h }; 0,0; 0,0; ecke; 0,0;
+                                        MitAlpha(t/Farbe(/FlächeGedämpft); 0,7)).
                 }
                 z/Linie(dx; zeit_y; dx; zeit_y + zeit_h; 1,0; t/Farbe(/RahmenLeise); unwahr).
                 wenn dt/monat != letzter_monat
@@ -948,14 +963,15 @@ impl Maler für GanttMaler
                     z/RundRechteck({ /x = dx + 2,0; /y = r/y + 22,0; /breite = ego/tagbreite - 4,0; /höhe = 18,0 }; 5,0; t/Farbe(/Akzent)).
                     tf = t/Farbe(/AkzentVordergrund).
                 }
-                z/Text(ego/satz; num; { /x = dx; /y = r/y + 24,0; /breite = ego/tagbreite; /höhe = 15,0 }; &ts_tag; tf).
+                z/TextMittig(ego/satz; num; { /x = dx; /y = r/y + 22,0; /breite = ego/tagbreite; /höhe = 18,0 }; &ts_tag; tf).
             }
 
             ## Zeilentrennlinien
             für i | 0..ego/aufgaben/länge
             {
                 ry | D32 = zeit_y + D32(i) * GANTT_ZEILE_H + GANTT_ZEILE_H.
-                z/Linie(zeit_x; ry; zeit_x + zeit_b; ry; 1,0; t/Farbe(/RahmenLeise); unwahr).
+                rx | D32 = zeit_x + zeit_b - EckenEinzug(ry; r/y; r/y + r/höhe; radius).
+                z/Linie(zeit_x; ry; rx; ry; 1,0; t/Farbe(/RahmenLeise); unwahr).
             }
 
             ## Abhängigkeits-Pfeile hinter den Balken
@@ -1007,7 +1023,7 @@ impl Maler für GanttMaler
                     dicke | D32 = 2,0.
                     wenn G32(i) == ego/gewählt { dicke = 3,0. }
                     ZeichneRaute(z; mx; my; 8,0; dicke; grund).
-                    z/Text(ego/satz; a/name; { /x = mx + 13,0; /y = my - 7,0; /breite = 140,0; /höhe = 15,0 }; &ts_bar; t/Farbe(/Vordergrund)).
+                    z/TextMittig(ego/satz; a/name; { /x = mx + 13,0; /y = my - 8,0; /breite = 140,0; /höhe = 16,0 }; &ts_bar; t/Farbe(/Vordergrund)).
                 }
                 sonst
                 {
@@ -1024,7 +1040,7 @@ impl Maler für GanttMaler
                     }
                     wenn br/breite > 36,0
                     {
-                        z/Text(ego/satz; a/name; { /x = br/x + 7,0; /y = br/y + 4,0; /breite = br/breite - 14,0; /höhe = 14,0 }; &ts_bar; t/Farbe(/Vordergrund)).
+                        z/TextMittig(ego/satz; a/name; { /x = br/x + 7,0; /y = br/y; /breite = br/breite - 14,0; /höhe = br/höhe }; &ts_bar; t/Farbe(/Vordergrund)).
                     }
                 }
             }
@@ -1036,6 +1052,8 @@ impl Maler für GanttMaler
                 z/Linie(hx; zeit_y; hx; zeit_y + zeit_h; 1,5; t/Farbe(/Akzent)).
             }
         }
+        ## Der Rahmen zuletzt: Kopfband und gewählte Zeile reichen bis an die Kante
+        z/RundRechteck(r; radius; Farbe/TRANSPARENT; rb; rand).
     }
 }
 

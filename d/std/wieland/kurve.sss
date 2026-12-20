@@ -505,13 +505,12 @@ impl Maler für ZeitleistenMaler
     Male || (*ego; z | *Zeichner; r | Rechteck)
     {
         t | *Farbtafel = ego/tafel.
-        wenn ¬ego/schlicht
-        {
-            rand | Farbe = t/Farbe(/Rahmen).
-            rb | D32 = 1,0.
-            wenn ego/fokussiert { rand = t/Farbe(/Fokusring). rb = 2,0. }
-            z/RundRechteck(r; 10,0; t/Farbe(/Fläche); rb; rand).
-        }
+        rand | Farbe = t/Farbe(/Rahmen).
+        rand_b | D32 = 1,0.
+        wenn ego/fokussiert { rand = t/Farbe(/Fokusring). rand_b = 2,0. }
+        radius | D32 = 10,0.
+        wenn ego/schlicht { radius = 0,0. rand_b = 0,0. }
+        sonst { z/RundRechteck(r; radius; t/Farbe(/Fläche)). }
         lb | D32 = Kleinste(ego/listenbreite; r/breite * 0,42).
         zeit_x | D32 = r/x + lb.
         zeit_b | D32 = Größte(r/breite - lb; 20,0).
@@ -519,12 +518,12 @@ impl Maler für ZeitleistenMaler
         zeit_h | D32 = Größte(r/höhe - ZEIT_KOPF_H; 10,0).
 
         ## Kopfband und Trennlinien
-        z/Rechteck({ /x = r/x; /y = r/y; /breite = r/breite; /höhe = ZEIT_KOPF_H }; t/Farbe(/FlächeGedämpft)).
+        z/RundRechteckEcken({ /x = r/x; /y = r/y; /breite = r/breite; /höhe = ZEIT_KOPF_H }; radius; radius; 0,0; 0,0; t/Farbe(/FlächeGedämpft)).
         z/Linie(r/x; zeit_y; r/x + r/breite; zeit_y; 1,0; t/Farbe(/Rahmen); unwahr).
         z/Linie(zeit_x; r/y; zeit_x; r/y + r/höhe; 1,0; t/Farbe(/Rahmen); unwahr).
 
         ts_kopf | Textstil = { /rolle = /Mittel; /größe = 11,5; /ellipsis = wahr }.
-        z/Text(ego/satz; »Spuren«; { /x = r/x + 10,0; /y = r/y + 8,0; /breite = lb - 16,0; /höhe = 15,0 }; &ts_kopf; t/Farbe(/TextSekundär)).
+        z/TextMittig(ego/satz; »Spuren«; { /x = r/x + 10,0; /y = r/y; /breite = lb - 16,0; /höhe = ZEIT_KOPF_H }; &ts_kopf; t/Farbe(/TextSekundär)).
 
         ## Zeitlineal und Markierungen
         mit z/Beschneide({ /x = zeit_x; /y = r/y; /breite = zeit_b; /höhe = r/höhe })
@@ -618,7 +617,8 @@ impl Maler für ZeitleistenMaler
             {
                 z/Rechteck({ /x = r/x; /y = ry; /breite = r/breite; /höhe = ZEIT_SPUR_H }; MitAlpha(t/Farbe(/AkzentLeise); 0,6)).
             }
-            z/Linie(r/x; ry + ZEIT_SPUR_H; r/x + r/breite; ry + ZEIT_SPUR_H; 1,0; t/Farbe(/RahmenLeise); unwahr).
+            rund | D32 = EckenEinzug(ry + ZEIT_SPUR_H; r/y; r/y + r/höhe; radius).
+            z/Linie(r/x + rund; ry + ZEIT_SPUR_H; r/x + r/breite - rund; ry + ZEIT_SPUR_H; 1,0; t/Farbe(/RahmenLeise); unwahr).
 
             farbe_t | FarbToken = ReihenToken(si).
             wenn sp/farbe != /Standard { farbe_t = FarbtonToken(sp/farbe). }
@@ -645,7 +645,7 @@ impl Maler für ZeitleistenMaler
                 wenn ego/schalter { schalt_b = 40,0. }
                 nf | Farbe = t/Farbe(/Vordergrund).
                 wenn sp/versteckt { nf = t/Farbe(/TextGedämpft). }
-                z/Text(ego/satz; sp/name; { /x = r/x + einzug; /y = ry + 6,0; /breite = Größte(lb - einzug - schalt_b - 6,0; 0,0); /höhe = 16,0 }; &ts_spur; nf).
+                z/TextMittig(ego/satz; sp/name; { /x = r/x + einzug; /y = ry; /breite = Größte(lb - einzug - schalt_b - 6,0; 0,0); /höhe = ZEIT_SPUR_H }; &ts_spur; nf).
                 wenn ego/schalter
                 {
                     auge | SymbolArt = /Auge.
@@ -680,7 +680,7 @@ impl Maler für ZeitleistenMaler
                     z/RundRechteck(cr; 5,0; FarbeMischen(t/Farbe(/Fläche); cf; 0,3); rb; rf).
                     wenn cr/breite > 22,0
                     {
-                        z/Text(ego/satz; cl/titel; { /x = cr/x + 6,0; /y = cr/y + 3,0; /breite = cr/breite - 12,0; /höhe = 14,0 }; &ts_clip; t/Farbe(/Vordergrund)).
+                        z/TextMittig(ego/satz; cl/titel; { /x = cr/x + 6,0; /y = cr/y; /breite = cr/breite - 12,0; /höhe = cr/höhe }; &ts_clip; t/Farbe(/Vordergrund)).
                     }
                 }
                 ## Schlüsselpunkte
@@ -719,6 +719,9 @@ impl Maler für ZeitleistenMaler
                 }
             }
         }
+
+        ## Der Rahmen nach den Spuren: Kopfband und aktuelle Spur reichen bis an die Kante
+        z/RundRechteck(r; radius; Farbe/TRANSPARENT; rand_b; rand).
 
         ## Abspielkopf und Auswahlrahmen über allem im Zeitbereich
         mit z/Beschneide({ /x = zeit_x; /y = r/y; /breite = zeit_b; /höhe = r/höhe })

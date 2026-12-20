@@ -956,7 +956,7 @@ impl Maler für DockÜberlagerungMaler
         z/Schatten(gr; 8,0; 6,0; { /r = 0; /g = 0; /b = 0; /a = 55 }).
         z/RundRechteck(gr; 8,0; ego/fläche; 1,5; ego/akzent).
         ts | Textstil = { /rolle = /Mittel; /größe = 12,0; /ellipsis = wahr }.
-        z/Text(ego/satz; ego/titel; { /x = gr/x + 10,0; /y = gr/y + 6,0; /breite = Größte(gr/breite - 20,0; 0,0); /höhe = gr/höhe - 12,0 }; &ts; ego/text_farbe).
+        z/TextMittig(ego/satz; ego/titel; { /x = gr/x + 10,0; /y = gr/y; /breite = Größte(gr/breite - 20,0; 0,0); /höhe = gr/höhe }; &ts; ego/text_farbe).
     }
 }
 

@@ -62,6 +62,16 @@ impl Maler für GleiterInhalt
     }
 }
 
+##* Beschreibung einer Segmentauswahl
+SegmentStil || schablone
+{
+    ##* Je Möglichkeit ein Symbol vor dem Text, in derselben Reihenfolge (`{ SymbolArt/Sonne; SymbolArt/Mond }`); sind
+    ##* es weniger, bleiben die letzten ohne. Eine Möglichkeit ohne sichtbaren Text (»##hell«) zeigt nur ihr Symbol und
+    ##* ist quadratisch.
+    symbole | []SymbolArt.
+    deaktiviert | Bool.
+}
+
 ## ---------------------------------------------------------------------------
 ## Die Methoden
 ## ---------------------------------------------------------------------------
@@ -332,9 +342,10 @@ impl Wieland
 
     ##* Mehrere nebeneinanderliegende Möglichkeiten, von denen eine gewählt ist (`wert` ist ihre Nummer ab 0). Die
     ##* Hervorhebung gleitet zur neuen Wahl. `wahr`, wenn sich die Wahl geändert hat.
-    Segmentauswahl || (*ego; beschriftung | Text; optionen | []Text; wert | *G32; deaktiviert | Bool = unwahr) -> Bool
+    Segmentauswahl || (*ego; beschriftung | Text; optionen | []Text; wert | *G32; stil | SegmentStil = {}) -> Bool
     {
         t | *Farbtafel = ego/Maße().
+        deaktiviert | Bool = stil/deaktiviert.
         basis | Kennung = ego/Kennung(beschriftung).
         neu | G32 = *wert.
         anzahl | G32 = G32(optionen/länge).
@@ -397,14 +408,20 @@ impl Wieland
                         rand = ego/Farbe(/Fokusring).
                     }
                     s | Kastenstil = {
-                        /art = /Zeile; /haupt = /Mitte; /quer = /Mitte; /höhe = /Punkt(t/höhe_mittel - 6,0);
+                        /art = /Zeile; /haupt = /Mitte; /quer = /Mitte; /höhe = /Punkt(t/höhe_mittel - 6,0); /abstand = 6,0;
                         /innen = { /anfang = 12,0; /ende = 12,0 };
                         /kennung = id; /interaktiv = ¬deaktiviert; /fokussierbar = ¬deaktiviert;
                         /dekor = { /rand_farbe = rand; /rand_breite = rb; /radius = t/radius_steuerung - 2,0 }
                     }.
+                    wenn b/anzeige/länge == 0
+                    {
+                        s/innen = {}.
+                        s/breite = s/höhe.
+                    }
                     mit ego/Kasten(s)
                     {
-                        ego/Textblatt(b/anzeige; { /rolle = /Mittel; /größe = t/text_körper }; schrift).
+                        wenn n < stil/symbole/länge { ego/Symbolblatt(stil/symbole[n]; 16,0; schrift). }
+                        wenn b/anzeige/länge > 0 { ego/Textblatt(b/anzeige; { /rolle = /Mittel; /größe = t/text_körper }; schrift). }
                     }
                     wenn i/geklickt { neu = nr. }
                     wenn i/fokussiert
