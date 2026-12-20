@@ -881,9 +881,9 @@ Ausführen || () -> G32
 - Gilt in `#!`, in der VM und nativ. Nur beschriebene Symbole bekommen Tabellen.
 - `--ohne-sw` schaltet die Metadaten zur Laufzeit ab: `#!` darf `Info` weiter nutzen, jede erreichbare Laufzeitverwendung ist ein Fehler, und `SELBSTWAHRNEHMUNG` ist `unwahr`.
 - `#marke a, b` vor Deklarationen, Feldern, Einträgen und Parametern hängt Namen an, die `Info` in `marken` meldet; an anderen Stellen ist es ein Fehler.
-- `Selbst/Beliebig` ist ein Zeiger auf einen Wert samt Beschreibung. Es entsteht aus `&name`, wo `Beliebig` erwartet ist (auch bei `..Beliebig`), seine Felder sind nur lesbar. Zugriff mit `Als`, `Länge`, `Feld`, `Element`, `Ziel`, `AktiverEintrag`, `AlsGanzzahl` und `AlsDezimalzahl`; `Selbst/Dahinter(d)` liefert das Objekt hinter einem `*dyn`.
+- `Selbst/Beliebig` ist ein Zeiger auf einen Wert samt Beschreibung. Es entsteht aus `&name`, wo `Beliebig` erwartet ist (auch bei `..Beliebig`), seine Felder sind nur lesbar. Zugriff mit `Als`, `Länge`, `Feld`, `Element`, `Ziel`, `AktiverEintrag`, `AlsGanzzahl` und `AlsDezimalzahl`; `Selbst/Dahinter(d)` liefert das Objekt hinter einem `*dyn`. `IstDahinter(T; d)` und `DahinterAls(T; d)` prüfen bzw. holen einen bekannten Typ hinter einem `*dyn` allein über die Methodentabelle, also auch mit `--ohne-sw`.
 - `Info` beschreibt auch Verträge (`Ego` und assoziierte Typen als Platzhalter), Module und Methoden (`Typ/Name`); `Selbst/EigenesModul()` das eigene Programm. Jeder Typ nennt seine `methoden` und `verträge`.
-- `HatFeld`, `HatEintrag`, `HatMethode`, `HatMarke` und `FeldTyp` fragen einen Typ, auch in abhängigen `#wenn`.
+- `HatFeld`, `HatEintrag`, `HatMethode`, `HatMarke` und `FeldTyp` fragen einen Typ, auch in abhängigen `#wenn`. `AnzahlEinträge(T)` zählt die Einträge einer `variante`; mit `#!` ergibt das eine Konstante, auch für Feldgrößen (`N || #! Selbst/AnzahlEinträge(Art).`).
 
 Einzelheiten: [`k/introspection.md`](k/introspection.md).
 

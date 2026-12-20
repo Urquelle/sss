@@ -89,7 +89,7 @@ Not included: routine bodies. Nothing can be **called** through metadata.
 
 - `Info` works in `#!`, in the VM and natively.
 - Only tables that are reachable (from `Info`, `Beliebig` or `*dyn`) become part of the program. `Info` of a module pulls in all its symbols.
-- **Dependent `#wenn` conditions** may call anything other conditions may call: `Info`, the helpers `HatFeld`, `HatEintrag`, `HatMethode`, `HatMarke`, `FeldTyp`, and the program's own routines. This lifts the restriction of `k/conditional-compilation.md` 9.3.
+- **Dependent `#wenn` conditions** may call anything other conditions may call: `Info`, the helpers `HatFeld`, `HatEintrag`, `HatMethode`, `HatMarke`, `FeldTyp`, `AnzahlEinträge`, and the program's own routines. With `#!` the same helpers give constants, also for array sizes: `N || #! Selbst/AnzahlEinträge(Art).` This lifts the restriction of `k/conditional-compilation.md` 9.3.
 
 ### 4.1 Switch `--ohne-sw`
 
@@ -137,6 +137,16 @@ A wrong kind, a wrong type or an index out of range aborts, like a bounds check;
 ### 5.3 Type behind `*dyn Vertrag`
 
 `Selbst/Info(d)` keeps describing the static type `*dyn Vertrag`. `Selbst/Dahinter(d)` gives the object: its `typ` is the type behind, and the routines above give access. A `*dyn` does not convert to `Beliebig` on its own.
+
+Code that only needs to know whether a known type `T` is behind `d` needs no metadata (`sss-i1c`):
+
+| Routine | Result |
+|---|---|
+| `IstDahinter(T; d)` | `Bool`: is `T` behind `d`? |
+| `DahinterAls(T; d)` | `*T`; aborts if another type is behind `d` |
+
+- Both compare the method table of `d` with the table of `impl V für T`. They keep working with `--ohne-sw`.
+- `T` must fulfil the contract of `d`, otherwise the call is an error. A generic `T` is checked at each instance.
 
 ### 5.4 Changing the active entry (`sss-2e7.5`)
 
@@ -202,6 +212,7 @@ Each is a separate concept or ticket:
 
 - Almost all routines of `Beliebig` are SSS code in `std/selbst.sss`. The compiler adds only the conversion from `*T`, `Dahinter`, and `Umdeuten`, an unchecked cast that only this module may call.
 - `Dahinter` needs no change to method tables or backends: at the call site the table pointer is compared with the table of every `impl` of the contract. Without a `Dahinter` in the program no tables are created for those types.
+- `IstDahinter` and `DahinterAls` compare with one table only, that of `impl V für T` (`senker_selbst_dahinter_als`). They touch no symbol table, so `--ohne-sw` does not count them. If the table does not exist, no `*dyn V` can point to a `T`, and the result is `unwahr`.
 - `Symbol` carries `kennzahl_größe` and `kennzahl_vorzeichen` for `AktiverEintrag`; `Feldangabe` and `/Feld` carry `konstant`.
 - `SetzeEintrag` is SSS code too: it copies `Eintrag/anfang`, an image of the whole value that the Ersteller builds next to the table (`senker_selbst_anfang`). Backends need nothing new.
 

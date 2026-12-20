@@ -1951,7 +1951,8 @@ syn_knoten_klonen_intern(BIS_speicher_t* speicher, SYN_knoten_t* knoten, w32 id_
                     {
                         z->aufruf.erstellungszeit_argumente = KLON_F(q->aufruf.erstellungszeit_argumente);
                     }
-                    else if ((q->aufruf.ist_umdeuten || q->aufruf.typ_abfrage != 0 || q->aufruf.ist_info) &&
+                    else if ((q->aufruf.ist_umdeuten || q->aufruf.typ_abfrage != 0 || q->aufruf.ist_info ||
+                              q->aufruf.dahinter_als != 0) &&
                              bis_feld_anzahl(q->aufruf.erstellungszeit_argumente) > 0)
                     {
                         z->aufruf.argumente = KLON_F(q->aufruf.erstellungszeit_argumente);

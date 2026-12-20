@@ -506,6 +506,9 @@ struct SYN_ausdruck_t
             struct SEM_datentyp_t* info_datentyp;
             struct SEM_symbol_t* info_symbol;
             w32 ist_dahinter; // `Selbst/Dahinter(d)`
+            // 1 = `Selbst/IstDahinter(T; d)`, 2 = `Selbst/DahinterAls(T; d)`: `T` in `info_datentyp`, in
+            // `argumente` nur noch `d`; verglichen wird allein die Methodentabelle, ohne Metadaten
+            g32 dahinter_als;
             w32 ist_umdeuten; // `Umdeuten(T; adresse)` / `BytesAlsZeiger` / `BytesAlsMehrfach` / `ZeigerAlsBytes`
             g32 typ_abfrage;  // 1 = `TypGröße(T)`, 2 = `TypAusrichtung(T)` (Konstante in `info_datentyp`)
             w32 ist_abonniere; // `bank/Abonniere(…)` (spf/semantik_werkbank.c)
@@ -842,6 +845,8 @@ typedef enum SYN_eingebaut_e
     SYN_EINGEBAUT_ZEIGER_ALS_BYTES,   // nur in std/speicher: `*T` / `[*]T` -> `[*]N8`
     SYN_EINGEBAUT_TYP_GRÖSSE,         // `TypGröße(T)` -> N64-Konstante
     SYN_EINGEBAUT_TYP_AUSRICHTUNG,    // `TypAusrichtung(T)` -> N64-Konstante
+    SYN_EINGEBAUT_IST_DAHINTER,       // `Selbst/IstDahinter(T; d)`: steht `T` hinter dem `*dyn`?
+    SYN_EINGEBAUT_DAHINTER_ALS,       // `Selbst/DahinterAls(T; d)`: das Objekt hinter dem `*dyn` als `*T`
     // Nur in std/ersteller; Reihenfolge wie SPF_werkbank_ruf_e
     SYN_EINGEBAUT_WERKBANK_NEU,
     SYN_EINGEBAUT_WERKBANK_ZERSTÖREN,

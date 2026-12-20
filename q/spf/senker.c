@@ -3211,6 +3211,7 @@ senker_routine_wert_senken(SPF_senker_t* s, SYN_knoten_t* knoten)
 
 static g32 senker_selbst_info(SPF_senker_t* s, SYN_knoten_t* knoten);
 static g32 senker_selbst_dahinter(SPF_senker_t* s, SYN_knoten_t* knoten);
+static g32 senker_selbst_dahinter_als(SPF_senker_t* s, SYN_knoten_t* knoten);
 
 static g32 senker_ausdruck_an_stelle_senken(SPF_senker_t* s, SYN_knoten_t* knoten);
 
@@ -4075,6 +4076,10 @@ senker_ausdruck_an_stelle_senken(SPF_senker_t* s, SYN_knoten_t* knoten)
             if (knoten->ausdruck->aufruf.ist_dahinter)
             {
                 return senker_selbst_dahinter(s, knoten);
+            }
+            if (knoten->ausdruck->aufruf.dahinter_als != 0)
+            {
+                return senker_selbst_dahinter_als(s, knoten);
             }
             if (knoten->ausdruck->aufruf.ist_umdeuten)
             {

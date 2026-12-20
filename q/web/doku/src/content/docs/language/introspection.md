@@ -220,6 +220,45 @@ Ausführen || () -> G32
 
 `Selbst/Info(d)` describes the static type `*dyn Zeigbar`.
 
+If you only need to know whether a known type is behind `d`, use `IstDahinter` and `DahinterAls`.
+They compare the method table of `d` and need no metadata, so they keep working with `--ohne-sw`:
+
+```sss
+Selbst || #import "std/selbst.sss".
+
+Zeigbar || vertrag { Zeige || (*ego). }
+Punkt || schablone { x, y | G32. }
+Kreis || schablone { r | G32. }
+impl Zeigbar für Punkt { Zeige || (*ego) { #ausgabe ego/x } }
+impl Zeigbar für Kreis { Zeige || (*ego) { #ausgabe ego/r } }
+
+Verschiebe || (d | *dyn Zeigbar)
+{
+    wenn Selbst/IstDahinter(Punkt; d)
+    {
+        p | *Punkt = Selbst/DahinterAls(Punkt; d).
+        p/x += 1.
+    }
+}
+
+Ausführen || () -> G32
+{
+    p | Punkt = { /x = 1; /y = 2 }.
+    k | Kreis = { /r = 3 }.
+    Verschiebe(&p).
+    Verschiebe(&k).                 ## nichts geschieht
+    #ausgabe p/x                    ## 2
+    ergo 0.
+}
+```
+
+| Routine | Result |
+|---|---|
+| `IstDahinter(T; d)` | `Bool`: is `T` behind `d`? |
+| `DahinterAls(T; d)` | `*T`; stops the program if another type is behind `d` |
+
+`T` must fulfil the contract of `d`; otherwise the call is an error.
+
 ## Marks: `#marke`
 
 `#marke` attaches names to a declaration. A program reads them through `Info` and gives them
@@ -350,6 +389,10 @@ Ausführen || () -> G32
 | `HatMethode(T; »name«)` | does an `impl` give it this method? |
 | `HatMarke(T; »name«)` | does the declaration carry `#marke name`? |
 | `FeldTyp(T; »name«)` | the type of the field; ask `HatFeld` first |
+| `AnzahlEinträge(T)` | how many entries the `variante` has |
+
+With `#!` they give constants, also for array sizes: `N || #! Selbst/AnzahlEinträge(Art).` counts
+the entries while the program is created, so it keeps working with `--ohne-sw`.
 
 Conditions may call your own routines too, so anything you can compute from `Selbst/Info(T)` can
 decide a branch. `∧` and `∨` do not evaluate their right side if the left one already decides.

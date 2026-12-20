@@ -9,7 +9,7 @@ Diff   || #import "std/diff.sss".
 #import "std/ea.sss".
 
 ## Direkte Ganzzahl-Umwandlung einer nutzdatenfreien Variante ohne manuelle `weiche`:
-## `Syntax/SYNTAX_ANZAHL` ist selbst als `N64(SyntaxArt/Konstante) + 1` definiert.
+## `Syntax/SYNTAX_ANZAHL` zählt die Einträge beim Erstellen: `#! Selbst/AnzahlEinträge(SyntaxArt)`.
 ART_NAMEN || (art | Syntax/SyntaxArt) -> Text
 {
     namen | [Syntax/SYNTAX_ANZAHL]Text = {

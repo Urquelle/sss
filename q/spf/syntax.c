@@ -1052,7 +1052,7 @@ spf_syn_eingebaut_einlesen(
                                            "Log", "Log2", "Log10", "Boden", "Decke", "Runde", "Abs", "Atan2", "Potenz",
                                            "Info", "Dahinter", "Umdeuten",
                                            "EigenesModul", "BytesAlsZeiger", "BytesAlsMehrfach", "ZeigerAlsBytes",
-                                           "TypGröße", "TypAusrichtung", "WerkbankNeu", "WerkbankZerstören", "WerkbankDatei",
+                                           "TypGröße", "TypAusrichtung", "IstDahinter", "DahinterAls", "WerkbankNeu", "WerkbankZerstören", "WerkbankDatei",
                                            "WerkbankQuelltext", "WerkbankSpeiseEin",
                                            "WerkbankText", "WerkbankZahl", "WerkbankBauen",
                                            "WerkbankEreignisZahl", "WerkbankEreignisText", "WerkbankEreignisSymbol",

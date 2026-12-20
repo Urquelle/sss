@@ -135,6 +135,18 @@ HatEintrag || (?T | typ; name | Text) -> Bool
     ergo unwahr.
 }
 
+##* Zahl der Einträge einer `variante`; bricht bei anderen Typen ab. Mit `#!` eine Konstante, auch für Feldgrößen:
+##* `ANZAHL || #! Selbst/AnzahlEinträge(Farbe).`
+AnzahlEinträge || (?T | typ) -> N64
+{
+    weiche Info(T)/art
+    {
+        /Variante(einträge) => { ergo einträge/länge. }
+        sonst => {}
+    }
+    unerreichbar.
+}
+
 HatMethode || (?T | typ; name | Text) -> Bool
 {
     für methode | Info(T)/methoden { wenn methode/name == name { ergo wahr. } }
@@ -187,6 +199,14 @@ Umdeuten || (?T | typ; adresse | [*]N8) -> *T #eingebaut.
 
 ##* Das Objekt hinter einem `*dyn Vertrag`
 Dahinter || (d | ?T) -> Beliebig #eingebaut.
+
+##* Steht ein `T` hinter dem `*dyn Vertrag` `d`? Verglichen wird nur die Methodentabelle; das geht ohne
+##* Metadaten, also auch mit `--ohne-sw`. `T` muss den Vertrag erfüllen.
+IstDahinter || (?T | typ; d | ?D) -> Bool #eingebaut.
+
+##* Das Objekt hinter dem `*dyn Vertrag` `d` als `*T`; bricht ab, wenn dort ein anderer Typ steht (vorher
+##* `IstDahinter` fragen). Wie `IstDahinter` ohne Metadaten.
+DahinterAls || (?T | typ; d | ?D) -> *T #eingebaut.
 
 ##* Der Wert als `T`. Passt der Typ nicht, bricht das Programm ab (`wert/typ` vorher vergleichen).
 Als || (?T | typ; wert | Beliebig) -> *T

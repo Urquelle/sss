@@ -7,6 +7,7 @@
 ## Mehrzeilige Blockkommentare werden über `*in_block` zwischen Zeilen weitergereicht.
 
 #import "std/text.sss".
+Selbst || #import "std/selbst.sss".
 
 ##* Token-Arten der Syntaxhervorhebung
 SyntaxArt || variante(N8)
@@ -23,8 +24,8 @@ SyntaxArt || variante(N8)
     Konstante.
 }
 
-##* Zahl der Token-Arten (direkt aus der letzten Variante berechnet)
-SYNTAX_ANZAHL || N64(SyntaxArt/Konstante) + 1.
+##* Zahl der Token-Arten (beim Erstellen über die Selbstwahrnehmung gezählt)
+SYNTAX_ANZAHL || #! Selbst/AnzahlEinträge(SyntaxArt).
 
 ##* Ein einzelnes hervorgehobenes Stück innerhalb einer Zeile (Byte-Spanne)
 SyntaxToken || schablone

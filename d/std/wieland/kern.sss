@@ -21,7 +21,8 @@
 ##     }
 ##     weck |= ui/wünsche/weck_in.
 ##
-## Hinweis: der typsichere Zustand nutzt die Selbstwahrnehmung zur Laufzeit; mit `--ohne-sw` geht er nicht.
+## Hinweis: der typsichere Zustand prüft den Typ über die Methodentabelle (`Selbst/IstDahinter`), braucht also
+## keine Metadaten zur Laufzeit und geht auch mit `--ohne-sw`.
 
 #import "std/sammlung.sss".
 #import "std/text.sss".
@@ -1531,12 +1532,12 @@ ZustandNeu || (ui | *Wieland; ?T | typ; id | Kennung; freigeben | Option[(*T)] =
     {
         /Etwas(d) =>
         {
-            b | Selbst/Beliebig = Selbst/Dahinter(d).
-            wenn b/typ != Selbst/Info(Zustandsbehälter[T])
+            ## Die Methodentabelle des `*dyn` nennt den Typ; das geht auch mit `--ohne-sw`
+            wenn ¬Selbst/IstDahinter(Zustandsbehälter[T]; d)
             {
                 StdKern/Panik(»Wieland: Kennung wird mit zwei verschiedenen Zustandstypen benutzt«).
             }
-            s | *Zustandsbehälter[T] = Selbst/Als(Zustandsbehälter[T]; b).
+            s | *Zustandsbehälter[T] = Selbst/DahinterAls(Zustandsbehälter[T]; d).
             ergo &s/inhalt; unwahr.
         }
         /Nichts => {}

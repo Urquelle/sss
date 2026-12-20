@@ -127,6 +127,9 @@ static const char qs_selbst_beliebig[] =
     "Typname || (d | *dyn Zeigbar) -> Text { ergo Selbst/Dahinter(d)/typ/name. }\n"
     "Marke || (d | *dyn Leer) -> Text { ergo Selbst/Dahinter(d)/typ/name. }\n"
     "Alle || (teile | ..*dyn Zeigbar) -> Text { ergo Typname(teile[1]). }\n"
+    "Sicher || (d | *dyn Zeigbar) -> G32\n"
+    "{ wenn Selbst/IstDahinter(Kiste[G32]; d) { ergo Selbst/DahinterAls(Kiste[G32]; d)/wert. } ergo -1. }\n"
+    "Setze || (?T | typ; d | *dyn Zeigbar; w | T) { wenn Selbst/IstDahinter(T; d) { *Selbst/DahinterAls(T; d) = w. } }\n"
     "Schreibe || (w | Selbst/Beliebig) { p | *G32 = Selbst/Als(G32; w). *p = *p + 100. }\n"
     "Generisch || (wert | ?T) -> Text { lokal | T = wert. w | Selbst/Beliebig = &lokal. ergo w/typ/name. }\n"
     "Anzahl || () -> N64 { p | Paar[G32]. ergo Selbst/Länge(&p). }\n"
@@ -171,6 +174,8 @@ static const char qs_selbst_beliebig[] =
     "  kiste | Kiste[G32] = { /wert = 3 }. n8 | Kiste[N8].\n"
     "  annahme(Typname(&kiste) == »Kiste[G32]« ∧ Typname(&x) == »G32« ∧ Alle(&kiste; &n8) == »Kiste[N8]«).\n"
     "  annahme(Alle(&n8; 5) == »G32«).\n"
+    "  annahme(Sicher(&kiste) == 3 ∧ Sicher(&n8) == -1 ∧ Sicher(&x) == -1).\n"
+    "  y | G32 = 1. Setze(G32; &y; 42). Setze(Kiste[N8]; &y; n8). annahme(y == 42).\n"
     "  ea | A. eb | B. annahme(Marke(&ea) == »A« ∧ Marke(&eb) == »B«).\n"
     "  #ausgabe 2718\n"
     "  ergo 0.\n"
@@ -504,6 +509,11 @@ selbst_prüfer_schalter_prüfen(SPF_schöpfer_t* schöpfer, Selbst_Prüfer* prü
         "V || vertrag { M || (*ego). }\nimpl V für G32 { M || (*ego) { } }\n"
         "F || (d | *dyn V) { w | = Selbst/Dahinter(d). }\n"
         "Ausführen || () -> G32 { x | G32. F(&x). ergo 0. }"), "Dahinter");
+    // `IstDahinter` und `DahinterAls` vergleichen nur die Methodentabelle: keine Meldung
+    TEST_ANNAHME_GL_G32(0, qs_selbst_ohne_sw(bs, QS_SW
+        "V || vertrag { M || (*ego). }\nimpl V für G32 { M || (*ego) { } }\nimpl V für N8 { M || (*ego) { } }\n"
+        "F || (d | *dyn V) -> G32 { wenn Selbst/IstDahinter(N8; d) { ergo 0. } ergo *Selbst/DahinterAls(G32; d). }\n"
+        "Ausführen || () -> G32 { x | G32. ergo F(&x). }"), "IstDahinter");
     TEST_ANNAHME_GL_G32(0, qs_selbst_ohne_sw(bs, QS_SW
         "Ausführen || () -> G32 { x | G32.\n"
         "  #wenn SELBSTWAHRNEHMUNG { p |= Selbst/Als(G32; &x). } ergo 0. }"), "hinter #wenn");
@@ -559,6 +569,9 @@ selbst_prüfer_beliebig_prüfen(SPF_schöpfer_t* schöpfer, Selbst_Prüfer* prü
         { QS_BEL("N(d)."), "Selbst/Dahinter" },
         { QS_BEL("w | = Selbst/Dahinter(&p)."), "erwartet einen Wert vom Typ" },
         { QS_BEL("w | = Selbst/Dahinter(d; d)."), "genau ein Argument" },
+        { QS_BEL("b | = Selbst/IstDahinter(P; &p)."), "zweites Argument" },
+        { QS_BEL("b | = Selbst/IstDahinter(G64; d)."), "erfüllt den Vertrag" },
+        { QS_BEL("q | = Selbst/DahinterAls(P)."), "einen Typ und einen" },
         { QS_SW "T || schablone { mit w | Selbst/Beliebig. }", "nicht einbetten" },
         { QS_SW "B || schablone #eingebaut { a | G32. }", "mitgelieferten Modulen" },
     };
@@ -590,6 +603,8 @@ selbst_prüfer_abbruch_prüfen(SPF_schöpfer_t* schöpfer, Selbst_Prüfer* prüf
         QS_ABB("Selbst/SetzeEintrag(&x; 0)."),
         QS_ABB("o | Option[G32]. Selbst/SetzeEintrag(&o; 2)."),
         QS_ABB("o | Option[*G32] = /Nichts. Selbst/SetzeEintrag(&o; 1)."),
+        QS_SW "V || vertrag { M || (*ego). }\nimpl V für G32 { M || (*ego) { } }\nimpl V für G64 { M || (*ego) { } }\n"
+              "Ausführen || () -> G32 { x | G32. d | *dyn V = &x. p |= Selbst/DahinterAls(G64; d). ergo 0. }",
     };
     for (size_t i = 0; i < sizeof(fälle) / sizeof(fälle[0]); ++i)
     {

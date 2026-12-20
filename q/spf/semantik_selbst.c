@@ -488,6 +488,76 @@ sem_selbst_dahinter_analysieren(BIS_speicher_t* speicher, SEM_t* semantik, SYN_k
     aufruf->aufruf.ist_dahinter = true;
 }
 
+// `IstDahinter(T; d)` (art 1, Ergebnis `Bool`) und `DahinterAls(T; d)` (art 2, Ergebnis `*T`): Das
+// Typargument verlässt die Argumente wie bei `Umdeuten`. Der Senker vergleicht nur die Methodentabelle von
+// `d` mit der von `impl V für T`; das braucht keine Metadaten und geht deshalb auch mit `--ohne-sw`.
+static void
+sem_selbst_dahinter_als_analysieren(BIS_speicher_t* speicher, SEM_t* semantik, SYN_knoten_t* knoten, g32 art)
+{
+    SYN_ausdruck_t* aufruf = knoten->ausdruck;
+    BIS_Feld(SYN_knoten_t*) argumente = aufruf->aufruf.dahinter_als != 0
+        ? aufruf->aufruf.erstellungszeit_argumente
+        : aufruf->aufruf.argumente;
+    if (bis_feld_anzahl(argumente) != 2)
+    {
+        sem_selbst_melden(speicher, semantik, knoten->spanne,
+            art == 1 ? "»IstDahinter« erwartet einen Typ und einen '*dyn'-Wert."
+                     : "»DahinterAls« erwartet einen Typ und einen '*dyn'-Wert.");
+        knoten->datentyp = semantik->typen.ungültig;
+        return;
+    }
+    SEM_datentyp_t* typ = sem_generik_typ_argument(speicher, semantik, bis_feld_zgr_element(argumente, 0));
+    if (!Datentyp_Gültig(typ))
+    {
+        knoten->datentyp = semantik->typen.ungültig;
+        return;
+    }
+    knoten->datentyp = art == 1 ? semantik->typen.bool_typ : sem_datentyp_zeiger(speicher, typ);
+    if (aufruf->aufruf.dahinter_als != 0)
+    {
+        aufruf->aufruf.info_datentyp = typ;
+        return;
+    }
+
+    SYN_knoten_t* d = bis_feld_zgr_element(argumente, 1);
+    sem_ausdruck_analysieren(speicher, semantik, d, NULL);
+    if (!Datentyp_Gültig(d->datentyp))
+    {
+        knoten->datentyp = semantik->typen.ungültig;
+        return;
+    }
+    if (!sem_datentyp_ist_dyn_zeiger(d->datentyp))
+    {
+        sem_selbst_melden(speicher, semantik, d->spanne,
+            art == 1 ? "»IstDahinter« erwartet als zweites Argument einen Wert vom Typ '*dyn Vertrag'."
+                     : "»DahinterAls« erwartet als zweites Argument einen Wert vom Typ '*dyn Vertrag'.");
+        knoten->datentyp = semantik->typen.ungültig;
+        return;
+    }
+    // In der Vorlage einer generischen Routine steht `T` noch nicht fest; geprüft wird an der Ausprägung
+    SEM_datentyp_t* vertrag = d->datentyp->zeiger.basis->dyn.vertrag;
+    if (typ->art != SPF_DATENTYP_ART_GENERIK_PARAM && !typ->ist_generisch_vorlage)
+    {
+        if (typ->generik_vorlage != NULL)
+        {
+            sem_impl_für_typ_instanziieren(speicher, semantik, typ); // damit es die Methodentabelle gibt
+        }
+        if (!sem_schranke_erfüllt(speicher, semantik, typ, vertrag))
+        {
+            SYN_knoten_t* typ_arg = bis_feld_zgr_element(argumente, 0);
+            sem_selbst_melden(speicher, semantik, typ_arg->spanne,
+                "Der Typ erfüllt den Vertrag des '*dyn' nicht und kann deshalb nie dahinter stehen.");
+            knoten->datentyp = semantik->typen.ungültig;
+            return;
+        }
+    }
+    aufruf->aufruf.info_datentyp = typ;
+    aufruf->aufruf.erstellungszeit_argumente = argumente;
+    aufruf->aufruf.argumente = bis_feld_zgr(speicher, sizeof(SYN_knoten_t));
+    bis_feld_zgr_hinzufügen(speicher, &aufruf->aufruf.argumente, d);
+    aufruf->aufruf.dahinter_als = art;
+}
+
 // `Umdeuten(T; adresse)`: das Typargument verlässt die Argumente, das Ergebnis ist `*T`
 static void
 sem_selbst_umdeuten_analysieren(BIS_speicher_t* speicher, SEM_t* semantik, SYN_knoten_t* knoten)
@@ -696,6 +766,8 @@ sem_selbst_aufruf_analysieren(BIS_speicher_t* speicher, SEM_t* semantik, SYN_kno
         case SYN_EINGEBAUT_TYP_AUSRICHTUNG:
             sem_speicher_typ_abfrage_analysieren(speicher, semantik, knoten, 2);
             return true;
+        case SYN_EINGEBAUT_IST_DAHINTER: sem_selbst_dahinter_als_analysieren(speicher, semantik, knoten, 1); return true;
+        case SYN_EINGEBAUT_DAHINTER_ALS: sem_selbst_dahinter_als_analysieren(speicher, semantik, knoten, 2); return true;
         default: return false;
     }
 }

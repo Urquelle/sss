@@ -990,6 +990,57 @@ senker_selbst_dahinter(SPF_senker_t* s, SYN_knoten_t* knoten)
         senker_emit_laden(s, symbol_platz, SPF_IR_TYP_ZEIGER));
 }
 
+// `IstDahinter(T; d)` und `DahinterAls(T; d)`: Die Methodentabelle von `d` wird mit der von `impl V für T`
+// verglichen. Das braucht keine Metadaten, also gilt `--ohne-sw` hier nicht. Gibt es die Tabelle nicht, kann
+// kein `*dyn V` auf ein `T` zeigen.
+static g32
+senker_selbst_dahinter_als(SPF_senker_t* s, SYN_knoten_t* knoten)
+{
+    SYN_ausdruck_t* aufruf = knoten->ausdruck;
+    SYN_knoten_t* arg = bis_feld_zgr_element(aufruf->aufruf.argumente, 0);
+    SEM_datentyp_t* vertrag = arg->datentyp->zeiger.basis->dyn.vertrag;
+
+    g32 paar = senker_ausdruck_senken(s, arg); // { Daten, Methodentabelle }
+    g32 daten = senker_emit_laden(s, paar, SPF_IR_TYP_ZEIGER);
+    g32 tabelle = senker_emit_laden(s, senker_adresse_versetzen(s, paar, 8), SPF_IR_TYP_ZEIGER);
+
+    SPF_ir_vtable_t* vt = senker_vtable_suchen(s, aufruf->aufruf.info_datentyp, vertrag, NULL);
+    g32 gleich = SPF_IR_WERT_UNGÜLTIG;
+    if (vt == NULL)
+    {
+        gleich = senker_konst_bool(s, false);
+    }
+    else
+    {
+        SPF_ir_anweisung_t adresse = {
+            .op = SPF_IR_OP_VTABLE_ADRESSE,
+            .typ = SPF_IR_TYP_ZEIGER,
+            .op1 = SPF_IR_WERT_UNGÜLTIG,
+            .op2 = SPF_IR_WERT_UNGÜLTIG,
+            .ganz_wert = vt->id,
+        };
+        SPF_ir_anweisung_t vergleich = {
+            .op = SPF_IR_OP_GLEICH,
+            .typ = SPF_IR_TYP_BOOL,
+            .op1 = tabelle,
+            .op2 = senker_emit(s, adresse, true),
+        };
+        gleich = senker_emit(s, vergleich, true);
+    }
+    if (aufruf->aufruf.dahinter_als == 1)
+    {
+        return gleich;
+    }
+
+    g32 ja = spf_ir_block_hinzufügen(s->speicher, s->aktuelle_routine, bis_text("dahinter_als_ja"))->id;
+    g32 nein = spf_ir_block_hinzufügen(s->speicher, s->aktuelle_routine, bis_text("dahinter_als_nein"))->id;
+    senker_emit_verzweigung(s, gleich, ja, nein);
+    s->aktueller_block = nein;
+    senker_emit_panik(s, "DahinterAls: Hinter dem '*dyn' steht ein anderer Typ.");
+    s->aktueller_block = ja;
+    return daten;
+}
+
 // Hängt an die offene Routine einen Aufruf von `ziel` an
 static void
 senker_selbst_aufruf(SPF_senker_t* s, g32 ziel)
