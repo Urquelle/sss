@@ -261,6 +261,7 @@ routinenwert_prüfer_panik_prüfen(SPF_schöpfer_t* schöpfer, Routinenwert_Prü
 #define MIT "mit umgebung/panik_steuerung = steuerung "
     static const QS_panik_fall_t fälle[] = {
         { MIT "{ a | [2]G32 = { 1; 2 }. i | N64 = 5. ergo a[i]. }", "[Index außerhalb der Grenzen|11]", 1, false },
+        { MIT "{ a | [2]G32 = { 1; 2 }. i | N64 = 3. s |= a[i..]. }", "[Teilsicht außerhalb der Grenzen|11]", 1, false },
         { MIT "{ ergo Teile(1; 0). }", "[Division durch Null|8]", 1, false },
         { MIT "{ x | G32 = 2147483647. ergo x + Teile(1; 1). }", "[Ganzzahl-Überlauf|11]", 1, false },
         { MIT "{ x | G32 = 0. ergo 7 % x. }", "[Modulo durch Null|11]", 1, false },

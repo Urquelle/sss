@@ -59,6 +59,7 @@ const BEISPIELE = [
     ['beispiel_text_bytes.sss', 'Text and bytes'],
     ['beispiel_ganzzahlen_128.sss', '128-bit integers'],
     ['beispiel_sicht_aus_feld.sss', 'Views on arrays'],
+    ['beispiel_teilsicht.sss', 'Subviews b[a..c]'],
     ['beispiel_sprung_wobei.sss', 'Jumps and bounds (sprung, wobei)'],
 ];
 writeFileSync(

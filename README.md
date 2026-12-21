@@ -356,6 +356,7 @@ impl StdKern/MultiplizierbarMit[D64] für Vek    ## vek * 2,0
 - **Einzelzeiger `*T` vs. Mehrfachzeiger `[*]T`** — `*T` ist strikt nicht-null und erlaubt keine Zeigerarithmetik oder Indizierung; nur `[*]T` unterstützt Zeigerarithmetik.
 - **Geprüfte Arithmetik & Umbruch-Operatoren** — `+`, `-`, `*` prüfen in `Debug`/`ReleaseSicher` auf Überlauf; expliziter Umbruch nutzt `+%`, `-%`, `*%`.
 - **Laufzeit-Zusicherungen** — `annahme(bed).` und `unerreichbar.` prüfen in `Debug`/`ReleaseSicher` und entfallen in `ReleaseSchnell`/`ReleaseKlein`.
+- **Teilsichten `b[a..c]`** — ein Bereich im Index schneidet ohne Kopie eine Sicht heraus: `b[a..=c]` mit Ende, `b[a..]` bis zum Schluss, `b[..c]` vom Anfang. Aus `[N]T`, `[]T` und `[*]T` (nur mit Ende) wird `[]T`, aus `Text` wieder `Text` (nach Bytes). In `debug` und `sicher` werden die Grenzen geprüft. Beispiel: [`d/beispiel_teilsicht.sss`](d/beispiel_teilsicht.sss).
 - **Werte im Schleifenrumpf** — jeder Durchlauf benutzt denselben Stapelplatz und beginnt neu initialisiert. Ein Zeiger oder eine Sicht darauf gilt nur bis zum Ende des Durchlaufs; wer Werte je Durchlauf behalten will (auch als Daten für Fäden), legt sie außerhalb der Schleife an.
 
 ```sss
@@ -987,6 +988,7 @@ Alle Kernfeatures lassen sich direkt mit dem Ersteller ausführen:
 | [`d/beispiel_bedingte_generik.sss`](d/beispiel_bedingte_generik.sss) | `#wenn` in Typen, `impl`, `fremd` und Generik | `e/sss d/beispiel_bedingte_generik.sss` |
 | [`d/beispiel_konstanten.sss`](d/beispiel_konstanten.sss) | Eigene Konstanten (`Name \|\| …`) und `#wenn` damit | `e/sss d/beispiel_konstanten.sss` |
 | [`d/beispiel_lokale_namen.sss`](d/beispiel_lokale_namen.sss) | Konstanten, die wie lokale Namen benutzter Routinen heißen | `e/sss d/beispiel_lokale_namen.sss` |
+| [`d/beispiel_teilsicht.sss`](d/beispiel_teilsicht.sss) | Teilsichten `b[a..c]` auf Feld, Sicht, Mehrfach-Zeiger und Text | `e/sss d/beispiel_teilsicht.sss` |
 | [`d/beispiel_modulparameter.sss`](d/beispiel_modulparameter.sss) | Modulparameter: `#parameter`, Ausprägungen mit `#import "…" { /NAME = Wert }` | `e/sss d/beispiel_modulparameter.sss` |
 | [`d/beispiel_modultypen.sss`](d/beispiel_modultypen.sss) | Typparameter eines Moduls mit Schranke: `Eintrag \| typ \| Kern/Ordnung = G32`, eigener Typ des Importeurs | `e/sss d/beispiel_modultypen.sss` |
 | [`d/beispiel_typkonstanten.sss`](d/beispiel_typkonstanten.sss) | Eingebaute Typkonstanten (`MIN`, `MAX`, `BITS`, `EPSILON`, `UNENDLICH`, `NAN`, …) & assoziierte `impl`-Konstanten (`Farbe`, `Vek3`, `Dauer`) | `e/sss d/beispiel_typkonstanten.sss` |

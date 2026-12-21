@@ -46,8 +46,16 @@ Normal pointers and slices are **always non-null**. Optional pointers are repres
 | Type | Meaning | Null? | Bounds-checked? | Pointer arithmetic? |
 |---|---|---|---|---|
 | `*T` | Single-item pointer | Never (`Option[*T]`) | N/A | Forbidden |
-| `[]T` | Slice (`{ daten; länge }`) | Never | Yes (in safe modes) | Indexing only |
+| `[]T` | Slice (`{ daten; länge }`) | Never | Yes (in safe modes) | Indexing and subviews only |
 | `[*]T` | Many-item pointer (allocator internals & C FFI) | Never (`Option[[*]T]`) | No | Explicit |
+
+**Subviews (`sss-zoe`, decided 2026-12-21).** A range in the index cuts out a part without copying: `b[a..c]`, `b[a..=c]`, `b[a..]`, `b[..c]`, `b[..]`.
+
+- `[N]T`, `[]T` and `[*]T` yield `[]T`; `Text` yields `Text` and counts bytes (character boundaries are not checked). `[*]T` has no length, so the end is mandatory. Types with `MitIndex` have no subviews; they offer `Sicht()`.
+- Each bound may have any integer type, independently of the other, like an index and unlike the bounds of a `für` range.
+- Checked in `Debug` and `ReleaseSicher`: `a <= c` and `c <= länge` as `N64`, so negative bounds fail; for `..=`, `c < länge` before adding 1. For `[*]T` only `a <= c`, signed, because `p[-1..2]` is legitimate.
+- The result is a computed value: no assignment to it and no `&`. Its elements are writable as behind any slice.
+- The AST has no node of its own: it is an index node whose index is a range (`syn_ist_teilsicht`). Only there may a bound of the range be missing (`NULL`).
 
 ### 2.4 Build Safety Modes & Runtime Checks
 
@@ -58,7 +66,7 @@ SSS provides four Zig-style compilation safety profiles:
 - **`ReleaseKlein`**: Optimized for binary size.
 
 Runtime checks active in `Debug` & `ReleaseSicher`:
-1. **Slice & array bounds checks.**
+1. **Slice & array bounds checks**, also for subviews `b[a..c]`.
 2. **Signed/unsigned integer overflow checks** — intentional modular wrapping uses explicit operators (`+%`, `-%`, `*%`).
 3. **Debug allocator (`PrüfWirt`)** detecting double-free, use-after-free, and leaks.
 4. **Assertions & reachability:** `annahme(bed)` and `unerreichbar`.

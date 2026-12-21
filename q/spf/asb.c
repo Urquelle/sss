@@ -313,6 +313,13 @@ syn_ausdruck_reihe(BIS_speicher_t* speicher, SPF_spanne_t spanne, SYN_knoten_t* 
     return erg;
 }
 
+w32
+syn_ist_teilsicht(const SYN_knoten_t* knoten)
+{
+    return knoten != NULL && knoten->art == AST_KNOTEN_AUSDRUCK_INDEX && knoten->ausdruck != NULL &&
+        knoten->ausdruck->index.index != NULL && knoten->ausdruck->index.index->art == AST_KNOTEN_AUSDRUCK_REIHE;
+}
+
 SYN_knoten_t*
 syn_ausdruck_import(BIS_speicher_t* speicher, SPF_spanne_t spanne, SPF_glied_t* raute, BIS_text_t dateiname)
 {
@@ -1468,9 +1475,20 @@ syn_ausdruck_ausgeben(BIS_speicher_t* speicher, SYN_knoten_t* knoten, g32 tiefe,
         {
             syn_einschub_ausgeben(speicher, tiefe, ausgabe);
             syn_ausgabe(ausgabe, "Reihe\n");
-            syn_ausdruck_ausgeben(speicher, ausdruck->reihe.min, tiefe+1, ausgabe);
-            syn_ausgabe(ausgabe, "\n");
-            syn_ausdruck_ausgeben(speicher, ausdruck->reihe.max, tiefe+1, ausgabe);
+            SYN_knoten_t* grenzen[] = { ausdruck->reihe.min, ausdruck->reihe.max };
+            for (g32 i = 0; i < 2; ++i)
+            {
+                if (grenzen[i] != NULL)
+                {
+                    syn_ausdruck_ausgeben(speicher, grenzen[i], tiefe+1, ausgabe);
+                }
+                else
+                {
+                    syn_einschub_ausgeben(speicher, tiefe+1, ausgabe);
+                    syn_ausgabe(ausgabe, "Offen");
+                }
+                syn_ausgabe(ausgabe, i == 0 ? "\n" : "");
+            }
         } break;
 
         case AST_KNOTEN_AUSDRUCK_KOMPOSITUM:

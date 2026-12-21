@@ -113,6 +113,10 @@ Bedingte Ausführung.
 **solange** / **für**:
 Schleifenkonstrukte. `für` läuft über einen Bereich (`a..b` ohne, `a..=b` mit Ende), ein Feld oder eine Sicht; ohne Namen heißt die Laufvariable `es`. Über Felder und Sichten ist sie eine schreibgeschützte Kopie des Elements.
 
+**Teilsicht** (`b[a..c]`):
+Bereich im Index: schneidet ohne Kopie eine Sicht heraus, auch `b[a..=c]`, `b[a..]`, `b[..c]` und `b[..]`. Aus `[N]T`, `[]T` und `[*]T` (nur mit Ende) wird `[]T`, aus `Text` wieder `Text` (Bytes). Außerhalb der Grenzen Panik in `debug` und `sicher`.
+_Avoid_: Slice, Ausschnitt
+
 **raus** / **weiter** / **ergo** / **oder_ergo** / **wert**:
 Sprunganweisungen: `raus` = aktuelle Schleife verlassen (break), `weiter` = nächste Schleifeniteration (continue), `ergo` = einen oder mehrere (positionale oder benamte) Rückgabewerte einer Routine festlegen (return), `oder_ergo` = Postfix-Fehlerpropagierung bei abschließendem `variante`-Fehlerwert, `wert` = Ergebnis eines Block-Arms in `weiche` liefern.
 _Avoid_: res, return

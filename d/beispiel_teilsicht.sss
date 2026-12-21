@@ -1,0 +1,79 @@
+## Beispielprogramm: Teilsichten b[a..c] (sss-zoe)
+## Ausführen: e/sss d/beispiel_teilsicht.sss
+##
+## Ein Bereich in [ ] schneidet eine Sicht heraus, ohne die Elemente zu kopieren:
+##     b[a..c]    Elemente a bis vor c        b[a..=c]   mit c
+##     b[a..]     ab a bis zum Ende           b[..c]     die ersten c
+##     b[..]      alles, als Sicht
+## Aus [N]T, []T und [*]T wird []T, aus Text wieder Text (nach Bytes).
+
+Summe || (werte | []G32) -> G32
+{
+    erg | G32 = 0.
+    für w | werte { erg += w. }
+    ergo erg.
+}
+
+## Rekursion über den Rest der Sicht
+Größtes || (werte | []?T) -> T
+{
+    wenn werte/länge == 1 { ergo werte[0]. }
+    rest |= Größtes(werte[1..]).
+    wenn werte[0] > rest { ergo werte[0]. }
+    ergo rest.
+}
+
+Ausführen || () -> G32
+{
+    b | [6]G32 = { 1; 2; 3; 4; 5; 6 }.
+
+    ## Feld -> Sicht, auch direkt als Argument
+    halb_offen   |= Summe(b[1..3]).
+    mit_ende     |= Summe(b[1..=3]).
+    ab_vier      |= Summe(b[4..]).
+    erste_zwei   |= Summe(b[..2]).
+    bis_mit_zwei |= Summe(b[..=2]).
+    alles        |= Summe(b[..]).
+    annahme(halb_offen == 5 ∧ mit_ende == 9 ∧ ab_vier == 11).
+    annahme(erste_zwei == 3 ∧ bis_mit_zwei == 6 ∧ alles == 21).
+
+    ## Die Sicht zeigt auf dieselben Elemente
+    mitte |= b[2..5].
+    mitte[0] = 30.
+    annahme(mitte/länge == 3 ∧ b[2] == 30).
+
+    ## Teilsicht einer Teilsicht; die Grenzen dürfen verschiedene Ganzzahltypen haben
+    i | G32 = 1.
+    ende | []G32 = mitte[i..mitte/länge].
+    annahme(ende/länge == 2 ∧ ende[0] == 4 ∧ ende[1] == 5).
+    annahme(b[1..5][1..][0] == 30).
+
+    ## Leer ist erlaubt, auch ganz am Ende
+    annahme(b[6..]/länge == 0 ∧ b[3..3]/länge == 0).
+
+    ## In Stücken durchlaufen
+    stelle | N64 = 0.
+    stücke | G32 = 0.
+    solange stelle < b/länge
+    {
+        stück |= b[stelle..stelle + 2].
+        annahme(stück/länge == 2).
+        stücke += 1.
+        stelle += 2.
+    }
+    annahme(stücke == 3).
+
+    ## Text nach Bytes
+    t | Text = »Hallo Welt«.
+    annahme(t[..5] == »Hallo« ∧ t[6..] == »Welt« ∧ t[1..=3] == »all«).
+
+    ## Ein Mehrfach-Zeiger kennt seine Länge nicht und braucht deshalb ein Ende
+    p | [*]G32 = b/daten.
+    hinten  |= Summe(p[3..6]).
+    größtes |= Größtes(b[..]).
+    annahme(hinten == 15 ∧ größtes == 30).
+
+    #ausgabe b[1..3]
+    #ausgabe t[6..]
+    ergo 0.
+}

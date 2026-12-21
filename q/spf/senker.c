@@ -2008,6 +2008,113 @@ senker_schablone_feld_versatz(SEM_datentyp_t* schablone_dt, BIS_text_t name, SEM
     return 0;
 }
 
+static g32 senker_adresse_versetzen(SPF_senker_t* s, g32 adr, g64 versatz);
+
+static g32
+senker_emit_binär(SPF_senker_t* s, SPF_ir_op_e op, SPF_ir_typ_e typ, g32 links, g32 rechts)
+{
+    SPF_ir_anweisung_t a = { .op = op, .typ = typ, .op1 = links, .op2 = rechts };
+    return senker_emit(s, a, true);
+}
+
+// Panik, wenn `bedingung` nicht gilt; danach geht es im neuen Block weiter
+static void
+senker_emit_grenze_prüfen(SPF_senker_t* s, g32 bedingung)
+{
+    SPF_ir_block_t* b_ok = spf_ir_block_hinzufügen(s->speicher, s->aktuelle_routine, bis_text("teil_ok"));
+    SPF_ir_block_t* b_oob = spf_ir_block_hinzufügen(s->speicher, s->aktuelle_routine, bis_text("teil_oob"));
+    senker_emit_verzweigung(s, bedingung, b_ok->id, b_oob->id);
+    s->aktueller_block = b_oob->id;
+    senker_emit_panik(s, "VM: Teilsicht außerhalb der Grenzen");
+    s->aktueller_block = b_ok->id;
+}
+
+// Teilsicht `b[a..c]`: neuer Verbund { daten: b/daten + a; länge: c - a }, die Elemente werden nicht kopiert
+static g32
+senker_teilsicht_senken(SPF_senker_t* s, SYN_knoten_t* knoten)
+{
+    SYN_knoten_t* basis = knoten->ausdruck->index.basis;
+    SYN_knoten_t* reihe = knoten->ausdruck->index.index;
+    SYN_knoten_t* min = reihe->ausdruck->reihe.min;
+    SYN_knoten_t* max = reihe->ausdruck->reihe.max;
+    SEM_datentyp_t* basis_dt = basis->datentyp;
+    if (basis_dt == NULL)
+    {
+        return SPF_IR_WERT_UNGÜLTIG;
+    }
+
+    g32 daten = SPF_IR_WERT_UNGÜLTIG;
+    g32 länge = SPF_IR_WERT_UNGÜLTIG; // ungültig: ein Mehrfach-Zeiger kennt sie nicht
+    g64 schritt = 1;
+    if (basis_dt->art == SPF_DATENTYP_ART_ZEIGER)
+    {
+        daten = senker_ausdruck_senken(s, basis);
+        schritt = senker_datentyp_größe(basis_dt->zeiger.basis);
+    }
+    else
+    {
+        g32 adr = senker_lwert_adresse(s, basis);
+        if (adr == SPF_IR_WERT_UNGÜLTIG)
+        {
+            adr = senker_ausdruck_senken(s, basis);
+        }
+        if (basis_dt->art == SPF_DATENTYP_ART_FELD)
+        {
+            schritt = senker_datentyp_größe(basis_dt->feld.basis);
+        }
+        if (basis_dt->art == SPF_DATENTYP_ART_FELD && basis_dt->feld.anzahl >= 0)
+        {
+            daten = adr;
+            länge = senker_konst_ganz(s, SPF_IR_TYP_N64, basis_dt->feld.anzahl);
+        }
+        else
+        {
+            daten = senker_emit_laden(s, adr, SPF_IR_TYP_ZEIGER);
+            länge = senker_emit_laden(s, senker_adresse_versetzen(s, adr, 8), SPF_IR_TYP_N64);
+        }
+    }
+
+    // Negative Grenzen sind als N64 riesig und fallen damit durch. Ein Mehrfach-Zeiger darf auch nach vorn (p[-1..2]);
+    // dort zählt nur die Reihenfolge, mit Vorzeichen.
+    w32 prüfen = senker_sicherheits_prüfungen_aktiv(s);
+    SPF_ir_typ_e typ = länge != SPF_IR_WERT_UNGÜLTIG ? SPF_IR_TYP_N64 : SPF_IR_TYP_G64;
+    g32 von = min != NULL ? senker_wert_anpassen(s, senker_ausdruck_senken(s, min), typ) : senker_konst_ganz(s, typ, 0);
+    g32 bis = länge;
+    if (max != NULL)
+    {
+        bis = senker_wert_anpassen(s, senker_ausdruck_senken(s, max), typ);
+        w32 inklusiv = reihe->ausdruck->reihe.inklusiv;
+        if (prüfen && länge != SPF_IR_WERT_UNGÜLTIG)
+        {
+            // Vor dem `+ 1`, damit es nicht überläuft
+            senker_emit_grenze_prüfen(s, senker_emit_binär(
+                s, inklusiv ? SPF_IR_OP_KLEINER : SPF_IR_OP_KLEINER_GLEICH, SPF_IR_TYP_BOOL, bis, länge));
+        }
+        if (inklusiv)
+        {
+            bis = senker_emit_binär(s, SPF_IR_OP_ADD_UMBRUCH, typ, bis, senker_konst_ganz(s, typ, 1));
+        }
+    }
+    if (prüfen && min != NULL)
+    {
+        senker_emit_grenze_prüfen(s, senker_emit_binär(s, SPF_IR_OP_KLEINER_GLEICH, SPF_IR_TYP_BOOL, von, bis));
+    }
+
+    SPF_ir_anweisung_t anfang = {
+        .op = SPF_IR_OP_ADRESSE_INDEX,
+        .typ = SPF_IR_TYP_ZEIGER,
+        .op1 = daten,
+        .op2 = senker_wert_anpassen(s, von, SPF_IR_TYP_G64),
+        .ganz_wert = schritt,
+    };
+    g32 sicht = senker_emit_alloka(s, 16);
+    senker_emit_speichern(s, sicht, senker_emit(s, anfang, true), SPF_IR_TYP_ZEIGER);
+    g32 neue_länge = senker_wert_anpassen(
+        s, senker_emit_binär(s, SPF_IR_OP_SUB_UMBRUCH, typ, bis, von), SPF_IR_TYP_N64);
+    senker_emit_speichern(s, senker_adresse_versetzen(s, sicht, 8), neue_länge, SPF_IR_TYP_N64);
+    return sicht;
+}
+
 static g32
 senker_lwert_adresse(SPF_senker_t* s, SYN_knoten_t* knoten)
 {
@@ -2127,6 +2234,11 @@ senker_lwert_adresse(SPF_senker_t* s, SYN_knoten_t* knoten)
         {
             SYN_knoten_t* basis = knoten->ausdruck->index.basis;
             SYN_knoten_t* idx_knoten = knoten->ausdruck->index.index;
+
+            if (syn_ist_teilsicht(knoten))
+            {
+                return senker_teilsicht_senken(s, knoten);
+            }
 
             // H2: MitIndex[S]/Index(*ego; schlüssel) -> *Ego/Element
             if (knoten->ausdruck->index.index_methode != NULL)

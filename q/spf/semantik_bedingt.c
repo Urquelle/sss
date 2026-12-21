@@ -309,6 +309,9 @@ sem_bedingt_hat_aufruf(const SYN_knoten_t* knoten)
         case AST_KNOTEN_AUSDRUCK_INDEX:
             return sem_bedingt_hat_aufruf(knoten->ausdruck->index.basis) ||
                 sem_bedingt_hat_aufruf(knoten->ausdruck->index.index);
+        case AST_KNOTEN_AUSDRUCK_REIHE:
+            return sem_bedingt_hat_aufruf(knoten->ausdruck->reihe.min) ||
+                sem_bedingt_hat_aufruf(knoten->ausdruck->reihe.max);
         case AST_KNOTEN_AUSDRUCK_EIGENSCHAFT: return sem_bedingt_hat_aufruf(knoten->ausdruck->eigenschaft.basis);
         default: return false;
     }

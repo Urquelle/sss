@@ -125,6 +125,10 @@ sem_annahme_wirkung_prüfen(BIS_speicher_t* speicher, SEM_t* semantik, SYN_knote
             sem_annahme_wirkung_prüfen(speicher, semantik, knoten->ausdruck->index.basis);
             sem_annahme_wirkung_prüfen(speicher, semantik, knoten->ausdruck->index.index);
             break;
+        case AST_KNOTEN_AUSDRUCK_REIHE:
+            sem_annahme_wirkung_prüfen(speicher, semantik, knoten->ausdruck->reihe.min);
+            sem_annahme_wirkung_prüfen(speicher, semantik, knoten->ausdruck->reihe.max);
+            break;
         case AST_KNOTEN_AUSDRUCK_EIGENSCHAFT:
             sem_annahme_wirkung_prüfen(speicher, semantik, knoten->ausdruck->eigenschaft.basis);
             break;

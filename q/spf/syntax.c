@@ -3717,6 +3717,36 @@ spf_syn_argument_einlesen(BIS_speicher_t* speicher, SPF_syntax_t* syntax)
     return syn_ausdruck_variadisch(speicher, spf_spanne_bereich(punkte->spanne, folge->spanne), elemente, true);
 }
 
+// Inhalt von `b[…]`: ein Index oder der Bereich einer Teilsicht (`a..c`, `a..=c`, `a..`, `..c`, `..`)
+static SYN_knoten_t*
+spf_syn_index_einlesen(BIS_speicher_t* speicher, SPF_syntax_t* syntax)
+{
+    g32 über_bereich = spf_syn_binär_bindungskraft(SPF_GLIED_PUNKT_PUNKT) + 1;
+    SYN_knoten_t* min = NULL;
+    if (!spf_syn_ist(syntax, SPF_GLIED_PUNKT_PUNKT, 0) && !spf_syn_ist(syntax, SPF_GLIED_PUNKT_PUNKT_GLEICH, 0))
+    {
+        min = spf_syn_pratt_ausdruck_einlesen(speicher, syntax, über_bereich);
+        if (!spf_syn_ist(syntax, SPF_GLIED_PUNKT_PUNKT, 0) && !spf_syn_ist(syntax, SPF_GLIED_PUNKT_PUNKT_GLEICH, 0))
+        {
+            return min;
+        }
+    }
+
+    SPF_glied_t* punkte = spf_syn_weiter(syntax, 1);
+    w32 inklusiv = punkte->art == SPF_GLIED_PUNKT_PUNKT_GLEICH;
+    SYN_knoten_t* max = NULL;
+    // `..=` verlangt ein Ende
+    if (inklusiv || !spf_syn_ist(syntax, SPF_GLIED_EKLAMMER_ZU, 0))
+    {
+        max = spf_syn_pratt_ausdruck_einlesen(speicher, syntax, über_bereich);
+    }
+    SPF_spanne_t spanne = spf_spanne_bereich(
+        min != NULL ? min->spanne : punkte->spanne, max != NULL ? max->spanne : punkte->spanne);
+    SYN_knoten_t* erg = syn_ausdruck_reihe(speicher, spanne, min, max);
+    erg->ausdruck->reihe.inklusiv = inklusiv;
+    return erg;
+}
+
 static SYN_knoten_t*
 spf_syn_pratt_ausdruck_einlesen_kern(BIS_speicher_t* speicher, SPF_syntax_t* syntax, g32 min_bindung)
 {
@@ -3857,7 +3887,7 @@ spf_syn_postfix_ausdruck_einlesen(BIS_speicher_t* speicher, SPF_syntax_t* syntax
             else
             {
                 spf_syn_weiter(syntax, 1);
-                SYN_knoten_t* index = spf_syn_ausdruck_einlesen(speicher, syntax);
+                SYN_knoten_t* index = spf_syn_index_einlesen(speicher, syntax);
                 SPF_glied_t* klammer_zu = spf_syn_erwarte(speicher, syntax, SPF_GLIED_EKLAMMER_ZU);
                 SPF_spanne_t ende_spanne = klammer_zu != NULL ? klammer_zu->spanne : index->spanne;
                 SPF_spanne_t spanne = spf_spanne_bereich(links->spanne, ende_spanne);

@@ -599,6 +599,10 @@ hlsl_ort(HLSL_t* h, SYN_knoten_t* k)
         }
         return hlsl_format(h, "%s.%s", b, hlsl_vektor(bdt) > 0 ? hlsl_name(h, "", name) : hlsl_name(h, "f_", name));
     }
+    if (syn_ist_teilsicht(k))
+    {
+        return hlsl_fehler(h, k, "Teilsichten gibt es im Shader nicht.");
+    }
     if (k->art == AST_KNOTEN_AUSDRUCK_INDEX && k->ausdruck->index.index_methode == NULL)
     {
         const char* b = hlsl_ort(h, k->ausdruck->index.basis);

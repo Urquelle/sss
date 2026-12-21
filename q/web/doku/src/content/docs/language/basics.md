@@ -104,6 +104,38 @@ bytes | [3]N8 = { 83; 83; 83 }.
 name | Text = { /daten = bytes/daten; /länge = 3 }.    ## »SSS«
 ```
 
+## Views and subviews
+
+A view `[]T` is a pair of `/daten` and `/länge` that points to elements stored elsewhere. An array
+`[N]T` converts to a view of all its elements. A range in the index cuts out a part:
+
+```sss
+Ausführen || () -> G32
+{
+    b | [5]G32 = { 1; 2; 3; 4; 5 }.
+    mitte |= b[1..3].             ## a []G32 with 2; 3
+    #ausgabe b[1..=3]             ## { 2; 3; 4 }: `..=` includes the end
+    #ausgabe b[3..]               ## { 4; 5 }: up to the end
+    #ausgabe b[..2]               ## { 1; 2 }: from the start
+    #ausgabe b[..]                ## everything, as a view
+    mitte[0] = 20.                ## writes b[1]: nothing is copied
+    #ausgabe b[1]                 ## 20
+    #ausgabe »Hallo Welt«[6..]    ## »Welt«: a `Text` counts in bytes and stays a `Text`
+    ergo 0.
+}
+```
+
+- It works on arrays `[N]T`, views `[]T`, `Text` and many-item pointers `[*]T`. Such a pointer does not
+  know its length, so its range needs an end: `p[a..c]`. A collection such as `Liste` gives its
+  elements as a view with `liste/Sicht()`.
+- Start and end may be of any integer type, also of two different ones. An empty part is allowed:
+  `b[5..]` has the length 0.
+- In the modes `debug` and `sicher` the program panics unless `0 <= a <= c <= länge`. For a pointer
+  only `a <= c` is checked.
+- A cut inside a multi-byte character of a `Text` is not checked.
+- The part is a new value without an address of its own. Assign to its elements, not to `b[a..c]`.
+- Shaders have no subviews.
+
 ## Control flow
 
 ```sss

@@ -4823,6 +4823,12 @@ sem_ist_lwert(SYN_knoten_t* knoten)
         return knoten->symbol != NULL && knoten->symbol->art == SYM_VARIABLE;
     }
 
+    // Eine Teilsicht `b[a..c]` ist ein neuer Wert; beschreibbar sind erst ihre Elemente
+    if (syn_ist_teilsicht(knoten))
+    {
+        return false;
+    }
+
     if (knoten->art == AST_KNOTEN_AUSDRUCK_EIGENSCHAFT || knoten->art == AST_KNOTEN_AUSDRUCK_INDEX)
     {
         return true;
@@ -6091,6 +6097,67 @@ sem_einbetten_analysieren(BIS_speicher_t* speicher, SEM_t* semantik, SYN_knoten_
     knoten->datentyp = sem_datentyp_feld(speicher, semantik->typen.n8, NULL);
 }
 
+// Eine Grenze von `b[a..c]` darf wie ein Index jeden Ganzzahltyp haben, unabhängig von der anderen
+static void
+sem_teilsicht_grenze_analysieren(BIS_speicher_t* speicher, SEM_t* semantik, SYN_knoten_t* grenze)
+{
+    if (grenze == NULL)
+    {
+        return;
+    }
+    sem_ausdruck_analysieren(speicher, semantik, grenze, semantik->typen.g64);
+    if (Datentyp_Gültig(grenze->datentyp) && !sem_datentyp_ist_ganzzahl(grenze->datentyp))
+    {
+        spf_diagnostik_melden_fehler_arithmetischen_datentyp_erwartet(speicher, semantik->diagnostik, grenze->spanne);
+    }
+}
+
+// Teilsicht `b[a..c]`, `b[a..=c]`, `b[a..]`, `b[..c]`, `b[..]` (sss-zoe): aus [N]T, []T und [*]T wird []T, aus
+// Text wieder Text. Die Basis ist schon analysiert.
+static void
+sem_teilsicht_analysieren(BIS_speicher_t* speicher, SEM_t* semantik, SYN_knoten_t* knoten)
+{
+    SYN_knoten_t* basis = knoten->ausdruck->index.basis;
+    SYN_knoten_t* reihe = knoten->ausdruck->index.index;
+    sem_teilsicht_grenze_analysieren(speicher, semantik, reihe->ausdruck->reihe.min);
+    sem_teilsicht_grenze_analysieren(speicher, semantik, reihe->ausdruck->reihe.max);
+    reihe->datentyp = semantik->typen.g64;
+
+    knoten->datentyp = semantik->typen.ungültig;
+    SEM_datentyp_t* dt = basis->datentyp;
+    if (!Datentyp_Gültig(dt))
+    {
+        return;
+    }
+    if (dt->art == SPF_DATENTYP_ART_TEXT)
+    {
+        knoten->datentyp = dt;
+        return;
+    }
+    if (dt->art == SPF_DATENTYP_ART_FELD)
+    {
+        knoten->datentyp = dt->feld.anzahl < 0 ? dt : sem_datentyp_feld(speicher, dt->feld.basis, NULL);
+        return;
+    }
+    if (dt->art == SPF_DATENTYP_ART_ZEIGER && dt->zeiger.ist_mehrfach)
+    {
+        if (reihe->ausdruck->reihe.max == NULL)
+        {
+            spf_diagnostik_melden_fehler_speicher_sicherheit(
+                speicher, semantik->diagnostik, reihe->spanne,
+                bis_text("Die Teilsicht eines Mehrfach-Zeigers [*]T braucht ein Ende (p[a..c]), denn er kennt seine Länge nicht."));
+            return;
+        }
+        knoten->datentyp = sem_datentyp_feld(speicher, dt->zeiger.basis, NULL);
+        return;
+    }
+    spf_diagnostik_melden_fehler(speicher, semantik->diagnostik, basis->spanne,
+        spf_fehler(speicher,
+            bis_text("Teilsichten b[a..c] gibt es nur auf Feldern [N]T, Sichten []T, Mehrfach-Zeigern [*]T und Text; "
+                     "eine Sammlung wie Liste liefert ihre Elemente mit »Sicht()« als []T."),
+            SPF_FEHLER_KENNUNG_DATENTYPEN_INKOMPATIBEL));
+}
+
 static void
 sem_ausdruck_analysieren_kern(
     BIS_speicher_t* speicher,
@@ -6249,6 +6316,14 @@ sem_ausdruck_analysieren_kern(
             // Pruefen, ob `basis` eine generische Typ- oder Routinen-Vorlage ist: `Option[g32]`, `Tausche[g32]`
             if (basis->symbol != NULL && basis->datentyp != NULL && basis->datentyp->ist_generisch_vorlage)
             {
+                if (basis->symbol->art == SYM_DATENTYP && syn_ist_teilsicht(knoten))
+                {
+                    spf_diagnostik_melden_fehler_generik(
+                        speicher, semantik->diagnostik, index->spanne,
+                        bis_text("Ein Bereich ist kein Typargument."));
+                    knoten->datentyp = semantik->typen.ungültig;
+                    return;
+                }
                 if (basis->symbol->art == SYM_DATENTYP)
                 {
                     BIS_Feld(SYN_knoten_t*) targs = bis_feld_zgr(speicher, sizeof(SYN_knoten_t));
@@ -6271,6 +6346,25 @@ sem_ausdruck_analysieren_kern(
             ausdruck->index.index_methode = NULL;
             ausdruck->index.index_methode_name = bis_text("");
             ausdruck->index.index_param_typ = NULL;
+
+            if (syn_ist_teilsicht(knoten))
+            {
+                sem_teilsicht_analysieren(speicher, semantik, knoten);
+                break;
+            }
+            SYN_knoten_t* geklammert = index;
+            while (geklammert != NULL && geklammert->art == AST_KNOTEN_AUSDRUCK_KLAMMER)
+            {
+                geklammert = geklammert->ausdruck->klammer.ausdruck;
+            }
+            if (geklammert != NULL && geklammert->art == AST_KNOTEN_AUSDRUCK_REIHE)
+            {
+                spf_diagnostik_melden_fehler_speicher_sicherheit(
+                    speicher, semantik->diagnostik, index->spanne,
+                    bis_text("Der Bereich einer Teilsicht steht ohne Klammern: b[a..c]."));
+                knoten->datentyp = semantik->typen.ungültig;
+                return;
+            }
 
             w32 basis_ist_eingebaut = Datentyp_Gültig(basis->datentyp) &&
                 (basis->datentyp->art == SPF_DATENTYP_ART_FELD ||
@@ -6487,7 +6581,15 @@ sem_ausdruck_analysieren_kern(
 
                 case AST_AUSDRUCK_UNÄR_ADRESSE:
                 {
-                    if (!sem_ist_adressierbar(semantik, operand) || sem_ist_text_eigenschaft(operand))
+                    if (syn_ist_teilsicht(operand))
+                    {
+                        spf_diagnostik_melden_fehler_speicher_sicherheit(
+                            speicher, semantik->diagnostik, operand->spanne,
+                            bis_text("Eine Teilsicht b[a..c] ist ein berechneter Wert ohne Adresse; sie erst einer "
+                                     "Variablen zuweisen oder »&b[a]« nehmen."));
+                        knoten->datentyp = semantik->typen.ungültig;
+                    }
+                    else if (!sem_ist_adressierbar(semantik, operand) || sem_ist_text_eigenschaft(operand))
                     {
                         spf_diagnostik_melden_fehler_ungültiger_ausdruck(
                             speicher, semantik->diagnostik, operand->spanne, operand);
@@ -9218,6 +9320,13 @@ sem_anweisung_analysieren_kern(
                         spf_diagnostik_melden_fehler_speicher_sicherheit(
                             speicher, semantik->diagnostik, links->spanne,
                             bis_text("Zuweisung an eine Konstante ist nicht erlaubt."));
+                    }
+                    else if (syn_ist_teilsicht(links))
+                    {
+                        spf_diagnostik_melden_fehler_speicher_sicherheit(
+                            speicher, semantik->diagnostik, links->spanne,
+                            bis_text("Einer Teilsicht b[a..c] lässt sich nichts zuweisen, nur ihren Elementen; "
+                                     "eine Schleife kopiert sie."));
                     }
                     else if (links->art == AST_KNOTEN_AUSDRUCK_BEZEICHNER && links->symbol != NULL &&
                         links->symbol->ist_laufelement)

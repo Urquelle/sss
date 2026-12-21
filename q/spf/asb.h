@@ -536,6 +536,7 @@ struct SYN_ausdruck_t
 
         struct
         {
+            // NULL nur in einer Teilsicht (`b[a..]`, `b[..c]`, `b[..]`)
             Syn_Ausdruck* min;
             Syn_Ausdruck* max;
             w32 inklusiv;
@@ -1121,6 +1122,8 @@ SYN_knoten_t* syn_ausdruck_eigenschaft(BIS_speicher_t* speicher, SPF_spanne_t sp
 SYN_knoten_t* syn_ausdruck_aufruf(BIS_speicher_t* speicher, SPF_spanne_t spanne, SYN_knoten_t* basis, BIS_Feld(SYN_knoten_t*) argumente);
 SYN_knoten_t* syn_ausdruck_ausführen(BIS_speicher_t* speicher, SPF_spanne_t spanne, SYN_knoten_t* ausdruck);
 SYN_knoten_t* syn_ausdruck_reihe(BIS_speicher_t* speicher, SPF_spanne_t spanne, SYN_knoten_t* min, SYN_knoten_t* max);
+// `b[a..c]`: ein Index-Knoten, dessen Index ein Bereich ist
+w32 syn_ist_teilsicht(const SYN_knoten_t* knoten);
 SYN_knoten_t* syn_ausdruck_import(BIS_speicher_t* speicher, SPF_spanne_t spanne, SPF_glied_t* raute, BIS_text_t dateiname);
 SYN_knoten_t* syn_ausdruck_einbetten(BIS_speicher_t* speicher, SPF_spanne_t spanne, BIS_text_t dateiname, BIS_text_t quellpfad);
 SYN_knoten_t* syn_ausdruck_kompositum(BIS_speicher_t* speicher, SPF_spanne_t spanne, BIS_Feld(SYN_ausdruck_kompositum_eigenschaft_t*) eigenschaften, w32 ist_benamt, SYN_knoten_t* spezifizierung);

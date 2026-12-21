@@ -208,6 +208,100 @@ ir_vm_prüfer_für_über_sammlungen_prüfen(SPF_schöpfer_t* schöpfer, IR_VM_Pr
     return prüfung_ergebnis_erfolg();
 }
 
+static w32 qs_fremd_meldet(BIS_betriebssystem_t bs, const char* quelle, const char* teil);
+
+// Teilsichten `b[a..c]` (sss-zoe): Werte, Grenzen und Meldungen
+static Prüfung_Ergebnis
+ir_vm_prüfer_teilsicht_prüfen(SPF_schöpfer_t* schöpfer, IR_VM_Prüfer* prüfer)
+{
+    (void)prüfer;
+    static const char quelle[] =
+        "Summe || (w | []G32) -> G32 { s | G32 = 0. für x | w { s = s * 10 + x. } ergo s. }\n"
+        "Rest || (w | []?T) -> []T { ergo w[1..]. }\n"
+        "Ausführen || () -> G32\n"
+        "{\n"
+        "    b | [5]G32 = { 1; 2; 3; 4; 5 }.\n"
+        "    #ausgabe Summe(b[1..3])\n"
+        "    #ausgabe Summe(b[1..=3])\n"
+        "    #ausgabe Summe(b[3..])\n"
+        "    #ausgabe Summe(b[..2])\n"
+        "    #ausgabe Summe(b[..=2])\n"
+        "    #ausgabe Summe(b[..])\n"
+        "    #ausgabe b[5..]/länge + b[2..2]/länge\n"
+        // Schreiben durch die Sicht, Teilsicht einer Teilsicht, verschiedene Ganzzahltypen
+        "    m |= b[1..4].\n"
+        "    m[2] = 9.\n"
+        "    b[..2][0] += 6.\n"
+        "    i | N8 = 1.\n"
+        "    #ausgabe Summe(m[i..m/länge])\n"
+        "    #ausgabe Summe(Rest(b[..3]))\n"
+        "    #ausgabe b\n"
+        // Mehrfach-Zeiger, auch vor seinen Anfang
+        "    p | [*]G32 = b/daten + 2.\n"
+        "    #ausgabe Summe(p[-1..=1])\n"
+        "    t | Text = »Hallo«.\n"
+        "    #ausgabe t[1..3]\n"
+        "    #ausgabe #! »Hallo Welt«[6..]/länge\n"
+        "    für x | b[1..=2] { #ausgabe x\n }\n"
+        "    ergo 0.\n"
+        "}\n";
+    static const char erwartet[] =
+        "23\n234\n45\n12\n123\n12345\n0\n39\n23\n{ 7; 2; 3; 9; 5 }\n239\n»al«\n4\n2\n3\n";
+    const SPF_sicherheits_modus_e modi[] = { SPF_SICHERHEIT_DEBUG, SPF_SICHERHEIT_RELEASE_SCHNELL };
+    for (g32 i = 0; i < 2; ++i)
+    {
+        QS_e2e_ergebnis_t e = qs_e2e_ausführen_mit_modus(schöpfer, "teilsicht.sss", quelle, 0, modi[i]);
+        TEST_ANNAHME_GL_G32(1, e.kompilierung_ok, "Teilsichten müssen übersetzen");
+        TEST_ANNAHME_GL_G32(1, e.vm_ergebnis.erfolgreich, "Teilsichten müssen laufen");
+        if (!bis_text_ist_gleich(e.ausgabe_text, bis_text((char*)erwartet)))
+        {
+            fprintf(stderr, "Teilsichten, Ausgabe:\n%.*s\n", (int)e.ausgabe_text.größe, e.ausgabe_text.daten);
+        }
+        TEST_ANNAHME(bis_text_ist_gleich(e.ausgabe_text, bis_text((char*)erwartet)), "Werte der Teilsichten");
+    }
+
+    // Außerhalb der Grenzen: Panik im geprüften Modus
+#define QS_TEIL "Ausführen || () -> G32 { b | [4]G32. i | G32 = -1. n | N64 = 5. t | Text = »abc«. "
+    static const char* const daneben[] = {
+        QS_TEIL "s |= b[0..n]. ergo 0. }",
+        QS_TEIL "s |= b[n..]. ergo 0. }",
+        QS_TEIL "s |= b[i..2]. ergo 0. }",
+        QS_TEIL "s |= b[0..i]. ergo 0. }",
+        QS_TEIL "s |= b[0..=4]. ergo 0. }",
+        QS_TEIL "s |= b[0..=i]. ergo 0. }",
+        QS_TEIL "s |= b[3..1]. ergo 0. }",
+        QS_TEIL "s |= t[2..n]. ergo 0. }",
+        QS_TEIL "p | [*]G32 = b/daten. s |= p[2..1]. ergo 0. }",
+        QS_TEIL "s | []G32 = b[1..2]. u |= s[..2]. ergo 0. }",
+    };
+    for (size_t i = 0; i < sizeof(daneben) / sizeof(daneben[0]); ++i)
+    {
+        QS_e2e_ergebnis_t e = qs_e2e_ausführen(schöpfer, "teilsicht_grenze.sss", daneben[i], 0);
+        TEST_ANNAHME_GL_G32(1, e.kompilierung_ok, "Fall außerhalb der Grenzen muss übersetzen");
+        TEST_ANNAHME(!e.vm_ergebnis.erfolgreich && strstr(e.vm_ergebnis.fehler_text.daten, "Teilsicht außerhalb") != NULL,
+            "Teilsicht außerhalb der Grenzen muss anhalten");
+    }
+
+    static const char* const meldungen[][2] = {
+        { QS_TEIL "p | [*]G32 = b/daten. s |= p[1..]. ergo 0. }", "braucht ein Ende" },
+        { QS_TEIL "s |= n[1..2]. ergo 0. }", "gibt es nur auf Feldern" },
+        { QS_TEIL "z | *[4]G32 = &b. s |= z[1..2]. ergo 0. }", "gibt es nur auf Feldern" },
+        { QS_TEIL "s |= b[(1..2)]. ergo 0. }", "ohne Klammern" },
+        { QS_TEIL "b[1..2] = b[0..1]. ergo 0. }", "nichts zuweisen" },
+        { QS_TEIL "s |= &b[1..2]. ergo 0. }", "ohne Adresse" },
+        { QS_TEIL "s |= b[1,5..2]. ergo 0. }", "Arithmetischen Operanden" },
+        { QS_TEIL "s |= b[1..=]. ergo 0. }", "Ausdruck erwartet" },
+        { QS_TEIL "s | [2]G32 = b[1..3]. ergo 0. }", "nicht kompatibel" },
+        { "K[T] || schablone { x | T. }\nAusführen || () -> G32 { k |= K[1..]. ergo 0. }", "kein Typargument" },
+    };
+#undef QS_TEIL
+    for (size_t i = 0; i < sizeof(meldungen) / sizeof(meldungen[0]); ++i)
+    {
+        TEST_ANNAHME(qs_fremd_meldet(schöpfer->bs, meldungen[i][0], meldungen[i][1]), "Diagnose fehlt oder ist falsch");
+    }
+    return prüfung_ergebnis_erfolg();
+}
+
 IR_VM_Prüfer
 ir_vm_prüfer(void)
 {
@@ -238,6 +332,7 @@ ir_vm_prüfer_alle_prüfungen_ausführen(SPF_schöpfer_t* schöpfer, IR_VM_Prüf
     ir_vm_prüfer_ausführen(schöpfer, prüfer, bis_text("E2E Short-Circuit Logik (∧, ∨, ¬)"), ir_vm_prüfer_short_circuit_logik_prüfen, ausgabe);
     ir_vm_prüfer_ausführen(schöpfer, prüfer, bis_text("E2E Kontrollfluss, Für, Solange & Weiche"), ir_vm_prüfer_kontrollfluss_und_weiche_prüfen, ausgabe);
     ir_vm_prüfer_ausführen(schöpfer, prüfer, bis_text("E2E für über Feld, Sicht, Bereich und »es«"), ir_vm_prüfer_für_über_sammlungen_prüfen, ausgabe);
+    ir_vm_prüfer_ausführen(schöpfer, prüfer, bis_text("Teilsichten b[a..c] auf Feld, Sicht, Zeiger und Text"), ir_vm_prüfer_teilsicht_prüfen, ausgabe);
     ir_vm_prüfer_ausführen(schöpfer, prüfer, bis_text("E2E Rekursion (Fakultät & Fibonacci)"), ir_vm_prüfer_rekursion_fakultät_und_fibonacci_prüfen, ausgabe);
     ir_vm_prüfer_ausführen(schöpfer, prüfer, bis_text("E2E Schablonen, Komposita & Mutation"), ir_vm_prüfer_schablonen_kompositum_und_mutation_prüfen, ausgabe);
     ir_vm_prüfer_ausführen(schöpfer, prüfer, bis_text("E2E Felder, Index & Zeiger (& / *)"), ir_vm_prüfer_felder_und_zeiger_prüfen, ausgabe);
