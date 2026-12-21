@@ -302,6 +302,109 @@ ir_vm_prüfer_teilsicht_prüfen(SPF_schöpfer_t* schöpfer, IR_VM_Prüfer* prüf
     return prüfung_ergebnis_erfolg();
 }
 
+// Hinter Sicht, Feld, Zeiger und Routinenwert wird nichts umgewandelt (sss-a6ju)
+static Prüfung_Ergebnis
+ir_vm_prüfer_gleiche_darstellung_prüfen(SPF_schöpfer_t* schöpfer, IR_VM_Prüfer* prüfer)
+{
+    (void)prüfer;
+#define QS_DAR "P || schablone { x | G32. y | G32. }\nF || (x | G32) -> G32 { ergo x. }\n" \
+        "Ausführen || () -> G32 { a | [4]G32 = { 1; 2; 3; 4 }. i | G32 = 7. b | [4]N8. "
+    static const char* const verboten[] = {
+        QS_DAR "s | []G32 = a. t | []D32 = s. ergo 0. }",
+        QS_DAR "s | []D32 = a. ergo 0. }",
+        QS_DAR "s | [4]D32 = a. ergo 0. }",
+        QS_DAR "s | []G64 = a. ergo 0. }",
+        QS_DAR "s | []G16 = b. ergo 0. }",
+        QS_DAR "s | []D32 = a[1..3]. ergo 0. }",
+        QS_DAR "p | *D32 = &i. ergo 0. }",
+        QS_DAR "p | *G64 = &i. ergo 0. }",
+        QS_DAR "p | [*]D32 = a/daten. ergo 0. }",
+        QS_DAR "p | *[]G32 = &a. ergo 0. }",
+        QS_DAR "s | [2][4]G32. t | [][]G32 = s. ergo 0. }",
+        QS_DAR "f | (G64) -> G32 = F. ergo 0. }",
+        QS_DAR "f | (G32) -> G64 = F. ergo 0. }",
+        QS_DAR "q |= { /y = 1 }. p | *P = &q. ergo 0. }",
+    };
+    for (size_t i = 0; i < sizeof(verboten) / sizeof(verboten[0]); ++i)
+    {
+        if (!qs_fremd_meldet(schöpfer->bs, verboten[i], "nicht kompatibel"))
+        {
+            fprintf(stderr, "Umdeutung nicht gemeldet: %s\n", verboten[i]);
+            TEST_ANNAHME(false, "Verschiedene Elementtypen müssen unverträglich sein");
+        }
+    }
+
+    // Werte werden weiter umgewandelt, `*Einheit` passt zu jedem Zeiger
+    static const char* const erlaubt[] = {
+        QS_DAR "s | []G32 = a. t | []G32 = s[1..]. d | D32 = a[0]. ergo t[0] - 2. }",
+        QS_DAR "s | [3]D32 = { 1; 2; 3 }. t | []D32 = s. ergo 0. }",
+        QS_DAR "s | [2][2]G64 = { { 1; 2 }; { 3; 4 } }. t | [][2]G64 = s. ergo 0. }",
+        QS_DAR "p | *Einheit = &i. q | *G32 = p. ergo *q - 7. }",
+        QS_DAR "z | [1]*G32 = { &i }. s | []*Einheit = z. ergo 0. }",
+        QS_DAR "f | (G32) -> G32 = F. ergo f(0). }",
+        QS_DAR "q | P = { /x = 1; /y = 2 }. p | *P = &q. s | [1]*P = { &q }. t | []*P = s. ergo p/x - 1. }",
+    };
+#undef QS_DAR
+    for (size_t i = 0; i < sizeof(erlaubt) / sizeof(erlaubt[0]); ++i)
+    {
+        QS_e2e_ergebnis_t e = qs_e2e_ausführen(schöpfer, "gleiche_darstellung.sss", erlaubt[i], 0);
+        if (!e.kompilierung_ok)
+        {
+            fprintf(stderr, "Fälschlich abgelehnt: %s\n", erlaubt[i]);
+        }
+        TEST_ANNAHME_GL_G32(1, e.kompilierung_ok, "Gleiche Darstellung muss übersetzen");
+        TEST_ANNAHME_GL_G32(1, e.vm_ergebnis.erfolgreich, "Gleiche Darstellung muss laufen");
+    }
+    return prüfung_ergebnis_erfolg();
+}
+
+// Ein Bereich steht nur in »für«, in Mustern und als Teilsicht (sss-vdso)
+static Prüfung_Ergebnis
+ir_vm_prüfer_bereich_als_wert_prüfen(SPF_schöpfer_t* schöpfer, IR_VM_Prüfer* prüfer)
+{
+    (void)prüfer;
+    static const char* const verboten[] = {
+        "Ausführen || () -> G32 { s |= (1..2). ergo 0. }",
+        "Ausführen || () -> G32 { s |= 1..2. ergo 0. }",
+        "Ausführen || () -> G32 { s | G32 = 1..=2. ergo 0. }",
+        "Ausführen || () -> G32 { s | G32 = 0. s = (1..2). ergo 0. }",
+        "Ausführen || () -> G32 { ergo 1..2. }",
+        "Ausführen || () -> G32 { (1..2). ergo 0. }",
+        "Ausführen || () -> G32 { s |= (1..2) + 3. ergo 0. }",
+        "Ausführen || () -> G32 { s | [2]G32 = { 1..2; 3 }. ergo 0. }",
+        "Ausführen || () -> G32 { #ausgabe 1..3\n ergo 0. }",
+        "Ausführen || () -> G32 { s |= #! (1..2). ergo 0. }",
+        "Ausführen || () -> G32 { für i | (0..1)..3 { } ergo 0. }",
+        "F || (x | G32) -> G32 { ergo x. }\nAusführen || () -> G32 { ergo F((1..2)). }",
+        "K || 1..2.\nAusführen || () -> G32 { ergo 0. }",
+        "S || schablone { x | G32 = 1..2. }\nAusführen || () -> G32 { ergo 0. }",
+    };
+    for (size_t i = 0; i < sizeof(verboten) / sizeof(verboten[0]); ++i)
+    {
+        if (!qs_fremd_meldet(schöpfer->bs, verboten[i], "Ein Bereich a..b ist kein Wert"))
+        {
+            fprintf(stderr, "Bereich als Wert nicht gemeldet: %s\n", verboten[i]);
+            TEST_ANNAHME(false, "Ein Bereich als Wert muss abgelehnt werden");
+        }
+    }
+
+    static const char gültig[] =
+        "Ausführen || () -> G32\n"
+        "{\n"
+        "    b | [4]G32 = { 1; 2; 3; 4 }. n | N8 = 2. s | G32 = 0.\n"
+        "    für i | ((1..3)) { s += i. }\n"
+        "    für i | 0..n { s += G32(i) * 10. }\n"
+        "    für w | b[1..3] { s += w * 100. }\n"
+        "    weiche s { 0..500 => { s = -1. } 510..=520 => { s += 1000. } sonst => { s = -2. } }\n"
+        "    #ausgabe s\n"
+        "    ergo 0.\n"
+        "}\n";
+    QS_e2e_ergebnis_t e = qs_e2e_ausführen(schöpfer, "bereich.sss", gültig, 0);
+    TEST_ANNAHME_GL_G32(1, e.kompilierung_ok, "Bereiche in für, Muster und Teilsicht müssen übersetzen");
+    TEST_ANNAHME(bis_text_ist_gleich(e.ausgabe_text, bis_text("1513\n")), "Wert mit Bereichen in für, Muster und Teilsicht");
+    return prüfung_ergebnis_erfolg();
+}
+
 IR_VM_Prüfer
 ir_vm_prüfer(void)
 {
@@ -333,6 +436,8 @@ ir_vm_prüfer_alle_prüfungen_ausführen(SPF_schöpfer_t* schöpfer, IR_VM_Prüf
     ir_vm_prüfer_ausführen(schöpfer, prüfer, bis_text("E2E Kontrollfluss, Für, Solange & Weiche"), ir_vm_prüfer_kontrollfluss_und_weiche_prüfen, ausgabe);
     ir_vm_prüfer_ausführen(schöpfer, prüfer, bis_text("E2E für über Feld, Sicht, Bereich und »es«"), ir_vm_prüfer_für_über_sammlungen_prüfen, ausgabe);
     ir_vm_prüfer_ausführen(schöpfer, prüfer, bis_text("Teilsichten b[a..c] auf Feld, Sicht, Zeiger und Text"), ir_vm_prüfer_teilsicht_prüfen, ausgabe);
+    ir_vm_prüfer_ausführen(schöpfer, prüfer, bis_text("Gleiche Darstellung hinter Sicht, Feld, Zeiger und Routinenwert"), ir_vm_prüfer_gleiche_darstellung_prüfen, ausgabe);
+    ir_vm_prüfer_ausführen(schöpfer, prüfer, bis_text("Ein Bereich ist kein Wert"), ir_vm_prüfer_bereich_als_wert_prüfen, ausgabe);
     ir_vm_prüfer_ausführen(schöpfer, prüfer, bis_text("E2E Rekursion (Fakultät & Fibonacci)"), ir_vm_prüfer_rekursion_fakultät_und_fibonacci_prüfen, ausgabe);
     ir_vm_prüfer_ausführen(schöpfer, prüfer, bis_text("E2E Schablonen, Komposita & Mutation"), ir_vm_prüfer_schablonen_kompositum_und_mutation_prüfen, ausgabe);
     ir_vm_prüfer_ausführen(schöpfer, prüfer, bis_text("E2E Felder, Index & Zeiger (& / *)"), ir_vm_prüfer_felder_und_zeiger_prüfen, ausgabe);

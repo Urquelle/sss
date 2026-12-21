@@ -57,6 +57,8 @@ Normal pointers and slices are **always non-null**. Optional pointers are repres
 - The result is a computed value: no assignment to it and no `&`. Its elements are writable as behind any slice.
 - The AST has no node of its own: it is an index node whose index is a range (`syn_ist_teilsicht`). Only there may a bound of the range be missing (`NULL`).
 
+**No reinterpretation behind indirection (`sss-a6ju`).** A value converts (`G32` to `D32`, `N8` to `G16`), but elements and pointees do not: for `[]T`, `[N]T`, `*T`, `[*]T` and the signature of a routine value, both sides must have the same representation (`sem_datentypen_gleiche_darstellung`). `[]G32` is not a `[]D32`, and `[][4]T` is not a `[][]T`. `*Einheit` stays compatible with every pointer.
+
 ### 2.4 Build Safety Modes & Runtime Checks
 
 SSS provides four Zig-style compilation safety profiles:

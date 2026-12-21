@@ -136,6 +136,10 @@ Ausführen || () -> G32
 - The part is a new value without an address of its own. Assign to its elements, not to `b[a..c]`.
 - Shaders have no subviews.
 
+A single number converts to a wider type, but the elements of a view, an array or a pointer do not,
+since nothing is copied: a `[]G32` is not a `[]D32` and a `*G32` is not a `*G64` (error E0016). Convert
+the elements one by one instead.
+
 ## Control flow
 
 ```sss
@@ -184,6 +188,7 @@ Zeige || (feld | []G32)
 
 Ranges mean the same in a loop as in a [pattern](../pattern-matching/): `a..b` is half-open and
 `a..=b` is inclusive. A range whose start is not below its end runs zero times.
+A range is not a value: outside of `für`, patterns and `b[a..c]` (as in `s |= 1..2`) it is error E0034.
 
 The counter has the type of the bounds: for `n | N64`, `für i | 0..n` counts in `N64`. A literal
 takes the type of the other bound, two literals give `G32`, and two bounds of different types are an

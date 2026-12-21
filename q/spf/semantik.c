@@ -6158,6 +6158,61 @@ sem_teilsicht_analysieren(BIS_speicher_t* speicher, SEM_t* semantik, SYN_knoten_
             SPF_FEHLER_KENNUNG_DATENTYPEN_INKOMPATIBEL));
 }
 
+// Bereich `a..b` als Quelle von »für«. Der Knoten trägt danach den Typ der Laufzahl; als Wert gibt es Bereiche
+// nicht (sss-vdso), und die Grenzen einer Teilsicht prüft `sem_teilsicht_analysieren`.
+static void
+sem_reihe_analysieren(BIS_speicher_t* speicher, SEM_t* semantik, SYN_knoten_t* knoten)
+{
+    // Der Typ des Bereichs ist der der Grenzen; ein Literal nimmt den der anderen Grenze an,
+    // zwei Literale ergeben G32
+    Syn_Ausdruck* gmin = knoten->ausdruck->reihe.min;
+    Syn_Ausdruck* gmax = knoten->ausdruck->reihe.max;
+    sem_ausdruck_analysieren(speicher, semantik, gmin, NULL);
+    sem_ausdruck_analysieren(speicher, semantik, gmax, NULL);
+    if (Datentyp_Gültig(gmin->datentyp) && Datentyp_Gültig(gmax->datentyp) &&
+        sem_datentyp_ist_ganzzahl(gmin->datentyp) && sem_datentyp_ist_ganzzahl(gmax->datentyp))
+    {
+        w32 min_offen = (gmin->datentyp->merkmale & SPF_DATENTYP_MERKMAL_UNTYPISIERT) != 0;
+        w32 max_offen = (gmax->datentyp->merkmale & SPF_DATENTYP_MERKMAL_UNTYPISIERT) != 0;
+        if (min_offen && !max_offen)
+        {
+            sem_ausdruck_analysieren(speicher, semantik, gmin, gmax->datentyp);
+        }
+        else if (!min_offen && max_offen)
+        {
+            sem_ausdruck_analysieren(speicher, semantik, gmax, gmin->datentyp);
+        }
+        else if (min_offen && max_offen)
+        {
+            sem_ausdruck_analysieren(speicher, semantik, gmin, semantik->typen.g32);
+            sem_ausdruck_analysieren(speicher, semantik, gmax, semantik->typen.g32);
+        }
+        else if (!sem_datentypen_kompatibel(gmin->datentyp, gmax->datentyp, false))
+        {
+            spf_diagnostik_melden_fehler_datentypen_inkompatibel(
+                speicher, semantik->diagnostik, gmax->spanne, gmin->datentyp, gmax->datentyp);
+        }
+    }
+
+    if (Datentyp_Gültig(gmin->datentyp) &&
+        !sem_datentyp_ist_ganzzahl(gmin->datentyp))
+    {
+        spf_diagnostik_melden_fehler_arithmetischen_datentyp_erwartet(
+            speicher, semantik->diagnostik, gmin->spanne);
+    }
+    if (Datentyp_Gültig(gmax->datentyp) &&
+        !sem_datentyp_ist_ganzzahl(gmax->datentyp))
+    {
+        spf_diagnostik_melden_fehler_arithmetischen_datentyp_erwartet(
+            speicher, semantik->diagnostik, gmax->spanne);
+    }
+
+    knoten->datentyp = Datentyp_Gültig(gmin->datentyp) &&
+            sem_datentyp_ist_ganzzahl(gmin->datentyp)
+        ? sem_typ_konkretisieren(semantik, gmin->datentyp)
+        : semantik->typen.g32;
+}
+
 static void
 sem_ausdruck_analysieren_kern(
     BIS_speicher_t* speicher,
@@ -8506,54 +8561,13 @@ sem_ausdruck_analysieren_kern(
 
         case AST_KNOTEN_AUSDRUCK_REIHE:
         {
-            // Der Typ des Bereichs ist der der Grenzen; ein Literal nimmt den der anderen Grenze an,
-            // zwei Literale ergeben G32
-            Syn_Ausdruck* gmin = ausdruck->reihe.min;
-            Syn_Ausdruck* gmax = ausdruck->reihe.max;
-            sem_ausdruck_analysieren(speicher, semantik, gmin, NULL);
-            sem_ausdruck_analysieren(speicher, semantik, gmax, NULL);
-            if (Datentyp_Gültig(gmin->datentyp) && Datentyp_Gültig(gmax->datentyp) &&
-                sem_datentyp_ist_ganzzahl(gmin->datentyp) && sem_datentyp_ist_ganzzahl(gmax->datentyp))
-            {
-                w32 min_offen = (gmin->datentyp->merkmale & SPF_DATENTYP_MERKMAL_UNTYPISIERT) != 0;
-                w32 max_offen = (gmax->datentyp->merkmale & SPF_DATENTYP_MERKMAL_UNTYPISIERT) != 0;
-                if (min_offen && !max_offen)
-                {
-                    sem_ausdruck_analysieren(speicher, semantik, gmin, gmax->datentyp);
-                }
-                else if (!min_offen && max_offen)
-                {
-                    sem_ausdruck_analysieren(speicher, semantik, gmax, gmin->datentyp);
-                }
-                else if (min_offen && max_offen)
-                {
-                    sem_ausdruck_analysieren(speicher, semantik, gmin, semantik->typen.g32);
-                    sem_ausdruck_analysieren(speicher, semantik, gmax, semantik->typen.g32);
-                }
-                else if (!sem_datentypen_kompatibel(gmin->datentyp, gmax->datentyp, false))
-                {
-                    spf_diagnostik_melden_fehler_datentypen_inkompatibel(
-                        speicher, semantik->diagnostik, gmax->spanne, gmin->datentyp, gmax->datentyp);
-                }
-            }
-
-            if (Datentyp_Gültig(ausdruck->reihe.min->datentyp) &&
-                !sem_datentyp_ist_ganzzahl(ausdruck->reihe.min->datentyp))
-            {
-                spf_diagnostik_melden_fehler_arithmetischen_datentyp_erwartet(
-                    speicher, semantik->diagnostik, ausdruck->reihe.min->spanne);
-            }
-            if (Datentyp_Gültig(ausdruck->reihe.max->datentyp) &&
-                !sem_datentyp_ist_ganzzahl(ausdruck->reihe.max->datentyp))
-            {
-                spf_diagnostik_melden_fehler_arithmetischen_datentyp_erwartet(
-                    speicher, semantik->diagnostik, ausdruck->reihe.max->spanne);
-            }
-
-            knoten->datentyp = Datentyp_Gültig(ausdruck->reihe.min->datentyp) &&
-                    sem_datentyp_ist_ganzzahl(ausdruck->reihe.min->datentyp)
-                ? sem_typ_konkretisieren(semantik, ausdruck->reihe.min->datentyp)
-                : semantik->typen.g32;
+            sem_reihe_analysieren(speicher, semantik, knoten);
+            spf_diagnostik_melden_fehler(speicher, semantik->diagnostik, knoten->spanne,
+                spf_fehler(speicher,
+                    bis_text("Ein Bereich a..b ist kein Wert; er steht nur in »für«, in Mustern und als "
+                             "Teilsicht b[a..c]."),
+                    SPF_FEHLER_KENNUNG_UNGÜLTIGER_BEREICH_ANWEISUNG));
+            knoten->datentyp = semantik->typen.ungültig;
         } break;
 
         case AST_KNOTEN_AUSDRUCK_AUSFÜHREN:
@@ -8738,11 +8752,22 @@ sem_anweisung_analysieren_kern(
             anweisung->für.iter_option_typ = NULL;
 
             // Bedingung in der aeusseren Zone analysieren, um Elementtyp fuer die Laufvariable zu bestimmen
-            sem_ausdruck_analysieren(speicher, semantik, anweisung->für.bedingung, NULL);
             SYN_knoten_t* quelle = anweisung->für.bedingung;
             while (quelle != NULL && quelle->art == AST_KNOTEN_AUSDRUCK_KLAMMER)
             {
                 quelle = quelle->ausdruck->klammer.ausdruck;
+            }
+            if (quelle != NULL && quelle->art == AST_KNOTEN_AUSDRUCK_REIHE)
+            {
+                sem_reihe_analysieren(speicher, semantik, quelle);
+                for (SYN_knoten_t* k = anweisung->für.bedingung; k != quelle; k = k->ausdruck->klammer.ausdruck)
+                {
+                    k->datentyp = quelle->datentyp;
+                }
+            }
+            else
+            {
+                sem_ausdruck_analysieren(speicher, semantik, anweisung->für.bedingung, NULL);
             }
             SEM_datentyp_t* lauf_dt = semantik->typen.g32;
             // Über Felder, Sichten und Iteratoren läuft ein schreibgeschütztes Element, über Bereiche eine Zahl

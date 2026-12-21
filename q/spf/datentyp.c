@@ -508,6 +508,42 @@ sem_datentyp_ist_beliebig(const SEM_datentyp_t* datentyp)
         datentyp->deklaration->deklaration != NULL && datentyp->deklaration->deklaration->ist_beliebig;
 }
 
+// Hinter einem Zeiger, in einem Feld und in der Signatur eines Routinenwerts wird nichts umgewandelt: Dort
+// müssen die Typen dieselben Bytes gleich lesen, `G32` für `D32` genügt nicht (sss-a6ju)
+static w32
+sem_datentypen_gleiche_darstellung(SEM_datentyp_t* ziel, SEM_datentyp_t* quelle)
+{
+    if (ziel == NULL || quelle == NULL)
+    {
+        return false;
+    }
+    if (ziel->art == quelle->art)
+    {
+        switch (ziel->art)
+        {
+            case SPF_DATENTYP_ART_GANZE_ZAHL:
+                return ziel->größe == quelle->größe &&
+                    sem_datentyp_ist_vorzeichenlos(ziel) == sem_datentyp_ist_vorzeichenlos(quelle);
+            case SPF_DATENTYP_ART_DEZIMAL_ZAHL:
+                return ziel->größe == quelle->größe;
+            case SPF_DATENTYP_ART_FELD:
+                // `[4]T` liegt an Ort und Stelle, `[]T` ist { daten; länge }
+                return ziel->feld.anzahl == quelle->feld.anzahl &&
+                    sem_datentypen_gleiche_darstellung(ziel->feld.basis, quelle->feld.basis);
+            case SPF_DATENTYP_ART_SCHABLONE:
+                // Ein anonymes Kompositum mit passenden Feldern kann anders angeordnet sein
+                return ziel == quelle || (ziel->symbol != NULL && ziel->symbol == quelle->symbol);
+            default:
+                break;
+        }
+    }
+    // Ungültige Typen lässt die Verträglichkeit durch, damit keine Folgefehler entstehen
+    w32 vergleichbar = ziel->art == quelle->art || ziel->art == SPF_DATENTYP_ART_UNGÜLTIG ||
+        quelle->art == SPF_DATENTYP_ART_UNGÜLTIG;
+    return vergleichbar &&
+        sem_datentypen_kompatibel(ziel, quelle, false) == SPF_DATENTYP_KOMPATIBILITÄT_KOMPATIBEL;
+}
+
 SEM_datentyp_kompatibilität_e
 sem_datentypen_kompatibel(SEM_datentyp_t* ziel, SEM_datentyp_t* quelle, w32 implizit)
 {
@@ -645,7 +681,9 @@ sem_datentypen_kompatibel(SEM_datentyp_t* ziel, SEM_datentyp_t* quelle, w32 impl
                 return SPF_DATENTYP_KOMPATIBILITÄT_INKOMPATIBEL;
             }
 
-            return sem_datentypen_kompatibel(ziel_basis, quelle_basis, false);
+            return sem_datentypen_gleiche_darstellung(ziel_basis, quelle_basis)
+                ? SPF_DATENTYP_KOMPATIBILITÄT_KOMPATIBEL
+                : SPF_DATENTYP_KOMPATIBILITÄT_INKOMPATIBEL;
         }
 
         case SPF_DATENTYP_ART_FELD:
@@ -660,7 +698,9 @@ sem_datentypen_kompatibel(SEM_datentyp_t* ziel, SEM_datentyp_t* quelle, w32 impl
                 return SPF_DATENTYP_KOMPATIBILITÄT_INKOMPATIBEL;
             }
 
-            return sem_datentypen_kompatibel(ziel->feld.basis, quelle->feld.basis, false);
+            return sem_datentypen_gleiche_darstellung(ziel->feld.basis, quelle->feld.basis)
+                ? SPF_DATENTYP_KOMPATIBILITÄT_KOMPATIBEL
+                : SPF_DATENTYP_KOMPATIBILITÄT_INKOMPATIBEL;
         }
 
         case SPF_DATENTYP_ART_ROUTINE:
@@ -682,7 +722,7 @@ sem_datentypen_kompatibel(SEM_datentyp_t* ziel, SEM_datentyp_t* quelle, w32 impl
             {
                 SEM_datentyp_t* z_param = *(SEM_datentyp_t**)bis_feld_zgr_element(ziel->routine.parameter, i);
                 SEM_datentyp_t* q_param = *(SEM_datentyp_t**)bis_feld_zgr_element(quelle->routine.parameter, i);
-                if (!sem_datentypen_kompatibel(z_param, q_param, false))
+                if (!sem_datentypen_gleiche_darstellung(z_param, q_param))
                 {
                     return SPF_DATENTYP_KOMPATIBILITÄT_INKOMPATIBEL;
                 }
@@ -693,7 +733,9 @@ sem_datentypen_kompatibel(SEM_datentyp_t* ziel, SEM_datentyp_t* quelle, w32 impl
                 return SPF_DATENTYP_KOMPATIBILITÄT_KOMPATIBEL;
             }
 
-            return sem_datentypen_kompatibel(ziel->routine.rückgabe, quelle->routine.rückgabe, false);
+            return sem_datentypen_gleiche_darstellung(ziel->routine.rückgabe, quelle->routine.rückgabe)
+                ? SPF_DATENTYP_KOMPATIBILITÄT_KOMPATIBEL
+                : SPF_DATENTYP_KOMPATIBILITÄT_INKOMPATIBEL;
         }
 
         case SPF_DATENTYP_ART_VARIANTE:
