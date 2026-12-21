@@ -21,67 +21,145 @@ qs_stdlib_datei_lesen(BIS_speicher_t* sp, const char* pfad)
     return bis_text(inhalt);
 }
 
-static const char*
-qs_stdlib_exe(void)
-{
 #if defined(_WIN32) || defined(WIN32)
-    return "e/qs_stdlib.exe";
+#define QS_STDLIB_EXE(name) "e/" name ".exe"
 #else
-    return "e/qs_stdlib";
+#define QS_STDLIB_EXE(name) "e/" name
 #endif
+
+// Eine Variante des Programms: optimieren, in der VM ausführen, nativ bauen und ausführen
+typedef struct QS_stdlib_variante_t QS_stdlib_variante_t;
+struct QS_stdlib_variante_t
+{
+    BIS_speicher_t speicher; // eigene Arena, damit die Varianten nebeneinander laufen können
+    SPF_ir_modul_t* modul;
+    SPF_opt_stufe_e stufe;
+    const char* exe; // je Variante ein eigener Name
+    Prüfung_Ergebnis erg;
+};
+
+static Prüfung_Ergebnis
+qs_stdlib_variante_prüfen(QS_stdlib_variante_t* v)
+{
+    BIS_speicher_t* sp = &v->speicher;
+    BIS_betriebssystem_t bs = bis_bs();
+    SPF_schöpfer_t schöpfer = spf_schöpfer(sp, sp, bs);
+    SPF_diagnostik_t* diag = spf_diagnostik(sp);
+    TEST_ANNAHME(spf_opt_modul_ausführen(sp, &schöpfer, v->modul, v->stufe, diag, NULL), "Optimierung");
+
+    SPF_backend_t backend = spf_vm_backend();
+    void* art = backend.Übersetzen(sp, v->modul, diag);
+    TEST_ANNAHME(art != NULL, "VM-Übersetzung");
+    SPF_ausgabe_puffer_t puffer;
+    bis_sf_init(&puffer);
+    // »fremd«: der Standardwirt ruft das Betriebssystem
+    // Endlich, damit eine Endlosschleife auffällt; das Rastern braucht mehr als die 10 Mio. der VM
+    SPF_backend_optionen_t opt = {.max_schritte = 200000000ULL, .ausgabe_puffer = &puffer, .fremd = spf_fremd_erstellen(sp)};
+    SPF_backend_ergebnis_t erg = backend.Ausführen(sp, art, bis_text("Ausführen"), opt);
+    spf_fremd_freigeben(opt.fremd);
+    if (!erg.erfolgreich)
+    {
+        fprintf(stderr, "%.*s\n", (int)erg.fehler_text.größe, erg.fehler_text.daten);
+    }
+    TEST_ANNAHME(erg.erfolgreich, "VM-Ausführung");
+    TEST_ANNAHME(bis_sf_anzahl(&puffer) > 0, "VM-Ausgabe fehlt");
+
+    char ausgabe[1024] = {0};
+    g32 code = -1;
+    TEST_ANNAHME(qs_x64_nativ_bauen_und_ausführen(
+        sp, &bs, v->modul, v->exe, &code, ausgabe, (g64)sizeof(ausgabe)), "Verknüpfen");
+    if (code != 0)
+    {
+        fprintf(stderr, "%s endet mit %d: %s\n", v->exe, code, ausgabe);
+    }
+    // Ohne TEST_ANNAHME_GL_G32: dessen Meldungspuffer teilen sich alle Fäden
+    TEST_ANNAHME(code == 0, "Natives Programm muss mit 0 enden");
+    TEST_ANNAHME(strstr(ausgabe, "1618") != NULL, "Ausgabe fehlt");
+    return prüfung_ergebnis_erfolg();
+}
+
+static void
+qs_stdlib_variante_faden(void* kontext)
+{
+    QS_stdlib_variante_t* v = (QS_stdlib_variante_t*)kontext;
+    v->erg = qs_stdlib_variante_prüfen(v);
+}
+
+// Übersetzt das Programm einmal bis zur Semantik und senkt es je Variante. `nebeneinander`: jede Variante
+// bekommt einen Faden; das geht nur, wenn sich mehrere Läufe des Programms nicht stören.
+static Prüfung_Ergebnis
+qs_stdlib_varianten_prüfen(const char* pfad, w32 nebeneinander)
+{
+    static const struct { SPF_sicherheits_modus_e modus; SPF_opt_stufe_e stufe; const char* exe; } läufe[] = {
+        { SPF_SICHERHEIT_DEBUG, SPF_OPT_STUFE_O0, QS_STDLIB_EXE("qs_stdlib_o0") },
+        { SPF_SICHERHEIT_DEBUG, SPF_OPT_STUFE_O2, QS_STDLIB_EXE("qs_stdlib_o2") },
+        { SPF_SICHERHEIT_RELEASE_SCHNELL, SPF_OPT_STUFE_O2, QS_STDLIB_EXE("qs_stdlib_schnell") },
+    };
+    enum { ANZAHL = sizeof(läufe) / sizeof(läufe[0]) };
+    BIS_speicher_t sp = bis_speicher_arena(BIS_SPEICHER_MERKMAL_0);
+    BIS_text_t quelltext = qs_stdlib_datei_lesen(&sp, pfad);
+    TEST_ANNAHME(quelltext.größe > 0, "Prüfprogramm fehlt (aus dem Wurzelverzeichnis starten)");
+
+    QS_x64_frontend_t frontend = {0};
+    TEST_ANNAHME(qs_x64_frontend(&sp, bis_bs(), bis_text((char*)pfad), quelltext, &frontend), "Übersetzung bis zur Semantik");
+
+    // Erst alle senken, dann starten: der Senker legt seine Diagnosen in der gemeinsamen Semantik ab
+    QS_stdlib_variante_t varianten[ANZAHL] = {0};
+    for (g32 i = 0; i < ANZAHL; ++i)
+    {
+        QS_stdlib_variante_t* v = &varianten[i];
+        v->speicher = bis_speicher_arena(BIS_SPEICHER_MERKMAL_0);
+        v->stufe = läufe[i].stufe;
+        v->exe = läufe[i].exe;
+        v->modul = qs_x64_senken(&v->speicher, &frontend, läufe[i].modus);
+        TEST_ANNAHME(v->modul != NULL, "IR fehlt");
+    }
+
+    BIS_faden_t fäden[ANZAHL] = {0};
+    w32 gestartet[ANZAHL] = {0};
+    for (g32 i = 0; i < ANZAHL; ++i)
+    {
+        gestartet[i] = nebeneinander && bis_bs_hat_fäden() &&
+            bis_bs_faden_starten(&fäden[i], qs_stdlib_variante_faden, &varianten[i]);
+        if (!gestartet[i])
+        {
+            qs_stdlib_variante_faden(&varianten[i]);
+        }
+    }
+    for (g32 i = 0; i < ANZAHL; ++i)
+    {
+        if (gestartet[i])
+        {
+            bis_bs_faden_warten(&fäden[i]);
+        }
+    }
+
+    // Die Meldung einer Prüfung ist fester Text und überlebt die Arena
+    Prüfung_Ergebnis erg = prüfung_ergebnis_erfolg();
+    for (g32 i = ANZAHL - 1; i >= 0; --i)
+    {
+        if (!varianten[i].erg.erfolg)
+        {
+            fprintf(stderr, "Variante %s fehlgeschlagen\n", varianten[i].exe);
+            erg = varianten[i].erg;
+        }
+        bis_speicher_arena_zerstören(&varianten[i].speicher);
+    }
+    bis_speicher_arena_zerstören(&sp);
+    return erg;
 }
 
 static Prüfung_Ergebnis
 qs_stdlib_programm_prüfen(const char* pfad)
 {
-    static const struct { SPF_sicherheits_modus_e modus; SPF_opt_stufe_e stufe; } läufe[] = {
-        { SPF_SICHERHEIT_DEBUG, SPF_OPT_STUFE_O0 },
-        { SPF_SICHERHEIT_DEBUG, SPF_OPT_STUFE_O2 },
-        { SPF_SICHERHEIT_RELEASE_SCHNELL, SPF_OPT_STUFE_O2 },
-    };
-    BIS_speicher_t sp = bis_speicher_arena(BIS_SPEICHER_MERKMAL_0);
-    BIS_betriebssystem_t bs = bis_bs();
-    BIS_text_t quelltext = qs_stdlib_datei_lesen(&sp, pfad);
-    TEST_ANNAHME(quelltext.größe > 0, "Prüfprogramm fehlt (aus dem Wurzelverzeichnis starten)");
+    return qs_stdlib_varianten_prüfen(pfad, true);
+}
 
-    for (size_t i = 0; i < sizeof(läufe) / sizeof(läufe[0]); ++i)
-    {
-        SPF_ir_modul_t* modul = qs_x64_text_zu_ir(
-            &sp, bs, bis_text((char*)pfad), quelltext, läufe[i].modus, läufe[i].stufe);
-        TEST_ANNAHME(modul != NULL, "IR fehlt");
-
-        SPF_diagnostik_t* diag = spf_diagnostik(&sp);
-        SPF_backend_t backend = spf_vm_backend();
-        void* art = backend.Übersetzen(&sp, modul, diag);
-        TEST_ANNAHME(art != NULL, "VM-Übersetzung");
-        SPF_ausgabe_puffer_t puffer;
-        bis_sf_init(&puffer);
-        // »fremd«: der Standardwirt ruft das Betriebssystem
-        // Endlich, damit eine Endlosschleife auffällt; das Rastern braucht mehr als die 10 Mio. der VM
-        SPF_backend_optionen_t opt = {.max_schritte = 200000000ULL, .ausgabe_puffer = &puffer, .fremd = spf_fremd_erstellen(&sp)};
-        SPF_backend_ergebnis_t erg = backend.Ausführen(&sp, art, bis_text("Ausführen"), opt);
-        spf_fremd_freigeben(opt.fremd);
-        if (!erg.erfolgreich)
-        {
-            fprintf(stderr, "%.*s\n", (int)erg.fehler_text.größe, erg.fehler_text.daten);
-        }
-        TEST_ANNAHME(erg.erfolgreich, "VM-Ausführung");
-        TEST_ANNAHME(bis_sf_anzahl(&puffer) > 0, "VM-Ausgabe fehlt");
-
-        char ausgabe[1024] = {0};
-        g32 code = -1;
-        TEST_ANNAHME(qs_x64_nativ_bauen_und_ausführen(
-            &sp, &bs, modul, qs_stdlib_exe(), &code, ausgabe, (g64)sizeof(ausgabe)), "Verknüpfen");
-        if (code != 0)
-        {
-            fprintf(stderr, "%s\n", ausgabe);
-        }
-        TEST_ANNAHME_GL_G32(0, code, "Natives Programm muss mit 0 enden");
-        TEST_ANNAHME(strstr(ausgabe, "1618") != NULL, "Ausgabe fehlt");
-    }
-
-    bis_speicher_arena_zerstören(&sp);
-    return prüfung_ergebnis_erfolg();
+// Für Programme mit Zustand außerhalb ihres Prozesses (Fenster, Zwischenablage, Dateien, D3D12-Prüfschicht)
+static Prüfung_Ergebnis
+qs_stdlib_programm_nacheinander_prüfen(const char* pfad)
+{
+    return qs_stdlib_varianten_prüfen(pfad, false);
 }
 
 Prüfung_Ergebnis
@@ -121,7 +199,7 @@ stdlib_prüfer_system_modul_prüfen(SPF_schöpfer_t* schöpfer, Stdlib_Prüfer* 
 {
     (void)schöpfer;
     (void)prüfer;
-    return qs_stdlib_programm_prüfen("t/stdlib/system_modul.sss");
+    return qs_stdlib_programm_nacheinander_prüfen("t/stdlib/system_modul.sss");
 }
 
 Prüfung_Ergebnis
@@ -138,7 +216,7 @@ stdlib_prüfer_fenster_prüfen(SPF_schöpfer_t* schöpfer, Stdlib_Prüfer* prüf
 {
     (void)schöpfer;
     (void)prüfer;
-    return qs_stdlib_programm_prüfen("t/stdlib/fenster.sss");
+    return qs_stdlib_programm_nacheinander_prüfen("t/stdlib/fenster.sss");
 }
 
 // In der VM kommen die Argumente des Programms vom Ersteller, nicht vom Betriebssystem
@@ -232,7 +310,7 @@ stdlib_prüfer_abbruch_prüfen(SPF_schöpfer_t* schöpfer, Stdlib_Prüfer* prüf
             char ausgabe[1024] = {0};
             g32 code = -1;
             TEST_ANNAHME(qs_x64_nativ_bauen_und_ausführen(
-                &sp, &bs, modul, qs_stdlib_exe(), &code, ausgabe, (g64)sizeof(ausgabe)), "Verknüpfen");
+                &sp, &bs, modul, QS_STDLIB_EXE("qs_stdlib"), &code, ausgabe, (g64)sizeof(ausgabe)), "Verknüpfen");
             TEST_ANNAHME_GL_G32(1, code, "Natives Programm muss mit 1 enden");
             TEST_ANNAHME(strstr(ausgabe, fälle[i].meldung) != NULL, "Nativ fehlt die Meldung");
         }
@@ -761,7 +839,7 @@ stdlib_prüfer_wieland_anwendung_prüfen(SPF_schöpfer_t* schöpfer, Stdlib_Prü
 {
     (void)schöpfer;
     (void)prüfer;
-    return qs_stdlib_programm_prüfen("t/stdlib/wieland_anwendung.sss");
+    return qs_stdlib_programm_nacheinander_prüfen("t/stdlib/wieland_anwendung.sss");
 }
 
 Prüfung_Ergebnis
@@ -769,7 +847,7 @@ stdlib_prüfer_wieland_anwendung_text_prüfen(SPF_schöpfer_t* schöpfer, Stdlib
 {
     (void)schöpfer;
     (void)prüfer;
-    return qs_stdlib_programm_prüfen("t/stdlib/wieland_anwendung_text.sss");
+    return qs_stdlib_programm_nacheinander_prüfen("t/stdlib/wieland_anwendung_text.sss");
 }
 
 Prüfung_Ergebnis
@@ -793,7 +871,7 @@ stdlib_prüfer_d3d12_prüfen(SPF_schöpfer_t* schöpfer, Stdlib_Prüfer* prüfer
 {
     (void)schöpfer;
     (void)prüfer;
-    return qs_stdlib_programm_prüfen("t/stdlib/d3d12.sss");
+    return qs_stdlib_programm_nacheinander_prüfen("t/stdlib/d3d12.sss");
 }
 
 // Was sich nicht nach HLSL übersetzen lässt, meldet der Ersteller mit Fundstelle

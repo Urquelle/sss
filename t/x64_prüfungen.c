@@ -61,6 +61,59 @@ x64_prüfer_alle_prüfungen_ausführen(
     x64_prüfer_prüfung_ausführen(schöpfer, prüfer, bis_text("x64 Ausgabe ohne Verzeichnisanteil & mit Umlaut"), x64_prüfer_ausgabe_ohne_verzeichnis_prüfen, ausgabe);
 }
 
+// Ergebnis bis einschließlich »#!«; der Senker liest es nur, es reicht also für mehrere Varianten
+typedef struct QS_x64_frontend_t QS_x64_frontend_t;
+struct QS_x64_frontend_t
+{
+    SPF_schöpfer_t schöpfer;
+    SYN_asb_t* asb;
+    SEM_t* semantik;
+};
+
+// `erg` muss an seinem Platz bleiben: die Semantik zeigt auf den Schöpfer darin
+static w32
+qs_x64_frontend(
+    BIS_speicher_t* sp,
+    BIS_betriebssystem_t bs,
+    BIS_text_t dateiname,
+    BIS_text_t quelltext,
+    QS_x64_frontend_t* erg)
+{
+    erg->schöpfer = spf_schöpfer(sp, sp, bs);
+    SPF_schöpfer_t* sch = &erg->schöpfer;
+    SPF_diagnostik_t* diag = spf_diagnostik(sp);
+
+    SPF_lexer_t* lex = spf_lexer(sp, dateiname, quelltext);
+    BIS_Feld(SPF_glied_t*) glieder = spf_lexer_starten(sch, lex, 0);
+    spf_diagnostik_übernehmen(sp, diag, &lex->diagnostik);
+
+    SPF_syntax_t* syn = spf_syntax(sch, dateiname, glieder);
+    erg->asb = spf_syn_starten(syn, 0);
+    spf_diagnostik_übernehmen(sp, diag, &syn->diagnostik);
+    if (spf_diagnostik_hat_fehler(*diag)) return false;
+
+    SEM_zone_t* system = spf_sem_zone(sp, bis_text("system"), NULL);
+    SEM_zone_t* global = spf_sem_zone(sp, bis_text("global"), system);
+    sem_system_zone_init(sp, system);
+    erg->semantik = sem_neu(sp, erg->asb, system, global);
+    sem_starten(sch, erg->semantik, true);
+    spf_diagnostik_übernehmen(sp, diag, erg->semantik->diagnostik);
+    if (spf_diagnostik_hat_fehler(*diag)) return false;
+
+    SPF_comptime_optionen_t ct_opt = { .max_schritte = SPF_COMPTIME_STANDARD_FUEL, .ausgabe = NULL, .ausgabe_puffer = NULL };
+    return spf_comptime_ausführen(sp, sch, erg->asb, erg->semantik, ct_opt);
+}
+
+// Unoptimierte IR. Das Modul liegt in `sp`, das eine andere Arena als die des Frontends sein darf
+static SPF_ir_modul_t*
+qs_x64_senken(BIS_speicher_t* sp, QS_x64_frontend_t* frontend, SPF_sicherheits_modus_e modus)
+{
+    SPF_senker_t* senker = spf_senker_erstellen(sp);
+    spf_senker_init(sp, senker, &frontend->schöpfer, frontend->asb, frontend->semantik);
+    senker->sicherheits_modus = modus;
+    return spf_senker_ausführen(senker);
+}
+
 static SPF_ir_modul_t*
 qs_x64_text_zu_ir(
     BIS_speicher_t* sp,
@@ -70,39 +123,13 @@ qs_x64_text_zu_ir(
     SPF_sicherheits_modus_e modus,
     SPF_opt_stufe_e opt_stufe)
 {
-    SPF_schöpfer_t sch = spf_schöpfer(sp, sp, bs);
-    SPF_diagnostik_t* diag = spf_diagnostik(sp);
+    QS_x64_frontend_t frontend = {0};
+    if (!qs_x64_frontend(sp, bs, dateiname, quelltext, &frontend)) return NULL;
 
-    SPF_lexer_t* lex = spf_lexer(sp, dateiname, quelltext);
-    BIS_Feld(SPF_glied_t*) glieder = spf_lexer_starten(&sch, lex, 0);
-    spf_diagnostik_übernehmen(sp, diag, &lex->diagnostik);
-
-    SPF_syntax_t* syn = spf_syntax(&sch, dateiname, glieder);
-    SYN_asb_t* asb = spf_syn_starten(syn, 0);
-    spf_diagnostik_übernehmen(sp, diag, &syn->diagnostik);
-    if (spf_diagnostik_hat_fehler(*diag)) return NULL;
-
-    SEM_zone_t* system = spf_sem_zone(sp, bis_text("system"), NULL);
-    SEM_zone_t* global = spf_sem_zone(sp, bis_text("global"), system);
-    sem_system_zone_init(sp, system);
-    SEM_t* sem = sem_neu(sp, asb, system, global);
-    sem_starten(&sch, sem, true);
-    spf_diagnostik_übernehmen(sp, diag, sem->diagnostik);
-    if (spf_diagnostik_hat_fehler(*diag)) return NULL;
-
-    SPF_comptime_optionen_t ct_opt = { .max_schritte = SPF_COMPTIME_STANDARD_FUEL, .ausgabe = NULL, .ausgabe_puffer = NULL };
-    if (!spf_comptime_ausführen(sp, &sch, asb, sem, ct_opt))
-    {
-        return NULL;
-    }
-
-    SPF_senker_t* senker = spf_senker_erstellen(sp);
-    spf_senker_init(sp, senker, &sch, asb, sem);
-    senker->sicherheits_modus = modus;
-    SPF_ir_modul_t* modul = spf_senker_ausführen(senker);
+    SPF_ir_modul_t* modul = qs_x64_senken(sp, &frontend, modus);
     if (modul == NULL) return NULL;
 
-    if (!spf_opt_modul_ausführen(sp, &sch, modul, opt_stufe, diag, NULL))
+    if (!spf_opt_modul_ausführen(sp, &frontend.schöpfer, modul, opt_stufe, spf_diagnostik(sp), NULL))
     {
         return NULL;
     }
