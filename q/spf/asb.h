@@ -1083,6 +1083,7 @@ struct SYN_knoten_t
     // Bei `#wenn` ist es die Bedingung, sonst die ganze Anweisung.
     struct SPF_syntax_t* herkunft;
     g32 glied_anfang, glied_ende;
+    w32 lokale_vermerkt; // SPF_glied_t.lokal_ab ist für die Glieder dieses Knotens gesetzt
 
     union
     {

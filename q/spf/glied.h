@@ -81,6 +81,8 @@ struct SPF_glied_t
     SPF_spanne_t spanne;
     BIS_text_t text;
     w32 ist_eskapiert;
+    // Lokaler Name: 1 + Index des Glieds, das ihn einführt (setzt spf/bedingt.c), sonst 0
+    g32 lokal_ab;
 
     union {
         struct {

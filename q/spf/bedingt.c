@@ -40,13 +40,19 @@ typedef BIS_SegmentFeld(BED_name_t) BED_namen_t;
 typedef BIS_SegmentFeld(SYN_knoten_t*) BED_knoten_t;
 typedef BIS_SegmentFeld(BIS_text_t) BED_texte_t;
 
+typedef struct BED_benutzt_t
+{
+    BIS_text_t name;
+    const SYN_knoten_t* eigentümer; // Deklaration der Dateiebene, in der die Entscheidung fiel, oder NULL
+} BED_benutzt_t;
+
 typedef struct BED_t
 {
     SPF_schöpfer_t* schöpfer;
     BIS_speicher_t* speicher;
     SEM_t* semantik;
     SPF_auflösung_t* auflösung;
-    BED_texte_t benutzt; // Namen, von denen eine Entscheidung abhängt
+    BIS_SegmentFeld(BED_benutzt_t) benutzt; // Namen, von denen eine Entscheidung abhängt
 } BED_t;
 
 SPF_auflösung_t*
@@ -334,6 +340,460 @@ bed_zweig_deklariert(BIS_Feld(SYN_knoten_t*) zweig, BIS_text_t name, w32* lädt)
     return erg;
 }
 
+// --- Lokale Namen -------------------------------------------------------------------------------
+
+// Ein Name, den eine Routine, ein Typ oder ein `impl` selbst einführt, verweist nicht auf die Dateiebene. Der
+// Syntaxbaum kennt die Gültigkeitsbereiche; vermerkt wird an den Gliedern, und zwar die Stelle der Einführung:
+// von außen gesehen ist `K` in `{ K || 3. … K … }` lokal, für ein `#wenn K == 3` im selben Block nicht.
+// Was der Gang nicht kennt, bleibt unvermerkt und zählt wie bisher als Abhängigkeit.
+
+static void bed_lokale_im_knoten(const SPF_syntax_t* datei, const SYN_knoten_t* knoten);
+
+// Index des ersten Glieds ab der Stelle `versatz`
+static g32
+bed_glied_ab(const SPF_syntax_t* datei, g32 versatz)
+{
+    g32 von = 0;
+    g32 bis = bis_feld_anzahl(datei->glieder);
+    while (von < bis)
+    {
+        g32 mitte = von + (bis - von) / 2;
+        if (bed_glied(datei, mitte)->spanne.von.versatz < versatz)
+        {
+            von = mitte + 1;
+        }
+        else
+        {
+            bis = mitte;
+        }
+    }
+    return von;
+}
+
+// Führt das Glied `stelle` den Namen ein? Dann gilt er dort und zwischen den Versätzen `von` und `bis`.
+static void
+bed_lokal_vermerken(const SPF_syntax_t* datei, BIS_text_t name, g32 stelle, g32 von, g32 bis)
+{
+    g32 anzahl = bis_feld_anzahl(datei->glieder);
+    if (stelle < 0 || stelle >= anzahl)
+    {
+        return;
+    }
+    SPF_glied_t* eigenes = bed_glied(datei, stelle);
+    if (eigenes->art == SPF_GLIED_BEZEICHNER && bis_text_ist_gleich(eigenes->text, name))
+    {
+        eigenes->lokal_ab = stelle + 1;
+    }
+    for (g32 i = bed_glied_ab(datei, von); i < anzahl; ++i)
+    {
+        SPF_glied_t* g = bed_glied(datei, i);
+        if (g->spanne.von.versatz >= bis)
+        {
+            break;
+        }
+        // Die innerste Deklaration steht am weitesten hinten
+        if (g->art == SPF_GLIED_BEZEICHNER && g->lokal_ab < stelle + 1 && bis_text_ist_gleich(g->text, name))
+        {
+            g->lokal_ab = stelle + 1;
+        }
+    }
+}
+
+// Führt das Glied `i` einen Namen, der erst ab `anfang` (Index) eingeführt wird?
+static w32
+bed_ist_lokal(const SPF_syntax_t* datei, g32 i, g32 anfang)
+{
+    return bed_glied(datei, i)->lokal_ab > anfang;
+}
+
+static void
+bed_lokale_namen(const SPF_syntax_t* datei, const SYN_knoten_t* dekl, g32 von, g32 bis)
+{
+    for (g32 i = 0; i < bis_feld_anzahl(dekl->deklaration->namen); ++i)
+    {
+        const SYN_knoten_t* n = bis_feld_zgr_element(dekl->deklaration->namen, i);
+        if (n->art == AST_KNOTEN_AUSDRUCK_BEZEICHNER)
+        {
+            bed_lokal_vermerken(
+                datei, n->ausdruck->bezeichner.wert, bed_glied_ab(datei, n->spanne.von.versatz), von, bis);
+        }
+    }
+}
+
+static void
+bed_lokale_typparameter(
+    const SPF_syntax_t* datei, BIS_Feld(SYN_generik_param_t*) parameter, SPF_spanne_t bereich)
+{
+    for (g32 i = 0; i < bis_feld_anzahl(parameter); ++i)
+    {
+        const SYN_generik_param_t* p = bis_feld_zgr_element(parameter, i);
+        bed_lokal_vermerken(datei, p->name, bed_glied_ab(datei, p->spanne.von.versatz),
+            bereich.von.versatz, bereich.bis.versatz);
+    }
+}
+
+// Die Namen eines Musters gelten im Wächter und in der Anweisung dahinter
+static void
+bed_lokale_im_muster(const SPF_syntax_t* datei, const SYN_muster_knoten_t* m, g32 von, g32 bis)
+{
+    if (m == NULL)
+    {
+        return;
+    }
+    BIS_feld_t teile = {0};
+    BIS_feld_t felder = {0};
+    switch (m->art)
+    {
+        case SYN_MUSTER_BINDUNG:
+        {
+            bed_lokal_vermerken(datei, m->bindung.name, bed_glied_ab(datei, m->spanne.von.versatz), von, bis);
+        } break;
+        case SYN_MUSTER_ALS:
+        {
+            bed_lokale_im_muster(datei, m->als.innen, von, bis);
+            // Der Name ist das letzte Glied des Musters
+            bed_lokal_vermerken(datei, m->als.name, bed_glied_ab(datei, m->spanne.bis.versatz) - 1, von, bis);
+        } break;
+        case SYN_MUSTER_VARIANTE:
+        {
+            teile = m->variante.positionale;
+            felder = m->variante.felder;
+        } break;
+        case SYN_MUSTER_SCHABLONE: felder = m->schablone.felder; break;
+        case SYN_MUSTER_TUPEL:
+        case SYN_MUSTER_FELD: teile = m->sammlung.elemente; break;
+        case SYN_MUSTER_ODER: teile = m->oder.alternativen; break;
+        default: break;
+    }
+    for (g32 i = 0; i < bis_feld_anzahl(teile); ++i)
+    {
+        bed_lokale_im_muster(datei, bis_feld_zgr_element(teile, i), von, bis);
+    }
+    for (g32 i = 0; i < bis_feld_anzahl(felder); ++i)
+    {
+        const SYN_muster_feld_t* f = bis_feld_zgr_element(felder, i);
+        bed_lokale_im_muster(datei, f->muster, von, bis);
+    }
+}
+
+static void
+bed_lokale_in_armen(const SPF_syntax_t* datei, BIS_Feld(SYN_muster_t*) arme)
+{
+    for (g32 i = 0; i < bis_feld_anzahl(arme); ++i)
+    {
+        const SYN_muster_t* arm = bis_feld_zgr_element(arme, i);
+        if (arm->anweisung != NULL)
+        {
+            const SYN_knoten_t* erstes = arm->wächter != NULL ? arm->wächter : arm->anweisung;
+            bed_lokale_im_muster(datei, arm->muster, erstes->spanne.von.versatz, arm->anweisung->spanne.bis.versatz);
+        }
+        bed_lokale_im_knoten(datei, arm->wächter);
+        bed_lokale_im_knoten(datei, arm->anweisung);
+    }
+}
+
+// Anweisungen eines Blocks oder Mitglieder eines Typs. Eine Variable oder Konstante gilt ab der nächsten
+// Anweisung bis zum Versatz `ende`; ein Mitglied nur hinter '/', also bloß an seiner eigenen Stelle.
+static void
+bed_lokale_in_liste(const SPF_syntax_t* datei, BIS_Feld(SYN_knoten_t*) liste, g32 ende)
+{
+    g32 anzahl = bis_feld_anzahl(liste);
+    for (g32 i = 0; i < anzahl; ++i)
+    {
+        SYN_knoten_t* k = bis_feld_zgr_element(liste, i);
+        bed_lokale_im_knoten(datei, k);
+        if (k->kategorie == AST_KNOTEN_KATEGORIE_DEKLARATION)
+        {
+            bed_lokale_namen(datei, k, 0, 0);
+            continue;
+        }
+
+        g32 ab = ende;
+        if (i + 1 < anzahl)
+        {
+            const SYN_knoten_t* nächste = bis_feld_zgr_element(liste, i + 1);
+            ab = nächste->spanne.von.versatz > k->spanne.bis.versatz
+                ? nächste->spanne.von.versatz : k->spanne.bis.versatz;
+        }
+        SYN_knoten_t* dekl = bed_deklaration(k);
+        if (dekl != NULL)
+        {
+            bed_lokale_namen(datei, dekl, ab, ende);
+        }
+        else if (k->art == AST_KNOTEN_ANWEISUNG_MEHRFACH_BINDUNG && k->anweisung->mehrfach_bindung.ist_deklaration)
+        {
+            BIS_feld_t ziele = k->anweisung->mehrfach_bindung.ziele;
+            for (g32 z = 0; z < bis_feld_anzahl(ziele); ++z)
+            {
+                const SYN_bindung_ziel_t* ziel = bis_feld_zgr_element(ziele, z);
+                if (!ziel->ist_platzhalter)
+                {
+                    bed_lokal_vermerken(
+                        datei, ziel->name, bed_glied_ab(datei, ziel->spanne.von.versatz), ab, ende);
+                }
+            }
+        }
+    }
+}
+
+static void
+bed_lokale_in_einträgen(const SPF_syntax_t* datei, BIS_Feld(SYN_variante_eintrag_t*) einträge)
+{
+    for (g32 i = 0; i < bis_feld_anzahl(einträge); ++i)
+    {
+        const SYN_variante_eintrag_t* e = bis_feld_zgr_element(einträge, i);
+        bed_lokale_in_liste(datei, e->felder, 0);
+        bed_lokale_im_knoten(datei, e->bedingt);
+    }
+}
+
+// Beide Zweige eines `#wenn`. Was der gewählte Zweig dahinter noch einführt, steht nach dem Flachlegen im Block.
+static void
+bed_lokale_in_zweigen(const SPF_syntax_t* datei, const SYN_knoten_t* wenn)
+{
+    BIS_feld_t zweige[2] = { wenn->anweisung->bedingt.dann, wenn->anweisung->bedingt.sonst };
+    g32 enden[2] = { wenn->anweisung->bedingt.dann_ende, wenn->anweisung->bedingt.sonst_ende };
+    for (g32 z = 0; z < 2; ++z)
+    {
+        if (wenn->anweisung->bedingt.varianten)
+        {
+            bed_lokale_in_einträgen(datei, zweige[z]);
+        }
+        else if (enden[z] > 0 && enden[z] < bis_feld_anzahl(datei->glieder))
+        {
+            bed_lokale_in_liste(datei, zweige[z], bed_glied(datei, enden[z])->spanne.von.versatz);
+        }
+    }
+}
+
+static void
+bed_lokale_in_routine(const SPF_syntax_t* datei, const SYN_knoten_t* knoten)
+{
+    const SYN_ausdruck_t* a = knoten->ausdruck;
+    const SYN_knoten_t* rumpf = a->routine.rumpf;
+    w32 hat_rumpf = Anweisung_Gültig(rumpf);
+    g32 von = hat_rumpf ? rumpf->spanne.von.versatz : 0;
+    g32 bis = hat_rumpf ? rumpf->spanne.bis.versatz : 0;
+    bed_lokale_typparameter(datei, a->routine.generik_parameter, knoten->spanne);
+    for (g32 i = 0; i < bis_feld_anzahl(a->routine.parameter); ++i)
+    {
+        bed_lokale_namen(datei, bis_feld_zgr_element(a->routine.parameter, i), von, bis);
+    }
+    // Der Name eines Rückgabewerts ist keine Variable, er steht nur noch in `ergo name = …`
+    for (g32 i = 0; i < bis_feld_anzahl(a->routine.rückgaben); ++i)
+    {
+        const SYN_rückgabe_eintrag_t* r = bis_feld_zgr_element(a->routine.rückgaben, i);
+        if (r->name.größe > 0)
+        {
+            bed_lokal_vermerken(datei, r->name, bed_glied_ab(datei, r->spanne.von.versatz), 0, 0);
+        }
+    }
+    bed_lokale_im_knoten(datei, rumpf);
+}
+
+static void
+bed_lokale_in_jedem(const SPF_syntax_t* datei, BIS_Feld(SYN_knoten_t*) knoten)
+{
+    for (g32 i = 0; i < bis_feld_anzahl(knoten); ++i)
+    {
+        bed_lokale_im_knoten(datei, bis_feld_zgr_element(knoten, i));
+    }
+}
+
+static void
+bed_lokale_in_deklaration(const SPF_syntax_t* datei, const SYN_knoten_t* knoten)
+{
+    const SYN_deklaration_t* d = knoten->deklaration;
+    bed_lokale_typparameter(datei, d->generik_parameter, knoten->spanne);
+    switch (knoten->art)
+    {
+        case AST_KNOTEN_DEKLARATION_ROUTINE: bed_lokale_im_knoten(datei, d->routine.ausdruck); break;
+        case AST_KNOTEN_DEKLARATION_VARIANTE: bed_lokale_im_knoten(datei, d->variante.ausdruck); break;
+        case AST_KNOTEN_DEKLARATION_VERTRAG: bed_lokale_im_knoten(datei, d->vertrag.ausdruck); break;
+        case AST_KNOTEN_DEKLARATION_SCHABLONE: bed_lokale_in_liste(datei, d->schablone.eigenschaften, 0); break;
+        case AST_KNOTEN_DEKLARATION_VEREINIGUNG: bed_lokale_in_liste(datei, d->vereinigung.eigenschaften, 0); break;
+        case AST_KNOTEN_DEKLARATION_IMPL:
+        {
+            bed_lokale_in_liste(datei, d->impl.hat_mitglieder ? d->impl.mitglieder : d->impl.methoden, 0);
+        } break;
+        default: bed_lokale_im_knoten(datei, d->initialisierung); break;
+    }
+}
+
+static void
+bed_lokale_im_knoten(const SPF_syntax_t* datei, const SYN_knoten_t* knoten)
+{
+    // Lange Ketten (`a + b + …`, `sonst wenn`) laufen in der Schleife weiter, nicht in die Tiefe
+    while (knoten != NULL)
+    {
+        const SYN_knoten_t* weiter = NULL;
+        const SYN_ausdruck_t* a = knoten->kategorie == AST_KNOTEN_KATEGORIE_AUSDRUCK ? knoten->ausdruck : NULL;
+        const SYN_anweisung_t* w = knoten->kategorie == AST_KNOTEN_KATEGORIE_ANWEISUNG ? knoten->anweisung : NULL;
+        switch (knoten->art)
+        {
+            // Ausdrücke: Anweisungen stehen darin nur in `weiche` und in Routinen
+            case AST_KNOTEN_AUSDRUCK_KLAMMER: weiter = a->klammer.ausdruck; break;
+            case AST_KNOTEN_AUSDRUCK_UNÄR: weiter = a->unär.ausdruck; break;
+            case AST_KNOTEN_AUSDRUCK_AUSFÜHREN: weiter = a->ausführen.ausdruck; break;
+            case AST_KNOTEN_AUSDRUCK_ODER_ERGO: weiter = a->oder_ergo.ausdruck; break;
+            case AST_KNOTEN_AUSDRUCK_EIGENSCHAFT: weiter = a->eigenschaft.basis; break;
+            case AST_KNOTEN_AUSDRUCK_VARIANTE_KONSTRUKT: weiter = a->variante_konstrukt.kompositum; break;
+            case AST_KNOTEN_AUSDRUCK_VARIADISCH: bed_lokale_in_jedem(datei, a->variadisch.elemente); break;
+            case AST_KNOTEN_AUSDRUCK_ROUTINE: bed_lokale_in_routine(datei, knoten); break;
+            case AST_KNOTEN_AUSDRUCK_VERTRAG: bed_lokale_in_liste(datei, a->vertrag.methoden, 0); break;
+            case AST_KNOTEN_AUSDRUCK_VARIANTE: bed_lokale_in_einträgen(datei, a->variante.einträge); break;
+            case AST_KNOTEN_AUSDRUCK_BINÄR:
+            {
+                bed_lokale_im_knoten(datei, a->binär.rechts);
+                weiter = a->binär.links;
+            } break;
+            case AST_KNOTEN_AUSDRUCK_INDEX:
+            {
+                bed_lokale_im_knoten(datei, a->index.index);
+                weiter = a->index.basis;
+            } break;
+            case AST_KNOTEN_AUSDRUCK_REIHE:
+            {
+                bed_lokale_im_knoten(datei, a->reihe.max);
+                weiter = a->reihe.min;
+            } break;
+            case AST_KNOTEN_AUSDRUCK_AUFRUF:
+            {
+                bed_lokale_in_jedem(datei, a->aufruf.argumente);
+                weiter = a->aufruf.basis;
+            } break;
+            case AST_KNOTEN_AUSDRUCK_KOMPOSITUM:
+            {
+                for (g32 i = 0; i < bis_feld_anzahl(a->kompositum.eigenschaften); ++i)
+                {
+                    const SYN_ausdruck_kompositum_eigenschaft_t* e =
+                        bis_feld_zgr_element(a->kompositum.eigenschaften, i);
+                    bed_lokale_im_knoten(datei, e->ausdruck);
+                }
+            } break;
+            case AST_KNOTEN_AUSDRUCK_WEICHE:
+            {
+                bed_lokale_in_armen(datei, a->weiche.muster);
+                weiter = a->weiche.ausdruck;
+            } break;
+
+            case AST_KNOTEN_ANWEISUNG_BLOCK:
+            {
+                bed_lokale_in_liste(datei, w->block.anweisungen, knoten->spanne.bis.versatz);
+            } break;
+            case AST_KNOTEN_ANWEISUNG_BEDINGT: bed_lokale_in_zweigen(datei, knoten); break;
+            case AST_KNOTEN_ANWEISUNG_DEKLARATION: weiter = w->deklaration.deklaration; break;
+            case AST_KNOTEN_ANWEISUNG_AUSDRUCK: weiter = w->ausdruck.ausdruck; break;
+            case AST_KNOTEN_ANWEISUNG_AUSGABE: weiter = w->ausgabe.ausdruck; break;
+            case AST_KNOTEN_ANWEISUNG_WERT: weiter = w->wert.ausdruck; break;
+            case AST_KNOTEN_ANWEISUNG_ANNAHME: weiter = w->annahme.bedingung; break;
+            case AST_KNOTEN_ANWEISUNG_FINAL: weiter = w->final.anweisung; break;
+            case AST_KNOTEN_ANWEISUNG_MEHRFACH_BINDUNG: weiter = w->mehrfach_bindung.ausdruck; break;
+            case AST_KNOTEN_ANWEISUNG_ZUWEISUNG:
+            {
+                bed_lokale_im_knoten(datei, w->zuweisung.links);
+                weiter = w->zuweisung.rechts;
+            } break;
+            case AST_KNOTEN_ANWEISUNG_WENN:
+            {
+                const SYN_knoten_t* rumpf = w->wenn.rumpf;
+                bed_lokale_im_muster(datei, w->wenn.muster, rumpf->spanne.von.versatz, rumpf->spanne.bis.versatz);
+                bed_lokale_im_knoten(datei, w->wenn.bedingung);
+                bed_lokale_im_knoten(datei, rumpf);
+                weiter = w->wenn.alternative;
+            } break;
+            case AST_KNOTEN_ANWEISUNG_SOLANGE:
+            {
+                const SYN_knoten_t* rumpf = w->solange.rumpf;
+                bed_lokale_im_muster(datei, w->solange.muster, rumpf->spanne.von.versatz, rumpf->spanne.bis.versatz);
+                bed_lokale_im_knoten(datei, w->solange.bedingung);
+                weiter = rumpf;
+            } break;
+            case AST_KNOTEN_ANWEISUNG_FÜR:
+            {
+                // Ohne eigenen Namen heißt das Element `es`
+                const SYN_knoten_t* index = w->für.index;
+                w32 benannt = index != NULL && index->art == AST_KNOTEN_AUSDRUCK_BEZEICHNER;
+                bed_lokal_vermerken(datei, benannt ? index->ausdruck->bezeichner.wert : bis_text("es"),
+                    bed_glied_ab(datei, (benannt ? index : knoten)->spanne.von.versatz),
+                    w->für.rumpf->spanne.von.versatz, w->für.rumpf->spanne.bis.versatz);
+                bed_lokale_im_knoten(datei, w->für.bedingung);
+                weiter = w->für.rumpf;
+            } break;
+            case AST_KNOTEN_ANWEISUNG_WEICHE:
+            {
+                bed_lokale_in_armen(datei, w->weiche.muster);
+                weiter = w->weiche.ausdruck;
+            } break;
+            case AST_KNOTEN_ANWEISUNG_RES:
+            {
+                for (g32 i = 0; i < bis_feld_anzahl(w->res.einträge); ++i)
+                {
+                    const SYN_ergo_eintrag_t* e = bis_feld_zgr_element(w->res.einträge, i);
+                    if (e->ist_benamt)
+                    {
+                        bed_lokal_vermerken(datei, e->name, bed_glied_ab(datei, e->spanne.von.versatz), 0, 0);
+                    }
+                    bed_lokale_im_knoten(datei, e->ausdruck);
+                }
+            } break;
+            case AST_KNOTEN_ANWEISUNG_SCHIEBE_UMGEBUNG:
+            {
+                bed_lokale_im_knoten(datei, w->schiebe_umgebung.ausdruck);
+                weiter = w->schiebe_umgebung.rumpf;
+            } break;
+            case AST_KNOTEN_ANWEISUNG_MIT_RAHMEN:
+            {
+                const SYN_knoten_t* name = w->mit_rahmen.name;
+                const SYN_knoten_t* rumpf = w->mit_rahmen.rumpf;
+                if (name != NULL && name->art == AST_KNOTEN_AUSDRUCK_BEZEICHNER && rumpf != NULL)
+                {
+                    bed_lokal_vermerken(datei, name->ausdruck->bezeichner.wert,
+                        bed_glied_ab(datei, name->spanne.von.versatz),
+                        rumpf->spanne.von.versatz, rumpf->spanne.bis.versatz);
+                }
+                bed_lokale_im_knoten(datei, w->mit_rahmen.ausdruck);
+                weiter = rumpf;
+            } break;
+
+            default:
+            {
+                if (knoten->kategorie == AST_KNOTEN_KATEGORIE_DEKLARATION)
+                {
+                    bed_lokale_in_deklaration(datei, knoten);
+                }
+            } break;
+        }
+        knoten = weiter;
+    }
+}
+
+// Vermerkt die lokalen Namen in den Gliedern des Knotens, einmal je Knoten
+static void
+bed_lokale_vermerken(BED_t* b, SYN_knoten_t* knoten)
+{
+    if (knoten->herkunft == NULL || knoten->lokale_vermerkt)
+    {
+        return;
+    }
+    knoten->lokale_vermerkt = true;
+    if (knoten->art == AST_KNOTEN_ANWEISUNG_BEDINGT)
+    {
+        bed_lokale_im_knoten(knoten->herkunft, knoten->anweisung->bedingt.bedingung); // die Zweige gehören nicht dazu
+        return;
+    }
+    bed_lokale_im_knoten(knoten->herkunft, knoten);
+    // Verworfene Zweige fehlen im Baum, ihre Glieder nicht
+    for (n64 i = 0; i < bis_sf_anzahl(&b->auflösung->bedingte); ++i)
+    {
+        const SYN_knoten_t* w = bis_sf_element(&b->auflösung->bedingte, i)->knoten;
+        if (bed_im_bereich(knoten->herkunft, knoten->glied_anfang, knoten->glied_ende, w))
+        {
+            bed_lokale_in_zweigen(knoten->herkunft, w);
+        }
+    }
+}
+
 // --- Namen aus Gliedern -------------------------------------------------------------------------
 
 static void
@@ -371,7 +831,8 @@ bed_ist_typabfrage(const SPF_syntax_t* datei, g32 i)
     return bis_text_ist_gleich(name, bis_text("TypGröße")) || bis_text_ist_gleich(name, bis_text("TypAusrichtung"));
 }
 
-// Namen hinter '/' sind Felder, Methoden oder Varianten und bleiben außen vor
+// Namen hinter '/' sind Felder, Methoden oder Varianten und bleiben außen vor, ebenso lokale Namen, die erst
+// zwischen `anfang` und `ende` eingeführt werden
 static void
 bed_namen_sammeln(BED_t* b, BED_namen_t* namen, const SPF_syntax_t* datei, g32 anfang, g32 ende, w32 direkt)
 {
@@ -379,7 +840,8 @@ bed_namen_sammeln(BED_t* b, BED_namen_t* namen, const SPF_syntax_t* datei, g32 a
     for (g32 i = anfang; i < ende && i < anzahl; ++i)
     {
         SPF_glied_t* g = bed_glied(datei, i);
-        if (g->art == SPF_GLIED_BEZEICHNER && (i == 0 || bed_glied(datei, i - 1)->art != SPF_GLIED_PISA))
+        if (g->art == SPF_GLIED_BEZEICHNER && (i == 0 || bed_glied(datei, i - 1)->art != SPF_GLIED_PISA)
+            && !bed_ist_lokal(datei, i, anfang))
         {
             // Eingebaute Typkonstanten (`N32/MAX`, `D64/EPSILON`, ...) brauchen keine Deklarationen oder `impl`s
             if (i + 2 < ende && i + 2 < anzahl &&
@@ -419,7 +881,7 @@ bed_variante_namen_sammeln(BED_t* b, BED_namen_t* namen, const SPF_syntax_t* dat
     {
         SPF_glied_t* g = bed_glied(datei, i);
         if (g->art == SPF_GLIED_BEZEICHNER && (i == 0 || bed_glied(datei, i - 1)->art != SPF_GLIED_PISA)
-            && !bed_ist_eingebauter_typ(b, g->text))
+            && !bed_ist_eingebauter_typ(b, g->text) && !bed_ist_lokal(datei, i, anfang))
         {
             bed_name_merken(b, namen, g->text, false, false);
         }
@@ -498,7 +960,8 @@ bed_variante_namen_sammeln(BED_t* b, BED_namen_t* namen, const SPF_syntax_t* dat
                 erwartet_eintrag = false;
                 continue;
             }
-            if ((i == 0 || bed_glied(datei, i - 1)->art != SPF_GLIED_PISA) && !bed_ist_eingebauter_typ(b, g->text))
+            if ((i == 0 || bed_glied(datei, i - 1)->art != SPF_GLIED_PISA) && !bed_ist_eingebauter_typ(b, g->text)
+                && !bed_ist_lokal(datei, i, anfang))
             {
                 bed_name_merken(b, namen, g->text, false, false);
             }
@@ -867,6 +1330,7 @@ bed_element_aufnehmen(BED_t* b, BED_abschluss_t* a, SYN_knoten_t* knoten)
         }
         return BED_OK;
     }
+    bed_lokale_vermerken(b, knoten);
     // Der eigene Name eines Typs holte sonst dessen `impl` dazu, auch wenn nur `TypGröße(Name)` fragt
     if (dekl != NULL && dekl->art == AST_KNOTEN_DEKLARATION_VARIANTE)
     {
@@ -1037,6 +1501,12 @@ bed_abschluss_bilden(BED_t* b, BED_abschluss_t* a, const SPF_auflösung_eintrag_
         {
             SPF_auflösung_eintrag_t* w = bis_sf_element(&b->auflösung->bedingte, i);
             if (w == selbst || !bed_offen(b, w))
+            {
+                continue;
+            }
+            // Ein Zweig in einer Routine oder einem Typ deklariert nur dort etwas
+            const SYN_knoten_t* umgebend = bed_eigentümer(b, w->knoten);
+            if (umgebend != NULL && umgebend != eigentümer)
             {
                 continue;
             }
@@ -1414,6 +1884,7 @@ bed_auswerten(
     bis_sf_init(&a.namen);
     bis_sf_init(&a.elemente);
     bis_sf_init(&a.lokale);
+    bed_lokale_vermerken(b, selbst->knoten);
     bed_namen_sammeln(b, &a.namen, datei, anfang, ende, true);
     n64 direkte = bis_sf_anzahl(&a.namen);
 
@@ -1471,7 +1942,8 @@ bed_auswerten(
             }
             if (abhängig)
             {
-                bis_sf_hinzufügen(b->speicher, &b->benutzt, name.name);
+                BED_benutzt_t benutzt = { .name = name.name, .eigentümer = eigentümer };
+                bis_sf_hinzufügen(b->speicher, &b->benutzt, benutzt);
             }
         }
     }
@@ -1643,10 +2115,14 @@ bed_bedingung_auswerten(BED_t* b, SPF_auflösung_eintrag_t* e, w32* wahr)
 
 // --- Runden -------------------------------------------------------------------------------------
 
-// Darf ein gewählter Zweig diese Namen noch einführen?
+// Darf der gewählte Zweig von `wenn` diese Namen noch einführen? In einer Routine oder einem Typ berührt er nur
+// Entscheidungen, die ebenfalls dort fielen.
 static void
-bed_änderung_prüfen(BED_t* b, BIS_Feld(SYN_knoten_t*) zweig)
+bed_änderung_prüfen(BED_t* b, const SYN_knoten_t* wenn)
 {
+    BIS_Feld(SYN_knoten_t*) zweig =
+        wenn->anweisung->bedingt.wahr ? wenn->anweisung->bedingt.dann : wenn->anweisung->bedingt.sonst;
+    const SYN_knoten_t* umgebend = bed_eigentümer(b, wenn);
     for (g32 i = 0; i < bis_feld_anzahl(zweig); ++i)
     {
         SYN_knoten_t* k = bis_feld_zgr_element(zweig, i);
@@ -1656,8 +2132,9 @@ bed_änderung_prüfen(BED_t* b, BIS_Feld(SYN_knoten_t*) zweig)
         }
         for (n64 j = 0; j < bis_sf_anzahl(&b->benutzt); ++j)
         {
-            BIS_text_t name = bis_sf_wert(&b->benutzt, j);
-            if (bed_deklariert(k, name))
+            BED_benutzt_t benutzt = bis_sf_wert(&b->benutzt, j);
+            BIS_text_t name = benutzt.name;
+            if ((umgebend == NULL || umgebend == benutzt.eigentümer) && bed_deklariert(k, name))
             {
                 bed_melden(b, k->spanne,
                     "Zyklus in #wenn: der Zweig deklariert »%.*s«, wovon eine schon getroffene Entscheidung abhängt.",
@@ -1746,8 +2223,7 @@ bed_runden(BED_t* b)
             SYN_knoten_t* k = bis_sf_wert(&entschieden, i)->knoten;
             if (!k->anweisung->bedingt.varianten)
             {
-                bed_änderung_prüfen(
-                    b, k->anweisung->bedingt.wahr ? k->anweisung->bedingt.dann : k->anweisung->bedingt.sonst);
+                bed_änderung_prüfen(b, k);
             }
         }
         if (bis_sf_anzahl(&entschieden) > 0)

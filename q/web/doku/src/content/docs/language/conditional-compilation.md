@@ -134,6 +134,15 @@ sonst
 It is an error if conditions wait for each other, or if a condition depends on a name that only its
 own branch declares.
 
+Only names at file level count. Variables, parameters and fields of a routine or type that a constant or
+condition uses may have the same name as the constant itself:
+
+```sss
+Area || (width | G32) -> G32 { ergo width * 2. }
+width || Area(4).
+buffer | [width]N8.
+```
+
 ```sss fehler
 #wenn X == 1 { Y || 1. }
 #wenn Y == 1 { X || 1. }

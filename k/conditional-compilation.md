@@ -121,6 +121,7 @@ Inside a generic routine or `schablone`, a condition may use its type and consta
 - Resolution runs before semantic analysis (`q/spf/bedingt.c`). For each condition or constant, the declarations it needs (found by the names in its tokens) are parsed again into a small program, analysed, and the expression is run on the VM. Foreign calls are never allowed there.
 - The parser no longer decides anything; stage 1 conditions go through the same path.
 - Dependencies are over-approximated by name. A condition may therefore wait for a `#wenn` it does not strictly need.
+- Local names do not count (`sss-cwj`): variables, parameters, type parameters, pattern and loop names inside their scope, names of fields, methods and results. A walk over the syntax tree notes at each token which token introduced the name. The name is skipped only if that token lies inside the range being searched, so a `#wenn` still sees the constants of its own routine. Likewise a branch inside a routine or type declares nothing for conditions elsewhere.
 
 ### 9.3 Notes on stage 3
 

@@ -1,0 +1,58 @@
+## Beispielprogramm: lokale Namen sind keine Abhängigkeit von Konstanten und #wenn (k/conditional-compilation.md)
+## Ausführen: e/sss d/beispiel_lokale_namen.sss
+##
+## Eine Konstante hängt nur von dem ab, was ihr Ausdruck auf Dateiebene wirklich benutzt. Variablen, Parameter,
+## Felder und Musternamen einer aufgerufenen Routine dürfen genauso heißen wie die Konstante selbst.
+
+## In std/speicher.sss heißen lokale Variablen »roh«, »puffer« und »größe«
+#lade "std/speicher.sss".
+
+BREITE || TypGröße(N32).
+roh | [BREITE]N8.
+
+Form || variante { Kreis | G32. Punkt. }
+Kasten || schablone { breite | G32. höhe | G32. }
+
+## `breite` ist hier Parameter, Feld und Wert eines Musters, unten eine Konstante
+Fläche || (breite | G32) -> G32
+{
+    k | Kasten = { /breite = breite; /höhe = 2 }.
+    ergo k/breite * k/höhe.
+}
+
+Maß || (f | Form) -> G32
+{
+    ergo weiche f { /Kreis(breite) => breite * 2. /Punkt => 1. }.
+}
+
+breite || Fläche(4) + Maß(Form/Kreis(3)).
+
+## Vor der lokalen Deklaration gilt noch die Konstante der Dateiebene: das bleibt eine Abhängigkeit
+SCHRITT || 5.
+
+Weiter || () -> G32
+{
+    vorher |= SCHRITT.
+    SCHRITT |= vorher * 10.
+    ergo vorher + SCHRITT.
+}
+
+SUMME || Weiter().
+
+## Ein Zweig in einer Routine deklariert nur dort etwas: die beiden #wenn warten nicht aufeinander
+LINKS  || 1.
+RECHTS || 1.
+
+A || () -> G32 { erg |= 0. #wenn LINKS == 1 { RECHTS |= 20. erg = RECHTS. } ergo erg. }
+B || () -> G32 { erg |= 0. #wenn RECHTS == 1 { LINKS |= 30. erg = LINKS. } ergo erg. }
+
+Ausführen || () -> G32
+{
+    annahme(roh/länge == 4).
+    annahme(breite == 14).
+    annahme(SUMME == 55).
+    annahme(A() + B() == 50).
+    #ausgabe breite
+    #ausgabe SUMME
+    ergo 0.
+}

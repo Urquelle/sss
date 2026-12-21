@@ -23,6 +23,7 @@ Prüfung_Ergebnis bedingt_prüfer_diagnosen_prüfen(SPF_schöpfer_t* schöpfer, 
 Prüfung_Ergebnis bedingt_prüfer_lauf_prüfen(SPF_schöpfer_t* schöpfer, Bedingt_Prüfer* prüfer);
 Prüfung_Ergebnis bedingt_prüfer_mitglieder_prüfen(SPF_schöpfer_t* schöpfer, Bedingt_Prüfer* prüfer);
 Prüfung_Ergebnis bedingt_prüfer_konstanten_prüfen(SPF_schöpfer_t* schöpfer, Bedingt_Prüfer* prüfer);
+Prüfung_Ergebnis bedingt_prüfer_lokale_namen_prüfen(SPF_schöpfer_t* schöpfer, Bedingt_Prüfer* prüfer);
 Prüfung_Ergebnis bedingt_prüfer_seitenwirt_prüfen(SPF_schöpfer_t* schöpfer, Bedingt_Prüfer* prüfer);
 
 #endif

@@ -27,6 +27,7 @@ bedingt_prüfer_alle_prüfungen_ausführen(SPF_schöpfer_t* schöpfer, Bedingt_P
     bedingt_prüfer_prüfung_ausführen(schöpfer, prüfer, bis_text("#wenn ohne eigenen Bereich in der VM"), bedingt_prüfer_lauf_prüfen, ausgabe);
     bedingt_prüfer_prüfung_ausführen(schöpfer, prüfer, bis_text("#wenn mit eigenen Konstanten und #!"), bedingt_prüfer_konstanten_prüfen, ausgabe);
     bedingt_prüfer_prüfung_ausführen(schöpfer, prüfer, bis_text("#wenn in Typ-, impl- und fremd-Blöcken und Generik"), bedingt_prüfer_mitglieder_prüfen, ausgabe);
+    bedingt_prüfer_prüfung_ausführen(schöpfer, prüfer, bis_text("Lokale Namen sind keine Abhängigkeit"), bedingt_prüfer_lokale_namen_prüfen, ausgabe);
     bedingt_prüfer_prüfung_ausführen(schöpfer, prüfer, bis_text("Systemspeicherwirt (std/seiten.sss)"), bedingt_prüfer_seitenwirt_prüfen, ausgabe);
 }
 
@@ -408,6 +409,75 @@ bedingt_prüfer_mitglieder_prüfen(SPF_schöpfer_t* schöpfer, Bedingt_Prüfer* 
         "Ausführen || () -> G32 { b | Box[G32] = { /w = 1 }. ergo M/Art(1)*100 + b/N()*10 + M/Art(wahr). }\n"),
         "Generik aus einem Modul");
     bis_bs_datei_löschen(&bs, modul);
+
+    return prüfung_ergebnis_erfolg();
+}
+
+// Lokale Namen einer Routine, eines Typs oder eines `impl` sind keine Abhängigkeit (sss-cwj)
+Prüfung_Ergebnis
+bedingt_prüfer_lokale_namen_prüfen(SPF_schöpfer_t* schöpfer, Bedingt_Prüfer* prüfer)
+{
+    (void)schöpfer;
+    (void)prüfer;
+    BIS_betriebssystem_t bs = bis_bs();
+
+    // Die Dateiebene nennt jeweils denselben Namen, den die benötigte Deklaration lokal einführt
+    static const struct { const char* quelle; g64 wert; const char* was; } läufe[] = {
+        {"F || (n | G32) -> G32 { ergo n. }\nn || F(3).\nAusführen || () -> G32 { ergo n. }", 3, "Parameter"},
+        {"F || () -> G32 { a, b | G32 = 2. ergo a + b. }\na || F().\nb || F().\nAusführen || () -> G32 { ergo a + b. }",
+         8, "Variablen"},
+        {"G || () -> (G32; G32) { ergo 1; 2. }\nF || () -> G32 { a; b |= G(). ergo a + b. }\nb || F().\n"
+         "Ausführen || () -> G32 { ergo b. }", 3, "Mehrfach-Bindung"},
+        {"F || () -> (roh | G32; n | G32) { ergo roh = 1; n = 2. }\nG || () -> G32 { a; b |= F(). ergo a + b. }\n"
+         "roh || G().\nAusführen || () -> G32 { ergo roh. }", 3, "benannte Rückgabe"},
+        {"F || () -> G32 { s |= 0. für i | 0..4 { s += i. } für 0..3 { s += es. } ergo s. }\ni || F().\nes || F().\n"
+         "Ausführen || () -> G32 { ergo i + es. }", 18, "Laufname"},
+        {"V || variante { A | G32. B. }\n"
+         "F || (v | V) -> G32 { wenn /A(x) = v { ergo x. } ergo weiche v { /A(y) => y. /B als z => 7. }. }\n"
+         "x || F(V/A(4)).\ny || F(V/B).\nz || F(V/B).\nAusführen || () -> G32 { ergo x + y + z. }", 18, "Muster"},
+        {"F || (x | ?T) -> G32 { ergo 1. }\nT || F(1).\nAusführen || () -> G32 { ergo T. }", 1, "Typparameter"},
+        {"S || schablone { n | G32. }\nimpl S { Wert || (*ego) -> G32 { ergo ego/n. } }\n"
+         "F || () -> G32 { s | S = { /n = 5 }. ergo s/Wert(). }\nn || F().\nWert || F().\n"
+         "Ausführen || () -> G32 { ergo n + Wert. }", 10, "Feld und Methode"},
+        {"F || () -> G32 { #wenn BETRIEBSSYSTEM == /Windows { a |= 1. ergo a. } sonst { b |= 1. ergo b. } }\n"
+         "a || F().\nb || F().\nAusführen || () -> G32 { ergo a + b. }", 2, "gewählter und verworfener Zweig"},
+        {"K || 1.\nL || 1.\nA || () -> G32 { #wenn K == 1 { L |= 2. ergo L. } sonst { ergo 0. } }\n"
+         "B || () -> G32 { #wenn L == 1 { K |= 3. ergo K. } sonst { ergo 0. } }\n"
+         "Ausführen || () -> G32 { ergo A() * 10 + B(). }", 23, "Zweige fremder Routinen"},
+        // Hier ist es der Name der Dateiebene
+        {"K || 5.\nF || () -> G32 { a |= K. K |= K + 1. ergo a + K. }\nW || F().\nAusführen || () -> G32 { ergo W. }",
+         11, "vor der Deklaration"},
+        {"K || 5.\nF || () -> G32 { a |= 0. wenn wahr { K |= 1. a += K. } a += K. ergo a. }\nW || F().\n"
+         "Ausführen || () -> G32 { ergo W. }", 6, "nach dem Block"},
+        {"i || 3.\nF || () -> G32 { a |= 0. für i | 0..i { a += i. } ergo a + i. }\nW || F().\n"
+         "Ausführen || () -> G32 { ergo W. }", 6, "Bereich von »für«"},
+        {"n || 3.\nV || variante { A | G32. B. }\n"
+         "F || (v | V) -> G32 { ergo weiche v { /A(n) wenn n > 3 => n. /A(*) => n * 100. /B => n. }. }\n"
+         "W || F(V/A(3)) + F(V/A(9)) + F(V/B).\nAusführen || () -> G32 { ergo W. }", 312, "anderer Arm"},
+        // Bedingung und Konstante in einer Routine sehen deren Konstanten weiterhin
+        {"K || 5.\nR || () -> G32 { K || 7. L || K + 1. #wenn L == 8 { ergo L. } sonst { ergo 0. } }\nW || R() + K.\n"
+         "Ausführen || () -> G32 { ergo W. }", 13, "lokale Konstante"},
+    };
+    for (size_t i = 0; i < sizeof(läufe) / sizeof(läufe[0]); ++i)
+    {
+        TEST_ANNAHME_GL_G32((g32)läufe[i].wert, (g32)qs_bedingt_lauf(bs, läufe[i].quelle), läufe[i].was);
+    }
+
+    // Echte Kreise bleiben einer
+    static const char* const kreise[] = {
+        "F || () -> G32 { ergo K. }\nK || F().",
+        "F || () -> G32 { wenn wahr { K |= 1. } ergo K. }\nK || F().",
+        "F || () -> G32 { K |= K. ergo K. }\nK || F().",
+        "F || (K | G32 = K) -> G32 { ergo K. }\nK || F().",
+    };
+    for (size_t i = 0; i < sizeof(kreise) / sizeof(kreise[0]); ++i)
+    {
+        TEST_ANNAHME(qs_bedingt_meldet(bs, false, kreise[i], "hängt von sich selbst ab"), "echter Zyklus");
+    }
+
+    // Der gemeldete Fall: std/speicher.sss hat lokale Variablen namens `roh`
+    TEST_ANNAHME(qs_bedingt_meldet(bs, false,
+        "#lade \"std/speicher.sss\".\nBREITE || TypGröße(N32).\nroh | [BREITE]N8.\n", NULL), "std/speicher.sss");
 
     return prüfung_ergebnis_erfolg();
 }
