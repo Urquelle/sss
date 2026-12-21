@@ -581,6 +581,8 @@ struct SYN_ausdruck_t
             w32 ist_export;           // `#export` hinter der Signatur (k/ffi.md 5.6)
             BIS_text_t export_name;   // `#export »name«`; leer: der SSS-Name
             SPF_spanne_t export_spanne; // Ort von `#export`
+            struct SEM_monomorph_routine_t* lambda; // steht sie als Ausdruck: die namenlose Routine dazu
+            w32 lambda_vorläufig; // nur zur Auswahl einer Überladung geprüft, die Meldungen fehlen noch
         } routine;
 
         struct

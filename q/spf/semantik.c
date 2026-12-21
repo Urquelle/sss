@@ -117,6 +117,9 @@ static void sem_instanz_fertigstellen(BIS_speicher_t* speicher, SEM_t* semantik,
 static w32 sem_alias_ist_offen(BIS_speicher_t* speicher, SEM_t* semantik, SEM_symbol_t* symbol, SPF_spanne_t spanne);
 static void sem_alias_auflösen(BIS_speicher_t* speicher, SEM_t* semantik, SEM_symbol_t* symbol, SYN_knoten_t* ziel);
 static void sem_layout_aufschieben(BIS_speicher_t* speicher, SEM_t* semantik, SEM_datentyp_t* datentyp);
+// In spf/semantik_lambda.c
+static w32 sem_ist_lambda_ohne_rückgabe(const SYN_knoten_t* k);
+static w32 sem_lambda_fängt_ein(SEM_t* semantik, BIS_text_t name);
 #include "spf/semantik_generik.c"
 #include "spf/semantik_bedingt.c"
 #include "spf/semantik_annahme.c"
@@ -283,7 +286,10 @@ sem_routine_signatur_vorbereiten(
     {
         symbol->zone = spf_sem_zone(speicher, symbol->name, semantik->global);
     }
-    symbol->zone->über = semantik->global;
+    if (!symbol->zone->ist_lambda)
+    {
+        symbol->zone->über = semantik->global;
+    }
     sem_standardwerte_herkunft_merken(knoten, semantik->global);
 
     BIS_feld_t parameter_liste = routine->ausdruck->routine.parameter;
@@ -924,6 +930,8 @@ sem_init(
     semantik->weiche_kontext = NULL;
     semantik->aktuelle_routine_rückgabe = NULL;
     semantik->aktuelle_routine_typ = NULL;
+    semantik->lambda_ohne_rückgabe = NULL;
+    semantik->argumente_vorab = 0;
     semantik->aktuelles_ego_typ = NULL;
     semantik->aktuelles_impl = NULL;
     bis_sf_init(&semantik->impls);
@@ -2295,6 +2303,7 @@ sem_routine_rumpf_analysieren(
         symbol->zone = z;
     }
     z->über = semantik->zone;
+    z->ist_routine = true;
 
     sem_zone_betreten(speicher, semantik, z);
     {
@@ -2312,6 +2321,15 @@ sem_routine_rumpf_analysieren(
             BIS_Feld(SYN_knoten_t*) vorher_sprünge = semantik->marken_sprünge;
             w32 vorher_aktiv = semantik->marken_aktiv;
             semantik->marken_aktiv = true;
+            // Entsteht der Rumpf mitten in einem anderen (Ausprägung, Lambda), gelten dessen Schleifen und
+            // `weiche`-Ausdrücke hier nicht
+            BIS_stapel_t vorher_schleifen = semantik->markierungen;
+            SEM_weiche_kontext_t* vorher_weiche = semantik->weiche_kontext;
+            if (vorher_schleifen.anzahl_elemente > 0)
+            {
+                semantik->markierungen = bis_stapel(speicher, sizeof(BIS_paar_text_t));
+            }
+            semantik->weiche_kontext = NULL;
             semantik->marken_deklariert = bis_feld_zgr(speicher, sizeof(SYN_knoten_t*));
             semantik->marken_sprünge = bis_feld_zgr(speicher, sizeof(SYN_knoten_t*));
             w32 erg = sem_anweisung_analysieren(
@@ -2319,6 +2337,8 @@ sem_routine_rumpf_analysieren(
             sem_sprungmarken_prüfen(speicher, semantik);
             sem_zuweisung_prüfen(speicher, semantik, routine->ausdruck->routine.rumpf,
                 bis_feld_anzahl(semantik->marken_deklariert) > 0 || bis_feld_anzahl(semantik->marken_sprünge) > 0);
+            semantik->markierungen = vorher_schleifen;
+            semantik->weiche_kontext = vorher_weiche;
             semantik->marken_deklariert = vorher_deklariert;
             semantik->marken_sprünge = vorher_sprünge;
             semantik->marken_aktiv = vorher_aktiv;
@@ -4332,6 +4352,13 @@ sem_deklaration_analysieren(
             sem_schablone_analysieren(speicher, semantik, reg, knoten, false);
         } break;
 
+        case AST_KNOTEN_DEKLARATION_ROUTINE:
+        {
+            spf_diagnostik_melden_fehler_routinenwert(speicher, semantik->diagnostik, knoten->spanne,
+                bis_text("Eine benannte Routine steht nur auf der obersten Ebene. Im Rumpf geht ein Lambda: "
+                         "name |= (x | G32) -> G32 { … }."));
+        } break;
+
         default:
         {
             spf_diagnostik_melden_fehler_unbekannte_deklaration(
@@ -5741,8 +5768,58 @@ sem_literal_symbol(SEM_t* semantik, BIS_text_t name)
     return NULL;
 }
 
-// Ein Routinenname, der nicht direkt aufgerufen wird, ist ein Wert. Er erhält einen Routinentyp ohne
-// Deklaration, damit über den Wert weder Standardwerte noch benamte Argumente gelten.
+// Grund, warum eine Routine noch kein Wert sein kann, sonst NULL
+static const char*
+sem_routine_kein_wert_grund(const SYN_knoten_t* dekl)
+{
+    if (dekl == NULL)
+    {
+        return NULL;
+    }
+    if (bis_feld_anzahl(dekl->deklaration->generik_parameter) > 0)
+    {
+        return "Eine generische Routine kann noch nicht als Wert verwendet werden.";
+    }
+    const SYN_knoten_t* routine = dekl->art == AST_KNOTEN_DEKLARATION_ROUTINE ? dekl->deklaration->routine.ausdruck : NULL;
+    if (routine == NULL || routine->ausdruck == NULL)
+    {
+        return NULL;
+    }
+    if (bis_feld_anzahl(routine->ausdruck->routine.rückgaben) > 1)
+    {
+        return "Eine Routine mit mehreren Rückgabewerten kann noch nicht als Wert verwendet werden.";
+    }
+    BIS_feld_t parameter = routine->ausdruck->routine.parameter;
+    for (g32 i = 0; i < bis_feld_anzahl(parameter); ++i)
+    {
+        if (syn_parameter_ist_variadisch(bis_feld_zgr_element(parameter, i)) ||
+            syn_parameter_ist_c_variadisch(bis_feld_zgr_element(parameter, i)))
+        {
+            return "Eine variadische Routine kann noch nicht als Wert verwendet werden.";
+        }
+    }
+    if (routine->ausdruck->routine.ist_methode)
+    {
+        return "Eine Methode kann noch nicht als Wert verwendet werden.";
+    }
+    return NULL;
+}
+
+// Der Typ eines Routinenwerts: ohne Deklaration, damit über den Wert weder Standardwerte noch benamte
+// Argumente gelten
+static SEM_datentyp_t*
+sem_routinenwert_typ(BIS_speicher_t* speicher, const SEM_datentyp_t* dt)
+{
+    SEM_datentyp_t* erg = sem_datentyp_routine(speicher, dt->routine.parameter, dt->routine.rückgabe, NULL);
+    erg->routine.rückgaben = dt->routine.rückgaben;
+    erg->routine.rückgabe_namen = dt->routine.rückgabe_namen;
+    erg->routine.rückgabe_standards = dt->routine.rückgabe_standards;
+    return erg;
+}
+
+#include "spf/semantik_lambda.c"
+
+// Ein Routinenname, der nicht direkt aufgerufen wird, ist ein Wert.
 static void
 sem_routine_wert_prüfen(BIS_speicher_t* speicher, SEM_t* semantik, SYN_knoten_t* knoten)
 {
@@ -5762,34 +5839,9 @@ sem_routine_wert_prüfen(BIS_speicher_t* speicher, SEM_t* semantik, SYN_knoten_t
     {
         sem_routine_signatur_vorbereiten(speicher, semantik, symbol, symbol->knoten);
     }
-    SYN_knoten_t* routine = dekl != NULL && dekl->art == AST_KNOTEN_DEKLARATION_ROUTINE
-        ? dekl->deklaration->routine.ausdruck
-        : NULL;
-    const char* grund = NULL;
-    if (dt->ist_generisch_vorlage || (dekl != NULL && bis_feld_anzahl(dekl->deklaration->generik_parameter) > 0))
-    {
-        grund = "Eine generische Routine kann noch nicht als Wert verwendet werden.";
-    }
-    else if (routine != NULL && routine->ausdruck != NULL)
-    {
-        if (routine->ausdruck->routine.ist_methode)
-        {
-            grund = "Eine Methode kann noch nicht als Wert verwendet werden.";
-        }
-        BIS_feld_t parameter = routine->ausdruck->routine.parameter;
-        for (g32 i = 0; i < bis_feld_anzahl(parameter); ++i)
-        {
-            if (syn_parameter_ist_variadisch(bis_feld_zgr_element(parameter, i)) ||
-                syn_parameter_ist_c_variadisch(bis_feld_zgr_element(parameter, i)))
-            {
-                grund = "Eine variadische Routine kann noch nicht als Wert verwendet werden.";
-            }
-        }
-        if (bis_feld_anzahl(routine->ausdruck->routine.rückgaben) > 1)
-        {
-            grund = "Eine Routine mit mehreren Rückgabewerten kann noch nicht als Wert verwendet werden.";
-        }
-    }
+    const char* grund = dt->ist_generisch_vorlage
+        ? "Eine generische Routine kann noch nicht als Wert verwendet werden."
+        : sem_routine_kein_wert_grund(dekl);
     if (grund != NULL)
     {
         spf_diagnostik_melden_fehler_routinenwert(speicher, semantik->diagnostik, knoten->spanne, bis_text((char*)grund));
@@ -5797,11 +5849,7 @@ sem_routine_wert_prüfen(BIS_speicher_t* speicher, SEM_t* semantik, SYN_knoten_t
         return;
     }
 
-    SEM_datentyp_t* wert = sem_datentyp_routine(speicher, dt->routine.parameter, dt->routine.rückgabe, NULL);
-    wert->routine.rückgaben = dt->routine.rückgaben;
-    wert->routine.rückgabe_namen = dt->routine.rückgabe_namen;
-    wert->routine.rückgabe_standards = dt->routine.rückgabe_standards;
-    knoten->datentyp = wert;
+    knoten->datentyp = sem_routinenwert_typ(speicher, dt);
 }
 
 void
@@ -6325,6 +6373,11 @@ sem_ausdruck_analysieren_kern(
             }
             if (literal == NULL)
             {
+                if (sem_lambda_einfang_melden(speicher, semantik, knoten->spanne, ausdruck->bezeichner.wert))
+                {
+                    knoten->datentyp = semantik->typen.ungültig;
+                    return;
+                }
                 sem_mit_umschreiben(speicher, semantik, knoten);
             }
             if (knoten->art != AST_KNOTEN_AUSDRUCK_BEZEICHNER)
@@ -8588,6 +8641,11 @@ sem_ausdruck_analysieren_kern(
             }
         } break;
 
+        case AST_KNOTEN_AUSDRUCK_ROUTINE:
+        {
+            sem_lambda_analysieren(speicher, semantik, knoten, erwarteter_datentyp);
+        } break;
+
         default:
         {
             if (!knoten->fehler_gemeldet)
@@ -9078,7 +9136,16 @@ sem_anweisung_analysieren_kern(
 
             // Fall 4: Klassische Einzel-Rueckgabe `ergo x.`
             Syn_Ausdruck* ausdruck = anweisung->res.ausdruck;
-            if (Ausdruck_Gültig(ausdruck))
+            if (r_typ != NULL && r_typ == semantik->lambda_ohne_rückgabe && Ausdruck_Gültig(ausdruck))
+            {
+                sem_ausdruck_analysieren(speicher, semantik, ausdruck, NULL);
+                if (Datentyp_Gültig(ausdruck->datentyp) && ausdruck->datentyp->art != SPF_DATENTYP_ART_EINHEIT)
+                {
+                    spf_diagnostik_melden_fehler_routinenwert(speicher, semantik->diagnostik, ausdruck->spanne,
+                        bis_text("Der Rückgabetyp des Lambdas steht hier nicht fest: »-> Typ« hinter die Parameter schreiben."));
+                }
+            }
+            else if (Ausdruck_Gültig(ausdruck))
             {
                 sem_ausdruck_analysieren(speicher, semantik, ausdruck, ziel_typ);
                 if (Datentyp_Gültig(ausdruck->datentyp) &&
@@ -9174,6 +9241,10 @@ sem_anweisung_analysieren_kern(
                 }
                 else
                 {
+                    if (sem_lambda_einfang_melden(speicher, semantik, ziel->spanne, ziel->name))
+                    {
+                        continue;
+                    }
                     SEM_symbol_t* vorh = sem_bezeichner_analysieren(speicher, semantik, ziel->name);
                     if (!Symbol_Gültig(vorh))
                     {

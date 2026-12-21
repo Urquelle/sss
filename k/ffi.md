@@ -281,7 +281,7 @@ C/qsort(zahlen/daten; zahlen/länge; 4; Vergleiche).
 ```
 
 - A parameter of a `fremd` routine may have a routine type. It becomes a C function pointer. The routine type is written as in the rest of the language, without parameter names. A nullable function pointer is written `Option[(*G32; *G32) -> CGanz]`; `/Nichts` is the null pointer.
-- The argument must **name a routine**: an identifier that resolves to a top-level routine with exactly this signature. A routine value from a variable, a method, a generic routine and a routine with several return values are errors with their own diagnostic.
+- The argument must **name a routine**, an identifier that resolves to a top-level routine with exactly this signature, or be a lambda. A routine value from a variable, a method, a generic routine and a routine with several return values are errors with their own diagnostic.
 - The signature must be C-compatible by section 4.1, with this exception for the arguments: they come from C, so the rule for results from C applies. Allowed are integers up to 64 bits, `D32`, `D64`, pointers and `Option` of pointers; variants and `schablone` by value are forbidden. The result may also be `Einheit`.
 - The compiler creates one C-ABI entry for each routine that is passed as a callback.
 

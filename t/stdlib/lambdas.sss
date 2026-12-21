@@ -1,0 +1,107 @@
+## Prüfprogramm (t/stdlib_prüfungen.c): Lambdas (sss-wkzi)
+
+#lade "std/speicher.sss"
+#lade "std/prüf.sss"
+Algorithmen || #import "std/sammlung/algorithmen.sss".
+M || #import "lambdas_modul.sss".
+
+#umgebung stand | G32 = 1.
+
+Punkt || schablone { x | G32. y | G32. }
+
+Rufe || (f | (G32) -> G32; x | G32) -> G32 { ergo f(x). }
+
+## Überladen: ein Lambda mit `->` wählt nach seinem Typ, die Kurzform nach dem Rest
+Nimm || (f | (G32) -> G32) -> G32 { ergo f(1). }
+Nimm || (f | (D32) -> D32) -> G32 { ergo G32(f(1)) + 100. }
+Nimm || (f | (G32) -> G32; x | G32) -> G32 { ergo f(x) + 200. }
+Nimm || (x | G32) -> G32 { ergo x + 300. }
+
+## `#wenn` an einem Typparameter im Lambda
+Breite || (x | ?T) -> G32
+{
+    f |= (y | T) -> G32 { #wenn TypGröße(T) == 4 { ergo 32. } sonst { ergo 64. } }.
+    ergo f(x).
+}
+Länge || (x | [?N]G32) -> G32 { f |= () -> G32 { ergo G32(N). }. ergo f(). }
+Wandle || (f | (?X) -> ?Y; x | X) -> Y { ergo f(x). }
+
+Kasten[T] || schablone { wert | T. }
+impl[T] Kasten[T]
+{
+    Hole || (*ego) -> T { f |= (k | *Ego) -> T { ergo k/wert. }. ergo f(ego). }
+}
+
+Mit || (x | G32; f | (G32) -> G32 = (y | G32) { ergo y + 1. }) -> G32 { ergo f(x). }
+
+FEST || #! Rufe((x | G32) { ergo x * 3. }; 7).
+Feste || schablone { platz | [FEST]N8. }
+
+global_f | (G32) -> G32 = (x | G32) { ergo x - 1. }.
+
+Ausführen || () -> G32
+{
+    ## Module: gleiche Zeilennummern und Namen dürfen sich nicht mischen
+    PrüfeGleich(M/Faktor()(2); 6; »Modul«).
+    PrüfeGleich(M/Stufe(1); 5; »globale Variable des Moduls«).
+    PrüfeGleich(M/Zweimal(5; (y | G32) { ergo y * 2. }); 20; »generische Routine des Moduls«).
+    PrüfeGleich(M/Zweimal(G64(5); (y | G64) { ergo y + 1. }); G64(7); »zweite Ausprägung«).
+    karte | M/Karte[G32].
+    PrüfeGleich(karte/wandle(3); 3; »Feldstandard«).
+
+    PrüfeGleich(Nimm((x | G32) -> G32 { ergo x + 10. }); 11; »Überladung G32«).
+    PrüfeGleich(Nimm((x | D32) -> D32 { ergo x. }); 101; »Überladung D32«).
+    PrüfeGleich(Nimm((x | G32) { ergo x. }; 7); 207; »Überladung Kurzform«).
+    PrüfeGleich(Nimm(Rufe((x | G32) { ergo x. }; 7)); 307; »Lambda tief im Argument«).
+
+    PrüfeGleich(Breite(G32(1)); 32; »#wenn G32«).
+    PrüfeGleich(Breite(G64(1)); 64; »#wenn G64«).
+    sechs | [6]G32.
+    PrüfeGleich(Länge(sechs); 6; »Wertparameter«).
+    PrüfeGleich(Wandle((x | G32) -> G64 { ergo G64(x) * 2. }; 4); G64(8); »Typen aus dem Lambda«).
+    k | Kasten[G32] = { /wert = 9 }.
+    PrüfeGleich(k/Hole(); 9; »impl[T]«).
+
+    PrüfeGleich(Mit(1) + Mit(5) + Mit(5; (y | G32) { ergo 0 - y. }); 3; »Standardargument«).
+    PrüfeGleich(FEST; 21; »#!«).
+    PrüfeGleich(TypGröße(Feste); 21; »#! in der Feldgröße«).
+    PrüfeGleich(global_f(5); 4; »global«).
+
+    ## Eigene Schleifen, `weiche`, `final`; außen läuft alles weiter
+    summe | G32 = 0.
+    für i | 0..5
+    {
+        f |= (n | G32) -> G32
+        {
+            erg | G32 = 0.
+            für j | 0..100 { wenn j == n { raus. } erg += j. }
+            ergo erg.
+        }.
+        wenn i == 1 { weiter. }
+        wenn i == 4 { raus. }
+        summe += f(i).
+    }
+    PrüfeGleich(summe; 4; »Schleifen«).
+    w |= weiche summe { 4 => Rufe((x | G32) -> G32 { ergo weiche x { 1 => 5. * => 6. }. }; 1). * => 0. }.
+    PrüfeGleich(w; 5; »weiche«).
+    zähle |= (z | *G32) -> G32 { final { *z += 1. } ergo *z. }.
+    z | G32 = 1.
+    PrüfeGleich(zähle(&z); 1; »vor final«).
+    PrüfeGleich(z; 2; »nach final«).
+
+    ## Verbund als Wert und Ergebnis, `umgebung` des Aufrufs, überdeckte Namen, Schachtelung
+    dreh |= (p | Punkt) -> Punkt { ergo { /x = p/y; /y = p/x }. }.
+    PrüfeGleich(dreh({ /x = 1; /y = 2 })/x; 2; »Verbund«).
+    lies |= () -> G32 { ergo umgebung/stand. }.
+    mit umgebung/stand = 8 { PrüfeGleich(lies(); 8; »umgebung«). }
+    PrüfeGleich(Rufe((z | G32) { ergo z + 1. }; 1); 2; »überdeckt«).
+    außen |= (x | G32) -> G32 { ergo Rufe((x | G32) { ergo x * 2. }; x) + 1. }.
+    PrüfeGleich(außen(4); 9; »geschachtelt«).
+
+    punkte | [3]Punkt = { { /x = 2 }; { /x = 3 }; { /x = 1 } }.
+    Algorithmen/SortierenMit(punkte; (a | *Punkt; b | *Punkt) { ergo b/x - a/x. }).
+    PrüfeWahr(punkte[0]/x == 3 ∧ punkte[1]/x == 2 ∧ punkte[2]/x == 1; »sortiert«).
+
+    #ausgabe 1618
+    ergo 0.
+}

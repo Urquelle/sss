@@ -162,7 +162,8 @@ sem_überladung_ist_kontextabhängig(const SYN_knoten_t* arg)
     return arg->art == AST_KNOTEN_AUSDRUCK_KOMPOSITUM ||
            arg->art == AST_KNOTEN_AUSDRUCK_VARIANTE_KURZ ||
            arg->art == AST_KNOTEN_AUSDRUCK_UNDEFINIERT ||
-           arg->art == AST_KNOTEN_AUSDRUCK_VARIADISCH;
+           arg->art == AST_KNOTEN_AUSDRUCK_VARIADISCH ||
+           sem_ist_lambda_ohne_rückgabe(arg);
 }
 
 typedef struct
@@ -177,6 +178,10 @@ typedef struct
 static g32
 sem_überladung_passung(BIS_speicher_t* speicher, SEM_t* semantik, SYN_knoten_t* arg, SEM_datentyp_t* parameter)
 {
+    if (sem_ist_lambda_ohne_rückgabe(arg) && Datentyp_Gültig(parameter) && parameter->art != SPF_DATENTYP_ART_ROUTINE)
+    {
+        return -1;
+    }
     if (sem_überladung_ist_kontextabhängig(arg) || !Datentyp_Gültig(arg->datentyp) || !Datentyp_Gültig(parameter))
     {
         return 0;
@@ -216,6 +221,7 @@ sem_überladung_wählen(BIS_speicher_t* speicher, SEM_t* semantik, SEM_symbol_t*
 
     // Argumente ohne Erwartung vorab typisieren; die Meldungen kommen bei der eigentlichen Prüfung
     g32 gemeldet = bis_feld_anzahl(semantik->diagnostik->meldungen);
+    semantik->argumente_vorab += 1;
     for (g32 a = 0; a < arg_anz; ++a)
     {
         SYN_knoten_t* arg = bis_feld_zgr_element(ausdruck->aufruf.argumente, a);
@@ -224,6 +230,7 @@ sem_überladung_wählen(BIS_speicher_t* speicher, SEM_t* semantik, SEM_symbol_t*
             sem_ausdruck_analysieren(speicher, semantik, arg, NULL);
         }
     }
+    semantik->argumente_vorab -= 1;
     bis_feld_kürzen(&semantik->diagnostik->meldungen, gemeldet);
 
     g32 kandidaten_anzahl = 0;

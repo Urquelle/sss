@@ -4,6 +4,19 @@ Alle wesentlichen Änderungen am **SSS**-Ersteller, der Bytecode-VM, der Standar
 
 Das Format orientiert sich an [Keep a Changelog](https://keepachangelog.com/de/1.1.0/), und Releases folgen [Semantic Versioning](https://semver.org/lang/de/).
 
+## [Unveröffentlicht]
+
+### Hinzugefügt
+- **Lambdas: Routinen als Ausdruck (`sss-wkzi`, `q/spf/semantik_lambda.c`):** `(x | G32) -> G32 { ergo x + 1. }` steht überall, wo ein Routinenwert stehen darf: als Argument, in Variablen, Feldern und Feldstandards, als Rückgabe, Standardargument, globaler Anfangswert und in `#!`, in der VM und nativ.
+  - Kurzform ohne `->`: Der Rückgabetyp kommt vom erwarteten Routinentyp, `SortierenMit(s; (a | *P; b | *P) { ergo a/x - b/x. })`. Steht keiner fest (`f |= …`, `?`-Stelle), verlangt eine Meldung das `-> Typ`.
+  - Typen, Konstanten und Typparameter der umgebenden Routine gelten auch im Lambda. Ihre lokalen Variablen kann es nicht einfangen (E0047); Closures sind `sss-mxrs`.
+  - Ein Lambda geht auch als Callback an eine `fremd`-Routine.
+  - Eine benannte Routine in einem Rumpf bleibt ein Fehler, die Meldung nennt jetzt das Lambda.
+  - Beispiel `d/beispiel_lambdas.sss`, Prüfung `t/stdlib/lambdas.sss`.
+
+### Geändert
+- **REPL (`q/spf/repl.c`):** `|` in Klammern macht eine Eingabe nicht mehr zur Anweisung; `Rufe((x | G32) { ergo x. })` zeigt sein Ergebnis.
+
 ## [0.47.0] - 2026-12-21
 
 ### Hinzugefügt

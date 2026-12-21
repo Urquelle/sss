@@ -88,7 +88,11 @@ _Avoid_: `operator`-Syntax, Mehrfachdefinition, Ad-hoc-Polymorphie
 
 **Routinenwert**:
 Eine Routine als Wert vom Typ `(G32) -> G32`: Variable, Parameter, Feld oder Rückgabe. Wie `*T` nie leer; optional als `Option[(…) -> …]` (genau ein Wort). Standardwerte von Parametern gelten beim Aufruf über den Wert nicht. Noch keine Werte: generische, variadische, Methoden und Routinen mit mehreren Rückgabewerten.
-_Avoid_: Funktionszeiger, Closure, Lambda
+_Avoid_: Funktionszeiger, Closure
+
+**Lambda**:
+Eine Routine ohne Namen als Ausdruck, `(x | G32) -> G32 { … }`; ihr Wert ist ein gewöhnlicher **Routinenwert**. Ohne `->` gilt der Rückgabetyp des erwarteten Routinentyps. Typen, Konstanten und Typparameter der umgebenden Routine sind sichtbar, ihre lokalen Variablen nicht: Ein Lambda fängt nichts ein. Benannte Routinen stehen nur auf der obersten Ebene.
+_Avoid_: Closure, anonyme Funktion
 
 **C-Funktionszeiger**:
 Ein Wert vom Typ `fremd (G32) -> G32`: die Adresse einer C-Routine, die SSS zur Laufzeit von C bekommt (COM-Tabellen, `GetProcAddress`) und wie eine Routine aufruft. Nie leer, optional als `Option[fremd (…)]`. Mit dem **Routinenwert** nicht austauschbar, weil sich beide verschieden aufrufen.

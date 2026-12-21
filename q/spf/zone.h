@@ -15,6 +15,8 @@ struct SEM_zone_t
     BIS_tabelle_t* index; // O(1) Nachschlagetabelle: name -> SEM_symbol_t*
     BIS_text_t name;
     SEM_zone_t* über;
+    w32 ist_routine; // Parameter und Rumpf einer Routine
+    w32 ist_lambda;  // ebenso, eines Lambdas: lokale Variablen darüber sind sichtbar, aber nicht benutzbar
 };
 
 SEM_zone_t* spf_sem_zone(BIS_speicher_t* speicher, BIS_text_t name, SEM_zone_t* über);

@@ -3301,12 +3301,17 @@ senker_wert_aufruf_senken(SPF_senker_t* s, SYN_knoten_t* knoten)
 static g32
 senker_routine_wert_senken(SPF_senker_t* s, SYN_knoten_t* knoten)
 {
-    if (knoten == NULL || knoten->ist_aufruf_ziel || knoten->symbol == NULL || knoten->symbol->art != SYM_ROUTINE ||
-        (knoten->art != AST_KNOTEN_AUSDRUCK_BEZEICHNER && knoten->art != AST_KNOTEN_AUSDRUCK_EIGENSCHAFT))
+    SEM_symbol_t* symbol = sem_lambda_symbol(knoten);
+    if (symbol == NULL)
     {
-        return SPF_IR_WERT_UNGÜLTIG;
+        if (knoten == NULL || knoten->ist_aufruf_ziel || knoten->symbol == NULL || knoten->symbol->art != SYM_ROUTINE ||
+            (knoten->art != AST_KNOTEN_AUSDRUCK_BEZEICHNER && knoten->art != AST_KNOTEN_AUSDRUCK_EIGENSCHAFT))
+        {
+            return SPF_IR_WERT_UNGÜLTIG;
+        }
+        symbol = knoten->symbol;
     }
-    SPF_senker_symbol_eintrag_t* e = senker_modul_symbol_suchen(s, knoten->symbol, knoten->symbol->name);
+    SPF_senker_symbol_eintrag_t* e = senker_modul_symbol_suchen(s, symbol, symbol->name);
     if (e == NULL || e->routine_id == SPF_IR_ROUTINE_UNGÜLTIG)
     {
         return SPF_IR_WERT_UNGÜLTIG;
@@ -5649,12 +5654,17 @@ senker_rückruf_argument_senken(SPF_senker_t* s, SYN_knoten_t* arg, SEM_datentyp
     {
         benannt = bis_feld_zgr_element(arg->ausdruck->aufruf.argumente, 0);
     }
-    if (benannt == NULL || benannt->symbol == NULL || benannt->symbol->art != SYM_ROUTINE ||
-        (benannt->art != AST_KNOTEN_AUSDRUCK_BEZEICHNER && benannt->art != AST_KNOTEN_AUSDRUCK_EIGENSCHAFT))
+    SEM_symbol_t* symbol = sem_lambda_symbol(benannt);
+    if (symbol == NULL)
     {
-        return SPF_IR_WERT_UNGÜLTIG;
+        if (benannt == NULL || benannt->symbol == NULL || benannt->symbol->art != SYM_ROUTINE ||
+            (benannt->art != AST_KNOTEN_AUSDRUCK_BEZEICHNER && benannt->art != AST_KNOTEN_AUSDRUCK_EIGENSCHAFT))
+        {
+            return SPF_IR_WERT_UNGÜLTIG;
+        }
+        symbol = benannt->symbol;
     }
-    SPF_senker_symbol_eintrag_t* e = senker_modul_symbol_suchen(s, benannt->symbol, benannt->symbol->name);
+    SPF_senker_symbol_eintrag_t* e = senker_modul_symbol_suchen(s, symbol, symbol->name);
     if (e == NULL || e->routine_id == SPF_IR_ROUTINE_UNGÜLTIG)
     {
         return SPF_IR_WERT_UNGÜLTIG;

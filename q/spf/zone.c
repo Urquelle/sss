@@ -16,6 +16,8 @@ spf_sem_zone(BIS_speicher_t* speicher, BIS_text_t name, SEM_zone_t* über)
     {
         erg->name = name;
         erg->über = über;
+        erg->ist_routine = false;
+        erg->ist_lambda = false;
         erg->symbole = bis_feld_zgr(speicher, sizeof(SEM_symbol_t));
         erg->index = bis_tabelle_erstellen(speicher);
         bis_tabelle_init(speicher, erg->index, 32);

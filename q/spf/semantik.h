@@ -221,6 +221,8 @@ struct SEM_t
     SEM_weiche_kontext_t* weiche_kontext;
     SEM_datentyp_t* aktuelle_routine_rückgabe;
     SEM_datentyp_t* aktuelle_routine_typ;
+    SEM_datentyp_t* lambda_ohne_rückgabe; // Lambda ohne `->`, dessen Rückgabetyp niemand vorgibt
+    g32 argumente_vorab; // Argumente werden nur zur Auswahl einer Überladung typisiert, Meldungen verfallen
     SEM_datentyp_t* aktuelles_ego_typ;
     SEM_impl_eintrag_t* aktuelles_impl;
     BIS_SegmentFeld(SEM_impl_eintrag_t) impls;
@@ -301,6 +303,7 @@ void sem_variante_analysieren(BIS_speicher_t* speicher, SEM_t* semantik, SEM_sym
 void sem_schablone_analysieren(BIS_speicher_t* speicher, SEM_t* semantik, SEM_symbol_t* symbol, SYN_knoten_t* deklaration, w32 zirkularität_ignorieren);
 void sem_vertrag_analysieren(BIS_speicher_t* speicher, SEM_t* semantik, SEM_symbol_t* symbol, SYN_knoten_t* deklaration);
 w32 sem_typ_implementiert_vertrag(SEM_t* semantik, SEM_datentyp_t* typ, SEM_datentyp_t* vertrag);
+SEM_symbol_t* sem_lambda_symbol(const SYN_knoten_t* k); // namenlose Routine eines Lambdas, sonst NULL
 SEM_impl_eintrag_t* sem_impl_suchen(SEM_t* semantik, SEM_datentyp_t* typ, SEM_datentyp_t* vertrag);
 w32 sem_typ_kompatibel_mit_dyn(SEM_t* semantik, SEM_datentyp_t* ziel, SEM_datentyp_t* quelle, w32 implizit);
 

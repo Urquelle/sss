@@ -2,8 +2,8 @@
 ## Aufruf: e/sss d/beispiel_fremd_callback.sss
 ## Dasselbe Programm läuft auch nativ: e/sss --backend x64 -o e/beispiel_fremd_callback.exe d/beispiel_fremd_callback.sss
 ##
-## qsort und bsearch aus der C-Laufzeit bekommen eine SSS-Routine als Vergleich. Als Callback geht nur eine
-## benannte Routine; ihre Signatur muss zu C passen (hier: zwei Zeiger, ein int).
+## qsort und bsearch aus der C-Laufzeit bekommen eine SSS-Routine als Vergleich. Als Callback geht eine
+## benannte Routine oder ein Lambda; ihre Signatur muss zu C passen (hier: zwei Zeiger, ein int).
 
 #lade "std/speicher.sss"
 #lade "std/c.sss"

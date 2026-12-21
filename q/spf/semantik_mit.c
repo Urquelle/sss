@@ -17,7 +17,7 @@ sem_mit_umschreiben(BIS_speicher_t* speicher, SEM_t* semantik, SYN_knoten_t* kno
 
     BIS_text_t name = knoten->ausdruck->bezeichner.wert;
     SEM_symbol_t* symbol = spf_sem_zone_symbol_suchen(semantik->zone, name, true);
-    if (symbol == NULL || symbol->mit_basis == NULL)
+    if (symbol == NULL || symbol->mit_basis == NULL || sem_lambda_fängt_ein(semantik, name))
     {
         return;
     }

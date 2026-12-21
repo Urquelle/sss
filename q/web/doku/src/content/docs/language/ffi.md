@@ -88,7 +88,7 @@ C || fremd »c«
 C/qsort(zahlen/daten; zahlen/länge; 4; Vergleiche).
 ```
 
-- The argument must **name a routine** of the top level. A variable, a routine value, a method, a generic
+- The argument must **name a routine** of the top level or be a [lambda](../routines/#lambdas). A variable, a routine value, a method, a generic
   routine and a foreign routine are errors. A nullable function pointer is an `Option[(…) -> T]`, passed as
   `/Nichts` or `/Etwas(Routine)`.
 - The arguments of the callback come from C: integers up to 64 bits, `D32`, `D64`, pointers and `Option` of

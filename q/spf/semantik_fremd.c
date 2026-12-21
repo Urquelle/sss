@@ -386,7 +386,7 @@ sem_fremd_callback_signatur_prüfen(SEM_fremd_prüfung_t* p, SEM_datentyp_t* dt)
     return NULL;
 }
 
-// Argument für einen Routinentyp-Parameter: eine benannte Routine der obersten Ebene, bei `Option[…]` auch
+// Argument für einen Routinentyp-Parameter: eine benannte Routine der obersten Ebene oder ein Lambda, bei `Option[…]` auch
 // `/Nichts` oder `/Etwas(Routine)`. `parameter` ist der Parametertyp der fremden Routine.
 static void
 sem_fremd_callback_argument_prüfen(
@@ -409,10 +409,14 @@ sem_fremd_callback_argument_prüfen(
 
     const char* grund = NULL;
     SEM_symbol_t* symbol = benannt->symbol;
+    if (sem_lambda_symbol(benannt) != NULL)
+    {
+        return;
+    }
     if ((benannt->art != AST_KNOTEN_AUSDRUCK_BEZEICHNER && benannt->art != AST_KNOTEN_AUSDRUCK_EIGENSCHAFT) ||
         !Symbol_Gültig(symbol) || symbol->art != SYM_ROUTINE)
     {
-        grund = "Als Callback geht nur eine benannte Routine, keine Variable und kein Routinenwert.";
+        grund = "Als Callback geht nur eine benannte Routine oder ein Lambda, keine Variable und kein Routinenwert.";
     }
     else if (symbol->knoten != NULL && symbol->knoten->deklaration != NULL)
     {

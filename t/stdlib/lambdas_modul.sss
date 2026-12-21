@@ -1,0 +1,17 @@
+## Modul zu t/stdlib/lambdas.sss: Lambdas in Routinen, Feldstandards und Generik eines Moduls
+
+#import "std/kern_import.sss".
+
+Karte[T] || schablone { wandle | (T) -> T = (x | T) -> T { ergo x. }. }
+
+FAKTOR || 3.
+stufe | G32 = 4.
+
+Faktor || () -> (G32) -> G32 { ergo (x | G32) -> G32 { ergo x * FAKTOR. }. }
+Stufe  || (x | G32) -> G32 { f |= (y | G32) -> G32 { ergo y + stufe. }. ergo f(x). }
+
+Zweimal || (x | ?T; f | (T) -> T) -> T
+{
+    h |= (g | (T) -> T; y | T) -> T { ergo g(g(y)). }.
+    ergo h(f; x).
+}

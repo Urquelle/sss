@@ -1,6 +1,6 @@
 ---
 title: Routines and errors
-description: Multiple return values, oder_ergo and final.
+description: Multiple return values, routine values, lambdas, oder_ergo and final.
 sidebar:
   order: 4
 ---
@@ -114,6 +114,52 @@ Probe || () -> Text
   routines are not overloaded.
 - Across modules: an `#import` without a name brings the overloads of the module along, and
   your own file may add more to the same name. Two modules defining the same name clash.
+
+## Routines as values
+
+A routine name without a call is a value of a routine type such as `(G32) -> G32`. It fits in
+variables, parameters, fields and results, is one word wide and never empty; use
+`Option[(G32) -> G32]` if it may be missing. Generic and variadic routines, methods and routines
+with several results cannot be values yet.
+
+## Lambdas
+
+A lambda is a routine without a name, written as an expression. Its value is an ordinary routine
+value.
+
+```sss
+#lade "std/speicher.sss"
+
+Anwenden || (f | (G32) -> G32; x | G32) -> G32 { ergo f(x). }
+
+Ausführen || () -> G32
+{
+    a |= Anwenden((x | G32) -> G32 { ergo x + 1. }; 3).    ## 4
+    b |= Anwenden((x | G32) { ergo x * x. }; 3).            ## 9: the result type comes from the parameter
+    doppelt |= (x | G32) -> G32 { ergo x + x. }.
+    #ausgabe a + b + doppelt(4)
+    ergo 0.
+}
+```
+
+- Without `->` the result type is that of the expected routine type. Where none is expected
+  (`f |= …`, or an argument at a `?` position of a generic routine) write it out.
+- A lambda sees the types, constants and type parameters of the routine around it, but **not its
+  local variables, parameters or `ego`**: it captures nothing. Pass the values as arguments, or use a
+  `schablone` that implements a contract:
+
+```sss fehler
+Anwenden || (f | (G32) -> G32; x | G32) -> G32 { ergo f(x). }
+
+Verschiebe || (x | G32; um | G32) -> G32
+{
+    ergo Anwenden((y | G32) { ergo y + um. }; x).    ## error E0047: »um« belongs to the outer routine
+}
+```
+
+- Parameters of a lambda have no defaults, and a lambda is never generic or variadic.
+- Named routines exist only at the top level. A lambda cannot call itself; use a named routine for
+  recursion.
 
 ## Propagating errors and cleaning up
 

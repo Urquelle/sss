@@ -66,7 +66,7 @@ typedef struct repl_befund_t
     w32 offen;       // offene Klammer, offener Text oder Blockkommentar
     w32 rumpf_fehlt; // Deklarationskopf, dem der Rumpf '{ ... }' noch fehlt
     w32 definition;  // '||' außerhalb aller Klammern
-    w32 balken;      // '|', '|>' oder '<|'
+    w32 balken;      // '|' außerhalb aller Klammern (darin ist es ein Lambda), '|>' oder '<|'
     w32 zuweisung;   // '=', '+=', ... außerhalb aller Klammern
     g32 erstes;
     g32 zweites;
@@ -109,7 +109,7 @@ repl_untersuchen(SPF_repl_t* repl, BIS_text_t eingabe)
                 tiefe -= 1;
                 break;
             case SPF_GLIED_BALKEN:
-                erg.balken = true;
+                erg.balken = erg.balken || tiefe == 0;
                 if (tiefe == 0 && vorher == SPF_GLIED_BALKEN)
                 {
                     erg.definition = true;

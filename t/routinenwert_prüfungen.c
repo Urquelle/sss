@@ -195,6 +195,7 @@ routinenwert_prüfer_fehler_prüfen(SPF_schöpfer_t* schöpfer, Routinenwert_Pr�
     }
 
 #define QS_Q "Q || (x | G32) -> G32 { ergo x. }\n"
+#define QS_A "A || (f | (G32) -> G32) -> G32 { ergo f(1). }\n"
     static const char* const fälle[][2] = {
         { "T || (a | ?X) -> X { ergo a. }\nR || () { f |= T. }", "generische Routine" },
         { "T || (a | ?X) -> X { ergo a. }\nR || () { f |= T[G32]. }", "keine Typargumente" },
@@ -205,7 +206,32 @@ routinenwert_prüfer_fehler_prüfen(SPF_schöpfer_t* schöpfer, Routinenwert_Pr�
         { QS_Q "R || () { f | (D64) -> Text = Q. }", "" },
         { QS_Q "R || () { f |= Q. f(1; 2). }", "" },
         { "P || (a | G32; b | G32 = 1) { }\nR || () { f |= P. f(1). }", "" },
+        // Lambdas (sss-wkzi)
+        { QS_A "R || () { n |= 1. a |= A((x | G32) { ergo x + n. }). }", "»n« gehört zur umgebenden Routine" },
+        { QS_A "R || (n | G32) { a |= A((x | G32) { ergo x + n. }). }", "»n« gehört zur umgebenden Routine" },
+        { QS_A "R || () { für i | 0..3 { a |= A((x | G32) { ergo x + i. }). } }", "»i« gehört zur umgebenden Routine" },
+        { QS_A "S || schablone { w | G32. }\nR || (mit s | *S) { a |= A((x | G32) { ergo x + w. }). }", "»w« gehört zur umgebenden Routine" },
+        { QS_A "S || schablone { w | G32. }\nimpl S { M || (*ego) -> G32 { ergo A((x | G32) { ergo x + ego/w. }). } }", "»ego« gehört zur umgebenden Routine" },
+        { QS_A "R || () { f |= (x | G32) -> G32 { ergo A((y | G32) { ergo x + y. }). }. }", "»x« gehört zur umgebenden Routine" },
+        { "Z || () -> (G32; G32) { ergo 1; 2. }\nR || () { n | G32. f |= () { n; * = Z(). }. }", "»n« gehört zur umgebenden Routine" },
+        { "R || () { f |= (x | G32) { ergo x. }. }", "Rückgabetyp des Lambdas steht hier nicht fest" },
+        { "R || () { f |= (x | G32) -> G32 { }. }", "" },
+        { "R || () { solange wahr { f |= () { raus. }. } }", "" },
+        { "R || () { f |= (x | ?T) -> T { ergo x. }. }", "generische Routine" },
+        { "R || () { f |= (x | ..G32) { }. }", "variadische Routine" },
+        { "R || () { f |= () -> (G32; G32) { ergo 1; 2. }. }", "mehreren Rückgabewerten" },
+        { "R || () { f |= (x | G32 = 3) { }. }", "keinen Standardwert" },
+        { "R || () { f |= (x | G32) -> G32. }", "fehlt der Rumpf" },
+        { "R || () { Q || (x | G32) -> G32 { ergo x. } }", "Im Rumpf geht ein Lambda" },
+        { QS_A "R || () { a |= A((x | D32) -> G32 { ergo 1. }). }", "" },
+        // Zur Auswahl der Überladung vorab geprüft: die Meldung darf nicht verloren gehen
+        { QS_A "A || (x | G32) -> G32 { ergo x. }\nR || () { a |= A((x | G32) -> G32 { ergo x + fehlt. }). }", "Unbekannter Bezeichner 'fehlt'" },
+        { QS_A "A || (x | G32) -> G32 { ergo x. }\nB || (f | (G32) -> G32) -> G32 { ergo f(1). }\n"
+          "R || () { a |= A(B((x | G32) -> G32 { ergo x + fehlt. })). }", "Unbekannter Bezeichner 'fehlt'" },
+        { QS_A "S || schablone { w | G32. }\nT || »t«.\nR || () { N || 3. L || schablone { w | G32. }\n"
+          "  a |= A((x | G32) { t |= T. l | L = { /w = N }. ergo x + l/w + N. }). }", NULL },
         // Routinen als Parameter einer fremden Routine sind Callbacks (k/ffi.md 5.5)
+        { "C || #bibliothek »c«.\nfremd C { f || (r | (G32) -> G32). }\nR || () { f((x | G32) { ergo x. }). }", NULL },
         { "#lade \"std/speicher.sss\"\nC || #bibliothek »c«.\nfremd C { f || (r | Option[(G32) -> G32]). }", NULL },
         { "#lade \"std/speicher.sss\"\nC || #bibliothek »c«.\nfremd C { f || (r | *Option[(G32) -> G32]). }", "nur direkt als Parameter" },
         { "C || #bibliothek »c«.\nfremd C { f || (r | (G32) -> G32). }", NULL },
@@ -216,6 +242,7 @@ routinenwert_prüfer_fehler_prüfen(SPF_schöpfer_t* schöpfer, Routinenwert_Pr�
         // "" steht für: irgendein Fehler
         TEST_ANNAHME(qs_fremd_meldet(bs, fälle[i][0], fälle[i][1]), "Diagnose fehlt oder ist falsch");
     }
+#undef QS_A
 #undef QS_Q
 
     bis_speicher_arena_zerstören(&sp);

@@ -634,7 +634,8 @@ lsp_prüfer_namensverzeichnis_prüfen(SPF_schöpfer_t* schöpfer, LSP_Prüfer* p
         "    f | Form = /Kreis(q/x).\n"
         "    erg | G32 = weiche f { /Kreis(x) => x. /Leer => GRENZE. }.\n"
         "    für i | 0..2 { erg += i. }\n"
-        "    ergo erg + q/Maß() + q/y.\n"
+        "    h |= (w | G32) -> G32 { ergo w * GRENZE. }.\n"
+        "    ergo erg + q/Maß() + q/y + h(1).\n"
         "}\n";
 
     SPF_lsp_dokument_t* dok = qs_lsp_dokument_öffnen(&sp, &server, "file:///virt/verz.sss", bis_text((char*)quelle));
@@ -656,6 +657,8 @@ lsp_prüfer_namensverzeichnis_prüfen(SPF_schöpfer_t* schöpfer, LSP_Prüfer* p
         { "/Kreis(q", 0, 1, "Kreis | G32. Leer", 0, 0, SPF_NAME_VARIANTENFALL, "Konstruktor meint den Fall" },
         { "/Leer =>", 0, 1, "Leer. }", 0, 0, SPF_NAME_VARIANTENFALL, "Muster meint den Fall" },
         { "GRENZE. }", 0, 0, "GRENZE || 10", 0, 0, SPF_NAME_KONSTANTE, "Konstante" },
+        { "w * GRENZE", 0, 0, "w | G32) ->", 0, 0, SPF_NAME_PARAMETER, "Parameter eines Lambdas" },
+        { "w * GRENZE", 0, 4, "GRENZE || 10", 0, 0, SPF_NAME_KONSTANTE, "Konstante im Lambda" },
         { "erg += i", 0, 7, "für i", 0, 5, SPF_NAME_VARIABLE, "Laufvariable" },
         { "für Punkt", 0, 5, "Punkt || schablone", 0, 0, SPF_NAME_TYP, "Zieltyp eines impl" },
         { "impl Messbar", 0, 5, "Messbar || vertrag", 0, 0, SPF_NAME_TYP, "Vertrag eines impl" },
