@@ -1,0 +1,485 @@
+## Standardmodul: Wieland — Sprache (k/wieland.md 14, Ausbaustufe 8)
+##
+## Einbinden mit:  #lade "std/wieland/sprache.sss"   (kommt auch mit "std/wieland.sss")
+##
+## `Sprachwelle` (eine Stimme als Punktmuster), `Sprachnotiz` (eine aufgenommene Nachricht) und `Sprachsitzung` (ein Gespräch
+## mit Mitschrift). Alle zeichnen nur, was das Programm misst: Aufnehmen und Abspielen bleiben seine Sache.
+##
+##     ui/Sprachwelle(»mikrofon«; pegel).                      ## die neuesten Pegel laufen rechts herein
+##     erg |= ui/Sprachnotiz(»notiz«; &notiz).
+##     erg |= ui/Sprachsitzung(»sitzung«; /Hört; pegel; { /mitschrift = »Wie wird das Wetter« }).
+
+#lade "steuerung.sss"
+
+##* Pegel ohne Ton (Stille, Nachdenken): dort steht nur die Mittellinie
+SPRACHE_STILL || -1,0.
+
+##* Wessen Stimme es ist
+Sprecher || variante(N8)
+{
+    ##* Der Benutzer, in der Schriftfarbe
+    Du.
+    ##* Das Gegenüber, im Akzent
+    Gegenüber.
+}
+
+SprachwelleStil || schablone
+{
+    ##* Standard: füllt die Breite
+    breite | Maß.
+    ##* Die ganze Aufnahme auf die Breite verdichtet, statt nur die neuesten Pegel zu zeigen
+    ganz | Bool.
+    ##* Der gespielte Anteil (0 bis 1): färbt ihn, zeichnet einen Abspielkopf und lässt springen; schließt `ganz` ein
+    fortschritt | Option[*D32].
+    sprecher | Sprecher.
+    ##* Ein Sprecher je Pegel, für zwei Stimmen auf einer Zeitachse
+    sprecher_je_pegel | []Sprecher.
+    ##* Abstand der Punkte (0: 3,6); die Welle ist 14 Abstände hoch
+    raster | D32.
+    ##* So weit springen die Pfeiltasten, als Anteil (0: 0,05)
+    schritt | D32.
+}
+
+##* Verdichtet eine Aufnahme auf die Länge von `ziel`: je Stück der lauteste Pegel, ein Stück ohne Ton bleibt still
+PegelVerdichten || (pegel | []D32; ziel | []D32)
+{
+    für k | 0..ziel/länge
+    {
+        ziel[k] = SPRACHE_STILL.
+        von | N64 = k * pegel/länge : ziel/länge.
+        bis | N64 = Max((k + 1) * pegel/länge : ziel/länge; von + 1).
+        für i | von..Min(bis; pegel/länge) { ziel[k] = Max(ziel[k]; pegel[i]). }
+    }
+}
+
+##* »1:05«: Minuten und Sekunden, in der Einzelbild-Arena
+SpielzeitText || (ui | *Wieland; sekunden | D32) -> Text
+{
+    s | N64 = N64(Max(sekunden; 0,0)).
+    ergo TextFormat(ui; »{}:{:02}«; s : 60; s % 60).
+}
+
+SprachwelleInhalt || schablone
+{
+    pegel | []D32.
+    sprecher_je_pegel | []Sprecher.
+    sprecher | Sprecher.
+    ganz | Bool.
+    ##* Gespielter Anteil oder negativ
+    fortschritt | D32.
+    raster | D32.
+    du, gegenüber, ruhig, linie, kopf, ring | Farbe.
+    fokus | Bool.
+}
+
+impl Maler für SprachwelleInhalt
+{
+    Male || (*ego; z | *Zeichner; r | Rechteck)
+    {
+        spalten | N64 = N64(Max(r/breite : ego/raster; 1,0)).
+        my | D32 = r/y + r/höhe * 0,5.
+        x0 | D32 = r/x + (r/breite - D32(spalten) * ego/raster) * 0,5 + ego/raster * 0,5.
+        punkt | D32 = ego/raster * 0,36.
+        n | N64 = ego/pegel/länge.
+        für k | 0..spalten
+        {
+            stufe | D32 = SPRACHE_STILL.
+            wer | Sprecher = ego/sprecher.
+            deckung | D32 = 1,0.
+            x | D32 = x0 + D32(k) * ego/raster.
+            wenn ego/ganz
+            {
+                von | N64 = k * n : spalten.
+                bis | N64 = Min(Max((k + 1) * n : spalten; von + 1); n).
+                für i | von..bis
+                {
+                    wenn ego/pegel[i] > stufe { stufe = ego/pegel[i]. wenn i < ego/sprecher_je_pegel/länge { wer = ego/sprecher_je_pegel[i]. } }
+                }
+            }
+            sonst
+            {
+                ## rechts steht der neueste; am linken Rand verblassen die ältesten
+                wenn k + n >= spalten
+                {
+                    i | N64 = k + n - spalten.
+                    stufe = ego/pegel[i].
+                    wenn i < ego/sprecher_je_pegel/länge { wer = ego/sprecher_je_pegel[i]. }
+                }
+                deckung = Min((D32(k) + 1,0) : 14,0; 1,0).
+            }
+            farbe | Farbe = ego/du.
+            wenn wer == /Gegenüber { farbe = ego/gegenüber. }
+            wenn ego/fortschritt >= 0,0
+            {
+                farbe = ego/ruhig.
+                wenn (D32(k) + 0,5) : D32(spalten) <= ego/fortschritt { farbe = ego/gegenüber. }
+            }
+            hoch | D32 = Begrenze(stufe; 0,0; 1,0) * 6,5.
+            für j | 0..7
+            {
+                ## ein Punkt leuchtet in dem Maß, in dem der Pegel ihn bedeckt: so bleibt der Rand der Welle weich
+                a | D32 = Begrenze(hoch - D32(j) + 0,5; 0,0; 1,0).
+                wenn j == 0
+                {
+                    wenn stufe < 0,02 { z/Kreis(x; my; punkt; MitAlpha(ego/linie; deckung)). raus. }
+                    a = 1,0.
+                }
+                wenn a <= 0,02 { raus. }
+                f | Farbe = MitAlpha(farbe; a * deckung).
+                z/Kreis(x; my - D32(j) * ego/raster; punkt; f).
+                wenn j > 0 { z/Kreis(x; my + D32(j) * ego/raster; punkt; f). }
+            }
+        }
+        wenn ego/fortschritt >= 0,0
+        {
+            kx | D32 = r/x + r/breite * ego/fortschritt.
+            z/RundRechteck({ /x = kx - 1,0; /y = r/y + 2,0; /breite = 2,0; /höhe = r/höhe - 4,0 }; 1,0; ego/kopf).
+        }
+        wenn ego/fokus { z/RundRechteck({ /x = r/x - 3,0; /y = r/y; /breite = r/breite + 6,0; /höhe = r/höhe }; 6,0; {}; 2,0; ego/ring). }
+    }
+}
+
+impl Wieland
+{
+    ##* Eine Stimme als feine Punkte, gespiegelt um eine Mittellinie; je Pegel (0 bis 1) eine Spalte. Ohne weiteres laufen die
+    ##* neuesten Pegel rechts herein und verblassen links; die Welle bewegt sich nur, wenn neue kommen. Mit `ganz` zeigt sie
+    ##* die ganze Aufnahme, mit `fortschritt` lässt sich darin springen (Klick, Ziehen, Pfeile, Pos1, Ende). `wahr`, wenn
+    ##* der Benutzer gesprungen ist.
+    Sprachwelle || (*ego; beschriftung | Text; pegel | []D32; stil | SprachwelleStil = {}) -> Bool
+    {
+        id | Kennung = ego/Kennung(beschriftung).
+        erg | Bool = unwahr.
+        raster | D32 = stil/raster.
+        wenn raster <= 0,0 { raster = 3,6. }
+        inhalt | SprachwelleInhalt = {
+            /sprecher_je_pegel = KopiereFeld(ego; stil/sprecher_je_pegel); /sprecher = stil/sprecher; /ganz = stil/ganz; /fortschritt = -1,0;
+            /raster = raster; /du = ego/Farbe(/Vordergrund); /gegenüber = ego/Farbe(/Akzent); /ruhig = ego/Farbe(/RahmenStark);
+            /linie = ego/Farbe(/Rahmen); /kopf = ego/Farbe(/Vordergrund); /ring = ego/Farbe(/Fokusring)
+        }.
+        inhalt/pegel = KopiereFeld(ego; pegel).
+        spielbar | Bool = unwahr.
+        weiche stil/fortschritt
+        {
+            /Etwas(f) =>
+            {
+                spielbar = wahr.
+                inhalt/ganz = wahr.
+                i | Interaktion = ego/Bediene(id; wahr).
+                neu | D32 = Begrenze(*f; 0,0; 1,0).
+                alt | D32 = neu.
+                ## ein kurzer Klick drückt und löst im selben Einzelbild
+                wenn i/gedrückt ∨ i/geklickt
+                {
+                    weiche ego/Vorbild(id)
+                    {
+                        /Etwas(r) => { wenn r/breite > 0,0 { neu = Begrenze((ego/MausX() - r/x) : r/breite; 0,0; 1,0). } }
+                        /Nichts => {}
+                    }
+                }
+                wenn i/fokussiert
+                {
+                    s | D32 = stil/schritt.
+                    wenn s <= 0,0 { s = 0,05. }
+                    wenn ego/NimmTaste(/Links) { neu -= s. }
+                    wenn ego/NimmTaste(/Rechts) { neu += s. }
+                    wenn ego/NimmTaste(/Pos1) { neu = 0,0. }
+                    wenn ego/NimmTaste(/Ende) { neu = 1,0. }
+                    neu = Begrenze(neu; 0,0; 1,0).
+                }
+                wenn neu != alt { *f = neu. erg = wahr. }
+                inhalt/fortschritt = neu.
+                inhalt/fokus = i/fokus_sichtbar.
+            }
+            /Nichts => {}
+        }
+        maler | *dyn Maler = Bilddaten(ego; SprachwelleInhalt; inhalt).
+        breite | Maß = stil/breite.
+        wenn MaßArt(breite) == 0 { breite = /Füllen. }
+        ego/Blatt({
+            /breite = breite; /höhe = /Punkt(raster * 14,0); /kennung = id; /interaktiv = spielbar; /fokussierbar = spielbar; /maler = /Etwas(maler)
+        }).
+        ergo erg.
+    }
+}
+
+## ---------------------------------------------------------------------------
+## 2. Sprachnotiz
+## ---------------------------------------------------------------------------
+
+##* Eine aufgenommene Nachricht; das Programm spielt sie und schreibt `stelle` fort
+Sprachaufnahme || schablone
+{
+    ##* Lautstärken 0 bis 1, die älteste zuerst
+    pegel | []D32.
+    ##* Sekunden
+    stelle, dauer | D32.
+    ##* Tempo 1, 1,5 oder 2 (0 gilt als 1)
+    tempo | D32.
+    läuft | Bool.
+}
+
+SprachnotizStil || schablone
+{
+    ##* Vom Benutzer gesprochen: leise im Akzent und am Ende der Zeile
+    eigene | Bool.
+    ##* Standard: 330 Punkte
+    breite | Maß.
+}
+
+NotizErgebnis || schablone
+{
+    ##* Abspielen oder Pause gedrückt; `läuft` ist schon umgeschaltet
+    umgeschaltet | Bool.
+    ##* `stelle` hat der Benutzer verschoben
+    gesprungen | Bool.
+    tempo_geändert | Bool.
+}
+
+impl Wieland
+{
+    ##* Eine Sprachnachricht: Abspielknopf, die Stimme als Welle zum Springen, Zeit und ein Knopf für das Tempo
+    Sprachnotiz || (*ego; beschriftung | Text; notiz | *Sprachaufnahme; stil | SprachnotizStil = {}) -> NotizErgebnis
+    {
+        t | *Farbtafel = ego/Maße().
+        erg | NotizErgebnis = {}.
+        breite | Maß = stil/breite.
+        wenn MaßArt(breite) == 0 { breite = /Punkt(330,0). }
+        haupt | Hauptlage = /Anfang.
+        fläche | Farbe = ego/Farbe(/FlächeGedämpft).
+        wenn stil/eigene { haupt = /Ende. fläche = ego/Farbe(/AkzentLeise). }
+        mit ego/Kennungsbereich(beschriftung)
+        {
+            mit ego/Zeile({ /breite = /Füllen; /haupt = haupt })
+            {
+                mit ego/Zeile({
+                    /breite = breite; /quer = /Mitte; /abstand = 10,0; /innen = { /anfang = 10,0; /ende = 12,0; /oben = 6,0; /unten = 6,0 };
+                    /dekor = { /füllung = fläche; /radius = 18,0 }
+                })
+                {
+                    pid | Kennung = ego/Kennung(»abspielen«).
+                    pi | Interaktion = ego/Bediene(pid; wahr).
+                    wenn pi/geklickt { notiz/läuft = ¬notiz/läuft. erg/umgeschaltet = wahr. }
+                    symbol | SymbolArt = /Abspielen.
+                    wenn notiz/läuft { symbol = /Pause. }
+                    rand | Farbe = {}.
+                    wenn pi/fokus_sichtbar { rand = ego/Farbe(/Fokusring). }
+                    mit ego/Zeile({
+                        /kennung = pid; /interaktiv = wahr; /fokussierbar = wahr; /breite = /Punkt(32,0); /höhe = /Punkt(32,0); /haupt = /Mitte; /quer = /Mitte;
+                        /dekor = {
+                            /füllung = FarbeMischen(ego/Farbe(/Akzent); ego/Farbe(/AkzentStark); ego/Schweben(pid; pi/schwebt)); /radius = 16,0;
+                            /rand_farbe = rand; /rand_breite = 2,0
+                        }
+                    }) { ego/Symbolblatt(symbol; 14,0; ego/Farbe(/AkzentVordergrund)). }
+                    anteil | D32 = 0,0.
+                    wenn notiz/dauer > 0,0 { anteil = Begrenze(notiz/stelle : notiz/dauer; 0,0; 1,0). }
+                    schritt | D32 = 0,0.
+                    ## die Pfeiltasten springen fünf Sekunden, in kurzen Notizen ein Zehntel
+                    wenn notiz/dauer > 0,0 { schritt = Min(5,0 : notiz/dauer; 0,1). }
+                    wenn ego/Sprachwelle(»welle«; notiz/pegel; { /fortschritt = /Etwas(&anteil); /raster = 3,0; /schritt = schritt })
+                    {
+                        notiz/stelle = anteil * notiz/dauer.
+                        erg/gesprungen = wahr.
+                    }
+                    ego/Textblatt(TextFormat(ego; »{} / {}«; SpielzeitText(ego; notiz/stelle); SpielzeitText(ego; notiz/dauer)); { /größe = t/text_xs };
+                                  ego/Farbe(/TextSekundär)).
+                    wenn ego/Tempoknopf(&notiz/tempo) { erg/tempo_geändert = wahr. }
+                }
+            }
+        }
+        ergo erg.
+    }
+
+    ## Das Tempo als kleine Pille: 1, 1,5, 2 und wieder von vorn
+    Tempoknopf || (*ego; tempo | *D32) -> Bool
+    {
+        t | *Farbtafel = ego/Maße().
+        id | Kennung = ego/Kennung(»tempo«).
+        i | Interaktion = ego/Bediene(id; wahr).
+        wenn *tempo <= 0,0 { *tempo = 1,0. }
+        wenn i/geklickt
+        {
+            wenn *tempo < 1,25 { *tempo = 1,5. } sonst wenn *tempo < 1,75 { *tempo = 2,0. } sonst { *tempo = 1,0. }
+        }
+        text | Text = »1×«.
+        wenn *tempo > 1,25 { text = »1,5×«. }
+        wenn *tempo > 1,75 { text = »2×«. }
+        rand | Farbe = {}.
+        wenn i/fokus_sichtbar { rand = ego/Farbe(/Fokusring). }
+        mit ego/Zeile({
+            /kennung = id; /interaktiv = wahr; /fokussierbar = wahr; /breite = /Punkt(36,0); /höhe = /Punkt(22,0); /haupt = /Mitte; /quer = /Mitte;
+            /dekor = {
+                /füllung = FarbeMischen(ego/Farbe(/Schweben); ego/Farbe(/Aktiv); ego/Schweben(id; i/schwebt)); /radius = 11,0;
+                /rand_farbe = rand; /rand_breite = 2,0
+            }
+        }) { ego/Textblatt(text; { /rolle = /Mittel; /größe = t/text_xs }; ego/Farbe(/Vordergrund)). }
+        ego/Kurzinfo(id; »Tempo«).
+        ergo i/geklickt.
+    }
+}
+
+## ---------------------------------------------------------------------------
+## 3. Sprachsitzung
+## ---------------------------------------------------------------------------
+
+##* Was in einem gesprochenen Gespräch gerade geschieht
+Sprachstand || variante(N8)
+{
+    Bereit.
+    Hört.
+    Denkt.
+    Spricht.
+    Stumm.
+}
+
+SprachsitzungStil || schablone
+{
+    ##* Standard: füllt die Breite
+    breite | Maß.
+    ##* Ein Sprecher je Pegel; ohne sie gehören alle dem Benutzer
+    sprecher_je_pegel | []Sprecher.
+    ##* Statt »Hört zu«, »Denkt nach« und so weiter
+    anzeige | Text.
+    ##* Die bisher gesprochenen Worte des laufenden Beitrags und die, die noch kommen (gedämpft)
+    mitschrift | Text.
+    kommend | Text.
+    ##* Wessen Beitrag die Mitschrift ist
+    sprecher | Sprecher.
+    ##* Namen in Legende und Mitschrift (Standard: »Du« und »Assistent«)
+    du, gegenüber | Text.
+    ##* Das Mikrofon ist stumm; ein Klick schaltet es um. Ohne diesen Wert fehlt der Knopf.
+    stumm | Option[*Bool].
+    ohne_ende | Bool.
+}
+
+##* Ein Beitrag, dessen Anfang schon gesprochen ist
+MitschriftInhalt || schablone
+{
+    satz | *Schriftsatz.
+    text | Text.
+    ##* So viele Bytes sind gesprochen
+    gesprochen | N64.
+    stil | Textstil.
+    skalierung | D32.
+    farbe, gedämpft | Farbe.
+}
+
+impl Maler für MitschriftInhalt
+{
+    Male || (*ego; z | *Zeichner; r | Rechteck)
+    {
+        x; y; h |= ego/satz/StelleVonZeichen(ego/text; &ego/stil; ego/skalierung; r/breite; ego/gesprochen).
+        ## die Grenze teilt eine Zeile; darüber ist alles gesprochen, darunter nichts
+        teile | [4]Rechteck = {
+            { /x = r/x; /y = r/y; /breite = r/breite; /höhe = y };
+            { /x = r/x; /y = r/y + y; /breite = x; /höhe = h };
+            { /x = r/x + x; /y = r/y + y; /breite = r/breite - x; /höhe = h };
+            { /x = r/x; /y = r/y + y + h; /breite = r/breite; /höhe = r/höhe - y - h }
+        }.
+        für k | 0..4
+        {
+            wenn teile[k]/breite <= 0,0 ∨ teile[k]/höhe <= 0,0 { weiter. }
+            farbe | Farbe = ego/farbe.
+            wenn k > 1 { farbe = ego/gedämpft. }
+            mit z/Beschneide(teile[k]) { z/Text(ego/satz; ego/text; r; &ego/stil; farbe). }
+        }
+    }
+}
+
+SitzungErgebnis || schablone
+{
+    stumm_geändert | Bool.
+    beendet | Bool.
+}
+
+impl Wieland
+{
+    ##* Ein gesprochenes Gespräch auf einer Zeitachse: beide Stimmen in einer Welle, der Benutzer in der Schriftfarbe, das
+    ##* Gegenüber im Akzent, dazu was gerade geschieht, die Mitschrift und die Knöpfe zum Stummschalten und Beenden. Solange
+    ##* das Gegenüber nachdenkt, gibt es keinen Ton: Das Programm hängt dann `SPRACHE_STILL` an.
+    Sprachsitzung || (*ego; beschriftung | Text; stand | Sprachstand; pegel | []D32; stil | SprachsitzungStil = {}) -> SitzungErgebnis
+    {
+        t | *Farbtafel = ego/Maße().
+        erg | SitzungErgebnis = {}.
+        breite | Maß = stil/breite.
+        wenn MaßArt(breite) == 0 { breite = /Füllen. }
+        du | Text = stil/du.
+        wenn du/länge == 0 { du = »Du«. }
+        gegenüber | Text = stil/gegenüber.
+        wenn gegenüber/länge == 0 { gegenüber = »Assistent«. }
+        anzeige | Text = stil/anzeige.
+        punkt | FarbToken = /TextGedämpft.
+        wort | Text = »Bereit«.
+        weiche stand
+        {
+            /Bereit => {}
+            /Hört => { wort = »Hört zu«. punkt = /Erfolg. }
+            /Denkt => { wort = »Denkt nach«. punkt = /Warnung. }
+            /Spricht => { wort = »Spricht«. punkt = /Akzent. }
+            /Stumm => { wort = »Stumm«. punkt = /Gefahr. }
+        }
+        wenn anzeige/länge == 0 { anzeige = wort. }
+        mit ego/Kennungsbereich(beschriftung)
+        {
+            mit ego/Spalte({
+                /breite = breite; /abstand = 12,0; /innenabstand = 16,0;
+                /dekor = { /füllung = ego/Farbe(/Fläche); /rand_farbe = ego/Farbe(/RahmenLeise); /rand_breite = 1,0; /radius = t/radius_fläche }
+            })
+            {
+                mit ego/Zeile({ /breite = /Füllen; /quer = /Mitte; /abstand = 8,0 })
+                {
+                    ego/Blatt({ /breite = /Punkt(8,0); /höhe = /Punkt(8,0); /dekor = { /füllung = ego/Farbe(punkt); /radius = 4,0 } }).
+                    ego/Textblatt(anzeige; { /rolle = /Mittel; /größe = t/text_sm; /ellipsis = wahr }; ego/Farbe(/Vordergrund); { /breite = /Füllen }).
+                    ego/Sprecherzeichen(du; /Vordergrund).
+                    ego/Sprecherzeichen(gegenüber; /Akzent).
+                }
+                ego/Sprachwelle(»welle«; pegel; { /sprecher_je_pegel = stil/sprecher_je_pegel }).
+                wenn stil/mitschrift/länge > 0 ∨ stil/kommend/länge > 0
+                {
+                    name | Text = du.
+                    wenn stil/sprecher == /Gegenüber { name = gegenüber. }
+                    mit ego/Spalte({ /breite = /Füllen; /abstand = 2,0 })
+                    {
+                        ego/Textblatt(name; { /rolle = /Mittel; /größe = t/text_xs }; ego/Farbe(/TextGedämpft)).
+                        ts | Textstil = { /größe = t/text_körper; /umbruch = wahr }.
+                        trenner | Text = »«.
+                        wenn stil/mitschrift/länge > 0 ∧ stil/kommend/länge > 0 { trenner = » «. }
+                        ganz | Text = TextFormat(ego; »{}{}{}«; stil/mitschrift; trenner; stil/kommend).
+                        maler | *dyn Maler = Bilddaten(ego; MitschriftInhalt; {
+                            /satz = ego/Schriften(); /text = ganz; /gesprochen = stil/mitschrift/länge; /stil = ts; /skalierung = ego/skalierung;
+                            /farbe = ego/Farbe(/Vordergrund); /gedämpft = ego/Farbe(/TextGedämpft)
+                        }).
+                        ## das Blatt gibt nur die Maße, gezeichnet wird vom Maler
+                        mit ego/Kasten({ /art = /Spalte; /breite = /Füllen; /maler = /Etwas(maler) }) { ego/Textblatt(ganz; ts; {}; { /breite = /Füllen }). }
+                    }
+                }
+                mit ego/Zeile({ /breite = /Füllen; /haupt = /Mitte; /abstand = 8,0 })
+                {
+                    weiche stil/stumm
+                    {
+                        /Etwas(s) =>
+                        {
+                            text | Text = »Stummschalten«.
+                            symbol | SymbolArt = /Mikrofon.
+                            wenn *s { text = »Mikrofon einschalten«. symbol = /Stumm. }
+                            i | Interaktion = ego/KnopfKern(ego/Kennung(»stumm«); text; { /symbol = /Etwas(symbol) }; *s; unwahr).
+                            wenn i/geklickt { *s = ¬*s. erg/stumm_geändert = wahr. ego/Animiert(). }
+                        }
+                        /Nichts => {}
+                    }
+                    wenn ¬stil/ohne_ende { erg/beendet = ego/Knopf(»Beenden«; { /art = /Gefahr; /symbol = /Etwas(/Telefon) }). }
+                }
+            }
+        }
+        ergo erg.
+    }
+
+    ## Ein Eintrag der Legende: Punkt und Name
+    Sprecherzeichen || (*ego; name | Text; farbe | FarbToken)
+    {
+        mit ego/Zeile({ /quer = /Mitte; /abstand = 5,0 })
+        {
+            ego/Blatt({ /breite = /Punkt(6,0); /höhe = /Punkt(6,0); /dekor = { /füllung = ego/Farbe(farbe); /radius = 3,0 } }).
+            ego/Textblatt(name; { /größe = ego/Maße()/text_xs }; ego/Farbe(/TextSekundär)).
+        }
+    }
+}

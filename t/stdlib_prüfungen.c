@@ -866,6 +866,70 @@ stdlib_prüfer_wieland_lecks_prüfen(SPF_schöpfer_t* schöpfer, Stdlib_Prüfer*
 }
 
 Prüfung_Ergebnis
+stdlib_prüfer_regex_prüfen(SPF_schöpfer_t* schöpfer, Stdlib_Prüfer* prüfer)
+{
+    (void)schöpfer;
+    (void)prüfer;
+    return qs_stdlib_programm_prüfen("t/stdlib/regex.sss");
+}
+
+Prüfung_Ergebnis
+stdlib_prüfer_wieland_spuren_prüfen(SPF_schöpfer_t* schöpfer, Stdlib_Prüfer* prüfer)
+{
+    (void)schöpfer;
+    (void)prüfer;
+    return qs_stdlib_programm_prüfen("t/stdlib/wieland_spuren.sss");
+}
+
+Prüfung_Ergebnis
+stdlib_prüfer_wieland_leinwand_prüfen(SPF_schöpfer_t* schöpfer, Stdlib_Prüfer* prüfer)
+{
+    (void)schöpfer;
+    (void)prüfer;
+    return qs_stdlib_programm_prüfen("t/stdlib/wieland_leinwand.sss");
+}
+
+Prüfung_Ergebnis
+stdlib_prüfer_wieland_graphen_prüfen(SPF_schöpfer_t* schöpfer, Stdlib_Prüfer* prüfer)
+{
+    (void)schöpfer;
+    (void)prüfer;
+    return qs_stdlib_programm_prüfen("t/stdlib/wieland_graphen.sss");
+}
+
+Prüfung_Ergebnis
+stdlib_prüfer_wieland_prüfwerkzeuge_prüfen(SPF_schöpfer_t* schöpfer, Stdlib_Prüfer* prüfer)
+{
+    (void)schöpfer;
+    (void)prüfer;
+    return qs_stdlib_programm_prüfen("t/stdlib/wieland_pruefwerkzeuge.sss");
+}
+
+Prüfung_Ergebnis
+stdlib_prüfer_wieland_kreativ_prüfen(SPF_schöpfer_t* schöpfer, Stdlib_Prüfer* prüfer)
+{
+    (void)schöpfer;
+    (void)prüfer;
+    return qs_stdlib_programm_prüfen("t/stdlib/wieland_kreativ.sss");
+}
+
+Prüfung_Ergebnis
+stdlib_prüfer_wieland_gespräch_prüfen(SPF_schöpfer_t* schöpfer, Stdlib_Prüfer* prüfer)
+{
+    (void)schöpfer;
+    (void)prüfer;
+    return qs_stdlib_programm_prüfen("t/stdlib/wieland_gespraech.sss");
+}
+
+Prüfung_Ergebnis
+stdlib_prüfer_wieland_lecks_gespräch_prüfen(SPF_schöpfer_t* schöpfer, Stdlib_Prüfer* prüfer)
+{
+    (void)schöpfer;
+    (void)prüfer;
+    return qs_stdlib_programm_prüfen("t/stdlib/wieland_lecks_gespraech.sss");
+}
+
+Prüfung_Ergebnis
 stdlib_prüfer_hlsl_prüfen(SPF_schöpfer_t* schöpfer, Stdlib_Prüfer* prüfer)
 {
     (void)schöpfer;
@@ -1039,6 +1103,14 @@ stdlib_prüfer_alle_prüfungen_ausführen(SPF_schöpfer_t* schöpfer, Stdlib_Pr�
     stdlib_prüfer_mit_anspruch_ausführen(schöpfer, prüfer, bis_text("std/wieland: Waffel, Teilungs- und Belegungsbalken, Balkenliste, Ringe und Kalenderwärmekarte"), stdlib_prüfer_wieland_verteilungen_prüfen, ausgabe, QS_ANSPRUCH_GROẞ);
     stdlib_prüfer_mit_anspruch_ausführen(schöpfer, prüfer, bis_text("std/wieland: Speicherlecks und stationäres Einzelbild der Diagramme und Instrumente"), stdlib_prüfer_wieland_lecks_diagramme_prüfen, ausgabe, QS_ANSPRUCH_GROẞ);
     stdlib_prüfer_mit_anspruch_ausführen(schöpfer, prüfer, bis_text("std/wieland: Das Mausrad hat genau einen Empfänger"), stdlib_prüfer_wieland_mausrad_prüfen, ausgabe, QS_ANSPRUCH_GROẞ);
+    stdlib_prüfer_prüfung_ausführen(schöpfer, prüfer, bis_text("std/regex: Muster, Gruppen, Fehler, Schrittgrenze"), stdlib_prüfer_regex_prüfen, ausgabe);
+    stdlib_prüfer_mit_anspruch_ausführen(schöpfer, prüfer, bis_text("std/wieland: Spuransicht, Flammendiagramm, Netzwerk-Wasserfall"), stdlib_prüfer_wieland_spuren_prüfen, ausgabe, QS_ANSPRUCH_GROẞ);
+    stdlib_prüfer_mit_anspruch_ausführen(schöpfer, prüfer, bis_text("std/wieland: Leinwand, Reinblendsteuerung, Formatleiste, Direkt-Zeiger"), stdlib_prüfer_wieland_leinwand_prüfen, ausgabe, QS_ANSPRUCH_GROẞ);
+    stdlib_prüfer_mit_anspruch_ausführen(schöpfer, prüfer, bis_text("std/wieland: Commitgraph, Abhängigkeitsgraph, Bauablauf"), stdlib_prüfer_wieland_graphen_prüfen, ausgabe, QS_ANSPRUCH_GROẞ);
+    stdlib_prüfer_mit_anspruch_ausführen(schöpfer, prüfer, bis_text("std/wieland: Prüfübersicht, Regexprüfer, Abfragebauer"), stdlib_prüfer_wieland_prüfwerkzeuge_prüfen, ausgabe, QS_ANSPRUCH_GROẞ);
+    stdlib_prüfer_mit_anspruch_ausführen(schöpfer, prüfer, bis_text("std/wieland: Verlaufs- und Stufenregler, Palette, Seitenverhältnis, Saat"), stdlib_prüfer_wieland_kreativ_prüfen, ausgabe, QS_ANSPRUCH_GROẞ);
+    stdlib_prüfer_mit_anspruch_ausführen(schöpfer, prüfer, bis_text("std/wieland: Sprache, Gespräch, Assistent, Eingabezeile"), stdlib_prüfer_wieland_gespräch_prüfen, ausgabe, QS_ANSPRUCH_GROẞ);
+    stdlib_prüfer_mit_anspruch_ausführen(schöpfer, prüfer, bis_text("std/wieland: Speicherlecks und stationäres Einzelbild der Ausbaustufe 8"), stdlib_prüfer_wieland_lecks_gespräch_prüfen, ausgabe, QS_ANSPRUCH_GROẞ);
     stdlib_prüfer_prüfung_ausführen(schöpfer, prüfer, bis_text("std/grafik/hlsl: Shader nach HLSL, von D3DCompile angenommen"), stdlib_prüfer_hlsl_prüfen, ausgabe);
     stdlib_prüfer_prüfung_ausführen(schöpfer, prüfer, bis_text("std/grafik/hlsl: Diagnosen für nicht Übersetzbares"), stdlib_prüfer_hlsl_diagnosen_prüfen, ausgabe);
     stdlib_prüfer_prüfung_ausführen(schöpfer, prüfer, bis_text("std/grafik/d3d12: COM-Tabellen und Strukturen wie im Windows-SDK"), stdlib_prüfer_d3d12_layout_prüfen, ausgabe);

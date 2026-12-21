@@ -768,7 +768,7 @@ impl Wieland
         ego/tab_fänger = kennung.
     }
 
-    ##* Das Mausrad für die Komponente `kennung` (Zoomen, Drehregler, eigenes Blättern): der Weg dieses Einzelbilds oder 0,
+    ##* Das Mausrad für die Komponente `kennung` (Reinblenden, Drehregler, eigenes Blättern): der Weg dieses Einzelbilds oder 0,
     ##* wenn ihn jemand anders bekommt. Das Rad hat genau einen Empfänger, den innersten unter dem Zeiger; der umgebende
     ##* Blätterbereich steht so lange still. In jedem Einzelbild rufen, in dem der Zeiger über der Komponente ist und sie
     ##* das Rad brauchen kann, denn der Ruf meldet sie zugleich für das nächste an.
@@ -1594,6 +1594,24 @@ Bilddaten || (ui | *Wieland; ?T | typ; wert_in | T) -> *T
         /Nichts => { StdKern/Panik(»Wieland: kein Speicher in der Einzelbild-Arena«). }
     }
     unerreichbar.
+}
+
+##* Ein genulltes Feld in der Einzelbild-Arena
+BildFeld || (ui | *Wieland; ?T | typ; anzahl | N64) -> []T
+{
+    wenn anzahl == 0 { ergo {}. }
+    erg; f |= FeldAnfordern(T; anzahl; &ui/arena).
+    wenn f/IstNio() { StdKern/Panik(»Wieland: kein Speicher in der Einzelbild-Arena«). }
+    ergo erg.
+}
+
+##* Eine Kopie von `werte` in der Einzelbild-Arena
+KopiereFeld || (ui | *Wieland; werte | []?T) -> []T
+{
+    wenn werte/länge == 0 { ergo {}. }
+    erg; f |= Dupliziere(werte; &ui/arena).
+    wenn f/IstNio() { StdKern/Panik(»Wieland: kein Speicher in der Einzelbild-Arena«). }
+    ergo erg.
 }
 
 ##* Legt eine Closure als Maler in der Einzelbild-Arena ab. Gemalt wird erst nach dem Aufbau der Oberfläche, wenn der

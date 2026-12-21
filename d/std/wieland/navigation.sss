@@ -300,8 +300,30 @@ WerkzeugStil || schablone
     deaktiviert | Bool.
 }
 
+##* Wie eine Werkzeugleiste aussieht
+Leistenform || variante(N8)
+{
+    ##* Über die ganze Breite, mit feiner Linie darunter: am oberen Rand eines Fensters
+    Angeheftet.
+    ##* Eine schwebende Fläche mit Schatten, so breit wie ihr Inhalt: über einer Leinwand oder einem Bild
+    Schwebend.
+    ##* Jede Gruppe zwischen zwei `Trenner`n steht in ihrem eigenen Rahmen
+    Gruppiert.
+}
+
+##* Beschreibung einer Werkzeugleiste
+WerkzeugleistenStil || schablone
+{
+    form | Leistenform.
+    ##* So breit darf eine schwebende Leiste werden (0: so breit wie das Fenster); was nicht passt, wandert ins Menü »Mehr«
+    höchstbreite | D32.
+}
+
 WerkzeugleistenZustand || schablone
 {
+    form | Leistenform.
+    ##* Eine Gruppe der Form `Gruppiert` ist offen
+    gruppe_offen | Bool.
     ##* Was die Leiste im vorigen Einzelbild brauchte (alle Teile) und hatte
     gesamt, verfügbar | D32.
     ##* Zählung und Platz im laufenden Einzelbild
@@ -342,6 +364,7 @@ impl StdKern/MitRahmen für WerkzeugleistenRahmen
     {
         ui | *Wieland = ego/ui.
         z | *WerkzeugleistenZustand = ego/zustand.
+        ego/GruppeSchließen().
         ui/MenüFokusZurück(&z/menü).
         z/gewählt = 0.
         wenn z/überlauf/länge > 0
@@ -400,7 +423,8 @@ impl Wieland
     ##* Eine Zeile kleiner Knöpfe für die häufigsten Befehle, mit feiner Linie darunter. Passt sie nicht, wandern die
     ##* Teile vom Ende her in ein Menü »Mehr«; ein dort gewählter Teil meldet sich im nächsten Einzelbild (die Leiste kennt
     ##* ihre Breite aus dem vorigen). `mit w |= ui/Werkzeugleiste(»werkzeuge«) { … }`
-    Werkzeugleiste || (*ego; beschriftung | Text) -> WerkzeugleistenRahmen
+    ##* Als `/form = /Schwebend` ist sie eine schwebende Fläche, als `/Gruppiert` bekommt jede Gruppe ihren Rahmen.
+    Werkzeugleiste || (*ego; beschriftung | Text; stil | WerkzeugleistenStil = {}) -> WerkzeugleistenRahmen
     {
         id | Kennung = ego/Kennung(beschriftung).
         z; neu |= ZustandNeu(ego; WerkzeugleistenZustand; id; /Etwas(WerkzeugleisteFreigeben)).
@@ -409,11 +433,22 @@ impl Wieland
         z/nummer = 0.
         z/belegt = 0,0.
         z/voll = unwahr.
+        z/form = stil/form.
+        z/gruppe_offen = unwahr.
         z/verfügbar = GROSS.
-        weiche ego/Vorbild(id)
+        wenn stil/form == /Schwebend
         {
-            /Etwas(r) => { z/verfügbar = r/breite - 8,0. }
-            /Nichts => {}
+            grenze | D32 = stil/höchstbreite.
+            wenn grenze <= 0,0 { grenze = ego/breite - 16,0. }
+            z/verfügbar = grenze - 10,0.
+        }
+        sonst
+        {
+            weiche ego/Vorbild(id)
+            {
+                /Etwas(r) => { z/verfügbar = r/breite - 8,0. }
+                /Nichts => {}
+            }
         }
         ## reicht der Platz nicht für alles, bleibt Raum für »Mehr«
         wenn z/gesamt > z/verfügbar { z/verfügbar -= MEHR_BREITE. }
@@ -421,6 +456,28 @@ impl Wieland
             /art = /Zeile; /quer = /Mitte; /breite = /Füllen; /höhe = /Punkt(40,0); /beschneiden = wahr;
             /innen = { /anfang = 4,0; /ende = 4,0 }; /abstand = 2,0; /kennung = id; /maler = ego/Leistenlinie(/Unten; { /anfang = 4,0; /ende = 4,0 })
         }.
+        weiche stil/form
+        {
+            /Angeheftet => {}
+            /Schwebend =>
+            {
+                t | *Farbtafel = ego/Maße().
+                k/breite = /Passend.
+                k/innen = { /anfang = 5,0; /ende = 5,0 }.
+                k/maler = /Nichts.
+                k/interaktiv = wahr.
+                k/dekor = {
+                    /füllung = ego/Farbe(/FlächeErhöht); /rand_farbe = ego/Farbe(/RahmenLeise); /rand_breite = 1,0;
+                    /radius = t/radius_feld; /erhebung = /Schwebend
+                }.
+            }
+            /Gruppiert =>
+            {
+                k/innen = {}.
+                k/abstand = 8,0.
+                k/maler = /Nichts.
+            }
+        }
         ego/anordnung/Öffne(k).
         ergo { /ui = ego; /zustand = z; /kennung = id }.
     }
@@ -428,6 +485,38 @@ impl Wieland
 
 impl WerkzeugleistenRahmen
 {
+    ##* Beginnt den Rahmen einer Gruppe, wenn die Leiste gruppiert ist und keiner offen ist
+    GruppeÖffnen || (*ego)
+    {
+        z | *WerkzeugleistenZustand = ego/zustand.
+        wenn z/form != /Gruppiert ∨ z/gruppe_offen { ergo. }
+        ui | *Wieland = ego/ui.
+        z/gruppe_offen = wahr.
+        ui/anordnung/Öffne({
+            /art = /Zeile; /quer = /Mitte; /abstand = 2,0; /innenabstand = 3,0;
+            /dekor = {
+                /füllung = ui/Farbe(/Fläche); /rand_farbe = ui/Farbe(/Rahmen); /rand_breite = 1,0; /radius = ui/Maße()/radius_steuerung + 2,0
+            }
+        }).
+    }
+
+    GruppeSchließen || (*ego)
+    {
+        z | *WerkzeugleistenZustand = ego/zustand.
+        wenn ¬z/gruppe_offen { ergo. }
+        z/gruppe_offen = unwahr.
+        ego/ui/anordnung/Schließe().
+    }
+
+    ##* Reserviert `breite` Punkte für eine eigene Komponente (ein Auswahlfeld, eine Anzeige), die das Programm gleich danach
+    ##* baut. Passt sie nicht mehr, liefert es `unwahr`, und das Programm lässt sie weg.
+    Einschub || (*ego; breite | D32) -> Bool
+    {
+        wenn ¬ego/Platz(breite) { ergo unwahr. }
+        ego/GruppeÖffnen().
+        ergo wahr.
+    }
+
     ##* Zählt einen Teil mit seiner Breite; `wahr`, wenn er in die Leiste passt (sonst kommt er ins Menü »Mehr«)
     Platz || (*ego; breite | D32) -> Bool
     {
@@ -460,6 +549,7 @@ impl WerkzeugleistenRahmen
         wenn breite <= 0,0 { breite = ui/Maße()/höhe_klein. }
         wenn ego/Platz(breite)
         {
+            ego/GruppeÖffnen().
             text | Text = »«.
             wenn stil/beschriftet { text = b/anzeige. }
             ks | KnopfStil = { /art = /Geist; /größe = /Klein; /symbol = /Etwas(symbol); /deaktiviert = stil/deaktiviert }.
@@ -503,6 +593,11 @@ impl WerkzeugleistenRahmen
         ui | *Wieland = ego/ui.
         wenn ego/Platz(9,0)
         {
+            wenn ego/zustand/form == /Gruppiert
+            {
+                ego/GruppeSchließen().
+                ergo.
+            }
             ui/Blatt({
                 /breite = /Punkt(1,0); /höhe = /Punkt(18,0); /außen = { /anfang = 4,0; /ende = 4,0 };
                 /dekor = { /füllung = ui/Farbe(/RahmenLeise) }
@@ -515,7 +610,8 @@ impl WerkzeugleistenRahmen
     ##* Schiebt die folgenden Teile an das Ende der Leiste
     Dehner || (*ego)
     {
-        wenn ¬ego/zustand/voll { ego/ui/Dehner(). }
+        ego/GruppeSchließen().
+        wenn ¬ego/zustand/voll ∧ ego/zustand/form != /Schwebend { ego/ui/Dehner(). }
     }
 }
 

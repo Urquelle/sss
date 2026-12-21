@@ -518,6 +518,53 @@ the pointer, so the scroll area around it stays put.
 The runnable example `d/beispiel_wieland_diagramme.sss` shows all of them on five pages, and
 `d/beispiel_wieland_galerie.sss` includes them on its »Diagramme« tab.
 
+## Developer tools, canvas, creative controls and conversations
+
+Stage 8 adds seven families. The components show and report; audio, network and the assistant itself stay in your program.
+
+```sss fragment
+painter |= LeinwandmalerAus(ui; (pen | *Leinwandstift) mit (points; color) { pen/Linienzug(points; 2,0; color). }).
+hit | LeinwandErgebnis = ui/Leinwand(»sketch«; &view; painter; { /raster = 20 }).
+wenn hit/ziehen { add_point(hit/x; hit/y). }
+ui/Reinblendsteuerung(»zoom«; &view; { /feld = ui/Kennung(»sketch«) }).
+
+ui/Nachricht(»m1«; answer; { /autor = »Assistant«; /markdown = wahr; /strömend = streaming }).
+line | EingabezeileErgebnis = ui/Eingabezeile(»prompt«; &draft; { /beschäftigt = streaming }).
+wenn line/abgeschickt { send(draft/AlsText()). draft/Leeren(). }
+```
+
+`Leinwand` draws in canvas points and reports the pointer in the same points, so your program never converts
+coordinates. The view is a `KnotenAnsicht` (`x`, `y`, `reinblende`), the same type the node editor uses.
+
+| Component | What it is | Notes |
+|---|---|---|
+| `Flammendiagramm` | Flame graph | Wheel zooms at the pointer, drag pans, `Umschalt`+drag measures; arrows walk to neighbours, parents and children |
+| `Spurenansicht` | Trace viewer | The same per track, with markers and arrows between spans |
+| `Netzwasserfall` | Network waterfall | Six phases per `Netzanfrage`; failures in red, totals below |
+| `Commitgraph` | Commit history | Lanes from `elter` and `zweiter_elter`, badges for branches and tags, virtual rows |
+| `Abhängigkeitsgraph` | Layered graph | Layers by longest path; cycles are fine. The selection lights its neighbours |
+| `Bauablauf` | Pipeline | Stages side by side with the state of their jobs |
+| `Prüfübersicht` | Test explorer | A tree from a flat list with `tiefe`; search, filter by state, message below a failed test |
+| `Regexprüfer` | Regex tester | Matches and groups colored in the text and listed; built on `std/regex.sss` |
+| `Abfragebauer` | Query builder | Rules in nested groups; `AbfragePasst` evaluates a row, `AbfrageText` writes the query as a sentence |
+| `Leinwand` | Custom 2D canvas | Pan, zoom, grid and pointer in canvas points |
+| `Reinblendsteuerung` | Zoom control | Steps, 100 % and fit |
+| `DirektZeigerEbene` | Other people's cursors | Name and speech bubble, glides to each new place |
+| `Formatleiste` | Text format bar | Color, weight, paragraph style, alignment, lists, link |
+| `Verlaufsregler`, `Stufenregler` | Gradient and step sliders | Hue, color temperature, opacity or your own stops; whole steps snap |
+| `Palettenstreifen` | Palette strip | Click locks a color, shuffle replaces the others; the same seed gives the same colors |
+| `Seitenverhältniswähler`, `Saatfeld` | Aspect ratio and seed | Outlines with the pixel size; roll, hold, copy and paste a seed |
+| `Sprachwelle`, `Sprachnotiz`, `Sprachsitzung` | Voice | Levels as dots, a voice note with seek and speed, a session with a running transcript |
+| `Nachricht`, `Kommentar`, `Tippanzeige` | Conversation | Bubbles, threaded comments, typing indicator |
+| `Überlegung`, `Werkzeugaufruf`, `Agentenplan`, `Agentenstatus` | Assistant at work | Open while it thinks, tool calls with input and output, plan with progress |
+| `Quellenliste`, `Quellenverweis` | Sources | Cards, and a numbered reference inside the text |
+| `Eingabezeile` | Prompt input | Grows with the text; `Eingabe` sends, `Umschalt`+`Eingabe` breaks the line; attachments, model choice, stop, recording |
+
+`Werkzeugleiste` now also floats (`/form = /Schwebend`) or splits into groups (`/form = /Gruppiert`).
+
+The runnable example `d/beispiel_wieland_werkstatt.sss` puts them to work on six pages, and
+`d/beispiel_wieland_galerie.sss` includes most of them on its »Werkzeuge« and »Gespräch« tabs.
+
 ## The app shell
 
 `WielandAnwendung` connects the core with a `Fenster` and a `Grafikeinheit` and runs the whole loop. On Windows it

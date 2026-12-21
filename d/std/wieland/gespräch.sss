@@ -1,0 +1,1022 @@
+## Standardmodul: Wieland — Gespräche und Assistenten (k/wieland.md 14, Ausbaustufe 8)
+##
+## Einbinden mit:  #lade "std/wieland/gespräch.sss"   (kommt auch mit "std/wieland.sss")
+##
+## Zwischen Menschen: `Nachricht`, `Gesprächstrenner`, `Tippanzeige`, `Kommentar`, `Kopfbild` und die `Eingabezeile`.
+## Mit einem Assistenten: `Überlegung`, `Werkzeugaufruf`, `Agentenplan`, `Agentenstatus`, `Quellenliste`, `Quellenverweis`.
+##
+##     ui/Nachricht(»n1«; »Passt Dienstag?«; { /autor = »Mia«; /zeit = »9:41« }).
+##     mit ui/Überlegung(»ü«; { /denkt = wahr; /sekunden = 12,0 }) { ui/Nebentext(gedanken). }
+##     erg |= ui/Eingabezeile(»eingabe«; &text; { /beschäftigt = antwortet }).
+##     wenn erg/abgeschickt { Senden(text/AlsText()). text/Leeren(). }
+
+#lade "graphen.sss"
+#lade "leinwand.sss"
+#lade "eingabe.sss"
+#lade "code.sss"
+#lade "diff.sss"
+#lade "sprache.sss"
+
+## ---------------------------------------------------------------------------
+## 1. Nachrichten
+## ---------------------------------------------------------------------------
+
+##* Die Anfangsbuchstaben eines Namens, höchstens zwei, in der Einzelbild-Arena: »Mia Sand« wird »MS«
+Namenskürzel || (ui | *Wieland; name | Text) -> Text
+{
+    erste | Text = »«.
+    letzte | Text = »«.
+    i | N64 = 0.
+    am_anfang | Bool = wahr.
+    solange i < name/länge
+    {
+        ## ein Zeichen kann mehrere Bytes lang sein
+        e | N64 = i + 1.
+        solange e < name/länge ∧ name/daten[e] >= 128 ∧ name/daten[e] < 192 { e += 1. }
+        leer | Bool = name/daten[i] == 32 ∨ name/daten[i] == 45.
+        wenn am_anfang ∧ ¬leer
+        {
+            wenn erste/länge == 0 { erste = name[i..e]. } sonst { letzte = name[i..e]. }
+        }
+        am_anfang = leer.
+        i = e.
+    }
+    ergo TextFormat(ui; »{}{}«; erste; letzte).
+}
+
+NachrichtStil || schablone
+{
+    ##* Vom Benutzer selbst: rechts und im Akzent
+    eigene | Bool.
+    ##* Name über der ersten Nachricht einer Folge
+    autor | Text.
+    zeit | Text.
+    ##* Unter der eigenen letzten Nachricht, etwa »Gelesen«
+    zustellung | Text.
+    ##* Setzt die vorige Nachricht derselben Person fort: enger, ohne Namen
+    fortsetzung | Bool.
+    ##* Es folgt noch eine von derselben Person: Kopfbild und Zustellung kommen erst bei der letzten
+    folgt_noch | Bool.
+    ##* Das Bild des Absenders statt seiner Anfangsbuchstaben
+    bild | Option[Texturkennung].
+    ##* Den Text als Markdown setzen
+    markdown | Bool.
+    ##* Der Text wächst noch: offene Markdown-Zeichen am Ende gelten als geschlossen
+    strömend | Bool.
+}
+
+KOPFBILD_GRÖSSE || 30,0.
+
+KommentarStil || schablone
+{
+    zeit | Text.
+    ##* 0 für einen Kommentar, sonst eine Antwort: je Stufe eingerückt unter einer Linie
+    tiefe | N32.
+    ##* Wie vielen er gefällt, und ob dem Benutzer; ein Klick aufs Herz ändert beides
+    gefallen | Option[*N32].
+    gefällt_mir | Option[*Bool].
+    bearbeitet | Bool.
+    ##* Kleine Marke hinter dem Namen, etwa »Autor«
+    marke | Text.
+    bild | Option[Texturkennung].
+}
+
+KommentarErgebnis || schablone
+{
+    gefallen | Bool.
+    antworten | Bool.
+}
+
+##* Drei Punkte, die nacheinander hüpfen
+TippInhalt || schablone
+{
+    zeit | D64.
+    ruhig | Bool.
+    farbe | Farbe.
+}
+
+impl Maler für TippInhalt
+{
+    Male || (*ego; z | *Zeichner; r | Rechteck)
+    {
+        für k | 0..3
+        {
+            hub | D32 = 0,0.
+            wenn ¬ego/ruhig
+            {
+                p | D64 = ego/zeit * 1,1 - D64(k) * 0,16.
+                p = p - Boden(p).
+                wenn p < 0,5 { hub = Sin(D32(p) * 2,0 * PI). }
+            }
+            z/Kreis(r/x + 3,5 + D32(k) * 9,0; r/y + r/höhe * 0,5 - hub * 3,5; 3,0; MitAlpha(ego/farbe; 0,55 + hub * 0,45)).
+        }
+    }
+}
+
+##* Die Linie, die eine Antwort mit ihrem Kommentar verbindet
+AntwortLinie || schablone
+{
+    farbe | Farbe.
+}
+
+impl Maler für AntwortLinie
+{
+    Male || (*ego; z | *Zeichner; r | Rechteck)
+    {
+        x | D32 = r/x + KOPFBILD_GRÖSSE * 0,5.
+        z/Linie(x; r/y - 14,0; x; r/y + 7,0; 1,5; ego/farbe).
+        z/Bogen(x + 8,0; r/y + 7,0; 8,0; 1,5; PI * 0,5; PI * 0,5; ego/farbe).
+        z/Linie(x + 8,0; r/y + 15,0; r/x + r/breite - 6,0; r/y + 15,0; 1,5; ego/farbe).
+    }
+}
+
+impl Wieland
+{
+    ##* Das Bild einer Person als Kreis; ohne `bild` ihre Anfangsbuchstaben auf einer Farbe, die aus dem Namen folgt
+    Kopfbild || (*ego; name | Text; größe | D32 = KOPFBILD_GRÖSSE; bild | Option[Texturkennung] = /Nichts)
+    {
+        weiche bild
+        {
+            /Etwas(b) => { ego/Bildansicht(b; größe; größe; größe * 0,5). ergo. }
+            /Nichts => {}
+        }
+        ton | Farbe = ego/Farbe(FarbtonToken(NamensFarbton(name))).
+        mit ego/Zeile({
+            /breite = /Punkt(größe); /höhe = /Punkt(größe); /haupt = /Mitte; /quer = /Mitte;
+            /dekor = { /füllung = FarbeMischen(ego/Farbe(/Fläche); ton; 0,2); /radius = größe * 0,5 }
+        }) { ego/Textblatt(Namenskürzel(ego; name); { /rolle = /Mittel; /größe = größe * 0,38 }; FarbeMischen(ton; ego/Farbe(/Vordergrund); 0,35)). }
+    }
+
+    ##* Eine Sprechblase. Mehrere Nachrichten einer Person hintereinander gehören mit `fortsetzung` und `folgt_noch`
+    ##* zusammen: Name und Kopfbild stehen dann nur einmal. Das Ergebnis meldet Links in Markdown-Nachrichten.
+    Nachricht || (*ego; beschriftung | Text; text | Text; stil | NachrichtStil = {}) -> MarkdownErgebnis
+    {
+        t | *Farbtafel = ego/Maße().
+        erg | MarkdownErgebnis = {}.
+        id | Kennung = ego/Kennung(beschriftung).
+        ## eine Blase nimmt höchstens drei Viertel der Breite ein
+        weit | D32 = 480,0.
+        weiche ego/Vorbild(id)
+        {
+            /Etwas(r) => { wenn r/breite > 0,0 { weit = r/breite * 0,75. } }
+            /Nichts => { ego/Animiert(). }
+        }
+        haupt | Hauptlage = /Anfang.
+        quer | Querlage = /Anfang.
+        fläche | Farbe = ego/Farbe(/FlächeGedämpft).
+        schrift | Farbe = ego/Farbe(/Vordergrund).
+        wenn stil/eigene
+        {
+            haupt = /Ende.
+            quer = /Ende.
+            fläche = ego/Farbe(/Akzent).
+            schrift = ego/Farbe(/AkzentVordergrund).
+            ## Markdown bringt seine eigenen Farben mit, deshalb dort der leise Akzent
+            wenn stil/markdown { fläche = ego/Farbe(/AkzentLeise). }
+        }
+        oben | D32 = 10,0.
+        wenn stil/fortsetzung { oben = 0,0. }
+        mit ego/Zeile({ /breite = /Füllen; /haupt = haupt; /quer = /Ende; /abstand = 8,0; /kennung = id; /außen = { /oben = oben } })
+        {
+            wenn ¬stil/eigene
+            {
+                wenn stil/folgt_noch { ego/Abstand(KOPFBILD_GRÖSSE). } sonst { ego/Kopfbild(stil/autor; KOPFBILD_GRÖSSE; stil/bild). }
+            }
+            mit ego/Spalte({ /quer = quer; /abstand = 4,0; /max_breite = weit })
+            {
+                wenn ¬stil/fortsetzung ∧ ¬stil/eigene ∧ (stil/autor/länge > 0 ∨ stil/zeit/länge > 0)
+                {
+                    mit ego/Zeile({ /abstand = 6,0; /innen = { /anfang = 12,0 } })
+                    {
+                        wenn stil/autor/länge > 0 { ego/Textblatt(stil/autor; { /rolle = /Mittel; /größe = t/text_xs }; ego/Farbe(/TextSekundär)). }
+                        wenn stil/zeit/länge > 0 { ego/Textblatt(stil/zeit; { /größe = t/text_xs }; ego/Farbe(/TextGedämpft)). }
+                    }
+                }
+                mit ego/Spalte({
+                    /innen = { /anfang = 13,0; /ende = 13,0; /oben = 8,0; /unten = 8,0 }; /max_breite = weit; /dekor = { /füllung = fläche; /radius = 17,0 }
+                })
+                {
+                    wenn stil/markdown
+                    {
+                        mit ego/Kennungsbereich(beschriftung)
+                        {
+                            erg = ego/MarkdownAnsicht(»text«; text; { /breite = /Punkt(weit - 26,0); /kompakt = wahr; /strömend = stil/strömend }).
+                        }
+                    }
+                    sonst { ego/Textblatt(text; { /größe = t/text_körper; /umbruch = wahr }; schrift; { /max_breite = weit - 26,0 }). }
+                }
+                wenn stil/eigene ∧ ¬stil/folgt_noch ∧ (stil/zustellung/länge > 0 ∨ stil/zeit/länge > 0)
+                {
+                    trenner | Text = »«.
+                    wenn stil/zustellung/länge > 0 ∧ stil/zeit/länge > 0 { trenner = » · «. }
+                    ego/Textblatt(TextFormat(ego; »{}{}{}«; stil/zustellung; trenner; stil/zeit); { /größe = t/text_xs }; ego/Farbe(/TextGedämpft)).
+                }
+            }
+        }
+        ergo erg.
+    }
+
+    ##* Eine Zeile zwischen Nachrichten: »Heute«, »Mia ist beigetreten«
+    Gesprächstrenner || (*ego; text | Text)
+    {
+        mit ego/Zeile({ /breite = /Füllen; /quer = /Mitte; /abstand = 12,0; /außen = { /oben = 10,0; /unten = 4,0 } })
+        {
+            ego/Blatt({ /breite = /Füllen; /höhe = /Punkt(1,0); /dekor = { /füllung = ego/Farbe(/RahmenLeise) } }).
+            ego/Textblatt(text; { /rolle = /Mittel; /größe = ego/Maße()/text_xs }; ego/Farbe(/TextGedämpft)).
+            ego/Blatt({ /breite = /Füllen; /höhe = /Punkt(1,0); /dekor = { /füllung = ego/Farbe(/RahmenLeise) } }).
+        }
+    }
+
+    ##* Jemand schreibt gerade: eine Blase mit drei hüpfenden Punkten (bei reduzierter Bewegung stehen sie still)
+    Tippanzeige || (*ego; name | Text; bild | Option[Texturkennung] = /Nichts)
+    {
+        ruhig | Bool = ego/palette/reduzierte_bewegung.
+        wenn ¬ruhig { ego/Animiert(). }
+        maler | *dyn Maler = Bilddaten(ego; TippInhalt; { /zeit = ego/zeit; /ruhig = ruhig; /farbe = ego/Farbe(/TextSekundär) }).
+        mit ego/Zeile({ /breite = /Füllen; /quer = /Mitte; /abstand = 8,0; /außen = { /oben = 10,0 } })
+        {
+            ego/Kopfbild(name; KOPFBILD_GRÖSSE; bild).
+            mit ego/Zeile({
+                /quer = /Mitte; /innen = { /anfang = 13,0; /ende = 13,0; /oben = 10,0; /unten = 10,0 };
+                /dekor = { /füllung = ego/Farbe(/FlächeGedämpft); /radius = 17,0 }
+            }) { ego/Blatt({ /breite = /Punkt(25,0); /höhe = /Punkt(14,0); /maler = /Etwas(maler) }). }
+            ego/Textblatt(TextFormat(ego; »{} schreibt«; name); { /größe = ego/Maße()/text_xs }; ego/Farbe(/TextGedämpft)).
+        }
+    }
+
+    ##* Ein Kommentar mit Kopfbild, Herz und »Antworten«; Antworten stehen mit `tiefe` eingerückt an einer Linie
+    Kommentar || (*ego; beschriftung | Text; autor | Text; text | Text; stil | KommentarStil = {}) -> KommentarErgebnis
+    {
+        t | *Farbtafel = ego/Maße().
+        erg | KommentarErgebnis = {}.
+        mit ego/Kennungsbereich(beschriftung)
+        {
+            mit ego/Zeile({ /breite = /Füllen; /quer = /Anfang; /abstand = 10,0; /innen = { /anfang = D32(Max(stil/tiefe; 1) - 1) * 40,0 } })
+            {
+                wenn stil/tiefe > 0
+                {
+                    maler | *dyn Maler = Bilddaten(ego; AntwortLinie; { /farbe = ego/Farbe(/Rahmen) }).
+                    ego/Blatt({ /breite = /Punkt(30,0); /höhe = /Punkt(KOPFBILD_GRÖSSE); /maler = /Etwas(maler) }).
+                }
+                ego/Kopfbild(autor; KOPFBILD_GRÖSSE; stil/bild).
+                mit ego/Spalte({ /breite = /Füllen; /abstand = 4,0 })
+                {
+                    mit ego/Zeile({ /breite = /Füllen; /quer = /Mitte; /abstand = 6,0 })
+                    {
+                        ego/Textblatt(autor; { /rolle = /Mittel; /größe = t/text_sm }; ego/Farbe(/Vordergrund)).
+                        wenn stil/marke/länge > 0 { ego/Abzeichen(stil/marke; /Akzent). }
+                        zeit | Text = stil/zeit.
+                        wenn stil/bearbeitet { zeit = TextFormat(ego; »{} · bearbeitet«; zeit). }
+                        ego/Textblatt(zeit; { /größe = t/text_xs }; ego/Farbe(/TextGedämpft)).
+                    }
+                    ego/Textblatt(text; { /größe = t/text_körper; /umbruch = wahr }; ego/Farbe(/Vordergrund); { /breite = /Füllen }).
+                    mit ego/Zeile({ /quer = /Mitte; /abstand = 2,0; /außen = { /anfang = -7,0 } })
+                    {
+                        mag | Bool = unwahr.
+                        weiche stil/gefällt_mir { /Etwas(m) => { mag = *m. } /Nichts => {} }
+                        anzahl | Text = »«.
+                        weiche stil/gefallen { /Etwas(n) => { wenn *n > 0 { anzahl = TextFormat(ego; »{}«; *n). } } /Nichts => {} }
+                        herz | FarbToken = /TextGedämpft.
+                        wenn mag { herz = /Gefahr. }
+                        hid | Kennung = ego/Kennung(»herz«).
+                        wenn ego/Kommentarknopf(hid; /Etwas(/Herz); anzahl; herz)
+                        {
+                            erg/gefallen = wahr.
+                            weiche stil/gefällt_mir
+                            {
+                                /Etwas(m) =>
+                                {
+                                    *m = ¬mag.
+                                    weiche stil/gefallen
+                                    {
+                                        /Etwas(n) => { wenn ¬mag { *n += 1. } sonst wenn *n > 0 { *n -= 1. } }
+                                        /Nichts => {}
+                                    }
+                                }
+                                /Nichts => {}
+                            }
+                            ego/Animiert().
+                        }
+                        ego/Kurzinfo(hid; »Gefällt mir«).
+                        erg/antworten = ego/Kommentarknopf(ego/Kennung(»antworten«); /Nichts; »Antworten«; /TextGedämpft).
+                    }
+                }
+            }
+        }
+        ergo erg.
+    }
+
+    Kommentarknopf || (*ego; id | Kennung; symbol | Option[SymbolArt]; text | Text; farbe | FarbToken) -> Bool
+    {
+        t | *Farbtafel = ego/Maße().
+        i | Interaktion = ego/Bediene(id; wahr).
+        rand | Farbe = {}.
+        wenn i/fokus_sichtbar { rand = ego/Farbe(/Fokusring). }
+        mit ego/Zeile({
+            /kennung = id; /interaktiv = wahr; /fokussierbar = wahr; /höhe = /Punkt(24,0); /quer = /Mitte; /abstand = 5,0; /innen = { /anfang = 7,0; /ende = 7,0 };
+            /dekor = { /füllung = MitAlpha(ego/Farbe(/Schweben); ego/Schweben(id; i/schwebt)); /radius = 7,0; /rand_farbe = rand; /rand_breite = 2,0 }
+        })
+        {
+            weiche symbol { /Etwas(s) => { ego/Symbolblatt(s; 13,0; ego/Farbe(farbe)). } /Nichts => {} }
+            wenn text/länge > 0 { ego/Textblatt(text; { /rolle = /Mittel; /größe = t/text_xs }; ego/Farbe(/TextSekundär)). }
+        }
+        ergo i/geklickt.
+    }
+}
+
+## ---------------------------------------------------------------------------
+## 2. Überlegung und Werkzeugaufrufe
+## ---------------------------------------------------------------------------
+
+##* Ein Text, über den ein heller Streifen wandert
+SchimmerInhalt || schablone
+{
+    satz | *Schriftsatz.
+    text | Text.
+    stil | Textstil.
+    zeit | D64.
+    ruhig | Bool.
+    farbe, hell | Farbe.
+}
+
+impl Maler für SchimmerInhalt
+{
+    Male || (*ego; z | *Zeichner; r | Rechteck)
+    {
+        z/TextMittig(ego/satz; ego/text; r; &ego/stil; ego/farbe).
+        wenn ego/ruhig { ergo. }
+        p | D64 = ego/zeit : 1,8.
+        mitte | D32 = r/x - 40,0 + (r/breite + 80,0) * D32(p - Boden(p)).
+        ## drei ineinander liegende Streifen ergeben einen weichen Rand
+        für k | 0..3
+        {
+            b | D32 = 34,0 - D32(k) * 11,0.
+            mit z/Beschneide({ /x = mitte - b; /y = r/y; /breite = b * 2,0; /höhe = r/höhe })
+            {
+                z/TextMittig(ego/satz; ego/text; r; &ego/stil; MitAlpha(ego/hell; 0,4)).
+            }
+        }
+    }
+}
+
+##* Ein auf- und zuklappender Inhalt ohne eigene Linie; `Beende` schließt seine zwei Kästen
+FaltRahmen || schablone
+{
+    ui | *Wieland.
+}
+
+impl StdKern/MitRahmen für FaltRahmen
+{
+    Beende || (*ego)
+    {
+        ego/ui/anordnung/Schließe().
+        ego/ui/anordnung/Schließe().
+    }
+}
+
+##* Die Linie links neben aufgeklapptem Inhalt
+FaltLinie || schablone
+{
+    farbe | Farbe.
+}
+
+impl Maler für FaltLinie
+{
+    Male || (*ego; z | *Zeichner; r | Rechteck) { z/RundRechteck({ /x = r/x - 12,0; /y = r/y; /breite = 2,0; /höhe = r/höhe }; 1,0; ego/farbe). }
+}
+
+ÜberlegungStil || schablone
+{
+    ##* Er denkt noch: der Kopf schimmert, der Inhalt ist offen und klappt zu, sobald es endet
+    denkt | Bool.
+    ##* Bisherige Dauer
+    sekunden | D32.
+    ##* Statt »Denkt seit …« und »Hat … nachgedacht«
+    titel | Text.
+}
+
+ÜberlegungZustand || schablone
+{
+    offen | Bool.
+    dachte | Bool.
+}
+
+WerkzeugaufrufStil || schablone
+{
+    stand | Laufstand.
+    symbol | SymbolArt = /Terminal.
+    ##* Gedämpft hinter dem Namen: Datei, Suchwort
+    einzelheit | Text.
+    ##* Was hinging und was zurückkam; damit lässt sich die Zeile aufklappen
+    eingabe, ausgabe | Text.
+    sekunden | D32.
+}
+
+WerkzeugZustand || schablone
+{
+    offen | Bool.
+}
+
+impl Wieland
+{
+    ##* Ein einzeiliger Text, über den ein heller Streifen wandert: etwas ist in Arbeit
+    Schimmertext || (*ego; text | Text; stil | Textstil = {}; farbe | FarbToken = /TextGedämpft)
+    {
+        ruhig | Bool = ego/palette/reduzierte_bewegung.
+        wenn ¬ruhig { ego/Animiert(). }
+        maler | *dyn Maler = Bilddaten(ego; SchimmerInhalt; {
+            /satz = ego/Schriften(); /text = ego/KopiereText(text); /stil = stil; /zeit = ego/zeit; /ruhig = ruhig; /farbe = ego/Farbe(farbe);
+            /hell = ego/Farbe(/Vordergrund)
+        }).
+        ## das Blatt gibt nur die Maße, gezeichnet wird vom Maler
+        mit ego/Zeile({ /quer = /Mitte; /maler = /Etwas(maler) }) { ego/Textblatt(text; stil; {}). }
+    }
+
+    ##* Ein Inhalt, dessen Höhe sanft auf- und zugeht, eingerückt an einer Linie; der Kopf darüber gehört dem Aufrufer.
+    ##* `kennung` benennt ihn über die Einzelbilder. Der Block läuft, solange er offen ist oder sich noch schließt.
+    Faltkörper || (*ego; kennung | Kennung; stellung | Klappstellung; einzug | D32 = 0,0) -> Option[FaltRahmen]
+    {
+        ziel | D32 = 0,0.
+        wenn stellung == /Offen { ziel = 1,0. }
+        a | D32 = Annäherung(ego; ego/KennungAus(kennung; »öffnung«); ziel; DAUER_ÖFFNEN).
+        wenn a <= 0,001 { ergo /Nichts. }
+        innen | Kennung = ego/KennungAus(kennung; »inhalt«).
+        außen | Kastenstil = { /art = /Stapel; /breite = /Füllen; /beschneiden = wahr }.
+        wenn a < 0,999
+        {
+            natürlich | D32 = 0,0.
+            weiche ego/Vorbild(innen) { /Etwas(r) => { natürlich = r/höhe. } /Nichts => {} }
+            außen/höhe = /Punkt(natürlich * a).
+        }
+        k | Kastenstil = { /art = /Spalte; /breite = /Füllen; /abstand = 8,0; /kennung = innen }.
+        wenn einzug > 0,0
+        {
+            maler | *dyn Maler = Bilddaten(ego; FaltLinie; { /farbe = ego/Farbe(/RahmenLeise) }).
+            k/innen = { /anfang = einzug }.
+            k/maler = /Etwas(maler).
+        }
+        ego/anordnung/Öffne(außen).
+        ego/anordnung/Öffne(k).
+        ergo /Etwas({ /ui = ego }).
+    }
+
+    ##* Die Gedanken eines Assistenten. Solange er denkt, schimmert der Kopf und zählt die Sekunden, der Inhalt ist zu
+    ##* sehen; danach steht dort »Hat 12 s nachgedacht« und der Inhalt klappt zu. Ein Klick auf den Kopf klappt um.
+    ##* `mit ui/Überlegung(»ü1«; { /denkt = wahr; /sekunden = 3,0 }) { ui/Nebentext(gedanken). }`
+    Überlegung || (*ego; beschriftung | Text; stil | ÜberlegungStil = {}) -> Option[FaltRahmen]
+    {
+        t | *Farbtafel = ego/Maße().
+        id | Kennung = ego/Kennung(beschriftung).
+        z | *ÜberlegungZustand = Zustand(ego; ÜberlegungZustand; ego/KennungAus(id; »zustand«)).
+        wenn stil/denkt != z/dachte { z/offen = stil/denkt. z/dachte = stil/denkt. }
+        i | Interaktion = ego/Bediene(id; wahr).
+        wenn i/geklickt { z/offen = ¬z/offen. }
+        titel | Text = stil/titel.
+        wenn titel/länge == 0
+        {
+            dauer | Text = DauerText(ego; D64(Runde(stil/sekunden))).
+            wenn stil/denkt ∧ stil/sekunden < 1,0 { titel = »Denkt nach«. }
+            sonst wenn stil/denkt { titel = TextFormat(ego; »Denkt seit {}«; dauer). }
+            sonst wenn stil/sekunden < 1,0 { titel = »Hat nachgedacht«. }
+            sonst { titel = TextFormat(ego; »Hat {} nachgedacht«; dauer). }
+        }
+        rand | Farbe = {}.
+        wenn i/fokus_sichtbar { rand = ego/Farbe(/Fokusring). }
+        farbe | Farbe = FarbeMischen(ego/Farbe(/TextGedämpft); ego/Farbe(/Vordergrund); ego/Schweben(id; i/schwebt)).
+        mit ego/Zeile({
+            /kennung = id; /interaktiv = wahr; /fokussierbar = wahr; /höhe = /Punkt(26,0); /quer = /Mitte; /abstand = 7,0; /innen = { /ende = 6,0 };
+            /dekor = { /radius = 6,0; /rand_farbe = rand; /rand_breite = 2,0 }
+        })
+        {
+            ego/Symbolblatt(/Funken; 14,0; farbe).
+            ts | Textstil = { /rolle = /Mittel; /größe = t/text_sm }.
+            wenn stil/denkt { ego/Schimmertext(titel; ts). } sonst { ego/Textblatt(titel; ts; farbe). }
+            winkel | SymbolArt = /WinkelRechts.
+            wenn z/offen { winkel = /WinkelUnten. }
+            ego/Symbolblatt(winkel; 13,0; farbe).
+        }
+        stellung | Klappstellung = /Zu.
+        wenn z/offen { stellung = /Offen. }
+        ergo ego/Faltkörper(id; stellung; 21,0).
+    }
+
+    ##* Ein Aufruf eines Werkzeugs: Name, Einzelheit, Stand und Dauer in einer Zeile; mit `eingabe` oder `ausgabe` klappt
+    ##* sie auf und zeigt, was hinging und was zurückkam. Ein gescheiterter Aufruf nennt die Ausgabe »Fehler«.
+    Werkzeugaufruf || (*ego; beschriftung | Text; name | Text; stil | WerkzeugaufrufStil = {})
+    {
+        t | *Farbtafel = ego/Maße().
+        id | Kennung = ego/Kennung(beschriftung).
+        z | *WerkzeugZustand = Zustand(ego; WerkzeugZustand; ego/KennungAus(id; »zustand«)).
+        klappbar | Bool = stil/eingabe/länge > 0 ∨ stil/ausgabe/länge > 0.
+        i | Interaktion = ego/Bediene(id; klappbar).
+        wenn i/geklickt { z/offen = ¬z/offen. }
+        rand | Farbe = ego/Farbe(/RahmenLeise).
+        rb | D32 = 1,0.
+        wenn i/fokus_sichtbar { rand = ego/Farbe(/Fokusring). rb = 2,0. }
+        mit ego/Spalte({
+            /breite = /Füllen; /beschneiden = wahr; /dekor = { /füllung = ego/Farbe(/Fläche); /rand_farbe = rand; /rand_breite = rb; /radius = t/radius_feld }
+        })
+        {
+            mit ego/Zeile({
+                /kennung = id; /interaktiv = klappbar; /fokussierbar = klappbar; /breite = /Füllen; /höhe = /Punkt(36,0); /quer = /Mitte; /abstand = 8,0;
+                /innen = { /anfang = 12,0; /ende = 12,0 }; /dekor = { /füllung = MitAlpha(ego/Farbe(/Schweben); ego/Schweben(id; i/schwebt) * 0,7); /radius = t/radius_feld }
+            })
+            {
+                ego/Symbolblatt(stil/symbol; 14,0; ego/Farbe(/TextSekundär)).
+                ts | Textstil = { /rolle = /Mittel; /größe = t/text_sm }.
+                wenn stil/stand == /Läuft { ego/Schimmertext(name; ts; /TextSekundär). } sonst { ego/Textblatt(name; ts; ego/Farbe(/Vordergrund)). }
+                ego/Textblatt(stil/einzelheit; { /rolle = /Festbreite; /größe = t/text_xs; /ellipsis = wahr }; ego/Farbe(/TextGedämpft); { /breite = /Füllen }).
+                wenn stil/sekunden > 0,0 ∧ stil/stand != /Wartet { ego/Textblatt(DauerText(ego; D64(stil/sekunden)); { /größe = t/text_xs }; ego/Farbe(/TextGedämpft)). }
+                ego/Standzeichen(stil/stand; 14,0).
+                wenn klappbar
+                {
+                    winkel | SymbolArt = /WinkelRechts.
+                    wenn z/offen { winkel = /WinkelUnten. }
+                    ego/Symbolblatt(winkel; 13,0; ego/Farbe(/TextGedämpft)).
+                }
+            }
+            stellung | Klappstellung = /Zu.
+            wenn z/offen ∧ klappbar { stellung = /Offen. }
+            mit ego/Faltkörper(id; stellung)
+            {
+                mit ego/Kennungsbereich(beschriftung)
+                {
+                    mit ego/Spalte({ /breite = /Füllen; /abstand = 10,0; /innen = { /anfang = 12,0; /ende = 12,0; /oben = 2,0; /unten = 12,0 } })
+                    {
+                        wenn stil/eingabe/länge > 0 { ego/Werkzeuginhalt(»Eingabe«; stil/eingabe). }
+                        kopf | Text = »Ausgabe«.
+                        wenn stil/stand == /Fehlgeschlagen { kopf = »Fehler«. }
+                        wenn stil/ausgabe/länge > 0 { ego/Werkzeuginhalt(kopf; stil/ausgabe). }
+                    }
+                }
+            }
+        }
+    }
+
+    ## Ein Block aus Kopf und Inhalt; was mit `{` oder `[` beginnt, wird als JSON gefärbt
+    Werkzeuginhalt || (*ego; kopf | Text; text | Text)
+    {
+        s | CodeblockStil = { /max_höhe = 220,0 }.
+        s/titel = kopf.
+        k | Text = text/Zuschneiden().
+        wenn k/länge > 0 ∧ (k/daten[0] == 123 ∨ k/daten[0] == 91) { s/sprache = »json«. }
+        ego/Codeblock(kopf; text; s).
+    }
+}
+
+## ---------------------------------------------------------------------------
+## 3. Plan und Status eines Agenten
+## ---------------------------------------------------------------------------
+
+Planschritt || schablone
+{
+    titel | Text.
+    ##* Kleiner und gedämpft darunter; bei einem gescheiterten Schritt rot
+    einzelheit | Text.
+    stand | Laufstand.
+}
+
+AgentenplanStil || schablone
+{
+    ##* Standard: »Plan«
+    titel | Text.
+    ##* Standard: füllt die Breite
+    breite | Maß.
+}
+
+##* Die Verbindung von einem Schritt zum nächsten
+PlanLinie || schablone
+{
+    farbe | Farbe.
+}
+
+impl Maler für PlanLinie
+{
+    Male || (*ego; z | *Zeichner; r | Rechteck)
+    {
+        ## `r` ist die Zeile ohne ihren Innenabstand; das nächste Zeichen beginnt 12 Punkte darunter
+        wenn r/höhe > 10,0 { z/Linie(r/x + 8,0; r/y + 20,0; r/x + 8,0; r/y + r/höhe + 8,0; 1,5; ego/farbe). }
+    }
+}
+
+AgentenstatusStil || schablone
+{
+    stand | Laufstand = /Läuft.
+    ##* Bisherige Dauer (0: keine)
+    sekunden | D32.
+}
+
+impl Wieland
+{
+    ##* Die Schritte, die ein Agent sich vorgenommen hat, an einer Linie mit ihrem Stand, darüber der Fortschritt. Liefert
+    ##* den angeklickten Schritt oder -1.
+    Agentenplan || (*ego; beschriftung | Text; schritte | []Planschritt; stil | AgentenplanStil = {}) -> G32
+    {
+        t | *Farbtafel = ego/Maße().
+        id | Kennung = ego/Kennung(beschriftung).
+        erg | G32 = -1.
+        fertig | N64 = 0.
+        für k | 0..schritte/länge { wenn schritte[k]/stand == /Bestanden ∨ schritte[k]/stand == /Übersprungen { fertig += 1. } }
+        titel | Text = stil/titel.
+        wenn titel/länge == 0 { titel = »Plan«. }
+        breite | Maß = stil/breite.
+        wenn MaßArt(breite) == 0 { breite = /Füllen. }
+        mit ego/Spalte({
+            /breite = breite; /abstand = 10,0; /innenabstand = 14,0;
+            /dekor = { /füllung = ego/Farbe(/Fläche); /rand_farbe = ego/Farbe(/RahmenLeise); /rand_breite = 1,0; /radius = t/radius_fläche }
+        })
+        {
+            mit ego/Zeile({ /breite = /Füllen; /quer = /Mitte; /abstand = 8,0 })
+            {
+                ego/Symbolblatt(/Aufgabenliste; 15,0; ego/Farbe(/TextSekundär)).
+                ego/Textblatt(titel; { /rolle = /Mittel; /größe = t/text_körper; /ellipsis = wahr }; ego/Farbe(/Vordergrund); { /breite = /Füllen }).
+                ego/Textblatt(TextFormat(ego; »{} von {}«; fertig; schritte/länge); { /größe = t/text_xs }; ego/Farbe(/TextGedämpft)).
+            }
+            anteil | D32 = 0,0.
+            wenn schritte/länge > 0 { anteil = D32(fertig) : D32(schritte/länge). }
+            ego/Fortschrittsbalken(anteil; { /höhe = 4,0; /kennung = ego/KennungAus(id; »balken«) }).
+            mit ego/Spalte({ /breite = /Füllen })
+            {
+                für k | 0..schritte/länge
+                {
+                    s | *Planschritt = &schritte[k].
+                    sid | Kennung = KennungNr(id; k).
+                    i | Interaktion = ego/Interagiere(sid).
+                    wenn i/geklickt { erg = G32(k). }
+                    kasten | Kastenstil = {
+                        /art = /Zeile; /breite = /Füllen; /quer = /Anfang; /abstand = 10,0; /min_höhe = 30,0; /kennung = sid; /interaktiv = wahr;
+                        /innen = { /oben = 6,0; /unten = 6,0 }
+                    }.
+                    wenn k + 1 < schritte/länge
+                    {
+                        maler | *dyn Maler = Bilddaten(ego; PlanLinie; { /farbe = ego/Farbe(/Rahmen) }).
+                        kasten/maler = /Etwas(maler).
+                    }
+                    mit ego/Kasten(kasten)
+                    {
+                        ego/Standzeichen(s/stand; 16,0).
+                        mit ego/Spalte({ /breite = /Füllen; /abstand = 2,0 })
+                        {
+                            ts | Textstil = { /größe = t/text_sm; /umbruch = wahr }.
+                            wenn s/stand == /Läuft { ts/umbruch = unwahr. ts/rolle = /Mittel. ego/Schimmertext(s/titel; ts; /TextSekundär). }
+                            sonst
+                            {
+                                farbe | FarbToken = /Vordergrund.
+                                wenn s/stand == /Wartet ∨ s/stand == /Übersprungen ∨ s/stand == /Abgebrochen { farbe = /TextGedämpft. }
+                                ego/Textblatt(s/titel; ts; ego/Farbe(farbe); { /breite = /Füllen }).
+                            }
+                            wenn s/einzelheit/länge > 0
+                            {
+                                leise | FarbToken = /TextGedämpft.
+                                wenn s/stand == /Fehlgeschlagen { leise = /Gefahr. }
+                                ego/Textblatt(s/einzelheit; { /größe = t/text_xs; /umbruch = wahr }; ego/Farbe(leise); { /breite = /Füllen }).
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        ergo erg.
+    }
+
+    ##* Was ein Agent gerade tut und wie lange schon, als kleine Pille
+    Agentenstatus || (*ego; text | Text; stil | AgentenstatusStil = {})
+    {
+        t | *Farbtafel = ego/Maße().
+        mit ego/Zeile({
+            /höhe = /Punkt(30,0); /quer = /Mitte; /selbst_quer = /Anfang; /abstand = 8,0; /innen = { /anfang = 10,0; /ende = 13,0 };
+            /dekor = { /füllung = ego/Farbe(/Fläche); /rand_farbe = ego/Farbe(/Rahmen); /rand_breite = 1,0; /radius = 15,0 }
+        })
+        {
+            ego/Standzeichen(stil/stand; 14,0).
+            ts | Textstil = { /rolle = /Mittel; /größe = t/text_sm }.
+            wenn stil/stand == /Läuft { ego/Schimmertext(text; ts; /TextSekundär). } sonst { ego/Textblatt(text; ts; ego/Farbe(/Vordergrund)). }
+            wenn stil/sekunden > 0,0 { ego/Textblatt(DauerText(ego; D64(Runde(stil/sekunden))); { /größe = t/text_xs }; ego/Farbe(/TextGedämpft)). }
+        }
+    }
+}
+
+## ---------------------------------------------------------------------------
+## 4. Quellen
+## ---------------------------------------------------------------------------
+
+##* Ein Dokument, auf das sich eine Antwort stützt
+Quelle || schablone
+{
+    ##* Leer: der Name aus der Adresse
+    titel | Text.
+    adresse | Text.
+    ##* Ein Auszug, zu sehen über einem Quellenverweis
+    auszug | Text.
+}
+
+##* Der Rechnername einer Adresse ohne `www.`: aus »https://www.a.de/x?y« wird »a.de«
+AdressRechner || (adresse | Text) -> Text
+{
+    ab | N64 = 0.
+    für i | 0..adresse/länge
+    {
+        wenn adresse/daten[i] == 58 ∧ i + 2 < adresse/länge ∧ adresse/daten[i + 1] == 47 ∧ adresse/daten[i + 2] == 47 { ab = i + 3. raus. }
+        wenn adresse/daten[i] == 47 { raus. }
+    }
+    rest | Text = adresse[ab..adresse/länge].
+    wenn rest/StartetMit(»www.«) { rest = rest[4..rest/länge]. }
+    für i | 0..rest/länge { wenn rest/daten[i] == 47 ∨ rest/daten[i] == 63 ∨ rest/daten[i] == 35 { ergo rest[0..i]. } }
+    ergo rest.
+}
+
+QuellenZustand || schablone
+{
+    ##* Seit wann der Zeiger auf dem Verweis steht
+    seit | D64.
+    schwebte | Bool.
+}
+
+impl Wieland
+{
+    ##* Die Quellen einer Antwort als nummerierte Karten, die umbrechen. Liefert die angeklickte oder -1; öffnen muss sie
+    ##* das Programm.
+    Quellenliste || (*ego; beschriftung | Text; quellen | []Quelle) -> G32
+    {
+        t | *Farbtafel = ego/Maße().
+        id | Kennung = ego/Kennung(beschriftung).
+        erg | G32 = -1.
+        mit ego/Zeile({ /breite = /Füllen; /umbruch = wahr; /quer = /Dehnen; /abstand = 8,0 })
+        {
+            für k | 0..quellen/länge
+            {
+                q | *Quelle = &quellen[k].
+                kid | Kennung = KennungNr(id; k).
+                i | Interaktion = ego/Bediene(kid; wahr).
+                wenn i/geklickt { erg = G32(k). }
+                rand | Farbe = FarbeMischen(ego/Farbe(/RahmenLeise); ego/Farbe(/RahmenStark); ego/Schweben(kid; i/schwebt)).
+                rb | D32 = 1,0.
+                wenn i/fokus_sichtbar { rand = ego/Farbe(/Fokusring). rb = 2,0. }
+                mit ego/Spalte({
+                    /kennung = kid; /interaktiv = wahr; /fokussierbar = wahr; /breite = /Punkt(200,0); /abstand = 6,0; /innenabstand = 10,0;
+                    /dekor = { /füllung = ego/Farbe(/Fläche); /rand_farbe = rand; /rand_breite = rb; /radius = t/radius_feld }
+                })
+                {
+                    ego/Quellenkopf(q).
+                    titel | Text = q/titel.
+                    wenn titel/länge == 0 { titel = AdressRechner(q/adresse). }
+                    ego/Textblatt(TextFormat(ego; »{}. {}«; k + 1; titel); { /rolle = /Mittel; /größe = t/text_sm; /umbruch = wahr; /max_zeilen = 2 };
+                                  ego/Farbe(/Vordergrund); { /breite = /Füllen }).
+                }
+                ego/Kurzinfo(kid; q/adresse).
+            }
+        }
+        ergo erg.
+    }
+
+    ## Buchstabe auf Farbe und Rechnername
+    Quellenkopf || (*ego; q | *Quelle)
+    {
+        rechner | Text = AdressRechner(q/adresse).
+        mit ego/Zeile({ /breite = /Füllen; /quer = /Mitte; /abstand = 6,0 })
+        {
+            ton | Farbe = ego/Farbe(FarbtonToken(NamensFarbton(rechner))).
+            mit ego/Zeile({
+                /breite = /Punkt(16,0); /höhe = /Punkt(16,0); /haupt = /Mitte; /quer = /Mitte; /dekor = { /füllung = MitAlpha(ton; 0,22); /radius = 5,0 }
+            }) { ego/Textblatt(Namenskürzel(ego; rechner); { /rolle = /Mittel; /größe = 9,0 }; ton). }
+            ego/Textblatt(rechner; { /größe = ego/Maße()/text_xs; /ellipsis = wahr }; ego/Farbe(/TextGedämpft); { /breite = /Füllen }).
+        }
+    }
+
+    ##* Die Nummer einer Quelle im Text; verweilt der Zeiger darauf, zeigt eine Karte Titel und Auszug. `wahr` bei einem Klick.
+    Quellenverweis || (*ego; beschriftung | Text; nummer | N32; quelle | Quelle) -> Bool
+    {
+        t | *Farbtafel = ego/Maße().
+        id | Kennung = ego/Kennung(beschriftung).
+        i | Interaktion = ego/Bediene(id; wahr).
+        h | D32 = ego/Schweben(id; i/schwebt).
+        rand | Farbe = {}.
+        wenn i/fokus_sichtbar { rand = ego/Farbe(/Fokusring). }
+        mit ego/Zeile({
+            /kennung = id; /interaktiv = wahr; /fokussierbar = wahr; /höhe = /Punkt(17,0); /min_breite = 17,0; /haupt = /Mitte; /quer = /Mitte;
+            /innen = { /anfang = 5,0; /ende = 5,0 };
+            /dekor = { /füllung = FarbeMischen(ego/Farbe(/Schweben); ego/Farbe(/Akzent); h); /radius = 6,0; /rand_farbe = rand; /rand_breite = 2,0 }
+        }) { ego/Textblatt(TextFormat(ego; »{}«; nummer); { /rolle = /Mittel; /größe = 10,0 }; FarbeMischen(ego/Farbe(/TextSekundär); ego/Farbe(/AkzentVordergrund); h)). }
+        z | *QuellenZustand = Zustand(ego; QuellenZustand; ego/KennungAus(id; »karte«)).
+        wenn i/schwebt ∧ ¬z/schwebte { z/seit = ego/zeit. }
+        z/schwebte = i/schwebt.
+        zeigen | D32 = 0,0.
+        wenn i/schwebt ∨ i/fokus_sichtbar
+        {
+            gewartet | D32 = D32(ego/zeit - z/seit).
+            wenn gewartet >= 0,25 ∨ i/fokus_sichtbar { zeigen = 1,0. } sonst { ego/WeckeNach(0,25 - gewartet). }
+        }
+        a | D32 = Annäherung(ego; ego/KennungAus(id; »karte-alpha«); zeigen; DAUER_ÖFFNEN).
+        wenn a <= 0,01 { ergo i/geklickt. }
+        weiche ego/Vorbild(id)
+        {
+            /Etwas(r) =>
+            {
+                q | *Quelle = &quelle.
+                mit ego/Kasten({
+                    /art = /Spalte; /ebene = /Schwebend; /platz = /Unten; /anker = r; /anker_abstand = 6,0; /breite = /Punkt(280,0); /abstand = 6,0;
+                    /innenabstand = 12,0;
+                    /dekor = {
+                        /füllung = ego/Farbe(/FlächeErhöht); /rand_farbe = ego/Farbe(/RahmenLeise); /rand_breite = 1,0; /radius = t/radius_feld;
+                        /erhebung = /Schwebend
+                    }
+                })
+                {
+                    ego/Quellenkopf(q).
+                    wenn q/titel/länge > 0
+                    {
+                        ego/Textblatt(q/titel; { /rolle = /Mittel; /größe = t/text_sm; /umbruch = wahr }; ego/Farbe(/Vordergrund); { /breite = /Füllen }).
+                    }
+                    wenn q/auszug/länge > 0
+                    {
+                        ego/Textblatt(q/auszug; { /größe = t/text_sm; /umbruch = wahr; /max_zeilen = 4 }; ego/Farbe(/TextSekundär); { /breite = /Füllen }).
+                    }
+                }
+            }
+            /Nichts => {}
+        }
+        ergo i/geklickt.
+    }
+}
+
+## ---------------------------------------------------------------------------
+## 5. Eingabezeile
+## ---------------------------------------------------------------------------
+
+EingabezeileStil || schablone
+{
+    ##* Standard: füllt die Breite
+    breite | Maß.
+    platzhalter | Text.
+    ##* Eine Antwort entsteht: aus Senden wird Anhalten, und die Eingabetaste sendet nicht
+    beschäftigt | Bool.
+    ##* Namen der angehängten Dateien, jede mit einem Kreuz
+    anhänge | []Text.
+    ohne_anhängen | Bool.
+    ##* Zur Wahl gestellte Modelle und die Nummer des gewählten
+    modelle | []Text.
+    modell | Option[*G32].
+    ##* So hoch wächst das Feld, in Zeilen (0: acht)
+    höchstzeilen | N32.
+    ##* Ein Knopf für eine Sprachnachricht
+    mikrofon | Bool.
+    ##* Statt des Felds die laufende Aufnahme: das Programm setzt es nach `aufnehmen` und nimmt es nach dem Senden oder
+    ##* Verwerfen zurück
+    nimmt_auf | Bool.
+    ##* Die Pegel des Mikrofons (0 bis 1, der neueste zuletzt) und die Dauer bisher
+    pegel | []D32.
+    aufnahme_sekunden | D32.
+}
+
+EingabezeileErgebnis || schablone
+{
+    ##* Senden gedrückt oder Eingabetaste; das Programm nimmt den Text und leert ihn
+    abgeschickt | Bool.
+    ##* Anhalten gedrückt
+    angehalten | Bool.
+    anhängen | Bool.
+    ##* Der Anhang, dessen Kreuz gedrückt wurde, oder -1
+    entfernt | G32 = -1.
+    modell_geändert | Bool.
+    text_geändert | Bool.
+    ##* Der Mikrofonknopf; dann die beiden Knöpfe der laufenden Aufnahme
+    aufnehmen | Bool.
+    aufnahme_verworfen | Bool.
+    aufnahme_gesendet | Bool.
+}
+
+impl Wieland
+{
+    ##* Das Eingabefeld eines Gesprächs: wächst mit dem Text, sendet mit der Eingabetaste (Umschalt+Eingabe schaltet die
+    ##* Zeile), zeigt Anhänge und ein Modell zur Wahl. Mit `mikrofon` nimmt es auch Sprachnachrichten auf; Aufnahme, Pegel und
+    ##* Dauer liefert das Programm, Escape verwirft.
+    Eingabezeile || (*ego; beschriftung | Text; text | *Textwirt; stil | EingabezeileStil = {}) -> EingabezeileErgebnis
+    {
+        t | *Farbtafel = ego/Maße().
+        erg | EingabezeileErgebnis = {}.
+        id | Kennung = ego/Kennung(beschriftung).
+        breite | Maß = stil/breite.
+        wenn MaßArt(breite) == 0 { breite = /Füllen. }
+        zeilen | N32 = stil/höchstzeilen.
+        wenn zeilen == 0 { zeilen = 8. }
+        mit ego/Kennungsbereich(beschriftung)
+        {
+            feld | Kennung = ego/Kennung(»text«).
+            rand | Farbe = ego/Farbe(/Rahmen).
+            wenn ego/HatFokus(feld) { rand = ego/Farbe(/RahmenStark). }
+            i | Interaktion = ego/Interagiere(id).
+            ## ein Klick neben den Text schreibt trotzdem hinein
+            wenn i/geklickt ∧ ¬stil/nimmt_auf { ego/NimmFokus(feld). }
+            mit ego/Spalte({
+                /breite = breite; /abstand = 8,0; /innen = { /anfang = 10,0; /ende = 8,0; /oben = 10,0; /unten = 8,0 }; /kennung = id; /interaktiv = wahr;
+                /dekor = { /füllung = ego/Farbe(/Fläche); /rand_farbe = rand; /rand_breite = 1,0; /radius = 20,0; /erhebung = /Erhöht }
+            })
+            {
+                wenn stil/nimmt_auf { ego/Aufnahmezeile(stil/pegel; stil/aufnahme_sekunden; &erg). ergo erg. }
+                wenn stil/anhänge/länge > 0
+                {
+                    mit ego/Zeile({ /breite = /Füllen; /umbruch = wahr; /abstand = 6,0 })
+                    {
+                        für k | 0..stil/anhänge/länge { wenn ego/Anhang(k; stil/anhänge[k]) { erg/entfernt = G32(k). } }
+                    }
+                }
+                platzhalter | Text = stil/platzhalter.
+                wenn platzhalter/länge == 0 { platzhalter = »Nachricht schreiben«. }
+                bereit | Bool = text/AlsText()/Zuschneiden()/länge > 0 ∨ stil/anhänge/länge > 0.
+                mit ego/Zeile({ /breite = /Füllen; /innen = { /anfang = 4,0; /ende = 4,0 } })
+                {
+                    r | TextfeldErgebnis = ego/Textbereich(»text«; text; {
+                        /platzhalter = platzhalter; /rahmenlos = wahr; /höchstzeilen = zeilen; /eingabe_bestätigt = wahr
+                    }).
+                    wenn r/geändert { erg/text_geändert = wahr. ego/Animiert(). }
+                    wenn r/bestätigt ∧ bereit ∧ ¬stil/beschäftigt { erg/abgeschickt = wahr. }
+                }
+                mit ego/Zeile({ /breite = /Füllen; /quer = /Mitte; /abstand = 4,0 })
+                {
+                    geist | KnopfStil = { /art = /Geist; /größe = /Klein }.
+                    wenn ¬stil/ohne_anhängen
+                    {
+                        erg/anhängen = ego/Symbolknopf(»anhängen«; /Büroklammer; geist).
+                        ego/Kurzinfo(ego/Kennung(»anhängen«); »Datei anhängen«).
+                    }
+                    wenn stil/modelle/länge > 0
+                    {
+                        weiche stil/modell
+                        {
+                            /Etwas(m) => { erg/modell_geändert = ego/Auswahlfeld(»modell«; stil/modelle; m; { /größe = /Klein; /breite = /Punkt(170,0) }). }
+                            /Nichts => {}
+                        }
+                    }
+                    ego/Dehner().
+                    wenn stil/mikrofon
+                    {
+                        erg/aufnehmen = ego/Symbolknopf(»aufnehmen«; /Mikrofon; geist).
+                        ego/Kurzinfo(ego/Kennung(»aufnehmen«); »Sprachnachricht aufnehmen«).
+                    }
+                    wenn stil/beschäftigt { erg/angehalten = ego/Rundknopf(»anhalten«; /Quadrat; »Anhalten«; wahr). }
+                    sonst wenn ego/Rundknopf(»senden«; /PfeilOben; »Senden«; bereit) { erg/abgeschickt = wahr. ego/NimmFokus(feld). }
+                }
+            }
+        }
+        ergo erg.
+    }
+
+    ## Ein runder Knopf im Akzent
+    Rundknopf || (*ego; beschriftung | Text; symbol | SymbolArt; name | Text; aktiv | Bool) -> Bool
+    {
+        id | Kennung = ego/Kennung(beschriftung).
+        i | Interaktion = ego/Bediene(id; aktiv).
+        fläche | Farbe = FarbeMischen(ego/Farbe(/Akzent); ego/Farbe(/AkzentStark); ego/Schweben(id; i/schwebt)).
+        schrift | Farbe = ego/Farbe(/AkzentVordergrund).
+        wenn ¬aktiv { fläche = ego/Farbe(/SteuerBahn). schrift = ego/Farbe(/TextGedämpft). }
+        rand | Farbe = {}.
+        wenn i/fokus_sichtbar { rand = ego/Farbe(/Fokusring). }
+        mit ego/Zeile({
+            /kennung = id; /interaktiv = aktiv; /fokussierbar = aktiv; /breite = /Punkt(30,0); /höhe = /Punkt(30,0); /haupt = /Mitte; /quer = /Mitte;
+            /dekor = { /füllung = fläche; /radius = 15,0; /rand_farbe = rand; /rand_breite = 2,0 }
+        })
+        {
+            ## das Zeichen zum Anhalten ist ein volles Quadrat
+            wenn symbol == /Quadrat { ego/Blatt({ /breite = /Punkt(10,0); /höhe = /Punkt(10,0); /dekor = { /füllung = schrift; /radius = 2,0 } }). }
+            sonst { ego/Symbolblatt(symbol; 15,0; schrift). }
+        }
+        ego/Kurzinfo(id; name).
+        ergo i/geklickt.
+    }
+
+    ## Ein Anhang als kleine Marke; `wahr`, wenn sein Kreuz gedrückt wurde
+    Anhang || (*ego; nr | N64; name | Text) -> Bool
+    {
+        t | *Farbtafel = ego/Maße().
+        erg | Bool = unwahr.
+        mit ego/Kennungsbereich(TextFormat(ego; »anhang{}«; nr))
+        {
+            mit ego/Zeile({
+                /höhe = /Punkt(30,0); /quer = /Mitte; /abstand = 6,0; /innen = { /anfang = 9,0; /ende = 3,0 };
+                /dekor = { /füllung = ego/Farbe(/FlächeGedämpft); /rand_farbe = ego/Farbe(/RahmenLeise); /rand_breite = 1,0; /radius = 9,0 }
+            })
+            {
+                ego/Symbolblatt(/Datei; 13,0; ego/Farbe(/TextGedämpft)).
+                ego/Textblatt(name; { /größe = t/text_sm; /ellipsis = wahr }; ego/Farbe(/Vordergrund); { /max_breite = 200,0 }).
+                erg = ego/Feldknopf(»entfernen«; /Kreuz).
+            }
+        }
+        ergo erg.
+    }
+
+    ## Die laufende Aufnahme: Punkt, Dauer, Welle, Verwerfen und Senden
+    Aufnahmezeile || (*ego; pegel | []D32; sekunden | D32; erg | *EingabezeileErgebnis)
+    {
+        t | *Farbtafel = ego/Maße().
+        deckung | D32 = 1,0.
+        wenn ¬ego/palette/reduzierte_bewegung { deckung = 0,65 + 0,35 * Sin(sekunden * 4,0). }
+        mit ego/Zeile({ /breite = /Füllen; /quer = /Mitte; /abstand = 10,0; /innen = { /anfang = 4,0 } })
+        {
+            ego/Blatt({ /breite = /Punkt(9,0); /höhe = /Punkt(9,0); /dekor = { /füllung = MitAlpha(ego/Farbe(/Gefahr); deckung); /radius = 4,5 } }).
+            ego/Textblatt(SpielzeitText(ego; sekunden); { /rolle = /Mittel; /größe = t/text_sm }; ego/Farbe(/Vordergrund); { /breite = /Punkt(36,0) }).
+            ego/Sprachwelle(»aufnahme«; pegel; { /raster = 3,0 }).
+            erg/aufnahme_verworfen = ego/Knopf(»Verwerfen«; { /art = /Geist; /größe = /Klein }) ∨ ego/NimmTaste(/Escape).
+            erg/aufnahme_gesendet = ego/Rundknopf(»senden«; /PfeilOben; »Senden«; wahr).
+        }
+    }
+}

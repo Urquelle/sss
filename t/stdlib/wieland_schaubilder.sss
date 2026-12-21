@@ -1,5 +1,5 @@
 ## Prüfprogramm (t/stdlib_prüfungen.c): std/wieland, Ausbaustufe 7 — Schaubilder (sss-nlc.14)
-## Wärmekarte, Baumkarte, Netz-, Trichter-, Sankey-, Streu- und Kerzendiagramm: Lage, Treffer, Klicks, Zoom; ohne Fenster.
+## Wärmekarte, Baumkarte, Netz-, Trichter-, Sankey-, Streu- und Kerzendiagramm: Lage, Treffer, Klicks, Reinblende; ohne Fenster.
 
 #lade "std/wieland.sss"
 #lade "std/grafik/software.sss"
@@ -263,7 +263,7 @@ KerzenPrüfen || (ui | *Wieland)
     KerzenBild(ui; 45).
     PrüfeWahr(Nahe(D32(z/erste + z/spanne); 45,0; 0,001); »folgt neuen Kerzen«).
 
-    ## Das Mausrad zoomt um den Zeiger; die Kerze darunter bleibt stehen, und die Seite blättert nicht
+    ## Das Mausrad blendet um den Zeiger rein; die Kerze darunter bleibt stehen, und die Seite blättert nicht
     ui/MausBewegt(r/x + 100,0; r/y + 40,0).
     erg | DiagrammErgebnis = KerzenBild(ui; 45).
     vorher | G32 = erg/schwebt.
@@ -271,7 +271,7 @@ KerzenPrüfen || (ui | *Wieland)
     PrüfeWahr(vorher >= 0; »Kerze unter dem Zeiger«).
     ui/MausRad(0,0; -2,0).
     erg = KerzenBild(ui; 45).
-    PrüfeWahr(z/spanne > spanne ∧ erg/schwebt == vorher; »Zoom um den Zeiger«).
+    PrüfeWahr(z/spanne > spanne ∧ erg/schwebt == vorher; »Reinblende um den Zeiger«).
     seite | *Blätterzustand = Zustand(ui; Blätterzustand; ui/Kennung(»seite«)).
     PrüfeWahr(seite/y == 0,0; »das Mausrad gehört dem Diagramm«).
     ## unter dem Diagramm blättert es wieder

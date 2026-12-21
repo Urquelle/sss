@@ -1,0 +1,183 @@
+## Prüfprogramm (t/stdlib_prüfungen.c): std/wieland, Ausbaustufe 8 — Kreativ-Steuerelemente (sss-nlc.15)
+## Verläufe, Regler mit Maus und Tasten, Palette mischen und sperren, Bildgrößen und Saat; ohne Fenster.
+
+#lade "std/wieland.sss"
+#lade "std/grafik/software.sss"
+#lade "std/prüf.sss"
+
+Platz || (ui | *Wieland; id | Kennung) -> Rechteck
+{
+    weiche ui/Vorbild(id)
+    {
+        /Etwas(r) => { ergo r. }
+        /Nichts => { ergo {}. }
+    }
+    unerreichbar.
+}
+
+Klick || (ui | *Wieland; x | D32; y | D32)
+{
+    ui/MausTaste(/Links; wahr; x; y).
+    ui/MausTaste(/Links; unwahr; x; y).
+}
+
+##* Klickt in die Mitte der Komponente aus dem vorigen Einzelbild; sie muss dort gestanden haben
+KlickAuf || (ui | *Wieland; id | Kennung)
+{
+    r | Rechteck = Platz(ui; id).
+    PrüfeWahr(r/breite > 0,0; »steht im Bild«).
+    Klick(ui; r/x + r/breite * 0,5; r/y + r/höhe * 0,5).
+}
+
+Nahe || (a | D32; b | D32) -> Bool { ergo Abs(a - b) < 0,001. }
+
+SaatOder || (text | Text) -> N32
+{
+    ergo weiche SaatAusText(text) { /Etwas(s) => s. /Nichts => 77. }.
+}
+
+FarbenPrüfen || (ui | *Wieland)
+{
+    v | [3]Verlaufsstelle = { { /stelle = 0,2; /farbe = Hex(0) }; { /stelle = 0,6; /farbe = Hex(16711680) }; { /stelle = 1,0; /farbe = Hex(16777215) } }.
+    PrüfeWahr(VerlaufFarbe(v; 0,0) == Hex(0) ∧ VerlaufFarbe(v; 0,6) == Hex(16711680) ∧ VerlaufFarbe(v; 2,0) == Hex(16777215); »Stellen des Verlaufs«).
+    m | Farbe = VerlaufFarbe(v; 0,4).
+    PrüfeWahr(m/r > 40 ∧ m/r < 215 ∧ m/g < 30; »dazwischen gemischt«).
+    PrüfeWahr(VerlaufFarbe({}; 0,5)/a == 0; »leerer Verlauf«).
+    warm | Farbe = TemperaturFarbe(2000,0).
+    kalt | Farbe = TemperaturFarbe(11000,0).
+    PrüfeWahr(warm/r > warm/b ∧ kalt/b > kalt/r; »warm und kalt«).
+    PrüfeWahr(ÜberKaro(MitAlpha(Hex(0); 0,0); wahr) == Hex(16777215) ∧ ÜberKaro(Hex(255); unwahr) == Hex(255); »über dem Karo«).
+
+    a | [5]Farbe = {}.
+    b | [5]Farbe = {}.
+    sa | N64 = 7.
+    sb | N64 = 7.
+    PaletteMischen(a; {}; &sa).
+    PaletteMischen(b; {}; &sb).
+    für k | 0..5 { PrüfeWahr(a[k] == b[k]; »gleiche Saat, gleiche Farben«). }
+    PrüfeWahr(sa == sb ∧ sa != 7; »die Saat geht weiter«).
+    fest | [5]Bool = { unwahr; unwahr; wahr; unwahr; unwahr }.
+    PaletteMischen(b; fest; &sb).
+    PrüfeWahr(b[2] == a[2] ∧ b[0] != a[0]; »Gesperrtes bleibt«).
+
+    x; y |= Bildgröße({ /breite = 16; /höhe = 9 }; 1080).
+    PrüfeWahr(x == 1920 ∧ y == 1080; »quer«).
+    x; y = Bildgröße({ /breite = 4; /höhe = 5 }; 1080).
+    PrüfeWahr(x == 1080 ∧ y == 1350; »hoch«).
+    PrüfeWahr(SaatOder(» 42\n«) == 42 ∧ SaatOder(»4294967296«) == 77 ∧ SaatOder(»1a«) == 77 ∧ SaatOder(»«) == 77; »Saat aus Text«).
+}
+
+Werte || schablone
+{
+    ton | D32.
+    stufe | G32.
+    farben | [3]Farbe.
+    gesperrt | [3]Bool.
+    mischen | N64.
+    format | G32.
+    saat | N32.
+    fest | Bool.
+    verlauf, stufen | ReglerErgebnis.
+    palette | PalettenErgebnis.
+    gewürfelt | SaatErgebnis.
+}
+
+ReglerBild || (ui | *Wieland; w | *Werte)
+{
+    mit ui/Einzelbild(400,0; 520,0; 1,0; 0,016)
+    {
+        mit ui/Spalte({})
+        {
+            w/verlauf = ui/Verlaufsregler(»v«; &w/ton; 0,0; 360,0; { /schritt = 5,0; /werkzeug = /Etwas({ /symbol = /Farbpalette; /name = »Pipette« }) }).
+            w/stufen = ui/Stufenregler(»s«; &w/stufe; 1; 5).
+            w/palette = ui/Palettenstreifen(»p«; w/farben; w/gesperrt; { /saat = /Etwas(&w/mischen) }).
+            ui/Seitenverhältniswähler(»f«; &w/format; { /mit_eigenem = wahr }).
+            w/gewürfelt = ui/Saatfeld(»x«; &w/saat; &w/fest).
+        }
+    }
+}
+
+ReglerPrüfen || (ui | *Wieland)
+{
+    w | Werte = { /ton = 120,0; /stufe = 2; /mischen = 1; /saat = 99 }.
+    für 0..2 { ReglerBild(ui; &w). }
+    PrüfeWahr(w/verlauf/farbe == HsvFarbe(1,0 : 3,0; 1,0; 1,0); »Grün bei 120 Grad«).
+    v | Kennung = ui/Kennung(»v«).
+    KlickAuf(ui; v).
+    ReglerBild(ui; &w).
+    PrüfeWahr(Nahe(w/ton; 180,0) ∧ w/verlauf/geändert; »Klick in die Mitte«).
+    ui/TasteGedrückt({ /taste = /Rechts }).
+    ReglerBild(ui; &w).
+    PrüfeWahr(Nahe(w/ton; 185,0); »ein Schritt«).
+    ui/TasteGedrückt({ /taste = /Ende }).
+    ReglerBild(ui; &w).
+    PrüfeWahr(Nahe(w/ton; 360,0); »Ende«).
+    KlickAuf(ui; ui/KennungAus(v; »werkzeug«)).
+    ReglerBild(ui; &w).
+    PrüfeWahr(w/verlauf/werkzeug ∧ ¬w/verlauf/geändert; »Werkzeug«).
+
+    s | Kennung = ui/Kennung(»s«).
+    KlickAuf(ui; s).
+    ReglerBild(ui; &w).
+    PrüfeWahr(w/stufe == 3 ∧ w/stufen/geändert; »rastet auf die mittlere«).
+    ui/TasteGedrückt({ /taste = /Pos1 }).
+    ui/TasteGedrückt({ /taste = /Links }).
+    ReglerBild(ui; &w).
+    PrüfeWahr(w/stufe == 1; »nicht unter die kleinste«).
+
+    p | Kennung = ui/Kennung(»p«).
+    KlickAuf(ui; KennungNr(p; 1)).
+    ReglerBild(ui; &w).
+    PrüfeWahr(w/gesperrt[1] ∧ w/palette/geändert; »gesperrt«).
+    alt | Farbe = w/farben[1].
+    KlickAuf(ui; ui/KennungAus(p; »mischen«)).
+    ReglerBild(ui; &w).
+    PrüfeWahr(w/palette/gemischt ∧ w/farben[1] == alt ∧ w/farben[0]/a == 255; »gemischt«).
+
+    KlickAuf(ui; KennungNr(ui/Kennung(»f«); 6)).
+    ReglerBild(ui; &w).
+    PrüfeWahr(w/format == 6; »Eigenes«).
+    ui/TasteGedrückt({ /taste = /Links }).
+    für 0..2 { ReglerBild(ui; &w). }
+    PrüfeWahr(w/format == 5; »Links wechselt«).
+
+    x | Kennung = ui/Kennung(»x«).
+    KlickAuf(ui; ui/KennungAus(x; »würfel«)).
+    ReglerBild(ui; &w).
+    PrüfeWahr(w/gewürfelt/gewürfelt ∧ w/saat != 99; »gewürfelt«).
+    KlickAuf(ui; ui/KennungAus(x; »schloss«)).
+    ReglerBild(ui; &w).
+    PrüfeWahr(w/fest; »festgehalten«).
+    saat | N32 = w/saat.
+    ReglerBild(ui; &w).
+    KlickAuf(ui; ui/KennungAus(x; »würfel«)).
+    ReglerBild(ui; &w).
+    PrüfeWahr(w/saat == saat; »der Würfel ruht«).
+    ui/FordereFokus(ui/KennungAus(x; »feld«)).
+    ui/TasteGedrückt({ /taste = /V; /strg = wahr }).
+    ReglerBild(ui; &w).
+    ui/ZwischenablageText(»1234«).
+    ReglerBild(ui; &w).
+    PrüfeWahr(w/saat == 1234; »eingefügt«).
+    ui/MausWeg().
+}
+
+Ausführen || () -> G32
+{
+    einheit | Softwaregrafikeinheit = Softwaregrafikeinheit/Neu().
+    final einheit/Freigeben().
+    satz; f |= Schriftsatz/Neu(&einheit).
+    PrüfeWahr(f == /KeinFehler).
+    final satz/Freigeben().
+    satz/seitengröße = 64.
+    ui; g |= Wieland/Neu().
+    PrüfeWahr(g == /KeinFehler).
+    final ui/Freigeben().
+    ui/SetzeSchriften(&satz).
+    ui/palette/SetzeReduzierteBewegung(wahr).
+
+    FarbenPrüfen(&ui).
+    ReglerPrüfen(&ui).
+    #ausgabe 1618
+    ergo 0.
+}

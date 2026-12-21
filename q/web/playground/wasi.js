@@ -22,6 +22,12 @@ class Ende {
     }
 }
 
+// WebAssembly reicht i32 mit Vorzeichen herüber: Adressen ab 2 GiB kämen negativ an
+function vorzeichenlos(funktionen) {
+    return Object.fromEntries(Object.entries(funktionen).map(([name, f]) =>
+        [name, (...werte) => f(...werte.map((w) => (typeof w === 'number' ? w >>> 0 : w)))]));
+}
+
 function normalisiere(pfad) {
     const teile = [];
     for (const teil of pfad.split('/')) {
@@ -195,7 +201,7 @@ export async function führeAus(modul, { argumente, dateien, schreibe, eingabe =
         },
     };
 
-    const instanz = await WebAssembly.instantiate(modul, { wasi_snapshot_preview1: wasi });
+    const instanz = await WebAssembly.instantiate(modul, { wasi_snapshot_preview1: vorzeichenlos(wasi) });
     speicher = instanz.exports.memory;
     try {
         instanz.exports._start();

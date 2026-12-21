@@ -1,0 +1,1134 @@
+## Standardmodul: Wieland — Graphen für Entwickler (k/wieland.md 14, Ausbaustufe 8)
+##
+## Einbinden mit:  #lade "std/wieland/graphen.sss"   (kommt auch mit "std/wieland.sss")
+##
+## `Commitgraph` (Verlauf einer Versionsverwaltung mit seinen Zweigen), `Abhängigkeitsgraph` (gerichteter Graph, in
+## Schichten gelegt) und `Bauablauf` (Stufen und Aufträge einer automatischen Prüfung).
+##
+##     erg |= ui/Commitgraph(»verlauf«; commits; &gewählt).
+##     erg |= ui/Abhängigkeitsgraph(»ziele«; knoten; kanten; &ansicht; &gewählt).
+
+#lade "leinwand.sss"
+
+## ---------------------------------------------------------------------------
+## 1. Der Stand einer Arbeit: gemeinsam für Bauablauf, Prüfübersicht und Agenten
+## ---------------------------------------------------------------------------
+
+##* Wie weit ein Auftrag, eine Prüfung oder ein Schritt ist
+Laufstand || variante(N8)
+{
+    Wartet.
+    Läuft.
+    Bestanden.
+    Fehlgeschlagen.
+    Übersprungen.
+    Abgebrochen.
+}
+
+LaufstandFarbe || (stand | Laufstand) -> FarbToken
+{
+    ergo weiche stand
+    {
+        /Läuft => /Hinweis.
+        /Bestanden => /Erfolg.
+        /Fehlgeschlagen => /Gefahr.
+        sonst => /TextGedämpft.
+    }.
+}
+
+LaufstandSymbol || (stand | Laufstand) -> SymbolArt
+{
+    ergo weiche stand
+    {
+        /Wartet => /Kreis.
+        /Läuft => /Ladekreis.
+        /Bestanden => /KreisHaken.
+        /Fehlgeschlagen => /KreisKreuz.
+        /Übersprungen => /VorSpringen.
+        /Abgebrochen => /Kreuz.
+    }.
+}
+
+##* Der Stand vieler Teile zusammen: ein Fehler geht vor, dann was läuft, dann was wartet
+Gesamtstand || (zahlen | [6]N64) -> Laufstand
+{
+    wenn zahlen[3] > 0 { ergo /Fehlgeschlagen. }
+    wenn zahlen[1] > 0 { ergo /Läuft. }
+    wenn zahlen[5] > 0 { ergo /Abgebrochen. }
+    wenn zahlen[0] > 0
+    {
+        ## teils fertig, teils wartend: es ist unterwegs
+        wenn zahlen[2] > 0 { ergo /Läuft. }
+        ergo /Wartet.
+    }
+    wenn zahlen[2] > 0 { ergo /Bestanden. }
+    ergo /Übersprungen.
+}
+
+impl Wieland
+{
+    ##* Das Zeichen zu einem Stand; was läuft, dreht sich
+    Standzeichen || (*ego; stand | Laufstand; größe | D32 = 15,0)
+    {
+        wenn stand == /Läuft
+        {
+            ego/Ladekreis(größe).
+            ergo.
+        }
+        ego/Symbolblatt(LaufstandSymbol(stand); größe; ego/Farbe(LaufstandFarbe(stand))).
+    }
+}
+
+## ---------------------------------------------------------------------------
+## 2. Commitgraph
+## ---------------------------------------------------------------------------
+
+##* Ein Commit; der neueste steht vorn
+Commit || schablone
+{
+    ##* Seine Kennung; gezeigt werden die ersten 7 Zeichen
+    kennung | Text.
+    ##* Gezeigt wird die erste Zeile
+    nachricht | Text.
+    autor | Text.
+    ##* Schon als Text: »vor 2 Stunden«, »3. März«
+    datum | Text.
+    ##* Zweige und Marken, die auf ihn zeigen, durch Kommas getrennt: »stamm, origin/stamm«, »v1.2«
+    zweige, marken | Text.
+    ##* Stellen der Eltern (sie kommen später in der Liste) oder -1
+    elter | G32 = -1.
+    zweiter_elter | G32 = -1.
+}
+
+CommitgraphStil || schablone
+{
+    ##* Standard: füllt die Breite
+    breite | Maß.
+    ##* Höhe in Punkten (0: höchstens 12 Zeilen)
+    höhe | D32.
+}
+
+##* Was in einer Liste geschah, deren Zeilen gewählt und geöffnet werden
+ListenErgebnis || schablone
+{
+    ##* Die Zeile unter dem Zeiger oder -1
+    schwebt | G32 = -1.
+    ##* In diesem Einzelbild angeklickt oder -1
+    geklickt | G32 = -1.
+    ##* Per Doppelklick oder Eingabetaste geöffnet oder -1
+    geöffnet | G32 = -1.
+    ##* `gewählt` hat sich geändert
+    gewählt_neu | Bool.
+}
+
+COMMIT_ZEILE || 28,0.
+COMMIT_SPUR || 14,0.
+##* So viele Zweige nebeneinander zeigt der Graph; weitere teilen sich die letzte Spur
+COMMIT_SPUREN || 12.
+
+##* Eine Linie in einer Zeile: von der Spur oben zur Spur unten; -1 ist der Punkt der Zeile
+Commitlinie || schablone
+{
+    oben, unten | G32.
+    ##* Die Spur, nach der sie gefärbt ist
+    farbe | G32.
+}
+
+Commitzeile || schablone
+{
+    spur | G32.
+    anzahl | N64.
+    linien | [28]Commitlinie.
+}
+
+##* Der Stand der Spuren beim Gang durch die Commits: welchen Commit jede Spur als nächsten erwartet, oder -1
+Commitspuren || schablone
+{
+    erwartet | [12]G32 = { -1; -1; -1; -1; -1; -1; -1; -1; -1; -1; -1; -1 }.
+    ##* So viele Spuren gab es bisher nebeneinander
+    breite | G32.
+}
+
+impl Commitspuren
+{
+    ##* Die erste freie Spur; sind alle belegt, die letzte
+    Freie || (*ego) -> N64
+    {
+        für k | 0..COMMIT_SPUREN { wenn ego/erwartet[k] < 0 { ergo N64(k). } }
+        ergo COMMIT_SPUREN - 1.
+    }
+
+    ##* Geht zum Commit `nr` weiter und beschreibt seine Zeile
+    Weiter || (*ego; nr | G32; c | *Commit) -> Commitzeile
+    {
+        erg | Commitzeile = {}.
+        spur | G32 = -1.
+        für k | 0..COMMIT_SPUREN
+        {
+            wenn ego/erwartet[k] < 0 { weiter. }
+            wenn ego/erwartet[k] != nr
+            {
+                erg/linien[erg/anzahl] = { /oben = k; /unten = k; /farbe = k }.
+                erg/anzahl += 1.
+                weiter.
+            }
+            ## alle Spuren, die ihn erwarten, laufen in ihm zusammen
+            wenn spur < 0 { spur = k. }
+            ego/erwartet[k] = -1.
+            erg/linien[erg/anzahl] = { /oben = k; /unten = -1; /farbe = k }.
+            erg/anzahl += 1.
+        }
+        wenn spur < 0 { spur = G32(ego/Freie()). }
+        erg/spur = spur.
+        für e | 0..2
+        {
+            elter | G32 = c/elter.
+            wenn e == 1 { elter = c/zweiter_elter. }
+            wenn elter <= nr { weiter. }
+            ziel | G32 = -1.
+            für k | 0..COMMIT_SPUREN { wenn ego/erwartet[k] == elter { ziel = k. raus. } }
+            farbe | G32 = ziel.
+            wenn ziel < 0
+            {
+                ## der erste Elter bleibt in der Spur, ein zweiter bekommt eine freie
+                ziel = spur.
+                wenn e == 1 ∧ ego/erwartet[N64(spur)] >= 0 { ziel = G32(ego/Freie()). }
+                ego/erwartet[N64(ziel)] = elter.
+                farbe = ziel.
+            }
+            sonst wenn e == 0 { farbe = spur. }
+            erg/linien[erg/anzahl] = { /oben = -1; /unten = ziel; /farbe = farbe }.
+            erg/anzahl += 1.
+        }
+        für k | 0..COMMIT_SPUREN { wenn ego/erwartet[k] >= 0 { ego/breite = Max(ego/breite; k + 1). } }
+        ego/breite = Max(ego/breite; spur + 1).
+        ergo erg.
+    }
+}
+
+CommitMaler || schablone
+{
+    ui | *Wieland.
+    zeile | Commitzeile.
+    gewählt | Bool.
+    ##* Ein Commit mit zwei Eltern bekommt einen hohlen Punkt
+    zusammenführung | Bool.
+}
+
+impl Maler für CommitMaler
+{
+    Male || (*ego; z | *Zeichner; r | Rechteck)
+    {
+        mitte | D32 = r/y + r/höhe * 0,5.
+        px | D32 = r/x + 10,0 + D32(ego/zeile/spur) * COMMIT_SPUR.
+        für i | 0..ego/zeile/anzahl
+        {
+            l | Commitlinie = ego/zeile/linien[i].
+            farbe | Farbe = ego/ui/Farbe(ReihenToken(N64(l/farbe))).
+            x0 | D32 = px.
+            y0 | D32 = mitte.
+            x1 | D32 = px.
+            y1 | D32 = mitte.
+            wenn l/oben >= 0 { x0 = r/x + 10,0 + D32(l/oben) * COMMIT_SPUR. y0 = r/y. }
+            wenn l/unten >= 0 { x1 = r/x + 10,0 + D32(l/unten) * COMMIT_SPUR. y1 = r/Unten(). }
+            wenn x0 == x1 { z/Linie(x0; y0; x1; y1; 2,0; farbe). weiter. }
+            ## ein Bogen, der senkrecht aus der Spur kommt und in die andere hineinläuft
+            ax | D32 = x0.
+            ay | D32 = y0.
+            für k | 1..9
+            {
+                t | D32 = D32(k) : 8,0.
+                s | D32 = t * t * (3,0 - 2,0 * t).
+                bx | D32 = x0 + (x1 - x0) * s.
+                by | D32 = y0 + (y1 - y0) * t.
+                z/Linie(ax; ay; bx; by; 2,0; farbe).
+                ax = bx.
+                ay = by.
+            }
+        }
+        farbe | Farbe = ego/ui/Farbe(ReihenToken(N64(ego/zeile/spur))).
+        grund | Farbe = ego/ui/Farbe(/Fläche).
+        z/Kreis(px; mitte; 6,0; grund).
+        z/Kreis(px; mitte; 4,5; farbe).
+        wenn ego/zusammenführung { z/Kreis(px; mitte; 2,5; grund). }
+    }
+}
+
+##* Das nächste Stück einer Liste mit Kommas ab `ab`, ohne Leerzeichen am Rand; `danach` ist die Länge des Texts am Ende
+KommaStück || (text | Text; ab | N64) -> (stück | Text = »«; danach | N64 = 0)
+{
+    ende | N64 = ab.
+    solange ende < text/länge ∧ text/daten[ende] != 44 { ende += 1. }
+    von | N64 = ab.
+    bis | N64 = ende.
+    solange von < bis ∧ text/daten[von] == 32 { von += 1. }
+    solange bis > von ∧ text/daten[bis - 1] == 32 { bis -= 1. }
+    ergo text[von..bis]; Min(ende + 1; text/länge).
+}
+
+impl Wieland
+{
+    ##* Der Verlauf einer Versionsverwaltung: je Commit eine Zeile, der neueste oben, mit den Linien der Zweige davor. Ein
+    ##* Klick wählt, Pfeiltasten wandern, Doppelklick und Eingabe öffnen, Escape hebt die Wahl auf. Schmale Flächen lassen
+    ##* Autor und Kennung weg. Nur sichtbare Zeilen entstehen.
+    Commitgraph || (*ego; beschriftung | Text; commits | []Commit; gewählt | *G32; stil | CommitgraphStil = {}) -> ListenErgebnis
+    {
+        id | Kennung = ego/Kennung(beschriftung).
+        liste | Kennung = ego/KennungAus(id; »zeilen«).
+        i | Interaktion = ego/Interagiere(id).
+        t | *Farbtafel = ego/Maße().
+        n | N64 = commits/länge.
+        erg | ListenErgebnis = {}.
+        vorher | G32 = *gewählt.
+        wenn *gewählt >= G32(n) { *gewählt = -1. }
+        eng | Bool = unwahr.
+        weiche ego/Vorbild(id)
+        {
+            /Etwas(r) => { eng = r/breite < 560,0. }
+            /Nichts => {}
+        }
+        höhe | D32 = stil/höhe.
+        wenn höhe <= 0,0 { höhe = COMMIT_ZEILE * D32(Begrenze(n; 1; 12)). }
+        wenn i/fokussiert
+        {
+            wenn NimmListenwahl(ego; gewählt; n; G32(höhe : COMMIT_ZEILE)) { ego/ZeileZeigen(liste; N64(*gewählt); COMMIT_ZEILE). }
+            wenn *gewählt >= 0 ∧ ego/NimmTaste(/Eingabe) { erg/geöffnet = *gewählt. }
+            wenn *gewählt >= 0 ∧ ego/NimmTaste(/Escape) { *gewählt = -1. }
+        }
+        breite | Maß = stil/breite.
+        wenn MaßArt(breite) == 0 { breite = /Füllen. }
+        rand | Farbe = ego/Farbe(/Rahmen).
+        rb | D32 = 1,0.
+        wenn i/fokus_sichtbar { rand = ego/Farbe(/Fokusring). rb = 2,0. }
+        mit ego/Spalte({
+            /kennung = id; /interaktiv = wahr; /fokussierbar = wahr; /breite = breite; /beschneiden = wahr; /innenabstand = 4,0;
+            /dekor = { /füllung = ego/Farbe(/Fläche); /rand_farbe = rand; /rand_breite = rb; /radius = t/radius_feld }
+        })
+        {
+            wenn n == 0
+            {
+                mit ego/Zeile({ /breite = /Füllen; /höhe = /Punkt(höhe); /haupt = /Mitte; /quer = /Mitte }) { ego/Nebentext(»Keine Commits«). }
+                ergo erg.
+            }
+            erste; letzte |= ego/VirtuellerAusschnitt(liste; n; COMMIT_ZEILE).
+            ## die Spuren entstehen von oben her, also auch durch die Zeilen über dem Ausschnitt
+            spuren | Commitspuren = {}.
+            zeilen | []Commitzeile = BildFeld(ego; Commitzeile; letzte - erste).
+            für k | 0..letzte
+            {
+                ze | Commitzeile = spuren/Weiter(G32(k); &commits[k]).
+                wenn k >= erste { zeilen[k - erste] = ze. }
+            }
+            graph_b | D32 = 20,0 + D32(Max(spuren/breite; 1) - 1) * COMMIT_SPUR.
+            mit ego/Blätterbereich(liste; { /breite = /Füllen; /höhe = /Punkt(höhe) })
+            {
+                wenn erste > 0 { ego/Abstandhalter(D32(erste) * COMMIT_ZEILE). }
+                für k | erste..letzte { ego/CommitZeileBauen(id; KennungNr(liste; k); k; &commits[k]; &zeilen[k - erste]; graph_b; eng; gewählt; &erg). }
+                wenn letzte < n { ego/Abstandhalter(D32(n - letzte) * COMMIT_ZEILE). }
+            }
+        }
+        erg/gewählt_neu = *gewählt != vorher.
+        ergo erg.
+    }
+
+    CommitZeileBauen || (*ego; feld | Kennung; id | Kennung; nr | N64; c | *Commit; zeile | *Commitzeile; graph_b | D32; eng | Bool; gewählt | *G32;
+                         erg | *ListenErgebnis)
+    {
+        t | *Farbtafel = ego/Maße().
+        i | Interaktion = ego/Interagiere(id).
+        wenn i/geklickt
+        {
+            *gewählt = G32(nr).
+            erg/geklickt = G32(nr).
+            wenn i/doppelt { erg/geöffnet = G32(nr). }
+            ego/NimmFokus(feld).
+        }
+        wenn i/schwebt { erg/schwebt = G32(nr). }
+        dran | Bool = *gewählt == G32(nr).
+        mit ego/Zeile({
+            /kennung = id; /interaktiv = wahr; /breite = /Füllen; /höhe = /Punkt(COMMIT_ZEILE); /quer = /Mitte; /abstand = 8,0; /innen = { /ende = 10,0 };
+            /dekor = { /füllung = Zeilenfüllung(ego; id; i/schwebt; dran); /radius = t/radius_steuerung - 2,0 }
+        })
+        {
+            maler | *dyn Maler = Bilddaten(ego; CommitMaler; {
+                /ui = ego; /zeile = *zeile; /gewählt = dran; /zusammenführung = c/zweiter_elter >= 0
+            }).
+            ego/Blatt({ /breite = /Punkt(graph_b); /höhe = /Füllen; /maler = /Etwas(maler) }).
+            für art | 0..2
+            {
+                namen | Text = c/zweige.
+                wenn art == 1 { namen = c/marken. }
+                ab | N64 = 0.
+                solange ab < namen/länge
+                {
+                    name; danach |= KommaStück(namen; ab).
+                    ab = danach.
+                    wenn name/länge == 0 { weiter. }
+                    farbe | Farbe = ego/Farbe(ReihenToken(N64(zeile/spur))).
+                    symbol | SymbolArt = /Zweig.
+                    wenn art == 1 { farbe = ego/Farbe(/Warnung). symbol = /Etikett. }
+                    mit ego/Zeile({
+                        /quer = /Mitte; /abstand = 4,0; /innen = { /anfang = 6,0; /ende = 7,0; /oben = 2,0; /unten = 2,0 };
+                        /dekor = { /füllung = MitAlpha(farbe; 0,14); /radius = 9,0 }
+                    })
+                    {
+                        ego/Symbolblatt(symbol; 11,0; farbe).
+                        ego/Textblatt(name; { /rolle = /Mittel; /größe = t/text_xs }; ego/Farbe(/Vordergrund)).
+                    }
+                }
+            }
+            nachricht | Text = c/nachricht.
+            für k | 0..nachricht/länge { wenn nachricht/daten[k] == 10 { nachricht = nachricht[0..k]. raus. } }
+            ego/Textblatt(nachricht; { /größe = t/text_sm; /ellipsis = wahr }; ego/Farbe(/Vordergrund); { /breite = /Füllen }).
+            wenn ¬eng { ego/SpaltenText(c/autor; 110,0). }
+            ego/SpaltenText(c/datum; 92,0; /TextGedämpft; { /ausrichtung = /Ende }).
+            wenn ¬eng
+            {
+                ego/SpaltenText(c/kennung[0..Min(c/kennung/länge; 7)]; 56,0; /TextGedämpft; { /rolle = /Festbreite; /größe = t/text_xs }).
+            }
+        }
+    }
+}
+
+## ---------------------------------------------------------------------------
+## 3. Abhängigkeitsgraph: das Legen in Schichten
+## ---------------------------------------------------------------------------
+
+Graphknoten || schablone
+{
+    name | Text.
+    ##* Eine kleinere zweite Zeile (Art, Version); leer: keine
+    detail | Text.
+    farbe | Farbton.
+}
+
+##* Ein Pfeil vom Knoten `von` zum Knoten `nach` (Stellen in den Knoten)
+Graphkante || schablone
+{
+    von, nach | N64.
+}
+
+##* Ein Platz in einer Schicht: ein Knoten oder ein Punkt, durch den eine lange Kante läuft (`knoten` -1)
+Graphplatz || schablone
+{
+    knoten | G32.
+    schicht | N64.
+    ##* Mitte und Maße; `u` läuft über die Schichten, `v` innerhalb einer Schicht
+    u, v, ub, vb | D32.
+    ##* Summe und Zahl der Nachbarn beim Ordnen
+    summe, zahl | D32.
+}
+
+##* Ein Stück einer Kante zwischen zwei benachbarten Schichten
+Graphstück || schablone
+{
+    von, nach | N64.
+    kante | N64.
+}
+
+##* Der fertig gelegte Graph
+Graphplan || schablone
+{
+    plätze | Liste[Graphplatz].
+    stücke | Liste[Graphstück].
+    ##* Die Reihenfolge der Plätze in den Schichten; Schicht `s` reicht von `schicht_ab[s]` bis vor `schicht_ab[s + 1]`
+    folge, schicht_ab | Liste[N64].
+    ##* Kanten, die einen Kreis schließen: sie werden gegen die Richtung gelegt
+    rückwärts | Liste[Bool].
+    grenzen | Rechteck.
+}
+
+GRAPH_LÜCKE_U || 56,0.
+GRAPH_LÜCKE_V || 18,0.
+
+impl Graphplan
+{
+    Neu || (wirt | *dyn Speicherwirt) -> Ego
+    {
+        ergo {
+            /plätze = Liste[Graphplatz]/Neu(wirt); /stücke = Liste[Graphstück]/Neu(wirt); /folge = Liste[N64]/Neu(wirt);
+            /schicht_ab = Liste[N64]/Neu(wirt); /rückwärts = Liste[Bool]/Neu(wirt)
+        }.
+    }
+
+    ##* Legt den Graphen: Jede Kante führt in eine spätere Schicht (Kreise werden aufgebrochen), Kanten über mehrere
+    ##* Schichten bekommen Zwischenpunkte, und jede Schicht wird nach der Mitte ihrer Nachbarn geordnet, damit sich wenig
+    ##* kreuzt. `maße` sind Breite und Höhe je Knoten; `von_oben` stapelt die Schichten nach unten.
+    Legen || (*ego; maße | []Vek2; kanten | []Graphkante; von_oben | Bool; arena | *dyn Speicherwirt)
+    {
+        n | N64 = maße/länge.
+        ego/plätze/länge = 0.
+        ego/stücke/länge = 0.
+        ego/folge/länge = 0.
+        ego/schicht_ab/länge = 0.
+        ego/rückwärts/länge = 0.
+        ego/grenzen = {}.
+        wenn n == 0 { ergo. }
+        ego/KreiseFinden(n; kanten; arena).
+
+        ## Schicht = längster Weg vom Anfang; bei n Knoten reichen n Runden, meist sind es wenige
+        für k | 0..n
+        {
+            b | D32 = maße[k]/x.
+            h | D32 = maße[k]/y.
+            wenn von_oben { b = maße[k]/y. h = maße[k]/x. }
+            ego/plätze/Anhängen({ /knoten = G32(k); /ub = b; /vb = h }).
+        }
+        schichten | N64 = 1.
+        für 0..n
+        {
+            bewegt | Bool = unwahr.
+            für k | 0..kanten/länge
+            {
+                von; nach; gilt |= ego/Kante(kanten; k; n).
+                wenn ¬gilt { weiter. }
+                wenn ego/plätze[nach]/schicht <= ego/plätze[von]/schicht
+                {
+                    ego/plätze[nach]/schicht = ego/plätze[von]/schicht + 1.
+                    schichten = Max(schichten; ego/plätze[nach]/schicht + 1).
+                    bewegt = wahr.
+                }
+            }
+            wenn ¬bewegt { raus. }
+        }
+        ## Knoten ohne Eingang rücken vor ihren ersten Nachfolger, das kürzt lange Kanten
+        für k | 0..n
+        {
+            nächste | N64 = schichten.
+            eingang | Bool = unwahr.
+            für q | 0..kanten/länge
+            {
+                von; nach; gilt |= ego/Kante(kanten; q; n).
+                wenn ¬gilt { weiter. }
+                wenn nach == k { eingang = wahr. }
+                wenn von == k { nächste = Min(nächste; ego/plätze[nach]/schicht). }
+            }
+            wenn ¬eingang ∧ nächste < schichten ∧ nächste > 0 { ego/plätze[k]/schicht = nächste - 1. }
+        }
+
+        für k | 0..kanten/länge
+        {
+            von; nach; gilt |= ego/Kante(kanten; k; n).
+            wenn ¬gilt { weiter. }
+            vor | N64 = von.
+            für s | ego/plätze[von]/schicht + 1..ego/plätze[nach]/schicht
+            {
+                ego/plätze/Anhängen({ /knoten = -1; /schicht = s; /vb = 2,0 }).
+                ego/stücke/Anhängen({ /von = vor; /nach = ego/plätze/länge - 1; /kante = k }).
+                vor = ego/plätze/länge - 1.
+            }
+            ego/stücke/Anhängen({ /von = vor; /nach = nach; /kante = k }).
+        }
+        für s | 0..schichten
+        {
+            ego/schicht_ab/Anhängen(ego/folge/länge).
+            für k | 0..ego/plätze/länge { wenn ego/plätze[k]/schicht == s { ego/folge/Anhängen(k). } }
+        }
+        ego/schicht_ab/Anhängen(ego/folge/länge).
+
+        ## Ordnen: hin und zurück, jede Schicht nach dem Schnitt ihrer Nachbarn
+        für s | 0..schichten { ego/Stapeln(s). }
+        für runde | 0..6
+        {
+            für s_ab | 1..schichten
+            {
+                s | N64 = s_ab.
+                wenn runde % 2 == 1 { s = schichten - 1 - s_ab. }
+                ego/Nachbarn(s; runde % 2 == 0).
+                ego/SchichtOrdnen(s).
+                ego/Stapeln(s).
+            }
+        }
+        ## Ausrichten: jeder Platz strebt zu seinen Nachbarn, die Reihenfolge und die Lücken bleiben
+        für runde | 0..6
+        {
+            für s_ab | 1..schichten
+            {
+                s | N64 = s_ab.
+                wenn runde % 2 == 1 { s = schichten - 1 - s_ab. }
+                ego/Nachbarn(s; runde % 2 == 0).
+                ego/Ausrichten(s).
+            }
+        }
+
+        ## die Lage der Schichten und die Grenzen
+        u | D32 = 0,0.
+        lo | D32 = 1000000,0.
+        hi | D32 = -1000000,0.
+        für s | 0..schichten
+        {
+            dick | D32 = 0,0.
+            für q | ego/schicht_ab[s]..ego/schicht_ab[s + 1] { dick = Max(dick; ego/plätze[ego/folge[q]]/ub). }
+            für q | ego/schicht_ab[s]..ego/schicht_ab[s + 1]
+            {
+                p | *Graphplatz = &ego/plätze[ego/folge[q]].
+                p/u = u + dick * 0,5.
+                wenn p/knoten < 0 { p/ub = dick. }
+                lo = Min(lo; p/v - p/vb * 0,5).
+                hi = Max(hi; p/v + p/vb * 0,5).
+            }
+            u += dick + GRAPH_LÜCKE_U.
+        }
+        ego/grenzen = { /x = 0,0; /y = lo; /breite = u - GRAPH_LÜCKE_U; /höhe = hi - lo }.
+        wenn von_oben { ego/grenzen = { /x = lo; /y = 0,0; /breite = hi - lo; /höhe = u - GRAPH_LÜCKE_U }. }
+    }
+
+    ##* Anfang und Ende der Kante `k` in Legerichtung; `gilt` ist falsch für Schlingen und Stellen außerhalb
+    Kante || (*ego; kanten | []Graphkante; k | N64; n | N64) -> (von | N64 = 0; nach | N64 = 0; gilt | Bool = unwahr)
+    {
+        e | Graphkante = kanten[k].
+        wenn e/von >= n ∨ e/nach >= n ∨ e/von == e/nach { ergo 0; 0; unwahr. }
+        wenn ego/rückwärts[k] { ergo e/nach; e/von; wahr. }
+        ergo e/von; e/nach; wahr.
+    }
+
+    ##* Eine Tiefensuche ohne Rekursion: Eine Kante zu einem Knoten, der noch auf dem Weg liegt, schließt einen Kreis
+    KreiseFinden || (*ego; n | N64; kanten | []Graphkante; arena | *dyn Speicherwirt)
+    {
+        für 0..kanten/länge { ego/rückwärts/Anhängen(unwahr). }
+        ## 0: neu, 1: auf dem Weg, 2: fertig
+        farbe | Liste[N8] = Liste[N8]/Neu(arena).
+        weg | Liste[N64] = Liste[N64]/Neu(arena).
+        nächste | Liste[N64] = Liste[N64]/Neu(arena).
+        für 0..n { farbe/Anhängen(0). nächste/Anhängen(0). }
+        für wurzel | 0..n
+        {
+            wenn farbe[wurzel] != 0 { weiter. }
+            farbe[wurzel] = 1.
+            weg/Anhängen(wurzel).
+            solange weg/länge > 0
+            {
+                k | N64 = weg[weg/länge - 1].
+                q | N64 = nächste[k].
+                wenn q >= kanten/länge
+                {
+                    farbe[k] = 2.
+                    weg/länge -= 1.
+                    weiter.
+                }
+                nächste[k] = q + 1.
+                e | Graphkante = kanten[q].
+                wenn e/von != k ∨ e/nach >= n ∨ e/nach == k { weiter. }
+                wenn farbe[e/nach] == 1 { ego/rückwärts[q] = wahr. weiter. }
+                wenn farbe[e/nach] == 0
+                {
+                    farbe[e/nach] = 1.
+                    weg/Anhängen(e/nach).
+                }
+            }
+        }
+    }
+
+    ##* Stapelt die Plätze einer Schicht in ihrer Reihenfolge, um 0 herum
+    Stapeln || (*ego; s | N64)
+    {
+        gesamt | D32 = 0,0.
+        für q | ego/schicht_ab[s]..ego/schicht_ab[s + 1] { gesamt += ego/plätze[ego/folge[q]]/vb + GRAPH_LÜCKE_V. }
+        v | D32 = (GRAPH_LÜCKE_V - gesamt) * 0,5.
+        für q | ego/schicht_ab[s]..ego/schicht_ab[s + 1]
+        {
+            p | *Graphplatz = &ego/plätze[ego/folge[q]].
+            p/v = v + p/vb * 0,5.
+            v += p/vb + GRAPH_LÜCKE_V.
+        }
+    }
+
+    ##* Sammelt zu jedem Platz der Schicht die Mitte seiner Nachbarn davor (`davor`) oder danach
+    Nachbarn || (*ego; s | N64; davor | Bool)
+    {
+        für q | ego/schicht_ab[s]..ego/schicht_ab[s + 1]
+        {
+            p | *Graphplatz = &ego/plätze[ego/folge[q]].
+            p/summe = 0,0.
+            p/zahl = 0,0.
+        }
+        für i | 0..ego/stücke/länge
+        {
+            st | *Graphstück = &ego/stücke[i].
+            hier | N64 = st/nach.
+            dort | N64 = st/von.
+            wenn ¬davor { hier = st/von. dort = st/nach. }
+            p | *Graphplatz = &ego/plätze[hier].
+            wenn p/schicht != s { weiter. }
+            p/summe += ego/plätze[dort]/v.
+            p/zahl += 1,0.
+        }
+    }
+
+    ##* Sortiert die Schicht nach dem Schnitt der Nachbarn; wer keine hat, bleibt bei seiner Stelle
+    SchichtOrdnen || (*ego; s | N64)
+    {
+        für q | ego/schicht_ab[s]..ego/schicht_ab[s + 1]
+        {
+            k | N64 = ego/folge[q].
+            wert_k | D32 = ego/Mitte(k).
+            j | N64 = q.
+            solange j > ego/schicht_ab[s] ∧ ego/Mitte(ego/folge[j - 1]) > wert_k + 0,01
+            {
+                ego/folge[j] = ego/folge[j - 1].
+                j -= 1.
+            }
+            ego/folge[j] = k.
+        }
+    }
+
+    Mitte || (*ego; k | N64) -> D32
+    {
+        p | *Graphplatz = &ego/plätze[k].
+        wenn p/zahl <= 0,0 { ergo p/v. }
+        ergo p/summe : p/zahl.
+    }
+
+    ##* Rückt die Plätze einer Schicht zu ihren Nachbarn, ohne dass sie sich überlappen
+    Ausrichten || (*ego; s | N64)
+    {
+        ab | N64 = ego/schicht_ab[s].
+        bis | N64 = ego/schicht_ab[s + 1].
+        wenn ab == bis { ergo. }
+        ## von vorn gerückt weichen alle nach hinten aus; der mittlere Fehler wird danach abgezogen
+        fehler_summe | D32 = 0,0.
+        grenze | D32 = -1000000,0.
+        für q | ab..bis
+        {
+            p | *Graphplatz = &ego/plätze[ego/folge[q]].
+            ziel | D32 = ego/Mitte(ego/folge[q]).
+            p/v = Max(ziel; grenze + p/vb * 0,5).
+            fehler_summe += p/v - ziel.
+            grenze = p/v + p/vb * 0,5 + GRAPH_LÜCKE_V.
+        }
+        weg | D32 = fehler_summe : D32(bis - ab).
+        für q | ab..bis
+        {
+            p | *Graphplatz = &ego/plätze[ego/folge[q]].
+            p/v = p/v - weg.
+        }
+    }
+}
+
+impl StdKern/MitFreigabe für Graphplan
+{
+    Freigeben || (*ego)
+    {
+        ego/plätze/Freigeben().
+        ego/stücke/Freigeben().
+        ego/folge/Freigeben().
+        ego/schicht_ab/Freigeben().
+        ego/rückwärts/Freigeben().
+    }
+}
+
+## ---------------------------------------------------------------------------
+## 4. Abhängigkeitsgraph: Zeichnen und Bedienung
+## ---------------------------------------------------------------------------
+
+GraphStil || schablone
+{
+    ##* Standard: füllt die Breite
+    breite | Maß.
+    ##* Höhe in Punkten (0: 320)
+    höhe | D32.
+    ##* Schichten von oben nach unten statt von links nach rechts
+    von_oben | Bool.
+    ##* Ohne Rahmen und Hintergrund
+    schlicht | Bool.
+}
+
+GraphZustand || schablone
+{
+    plan | Graphplan.
+    ##* Fingerabdruck von Knoten, Kanten und Richtung: Gelegt wird nur, wenn er sich ändert
+    abdruck | N64.
+    gelegt | Bool.
+}
+
+GraphZustandFreigeben || (z | *GraphZustand) { z/plan/Freigeben(). }
+
+GraphMaler || schablone
+{
+    ui | *Wieland.
+    plan | *Graphplan.
+    knoten | []Graphknoten.
+    kanten | []Graphkante.
+    schwebt, gewählt | G32.
+    von_oben | Bool.
+}
+
+impl GraphMaler
+{
+    ##* Die Fläche eines Platzes in Leinwandpunkten
+    Fläche || (*ego; p | *Graphplatz) -> Rechteck
+    {
+        wenn ego/von_oben { ergo { /x = p/v - p/vb * 0,5; /y = p/u - p/ub * 0,5; /breite = p/vb; /höhe = p/ub }. }
+        ergo { /x = p/u - p/ub * 0,5; /y = p/v - p/vb * 0,5; /breite = p/ub; /höhe = p/vb }.
+    }
+
+    Punkt || (*ego; u | D32; v | D32) -> Vek2
+    {
+        wenn ego/von_oben { ergo { /x = v; /y = u }. }
+        ergo { /x = u; /y = v }.
+    }
+}
+
+impl Leinwandmaler für GraphMaler
+{
+    Male || (*ego; stift | *Leinwandstift)
+    {
+        ui | *Wieland = ego/ui.
+        t | *Farbtafel = ui/Maße().
+        an | G32 = ego/schwebt.
+        wenn an < 0 { an = ego/gewählt. }
+        ## erst die Kanten ohne, dann die mit Bezug zum hervorgehobenen Knoten
+        für gang | 0..2
+        {
+            für i | 0..ego/plan/stücke/länge
+            {
+                st | *Graphstück = &ego/plan/stücke[i].
+                e | Graphkante = ego/kanten[st/kante].
+                stark | Bool = an >= 0 ∧ (N64(an) == e/von ∨ N64(an) == e/nach).
+                wenn stark != (gang == 1) { weiter. }
+                farbe | Farbe = ui/Farbe(/RahmenStark).
+                dicke | D32 = 1,5.
+                wenn stark { farbe = ui/Farbe(/Akzent). dicke = 2,0. }
+                sonst wenn an >= 0 { farbe = MitAlpha(farbe; 0,5). }
+                a | *Graphplatz = &ego/plan/plätze[st/von].
+                b | *Graphplatz = &ego/plan/plätze[st/nach].
+                u0 | D32 = a/u + a/ub * 0,5.
+                u1 | D32 = b/u - b/ub * 0,5.
+                ## durch einen Zwischenpunkt läuft die Kante gerade weiter
+                wenn a/knoten < 0
+                {
+                    p0 | Vek2 = ego/Punkt(a/u - a/ub * 0,5; a/v).
+                    p1 | Vek2 = ego/Punkt(u0; a/v).
+                    stift/Linie(p0/x; p0/y; p1/x; p1/y; dicke; farbe).
+                }
+                vor | Vek2 = ego/Punkt(u0; a/v).
+                punkt | Vek2 = vor.
+                vorletzter | Vek2 = vor.
+                für k | 1..13
+                {
+                    x | D32 = D32(k) : 12,0.
+                    s | D32 = x * x * (3,0 - 2,0 * x).
+                    punkt = ego/Punkt(u0 + (u1 - u0) * x; a/v + (b/v - a/v) * s).
+                    stift/Linie(vor/x; vor/y; punkt/x; punkt/y; dicke; farbe).
+                    vorletzter = vor.
+                    vor = punkt.
+                }
+                ## die Spitze steht am Ziel der Kante, bei einer umgedrehten also am Anfang
+                spitze | Vek2 = punkt.
+                her | Vek2 = ego/Punkt(u1 - 10,0; b/v).
+                zeigt | Bool = b/knoten >= 0.
+                wenn ego/plan/rückwärts[st/kante]
+                {
+                    spitze = ego/Punkt(u0; a/v).
+                    her = ego/Punkt(u0 + 10,0; a/v).
+                    zeigt = a/knoten >= 0.
+                }
+                wenn zeigt
+                {
+                    MalePfeilspitze(stift/zeichner; stift/X(spitze/x); stift/Y(spitze/y); spitze/x - her/x; spitze/y - her/y; 8,0 * stift/ansicht/reinblende; farbe).
+                }
+            }
+        }
+        für i | 0..ego/knoten/länge
+        {
+            k | *Graphknoten = &ego/knoten[i].
+            r | Rechteck = ego/Fläche(&ego/plan/plätze[i]).
+            nah | Bool = an < 0 ∨ an == G32(i).
+            für q | 0..ego/kanten/länge
+            {
+                wenn nah { raus. }
+                e | Graphkante = ego/kanten[q].
+                nah = (e/von == i ∧ e/nach == N64(an)) ∨ (e/nach == i ∧ e/von == N64(an)).
+            }
+            deckung | D32 = 1,0.
+            wenn ¬nah { deckung = 0,4. }
+            rand | Farbe = ui/Farbe(/Rahmen).
+            rb | D32 = 1,0.
+            wenn ego/schwebt == G32(i) { rand = ui/Farbe(/RahmenStark). }
+            wenn ego/gewählt == G32(i) { rand = ui/Farbe(/Akzent). rb = 2,0. }
+            stift/Rechteck(r; ui/Farbe(/FlächeErhöht); 8,0; rb; MitAlpha(rand; deckung)).
+            x | D32 = r/x + 12,0.
+            wenn k/farbe != /Standard
+            {
+                stift/Kreis(x + 3,0; r/y + r/höhe * 0,5; 4,0; MitAlpha(ui/Farbe(FarbtonToken(k/farbe)); deckung)).
+                x += 14,0.
+            }
+            y | D32 = r/y + r/höhe * 0,5.
+            wenn k/detail/länge > 0
+            {
+                stift/Text(k/detail; x; y + 8,0; t/text_xs; MitAlpha(ui/Farbe(/TextGedämpft); deckung)).
+                y -= 7,0.
+            }
+            stift/Text(k/name; x; y; t/text_sm; MitAlpha(ui/Farbe(/Vordergrund); deckung)).
+        }
+    }
+}
+
+impl Wieland
+{
+    ##* Knoten und gerichtete Kanten, in Schichten gelegt: jede Kante führt in eine spätere Schicht (ein Kreis bekommt eine
+    ##* Kante gegen die Richtung). Gelegt wird nur, wenn sich der Graph ändert. Der Knoten unter dem Zeiger oder der gewählte
+    ##* hebt hervor, wovon er abhängt und was von ihm abhängt. Klick wählt, Doppelklick und Eingabe öffnen, Ziehen verschiebt,
+    ##* das Rad blendet rein; Pfeiltasten gehen zum nächsten Knoten in ihrer Richtung, Pos1 passt ein, Escape hebt die Wahl auf.
+    Abhängigkeitsgraph || (*ego; beschriftung | Text; knoten | []Graphknoten; kanten | []Graphkante; ansicht | *KnotenAnsicht; gewählt | *G32;
+                           stil | GraphStil = {}) -> ListenErgebnis
+    {
+        id | Kennung = ego/Kennung(beschriftung).
+        t | *Farbtafel = ego/Maße().
+        erg | ListenErgebnis = {}.
+        vorher | G32 = *gewählt.
+        n | N64 = knoten/länge.
+        wenn *gewählt >= G32(n) { *gewählt = -1. }
+        z; neu |= ZustandNeu(ego; GraphZustand; ego/KennungAus(id; »graph«); /Etwas(GraphZustandFreigeben)).
+        wenn neu { z/plan = Graphplan/Neu(ego/Wirt()). }
+
+        ## 1. legen, wenn sich etwas geändert hat
+        h | N64 = KENNUNG_SAAT.
+        für i | 0..n
+        {
+            h = KennungVonText(knoten[i]/name; h).
+            h = KennungVonText(knoten[i]/detail; h).
+            h = KennungNr(h; N64(knoten[i]/farbe)).
+        }
+        für i | 0..kanten/länge { h = KennungNr(KennungNr(h; kanten[i]/von); kanten[i]/nach). }
+        wenn stil/von_oben { h = KennungNr(h; 1). }
+        wenn ¬z/gelegt ∨ z/abdruck != h
+        {
+            maße | []Vek2 = BildFeld(ego; Vek2; n).
+            für i | 0..n
+            {
+                b | D32 = Max(TextBreite(ego; knoten[i]/name; /Fließtext; t/text_sm); TextBreite(ego; knoten[i]/detail; /Fließtext; t/text_xs)) + 24,0.
+                wenn knoten[i]/farbe != /Standard { b += 14,0. }
+                hoch | D32 = 32,0.
+                wenn knoten[i]/detail/länge > 0 { hoch = 44,0. }
+                maße[i] = { /x = Boden(b) + 1,0; /y = hoch }.
+            }
+            z/plan/Legen(maße; kanten; stil/von_oben; &ego/arena).
+            ## ein anderer Graph wird neu eingepasst
+            wenn z/gelegt { ansicht/reinblende = 0,0. }
+            z/gelegt = wahr.
+            z/abdruck = h.
+        }
+
+        maler | *GraphMaler = Bilddaten(ego; GraphMaler; {
+            /ui = ego; /plan = &z/plan; /knoten = KopiereFeld(ego; knoten); /kanten = KopiereFeld(ego; kanten); /schwebt = -1; /von_oben = stil/von_oben
+        }).
+        für i | 0..n
+        {
+            maler/knoten[i]/name = ego/KopiereText(knoten[i]/name).
+            maler/knoten[i]/detail = ego/KopiereText(knoten[i]/detail).
+        }
+
+        ## 2. Tasten zuerst, damit die Leinwand die Pfeile nicht zum Schieben nimmt
+        wenn ego/HatFokus(id) ∧ n > 0 ∧ ¬ego/eingabe/umschalt
+        {
+            richtungen | [4]Taste = { Taste/Links; Taste/Rechts; Taste/Hoch; Taste/Runter }.
+            für k | 0..4
+            {
+                wenn ¬ego/NimmTaste(richtungen[k]) { weiter. }
+                ziel | G32 = GraphNachbar(maler; *gewählt; k).
+                wenn ziel < 0 { weiter. }
+                *gewählt = ziel.
+                ## der Knoten soll zu sehen sein
+                weiche ego/Vorbild(id)
+                {
+                    /Etwas(r) =>
+                    {
+                        f | Rechteck = maler/Fläche(&z/plan/plätze[N64(ziel)]).
+                        reinblende | D32 = ansicht/reinblende.
+                        links | D32 = ansicht/x + f/x * reinblende.
+                        oben | D32 = ansicht/y + f/y * reinblende.
+                        wenn links < 8,0 { ansicht/x = ansicht/x + 8,0 - links. }
+                        wenn oben < 8,0 { ansicht/y = ansicht/y + 8,0 - oben. }
+                        wenn links + f/breite * reinblende > r/breite - 8,0 { ansicht/x = ansicht/x - (links + f/breite * reinblende - r/breite + 8,0). }
+                        wenn oben + f/höhe * reinblende > r/höhe - 8,0 { ansicht/y = ansicht/y - (oben + f/höhe * reinblende - r/höhe + 8,0). }
+                    }
+                    /Nichts => {}
+                }
+            }
+            wenn *gewählt >= 0 ∧ ego/NimmTaste(/Eingabe) { erg/geöffnet = *gewählt. }
+            wenn *gewählt >= 0 ∧ ego/NimmTaste(/Escape) { *gewählt = -1. }
+        }
+
+        höhe | D32 = stil/höhe.
+        wenn höhe <= 0,0 { höhe = 320,0. }
+        e | LeinwandErgebnis = ego/Leinwand(beschriftung; ansicht; maler; {
+            /breite = stil/breite; /höhe = /Punkt(höhe); /inhalt = z/plan/grenzen; /links_schiebt = wahr; /schlicht = stil/schlicht; /kleinster = 0,15; /größter = 3,0
+        }).
+        wenn e/schwebt
+        {
+            für i | 0..n
+            {
+                f | Rechteck = maler/Fläche(&z/plan/plätze[i]).
+                wenn f/Enthält(e/x; e/y) { erg/schwebt = G32(i). }
+            }
+        }
+        wenn e/geklickt { *gewählt = erg/schwebt. erg/geklickt = erg/schwebt. }
+        wenn e/doppelt { erg/geöffnet = erg/schwebt. }
+        wenn erg/schwebt >= 0 { ego/SetzeZeiger(/Hand). }
+        maler/schwebt = erg/schwebt.
+        maler/gewählt = *gewählt.
+        erg/gewählt_neu = *gewählt != vorher.
+        ergo erg.
+    }
+}
+
+##* Der nächste Knoten von `ab` nach links (0), rechts (1), oben (2) oder unten (3), oder -1; ohne Wahl der erste
+GraphNachbar || (m | *GraphMaler; ab | G32; richtung | G32) -> G32
+{
+    wenn ab < 0 { ergo 0. }
+    f | Rechteck = m/Fläche(&m/plan/plätze[N64(ab)]).
+    mx | D32 = f/x + f/breite * 0,5.
+    my | D32 = f/y + f/höhe * 0,5.
+    bester | G32 = -1.
+    beste | D32 = 0,0.
+    für i | 0..m/knoten/länge
+    {
+        wenn G32(i) == ab { weiter. }
+        g | Rechteck = m/Fläche(&m/plan/plätze[i]).
+        dx | D32 = g/x + g/breite * 0,5 - mx.
+        dy | D32 = g/y + g/höhe * 0,5 - my.
+        längs | D32 = dx.
+        quer | D32 = Abs(dy).
+        weiche richtung
+        {
+            0 => { längs = 0,0 - dx. }
+            1 => {}
+            2 => { längs = 0,0 - dy. quer = Abs(dx). }
+            sonst => { längs = dy. quer = Abs(dx). }
+        }
+        wenn längs <= 1,0 { weiter. }
+        kosten | D32 = längs + quer * 2,0.
+        wenn bester < 0 ∨ kosten < beste { bester = G32(i). beste = kosten. }
+    }
+    ergo bester.
+}
+
+## ---------------------------------------------------------------------------
+## 5. Bauablauf
+## ---------------------------------------------------------------------------
+
+##* Ein Auftrag in einem Bauablauf
+Bauauftrag || schablone
+{
+    name | Text.
+    ##* Stelle in den Stufen
+    stufe | N64.
+    stand | Laufstand.
+    ##* Sekunden; negativ: noch nicht gelaufen
+    dauer | D32 = -1,0.
+    ##* Ein Fehler lässt die Stufe trotzdem bestehen
+    darf_scheitern | Bool.
+}
+
+BauablaufStil || schablone
+{
+    ##* Standard: füllt die Breite
+    breite | Maß.
+    ##* Der gewählte Auftrag oder -1
+    gewählt | G32 = -1.
+}
+
+BauablaufErgebnis || schablone
+{
+    ##* Der Auftrag unter dem Zeiger oder -1
+    schwebt | G32 = -1.
+    ##* Angeklickt (oder mit Eingabe- oder Leertaste gewählt) oder -1
+    geklickt | G32 = -1.
+}
+
+##* Der Stand einer Stufe aus ihren Aufträgen; `fertig` zählt die abgeschlossenen
+Stufenstand || (aufträge | []Bauauftrag; stufe | N64) -> (stand | Laufstand = /Wartet; fertig | N64 = 0; anzahl | N64 = 0)
+{
+    zahlen | [6]N64 = {}.
+    fertig | N64 = 0.
+    anzahl | N64 = 0.
+    für i | 0..aufträge/länge
+    {
+        a | *Bauauftrag = &aufträge[i].
+        wenn a/stufe != stufe { weiter. }
+        stand | Laufstand = a/stand.
+        wenn stand != /Wartet ∧ stand != /Läuft { fertig += 1. }
+        wenn stand == /Fehlgeschlagen ∧ a/darf_scheitern { stand = /Bestanden. }
+        zahlen[N64(stand)] = zahlen[N64(stand)] + 1.
+        anzahl += 1.
+    }
+    wenn anzahl == 0 { ergo /Wartet; 0; 0. }
+    ergo Gesamtstand(zahlen); fertig; anzahl.
+}
+
+impl Wieland
+{
+    ##* Ein Bauablauf: Stufen von links nach rechts, jede eine Spalte aus Aufträgen mit Stand und Dauer; der Kopf einer Stufe
+    ##* fasst ihre Aufträge zusammen. Ein Klick auf einen Auftrag meldet ihn (etwa um sein Protokoll zu öffnen). Unter 560
+    ##* Punkten Breite stehen die Stufen untereinander.
+    Bauablauf || (*ego; beschriftung | Text; stufen | []Text; aufträge | []Bauauftrag; stil | BauablaufStil = {}) -> BauablaufErgebnis
+    {
+        id | Kennung = ego/Kennung(beschriftung).
+        t | *Farbtafel = ego/Maße().
+        erg | BauablaufErgebnis = {}.
+        eng | Bool = unwahr.
+        weiche ego/Vorbild(id)
+        {
+            /Etwas(r) => { eng = r/breite < 560,0. }
+            /Nichts => {}
+        }
+        breite | Maß = stil/breite.
+        wenn MaßArt(breite) == 0 { breite = /Füllen. }
+        art | Behälterart = /Zeile.
+        quer | Querlage = /Anfang.
+        wenn eng { art = /Spalte. quer = /Dehnen. }
+        mit ego/Kasten({ /art = art; /quer = quer; /breite = breite; /abstand = 6,0; /kennung = id })
+        {
+            für s | 0..stufen/länge
+            {
+                wenn s > 0 ∧ ¬eng
+                {
+                    mit ego/Zeile({ /höhe = /Punkt(44,0); /quer = /Mitte }) { ego/Symbolblatt(/WinkelRechts; 14,0; ego/Farbe(/TextGedämpft)). }
+                }
+                stand; fertig; anzahl |= Stufenstand(aufträge; s).
+                mit ego/Spalte({
+                    /breite = /Füllen; /innenabstand = 6,0; /abstand = 2,0;
+                    /dekor = { /füllung = ego/Farbe(/Fläche); /rand_farbe = ego/Farbe(/Rahmen); /rand_breite = 1,0; /radius = t/radius_feld }
+                })
+                {
+                    mit ego/Zeile({ /breite = /Füllen; /höhe = /Punkt(32,0); /quer = /Mitte; /abstand = 8,0; /innen = { /anfang = 8,0; /ende = 8,0 } })
+                    {
+                        ego/Standzeichen(stand).
+                        ego/Textblatt(stufen[s]; { /rolle = /Mittel; /größe = t/text_körper; /ellipsis = wahr }; ego/Farbe(/Vordergrund); { /breite = /Füllen }).
+                        ego/Textblatt(TextFormat(ego; »{}/{}«; fertig; anzahl); { /größe = t/text_xs }; ego/Farbe(/TextGedämpft)).
+                    }
+                    für k | 0..aufträge/länge
+                    {
+                        wenn aufträge[k]/stufe != s { weiter. }
+                        ego/BauauftragZeile(KennungNr(id; k); &aufträge[k]; k; stil/gewählt == G32(k); &erg).
+                    }
+                }
+            }
+        }
+        ergo erg.
+    }
+
+    BauauftragZeile || (*ego; id | Kennung; a | *Bauauftrag; nr | N64; gewählt | Bool; erg | *BauablaufErgebnis)
+    {
+        t | *Farbtafel = ego/Maße().
+        i | Interaktion = ego/Bediene(id; wahr).
+        wenn i/geklickt { erg/geklickt = G32(nr). }
+        wenn i/schwebt { erg/schwebt = G32(nr). }
+        rand | Farbe = {}.
+        wenn i/fokus_sichtbar { rand = ego/Farbe(/Fokusring). }
+        mit ego/Zeile({
+            /kennung = id; /interaktiv = wahr; /fokussierbar = wahr; /breite = /Füllen; /höhe = /Punkt(30,0); /quer = /Mitte; /abstand = 8,0;
+            /innen = { /anfang = 8,0; /ende = 8,0 };
+            /dekor = { /füllung = Zeilenfüllung(ego; id; i/schwebt; gewählt); /radius = t/radius_steuerung; /rand_farbe = rand; /rand_breite = 2,0 }
+        })
+        {
+            wenn a/stand == /Fehlgeschlagen ∧ a/darf_scheitern { ego/Symbolblatt(/KreisWarnung; 15,0; ego/Farbe(/Warnung)). }
+            sonst { ego/Standzeichen(a/stand). }
+            farbe | FarbToken = /Vordergrund.
+            wenn a/stand == /Wartet ∨ a/stand == /Übersprungen ∨ a/stand == /Abgebrochen { farbe = /TextGedämpft. }
+            ego/Textblatt(a/name; { /größe = t/text_sm; /ellipsis = wahr }; ego/Farbe(farbe); { /breite = /Füllen }).
+            wenn a/dauer >= 0,0 { ego/Textblatt(DauerText(ego; D64(a/dauer)); { /größe = t/text_xs }; ego/Farbe(/TextGedämpft)). }
+        }
+    }
+}

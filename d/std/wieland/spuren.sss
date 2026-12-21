@@ -1,0 +1,1545 @@
+## Standardmodul: Wieland — Laufzeit untersuchen (k/wieland.md 14, Ausbaustufe 8)
+##
+## Einbinden mit:  #lade "std/wieland/spuren.sss"   (kommt auch mit "std/wieland.sss")
+##
+## `Flammendiagramm` (Aufrufe eines Fadens, Tiefe nach unten), `Spurenansicht` (Aufzeichnung mehrerer Fäden, Prozesse oder
+## Dienste auf einer Zeitachse, mit Marken und Verbindungen) und `Netzwasserfall` (Anfragen einer Seite mit ihren Phasen).
+##
+## Flammendiagramm und Spurenansicht teilen Zeitachse, Bedienung und Zeichnen. Die Messspannen gehören dem Programm und
+## müssen geordnet sein (`MessspannenOrdnen`, einmal nach der Aufzeichnung); gesucht wird je Zeile binär, darum kostet eine
+## Aufzeichnung mit 100 000 Spannen so viel wie der sichtbare Teil.
+##
+##     sicht | Spursicht = {}.                    ## genullt: zeigt alles
+##     gewählt | G32 = -1.
+##     MessspannenOrdnen(spannen).
+##     ui/Flammendiagramm(»profil«; spannen; &sicht; &gewählt).
+
+#lade "schaubilder.sss"
+#lade "dateien.sss"
+Algorithmen || #import "std/sammlung/algorithmen.sss".
+
+## ---------------------------------------------------------------------------
+## 1. Zeiten als Text
+## ---------------------------------------------------------------------------
+
+##* Eine Dauer in Sekunden für Menschen, mit drei gültigen Ziffern: »850 ns«, »1,25 ms«, »4,2 s«, »2 min 5 s«, »1 h 30 min«
+DauerText || (ui | *Wieland; sekunden | D64) -> Text
+{
+    b | D64 = Abs(sekunden).
+    wenn b >= 59,995
+    {
+        s | N64 = N64(Runde(b)).
+        wenn s >= 3600 { ergo TextFormat(ui; »{} h {} min«; s : 3600; s % 3600 : 60). }
+        ergo TextFormat(ui; »{} min {} s«; s : 60; s % 60).
+    }
+    v | D64 = b.
+    einheit | Text = »s«.
+    wenn b < 0,000001 { v = b * 1000000000,0. einheit = »ns«. }
+    sonst wenn b < 0,001 { v = b * 1000000,0. einheit = »µs«. }
+    sonst wenn b < 1,0 { v = b * 1000,0. einheit = »ms«. }
+    n | N32 = 0.
+    wenn v < 10,0 { n = 2. } sonst wenn v < 100,0 { n = 1. }
+    wenn b == 0,0 { ergo »0 s«. }
+    ergo TextFormat(ui; »{} {}«; GruppenText(ui; v; Nachkommastellen(Gerundet(v; n); n)); einheit).
+}
+
+##* Der kleinste glatte Zeitschritt, der mindestens `grob` Sekunden lang ist: 1, 2 oder 5 mal eine Zehnerpotenz, über
+##* 20 Sekunden Schritte einer Uhr (30 s, 1 min, 5 min … 1 Tag)
+Zeitschritt || (grob | D64) -> D64
+{
+    wenn ¬(grob > 0,0) { ergo 1,0. }
+    wenn grob > 20,0
+    {
+        uhr | [13]D64 = { 30; 60; 120; 300; 600; 900; 1800; 3600; 7200; 10800; 21600; 43200; 86400 }.
+        für i | 0..13 { wenn grob <= uhr[i] { ergo uhr[i]. } }
+        ergo Zeitschritt(grob : 86400,0 : 1000000,0) * 86400,0 * 1000000,0.
+    }
+    p | D64 = Größenordnung(grob).
+    norm | D64 = grob : p.
+    wenn norm <= 1,0001 { ergo p. }
+    wenn norm <= 2,0001 { ergo 2,0 * p. }
+    wenn norm <= 5,0001 { ergo 5,0 * p. }
+    ergo 10,0 * p.
+}
+
+##* Die Beschriftung des Strichs bei `t` auf einem Lineal mit dem Abstand `schritt`: alle Striche in derselben Einheit und
+##* mit so vielen Stellen, wie der Schritt braucht
+ZeitstrichText || (ui | *Wieland; t | D64; schritt | D64) -> Text
+{
+    wenn schritt >= 1,0
+    {
+        wenn Abs(t) < 0,5 { ergo »0 s«. }
+        s | N64 = N64(Runde(Abs(t))).
+        wenn s < 60 { ergo TextFormat(ui; »{} s«; s). }
+        wenn s >= 3600
+        {
+            wenn s % 3600 < 60 { ergo TextFormat(ui; »{} h«; s : 3600). }
+            ergo TextFormat(ui; »{} h {} min«; s : 3600; s % 3600 : 60).
+        }
+        wenn s % 60 == 0 { ergo TextFormat(ui; »{} min«; s : 60). }
+        ergo TextFormat(ui; »{} min {} s«; s : 60; s % 60).
+    }
+    faktor | D64 = 1,0.
+    einheit | Text = »s«.
+    wenn schritt < 0,0000009999 { faktor = 1000000000,0. einheit = »ns«. }
+    sonst wenn schritt < 0,0009999 { faktor = 1000000,0. einheit = »µs«. }
+    sonst wenn schritt < 0,09999 { faktor = 1000,0. einheit = »ms«. }
+    stellen | N32 = 0.
+    wenn Abs(t) > schritt * 0,5 { stellen = Nachkommastellen(schritt * faktor; 3). }
+    ergo TextFormat(ui; »{} {}«; GruppenText(ui; t * faktor; stellen); einheit).
+}
+
+##* Nimmt ein getipptes Zeichen, damit es nur eine Komponente bekommt: für `+` und `-`, die je nach Tastatur auf
+##* verschiedenen Tasten liegen
+NimmZeichen || (ui | *Wieland; zeichen | Zeichen) -> Bool
+{
+    für i | 0..ui/eingabe/zeichen/länge
+    {
+        wenn ui/eingabe/zeichen[i] == zeichen { ui/eingabe/zeichen[i] = 0. ergo wahr. }
+    }
+    ergo unwahr.
+}
+
+##* `+` oder `-`, vom Ziffernblock oder getippt: 1, -1 oder 0
+NimmReinblendtaste || (ui | *Wieland) -> G32
+{
+    wenn ui/NimmTaste(/NumPlus) ∨ NimmZeichen(ui; 43) { NimmZeichen(ui; 43). ergo 1. }
+    wenn ui/NimmTaste(/NumMinus) ∨ NimmZeichen(ui; 45) { NimmZeichen(ui; 45). ergo -1. }
+    ergo 0.
+}
+
+## ---------------------------------------------------------------------------
+## 2. Daten
+## ---------------------------------------------------------------------------
+
+##* Eine Messspanne: etwas, das von `von` bis `bis` lief
+Messspanne || schablone
+{
+    name | Text.
+    ##* Sekunden, bei beliebigem Nullpunkt; `bis` liegt nicht vor `von`
+    von, bis | D64.
+    ##* Zeile innerhalb der Spur, 0 ist oben. Ein Aufruf liegt ganz in dem, der ihn auslöste.
+    tiefe | N32.
+    ##* Nur in der Spurenansicht: Nummer der Spur
+    spur | N32.
+    ##* `/Standard`: eine Reihenfarbe, die am Namen hängt
+    farbe | Farbton.
+}
+
+impl StdKern/Gleich für Messspanne
+{
+    IstGleich || (*ego; andere | *Messspanne) -> Bool
+    {
+        ergo ego/spur == andere/spur ∧ ego/tiefe == andere/tiefe ∧ ego/von == andere/von ∧ ego/bis == andere/bis.
+    }
+}
+
+impl StdKern/Ordnung für Messspanne
+{
+    Vergleiche || (*ego; andere | *Messspanne) -> G32
+    {
+        wenn ego/spur != andere/spur { wenn ego/spur < andere/spur { ergo -1. } ergo 1. }
+        wenn ego/tiefe != andere/tiefe { wenn ego/tiefe < andere/tiefe { ergo -1. } ergo 1. }
+        wenn ego/von != andere/von { wenn ego/von < andere/von { ergo -1. } ergo 1. }
+        ## bei gleichem Anfang die längere zuerst
+        wenn ego/bis != andere/bis { wenn ego/bis > andere/bis { ergo -1. } ergo 1. }
+        ergo 0.
+    }
+}
+
+##* Bringt die Spannen in die Reihenfolge, die `Flammendiagramm` und `Spurenansicht` brauchen: nach Spur, Tiefe und Anfang
+MessspannenOrdnen || (spannen | []Messspanne)
+{
+    Algorithmen/Sortieren(spannen).
+}
+
+##* Eine Spur: ein Faden, Prozess oder Dienst
+Messspur || schablone
+{
+    name | Text.
+    ##* Zeigt nur die oberste Zeile; ein Klick auf den Namen schaltet um
+    eingeklappt | Bool.
+}
+
+##* Ein Augenblick, als Linie durch alle Spuren (Einzelbild, Speicherbereinigung, Auslieferung)
+Spurmarke || schablone
+{
+    name | Text.
+    zeit | D64.
+    farbe | Farbton.
+}
+
+##* Eine Abhängigkeit vom Ende der Spanne `von` zum Anfang der Spanne `nach` (Stellen in den Spannen)
+Spurverbindung || schablone
+{
+    von, nach | N64.
+    farbe | Farbton.
+    ##* Eine schwächere oder vermutete Abhängigkeit
+    gestrichelt | Bool.
+}
+
+##* Der sichtbare Ausschnitt; das Programm hält ihn, die Komponente verschiebt ihn und blendet ihn rein
+Spursicht || schablone
+{
+    ##* Sichtbare Zeit; `bis` nicht nach `von`: alles
+    von, bis | D64.
+    ##* So viele Punkte ist nach unten geblättert
+    y | D32.
+    ##* Die gemessene Strecke (Umschalt und Ziehen); `mess_bis` nicht nach `mess_von`: keine
+    mess_von, mess_bis | D64.
+}
+
+##* Beschreibung von Flammendiagramm und Spurenansicht
+SpurenStil || schablone
+{
+    ##* Standard: füllt die Breite
+    breite | Maß.
+    ##* Höhe in Punkten (0: passend zum Inhalt, höchstens 360)
+    höhe | D32.
+    ##* Höhe einer Zeile in Punkten (0: 20)
+    zeilenhöhe | D32.
+    ##* Die tiefste Reinblende in Sekunden (0: 10 ns)
+    kleinste_spanne | D64.
+    marken | []Spurmarke.
+    verbindungen | []Spurverbindung.
+}
+
+##* Was in diesem Einzelbild geschah
+SpurenErgebnis || schablone
+{
+    ##* Die Spanne unter dem Zeiger oder -1
+    schwebt | G32 = -1.
+    ##* Die Verbindung unter dem Zeiger (wenn dort keine Spanne ist) oder -1
+    verbindung | G32 = -1.
+    ##* `gewählt` hat sich geändert
+    gewählt_neu | Bool.
+    ##* Der Ausschnitt oder die gemessene Strecke hat sich geändert
+    sicht_neu | Bool.
+}
+
+## ---------------------------------------------------------------------------
+## 3. Suchen in geordneten Spannen
+## ---------------------------------------------------------------------------
+
+##* Die erste Spanne, die nicht vor (`spur`; `tiefe`) kommt
+MesszeileAb || (s | []Messspanne; spur | N32; tiefe | N32) -> N64
+{
+    lo | N64 = 0.
+    hi | N64 = s/länge.
+    solange lo < hi
+    {
+        m | N64 = (lo + hi) : 2.
+        wenn s[m]/spur < spur ∨ (s[m]/spur == spur ∧ s[m]/tiefe < tiefe) { lo = m + 1. } sonst { hi = m. }
+    }
+    ergo lo.
+}
+
+##* Die erste Spanne in `ab` bis vor `ende` (eine Zeile), die nach `t` endet
+MesszeileNach || (s | []Messspanne; ab | N64; ende | N64; t | D64) -> N64
+{
+    lo | N64 = ab.
+    hi | N64 = ende.
+    solange lo < hi
+    {
+        m | N64 = (lo + hi) : 2.
+        wenn s[m]/bis <= t { lo = m + 1. } sonst { hi = m. }
+    }
+    ergo lo.
+}
+
+##* Die Spanne, in der `nr` liegt, eine Zeile darüber, oder -1
+MessspanneEltern || (s | []Messspanne; nr | N64) -> G32
+{
+    k | Messspanne = s[nr].
+    wenn k/tiefe == 0 { ergo -1. }
+    ab | N64 = MesszeileAb(s; k/spur; k/tiefe - 1).
+    ende | N64 = MesszeileAb(s; k/spur; k/tiefe).
+    ## die letzte, die nicht nach `k` anfängt
+    lo | N64 = ab.
+    hi | N64 = ende.
+    solange lo < hi
+    {
+        m | N64 = (lo + hi) : 2.
+        wenn s[m]/von <= k/von { lo = m + 1. } sonst { hi = m. }
+    }
+    wenn lo == ab ∨ s[lo - 1]/bis < k/bis { ergo -1. }
+    ergo G32(lo - 1).
+}
+
+##* Die erste Spanne eine Zeile tiefer, die in `nr` liegt, oder -1
+MessspanneKind || (s | []Messspanne; nr | N64) -> G32
+{
+    e | Messspanne = s[nr].
+    ab | N64 = MesszeileAb(s; e/spur; e/tiefe + 1).
+    ende | N64 = MesszeileAb(s; e/spur; e/tiefe + 2).
+    k | N64 = MesszeileNach(s; ab; ende; e/von).
+    solange k < ende ∧ s[k]/von < e/von { k += 1. }
+    wenn k < ende ∧ s[k]/bis <= e/bis { ergo G32(k). }
+    ergo -1.
+}
+
+## ---------------------------------------------------------------------------
+## 4. Bild
+## ---------------------------------------------------------------------------
+
+SPUREN_LINEAL || 24,0.
+SPUREN_MARKEN || 18,0.
+SPUREN_NAMEN  || 132,0.
+SPUREN_RAND   || 8,0.
+SPUREN_OBEN   || 4,0.
+
+##* Wo eine Spur im Inhalt liegt
+Spurlage || schablone
+{
+    oben, höhe | D32.
+    ##* Alle Zeilen, auch wenn sie eingeklappt ist
+    zeilen | N32.
+}
+
+##* Eine Zeile einer Spur und ihre Spannen `ab` bis vor `ende`
+Messzeile || schablone
+{
+    spur, tiefe | N32.
+    ab, ende | N64.
+}
+
+##* Was gezeichnet wird: eine Spanne oder ein Lauf von Spannen, die zusammen schmaler als ein Punkt sind (`stelle` -1)
+Messblock || schablone
+{
+    von, bis | D64.
+    y | D32.
+    stelle | G32.
+    name | Text.
+    farbe | Farbe.
+}
+
+Spurbogen || schablone
+{
+    von, nach | D64.
+    y0, y1 | D32.
+    farbe | Farbe.
+    gestrichelt, stark | Bool.
+}
+
+SpurenBild || schablone
+{
+    ui | *Wieland.
+    spuren | []Messspur.
+    lagen | []Spurlage.
+    blöcke | []Messblock.
+    marken | []Spurmarke.
+    bögen | []Spurbogen.
+    sicht | Spursicht.
+    ##* Der Nullpunkt des Lineals: der Anfang der frühesten Spanne
+    ursprung | D64.
+    zeile, inhalt_h, namen_b, marken_h | D32.
+    schwebt, gewählt | G32.
+    fokus, leer | Bool.
+}
+
+impl SpurenBild
+{
+    ##* Die Fläche der Zeitachse; darüber stehen Lineal und Marken, links die Namen
+    Plot || (*ego; r | *Rechteck) -> Rechteck
+    {
+        oben | D32 = SPUREN_LINEAL + ego/marken_h + 1,0.
+        ergo {
+            /x = r/x + ego/namen_b + SPUREN_RAND; /y = r/y + oben; /breite = Max(r/breite - ego/namen_b - SPUREN_RAND * 2,0; 1,0);
+            /höhe = Max(r/höhe - oben; 1,0)
+        }.
+    }
+
+    ##* Wo die Zeit `t` steht; weit draußen begrenzt, damit die Rechnung in D32 genau bleibt
+    X || (*ego; p | *Rechteck; t | D64) -> D32
+    {
+        anteil | D64 = (t - ego/sicht/von) : (ego/sicht/bis - ego/sicht/von).
+        ergo p/x + D32(Begrenze(anteil; -4,0; 5,0)) * p/breite.
+    }
+
+    Zeit || (*ego; p | *Rechteck; x | D32) -> D64
+    {
+        ergo ego/sicht/von + D64((x - p/x) : p/breite) * (ego/sicht/bis - ego/sicht/von).
+    }
+
+    ##* Oberkante der Zeile `tiefe` der Spur `spur` im Inhalt; eine eingeklappte Spur hat nur eine
+    ZeileY || (*ego; spur | N32; tiefe | N32) -> D32
+    {
+        wenn N64(spur) >= ego/lagen/länge { ergo 0,0. }
+        t | N32 = tiefe.
+        wenn ego/spuren[N64(spur)]/eingeklappt { t = 0. }
+        ergo ego/lagen[N64(spur)]/oben + SPUREN_OBEN + D32(t) * ego/zeile.
+    }
+
+    ##* 17 Punkte auf der Kurve eines Bogens
+    BogenPunkte || (*ego; p | *Rechteck; b | *Spurbogen) -> [17]Vek2
+    {
+        erg | [17]Vek2 = {}.
+        x0 | D32 = ego/X(p; b/von).
+        x1 | D32 = ego/X(p; b/nach).
+        y0 | D32 = p/y - ego/sicht/y + b/y0 + ego/zeile * 0,5.
+        y1 | D32 = p/y - ego/sicht/y + b/y1 + ego/zeile * 0,5.
+        zug | D32 = Begrenze(Abs(x1 - x0) * 0,5; 16,0; 90,0).
+        für i | 0..17
+        {
+            t | D32 = D32(i) : 16,0.
+            u | D32 = 1,0 - t.
+            erg[i] = {
+                /x = u * u * u * x0 + 3,0 * u * u * t * (x0 + zug) + 3,0 * u * t * t * (x1 - zug) + t * t * t * x1;
+                /y = u * u * (u + 3,0 * t) * y0 + t * t * (t + 3,0 * u) * y1
+            }.
+        }
+        ergo erg.
+    }
+
+    ##* Schritt der Striche: mindestens 80 Punkte auseinander
+    Schritt || (*ego; p | *Rechteck) -> D64
+    {
+        ergo Zeitschritt((ego/sicht/bis - ego/sicht/von) * 80,0 : D64(p/breite)).
+    }
+}
+
+##* Zeichnet ein Lineal in `r`: Striche bei Vielfachen von `schritt` ab `ursprung`, beschriftet, dazu Linien durch `gitter`
+MaleZeitlineal || (ui | *Wieland; z | *Zeichner; r | Rechteck; gitter | Rechteck; von | D64; bis | D64; ursprung | D64; schritt | D64)
+{
+    wenn ¬(bis > von) ∨ ¬(schritt > 0,0) { ergo. }
+    fs | D32 = ui/Maße()/text_xs.
+    leise | Farbe = ui/Farbe(/RahmenLeise).
+    n | D64 = Decke((von - ursprung) : schritt - 0,000001).
+    für 0..200
+    {
+        t | D64 = ursprung + n * schritt.
+        wenn t > bis + schritt * 0,000001 { raus. }
+        x | D32 = gitter/x + D32((t - von) : (bis - von)) * gitter/breite.
+        HaarSenkrecht(z; x; r/Unten() - 5,0; 5,0; ui/Farbe(/RahmenStark)).
+        HaarSenkrecht(z; x; gitter/y; gitter/höhe; leise).
+        ## die Beschriftung steht rechts vom Strich und bleibt weg, wo sie nicht hineinpasst
+        text | Text = ZeitstrichText(ui; n * schritt; schritt).
+        wenn x + 4,0 + TextBreite(ui; text; /Fließtext; fs) <= r/Rechts()
+        {
+            SchreibeAn(ui; z; text; x + 4,0; r/y + r/höhe * 0,5 - 1,0; /Anfang; /Fließtext; fs; ui/Farbe(/TextGedämpft)).
+        }
+        n += 1,0.
+    }
+}
+
+##* Eine Pfeilspitze bei (`x`; `y`), die nach (`dx`; `dy`) zeigt
+MalePfeilspitze || (z | *Zeichner; x | D32; y | D32; dx | D32; dy | D32; größe | D32; farbe | Farbe)
+{
+    l | D32 = Wurzel(dx * dx + dy * dy).
+    wenn l < 0,001 { ergo. }
+    ux | D32 = dx : l.
+    uy | D32 = dy : l.
+    bx | D32 = x - ux * größe.
+    by | D32 = y - uy * größe.
+    h | D32 = größe * 0,55.
+    spitze | Vek2 = { /x = x; /y = y }.
+    ecken | [4]Vek2 = { spitze; { /x = bx - uy * h; /y = by + ux * h }; { /x = bx + uy * h; /y = by - ux * h }; spitze }.
+    farben | [4]Farbe = { farbe; farbe; farbe; farbe }.
+    z/FreiesViereck(ecken; farben).
+}
+
+impl Maler für SpurenBild
+{
+    Male || (*ego; z | *Zeichner; r | Rechteck)
+    {
+        ui | *Wieland = ego/ui.
+        t | *Farbtafel = ui/Maße().
+        fs | D32 = t/text_xs.
+        p | Rechteck = ego/Plot(&r).
+        kopf_h | D32 = SPUREN_LINEAL + ego/marken_h.
+        rahmen | Farbe = ui/Farbe(/RahmenLeise).
+        mit z/Beschneide(r)
+        {
+            wenn ego/leer
+            {
+                SchreibeAn(ui; z; »Keine Aufzeichnung«; r/x + r/breite * 0,5; r/y + r/höhe * 0,5; /Mitte; /Fließtext; t/text_sm; ui/Farbe(/TextGedämpft)).
+                ergo.
+            }
+            achse | Rechteck = { /x = p/x; /y = p/y; /breite = p/breite; /höhe = r/Unten() - p/y }.
+            MaleZeitlineal(ui; z; { /x = p/x; /y = r/y; /breite = p/breite + SPUREN_RAND; /höhe = SPUREN_LINEAL }; achse; ego/sicht/von; ego/sicht/bis;
+                           ego/ursprung; ego/Schritt(&p)).
+            HaarWaagerecht(z; r/x; r/y + kopf_h; r/breite; ui/Farbe(/Rahmen)).
+
+            inhalt | Rechteck = { /x = r/x; /y = p/y; /breite = r/breite; /höhe = r/Unten() - p/y }.
+            mit z/Beschneide(inhalt)
+            {
+                ego/MaleSpuren(z; &r; &p).
+                zeit | Rechteck = { /x = r/x + ego/namen_b; /y = p/y; /breite = r/breite - ego/namen_b; /höhe = inhalt/höhe }.
+                mit z/Beschneide(zeit)
+                {
+                    ego/MaleBlöcke(z; &p).
+                    ego/MaleBögen(z; &p).
+                    wenn ego/sicht/mess_bis > ego/sicht/mess_von { ego/MaleStrecke(z; &p; &zeit). }
+                }
+            }
+            ## Marken: der Name im Streifen, die Linie durch alles
+            letztes | D32 = 0,0 - 100000,0.
+            für i | 0..ego/marken/länge
+            {
+                m | Spurmarke = ego/marken[i].
+                wenn m/zeit < ego/sicht/von ∨ m/zeit > ego/sicht/bis { weiter. }
+                x | D32 = ego/X(&p; m/zeit).
+                farbe | Farbe = ui/Farbe(FarbtonToken(m/farbe; /TextSekundär)).
+                HaarSenkrecht(z; x; r/y + SPUREN_LINEAL; r/höhe - SPUREN_LINEAL; MitAlpha(farbe; 0,7)).
+                z/Kreis(x; r/y + SPUREN_LINEAL + SPUREN_MARKEN * 0,5; 3,0; farbe).
+                b | D32 = TextBreite(ui; m/name; /Mittel; fs).
+                wenn x > letztes ∧ x + 7,0 + b < r/Rechts()
+                {
+                    SchreibeAn(ui; z; m/name; x + 7,0; r/y + SPUREN_LINEAL + SPUREN_MARKEN * 0,5; /Anfang; /Mittel; fs; Lesbar(farbe; ui/Farbe(/Fläche); 4,5)).
+                    letztes = x + 13,0 + b.
+                }
+            }
+            wenn ego/inhalt_h > inhalt/höhe + 0,5
+            {
+                daumen | D32 = Max(inhalt/höhe * inhalt/höhe : ego/inhalt_h; 20,0).
+                y | D32 = inhalt/y + (inhalt/höhe - daumen) * ego/sicht/y : (ego/inhalt_h - inhalt/höhe).
+                z/RundRechteck({ /x = r/Rechts() - 6,0; /y = y; /breite = 4,0; /höhe = daumen }; 2,0; ui/Farbe(/RahmenStark)).
+            }
+        }
+        wenn ego/fokus { z/RundRechteck(r; t/radius_feld; {}; 2,0; ui/Farbe(/Fokusring)). }
+    }
+}
+
+impl SpurenBild
+{
+    ## Trennlinien und die Spalte mit den Namen
+    MaleSpuren || (*ego; z | *Zeichner; r | *Rechteck; p | *Rechteck)
+    {
+        wenn ego/namen_b <= 0,0 { ergo. }
+        ui | *Wieland = ego/ui.
+        t | *Farbtafel = ui/Maße().
+        z/RundRechteckEcken({ /x = r/x + 1,0; /y = p/y; /breite = ego/namen_b - 1,0; /höhe = r/Unten() - 1,0 - p/y }; 0,0; 0,0; 0,0;
+                            t/radius_feld - 1,0; ui/Farbe(/FlächeGedämpft)).
+        ts | Textstil = { /rolle = /Mittel; /größe = t/text_xs; /ellipsis = wahr }.
+        für k | 0..ego/lagen/länge
+        {
+            l | Spurlage = ego/lagen[k].
+            y | D32 = p/y + l/oben - ego/sicht/y.
+            wenn y + l/höhe < p/y ∨ y > r/Unten() { weiter. }
+            HaarWaagerecht(z; r/x; y + l/höhe; r/breite; ui/Farbe(/RahmenLeise)).
+            pfeil | SymbolArt = /WinkelUnten.
+            wenn ego/spuren[k]/eingeklappt { pfeil = /WinkelRechts. }
+            my | D32 = y + SPUREN_OBEN + ego/zeile * 0,5.
+            wenn l/zeilen > 1 { z/Symbol(ui/Schriften(); pfeil; r/x + 6,0; my - 6,0; 12,0; ui/Farbe(/TextGedämpft)). }
+            z/TextMittig(ui/Schriften(); ego/spuren[k]/name; { /x = r/x + 22,0; /y = my - 10,0; /breite = ego/namen_b - 28,0; /höhe = 20,0 }; &ts;
+                         ui/Farbe(/TextSekundär)).
+        }
+        HaarSenkrecht(z; r/x + ego/namen_b; p/y; r/Unten() - p/y; ui/Farbe(/Rahmen)).
+    }
+
+    MaleBlöcke || (*ego; z | *Zeichner; p | *Rechteck)
+    {
+        ui | *Wieland = ego/ui.
+        satz | *Schriftsatz = ui/Schriften().
+        ts | Textstil = { /größe = ui/Maße()/text_xs; /ellipsis = wahr }.
+        schrift | Farbe = ui/Farbe(/Vordergrund).
+        für i | 0..ego/blöcke/länge
+        {
+            b | *Messblock = &ego/blöcke[i].
+            x0 | D32 = ego/X(p; b/von).
+            x1 | D32 = ego/X(p; b/bis).
+            dran | Bool = b/stelle >= 0 ∧ b/stelle == ego/gewählt.
+            ## zwischen Nachbarn bleibt ein Punkt Luft, solange sie breit genug sind
+            breite | D32 = Max(x1 - x0; 1,0).
+            wenn breite > 3,0 { breite -= 1,0. }
+            wenn dran { breite = Max(breite; 3,0). }
+            f | Rechteck = { /x = x0; /y = p/y - ego/sicht/y + b/y; /breite = breite; /höhe = ego/zeile - 1,0 }.
+            radius | D32 = Min(breite * 0,5; 3,0).
+            farbe | Farbe = b/farbe.
+            wenn b/stelle >= 0 ∧ b/stelle == ego/schwebt { farbe = FarbeMischen(farbe; schrift; 0,14). }
+            wenn dran { z/RundRechteck(f; radius; farbe; 1,5; schrift). } sonst { z/RundRechteck(f; radius; farbe). }
+            ## der Name bleibt am linken Rand stehen, wenn die Spanne davor beginnt
+            links | D32 = Max(x0; p/x - SPUREN_RAND) + 5,0.
+            rechts | D32 = Min(x0 + breite; p/Rechts() + SPUREN_RAND) - 4,0.
+            wenn rechts - links >= 18,0 ∧ b/name/länge > 0
+            {
+                z/TextMittig(satz; b/name; { /x = links; /y = f/y; /breite = rechts - links; /höhe = f/höhe }; &ts; schrift).
+            }
+        }
+    }
+
+    MaleBögen || (*ego; z | *Zeichner; p | *Rechteck)
+    {
+        für i | 0..ego/bögen/länge
+        {
+            b | *Spurbogen = &ego/bögen[i].
+            punkte | [17]Vek2 = ego/BogenPunkte(p; b).
+            farbe | Farbe = b/farbe.
+            dicke | D32 = 1,25.
+            wenn b/stark { dicke = 2,0. } sonst { farbe = MitAlpha(farbe; 0,5). }
+            für k | 1..17
+            {
+                wenn b/gestrichelt ∧ k % 2 == 0 { weiter. }
+                z/Linie(punkte[k - 1]/x; punkte[k - 1]/y; punkte[k]/x; punkte[k]/y; dicke; farbe).
+            }
+            MalePfeilspitze(z; punkte[16]/x; punkte[16]/y; punkte[16]/x - punkte[15]/x; punkte[16]/y - punkte[15]/y; 7,0; farbe).
+        }
+    }
+
+    ## Die gemessene Strecke mit ihrer Dauer in der Mitte
+    MaleStrecke || (*ego; z | *Zeichner; p | *Rechteck; fläche | *Rechteck)
+    {
+        ui | *Wieland = ego/ui.
+        fs | D32 = ui/Maße()/text_sm.
+        x0 | D32 = ego/X(p; ego/sicht/mess_von).
+        x1 | D32 = ego/X(p; ego/sicht/mess_bis).
+        akzent | Farbe = ui/Farbe(/Akzent).
+        z/Voll({ /x = x0; /y = fläche/y; /breite = x1 - x0; /höhe = fläche/höhe }; MitAlpha(akzent; 0,12)).
+        HaarSenkrecht(z; x0; fläche/y; fläche/höhe; akzent).
+        HaarSenkrecht(z; x1; fläche/y; fläche/höhe; akzent).
+        text | Text = DauerText(ui; ego/sicht/mess_bis - ego/sicht/mess_von).
+        b | D32 = TextBreite(ui; text; /Mittel; fs) + 14,0.
+        mitte | D32 = Begrenze((Max(x0; fläche/x) + Min(x1; fläche/Rechts())) * 0,5; fläche/x + b * 0,5; fläche/Rechts() - b * 0,5).
+        z/RundRechteck({ /x = mitte - b * 0,5; /y = fläche/Unten() - 26,0; /breite = b; /höhe = 20,0 }; 6,0; akzent).
+        SchreibeAn(ui; z; text; mitte; fläche/Unten() - 16,0; /Mitte; /Mittel; fs; ui/Farbe(/AkzentVordergrund)).
+    }
+}
+
+## ---------------------------------------------------------------------------
+## 5. Bedienung
+## ---------------------------------------------------------------------------
+
+SpurenZustand || schablone
+{
+    ##* 0: ruhig, 1: verschiebt, 2: misst
+    modus | N8.
+    ##* Der Ausschnitt und die Zeit beim Drücken
+    druck_von, druck_bis, druck_zeit | D64.
+    druck_y | D32.
+    ##* Eine Fahrt des Ausschnitts von `a` nach `b`
+    fährt | Bool.
+    fahrt | Übergang.
+    a_von, a_bis, b_von, b_bis | D64.
+}
+
+##* Was der Kern einer Spurenansicht in einem Einzelbild braucht
+SpurenLauf || schablone
+{
+    ui | *Wieland.
+    z | *SpurenZustand.
+    sicht | *Spursicht.
+    ##* Anfang und Ende aller Spannen, kleinste Spanne
+    von, bis, kleinste | D64.
+    ##* Höhe des sichtbaren Inhalts
+    sicht_h, inhalt_h | D32.
+}
+
+impl SpurenLauf
+{
+    ##* Hält den Ausschnitt in den Daten
+    Begrenzen || (*ego)
+    {
+        s | *Spursicht = ego/sicht.
+        alles | D64 = ego/bis - ego/von.
+        spanne | D64 = s/bis - s/von.
+        wenn ¬(spanne > 0,0) { spanne = alles. s/von = ego/von. }
+        spanne = Min(Max(spanne; ego/kleinste); alles).
+        s/von = Min(Max(s/von; ego/von); ego/bis - spanne).
+        s/bis = s/von + spanne.
+        s/y = Begrenze(s/y; 0,0; Max(ego/inhalt_h - ego/sicht_h; 0,0)).
+    }
+
+    ##* Blendet um `faktor` rein (kleiner als 1: hinein); was beim Anteil `anteil` der Breite steht, bleibt dort
+    Reinblenden || (*ego; faktor | D64; anteil | D64)
+    {
+        s | *Spursicht = ego/sicht.
+        alt | D64 = s/bis - s/von.
+        neu | D64 = Min(Max(alt * faktor; ego/kleinste); ego/bis - ego/von).
+        s/von = s/von + anteil * (alt - neu).
+        s/bis = s/von + neu.
+        ego/z/fährt = unwahr.
+    }
+
+    ##* Fährt sanft zu einem anderen Ausschnitt
+    Fahren || (*ego; von | D64; bis | D64)
+    {
+        z | *SpurenZustand = ego/z.
+        spanne | D64 = Min(Max(bis - von; ego/kleinste); ego/bis - ego/von).
+        z/a_von = ego/sicht/von.
+        z/a_bis = ego/sicht/bis.
+        z/b_von = Min(Max(von; ego/von); ego/bis - spanne).
+        z/b_bis = z/b_von + spanne.
+        z/fahrt = Übergang/Neu(0,0).
+        z/fahrt/Ziel(1,0; 0,35; ego/ui/palette/reduzierte_bewegung).
+        z/fährt = wahr.
+    }
+
+    ##* Ein Stück der Fahrt: Die Spanne ändert sich im gleichen Verhältnis je Schritt, so liest sich eine Reinblende als eine Bewegung
+    Weiterfahren || (*ego)
+    {
+        z | *SpurenZustand = ego/z.
+        wenn ¬z/fährt { ergo. }
+        wenn z/fahrt/Schritt(ego/ui/delta) { ego/ui/Animiert(). }
+        p | D64 = D64(z/fahrt/wert).
+        wenn p >= 1,0
+        {
+            ego/sicht/von = z/b_von.
+            ego/sicht/bis = z/b_bis.
+            z/fährt = unwahr.
+            ergo.
+        }
+        ra | D64 = z/a_bis - z/a_von.
+        rb | D64 = z/b_bis - z/b_von.
+        wenn Abs(rb - ra) < ra * 0,000001
+        {
+            ego/sicht/von = z/a_von + (z/b_von - z/a_von) * p.
+            ego/sicht/bis = ego/sicht/von + ra.
+            ergo.
+        }
+        r | D64 = ra * Potenz(rb : ra; p).
+        ## derselbe Anteil der Strecke wie die Änderung der Spanne: ein Punkt bleibt so auf dem Schirm stehen
+        ego/sicht/von = z/a_von + (z/b_von - z/a_von) * (r - ra) : (rb - ra).
+        ego/sicht/bis = ego/sicht/von + r.
+    }
+
+    ##* Verschiebt so, dass die Spanne `s` in der Zeile bei `y` zu sehen ist
+    Zeigen || (*ego; s | *Messspanne; y | D32; zeile | D32)
+    {
+        v | *Spursicht = ego/sicht.
+        wenn s/bis < v/von ∨ s/von > v/bis
+        {
+            spanne | D64 = v/bis - v/von.
+            v/von = (s/von + s/bis) * 0,5 - spanne * 0,5.
+            v/bis = v/von + spanne.
+        }
+        ego/z/fährt = unwahr.
+        wenn y < v/y { v/y = y. }
+        wenn y + zeile > v/y + ego/sicht_h { v/y = y + zeile - ego/sicht_h. }
+        ego/Begrenzen().
+    }
+}
+
+## Die Farbe einer Spanne: ihre eigene oder eine Reihenfarbe nach dem Namen
+MessspanneFarbe || (farben | []Farbe; s | *Messspanne) -> Farbe
+{
+    wenn s/farbe != /Standard { ergo farben[N64(s/farbe)]. }
+    h | N64 = KENNUNG_SAAT.
+    für i | 0..s/name/länge { h = MischeByte(h; s/name/daten[i]). }
+    ergo farben[N64(Farbton/Reihe1) + (h : 65536) % 6].
+}
+
+impl Wieland
+{
+    ##* Aufrufe über der Zeit: Zeit nach rechts, Aufruftiefe nach unten. `gewählt` ist die Stelle der gewählten Spanne oder
+    ##* -1. Das Mausrad blendet am Zeiger rein, solange alle Zeilen passen, sonst blättert es (auf dem Lineal und mit Strg blendet es
+    ##* immer rein), Umschalt und Rad schieben; Ziehen verschiebt, Umschalt und Ziehen misst eine Strecke. Ein Doppelklick blendet
+    ##* auf die Spanne rein, neben allen Spannen zeigt er das Ganze. Tasten: Pfeile wandern durch die Aufrufe, `+` und `-` blenden rein und raus,
+    ##* Eingabe blendet auf die Wahl rein, Pos1 zeigt alles, Escape hebt erst die Strecke, dann die Reinblende, dann die Wahl auf.
+    Flammendiagramm || (*ego; beschriftung | Text; spannen | []Messspanne; sicht | *Spursicht; gewählt | *G32; stil | SpurenStil = {}) -> SpurenErgebnis
+    {
+        eine | [1]Messspur = {}.
+        ergo ego/SpurenKern(beschriftung; eine; spannen; sicht; gewählt; stil; 0,0).
+    }
+
+    ##* Eine Aufzeichnung mit einer Spur je Faden, Prozess oder Dienst auf einer gemeinsamen Zeitachse. Marken gehen durch
+    ##* alle Spuren, Verbindungen zeigen, was was ausgelöst hat; die der gewählten oder überfahrenen Spanne sind kräftig. Ein
+    ##* Klick auf den Namen klappt eine Spur ein. Sonst wie `Flammendiagramm`.
+    Spurenansicht || (*ego; beschriftung | Text; spuren | []Messspur; spannen | []Messspanne; sicht | *Spursicht; gewählt | *G32;
+                      stil | SpurenStil = {}) -> SpurenErgebnis
+    {
+        ergo ego/SpurenKern(beschriftung; spuren; spannen; sicht; gewählt; stil; SPUREN_NAMEN).
+    }
+
+    SpurenKern || (*ego; beschriftung | Text; spuren | []Messspur; spannen | []Messspanne; sicht | *Spursicht; gewählt | *G32;
+                   stil | SpurenStil; namen_b | D32) -> SpurenErgebnis
+    {
+        id | Kennung = ego/Kennung(beschriftung).
+        i | Interaktion = ego/Interagiere(id).
+        z | *SpurenZustand = Zustand(ego; SpurenZustand; ego/KennungAus(id; »spuren«)).
+        erg | SpurenErgebnis = {}.
+        n | N64 = spannen/länge.
+        vorher | Spursicht = *sicht.
+        gewählt_vorher | G32 = *gewählt.
+        wenn *gewählt >= G32(n) { *gewählt = -1. }
+
+        ## 1. die Zeilen, die Länge der Aufzeichnung und die Lage der Spuren
+        zeilen | Liste[Messzeile] = Liste[Messzeile]/Neu(&ego/arena).
+        lagen | []Spurlage = BildFeld(ego; Spurlage; spuren/länge).
+        lauf | SpurenLauf = { /ui = ego; /z = z; /sicht = sicht; /kleinste = stil/kleinste_spanne }.
+        wenn lauf/kleinste <= 0,0 { lauf/kleinste = 0,00000001. }
+        ab | N64 = 0.
+        solange ab < n
+        {
+            s | Messspanne = spannen[ab].
+            ende | N64 = MesszeileAb(spannen; s/spur; s/tiefe + 1).
+            wenn ende <= ab { StdKern/Panik(»Wieland: Messspannen sind nicht geordnet (MessspannenOrdnen)«). }
+            wenn N64(s/spur) < spuren/länge
+            {
+                wenn zeilen/länge == 0 ∨ s/von < lauf/von { lauf/von = s/von. }
+                wenn zeilen/länge == 0 ∨ spannen[ende - 1]/bis > lauf/bis { lauf/bis = spannen[ende - 1]/bis. }
+                zeilen/Anhängen({ /spur = s/spur; /tiefe = s/tiefe; /ab = ab; /ende = ende }).
+                lagen[N64(s/spur)]/zeilen = s/tiefe + 1.
+            }
+            ab = ende.
+        }
+        leer | Bool = zeilen/länge == 0.
+        ## eine Aufzeichnung ohne Dauer bekommt eine kleine
+        wenn lauf/bis - lauf/von < lauf/kleinste { lauf/bis = lauf/von + lauf/kleinste. }
+        zh | D32 = stil/zeilenhöhe.
+        wenn zh <= 0,0 { zh = 20,0. }
+        für k | 0..spuren/länge
+        {
+            zahl | N32 = Max(lagen[k]/zeilen; 1).
+            wenn spuren[k]/eingeklappt { zahl = 1. }
+            lagen[k]/oben = lauf/inhalt_h.
+            lagen[k]/höhe = D32(zahl) * zh + SPUREN_OBEN * 2,0.
+            lauf/inhalt_h += lagen[k]/höhe.
+        }
+        marken_h | D32 = 0,0.
+        wenn stil/marken/länge > 0 { marken_h = SPUREN_MARKEN. }
+        höhe | D32 = stil/höhe.
+        wenn höhe <= 0,0 { höhe = Min(SPUREN_LINEAL + marken_h + 1,0 + Max(lauf/inhalt_h; zh * 3,0); 360,0). }
+        lauf/sicht_h = höhe - SPUREN_LINEAL - marken_h - 1,0.
+        wenn ¬z/fährt { lauf/Begrenzen(). }
+
+        bild | *SpurenBild = Bilddaten(ego; SpurenBild; {
+            /ui = ego; /spuren = KopiereFeld(ego; spuren); /lagen = lagen; /ursprung = lauf/von; /zeile = zh; /inhalt_h = lauf/inhalt_h;
+            /namen_b = namen_b; /marken_h = marken_h; /schwebt = -1; /leer = leer; /fokus = i/fokus_sichtbar; /sicht = *sicht
+        }).
+        für k | 0..spuren/länge { bild/spuren[k]/name = ego/KopiereText(spuren[k]/name). }
+        r | Rechteck = { /breite = 600,0; /höhe = höhe }.
+        hat_vor | Bool = unwahr.
+        weiche ego/Vorbild(id)
+        {
+            /Etwas(v) => { r = v. hat_vor = wahr. }
+            /Nichts => {}
+        }
+        p | Rechteck = bild/Plot(&r).
+        mx | D32 = ego/MausX().
+        my | D32 = ego/MausY().
+        anteil | D64 = D64(Begrenze((mx - p/x) : p/breite; 0,0; 1,0)).
+
+        ## 2. Mausrad
+        wenn i/schwebt ∧ hat_vor ∧ ¬leer
+        {
+            quer; rad |= ego/NimmRad(id).
+            voll | Bool = lauf/inhalt_h > lauf/sicht_h + 0,5.
+            wenn quer != 0,0 ∨ (ego/eingabe/umschalt ∧ rad != 0,0)
+            {
+                wenn quer != 0,0 { rad = 0,0 - quer. }
+                weg | D64 = D64(rad) * (sicht/bis - sicht/von) * 0,08.
+                sicht/von = sicht/von - weg.
+                sicht/bis = sicht/bis - weg.
+                z/fährt = unwahr.
+            }
+            sonst wenn rad != 0,0 ∧ voll ∧ my >= p/y ∧ ¬ego/eingabe/strg { sicht/y = sicht/y - rad * RAD_SCHRITT. }
+            sonst wenn rad != 0,0
+            {
+                basis | D64 = 1,18.
+                lauf/Reinblenden(Potenz(basis; D64(0,0 - rad)); anteil).
+            }
+        }
+
+        ## 3. Ziehen: verschieben oder messen
+        im_namen | Bool = mx < r/x + namen_b.
+        geklickt | Bool = i/geklickt ∧ z/modus == 0.
+        wenn i/ziehen ∧ ¬leer ∧ hat_vor
+        {
+            wenn z/modus == 0
+            {
+                z/modus = 1.
+                wenn ego/eingabe/umschalt { z/modus = 2. }
+                z/druck_von = sicht/von.
+                z/druck_bis = sicht/bis.
+                z/druck_y = sicht/y.
+                z/druck_zeit = sicht/von + D64((mx - i/zieh_dx - p/x) : p/breite) * (sicht/bis - sicht/von).
+                z/fährt = unwahr.
+            }
+            wenn z/modus == 1
+            {
+                weg | D64 = D64(i/zieh_dx : p/breite) * (z/druck_bis - z/druck_von).
+                sicht/von = z/druck_von - weg.
+                sicht/bis = z/druck_bis - weg.
+                sicht/y = z/druck_y - i/zieh_dy.
+            }
+            sonst
+            {
+                hier | D64 = Begrenze(sicht/von + D64((mx - p/x) : p/breite) * (sicht/bis - sicht/von); sicht/von; sicht/bis).
+                sicht/mess_von = Min(z/druck_zeit; hier).
+                sicht/mess_bis = Max(z/druck_zeit; hier).
+            }
+        }
+        wenn ¬i/gedrückt { z/modus = 0. }
+        lauf/Weiterfahren().
+        wenn ¬z/fährt { lauf/Begrenzen(). }
+        bild/sicht = *sicht.
+
+        ## 4. die Spanne unter dem Zeiger und der Klick
+        wenn i/schwebt ∧ ¬i/ziehen ∧ hat_vor ∧ ¬im_namen ∧ my >= p/y ∧ my < r/Unten() { erg/schwebt = SpannenTreffer(bild; &p; zeilen/Sicht(); spannen; mx; my). }
+        wenn geklickt ∧ my >= p/y
+        {
+            wenn im_namen
+            {
+                für k | 0..spuren/länge
+                {
+                    oben | D32 = p/y + lagen[k]/oben - sicht/y.
+                    wenn my >= oben ∧ my < oben + lagen[k]/höhe ∧ lagen[k]/zeilen > 1 { spuren[k]/eingeklappt = ¬spuren[k]/eingeklappt. ego/Animiert(). }
+                }
+            }
+            sonst
+            {
+                *gewählt = erg/schwebt.
+                sicht/mess_bis = sicht/mess_von.
+                wenn i/doppelt
+                {
+                    wenn erg/schwebt >= 0 { lauf/FahrenAuf(&spannen[N64(erg/schwebt)]). } sonst { lauf/Fahren(lauf/von; lauf/bis). }
+                }
+            }
+        }
+        wenn im_namen ∧ i/schwebt ∧ my >= p/y ∧ namen_b > 0,0 { ego/SetzeZeiger(/Hand). }
+
+        ## 5. Tasten
+        wenn i/fokussiert ∧ ¬leer { SpurenTasten(ego; &lauf; bild; spannen; gewählt). }
+        bild/sicht = *sicht.
+        bild/schwebt = erg/schwebt.
+        bild/gewählt = *gewählt.
+
+        ## 6. was zu sehen ist
+        farben | []Farbe = BildFeld(ego; Farbe; 12).
+        fläche | Farbe = ego/Farbe(/Fläche).
+        für k | 0..12
+        {
+            ton | Farbton = /Reihe1.
+            weiche k
+            {
+                1 => { ton = /Akzent. }
+                2 => { ton = /Erfolg. }
+                3 => { ton = /Warnung. }
+                4 => { ton = /Gefahr. }
+                5 => { ton = /Hinweis. }
+                7 => { ton = /Reihe2. }
+                8 => { ton = /Reihe3. }
+                9 => { ton = /Reihe4. }
+                10 => { ton = /Reihe5. }
+                11 => { ton = /Reihe6. }
+                sonst => {}
+            }
+            farben[k] = FarbeMischen(fläche; ego/Farbe(FarbtonToken(ton)); 0,38).
+        }
+        wenn ¬leer
+        {
+            blöcke | Liste[Messblock] = Liste[Messblock]/Neu(&ego/arena).
+            für k | 0..zeilen/länge { SpurenZeileLegen(ego; bild; &zeilen[k]; spannen; farben; p/breite; lauf/sicht_h; &blöcke). }
+            ## eine schmale Wahl ginge in einem Lauf unter; sie kommt zuletzt noch einmal darüber
+            wenn *gewählt >= 0 { SpurenBlock(ego; bild; spannen; N64(*gewählt); farben; &blöcke). }
+            bild/blöcke = blöcke/Sicht().
+        }
+        bild/marken = KopiereFeld(ego; stil/marken).
+        für k | 0..stil/marken/länge { bild/marken[k]/name = ego/KopiereText(stil/marken[k]/name). }
+
+        ## 7. Verbindungen im Ausschnitt
+        nv | N64 = stil/verbindungen/länge.
+        bögen | []Spurbogen = BildFeld(ego; Spurbogen; nv).
+        nb | N64 = 0.
+        für k | 0..nv
+        {
+            v | Spurverbindung = stil/verbindungen[k].
+            wenn v/von >= n ∨ v/nach >= n { weiter. }
+            a | *Messspanne = &spannen[v/von].
+            b | *Messspanne = &spannen[v/nach].
+            wenn Max(a/bis; b/von) < sicht/von ∨ Min(a/bis; b/von) > sicht/bis ∨ N64(a/spur) >= spuren/länge ∨ N64(b/spur) >= spuren/länge { weiter. }
+            bogen | Spurbogen = {
+                /von = a/bis; /nach = b/von; /y0 = bild/ZeileY(a/spur; a/tiefe); /y1 = bild/ZeileY(b/spur; b/tiefe);
+                /farbe = ego/Farbe(FarbtonToken(v/farbe; /TextSekundär)); /gestrichelt = v/gestrichelt
+            }.
+            an | G32 = erg/schwebt.
+            bogen/stark = (an >= 0 ∧ (N64(an) == v/von ∨ N64(an) == v/nach)) ∨ (*gewählt >= 0 ∧ (N64(*gewählt) == v/von ∨ N64(*gewählt) == v/nach)).
+            wenn i/schwebt ∧ erg/schwebt < 0 ∧ erg/verbindung < 0 ∧ ¬im_namen ∧ hat_vor ∧ my >= p/y
+            {
+                punkte | [17]Vek2 = bild/BogenPunkte(&p; &bogen).
+                für q | 1..17
+                {
+                    wenn AbstandZurStrecke(mx; my; punkte[q - 1]; punkte[q]) < 4,0 { erg/verbindung = G32(k). bogen/stark = wahr. raus. }
+                }
+            }
+            bögen[nb] = bogen.
+            nb += 1.
+        }
+        bild/bögen = bögen[0..nb].
+
+        maler | *dyn Maler = bild.
+        breite | Maß = stil/breite.
+        wenn MaßArt(breite) == 0 { breite = /Füllen. }
+        ego/Blatt({
+            /kennung = id; /interaktiv = wahr; /fokussierbar = wahr; /breite = breite; /höhe = /Punkt(höhe); /maler = /Etwas(maler);
+            /dekor = { /füllung = fläche; /rand_farbe = ego/Farbe(/Rahmen); /rand_breite = 1,0; /radius = ego/Maße()/radius_feld }
+        }).
+
+        ## 8. der Hinweis am Zeiger
+        wenn erg/schwebt >= 0
+        {
+            k | N64 = N64(erg/schwebt).
+            s | Messspanne = spannen[k].
+            dauer | D64 = s/bis - s/von.
+            hz | [3]HinweisZeile = {
+                { /name = »Dauer«; /wert = DauerText(ego; dauer) }; { /name = »Beginn«; /wert = DauerText(ego; s/von - lauf/von) };
+                { /name = »Anteil am Ausschnitt«; /wert = AnteilText(ego; dauer; sicht/bis - sicht/von) }
+            }.
+            eltern | G32 = MessspanneEltern(spannen; k).
+            wenn eltern >= 0
+            {
+                e | Messspanne = spannen[N64(eltern)].
+                hz[2] = { /name = TextFormat(ego; »Anteil an {}«; e/name); /wert = AnteilText(ego; dauer; e/bis - e/von) }.
+            }
+            DiagrammHinweis(ego; s/name; hz; mx; my).
+        }
+        sonst wenn erg/verbindung >= 0
+        {
+            v | Spurverbindung = stil/verbindungen[N64(erg/verbindung)].
+            hz | [2]HinweisZeile = {
+                { /name = »nach«; /wert = spannen[v/nach]/name }; { /name = »Abstand«; /wert = DauerText(ego; spannen[v/nach]/von - spannen[v/von]/bis) }
+            }.
+            DiagrammHinweis(ego; spannen[v/von]/name; hz; mx; my).
+        }
+        erg/gewählt_neu = *gewählt != gewählt_vorher.
+        erg/sicht_neu = sicht/von != vorher/von ∨ sicht/bis != vorher/bis ∨ sicht/y != vorher/y ∨ sicht/mess_von != vorher/mess_von ∨ sicht/mess_bis != vorher/mess_bis.
+        ergo erg.
+    }
+}
+
+##* Abstand des Punkts (`x`; `y`) von der Strecke `a` bis `b`
+AbstandZurStrecke || (x | D32; y | D32; a | Vek2; b | Vek2) -> D32
+{
+    dx | D32 = b/x - a/x.
+    dy | D32 = b/y - a/y.
+    l2 | D32 = dx * dx + dy * dy.
+    t | D32 = 0,0.
+    wenn l2 > 0,0 { t = Begrenze(((x - a/x) * dx + (y - a/y) * dy) : l2; 0,0; 1,0). }
+    ex | D32 = x - a/x - dx * t.
+    ey | D32 = y - a/y - dy * t.
+    ergo Wurzel(ex * ex + ey * ey).
+}
+
+## Welche Spanne unter dem Zeiger liegt, mit einem Punkt Nachsicht für schmale, oder -1
+SpannenTreffer || (bild | *SpurenBild; p | *Rechteck; zeilen | []Messzeile; s | []Messspanne; mx | D32; my | D32) -> G32
+{
+    y | D32 = my - p/y + bild/sicht/y.
+    t | D64 = bild/Zeit(p; mx).
+    nah | D64 = (bild/sicht/bis - bild/sicht/von) : D64(p/breite).
+    für k | 0..zeilen/länge
+    {
+        ze | *Messzeile = &zeilen[k].
+        wenn ze/tiefe > 0 ∧ bild/spuren[N64(ze/spur)]/eingeklappt { weiter. }
+        oben | D32 = bild/ZeileY(ze/spur; ze/tiefe).
+        wenn y < oben ∨ y >= oben + bild/zeile - 1,0 { weiter. }
+        q | N64 = MesszeileNach(s; ze/ab; ze/ende; t).
+        wenn q < ze/ende ∧ s[q]/von <= t { ergo G32(q). }
+        wenn q > ze/ab ∧ t - s[q - 1]/bis <= nah { ergo G32(q - 1). }
+        wenn q < ze/ende ∧ s[q]/von - t <= nah { ergo G32(q). }
+        ergo -1.
+    }
+    ergo -1.
+}
+
+SpurenBlock || (ui | *Wieland; bild | *SpurenBild; s | []Messspanne; nr | N64; farben | []Farbe; ziel | *Liste[Messblock])
+{
+    k | *Messspanne = &s[nr].
+    wenn N64(k/spur) >= bild/spuren/länge ∨ (k/tiefe > 0 ∧ bild/spuren[N64(k/spur)]/eingeklappt) { ergo. }
+    ziel/Anhängen({
+        /von = k/von; /bis = k/bis; /y = bild/ZeileY(k/spur; k/tiefe); /stelle = G32(nr); /name = ui/KopiereText(k/name); /farbe = MessspanneFarbe(farben; k)
+    }).
+}
+
+## Die sichtbaren Spannen einer Zeile; was schmaler als ein Punkt ist, wird mit seinen Nachbarn zu einem Lauf
+SpurenZeileLegen || (ui | *Wieland; bild | *SpurenBild; ze | *Messzeile; s | []Messspanne; farben | []Farbe; plot_b | D32; sicht_h | D32;
+                     ziel | *Liste[Messblock])
+{
+    wenn ze/tiefe > 0 ∧ bild/spuren[N64(ze/spur)]/eingeklappt { ergo. }
+    y | D32 = bild/ZeileY(ze/spur; ze/tiefe).
+    wenn y + bild/zeile < bild/sicht/y ∨ y > bild/sicht/y + sicht_h { ergo. }
+    punkt | D64 = (bild/sicht/bis - bild/sicht/von) : D64(plot_b).
+    grau | Farbe = FarbeMischen(ui/Farbe(/Fläche); ui/Farbe(/TextGedämpft); 0,45).
+    q | N64 = MesszeileNach(s; ze/ab; ze/ende; bild/sicht/von).
+    solange q < ze/ende ∧ s[q]/von <= bild/sicht/bis
+    {
+        k | *Messspanne = &s[q].
+        wenn k/bis - k/von >= punkt
+        {
+            SpurenBlock(ui; bild; s; q; farben; ziel).
+            q += 1.
+            weiter.
+        }
+        von | D64 = k/von.
+        ende | D64 = von + punkt.
+        erste | N64 = q.
+        q = MesszeileNach(s; q + 1; ze/ende; ende).
+        solange q < ze/ende ∧ s[q]/von <= ende ∧ s[q]/bis - s[q]/von < punkt
+        {
+            ende = Max(s[q]/bis; ende + punkt * 0,5).
+            q = MesszeileNach(s; q + 1; ze/ende; ende).
+        }
+        ## eine einzelne schmale Spanne behält Farbe und Stelle
+        wenn q == erste + 1 { SpurenBlock(ui; bild; s; erste; farben; ziel). weiter. }
+        ziel/Anhängen({ /von = von; /bis = ende; /y = y; /stelle = -1; /farbe = grau }).
+    }
+}
+
+impl SpurenLauf
+{
+    ##* Fährt so, dass die Spanne `s` fast die ganze Breite füllt
+    FahrenAuf || (*ego; s | *Messspanne)
+    {
+        d | D64 = Max(s/bis - s/von; ego/kleinste).
+        ego/Fahren(s/von - d * 0,05; s/von + d * 1,05).
+    }
+}
+
+SpurenTasten || (ui | *Wieland; lauf | *SpurenLauf; bild | *SpurenBild; s | []Messspanne; gewählt | *G32)
+{
+    sicht | *Spursicht = lauf/sicht.
+    n | N64 = s/länge.
+    spanne | D64 = sicht/bis - sicht/von.
+    wenn ui/eingabe/umschalt
+    {
+        weg | D64 = 0,0.
+        wenn ui/NimmTaste(/Links) { weg = 0,0 - spanne * 0,1. }
+        wenn ui/NimmTaste(/Rechts) { weg = spanne * 0,1. }
+        wenn weg != 0,0
+        {
+            sicht/von = sicht/von + weg.
+            sicht/bis = sicht/bis + weg.
+            lauf/z/fährt = unwahr.
+            lauf/Begrenzen().
+        }
+    }
+    neu | G32 = *gewählt.
+    ## in der Reihenfolge, in der sie gedrückt wurden
+    für i | 0..ui/eingabe/tasten/länge
+    {
+        schritt | G32 = -1.
+        weiche ui/eingabe/tasten[i]/taste
+        {
+            /Links => { schritt = 0. }
+            /Rechts => { schritt = 1. }
+            /Hoch => { schritt = 2. }
+            /Runter => { schritt = 3. }
+            sonst => {}
+        }
+        wenn schritt < 0 { weiter. }
+        ui/eingabe/tasten[i]/taste = /Unbekannt.
+        wenn neu < 0
+        {
+            ## ohne Wahl beginnt es mit der ersten sichtbaren Spanne der obersten Zeile
+            k | N64 = MesszeileNach(s; 0; MesszeileAb(s; s[0]/spur; s[0]/tiefe + 1); sicht/von).
+            wenn k >= n { k = 0. }
+            neu = G32(k).
+            weiter.
+        }
+        k | N64 = N64(neu).
+        weiche schritt
+        {
+            0 => { wenn k > 0 ∧ s[k - 1]/spur == s[k]/spur ∧ s[k - 1]/tiefe == s[k]/tiefe { neu -= 1. } }
+            1 => { wenn k + 1 < n ∧ s[k + 1]/spur == s[k]/spur ∧ s[k + 1]/tiefe == s[k]/tiefe { neu += 1. } }
+            2 =>
+            {
+                e | G32 = MessspanneEltern(s; k).
+                wenn e >= 0 { neu = e. }
+            }
+            sonst =>
+            {
+                kind | G32 = MessspanneKind(s; k).
+                wenn kind >= 0 ∧ ¬bild/spuren[N64(s[k]/spur)]/eingeklappt { neu = kind. }
+            }
+        }
+    }
+    wenn neu != *gewählt ∧ neu >= 0
+    {
+        *gewählt = neu.
+        k | *Messspanne = &s[N64(neu)].
+        wenn N64(k/spur) < bild/spuren/länge { lauf/Zeigen(k; bild/ZeileY(k/spur; k/tiefe) - SPUREN_OBEN; bild/zeile + SPUREN_OBEN * 2,0). }
+    }
+    reinblende | G32 = NimmReinblendtaste(ui).
+    wenn reinblende > 0 { lauf/Reinblenden(0,8; 0,5). lauf/Begrenzen(). }
+    wenn reinblende < 0 { lauf/Reinblenden(1,25; 0,5). lauf/Begrenzen(). }
+    wenn *gewählt >= 0 ∧ (ui/NimmTaste(/Eingabe) ∨ ui/NimmTaste(/Leertaste)) { lauf/FahrenAuf(&s[N64(*gewählt)]). }
+    wenn ui/NimmTaste(/Pos1) { lauf/Fahren(lauf/von; lauf/bis). }
+    wenn ui/NimmTaste(/Escape)
+    {
+        wenn sicht/mess_bis > sicht/mess_von { sicht/mess_bis = sicht/mess_von. }
+        sonst wenn sicht/bis - sicht/von < (lauf/bis - lauf/von) * 0,999999 { lauf/Fahren(lauf/von; lauf/bis). }
+        sonst { *gewählt = -1. }
+    }
+}
+
+## ---------------------------------------------------------------------------
+## 6. Netzwasserfall
+## ---------------------------------------------------------------------------
+
+##* Die Phasen einer Anfrage in ihrer Reihenfolge
+Netzphase || variante(N8)
+{
+    ##* Wartet auf eine freie Verbindung
+    Schlange.
+    ##* Namensauflösung
+    Name.
+    Verbindung.
+    ##* Verschlüsselung aushandeln
+    Verschlüsselung.
+    ##* Bis zum ersten Byte der Antwort
+    Antwort.
+    Empfang.
+}
+
+##* Eine Anfrage im Netzwasserfall
+Netzanfrage || schablone
+{
+    ##* Adresse; gezeigt wird ihr letztes Stück
+    name | Text.
+    ##* Leer: GET
+    methode | Text.
+    ##* Statuskode der Antwort, 0: läuft noch
+    status | N32.
+    ##* Art des Inhalts (»Dokument«, »Skript«, »Bild«)
+    art | Text.
+    größe | N64.
+    ##* Sekunden seit Beginn der Aufzeichnung
+    beginn | D64.
+    ##* Dauer je `Netzphase` in Sekunden
+    phasen | [6]D64.
+}
+
+impl Netzanfrage
+{
+    ##* Alle Phasen zusammen
+    Dauer || (*ego) -> D64
+    {
+        erg | D64 = 0,0.
+        für i | 0..6 { erg += Max(ego/phasen[i]; 0,0). }
+        ergo erg.
+    }
+}
+
+WasserfallStil || schablone
+{
+    ##* Standard: füllt die Breite
+    breite | Maß.
+    ##* Höhe der Zeilen in Punkten; mehr wird geblättert (0: höchstens 12 Zeilen)
+    höhe | D32.
+    ##* Senkrechte Linien: Dokument gelesen und alles geladen, in Sekunden (0: keine)
+    gelesen, geladen | D64.
+}
+
+WasserfallErgebnis || schablone
+{
+    ##* Die Anfrage unter dem Zeiger oder -1
+    schwebt | G32 = -1.
+    ##* Per Doppelklick oder Eingabetaste geöffnet oder -1
+    geöffnet | G32 = -1.
+    ##* `gewählt` hat sich geändert
+    gewählt_neu | Bool.
+}
+
+NETZ_ZEILE || 26,0.
+
+##* Was alle Zeilen und der Kopf teilen
+WasserfallSkala || schablone
+{
+    ui | *Wieland.
+    ende, gelesen, geladen, schritt | D64.
+}
+
+WasserfallBalken || schablone
+{
+    skala | *WasserfallSkala.
+    ##* Leer: der Kopf
+    anfrage | Option[Netzanfrage].
+}
+
+NetzphasenFarbe || (ui | *Wieland; phase | G32) -> Farbe
+{
+    töne | [6]Farbton = { Farbton/Standard; Farbton/Reihe5; Farbton/Warnung; Farbton/Reihe4; Farbton/Erfolg; Farbton/Hinweis }.
+    ergo ui/Farbe(FarbtonToken(töne[phase]; /TextGedämpft)).
+}
+
+NetzphasenName || (phase | G32) -> Text
+{
+    namen | [6]Text = { »Schlange«; »Name«; »Verbindung«; »Verschlüsselung«; »Antwort«; »Empfang« }.
+    ergo namen[phase].
+}
+
+impl Maler für WasserfallBalken
+{
+    Male || (*ego; z | *Zeichner; r | Rechteck)
+    {
+        s | *WasserfallSkala = ego/skala.
+        ui | *Wieland = s/ui.
+        p | Rechteck = { /x = r/x + SPUREN_RAND; /y = r/y; /breite = Max(r/breite - SPUREN_RAND * 2,0; 1,0); /höhe = r/höhe }.
+        k | D32 = p/breite : D32(s/ende).
+        weiche ego/anfrage
+        {
+            /Nichts =>
+            {
+                MaleZeitlineal(ui; z; r; { /x = p/x; /y = r/Unten(); /breite = p/breite }; 0,0; s/ende; 0,0; s/schritt).
+            }
+            /Etwas(q) =>
+            {
+                n | D64 = 1,0.
+                solange n * s/schritt <= s/ende { HaarSenkrecht(z; p/x + D32(n * s/schritt) * k; r/y; r/höhe; ui/Farbe(/RahmenLeise)). n += 1,0. }
+                x | D32 = p/x + D32(q/beginn) * k.
+                mitte | D32 = r/y + r/höhe * 0,5.
+                für ph | 0..6
+                {
+                    b | D32 = D32(Max(q/phasen[ph]; 0,0)) * k.
+                    wenn b <= 0,0 { weiter. }
+                    farbe | Farbe = NetzphasenFarbe(ui; ph).
+                    wenn ph == 0 { z/Rechteck({ /x = x; /y = mitte - 1,0; /breite = b; /höhe = 2,0 }; MitAlpha(farbe; 0,6)). }
+                    sonst { z/RundRechteck({ /x = x; /y = mitte - 5,0; /breite = Max(b; 1,0); /höhe = 10,0 }; Min(b * 0,5; 2,0); farbe). }
+                    x += b.
+                }
+            }
+        }
+        wenn s/gelesen > 0,0 { HaarSenkrecht(z; p/x + D32(s/gelesen) * k; r/y; r/höhe; MitAlpha(ui/Farbe(/Hinweis); 0,8)). }
+        wenn s/geladen > 0,0 { HaarSenkrecht(z; p/x + D32(s/geladen) * k; r/y; r/höhe; MitAlpha(ui/Farbe(/Gefahr); 0,8)). }
+    }
+}
+
+##* Das letzte Stück einer Adresse, ohne Anfrageteil: aus »https://a.de/js/app.js?v=2« wird »app.js«
+AdressEnde || (adresse | Text) -> Text
+{
+    ende | N64 = adresse/länge.
+    für i | 0..adresse/länge { wenn adresse/daten[i] == 63 ∨ adresse/daten[i] == 35 { ende = i. raus. } }
+    ab | N64 = 0.
+    für i | 0..ende { wenn adresse/daten[i] == 47 ∧ i + 1 < ende { ab = i + 1. } }
+    ergo adresse[ab..ende].
+}
+
+##* Die Tasten einer Liste, in der eine Zeile gewählt ist: Pfeile, Bild auf und ab, Pos1 und Ende. Liefert `wahr`, wenn
+##* sich `gewählt` geändert hat; `seite` ist die Zahl der sichtbaren Zeilen.
+NimmListenwahl || (ui | *Wieland; gewählt | *G32; anzahl | N64; seite | G32 = 10) -> Bool
+{
+    wenn anzahl == 0 { ergo unwahr. }
+    alt | G32 = *gewählt.
+    neu | G32 = alt.
+    letzte | G32 = G32(anzahl) - 1.
+    für i | 0..ui/eingabe/tasten/länge
+    {
+        weiche ui/eingabe/tasten[i]/taste
+        {
+            /Runter => { neu = Min(neu + 1; letzte). }
+            /Hoch => { neu = Max(neu - 1; 0). }
+            /BildAb => { neu = Min(neu + seite; letzte). }
+            /BildAuf => { neu = Max(neu - seite; 0). }
+            /Pos1 => { neu = 0. }
+            /Ende => { neu = letzte. }
+            sonst => { weiter. }
+        }
+        ui/eingabe/tasten[i]/taste = /Unbekannt.
+    }
+    *gewählt = neu.
+    ergo *gewählt != alt.
+}
+
+##* Hintergrund einer Zeile, die gewählt sein kann
+Zeilenfüllung || (ui | *Wieland; id | Kennung; schwebt | Bool; gewählt | Bool) -> Farbe
+{
+    wenn gewählt { ergo ui/Farbe(/AkzentLeise). }
+    ergo MitAlpha(ui/Farbe(/Schweben); ui/Schweben(id; schwebt)).
+}
+
+impl Wieland
+{
+    ##* Ein Text in einer Spalte fester Breite, gekürzt, wenn er nicht passt
+    SpaltenText || (*ego; text | Text; breite | D32; farbe | FarbToken = /TextSekundär; stil | Textstil = {})
+    {
+        s | Textstil = stil.
+        wenn s/größe <= 0,0 { s/größe = ego/Maße()/text_sm. }
+        s/ellipsis = wahr.
+        ego/Textblatt(text; s; ego/Farbe(farbe); { /breite = /Punkt(breite) }).
+    }
+
+    ##* Der Netzwasserfall: jede Anfrage eine Zeile mit Status, Art, Größe und einem Balken, der ihre Phasen auf der
+    ##* gemeinsamen Zeitachse zeigt. Ein Klick wählt, Pfeiltasten wandern, Doppelklick und Eingabe öffnen, Escape hebt die
+    ##* Wahl auf. Schmale Fenster lassen Methode, Art und Größe weg. Nur sichtbare Zeilen entstehen.
+    Netzwasserfall || (*ego; beschriftung | Text; anfragen | []Netzanfrage; gewählt | *G32; stil | WasserfallStil = {}) -> WasserfallErgebnis
+    {
+        id | Kennung = ego/Kennung(beschriftung).
+        liste | Kennung = ego/KennungAus(id; »zeilen«).
+        i | Interaktion = ego/Interagiere(id).
+        t | *Farbtafel = ego/Maße().
+        n | N64 = anfragen/länge.
+        erg | WasserfallErgebnis = {}.
+        vorher | G32 = *gewählt.
+        wenn *gewählt >= G32(n) { *gewählt = -1. }
+        eng | Bool = unwahr.
+        b | D32 = 800,0.
+        weiche ego/Vorbild(id)
+        {
+            /Etwas(r) => { b = r/breite. eng = b < 600,0. }
+            /Nichts => {}
+        }
+        name_b | D32 = Begrenze(b * 0,22; 90,0; 220,0).
+
+        ende | D64 = Max(stil/gelesen; stil/geladen).
+        fertig | D64 = 0,0.
+        bytes | N64 = 0.
+        für k | 0..n
+        {
+            fertig = Max(fertig; anfragen[k]/beginn + anfragen[k]/Dauer()).
+            bytes += anfragen[k]/größe.
+        }
+        ende = Max(ende; fertig) * 1,04.
+        wenn ende <= 0,0 { ende = 1,0. }
+        balken_b | D32 = b - name_b - 74,0.
+        wenn ¬eng { balken_b -= 220,0. }
+        skala | *WasserfallSkala = Bilddaten(ego; WasserfallSkala; {
+            /ui = ego; /ende = ende; /gelesen = stil/gelesen; /geladen = stil/geladen; /schritt = Zeitschritt(ende * 76,0 : D64(Max(balken_b; 60,0)))
+        }).
+
+        höhe | D32 = stil/höhe.
+        wenn höhe <= 0,0 { höhe = NETZ_ZEILE * D32(Begrenze(n; 1; 12)). }
+        wenn i/fokussiert
+        {
+            wenn NimmListenwahl(ego; gewählt; n; G32(höhe : NETZ_ZEILE)) { ego/ZeileZeigen(liste; N64(*gewählt); NETZ_ZEILE). }
+            wenn *gewählt >= 0 ∧ ego/NimmTaste(/Eingabe) { erg/geöffnet = *gewählt. }
+            wenn *gewählt >= 0 ∧ ego/NimmTaste(/Escape) { *gewählt = -1. }
+        }
+
+        breite | Maß = stil/breite.
+        wenn MaßArt(breite) == 0 { breite = /Füllen. }
+        rand | Farbe = ego/Farbe(/Rahmen).
+        rb | D32 = 1,0.
+        wenn i/fokus_sichtbar { rand = ego/Farbe(/Fokusring). rb = 2,0. }
+        mit ego/Spalte({
+            /kennung = id; /interaktiv = wahr; /fokussierbar = wahr; /breite = breite; /beschneiden = wahr;
+            /dekor = { /füllung = ego/Farbe(/Fläche); /rand_farbe = rand; /rand_breite = rb; /radius = t/radius_feld }
+        })
+        {
+            zeile | Kastenstil = { /breite = /Füllen; /höhe = /Punkt(NETZ_ZEILE); /quer = /Mitte; /abstand = 8,0; /innen = { /anfang = 10,0 } }.
+            kopf | Kastenstil = zeile.
+            kopf/höhe = /Punkt(28,0).
+            kopf/dekor = { /füllung = ego/Farbe(/FlächeGedämpft); /radius = t/radius_feld - 1,0; /rundung = /Oben }.
+            fett | Textstil = { /rolle = /Mittel; /größe = t/text_xs }.
+            mit ego/Zeile(kopf)
+            {
+                ego/SpaltenText(»Name«; name_b; /TextGedämpft; fett).
+                wenn ¬eng { ego/SpaltenText(»Methode«; 52,0; /TextGedämpft; fett). }
+                ego/SpaltenText(»Status«; 44,0; /TextGedämpft; fett).
+                wenn ¬eng
+                {
+                    ego/SpaltenText(»Art«; 64,0; /TextGedämpft; fett).
+                    rechts | Textstil = fett.
+                    rechts/ausrichtung = /Ende.
+                    ego/SpaltenText(»Größe«; 60,0; /TextGedämpft; rechts).
+                }
+                lineal | *dyn Maler = Bilddaten(ego; WasserfallBalken; { /skala = skala }).
+                ego/Blatt({ /breite = /Füllen; /höhe = /Füllen; /maler = /Etwas(lineal) }).
+            }
+            ego/Trennlinie().
+            wenn n == 0
+            {
+                mit ego/Zeile({ /breite = /Füllen; /höhe = /Punkt(höhe); /haupt = /Mitte; /quer = /Mitte }) { ego/Nebentext(»Keine Anfragen«). }
+            }
+            sonst
+            {
+                erste; letzte |= ego/VirtuellerAusschnitt(liste; n; NETZ_ZEILE).
+                mit ego/Blätterbereich(liste; { /breite = /Füllen; /höhe = /Punkt(höhe) })
+                {
+                    wenn erste > 0 { ego/Abstandhalter(D32(erste) * NETZ_ZEILE). }
+                    für k | erste..letzte { ego/NetzZeile(id; KennungNr(liste; k); k; &anfragen[k]; skala; name_b; eng; gewählt; &erg). }
+                    wenn letzte < n { ego/Abstandhalter(D32(n - letzte) * NETZ_ZEILE). }
+                }
+            }
+            ego/Trennlinie().
+            mit ego/Zeile({
+                /breite = /Füllen; /umbruch = wahr; /abstand = 12,0; /quer = /Mitte;
+                /innen = { /anfang = 10,0; /ende = 10,0; /oben = 5,0; /unten = 5,0 };
+                /dekor = { /füllung = ego/Farbe(/FlächeGedämpft); /radius = t/radius_feld - 1,0; /rundung = /Unten }
+            })
+            {
+                klein | Textstil = { /größe = t/text_xs }.
+                zahl | Text = TextFormat(ego; »{} Anfragen«; n).
+                wenn n == 1 { zahl = »1 Anfrage«. }
+                ego/Textblatt(zahl; klein; ego/Farbe(/TextSekundär)).
+                ego/Textblatt(GrößeText(ego; bytes); klein; ego/Farbe(/TextSekundär)).
+                ego/Textblatt(TextFormat(ego; »fertig nach {}«; DauerText(ego; fertig)); klein; ego/Farbe(/TextSekundär)).
+                wenn stil/gelesen > 0,0 { ego/Textblatt(TextFormat(ego; »gelesen {}«; DauerText(ego; stil/gelesen)); klein; ego/Farbe(/Hinweis)). }
+                wenn stil/geladen > 0,0 { ego/Textblatt(TextFormat(ego; »geladen {}«; DauerText(ego; stil/geladen)); klein; ego/Farbe(/Gefahr)). }
+                für ph | 1..6
+                {
+                    mit ego/Zeile({ /quer = /Mitte; /abstand = 5,0 })
+                    {
+                        ego/Blatt({ /breite = /Punkt(8,0); /höhe = /Punkt(8,0); /dekor = { /füllung = NetzphasenFarbe(ego; ph); /radius = 2,0 } }).
+                        ego/Textblatt(NetzphasenName(ph); klein; ego/Farbe(/TextGedämpft)).
+                    }
+                }
+            }
+        }
+        erg/gewählt_neu = *gewählt != vorher.
+        ergo erg.
+    }
+
+    NetzZeile || (*ego; feld | Kennung; id | Kennung; nr | N64; q | *Netzanfrage; skala | *WasserfallSkala; name_b | D32; eng | Bool; gewählt | *G32;
+                  erg | *WasserfallErgebnis)
+    {
+        t | *Farbtafel = ego/Maße().
+        i | Interaktion = ego/Interagiere(id).
+        wenn i/geklickt
+        {
+            *gewählt = G32(nr).
+            wenn i/doppelt { erg/geöffnet = G32(nr). }
+            ego/NimmFokus(feld).
+        }
+        wenn i/schwebt { erg/schwebt = G32(nr). }
+        schlecht | Bool = q/status >= 400.
+        farbe | FarbToken = /Vordergrund.
+        neben | FarbToken = /TextSekundär.
+        wenn schlecht { farbe = /Gefahr. neben = /Gefahr. }
+        mit ego/Zeile({
+            /kennung = id; /interaktiv = wahr; /breite = /Füllen; /höhe = /Punkt(NETZ_ZEILE); /quer = /Mitte; /abstand = 8,0; /innen = { /anfang = 10,0 };
+            /dekor = { /füllung = Zeilenfüllung(ego; id; i/schwebt; *gewählt == G32(nr)) }
+        })
+        {
+            fest | Textstil = { /rolle = /Festbreite; /größe = t/text_xs }.
+            ego/SpaltenText(AdressEnde(q/name); name_b; farbe).
+            methode | Text = q/methode.
+            wenn methode/länge == 0 { methode = »GET«. }
+            wenn ¬eng { ego/SpaltenText(methode; 52,0; neben; fest). }
+            wenn q/status == 0 { ego/SpaltenText(»läuft«; 44,0; /TextGedämpft). }
+            sonst
+            {
+                wenn q/status >= 300 ∧ ¬schlecht { neben = /TextGedämpft. }
+                ego/SpaltenText(TextFormat(ego; »{}«; q/status); 44,0; neben; fest).
+            }
+            wenn ¬eng
+            {
+                ego/SpaltenText(q/art; 64,0; neben).
+                größe | Text = »–«.
+                wenn q/größe > 0 { größe = GrößeText(ego; q/größe). }
+                ego/SpaltenText(größe; 60,0; neben; { /ausrichtung = /Ende }).
+            }
+            anfrage | Netzanfrage = *q.
+            maler | *dyn Maler = Bilddaten(ego; WasserfallBalken; { /skala = skala; /anfrage = /Etwas(anfrage) }).
+            ego/Blatt({ /breite = /Füllen; /höhe = /Füllen; /maler = /Etwas(maler) }).
+        }
+        ## rechts der Spalten: die Phasen im Einzelnen
+        wenn i/schwebt
+        {
+            weiche ego/Vorbild(id)
+            {
+                /Etwas(r) =>
+                {
+                    wenn ego/MausX() < r/x + name_b + 60,0 { ergo. }
+                    hz | [8]HinweisZeile = {}.
+                    zahl | N64 = 0.
+                    für ph | 0..6
+                    {
+                        wenn q/phasen[ph] <= 0,0 { weiter. }
+                        hz[zahl] = { /name = NetzphasenName(ph); /wert = DauerText(ego; q/phasen[ph]); /farbe = NetzphasenFarbe(ego; ph) }.
+                        zahl += 1.
+                    }
+                    hz[zahl] = { /name = »Zusammen«; /wert = DauerText(ego; q/Dauer()) }.
+                    hz[zahl + 1] = { /name = »Beginn«; /wert = DauerText(ego; q/beginn) }.
+                    DiagrammHinweis(ego; AdressEnde(q/name); hz[0..zahl + 2]; ego/MausX(); ego/MausY()).
+                }
+                /Nichts => {}
+            }
+        }
+    }
+
+    ##* Gibt `kennung` den Tastaturfokus, ohne den Fokusring zu zeigen: für Zeilen, die ihrer Liste den Fokus geben
+    NimmFokus || (*ego; kennung | Kennung)
+    {
+        ego/FordereFokus(kennung).
+        ego/fokus_sichtbar = unwahr.
+    }
+}

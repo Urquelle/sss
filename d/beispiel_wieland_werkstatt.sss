@@ -1,0 +1,540 @@
+## Beispielprogramm: std/wieland — Messen, Prüfen, Graphen, Gestalten und Gespräche (Ausbaustufe 8)
+## Aufruf: e/sss d/beispiel_wieland_werkstatt.sss
+## Nativ:  e/sss --backend x64 -o e/beispiel_wieland_werkstatt.exe d/beispiel_wieland_werkstatt.sss
+##
+## Sechs Register zeigen die Komponenten der Ausbaustufe 8 bei der Arbeit:
+##   Messen     Flammendiagramm, Spurenansicht und Netzwasserfall (Rad blendet rein und raus, Umschalt und Ziehen misst)
+##   Prüfen     Prüfübersicht mit nachgespieltem Lauf, Regexprüfer, Abfragebauer über einer kleinen Aufgabenliste
+##   Graphen    Commitgraph, Abhängigkeitsgraph und Bauablauf
+##   Gestalten  Leinwand zum Zeichnen mit schwebender Werkzeugleiste, daneben die Kreativ-Steuerelemente
+##   Gespräch   Nachrichten, Eingabezeile und ein Assistent; er antwortet mit festen Sätzen, nichts geht ins Netz
+##   Sprache    Sprachnotizen, Sprachsitzung und Kommentare
+## Fenster gibt es unter Windows und unter Linux mit X11.
+
+#lade "std/wieland.sss"
+
+PEGEL || 120.
+POSTEN || 7.
+
+##* Ein Strich der Zeichnung: Punkte `von` bis `bis` der gemeinsamen Liste
+Strich || schablone
+{
+    von, bis | N64.
+    farbe | Farbe.
+    dicke | D32.
+}
+
+Beitrag || schablone
+{
+    text | Textwirt.
+    eigene | Bool.
+}
+
+Werkstatt || schablone
+{
+    seite | G32.
+
+    ## Messen
+    flammen_sicht, spuren_sicht | Spursicht.
+    flamme, spanne, anfrage | G32.
+
+    ## Prüfen
+    posten | [POSTEN]Prüfposten.
+    prüfung | G32.
+    ## der nachgespielte Lauf: der nächste Posten (-1: ruht) und wann er fertig ist
+    lauf | G32.
+    lauf_bis | D64.
+    muster, probe | Textwirt.
+    schalter | Regex/Regexschalter.
+    abfrage | Abfrage.
+
+    ## Graphen
+    commit, modul, auftrag | G32.
+    modul_sicht | KnotenAnsicht.
+
+    ## Gestalten
+    zeichnung | KnotenAnsicht.
+    punkte | Liste[Vek2].
+    striche | Liste[Strich].
+    zieht, raster | Bool.
+    ton, deckkraft | D32.
+    dicke, format | G32.
+    farben | [5]Farbe.
+    gesperrt | [5]Bool.
+    mischen | N64.
+    saat | N32.
+    saat_fest | Bool.
+    schrift | Textformat.
+
+    ## Gespräch
+    beiträge | Liste[Beitrag].
+    eingabe | Textwirt.
+    modell | G32.
+    ## der Assistent: seit wann er denkt (kleiner als 0: ruht), welcher Satz dran ist und wie viel davon schon dasteht
+    denkt_seit | D64.
+    satz | N64.
+    gezeigt | N64.
+
+    ## Sprache
+    pegel | [PEGEL]D32.
+    sprecher | [PEGEL]Sprecher.
+    notiz, antwort | Sprachaufnahme.
+    stumm | Bool.
+    gefallen | N32.
+    gefällt_mir | Bool.
+}
+
+impl Werkstatt
+{
+    Neu || () -> Werkstatt
+    {
+        w | Werkstatt = {
+            /flamme = -1; /spanne = -1; /anfrage = 1; /prüfung = 2; /lauf = -1; /muster = Textwirt/Neu(); /probe = Textwirt/Neu();
+            /abfrage = Abfrage/Neu(); /commit = 0; /modul = -1; /auftrag = -1; /raster = wahr; /ton = 210,0; /deckkraft = 1,0; /dicke = 3; /format = 3;
+            /mischen = 12; /saat = 3141592653; /schrift = { /fett = wahr; /absatzstil = 1; /größe = 24,0 };
+            /eingabe = Textwirt/Neu(); /denkt_seit = -1,0; /gefallen = 3
+        }.
+        w/posten[0] = { /name = »sammlung« }.
+        w/posten[1] = { /name = »liste«; /tiefe = 1; /stand = /Bestanden; /dauer = 0,012 }.
+        w/posten[2] = { /name = »menge«; /tiefe = 1; /stand = /Fehlgeschlagen; /dauer = 0,3; /meldung = »erwartet: 3\nerhalten: 4« }.
+        w/posten[3] = { /name = »wieland« }.
+        w/posten[4] = { /name = »diagramme«; /tiefe = 1; /stand = /Bestanden; /dauer = 2,7 }.
+        w/posten[5] = { /name = »spuren«; /tiefe = 1; /stand = /Bestanden; /dauer = 0,9 }.
+        w/posten[6] = { /name = »fenster«; /tiefe = 1; /stand = /Übersprungen }.
+        w/muster/AnhängenText(»(?<name>\\w+)@(\\w+)\\.de«).
+        w/probe/AnhängenText(»Schreib an kati@firma.de oder\nbo@haus.de, nicht an max@firma.com.«).
+        w/abfrage/FügeRegelEin(0; 1; 0; »offen«).
+        gruppe | N64 = w/abfrage/FügeGruppeEin(0; wahr).
+        w/abfrage/FügeRegelEin(gruppe; 2; 3; »5«).
+        w/abfrage/FügeRegelEin(gruppe; 3).
+
+        PaletteMischen(w/farben; {}; &w/mischen).
+        ## eine Welle als erster Strich
+        für i | 0..40 { w/punkte/Anhängen({ /x = 30,0 + D32(i) * 9,0; /y = 130,0 + Sin(D32(i) * 0,35) * 50,0 }). }
+        w/striche/Anhängen({ /bis = 40; /farbe = HsvFarbe(0,58; 0,8; 0,9); /dicke = 3,0 }).
+
+        w/Sage(»Hallo! Was soll ich mir ansehen?«; unwahr).
+        für k | 0..PEGEL
+        {
+            w/pegel[k] = Abs(Sin(D32(k) * 0,31)) * (0,45 + 0,5 * Abs(Sin(D32(k) * 0,07))).
+            wenn k > 60 ∧ k < 71 { w/pegel[k] = SPRACHE_STILL. }
+            wenn k > 70 { w/sprecher[k] = /Gegenüber. }
+        }
+        w/notiz = { /stelle = 14,0; /dauer = 42,0 }.
+        w/antwort = { /dauer = 65,0 }.
+        ergo w.
+    }
+
+    ##* Hängt eine Nachricht an
+    Sage || (*ego; text | Text; eigene | Bool)
+    {
+        b | Beitrag = { /text = Textwirt/Neu(); /eigene = eigene }.
+        b/text/AnhängenText(text).
+        ego/beiträge/Anhängen(b).
+    }
+
+    Freigeben || (*ego)
+    {
+        ego/muster/Freigeben().
+        ego/probe/Freigeben().
+        ego/abfrage/Freigeben().
+        ego/punkte/Freigeben().
+        ego/striche/Freigeben().
+        für i | 0..ego/beiträge/länge { ego/beiträge[N64(i)]/text/Freigeben(). }
+        ego/beiträge/Freigeben().
+        ego/eingabe/Freigeben().
+    }
+}
+
+## ---------------------------------------------------------------------------
+## Messen
+## ---------------------------------------------------------------------------
+
+MessenSeite || (ui | *Wieland; w | *Werkstatt)
+{
+    spannen | [9]Messspanne = {
+        { /name = »Einzelbild«; /von = 1,0; /bis = 1,016 }; { /name = »Eingabe«; /von = 1,0; /bis = 1,002; /tiefe = 1 };
+        { /name = »Aufbau«; /von = 1,002; /bis = 1,009; /tiefe = 1 }; { /name = »Anordnung«; /von = 1,003; /bis = 1,006; /tiefe = 2 };
+        { /name = »Texte«; /von = 1,0062; /bis = 1,0088; /tiefe = 2 }; { /name = »Zeichnen«; /von = 1,009; /bis = 1,0155; /tiefe = 1 };
+        { /name = »Arbeiter«; /von = 1,004; /bis = 1,012; /spur = 1 }; { /name = »Laden«; /von = 1,005; /bis = 1,0095; /spur = 1; /tiefe = 1; /farbe = /Gefahr };
+        { /name = »Warten«; /von = 1,0125; /bis = 1,015; /spur = 1 }
+    }.
+    ui/Überschrift(»Ein Einzelbild«; 4).
+    ui/Flammendiagramm(»flammen«; spannen[..6]; &w/flammen_sicht; &w/flamme; { /höhe = 150,0 }).
+    ui/Überschrift(»Zwei Fäden«; 4).
+    spuren | [2]Messspur = { { /name = »Hauptfaden« }; { /name = »Arbeiterfaden 1« } }.
+    marken | [2]Spurmarke = { { /name = »Bildwechsel«; /zeit = 1,0005; /farbe = /Hinweis }; { /name = »Bereinigung«; /zeit = 1,011; /farbe = /Warnung } }.
+    verbindungen | [2]Spurverbindung = { { /von = 1; /nach = 6 }; { /von = 7; /nach = 5; /gestrichelt = wahr } }.
+    ui/Spurenansicht(»spuren«; spuren; spannen; &w/spuren_sicht; &w/spanne; { /marken = marken; /verbindungen = verbindungen }).
+    ui/Überschrift(»Anfragen einer Seite«; 4).
+    netz | [5]Netzanfrage = {
+        { /name = »https://a.example/«; /status = 200; /art = »Dokument«; /größe = 18432; /phasen = { 0,0; 0,02; 0,03; 0,03; 0,08; 0,02 } };
+        { /name = »https://a.example/js/app.js?v=2«; /status = 200; /art = »Skript«; /größe = 412000; /beginn = 0,18; /phasen = { 0,02; 0,0; 0,0; 0,0; 0,05; 0,14 } };
+        { /name = »https://a.example/stil.css«; /status = 304; /art = »Stil«; /beginn = 0,18; /phasen = { 0,0; 0,0; 0,0; 0,0; 0,03; 0,01 } };
+        { /name = »https://b.example/api/nutzer«; /methode = »POST«; /status = 500; /art = »JSON«; /größe = 310; /beginn = 0,42; /phasen = { 0,0; 0,01; 0,02; 0,03; 0,2; 0,005 } };
+        { /name = »https://a.example/bild.webp«; /art = »Bild«; /beginn = 0,6; /phasen = { 0,04; 0,0; 0,0; 0,0; 0,1; 0,0 } }
+    }.
+    ui/Netzwasserfall(»netz«; netz; &w/anfrage; { /gelesen = 0,3; /geladen = 0,7 }).
+}
+
+## ---------------------------------------------------------------------------
+## Prüfen
+## ---------------------------------------------------------------------------
+
+## Spielt einen Lauf nach: Ein Posten nach dem anderen läuft eine halbe Sekunde; »menge« bleibt der Fehler
+LaufWeiter || (ui | *Wieland; w | *Werkstatt)
+{
+    wenn w/lauf < 0 { ergo. }
+    ui/WeckeNach(0,05).
+    nr | N64 = N64(w/lauf).
+    wenn w/posten[nr]/tiefe > 0
+    {
+        wenn w/posten[nr]/stand == /Wartet
+        {
+            w/posten[nr]/stand = /Läuft.
+            w/lauf_bis = ui/zeit + 0,5.
+        }
+        wenn ui/zeit < w/lauf_bis { ergo. }
+        w/posten[nr]/stand = /Bestanden.
+        w/posten[nr]/dauer = 0,5.
+        wenn nr == 2 { w/posten[nr]/stand = /Fehlgeschlagen. }
+    }
+    w/lauf += 1.
+    wenn w/lauf >= G32(POSTEN) ∨ w/posten[N64(w/lauf)]/stand != /Wartet { w/lauf = -1. }
+}
+
+PrüfenSeite || (ui | *Wieland; w | *Werkstatt)
+{
+    erg | PrüfübersichtErgebnis = ui/Prüfübersicht(»prüfungen«; w/posten; &w/prüfung; { /höhe = 234,0 }).
+    start | G32 = erg/ausführen.
+    wenn erg/alle_ausführen { start = 0. }
+    wenn start >= 0
+    {
+        ## eine Sammlung startet mit allem darunter
+        ende | N64 = N64(start) + 1.
+        solange ende < POSTEN ∧ (erg/alle_ausführen ∨ w/posten[ende]/tiefe > w/posten[N64(start)]/tiefe) { ende += 1. }
+        für k | N64(start)..ende { w/posten[k]/stand = /Wartet. w/posten[k]/dauer = -1,0. }
+        w/lauf = start.
+    }
+    LaufWeiter(ui; w).
+
+    mit ui/Zeile({ /breite = /Füllen; /abstand = 24,0; /quer = /Anfang })
+    {
+        mit ui/Spalte({ /breite = /Füllen; /abstand = 8,0 })
+        {
+            ui/Überschrift(»Regulärer Ausdruck«; 4).
+            ui/Regexprüfer(»regex«; &w/muster; &w/probe; &w/schalter; { /zeilen = 3 }).
+        }
+        mit ui/Spalte({ /breite = /Füllen; /abstand = 8,0 })
+        {
+            ui/Überschrift(»Abfrage über vier Aufgaben«; 4).
+            status | [3]Text = { »offen«; »in Arbeit«; »fertig« }.
+            felder | [4]Abfragefeld = {
+                { /name = »Titel« }; { /name = »Status«; /art = /Auswahl; /auswahl = status }; { /name = »Punkte«; /art = /Zahl }; { /name = »Dringend«; /art = /WahrFalsch }
+            }.
+            ui/Abfragebauer(»abfrage«; felder; &w/abfrage).
+            ui/Nebentext(AbfrageText(ui; felder; &w/abfrage)).
+            aufgaben | [16]Text = {
+                »Leck suchen«; »offen«; »8«; »falsch«; »Bericht schreiben«; »offen«; »2«; »wahr«;
+                »Symbole zeichnen«; »offen«; »3«; »falsch«; »Kurven glätten«; »fertig«; »5«; »wahr«
+            }.
+            für k | 0..4
+            {
+                werte | []Text = aufgaben[N64(k) * 4..N64(k) * 4 + 4].
+                passt | Bool = AbfragePasst(felder; &w/abfrage; werte).
+                mit ui/Zeile({ /abstand = 8,0; /quer = /Mitte })
+                {
+                    wenn passt { ui/Text(TextFormat(ui; »{} · {} · {} Punkte«; werte[0]; werte[1]; werte[2])). }
+                    sonst { ui/Nebentext(TextFormat(ui; »{} · {} · {} Punkte«; werte[0]; werte[1]; werte[2])). }
+                }
+            }
+        }
+    }
+}
+
+## ---------------------------------------------------------------------------
+## Graphen
+## ---------------------------------------------------------------------------
+
+GraphenSeite || (ui | *Wieland; w | *Werkstatt)
+{
+    commits | [8]Commit = {
+        { /kennung = »a70d552bc960«; /nachricht = »Verteilungen aufgenommen«; /autor = »Mia«; /datum = »vor 2 Stunden«; /zweige = »stamm, origin/stamm«; /elter = 1; /zweiter_elter = 2 };
+        { /kennung = »7a2f0bb27659«; /nachricht = »Verteilungen«; /autor = »Mia«; /datum = »vor 3 Stunden«; /elter = 4 };
+        { /kennung = »1b13248411aa«; /nachricht = »Instrumente: Zeigerlauf«; /autor = »Kati«; /datum = »gestern«; /zweige = »instrumente«; /elter = 3; /zweiter_elter = 5 };
+        { /kennung = »df0060de22bb«; /nachricht = »Instrumente begonnen«; /autor = »Kati«; /datum = »gestern«; /elter = 6 };
+        { /kennung = »c0ffee113344«; /nachricht = »Closures«; /autor = »Mia«; /datum = »gestern«; /marken = »v1.2«; /elter = 6 };
+        { /kennung = »beef00112233«; /nachricht = »Versuch«; /autor = »Bo«; /datum = »3. Dez.«; /elter = 7 };
+        { /kennung = »0badcafe4455«; /nachricht = »Diagramme«; /autor = »Mia«; /datum = »2. Dez.«; /elter = 7 };
+        { /kennung = »000000112233«; /nachricht = »Erster Stand«; /autor = »Mia«; /datum = »1. Dez.« }
+    }.
+    ui/Commitgraph(»commits«; commits; &w/commit).
+
+    module | [8]Graphknoten = {
+        { /name = »anwendung«; /detail = »Programm«; /farbe = /Akzent }; { /name = »wieland« }; { /name = »grafik«; /detail = »Bibliothek« }; { /name = »text« };
+        { /name = »json« }; { /name = »kern«; /farbe = /Erfolg }; { /name = »fenster«; /farbe = /Warnung }; { /name = »mathe« }
+    }.
+    braucht | [12]Graphkante = {
+        { /von = 0; /nach = 1 }; { /von = 0; /nach = 4 }; { /von = 1; /nach = 2 }; { /von = 1; /nach = 3 }; { /von = 2; /nach = 5 }; { /von = 3; /nach = 5 };
+        { /von = 4; /nach = 5 }; { /von = 0; /nach = 6 }; { /von = 6; /nach = 5 }; { /von = 2; /nach = 7 }; { /von = 0; /nach = 5 }; { /von = 7; /nach = 2 }
+    }.
+    mit ui/Zeile({ /breite = /Füllen; /abstand = 12,0; /quer = /Mitte })
+    {
+        ui/Überschrift(»Module (grafik und mathe brauchen einander)«; 4).
+        ui/Dehner().
+        ui/Reinblendsteuerung(»module_reinblende«; &w/modul_sicht; { /feld = ui/Kennung(»module«); /waagerecht = wahr }).
+    }
+    ui/Abhängigkeitsgraph(»module«; module; braucht; &w/modul_sicht; &w/modul; { /höhe = 300,0 }).
+
+    stufen | [3]Text = { »Bauen«; »Prüfen«; »Ausliefern« }.
+    aufträge | [6]Bauauftrag = {
+        { /name = »Windows«; /stand = /Bestanden; /dauer = 92 }; { /name = »Linux«; /stand = /Bestanden; /dauer = 71 };
+        { /name = »Einheiten«; /stufe = 1; /stand = /Bestanden; /dauer = 40 }; { /name = »Oberfläche«; /stufe = 1; /stand = /Läuft; /dauer = 8 };
+        { /name = »Wackelig«; /stufe = 1; /stand = /Fehlgeschlagen; /dauer = 12; /darf_scheitern = wahr }; { /name = »Seiten«; /stufe = 2 }
+    }.
+    b | BauablaufErgebnis = ui/Bauablauf(»ablauf«; stufen; aufträge; { /gewählt = w/auftrag }).
+    wenn b/geklickt >= 0 { w/auftrag = b/geklickt. }
+}
+
+## ---------------------------------------------------------------------------
+## Gestalten
+## ---------------------------------------------------------------------------
+
+Zeichenfläche || (ui | *Wieland; w | *Werkstatt; farbe | Farbe)
+{
+    blatt | Rechteck = { /breite = 420,0; /höhe = 260,0 }.
+    mit ui/Stapel({ /breite = /Füllen; /höhe = /Punkt(420,0) })
+    {
+        maler |= LeinwandmalerAus(ui; (l | *Leinwandstift) mit (w; blatt)
+        {
+            l/Rechteck(blatt; l/ui/Farbe(/Hintergrund); 6,0; 1,0; l/ui/Farbe(/Rahmen)).
+            für i | 0..w/striche/länge
+            {
+                s | Strich = w/striche[N64(i)].
+                l/Linienzug(w/punkte/Sicht()[s/von..s/bis]; s/dicke; s/farbe).
+            }
+        }).
+        weite | D32 = 0,0.
+        wenn w/raster { weite = 20,0. }
+        e | LeinwandErgebnis = ui/Leinwand(»leinwand«; &w/zeichnung; maler; { /höhe = /Punkt(420,0); /inhalt = blatt; /raster = weite }).
+        wenn e/ziehen
+        {
+            wenn ¬w/zieht
+            {
+                w/zieht = wahr.
+                w/striche/Anhängen({ /von = w/punkte/länge; /bis = w/punkte/länge; /farbe = farbe; /dicke = D32(w/dicke) }).
+                w/punkte/Anhängen({ /x = e/von_x; /y = e/von_y }).
+            }
+            ende | Vek2 = w/punkte[w/punkte/länge - 1].
+            wenn Abs(e/x - ende/x) + Abs(e/y - ende/y) > 1,0 { w/punkte/Anhängen({ /x = e/x; /y = e/y }). }
+            w/striche[w/striche/länge - 1]/bis = w/punkte/länge.
+        }
+        sonst { w/zieht = unwahr. }
+
+        andere | [1]DirektZeiger = { { /name = »Kati«; /x = 300,0; /y = 70,0; /sagt = »Hier noch runder?« } }.
+        ui/DirektZeigerEbene(»andere«; andere; { /ansicht = /Etwas(w/zeichnung) }).
+        mit ui/Spalte({ /breite = /Füllen; /höhe = /Füllen; /haupt = /Verteilen; /quer = /Mitte; /innenabstand = 10,0 })
+        {
+            mit l |= ui/Werkzeugleiste(»werkzeuge«; { /form = /Schwebend })
+            {
+                wenn l/Knopf(»Rückgängig«; /Rückgängig; { /deaktiviert = w/striche/länge == 0 })
+                {
+                    w/punkte/länge = w/striche[w/striche/länge - 1]/von.
+                    w/striche/länge -= 1.
+                }
+                l/Umschalter(»Raster«; /Raster; &w/raster).
+                l/Trenner().
+                wenn l/Knopf(»Leeren«; /Papierkorb) { w/punkte/länge = 0. w/striche/länge = 0. }
+            }
+            ui/Reinblendsteuerung(»reinblende«; &w/zeichnung; { /feld = ui/Kennung(»leinwand«); /inhalt = blatt; /waagerecht = wahr }).
+        }
+    }
+}
+
+GestaltenSeite || (ui | *Wieland; w | *Werkstatt)
+{
+    farbe | Farbe = MitAlpha(HsvFarbe(w/ton : 360,0; 0,8; 0,9); w/deckkraft).
+    mit ui/Zeile({ /breite = /Füllen; /abstand = 20,0; /quer = /Anfang })
+    {
+        mit ui/Spalte({ /breite = /Füllen; /abstand = 12,0 })
+        {
+            Zeichenfläche(ui; w; farbe).
+            ui/Nebentext(»Links ziehen zeichnet, Rad blendet rein und raus, die mittlere Taste schiebt.«).
+            ui/Formatleiste(»schrift«; &w/schrift).
+        }
+        mit ui/Spalte({ /breite = /Punkt(340,0); /abstand = 14,0; /quer = /Dehnen })
+        {
+            ui/Verlaufsregler(»Farbton«; &w/ton; 0,0; 360,0; { /tupfer = wahr }).
+            ui/Verlaufsregler(»Deckkraft«; &w/deckkraft; 0,0; 1,0; { /bahn = /Deckkraft; /farbe = MitAlpha(farbe; 1,0) }).
+            ui/Stufenregler(»Strichstärke«; &w/dicke; 1; 8).
+            ui/Palettenstreifen(»Palette«; w/farben; w/gesperrt; { /saat = /Etwas(&w/mischen); /anzeige = »Klick sperrt« }).
+            ui/Seitenverhältniswähler(»Format«; &w/format; { /mit_eigenem = wahr }).
+            ui/Saatfeld(»Saat«; &w/saat; &w/saat_fest).
+        }
+    }
+}
+
+## ---------------------------------------------------------------------------
+## Gespräch
+## ---------------------------------------------------------------------------
+
+ANTWORTEN || 3.
+
+## Die festen Sätze des Assistenten
+AntwortText || (nr | N64) -> Text
+{
+    wenn nr % ANTWORTEN == 0 { ergo »Ich habe **drei Dateien** gelesen:\n\n- `menge.sss` zählt einen Eintrag doppelt\n- die beiden anderen sind in Ordnung«. }
+    wenn nr % ANTWORTEN == 1 { ergo »Das Entfernen lässt den *Grabstein* stehen, und `länge` zählt ihn mit. Eine Zeile genügt.«. }
+    ergo »Erledigt. Die Prüfung läuft jetzt durch.«.
+}
+
+GesprächSeite || (ui | *Wieland; w | *Werkstatt)
+{
+    quellen | [2]Quelle = {
+        { /titel = »Offene Adressierung«; /adresse = »https://docs.example.org/mengen«; /auszug = »Ein Grabstein hält die Suchkette zusammen.« };
+        { /titel = »menge.sss«; /adresse = »https://code.example.org/menge« }
+    }.
+    text | Text = AntwortText(w/satz).
+    denkt | Bool = w/denkt_seit >= 0,0 ∧ ui/zeit - w/denkt_seit < 1,5.
+    schreibt | Bool = w/denkt_seit >= 0,0 ∧ ¬denkt.
+    wenn w/denkt_seit >= 0,0 { ui/WeckeNach(0,03). }
+    wenn schreibt
+    {
+        ## so viel, wie seit dem Denken Zeit war; nie mitten in einem Zeichen
+        bis | N64 = Min(N64((ui/zeit - w/denkt_seit - 1,5) * 60,0); text/länge).
+        solange bis < text/länge ∧ text/daten[bis] >= 128 ∧ text/daten[bis] < 192 { bis += 1. }
+        w/gezeigt = bis.
+        wenn bis >= text/länge
+        {
+            w/Sage(text; unwahr).
+            w/denkt_seit = -1,0.
+            w/satz += 1.
+            schreibt = unwahr.
+        }
+    }
+
+    ## eine Spalte in lesbarer Breite, mittig
+    mit ui/Zeile({ /breite = /Füllen; /haupt = /Mitte }) { mit ui/Spalte({ /breite = /Punkt(760,0); /abstand = 12,0; /quer = /Dehnen })
+    {
+        bereich | Kennung = ui/Kennung(»verlauf«).
+        mit ui/Blätterbereich(bereich; { /breite = /Füllen; /höhe = /Punkt(460,0); /abstand = 6,0; /quer = /Dehnen })
+        {
+            ui/Gesprächstrenner(»Heute«).
+            für i | 0..w/beiträge/länge
+            {
+                b | *Beitrag = &w/beiträge[N64(i)].
+                wenn b/eigene { ui/Nachricht(TextFormat(ui; »beitrag{}«; i); b/text/AlsText(); { /eigene = wahr; /zustellung = »Gelesen« }). }
+                sonst { ui/Nachricht(TextFormat(ui; »beitrag{}«; i); b/text/AlsText(); { /autor = »Assistent«; /markdown = wahr }). }
+            }
+            wenn denkt ∨ schreibt
+            {
+                lesen | Laufstand = /Bestanden.
+                wenn denkt { lesen = /Läuft. }
+                mit ui/Überlegung(»überlegung«; { /denkt = denkt; /sekunden = D32(ui/zeit - w/denkt_seit) }) { ui/Nebentext(»Erst die Meldung lesen, dann die Stelle suchen.«). }
+                ui/Werkzeugaufruf(»lesen«; »Dateien lesen«; { /stand = lesen; /symbol = /Suche; /einzelheit = »d/std/sammlung«; /ausgabe = »3 Dateien« }).
+                wenn schreibt ∧ w/gezeigt > 0 { ui/Nachricht(»neu«; text[..w/gezeigt]; { /autor = »Assistent«; /markdown = wahr; /strömend = wahr }). }
+            }
+            sonst wenn w/satz > 0
+            {
+                schritte | [3]Planschritt = { { /titel = »Ursache finden« }; { /titel = »Beheben« }; { /titel = »Prüfen« } }.
+                für k | 0..3 { wenn N64(k) < w/satz { schritte[N64(k)]/stand = /Bestanden. } }
+                ui/Agentenplan(»plan«; schritte).
+                ui/Quellenliste(»quellen«; quellen).
+            }
+        }
+        wenn denkt ∨ schreibt { ui/BlätterZu(bereich; 100000,0). }
+
+        modelle | [2]Text = { »Gründlich«; »Schnell« }.
+        e | EingabezeileErgebnis = ui/Eingabezeile(»eingabe«; &w/eingabe; {
+            /platzhalter = »Frag etwas — die Antworten stehen fest«; /beschäftigt = denkt ∨ schreibt; /ohne_anhängen = wahr; /modelle = modelle; /modell = /Etwas(&w/modell)
+        }).
+        wenn e/abgeschickt
+        {
+            w/Sage(w/eingabe/AlsText(); wahr).
+            w/eingabe/Leeren().
+            w/denkt_seit = ui/zeit.
+            w/gezeigt = 0.
+            ui/BlätterZu(bereich; 100000,0).
+        }
+        wenn e/angehalten
+        {
+            wenn w/gezeigt > 0 { w/Sage(text[..w/gezeigt]; unwahr). }
+            w/denkt_seit = -1,0.
+        }
+    } }
+}
+
+## ---------------------------------------------------------------------------
+## Sprache
+## ---------------------------------------------------------------------------
+
+## Lässt eine Aufnahme weiterlaufen (hier ohne Ton)
+Abspielen || (ui | *Wieland; a | *Sprachaufnahme)
+{
+    wenn ¬a/läuft { ergo. }
+    a/stelle += ui/delta * a/tempo.
+    wenn a/stelle >= a/dauer { a/stelle = 0,0. a/läuft = unwahr. }
+    ui/Animiert().
+}
+
+SpracheSeite || (ui | *Wieland; w | *Werkstatt)
+{
+    w/notiz/pegel = w/pegel.
+    w/antwort/pegel = w/pegel.
+    Abspielen(ui; &w/notiz).
+    Abspielen(ui; &w/antwort).
+    n | NotizErgebnis = ui/Sprachnotiz(»notiz«; &w/notiz).
+    a | NotizErgebnis = ui/Sprachnotiz(»antwort«; &w/antwort; { /eigene = wahr }).
+    ## nur eine spielt
+    wenn n/umgeschaltet ∧ w/notiz/läuft { w/antwort/läuft = unwahr. }
+    wenn a/umgeschaltet ∧ w/antwort/läuft { w/notiz/läuft = unwahr. }
+    ui/Sprachsitzung(»sitzung«; /Spricht; w/pegel; {
+        /sprecher_je_pegel = w/sprecher; /sprecher = /Gegenüber; /stumm = /Etwas(&w/stumm);
+        /mitschrift = »Morgen wird es am Vormittag sonnig, am Nachmittag ziehen von Westen her Wolken auf, und gegen Abend«;
+        /kommend = »kann es an der Küste etwas regnen, bei Höchstwerten um 18 Grad.«
+    }).
+    ui/Überschrift(»Kommentare«; 4).
+    ui/Kommentar(»k1«; »Mia Sand«; »Die Mitschrift läuft jetzt mit der Stimme.«; {
+        /zeit = »vor 2 Std.«; /marke = »Autor«; /gefallen = /Etwas(&w/gefallen); /gefällt_mir = /Etwas(&w/gefällt_mir)
+    }).
+    ui/Kommentar(»k2«; »Bo Lind«; »Finde ich auch.«; { /zeit = »vor 1 Std.«; /tiefe = 1; /bearbeitet = wahr }).
+    ui/Tippanzeige(»Özil Bär«).
+}
+
+Bauen || (ui | *Wieland; w | *Werkstatt)
+{
+    seiten | [6]Text = { »Messen«; »Prüfen«; »Graphen«; »Gestalten«; »Gespräch«; »Sprache« }.
+    mit ui/Spalte({ /breite = /Füllen; /höhe = /Füllen; /innenabstand = 16,0; /abstand = 12,0; /quer = /Dehnen })
+    {
+        ui/Register(»Werkstatt##seite«; seiten; &w/seite).
+        mit ui/Blätterbereich(ui/Kennung(»Seite##blättern«); { /breite = /Füllen; /abstand = 12,0; /quer = /Dehnen })
+        {
+            wenn w/seite == 0 { MessenSeite(ui; w). }
+            sonst wenn w/seite == 1 { PrüfenSeite(ui; w). }
+            sonst wenn w/seite == 2 { GraphenSeite(ui; w). }
+            sonst wenn w/seite == 3 { GestaltenSeite(ui; w). }
+            sonst wenn w/seite == 4 { GesprächSeite(ui; w). }
+            sonst { SpracheSeite(ui; w). }
+        }
+    }
+}
+
+Ausführen || () -> G32
+{
+    app; f |= WielandAnwendung/Neu({ /titel = »Wieland: Werkstatt«; /breite = 1280; /höhe = 900 }).
+    wenn f/IstNio()
+    {
+        #ausgabe »Kein Fenster auf diesem Ziel.«
+        ergo 0.
+    }
+    final app/Freigeben().
+    ui | *Wieland = app/Ui().
+    stand | Werkstatt = Werkstatt/Neu().
+    final stand/Freigeben().
+
+    solange app/NächstesEinzelbild()
+    {
+        Bauen(ui; &stand).
+    }
+    ergo 0.
+}

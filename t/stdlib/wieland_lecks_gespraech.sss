@@ -1,0 +1,140 @@
+## Prüfprogramm (t/stdlib_prüfungen.c): std/wieland, Ausbaustufe 8 — Speicherlecks und stationäres Einzelbild (sss-nlc.15)
+## Alle Komponenten der Ausbaustufe 8 unter dem Prüfwirt: Nach dem Anlaufen fordert ein stationäres Einzelbild nichts mehr
+## an, und nach `Freigeben` ist alles zurück. Regexprüfer und Abfrage ändern sich dabei einmal.
+
+#lade "std/wieland.sss"
+#lade "std/grafik/software.sss"
+
+Stand || schablone
+{
+    sicht | Spursicht.
+    a, b, c, d | G32.
+    ansicht, graph | KnotenAnsicht.
+    format | Textformat.
+    muster, text, nachricht | Textwirt.
+    schalter | Regex/Regexschalter.
+    abfrage | Abfrage.
+    ton | D32.
+    stufe, verhältnis | G32.
+    farben | [4]Farbe.
+    gesperrt | [4]Bool.
+    saat | N32.
+    fest | Bool.
+    notiz | Sprachaufnahme.
+}
+
+Werkzeuge || (ui | *Wieland; s | *Stand)
+{
+    spannen | [2]Messspanne = { { /name = »a«; /von = 0; /bis = 4 }; { /name = »b«; /von = 1; /bis = 2; /tiefe = 1 } }.
+    commits | [2]Commit = { { /kennung = »1«; /nachricht = »a«; /elter = 1 }; { /kennung = »2«; /nachricht = »b« } }.
+    knoten | [2]Graphknoten = { { /name = »a« }; { /name = »b« } }.
+    kanten | [1]Graphkante = { { /von = 0; /nach = 1 } }.
+    stufen | [1]Text = { »Bauen« }.
+    auf | [1]Bauauftrag = { { /name = »a« } }.
+    posten | [3]Prüfposten = { { /name = »s« }; { /name = »a«; /tiefe = 1; /stand = /Bestanden }; { /name = »b«; /tiefe = 1; /stand = /Fehlgeschlagen; /meldung = »x« } }.
+    felder | [2]Abfragefeld = { { /name = »Titel« }; { /name = »Punkte«; /art = /Zahl } }.
+    mit ui/Einzelbild(640,0; 1400,0; 1,0; 0,016)
+    {
+        mit ui/Spalte({ /breite = /Füllen; /abstand = 4,0 })
+        {
+            ui/Flammendiagramm(»flamme«; spannen; &s/sicht; &s/a).
+            ui/Commitgraph(»commits«; commits; &s/b).
+            ui/Abhängigkeitsgraph(»graph«; knoten; kanten; &s/graph; &s/c; { /höhe = 100,0 }).
+            ui/Bauablauf(»ablauf«; stufen; auf).
+            maler |= LeinwandmalerAus(ui; (l | *Leinwandstift) mit (s) { l/Kreis(s/ton; 5,0; 3,0; Hex(255)). }).
+            ui/Leinwand(»leinwand«; &s/ansicht; maler; { /höhe = /Punkt(80,0) }).
+            ui/Reinblendsteuerung(»reinblende«; &s/ansicht; { /feld = ui/Kennung(»leinwand«) }).
+            ui/Formatleiste(»format«; &s/format).
+            ui/Prüfübersicht(»prüfungen«; posten; &s/d; { /höhe = 104,0 }).
+            ui/Regexprüfer(»regex«; &s/muster; &s/text; &s/schalter; { /zeilen = 2 }).
+            ui/Abfragebauer(»abfrage«; felder; &s/abfrage).
+        }
+    }
+}
+
+Gespräch || (ui | *Wieland; s | *Stand)
+{
+    pegel | [4]D32 = { 0,1; 0,5; 0,9; 0,2 }.
+    schritte | [1]Planschritt = { { /titel = »eins«; /stand = /Läuft } }.
+    quellen | [1]Quelle = { { /titel = »A«; /adresse = »https://a.de« } }.
+    s/notiz/pegel = pegel.
+    mit ui/Einzelbild(640,0; 1400,0; 1,0; 0,016)
+    {
+        mit ui/Spalte({ /breite = /Füllen; /abstand = 4,0 })
+        {
+            ui/Verlaufsregler(»ton«; &s/ton; 0,0; 360,0).
+            ui/Stufenregler(»stufe«; &s/stufe; 1; 4).
+            ui/Palettenstreifen(»palette«; s/farben; s/gesperrt).
+            ui/Seitenverhältniswähler(»format«; &s/verhältnis).
+            ui/Saatfeld(»saat«; &s/saat; &s/fest).
+            ui/Sprachnotiz(»notiz«; &s/notiz).
+            ui/Sprachsitzung(»sitzung«; /Hört; pegel; { /mitschrift = »ja« }).
+            ui/Nachricht(»n1«; »Hallo«; { /autor = »Mia« }).
+            ui/Nachricht(»n2«; »**fett**«; { /eigene = wahr; /markdown = wahr }).
+            ui/Tippanzeige(»Mia«).
+            ui/Kommentar(»kommentar«; »Mia«; »Gut«).
+            mit ui/Überlegung(»denken«; { /denkt = wahr }) { ui/Nebentext(»so«). }
+            ui/Werkzeugaufruf(»aufruf«; »Suche«; { /ausgabe = »nichts« }).
+            ui/Agentenplan(»plan«; schritte).
+            ui/Agentenstatus(»sucht«).
+            ui/Quellenliste(»quellen«; quellen).
+            ui/Quellenverweis(»verweis«; 1; quellen[0]).
+            ui/Eingabezeile(»eingabe«; &s/nachricht; { /mikrofon = wahr }).
+        }
+    }
+}
+
+LeckPrüfen || ()
+{
+    prüfwirt | Prüfwirt = Prüfwirt/Neu(umgebung/speicherwirt).
+    mit umgebung/speicherwirt = &prüfwirt
+    {
+        einheit | Softwaregrafikeinheit = Softwaregrafikeinheit/Neu().
+        satz; f |= Schriftsatz/Neu(&einheit).
+        annahme(f == /KeinFehler).
+        satz/seitengröße = 64.
+        ui; g |= Wieland/Neu().
+        annahme(g == /KeinFehler).
+        ui/SetzeSchriften(&satz).
+        ui/palette/SetzeReduzierteBewegung(wahr).
+        s | Stand = {
+            /a = -1; /b = -1; /c = -1; /d = -1; /ton = 20,0; /stufe = 2; /muster = Textwirt/Neu(); /text = Textwirt/Neu(); /nachricht = Textwirt/Neu();
+            /abfrage = Abfrage/Neu()
+        }.
+        s/muster/AnhängenText(»a(b)?«).
+        s/text/AnhängenText(»ab a«).
+        s/abfrage/FügeRegelEin(0; 0; 2; »x«).
+        g1 | N64 = s/abfrage/FügeGruppeEin(0).
+        s/abfrage/FügeRegelEin(g1; 1; 0; »3«).
+
+        für 0..2 { Werkzeuge(&ui; &s). Gespräch(&ui; &s). }
+        ## ein anderes Muster und eine Gruppe weniger: das Alte muss zurück
+        s/muster/AnhängenText(»|b«).
+        s/abfrage/Entferne(g1).
+        vorher | N64 = 0.
+        für i | 0..4
+        {
+            Werkzeuge(&ui; &s).
+            Gespräch(&ui; &s).
+            wenn i == 1 { vorher = prüfwirt/gesamt_anforderungen. }
+        }
+        annahme(prüfwirt/gesamt_anforderungen == vorher).
+
+        s/muster/Freigeben().
+        s/text/Freigeben().
+        s/nachricht/Freigeben().
+        s/abfrage/Freigeben().
+        ui/Freigeben().
+        satz/Freigeben().
+        einheit/Freigeben().
+    }
+    befund | Prüfergebnis = prüfwirt/Prüfen().
+    annahme(befund == /InOrdnung).
+}
+
+Ausführen || () -> G32
+{
+    LeckPrüfen().
+    #ausgabe 1618
+    ergo 0.
+}

@@ -2,7 +2,7 @@
 ##
 ## Einbinden mit:  #lade "std/wieland/knoten.sss"   (kommt auch mit "std/wieland.sss")
 ##
-## Eine schwenk- und zoombare Fläche mit Knoten, typisierten Eingangs-/Ausgangs-Pins, kubischen
+## Eine schwenk- und reinblendbare Fläche mit Knoten, typisierten Eingangs-/Ausgangs-Pins, kubischen
 ## Bézier-Verbindungen, eingebetteten Wieland-Komponenten (`kn/Inhalt()`), Rahmenauswahl und Minikarte.
 ##
 ##     mit ke |= ui/Knoteneditor(»material«; &ansicht; { /höhe = /Punkt(420,0); /minikarte = wahr })
@@ -33,11 +33,11 @@ KNOTEN_RADIUS || 10,0.
 KNOTEN_EINZUG || 14,0.
 KNOTEN_PIN_D  || 10,0.
 
-##* Kamera eines Knoten-Editors (vom Programm gehalten); `zoom <= 0` bedeutet 1,0
+##* Kamera eines Knoten-Editors (vom Programm gehalten); `reinblende <= 0` bedeutet 1,0
 KnotenAnsicht || schablone
 {
     x, y | D32.
-    zoom | D32.
+    reinblende | D32.
 }
 
 KnoteneditorStil || schablone
@@ -201,7 +201,7 @@ KnotenFindePinJetzt || (z | *KnotenZustand; pin_id | G32) -> G32
 }
 
 ## Mitte eines Pins aus `pins_jetzt` in der fertigen Anordnung, also erst beim Malen. `Vorbild` läge beim
-## Schwenken, Zoomen und Blättern ein Einzelbild zurück.
+## Schwenken, Reinblenden und Blättern ein Einzelbild zurück.
 KnotenPinMitte || (a | *Anordnung; z | *KnotenZustand; pin | G32) -> (x | D32; y | D32)
 {
     r | Rechteck = a/Hole(z/pins_jetzt[N64(pin)]/stelle)/rechteck.
@@ -280,7 +280,7 @@ impl Maler für KnotenHintergrundMaler
             ## Punkt-/Linienraster
             wenn ¬ego/ohne_raster
             {
-                schritt | D32 = 24,0 * ego/ansicht/zoom.
+                schritt | D32 = 24,0 * ego/ansicht/reinblende.
                 wenn schritt >= 8,0
                 {
                     gf | Farbe = t/Farbe(/RahmenLeise).
@@ -317,7 +317,7 @@ impl Maler für KnotenHintergrundMaler
                 wenn p1 < 0 ∨ p2 < 0 { weiter. }
                 ax; ay |= KnotenPinMitte(ego/anordnung; s; p1).
                 bx; by |= KnotenPinMitte(ego/anordnung; s; p2).
-                span | D32 = Max(Abs(bx - ax) * 0,5; 45,0 * ego/ansicht/zoom).
+                span | D32 = Max(Abs(bx - ax) * 0,5; 45,0 * ego/ansicht/reinblende).
                 farbe | Farbe = s/pins_jetzt[N64(p1)]/farbe.
                 dicke | D32 = 2,2.
                 wenn v/id == s/gewählte_verb
@@ -417,10 +417,10 @@ impl Maler für KnotenVordergrundMaler
                     z/RundRechteck(kr; 2,0; kf).
                 }
                 ## Sichtfeld-Rechteck in der Minikarte
-                vx0 | D32 = (0,0 - ego/ansicht/x) : ego/ansicht/zoom.
-                vy0 | D32 = (0,0 - ego/ansicht/y) : ego/ansicht/zoom.
-                vb | D32 = r/breite : ego/ansicht/zoom.
-                vh | D32 = r/höhe : ego/ansicht/zoom.
+                vx0 | D32 = (0,0 - ego/ansicht/x) : ego/ansicht/reinblende.
+                vy0 | D32 = (0,0 - ego/ansicht/y) : ego/ansicht/reinblende.
+                vb | D32 = r/breite : ego/ansicht/reinblende.
+                vh | D32 = r/höhe : ego/ansicht/reinblende.
                 vr | Rechteck = {
                     /x = mr/x + 6,0 + (vx0 - min_x) * sk;
                     /y = mr/y + 6,0 + (vy0 - min_y) * sk;
@@ -654,10 +654,10 @@ impl KnoteneditorRahmen
             z/knoten_jetzt_n += 1.
         }
 
-        zoom | D32 = ego/ansicht/zoom.
-        rel_x | D32 = ego/ansicht/x + (*x) * zoom.
-        rel_y | D32 = ego/ansicht/y + (*y) * zoom.
-        breite | D32 = Max(stil/breite * zoom; 96,0).
+        reinblende | D32 = ego/ansicht/reinblende.
+        rel_x | D32 = ego/ansicht/x + (*x) * reinblende.
+        rel_y | D32 = ego/ansicht/y + (*y) * reinblende.
+        breite | D32 = Max(stil/breite * reinblende; 96,0).
 
         rand | Farbe = ui/palette/Farbe(/Rahmen).
         rb | D32 = 1,0.
@@ -760,14 +760,14 @@ impl StdKern/MitRahmen für KnoteneditorRahmen
 
 impl Wieland
 {
-    ##* Öffnet einen Knoten-Editor mit Pan/Zoom, typisierten Pins, Bézier-Verbindungen, Rahmenauswahl und Minikarte.
+    ##* Öffnet einen Knoten-Editor mit Pan/Reinblende, typisierten Pins, Bézier-Verbindungen, Rahmenauswahl und Minikarte.
     Knoteneditor || (*ego; beschriftung | Text; ansicht | *KnotenAnsicht; stil | KnoteneditorStil = {}) -> KnoteneditorRahmen
     {
         id | Kennung = ego/Kennung(beschriftung).
         z | *KnotenZustand = Zustand(ego; KnotenZustand; id).
 
-        wenn ansicht/zoom <= 0,0 { ansicht/zoom = 1,0. }
-        ansicht/zoom = Begrenze(ansicht/zoom; 0,25; 2,0).
+        wenn ansicht/reinblende <= 0,0 { ansicht/reinblende = 1,0. }
+        ansicht/reinblende = Begrenze(ansicht/reinblende; 0,25; 2,0).
 
         ## Ereignisse und Pro-Frame-Deltas zurücksetzen
         z/neu_verb_n = 0. z/neu_verb_pos = 0.
@@ -812,7 +812,7 @@ impl Wieland
         im_feld | Bool = z/hat_bereich ∧ z/bereich/Enthält(mx; my).
         inter | Interaktion = ego/Interagiere(id).
 
-        ## 1. Zoom am Zeiger per Mausrad; ein Regler in einem Knoten geht vor
+        ## 1. Reinblende am Zeiger per Mausrad; ein Regler in einem Knoten geht vor
         rad | D32 = 0,0.
         wenn im_feld
         {
@@ -821,7 +821,7 @@ impl Wieland
         }
         wenn rad != 0,0
         {
-            alt_z | D32 = ansicht/zoom.
+            alt_z | D32 = ansicht/reinblende.
             faktor | D32 = 1,12.
             wenn rad < 0,0 { faktor = 1,0 : 1,12. }
             neu_z | D32 = Begrenze(alt_z * faktor; 0,25; 2,0).
@@ -829,7 +829,7 @@ impl Wieland
             ly | D32 = my - z/bereich/y.
             ansicht/x = lx - (lx - ansicht/x) * neu_z : alt_z.
             ansicht/y = ly - (ly - ansicht/y) * neu_z : alt_z.
-            ansicht/zoom = neu_z.
+            ansicht/reinblende = neu_z.
         }
 
         ## 2. Schwenken mit mittlerer Maustaste oder Leertaste + Links
@@ -986,8 +986,8 @@ impl Wieland
         {
             wenn ego/eingabe/halte_links
             {
-                z/zieh_dx = (mx - z/zieh_start_x) : ansicht/zoom.
-                z/zieh_dy = (my - z/zieh_start_y) : ansicht/zoom.
+                z/zieh_dx = (mx - z/zieh_start_x) : ansicht/reinblende.
+                z/zieh_dy = (my - z/zieh_start_y) : ansicht/reinblende.
                 z/zieh_start_x = mx.
                 z/zieh_start_y = my.
             }
@@ -1092,15 +1092,15 @@ impl Wieland
             }
             sonst wenn ego/NimmTaste(/Ziffer0)
             {
-                ansicht/zoom = 1,0.
+                ansicht/reinblende = 1,0.
             }
             sonst wenn ego/NimmTaste(/NumPlus)
             {
-                ansicht/zoom = Min(ansicht/zoom * 1,2; 2,0).
+                ansicht/reinblende = Min(ansicht/reinblende * 1,2; 2,0).
             }
             sonst wenn ego/NimmTaste(/NumMinus)
             {
-                ansicht/zoom = Max(ansicht/zoom : 1,2; 0,25).
+                ansicht/reinblende = Max(ansicht/reinblende : 1,2; 0,25).
             }
             sonst wenn ego/NimmTaste(/F) ∧ z/knoten_vorher_n > 0 ∧ z/hat_bereich
             {
@@ -1119,7 +1119,7 @@ impl Wieland
                 bw | D32 = Max(max_x - min_x; 1,0).
                 bh | D32 = Max(max_y - min_y; 1,0).
                 nz | D32 = Begrenze(Min((z/bereich/breite - 40,0) : bw; (z/bereich/höhe - 40,0) : bh); 0,25; 2,0).
-                ansicht/zoom = nz.
+                ansicht/reinblende = nz.
                 ansicht/x = (z/bereich/breite - bw * nz) * 0,5 - min_x * nz.
                 ansicht/y = (z/bereich/höhe - bh * nz) * 0,5 - min_y * nz.
             }

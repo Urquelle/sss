@@ -1,0 +1,195 @@
+## Prüfprogramm (t/stdlib_prüfungen.c): std/wieland, Ausbaustufe 8 — Prüfübersicht, Regexprüfer und Abfragebauer (sss-nlc.15)
+## Stände der Sammlungen, Filter, Klappen, Treffer im Text, Abfragen auswerten und umbauen; ohne Fenster.
+
+#lade "std/wieland.sss"
+#lade "std/grafik/software.sss"
+#lade "std/prüf.sss"
+
+Platz || (ui | *Wieland; id | Kennung) -> Rechteck
+{
+    weiche ui/Vorbild(id)
+    {
+        /Etwas(r) => { ergo r. }
+        /Nichts => { ergo {}. }
+    }
+    unerreichbar.
+}
+
+Klick || (ui | *Wieland; x | D32; y | D32)
+{
+    ui/MausTaste(/Links; wahr; x; y).
+    ui/MausTaste(/Links; unwahr; x; y).
+}
+
+##* Klickt in die Mitte der Komponente aus dem vorigen Einzelbild; sie muss dort gestanden haben
+KlickAuf || (ui | *Wieland; id | Kennung)
+{
+    r | Rechteck = Platz(ui; id).
+    PrüfeWahr(r/breite > 0,0; »steht im Bild«).
+    Klick(ui; r/x + r/breite * 0,5; r/y + r/höhe * 0,5).
+}
+
+Nahe || (a | D32; b | D32) -> Bool { ergo Abs(a - b) < 0,001. }
+
+Posten || () -> [6]Prüfposten
+{
+    ergo {
+        { /name = »eins« }; { /name = »alpha«; /tiefe = 1; /stand = /Bestanden; /dauer = 0,5 };
+        { /name = »beta«; /tiefe = 1; /stand = /Fehlgeschlagen; /dauer = 0,25; /meldung = »erwartet 1\nerhalten 2« };
+        { /name = »zwei« }; { /name = »gamma«; /tiefe = 1; /stand = /Bestanden }; { /name = »delta«; /tiefe = 1; /stand = /Übersprungen }
+    }.
+}
+
+ÜbersichtBild || (ui | *Wieland; w | *G32) -> PrüfübersichtErgebnis
+{
+    p | [6]Prüfposten = Posten().
+    erg | PrüfübersichtErgebnis = {}.
+    mit ui/Einzelbild(500,0; 320,0; 1,0; 0,016) { mit ui/Spalte({}) { erg = ui/Prüfübersicht(»p«; p; w; { /höhe = 208,0 }). } }
+    ergo erg.
+}
+
+Taste1 || (ui | *Wieland; taste | Taste; w | *G32) -> PrüfübersichtErgebnis
+{
+    ui/TasteGedrückt({ /taste = taste }).
+    ergo ÜbersichtBild(ui; w).
+}
+
+ÜbersichtPrüfen || (ui | *Wieland)
+{
+    p | [6]Prüfposten = Posten().
+    k | []Prüfknoten = PrüfknotenBauen(ui; p).
+    PrüfeWahr(k[0]/ende == 3 ∧ k[3]/ende == 6 ∧ k[1]/ende == 2; »Nachkommen«).
+    PrüfeWahr(k[0]/stand == /Fehlgeschlagen ∧ Nahe(k[0]/dauer; 0,75); »Stand und Dauer der Sammlung«).
+    PrüfeWahr(k[3]/stand == /Bestanden ∧ k[3]/dauer < 0,0; »übersprungen stört nicht«).
+    PrüfeWahr(k[1]/weg != k[4]/weg; »eigene Wege«).
+
+    w | G32 = -1.
+    ÜbersichtBild(ui; &w).
+    erg | PrüfübersichtErgebnis = ÜbersichtBild(ui; &w).
+    PrüfeWahr(erg/bestanden == 2 ∧ erg/gescheitert == 1 ∧ erg/übersprungen == 1 ∧ erg/anzahl == 4; »gezählt«).
+    id | Kennung = ui/Kennung(»p«).
+    liste | Kennung = ui/KennungAus(id; »zeilen«).
+    KlickAuf(ui; KennungNr(liste; 2)).
+    erg = ÜbersichtBild(ui; &w).
+    PrüfeWahr(w == 2 ∧ erg/gewählt_neu; »Klick wählt«).
+    Taste1(ui; /Runter; &w).
+    PrüfeWahr(w == 3; »Runter überspringt die Meldung«).
+    Taste1(ui; /Hoch; &w).
+    PrüfeWahr(w == 2; »Hoch geht zurück zu ihrer Prüfung«).
+    Taste1(ui; /Links; &w).
+    PrüfeWahr(w == 0; »Links zur Sammlung«).
+    Taste1(ui; /Links; &w).
+    Taste1(ui; /Runter; &w).
+    PrüfeWahr(w == 3; »zugeklappt folgt gleich die nächste«).
+    erg = Taste1(ui; /Eingabe; &w).
+    PrüfeWahr(erg/geöffnet == 3; »Eingabe öffnet«).
+
+    ## der Filter zeigt auch Zugeklapptes
+    zahl | Kennung = ui/KennungAus(id; »Nur gescheiterte«).
+    alle | Kennung = ui/KennungAus(id; »Alle ausführen«).
+    KlickAuf(ui; zahl).
+    ÜbersichtBild(ui; &w).
+    ÜbersichtBild(ui; &w).
+    PrüfeWahr(Platz(ui; KennungNr(liste; 2))/breite > 0,0; »die gescheiterte ist zu sehen«).
+    ## Rechtecke leben ein paar Einzelbilder nach, deshalb fragt die Prüfung nach der letzten Zeile
+    ui/FordereFokus(ui/KennungAus(id; »feld«)).
+    Taste1(ui; /Ende; &w).
+    PrüfeWahr(w == 2; »die andere Sammlung nicht«).
+    KlickAuf(ui; alle).
+    erg = ÜbersichtBild(ui; &w).
+    PrüfeWahr(erg/alle_ausführen; »alle ausführen«).
+    ui/MausWeg().
+}
+
+RegexPrüfen || (ui | *Wieland)
+{
+    muster | Textwirt = Textwirt/Neu().
+    final muster/Freigeben().
+    text | Textwirt = Textwirt/Neu().
+    final text/Freigeben().
+    muster/AnhängenText(»(\\w)(\\d)?«).
+    text/AnhängenText(»a1 b\nc2«).
+    s | Regex/Regexschalter = {}.
+    erg | RegexprüferErgebnis = {}.
+    für k | 0..3
+    {
+        wenn k == 1 { muster/Leeren(). muster/AnhängenText(»(a«). }
+        wenn k == 2 { muster/Leeren(). muster/AnhängenText(»A«). s/ohne_groß = wahr. }
+        mit ui/Einzelbild(400,0; 400,0; 1,0; 0,016) { mit ui/Spalte({}) { erg = ui/Regexprüfer(»r«; &muster; &text; &s). } }
+        weiche k
+        {
+            0 => { PrüfeWahr(erg/gültig ∧ erg/treffer == 3; »drei Treffer«). }
+            1 => { PrüfeWahr(¬erg/gültig ∧ erg/treffer == 0; »offene Klammer«). }
+            sonst => { PrüfeWahr(erg/gültig ∧ erg/treffer == 1; »ohne Groß und Klein«). }
+        }
+    }
+}
+
+ZahlOder || (text | Text) -> D64
+{
+    ergo weiche AbfrageZahl(text) { /Etwas(z) => z. /Nichts => 77,0. }.
+}
+
+AbfragePrüfen || (ui | *Wieland)
+{
+    status | [2]Text = { »offen«; »fertig« }.
+    felder | [4]Abfragefeld = { { /name = »Titel« }; { /name = »Status«; /art = /Auswahl; /auswahl = status }; { /name = »Punkte«; /art = /Zahl }; { /name = »Eilt«; /art = /WahrFalsch } }.
+    q | Abfrage = Abfrage/Neu().
+    final q/Freigeben().
+    werte | [4]Text = { »Bericht schreiben«; »offen«; »3,5«; »wahr« }.
+    PrüfeWahr(AbfragePasst(felder; &q; werte); »leer passt alles«).
+    PrüfeGleich(AbfrageText(ui; felder; &q); »alles«; »leer als Text«).
+    q/FügeRegelEin(0; 1; 0; »offen«).
+    g | N64 = q/FügeGruppeEin(0; wahr).
+    q/FügeRegelEin(g; 2; 2; »5«).
+    q/FügeRegelEin(g; 0; 4; »BERICHT«).
+    PrüfeGleich(AbfrageText(ui; felder; &q); »Status ist offen und (Punkte größer als 5 oder Titel beginnt mit ›BERICHT‹)«; »als Text«).
+    PrüfeWahr(AbfragePasst(felder; &q; werte); »eine der Gruppe genügt«).
+    werte[0] = »Plan«.
+    PrüfeWahr(¬AbfragePasst(felder; &q; werte); »keine der Gruppe«).
+    werte[2] = »7«.
+    PrüfeWahr(AbfragePasst(felder; &q; werte); »7 ist größer als 5«).
+    PrüfeWahr(q/Ende(g) == 5 ∧ q/Ende(0) == 5; »Ende der Gruppen«).
+    q/Entferne(3).
+    PrüfeWahr(q/knoten/länge == 4 ∧ q/knoten[3]/feld == 0; »eine Regel weniger«).
+    PrüfeWahr(ZahlOder(»-2,5«) == -2,5 ∧ ZahlOder(»1.5«) == 1,5 ∧ ZahlOder(»1,2,3«) == 77,0 ∧ ZahlOder(»-«) == 77,0; »Zahlen«).
+
+    ## im Bild: Regel anhängen und die Gruppe entfernen
+    neu | Bool = unwahr.
+    für k | 0..3
+    {
+        mit ui/Einzelbild(700,0; 400,0; 1,0; 0,016) { mit ui/Spalte({}) { neu = ui/Abfragebauer(»q«; felder; &q). } }
+        g0 | Kennung = ui/KennungAus(ui/Kennung(»q«); »g0«).
+        wenn k == 0 { KlickAuf(ui; ui/KennungAus(g0; »Regel«)). }
+        wenn k == 1
+        {
+            PrüfeWahr(neu ∧ q/knoten/länge == 5 ∧ q/knoten[4]/tiefe == 1; »Regel in der äußeren Gruppe«).
+            KlickAuf(ui; ui/KennungAus(ui/KennungAus(g0; »g2«); »Gruppe entfernen«)).
+        }
+    }
+    PrüfeWahr(neu ∧ q/knoten/länge == 3; »Gruppe samt Inhalt entfernt«).
+    q/Entferne(0).
+    PrüfeWahr(q/knoten/länge == 1; »die äußere bleibt«).
+    ui/MausWeg().
+}
+
+Ausführen || () -> G32
+{
+    einheit | Softwaregrafikeinheit = Softwaregrafikeinheit/Neu().
+    final einheit/Freigeben().
+    satz; f |= Schriftsatz/Neu(&einheit).
+    PrüfeWahr(f == /KeinFehler).
+    final satz/Freigeben().
+    satz/seitengröße = 64.
+    ui; g |= Wieland/Neu().
+    PrüfeWahr(g == /KeinFehler).
+    final ui/Freigeben().
+    ui/SetzeSchriften(&satz).
+    ui/palette/SetzeReduzierteBewegung(wahr).
+
+    ÜbersichtPrüfen(&ui).
+    RegexPrüfen(&ui).
+    AbfragePrüfen(&ui).
+    #ausgabe 1618
+    ergo 0.
+}

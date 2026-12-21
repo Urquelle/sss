@@ -13,5 +13,9 @@ const wasi = new WASI({
     returnOnExit: true,
 });
 const modul = await WebAssembly.compile(readFileSync(`${verzeichnis}sss.wasm`));
-const instanz = await WebAssembly.instantiate(modul, wasi.getImportObject());
+// WebAssembly reicht i32 mit Vorzeichen herüber; der Wirt von Node weist Adressen ab 2 GiB sonst als negativ zurück
+const einfuhr = Object.fromEntries(Object.entries(wasi.getImportObject()).map(([raum, funktionen]) =>
+    [raum, Object.fromEntries(Object.entries(funktionen).map(([name, f]) =>
+        [name, (...werte) => f(...werte.map((w) => (typeof w === 'number' ? w >>> 0 : w)))]))]));
+const instanz = await WebAssembly.instantiate(modul, einfuhr);
 process.exitCode = wasi.start(instanz);

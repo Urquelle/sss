@@ -7,7 +7,7 @@
 ##   Verteilung    Wärmekarte, Baumkarte, Netz-, Trichter-, Sankey- und Streudiagramm
 ##   Anteile       Waffeldiagramm, Teilungs- und Belegungsbalken, Balkenliste zum Umsortieren, Aktivitätsringe,
 ##                 Kalenderwärmekarte und gepunktete Flächen
-##   Kurse         Kerzendiagramm mit gleitendem Durchschnitt: Mausrad zoomt, Ziehen schiebt, neue Kerzen laufen ein
+##   Kurse         Kerzendiagramm mit gleitendem Durchschnitt: Mausrad blendet rein und raus, Ziehen schiebt, neue Kerzen laufen ein
 ##   Koffein       Punktmatrixdiagramm über einer Ereignisspur: Tassen setzen, ziehen und löschen ändert die Kurve sofort
 ## Fenster gibt es unter Windows und unter Linux mit X11.
 
@@ -368,7 +368,7 @@ KurseSeite || (ui | *Wieland; a | *DiagrammApp)
     linien | [1]Diagrammreihe = { { /name = »Mittel 20«; /werte = a/mittel/Sicht(); /farbe = /Reihe1 } }.
     k | DiagrammErgebnis = ui/Kerzendiagramm(»kurs«; a/kerzen/Sicht(); { /höhe = 460; /linien = linien; /form = { /nach = » €«; /nachkomma = 2 } }).
     wenn k/schwebt >= 0 { ui/Nebentext(TextFormat(ui; »Kerze {} von {}«; k/schwebt + 1; a/kerzen/länge)). }
-    sonst { ui/Nebentext(»Mausrad zoomt, Ziehen schiebt, nach einem Klick auch Pfeile, Pos1, Ende, + und - (Ziffernblock), 0 zeigt alles.«). }
+    sonst { ui/Nebentext(»Mausrad blendet rein und raus, Ziehen schiebt, nach einem Klick auch Pfeile, Pos1, Ende, + und - (Ziffernblock), 0 zeigt alles.«). }
 }
 
 ## ---------------------------------------------------------------------------

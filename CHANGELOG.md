@@ -28,13 +28,23 @@ Das Format orientiert sich an [Keep a Changelog](https://keepachangelog.com/de/1
   - Im Editor führen die Parameternamen in `#prägen` zum Ziel und werden mit umbenannt.
   - Beispiel `d/beispiel_praegen.sss`, Prüfung `t/stdlib/prägen.sss`.
 - **Feldstandards mit Nutzdaten:** `feld | Farbe = /Grün(5)` ist jetzt erlaubt, wenn die Nutzdaten beim Erstellen feststehen.
+- **Wieland Ausbaustufe 8: Entwickler-, Kreativ-, Leinwand- und KI-Komponenten (`sss-nlc.15`, `k/wieland.md` Abschnitt 14):**
+  - Entwicklerwerkzeuge: `Flammendiagramm`, `Spurenansicht`, `Netzwasserfall` (`spuren.sss`), `Commitgraph`, `Abhängigkeitsgraph`, `Bauablauf` (`graphen.sss`), `Prüfübersicht`, `Regexprüfer`, `Abfragebauer` (`prüfwerkzeuge.sss`).
+  - Leinwand: `Leinwand` mit `Leinwandmaler` und `Leinwandstift`, `Reinblendsteuerung`, `DirektZeigerEbene`, `Formatleiste` (`leinwand.sss`).
+  - Kreativ: `Verlaufsregler`, `Stufenregler`, `Palettenstreifen`, `Seitenverhältniswähler`, `Saatfeld` (`kreativ.sss`).
+  - Gespräch und Sprache: `Nachricht`, `Kommentar`, `Überlegung`, `Werkzeugaufruf`, `Agentenplan`, `Agentenstatus`, `Quellenliste`, `Quellenverweis`, `Eingabezeile`, `Tippanzeige` (`gespräch.sss`), `Sprachwelle`, `Sprachnotiz`, `Sprachsitzung` (`sprache.sss`).
+  - `Werkzeugleiste` kann schweben oder Gruppen bilden (`form`), `Textbereich` kennt `hervorhebungen`, `festbreite`, `rahmenlos`, `höchstzeilen` und `eingabe_bestätigt`, `Rundung` wählt einzelne Seiten.
+  - Beispiel `d/beispiel_wieland_werkstatt.sss`, zwei neue Register in der Galerie.
+- **`std/regex.sss`: reguläre Ausdrücke (`sss-nlc.15`):** Klassen, benannte Gruppen, gierige und sparsame Wiederholungen auf UTF-8. Eine Schrittgrenze hält auch Muster wie `(a+)+$` im Zaum (`/Abgebrochen`). Prüfung `t/stdlib/regex.sss`.
 - **Wieland: `MalerAus(ui; closure)` (`d/std/wieland/kern.sss`):** legt eine Closure als `Maler` in der Einzelbild-Arena ab. Beispiel in der Galerie (Register »Regler«).
 
 ### Geändert
+- **Wieland: »Zoom« heißt jetzt Reinblende (`sss-nlc.15`):** `KnotenAnsicht/zoom` ist `KnotenAnsicht/reinblende`, die Symbole heißen `/Reinblenden` und `/Rausblenden`. Programme mit dem Knoten-Editor müssen das Feld umbenennen.
 - **Ein Typ in einer Mehrfachbindung gilt nur für sein Ziel (`sss-6mhq`):** `x; y | N32 = F().` weist `x` jetzt zu; bisher deklarierte es beide. Zwei neue Variablen: `x |; y | N32 = F().`
 - **Die Testsuite läuft parallel (`sss-s11`, `t/verteiler.c`):** `qs` startet sich je Abschnitt und je Stdlib-Prüfung selbst als Prozess und begrenzt die Zahl nach Kernen und freiem Speicher; Prüfungen mit Fenster, Zwischenablage oder Grafikgerät laufen nie zugleich. Ein Absturz trifft nur seinen Auftrag und zählt als nicht bestanden. Neu sind `--nur <Text>`, `--gleichzeitig <N>`, `--nacheinander` und `--zeiten`.
 
 ### Behoben
+- **WebAssembly und Playground über 2 GiB (`sss-nlc.15`, `s/wasm_lauf.mjs`, `q/web/playground/wasi.js`):** Braucht der Ersteller mehr als 2 GiB, kamen Adressen beim WASI-Wirt negativ an. Dateien ließen sich dann nicht mehr lesen, oder der Playground brach ab. Den Speicherbedarf selbst senkt `sss-nlc.38`.
 - **Mehrfachbindung mit Schablonen, deren Rückgaben auf die Ziele zeigen (`sss-kb6g`, `q/spf/senker.c`):** `a; b = Tausche(&a; &b).` schrieb `a` und las für `b` schon den neuen Wert; beide waren danach gleich.
 - **Einbetten von Routinen mit mehreren Rückgaben, deren erste eine Schablone ist (`sss-kb6g`, `q/spf/opt.c`):** Ab `--opt 2` las der Aufrufer nie gesetzte Werte und brach mit »Ungültiger Speicherzugriff« ab.
 - **Gleichzeitig gestartete Prozesse (`q/bis/bs_win32.c`, `q/bis/bs_posix.c`):** Ein Prozess erbte das Ausgaberohr eines anderen, den ein zweiter Faden gerade startete; dessen Aufrufer wartete dann, bis auch der fremde Prozess endete.

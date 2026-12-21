@@ -1116,12 +1116,12 @@ impl Wieland
         mx | D32 = ego/MausX().
         my | D32 = ego/MausY().
 
-        ## Zoom (über dem Lineal oder mit Strg) und Schwenken (Umschalt oder seitliches Rad); sonst bleibt das Rad der Umgebung
-        zoomt | Bool = my < zeit_y ∨ ego/eingabe/strg.
-        wenn inter/schwebt ∧ hat_vor ∧ (zoomt ∨ ego/eingabe/umschalt ∨ ego/eingabe/rad_x != 0,0)
+        ## Reinblende (über dem Lineal oder mit Strg) und Schwenken (Umschalt oder seitliches Rad); sonst bleibt das Rad der Umgebung
+        reinblendet | Bool = my < zeit_y ∨ ego/eingabe/strg.
+        wenn inter/schwebt ∧ hat_vor ∧ (reinblendet ∨ ego/eingabe/umschalt ∨ ego/eingabe/rad_x != 0,0)
         {
             rx; ry |= ego/NimmRad(id).
-            wenn ry != 0,0 ∧ zoomt
+            wenn ry != 0,0 ∧ reinblendet
             {
                 mitte_t | D32 = ZeitleisteXZuZeit(zeit_x; zeit_b; z/sicht_anfang; z/sicht_ende; mx).
                 faktor | D32 = 0,85.

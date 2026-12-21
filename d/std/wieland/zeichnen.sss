@@ -140,6 +140,28 @@ Rundung || variante(N8)
     Ringsum.
     ##* Nur die oberen Ecken: für Laschen, die unten an einer Fläche anliegen
     Oben.
+    ##* Nur die unteren Ecken: für Fußzeilen, über denen eine Fläche anliegt
+    Unten.
+    ##* Nur die Ecken am Anfang (links) oder am Ende (rechts): für zusammengesetzte Knöpfe
+    Links.
+    Rechts.
+    ##* Gar keine, trotz Radius
+    Keine.
+}
+
+##* Die vier Eckradien zu einer `Rundung`
+EckenAus || (rundung | Rundung; radius | D32) -> (oben_links | D32 = 0,0; oben_rechts | D32 = 0,0; unten_rechts | D32 = 0,0; unten_links | D32 = 0,0)
+{
+    weiche rundung
+    {
+        /Ringsum => { ergo radius; radius; radius; radius. }
+        /Oben => { ergo radius; radius; 0,0; 0,0. }
+        /Unten => { ergo 0,0; 0,0; radius; radius. }
+        /Links => { ergo radius; 0,0; 0,0; radius. }
+        /Rechts => { ergo 0,0; radius; radius; 0,0. }
+        /Keine => { ergo 0,0; 0,0; 0,0; 0,0. }
+    }
+    unerreichbar.
 }
 
 ##* Das Aussehen einer Kasten, das der Zeichen-Durchgang vor dem Inhalt malt: Schatten der Erhebungsstufe,
@@ -714,9 +736,8 @@ impl Zeichner
             ego/Rasterung(r; d/radius; D32(d/füllung/a) : 255,0; { /r = d/füllung/r; /g = d/füllung/g; /b = d/füllung/b; /a = 255 }).
             ergo.
         }
-        unten | D32 = d/radius.
-        wenn d/rundung == /Oben { unten = 0,0. }
-        ego/RundRechteckEcken(r; d/radius; d/radius; unten; unten; d/füllung; d/rand_breite; d/rand_farbe).
+        ol; or; ur; ul |= EckenAus(d/rundung; d/radius).
+        ego/RundRechteckEcken(r; ol; or; ur; ul; d/füllung; d/rand_breite; d/rand_farbe).
     }
 }
 

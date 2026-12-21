@@ -1,6 +1,6 @@
 # Konzept: Wieland — Sofortdarstellungs-GUI in reinem SSS (`std/wieland/`)
 
-**Status:** Konzipiert (abgestimmt via `/grill` am 2026-12-14); Stufe 1a (`sss-nlc.5`: Kern, Zustand, Eingabe, Anordnung, Palette) und Stufe 1b (`sss-nlc.6`: Zeichenliste, SDF-Shader, Text und Symbole) und Stufe 1c (`sss-nlc.7`: Basis-Komponenten) und Stufe 1d (`sss-nlc.8`: App-Schale, Headless-Tests, Beispiele) und Ausbaustufe 2 (`sss-nlc.9`: Erweiterte Eingaben und Wähler) und Ausbaustufe 3 (`sss-nlc.10`: Overlays und Navigation) und Ausbaustufe 4 (`sss-nlc.11`: Daten, Tabellen, Bäume und Virtualisierung) und Ausbaustufe 5 (`sss-nlc.12`: Docking und Planung) und Ausbaustufe 6 (`sss-nlc.13`: Code- und Text-Werkzeuge) und Ausbaustufe 7 (`sss-nlc.14`: Diagramme und Instrumente) umgesetzt  
+**Status:** Konzipiert (abgestimmt via `/grill` am 2026-12-14); Stufe 1a (`sss-nlc.5`: Kern, Zustand, Eingabe, Anordnung, Palette) und Stufe 1b (`sss-nlc.6`: Zeichenliste, SDF-Shader, Text und Symbole) und Stufe 1c (`sss-nlc.7`: Basis-Komponenten) und Stufe 1d (`sss-nlc.8`: App-Schale, Headless-Tests, Beispiele) und Ausbaustufe 2 (`sss-nlc.9`: Erweiterte Eingaben und Wähler) und Ausbaustufe 3 (`sss-nlc.10`: Overlays und Navigation) und Ausbaustufe 4 (`sss-nlc.11`: Daten, Tabellen, Bäume und Virtualisierung) und Ausbaustufe 5 (`sss-nlc.12`: Docking und Planung) und Ausbaustufe 6 (`sss-nlc.13`: Code- und Text-Werkzeuge) und Ausbaustufe 7 (`sss-nlc.14`: Diagramme und Instrumente) und Ausbaustufe 8 (`sss-nlc.15`: Entwickler-, Kreativ-, Leinwand- und KI-Komponenten) umgesetzt  
 **Verknüpftes Epic:** `sss-nlc` (Vorbedingungen `sss-nlc.1`–`sss-nlc.4`, Stufe 1 `sss-nlc.5`–`sss-nlc.8`, Ausbaustufen & Infrastruktur `sss-nlc.9`–`sss-nlc.18`)  
 **Baut auf auf:** [mit-block.md](mit-block.md), [stdlib.md](stdlib.md), [allocator-and-io.md](allocator-and-io.md), [contracts-impl-generics.md](contracts-impl-generics.md), [introspection.md](introspection.md)
 
@@ -99,7 +99,7 @@ d/std/wieland/
   docking.sss                   Ausbaustufe 5: Docking-Arbeitsbereich (Teilen, Stapeln, Ziehen, `dock1`-Serialisierung)
   planung.sss                   Ausbaustufe 5: Kanban-Tafel, Wochenkalender, Monatskalender, Gantt-Diagramm
   kurve.sss                     Ausbaustufe 5: Kurven-Editor (`KurveAuswerten`) und Zeitleisten-Editor (Dope Sheet)
-  knoten.sss                    Ausbaustufe 5: Knoten-Editor (Pan/Zoom, typisierte Pins, Bézier-Leitungen, Minikarte)
+  knoten.sss                    Ausbaustufe 5: Knoten-Editor (Pan/Reinblende, typisierte Pins, Bézier-Leitungen, Minikarte)
   code.sss                      Ausbaustufe 6: Syntax-Tokenizer, Codeblock und JSON-Ansicht
   codeeditor.sss                Ausbaustufe 6: Code-Editor auf den gemeinsamen Editier-Primitiven
   diff.sss                      Ausbaustufe 6: Diff-Ansicht (`DiffBerechnen`/`DiffWörter`, Myers O(ND)) und Markdown-Ansicht
@@ -108,10 +108,17 @@ d/std/wieland/
   schaubilder.sss               Ausbaustufe 7: Wärmekarte, Baumkarte, Netz, Trichter, Sankey, Streu, Kerzen
   verteilungen.sss              Ausbaustufe 7: Waffel, Teilungsbalken, Balkenliste, Aktivitätsringe, Kalenderwärmekarte, Belegungsbalken
   instrumente.sss               Ausbaustufe 7: Achse, Punktmatrixdiagramm, Ereignisspur, Messwertanzeige, Punktmatrixanzeige
+  spuren.sss                    Ausbaustufe 8: Flammendiagramm, Spurenansicht, Netzwasserfall
+  leinwand.sss                  Ausbaustufe 8: Leinwand, Reinblendsteuerung, DirektZeigerEbene, Formatleiste
+  graphen.sss                   Ausbaustufe 8: Commitgraph, Abhängigkeitsgraph, Bauablauf, Laufstand
+  prüfwerkzeuge.sss             Ausbaustufe 8: Prüfübersicht, Regexprüfer (std/regex.sss), Abfragebauer
+  kreativ.sss                   Ausbaustufe 8: Verlaufs- und Stufenregler, Palettenstreifen, Seitenverhältniswähler, Saatfeld
+  sprache.sss                   Ausbaustufe 8: Sprachwelle, Sprachnotiz, Sprachsitzung
+  gespräch.sss                  Ausbaustufe 8: Nachricht, Kommentar, Überlegung, Agentenplan, Quellen, Eingabezeile
   anwendung.sss                 WielandAnwendung (Fenster + Grafikeinheit + Ereignis-/Weck-Schleife)
 ```
 
-Spätere Ausbaustufen ergänzen jeweils eigene Familien-Dateien (z. B. `werkzeuge.sss`, `leinwand.sss`, `gespraech.sss`), ohne den Kern aufzublähen.
+Spätere Ausbaustufen ergänzen jeweils eigene Familien-Dateien, ohne den Kern aufzublähen.
 
 ---
 
@@ -431,8 +438,8 @@ Sieben Arbeitsbereichs- und Planungskomponenten in vier Dateien, nach dem Vorbil
 | `Monatskalender` | `planung.sss` | `ui/Monatskalender(»…«; &monat; termine; stil) -> MonatsErgebnis` | Monatskopf (`<`, `Heute`, `>`), 5–6 Wochenzeilen, mehrtägige/ganztägige Balken und zeitlich geordnete Termine mit Farbpunkt, `+N weitere`-Überlaufmenü, schmale Punktansicht unter 520 Punkten mit Tagesliste darunter; Tastatur über Monatsgrenzen, `BildAuf`/`BildAb`, `Pos1`, `Eingabe` |
 | `Gantt` | `planung.sss` | `ui/Gantt(»…«; aufgaben; start; tage; stil) -> G32` | Aufgabenliste links, seitlich schiebbare Zeitachse rechts mit Monaten, Tagen, Wochenenden und Heute-Linie; `GanttZustand` (`/Auto`, `/Geplant`, `/Aktiv`, `/Fertig`), Fortschrittsfüllung, Meilenstein-Raute, Abhängigkeits-Pfeile (`abhängig_von`); Balken ziehen und an beiden Enden dehnen; Tastatur mit Pfeilen und `Umschalt+Links`/`Rechts` |
 | `Kurveneditor`, `KurveAuswerten` | `kurve.sss` | `ui/Kurveneditor(»…«; schlüssel; &anzahl; stil) -> KurvenErgebnis` | Schlüsselpunkte mit `Kurvenart` (`/Weich` monoton nach Fritsch-Carlson ohne Überschwingen, `/Frei` mit Tangentengriffen, `/Linear`, `/Stufe`); Ziehen (Nachbarn begrenzen, `Umschalt`/`einrasten`), Griffziehen macht `/Weich` zu `/Frei`, Doppelklick fügt auf der Kurve ein, `Entfernen` löscht (mind. 2 bleiben), Abspielkopf, Steuerzeile darunter. `KurveAuswerten` liefert zur Laufzeit exakt den dargestellten Wert |
-| `Zeitleiste` | `kurve.sss` | `ui/Zeitleiste(»…«; spuren; &zeit; stil) -> ZeitleistenErgebnis` | Dope Sheet auf denselben `Kurvenschlüssel`-Daten wie der Kurven-Editor (`aktuelle_spur`/`aktueller_schlüssel` bleiben synchron); Spurliste mit Gruppen/Klappen und Verstecken-/Sperren-Schaltern, zoombares Zeitlineal (`/Bilder`, `/Sekunden`, `/Zeitcode`), Abspielkopf, Ein-/Aus-Bereich, Mehrfach- und Rahmenauswahl von Schlüsselpunkten sowie verschieb- und kürzbare Clips (Anfang kürzen schiebt `versatz` mit) |
-| `Knoteneditor` | `knoten.sss` | `mit ke \|= ui/Knoteneditor(»…«; &ansicht) { mit kn \|= ke/Knoten(…) { kn/Eingang(…). mit kn/Inhalt() { … } kn/Ausgang(…). } ke/Verbindung(…). }` | Schwenk- und zoombare Fläche (`Mitte`/Leertaste+Ziehen, Mausrad am Zeiger, `+`/`-`/`0`/`F`), Knoten mit eingebetteten Wieland-Komponenten (`kn/Inhalt()`), typisierte Pins mit Reihenfarben auf der Kante des Knotens, kubische Bézier-Leitungen (ziehen, einrasten, am Eingang ablösen), Rahmenauswahl, Löschen samt anhängender Leitungen (`NeueVerbindung`, `EntfernteVerbindung`, `GelöschterKnoten`) und Minikarte |
+| `Zeitleiste` | `kurve.sss` | `ui/Zeitleiste(»…«; spuren; &zeit; stil) -> ZeitleistenErgebnis` | Dope Sheet auf denselben `Kurvenschlüssel`-Daten wie der Kurven-Editor (`aktuelle_spur`/`aktueller_schlüssel` bleiben synchron); Spurliste mit Gruppen/Klappen und Verstecken-/Sperren-Schaltern, reinblendbares Zeitlineal (`/Bilder`, `/Sekunden`, `/Zeitcode`), Abspielkopf, Ein-/Aus-Bereich, Mehrfach- und Rahmenauswahl von Schlüsselpunkten sowie verschieb- und kürzbare Clips (Anfang kürzen schiebt `versatz` mit) |
+| `Knoteneditor` | `knoten.sss` | `mit ke \|= ui/Knoteneditor(»…«; &ansicht) { mit kn \|= ke/Knoten(…) { kn/Eingang(…). mit kn/Inhalt() { … } kn/Ausgang(…). } ke/Verbindung(…). }` | Schwenk- und reinblendbare Fläche (`Mitte`/Leertaste+Ziehen, Mausrad am Zeiger, `+`/`-`/`0`/`F`), Knoten mit eingebetteten Wieland-Komponenten (`kn/Inhalt()`), typisierte Pins mit Reihenfarben auf der Kante des Knotens, kubische Bézier-Leitungen (ziehen, einrasten, am Eingang ablösen), Rahmenauswahl, Löschen samt anhängender Leitungen (`NeueVerbindung`, `EntfernteVerbindung`, `GelöschterKnoten`) und Minikarte |
 
 ### Gemeinsame Bausteine
 
@@ -484,7 +491,7 @@ Acht Code- und Text-Komponenten in vier Dateien, nach dem Vorbild von CUI (Codeb
 | `Trichterdiagramm` | `schaubilder.sss` | `ui/Trichterdiagramm(»…«; stufen; stil) -> DiagrammErgebnis` | Stufen mit Übergängen, Anteil an der ersten und an der vorigen Stufe |
 | `Sankeydiagramm` | `schaubilder.sss` | `ui/Sankeydiagramm(»…«; knoten; flüsse; stil) -> SankeyErgebnis` | Spalten nach dem längsten Weg von einer Quelle, Flüsse von Farbe zu Farbe; der Zeiger hebt den ganzen Weg hervor. Kreise in den Daten hängen sich nicht auf |
 | `Streudiagramm` | `schaubilder.sss` | `ui/Streudiagramm(»…«; reihen; stil) -> StreuErgebnis` | Punkte oder Blasen (`Streupunkt/größe`), Lote auf beide Achsen |
-| `Kerzendiagramm` | `schaubilder.sss` | `ui/Kerzendiagramm(»…«; kerzen; { /linien = mittel }) -> DiagrammErgebnis` | Mausrad zoomt um den Zeiger, Ziehen oder Umschalt+Mausrad schiebt, Kursachse folgt dem Ausschnitt; Pfeile, `Pos1`, `Ende`, Ziffernblock `+`/`-`, `0`. Folgt neuen Kerzen, solange die neueste zu sehen ist; unter 2,5 Punkten je Kerze eine Säule je Punkt Breite |
+| `Kerzendiagramm` | `schaubilder.sss` | `ui/Kerzendiagramm(»…«; kerzen; { /linien = mittel }) -> DiagrammErgebnis` | Mausrad blendet um den Zeiger rein, Ziehen oder Umschalt+Mausrad schiebt, Kursachse folgt dem Ausschnitt; Pfeile, `Pos1`, `Ende`, Ziffernblock `+`/`-`, `0`. Folgt neuen Kerzen, solange die neueste zu sehen ist; unter 2,5 Punkten je Kerze eine Säule je Punkt Breite |
 | `Waffeldiagramm` | `verteilungen.sss` | `ui/Waffeldiagramm(»…«; posten; { /zelle = 14 }) -> DiagrammErgebnis` | Quadrate nach Anteil, verteilt nach dem größten Rest (`WaffelVerteilen`): alle sind vergeben, keiner liegt um ein ganzes daneben |
 | `Teilungsbalken` | `verteilungen.sss` | `ui/Teilungsbalken(»…«; posten) -> DiagrammErgebnis` | Ein Balken in Teilen, Legende mit Wert und Anteil |
 | `Balkenliste` | `verteilungen.sss` | `ui/Balkenliste(»…«; posten; { /max_zeilen = 5 }) -> DiagrammErgebnis` | Rangliste; Zeilen gehören zu ihrem Namen und gleiten bei neuen Werten an ihren Platz |
@@ -507,13 +514,70 @@ Acht Code- und Text-Komponenten in vier Dateien, nach dem Vorbild von CUI (Codeb
 
 ### Qualitätssicherung
 
-- `t/stdlib/wieland_diagramme.sss` (Zahlen, Skalen, `FreiesViereck` und `Band`, Glättung, Lücken, Balkenhöhen, Treffer, Ausweichen der Anmerkungen), `wieland_schaubilder.sss` (Kachelflächen, Sankey-Plan samt Kreis, Zoom, Ziehen, Mausrad), `wieland_verteilungen.sss` (größter Rest, Legende, Gleiten, neueste Wochen, Tastatur), `wieland_instrumente.sss` (Achse, Cursor, Setzen, Ziehen und Löschen, Punktschrift, Laufschrift) und `wieland_lecks_diagramme.sss` (alle Komponenten unter dem `Prüfwirt`).
+- `t/stdlib/wieland_diagramme.sss` (Zahlen, Skalen, `FreiesViereck` und `Band`, Glättung, Lücken, Balkenhöhen, Treffer, Ausweichen der Anmerkungen), `wieland_schaubilder.sss` (Kachelflächen, Sankey-Plan samt Kreis, Reinblende, Ziehen, Mausrad), `wieland_verteilungen.sss` (größter Rest, Legende, Gleiten, neueste Wochen, Tastatur), `wieland_instrumente.sss` (Achse, Cursor, Setzen, Ziehen und Löschen, Punktschrift, Laufschrift) und `wieland_lecks_diagramme.sss` (alle Komponenten unter dem `Prüfwirt`).
 - `d/beispiel_wieland_diagramme.sss` (Übersicht, Verteilung, Anteile, Kurse, Koffein) und das Register »Diagramme« der Galerie.
 
 ### Grenzen und Folgearbeit
 
 - Linien-, Balken- und Ringdiagramm und die Schaubilder außer dem Kerzendiagramm sind nur mit dem Zeiger zu erkunden; Pfeiltasten haben Kerzen, Belegungsbalken, Punktmatrix und Ereignisspur (`sss-nlc.33`).
 - Ein Liniendiagramm zeichnet jede Stelle; für sehr lange Reihen dünnt das Programm vorher aus (das Kerzendiagramm fasst selbst zusammen).
+
+---
+
+## 14. Ausbaustufe 8: Entwickler-, Kreativ-, Leinwand- und KI-Komponenten (`sss-nlc.15`)
+
+Sieben Familien-Dateien und das GUI-freie Standardmodul `std/regex.sss`.
+
+| Komponente | Datei | Aufruf | Verhalten |
+|---|---|---|---|
+| `Flammendiagramm` | `spuren.sss` | `ui/Flammendiagramm(»…«; spannen; &sicht; &wahl; stil) -> SpurenErgebnis` | Geschachtelte `Messspanne`n; Mausrad blendet um den Zeiger rein, Ziehen schiebt, Umschalt und Ziehen misst eine Strecke, Pfeile gehen zu Nachbarn, Eltern und Kindern. Zu schmale Spannen fallen zusammen |
+| `Spurenansicht` | `spuren.sss` | `ui/Spurenansicht(»…«; spuren; spannen; &sicht; &wahl; { /marken = …; /verbindungen = … })` | Dasselbe je `Messspur` untereinander, einklappbar, mit senkrechten Marken und Pfeilen zwischen Spannen |
+| `Netzwasserfall` | `spuren.sss` | `ui/Netzwasserfall(»…«; anfragen; &wahl; stil) -> WasserfallErgebnis` | `Netzanfrage`n als Zeilen mit sechs Phasen; Fehler ab Status 400 rot, laufende gedämpft, unten Summen |
+| `Commitgraph` | `graphen.sss` | `ui/Commitgraph(»…«; commits; &wahl) -> ListenErgebnis` | Virtuelle Zeilen, Spuren der Zweige aus `elter` und `zweiter_elter` (`Commitspuren`), Marken für Zweige und Versionen |
+| `Abhängigkeitsgraph` | `graphen.sss` | `ui/Abhängigkeitsgraph(»…«; knoten; kanten; &ansicht; &wahl; stil) -> ListenErgebnis` | Schichten nach dem längsten Weg, wenige Kreuzungen (`Graphplan`); Kreise in den Daten sind erlaubt. Die Wahl hebt Nachbarn hervor, Pfeile laufen durch den Graphen |
+| `Bauablauf` | `graphen.sss` | `ui/Bauablauf(»…«; stufen; aufträge; stil) -> BauablaufErgebnis` | Stufen nebeneinander, jede mit dem Stand ihrer Aufträge; `darf_scheitern` färbt gelb statt rot |
+| `Prüfübersicht` | `prüfwerkzeuge.sss` | `ui/Prüfübersicht(»…«; posten; &wahl; stil) -> PrüfübersichtErgebnis` | Baum aus einer flachen Liste mit `tiefe`; Sammlungen zeigen den schlechtesten Stand, Suche und Filter nach Stand, Meldung unter der gescheiterten Prüfung. Das Ausführen gehört dem Programm (`ausführen`, `alle_ausführen`) |
+| `Regexprüfer` | `prüfwerkzeuge.sss` | `ui/Regexprüfer(»…«; &muster; &text; &schalter) -> RegexprüferErgebnis` | Treffer und Gruppen farbig im Text und als Liste, Fehler des Musters mit Meldung |
+| `Abfragebauer` | `prüfwerkzeuge.sss` | `ui/Abfragebauer(»…«; felder; &abfrage) -> Bool` | Regeln in Gruppen (»Alle« oder »Eine« gilt); `AbfragePasst` wertet eine Zeile aus, `AbfrageText` schreibt die Abfrage als Satz |
+| `Leinwand` | `leinwand.sss` | `ui/Leinwand(»…«; &ansicht; maler; stil) -> LeinwandErgebnis` | Eigene 2D-Fläche: Der `Leinwandmaler` zeichnet mit einem `Leinwandstift` in Leinwandpunkten, der Zeiger kommt in denselben zurück. Rad blendet rein, mittlere Taste oder Leertaste schiebt |
+| `Reinblendsteuerung` | `leinwand.sss` | `ui/Reinblendsteuerung(»…«; &ansicht; { /feld = ui/Kennung(»…«) }) -> Bool` | Stufen, Prozentzahl (setzt auf 100 %) und Einpassen; arbeitet mit jeder `KnotenAnsicht`, auch der des Knoten-Editors |
+| `DirektZeigerEbene` | `leinwand.sss` | `ui/DirektZeigerEbene(»…«; zeiger; stil)` | Zeiger anderer Personen mit Name und Sprechblase, gleiten zu ihrer neuen Stelle |
+| `Formatleiste` | `leinwand.sss` | `ui/Formatleiste(»…«; &format) -> FormatErgebnis` | Farbe, Schriftschnitt, Absatzstil, Ausrichtung, Liste, Verweis; Löschen fragt nach |
+| `Verlaufsregler` | `kreativ.sss` | `ui/Verlaufsregler(»…«; &wert; klein; groß; { /bahn = /Farbtemperatur }) -> ReglerErgebnis` | Bahn aus Farbton, Farbtemperatur, Deckkraft oder eigenen `Verlaufsstelle`n |
+| `Stufenregler` | `kreativ.sss` | `ui/Stufenregler(»…«; &wert; klein; groß) -> ReglerErgebnis` | Ganze Stufen, rastet ein |
+| `Palettenstreifen` | `kreativ.sss` | `ui/Palettenstreifen(»…«; farben; gesperrt; { /saat = /Etwas(&saat) }) -> PalettenErgebnis` | Klick sperrt eine Farbe, Mischen ersetzt die anderen (`PaletteMischen`: gleiche Saat, gleiche Farben) |
+| `Seitenverhältniswähler` | `kreativ.sss` | `ui/Seitenverhältniswähler(»…«; &wahl; stil) -> Bool` | Umrisse der Formate, dazu die Bildgröße (`Bildgröße`) |
+| `Saatfeld` | `kreativ.sss` | `ui/Saatfeld(»…«; &saat; &fest) -> SaatErgebnis` | Zahl zum Wiederholen, würfeln, festhalten, kopieren und einfügen |
+| `Sprachwelle` | `sprache.sss` | `ui/Sprachwelle(»…«; pegel; stil) -> Bool` | Pegel als Punktraster, laufend von rechts oder als Ganzes |
+| `Sprachnotiz` | `sprache.sss` | `ui/Sprachnotiz(»…«; &aufnahme; stil) -> NotizErgebnis` | Abspielen, Springen mit Zeiger und Pfeilen, Tempo; den Ton spielt das Programm |
+| `Sprachsitzung` | `sprache.sss` | `ui/Sprachsitzung(»…«; stand; pegel; stil) -> SitzungErgebnis` | Stand, Welle je Sprecher, mitlaufende Mitschrift, Stummschalten und Beenden |
+| `Nachricht`, `Gesprächstrenner`, `Tippanzeige` | `gespräch.sss` | `ui/Nachricht(»…«; text; { /eigene = wahr }) -> MarkdownErgebnis` | Blase mit Kopfbild, Zeit und Zustellung; `markdown` und `strömend` für Antworten, die noch wachsen |
+| `Kommentar` | `gespräch.sss` | `ui/Kommentar(»…«; autor; text; stil) -> KommentarErgebnis` | Antworten eingerückt (`tiefe`), Gefallen mit Zähler |
+| `Überlegung` | `gespräch.sss` | `mit ui/Überlegung(»…«; { /denkt = wahr }) { … }` | Offen, solange gedacht wird, danach zugeklappt, bis jemand sie öffnet |
+| `Werkzeugaufruf`, `Agentenplan`, `Agentenstatus` | `gespräch.sss` | `ui/Agentenplan(»…«; schritte) -> G32` | Stand als `Laufstand`, Ein- und Ausgabe aufklappbar, Fortschritt des Plans |
+| `Quellenliste`, `Quellenverweis` | `gespräch.sss` | `ui/Quellenliste(»…«; quellen) -> G32` | Kärtchen mit Rechnername; der Verweis im Text zeigt die Quelle beim Schweben |
+| `Eingabezeile` | `gespräch.sss` | `ui/Eingabezeile(»…«; &text; stil) -> EingabezeileErgebnis` | Wächst mit dem Text; Eingabe sendet, Umschalt und Eingabe schaltet die Zeile. Anhänge, Modellwahl, Anhalten, Aufnahme |
+
+### Gemeinsame Bausteine
+
+- **`std/regex.sss`:** `RegulärerAusdruck/Neu(muster; schalter)`, `Suche`, `Gruppe`, `Gruppenname`, `Danach`. Die Suche verfolgt zurück und bricht nach einer Schrittzahl ab, die mit dem Text wächst (`/Abgebrochen`).
+- **`Laufstand`** (`graphen.sss`): ein gemeinsamer Stand (wartet, läuft, bestanden, fehlgeschlagen, übersprungen, abgebrochen) für Bauablauf, Prüfübersicht, Werkzeugaufruf und Agentenplan, gezeichnet von `Standzeichen`.
+- **Werkzeugleiste:** `form` im `WerkzeugleistenStil`: `/Angeheftet` (wie bisher), `/Schwebend`, `/Gruppiert`; dazu `höchstbreite`.
+- **Textbereich:** `hervorhebungen` (Bytebereiche mit Farbe), `festbreite`, `rahmenlos`, `höchstzeilen` (wächst mit dem Text) und `eingabe_bestätigt`.
+- **Dekor:** `Rundung` wählt, welche Ecken rund sind (`/Ringsum`, `/Oben`, `/Unten`, `/Links`, `/Rechts`, `/Keine`).
+- **Sprache der Bedienung:** Was andere »Zoom« nennen, heißt hier Reinblende: `KnotenAnsicht/reinblende`, `ReinblendeAuf`, die Symbole `/Reinblenden` und `/Rausblenden`.
+
+### Qualitätssicherung
+
+- `t/stdlib/regex.sss`, `wieland_spuren.sss`, `wieland_leinwand.sss`, `wieland_graphen.sss`, `wieland_pruefwerkzeuge.sss`, `wieland_kreativ.sss`, `wieland_gespraech.sss` und `wieland_lecks_gespraech.sss` (alle Komponenten unter dem `Prüfwirt`, stationäres Einzelbild ohne Anforderung).
+- `d/beispiel_wieland_werkstatt.sss` (Messen, Prüfen, Graphen, Gestalten, Gespräch, Sprache) und die Register »Werkzeuge« und »Gespräch« der Galerie.
+
+### Grenzen und Folgearbeit
+
+- `std/regex.sss` kennt keine Vorausschau und keine Rückverweise.
+- Eine Nachricht mit `markdown` nimmt immer die volle Blasenbreite ein, auch bei kurzem Text (`sss-nlc.37`).
+- Ton, Netz und Assistent bringt das Programm mit; die Komponenten zeigen nur an und melden.
+- Weitere Komponenten dieser Familien aus CUI: `sss-nlc.36`.
 
 ---
 
@@ -529,7 +593,7 @@ Alle weiteren CUI-Komponentenfamilien und Infrastruktur-Ausbauten sind als eigen
 | `sss-nlc.12` | **Ausbaustufe 5: Docking & Planung** (umgesetzt, siehe Abschnitt 11) | Docking-Panels (Ziehen/Teilen/Stapeln + `dock1`-Layout-Serialisierung), Kanban-Tafel, Wochen-/Monatskalender, Gantt-Diagramm, Zeitleisten-Editor, Knoten- & Kurven-Editor. |
 | `sss-nlc.13` | **Ausbaustufe 6: Code- & Text-Werkzeuge** (umgesetzt, siehe Abschnitt 12) | Codeblock, Code-Editor, Diff-Ansicht, Markdown-Ansicht, JSON-Ansicht, Terminal, Log-Konsole, Hex-Ansicht. |
 | `sss-nlc.14` | **Ausbaustufe 7: Diagramme & Instrumente** (umgesetzt, siehe Abschnitt 13) | 12 Diagrammtypen (Linie, Balken, Donut, Sparkline, Gauge, Kerzen, Wärmekarte, Baumkarte, Netz, Trichter, Sankey, Streu) + Punktmatrix-Diagramm, Annotationen, Ereignisspur, Messwertanzeige, Punktmatrix-Anzeige. |
-| `sss-nlc.15` | **Ausbaustufe 8: Entwickler, Kreativ, Leinwand & KI** | Trace/Wasserfall/Flamegraph, Graphen, Pipeline, Test-Explorer, Regex-Tester, Abfragebauer; Kreativ-Steuerelemente; Custom-2D-Canvas + Werkzeugleisten; Chat/Kommentare/Eingabefeld/Agentenplan/Quellen/Sprache. |
+| `sss-nlc.15` | **Ausbaustufe 8: Entwickler, Kreativ, Leinwand & KI** (umgesetzt, siehe Abschnitt 14) | Trace/Wasserfall/Flamegraph, Graphen, Pipeline, Test-Explorer, Regex-Tester, Abfragebauer; Kreativ-Steuerelemente; Custom-2D-Canvas + Werkzeugleisten; Chat/Kommentare/Eingabefeld/Agentenplan/Quellen/Sprache. |
 | `sss-nlc.16` | **Infrastruktur: 2D-Kachel-Software-Renderer** | Schneller Dirty-Tile-CPU-Rasterizer direkt auf `Bild` für hohe Bildraten ohne GPU (Linux/WASM). |
 | `sss-nlc.17` | **Infrastruktur: Interaktiver WASM-Browser-Host** | HTML5-Canvas + Eingabe-/DPI-/Zwischenablage-Brücke im SSS-Playground (`q/web/playground/`). |
 | `sss-nlc.18` | **Infrastruktur: RTL & BiDi-Textformung** | Vollständige Rechts-nach-Links-Spiegelung auf den vorbereiteten logischen Achsen, gerichtete Symbole, Unicode-BiDi & arabische Textformung. |

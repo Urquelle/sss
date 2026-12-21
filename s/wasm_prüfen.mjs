@@ -45,6 +45,7 @@ const ohneWasm = {
     wieland_hallo: fremd, // Fenster und Uhr kommen vom Betriebssystem
     wieland_navigation: fremd, // Fenster kommen vom Betriebssystem
     wieland_planung: fremd, // Fenster kommen vom Betriebssystem
+    wieland_werkstatt: fremd, // Fenster kommen vom Betriebssystem
     wuerfel: fremd, // die Uhr für die Drehung kommt vom Betriebssystem
 };
 // Bauen eine ausführbare Datei und brauchen dafür den Linker des Rechners; ersteller_statistik gibt

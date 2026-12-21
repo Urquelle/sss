@@ -1,0 +1,221 @@
+## Prüfprogramm (t/stdlib_prüfungen.c): std/wieland, Ausbaustufe 8 — Sprache, Gespräche und Assistenten (sss-nlc.15)
+## Pegel verdichten, Springen und Tempo, Kommentare, Falten, Plan, Quellen und die Eingabezeile; ohne Fenster.
+
+#lade "std/wieland.sss"
+#lade "std/grafik/software.sss"
+#lade "std/prüf.sss"
+
+Platz || (ui | *Wieland; id | Kennung) -> Rechteck
+{
+    weiche ui/Vorbild(id)
+    {
+        /Etwas(r) => { ergo r. }
+        /Nichts => { ergo {}. }
+    }
+    unerreichbar.
+}
+
+Klick || (ui | *Wieland; x | D32; y | D32)
+{
+    ui/MausTaste(/Links; wahr; x; y).
+    ui/MausTaste(/Links; unwahr; x; y).
+}
+
+##* Klickt in die Mitte der Komponente aus dem vorigen Einzelbild; sie muss dort gestanden haben
+KlickAuf || (ui | *Wieland; id | Kennung)
+{
+    r | Rechteck = Platz(ui; id).
+    PrüfeWahr(r/breite > 0,0; »steht im Bild«).
+    Klick(ui; r/x + r/breite * 0,5; r/y + r/höhe * 0,5).
+}
+
+Nahe || (a | D32; b | D32) -> Bool { ergo Abs(a - b) < 0,001. }
+
+TextePrüfen || (ui | *Wieland)
+{
+    PrüfeGleich(Namenskürzel(ui; »Mia Sand«); »MS«; »zwei Namen«).
+    PrüfeGleich(Namenskürzel(ui; »Özil von Bär«); »ÖB«; »mehrere Bytes je Zeichen«).
+    PrüfeGleich(Namenskürzel(ui; » Bo«); »B«; »ein Name«).
+    PrüfeGleich(AdressRechner(»https://www.a.de/x?y«); »a.de«; »Rechner«).
+    PrüfeGleich(AdressRechner(»b.org«); »b.org«; »ohne Vorsatz«).
+    PrüfeGleich(AdressRechner(»a.de/zu?http://b.de«); »a.de«; »Adresse in der Anfrage«).
+    PrüfeGleich(SpielzeitText(ui; 65,9); »1:05«; »Spielzeit«).
+    pegel | [6]D32 = { 0,1; 0,5; 0,2; 0,9; SPRACHE_STILL; SPRACHE_STILL }.
+    drei | [3]D32 = {}.
+    PegelVerdichten(pegel; drei).
+    PrüfeWahr(Nahe(drei[0]; 0,5) ∧ Nahe(drei[1]; 0,9) ∧ drei[2] < 0,0; »der lauteste zählt, Stille bleibt«).
+    zwölf | [12]D32 = {}.
+    PegelVerdichten(pegel; zwölf).
+    PrüfeWahr(Nahe(zwölf[0]; 0,1) ∧ Nahe(zwölf[7]; 0,9); »gestreckt«).
+}
+
+SprachePrüfen || (ui | *Wieland)
+{
+    pegel | [8]D32 = { 0,1; 0,5; 0,2; 0,9; 0,4; 0,3; 0,2; 0,1 }.
+    n | Sprachaufnahme = { /dauer = 100,0 }.
+    n/pegel = pegel.
+    stumm | Bool = unwahr.
+    nid | Kennung = ui/Kennung(»n«).
+    spielen | Kennung = ui/KennungAus(nid; »abspielen«).
+    welle | Kennung = ui/KennungAus(nid; »welle«).
+    tempo | Kennung = ui/KennungAus(nid; »tempo«).
+    knopf | Kennung = ui/KennungAus(ui/Kennung(»s«); »stumm«).
+    für k | 0..7
+    {
+        e | NotizErgebnis = {}.
+        s | SitzungErgebnis = {}.
+        mit ui/Einzelbild(400,0; 300,0; 1,0; 0,016)
+        {
+            mit ui/Spalte({})
+            {
+                e = ui/Sprachnotiz(»n«; &n).
+                s = ui/Sprachsitzung(»s«; /Denkt; pegel; { /stumm = /Etwas(&stumm); /mitschrift = »eins zwei«; /kommend = »drei« }).
+            }
+        }
+        weiche k
+        {
+            1 => { KlickAuf(ui; spielen). }
+            2 => { PrüfeWahr(n/läuft ∧ e/umgeschaltet; »läuft«). KlickAuf(ui; welle). }
+            3 =>
+            {
+                PrüfeWahr(e/gesprungen ∧ Abs(n/stelle - 50,0) < 1,0; »in die Mitte gesprungen«).
+                n/stelle = 50,0.
+                ui/TasteGedrückt({ /taste = /Rechts }).
+            }
+            4 => { PrüfeWahr(Abs(n/stelle - 55,0) < 0,01; »fünf Sekunden weiter«). KlickAuf(ui; tempo). }
+            5 => { PrüfeWahr(e/tempo_geändert ∧ Nahe(n/tempo; 1,5); »schneller«). KlickAuf(ui; knopf). }
+            6 => { PrüfeWahr(stumm ∧ s/stumm_geändert; »stumm«). }
+            sonst => {}
+        }
+    }
+    ui/MausWeg().
+}
+
+GesprächPrüfen || (ui | *Wieland)
+{
+    zahl | N32 = 3.
+    mag | Bool = unwahr.
+    denkt | Bool = wahr.
+    inhalt | Bool = unwahr.
+    schritte | [2]Planschritt = { { /titel = »eins«; /stand = /Bestanden }; { /titel = »zwei« } }.
+    quellen | [2]Quelle = { { /adresse = »https://a.de« }; { /titel = »B«; /adresse = »b.de« } }.
+    herz | Kennung = ui/KennungAus(ui/Kennung(»k«); »herz«).
+    antwort | Kennung = ui/KennungAus(ui/Kennung(»k«); »antworten«).
+    für k | 0..8
+    {
+        e | KommentarErgebnis = {}.
+        schritt | G32 = -1.
+        quelle | G32 = -1.
+        inhalt = unwahr.
+        mit ui/Einzelbild(500,0; 700,0; 1,0; 0,016)
+        {
+            mit ui/Spalte({})
+            {
+                ui/Nachricht(»1«; »Hallo«; { /autor = »Mia«; /zeit = »9:41« }).
+                ui/Nachricht(»2«; »**Hallo**«; { /eigene = wahr; /markdown = wahr; /zustellung = »Gelesen« }).
+                e = ui/Kommentar(»k«; »Mia«; »Gut«; { /gefallen = /Etwas(&zahl); /gefällt_mir = /Etwas(&mag) }).
+                mit ui/Überlegung(»ü«; { /denkt = denkt; /sekunden = 12,0 }) { inhalt = wahr. ui/Nebentext(»so«). }
+                ui/Werkzeugaufruf(»w«; »Suche«; { /stand = /Bestanden; /eingabe = »{}«; /ausgabe = »nichts« }).
+                schritt = ui/Agentenplan(»p«; schritte).
+                quelle = ui/Quellenliste(»q«; quellen).
+            }
+        }
+        weiche k
+        {
+            1 =>
+            {
+                PrüfeWahr(inhalt; »offen, solange er denkt«).
+                denkt = unwahr.
+                KlickAuf(ui; herz).
+            }
+            2 => { PrüfeWahr(mag ∧ zahl == 4 ∧ e/gefallen; »gefällt«). KlickAuf(ui; herz). }
+            3 =>
+            {
+                PrüfeWahr(¬mag ∧ zahl == 3; »wieder zurück«).
+                PrüfeWahr(¬inhalt; »danach zugeklappt«).
+                KlickAuf(ui; antwort).
+            }
+            4 => { PrüfeWahr(e/antworten; »antworten«). KlickAuf(ui; ui/Kennung(»ü«)). }
+            5 => { PrüfeWahr(inhalt; »von Hand geöffnet«). KlickAuf(ui; KennungNr(ui/Kennung(»p«); 1)). }
+            6 => { PrüfeWahr(schritt == 1; »Schritt angeklickt«). KlickAuf(ui; KennungNr(ui/Kennung(»q«); 1)). }
+            7 => { PrüfeWahr(quelle == 1; »Quelle angeklickt«). }
+            sonst => {}
+        }
+    }
+    ui/MausWeg().
+}
+
+EingabeBild || (ui | *Wieland; text | *Textwirt; stil | EingabezeileStil) -> EingabezeileErgebnis
+{
+    erg | EingabezeileErgebnis = {}.
+    mit ui/Einzelbild(500,0; 300,0; 1,0; 0,016) { mit ui/Spalte({}) { erg = ui/Eingabezeile(»e«; text; stil). } }
+    ergo erg.
+}
+
+EingabePrüfen || (ui | *Wieland)
+{
+    text | Textwirt = Textwirt/Neu().
+    final text/Freigeben().
+    eid | Kennung = ui/Kennung(»e«).
+    feld | Kennung = ui/KennungAus(eid; »text«).
+    senden | Kennung = ui/KennungAus(eid; »senden«).
+    halten | Kennung = ui/KennungAus(eid; »anhalten«).
+    EingabeBild(ui; &text; {}).
+    ui/FordereFokus(feld).
+    ui/TasteGedrückt({ /taste = /Eingabe }).
+    erg | EingabezeileErgebnis = EingabeBild(ui; &text; {}).
+    PrüfeWahr(¬erg/abgeschickt ∧ text/länge == 0; »leer sendet nicht«).
+    eine | D32 = Platz(ui; feld)/höhe.
+    ui/TextEingabe(Zeichen(97)).
+    EingabeBild(ui; &text; {}).
+    ui/TasteGedrückt({ /taste = /Eingabe; /umschalt = wahr }).
+    erg = EingabeBild(ui; &text; {}).
+    PrüfeWahr(¬erg/abgeschickt ∧ text/AlsText() == »a\n«; »Umschalt schaltet die Zeile«).
+    ui/TextEingabe(Zeichen(98)).
+    EingabeBild(ui; &text; {}).
+    PrüfeWahr(Nahe(Platz(ui; feld)/höhe; eine * 2,0); »wächst mit dem Text«).
+    ui/TasteGedrückt({ /taste = /Eingabe }).
+    erg = EingabeBild(ui; &text; { /beschäftigt = wahr }).
+    PrüfeWahr(¬erg/abgeschickt; »beschäftigt sendet nicht«).
+    KlickAuf(ui; halten).
+    erg = EingabeBild(ui; &text; { /beschäftigt = wahr }).
+    PrüfeWahr(erg/angehalten; »anhalten«).
+    ui/FordereFokus(feld).
+    ui/TasteGedrückt({ /taste = /Eingabe }).
+    erg = EingabeBild(ui; &text; {}).
+    PrüfeWahr(erg/abgeschickt ∧ text/AlsText() == »a\nb«; »Eingabe sendet«).
+    KlickAuf(ui; senden).
+    erg = EingabeBild(ui; &text; {}).
+    PrüfeWahr(erg/abgeschickt; »der Knopf auch«).
+    anhänge | [2]Text = { »a.txt«; »b.txt« }.
+    EingabeBild(ui; &text; { /anhänge = anhänge }).
+    KlickAuf(ui; ui/KennungAus(ui/KennungAus(eid; »anhang1«); »entfernen«)).
+    erg = EingabeBild(ui; &text; { /anhänge = anhänge }).
+    PrüfeWahr(erg/entfernt == 1; »Anhang entfernen«).
+    ui/TasteGedrückt({ /taste = /Escape }).
+    erg = EingabeBild(ui; &text; { /nimmt_auf = wahr; /aufnahme_sekunden = 3,0 }).
+    PrüfeWahr(erg/aufnahme_verworfen ∧ ¬erg/aufnahme_gesendet; »Escape verwirft«).
+    ui/MausWeg().
+}
+
+Ausführen || () -> G32
+{
+    einheit | Softwaregrafikeinheit = Softwaregrafikeinheit/Neu().
+    final einheit/Freigeben().
+    satz; f |= Schriftsatz/Neu(&einheit).
+    PrüfeWahr(f == /KeinFehler).
+    final satz/Freigeben().
+    satz/seitengröße = 64.
+    ui; g |= Wieland/Neu().
+    PrüfeWahr(g == /KeinFehler).
+    final ui/Freigeben().
+    ui/SetzeSchriften(&satz).
+    ui/palette/SetzeReduzierteBewegung(wahr).
+
+    TextePrüfen(&ui).
+    SprachePrüfen(&ui).
+    GesprächPrüfen(&ui).
+    EingabePrüfen(&ui).
+    #ausgabe 1618
+    ergo 0.
+}

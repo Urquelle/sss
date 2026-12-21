@@ -1,8 +1,8 @@
-## Beispielprogramm: std/wieland — die Galerie der Ausbaustufen 2 bis 7
+## Beispielprogramm: std/wieland — die Galerie der Ausbaustufen 2 bis 8
 ## Aufruf: e/sss d/beispiel_wieland_galerie.sss
 ## Nativ:  e/sss --backend x64 -o e/beispiel_wieland_galerie.exe d/beispiel_wieland_galerie.sss
 ##
-## Neun Register zeigen alle Komponenten der Ausbaustufen 2 bis 7, jede mit dem Wert darunter, den sie gerade meldet:
+## Zwölf Register zeigen alle Komponenten der Ausbaustufen 2 bis 8, jede mit dem Wert darunter, den sie gerade meldet:
 ##   »Eingaben«  Textbereich, Zahlenfeld, Währungsfeld, Schlagwortfeld, Einmalcode
 ##   »Auswahl«   Kombifeld, Mehrfachauswahl, Datums-, Zeitraum-, Zeit-, Farb- und Emojiwähler
 ##   »Regler«    Drehregler, Fader, Bewertung, Kürzelrekorder, Ablagefläche (Dateien aufs Fenster ziehen)
@@ -16,6 +16,9 @@
 ##   »Diagramme«      Linien-, Balken- und Ringdiagramm, Funkenlinie, Messanzeige, Wärme- und Baumkarte, Netz, Trichter,
 ##                    Sankey, Streu, Kerzen, Punktmatrix, Ereignisspur, Messwert- und Punktmatrixanzeige,
 ##                    Waffel, Teilungs- und Belegungsbalken, Balkenliste, Aktivitätsringe, Kalenderwärmekarte
+##   »Werkzeuge«      Flammendiagramm, Netzwasserfall, Commitgraph, Bauablauf, Prüfübersicht, Regexprüfer, Leinwand,
+##                    Verlaufs- und Stufenregler, Palettenstreifen, Seitenverhältniswähler, Saatfeld
+##   »Gespräch«       Nachrichten, Kommentar, Überlegung, Werkzeugaufruf, Agentenplan, Quellen, Eingabezeile, Sprachnotiz
 ## Über allem steht eine Menüleiste (F10 setzt die Tastatur darauf).
 ## Das Register »Einstellungen« wechselt zwischen Hell und Dunkel. Fenster gibt es unter Windows und unter Linux mit X11.
 
@@ -25,7 +28,7 @@
 Galerie || schablone
 {
     ## Register: 0 Eingaben, 1 Auswahl, 2 Regler, 3 Navigation, 4 Einblendungen, 5 Daten, 6 Planung, 7 Code, 8 Diagramme,
-    ## 9 Einstellungen
+    ## 9 Werkzeuge, 10 Gespräch, 11 Einstellungen
     seite | G32.
     modus | G32.
 
@@ -112,6 +115,24 @@ Galerie || schablone
     c_log | ProtokollPuffer.
     c_hex | [32]N8.
     c_hex_wahl | HexAuswahl.
+
+    ## Werkzeuge und Gespräch (Ausbaustufe 8)
+    w_sicht | Spursicht.
+    w_spanne, w_anfrage, w_commit, w_prüfung | G32.
+    w_muster, w_probe | Textwirt.
+    w_schalter | Regex/Regexschalter.
+    w_leinwand | KnotenAnsicht.
+    w_ton | D32.
+    w_stufe, w_format | G32.
+    w_farben | [5]Farbe.
+    w_gesperrt | [5]Bool.
+    w_mischen | N64.
+    w_saat | N32.
+    w_fest | Bool.
+    g_eingabe, g_gesagt | Textwirt.
+    g_gefallen | N32.
+    g_gefällt | Bool.
+    g_notiz | Sprachaufnahme.
 
     ## Diagramme (Ausbaustufe 7)
     ## der letzte Klick und wo er war
@@ -208,7 +229,7 @@ impl Galerie
         g/z_keys[0] = { /x = 0,0; /y = 0,0 }.
         g/z_keys[1] = { /x = 1,5; /y = 1,0 }.
         g/z_clips[0] = { /anfang = 0,5; /ende = 2,5; /titel = »Audio«; /farbe = /Reihe3 }.
-        g/k_ansicht = { /x = 10,0; /y = 10,0; /zoom = 1,0 }.
+        g/k_ansicht = { /x = 10,0; /y = 10,0; /reinblende = 1,0 }.
         g/k_x1 = 16,0. g/k_y1 = 20,0. g/k_x2 = 220,0. g/k_y2 = 30,0.
         g/c_editor = Textwirt/Neu().
         g/c_editor/AnhängenText(»Quadrat || (x | G32) -> G32\n{\n    ergo x * x.\n}\n«).
@@ -218,6 +239,23 @@ impl Galerie
         g/c_log/Anhängen(/Info; »Galerie gestartet«; 0,5).
         g/c_log/Anhängen(/Warnung; »Beispiel-Warnung«; 1,2).
         für i | 0..32 { g/c_hex[N64(i)] = N8(65 + i). }
+        g/w_spanne = -1.
+        g/w_anfrage = -1.
+        g/w_prüfung = 2.
+        g/w_muster = Textwirt/Neu().
+        g/w_muster/AnhängenText(»(\\w+)@(\\w+)\\.de«).
+        g/w_probe = Textwirt/Neu().
+        g/w_probe/AnhängenText(»kati@firma.de, bo@haus.de«).
+        g/w_ton = 210,0.
+        g/w_stufe = 3.
+        g/w_format = 3.
+        g/w_mischen = 12.
+        g/w_saat = 42.
+        PaletteMischen(g/w_farben; {}; &g/w_mischen).
+        g/g_eingabe = Textwirt/Neu().
+        g/g_gesagt = Textwirt/Neu().
+        g/g_gefallen = 3.
+        g/g_notiz = { /stelle = 14,0; /dauer = 42,0 }.
         g/dg_meldung = Textwirt/Neu().
         g/dg_kachel = -1.
         g/dg_ereignis = -1.
@@ -241,6 +279,10 @@ impl Galerie
     {
         ego/notiz/Freigeben().
         ego/dg_meldung/Freigeben().
+        ego/w_muster/Freigeben().
+        ego/w_probe/Freigeben().
+        ego/g_eingabe/Freigeben().
+        ego/g_gesagt/Freigeben().
         SchlagwörterFreigeben(&ego/schlagwörter).
         ego/code/Freigeben().
         ego/stadt/Freigeben().
@@ -994,9 +1036,108 @@ DiagrammeSeite || (ui | *Wieland; g | *Galerie)
     }
 }
 
+WerkzeugeSeite || (ui | *Wieland; g | *Galerie)
+{
+    mit ui/Spalte({ /breite = /Füllen; /abstand = 14,0; /quer = /Dehnen })
+    {
+        ui/Überschrift(»Messen«; 3).
+        spannen | [4]Messspanne = {
+            { /name = »Einzelbild«; /bis = 0,016 }; { /name = »Eingabe«; /bis = 0,002; /tiefe = 1 }; { /name = »Aufbau«; /von = 0,002; /bis = 0,009; /tiefe = 1 };
+            { /name = »Zeichnen«; /von = 0,009; /bis = 0,0155; /tiefe = 1 }
+        }.
+        ui/Flammendiagramm(»galerie_flammen«; spannen; &g/w_sicht; &g/w_spanne; { /höhe = 90,0 }).
+        netz | [2]Netzanfrage = {
+            { /name = »https://a.example/«; /status = 200; /art = »Dokument«; /größe = 18432; /phasen = { 0,0; 0,02; 0,03; 0,03; 0,08; 0,02 } };
+            { /name = »https://a.example/app.js«; /status = 404; /art = »Skript«; /größe = 310; /beginn = 0,18; /phasen = { 0,02; 0,0; 0,0; 0,0; 0,05; 0,14 } }
+        }.
+        ui/Netzwasserfall(»galerie_netz_anfragen«; netz; &g/w_anfrage).
+
+        ui/Überschrift(»Verlauf, Bau & Prüfungen«; 3).
+        mit ui/Zeile({ /breite = /Füllen; /abstand = 24,0; /quer = /Anfang })
+        {
+            mit ui/Spalte({ /breite = /Füllen; /abstand = 14,0; /quer = /Dehnen })
+            {
+                commits | [4]Commit = {
+                    { /kennung = »a70d552b«; /nachricht = »Zweig aufgenommen«; /autor = »Mia«; /zweige = »stamm«; /elter = 1; /zweiter_elter = 2 };
+                    { /kennung = »7a2f0bb2«; /nachricht = »Verteilungen«; /autor = »Mia«; /elter = 3 }; { /kennung = »1b132484«; /nachricht = »Instrumente«; /autor = »Kati«; /elter = 3 };
+                    { /kennung = »c0ffee11«; /nachricht = »Erster Stand«; /autor = »Mia«; /marken = »v1« }
+                }.
+                ui/Commitgraph(»galerie_commits«; commits; &g/w_commit).
+                stufen | [2]Text = { »Bauen«; »Prüfen« }.
+                aufträge | [3]Bauauftrag = { { /name = »Windows«; /stand = /Bestanden; /dauer = 92 }; { /name = »Linux«; /stand = /Bestanden; /dauer = 71 }; { /name = »Einheiten«; /stufe = 1; /stand = /Läuft; /dauer = 8 } }.
+                ui/Bauablauf(»galerie_ablauf«; stufen; aufträge).
+            }
+            mit ui/Spalte({ /breite = /Füllen; /abstand = 14,0; /quer = /Dehnen })
+            {
+                posten | [4]Prüfposten = {
+                    { /name = »sammlung« }; { /name = »liste«; /tiefe = 1; /stand = /Bestanden; /dauer = 0,012 };
+                    { /name = »menge«; /tiefe = 1; /stand = /Fehlgeschlagen; /dauer = 0,3; /meldung = »erwartet 3, erhalten 4« }; { /name = »fenster«; /tiefe = 1; /stand = /Übersprungen }
+                }.
+                ui/Prüfübersicht(»galerie_prüfungen«; posten; &g/w_prüfung; { /höhe = 130,0 }).
+                ui/Regexprüfer(»galerie_regex«; &g/w_muster; &g/w_probe; &g/w_schalter; { /zeilen = 2 }).
+            }
+        }
+
+        ui/Überschrift(»Leinwand & Kreativ-Steuerelemente«; 3).
+        mit ui/Zeile({ /breite = /Füllen; /abstand = 24,0; /quer = /Anfang })
+        {
+            mit ui/Spalte({ /breite = /Füllen; /abstand = 14,0; /quer = /Dehnen })
+            {
+                farbe | Farbe = HsvFarbe(g/w_ton : 360,0; 0,8; 0,9).
+                stufe | G32 = g/w_stufe.
+                maler |= LeinwandmalerAus(ui; (l | *Leinwandstift) mit (farbe; stufe)
+                {
+                    für k | 0..stufe { l/Kreis(60,0 + D32(k) * 40,0; 60,0; 16,0; farbe). }
+                }).
+                ui/Leinwand(»galerie_leinwand«; &g/w_leinwand; maler; { /höhe = /Punkt(200,0); /inhalt = { /breite = 320,0; /höhe = 120,0 }; /raster = 20,0; /links_schiebt = wahr }).
+                ui/Palettenstreifen(»Palette##galerie_palette«; g/w_farben; g/w_gesperrt; { /saat = /Etwas(&g/w_mischen); /anzeige = »Klick sperrt« }).
+            }
+            mit ui/Spalte({ /breite = /Füllen; /abstand = 14,0; /quer = /Dehnen })
+            {
+                ui/Verlaufsregler(»Farbton##galerie_ton«; &g/w_ton; 0,0; 360,0; { /tupfer = wahr }).
+                ui/Stufenregler(»Kreise##galerie_stufen«; &g/w_stufe; 1; 6).
+                ui/Seitenverhältniswähler(»Format##galerie_format«; &g/w_format).
+                ui/Saatfeld(»Saat##galerie_saat«; &g/w_saat; &g/w_fest).
+            }
+        }
+        ui/Nebentext(»Mehr davon, auch Abfragebauer, Abhängigkeitsgraph und Formatleiste, zeigt d/beispiel_wieland_werkstatt.sss.«).
+    }
+}
+
+GesprächSeite || (ui | *Wieland; g | *Galerie)
+{
+    mit ui/Spalte({ /breite = /Punkt(760,0); /abstand = 10,0; /quer = /Dehnen })
+    {
+        ui/Gesprächstrenner(»Heute«).
+        ui/Nachricht(»g1«; »Passt dir Dienstag?«; { /autor = »Mia Sand«; /zeit = »9:41« }).
+        ui/Nachricht(»g2«; »Dienstag ist gut!«; { /eigene = wahr; /zustellung = »Gelesen« }).
+        wenn g/g_gesagt/länge > 0 { ui/Nachricht(»g3«; g/g_gesagt/AlsText(); { /eigene = wahr }). }
+        pegel | [80]D32 = {}.
+        für k | 0..80 { pegel[k] = Abs(Sin(D32(k) * 0,31)) * (0,45 + 0,5 * Abs(Sin(D32(k) * 0,07))). }
+        g/g_notiz/pegel = pegel.
+        ui/Sprachnotiz(»galerie_notiz«; &g/g_notiz).
+        wenn g/g_notiz/läuft
+        {
+            g/g_notiz/stelle += ui/delta * g/g_notiz/tempo.
+            wenn g/g_notiz/stelle >= g/g_notiz/dauer { g/g_notiz/stelle = 0,0. g/g_notiz/läuft = unwahr. }
+            ui/Animiert().
+        }
+        ui/Tippanzeige(»Mia Sand«).
+        ui/Kommentar(»galerie_kommentar«; »Bo Lind«; »Das Diagramm ist so viel klarer.«; { /zeit = »vor 2 Std.«; /gefallen = /Etwas(&g/g_gefallen); /gefällt_mir = /Etwas(&g/g_gefällt) }).
+        mit ui/Überlegung(»galerie_überlegung«; { /sekunden = 12,0 }) { ui/Nebentext(»Erst die Meldung lesen, dann die Stelle suchen.«). }
+        ui/Werkzeugaufruf(»galerie_aufruf«; »Dateien lesen«; { /stand = /Bestanden; /symbol = /Suche; /einzelheit = »d/std/sammlung«; /ausgabe = »3 Dateien« }).
+        schritte | [3]Planschritt = { { /titel = »Ursache finden«; /stand = /Bestanden }; { /titel = »Beheben«; /stand = /Läuft }; { /titel = »Prüfen« } }.
+        ui/Agentenplan(»galerie_plan«; schritte).
+        quellen | [2]Quelle = { { /titel = »Offene Adressierung«; /adresse = »https://docs.example.org/mengen« }; { /titel = »menge.sss«; /adresse = »https://code.example.org/menge« } }.
+        ui/Quellenliste(»galerie_quellen«; quellen).
+        e | EingabezeileErgebnis = ui/Eingabezeile(»galerie_eingabe«; &g/g_eingabe; { /ohne_anhängen = wahr }).
+        wenn e/abgeschickt { Melde(&g/g_gesagt; g/g_eingabe/AlsText()). g/g_eingabe/Leeren(). }
+    }
+}
+
 Bauen || (ui | *Wieland; g | *Galerie)
 {
-    seiten | [10]Text = { »Eingaben«; »Auswahl«; »Regler«; »Navigation«; »Einblendungen«; »Daten«; »Planung«; »Code«; »Diagramme«; »Einstellungen« }.
+    seiten | [12]Text = { »Eingaben«; »Auswahl«; »Regler«; »Navigation«; »Einblendungen«; »Daten«; »Planung«; »Code«; »Diagramme«; »Werkzeuge«; »Gespräch«; »Einstellungen« }.
     mit ui/Spalte({ /breite = /Füllen; /höhe = /Füllen; /quer = /Dehnen })
     {
         mit l |= ui/Menüleiste(»hauptmenü«)
@@ -1007,7 +1148,7 @@ Bauen || (ui | *Wieland; g | *Galerie)
             }
             mit m |= l/Menü(»Ansicht«)
             {
-                für i | 0..10
+                für i | 0..12
                 {
                     wenn m/Eintrag(seiten[N64(i)]; { /angehakt = g/seite == G32(i) }) { g/seite = G32(i). }
                 }
@@ -1032,7 +1173,9 @@ Bauen || (ui | *Wieland; g | *Galerie)
                 wenn g/seite == 6 { PlanungSeite(ui; g). }
                 wenn g/seite == 7 { CodeSeite(ui; g). }
                 wenn g/seite == 8 { DiagrammeSeite(ui; g). }
-                wenn g/seite == 9 { EinstellungenSeite(ui; g). }
+                wenn g/seite == 9 { WerkzeugeSeite(ui; g). }
+                wenn g/seite == 10 { GesprächSeite(ui; g). }
+                wenn g/seite == 11 { EinstellungenSeite(ui; g). }
             }
         }
     }

@@ -1,7 +1,7 @@
 ## Prüfprogramm (t/stdlib_prüfungen.c): std/wieland, Ausbaustufe 5 — Knoten-Editor (sss-nlc.12)
-## Prüft Knoten-Verschieben, typisierte Pin-Verbindungen, Ablösen, Pan/Zoom, Rahmenauswahl,
+## Prüft Knoten-Verschieben, typisierte Pin-Verbindungen, Ablösen, Pan/Reinblende, Rahmenauswahl,
 ## Löschen samt anhängender Verbindungen und Minikarte headless; dazu, dass die Leitungen beim Schwenken,
-## Zoomen und Blättern im selben Einzelbild an den Pins sitzen (sss-nlc.27).
+## Reinblenden und Blättern im selben Einzelbild an den Pins sitzen (sss-nlc.27).
 
 #lade "std/wieland.sss"
 #lade "std/grafik/software.sss"
@@ -180,10 +180,10 @@ BaueLeitung || (ui | *Wieland; ansicht | *KnotenAnsicht; versatz | D32; verbunde
     }
 }
 
-## Schwenken, Zoomen und Blättern: die Leitungen sitzen im selben Einzelbild an den Pins (sss-nlc.27)
+## Schwenken, Reinblenden und Blättern: die Leitungen sitzen im selben Einzelbild an den Pins (sss-nlc.27)
 LeitungFolgtPrüfen || (ui | *Wieland)
 {
-    ansicht | KnotenAnsicht = { /zoom = 1,0 }.
+    ansicht | KnotenAnsicht = { /reinblende = 1,0 }.
     ui/MausBewegt(-10,0; -10,0).
 
     ## Schon das erste Einzelbild, ohne voriges Rechteck
@@ -194,8 +194,8 @@ LeitungFolgtPrüfen || (ui | *Wieland)
     ansicht/y += 20,0.
     BaueLeitung(ui; &ansicht; 0,0; wahr).
     LeitungAnPinsPrüfen(ui).
-    ## Zoomen
-    ansicht/zoom = 1,3.
+    ## Reinblenden
+    ansicht/reinblende = 1,3.
     BaueLeitung(ui; &ansicht; 0,0; wahr).
     LeitungAnPinsPrüfen(ui).
     ## Blättern des umgebenden Bereichs
@@ -268,7 +268,7 @@ KnoteneditorPrüfen || ()
     ui/palette/SetzeReduzierteBewegung(wahr).
 
     g | Graph = {
-        /ansicht = { /x = 0,0; /y = 0,0; /zoom = 1,0 };
+        /ansicht = { /x = 0,0; /y = 0,0; /reinblende = 1,0 };
         /nächste_verb_id = 100
     }.
     g/knoten[0] = { /id = 1; /x = 40,0; /y = 40,0; /titel = »Farbe«; /pin_ein = 0; /pin_aus = 11; /pin_typ = 1; /aktiv = wahr }.
@@ -341,11 +341,11 @@ KnoteneditorPrüfen || ()
     annahme(Abs(g/knoten[0]/y - (alt_y + 20,0)) < 1,0).
     KnotenFormPrüfen(&ui; basis; wahr).
 
-    ## 3. Zoomen mit Mausrad und Schwenken mit mittlerer Maustaste
+    ## 3. Reinblenden mit Mausrad und Schwenken mit mittlerer Maustaste
     ui/MausBewegt(200,0; 200,0).
     ui/MausRad(0,0; 1,0).
     BaueGraph(&ui; &g).
-    annahme(g/ansicht/zoom > 1,05).
+    annahme(g/ansicht/reinblende > 1,05).
 
     ax_alt | D32 = g/ansicht/x.
     ui/MausTaste(/Mitte; wahr; 200,0; 200,0).
@@ -356,11 +356,11 @@ KnoteneditorPrüfen || ()
     BaueGraph(&ui; &g).
     annahme(Abs(g/ansicht/x - (ax_alt + 40,0)) < 1,0).
 
-    ## 4. Tastatur: 0 setzt Zoom auf 100%, Strg+A + Entfernen löscht alle Knoten samt Verbindung
+    ## 4. Tastatur: 0 setzt die Reinblende auf 100%, Strg+A + Entfernen löscht alle Knoten samt Verbindung
     ui/FordereFokus(basis).
     ui/TasteGedrückt({ /taste = /Ziffer0 }).
     BaueGraph(&ui; &g).
-    annahme(Abs(g/ansicht/zoom - 1,0) < 0,01).
+    annahme(Abs(g/ansicht/reinblende - 1,0) < 0,01).
 
     ui/TasteGedrückt({ /taste = /A; /strg = wahr }).
     BaueGraph(&ui; &g).

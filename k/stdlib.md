@@ -135,6 +135,7 @@ Alle dynamischen Sammlungen nutzen verzögert gebundene `Option[*dyn Speicherwir
 - **`std/json.sss`:** UTF-8 JSON-Parser & -Schreiber (`JsonWert`-Variante auf `Liste`/`Tabelle`/`Textwirt`, plus Streaming-Schreiber über `SchreiberQuelle`).
 - **`std/diff.sss`:** Eigenständiger, GUI-freier Zeilen- und Wort-Diff nach Myers O(ND) mit Schrittbudget und Leerzeilen-Verschiebung (`DiffBlock`, `DiffSpanne`, `DiffStatistik`, `DiffBerechnen`, `DiffWörter`).
 - **`std/syntax.sss`:** Eigenständiger, GUI-freier Syntax-Tokenizer (`SyntaxArt`, `SYNTAX_ANZAHL`, `SyntaxToken`, `SyntaxSprache`, `SyntaxSpracheAusName`, `SyntaxZerlegen`, `SyntaxBlockStand`) für SSS, C/C++, JavaScript/TypeScript, Python, Rust, Go, Shell, SQL, JSON und Klartext.
+- **`std/regex.sss`:** Eigenständige, GUI-freie reguläre Ausdrücke auf UTF-8 (`RegulärerAusdruck/Neu`, `Suche`, `Gruppe`, `Gruppenname`, `Danach`, `Regexschalter`): Klassen, benannte Gruppen, gierige und sparsame Wiederholungen, Umlaute in `\w`. Die Suche bricht nach einer Schrittzahl ab, die mit dem Text wächst (`/Abgebrochen`); keine Vorausschau, keine Rückverweise.
 - **`std/prüf.sss`:** Schlanke Test-Helfer (`PrüfeGleich`, `PrüfeWahr`, `PrüfeFehler`, …).
 
 ---

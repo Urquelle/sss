@@ -1,0 +1,108 @@
+## Prüfprogramm (t/stdlib_prüfungen.c): std/regex — reguläre Ausdrücke (sss-nlc.15)
+
+Regex || #import "std/regex.sss".
+#import "std/text.sss".
+#lade "std/prüf.sss"
+
+##* Der erste Treffer von `muster` in `text` als Text oder »∅«; »?« bei ungültigem Muster, »!« bei Abbruch
+Finde || (muster | Text; text | Text; schalter | Regex/Regexschalter = {}) -> Text
+{
+    r; f |= Regex/RegulärerAusdruck/Neu(muster; schalter).
+    final r/Freigeben().
+    wenn f/IstNio() { ergo »?«. }
+    weiche r/Suche(text)
+    {
+        /Gefunden =>
+        {
+            g |= r/Gruppe(0).
+            ergo text[g/von..g/bis].
+        }
+        /Abgebrochen => { ergo »!«. }
+        /Keiner => { ergo »∅«. }
+    }
+    unerreichbar.
+}
+
+FundePrüfen || ()
+{
+    PrüfeGleich(Finde(»b+«; »aabbbc«); »bbb«; »plus«).
+    PrüfeGleich(Finde(»b+?«; »aabbbc«); »b«; »so kurz wie möglich«).
+    PrüfeGleich(Finde(»a.c«; »abd aüc«); »aüc«; »Punkt trifft ein UTF-8-Zeichen«).
+    PrüfeGleich(Finde(»a.c«; »a\nc«); »∅«; »Punkt ohne Zeilenumbruch«).
+    PrüfeGleich(Finde(»a.c«; »a\nc«; { /punkt_alles = wahr }); »a\nc«; »punkt_alles«).
+    PrüfeGleich(Finde(»[a-cx]{2,3}«; »zzabxcq«); »abx«; »Klasse und Zahl«).
+    PrüfeGleich(Finde(»[^a-z ]+«; »ab 123 c«); »123«; »Klasse verneint«).
+    PrüfeGleich(Finde(»[]a]+«; »x]a]«); »]a]«; »Klammer zu als erstes Zeichen«).
+    PrüfeGleich(Finde(»[a-]+«; »x-a-«); »-a-«; »Strich am Ende der Klasse«).
+    PrüfeGleich(Finde(»a{,3}«; »xa{,3}«); »a{,3}«; »keine Wiederholung«).
+    PrüfeGleich(Finde(»(ab|cd)+e«; »ababcde«); »ababcde«; »Auswahl in der Schleife«).
+    PrüfeGleich(Finde(»ab|abc«; »abc«); »ab«; »der frühere Zweig gewinnt«).
+    PrüfeGleich(Finde(»x{3}«; »xxxx«); »xxx«; »genau drei«).
+    PrüfeGleich(Finde(»x{2,}«; »yxxxx«); »xxxx«; »mindestens zwei«).
+    PrüfeGleich(Finde(»a{0}b«; »ab«); »b«; »nullmal«).
+    PrüfeGleich(Finde(»\\bgr\\w+«; »Agr größer«); »größer«; »Wortgrenze mit Umlaut«).
+    PrüfeGleich(Finde(»\\Bb«; »b ab«); »b«; »keine Wortgrenze«).
+    PrüfeGleich(Finde(»\\d+,\\d{2}«; »für 12,50 €«); »12,50«; »Ziffern«).
+    PrüfeGleich(Finde(»\\x41\\t\\.«; »A\t.«); »A\t.«; »Fluchtfolgen«).
+    PrüfeGleich(Finde(»ÄRGER«; »kein ärger«; { /ohne_groß = wahr }); »ärger«; »ohne Groß- und Kleinschreibung«).
+    PrüfeGleich(Finde(»[A-Z]+«; »12abC«; { /ohne_groß = wahr }); »abC«; »Klasse ohne Groß- und Kleinschreibung«).
+    PrüfeGleich(Finde(»^b$«; »a\nb\nc«); »∅«; »Anker am Text«).
+    PrüfeGleich(Finde(»^b$«; »a\nb\nc«; { /mehrzeilig = wahr }); »b«; »Anker an der Zeile«).
+    PrüfeGleich(Finde(»x*«; »aaa«); »«; »leerer Treffer«).
+    PrüfeGleich(Finde(»(a*)*b«; »aab«); »aab«; »Schleife über nichts endet«).
+    PrüfeGleich(Finde(»(|a)+c«; »aac«); »aac«; »leerer Zweig«).
+    ## ohne Grenze liefe das 2^40 Schritte
+    PrüfeGleich(Finde(»(a+)+$«; »aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaab«); »!«; »Schrittgrenze«).
+}
+
+GruppenPrüfen || ()
+{
+    text | Text = »am 24.12. und 31.1.«.
+    r; f |= Regex/RegulärerAusdruck/Neu(»(?<tag>\\d+)\\.(?:(1)(0|1|2)|(\\d))\\.«).
+    final r/Freigeben().
+    PrüfeWahr(f/IstIo() ∧ r/gruppen == 4; »vier Gruppen«).
+    PrüfeWahr(r/Suche(text) == /Gefunden; »Datum«).
+    g |= r/Gruppe(1).
+    PrüfeGleich(text[g/von..g/bis]; »24«; »Tag«).
+    PrüfeGleich(r/Gruppenname(1); »tag«; »Name«).
+    PrüfeWahr(r/Gruppenname(2)/länge == 0; »ohne Namen«).
+    PrüfeWahr(r/Gruppe(3)/dabei ∧ ¬r/Gruppe(4)/dabei; »nur ein Zweig«).
+    PrüfeWahr(r/Suche(text; r/Danach(text)) == /Gefunden; »zweites Datum«).
+    PrüfeWahr(¬r/Gruppe(2)/dabei ∧ ¬r/Gruppe(3)/dabei ∧ r/Gruppe(4)/dabei; »Gruppen sind zurückgesetzt«).
+    PrüfeWahr(r/Suche(text; r/Danach(text)) == /Keiner; »kein drittes«).
+
+    ## leere Treffer kommen voran, auch über Umlaute
+    l; * |= Regex/RegulärerAusdruck/Neu(»x*«).
+    final l/Freigeben().
+    zahl | N64 = 0.
+    ab | N64 = 0.
+    solange l/Suche(»üx«; ab) == /Gefunden { zahl += 1. ab = l/Danach(»üx«). }
+    PrüfeWahr(zahl == 3; »vor ü, x und am Ende«).
+}
+
+FehlerPrüfen || ()
+{
+    muster | [14]Text = { »(a«; »a)«; »[a«; »*a«; »a**«; »a{3,2}«; »a{2000}«; »(?=a)«; »(?<1>a)«; »(?<n>a)(?<n>b)«; »\\q«; »\\1«; »[z-a]«; »a\\« }.
+    für i | 0..14
+    {
+        r; f |= Regex/RegulärerAusdruck/Neu(muster[i]).
+        final r/Freigeben().
+        PrüfeWahr(f/IstNio() ∧ r/meldung/länge > 0; muster[i]).
+        PrüfeWahr(r/Suche(»a«) == /Keiner; »ungültig findet nichts«).
+    }
+    r; * |= Regex/RegulärerAusdruck/Neu(»ab(c«).
+    final r/Freigeben().
+    PrüfeWahr(r/meldung_stelle == 2; »Stelle der Klammer«).
+    groß; f |= Regex/RegulärerAusdruck/Neu(»((a{100}){100}){100}«).
+    final groß/Freigeben().
+    PrüfeWahr(f/IstNio(); »zu groß«).
+}
+
+Ausführen || () -> G32
+{
+    FundePrüfen().
+    GruppenPrüfen().
+    FehlerPrüfen().
+    #ausgabe 1618
+    ergo 0.
+}

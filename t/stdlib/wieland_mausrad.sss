@@ -87,7 +87,7 @@ Beginne || (ui | *Wieland; s | *Stand; fall | Fall; text | Text = »«)
 {
     ui/MausWeg().
     s/pegel = 0,5.
-    s/ansicht = { /zoom = 1,0 }.
+    s/ansicht = { /reinblende = 1,0 }.
     s/kx = 20,0.
     s/ky = 10,0.
     s/text/Leeren().
@@ -127,10 +127,10 @@ Ausführen || () -> G32
     weg = Drehe(&ui; &s; /Fader; 150,0; 50,0).
     PrüfeWahr(weg > 0,0; »neben dem Fader«).
 
-    ## Der Knoten-Editor zoomt auf leerer Fläche und über einem Knoten
+    ## Der Knoten-Editor blendet rein auf leerer Fläche und über einem Knoten
     Beginne(&ui; &s; /Knoten).
     weg = Drehe(&ui; &s; /Knoten; 200,0; 140,0).
-    PrüfeWahr(weg == 0,0 ∧ s/ansicht/zoom < 0,95 ∧ s/pegel == 0,5; »Knoten-Editor«).
+    PrüfeWahr(weg == 0,0 ∧ s/ansicht/reinblende < 0,95 ∧ s/pegel == 0,5; »Knoten-Editor«).
     ## über dem Regler im Knoten dreht nur der Regler
     Beginne(&ui; &s; /KnotenMitRegler).
     r | Rechteck = {}.
@@ -142,7 +142,7 @@ Ausführen || () -> G32
     PrüfeWahr(r/breite > 0,0; »Regler im Knoten gefunden«).
     Beginne(&ui; &s; /KnotenMitRegler).
     weg = Drehe(&ui; &s; /KnotenMitRegler; r/x + 20,0; r/y + 20,0).
-    PrüfeWahr(weg == 0,0 ∧ s/pegel < 0,49 ∧ s/ansicht/zoom == 1,0; »nur der innere Regler«).
+    PrüfeWahr(weg == 0,0 ∧ s/pegel < 0,49 ∧ s/ansicht/reinblende == 1,0; »nur der innere Regler«).
 
     ## Wer selbst blättert, hält die Seite an, solange er etwas zu blättern hat
     Beginne(&ui; &s; /TextbereichVoll; lang).

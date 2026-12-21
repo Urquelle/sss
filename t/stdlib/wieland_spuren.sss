@@ -1,0 +1,231 @@
+## Prüfprogramm (t/stdlib_prüfungen.c): std/wieland, Ausbaustufe 8 — Laufzeit untersuchen (sss-nlc.15)
+## Zeittexte, Suche in Messspannen, Flammendiagramm, Spurenansicht und Netzwasserfall; ohne Fenster.
+
+#lade "std/wieland.sss"
+#lade "std/grafik/software.sss"
+#lade "std/prüf.sss"
+
+BREITE || 416,0.
+HÖHE || 260,0.
+
+Platz || (ui | *Wieland; id | Kennung) -> Rechteck
+{
+    weiche ui/Vorbild(id)
+    {
+        /Etwas(r) => { ergo r. }
+        /Nichts => { ergo {}. }
+    }
+    unerreichbar.
+}
+
+Klick || (ui | *Wieland; x | D32; y | D32)
+{
+    ui/MausTaste(/Links; wahr; x; y).
+    ui/MausTaste(/Links; unwahr; x; y).
+}
+
+Nahe || (a | D64; b | D64) -> Bool { ergo Abs(a - b) < 0,000001. }
+
+TextePrüfen || (ui | *Wieland)
+{
+    PrüfeGleich(DauerText(ui; 0,00125); »1,25 ms«; »Millisekunden«).
+    PrüfeGleich(DauerText(ui; 0,00000085); »850 ns«; »Nanosekunden«).
+    PrüfeGleich(DauerText(ui; 125,0); »2 min 5 s«; »Minuten«).
+    PrüfeGleich(DauerText(ui; 5400,0); »1 h 30 min«; »Stunden«).
+    PrüfeGleich(DauerText(ui; 0,0); »0 s«; »keine Dauer«).
+    PrüfeGleich(ZeitstrichText(ui; 0,25; 0,05); »250 ms«; »Strich in ms«).
+    PrüfeGleich(ZeitstrichText(ui; 90,0; 30,0); »1 min 30 s«; »Strich in min«).
+    PrüfeGleich(ZeitstrichText(ui; 0,4; 0,2); »0,4 s«; »Strich in s«).
+    PrüfeGleich(ZeitstrichText(ui; 0,0; 0,2); »0 s«; »Nullstrich«).
+    PrüfeWahr(Nahe(Zeitschritt(0,03); 0,05) ∧ Nahe(Zeitschritt(25,0); 30,0) ∧ Nahe(Zeitschritt(4000,0); 7200,0) ∧ Nahe(Zeitschritt(100000,0); 172800,0); »Zeitschritte«).
+    PrüfeGleich(AdressEnde(»https://a.de/js/app.js?v=a/b«); »app.js«; »Anfrageteil zählt nicht«).
+    PrüfeGleich(AdressEnde(»https://a.de/js/«); »js/«; »Schrägstrich am Ende«).
+}
+
+##* a [0; 8] mit b [1; 3], c [4; 7] und darunter d [5; 6]; in Spur 1 e [2; 4]
+Spannen || () -> [5]Messspanne
+{
+    erg | [5]Messspanne = {
+        { /name = »d«; /von = 5; /bis = 6; /tiefe = 2 }; { /name = »e«; /von = 2; /bis = 4; /spur = 1 }; { /name = »c«; /von = 4; /bis = 7; /tiefe = 1 };
+        { /name = »a«; /von = 0; /bis = 8 }; { /name = »b«; /von = 1; /bis = 3; /tiefe = 1 }
+    }.
+    MessspannenOrdnen(erg).
+    ergo erg.
+}
+
+SuchePrüfen || ()
+{
+    s | [5]Messspanne = Spannen().
+    für i | 0..5 { PrüfeWahr(s[i]/name/daten[0] == N8(97 + i); »Ordnung«). }
+    PrüfeWahr(MesszeileAb(s; 0; 1) == 1 ∧ MesszeileAb(s; 0; 2) == 3 ∧ MesszeileAb(s; 1; 0) == 4 ∧ MesszeileAb(s; 2; 0) == 5; »Zeilen«).
+    PrüfeWahr(MessspanneEltern(s; 0) == -1 ∧ MessspanneEltern(s; 2) == 0 ∧ MessspanneEltern(s; 3) == 2; »Eltern«).
+    PrüfeWahr(MessspanneKind(s; 0) == 1 ∧ MessspanneKind(s; 2) == 3 ∧ MessspanneKind(s; 1) == -1; »Kinder«).
+}
+
+FlammeBild || (ui | *Wieland; sicht | *Spursicht; w | *G32) -> SpurenErgebnis
+{
+    s | [5]Messspanne = Spannen().
+    erg | SpurenErgebnis = {}.
+    mit ui/Einzelbild(BREITE; HÖHE; 1,0; 0,016)
+    {
+        mit ui/Spalte({}) { erg = ui/Flammendiagramm(»f«; s[0..4]; sicht; w). }
+    }
+    ergo erg.
+}
+
+FlammePrüfen || (ui | *Wieland)
+{
+    ## 416 breit, davon 400 für 8 Sekunden: 50 Punkte je Sekunde ab x = 8; die erste Zeile beginnt bei 25 + 4
+    sicht | Spursicht = {}.
+    w | G32 = -1.
+    ui/MausWeg().
+    FlammeBild(ui; &sicht; &w).
+    PrüfeWahr(Nahe(sicht/von; 0,0) ∧ Nahe(sicht/bis; 8,0); »genullt zeigt alles«).
+    r | Rechteck = Platz(ui; ui/Kennung(»f«)).
+    PrüfeWahr(r/höhe == 25,0 + 68,0; »Höhe nach Inhalt«).
+    ui/MausBewegt(8,0 + 50,0 * 4,5; r/y + 29,0 + 30,0).
+    erg | SpurenErgebnis = FlammeBild(ui; &sicht; &w).
+    PrüfeWahr(erg/schwebt == 2; »c unter dem Zeiger«).
+    Klick(ui; 8,0 + 50,0 * 2,0; r/y + 29,0 + 30,0).
+    erg = FlammeBild(ui; &sicht; &w).
+    PrüfeWahr(w == 1 ∧ erg/gewählt_neu; »b gewählt«).
+
+    ## Rad: alle Zeilen passen, also blendet es rein; die Zeit unter dem Zeiger bleibt stehen
+    ui/MausBewegt(208,0; r/y + 40,0).
+    FlammeBild(ui; &sicht; &w).
+    ui/MausRad(0,0; 1,0).
+    FlammeBild(ui; &sicht; &w).
+    PrüfeWahr(sicht/bis - sicht/von < 7,0 ∧ Nahe((sicht/von + sicht/bis) * 0,5; 4,0); »Reinblende am Zeiger«).
+
+    ## Tasten: Hoch zum Elternaufruf, Runter zum ersten Kind, Rechts zum Nachbarn, Eingabe blendet rein, Pos1 zeigt alles
+    ui/TasteGedrückt({ /taste = /Hoch }).
+    FlammeBild(ui; &sicht; &w).
+    PrüfeWahr(w == 0; »Hoch«).
+    ui/TasteGedrückt({ /taste = /Runter }).
+    ui/TasteGedrückt({ /taste = /Rechts }).
+    FlammeBild(ui; &sicht; &w).
+    PrüfeWahr(w == 2; »Runter und Rechts«).
+    ui/TasteGedrückt({ /taste = /Eingabe }).
+    FlammeBild(ui; &sicht; &w).
+    FlammeBild(ui; &sicht; &w).
+    PrüfeWahr(Nahe(sicht/von; 3,85) ∧ Nahe(sicht/bis; 7,15); »Eingabe blendet auf c rein«).
+    ui/TasteGedrückt({ /taste = /Escape }).
+    FlammeBild(ui; &sicht; &w).
+    FlammeBild(ui; &sicht; &w).
+    PrüfeWahr(Nahe(sicht/bis; 8,0) ∧ w == 2; »Escape zeigt erst alles«).
+    ui/TasteGedrückt({ /taste = /Escape }).
+    FlammeBild(ui; &sicht; &w).
+    PrüfeWahr(w == -1; »dann hebt es die Wahl auf«).
+
+    ## Umschalt und Ziehen misst von 1 s bis 3 s
+    ui/eingabe/umschalt = wahr.
+    ui/MausTaste(/Links; wahr; 58,0; r/y + 60,0).
+    FlammeBild(ui; &sicht; &w).
+    ui/MausBewegt(158,0; r/y + 60,0).
+    FlammeBild(ui; &sicht; &w).
+    ui/MausTaste(/Links; unwahr; 158,0; r/y + 60,0).
+    FlammeBild(ui; &sicht; &w).
+    ui/eingabe/umschalt = unwahr.
+    PrüfeWahr(Nahe(sicht/mess_von; 1,0) ∧ Nahe(sicht/mess_bis; 3,0) ∧ w == -1; »gemessen«).
+    ui/MausWeg().
+}
+
+SpurenBildBauen || (ui | *Wieland; spuren | []Messspur; sicht | *Spursicht; w | *G32) -> SpurenErgebnis
+{
+    s | [5]Messspanne = Spannen().
+    marken | [1]Spurmarke = { { /name = »M«; /zeit = 1 } }.
+    verb | [1]Spurverbindung = { { /von = 1; /nach = 2 } }.
+    erg | SpurenErgebnis = {}.
+    mit ui/Einzelbild(BREITE + SPUREN_NAMEN; HÖHE; 1,0; 0,016)
+    {
+        mit ui/Spalte({}) { erg = ui/Spurenansicht(»s«; spuren; s; sicht; w; { /marken = marken; /verbindungen = verb }). }
+    }
+    ergo erg.
+}
+
+SpurenPrüfen || (ui | *Wieland)
+{
+    spuren | [2]Messspur = { { /name = »eins« }; { /name = »zwei« } }.
+    sicht | Spursicht = {}.
+    w | G32 = -1.
+    SpurenBildBauen(ui; spuren; &sicht; &w).
+    oben | D32 = Platz(ui; ui/Kennung(»s«))/y + 25,0 + SPUREN_MARKEN.
+    x0 | D32 = SPUREN_NAMEN + 8,0.
+    ## Spur 1 beginnt nach drei Zeilen und zwei Rändern
+    ui/MausBewegt(x0 + 150,0; oben + 68,0 + 14,0).
+    erg | SpurenErgebnis = SpurenBildBauen(ui; spuren; &sicht; &w).
+    PrüfeWahr(erg/schwebt == 4; »zweite Spur«).
+    ## die Verbindung geht von (3 s) zu (4 s) in derselben Zeile
+    ui/MausBewegt(x0 + 175,0; oben + 4,0 + 30,0).
+    erg = SpurenBildBauen(ui; spuren; &sicht; &w).
+    PrüfeWahr(erg/schwebt == -1 ∧ erg/verbindung == 0; »Verbindung«).
+    ## ein Klick auf den Namen klappt ein: Spur 1 rückt nach oben
+    Klick(ui; 40,0; oben + 14,0).
+    SpurenBildBauen(ui; spuren; &sicht; &w).
+    PrüfeWahr(spuren[0]/eingeklappt ∧ w == -1; »eingeklappt«).
+    ui/MausBewegt(x0 + 150,0; oben + 28,0 + 14,0).
+    erg = SpurenBildBauen(ui; spuren; &sicht; &w).
+    PrüfeWahr(erg/schwebt == 4; »aufgerückt«).
+    ui/MausWeg().
+}
+
+WasserfallBild || (ui | *Wieland; w | *G32) -> WasserfallErgebnis
+{
+    q | [3]Netzanfrage = {
+        { /name = »a«; /status = 200; /größe = 100; /phasen = { 0,0; 0,0; 0,0; 0,0; 0,5; 0,5 } };
+        { /name = »b«; /status = 404; /beginn = 1; /phasen = { 0,1; 0,0; 0,0; 0,0; 0,2; 0,0 } }; { /name = »c«; /beginn = 2 }
+    }.
+    PrüfeWahr(Nahe(q[0]/Dauer(); 1,0); »Dauer«).
+    erg | WasserfallErgebnis = {}.
+    mit ui/Einzelbild(BREITE; HÖHE; 1,0; 0,016)
+    {
+        mit ui/Spalte({}) { erg = ui/Netzwasserfall(»n«; q; w; { /höhe = 52,0 }). }
+    }
+    ergo erg.
+}
+
+WasserfallPrüfen || (ui | *Wieland)
+{
+    w | G32 = -1.
+    WasserfallBild(ui; &w).
+    WasserfallBild(ui; &w).
+    r | Rechteck = Platz(ui; ui/KennungAus(ui/Kennung(»n«); »zeilen«)).
+    PrüfeWahr(r/höhe == 52,0; »zwei Zeilen sichtbar«).
+    Klick(ui; 30,0; r/y + 30,0).
+    erg | WasserfallErgebnis = WasserfallBild(ui; &w).
+    PrüfeWahr(w == 1 ∧ erg/schwebt == 1 ∧ erg/gewählt_neu; »Klick wählt«).
+    ui/TasteGedrückt({ /taste = /Runter }).
+    WasserfallBild(ui; &w).
+    PrüfeWahr(w == 2; »Runter«).
+    PrüfeWahr(Zustand(ui; Blätterzustand; ui/KennungAus(ui/Kennung(»n«); »zeilen«))/y == 26,0; »blättert mit«).
+    ui/TasteGedrückt({ /taste = /Eingabe }).
+    erg = WasserfallBild(ui; &w).
+    PrüfeWahr(erg/geöffnet == 2; »Eingabe öffnet«).
+    ui/TasteGedrückt({ /taste = /Escape }).
+    WasserfallBild(ui; &w).
+    PrüfeWahr(w == -1; »Escape«).
+    ui/MausWeg().
+}
+
+Ausführen || () -> G32
+{
+    einheit | Softwaregrafikeinheit = Softwaregrafikeinheit/Neu().
+    final einheit/Freigeben().
+    satz; f |= Schriftsatz/Neu(&einheit).
+    PrüfeWahr(f == /KeinFehler).
+    final satz/Freigeben().
+    satz/seitengröße = 64.
+    ui; g |= Wieland/Neu().
+    PrüfeWahr(g == /KeinFehler).
+    final ui/Freigeben().
+    ui/SetzeSchriften(&satz).
+    ui/palette/SetzeReduzierteBewegung(wahr).
+
+    TextePrüfen(&ui).
+    SuchePrüfen().
+    FlammePrüfen(&ui).
+    SpurenPrüfen(&ui).
+    WasserfallPrüfen(&ui).
+    #ausgabe 1618
+    ergo 0.
+}

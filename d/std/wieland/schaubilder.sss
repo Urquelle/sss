@@ -4,7 +4,7 @@
 ##
 ## Diagramme für besondere Daten: `Wärmekarte` (Zeilen mal Spalten in Farbstufen), `Baumkarte` (Flächen nach Wert),
 ## `Netzdiagramm` (Reihen über gemeinsame Achsen im Kreis), `Trichterdiagramm` (Stufen mit Übergangsquoten),
-## `Sankeydiagramm` (Flüsse zwischen Knoten), `Streudiagramm` (Punkte und Blasen) und `Kerzendiagramm` (Kurse mit Zoom).
+## `Sankeydiagramm` (Flüsse zwischen Knoten), `Streudiagramm` (Punkte und Blasen) und `Kerzendiagramm` (Kurse mit Reinblende).
 ## Alle melden, was unter dem Zeiger liegt und was angeklickt wurde, und zeigen einen Hinweis am Zeiger.
 ##
 ##     stufen | [3]Diagrammposten = {
@@ -1231,7 +1231,7 @@ KerzenLege || (r | Rechteck; achse_b | D32; spanne | D64; mit_menge | Bool) -> K
     ergo erg.
 }
 
-##* Eine gezeichnete Säule: eine Kerze oder, weit herausgezoomt, alle Kerzen eines Punkts Breite
+##* Eine gezeichnete Säule: eine Kerze oder, weit herausgeblendet, alle Kerzen eines Punkts Breite
 KerzenSäule || schablone
 {
     ##* Mitte, vom linken Rand der Zeichenfläche
@@ -1403,8 +1403,8 @@ impl Maler für KerzenMaler
     }
 }
 
-## Zoomt den Ausschnitt um den Anteil `an` (0 links, 1 rechts): `faktor` unter 1 geht näher heran
-KerzenZoom || (z | *KerzenZustand; faktor | D64; an | D64; kleinste | D64; größte | D64)
+## Blendet den Ausschnitt um den Anteil `an` (0 links, 1 rechts) rein: `faktor` unter 1 geht näher heran
+KerzenReinblende || (z | *KerzenZustand; faktor | D64; an | D64; kleinste | D64; größte | D64)
 {
     fest | D64 = z/erste + an * z/spanne.
     z/spanne = Begrenze(z/spanne * faktor; kleinste; größte).
@@ -1921,10 +1921,10 @@ impl Wieland
         ergo erg.
     }
 
-    ##* Kurse als Kerzen mit der Menge darunter. Das Mausrad zoomt um den Zeiger, Ziehen (oder Umschalt+Mausrad) schiebt;
+    ##* Kurse als Kerzen mit der Menge darunter. Das Mausrad blendet um den Zeiger rein, Ziehen (oder Umschalt+Mausrad) schiebt;
     ##* die Kursachse passt sich dem Ausschnitt an. Mit der Tastatur: Links und Rechts bewegen das Fadenkreuz (mit Umschalt
-    ##* um zehn), Pos1 und Ende springen, `+` und `-` auf dem Ziffernblock zoomen, 0 zeigt alles. Reicht der Ausschnitt bis
-    ##* zur neuesten Kerze, folgt er neuen. Weit herausgezoomt verschmelzen die Kerzen eines Punkts Breite, so bleibt auch
+    ##* um zehn), Pos1 und Ende springen, `+` und `-` auf dem Ziffernblock blenden rein und raus, 0 zeigt alles. Reicht der Ausschnitt bis
+    ##* zur neuesten Kerze, folgt er neuen. Weit herausgeblendet verschmelzen die Kerzen eines Punkts Breite, so bleibt auch
     ##* eine lange Historie schnell. Das Ergebnis nennt die Kerze unter dem Fadenkreuz.
     Kerzendiagramm || (*ego; beschriftung | Text; kerzen | []Kerze; stil | KerzenStil = {}) -> DiagrammErgebnis
     {
@@ -1972,7 +1972,7 @@ impl Wieland
             sonst wenn rad != 0,0
             {
                 basis | D64 = 1,18.
-                KerzenZoom(z; Potenz(basis; D64(0 - rad)); D64(Begrenze((mx - f/plot/x) : f/plot/breite; 0,0; 1,0)); kleinste; größte).
+                KerzenReinblende(z; Potenz(basis; D64(0 - rad)); D64(Begrenze((mx - f/plot/x) : f/plot/breite; 0,0; 1,0)); kleinste; größte).
             }
         }
         wenn d/i/ziehen
@@ -1994,8 +1994,8 @@ impl Wieland
             wenn ego/NimmTaste(/Rechts) { c += weit. bewegt = wahr. }
             wenn ego/NimmTaste(/Pos1) { c = 0. bewegt = wahr. }
             wenn ego/NimmTaste(/Ende) { c = G64(n) - 1. bewegt = wahr. }
-            wenn ego/NimmTaste(/NumPlus) { KerzenZoom(z; 1,0 : 1,4; 0,5; kleinste; größte). }
-            wenn ego/NimmTaste(/NumMinus) { KerzenZoom(z; 1,4; 0,5; kleinste; größte). }
+            wenn ego/NimmTaste(/NumPlus) { KerzenReinblende(z; 1,0 : 1,4; 0,5; kleinste; größte). }
+            wenn ego/NimmTaste(/NumMinus) { KerzenReinblende(z; 1,4; 0,5; kleinste; größte). }
             wenn ego/NimmTaste(/Ziffer0) ∨ ego/NimmTaste(/Num0) { z/spanne = Max(alle; kleinste). z/erste = 0,0. }
             wenn bewegt
             {

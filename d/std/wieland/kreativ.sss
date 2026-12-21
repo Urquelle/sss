@@ -1,0 +1,932 @@
+## Standardmodul: Wieland — Kreativ-Steuerelemente (k/wieland.md 14, Ausbaustufe 8)
+##
+## Einbinden mit:  #lade "std/wieland/kreativ.sss"   (kommt auch mit "std/wieland.sss")
+##
+## Regler für Programme, die Bilder, Farben und Töne machen. Alle stehen in demselben ruhigen Kasten: oben die Beschriftung und
+## rechts der Wert, darunter die Bedienung (`/form = /Schlicht` lässt den Kasten weg; eine Beschriftung ab `##` hat keinen Kopf).
+##
+##     ui/Verlaufsregler(»Farbton«; &ton; 0,0; 360,0).
+##     ui/Stufenregler(»Varianten«; &anzahl; 1; 4).
+##     ui/Palettenstreifen(»Palette«; farben; gesperrt; { /saat = /Etwas(&saat) }).
+##     ui/Seitenverhältniswähler(»Format«; &format).
+##     ui/Saatfeld(»Saat«; &saat; &fest).
+
+#lade "leinwand.sss"
+#lade "wähler.sss"
+#lade "eingabe.sss"
+Z || #import "std/zufall.sss".
+
+## ---------------------------------------------------------------------------
+## 1. Der gemeinsame Kasten
+## ---------------------------------------------------------------------------
+
+Reglerform || variante(N8)
+{
+    ##* In einem leise gefüllten Kasten
+    Kasten.
+    ##* Ohne Fläche und Innenabstand
+    Schlicht.
+}
+
+##* Was der Benutzer mit einem Regler gemacht hat
+ReglerErgebnis || schablone
+{
+    geändert | Bool.
+    ##* Der Knopf hinter der Bahn wurde gedrückt
+    werkzeug | Bool.
+    ##* Verlaufsregler: die Farbe unter dem Knauf
+    farbe | Farbe.
+}
+
+##* Ein Knopf hinter der Bahn, etwa eine Pipette
+Reglerwerkzeug || schablone
+{
+    symbol | SymbolArt.
+    ##* Name für die Kurzinfo
+    name | Text.
+    ##* Gedrückt gezeichnet, etwa solange die Pipette wartet
+    an | Bool.
+}
+
+impl Wieland
+{
+    ##* Öffnet den Kasten eines Kreativ-Reglers mit Beschriftung und Wert im Kopf: für eigene Regler im selben Stil.
+    ##* `mit ui/Reglerkasten(»Körnung«; »12 %«) { … }`
+    Reglerkasten || (*ego; beschriftung | Text; anzeige | Text = »«; form | Reglerform = /Kasten) -> Kastenrahmen
+    {
+        t | *Farbtafel = ego/Maße().
+        b | Beschriftung = Beschriftung/Von(beschriftung).
+        k | Kastenstil = { /art = /Spalte; /breite = /Füllen; /abstand = 8,0 }.
+        wenn form == /Kasten
+        {
+            k/innen = { /anfang = 12,0; /ende = 12,0; /oben = 10,0; /unten = 10,0 }.
+            k/dekor = { /füllung = ego/Farbe(/FlächeGedämpft); /radius = t/radius_feld }.
+        }
+        ego/anordnung/Öffne(k).
+        wenn b/anzeige/länge > 0
+        {
+            mit ego/Zeile({ /breite = /Füllen; /quer = /Mitte; /abstand = 8,0 })
+            {
+                ego/Textblatt(b/anzeige; { /rolle = /Mittel; /größe = t/text_sm; /ellipsis = wahr }; ego/Farbe(/Vordergrund); { /breite = /Füllen }).
+                wenn anzeige/länge > 0 { ego/Textblatt(anzeige; { /größe = t/text_sm }; ego/Farbe(/TextGedämpft)). }
+            }
+        }
+        ergo { /ui = ego }.
+    }
+
+    ## Der Knopf hinter einer Bahn
+    WerkzeugKnopf || (*ego; basis | Kennung; werkzeug | Option[Reglerwerkzeug]; deaktiviert | Bool) -> Bool
+    {
+        weiche werkzeug
+        {
+            /Etwas(w) =>
+            {
+                id | Kennung = ego/KennungAus(basis; »werkzeug«).
+                i | Interaktion = ego/KnopfKern(id; »«; { /art = /Geist; /größe = /Klein; /symbol = /Etwas(w/symbol); /deaktiviert = deaktiviert }; w/an; wahr).
+                wenn w/name/länge > 0 { ego/Kurzinfo(id; w/name). }
+                ergo i/geklickt.
+            }
+            /Nichts => {}
+        }
+        ergo unwahr.
+    }
+
+    ## Wo der Zeiger auf einer gezogenen Bahn steht (0 bis 1); `rand` ist der Abstand der Enden vom Rand
+    BahnAnteil || (*ego; id | Kennung; i | *Interaktion; rand | D32) -> Option[D32]
+    {
+        ## ein kurzer Klick drückt und löst im selben Einzelbild
+        wenn ¬i/gedrückt ∧ ¬i/geklickt { ergo /Nichts. }
+        weiche ego/Vorbild(id)
+        {
+            /Etwas(r) =>
+            {
+                weg | D32 = r/breite - rand * 2,0.
+                wenn weg <= 0,0 { ergo /Nichts. }
+                ergo /Etwas(Begrenze((ego/MausX() - r/x - rand) : weg; 0,0; 1,0)).
+            }
+            /Nichts => { ergo /Nichts. }
+        }
+    }
+}
+
+## ---------------------------------------------------------------------------
+## 2. Verlaufsregler
+## ---------------------------------------------------------------------------
+
+##* Eine Farbe an einer Stelle (0 bis 1) eines Verlaufs; die Stellen steigen
+Verlaufsstelle || schablone
+{
+    stelle | D32.
+    farbe | Farbe.
+}
+
+##* Woraus die Bahn eines Verlaufsreglers besteht
+Verlaufsbahn || variante(N8)
+{
+    ##* Der Farbkreis; der Wert zählt in Grad
+    Farbton.
+    ##* Das Licht eines glühenden Körpers; der Wert zählt in Kelvin
+    Farbtemperatur.
+    ##* Eine Farbe von durchsichtig bis deckend, über einem Karo
+    Deckkraft.
+    ##* Die Stellen aus `verlauf`
+    Eigene.
+}
+
+VerlaufsreglerStil || schablone
+{
+    bahn | Verlaufsbahn.
+    ##* Bei `/Eigene`: der Verlauf
+    verlauf | []Verlaufsstelle.
+    ##* Bei `/Deckkraft`: die Farbe (Standard: der Akzent)
+    farbe | Farbe.
+    ##* Rastet auf Vielfache ab dem kleinsten Wert ein (0: stufenlos)
+    schritt | D32.
+    ##* Statt des Werts im Kopf
+    anzeige | Text.
+    ##* Ein Tupfer in der Farbe unter dem Knauf hinter der Bahn
+    tupfer | Bool.
+    werkzeug | Option[Reglerwerkzeug].
+    form | Reglerform.
+    deaktiviert | Bool.
+}
+
+##* Die Farbe eines Verlaufs an der Stelle `t` (0 bis 1), im OKLab gemischt; davor und dahinter gilt die Farbe des Endes
+VerlaufFarbe || (verlauf | []Verlaufsstelle; t | D32) -> Farbe
+{
+    wenn verlauf/länge == 0 { ergo {}. }
+    wenn t <= verlauf[0]/stelle { ergo verlauf[0]/farbe. }
+    für i | 1..verlauf/länge
+    {
+        a | *Verlaufsstelle = &verlauf[i - 1].
+        b | *Verlaufsstelle = &verlauf[i].
+        wenn t > b/stelle { weiter. }
+        weg | D32 = b/stelle - a/stelle.
+        wenn weg <= 0,0 { ergo b/farbe. }
+        ergo FarbeMischen(a/farbe; b/farbe; (t - a/stelle) : weg).
+    }
+    ergo verlauf[verlauf/länge - 1]/farbe.
+}
+
+##* Die Farbe des Lichts bei `kelvin` (1000 bis 12000, Näherung)
+TemperaturFarbe || (kelvin | D32) -> Farbe
+{
+    tafel | [9]Verlaufsstelle = {
+        { /stelle = 0,0000; /farbe = Hex(16726016) };
+        { /stelle = 0,0909; /farbe = Hex(16746770) };
+        { /stelle = 0,1818; /farbe = Hex(16757867) };
+        { /stelle = 0,2727; /farbe = Hex(16765347) };
+        { /stelle = 0,3636; /farbe = Hex(16770254) };
+        { /stelle = 0,5000; /farbe = Hex(16775677) };
+        { /stelle = 0,6364; /farbe = Hex(14936575) };
+        { /stelle = 0,8182; /farbe = Hex(13425663) };
+        { /stelle = 1,0000; /farbe = Hex(12571647) }
+    }.
+    ergo VerlaufFarbe(tafel; (kelvin - 1000,0) : 11000,0).
+}
+
+##* Bahn und Knauf eines Verlaufsreglers
+VerlaufsreglerInhalt || schablone
+{
+    bahn | Verlaufsbahn.
+    verlauf | []Verlaufsstelle.
+    farbe | Farbe.
+    klein, groß | D32.
+    anteil | D32.
+    ring | Farbe.
+    ##* Gesperrt verblasst die Bahn zu dieser Farbe (deckend, damit sich die Stücke überlappen dürfen)
+    grund | Farbe.
+    fokus, deaktiviert | Bool.
+}
+
+impl VerlaufsreglerInhalt
+{
+    ##* Die Farbe der Bahn an der Stelle `t` (0 bis 1)
+    FarbeBei || (*ego; t | D32) -> Farbe
+    {
+        w | D32 = ego/klein + (ego/groß - ego/klein) * t.
+        weiche ego/bahn
+        {
+            /Farbton =>
+            {
+                g | D32 = w : 360,0.
+                g = g - Boden(g).
+                ergo HsvFarbe(g; 1,0; 1,0).
+            }
+            /Farbtemperatur => { ergo TemperaturFarbe(w). }
+            /Deckkraft => { ergo MitAlpha(ego/farbe; t). }
+            /Eigene => { ergo VerlaufFarbe(ego/verlauf; t). }
+        }
+        unerreichbar.
+    }
+}
+
+REGLER_KNAUF || 9,0.
+
+##* `farbe` über einem hellen oder dunkleren Feld eines Karos: deckend, damit sich gezeichnete Stücke überlappen dürfen
+ÜberKaro || (farbe | Farbe; hell | Bool) -> Farbe
+{
+    grund | D32 = 255,0.
+    wenn ¬hell { grund = 205,0. }
+    a | D32 = D32(farbe/a) : 255,0.
+    ergo {
+        /r = ZuByte((D32(farbe/r) * a + grund * (1,0 - a)) : 255,0); /g = ZuByte((D32(farbe/g) * a + grund * (1,0 - a)) : 255,0);
+        /b = ZuByte((D32(farbe/b) * a + grund * (1,0 - a)) : 255,0); /a = 255
+    }.
+}
+
+impl Maler für VerlaufsreglerInhalt
+{
+    Male || (*ego; z | *Zeichner; r | Rechteck)
+    {
+        dicke | D32 = 12,0.
+        oben | D32 = r/y + (r/höhe - dicke) * 0,5.
+        x0 | D32 = r/x + REGLER_KNAUF.
+        weg | D32 = r/breite - REGLER_KNAUF * 2,0.
+        wenn weg <= 0,0 { ergo. }
+        matt | D32 = 1,0.
+        wenn ego/deaktiviert { matt = 0,4. }
+        g | Farbe = ego/grund.
+        ## die runden Enden in der Farbe des Anfangs und des Endes, dazwischen schmale Stücke
+        halb | D32 = dicke * 0,5.
+        z/RundRechteckEcken({ /x = x0 - halb; /y = oben; /breite = halb + 0,5; /höhe = dicke }; halb; 0,0; 0,0; halb; FarbeMischen(g; ÜberKaro(ego/FarbeBei(0,0); wahr); matt)).
+        z/RundRechteckEcken({ /x = x0 + weg - 0,5; /y = oben; /breite = halb + 0,5; /höhe = dicke }; 0,0; halb; halb; 0,0; FarbeMischen(g; ÜberKaro(ego/FarbeBei(1,0); wahr); matt)).
+        n | N32 = Max(N32(weg : 3,0) + 1; 1).
+        bw | D32 = weg : D32(n).
+        für i | 0..n
+        {
+            f | Farbe = ego/FarbeBei((D32(i) + 0,5) : D32(n)).
+            x | D32 = x0 + D32(i) * bw.
+            ## ein Punkt Überlappung, sonst schimmert der Grund durch die Nähte
+            b | D32 = bw.
+            wenn i + 1 < n { b += 1,0. }
+            wenn f/a == 255 { z/Rechteck({ /x = x; /y = oben; /breite = b; /höhe = dicke }; FarbeMischen(g; f; matt)). weiter. }
+            für k | 0..3
+            {
+                hell | Bool = (i : 2 + N32(k)) % 2 == 0.
+                z/Rechteck({ /x = x; /y = oben + D32(k) * 4,0; /breite = b; /höhe = 4,0 }; FarbeMischen(g; ÜberKaro(f; hell); matt)).
+            }
+        }
+        mx | D32 = x0 + weg * ego/anteil.
+        my | D32 = r/y + r/höhe * 0,5.
+        wenn ego/fokus { z/Kreis(mx; my; REGLER_KNAUF + 3,0; {}; 2,0; ego/ring). }
+        z/Schatten({ /x = mx - 8,0; /y = my - 7,0; /breite = 16,0; /höhe = 16,0 }; 8,0; 2,5; MitAlpha(Hex(0); 0,35 * matt)).
+        z/Kreis(mx; my; REGLER_KNAUF; Hex(16777215)).
+        z/Kreis(mx; my; REGLER_KNAUF - 2,5; ÜberKaro(ego/FarbeBei(ego/anteil); wahr)).
+    }
+}
+
+impl Wieland
+{
+    ##* Ein Regler, dessen Bahn zeigt, was er einstellt: Farbton, Farbtemperatur, Deckkraft oder ein eigener Verlauf. Der
+    ##* Knauf trägt die Farbe unter ihm, `erg/farbe` nennt sie. Tasten wie beim Schieberegler: Pfeile, Pos1, Ende.
+    Verlaufsregler || (*ego; beschriftung | Text; wert | *D32; klein | D32; groß | D32; stil | VerlaufsreglerStil = {}) -> ReglerErgebnis
+    {
+        id | Kennung = ego/Kennung(beschriftung).
+        erg | ReglerErgebnis = {}.
+        i | Interaktion = ego/Bediene(id; ¬stil/deaktiviert).
+        spanne | D32 = groß - klein.
+        neu | D32 = Begrenze(*wert; klein; groß).
+        wenn spanne > 0,0 ∧ ¬stil/deaktiviert
+        {
+            weiche ego/BahnAnteil(id; &i; REGLER_KNAUF)
+            {
+                /Etwas(a) => { neu = klein + spanne * a. }
+                /Nichts => {}
+            }
+            wenn i/fokussiert
+            {
+                s | D32 = stil/schritt.
+                wenn s <= 0,0 { s = spanne : 100,0. }
+                wenn ego/eingabe/umschalt { s = s * 10,0. }
+                wenn ego/NimmTaste(/Links) { neu -= s. }
+                wenn ego/NimmTaste(/Runter) { neu -= s. }
+                wenn ego/NimmTaste(/Rechts) { neu += s. }
+                wenn ego/NimmTaste(/Hoch) { neu += s. }
+                wenn ego/NimmTaste(/Pos1) { neu = klein. }
+                wenn ego/NimmTaste(/Ende) { neu = groß. }
+            }
+            wenn stil/schritt > 0,0 { neu = klein + Runde((neu - klein) : stil/schritt) * stil/schritt. }
+            neu = Begrenze(neu; klein; groß).
+        }
+        wenn neu != *wert { *wert = neu. erg/geändert = wahr. }
+        inhalt | VerlaufsreglerInhalt = {
+            /bahn = stil/bahn; /verlauf = KopiereFeld(ego; stil/verlauf); /farbe = stil/farbe; /klein = klein; /groß = groß;
+            /ring = ego/Farbe(/Fokusring); /grund = ego/Farbe(/FlächeGedämpft); /fokus = i/fokus_sichtbar; /deaktiviert = stil/deaktiviert
+        }.
+        wenn inhalt/farbe/a == 0 { inhalt/farbe = ego/Farbe(/Akzent). }
+        wenn spanne > 0,0 { inhalt/anteil = (neu - klein) : spanne. }
+        erg/farbe = inhalt/FarbeBei(inhalt/anteil).
+        anzeige | Text = stil/anzeige.
+        wenn anzeige/länge == 0
+        {
+            weiche stil/bahn
+            {
+                /Farbton => { anzeige = TextFormat(ego; »{} °«; G32(Runde(neu))). }
+                /Farbtemperatur => { anzeige = TextFormat(ego; »{} K«; G32(Runde(neu))). }
+                /Deckkraft => { anzeige = TextFormat(ego; »{} %«; G32(Runde(inhalt/anteil * 100,0))). }
+                /Eigene =>
+                {
+                    stellen | N32 = 0.
+                    wenn spanne < 20,0 { stellen = 1. }
+                    wenn spanne < 2,0 { stellen = 2. }
+                    anzeige = ZahlText(ego; D64(neu); stellen).
+                }
+            }
+        }
+        maler | *dyn Maler = Bilddaten(ego; VerlaufsreglerInhalt; inhalt).
+        mit ego/Reglerkasten(beschriftung; anzeige; stil/form)
+        {
+            mit ego/Zeile({ /breite = /Füllen; /quer = /Mitte; /abstand = 8,0 })
+            {
+                ego/Blatt({
+                    /breite = /Füllen; /höhe = /Punkt(24,0); /min_breite = 80,0; /kennung = id; /interaktiv = ¬stil/deaktiviert;
+                    /fokussierbar = ¬stil/deaktiviert; /maler = /Etwas(maler)
+                }).
+                wenn stil/tupfer
+                {
+                    ego/Blatt({
+                        /breite = /Punkt(20,0); /höhe = /Punkt(20,0);
+                        /dekor = { /füllung = ÜberKaro(erg/farbe; wahr); /radius = 10,0; /rand_farbe = ego/Farbe(/Rahmen); /rand_breite = 1,0 }
+                    }).
+                }
+                erg/werkzeug = ego/WerkzeugKnopf(id; stil/werkzeug; stil/deaktiviert).
+            }
+        }
+        ergo erg.
+    }
+}
+
+## ---------------------------------------------------------------------------
+## 3. Stufenregler
+## ---------------------------------------------------------------------------
+
+StufenreglerStil || schablone
+{
+    ##* Ein Name je Stufe, im Kopf statt der Zahl
+    namen | []Text.
+    ##* Statt des Werts im Kopf
+    anzeige | Text.
+    werkzeug | Option[Reglerwerkzeug].
+    form | Reglerform.
+    deaktiviert | Bool.
+}
+
+##* Bahn mit Punkten und gleitendem Knauf
+StufenreglerInhalt || schablone
+{
+    stufen | G32.
+    ##* Der Knauf auf seinem Weg, in Stufen
+    stand | D32.
+    spur, füllung, punkt, punkt_an, knauf, knauf_rand, ring | Farbe.
+    fokus | Bool.
+}
+
+impl Maler für StufenreglerInhalt
+{
+    Male || (*ego; z | *Zeichner; r | Rechteck)
+    {
+        my | D32 = r/y + r/höhe * 0,5.
+        x0 | D32 = r/x + REGLER_KNAUF.
+        weg | D32 = r/breite - REGLER_KNAUF * 2,0.
+        wenn weg <= 0,0 { ergo. }
+        letzte | D32 = D32(Max(ego/stufen - 1; 1)).
+        mx | D32 = x0 + weg * ego/stand : letzte.
+        z/RundRechteck({ /x = x0 - 6,0; /y = my - 6,0; /breite = weg + 12,0; /höhe = 12,0 }; 6,0; ego/spur).
+        z/RundRechteck({ /x = x0 - 6,0; /y = my - 6,0; /breite = mx - x0 + 12,0; /höhe = 12,0 }; 6,0; ego/füllung).
+        ## bei sehr vielen Stufen würden die Punkte zu einer Linie
+        wenn weg : letzte >= 6,0
+        {
+            für k | 0..ego/stufen
+            {
+                farbe | Farbe = ego/punkt.
+                wenn D32(k) <= ego/stand { farbe = ego/punkt_an. }
+                z/Kreis(x0 + weg * D32(k) : letzte; my; 2,0; farbe).
+            }
+        }
+        wenn ego/fokus { z/Kreis(mx; my; REGLER_KNAUF + 3,0; {}; 2,0; ego/ring). }
+        z/Kreis(mx; my; REGLER_KNAUF; ego/knauf; 1,5; ego/knauf_rand).
+    }
+}
+
+impl Wieland
+{
+    ##* Wenige feste Stufen, jede ein Punkt auf der Bahn; der Knauf rastet ein und gleitet dazwischen. Pfeiltasten gehen eine
+    ##* Stufe weiter, Pos1 und Ende an die Enden.
+    Stufenregler || (*ego; beschriftung | Text; wert | *G32; klein | G32; groß | G32; stil | StufenreglerStil = {}) -> ReglerErgebnis
+    {
+        id | Kennung = ego/Kennung(beschriftung).
+        erg | ReglerErgebnis = {}.
+        i | Interaktion = ego/Bediene(id; ¬stil/deaktiviert).
+        letzte | G32 = Max(groß; klein).
+        neu | G32 = Begrenze(*wert; klein; letzte).
+        wenn ¬stil/deaktiviert
+        {
+            weiche ego/BahnAnteil(id; &i; REGLER_KNAUF)
+            {
+                /Etwas(a) => { neu = klein + G32(Runde(a * D32(letzte - klein))). }
+                /Nichts => {}
+            }
+            wenn i/fokussiert
+            {
+                wenn ego/NimmTaste(/Links) { neu -= 1. }
+                wenn ego/NimmTaste(/Runter) { neu -= 1. }
+                wenn ego/NimmTaste(/Rechts) { neu += 1. }
+                wenn ego/NimmTaste(/Hoch) { neu += 1. }
+                wenn ego/NimmTaste(/Pos1) { neu = klein. }
+                wenn ego/NimmTaste(/Ende) { neu = letzte. }
+            }
+            neu = Begrenze(neu; klein; letzte).
+        }
+        wenn neu != *wert { *wert = neu. erg/geändert = wahr. }
+        nr | N64 = N64(neu - klein).
+        anzeige | Text = stil/anzeige.
+        wenn anzeige/länge == 0 ∧ nr < stil/namen/länge { anzeige = stil/namen[nr]. }
+        wenn anzeige/länge == 0 { anzeige = TextFormat(ego; »{}«; neu). }
+        matt | D32 = 1,0.
+        wenn stil/deaktiviert { matt = 0,5. }
+        maler | *dyn Maler = Bilddaten(ego; StufenreglerInhalt; {
+            /stufen = letzte - klein + 1; /stand = FederZu(ego; ego/KennungAus(id; »stand«); D32(neu - klein));
+            /spur = MitAlpha(ego/Farbe(/SteuerBahn); matt); /füllung = MitAlpha(ego/Farbe(/SteuerAktiv); matt);
+            /punkt = MitAlpha(ego/Farbe(/TextGedämpft); matt * 0,7); /punkt_an = MitAlpha(ego/Farbe(/SteuerZeichen); matt * 0,7);
+            /knauf = ego/Farbe(/SteuerKnopf); /knauf_rand = MitAlpha(ego/Farbe(/SteuerAktiv); matt); /ring = ego/Farbe(/Fokusring);
+            /fokus = i/fokus_sichtbar
+        }).
+        mit ego/Reglerkasten(beschriftung; anzeige; stil/form)
+        {
+            mit ego/Zeile({ /breite = /Füllen; /quer = /Mitte; /abstand = 8,0 })
+            {
+                ego/Blatt({
+                    /breite = /Füllen; /höhe = /Punkt(24,0); /min_breite = 80,0; /kennung = id; /interaktiv = ¬stil/deaktiviert;
+                    /fokussierbar = ¬stil/deaktiviert; /maler = /Etwas(maler)
+                }).
+                erg/werkzeug = ego/WerkzeugKnopf(id; stil/werkzeug; stil/deaktiviert).
+            }
+        }
+        ergo erg.
+    }
+}
+
+## ---------------------------------------------------------------------------
+## 4. Palettenstreifen
+## ---------------------------------------------------------------------------
+
+PalettenstreifenStil || schablone
+{
+    ##* Zustand des Mischens, vom Programm gehalten: gleiche Saat, gleiche Farben. Ohne ihn meldet der Knopf nur den Druck.
+    saat | Option[*N64].
+    ##* Rechts im Kopf, etwa »Klick sperrt eine Farbe«
+    anzeige | Text.
+    ohne_mischen | Bool.
+    ##* Höhe der Farben in Punkten (0: 40)
+    höhe | D32.
+    form | Reglerform.
+}
+
+PalettenErgebnis || schablone
+{
+    ##* Eine Sperre oder eine Farbe hat sich geändert
+    geändert | Bool.
+    ##* Der Mischknopf wurde gedrückt
+    gemischt | Bool.
+}
+
+##* Färbt alle nicht gesperrten Farben neu: eine Reihe verwandter Farbtöne in gestaffelter Helligkeit, die zusammenpassen.
+##* `saat` geht dabei weiter, gleiche Saat ergibt gleiche Farben.
+PaletteMischen || (farben | []Farbe; gesperrt | []Bool; saat | *N64)
+{
+    z | Z/Zufall = Z/Zufall/AusSaat(*saat).
+    ton | D64 = z/BereichD64(0,0; 360,0).
+    ## benachbarte Töne, ein Dreiklang oder der goldene Winkel
+    schritte | [4]D64 = { 18,0; 32,0; 120,0; 137,5 }.
+    schritt | D64 = schritte[z/Unter(4)].
+    buntheit | D64 = z/BereichD64(0,07; 0,17).
+    dunkel | D64 = z/BereichD64(0,32; 0,45).
+    n | N64 = farben/länge.
+    für i | 0..n
+    {
+        wert_z | D64 = z/BereichD64(-0,03; 0,03).
+        wenn i < gesperrt/länge ∧ gesperrt[i] { weiter. }
+        stufe | D64 = 0,5.
+        wenn n > 1 { stufe = D64(i) : D64(n - 1). }
+        hell | D64 = dunkel + (0,92 - dunkel) * stufe + wert_z.
+        ## ganz helle und ganz dunkle Töne vertragen weniger Buntheit
+        c | D64 = buntheit * (1,0 - Abs(stufe - 0,45) * 0,9).
+        farben[i] = Oklch(D32(hell); D32(c); D32(ton + schritt * D64(i))).
+    }
+    *saat = z/NächsteN64().
+}
+
+impl Wieland
+{
+    ##* Eine Reihe zusammenhängender Farben. Ein Klick (oder Leertaste) sperrt eine Farbe, der Mischknopf färbt die übrigen
+    ##* neu. Die Farbe unter dem Zeiger wird breiter und zeigt ihren Zahlenwert; Links und Rechts gehen zur Nachbarin.
+    Palettenstreifen || (*ego; beschriftung | Text; farben | []Farbe; gesperrt | []Bool; stil | PalettenstreifenStil = {}) -> PalettenErgebnis
+    {
+        id | Kennung = ego/Kennung(beschriftung).
+        t | *Farbtafel = ego/Maße().
+        erg | PalettenErgebnis = {}.
+        höhe | D32 = stil/höhe.
+        wenn höhe <= 0,0 { höhe = 40,0. }
+        mit ego/Reglerkasten(beschriftung; stil/anzeige; stil/form)
+        {
+            mit ego/Zeile({ /breite = /Füllen; /quer = /Mitte; /abstand = 8,0 })
+            {
+                mit ego/Zeile({ /breite = /Füllen; /höhe = /Punkt(höhe) })
+                {
+                    für k | 0..farben/länge { ego/Palettenfarbe(id; k; farben; gesperrt; höhe; &erg). }
+                }
+                wenn ¬stil/ohne_mischen
+                {
+                    mid | Kennung = ego/KennungAus(id; »mischen«).
+                    mi | Interaktion = ego/KnopfKern(mid; »«; { /art = /Geist; /größe = /Klein; /symbol = /Etwas(/Zufall) }; unwahr; wahr).
+                    ego/Kurzinfo(mid; »Neu mischen«).
+                    wenn mi/geklickt
+                    {
+                        erg/gemischt = wahr.
+                        weiche stil/saat
+                        {
+                            /Etwas(s) =>
+                            {
+                                PaletteMischen(farben; gesperrt; s).
+                                erg/geändert = wahr.
+                                ego/Animiert().
+                            }
+                            /Nichts => {}
+                        }
+                    }
+                }
+            }
+        }
+        ergo erg.
+    }
+
+    Palettenfarbe || (*ego; basis | Kennung; k | N64; farben | []Farbe; gesperrt | []Bool; höhe | D32; erg | *PalettenErgebnis)
+    {
+        t | *Farbtafel = ego/Maße().
+        n | N64 = farben/länge.
+        id | Kennung = KennungNr(basis; k).
+        i | Interaktion = ego/Bediene(id; wahr).
+        wenn i/geklickt ∧ k < gesperrt/länge { gesperrt[k] = ¬gesperrt[k]. erg/geändert = wahr. ego/Animiert(). }
+        wenn i/fokussiert
+        {
+            wenn ego/NimmTaste(/Links) ∧ k > 0 { ego/FordereFokus(KennungNr(basis; k - 1)). }
+            sonst wenn ego/NimmTaste(/Rechts) ∧ k + 1 < n { ego/FordereFokus(KennungNr(basis; k + 1)). }
+        }
+        h | D32 = ego/Schweben(id; i/schwebt ∨ i/fokus_sichtbar).
+        fest | Bool = k < gesperrt/länge ∧ gesperrt[k].
+        dekor | Dekor = { /füllung = farben[k]; /radius = t/radius_steuerung; /rundung = /Keine }.
+        wenn k == 0 { dekor/rundung = /Links. }
+        wenn k + 1 == n { dekor/rundung = /Rechts. }
+        wenn n == 1 { dekor/rundung = /Ringsum. }
+        schrift | Farbe = SchriftAuf(farben[k]).
+        wenn i/fokus_sichtbar { dekor/rand_farbe = schrift. dekor/rand_breite = 2,0. }
+        mit ego/Zeile({
+            /kennung = id; /interaktiv = wahr; /fokussierbar = wahr; /breite = /Anteil(1,0 + h * 0,9); /höhe = /Punkt(höhe); /haupt = /Mitte;
+            /quer = /Mitte; /abstand = 4,0; /beschneiden = wahr; /dekor = dekor
+        })
+        {
+            wenn fest { ego/Symbolblatt(/Schloss; 12,0; schrift). }
+            wenn h > 0,6 { ego/Textblatt(FarbeText(ego; farben[k]); { /rolle = /Festbreite; /größe = t/text_xs }; MitAlpha(schrift; (h - 0,6) * 2,5)). }
+        }
+    }
+}
+
+## ---------------------------------------------------------------------------
+## 5. Seitenverhältnis
+## ---------------------------------------------------------------------------
+
+##* Ein Seitenverhältnis; ohne `name` steht »breite:höhe« darunter
+Seitenverhältnis || schablone
+{
+    breite, höhe | N32.
+    name | Text.
+}
+
+SeitenverhältnisStil || schablone
+{
+    ##* Zur Wahl (leer: 1:1, 4:5, 3:2, 16:9, 9:16 und 21:9)
+    verhältnisse | []Seitenverhältnis.
+    ##* Dazu »Eigenes« mit gestricheltem Rand; es hat die Nummer hinter dem letzten Verhältnis
+    mit_eigenem | Bool.
+    ##* Kurze Seite in Pixeln für die Größe im Kopf (0: 1080)
+    kurze_seite | N32.
+    ##* Statt der Größe im Kopf
+    anzeige | Text.
+    form | Reglerform.
+}
+
+##* Breite und Höhe eines Bilds mit diesem Verhältnis, dessen kurze Seite `kurz` Pixel hat
+Bildgröße || (v | Seitenverhältnis; kurz | N32) -> (breite | N32; höhe | N32)
+{
+    wenn v/breite == 0 ∨ v/höhe == 0 { ergo kurz; kurz. }
+    wenn v/breite >= v/höhe { ergo (kurz * v/breite + v/höhe : 2) : v/höhe; kurz. }
+    ergo kurz; (kurz * v/höhe + v/breite : 2) : v/breite.
+}
+
+##* Der Umriss eines Verhältnisses, gestrichelt für »Eigenes«
+VerhältnisMaler || schablone
+{
+    anteil | D32.
+    farbe, füllung | Farbe.
+    gestrichelt | Bool.
+}
+
+impl Maler für VerhältnisMaler
+{
+    Male || (*ego; z | *Zeichner; r | Rechteck)
+    {
+        b | D32 = r/breite.
+        h | D32 = r/breite : Max(ego/anteil; 0,01).
+        wenn h > r/höhe { h = r/höhe. b = r/höhe * ego/anteil. }
+        q | Rechteck = { /x = r/x + (r/breite - b) * 0,5; /y = r/y + (r/höhe - h) * 0,5; /breite = b; /höhe = h }.
+        wenn ¬ego/gestrichelt { z/RundRechteck(q; 3,0; ego/füllung; 1,5; ego/farbe). ergo. }
+        für k | 0..4
+        {
+            a | D32 = D32(k) * 0,25 + 0,05.
+            e | D32 = a + 0,14.
+            z/Linie(q/x + b * a; q/y + 0,75; q/x + b * e; q/y + 0,75; 1,5; ego/farbe).
+            z/Linie(q/x + b * a; q/Unten() - 0,75; q/x + b * e; q/Unten() - 0,75; 1,5; ego/farbe).
+            z/Linie(q/x + 0,75; q/y + h * a; q/x + 0,75; q/y + h * e; 1,5; ego/farbe).
+            z/Linie(q/Rechts() - 0,75; q/y + h * a; q/Rechts() - 0,75; q/y + h * e; 1,5; ego/farbe).
+        }
+    }
+}
+
+impl Wieland
+{
+    ##* Seitenverhältnisse als Umrisse in ihren eigenen Proportionen. Rechts im Kopf steht die Bildgröße. Links und Rechts
+    ##* wechseln die Wahl. `wahr`, wenn sie sich geändert hat.
+    Seitenverhältniswähler || (*ego; beschriftung | Text; wert | *G32; stil | SeitenverhältnisStil = {}) -> Bool
+    {
+        id | Kennung = ego/Kennung(beschriftung).
+        übliche | [6]Seitenverhältnis = {
+            { /breite = 1; /höhe = 1 }; { /breite = 4; /höhe = 5 }; { /breite = 3; /höhe = 2 }; { /breite = 16; /höhe = 9 };
+            { /breite = 9; /höhe = 16 }; { /breite = 21; /höhe = 9 }
+        }.
+        alle | []Seitenverhältnis = stil/verhältnisse.
+        wenn alle/länge == 0 { alle = übliche. }
+        n | G32 = G32(alle/länge).
+        wenn stil/mit_eigenem { n += 1. }
+        neu | G32 = Begrenze(*wert; 0; n - 1).
+        kurz | N32 = stil/kurze_seite.
+        wenn kurz == 0 { kurz = 1080. }
+        anzeige | Text = stil/anzeige.
+        wenn anzeige/länge == 0 ∧ N64(neu) < alle/länge
+        {
+            b; h |= Bildgröße(alle[N64(neu)]; kurz).
+            anzeige = TextFormat(ego; »{} × {}«; b; h).
+        }
+        alt | G32 = *wert.
+        mit ego/Reglerkasten(beschriftung; anzeige; stil/form)
+        {
+            mit ego/Zeile({ /breite = /Füllen; /umbruch = wahr; /abstand = 4,0 })
+            {
+                für k | 0..n
+                {
+                    v | Seitenverhältnis = { /name = »Eigenes« }.
+                    wenn N64(k) < alle/länge { v = alle[N64(k)]. }
+                    wenn ego/Verhältniszelle(id; k; n; v; neu == k) { *wert = k. ego/Animiert(). }
+                }
+            }
+        }
+        ergo *wert != alt.
+    }
+
+    ## Eine Wahlmöglichkeit; `wahr`, wenn sie gewählt werden soll. Mit den Pfeiltasten geht der Fokus zur Nachbarin mit.
+    Verhältniszelle || (*ego; basis | Kennung; k | G32; n | G32; v | Seitenverhältnis; an | Bool) -> Bool
+    {
+        t | *Farbtafel = ego/Maße().
+        id | Kennung = KennungNr(basis; N64(k)).
+        i | Interaktion = ego/Bediene(id; wahr).
+        erg | Bool = i/geklickt.
+        wenn i/fokussiert
+        {
+            wenn ego/NimmTaste(/Links) ∧ k > 0 { ego/FordereFokus(KennungNr(basis; N64(k - 1))). ego/Animiert(). }
+            sonst wenn ego/NimmTaste(/Rechts) ∧ k + 1 < n { ego/FordereFokus(KennungNr(basis; N64(k + 1))). ego/Animiert(). }
+            sonst wenn i/fokus_sichtbar ∧ ¬an { erg = wahr. }
+        }
+        strich | Farbe = FarbeMischen(ego/Farbe(/TextGedämpft); ego/Farbe(/Vordergrund); ego/Schweben(id; i/schwebt)).
+        füllung | Farbe = {}.
+        fläche | Farbe = MitAlpha(ego/Farbe(/Schweben); ego/Schweben(id; i/schwebt)).
+        schrift | FarbToken = /TextSekundär.
+        wenn an { strich = ego/Farbe(/Akzent). füllung = ego/Farbe(/AkzentLeise). fläche = ego/Farbe(/Fläche). schrift = /Vordergrund. }
+        rand | Farbe = {}.
+        wenn i/fokus_sichtbar { rand = ego/Farbe(/Fokusring). }
+        maler | VerhältnisMaler = { /anteil = 1,0; /farbe = strich; /füllung = füllung }.
+        wenn v/breite == 0 ∨ v/höhe == 0 { maler/gestrichelt = wahr. }
+        sonst { maler/anteil = D32(v/breite) : D32(v/höhe). }
+        m | *dyn Maler = Bilddaten(ego; VerhältnisMaler; maler).
+        name | Text = v/name.
+        wenn name/länge == 0 { name = TextFormat(ego; »{}:{}«; v/breite; v/höhe). }
+        mit ego/Spalte({
+            /kennung = id; /interaktiv = wahr; /fokussierbar = wahr; /min_breite = 54,0; /quer = /Mitte; /abstand = 6,0; /innenabstand = 6,0;
+            /dekor = { /füllung = fläche; /radius = t/radius_steuerung; /rand_farbe = rand; /rand_breite = 2,0 }
+        })
+        {
+            ego/Blatt({ /breite = /Punkt(30,0); /höhe = /Punkt(30,0); /maler = /Etwas(m) }).
+            ego/Textblatt(name; { /rolle = /Mittel; /größe = t/text_xs }; ego/Farbe(schrift)).
+        }
+        ergo erg.
+    }
+}
+
+## ---------------------------------------------------------------------------
+## 6. Saatfeld
+## ---------------------------------------------------------------------------
+
+SaatfeldStil || schablone
+{
+    ##* Rechts im Kopf
+    anzeige | Text.
+    form | Reglerform.
+}
+
+SaatErgebnis || schablone
+{
+    ##* Saat oder Sperre haben sich geändert
+    geändert | Bool.
+    gewürfelt | Bool.
+}
+
+SaatZustand || schablone
+{
+    ##* Seit wann die Ziffern rollen; vorher 0
+    seit | D64.
+    rollt | Bool.
+    würfel | Z/Zufall.
+    einfügen_erwartet | Bool.
+    einfügen_seit | D64.
+}
+
+SAAT_ROLLT || 0,55.
+
+##* Die Ziffern der Saat; solange sie rollen, kommen sie von links nach rechts zur Ruhe
+SaatMaler || schablone
+{
+    ui | *Wieland.
+    text | Text.
+    ##* Sekunden seit dem Wurf
+    zeit | D32.
+    farbe | Farbe.
+}
+
+impl Maler für SaatMaler
+{
+    Male || (*ego; z | *Zeichner; r | Rechteck)
+    {
+        fs | D32 = ego/ui/Maße()/text_körper.
+        breite | D32 = fs * 0,62.
+        ts | Textstil = { /rolle = /Festbreite; /größe = fs }.
+        mit z/Beschneide(r)
+        {
+            für i | 0..ego/text/länge
+            {
+                kasten | Rechteck = { /x = r/x + breite * D32(i); /y = r/y; /breite = breite * 2,0; /höhe = r/höhe }.
+                rest | D32 = 0,18 + D32(i) * 0,035 - ego/zeit.
+                wenn rest <= 0,0 { z/TextMittig(ego/ui/Schriften(); ego/text[i..i + 1]; kasten; &ts; ego/farbe). weiter. }
+                ## die Ziffern davor ziehen von oben durch, die letzte ist die richtige
+                lage | D32 = rest * 22,0.
+                voll | D32 = Boden(lage).
+                für k | 0..2
+                {
+                    ziffer | N32 = (N32(ego/text/daten[i] - 48) + 100 - N32(voll) - N32(k)) % 10.
+                    kasten/y = r/y + (lage - voll - D32(k)) * r/höhe.
+                    ziffern | Text = »0123456789«.
+                    z/TextMittig(ego/ui/Schriften(); ziffern[N64(ziffer)..N64(ziffer) + 1]; kasten; &ts; MitAlpha(ego/farbe; 0,6)).
+                }
+            }
+        }
+    }
+}
+
+##* Ein Würfel mit fünf Augen
+WürfelMaler || schablone
+{
+    farbe | Farbe.
+}
+
+impl Maler für WürfelMaler
+{
+    Male || (*ego; z | *Zeichner; r | Rechteck)
+    {
+        z/RundRechteck(r; 3,5; {}; 1,5; ego/farbe).
+        für k | 0..5
+        {
+            x | D32 = 0,5.
+            y | D32 = 0,5.
+            wenn k < 4 { x = 0,3 + D32(k % 2) * 0,4. y = 0,3 + D32(k : 2) * 0,4. }
+            z/Kreis(r/x + r/breite * x; r/y + r/höhe * y; 1,3; ego/farbe).
+        }
+    }
+}
+
+impl Wieland
+{
+    ##* Die Saat eines Zufallslaufs: Der Würfel wirft eine neue, das Schloss hält sie fest (dann ruht der Würfel). Mit Fokus
+    ##* kopiert Strg+C die Saat und Strg+V setzt eine: So lässt sich ein Ergebnis wiederholen.
+    Saatfeld || (*ego; beschriftung | Text; saat | *N32; fest | *Bool; stil | SaatfeldStil = {}) -> SaatErgebnis
+    {
+        id | Kennung = ego/Kennung(beschriftung).
+        t | *Farbtafel = ego/Maße().
+        erg | SaatErgebnis = {}.
+        z; neu |= ZustandNeu(ego; SaatZustand; ego/KennungAus(id; »saat«)).
+        wenn neu { z/würfel = Z/Zufall/AusSaat(KennungNr(id; N64(*saat))). }
+        feld | Kennung = ego/KennungAus(id; »feld«).
+        i | Interaktion = ego/Bediene(feld; wahr).
+        wenn i/fokussiert
+        {
+            wenn ego/NimmKürzel({ /taste = /C; /strg = wahr }) { ego/SchreibeZwischenablage(TextFormat(ego; »{}«; *saat)). }
+            wenn ego/NimmKürzel({ /taste = /V; /strg = wahr })
+            {
+                ego/FordereZwischenablage().
+                z/einfügen_erwartet = wahr.
+                z/einfügen_seit = ego/zeit.
+            }
+        }
+        wenn z/einfügen_erwartet
+        {
+            abgelegt | Text = ego/ZwischenablageInhalt().
+            wenn abgelegt/länge > 0
+            {
+                weiche SaatAusText(abgelegt)
+                {
+                    /Etwas(s) => { erg/geändert = s != *saat. *saat = s. }
+                    /Nichts => {}
+                }
+            }
+            wenn abgelegt/länge > 0 ∨ ¬i/fokussiert ∨ ego/zeit - z/einfügen_seit > D64(EINFÜGEN_WARTEZEIT) { z/einfügen_erwartet = unwahr. }
+        }
+        mit ego/Reglerkasten(beschriftung; stil/anzeige; stil/form)
+        {
+            rand | Farbe = ego/Farbe(/Rahmen).
+            rb | D32 = 1,0.
+            wenn i/fokus_sichtbar { rand = ego/Farbe(/Fokusring). rb = 2,0. }
+            mit ego/Zeile({
+                /breite = /Füllen; /quer = /Mitte; /abstand = 4,0; /höhe = /Punkt(t/höhe_mittel); /innen = { /anfang = 12,0; /ende = 4,0 };
+                /kennung = feld; /interaktiv = wahr; /fokussierbar = wahr;
+                /dekor = { /füllung = ego/Farbe(/Fläche); /rand_farbe = rand; /rand_breite = rb; /radius = t/radius_steuerung }
+            })
+            {
+                wid | Kennung = ego/KennungAus(id; »würfel«).
+                sid | Kennung = ego/KennungAus(id; »schloss«).
+                ## erst die Eingaben, damit die Ziffern schon dieses Einzelbilds stimmen
+                wi | Interaktion = ego/Bediene(wid; ¬*fest).
+                wenn wi/geklickt ∧ ¬*fest
+                {
+                    *saat = N32(z/würfel/Unter(4294967296)).
+                    z/seit = ego/zeit.
+                    z/rollt = ¬ego/palette/reduzierte_bewegung.
+                    erg = { /geändert = wahr; /gewürfelt = wahr }.
+                }
+                zeit | D32 = D32(ego/zeit - z/seit).
+                wenn z/rollt
+                {
+                    wenn zeit > SAAT_ROLLT { z/rollt = unwahr. } sonst { ego/Animiert(). }
+                }
+                wenn ¬z/rollt { zeit = SAAT_ROLLT. }
+                maler | *dyn Maler = Bilddaten(ego; SaatMaler; {
+                    /ui = ego; /text = TextFormat(ego; »{}«; *saat); /zeit = zeit; /farbe = ego/Farbe(/Vordergrund)
+                }).
+                ego/Blatt({ /breite = /Füllen; /höhe = /Punkt(20,0); /maler = /Etwas(maler) }).
+                wort | Text = »zufällig«.
+                symbol | SymbolArt = /SchlossOffen.
+                info | Text = »Festhalten«.
+                wenn *fest { wort = »fest«. symbol = /Schloss. info = »Freigeben«. }
+                ego/Textblatt(wort; { /größe = t/text_xs }; ego/Farbe(/TextGedämpft); { /außen = { /ende = 4,0 } }).
+                farbe | Farbe = ego/Farbe(/TextSekundär).
+                wenn *fest { farbe = MitAlpha(farbe; 0,4). }
+                würfel | *dyn Maler = Bilddaten(ego; WürfelMaler; { /farbe = farbe }).
+                wrand | Farbe = {}.
+                wenn wi/fokus_sichtbar { wrand = ego/Farbe(/Fokusring). }
+                mit ego/Zeile({
+                    /kennung = wid; /interaktiv = ¬*fest; /fokussierbar = ¬*fest; /breite = /Punkt(28,0); /höhe = /Punkt(28,0); /haupt = /Mitte; /quer = /Mitte;
+                    /dekor = {
+                        /füllung = MitAlpha(ego/Farbe(/Schweben); ego/Schweben(wid; wi/schwebt)); /radius = 6,0; /rand_farbe = wrand; /rand_breite = 2,0
+                    }
+                }) { ego/Blatt({ /breite = /Punkt(16,0); /höhe = /Punkt(16,0); /maler = /Etwas(würfel) }). }
+                ego/Kurzinfo(wid; »Würfeln«).
+                si | Interaktion = ego/KnopfKern(sid; »«; { /art = /Geist; /größe = /Klein; /symbol = /Etwas(symbol) }; *fest; wahr).
+                ego/Kurzinfo(sid; info).
+                wenn si/geklickt { *fest = ¬*fest. erg/geändert = wahr. ego/Animiert(). }
+            }
+        }
+        ergo erg.
+    }
+}
+
+##* Eine Saat aus einem Text, der nur aus Ziffern besteht (Leerraum am Rand stört nicht), oder `/Nichts`
+SaatAusText || (text | Text) -> Option[N32]
+{
+    s | Text = text/Zuschneiden().
+    wenn s/länge == 0 ∨ s/länge > 10 { ergo /Nichts. }
+    zahl | N64 = 0.
+    für i | 0..s/länge
+    {
+        b | N8 = s/daten[i].
+        wenn b < 48 ∨ b > 57 { ergo /Nichts. }
+        zahl = zahl * 10 + N64(b - 48).
+    }
+    wenn zahl > 4294967295 { ergo /Nichts. }
+    ergo /Etwas(N32(zahl)).
+}

@@ -1,0 +1,994 @@
+## Standardmodul: Wieland — Leinwand und schwebende Leisten (k/wieland.md 14, Ausbaustufe 8)
+##
+## Einbinden mit:  #lade "std/wieland/leinwand.sss"   (kommt auch mit "std/wieland.sss")
+##
+## `Leinwand` (eine eigene 2D-Fläche, die das Programm bemalt und der Benutzer schiebt und reinblendet), `Reinblendsteuerung`,
+## `DirektZeigerEbene` (die Mauszeiger anderer) und `Formatleiste` (Format eines gewählten Texts). Eine schwebende oder
+## gruppierte Werkzeugleiste ist `Werkzeugleiste` mit `/form` (navigation.sss).
+##
+## Der Ausschnitt ist eine `KnotenAnsicht` wie beim Knoteneditor: Reinblendsteuerung und Direkt-Zeiger arbeiten mit beiden.
+##
+##     ansicht | KnotenAnsicht = {}.              ## genullt: passt den Inhalt ein
+##     maler |= LeinwandmalerAus(ui; (s | *Leinwandstift) mit (punkte) { s/Linienzug(punkte; 2,0; s/ui/Farbe(/Akzent)). }).
+##     e |= ui/Leinwand(»skizze«; &ansicht; maler; { /inhalt = { /breite = 400; /höhe = 300 } }).
+##     wenn e/ziehen { … e/x, e/y … }
+
+#lade "spuren.sss"
+#lade "knoten.sss"
+
+## ---------------------------------------------------------------------------
+## 1. Der Ausschnitt
+## ---------------------------------------------------------------------------
+
+impl KnotenAnsicht
+{
+    ##* Stellt die Reinblende auf `reinblende`; die Stelle (`px`; `py`) der Fläche (Punkte ab ihrer Ecke) bleibt, wo sie ist
+    ReinblendeAuf || (*ego; reinblende | D32; px | D32; py | D32)
+    {
+        alt | D32 = ego/reinblende.
+        wenn alt <= 0,0 { alt = 1,0. }
+        ego/x = px - (px - ego/x) * reinblende : alt.
+        ego/y = py - (py - ego/y) * reinblende : alt.
+        ego/reinblende = reinblende.
+    }
+
+    ##* Zeigt `inhalt` mittig und so groß, wie er in eine Fläche von `breite` mal `höhe` Punkten passt, höchstens mit `größter`
+    PasseEin || (*ego; inhalt | Rechteck; breite | D32; höhe | D32; größter | D32 = 1,0; rand | D32 = 16,0)
+    {
+        wenn inhalt/breite <= 0,0 ∨ inhalt/höhe <= 0,0
+        {
+            *ego = { /reinblende = 1,0 }.
+            ergo.
+        }
+        z | D32 = Min((breite - rand * 2,0) : inhalt/breite; (höhe - rand * 2,0) : inhalt/höhe).
+        ego/reinblende = Begrenze(z; 0,02; größter).
+        ego/x = (breite - inhalt/breite * ego/reinblende) * 0,5 - inhalt/x * ego/reinblende.
+        ego/y = (höhe - inhalt/höhe * ego/reinblende) * 0,5 - inhalt/y * ego/reinblende.
+    }
+}
+
+## ---------------------------------------------------------------------------
+## 2. Leinwand
+## ---------------------------------------------------------------------------
+
+##* Zeichnet auf die Leinwand, in ihren eigenen Koordinaten: Verschiebung und Reinblende rechnet der Stift ein, auch in
+##* Strichbreiten und Schriftgrößen (`Fein` hält eine Breite unabhängig von der Reinblende)
+Leinwandstift || schablone
+{
+    ui | *Wieland.
+    ##* Der Zeichner selbst, für alles, was der Stift nicht kann (in Punkten des Fensters: `X`, `Y`)
+    zeichner | *Zeichner.
+    ##* Die Fläche im Fenster
+    fläche | Rechteck.
+    ansicht | KnotenAnsicht.
+}
+
+impl Leinwandstift
+{
+    ##* Wo die Stelle `x` der Leinwand im Fenster liegt
+    X || (*ego; x | D32) -> D32 { ergo ego/fläche/x + ego/ansicht/x + x * ego/ansicht/reinblende. }
+    Y || (*ego; y | D32) -> D32 { ergo ego/fläche/y + ego/ansicht/y + y * ego/ansicht/reinblende. }
+
+    ##* Eine Breite, die auf dem Schirm immer `punkte` Punkte misst
+    Fein || (*ego; punkte | D32) -> D32 { ergo punkte : ego/ansicht/reinblende. }
+
+    ##* Ein Rechteck der Leinwand in Punkten des Fensters
+    ImFenster || (*ego; r | Rechteck) -> Rechteck
+    {
+        z | D32 = ego/ansicht/reinblende.
+        ergo { /x = ego/X(r/x); /y = ego/Y(r/y); /breite = r/breite * z; /höhe = r/höhe * z }.
+    }
+
+    ##* Der sichtbare Teil der Leinwand: was draußen liegt, muss das Programm nicht zeichnen
+    Sicht || (*ego) -> Rechteck
+    {
+        z | D32 = ego/ansicht/reinblende.
+        ergo { /x = (0,0 - ego/ansicht/x) : z; /y = (0,0 - ego/ansicht/y) : z; /breite = ego/fläche/breite : z; /höhe = ego/fläche/höhe : z }.
+    }
+
+    Rechteck || (*ego; r | Rechteck; farbe | Farbe; radius | D32 = 0,0; rand_breite | D32 = 0,0; rand_farbe | Farbe = {})
+    {
+        z | D32 = ego/ansicht/reinblende.
+        ego/zeichner/RundRechteck(ego/ImFenster(r); radius * z; farbe; rand_breite * z; rand_farbe).
+    }
+
+    Kreis || (*ego; x | D32; y | D32; radius | D32; farbe | Farbe)
+    {
+        ego/zeichner/Kreis(ego/X(x); ego/Y(y); radius * ego/ansicht/reinblende; farbe).
+    }
+
+    Linie || (*ego; x0 | D32; y0 | D32; x1 | D32; y1 | D32; breite | D32; farbe | Farbe)
+    {
+        ego/zeichner/Linie(ego/X(x0); ego/Y(y0); ego/X(x1); ego/Y(y1); breite * ego/ansicht/reinblende; farbe).
+    }
+
+    ##* Verbundene Strecken; die Stöße sind rund
+    Linienzug || (*ego; punkte | []Vek2; breite | D32; farbe | Farbe)
+    {
+        wenn punkte/länge == 1 { ego/Kreis(punkte[0]/x; punkte[0]/y; breite * 0,5; farbe). }
+        für i | 1..punkte/länge { ego/Linie(punkte[i - 1]/x; punkte[i - 1]/y; punkte[i]/x; punkte[i]/y; breite; farbe). }
+    }
+
+    ##* Text mit der Mitte seiner Zeile bei `y`; `x` ist je nach `lage` sein Anfang, seine Mitte oder sein Ende
+    Text || (*ego; text | Text; x | D32; y | D32; größe | D32; farbe | Farbe; lage | Textausrichtung = /Anfang)
+    {
+        fs | D32 = größe * ego/ansicht/reinblende.
+        ## unter drei Punkten liest es niemand mehr
+        wenn fs < 3,0 { ergo. }
+        SchreibeAn(ego/ui; ego/zeichner; text; ego/X(x); ego/Y(y); lage; /Fließtext; fs; farbe).
+    }
+}
+
+##* Was eine Leinwand bemalt; ein Closure wird mit `LeinwandmalerAus` einer
+Leinwandmaler || vertrag
+{
+    Male || (*ego; stift | *Leinwandstift).
+}
+
+##* Hält ein Closure bis zum Ende des Einzelbilds als Maler einer Leinwand
+LeinwandmalerAus || (ui | *Wieland; maler | ?M | Leinwandmaler) -> *dyn Leinwandmaler
+{
+    m | *M = Bilddaten(ui; M; maler).
+    ergo m.
+}
+
+LeinwandStil || schablone
+{
+    ##* Standard: füllt die Breite
+    breite | Maß.
+    ##* Standard: 320 Punkte
+    höhe | Maß.
+    ##* Der Inhalt in Leinwandpunkten, für das Einpassen (Pos1 und der erste Aufbau)
+    inhalt | Rechteck.
+    ##* Abstand der Rasterlinien in Leinwandpunkten (0: keine)
+    raster | D32.
+    ##* Grenzen der Reinblende (0: 0,1 und 8)
+    kleinster, größter | D32.
+    ##* Ziehen mit der linken Taste verschiebt den Ausschnitt, statt dem Programm zu gehören
+    links_schiebt | Bool.
+    ##* Der Ausschnitt steht fest: kein Rad, kein Schieben
+    fest | Bool.
+    ##* Ohne Rahmen und Hintergrund
+    schlicht | Bool.
+}
+
+##* Was der Benutzer auf der Leinwand tut; alle Stellen in Leinwandpunkten
+LeinwandErgebnis || schablone
+{
+    ##* Der Zeiger
+    x, y | D32.
+    schwebt, gedrückt, geklickt, doppelt, rechts_geklickt | Bool.
+    ##* Der Benutzer zieht mit der linken Taste (nicht bei `links_schiebt`); `von_x` und `von_y` sind die Stelle, an der es begann
+    ziehen | Bool.
+    von_x, von_y | D32.
+    fokussiert | Bool.
+    ##* Der Ausschnitt hat sich geändert
+    sicht_neu | Bool.
+}
+
+LeinwandZustand || schablone
+{
+    schiebt | Bool.
+    zug_x, zug_y | D32.
+    alt_x, alt_y | D32.
+    ##* Wo die linke Taste gedrückt wurde, in Leinwandpunkten
+    druck_x, druck_y | D32.
+}
+
+LeinwandInhalt || schablone
+{
+    ui | *Wieland.
+    ansicht | KnotenAnsicht.
+    maler | *dyn Leinwandmaler.
+    raster | D32.
+    fokus, schlicht | Bool.
+}
+
+##* Rasterlinien in Leinwandpunkten; liegen sie enger als 10 Punkte, wird jede fünfte gezeichnet
+MaleRaster || (stift | *Leinwandstift; abstand | D32)
+{
+    schritt | D32 = abstand.
+    solange schritt * stift/ansicht/reinblende < 10,0 { schritt = schritt * 5,0. }
+    s | Rechteck = stift/Sicht().
+    f | *Rechteck = &stift/fläche.
+    farbe | Farbe = stift/ui/Farbe(/RahmenLeise).
+    n | D32 = Decke(s/x : schritt).
+    solange n * schritt < s/Rechts() { HaarSenkrecht(stift/zeichner; stift/X(n * schritt); f/y; f/höhe; farbe). n += 1,0. }
+    n = Decke(s/y : schritt).
+    solange n * schritt < s/Unten() { HaarWaagerecht(stift/zeichner; f/x; stift/Y(n * schritt); f/breite; farbe). n += 1,0. }
+}
+
+impl Maler für LeinwandInhalt
+{
+    Male || (*ego; z | *Zeichner; r | Rechteck)
+    {
+        mit z/Beschneide(r)
+        {
+            stift | Leinwandstift = { /ui = ego/ui; /zeichner = z; /fläche = r; /ansicht = ego/ansicht }.
+            wenn ego/raster > 0,0 { MaleRaster(&stift; ego/raster). }
+            ego/maler/Male(&stift).
+        }
+        t | *Farbtafel = ego/ui/Maße().
+        wenn ego/fokus { z/RundRechteck(r; t/radius_feld; {}; 2,0; ego/ui/Farbe(/Fokusring)). }
+        sonst wenn ¬ego/schlicht { z/RundRechteck(r; t/radius_feld; {}; 1,0; ego/ui/Farbe(/Rahmen)). }
+    }
+}
+
+##* Rad, Ziehen und Tasten eines Ausschnitts: gemeinsam für `Leinwand` und `Abhängigkeitsgraph`. `wahr`, wenn er sich änderte.
+BedieneAnsicht || (ui | *Wieland; id | Kennung; i | Interaktion; a | *KnotenAnsicht; r | *Rechteck; stil | *LeinwandStil) -> Bool
+{
+    z | *LeinwandZustand = Zustand(ui; LeinwandZustand; ui/KennungAus(id; »ausschnitt«)).
+    vorher | KnotenAnsicht = *a.
+    klein | D32 = stil/kleinster.
+    groß | D32 = stil/größter.
+    wenn klein <= 0,0 { klein = 0,1. }
+    wenn groß <= 0,0 { groß = 8,0. }
+    mx | D32 = ui/MausX().
+    my | D32 = ui/MausY().
+    neu | D32 = a/reinblende.
+    wenn i/schwebt
+    {
+        quer; rad |= ui/NimmRad(id).
+        wenn quer != 0,0 ∨ (ui/eingabe/umschalt ∧ rad != 0,0)
+        {
+            wenn quer == 0,0 { quer = 0,0 - rad. }
+            a/x = a/x - quer * RAD_SCHRITT.
+        }
+        sonst wenn rad != 0,0
+        {
+            basis | D32 = 1,12.
+            neu = Begrenze(a/reinblende * Potenz(basis; rad); klein; groß).
+            a/ReinblendeAuf(neu; mx - r/x; my - r/y).
+        }
+    }
+    ## mittlere Taste, Leertaste und links, oder links allein
+    beginnt | Bool = i/schwebt ∧ (ui/eingabe/drücke_mitte > 0 ∨ (ui/eingabe/halte_leertaste ∧ ui/eingabe/drücke_links > 0)).
+    wenn beginnt ∨ (stil/links_schiebt ∧ i/ziehen ∧ ¬z/schiebt)
+    {
+        z/schiebt = wahr.
+        z/zug_x = mx.
+        z/zug_y = my.
+        wenn ¬beginnt { z/zug_x = mx - i/zieh_dx. z/zug_y = my - i/zieh_dy. }
+        z/alt_x = a/x.
+        z/alt_y = a/y.
+    }
+    wenn z/schiebt
+    {
+        wenn ui/eingabe/halte_mitte ∨ ui/eingabe/halte_links
+        {
+            a/x = z/alt_x + mx - z/zug_x.
+            a/y = z/alt_y + my - z/zug_y.
+            ui/SetzeZeiger(/Hand).
+        }
+        sonst { z/schiebt = unwahr. }
+    }
+    wenn i/fokussiert
+    {
+        wenn ui/NimmTaste(/Links) { a/x = a/x + 40,0. }
+        wenn ui/NimmTaste(/Rechts) { a/x = a/x - 40,0. }
+        wenn ui/NimmTaste(/Hoch) { a/y = a/y + 40,0. }
+        wenn ui/NimmTaste(/Runter) { a/y = a/y - 40,0. }
+        reinblende | G32 = NimmReinblendtaste(ui).
+        wenn reinblende > 0 { a/ReinblendeAuf(Min(a/reinblende * 1,25; groß); r/breite * 0,5; r/höhe * 0,5). }
+        wenn reinblende < 0 { a/ReinblendeAuf(Max(a/reinblende : 1,25; klein); r/breite * 0,5; r/höhe * 0,5). }
+        wenn ui/NimmTaste(/Pos1) { a/PasseEin(stil/inhalt; r/breite; r/höhe). }
+    }
+    ergo a/x != vorher/x ∨ a/y != vorher/y ∨ a/reinblende != vorher/reinblende.
+}
+
+impl Wieland
+{
+    ##* Eine eigene 2D-Fläche: `maler` zeichnet sie in Leinwandpunkten, das Ergebnis meldet Zeiger und Klicks in denselben.
+    ##* Das Mausrad blendet am Zeiger rein, Umschalt und Rad schieben quer, die mittlere Taste (oder Leertaste und links) verschiebt.
+    ##* Mit Fokus: Pfeile schieben, `+` und `-` blenden rein und raus, Pos1 passt den Inhalt ein. Tasten, die das Programm selbst braucht,
+    ##* nimmt es vor dem Aufruf.
+    Leinwand || (*ego; beschriftung | Text; ansicht | *KnotenAnsicht; maler | *dyn Leinwandmaler; stil | LeinwandStil = {}) -> LeinwandErgebnis
+    {
+        id | Kennung = ego/Kennung(beschriftung).
+        i | Interaktion = ego/Interagiere(id).
+        erg | LeinwandErgebnis = {}.
+        r | Rechteck = {}.
+        hat_vor | Bool = unwahr.
+        weiche ego/Vorbild(id)
+        {
+            /Etwas(v) => { r = v. hat_vor = wahr. }
+            /Nichts => { ego/Animiert(). }
+        }
+        ## eingepasst wird, sobald die Größe der Fläche bekannt ist
+        wenn ansicht/reinblende <= 0,0 ∧ hat_vor
+        {
+            ansicht/PasseEin(stil/inhalt; r/breite; r/höhe).
+            erg/sicht_neu = wahr.
+        }
+        wenn hat_vor ∧ ¬stil/fest { wenn BedieneAnsicht(ego; id; i; ansicht; &r; &stil) { erg/sicht_neu = wahr. } }
+        sicht | KnotenAnsicht = *ansicht.
+        wenn sicht/reinblende <= 0,0 { sicht/reinblende = 1,0. }
+
+        z | *LeinwandZustand = Zustand(ego; LeinwandZustand; ego/KennungAus(id; »ausschnitt«)).
+        erg/x = (ego/MausX() - r/x - sicht/x) : sicht/reinblende.
+        erg/y = (ego/MausY() - r/y - sicht/y) : sicht/reinblende.
+        erg/schwebt = i/schwebt.
+        erg/fokussiert = i/fokussiert.
+        erg/rechts_geklickt = i/rechts_geklickt.
+        wenn ¬z/schiebt
+        {
+            erg/gedrückt = i/gedrückt.
+            erg/geklickt = i/geklickt.
+            erg/doppelt = i/doppelt.
+            wenn ¬stil/links_schiebt ∧ i/gedrückt
+            {
+                ## der Druckpunkt liegt um die Zugstrecke zurück
+                wenn ¬i/ziehen { z/druck_x = erg/x. z/druck_y = erg/y. }
+                erg/ziehen = i/ziehen.
+            }
+        }
+        erg/von_x = z/druck_x.
+        erg/von_y = z/druck_y.
+
+        breite | Maß = stil/breite.
+        höhe | Maß = stil/höhe.
+        wenn MaßArt(breite) == 0 { breite = /Füllen. }
+        wenn MaßArt(höhe) == 0 { höhe = /Punkt(320,0). }
+        inhalt | *dyn Maler = Bilddaten(ego; LeinwandInhalt; {
+            /ui = ego; /ansicht = sicht; /maler = maler; /raster = stil/raster; /fokus = i/fokus_sichtbar; /schlicht = stil/schlicht
+        }).
+        dekor | Dekor = {}.
+        wenn ¬stil/schlicht { dekor = { /füllung = ego/Farbe(/Fläche); /radius = ego/Maße()/radius_feld }. }
+        ego/Blatt({
+            /kennung = id; /interaktiv = wahr; /fokussierbar = wahr; /breite = breite; /höhe = höhe; /maler = /Etwas(inhalt); /dekor = dekor
+        }).
+        ergo erg.
+    }
+}
+
+## ---------------------------------------------------------------------------
+## 3. Reinblendsteuerung
+## ---------------------------------------------------------------------------
+
+ReinblendStil || schablone
+{
+    ##* Die Fläche, deren Mitte stehen bleibt und in die eingepasst wird: `ui/Kennung(»skizze«)`
+    feld | Kennung.
+    ##* Der Inhalt in Leinwandpunkten; leer: ohne Knopf zum Einpassen
+    inhalt | Rechteck.
+    ##* Waagerecht statt senkrecht
+    waagerecht | Bool.
+    ##* Aufsteigende Stufen (leer: 25 % bis 400 %)
+    stufen | []D32.
+}
+
+##* Die nächste Stufe über (`richtung` 1) oder unter (-1) der Reinblende; ganz am Ende bleibt sie
+Reinblendstufe || (stufen | []D32; reinblende | D32; richtung | G32) -> D32
+{
+    wenn richtung > 0
+    {
+        für i | 0..stufen/länge { wenn stufen[i] > reinblende * 1,001 { ergo stufen[i]. } }
+        ergo reinblende.
+    }
+    für i | 0..stufen/länge
+    {
+        k | N64 = stufen/länge - 1 - i.
+        wenn stufen[k] < reinblende * 0,999 { ergo stufen[k]. }
+    }
+    ergo reinblende.
+}
+
+impl Wieland
+{
+    ##* Eine schwebende kleine Leiste für den Ausschnitt einer Leinwand oder eines Knoteneditors: hinein, die Reinblende in Prozent
+    ##* (ein Klick setzt sie auf 100 %), hinaus, einpassen. Die Mitte der Fläche bleibt stehen. `wahr`, wenn sich der
+    ##* Ausschnitt geändert hat.
+    Reinblendsteuerung || (*ego; beschriftung | Text; ansicht | *KnotenAnsicht; stil | ReinblendStil = {}) -> Bool
+    {
+        id | Kennung = ego/Kennung(beschriftung).
+        t | *Farbtafel = ego/Maße().
+        fläche | Rechteck = {}.
+        weiche ego/Vorbild(stil/feld)
+        {
+            /Etwas(r) => { fläche = r. }
+            /Nichts => {}
+        }
+        reinblende | D32 = ansicht/reinblende.
+        wenn reinblende <= 0,0 { reinblende = 1,0. }
+        neu | D32 = reinblende.
+        erg | Bool = unwahr.
+        eigene | [11]D32 = { 0,25; 0,33; 0,5; 0,67; 0,8; 1,0; 1,25; 1,5; 2,0; 3,0; 4,0 }.
+        stufen | []D32 = stil/stufen.
+        wenn stufen/länge == 0 { stufen = eigene. }
+        art | Behälterart = /Spalte.
+        wenn stil/waagerecht { art = /Zeile. }
+        ks | KnopfStil = { /art = /Geist; /größe = /Klein }.
+        mit ego/Kasten({
+            /art = art; /quer = /Mitte; /innenabstand = 3,0; /abstand = 1,0; /kennung = id; /interaktiv = wahr;
+            /dekor = {
+                /füllung = ego/Farbe(/FlächeErhöht); /rand_farbe = ego/Farbe(/RahmenLeise); /rand_breite = 1,0; /radius = t/radius_feld;
+                /erhebung = /Erhöht
+            }
+        })
+        {
+            ## waagerecht liest man von klein nach groß, senkrecht steht »hinein« oben
+            für k | 0..3
+            {
+                nr | G32 = k.
+                wenn stil/waagerecht { nr = 2 - k. }
+                wenn nr == 1
+                {
+                    ks/breite = /Punkt(52,0).
+                    pid | Kennung = ego/KennungAus(id; »prozent«).
+                    pi | Interaktion = ego/ReinblendKnopf(pid; TextFormat(ego; »{} %«; G32(Runde(reinblende * 100,0)))).
+                    ego/Kurzinfo(pid; »Auf 100 % setzen«).
+                    wenn pi/geklickt { neu = 1,0. erg = wahr. }
+                    weiter.
+                }
+                name | Text = »Vergrößern«.
+                symbol | SymbolArt = /Plus.
+                richtung | G32 = 1.
+                wenn nr == 2 { name = »Verkleinern«. symbol = /Minus. richtung = -1. }
+                kid | Kennung = ego/KennungAus(id; name).
+                ks/symbol = /Etwas(symbol).
+                ks/breite = /Passend.
+                ks/deaktiviert = Reinblendstufe(stufen; reinblende; richtung) == reinblende.
+                ki | Interaktion = ego/KnopfKern(kid; »«; ks; unwahr; wahr).
+                ego/Kurzinfo(kid; name).
+                wenn ki/geklickt { neu = Reinblendstufe(stufen; reinblende; richtung). erg = wahr. }
+            }
+            wenn stil/inhalt/breite > 0,0
+            {
+                eid | Kennung = ego/KennungAus(id; »einpassen«).
+                ei | Interaktion = ego/KnopfKern(eid; »«; { /art = /Geist; /größe = /Klein; /symbol = /Etwas(/Vergrößern) }; unwahr; wahr).
+                ego/Kurzinfo(eid; »Einpassen«).
+                wenn ei/geklickt
+                {
+                    ansicht/PasseEin(stil/inhalt; fläche/breite; fläche/höhe).
+                    ego/Animiert().
+                    ergo wahr.
+                }
+            }
+        }
+        wenn erg
+        {
+            ansicht/reinblende = reinblende.
+            ansicht/ReinblendeAuf(neu; fläche/breite * 0,5; fläche/höhe * 0,5).
+            ego/Animiert().
+        }
+        ergo erg.
+    }
+
+    ## Die Reinblende in Prozent: ein Knopf fester Breite, damit die Leiste beim Reinblenden nicht zuckt
+    ReinblendKnopf || (*ego; id | Kennung; text | Text) -> Interaktion
+    {
+        t | *Farbtafel = ego/Maße().
+        i | Interaktion = ego/Bediene(id; wahr).
+        rand | Farbe = {}.
+        wenn i/fokus_sichtbar { rand = ego/Farbe(/Fokusring). }
+        mit ego/Zeile({
+            /kennung = id; /interaktiv = wahr; /fokussierbar = wahr; /breite = /Punkt(46,0); /höhe = /Punkt(24,0); /haupt = /Mitte; /quer = /Mitte;
+            /dekor = {
+                /füllung = MitAlpha(ego/Farbe(/Schweben); ego/Schweben(id; i/schwebt)); /radius = t/radius_steuerung; /rand_farbe = rand;
+                /rand_breite = 2,0
+            }
+        })
+        {
+            ego/Textblatt(text; { /rolle = /Mittel; /größe = t/text_xs }; ego/Farbe(/TextSekundär)).
+        }
+        ergo i.
+    }
+}
+
+## ---------------------------------------------------------------------------
+## 4. Direkt-Zeiger
+## ---------------------------------------------------------------------------
+
+##* Der Mauszeiger eines anderen in einer gemeinsam bearbeiteten Fläche
+DirektZeiger || schablone
+{
+    ##* Steht auf der Fahne; an ihm erkennt die Ebene denselben Zeiger wieder
+    name | Text.
+    ##* `/Standard`: eine Reihenfarbe, die am Namen hängt
+    farbe | Farbton.
+    ##* Wo er steht, in Punkten der Fläche oder in Leinwandpunkten (`/ansicht`)
+    x, y | D32.
+    ##* Eine Sprechblase unter der Fahne; leer: keine
+    sagt | Text.
+    ##* Der Zeiger hat die Fläche verlassen und wird nicht gezeigt
+    weg | Bool.
+}
+
+DirektZeigerStil || schablone
+{
+    ##* Die Zeiger stehen in Leinwandpunkten unter diesem Ausschnitt
+    ansicht | Option[KnotenAnsicht].
+    ##* Springt an jede neue Stelle, statt zu gleiten
+    ohne_gleiten | Bool.
+}
+
+DirektZeigerZustand || schablone
+{
+    x, y, deckung | Übergang.
+}
+
+DirektZeigerBild || schablone
+{
+    name, sagt | Text.
+    x, y, deckung | D32.
+    farbe | Farbe.
+}
+
+DirektZeigerMaler || schablone
+{
+    ui | *Wieland.
+    zeiger | []DirektZeigerBild.
+}
+
+##* Die Farbe zu einem Namen: dieselbe Reihenfarbe bei jedem Aufruf
+NamensFarbton || (name | Text) -> Farbton
+{
+    h | N64 = KENNUNG_SAAT.
+    für i | 0..name/länge { h = MischeByte(h; name/daten[i]). }
+    töne | [6]Farbton = { Farbton/Reihe1; Farbton/Reihe2; Farbton/Reihe3; Farbton/Reihe4; Farbton/Reihe5; Farbton/Reihe6 }.
+    ergo töne[(h : 65536) % 6].
+}
+
+##* Schwarz oder Weiß, je nachdem, was sich von `grund` besser abhebt
+SchriftAuf || (grund | Farbe) -> Farbe
+{
+    wenn Kontrast(grund; Hex(16777215)) >= Kontrast(grund; Hex(1315860)) { ergo Hex(16777215). }
+    ergo Hex(1315860).
+}
+
+impl Maler für DirektZeigerMaler
+{
+    Male || (*ego; z | *Zeichner; r | Rechteck)
+    {
+        ui | *Wieland = ego/ui.
+        satz | *Schriftsatz = ui/Schriften().
+        fs | D32 = ui/Maße()/text_xs.
+        ts | Textstil = { /rolle = /Mittel; /größe = fs }.
+        mit z/Beschneide(r)
+        {
+            für i | 0..ego/zeiger/länge
+            {
+                p | *DirektZeigerBild = &ego/zeiger[i].
+                x | D32 = r/x + p/x.
+                y | D32 = r/y + p/y.
+                farbe | Farbe = MitAlpha(p/farbe; p/deckung).
+                schrift | Farbe = MitAlpha(SchriftAuf(p/farbe); p/deckung).
+                ## ein Pfeil aus zwei Hälften, mit hellem Rand, damit er auf jedem Grund steht
+                rand | Farbe = MitAlpha(Hex(16777215); p/deckung).
+                spitze | Vek2 = { /x = x; /y = y }.
+                kerbe | Vek2 = { /x = x + 5,0; /y = y + 10,0 }.
+                links | Vek2 = { /x = x + 3,2; /y = y + 15,0 }.
+                rechts | Vek2 = { /x = x + 12,5; /y = y + 8,2 }.
+                z/Linie(spitze/x; spitze/y; links/x; links/y; 3,0; rand).
+                z/Linie(links/x; links/y; kerbe/x; kerbe/y; 3,0; rand).
+                z/Linie(kerbe/x; kerbe/y; rechts/x; rechts/y; 3,0; rand).
+                z/Linie(rechts/x; rechts/y; spitze/x; spitze/y; 3,0; rand).
+                farben | [4]Farbe = { farbe; farbe; farbe; farbe }.
+                a | [4]Vek2 = { spitze; kerbe; links; spitze }.
+                b | [4]Vek2 = { spitze; rechts; kerbe; spitze }.
+                z/FreiesViereck(a; farben).
+                z/FreiesViereck(b; farben).
+                fahne | Rechteck = { /x = x + 12,0; /y = y + 15,0; /breite = TextBreite(ui; p/name; /Mittel; fs) + 12,0; /höhe = 18,0 }.
+                z/RundRechteckEcken(fahne; 3,0; 9,0; 9,0; 9,0; farbe).
+                z/TextMittig(satz; p/name; { /x = fahne/x + 6,0; /y = fahne/y; /breite = fahne/breite - 6,0; /höhe = 18,0 }; &ts; schrift).
+                wenn p/sagt/länge > 0
+                {
+                    blase | Rechteck = { /x = fahne/x; /y = fahne/Unten() + 3,0; /breite = TextBreite(ui; p/sagt; /Mittel; fs) + 18,0; /höhe = 24,0 }.
+                    z/RundRechteckEcken(blase; 3,0; 12,0; 12,0; 12,0; farbe).
+                    z/TextMittig(satz; p/sagt; { /x = blase/x + 9,0; /y = blase/y; /breite = blase/breite - 9,0; /höhe = 24,0 }; &ts; schrift).
+                }
+            }
+        }
+    }
+}
+
+impl Wieland
+{
+    ##* Die Mauszeiger anderer über einer gemeinsamen Fläche, je ein Pfeil mit Namensfahne und auf Wunsch einer Sprechblase.
+    ##* Das Programm sagt nur, wo sie stehen, wann immer es davon erfährt; sie gleiten dorthin. Die Ebene füllt ihren Kasten
+    ##* und nimmt keine Eingaben: Sie gehört in einen `Stapel`, nach der Fläche.
+    DirektZeigerEbene || (*ego; beschriftung | Text; zeiger | []DirektZeiger; stil | DirektZeigerStil = {})
+    {
+        id | Kennung = ego/Kennung(beschriftung).
+        bilder | []DirektZeigerBild = BildFeld(ego; DirektZeigerBild; zeiger/länge).
+        n | N64 = 0.
+        a | KnotenAnsicht = { /reinblende = 1,0 }.
+        weiche stil/ansicht
+        {
+            /Etwas(v) => { a = v. wenn a/reinblende <= 0,0 { a/reinblende = 1,0. } }
+            /Nichts => {}
+        }
+        dauer | D32 = 0,12.
+        wenn stil/ohne_gleiten { dauer = 0,0. }
+        für i | 0..zeiger/länge
+        {
+            p | *DirektZeiger = &zeiger[i].
+            z; neu |= ZustandNeu(ego; DirektZeigerZustand; ego/KennungAus(id; p/name)).
+            wenn neu
+            {
+                z/x = Übergang/Neu(p/x).
+                z/y = Übergang/Neu(p/y).
+                z/deckung = Übergang/Neu(0,0).
+            }
+            ziel | D32 = 1,0.
+            wenn p/weg { ziel = 0,0. }
+            deckung | D32 = GleiteZu(ego; &z/deckung; ziel; DAUER_ZUSTAND).
+            ## geglitten wird auf der Leinwand, damit Schieben und Reinblenden die Zeiger nicht nachziehen
+            x | D32 = GleiteZu(ego; &z/x; p/x; dauer).
+            y | D32 = GleiteZu(ego; &z/y; p/y; dauer).
+            wenn deckung <= 0,01 { weiter. }
+            ton | Farbton = p/farbe.
+            wenn ton == /Standard { ton = NamensFarbton(p/name). }
+            bilder[n] = {
+                /name = ego/KopiereText(p/name); /sagt = ego/KopiereText(p/sagt); /x = a/x + x * a/reinblende; /y = a/y + y * a/reinblende; /deckung = deckung;
+                /farbe = ego/Farbe(FarbtonToken(ton))
+            }.
+            n += 1.
+        }
+        maler | *dyn Maler = Bilddaten(ego; DirektZeigerMaler; { /ui = ego; /zeiger = bilder[0..n] }).
+        ego/Blatt({ /breite = /Füllen; /höhe = /Füllen; /maler = /Etwas(maler) }).
+    }
+}
+
+## ---------------------------------------------------------------------------
+## 5. Formatleiste
+## ---------------------------------------------------------------------------
+
+Absatzlage || variante(N8)
+{
+    Links.
+    Mitte.
+    Rechts.
+    ##* An beiden Rändern bündig
+    Blocksatz.
+}
+
+Listenart || variante(N8)
+{
+    Keine.
+    Punkte.
+    Nummern.
+    ##* Mit Kästchen zum Abhaken
+    Aufgaben.
+}
+
+##* Das Format eines gewählten Texts; das Programm hält es, die Formatleiste ändert es
+Textformat || schablone
+{
+    ##* Als Farbton, damit sie der Palette folgt; `/Standard` ist die Textfarbe
+    farbe | Farbton.
+    fett, kursiv, unterstrichen | Bool.
+    ##* Die Auswahl ist ein Verweis: der Knopf sieht gedrückt aus
+    verweis | Bool.
+    ##* Stelle in den Absatzstilen
+    absatzstil | G32.
+    ##* Schriftgröße in den Einheiten des Programms; ein neuer Absatzstil setzt sie
+    größe | D32.
+    lage | Absatzlage.
+    liste | Listenart.
+}
+
+##* Ein Absatzstil im Menü der Formatleiste
+Absatzstil || schablone
+{
+    name | Text.
+    ##* Die Schriftgröße, die er setzt
+    größe | D32.
+    rolle | Schriftrolle.
+}
+
+FormatleistenStil || schablone
+{
+    ##* Leer: Überschrift, Titel, Untertitel, Text
+    absatzstile | []Absatzstil.
+    ##* Leer: acht Farbtöne, die Textfarbe zuerst
+    farben | []Farbton.
+    ##* Die Frage vor dem Löschen; leer: »Diesen Text löschen?«
+    löschfrage | Text.
+    ohne_löschen | Bool.
+}
+
+##* Was in der Formatleiste geschah
+FormatErgebnis || schablone
+{
+    ##* Ein Feld des Formats hat sich geändert
+    geändert | Bool.
+    ##* Der Verweis-Knopf wurde gedrückt; das Programm fragt nach dem Ziel
+    verweis | Bool.
+    ##* Das Löschen wurde bestätigt
+    löschen | Bool.
+}
+
+FormatleistenZustand || schablone
+{
+    farbe_offen, löschen_offen | Bool.
+    lage_offen, liste_offen, stil_offen | Bool.
+}
+
+##* Vier Striche für die Lage eines Absatzes; mit `liste` stehen Punkte, Ziffern oder Kästchen davor
+AbsatzMaler || schablone
+{
+    ui | *Wieland.
+    lage | Absatzlage.
+    liste | Listenart.
+    farbe | Farbe.
+}
+
+impl Maler für AbsatzMaler
+{
+    Male || (*ego; z | *Zeichner; r | Rechteck)
+    {
+        längen | [4]D32 = { 12,0; 8,0; 12,0; 6,0 }.
+        x | D32 = r/x + 2,0.
+        wenn ego/liste != /Keine
+        {
+            für i | 0..3
+            {
+                y | D32 = r/y + 3,5 + D32(i) * 4,5.
+                z/Linie(x + 5,0; y; x + 12,0; y; 1,5; ego/farbe).
+                weiche ego/liste
+                {
+                    /Punkte => { z/Kreis(x + 1,0; y; 1,2; ego/farbe). }
+                    /Nummern =>
+                    {
+                        SchreibeAn(ego/ui; z; Ziffer(i + 1); x + 1,0; y; /Mitte; /Mittel; 6,0; ego/farbe).
+                    }
+                    sonst => { z/RundRechteck({ /x = x - 0,5; /y = y - 1,5; /breite = 3,0; /höhe = 3,0 }; 0,5; {}; 1,0; ego/farbe). }
+                }
+            }
+            ergo.
+        }
+        für i | 0..4
+        {
+            l | D32 = längen[i].
+            ab | D32 = 0,0.
+            weiche ego/lage
+            {
+                /Links => {}
+                /Mitte => { ab = (12,0 - l) * 0,5. }
+                /Rechts => { ab = 12,0 - l. }
+                /Blocksatz => { l = 12,0. }
+            }
+            y | D32 = r/y + 2,5 + D32(i) * 3,7.
+            z/Linie(x + ab; y; x + ab + l; y; 1,5; ego/farbe).
+        }
+    }
+}
+
+##* Die Ziffer 0 bis 9 als Text
+Ziffer || (n | G32) -> Text
+{
+    alle | Text = »0123456789«.
+    k | N64 = N64(n % 10).
+    ergo alle[k..k + 1].
+}
+
+impl Wieland
+{
+    ## Ein kleiner Knopf, dessen Bild ein Maler zeichnet
+    MalKnopf || (*ego; id | Kennung; an | Bool; name | Text; lage | Absatzlage; liste | Listenart) -> Interaktion
+    {
+        t | *Farbtafel = ego/Maße().
+        i | Interaktion = ego/Bediene(id; wahr).
+        fläche | Farbe = MitAlpha(ego/Farbe(/Schweben); ego/Schweben(id; i/schwebt)).
+        schrift | Farbe = ego/Farbe(/Vordergrund).
+        wenn an { fläche = ego/Farbe(/AkzentLeise). schrift = ego/Farbe(/Akzent). }
+        rand | Farbe = {}.
+        wenn i/fokus_sichtbar { rand = ego/Farbe(/Fokusring). }
+        maler | *dyn Maler = Bilddaten(ego; AbsatzMaler; { /ui = ego; /lage = lage; /liste = liste; /farbe = schrift }).
+        mit ego/Zeile({
+            /kennung = id; /interaktiv = wahr; /fokussierbar = wahr; /breite = /Punkt(t/höhe_klein); /höhe = /Punkt(t/höhe_klein); /haupt = /Mitte;
+            /quer = /Mitte; /dekor = { /füllung = fläche; /radius = t/radius_steuerung; /rand_farbe = rand; /rand_breite = 2,0 }
+        })
+        {
+            ego/Blatt({ /breite = /Punkt(16,0); /höhe = /Punkt(16,0); /maler = /Etwas(maler) }).
+        }
+        ego/Kurzinfo(id; name).
+        ergo i.
+    }
+
+    ##* Eine schwebende Leiste für das Format eines gewählten Texts: Farbe, fett, kursiv, unterstrichen, Absatzstil mit Größe,
+    ##* Lage, Liste, Verweis und Löschen (nach einer Rückfrage). Sie ändert `format`; anwenden muss es das Programm.
+    Formatleiste || (*ego; beschriftung | Text; format | *Textformat; stil | FormatleistenStil = {}) -> FormatErgebnis
+    {
+        id | Kennung = ego/Kennung(beschriftung).
+        t | *Farbtafel = ego/Maße().
+        z | *FormatleistenZustand = Zustand(ego; FormatleistenZustand; ego/KennungAus(id; »format«)).
+        erg | FormatErgebnis = {}.
+        eigene_stile | [4]Absatzstil = {
+            { /name = »Überschrift«; /größe = 32; /rolle = /Anzeige }; { /name = »Titel«; /größe = 24; /rolle = /Anzeige };
+            { /name = »Untertitel«; /größe = 18; /rolle = /Mittel }; { /name = »Text«; /größe = 14 }
+        }.
+        stile | []Absatzstil = stil/absatzstile.
+        wenn stile/länge == 0 { stile = eigene_stile. }
+        eigene_farben | [8]Farbton = {
+            Farbton/Standard; Farbton/Gefahr; Farbton/Warnung; Farbton/Erfolg; Farbton/Hinweis; Farbton/Reihe2; Farbton/Reihe4; Farbton/Reihe6
+        }.
+        farben | []Farbton = stil/farben.
+        wenn farben/länge == 0 { farben = eigene_farben. }
+
+        fid | Kennung = ego/KennungAus(id; »farbe«).
+        sid | Kennung = ego/KennungAus(id; »absatzstil«).
+        aid | Kennung = ego/KennungAus(id; »lage«).
+        lid | Kennung = ego/KennungAus(id; »liste«).
+        did | Kennung = ego/KennungAus(id; »löschen«).
+        ks | KnopfStil = { /art = /Geist; /größe = /Klein }.
+        mit ego/Zeile({
+            /quer = /Mitte; /innen = { /anfang = 5,0; /ende = 5,0; /oben = 4,0; /unten = 4,0 }; /abstand = 2,0; /kennung = id; /interaktiv = wahr;
+            /dekor = {
+                /füllung = ego/Farbe(/FlächeErhöht); /rand_farbe = ego/Farbe(/RahmenLeise); /rand_breite = 1,0; /radius = t/radius_feld;
+                /erhebung = /Schwebend
+            }
+        })
+        {
+            wenn ego/FarbTupfer(fid; format/farbe; unwahr) { z/farbe_offen = ¬z/farbe_offen. }
+            ego/Kurzinfo(fid; »Textfarbe«).
+            ego/LeistenTrenner().
+            symbole | [3]SymbolArt = { SymbolArt/Fett; SymbolArt/Kursiv; SymbolArt/Unterstrichen }.
+            namen | [3]Text = { »Fett«; »Kursiv«; »Unterstrichen« }.
+            schalter | [3]*Bool = { &format/fett; &format/kursiv; &format/unterstrichen }.
+            für k | 0..3
+            {
+                kid | Kennung = ego/KennungAus(id; namen[k]).
+                ks/symbol = /Etwas(symbole[k]).
+                p | *Bool = schalter[k].
+                i | Interaktion = ego/KnopfKern(kid; »«; ks; *p; wahr).
+                ego/Kurzinfo(kid; namen[k]).
+                wenn i/geklickt { *p = ¬*p. erg/geändert = wahr. }
+            }
+            ego/LeistenTrenner().
+            name | Text = »Text«.
+            wenn format/absatzstil >= 0 ∧ format/absatzstil < G32(stile/länge) { name = stile[N64(format/absatzstil)]/name. }
+            ks/symbol = /Nichts.
+            wenn ego/KnopfKern(sid; name; ks; z/stil_offen; unwahr)/geklickt { z/stil_offen = ¬z/stil_offen. }
+            wenn format/größe > 0,0
+            {
+                ego/Textblatt(ZahlText(ego; D64(format/größe); Nachkommastellen(D64(format/größe); 1)); { /rolle = /Festbreite; /größe = t/text_xs }; ego/Farbe(/TextGedämpft);
+                              { /innen = { /ende = 6,0 } }).
+            }
+            ego/LeistenTrenner().
+            wenn ego/MalKnopf(aid; z/lage_offen; »Ausrichtung«; format/lage; /Keine)/geklickt { z/lage_offen = ¬z/lage_offen. }
+            liste | Listenart = format/liste.
+            wenn liste == /Keine { liste = /Punkte. }
+            wenn ego/MalKnopf(lid; z/liste_offen ∨ format/liste != /Keine; »Liste«; /Links; liste)/geklickt { z/liste_offen = ¬z/liste_offen. }
+            vid | Kennung = ego/KennungAus(id; »verweis«).
+            ks/symbol = /Etwas(/Verknüpfung).
+            erg/verweis = ego/KnopfKern(vid; »«; ks; format/verweis; wahr)/geklickt.
+            ego/Kurzinfo(vid; »Verweis«).
+            wenn ¬stil/ohne_löschen
+            {
+                ego/LeistenTrenner().
+                ks/symbol = /Etwas(/Papierkorb).
+                wenn ego/KnopfKern(did; »«; ks; z/löschen_offen; wahr)/geklickt { z/löschen_offen = ¬z/löschen_offen. }
+                ego/Kurzinfo(did; »Löschen«).
+            }
+        }
+
+        mit ego/Aufklappfenster(fid; &z/farbe_offen; { /innenabstand = 8,0 })
+        {
+            für ab | 0..(farben/länge + 3) : 4
+            {
+                mit ego/Zeile({ /abstand = 6,0 })
+                {
+                    für k | ab * 4..Min(ab * 4 + 4; farben/länge)
+                    {
+                        wenn ego/FarbTupfer(KennungNr(fid; k); farben[k]; farben[k] == format/farbe)
+                        {
+                            erg/geändert = erg/geändert ∨ format/farbe != farben[k].
+                            format/farbe = farben[k].
+                            z/farbe_offen = unwahr.
+                        }
+                    }
+                }
+            }
+        }
+        mit ego/Aufklappfenster(sid; &z/stil_offen; { /innenabstand = 5,0; /abstand = 1,0; /breite = 190,0 })
+        {
+            für k | 0..stile/länge
+            {
+                wenn ego/StilZeile(KennungNr(sid; k); &stile[k]; format/absatzstil == G32(k))
+                {
+                    format/absatzstil = G32(k).
+                    format/größe = stile[k]/größe.
+                    erg/geändert = wahr.
+                    z/stil_offen = unwahr.
+                }
+            }
+        }
+        lagen | [4]Absatzlage = { Absatzlage/Links; Absatzlage/Mitte; Absatzlage/Rechts; Absatzlage/Blocksatz }.
+        lagen_namen | [4]Text = { »Linksbündig«; »Zentriert«; »Rechtsbündig«; »Blocksatz« }.
+        mit ego/Aufklappfenster(aid; &z/lage_offen; { /innenabstand = 4,0 })
+        {
+            mit ego/Zeile({ /abstand = 2,0 })
+            {
+                für k | 0..4
+                {
+                    wenn ego/MalKnopf(KennungNr(aid; N64(k)); format/lage == lagen[k]; lagen_namen[k]; lagen[k]; /Keine)/geklickt
+                    {
+                        format/lage = lagen[k].
+                        erg/geändert = wahr.
+                        z/lage_offen = unwahr.
+                    }
+                }
+            }
+        }
+        listen | [3]Listenart = { Listenart/Punkte; Listenart/Nummern; Listenart/Aufgaben }.
+        listen_namen | [3]Text = { »Aufzählung«; »Nummerierung«; »Aufgabenliste« }.
+        mit ego/Aufklappfenster(lid; &z/liste_offen; { /innenabstand = 4,0 })
+        {
+            mit ego/Zeile({ /abstand = 2,0 })
+            {
+                für k | 0..3
+                {
+                    wenn ego/MalKnopf(KennungNr(lid; N64(k)); format/liste == listen[k]; listen_namen[k]; /Links; listen[k])/geklickt
+                    {
+                        ## dieselbe noch einmal nimmt die Liste weg
+                        wenn format/liste == listen[k] { format/liste = /Keine. } sonst { format/liste = listen[k]. }
+                        erg/geändert = wahr.
+                        z/liste_offen = unwahr.
+                    }
+                }
+            }
+        }
+        mit ego/Aufklappfenster(did; &z/löschen_offen; { /innenabstand = 8,0 })
+        {
+            mit ego/Zeile({ /quer = /Mitte; /abstand = 10,0 })
+            {
+                frage | Text = stil/löschfrage.
+                wenn frage/länge == 0 { frage = »Diesen Text löschen?«. }
+                ego/Textblatt(frage; { /größe = t/text_sm }; ego/Farbe(/Vordergrund)).
+                wenn ego/KnopfKern(ego/KennungAus(did; »ja«); »Löschen«; { /art = /Gefahr; /größe = /Klein }; unwahr; unwahr)/geklickt
+                {
+                    erg/löschen = wahr.
+                    z/löschen_offen = unwahr.
+                }
+            }
+        }
+        ergo erg.
+    }
+
+    ##* Die feine senkrechte Linie zwischen zwei Gruppen einer schwebenden Leiste
+    LeistenTrenner || (*ego)
+    {
+        ego/Blatt({
+            /breite = /Punkt(1,0); /höhe = /Punkt(18,0); /außen = { /anfang = 4,0; /ende = 4,0 }; /dekor = { /füllung = ego/Farbe(/RahmenLeise) }
+        }).
+    }
+
+    ## Ein runder Farbtupfer als Knopf; `/Standard` ist die Textfarbe
+    FarbTupfer || (*ego; id | Kennung; ton | Farbton; an | Bool) -> Bool
+    {
+        t | *Farbtafel = ego/Maße().
+        i | Interaktion = ego/Bediene(id; wahr).
+        ring | Farbe = MitAlpha(ego/Farbe(/RahmenStark); ego/Schweben(id; i/schwebt)).
+        wenn an { ring = ego/Farbe(/Akzent). }
+        wenn i/fokus_sichtbar { ring = ego/Farbe(/Fokusring). }
+        mit ego/Zeile({
+            /kennung = id; /interaktiv = wahr; /fokussierbar = wahr; /breite = /Punkt(t/höhe_klein - 4,0); /höhe = /Punkt(t/höhe_klein - 4,0);
+            /haupt = /Mitte; /quer = /Mitte; /dekor = { /radius = t/höhe_klein; /rand_farbe = ring; /rand_breite = 1,5 }
+        })
+        {
+            ego/Blatt({ /breite = /Punkt(16,0); /höhe = /Punkt(16,0); /dekor = { /füllung = ego/Farbe(FarbtonToken(ton; /Vordergrund)); /radius = 8,0 } }).
+        }
+        ergo i/geklickt.
+    }
+
+    ## Eine Zeile im Menü der Absatzstile, in der Schrift des Stils
+    StilZeile || (*ego; id | Kennung; s | *Absatzstil; an | Bool) -> Bool
+    {
+        t | *Farbtafel = ego/Maße().
+        i | Interaktion = ego/Bediene(id; wahr).
+        füllung | Farbe = Zeilenfüllung(ego; id; i/schwebt; unwahr).
+        wenn i/fokus_sichtbar { füllung = ego/Farbe(/AkzentLeise). }
+        mit ego/Zeile({
+            /kennung = id; /interaktiv = wahr; /fokussierbar = wahr; /breite = /Füllen; /quer = /Mitte; /abstand = 8,0;
+            /innen = { /anfang = 8,0; /ende = 8,0; /oben = 5,0; /unten = 5,0 }; /dekor = { /füllung = füllung; /radius = t/radius_steuerung }
+        })
+        {
+            ego/Textblatt(s/name; { /rolle = s/rolle; /größe = Begrenze(s/größe * 0,7; t/text_sm; 22,0); /ellipsis = wahr }; ego/Farbe(/Vordergrund);
+                          { /breite = /Füllen }).
+            wenn an { ego/Symbolblatt(/Haken; 14,0; ego/Farbe(/Akzent)). }
+        }
+        ergo i/geklickt.
+    }
+}

@@ -1,0 +1,195 @@
+## Prüfprogramm (t/stdlib_prüfungen.c): std/wieland, Ausbaustufe 8 — Leinwand und Leisten (sss-nlc.15)
+## Ausschnitt, Einpassen, Stufen der Reinblende, Treffer in Leinwandpunkten, Schieben, Direkt-Zeiger und Formatleiste; ohne Fenster.
+
+#lade "std/wieland.sss"
+#lade "std/grafik/software.sss"
+#lade "std/prüf.sss"
+
+Platz || (ui | *Wieland; id | Kennung) -> Rechteck
+{
+    weiche ui/Vorbild(id)
+    {
+        /Etwas(r) => { ergo r. }
+        /Nichts => { ergo {}. }
+    }
+    unerreichbar.
+}
+
+Klick || (ui | *Wieland; x | D32; y | D32)
+{
+    ui/MausTaste(/Links; wahr; x; y).
+    ui/MausTaste(/Links; unwahr; x; y).
+}
+
+##* Klickt in die Mitte der Komponente aus dem vorigen Einzelbild; sie muss dort gestanden haben
+KlickAuf || (ui | *Wieland; id | Kennung)
+{
+    r | Rechteck = Platz(ui; id).
+    PrüfeWahr(r/breite > 0,0; »steht im Bild«).
+    Klick(ui; r/x + r/breite * 0,5; r/y + r/höhe * 0,5).
+}
+
+Nahe || (a | D32; b | D32) -> Bool { ergo Abs(a - b) < 0,001. }
+
+##* Merkt sich, wohin ein Punkt der Leinwand im Fenster fällt
+Probemaler || schablone
+{
+    x, y | *D32.
+}
+
+impl Leinwandmaler für Probemaler
+{
+    Male || (*ego; stift | *Leinwandstift)
+    {
+        *ego/x = stift/X(10,0).
+        *ego/y = stift/Y(20,0).
+        stift/Rechteck({ /breite = 10,0; /höhe = 10,0 }; Hex(255)).
+        stift/Text(»A«; 5,0; 5,0; 8,0; Hex(0)).
+    }
+}
+
+AnsichtPrüfen || (ui | *Wieland)
+{
+    a | KnotenAnsicht = { /x = 10,0; /y = 20,0; /reinblende = 1,0 }.
+    a/ReinblendeAuf(2,0; 110,0; 70,0).
+    PrüfeWahr(Nahe(a/x; -90,0) ∧ Nahe(a/y; -30,0) ∧ Nahe(a/reinblende; 2,0); »die Stelle bleibt stehen«).
+    a/PasseEin({ /x = 100,0; /y = 0,0; /breite = 200,0; /höhe = 100,0 }; 132,0; 432,0).
+    PrüfeWahr(Nahe(a/reinblende; 0,5) ∧ Nahe(a/x; 16,0 - 50,0) ∧ Nahe(a/y; 216,0 - 25,0); »eingepasst und mittig«).
+    a/PasseEin({}; 100,0; 100,0).
+    PrüfeWahr(Nahe(a/reinblende; 1,0) ∧ Nahe(a/x; 0,0); »leerer Inhalt«).
+    stufen | [3]D32 = { 0,5; 1,0; 2,0 }.
+    PrüfeWahr(Nahe(Reinblendstufe(stufen; 1,0; 1); 2,0) ∧ Nahe(Reinblendstufe(stufen; 0,8; -1); 0,5); »nächste Stufe«).
+    PrüfeWahr(Nahe(Reinblendstufe(stufen; 2,0; 1); 2,0) ∧ Nahe(Reinblendstufe(stufen; 0,5; -1); 0,5); »am Ende bleibt sie«).
+}
+
+LeinwandBild || (ui | *Wieland; a | *KnotenAnsicht; x | *D32; y | *D32) -> LeinwandErgebnis
+{
+    erg | LeinwandErgebnis = {}.
+    mit ui/Einzelbild(300,0; 260,0; 1,0; 0,016)
+    {
+        mit ui/Spalte({})
+        {
+            probe | Probemaler = { /x = x; /y = y }.
+            erg = ui/Leinwand(»l«; a; LeinwandmalerAus(ui; probe); { /höhe = /Punkt(200,0); /inhalt = { /breite = 1000,0; /höhe = 100,0 }; /raster = 50,0 }).
+            ui/Reinblendsteuerung(»r«; a; { /feld = ui/Kennung(»l«) }).
+        }
+    }
+    ergo erg.
+}
+
+LeinwandPrüfen || (ui | *Wieland)
+{
+    a | KnotenAnsicht = {}.
+    x | D32 = 0,0.
+    y | D32 = 0,0.
+    ui/MausWeg().
+    LeinwandBild(ui; &a; &x; &y).
+    LeinwandBild(ui; &a; &x; &y).
+    PrüfeWahr(Nahe(a/reinblende; 0,268); »genullt passt es ein«).
+    a = { /x = 20,0; /y = 10,0; /reinblende = 2,0 }.
+    ui/MausBewegt(60,0; 90,0).
+    erg | LeinwandErgebnis = LeinwandBild(ui; &a; &x; &y).
+    PrüfeWahr(Nahe(x; 40,0) ∧ Nahe(y; 50,0); »der Stift rechnet um«).
+    PrüfeWahr(erg/schwebt ∧ Nahe(erg/x; 20,0) ∧ Nahe(erg/y; 40,0); »Zeiger in Leinwandpunkten«).
+    Klick(ui; 60,0; 90,0).
+    erg = LeinwandBild(ui; &a; &x; &y).
+    PrüfeWahr(erg/geklickt; »Klick«).
+
+    ## Rad am Zeiger: die Stelle unter ihm bleibt
+    ui/MausRad(0,0; 1,0).
+    erg = LeinwandBild(ui; &a; &x; &y).
+    PrüfeWahr(a/reinblende > 2,1 ∧ erg/sicht_neu ∧ Abs((60,0 - a/x) : a/reinblende - 20,0) < 0,01; »Rad am Zeiger«).
+
+    ## die mittlere Taste schiebt
+    vor_x | D32 = a/x.
+    ui/MausTaste(/Mitte; wahr; 60,0; 90,0).
+    LeinwandBild(ui; &a; &x; &y).
+    ui/MausBewegt(85,0; 90,0).
+    LeinwandBild(ui; &a; &x; &y).
+    PrüfeWahr(Nahe(a/x - vor_x; 25,0); »geschoben«).
+    ui/MausTaste(/Mitte; unwahr; 85,0; 90,0).
+    LeinwandBild(ui; &a; &x; &y).
+
+    ## die Steuerung setzt auf 100 %, die Mitte bleibt stehen
+    mitte | D32 = (150,0 - a/x) : a/reinblende.
+    KlickAuf(ui; ui/KennungAus(ui/Kennung(»r«); »prozent«)).
+    LeinwandBild(ui; &a; &x; &y).
+    PrüfeWahr(Nahe(a/reinblende; 1,0) ∧ Abs(150,0 - a/x - mitte) < 0,01; »auf 100 %«).
+    KlickAuf(ui; ui/KennungAus(ui/Kennung(»r«); »Vergrößern«)).
+    LeinwandBild(ui; &a; &x; &y).
+    PrüfeWahr(Nahe(a/reinblende; 1,25); »nächste Stufe«).
+    ui/MausWeg().
+}
+
+FormatBild || (ui | *Wieland; format | *Textformat) -> FormatErgebnis
+{
+    erg | FormatErgebnis = {}.
+    mit ui/Einzelbild(600,0; 300,0; 1,0; 0,016) { mit ui/Zeile({}) { erg = ui/Formatleiste(»f«; format). } }
+    ergo erg.
+}
+
+FormatPrüfen || (ui | *Wieland)
+{
+    f | Textformat = { /absatzstil = 3; /größe = 14,0 }.
+    id | Kennung = ui/Kennung(»f«).
+    FormatBild(ui; &f).
+    KlickAuf(ui; ui/KennungAus(id; »Fett«)).
+    erg | FormatErgebnis = FormatBild(ui; &f).
+    PrüfeWahr(f/fett ∧ erg/geändert; »fett«).
+    sid | Kennung = ui/KennungAus(id; »absatzstil«).
+    KlickAuf(ui; sid).
+    für 0..2 { FormatBild(ui; &f). }
+    KlickAuf(ui; KennungNr(sid; 0)).
+    FormatBild(ui; &f).
+    PrüfeWahr(f/absatzstil == 0 ∧ Nahe(f/größe; 32,0); »der Stil setzt die Größe«).
+    lid | Kennung = ui/KennungAus(id; »liste«).
+    für k | 0..2
+    {
+        FormatBild(ui; &f).
+        KlickAuf(ui; lid).
+        für 0..2 { FormatBild(ui; &f). }
+        KlickAuf(ui; KennungNr(lid; 1)).
+        FormatBild(ui; &f).
+        wenn k == 0 { PrüfeWahr(f/liste == /Nummern; »nummeriert«). } sonst { PrüfeWahr(f/liste == /Keine; »noch einmal nimmt sie weg«). }
+    }
+    did | Kennung = ui/KennungAus(id; »löschen«).
+    FormatBild(ui; &f).
+    KlickAuf(ui; did).
+    erg = FormatBild(ui; &f).
+    PrüfeWahr(¬erg/löschen; »erst die Rückfrage«).
+    FormatBild(ui; &f).
+    KlickAuf(ui; ui/KennungAus(did; »ja«)).
+    erg = FormatBild(ui; &f).
+    PrüfeWahr(erg/löschen; »bestätigt«).
+    ui/MausWeg().
+}
+
+ZeigerPrüfen || (ui | *Wieland)
+{
+    PrüfeWahr(NamensFarbton(»Mia«) == NamensFarbton(»Mia«); »der Name bestimmt die Farbe«).
+    PrüfeWahr(SchriftAuf(Hex(16777215)) == Hex(1315860) ∧ SchriftAuf(Hex(0)) == Hex(16777215); »lesbar auf Hell und Dunkel«).
+    zeiger | [2]DirektZeiger = { { /name = »Mia«; /x = 30,0; /y = 30,0; /sagt = »hier« }; { /name = »Bo«; /weg = wahr } }.
+    für 0..2 { mit ui/Einzelbild(200,0; 100,0; 1,0; 0,016) { ui/DirektZeigerEbene(»z«; zeiger). } }
+}
+
+Ausführen || () -> G32
+{
+    einheit | Softwaregrafikeinheit = Softwaregrafikeinheit/Neu().
+    final einheit/Freigeben().
+    satz; f |= Schriftsatz/Neu(&einheit).
+    PrüfeWahr(f == /KeinFehler).
+    final satz/Freigeben().
+    satz/seitengröße = 64.
+    ui; g |= Wieland/Neu().
+    PrüfeWahr(g == /KeinFehler).
+    final ui/Freigeben().
+    ui/SetzeSchriften(&satz).
+    ui/palette/SetzeReduzierteBewegung(wahr).
+
+    AnsichtPrüfen(&ui).
+    LeinwandPrüfen(&ui).
+    FormatPrüfen(&ui).
+    ZeigerPrüfen(&ui).
+    #ausgabe 1618
+    ergo 0.
+}

@@ -1,0 +1,788 @@
+## Standardmodul: Regex — reguläre Ausdrücke mit Rückverfolgung und Schrittgrenze
+##
+## Einbinden mit:  #import "std/regex.sss".   oder   Regex || #import "std/regex.sss".
+##
+## Die übliche Schreibweise: Zeichen und Fluchtfolgen (`\.`, `\n`, `\t`, `\xHH`), `.`, Klassen `[a-z]` und `[^a-z]`,
+## `\d \w \s` und ihre Gegenteile, `\b` und `\B`, `^` und `$`, Gruppen `( )`, `(?: )` und `(?<name> )`, `|` und die
+## Wiederholungen `* + ? {n} {n,} {n,m}`, jede mit `?` dahinter so kurz wie möglich. Vorausschau und Rückverweise gibt es
+## nicht. Muster und Text sind UTF-8, alle Stellen sind Bytes. `\w` und das Ignorieren von Groß- und Kleinschreibung kennen
+## auch Umlaute, griechische und kyrillische Buchstaben.
+##
+## Das Muster wird einmal übersetzt. Die Suche verfolgt zurück, bricht aber nach einer Zahl von Schritten ab, die mit dem
+## Text wächst: Auch `(a+)+$` hält das Programm nicht auf.
+##
+##     r; fehler |= RegulärerAusdruck/Neu(»(?<tag>\\d+)\\.(\\d+)«).
+##     final r/Freigeben().
+##     wenn r/Suche(»am 24.12.«) == /Gefunden { g |= r/Gruppe(1). … }
+
+#import "std/kern_import.sss".
+#import "std/speicher.sss".
+#import "std/sammlung/liste.sss".
+#import "std/text.sss".
+
+##* Wie ein Muster zu lesen ist
+Regexschalter || schablone
+{
+    ##* Groß- und Kleinbuchstaben gelten als gleich
+    ohne_groß | Bool.
+    ##* `^` und `$` gelten an jeder Zeile statt nur an Anfang und Ende des Texts
+    mehrzeilig | Bool.
+    ##* `.` trifft auch den Zeilenumbruch
+    punkt_alles | Bool.
+}
+
+##* Wie eine Suche ausging
+Regexausgang || variante(N8)
+{
+    Keiner.
+    Gefunden.
+    ##* Die Schrittgrenze war erreicht; ob es einen Treffer gibt, ist offen
+    Abgebrochen.
+}
+
+##* Wo eine Gruppe im Text steht
+Regexgruppe || schablone
+{
+    ##* Bytes `von` bis vor `bis`
+    von, bis | N64.
+    ##* Die Gruppe war am Treffer beteiligt (sonst sind beide Stellen 0)
+    dabei | Bool.
+}
+
+##* So viele Gruppen hat ein Muster höchstens
+REGEX_GRUPPEN_MAX  || 64.
+## Größe des übersetzten Musters, Verschachtelung und größte Zahl in `{n,m}`
+REGEX_BEFEHLE_MAX  || 20000.
+REGEX_TIEFE_MAX    || 60.
+REGEX_WIEDERHOLUNG || 1000.
+## Nicht belegte Stelle
+REGEX_LEER         || N64/MAX.
+## `{n,}`, `*` und `+`: ohne Obergrenze
+REGEX_OFFEN        || N32/MAX.
+
+RegexBefehlsart || variante(N8)
+{
+    ##* Das Zeichen `a`
+    Zeichen.
+    ##* Jedes Zeichen (ohne Zeilenumbruch, solange nicht `punkt_alles` gilt)
+    Beliebig.
+    ##* Ein Zeichen aus den Bereichen `a` bis vor `b`
+    Klasse.
+    KlasseNicht.
+    Anfang.
+    Ende.
+    Wortgrenze.
+    KeineWortgrenze.
+    ##* Weiter bei `a`, und wenn das scheitert, bei `b` (beide relativ zu diesem Befehl)
+    Teilen.
+    ##* Weiter bei `a` (relativ)
+    Sprung.
+    ##* Merkt die Stelle im Platz `a`
+    Merke.
+    ##* Scheitert, wenn seit `Merke a` kein Zeichen verbraucht wurde: So endet eine Schleife über nichts
+    Bewegt.
+    Treffer.
+}
+
+RegexBefehl || schablone
+{
+    art | RegexBefehlsart.
+    a, b | G32.
+}
+
+##* Zeichen `von` bis einschließlich `bis`
+RegexBereich || schablone
+{
+    von, bis | N32.
+}
+
+##* Ein Eintrag der Rückverfolgung: weiter bei `befehl` und `stelle`, oder (`platz` gesetzt) dort den alten Wert wiederherstellen
+RegexRückweg || schablone
+{
+    befehl | N32.
+    platz | N32 = N32/MAX.
+    stelle | N64.
+}
+
+## ---------------------------------------------------------------------------
+## Zeichen
+## ---------------------------------------------------------------------------
+
+##* Das Zeichen ab Byte `i` und seine Länge; ungültiges UTF-8 ist ein Ersatzzeichen von einem Byte
+RegexLies || (t | Text; i | N64) -> (zeichen | N32; länge | N64)
+{
+    b | N8 = t/daten[i].
+    wenn b < 128 { ergo N32(b); 1. }
+    it | ZeichenIterator = t[i..]/Zeichen().
+    weiche it/Nächstes()
+    {
+        /Etwas(z) =>
+        {
+            wenn z == ERSATZZEICHEN ∧ ¬(b == 239) { ergo z; 1. }
+            wenn z < 2048 { ergo z; 2. }
+            wenn z < 65536 { ergo z; 3. }
+            ergo z; 4.
+        }
+        /Nichts => {}
+    }
+    ergo ERSATZZEICHEN; 1.
+}
+
+##* Der Kleinbuchstabe zu `z` (lateinisch samt Umlauten, griechisch, kyrillisch)
+RegexKlein || (z | N32) -> N32
+{
+    wenn z >= 65 ∧ z <= 90 { ergo z + 32. }
+    wenn z < 192 { ergo z. }
+    wenn z <= 222 ∧ z != 215 { ergo z + 32. }
+    wenn z == 7838 { ergo 223. }
+    wenn z >= 256 ∧ z <= 311 ∧ z % 2 == 0 { ergo z + 1. }
+    wenn z >= 330 ∧ z <= 375 ∧ z % 2 == 0 { ergo z + 1. }
+    wenn z >= 913 ∧ z <= 939 ∧ z != 930 { ergo z + 32. }
+    wenn z >= 1040 ∧ z <= 1071 { ergo z + 32. }
+    wenn z >= 1024 ∧ z <= 1039 { ergo z + 80. }
+    ergo z.
+}
+
+##* Gehört `z` zu einem Wort: Buchstabe, Ziffer oder Unterstrich
+RegexWortzeichen || (z | N32) -> Bool
+{
+    wenn z < 128 { ergo (z >= 48 ∧ z <= 57) ∨ (z >= 65 ∧ z <= 90) ∨ (z >= 97 ∧ z <= 122) ∨ z == 95. }
+    wenn z == 215 ∨ z == 247 { ergo unwahr. }
+    ergo z == 170 ∨ z == 181 ∨ z == 186 ∨ (z >= 192 ∧ z <= 591) ∨ (z >= 880 ∧ z <= 1327 ∧ z != 894 ∧ z != 903) ∨ (z >= 7680 ∧ z <= 8191).
+}
+
+##* Steht ab Byte `i` ein Wortzeichen?
+RegexWortAn || (text | Text; i | N64) -> Bool
+{
+    wenn i >= text/länge { ergo unwahr. }
+    z; * |= RegexLies(text; i).
+    ergo RegexWortzeichen(z).
+}
+
+## ---------------------------------------------------------------------------
+## Der Ausdruck
+## ---------------------------------------------------------------------------
+
+##* Ein übersetztes Muster samt dem Ergebnis der letzten Suche
+RegulärerAusdruck || schablone
+{
+    befehle | Liste[RegexBefehl].
+    bereiche | Liste[RegexBereich].
+    ##* Name je Gruppe (leer ohne); die Texte zeigen in `muster`
+    namen | Liste[Text].
+    ##* Eine Kopie des Musters
+    muster | Textwirt.
+    schalter | Regexschalter.
+    ##* Gruppen im Muster, ohne den ganzen Treffer (Gruppe 0)
+    gruppen | N64.
+    ##* Warum das Muster ungültig ist (leer: gültig) und an welchem Byte
+    meldung | Text.
+    meldung_stelle | N64.
+
+    ## Übersetzen: Lesestelle, Tiefe, Zahl der Merkplätze für Schleifen
+    lies | N64.
+    tiefe | N64.
+    schleifen | N64.
+    block | Liste[RegexBefehl].
+    ## Suche: je Gruppe Anfang und Ende, dahinter die Schleifen
+    plätze | Liste[N64].
+    rückwege | Liste[RegexRückweg].
+}
+
+impl RegulärerAusdruck
+{
+    ##* Übersetzt `muster`. Bei `/UngültigesFormat` nennt `meldung` den Grund und `meldung_stelle` das Byte; auch dann ist
+    ##* der Ausdruck freizugeben, seine Suche findet nichts.
+    Neu || (muster | Text; schalter | Regexschalter = {}; wirt | *dyn Speicherwirt = umgebung/speicherwirt) -> (ausdruck | Ego = {}; fehler | Fehler = /KeinFehler)
+    {
+        r | Ego = {}.
+        r/befehle = Liste[RegexBefehl]/Neu(wirt).
+        r/bereiche = Liste[RegexBereich]/Neu(wirt).
+        r/namen = Liste[Text]/Neu(wirt).
+        r/muster = Textwirt/Neu(wirt).
+        r/block = Liste[RegexBefehl]/Neu(wirt).
+        r/plätze = Liste[N64]/Neu(wirt).
+        r/rückwege = Liste[RegexRückweg]/Neu(wirt).
+        r/schalter = schalter.
+        r/muster/AnhängenText(muster).
+        r/namen/Anhängen(»«).
+        r/Sende(/Merke; 0).
+        wenn r/Auswahl()
+        {
+            wenn r/lies < r/muster/länge { r/Melde(»Klammer zu ohne Klammer auf«). }
+        }
+        r/Sende(/Merke; 1).
+        r/Sende(/Treffer).
+        wenn r/meldung/länge > 0 { ergo r; /UngültigesFormat. }
+        ## die Merkplätze der Schleifen liegen hinter denen der Gruppen; ihre Zahl steht erst jetzt fest
+        für i | 0..r/befehle/länge
+        {
+            b | *RegexBefehl = &r/befehle[i].
+            wenn b/a >= 0 ∨ (b/art != /Merke ∧ b/art != /Bewegt) { weiter. }
+            b/a = G32((r/gruppen + 1) * 2) - 1 - b/a.
+        }
+        für 0..(r/gruppen + 1) * 2 + r/schleifen { r/plätze/Anhängen(REGEX_LEER). }
+        ergo r; /KeinFehler.
+    }
+
+    ## -----------------------------------------------------------------------
+    ## Übersetzen
+    ## -----------------------------------------------------------------------
+
+    ## Merkt den ersten Fehler; alle Leseroutinen geben danach `unwahr`
+    Melde || (*ego; meldung | Text) -> Bool
+    {
+        wenn ego/meldung/länge == 0
+        {
+            ego/meldung = meldung.
+            ego/meldung_stelle = ego/lies.
+        }
+        ergo unwahr.
+    }
+
+    Sende || (*ego; art | RegexBefehlsart; a | G32 = 0; b | G32 = 0)
+    {
+        ego/befehle/Anhängen({ /art = art; /a = a; /b = b }).
+    }
+
+    ## Steht an der Lesestelle das Byte `b`?
+    Folgt || (*ego; b | N8) -> Bool
+    {
+        t | Text = ego/muster/AlsText().
+        ergo ego/lies < t/länge ∧ t/daten[ego/lies] == b.
+    }
+
+    Nimm || (*ego; b | N8) -> Bool
+    {
+        wenn ¬ego/Folgt(b) { ergo unwahr. }
+        ego/lies += 1.
+        ergo wahr.
+    }
+
+    ## Schiebt vor die Befehle ab `ab` einen weiteren
+    Davor || (*ego; ab | N64; befehl | RegexBefehl)
+    {
+        ego/befehle/Einfügen(ab; befehl).
+    }
+
+    ## Zweige mit `|`
+    Auswahl || (*ego) -> Bool
+    {
+        ego/tiefe += 1.
+        wenn ego/tiefe > REGEX_TIEFE_MAX { ergo ego/Melde(»Zu tief verschachtelt«). }
+        ab | N64 = ego/befehle/länge.
+        wenn ¬ego/Folge() { ergo unwahr. }
+        wenn ego/Nimm(124)
+        {
+            ## Teilen, erster Zweig, Sprung ans Ende, übrige Zweige
+            ego/Davor(ab; { /art = /Teilen; /a = 1; /b = G32(ego/befehle/länge - ab) + 2 }).
+            hinaus | N64 = ego/befehle/länge.
+            ego/Sende(/Sprung).
+            wenn ¬ego/Auswahl() { ergo unwahr. }
+            ego/befehle[hinaus]/a = G32(ego/befehle/länge - hinaus).
+        }
+        ego/tiefe -= 1.
+        ergo wahr.
+    }
+
+    ## Teile hintereinander bis `|`, `)` oder zum Ende
+    Folge || (*ego) -> Bool
+    {
+        solange ego/lies < ego/muster/länge
+        {
+            wenn ego/Folgt(124) ∨ ego/Folgt(41) { raus. }
+            ab | N64 = ego/befehle/länge.
+            wenn ¬ego/Teil() { ergo unwahr. }
+            wenn ¬ego/Wiederhole(ab) { ergo unwahr. }
+        }
+        ergo wahr.
+    }
+
+    ## Eine Zahl in `{n,m}`
+    Zahl || (*ego; ziel | *N32) -> Bool
+    {
+        t | Text = ego/muster/AlsText().
+        von | N64 = ego/lies.
+        zahl | N32 = 0.
+        solange ego/lies < t/länge ∧ t/daten[ego/lies] >= 48 ∧ t/daten[ego/lies] <= 57
+        {
+            zahl = zahl * 10 + N32(t/daten[ego/lies] - 48).
+            wenn zahl > 100000 { zahl = 100000. }
+            ego/lies += 1.
+        }
+        *ziel = zahl.
+        ergo ego/lies > von.
+    }
+
+    ## Eine Wiederholung hinter dem Teil, dessen Befehle bei `ab` beginnen
+    Wiederhole || (*ego; ab | N64) -> Bool
+    {
+        kleinste | N32 = 1.
+        größte | N32 = 1.
+        start | N64 = ego/lies.
+        wenn ego/Nimm(42) { kleinste = 0. größte = REGEX_OFFEN. }
+        sonst wenn ego/Nimm(43) { größte = REGEX_OFFEN. }
+        sonst wenn ego/Nimm(63) { kleinste = 0. }
+        sonst wenn ego/Nimm(123)
+        {
+            ## `{` ohne gültige Zahlen ist ein gewöhnliches Zeichen
+            gültig | Bool = ego/Zahl(&kleinste).
+            größte = kleinste.
+            wenn gültig ∧ ego/Nimm(44) { wenn ¬ego/Zahl(&größte) { größte = REGEX_OFFEN. } }
+            wenn ¬gültig ∨ ¬ego/Nimm(125)
+            {
+                ego/lies = start.
+                ergo wahr.
+            }
+            wenn kleinste > größte { ergo ego/Melde(»Die Grenzen in { } sind vertauscht«). }
+            wenn kleinste > REGEX_WIEDERHOLUNG ∨ (größte != REGEX_OFFEN ∧ größte > REGEX_WIEDERHOLUNG) { ergo ego/Melde(»Mehr als 1000 Wiederholungen«). }
+        }
+        sonst { ergo wahr. }
+        kurz | Bool = ego/Nimm(63).
+        wenn ego/Folgt(42) ∨ ego/Folgt(43) ∨ ego/Folgt(63) { ergo ego/Melde(»Wiederholung ohne etwas davor«). }
+
+        ## der Teil steht einmal da; alle Sprünge darin sind relativ, also lässt er sich kopieren
+        ego/block/länge = 0.
+        für i | ab..ego/befehle/länge { ego/block/Anhängen(ego/befehle[i]). }
+        n | N64 = ego/block/länge.
+        ego/befehle/länge = ab.
+        kopien | N64 = N64(kleinste) + 1.
+        wenn größte != REGEX_OFFEN { kopien = N64(größte). }
+        wenn ab + kopien * (n + 1) + 4 > REGEX_BEFEHLE_MAX { ergo ego/Melde(»Das Muster ist zu groß«). }
+        für 0..kleinste { ego/Kopiere(). }
+        wenn größte == REGEX_OFFEN
+        {
+            ## Teilen, Merke, Teil, Bewegt, Sprung zurück
+            platz | G32 = -1 - G32(ego/schleifen).
+            ego/schleifen += 1.
+            ego/SendeTeilen(G32(n) + 4; kurz).
+            ego/Sende(/Merke; platz).
+            ego/Kopiere().
+            ego/Sende(/Bewegt; platz).
+            ego/Sende(/Sprung; 0 - G32(n) - 3).
+        }
+        sonst
+        {
+            für k | kleinste..größte
+            {
+                ego/SendeTeilen(G32(größte - k) * (G32(n) + 1); kurz).
+                ego/Kopiere().
+            }
+        }
+        ergo wahr.
+    }
+
+    Kopiere || (*ego)
+    {
+        für i | 0..ego/block/länge { ego/befehle/Anhängen(ego/block[i]). }
+    }
+
+    ## Entweder den nächsten Befehl oder den um `weit` entfernten zuerst; `kurz` will zuerst hinaus
+    SendeTeilen || (*ego; weit | G32; kurz | Bool)
+    {
+        wenn kurz { ego/Sende(/Teilen; weit; 1). } sonst { ego/Sende(/Teilen; 1; weit). }
+    }
+
+    ## Ein Zeichen, eine Klasse, eine Gruppe oder ein Anker
+    Teil || (*ego) -> Bool
+    {
+        t | Text = ego/muster/AlsText().
+        z; länge |= RegexLies(t; ego/lies).
+        weiche z
+        {
+            40 => { ergo ego/Klammer(). }
+            91 => { ergo ego/Klasse(). }
+            46 => { ego/Sende(/Beliebig). }
+            94 => { ego/Sende(/Anfang). }
+            36 => { ego/Sende(/Ende). }
+            42 ∨ 43 ∨ 63 => { ergo ego/Melde(»Wiederholung ohne etwas davor«). }
+            92 =>
+            {
+                ego/lies += 1.
+                wenn ego/lies >= t/länge { ergo ego/Melde(»\\ am Ende des Musters«). }
+                b | N8 = t/daten[ego/lies].
+                wenn b == 98 { ego/Sende(/Wortgrenze). ego/lies += 1. ergo wahr. }
+                wenn b == 66 { ego/Sende(/KeineWortgrenze). ego/lies += 1. ergo wahr. }
+                von | N64 = ego/bereiche/länge.
+                wenn ego/Klassenkürzel(b)
+                {
+                    ego/lies += 1.
+                    ego/Sende(/Klasse; G32(von); G32(ego/bereiche/länge)).
+                    ergo wahr.
+                }
+                c | N32 = 0.
+                wenn ¬ego/Fluchtfolge(&c) { ergo unwahr. }
+                ego/SendeZeichen(c).
+                ergo wahr.
+            }
+            sonst => { ego/SendeZeichen(z). }
+        }
+        ego/lies += länge.
+        ergo wahr.
+    }
+
+    SendeZeichen || (*ego; z | N32)
+    {
+        c | N32 = z.
+        wenn ego/schalter/ohne_groß { c = RegexKlein(c). }
+        ego/Sende(/Zeichen; G32(c)).
+    }
+
+    ## `\d \w \s` und ihre Gegenteile als Bereiche; `unwahr`, wenn `b` keins davon ist
+    Klassenkürzel || (*ego; b | N8) -> Bool
+    {
+        weiche b
+        {
+            100 => { ego/bereiche/Anhängen({ /von = 48; /bis = 57 }). }
+            68 =>
+            {
+                ego/bereiche/Anhängen({ /von = 0; /bis = 47 }).
+                ego/bereiche/Anhängen({ /von = 58; /bis = 1114111 }).
+            }
+            115 =>
+            {
+                ego/bereiche/Anhängen({ /von = 9; /bis = 13 }).
+                ego/bereiche/Anhängen({ /von = 32; /bis = 32 }).
+                ego/bereiche/Anhängen({ /von = 160; /bis = 160 }).
+            }
+            83 =>
+            {
+                ego/bereiche/Anhängen({ /von = 0; /bis = 8 }).
+                ego/bereiche/Anhängen({ /von = 14; /bis = 31 }).
+                ego/bereiche/Anhängen({ /von = 33; /bis = 159 }).
+                ego/bereiche/Anhängen({ /von = 161; /bis = 1114111 }).
+            }
+            119 ∨ 87 =>
+            {
+                ## die Wortzeichen zusammenhängend einsammeln, bei `\W` das Gegenteil
+                will | Bool = b == 119.
+                start | N32 = 0.
+                drin | Bool = unwahr.
+                für z | 0..8193
+                {
+                    passt | Bool = z < 8192 ∧ RegexWortzeichen(N32(z)) == will.
+                    wenn passt ∧ ¬drin { start = N32(z). drin = wahr. }
+                    wenn ¬passt ∧ drin { ego/bereiche/Anhängen({ /von = start; /bis = N32(z) - 1 }). drin = unwahr. }
+                }
+                wenn ¬will { ego/bereiche/Anhängen({ /von = 8192; /bis = 1114111 }). }
+            }
+            sonst => { ergo unwahr. }
+        }
+        ergo wahr.
+    }
+
+    ## Das Zeichen hinter `\`; die Lesestelle steht auf dem Zeichen und danach dahinter
+    Fluchtfolge || (*ego; ziel | *N32) -> Bool
+    {
+        t | Text = ego/muster/AlsText().
+        z; länge |= RegexLies(t; ego/lies).
+        weiche z
+        {
+            110 => { *ziel = 10. }
+            114 => { *ziel = 13. }
+            116 => { *ziel = 9. }
+            102 => { *ziel = 12. }
+            118 => { *ziel = 11. }
+            120 =>
+            {
+                c | N32 = 0.
+                für nr | 1..3
+                {
+                    k | N64 = N64(nr).
+                    wenn ego/lies + k >= t/länge { ergo ego/Melde(»Hinter \\x stehen zwei Hexadezimalziffern«). }
+                    weiche HexWert(t/daten[ego/lies + k])
+                    {
+                        /Etwas(h) => { c = c * 16 + N32(h). }
+                        /Nichts => { ergo ego/Melde(»Hinter \\x stehen zwei Hexadezimalziffern«). }
+                    }
+                }
+                *ziel = c.
+                ego/lies += 2.
+            }
+            sonst =>
+            {
+                ## Buchstaben und Ziffern sind für Fluchtfolgen vorbehalten, damit ein Rückverweis nicht still etwas anderes meint
+                wenn z >= 49 ∧ z <= 57 { ergo ego/Melde(»Rückverweise gibt es nicht«). }
+                wenn z < 128 ∧ RegexWortzeichen(z) ∧ z != 95 { ergo ego/Melde(»Unbekannte Fluchtfolge«). }
+                *ziel = z.
+            }
+        }
+        ego/lies += länge.
+        ergo wahr.
+    }
+
+    Klammer || (*ego) -> Bool
+    {
+        auf | N64 = ego/lies.
+        ego/lies += 1.
+        gruppe | N64 = 0.
+        wenn ego/Nimm(63)
+        {
+            t | Text = ego/muster/AlsText().
+            ego/Nimm(80).
+            wenn ego/Nimm(60)
+            {
+                von | N64 = ego/lies.
+                solange ego/lies < t/länge ∧ t/daten[ego/lies] != 62
+                {
+                    z; länge |= RegexLies(t; ego/lies).
+                    wenn ¬RegexWortzeichen(z) ∨ (ego/lies == von ∧ z >= 48 ∧ z <= 57) { ergo ego/Melde(»Das ist kein Gruppenname«). }
+                    ego/lies += länge.
+                }
+                name | Text = t/Teiltext(von; ego/lies).
+                wenn name/länge == 0 ∨ ¬ego/Nimm(62) { ergo ego/Melde(»Der Gruppenname endet mit >«). }
+                für i | 0..ego/namen/länge { wenn ego/namen[i] == name { ergo ego/Melde(»Diesen Gruppennamen gibt es schon«). } }
+                ego/namen/Anhängen(name).
+                gruppe = ego/namen/länge - 1.
+            }
+            sonst wenn ¬ego/Nimm(58) { ergo ego/Melde(»Vorausschau gibt es nicht«). }
+        }
+        sonst
+        {
+            ego/namen/Anhängen(»«).
+            gruppe = ego/namen/länge - 1.
+        }
+        wenn ego/namen/länge > REGEX_GRUPPEN_MAX { ergo ego/Melde(»Mehr als 63 Gruppen«). }
+        wenn gruppe > 0
+        {
+            ego/gruppen = gruppe.
+            ego/Sende(/Merke; G32(gruppe * 2)).
+        }
+        wenn ¬ego/Auswahl() { ergo unwahr. }
+        wenn ¬ego/Nimm(41)
+        {
+            ego/lies = auf.
+            ergo ego/Melde(»Klammer auf ohne Klammer zu«).
+        }
+        wenn gruppe > 0 { ego/Sende(/Merke; G32(gruppe * 2 + 1)). }
+        ergo wahr.
+    }
+
+    ## `[…]`; eine Klammer zu direkt am Anfang gehört dazu
+    Klasse || (*ego) -> Bool
+    {
+        t | Text = ego/muster/AlsText().
+        auf | N64 = ego/lies.
+        ego/lies += 1.
+        nicht | Bool = ego/Nimm(94).
+        von | N64 = ego/bereiche/länge.
+        erstes | Bool = wahr.
+        solange erstes ∨ ¬ego/Folgt(93)
+        {
+            wenn ego/lies >= t/länge
+            {
+                ego/lies = auf.
+                ergo ego/Melde(»[ ohne ]«).
+            }
+            erstes = unwahr.
+            a | N32 = 0.
+            kürzel | Bool = unwahr.
+            wenn ¬ego/Klassenzeichen(&a; &kürzel) { ergo unwahr. }
+            wenn kürzel { weiter. }
+            b | N32 = a.
+            ## ein Strich vor der Klammer zu ist ein Strich
+            wenn ego/Folgt(45) ∧ ego/lies + 1 < t/länge ∧ t/daten[ego/lies + 1] != 93
+            {
+                ego/lies += 1.
+                wenn ¬ego/Klassenzeichen(&b; &kürzel) { ergo unwahr. }
+                wenn kürzel ∨ b < a { ergo ego/Melde(»Der Bereich in [ ] ist ungültig«). }
+            }
+            ego/bereiche/Anhängen({ /von = a; /bis = b }).
+        }
+        ego/lies += 1.
+        art | RegexBefehlsart = /Klasse.
+        wenn nicht { art = /KlasseNicht. }
+        ego/Sende(art; G32(von); G32(ego/bereiche/länge)).
+        ergo wahr.
+    }
+
+    Klassenzeichen || (*ego; ziel | *N32; kürzel | *Bool) -> Bool
+    {
+        t | Text = ego/muster/AlsText().
+        wenn ego/Nimm(92)
+        {
+            wenn ego/lies >= t/länge { ergo ego/Melde(»\\ am Ende des Musters«). }
+            b | N8 = t/daten[ego/lies].
+            wenn b == 98 { *ziel = 8. ego/lies += 1. ergo wahr. }
+            wenn ego/Klassenkürzel(b) { *kürzel = wahr. ego/lies += 1. ergo wahr. }
+            ergo ego/Fluchtfolge(ziel).
+        }
+        z; länge |= RegexLies(t; ego/lies).
+        *ziel = z.
+        ego/lies += länge.
+        ergo wahr.
+    }
+
+    ## -----------------------------------------------------------------------
+    ## Suchen
+    ## -----------------------------------------------------------------------
+
+    ImBereich || (*ego; b | *RegexBefehl; z | N32) -> Bool
+    {
+        klein | N32 = z.
+        wenn ego/schalter/ohne_groß { klein = RegexKlein(z). }
+        für i | b/a..b/b
+        {
+            r | RegexBereich = ego/bereiche[N64(i)].
+            wenn z >= r/von ∧ z <= r/bis { ergo wahr. }
+            wenn ego/schalter/ohne_groß
+            {
+                wenn klein >= r/von ∧ klein <= r/bis { ergo wahr. }
+                ## `[A-Z]` trifft auch »a«: der Großbuchstabe liegt für fast alle Alphabete 32 davor
+                wenn klein >= 32 ∧ RegexKlein(klein - 32) == klein ∧ klein - 32 >= r/von ∧ klein - 32 <= r/bis { ergo wahr. }
+            }
+        }
+        ergo unwahr.
+    }
+
+    ##* Sucht den ersten Treffer ab Byte `ab`. Danach nennen `Gruppe(0)` und `Gruppe(n)` die Stellen.
+    Suche || (*ego; text | Text; ab | N64 = 0) -> Regexausgang
+    {
+        für i | 0..ego/plätze/länge { ego/plätze[i] = REGEX_LEER. }
+        wenn ego/meldung/länge > 0 ∨ ab > text/länge { ergo /Keiner. }
+        budget | N64 = 20000 + (text/länge - ab) * 200.
+        start | N64 = ab.
+        ## beginnt das Muster mit einem festen Zeichen, kommen nur dessen Stellen in Frage
+        erstes | N8 = 0.
+        wenn ¬ego/schalter/ohne_groß ∧ ego/befehle[1]/art == /Zeichen ∧ ego/befehle[1]/a < 128 { erstes = N8(ego/befehle[1]/a). }
+        solange wahr
+        {
+            wenn erstes != 0
+            {
+                solange start < text/länge ∧ text/daten[start] != erstes { start += 1. }
+                wenn start >= text/länge { ergo /Keiner. }
+            }
+            ausgang | Regexausgang = ego/Versuche(text; start; &budget).
+            wenn ausgang != /Keiner { ergo ausgang. }
+            wenn start >= text/länge { ergo /Keiner. }
+            *; länge |= RegexLies(text; start).
+            start += länge.
+        }
+        unerreichbar.
+    }
+
+    ## Ein Versuch genau ab `start`
+    Versuche || (*ego; text | Text; start | N64; budget | *N64) -> Regexausgang
+    {
+        ego/rückwege/länge = 0.
+        pc | N64 = 0.
+        i | N64 = start.
+        n | N64 = text/länge.
+        solange wahr
+        {
+            wenn *budget == 0 { ergo /Abgebrochen. }
+            *budget -= 1.
+            b | *RegexBefehl = &ego/befehle[pc].
+            weiter_so | Bool = unwahr.
+            weiche b/art
+            {
+                /Zeichen =>
+                {
+                    wenn i < n
+                    {
+                        z; länge |= RegexLies(text; i).
+                        wenn ego/schalter/ohne_groß { z = RegexKlein(z). }
+                        wenn G32(z) == b/a { i += länge. weiter_so = wahr. }
+                    }
+                }
+                /Beliebig =>
+                {
+                    wenn i < n
+                    {
+                        z; länge |= RegexLies(text; i).
+                        wenn z != 10 ∨ ego/schalter/punkt_alles { i += länge. weiter_so = wahr. }
+                    }
+                }
+                /Klasse ∨ /KlasseNicht =>
+                {
+                    wenn i < n
+                    {
+                        z; länge |= RegexLies(text; i).
+                        wenn ego/ImBereich(b; z) == (b/art == /Klasse) { i += länge. weiter_so = wahr. }
+                    }
+                }
+                /Anfang => { weiter_so = i == 0 ∨ (ego/schalter/mehrzeilig ∧ text/daten[i - 1] == 10). }
+                /Ende => { weiter_so = i == n ∨ (ego/schalter/mehrzeilig ∧ text/daten[i] == 10). }
+                /Wortgrenze ∨ /KeineWortgrenze =>
+                {
+                    davor | Bool = i > 0 ∧ RegexWortAn(text; text/ZeichenDavor(i)).
+                    weiter_so = (davor != RegexWortAn(text; i)) == (b/art == /Wortgrenze).
+                }
+                /Teilen =>
+                {
+                    ego/rückwege/Anhängen({ /befehl = N32(G64(pc) + G64(b/b)); /stelle = i }).
+                    pc = N64(G64(pc) + G64(b/a)).
+                    weiter.
+                }
+                /Sprung =>
+                {
+                    pc = N64(G64(pc) + G64(b/a)).
+                    weiter.
+                }
+                /Merke =>
+                {
+                    ego/rückwege/Anhängen({ /platz = N32(b/a); /stelle = ego/plätze[N64(b/a)] }).
+                    ego/plätze[N64(b/a)] = i.
+                    weiter_so = wahr.
+                }
+                /Bewegt => { weiter_so = ego/plätze[N64(b/a)] != i. }
+                /Treffer => { ergo /Gefunden. }
+            }
+            wenn weiter_so { pc += 1. weiter. }
+            ## zurück zur letzten Wahl, unterwegs die Merkplätze wiederherstellen
+            gefunden | Bool = unwahr.
+            solange ego/rückwege/länge > 0
+            {
+                r | RegexRückweg = ego/rückwege[ego/rückwege/länge - 1].
+                ego/rückwege/länge -= 1.
+                wenn r/platz != N32/MAX { ego/plätze[N64(r/platz)] = r/stelle. weiter. }
+                pc = N64(r/befehl).
+                i = r/stelle.
+                gefunden = wahr.
+                raus.
+            }
+            wenn ¬gefunden { ergo /Keiner. }
+        }
+        unerreichbar.
+    }
+
+    ##* Die Gruppe `nr` im letzten Treffer; 0 ist der ganze Treffer
+    Gruppe || (*ego; nr | N64) -> Regexgruppe
+    {
+        wenn nr > ego/gruppen ∨ ego/plätze/länge == 0 { ergo {}. }
+        von | N64 = ego/plätze[nr * 2].
+        bis | N64 = ego/plätze[nr * 2 + 1].
+        wenn von == REGEX_LEER ∨ bis == REGEX_LEER { ergo {}. }
+        ergo { /von = von; /bis = bis; /dabei = wahr }.
+    }
+
+    ##* Der Name der Gruppe `nr` (leer ohne Namen)
+    Gruppenname || (*ego; nr | N64) -> Text
+    {
+        wenn nr >= ego/namen/länge { ergo »«. }
+        ergo ego/namen[nr].
+    }
+
+    ##* Wo die Suche nach dem letzten Treffer weitergeht: dahinter, nach einem leeren Treffer ein Zeichen weiter
+    Danach || (*ego; text | Text) -> N64
+    {
+        g | Regexgruppe = ego/Gruppe(0).
+        wenn g/bis > g/von ∨ g/bis >= text/länge { ergo g/bis + N64(g/bis == g/von). }
+        *; länge |= RegexLies(text; g/bis).
+        ergo g/bis + länge.
+    }
+}
+
+impl StdKern/MitFreigabe für RegulärerAusdruck
+{
+    Freigeben || (*ego)
+    {
+        ego/befehle/Freigeben().
+        ego/bereiche/Freigeben().
+        ego/namen/Freigeben().
+        ego/muster/Freigeben().
+        ego/block/Freigeben().
+        ego/plätze/Freigeben().
+        ego/rückwege/Freigeben().
+    }
+}

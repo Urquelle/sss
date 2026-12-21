@@ -1,0 +1,1025 @@
+## Standardmodul: Wieland — Prüfen, Suchen, Filtern (k/wieland.md 14, Ausbaustufe 8)
+##
+## Einbinden mit:  #lade "std/wieland/prüfwerkzeuge.sss"   (kommt auch mit "std/wieland.sss")
+##
+## `Prüfübersicht` (Ergebnisse einer Prüfsammlung als Baum), `Regexprüfer` (ein Muster gegen einen Text halten, mit
+## `std/regex.sss`) und `Abfragebauer` (Bedingungen mit »alle« und »eine« verknüpfen, dazu `AbfrageText` und `AbfragePasst`).
+##
+##     erg |= ui/Prüfübersicht(»prüfungen«; posten; &gewählt).
+##     erg |= ui/Regexprüfer(»regex«; &muster; &text; &schalter).
+##     wenn ui/Abfragebauer(»filter«; felder; &abfrage) { neu_filtern = wahr. }
+
+#lade "graphen.sss"
+#lade "überlagerung.sss"
+#lade "eingabe.sss"
+Regex || #import "std/regex.sss".
+
+## ---------------------------------------------------------------------------
+## 1. Prüfübersicht
+## ---------------------------------------------------------------------------
+
+##* Eine Prüfung oder eine Sammlung von Prüfungen; die Posten stehen in Baumfolge
+Prüfposten || schablone
+{
+    name | Text.
+    ##* 0 für die obersten Sammlungen
+    tiefe | N32.
+    ##* Eine Sammlung zeigt den Stand ihrer Prüfungen, ihr eigener zählt nicht
+    stand | Laufstand.
+    ##* Sekunden; negativ: noch nicht gelaufen
+    dauer | D32 = -1,0.
+    ##* Warum sie scheiterte; jede Zeile steht unter ihr
+    meldung | Text.
+}
+
+PrüfübersichtStil || schablone
+{
+    ##* Standard: füllt die Breite
+    breite | Maß.
+    ##* Höhe der Zeilen in Punkten (0: 288)
+    höhe | D32.
+}
+
+PrüfübersichtErgebnis || schablone
+{
+    ##* Per Doppelklick oder Eingabetaste geöffnet oder -1
+    geöffnet | G32 = -1.
+    ##* Der Posten, dessen Startknopf gedrückt wurde, oder -1
+    ausführen | G32 = -1.
+    ##* Der Knopf »Alle ausführen«
+    alle_ausführen | Bool.
+    ##* `gewählt` hat sich geändert
+    gewählt_neu | Bool.
+    ##* Prüfungen ohne die Sammlungen
+    bestanden, gescheitert, übersprungen, anzahl | N64.
+}
+
+PrüfübersichtZustand || schablone
+{
+    suche | Textwirt.
+    ##* Zugeklappte Sammlungen, nach der Kennung ihres Wegs
+    zu | Menge[N64].
+    ##* 0: alle, 1: nur gescheiterte, 2: nur bestandene, 3: nur übersprungene
+    filter | G32.
+}
+
+PrüfübersichtFreigeben || (z | *PrüfübersichtZustand)
+{
+    z/suche/Freigeben().
+    z/zu/Freigeben().
+}
+
+##* Was die Übersicht über einen Posten weiß
+Prüfknoten || schablone
+{
+    ##* Kennung aus den Namen auf dem Weg zu ihm: gleich, auch wenn davor Posten dazukommen
+    weg | Kennung.
+    ##* Der Posten hinter seinem letzten Nachkommen
+    ende | N64.
+    stand | Laufstand.
+    dauer | D32.
+    ##* Er oder ein Nachkomme passt zum Filter
+    sichtbar | Bool.
+}
+
+##* Eine Zeile: ein Posten oder (`zeile` ≥ 0) eine Zeile seiner Meldung
+Prüfzeile || schablone
+{
+    posten | N64.
+    zeile | G32 = -1.
+    text | Text.
+}
+
+PRÜF_ZEILE || 26,0.
+
+##* Wertet die Posten von hinten nach vorn aus: Nachkommen, Stand und Dauer der Sammlungen
+PrüfknotenBauen || (ui | *Wieland; posten | []Prüfposten) -> []Prüfknoten
+{
+    n | N64 = posten/länge.
+    erg | []Prüfknoten = BildFeld(ui; Prüfknoten; n).
+    für r | 0..n
+    {
+        i | N64 = n - 1 - r.
+        p | *Prüfposten = &posten[i].
+        k | *Prüfknoten = &erg[i].
+        k/ende = i + 1.
+        k/stand = p/stand.
+        k/dauer = p/dauer.
+        wenn i + 1 >= n ∨ posten[i + 1]/tiefe <= p/tiefe { weiter. }
+        ## eine Sammlung: über die Kinder springen, deren Werte schon feststehen
+        zahlen | [6]N64 = {}.
+        dauer | D32 = -1,0.
+        c | N64 = i + 1.
+        solange c < n ∧ posten[c]/tiefe > p/tiefe
+        {
+            zahlen[N64(erg[c]/stand)] = zahlen[N64(erg[c]/stand)] + 1.
+            wenn erg[c]/dauer >= 0,0 { dauer = Max(dauer; 0,0) + erg[c]/dauer. }
+            c = erg[c]/ende.
+        }
+        k/ende = c.
+        k/stand = Gesamtstand(zahlen).
+        k/dauer = dauer.
+    }
+    ## der Weg: Kennung des Elternteils und Name; ein Stapel je Tiefe
+    stapel | [32]Kennung = {}.
+    für i | 0..n
+    {
+        t | N64 = N64(Min(posten[i]/tiefe; 31)).
+        eltern | Kennung = KENNUNG_SAAT.
+        wenn t > 0 { eltern = stapel[t - 1]. }
+        erg[i]/weg = KennungVonText(posten[i]/name; eltern).
+        stapel[t] = erg[i]/weg.
+    }
+    ergo erg.
+}
+
+impl Wieland
+{
+    ##* Prüfergebnisse als Baum: Sammlungen klappen, jede Prüfung zeigt Stand und Dauer, eine gescheiterte ihre Meldung
+    ##* darunter. Der Kopf startet alles, zählt die Ergebnisse (ein Klick auf eine Zahl filtert) und sucht nach Namen. Eine
+    ##* Zeile unter dem Zeiger bekommt ihren Startknopf. Tasten: Hoch und Runter wandern, Links und Rechts klappen, Eingabe
+    ##* öffnet. Nur sichtbare Zeilen entstehen.
+    Prüfübersicht || (*ego; beschriftung | Text; posten | []Prüfposten; gewählt | *G32; stil | PrüfübersichtStil = {}) -> PrüfübersichtErgebnis
+    {
+        id | Kennung = ego/Kennung(beschriftung).
+        liste | Kennung = ego/KennungAus(id; »zeilen«).
+        t | *Farbtafel = ego/Maße().
+        n | N64 = posten/länge.
+        erg | PrüfübersichtErgebnis = {}.
+        vorher | G32 = *gewählt.
+        wenn *gewählt >= G32(n) { *gewählt = -1. }
+        z; neu |= ZustandNeu(ego; PrüfübersichtZustand; ego/KennungAus(id; »prüf«); /Etwas(PrüfübersichtFreigeben)).
+        wenn neu
+        {
+            z/suche = Textwirt/Neu(ego/Wirt()).
+            z/zu = Menge[N64]/Neu(ego/Wirt()).
+        }
+        knoten | []Prüfknoten = PrüfknotenBauen(ego; posten).
+        suche | Text = z/suche/AlsText()/Zuschneiden().
+
+        ## 1. zählen und filtern
+        für i | 0..n
+        {
+            wenn knoten[i]/ende > i + 1 { weiter. }
+            erg/anzahl += 1.
+            gruppe | G32 = 0.
+            weiche posten[i]/stand
+            {
+                /Bestanden => { erg/bestanden += 1. gruppe = 2. }
+                /Fehlgeschlagen => { erg/gescheitert += 1. gruppe = 1. }
+                /Übersprungen ∨ /Abgebrochen => { erg/übersprungen += 1. gruppe = 3. }
+                sonst => {}
+            }
+            knoten[i]/sichtbar = (z/filter == 0 ∨ z/filter == gruppe) ∧
+                                 (suche/länge == 0 ∨ posten[i]/name/Enthält(suche; /GroßKleinschreibungIgnorieren)).
+        }
+        ## passt eine Sammlung zur Suche, gehören alle ihre Prüfungen dazu
+        für i | 0..n
+        {
+            wenn knoten[i]/ende == i + 1 ∨ suche/länge == 0 ∨ ¬posten[i]/name/Enthält(suche; /GroßKleinschreibungIgnorieren) { weiter. }
+            für c | i + 1..knoten[i]/ende { wenn knoten[c]/ende == c + 1 ∧ z/filter == 0 { knoten[c]/sichtbar = wahr. } }
+        }
+        für r | 0..n
+        {
+            i | N64 = n - 1 - r.
+            c | N64 = i + 1.
+            solange c < knoten[i]/ende
+            {
+                wenn knoten[c]/sichtbar { knoten[i]/sichtbar = wahr. raus. }
+                c = knoten[c]/ende.
+            }
+        }
+
+        ## 2. die Zeilen
+        gefiltert | Bool = suche/länge > 0 ∨ z/filter != 0.
+        zeilen | Liste[Prüfzeile] = Liste[Prüfzeile]/Neu(&ego/arena).
+        stelle | N64 = 0.
+        i | N64 = 0.
+        solange i < n
+        {
+            wenn ¬knoten[i]/sichtbar { i = knoten[i]/ende. weiter. }
+            wenn *gewählt == G32(i) { stelle = zeilen/länge + 1. }
+            zeilen/Anhängen({ /posten = i }).
+            sammlung | Bool = knoten[i]/ende > i + 1.
+            wenn sammlung ∧ ¬gefiltert ∧ z/zu/Enthält(knoten[i]/weg) { i = knoten[i]/ende. weiter. }
+            wenn ¬sammlung ∧ posten[i]/stand == /Fehlgeschlagen ∧ posten[i]/meldung/länge > 0
+            {
+                nr | G32 = 0.
+                für zeile | posten[i]/meldung/Zeilen()
+                {
+                    zeilen/Anhängen({ /posten = i; /zeile = nr; /text = zeile }).
+                    nr += 1.
+                }
+            }
+            i += 1.
+        }
+
+        ## 3. Tasten
+        höhe | D32 = stil/höhe.
+        wenn höhe <= 0,0 { höhe = 288,0. }
+        fid | Kennung = ego/KennungAus(id; »feld«).
+        fi | Interaktion = ego/Interagiere(fid).
+        wenn fi/fokussiert
+        {
+            ego/PrüfTasten(z; posten; knoten; zeilen/Sicht(); stelle; liste; G32(höhe : PRÜF_ZEILE); gewählt).
+            wenn *gewählt >= 0 ∧ ego/NimmTaste(/Eingabe) { erg/geöffnet = *gewählt. }
+        }
+
+        breite | Maß = stil/breite.
+        wenn MaßArt(breite) == 0 { breite = /Füllen. }
+        rand | Farbe = ego/Farbe(/Rahmen).
+        rb | D32 = 1,0.
+        wenn fi/fokus_sichtbar { rand = ego/Farbe(/Fokusring). rb = 2,0. }
+        mit ego/Kennungsbereich(beschriftung)
+        {
+            mit ego/Spalte({
+                /breite = breite; /kennung = fid; /interaktiv = wahr; /fokussierbar = wahr; /beschneiden = wahr;
+                /dekor = { /füllung = ego/Farbe(/Fläche); /rand_farbe = rand; /rand_breite = rb; /radius = t/radius_feld }
+            })
+            {
+                mit ego/Zeile({ /breite = /Füllen; /quer = /Mitte; /abstand = 6,0; /innenabstand = 6,0 })
+                {
+                    erg/alle_ausführen = ego/Knopf(»Alle ausführen«; { /größe = /Klein; /symbol = /Etwas(/Abspielen) }).
+                    ego/Prüfzahl(1; erg/gescheitert; /Fehlgeschlagen; »Nur gescheiterte«; z).
+                    ego/Prüfzahl(2; erg/bestanden; /Bestanden; »Nur bestandene«; z).
+                    wenn erg/übersprungen > 0 ∨ z/filter == 3 { ego/Prüfzahl(3; erg/übersprungen; /Übersprungen; »Nur übersprungene«; z). }
+                    ego/Dehner().
+                    ego/Textfeld(»Suchen«; &z/suche; {
+                        /breite = /Punkt(170,0); /größe = /Klein; /platzhalter = »Suchen«; /symbol = /Etwas(/Suche)
+                    }).
+                }
+                ego/Trennlinie().
+                wenn zeilen/länge == 0
+                {
+                    mit ego/Zeile({ /breite = /Füllen; /höhe = /Punkt(höhe); /haupt = /Mitte; /quer = /Mitte })
+                    {
+                        wenn n == 0 { ego/Nebentext(»Keine Prüfungen«). } sonst { ego/Nebentext(»Nichts passt zum Filter«). }
+                    }
+                }
+                sonst
+                {
+                    erste; letzte |= ego/VirtuellerAusschnitt(liste; zeilen/länge; PRÜF_ZEILE).
+                    mit ego/Blätterbereich(liste; { /breite = /Füllen; /höhe = /Punkt(höhe) })
+                    {
+                        wenn erste > 0 { ego/Abstandhalter(D32(erste) * PRÜF_ZEILE). }
+                        für k | erste..letzte
+                        {
+                            ze | *Prüfzeile = &zeilen[k].
+                            wenn ze/zeile < 0 { ego/PrüfpostenZeile(fid; liste; z; posten; knoten; ze/posten; gefiltert; gewählt; &erg). weiter. }
+                            mit ego/Zeile({
+                                /breite = /Füllen; /höhe = /Punkt(PRÜF_ZEILE); /quer = /Mitte;
+                                /innen = { /anfang = 50,0 + D32(posten[ze/posten]/tiefe) * 16,0; /ende = 10,0 };
+                                /dekor = { /füllung = MitAlpha(ego/Farbe(/Gefahr); 0,07) }
+                            })
+                            {
+                                ego/Textblatt(ze/text; { /rolle = /Festbreite; /größe = t/text_xs; /ellipsis = wahr }; ego/Farbe(/Gefahr); { /breite = /Füllen }).
+                            }
+                        }
+                        wenn letzte < zeilen/länge { ego/Abstandhalter(D32(zeilen/länge - letzte) * PRÜF_ZEILE). }
+                    }
+                }
+            }
+        }
+        erg/gewählt_neu = *gewählt != vorher.
+        ergo erg.
+    }
+
+    ## Eine Zahl im Kopf: Zeichen und Anzahl, als Knopf, der danach filtert
+    Prüfzahl || (*ego; filter | G32; anzahl | N64; stand | Laufstand; name | Text; z | *PrüfübersichtZustand)
+    {
+        id | Kennung = ego/Kennung(name).
+        t | *Farbtafel = ego/Maße().
+        i | Interaktion = ego/Bediene(id; wahr).
+        wenn i/geklickt
+        {
+            wenn z/filter == filter { z/filter = 0. } sonst { z/filter = filter. }
+            ego/Animiert().
+        }
+        fläche | Farbe = MitAlpha(ego/Farbe(/Schweben); ego/Schweben(id; i/schwebt)).
+        wenn z/filter == filter { fläche = ego/Farbe(/AkzentLeise). }
+        rand | Farbe = {}.
+        wenn i/fokus_sichtbar { rand = ego/Farbe(/Fokusring). }
+        mit ego/Zeile({
+            /kennung = id; /interaktiv = wahr; /fokussierbar = wahr; /höhe = /Punkt(26,0); /quer = /Mitte; /abstand = 5,0;
+            /innen = { /anfang = 7,0; /ende = 8,0 };
+            /dekor = { /füllung = fläche; /radius = t/radius_steuerung; /rand_farbe = rand; /rand_breite = 2,0 }
+        })
+        {
+            ego/Standzeichen(stand; 14,0).
+            ego/Textblatt(TextFormat(ego; »{}«; anzahl); { /rolle = /Mittel; /größe = t/text_sm }; ego/Farbe(/TextSekundär)).
+        }
+        ego/Kurzinfo(id; name).
+    }
+
+    PrüfpostenZeile || (*ego; feld | Kennung; basis | Kennung; z | *PrüfübersichtZustand; posten | []Prüfposten; knoten | []Prüfknoten; nr | N64;
+                        gefiltert | Bool; gewählt | *G32; erg | *PrüfübersichtErgebnis)
+    {
+        t | *Farbtafel = ego/Maße().
+        p | *Prüfposten = &posten[nr].
+        k | *Prüfknoten = &knoten[nr].
+        id | Kennung = KennungNr(basis; nr).
+        start_id | Kennung = ego/KennungAus(id; »start«).
+        i | Interaktion = ego/Interagiere(id).
+        si | Interaktion = ego/Interagiere(start_id).
+        sammlung | Bool = k/ende > nr + 1.
+        offen | Bool = gefiltert ∨ ¬z/zu/Enthält(k/weg).
+        wenn si/geklickt { erg/ausführen = G32(nr). }
+        wenn i/geklickt
+        {
+            *gewählt = G32(nr).
+            ego/NimmFokus(feld).
+            wenn sammlung ∧ ¬gefiltert
+            {
+                wenn offen { z/zu/Einfügen(k/weg). } sonst { z/zu/Entfernen(k/weg). }
+                ego/Animiert().
+            }
+            sonst wenn i/doppelt { erg/geöffnet = G32(nr). }
+        }
+        schwebt | Bool = i/schwebt ∨ si/schwebt.
+        mit ego/Zeile({
+            /kennung = id; /interaktiv = wahr; /breite = /Füllen; /höhe = /Punkt(PRÜF_ZEILE); /quer = /Mitte; /abstand = 7,0;
+            /innen = { /anfang = 8,0 + D32(p/tiefe) * 16,0; /ende = 10,0 };
+            /dekor = { /füllung = Zeilenfüllung(ego; id; schwebt; *gewählt == G32(nr)) }
+        })
+        {
+            wenn sammlung
+            {
+                winkel | SymbolArt = /WinkelRechts.
+                wenn offen { winkel = /WinkelUnten. }
+                ego/Symbolblatt(winkel; 13,0; ego/Farbe(/TextGedämpft)).
+            }
+            sonst { ego/Abstand(13,0). }
+            ego/Standzeichen(k/stand; 14,0).
+            rolle | Schriftrolle = /Fließtext.
+            wenn sammlung { rolle = /Mittel. }
+            ego/Textblatt(p/name; { /rolle = rolle; /größe = t/text_sm; /ellipsis = wahr }; ego/Farbe(/Vordergrund); { /breite = /Füllen }).
+            wenn schwebt
+            {
+                mit ego/Zeile({
+                    /kennung = start_id; /interaktiv = wahr; /breite = /Punkt(22,0); /höhe = /Punkt(22,0); /haupt = /Mitte; /quer = /Mitte;
+                    /dekor = { /füllung = MitAlpha(ego/Farbe(/Aktiv); ego/Schweben(start_id; si/schwebt)); /radius = 6,0 }
+                }) { ego/Symbolblatt(/Abspielen; 12,0; ego/Farbe(/TextSekundär)). }
+            }
+            wenn k/dauer >= 0,0 { ego/Textblatt(DauerText(ego; D64(k/dauer)); { /größe = t/text_xs }; ego/Farbe(/TextGedämpft)). }
+        }
+    }
+
+    PrüfTasten || (*ego; z | *PrüfübersichtZustand; posten | []Prüfposten; knoten | []Prüfknoten; zeilen | []Prüfzeile; stelle | N64; liste | Kennung;
+                   seite | G32; gewählt | *G32)
+    {
+        wenn zeilen/länge == 0 { ergo. }
+        k | G32 = G32(stelle) - 1.
+        wenn k >= 0
+        {
+            nr | N64 = zeilen[N64(k)]/posten.
+            sammlung | Bool = knoten[nr]/ende > nr + 1.
+            offen | Bool = ¬z/zu/Enthält(knoten[nr]/weg).
+            wenn ego/NimmTaste(/Rechts) ∧ sammlung ∧ ¬offen { z/zu/Entfernen(knoten[nr]/weg). ego/Animiert(). }
+            wenn ego/NimmTaste(/Links)
+            {
+                wenn sammlung ∧ offen { z/zu/Einfügen(knoten[nr]/weg). ego/Animiert(). }
+                sonst
+                {
+                    ## zur Sammlung darüber
+                    q | N64 = nr.
+                    solange q > 0 ∧ posten[q]/tiefe >= posten[nr]/tiefe { q -= 1. }
+                    wenn posten[q]/tiefe < posten[nr]/tiefe { *gewählt = G32(q). }
+                }
+            }
+        }
+        wenn NimmListenwahl(ego; &k; zeilen/länge; seite)
+        {
+            ## Meldungszeilen werden übersprungen: vorwärts zum nächsten Posten, rückwärts zu ihrem eigenen
+            ziel | N64 = N64(k).
+            wenn k >= G32(stelle) { solange ziel + 1 < zeilen/länge ∧ zeilen[ziel]/zeile >= 0 { ziel += 1. } }
+            *gewählt = G32(zeilen[ziel]/posten).
+            ego/ZeileZeigen(liste; ziel; PRÜF_ZEILE).
+        }
+    }
+}
+
+## ---------------------------------------------------------------------------
+## 2. Regexprüfer
+## ---------------------------------------------------------------------------
+
+RegexprüferStil || schablone
+{
+    ##* Standard: füllt die Breite
+    breite | Maß.
+    ##* Zeilen des Prüftexts (0: sechs)
+    zeilen | N32.
+}
+
+RegexprüferErgebnis || schablone
+{
+    ##* Das Muster ist gültig und die Suche wurde fertig
+    gültig | Bool.
+    ##* Gefundene Treffer (höchstens 1000)
+    treffer | N64.
+    ##* Muster, Text oder ein Schalter hat sich geändert
+    geändert | Bool.
+}
+
+RegexprüferZustand || schablone
+{
+    ausdruck | Regex/RegulärerAusdruck.
+    ##* Muster und Schalter, zu denen `ausdruck` gehört
+    abdruck | N64.
+    bereit | Bool.
+}
+
+RegexprüferFreigeben || (z | *RegexprüferZustand)
+{
+    wenn z/bereit { z/ausdruck/Freigeben(). }
+}
+
+##* Ein gefundener Treffer und die Stelle seiner Gruppen in der gemeinsamen Liste
+Regextreffer || schablone
+{
+    von, bis | N64.
+    gruppen_ab | N64.
+}
+
+REGEX_TREFFER_MAX || 1000.
+
+impl Wieland
+{
+    ##* Ein Muster mit seinen Schaltern über einem Prüftext: Jeder Treffer ist im Text hinterlegt, seine Gruppen in eigenen
+    ##* Farben, und darunter steht jeder mit seinen Gruppen. Ein ungültiges Muster nennt Grund und Stelle. Muster, Text und
+    ##* Schalter gehören dem Programm.
+    Regexprüfer || (*ego; beschriftung | Text; muster | *Textwirt; text | *Textwirt; schalter | *Regex/Regexschalter; stil | RegexprüferStil = {}) -> RegexprüferErgebnis
+    {
+        id | Kennung = ego/Kennung(beschriftung).
+        t | *Farbtafel = ego/Maße().
+        erg | RegexprüferErgebnis = {}.
+        z | *RegexprüferZustand = ZustandMitFreigabe(ego; RegexprüferZustand; ego/KennungAus(id; »regex«); RegexprüferFreigeben).
+        breite | Maß = stil/breite.
+        wenn MaßArt(breite) == 0 { breite = /Füllen. }
+        mit ego/Kennungsbereich(beschriftung)
+        {
+            mit ego/Spalte({ /breite = breite; /abstand = 8,0; /kennung = id })
+            {
+                mit ego/Zeile({ /breite = /Füllen; /quer = /Mitte; /abstand = 6,0 })
+                {
+                    wenn ego/Textfeld(»Muster«; muster; { /breite = /Füllen; /platzhalter = »Muster«; /vorsatz = »/«; /nachsatz = »/« })/geändert { erg/geändert = wahr. }
+                    wenn ego/Regexschalterknopf(»Aa«; »Groß- und Kleinbuchstaben gleich«; &schalter/ohne_groß) { erg/geändert = wahr. }
+                    wenn ego/Regexschalterknopf(»^$«; »^ und $ an jeder Zeile«; &schalter/mehrzeilig) { erg/geändert = wahr. }
+                    wenn ego/Regexschalterknopf(».«; »Punkt trifft den Zeilenumbruch«; &schalter/punkt_alles) { erg/geändert = wahr. }
+                }
+
+                ## übersetzt wird nur, wenn sich Muster oder Schalter geändert haben
+                h | N64 = KennungVonText(muster/AlsText(); KENNUNG_SAAT).
+                h = KennungNr(h; N64(schalter/ohne_groß) + N64(schalter/mehrzeilig) * 2 + N64(schalter/punkt_alles) * 4).
+                wenn ¬z/bereit ∨ z/abdruck != h
+                {
+                    wenn z/bereit { z/ausdruck/Freigeben(). }
+                    a; * |= Regex/RegulärerAusdruck/Neu(muster/AlsText(); *schalter; ego/Wirt()).
+                    z/ausdruck = a.
+                    z/abdruck = h.
+                    z/bereit = wahr.
+                }
+                r | *Regex/RegulärerAusdruck = &z/ausdruck.
+                erg/gültig = r/meldung/länge == 0.
+
+                ## alle Treffer; gesucht wird in jedem Einzelbild, die Schrittgrenze hält es kurz
+                treffer | Liste[Regextreffer] = Liste[Regextreffer]/Neu(&ego/arena).
+                gruppen | Liste[Regex/Regexgruppe] = Liste[Regex/Regexgruppe]/Neu(&ego/arena).
+                farben | Liste[Texthervorhebung] = Liste[Texthervorhebung]/Neu(&ego/arena).
+                inhalt | Text = text/AlsText().
+                ab | N64 = 0.
+                abgebrochen | Bool = unwahr.
+                solange erg/gültig ∧ muster/länge > 0 ∧ ab <= inhalt/länge ∧ treffer/länge < REGEX_TREFFER_MAX
+                {
+                    ausgang |= r/Suche(inhalt; ab).
+                    wenn ausgang == /Abgebrochen { abgebrochen = wahr. }
+                    wenn ausgang != /Gefunden { raus. }
+                    ganz |= r/Gruppe(0).
+                    deckung | D32 = 0,16.
+                    wenn treffer/länge % 2 == 1 { deckung = 0,28. }
+                    farben/Anhängen({ /von = ganz/von; /bis = ganz/bis; /farbe = MitAlpha(ego/Farbe(/Hinweis); deckung) }).
+                    treffer/Anhängen({ /von = ganz/von; /bis = ganz/bis; /gruppen_ab = gruppen/länge }).
+                    für g | 1..r/gruppen + 1
+                    {
+                        gr |= r/Gruppe(g).
+                        gruppen/Anhängen(gr).
+                        wenn gr/dabei { farben/Anhängen({ /von = gr/von; /bis = gr/bis; /farbe = MitAlpha(ego/Farbe(ReihenToken(g - 1)); 0,3) }). }
+                    }
+                    ab = r/Danach(inhalt).
+                }
+                wenn abgebrochen { erg/gültig = unwahr. }
+                erg/treffer = treffer/länge.
+
+                mit ego/Zeile({ /breite = /Füllen; /quer = /Mitte; /abstand = 6,0 })
+                {
+                    wenn r/meldung/länge > 0
+                    {
+                        ego/Symbolblatt(/KreisWarnung; 14,0; ego/Farbe(/Gefahr)).
+                        ego/Textblatt(TextFormat(ego; »{} (Stelle {})«; r/meldung; r/meldung_stelle + 1); { /größe = t/text_sm }; ego/Farbe(/Gefahr)).
+                    }
+                    sonst wenn abgebrochen
+                    {
+                        ego/Symbolblatt(/DreieckWarnung; 14,0; ego/Farbe(/Warnung)).
+                        ego/Textblatt(»Die Suche dauert zu lange: Das Muster verzweigt sich zu oft«; { /größe = t/text_sm }; ego/Farbe(/Warnung)).
+                    }
+                    sonst
+                    {
+                        zahl | Text = TextFormat(ego; »{} Treffer«; treffer/länge).
+                        wenn muster/länge == 0 { zahl = »Gib ein Muster ein«. }
+                        sonst wenn treffer/länge == 0 { zahl = »Kein Treffer«. }
+                        sonst wenn treffer/länge == REGEX_TREFFER_MAX { zahl = TextFormat(ego; »mindestens {} Treffer«; treffer/länge). }
+                        ego/Textblatt(zahl; { /größe = t/text_sm }; ego/Farbe(/TextSekundär)).
+                    }
+                }
+                zeilen | N32 = stil/zeilen.
+                wenn zeilen == 0 { zeilen = 6. }
+                wenn ego/Textbereich(»Prüftext«; text; {
+                    /zeilen = zeilen; /platzhalter = »Text zum Prüfen«; /festbreite = wahr; /hervorhebungen = farben/Sicht()
+                })/geändert { erg/geändert = wahr. ego/Animiert(). }
+                wenn erg/geändert { ego/Animiert(). }
+                wenn treffer/länge > 0 ∧ ¬erg/geändert { ego/Trefferliste(r; inhalt; treffer/Sicht(); gruppen/Sicht()). }
+            }
+        }
+        ergo erg.
+    }
+
+    ## Ein kleiner Umschalter mit Zeichen statt Symbol
+    Regexschalterknopf || (*ego; zeichen | Text; name | Text; wert | *Bool) -> Bool
+    {
+        kid | Kennung = ego/Kennung(name).
+        i | Interaktion = ego/KnopfKern(kid; zeichen; {}; *wert; unwahr).
+        ego/Kurzinfo(kid; name).
+        wenn i/geklickt { *wert = ¬*wert. }
+        ergo i/geklickt.
+    }
+
+    ## Jeder Treffer eine Zeile: Nummer, Stelle, Text und seine Gruppen
+    Trefferliste || (*ego; r | *Regex/RegulärerAusdruck; inhalt | Text; treffer | []Regextreffer; gruppen | []Regex/Regexgruppe)
+    {
+        t | *Farbtafel = ego/Maße().
+        höhe | D32 = Min(D32(treffer/länge); 6,0) * 26,0.
+        mit v |= ego/VirtuelleListe(»treffer«; treffer/länge; 26,0; { /höhe = /Punkt(höhe) })
+        {
+            für k | v/erste..v/letzte
+            {
+                m | Regextreffer = treffer[k].
+                mit ego/Zeile({ /breite = /Füllen; /höhe = /Punkt(26,0); /quer = /Mitte; /abstand = 8,0; /beschneiden = wahr })
+                {
+                    ego/SpaltenText(TextFormat(ego; »{}«; k + 1); 26,0; /TextGedämpft; { /ausrichtung = /Ende; /größe = t/text_xs }).
+                    ego/SpaltenText(TextFormat(ego; »{}–{}«; m/von; m/bis); 64,0; /TextGedämpft; { /größe = t/text_xs }).
+                    ego/Fundstück(»«; inhalt[m/von..m/bis]; ego/Farbe(/Hinweis)).
+                    für g | 0..r/gruppen
+                    {
+                        gr |= gruppen[m/gruppen_ab + g].
+                        wenn ¬gr/dabei { weiter. }
+                        name | Text = r/Gruppenname(g + 1).
+                        wenn name/länge == 0 { name = TextFormat(ego; »{}«; g + 1). }
+                        ego/Fundstück(name; inhalt[gr/von..gr/bis]; ego/Farbe(ReihenToken(g))).
+                    }
+                }
+            }
+        }
+    }
+
+    ## Ein Stück Text auf seiner Farbe, davor auf Wunsch der Name der Gruppe
+    Fundstück || (*ego; name | Text; text | Text; farbe | Farbe)
+    {
+        t | *Farbtafel = ego/Maße().
+        mit ego/Zeile({ /quer = /Mitte; /abstand = 5,0; /innen = { /anfang = 5,0; /ende = 5,0; /oben = 2,0; /unten = 2,0 }; /dekor = { /füllung = MitAlpha(farbe; 0,18); /radius = 4,0 } })
+        {
+            wenn name/länge > 0 { ego/Textblatt(name; { /größe = t/text_xs }; ego/Farbe(/TextGedämpft)). }
+            zeigen | Text = text.
+            wenn text/länge == 0 { zeigen = »leer«. }
+            ## Zeilenumbrüche hätten in der Zeile keinen Platz
+            für q | 0..zeigen/länge { wenn zeigen/daten[q] == 10 ∨ zeigen/daten[q] == 13 { zeigen = zeigen[0..q]. raus. } }
+            ego/Textblatt(zeigen; { /rolle = /Festbreite; /größe = t/text_xs; /ellipsis = wahr }; ego/Farbe(/Vordergrund); { /max_breite = 220,0 }).
+        }
+    }
+}
+
+## ---------------------------------------------------------------------------
+## 3. Abfragebauer
+## ---------------------------------------------------------------------------
+
+##* Womit ein Feld verglichen wird
+Abfrageart || variante(N8)
+{
+    Text.
+    Zahl.
+    ##* Einer von mehreren festen Werten
+    Auswahl.
+    WahrFalsch.
+}
+
+##* Ein Feld, nach dem gefragt werden kann
+Abfragefeld || schablone
+{
+    name | Text.
+    art | Abfrageart.
+    ##* Bei `Auswahl`: die Werte
+    auswahl | []Text.
+}
+
+##* Eine Regel oder eine Gruppe in einer Abfrage
+Abfrageknoten || schablone
+{
+    ##* 0 für die äußere Gruppe; die Knoten einer Gruppe folgen ihr und sind eine Stufe tiefer
+    tiefe | N32.
+    gruppe | Bool.
+    ##* Gruppe: eine Regel genügt (oder), sonst gelten alle (und)
+    eine | Bool.
+    ##* Regel: Stelle in den Feldern, Vergleich (`Vergleichsnamen`) und Wert
+    feld | G32.
+    vergleich | G32.
+    vergleichswert | Textwirt.
+}
+
+##* Eine Abfrage: Regeln, mit »alle« oder »eine« zu Gruppen verknüpft. Sie gehört dem Programm (`Neu`, `Freigeben`).
+Abfrage || schablone
+{
+    ##* In Baumfolge; der erste ist die äußere Gruppe
+    knoten | Liste[Abfrageknoten].
+    ##* Woraus die Texte der Werte ihren Speicher bekommen
+    wirt | *dyn Speicherwirt.
+}
+
+##* Die Vergleiche einer Art in der Reihenfolge ihrer Nummern
+Vergleichsnamen || (ui | *Wieland; art | Abfrageart) -> []Text
+{
+    weiche art
+    {
+        /Text =>
+        {
+            n | [6]Text = { »ist«; »ist nicht«; »enthält«; »enthält nicht«; »beginnt mit«; »endet mit« }.
+            ergo KopiereFeld(ui; n[0..6]).
+        }
+        /Zahl =>
+        {
+            n | [6]Text = { »gleich«; »ungleich«; »größer als«; »mindestens«; »kleiner als«; »höchstens« }.
+            ergo KopiereFeld(ui; n[0..6]).
+        }
+        /Auswahl =>
+        {
+            n | [2]Text = { »ist«; »ist nicht« }.
+            ergo KopiereFeld(ui; n[0..2]).
+        }
+        /WahrFalsch =>
+        {
+            n | [2]Text = { »ist wahr«; »ist falsch« }.
+            ergo KopiereFeld(ui; n[0..2]).
+        }
+    }
+    unerreichbar.
+}
+
+impl Abfrage
+{
+    Neu || (wirt | *dyn Speicherwirt = umgebung/speicherwirt) -> Ego
+    {
+        erg | Ego = { /knoten = Liste[Abfrageknoten]/Neu(wirt); /wirt = wirt }.
+        erg/knoten/Anhängen({ /gruppe = wahr; /vergleichswert = Textwirt/Neu(wirt) }).
+        ergo erg.
+    }
+
+    ##* Der Knoten hinter dem letzten Nachkommen von `nr`
+    Ende || (*ego; nr | N64) -> N64
+    {
+        k | N64 = nr + 1.
+        solange k < ego/knoten/länge ∧ ego/knoten[k]/tiefe > ego/knoten[nr]/tiefe { k += 1. }
+        ergo k.
+    }
+
+    ##* Hängt eine Regel oder Gruppe ans Ende der Gruppe `gruppe`; liefert ihre Stelle
+    FügeRegelEin || (*ego; gruppe | N64; feld | G32 = 0; vergleich | G32 = 0; vergleichswert | Text = »«) -> N64
+    {
+        w | Textwirt = Textwirt/Neu(ego/wirt).
+        w/AnhängenText(vergleichswert).
+        ergo ego/FügeEin(gruppe; { /feld = feld; /vergleich = vergleich; /vergleichswert = w }).
+    }
+
+    FügeGruppeEin || (*ego; gruppe | N64; eine | Bool = unwahr) -> N64
+    {
+        ergo ego/FügeEin(gruppe; { /gruppe = wahr; /eine = eine; /vergleichswert = Textwirt/Neu(ego/wirt) }).
+    }
+
+    FügeEin || (*ego; gruppe | N64; k | Abfrageknoten) -> N64
+    {
+        neu | Abfrageknoten = k.
+        neu/tiefe = ego/knoten[gruppe]/tiefe + 1.
+        stelle | N64 = ego/Ende(gruppe).
+        ego/knoten/Einfügen(stelle; neu).
+        ergo stelle.
+    }
+
+    ##* Nimmt eine Regel oder eine Gruppe samt Inhalt heraus; die äußere Gruppe wird nur geleert
+    Entferne || (*ego; nr | N64)
+    {
+        ab | N64 = nr.
+        wenn nr == 0 { ab = 1. }
+        ende | N64 = ego/Ende(nr).
+        für 0..ende - ab
+        {
+            k | Abfrageknoten = ego/knoten[ab].
+            k/vergleichswert/Freigeben().
+            ego/knoten/Entfernen(ab).
+        }
+    }
+}
+
+impl StdKern/MitFreigabe für Abfrage
+{
+    Freigeben || (*ego)
+    {
+        für i | 0..ego/knoten/länge { ego/knoten[i]/vergleichswert/Freigeben(). }
+        ego/knoten/Freigeben().
+    }
+}
+
+##* Eine Zahl aus einem Text mit Komma oder Punkt, oder `/Nichts`
+AbfrageZahl || (text | Text) -> Option[D64]
+{
+    wenn text/länge == 0 { ergo /Nichts. }
+    i | N64 = 0.
+    minus | Bool = text/daten[0] == 45.
+    wenn minus { i = 1. }
+    wert_n | D64 = 0,0.
+    teiler | D64 = 0,0.
+    ziffern | N64 = 0.
+    solange i < text/länge
+    {
+        b | N8 = text/daten[i].
+        i += 1.
+        wenn (b == 44 ∨ b == 46) ∧ teiler == 0,0 { teiler = 1,0. weiter. }
+        wenn b < 48 ∨ b > 57 { ergo /Nichts. }
+        wert_n = wert_n * 10,0 + D64(b - 48).
+        teiler = teiler * 10,0.
+        ziffern += 1.
+    }
+    wenn ziffern == 0 { ergo /Nichts. }
+    wenn teiler > 0,0 { wert_n = wert_n : teiler. }
+    wenn minus { wert_n = 0,0 - wert_n. }
+    ergo /Etwas(wert_n).
+}
+
+##* Hält ein Wert der Regel stand? Eine Regel, deren Vergleichswert noch fehlt, lässt alles durch.
+RegelPasst || (feld | *Abfragefeld; k | *Abfrageknoten; vorhanden | Text) -> Bool
+{
+    soll | Text = k/vergleichswert/AlsText().
+    weiche feld/art
+    {
+        /Text =>
+        {
+            wenn soll/länge == 0 { ergo wahr. }
+            v | Textvergleich = /GroßKleinschreibungIgnorieren.
+            weiche k/vergleich
+            {
+                0 => { ergo vorhanden/Gleich(soll; v). }
+                1 => { ergo ¬vorhanden/Gleich(soll; v). }
+                2 => { ergo vorhanden/Enthält(soll; v). }
+                3 => { ergo ¬vorhanden/Enthält(soll; v). }
+                4 => { ergo vorhanden/StartetMit(soll; v). }
+                sonst => { ergo vorhanden/EndetMit(soll; v). }
+            }
+        }
+        /Zahl =>
+        {
+            weiche AbfrageZahl(soll)
+            {
+                /Etwas(b) =>
+                {
+                    weiche AbfrageZahl(vorhanden)
+                    {
+                        /Etwas(a) =>
+                        {
+                            weiche k/vergleich
+                            {
+                                0 => { ergo a == b. }
+                                1 => { ergo a != b. }
+                                2 => { ergo a > b. }
+                                3 => { ergo a >= b. }
+                                4 => { ergo a < b. }
+                                sonst => { ergo a <= b. }
+                            }
+                        }
+                        /Nichts => { ergo k/vergleich == 1. }
+                    }
+                }
+                /Nichts => { ergo wahr. }
+            }
+        }
+        /Auswahl =>
+        {
+            wenn soll/länge == 0 { ergo wahr. }
+            ergo (vorhanden == soll) == (k/vergleich == 0).
+        }
+        /WahrFalsch => { ergo (vorhanden == »wahr« ∨ vorhanden == »1«) == (k/vergleich == 0). }
+    }
+    unerreichbar.
+}
+
+##* Passt ein Datensatz zur Abfrage? `werte[i]` ist sein Wert für Feld `i` als Text (»42«, »offen«, »wahr«). Texte
+##* vergleicht sie ohne Rücksicht auf Groß- und Kleinschreibung; eine leere Gruppe passt immer.
+AbfragePasst || (felder | []Abfragefeld; abfrage | *Abfrage; werte | []Text; ab | N64 = 0) -> Bool
+{
+    k | *Abfrageknoten = &abfrage/knoten[ab].
+    wenn ¬k/gruppe
+    {
+        f | N64 = N64(Max(k/feld; 0)).
+        wenn f >= felder/länge ∨ f >= werte/länge { ergo wahr. }
+        ergo RegelPasst(&felder[f]; k; werte[f]).
+    }
+    ende | N64 = abfrage/Ende(ab).
+    wenn ende == ab + 1 { ergo wahr. }
+    c | N64 = ab + 1.
+    solange c < ende
+    {
+        passt | Bool = AbfragePasst(felder; abfrage; werte; c).
+        wenn passt == k/eine { ergo k/eine. }
+        c = abfrage/Ende(c).
+    }
+    ergo ¬k/eine.
+}
+
+##* Die Abfrage als Satz, in der Einzelbild-Arena: »Status ist offen und (Alter größer als 3 oder Name enthält ›x‹)«
+AbfrageText || (ui | *Wieland; felder | []Abfragefeld; abfrage | *Abfrage; ab | N64 = 0) -> Text
+{
+    k | *Abfrageknoten = &abfrage/knoten[ab].
+    wenn ¬k/gruppe
+    {
+        wenn k/feld < 0 ∨ k/feld >= G32(felder/länge) { ergo »?«. }
+        f | *Abfragefeld = &felder[N64(k/feld)].
+        namen | []Text = Vergleichsnamen(ui; f/art).
+        v | Text = namen[Min(N64(Max(k/vergleich; 0)); namen/länge - 1)].
+        soll | Text = k/vergleichswert/AlsText().
+        wenn soll/länge == 0 { soll = »…«. }
+        weiche f/art
+        {
+            /Text => { ergo TextFormat(ui; »{} {} ›{}‹«; f/name; v; soll). }
+            /WahrFalsch => { ergo TextFormat(ui; »{} {}«; f/name; v). }
+            sonst => { ergo TextFormat(ui; »{} {} {}«; f/name; v; soll). }
+        }
+    }
+    ende | N64 = abfrage/Ende(ab).
+    wenn ende == ab + 1 { ergo »alles«. }
+    erg | Text = »«.
+    c | N64 = ab + 1.
+    solange c < ende
+    {
+        teil | Text = AbfrageText(ui; felder; abfrage; c).
+        wenn abfrage/knoten[c]/gruppe ∧ abfrage/Ende(c) > c + 2 { teil = TextFormat(ui; »({})«; teil). }
+        wenn c == ab + 1 { erg = teil. }
+        sonst wenn k/eine { erg = TextFormat(ui; »{} oder {}«; erg; teil). }
+        sonst { erg = TextFormat(ui; »{} und {}«; erg; teil). }
+        c = abfrage/Ende(c).
+    }
+    ergo erg.
+}
+
+AbfrageStil || schablone
+{
+    ##* Standard: füllt die Breite
+    breite | Maß.
+    ##* So tief dürfen Gruppen ineinander stehen (0: 3)
+    höchsttiefe | N32.
+    deaktiviert | Bool.
+}
+
+##* Was der Benutzer mit einem Knoten vorhat; ausgeführt wird es nach dem Aufbau, damit die Stellen bis dahin stimmen
+Abfrageauftrag || schablone
+{
+    ##* 0: nichts, 1: Regel anhängen, 2: Gruppe anhängen, 3: entfernen
+    art | N8.
+    nr | N64.
+    geändert | Bool.
+}
+
+impl Wieland
+{
+    ##* Bedingungen, mit »alle« oder »eine« verknüpft, in Gruppen, die ineinander stehen dürfen: der Filter einer
+    ##* Aufgabenliste, einer Protokollsuche oder einer Datenansicht. Eine Regel wählt Feld, Vergleich und Wert.
+    ##* `AbfragePasst` wendet sie an, `AbfrageText` liest sie vor. `wahr`, wenn sich etwas geändert hat.
+    Abfragebauer || (*ego; beschriftung | Text; felder | []Abfragefeld; abfrage | *Abfrage; stil | AbfrageStil = {}) -> Bool
+    {
+        auftrag | Abfrageauftrag = {}.
+        namen | []Text = BildFeld(ego; Text; felder/länge).
+        für i | 0..felder/länge { namen[i] = felder[i]/name. }
+        tiefe | N32 = stil/höchsttiefe.
+        wenn tiefe == 0 { tiefe = 3. }
+        breite | Maß = stil/breite.
+        wenn MaßArt(breite) == 0 { breite = /Füllen. }
+        mit ego/Kennungsbereich(beschriftung)
+        {
+            mit ego/Spalte({ /breite = breite }) { ego/Abfragegruppe(felder; namen; abfrage; 0; tiefe; stil/deaktiviert; &auftrag). }
+        }
+        weiche auftrag/art
+        {
+            1 =>
+            {
+                abfrage/FügeRegelEin(auftrag/nr).
+            }
+            2 =>
+            {
+                ## eine leere Gruppe hilft niemandem: sie beginnt mit einer Regel
+                g | N64 = abfrage/FügeGruppeEin(auftrag/nr; wahr).
+                abfrage/FügeRegelEin(g).
+            }
+            3 => { abfrage/Entferne(auftrag/nr). }
+            sonst => {}
+        }
+        wenn auftrag/art != 0 { auftrag/geändert = wahr. ego/Animiert(). }
+        ergo auftrag/geändert.
+    }
+
+    Abfragegruppe || (*ego; felder | []Abfragefeld; namen | []Text; abfrage | *Abfrage; nr | N64; tiefe | N32; aus | Bool; auftrag | *Abfrageauftrag)
+    {
+        t | *Farbtafel = ego/Maße().
+        k | *Abfrageknoten = &abfrage/knoten[nr].
+        mit ego/Kennungsbereich(TextFormat(ego; »g{}«; nr))
+        {
+            grund | Farbe = ego/Farbe(/Fläche).
+            wenn k/tiefe % 2 == 1 { grund = ego/Farbe(/FlächeGedämpft). }
+            mit ego/Spalte({
+                /breite = /Füllen; /innenabstand = 8,0; /abstand = 8,0;
+                /dekor = { /füllung = grund; /rand_farbe = ego/Farbe(/Rahmen); /rand_breite = 1,0; /radius = t/radius_feld }
+            })
+            {
+                mit ego/Zeile({ /breite = /Füllen; /quer = /Mitte; /abstand = 6,0 })
+                {
+                    wahl | G32 = 0.
+                    wenn k/eine { wahl = 1. }
+                    arten | [2]Text = { »Alle«; »Eine« }.
+                    wenn ego/Segmentauswahl(»verknüpfung«; arten; &wahl; { /deaktiviert = aus })
+                    {
+                        k/eine = wahl == 1.
+                        auftrag/geändert = wahr.
+                    }
+                    ego/Nebentext(»gilt«).
+                    ego/Dehner().
+                    wenn ego/Knopf(»Regel«; { /art = /Geist; /größe = /Klein; /symbol = /Etwas(/Plus); /deaktiviert = aus }) { *auftrag = { /art = 1; /nr = nr }. }
+                    wenn k/tiefe < tiefe
+                    {
+                        wenn ego/Knopf(»Gruppe«; { /art = /Geist; /größe = /Klein; /symbol = /Etwas(/Plus); /deaktiviert = aus }) { *auftrag = { /art = 2; /nr = nr }. }
+                    }
+                    wenn nr > 0
+                    {
+                        wenn ego/Symbolknopf(»Gruppe entfernen«; /Kreuz; { /art = /Geist; /größe = /Klein; /deaktiviert = aus }) { *auftrag = { /art = 3; /nr = nr }. }
+                    }
+                }
+                ende | N64 = abfrage/Ende(nr).
+                wenn ende == nr + 1 { ego/Nebentext(»Ohne Regel passt alles.«). }
+                c | N64 = nr + 1.
+                solange c < ende
+                {
+                    wenn abfrage/knoten[c]/gruppe { ego/Abfragegruppe(felder; namen; abfrage; c; tiefe; aus; auftrag). }
+                    sonst { ego/Abfrageregel(felder; namen; &abfrage/knoten[c]; c; aus; auftrag). }
+                    c = abfrage/Ende(c).
+                }
+            }
+        }
+    }
+
+    Abfrageregel || (*ego; felder | []Abfragefeld; namen | []Text; k | *Abfrageknoten; nr | N64; aus | Bool; auftrag | *Abfrageauftrag)
+    {
+        wenn felder/länge == 0 { ergo. }
+        k/feld = Begrenze(k/feld; 0; G32(felder/länge) - 1).
+        mit ego/Kennungsbereich(TextFormat(ego; »r{}«; nr))
+        {
+            mit ego/Zeile({ /breite = /Füllen; /quer = /Mitte; /abstand = 6,0 })
+            {
+                alt | Abfrageart = felder[N64(k/feld)]/art.
+                wenn ego/Auswahlfeld(»feld«; namen; &k/feld; { /breite = /Anteil(3,0); /größe = /Klein; /deaktiviert = aus })
+                {
+                    ## ein Wert anderer Art passt nicht mehr
+                    wenn felder[N64(k/feld)]/art != alt ∨ alt == /Auswahl { k/vergleich = 0. k/vergleichswert/Leeren(). }
+                    auftrag/geändert = wahr.
+                }
+                f | *Abfragefeld = &felder[N64(k/feld)].
+                vergleiche | []Text = Vergleichsnamen(ego; f/art).
+                wenn ego/Auswahlfeld(»vergleich«; vergleiche; &k/vergleich; { /breite = /Anteil(3,0); /größe = /Klein; /deaktiviert = aus }) { auftrag/geändert = wahr. }
+                weiche f/art
+                {
+                    /WahrFalsch => { mit ego/Zeile({ /breite = /Anteil(4,0) }) {} }
+                    /Auswahl =>
+                    {
+                        wahl | G32 = -1.
+                        für i | 0..f/auswahl/länge { wenn f/auswahl[i] == k/vergleichswert/AlsText() { wahl = G32(i). } }
+                        wenn ego/Auswahlfeld(»wert«; f/auswahl; &wahl; { /breite = /Anteil(4,0); /größe = /Klein; /platzhalter = »Wählen«; /deaktiviert = aus })
+                        {
+                            k/vergleichswert/Leeren().
+                            k/vergleichswert/AnhängenText(f/auswahl[N64(wahl)]).
+                            auftrag/geändert = wahr.
+                        }
+                    }
+                    sonst =>
+                    {
+                        filter | Texteingabe = /Alles.
+                        wenn f/art == /Zahl { filter = /Dezimal. }
+                        wenn ego/Textfeld(»wert«; &k/vergleichswert; {
+                            /breite = /Anteil(4,0); /größe = /Klein; /platzhalter = »Wert«; /filter = filter; /deaktiviert = aus
+                        })/geändert { auftrag/geändert = wahr. }
+                    }
+                }
+                wenn ego/Symbolknopf(»Regel entfernen«; /Kreuz; { /art = /Geist; /größe = /Klein; /deaktiviert = aus }) { *auftrag = { /art = 3; /nr = nr }. }
+            }
+        }
+    }
+}

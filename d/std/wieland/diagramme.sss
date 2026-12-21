@@ -229,24 +229,6 @@ FesteSkala || (lo | D64; hi | D64) -> Skala
 ## 3. Daten in der Einzelbild-Arena
 ## ---------------------------------------------------------------------------
 
-##* Ein genulltes Feld in der Einzelbild-Arena
-BildFeld || (ui | *Wieland; ?T | typ; anzahl | N64) -> []T
-{
-    wenn anzahl == 0 { ergo {}. }
-    erg; f |= FeldAnfordern(T; anzahl; &ui/arena).
-    wenn f/IstNio() { StdKern/Panik(»Wieland: kein Speicher in der Einzelbild-Arena«). }
-    ergo erg.
-}
-
-##* Eine Kopie von `werte` in der Einzelbild-Arena
-KopiereFeld || (ui | *Wieland; werte | []?T) -> []T
-{
-    wenn werte/länge == 0 { ergo {}. }
-    erg; f |= Dupliziere(werte; &ui/arena).
-    wenn f/IstNio() { StdKern/Panik(»Wieland: kein Speicher in der Einzelbild-Arena«). }
-    ergo erg.
-}
-
 ##* Die Texte samt ihren Bytes
 KopiereTexte || (ui | *Wieland; texte | []Text) -> []Text
 {

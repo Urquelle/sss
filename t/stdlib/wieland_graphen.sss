@@ -1,0 +1,183 @@
+## Prüfprogramm (t/stdlib_prüfungen.c): std/wieland, Ausbaustufe 8 — Commitgraph, Abhängigkeitsgraph und Bauablauf (sss-nlc.15)
+## Spuren der Zweige, Schichten samt Kreis, Wahl mit Maus und Tasten, Stand der Stufen; ohne Fenster.
+
+#lade "std/wieland.sss"
+#lade "std/grafik/software.sss"
+#lade "std/prüf.sss"
+
+Platz || (ui | *Wieland; id | Kennung) -> Rechteck
+{
+    weiche ui/Vorbild(id)
+    {
+        /Etwas(r) => { ergo r. }
+        /Nichts => { ergo {}. }
+    }
+    unerreichbar.
+}
+
+Klick || (ui | *Wieland; x | D32; y | D32)
+{
+    ui/MausTaste(/Links; wahr; x; y).
+    ui/MausTaste(/Links; unwahr; x; y).
+}
+
+##* Klickt in die Mitte der Komponente aus dem vorigen Einzelbild; sie muss dort gestanden haben
+KlickAuf || (ui | *Wieland; id | Kennung)
+{
+    r | Rechteck = Platz(ui; id).
+    PrüfeWahr(r/breite > 0,0; »steht im Bild«).
+    Klick(ui; r/x + r/breite * 0,5; r/y + r/höhe * 0,5).
+}
+
+Nahe || (a | D32; b | D32) -> Bool { ergo Abs(a - b) < 0,001. }
+
+##* m führt a und b zusammen, beide stammen von w
+Commits || () -> [4]Commit
+{
+    ergo {
+        { /kennung = »0123456789«; /nachricht = »m«; /elter = 1; /zweiter_elter = 2; /zweige = »stamm, origin/stamm« };
+        { /kennung = »1«; /nachricht = »a«; /elter = 3 }; { /kennung = »2«; /nachricht = »b«; /elter = 3; /marken = »v1« }; { /kennung = »3«; /nachricht = »w« }
+    }.
+}
+
+SpurenPrüfen || (ui | *Wieland)
+{
+    c | [4]Commit = Commits().
+    s | Commitspuren = {}.
+    z | Commitzeile = s/Weiter(0; &c[0]).
+    PrüfeWahr(z/spur == 0 ∧ z/anzahl == 2; »zwei Linien nach unten«).
+    PrüfeWahr(s/erwartet[0] == 1 ∧ s/erwartet[1] == 2 ∧ s/breite == 2; »der zweite Elter bekommt eine Spur«).
+    z = s/Weiter(1; &c[1]).
+    PrüfeWahr(z/spur == 0 ∧ z/anzahl == 3; »b läuft daneben weiter«).
+    z = s/Weiter(2; &c[2]).
+    PrüfeWahr(z/spur == 1 ∧ s/erwartet[0] == 3 ∧ s/erwartet[1] == -1; »b mündet in die Spur von w«).
+    z = s/Weiter(3; &c[3]).
+    PrüfeWahr(z/spur == 0 ∧ z/anzahl == 1 ∧ s/erwartet[0] == -1 ∧ s/breite == 2; »am Anfang endet alles«).
+    stück; danach |= KommaStück(»stamm, v1 «; 0).
+    PrüfeGleich(stück; »stamm«; »erstes Stück«).
+    stück; danach = KommaStück(»stamm, v1 «; danach).
+    PrüfeGleich(stück; »v1«; »ohne Leerzeichen«).
+    PrüfeGleich(danach; 10; »am Ende«).
+}
+
+CommitBild || (ui | *Wieland; w | *G32) -> ListenErgebnis
+{
+    c | [4]Commit = Commits().
+    erg | ListenErgebnis = {}.
+    mit ui/Einzelbild(620,0; 200,0; 1,0; 0,016) { mit ui/Spalte({}) { erg = ui/Commitgraph(»c«; c; w). } }
+    ergo erg.
+}
+
+CommitsPrüfen || (ui | *Wieland)
+{
+    w | G32 = -1.
+    für 0..2 { CommitBild(ui; &w). }
+    r | Rechteck = Platz(ui; ui/KennungAus(ui/Kennung(»c«); »zeilen«)).
+    PrüfeWahr(Nahe(r/höhe; 112,0); »vier Zeilen«).
+    Klick(ui; 200,0; r/y + 28,0 + 10,0).
+    erg | ListenErgebnis = CommitBild(ui; &w).
+    PrüfeWahr(w == 1 ∧ erg/geklickt == 1 ∧ erg/gewählt_neu; »Klick wählt«).
+    ui/TasteGedrückt({ /taste = /Ende }).
+    ui/TasteGedrückt({ /taste = /Eingabe }).
+    erg = CommitBild(ui; &w).
+    PrüfeWahr(w == 3 ∧ erg/geöffnet == 3; »Ende und Eingabe«).
+    ui/TasteGedrückt({ /taste = /Escape }).
+    CommitBild(ui; &w).
+    PrüfeWahr(w == -1; »Escape«).
+    ui/MausWeg().
+}
+
+PlanPrüfen || (ui | *Wieland)
+{
+    ## 0 -> 1 -> 2 und 0 -> 2 direkt; dazu der Rückweg 2 -> 0
+    maße | [3]Vek2 = { { /x = 50,0; /y = 30,0 }; { /x = 50,0; /y = 30,0 }; { /x = 50,0; /y = 30,0 } }.
+    kanten | [4]Graphkante = { { /von = 0; /nach = 1 }; { /von = 1; /nach = 2 }; { /von = 0; /nach = 2 }; { /von = 2; /nach = 0 } }.
+    plan | Graphplan = Graphplan/Neu(umgebung/speicherwirt).
+    final plan/Freigeben().
+    plan/Legen(maße; kanten; unwahr; &ui/arena).
+    PrüfeWahr(plan/plätze[0]/schicht == 0 ∧ plan/plätze[1]/schicht == 1 ∧ plan/plätze[2]/schicht == 2; »Schichten nach dem längsten Weg«).
+    PrüfeWahr(¬plan/rückwärts[0] ∧ ¬plan/rückwärts[2] ∧ plan/rückwärts[3]; »eine Kante des Kreises läuft zurück«).
+    PrüfeWahr(plan/plätze[0]/u < plan/plätze[1]/u ∧ plan/plätze[1]/u < plan/plätze[2]/u; »von links nach rechts«).
+    PrüfeWahr(plan/plätze/länge > 3; »Zwischenpunkte in übersprungenen Schichten«).
+    breite | D32 = plan/grenzen/breite.
+    hoch | D32 = plan/grenzen/höhe.
+    PrüfeWahr(breite >= 150,0 + 2,0 * GRAPH_LÜCKE_U; »Lücken zwischen den Schichten«).
+    plan/Legen(maße; kanten; wahr; &ui/arena).
+    PrüfeWahr(plan/grenzen/höhe > hoch; »von oben gestapelt«).
+    plan/Legen({}; {}; unwahr; &ui/arena).
+    PrüfeWahr(plan/plätze/länge == 0; »leerer Graph«).
+}
+
+GraphBild || (ui | *Wieland; a | *KnotenAnsicht; w | *G32) -> ListenErgebnis
+{
+    knoten | [3]Graphknoten = { { /name = »eins« }; { /name = »zwei«; /detail = »lib« }; { /name = »drei« } }.
+    kanten | [2]Graphkante = { { /von = 0; /nach = 1 }; { /von = 1; /nach = 2 } }.
+    erg | ListenErgebnis = {}.
+    mit ui/Einzelbild(500,0; 220,0; 1,0; 0,016) { mit ui/Spalte({}) { erg = ui/Abhängigkeitsgraph(»g«; knoten; kanten; a; w; { /höhe = 200,0 }). } }
+    ergo erg.
+}
+
+GraphPrüfen || (ui | *Wieland)
+{
+    a | KnotenAnsicht = {}.
+    w | G32 = -1.
+    für 0..3 { GraphBild(ui; &a; &w). }
+    PrüfeWahr(a/reinblende > 0,5; »eingepasst«).
+    ui/FordereFokus(ui/Kennung(»g«)).
+    ui/TasteGedrückt({ /taste = /Rechts }).
+    GraphBild(ui; &a; &w).
+    PrüfeWahr(w == 0; »ohne Wahl der erste«).
+    für 0..2 { ui/TasteGedrückt({ /taste = /Rechts }). GraphBild(ui; &a; &w). }
+    PrüfeWahr(w == 2; »zweimal nach rechts«).
+    ui/TasteGedrückt({ /taste = /Links }).
+    ui/TasteGedrückt({ /taste = /Eingabe }).
+    erg | ListenErgebnis = GraphBild(ui; &a; &w).
+    PrüfeWahr(w == 1 ∧ erg/geöffnet == 1; »nach links und öffnen«).
+    ui/MausWeg().
+}
+
+AblaufPrüfen || (ui | *Wieland)
+{
+    stufen | [3]Text = { »Bauen«; »Prüfen«; »Leer« }.
+    auf | [4]Bauauftrag = {
+        { /name = »a«; /stand = /Bestanden }; { /name = »b«; /stand = /Fehlgeschlagen; /darf_scheitern = wahr };
+        { /name = »c«; /stufe = 1; /stand = /Fehlgeschlagen }; { /name = »d«; /stufe = 1; /stand = /Läuft }
+    }.
+    stand; fertig; anzahl |= Stufenstand(auf; 0).
+    PrüfeWahr(stand == /Bestanden ∧ fertig == 2 ∧ anzahl == 2; »darf scheitern«).
+    stand; fertig; anzahl = Stufenstand(auf; 1).
+    PrüfeWahr(stand == /Fehlgeschlagen ∧ fertig == 1; »ein Fehler geht vor«).
+    stand; fertig; anzahl = Stufenstand(auf; 2).
+    PrüfeWahr(stand == /Wartet ∧ anzahl == 0; »leere Stufe«).
+    erg | BauablaufErgebnis = {}.
+    für k | 0..2
+    {
+        mit ui/Einzelbild(640,0; 200,0; 1,0; 0,016) { mit ui/Spalte({}) { erg = ui/Bauablauf(»b«; stufen; auf). } }
+        wenn k == 0 { KlickAuf(ui; KennungNr(ui/Kennung(»b«); 2)). }
+    }
+    PrüfeWahr(erg/geklickt == 2; »Auftrag angeklickt«).
+    ui/MausWeg().
+}
+
+Ausführen || () -> G32
+{
+    einheit | Softwaregrafikeinheit = Softwaregrafikeinheit/Neu().
+    final einheit/Freigeben().
+    satz; f |= Schriftsatz/Neu(&einheit).
+    PrüfeWahr(f == /KeinFehler).
+    final satz/Freigeben().
+    satz/seitengröße = 64.
+    ui; g |= Wieland/Neu().
+    PrüfeWahr(g == /KeinFehler).
+    final ui/Freigeben().
+    ui/SetzeSchriften(&satz).
+    ui/palette/SetzeReduzierteBewegung(wahr).
+
+    SpurenPrüfen(&ui).
+    CommitsPrüfen(&ui).
+    PlanPrüfen(&ui).
+    GraphPrüfen(&ui).
+    AblaufPrüfen(&ui).
+    #ausgabe 1618
+    ergo 0.
+}
