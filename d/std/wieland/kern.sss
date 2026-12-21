@@ -413,6 +413,8 @@ Wieland || schablone
     rad_ziel | Kennung.
     ##* Die Komponente, die bei eigenem Fokus `/Tabulator` selbst verarbeitet (z. B. Code-Editor für Einrückung)
     tab_fänger, tab_fänger_vorher | Kennung.
+    ##* Die Komponente, die das Mausrad selbst nimmt, solange der Zeiger darüber ist (`RadFangen`)
+    rad_fänger, rad_fänger_vorher | Kennung.
     ##* Läuft in jedem `BeendeEinzelbild` vor der Anordnung; die Meldungen hängen sich hier ein, damit ihr Stapel von
     ##* selbst gebaut wird (siehe `Meldung` in `überlagerung.sss`)
     vor_anordnung | Option[(*Wieland)].
@@ -745,6 +747,8 @@ impl Wieland
         ego/AblageLeeren().
         ego/tab_fänger_vorher = ego/tab_fänger.
         ego/tab_fänger = 0.
+        ego/rad_fänger_vorher = ego/rad_fänger.
+        ego/rad_fänger = 0.
         ## Weckzeit
         wenn ego/animiert { ego/wünsche/weck_in = 0,0. }
         sonst wenn ego/weck >= 0,0 { ego/wünsche/weck_in = ego/weck. }
@@ -762,6 +766,13 @@ impl Wieland
     TabFangen || (*ego; kennung | Kennung)
     {
         ego/tab_fänger = kennung.
+    }
+
+    ##* Merkt, dass `kennung` das Mausrad selbst nimmt (Zoomen im Kerzendiagramm): Solange der Zeiger darüber ist, blättert
+    ##* der umgebende Bereich nicht. Gilt ab dem nächsten Einzelbild, darum beim Schweben in jedem Einzelbild rufen.
+    RadFangen || (*ego; kennung | Kennung)
+    {
+        ego/rad_fänger = kennung.
     }
 
     ##* Spätestens in `sekunden` ist ein Einzelbild nötig (Textmarke blinkt, Meldung läuft ab)
@@ -978,7 +989,8 @@ impl Wieland
     {
         ein | *Eingabe = &ego/eingabe.
         ## der innerste Blätterbereich unter dem Zeiger, der noch Platz hat
-        wenn ein/zeiger_da ∧ ein/rad_y != 0,0
+        gefangen | Bool = ego/rad_fänger_vorher != 0 ∧ ego/schwebt == ego/rad_fänger_vorher.
+        wenn ein/zeiger_da ∧ ein/rad_y != 0,0 ∧ ¬gefangen
         {
             i | N64 = ego/treffer_vorher/länge.
             solange i > 0

@@ -1,0 +1,320 @@
+## Prüfprogramm (t/stdlib_prüfungen.c): std/wieland, Ausbaustufe 7 — Diagramme (sss-nlc.14)
+## Zahlen, Skalen, freie Vierecke und Bänder des Zeichners, Linien-, Balken- und Ringdiagramm, Messanzeige, Anmerkungen;
+## alles ohne Fenster.
+
+#lade "std/wieland.sss"
+#lade "std/grafik/software.sss"
+#lade "std/prüf.sss"
+
+BREITE || 300,0.
+HÖHE || 200,0.
+
+Nahe || (a | D32; b | D32; eps | D32) -> Bool
+{
+    ergo Abs(a - b) <= eps.
+}
+
+##* Das Rechteck der Kennung im vorigen Einzelbild
+Platz || (ui | *Wieland; name | Text) -> Rechteck
+{
+    weiche ui/Vorbild(ui/Kennung(name))
+    {
+        /Etwas(r) => { ergo r. }
+        /Nichts => { ergo {}. }
+    }
+    unerreichbar.
+}
+
+##* Wie viele Formen des Modus es in der Zeichenliste gibt, in der Farbe (Alpha 0: jede)
+Formen || (ui | *Wieland; modus | D32; farbe | Farbe = {}) -> N64
+{
+    erg | N64 = 0.
+    liste | *Zeichenliste = ui/Zeichenliste().
+    i | N64 = 0.
+    solange i < liste/ecken/länge
+    {
+        e | *ZeichenEcke = &liste/ecken[i].
+        wenn e/modus == modus ∧ (farbe/a == 0 ∨ e/farbe == farbe) { erg += 1. }
+        i += 4.
+    }
+    ergo erg.
+}
+
+ZahlenPrüfen || (ui | *Wieland)
+{
+    ui/BeginneEinzelbild(BREITE; HÖHE; 1,0; 0,016).
+    PrüfeWahr(WertText(ui; 0,0; {}) == »0« ∧ WertText(ui; -0,001; {}) == »0«).
+    PrüfeWahr(WertText(ui; 1,5; {}) == »1,5« ∧ WertText(ui; 0,25; {}) == »0,25« ∧ WertText(ui; 42,04; {}) == »42«).
+    PrüfeWahr(WertText(ui; 1234,0; {}) == »1.234« ∧ WertText(ui; 1234,0; { /ohne_punkte = wahr }) == »1234«).
+    PrüfeWahr(WertText(ui; 12345,0; {}) == »12,3 Tsd.« ∧ WertText(ui; 999960,0; {}) == »1 Mio.«).
+    PrüfeWahr(WertText(ui; -4500000,0; {}) == »-4,5 Mio.« ∧ WertText(ui; 6000000000,0; {}) == »6 Mrd.«).
+    PrüfeWahr(WertText(ui; 1234567,891; { /nachkomma = 2; /nach = » €« }) == »1.234.567,89 €«).
+    PrüfeWahr(WertText(ui; 5,0; { /vor = »ca. « }) == »ca. 5«).
+    PrüfeWahr(AnteilText(ui; 1,0; 8,0) == »13 %« ∧ AnteilText(ui; 9,0; 200,0) == »4,5 %« ∧ AnteilText(ui; 1,0; 0,0) == »0 %«).
+    PrüfeWahr(¬IstWert(LÜCKE) ∧ IstWert(0,0) ∧ IstWert(-1000000,0)).
+
+    ## alle Striche einer Skala haben dieselbe Einheit und so viele Stellen wie der Schritt
+    s | Skala = SchöneSkala(0,0; 97,0; 4).
+    PrüfeWahr(s/lo == 0,0 ∧ s/hi == 100,0 ∧ s/schritt == 25,0 ∧ s/striche == 4).
+    s = SchöneSkala(0,02; 0,098; 4).
+    PrüfeWahr(s/Beschriften(ui; s/Strich(1); {}) == »0,04« ∧ s/striche == 4).
+    s = SchöneSkala(0,0; 5000000,0; 4).
+    PrüfeWahr(s/Beschriften(ui; 0,0; {}) == »0« ∧ s/Beschriften(ui; s/Strich(1); {}) == »1 Mio.«).
+    s = SchöneSkala(-3,0; 8,0; 4).
+    PrüfeWahr(s/lo == -5,0 ∧ s/hi == 10,0 ∧ s/Strich(2) == 0,0 ∨ s/lo == -4,0).
+    ## ein leerer Bereich und einer, der für seine Größe zu schmal ist
+    s = SchöneSkala(7,0; 7,0; 4).
+    PrüfeWahr(s/lo <= 7,0 ∧ s/hi >= 8,0 ∧ s/striche >= 2).
+    s = FesteSkala(0,0; 60,0).
+    PrüfeWahr(s/lo == 0,0 ∧ s/hi == 60,0 ∧ s/striche >= 3 ∧ s/striche <= 6).
+    ui/BeendeEinzelbild().
+}
+
+##* Freie Vierecke und Bänder: Ecken, Farben und die Deckkraft dünner Bänder
+ZeichnerPrüfen || ()
+{
+    z | Zeichner = {}.
+    z/liste = Zeichenliste/Neu().
+    final z/Freigeben().
+    z/Beginne(100,0; 100,0; 2,0).
+    rot | Farbe = { /r = 200; /a = 200 }.
+    z/FreiesViereck({ { /x = 1; /y = 2 }; { /x = 11; /y = 2 }; { /x = 11; /y = 8 }; { /x = 1; /y = 12 } }; { rot; rot; rot; {} }).
+    PrüfeWahr(z/liste/ecken/länge == 4 ∧ z/liste/indizes/länge == 6 ∧ z/liste/befehle/länge == 1).
+    e | ZeichenEcke = z/liste/ecken[2].
+    PrüfeWahr(e/x == 22,0 ∧ e/y == 16,0 ∧ e/modus == MODUS_VOLL ∧ e/farbe == rot).
+    PrüfeWahr(z/liste/ecken[3]/farbe/a == 0).
+    ## außerhalb des Ziels bleibt nichts übrig
+    z/FreiesViereck({ { /x = 60; /y = 2 }; { /x = 70; /y = 2 }; { /x = 70; /y = 8 }; { /x = 60; /y = 8 } }; { rot; rot; rot; rot }).
+    PrüfeWahr(z/liste/ecken/länge == 4).
+
+    ## ein dickes Band: Saum oben, Kern, Saum unten; der Saum läuft ins Durchsichtige
+    z/Beginne(100,0; 100,0; 1,0).
+    z/Band(10,0; 20,0; 30,0; rot; 40,0; 25,0; 35,0; rot).
+    PrüfeWahr(z/liste/ecken/länge == 12).
+    PrüfeWahr(z/liste/ecken[0]/y == 19,5 ∧ z/liste/ecken[0]/farbe/a == 0 ∧ z/liste/ecken[3]/y == 20,5 ∧ z/liste/ecken[3]/farbe/a == 200).
+    ## ein halb so dünnes wie ein Pixel hat keinen Kern und deckt schwächer
+    z/Beginne(100,0; 100,0; 1,0).
+    z/Band(10,0; 20,0; 20,5; rot; 40,0; 20,0; 20,5; rot).
+    PrüfeWahr(z/liste/ecken/länge == 8).
+    a | N8 = z/liste/ecken[3]/farbe/a.
+    PrüfeWahr(a > 120 ∧ a < 140).
+}
+
+##* Eine geglättete Kurve geht durch ihre Punkte und schwingt nicht über
+GlättenPrüfen || (ui | *Wieland)
+{
+    ui/BeginneEinzelbild(BREITE; HÖHE; 1,0; 0,016).
+    p | [5]Vek2 = { { /x = 0; /y = 10 }; { /x = 10; /y = 10 }; { /x = 20; /y = 50 }; { /x = 30; /y = 48 }; { /x = 40; /y = 0 } }.
+    g | []Vek2 = GlättePunkte(ui; p).
+    PrüfeWahr(g/länge == 33).
+    für i | 0..5 { PrüfeWahr(Nahe(g[i * 8]/y; p[i]/y; 0,001) ∧ Nahe(g[i * 8]/x; p[i]/x; 0,001)). }
+    für i | 0..33 { PrüfeWahr(g[i]/y >= -0,001 ∧ g[i]/y <= 50,001). }
+    für i | 0..8 { PrüfeWahr(Nahe(g[i]/y; 10,0; 0,001)). }
+    ui/BeendeEinzelbild().
+}
+
+LinienBild || (ui | *Wieland; stil | DiagrammStil) -> DiagrammErgebnis
+{
+    ## lokale Daten: gezeichnet wird erst, wenn sie weg sind
+    a | [5]D32 = { 10; 20; LÜCKE; 40; 30 }.
+    b | [3]D32 = { 5; 5; 5 }.
+    reihen | [2]Diagrammreihe = { { /name = »A«; /werte = a }; { /name = »B«; /werte = b; /farbe = /Gefahr } }.
+    erg | DiagrammErgebnis = {}.
+    mit ui/Einzelbild(BREITE; HÖHE; 1,0; 0,016) { erg = ui/Liniendiagramm(»linie«; reihen; stil). }
+    ergo erg.
+}
+
+LinienPrüfen || (ui | *Wieland)
+{
+    stil | DiagrammStil = { /höhe = 100,0; /ohne_legende = wahr; /ohne_raster = wahr }.
+    ui/MausWeg().
+    erg | DiagrammErgebnis = LinienBild(ui; stil).
+    PrüfeWahr(erg/schwebt == -1 ∧ erg/geklickt == -1).
+    ## die Lücke teilt A in zwei Stücke zu je einer Strecke, B hat zwei Strecken
+    PrüfeWahr(Formen(ui; MODUS_LINIE; ui/Farbe(/Reihe1)) == 2 ∧ Formen(ui; MODUS_LINIE; ui/Farbe(/Gefahr)) == 2).
+    stil/fläche = wahr.
+    erg = LinienBild(ui; stil).
+    PrüfeWahr(Formen(ui; MODUS_VOLL; MitAlpha(ui/Farbe(/Reihe1); 0,14)) == 2).
+
+    ## der Zeiger rechts trifft die letzte Stelle, links die erste; ein Klick meldet sie
+    r | Rechteck = Platz(ui; »linie«).
+    PrüfeWahr(r/breite == BREITE ∧ r/höhe == 100,0).
+    ui/MausBewegt(r/Rechts() - 6,0; r/y + 40,0).
+    erg = LinienBild(ui; stil).
+    PrüfeWahr(erg/schwebt == 4 ∧ erg/geklickt == -1).
+    ui/MausTaste(/Links; wahr; r/x + 30,0; r/y + 40,0).
+    ui/MausTaste(/Links; unwahr; r/x + 30,0; r/y + 40,0).
+    erg = LinienBild(ui; stil).
+    PrüfeWahr(erg/schwebt == 0 ∧ erg/geklickt == 0).
+    ui/MausWeg().
+    erg = LinienBild(ui; stil).
+    PrüfeWahr(erg/schwebt == -1).
+}
+
+##* Höhe und Lage der Balken aus der Zeichenliste: (Mitte − halbe Höhe, Mitte + halbe Höhe) der Form Nummer `nr` in der Farbe
+Balken || (ui | *Wieland; farbe | Farbe; nr | N64) -> (oben | D32; unten | D32)
+{
+    liste | *Zeichenliste = ui/Zeichenliste().
+    n | N64 = 0.
+    i | N64 = 0.
+    solange i < liste/ecken/länge
+    {
+        e | *ZeichenEcke = &liste/ecken[i].
+        wenn e/modus == MODUS_RUNDRECHTECK ∧ e/farbe == farbe
+        {
+            wenn n == nr { ergo e/y - e/ly - e/hh; e/y - e/ly + e/hh. }
+            n += 1.
+        }
+        i += 4.
+    }
+    ergo -1,0; -1,0.
+}
+
+BalkenBild || (ui | *Wieland; stil | DiagrammStil) -> DiagrammErgebnis
+{
+    a | [3]D32 = { 10; -5; 20 }.
+    b | [3]D32 = { 10; -5; 0 }.
+    reihen | [2]Diagrammreihe = { { /werte = a }; { /werte = b } }.
+    erg | DiagrammErgebnis = {}.
+    mit ui/Einzelbild(BREITE; HÖHE; 1,0; 0,016) { erg = ui/Balkendiagramm(»balken«; reihen; stil). }
+    ergo erg.
+}
+
+BalkenPrüfen || (ui | *Wieland)
+{
+    ui/MausWeg().
+    ## fester Bereich −10 bis 20: 90 Punkte Zeichenfläche weniger 4 unten, also 86 : 30 je Einheit
+    stil | DiagrammStil = { /höhe = 100,0; /ohne_legende = wahr; /ohne_raster = wahr; /gestapelt = wahr; /von = -10; /bis = 20 }.
+    BalkenBild(ui; stil).
+    je | D32 = 86,0 : 30,0.
+    null_y | D32 = 8,0 + 20,0 * je.
+    ## Plus stapelt sich nach oben, Minus nach unten, eine Null zeichnet nichts
+    o; u |= Balken(ui; ui/Farbe(/Reihe1); 0).
+    PrüfeWahr(Nahe(u; null_y; 0,01) ∧ Nahe(o; null_y - 10,0 * je; 0,01)).
+    o2; u2 |= Balken(ui; ui/Farbe(/Reihe2); 0).
+    PrüfeWahr(Nahe(u2; o; 0,01) ∧ Nahe(o2; 8,0; 0,01)).
+    o3; u3 |= Balken(ui; ui/Farbe(/Reihe2); 1).
+    PrüfeWahr(Nahe(o3; null_y + 5,0 * je; 0,01) ∧ Nahe(u3; null_y + 10,0 * je; 0,01)).
+    PrüfeWahr(Formen(ui; MODUS_RUNDRECHTECK; ui/Farbe(/Reihe2)) == 2).
+    ## nebeneinander stehen beide auf der Null
+    stil/gestapelt = unwahr.
+    BalkenBild(ui; stil).
+    o4; u4 |= Balken(ui; ui/Farbe(/Reihe2); 0).
+    PrüfeWahr(Nahe(u4; null_y; 0,01) ∧ Nahe(o4; null_y - 10,0 * je; 0,01)).
+    ## Der Zeiger über dem mittleren Drittel trifft die mittlere Stelle
+    r | Rechteck = Platz(ui; »balken«).
+    ui/MausBewegt(r/x + r/breite * 0,55; r/y + 50,0).
+    erg | DiagrammErgebnis = BalkenBild(ui; stil).
+    PrüfeWahr(erg/schwebt == 1).
+    ui/MausWeg().
+}
+
+RingBild || (ui | *Wieland) -> DiagrammErgebnis
+{
+    posten | [4]Diagrammposten = { { /name = »A«; /wert = 50 }; { /name = »B«; /wert = 25 }; { /name = »C«; /wert = -3 }; { /name = »D«; /wert = 25 } }.
+    erg | DiagrammErgebnis = {}.
+    mit ui/Einzelbild(BREITE; HÖHE; 1,0; 0,016) { erg = ui/Ringdiagramm(»ring«; posten; { /größe = 100,0; /ohne_legende = wahr }). }
+    ergo erg.
+}
+
+RingPrüfen || (ui | *Wieland)
+{
+    ui/MausWeg().
+    RingBild(ui).
+    ## negative Posten haben kein Segment
+    PrüfeWahr(Formen(ui; MODUS_BOGEN) == 3 ∧ Formen(ui; MODUS_BOGEN; ui/Farbe(/Reihe3)) == 0).
+    r | Rechteck = Platz(ui; »ring«).
+    mx | D32 = r/x + 50,0.
+    my | D32 = r/y + 50,0.
+    ## rechts liegt A, links unten B, links oben D, in der Mitte nichts
+    ui/MausBewegt(mx + 42,0; my).
+    erg | DiagrammErgebnis = RingBild(ui).
+    PrüfeWahr(erg/schwebt == 0).
+    ui/MausBewegt(mx - 30,0; my + 30,0).
+    erg = RingBild(ui).
+    PrüfeWahr(erg/schwebt == 1).
+    ui/MausTaste(/Links; wahr; mx - 30,0; my - 30,0).
+    ui/MausTaste(/Links; unwahr; mx - 30,0; my - 30,0).
+    erg = RingBild(ui).
+    PrüfeWahr(erg/schwebt == 3 ∧ erg/geklickt == 3).
+    ui/MausBewegt(mx; my).
+    erg = RingBild(ui).
+    PrüfeWahr(erg/schwebt == -1).
+    ui/MausWeg().
+}
+
+##* Messanzeige: Wert außerhalb der Grenzen, leerer Bereich und Lücke bleiben ganz
+MessPrüfen || (ui | *Wieland)
+{
+    bereiche | [2]Messbereich = { { /bis = 50; /farbe = /Erfolg }; { /bis = 100; /farbe = /Gefahr; /name = »Hoch« } }.
+    werte | [2]D32 = { 25; LÜCKE }.
+    mit ui/Einzelbild(BREITE; HÖHE; 1,0; 0,016)
+    {
+        mit ui/Zeile({})
+        {
+            ui/Messanzeige(»##a«; 75; 0; 100; { /bereiche = bereiche; /größe = 90 }).
+            ui/Messanzeige(»##b«; 250; 0; 100; { /größe = 90; /ohne_enden = wahr; /farbe = /Hinweis }).
+            ui/Messanzeige(»##c«; werte[1]; 5; 5; { /art = /Ring; /größe = 60 }).
+        }
+    }
+    grün | N64 = Formen(ui; MODUS_LINIE; ui/Farbe(/Erfolg)).
+    rot | N64 = Formen(ui; MODUS_LINIE; ui/Farbe(/Gefahr)).
+    alle | N64 = Formen(ui; MODUS_LINIE).
+    ## die Hälfte der Striche liegt im ersten Bereich, ein Viertel im zweiten, der Rest ist Bahn
+    PrüfeWahr(alle >= 12 ∧ grün > rot ∧ grün + rot < alle).
+    PrüfeWahr(Nahe(D32(grün + rot) : D32(alle); 0,75; 0,05)).
+    ## Bahn und voller Bogen für b, nur die Bahn für die Lücke
+    PrüfeWahr(Formen(ui; MODUS_BOGEN) == 3 ∧ Formen(ui; MODUS_BOGEN; ui/Farbe(/Hinweis)) == 1).
+}
+
+##* Beschriftungen von Anmerkungen weichen einander aus
+AnmerkungenPrüfen || (ui | *Wieland)
+{
+    a | [3]D32 = { 1; 2; 3 }.
+    reihen | [1]Diagrammreihe = { { /werte = a } }.
+    an | [3]Anmerkung = {
+        { /art = /Senkrechte; /x = 1; /text = »EINS« }; { /art = /Senkrechte; /x = 1; /text = »ZWEI« }; { /art = /Schwelle; /y = 99; /text = »X« }
+    }.
+    mit ui/Einzelbild(BREITE; HÖHE; 1,0; 0,016)
+    {
+        ui/Liniendiagramm(»anmerkung«; reihen; { /höhe = 100; /ohne_raster = wahr; /anmerkungen = an }).
+    }
+    ## zwei Unterlagen gleicher Höhe, eine rechts und eine links der Linie; die Schwelle außerhalb bleibt weg
+    liste | *Zeichenliste = ui/Zeichenliste().
+    mitten | [2]D32 = {}.
+    n | N64 = 0.
+    i | N64 = 0.
+    solange i < liste/ecken/länge
+    {
+        e | *ZeichenEcke = &liste/ecken[i].
+        wenn e/modus == MODUS_RUNDRECHTECK ∧ Nahe(e/hh * 2,0; ANMERKUNG_ZEILE; 0,01) { wenn n < 2 { mitten[n] = e/x - e/lx. } n += 1. }
+        i += 4.
+    }
+    PrüfeWahr(n == 2 ∧ Abs(mitten[0] - mitten[1]) > 30,0).
+}
+
+Ausführen || () -> G32
+{
+    einheit | Softwaregrafikeinheit = Softwaregrafikeinheit/Neu().
+    final einheit/Freigeben().
+    satz; f |= Schriftsatz/Neu(&einheit).
+    PrüfeWahr(f == /KeinFehler).
+    final satz/Freigeben().
+    satz/seitengröße = 64.
+    ui; g |= Wieland/Neu().
+    PrüfeWahr(g == /KeinFehler).
+    final ui/Freigeben().
+    ui/SetzeSchriften(&satz).
+    ui/palette/SetzeReduzierteBewegung(wahr).
+
+    ZahlenPrüfen(&ui).
+    ZeichnerPrüfen().
+    GlättenPrüfen(&ui).
+    LinienPrüfen(&ui).
+    BalkenPrüfen(&ui).
+    RingPrüfen(&ui).
+    MessPrüfen(&ui).
+    AnmerkungenPrüfen(&ui).
+    #ausgabe 1618
+    ergo 0.
+}

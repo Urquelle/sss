@@ -1,0 +1,88 @@
+## Prüfprogramm (t/stdlib_prüfungen.c): std/wieland, Ausbaustufe 7 — Speicherlecks & Stationärprüfung (sss-nlc.14)
+## Alle Diagramme und Instrumente unter dem Prüfwirt: Nach dem Anlaufen fordert ein stationäres Einzelbild nichts mehr an,
+## und nach `Freigeben` ist alles zurück.
+
+#lade "std/wieland.sss"
+#lade "std/grafik/software.sss"
+#lade "std/prüf.sss"
+
+Stand || schablone
+{
+    zeiten | [4]D64.
+    anzahl | N64.
+    wahl, ereignis | G32.
+}
+
+Alles || (ui | *Wieland; s | *Stand)
+{
+    ## alle Daten sind lokal: Was gezeichnet wird, liegt in der Einzelbild-Arena
+    a | [4]D32 = { 3; 5; 2; 7 }.
+    reihen | [2]Diagrammreihe = { { /name = »A«; /werte = a }; { /name = »B«; /werte = a } }.
+    namen | [4]Text = { »a«; »b«; »c«; »d« }.
+    an | [1]Anmerkung = { { /art = /Senkrechte; /x = 1; /text = »M« } }.
+    posten | [2]Diagrammposten = { { /name = »P«; /wert = 3 }; { /name = »Q«; /wert = 1 } }.
+    knoten | [2]Sankeyknoten = { { /name = »V« }; { /name = »N« } }.
+    flüsse | [1]Sankeyfluss = { { /von = 0; /nach = 1; /wert = 1 } }.
+    punkte | [2]Streupunkt = { { /x = 1; /y = 1 }; { /x = 2; /y = 3 } }.
+    streu | [1]Streureihe = { { /name = »S«; /punkte = punkte } }.
+    kerzen | [4]Kerze = {}.
+    für i | 0..4 { kerzen[i] = { /anfang = 1; /hoch = 3; /tief = 0,5; /ende = 2; /menge = 5 }. }
+    mit ui/Einzelbild(500,0; 700,0; 1,0; 0,016)
+    {
+        mit ui/Raster({ /spalten = 3; /breite = /Füllen; /abstand = 4,0 })
+        {
+            ui/Liniendiagramm(»l1«; reihen; { /höhe = 60; /beschriftungen = namen; /anmerkungen = an; /fläche = wahr; /geglättet = wahr }).
+            ui/Balkendiagramm(»l2«; reihen; { /höhe = 60; /ohne_legende = wahr }).
+            ui/Ringdiagramm(»l3«; posten; { /größe = 60; /ohne_legende = wahr }).
+            ui/Funkenlinie(a).
+            ui/Messanzeige(»l4«; 3; 0; 5; { /größe = 60 }).
+            ui/Wärmekarte(»l5«; a; 2; { /zelle = 12 }).
+            ui/Baumkarte(»l6«; posten; { /höhe = 60; /gewählt = /Etwas(&s/wahl) }).
+            ui/Netzdiagramm(»l7«; reihen; namen; { /größe = 60; /ohne_legende = wahr }).
+            ui/Trichterdiagramm(»l8«; posten).
+            ui/Sankeydiagramm(»l9«; knoten; flüsse; { /höhe = 60 }).
+            ui/Streudiagramm(»l10«; streu; { /höhe = 80 }).
+            ui/Kerzendiagramm(»l11«; kerzen; { /höhe = 90; /linien = reihen; /beschriftungen = namen }).
+            ui/Punktmatrixdiagramm(»l12«; reihen; { /höhe = 60; /abstand = 12; /anmerkungen = an }).
+            ui/Ereignisspur(»l13«; s/zeiten; &s/anzahl; 0; 10; { /gewählt = /Etwas(&s/ereignis) }).
+            ui/Punktmatrixanzeige(»Hi«).
+            ui/Messwertanzeige(»L«; »5«; { /einheit = »m« }).
+        }
+    }
+}
+
+LeckPrüfen || ()
+{
+    prüfwirt | Prüfwirt = Prüfwirt/Neu(umgebung/speicherwirt).
+    mit umgebung/speicherwirt = &prüfwirt
+    {
+        einheit | Softwaregrafikeinheit = Softwaregrafikeinheit/Neu().
+        satz; f |= Schriftsatz/Neu(&einheit).
+        PrüfeWahr(f == /KeinFehler).
+        satz/seitengröße = 64.
+        ui; g |= Wieland/Neu().
+        PrüfeWahr(g == /KeinFehler).
+        ui/SetzeSchriften(&satz).
+        ui/palette/SetzeReduzierteBewegung(wahr).
+        s | Stand = { /anzahl = 2; /wahl = 0; /ereignis = -1 }.
+        s/zeiten[1] = 5,0.
+        ## der Zeiger über dem Liniendiagramm: Der Hinweis am Zeiger zählt mit
+        ui/MausBewegt(80,0; 40,0).
+        für 0..3 Alles(&ui; &s).
+        vorher | N64 = prüfwirt/gesamt_anforderungen.
+        Alles(&ui; &s).
+        PrüfeWahr(prüfwirt/gesamt_anforderungen == vorher; »stationäres Einzelbild fordert nichts an«).
+        ui/Freigeben().
+        satz/Freigeben().
+        einheit/Freigeben().
+    }
+    befund | Prüfergebnis = prüfwirt/Prüfen().
+    PrüfeWahr(befund == /InOrdnung; »alles zurückgegeben«).
+}
+
+Ausführen || () -> G32
+{
+    LeckPrüfen().
+    #ausgabe 1618
+    ergo 0.
+}

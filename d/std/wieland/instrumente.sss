@@ -1,0 +1,989 @@
+## Standardmodul: Wieland — Instrumente (k/wieland.md 13, Ausbaustufe 7)
+##
+## Einbinden mit:  #lade "std/wieland/instrumente.sss"   (kommt auch mit "std/wieland.sss")
+##
+## Ein ruhiges Aussehen für Messwerte: Punkte statt Flächen, Zahlen in Festbreite, Haarlinien und ein Akzent.
+## `Punktmatrixdiagramm` (Werte als Raster leuchtender Punkte), `Ereignisspur` (Zeitpunkte zum Setzen und Ziehen),
+## `Messwertanzeige` (eine große Zahl) und `Punktmatrixanzeige` (Text in einer 5×7-Punktschrift).
+##
+## Diagramm und Spur halten rechts denselben Streifen frei (`RINNE`): In gleicher Breite untereinander stehen gleiche
+## x-Werte übereinander.
+##
+##     stunden | Achse = { /art = /Stunden }.
+##     ui/Punktmatrixdiagramm(»mg«; reihen; { /x_von = 6; /x_bis = 30; /achse = stunden; /form = { /nach = » mg« } }).
+##     ui/Ereignisspur(»tassen«; tassen; &anzahl; 6; 30; { /raster = 0,25; /achse = stunden }).
+
+#lade "diagramme.sss"
+
+## ---------------------------------------------------------------------------
+## 1. Achse
+## ---------------------------------------------------------------------------
+
+Achsenart || variante(N8)
+{
+    Zahl.
+    ##* Stunden als Uhrzeit: 12,25 steht als »12:15« da, 30 als »06:00«
+    Stunden.
+}
+
+##* Wie eine x-Achse ihre Werte schreibt
+Achse || schablone
+{
+    art | Achsenart.
+    ##* Abstand der Beschriftungen in x-Einheiten (0: so, dass sie Platz haben)
+    schritt | D64.
+    ##* Für `/Zahl`: Text davor und danach, Nachkommastellen
+    form | Zahlform.
+    ##* Schreibt die Beschriftung für einen Wert selbst, etwa Monatsnamen; `art` bestimmt dann nur noch die Abstände
+    beschriften | Option[(D64; *Textwirt)].
+}
+
+KopiereAchse || (ui | *Wieland; a | Achse) -> Achse
+{
+    erg | Achse = a.
+    erg/form = KopiereForm(ui; a/form).
+    ergo erg.
+}
+
+Zweistellig || (tw | *Textwirt; n | N32)
+{
+    wenn n < 10 { tw/AnhängenText(»0«). }
+    f |= tw/FormatiereIn(»{}«; n).
+    wenn f/IstNio() { StdKern/Panik(»Wieland: Beschriftung nicht darstellbar«). }
+}
+
+##* Wo der Text eines Achsenwerts steht
+Achsentext || variante(N8)
+{
+    ##* Unter der Achse: volle Stunden kurz (»12«)
+    Marke.
+    ##* In einer Anzeige: immer ganz (»12:00«)
+    Anzeige.
+}
+
+impl Achse
+{
+    Beschriften || (*ego; ui | *Wieland; x_ein | D64; wo | Achsentext) -> Text
+    {
+        x | D64 = x_ein.
+        wenn Abs(x) < 0,000000001 { x = 0,0. }
+        tw | Textwirt = Textwirt/Neu(&ui/arena).
+        weiche ego/beschriften
+        {
+            /Etwas(f) => { f(x; &tw). ergo tw/AlsText(). }
+            /Nichts => {}
+        }
+        wenn ego/art == /Stunden
+        {
+            m | G64 = G64(Runde(x * 60,0)) % 1440.
+            wenn m < 0 { m += 1440. }
+            Zweistellig(&tw; N32(m : 60)).
+            wenn wo == /Anzeige ∨ m % 60 != 0
+            {
+                tw/AnhängenText(»:«).
+                Zweistellig(&tw; N32(m % 60)).
+            }
+            ergo tw/AlsText().
+        }
+        n | N32 = Nachkommastellen(x; 3).
+        wenn ego/form/nachkomma >= 0 { n = N32(ego/form/nachkomma). }
+        schlicht | Zahlform = ego/form.
+        schlicht/ohne_punkte = wahr.
+        ergo TextFormat(ui; »{}{}{}«; ego/form/vor; StellenText(ui; x; n; schlicht); ego/form/nach).
+    }
+
+    ##* Der kleinste runde Abstand, bei dem die Beschriftungen mindestens `mindest` Punkte auseinander stehen
+    Abstand || (*ego; spanne | D64; breite | D32; mindest | D32) -> D64
+    {
+        wenn ego/schritt > 0,0 { ergo ego/schritt. }
+        wenn ¬(spanne > 0,0) ∨ breite <= 0,0 { ergo 0,0. }
+        grob | D64 = spanne * D64(mindest : breite).
+        wenn ego/art == /Stunden
+        {
+            stunden | [10]D64 = { 0,25; 0,5; 1,0; 2,0; 3,0; 6,0; 12,0; 24,0; 48,0; 168,0 }.
+            für i | 0..10 { wenn stunden[i] >= grob { ergo stunden[i]. } }
+            ergo 168,0 * Decke(grob : 168,0).
+        }
+        p | D64 = Größenordnung(grob).
+        m | D64 = grob : p.
+        wenn m <= 1,000001 { ergo p. }
+        wenn m <= 2,000001 { ergo p * 2,0. }
+        wenn m <= 5,000001 { ergo p * 5,0. }
+        ergo p * 10,0.
+    }
+
+    ##* Die Beschriftungen von `x0` bis `x1` unter der Fläche `px` bis `px + pb`, mittig auf `y`, innerhalb von `r`
+    Male || (*ego; ui | *Wieland; z | *Zeichner; x0 | D64; x1 | D64; px | D32; pb | D32; y | D32; r | *Rechteck)
+    {
+        mindest | D32 = 56,0.
+        wenn ego/art == /Stunden { mindest = 34,0. }
+        schritt | D64 = ego/Abstand(x1 - x0; pb; mindest).
+        wenn ¬(schritt > 0,0) ∨ (x1 - x0) : schritt > 1000,0 { ergo. }
+        fs | D32 = ui/Maße()/text_xs.
+        letztes | D32 = 0,0 - 1000000,0.
+        k | D64 = Decke(x0 : schritt - 0,000001).
+        solange k * schritt <= x1 + schritt * 0,000001
+        {
+            v | D64 = k * schritt.
+            text | Text = ego/Beschriften(ui; v; /Marke).
+            b | D32 = TextBreite(ui; text; /Festbreite; fs).
+            x | D32 = Klemme(px + D32((v - x0) : (x1 - x0)) * pb - b * 0,5; r/x; Größte(r/Rechts() - b; r/x)).
+            wenn x >= letztes + 6,0
+            {
+                SchreibeAn(ui; z; text; x; y; /Anfang; /Festbreite; fs; ui/Farbe(/TextGedämpft)).
+                letztes = x + b.
+            }
+            k += 1,0.
+        }
+    }
+}
+
+## ---------------------------------------------------------------------------
+## 2. Punktmatrixdiagramm
+## ---------------------------------------------------------------------------
+
+##* Beschreibung eines Punktmatrixdiagramms
+PunktmatrixStil || schablone
+{
+    ##* Standard: füllt die Breite
+    breite | Maß.
+    ##* In Punkten samt Beschriftung (0: 200)
+    höhe | D32.
+    ##* Wofür der erste und der letzte Wert stehen; gleich: die Nummer des Werts
+    x_von, x_bis | D64.
+    achse | Achse.
+    ##* Fester Wertebereich, wenn `bis` größer ist als `von`; sonst 0 bis knapp über die größte Summe
+    von, bis | D32.
+    form | Zahlform.
+    ##* Abstand der Punktmitten (0: 6; 3 bis 40)
+    abstand | D32.
+    ##* Ohne die gedämpften Punkte des leeren Rasters
+    ohne_raster | Bool.
+    ohne_achse | Bool.
+    ##* Ohne die Anzeige des Werts unter dem Zeiger
+    ohne_anzeige | Bool.
+    anmerkungen | []Anmerkung.
+}
+
+##* Was mit einem Punktmatrixdiagramm geschah
+PunktmatrixErgebnis || schablone
+{
+    ##* Der Wert unter dem Zeiger oder dem Cursor der Tastatur, sonst -1
+    schwebt | G32 = -1.
+    ##* Seine Stelle in x-Einheiten und die Summe aller Reihen dort; nach einem Mausklick genau die Stelle des Zeigers
+    x | D64.
+    summe | D64.
+    ##* Klick oder Eingabetaste
+    geklickt | Bool.
+}
+
+PunktmatrixZustand || schablone
+{
+    ##* Der Cursor der Pfeiltasten gilt, bis der Zeiger ins Diagramm kommt
+    tasten | Bool.
+    cursor | N64.
+}
+
+MATRIX_ACHSE || 18,0.
+
+PunktmatrixMaler || schablone
+{
+    ui | *Wieland.
+    reihen | []Diagrammreihe.
+    stellen | N64.
+    x0, x1 | D64.
+    skala | Skala.
+    abstand, kopf | D32.
+    achse | Achse.
+    form | Zahlform.
+    anmerkungen | []Anmerkung.
+    raster, mit_achse, anzeige, fokus | Bool.
+    cursor | G32.
+    auftritt | D32.
+}
+
+## Die Zeichenfläche: oben Platz für Anmerkungen, rechts die Rinne, unten die Achse
+MatrixPlot || (r | Rechteck; kopf | D32; mit_achse | Bool) -> Rechteck
+{
+    unten | D32 = 0,0.
+    wenn mit_achse { unten = MATRIX_ACHSE. }
+    ergo { /x = r/x; /y = r/y + kopf; /breite = Größte(r/breite - RINNE; 1,0); /höhe = Größte(r/höhe - kopf - unten; 1,0) }.
+}
+
+## Der Wert einer Reihe zwischen zwei Stellen; Lücken und negative Werte zählen als 0
+MatrixWert || (r | *Diagrammreihe; f | D64) -> D64
+{
+    i | N64 = N64(Größte64(Boden(f); 0,0)).
+    a | D32 = ReihenWert(r; i).
+    b | D32 = ReihenWert(r; i + 1).
+    wenn a == LÜCKE ∨ a < 0,0 { a = 0,0. }
+    t | D64 = f - D64(i).
+    wenn t <= 0,0 { ergo D64(a). }
+    wenn b == LÜCKE ∨ b < 0,0 { b = 0,0. }
+    ergo D64(a) + (D64(b) - D64(a)) * t.
+}
+
+MatrixSumme || (reihen | []Diagrammreihe; f | D64) -> D64
+{
+    s | D64 = 0,0.
+    für k | 0..reihen/länge { s += MatrixWert(&reihen[k]; f). }
+    ergo s.
+}
+
+impl PunktmatrixMaler
+{
+    ## Die Farbe eines leuchtenden Punkts der Reihe `k`: eigene Farbe oder abwechselnd kräftiger und leiser Vordergrund, der
+    ## neben einer farbigen Reihe weiter zurücktritt
+    PunktFarbe || (*ego; k | N64; farbig | Bool; am_cursor | Bool) -> Farbe
+    {
+        ui | *Wieland = ego/ui.
+        wenn ego/reihen[k]/farbe != /Standard { ergo TonFarbe(ui; ego/reihen[k]/farbe; k). }
+        a | D32 = 0,9.
+        wenn k % 2 == 1 { a = 0,55. }
+        wenn farbig { a = a * 0,62. }
+        wenn am_cursor { a = Kleinste(a + 0,24; 1,0). }
+        ergo MitAlpha(ui/Farbe(/Vordergrund); a).
+    }
+}
+
+impl Maler für PunktmatrixMaler
+{
+    Male || (*ego; z | *Zeichner; r | Rechteck)
+    {
+        ui | *Wieland = ego/ui.
+        plot | Rechteck = MatrixPlot(r; ego/kopf; ego/mit_achse).
+        ab | D32 = ego/abstand.
+        spalten | N64 = N64(Boden(plot/breite : ab)).
+        zeilen | N64 = N64(Boden(plot/höhe : ab)).
+        nr | N64 = ego/reihen/länge.
+        wenn spalten > 0 ∧ zeilen > 0
+        {
+            ## das Raster steht mittig, damit der Rand auf beiden Seiten gleich ist
+            gx | D32 = plot/x + (plot/breite - D32(spalten) * ab) * 0,5 + ab * 0,5.
+            gy | D32 = plot/Unten() - (plot/höhe - D32(zeilen) * ab) * 0,5 - ab * 0,5.
+            leise | Farbe = MitAlpha(ui/Farbe(/Vordergrund); 0,14).
+            farbig | Bool = unwahr.
+            für k | 0..nr { wenn ego/reihen[k]/farbe != /Standard { farbig = wahr. } }
+            sichtbar | N64 = N64(Decke(D32(spalten) * ego/auftritt)).
+            cursor_spalte | G64 = -1.
+            wenn ego/cursor >= 0 ∧ ego/stellen > 1
+            {
+                cursor_spalte = G64(Runde(D64(ego/cursor) : D64(ego/stellen - 1) * D64(spalten - 1))).
+            }
+            spanne | D64 = ego/skala/hi - ego/skala/lo.
+            bis | []D64 = BildFeld(ui; D64; nr).
+            farben | []Farbe = BildFeld(ui; Farbe; nr).
+            für c | 0..spalten
+            {
+                f | D64 = 0,0.
+                wenn spalten > 1 ∧ ego/stellen > 1 { f = D64(c) : D64(spalten - 1) * D64(ego/stellen - 1). }
+                summe | D64 = 0,0.
+                für k | 0..nr
+                {
+                    summe += MatrixWert(&ego/reihen[k]; f).
+                    bis[k] = summe.
+                    farben[k] = ego/PunktFarbe(k; farbig; cursor_spalte == G64(c)).
+                }
+                wenn c >= sichtbar { summe = 0,0. }
+                x | D32 = gx + D32(c) * ab.
+                für q | 0..zeilen
+                {
+                    v0 | D64 = ego/skala/lo + spanne * D64(q) : D64(zeilen).
+                    v1 | D64 = ego/skala/lo + spanne * D64(q + 1) : D64(zeilen).
+                    y | D32 = gy - D32(q) * ab.
+                    ## wie weit die Summe in diesen Punkt reicht; der oberste leuchtet nur anteilig
+                    deckung | D32 = 0,0.
+                    wenn nr > 0 ∧ summe > v0 { deckung = D32(Kleinste64((summe - v0) : (v1 - v0); 1,0)). }
+                    wenn deckung < 0,12
+                    {
+                        wenn ego/raster { z/Kreis(x; y; ab * 0,13; leise). }
+                        weiter.
+                    }
+                    ## der Punkt gehört der Reihe, in deren Band seine Mitte liegt, höchstens der, die bis oben reicht
+                    mitte | D64 = Kleinste64((v0 + v1) * 0,5; summe).
+                    band | N64 = nr - 1.
+                    für k | 0..nr { wenn bis[k] >= mitte { band = k. raus. } }
+                    farbe | Farbe = farben[band].
+                    wenn deckung < 1,0 { farbe = MitAlpha(farbe; 0,35 + 0,65 * deckung). }
+                    z/Kreis(x; y; ab * 0,34; farbe).
+                }
+            }
+        }
+        MaleAnmerkungen(ui; z; ego/anmerkungen; plot; ego/x0; ego/x1; &ego/skala; r/y; /Rinne).
+        wenn ego/mit_achse { ego/achse/Male(ui; z; ego/x0; ego/x1; plot/x; plot/breite; plot/Unten() + 11,0; &r). }
+
+        ## der Wert am Cursor: ein Punkt oben auf dem Stapel, daneben Stelle und Summe
+        wenn ego/cursor >= 0 ∧ ego/anzeige
+        {
+            v | D64 = MatrixSumme(ego/reihen; D64(ego/cursor)).
+            anteil | D32 = 0,0.
+            wenn ego/stellen > 1 { anteil = D32(ego/cursor) : D32(ego/stellen - 1). }
+            px | D32 = plot/x + anteil * plot/breite.
+            py | D32 = plot/Unten() - Begrenze01(ego/skala/Lage(v)) * plot/höhe.
+            z/Kreis(px; py; 3,5; ui/Farbe(/Vordergrund)).
+            fs | D32 = ui/Maße()/text_xs.
+            xv | D64 = ego/x0 + (ego/x1 - ego/x0) * D64(anteil).
+            text | Text = TextFormat(ui; »{} · {}«; ego/achse/Beschriften(ui; xv; /Anzeige); WertText(ui; v; ego/form)).
+            b | D32 = TextBreite(ui; text; /Festbreite; fs).
+            tx | D32 = px + 9,0.
+            wenn tx + b > r/Rechts() { tx = Größte(px - 9,0 - b; r/x). }
+            ty | D32 = Klemme(py - 9,0; r/y + 7,0; plot/Unten() - 7,0).
+            z/RundRechteck({ /x = tx - 3,0; /y = ty - 7,0; /breite = b + 6,0; /höhe = 14,0 }; 3,0; MitAlpha(ui/Farbe(/Hintergrund); 0,86)).
+            SchreibeAn(ui; z; text; tx; ty; /Anfang; /Festbreite; fs; ui/Farbe(/Vordergrund)).
+        }
+        wenn ego/fokus
+        {
+            z/RundRechteck({ /x = plot/x - 4,0; /y = plot/y - 4,0; /breite = plot/breite + 8,0; /höhe = plot/höhe + 8,0 }; 6,0; {}; 2,0; ui/Farbe(/Fokusring)).
+        }
+    }
+}
+
+## ---------------------------------------------------------------------------
+## 3. Ereignisspur
+## ---------------------------------------------------------------------------
+
+##* Beschreibung einer Ereignisspur
+EreignisStil || schablone
+{
+    ##* Standard: füllt die Breite
+    breite | Maß.
+    ##* Ereignisse rasten auf Vielfache davon ein, gezählt ab `von` (0: stufenlos)
+    raster | D64.
+    achse | Achse.
+    ##* Das gewählte Ereignis (-1: keins), geführt vom Programm; ohne merkt es sich die Spur
+    gewählt | Option[*G32].
+    ohne_hinzufügen | Bool.
+    ohne_entfernen | Bool.
+    ohne_achse | Bool.
+}
+
+##* Was mit einer Ereignisspur geschah
+EreignisErgebnis || schablone
+{
+    ##* Ein Ereignis wurde verschoben, gesetzt oder entfernt
+    geändert | Bool.
+    ##* Die Stelle eines neuen, die frühere eines entfernten und die des gewählten Ereignisses, sonst -1
+    hinzugefügt | G32 = -1.
+    entfernt | G32 = -1.
+    gewählt | G32 = -1.
+    zieht | Bool.
+}
+
+EreignisZustand || schablone
+{
+    begonnen | Bool.
+    gewählt | G32.
+    ##* Das Ereignis am Zeiger oder -1
+    zieh | G32.
+    ##* Wann das letzte durch einen Klick entstand: Der zweite Klick desselben Doppelklicks entfernt es nicht gleich
+    gesetzt_um | D64.
+    hat_gesetzt | Bool.
+}
+
+EREIGNIS_Y || 12,0.
+##* So weit neben einem Punkt trifft ein Druck ihn noch
+EREIGNIS_REICHWEITE || 11,0.
+
+EreignisMaler || schablone
+{
+    ui | *Wieland.
+    zeiten | []D64.
+    von, bis | D64.
+    achse | Achse.
+    mit_achse, fokus | Bool.
+    gewählt, schwebt | G32.
+}
+
+impl Maler für EreignisMaler
+{
+    Male || (*ego; z | *Zeichner; r | Rechteck)
+    {
+        ui | *Wieland = ego/ui.
+        breite | D32 = Größte(r/breite - RINNE; 1,0).
+        fs | D32 = ui/Maße()/text_xs.
+        y | D32 = r/y + EREIGNIS_Y.
+        akzent | Farbe = ui/Farbe(/Akzent).
+        vorn | Farbe = ui/Farbe(/Vordergrund).
+        HaarWaagerecht(z; r/x; r/y; breite; ui/Farbe(/RahmenStark)).
+        wenn ego/mit_achse { ego/achse/Male(ui; z; ego/von; ego/bis; r/x; breite; r/y + 43,0; &r). }
+        beschriftet | G32 = ego/schwebt.
+        wenn beschriftet < 0 { beschriftet = ego/gewählt. }
+        für i | 0..ego/zeiten/länge
+        {
+            x | D32 = r/x + D32((ego/zeiten[i] - ego/von) : (ego/bis - ego/von)) * breite.
+            an | Bool = G32(i) == ego/gewählt.
+            heiß | Bool = G32(i) == ego/schwebt.
+            rad | D32 = 4,0.
+            wenn an ∨ heiß { rad = 5,0. }
+            farbe | Farbe = MitAlpha(vorn; 0,82).
+            wenn heiß { farbe = vorn. }
+            wenn an
+            {
+                farbe = akzent.
+                ## ein Haar bis zur Grundlinie: dort trifft das Ereignis das Diagramm darüber
+                HaarSenkrecht(z; x; r/y; EREIGNIS_Y - rad; MitAlpha(akzent; 0,6)).
+                wenn ego/fokus { z/Kreis(x; y; 8,0; {}; 2,0; ui/Farbe(/Fokusring)). }
+            }
+            z/Kreis(x; y; rad; farbe).
+            wenn G32(i) == beschriftet
+            {
+                text | Text = ego/achse/Beschriften(ui; ego/zeiten[i]; /Anzeige).
+                b | D32 = TextBreite(ui; text; /Festbreite; fs).
+                tx | D32 = Klemme(x - b * 0,5; r/x; Größte(r/Rechts() - b; r/x)).
+                tf | Farbe = vorn.
+                wenn an { tf = akzent. }
+                SchreibeAn(ui; z; text; tx; r/y + 27,0; /Anfang; /Festbreite; fs; tf).
+            }
+        }
+    }
+}
+
+##* Schiebt den geänderten Zeitpunkt `i` an seinen Platz in der aufsteigenden Folge und liefert ihn
+EreignisEinordnen || (zeiten | []D64; i_ein | N64) -> N64
+{
+    i | N64 = i_ein.
+    t | D64 = zeiten[i].
+    solange i > 0 ∧ t < zeiten[i - 1] { zeiten[i] = zeiten[i - 1]. i -= 1. }
+    solange i + 1 < zeiten/länge ∧ t > zeiten[i + 1] { zeiten[i] = zeiten[i + 1]. i += 1. }
+    zeiten[i] = t.
+    ergo i.
+}
+
+## Setzt ein neues Ereignis in die Folge und liefert seine Stelle; -1, wenn das Feld voll ist
+EreignisSetzen || (zeiten | []D64; anzahl | *N64; t | D64) -> G32
+{
+    wenn *anzahl >= zeiten/länge { ergo -1. }
+    zeiten[*anzahl] = t.
+    *anzahl = *anzahl + 1.
+    ergo G32(EreignisEinordnen(zeiten[0..*anzahl]; *anzahl - 1)).
+}
+
+EreignisLöschen || (zeiten | []D64; anzahl | *N64; stelle | N64)
+{
+    für i | stelle + 1..*anzahl { zeiten[i - 1] = zeiten[i]. }
+    *anzahl = *anzahl - 1.
+}
+
+## Auf das Raster ab `von` gerundet und in den Grenzen
+EreignisZeit || (t | D64; von | D64; bis | D64; raster | D64) -> D64
+{
+    erg | D64 = t.
+    wenn raster > 0,0 { erg = von + Runde((t - von) : raster) * raster. }
+    ergo Klemme64(erg; von; bis).
+}
+
+## ---------------------------------------------------------------------------
+## 4. Messwertanzeige
+## ---------------------------------------------------------------------------
+
+##* Beschreibung einer Messwertanzeige
+MesswertStil || schablone
+{
+    ##* Hinter dem Wert, kleiner und gedämpft
+    einheit | Text.
+    ##* Eine gedämpfte Zeile darunter
+    zusatz | Text.
+    ##* Schriftgröße des Werts: `/Klein` 17, `/Mittel` 28, `/Groß` 44 Punkte
+    größe | Steuergröße.
+    ##* Farbe des Werts (`/Standard`: Vordergrund)
+    farbe | Farbton.
+    lage | Textausrichtung.
+    ##* Standard: so breit wie der Inhalt
+    breite | Maß.
+}
+
+## Abstand der Grundlinie vom unteren Rand einer Zeile in Festbreite, in Punkten
+GrundlinieUnten || (ui | *Wieland; größe | D32) -> D32
+{
+    s | D32 = ui/skalierung.
+    stil | Textstil = { /rolle = /Festbreite; /größe = größe }.
+    ph | D32 = Schriftsatz/Pixelhöhe(größe; s).
+    m | Schriftmetrik = ui/Schriften()/Metrik(/Festbreite; ph).
+    ergo (ui/Schriften()/Zeilenhöhe(&stil; ph) - m/oberlänge - m/unterlänge) * 0,5 : s.
+}
+
+## ---------------------------------------------------------------------------
+## 5. Punktmatrixanzeige
+## ---------------------------------------------------------------------------
+
+##* Beschreibung einer Punktmatrixanzeige
+MatrixtextStil || schablone
+{
+    ##* Abstand der Punktmitten (0: 4; 1,5 bis 40); ein Zeichen ist 5 Punkte breit und 7 hoch
+    abstand | D32.
+    ##* Leuchtende Punkte (`/Standard`: Vordergrund)
+    farbe | Farbton.
+    ##* Ohne die gedämpften Punkte, die gerade nicht leuchten
+    ohne_raster | Bool.
+    ##* Text, der breiter ist als sein Platz, läuft durch, statt kleiner zu werden (nicht bei reduzierter Bewegung)
+    laufschrift | Bool.
+    lage | Textausrichtung.
+    ##* Standard: so breit wie der Text
+    breite | Maß.
+}
+
+## Die 5×7-Schrift: je Zeichen sieben Ziffern zur Basis 32, eine je Zeile von oben, das höchste Bit links. Erst ASCII 32
+## bis 126, dann ° · und der Kasten für alles andere (aus CUI), danach ÄÖÜäöüß und €.
+PunktschriftBlock || (block | N64) -> Text
+{
+    ergo weiche block
+    {
+        0 => »00000004444404AAA0000AAVAVAA4FKE5U4OP248J3CIK8LID44000002488842842224804LEL40044V4400000648000V00000000CC01248G0«.
+        1 => »EHJLPHE4C4444EEH1248VV2421HE26AIV22VGU11HE68GUHHEV124888EHHEHHEEHHF12C0CC0CC00CC0C48248G84200V0V008421248EH12404«.
+        2 => »EH1DLLEEHHVHHHUHHUHHUEHGGGHESIHHHISVGGUGGVVGGUGGGEHGNHHFHHHVHHHE44444E72222ICHIKOKIHGGGGGGVHRLLHHHHHPLJHHEHHHHHE«.
+        3 => »UHHUGGGEHHHLIDUHHUKIHFGGE11UV444444HHHHHHEHHHHHA4HHHLLLAHHA4AHHHHA4444V1248GVE88888E0G84210E22222E4AH0000000000V«.
+        4 => »840000000E1FHFGGMPHHU00EGGHE11DJHHF00EHVGE698S8880FHHF1EGGMPHHH40C444E20622ICGGIKOKIC44444E00QLLHH00MPHHH00EHHHE«.
+        5 => »00UHUGG00DJF1100MPGGG00FGE1U88S889600HHHJD00HHHA400HHLLA00HA4AH00HHF1E00V248V244844244444448442448008L200CIIC000«.
+        sonst => »0004000VHHHHHVA0EHVHHAEHHHHEA0HHHHEA0E1FHFA0EHHHEA0HHHJDEHHMHHM78U8U87«.
+    }.
+}
+
+PUNKTSCHRIFT_KASTEN || 97.
+
+##* Die Nummer eines Zeichens in der Punktschrift
+PunktschriftStelle || (zeichen | N32) -> N64
+{
+    wenn zeichen >= 32 ∧ zeichen <= 126 { ergo N64(zeichen) - 32. }
+    ergo weiche zeichen
+    {
+        176  => 95.
+        183  => 96.
+        8226 => 96.
+        196  => 98.
+        214  => 99.
+        220  => 100.
+        228  => 101.
+        246  => 102.
+        252  => 103.
+        223  => 104.
+        8364 => 105.
+        sonst => PUNKTSCHRIFT_KASTEN.
+    }.
+}
+
+##* Die Zeile `zeile` (0 oben bis 6) des Zeichens `stelle`: fünf Bits, das höchste ist der linke Punkt
+PunktschriftZeile || (stelle | N64; zeile | N64) -> N32
+{
+    ## 112 Ziffern je Block sind 16 Zeichen
+    block | Text = PunktschriftBlock(stelle : 16).
+    b | N32 = N32(block/daten[stelle % 16 * 7 + zeile]).
+    wenn b >= 65 { ergo b - 55. }
+    ergo b - 48.
+}
+
+MatrixtextMaler || schablone
+{
+    zeichen | []N8.
+    abstand | D32.
+    ##* So weit ist die Laufschrift gewandert, in Punkten; negativ: sie steht
+    versatz | D32.
+    an, aus | Farbe.
+    lage | Textausrichtung.
+}
+
+impl Maler für MatrixtextMaler
+{
+    Male || (*ego; z | *Zeichner; r | Rechteck)
+    {
+        n | N64 = ego/zeichen/länge.
+        wenn n == 0 { ergo. }
+        ab | D32 = ego/abstand.
+        spalten | N64 = n * 6 - 1.
+        läuft | Bool = ego/versatz >= 0,0 ∧ D32(spalten) * ab > r/breite + 0,5.
+        ## stehend passt der Text immer: Die Punkte rücken zusammen
+        wenn ¬läuft { ab = Kleinste(ab; r/breite : D32(spalten)). }
+        inhalt | D32 = D32(spalten) * ab.
+        links | D32 = r/x.
+        wenn ¬läuft
+        {
+            wenn ego/lage == /Mitte { links = r/x + (r/breite - inhalt) * 0,5. }
+            wenn ego/lage == /Ende ∨ ego/lage == /Rechts { links = r/Rechts() - inhalt. }
+        }
+        oben | D32 = r/y + (r/höhe - 7,0 * ab) * 0,5.
+        mit z/Beschneide(r)
+        {
+            ## die Laufschrift folgt sich selbst mit zwei Zeichen Abstand
+            periode | D32 = inhalt + 12,0 * ab.
+            kopien | N64 = 1.
+            wenn läuft
+            {
+                kopien = 2.
+                links = links - (ego/versatz - Boden(ego/versatz : periode) * periode).
+            }
+            für c | 0..kopien
+            {
+                für s | 0..n * 6
+                {
+                    wenn s == n * 6 - 1 { raus. }
+                    x | D32 = links + D32(c) * periode + (D32(s) + 0,5) * ab.
+                    wenn x < r/x - ab ∨ x > r/Rechts() + ab { weiter. }
+                    für q | 0..7
+                    {
+                        y | D32 = oben + (D32(q) + 0,5) * ab.
+                        ## die sechste Spalte ist die Lücke zwischen zwei Zeichen, auch sie gehört zum Raster
+                        leuchtet | Bool = unwahr.
+                        wenn s % 6 < 5
+                        {
+                            bits | N32 = PunktschriftZeile(N64(ego/zeichen[s : 6]); N64(q)).
+                            maske | [5]N32 = { 16; 8; 4; 2; 1 }.
+                            leuchtet = (bits : maske[s % 6]) % 2 == 1.
+                        }
+                        wenn leuchtet { z/Kreis(x; y; ab * 0,38; ego/an). }
+                        sonst wenn ego/aus/a > 0 { z/Kreis(x; y; ab * 0,2; ego/aus). }
+                    }
+                }
+            }
+        }
+    }
+}
+
+impl Wieland
+{
+    ##* Werte als Raster aus Punkten, die bis zur Höhe ihres Werts leuchten. Mehrere Reihen stapeln sich; eine mit eigener
+    ##* `farbe` sticht hervor. Zeiger oder Pfeiltasten (mit Umschalt um zehn, Pos1, Ende, Escape) zeigen Stelle und Summe,
+    ##* ein Klick oder die Eingabetaste meldet, wo.
+    Punktmatrixdiagramm || (*ego; beschriftung | Text; reihen_ein | []Diagrammreihe; stil | PunktmatrixStil = {}) -> PunktmatrixErgebnis
+    {
+        id | Kennung = ego/Kennung(beschriftung).
+        d | DiagrammRahmen = DiagrammBeginne(ego; id).
+        z | *PunktmatrixZustand = Zustand(ego; PunktmatrixZustand; ego/KennungAus(id; »matrix«)).
+        nr | N64 = reihen_ein/länge.
+        reihen | []Diagrammreihe = KopiereFeld(ego; reihen_ein).
+        n | N64 = 0.
+        für k | 0..nr
+        {
+            reihen[k]/name = ego/KopiereText(reihen_ein[k]/name).
+            reihen[k]/werte = KopiereFeld(ego; reihen_ein[k]/werte).
+            wenn reihen[k]/werte/länge > n { n = reihen[k]/werte/länge. }
+        }
+        x0 | D64 = stil/x_von.
+        x1 | D64 = stil/x_bis.
+        wenn ¬(x1 > x0) { x0 = 0,0. x1 = Größte64(D64(n) - 1,0; 1,0). }
+        skala | Skala = { /lo = D64(stil/von); /hi = D64(stil/bis) }.
+        wenn ¬(skala/hi > skala/lo)
+        {
+            größte | D64 = 0,0.
+            für i | 0..n { größte = Größte64(größte; MatrixSumme(reihen; D64(i))). }
+            skala/lo = 0,0.
+            skala/hi = 1,0.
+            wenn größte > 0,0 { skala/hi = größte * 1,08. }
+        }
+        abstand | D32 = 6,0.
+        wenn stil/abstand > 0,0 { abstand = Klemme(stil/abstand; 3,0; 40,0). }
+        kopf | D32 = AnmerkungKopf(stil/anmerkungen).
+
+        ## der Cursor: der Zeiger, sonst die Pfeiltasten
+        erg | PunktmatrixErgebnis = {}.
+        plot | Rechteck = MatrixPlot(d/vor; kopf; ¬stil/ohne_achse).
+        zeiger_x | D64 = 0,0.
+        cursor | G32 = -1.
+        wenn n > 0
+        {
+            am_zeiger | Bool = d/i/schwebt ∧ d/vor/breite > 0,0 ∧ plot/Enthält(ego/MausX(); ego/MausY()).
+            wenn am_zeiger
+            {
+                zeiger_x = D64(Begrenze01((ego/MausX() - plot/x) : plot/breite)).
+                cursor = G32(Runde(zeiger_x * D64(n - 1))).
+            }
+            geklickt | Bool = d/i/geklickt ∧ am_zeiger.
+            wenn d/i/fokussiert
+            {
+                c | G64 = G64(n : 2).
+                wenn z/tasten { c = G64(z/cursor). } sonst wenn cursor >= 0 { c = G64(cursor). }
+                weit | G64 = 1.
+                wenn ego/eingabe/umschalt { weit = 10. }
+                bewegt | Bool = unwahr.
+                wenn ego/NimmTaste(/Links) { c -= weit. bewegt = wahr. }
+                wenn ego/NimmTaste(/Rechts) { c += weit. bewegt = wahr. }
+                wenn ego/NimmTaste(/Pos1) { c = 0. bewegt = wahr. }
+                wenn ego/NimmTaste(/Ende) { c = G64(n) - 1. bewegt = wahr. }
+                wenn ego/NimmTaste(/Eingabe) ∨ ego/NimmTaste(/Leertaste) { geklickt = wahr. bewegt = wahr. am_zeiger = unwahr. }
+                wenn bewegt
+                {
+                    wenn c < 0 { c = 0. }
+                    wenn c >= G64(n) { c = G64(n) - 1. }
+                    z/cursor = N64(c).
+                    z/tasten = wahr.
+                    cursor = G32(c).
+                }
+                sonst wenn am_zeiger { z/tasten = unwahr. }
+                sonst wenn z/tasten ∧ z/cursor < n { cursor = G32(z/cursor). }
+                wenn ego/NimmTaste(/Escape) { z/tasten = unwahr. wenn ¬am_zeiger { cursor = -1. } }
+            }
+            sonst { z/tasten = unwahr. }
+            erg/schwebt = cursor.
+            erg/geklickt = geklickt ∧ cursor >= 0.
+            wenn cursor >= 0
+            {
+                anteil | D64 = 0,0.
+                wenn n > 1 { anteil = D64(cursor) : D64(n - 1). }
+                ## ein Mausklick meint genau die Stelle des Zeigers, nicht den nächsten Wert
+                wenn erg/geklickt ∧ am_zeiger { anteil = zeiger_x. }
+                erg/x = x0 + (x1 - x0) * anteil.
+                erg/summe = MatrixSumme(reihen; D64(cursor)).
+            }
+        }
+        m | *PunktmatrixMaler = Bilddaten(ego; PunktmatrixMaler; {
+            /ui = ego; /reihen = reihen; /stellen = n; /x0 = x0; /x1 = x1; /skala = skala; /abstand = abstand; /kopf = kopf;
+            /achse = KopiereAchse(ego; stil/achse); /form = KopiereForm(ego; stil/form);
+            /anmerkungen = KopiereAnmerkungen(ego; stil/anmerkungen); /raster = ¬stil/ohne_raster; /mit_achse = ¬stil/ohne_achse;
+            /anzeige = ¬stil/ohne_anzeige; /fokus = d/i/fokus_sichtbar; /cursor = cursor; /auftritt = d/auftritt
+        }).
+        maler | *dyn Maler = m.
+        breite | Maß = stil/breite.
+        wenn MaßArt(breite) == 0 { breite = /Füllen. }
+        höhe | D32 = stil/höhe.
+        wenn höhe <= 0,0 { höhe = 200,0. }
+        ego/Blatt({
+            /kennung = id; /interaktiv = wahr; /fokussierbar = wahr; /breite = breite; /höhe = /Punkt(höhe); /maler = /Etwas(maler)
+        }).
+        ergo erg.
+    }
+
+    ##* Zeitpunkte zwischen `von` und `bis` als Punkte auf einer Linie, geführt in `zeiten` (die ersten `anzahl`, aufsteigend;
+    ##* mehr als das Feld fasst, kommen nicht hinein). Ziehen verschiebt, ein Klick ins Leere setzt ein Ereignis, ein
+    ##* Doppelklick entfernt eins. Tasten: Links und Rechts verschieben das gewählte um einen Schritt (mit Umschalt um
+    ##* zehn), Hoch und Runter wählen das vorige und nächste, Eingabe setzt eins dahinter, Entfernen löscht, Escape hebt die
+    ##* Wahl auf.
+    Ereignisspur || (*ego; beschriftung | Text; zeiten | []D64; anzahl | *N64; von | D64; bis_ein | D64; stil | EreignisStil = {}) -> EreignisErgebnis
+    {
+        erg | EreignisErgebnis = {}.
+        id | Kennung = ego/Kennung(beschriftung).
+        i | Interaktion = ego/Interagiere(id).
+        z | *EreignisZustand = Zustand(ego; EreignisZustand; ego/KennungAus(id; »ereignisse«)).
+        wenn ¬z/begonnen { z/begonnen = wahr. z/gewählt = -1. z/zieh = -1. }
+        bis | D64 = bis_ein.
+        wenn ¬(bis > von) { bis = von + 1,0. }
+        wenn *anzahl > zeiten/länge { *anzahl = zeiten/länge. }
+        gewählt | *G32 = &z/gewählt.
+        weiche stil/gewählt
+        {
+            /Etwas(g) => { gewählt = g. }
+            /Nichts => {}
+        }
+        wenn *gewählt >= G32(*anzahl) ∨ *gewählt < 0 { *gewählt = -1. }
+        ## die Zeiten dürfen ungeordnet ankommen; die Wahl bleibt bei ihrem Ereignis
+        für k | 0..*anzahl
+        {
+            zeiten[k] = Klemme64(zeiten[k]; von; bis).
+            wenn k == 0 { weiter. }
+            wenn zeiten[k] >= zeiten[k - 1] { weiter. }
+            ort | N64 = EreignisEinordnen(zeiten[0..k + 1]; k).
+            wenn *gewählt == G32(k) { *gewählt = G32(ort). }
+            sonst wenn *gewählt >= G32(ort) ∧ *gewählt < G32(k) { *gewählt = *gewählt + 1. }
+        }
+
+        r | Rechteck = {}.
+        weiche ego/Vorbild(id)
+        {
+            /Etwas(v) => { r = v. }
+            /Nichts => {}
+        }
+        breite | D32 = Größte(r/breite - RINNE; 1,0).
+        mx | D32 = ego/MausX().
+        zeiger | D64 = EreignisZeit(von + (bis - von) * D64(Begrenze01((mx - r/x) : breite)); von; bis; stil/raster).
+        nächstes | G32 = -1.
+        wenn i/schwebt ∧ r/breite > 0,0 ∧ Abs(ego/MausY() - r/y - EREIGNIS_Y) <= 16,0
+        {
+            bester | D32 = EREIGNIS_REICHWEITE.
+            für k | 0..*anzahl
+            {
+                weit | D32 = Abs(mx - r/x - D32((zeiten[k] - von) : (bis - von)) * breite).
+                wenn weit <= bester { bester = weit. nächstes = G32(k). }
+            }
+        }
+
+        ## Druck: das nächste Ereignis nehmen oder eins setzen; der Doppelklick kommt mit dem Loslassen
+        wenn i/doppelt ∧ nächstes >= 0 ∧ ¬stil/ohne_entfernen ∧ ¬(z/hat_gesetzt ∧ ego/zeit - z/gesetzt_um < D64(DOPPELKLICK_ZEIT))
+        {
+            EreignisLöschen(zeiten; anzahl; N64(nächstes)).
+            erg/entfernt = nächstes.
+            erg/geändert = wahr.
+            *gewählt = -1.
+            z/zieh = -1.
+            nächstes = -1.
+        }
+        sonst wenn ego/eingabe/drücke_links > 0 ∧ (i/gedrückt ∨ i/geklickt) ∧ r/breite > 0,0
+        {
+            z/zieh = nächstes.
+            wenn nächstes >= 0 { *gewählt = nächstes. }
+            sonst wenn ¬stil/ohne_hinzufügen ∧ ego/MausY() <= r/y + EREIGNIS_Y + 16,0
+            {
+                neu | G32 = EreignisSetzen(zeiten; anzahl; zeiger).
+                wenn neu >= 0
+                {
+                    erg/hinzugefügt = neu.
+                    erg/geändert = wahr.
+                    *gewählt = neu.
+                    z/zieh = neu.
+                    z/hat_gesetzt = wahr.
+                    z/gesetzt_um = ego/zeit.
+                    nächstes = neu.
+                }
+            }
+        }
+        wenn ¬i/gedrückt ∨ z/zieh >= G32(*anzahl) { z/zieh = -1. }
+        wenn z/zieh >= 0 ∧ i/ziehen
+        {
+            erg/zieht = wahr.
+            ego/SetzeZeiger(/Waagerecht).
+            wenn zeiten[N64(z/zieh)] != zeiger
+            {
+                zeiten[N64(z/zieh)] = zeiger.
+                z/zieh = G32(EreignisEinordnen(zeiten[0..*anzahl]; N64(z/zieh))).
+                *gewählt = z/zieh.
+                erg/geändert = wahr.
+            }
+        }
+        sonst wenn nächstes >= 0 { ego/SetzeZeiger(/Hand). }
+
+        wenn i/fokussiert
+        {
+            schritt | D64 = stil/raster.
+            wenn ¬(schritt > 0,0) { schritt = (bis - von) * 0,01. }
+            weit | D64 = schritt.
+            wenn ego/eingabe/umschalt { weit = schritt * 10,0. }
+            wenn *gewählt >= 0
+            {
+                t | D64 = zeiten[N64(*gewählt)].
+                neu | D64 = t.
+                wenn ego/NimmTaste(/Links) { neu -= weit. }
+                wenn ego/NimmTaste(/Rechts) { neu += weit. }
+                neu = Klemme64(neu; von; bis).
+                wenn neu != t
+                {
+                    zeiten[N64(*gewählt)] = neu.
+                    *gewählt = G32(EreignisEinordnen(zeiten[0..*anzahl]; N64(*gewählt))).
+                    erg/geändert = wahr.
+                }
+            }
+            wenn *anzahl > 0
+            {
+                letztes | G32 = G32(*anzahl) - 1.
+                wenn ego/NimmTaste(/Runter) ∧ *gewählt < letztes { *gewählt = *gewählt + 1. }
+                wenn ego/NimmTaste(/Hoch) { wenn *gewählt < 0 { *gewählt = letztes. } sonst wenn *gewählt > 0 { *gewählt = *gewählt - 1. } }
+                wenn ego/NimmTaste(/Pos1) { *gewählt = 0. }
+                wenn ego/NimmTaste(/Ende) { *gewählt = letztes. }
+            }
+            wenn ego/NimmTaste(/Escape) { *gewählt = -1. }
+            wenn ¬stil/ohne_hinzufügen
+            {
+                wenn ego/NimmTaste(/Eingabe) ∨ ego/NimmTaste(/Leertaste)
+                {
+                    t | D64 = (von + bis) * 0,5.
+                    wenn *gewählt >= 0 { t = zeiten[N64(*gewählt)] + schritt. }
+                    neu | G32 = EreignisSetzen(zeiten; anzahl; EreignisZeit(t; von; bis; stil/raster)).
+                    wenn neu >= 0 { erg/hinzugefügt = neu. erg/geändert = wahr. *gewählt = neu. }
+                }
+            }
+            wenn ¬stil/ohne_entfernen ∧ *gewählt >= 0
+            {
+                wenn ego/NimmTaste(/Entfernen) ∨ ego/NimmTaste(/Rücktaste)
+                {
+                    EreignisLöschen(zeiten; anzahl; N64(*gewählt)).
+                    erg/entfernt = *gewählt.
+                    erg/geändert = wahr.
+                    wenn *gewählt >= G32(*anzahl) { *gewählt = G32(*anzahl) - 1. }
+                }
+            }
+        }
+        erg/gewählt = *gewählt.
+
+        schwebt | G32 = nächstes.
+        wenn erg/zieht { schwebt = z/zieh. }
+        wenn schwebt >= G32(*anzahl) { schwebt = -1. }
+        m | *EreignisMaler = Bilddaten(ego; EreignisMaler; {
+            /ui = ego; /zeiten = KopiereFeld(ego; zeiten[0..*anzahl]); /von = von; /bis = bis; /achse = KopiereAchse(ego; stil/achse);
+            /mit_achse = ¬stil/ohne_achse; /fokus = i/fokus_sichtbar; /gewählt = *gewählt; /schwebt = schwebt
+        }).
+        maler | *dyn Maler = m.
+        platz | Maß = stil/breite.
+        wenn MaßArt(platz) == 0 { platz = /Füllen. }
+        höhe | D32 = 54,0.
+        wenn stil/ohne_achse { höhe = 36,0. }
+        ego/Blatt({
+            /kennung = id; /interaktiv = wahr; /fokussierbar = wahr; /breite = platz; /höhe = /Punkt(höhe); /maler = /Etwas(maler)
+        }).
+        ergo erg.
+    }
+
+    ##* Eine Zahl, wie ein Messgerät sie zeigt: oben eine kleine Beschriftung, groß der Wert in Festbreite mit seiner Einheit
+    ##* auf derselben Grundlinie, darunter eine gedämpfte Zeile
+    Messwertanzeige || (*ego; beschriftung | Text; messwert | Text; stil | MesswertStil = {})
+    {
+        t | *Farbtafel = ego/Maße().
+        größe | D32 = weiche stil/größe
+        {
+            /Klein => 17,0.
+            /Mittel => 28,0.
+            /Groß => 44,0.
+        }.
+        quer | Querlage = /Anfang.
+        wenn stil/lage == /Mitte { quer = /Mitte. }
+        wenn stil/lage == /Ende ∨ stil/lage == /Rechts { quer = /Ende. }
+        klein | Textstil = { /rolle = /Festbreite; /größe = t/text_xs; /ausrichtung = stil/lage }.
+        mit ego/Spalte({ /breite = stil/breite; /quer = quer; /abstand = 4,0 })
+        {
+            wenn beschriftung/länge > 0 { ego/Textblatt(beschriftung; klein; ego/Farbe(/TextGedämpft)). }
+            mit ego/Zeile({ /quer = /Ende; /abstand = Größte(4,0; größe * 0,18) })
+            {
+                ego/Textblatt(messwert; { /rolle = /Festbreite; /größe = größe }; ego/Farbe(FarbtonToken(stil/farbe; /Vordergrund))).
+                wenn stil/einheit/länge > 0
+                {
+                    eg | D32 = Größte(t/text_xs; größe * 0,42).
+                    tiefer | D32 = Größte(GrundlinieUnten(ego; größe) - GrundlinieUnten(ego; eg); 0,0).
+                    ego/Textblatt(stil/einheit; { /rolle = /Festbreite; /größe = eg }; ego/Farbe(/TextSekundär); { /außen = { /unten = tiefer } }).
+                }
+            }
+            wenn stil/zusatz/länge > 0
+            {
+                klein/umbruch = wahr.
+                ego/Textblatt(stil/zusatz; klein; ego/Farbe(/TextGedämpft)).
+            }
+        }
+    }
+
+    ##* Text in einer 5×7-Punktschrift für Uhren, Zähler und Statuszeilen: ASCII, Umlaute, ß, €, ° und ·; alles andere ist
+    ##* ein Kasten. In einem zu schmalen Platz rücken die Punkte zusammen, mit `laufschrift` läuft der Text durch.
+    Punktmatrixanzeige || (*ego; text | Text; stil | MatrixtextStil = {})
+    {
+        abstand | D32 = 4,0.
+        wenn stil/abstand > 0,0 { abstand = Klemme(stil/abstand; 1,5; 40,0). }
+        zeichen | []N8 = BildFeld(ego; N8; text/länge).
+        n | N64 = 0.
+        i | N64 = 0.
+        solange i < text/länge
+        {
+            c; l |= Dekodiere(text; i).
+            zeichen[n] = N8(PunktschriftStelle(c)).
+            n += 1.
+            i += l.
+        }
+        farbe | Farbe = ego/Farbe(FarbtonToken(stil/farbe; /Vordergrund)).
+        aus | Farbe = {}.
+        wenn ¬stil/ohne_raster { aus = MitAlpha(farbe; 0,12). }
+        inhalt | D32 = 0,0.
+        wenn n > 0 { inhalt = D32(n * 6 - 1) * abstand. }
+        versatz | D32 = -1,0.
+        id | Kennung = ego/KennungAus(ego/Kennung(text); »punktmatrix«).
+        wenn stil/laufschrift ∧ ¬ego/palette/reduzierte_bewegung
+        {
+            ## 24 Punkte in der Sekunde; geweckt wird nur, solange der Text wirklich zu breit ist
+            periode | D64 = D64(inhalt + 12,0 * abstand).
+            weg | D64 = ego/zeit * 24,0 * D64(abstand).
+            versatz = D32(weg - Boden(weg : periode) * periode).
+            weiche ego/Vorbild(id)
+            {
+                /Etwas(r) => { wenn r/breite + 0,5 < inhalt { ego/WeckeNach(0,033). } }
+                /Nichts => {}
+            }
+        }
+        m | *MatrixtextMaler = Bilddaten(ego; MatrixtextMaler; {
+            /zeichen = zeichen[0..n]; /abstand = abstand; /versatz = versatz; /an = farbe; /aus = aus; /lage = stil/lage
+        }).
+        maler | *dyn Maler = m.
+        breite | Maß = stil/breite.
+        wenn MaßArt(breite) == 0 { breite = /Punkt(inhalt). }
+        ego/Blatt({ /kennung = id; /breite = breite; /höhe = /Punkt(abstand * 7,0); /maler = /Etwas(maler) }).
+    }
+}

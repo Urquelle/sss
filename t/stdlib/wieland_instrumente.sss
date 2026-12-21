@@ -1,0 +1,246 @@
+## Prüfprogramm (t/stdlib_prüfungen.c): std/wieland, Ausbaustufe 7 — Instrumente (sss-nlc.14)
+## Achse, Punktmatrixdiagramm, Ereignisspur, Messwertanzeige und Punktschrift; ohne Fenster.
+
+#lade "std/wieland.sss"
+#lade "std/grafik/software.sss"
+#lade "std/prüf.sss"
+
+BREITE || 134,0.
+HÖHE || 160,0.
+
+Platz || (ui | *Wieland; name | Text) -> Rechteck
+{
+    weiche ui/Vorbild(ui/Kennung(name))
+    {
+        /Etwas(r) => { ergo r. }
+        /Nichts => { ergo {}. }
+    }
+    unerreichbar.
+}
+
+Klick || (ui | *Wieland; x | D32; y | D32)
+{
+    ui/MausTaste(/Links; wahr; x; y).
+    ui/MausTaste(/Links; unwahr; x; y).
+}
+
+EigenerName || (x | D64; t | *Textwirt)
+{
+    wenn x > 1,5 { t/AnhängenText(»viel«). } sonst { t/AnhängenText(»wenig«). }
+}
+
+AchsePrüfen || (ui | *Wieland)
+{
+    ui/BeginneEinzelbild(BREITE; HÖHE; 1,0; 0,016).
+    s | Achse = { /art = /Stunden }.
+    PrüfeWahr(s/Beschriften(ui; 12,0; /Marke) == »12« ∧ s/Beschriften(ui; 12,0; /Anzeige) == »12:00«; »volle Stunde«).
+    PrüfeWahr(s/Beschriften(ui; 30,25; /Marke) == »06:15« ∧ s/Beschriften(ui; -1,0; /Anzeige) == »23:00«; »über Mitternacht«).
+    z | Achse = {}.
+    PrüfeWahr(z/Beschriften(ui; 2026,0; /Marke) == »2026« ∧ z/Beschriften(ui; -0,5; /Marke) == »-0,5«; »Zahlen ohne Tausenderpunkte«).
+    e | Achse = { /beschriften = /Etwas(EigenerName) }.
+    PrüfeWahr(e/Beschriften(ui; 1,0; /Marke) == »wenig« ∧ e/Beschriften(ui; 2,0; /Anzeige) == »viel«; »eigene Beschriftung«).
+    ## runde Abstände mit genug Platz
+    PrüfeWahr(s/Abstand(24,0; 240,0; 34,0) == 6,0 ∧ s/Abstand(24,0; 900,0; 34,0) == 1,0; »Stundenabstand«).
+    PrüfeWahr(z/Abstand(100,0; 100,0; 30,0) == 50,0 ∧ z/Abstand(100,0; 1000,0; 56,0) == 10,0; »Zahlenabstand«).
+    ui/BeendeEinzelbild().
+}
+
+MatrixBild || (ui | *Wieland) -> PunktmatrixErgebnis
+{
+    a | [5]D32 = { 0; 10; 20; 10; -5 }.
+    b | [5]D32 = { 0; 0; 20; LÜCKE; 0 }.
+    reihen | [2]Diagrammreihe = { { /werte = a }; { /werte = b; /farbe = /Gefahr } }.
+    erg | PunktmatrixErgebnis = {}.
+    mit ui/Einzelbild(BREITE; HÖHE; 1,0; 0,016)
+    {
+        erg = ui/Punktmatrixdiagramm(»matrix«; reihen; { /x_von = 10; /x_bis = 18; /bis = 40; /höhe = 40; /abstand = 10; /ohne_achse = wahr; /ohne_raster = wahr }).
+    }
+    ergo erg.
+}
+
+MatrixPrüfen || (ui | *Wieland)
+{
+    ui/MausWeg().
+    erg | PunktmatrixErgebnis = MatrixBild(ui).
+    PrüfeWahr(erg/schwebt == -1 ∧ ¬erg/geklickt; »ohne Zeiger«).
+    ## 10 Spalten zu je 4 Punkten, die 10 wert sind; zu zählen sind die der hervorgehobenen Reihe
+    rot | Farbe = ui/Farbe(/Gefahr).
+    liste | *Zeichenliste = ui/Zeichenliste().
+    volle | N64 = 0.
+    formen | N64 = 0.
+    i | N64 = 0.
+    solange i < liste/ecken/länge
+    {
+        e | *ZeichenEcke = &liste/ecken[i].
+        wenn e/modus == MODUS_RUNDRECHTECK { formen += 1. wenn e/farbe == rot { volle += 1. } }
+        i += 4.
+    }
+    PrüfeWahr(formen > 10 ∧ formen < 30 ∧ volle >= 2 ∧ volle < formen : 2; »leuchtende Punkte«).
+
+    ## die Zeichenfläche ist 100 breit (rechts die Rinne): der Zeiger bei der Hälfte trifft den mittleren Wert
+    ui/MausBewegt(50,0; 20,0).
+    erg = MatrixBild(ui).
+    PrüfeWahr(erg/schwebt == 2 ∧ erg/x == 14,0 ∧ erg/summe == 40,0; »Mitte«).
+    ## ein Klick meint genau die Stelle des Zeigers
+    Klick(ui; 55,0; 20,0).
+    erg = MatrixBild(ui).
+    PrüfeWahr(erg/geklickt ∧ erg/schwebt == 2; »Klick«).
+    PrüfeNahe(erg/x; 14,4; »Stelle des Klicks«; 0,0001).
+    ## Pfeiltasten gehen vom letzten Wert weiter, wenn der Zeiger weg ist
+    ui/MausWeg().
+    ui/TasteGedrückt({ /taste = /Ende }).
+    erg = MatrixBild(ui).
+    PrüfeWahr(erg/schwebt == 4 ∧ erg/summe == 0,0; »Ende«).
+    ui/TasteGedrückt({ /taste = /Links }).
+    erg = MatrixBild(ui).
+    PrüfeWahr(erg/schwebt == 3 ∧ erg/summe == 10,0 ∧ ¬erg/geklickt; »Links«).
+    ui/TasteGedrückt({ /taste = /Eingabe }).
+    erg = MatrixBild(ui).
+    PrüfeWahr(erg/geklickt ∧ erg/x == 16,0; »Eingabetaste«).
+    ui/TasteGedrückt({ /taste = /Escape }).
+    erg = MatrixBild(ui).
+    PrüfeWahr(erg/schwebt == -1; »Escape«).
+}
+
+SpurBild || (ui | *Wieland; zeiten | []D64; anzahl | *N64; wahl | *G32) -> EreignisErgebnis
+{
+    erg | EreignisErgebnis = {}.
+    ## eine Sekunde je Einzelbild: Klicks aus zwei Einzelbildern sind kein Doppelklick
+    mit ui/Einzelbild(BREITE; HÖHE; 1,0; 1,0)
+    {
+        erg = ui/Ereignisspur(»spur«; zeiten; anzahl; 0,0; 10,0; { /raster = 0,5; /gewählt = /Etwas(wahl); /ohne_achse = wahr }).
+    }
+    ergo erg.
+}
+
+SpurPrüfen || (ui | *Wieland)
+{
+    ## ungeordnet hinein, die Wahl bleibt bei ihrem Ereignis (der 1)
+    zeiten | [4]D64 = { 6; 1; 3; 0 }.
+    anzahl | N64 = 3.
+    wahl | G32 = 1.
+    ui/MausWeg().
+    erg | EreignisErgebnis = SpurBild(ui; zeiten; &anzahl; &wahl).
+    PrüfeWahr(zeiten[0] == 1,0 ∧ zeiten[1] == 3,0 ∧ zeiten[2] == 6,0 ∧ wahl == 0 ∧ ¬erg/geändert; »geordnet«).
+
+    ## ein Klick ins Leere (8,1 rastet auf 8) setzt ein Ereignis; das Feld ist danach voll
+    Klick(ui; 81,0; 12,0).
+    erg = SpurBild(ui; zeiten; &anzahl; &wahl).
+    PrüfeWahr(erg/hinzugefügt == 3 ∧ erg/geändert ∧ anzahl == 4 ∧ zeiten[3] == 8,0 ∧ wahl == 3; »gesetzt«).
+    Klick(ui; 45,0; 12,0).
+    erg = SpurBild(ui; zeiten; &anzahl; &wahl).
+    PrüfeWahr(erg/hinzugefügt == -1 ∧ anzahl == 4; »volles Feld«).
+
+    ## das erste an der 1 nehmen und über das zweite (3) hinweg auf 4,5 ziehen
+    ui/MausTaste(/Links; wahr; 11,0; 12,0).
+    erg = SpurBild(ui; zeiten; &anzahl; &wahl).
+    PrüfeWahr(erg/gewählt == 0 ∧ ¬erg/geändert; »genommen«).
+    ui/MausBewegt(46,0; 12,0).
+    erg = SpurBild(ui; zeiten; &anzahl; &wahl).
+    PrüfeWahr(erg/zieht ∧ erg/geändert ∧ zeiten[0] == 3,0 ∧ zeiten[1] == 4,5 ∧ wahl == 1; »gezogen«).
+    ui/MausTaste(/Links; unwahr; 46,0; 12,0).
+    erg = SpurBild(ui; zeiten; &anzahl; &wahl).
+    PrüfeWahr(¬erg/zieht ∧ ¬erg/geändert ∧ anzahl == 4; »losgelassen«).
+
+    ## Tasten: verschieben, wählen, löschen
+    ui/MausWeg().
+    ui/TasteGedrückt({ /taste = /Rechts }).
+    erg = SpurBild(ui; zeiten; &anzahl; &wahl).
+    PrüfeWahr(zeiten[1] == 5,0; »Rechts«).
+    ui/TasteGedrückt({ /taste = /Runter }).
+    ui/TasteGedrückt({ /taste = /Entfernen }).
+    erg = SpurBild(ui; zeiten; &anzahl; &wahl).
+    PrüfeWahr(erg/entfernt == 2 ∧ anzahl == 3 ∧ zeiten[2] == 8,0 ∧ wahl == 2; »Entfernen«).
+    ui/TasteGedrückt({ /taste = /Eingabe }).
+    erg = SpurBild(ui; zeiten; &anzahl; &wahl).
+    PrüfeWahr(erg/hinzugefügt == 3 ∧ zeiten[3] == 8,5; »Eingabe«).
+
+    ## ein Doppelklick (zwei Klicks im Abstand eines Einzelbilds ohne Zeit) entfernt
+    für 0..2
+    {
+        Klick(ui; 30,0; 12,0).
+        mit ui/Einzelbild(BREITE; HÖHE; 1,0; 0,01)
+        {
+            erg = ui/Ereignisspur(»spur«; zeiten; &anzahl; 0,0; 10,0; { /raster = 0,5; /gewählt = /Etwas(&wahl); /ohne_achse = wahr }).
+        }
+    }
+    PrüfeWahr(erg/entfernt == 0 ∧ anzahl == 3 ∧ zeiten[0] == 5,0 ∧ wahl == -1; »Doppelklick«).
+    ui/MausWeg().
+}
+
+##* Ein Zeichen der Punktschrift als Text: # leuchtet
+SchriftPrüfen || ()
+{
+    PrüfeWahr(PunktschriftStelle(65) == 33 ∧ PunktschriftStelle(228) == 101 ∧ PunktschriftStelle(20013) == PUNKTSCHRIFT_KASTEN; »Stellen«).
+    ## das große L: links ein Strich, unten einer
+    l | N64 = PunktschriftStelle(76).
+    für q | 0..6 { PrüfeWahr(PunktschriftZeile(l; N64(q)) == 16; »L«). }
+    PrüfeWahr(PunktschriftZeile(l; 6) == 31; »Fuß des L«).
+    ## Umlaute tragen ihre Punkte über dem Buchstaben, alle Zeichen haben sieben Zeilen
+    PrüfeWahr(PunktschriftZeile(PunktschriftStelle(252); 0) == 10 ∧ PunktschriftZeile(PunktschriftStelle(252); 1) == 0; »ü«).
+    für s | 0..106 { für q | 0..7 { PrüfeWahr(PunktschriftZeile(N64(s); N64(q)) < 32; »Schrift«). } }
+}
+
+AnzeigenPrüfen || (ui | *Wieland)
+{
+    für 0..2
+    {
+        mit ui/Einzelbild(BREITE; HÖHE; 1,0; 0,016)
+        {
+            mit ui/Spalte({ /quer = /Anfang })
+            {
+                ui/Punktmatrixanzeige(»L!«; { /farbe = /Gefahr; /abstand = 3 }).
+                ui/Messwertanzeige(»«; »7«; { /einheit = »m«; /farbe = /Erfolg }).
+            }
+        }
+    }
+    ## das L hat 11 leuchtende Punkte, das Ausrufezeichen 6
+    liste | *Zeichenliste = ui/Zeichenliste().
+    rot | Farbe = ui/Farbe(/Gefahr).
+    leuchten | N64 = 0.
+    raster | N64 = 0.
+    i | N64 = 0.
+    solange i < liste/ecken/länge
+    {
+        e | *ZeichenEcke = &liste/ecken[i].
+        wenn e/modus == MODUS_RUNDRECHTECK { wenn e/farbe == rot { leuchten += 1. } sonst { raster += 1. } }
+        i += 4.
+    }
+    PrüfeWahr(leuchten == 17 ∧ leuchten + raster == 11 * 7; »L!«).
+
+    ## eine Laufschrift weckt nur, solange der Text breiter ist als sein Platz
+    ui/palette/SetzeReduzierteBewegung(unwahr).
+    für fall | 0..2
+    {
+        breite | D32 = 30,0.
+        wenn fall == 1 { breite = 100,0. }
+        für 0..2
+        {
+            mit ui/Einzelbild(BREITE; HÖHE; 1,0; 0,016) { ui/Punktmatrixanzeige(»LLL«; { /abstand = 3; /laufschrift = wahr; /breite = /Punkt(breite) }). }
+        }
+        PrüfeWahr((ui/wünsche/weck_in > 0,0) == (fall == 0); »Laufschrift weckt«).
+    }
+}
+
+Ausführen || () -> G32
+{
+    einheit | Softwaregrafikeinheit = Softwaregrafikeinheit/Neu().
+    final einheit/Freigeben().
+    satz; f |= Schriftsatz/Neu(&einheit).
+    PrüfeWahr(f == /KeinFehler).
+    final satz/Freigeben().
+    satz/seitengröße = 64.
+    ui; g |= Wieland/Neu().
+    PrüfeWahr(g == /KeinFehler).
+    final ui/Freigeben().
+    ui/SetzeSchriften(&satz).
+    ui/palette/SetzeReduzierteBewegung(wahr).
+
+    AchsePrüfen(&ui).
+    MatrixPrüfen(&ui).
+    SpurPrüfen(&ui).
+    SchriftPrüfen().
+    AnzeigenPrüfen(&ui).
+    #ausgabe 1618
+    ergo 0.
+}

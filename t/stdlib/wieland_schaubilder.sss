@@ -1,0 +1,337 @@
+## Prüfprogramm (t/stdlib_prüfungen.c): std/wieland, Ausbaustufe 7 — Schaubilder (sss-nlc.14)
+## Wärmekarte, Baumkarte, Netz-, Trichter-, Sankey-, Streu- und Kerzendiagramm: Lage, Treffer, Klicks, Zoom; ohne Fenster.
+
+#lade "std/wieland.sss"
+#lade "std/grafik/software.sss"
+#lade "std/prüf.sss"
+
+BREITE || 320,0.
+HÖHE || 240,0.
+
+Nahe || (a | D32; b | D32; eps | D32) -> Bool
+{
+    ergo Abs(a - b) <= eps.
+}
+
+##* Das Rechteck der Kennung im vorigen Einzelbild
+Platz || (ui | *Wieland; name | Text) -> Rechteck
+{
+    weiche ui/Vorbild(ui/Kennung(name))
+    {
+        /Etwas(r) => { ergo r. }
+        /Nichts => { ergo {}. }
+    }
+    unerreichbar.
+}
+
+Klick || (ui | *Wieland; x | D32; y | D32)
+{
+    ui/MausTaste(/Links; wahr; x; y).
+    ui/MausTaste(/Links; unwahr; x; y).
+}
+
+WärmeBild || (ui | *Wieland) -> DiagrammErgebnis
+{
+    werte | [6]D32 = { 0; 1; 2; 3; 4; LÜCKE }.
+    erg | DiagrammErgebnis = {}.
+    mit ui/Einzelbild(BREITE; HÖHE; 1,0; 0,016)
+    {
+        mit ui/Spalte({ /quer = /Anfang }) { erg = ui/Wärmekarte(»wärme«; werte; 3; { /zelle = 20,0 }). }
+    }
+    ergo erg.
+}
+
+WärmePrüfen || (ui | *Wieland)
+{
+    PrüfeWahr(WärmeStufe(0,0) == 0 ∧ WärmeStufe(0,04) == 0 ∧ WärmeStufe(0,1) == 1 ∧ WärmeStufe(0,5) == 2 ∧ WärmeStufe(1,0) == 4; »Stufen«).
+    ui/MausWeg().
+    WärmeBild(ui).
+    ## feste Zellen: 3 mal 20 mit 5 dazwischen, 2 Zeilen und 30 für die Stufen darunter
+    r | Rechteck = Platz(ui; »wärme«).
+    PrüfeWahr(r/breite == 70,0 ∧ r/höhe == 75,0; »Größe der Wärmekarte«).
+    ## erste Zeile, dritte Spalte; dann zwischen zwei Zellen der zweiten Zeile
+    ui/MausBewegt(r/x + 60,0; r/y + 10,0).
+    erg | DiagrammErgebnis = WärmeBild(ui).
+    PrüfeWahr(erg/schwebt == 2; »Zelle oben rechts«).
+    Klick(ui; r/x + 30,0; r/y + 30,0).
+    erg = WärmeBild(ui).
+    PrüfeWahr(erg/geklickt == 4; »Klick in die zweite Zeile«).
+    ui/MausWeg().
+}
+
+KachelnPrüfen || (ui | *Wieland)
+{
+    werte | [6]D32 = { 6; 6; 4; 3; 1; 0 }.
+    k | [6]Rechteck = {}.
+    r | Rechteck = { /x = 10; /y = 20; /breite = 100; /höhe = 50 }.
+    KachelnLegen(werte; r; k).
+    ## die Flächen stehen im Verhältnis der Werte und füllen das Rechteck ohne Überschneidung
+    für i | 0..5
+    {
+        PrüfeWahr(Nahe(k[i]/breite * k[i]/höhe; werte[i] * 250,0; 0,5); »Kachelfläche«).
+        PrüfeWahr(k[i]/x >= 9,99 ∧ k[i]/y >= 19,99 ∧ k[i]/Rechts() <= 110,01 ∧ k[i]/Unten() <= 70,01; »Kachel im Rahmen«).
+        für j | 0..i
+        {
+            s | Rechteck = k[i]/Schnitt(k[j]).
+            PrüfeWahr(s/breite < 0,01 ∨ s/höhe < 0,01; »Kacheln überschneiden sich nicht«).
+        }
+    }
+    PrüfeWahr(k[5]/breite == 0,0; »Wert 0«).
+}
+
+BaumBild || (ui | *Wieland; wahl | *G32) -> DiagrammErgebnis
+{
+    posten | [3]Diagrammposten = { { /wert = 10 }; { /wert = 30 }; { /wert = 20; /farbe = /Reihe2 } }.
+    erg | DiagrammErgebnis = {}.
+    mit ui/Einzelbild(BREITE; HÖHE; 1,0; 0,016) { erg = ui/Baumkarte(»baum«; posten; { /höhe = 100; /gewählt = /Etwas(wahl) }). }
+    ergo erg.
+}
+
+BaumkartePrüfen || (ui | *Wieland)
+{
+    wahl | G32 = 7.
+    ui/MausWeg().
+    BaumBild(ui; &wahl).
+    PrüfeWahr(wahl == -1; »eine Wahl außerhalb fällt weg«).
+    ## die größte Kachel (Posten 1) liegt links oben; ein zweiter Klick hebt die Wahl auf
+    Klick(ui; 10,0; 10,0).
+    erg | DiagrammErgebnis = BaumBild(ui; &wahl).
+    PrüfeWahr(erg/geklickt == 1 ∧ wahl == 1; »Kachel wählen«).
+    Klick(ui; 10,0; 10,0).
+    BaumBild(ui; &wahl).
+    PrüfeWahr(wahl == -1; »Wahl aufheben«).
+    ui/MausWeg().
+}
+
+NetzBild || (ui | *Wieland; achsen_zahl | N64) -> DiagrammErgebnis
+{
+    a | [4]D32 = { 10; 20; 5; 15 }.
+    reihen | [1]Diagrammreihe = { { /werte = a } }.
+    achsen | [4]Text = { »N«; »O«; »S«; »W« }.
+    erg | DiagrammErgebnis = {}.
+    mit ui/Einzelbild(BREITE; HÖHE; 1,0; 0,016) { erg = ui/Netzdiagramm(»netz«; reihen; achsen[0..achsen_zahl]; { /größe = 100; /bis = 20 }). }
+    ergo erg.
+}
+
+NetzPrüfen || (ui | *Wieland)
+{
+    ui/MausWeg().
+    NetzBild(ui; 4).
+    r | Rechteck = Platz(ui; »netz«).
+    mx | D32 = r/x + r/breite * 0,5.
+    my | D32 = r/y + NETZ_OBEN + 50,0.
+    ## die erste Achse zeigt nach oben, die zweite nach rechts
+    ui/MausBewegt(mx + 3,0; my - 30,0).
+    erg | DiagrammErgebnis = NetzBild(ui; 4).
+    PrüfeWahr(erg/schwebt == 0; »Achse oben«).
+    Klick(ui; mx + 40,0; my + 5,0).
+    erg = NetzBild(ui; 4).
+    PrüfeWahr(erg/geklickt == 1; »Achse rechts«).
+    ## weniger als drei Achsen ergeben kein Netz, aber auch keinen Fehler
+    erg = NetzBild(ui; 2).
+    PrüfeWahr(erg/schwebt == -1; »zwei Achsen«).
+    ui/MausWeg().
+}
+
+TrichterBild || (ui | *Wieland) -> DiagrammErgebnis
+{
+    stufen | [3]Diagrammposten = { { /wert = 100 }; { /wert = 0 }; { /wert = 25 } }.
+    erg | DiagrammErgebnis = {}.
+    mit ui/Einzelbild(BREITE; HÖHE; 1,0; 0,016) { erg = ui/Trichterdiagramm(»trichter«; stufen). }
+    ergo erg.
+}
+
+TrichterPrüfen || (ui | *Wieland)
+{
+    ui/MausWeg().
+    TrichterBild(ui).
+    r | Rechteck = Platz(ui; »trichter«).
+    PrüfeWahr(r/höhe == 148,0; »drei Stufen mit zwei Übergängen«).
+    ui/MausBewegt(100,0; r/y + 120,0).
+    erg | DiagrammErgebnis = TrichterBild(ui).
+    PrüfeWahr(erg/schwebt == 2; »dritte Stufe«).
+    ui/MausWeg().
+}
+
+SankeyBild || (ui | *Wieland) -> SankeyErgebnis
+{
+    knoten | [4]Sankeyknoten = {}.
+    ## der erste Fluss zählt nicht: Die Stellen im Ergebnis meinen trotzdem die Daten des Programms
+    flüsse | [6]Sankeyfluss = {
+        { /von = 0; /nach = 0; /wert = 5 }; { /von = 0; /nach = 1; /wert = 30 }; { /von = 0; /nach = 2; /wert = 10 };
+        { /von = 1; /nach = 3; /wert = 30 }; { /von = 9; /nach = 1; /wert = 3 }; { /von = 2; /nach = 3; /wert = -1 }
+    }.
+    erg | SankeyErgebnis = {}.
+    mit ui/Einzelbild(BREITE; HÖHE; 1,0; 0,016)
+    {
+        p | SankeyPlan = SankeyPlanen(ui; knoten; flüsse; {}).
+        PrüfeWahr(p/flüsse/länge == 3 ∧ p/letzte_spalte == 2 ∧ p/summe == 40,0; »Plan«).
+        PrüfeWahr(p/spalte[0] == 0 ∧ p/spalte[1] == 1 ∧ p/spalte[2] == 1 ∧ p/spalte[3] == 2; »Spalten«).
+        ## Ergebnisse bekommen Reihenfarben, das größere zuerst; Zwischenschritte bleiben neutral
+        eins | Bool = p/farben[3] == ui/Farbe(/Reihe1) ∧ p/farben[2] == ui/Farbe(/Reihe2) ∧ p/farben[1] == ui/Farbe(/TextGedämpft).
+        PrüfeWahr(eins; »Farben«).
+        l | SankeyLage = p/Lege(ui; { /breite = 300; /höhe = 94 }).
+        ## die vollste Spalte (40 Einheiten, zwei Knoten) füllt die Höhe: (94 − 14) : 40
+        PrüfeWahr(Nahe(l/faktor; 2,0; 0,001) ∧ Nahe(l/felder[0]/höhe; 80,0; 0,01); »Maßstab«).
+        PrüfeWahr(Nahe(l/von_y[1]; l/von_y[0] + 60,0; 0,01); »Flüsse liegen aneinander«).
+        erg = ui/Sankeydiagramm(»sankey«; knoten; flüsse; { /höhe = 94 }).
+    }
+    ergo erg.
+}
+
+##* Ein Kreis hängt sich nicht auf
+SankeyKreisPrüfen || (ui | *Wieland)
+{
+    knoten | [3]Sankeyknoten = {}.
+    flüsse | [3]Sankeyfluss = { { /von = 0; /nach = 1; /wert = 1 }; { /von = 1; /nach = 2; /wert = 1 }; { /von = 2; /nach = 0; /wert = 1 } }.
+    mit ui/Einzelbild(BREITE; HÖHE; 1,0; 0,016) { ui/Sankeydiagramm(»kreis«; knoten; flüsse; { /höhe = 50 }). }
+    leer | []Sankeyfluss = {}.
+    mit ui/Einzelbild(BREITE; HÖHE; 1,0; 0,016) { ui/Sankeydiagramm(»leer«; knoten; leer; { /höhe = 50 }). }
+}
+
+SankeyPrüfen || (ui | *Wieland)
+{
+    ui/MausWeg().
+    SankeyBild(ui).
+    ui/MausBewegt(2,0; 47,0).
+    erg | SankeyErgebnis = SankeyBild(ui).
+    PrüfeWahr(erg/schwebt_knoten == 0 ∧ erg/schwebt_fluss == -1; »Quelle«).
+    ## dicht neben der Quelle oben liegt der große Fluss, in den Daten des Programms Nummer 1
+    Klick(ui; 14,0; 30,0).
+    erg = SankeyBild(ui).
+    PrüfeWahr(erg/geklickter_fluss == 1 ∧ erg/schwebt_knoten == -1; »Fluss«).
+    ui/MausWeg().
+    SankeyKreisPrüfen(ui).
+}
+
+StreuBild || (ui | *Wieland) -> StreuErgebnis
+{
+    a | [2]Streupunkt = { { /x = 0; /y = 0 }; { /x = LÜCKE; /y = 5 } }.
+    b | [2]Streupunkt = { { /x = 96; /y = 96 }; { /x = 50; /y = 50; /größe = 4 } }.
+    reihen | [2]Streureihe = { { /punkte = a }; { /punkte = b } }.
+    erg | StreuErgebnis = {}.
+    mit ui/Einzelbild(BREITE; HÖHE; 1,0; 0,016) { erg = ui/Streudiagramm(»streu«; reihen; { /höhe = 120; /ohne_legende = wahr }). }
+    ergo erg.
+}
+
+StreuPrüfen || (ui | *Wieland)
+{
+    ui/MausWeg().
+    StreuBild(ui).
+    r | Rechteck = Platz(ui; »streu«).
+    ## Punkte bekommen Luft zum Rahmen, eine Skala ab 0 bleibt bei 0
+    s | Skala = StreuSkala(0,0; 100,0; 5; 0,03).
+    PrüfeWahr(s/lo == 0,0 ∧ s/hi > 100,0; »Luft zum Rahmen«).
+    s = StreuSkala(0,0; 96,0; 5; 0,03).
+    PrüfeWahr(s/hi == 100,0; »genug Luft«).
+    ## der Punkt (96; 96) liegt rechts oben
+    Klick(ui; r/Rechts() - 16,0; r/y + 8,0).
+    erg | StreuErgebnis = StreuBild(ui).
+    PrüfeWahr(erg/geklickte_reihe == 1 ∧ erg/geklickter_punkt == 0; »Ecke rechts oben«).
+    ui/MausBewegt(r/Rechts() - 100,0; r/y + 8,0).
+    erg = StreuBild(ui).
+    PrüfeWahr(erg/schwebt_reihe == -1; »nichts in Reichweite«).
+    ui/MausWeg().
+}
+
+KerzenBild || (ui | *Wieland; anzahl | N64) -> DiagrammErgebnis
+{
+    kerzen | [60]Kerze = {}.
+    für i | 0..60 { a | D32 = 100,0 + D32(i % 7). kerzen[i] = { /anfang = a; /ende = a + 1,0; /hoch = a + 2,0; /tief = a - 1,0 }. }
+    erg | DiagrammErgebnis = {}.
+    mit ui/Einzelbild(BREITE; HÖHE; 1,0; 0,016)
+    {
+        mit ui/Blätterbereich(ui/Kennung(»seite«); { /höhe = /Punkt(150,0) })
+        {
+            erg = ui/Kerzendiagramm(»kerzen«; kerzen[0..anzahl]; { /höhe = 120 }).
+            ui/Blatt({ /höhe = /Punkt(400,0) }).
+        }
+    }
+    ergo erg.
+}
+
+KerzenPrüfen || (ui | *Wieland)
+{
+    ui/MausWeg().
+    KerzenBild(ui; 40).
+    KerzenBild(ui; 40).
+    id | Kennung = ui/Kennung(»kerzen«).
+    z | *KerzenZustand = Zustand(ui; KerzenZustand; ui/KennungAus(id; »kerzen«)).
+    r | Rechteck = Platz(ui; »kerzen«).
+    PrüfeWahr(z/folgt ∧ Nahe(D32(z/erste + z/spanne); 40,0; 0,001); »rechts steht die neueste«).
+    ## neue Kerzen rücken nach
+    KerzenBild(ui; 45).
+    PrüfeWahr(Nahe(D32(z/erste + z/spanne); 45,0; 0,001); »folgt neuen Kerzen«).
+
+    ## Das Mausrad zoomt um den Zeiger; die Kerze darunter bleibt stehen, und die Seite blättert nicht
+    ui/MausBewegt(r/x + 100,0; r/y + 40,0).
+    erg | DiagrammErgebnis = KerzenBild(ui; 45).
+    vorher | G32 = erg/schwebt.
+    spanne | D64 = z/spanne.
+    PrüfeWahr(vorher >= 0; »Kerze unter dem Zeiger«).
+    ui/MausRad(0,0; -2,0).
+    erg = KerzenBild(ui; 45).
+    PrüfeWahr(z/spanne > spanne ∧ erg/schwebt == vorher; »Zoom um den Zeiger«).
+    seite | *Blätterzustand = Zustand(ui; Blätterzustand; ui/Kennung(»seite«)).
+    PrüfeWahr(seite/y == 0,0; »das Mausrad gehört dem Diagramm«).
+    ## unter dem Diagramm blättert es wieder
+    ui/MausBewegt(r/x + 100,0; r/Unten() + 10,0).
+    KerzenBild(ui; 45).
+    ui/MausRad(0,0; -1,0).
+    KerzenBild(ui; 45).
+    PrüfeWahr(seite/y > 0,0; »daneben blättert die Seite«).
+    ui/MausRad(0,0; 5,0).
+    KerzenBild(ui; 45).
+
+    ## Ziehen nach rechts holt ältere Kerzen, ein Klick meldet die Kerze, ein Ziehen nicht
+    ui/MausTaste(/Links; wahr; r/x + 60,0; r/y + 40,0).
+    KerzenBild(ui; 45).
+    erste | D64 = z/erste.
+    ui/MausBewegt(r/x + 100,0; r/y + 40,0).
+    KerzenBild(ui; 45).
+    PrüfeWahr(z/erste < erste - 1,0; »Ziehen schiebt den Ausschnitt«).
+    ui/MausTaste(/Links; unwahr; r/x + 100,0; r/y + 40,0).
+    erg = KerzenBild(ui; 45).
+    PrüfeWahr(erg/geklickt == -1; »Ziehen ist kein Klick«).
+    ## der Klick gab dem Diagramm den Fokus: Pos1, Rechts und 0
+    ui/TasteGedrückt({ /taste = /Pos1 }).
+    erg = KerzenBild(ui; 45).
+    PrüfeWahr(erg/schwebt == 0 ∧ z/erste <= 0,0; »Pos1«).
+    ui/TasteGedrückt({ /taste = /Rechts }).
+    erg = KerzenBild(ui; 45).
+    PrüfeWahr(erg/schwebt == 1; »Rechts«).
+    ui/TasteGedrückt({ /taste = /Ziffer0 }).
+    KerzenBild(ui; 45).
+    PrüfeWahr(z/spanne == 45,0 ∧ z/erste == 0,0; »alles zeigen«).
+    ui/MausWeg().
+    ## ohne Kerzen bleibt es heil
+    erg = KerzenBild(ui; 0).
+    PrüfeWahr(erg/schwebt == -1; »keine Kerzen«).
+    PrüfeWahr(KerzenMarkenSchritt(3,2) == 5 ∧ KerzenMarkenSchritt(1,0) == 1 ∧ KerzenMarkenSchritt(120,0) == 200; »Abstand der Zeitmarken«).
+}
+
+Ausführen || () -> G32
+{
+    einheit | Softwaregrafikeinheit = Softwaregrafikeinheit/Neu().
+    final einheit/Freigeben().
+    satz; f |= Schriftsatz/Neu(&einheit).
+    PrüfeWahr(f == /KeinFehler).
+    final satz/Freigeben().
+    satz/seitengröße = 64.
+    ui; g |= Wieland/Neu().
+    PrüfeWahr(g == /KeinFehler).
+    final ui/Freigeben().
+    ui/SetzeSchriften(&satz).
+    ui/palette/SetzeReduzierteBewegung(wahr).
+
+    WärmePrüfen(&ui).
+    KachelnPrüfen(&ui).
+    BaumkartePrüfen(&ui).
+    NetzPrüfen(&ui).
+    TrichterPrüfen(&ui).
+    SankeyPrüfen(&ui).
+    StreuPrüfen(&ui).
+    KerzenPrüfen(&ui).
+    #ausgabe 1618
+    ergo 0.
+}

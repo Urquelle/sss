@@ -40,6 +40,7 @@ const ohneWasm = {
     wieland_aufgaben: fremd, // Fenster und Uhr kommen vom Betriebssystem
     wieland_code: fremd, // Fenster kommen vom Betriebssystem
     wieland_daten: fremd, // Fenster kommen vom Betriebssystem
+    wieland_diagramme: fremd, // Fenster kommen vom Betriebssystem
     wieland_galerie: fremd, // Fenster und Uhr kommen vom Betriebssystem
     wieland_hallo: fremd, // Fenster und Uhr kommen vom Betriebssystem
     wieland_navigation: fremd, // Fenster kommen vom Betriebssystem

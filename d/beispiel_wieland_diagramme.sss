@@ -1,0 +1,388 @@
+## Beispielprogramm: std/wieland — Diagramme und Instrumente (Ausbaustufe 7)
+## Aufruf: e/sss d/beispiel_wieland_diagramme.sss
+## Nativ:  e/sss --backend x64 -o e/beispiel_wieland_diagramme.exe d/beispiel_wieland_diagramme.sss
+##
+## Vier Ansichten zeigen alle Komponenten der Ausbaustufe 7:
+##   Übersicht     Messwertanzeigen mit Funkenlinien, Linien-, Balken- und Ringdiagramm, Messanzeigen
+##   Verteilung    Wärmekarte, Baumkarte, Netz-, Trichter-, Sankey- und Streudiagramm
+##   Kurse         Kerzendiagramm mit gleitendem Durchschnitt: Mausrad zoomt, Ziehen schiebt, neue Kerzen laufen ein
+##   Koffein       Punktmatrixdiagramm über einer Ereignisspur: Tassen setzen, ziehen und löschen ändert die Kurve sofort
+## Fenster gibt es unter Windows und unter Linux mit X11.
+
+#lade "std/wieland.sss"
+
+KERZEN_MAX || 2000.
+## Koffein: ein Wert je Viertelstunde von 6 Uhr bis 6 Uhr am nächsten Tag
+VIERTEL || 97.
+TASSEN_MAX || 12.
+TASSE_MG || 95,0.
+
+DiagrammApp || schablone
+{
+    seite | G32.
+    dunkel | Bool.
+    gestapelt | Bool.
+    ## Verteilung
+    kachel | G32.
+    meldung | Textwirt.
+    ## Kurse
+    kerzen | Liste[Kerze].
+    mittel | Liste[D32].
+    läuft | Bool.
+    nächste | D64.
+    zufall | N64.
+    ## Koffein
+    tassen | [TASSEN_MAX]D64.
+    tassen_n | N64.
+    tasse | G32.
+}
+
+impl DiagrammApp
+{
+    Neu || () -> DiagrammApp
+    {
+        a | DiagrammApp = { /kachel = -1; /tasse = -1; /läuft = wahr; /zufall = 7 }.
+        a/meldung = Textwirt/Neu().
+        a/kerzen = Liste[Kerze]/Neu().
+        a/mittel = Liste[D32]/Neu().
+        für 0..400 a/NeueKerze().
+        a/tassen[0] = 8,0.
+        a/tassen[1] = 11,25.
+        a/tassen[2] = 15,5.
+        a/tassen_n = 3.
+        ergo a.
+    }
+
+    Freigeben || (*ego)
+    {
+        ego/meldung/Freigeben().
+        ego/kerzen/Freigeben().
+        ego/mittel/Freigeben().
+    }
+
+    ## Eine Zufallszahl von 0 bis 1 (immer dieselbe Folge)
+    Würfle || (*ego) -> D32
+    {
+        ego/zufall = (ego/zufall * 48271) % 2147483647.
+        ergo D32(ego/zufall % 1000) : 999,0.
+    }
+
+    ## Hängt eine Kerze an, die beim letzten Kurs beginnt, und führt das Mittel der letzten 20 nach
+    NeueKerze || (*ego)
+    {
+        n | N64 = ego/kerzen/länge.
+        wenn n >= KERZEN_MAX { ergo. }
+        anfang | D32 = 120,0.
+        wenn n > 0 { anfang = ego/kerzen[n - 1]/ende. }
+        ende | D32 = Größte(anfang + (ego/Würfle() - 0,49) * 4,0; 5,0).
+        hoch | D32 = Größte(anfang; ende) + ego/Würfle() * 1,5.
+        tief | D32 = Kleinste(anfang; ende) - ego/Würfle() * 1,5.
+        ego/kerzen/Anhängen({ /anfang = anfang; /hoch = hoch; /tief = tief; /ende = ende; /menge = 2000,0 + ego/Würfle() * 9000,0 }).
+        ## solange es keine 20 Kerzen gibt, hat die Linie eine Lücke
+        wert_neu | D32 = LÜCKE.
+        wenn n >= 19
+        {
+            summe | D32 = 0,0.
+            für i | 0..20 { summe += ego/kerzen[n - N64(i)]/ende. }
+            wert_neu = summe : 20,0.
+        }
+        ego/mittel/Anhängen(wert_neu).
+    }
+}
+
+## ---------------------------------------------------------------------------
+## Übersicht
+## ---------------------------------------------------------------------------
+
+ÜbersichtSeite || (ui | *Wieland; a | *DiagrammApp)
+{
+    umsatz | [12]D32 = { 82; 91; 88; 104; 118; 121; 117; 132; 141; 138; 150; 163 }.
+    kosten | [12]D32 = { 64; 66; 71; 70; 78; 83; 82; 85; 92; 95; 94; 101 }.
+    monate | [12]Text = { »Jan«; »Feb«; »Mär«; »Apr«; »Mai«; »Jun«; »Jul«; »Aug«; »Sep«; »Okt«; »Nov«; »Dez« }.
+    reihen | [2]Diagrammreihe = { { /name = »Umsatz«; /werte = umsatz }; { /name = »Kosten«; /werte = kosten } }.
+    euro | Zahlform = { /nach = » T€« }.
+
+    mit ui/Zeile({ /breite = /Füllen; /abstand = 16,0; /quer = /Dehnen })
+    {
+        mit ui/Karte({ /breite = /Füllen; /abstand = 12,0 })
+        {
+            ui/Messwertanzeige(»UMSATZ DEZEMBER«; »163«; { /einheit = »T€«; /zusatz = »+8,7 % zum November« }).
+            ui/Funkenlinie(umsatz; { /breite = /Füllen }).
+        }
+        mit ui/Karte({ /breite = /Füllen; /abstand = 12,0 })
+        {
+            ui/Messwertanzeige(»KOSTEN DEZEMBER«; »101«; { /einheit = »T€«; /zusatz = »+7,4 % zum November« }).
+            ui/Funkenlinie(kosten; { /breite = /Füllen; /farbe = /Reihe2 }).
+        }
+        mit ui/Karte({ /breite = /Füllen; /abstand = 12,0 })
+        {
+            ui/Messwertanzeige(»STATUS«; »ALLES GUT«; { /farbe = /Erfolg }).
+            ui/Punktmatrixanzeige(»Schöne Grüße aus der Werkstatt · «; { /breite = /Füllen; /laufschrift = wahr; /farbe = /Reihe3 }).
+        }
+    }
+
+    mit ui/Zeile({ /breite = /Füllen; /abstand = 16,0; /quer = /Dehnen })
+    {
+        mit ui/Karte({ /breite = /Füllen; /abstand = 12,0 })
+        {
+            mit ui/Zeile({ /breite = /Füllen; /abstand = 12,0 })
+            {
+                ui/Überschrift(»Verlauf«; 4).
+                ui/Dehner().
+                ui/Schalter(»Gestapelt«; &a/gestapelt).
+            }
+            anmerkungen | [2]Anmerkung = {
+                { /art = /Schwelle; /y = 125; /text = »Ziel«; /farbe = /Warnung }; { /art = /Senkrechte; /x = 4; /text = »Neuer Laden«; /zusatz = »1. Mai« }
+            }.
+            ui/Liniendiagramm(»verlauf«; reihen; {
+                /beschriftungen = monate; /form = euro; /fläche = wahr; /geglättet = wahr; /gestapelt = a/gestapelt; /anmerkungen = anmerkungen
+            }).
+        }
+        mit ui/Karte({ /breite = /Füllen; /abstand = 12,0 })
+        {
+            ui/Überschrift(»Monate«; 4).
+            ui/Balkendiagramm(»monate«; reihen; { /beschriftungen = monate; /form = euro; /gestapelt = a/gestapelt }).
+        }
+    }
+
+    mit ui/Zeile({ /breite = /Füllen; /abstand = 16,0; /quer = /Dehnen })
+    {
+        mit ui/Karte({ /abstand = 12,0 })
+        {
+            ui/Überschrift(»Herkunft«; 4).
+            posten | [4]Diagrammposten = {
+                { /name = »Laden«; /wert = 640 }; { /name = »Netz«; /wert = 510 }; { /name = »Partner«; /wert = 190 }; { /name = »Messe«; /wert = 105 }
+            }.
+            ui/Ringdiagramm(»herkunft«; posten; { /form = euro }).
+        }
+        mit ui/Karte({ /breite = /Füllen; /abstand = 12,0 })
+        {
+            ui/Überschrift(»Technik«; 4).
+            mit ui/Zeile({ /breite = /Füllen; /haupt = /Umgeben; /umbruch = wahr; /abstand = 16,0 })
+            {
+                last | D32 = 50,0 + 35,0 * Sin(D32(ui/zeit * 0,4)).
+                bereiche | [3]Messbereich = {
+                    { /bis = 60; /farbe = /Erfolg }; { /bis = 80; /farbe = /Warnung; /name = »Erhöht« }; { /bis = 100; /farbe = /Gefahr; /name = »Hoch« }
+                }.
+                ui/Messanzeige(»CPU-Last«; last; 0; 100; { /bereiche = bereiche; /einheit = »%«; /form = { /nachkomma = 0 }; /größe = 170 }).
+                ui/Messanzeige(»Drehzahl«; 1340; 0; 2000; { /ziel = /Etwas(1600); /einheit = »U/min«; /größe = 170 }).
+                ui/Messanzeige(»Platte«; 38; 0; 100; { /art = /Ring; /einheit = »%«; /zusatz = »190 von 500 GB«; /größe = 150 }).
+                ## die Last ändert sich mit der Zeit; zehnmal in der Sekunde nachsehen genügt
+                ui/WeckeNach(0,1).
+            }
+        }
+    }
+}
+
+## ---------------------------------------------------------------------------
+## Verteilung
+## ---------------------------------------------------------------------------
+
+VerteilungSeite || (ui | *Wieland; a | *DiagrammApp)
+{
+    tage | [7]Text = { »Mo«; »Di«; »Mi«; »Do«; »Fr«; »Sa«; »So« }.
+    stunden | [24]Text = {
+        »0«; »1«; »2«; »3«; »4«; »5«; »6«; »7«; »8«; »9«; »10«; »11«; »12«; »13«; »14«; »15«; »16«; »17«; »18«; »19«; »20«; »21«; »22«; »23«
+    }.
+    zugriffe | [168]D32 = {}.
+    für t | 0..7
+    {
+        für s | 0..24
+        {
+            ## vormittags und abends viel, nachts nichts, am Wochenende weniger
+            v | D32 = Größte(Sin((D32(s) - 6,0) : 18,0 * D32(PI)); 0,0) * 80,0 + D32((s * 13 + t * 29) % 17).
+            wenn t >= 5 { v = v * 0,5. }
+            wenn s < 5 { v = 0,0. }
+            zugriffe[t * 24 + s] = v.
+        }
+    }
+    mit ui/Zeile({ /breite = /Füllen; /abstand = 16,0; /quer = /Dehnen })
+    {
+        mit ui/Karte({ /breite = /Füllen; /abstand = 12,0 })
+        {
+            ui/Überschrift(»Zugriffe je Stunde«; 4).
+            w | DiagrammErgebnis = ui/Wärmekarte(»zugriffe«; zugriffe; 24; { /zeilen = tage; /spalten = stunden; /farbe = /Reihe1; /form = { /nachkomma = 0 } }).
+            wenn w/geklickt >= 0
+            {
+                a/meldung/Leeren().
+                a/meldung/FormatiereIn(»{}, {} Uhr«; tage[N64(w/geklickt) : 24]; w/geklickt % 24).
+            }
+            wenn a/meldung/länge == 0 { ui/Nebentext(»Eine Zelle anklicken.«). } sonst { ui/Nebentext(a/meldung/AlsText()). }
+        }
+        mit ui/Karte({ /breite = /Füllen; /abstand = 12,0 })
+        {
+            ui/Überschrift(»Platz auf der Platte«; 4).
+            posten | [7]Diagrammposten = {
+                { /name = »Bilder«; /wert = 54 }; { /name = »Videos«; /wert = 39 }; { /name = »Dokumente«; /wert = 17 }; { /name = »Musik«; /wert = 12 };
+                { /name = »Programme«; /wert = 9 }; { /name = »Archive«; /wert = 5 }; { /name = »Rest«; /wert = 2 }
+            }.
+            ui/Baumkarte(»platte«; posten; { /höhe = 240; /form = { /nach = » GB« }; /gewählt = /Etwas(&a/kachel) }).
+        }
+    }
+    mit ui/Zeile({ /breite = /Füllen; /abstand = 16,0; /quer = /Dehnen })
+    {
+        mit ui/Karte({ /abstand = 12,0 })
+        {
+            ui/Überschrift(»Vergleich«; 4).
+            alt | [6]D32 = { 60; 85; 50; 75; 90; 45 }.
+            neu | [6]D32 = { 80; 65; 90; 55; 70; 85 }.
+            netz | [2]Diagrammreihe = { { /name = »Modell A«; /werte = alt }; { /name = »Modell B«; /werte = neu } }.
+            achsen | [6]Text = { »Tempo«; »Reichweite«; »Komfort«; »Preis«; »Sicherheit«; »Platz« }.
+            ui/Netzdiagramm(»vergleich«; netz; achsen; { /größe = 200; /bis = 100 }).
+        }
+        mit ui/Karte({ /breite = /Füllen; /abstand = 12,0 })
+        {
+            ui/Überschrift(»Vom Besuch zum Kauf«; 4).
+            stufen | [5]Diagrammposten = {
+                { /name = »Besucher«; /wert = 12400 }; { /name = »Produkt«; /wert = 6100 }; { /name = »Warenkorb«; /wert = 2300 };
+                { /name = »Kasse«; /wert = 1100 }; { /name = »Kauf«; /wert = 640 }
+            }.
+            ui/Trichterdiagramm(»trichter«; stufen).
+        }
+    }
+    mit ui/Zeile({ /breite = /Füllen; /abstand = 16,0; /quer = /Dehnen })
+    {
+        mit ui/Karte({ /breite = /Füllen; /abstand = 12,0 })
+        {
+            ui/Überschrift(»Wege durch die Seite«; 4).
+            knoten | [7]Sankeyknoten = {
+                { /name = »Suche« }; { /name = »Werbung« }; { /name = »Startseite« }; { /name = »Produkt« };
+                { /name = »Kauf«; /farbe = /Erfolg }; { /name = »Abbruch«; /farbe = /Gefahr }; { /name = »Merkliste« }
+            }.
+            flüsse | [8]Sankeyfluss = {
+                { /von = 0; /nach = 2; /wert = 420 }; { /von = 1; /nach = 2; /wert = 180 }; { /von = 0; /nach = 3; /wert = 210 };
+                { /von = 2; /nach = 3; /wert = 380 }; { /von = 2; /nach = 5; /wert = 220 }; { /von = 3; /nach = 4; /wert = 260 };
+                { /von = 3; /nach = 5; /wert = 210 }; { /von = 3; /nach = 6; /wert = 120 }
+            }.
+            ui/Sankeydiagramm(»wege«; knoten; flüsse; { /höhe = 260 }).
+        }
+        mit ui/Karte({ /breite = /Füllen; /abstand = 12,0 })
+        {
+            ui/Überschrift(»Städte«; 4).
+            nord | [5]Streupunkt = {
+                { /x = 5,1; /y = 23; /größe = 190 }; { /x = 9,3; /y = 31; /größe = 57 }; { /x = 6,4; /y = 27; /größe = 25 };
+                { /x = 11,8; /y = 29; /größe = 54 }; { /x = 7,7; /y = 25; /größe = 21 }
+            }.
+            süd | [4]Streupunkt = {
+                { /x = 4,2; /y = 38; /größe = 151 }; { /x = 3,6; /y = 36; /größe = 63 }; { /x = 5,9; /y = 34; /größe = 77 }; { /x = 4,9; /y = 41; /größe = 32 }
+            }.
+            städte | [2]Streureihe = { { /name = »Nord«; /punkte = nord }; { /name = »Süd«; /punkte = süd } }.
+            ui/Streudiagramm(»städte«; städte; { /x_titel = »Leerstand«; /y_titel = »Einkommen«; /x_form = { /nach = » %« }; /y_form = { /nach = » T€« }; /höhe = 230 }).
+        }
+    }
+}
+
+## ---------------------------------------------------------------------------
+## Kurse
+## ---------------------------------------------------------------------------
+
+KurseSeite || (ui | *Wieland; a | *DiagrammApp)
+{
+    ## im laufenden Betrieb zweimal in der Sekunde eine neue Kerze
+    wenn a/läuft
+    {
+        wenn ui/zeit >= a/nächste { a/NeueKerze(). a/nächste = ui/zeit + 0,5. }
+        ui/WeckeNach(0,1).
+    }
+    mit ui/Zeile({ /breite = /Füllen; /abstand = 16,0 })
+    {
+        ui/Überschrift(»Kurs der Muster AG«; 4).
+        ui/Dehner().
+        ui/Schalter(»Neue Kerzen«; &a/läuft).
+    }
+    linien | [1]Diagrammreihe = { { /name = »Mittel 20«; /werte = a/mittel/Sicht(); /farbe = /Reihe1 } }.
+    k | DiagrammErgebnis = ui/Kerzendiagramm(»kurs«; a/kerzen/Sicht(); { /höhe = 460; /linien = linien; /form = { /nach = » €«; /nachkomma = 2 } }).
+    wenn k/schwebt >= 0 { ui/Nebentext(TextFormat(ui; »Kerze {} von {}«; k/schwebt + 1; a/kerzen/länge)). }
+    sonst { ui/Nebentext(»Mausrad zoomt, Ziehen schiebt, nach einem Klick auch Pfeile, Pos1, Ende, + und - (Ziffernblock), 0 zeigt alles.«). }
+}
+
+## ---------------------------------------------------------------------------
+## Koffein
+## ---------------------------------------------------------------------------
+
+## Was `mg` nach `stunden` noch im Körper sind: rasch aufgenommen, dann mit fünf Stunden Halbwertszeit abgebaut
+Koffein || (mg | D64; stunden | D64) -> D64
+{
+    wenn stunden <= 0,0 { ergo 0,0. }
+    ergo mg * 1,16 * (Exp(0 - 0,1386 * stunden) - Exp(0 - 4,0 * stunden)).
+}
+
+KoffeinSeite || (ui | *Wieland; a | *DiagrammApp)
+{
+    alle | [VIERTEL]D32 = {}.
+    eine | [VIERTEL]D32 = {}.
+    für i | 0..VIERTEL
+    {
+        t | D64 = 6,0 + D64(i) * 0,25.
+        für k | 0..a/tassen_n
+        {
+            mg | D32 = D32(Koffein(D64(TASSE_MG); t - a/tassen[k])).
+            wenn G32(k) == a/tasse { eine[N64(i)] = eine[N64(i)] + mg. } sonst { alle[N64(i)] = alle[N64(i)] + mg. }
+        }
+    }
+    nachts | D64 = 0,0.
+    für k | 0..a/tassen_n { nachts += Koffein(D64(TASSE_MG); 23,0 - a/tassen[k]). }
+
+    zustand | Farbton = /Erfolg.
+    wenn nachts > 50,0 { zustand = /Warnung. }
+    mit ui/Zeile({ /breite = /Füllen; /abstand = 48,0; /quer = /Anfang })
+    {
+        ui/Messwertanzeige(»NOCH IM KÖRPER UM 23:00«; WertText(ui; nachts; { /nachkomma = 0 }); { /einheit = »mg«; /größe = /Groß; /farbe = zustand; /zusatz = »unter 50 mg schläft es sich leichter« }).
+        ui/Messwertanzeige(»TASSEN«; TextFormat(ui; »{}«; a/tassen_n); { /größe = /Groß }).
+    }
+    reihen | [2]Diagrammreihe = { { /name = »Übrige«; /werte = alle }; { /name = »Gewählte Tasse«; /werte = eine; /farbe = /Reihe2 } }.
+    anmerkungen | [2]Anmerkung = { { /art = /Schwelle; /y = 50; /text = »50« }; { /art = /Senkrechte; /x = 23; /text = »BETT«; /zusatz = »23:00« } }.
+    uhr | Achse = { /art = /Stunden }.
+    p | PunktmatrixErgebnis = ui/Punktmatrixdiagramm(»mg«; reihen; {
+        /x_von = 6; /x_bis = 30; /achse = uhr; /form = { /nach = » mg«; /nachkomma = 0 }; /anmerkungen = anmerkungen; /ohne_achse = wahr; /höhe = 260
+    }).
+    ## ein Klick ins Diagramm trinkt dort eine Tasse
+    wenn p/geklickt ∧ a/tassen_n < TASSEN_MAX
+    {
+        a/tassen[a/tassen_n] = Runde(p/x * 4,0) * 0,25.
+        a/tasse = G32(a/tassen_n).
+        a/tassen_n += 1.
+    }
+    ui/Ereignisspur(»tassen«; a/tassen; &a/tassen_n; 6; 30; { /raster = 0,25; /achse = uhr; /gewählt = /Etwas(&a/tasse) }).
+    ui/Nebentext(»Klick setzt eine Tasse, Ziehen verschiebt sie, Doppelklick oder Entfernen löscht sie; Pfeile gehen auch.«).
+}
+
+DiagrammeBauen || (ui | *Wieland; a | *DiagrammApp)
+{
+    seiten | [4]Text = { »Übersicht«; »Verteilung«; »Kurse«; »Koffein« }.
+    mit ui/Spalte({ /breite = /Füllen; /höhe = /Füllen; /innenabstand = 16,0; /abstand = 12,0 })
+    {
+        mit ui/Zeile({ /breite = /Füllen; /abstand = 12,0 })
+        {
+            ui/Überschrift(»Diagramme und Instrumente (Ausbaustufe 7)«; 2).
+            ui/Dehner().
+            wenn ui/Schalter(»Dunkel«; &a/dunkel) { wenn a/dunkel { ui/palette/SetzeModus(/Dunkel). } sonst { ui/palette/SetzeModus(/Hell). } }
+        }
+        ui/Register(»diagramme_tabs«; seiten; &a/seite).
+        mit ui/Blätterbereich(ui/Kennung(»inhalt«); { /breite = /Füllen; /abstand = 16,0 })
+        {
+            wenn a/seite == 0 { ÜbersichtSeite(ui; a). }
+            sonst wenn a/seite == 1 { VerteilungSeite(ui; a). }
+            sonst wenn a/seite == 2 { KurseSeite(ui; a). }
+            sonst { KoffeinSeite(ui; a). }
+        }
+    }
+}
+
+Ausführen || () -> G32
+{
+    app; f |= WielandAnwendung/Neu({ /titel = »Wieland: Diagramme und Instrumente«; /breite = 1200; /höhe = 860 }).
+    wenn f/IstNio()
+    {
+        #ausgabe »Kein Fenster auf diesem Ziel.«
+        ergo 0.
+    }
+    final app/Freigeben().
+    ui | *Wieland = app/Ui().
+    a | DiagrammApp = DiagrammApp/Neu().
+    final a/Freigeben().
+    a/dunkel = ui/palette/modus == /Dunkel.
+
+    solange app/NächstesEinzelbild() { DiagrammeBauen(ui; &a). }
+    ergo 0.
+}

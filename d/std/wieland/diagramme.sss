@@ -1,0 +1,1726 @@
+## Standardmodul: Wieland — Diagramme (k/wieland.md 13, Ausbaustufe 7)
+##
+## Einbinden mit:  #lade "std/wieland/diagramme.sss"   (kommt auch mit "std/wieland.sss")
+##
+## `Liniendiagramm`, `Balkendiagramm`, `Ringdiagramm`, `Funkenlinie` und `Messanzeige`, dazu alles, was die Diagramme
+## teilen: Zahlen (`Zahlform`, `WertText`), Achsen (`Skala`, `SchöneSkala`), Legende, Hinweis am Zeiger und
+## Anmerkungen (Linien, Schwellen und Punkte über den Daten). Weitere Diagramme stehen in `schaubilder.sss`,
+## Punktmatrix und Ereignisspur in `instrumente.sss`.
+##
+## Die Daten gehören dem Programm. Jedes Diagramm kopiert, was es zeichnet, in die Einzelbild-Arena: Reihen und Texte
+## dürfen also lokale Felder sein, die beim Zeichnen schon weg sind.
+##
+##     umsatz | [4]D32 = { 12; 18; 9; 24 }.
+##     reihen | [1]Diagrammreihe = { { /name = »Umsatz«; /werte = umsatz } }.
+##     monate | [4]Text = { »Jan«; »Feb«; »Mär«; »Apr« }.
+##     ui/Balkendiagramm(»umsatz«; reihen; { /beschriftungen = monate; /form = { /nach = » T€« } }).
+
+#lade "eingabe.sss"
+
+## ---------------------------------------------------------------------------
+## 1. Zahlen
+## ---------------------------------------------------------------------------
+
+##* Ein Wert, der fehlt: Linien haben dort eine Lücke, Balken und Punkte bleiben weg
+LÜCKE || D32/MAX.
+
+##* Ist `v` ein Messwert (keine `LÜCKE`, nicht unendlich, keine ungültige Zahl)?
+IstWert || (v | D32) -> Bool
+{
+    ergo Abs(v) <= D32/MAX * 0,5.
+}
+
+##* Wie ein Diagramm seine Zahlen schreibt
+Zahlform || schablone
+{
+    ##* Steht direkt vor und nach der Zahl, etwa »ca. « oder » kg«
+    vor, nach | Text.
+    ##* Feste Nachkommastellen. Negativ: passend zum Wert, ab zehntausend gekürzt (12,3 Tsd., 4,5 Mio., 6 Mrd.)
+    nachkomma | G32 = -1.
+    ##* Keine Punkte zwischen den Tausendern, etwa für Jahreszahlen
+    ohne_punkte | Bool.
+}
+
+Größte64 || (a | D64; b | D64) -> D64
+{
+    wenn a > b { ergo a. }
+    ergo b.
+}
+
+Kleinste64 || (a | D64; b | D64) -> D64
+{
+    wenn a < b { ergo a. }
+    ergo b.
+}
+
+##* So wenige Nachkommastellen (höchstens `max`), dass `v` ohne sichtbaren Rest dasteht
+Nachkommastellen || (v | D64; max | N32) -> N32
+{
+    p | D64 = 1,0.
+    für n | 0..max
+    {
+        rest | D64 = Abs(v) * p - Runde(Abs(v) * p).
+        wenn Abs(rest) < 0,001 { ergo n. }
+        p = p * 10,0.
+    }
+    ergo max.
+}
+
+##* Die Zahl mit `n` Nachkommastellen und Punkten zwischen den Tausendern (»12.345,60«), nie »-0«
+GruppenText || (ui | *Wieland; wert | D64; n | N32) -> Text
+{
+    v | D64 = Gerundet(wert; n).
+    t | Text = ZahlText(ui; Abs(v); n).
+    ziffern | N64 = 0.
+    solange ziffern < t/länge ∧ t/daten[ziffern] >= 48 ∧ t/daten[ziffern] <= 57 { ziffern += 1. }
+    tw | Textwirt = Textwirt/Neu(&ui/arena).
+    wenn v < 0,0 { tw/AnhängenText(»-«). }
+    erste | N64 = ziffern % 3.
+    wenn erste > 0 { tw/AnhängenText(t[0..erste]). }
+    i | N64 = erste.
+    solange i < ziffern
+    {
+        wenn i > 0 { tw/AnhängenText(».«). }
+        tw/AnhängenText(t[i..i + 3]).
+        i += 3.
+    }
+    tw/AnhängenText(t[ziffern..]).
+    ergo tw/AlsText().
+}
+
+##* Die Zahl mit `n` Nachkommastellen, nach Tausendern gruppiert oder nicht, so wie `form` es will
+StellenText || (ui | *Wieland; wert | D64; n | N32; form | Zahlform) -> Text
+{
+    wenn ¬form/ohne_punkte { ergo GruppenText(ui; wert; n). }
+    v | D64 = Gerundet(wert; n).
+    wenn v < 0,0 { ergo TextFormat(ui; »-{}«; ZahlText(ui; 0,0 - v; n)). }
+    ergo ZahlText(ui; Abs(v); n).
+}
+
+##* Wodurch eine Zahl dieser Größe geteilt wird und was dann dahinter steht
+Größeneinheit || (betrag | D64) -> (teiler | D64; einheit | Text)
+{
+    wenn betrag >= 999950000,0 { ergo 1000000000,0; » Mrd.«. }
+    wenn betrag >= 999950,0 { ergo 1000000,0; » Mio.«. }
+    wenn betrag >= 10000,0 { ergo 1000,0; » Tsd.«. }
+    ergo 1,0; »«.
+}
+
+##* `wert` in der Form `form`, in der Einzelbild-Arena
+WertText || (ui | *Wieland; wert | D64; form | Zahlform) -> Text
+{
+    kern | Text = »«.
+    wenn form/nachkomma >= 0 { kern = StellenText(ui; wert; N32(form/nachkomma); form). }
+    sonst
+    {
+        betrag | D64 = Abs(wert).
+        teiler; einheit |= Größeneinheit(betrag).
+        max | N32 = 1.
+        wenn betrag < 10,0 { max = 2. }
+        geteilt | D64 = Gerundet(wert : teiler; max).
+        kern = StellenText(ui; geteilt; Nachkommastellen(geteilt; max); form).
+        wenn einheit/länge > 0 { kern = TextFormat(ui; »{}{}«; kern; einheit). }
+    }
+    wenn form/vor/länge == 0 ∧ form/nach/länge == 0 { ergo kern. }
+    ergo TextFormat(ui; »{}{}{}«; form/vor; kern; form/nach).
+}
+
+##* Der Anteil `teil` von `ganzes` in Prozent (»4,5 %«, »62 %«)
+AnteilText || (ui | *Wieland; teil | D64; ganzes | D64) -> Text
+{
+    p | D64 = 0,0.
+    wenn ganzes > 0,0 { p = teil : ganzes * 100,0. }
+    n | N32 = 0.
+    wenn p < 10,0 { n = Nachkommastellen(Gerundet(p; 1); 1). }
+    ergo TextFormat(ui; »{} %«; GruppenText(ui; p; n)).
+}
+
+## ---------------------------------------------------------------------------
+## 2. Skalen
+## ---------------------------------------------------------------------------
+
+##* Der Wertebereich einer Achse: `striche` gleiche Schritte von `lo` bis `hi`
+Skala || schablone
+{
+    lo, hi, schritt | D64.
+    striche | N64.
+}
+
+impl Skala
+{
+    ##* Wo `wert` zwischen `lo` (0) und `hi` (1) liegt
+    Lage || (*ego; wert | D64) -> D32
+    {
+        ergo D32((wert - ego/lo) : (ego/hi - ego/lo)).
+    }
+
+    ##* Der Wert am Strich `k`
+    Strich || (*ego; k | N64) -> D64
+    {
+        v | D64 = ego/lo + D64(k) * ego/schritt.
+        wenn Abs(v) < ego/schritt * 0,000001 { ergo 0,0. }
+        ergo v.
+    }
+
+    ##* Die Beschriftung für `wert`. Ohne feste Nachkommastellen haben alle Striche dieselbe Einheit und so viele
+    ##* Stellen, wie der Schritt braucht.
+    Beschriften || (*ego; ui | *Wieland; wert | D64; form | Zahlform) -> Text
+    {
+        wenn form/nachkomma >= 0 { ergo WertText(ui; wert; form). }
+        teiler; einheit |= Größeneinheit(Größte64(Abs(ego/lo); Abs(ego/hi))).
+        zahl | Text = StellenText(ui; wert : teiler; Nachkommastellen(ego/schritt : teiler; 6); form).
+        endung | Text = einheit.
+        wenn wert == 0,0 { zahl = »0«. endung = »«. }
+        ergo TextFormat(ui; »{}{}{}{}«; form/vor; zahl; endung; form/nach).
+    }
+}
+
+## 10 hoch die Stellenzahl von `x` (> 0)
+Größenordnung || (x | D64) -> D64
+{
+    zehn | D64 = 10,0.
+    ergo Potenz(zehn; Boden(Log10(x))).
+}
+
+##* Eine Skala mit glatten Schritten (1, 2, 2,5 oder 5 mal eine Zehnerpotenz), die `lo` bis `hi` überdeckt, mit etwa
+##* `ziel` Schritten. Ein leerer Bereich wird um 1 weiter.
+SchöneSkala || (lo | D64; hi | D64; ziel | N64) -> Skala
+{
+    oben | D64 = hi.
+    ## unter dieser Spanne ändern sich Zahlen dieser Größe kaum noch
+    mindest | D64 = Größte64(Abs(lo); Abs(hi)) * 0,00000000001.
+    wenn oben - lo <= mindest { oben = lo + Größte64(1,0; mindest * 10,0). }
+    grob | D64 = (oben - lo) : D64(ziel).
+    p | D64 = Größenordnung(grob).
+    norm | D64 = grob : p.
+    m | D64 = 10,0.
+    wenn norm < 1,5 { m = 1,0. }
+    sonst wenn norm < 2,25 { m = 2,0. }
+    sonst wenn norm < 3,5 { m = 2,5. }
+    sonst wenn norm < 7,5 { m = 5,0. }
+    erg | Skala = { /schritt = m * p }.
+    ## ein Hauch Nachsicht, damit 0,3 : 0,1 nicht einen Strich zu viel ergibt
+    erg/lo = Boden(lo : erg/schritt + 0,000001) * erg/schritt.
+    erg/hi = Decke(oben : erg/schritt - 0,000001) * erg/schritt.
+    wenn erg/hi - erg/lo < erg/schritt * 0,5 { erg/hi = erg/lo + erg/schritt. }
+    erg/striche = N64(Runde((erg/hi - erg/lo) : erg/schritt)).
+    ergo erg.
+}
+
+##* Eine Skala, die genau von `lo` bis `hi` reicht, mit dem glatten Schritt, der sie am ehesten viertelt; geht keiner
+##* auf, wird der Bereich wie bei `SchöneSkala` erweitert
+FesteSkala || (lo | D64; hi | D64) -> Skala
+{
+    spanne | D64 = hi - lo.
+    wenn spanne > 0,0
+    {
+        p | D64 = Größenordnung(spanne) * 0,1.
+        faktoren | [4]D64 = { 1,0; 2,0; 2,5; 5,0 }.
+        bester | D64 = 0,0.
+        abstand | D64 = 100,0.
+        für 0..3
+        {
+            für j | 0..4
+            {
+                schritt | D64 = faktoren[j] * p.
+                n | D64 = spanne : schritt.
+                wenn n >= 2,5 ∧ n <= 6,5 ∧ Abs(n - Runde(n)) < 0,001 ∧ Abs(n - 4,0) < abstand
+                {
+                    abstand = Abs(n - 4,0).
+                    bester = schritt.
+                }
+            }
+            p = p * 10,0.
+        }
+        wenn bester > 0,0 { ergo { /lo = lo; /hi = hi; /schritt = bester; /striche = N64(Runde(spanne : bester)) }. }
+    }
+    ergo SchöneSkala(lo; hi; 4).
+}
+
+## ---------------------------------------------------------------------------
+## 3. Daten in der Einzelbild-Arena
+## ---------------------------------------------------------------------------
+
+##* Ein genulltes Feld in der Einzelbild-Arena
+BildFeld || (ui | *Wieland; ?T | typ; anzahl | N64) -> []T
+{
+    wenn anzahl == 0 { ergo {}. }
+    erg; f |= FeldAnfordern(T; anzahl; &ui/arena).
+    wenn f/IstNio() { StdKern/Panik(»Wieland: kein Speicher in der Einzelbild-Arena«). }
+    ergo erg.
+}
+
+##* Eine Kopie von `werte` in der Einzelbild-Arena
+KopiereFeld || (ui | *Wieland; werte | []?T) -> []T
+{
+    wenn werte/länge == 0 { ergo {}. }
+    erg; f |= Dupliziere(werte; &ui/arena).
+    wenn f/IstNio() { StdKern/Panik(»Wieland: kein Speicher in der Einzelbild-Arena«). }
+    ergo erg.
+}
+
+##* Die Texte samt ihren Bytes
+KopiereTexte || (ui | *Wieland; texte | []Text) -> []Text
+{
+    erg | []Text = KopiereFeld(ui; texte).
+    für i | 0..erg/länge { erg[i] = ui/KopiereText(texte[i]). }
+    ergo erg.
+}
+
+##* Die Zahlform samt ihren Texten
+KopiereForm || (ui | *Wieland; form | Zahlform) -> Zahlform
+{
+    ergo {
+        /vor = ui/KopiereText(form/vor); /nach = ui/KopiereText(form/nach);
+        /nachkomma = form/nachkomma; /ohne_punkte = form/ohne_punkte
+    }.
+}
+
+## ---------------------------------------------------------------------------
+## 4. Gemeinsames Verhalten und Zeichnen
+## ---------------------------------------------------------------------------
+
+##* Was mit einem Diagramm im Einzelbild geschah: die Stelle des Punkts, Balkens, Segments … oder -1
+DiagrammErgebnis || schablone
+{
+    ##* Unter dem Zeiger
+    schwebt | G32 = -1.
+    geklickt | G32 = -1.
+}
+
+##* Was ein Diagramm sich merkt
+DiagrammZustand || schablone
+{
+    begonnen | Bool.
+    ##* Das Hereinwachsen beim ersten Erscheinen (0 bis 1)
+    auftritt | Übergang.
+    ##* Die zuletzt hervorgehobene Stelle: Sie blendet noch aus, wenn der Zeiger schon weg ist
+    gezeigt | G32.
+}
+
+AUFTRITT_DAUER || 0,7.
+
+##* Kennung, Eingaben und Bewegung eines Diagramms in diesem Einzelbild
+DiagrammRahmen || schablone
+{
+    id | Kennung.
+    z | *DiagrammZustand.
+    i | Interaktion.
+    ##* Die Fläche des vorigen Einzelbilds; leer im ersten
+    vor | Rechteck.
+    auftritt | D32.
+    ##* 0 bis 1: wie stark `gezeigt` hervorgehoben ist
+    schweb | D32.
+    ##* Die hervorgehobene (auch gerade ausblendende) Stelle oder -1
+    gezeigt | G32.
+}
+
+DiagrammBeginne || (ui | *Wieland; id | Kennung) -> DiagrammRahmen
+{
+    z | *DiagrammZustand = Zustand(ui; DiagrammZustand; ui/KennungAus(id; »diagramm«)).
+    wenn ¬z/begonnen
+    {
+        z/begonnen = wahr.
+        z/gezeigt = -1.
+        z/auftritt = Übergang/Neu(0,0).
+        z/auftritt/Ziel(1,0; AUFTRITT_DAUER; ui/palette/reduzierte_bewegung).
+    }
+    wenn z/auftritt/Schritt(ui/delta) { ui/Animiert(). }
+    erg | DiagrammRahmen = { /id = id; /z = z; /i = ui/Interagiere(id); /auftritt = z/auftritt/wert; /gezeigt = -1 }.
+    weiche ui/Vorbild(id)
+    {
+        /Etwas(r) => { erg/vor = r. }
+        /Nichts => {}
+    }
+    ergo erg.
+}
+
+##* Meldet die Stelle unter dem Zeiger (-1: keine) und führt die Hervorhebung nach. `anzahl` schützt vor einer
+##* ausblendenden Stelle, die es in den Daten nicht mehr gibt.
+DiagrammSchweben || (ui | *Wieland; d | *DiagrammRahmen; stelle | G32; anzahl | N64) -> DiagrammErgebnis
+{
+    wenn stelle >= 0 { d/z/gezeigt = stelle. }
+    d/schweb = ui/Schweben(d/id; stelle >= 0).
+    d/gezeigt = -1.
+    wenn d/schweb > 0,01 ∧ d/z/gezeigt >= 0 ∧ N64(d/z/gezeigt) < anzahl { d/gezeigt = d/z/gezeigt. }
+    erg | DiagrammErgebnis = { /schwebt = stelle }.
+    wenn d/i/geklickt { erg/geklickt = stelle. }
+    ergo erg.
+}
+
+##* Die Farbe eines Farbtons; `/Standard` nimmt die Reihenfarbe Nummer `nr`
+TonFarbe || (ui | *Wieland; ton | Farbton; nr | N64) -> Farbe
+{
+    ergo ui/Farbe(FarbtonToken(ton; ReihenToken(nr))).
+}
+
+##* Schwarz oder Weiß, was auf `grund` besser zu lesen ist
+AufFarbe || (grund | Farbe) -> Farbe
+{
+    weiß | Farbe = { /r = 255; /g = 255; /b = 255; /a = 255 }.
+    dunkel | Farbe = { /r = 20; /g = 20; /b = 20; /a = 255 }.
+    wenn Kontrast(weiß; grund) >= Kontrast(dunkel; grund) { ergo weiß. }
+    ergo dunkel.
+}
+
+##* Die leere Fläche einer Skala: Bahn der Messanzeige, Nullstufe der Wärmekarte
+LeerFarbe || (ui | *Wieland) -> Farbe
+{
+    ergo FarbeMischen(ui/Farbe(/Fläche); ui/Farbe(/Vordergrund); 0,07).
+}
+
+##* Breite von `text` in Punkten
+TextBreite || (ui | *Wieland; text | Text; rolle | Schriftrolle; größe | D32) -> D32
+{
+    wenn text/länge == 0 { ergo 0,0. }
+    stil | Textstil = { /rolle = rolle; /größe = größe }.
+    b; * |= ui/Schriften()/Maß(text; &stil; ui/skalierung).
+    ergo b.
+}
+
+##* Schreibt `text` senkrecht mittig auf `y`; `lage` sagt, ob er bei `x` anfängt, endet oder mittig steht
+SchreibeAn || (ui | *Wieland; z | *Zeichner; text | Text; x | D32; y | D32; lage | Textausrichtung;
+               rolle | Schriftrolle; größe | D32; farbe | Farbe)
+{
+    weit | D32 = 4000,0.
+    links | D32 = x.
+    wenn lage == /Mitte { links = x - weit * 0,5. }
+    sonst wenn lage == /Ende ∨ lage == /Rechts { links = x - weit. }
+    stil | Textstil = { /rolle = rolle; /größe = größe; /ausrichtung = lage }.
+    z/TextMittig(ui/Schriften(); text; { /x = links; /y = y - 10,0; /breite = weit; /höhe = 20,0 }; &stil; farbe).
+}
+
+##* Eine waagerechte Haarlinie, genau auf Pixeln
+HaarWaagerecht || (z | *Zeichner; x | D32; y | D32; breite | D32; farbe | Farbe)
+{
+    s | D32 = z/skalierung.
+    dicke | D32 = Größte(Boden(s + 0,5); 1,0).
+    z/Voll({ /x = Runde(x * s) : s; /y = Boden(y * s) : s; /breite = Runde(breite * s) : s; /höhe = dicke : s }; farbe).
+}
+
+##* Eine senkrechte Haarlinie, genau auf Pixeln
+HaarSenkrecht || (z | *Zeichner; x | D32; y | D32; höhe | D32; farbe | Farbe)
+{
+    s | D32 = z/skalierung.
+    dicke | D32 = Größte(Boden(s + 0,5); 1,0).
+    z/Voll({ /x = Boden(x * s) : s; /y = Runde(y * s) : s; /breite = dicke : s; /höhe = Runde(höhe * s) : s }; farbe).
+}
+
+##* Eine gestrichelte waagerechte Haarlinie: `strich` Punkte an, `pause` Punkte aus
+Strichlinie || (z | *Zeichner; x0 | D32; x1 | D32; y | D32; strich | D32; pause | D32; farbe | Farbe)
+{
+    x | D32 = x0.
+    solange x < x1
+    {
+        HaarWaagerecht(z; x; y; Kleinste(strich; x1 - x); farbe).
+        x += strich + pause.
+    }
+}
+
+##* Eine Zeile im Hinweis am Zeiger
+HinweisZeile || schablone
+{
+    name, wert | Text.
+    ##* Das Farbfeld vor dem Namen; durchsichtig: keins
+    farbe | Farbe.
+}
+
+##* Der Hinweis am Zeiger: ein Titel und je Zeile Farbfeld, Name und Wert. Er schwebt über allem und weicht dem
+##* Fensterrand aus.
+DiagrammHinweis || (ui | *Wieland; titel | Text; zeilen | []HinweisZeile; x | D32; y | D32)
+{
+    t | *Farbtafel = ui/Maße().
+    mit ui/Schwebend({
+        /platz = /Rechts; /anker = { /x = x; /y = y - 20,0 }; /anker_abstand = 14,0;
+        /innenabstand = 10,0; /abstand = 4,0; /min_breite = 90,0;
+        /dekor = {
+            /füllung = ui/Farbe(/FlächeErhöht); /rand_farbe = ui/Farbe(/Rahmen); /rand_breite = 1,0;
+            /radius = 12,0; /erhebung = /Erhöht
+        }
+    })
+    {
+        wenn titel/länge > 0 { ui/Textblatt(titel; { /rolle = /Mittel; /größe = t/text_sm }; ui/Farbe(/Vordergrund)). }
+        für k | 0..zeilen/länge
+        {
+            hz | HinweisZeile = zeilen[k].
+            mit ui/Zeile({ /breite = /Füllen; /abstand = 18,0; /haupt = /Verteilen })
+            {
+                mit ui/Zeile({ /abstand = 6,0 })
+                {
+                    wenn hz/farbe/a > 0 { Farbfeld(ui; hz/farbe). }
+                    ui/Textblatt(hz/name; { /größe = t/text_sm }; ui/Farbe(/TextSekundär)).
+                }
+                ui/Textblatt(hz/wert; { /rolle = /Mittel; /größe = t/text_sm }; ui/Farbe(/Vordergrund)).
+            }
+        }
+    }
+}
+
+## Das kleine Quadrat in der Farbe einer Reihe
+Farbfeld || (ui | *Wieland; farbe | Farbe)
+{
+    ui/Blatt({ /breite = /Punkt(8,0); /höhe = /Punkt(8,0); /dekor = { /füllung = farbe; /radius = 2,5 } }).
+}
+
+##* Die Legende über einem Diagramm: Farbfeld und Name je Reihe, mit Umbruch; `hervor` lässt die anderen um `stärke`
+##* zurücktreten
+DiagrammLegende || (ui | *Wieland; namen | []Text; farben | []Farbe; hervor | G32 = -1; stärke | D32 = 0,0)
+{
+    t | *Farbtafel = ui/Maße().
+    mit ui/Zeile({ /breite = /Füllen; /abstand = 16,0; /umbruch = wahr })
+    {
+        für k | 0..namen/länge
+        {
+            a | D32 = 1,0.
+            wenn hervor >= 0 ∧ N64(hervor) != k { a = 1,0 - 0,55 * stärke. }
+            mit ui/Zeile({ /abstand = 6,0 })
+            {
+                Farbfeld(ui; MitAlpha(farben[k]; a)).
+                ui/Textblatt(namen[k]; { /größe = t/text_sm }; MitAlpha(ui/Farbe(/TextSekundär); a)).
+            }
+        }
+    }
+}
+
+## ---------------------------------------------------------------------------
+## 5. Anmerkungen
+## ---------------------------------------------------------------------------
+
+Anmerkungsart || variante(N8)
+{
+    ##* Eine senkrechte Linie bei `x`, oben beschriftet
+    Senkrechte.
+    ##* Eine gestrichelte waagerechte Linie beim Wert `y`, am Ende beschriftet
+    Schwelle.
+    ##* Ein Punkt bei `x` und `y`, daneben beschriftet
+    Punkt.
+}
+
+##* Eine Linie, Schwelle oder ein Punkt über den Daten. Überdecken sich Beschriftungen, weicht die spätere auf die andere
+##* Seite ihrer Linie aus, dann nach unten.
+Anmerkung || schablone
+{
+    art | Anmerkungsart.
+    ##* In den x-Einheiten des Diagramms: `x_von` bis `x_bis`, sonst die Nummer des Punkts (ab 0)
+    x | D64.
+    y | D64.
+    text | Text.
+    ##* Eine zweite, gedämpfte Zeile
+    zusatz | Text.
+    farbe | Farbton.
+}
+
+KopiereAnmerkungen || (ui | *Wieland; a | []Anmerkung) -> []Anmerkung
+{
+    erg | []Anmerkung = KopiereFeld(ui; a).
+    für i | 0..erg/länge
+    {
+        erg[i]/text = ui/KopiereText(a[i]/text).
+        erg[i]/zusatz = ui/KopiereText(a[i]/zusatz).
+    }
+    ergo erg.
+}
+
+##* Der freie Streifen rechts neben Punktmatrix und Ereignisspur, in den Beschriftungen von Schwellen gehen
+RINNE || 34,0.
+
+##* Wo die Beschriftung einer Schwelle steht
+Schwellenplatz || variante(N8)
+{
+    ##* In der Zeichenfläche über ihrer Linie
+    Innen.
+    ##* Rechts daneben in der `RINNE`, wenn sie dort hineinpasst
+    Rinne.
+}
+
+##* Zeilenhöhe einer Anmerkung in Punkten
+ANMERKUNG_ZEILE || 14,0.
+
+## Höhe des Beschriftungsblocks: eine Zeile je Text
+AnmerkungHöhe || (an | *Anmerkung) -> D32
+{
+    h | D32 = 0,0.
+    wenn an/text/länge > 0 { h += ANMERKUNG_ZEILE. }
+    wenn an/zusatz/länge > 0 { h += ANMERKUNG_ZEILE. }
+    ergo h.
+}
+
+##* So viel Platz brauchen die Beschriftungen der Senkrechten über der Zeichenfläche
+AnmerkungKopf || (a | []Anmerkung) -> D32
+{
+    h | D32 = 0,0.
+    für i | 0..a/länge
+    {
+        an | Anmerkung = a[i].
+        wenn an/art == /Senkrechte { h = Größte(h; AnmerkungHöhe(&an)). }
+    }
+    wenn h > 0,0 { h += 6,0. }
+    ergo h.
+}
+
+AnmerkungFarbe || (ui | *Wieland; ton | Farbton; schlicht | FarbToken) -> Farbe
+{
+    ergo ui/Farbe(FarbtonToken(ton; schlicht)).
+}
+
+SchneidenSich || (a | *Rechteck; b | *Rechteck) -> Bool
+{
+    ergo a/breite > 0,0 ∧ b/breite > 0,0 ∧ a/x < b/Rechts() ∧ b/x < a/Rechts() ∧ a/y < b/Unten() ∧ b/y < a/Unten().
+}
+
+##* Zeichnet Anmerkungen über `plot`: x läuft von `x0` bis `x1`, die Werte nach `skala`. Die Beschriftungen der Senkrechten
+##* beginnen bei `oben`.
+MaleAnmerkungen || (ui | *Wieland; z | *Zeichner; a | []Anmerkung; plot | Rechteck; x0 | D64; x1 | D64; skala | *Skala;
+                    oben | D32; platz | Schwellenplatz)
+{
+    n | N64 = a/länge.
+    wenn n == 0 ∨ ¬(x1 > x0) ∨ ¬(skala/hi > skala/lo) { ergo. }
+    fs | D32 = ui/Maße()/text_xs.
+    grund | Farbe = MitAlpha(ui/Farbe(/Hintergrund); 0,86).
+    rinne | D32 = 0,0.
+    wenn platz == /Rinne { rinne = RINNE. }
+
+    ## 1. der Platz jeder Beschriftung, frühere Anmerkungen zuerst
+    felder | []Rechteck = BildFeld(ui; Rechteck; n).
+    für i | 0..n
+    {
+        an | Anmerkung = a[i].
+        bh | D32 = AnmerkungHöhe(&an).
+        wenn an/art == /Schwelle ∨ bh <= 0,0 ∨ an/x < x0 ∨ an/x > x1 { weiter. }
+        x | D32 = plot/x + D32((an/x - x0) : (x1 - x0)) * plot/breite.
+        y | D32 = plot/Unten() - skala/Lage(an/y) * plot/höhe.
+        bw | D32 = Größte(TextBreite(ui; an/text; /Festbreite; fs); TextBreite(ui; an/zusatz; /Festbreite; fs)) + 4,0.
+        start | D32 = oben.
+        wenn an/art == /Punkt { start = y - bh - 4,0. }
+        links | D32 = plot/x - 4,0.
+        rechts | D32 = plot/Rechts() + Größte(rinne; 4,0).
+        gefunden | Bool = unwahr.
+        für versuch | 0..8
+        {
+            für seite | 0..2
+            {
+                bx | D32 = x + 4,0.
+                wenn seite == 1 { bx = x - 4,0 - bw. }
+                wenn bx < links ∨ bx + bw > rechts { weiter. }
+                r | Rechteck = { /x = bx; /y = start + D32(versuch) * (bh + 2,0); /breite = bw; /höhe = bh }.
+                frei | Bool = wahr.
+                für k | 0..i { wenn SchneidenSich(&r; &felder[k]) { frei = unwahr. } }
+                wenn frei { felder[i] = r. gefunden = wahr. raus. }
+            }
+            wenn gefunden { raus. }
+        }
+        wenn ¬gefunden
+        {
+            felder[i] = { /x = Klemme(x + 4,0; links; Größte(rechts - bw; links)); /y = start; /breite = bw; /höhe = bh }.
+        }
+    }
+
+    ## 2. Linien und Punkte unter allen Beschriftungen
+    für i | 0..n
+    {
+        an | Anmerkung = a[i].
+        y | D32 = plot/Unten() - skala/Lage(an/y) * plot/höhe.
+        wenn an/art == /Schwelle
+        {
+            wenn an/y >= skala/lo ∧ an/y <= skala/hi
+            {
+                Strichlinie(z; plot/x; plot/Rechts(); y; 3,0; 3,0; AnmerkungFarbe(ui; an/farbe; /RahmenStark)).
+            }
+            weiter.
+        }
+        wenn an/x < x0 ∨ an/x > x1 { weiter. }
+        x | D32 = plot/x + D32((an/x - x0) : (x1 - x0)) * plot/breite.
+        farbe | Farbe = AnmerkungFarbe(ui; an/farbe; /TextGedämpft).
+        wenn an/art == /Punkt { z/Kreis(x; y; 3,5; farbe). }
+        sonst
+        {
+            von | D32 = plot/y.
+            wenn felder[i]/breite > 0,0 { von = felder[i]/Unten() + 3,0. }
+            wenn von < plot/Unten() { HaarSenkrecht(z; x; von; plot/Unten() - von; farbe). }
+        }
+    }
+
+    ## 3. die Beschriftungen; was über den Daten steht, bekommt den Hintergrund als Unterlage
+    für i | 0..n
+    {
+        an | Anmerkung = a[i].
+        wenn an/art == /Schwelle
+        {
+            wenn an/text/länge == 0 ∨ an/y < skala/lo ∨ an/y > skala/hi { weiter. }
+            y | D32 = plot/Unten() - skala/Lage(an/y) * plot/höhe.
+            bw | D32 = TextBreite(ui; an/text; /Festbreite; fs).
+            farbe | Farbe = AnmerkungFarbe(ui; an/farbe; /TextGedämpft).
+            wenn bw <= rinne - 6,0
+            {
+                SchreibeAn(ui; z; an/text; plot/Rechts() + 6,0; y; /Anfang; /Festbreite; fs; farbe).
+                weiter.
+            }
+            r | Rechteck = { /x = plot/Rechts() - bw - 5,0; /y = y - ANMERKUNG_ZEILE - 2,0; /breite = bw + 6,0; /höhe = ANMERKUNG_ZEILE }.
+            z/RundRechteck(r; 3,0; grund).
+            SchreibeAn(ui; z; an/text; r/x + 3,0; r/y + r/höhe * 0,5; /Anfang; /Festbreite; fs; farbe).
+            weiter.
+        }
+        r | Rechteck = felder[i].
+        wenn r/breite <= 0,0 { weiter. }
+        wenn an/art == /Punkt ∨ r/Unten() > plot/y + 1,0 { z/RundRechteck(r; 3,0; grund). }
+        zy | D32 = r/y + ANMERKUNG_ZEILE * 0,5.
+        wenn an/text/länge > 0
+        {
+            SchreibeAn(ui; z; an/text; r/x + 2,0; zy; /Anfang; /Festbreite; fs; AnmerkungFarbe(ui; an/farbe; /Vordergrund)).
+            zy += ANMERKUNG_ZEILE.
+        }
+        SchreibeAn(ui; z; an/zusatz; r/x + 2,0; zy; /Anfang; /Festbreite; fs; ui/Farbe(/TextGedämpft)).
+    }
+}
+
+## ---------------------------------------------------------------------------
+## 6. Linien- und Balkendiagramm
+## ---------------------------------------------------------------------------
+
+##* Eine Reihe von Werten, einer je Stelle der x-Achse
+Diagrammreihe || schablone
+{
+    ##* Für Legende und Hinweis
+    name | Text.
+    ##* `LÜCKE` lässt eine Stelle aus
+    werte | []D32.
+    ##* `/Standard`: die Reihenfarben der Palette der Reihe nach
+    farbe | Farbton.
+}
+
+##* Beschreibung eines Linien- oder Balkendiagramms
+DiagrammStil || schablone
+{
+    ##* Standard: füllt die Breite
+    breite | Maß.
+    ##* Höhe der Zeichenfläche samt Beschriftung in Punkten, ohne Legende (0: 220)
+    höhe | D32.
+    ##* Ein Text je Stelle; was sich überdeckt, fällt weg
+    beschriftungen | []Text.
+    ##* Linien: füllt unter der Linie (bei mehreren nicht gestapelten Reihen nur unter der ersten)
+    fläche | Bool.
+    ##* Balken stehen aufeinander, Linien addieren sich
+    gestapelt | Bool.
+    ##* Linien: weiche Kurven ohne Überschwingen
+    geglättet | Bool.
+    ohne_raster | Bool.
+    ohne_legende | Bool.
+    form | Zahlform.
+    ##* Fester Wertebereich, wenn `bis` größer ist als `von`; sonst richtet er sich nach den Daten
+    von, bis | D32.
+    anmerkungen | []Anmerkung.
+    ##* Wofür die erste und die letzte Stelle stehen, in den Einheiten von `Anmerkung/x`; gleich: die Nummer der Stelle
+    x_von, x_bis | D64.
+}
+
+Diagrammart || variante(N8)
+{
+    Linien.
+    Balken.
+}
+
+XyMaler || schablone
+{
+    ui | *Wieland.
+    art | Diagrammart.
+    reihen | []Diagrammreihe.
+    farben | []Farbe.
+    texte | []Text.
+    anmerkungen | []Anmerkung.
+    form | Zahlform.
+    skala | Skala.
+    stellen | N64.
+    ##* Platz für die Zahlen links und die Beschriftungen unten
+    rand_l, rand_u | D32.
+    x0, x1 | D64.
+    auftritt, schweb | D32.
+    ##* Wo der Faden steht, als Bruchteil der Breite
+    faden | D32.
+    gezeigt | G32.
+    fläche, gestapelt, geglättet, raster | Bool.
+}
+
+## Die Zeichenfläche im Rechteck des Diagramms
+XyPlot || (r | Rechteck; rand_l | D32; rand_u | D32) -> Rechteck
+{
+    ergo {
+        /x = r/x + rand_l + 10,0; /y = r/y + 8,0;
+        /breite = r/breite - rand_l - 14,0; /höhe = r/höhe - rand_u - 10,0
+    }.
+}
+
+## Der Wert einer Reihe an der Stelle `i`; `LÜCKE`, wo die Reihe zu Ende ist
+ReihenWert || (r | *Diagrammreihe; i | N64) -> D32
+{
+    wenn i >= r/werte/länge { ergo LÜCKE. }
+    wenn ¬IstWert(r/werte[i]) { ergo LÜCKE. }
+    ergo r/werte[i].
+}
+
+## Der Wertebereich aller Reihen
+XyBereich || (reihen | []Diagrammreihe; stellen | N64; art | Diagrammart; gestapelt | Bool) -> (lo | D64; hi | D64)
+{
+    lo | D64 = 0,0.
+    hi | D64 = 0,0.
+    erster | Bool = wahr.
+    für i | 0..stellen
+    {
+        plus | D64 = 0,0.
+        minus | D64 = 0,0.
+        für k | 0..reihen/länge
+        {
+            v | D32 = ReihenWert(&reihen[k]; i).
+            wenn v == LÜCKE { weiter. }
+            unten | D64 = D64(v).
+            oben | D64 = D64(v).
+            wenn gestapelt
+            {
+                ## Balken stapeln Plus nach oben und Minus nach unten, Linien addieren alles
+                wenn art == /Linien ∨ v >= 0,0 { plus += D64(v). } sonst { minus += D64(v). }
+                unten = Kleinste64(minus; plus).
+                oben = plus.
+            }
+            wenn erster ∨ unten < lo { lo = unten. }
+            wenn erster ∨ oben > hi { hi = oben. }
+            erster = unwahr.
+        }
+    }
+    ## Balken und Stapel stehen auf der Null; Linien nehmen sie dazu, wenn die Werte ohnehin fast bis dorthin reichen
+    wenn art == /Balken ∨ gestapelt ∨ (lo >= 0,0 ∧ lo <= hi * 0,45)
+    {
+        lo = Kleinste64(lo; 0,0).
+        hi = Größte64(hi; 0,0).
+    }
+    ergo lo; hi.
+}
+
+##* Zwischen je zwei Punkten sieben weitere auf einer Kurve, die nirgends über ihre Nachbarn hinausschwingt
+GlättePunkte || (ui | *Wieland; p | []Vek2) -> []Vek2
+{
+    n | N64 = p/länge.
+    wenn n < 3 { ergo p. }
+    teile | N64 = 8.
+    erg | []Vek2 = BildFeld(ui; Vek2; (n - 1) * teile + 1).
+    für i | 0..n - 1
+    {
+        y1 | D32 = p[i]/y.
+        y2 | D32 = p[i + 1]/y.
+        y0 | D32 = y1.
+        wenn i > 0 { y0 = p[i - 1]/y. }
+        y3 | D32 = y2.
+        wenn i + 2 < n { y3 = p[i + 2]/y. }
+        d | D32 = y2 - y1.
+        m1 | D32 = PunktSteigung(y1 - y0; d).
+        m2 | D32 = PunktSteigung(d; y3 - y2).
+        für s | 0..teile
+        {
+            t | D32 = D32(s) : D32(teile).
+            t2 | D32 = t * t.
+            t3 | D32 = t2 * t.
+            erg[i * teile + s] = {
+                /x = p[i]/x + (p[i + 1]/x - p[i]/x) * t;
+                /y = (2,0 * t3 - 3,0 * t2 + 1,0) * y1 + (t3 - 2,0 * t2 + t) * m1
+                   + (3,0 * t2 - 2,0 * t3) * y2 + (t3 - t2) * m2
+            }.
+        }
+    }
+    erg[(n - 1) * teile] = p[n - 1].
+    ergo erg.
+}
+
+## Die Steigung an einem Punkt zwischen den Anstiegen `a` und `b`: null am Gipfel und im Tal, sonst ihr Mittel, höchstens
+## das Dreifache des kleineren (Fritsch-Carlson)
+PunktSteigung || (a | D32; b | D32) -> D32
+{
+    wenn a * b <= 0,0 { ergo 0,0. }
+    grenze | D32 = 3,0 * Kleinste(Abs(a); Abs(b)).
+    ergo Klemme((a + b) * 0,5; 0 - grenze; grenze).
+}
+
+##* Ein Linienzug durch alle Punkte
+MaleLinienzug || (z | *Zeichner; p | []Vek2; breite | D32; farbe | Farbe)
+{
+    für i | 1..p/länge { z/Linie(p[i - 1]/x; p[i - 1]/y; p[i]/x; p[i]/y; breite; farbe). }
+}
+
+impl XyMaler
+{
+    ## Bildschirmhöhe eines Werts
+    Y || (*ego; plot | *Rechteck; v | D64) -> D32
+    {
+        ergo plot/Unten() - ego/skala/Lage(v) * plot/höhe.
+    }
+
+    ## Abstand der Stellen
+    Schritt || (*ego; plot | *Rechteck) -> D32
+    {
+        wenn ego/art == /Balken { ergo plot/breite : D32(ego/stellen). }
+        wenn ego/stellen < 2 { ergo plot/breite. }
+        ergo plot/breite : D32(ego/stellen - 1).
+    }
+
+    ## Die Mitte einer Stelle
+    X || (*ego; plot | *Rechteck; i | N64) -> D32
+    {
+        s | D32 = ego/Schritt(plot).
+        wenn ego/art == /Balken { ergo plot/x + s * (D32(i) + 0,5). }
+        wenn ego/stellen < 2 { ergo plot/x + plot/breite * 0,5. }
+        ergo plot/x + s * D32(i).
+    }
+
+    MaleAchsen || (*ego; z | *Zeichner; plot | *Rechteck)
+    {
+        ui | *Wieland = ego/ui.
+        fs | D32 = ui/Maße()/text_xs - 0,5.
+        gedämpft | Farbe = ui/Farbe(/TextGedämpft).
+        für k | 0..=ego/skala/striche
+        {
+            v | D64 = ego/skala/Strich(k).
+            y | D32 = ego/Y(plot; v).
+            wenn ego/raster
+            {
+                token | FarbToken = /RahmenLeise.
+                wenn v == 0,0 { token = /RahmenStark. }
+                HaarWaagerecht(z; plot/x; y; plot/breite; ui/Farbe(token)).
+            }
+            SchreibeAn(ui; z; ego/skala/Beschriften(ui; v; ego/form); plot/x - 10,0; y; /Ende; /Fließtext; fs; gedämpft).
+        }
+        letztes | D32 = 0,0 - 1000000,0.
+        für i | 0..ego/texte/länge
+        {
+            wenn i >= ego/stellen { raus. }
+            an | Bool = ego/gezeigt >= 0 ∧ N64(ego/gezeigt) == i ∧ ego/schweb > 0,5.
+            rolle | Schriftrolle = /Fließtext.
+            farbe | Farbe = gedämpft.
+            wenn an { rolle = /Mittel. farbe = ui/Farbe(/Vordergrund). }
+            b | D32 = TextBreite(ui; ego/texte[i]; rolle; fs).
+            x | D32 = ego/X(plot; i) - b * 0,5.
+            wenn ego/art == /Linien ∧ ego/stellen > 1
+            {
+                ## die äußeren Beschriftungen bleiben im Diagramm
+                wenn i == 0 { x = Größte(x; plot/x - 4,0). }
+                wenn i == ego/stellen - 1 { x = Kleinste(x; plot/Rechts() + 4,0 - b). }
+            }
+            wenn x < letztes + 8,0 { weiter. }
+            SchreibeAn(ui; z; ego/texte[i]; x; plot/Unten() + 15,0; /Anfang; rolle; fs; farbe).
+            letztes = x + b.
+        }
+    }
+
+    MaleBalken || (*ego; z | *Zeichner; plot | *Rechteck)
+    {
+        ui | *Wieland = ego/ui.
+        nr | N64 = ego/reihen/länge.
+        schritt | D32 = ego/Schritt(plot).
+        luft | D32 = 3,0.
+        bw | D32 = Kleinste(schritt * 0,5; 28,0).
+        nebeneinander | Bool = ¬ego/gestapelt ∧ nr > 1.
+        wenn nebeneinander { bw = Kleinste((schritt * 0,56 - luft * D32(nr - 1)) : D32(nr); 18,0). }
+        bw = Größte(bw; 1,5).
+        wenn ego/gezeigt >= 0
+        {
+            ## ein leiser Streifen hinter der Stelle unter dem Zeiger
+            innen | D32 = Kleinste(4,0; schritt * 0,08).
+            streifen | Rechteck = {
+                /x = plot/x + schritt * D32(ego/gezeigt) + innen; /y = plot/y - 4,0;
+                /breite = schritt - innen * 2,0; /höhe = plot/höhe + 4,0
+            }.
+            z/RundRechteck(streifen; Kleinste(8,0; streifen/breite * 0,25); MitAlpha(ui/Farbe(/Vordergrund); 0,05 * ego/schweb)).
+        }
+        rund | D32 = Kleinste(4,0; bw * 0,3).
+        für i | 0..ego/stellen
+        {
+            mitte | D32 = ego/X(plot; i).
+            plus | D64 = 0,0.
+            minus | D64 = 0,0.
+            für k | 0..nr
+            {
+                v | D32 = ReihenWert(&ego/reihen[k]; i).
+                wenn v == LÜCKE ∨ v == 0,0 { weiter. }
+                w | D64 = D64(v) * D64(ego/auftritt).
+                von | D64 = 0,0.
+                x | D32 = mitte - bw * 0,5.
+                außen | Bool = wahr.
+                wenn ego/gestapelt
+                {
+                    wenn v > 0,0 { von = plus. plus += w. } sonst { von = minus. minus += w. }
+                    ## nur das äußerste Stück eines Stapels ist rund
+                    für j | k + 1..nr
+                    {
+                        u | D32 = ReihenWert(&ego/reihen[j]; i).
+                        wenn u != LÜCKE ∧ ((u > 0,0 ∧ v > 0,0) ∨ (u < 0,0 ∧ v < 0,0)) { außen = unwahr. }
+                    }
+                }
+                sonst wenn nebeneinander
+                {
+                    x = mitte - (bw * D32(nr) + luft * D32(nr - 1)) * 0,5 + (bw + luft) * D32(k).
+                }
+                ya | D32 = ego/Y(plot; Klemme64(von; ego/skala/lo; ego/skala/hi)).
+                yb | D32 = ego/Y(plot; Klemme64(von + w; ego/skala/lo; ego/skala/hi)).
+                r | Rechteck = { /x = x; /y = Kleinste(ya; yb); /breite = bw; /höhe = Abs(ya - yb) }.
+                ro | D32 = 0,0.
+                ru | D32 = 0,0.
+                wenn außen ∧ v > 0,0 { ro = Kleinste(rund; r/höhe). }
+                wenn außen ∧ v < 0,0 { ru = Kleinste(rund; r/höhe). }
+                z/RundRechteckEcken(r; ro; ro; ru; ru; ego/farben[k]).
+            }
+        }
+    }
+
+    MaleLinien || (*ego; z | *Zeichner; plot | *Rechteck)
+    {
+        ui | *Wieland = ego/ui.
+        nr | N64 = ego/reihen/länge.
+        n | N64 = ego/stellen.
+        glatt | Bool = ego/geglättet ∧ ego/Schritt(plot) >= 4,0.
+        null_y | D32 = ego/Y(plot; Klemme64(0,0; ego/skala/lo; ego/skala/hi)).
+        stapel | []D64 = BildFeld(ui; D64; n).
+        ## je Reihe Läufe ohne Lücke, jeder ein Linienzug; erst alle Flächen, dann alle Linien darüber
+        für durchgang | 0..2
+        {
+            für i | 0..n { stapel[i] = 0,0. }
+            für k | 0..nr
+            {
+                reihe | *Diagrammreihe = &ego/reihen[k].
+                farbe | Farbe = ego/farben[k].
+                füllen | Bool = ego/fläche ∧ (k == 0 ∨ ego/gestapelt).
+                i | N64 = 0.
+                solange i < n
+                {
+                    wenn ReihenWert(reihe; i) == LÜCKE { i += 1. weiter. }
+                    ende | N64 = i.
+                    solange ende < n ∧ ReihenWert(reihe; ende) != LÜCKE { ende += 1. }
+                    oben | []Vek2 = BildFeld(ui; Vek2; ende - i).
+                    unten | []Vek2 = BildFeld(ui; Vek2; ende - i).
+                    für j | i..ende
+                    {
+                        x | D32 = ego/X(plot; j).
+                        unten[j - i] = { /x = x; /y = null_y }.
+                        v | D64 = D64(ReihenWert(reihe; j)).
+                        wenn ego/gestapelt
+                        {
+                            unten[j - i]/y = ego/Y(plot; stapel[j]).
+                            stapel[j] += v.
+                            v = stapel[j].
+                        }
+                        oben[j - i] = { /x = x; /y = ego/Y(plot; v) }.
+                    }
+                    wenn glatt
+                    {
+                        oben = GlättePunkte(ui; oben).
+                        unten = GlättePunkte(ui; unten).
+                    }
+                    wenn durchgang == 0 ∧ füllen
+                    {
+                        ton | Farbe = MitAlpha(farbe; 0,14).
+                        für j | 1..oben/länge
+                        {
+                            z/FreiesViereck({ oben[j - 1]; oben[j]; unten[j]; unten[j - 1] }; { ton; ton; ton; ton }).
+                        }
+                    }
+                    wenn durchgang == 1
+                    {
+                        ## ein Punkt zwischen zwei Lücken hätte sonst keine Linie
+                        wenn oben/länge == 1 { z/Kreis(oben[0]/x; oben[0]/y; 2,5; farbe). }
+                        MaleLinienzug(z; oben; 2,0; farbe).
+                    }
+                    i = ende.
+                }
+            }
+        }
+    }
+
+    ## Der Faden an der Stelle unter dem Zeiger und auf jeder Linie ein Punkt
+    MaleFaden || (*ego; z | *Zeichner; plot | *Rechteck)
+    {
+        ui | *Wieland = ego/ui.
+        i | N64 = N64(ego/gezeigt).
+        HaarSenkrecht(z; plot/x + ego/faden * plot/breite; plot/y; plot/höhe; MitAlpha(ui/Farbe(/RahmenStark); ego/schweb)).
+        summe | D64 = 0,0.
+        für k | 0..ego/reihen/länge
+        {
+            v | D32 = ReihenWert(&ego/reihen[k]; i).
+            wenn v == LÜCKE { weiter. }
+            w | D64 = D64(v).
+            wenn ego/gestapelt { summe += w. w = summe. }
+            x | D32 = ego/X(plot; i).
+            y | D32 = ego/Y(plot; w).
+            z/Kreis(x; y; 5,5; MitAlpha(ui/Farbe(/Fläche); ego/schweb)).
+            z/Kreis(x; y; 3,5; MitAlpha(ego/farben[k]; ego/schweb)).
+        }
+    }
+}
+
+impl Maler für XyMaler
+{
+    Male || (*ego; z | *Zeichner; r | Rechteck)
+    {
+        plot | Rechteck = XyPlot(r; ego/rand_l; ego/rand_u).
+        wenn ego/stellen == 0 ∨ plot/breite < 10,0 ∨ plot/höhe < 10,0 { ergo. }
+        ego/MaleAchsen(z; &plot).
+        wenn ego/art == /Balken { ego/MaleBalken(z; &plot). }
+        sonst
+        {
+            ## das Hereinwachsen deckt die Linien von links nach rechts auf
+            mit z/Beschneide({ /x = plot/x - 4,0; /y = r/y; /breite = (plot/breite + 8,0) * ego/auftritt; /höhe = r/höhe })
+            {
+                ego/MaleLinien(z; &plot).
+            }
+        }
+        MaleAnmerkungen(ego/ui; z; ego/anmerkungen; plot; ego/x0; ego/x1; &ego/skala; plot/y; /Innen).
+        wenn ego/art == /Linien ∧ ego/gezeigt >= 0 { ego/MaleFaden(z; &plot). }
+    }
+}
+
+## Linien- und Balkendiagramm in einem: Legende, Zeichenfläche, Treffer und Hinweis
+XyDiagramm || (ui | *Wieland; beschriftung | Text; reihen_ein | []Diagrammreihe; stil | *DiagrammStil; art | Diagrammart) -> DiagrammErgebnis
+{
+    id | Kennung = ui/Kennung(beschriftung).
+    d | DiagrammRahmen = DiagrammBeginne(ui; id).
+
+    ## die Daten für den Zeichen-Durchgang
+    nr | N64 = reihen_ein/länge.
+    reihen | []Diagrammreihe = KopiereFeld(ui; reihen_ein).
+    farben | []Farbe = BildFeld(ui; Farbe; nr).
+    namen | []Text = BildFeld(ui; Text; nr).
+    stellen | N64 = 0.
+    für k | 0..nr
+    {
+        namen[k] = ui/KopiereText(reihen_ein[k]/name).
+        reihen[k]/name = namen[k].
+        reihen[k]/werte = KopiereFeld(ui; reihen_ein[k]/werte).
+        farben[k] = TonFarbe(ui; reihen[k]/farbe; k).
+        wenn reihen[k]/werte/länge > stellen { stellen = reihen[k]/werte/länge. }
+    }
+    skala | Skala = {}.
+    wenn stil/bis > stil/von { skala = FesteSkala(D64(stil/von); D64(stil/bis)). }
+    sonst
+    {
+        lo; hi |= XyBereich(reihen; stellen; art; stil/gestapelt).
+        skala = SchöneSkala(lo; hi; 4).
+    }
+    ## links so viel Platz, wie die breiteste Zahl braucht
+    form | Zahlform = KopiereForm(ui; stil/form).
+    rand_l | D32 = 0,0.
+    fs | D32 = ui/Maße()/text_xs - 0,5.
+    für k | 0..=skala/striche
+    {
+        rand_l = Größte(rand_l; TextBreite(ui; skala/Beschriften(ui; skala/Strich(k); form); /Fließtext; fs)).
+    }
+    texte | []Text = KopiereTexte(ui; stil/beschriftungen).
+    rand_u | D32 = 4,0.
+    wenn texte/länge > 0 { rand_u = 22,0. }
+
+    ## die Stelle unter dem Zeiger, mit derselben Rechnung wie beim Zeichnen
+    stelle | G32 = -1.
+    plot | Rechteck = XyPlot(d/vor; rand_l; rand_u).
+    wenn d/i/schwebt ∧ stellen > 0 ∧ plot/breite > 10,0
+    {
+        rel | D32 = Klemme((ui/MausX() - plot/x) : plot/breite; 0,0; 1,0).
+        wenn art == /Balken { stelle = G32(Boden(rel * D32(stellen))). }
+        sonst { stelle = G32(Boden(rel * D32(stellen - 1) + 0,5)). }
+        wenn stelle >= G32(stellen) { stelle = G32(stellen) - 1. }
+    }
+    erg | DiagrammErgebnis = DiagrammSchweben(ui; &d; stelle; stellen).
+
+    ## der Faden gleitet von Stelle zu Stelle; beim Hereinkommen steht er gleich richtig
+    faden | D32 = 0,5.
+    wenn art == /Linien ∧ stellen > 1 ∧ d/gezeigt >= 0
+    {
+        ziel | D32 = D32(d/gezeigt) : D32(stellen - 1).
+        ü | *Übergang = Zustand(ui; Übergang; ui/KennungAus(id; »faden«)).
+        wenn d/schweb < 0,05 { *ü = Übergang/Neu(ziel). }
+        ü/Ziel(ziel; DAUER_HOVER; ui/palette/reduzierte_bewegung).
+        wenn ü/Schritt(ui/delta) { ui/Animiert(). }
+        faden = ü/wert.
+    }
+
+    ## was die Ränder der Zeichenfläche in den Einheiten der Anmerkungen bedeuten
+    x0 | D64 = 0,0.
+    x1 | D64 = Größte64(D64(stellen) - 1,0; 0,0).
+    wenn stil/x_bis > stil/x_von { x0 = stil/x_von. x1 = stil/x_bis. }
+    wenn art == /Balken
+    {
+        halb | D64 = 0,5.
+        wenn stellen > 1 { halb = (x1 - x0) : D64(stellen - 1) * 0,5. }
+        x0 = x0 - halb.
+        x1 = x1 + halb.
+    }
+
+    m | *XyMaler = Bilddaten(ui; XyMaler; {
+        /ui = ui; /art = art; /reihen = reihen; /farben = farben; /texte = texte;
+        /anmerkungen = KopiereAnmerkungen(ui; stil/anmerkungen); /form = form; /skala = skala; /stellen = stellen;
+        /rand_l = rand_l; /rand_u = rand_u; /x0 = x0; /x1 = x1; /auftritt = d/auftritt; /schweb = d/schweb;
+        /faden = faden; /gezeigt = d/gezeigt; /fläche = stil/fläche; /gestapelt = stil/gestapelt;
+        /geglättet = stil/geglättet; /raster = ¬stil/ohne_raster
+    }).
+    maler | *dyn Maler = m.
+    breite | Maß = stil/breite.
+    wenn MaßArt(breite) == 0 { breite = /Füllen. }
+    höhe | D32 = stil/höhe.
+    wenn höhe <= 0,0 { höhe = 220,0. }
+    mit ui/Spalte({ /breite = breite; /abstand = 12,0 })
+    {
+        wenn nr > 1 ∧ ¬stil/ohne_legende { DiagrammLegende(ui; namen; farben). }
+        ui/Blatt({ /kennung = id; /interaktiv = wahr; /breite = /Füllen; /höhe = /Punkt(höhe); /maler = /Etwas(maler) }).
+    }
+
+    wenn stelle >= 0
+    {
+        titel | Text = »«.
+        wenn N64(stelle) < texte/länge { titel = texte[N64(stelle)]. }
+        sonst { titel = TextFormat(ui; »Nr. {}«; stelle + 1). }
+        zeilen | []HinweisZeile = BildFeld(ui; HinweisZeile; nr).
+        n | N64 = 0.
+        für k | 0..nr
+        {
+            v | D32 = ReihenWert(&reihen[k]; N64(stelle)).
+            wenn v == LÜCKE { weiter. }
+            zeilen[n] = { /name = namen[k]; /wert = WertText(ui; D64(v); form); /farbe = farben[k] }.
+            n += 1.
+        }
+        DiagrammHinweis(ui; titel; zeilen[0..n]; ui/MausX(); ui/MausY()).
+    }
+    ergo erg.
+}
+
+## ---------------------------------------------------------------------------
+## 7. Ringdiagramm
+## ---------------------------------------------------------------------------
+
+##* Ein benannter Wert: Segment, Kachel oder Trichterstufe
+Diagrammposten || schablone
+{
+    name | Text.
+    ##* Negative Werte zählen als 0
+    wert | D32.
+    farbe | Farbton.
+}
+
+##* Die Posten samt Namen, ohne negative Werte und Lücken
+KopierePosten || (ui | *Wieland; posten | []Diagrammposten) -> []Diagrammposten
+{
+    erg | []Diagrammposten = KopiereFeld(ui; posten).
+    für i | 0..erg/länge
+    {
+        erg[i]/name = ui/KopiereText(posten[i]/name).
+        wenn ¬IstWert(erg[i]/wert) ∨ erg[i]/wert < 0,0 { erg[i]/wert = 0,0. }
+    }
+    ergo erg.
+}
+
+##* Beschreibung eines Ringdiagramms
+RingStil || schablone
+{
+    ##* Durchmesser in Punkten (0: 180)
+    größe | D32.
+    form | Zahlform.
+    ##* Unter der Summe in der Mitte (leer: »Gesamt«)
+    mitte | Text.
+    ohne_legende | Bool.
+}
+
+RingMaler || schablone
+{
+    ui | *Wieland.
+    posten | []Diagrammposten.
+    farben | []Farbe.
+    summe | D64.
+    form | Zahlform.
+    mitte | Text.
+    auftritt, schweb | D32.
+    gezeigt | G32.
+}
+
+impl Maler für RingMaler
+{
+    Male || (*ego; z | *Zeichner; r | Rechteck)
+    {
+        ui | *Wieland = ego/ui.
+        g | D32 = Kleinste(r/breite; r/höhe).
+        mx | D32 = r/x + r/breite * 0,5.
+        my | D32 = r/y + r/höhe * 0,5.
+        dicke | D32 = Größte(6,0; g * 0,085).
+        radius | D32 = g * 0,5 - dicke * 0,5 - 4,0.
+        wenn radius < 4,0 { ergo. }
+        kreis | D32 = D32(TAU).
+        start | D32 = 0,0 - kreis * 0,25.
+        weit | D32 = kreis * ego/auftritt.
+        ## die Bahn ist nur zu sehen, wo noch nichts ist: Die Lücken zwischen den Segmenten sind der Grund selbst
+        wenn ego/summe <= 0,0 { weit = 0,0. }
+        wenn weit < kreis - 0,001 { z/Bogen(mx; my; radius; dicke; start + weit; kreis - weit; LeerFarbe(ui); unwahr). }
+        spalt | D32 = 4,0 : radius.
+        für k | 0..ego/posten/länge
+        {
+            wenn ego/summe <= 0,0 ∨ ego/posten[k]/wert <= 0,0 { weiter. }
+            bogen | D32 = D32(D64(ego/posten[k]/wert) : ego/summe) * weit.
+            farbe | Farbe = ego/farben[k].
+            th | D32 = dicke.
+            wenn ego/gezeigt >= 0
+            {
+                wenn N64(ego/gezeigt) == k { th += 3,0 * ego/schweb. }
+                sonst { farbe = MitAlpha(farbe; 1,0 - 0,55 * ego/schweb). }
+            }
+            wenn bogen > kreis - 0,001 { z/Bogen(mx; my; radius; th; start; bogen; farbe; unwahr). }
+            sonst
+            {
+                ## auch das kleinste Segment behält einen Strich
+                l | D32 = Größte(bogen - spalt; Kleinste(bogen; spalt) * 0,4).
+                z/Bogen(mx; my; radius; th; start + (bogen - l) * 0,5; l; farbe; unwahr).
+            }
+            start += bogen.
+        }
+        ## in der Mitte die Summe oder das Segment unter dem Zeiger
+        zahl | D64 = ego/summe.
+        unten | Text = ego/mitte.
+        wenn ego/gezeigt >= 0 ∧ ego/schweb > 0,5
+        {
+            zahl = D64(ego/posten[N64(ego/gezeigt)]/wert).
+            unten = ego/posten[N64(ego/gezeigt)]/name.
+        }
+        vs | D32 = Größte(14,0; g * 0,15).
+        SchreibeAn(ui; z; WertText(ui; zahl; ego/form); mx; my - g * 0,035; /Mitte; /Anzeige; vs; ui/Farbe(/Vordergrund)).
+        SchreibeAn(ui; z; unten; mx; my + vs * 0,5 + 8,0; /Mitte; /Fließtext; ui/Maße()/text_sm; ui/Farbe(/TextSekundär)).
+    }
+}
+
+##* Der Balken unter einem Namen der Legende: der Anteil gegen den größten
+AnteilMaler || schablone
+{
+    anteil | D32.
+    bahn, farbe | Farbe.
+}
+
+impl Maler für AnteilMaler
+{
+    Male || (*ego; z | *Zeichner; r | Rechteck)
+    {
+        z/RundRechteck(r; r/höhe * 0,5; ego/bahn).
+        b | D32 = r/breite * Begrenze01(ego/anteil).
+        wenn b > 0,5 { z/RundRechteck({ /x = r/x; /y = r/y; /breite = Größte(b; r/höhe); /höhe = r/höhe }; r/höhe * 0,5; ego/farbe). }
+    }
+}
+
+## ---------------------------------------------------------------------------
+## 8. Funkenlinie
+## ---------------------------------------------------------------------------
+
+##* Beschreibung einer Funkenlinie
+FunkenStil || schablone
+{
+    ##* Standard: 120 Punkte
+    breite | Maß.
+    ##* In Punkten (0: 32)
+    höhe | D32.
+    farbe | Farbton.
+}
+
+FunkenMaler || schablone
+{
+    werte | []D32.
+    farbe | Farbe.
+}
+
+impl Maler für FunkenMaler
+{
+    Male || (*ego; z | *Zeichner; r | Rechteck)
+    {
+        n | N64 = ego/werte/länge.
+        lo | D32 = 0,0.
+        hi | D32 = 0,0.
+        anzahl | N64 = 0.
+        für i | 0..n
+        {
+            v | D32 = ego/werte[i].
+            wenn ¬IstWert(v) { weiter. }
+            wenn anzahl == 0 ∨ v < lo { lo = v. }
+            wenn anzahl == 0 ∨ v > hi { hi = v. }
+            anzahl += 1.
+        }
+        wenn n < 2 ∨ anzahl == 0 { ergo. }
+        px | D32 = 0,0.
+        py | D32 = 0,0.
+        hat | Bool = unwahr.
+        für i | 0..n
+        {
+            v | D32 = ego/werte[i].
+            wenn ¬IstWert(v) { hat = unwahr. weiter. }
+            ## lauter gleiche Werte: eine Linie in der Mitte
+            lage | D32 = 0,5.
+            wenn hi > lo { lage = D32((D64(v) - D64(lo)) : (D64(hi) - D64(lo))). }
+            x | D32 = r/x + 3,0 + (r/breite - 6,0) * D32(i) : D32(n - 1).
+            y | D32 = r/y + 3,0 + (r/höhe - 6,0) * (1,0 - lage).
+            wenn hat { z/Linie(px; py; x; y; 1,75; ego/farbe). }
+            wenn i == n - 1 { z/Kreis(x; y; 3,0; ego/farbe). }
+            px = x.
+            py = y.
+            hat = wahr.
+        }
+    }
+}
+
+## ---------------------------------------------------------------------------
+## 9. Messanzeige
+## ---------------------------------------------------------------------------
+
+Messart || variante(N8)
+{
+    ##* Segmente, wenn es `bereiche` gibt, sonst der Bogen
+    Auto.
+    ##* Bahn und Wertbogen mit runden Enden, Anfang und Ende beschriftet
+    Bogen.
+    ##* Kurze Striche, bis zum Wert in der Farbe ihres Bereichs
+    Segmente.
+    ##* Ein schlanker voller Ring ab oben
+    Ring.
+}
+
+##* Ein Abschnitt der Messanzeige: vom vorigen (oder vom Anfang) bis `bis`
+Messbereich || schablone
+{
+    bis | D32.
+    farbe | Farbton.
+    ##* Steht als Plakette unter dem Wert, solange er in diesem Abschnitt ist (Art `/Segmente`)
+    name | Text.
+}
+
+##* Beschreibung einer Messanzeige
+MessStil || schablone
+{
+    art | Messart.
+    ##* Breite in Punkten (0: 200); die Höhe folgt daraus
+    größe | D32.
+    ##* Bogen in Grad (0: 270; 90 bis 300); der Ring ist immer ganz
+    winkel | D32.
+    form | Zahlform.
+    ##* Kleiner und gedämpft hinter dem Wert
+    einheit | Text.
+    ##* Eine gedämpfte Zeile unter der Anzeige, etwa »190 von 500 GB«
+    zusatz | Text.
+    bereiche | []Messbereich.
+    ##* Eine Marke auf dem Bogen (Art `/Bogen`)
+    ziel | Option[D32].
+    ohne_enden | Bool.
+    ##* `/Standard`: die Farbe des Bereichs, sonst der Akzent
+    farbe | Farbton.
+}
+
+MessMaler || schablone
+{
+    ui | *Wieland.
+    art | Messart.
+    ##* Wie weit der Wert auf dem Bogen ist (0 bis 1)
+    anteil | D32.
+    klein, groß | D32.
+    start, weite, radius | D32.
+    form | Zahlform.
+    wert, einheit, beschriftung, zusatz, plakette | Text.
+    bereiche | []Messbereich.
+    ziel | Option[D32].
+    enden | Bool.
+    farbe | Farbe.
+}
+
+impl MessMaler
+{
+    ## Die Farbe des Bereichs, in dem der Anteil `f` liegt
+    BereichFarbe || (*ego; f | D32) -> Farbe
+    {
+        für k | 0..ego/bereiche/länge
+        {
+            b | Messbereich = ego/bereiche[k].
+            wenn f <= (b/bis - ego/klein) : (ego/groß - ego/klein) + 0,0001 { ergo TonFarbe(ego/ui; b/farbe; k). }
+        }
+        ergo ego/farbe.
+    }
+
+    MaleSegmente || (*ego; z | *Zeichner; mx | D32; my | D32)
+    {
+        r | D32 = ego/radius - 9,0.
+        halb | D32 = Größte(4,0; ego/radius * 0,075).
+        breite | D32 = Größte(2,5; ego/radius * 0,044).
+        n | N64 = N64(Klemme(Runde(r * ego/weite : 12,0); 12,0; 60,0)).
+        bahn | Farbe = LeerFarbe(ego/ui).
+        für i | 0..n
+        {
+            f | D32 = (D32(i) + 0,5) : D32(n).
+            w | D32 = ego/start + ego/weite * f.
+            farbe | Farbe = bahn.
+            wenn f <= ego/anteil { farbe = ego/BereichFarbe(f). }
+            z/Linie(mx + Kos(w) * (r - halb); my + Sin(w) * (r - halb);
+                    mx + Kos(w) * (r + halb); my + Sin(w) * (r + halb); breite; farbe).
+        }
+    }
+
+    MaleBogen || (*ego; z | *Zeichner; mx | D32; my | D32)
+    {
+        ui | *Wieland = ego/ui.
+        r | D32 = ego/radius - 14,0.
+        dicke | D32 = Größte(5,0; ego/radius * 0,085).
+        z/Bogen(mx; my; r; dicke; ego/start; ego/weite; LeerFarbe(ui)).
+        wenn ego/anteil > 0,001 { z/Bogen(mx; my; r; dicke; ego/start; ego/weite * ego/anteil; ego/farbe). }
+        fs | D32 = ui/Maße()/text_xs.
+        wenn ego/enden
+        {
+            y | D32 = my + Sin(ego/start) * r + dicke * 0,5 + 12,0.
+            gedämpft | Farbe = ui/Farbe(/TextGedämpft).
+            SchreibeAn(ui; z; WertText(ui; D64(ego/klein); ego/form); mx + Kos(ego/start) * r; y; /Mitte; /Fließtext; fs; gedämpft).
+            SchreibeAn(ui; z; WertText(ui; D64(ego/groß); ego/form); mx - Kos(ego/start) * r; y; /Mitte; /Fließtext; fs; gedämpft).
+        }
+        weiche ego/ziel
+        {
+            /Etwas(ziel) =>
+            {
+                w | D32 = ego/start + ego/weite * Begrenze01((ziel - ego/klein) : (ego/groß - ego/klein)).
+                kx | D32 = Kos(w).
+                ky | D32 = Sin(w).
+                innen | D32 = r - dicke * 0,5 - 4,0.
+                außen | D32 = r + dicke * 0,5 + 4,0.
+                warnung | Farbe = ui/Farbe(/Warnung).
+                z/Linie(mx + kx * innen; my + ky * innen; mx + kx * außen; my + ky * außen; 5,0; ui/Farbe(/Fläche)).
+                z/Linie(mx + kx * innen; my + ky * innen; mx + kx * außen; my + ky * außen; 2,5; warnung).
+                ## der Zielwert außen neben der Marke, seitlich um seine halbe Breite weiter weg
+                text | Text = WertText(ui; D64(ziel); ego/form).
+                seite | D32 = außen + 5,0 + TextBreite(ui; text; /Mittel; fs) * 0,5.
+                SchreibeAn(ui; z; text; mx + kx * seite; my + ky * (außen + 10,0); /Mitte; /Mittel; fs; Lesbar(warnung; ui/Farbe(/Fläche); 4,5)).
+            }
+            /Nichts => {}
+        }
+    }
+
+    ## Der Wert mit Einheit, darunter die Beschriftung und die Plakette des Bereichs
+    MaleWert || (*ego; z | *Zeichner; mx | D32; my | D32; größe | D32)
+    {
+        ui | *Wieland = ego/ui.
+        t | *Farbtafel = ui/Maße().
+        eg | D32 = Größte(t/text_sm; größe * 0,4).
+        wb | D32 = TextBreite(ui; ego/wert; /Anzeige; größe).
+        eb | D32 = 0,0.
+        wenn ego/einheit/länge > 0 { eb = TextBreite(ui; ego/einheit; /Fließtext; eg) + 3,0. }
+        links | D32 = mx - (wb + eb) * 0,5.
+        SchreibeAn(ui; z; ego/wert; links; my; /Anfang; /Anzeige; größe; ui/Farbe(/Vordergrund)).
+        ## die Einheit steht auf der Grundlinie des Werts
+        SchreibeAn(ui; z; ego/einheit; links + wb + 3,0; my + (größe - eg) * 0,36; /Anfang; /Fließtext; eg; ui/Farbe(/TextGedämpft)).
+        y | D32 = my + größe * 0,6 + 8,0.
+        wenn ego/beschriftung/länge > 0
+        {
+            SchreibeAn(ui; z; ego/beschriftung; mx; y; /Mitte; /Fließtext; t/text_sm; ui/Farbe(/TextSekundär)).
+            y += 20,0.
+        }
+        wenn ego/plakette/länge > 0
+        {
+            b | D32 = TextBreite(ui; ego/plakette; /Mittel; t/text_xs) + 16,0.
+            z/RundRechteck({ /x = mx - b * 0,5; /y = y - 10,0; /breite = b; /höhe = 20,0 }; 6,0; MitAlpha(ego/farbe; 0,14)).
+            SchreibeAn(ui; z; ego/plakette; mx; y; /Mitte; /Mittel; t/text_xs; Lesbar(ego/farbe; ui/Farbe(/Fläche); 4,5)).
+        }
+    }
+}
+
+impl Maler für MessMaler
+{
+    Male || (*ego; z | *Zeichner; r | Rechteck)
+    {
+        ui | *Wieland = ego/ui.
+        mx | D32 = r/x + r/breite * 0,5.
+        my | D32 = r/y + 4,0 + ego/radius.
+        wenn ego/art == /Ring
+        {
+            dicke | D32 = Größte(4,0; ego/radius * 0,1).
+            bahn | D32 = ego/radius - dicke * 0,5.
+            z/Bogen(mx; my; bahn; dicke; 0,0; D32(TAU); LeerFarbe(ui); unwahr).
+            wenn ego/anteil > 0,001 { z/Bogen(mx; my; bahn; dicke; 0,0 - D32(TAU) * 0,25; D32(TAU) * ego/anteil; ego/farbe). }
+            hoch | D32 = 0,0.
+            wenn ego/beschriftung/länge > 0 { hoch = 8,0. }
+            ego/MaleWert(z; mx; my - hoch; Größte(18,0; ego/radius * 0,4)).
+        }
+        sonst
+        {
+            wenn ego/art == /Segmente { ego/MaleSegmente(z; mx; my). } sonst { ego/MaleBogen(z; mx; my). }
+            ego/MaleWert(z; mx; my - 4,0; Größte(18,0; ego/radius * 0,4)).
+        }
+        SchreibeAn(ui; z; ego/zusatz; mx; r/Unten() - 10,0; /Mitte; /Fließtext; ui/Maße()/text_sm; ui/Farbe(/TextGedämpft)).
+    }
+}
+
+impl Wieland
+{
+    ##* Linien über gemeinsame Stellen der x-Achse, wahlweise gefüllt, gestapelt oder geglättet. Der Zeiger zieht einen
+    ##* Faden mit dem Hinweis aller Werte der Stelle. Meldet die Stelle unter dem Zeiger und eine angeklickte.
+    Liniendiagramm || (*ego; beschriftung | Text; reihen | []Diagrammreihe; stil | DiagrammStil = {}) -> DiagrammErgebnis
+    {
+        ergo XyDiagramm(ego; beschriftung; reihen; &stil; /Linien).
+    }
+
+    ##* Balken je Stelle, mehrere Reihen nebeneinander oder gestapelt (Plus nach oben, Minus nach unten)
+    Balkendiagramm || (*ego; beschriftung | Text; reihen | []Diagrammreihe; stil | DiagrammStil = {}) -> DiagrammErgebnis
+    {
+        ergo XyDiagramm(ego; beschriftung; reihen; &stil; /Balken).
+    }
+
+    ##* Ein Ring aus Anteilen mit der Summe in der Mitte und einer Legende daneben (in schmalen Behältern darunter). Der
+    ##* Zeiger hebt ein Segment hervor und zeigt dessen Wert in der Mitte.
+    Ringdiagramm || (*ego; beschriftung | Text; posten_ein | []Diagrammposten; stil | RingStil = {}) -> DiagrammErgebnis
+    {
+        id | Kennung = ego/Kennung(beschriftung).
+        d | DiagrammRahmen = DiagrammBeginne(ego; id).
+        t | *Farbtafel = ego/Maße().
+        posten | []Diagrammposten = KopierePosten(ego; posten_ein).
+        n | N64 = posten/länge.
+        farben | []Farbe = BildFeld(ego; Farbe; n).
+        summe | D64 = 0,0.
+        größter | D32 = 0,0.
+        für k | 0..n
+        {
+            farben[k] = TonFarbe(ego; posten[k]/farbe; k).
+            summe += D64(posten[k]/wert).
+            größter = Größte(größter; posten[k]/wert).
+        }
+
+        ## das Segment unter dem Zeiger: im Ring, dann nach dem Winkel
+        stelle | G32 = -1.
+        wenn d/i/schwebt ∧ d/vor/breite > 0,0 ∧ summe > 0,0
+        {
+            dx | D32 = ego/MausX() - d/vor/x - d/vor/breite * 0,5.
+            dy | D32 = ego/MausY() - d/vor/y - d/vor/höhe * 0,5.
+            abstand | D32 = Wurzel(dx * dx + dy * dy).
+            g | D32 = Kleinste(d/vor/breite; d/vor/höhe).
+            wenn abstand > g * 0,3 ∧ abstand < g * 0,5
+            {
+                w | D32 = Atan2(dy; dx) + D32(TAU) * 0,25.
+                wenn w < 0,0 { w += D32(TAU). }
+                bis | D64 = 0,0.
+                für k | 0..n
+                {
+                    bis += D64(posten[k]/wert) : summe * TAU.
+                    wenn posten[k]/wert > 0,0 ∧ D64(w) <= bis { stelle = G32(k). raus. }
+                }
+            }
+        }
+        erg | DiagrammErgebnis = DiagrammSchweben(ego; &d; stelle; n).
+        wenn stelle >= 0 { ego/SetzeZeiger(/Hand). }
+
+        größe | D32 = stil/größe.
+        wenn größe <= 0,0 { größe = 180,0. }
+        mitte | Text = »Gesamt«.
+        wenn stil/mitte/länge > 0 { mitte = ego/KopiereText(stil/mitte). }
+        m | *RingMaler = Bilddaten(ego; RingMaler; {
+            /ui = ego; /posten = posten; /farben = farben; /summe = summe; /form = KopiereForm(ego; stil/form); /mitte = mitte;
+            /auftritt = d/auftritt; /schweb = d/schweb; /gezeigt = d/gezeigt
+        }).
+        maler | *dyn Maler = m.
+        mit ego/Zeile({ /umbruch = wahr; /abstand = 24,0 })
+        {
+            ego/Blatt({ /kennung = id; /interaktiv = wahr; /breite = /Punkt(größe); /höhe = /Punkt(größe); /maler = /Etwas(maler) }).
+            wenn ¬stil/ohne_legende ∧ n > 0
+            {
+                mit ego/Spalte({ /abstand = 12,0; /min_breite = 140,0 })
+                {
+                    für k | 0..n
+                    {
+                        a | D32 = 1,0.
+                        wenn d/gezeigt >= 0 ∧ N64(d/gezeigt) != k { a = 1,0 - 0,45 * d/schweb. }
+                        anteil | D32 = 0,0.
+                        wenn größter > 0,0 { anteil = posten[k]/wert : größter * d/auftritt. }
+                        am | *AnteilMaler = Bilddaten(ego; AnteilMaler; { /anteil = anteil; /bahn = LeerFarbe(ego); /farbe = MitAlpha(farben[k]; a) }).
+                        balken | *dyn Maler = am.
+                        mit ego/Spalte({ /breite = /Füllen; /abstand = 6,0 })
+                        {
+                            mit ego/Zeile({ /breite = /Füllen; /abstand = 16,0; /haupt = /Verteilen })
+                            {
+                                ego/Textblatt(posten[k]/name; { /größe = t/text_sm }; MitAlpha(ego/Farbe(/TextSekundär); a)).
+                                ego/Textblatt(AnteilText(ego; D64(posten[k]/wert); summe); { /rolle = /Mittel; /größe = t/text_sm };
+                                              MitAlpha(ego/Farbe(/Vordergrund); a)).
+                            }
+                            ego/Blatt({ /breite = /Füllen; /höhe = /Punkt(4,0); /maler = /Etwas(balken) }).
+                        }
+                    }
+                }
+            }
+        }
+        ergo erg.
+    }
+
+    ##* Eine kleine Linie ohne Achsen für Tabellen, Karten und Fließtext; der Punkt am Ende ist der letzte Wert
+    Funkenlinie || (*ego; werte | []D32; stil | FunkenStil = {})
+    {
+        m | *FunkenMaler = Bilddaten(ego; FunkenMaler; { /werte = KopiereFeld(ego; werte); /farbe = TonFarbe(ego; stil/farbe; 0) }).
+        maler | *dyn Maler = m.
+        breite | Maß = stil/breite.
+        wenn MaßArt(breite) == 0 { breite = /Punkt(120,0). }
+        höhe | D32 = stil/höhe.
+        wenn höhe <= 0,0 { höhe = 32,0. }
+        ego/Blatt({ /breite = breite; /höhe = /Punkt(höhe); /maler = /Etwas(maler) }).
+    }
+
+    ##* Ein Wert zwischen `klein` und `groß` als große Zahl auf einem Bogen, Segmentring oder Ring; die Beschriftung steht
+    ##* darunter. Ändert sich der Wert, läuft die Anzeige sanft nach.
+    Messanzeige || (*ego; beschriftung | Text; wert | D32; klein | D32; groß | D32; stil | MessStil = {})
+    {
+        id | Kennung = ego/Kennung(beschriftung).
+        ende | D32 = groß.
+        wenn ¬(ende > klein) { ende = klein + 1,0. }
+        anteil | D32 = 0,0.
+        wenn IstWert(wert) { anteil = Begrenze01((wert - klein) : (ende - klein)). }
+        ## der erste Auftritt läuft von null los
+        ü; neu |= ZustandNeu(ego; Übergang; ego/KennungAus(id; »wert«)).
+        wenn neu { *ü = Übergang/Neu(0,0). }
+        ü/Ziel(anteil; 0,55; ego/palette/reduzierte_bewegung).
+        wenn ü/Schritt(ego/delta) { ego/Animiert(). }
+
+        größe | D32 = stil/größe.
+        wenn größe <= 0,0 { größe = 200,0. }
+        grad | D32 = 270,0.
+        wenn stil/winkel > 0,0 { grad = Klemme(stil/winkel; 90,0; 300,0). }
+        weite | D32 = grad : 360,0 * D32(TAU).
+        start | D32 = D32(TAU) * 0,25 + (D32(TAU) - weite) * 0,5.
+        radius | D32 = größe * 0,5 - 4,0.
+        art | Messart = stil/art.
+        wenn art == /Auto
+        {
+            art = /Bogen.
+            wenn stil/bereiche/länge > 0 { art = /Segmente. }
+        }
+        bereiche | []Messbereich = KopiereFeld(ego; stil/bereiche).
+        farbe | Farbe = ego/Farbe(/Akzent).
+        wenn art == /Ring { farbe = ego/Farbe(/Reihe1). }
+        plakette | Text = »«.
+        für k | 0..bereiche/länge
+        {
+            wenn wert <= bereiche[k]/bis ∨ k == bereiche/länge - 1
+            {
+                farbe = TonFarbe(ego; bereiche[k]/farbe; k).
+                wenn art == /Segmente { plakette = ego/KopiereText(bereiche[k]/name). }
+                raus.
+            }
+        }
+        wenn stil/farbe != /Standard { farbe = TonFarbe(ego; stil/farbe; 0). }
+        form | Zahlform = KopiereForm(ego; stil/form).
+        anzeige | Text = »–«.
+        wenn IstWert(wert) { anzeige = WertText(ego; D64(wert); form). }
+        teile | Beschriftung = Beschriftung/Von(beschriftung).
+        name | Text = ego/KopiereText(teile/anzeige).
+        enden | Bool = art == /Bogen ∧ ¬stil/ohne_enden.
+
+        ## hoch genug für die unteren Enden des Bogens und für alles unter dem Wert
+        höhe | D32 = radius * 2,0 + 8,0.
+        wenn art != /Ring
+        {
+            bogen | D32 = radius * Sin(start) + 6,0.
+            wenn enden { bogen += 18,0. }
+            text | D32 = Größte(18,0; radius * 0,4) * 0,6 + 4,0.
+            wenn name/länge > 0 { text += 14,0. }
+            wenn plakette/länge > 0 { text += 24,0. }
+            höhe = 4,0 + radius + Größte(bogen; text).
+        }
+        wenn stil/zusatz/länge > 0 { höhe += 24,0. }
+
+        m | *MessMaler = Bilddaten(ego; MessMaler; {
+            /ui = ego; /art = art; /anteil = ü/wert; /klein = klein; /groß = ende; /start = start; /weite = weite; /radius = radius;
+            /form = form; /wert = anzeige; /einheit = ego/KopiereText(stil/einheit); /beschriftung = name;
+            /zusatz = ego/KopiereText(stil/zusatz); /plakette = plakette; /bereiche = bereiche; /ziel = stil/ziel;
+            /enden = enden; /farbe = farbe
+        }).
+        maler | *dyn Maler = m.
+        ego/Blatt({ /breite = /Punkt(größe); /höhe = /Punkt(Decke(höhe)); /selbst_quer = /Anfang; /maler = /Etwas(maler) }).
+    }
+}

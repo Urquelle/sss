@@ -445,6 +445,60 @@ hex_erg | HexErgebnis = ui/HexAnsicht(»hex«; bytes; /Etwas(&sel); { /bearbeitb
 
 The runnable example `d/beispiel_wieland_code.sss` demonstrates all eight components across five tabs, and `d/beispiel_wieland_galerie.sss` includes them on its »Code« tab.
 
+## Charts and instruments
+
+Stage 7 adds charts (`diagramme.sss`, `schaubilder.sss`) and instruments (`instrumente.sss`).
+
+```sss fragment
+revenue | [4]D32 = { 12; 18; LÜCKE; 24 }.
+series | [1]Diagrammreihe = { { /name = »Revenue«; /werte = revenue } }.
+months | [4]Text = { »Jan«; »Feb«; »Mar«; »Apr« }.
+goal | [1]Anmerkung = { { /art = /Schwelle; /y = 20; /text = »Goal« } }.
+hit | DiagrammErgebnis = ui/Liniendiagramm(»revenue«; series; {
+    /beschriftungen = months; /fläche = wahr; /geglättet = wahr; /anmerkungen = goal; /form = { /nach = » k€« }
+}).
+wenn hit/geklickt >= 0 { select(hit/geklickt). }
+
+ui/Messanzeige(»CPU load«; load; 0; 100; { /einheit = »%« }).
+ui/Kerzendiagramm(»price«; candles; { /form = { /nach = » €«; /nachkomma = 2 } }).
+```
+
+A chart copies what it draws into the frame arena, so series, labels and items can be local arrays. `LÜCKE` marks a
+missing value: lines break there, bars and points are left out. Every chart shows a tooltip at the pointer and returns
+the index under it and the one that was clicked (-1 for none).
+
+| Component | What it is | Notes |
+|---|---|---|
+| `Liniendiagramm` | Lines over shared positions | `fläche` fills, `gestapelt` stacks, `geglättet` curves without overshoot; a hairline glides to the hovered position |
+| `Balkendiagramm` | Grouped or stacked bars | Positive values stack up, negative ones down; `von`/`bis` fix the range |
+| `Ringdiagramm` | Donut with a legend | The middle shows the total, or the segment under the pointer |
+| `Funkenlinie` | Sparkline | No axes, a dot on the last value |
+| `Messanzeige` | Gauge | `/Bogen` (with a `ziel` marker), `/Segmente` (colored `Messbereich` stretches, the current one named) or `/Ring` |
+| `Wärmekarte` | Heatmap | `werte[row * columns + column]` in five steps; cells fit the width |
+| `Baumkarte` | Treemap | Squarified tiles; `/gewählt = /Etwas(&index)` keeps a selection |
+| `Netzdiagramm` | Radar chart | Series over at least three shared axes |
+| `Trichterdiagramm` | Funnel | Share of the first and of the previous stage |
+| `Sankeydiagramm` | Flows between nodes | Hovering a node or flow lights its whole path; `SankeyErgebnis` names nodes and flows |
+| `Streudiagramm` | Scatter and bubble chart | A `Streupunkt` with a `größe` becomes a bubble |
+| `Kerzendiagramm` | Candlesticks with volume | Wheel zooms at the pointer, drag or `Umschalt`+wheel pans, arrows, `Pos1`, `Ende`, `+`, `-`, `0`; follows new candles, merges them when zoomed out; `linien` draws overlays |
+| `Punktmatrixdiagramm` | Values as a grid of lit dots | Pointer or arrow keys read a value, a click or `Eingabe` reports the place in x units |
+| `Ereignisspur` | Moments on a time axis | Click adds, drag moves, double-click or `Entfernen` removes; edits your array in place and keeps it sorted. Lines up with a dot-matrix chart of the same width |
+| `Messwertanzeige` | One figure as an instrument shows it | Label, value and unit on one baseline, a muted line below |
+| `Punktmatrixanzeige` | Text in a 5×7 dot font | ASCII, umlauts, ß, €, ° and ·; `laufschrift` scrolls text wider than its box |
+
+`Anmerkung` draws a vertical line (`/Senkrechte`), a threshold (`/Schwelle`) or a dot (`/Punkt`) over line, bar and
+dot-matrix charts; labels that would overlap move aside. `Zahlform` sets how numbers are written (`vor`, `nach`,
+`nachkomma`, `ohne_punkte` for years); by default they are fitted to the value and shortened from ten thousand on
+(`12,3 Tsd.`, `4,5 Mio.`). The x axis of the two instruments is an `Achse`: numbers, hours as a time of day
+(`/Stunden`), or your own labels through `beschriften`.
+
+For a chart of your own, `Zeichner` has `FreiesViereck` (four free corners, a color each) and `Band` (a strip with smooth
+edges), and `SchöneSkala` finds round axis steps. A component that uses the wheel itself calls `ui/RadFangen(id)` while it
+is hovered, so the scroll area around it stays put.
+
+The runnable example `d/beispiel_wieland_diagramme.sss` shows all of them on four pages, and
+`d/beispiel_wieland_galerie.sss` includes them on its »Diagramme« tab.
+
 ## The app shell
 
 `WielandAnwendung` connects the core with a `Fenster` and a `Grafikeinheit` and runs the whole loop. On Windows it

@@ -1,8 +1,8 @@
-## Beispielprogramm: std/wieland — die Galerie der Ausbaustufen 2 bis 6
+## Beispielprogramm: std/wieland — die Galerie der Ausbaustufen 2 bis 7
 ## Aufruf: e/sss d/beispiel_wieland_galerie.sss
 ## Nativ:  e/sss --backend x64 -o e/beispiel_wieland_galerie.exe d/beispiel_wieland_galerie.sss
 ##
-## Acht Register zeigen alle Komponenten der Ausbaustufen 2 bis 6, jede mit dem Wert darunter, den sie gerade meldet:
+## Neun Register zeigen alle Komponenten der Ausbaustufen 2 bis 7, jede mit dem Wert darunter, den sie gerade meldet:
 ##   »Eingaben«  Textbereich, Zahlenfeld, Währungsfeld, Schlagwortfeld, Einmalcode
 ##   »Auswahl«   Kombifeld, Mehrfachauswahl, Datums-, Zeitraum-, Zeit-, Farb- und Emojiwähler
 ##   »Regler«    Drehregler, Fader, Bewertung, Kürzelrekorder, Ablagefläche (Dateien aufs Fenster ziehen)
@@ -13,6 +13,8 @@
 ##                    Pfadleiste und Dateidialog
 ##   »Planung«        Dockbereich, Kanban-Tafel, Wochen- und Monatskalender, Gantt, Kurven-Editor, Zeitleiste, Knoten-Editor
 ##   »Code«           Codeblock, Code-Editor, Diff-Ansicht, Markdown-Ansicht, JSON-Ansicht, Terminal, Log-Konsole, Hex-Ansicht
+##   »Diagramme«      Linien-, Balken- und Ringdiagramm, Funkenlinie, Messanzeige, Wärme- und Baumkarte, Netz, Trichter,
+##                    Sankey, Streu, Kerzen, Punktmatrix, Ereignisspur, Messwert- und Punktmatrixanzeige
 ## Über allem steht eine Menüleiste (F10 setzt die Tastatur darauf).
 ## Das Register »Einstellungen« wechselt zwischen Hell und Dunkel. Fenster gibt es unter Windows und unter Linux mit X11.
 
@@ -21,7 +23,8 @@
 ##* Alles, was die Galerie sich merkt; die Komponenten ändern es direkt
 Galerie || schablone
 {
-    ## Register: 0 Eingaben, 1 Auswahl, 2 Regler, 3 Navigation, 4 Einblendungen, 5 Daten, 6 Einstellungen
+    ## Register: 0 Eingaben, 1 Auswahl, 2 Regler, 3 Navigation, 4 Einblendungen, 5 Daten, 6 Planung, 7 Code, 8 Diagramme,
+    ## 9 Einstellungen
     seite | G32.
     modus | G32.
 
@@ -108,6 +111,15 @@ Galerie || schablone
     c_log | ProtokollPuffer.
     c_hex | [32]N8.
     c_hex_wahl | HexAuswahl.
+
+    ## Diagramme (Ausbaustufe 7)
+    ## der letzte Klick und wo er war
+    dg_meldung | Textwirt.
+    dg_kachel | G32.
+    dg_kerzen | [160]Kerze.
+    dg_zeiten | [8]D64.
+    dg_anzahl | N64.
+    dg_ereignis | G32.
 }
 
 ## So viele Personen hat das Datenraster der Galerie
@@ -205,12 +217,29 @@ impl Galerie
         g/c_log/Anhängen(/Info; »Galerie gestartet«; 0,5).
         g/c_log/Anhängen(/Warnung; »Beispiel-Warnung«; 1,2).
         für i | 0..32 { g/c_hex[N64(i)] = N8(65 + i). }
+        g/dg_meldung = Textwirt/Neu().
+        g/dg_kachel = -1.
+        g/dg_ereignis = -1.
+        g/dg_zeiten[0] = 8,0.
+        g/dg_zeiten[1] = 12,5.
+        g/dg_anzahl = 2.
+        kurs | D32 = 100,0.
+        für i | 0..160
+        {
+            anfang | D32 = kurs.
+            kurs += D32((i * 7919 + 13) % 41) * 0,1 - 1,95.
+            g/dg_kerzen[i] = {
+                /anfang = anfang; /ende = kurs; /hoch = Größte(anfang; kurs) + 0,9; /tief = Kleinste(anfang; kurs) - 0,7;
+                /menge = D32((i * 31) % 17) * 100,0 + 400,0
+            }.
+        }
         ergo g.
     }
 
     Freigeben || (*ego)
     {
         ego/notiz/Freigeben().
+        ego/dg_meldung/Freigeben().
         SchlagwörterFreigeben(&ego/schlagwörter).
         ego/code/Freigeben().
         ego/stadt/Freigeben().
@@ -810,9 +839,115 @@ CodeSeite || (ui | *Wieland; g | *Galerie)
     }
 }
 
+##* Merkt den letzten Klick auf ein Diagramm für die Zeile oben auf der Seite
+DiagrammKlick || (g | *Galerie; name | Text; stelle | G32)
+{
+    wenn stelle < 0 { ergo. }
+    g/dg_meldung/Leeren().
+    f |= g/dg_meldung/FormatiereIn(»{}: Stelle {}«; name; stelle).
+    wenn f/IstNio() { g/dg_meldung/Leeren(). }
+}
+
+DiagrammeSeite || (ui | *Wieland; g | *Galerie)
+{
+    a | [6]D32 = { 12; 18; 9; 24; 31; 28 }.
+    b | [6]D32 = { 8; 11; 14; LÜCKE; 19; 22 }.
+    reihen | [2]Diagrammreihe = { { /name = »Umsatz«; /werte = a }; { /name = »Kosten«; /werte = b } }.
+    monate | [6]Text = { »Jan«; »Feb«; »Mär«; »Apr«; »Mai«; »Jun« }.
+    posten | [4]Diagrammposten = { { /name = »Suche«; /wert = 640 }; { /name = »Direkt«; /wert = 410 }; { /name = »Werbung«; /wert = 190 }; { /name = »Rest«; /wert = 60 } }.
+    mit ui/Spalte({ /breite = /Füllen; /abstand = 14,0 })
+    {
+        meldung | Text = »noch nichts angeklickt«.
+        wenn g/dg_meldung/länge > 0 { meldung = g/dg_meldung/AlsText(). }
+        ui/Nebentext(TextFormat(ui; »Letzter Klick: {}«; meldung)).
+
+        ui/Überschrift(»Linien, Balken, Ring & Messanzeige«; 3).
+        ziel | [1]Anmerkung = { { /art = /Schwelle; /y = 25; /text = »Ziel«; /farbe = /Warnung } }.
+        mit ui/Zeile({ /breite = /Füllen; /abstand = 24,0; /quer = /Anfang })
+        {
+            l | DiagrammErgebnis = ui/Liniendiagramm(»galerie_linien«; reihen; { /beschriftungen = monate; /fläche = wahr; /geglättet = wahr; /anmerkungen = ziel }).
+            DiagrammKlick(g; »Liniendiagramm«; l/geklickt).
+            k | DiagrammErgebnis = ui/Balkendiagramm(»galerie_balken«; reihen; { /beschriftungen = monate; /gestapelt = wahr }).
+            DiagrammKlick(g; »Balkendiagramm«; k/geklickt).
+        }
+        mit ui/Zeile({ /breite = /Füllen; /abstand = 40,0; /umbruch = wahr })
+        {
+            r | DiagrammErgebnis = ui/Ringdiagramm(»galerie_ring«; posten).
+            DiagrammKlick(g; »Ringdiagramm«; r/geklickt).
+            bereiche | [2]Messbereich = { { /bis = 70; /farbe = /Erfolg }; { /bis = 100; /farbe = /Gefahr; /name = »Hoch« } }.
+            ui/Messanzeige(»Pegel (Register Regler)«; g/pegel * 100,0; 0; 100; { /bereiche = bereiche; /einheit = »%«; /form = { /nachkomma = 0 } }).
+            ui/Messanzeige(»Lautstärke«; g/lautstärke; 0; 100; { /ziel = /Etwas(80); /form = { /nachkomma = 0 } }).
+            mit ui/Spalte({ /abstand = 12,0 })
+            {
+                ui/Messwertanzeige(»UMSATZ JUNI«; »28«; { /einheit = »T€«; /zusatz = »-9,7 % zum Mai« }).
+                ui/Funkenlinie(a; { /breite = /Punkt(160,0) }).
+                ui/Punktmatrixanzeige(»Fünf nach 12 °«; { /farbe = /Reihe3; /abstand = 3 }).
+            }
+        }
+
+        ui/Überschrift(»Wärmekarte, Baumkarte, Netz & Trichter«; 3).
+        mit ui/Zeile({ /breite = /Füllen; /abstand = 24,0; /quer = /Anfang })
+        {
+            werte | [60]D32 = {}.
+            für i | 0..60 { werte[i] = D32((i * 37 + i * i * 11) % 60). }
+            tage | [5]Text = { »Mo«; »Di«; »Mi«; »Do«; »Fr« }.
+            w | DiagrammErgebnis = ui/Wärmekarte(»galerie_wärme«; werte; 12; { /zeilen = tage; /farbe = /Reihe1 }).
+            DiagrammKlick(g; »Wärmekarte«; w/geklickt).
+            k | DiagrammErgebnis = ui/Baumkarte(»galerie_kacheln«; posten; { /höhe = 220; /gewählt = /Etwas(&g/dg_kachel) }).
+            DiagrammKlick(g; »Baumkarte«; k/geklickt).
+        }
+        mit ui/Zeile({ /breite = /Füllen; /abstand = 24,0; /quer = /Anfang })
+        {
+            n | DiagrammErgebnis = ui/Netzdiagramm(»galerie_netz«; reihen; monate; { /größe = 180 }).
+            DiagrammKlick(g; »Netzdiagramm«; n/geklickt).
+            t | DiagrammErgebnis = ui/Trichterdiagramm(»galerie_trichter«; posten).
+            DiagrammKlick(g; »Trichterdiagramm«; t/geklickt).
+        }
+
+        ui/Überschrift(»Sankey, Streu & Kerzen«; 3).
+        mit ui/Zeile({ /breite = /Füllen; /abstand = 24,0; /quer = /Anfang })
+        {
+            knoten | [5]Sankeyknoten = { { /name = »Suche« }; { /name = »Werbung« }; { /name = »Produkt« }; { /name = »Kauf« }; { /name = »Abbruch« } }.
+            flüsse | [4]Sankeyfluss = {
+                { /von = 0; /nach = 2; /wert = 420 }; { /von = 1; /nach = 2; /wert = 180 }; { /von = 2; /nach = 3; /wert = 240 }; { /von = 2; /nach = 4; /wert = 360 }
+            }.
+            s | SankeyErgebnis = ui/Sankeydiagramm(»galerie_sankey«; knoten; flüsse; { /höhe = 240 }).
+            DiagrammKlick(g; »Sankey-Knoten«; s/geklickter_knoten).
+            DiagrammKlick(g; »Sankey-Fluss«; s/geklickter_fluss).
+            p1 | [4]Streupunkt = { { /x = 2; /y = 7; /größe = 5 }; { /x = 5; /y = 3; /größe = 12 }; { /x = 7; /y = 9; /größe = 3 }; { /x = 9; /y = 5; /größe = 8 } }.
+            p2 | [3]Streupunkt = { { /x = 3; /y = 4; /größe = 6 }; { /x = 6; /y = 6; /größe = 2 }; { /x = 8; /y = 2; /größe = 9 } }.
+            streu | [2]Streureihe = { { /name = »Nord«; /punkte = p1 }; { /name = »Süd«; /punkte = p2 } }.
+            q | StreuErgebnis = ui/Streudiagramm(»galerie_streu«; streu; { /höhe = 210 }).
+            DiagrammKlick(g; »Streudiagramm«; q/geklickter_punkt).
+        }
+        c | DiagrammErgebnis = ui/Kerzendiagramm(»galerie_kerzen«; g/dg_kerzen; { /höhe = 260 }).
+        DiagrammKlick(g; »Kerzendiagramm«; c/geklickt).
+
+        ui/Überschrift(»Punktmatrix & Ereignisspur«; 3).
+        ## eine Glocke um jedes Ereignis: Die Spur darunter verschiebt sie
+        dichte | [49]D32 = {}.
+        für i | 0..49
+        {
+            t | D64 = D64(i) * 0,5.
+            für k | 0..g/dg_anzahl
+            {
+                d | D64 = t - g/dg_zeiten[k].
+                dichte[i] = dichte[i] + D32(Exp(0 - d * d * 0,2)).
+            }
+        }
+        punkte | [1]Diagrammreihe = { { /werte = dichte; /farbe = /Reihe1 } }.
+        uhr | Achse = { /art = /Stunden }.
+        m | PunktmatrixErgebnis = ui/Punktmatrixdiagramm(»galerie_matrix«; punkte; { /x_bis = 24; /achse = uhr; /ohne_achse = wahr; /höhe = 110 }).
+        e | EreignisErgebnis = ui/Ereignisspur(»galerie_spur«; g/dg_zeiten; &g/dg_anzahl; 0; 24; { /raster = 0,25; /achse = uhr; /gewählt = /Etwas(&g/dg_ereignis) }).
+        DiagrammKlick(g; »Neues Ereignis«; e/hinzugefügt).
+        wenn m/schwebt >= 0 { ui/Nebentext(TextFormat(ui; »Zeiger bei {} Uhr, {} Ereignisse«; WertText(ui; m/x; {}); g/dg_anzahl)). }
+        sonst { ui/Nebentext(TextFormat(ui; »{} Ereignisse, gewählt: {}«; g/dg_anzahl; g/dg_ereignis)). }
+    }
+}
+
 Bauen || (ui | *Wieland; g | *Galerie)
 {
-    seiten | [9]Text = { »Eingaben«; »Auswahl«; »Regler«; »Navigation«; »Einblendungen«; »Daten«; »Planung«; »Code«; »Einstellungen« }.
+    seiten | [10]Text = { »Eingaben«; »Auswahl«; »Regler«; »Navigation«; »Einblendungen«; »Daten«; »Planung«; »Code«; »Diagramme«; »Einstellungen« }.
     mit ui/Spalte({ /breite = /Füllen; /höhe = /Füllen; /quer = /Dehnen })
     {
         mit l |= ui/Menüleiste(»hauptmenü«)
@@ -823,7 +958,7 @@ Bauen || (ui | *Wieland; g | *Galerie)
             }
             mit m |= l/Menü(»Ansicht«)
             {
-                für i | 0..9
+                für i | 0..10
                 {
                     wenn m/Eintrag(seiten[N64(i)]; { /angehakt = g/seite == G32(i) }) { g/seite = G32(i). }
                 }
@@ -847,7 +982,8 @@ Bauen || (ui | *Wieland; g | *Galerie)
                 wenn g/seite == 5 { DatenSeite(ui; g). }
                 wenn g/seite == 6 { PlanungSeite(ui; g). }
                 wenn g/seite == 7 { CodeSeite(ui; g). }
-                wenn g/seite == 8 { EinstellungenSeite(ui; g). }
+                wenn g/seite == 8 { DiagrammeSeite(ui; g). }
+                wenn g/seite == 9 { EinstellungenSeite(ui; g). }
             }
         }
     }

@@ -1,6 +1,6 @@
 # Konzept: Wieland — Sofortdarstellungs-GUI in reinem SSS (`std/wieland/`)
 
-**Status:** Konzipiert (abgestimmt via `/grill` am 2026-12-14); Stufe 1a (`sss-nlc.5`: Kern, Zustand, Eingabe, Anordnung, Palette) und Stufe 1b (`sss-nlc.6`: Zeichenliste, SDF-Shader, Text und Symbole) und Stufe 1c (`sss-nlc.7`: Basis-Komponenten) und Stufe 1d (`sss-nlc.8`: App-Schale, Headless-Tests, Beispiele) und Ausbaustufe 2 (`sss-nlc.9`: Erweiterte Eingaben und Wähler) und Ausbaustufe 3 (`sss-nlc.10`: Overlays und Navigation) und Ausbaustufe 4 (`sss-nlc.11`: Daten, Tabellen, Bäume und Virtualisierung) und Ausbaustufe 5 (`sss-nlc.12`: Docking und Planung) und Ausbaustufe 6 (`sss-nlc.13`: Code- und Text-Werkzeuge) umgesetzt  
+**Status:** Konzipiert (abgestimmt via `/grill` am 2026-12-14); Stufe 1a (`sss-nlc.5`: Kern, Zustand, Eingabe, Anordnung, Palette) und Stufe 1b (`sss-nlc.6`: Zeichenliste, SDF-Shader, Text und Symbole) und Stufe 1c (`sss-nlc.7`: Basis-Komponenten) und Stufe 1d (`sss-nlc.8`: App-Schale, Headless-Tests, Beispiele) und Ausbaustufe 2 (`sss-nlc.9`: Erweiterte Eingaben und Wähler) und Ausbaustufe 3 (`sss-nlc.10`: Overlays und Navigation) und Ausbaustufe 4 (`sss-nlc.11`: Daten, Tabellen, Bäume und Virtualisierung) und Ausbaustufe 5 (`sss-nlc.12`: Docking und Planung) und Ausbaustufe 6 (`sss-nlc.13`: Code- und Text-Werkzeuge) und Ausbaustufe 7 (`sss-nlc.14`: Diagramme und Instrumente) umgesetzt  
 **Verknüpftes Epic:** `sss-nlc` (Vorbedingungen `sss-nlc.1`–`sss-nlc.4`, Stufe 1 `sss-nlc.5`–`sss-nlc.8`, Ausbaustufen & Infrastruktur `sss-nlc.9`–`sss-nlc.18`)  
 **Baut auf auf:** [mit-block.md](mit-block.md), [stdlib.md](stdlib.md), [allocator-and-io.md](allocator-and-io.md), [contracts-impl-generics.md](contracts-impl-generics.md), [introspection.md](introspection.md)
 
@@ -104,10 +104,13 @@ d/std/wieland/
   codeeditor.sss                Ausbaustufe 6: Code-Editor auf den gemeinsamen Editier-Primitiven
   diff.sss                      Ausbaustufe 6: Diff-Ansicht (`DiffBerechnen`/`DiffWörter`, Myers O(ND)) und Markdown-Ansicht
   konsole.sss                   Ausbaustufe 6: Terminal-Ansicht, Log-Konsole und Hex-Ansicht
+  diagramme.sss                 Ausbaustufe 7: Zahlen, Skalen, Hinweis, Anmerkungen; Linien, Balken, Ring, Funkenlinie, Messanzeige
+  schaubilder.sss               Ausbaustufe 7: Wärmekarte, Baumkarte, Netz, Trichter, Sankey, Streu, Kerzen
+  instrumente.sss               Ausbaustufe 7: Achse, Punktmatrixdiagramm, Ereignisspur, Messwertanzeige, Punktmatrixanzeige
   anwendung.sss                 WielandAnwendung (Fenster + Grafikeinheit + Ereignis-/Weck-Schleife)
 ```
 
-Spätere Ausbaustufen ergänzen jeweils eigene Familien-Dateien (z. B. `docking.sss`, `code.sss`, `diagramme.sss`, `werkzeuge.sss`, `leinwand.sss`, `gespraech.sss`), ohne den Kern aufzublähen.
+Spätere Ausbaustufen ergänzen jeweils eigene Familien-Dateien (z. B. `werkzeuge.sss`, `leinwand.sss`, `gespraech.sss`), ohne den Kern aufzublähen.
 
 ---
 
@@ -226,7 +229,7 @@ Der Fragment-Shader liefert **vormultipliziertes Alpha** (`rgb * a, a`) und läu
 
 ### 5.2 Benutzerdefiniertes Zeichnen (`Maler`)
 
-Da SSS keine Closures hat, nutzen komplexe Komponenten (Schieberegler, Ladekreis, künftige Diagramme und Nutzer-Widgets) einen sauberen Vertrag mit typisierten Frame-Arena-Daten:
+Da SSS keine Closures hat, nutzen komplexe Komponenten (Schieberegler, Ladekreis, Diagramme und Nutzer-Widgets) einen sauberen Vertrag mit typisierten Frame-Arena-Daten:
 
 ```sss
 Maler || vertrag
@@ -235,7 +238,7 @@ Maler || vertrag
 }
 ```
 
-Komponenten legen ihre Mal-Schablone über `m |= Bilddaten(ui; MeinMaler; { ... })` allokationsfrei in der Frame-Arena ab und hängen `m` als `*dyn Maler` an den Layout-Knoten. `Zeichner` stellt Primitiven bereit (`Rechteck`, `Schatten`, `Kreis`, `Linie`, `Text`, `TextMittig`, `Bild`, `Schnittbereich`, `Rasterung`). `Text` beginnt oben in seiner Fläche; was in einer Zeile, einem Balken oder einer Hervorhebung steht, nimmt `TextMittig`. Ein Maler bekommt die Fläche innerhalb des Innenabstands seines Kastens.
+Komponenten legen ihre Mal-Schablone über `m |= Bilddaten(ui; MeinMaler; { ... })` allokationsfrei in der Frame-Arena ab und hängen `m` als `*dyn Maler` an den Layout-Knoten. `Zeichner` stellt Primitiven bereit (`Rechteck`, `Schatten`, `Kreis`, `Linie`, `Text`, `TextMittig`, `Bild`, `Schnittbereich`, `Rasterung`, seit Ausbaustufe 7 auch `FreiesViereck` und `Band`). `Text` beginnt oben in seiner Fläche; was in einer Zeile, einem Balken oder einer Hervorhebung steht, nimmt `TextMittig`. Ein Maler bekommt die Fläche innerhalb des Innenabstands seines Kastens.
 
 ### 5.3 Text- & Symbol-Engine
 
@@ -462,6 +465,52 @@ Acht Code- und Text-Komponenten in vier Dateien, nach dem Vorbild von CUI (Codeb
 
 ---
 
+## 13. Ausbaustufe 7: Diagramme und Instrumente (`sss-nlc.14`)
+
+Sechzehn Komponenten und die Anmerkungen in drei Dateien, nach dem Vorbild von CUI (`cui_charts.c`, `cui_viz.c`, `cui_instrument.c`).
+
+| Komponente | Datei | Form | Kern |
+|---|---|---|---|
+| `Liniendiagramm` | `diagramme.sss` | `ui/Liniendiagramm(»…«; reihen; { /beschriftungen = monate; /fläche = wahr }) -> DiagrammErgebnis` | Reihen über gemeinsamen Stellen, wahlweise gefüllt, `gestapelt` oder `geglättet` (ohne Überschwingen, Fritsch-Carlson); `LÜCKE` unterbricht die Linie. Der Zeiger zieht einen Faden, der von Stelle zu Stelle gleitet, der Hinweis nennt alle Werte |
+| `Balkendiagramm` | `diagramme.sss` | `ui/Balkendiagramm(»…«; reihen; stil) -> DiagrammErgebnis` | Reihen nebeneinander oder gestapelt, Plus nach oben und Minus nach unten; nur das äußerste Stück eines Stapels ist rund |
+| `Ringdiagramm` | `diagramme.sss` | `ui/Ringdiagramm(»…«; posten; stil) -> DiagrammErgebnis` | Segmente mit echten Lücken, in der Mitte die Summe oder das Segment unter dem Zeiger, daneben (schmal: darunter) die Legende mit Anteilsbalken |
+| `Funkenlinie` | `diagramme.sss` | `ui/Funkenlinie(werte; { /breite = /Füllen })` | Linie ohne Achsen mit Punkt am letzten Wert |
+| `Messanzeige` | `diagramme.sss` | `ui/Messanzeige(»CPU«; last; 0; 100; { /bereiche = bereiche; /einheit = »%« })` | Große Zahl auf `/Bogen` (mit `ziel`-Marke), `/Segmente` (Farben der `Messbereich`e, Name als Plakette) oder `/Ring`; läuft sanft zum neuen Wert |
+| `Anmerkung` | `diagramme.sss` | `{ /art = /Schwelle; /y = 25; /text = »Ziel« }` | `/Senkrechte`, `/Schwelle` und `/Punkt` über Linien-, Balken- und Punktmatrixdiagramm (`anmerkungen` im Stil); Beschriftungen weichen einander aus: andere Seite der Linie, dann tiefer |
+| `Wärmekarte` | `schaubilder.sss` | `ui/Wärmekarte(»…«; werte; spalten; { /zeilen = tage }) -> DiagrammErgebnis` | Fünf Stufen von leer bis voll; Zellen passen sich der Breite an (über `Inhaltsmesser`, also ohne Verzug), unten Bereich und Stufen |
+| `Baumkarte` | `schaubilder.sss` | `ui/Baumkarte(»…«; posten; { /gewählt = /Etwas(&wahl) }) -> DiagrammErgebnis` | Kacheln im Verhältnis der Werte, möglichst quadratisch (`KachelnLegen`); neutrale Kacheln, der Akzent gehört der gewählten |
+| `Netzdiagramm` | `schaubilder.sss` | `ui/Netzdiagramm(»…«; reihen; achsen; stil) -> DiagrammErgebnis` | Reihen über mindestens drei Achsen im Kreis; betont ist die Reihe, deren Punkt dem Zeiger am nächsten ist |
+| `Trichterdiagramm` | `schaubilder.sss` | `ui/Trichterdiagramm(»…«; stufen; stil) -> DiagrammErgebnis` | Stufen mit Übergängen, Anteil an der ersten und an der vorigen Stufe |
+| `Sankeydiagramm` | `schaubilder.sss` | `ui/Sankeydiagramm(»…«; knoten; flüsse; stil) -> SankeyErgebnis` | Spalten nach dem längsten Weg von einer Quelle, Flüsse von Farbe zu Farbe; der Zeiger hebt den ganzen Weg hervor. Kreise in den Daten hängen sich nicht auf |
+| `Streudiagramm` | `schaubilder.sss` | `ui/Streudiagramm(»…«; reihen; stil) -> StreuErgebnis` | Punkte oder Blasen (`Streupunkt/größe`), Lote auf beide Achsen |
+| `Kerzendiagramm` | `schaubilder.sss` | `ui/Kerzendiagramm(»…«; kerzen; { /linien = mittel }) -> DiagrammErgebnis` | Mausrad zoomt um den Zeiger, Ziehen oder Umschalt+Mausrad schiebt, Kursachse folgt dem Ausschnitt; Pfeile, `Pos1`, `Ende`, Ziffernblock `+`/`-`, `0`. Folgt neuen Kerzen, solange die neueste zu sehen ist; unter 2,5 Punkten je Kerze eine Säule je Punkt Breite |
+| `Punktmatrixdiagramm` | `instrumente.sss` | `ui/Punktmatrixdiagramm(»…«; reihen; { /achse = { /art = /Stunden } }) -> PunktmatrixErgebnis` | Raster leuchtender Punkte, Reihen gestapelt, eine mit eigener Farbe sticht hervor; Cursor mit Zeiger oder Pfeiltasten, Klick und Eingabetaste melden die Stelle in x-Einheiten |
+| `Ereignisspur` | `instrumente.sss` | `ui/Ereignisspur(»…«; zeiten; &anzahl; von; bis; { /raster = 0,25 }) -> EreignisErgebnis` | Zeitpunkte setzen, ziehen und löschen (Maus und Tastatur) im Feld des Programms, das immer geordnet bleibt; steht unter einem Punktmatrixdiagramm gleicher Breite x-genau (`RINNE`) |
+| `Messwertanzeige` | `instrumente.sss` | `ui/Messwertanzeige(»PULS«; »72«; { /einheit = »/min« })` | Beschriftung, Zahl in Festbreite und Einheit auf einer Grundlinie, Zusatzzeile |
+| `Punktmatrixanzeige` | `instrumente.sss` | `ui/Punktmatrixanzeige(»12:45«; { /laufschrift = wahr })` | 5×7-Punktschrift für ASCII, Umlaute, ß, €, ° und ·; zu breiter Text rückt zusammen oder läuft durch |
+
+### Gemeinsame Bausteine
+
+- **Daten:** Ein Diagramm kopiert beim Aufruf, was es zeichnet (`KopiereFeld`, `KopiereTexte`), in die Einzelbild-Arena. Reihen, Posten und Texte dürfen lokale Felder sein. Im stationären Einzelbild wird nichts angefordert.
+- **Zahlen:** `Zahlform` (`vor`, `nach`, `nachkomma`, `ohne_punkte`) und `WertText`: ohne feste Stellen passend zum Wert, ab zehntausend gekürzt (`12,3 Tsd.`, `4,5 Mio.`, `6 Mrd.`), Punkte zwischen den Tausendern. An einer Achse haben alle Striche dieselbe Einheit und die Stellen, die der Schritt braucht (`Skala/Beschriften`).
+- **Skalen:** `SchöneSkala` (Schritte 1, 2, 2,5, 5 mal Zehnerpotenz) und `FesteSkala` rechnen in `D64`; CUI braucht dafür Sonderfälle für die Schrittweite von `float`.
+- **Verhalten:** `DiagrammBeginne`/`DiagrammSchweben` führen Auftritt (0,7 s, entfällt bei reduzierter Bewegung), Hervorhebung und Klick; Treffer rechnen mit derselben Lage-Routine wie der Maler, gegen das Rechteck des vorigen Einzelbilds. Der Hinweis (`DiagrammHinweis`) ist eine schwebende Ebene aus gewöhnlichen Kästen, wird also weder beschnitten noch von Nachbarn übermalt.
+- **Zeichner (`zeichnen.sss`):** `FreiesViereck` (vier freie Ecken mit eigenen Farben, `MODUS_VOLL`) für Flächen, Trichter und Netz und `Band` (oben und unten über ein Pixel geglättet) für Sankey-Flüsse; Shader und Eckenformat sind unverändert.
+- **Kern (`kern.sss`):** `Wieland/RadFangen(kennung)` meldet eine Komponente dafür an, das Mausrad selbst zu nehmen: Solange der Zeiger darüber ist, blättert der umgebende Bereich nicht. Es ist das Gegenstück zu `TabFangen`.
+
+### Qualitätssicherung
+
+- `t/stdlib/wieland_diagramme.sss` (Zahlen, Skalen, `FreiesViereck` und `Band`, Glättung, Lücken, Balkenhöhen, Treffer, Ausweichen der Anmerkungen), `wieland_schaubilder.sss` (Kachelflächen, Sankey-Plan samt Kreis, Zoom, Ziehen, Mausrad), `wieland_instrumente.sss` (Achse, Cursor, Setzen, Ziehen und Löschen, Punktschrift, Laufschrift) und `wieland_lecks_diagramme.sss` (alle Komponenten unter dem `Prüfwirt`).
+- `d/beispiel_wieland_diagramme.sss` (Übersicht, Verteilung, Kurse, Koffein) und das Register »Diagramme« der Galerie.
+
+### Grenzen und Folgearbeit
+
+- Linien-, Balken- und Ringdiagramm und die Schaubilder außer dem Kerzendiagramm sind nur mit dem Zeiger zu erkunden; Pfeiltasten haben Kerzen, Punktmatrix und Ereignisspur.
+- Nicht übernommen: die gepunktete Füllung (`dither`) des Liniendiagramms sowie die CUI-Zugaben Waffel, Teilungsbalken, Balkenliste, Aktivitätsringe, Kalender-Wärmekarte und Mustermesser.
+- Ein Liniendiagramm zeichnet jede Stelle; für sehr lange Reihen dünnt das Programm vorher aus (das Kerzendiagramm fasst selbst zusammen).
+
+---
+
 ## 7. Roadmap der Ausbaustufen (Epic `sss-nlc`)
 
 Alle weiteren CUI-Komponentenfamilien und Infrastruktur-Ausbauten sind als eigenständige Tickets im Epic `sss-nlc` angelegt und bauen sauber auf Stufe 1 (`sss-nlc.8`) auf:
@@ -473,7 +522,7 @@ Alle weiteren CUI-Komponentenfamilien und Infrastruktur-Ausbauten sind als eigen
 | `sss-nlc.11` | **Ausbaustufe 4: Daten & Virtualisierung** (umgesetzt, siehe Abschnitt 10) | Virtuelle Liste (`mit v \|= VirtuelleListe(…) { … }`), sortierbare Tabelle, Datenraster (Data-Grid mit Filter/Sortierung/Spaltengröße/Auswahl), Baum, Baumtabelle, Pfadleiste, Dateibrowser (Öffnen-/Speichern-Dialog). |
 | `sss-nlc.12` | **Ausbaustufe 5: Docking & Planung** (umgesetzt, siehe Abschnitt 11) | Docking-Panels (Ziehen/Teilen/Stapeln + `dock1`-Layout-Serialisierung), Kanban-Tafel, Wochen-/Monatskalender, Gantt-Diagramm, Zeitleisten-Editor, Knoten- & Kurven-Editor. |
 | `sss-nlc.13` | **Ausbaustufe 6: Code- & Text-Werkzeuge** (umgesetzt, siehe Abschnitt 12) | Codeblock, Code-Editor, Diff-Ansicht, Markdown-Ansicht, JSON-Ansicht, Terminal, Log-Konsole, Hex-Ansicht. |
-| `sss-nlc.14` | **Ausbaustufe 7: Diagramme & Instrumente** | 12 Diagrammtypen (Linie, Balken, Donut, Sparkline, Gauge, Kerzen, Wärmekarte, Baumkarte, Netz, Trichter, Sankey, Streu) + Punktmatrix-Diagramm, Annotationen, Ereignisspur, Messwertanzeige, Punktmatrix-Anzeige. |
+| `sss-nlc.14` | **Ausbaustufe 7: Diagramme & Instrumente** (umgesetzt, siehe Abschnitt 13) | 12 Diagrammtypen (Linie, Balken, Donut, Sparkline, Gauge, Kerzen, Wärmekarte, Baumkarte, Netz, Trichter, Sankey, Streu) + Punktmatrix-Diagramm, Annotationen, Ereignisspur, Messwertanzeige, Punktmatrix-Anzeige. |
 | `sss-nlc.15` | **Ausbaustufe 8: Entwickler, Kreativ, Leinwand & KI** | Trace/Wasserfall/Flamegraph, Graphen, Pipeline, Test-Explorer, Regex-Tester, Abfragebauer; Kreativ-Steuerelemente; Custom-2D-Canvas + Werkzeugleisten; Chat/Kommentare/Eingabefeld/Agentenplan/Quellen/Sprache. |
 | `sss-nlc.16` | **Infrastruktur: 2D-Kachel-Software-Renderer** | Schneller Dirty-Tile-CPU-Rasterizer direkt auf `Bild` für hohe Bildraten ohne GPU (Linux/WASM). |
 | `sss-nlc.17` | **Infrastruktur: Interaktiver WASM-Browser-Host** | HTML5-Canvas + Eingabe-/DPI-/Zwischenablage-Brücke im SSS-Playground (`q/web/playground/`). |
