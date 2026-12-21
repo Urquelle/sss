@@ -4,7 +4,7 @@ Alle wesentlichen Änderungen am **SSS**-Ersteller, der Bytecode-VM, der Standar
 
 Das Format orientiert sich an [Keep a Changelog](https://keepachangelog.com/de/1.1.0/), und Releases folgen [Semantic Versioning](https://semver.org/lang/de/).
 
-## [Unveröffentlicht]
+## [0.48.0] - 2026-12-21
 
 ### Hinzugefügt
 - **Lambdas: Routinen als Ausdruck (`sss-wkzi`, `q/spf/semantik_lambda.c`):** `(x | G32) -> G32 { ergo x + 1. }` steht überall, wo ein Routinenwert stehen darf: als Argument, in Variablen, Feldern und Feldstandards, als Rückgabe, Standardargument, globaler Anfangswert und in `#!`, in der VM und nativ.
