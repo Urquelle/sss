@@ -104,6 +104,7 @@ impl Maler für TextbereichInhalt
             sc = Klemme(sc; 0,0; gesamt - rechteck/höhe).
         }
         ego/z/blätter_stelle = sc.
+        ego/z/blätter_max = Größte(gesamt - rechteck/höhe; 0,0).
         ego/z/letzter = ego/cursor.
         mit zeichner/Beschneide(rechteck)
         {
@@ -510,7 +511,11 @@ impl Wieland
         inhalt | Text = text/AlsText().
         wenn aktiv ∧ i/schwebt { ego/SetzeZeiger(/Text). }
         ## das Mausrad blättert (das Zeichnen hält das Ergebnis im Bereich)
-        wenn aktiv ∧ i/schwebt ∧ ego/eingabe/rad_y != 0,0 { z/blätter_stelle = Größte(z/blätter_stelle - ego/eingabe/rad_y * RAD_SCHRITT; 0,0). }
+        wenn aktiv ∧ i/schwebt ∧ z/blätter_max > 0,0
+        {
+            *; rad |= ego/NimmRad(id).
+            z/blätter_stelle = Klemme(z/blätter_stelle - rad * RAD_SCHRITT; 0,0; z/blätter_max).
+        }
         druck | Bool = aktiv ∧ ego/eingabe/drücke_links > 0 ∧ ego/schwebt == id.
         wenn druck ∨ (aktiv ∧ i/gedrückt)
         {

@@ -781,17 +781,14 @@ impl Wieland
             wenn ego/MausX() < br/x + randspalte { ego/SetzeZeiger(/Standard). }
             sonst { ego/SetzeZeiger(/Text). }
         }
-        wenn i/schwebt ∧ (ego/eingabe/rad_y != 0,0 ∨ ego/eingabe/rad_x != 0,0)
+        ## das Rad bleibt der Umgebung, wenn es in seiner Richtung nichts zu blättern gibt
+        quer | Bool = ego/eingabe/umschalt ∨ ego/eingabe/rad_x != 0,0.
+        wenn i/schwebt ∧ (max_sy > 0,0 ∨ (quer ∧ max_sx > 0,0))
         {
-            wenn ego/eingabe/umschalt ∧ ego/eingabe/rad_y != 0,0
-            {
-                z/sx = Klemme(z/sx - ego/eingabe/rad_y * cw * 6,0; 0,0; max_sx).
-            }
-            sonst
-            {
-                wenn ego/eingabe/rad_y != 0,0 { z/sy = Klemme(z/sy - ego/eingabe/rad_y * lh * 3,0; 0,0; max_sy). }
-                wenn ego/eingabe/rad_x != 0,0 { z/sx = Klemme(z/sx - ego/eingabe/rad_x * cw * 6,0; 0,0; max_sx). }
-            }
+            rx; ry |= ego/NimmRad(lid).
+            wenn ego/eingabe/umschalt { rx += ry. ry = 0,0. }
+            wenn ry != 0,0 { z/sy = Klemme(z/sy - ry * lh * 3,0; 0,0; max_sy). }
+            wenn rx != 0,0 { z/sx = Klemme(z/sx - rx * cw * 6,0; 0,0; max_sx). }
         }
         druck | Bool = ego/eingabe/drücke_links > 0 ∧ ego/schwebt == lid ∧ hat_br.
         wenn druck ∨ (z/ziehen > 0 ∧ ego/eingabe/halte_links ∧ hat_br)

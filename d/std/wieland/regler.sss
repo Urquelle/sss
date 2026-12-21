@@ -291,7 +291,11 @@ impl Wieland
                 wenn ego/eingabe/umschalt { fein = 0,1. }
                 neu = z/start + spanne * ((i/zieh_dx - i/zieh_dy) : 200,0) * fein.
             }
-            wenn i/schwebt ∧ ego/eingabe/rad_y != 0,0 { neu = neu + spanne * 0,02 * ego/eingabe/rad_y. }
+            wenn i/schwebt
+            {
+                *; rad |= ego/NimmRad(id).
+                neu = neu + spanne * 0,02 * rad.
+            }
             wenn i/doppelt ∧ stil/hat_standard { neu = stil/standard. }
             wenn i/fokussiert
             {
@@ -380,7 +384,11 @@ impl Wieland
                     /Nichts => {}
                 }
             }
-            wenn i/schwebt ∧ ego/eingabe/rad_y != 0,0 { neu = neu + spanne * 0,02 * ego/eingabe/rad_y. }
+            wenn i/schwebt
+            {
+                *; rad |= ego/NimmRad(id).
+                neu = neu + spanne * 0,02 * rad.
+            }
             wenn i/fokussiert
             {
                 s | D32 = stil/schritt.

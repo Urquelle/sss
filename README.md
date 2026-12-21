@@ -64,7 +64,7 @@ SSS trennt syntaktische Rollen eindeutig — ohne mehrdeutige Mehrfachbelegung v
 
 ## Erstellen & Prüfen (C17 mit Clang)
 
-Das Projekt nutzt einen schnellen Unity-Build (`b/sss.c` für den Ersteller, `t/qs.c` für die Testsuite mit aktuell **414 Prüfungen**, strikt `-Wall -Wextra -Werror` ohne `-Wno-*`-Ausnahmen):
+Das Projekt nutzt einen schnellen Unity-Build (`b/sss.c` für den Ersteller, `t/qs.c` für die Testsuite mit aktuell **415 Prüfungen**, strikt `-Wall -Wextra -Werror` ohne `-Wno-*`-Ausnahmen):
 
 ### Windows (Clang / MSVC-SDK)
 ```bat
@@ -1044,7 +1044,7 @@ Alle Kernfeatures lassen sich direkt mit dem Ersteller ausführen:
 | `q/spf/` (**SPF**) | Lexer (`lexer.c`), Pratt-Parser (`syntax.c`), Modulsystem (`modul.c`), Semantik & Generics (`semantik.c`, `semantik_generik.c`, `datentyp.c`), Comptime `#!` (`comptime.c`), aktives Ereignis-System (`ereignis.c`), Übersetzungsablauf (`bau.c`), Werkbänke (`werkbank.c`), parallele Multi-Datei-Pipeline (`parallel.c`), Language-Server-Bibliothek (`lsp.c`), Erzeuger der Syntaxdateien für Neovim/Vim und JSON (`syntaxdatei.c`) & C-Header-Erzeuger (`c_dekl.c`), typisierte SSA-IR mit Block-Parametern, Verifier & parallelen Optimierungspässen (`ir.c`, `senker.c`, `opt.c`), Backend-Schnittstelle (`backend.h`), Register-Bytecode-VM (`vm.c`), natives x86-64-AOT-Backend (`x64_kodierer.c`, `x64_regalloc.c`, `x64_objekt.c`, `x64.c`) & REPL (`repl.c`) |
 | `q/rt/` (**Laufzeit**) | Kompakte C17-Laufzeitbibliothek (`sss_rt.c`) für nativ kompilierte x86-64-Programme und exportierte C-Bibliotheken |
 | `b/sss.c` | Ausführbarer Einstiegspunkt (Unity-Build, inkl. `--backend x64`, `-o`, `-c`, `--bib`, `--dekl`, `--lsp`, `--syntax vim|json` & `--threads <N>`) |
-| `t/qs.c` | Vollständige Qualitätssicherung (414 Tests inkl. Standardbibliothek, `std/diff` & `std/syntax`, `std/wieland` Ausbaustufen 1–7, Werkbank, x86-64-Backend & VM-Parität, Nebenläufigkeit, paralleler Pipeline, JSON, LSP, SSA-Optimierung, Hook-/Ereignis-System, Fuzz-Corpus-Replay & 500 Mutationen, Unity-Build) |
+| `t/qs.c` | Vollständige Qualitätssicherung (415 Tests inkl. Standardbibliothek, `std/diff` & `std/syntax`, `std/wieland` Ausbaustufen 1–7, Werkbank, x86-64-Backend & VM-Parität, Nebenläufigkeit, paralleler Pipeline, JSON, LSP, SSA-Optimierung, Hook-/Ereignis-System, Fuzz-Corpus-Replay & 500 Mutationen, Unity-Build) |
 | `t/fuzz/` | LibFuzzer-Harness (`fuzz_pipeline.c`) & Seed-/Regression-Corpus (`t/fuzz/corpus/`) |
 | `d/std/` | Standardbibliothek (`kern.sss`, `speicher.sss`, `ea.sss`, `sammlung.sss`, `text.sss`, `diff.sss`, `syntax.sss`, `datei.sss`, `pfad.sss`, `zeit.sss`, `datum.sss`, `system.sss`, `mathe.sss`, `zufall.sss`, `json.sss`, `prüf.sss`, `fenster.sss`, `grafik/` inkl. `bild.sss`, `einheit.sss`, `software.sss`, `d3d12.sss`, `hlsl.sss`, `zeichner2d.sss`, `schrift.sss`, `wieland/`, `parallel.sss`, `atomar.sss`, `selbst.sss`, `ersteller.sss`, `ersteller_statistik.sss`, `c.sss`) |
 

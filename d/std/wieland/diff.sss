@@ -554,7 +554,11 @@ impl Wieland
                     wenn zeilen[zi]/art == /Falte { ego/SetzeZeiger(/Hand). }
                 }
             }
-            wenn ego/eingabe/rad_y != 0,0 { z/sy = Klemme(z/sy - ego/eingabe/rad_y * lh * 3,0; 0,0; max_sy). }
+            wenn max_sy > 0,0
+            {
+                *; rad |= ego/NimmRad(vid).
+                z/sy = Klemme(z/sy - rad * lh * 3,0; 0,0; max_sy).
+            }
         }
         wenn i/geklickt ∧ schweb_z >= 0
         {

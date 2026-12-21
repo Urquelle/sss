@@ -812,12 +812,18 @@ impl Wieland
         im_feld | Bool = z/hat_bereich ∧ z/bereich/Enthält(mx; my).
         inter | Interaktion = ego/Interagiere(id).
 
-        ## 1. Zoom am Zeiger per Mausrad
-        wenn im_feld ∧ ego/eingabe/rad_y != 0,0
+        ## 1. Zoom am Zeiger per Mausrad; ein Regler in einem Knoten geht vor
+        rad | D32 = 0,0.
+        wenn im_feld
+        {
+            *; weg |= ego/NimmRad(id).
+            rad = weg.
+        }
+        wenn rad != 0,0
         {
             alt_z | D32 = ansicht/zoom.
             faktor | D32 = 1,12.
-            wenn ego/eingabe/rad_y < 0,0 { faktor = 1,0 : 1,12. }
+            wenn rad < 0,0 { faktor = 1,0 : 1,12. }
             neu_z | D32 = Klemme(alt_z * faktor; 0,25; 2,0).
             lx | D32 = mx - z/bereich/x.
             ly | D32 = my - z/bereich/y.

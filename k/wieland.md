@@ -496,7 +496,7 @@ Sechzehn Komponenten und die Anmerkungen in drei Dateien, nach dem Vorbild von C
 - **Skalen:** `SchöneSkala` (Schritte 1, 2, 2,5, 5 mal Zehnerpotenz) und `FesteSkala` rechnen in `D64`; CUI braucht dafür Sonderfälle für die Schrittweite von `float`.
 - **Verhalten:** `DiagrammBeginne`/`DiagrammSchweben` führen Auftritt (0,7 s, entfällt bei reduzierter Bewegung), Hervorhebung und Klick; Treffer rechnen mit derselben Lage-Routine wie der Maler, gegen das Rechteck des vorigen Einzelbilds. Der Hinweis (`DiagrammHinweis`) ist eine schwebende Ebene aus gewöhnlichen Kästen, wird also weder beschnitten noch von Nachbarn übermalt.
 - **Zeichner (`zeichnen.sss`):** `FreiesViereck` (vier freie Ecken mit eigenen Farben, `MODUS_VOLL`) für Flächen, Trichter und Netz und `Band` (oben und unten über ein Pixel geglättet) für Sankey-Flüsse; Shader und Eckenformat sind unverändert.
-- **Kern (`kern.sss`):** `Wieland/RadFangen(kennung)` meldet eine Komponente dafür an, das Mausrad selbst zu nehmen: Solange der Zeiger darüber ist, blättert der umgebende Bereich nicht. Es ist das Gegenstück zu `TabFangen`.
+- **Kern (`kern.sss`):** `Wieland/NimmRad(kennung) -> (dx; dy)` gibt das Mausrad genau einem Empfänger, dem innersten unter dem Zeiger (`sss-nlc.34`): einer Komponente, die es selbst auswertet, oder einem Blätterbereich mit Platz. So arbeiten Kerzendiagramm, Knoten-Editor (ein Regler im Knoten geht vor), Drehregler, Fader, Zeitleiste und Gantt (nur mit Umschalttaste oder über dem Lineal); Textbereich, Code-Editor, Diff-Ansicht, Terminal, Log-Konsole und Hex-Ansicht nehmen es nur, wenn sie etwas zu blättern haben. Prüfung `t/stdlib/wieland_mausrad.sss`.
 
 ### Qualitätssicherung
 

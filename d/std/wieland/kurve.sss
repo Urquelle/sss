@@ -1116,23 +1116,25 @@ impl Wieland
         mx | D32 = ego/MausX().
         my | D32 = ego/MausY().
 
-        ## Zoom und Schwenken per Mausrad
-        wenn inter/schwebt ∧ hat_vor
+        ## Zoom (über dem Lineal oder mit Strg) und Schwenken (Umschalt oder seitliches Rad); sonst bleibt das Rad der Umgebung
+        zoomt | Bool = my < zeit_y ∨ ego/eingabe/strg.
+        wenn inter/schwebt ∧ hat_vor ∧ (zoomt ∨ ego/eingabe/umschalt ∨ ego/eingabe/rad_x != 0,0)
         {
-            wenn ego/eingabe/rad_y != 0,0 ∧ (my < zeit_y ∨ ego/eingabe/strg)
+            rx; ry |= ego/NimmRad(id).
+            wenn ry != 0,0 ∧ zoomt
             {
                 mitte_t | D32 = ZeitleisteXZuZeit(zeit_x; zeit_b; z/sicht_anfang; z/sicht_ende; mx).
                 faktor | D32 = 0,85.
-                wenn ego/eingabe/rad_y < 0,0 { faktor = 1,18. }
+                wenn ry < 0,0 { faktor = 1,18. }
                 neue_sp | D32 = Klemme((z/sicht_ende - z/sicht_anfang) * faktor; 0,5; (ende - anfang) * 2,0).
                 anteil | D32 = (mx - zeit_x) : zeit_b.
                 z/sicht_anfang = Klemme(mitte_t - anteil * neue_sp; anfang; Größte(anfang; ende - neue_sp)).
                 z/sicht_ende = z/sicht_anfang + neue_sp.
             }
-            sonst wenn ego/eingabe/rad_x != 0,0 ∨ (ego/eingabe/umschalt ∧ ego/eingabe/rad_y != 0,0)
+            sonst wenn rx != 0,0 ∨ (ego/eingabe/umschalt ∧ ry != 0,0)
             {
-                delta | D32 = ego/eingabe/rad_x.
-                wenn delta == 0,0 { delta = ego/eingabe/rad_y. }
+                delta | D32 = rx.
+                wenn delta == 0,0 { delta = ry. }
                 sp | D32 = z/sicht_ende - z/sicht_anfang.
                 vers | D32 = (0,0 - delta) * sp * 0,1.
                 z/sicht_anfang = Klemme(z/sicht_anfang + vers; anfang; Größte(anfang; ende - sp)).

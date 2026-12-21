@@ -409,11 +409,11 @@ Wieland || schablone
     schleier_klick | Bool.
     ##* Die höchste modale Schicht des vorigen Einzelbilds oder `KEIN`
     modale_schicht | N32.
-    ##* Der Blätterbereich, der das Mausrad bekommt
+    ##* Wer das Mausrad in diesem Einzelbild bekommt: ein Blätterbereich oder eine Komponente (`NimmRad`); 0: noch niemand
     rad_ziel | Kennung.
     ##* Die Komponente, die bei eigenem Fokus `/Tabulator` selbst verarbeitet (z. B. Code-Editor für Einrückung)
     tab_fänger, tab_fänger_vorher | Kennung.
-    ##* Die Komponente, die das Mausrad selbst nimmt, solange der Zeiger darüber ist (`RadFangen`)
+    ##* Die innerste Komponente unter dem Zeiger, die das Mausrad selbst auswertet (`NimmRad`)
     rad_fänger, rad_fänger_vorher | Kennung.
     ##* Läuft in jedem `BeendeEinzelbild` vor der Anordnung; die Meldungen hängen sich hier ein, damit ihr Stapel von
     ##* selbst gebaut wird (siehe `Meldung` in `überlagerung.sss`)
@@ -768,11 +768,19 @@ impl Wieland
         ego/tab_fänger = kennung.
     }
 
-    ##* Merkt, dass `kennung` das Mausrad selbst nimmt (Zoomen im Kerzendiagramm): Solange der Zeiger darüber ist, blättert
-    ##* der umgebende Bereich nicht. Gilt ab dem nächsten Einzelbild, darum beim Schweben in jedem Einzelbild rufen.
-    RadFangen || (*ego; kennung | Kennung)
+    ##* Das Mausrad für die Komponente `kennung` (Zoomen, Drehregler, eigenes Blättern): der Weg dieses Einzelbilds oder 0,
+    ##* wenn ihn jemand anders bekommt. Das Rad hat genau einen Empfänger, den innersten unter dem Zeiger; der umgebende
+    ##* Blätterbereich steht so lange still. In jedem Einzelbild rufen, in dem der Zeiger über der Komponente ist und sie
+    ##* das Rad brauchen kann, denn der Ruf meldet sie zugleich für das nächste an.
+    NimmRad || (*ego; kennung | Kennung) -> (dx | D32 = 0,0; dy | D32 = 0,0)
     {
         ego/rad_fänger = kennung.
+        wenn ego/rad_ziel != 0 ∧ ego/rad_ziel != kennung { ergo 0,0; 0,0. }
+        x | D32 = ego/eingabe/rad_x.
+        y | D32 = ego/eingabe/rad_y.
+        ego/eingabe/rad_x = 0,0.
+        ego/eingabe/rad_y = 0,0.
+        ergo x; y.
     }
 
     ##* Spätestens in `sekunden` ist ein Einzelbild nötig (Textmarke blinkt, Meldung läuft ab)
@@ -988,9 +996,8 @@ impl Wieland
     VerarbeiteBlättern || (*ego)
     {
         ein | *Eingabe = &ego/eingabe.
-        ## der innerste Blätterbereich unter dem Zeiger, der noch Platz hat
-        gefangen | Bool = ego/rad_fänger_vorher != 0 ∧ ego/schwebt == ego/rad_fänger_vorher.
-        wenn ein/zeiger_da ∧ ein/rad_y != 0,0 ∧ ¬gefangen
+        ## das Innerste unter dem Zeiger: eine Komponente, die das Rad selbst nimmt, oder ein Blätterbereich mit Platz
+        wenn ein/zeiger_da ∧ (ein/rad_y != 0,0 ∨ ein/rad_x != 0,0)
         {
             i | N64 = ego/treffer_vorher/länge.
             solange i > 0
@@ -998,7 +1005,12 @@ impl Wieland
                 i -= 1.
                 t | *Treffer = &ego/treffer_vorher[i].
                 wenn ego/modale_schicht != KEIN ∧ t/schicht < ego/modale_schicht { raus. }
-                wenn t/blätterbereich ∧ t/sichtbar/Enthält(ein/x; ein/y)
+                wenn t/kennung == ego/rad_fänger_vorher ∧ t/sichtbar/Enthält(ein/x; ein/y)
+                {
+                    ego/rad_ziel = t/kennung.
+                    raus.
+                }
+                wenn ein/rad_y != 0,0 ∧ t/blätterbereich ∧ t/sichtbar/Enthält(ein/x; ein/y)
                 {
                     s | *Blätterzustand = Zustand(ego; Blätterzustand; t/kennung).
                     wenn s/max > 0,0

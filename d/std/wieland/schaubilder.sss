@@ -1963,11 +1963,10 @@ impl Wieland
         my | D32 = ego/MausY().
         wenn d/i/schwebt ∧ hat_vor
         {
-            ego/RadFangen(id).
-            rad | D32 = ego/eingabe/rad_y.
-            wenn ego/eingabe/rad_x != 0,0 ∨ (ego/eingabe/umschalt ∧ rad != 0,0)
+            quer; rad |= ego/NimmRad(id).
+            wenn quer != 0,0 ∨ (ego/eingabe/umschalt ∧ rad != 0,0)
             {
-                wenn ego/eingabe/rad_x != 0,0 { rad = ego/eingabe/rad_x. }
+                wenn quer != 0,0 { rad = quer. }
                 z/erste = z/erste - D64(rad) * z/spanne * 0,06.
             }
             sonst wenn rad != 0,0

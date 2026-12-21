@@ -493,8 +493,9 @@ dot-matrix charts; labels that would overlap move aside. `Zahlform` sets how num
 (`/Stunden`), or your own labels through `beschriften`.
 
 For a chart of your own, `Zeichner` has `FreiesViereck` (four free corners, a color each) and `Band` (a strip with smooth
-edges), and `SchöneSkala` finds round axis steps. A component that uses the wheel itself calls `ui/RadFangen(id)` while it
-is hovered, so the scroll area around it stays put.
+edges), and `SchöneSkala` finds round axis steps. A component that uses the wheel itself calls
+`dx; dy |= ui/NimmRad(id)` in every frame it is hovered: the wheel goes to exactly one receiver, the innermost under
+the pointer, so the scroll area around it stays put.
 
 The runnable example `d/beispiel_wieland_diagramme.sss` shows all of them on four pages, and
 `d/beispiel_wieland_galerie.sss` includes them on its »Diagramme« tab.

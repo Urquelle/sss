@@ -1799,16 +1799,11 @@ impl Wieland
         my | D32 = ego/MausY().
 
         ## Waagerechtes Blättern per Mausrad (Umschalt+Rad oder seitliches Rad)
-        wenn inter/schwebt
+        wenn inter/schwebt ∧ max_vx > 0,0 ∧ (ego/eingabe/umschalt ∨ ego/eingabe/rad_x != 0,0)
         {
-            wenn ego/eingabe/rad_x != 0,0
-            {
-                z/versatz_x = Klemme(z/versatz_x - ego/eingabe/rad_x * 40,0; 0,0; max_vx).
-            }
-            sonst wenn ego/eingabe/umschalt ∧ ego/eingabe/rad_y != 0,0
-            {
-                z/versatz_x = Klemme(z/versatz_x - ego/eingabe/rad_y * 40,0; 0,0; max_vx).
-            }
+            rx; ry |= ego/NimmRad(id).
+            wenn rx == 0,0 ∧ ego/eingabe/umschalt { rx = ry. }
+            z/versatz_x = Klemme(z/versatz_x - rx * 40,0; 0,0; max_vx).
         }
 
         schwebt_a | G32 = -1.
