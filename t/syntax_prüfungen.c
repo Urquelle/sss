@@ -1073,7 +1073,7 @@ syntax_prüfer_fehlende_glieder_prüfen(SPF_schöpfer_t* schöpfer, Syntax_Prüf
 void
 syntax_prüfer_alle_prüfungen_ausführen(SPF_schöpfer_t* schöpfer, Syntax_Prüfer* prüfer, FILE* ausgabe)
 {
-    fprintf(ausgabe, "\n--- Ausdruck Prüfungen ---\n");
+    qs_zwischenüberschrift(ausgabe, "Ausdruck Prüfungen");
 
     syntax_prüfer_prüfung_ausführen(schöpfer, prüfer, bis_text("Ganzzahlausdruck"), syntax_prüfer_ganzzahl_literal_prüfen, ausgabe);
     syntax_prüfer_prüfung_ausführen(schöpfer, prüfer, bis_text("Dezimalzahlausdruck"), syntax_prüfer_dezimal_literal_prüfen, ausgabe);
@@ -1095,7 +1095,7 @@ syntax_prüfer_alle_prüfungen_ausführen(SPF_schöpfer_t* schöpfer, Syntax_Pr�
     syntax_prüfer_prüfung_ausführen(schöpfer, prüfer, bis_text("Pratt Präzedenz und Postfix"), syntax_prüfer_pratt_präzedenz_und_postfix_prüfen, ausgabe);
     syntax_prüfer_prüfung_ausführen(schöpfer, prüfer, bis_text("Logik Operatoren und Klammer eindeutig"), syntax_prüfer_logik_und_klammer_eindeutig_prüfen, ausgabe);
 
-    fprintf(ausgabe, "\n--- Anweisung Prüfungen ---\n");
+    qs_zwischenüberschrift(ausgabe, "Anweisung Prüfungen");
 
     syntax_prüfer_prüfung_ausführen(schöpfer, prüfer, bis_text("Zuweisungsanweisung"), syntax_prüfer_zuweisung_anweisung_prüfen, ausgabe);
     syntax_prüfer_prüfung_ausführen(schöpfer, prüfer, bis_text("Wenn-Anweisung"), syntax_prüfer_wenn_anweisung_prüfen, ausgabe);
@@ -1117,12 +1117,10 @@ syntax_prüfer_alle_prüfungen_ausführen(SPF_schöpfer_t* schöpfer, Syntax_Pr�
     syntax_prüfer_prüfung_ausführen(schöpfer, prüfer, bis_text("Fehler in Vertrag und impl-Kopf werden gemeldet"), syntax_prüfer_vertrag_fehler_prüfen, ausgabe);
     syntax_prüfer_prüfung_ausführen(schöpfer, prüfer, bis_text("Fehlende Glieder und unpassende Zeilen werden gemeldet"), syntax_prüfer_fehlende_glieder_prüfen, ausgabe);
 
-    fprintf(ausgabe, "\n--- Spezifizierung Prüfungen ---\n");
+    qs_zwischenüberschrift(ausgabe, "Spezifizierung Prüfungen");
 
     syntax_prüfer_prüfung_ausführen(schöpfer, prüfer, bis_text("Bezeichner-Spezifizierung"), syntax_prüfer_bezeichner_spezifizierung_prüfen, ausgabe);
     syntax_prüfer_prüfung_ausführen(schöpfer, prüfer, bis_text("Zeiger-Spezifizierung"), syntax_prüfer_zeiger_spezifizierung_prüfen, ausgabe);
     syntax_prüfer_prüfung_ausführen(schöpfer, prüfer, bis_text("Feld-Spezifizierung"), syntax_prüfer_feld_spezifizierung_prüfen, ausgabe);
     syntax_prüfer_prüfung_ausführen(schöpfer, prüfer, bis_text("Routine-Spezifizierung"), syntax_prüfer_routine_spezifizierung_prüfen, ausgabe);
-
-    fprintf(ausgabe, "\n_syntax Prüfungsergebnis: %d/%d Prüfungen bestanden\n", prüfer->prüfungen_bestanden, prüfer->prüfungen_ausgeführt);
 }

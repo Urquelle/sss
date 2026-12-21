@@ -396,6 +396,10 @@ BIS_BETRIEBSSYSTEM_PROZESS_AUSFÜHREN(bis_betriebssystem_prozess_ausführen)
         {
             return false;
         }
+        // Nicht an Prozesse vererben, die andere Fäden gleichzeitig starten: das Lesen endete erst mit ihnen.
+        // `dup2` im Kind hebt das für dessen eigene Ausgabe auf
+        fcntl(rohr[0], F_SETFD, FD_CLOEXEC);
+        fcntl(rohr[1], F_SETFD, FD_CLOEXEC);
     }
 
     char** argv_kopie = (char**)bis_betriebssystem_speicher_anfordern((g64)(anzahl + 1) * (g64)sizeof(char*));

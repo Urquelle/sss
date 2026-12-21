@@ -525,7 +525,5 @@ lexer_prüfer_alle_prüfungen_ausführen(SPF_schöpfer_t* schöpfer, Lexer_Prüf
     lexer_prüfer_ausführen(schöpfer, prüfer, bis_text("Inklusivbereich ..= und @Escape"), lexer_prüfer_bereich_und_eskapiert_prüfen, ausgabe);
     lexer_prüfer_ausführen(schöpfer, prüfer, bis_text("Syntaxdatei für Neovim"), lexer_prüfer_syntaxdatei_prüfen, ausgabe);
     lexer_prüfer_ausführen(schöpfer, prüfer, bis_text("Syntaxdatei als JSON"), lexer_prüfer_syntaxdatei_json_prüfen, ausgabe);
-
-    fprintf(ausgabe, "\n_prüfungsergebnis: %d/%d Prüfungen bestanden", prüfer->prüfungen_bestanden, prüfer->prüfungen_ausgeführt);
 }
 

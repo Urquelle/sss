@@ -21,11 +21,17 @@ qs_stdlib_datei_lesen(BIS_speicher_t* sp, const char* pfad)
     return bis_text(inhalt);
 }
 
+// Die Prüfungen dieses Abschnitts laufen in eigenen Prozessen nebeneinander: jede braucht eigene Dateinamen
+static void
+qs_stdlib_exe(char* ziel, size_t größe, const char* variante)
+{
 #if defined(_WIN32) || defined(WIN32)
-#define QS_STDLIB_EXE(name) "e/" name ".exe"
+    const char* endung = ".exe";
 #else
-#define QS_STDLIB_EXE(name) "e/" name
+    const char* endung = "";
 #endif
+    snprintf(ziel, größe, "e/qs_stdlib_%d_%s%s", qs_auswahl.nummer, variante, endung);
+}
 
 // Eine Variante des Programms: optimieren, in der VM ausführen, nativ bauen und ausführen
 typedef struct QS_stdlib_variante_t QS_stdlib_variante_t;
@@ -34,7 +40,7 @@ struct QS_stdlib_variante_t
     BIS_speicher_t speicher; // eigene Arena, damit die Varianten nebeneinander laufen können
     SPF_ir_modul_t* modul;
     SPF_opt_stufe_e stufe;
-    const char* exe; // je Variante ein eigener Name
+    char exe[64];
     Prüfung_Ergebnis erg;
 };
 
@@ -90,10 +96,10 @@ qs_stdlib_variante_faden(void* kontext)
 static Prüfung_Ergebnis
 qs_stdlib_varianten_prüfen(const char* pfad, w32 nebeneinander)
 {
-    static const struct { SPF_sicherheits_modus_e modus; SPF_opt_stufe_e stufe; const char* exe; } läufe[] = {
-        { SPF_SICHERHEIT_DEBUG, SPF_OPT_STUFE_O0, QS_STDLIB_EXE("qs_stdlib_o0") },
-        { SPF_SICHERHEIT_DEBUG, SPF_OPT_STUFE_O2, QS_STDLIB_EXE("qs_stdlib_o2") },
-        { SPF_SICHERHEIT_RELEASE_SCHNELL, SPF_OPT_STUFE_O2, QS_STDLIB_EXE("qs_stdlib_schnell") },
+    static const struct { SPF_sicherheits_modus_e modus; SPF_opt_stufe_e stufe; const char* name; } läufe[] = {
+        { SPF_SICHERHEIT_DEBUG, SPF_OPT_STUFE_O0, "o0" },
+        { SPF_SICHERHEIT_DEBUG, SPF_OPT_STUFE_O2, "o2" },
+        { SPF_SICHERHEIT_RELEASE_SCHNELL, SPF_OPT_STUFE_O2, "schnell" },
     };
     enum { ANZAHL = sizeof(läufe) / sizeof(läufe[0]) };
     BIS_speicher_t sp = bis_speicher_arena(BIS_SPEICHER_MERKMAL_0);
@@ -110,7 +116,7 @@ qs_stdlib_varianten_prüfen(const char* pfad, w32 nebeneinander)
         QS_stdlib_variante_t* v = &varianten[i];
         v->speicher = bis_speicher_arena(BIS_SPEICHER_MERKMAL_0);
         v->stufe = läufe[i].stufe;
-        v->exe = läufe[i].exe;
+        qs_stdlib_exe(v->exe, sizeof(v->exe), läufe[i].name);
         v->modul = qs_x64_senken(&v->speicher, &frontend, läufe[i].modus);
         TEST_ANNAHME(v->modul != NULL, "IR fehlt");
     }
@@ -140,7 +146,7 @@ qs_stdlib_varianten_prüfen(const char* pfad, w32 nebeneinander)
     {
         if (!varianten[i].erg.erfolg)
         {
-            fprintf(stderr, "Variante %s fehlgeschlagen\n", varianten[i].exe);
+            fprintf(stderr, "Variante %s fehlgeschlagen\n", läufe[i].name);
             erg = varianten[i].erg;
         }
         bis_speicher_arena_zerstören(&varianten[i].speicher);
@@ -285,6 +291,8 @@ stdlib_prüfer_abbruch_prüfen(SPF_schöpfer_t* schöpfer, Stdlib_Prüfer* prüf
     static const SPF_sicherheits_modus_e modi[] = { SPF_SICHERHEIT_DEBUG, SPF_SICHERHEIT_RELEASE_SCHNELL };
 
     BIS_speicher_t sp = bis_speicher_arena(BIS_SPEICHER_MERKMAL_0);
+    char exe[64];
+    qs_stdlib_exe(exe, sizeof(exe), "abbruch");
     BIS_betriebssystem_t bs = bis_bs();
     for (size_t i = 0; i < sizeof(fälle) / sizeof(fälle[0]); ++i)
     {
@@ -310,7 +318,7 @@ stdlib_prüfer_abbruch_prüfen(SPF_schöpfer_t* schöpfer, Stdlib_Prüfer* prüf
             char ausgabe[1024] = {0};
             g32 code = -1;
             TEST_ANNAHME(qs_x64_nativ_bauen_und_ausführen(
-                &sp, &bs, modul, QS_STDLIB_EXE("qs_stdlib"), &code, ausgabe, (g64)sizeof(ausgabe)), "Verknüpfen");
+                &sp, &bs, modul, exe, &code, ausgabe, (g64)sizeof(ausgabe)), "Verknüpfen");
             TEST_ANNAHME_GL_G32(1, code, "Natives Programm muss mit 1 enden");
             TEST_ANNAHME(strstr(ausgabe, fälle[i].meldung) != NULL, "Nativ fehlt die Meldung");
         }
@@ -940,6 +948,20 @@ stdlib_prüfer_prüfung_ausführen(
     QS_AUSGABE(prüfung(schöpfer, prüfer));
 }
 
+static void
+stdlib_prüfer_mit_anspruch_ausführen(
+    SPF_schöpfer_t* schöpfer,
+    Stdlib_Prüfer* prüfer,
+    BIS_text_t name,
+    Stdlib_Prüfung* prüfung,
+    FILE* ausgabe,
+    int anspruch)
+{
+    qs_auswahl.anspruch = anspruch;
+    stdlib_prüfer_prüfung_ausführen(schöpfer, prüfer, name, prüfung, ausgabe);
+    qs_auswahl.anspruch = QS_ANSPRUCH_NORMAL;
+}
+
 Stdlib_Prüfer
 stdlib_prüfer(void)
 {
@@ -963,62 +985,62 @@ stdlib_prüfer_alle_prüfungen_ausführen(SPF_schöpfer_t* schöpfer, Stdlib_Pr�
     stdlib_prüfer_prüfung_ausführen(schöpfer, prüfer, bis_text("Closures: Verträge, Module, Generik, Überladung, Rahmen"), stdlib_prüfer_closures_prüfen, ausgabe);
     stdlib_prüfer_prüfung_ausführen(schöpfer, prüfer, bis_text("Endlose und tief verschachtelte Generik"), stdlib_prüfer_generik_grenzen_prüfen, ausgabe);
     stdlib_prüfer_prüfung_ausführen(schöpfer, prüfer, bis_text("impl-Rümpfe in tiefer Verschachtelung"), stdlib_prüfer_generik_impl_tiefe_prüfen, ausgabe);
-    stdlib_prüfer_prüfung_ausführen(schöpfer, prüfer, bis_text("std/fenster"), stdlib_prüfer_fenster_prüfen, ausgabe);
+    stdlib_prüfer_mit_anspruch_ausführen(schöpfer, prüfer, bis_text("std/fenster"), stdlib_prüfer_fenster_prüfen, ausgabe, QS_ANSPRUCH_BILDSCHIRM);
     stdlib_prüfer_prüfung_ausführen(schöpfer, prüfer, bis_text("std/mathe: Skalare, Vektoren, Matrizen, Quaternionen"), stdlib_prüfer_mathe_prüfen, ausgabe);
     stdlib_prüfer_prüfung_ausführen(schöpfer, prüfer, bis_text("std/zufall: xoshiro256++, Bereiche, Mischen"), stdlib_prüfer_zufall_prüfen, ausgabe);
     stdlib_prüfer_prüfung_ausführen(schöpfer, prüfer, bis_text("std/datum: Vergleichen, Rechnen, Vergangen, Unixzeit, Ausgabe"), stdlib_prüfer_datum_prüfen, ausgabe);
     stdlib_prüfer_prüfung_ausführen(schöpfer, prüfer, bis_text("std/json: Lesen, Schreiben, Fehler, Speicher"), stdlib_prüfer_json_prüfen, ausgabe);
     stdlib_prüfer_prüfung_ausführen(schöpfer, prüfer, bis_text("Modulparameter: Ausprägungen, #wenn, Verträge, JSON_TIEFE"), stdlib_prüfer_modulparameter_prüfen, ausgabe);
-    stdlib_prüfer_prüfung_ausführen(schöpfer, prüfer, bis_text("Modulparameter: Typen, Schranken, Weiterreichen"), stdlib_prüfer_modultypen_prüfen, ausgabe);
+    stdlib_prüfer_mit_anspruch_ausführen(schöpfer, prüfer, bis_text("Modulparameter: Typen, Schranken, Weiterreichen"), stdlib_prüfer_modultypen_prüfen, ausgabe, QS_ANSPRUCH_GROẞ);
     stdlib_prüfer_prüfung_ausführen(schöpfer, prüfer, bis_text("Speicherwirt: Schranke über Modulgrenzen"), stdlib_prüfer_speicherwirt_prüfen, ausgabe);
     stdlib_prüfer_prüfung_ausführen(schöpfer, prüfer, bis_text("std/prüf: Prüfhelfer"), stdlib_prüfer_pruef_prüfen, ausgabe);
     stdlib_prüfer_prüfung_ausführen(schöpfer, prüfer, bis_text("std/grafik/bild: Pixel, BMP, PPM"), stdlib_prüfer_bild_prüfen, ausgabe);
     stdlib_prüfer_prüfung_ausführen(schöpfer, prüfer, bis_text("std/grafik: Grafikeinheit und Softwarerasterer"), stdlib_prüfer_grafik_prüfen, ausgabe);
     stdlib_prüfer_prüfung_ausführen(schöpfer, prüfer, bis_text("std/grafik/zeichner2d: Formen, Schrift, Sprites"), stdlib_prüfer_zeichner2d_prüfen, ausgabe);
-    stdlib_prüfer_prüfung_ausführen(schöpfer, prüfer, bis_text("std/grafik/schrift: TTF, OTF, Rasterung und Schriftatlas"), stdlib_prüfer_schrift_prüfen, ausgabe);
+    stdlib_prüfer_mit_anspruch_ausführen(schöpfer, prüfer, bis_text("std/grafik/schrift: TTF, OTF, Rasterung und Schriftatlas"), stdlib_prüfer_schrift_prüfen, ausgabe, QS_ANSPRUCH_MITTEL);
     stdlib_prüfer_prüfung_ausführen(schöpfer, prüfer, bis_text("std/speicher: Flexarenawirt (Blöcke, Zurücksetzen, Basiswirt)"), stdlib_prüfer_flexarena_prüfen, ausgabe);
-    stdlib_prüfer_prüfung_ausführen(schöpfer, prüfer, bis_text("std/wieland: Kern, Zustand, Eingabe, Anordnung und Palette"), stdlib_prüfer_wieland_prüfen, ausgabe);
-    stdlib_prüfer_prüfung_ausführen(schöpfer, prüfer, bis_text("std/wieland: Zeichenliste, SDF-Shader (Software und D3D12), Text und Symbole"), stdlib_prüfer_wieland_zeichnen_prüfen, ausgabe);
-    stdlib_prüfer_prüfung_ausführen(schöpfer, prüfer, bis_text("std/wieland: Basis-Komponenten, Steuerelemente, Textfeld und Überlagerungen"), stdlib_prüfer_wieland_komponenten_prüfen, ausgabe);
-    stdlib_prüfer_prüfung_ausführen(schöpfer, prüfer, bis_text("std/wieland: Segmentauswahl mit Hervorhebung und Symbolen"), stdlib_prüfer_wieland_segmente_prüfen, ausgabe);
-    stdlib_prüfer_prüfung_ausführen(schöpfer, prüfer, bis_text("std/wieland: Erweiterte Eingaben (Textbereich, Zahlen- und Währungsfeld, Schlagwörter, Einmalcode, Kombifeld, Mehrfachauswahl)"), stdlib_prüfer_wieland_eingaben_prüfen, ausgabe);
-    stdlib_prüfer_prüfung_ausführen(schöpfer, prüfer, bis_text("std/wieland: Kalenderrechnung, Datums- und Zeitraumwähler"), stdlib_prüfer_wieland_datum_prüfen, ausgabe);
-    stdlib_prüfer_prüfung_ausführen(schöpfer, prüfer, bis_text("std/wieland: Monate und Jahre im Kalender der Wähler"), stdlib_prüfer_wieland_kalenderebenen_prüfen, ausgabe);
-    stdlib_prüfer_prüfung_ausführen(schöpfer, prüfer, bis_text("std/wieland: Zeit-, Farb- und Emoji-Wähler"), stdlib_prüfer_wieland_farbe_prüfen, ausgabe);
-    stdlib_prüfer_prüfung_ausführen(schöpfer, prüfer, bis_text("std/wieland: Drehregler, Fader und Bewertung"), stdlib_prüfer_wieland_regler_prüfen, ausgabe);
-    stdlib_prüfer_prüfung_ausführen(schöpfer, prüfer, bis_text("std/wieland: Kürzelrekorder und Ablagefläche"), stdlib_prüfer_wieland_kuerzel_prüfen, ausgabe);
-    stdlib_prüfer_prüfung_ausführen(schöpfer, prüfer, bis_text("std/wieland: Menüknopf, Kontextmenü und Menüleiste"), stdlib_prüfer_wieland_menue_prüfen, ausgabe);
-    stdlib_prüfer_prüfung_ausführen(schöpfer, prüfer, bis_text("std/wieland: Befehlspalette (unscharfe Suche, Tastatur, Fokus)"), stdlib_prüfer_wieland_palette_prüfen, ausgabe);
-    stdlib_prüfer_prüfung_ausführen(schöpfer, prüfer, bis_text("std/wieland: Seitenleiste, Brotkrumen, Werkzeug- und Statusleiste, Dokumentregister"), stdlib_prüfer_wieland_navigation_prüfen, ausgabe);
-    stdlib_prüfer_prüfung_ausführen(schöpfer, prüfer, bis_text("std/wieland: Aufklappfenster und Schublade"), stdlib_prüfer_wieland_einblendung_prüfen, ausgabe);
-    stdlib_prüfer_prüfung_ausführen(schöpfer, prüfer, bis_text("std/wieland: Klappbereich, Akkordeon, Skelett und Tour"), stdlib_prüfer_wieland_tour_prüfen, ausgabe);
-    stdlib_prüfer_prüfung_ausführen(schöpfer, prüfer, bis_text("std/wieland: App-Schale (Fenster, Grafik, Größe, Schlafen, Eingaben, Erscheinungsbild, Lecks)"), stdlib_prüfer_wieland_anwendung_prüfen, ausgabe);
-    stdlib_prüfer_prüfung_ausführen(schöpfer, prüfer, bis_text("std/wieland: App-Schale mit Textfeld (Tippen, Zeigerform, Zwischenablage des Systems)"), stdlib_prüfer_wieland_anwendung_text_prüfen, ausgabe);
-    stdlib_prüfer_prüfung_ausführen(schöpfer, prüfer, bis_text("std/wieland: Speicherlecks und stationäres Einzelbild aller Komponenten"), stdlib_prüfer_wieland_lecks_prüfen, ausgabe);
-    stdlib_prüfer_prüfung_ausführen(schöpfer, prüfer, bis_text("std/wieland: Speicherlecks und stationäres Einzelbild der Menüs, Leisten und Einblendungen"), stdlib_prüfer_wieland_lecks_navigation_prüfen, ausgabe);
-    stdlib_prüfer_prüfung_ausführen(schöpfer, prüfer, bis_text("std/wieland: Virtuelle Liste und Tabelle"), stdlib_prüfer_wieland_daten_prüfen, ausgabe);
-    stdlib_prüfer_prüfung_ausführen(schöpfer, prüfer, bis_text("std/wieland: Datenraster"), stdlib_prüfer_wieland_raster_prüfen, ausgabe);
-    stdlib_prüfer_prüfung_ausführen(schöpfer, prüfer, bis_text("std/wieland: Baum, Baumtabelle und Filterleiste"), stdlib_prüfer_wieland_baum_prüfen, ausgabe);
-    stdlib_prüfer_prüfung_ausführen(schöpfer, prüfer, bis_text("std/wieland: Pfadleiste, Dateidialog und Namenshilfen"), stdlib_prüfer_wieland_dateien_prüfen, ausgabe);
-    stdlib_prüfer_prüfung_ausführen(schöpfer, prüfer, bis_text("std/wieland: Dateibrowser"), stdlib_prüfer_wieland_dateibrowser_prüfen, ausgabe);
-    stdlib_prüfer_prüfung_ausführen(schöpfer, prüfer, bis_text("std/wieland: Speicherlecks und stationäres Einzelbild der Datenkomponenten"), stdlib_prüfer_wieland_lecks_daten_prüfen, ausgabe);
-    stdlib_prüfer_prüfung_ausführen(schöpfer, prüfer, bis_text("std/wieland: Docking-Arbeitsbereich und Layout-Serialisierung"), stdlib_prüfer_wieland_docking_prüfen, ausgabe);
-    stdlib_prüfer_prüfung_ausführen(schöpfer, prüfer, bis_text("std/wieland: Kanban-Tafel, Wochen- und Monatskalender, Gantt-Diagramm"), stdlib_prüfer_wieland_planung_prüfen, ausgabe);
-    stdlib_prüfer_prüfung_ausführen(schöpfer, prüfer, bis_text("std/wieland: Kurven-Editor und Zeitleisten-Editor"), stdlib_prüfer_wieland_kurve_prüfen, ausgabe);
-    stdlib_prüfer_prüfung_ausführen(schöpfer, prüfer, bis_text("std/wieland: Knoten-Editor"), stdlib_prüfer_wieland_knoten_prüfen, ausgabe);
-    stdlib_prüfer_prüfung_ausführen(schöpfer, prüfer, bis_text("std/wieland: Speicherlecks und stationäres Einzelbild der Docking- und Planungskomponenten"), stdlib_prüfer_wieland_lecks_planung_prüfen, ausgabe);
-    stdlib_prüfer_prüfung_ausführen(schöpfer, prüfer, bis_text("std/wieland: Codeblock, JSON-Ansicht und Code-Editor"), stdlib_prüfer_wieland_code_prüfen, ausgabe);
-    stdlib_prüfer_prüfung_ausführen(schöpfer, prüfer, bis_text("std/wieland: Diff-Ansicht und Markdown-Ansicht"), stdlib_prüfer_wieland_diff_md_prüfen, ausgabe);
-    stdlib_prüfer_prüfung_ausführen(schöpfer, prüfer, bis_text("std/wieland: Terminal-Ansicht, Log-Konsole und Hex-Ansicht"), stdlib_prüfer_wieland_konsole_prüfen, ausgabe);
-    stdlib_prüfer_prüfung_ausführen(schöpfer, prüfer, bis_text("std/wieland: Speicherlecks und stationäres Einzelbild der Code- und Text-Werkzeuge"), stdlib_prüfer_wieland_lecks_code_prüfen, ausgabe);
-    stdlib_prüfer_prüfung_ausführen(schöpfer, prüfer, bis_text("std/wieland: Linien-, Balken- und Ringdiagramm, Messanzeige und Anmerkungen"), stdlib_prüfer_wieland_diagramme_prüfen, ausgabe);
-    stdlib_prüfer_prüfung_ausführen(schöpfer, prüfer, bis_text("std/wieland: Wärme- und Baumkarte, Netz, Trichter, Sankey, Streu und Kerzen"), stdlib_prüfer_wieland_schaubilder_prüfen, ausgabe);
-    stdlib_prüfer_prüfung_ausführen(schöpfer, prüfer, bis_text("std/wieland: Punktmatrix, Ereignisspur, Messwertanzeige und Punktschrift"), stdlib_prüfer_wieland_instrumente_prüfen, ausgabe);
-    stdlib_prüfer_prüfung_ausführen(schöpfer, prüfer, bis_text("std/wieland: Waffel, Teilungs- und Belegungsbalken, Balkenliste, Ringe und Kalenderwärmekarte"), stdlib_prüfer_wieland_verteilungen_prüfen, ausgabe);
-    stdlib_prüfer_prüfung_ausführen(schöpfer, prüfer, bis_text("std/wieland: Speicherlecks und stationäres Einzelbild der Diagramme und Instrumente"), stdlib_prüfer_wieland_lecks_diagramme_prüfen, ausgabe);
-    stdlib_prüfer_prüfung_ausführen(schöpfer, prüfer, bis_text("std/wieland: Das Mausrad hat genau einen Empfänger"), stdlib_prüfer_wieland_mausrad_prüfen, ausgabe);
+    stdlib_prüfer_mit_anspruch_ausführen(schöpfer, prüfer, bis_text("std/wieland: Kern, Zustand, Eingabe, Anordnung und Palette"), stdlib_prüfer_wieland_prüfen, ausgabe, QS_ANSPRUCH_GROẞ);
+    stdlib_prüfer_mit_anspruch_ausführen(schöpfer, prüfer, bis_text("std/wieland: Zeichenliste, SDF-Shader (Software und D3D12), Text und Symbole"), stdlib_prüfer_wieland_zeichnen_prüfen, ausgabe, QS_ANSPRUCH_GROẞ);
+    stdlib_prüfer_mit_anspruch_ausführen(schöpfer, prüfer, bis_text("std/wieland: Basis-Komponenten, Steuerelemente, Textfeld und Überlagerungen"), stdlib_prüfer_wieland_komponenten_prüfen, ausgabe, QS_ANSPRUCH_GROẞ);
+    stdlib_prüfer_mit_anspruch_ausführen(schöpfer, prüfer, bis_text("std/wieland: Segmentauswahl mit Hervorhebung und Symbolen"), stdlib_prüfer_wieland_segmente_prüfen, ausgabe, QS_ANSPRUCH_GROẞ);
+    stdlib_prüfer_mit_anspruch_ausführen(schöpfer, prüfer, bis_text("std/wieland: Erweiterte Eingaben (Textbereich, Zahlen- und Währungsfeld, Schlagwörter, Einmalcode, Kombifeld, Mehrfachauswahl)"), stdlib_prüfer_wieland_eingaben_prüfen, ausgabe, QS_ANSPRUCH_GROẞ);
+    stdlib_prüfer_mit_anspruch_ausführen(schöpfer, prüfer, bis_text("std/wieland: Kalenderrechnung, Datums- und Zeitraumwähler"), stdlib_prüfer_wieland_datum_prüfen, ausgabe, QS_ANSPRUCH_GROẞ);
+    stdlib_prüfer_mit_anspruch_ausführen(schöpfer, prüfer, bis_text("std/wieland: Monate und Jahre im Kalender der Wähler"), stdlib_prüfer_wieland_kalenderebenen_prüfen, ausgabe, QS_ANSPRUCH_GROẞ);
+    stdlib_prüfer_mit_anspruch_ausführen(schöpfer, prüfer, bis_text("std/wieland: Zeit-, Farb- und Emoji-Wähler"), stdlib_prüfer_wieland_farbe_prüfen, ausgabe, QS_ANSPRUCH_GROẞ);
+    stdlib_prüfer_mit_anspruch_ausführen(schöpfer, prüfer, bis_text("std/wieland: Drehregler, Fader und Bewertung"), stdlib_prüfer_wieland_regler_prüfen, ausgabe, QS_ANSPRUCH_GROẞ);
+    stdlib_prüfer_mit_anspruch_ausführen(schöpfer, prüfer, bis_text("std/wieland: Kürzelrekorder und Ablagefläche"), stdlib_prüfer_wieland_kuerzel_prüfen, ausgabe, QS_ANSPRUCH_GROẞ);
+    stdlib_prüfer_mit_anspruch_ausführen(schöpfer, prüfer, bis_text("std/wieland: Menüknopf, Kontextmenü und Menüleiste"), stdlib_prüfer_wieland_menue_prüfen, ausgabe, QS_ANSPRUCH_GROẞ);
+    stdlib_prüfer_mit_anspruch_ausführen(schöpfer, prüfer, bis_text("std/wieland: Befehlspalette (unscharfe Suche, Tastatur, Fokus)"), stdlib_prüfer_wieland_palette_prüfen, ausgabe, QS_ANSPRUCH_GROẞ);
+    stdlib_prüfer_mit_anspruch_ausführen(schöpfer, prüfer, bis_text("std/wieland: Seitenleiste, Brotkrumen, Werkzeug- und Statusleiste, Dokumentregister"), stdlib_prüfer_wieland_navigation_prüfen, ausgabe, QS_ANSPRUCH_GROẞ);
+    stdlib_prüfer_mit_anspruch_ausführen(schöpfer, prüfer, bis_text("std/wieland: Aufklappfenster und Schublade"), stdlib_prüfer_wieland_einblendung_prüfen, ausgabe, QS_ANSPRUCH_GROẞ);
+    stdlib_prüfer_mit_anspruch_ausführen(schöpfer, prüfer, bis_text("std/wieland: Klappbereich, Akkordeon, Skelett und Tour"), stdlib_prüfer_wieland_tour_prüfen, ausgabe, QS_ANSPRUCH_GROẞ);
+    stdlib_prüfer_mit_anspruch_ausführen(schöpfer, prüfer, bis_text("std/wieland: App-Schale (Fenster, Grafik, Größe, Schlafen, Eingaben, Erscheinungsbild, Lecks)"), stdlib_prüfer_wieland_anwendung_prüfen, ausgabe, QS_ANSPRUCH_GROẞ | QS_ANSPRUCH_BILDSCHIRM);
+    stdlib_prüfer_mit_anspruch_ausführen(schöpfer, prüfer, bis_text("std/wieland: App-Schale mit Textfeld (Tippen, Zeigerform, Zwischenablage des Systems)"), stdlib_prüfer_wieland_anwendung_text_prüfen, ausgabe, QS_ANSPRUCH_GROẞ | QS_ANSPRUCH_BILDSCHIRM);
+    stdlib_prüfer_mit_anspruch_ausführen(schöpfer, prüfer, bis_text("std/wieland: Speicherlecks und stationäres Einzelbild aller Komponenten"), stdlib_prüfer_wieland_lecks_prüfen, ausgabe, QS_ANSPRUCH_GROẞ);
+    stdlib_prüfer_mit_anspruch_ausführen(schöpfer, prüfer, bis_text("std/wieland: Speicherlecks und stationäres Einzelbild der Menüs, Leisten und Einblendungen"), stdlib_prüfer_wieland_lecks_navigation_prüfen, ausgabe, QS_ANSPRUCH_GROẞ);
+    stdlib_prüfer_mit_anspruch_ausführen(schöpfer, prüfer, bis_text("std/wieland: Virtuelle Liste und Tabelle"), stdlib_prüfer_wieland_daten_prüfen, ausgabe, QS_ANSPRUCH_GROẞ);
+    stdlib_prüfer_mit_anspruch_ausführen(schöpfer, prüfer, bis_text("std/wieland: Datenraster"), stdlib_prüfer_wieland_raster_prüfen, ausgabe, QS_ANSPRUCH_GROẞ);
+    stdlib_prüfer_mit_anspruch_ausführen(schöpfer, prüfer, bis_text("std/wieland: Baum, Baumtabelle und Filterleiste"), stdlib_prüfer_wieland_baum_prüfen, ausgabe, QS_ANSPRUCH_GROẞ);
+    stdlib_prüfer_mit_anspruch_ausführen(schöpfer, prüfer, bis_text("std/wieland: Pfadleiste, Dateidialog und Namenshilfen"), stdlib_prüfer_wieland_dateien_prüfen, ausgabe, QS_ANSPRUCH_GROẞ);
+    stdlib_prüfer_mit_anspruch_ausführen(schöpfer, prüfer, bis_text("std/wieland: Dateibrowser"), stdlib_prüfer_wieland_dateibrowser_prüfen, ausgabe, QS_ANSPRUCH_GROẞ);
+    stdlib_prüfer_mit_anspruch_ausführen(schöpfer, prüfer, bis_text("std/wieland: Speicherlecks und stationäres Einzelbild der Datenkomponenten"), stdlib_prüfer_wieland_lecks_daten_prüfen, ausgabe, QS_ANSPRUCH_GROẞ);
+    stdlib_prüfer_mit_anspruch_ausführen(schöpfer, prüfer, bis_text("std/wieland: Docking-Arbeitsbereich und Layout-Serialisierung"), stdlib_prüfer_wieland_docking_prüfen, ausgabe, QS_ANSPRUCH_GROẞ);
+    stdlib_prüfer_mit_anspruch_ausführen(schöpfer, prüfer, bis_text("std/wieland: Kanban-Tafel, Wochen- und Monatskalender, Gantt-Diagramm"), stdlib_prüfer_wieland_planung_prüfen, ausgabe, QS_ANSPRUCH_GROẞ);
+    stdlib_prüfer_mit_anspruch_ausführen(schöpfer, prüfer, bis_text("std/wieland: Kurven-Editor und Zeitleisten-Editor"), stdlib_prüfer_wieland_kurve_prüfen, ausgabe, QS_ANSPRUCH_GROẞ);
+    stdlib_prüfer_mit_anspruch_ausführen(schöpfer, prüfer, bis_text("std/wieland: Knoten-Editor"), stdlib_prüfer_wieland_knoten_prüfen, ausgabe, QS_ANSPRUCH_GROẞ);
+    stdlib_prüfer_mit_anspruch_ausführen(schöpfer, prüfer, bis_text("std/wieland: Speicherlecks und stationäres Einzelbild der Docking- und Planungskomponenten"), stdlib_prüfer_wieland_lecks_planung_prüfen, ausgabe, QS_ANSPRUCH_GROẞ);
+    stdlib_prüfer_mit_anspruch_ausführen(schöpfer, prüfer, bis_text("std/wieland: Codeblock, JSON-Ansicht und Code-Editor"), stdlib_prüfer_wieland_code_prüfen, ausgabe, QS_ANSPRUCH_GROẞ);
+    stdlib_prüfer_mit_anspruch_ausführen(schöpfer, prüfer, bis_text("std/wieland: Diff-Ansicht und Markdown-Ansicht"), stdlib_prüfer_wieland_diff_md_prüfen, ausgabe, QS_ANSPRUCH_GROẞ);
+    stdlib_prüfer_mit_anspruch_ausführen(schöpfer, prüfer, bis_text("std/wieland: Terminal-Ansicht, Log-Konsole und Hex-Ansicht"), stdlib_prüfer_wieland_konsole_prüfen, ausgabe, QS_ANSPRUCH_GROẞ);
+    stdlib_prüfer_mit_anspruch_ausführen(schöpfer, prüfer, bis_text("std/wieland: Speicherlecks und stationäres Einzelbild der Code- und Text-Werkzeuge"), stdlib_prüfer_wieland_lecks_code_prüfen, ausgabe, QS_ANSPRUCH_GROẞ);
+    stdlib_prüfer_mit_anspruch_ausführen(schöpfer, prüfer, bis_text("std/wieland: Linien-, Balken- und Ringdiagramm, Messanzeige und Anmerkungen"), stdlib_prüfer_wieland_diagramme_prüfen, ausgabe, QS_ANSPRUCH_GROẞ);
+    stdlib_prüfer_mit_anspruch_ausführen(schöpfer, prüfer, bis_text("std/wieland: Wärme- und Baumkarte, Netz, Trichter, Sankey, Streu und Kerzen"), stdlib_prüfer_wieland_schaubilder_prüfen, ausgabe, QS_ANSPRUCH_GROẞ);
+    stdlib_prüfer_mit_anspruch_ausführen(schöpfer, prüfer, bis_text("std/wieland: Punktmatrix, Ereignisspur, Messwertanzeige und Punktschrift"), stdlib_prüfer_wieland_instrumente_prüfen, ausgabe, QS_ANSPRUCH_GROẞ);
+    stdlib_prüfer_mit_anspruch_ausführen(schöpfer, prüfer, bis_text("std/wieland: Waffel, Teilungs- und Belegungsbalken, Balkenliste, Ringe und Kalenderwärmekarte"), stdlib_prüfer_wieland_verteilungen_prüfen, ausgabe, QS_ANSPRUCH_GROẞ);
+    stdlib_prüfer_mit_anspruch_ausführen(schöpfer, prüfer, bis_text("std/wieland: Speicherlecks und stationäres Einzelbild der Diagramme und Instrumente"), stdlib_prüfer_wieland_lecks_diagramme_prüfen, ausgabe, QS_ANSPRUCH_GROẞ);
+    stdlib_prüfer_mit_anspruch_ausführen(schöpfer, prüfer, bis_text("std/wieland: Das Mausrad hat genau einen Empfänger"), stdlib_prüfer_wieland_mausrad_prüfen, ausgabe, QS_ANSPRUCH_GROẞ);
     stdlib_prüfer_prüfung_ausführen(schöpfer, prüfer, bis_text("std/grafik/hlsl: Shader nach HLSL, von D3DCompile angenommen"), stdlib_prüfer_hlsl_prüfen, ausgabe);
     stdlib_prüfer_prüfung_ausführen(schöpfer, prüfer, bis_text("std/grafik/hlsl: Diagnosen für nicht Übersetzbares"), stdlib_prüfer_hlsl_diagnosen_prüfen, ausgabe);
     stdlib_prüfer_prüfung_ausführen(schöpfer, prüfer, bis_text("std/grafik/d3d12: COM-Tabellen und Strukturen wie im Windows-SDK"), stdlib_prüfer_d3d12_layout_prüfen, ausgabe);
-    stdlib_prüfer_prüfung_ausführen(schöpfer, prüfer, bis_text("std/grafik/d3d12: dieselben Bilder wie die Softwareeinheit (WARP, Prüfschicht)"), stdlib_prüfer_d3d12_prüfen, ausgabe);
+    stdlib_prüfer_mit_anspruch_ausführen(schöpfer, prüfer, bis_text("std/grafik/d3d12: dieselben Bilder wie die Softwareeinheit (WARP, Prüfschicht)"), stdlib_prüfer_d3d12_prüfen, ausgabe, QS_ANSPRUCH_MITTEL | QS_ANSPRUCH_BILDSCHIRM);
 }

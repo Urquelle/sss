@@ -292,13 +292,13 @@ qs_faden_nativ(const char* quelle, SPF_sicherheits_modus_e modus, SPF_opt_stufe_
     BIS_speicher_t sp = bis_speicher_arena(BIS_SPEICHER_MERKMAL_0);
     BIS_betriebssystem_t bs = bis_bs();
 #if defined(_WIN32) || defined(WIN32)
-    const char* exe = "e/qs_faden.exe";
+    const char* exe = "e/qs_atomar_faden.exe";
 #else
-    const char* exe = "e/qs_faden";
+    const char* exe = "e/qs_atomar_faden";
 #endif
     char ausgabe[1024] = {0};
     SPF_ir_modul_t* modul = qs_x64_text_zu_ir(
-        &sp, bs, bis_text("e/qs_faden.sss"), bis_text((char*)quelle), modus, stufe);
+        &sp, bs, bis_text("e/qs_atomar_faden.sss"), bis_text((char*)quelle), modus, stufe);
     w32 erg = modul != NULL &&
         qs_x64_nativ_bauen_und_ausführen(&sp, &bs, modul, exe, code, ausgabe, (g64)sizeof(ausgabe));
     bis_speicher_arena_zerstören(&sp);
@@ -355,7 +355,7 @@ qs_faden_vm(BIS_betriebssystem_t bs, const char* quelle, w32 mit_erlaubnis)
     SPF_backend_ergebnis_t erg = { .erfolgreich = false, .fehler_text = bis_text("Übersetzung fehlgeschlagen") };
     BIS_speicher_t sp = bis_speicher_arena(BIS_SPEICHER_MERKMAL_0);
     SPF_ir_modul_t* modul = qs_x64_text_zu_ir(
-        &sp, bs, bis_text("e/qs_faden.sss"), bis_text((char*)quelle), SPF_SICHERHEIT_DEBUG, SPF_OPT_STUFE_O0);
+        &sp, bs, bis_text("e/qs_atomar_faden.sss"), bis_text((char*)quelle), SPF_SICHERHEIT_DEBUG, SPF_OPT_STUFE_O0);
     SPF_backend_t backend = spf_vm_backend();
     void* art = modul != NULL ? backend.Übersetzen(&sp, modul, spf_diagnostik(&sp)) : NULL;
     if (art != NULL)

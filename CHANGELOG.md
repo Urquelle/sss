@@ -15,6 +15,12 @@ Das Format orientiert sich an [Keep a Changelog](https://keepachangelog.com/de/1
   - Beispiel `d/beispiel_closures.sss`, Prüfung `t/stdlib/closures.sss`.
 - **Wieland: `MalerAus(ui; closure)` (`d/std/wieland/kern.sss`):** legt eine Closure als `Maler` in der Einzelbild-Arena ab. Beispiel in der Galerie (Register »Regler«).
 
+### Geändert
+- **Die Testsuite läuft parallel (`sss-s11`, `t/verteiler.c`):** `qs` startet sich je Abschnitt und je Stdlib-Prüfung selbst als Prozess und begrenzt die Zahl nach Kernen und freiem Speicher; Prüfungen mit Fenster, Zwischenablage oder Grafikgerät laufen nie zugleich. Ein Absturz trifft nur seinen Auftrag und zählt als nicht bestanden. Neu sind `--nur <Text>`, `--gleichzeitig <N>`, `--nacheinander` und `--zeiten`.
+
+### Behoben
+- **Gleichzeitig gestartete Prozesse (`q/bis/bs_win32.c`, `q/bis/bs_posix.c`):** Ein Prozess erbte das Ausgaberohr eines anderen, den ein zweiter Faden gerade startete; dessen Aufrufer wartete dann, bis auch der fremde Prozess endete.
+
 ## [0.48.0] - 2026-12-21
 
 ### Hinzugefügt

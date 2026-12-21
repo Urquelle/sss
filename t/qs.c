@@ -79,201 +79,103 @@
 #include "fuzz_prüfungen.c"
 #include "werkbank_prüfungen.c"
 
-int main(void)
+// Jeder Abschnitt baut seinen Prüfer selbst und zählt in `erg`
+typedef struct QS_abschnitt_kontext_t QS_abschnitt_kontext_t;
+struct QS_abschnitt_kontext_t
 {
-    BIS_betriebssystem_t bs = bis_bs();
-    bis_bs_konsole_init(&bs);
+    BIS_betriebssystem_t bs;
+    BIS_speicher_t speicher;
+    SPF_schöpfer_t schöpfer;
+    int ausgeführt;
+    int bestanden;
+};
 
-    n64 start_ns = bis_bs_zeit_ns(&bs);
+#define QS_ABSCHNITT(Typ, prüfer_name, ...) \
+    static void \
+    qs_abschnitt_##prüfer_name(QS_abschnitt_kontext_t* k) \
+    { \
+        Typ p = prüfer_name(); \
+        prüfer_name##_alle_prüfungen_ausführen(__VA_ARGS__, &p, stdout); \
+        k->ausgeführt += p.prüfungen_ausgeführt; \
+        k->bestanden += p.prüfungen_bestanden; \
+    }
 
-    BIS_speicher_t speicher = bis_speicher_arena(BIS_SPEICHER_MERKMAL_0);
-    SPF_schöpfer_t schöpfer = spf_schöpfer(&speicher, &speicher, bs);
+QS_ABSCHNITT(Speicher_Prüfer, speicher_prüfer, &k->speicher)
+QS_ABSCHNITT(BS_Prüfer, bs_prüfer, &k->speicher, &k->bs)
+QS_ABSCHNITT(Text_Prüfer, text_prüfer, &k->speicher)
+QS_ABSCHNITT(Feld_Prüfer, feld_prüfer, &k->speicher)
+QS_ABSCHNITT(SegmentFeld_Prüfer, segment_feld_prüfer, &k->speicher)
+QS_ABSCHNITT(Stapel_Prüfer, stapel_prüfer, &k->speicher)
+QS_ABSCHNITT(Tabelle_Prüfer, tabelle_prüfer, &k->schöpfer)
+QS_ABSCHNITT(Lexer_Prüfer, lexer_prüfer, &k->schöpfer)
+QS_ABSCHNITT(Syntax_Prüfer, syntax_prüfer, &k->schöpfer)
+QS_ABSCHNITT(Semantik_Prüfer, semantik_prüfer, &k->schöpfer)
+QS_ABSCHNITT(Modul_Prüfer, modul_prüfer, &k->schöpfer)
+QS_ABSCHNITT(Ereignis_Prüfer, ereignis_prüfer, &k->schöpfer)
+QS_ABSCHNITT(IR_VM_Prüfer, ir_vm_prüfer, &k->schöpfer)
+QS_ABSCHNITT(X64_Prüfer, x64_prüfer, &k->schöpfer)
+QS_ABSCHNITT(Fremd_Prüfer, fremd_prüfer, &k->schöpfer)
+QS_ABSCHNITT(Routinenwert_Prüfer, routinenwert_prüfer, &k->schöpfer)
+QS_ABSCHNITT(Polymorphie_Prüfer, polymorphie_prüfer, &k->schöpfer)
+QS_ABSCHNITT(Überladung_Prüfer, überladung_prüfer, &k->schöpfer)
+QS_ABSCHNITT(Selbst_Prüfer, selbst_prüfer, &k->schöpfer)
+QS_ABSCHNITT(Erstellungszeit_Prüfer, erstellungszeit_prüfer, &k->schöpfer)
+QS_ABSCHNITT(Stdlib_Prüfer, stdlib_prüfer, &k->schöpfer)
+QS_ABSCHNITT(Namen_Prüfer, namen_prüfer, &k->schöpfer)
+QS_ABSCHNITT(Bedingt_Prüfer, bedingt_prüfer, &k->schöpfer)
+QS_ABSCHNITT(Atomar_Prüfer, atomar_prüfer, &k->schöpfer)
+QS_ABSCHNITT(Opt_Prüfer, opt_prüfer, &k->schöpfer)
+QS_ABSCHNITT(Parallel_Prüfer, parallel_prüfer, &k->schöpfer)
+QS_ABSCHNITT(LSP_Prüfer, lsp_prüfer, &k->schöpfer)
+QS_ABSCHNITT(Fuzz_Prüfer, fuzz_prüfer, &k->speicher, &k->bs)
+QS_ABSCHNITT(Werkbank_Prüfer, werkbank_prüfer, &k->bs)
 
-    fprintf(stdout, "\n--- Speicher Prüfungen ---\n");
-    Speicher_Prüfer sp_prüfer = speicher_prüfer();
-    speicher_prüfer_alle_prüfungen_ausführen(&speicher, &sp_prüfer, stdout);
+typedef struct QS_abschnitt_t QS_abschnitt_t;
+struct QS_abschnitt_t
+{
+    const char* titel;
+    void (*Ausführen)(QS_abschnitt_kontext_t* kontext);
+    // Je Prüfung ein Prozess; das verlangt eigene Dateinamen je Prüfung. Sonst läuft der Abschnitt am Stück
+    w32 einzeln;
+    int anspruch; // QS_anspruch_e, für den Abschnitt am Stück
+};
 
-    fprintf(stdout, "\n--- Betriebssystem (OS-Abstraktion) Prüfungen ---\n");
-    BS_Prüfer os_prüfer = bs_prüfer();
-    bs_prüfer_alle_prüfungen_ausführen(&speicher, &bs, &os_prüfer, stdout);
+// Abschnitte laufen nebeneinander: keine zwei dürfen dieselbe Datei in e/ schreiben
+static const QS_abschnitt_t qs_abschnitte[] = {
+    { "Speicher Prüfungen", qs_abschnitt_speicher_prüfer, false, QS_ANSPRUCH_NORMAL },
+    { "Betriebssystem (OS-Abstraktion) Prüfungen", qs_abschnitt_bs_prüfer, false, QS_ANSPRUCH_NORMAL },
+    { "Text Prüfungen", qs_abschnitt_text_prüfer, false, QS_ANSPRUCH_NORMAL },
+    { "Feld Prüfungen", qs_abschnitt_feld_prüfer, false, QS_ANSPRUCH_NORMAL },
+    { "SegmentFeld Prüfungen", qs_abschnitt_segment_feld_prüfer, false, QS_ANSPRUCH_NORMAL },
+    { "Stapel & Kette Prüfungen", qs_abschnitt_stapel_prüfer, false, QS_ANSPRUCH_NORMAL },
+    { "Tabelle, Interning, Quelle & Diagnostik Prüfungen", qs_abschnitt_tabelle_prüfer, false, QS_ANSPRUCH_NORMAL },
+    { "Lexer Prüfungen", qs_abschnitt_lexer_prüfer, false, QS_ANSPRUCH_NORMAL },
+    { "Syntax Prüfungen", qs_abschnitt_syntax_prüfer, false, QS_ANSPRUCH_NORMAL },
+    { "Semantik Prüfungen", qs_abschnitt_semantik_prüfer, false, QS_ANSPRUCH_NORMAL },
+    { "Modulsystem Prüfungen", qs_abschnitt_modul_prüfer, false, QS_ANSPRUCH_NORMAL },
+    { "Ereignis- & Hook-System Prüfungen", qs_abschnitt_ereignis_prüfer, false, QS_ANSPRUCH_NORMAL },
+    { "SSA-IR, Bytecode-VM, Comptime (#!) & REPL Prüfungen", qs_abschnitt_ir_vm_prüfer, false, QS_ANSPRUCH_NORMAL },
+    { "Natives x86-64-Backend (Kodierer, Linear-Scan, COFF/ELF64 & E2E-Parität)", qs_abschnitt_x64_prüfer, false, QS_ANSPRUCH_NORMAL },
+    { "Fremdschnittstelle (FFI) Prüfungen", qs_abschnitt_fremd_prüfer, false, QS_ANSPRUCH_NORMAL },
+    { "Routinenwert-Prüfungen", qs_abschnitt_routinenwert_prüfer, false, QS_ANSPRUCH_MITTEL },
+    { "Prüfungen der ?-Parameter", qs_abschnitt_polymorphie_prüfer, false, QS_ANSPRUCH_NORMAL },
+    { "Überladungs-Prüfungen", qs_abschnitt_überladung_prüfer, false, QS_ANSPRUCH_NORMAL },
+    { "Selbstwahrnehmung-Prüfungen", qs_abschnitt_selbst_prüfer, false, QS_ANSPRUCH_NORMAL },
+    { "Erstellungszeit-Werte (#!) Prüfungen", qs_abschnitt_erstellungszeit_prüfer, false, QS_ANSPRUCH_NORMAL },
+    { "Standardbibliothek-Prüfungen", qs_abschnitt_stdlib_prüfer, true, QS_ANSPRUCH_NORMAL },
+    { "Namen-Prüfungen", qs_abschnitt_namen_prüfer, false, QS_ANSPRUCH_NORMAL },
+    { "Bedingte Übersetzung (#wenn) Prüfungen", qs_abschnitt_bedingt_prüfer, false, QS_ANSPRUCH_NORMAL },
+    { "Atomare Operationen & #eingebaut Prüfungen", qs_abschnitt_atomar_prüfer, false, QS_ANSPRUCH_NORMAL },
+    { "SSA-IR Optimierungs-Prüfungen (Block-Parameter, Mem2Reg, Folding, DCE, Inlining)", qs_abschnitt_opt_prüfer, false, QS_ANSPRUCH_NORMAL },
+    { "Nebenläufigkeit, Parallele Pipeline & JSON Prüfungen", qs_abschnitt_parallel_prüfer, false, QS_ANSPRUCH_NORMAL },
+    { "Language-Server (LSP) Prüfungen", qs_abschnitt_lsp_prüfer, false, QS_ANSPRUCH_NORMAL },
+    { "Fuzzing & Robustheits-Prüfungen", qs_abschnitt_fuzz_prüfer, false, QS_ANSPRUCH_NORMAL },
+    { "Werkbank", qs_abschnitt_werkbank_prüfer, false, QS_ANSPRUCH_NORMAL },
+};
 
-    fprintf(stdout, "\n--- Text Prüfungen ---\n");
-    Text_Prüfer txt_prüfer = text_prüfer();
-    text_prüfer_alle_prüfungen_ausführen(&speicher, &txt_prüfer, stdout);
+#include "verteiler.c"
 
-    fprintf(stdout, "\n--- Feld Prüfungen ---\n");
-    Feld_Prüfer fld_prüfer = feld_prüfer();
-    feld_prüfer_alle_prüfungen_ausführen(&speicher, &fld_prüfer, stdout);
-
-    fprintf(stdout, "\n--- SegmentFeld Prüfungen ---\n");
-    SegmentFeld_Prüfer sf_prüfer = segment_feld_prüfer();
-    segment_feld_prüfer_alle_prüfungen_ausführen(&speicher, &sf_prüfer, stdout);
-
-    fprintf(stdout, "\n--- Stapel & Kette Prüfungen ---\n");
-    Stapel_Prüfer stp_prüfer = stapel_prüfer();
-    stapel_prüfer_alle_prüfungen_ausführen(&speicher, &stp_prüfer, stdout);
-
-    fprintf(stdout, "\n--- Tabelle, Interning, Quelle & Diagnostik Prüfungen ---\n");
-    Tabelle_Prüfer tab_prüfer = tabelle_prüfer();
-    tabelle_prüfer_alle_prüfungen_ausführen(&schöpfer, &tab_prüfer, stdout);
-
-    fprintf(stdout, "\n--- Lexer Prüfungen ---\n");
-    Lexer_Prüfer lex_prüfer = lexer_prüfer();
-    lexer_prüfer_alle_prüfungen_ausführen(&schöpfer, &lex_prüfer, stdout);
-
-    fprintf(stdout, "\n--- Syntax Prüfungen ---\n");
-    Syntax_Prüfer syn_prüfer = syntax_prüfer();
-    syntax_prüfer_alle_prüfungen_ausführen(&schöpfer, &syn_prüfer, stdout);
-
-    fprintf(stdout, "\n--- Semantik Prüfungen ---\n");
-    Semantik_Prüfer sem_prüfer = semantik_prüfer();
-    semantik_prüfer_alle_prüfungen_ausführen(&schöpfer, &sem_prüfer, stdout);
-
-    fprintf(stdout, "\n--- Modulsystem Prüfungen ---\n");
-    Modul_Prüfer mod_prüfer = modul_prüfer();
-    modul_prüfer_alle_prüfungen_ausführen(&schöpfer, &mod_prüfer, stdout);
-
-    fprintf(stdout, "\n--- Ereignis- & Hook-System Prüfungen ---\n");
-    Ereignis_Prüfer ev_prüfer = ereignis_prüfer();
-    ereignis_prüfer_alle_prüfungen_ausführen(&schöpfer, &ev_prüfer, stdout);
-
-    fprintf(stdout, "\n--- SSA-IR, Bytecode-VM, Comptime (#!) & REPL Prüfungen ---\n");
-    IR_VM_Prüfer vm_prüfer = ir_vm_prüfer();
-    ir_vm_prüfer_alle_prüfungen_ausführen(&schöpfer, &vm_prüfer, stdout);
-
-    fprintf(stdout, "\n--- Natives x86-64-Backend (Kodierer, Linear-Scan, COFF/ELF64 & E2E-Parität) ---\n");
-    X64_Prüfer x64_pr = x64_prüfer();
-    x64_prüfer_alle_prüfungen_ausführen(&schöpfer, &x64_pr, stdout);
-
-    fprintf(stdout, "\n--- Fremdschnittstelle (FFI) Prüfungen ---\n");
-    Fremd_Prüfer fremd_pr = fremd_prüfer();
-    fremd_prüfer_alle_prüfungen_ausführen(&schöpfer, &fremd_pr, stdout);
-
-    fprintf(stdout, "\n--- Routinenwert-Prüfungen ---\n");
-    Routinenwert_Prüfer rw_pr = routinenwert_prüfer();
-    routinenwert_prüfer_alle_prüfungen_ausführen(&schöpfer, &rw_pr, stdout);
-
-    fprintf(stdout, "\n--- Prüfungen der ?-Parameter ---\n");
-    Polymorphie_Prüfer poly_pr = polymorphie_prüfer();
-    polymorphie_prüfer_alle_prüfungen_ausführen(&schöpfer, &poly_pr, stdout);
-
-    fprintf(stdout, "\n--- Überladungs-Prüfungen ---\n");
-    Überladung_Prüfer überladung_pr = überladung_prüfer();
-    überladung_prüfer_alle_prüfungen_ausführen(&schöpfer, &überladung_pr, stdout);
-
-    fprintf(stdout, "\n--- Selbstwahrnehmung-Prüfungen ---\n");
-    Selbst_Prüfer selbst_pr = selbst_prüfer();
-    selbst_prüfer_alle_prüfungen_ausführen(&schöpfer, &selbst_pr, stdout);
-
-    fprintf(stdout, "\n--- Erstellungszeit-Werte (#!) Prüfungen ---\n");
-    Erstellungszeit_Prüfer ez_pr = erstellungszeit_prüfer();
-    erstellungszeit_prüfer_alle_prüfungen_ausführen(&schöpfer, &ez_pr, stdout);
-
-    fprintf(stdout, "\n--- Standardbibliothek-Prüfungen ---\n");
-    Stdlib_Prüfer sl_pr = stdlib_prüfer();
-    stdlib_prüfer_alle_prüfungen_ausführen(&schöpfer, &sl_pr, stdout);
-
-    fprintf(stdout, "\n--- Namen-Prüfungen ---\n");
-    Namen_Prüfer namen_pr = namen_prüfer();
-    namen_prüfer_alle_prüfungen_ausführen(&schöpfer, &namen_pr, stdout);
-
-    fprintf(stdout, "\n--- Bedingte Übersetzung (#wenn) Prüfungen ---\n");
-    Bedingt_Prüfer bed_pr = bedingt_prüfer();
-    bedingt_prüfer_alle_prüfungen_ausführen(&schöpfer, &bed_pr, stdout);
-
-    fprintf(stdout, "\n--- Atomare Operationen & #eingebaut Prüfungen ---\n");
-    Atomar_Prüfer atom_pr = atomar_prüfer();
-    atomar_prüfer_alle_prüfungen_ausführen(&schöpfer, &atom_pr, stdout);
-
-    fprintf(stdout, "\n--- SSA-IR Optimierungs-Prüfungen (Block-Parameter, Mem2Reg, Folding, DCE, Inlining) ---\n");
-    Opt_Prüfer op_prüfer = opt_prüfer();
-    opt_prüfer_alle_prüfungen_ausführen(&schöpfer, &op_prüfer, stdout);
-
-    fprintf(stdout, "\n--- Nebenläufigkeit, Parallele Pipeline & JSON Prüfungen ---\n");
-    Parallel_Prüfer par_prüfer = parallel_prüfer();
-    parallel_prüfer_alle_prüfungen_ausführen(&schöpfer, &par_prüfer, stdout);
-
-    fprintf(stdout, "\n--- Language-Server (LSP) Prüfungen ---\n");
-    LSP_Prüfer ls_prüfer = lsp_prüfer();
-    lsp_prüfer_alle_prüfungen_ausführen(&schöpfer, &ls_prüfer, stdout);
-
-    fprintf(stdout, "\n--- Fuzzing & Robustheits-Prüfungen ---\n");
-    Fuzz_Prüfer fz_prüfer = fuzz_prüfer();
-    fuzz_prüfer_alle_prüfungen_ausführen(&speicher, &bs, &fz_prüfer, stdout);
-
-    fprintf(stdout, "\n--- Werkbank ---\n");
-    Werkbank_Prüfer wb_pr = werkbank_prüfer();
-    werkbank_prüfer_alle_prüfungen_ausführen(&bs, &wb_pr, stdout);
-
-    int gesamt_ausgeführt =
-        sp_prüfer.prüfungen_ausgeführt +
-        os_prüfer.prüfungen_ausgeführt +
-        txt_prüfer.prüfungen_ausgeführt +
-        fld_prüfer.prüfungen_ausgeführt +
-        sf_prüfer.prüfungen_ausgeführt +
-        stp_prüfer.prüfungen_ausgeführt +
-        tab_prüfer.prüfungen_ausgeführt +
-        lex_prüfer.prüfungen_ausgeführt +
-        syn_prüfer.prüfungen_ausgeführt +
-        sem_prüfer.prüfungen_ausgeführt +
-        mod_prüfer.prüfungen_ausgeführt +
-        ev_prüfer.prüfungen_ausgeführt +
-        vm_prüfer.prüfungen_ausgeführt +
-        x64_pr.prüfungen_ausgeführt +
-        fremd_pr.prüfungen_ausgeführt +
-        rw_pr.prüfungen_ausgeführt +
-        poly_pr.prüfungen_ausgeführt +
-        überladung_pr.prüfungen_ausgeführt +
-        selbst_pr.prüfungen_ausgeführt +
-        ez_pr.prüfungen_ausgeführt +
-        sl_pr.prüfungen_ausgeführt +
-        namen_pr.prüfungen_ausgeführt +
-        bed_pr.prüfungen_ausgeführt +
-        atom_pr.prüfungen_ausgeführt +
-        op_prüfer.prüfungen_ausgeführt +
-        par_prüfer.prüfungen_ausgeführt +
-        ls_prüfer.prüfungen_ausgeführt +
-        fz_prüfer.prüfungen_ausgeführt +
-        wb_pr.prüfungen_ausgeführt;
-
-    int gesamt_bestanden =
-        sp_prüfer.prüfungen_bestanden +
-        os_prüfer.prüfungen_bestanden +
-        txt_prüfer.prüfungen_bestanden +
-        fld_prüfer.prüfungen_bestanden +
-        sf_prüfer.prüfungen_bestanden +
-        stp_prüfer.prüfungen_bestanden +
-        tab_prüfer.prüfungen_bestanden +
-        lex_prüfer.prüfungen_bestanden +
-        syn_prüfer.prüfungen_bestanden +
-        sem_prüfer.prüfungen_bestanden +
-        mod_prüfer.prüfungen_bestanden +
-        ev_prüfer.prüfungen_bestanden +
-        vm_prüfer.prüfungen_bestanden +
-        x64_pr.prüfungen_bestanden +
-        fremd_pr.prüfungen_bestanden +
-        rw_pr.prüfungen_bestanden +
-        poly_pr.prüfungen_bestanden +
-        überladung_pr.prüfungen_bestanden +
-        selbst_pr.prüfungen_bestanden +
-        ez_pr.prüfungen_bestanden +
-        sl_pr.prüfungen_bestanden +
-        namen_pr.prüfungen_bestanden +
-        bed_pr.prüfungen_bestanden +
-        atom_pr.prüfungen_bestanden +
-        op_prüfer.prüfungen_bestanden +
-        par_prüfer.prüfungen_bestanden +
-        ls_prüfer.prüfungen_bestanden +
-        fz_prüfer.prüfungen_bestanden +
-        wb_pr.prüfungen_bestanden;
-
-    n64 ende_ns = bis_bs_zeit_ns(&bs);
-    fprintf(stdout, "\n========================================\n");
-    fprintf(stdout, "Gesamtergebnis: %d/%d Prüfungen bestanden (%.2f ms)\n",
-        gesamt_bestanden, gesamt_ausgeführt, bis_bs_zeit_differenz_ms(start_ns, ende_ns));
-    fprintf(stdout, "========================================\n");
-
-    bis_speicher_arena_zerstören(&speicher);
-
-    return gesamt_bestanden == gesamt_ausgeführt ? 0 : 1;
+int main(int argc, char** argv)
+{
+    return qs_verteiler_starten(argc, argv);
 }

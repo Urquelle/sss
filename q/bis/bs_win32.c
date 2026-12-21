@@ -875,14 +875,50 @@ BIS_BETRIEBSSYSTEM_PROZESS_AUSFÜHREN(bis_betriebssystem_prozess_ausführen)
         SetHandleInformation(lese_rohr, HANDLE_FLAG_INHERIT, 0);
     }
 
-    STARTUPINFOW si = {0};
-    si.cb = (DWORD)sizeof(STARTUPINFOW);
+    STARTUPINFOEXW si = {0};
+    si.StartupInfo.cb = (DWORD)sizeof(STARTUPINFOW);
+    DWORD merkmale = 0;
+    HANDLE erben[2] = {0};
     if (erfassen)
     {
-        si.dwFlags = STARTF_USESTDHANDLES;
-        si.hStdOutput = schreib_rohr;
-        si.hStdError = schreib_rohr;
-        si.hStdInput = GetStdHandle(STD_INPUT_HANDLE);
+        si.StartupInfo.dwFlags = STARTF_USESTDHANDLES;
+        si.StartupInfo.hStdOutput = schreib_rohr;
+        si.StartupInfo.hStdError = schreib_rohr;
+        si.StartupInfo.hStdInput = GetStdHandle(STD_INPUT_HANDLE);
+
+        // Nur diese Kennungen vererben: sonst bekäme ein gleichzeitig aus einem anderen Faden gestarteter
+        // Prozess auch dieses Rohr, und das Lesen unten endete erst mit ihm
+        DWORD anzahl_erben = 0;
+        DWORD eigenschaften = 0;
+        erben[anzahl_erben++] = schreib_rohr;
+        if (si.StartupInfo.hStdInput != NULL && si.StartupInfo.hStdInput != INVALID_HANDLE_VALUE &&
+            GetHandleInformation(si.StartupInfo.hStdInput, &eigenschaften) &&
+            (eigenschaften & HANDLE_FLAG_INHERIT) != 0)
+        {
+            erben[anzahl_erben++] = si.StartupInfo.hStdInput;
+        }
+        SIZE_T listen_größe = 0;
+        InitializeProcThreadAttributeList(NULL, 1, 0, &listen_größe);
+        LPPROC_THREAD_ATTRIBUTE_LIST liste =
+            (LPPROC_THREAD_ATTRIBUTE_LIST)bis_betriebssystem_speicher_anfordern((g64)listen_größe);
+        if (liste != NULL && InitializeProcThreadAttributeList(liste, 1, 0, &listen_größe))
+        {
+            if (UpdateProcThreadAttribute(liste, 0, PROC_THREAD_ATTRIBUTE_HANDLE_LIST,
+                    erben, anzahl_erben * sizeof(HANDLE), NULL, NULL))
+            {
+                si.StartupInfo.cb = (DWORD)sizeof(STARTUPINFOEXW);
+                si.lpAttributeList = liste;
+                merkmale = EXTENDED_STARTUPINFO_PRESENT;
+            }
+            else
+            {
+                DeleteProcThreadAttributeList(liste);
+            }
+        }
+        if (merkmale == 0 && liste != NULL)
+        {
+            bis_betriebssystem_speicher_freigeben(liste);
+        }
     }
 
     PROCESS_INFORMATION pi = {0};
@@ -892,11 +928,16 @@ BIS_BETRIEBSSYSTEM_PROZESS_AUSFÜHREN(bis_betriebssystem_prozess_ausführen)
         NULL,
         NULL,
         erfassen ? TRUE : FALSE,
-        0,
+        merkmale,
         NULL,
         NULL,
-        &si,
+        &si.StartupInfo,
         &pi);
+    if (si.lpAttributeList != NULL)
+    {
+        DeleteProcThreadAttributeList(si.lpAttributeList);
+        bis_betriebssystem_speicher_freigeben(si.lpAttributeList);
+    }
 
     bis_betriebssystem_speicher_freigeben(befehl_weit);
 

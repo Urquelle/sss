@@ -64,7 +64,7 @@ SSS trennt syntaktische Rollen eindeutig — ohne mehrdeutige Mehrfachbelegung v
 
 ## Erstellen & Prüfen (C17 mit Clang)
 
-Das Projekt nutzt einen schnellen Unity-Build (`b/sss.c` für den Ersteller, `t/qs.c` für die Testsuite mit aktuell **416 Prüfungen**, strikt `-Wall -Wextra -Werror` ohne `-Wno-*`-Ausnahmen):
+Das Projekt nutzt einen schnellen Unity-Build (`b/sss.c` für den Ersteller, `t/qs.c` für die Testsuite mit aktuell **422 Prüfungen**, strikt `-Wall -Wextra -Werror` ohne `-Wno-*`-Ausnahmen):
 
 ### Windows (Clang / MSVC-SDK)
 ```bat
@@ -79,6 +79,15 @@ bash s/c.sh            # Erstellt e/sss & e/qs und führt alle Prüfungen aus
 bash s/c.sh asan       # Zusätzlich mit AddressSanitizer & UBSan
 bash s/c.sh fuzz       # LibFuzzer-Harness bauen & 10s-Smoke-Test auf t/fuzz/corpus ausführen
 bash s/c.sh ohne-tests # Nur kompilieren
+```
+
+Die Testsuite verteilt ihre Prüfungen auf eigene Prozesse, so viele, wie Kerne und freier Speicher zulassen (ein Wieland-Programm braucht rund 4,5 GiB). Direkt aufgerufen, aus dem Wurzelverzeichnis und unter Windows am schnellsten in einer Visual-Studio-Umgebung:
+
+```bash
+e/qs --nur std/json    # nur Abschnitte oder Prüfungen, deren Name den Text enthält
+e/qs --gleichzeitig 2  # höchstens zwei Prozesse zugleich
+e/qs --nacheinander    # alles in einem Prozess, etwa für den Inspektor
+e/qs --zeiten          # zusätzlich die längsten Aufträge nennen
 ```
 
 Linux lässt sich auch von Windows aus prüfen: `docker build -f Dockerfile.linux -t sss-linux .` und `docker run --rm sss-linux`.

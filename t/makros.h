@@ -12,8 +12,62 @@
 
 static char qs_letzte_meldung[1024];
 
+// Was eine Prüfung neben sich verträgt (t/verteiler.c)
+typedef enum QS_anspruch_e
+{
+    QS_ANSPRUCH_NORMAL = 0,
+    QS_ANSPRUCH_MITTEL = 1,     // um 1 GiB Speicher
+    QS_ANSPRUCH_GROẞ = 2,       // mehrere GiB Speicher
+    QS_ANSPRUCH_BILDSCHIRM = 4, // Fenster, Zwischenablage oder Grafikgerät: nie zwei zugleich
+} QS_anspruch_e;
+
+// Welche Prüfungen dieser Prozess ausführt; gesetzt in t/verteiler.c
+typedef struct QS_auswahl_t QS_auswahl_t;
+struct QS_auswahl_t
+{
+    int nummer;           // laufende Nummer der nächsten Prüfung im Abschnitt, ab 0
+    int nur_nummer;       // -1: alle
+    const char* nur_text; // NULL: alle, sonst nur Namen, die den Text enthalten
+    int anspruch;         // QS_anspruch_e (kombinierbar) der gerade gemeldeten Prüfung
+    // Wenn gesetzt, wird nichts ausgeführt, sondern jede gewählte Prüfung gemeldet
+    void (*Auflisten)(void* kontext, const char* name, int nummer, int anspruch);
+    void* kontext;
+};
+
+static QS_auswahl_t qs_auswahl = { .nur_nummer = -1 };
+
+static inline int
+qs_prüfung_gewählt(const char* name)
+{
+    int nummer = qs_auswahl.nummer++;
+    if ((qs_auswahl.nur_nummer >= 0 && nummer != qs_auswahl.nur_nummer) ||
+        (qs_auswahl.nur_text != NULL && strstr(name, qs_auswahl.nur_text) == NULL))
+    {
+        return 0;
+    }
+    if (qs_auswahl.Auflisten != NULL)
+    {
+        qs_auswahl.Auflisten(qs_auswahl.kontext, name, nummer, qs_auswahl.anspruch);
+        return 0;
+    }
+    return 1;
+}
+
+static inline void
+qs_zwischenüberschrift(FILE* ausgabe, const char* titel)
+{
+    if (qs_auswahl.Auflisten == NULL)
+    {
+        fprintf(ausgabe, "\n--- %s ---\n", titel);
+    }
+}
+
 #define QS_AUSGABE(Ausdruck) \
     do { \
+        if (!qs_prüfung_gewählt(name.daten)) \
+        { \
+            break; \
+        } \
         int ist_konsole = (ausgabe == stdout); \
         prüfer->prüfungen_ausgeführt += 1; \
         fprintf(ausgabe, "Prüfung läuft: %s ... ", name.daten); \
