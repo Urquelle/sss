@@ -428,6 +428,9 @@ bedingt_prüfer_lokale_namen_prüfen(SPF_schöpfer_t* schöpfer, Bedingt_Prüfer
          8, "Variablen"},
         {"G || () -> (G32; G32) { ergo 1; 2. }\nF || () -> G32 { a; b |= G(). ergo a + b. }\nb || F().\n"
          "Ausführen || () -> G32 { ergo b. }", 3, "Mehrfach-Bindung"},
+        {"S || schablone { b | G32. }\nG || () -> (G32; G32) { ergo 1; 2. }\n"
+         "F || () -> G32 { s | S. a; s/b |= G(). ergo a + s/b. }\nb || F().\n"
+         "Ausführen || () -> G32 { ergo b. }", 3, "Feld als Ziel einer Mehrfachbindung"},
         {"F || () -> (roh | G32; n | G32) { ergo roh = 1; n = 2. }\nG || () -> G32 { a; b |= F(). ergo a + b. }\n"
          "roh || G().\nAusführen || () -> G32 { ergo roh. }", 3, "benannte Rückgabe"},
         {"F || () -> G32 { s |= 0. für i | 0..4 { s += i. } für 0..3 { s += es. } ergo s. }\ni || F().\nes || F().\n"

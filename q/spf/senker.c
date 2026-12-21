@@ -5235,7 +5235,12 @@ senker_anweisung_senken(SPF_senker_t* s, SYN_knoten_t* knoten)
                     ziel_slots[i] = SPF_IR_WERT_UNGÜLTIG;
                     continue;
                 }
-                if (z->ist_deklaration)
+                if (z->ort != NULL)
+                {
+                    // Wie bei der einfachen Zuweisung steht der Ort (auch sein Index) vor dem Aufruf fest
+                    ziel_slots[i] = senker_lwert_adresse(s, z->ort);
+                }
+                else if (z->ist_deklaration)
                 {
                     ziel_slots[i] = senker_symbol_slot_finden_oder_anlegen(s, z->symbol, z->name, z->datentyp);
                 }
@@ -5266,6 +5271,19 @@ senker_anweisung_senken(SPF_senker_t* s, SYN_knoten_t* knoten)
                         }
                     }
                 }
+            }
+
+            // Ein Aggregat kommt als Adresse zurück, vielleicht auf eines der Ziele (`a; b = Tausche(&a; &b).`).
+            // Was nach einem schon vorhandenen Ziel geschrieben wird, braucht deshalb eine Kopie davor.
+            g32* kopien = (g32*)s->speicher->Anfordern(s->speicher, (g64)(z_anz > 0 ? z_anz : 1) * (g64)sizeof(g32));
+            w32 überschreibt = false;
+            for (g32 i = 0; i < z_anz; ++i)
+            {
+                SYN_bindung_ziel_t* z = bis_feld_zgr_element(ziele, i);
+                w32 schreibt = !z->ist_platzhalter && ziel_slots[i] != SPF_IR_WERT_UNGÜLTIG;
+                kopien[i] = schreibt && überschreibt && senker_ist_aggregat(z->datentyp)
+                    ? senker_emit_alloka(s, senker_datentyp_größe(z->datentyp)) : SPF_IR_WERT_UNGÜLTIG;
+                überschreibt = überschreibt || (schreibt && !z->ist_deklaration);
             }
 
             SYN_knoten_t* rhs = anw->mehrfach_bindung.ausdruck;
@@ -5303,6 +5321,16 @@ senker_anweisung_senken(SPF_senker_t* s, SYN_knoten_t* knoten)
             {
                 senker_oder_ergo_fehler_prüfen(
                     s, rhs, aufruf->ausdruck->aufruf.basis->datentyp, err_dt_vorab, err_sicher_slot);
+            }
+
+            for (g32 i = 0; i < z_anz; ++i)
+            {
+                SYN_bindung_ziel_t* z = bis_feld_zgr_element(ziele, i);
+                if (kopien[i] != SPF_IR_WERT_UNGÜLTIG)
+                {
+                    senker_wert_in_slot_schreiben(s, kopien[i], extrahiert[i], z->datentyp);
+                    extrahiert[i] = kopien[i];
+                }
             }
 
             for (g32 i = 0; i < z_anz; ++i)

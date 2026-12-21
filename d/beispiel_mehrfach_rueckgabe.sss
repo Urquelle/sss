@@ -25,6 +25,11 @@ PunktUndSumme || (x | G32; y | G32) -> (Punkt; G32)
     ergo p; x + y.
 }
 
+Vertauscht || (a | *Punkt; b | *Punkt) -> (Punkt; Punkt)
+{
+    ergo *b; *a.
+}
+
 ## 3. Benamte Rückgaben mit Standardwerten. Die Namen sind keine Variablen im Rumpf;
 ## `ergo` darf genau die Rückgaben auslassen, die einen Standardwert haben.
 SicherTeilen || (a | G32; b | G32) -> (resultat | G32 = 0; fehler | FehlerOpt = /Nichts)
@@ -115,6 +120,28 @@ Ausführen || (parameter | []Text) -> G32
     #ausgabe p/x
     #ausgabe p/y
     #ausgabe s
+
+    ## Felder, Elemente und `*zeiger` als Ziele: immer zugewiesen, auch neben neuen Variablen
+    werte | [3]G64 = { 0; 0; 0 }.
+    werte[0]; rest2 |= Teile(17; 5).
+    #ausgabe werte[0]
+    #ausgabe rest2
+    zeiger | *G64 = &werte[1].
+    *zeiger; werte[2] = Teile(29; 6).
+    #ausgabe werte[1]
+    #ausgabe werte[2]
+
+    ## Die Ziele stehen vor dem Aufruf fest: geschrieben wird werte[0], nicht werte[2]
+    i | G64 = 0.
+    i; werte[i] = Teile(20; 8).
+    #ausgabe i
+    #ausgabe werte[0]
+
+    ## Zwei Elemente tauschen
+    punkte | [2]Punkt = { { /x = 1; /y = 2 }; { /x = 3; /y = 4 } }.
+    punkte[0]; punkte[1] = Vertauscht(&punkte[0]; &punkte[1]).
+    #ausgabe punkte[0]/x
+    #ausgabe punkte[1]/x
 
     ## oder_ergo Erfolgspfad
     e1; f1 |= Rechne(100; 4; 7).

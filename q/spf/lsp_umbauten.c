@@ -259,6 +259,11 @@ umbau_anweisung_kinder(UMBAU_baum_t* b, SYN_knoten_t* k, g32 ich)
             umbau_sammeln(b, a->wert.ausdruck, ich, UMBAU_KANTE_SONST);
             break;
         case AST_KNOTEN_ANWEISUNG_MEHRFACH_BINDUNG:
+            for (g32 i = 0; i < bis_feld_anzahl(a->mehrfach_bindung.ziele); ++i)
+            {
+                SYN_bindung_ziel_t* z = bis_feld_zgr_element(a->mehrfach_bindung.ziele, i);
+                umbau_sammeln(b, z->ort, ich, UMBAU_KANTE_LINKS);
+            }
             umbau_sammeln(b, a->mehrfach_bindung.ausdruck, ich, UMBAU_KANTE_WERT);
             break;
         case AST_KNOTEN_ANWEISUNG_ANNAHME:
@@ -770,7 +775,8 @@ umbau_verschiebbar(const UMBAU_t* u, g32 anweisung, g32 i)
             // Der Aufruf liefe früher: Was vorher gelesen wird, darf er nicht ändern können
             g32 kern = umbau_kern(b, g);
             if (umbau_knoten(b, g)->kante == UMBAU_KANTE_LINKS && umbau_art(b, kern) == AST_KNOTEN_AUSDRUCK_BEZEICHNER &&
-                e->anweisung->zuweisung.op->art == SPF_GLIED_ZUWEISUNG)
+                (e->art == AST_KNOTEN_ANWEISUNG_MEHRFACH_BINDUNG ||
+                 e->anweisung->zuweisung.op->art == SPF_GLIED_ZUWEISUNG))
             {
                 continue; // wird nicht gelesen
             }

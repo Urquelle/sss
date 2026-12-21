@@ -370,6 +370,7 @@ struct SYN_bindung_ziel_t
     w32 ist_platzhalter;
     SYN_bindung_art_e art;
     w32 ist_deklaration; // bei `||=` entscheidet erst die Semantik
+    SYN_knoten_t* ort;   // Feld, Element oder `*zeiger` (`p/x`, `f[0]`), immer zugewiesen; NULL bei Namen und `*`
     SYN_knoten_t* spezifizierung;
     SEM_symbol_t* symbol;
     struct SEM_datentyp_t* datentyp;

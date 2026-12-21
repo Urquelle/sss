@@ -1450,14 +1450,31 @@ semantik_prüfer_mehrfach_rückgabe_und_oder_ergo_prüfen(SPF_schöpfer_t* schö
         { "a; a ||= X(). ergo 0.", SPF_FEHLER_KENNUNG_BEZEICHNER_BEREITS_VORHANDEN },
         { "x; y |= X(). ergo 0.", SPF_FEHLER_KENNUNG_BEZEICHNER_BEREITS_VORHANDEN },
         { "z =; y |= X(). ergo 0.", SPF_FEHLER_KENNUNG_UNBEKANNTER_BEZEICHNER },
+        // Felder, Elemente und `*zeiger` (sss-kb6g): immer zugewiesen, nie deklariert
+        { "s/a; y |= X(). ergo G32(s/a + y).", 0 },
+        { "f[0]; s/a = X(). ergo 0.", 0 },
+        { "*s/z; f[x] = X(). ergo 0.", 0 },
+        { "f[1] =; y | N32 = X(). ergo 0.", 0 },
+        { "y |; (s/a) = X(). ergo 0.", 0 },
+        { "s/a; y ||= X(). ergo 0.", 0 },
+        { "mit s. a; y ||= X(). ergo 0.", 0 },
+        { "s/a; x ||= X(). ergo 0.", SPF_FEHLER_KENNUNG_MEHRFACHBINDUNG },
+        { "s/b; y |= X(). ergo 0.", SPF_FEHLER_KENNUNG_EIGENSCHAFT_NICHT_GEFUNDEN },
+        { "s/t; y |= X(). ergo 0.", SPF_FEHLER_KENNUNG_DATENTYPEN_INKOMPATIBEL },
+        { "f[0..1] =; y |= Sichten(). ergo 0.", SPF_FEHLER_KENNUNG_SPEICHER_SICHERHEIT },
+        { "ps/a; y |= X(). ergo 0.", SPF_FEHLER_KENNUNG_SPEICHER_SICHERHEIT },
+        { "f[y]; y |= X(). ergo 0.", SPF_FEHLER_KENNUNG_UNBEKANNTER_BEZEICHNER },
     };
     for (g32 i = 0; i < (g32)(sizeof(ziele) / sizeof(ziele[0])); ++i)
     {
         char* quelle = schöpfer->pspeicher->Anfordern(schöpfer->pspeicher, 512);
         snprintf(quelle, 512,
             "Glob | N32 = 1.\n"
+            "S || schablone { a | N32. t | Text. z | *N32. }\n"
             "X || () -> (N32; N32) { ergo 7; 8. }\n"
-            "Ausführen || (p | N32) -> G32 { x | N32 = 1. %s }\n", ziele[i].rumpf);
+            "Sichten || () -> ([]N32; N32) { ergo {}; 8. }\n"
+            "Ausführen || (p | N32; ps | S) -> G32 { x | N32 = 1. f | [2]N32. s | S = { /z = &x }. %s }\n",
+            ziele[i].rumpf);
         SEM_t* sem = semantik_prüfer_semantik_ausführen(
             schöpfer, semantik_prüfer_asb_erstellen(schöpfer, bis_text(quelle)), true);
         TEST_ANNAHME_GL_G32(ziele[i].kennung == 0 ? 0 : 1, bis_feld_anzahl(sem->diagnostik->meldungen), ziele[i].rumpf);

@@ -1814,6 +1814,13 @@ lsp_prüfer_umbauten_prüfen(SPF_schöpfer_t* schöpfer, LSP_Prüfer* prüfer)
         { "P || schablone { x | G32. }\nA || () -> G32\n{\n    p | P.\n    ⟦p/x⟧ = 1.\n    ergo p/x.\n}\n", NULL, NULL },
         { "Setze || (p | *G32) { *p = 2. }\nA || () -> G32\n{\n    x | G32 = 1.\n    Setze(&⟦x⟧).\n    ergo x.\n}\n", NULL, NULL },
         { "P || schablone { x | G32. }\nimpl P { Zähle || (*ego) { ego/x += 1. } }\nA || () -> G32\n{\n    p | P.\n    ⟦p⟧/Zähle().\n    ergo p/x.\n}\n", NULL, NULL },
+        // Orte einer Mehrfachbindung stehen vor dem Aufruf fest und werden nicht gelesen (sss-kb6g)
+        { "T || (a | G32) -> (G32; G32) { ergo a; a. }\nF || (n | G32) -> G32 { ergo n. }\nA || (a | G32) -> G32\n{\n    f | [9]G32.\n    x | G32 = 1.\n    (x); * = T(⟦F(a)⟧).\n    ergo x.\n}\n",
+          "T || (a | G32) -> (G32; G32) { ergo a; a. }\nF || (n | G32) -> G32 { ergo n. }\nA || (a | G32) -> G32\n{\n    f | [9]G32.\n    x | G32 = 1.\n    neu |= F(a).\n    (x); * = T(neu).\n    ergo x.\n}\n", NULL },
+        { "T || (a | G32) -> (G32; G32) { ergo a; a. }\nF || (n | G32) -> G32 { ergo n. }\nA || (a | G32) -> G32\n{\n    f | [9]G32.\n    x | G32 = 1.\n    f[⟦a + 1⟧]; y |= T(1).\n    ergo y.\n}\n",
+          "T || (a | G32) -> (G32; G32) { ergo a; a. }\nF || (n | G32) -> G32 { ergo n. }\nA || (a | G32) -> G32\n{\n    f | [9]G32.\n    x | G32 = 1.\n    neu |= a + 1.\n    f[neu]; y |= T(1).\n    ergo y.\n}\n", NULL },
+        { "T || (a | G32) -> (G32; G32) { ergo a; a. }\nF || (n | G32) -> G32 { ergo n. }\nA || (a | G32) -> G32\n{\n    f | [9]G32.\n    x | G32 = 1.\n    ⟦f[a]⟧; y |= T(1).\n    ergo y.\n}\n",
+          NULL, NULL },
         // Kein Ausdruck, kein freier Name, fehlerhafte Datei
         { QS_A("    ergo ⟦a +⟧ b.\n"), NULL, NULL },
         { QS_A("    neu |= 1.\n    ergo ⟦a + b⟧ + neu.\n"), QS_A("    neu |= 1.\n    neu2 |= a + b.\n    ergo neu2 + neu.\n"), NULL },
@@ -1841,6 +1848,11 @@ lsp_prüfer_umbauten_prüfen(SPF_schöpfer_t* schöpfer, LSP_Prüfer* prüfer)
         { QS_A("    ⟦⟧x |= F(a).\n    ergo x.\n"), NULL, NULL },
         { QS_A("    ⟦⟧x |= a.\n    ergo b.\n"), NULL, NULL },
         { QS_A("    ergo ⟦⟧a.\n"), NULL, NULL },
+        // Als Ziel einer Mehrfachbindung neu belegt
+        { "T || (a | G32) -> (G32; G32) { ergo a; a. }\nF || (n | G32) -> G32 { ergo n. }\nA || (a | G32) -> G32\n{\n    f | [9]G32.\n    x | G32 = 1.\n    ⟦⟧y |= x.\n    (x); f[0] = T(2).\n    ergo y.\n}\n",
+          NULL, NULL },
+        { "T || (a | G32) -> (G32; G32) { ergo a; a. }\nF || (n | G32) -> G32 { ergo n. }\nA || (a | G32) -> G32\n{\n    f | [9]G32.\n    x | G32 = 1.\n    ⟦⟧i |= a + 1.\n    f[i]; y |= T(2).\n    ergo y.\n}\n",
+          "T || (a | G32) -> (G32; G32) { ergo a; a. }\nF || (n | G32) -> G32 { ergo n. }\nA || (a | G32) -> G32\n{\n    f | [9]G32.\n    x | G32 = 1.\n    f[a + 1]; y |= T(2).\n    ergo y.\n}\n", NULL },
         // Der Anfangswert liest, was sich danach ändert
         { QS_A("    y |= a.\n    ⟦⟧x |= y.\n    y = 2.\n    ergo x + y.\n"), NULL, NULL },
         { QS_A("    y |= a.\n    s |= b.\n    ⟦⟧x |= y.\n    für i | 0..3 { s += x. y += 1. }\n    ergo s.\n"), NULL, NULL },

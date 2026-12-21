@@ -136,7 +136,8 @@ static w32
 spf_syn_ist_mehrfach_bindung(SPF_syntax_t* syntax)
 {
     SPF_glied_t* g0 = spf_syn_glied(syntax, 0);
-    if (g0 == NULL || (g0->art != SPF_GLIED_BEZEICHNER && g0->art != SPF_GLIED_STERN))
+    if (g0 == NULL || (g0->art != SPF_GLIED_BEZEICHNER && g0->art != SPF_GLIED_STERN &&
+                       g0->art != SPF_GLIED_RKLAMMER_AUF))
     {
         return false;
     }
@@ -206,17 +207,63 @@ spf_syn_name_prüfen(BIS_speicher_t* speicher, SPF_syntax_t* syntax, const SPF_g
     spf_diagnostik_melden_fehler(speicher, &syntax->diagnostik, name->spanne, fehler);
 }
 
+// Endet hier ein Ziel einer Mehrfachbindung (`;`, `=` oder der Anfang von `|`, `|=`, `||=`)?
+static w32
+spf_syn_ist_ziel_ende(SPF_syntax_t* syntax, g32 k)
+{
+    return spf_syn_ist(syntax, SPF_GLIED_STRICHPUNKT, k) || spf_syn_ist(syntax, SPF_GLIED_ZUWEISUNG, k) ||
+           spf_syn_ist(syntax, SPF_GLIED_BALKEN, k);
+}
+
+// `p/x`, `f[i]`, `*zeiger`: ein Ort, den es schon gibt. Er wird immer zugewiesen, auch unter `|=` und `||=`.
+static SYN_bindung_ziel_t*
+spf_syn_bindung_ort_einlesen(BIS_speicher_t* speicher, SPF_syntax_t* syntax)
+{
+    // 90: Präfix und Postfix, aber kein zweistelliger Operator
+    SYN_knoten_t* ort = spf_syn_pratt_ausdruck_einlesen(speicher, syntax, 90);
+    SYN_bindung_ziel_t* erg = syn_bindung_ziel(speicher, ort->spanne, bis_text(""), false, SYN_BINDUNG_ZUWEISEN,
+        syn_spezifizierung_ungültig(speicher, ort->spanne));
+    erg->ort = ort;
+    if (spf_syn_ist(syntax, SPF_GLIED_ZUWEISUNG, 0) && spf_syn_ist(syntax, SPF_GLIED_STRICHPUNKT, 1))
+    {
+        spf_syn_weiter(syntax, 1); // `p/x =;`
+    }
+    else if (spf_syn_ist(syntax, SPF_GLIED_BALKEN, 0) && !spf_syn_ist(syntax, SPF_GLIED_ZUWEISUNG, 1) &&
+             !spf_syn_ist(syntax, SPF_GLIED_BALKEN, 1))
+    {
+        SPF_glied_t* balken = spf_syn_weiter(syntax, 1); // `p/x |;`, `p/x | T`
+        spf_diagnostik_melden_fehler_mehrfachbindung(speicher, &syntax->diagnostik,
+            spf_spanne_bereich(ort->spanne, balken->spanne),
+            bis_text("Ein Feld oder Element lässt sich nicht deklarieren, nur zuweisen; lass das '|' dahinter weg."));
+        if (!spf_syn_ist(syntax, SPF_GLIED_STRICHPUNKT, 0))
+        {
+            spf_syn_spezifizierung_einlesen(speicher, syntax);
+        }
+    }
+    return erg;
+}
+
 // `q; r |= F().` Der Operator am Ende gilt für alle Ziele ohne eigene Markierung
 static SYN_knoten_t*
 spf_syn_mehrfach_bindung_einlesen(BIS_speicher_t* speicher, SPF_syntax_t* syntax)
 {
     SPF_glied_t* anfang = spf_syn_glied(syntax, 0);
     BIS_Feld(SYN_bindung_ziel_t*) ziele = bis_feld_zgr(speicher, sizeof(SYN_bindung_ziel_t));
+    w32 hat_ort = false;
 
     for (;;)
     {
         SPF_glied_t* g = spf_syn_glied(syntax, 0);
-        if (g->art == SPF_GLIED_STERN)
+        if (g->art == SPF_GLIED_RKLAMMER_AUF ||
+            (g->art == SPF_GLIED_STERN && !spf_syn_ist_ziel_ende(syntax, 1)) ||
+            (g->art == SPF_GLIED_BEZEICHNER &&
+             (spf_syn_ist(syntax, SPF_GLIED_PISA, 1) || spf_syn_ist(syntax, SPF_GLIED_EKLAMMER_AUF, 1) ||
+              spf_syn_ist(syntax, SPF_GLIED_RKLAMMER_AUF, 1))))
+        {
+            hat_ort = true;
+            bis_feld_zgr_hinzufügen(speicher, &ziele, spf_syn_bindung_ort_einlesen(speicher, syntax));
+        }
+        else if (g->art == SPF_GLIED_STERN)
         {
             SPF_glied_t* st = spf_syn_weiter(syntax, 1);
             SYN_bindung_ziel_t* z = syn_bindung_ziel(
@@ -269,7 +316,8 @@ spf_syn_mehrfach_bindung_einlesen(BIS_speicher_t* speicher, SPF_syntax_t* syntax
     {
         art_am_ende = spf_syn_passt(syntax, SPF_GLIED_BALKEN) ? SYN_BINDUNG_AUTOMATISCH : SYN_BINDUNG_NEU;
     }
-    spf_syn_erwarte(speicher, syntax, SPF_GLIED_ZUWEISUNG);
+    SPF_glied_t* gleich = spf_syn_erwarte(speicher, syntax, SPF_GLIED_ZUWEISUNG);
+    w32 hat_neues = false;
     for (g32 i = 0; i < bis_feld_anzahl(ziele); ++i)
     {
         SYN_bindung_ziel_t* z = bis_feld_zgr_element(ziele, i);
@@ -278,6 +326,15 @@ spf_syn_mehrfach_bindung_einlesen(BIS_speicher_t* speicher, SPF_syntax_t* syntax
             z->art = art_am_ende;
             z->ist_deklaration = art_am_ende != SYN_BINDUNG_ZUWEISEN;
         }
+        hat_neues = hat_neues || z->ist_deklaration;
+    }
+    // Stehen auch Namen unter `||=`, prüft die Semantik, ob einer davon neu ist
+    if (gleich != NULL && hat_ort && !hat_neues && art_am_ende != SYN_BINDUNG_ZUWEISEN)
+    {
+        spf_diagnostik_melden_fehler_mehrfachbindung(speicher, &syntax->diagnostik,
+            spf_spanne_bereich(anfang->spanne, gleich->spanne),
+            bis_text("Hier wird keine neue Variable eingeführt: Felder und Elemente gibt es schon. "
+                     "Zum Zuweisen schreibe '='."));
     }
 
     SYN_knoten_t* ausdruck = spf_syn_ausdruck_einlesen(speicher, syntax);

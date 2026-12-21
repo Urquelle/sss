@@ -2350,6 +2350,7 @@ syn_knoten_klonen_intern(BIS_speicher_t* speicher, SYN_knoten_t* knoten, w32 id_
                         SYN_bindung_ziel_t* bz = bis_feld_zgr_element(q->mehrfach_bindung.ziele, i);
                         SYN_bindung_ziel_t* bzk = syn_bindung_ziel(
                             speicher, bz->spanne, bz->name, bz->ist_platzhalter, bz->art, KLON_K(bz->spezifizierung));
+                        bzk->ort = KLON_K(bz->ort);
                         bis_feld_zgr_hinzufügen(speicher, &z->mehrfach_bindung.ziele, bzk);
                     }
                 } break;

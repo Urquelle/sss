@@ -307,6 +307,38 @@ zw_ziel(SEM_zw_t* zw, SEM_zw_zustand_t* z, SYN_knoten_t* ziel, w32 nur_schreiben
     zw_ausdruck(zw, z, ziel);
 }
 
+// `p/x; f[i]; y = F().` Die Orte stehen vor dem Aufruf fest: Was sie lesen, muss vorher einen Wert haben, und
+// kein Ziel hilft dem anderen. Geschrieben wird nach dem Aufruf.
+static void
+zw_mehrfach_bindung(SEM_zw_t* zw, SEM_zw_zustand_t* z, SYN_anweisung_t* a)
+{
+    SEM_zw_zustand_t vorher = *z;
+    zw_ausdruck(zw, z, a->mehrfach_bindung.ausdruck);
+    for (g32 i = 0; i < bis_feld_anzahl(a->mehrfach_bindung.ziele); ++i)
+    {
+        SYN_bindung_ziel_t* ziel = bis_feld_zgr_element(a->mehrfach_bindung.ziele, i);
+        if (ziel->ist_platzhalter || ziel->ist_deklaration)
+        {
+            continue;
+        }
+        if (ziel->ort != NULL)
+        {
+            SEM_zw_zustand_t ort = vorher;
+            zw_ziel(zw, &ort, ziel->ort, true);
+            for (g32 b = 0; b < SEM_ZW_BITS; ++b)
+            {
+                z->bits[b] |= ort.bits[b];
+            }
+            continue;
+        }
+        SEM_zw_variable_t* v = zw_variable_suchen(zw, ziel->symbol);
+        if (v != NULL)
+        {
+            zw_setzen(z, v->basis, v->anzahl);
+        }
+    }
+}
+
 static void
 zw_arm(SEM_zw_t* zw, SEM_zw_zustand_t* z, SYN_knoten_t* k)
 {
@@ -540,20 +572,7 @@ zw_anweisung(SEM_zw_t* zw, SEM_zw_zustand_t* z, SYN_knoten_t* k)
             w32 einfach = a->zuweisung.op != NULL && a->zuweisung.op->art == SPF_GLIED_ZUWEISUNG;
             zw_ziel(zw, z, a->zuweisung.links, einfach);
         } break;
-        case AST_KNOTEN_ANWEISUNG_MEHRFACH_BINDUNG:
-        {
-            zw_ausdruck(zw, z, a->mehrfach_bindung.ausdruck);
-            for (g32 i = 0; i < bis_feld_anzahl(a->mehrfach_bindung.ziele); ++i)
-            {
-                SYN_bindung_ziel_t* ziel = bis_feld_zgr_element(a->mehrfach_bindung.ziele, i);
-                SEM_zw_variable_t* v = ziel->ist_platzhalter || ziel->ist_deklaration
-                    ? NULL : zw_variable_suchen(zw, ziel->symbol);
-                if (v != NULL)
-                {
-                    zw_setzen(z, v->basis, v->anzahl);
-                }
-            }
-        } break;
+        case AST_KNOTEN_ANWEISUNG_MEHRFACH_BINDUNG: zw_mehrfach_bindung(zw, z, a); break;
         case AST_KNOTEN_ANWEISUNG_WENN:
         {
             zw_ausdruck(zw, z, a->wenn.bedingung);

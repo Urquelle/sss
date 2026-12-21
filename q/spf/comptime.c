@@ -94,6 +94,11 @@ comptime_knoten_sammeln(BIS_speicher_t* speicher, SYN_knoten_t* knoten, SPF_comp
                     }
                 } break;
                 case AST_KNOTEN_ANWEISUNG_MEHRFACH_BINDUNG:
+                    for (g32 i = 0; i < bis_feld_anzahl(a->mehrfach_bindung.ziele); ++i)
+                    {
+                        SYN_bindung_ziel_t* z = bis_feld_zgr_element(a->mehrfach_bindung.ziele, i);
+                        comptime_knoten_sammeln(speicher, z->ort, liste);
+                    }
                     comptime_knoten_sammeln(speicher, a->mehrfach_bindung.ausdruck, liste);
                     break;
                 case AST_KNOTEN_ANWEISUNG_AUSDRUCK:

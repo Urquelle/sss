@@ -705,7 +705,15 @@ bed_lokale_im_knoten(const SPF_syntax_t* datei, const SYN_knoten_t* knoten)
             case AST_KNOTEN_ANWEISUNG_WERT: weiter = w->wert.ausdruck; break;
             case AST_KNOTEN_ANWEISUNG_ANNAHME: weiter = w->annahme.bedingung; break;
             case AST_KNOTEN_ANWEISUNG_FINAL: weiter = w->final.anweisung; break;
-            case AST_KNOTEN_ANWEISUNG_MEHRFACH_BINDUNG: weiter = w->mehrfach_bindung.ausdruck; break;
+            case AST_KNOTEN_ANWEISUNG_MEHRFACH_BINDUNG:
+            {
+                for (g32 i = 0; i < bis_feld_anzahl(w->mehrfach_bindung.ziele); ++i)
+                {
+                    const SYN_bindung_ziel_t* z = bis_feld_zgr_element(w->mehrfach_bindung.ziele, i);
+                    bed_lokale_im_knoten(datei, z->ort);
+                }
+                weiter = w->mehrfach_bindung.ausdruck;
+            } break;
             case AST_KNOTEN_ANWEISUNG_ZUWEISUNG:
             {
                 bed_lokale_im_knoten(datei, w->zuweisung.links);
@@ -994,7 +1002,8 @@ bed_ist_lokale_variable(const SPF_syntax_t* datei, g32 anfang, g32 ende, BIS_tex
     for (g32 i = anfang; i < ende && i + 1 < anzahl; ++i)
     {
         SPF_glied_t* g = bed_glied(datei, i);
-        if (g->art != SPF_GLIED_BEZEICHNER || !bis_text_ist_gleich(g->text, name))
+        if (g->art != SPF_GLIED_BEZEICHNER || !bis_text_ist_gleich(g->text, name)
+            || (i > 0 && bed_glied(datei, i - 1)->art == SPF_GLIED_PISA)) // `y; p/x |= F().` führt nur y ein
         {
             continue;
         }

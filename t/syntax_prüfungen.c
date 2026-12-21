@@ -880,6 +880,34 @@ syntax_prüfer_mehrfach_deklaration_und_für_prüfen(SPF_schöpfer_t* schöpfer,
     TEST_ANNAHME_IST_NULL(f->anweisung->für.index, "Index muss NULL sein");
     TEST_ANNAHME_GL_G32(AST_KNOTEN_AUSDRUCK_REIHE, f->anweisung->für.bedingung->art, "Bedingung von 'für 0..10' muss Reihe sein");
 
+    // Felder und Elemente als Ziele einer Mehrfachbindung (sss-kb6g): immer zugewiesen, nie deklariert
+    static const struct { char* quelle; g32 ort_art; w32 zweites_neu; w32 fehler; } ziele[] = {
+        { "p/x; y |= F().", AST_KNOTEN_AUSDRUCK_EIGENSCHAFT, true, false },
+        { "f[a; b][i]; y ||= F().", AST_KNOTEN_AUSDRUCK_INDEX, true, false },
+        { "*z =; y | G32 = F().", AST_KNOTEN_AUSDRUCK_UNÄR, true, false },
+        { "(p); y = F().", AST_KNOTEN_AUSDRUCK_KLAMMER, false, false },
+        { "p/x; f[0] |= F().", AST_KNOTEN_AUSDRUCK_EIGENSCHAFT, false, true },
+        { "p/x; * ||= F().", AST_KNOTEN_AUSDRUCK_EIGENSCHAFT, false, true },
+        { "p/x |; y = F().", AST_KNOTEN_AUSDRUCK_EIGENSCHAFT, false, true },
+        { "p/x | [2]G32; y |= F().", AST_KNOTEN_AUSDRUCK_EIGENSCHAFT, true, true },
+        { "*; y |= F().", -1, true, false },
+    };
+    for (g32 i = 0; i < (g32)(sizeof(ziele) / sizeof(ziele[0])); ++i)
+    {
+        SPF_lexer_t* lexer = spf_lexer(schöpfer->pspeicher, bis_text("ziele.sss"), bis_text(ziele[i].quelle));
+        SPF_syntax_t* syntax = spf_syntax(schöpfer, bis_text("ziele.sss"), spf_lexer_starten(schöpfer, lexer, 0));
+        SYN_knoten_t* m = spf_syn_anweisung_einlesen(schöpfer->pspeicher, syntax);
+        TEST_ANNAHME_GL_G32(AST_KNOTEN_ANWEISUNG_MEHRFACH_BINDUNG, m->art, ziele[i].quelle);
+        TEST_ANNAHME_GL_G32(2, bis_feld_anzahl(m->anweisung->mehrfach_bindung.ziele), ziele[i].quelle);
+        SYN_bindung_ziel_t* erstes = bis_feld_zgr_element(m->anweisung->mehrfach_bindung.ziele, 0);
+        SYN_bindung_ziel_t* zweites = bis_feld_zgr_element(m->anweisung->mehrfach_bindung.ziele, 1);
+        TEST_ANNAHME_GL_G32(ziele[i].ort_art, erstes->ort != NULL ? (g32)erstes->ort->art : -1, ziele[i].quelle);
+        TEST_ANNAHME(!erstes->ist_deklaration, ziele[i].quelle);
+        TEST_ANNAHME(zweites->ist_deklaration == ziele[i].zweites_neu, ziele[i].quelle);
+        TEST_ANNAHME_GL_G32(ziele[i].fehler, bis_feld_anzahl(syntax->diagnostik.meldungen), ziele[i].quelle);
+        TEST_ANNAHME(!ziele[i].fehler || spf_diagnostik_hat_meldung(syntax->diagnostik, SPF_FEHLER_KENNUNG_MEHRFACHBINDUNG), ziele[i].quelle);
+    }
+
     return prüfung_ergebnis_erfolg();
 }
 
@@ -1111,7 +1139,7 @@ syntax_prüfer_alle_prüfungen_ausführen(SPF_schöpfer_t* schöpfer, Syntax_Pr�
     syntax_prüfer_prüfung_ausführen(schöpfer, prüfer, bis_text("Raus-Anweisung"), syntax_prüfer_raus_anweisung_prüfen, ausgabe);
     syntax_prüfer_prüfung_ausführen(schöpfer, prüfer, bis_text("Sprung-Anweisung"), syntax_prüfer_sprung_anweisung_prüfen, ausgabe);
     syntax_prüfer_prüfung_ausführen(schöpfer, prüfer, bis_text("Markierung-Anweisung"), syntax_prüfer_markierung_anweisung_prüfen, ausgabe);
-    syntax_prüfer_prüfung_ausführen(schöpfer, prüfer, bis_text("Mehrfach-Deklaration und Für ohne Index"), syntax_prüfer_mehrfach_deklaration_und_für_prüfen, ausgabe);
+    syntax_prüfer_prüfung_ausführen(schöpfer, prüfer, bis_text("Mehrfach-Deklaration, Ziele einer Mehrfachbindung und Für ohne Index"), syntax_prüfer_mehrfach_deklaration_und_für_prüfen, ausgabe);
     syntax_prüfer_prüfung_ausführen(schöpfer, prüfer, bis_text("Fehler-Recovery und Event-Dispatch"), syntax_prüfer_fehler_erholung_und_ereignisse_prüfen, ausgabe);
     syntax_prüfer_prüfung_ausführen(schöpfer, prüfer, bis_text("Fehlender Ausdruck wird gemeldet"), syntax_prüfer_fehlender_ausdruck_prüfen, ausgabe);
     syntax_prüfer_prüfung_ausführen(schöpfer, prüfer, bis_text("Fehler in Vertrag und impl-Kopf werden gemeldet"), syntax_prüfer_vertrag_fehler_prüfen, ausgabe);

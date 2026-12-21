@@ -1320,6 +1320,41 @@ ir_vm_prüfer_mehrfach_rückgabe_register_und_bindung_prüfen(SPF_schöpfer_t* s
     TEST_ANNAHME_GL_G32(1, z.vm_ergebnis.erfolgreich, "Markierte Ziele: Ausfuehrung fehlgeschlagen");
     TEST_ANNAHME_GL_G32(800, (g32)z.vm_ergebnis.rückgabe_ganz, "Markierte Ziele: Summe muss 800 sein");
 
+    // Felder, Elemente und `*zeiger` als Ziele (sss-kb6g)
+    QS_e2e_ergebnis_t o = qs_e2e_ausführen(schöpfer, "mehrfach_orte.sss",
+        "Option[T] || variante { Nichts. Etwas | T. }\n"
+        "P || schablone { x | G64. y | G64. w | [3]G64. }\n"
+        "F || (a | G64) -> (G64; G64) { ergo a; a + 1. }\n"
+        "Paar || (w | ?T) -> (T; T) { ergo w; w. }\n"
+        "Tausche || (a | *P; b | *P) -> (P; P) { ergo *b; *a. }\n"
+        "Vielleicht || (n | G64) -> (G64; G64; Option[G64]) {\n"
+        "    wenn n < 0 { ergo 0; 0; /Etwas(n). } ergo n; n; /Nichts. }\n"
+        "Setze || (p | *P; n | G64) -> (ok | Bool = unwahr; f | Option[G64] = /Nichts) {\n"
+        "    p/x; p/w[1] = Vielleicht(n) oder_ergo. ergo ok = wahr. }\n"
+        "impl P { Neu || (*ego; n | G64) { mit ego. x; neu ||= F(n). w[2] = neu. } }\n"
+        "Gen || (w | ?T) -> T { f | [2]T = { w; w }. f[0]; f[1] = Paar(w). ergo f[1]. }\n"
+        "Ausführen || () -> G64 {\n"
+        "    p | P. f | [3]G64 = { 0; 0; 0 }. i | G64 = 1. summe | G64 = 0.\n"
+        "    p/x; y |= F(1).\n"                            // x=1, y=2
+        "    summe += p/x + y.\n"                          // 3
+        "    i; f[i] = F(2).\n"                            // der Index gilt vor dem Aufruf: f[1]=3, i=2
+        "    summe += i * 10 + f[1].\n"                    // 26
+        "    z | *G64 = &f[2]. *z; f[0] = F(4).\n"         // f[2]=4, f[0]=5
+        "    summe += f[2] * 10 + f[0].\n"                 // 71
+        "    ps | [2]P. ps[0]/x = 100. ps[1]/x = 200.\n"
+        "    ps[0]; ps[1] = Tausche(&ps[0]; &ps[1]).\n"    // die Rückgaben zeigen auf die Ziele
+        "    summe += ps[0]/x * 10 + ps[1]/x.\n"           // 2171
+        "    ok; * |= Setze(&p; 7). wenn ok { summe += p/w[1]. }\n" // 2178
+        "    ok; * = Setze(&p; -7). wenn ¬ok { summe += p/x. }\n"   // bei einem Fehler bleibt p, wie es war: 2185
+        "    p/Neu(10).\n"
+        "    summe += p/x + p/w[2].\n"                     // 2206
+        "    ergo summe + Gen(G64(4)).\n"                  // 2210
+        "}\n",
+        0);
+    TEST_ANNAHME_GL_G32(1, o.kompilierung_ok, "Felder als Ziele: Kompilierung fehlgeschlagen");
+    TEST_ANNAHME_GL_G32(1, o.vm_ergebnis.erfolgreich, "Felder als Ziele: Ausführung fehlgeschlagen");
+    TEST_ANNAHME_GL_G32(2210, (g32)o.vm_ergebnis.rückgabe_ganz, "Felder als Ziele: Summe muss 2210 sein");
+
     return prüfung_ergebnis_erfolg();
 }
 
@@ -2287,8 +2322,8 @@ ir_vm_prüfer_mit_fehlerfälle_prüfen(SPF_schöpfer_t* schöpfer, IR_VM_Prüfer
         "F || (mit p | P) { x = 1. } Ausführen || () { }",
         /* auf Dateiebene nur Module */
         "g | P. mit g. Ausführen || () { }",
-        /* Mehrfach-Bindung auf einen Alias */
-        "Z || () -> (G32; G32) { ergo 1; 2. } Ausführen || () { p | P. mit p. x; y = Z(). }",
+        /* Mehrfachbindung auf einen nur lesbaren Alias */
+        "Z || () -> (G32; G32) { ergo 1; 2. } F || (mit p | P) { x; y = Z(). } Ausführen || () { }",
         /* per mit sichtbare Namen werden nicht weitergereicht */
         "#import »weiter.sss«. Ausführen || () { a |= Dreifach(1). }",
         /* abgebrochene Auswahl */

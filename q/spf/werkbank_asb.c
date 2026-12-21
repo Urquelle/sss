@@ -667,6 +667,7 @@ wb_asb_kinder_sammeln(BIS_speicher_t* sp, SPF_werkbank_t* bank, const wb_asb_kno
                         SYN_bindung_ziel_t* bz = bis_feld_zgr_element(w->mehrfach_bindung.ziele, i);
                         if (bz != NULL)
                         {
+                            wb_asb_slot_einzel(sp, &aus, &bz->ort, WB_KONTEXT_AUSDRUCK, false);
                             wb_asb_slot_einzel(sp, &aus, &bz->spezifizierung, WB_KONTEXT_SPEZIFIZIERUNG, true);
                         }
                     }

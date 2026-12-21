@@ -79,7 +79,19 @@ x; y ||= F().           ## assign what exists, declare the rest
 - `||=` is error E0058 if no target is new, if a name is a parameter, `für` element, pattern name or constant of the routine, or if it is a variable outside the routine. A mark (`x =` or `x |`) states the intent.
 - `x; y |= F().` still declares both, so in an inner block it shadows an outer `x`.
 - Assignments are resolved before declarations: in `{ x =; x |= F(). }` the first `x` is the outer one.
-- Targets are names or `*`. Fields and elements (`p/x`, `f[0]`) are not supported.
+
+**Fields and elements as targets (`sss-kb6g`).** Besides names and `*`, a target can be any place that a single assignment accepts:
+
+```sss
+p/x; y |= F().          ## assign the field, declare y
+f[0]; f[1] = F().       ## assign two elements
+*z; k/werte[i] ||= F(). ## error E0058: nothing is new; write '='
+```
+
+- A place already exists, so it is always assigned, also under `|=` and `||=`. A declaring mark on it (`p/x |`, `p/x | T`) is error E0058, and so is `|=` or `||=` if no target is new.
+- A name that `mit p.` makes visible stands for its field and can be a target too.
+- All places, including their indices, are evaluated from left to right **before** the call; the values are written after it, from left to right. In `i; f[i] = F().` the index is the old `i`. With `oder_ergo` nothing is written if the call fails.
+- Returned structs arrive by address, which may point into a target (`a; b = Tausche(&a; &b).`). The lowering copies every struct that is written after an already existing target, so the targets never influence each other.
 
 ### 2.4 Error Propagation Shorthand (`oder_ergo`)
 
@@ -116,5 +128,5 @@ daten |= LeseDatei(pfad) oder_ergo.
 ## 5. Compiler Impact Summary
 
 - **Parser & AST (`q/spf/syntax.c`, `q/spf/asb.h`):** Parenthesized multi-return list `-> (T1; T2)` with optional `name | Typ`; multi-operand & named `ergo`; multi-target binding `a; b |= ...` with `*` discard and a kind per target (`SYN_bindung_art_e`); optional `oder_ergo`.
-- **Semantics (`q/spf/semantik.c`, `q/spf/datentyp.h`):** Multi-return routine type signature with the default of each slot (`routine.rückgabe_standards`); named slots are no variables; `ergo` checks that omitted slots have a default; call-site arity & type checks; `||=` is resolved per target in `q/spf/semantik_bindung.c`.
+- **Semantics (`q/spf/semantik.c`, `q/spf/datentyp.h`):** Multi-return routine type signature with the default of each slot (`routine.rückgabe_standards`); named slots are no variables; `ergo` checks that omitted slots have a default; call-site arity & type checks; `||=` and places (`SYN_bindung_ziel_t.ort`) are resolved per target in `q/spf/semantik_bindung.c`.
 - **IR & VM (`q/spf/ir.h`, `q/spf/senker.c`, `q/spf/vm.c`):** Multi-value `IR_OP_ERGO` & call result extraction; register-slot return passing in the VM.

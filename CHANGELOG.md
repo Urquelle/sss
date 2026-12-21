@@ -11,6 +11,10 @@ Das Format orientiert sich an [Keep a Changelog](https://keepachangelog.com/de/1
   - `x =; y |= F().` und `y |; x = F().` weisen `x` zu und deklarieren `y`.
   - `x; y ||= F().` weist sichtbaren lokalen Variablen zu, auch aus umgebenden Blöcken, und deklariert den Rest. Anders als `:=` in Go verdeckt es nie still.
   - Neue Meldung E0058: kein Ziel ist neu, der Name gehört einem Parameter, einem `für`-Element oder einer Modulvariablen, oder `||=` steht hinter einem einzelnen Ziel.
+- **Mehrfachbindung: Felder, Elemente und `*zeiger` als Ziele (`sss-kb6g`, `k/multiple-return-values.md` 2.3):** `p/x; y |= F().` weist das Feld zu und deklariert `y`, `f[0]; f[1] = F().` weist zwei Elemente zu.
+  - Ein solches Ziel wird immer zugewiesen, auch unter `|=` und `||=`. Ist dann kein Ziel neu oder steht `|` hinter dem Feld, meldet der Ersteller E0058.
+  - Alle Ziele samt Index stehen vor dem Aufruf fest, geschrieben wird danach. Endet der Aufruf mit `oder_ergo` im Fehler, bleiben sie unverändert.
+  - Auch Namen, die `mit p.` sichtbar macht, sind jetzt Ziele.
 - **Closures: Lambdas, die lokale Variablen einfangen (`sss-mxrs`, `q/spf/semantik_closure.c`, `k/closures.md`):** `(x | G32) -> G32 mit (n; &summe; ego; breite = Breite()) { … }` erfüllt einen Vertrag mit genau einer offenen Methode, wo `*dyn V`, `Option[*dyn V]`, `..*dyn V`, `*?F | V` oder `?F | V` erwartet wird. `Algorithmen/SortierenNach` und eigene Verträge nehmen sie ohne Änderung an. In der VM, nativ, in `#!` und als WebAssembly.
   - `n` ist eine unveränderliche Kopie, `&n` ein Zeiger. Nicht Aufgezähltes bleibt gesperrt (E0047), Aufgezähltes ohne Verwendung ist ein Fehler.
   - Keine Allokation: Die Closure ist der Wert einer namenlosen Schablone und liegt im Rahmen der umgebenden Routine; als Wert (`?F | V`) lässt sie sich kopieren. Der Routinenwert bleibt ein Wort groß.
@@ -31,6 +35,8 @@ Das Format orientiert sich an [Keep a Changelog](https://keepachangelog.com/de/1
 - **Die Testsuite läuft parallel (`sss-s11`, `t/verteiler.c`):** `qs` startet sich je Abschnitt und je Stdlib-Prüfung selbst als Prozess und begrenzt die Zahl nach Kernen und freiem Speicher; Prüfungen mit Fenster, Zwischenablage oder Grafikgerät laufen nie zugleich. Ein Absturz trifft nur seinen Auftrag und zählt als nicht bestanden. Neu sind `--nur <Text>`, `--gleichzeitig <N>`, `--nacheinander` und `--zeiten`.
 
 ### Behoben
+- **Mehrfachbindung mit Schablonen, deren Rückgaben auf die Ziele zeigen (`sss-kb6g`, `q/spf/senker.c`):** `a; b = Tausche(&a; &b).` schrieb `a` und las für `b` schon den neuen Wert; beide waren danach gleich.
+- **Einbetten von Routinen mit mehreren Rückgaben, deren erste eine Schablone ist (`sss-kb6g`, `q/spf/opt.c`):** Ab `--opt 2` las der Aufrufer nie gesetzte Werte und brach mit »Ungültiger Speicherzugriff« ab.
 - **Gleichzeitig gestartete Prozesse (`q/bis/bs_win32.c`, `q/bis/bs_posix.c`):** Ein Prozess erbte das Ausgaberohr eines anderen, den ein zweiter Faden gerade startete; dessen Aufrufer wartete dann, bis auch der fremde Prozess endete.
 
 ## [0.48.0] - 2026-12-21

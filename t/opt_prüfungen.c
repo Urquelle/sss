@@ -426,6 +426,24 @@ opt_prüfer_inlining_o2_os_und_mehrfach_prüfen(SPF_schöpfer_t* basis_schöpfer
     // s=30, q=6, r=1, f=6 -> 43
     TEST_ANNAHME(erg.erfolgreich && erg.rückgabe_ganz == 43, "Ergebnis nach Inlining muss 43 sein");
 
+    // Steht eine Schablone vorn in den Rückgaben, folgen die Ergebnisse dem Aufruf nicht direkt (sss-kb6g)
+    SPF_diagnostik_t* diag_t = NULL;
+    SPF_ir_modul_t* modul_t = qs_opt_quelle_zu_ir(&sp, &schöpfer,
+        "P || schablone { x | G32. y | G32. }\n"
+        "Tausche || (a | *P; b | *P) -> (P; P) { ergo *b; *a. }\n"
+        "Ausführen || () -> G32\n"
+        "{\n"
+        "    f | [2]P = { { /x = 1; /y = 2 }; { /x = 3; /y = 4 } }.\n"
+        "    f[0]; f[1] = Tausche(&f[0]; &f[1]).\n"
+        "    ergo f[0]/x * 1000 + f[0]/y * 100 + f[1]/x * 10 + f[1]/y.\n"
+        "}\n",
+        SPF_SICHERHEIT_RELEASE_SCHNELL, &diag_t);
+    SPF_opt_statistik_t stat_t = {0};
+    TEST_ANNAHME(spf_opt_modul_ausführen(&sp, &schöpfer, modul_t, SPF_OPT_STUFE_O2, diag_t, &stat_t), "O2 mit Schablonen-Rückgaben fehlgeschlagen");
+    TEST_ANNAHME(stat_t.aufrufe_eingebettet >= 1, "Tausche muss unter -O2 eingebettet werden");
+    SPF_backend_ergebnis_t erg_t = qs_opt_vm_ausführen(&sp, modul_t, diag_t);
+    TEST_ANNAHME(erg_t.erfolgreich && erg_t.rückgabe_ganz == 3412, "Tausch zweier Elemente nach Inlining muss 3412 liefern");
+
     // -Os muss ebenfalls gueltig laufen und 43 liefern
     SPF_diagnostik_t* diag_s = NULL;
     SPF_ir_modul_t* modul_s = qs_opt_quelle_zu_ir(&sp, &schöpfer, quelltext, SPF_SICHERHEIT_RELEASE_KLEIN, &diag_s);

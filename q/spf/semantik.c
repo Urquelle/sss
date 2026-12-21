@@ -5876,6 +5876,56 @@ sem_routinenwert_typ(BIS_speicher_t* speicher, const SEM_datentyp_t* dt)
 
 #include "spf/semantik_lambda.c"
 #include "spf/semantik_prägung.c"
+
+// Darf in `ziel` geschrieben werden? Meldet sonst, warum nicht.
+static void
+sem_zuweisungsziel_prüfen(BIS_speicher_t* speicher, SEM_t* semantik, SYN_knoten_t* ziel)
+{
+    if (!sem_ist_lwert(ziel))
+    {
+        if (ziel->symbol != NULL && ziel->symbol->konst_ausdruck != NULL)
+        {
+            spf_diagnostik_melden_fehler_speicher_sicherheit(
+                speicher, semantik->diagnostik, ziel->spanne,
+                bis_text("Zuweisung an eine Konstante ist nicht erlaubt."));
+        }
+        else if (syn_ist_teilsicht(ziel))
+        {
+            spf_diagnostik_melden_fehler_speicher_sicherheit(
+                speicher, semantik->diagnostik, ziel->spanne,
+                bis_text("Einer Teilsicht b[a..c] lässt sich nichts zuweisen, nur ihren Elementen; "
+                         "eine Schleife kopiert sie."));
+        }
+        else if (ziel->art == AST_KNOTEN_AUSDRUCK_BEZEICHNER && ziel->symbol != NULL &&
+            ziel->symbol->ist_laufelement)
+        {
+            spf_diagnostik_melden_fehler_speicher_sicherheit(
+                speicher, semantik->diagnostik, ziel->spanne,
+                bis_text("Das Element einer »für«-Schleife ist schreibgeschützt; zum Ändern läuft die "
+                         "Schleife über den Index (0..länge)."));
+        }
+        else if (ziel->art == AST_KNOTEN_AUSDRUCK_BEZEICHNER && ziel->symbol != NULL &&
+            ziel->symbol->art == SYM_KONSTANTE &&
+            ziel->symbol->ist_parameter)
+        {
+            spf_diagnostik_melden_fehler_speicher_sicherheit(
+                speicher, semantik->diagnostik, ziel->spanne,
+                bis_text("Zuweisung an schreibgeschützte Variable oder Parameter nicht erlaubt."));
+        }
+        else
+        {
+            spf_diagnostik_melden_fehler_ungültiger_ausdruck(
+                speicher, semantik->diagnostik, ziel->spanne, ziel);
+        }
+    }
+    else if (sem_ist_unveränderlich(ziel))
+    {
+        spf_diagnostik_melden_fehler_speicher_sicherheit(
+            speicher, semantik->diagnostik, ziel->spanne,
+            bis_text("Schreiben in einen unveränderlichen Wert (Parameter, Konstante, »für«-Element oder Feld von 'Beliebig') ist nicht erlaubt."));
+    }
+}
+
 #include "spf/semantik_bindung.c"
 
 // Ein Routinenname, der nicht direkt aufgerufen wird, ist ein Wert.
@@ -9317,7 +9367,11 @@ sem_anweisung_analysieren_kern(
                     continue;
                 }
 
-                if (ziel->ist_deklaration)
+                if (ziel->ort != NULL)
+                {
+                    sem_bindung_ort_analysieren(speicher, semantik, ziel, q_dt);
+                }
+                else if (ziel->ist_deklaration)
                 {
                     SEM_datentyp_t* ziel_dt = q_dt;
                     if (Spezifizierung_Gültig(ziel->spezifizierung))
@@ -9357,8 +9411,9 @@ sem_anweisung_analysieren_kern(
                     }
                     if (vorh->mit_basis != NULL)
                     {
-                        sem_mit_fehler(speicher, semantik, ziel->spanne,
-                            "mit: '%.*s' kann nicht Ziel einer Mehrfach-Bindung sein; bitte den vollen Pfad nutzen.", ziel->name);
+                        // Mit `mit p.` meint `x` das Feld `p/x`; die Analyse schreibt den Namen dahin um
+                        ziel->ort = syn_ausdruck_bezeichner(speicher, ziel->spanne, ziel->name);
+                        sem_bindung_ort_analysieren(speicher, semantik, ziel, q_dt);
                         continue;
                     }
                     if (vorh->art != SYM_VARIABLE)
@@ -9511,49 +9566,7 @@ sem_anweisung_analysieren_kern(
                 erwartet = links->datentyp;
                 sem_datentyp_abschließen(speicher, semantik, erwartet->symbol, erwartet, false);
 
-                if (!sem_ist_lwert(links))
-                {
-                    if (links->symbol != NULL && links->symbol->konst_ausdruck != NULL)
-                    {
-                        spf_diagnostik_melden_fehler_speicher_sicherheit(
-                            speicher, semantik->diagnostik, links->spanne,
-                            bis_text("Zuweisung an eine Konstante ist nicht erlaubt."));
-                    }
-                    else if (syn_ist_teilsicht(links))
-                    {
-                        spf_diagnostik_melden_fehler_speicher_sicherheit(
-                            speicher, semantik->diagnostik, links->spanne,
-                            bis_text("Einer Teilsicht b[a..c] lässt sich nichts zuweisen, nur ihren Elementen; "
-                                     "eine Schleife kopiert sie."));
-                    }
-                    else if (links->art == AST_KNOTEN_AUSDRUCK_BEZEICHNER && links->symbol != NULL &&
-                        links->symbol->ist_laufelement)
-                    {
-                        spf_diagnostik_melden_fehler_speicher_sicherheit(
-                            speicher, semantik->diagnostik, links->spanne,
-                            bis_text("Das Element einer »für«-Schleife ist schreibgeschützt; zum Ändern läuft die "
-                                     "Schleife über den Index (0..länge)."));
-                    }
-                    else if (links->art == AST_KNOTEN_AUSDRUCK_BEZEICHNER && links->symbol != NULL &&
-                        links->symbol->art == SYM_KONSTANTE &&
-                        links->symbol->ist_parameter)
-                    {
-                        spf_diagnostik_melden_fehler_speicher_sicherheit(
-                            speicher, semantik->diagnostik, links->spanne,
-                            bis_text("Zuweisung an schreibgeschützte Variable oder Parameter nicht erlaubt."));
-                    }
-                    else
-                    {
-                        spf_diagnostik_melden_fehler_ungültiger_ausdruck(
-                            speicher, semantik->diagnostik, links->spanne, links);
-                    }
-                }
-                else if (sem_ist_unveränderlich(links))
-                {
-                    spf_diagnostik_melden_fehler_speicher_sicherheit(
-                        speicher, semantik->diagnostik, links->spanne,
-                        bis_text("Schreiben in einen unveränderlichen Wert (Parameter, Konstante, »für«-Element oder Feld von 'Beliebig') ist nicht erlaubt."));
-                }
+                sem_zuweisungsziel_prüfen(speicher, semantik, links);
             }
             else if (links->datentyp == NULL)
             {

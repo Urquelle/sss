@@ -71,6 +71,35 @@ Ausführen || () -> G32
 - `||=` is error E0058 if every target already exists, or if a name belongs to a parameter, a `für`
   element or a variable outside the routine. Write `x =` or `x |` to say what you mean.
 
+### Fields and elements as targets
+
+A target can also be a field, an element or `*pointer`. It already exists, so it is always assigned,
+even next to new variables under `|=`.
+
+```sss
+Punkt || schablone { x | G64. y | G64. }
+
+Teile || (a | G64; b | G64) -> (G64; G64)
+{
+    ergo a : b; a % b.
+}
+
+Ausführen || () -> G32
+{
+    p | Punkt.
+    f | [2]G64 = { 0; 0 }.
+    p/x; rest |= Teile(17; 5).      ## assigns p/x, declares rest
+    f[0]; f[1] = Teile(29; 6).      ## assigns two elements
+    #ausgabe p/x
+    #ausgabe f[1]
+    ergo 0.
+}
+```
+
+- The targets, including their indices, are evaluated before the call and written after it. In
+  `i; f[i] = F().` the index is the old value of `i`.
+- `|=` and `||=` need at least one new variable; otherwise use `=` (error E0058).
+
 ## Default arguments
 
 A parameter may have a default after its type. A call that leaves the argument out evaluates the

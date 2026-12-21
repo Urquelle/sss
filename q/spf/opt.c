@@ -2154,30 +2154,7 @@ opt_aufruf_einbetten(
     SPF_ir_block_t* b = bis_sf_element(&aufrufer->blöcke, (n64)block_id);
     SPF_ir_anweisung_t aufruf = bis_sf_wert(&b->anweisungen, aufruf_idx);
 
-    // Direkt folgende ERGEBNIS-Anweisungen bei Mehrfach-Rueckgabe einsammeln
-    g32 erg_ziele[16];
-    for (g32 k = 0; k < 16; ++k) erg_ziele[k] = SPF_IR_WERT_UNGÜLTIG;
-    g32 erg_anz = 0;
-
     n64 b_anw_anz = bis_sf_anzahl(&b->anweisungen);
-    n64 nach_start = aufruf_idx + 1;
-    while (nach_start < b_anw_anz)
-    {
-        SPF_ir_anweisung_t* nxt = bis_sf_element(&b->anweisungen, nach_start);
-        if (nxt->op != SPF_IR_OP_ERGEBNIS)
-        {
-            break;
-        }
-        if (nxt->ganz_wert >= 0 && nxt->ganz_wert < 16)
-        {
-            erg_ziele[nxt->ganz_wert] = nxt->ziel;
-            if ((g32)nxt->ganz_wert + 1 > erg_anz)
-            {
-                erg_anz = (g32)nxt->ganz_wert + 1;
-            }
-        }
-        nach_start += 1;
-    }
 
     // Argumente des Aufrufs lokal sichern
     g32 param_anz = aufruf.arg_anzahl;
@@ -2218,7 +2195,7 @@ opt_aufruf_einbetten(
     b = bis_sf_element(&aufrufer->blöcke, (n64)block_id);
 
     // Rueckgabewerte in urspruengliche Aufruf-/Ergebnis-SSA-Ziele kopieren
-    if (ret_anz == 1 && aufruf.ziel != SPF_IR_WERT_UNGÜLTIG)
+    if (ret_anz >= 1 && aufruf.ziel != SPF_IR_WERT_UNGÜLTIG)
     {
         SPF_ir_anweisung_t kop = {
             .op = SPF_IR_OP_KOPIE,
@@ -2229,25 +2206,28 @@ opt_aufruf_einbetten(
         };
         bis_sf_hinzufügen(speicher, &nach_block->anweisungen, kop);
     }
-    for (g32 k = 0; k < ret_anz; ++k)
+
+    // Restliche Anweisungen aus `b` in `nach_block` verschieben. Bis zum nächsten Aufruf liest ERGEBNIS die
+    // Rückgaben des eingebetteten; davor kann ein KOPIEREN der ersten Rückgabe stehen (Schablone als Wert).
+    w32 gehört_zum_aufruf = true;
+    for (n64 ai = aufruf_idx + 1; ai < b_anw_anz; ++ai)
     {
-        if (erg_ziele[k] != SPF_IR_WERT_UNGÜLTIG)
+        SPF_ir_anweisung_t a = bis_sf_wert(&b->anweisungen, ai);
+        if (a.op == SPF_IR_OP_AUFRUF || a.op == SPF_IR_OP_AUFRUF_INDIREKT)
         {
-            SPF_ir_anweisung_t kop = {
+            gehört_zum_aufruf = false;
+        }
+        if (gehört_zum_aufruf && a.op == SPF_IR_OP_ERGEBNIS && a.ganz_wert >= 0 && a.ganz_wert < ret_anz)
+        {
+            a = (SPF_ir_anweisung_t){
                 .op = SPF_IR_OP_KOPIE,
-                .typ = bis_sf_wert(&aufrufer->wert_typen, (n64)erg_ziele[k]),
-                .ziel = erg_ziele[k],
-                .op1 = ret_params[k],
+                .typ = bis_sf_wert(&aufrufer->wert_typen, (n64)a.ziel),
+                .ziel = a.ziel,
+                .op1 = ret_params[a.ganz_wert],
                 .op2 = SPF_IR_WERT_UNGÜLTIG,
             };
-            bis_sf_hinzufügen(speicher, &nach_block->anweisungen, kop);
         }
-    }
-
-    // Restliche Anweisungen aus `b` in `nach_block` verschieben
-    for (n64 ai = nach_start; ai < b_anw_anz; ++ai)
-    {
-        bis_sf_hinzufügen(speicher, &nach_block->anweisungen, bis_sf_wert(&b->anweisungen, ai));
+        bis_sf_hinzufügen(speicher, &nach_block->anweisungen, a);
     }
     nach_block->abgeschlossen = b->abgeschlossen;
 

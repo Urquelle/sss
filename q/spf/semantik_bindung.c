@@ -78,3 +78,29 @@ sem_bindung_automatisch_auflösen(BIS_speicher_t* speicher, SEM_t* semantik, SYN
             bis_text("'||=' führt hier keine neue Variable ein: Alle Ziele gibt es schon. Zum Zuweisen schreibe '='."));
     }
 }
+
+// Ein Feld, Element oder `*zeiger` als Ziel: `p/x; y |= F().` `quelle` ist der Typ der Rückgabe.
+static void
+sem_bindung_ort_analysieren(
+    BIS_speicher_t* speicher, SEM_t* semantik, SYN_bindung_ziel_t* ziel, SEM_datentyp_t* quelle)
+{
+    sem_ausdruck_analysieren(speicher, semantik, ziel->ort, NULL);
+    SEM_datentyp_t* dt = ziel->ort->datentyp;
+    ziel->datentyp = dt;
+    if (!Datentyp_Gültig(dt))
+    {
+        if (dt == NULL)
+        {
+            spf_diagnostik_melden_fehler_ausdruck_konnte_nicht_aufgelöst_werden(
+                speicher, semantik->diagnostik, ziel->ort->spanne, ziel->ort);
+        }
+        return;
+    }
+    sem_datentyp_abschließen(speicher, semantik, dt->symbol, dt, false);
+    sem_zuweisungsziel_prüfen(speicher, semantik, ziel->ort);
+    if (Datentyp_Gültig(quelle) && !sem_datentypen_kompatibel(dt, quelle, false))
+    {
+        spf_diagnostik_melden_fehler_datentypen_inkompatibel(
+            speicher, semantik->diagnostik, ziel->spanne, dt, quelle);
+    }
+}
