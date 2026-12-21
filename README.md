@@ -1007,6 +1007,7 @@ Alle Kernfeatures lassen sich direkt mit dem Ersteller ausführen:
 | [`d/beispiel_panik_steuerung.sss`](d/beispiel_panik_steuerung.sss) | Eigener `Protokollierer` und `umgebung/panik_steuerung` in VM und nativ | `e/sss d/beispiel_panik_steuerung.sss` |
 | [`d/beispiel_routinenwerte.sss`](d/beispiel_routinenwerte.sss) | Routinen als Parameter, Rückgabe, Feld & `Option` | `e/sss d/beispiel_routinenwerte.sss` |
 | [`d/beispiel_lambdas.sss`](d/beispiel_lambdas.sss) | Lambdas `(x \| G32) -> G32 { … }` als Argument, Rückgabe, Feldstandard & in Generik | `e/sss d/beispiel_lambdas.sss` |
+| [`d/beispiel_closures.sss`](d/beispiel_closures.sss) | Closures: Lambdas mit `mit (n; &m; name = …)` für Verträge, dynamisch, statisch & als Wert | `e/sss d/beispiel_closures.sss` |
 | [`d/beispiel_datum.sss`](d/beispiel_datum.sss) | `std/datum.sss`: Tage vergleichen, Tage/Monate/Jahre addieren, vergangene Zeit, Unixzeit | `e/sss d/beispiel_datum.sss` |
 | [`d/beispiel_ueberladung.sss`](d/beispiel_ueberladung.sss) | Funktions- und Methodenüberladung, Operatoren mit anderem Typ rechts, `+=` | `e/sss d/beispiel_ueberladung.sss` |
 | [`d/beispiel_erstellungszeit_werte.sss`](d/beispiel_erstellungszeit_werte.sss) | Tabellen, Schablonen, Varianten & `Option` aus `#!` | `e/sss d/beispiel_erstellungszeit_werte.sss` |

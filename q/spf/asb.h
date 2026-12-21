@@ -583,6 +583,12 @@ struct SYN_ausdruck_t
             SPF_spanne_t export_spanne; // Ort von `#export`
             struct SEM_monomorph_routine_t* lambda; // steht sie als Ausdruck: die namenlose Routine dazu
             w32 lambda_vorläufig; // nur zur Auswahl einer Überladung geprüft, die Meldungen fehlen noch
+            // Closure (semantik_closure.c): `mit (n; &m; name = …)` als benamtes Kompositum, NULL ohne `mit`
+            SYN_knoten_t* einfang;
+            struct SEM_datentyp_t* closure_typ; // ihre namenlose Schablone, sobald der Vertrag feststeht
+            w32 closure_als_zeiger;             // erwartet war ein Zeiger darauf, kein Wert
+            w32 closure_gebunden;               // kommt direkt in eine Variable oder einen variadischen Aufruf
+            BIS_feld_t closure_meldungen;       // vorab entstandene Meldungen (SPF_meldung_t), noch nicht gemeldet
         } routine;
 
         struct

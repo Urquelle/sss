@@ -91,8 +91,12 @@ Eine Routine als Wert vom Typ `(G32) -> G32`: Variable, Parameter, Feld oder Rü
 _Avoid_: Funktionszeiger, Closure
 
 **Lambda**:
-Eine Routine ohne Namen als Ausdruck, `(x | G32) -> G32 { … }`; ihr Wert ist ein gewöhnlicher **Routinenwert**. Ohne `->` gilt der Rückgabetyp des erwarteten Routinentyps. Typen, Konstanten und Typparameter der umgebenden Routine sind sichtbar, ihre lokalen Variablen nicht: Ein Lambda fängt nichts ein. Benannte Routinen stehen nur auf der obersten Ebene.
-_Avoid_: Closure, anonyme Funktion
+Eine Routine ohne Namen als Ausdruck, `(x | G32) -> G32 { … }`; ihr Wert ist ein gewöhnlicher **Routinenwert**. Ohne `->` gilt der Rückgabetyp des erwarteten Routinentyps. Typen, Konstanten und Typparameter der umgebenden Routine sind sichtbar, ihre lokalen Variablen nicht: Ein Lambda fängt nichts ein, das kann nur eine **Closure**. Benannte Routinen stehen nur auf der obersten Ebene.
+_Avoid_: anonyme Funktion
+
+**Closure** (`k/closures.md`):
+Ein **Lambda**, das einen erwarteten Vertrag mit genau einer offenen Methode erfüllt (`*dyn V`, `?F | V`, `*?F | V`) und dabei Werte von außen mitnimmt: `(x | G32) -> G32 mit (n; &summe; breite = Breite()) { … }`. Was sie einfängt, zählt `mit (…)` auf: `n` ist eine unveränderliche Kopie, `&n` ein Zeiger. Sie ist der Wert einer namenlosen Schablone samt `impl` und kein **Routinenwert**; hinter einem Zeiger liegt sie im Rahmen der umgebenden Routine.
+_Avoid_: Funktionsobjekt, Hülle, Delegat
 
 **C-Funktionszeiger**:
 Ein Wert vom Typ `fremd (G32) -> G32`: die Adresse einer C-Routine, die SSS zur Laufzeit von C bekommt (COM-Tabellen, `GetProcAddress`) und wie eine Routine aufruft. Nie leer, optional als `Option[fremd (…)]`. Mit dem **Routinenwert** nicht austauschbar, weil sich beide verschieden aufrufen.

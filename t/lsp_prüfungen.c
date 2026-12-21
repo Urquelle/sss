@@ -681,6 +681,32 @@ lsp_prüfer_namensverzeichnis_prüfen(SPF_schöpfer_t* schöpfer, LSP_Prüfer* p
 
     TEST_ANNAHME_GL_G32(0, qs_lsp_ohne_eintrag(dok), "Jeder Bezeichner braucht einen Eintrag");
 
+    // Closures: `n` und `&s` meinen überall die Variable außen, ein benannter Ausdruck sich selbst
+    static const char* closure =
+        "Rechner || vertrag { Rechne || (*ego; x | G32) -> G32. }\n"
+        "Rufe || (f | *dyn Rechner) -> G32 { ergo f/Rechne(1). }\n"
+        "Summe || (n | G32) -> G32\n"
+        "{\n"
+        "    s |= 0.\n"
+        "    ergo Rufe((x | G32) mit (n; &s; q = n * 2) { *s += n. ergo x + q. }) + s.\n"
+        "}\n";
+    SPF_lsp_dokument_t* cdok =
+        qs_lsp_dokument_öffnen(&sp, &server, "file:///virt/closure.sss", bis_text((char*)closure));
+    TEST_ANNAHME(cdok != NULL && cdok->verzeichnis != NULL, "Closure: Namensverzeichnis");
+    static const struct { const char* stelle; g32 vor; const char* ziel; g32 ziel_vor; } namen[] = {
+        { "mit (n;", 5, "n | G32) -> G32\n", 0 }, { "+= n", 3, "n | G32) -> G32\n", 0 },
+        { "&s;", 1, "s |= 0", 0 },                 { "*s +=", 1, "s |= 0", 0 },
+        { "x + q", 4, "q = n", 0 },                { "x + q", 0, "x | G32) mit", 0 },
+    };
+    for (g32 i = 0; i < (g32)(sizeof(namen) / sizeof(namen[0])); ++i)
+    {
+        const SPF_name_stelle_t* s = spf_verzeichnis_stelle_bei(
+            cdok->verzeichnis, cdok->quelle->name, qs_lsp_versatz(closure, namen[i].stelle, 0, namen[i].vor));
+        TEST_ANNAHME(s != NULL && s->dekl_von == qs_lsp_versatz(closure, namen[i].ziel, 0, namen[i].ziel_vor),
+            (char*)namen[i].stelle);
+    }
+    TEST_ANNAHME_GL_G32(0, qs_lsp_ohne_eintrag(cdok), "Closure: jeder Bezeichner braucht einen Eintrag");
+
     // Abdeckung an großen Dateien der Bibliothek
     static const char* const bibliothek[] = { "std/kern.sss", "std/ea.sss", "std/speicher.sss", "std/atomar.sss" };
     for (g32 i = 0; i < 4; ++i)

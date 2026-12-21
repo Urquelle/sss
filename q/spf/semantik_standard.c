@@ -18,9 +18,11 @@ sem_ist_erstellungszeit_wert(SEM_t* semantik, SYN_knoten_t* knoten)
         case AST_KNOTEN_AUSDRUCK_EINBETTEN:
         case AST_KNOTEN_AUSDRUCK_AUSFÜHREN:
         case AST_KNOTEN_AUSDRUCK_VARIANTE_KURZ:
-        case AST_KNOTEN_AUSDRUCK_ROUTINE:
         case AST_KNOTEN_AUSDRUCK_UNGÜLTIG: // bereits gemeldet
             return true;
+
+        case AST_KNOTEN_AUSDRUCK_ROUTINE:
+            return a->routine.closure_typ == NULL;
 
         case AST_KNOTEN_AUSDRUCK_BEZEICHNER:
         {

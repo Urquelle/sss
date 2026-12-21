@@ -87,6 +87,7 @@ struct SEM_datentyp_t
     w32 ist_generisch_vorlage;
     w32 ist_umgebung; // die (je Modul eigene Sicht auf die) Schablone `Umgebung`
     w32 ist_c_variadisch; // Routine: letzter Parameter `name | ...` (nur fremde Routinen), nicht in `routine.parameter`
+    w32 ist_vorläufig; // Closure aus der Prüfung einer generischen Definition: wird nie übersetzt
     w32 ist_undurchsichtig; // `fremd typ`: Schablone ohne Inhalt, nur hinter '*' verwendbar
     SEM_datentyp_t* generik_vorlage;
     struct SEM_zone_t* modul_zone;    // Zone der Datei, in der diese Vorlage deklariert wurde

@@ -1,6 +1,6 @@
 ---
 title: Routines and errors
-description: Multiple return values, routine values, lambdas, oder_ergo and final.
+description: Multiple return values, routine values, lambdas, closures, oder_ergo and final.
 sidebar:
   order: 4
 ---
@@ -145,8 +145,8 @@ Ausführen || () -> G32
 - Without `->` the result type is that of the expected routine type. Where none is expected
   (`f |= …`, or an argument at a `?` position of a generic routine) write it out.
 - A lambda sees the types, constants and type parameters of the routine around it, but **not its
-  local variables, parameters or `ego`**: it captures nothing. Pass the values as arguments, or use a
-  `schablone` that implements a contract:
+  local variables, parameters or `ego`**: it captures nothing. Pass the values as arguments, or let the
+  receiver take a contract and pass a [closure](#closures):
 
 ```sss fehler
 Anwenden || (f | (G32) -> G32; x | G32) -> G32 { ergo f(x). }
@@ -160,6 +160,68 @@ Verschiebe || (x | G32; um | G32) -> G32
 - Parameters of a lambda have no defaults, and a lambda is never generic or variadic.
 - Named routines exist only at the top level. A lambda cannot call itself; use a named routine for
   recursion.
+
+## Closures
+
+A closure is a lambda that takes values of the routine around it along. It does not fit a routine type,
+which is only an address; it fulfils a **contract** with exactly one open method. `mit (…)` lists what it
+captures:
+
+```sss
+#lade "std/speicher.sss"
+Algorithmen || #import "std/sammlung/algorithmen.sss".
+
+Rechner || vertrag { Rechne || (*ego; x | G32) -> G32. }
+
+Anwenden || (f | *dyn Rechner; x | G32) -> G32 { ergo f/Rechne(x). }
+
+Ausführen || () -> G32
+{
+    n |= 10.
+    a |= Anwenden((x | G32) -> G32 mit (n) { ergo x + n. }; 3).      ## 13
+
+    summe | G32 = 0.
+    f | *dyn Rechner = (x | G32) mit (&summe; q = n * 2) { *summe += x + q. ergo *summe. }.
+    f/Rechne(1).
+    f/Rechne(2).                                                      ## summe == 43
+
+    gewicht | [3]G32 = { 30; 10; 20 }.
+    index | [3]G32 = { 0; 1; 2 }.
+    Algorithmen/SortierenNach(index; (l | *G32; r | *G32) mit (gewicht)
+    {
+        ergo gewicht[*l] < gewicht[*r].
+    }).                                                               ## 1, 2, 0
+    #ausgabe a + summe + index[0]
+    ergo 0.
+}
+```
+
+| In `mit (…)` | In the body |
+|---|---|
+| `n` | a read-only copy, taken where the closure is written |
+| `&n` | `n` is a pointer to the variable: `*n += 1.` |
+| `ego` | the `ego` of the method around it |
+| `name = ausdruck` | the value of the expression, read-only |
+
+- Everything you use has to be listed (E0047 otherwise), and a listed name that the body does not use is an
+  error too. A nested closure lists again what it needs.
+- The receiver takes `*dyn V`, `Option[*dyn V]`, `..*dyn V`, `*?F | V` or `?F | V`. The last two are resolved
+  statically, each closure gets its own instance. A bound such as `*?F | Reihung[T]` takes `T` from the other
+  arguments.
+- The contract may have more methods as long as all but one have a default body; methods of contracts above it
+  count as well. It must not ask for associated types or constants.
+- Parameters and result have to match the method exactly, without `ego`. Without `->` the result type is that
+  of the method. Several results are fine.
+- A lambda without `mit (…)` also fulfils a contract where one is expected.
+- Nothing is allocated. Behind a pointer the closure lives **in the frame of the routine that contains it**,
+  like a local variable, and must not outlive it; the compiler does not check that, just as with `&x`. Taken by
+  value (`?F | V`) it can be copied somewhere else, for example into an arena.
+- All rounds of a loop use the same place. Passing a capturing closure as `*dyn V` from inside a loop therefore
+  gives warning E0057: a receiver that keeps the pointers would see the last round everywhere. For a pool, store
+  one `schablone` per task instead. If the receiver only uses it during the call, put the closure into a
+  variable first (`f | *dyn V = …`), which silences the warning.
+- Global variables cannot hold a closure, and C callbacks, `Parallel/Starten` and other routine types accept
+  only lambdas that capture nothing.
 
 ## Propagating errors and cleaning up
 

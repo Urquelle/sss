@@ -230,7 +230,7 @@ Der Fragment-Shader liefert **vormultipliziertes Alpha** (`rgb * a, a`) und läu
 
 ### 5.2 Benutzerdefiniertes Zeichnen (`Maler`)
 
-Da SSS keine Closures hat, nutzen komplexe Komponenten (Schieberegler, Ladekreis, Diagramme und Nutzer-Widgets) einen sauberen Vertrag mit typisierten Frame-Arena-Daten:
+Gemalt wird erst nach dem Aufbau der Oberfläche. Komplexe Komponenten (Schieberegler, Ladekreis, Diagramme und Nutzer-Widgets) nutzen deshalb einen sauberen Vertrag mit typisierten Frame-Arena-Daten:
 
 ```sss
 Maler || vertrag
@@ -239,7 +239,7 @@ Maler || vertrag
 }
 ```
 
-Komponenten legen ihre Mal-Schablone über `m |= Bilddaten(ui; MeinMaler; { ... })` allokationsfrei in der Frame-Arena ab und hängen `m` als `*dyn Maler` an den Layout-Knoten. `Zeichner` stellt Primitiven bereit (`Rechteck`, `Schatten`, `Kreis`, `Linie`, `Text`, `TextMittig`, `Bild`, `Schnittbereich`, `Rasterung`, seit Ausbaustufe 7 auch `FreiesViereck` und `Band`). `Text` beginnt oben in seiner Fläche; was in einer Zeile, einem Balken oder einer Hervorhebung steht, nimmt `TextMittig`. Ein Maler bekommt die Fläche innerhalb des Innenabstands seines Kastens.
+Komponenten legen ihre Mal-Schablone über `m |= Bilddaten(ui; MeinMaler; { ... })` allokationsfrei in der Frame-Arena ab und hängen `m` als `*dyn Maler` an den Layout-Knoten. Für kleine Maler legt `MalerAus(ui; (z | *Zeichner; r | Rechteck) mit (farbe) { … })` eine Closure (`k/closures.md`) dort ab (`sss-mxrs`); sie darf keine Zeiger auf lokale Variablen einfangen. `Zeichner` stellt Primitiven bereit (`Rechteck`, `Schatten`, `Kreis`, `Linie`, `Text`, `TextMittig`, `Bild`, `Schnittbereich`, `Rasterung`, seit Ausbaustufe 7 auch `FreiesViereck` und `Band`). `Text` beginnt oben in seiner Fläche; was in einer Zeile, einem Balken oder einer Hervorhebung steht, nimmt `TextMittig`. Ein Maler bekommt die Fläche innerhalb des Innenabstands seines Kastens.
 
 ### 5.3 Text- & Symbol-Engine
 

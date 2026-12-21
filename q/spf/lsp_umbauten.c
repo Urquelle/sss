@@ -139,6 +139,7 @@ umbau_ausdruck_kinder(UMBAU_baum_t* b, SYN_knoten_t* k, g32 ich)
             break;
         case AST_KNOTEN_AUSDRUCK_ROUTINE:
             umbau_liste(b, a->routine.parameter, ich, UMBAU_KANTE_SONST);
+            umbau_sammeln(b, a->routine.einfang, ich, UMBAU_KANTE_SONST);
             umbau_sammeln(b, a->routine.rumpf, ich, UMBAU_KANTE_SONST);
             break;
         case AST_KNOTEN_AUSDRUCK_VARIANTE_KONSTRUKT:

@@ -196,6 +196,7 @@ routinenwert_prüfer_fehler_prüfen(SPF_schöpfer_t* schöpfer, Routinenwert_Pr�
 
 #define QS_Q "Q || (x | G32) -> G32 { ergo x. }\n"
 #define QS_A "A || (f | (G32) -> G32) -> G32 { ergo f(1). }\n"
+#define QS_V "V || vertrag { M || (*ego; x | G32) -> G32. }\nD || (f | *dyn V) -> G32 { ergo f/M(1). }\n"
     static const char* const fälle[][2] = {
         { "T || (a | ?X) -> X { ergo a. }\nR || () { f |= T. }", "generische Routine" },
         { "T || (a | ?X) -> X { ergo a. }\nR || () { f |= T[G32]. }", "keine Typargumente" },
@@ -230,6 +231,38 @@ routinenwert_prüfer_fehler_prüfen(SPF_schöpfer_t* schöpfer, Routinenwert_Pr�
           "R || () { a |= A(B((x | G32) -> G32 { ergo x + fehlt. })). }", "Unbekannter Bezeichner 'fehlt'" },
         { QS_A "S || schablone { w | G32. }\nT || »t«.\nR || () { N || 3. L || schablone { w | G32. }\n"
           "  a |= A((x | G32) { t |= T. l | L = { /w = N }. ergo x + l/w + N. }). }", NULL },
+        // Closures (sss-mxrs)
+        { QS_V "R || () { n |= 1. a |= D((x | G32) { ergo x + n. }). }", "fängt nichts von selbst ein" },
+        { QS_V "R || () { n |= 1. a |= D((x | G32) mit (n) { ergo x. }). }", "fängt »n« ein, benutzt den Namen aber nicht" },
+        { QS_V "S || schablone { n | G32. }\nR || () { n |= 1. p | S. a |= D((x | G32) mit (n; p) { ergo p/n. }). }", "fängt »n« ein" },
+        { QS_V "R || () { n |= 1. a |= D((x | G32) mit (n) { #wenn BETRIEBSSYSTEM == /Linux { ergo n. } sonst { ergo x. } }). }", NULL },
+        { QS_V "R || () { n |= 1. a |= D((x | G32) mit (n; n) { ergo n. }). }", "'n' ist bereits vorhanden" },
+        { QS_V "R || () { n |= 1. a |= D((n | G32) mit (n) { ergo n. }). }", "'n' ist bereits vorhanden" },
+        { QS_V "R || () { n |= 1. a |= D((x | G32) mit (n) { n = 2. ergo n. }). }", "unveränderlichen Wert" },
+        { QS_V "S || schablone { w | G32. }\nR || () { s | S. a |= D((x | G32) mit (s) { s/w = 2. ergo s/w. }). }", "unveränderlichen Wert" },
+        { QS_V "R || () { n |= 1. a |= D((x | G32) mit (n + 1) { ergo x. }). }", "steht ein Name" },
+        { QS_V "R || () { a |= D((x | G32) mit (fehlt) { ergo fehlt. }). }", "Unbekannter Bezeichner 'fehlt'" },
+        { QS_V "R || () { n |= 1. f |= (x | G32) -> G32 mit (n) { ergo n. }. }", "welchen Vertrag die Closure erfüllt" },
+        { QS_A "R || () { n |= 1. a |= A((x | G32) -> G32 mit (n) { ergo n. }). }", "nur eine Adresse" },
+        { "C || #bibliothek »c«.\nfremd C { f || (r | (G32) -> G32). }\nR || () { n |= 1. f((x | G32) mit (n) { ergo n. }). }", "nur eine Adresse" },
+        { QS_V "R || () { a |= D((x | G64) -> G32 { ergo 1. }). }", "Er verlangt »(G32) -> G32«, sie ist »(G64) -> G32«" },
+        { QS_V "R || () { a |= D((x | G32) { }). }", "" },
+        { QS_V "R || () { a |= D((*ego; x | G32) { ergo x. }). }", "nennt »ego« nicht als Parameter" },
+        { "V || vertrag { A || (*ego). B || (*ego). }\nD || (f | *dyn V) { }\nR || () { D(() { }). }", "mehrere Methoden ohne Vorgabe" },
+        { "V || vertrag { X | typ. A || (*ego). }\nD || (f | *dyn V) { }\nR || () { D(() { }). }", "assoziierten Typ" },
+        { "V || vertrag { A || (*ego) { } }\nD || (f | *dyn V) { }\nR || () { D(() { }). }", "keine Methode ohne Vorgabe" },
+        { QS_V "g | *dyn V = (x | G32) { ergo x. }.", "globale Variable kann keine Closure halten" },
+        { QS_V "g | G32 = D((x | G32) { ergo x. }).", NULL },
+        { "N || (x | G32) mit (x) { y |= x. }", "eine benannte Routine nicht" },
+        { QS_V "D || (x | G32) -> G32 { ergo x. }\nR || () { n |= 1. a |= D((x | G32) mit (n) { ergo n + fehlt. }). }", "Unbekannter Bezeichner 'fehlt'" },
+        { QS_V "D || (x | G32) -> G32 { ergo x. }\nB || (f | *dyn V) -> G32 { ergo f/M(1). }\n"
+          "R || () { n |= 1. a |= D(B((x | G32) mit (n) { ergo n + fehlt. })). }", "Unbekannter Bezeichner 'fehlt'" },
+        // Alle Durchläufe teilen sich den Platz: gewarnt wird nur, wo der Empfänger den Zeiger aufheben kann
+        { QS_V "R || () { für i | 0..3 { a |= D((x | G32) mit (i) { ergo i. }). } }", "Alle Durchläufe der Schleife" },
+        { QS_V "R || () { für i | 0..3 { f | *dyn V = (x | G32) mit (i) { ergo i. }. a |= D(f). } }", "!Alle Durchläufe der Schleife" },
+        { QS_V "R || () { für i | 0..3 { a |= D((x | G32) { ergo x. }). } }", "!Alle Durchläufe der Schleife" },
+        { QS_V "R || () { für i | 0..3 { h |= () { n |= 1. a |= D((x | G32) mit (n) { ergo n. }). }. h(). } }", "!Alle Durchläufe der Schleife" },
+        { QS_V "E || (f | *?F | V) -> G32 { ergo f/M(1). }\nR || () { für i | 0..3 { a |= E((x | G32) mit (i) { ergo i. }). } }", "!Alle Durchläufe der Schleife" },
         // Routinen als Parameter einer fremden Routine sind Callbacks (k/ffi.md 5.5)
         { "C || #bibliothek »c«.\nfremd C { f || (r | (G32) -> G32). }\nR || () { f((x | G32) { ergo x. }). }", NULL },
         { "#lade \"std/speicher.sss\"\nC || #bibliothek »c«.\nfremd C { f || (r | Option[(G32) -> G32]). }", NULL },
@@ -242,6 +275,7 @@ routinenwert_prüfer_fehler_prüfen(SPF_schöpfer_t* schöpfer, Routinenwert_Pr�
         // "" steht für: irgendein Fehler
         TEST_ANNAHME(qs_fremd_meldet(bs, fälle[i][0], fälle[i][1]), "Diagnose fehlt oder ist falsch");
     }
+#undef QS_V
 #undef QS_A
 #undef QS_Q
 

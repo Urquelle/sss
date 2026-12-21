@@ -763,6 +763,34 @@ ZustandPrüfen || ()
     ui2/BeendeEinzelbild().
 }
 
+##* Kehrt zurück, bevor gemalt wird: der Maler lebt in der Einzelbild-Arena weiter
+MaleMitClosure || (ui | *Wieland; breite | D32; zeiger | *D32)
+{
+    faktor | D32 = 2,0.
+    maler |= MalerAus(ui; (z | *Zeichner; r | Rechteck) mit (breite; faktor; zeiger)
+    {
+        z/Rechteck(r; { /r = 255; /a = 255 }).
+        *zeiger += r/breite * faktor + breite.
+    }).
+    ui/Blatt({ /breite = /Punkt(breite); /höhe = /Punkt(10,0); /maler = /Etwas(maler) }).
+}
+
+MalerAusPrüfen || ()
+{
+    ui; fehler |= Wieland/Neu().
+    annahme(fehler == /KeinFehler).
+    gemalt | D32 = 0,0.
+    ui/BeginneEinzelbild(200,0; 100,0; 1,0; 0,016).
+    mit ui/Spalte({ /quer = /Anfang })
+    {
+        MaleMitClosure(&ui; 40,0; &gemalt).
+        MaleMitClosure(&ui; 5,0; &gemalt).
+    }
+    ui/BeendeEinzelbild().
+    annahme(gemalt == 135,0).
+    ui/Freigeben().
+}
+
 SpeicherPrüfen || ()
 {
     prüfwirt | Prüfwirt = Prüfwirt/Neu(umgebung/speicherwirt).
@@ -961,6 +989,7 @@ Ausführen || () -> G32
     BlätternPrüfen().
     TeilerPrüfen().
     ZustandPrüfen().
+    MalerAusPrüfen().
     SpeicherPrüfen().
     WünschePrüfen().
     EreignisPrüfen().

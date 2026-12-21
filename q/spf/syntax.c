@@ -3403,6 +3403,13 @@ spf_syn_deklaration_einlesen(BIS_speicher_t* speicher, SPF_syntax_t* syntax, w32
                 {
                     spf_syn_alte_generik_melden(speicher, syntax, anfang->spanne);
                 }
+                if (ausdruck->routine.einfang != NULL)
+                {
+                    spf_diagnostik_melden_fehler_routinenwert(
+                        speicher, &syntax->diagnostik, ausdruck->routine.einfang->spanne,
+                        bis_text("Nur eine Closure fängt mit 'mit (…)' etwas ein, eine benannte Routine nicht."));
+                    ausdruck->routine.einfang = NULL;
+                }
                 gparams = ausdruck->routine.generik_parameter;
                 spf_syn_routine_wobei_prüfen(speicher, syntax, ausdruck->routine.wobei_schranken);
                 if (ausdruck->routine.rumpf == NULL || ausdruck->routine.rumpf->art == AST_KNOTEN_ANWEISUNG_UNGÜLTIG)
@@ -3933,6 +3940,99 @@ spf_syn_postfix_ausdruck_einlesen(BIS_speicher_t* speicher, SPF_syntax_t* syntax
     return links;
 }
 
+// Einfangliste einer Closure: `mit (n; &summe; ego; breite = Breite())`, als Kompositum mit Namen.
+// NULL, wenn hier keine steht.
+static SYN_knoten_t*
+spf_syn_einfang_einlesen(BIS_speicher_t* speicher, SPF_syntax_t* syntax)
+{
+    if (!spf_syn_ist_schlüsselwort(syntax, SCHLÜSSELWORT_MIT, 0) || !spf_syn_ist(syntax, SPF_GLIED_RKLAMMER_AUF, 1))
+    {
+        return NULL;
+    }
+    SPF_glied_t* mit = spf_syn_weiter(syntax, 2);
+    BIS_Feld(SYN_ausdruck_kompositum_eigenschaft_t*) namen =
+        bis_feld_zgr(speicher, sizeof(SYN_ausdruck_kompositum_eigenschaft_t));
+    while (!spf_syn_ist(syntax, SPF_GLIED_RKLAMMER_ZU, 0) && !spf_syn_dateiende(syntax))
+    {
+        BIS_text_t name = bis_text("");
+        SPF_spanne_t anfang = spf_syn_glied(syntax, 0)->spanne;
+        g32 vorher_index = syntax->glied_index;
+        if (spf_syn_ist(syntax, SPF_GLIED_BEZEICHNER, 0) && spf_syn_ist(syntax, SPF_GLIED_ZUWEISUNG, 1))
+        {
+            name = spf_syn_weiter(syntax, 2)->text;
+        }
+        SYN_knoten_t* ausdruck = spf_syn_ausdruck_einlesen(speicher, syntax);
+        if (name.größe == 0)
+        {
+            const SYN_knoten_t* k = ausdruck;
+            if (k->art == AST_KNOTEN_AUSDRUCK_UNÄR && k->ausdruck->unär.op == AST_AUSDRUCK_UNÄR_ADRESSE)
+            {
+                k = k->ausdruck->unär.ausdruck;
+            }
+            if (k->art == AST_KNOTEN_AUSDRUCK_BEZEICHNER)
+            {
+                name = k->ausdruck->bezeichner.wert;
+            }
+            else if (Ausdruck_Gültig(ausdruck))
+            {
+                spf_diagnostik_melden_fehler_routinenwert(speicher, &syntax->diagnostik, ausdruck->spanne,
+                    bis_text("In 'mit (…)' einer Closure steht ein Name: n, &n oder name = ausdruck."));
+            }
+        }
+        for (g32 i = 0; name.größe > 0 && i < bis_feld_anzahl(namen); ++i)
+        {
+            SYN_ausdruck_kompositum_eigenschaft_t* da = bis_feld_zgr_element(namen, i);
+            if (bis_text_ist_gleich(da->name, name))
+            {
+                spf_diagnostik_melden_fehler_bezeichner_bereits_vorhanden(
+                    speicher, &syntax->diagnostik, anfang, name);
+                name = bis_text("");
+            }
+        }
+        if (name.größe > 0)
+        {
+            bis_feld_zgr_hinzufügen(speicher, &namen, syn_ausdruck_kompositum_eigenschaft(
+                speicher, spf_spanne_bereich(anfang, ausdruck->spanne), name, ausdruck, true));
+        }
+        if (!spf_syn_passt(syntax, SPF_GLIED_STRICHPUNKT) || syntax->glied_index == vorher_index)
+        {
+            break;
+        }
+    }
+    SPF_glied_t* zu = spf_syn_erwarte(speicher, syntax, SPF_GLIED_RKLAMMER_ZU);
+    return syn_ausdruck_kompositum(speicher, spf_spanne_bereich(mit->spanne, zu != NULL ? zu->spanne : mit->spanne),
+        namen, true, NULL);
+}
+
+// Ein aufgezählter Name, den der Rumpf (Glieder ab `von` bis vor `bis`) nicht nennt, ist ein Fehler. Die Glieder
+// zählen und nicht der geprüfte Baum: auch der weggefallene Zweig eines `#wenn` benutzt den Namen.
+static void
+spf_syn_einfang_benutzung_prüfen(
+    BIS_speicher_t* speicher, SPF_syntax_t* syntax, const SYN_knoten_t* einfang, g32 von, g32 bis)
+{
+    for (g32 i = 0; i < bis_feld_anzahl(einfang->ausdruck->kompositum.eigenschaften); ++i)
+    {
+        SYN_ausdruck_kompositum_eigenschaft_t* e =
+            bis_feld_zgr_element(einfang->ausdruck->kompositum.eigenschaften, i);
+        w32 benutzt = false;
+        for (g32 g = von; g < bis && !benutzt; ++g)
+        {
+            SPF_glied_t* glied = spf_syn_glied(syntax, g - syntax->glied_index);
+            w32 ist_feld = g > von && spf_syn_glied(syntax, g - 1 - syntax->glied_index)->art == SPF_GLIED_PISA;
+            benutzt = !ist_feld && glied->text.daten != NULL && bis_text_ist_gleich(glied->text, e->name);
+        }
+        if (!benutzt)
+        {
+            char text[320];
+            snprintf(text, sizeof(text), "Die Closure fängt »%.*s« ein, benutzt den Namen aber nicht.",
+                (int)(e->name.größe < 200 ? e->name.größe : 200), e->name.daten);
+            char* kopie = speicher->Anfordern(speicher, (g64)strlen(text) + 1);
+            memcpy(kopie, text, strlen(text) + 1);
+            spf_diagnostik_melden_fehler_routinenwert(speicher, &syntax->diagnostik, e->spanne, bis_text(kopie));
+        }
+    }
+}
+
 static SYN_knoten_t*
 spf_syn_routine_kern(BIS_speicher_t* speicher, SPF_syntax_t* syntax, SPF_glied_t* klammer_auf)
 {
@@ -4174,6 +4274,7 @@ spf_syn_routine_kern(BIS_speicher_t* speicher, SPF_syntax_t* syntax, SPF_glied_t
             rückgabe = syn_spezifizierung_ungültig(speicher, spf_syn_glied(syntax, 0)->spanne);
         }
 
+        SYN_knoten_t* einfang = spf_syn_einfang_einlesen(speicher, syntax);
         BIS_Feld(SYN_wobei_schranke_t*) wobei = spf_syn_wobei_einlesen(speicher, syntax);
 
         // `#export` oder `#export »name«` hinter der Signatur (k/ffi.md 5.6)
@@ -4213,6 +4314,11 @@ spf_syn_routine_kern(BIS_speicher_t* speicher, SPF_syntax_t* syntax, SPF_glied_t
                     speicher, &syntax->diagnostik, klammer_auf->spanne,
                     bis_text("'mit' vor einem Parameter erfordert eine Routine mit Rumpf."));
             }
+            if (einfang != NULL)
+            {
+                spf_diagnostik_melden_fehler_routinenwert(speicher, &syntax->diagnostik, einfang->spanne,
+                    bis_text("Hinter 'mit (…)' folgt der Rumpf der Closure: (x | G32) -> G32 mit (n) { … }."));
+            }
             SPF_spanne_t spanne = spf_spanne_bereich(klammer_auf->spanne, klammer_zu->spanne);
             SYN_knoten_t* erg = syn_ausdruck_routine(
                 speicher,
@@ -4237,8 +4343,13 @@ spf_syn_routine_kern(BIS_speicher_t* speicher, SPF_syntax_t* syntax, SPF_glied_t
         if (spf_syn_glied(syntax, 0)->art == SPF_GLIED_GKLAMMER_AUF)
         {
             syntax->export_sperre += 1; // Routinen im Rumpf sind nicht auf der obersten Ebene
+            g32 rumpf_anfang = syntax->glied_index;
             rumpf = spf_syn_anweisung_einlesen(speicher, syntax);
             syntax->export_sperre -= 1;
+            if (einfang != NULL)
+            {
+                spf_syn_einfang_benutzung_prüfen(speicher, syntax, einfang, rumpf_anfang, syntax->glied_index);
+            }
         }
 
         if (bis_feld_anzahl(mit_anweisungen) > 0 && rumpf != NULL && rumpf->art == AST_KNOTEN_ANWEISUNG_BLOCK)
@@ -4267,6 +4378,7 @@ spf_syn_routine_kern(BIS_speicher_t* speicher, SPF_syntax_t* syntax, SPF_glied_t
                 rückgabe,
                 rumpf
             );
+            erg->ausdruck->routine.einfang = einfang;
             erg->ausdruck->routine.rückgaben = rückgaben;
             erg->ausdruck->routine.wobei_schranken = wobei;
             erg->ausdruck->routine.generik_parameter = markiert;

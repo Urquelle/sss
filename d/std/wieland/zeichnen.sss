@@ -119,8 +119,9 @@ impl Zeichenliste
 ## Der Maler-Vertrag
 ## ---------------------------------------------------------------------------
 
-##* Eigenes Zeichnen einer Komponente. SSS kennt keine Hüllen; darum liegen die Daten eines Malers typisiert
-##* in der Einzelbild-Arena (`Bilddaten(ui; MeinMaler; { … })`) und der Knoten merkt sich nur den Zeiger:
+##* Eigenes Zeichnen einer Komponente. Gemalt wird erst nach dem Aufbau der Oberfläche; darum liegt der Maler in der
+##* Einzelbild-Arena, und der Knoten merkt sich nur den Zeiger. Kurz geht das mit einer Closure (`MalerAus`), sonst mit
+##* einer Schablone, deren Daten `Bilddaten(ui; MeinMaler; { … })` ablegt:
 ##*
 ##*     Ring || schablone { anteil | D32. farbe | Farbe. }
 ##*     impl Maler für Ring

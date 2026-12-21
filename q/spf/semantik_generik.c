@@ -447,6 +447,37 @@ sem_ausprägung_erlaubt(
     return false;
 }
 
+// Steckt in `dt` eine Closure aus der Prüfung einer generischen Definition? Damit Ausgeprägtes wird nie übersetzt
+static w32
+sem_enthält_vorläufige_closure(const SEM_datentyp_t* dt, g32 tiefe)
+{
+    if (dt == NULL || tiefe > 16)
+    {
+        return false;
+    }
+    if (dt->ist_vorläufig)
+    {
+        return true;
+    }
+    if (dt->art == SPF_DATENTYP_ART_ZEIGER)
+    {
+        return sem_enthält_vorläufige_closure(dt->zeiger.basis, tiefe + 1);
+    }
+    if (dt->art == SPF_DATENTYP_ART_FELD)
+    {
+        return sem_enthält_vorläufige_closure(dt->feld.basis, tiefe + 1);
+    }
+    for (g32 i = 0; dt->generik_vorlage != NULL && i < bis_feld_anzahl(dt->generik_typ_args); ++i)
+    {
+        if (sem_enthält_vorläufige_closure(
+                *(SEM_datentyp_t**)bis_feld_zgr_element(dt->generik_typ_args, i), tiefe + 1))
+        {
+            return true;
+        }
+    }
+    return false;
+}
+
 static BIS_text_t
 sem_methode_ir_name_bilden(
     BIS_speicher_t* speicher,
@@ -1238,8 +1269,10 @@ sem_impl_eintrag_vorbereiten(
 
     // Impl-Zone mit `Ego -> ziel_typ`
     SEM_zone_t* impl_zone = spf_sem_zone(speicher, bis_text("impl"), basis_zone);
+    // Im Rumpf einer Closure bleibt `Ego` der Typ der umgebenden Methode
     SEM_symbol_t ego_sym = sem_symbol_datentyp(
-        speicher, dekl->spanne, SYM_DATENTYP, SYM_BEHANDELT, bis_text(SCHLÜSSELWORT_EGO_TYP), impl->ziel_typ);
+        speicher, dekl->spanne, SYM_DATENTYP, SYM_BEHANDELT,
+        impl->ist_closure ? impl->ziel_typ->symbol->name : bis_text(SCHLÜSSELWORT_EGO_TYP), impl->ziel_typ);
     sem_registrieren_symbol(speicher, semantik, impl_zone, ego_sym.name, &ego_sym);
 
     SEM_datentyp_t* vorher_ego = semantik->aktuelles_ego_typ;
@@ -1335,8 +1368,16 @@ sem_impl_eintrag_vorbereiten(
         m_dekl->datentyp = m_dt;
         m_dekl->deklaration->symbol = m_sym;
         nk->symbol = m_sym;
-        sem_verweis_auf(semantik, mname, nk->spanne, nk->spanne, SPF_NAME_METHODE, m_dt);
-        for (g32 v = 0; impl->vertrag_typ != NULL && v < bis_feld_anzahl(impl->vertrag_typ->vertrag.methoden); ++v)
+        if (impl->ist_closure)
+        {
+            sem_closure_namen_einführen(speicher, semantik, m_sym, impl->ziel_typ);
+        }
+        else
+        {
+            sem_verweis_auf(semantik, mname, nk->spanne, nk->spanne, SPF_NAME_METHODE, m_dt);
+        }
+        // Der Name einer Closure-Methode steht nicht im Quelltext
+        for (g32 v = 0; impl->vertrag_typ != NULL && !impl->ist_closure && v < bis_feld_anzahl(impl->vertrag_typ->vertrag.methoden); ++v)
         {
             SEM_datentyp_vertrag_methode_t* vm = bis_feld_zgr_element(impl->vertrag_typ->vertrag.methoden, v);
             if (bis_text_ist_gleich(vm->name, mname))
@@ -1517,6 +1558,10 @@ sem_impl_eintrag_vorbereiten(
                 semantik->global = vertrag_sig_zone;
                 sem_routine_signatur_vorbereiten(speicher, semantik, &vsym, v_sig_klon);
                 semantik->global = ges_global;
+                if (impl->ist_closure)
+                {
+                    sem_closure_signatur_ergänzen(gef_m->symbol, erw_dt);
+                }
 
                 // Aufrufer bündeln Argumente anhand der Syntax: '..T' muss auf beiden Seiten stehen
                 SYN_knoten_t* v_rausdr = vm->deklaration->deklaration->routine.ausdruck;
@@ -1528,7 +1573,12 @@ sem_impl_eintrag_vorbereiten(
                 w32 i_var = i_anz > 0 && syn_parameter_ist_variadisch(
                     bis_feld_zgr_element(i_rausdr->ausdruck->routine.parameter, i_anz - 1));
 
-                if (v_var != i_var || !sem_datentypen_kompatibel(erw_dt, gef_m->symbol->datentyp, false))
+                w32 passt = v_var == i_var && sem_datentypen_kompatibel(erw_dt, gef_m->symbol->datentyp, false);
+                if (!passt && impl->ist_closure)
+                {
+                    sem_closure_signatur_melden(speicher, semantik, impl, erw_dt, gef_m->symbol->datentyp);
+                }
+                else if (!passt)
                 {
                     spf_diagnostik_melden_fehler_vertrag(
                         speicher, semantik->diagnostik, gef_m->deklaration->spanne,
@@ -1599,6 +1649,11 @@ sem_impl_eintrag_analysieren(
         SEM_impl_methode_t* m = bis_sf_element(&impl->methoden, i);
         if (m->ist_analysiert) continue;
         m->ist_analysiert = true;
+        if (impl->ist_closure)
+        {
+            // Der Rumpf sieht die umgebende Routine, eine Vorgabe des Vertrags nur dessen Modul
+            semantik->zone = m->symbol->zone->über;
+        }
         sem_routine_analysieren(speicher, semantik, m->symbol, m->deklaration);
         m->symbol->status = SYM_BEHANDELT;
     }
@@ -1988,6 +2043,7 @@ sem_impl_für_typ_instanziieren(
         neu->vorlage = orig;
         neu->ziel_typ = ziel_typ;
         neu->ist_generisch_vorlage = false;
+        neu->verworfen = sem_enthält_vorläufige_closure(ziel_typ, 0);
         neu->modul_quelle = vorlage_imp->modul_quelle;
         neu->modul_zone = vorlage_imp->modul_zone;
         bis_sf_init(&neu->methoden);
@@ -2565,6 +2621,10 @@ sem_generik_routine_instanziieren(
 
     SEM_monomorph_routine_t* eintrag = bis_sf_anfügen(speicher, &semantik->monomorph_routinen);
     eintrag->verworfen = false;
+    for (g32 i = 0; i < gp_anz; ++i)
+    {
+        eintrag->verworfen = eintrag->verworfen || sem_enthält_vorläufige_closure(typ_args[i], 0);
+    }
     eintrag->schlüssel = schlüssel;
     eintrag->cache_schlüssel = cache_schlüssel;
     eintrag->deklaration = klon;

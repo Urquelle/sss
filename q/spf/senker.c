@@ -3372,6 +3372,12 @@ senker_ausdruck_an_stelle_senken(SPF_senker_t* s, SYN_knoten_t* knoten)
         return senker_emit(s, leer, true);
     }
 
+    // Closure: die eingefangenen Werte in den Rahmen legen; ihr Wert ist wie bei jedem Verbund die Adresse
+    if (knoten->art == AST_KNOTEN_AUSDRUCK_ROUTINE && knoten->ausdruck->routine.closure_typ != NULL)
+    {
+        return senker_ausdruck_senken(s, knoten->ausdruck->routine.einfang);
+    }
+
     g32 routine_wert = senker_routine_wert_senken(s, knoten);
     if (routine_wert != SPF_IR_WERT_UNGÜLTIG)
     {

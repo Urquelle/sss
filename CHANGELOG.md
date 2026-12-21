@@ -4,6 +4,17 @@ Alle wesentlichen Änderungen am **SSS**-Ersteller, der Bytecode-VM, der Standar
 
 Das Format orientiert sich an [Keep a Changelog](https://keepachangelog.com/de/1.1.0/), und Releases folgen [Semantic Versioning](https://semver.org/lang/de/).
 
+## [Unveröffentlicht]
+
+### Hinzugefügt
+- **Closures: Lambdas, die lokale Variablen einfangen (`sss-mxrs`, `q/spf/semantik_closure.c`, `k/closures.md`):** `(x | G32) -> G32 mit (n; &summe; ego; breite = Breite()) { … }` erfüllt einen Vertrag mit genau einer offenen Methode, wo `*dyn V`, `Option[*dyn V]`, `..*dyn V`, `*?F | V` oder `?F | V` erwartet wird. `Algorithmen/SortierenNach` und eigene Verträge nehmen sie ohne Änderung an. In der VM, nativ, in `#!` und als WebAssembly.
+  - `n` ist eine unveränderliche Kopie, `&n` ein Zeiger. Nicht Aufgezähltes bleibt gesperrt (E0047), Aufgezähltes ohne Verwendung ist ein Fehler.
+  - Keine Allokation: Die Closure ist der Wert einer namenlosen Schablone und liegt im Rahmen der umgebenden Routine; als Wert (`?F | V`) lässt sie sich kopieren. Der Routinenwert bleibt ein Wort groß.
+  - Ohne `->` gilt die Rückgabe des Vertrags; mehrere Rückgaben gehen. Auch ein Lambda ohne `mit (…)` erfüllt einen erwarteten Vertrag.
+  - Warnung E0057, wenn eine einfangende Closure in einer Schleife als `*dyn V` weitergeht: Alle Durchläufe teilen sich den Platz.
+  - Beispiel `d/beispiel_closures.sss`, Prüfung `t/stdlib/closures.sss`.
+- **Wieland: `MalerAus(ui; closure)` (`d/std/wieland/kern.sss`):** legt eine Closure als `Maler` in der Einzelbild-Arena ab. Beispiel in der Galerie (Register »Regler«).
+
 ## [0.48.0] - 2026-12-21
 
 ### Hinzugefügt

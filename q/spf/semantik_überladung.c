@@ -163,7 +163,7 @@ sem_überladung_ist_kontextabhängig(const SYN_knoten_t* arg)
            arg->art == AST_KNOTEN_AUSDRUCK_VARIANTE_KURZ ||
            arg->art == AST_KNOTEN_AUSDRUCK_UNDEFINIERT ||
            arg->art == AST_KNOTEN_AUSDRUCK_VARIADISCH ||
-           sem_ist_lambda_ohne_rückgabe(arg);
+           sem_ist_lambda_ohne_rückgabe(arg) || sem_ist_closure(arg);
 }
 
 typedef struct
@@ -178,6 +178,15 @@ typedef struct
 static g32
 sem_überladung_passung(BIS_speicher_t* speicher, SEM_t* semantik, SYN_knoten_t* arg, SEM_datentyp_t* parameter)
 {
+    if (sem_closure_passt_zu(speicher, semantik, arg, parameter))
+    {
+        return 0;
+    }
+    if ((sem_ist_closure(arg) || sem_datentyp_ist_dyn_zeiger(parameter)) && sem_ist_lambda(arg) != NULL &&
+        Datentyp_Gültig(parameter))
+    {
+        return -1; // was etwas einfängt, erfüllt nur einen Vertrag
+    }
     if (sem_ist_lambda_ohne_rückgabe(arg) && Datentyp_Gültig(parameter) && parameter->art != SPF_DATENTYP_ART_ROUTINE)
     {
         return -1;

@@ -1456,6 +1456,10 @@ syn_ausdruck_ausgeben(BIS_speicher_t* speicher, SYN_knoten_t* knoten, g32 tiefe,
             }
 
             syn_knoten_ausgeben(speicher, ausdruck->routine.rückgabe, tiefe+1, ausgabe);
+            if (ausdruck->routine.einfang != NULL)
+            {
+                syn_knoten_ausgeben(speicher, ausdruck->routine.einfang, tiefe+1, ausgabe);
+            }
             syn_knoten_ausgeben(speicher, ausdruck->routine.rumpf, tiefe+1, ausgabe);
         } break;
 
@@ -2021,6 +2025,7 @@ syn_knoten_klonen_intern(BIS_speicher_t* speicher, SYN_knoten_t* knoten, w32 id_
                         bis_feld_zgr_hinzufügen(speicher, &z->routine.rückgaben, rek);
                     }
                     z->routine.rumpf = KLON_K(q->routine.rumpf);
+                    z->routine.einfang = q->routine.einfang != NULL ? KLON_K(q->routine.einfang) : NULL;
                     z->routine.generik_parameter = syn_generik_parameter_klonen(speicher, q->routine.generik_parameter, id_behalten);
                     z->routine.wobei_schranken = syn_wobei_schranken_klonen(speicher, q->routine.wobei_schranken, id_behalten);
                     z->routine.ist_methode = q->routine.ist_methode;

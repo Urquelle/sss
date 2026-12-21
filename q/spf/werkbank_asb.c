@@ -386,6 +386,16 @@ wb_asb_kinder_sammeln(BIS_speicher_t* sp, SPF_werkbank_t* bank, const wb_asb_kno
                     {
                         wb_asb_slot_einzel(sp, &aus, &a->routine.rückgabe, WB_KONTEXT_SPEZIFIZIERUNG, true);
                     }
+                    for (g32 i = 0; a->routine.einfang != NULL &&
+                         i < bis_feld_anzahl(a->routine.einfang->ausdruck->kompositum.eigenschaften); ++i)
+                    {
+                        SYN_ausdruck_kompositum_eigenschaft_t* e =
+                            bis_feld_zgr_element(a->routine.einfang->ausdruck->kompositum.eigenschaften, i);
+                        if (e != NULL)
+                        {
+                            wb_asb_slot_einzel(sp, &aus, &e->ausdruck, WB_KONTEXT_AUSDRUCK, false);
+                        }
+                    }
                     wb_asb_slot_einzel(sp, &aus, &a->routine.rumpf, WB_KONTEXT_ANWEISUNG_BLOCK, false);
                     break;
                 case AST_KNOTEN_AUSDRUCK_SCHABLONE:

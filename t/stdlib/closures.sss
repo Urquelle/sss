@@ -1,0 +1,187 @@
+## Prüfprogramm (t/stdlib_prüfungen.c): Closures (sss-mxrs)
+
+#lade "std/speicher.sss"
+#lade "std/prüf.sss"
+Algorithmen || #import "std/sammlung/algorithmen.sss".
+M || #import "closures_modul.sss".
+
+#umgebung stand | G32 = 1.
+
+Rechner || vertrag { Rechne || (*ego; x | G32) -> G32. }
+Teiler  || vertrag { Teile || (*ego; x | G32) -> (ganz | G32; rest | G32). }
+AlsWert || vertrag { Nimm || (ego; x | G32) -> G32. }
+Summe   || vertrag { Addiere || (*ego; werte | ..G32) -> G32. }
+Nichts0 || vertrag { Tue || (*ego). }
+
+## Die offene Methode steht im Obervertrag bzw. darunter
+Benannt || vertrag { Nummer || (*ego) -> G32 { ergo 7. } }
+Stufe   || vertrag | Benannt
+{
+    Tue || (*ego; x | G32) -> G32.
+    Doppelt || (*ego; x | G32) -> G32 { ergo ego/Tue(x) * 2. }
+}
+Basis   || vertrag { Grund || (*ego) -> G32. }
+Aufbau  || vertrag | Basis { Mehr || (*ego) -> G32 { ergo 5. } }
+
+Rufe  || (f | *dyn Rechner; x | G32) -> G32 { ergo f/Rechne(x). }
+RufeS || (f | *?F | Rechner; x | G32) -> G32 { ergo f/Rechne(x). }
+RufeW || (f | ?F | Rechner; x | G32) -> G32 { k | F = f. ergo k/Rechne(x). }
+RufeA || (f | ?F | AlsWert; x | G32) -> G32 { ergo f/Nimm(x). }
+RufeT || (f | *?F | Teiler; x | G32) -> G32 { ganz; rest |= f/Teile(x). ergo ganz * 10 + rest. }
+RufeR || (f | (G32) -> G32; x | G32) -> G32 { ergo f(x). }
+
+StufeAus  || (f | *?F | Stufe) -> G32 { ergo f/Doppelt(5) + f/Nummer(). }
+AufbauAus || (f | *?F | Aufbau) -> G32 { ergo f/Grund() * 10 + f/Mehr(). }
+
+Vielleicht || (f | Option[*dyn Rechner]; x | G32) -> G32
+{
+    weiche f { /Etwas(r) => { ergo r/Rechne(x). } /Nichts => { ergo -1. } }
+}
+
+Alle || (x | G32; fs | ..*dyn Rechner) -> G32
+{
+    erg | G32 = 0.
+    für i | 0..fs/länge { erg += fs[i]/Rechne(x). }
+    ergo erg.
+}
+
+## Als Wert darf eine Closure ihre Routine verlassen
+Hebe || (arena | *Arenawirt; f | ?F | Rechner) -> *dyn Rechner
+{
+    neu; fehler |= Anfordern(F; arena).
+    weiche neu { /Etwas(p) => { *p = f. ergo p. } /Nichts => { PrüfeWahr(unwahr; »Arena voll«). } }
+    unerreichbar.
+}
+BaueVersatz || (arena | *Arenawirt; n | G32) -> *dyn Rechner
+{
+    ergo Hebe(arena; (x | G32) mit (n) { ergo x + n. }).
+}
+
+## Überladen: die Closure passt nur zum Vertrag, auch tief in einem Argument
+Nimm || (f | *dyn Rechner) -> G32 { ergo f/Rechne(1). }
+Nimm || (f | (G32) -> G32) -> G32 { ergo f(1) + 100. }
+Nimm || (x | G32) -> G32 { ergo x + 300. }
+Wähle || (f | *dyn Rechner) -> G32 { ergo f/Rechne(1). }
+Wähle || (f | *dyn Nichts0) -> G32 { f/Tue(). ergo 500. }
+
+Punkt || schablone { x | G32. y | G32. }
+
+Zähler || schablone { stand | G32. }
+impl Zähler
+{
+    Mehr || (*ego; n | G32) -> G32
+    {
+        ergo Rufe((x | G32) mit (ego; n)
+        {
+            e | *Ego = ego. ## `Ego` bleibt der Typ der Methode
+            e/stand += x * n.
+            ergo ego/Stand().
+        }; 3).
+    }
+    Stand || (*ego) -> G32 { ergo ego/stand. }
+}
+
+Kasten[T] || schablone { wert | T. }
+impl[T] Kasten[T]
+{
+    Hole || (*ego; ziel | *T) -> G32 { ergo Rufe((x | G32) mit (ego; ziel) { *ziel = ego/wert. ergo x. }; 6). }
+}
+
+## Je Ausprägung ein eigener Typ, und `#wenn` in ihr
+Breite || (x | ?T) -> G32
+{
+    ergo RufeS((y | G32) mit (x)
+    {
+        #wenn TypGröße(T) == 4 { ergo y + 32. } sonst { z | T = x. ergo y + 64 + G32(z). }
+    }; 1).
+}
+
+FEST || #! Rufe((x | G32) { ergo x * 3. }; 7).
+global_wert | G32 = RufeS((x | G32) { ergo x + 4. }; 1).
+
+Ausführen || () -> G32
+{
+    n |= 10.
+    PrüfeGleich(Rufe((x | G32) -> G32 mit (n) { ergo x + n. }; 3); 13; »*dyn«).
+    PrüfeGleich(RufeS((x | G32) mit (n) { ergo x + n. }; 4); 14; »*?F«).
+    PrüfeGleich(RufeW((x | G32) mit (n) { ergo x + n. }; 5); 15; »?F«).
+    PrüfeGleich(RufeA((x | G32) mit (n) { ergo x + n. }; 6); 16; »ego als Wert«).
+    PrüfeGleich(RufeT((x | G32) mit (n) { ergo x : n; x % n. }; 42); 42; »mehrere Rückgaben«).
+    PrüfeGleich(Rufe((x | G32) { ergo x * x. }; 3); 9; »ohne Einfangen«).
+    PrüfeGleich(Rufe(((x | G32) mit (n) { ergo x - n. }); 3); -7; »in Klammern«).
+    PrüfeGleich(Vielleicht(/Etwas((x | G32) mit (n) { ergo x - n. }); 4); -6; »Option«).
+    PrüfeGleich(Alle(2; (x | G32) mit (n) { ergo x * n. }; (x | G32) { ergo x. }); 22; »variadisch«).
+    s | *dyn Summe = (werte | ..G32) mit (n) { ergo G32(werte/länge) * n + werte[1]. }.
+    PrüfeGleich(s/Addiere(1; 2; 3); 32; »variadische Methode«).
+
+    PrüfeGleich(StufeAus((x | G32) mit (n) { ergo x + n. }); 37; »Obervertrag mit Vorgabe«).
+    PrüfeGleich(AufbauAus(() mit (n) { ergo n. }); 105; »offene Methode im Obervertrag«).
+
+    ## Per Wert ist eine Kopie, per Zeiger das Original; benannte Ausdrücke gelten vom Anlegen
+    summe | G32 = 0.
+    f | *dyn Rechner = (x | G32) mit (&summe; q = n * 2; n) { *summe += x + q + n. ergo *summe. }.
+    n = 1000.
+    für i | 0..3 { r |= f/Rechne(i). PrüfeWahr(r > 0; »Schleife«). }
+    PrüfeGleich(summe; 93; »Kopie und Zeiger«).
+
+    p | Punkt = { /x = 3; /y = 4 }.
+    feld | [3]G32 = { 5; 6; 7 }.
+    verbund |= Rufe((x | G32) mit (p; feld; t = »hallo«)
+    {
+        ergo p/x * p/y + feld[x] + G32(t/länge) + p/x.
+    }; 1).
+    PrüfeGleich(verbund; 26; »Verbund, Feld und Text«).
+
+    z | Zähler = { /stand = 100 }.
+    PrüfeGleich(z/Mehr(5); 115; »ego«).
+    kasten | Kasten[G64] = { /wert = 77 }.
+    geholt | G64 = 0.
+    PrüfeGleich(kasten/Hole(&geholt); 6; »impl[T]«).
+    PrüfeGleich(geholt; G64(77); »impl[T]: Zeiger«).
+    PrüfeGleich(Breite(G32(5)); 33; »#wenn G32«).
+    PrüfeGleich(Breite(G64(5)); 70; »#wenn G64«).
+
+    n = 10.
+    geschachtelt |= Rufe((x | G32) mit (n)
+    {
+        ergo Rufe((y | G32) mit (x; n) { ergo x * 100 + y + n. }; 1) + RufeR((y | G32) { ergo y. }; 1).
+    }; 3).
+    PrüfeGleich(geschachtelt; 312; »geschachtelt«).
+
+    PrüfeGleich(Nimm((x | G32) mit (n) { ergo x + n. }); 11; »Überladung: einfangend«).
+    PrüfeGleich(Nimm(RufeS((x | G32) mit (n) { ergo x + n. }; 1)); 311; »Überladung: tief im Argument«).
+    PrüfeGleich(Wähle((x | G32) { ergo x + 1. }) + Wähle(() {}); 502; »Überladung: zwei Verträge«).
+
+    puffer | [256]N8.
+    arena |= Arenawirt/Neu(puffer).
+    versatz |= BaueVersatz(&arena; 40).
+    PrüfeGleich(versatz/Rechne(2); 42; »verlässt ihre Routine als Wert«).
+
+    ## Module
+    PrüfeGleich(M/Verschoben(5; 6); 11; »Closure im Modul«).
+    zahlen | [5]G32 = { 4; 9; 2; 7; 5 }.
+    PrüfeGleich(M/Größere(zahlen; 4); 3; »generisch im Modul«).
+    PrüfeGleich(M/Zähle(zahlen; (w | *G32) mit (n) { ergo *w * 2 > n. }); 2; »Vertrag hängt am anderen Argument«).
+    grundwert |= 1.
+    formel | *dyn M/Formel = (x | G32) mit (grundwert) { ergo x + grundwert. }.
+    PrüfeGleich(formel/MitGrundwert(1); 1102; »Vorgabe sieht ihr Modul«).
+
+    gewicht | [4]G32 = { 30; 10; 40; 20 }.
+    index | [4]G32 = { 0; 1; 2; 3 }.
+    vergleiche | G32 = 0.
+    Algorithmen/SortierenNach(index; (a | *G32; b | *G32) mit (gewicht; &vergleiche)
+    {
+        *vergleiche += 1.
+        ergo gewicht[*a] < gewicht[*b].
+    }).
+    PrüfeWahr(index[0] == 1 ∧ index[1] == 3 ∧ index[2] == 0 ∧ index[3] == 2; »sortiert«).
+    PrüfeWahr(vergleiche > 2; »Vergleiche gezählt«).
+
+    PrüfeGleich(FEST; 21; »#!«).
+    PrüfeGleich(global_wert; 5; »global«).
+    u | *dyn Rechner = (x | G32) { ergo umgebung/stand + x. }.
+    mit umgebung/stand = 8 { PrüfeGleich(u/Rechne(1); 9; »umgebung«). }
+
+    #ausgabe 1618
+    ergo 0.
+}

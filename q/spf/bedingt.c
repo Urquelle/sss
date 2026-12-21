@@ -588,6 +588,14 @@ bed_lokale_in_routine(const SPF_syntax_t* datei, const SYN_knoten_t* knoten)
             bed_lokal_vermerken(datei, r->name, bed_glied_ab(datei, r->spanne.von.versatz), 0, 0);
         }
     }
+    const SYN_knoten_t* einfang = a->routine.einfang;
+    for (g32 i = 0; einfang != NULL && i < bis_feld_anzahl(einfang->ausdruck->kompositum.eigenschaften); ++i)
+    {
+        const SYN_ausdruck_kompositum_eigenschaft_t* e =
+            bis_feld_zgr_element(einfang->ausdruck->kompositum.eigenschaften, i);
+        bed_lokal_vermerken(datei, e->name, bed_glied_ab(datei, e->spanne.von.versatz), von, bis);
+        bed_lokale_im_knoten(datei, e->ausdruck);
+    }
     bed_lokale_im_knoten(datei, rumpf);
 }
 

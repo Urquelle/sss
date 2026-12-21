@@ -120,6 +120,19 @@ static void sem_layout_aufschieben(BIS_speicher_t* speicher, SEM_t* semantik, SE
 // In spf/semantik_lambda.c
 static w32 sem_ist_lambda_ohne_rückgabe(const SYN_knoten_t* k);
 static w32 sem_lambda_fängt_ein(SEM_t* semantik, BIS_text_t name);
+// In spf/semantik_closure.c
+static SYN_ausdruck_t* sem_ist_lambda(const SYN_knoten_t* k);
+static w32 sem_ist_closure(const SYN_knoten_t* k);
+static void sem_closure_binden(const SYN_knoten_t* k);
+static void sem_closure_global_prüfen(BIS_speicher_t* speicher, SEM_t* semantik, SYN_knoten_t* init);
+static w32 sem_closure_passt_zu(
+    BIS_speicher_t* speicher, SEM_t* semantik, const SYN_knoten_t* arg, SEM_datentyp_t* ziel);
+static void sem_closure_namen_einführen(
+    BIS_speicher_t* speicher, SEM_t* semantik, SEM_symbol_t* methode, SEM_datentyp_t* typ);
+static void sem_closure_signatur_ergänzen(SEM_symbol_t* methode, const SEM_datentyp_t* vertrag_signatur);
+static void sem_closure_signatur_melden(
+    BIS_speicher_t* speicher, SEM_t* semantik, const SEM_impl_eintrag_t* impl,
+    const SEM_datentyp_t* erwartet, const SEM_datentyp_t* vorhanden);
 #include "spf/semantik_generik.c"
 #include "spf/semantik_bedingt.c"
 #include "spf/semantik_annahme.c"
@@ -894,6 +907,7 @@ sem_umgebung_standardwerte_analysieren(BIS_speicher_t* speicher, SEM_t* semantik
         }
 
         sem_ausdruck_analysieren(speicher, semantik, init, dekl->datentyp);
+        sem_closure_global_prüfen(speicher, semantik, init);
         if (Datentyp_Gültig(init->datentyp) &&
             !sem_typ_kompatibel_mit_dyn(semantik, dekl->datentyp, init->datentyp, false))
         {
@@ -2137,6 +2151,7 @@ sem_variable_analysieren(
     if (Ausdruck_Gültig(init))
     {
         sem_ausdruck_analysieren(speicher, semantik, init, datentyp);
+        sem_closure_global_prüfen(speicher, semantik, init);
         if (!Datentyp_Gültig(datentyp))
         {
             datentyp = sem_typ_konkretisieren(semantik, init->datentyp);
@@ -4278,7 +4293,12 @@ sem_deklaration_analysieren(
             SEM_datentyp_t* dt_init = NULL;
             if (Ausdruck_Gültig(syn_init))
             {
+                sem_closure_binden(syn_init);
                 sem_ausdruck_analysieren(speicher, semantik, syn_init, dt_spez);
+                if (!semantik->marken_aktiv)
+                {
+                    sem_closure_global_prüfen(speicher, semantik, syn_init);
+                }
                 if (syn_init->datentyp != NULL)
                 {
                     dt_init = syn_init->datentyp;
@@ -5153,7 +5173,13 @@ sem_variadisch_analysieren(
     {
         SYN_knoten_t* element = bis_feld_zgr_element(ausdruck->variadisch.elemente, i);
         SEM_datentyp_t* ziel = ausdruck->variadisch.ist_spreizung ? folge_dt : element_dt;
-        w32 verpacken = ist_dyn && !ausdruck->variadisch.ist_spreizung;
+        // Eine Closure liegt schon im Rahmen des Aufrufers: ihr Zeiger genügt
+        w32 ist_closure = ist_dyn && sem_ist_lambda(element) != NULL;
+        w32 verpacken = ist_dyn && !ausdruck->variadisch.ist_spreizung && !ist_closure;
+        if (ist_closure)
+        {
+            sem_closure_binden(element);
+        }
 
         sem_ausdruck_analysieren(speicher, semantik, element, verpacken ? NULL : ziel);
         if (!Datentyp_Gültig(ziel) || !Datentyp_Gültig(element->datentyp))
@@ -7622,6 +7648,7 @@ sem_ausdruck_analysieren_kern(
                 memset(geb_mask, 0, (size_t)gp_anz * sizeof(w32));
                 g32 erstellungszeit = 0;
                 w32 argument_fehler = false;
+                w32 hat_closures = false;
                 for (g32 gi = 0; gi < gp_anz; ++gi)
                 {
                     SYN_generik_param_t* gp = bis_feld_zgr_element(gparams, gi);
@@ -7673,9 +7700,38 @@ sem_ausdruck_analysieren_kern(
                     {
                         continue;
                     }
+                    w32 als_zeiger = false;
+                    if (sem_closure_schranken_stelle(arg, pdekl->deklaration->spezifizierung, gparams,
+                            &als_zeiger) >= 0)
+                    {
+                        hat_closures = true;
+                        continue;
+                    }
                     sem_ausdruck_analysieren(speicher, semantik, arg, NULL);
                     SEM_datentyp_t* konk = sem_typ_konkretisieren(semantik, arg->datentyp);
                     sem_generik_unifizieren(pdekl->deklaration->spezifizierung, konk, gparams, geb_t, geb_k, geb_mask);
+                }
+                // Closures zuletzt: ihr Vertrag kann von den Typen der übrigen Argumente abhängen
+                for (g32 ai = 0; hat_closures && ai < arg_anz; ++ai)
+                {
+                    SYN_knoten_t* arg = bis_feld_zgr_element(ausdruck->aufruf.argumente, ai);
+                    SYN_knoten_t* pdekl = bis_feld_zgr_element(rparams, ai);
+                    w32 als_zeiger = false;
+                    g32 stelle = sem_closure_schranken_stelle(arg, pdekl->deklaration->spezifizierung, gparams,
+                        &als_zeiger);
+                    if (stelle < 0)
+                    {
+                        continue;
+                    }
+                    sem_closure_für_schranke(
+                        speicher, semantik, arg, basis->symbol, stelle, als_zeiger, geb_t, geb_k, geb_mask, ist_k);
+                    if (!Datentyp_Gültig(arg->datentyp))
+                    {
+                        knoten->datentyp = semantik->typen.ungültig; // gemeldet
+                        return;
+                    }
+                    sem_generik_unifizieren(
+                        pdekl->deklaration->spezifizierung, arg->datentyp, gparams, geb_t, geb_k, geb_mask);
                 }
 
                 w32 alle_gebunden = true;

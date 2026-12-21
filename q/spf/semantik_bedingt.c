@@ -42,7 +42,7 @@ sem_enthält_generik_param(const SEM_datentyp_t* dt, g32 tiefe)
     {
         return false;
     }
-    if (dt->art == SPF_DATENTYP_ART_GENERIK_PARAM)
+    if (dt->art == SPF_DATENTYP_ART_GENERIK_PARAM || dt->ist_vorläufig)
     {
         return true;
     }

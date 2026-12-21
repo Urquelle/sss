@@ -1,0 +1,38 @@
+## Modul zu closures.sss: Verträge, Vorgaben und Closures auf der anderen Seite eines Imports
+
+#import "std/kern_import.sss".
+
+grundwert | G32 = 100.
+
+Formel || vertrag
+{
+    Werte || (*ego; x | G32) -> G32.
+    ## Die Vorgabe sieht nur dieses Modul, nicht die Routine, in der die Closure steht
+    MitGrundwert || (*ego; x | G32) -> G32 { ergo ego/Werte(x) + grundwert + Hilfe(). }
+}
+
+Hilfe || () -> G32 { ergo 1000. }
+
+Prüfer[T] || vertrag { Passt || (*ego; wert | *T) -> Bool. }
+
+Zähle || (sicht | []?T; f | *?F | Prüfer[T]) -> G32
+{
+    erg | G32 = 0.
+    für i | 0..sicht/länge
+    {
+        wenn f/Passt(&sicht[i]) { erg += 1. }
+    }
+    ergo erg.
+}
+
+## Eine Closure im Modul, auch in einer generischen Routine
+Verschoben || (um | G32; x | G32) -> G32
+{
+    f | *dyn Formel = (y | G32) mit (um) { ergo y + um. }.
+    ergo f/Werte(x).
+}
+
+Größere || (sicht | []?T | StdKern/Ordnung; grenze | T) -> G32
+{
+    ergo Zähle(sicht; (wert | *T) mit (grenze) { ergo wert/Vergleiche(&grenze) > 0. }).
+}

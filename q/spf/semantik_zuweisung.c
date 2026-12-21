@@ -442,6 +442,7 @@ zw_ausdruck(SEM_zw_t* zw, SEM_zw_zustand_t* z, SYN_knoten_t* k)
                 zw_ausdruck(zw, z, e->ausdruck);
             }
             break;
+        case AST_KNOTEN_AUSDRUCK_ROUTINE: zw_ausdruck(zw, z, a->routine.einfang); break; // eigener Rumpf
         case AST_KNOTEN_AUSDRUCK_VARIANTE_KONSTRUKT: zw_ausdruck(zw, z, a->variante_konstrukt.kompositum); break;
         case AST_KNOTEN_AUSDRUCK_REIHE:
             zw_ausdruck(zw, z, a->reihe.min);
@@ -453,7 +454,7 @@ zw_ausdruck(SEM_zw_t* zw, SEM_zw_zustand_t* z, SYN_knoten_t* k)
             zw_weiche(zw, z, a->weiche.muster);
             break;
         default:
-            break; // Literale, Typen, Routinen (eigener Rumpf), `#!` (Erstellungszeit)
+            break; // Literale, Typen, `#!` (Erstellungszeit)
     }
 }
 

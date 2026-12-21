@@ -111,8 +111,20 @@ quad; the shader computes the shape from a signed distance field, so edges stay 
 | line and arc with butt or round ends | `Linie`, `Bogen` |
 | text and symbols | `Text`, `Symbol` |
 
-You paint your own widgets with the `Maler` contract. Without closures, its data lives in the frame arena and the
-box keeps only a pointer:
+You paint your own widgets with the `Maler` contract. Painting happens after your interface code has returned, so the
+painter lives in the frame arena and the box keeps only a pointer. `MalerAus` puts a
+[closure](../../language/routines/#closures) there; capture values, not pointers to local variables:
+
+```sss fragment
+farbe | Farbe = ui/Farbe(/Akzent).
+maler |= MalerAus(ui; (z | *Zeichner; r | Rechteck) mit (anteil; farbe)
+{
+    z/Rechteck({ /x = r/x; /y = r/y; /breite = r/breite * anteil; /höhe = r/höhe }; farbe).
+}).
+ui/Blatt({ /breite = /Punkt(120,0); /höhe = /Punkt(8,0); /maler = /Etwas(maler) }).
+```
+
+For larger painters write the `schablone` yourself and store it with `Bilddaten`:
 
 ```sss fragment
 Ring || schablone { anteil | D32. farbe | Farbe. }

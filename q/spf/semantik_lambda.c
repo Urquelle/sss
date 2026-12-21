@@ -3,7 +3,8 @@
 // Jedes Lambda wird eine namenlose Routine. Sie steht wie die Ausprägung einer generischen Routine in
 // `monomorph_routinen`; Import, Senker und Backends behandeln sie dadurch wie jede andere, und der
 // Routinenwert bleibt ein Wort groß. Ihr Bereich liegt in dem der umgebenden Routine, damit dortige Typen,
-// Konstanten und Typparameter gelten. Lokale Variablen von dort kann sie nicht einfangen.
+// Konstanten und Typparameter gelten. Lokale Variablen von dort kann sie nicht einfangen; das können nur
+// Closures (semantik_closure.c).
 
 // `(x | G32) { … }` ohne `->`: der Rückgabetyp kommt vom erwarteten Routinentyp
 static w32
@@ -82,17 +83,18 @@ sem_lambda_einfang_melden(BIS_speicher_t* speicher, SEM_t* semantik, SPF_spanne_
     }
     char text[384];
     snprintf(text, sizeof(text),
-        "»%.*s« gehört zur umgebenden Routine; ein Lambda kann lokale Variablen nicht einfangen. Übergib den Wert "
-        "als Parameter oder nimm statt des Lambdas eine Schablone mit einem Vertrag.",
-        (int)(name.größe < 128 ? name.größe : 128), name.daten);
+        "»%.*s« gehört zur umgebenden Routine; ein Lambda fängt nichts von selbst ein. Zähle den Namen auf, wo ein "
+        "Vertrag erwartet wird: (…) mit (%.*s) { … }. Sonst übergib den Wert als Parameter.",
+        (int)(name.größe < 80 ? name.größe : 80), name.daten, (int)(name.größe < 80 ? name.größe : 80), name.daten);
     spf_diagnostik_melden_fehler_routinenwert(speicher, semantik->diagnostik, spanne,
         sem_text_kopieren(speicher, text, (g64)strlen(text)));
     return true;
 }
 
-// Name in IR, Profil und Inspektor: `Lambda@datei.sss:12`
+// Name in IR, Profil und Inspektor: `Lambda@datei.sss:12`, `Closure@datei.sss:12`
 static BIS_text_t
-sem_lambda_name(BIS_speicher_t* speicher, SEM_t* semantik, SPF_spanne_t spanne, BIS_text_t schlüssel)
+sem_lambda_name(
+    BIS_speicher_t* speicher, SEM_t* semantik, SPF_spanne_t spanne, const char* art, BIS_text_t schlüssel)
 {
     BIS_text_t datei = spanne.von.quelldatei;
     g64 anfang = 0;
@@ -107,7 +109,7 @@ sem_lambda_name(BIS_speicher_t* speicher, SEM_t* semantik, SPF_spanne_t spanne, 
         ? spf_quelle_position_aus_text(spanne.von.text, spanne.von.versatz).zeile
         : 0;
     char text[256];
-    snprintf(text, sizeof(text), "Lambda@%.*s:%d",
+    snprintf(text, sizeof(text), "%s@%.*s:%d", art,
         (int)(datei.größe - anfang < 200 ? datei.größe - anfang : 200),
         datei.daten != NULL ? datei.daten + anfang : "", (int)zeile);
     return sem_ausprägung_name_eindeutig(speicher, semantik, "routine:",
@@ -141,10 +143,16 @@ sem_lambda_verbot(const SYN_knoten_t* knoten)
     return NULL;
 }
 
+#include "spf/semantik_closure.c"
+
 static void
 sem_lambda_analysieren(BIS_speicher_t* speicher, SEM_t* semantik, SYN_knoten_t* knoten, SEM_datentyp_t* erwartet)
 {
     SYN_ausdruck_t* ausdruck = knoten->ausdruck;
+    if (sem_closure_analysieren(speicher, semantik, knoten, erwartet))
+    {
+        return;
+    }
     if (ausdruck->routine.lambda != NULL)
     {
         if (!ausdruck->routine.lambda_vorläufig)
@@ -159,7 +167,7 @@ sem_lambda_analysieren(BIS_speicher_t* speicher, SEM_t* semantik, SYN_knoten_t* 
     char adresse[32];
     snprintf(adresse, sizeof(adresse), "%p:lambda", (void*)speicher->Anfordern(speicher, 8));
     BIS_text_t schlüssel = sem_text_kopieren(speicher, adresse, (g64)strlen(adresse));
-    BIS_text_t name = sem_lambda_name(speicher, semantik, knoten->spanne, schlüssel);
+    BIS_text_t name = sem_lambda_name(speicher, semantik, knoten->spanne, "Lambda", schlüssel);
 
     BIS_Feld(SYN_knoten_t) namen = bis_feld_zgr(speicher, sizeof(SYN_knoten_t));
     bis_feld_zgr_hinzufügen(speicher, &namen, syn_ausdruck_bezeichner(speicher, knoten->spanne, name));

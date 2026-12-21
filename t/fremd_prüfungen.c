@@ -486,7 +486,8 @@ qs_fremd_meldet(BIS_betriebssystem_t bs, const char* quelle, const char* teil)
     sem_starten(&sch, sem, false);
     spf_diagnostik_übernehmen(&sp, diag, sem->diagnostik);
 
-    w32 erg = teil == NULL && !spf_diagnostik_hat_fehler(*diag);
+    w32 verboten = teil != NULL && teil[0] == '!'; // »!Text«: kein Fehler, und auch keine Warnung mit diesem Text
+    w32 erg = (teil == NULL || verboten) && !spf_diagnostik_hat_fehler(*diag);
     g32 anzahl = bis_feld_anzahl(diag->meldungen);
     for (g32 i = 0; i < anzahl; ++i)
     {
@@ -495,7 +496,7 @@ qs_fremd_meldet(BIS_betriebssystem_t bs, const char* quelle, const char* teil)
         {
             char text[1024];
             snprintf(text, sizeof(text), "%.*s", (int)m->fehler->text.größe, m->fehler->text.daten);
-            erg = erg || strstr(text, teil) != NULL;
+            erg = verboten ? erg && strstr(text, teil + 1) == NULL : erg || strstr(text, teil) != NULL;
         }
     }
     if (!erg)

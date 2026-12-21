@@ -1,0 +1,111 @@
+## Beispielprogramm: Closures – Lambdas, die lokale Variablen einfangen
+## Aufruf: e/sss d/beispiel_closures.sss
+## Nativ:  e/sss --backend x64 -o e/closures.exe d/beispiel_closures.sss
+##
+## Eine Closure erfüllt einen Vertrag mit genau einer offenen Methode. Was sie von außen braucht, zählt
+## `mit (…)` auf: `n` ist eine Kopie, `&n` ein Zeiger, `name = ausdruck` ein benannter Wert.
+
+#lade "std/speicher.sss"
+Algorithmen || #import "std/sammlung/algorithmen.sss".
+
+Rechner || vertrag
+{
+    Rechne || (*ego; x | G32) -> G32.
+    Zweimal || (*ego; x | G32) -> G32 { ergo ego/Rechne(ego/Rechne(x)). }   ## Vorgabe: zählt nicht als offen
+}
+
+## Der Empfänger nennt den Vertrag, dynamisch oder statisch (je Closure eine eigene Ausprägung)
+Anwenden  || (f | *dyn Rechner; x | G32) -> G32 { ergo f/Rechne(x). }
+Wiederhole || (f | *?F | Rechner; mal | G32; x | G32) -> G32
+{
+    erg | G32 = x.
+    für i | 0..mal { erg = f/Rechne(erg). }
+    ergo erg.
+}
+
+Konto || schablone { stand | G32. }
+
+impl Konto
+{
+    ## `ego` lässt sich einfangen wie jeder andere Name
+    ZahleAlle || (*ego; beträge | []G32; gebühr | G32)
+    {
+        für i | 0..beträge/länge
+        {
+            buche | *dyn Rechner = (x | G32) mit (ego; gebühr) { ego/stand += x - gebühr. ergo ego/stand. }.
+            buche/Rechne(beträge[i]).
+        }
+    }
+}
+
+## Als Wert darf eine Closure ihre Routine verlassen: hier in einen Platz des Aufrufers
+Merke || (arena | *Arenawirt; f | ?F | Rechner) -> *dyn Rechner
+{
+    platz; fehler |= Anfordern(F; arena).
+    weiche platz
+    {
+        /Etwas(p) => { *p = f. ergo p. }
+        /Nichts => { unerreichbar. }
+    }
+    unerreichbar.
+}
+
+Verschiebung || (arena | *Arenawirt; um | G32) -> *dyn Rechner
+{
+    ergo Merke(arena; (x | G32) mit (um) { ergo x + um. }).
+}
+
+Ausführen || () -> G32
+{
+    ## Per Wert: eine unveränderliche Kopie. Ohne »->« gilt die Rückgabe des Vertrags.
+    n |= 10.
+    a |= Anwenden((x | G32) -> G32 mit (n) { ergo x + n. }; 3).
+    annahme(a == 13).
+    b |= Wiederhole((x | G32) mit (n) { ergo x + n. }; 4; 2).
+    annahme(b == 42).
+
+    ## Per Zeiger: das Original. Benannte Ausdrücke werden beim Anlegen ausgerechnet.
+    summe | G32 = 0.
+    zähle | *dyn Rechner = (x | G32) mit (&summe; doppelt = n * 2) { *summe += x + doppelt. ergo *summe. }.
+    n = 1000.
+    zähle/Rechne(1).
+    zähle/Rechne(2).
+    annahme(summe == 43).
+    c |= zähle/Zweimal(0).
+    annahme(c == 146).
+
+    ## Der eigentliche Gewinn: sortieren nach etwas, das nur hier bekannt ist
+    gewicht | [4]G32 = { 30; 10; 40; 20 }.
+    reihenfolge | [4]G32 = { 0; 1; 2; 3 }.
+    vergleiche | G32 = 0.
+    Algorithmen/SortierenNach(reihenfolge; (l | *G32; r | *G32) mit (gewicht; &vergleiche)
+    {
+        *vergleiche += 1.
+        ergo gewicht[*l] < gewicht[*r].
+    }).
+    annahme(reihenfolge[0] == 1 ∧ reihenfolge[1] == 3 ∧ reihenfolge[2] == 0 ∧ reihenfolge[3] == 2).
+    annahme(vergleiche > 0).
+
+    konto | Konto = { /stand = 100 }.
+    beträge | [3]G32 = { 10; 20; 30 }.
+    konto/ZahleAlle(beträge; 1).
+    annahme(konto/stand == 157).
+
+    ## Verschachtelt zählt jede Ebene selbst auf
+    basis |= 5.
+    d |= Anwenden((x | G32) mit (basis)
+    {
+        ergo Anwenden((y | G32) mit (x; basis) { ergo x * 100 + y + basis. }; 1).
+    }; 3).
+    annahme(d == 306).
+
+    puffer | [256]N8.
+    arena |= Arenawirt/Neu(puffer).
+    plus7 |= Verschiebung(&arena; 7).
+    plus9 |= Verschiebung(&arena; 9).
+    e |= plus7/Rechne(1) * plus9/Rechne(1).
+    annahme(e == 80).
+
+    #ausgabe »Closures funktionieren«
+    ergo 0.
+}

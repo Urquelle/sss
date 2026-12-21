@@ -1596,6 +1596,16 @@ Bilddaten || (ui | *Wieland; ?T | typ; wert_in | T) -> *T
     unerreichbar.
 }
 
+##* Legt eine Closure als Maler in der Einzelbild-Arena ab. Gemalt wird erst nach dem Aufbau der Oberfläche, wenn der
+##* Rahmen der aufrufenden Routine schon vorbei ist: Fange darum Werte ein und keine Zeiger auf lokale Variablen.
+##*
+##*     maler |= MalerAus(ui; (z | *Zeichner; r | Rechteck) mit (farbe) { z/Rechteck(r; farbe). }).
+##*     ui/Blatt({ /breite = /Punkt(40,0); /höhe = /Punkt(40,0); /maler = /Etwas(maler) }).
+MalerAus || (ui | *Wieland; maler | ?M | Maler) -> *dyn Maler
+{
+    ergo Bilddaten(ui; M; maler).
+}
+
 ##* Formatierter Text in der Einzelbild-Arena: `TextFormat(&ui; »{} mal«; klicks)`
 TextFormat || (ui | *Wieland; format | Text; werte | ..*dyn Formatierbar) -> Text
 {

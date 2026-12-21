@@ -370,6 +370,26 @@ ReglerSeite || (ui | *Wieland; g | *Galerie)
     }
     ui/Nebentext(»Doppelklick auf den Drehregler setzt ihn auf die Mitte zurück; die Pfeiltasten verstellen beide.«).
 
+    Titel(ui; »Eigenes Zeichnen (MalerAus)«).
+    mit ui/Zeile({ /abstand = 16,0; /quer = /Mitte })
+    {
+        ## Eine Closure malt den Pegel des Drehreglers als Säulen; gemalt wird erst nach dem Aufbau der Seite
+        voll | Farbe = ui/Farbe(/Akzent).
+        leer | Farbe = ui/Farbe(/SteuerBahn).
+        säulen |= MalerAus(ui; (z | *Zeichner; r | Rechteck) mit (anteil = D32(g/pegel); voll; leer)
+        {
+            für i | 0..12
+            {
+                höhe | D32 = r/höhe * (0,25 + 0,75 * D32(i) : 11,0).
+                farbe | Farbe = leer.
+                wenn D32(i) + 0,5 < anteil * 12,0 { farbe = voll. }
+                z/Rechteck({ /x = r/x + D32(i) * 10,0; /y = r/y + r/höhe - höhe; /breite = 7,0; /höhe = höhe }; farbe).
+            }
+        }).
+        ui/Blatt({ /breite = /Punkt(117,0); /höhe = /Punkt(36,0); /maler = /Etwas(säulen) }).
+        ui/Nebentext(TextFormat(ui; »Pegel: {}«; g/pegel)).
+    }
+
     Titel(ui; »Bewertung«).
     ui/Bewertung(»Sterne##sterne«; &g/sterne; { /halbe = wahr }).
     ui/Nebentext(TextFormat(ui; »{} von 5 Sternen«; g/sterne)).

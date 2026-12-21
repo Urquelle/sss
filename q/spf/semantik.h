@@ -95,6 +95,7 @@ struct SEM_impl_eintrag_t
     w32 ist_analysiert;
     w32 verworfen; // wie bei den Routinen-Ausprägungen
     w32 super_geprüft; // Super-Verträge geprüft, auch bei aus Modulen übernommenen
+    w32 ist_closure;  // namenlose Schablone eines Lambdas (semantik_closure.c)
     w32 nur_signatur; // die Rümpfe sind noch ungeprüft: ein Aufruf bricht ab (semantik_import.c)
     // Ausprägung, deren Rümpfe noch zu prüfen sind, weil sie beim Vorbereiten eines `impl` entstand
     w32 rumpf_ausstehend;
