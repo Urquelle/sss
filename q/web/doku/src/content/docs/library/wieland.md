@@ -447,7 +447,7 @@ The runnable example `d/beispiel_wieland_code.sss` demonstrates all eight compon
 
 ## Charts and instruments
 
-Stage 7 adds charts (`diagramme.sss`, `schaubilder.sss`) and instruments (`instrumente.sss`).
+Stage 7 adds charts (`diagramme.sss`, `schaubilder.sss`, `verteilungen.sss`) and instruments (`instrumente.sss`).
 
 ```sss fragment
 revenue | [4]D32 = { 12; 18; LÜCKE; 24 }.
@@ -469,7 +469,7 @@ the index under it and the one that was clicked (-1 for none).
 
 | Component | What it is | Notes |
 |---|---|---|
-| `Liniendiagramm` | Lines over shared positions | `fläche` fills, `gestapelt` stacks, `geglättet` curves without overshoot; a hairline glides to the hovered position |
+| `Liniendiagramm` | Lines over shared positions | `fläche` fills, `gerastert` fills with dots that thin out downwards, `gestapelt` stacks, `geglättet` curves without overshoot; a hairline glides to the hovered position |
 | `Balkendiagramm` | Grouped or stacked bars | Positive values stack up, negative ones down; `von`/`bis` fix the range |
 | `Ringdiagramm` | Donut with a legend | The middle shows the total, or the segment under the pointer |
 | `Funkenlinie` | Sparkline | No axes, a dot on the last value |
@@ -481,6 +481,12 @@ the index under it and the one that was clicked (-1 for none).
 | `Sankeydiagramm` | Flows between nodes | Hovering a node or flow lights its whole path; `SankeyErgebnis` names nodes and flows |
 | `Streudiagramm` | Scatter and bubble chart | A `Streupunkt` with a `größe` becomes a bubble |
 | `Kerzendiagramm` | Candlesticks with volume | Wheel zooms at the pointer, drag or `Umschalt`+wheel pans, arrows, `Pos1`, `Ende`, `+`, `-`, `0`; follows new candles, merges them when zoomed out; `linien` draws overlays |
+| `Waffeldiagramm` | Waffle chart | Squares split by share, largest remainder first, with a legend |
+| `Teilungsbalken` | Split bar | One bar in parts, a legend with value and share |
+| `Balkenliste` | Ranked bars | Rows belong to their name and slide to their new rank; `max_zeilen` shows the top ones |
+| `Aktivitätsringe` | Progress rings | 1 is a full turn, more keeps winding over the start |
+| `Kalenderwärmekarte` | One square per day | Weeks as columns; a narrow box shows the latest weeks |
+| `Belegungsbalken` | Usage bar for storage and quotas | Parts differ in color and dot density, so `graustufen` works too; arrow keys pick a part |
 | `Punktmatrixdiagramm` | Values as a grid of lit dots | Pointer or arrow keys read a value, a click or `Eingabe` reports the place in x units |
 | `Ereignisspur` | Moments on a time axis | Click adds, drag moves, double-click or `Entfernen` removes; edits your array in place and keeps it sorted. Lines up with a dot-matrix chart of the same width |
 | `Messwertanzeige` | One figure as an instrument shows it | Label, value and unit on one baseline, a muted line below |
@@ -497,7 +503,7 @@ edges), and `SchöneSkala` finds round axis steps. A component that uses the whe
 `dx; dy |= ui/NimmRad(id)` in every frame it is hovered: the wheel goes to exactly one receiver, the innermost under
 the pointer, so the scroll area around it stays put.
 
-The runnable example `d/beispiel_wieland_diagramme.sss` shows all of them on four pages, and
+The runnable example `d/beispiel_wieland_diagramme.sss` shows all of them on five pages, and
 `d/beispiel_wieland_galerie.sss` includes them on its »Diagramme« tab.
 
 ## The app shell

@@ -2,9 +2,11 @@
 ## Aufruf: e/sss d/beispiel_wieland_diagramme.sss
 ## Nativ:  e/sss --backend x64 -o e/beispiel_wieland_diagramme.exe d/beispiel_wieland_diagramme.sss
 ##
-## Vier Ansichten zeigen alle Komponenten der Ausbaustufe 7:
+## Fünf Ansichten zeigen alle Komponenten der Ausbaustufe 7:
 ##   Übersicht     Messwertanzeigen mit Funkenlinien, Linien-, Balken- und Ringdiagramm, Messanzeigen
 ##   Verteilung    Wärmekarte, Baumkarte, Netz-, Trichter-, Sankey- und Streudiagramm
+##   Anteile       Waffeldiagramm, Teilungs- und Belegungsbalken, Balkenliste zum Umsortieren, Aktivitätsringe,
+##                 Kalenderwärmekarte und gepunktete Flächen
 ##   Kurse         Kerzendiagramm mit gleitendem Durchschnitt: Mausrad zoomt, Ziehen schiebt, neue Kerzen laufen ein
 ##   Koffein       Punktmatrixdiagramm über einer Ereignisspur: Tassen setzen, ziehen und löschen ändert die Kurve sofort
 ## Fenster gibt es unter Windows und unter Linux mit X11.
@@ -25,6 +27,8 @@ DiagrammApp || schablone
     ## Verteilung
     kachel | G32.
     meldung | Textwirt.
+    ## Anteile
+    stimmen | [6]D32.
     ## Kurse
     kerzen | Liste[Kerze].
     mittel | Liste[D32].
@@ -46,6 +50,7 @@ impl DiagrammApp
         a/kerzen = Liste[Kerze]/Neu().
         a/mittel = Liste[D32]/Neu().
         für 0..400 a/NeueKerze().
+        für i | 0..6 { a/stimmen[i] = 120,0 - D32(i) * 17,0. }
         a/tassen[0] = 8,0.
         a/tassen[1] = 11,25.
         a/tassen[2] = 15,5.
@@ -273,6 +278,76 @@ VerteilungSeite || (ui | *Wieland; a | *DiagrammApp)
 }
 
 ## ---------------------------------------------------------------------------
+## Anteile
+## ---------------------------------------------------------------------------
+
+AnteileSeite || (ui | *Wieland; a | *DiagrammApp)
+{
+    mit ui/Zeile({ /breite = /Füllen; /abstand = 16,0; /quer = /Dehnen })
+    {
+        mit ui/Karte({ /abstand = 12,0 })
+        {
+            ui/Überschrift(»Strommix«; 4).
+            mix | [5]Diagrammposten = {
+                { /name = »Wind«; /wert = 33 }; { /name = »Sonne«; /wert = 15 }; { /name = »Biomasse«; /wert = 9 }; { /name = »Wasser«; /wert = 5 }; { /name = »Übrige«; /wert = 38 }
+            }.
+            ui/Waffeldiagramm(»strom«; mix; { /form = { /nach = » %« } }).
+        }
+        mit ui/Karte({ /breite = /Füllen; /abstand = 16,0 })
+        {
+            belegung | [5]Belegungsteil = {
+                { /name = »Bilder«; /wert = 54 }; { /name = »Programme«; /wert = 31 }; { /name = »Dokumente«; /wert = 17 }; { /name = »Musik«; /wert = 12 }; { /name = »System«; /wert = 9 }
+            }.
+            ui/Belegungsbalken(»Speicher«; belegung; { /gesamt = 256; /form = { /nach = » GB« } }).
+            ui/Belegungsbalken(»Ohne Farbe«; belegung; { /gesamt = 256; /form = { /nach = » GB« }; /graustufen = wahr; /ohne_legende = wahr }).
+            zeit | [3]Diagrammposten = { { /name = »Arbeit«; /wert = 24; /farbe = /Reihe1 }; { /name = »Besprechung«; /wert = 9; /farbe = /Warnung }; { /name = »Pause«; /wert = 4; /farbe = /Erfolg } }.
+            ui/Teilungsbalken(»woche«; zeit; { /form = { /nach = » h« } }).
+        }
+    }
+    mit ui/Zeile({ /breite = /Füllen; /abstand = 16,0; /quer = /Dehnen })
+    {
+        mit ui/Karte({ /breite = /Füllen; /abstand = 12,0 })
+        {
+            mit ui/Zeile({ /breite = /Füllen; /abstand = 12,0 })
+            {
+                ui/Überschrift(»Abstimmung«; 4).
+                ui/Dehner().
+                ## neue Stimmen: Die Zeilen gleiten an ihren neuen Platz
+                wenn ui/Knopf(»Auszählen«; { /größe = /Klein }) { für i | 0..6 { a/stimmen[i] = a/stimmen[i] + Boden(a/Würfle() * 60,0). } }
+            }
+            namen | [6]Text = { »Pizza«; »Suppe«; »Salat«; »Curry«; »Pasta«; »Eintopf« }.
+            stimmen | [6]Diagrammposten = {}.
+            für i | 0..6 { stimmen[i] = { /name = namen[i]; /wert = a/stimmen[i] }. }
+            ui/Balkenliste(»abstimmung«; stimmen; { /max_zeilen = 5 }).
+        }
+        mit ui/Karte({ /abstand = 12,0 })
+        {
+            ui/Überschrift(»Heute«; 4).
+            ringe | [3]Diagrammposten = { { /name = »Bewegen«; /wert = 1,25; /farbe = /Gefahr }; { /name = »Trainieren«; /wert = 0,7; /farbe = /Erfolg }; { /name = »Stehen«; /wert = 0,4; /farbe = /Hinweis } }.
+            ui/Aktivitätsringe(»heute«; ringe; { /mitte = »78 %«; /zusatz = »im Schnitt«; /größe = 190; /dicke = 14 }).
+        }
+    }
+    mit ui/Zeile({ /breite = /Füllen; /abstand = 16,0; /quer = /Dehnen })
+    {
+        mit ui/Karte({ /abstand = 12,0 })
+        {
+            ui/Überschrift(»Ein halbes Jahr«; 4).
+            tage | [200]D32 = {}.
+            für i | 0..200 { wert_neu | D32 = D32((i * 31 + i * i * 7) % 13) - 3,0. wenn i % 7 >= 5 { wert_neu = wert_neu * 0,4. } tage[i] = Größte(wert_neu; 0,0). }
+            ui/Kalenderwärmekarte(»jahr«; { /jahr = 2026; /monat = 6; /tag = 4 }; tage; { /einheit = »Beiträge«; /farbe = /Erfolg; /form = { /nachkomma = 0 } }).
+        }
+        mit ui/Karte({ /breite = /Füllen; /abstand = 12,0 })
+        {
+            ui/Überschrift(»Gepunktete Flächen«; 4).
+            nord | [8]D32 = { 4; 7; 6; 9; 12; 10; 14; 13 }.
+            süd | [8]D32 = { 9; 8; 10; 7; 8; 12; 9; 11 }.
+            reihen | [2]Diagrammreihe = { { /name = »Nord«; /werte = nord }; { /name = »Süd«; /werte = süd } }.
+            ui/Liniendiagramm(»punkte«; reihen; { /gerastert = wahr; /geglättet = wahr; /höhe = 150 }).
+        }
+    }
+}
+
+## ---------------------------------------------------------------------------
 ## Kurse
 ## ---------------------------------------------------------------------------
 
@@ -349,7 +424,7 @@ KoffeinSeite || (ui | *Wieland; a | *DiagrammApp)
 
 DiagrammeBauen || (ui | *Wieland; a | *DiagrammApp)
 {
-    seiten | [4]Text = { »Übersicht«; »Verteilung«; »Kurse«; »Koffein« }.
+    seiten | [5]Text = { »Übersicht«; »Verteilung«; »Anteile«; »Kurse«; »Koffein« }.
     mit ui/Spalte({ /breite = /Füllen; /höhe = /Füllen; /innenabstand = 16,0; /abstand = 12,0 })
     {
         mit ui/Zeile({ /breite = /Füllen; /abstand = 12,0 })
@@ -363,7 +438,8 @@ DiagrammeBauen || (ui | *Wieland; a | *DiagrammApp)
         {
             wenn a/seite == 0 { ÜbersichtSeite(ui; a). }
             sonst wenn a/seite == 1 { VerteilungSeite(ui; a). }
-            sonst wenn a/seite == 2 { KurseSeite(ui; a). }
+            sonst wenn a/seite == 2 { AnteileSeite(ui; a). }
+            sonst wenn a/seite == 3 { KurseSeite(ui; a). }
             sonst { KoffeinSeite(ui; a). }
         }
     }

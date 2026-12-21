@@ -1,0 +1,302 @@
+## Prüfprogramm (t/stdlib_prüfungen.c): std/wieland, Ausbaustufe 7 — Verteilungen (sss-nlc.35)
+## Waffeldiagramm, Teilungsbalken, Balkenliste, Aktivitätsringe, Kalenderwärmekarte und Belegungsbalken; ohne Fenster.
+
+#lade "std/wieland.sss"
+#lade "std/grafik/software.sss"
+#lade "std/prüf.sss"
+
+BREITE || 300,0.
+HÖHE || 220,0.
+
+Nahe || (a | D32; b | D32; eps | D32) -> Bool
+{
+    ergo Abs(a - b) <= eps.
+}
+
+##* Das Rechteck der Kennung im vorigen Einzelbild
+Platz || (ui | *Wieland; id | Kennung) -> Rechteck
+{
+    weiche ui/Vorbild(id)
+    {
+        /Etwas(r) => { ergo r. }
+        /Nichts => { ergo {}. }
+    }
+    unerreichbar.
+}
+
+Klick || (ui | *Wieland; x | D32; y | D32)
+{
+    ui/MausTaste(/Links; wahr; x; y).
+    ui/MausTaste(/Links; unwahr; x; y).
+}
+
+VerteilenPrüfen || ()
+{
+    ## 100 Quadrate: Reste 0,33… gehen an die früheren, kein Wert bekommt keins
+    p | [4]Diagrammposten = { { /wert = 1 }; { /wert = 1 }; { /wert = 1 }; { /wert = 0 } }.
+    q | [100]G32 = {}.
+    WaffelVerteilen(p; q).
+    zahl | [4]N64 = {}.
+    für i | 0..100 { PrüfeWahr(q[i] >= 0 ∧ q[i] < 3; »alle vergeben«). zahl[N64(q[i])] = zahl[N64(q[i])] + 1. }
+    PrüfeWahr(zahl[0] == 34 ∧ zahl[1] == 33 ∧ zahl[2] == 33; »größter Rest«).
+    PrüfeWahr(q[33] == 0 ∧ q[34] == 1; »der Reihe nach«).
+    leer | [2]Diagrammposten = {}.
+    WaffelVerteilen(leer; q).
+    PrüfeWahr(q[0] == -1 ∧ q[99] == -1; »ohne Werte«).
+}
+
+WaffelBild || (ui | *Wieland) -> DiagrammErgebnis
+{
+    posten | [2]Diagrammposten = { { /name = »A«; /wert = 3 }; { /name = »B«; /wert = 1 } }.
+    erg | DiagrammErgebnis = {}.
+    mit ui/Einzelbild(BREITE; HÖHE; 1,0; 0,016)
+    {
+        mit ui/Spalte({ /quer = /Anfang }) { erg = ui/Waffeldiagramm(»waffel«; posten; { /spalten = 2; /zeilen = 2; /zelle = 20 }). }
+    }
+    ergo erg.
+}
+
+WaffelPrüfen || (ui | *Wieland)
+{
+    ui/MausWeg().
+    für 0..2 WaffelBild(ui).
+    id | Kennung = ui/Kennung(»waffel«).
+    r | Rechteck = Platz(ui; id).
+    PrüfeWahr(r/breite == 43,0 ∧ r/höhe == 43,0; »Größe«).
+    ## gefüllt wird spaltenweise von unten: B bekommt das letzte Quadrat, rechts oben
+    ui/MausBewegt(r/x + 33,0; r/y + 10,0).
+    erg | DiagrammErgebnis = WaffelBild(ui).
+    PrüfeWahr(erg/schwebt == 1; »rechts oben«).
+    ui/MausBewegt(r/x + 33,0; r/y + 33,0).
+    erg = WaffelBild(ui).
+    PrüfeWahr(erg/schwebt == 0; »rechts unten«).
+    ## die Legende zählt mit
+    l | Rechteck = Platz(ui; LegendeKennung(ui; id; 1)).
+    Klick(ui; l/x + 4,0; l/y + 5,0).
+    erg = WaffelBild(ui).
+    PrüfeWahr(erg/schwebt == 1 ∧ erg/geklickt == 1; »Klick in die Legende«).
+    ui/MausWeg().
+}
+
+TeilungBild || (ui | *Wieland) -> DiagrammErgebnis
+{
+    posten | [3]Diagrammposten = { { /wert = 50 }; { /wert = 0 }; { /wert = 50 } }.
+    erg | DiagrammErgebnis = {}.
+    mit ui/Einzelbild(BREITE; HÖHE; 1,0; 0,016)
+    {
+        mit ui/Spalte({}) { erg = ui/Teilungsbalken(»teilung«; posten; { /ohne_legende = wahr }). }
+    }
+    ergo erg.
+}
+
+TeilungPrüfen || (ui | *Wieland)
+{
+    ui/MausWeg().
+    TeilungBild(ui).
+    Klick(ui; 100,0; 5,0).
+    erg | DiagrammErgebnis = TeilungBild(ui).
+    PrüfeWahr(erg/geklickt == 0; »erster Teil«).
+    ui/MausBewegt(200,0; 5,0).
+    erg = TeilungBild(ui).
+    PrüfeWahr(erg/schwebt == 2; »ein Teil ohne Wert belegt nichts«).
+    ui/MausWeg().
+}
+
+ListeBild || (ui | *Wieland; werte | []D32) -> DiagrammErgebnis
+{
+    namen | [3]Text = { »A«; »B«; »A« }.
+    posten | [3]Diagrammposten = {}.
+    für i | 0..3 { posten[i] = { /name = namen[i]; /wert = werte[i] }. }
+    erg | DiagrammErgebnis = {}.
+    mit ui/Einzelbild(BREITE; HÖHE; 1,0; 0,1)
+    {
+        mit ui/Spalte({}) { erg = ui/Balkenliste(»liste«; posten; { /max_zeilen = 2 }). }
+    }
+    ergo erg.
+}
+
+ListePrüfen || (ui | *Wieland)
+{
+    ui/MausWeg().
+    werte | [3]D32 = { 10; 30; 20 }.
+    ListeBild(ui; werte).
+    id | Kennung = ui/Kennung(»liste«).
+    r | Rechteck = Platz(ui; id).
+    PrüfeWahr(r/höhe == 74,0; »zwei von drei Zeilen«).
+    ## oben steht der größte (Stelle 1), darunter der zweite mit gleichem Namen wie der dritte (Stelle 2)
+    ui/MausBewegt(50,0; 17,0).
+    erg | DiagrammErgebnis = ListeBild(ui; werte).
+    PrüfeWahr(erg/schwebt == 1; »größter oben«).
+    Klick(ui; 50,0; 57,0).
+    erg = ListeBild(ui; werte).
+    PrüfeWahr(erg/geklickt == 2; »zweiter«).
+    ui/MausWeg().
+
+    ## neue Werte: Die Zeile gleitet mit Bewegung und ist nach einer Weile am Platz; gleiche Namen bleiben zwei Zeilen
+    ui/palette/SetzeReduzierteBewegung(unwahr).
+    werte[1] = 5,0.
+    ListeBild(ui; werte).
+    ListeBild(ui; werte).
+    z | *BalkenlisteZustand = Zustand(ui; BalkenlisteZustand; KennungNr(ui/KennungAus(ui/KennungAus(id; »zeile«); »B«); 0)).
+    PrüfeWahr(z/y/wert > 0,0 ∧ z/y/wert < 80,0; »unterwegs«).
+    für 0..8 ListeBild(ui; werte).
+    PrüfeWahr(z/y/wert == 80,0; »unter die letzte Zeile gerutscht«).
+    a0 | *BalkenlisteZustand = Zustand(ui; BalkenlisteZustand; KennungNr(ui/KennungAus(ui/KennungAus(id; »zeile«); »A«); 0)).
+    a1 | *BalkenlisteZustand = Zustand(ui; BalkenlisteZustand; KennungNr(ui/KennungAus(ui/KennungAus(id; »zeile«); »A«); 1)).
+    PrüfeWahr(a0/y/wert == 40,0 ∧ a1/y/wert == 0,0; »gleiche Namen«).
+    ui/palette/SetzeReduzierteBewegung(wahr).
+}
+
+RingeBild || (ui | *Wieland) -> DiagrammErgebnis
+{
+    ringe | [2]Diagrammposten = { { /wert = 1,25 }; { /wert = 0,5 } }.
+    erg | DiagrammErgebnis = {}.
+    mit ui/Einzelbild(BREITE; HÖHE; 1,0; 0,016)
+    {
+        mit ui/Spalte({ /quer = /Anfang }) { erg = ui/Aktivitätsringe(»ringe«; ringe; { /größe = 100; /dicke = 10; /ohne_legende = wahr; /mitte = »5« }). }
+    }
+    ergo erg.
+}
+
+RingePrüfen || (ui | *Wieland)
+{
+    ui/MausWeg().
+    RingeBild(ui).
+    ## außen: Bahn, voller Ring und Kopf mit Schatten; innen: Bahn und halber Ring
+    liste | *Zeichenliste = ui/Zeichenliste().
+    bögen | N64 = 0.
+    schatten | N64 = 0.
+    i | N64 = 0.
+    solange i < liste/ecken/länge
+    {
+        wenn liste/ecken[i]/modus == MODUS_BOGEN { bögen += 1. }
+        wenn liste/ecken[i]/modus == MODUS_SCHATTEN { schatten += 1. }
+        i += 4.
+    }
+    PrüfeWahr(bögen == 5 ∧ schatten == 1; »über den Anfang hinaus«).
+    ui/MausBewegt(95,0; 50,0).
+    erg | DiagrammErgebnis = RingeBild(ui).
+    PrüfeWahr(erg/schwebt == 0; »äußerer Ring«).
+    ui/MausBewegt(50,0; 50,0 + 32,0).
+    erg = RingeBild(ui).
+    PrüfeWahr(erg/schwebt == 1; »innerer Ring«).
+    ui/MausWeg().
+}
+
+KalenderBild || (ui | *Wieland; breite | D32) -> DiagrammErgebnis
+{
+    ## ab Mittwoch, dem 1. Januar 2025, 40 Tage; der 11. Tag fehlt
+    werte | [40]D32 = {}.
+    für i | 0..40 { werte[i] = D32(i % 5). }
+    werte[10] = LÜCKE.
+    erg | DiagrammErgebnis = {}.
+    mit ui/Einzelbild(BREITE; HÖHE; 1,0; 0,016)
+    {
+        mit ui/Spalte({ /breite = /Punkt(breite) }) { erg = ui/Kalenderwärmekarte(»kalender«; { /jahr = 2025; /monat = 1; /tag = 1 }; werte; { /einheit = »x« }). }
+    }
+    ergo erg.
+}
+
+KalenderPrüfen || (ui | *Wieland)
+{
+    ui/MausWeg().
+    für 0..2 KalenderBild(ui; 300,0).
+    r | Rechteck = Platz(ui; ui/Kennung(»kalender«)).
+    ## 2 Tage davor und 40 Tage sind 6 Wochen zu 14 Punkten
+    PrüfeWahr(Nahe(r/breite; 32,0 + 6,0 * 14,0 - 3,0; 0,01); »Breite«).
+    ## erste Spalte: Montag und Dienstag sind leer, der Mittwoch ist Tag 0
+    ui/MausBewegt(r/x + 37,0; r/y + 25,0).
+    erg | DiagrammErgebnis = KalenderBild(ui; 300,0).
+    PrüfeWahr(erg/schwebt == -1; »vor dem ersten Tag«).
+    Klick(ui; r/x + 37,0; r/y + 25,0 + 28,0).
+    erg = KalenderBild(ui; 300,0).
+    PrüfeWahr(erg/geklickt == 0; »erster Tag«).
+    ui/MausBewegt(r/x + 37,0 + 14,0; r/y + 25,0).
+    erg = KalenderBild(ui; 300,0).
+    PrüfeWahr(erg/schwebt == 5; »Montag der zweiten Woche«).
+
+    ## schmaler: die neuesten vier Wochen, links steht der Montag der dritten
+    ui/MausWeg().
+    für 0..2 KalenderBild(ui; 32,0 + 4,0 * 14,0 - 3,0).
+    r = Platz(ui; ui/Kennung(»kalender«)).
+    ui/MausBewegt(r/x + 37,0; r/y + 25,0).
+    erg = KalenderBild(ui; 32,0 + 4,0 * 14,0 - 3,0).
+    PrüfeWahr(erg/schwebt == 12; »neueste Wochen«).
+    ui/MausWeg().
+}
+
+BelegungBild || (ui | *Wieland; gesamt | D32) -> DiagrammErgebnis
+{
+    teile | [3]Belegungsteil = { { /name = »A«; /wert = 25 }; { /name = »B«; /wert = -4 }; { /name = »C«; /wert = 25; /dichte = 0,3 } }.
+    erg | DiagrammErgebnis = {}.
+    mit ui/Einzelbild(BREITE; HÖHE; 1,0; 0,016)
+    {
+        mit ui/Spalte({}) { erg = ui/Belegungsbalken(»Platz##belegung«; teile; { /gesamt = gesamt; /ohne_legende = wahr }). }
+    }
+    ergo erg.
+}
+
+BelegungPrüfen || (ui | *Wieland)
+{
+    t | Belegungsteil = {}.
+    PrüfeWahr(BelegungDichte(&t; 0) == 1,0 ∧ BelegungDichte(&t; 1) == 0,66 ∧ BelegungDichte(&t; 9) == 0,08; »feste Dichten«).
+    ui/MausWeg().
+    BelegungBild(ui; 100,0).
+    id | Kennung = ui/Kennung(»Platz##belegung«).
+    r | Rechteck = Platz(ui; id).
+    ## A bis 75, C bis 150, danach frei
+    ui/MausBewegt(40,0; r/y + 5,0).
+    erg | DiagrammErgebnis = BelegungBild(ui; 100,0).
+    PrüfeWahr(erg/schwebt == 0; »A«).
+    ui/MausBewegt(110,0; r/y + 5,0).
+    erg = BelegungBild(ui; 100,0).
+    PrüfeWahr(erg/schwebt == 2; »C«).
+    ui/MausBewegt(250,0; r/y + 5,0).
+    erg = BelegungBild(ui; 100,0).
+    PrüfeWahr(erg/schwebt == -1; »frei«).
+    ## mehr belegt als da ist: der Balken ist voll, A geht bis zur Mitte
+    ui/MausBewegt(140,0; r/y + 5,0).
+    erg = BelegungBild(ui; 10,0).
+    PrüfeWahr(erg/schwebt == 0; »übervoll«).
+    ui/MausWeg().
+
+    ## Tastatur
+    ui/FordereFokus(id).
+    ui/TasteGedrückt({ /taste = /Links }).
+    erg = BelegungBild(ui; 100,0).
+    PrüfeWahr(erg/schwebt == 2; »Links beginnt hinten«).
+    ui/TasteGedrückt({ /taste = /Pos1 }).
+    erg = BelegungBild(ui; 100,0).
+    PrüfeWahr(erg/schwebt == 0; »Pos1«).
+    ui/TasteGedrückt({ /taste = /Rechts }).
+    erg = BelegungBild(ui; 100,0).
+    PrüfeWahr(erg/schwebt == 1; »Rechts«).
+    ui/TasteGedrückt({ /taste = /Escape }).
+    erg = BelegungBild(ui; 100,0).
+    PrüfeWahr(erg/schwebt == -1; »Escape«).
+}
+
+Ausführen || () -> G32
+{
+    einheit | Softwaregrafikeinheit = Softwaregrafikeinheit/Neu().
+    final einheit/Freigeben().
+    satz; f |= Schriftsatz/Neu(&einheit).
+    PrüfeWahr(f == /KeinFehler).
+    final satz/Freigeben().
+    satz/seitengröße = 64.
+    ui; g |= Wieland/Neu().
+    PrüfeWahr(g == /KeinFehler).
+    final ui/Freigeben().
+    ui/SetzeSchriften(&satz).
+    ui/palette/SetzeReduzierteBewegung(wahr).
+
+    VerteilenPrüfen().
+    WaffelPrüfen(&ui).
+    TeilungPrüfen(&ui).
+    ListePrüfen(&ui).
+    RingePrüfen(&ui).
+    KalenderPrüfen(&ui).
+    BelegungPrüfen(&ui).
+    #ausgabe 1618
+    ergo 0.
+}

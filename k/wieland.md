@@ -106,6 +106,7 @@ d/std/wieland/
   konsole.sss                   Ausbaustufe 6: Terminal-Ansicht, Log-Konsole und Hex-Ansicht
   diagramme.sss                 Ausbaustufe 7: Zahlen, Skalen, Hinweis, Anmerkungen; Linien, Balken, Ring, Funkenlinie, Messanzeige
   schaubilder.sss               Ausbaustufe 7: Wärmekarte, Baumkarte, Netz, Trichter, Sankey, Streu, Kerzen
+  verteilungen.sss              Ausbaustufe 7: Waffel, Teilungsbalken, Balkenliste, Aktivitätsringe, Kalenderwärmekarte, Belegungsbalken
   instrumente.sss               Ausbaustufe 7: Achse, Punktmatrixdiagramm, Ereignisspur, Messwertanzeige, Punktmatrixanzeige
   anwendung.sss                 WielandAnwendung (Fenster + Grafikeinheit + Ereignis-/Weck-Schleife)
 ```
@@ -465,13 +466,13 @@ Acht Code- und Text-Komponenten in vier Dateien, nach dem Vorbild von CUI (Codeb
 
 ---
 
-## 13. Ausbaustufe 7: Diagramme und Instrumente (`sss-nlc.14`)
+## 13. Ausbaustufe 7: Diagramme und Instrumente (`sss-nlc.14`, `sss-nlc.35`)
 
-Sechzehn Komponenten und die Anmerkungen in drei Dateien, nach dem Vorbild von CUI (`cui_charts.c`, `cui_viz.c`, `cui_instrument.c`).
+22 Komponenten und die Anmerkungen in vier Dateien, nach dem Vorbild von CUI (`cui_charts.c`, `cui_viz.c`, `cui_instrument.c`).
 
 | Komponente | Datei | Form | Kern |
 |---|---|---|---|
-| `Liniendiagramm` | `diagramme.sss` | `ui/Liniendiagramm(»…«; reihen; { /beschriftungen = monate; /fläche = wahr }) -> DiagrammErgebnis` | Reihen über gemeinsamen Stellen, wahlweise gefüllt, `gestapelt` oder `geglättet` (ohne Überschwingen, Fritsch-Carlson); `LÜCKE` unterbricht die Linie. Der Zeiger zieht einen Faden, der von Stelle zu Stelle gleitet, der Hinweis nennt alle Werte |
+| `Liniendiagramm` | `diagramme.sss` | `ui/Liniendiagramm(»…«; reihen; { /beschriftungen = monate; /fläche = wahr }) -> DiagrammErgebnis` | Reihen über gemeinsamen Stellen, wahlweise gefüllt (`fläche`), gepunktet (`gerastert`), `gestapelt` oder `geglättet` (ohne Überschwingen, Fritsch-Carlson); `LÜCKE` unterbricht die Linie. Der Zeiger zieht einen Faden, der von Stelle zu Stelle gleitet, der Hinweis nennt alle Werte |
 | `Balkendiagramm` | `diagramme.sss` | `ui/Balkendiagramm(»…«; reihen; stil) -> DiagrammErgebnis` | Reihen nebeneinander oder gestapelt, Plus nach oben und Minus nach unten; nur das äußerste Stück eines Stapels ist rund |
 | `Ringdiagramm` | `diagramme.sss` | `ui/Ringdiagramm(»…«; posten; stil) -> DiagrammErgebnis` | Segmente mit echten Lücken, in der Mitte die Summe oder das Segment unter dem Zeiger, daneben (schmal: darunter) die Legende mit Anteilsbalken |
 | `Funkenlinie` | `diagramme.sss` | `ui/Funkenlinie(werte; { /breite = /Füllen })` | Linie ohne Achsen mit Punkt am letzten Wert |
@@ -484,6 +485,12 @@ Sechzehn Komponenten und die Anmerkungen in drei Dateien, nach dem Vorbild von C
 | `Sankeydiagramm` | `schaubilder.sss` | `ui/Sankeydiagramm(»…«; knoten; flüsse; stil) -> SankeyErgebnis` | Spalten nach dem längsten Weg von einer Quelle, Flüsse von Farbe zu Farbe; der Zeiger hebt den ganzen Weg hervor. Kreise in den Daten hängen sich nicht auf |
 | `Streudiagramm` | `schaubilder.sss` | `ui/Streudiagramm(»…«; reihen; stil) -> StreuErgebnis` | Punkte oder Blasen (`Streupunkt/größe`), Lote auf beide Achsen |
 | `Kerzendiagramm` | `schaubilder.sss` | `ui/Kerzendiagramm(»…«; kerzen; { /linien = mittel }) -> DiagrammErgebnis` | Mausrad zoomt um den Zeiger, Ziehen oder Umschalt+Mausrad schiebt, Kursachse folgt dem Ausschnitt; Pfeile, `Pos1`, `Ende`, Ziffernblock `+`/`-`, `0`. Folgt neuen Kerzen, solange die neueste zu sehen ist; unter 2,5 Punkten je Kerze eine Säule je Punkt Breite |
+| `Waffeldiagramm` | `verteilungen.sss` | `ui/Waffeldiagramm(»…«; posten; { /zelle = 14 }) -> DiagrammErgebnis` | Quadrate nach Anteil, verteilt nach dem größten Rest (`WaffelVerteilen`): alle sind vergeben, keiner liegt um ein ganzes daneben |
+| `Teilungsbalken` | `verteilungen.sss` | `ui/Teilungsbalken(»…«; posten) -> DiagrammErgebnis` | Ein Balken in Teilen, Legende mit Wert und Anteil |
+| `Balkenliste` | `verteilungen.sss` | `ui/Balkenliste(»…«; posten; { /max_zeilen = 5 }) -> DiagrammErgebnis` | Rangliste; Zeilen gehören zu ihrem Namen und gleiten bei neuen Werten an ihren Platz |
+| `Aktivitätsringe` | `verteilungen.sss` | `ui/Aktivitätsringe(»…«; ringe; { /mitte = »78 %« }) -> DiagrammErgebnis` | Fortschritt in Ringen; über 1 läuft der Ring mit einem Schatten über seinen Anfang weiter |
+| `Kalenderwärmekarte` | `verteilungen.sss` | `ui/Kalenderwärmekarte(»…«; start; werte; { /einheit = »Beiträge« }) -> DiagrammErgebnis` | Ein Kästchen je Tag, Wochen als Spalten; zu schmal zeigt sie die neuesten Wochen |
+| `Belegungsbalken` | `verteilungen.sss` | `ui/Belegungsbalken(»Speicher«; teile; { /gesamt = 256 }) -> DiagrammErgebnis` | Teile unterscheiden sich in Farbe und Punktdichte (`graustufen` geht darum auch), der Rest ist frei; Pfeiltasten wählen Teile |
 | `Punktmatrixdiagramm` | `instrumente.sss` | `ui/Punktmatrixdiagramm(»…«; reihen; { /achse = { /art = /Stunden } }) -> PunktmatrixErgebnis` | Raster leuchtender Punkte, Reihen gestapelt, eine mit eigener Farbe sticht hervor; Cursor mit Zeiger oder Pfeiltasten, Klick und Eingabetaste melden die Stelle in x-Einheiten |
 | `Ereignisspur` | `instrumente.sss` | `ui/Ereignisspur(»…«; zeiten; &anzahl; von; bis; { /raster = 0,25 }) -> EreignisErgebnis` | Zeitpunkte setzen, ziehen und löschen (Maus und Tastatur) im Feld des Programms, das immer geordnet bleibt; steht unter einem Punktmatrixdiagramm gleicher Breite x-genau (`RINNE`) |
 | `Messwertanzeige` | `instrumente.sss` | `ui/Messwertanzeige(»PULS«; »72«; { /einheit = »/min« })` | Beschriftung, Zahl in Festbreite und Einheit auf einer Grundlinie, Zusatzzeile |
@@ -495,18 +502,17 @@ Sechzehn Komponenten und die Anmerkungen in drei Dateien, nach dem Vorbild von C
 - **Zahlen:** `Zahlform` (`vor`, `nach`, `nachkomma`, `ohne_punkte`) und `WertText`: ohne feste Stellen passend zum Wert, ab zehntausend gekürzt (`12,3 Tsd.`, `4,5 Mio.`, `6 Mrd.`), Punkte zwischen den Tausendern. An einer Achse haben alle Striche dieselbe Einheit und die Stellen, die der Schritt braucht (`Skala/Beschriften`).
 - **Skalen:** `SchöneSkala` (Schritte 1, 2, 2,5, 5 mal Zehnerpotenz) und `FesteSkala` rechnen in `D64`; CUI braucht dafür Sonderfälle für die Schrittweite von `float`.
 - **Verhalten:** `DiagrammBeginne`/`DiagrammSchweben` führen Auftritt (0,7 s, entfällt bei reduzierter Bewegung), Hervorhebung und Klick; Treffer rechnen mit derselben Lage-Routine wie der Maler, gegen das Rechteck des vorigen Einzelbilds. Der Hinweis (`DiagrammHinweis`) ist eine schwebende Ebene aus gewöhnlichen Kästen, wird also weder beschnitten noch von Nachbarn übermalt.
-- **Zeichner (`zeichnen.sss`):** `FreiesViereck` (vier freie Ecken mit eigenen Farben, `MODUS_VOLL`) für Flächen, Trichter und Netz und `Band` (oben und unten über ein Pixel geglättet) für Sankey-Flüsse; Shader und Eckenformat sind unverändert.
+- **Zeichner (`zeichnen.sss`):** `FreiesViereck` (vier freie Ecken mit eigenen Farben, `MODUS_VOLL`) für Flächen, Trichter und Netz und `Band` (oben und unten über ein Pixel geglättet) für Sankey-Flüsse; das Eckenformat ist unverändert. `RasterungEcken` und `FreieRasterung` (Dichte je Ecke) zeichnen Muster mit sichtbar großen Punkten: Der Shader zählt sie jetzt über `u` und `v` statt über die Pixelstelle.
 - **Kern (`kern.sss`):** `Wieland/NimmRad(kennung) -> (dx; dy)` gibt das Mausrad genau einem Empfänger, dem innersten unter dem Zeiger (`sss-nlc.34`): einer Komponente, die es selbst auswertet, oder einem Blätterbereich mit Platz. So arbeiten Kerzendiagramm, Knoten-Editor (ein Regler im Knoten geht vor), Drehregler, Fader, Zeitleiste und Gantt (nur mit Umschalttaste oder über dem Lineal); Textbereich, Code-Editor, Diff-Ansicht, Terminal, Log-Konsole und Hex-Ansicht nehmen es nur, wenn sie etwas zu blättern haben. Prüfung `t/stdlib/wieland_mausrad.sss`.
 
 ### Qualitätssicherung
 
-- `t/stdlib/wieland_diagramme.sss` (Zahlen, Skalen, `FreiesViereck` und `Band`, Glättung, Lücken, Balkenhöhen, Treffer, Ausweichen der Anmerkungen), `wieland_schaubilder.sss` (Kachelflächen, Sankey-Plan samt Kreis, Zoom, Ziehen, Mausrad), `wieland_instrumente.sss` (Achse, Cursor, Setzen, Ziehen und Löschen, Punktschrift, Laufschrift) und `wieland_lecks_diagramme.sss` (alle Komponenten unter dem `Prüfwirt`).
-- `d/beispiel_wieland_diagramme.sss` (Übersicht, Verteilung, Kurse, Koffein) und das Register »Diagramme« der Galerie.
+- `t/stdlib/wieland_diagramme.sss` (Zahlen, Skalen, `FreiesViereck` und `Band`, Glättung, Lücken, Balkenhöhen, Treffer, Ausweichen der Anmerkungen), `wieland_schaubilder.sss` (Kachelflächen, Sankey-Plan samt Kreis, Zoom, Ziehen, Mausrad), `wieland_verteilungen.sss` (größter Rest, Legende, Gleiten, neueste Wochen, Tastatur), `wieland_instrumente.sss` (Achse, Cursor, Setzen, Ziehen und Löschen, Punktschrift, Laufschrift) und `wieland_lecks_diagramme.sss` (alle Komponenten unter dem `Prüfwirt`).
+- `d/beispiel_wieland_diagramme.sss` (Übersicht, Verteilung, Anteile, Kurse, Koffein) und das Register »Diagramme« der Galerie.
 
 ### Grenzen und Folgearbeit
 
-- Linien-, Balken- und Ringdiagramm und die Schaubilder außer dem Kerzendiagramm sind nur mit dem Zeiger zu erkunden; Pfeiltasten haben Kerzen, Punktmatrix und Ereignisspur.
-- Nicht übernommen: die gepunktete Füllung (`dither`) des Liniendiagramms sowie die CUI-Zugaben Waffel, Teilungsbalken, Balkenliste, Aktivitätsringe, Kalender-Wärmekarte und Mustermesser.
+- Linien-, Balken- und Ringdiagramm und die Schaubilder außer dem Kerzendiagramm sind nur mit dem Zeiger zu erkunden; Pfeiltasten haben Kerzen, Belegungsbalken, Punktmatrix und Ereignisspur (`sss-nlc.33`).
 - Ein Liniendiagramm zeichnet jede Stelle; für sehr lange Reihen dünnt das Programm vorher aus (das Kerzendiagramm fasst selbst zusammen).
 
 ---

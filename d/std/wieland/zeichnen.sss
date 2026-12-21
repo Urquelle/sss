@@ -560,15 +560,67 @@ impl Zeichner
     ##* Raster hängt am Zielpixel, nicht an der Form. Gut für Übergänge ohne Stufen und für Sperrflächen.
     Rasterung || (*ego; r | Rechteck; radius | D32; stufe | D32; farbe | Farbe)
     {
+        ego/RasterungEcken(r; radius; radius; radius; radius; stufe; farbe).
+    }
+
+    ##* Wie `Rasterung` mit eigenem Radius je Ecke. Mit `punkt` > 0 sind die Punkte des Musters so groß (in Punkten, auf ganze
+    ##* Pixel gerundet) und beginnen an der Ecke oben links von `r`: ein Muster, das man sieht, statt eines Farbtons.
+    RasterungEcken || (*ego; r | Rechteck; oben_links | D32; oben_rechts | D32; unten_rechts | D32; unten_links | D32;
+                       stufe | D32; farbe | Farbe; punkt | D32 = 0,0)
+    {
         wenn ¬(r/breite > 0,0 ∧ r/höhe > 0,0) { ergo. }
         s | D32 = ego/skalierung.
         f | Form = {
             /hb = r/breite * s * 0,5; /hh = r/höhe * s * 0,5;
-            /r_ol = radius * s; /r_or = radius * s; /r_ur = radius * s; /r_ul = radius * s;
+            /r_ol = oben_links * s; /r_or = oben_rechts * s; /r_ur = unten_rechts * s; /r_ul = unten_links * s;
             /rand = Klemme(stufe; 0,0; 1,0); /modus = MODUS_RASTERUNG; /farbe = farbe
         }.
+        ## u und v zählen die Punkte des Musters
+        px | D32 = 1,0.
+        ux | D32 = 0,0.
+        uy | D32 = 0,0.
+        wenn punkt > 0,0
+        {
+            px = Größte(Boden(punkt * s + 0,5); 1,0).
+            ux = Boden(r/x * s + 0,5).
+            uy = Boden(r/y * s + 0,5).
+        }
         ego/Fläche(&f; (r/x + r/breite * 0,5) * s; (r/y + r/höhe * 0,5) * s; f/hb + 1,0; f/hh + 1,0;
-                   0,0; 0,0; 1,0; 1,0; unwahr; {}).
+                   (r/x * s - ux) : px; (r/y * s - uy) : px; ((r/x + r/breite) * s - ux) : px; ((r/y + r/höhe) * s - uy) : px; unwahr; {}).
+    }
+
+    ##* Ein gerastertes Viereck mit frei liegenden `ecken` (im Kreis) und eigener Dichte (0..1) je Ecke, dazwischen ein
+    ##* Verlauf. Die Punkte des Musters sind `punkt` groß und zählen ab `ursprung`: Flächen mit demselben Ursprung passen
+    ##* zusammen.
+    FreieRasterung || (*ego; ecken | [4]Vek2; dichten | [4]D32; farbe | Farbe; punkt | D32; ursprung | Vek2)
+    {
+        s | D32 = ego/skalierung.
+        x0 | D32 = ecken[0]/x.
+        y0 | D32 = ecken[0]/y.
+        x1 | D32 = x0.
+        y1 | D32 = y0.
+        für i | 1..4
+        {
+            x0 = Kleinste(x0; ecken[i]/x).
+            y0 = Kleinste(y0; ecken[i]/y).
+            x1 = Größte(x1; ecken[i]/x).
+            y1 = Größte(y1; ecken[i]/y).
+        }
+        wenn ¬ego/Sichtbar(x0 * s; y0 * s; x1 * s; y1 * s) { ergo. }
+        ego/Bereite(unwahr; {}).
+        px | D32 = Größte(Boden(punkt * s + 0,5); 1,0).
+        ux | D32 = Boden(ursprung/x * s + 0,5).
+        uy | D32 = Boden(ursprung/y * s + 0,5).
+        ## der Shader schneidet mit einem Rechteck aus; hier ist es so groß, dass es nie greift
+        f | Form = { /hb = 1000000,0; /hh = 1000000,0; /modus = MODUS_RASTERUNG; /farbe = farbe }.
+        für i | 0..4
+        {
+            f/rand = Klemme(dichten[i]; 0,0; 1,0).
+            x | D32 = ecken[i]/x * s.
+            y | D32 = ecken[i]/y * s.
+            ego/Ecke(&f; x; y; (x - ux) : px; (y - uy) : px; 0; 0).
+        }
+        ego/Viereck().
     }
 
     ##* Strecke von (`x0`; `y0`) nach (`x1`; `y1`) mit `breite` Punkten Dicke; `rund` rundet die Enden ab

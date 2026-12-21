@@ -21,6 +21,7 @@ Alles || (ui | *Wieland; s | *Stand)
     namen | [4]Text = { »a«; »b«; »c«; »d« }.
     an | [1]Anmerkung = { { /art = /Senkrechte; /x = 1; /text = »M« } }.
     posten | [2]Diagrammposten = { { /name = »P«; /wert = 3 }; { /name = »Q«; /wert = 1 } }.
+    teile | [2]Belegungsteil = { { /name = »P«; /wert = 3 }; { /name = »Q«; /wert = 1 } }.
     knoten | [2]Sankeyknoten = { { /name = »V« }; { /name = »N« } }.
     flüsse | [1]Sankeyfluss = { { /von = 0; /nach = 1; /wert = 1 } }.
     punkte | [2]Streupunkt = { { /x = 1; /y = 1 }; { /x = 2; /y = 3 } }.
@@ -46,6 +47,12 @@ Alles || (ui | *Wieland; s | *Stand)
             ui/Punktmatrixdiagramm(»l12«; reihen; { /höhe = 60; /abstand = 12; /anmerkungen = an }).
             ui/Ereignisspur(»l13«; s/zeiten; &s/anzahl; 0; 10; { /gewählt = /Etwas(&s/ereignis) }).
             ui/Punktmatrixanzeige(»Hi«).
+            ui/Waffeldiagramm(»l14«; posten; { /zelle = 5; /ohne_legende = wahr }).
+            ui/Teilungsbalken(»l15«; posten).
+            ui/Balkenliste(»l16«; posten).
+            ui/Aktivitätsringe(»l17«; posten; { /größe = 60; /ohne_legende = wahr; /mitte = »5« }).
+            ui/Kalenderwärmekarte(»l18«; { /jahr = 2026; /monat = 1; /tag = 1 }; a; { /einheit = »x« }).
+            ui/Belegungsbalken(»l19«; teile; { /gesamt = 9 }).
             ui/Messwertanzeige(»L«; »5«; { /einheit = »m« }).
         }
     }

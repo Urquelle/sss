@@ -699,6 +699,9 @@ DiagrammStil || schablone
     beschriftungen | []Text.
     ##* Linien: füllt unter der Linie (bei mehreren nicht gestapelten Reihen nur unter der ersten)
     fläche | Bool.
+    ##* Linien: füllt unter jeder Linie mit Punkten, die nach unten hin seltener werden. So mischen sich Flächen, die sich
+    ##* überdecken, nicht zu einer dritten Farbe.
+    gerastert | Bool.
     ##* Balken stehen aufeinander, Linien addieren sich
     gestapelt | Bool.
     ##* Linien: weiche Kurven ohne Überschwingen
@@ -737,7 +740,7 @@ XyMaler || schablone
     ##* Wo der Faden steht, als Bruchteil der Breite
     faden | D32.
     gezeigt | G32.
-    fläche, gestapelt, geglättet, raster | Bool.
+    fläche, gerastert, gestapelt, geglättet, raster | Bool.
 }
 
 ## Die Zeichenfläche im Rechteck des Diagramms
@@ -1010,7 +1013,15 @@ impl XyMaler
                         oben = GlättePunkte(ui; oben).
                         unten = GlättePunkte(ui; unten).
                     }
-                    wenn durchgang == 0 ∧ füllen
+                    wenn durchgang == 0 ∧ ego/gerastert
+                    {
+                        für j | 1..oben/länge
+                        {
+                            z/FreieRasterung({ oben[j - 1]; oben[j]; unten[j]; unten[j - 1] }; { 0,5; 0,5; 0,1; 0,1 }; farbe; 2,0;
+                                             { /x = plot/x; /y = plot/y }).
+                        }
+                    }
+                    sonst wenn durchgang == 0 ∧ füllen
                     {
                         ton | Farbe = MitAlpha(farbe; 0,14).
                         für j | 1..oben/länge
@@ -1152,7 +1163,7 @@ XyDiagramm || (ui | *Wieland; beschriftung | Text; reihen_ein | []Diagrammreihe;
         /anmerkungen = KopiereAnmerkungen(ui; stil/anmerkungen); /form = form; /skala = skala; /stellen = stellen;
         /rand_l = rand_l; /rand_u = rand_u; /x0 = x0; /x1 = x1; /auftritt = d/auftritt; /schweb = d/schweb;
         /faden = faden; /gezeigt = d/gezeigt; /fläche = stil/fläche; /gestapelt = stil/gestapelt;
-        /geglättet = stil/geglättet; /raster = ¬stil/ohne_raster
+        /geglättet = stil/geglättet; /gerastert = stil/gerastert; /raster = ¬stil/ohne_raster
     }).
     maler | *dyn Maler = m.
     breite | Maß = stil/breite.

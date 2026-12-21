@@ -1,0 +1,1111 @@
+## Standardmodul: Wieland — Verteilungen (k/wieland.md 13, Ausbaustufe 7)
+##
+## Einbinden mit:  #lade "std/wieland/verteilungen.sss"   (kommt auch mit "std/wieland.sss")
+##
+## Anteile, Ranglisten und Belegung: `Waffeldiagramm` (100 Quadrate nach Anteil), `Teilungsbalken` (ein Balken in Teilen),
+## `Balkenliste` (Rangliste, deren Zeilen an ihren neuen Platz gleiten), `Aktivitätsringe` (Fortschritt in Ringen),
+## `Kalenderwärmekarte` (ein Kästchen je Tag) und `Belegungsbalken` (Speicher, Kontingente; Teile auch ohne Farbe zu
+## unterscheiden). Wo es eine Legende gibt, hebt auch sie ihren Teil hervor und lässt sich anklicken.
+##
+##     teile | [2]Belegungsteil = { { /name = »Bilder«; /wert = 54 }; { /name = »Musik«; /wert = 12 } }.
+##     ui/Belegungsbalken(»Speicher«; teile; { /gesamt = 128; /form = { /nach = » GB« } }).
+
+#lade "schaubilder.sss"
+
+## ---------------------------------------------------------------------------
+## 1. Legende mit Treffern
+## ---------------------------------------------------------------------------
+
+LegendeKennung || (ui | *Wieland; id | Kennung; k | N64) -> Kennung
+{
+    ergo KennungNr(ui/KennungAus(id; »legende«); k).
+}
+
+##* Wie `DiagrammSchweben`, aber auch ein Eintrag der Legende zählt: `stelle` ist der Treffer in der Zeichnung
+PostenSchweben || (ui | *Wieland; d | *DiagrammRahmen; stelle | G32; anzahl | N64) -> DiagrammErgebnis
+{
+    wahl | G32 = stelle.
+    klick | G32 = -1.
+    für k | 0..anzahl
+    {
+        i | Interaktion = ui/Interagiere(LegendeKennung(ui; d/id; k)).
+        wenn i/schwebt ∧ wahl < 0 { wahl = G32(k). }
+        wenn i/geklickt { klick = G32(k). }
+    }
+    erg | DiagrammErgebnis = DiagrammSchweben(ui; d; wahl; anzahl).
+    wenn klick >= 0 { erg/geklickt = klick. }
+    wenn wahl >= 0 { ui/SetzeZeiger(/Hand). }
+    ergo erg.
+}
+
+## Wie deutlich der Eintrag `k` ist, während ein anderer hervorgehoben wird
+PostenDeckkraft || (d | *DiagrammRahmen; k | N64) -> D32
+{
+    wenn d/gezeigt >= 0 ∧ N64(d/gezeigt) != k { ergo 1,0 - 0,5 * d/schweb. }
+    ergo 1,0.
+}
+
+##* Ein Eintrag der Legende: Farbfeld, Name und Wert. `breit` schiebt den Wert ans Ende der Zeile.
+LegendenPosten || (ui | *Wieland; d | *DiagrammRahmen; k | N64; name | Text; zahl | Text; farbe | Farbe; breite | Maß)
+{
+    t | *Farbtafel = ui/Maße().
+    a | D32 = PostenDeckkraft(d; k).
+    mit ui/Zeile({ /kennung = LegendeKennung(ui; d/id; k); /interaktiv = wahr; /breite = breite; /abstand = 12,0; /haupt = /Verteilen })
+    {
+        mit ui/Zeile({ /abstand = 6,0 })
+        {
+            Farbfeld(ui; MitAlpha(farbe; a)).
+            ui/Textblatt(name; { /größe = t/text_sm }; MitAlpha(ui/Farbe(/TextSekundär); a)).
+        }
+        ui/Textblatt(zahl; { /rolle = /Mittel; /größe = t/text_sm }; MitAlpha(ui/Farbe(/Vordergrund); a)).
+    }
+}
+
+## Der Hinweis zu einem Posten: Wert und Anteil
+PostenHinweis || (ui | *Wieland; p | *Diagrammposten; farbe | Farbe; summe | D64; form | Zahlform)
+{
+    zeilen | [2]HinweisZeile = {
+        { /name = »Wert«; /wert = WertText(ui; D64(p/wert); form); /farbe = farbe }; { /name = »Anteil«; /wert = AnteilText(ui; D64(p/wert); summe) }
+    }.
+    DiagrammHinweis(ui; p/name; zeilen; ui/MausX(); ui/MausY()).
+}
+
+## Summe und Farben der Posten
+PostenFarben || (ui | *Wieland; posten | []Diagrammposten) -> (summe | D64; farben | []Farbe)
+{
+    summe | D64 = 0,0.
+    farben | []Farbe = BildFeld(ui; Farbe; posten/länge).
+    für k | 0..posten/länge
+    {
+        summe += D64(posten[k]/wert).
+        farben[k] = TonFarbe(ui; posten[k]/farbe; k).
+    }
+    ergo summe; farben.
+}
+
+## ---------------------------------------------------------------------------
+## 2. Waffeldiagramm
+## ---------------------------------------------------------------------------
+
+##* Beschreibung eines Waffeldiagramms
+WaffelStil || schablone
+{
+    ##* Kantenlänge eines Quadrats in Punkten (0: 18)
+    zelle | D32.
+    ##* Quadrate nebeneinander und übereinander (0: 10; höchstens 60)
+    spalten, zeilen | N32.
+    form | Zahlform.
+    ohne_legende | Bool.
+}
+
+##* Verteilt die Quadrate `ziel` der Reihe nach auf die Posten, nach dem größten Rest, sodass alle vergeben sind und jeder
+##* höchstens eins neben seinem genauen Anteil liegt. Ohne Werte bleibt überall -1.
+WaffelVerteilen || (posten | []Diagrammposten; ziel | []G32)
+{
+    summe | D64 = 0,0.
+    für k | 0..posten/länge { summe += D64(posten[k]/wert). }
+    für i | 0..ziel/länge { ziel[i] = -1. }
+    wenn summe <= 0,0 { ergo. }
+    alle | D64 = D64(ziel/länge).
+    ## so viele Quadrate gehen beim Abrunden leer aus; sie bekommen die größten Reste
+    frei | N64 = ziel/länge.
+    für k | 0..posten/länge { frei -= N64(Boden(D64(posten[k]/wert) : summe * alle)). }
+    stelle | N64 = 0.
+    für k | 0..posten/länge
+    {
+        genau | D64 = D64(posten[k]/wert) : summe * alle.
+        rest | D64 = genau - Boden(genau).
+        ## der Rang des Rests unter allen; bei gleichen gewinnt der frühere
+        rang | N64 = 0.
+        für j | 0..posten/länge
+        {
+            g | D64 = D64(posten[j]/wert) : summe * alle.
+            r | D64 = g - Boden(g).
+            wenn r > rest ∨ (r == rest ∧ j < k) { rang += 1. }
+        }
+        n | N64 = N64(Boden(genau)).
+        wenn rang < frei { n += 1. }
+        für 0..n { wenn stelle < ziel/länge { ziel[stelle] = G32(k). stelle += 1. } }
+    }
+}
+
+WaffelMaler || schablone
+{
+    besitzer | []G32.
+    farben | []Farbe.
+    zeilen | N64.
+    zelle, spalt | D32.
+    leer, grund | Farbe.
+    auftritt, schweb | D32.
+    gezeigt | G32.
+}
+
+impl Maler für WaffelMaler
+{
+    Male || (*ego; z | *Zeichner; r | Rechteck)
+    {
+        n | N64 = ego/besitzer/länge.
+        für i | 0..n
+        {
+            b | G32 = ego/besitzer[i].
+            farbe | Farbe = ego/leer.
+            wenn b >= 0 { farbe = ego/farben[N64(b)]. }
+            wenn ego/gezeigt >= 0 ∧ b != ego/gezeigt { farbe = FarbeMischen(farbe; ego/grund; 0,55 * ego/schweb). }
+            ## spaltenweise von unten nach oben, so füllt es sich auch
+            a | D32 = Begrenze01(ego/auftritt * 2,0 - D32(i) : D32(n)).
+            wenn a < 1,0 { farbe = FarbeMischen(ego/leer; farbe; a). }
+            f | Rechteck = {
+                /x = r/x + D32(i : ego/zeilen) * (ego/zelle + ego/spalt);
+                /y = r/y + D32(ego/zeilen - 1 - i % ego/zeilen) * (ego/zelle + ego/spalt);
+                /breite = ego/zelle; /höhe = ego/zelle
+            }.
+            z/RundRechteck(f; ego/zelle * 0,22; farbe).
+        }
+    }
+}
+
+## ---------------------------------------------------------------------------
+## 3. Teilungsbalken
+## ---------------------------------------------------------------------------
+
+##* Beschreibung eines Teilungsbalkens
+TeilungsStil || schablone
+{
+    ##* Standard: füllt die Breite
+    breite | Maß.
+    ##* Dicke des Balkens in Punkten (0: 10)
+    höhe | D32.
+    form | Zahlform.
+    ohne_legende | Bool.
+}
+
+TeilungsMaler || schablone
+{
+    posten | []Diagrammposten.
+    farben | []Farbe.
+    summe | D64.
+    leer, grund | Farbe.
+    auftritt, schweb | D32.
+    gezeigt | G32.
+}
+
+impl TeilungsMaler
+{
+    ##* Anfang und Breite des Teils `k` in `r`; zwischen den Teilen sind 2 Punkte Luft
+    Teil || (*ego; r | *Rechteck; k | N64; weit | D32) -> (x | D32; breite | D32)
+    {
+        wenn ego/summe <= 0,0 { ergo r/x; 0,0. }
+        davor | D64 = 0,0.
+        lücken | N64 = 0.
+        anzahl | N64 = 0.
+        für j | 0..ego/posten/länge
+        {
+            wenn ego/posten[j]/wert <= 0,0 { weiter. }
+            anzahl += 1.
+            wenn j < k { davor += D64(ego/posten[j]/wert). lücken += 1. }
+        }
+        platz | D32 = r/breite.
+        wenn anzahl > 1 { platz = Größte(r/breite - 2,0 * D32(anzahl - 1); 0,0). }
+        ergo r/x + (D32(davor : ego/summe) * platz + 2,0 * D32(lücken)) * weit; D32(D64(ego/posten[k]/wert) : ego/summe) * platz * weit.
+    }
+}
+
+impl Maler für TeilungsMaler
+{
+    Male || (*ego; z | *Zeichner; r | Rechteck)
+    {
+        halb | D32 = r/höhe * 0,5.
+        z/RundRechteck(r; halb; ego/leer).
+        n | N64 = ego/posten/länge.
+        erstes | N64 = n.
+        letztes | N64 = n.
+        für k | 0..n { wenn ego/posten[k]/wert > 0,0 { wenn erstes == n { erstes = k. } letztes = k. } }
+        innen | D32 = Kleinste(halb; 3,0).
+        für k | 0..n
+        {
+            wenn ego/posten[k]/wert <= 0,0 { weiter. }
+            x; b |= ego/Teil(&r; k; ego/auftritt).
+            farbe | Farbe = ego/farben[k].
+            wenn ego/gezeigt >= 0 ∧ N64(ego/gezeigt) != k { farbe = FarbeMischen(farbe; ego/grund; 0,5 * ego/schweb). }
+            links | D32 = innen.
+            rechts | D32 = innen.
+            wenn k == erstes { links = halb. }
+            wenn k == letztes { rechts = halb. }
+            ## ein ganz schmaler Teil ist nicht runder als breit
+            links = Kleinste(links; b * 0,5).
+            rechts = Kleinste(rechts; b * 0,5).
+            z/RundRechteckEcken({ /x = x; /y = r/y; /breite = b; /höhe = r/höhe }; links; rechts; rechts; links; farbe).
+        }
+    }
+}
+
+## ---------------------------------------------------------------------------
+## 4. Balkenliste
+## ---------------------------------------------------------------------------
+
+##* Beschreibung einer Balkenliste
+ListenbalkenStil || schablone
+{
+    ##* Standard: füllt die Breite
+    breite | Maß.
+    form | Zahlform.
+    ##* Zeigt nur so viele Zeilen von oben (0: alle)
+    max_zeilen | N64.
+    ##* Behält die Reihenfolge des Programms, statt den größten Wert nach oben zu stellen
+    in_reihenfolge | Bool.
+    ##* Farbe aller Balken ohne eigene (`/Standard`: die erste Reihenfarbe)
+    farbe | Farbton.
+}
+
+BALKENLISTE_ZEILE || 34,0.
+BALKENLISTE_LÜCKE || 6,0.
+
+##* Wo eine Zeile gerade steht und wie lang ihr Balken ist; beides gleitet zum neuen Wert
+BalkenlisteZustand || schablone
+{
+    y, anteil, schweb | Übergang.
+}
+
+BalkenlisteZeile || schablone
+{
+    name, zahl | Text.
+    y, anteil, schweb | D32.
+    farbe | Farbe.
+}
+
+BalkenlisteMaler || schablone
+{
+    ui | *Wieland.
+    zeilen | []BalkenlisteZeile.
+    ##* Platz rechts für die Zahlen
+    zahl_b | D32.
+}
+
+impl Maler für BalkenlisteMaler
+{
+    Male || (*ego; z | *Zeichner; r | Rechteck)
+    {
+        ui | *Wieland = ego/ui.
+        t | *Farbtafel = ui/Maße().
+        platz | D32 = Größte(r/breite - ego/zahl_b - 16,0; 4,0).
+        ts | Textstil = { /rolle = /Mittel; /größe = t/text_sm; /ellipsis = wahr }.
+        ## Zeilen, die unter die letzte rutschen, verschwinden am Rand
+        mit z/Beschneide(r)
+        {
+            für k | 0..ego/zeilen/länge
+            {
+                e | *BalkenlisteZeile = &ego/zeilen[k].
+                y | D32 = r/y + e/y.
+                b | D32 = Größte(platz * Begrenze01(e/anteil); 4,0).
+                z/RundRechteck({ /x = r/x; /y = y; /breite = b; /höhe = BALKENLISTE_ZEILE }; 8,0; MitAlpha(e/farbe; 0,2 + 0,12 * e/schweb)).
+                z/TextMittig(ui/Schriften(); e/name; { /x = r/x + 12,0; /y = y; /breite = platz - 16,0; /höhe = BALKENLISTE_ZEILE }; &ts; ui/Farbe(/Vordergrund)).
+                SchreibeAn(ui; z; e/zahl; r/Rechts(); y + BALKENLISTE_ZEILE * 0,5; /Ende; /Mittel; t/text_sm; ui/Farbe(/TextSekundär)).
+            }
+        }
+    }
+}
+
+## Führt einen Übergang zum Ziel und liefert seinen Wert
+GleiteZu || (ui | *Wieland; ü | *Übergang; ziel | D32; dauer | D32) -> D32
+{
+    ü/Ziel(ziel; dauer; ui/palette/reduzierte_bewegung).
+    wenn ü/Schritt(ui/delta) { ui/Animiert(). }
+    ergo ü/wert.
+}
+
+## ---------------------------------------------------------------------------
+## 5. Aktivitätsringe
+## ---------------------------------------------------------------------------
+
+##* Beschreibung von Aktivitätsringen
+RingeStil || schablone
+{
+    ##* Durchmesser in Punkten (0: 150)
+    größe | D32.
+    ##* Dicke eines Rings in Punkten (0: ein Zehntel der Größe, mindestens 8)
+    dicke | D32.
+    ##* Zahl in der Mitte und eine gedämpfte Zeile darunter. Sie richten sich nach dem Platz im innersten Ring; die Zeile
+    ##* fällt weg, wenn sie nicht hineinpasst.
+    mitte, zusatz | Text.
+    ohne_legende | Bool.
+}
+
+##* So viele Ringe höchstens; weitere Posten fallen weg
+RINGE_MAX || 8.
+RINGE_LÜCKE || 3,0.
+
+RingeMaler || schablone
+{
+    ui | *Wieland.
+    ##* Fortschritt je Ring, 1 ist einmal herum
+    anteile | []D32.
+    farben | []Farbe.
+    dicke | D32.
+    mitte, zusatz | Text.
+    schweb | D32.
+    gezeigt | G32.
+}
+
+## Der Bahnradius des Rings `k`, der äußerste zuerst
+RingRadius || (größe | D32; dicke | D32; k | N64) -> D32
+{
+    ergo größe * 0,5 - dicke * 0,5 - D32(k) * (dicke + RINGE_LÜCKE).
+}
+
+impl Maler für RingeMaler
+{
+    Male || (*ego; z | *Zeichner; r | Rechteck)
+    {
+        ui | *Wieland = ego/ui.
+        mx | D32 = r/x + r/breite * 0,5.
+        my | D32 = r/y + r/höhe * 0,5.
+        oben | D32 = 0,0 - D32(TAU) * 0,25.
+        th | D32 = ego/dicke.
+        für k | 0..ego/anteile/länge
+        {
+            rad | D32 = RingRadius(r/breite; th; k).
+            wenn rad <= th * 0,5 { raus. }
+            farbe | Farbe = ego/farben[k].
+            wenn ego/gezeigt >= 0 ∧ N64(ego/gezeigt) != k { farbe = FarbeMischen(farbe; ui/Farbe(/Fläche); 0,4 * ego/schweb). }
+            z/Bogen(mx; my; rad; th; 0,0; D32(TAU); MitAlpha(farbe; 0,18); unwahr).
+            v | D32 = ego/anteile[k].
+            wenn v <= 0,001 { weiter. }
+            wenn v < 1,0 { z/Bogen(mx; my; rad; th; oben; v * D32(TAU); farbe). weiter. }
+            ## mehr als einmal herum: Der Kopf liegt über dem Anfang, ein weicher Schatten vor ihm trennt die beiden
+            z/Bogen(mx; my; rad; th; 0,0; D32(TAU); farbe; unwahr).
+            kopf | D32 = oben + (v - Boden(v)) * D32(TAU).
+            vor | D32 = kopf + th * 0,25 : rad.
+            sx | D32 = mx + Kos(vor) * rad.
+            sy | D32 = my + Sin(vor) * rad.
+            z/Schatten({ /x = sx - th * 0,5; /y = sy - th * 0,5; /breite = th; /höhe = th }; th * 0,5; th * 0,15; { /a = 90 }).
+            z/Bogen(mx; my; rad; th; kopf - 0,6; 0,6; farbe).
+        }
+        wenn ego/mitte/länge > 0
+        {
+            ## nur so groß, dass sie in das Innere des letzten Rings passt; die Zeile darunter nur, wenn auch sie hineingeht
+            innen | D32 = r/breite - th.
+            wenn ego/anteile/länge > 0 { innen = RingRadius(r/breite; th; ego/anteile/länge - 1) * 2,0 - th. }
+            groß | D32 = r/breite * 0,16.
+            b | D32 = TextBreite(ui; ego/mitte; /Anzeige; groß).
+            wenn b > innen * 0,82 { groß = groß * Größte(innen * 0,82; 1,0) : b. }
+            wenn groß < 7,0 { ergo. }
+            fs | D32 = ui/Maße()/text_xs.
+            mit_zusatz | Bool = ego/zusatz/länge > 0 ∧ TextBreite(ui; ego/zusatz; /Fließtext; fs) <= innen * 0,72 ∧ innen > groß + fs * 2,2.
+            hoch | D32 = 0,0.
+            wenn mit_zusatz { hoch = 7,0. }
+            SchreibeAn(ui; z; ego/mitte; mx; my - hoch; /Mitte; /Anzeige; groß; ui/Farbe(/Vordergrund)).
+            wenn mit_zusatz { SchreibeAn(ui; z; ego/zusatz; mx; my + groß * 0,55; /Mitte; /Fließtext; fs; ui/Farbe(/TextGedämpft)). }
+        }
+    }
+}
+
+## ---------------------------------------------------------------------------
+## 6. Kalenderwärmekarte
+## ---------------------------------------------------------------------------
+
+##* Beschreibung einer Kalenderwärmekarte
+KalenderwärmeStil || schablone
+{
+    ##* Kantenlänge eines Tages in Punkten (0: 11)
+    zelle | D32.
+    ##* Die oberste Stufe (`/Standard`: der Akzent)
+    farbe | Farbton.
+    form | Zahlform.
+    ##* Was gezählt wird: benennt den Wert im Hinweis und steht mit der Summe unter der Karte
+    einheit | Text.
+}
+
+KALENDER_LINKS || 32,0.
+KALENDER_OBEN || 20,0.
+
+KalenderwärmeMaler || schablone
+{
+    ui | *Wieland.
+    werte | []D32.
+    start | Datum.
+    ##* Wochentag des ersten Tages, 0 ist Montag
+    erster | N64.
+    größter | D32.
+    summe | D64.
+    zelle, spalt | D32.
+    farbe | Farbe.
+    form | Zahlform.
+    einheit | Text.
+    auftritt, schweb | D32.
+    gezeigt | G32.
+}
+
+impl KalenderwärmeMaler
+{
+    ##* Alle Wochen vom ersten bis zum letzten Tag
+    Wochen || (*ego) -> N64
+    {
+        ergo (ego/erster + ego/werte/länge + 6) : 7.
+    }
+
+    ##* Wie viele Wochen in `breite` passen und mit welcher die Karte dann beginnt: Zu schmal zeigt sie die neuesten
+    Ausschnitt || (*ego; breite | D32) -> (erste | N64; anzahl | N64)
+    {
+        alle | N64 = ego/Wochen().
+        passt | N64 = N64(Größte(Boden((breite - KALENDER_LINKS + ego/spalt + 0,5) : (ego/zelle + ego/spalt)); 1,0)).
+        wenn passt >= alle { ergo 0; alle. }
+        ergo alle - passt; passt.
+    }
+
+    ##* Der Tag unter dem Punkt (`px`; `py`) oder -1
+    Treffer || (*ego; r | *Rechteck; px | D32; py | D32) -> G32
+    {
+        erste; anzahl |= ego/Ausschnitt(r/breite).
+        w | D32 = Boden((px - r/x - KALENDER_LINKS) : (ego/zelle + ego/spalt)).
+        t | D32 = Boden((py - r/y - KALENDER_OBEN) : (ego/zelle + ego/spalt)).
+        wenn w < 0,0 ∨ t < 0,0 ∨ t > 6,0 ∨ w >= D32(anzahl) { ergo -1. }
+        tag | G64 = G64((erste + N64(w)) * 7 + N64(t)) - G64(ego/erster).
+        wenn tag < 0 ∨ tag >= G64(ego/werte/länge) { ergo -1. }
+        ergo G32(tag).
+    }
+
+    ##* Nullen und Lücken sind leer, alles darüber gehört zu einer der vier Stufen
+    Stufe || (*ego; tag | N64) -> N64
+    {
+        v | D32 = ego/werte[tag].
+        wenn ¬IstWert(v) ∨ v <= 0,0 ∨ ego/größter <= 0,0 { ergo 0. }
+        ergo N64(Klemme(1,0 + Boden(v : ego/größter * 4,0 - 0,0001); 1,0; 4,0)).
+    }
+}
+
+impl Inhaltsmesser für KalenderwärmeMaler
+{
+    Breite || (*ego) -> (bevorzugt | D32 = 0,0; kleinste | D32 = 0,0)
+    {
+        schritt | D32 = ego/zelle + ego/spalt.
+        ergo KALENDER_LINKS + D32(ego/Wochen()) * schritt - ego/spalt; KALENDER_LINKS + schritt * 4,0.
+    }
+
+    Höhe || (*ego; breite | D32) -> D32
+    {
+        ergo KALENDER_OBEN + 7,0 * (ego/zelle + ego/spalt) - ego/spalt + 12,0 + Kleinste(ego/zelle; 12,0) + 4,0.
+    }
+}
+
+impl Maler für KalenderwärmeMaler
+{
+    Male || (*ego; z | *Zeichner; r | Rechteck)
+    {
+        ui | *Wieland = ego/ui.
+        fs | D32 = ui/Maße()/text_xs.
+        schritt | D32 = ego/zelle + ego/spalt.
+        rund | D32 = Klemme(ego/zelle * 0,22; 2,0; 6,0).
+        gx | D32 = r/x + KALENDER_LINKS.
+        gy | D32 = r/y + KALENDER_OBEN.
+        gedämpft | Farbe = ui/Farbe(/TextGedämpft).
+        betont | Farbe = ui/Farbe(/Vordergrund).
+        stufen | [WÄRME_STUFEN]Farbe = {}.
+        für s | 0..WÄRME_STUFEN { stufen[N64(s)] = WärmeFarbe(ui; ego/farbe; N64(s)). }
+        an | Bool = ego/gezeigt >= 0 ∧ ego/schweb > 0,5.
+
+        ## Montag, Mittwoch und Freitag tragen ihren Namen, dazu der Tag unter dem Zeiger
+        an_tag | N64 = 7.
+        wenn an { an_tag = (ego/erster + N64(ego/gezeigt)) % 7. }
+        für k | 0..7
+        {
+            wenn k != 0 ∧ k != 2 ∧ k != 4 ∧ N64(k) != an_tag { weiter. }
+            rolle | Schriftrolle = /Fließtext.
+            farbe | Farbe = gedämpft.
+            wenn N64(k) == an_tag { rolle = /Mittel. farbe = betont. }
+            SchreibeAn(ui; z; WochentagKurz(G32(k)); r/x; gy + D32(k) * schritt + ego/zelle * 0,5; /Anfang; rolle; fs; farbe).
+        }
+
+        erste; anzahl |= ego/Ausschnitt(r/breite).
+        letztes | D32 = 0,0 - 1000000,0.
+        für w | 0..anzahl
+        {
+            x | D32 = gx + D32(w) * schritt.
+            montag | G64 = G64((erste + w) * 7) - G64(ego/erster).
+            ## der Monat steht über der Woche, in der er beginnt, und über der ersten
+            tag1 | G64 = montag.
+            wenn tag1 < 0 { tag1 = 0. }
+            d | Datum = ego/start + { /tage = G32(tag1) }.
+            wenn (w == 0 ∨ d/tag <= 7) ∧ x > letztes + 4,0 ∧ w + 1 < anzahl
+            {
+                name | Text = MonatsName(d/monat).
+                name = name[0..name/ByteStelle(3)].
+                SchreibeAn(ui; z; name; x; r/y + 8,0; /Anfang; /Fließtext; fs; gedämpft).
+                letztes = x + TextBreite(ui; name; /Fließtext; fs).
+            }
+            a | D32 = Begrenze01(ego/auftritt * 1,8 - D32(w) : D32(anzahl) * 0,8).
+            für k | 0..7
+            {
+                tag | G64 = montag + G64(k).
+                wenn tag < 0 ∨ tag >= G64(ego/werte/länge) { weiter. }
+                farbe | Farbe = stufen[ego/Stufe(N64(tag))].
+                wenn a < 1,0 { farbe = FarbeMischen(stufen[0]; farbe; a). }
+                f | Rechteck = { /x = x; /y = gy + D32(k) * schritt; /breite = ego/zelle; /höhe = ego/zelle }.
+                z/RundRechteck(f; rund; farbe).
+                wenn G64(ego/gezeigt) == tag
+                {
+                    z/RundRechteck({ /x = f/x - 1,5; /y = f/y - 1,5; /breite = f/breite + 3,0; /höhe = f/höhe + 3,0 }; rund + 1,5; {}; 1,5; MitAlpha(betont; ego/schweb)).
+                }
+            }
+        }
+
+        ## links die Summe, rechts die Stufen; wird es eng, fallen erst die Worte weg
+        ks | D32 = Kleinste(ego/zelle; 12,0).
+        ky | D32 = gy + 7,0 * schritt - ego/spalt + 12,0.
+        rechts | D32 = gx + D32(anzahl) * schritt - ego/spalt.
+        summe | Text = »«.
+        wenn ego/einheit/länge > 0 { summe = TextFormat(ui; »{} {}«; WertText(ui; ego/summe; ego/form); ego/einheit). }
+        frei | D32 = rechts - gx - TextBreite(ui; summe; /Fließtext; fs) - 12,0.
+        skala_b | D32 = D32(WÄRME_STUFEN) * (ks + 4,0) - 4,0.
+        mehr | D32 = TextBreite(ui; »mehr«; /Fließtext; fs).
+        weniger | D32 = TextBreite(ui; »weniger«; /Fließtext; fs).
+        mit_worten | Bool = frei >= skala_b + mehr + weniger + 16,0.
+        SchreibeAn(ui; z; summe; gx; ky + ks * 0,5; /Anfang; /Fließtext; fs; ui/Farbe(/TextSekundär)).
+        wenn mit_worten { SchreibeAn(ui; z; »mehr«; rechts; ky + ks * 0,5; /Ende; /Fließtext; fs; gedämpft). rechts -= mehr + 8,0. }
+        wenn frei >= skala_b
+        {
+            für s | 0..WÄRME_STUFEN
+            {
+                z/RundRechteck({ /x = rechts - skala_b + D32(s) * (ks + 4,0); /y = ky; /breite = ks; /höhe = ks }; rund; stufen[N64(s)]).
+            }
+        }
+        wenn mit_worten { SchreibeAn(ui; z; »weniger«; rechts - skala_b - 8,0; ky + ks * 0,5; /Ende; /Fließtext; fs; gedämpft). }
+    }
+}
+
+## ---------------------------------------------------------------------------
+## 7. Belegungsbalken
+## ---------------------------------------------------------------------------
+
+##* Ein Teil der Belegung
+Belegungsteil || schablone
+{
+    name | Text.
+    wert | D32.
+    farbe | Farbton.
+    ##* Anteil der gesetzten Punkte, 0 bis 1 (0: der Reihe nach 1; 0,66; 0,42; 0,24; 0,14; 0,08)
+    dichte | D32.
+}
+
+##* Beschreibung eines Belegungsbalkens
+BelegungsStil || schablone
+{
+    ##* Standard: füllt die Breite
+    breite | Maß.
+    ##* Dicke des Balkens in Punkten (0: 18)
+    höhe | D32.
+    ##* Der ganze Balken; der Rest ist frei (0: die Summe der Teile, nichts ist frei)
+    gesamt | D32.
+    form | Zahlform.
+    ##* Name des freien Platzes in der Legende (leer: »Frei«)
+    frei | Text.
+    ##* Alle Teile in der Textfarbe, nur an der Dichte zu unterscheiden
+    graustufen | Bool.
+    ohne_legende | Bool.
+}
+
+##* So groß ist ein Punkt des Musters, in Punkten; ebenso breit ist die Lücke zwischen zwei Teilen
+BELEGUNG_PUNKT || 2,0.
+
+##* Die Dichte eines Teils: seine eigene oder die nächste der festen Stufen
+BelegungDichte || (t | *Belegungsteil; k | N64) -> D32
+{
+    wenn t/dichte > 0,0 { ergo Begrenze01(t/dichte). }
+    ergo weiche k
+    {
+        0 => 1,0.
+        1 => 0,66.
+        2 => 0,42.
+        3 => 0,24.
+        4 => 0,14.
+        sonst => 0,08.
+    }.
+}
+
+BelegungZustand || schablone
+{
+    begonnen | Bool.
+    ##* Der mit den Pfeiltasten gewählte Teil oder -1
+    gewählt | G32.
+}
+
+BelegungsMaler || schablone
+{
+    teile | []Belegungsteil.
+    farben | []Farbe.
+    gesamt | D64.
+    bahn, grund, ring | Farbe.
+    schweb | D32.
+    gezeigt | G32.
+    fokus | Bool.
+}
+
+impl BelegungsMaler
+{
+    ##* Wo der Teil `k` in einem Balken der Breite `breite` anfängt und endet, auf ganzen Punkten des Musters
+    Teil || (*ego; breite | D32; k | N64) -> (von | D32; bis | D32)
+    {
+        wenn ego/gesamt <= 0,0 { ergo 0,0; 0,0. }
+        davor | D64 = 0,0.
+        für j | 0..k { davor += D64(ego/teile[j]/wert). }
+        von | D64 = davor : ego/gesamt.
+        bis | D64 = (davor + D64(ego/teile[k]/wert)) : ego/gesamt.
+        ergo Runde(D32(von) * breite : BELEGUNG_PUNKT) * BELEGUNG_PUNKT; Kleinste(Runde(D32(bis) * breite : BELEGUNG_PUNKT) * BELEGUNG_PUNKT; breite).
+    }
+}
+
+impl Maler für BelegungsMaler
+{
+    Male || (*ego; z | *Zeichner; r | Rechteck)
+    {
+        rund | D32 = Kleinste(6,0; r/höhe * 0,5).
+        z/RundRechteck(r; rund; ego/bahn).
+        für k | 0..ego/teile/länge
+        {
+            von; bis |= ego/Teil(r/breite; k).
+            wenn bis <= von { weiter. }
+            am_ende | Bool = bis >= r/breite - 0,5.
+            links | D32 = 0,0.
+            rechts | D32 = 0,0.
+            wenn von < 0,5 { links = rund. }
+            wenn am_ende { rechts = rund. }
+            ## erst der Grund, der auch die Lücke zum nächsten Teil ist, dann die Punkte
+            z/RundRechteckEcken({ /x = r/x + von; /y = r/y; /breite = bis - von; /höhe = r/höhe }; links; rechts; rechts; links; ego/grund).
+            punkte | D32 = bis - von.
+            wenn ¬am_ende { punkte -= BELEGUNG_PUNKT. }
+            wenn punkte <= 0,0 { weiter. }
+            zurück | D32 = 0,0.
+            wenn ego/gezeigt >= 0 ∧ N64(ego/gezeigt) != k { zurück = ego/schweb. }
+            t | Belegungsteil = ego/teile[k].
+            z/RasterungEcken({ /x = r/x + von; /y = r/y; /breite = punkte; /höhe = r/höhe }; links; rechts; rechts; links;
+                             BelegungDichte(&t; k) * (1,0 - 0,55 * zurück); FarbeMischen(ego/farben[k]; ego/bahn; 0,45 * zurück); BELEGUNG_PUNKT).
+        }
+        wenn ego/fokus
+        {
+            z/RundRechteck({ /x = r/x - 3,0; /y = r/y - 3,0; /breite = r/breite + 6,0; /höhe = r/höhe + 6,0 }; rund + 3,0; {}; 2,0; ego/ring).
+        }
+    }
+}
+
+##* Das Farbfeld eines Teils in der Legende mit demselben Muster wie im Balken
+MusterfeldMaler || schablone
+{
+    farbe, grund | Farbe.
+    dichte | D32.
+}
+
+impl Maler für MusterfeldMaler
+{
+    Male || (*ego; z | *Zeichner; r | Rechteck)
+    {
+        z/RundRechteck(r; 3,0; ego/grund).
+        wenn ego/dichte > 0,0 { z/RasterungEcken(r; 3,0; 3,0; 3,0; 3,0; ego/dichte; ego/farbe; BELEGUNG_PUNKT). }
+    }
+}
+
+## Ein Eintrag der Legende: Muster, Name und Wert
+BelegungLegende || (ui | *Wieland; id | Kennung; name | Text; zahl | Text; m | MusterfeldMaler)
+{
+    t | *Farbtafel = ui/Maße().
+    feld | *MusterfeldMaler = Bilddaten(ui; MusterfeldMaler; m).
+    maler | *dyn Maler = feld.
+    mit ui/Zeile({ /kennung = id; /interaktiv = id != 0; /abstand = 7,0 })
+    {
+        ui/Blatt({ /breite = /Punkt(14,0); /höhe = /Punkt(14,0); /maler = /Etwas(maler) }).
+        ui/Textblatt(name; { /größe = t/text_sm }; ui/Farbe(/Vordergrund)).
+        ui/Textblatt(zahl; { /größe = t/text_sm }; ui/Farbe(/TextGedämpft)).
+    }
+}
+
+impl Wieland
+{
+    ##* Ein Raster aus Quadraten, aufgeteilt nach Anteil: bei zehn mal zehn ist jedes ein Prozent
+    Waffeldiagramm || (*ego; beschriftung | Text; posten_ein | []Diagrammposten; stil | WaffelStil = {}) -> DiagrammErgebnis
+    {
+        id | Kennung = ego/Kennung(beschriftung).
+        d | DiagrammRahmen = DiagrammBeginne(ego; id).
+        posten | []Diagrammposten = KopierePosten(ego; posten_ein).
+        summe; farben |= PostenFarben(ego; posten).
+        spalten | N64 = 10.
+        wenn stil/spalten > 0 { spalten = KleinerN(N64(stil/spalten); 60). }
+        zeilen | N64 = 10.
+        wenn stil/zeilen > 0 { zeilen = KleinerN(N64(stil/zeilen); 60). }
+        zelle | D32 = 18,0.
+        wenn stil/zelle > 0,0 { zelle = stil/zelle. }
+        spalt | D32 = 2,0.
+        wenn zelle >= 12,0 { spalt = 3,0. }
+        besitzer | []G32 = BildFeld(ego; G32; spalten * zeilen).
+        WaffelVerteilen(posten; besitzer).
+
+        stelle | G32 = -1.
+        wenn d/i/schwebt ∧ d/vor/breite > 0,0
+        {
+            s | D32 = Boden((ego/MausX() - d/vor/x) : (zelle + spalt)).
+            q | D32 = Boden((ego/MausY() - d/vor/y) : (zelle + spalt)).
+            wenn s >= 0,0 ∧ q >= 0,0 ∧ s < D32(spalten) ∧ q < D32(zeilen) { stelle = besitzer[N64(s) * zeilen + zeilen - 1 - N64(q)]. }
+        }
+        in_der_waffel | Bool = stelle >= 0.
+        erg | DiagrammErgebnis = PostenSchweben(ego; &d; stelle; posten/länge).
+        m | *WaffelMaler = Bilddaten(ego; WaffelMaler; {
+            /besitzer = besitzer; /farben = farben; /zeilen = zeilen; /zelle = zelle; /spalt = spalt; /leer = LeerFarbe(ego); /grund = ego/Farbe(/Fläche);
+            /auftritt = d/auftritt; /schweb = d/schweb; /gezeigt = d/gezeigt
+        }).
+        maler | *dyn Maler = m.
+        mit ego/Zeile({ /umbruch = wahr; /abstand = 24,0; /quer = /Anfang })
+        {
+            ego/Blatt({
+                /kennung = id; /interaktiv = wahr; /breite = /Punkt(D32(spalten) * (zelle + spalt) - spalt);
+                /höhe = /Punkt(D32(zeilen) * (zelle + spalt) - spalt); /maler = /Etwas(maler)
+            }).
+            wenn ¬stil/ohne_legende ∧ posten/länge > 0
+            {
+                mit ego/Spalte({ /abstand = 10,0; /min_breite = 130,0 })
+                {
+                    für k | 0..posten/länge { LegendenPosten(ego; &d; k; posten[k]/name; AnteilText(ego; D64(posten[k]/wert); summe); farben[k]; /Füllen). }
+                }
+            }
+        }
+        wenn in_der_waffel { PostenHinweis(ego; &posten[N64(stelle)]; farben[N64(stelle)]; summe; KopiereForm(ego; stil/form)). }
+        ergo erg.
+    }
+
+    ##* Ein Balken, geteilt nach Anteil, mit einer Legende aus Wert und Anteil darunter
+    Teilungsbalken || (*ego; beschriftung | Text; posten_ein | []Diagrammposten; stil | TeilungsStil = {}) -> DiagrammErgebnis
+    {
+        id | Kennung = ego/Kennung(beschriftung).
+        d | DiagrammRahmen = DiagrammBeginne(ego; id).
+        posten | []Diagrammposten = KopierePosten(ego; posten_ein).
+        summe; farben |= PostenFarben(ego; posten).
+        form | Zahlform = KopiereForm(ego; stil/form).
+        m | *TeilungsMaler = Bilddaten(ego; TeilungsMaler; {
+            /posten = posten; /farben = farben; /summe = summe; /leer = LeerFarbe(ego); /grund = ego/Farbe(/Fläche); /auftritt = d/auftritt
+        }).
+        stelle | G32 = -1.
+        wenn d/i/schwebt ∧ d/vor/breite > 0,0
+        {
+            für k | 0..posten/länge
+            {
+                x; b |= m/Teil(&d/vor; k; 1,0).
+                wenn posten[k]/wert > 0,0 ∧ ego/MausX() >= x - 1,0 ∧ ego/MausX() < x + b + 1,0 { stelle = G32(k). }
+            }
+        }
+        im_balken | Bool = stelle >= 0.
+        erg | DiagrammErgebnis = PostenSchweben(ego; &d; stelle; posten/länge).
+        m/schweb = d/schweb.
+        m/gezeigt = d/gezeigt.
+        maler | *dyn Maler = m.
+        breite | Maß = stil/breite.
+        wenn MaßArt(breite) == 0 { breite = /Füllen. }
+        höhe | D32 = stil/höhe.
+        wenn höhe <= 0,0 { höhe = 10,0. }
+        mit ego/Spalte({ /breite = breite; /abstand = 14,0 })
+        {
+            ego/Blatt({ /kennung = id; /interaktiv = wahr; /breite = /Füllen; /höhe = /Punkt(höhe); /maler = /Etwas(maler) }).
+            wenn ¬stil/ohne_legende ∧ posten/länge > 0
+            {
+                mit ego/Zeile({ /breite = /Füllen; /umbruch = wahr; /abstand = 20,0 })
+                {
+                    für k | 0..posten/länge
+                    {
+                        zahl | Text = TextFormat(ego; »{} · {}«; WertText(ego; D64(posten[k]/wert); form); AnteilText(ego; D64(posten[k]/wert); summe)).
+                        LegendenPosten(ego; &d; k; posten[k]/name; zahl; farben[k]; /Passend).
+                    }
+                }
+            }
+        }
+        wenn im_balken { PostenHinweis(ego; &posten[N64(stelle)]; farben[N64(stelle)]; summe; form). }
+        ergo erg.
+    }
+
+    ##* Eine Rangliste waagerechter Balken, der größte Wert oben. Zeilen gehören zu ihrem Namen: Ändern sich die Werte,
+    ##* wachsen die Balken, und die Zeilen gleiten an ihren neuen Platz. Das Ergebnis nennt die Stelle in `posten`.
+    Balkenliste || (*ego; beschriftung | Text; posten_ein | []Diagrammposten; stil | ListenbalkenStil = {}) -> DiagrammErgebnis
+    {
+        id | Kennung = ego/Kennung(beschriftung).
+        i | Interaktion = ego/Interagiere(id).
+        posten | []Diagrammposten = KopierePosten(ego; posten_ein).
+        n | N64 = posten/länge.
+        folge | []N64 = BildFeld(ego; N64; n).
+        größter | D32 = 0,0.
+        für k | 0..n
+        {
+            größter = Größte(größter; posten[k]/wert).
+            j | N64 = k.
+            wenn ¬stil/in_reihenfolge
+            {
+                solange j > 0 ∧ posten[folge[j - 1]]/wert < posten[k]/wert { folge[j] = folge[j - 1]. j -= 1. }
+            }
+            folge[j] = k.
+        }
+        sichtbar | N64 = n.
+        wenn stil/max_zeilen > 0 { sichtbar = KleinerN(stil/max_zeilen; n). }
+        schritt | D32 = BALKENLISTE_ZEILE + BALKENLISTE_LÜCKE.
+
+        erg | DiagrammErgebnis = {}.
+        rang_an | N64 = n.
+        weiche ego/Vorbild(id)
+        {
+            /Etwas(r) =>
+            {
+                k | D32 = Boden((ego/MausY() - r/y + BALKENLISTE_LÜCKE * 0,5) : schritt).
+                wenn i/schwebt ∧ k >= 0,0 ∧ k < D32(sichtbar)
+                {
+                    rang_an = N64(k).
+                    erg/schwebt = G32(folge[rang_an]).
+                    wenn i/geklickt { erg/geklickt = erg/schwebt. }
+                    ego/SetzeZeiger(/Hand).
+                }
+            }
+            /Nichts => {}
+        }
+
+        t | *Farbtafel = ego/Maße().
+        m | *BalkenlisteMaler = Bilddaten(ego; BalkenlisteMaler; { /ui = ego; /zeilen = BildFeld(ego; BalkenlisteZeile; n) }).
+        zeilen_n | N64 = 0.
+        namen | Kennung = ego/KennungAus(id; »zeile«).
+        für rang | 0..n
+        {
+            p | *Diagrammposten = &posten[folge[rang]].
+            ## gleiche Namen bekommen ihre Nummer unter den gleichen, in der Reihenfolge des Programms
+            gleiche | N64 = 0.
+            für j | 0..folge[rang] { wenn posten[j]/name == p/name { gleiche += 1. } }
+            ziel_y | D32 = D32(KleinerN(rang; sichtbar)) * schritt.
+            s; neu |= ZustandNeu(ego; BalkenlisteZustand; KennungNr(ego/KennungAus(namen; p/name); gleiche)).
+            wenn neu
+            {
+                s/y = Übergang/Neu(ziel_y).
+                s/anteil = Übergang/Neu(0,0).
+                s/schweb = Übergang/Neu(0,0).
+            }
+            anteil | D32 = 0,0.
+            wenn größter > 0,0 { anteil = p/wert : größter. }
+            schweb_ziel | D32 = 0,0.
+            wenn rang == rang_an { schweb_ziel = 1,0. }
+            y | D32 = GleiteZu(ego; &s/y; ziel_y; 0,35).
+            b | D32 = GleiteZu(ego; &s/anteil; anteil; 0,6).
+            h | D32 = GleiteZu(ego; &s/schweb; schweb_ziel; DAUER_HOVER).
+            ## was unter der letzten Zeile angekommen ist, ist weg
+            wenn rang >= sichtbar ∧ Abs(y - ziel_y) < 0,5 { weiter. }
+            ton | Farbton = p/farbe.
+            wenn ton == /Standard { ton = stil/farbe. }
+            zahl | Text = WertText(ego; D64(p/wert); stil/form).
+            m/zeilen[zeilen_n] = { /name = p/name; /zahl = zahl; /y = y; /anteil = b; /schweb = h; /farbe = TonFarbe(ego; ton; 0) }.
+            m/zahl_b = Größte(m/zahl_b; TextBreite(ego; zahl; /Mittel; t/text_sm)).
+            zeilen_n += 1.
+        }
+        m/zeilen = m/zeilen[0..zeilen_n].
+        maler | *dyn Maler = m.
+        breite | Maß = stil/breite.
+        wenn MaßArt(breite) == 0 { breite = /Füllen. }
+        ego/Blatt({
+            /kennung = id; /interaktiv = wahr; /breite = breite; /höhe = /Punkt(Größte(D32(sichtbar) * schritt - BALKENLISTE_LÜCKE; 1,0));
+            /maler = /Etwas(maler)
+        }).
+        ergo erg.
+    }
+
+    ##* Fortschritt in Ringen ineinander, der erste Posten außen. Ein `wert` von 1 ist einmal herum; darüber läuft der Ring
+    ##* über seinen Anfang weiter.
+    Aktivitätsringe || (*ego; beschriftung | Text; ringe_ein | []Diagrammposten; stil | RingeStil = {}) -> DiagrammErgebnis
+    {
+        id | Kennung = ego/Kennung(beschriftung).
+        d | DiagrammRahmen = DiagrammBeginne(ego; id).
+        ringe | []Diagrammposten = KopierePosten(ego; ringe_ein).
+        wenn ringe/länge > RINGE_MAX { ringe = ringe[0..RINGE_MAX]. }
+        n | N64 = ringe/länge.
+        größe | D32 = 150,0.
+        wenn stil/größe > 0,0 { größe = stil/größe. }
+        dicke | D32 = Größte(8,0; größe * 0,1).
+        wenn stil/dicke > 0,0 { dicke = stil/dicke. }
+        *; farben |= PostenFarben(ego; ringe).
+        anteile | []D32 = BildFeld(ego; D32; n).
+        für k | 0..n
+        {
+            anteile[k] = Annäherung(ego; KennungNr(ego/KennungAus(id; »ring«); k); ringe[k]/wert; 0,9) * d/auftritt.
+        }
+        stelle | G32 = -1.
+        wenn d/i/schwebt ∧ d/vor/breite > 0,0
+        {
+            dx | D32 = ego/MausX() - d/vor/x - d/vor/breite * 0,5.
+            dy | D32 = ego/MausY() - d/vor/y - d/vor/höhe * 0,5.
+            abstand | D32 = Wurzel(dx * dx + dy * dy).
+            für k | 0..n { wenn Abs(abstand - RingRadius(größe; dicke; k)) <= dicke * 0,5 + 1,5 { stelle = G32(k). } }
+        }
+        im_ring | Bool = stelle >= 0.
+        erg | DiagrammErgebnis = PostenSchweben(ego; &d; stelle; n).
+        m | *RingeMaler = Bilddaten(ego; RingeMaler; {
+            /ui = ego; /anteile = anteile; /farben = farben; /dicke = dicke; /mitte = ego/KopiereText(stil/mitte);
+            /zusatz = ego/KopiereText(stil/zusatz); /schweb = d/schweb; /gezeigt = d/gezeigt
+        }).
+        maler | *dyn Maler = m.
+        mit ego/Zeile({ /umbruch = wahr; /abstand = 28,0 })
+        {
+            ego/Blatt({ /kennung = id; /interaktiv = wahr; /breite = /Punkt(größe); /höhe = /Punkt(größe); /maler = /Etwas(maler) }).
+            wenn ¬stil/ohne_legende ∧ n > 0
+            {
+                mit ego/Spalte({ /abstand = 10,0 })
+                {
+                    für k | 0..n { LegendenPosten(ego; &d; k; ringe[k]/name; AnteilText(ego; D64(ringe[k]/wert); 1,0); farben[k]; /Füllen). }
+                }
+            }
+        }
+        wenn im_ring
+        {
+            k | N64 = N64(stelle).
+            zeilen | [1]HinweisZeile = { { /name = »Fortschritt«; /wert = AnteilText(ego; D64(ringe[k]/wert); 1,0); /farbe = farben[k] } }.
+            DiagrammHinweis(ego; ringe[k]/name; zeilen; ego/MausX(); ego/MausY()).
+        }
+        ergo erg.
+    }
+
+    ##* Ein Kästchen je Tag ab `start`, Wochen als Spalten, in fünf Stufen bis zum größten Wert, mit Monaten und Wochentagen.
+    ##* In zu schmalem Platz stehen die neuesten Wochen. Das Ergebnis nennt den Tag ab `start`.
+    Kalenderwärmekarte || (*ego; beschriftung | Text; start | Datum; werte | []D32; stil | KalenderwärmeStil = {}) -> DiagrammErgebnis
+    {
+        id | Kennung = ego/Kennung(beschriftung).
+        d | DiagrammRahmen = DiagrammBeginne(ego; id).
+        zelle | D32 = 11,0.
+        wenn stil/zelle > 0,0 { zelle = stil/zelle. }
+        spalt | D32 = 2,0.
+        wenn zelle >= 10,0 { spalt = 3,0. }
+        voll | Farbe = ego/Farbe(FarbtonToken(stil/farbe)).
+        m | *KalenderwärmeMaler = Bilddaten(ego; KalenderwärmeMaler; {
+            /ui = ego; /werte = KopiereFeld(ego; werte); /start = start; /erster = N64(start/Wochentag()); /zelle = zelle; /spalt = spalt;
+            /farbe = voll; /form = KopiereForm(ego; stil/form); /einheit = ego/KopiereText(stil/einheit); /auftritt = d/auftritt
+        }).
+        für k | 0..werte/länge
+        {
+            wenn ¬IstWert(werte[k]) ∨ werte[k] <= 0,0 { weiter. }
+            m/größter = Größte(m/größter; werte[k]).
+            m/summe = m/summe + D64(werte[k]).
+        }
+        stelle | G32 = -1.
+        wenn d/i/schwebt ∧ d/vor/breite > 0,0 { stelle = m/Treffer(&d/vor; ego/MausX(); ego/MausY()). }
+        erg | DiagrammErgebnis = DiagrammSchweben(ego; &d; stelle; werte/länge).
+        m/schweb = d/schweb.
+        m/gezeigt = d/gezeigt.
+        maler | *dyn Maler = m.
+        messer | *dyn Inhaltsmesser = m.
+        ego/Blatt({ /kennung = id; /interaktiv = wahr; /selbst_quer = /Anfang; /maler = /Etwas(maler) }; /Etwas(messer)).
+        wenn stelle >= 0
+        {
+            ego/SetzeZeiger(/Hand).
+            tag | Datum = start + { /tage = stelle }.
+            name | Text = »Wert«.
+            wenn m/einheit/länge > 0 { name = m/einheit. }
+            zeilen | [1]HinweisZeile = { { /name = name; /wert = »–« } }.
+            wenn IstWert(werte[N64(stelle)])
+            {
+                zeilen[0] = { /name = name; /wert = WertText(ego; D64(werte[N64(stelle)]); m/form); /farbe = WärmeFarbe(ego; voll; m/Stufe(N64(stelle))) }.
+            }
+            DiagrammHinweis(ego; TextFormat(ego; »{}, {}«; WochentagKurz(tag/Wochentag()); tag); zeilen; ego/MausX(); ego/MausY()).
+        }
+        ergo erg.
+    }
+
+    ##* Ein gestapelter Balken für Speicher, Kontingente und Budgets. Die Teile unterscheiden sich in der Farbe und in der
+    ##* Dichte ihrer Punkte, sind also auch in Graustufen und gedruckt zu erkennen; der Rest bis `gesamt` ist frei. Der Titel
+    ##* ist die Beschriftung bis `##`, rechts daneben steht die Belegung oder der Teil unter dem Zeiger. Links und Rechts,
+    ##* Pos1, Ende und Escape wählen Teile mit der Tastatur.
+    Belegungsbalken || (*ego; beschriftung | Text; teile_ein | []Belegungsteil; stil | BelegungsStil = {}) -> DiagrammErgebnis
+    {
+        id | Kennung = ego/Kennung(beschriftung).
+        d | DiagrammRahmen = DiagrammBeginne(ego; id).
+        z | *BelegungZustand = Zustand(ego; BelegungZustand; ego/KennungAus(id; »belegung«)).
+        wenn ¬z/begonnen { z/begonnen = wahr. z/gewählt = -1. }
+        t | *Farbtafel = ego/Maße().
+        teile | []Belegungsteil = KopiereFeld(ego; teile_ein).
+        n | N64 = teile/länge.
+        farben | []Farbe = BildFeld(ego; Farbe; n).
+        belegt | D64 = 0,0.
+        für k | 0..n
+        {
+            teile[k]/name = ego/KopiereText(teile_ein[k]/name).
+            wenn ¬IstWert(teile[k]/wert) ∨ teile[k]/wert < 0,0 { teile[k]/wert = 0,0. }
+            belegt += D64(teile[k]/wert).
+            farben[k] = TonFarbe(ego; teile[k]/farbe; k).
+            wenn stil/graustufen { farben[k] = ego/Farbe(/Vordergrund). }
+        }
+        ## mehr als `gesamt` belegt: der Balken ist voll
+        gesamt | D64 = Größte64(D64(stil/gesamt); belegt).
+        form | Zahlform = KopiereForm(ego; stil/form).
+        bahn | Farbe = ego/Farbe(/SteuerBahn).
+        m | *BelegungsMaler = Bilddaten(ego; BelegungsMaler; {
+            /teile = teile; /farben = farben; /gesamt = gesamt; /bahn = bahn; /grund = ego/Farbe(/Fläche); /ring = ego/Farbe(/Fokusring);
+            /fokus = d/i/fokus_sichtbar
+        }).
+
+        stelle | G32 = -1.
+        wenn d/i/schwebt ∧ d/vor/breite > 0,0
+        {
+            x | D32 = ego/MausX() - d/vor/x.
+            für k | 0..n
+            {
+                von; bis |= m/Teil(d/vor/breite; k).
+                wenn x >= von ∧ x < bis { stelle = G32(k). }
+            }
+        }
+        wenn ¬d/i/fokussiert { z/gewählt = -1. }
+        sonst wenn n > 0
+        {
+            letzter | G32 = G32(n) - 1.
+            wenn ego/NimmTaste(/Rechts) ∧ z/gewählt < letzter { z/gewählt += 1. }
+            wenn ego/NimmTaste(/Links) { wenn z/gewählt < 0 { z/gewählt = letzter. } sonst wenn z/gewählt > 0 { z/gewählt -= 1. } }
+            wenn ego/NimmTaste(/Pos1) { z/gewählt = 0. }
+            wenn ego/NimmTaste(/Ende) { z/gewählt = letzter. }
+            wenn ego/NimmTaste(/Escape) { z/gewählt = -1. }
+            wenn z/gewählt > letzter { z/gewählt = letzter. }
+        }
+        erg | DiagrammErgebnis = PostenSchweben(ego; &d; stelle; n).
+        ## die Tastatur gilt, solange der Zeiger auf nichts zeigt
+        wenn erg/schwebt < 0 ∧ z/gewählt >= 0
+        {
+            erg/schwebt = z/gewählt.
+            d/z/gezeigt = z/gewählt.
+            d/gezeigt = z/gewählt.
+            d/schweb = 1,0.
+        }
+        m/schweb = d/schweb.
+        m/gezeigt = d/gezeigt.
+        maler | *dyn Maler = m.
+
+        anzeige | Text = WertText(ego; belegt; form).
+        wenn stil/gesamt > 0,0 { anzeige = TextFormat(ego; »{} von {}«; anzeige; WertText(ego; D64(stil/gesamt); form)). }
+        wenn erg/schwebt >= 0
+        {
+            e | Belegungsteil = teile[N64(erg/schwebt)].
+            anzeige = TextFormat(ego; »{} · {} · {}«; e/name; WertText(ego; D64(e/wert); form); AnteilText(ego; D64(e/wert); gesamt)).
+        }
+        breite | Maß = stil/breite.
+        wenn MaßArt(breite) == 0 { breite = /Füllen. }
+        höhe | D32 = stil/höhe.
+        wenn höhe <= 0,0 { höhe = 18,0. }
+        titel | Beschriftung = Beschriftung/Von(beschriftung).
+        mit ego/Spalte({ /breite = breite; /abstand = 10,0 })
+        {
+            mit ego/Zeile({ /breite = /Füllen; /abstand = 12,0; /haupt = /Verteilen })
+            {
+                ego/Textblatt(titel/anzeige; { /rolle = /Mittel; /größe = t/text_körper }; ego/Farbe(/Vordergrund)).
+                ego/Textblatt(anzeige; { /größe = t/text_körper }; ego/Farbe(/TextSekundär)).
+            }
+            ego/Blatt({ /kennung = id; /interaktiv = wahr; /fokussierbar = wahr; /breite = /Füllen; /höhe = /Punkt(höhe); /maler = /Etwas(maler) }).
+            wenn ¬stil/ohne_legende
+            {
+                mit ego/Zeile({ /breite = /Füllen; /umbruch = wahr; /abstand = 18,0 })
+                {
+                    für k | 0..n
+                    {
+                        feld | MusterfeldMaler = { /farbe = farben[k]; /grund = ego/Farbe(/Fläche); /dichte = BelegungDichte(&teile[k]; k) }.
+                        BelegungLegende(ego; LegendeKennung(ego; id; k); teile[k]/name; WertText(ego; D64(teile[k]/wert); form); feld).
+                    }
+                    wenn D64(stil/gesamt) > belegt
+                    {
+                        name | Text = »Frei«.
+                        wenn stil/frei/länge > 0 { name = stil/frei. }
+                        BelegungLegende(ego; 0; name; WertText(ego; D64(stil/gesamt) - belegt; form); { /grund = bahn }).
+                    }
+                }
+            }
+        }
+        ergo erg.
+    }
+}

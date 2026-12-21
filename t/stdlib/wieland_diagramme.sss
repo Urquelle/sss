@@ -100,6 +100,28 @@ ZeichnerPrüfen || ()
     PrüfeWahr(a > 120 ∧ a < 140).
 }
 
+##* Grobe Raster: u und v zählen die Punkte ab der Ecke (oder dem Ursprung), die Dichte steht je Ecke
+RasterPrüfen || ()
+{
+    z | Zeichner = {}.
+    z/liste = Zeichenliste/Neu().
+    final z/Freigeben().
+    z/Beginne(100,0; 100,0; 2,0).
+    rot | Farbe = { /r = 200; /a = 255 }.
+    ## zwei Punkte groß sind hier 4 Pixel; das Viereck ragt ringsum ein Pixel über die Fläche
+    z/RasterungEcken({ /x = 5; /y = 10; /breite = 20; /höhe = 8 }; 3,0; 0,0; 0,0; 3,0; 0,5; rot; 2,0).
+    e | ZeichenEcke = z/liste/ecken[2].
+    PrüfeWahr(e/modus == MODUS_RASTERUNG ∧ e/rand == 0,5 ∧ e/r_ol == 6,0 ∧ e/r_or == 0,0; »Rasterung mit Ecken«).
+    PrüfeWahr(Nahe(e/u; 41,0 : 4,0; 0,001) ∧ Nahe(e/v; 17,0 : 4,0; 0,001); »Punkte des Musters«).
+    ## ohne Punktgröße zählt jedes Pixel des Ziels
+    z/Rasterung({ /x = 5; /y = 10; /breite = 20; /höhe = 8 }; 0,0; 0,5; rot).
+    e = z/liste/ecken[4].
+    PrüfeWahr(Nahe(e/u; e/x; 0,001) ∧ Nahe(e/v; e/y; 0,001); »Raster am Zielpixel«).
+    z/FreieRasterung({ { /x = 5; /y = 10 }; { /x = 9; /y = 10 }; { /x = 9; /y = 20 }; { /x = 5; /y = 20 } }; { 0,5; 0,5; 0,1; 0,1 }; rot; 2,0; { /x = 5; /y = 10 }).
+    e = z/liste/ecken[10].
+    PrüfeWahr(Nahe(e/u; 2,0; 0,001) ∧ Nahe(e/v; 5,0; 0,001) ∧ Nahe(e/rand; 0,1; 0,001); »freie Rasterung«).
+}
+
 ##* Eine geglättete Kurve geht durch ihre Punkte und schwingt nicht über
 GlättenPrüfen || (ui | *Wieland)
 {
@@ -135,6 +157,12 @@ LinienPrüfen || (ui | *Wieland)
     stil/fläche = wahr.
     erg = LinienBild(ui; stil).
     PrüfeWahr(Formen(ui; MODUS_VOLL; MitAlpha(ui/Farbe(/Reihe1); 0,14)) == 2).
+
+    ## gepunktet bekommt jede Reihe ihre Fläche: zwei Strecken je Reihe
+    stil/gerastert = wahr.
+    erg = LinienBild(ui; stil).
+    PrüfeWahr(Formen(ui; MODUS_RASTERUNG) == 4 ∧ Formen(ui; MODUS_VOLL; MitAlpha(ui/Farbe(/Reihe1); 0,14)) == 0; »gepunktete Flächen«).
+    stil/gerastert = unwahr.
 
     ## der Zeiger rechts trifft die letzte Stelle, links die erste; ein Klick meldet sie
     r | Rechteck = Platz(ui; »linie«).
@@ -309,6 +337,7 @@ Ausführen || () -> G32
 
     ZahlenPrüfen(&ui).
     ZeichnerPrüfen().
+    RasterPrüfen().
     GlättenPrüfen(&ui).
     LinienPrüfen(&ui).
     BalkenPrüfen(&ui).

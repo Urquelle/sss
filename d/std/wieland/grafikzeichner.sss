@@ -254,9 +254,9 @@ impl Shader für WielandShader
         }
         sonst wenn modus < 5,5
         {
-            ## 8×8-Rasterung: `rand` ist der Anteil gesetzter Pixel
+            ## 8×8-Rasterung: `rand` ist der Anteil gesetzter Punkte, u und v zählen sie (meist ein Pixel je Punkt)
             d | D32 = WsAbstandRechteck(w0/z; w0/w; w1/x; w1/y; w2/x; w2/y; w2/z; w2/w).
-            schwelle | D32 = WsBayer(ein/ort/x; ein/ort/y).
+            schwelle | D32 = WsBayer(w0/x; w0/y).
             a | D32 = 0,0.
             wenn w1/z > schwelle { a = farbe/w * WsDeckung(d). }
             ergebnis = WsVormultipliziert(farbe; a).

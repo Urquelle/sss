@@ -14,7 +14,8 @@
 ##   »Planung«        Dockbereich, Kanban-Tafel, Wochen- und Monatskalender, Gantt, Kurven-Editor, Zeitleiste, Knoten-Editor
 ##   »Code«           Codeblock, Code-Editor, Diff-Ansicht, Markdown-Ansicht, JSON-Ansicht, Terminal, Log-Konsole, Hex-Ansicht
 ##   »Diagramme«      Linien-, Balken- und Ringdiagramm, Funkenlinie, Messanzeige, Wärme- und Baumkarte, Netz, Trichter,
-##                    Sankey, Streu, Kerzen, Punktmatrix, Ereignisspur, Messwert- und Punktmatrixanzeige
+##                    Sankey, Streu, Kerzen, Punktmatrix, Ereignisspur, Messwert- und Punktmatrixanzeige,
+##                    Waffel, Teilungs- und Belegungsbalken, Balkenliste, Aktivitätsringe, Kalenderwärmekarte
 ## Über allem steht eine Menüleiste (F10 setzt die Tastatur darauf).
 ## Das Register »Einstellungen« wechselt zwischen Hell und Dunkel. Fenster gibt es unter Windows und unter Linux mit X11.
 
@@ -922,6 +923,34 @@ DiagrammeSeite || (ui | *Wieland; g | *Galerie)
         }
         c | DiagrammErgebnis = ui/Kerzendiagramm(»galerie_kerzen«; g/dg_kerzen; { /höhe = 260 }).
         DiagrammKlick(g; »Kerzendiagramm«; c/geklickt).
+
+        ui/Überschrift(»Anteile, Ranglisten & Belegung«; 3).
+        mit ui/Zeile({ /breite = /Füllen; /abstand = 32,0; /quer = /Anfang; /umbruch = wahr })
+        {
+            f | DiagrammErgebnis = ui/Waffeldiagramm(»galerie_waffel«; posten; { /zelle = 14 }).
+            DiagrammKlick(g; »Waffeldiagramm«; f/geklickt).
+            ringe | [3]Diagrammposten = { { /name = »Bewegen«; /wert = 1,2 }; { /name = »Trainieren«; /wert = 0,7 }; { /name = »Stehen«; /wert = 0,4 } }.
+            r | DiagrammErgebnis = ui/Aktivitätsringe(»galerie_ringe«; ringe; { /mitte = »77 %« }).
+            DiagrammKlick(g; »Aktivitätsringe«; r/geklickt).
+            tage | [120]D32 = {}.
+            für i | 0..120 { tage[i] = D32((i * 31 + i * i * 7) % 13). }
+            j | DiagrammErgebnis = ui/Kalenderwärmekarte(»galerie_tage«; { /jahr = 2026; /monat = 8; /tag = 24 }; tage; { /einheit = »Beiträge«; /farbe = /Reihe3 }).
+            DiagrammKlick(g; »Kalenderwärmekarte«; j/geklickt).
+        }
+        mit ui/Zeile({ /breite = /Füllen; /abstand = 24,0; /quer = /Anfang })
+        {
+            b1 | DiagrammErgebnis = ui/Balkenliste(»galerie_liste«; posten).
+            DiagrammKlick(g; »Balkenliste«; b1/geklickt).
+            mit ui/Spalte({ /breite = /Füllen; /abstand = 20,0 })
+            {
+                teile | [3]Belegungsteil = { { /name = »Bilder«; /wert = 54 }; { /name = »Musik«; /wert = 22 }; { /name = »System«; /wert = 9 } }.
+                b2 | DiagrammErgebnis = ui/Belegungsbalken(»Speicher##galerie_belegung«; teile; { /gesamt = 128; /form = { /nach = » GB« } }).
+                DiagrammKlick(g; »Belegungsbalken«; b2/geklickt).
+                b3 | DiagrammErgebnis = ui/Teilungsbalken(»galerie_teilung«; posten).
+                DiagrammKlick(g; »Teilungsbalken«; b3/geklickt).
+                ui/Liniendiagramm(»galerie_punkte«; reihen; { /gerastert = wahr; /höhe = 110; /ohne_legende = wahr }).
+            }
+        }
 
         ui/Überschrift(»Punktmatrix & Ereignisspur«; 3).
         ## eine Glocke um jedes Ereignis: Die Spur darunter verschiebt sie
