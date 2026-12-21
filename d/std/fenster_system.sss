@@ -76,14 +76,14 @@ FensterUriListe || (z | *FensterZustand; liste | []N8) -> N64
     {
         ende | N64 = i.
         solange ende < liste/länge ∧ liste[ende] != 10 ∧ liste[ende] != 13 { ende += 1. }
-        zeile | []N8 = { /daten = liste/daten + i; /länge = ende - i }.
+        zeile | []N8 = liste[i..ende].
         i = ende + 1.
         wenn zeile/länge == 0 ∨ zeile[0] == 35 ∨ ¬FensterBeginntMit(zeile; kopf) { weiter. }
         ## Der Rechner steht zwischen »file://« und dem nächsten Schrägstrich
         pfad | N64 = kopf/länge.
         solange pfad < zeile/länge ∧ zeile[pfad] != 47 { pfad += 1. }
         wenn pfad >= zeile/länge { weiter. }
-        rechner | []N8 = { /daten = zeile/daten + kopf/länge; /länge = pfad - kopf/länge }.
+        rechner | []N8 = zeile[kopf/länge..pfad].
         wenn rechner/länge > 0 ∧ (rechner/länge != lokal/länge ∨ ¬FensterBeginntMit(rechner; lokal)) { weiter. }
         vorher | N64 = z/ablage/länge.
         gut | Bool = wahr.

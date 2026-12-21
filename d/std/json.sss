@@ -277,7 +277,7 @@ impl JsonLeser
             wenn b < 32 { ergo /UngültigesFormat. }
             wenn b == 34 ∨ b == 92
             {
-                stück | []N8 = { /daten = ego/text/daten + von; /länge = ego/stelle - von }.
+                stück | []N8 = ego/text[von..ego/stelle].
                 ziel/VersucheAnhängenBytes(stück) oder_ergo.
                 ego/stelle += 1.
                 wenn b == 34 { ergo /KeinFehler. }
@@ -315,7 +315,7 @@ impl JsonLeser
         ## `LeseD64` erwartet ein Komma als Dezimalzeichen
         schrift | Textwirt = Textwirt/Neu(ego/wirt).
         final schrift/Freigeben().
-        stück | []N8 = { /daten = ego/text/daten + von; /länge = ego/stelle - von }.
+        stück | []N8 = ego/text[von..ego/stelle].
         schrift/VersucheAnhängenBytes(stück) oder_ergo.
         block | []N8 = schrift/Block().
         für i | 0..schrift/länge
@@ -586,7 +586,7 @@ impl JsonSchreiber
         {
             b | N8 = bytes[i].
             wenn b >= 32 ∧ b != 34 ∧ b != 92 { weiter. }
-            stück | []N8 = { /daten = bytes/daten + von; /länge = i - von }.
+            stück | []N8 = bytes[von..i].
             ego/Roh(stück).
             von = i + 1.
             wenn b == 34       { ego/Roh(Textbytes(»\\"«)). }
@@ -606,7 +606,7 @@ impl JsonSchreiber
                 ego/Roh(folge).
             }
         }
-        rest_stück | []N8 = { /daten = bytes/daten + von; /länge = bytes/länge - von }.
+        rest_stück | []N8 = bytes[von..].
         ego/Roh(rest_stück).
         ego/Roh(Textbytes(»"«)).
     }
@@ -664,7 +664,7 @@ impl JsonSchreiber
             pos -= 1.
             puffer[pos] = 45.
         }
-        ziffern | []N8 = { /daten = puffer/daten + pos; /länge = 24 - pos }.
+        ziffern | []N8 = puffer[pos..].
         ego/Roh(ziffern).
     }
 
@@ -682,7 +682,7 @@ impl JsonSchreiber
         roh/einfach = 0.
         roh/stellen = 0 - 1.
         #dezimal_bytes roh.
-        ziffern | []N8 = { /daten = roh/bytes/daten; /länge = roh/länge }.
+        ziffern | []N8 = roh/bytes[..roh/länge].
         ego/Roh(ziffern).
         ## Eine Zahl bleibt beim Wiederlesen eine `Zahl`, keine `Ganzzahl`
         ganz | Bool = wahr.

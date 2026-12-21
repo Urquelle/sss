@@ -129,7 +129,7 @@ impl Bild
     {
         wenn y >= ego/höhe { StdKern/Panik(»Bild: Zeile außerhalb des Bildes«). }
         alle | []Farbe = ego/pixel/Sicht().
-        ergo { /daten = alle/daten + y * ego/breite; /länge = ego/breite }.
+        ergo alle[y * ego/breite..(y + 1) * ego/breite].
     }
 
     ##* Die Farbe an der Stelle oder `/Nichts` außerhalb des Bildes
@@ -202,7 +202,7 @@ impl Bild
         wenn daten > N64(N32/MAX) - N64(ab) { ergo /UngültigeGröße. }
 
         block | [4096]N8.
-        puffer | []N8 = { /daten = block/daten; /länge = 4096 }.
+        puffer | []N8 = block.
         s | Schreiber = Schreiber/Neu(ziel; puffer).
 
         ## Dateikopf
@@ -266,7 +266,7 @@ impl Bild
         wenn ego/breite == 0 ∨ ego/höhe == 0 { ergo /UngültigeGröße. }
         ziel/Schreibe(»P6\n{} {}\n255\n«; ego/breite; ego/höhe) oder_ergo.
         block | [4096]N8.
-        puffer | []N8 = { /daten = block/daten; /länge = 4096 }.
+        puffer | []N8 = block.
         s | Schreiber = Schreiber/Neu(ziel; puffer).
         alle | []Farbe = ego/pixel/Sicht().
         für i | 0..alle/länge

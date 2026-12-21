@@ -89,7 +89,7 @@ impl Datei
         block | [4096]N8.
         solange wahr
         {
-            sicht | []N8 = { /daten = block/daten; /länge = 4096 }.
+            sicht | []N8 = block.
             n; lesefehler |= DateiOsLies(d/kennung; sicht).
             wenn lesefehler/IstNio()
             {
@@ -97,7 +97,7 @@ impl Datei
                 ergo erg; lesefehler.
             }
             wenn n == 0 { raus. }
-            stück | []N8 = { /daten = block/daten; /länge = n }.
+            stück | []N8 = block[..n].
             voll | Fehler = erg/VersucheAnhängenAlle(stück).
             wenn voll/IstNio()
             {
@@ -117,7 +117,7 @@ impl Datei
         versatz | N64 = 0.
         solange versatz < daten/länge
         {
-            teil | []N8 = { /daten = daten/daten + versatz; /länge = daten/länge - versatz }.
+            teil | []N8 = daten[versatz..].
             n; schreibfehler |= DateiOsSchreibe(d/kennung; teil).
             wenn schreibfehler/IstNio() { ergo schreibfehler. }
             wenn n == 0 { ergo /SchreibFehler. }

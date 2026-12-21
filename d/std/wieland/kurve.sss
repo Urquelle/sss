@@ -780,7 +780,7 @@ impl Wieland
         my | D32 = ego/MausY().
 
         n | N64 = *anzahl.
-        aktiv | []Kurvenschlüssel = { /daten = schlüssel/daten; /länge = n }.
+        aktiv | []Kurvenschlüssel = schlüssel[..n].
 
         ## Trefferprüfung: Griffe des gewählten Punkts, dann Punkte
         schwebt_k | G32 = -1.
@@ -877,7 +877,7 @@ impl Wieland
             schlüssel[pos] = { /x = kx; /y = ky; /art = /Weich }.
             *anzahl = n + 1.
             n = *anzahl.
-            aktiv = { /daten = schlüssel/daten; /länge = n }.
+            aktiv = schlüssel[..n].
             z/gewählt = G32(pos).
             erg/hinzugefügt = G32(pos).
             erg/geändert = wahr.
@@ -960,7 +960,7 @@ impl Wieland
         mit ego/Spalte({ /breite = b; /abstand = 6,0; /kennung = id })
         {
             m | *KurvenMaler = Bilddaten(ego; KurvenMaler; {
-                /schlüssel = { /daten = schlüssel/daten; /länge = n };
+                /schlüssel = schlüssel[..n];
                 /x_min = x_min; /x_max = x_max; /y_min = y_min; /y_max = y_max;
                 /x_label = stil/x_beschriftung; /y_label = stil/y_beschriftung;
                 /gewählt = z/gewählt;
@@ -1080,7 +1080,7 @@ impl Wieland
             wenn f == /KeinFehler
             {
                 sn | N64 = ZeitleisteSichtbareSpuren(spuren; bl).
-                sicht_feld = { /daten = bl/daten; /länge = sn }.
+                sicht_feld = bl[..sn].
             }
         }
 
@@ -1316,7 +1316,7 @@ impl Wieland
                 {
                     nt | D32 = Klemme(ZeitleisteXZuZeit(zeit_x; zeit_b; z/sicht_anfang; z/sicht_ende; mx); anfang; ende).
                     nt = Boden(nt * fps + 0,5) : fps.
-                    sp_akt | []Kurvenschlüssel = { /daten = sp/schlüssel/daten; /länge = sp/schlüssel_anzahl }.
+                    sp_akt | []Kurvenschlüssel = sp/schlüssel[..sp/schlüssel_anzahl].
                     ny | D32 = KurveAuswerten(sp_akt; nt).
                     idx | N64 = sp/schlüssel_anzahl.
                     sp/schlüssel[idx] = { /x = nt; /y = ny; /art = /Weich }.

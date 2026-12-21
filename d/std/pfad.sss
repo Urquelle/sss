@@ -164,7 +164,7 @@ impl Pfad
         wurzel | N64 = PfadWurzel(bytes).
         ende | N64 = PfadEnde(bytes; wurzel).
         anfang | N64 = PfadNamensanfang(bytes; wurzel; ende).
-        kopf | []N8 = { /daten = bytes/daten; /länge = anfang }.
+        kopf | []N8 = bytes[..anfang].
         ergo p/Teiltext(0; PfadEnde(kopf; wurzel)).
     }
 
@@ -214,7 +214,7 @@ impl Pfad
             ## Die Wurzel ist ASCII oder UTF-8 eines Servernamens: Byte für Byte übernehmen
             einzel | [1]N8.
             einzel[0] = N8(z).
-            stück | []N8 = { /daten = einzel/daten; /länge = 1 }.
+            stück | []N8 = einzel.
             SammlungPrüfe(erg/VersucheAnhängenBytes(stück)).
         }
         für k | 0..namen/länge

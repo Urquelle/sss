@@ -149,7 +149,7 @@ ProgrammArgumente || (ziel | [*]N8; platz | N64) -> N64 #eingebaut.
             wenn b == 34 { schräge = schräge * 2 + 1. }
             für k | 0..schräge { zeile/AnhängenZeichen(92). }
             schräge = 0.
-            einzel | []N8 = { /daten = bytes/daten + i; /länge = 1 }.
+            einzel | []N8 = bytes[i..=i].
             SammlungPrüfe(zeile/VersucheAnhängenBytes(einzel)).
         }
         für k | 0..schräge * 2 { zeile/AnhängenZeichen(92). }
@@ -242,7 +242,7 @@ sonst
         }
         länge | N64 = 0.
         solange puffer[länge] != 0 { länge += 1. }
-        bytes | []N8 = { /daten = puffer/daten; /länge = länge }.
+        bytes | []N8 = puffer[..länge].
         ergo ziel/VersucheAnhängenBytes(bytes).
     }
 

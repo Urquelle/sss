@@ -67,7 +67,7 @@ impl Schreiber
         versatz | N64 = 0.
         solange versatz < ego/ende
         {
-            teil | []N8 = { /daten = ego/puffer/daten + versatz; /länge = ego/ende - versatz }.
+            teil | []N8 = ego/puffer[versatz..ego/ende].
             geschrieben; err |= ego/quelle/SchreibeRoh(teil).
             weiche err
             {
@@ -213,7 +213,7 @@ impl PufferSchreiber
 
     Inhalt || (*ego) -> []N8
     {
-        ergo { /daten = ego/ziel/daten; /länge = ego/länge }.
+        ergo ego/ziel[..ego/länge].
     }
 }
 
@@ -411,7 +411,7 @@ SchreibeBytes || (ziel | *dyn SchreiberQuelle; daten | []N8) -> Fehler
     versatz | N64 = 0.
     solange versatz < daten/länge
     {
-        teil | []N8 = { /daten = daten/daten + versatz; /länge = daten/länge - versatz }.
+        teil | []N8 = daten[versatz..].
         n; fehler |= ziel/SchreibeRoh(teil).
         weiche fehler
         {
@@ -483,7 +483,7 @@ SchreibeFüllung || (ziel | *dyn SchreiberQuelle; angabe | Formatangabe; anzahl 
             k += 1.
         }
     }
-    teil | []N8 = { /daten = zeichen/daten; /länge = länge }.
+    teil | []N8 = zeichen[..länge].
     i | N64 = 0.
     solange i < anzahl
     {
@@ -639,7 +639,7 @@ SchreibeFormatiert || (ziel | *dyn SchreiberQuelle; format | Text; werte | ..*dy
             weiter.
         }
 
-        teil | []N8 = { /daten = t/daten + anfang; /länge = i - anfang }.
+        teil | []N8 = t[anfang..i].
         SchreibeBytes(ziel; teil) oder_ergo.
 
         wenn i + 1 < t/länge
@@ -664,7 +664,7 @@ SchreibeFormatiert || (ziel | *dyn SchreiberQuelle; format | Text; werte | ..*dy
         anfang = nach.
     }
 
-    rest | []N8 = { /daten = t/daten + anfang; /länge = t/länge - anfang }.
+    rest | []N8 = t[anfang..].
     ergo SchreibeBytes(ziel; rest).
 }
 
@@ -686,7 +686,7 @@ SchreibeZahl || (ziel | *dyn SchreiberQuelle; negativ | Bool; ziffern | []N8; an
             vz_länge = 1.
         }
     }
-    vz | []N8 = { /daten = zeichen/daten; /länge = vz_länge }.
+    vz | []N8 = zeichen[..vz_länge].
 
     länge | N64 = vz_länge + Zeichenanzahl(ziffern).
     rest | N64 = 0.
@@ -768,12 +768,12 @@ SchreibeBetrag || (ziel | *dyn SchreiberQuelle; negativ | Bool; betrag | N128; a
     trenner | []N8 = Textbytes(umgebung/lokalisierung/tausendertrennzeichen).
     wenn basis != 10 ∨ trenner/länge > 4
     {
-        trenner = { /daten = trenner/daten; /länge = 0 }.
+        trenner = trenner[..0].
     }
 
     puffer | [160]N8.
     anfang | N64 = LegeZiffern(puffer; 160; betrag; basis; angabe/großbuchstaben; trenner).
-    ziffern | []N8 = { /daten = puffer/daten + anfang; /länge = 160 - anfang }.
+    ziffern | []N8 = puffer[anfang..].
     ergo SchreibeZahl(ziel; negativ; ziffern; angabe).
 }
 
@@ -852,7 +852,7 @@ SchreibeDezimal || (ziel | *dyn SchreiberQuelle; zahl | D64; einfach | N64; anga
     trenner | []N8 = Textbytes(umgebung/lokalisierung/tausendertrennzeichen).
     wenn trenner/länge > 4
     {
-        trenner = { /daten = trenner/daten; /länge = 0 }.
+        trenner = trenner[..0].
     }
     ist_zahl | Bool = unwahr.
     wenn i < roh/länge
@@ -895,7 +895,7 @@ SchreibeDezimal || (ziel | *dyn SchreiberQuelle; zahl | D64; einfach | N64; anga
         k += 1.
     }
 
-    ziffern | []N8 = { /daten = puffer/daten; /länge = pos }.
+    ziffern | []N8 = puffer[..pos].
     ergo SchreibeZahl(ziel; negativ; ziffern; angabe).
 }
 
@@ -1029,7 +1029,7 @@ impl Formatierbar für Text
                 }
                 i += 1.
             }
-            daten = { /daten = daten/daten; /länge = i }.
+            daten = daten[..i].
         }
         ergo SchreibeBytes(ziel; daten).
     }

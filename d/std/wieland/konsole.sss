@@ -2131,7 +2131,7 @@ impl Wieland
                 mf[nm] = { /a = a; /b = b; /tönung = MitAlpha(ton; t_a); /text_c = FarbeMischen(fg; ton; 0,28) }.
                 nm += 1.
             }
-            marken = { /daten = mf/daten; /länge = nm }.
+            marken = mf[..nm].
         }
 
         rand | Farbe = ego/Farbe(/Rahmen). rb | D32 = 1,0.

@@ -365,7 +365,7 @@ RasterBeschneide || (auftrag | *Rasterauftrag; ein | *Fragmenteingabe; drei | []
         wenn ¬RasterEndlich(&drei[i]/ort) { ergo. }
     }
     hilfe_feld | [10]Vertexausgabe = {}.
-    hilfe | []Vertexausgabe = { /daten = hilfe_feld/daten; /länge = 10 }.
+    hilfe | []Vertexausgabe = hilfe_feld.
     anzahl | N64 = 3.
     für ebene | N64(0)..6
     {
@@ -444,7 +444,7 @@ SoftPufferBytes || (p | *SoftPuffer) -> []N8
 {
     worte | []N32 = p/worte/Sicht().
     alle | []N8 = AlsBytes(worte).
-    ergo { /daten = alle/daten; /länge = p/größe }.
+    ergo alle[..p/größe].
 }
 
 impl Softwaregrafikeinheit
@@ -641,7 +641,7 @@ impl Softwaregrafikeinheit
         }
 
         drei_feld | [10]Vertexausgabe = {}.
-        drei | []Vertexausgabe = { /daten = drei_feld/daten; /länge = 10 }.
+        drei | []Vertexausgabe = drei_feld.
         eingabe | Vertexeingabe = {}.
         für d | 0..anzahl : 3
         {
@@ -669,7 +669,8 @@ impl Softwaregrafikeinheit
                     für i | 0..leitung/layout/anzahl
                     {
                         a | Vertexattribut = leitung/layout/attribute[i].
-                        bytes | []N8 = { /daten = ecken/daten + anfang + a/versatz; /länge = AttributGröße(a/format) }.
+                        von | N64 = anfang + a/versatz.
+                        bytes | []N8 = ecken[von..von + AttributGröße(a/format)].
                         eingabe/werte[i] = AttributLies(a/format; bytes).
                     }
                 }

@@ -342,8 +342,8 @@ DiffBerechnen || (alt | Text; neu | Text; blöcke | *Liste[DiffBlock];
     cb; * |= FeldAnfordern(N8; nb + 1; wirt).
     final FeldFreigeben(ca; wirt).
     final FeldFreigeben(cb; wirt).
-    ca_s | []N8 = { /daten = ca/daten; /länge = na }.
-    cb_s | []N8 = { /daten = cb/daten; /länge = nb }.
+    ca_s | []N8 = ca[..na].
+    cb_s | []N8 = cb[..nb].
 
     m | MyersStand = { /v = Liste[G32]/Neu(wirt); /stapel = Liste[G32]/Neu(wirt); /budget = 1048576 }.
     final m/v/Freigeben().
@@ -520,10 +520,10 @@ DiffWörter || (alt_zeile | Text; neu_zeile | Text; alt_spannen | *Liste[DiffSpa
 
     m | MyersStand = { /v = Liste[G32]/Neu(wirt); /stapel = Liste[G32]/Neu(wirt); /budget = 131072 }.
     final m/v/Freigeben(). final m/stapel/Freigeben().
-    ia_s | []G32 = { /daten = ia/daten; /länge = na }.
-    ib_s | []G32 = { /daten = ib/daten; /länge = nb }.
-    ca_s | []N8 = { /daten = ca/daten; /länge = na }.
-    cb_s | []N8 = { /daten = cb/daten; /länge = nb }.
+    ia_s | []G32 = ia[..na].
+    ib_s | []G32 = ib[..nb].
+    ca_s | []N8 = ca[..na].
+    cb_s | []N8 = cb[..nb].
     MyersMarkiere(&m; ia_s; ib_s; ca_s; cb_s).
 
     i | N64 = 0.
