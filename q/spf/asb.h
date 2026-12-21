@@ -589,6 +589,13 @@ struct SYN_ausdruck_t
             w32 closure_als_zeiger;             // erwartet war ein Zeiger darauf, kein Wert
             w32 closure_gebunden;               // kommt direkt in eine Variable oder einen variadischen Aufruf
             BIS_feld_t closure_meldungen;       // vorab entstandene Meldungen (SPF_meldung_t), noch nicht gemeldet
+            // `#prägen Ziel(name = wert)` (semantik_prägung.c): die Semantik füllt Parameter und Rumpf aus dem Ziel
+            SYN_knoten_t* prägung_ziel;
+            SYN_knoten_t* prägung_argumente; // benamtes Kompositum
+            g32 prägung_zustand;             // SYN_prägung_e
+            w32 prägung_benannt;             // `Name || #prägen …` statt eines Ausdrucks
+            BIS_Feld(Syn_Deklaration) eingeprägt; // Parameter des Ziels mit festem Wert (`initialisierung`)
+            struct SEM_zone_t* heimat_zone;  // Bereich, in dem Signatur und Rumpf des Ziels gelten; sonst NULL
         } routine;
 
         struct
@@ -879,6 +886,14 @@ typedef enum SYN_eingebaut_e
     SYN_EINGEBAUT_WERKBANK_KNOTEN_VERSCHIEBE,
     SYN_EINGEBAUT_WERKBANK_ABONNIERE, // `bank/Abonniere(…)`: setzt der Senker am Aufruf um
 } SYN_eingebaut_e;
+
+typedef enum SYN_prägung_e
+{
+    SYN_PRÄGUNG_OFFEN,
+    SYN_PRÄGUNG_LÄUFT,
+    SYN_PRÄGUNG_FERTIG,
+    SYN_PRÄGUNG_FEHLER, // gemeldet
+} SYN_prägung_e;
 
 struct SYN_anweisung_t
 {

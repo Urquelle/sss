@@ -6,19 +6,10 @@
 static BIS_text_t
 qs_stdlib_datei_lesen(BIS_speicher_t* sp, const char* pfad)
 {
-    FILE* datei = fopen(pfad, "rb");
-    if (datei == NULL)
-    {
-        return bis_text("");
-    }
-    fseek(datei, 0, SEEK_END);
-    long größe = ftell(datei);
-    fseek(datei, 0, SEEK_SET);
-    char* inhalt = (char*)sp->Anfordern(sp, (g64)größe + 1);
-    size_t gelesen = fread(inhalt, 1, (size_t)(größe > 0 ? größe : 0), datei);
-    fclose(datei);
-    inhalt[gelesen] = '\0';
-    return bis_text(inhalt);
+    // Über das Betriebssystem-Modul: `fopen` kennt unter Windows keine Umlaute im Pfad
+    BIS_betriebssystem_t bs = bis_bs();
+    BIS_datei_t datei = {0};
+    return bis_speicher_datei_einlesen(sp, &bs, bis_text((char*)pfad), &datei) ? datei.inhalt : bis_text("");
 }
 
 // Die Prüfungen dieses Abschnitts laufen in eigenen Prozessen nebeneinander: jede braucht eigene Dateinamen
@@ -471,6 +462,14 @@ stdlib_prüfer_lambdas_prüfen(SPF_schöpfer_t* schöpfer, Stdlib_Prüfer* prüf
     (void)schöpfer;
     (void)prüfer;
     return qs_stdlib_programm_prüfen("t/stdlib/lambdas.sss");
+}
+
+Prüfung_Ergebnis
+stdlib_prüfer_prägen_prüfen(SPF_schöpfer_t* schöpfer, Stdlib_Prüfer* prüfer)
+{
+    (void)schöpfer;
+    (void)prüfer;
+    return qs_stdlib_programm_prüfen("t/stdlib/prägen.sss");
 }
 
 Prüfung_Ergebnis
@@ -981,6 +980,7 @@ stdlib_prüfer_alle_prüfungen_ausführen(SPF_schöpfer_t* schöpfer, Stdlib_Pr�
     stdlib_prüfer_prüfung_ausführen(schöpfer, prüfer, bis_text("Panik und Speichermangel in jedem Modus"), stdlib_prüfer_abbruch_prüfen, ausgabe);
     stdlib_prüfer_prüfung_ausführen(schöpfer, prüfer, bis_text("»ergo F().« reicht alle Werte weiter"), stdlib_prüfer_ergo_weiterreichen_prüfen, ausgabe);
     stdlib_prüfer_prüfung_ausführen(schöpfer, prüfer, bis_text("Generische Signaturen mit dem eigenen Typ"), stdlib_prüfer_generik_signatur_prüfen, ausgabe);
+    stdlib_prüfer_prüfung_ausführen(schöpfer, prüfer, bis_text("#prägen: Werte, Typen, Module, Überladung, Ausdrücke"), stdlib_prüfer_prägen_prüfen, ausgabe);
     stdlib_prüfer_prüfung_ausführen(schöpfer, prüfer, bis_text("Lambdas: Module, Generik, Überladung, Schleifen, #!"), stdlib_prüfer_lambdas_prüfen, ausgabe);
     stdlib_prüfer_prüfung_ausführen(schöpfer, prüfer, bis_text("Closures: Verträge, Module, Generik, Überladung, Rahmen"), stdlib_prüfer_closures_prüfen, ausgabe);
     stdlib_prüfer_prüfung_ausführen(schöpfer, prüfer, bis_text("Endlose und tief verschachtelte Generik"), stdlib_prüfer_generik_grenzen_prüfen, ausgabe);

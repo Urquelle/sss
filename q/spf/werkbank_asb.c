@@ -369,6 +369,18 @@ wb_asb_kinder_sammeln(BIS_speicher_t* sp, SPF_werkbank_t* bank, const wb_asb_kno
                     }
                     break;
                 case AST_KNOTEN_AUSDRUCK_ROUTINE:
+                    if (a->routine.prägung_ziel != NULL)
+                    {
+                        wb_asb_slot_einzel(sp, &aus, &a->routine.prägung_ziel, WB_KONTEXT_AUSDRUCK, false);
+                        for (g32 i = 0;
+                             i < bis_feld_anzahl(a->routine.prägung_argumente->ausdruck->kompositum.eigenschaften); ++i)
+                        {
+                            SYN_ausdruck_kompositum_eigenschaft_t* e = bis_feld_zgr_element(
+                                a->routine.prägung_argumente->ausdruck->kompositum.eigenschaften, i);
+                            wb_asb_slot_einzel(sp, &aus, &e->ausdruck, WB_KONTEXT_AUSDRUCK, false);
+                        }
+                        break;
+                    }
                     wb_asb_slot_liste(sp, &aus, &a->routine.parameter, WB_KONTEXT_PARAMETER);
                     if (bis_feld_anzahl(a->routine.rückgaben) > 0)
                     {

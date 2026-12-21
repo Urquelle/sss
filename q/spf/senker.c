@@ -4672,6 +4672,17 @@ senker_lokale_variable_senken(SPF_senker_t* s, SYN_knoten_t* dekl_knoten)
     }
 }
 
+// Die mit `#prägen` festgelegten Parameter: Variablen, die nur hier geschrieben werden
+static void
+senker_eingeprägte_senken(SPF_senker_t* s, SYN_knoten_t* routine)
+{
+    BIS_feld_t eingeprägt = routine->ausdruck->routine.eingeprägt;
+    for (g32 i = 0; i < bis_feld_anzahl(eingeprägt); ++i)
+    {
+        senker_lokale_variable_senken(s, bis_feld_zgr_element(eingeprägt, i));
+    }
+}
+
 // Direkt nach einem Aufruf mit `oder_ergo` und mehreren Rückgaben: Ist der letzte Wert ein Fehler, kehrt
 // die Routine mit ihm zurück; danach geht es im Erfolgsblock weiter. `err_sicher_slot` ist vor dem
 // Aufruf angelegt, wenn der Fehler ein Verbund ist.
@@ -7324,6 +7335,7 @@ senker_einzel_routine_rumpf_senken(SPF_senker_t* s, SPF_ir_routine_t* r, SEM_dat
             bis_sf_hinzufügen(s->speicher, &s->lokale_symbole, pe);
         }
 
+        senker_eingeprägte_senken(s, r_ausdruck);
         if (r_ausdruck->ausdruck->routine.rumpf != NULL)
         {
             senker_anweisung_senken(s, r_ausdruck->ausdruck->routine.rumpf);
@@ -7631,6 +7643,7 @@ senker_asb_rümpfe_senken(SPF_senker_t* s, SYN_asb_t* asb, SPF_ir_routine_t* ini
                     bis_sf_hinzufügen(s->speicher, &s->final_stapel, abschluss);
                 }
 
+                senker_eingeprägte_senken(s, r_ausdruck);
                 // Rumpf senken
                 if (r_ausdruck->ausdruck->routine.rumpf != NULL)
                 {

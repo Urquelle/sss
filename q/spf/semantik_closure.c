@@ -23,7 +23,9 @@ static SYN_ausdruck_t*
 sem_ist_lambda(const SYN_knoten_t* k)
 {
     k = sem_ohne_klammern(k);
-    return k != NULL && k->art == AST_KNOTEN_AUSDRUCK_ROUTINE ? k->ausdruck : NULL;
+    return k != NULL && k->art == AST_KNOTEN_AUSDRUCK_ROUTINE && k->ausdruck->routine.prägung_ziel == NULL
+        ? k->ausdruck
+        : NULL;
 }
 
 // Ein Lambda, das etwas einfängt

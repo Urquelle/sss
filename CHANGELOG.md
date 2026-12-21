@@ -13,6 +13,13 @@ Das Format orientiert sich an [Keep a Changelog](https://keepachangelog.com/de/1
   - Ohne `->` gilt die Rückgabe des Vertrags; mehrere Rückgaben gehen. Auch ein Lambda ohne `mit (…)` erfüllt einen erwarteten Vertrag.
   - Warnung E0057, wenn eine einfangende Closure in einer Schleife als `*dyn V` weitergeht: Alle Durchläufe teilen sich den Platz.
   - Beispiel `d/beispiel_closures.sss`, Prüfung `t/stdlib/closures.sss`.
+- **`#prägen`: Argumente fest einprägen wie mit `#bake_arguments` in Jai (`sss-peev`, `q/spf/semantik_prägung.c`, `k/baked-arguments.md`):** `Fünf || #prägen Addiere(a = 5).` ergibt eine neue Routine ohne den Parameter `a`, deren Rumpf für diesen Wert eigens erstellt wird. In der VM, nativ, in `#!` und in Shadern.
+  - Fest werden gewöhnliche Parameter mit jedem Wert, der beim Erstellen feststeht (auch Verbünde, Varianten, Routinen), dazu `?n` und Typen (`#prägen Größer(T = G64)`). Bleiben Typparameter offen, ist das Ergebnis generisch.
+  - Als Ausdruck ein Routinenwert: `WendeAn(#prägen Addiere(b = 1); 3)`.
+  - Ziele aus Modulen, Überladungen und andere Prägungen gehen; `fremd`, `#eingebaut`, Methoden und variadische Parameter melden einen Fehler.
+  - Im Editor führen die Parameternamen in `#prägen` zum Ziel und werden mit umbenannt.
+  - Beispiel `d/beispiel_praegen.sss`, Prüfung `t/stdlib/prägen.sss`.
+- **Feldstandards mit Nutzdaten:** `feld | Farbe = /Grün(5)` ist jetzt erlaubt, wenn die Nutzdaten beim Erstellen feststehen.
 - **Wieland: `MalerAus(ui; closure)` (`d/std/wieland/kern.sss`):** legt eine Closure als `Maler` in der Einzelbild-Arena ab. Beispiel in der Galerie (Register »Regler«).
 
 ### Geändert

@@ -15,7 +15,7 @@ sem_ist_lambda_ohne_rückgabe(const SYN_knoten_t* k)
         k = k->ausdruck->klammer.ausdruck;
     }
     return k != NULL && k->art == AST_KNOTEN_AUSDRUCK_ROUTINE && k->ausdruck != NULL &&
-        bis_feld_anzahl(k->ausdruck->routine.rückgaben) == 0 &&
+        k->ausdruck->routine.prägung_ziel == NULL && bis_feld_anzahl(k->ausdruck->routine.rückgaben) == 0 &&
         !Spezifizierung_Gültig(k->ausdruck->routine.rückgabe);
 }
 

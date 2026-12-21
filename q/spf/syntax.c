@@ -503,6 +503,12 @@ spf_syn_methode_ohne_generik_prüfen(BIS_speicher_t* speicher, SPF_syntax_t* syn
         spf_syn_generik_fehler(speicher, syntax, mitglied->spanne,
             "Methoden mit eigenen generischen Parametern gibt es noch nicht.");
     }
+    if (mitglied->art == AST_KNOTEN_DEKLARATION_ROUTINE && mitglied->deklaration->routine.ausdruck != NULL &&
+        mitglied->deklaration->routine.ausdruck->ausdruck->routine.prägung_ziel != NULL)
+    {
+        spf_syn_generik_fehler(speicher, syntax, mitglied->spanne,
+            "'Name || #prägen …' steht nur auf der obersten Ebene, nicht in einem 'impl' oder 'vertrag'.");
+    }
 }
 
 static BIS_Feld(SYN_wobei_schranke_t*)
@@ -1846,6 +1852,7 @@ static void spf_syn_parameter_liste_einlesen(
     BIS_speicher_t* speicher, SPF_syntax_t* syntax, BIS_Feld(SYN_knoten_t*)* liste);
 static SYN_knoten_t* spf_syn_import_argumente_einlesen(
     BIS_speicher_t* speicher, SPF_syntax_t* syntax, BIS_text_t dateiname);
+static SYN_knoten_t* spf_syn_prägen_einlesen(BIS_speicher_t* speicher, SPF_syntax_t* syntax, SPF_glied_t* raute);
 
 // Folgt hinter `||` eine Routine, ein Typ oder eine Direktive? Alles andere ist eine Konstante.
 static w32
@@ -3588,6 +3595,29 @@ spf_syn_deklaration_einlesen(BIS_speicher_t* speicher, SPF_syntax_t* syntax, w32
             return syn_deklaration_fremd(speicher, AST_KNOTEN_DEKLARATION_FREMD_TYP, spanne, namen);
         }
 
+        else if (spf_syn_ist_direktive(syntax, SCHLÜSSELWORT_PRÄGEN))
+        {
+            if (bis_feld_anzahl(gparams) > 0)
+            {
+                spf_syn_alte_generik_melden(speicher, syntax, anfang->spanne);
+            }
+            SYN_knoten_t* ausdruck = spf_syn_prägen_einlesen(speicher, syntax, spf_syn_weiter(syntax, 1));
+            SPF_spanne_t spanne = spf_spanne_bereich(anfang->spanne, ausdruck->spanne);
+            spf_syn_erwarte(speicher, syntax, SPF_GLIED_PUNKT);
+            if (ausdruck->art != AST_KNOTEN_AUSDRUCK_ROUTINE)
+            {
+                return syn_deklaration_ungültig(speicher, spanne); // gemeldet
+            }
+            if (anzahl_namen != 1)
+            {
+                spf_syn_generik_fehler(speicher, syntax, spanne, "'#prägen' ergibt eine Routine mit genau einem Namen.");
+                return syn_deklaration_ungültig(speicher, spanne);
+            }
+            ausdruck->ausdruck->routine.prägung_benannt = true;
+            return syn_deklaration_routine(
+                speicher, spanne, namen, syn_spezifizierung_ungültig(speicher, ausdruck->spanne), ausdruck);
+        }
+
         else if (spf_syn_ist(syntax, SPF_GLIED_RAUTE, 0))
         {
             SYN_knoten_t* ausdruck = spf_syn_basis_ausdruck_einlesen(speicher, syntax);
@@ -3722,6 +3752,86 @@ spf_syn_argument_einlesen(BIS_speicher_t* speicher, SPF_syntax_t* syntax)
     BIS_Feld(SYN_knoten_t) elemente = bis_feld_zgr(speicher, sizeof(SYN_knoten_t));
     bis_feld_zgr_hinzufügen(speicher, &elemente, folge);
     return syn_ausdruck_variadisch(speicher, spf_spanne_bereich(punkte->spanne, folge->spanne), elemente, true);
+}
+
+// `#prägen Ziel(name = wert; …)` ab dem Wort hinter `raute` (k/baked-arguments.md)
+static SYN_knoten_t*
+spf_syn_prägen_einlesen(BIS_speicher_t* speicher, SPF_syntax_t* syntax, SPF_glied_t* raute)
+{
+    SPF_glied_t* wort = spf_syn_weiter(syntax, 1);
+    SPF_spanne_t kopf = spf_spanne_bereich(raute->spanne, wort->spanne);
+    if (!spf_syn_ist(syntax, SPF_GLIED_BEZEICHNER, 0))
+    {
+        spf_syn_generik_fehler(speicher, syntax, kopf,
+            "Hinter '#prägen' steht eine Routine mit ihren festen Argumenten: #prägen Addiere(a = 5).");
+        SYN_knoten_t* erg = syn_ausdruck_ungültig(speicher, kopf);
+        erg->fehler_gemeldet = true;
+        return erg;
+    }
+    SPF_glied_t* name = spf_syn_weiter(syntax, 1);
+    SYN_knoten_t* ziel = syn_ausdruck_bezeichner(speicher, name->spanne, name->text);
+    ziel->ausdruck->bezeichner.ist_eskapiert = name->ist_eskapiert;
+    while (spf_syn_ist(syntax, SPF_GLIED_PISA, 0) && spf_syn_ist(syntax, SPF_GLIED_BEZEICHNER, 1))
+    {
+        spf_syn_weiter(syntax, 1); // '/'
+        SPF_glied_t* glied = spf_syn_weiter(syntax, 1);
+        ziel = syn_ausdruck_eigenschaft(speicher, spf_spanne_bereich(ziel->spanne, glied->spanne), ziel,
+            syn_ausdruck_bezeichner(speicher, glied->spanne, glied->text));
+    }
+
+    BIS_Feld(SYN_ausdruck_kompositum_eigenschaft_t*) argumente =
+        bis_feld_zgr(speicher, sizeof(SYN_ausdruck_kompositum_eigenschaft_t));
+    w32 fehlerhaft = spf_syn_erwarte(speicher, syntax, SPF_GLIED_RKLAMMER_AUF) == NULL;
+    while (!fehlerhaft && !spf_syn_ist(syntax, SPF_GLIED_RKLAMMER_ZU, 0) && !spf_syn_dateiende(syntax))
+    {
+        SPF_glied_t* parameter = NULL;
+        if (spf_syn_ist(syntax, SPF_GLIED_BEZEICHNER, 0) && spf_syn_ist(syntax, SPF_GLIED_ZUWEISUNG, 1))
+        {
+            parameter = spf_syn_weiter(syntax, 2);
+        }
+        g32 vorher = syntax->glied_index;
+        SYN_knoten_t* wert = spf_syn_argument_einlesen(speicher, syntax);
+        if (parameter == NULL)
+        {
+            spf_syn_generik_fehler(speicher, syntax, wert->spanne,
+                "Bei '#prägen' steht vor jedem Wert der Name seines Parameters: #prägen Addiere(a = 5).");
+            fehlerhaft = true;
+        }
+        else
+        {
+            bis_feld_zgr_hinzufügen(speicher, &argumente, syn_ausdruck_kompositum_eigenschaft(
+                speicher, parameter->spanne, parameter->text, wert, true));
+        }
+        if (!spf_syn_passt(syntax, SPF_GLIED_STRICHPUNKT) || (parameter == NULL && syntax->glied_index == vorher))
+        {
+            break;
+        }
+    }
+    SPF_glied_t* zu = spf_syn_erwarte(speicher, syntax, SPF_GLIED_RKLAMMER_ZU);
+    SPF_spanne_t spanne = spf_spanne_bereich(raute->spanne, zu != NULL ? zu->spanne : ziel->spanne);
+    if (!fehlerhaft && zu != NULL && bis_feld_anzahl(argumente) == 0)
+    {
+        spf_syn_generik_fehler(speicher, syntax, spanne,
+            "'#prägen' braucht mindestens ein festes Argument: #prägen Addiere(a = 5).");
+        fehlerhaft = true;
+    }
+    if (fehlerhaft || zu == NULL)
+    {
+        SYN_knoten_t* erg = syn_ausdruck_ungültig(speicher, spanne);
+        erg->fehler_gemeldet = true;
+        return erg;
+    }
+
+    SYN_knoten_t* erg = syn_ausdruck_routine(speicher, spanne, bis_feld_zgr(speicher, sizeof(Syn_Deklaration)),
+        syn_spezifizierung_ungültig(speicher, spanne), syn_anweisung_ungültig(speicher, spanne));
+    erg->ausdruck->routine.rückgaben = bis_feld_zgr(speicher, sizeof(SYN_rückgabe_eintrag_t));
+    erg->ausdruck->routine.generik_parameter = bis_feld_zgr(speicher, sizeof(SYN_generik_param_t));
+    erg->ausdruck->routine.wobei_schranken = bis_feld_zgr(speicher, sizeof(SYN_wobei_schranke_t));
+    erg->ausdruck->routine.eingeprägt = bis_feld_zgr(speicher, sizeof(Syn_Deklaration));
+    erg->ausdruck->routine.prägung_ziel = ziel;
+    erg->ausdruck->routine.prägung_argumente =
+        syn_ausdruck_kompositum(speicher, spanne, argumente, true, NULL);
+    return erg;
 }
 
 // Inhalt von `b[…]`: ein Index oder der Bereich einer Teilsicht (`a..c`, `a..=c`, `a..`, `..c`, `..`)
@@ -4736,6 +4846,11 @@ spf_syn_basis_ausdruck_einlesen(BIS_speicher_t* speicher, SPF_syntax_t* syntax)
                     spanne,
                     dateiname->ausdruck->text.wert,
                     syntax->quelle);
+            }
+
+            else if (spf_syn_ist_schlüsselwort(syntax, SCHLÜSSELWORT_PRÄGEN, 0))
+            {
+                return spf_syn_prägen_einlesen(speicher, syntax, raute);
             }
 
             else if (spf_syn_glied(syntax, 0)->art == SPF_GLIED_AUSRUFEZEICHEN)

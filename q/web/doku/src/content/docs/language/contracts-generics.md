@@ -239,6 +239,51 @@ Anzahl || (werte | ..?T) -> N64 { ergo werte/länge. }
   (`Anzahl(..leer)`).
 - Methods cannot declare their own generic parameters yet; they use those of their `impl` block.
 
+## Baked arguments: `#prägen`
+
+`#prägen` makes a new routine out of an existing one by fixing some of its parameters. They
+disappear from the signature, and the body is compiled again for the fixed values, so a test on such
+a value is decided at compile time.
+
+```sss
+Rechenart || variante { Plus. Mal. }
+
+Verknüpfe || (art | Rechenart; a | G32; b | G32) -> G32
+{
+    ergo weiche art { /Plus => a + b. /Mal => a * b. }.
+}
+Größer     || (a | ?T; b | T) -> T { wenn a > b { ergo a. } ergo b. }
+Vielfaches || (x | G32; ?n | G32) -> G32 { ergo x * n. }
+
+Addiere   || #prägen Verknüpfe(art = /Plus).           ## (a | G32; b | G32) -> G32
+Verdopple || #prägen Verknüpfe(art = /Mal; b = 2).     ## (a | G32) -> G32
+GrößerG64 || #prägen Größer(T = G64).                  ## a type
+Dreifach  || #prägen Vielfaches(n = 3).
+
+WendeAn || (f | (G32) -> G32; x | G32) -> G32 { ergo f(x). }
+
+Ausführen || () -> G32
+{
+    #ausgabe Addiere(3; 4)
+    #ausgabe WendeAn(#prägen Verknüpfe(art = /Plus; b = 100); 1)    ## as an expression: a routine value
+    ergo 0.
+}
+```
+
+- Every argument carries the name of its parameter. The target is `Routine` or `Modul/Routine`.
+- A value must be known when compiling: a literal, a constant (also with `#!`), arithmetic on them,
+  a variant value, a composite or a routine.
+- A value at a `?` position binds the type: `#prägen Größer(a = G64(10))` fixes `T` as `G64`. If type
+  parameters stay open, the result is generic.
+- An ordinary parameter stays read-only and is no constant inside the body: `[x]G32` and `#wenn x == 4`
+  need `?x`.
+- Foreign and built-in routines, methods and variadic parameters cannot be baked. With overloads,
+  exactly one must have all named parameters.
+- `Name || #prägen …` stands at file level only. It can be baked again, and the order in the file does
+  not matter.
+
+## Instantiation
+
 Every combination of type arguments is compiled on its own. A type or routine that asks for itself
 with ever deeper arguments (`Verpackt() -> Kiste[Kiste[T]]`) has no end and is an error from 32
 levels on. Behind a `*` such nesting is allowed (`höher | *Stufe[Stufe[T]]`), because only what is

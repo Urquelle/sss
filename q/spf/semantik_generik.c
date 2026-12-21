@@ -2569,6 +2569,11 @@ sem_generik_routine_instanziieren(
     }
 
     SYN_knoten_t* klon = syn_knoten_klonen(speicher, dekl);
+    if (klon->deklaration->routine.ausdruck != NULL)
+    {
+        // Bei einer Vorlage aus `#prägen` liegt deren Bereich schon über der Bindungszone
+        klon->deklaration->routine.ausdruck->ausdruck->routine.heimat_zone = NULL;
+    }
     BIS_Feld(SEM_datentyp_t*) params = bis_feld_zgr(speicher, sizeof(SEM_datentyp_t*));
     SEM_datentyp_t* r_dt = sem_datentyp_routine(speicher, params, NULL, klon);
     r_dt->status = SPF_DATENTYP_STATUS_UNBEHANDELT;
@@ -3116,6 +3121,10 @@ sem_generik_routine_definition_prüfen(
     SYN_knoten_t* dekl)
 {
     if (symbol == NULL || dekl == NULL) return;
+    if (dekl->deklaration->routine.ausdruck->ausdruck->routine.heimat_zone != NULL)
+    {
+        return; // `#prägen`: den Rumpf hat schon das Ziel geprüft
+    }
     BIS_feld_t gparams = dekl->deklaration->generik_parameter;
     g32 gp_anz = bis_feld_anzahl(gparams);
     if (gp_anz == 0) return;

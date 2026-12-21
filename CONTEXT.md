@@ -82,6 +82,10 @@ Nominale Schnittstellen (`vertrag` statt `merkmal`) mit Pflicht-/Default-Methode
 **Generics (`[T]`) & Typ-Aliase (`typ`)**:
 Kontextfreie generische Typen (`Option[T]`, `Feld[T; N | N64]`), generische Routinen mit `?`-Markierungen (`Tausche || (a | *?T; b | *T)`, Schranke `?T | Vertrag`, Typ als Argument `?T | typ`), Standard-Typparametern, `wobei` an `impl`-Blöcken, Definition-Site-Prüfung, Monomorphisierung sowie konkrete und generische Typ-Aliase (`Ganz || typ = G32.`).
 
+**Prägen** (`#prägen`, `k/baked-arguments.md`):
+Aus einer Routine eine neue machen, in der genannte Parameter feststehen: `Fünf || #prägen Addiere(a = 5).`, `GrößerG64 || #prägen Größer(T = G64).` Die Parameter entfallen in der Signatur, der Rumpf wird für die Werte eigens erstellt. Als Ausdruck ergibt es einen **Routinenwert**. Das Ergebnis heißt »Prägung«, ein fester Parameter ist »eingeprägt«.
+_Avoid_: backen, binden, Currying, partielle Anwendung
+
 **Überladung** (`k/overloading.md`):
 Routinen und Methoden (eines `impl` ohne Vertrag) gleichen Namens im selben Bereich, die sich in Anzahl oder Typ der Parameter unterscheiden. Der Aufruf wählt die Überladung, die genau passt (Literale ohne Typ nehmen den Parametertyp an, passen aber als `G32` bzw. `D64` am besten); mehrere gleich gute Treffer sind ein Fehler. Operatoren bleiben Verträge: `Addierbar`, `Negierbar`, `Gleich` … für gleiche Typen, `MultiplizierbarMit[R]`, `GleichMit[R]` … mit einem anderen Typ rechts (Wert, Ergebnistyp `Ausgabe`); `a += b` ist `a = a + b`. Nicht überladbar: `fremd`, `#export`, generische (`?T`) und Vertrags-`impl`-Methoden.
 _Avoid_: `operator`-Syntax, Mehrfachdefinition, Ad-hoc-Polymorphie

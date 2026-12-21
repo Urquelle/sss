@@ -1700,6 +1700,10 @@ hlsl_funktion(HLSL_t* h, const SPF_hlsl_routine_t* routine, const SYN_knoten_t* 
     }
     const char* rtyp = h->rückgabe == NULL ? "void" : hlsl_typ(h, h->rückgabe, routine->dekl);
 
+    for (g32 i = 0; i < bis_feld_anzahl(r->ausdruck->routine.eingeprägt); ++i)
+    {
+        hlsl_variable(h, bis_feld_zgr_element(r->ausdruck->routine.eingeprägt, i));
+    }
     SYN_knoten_t* körper = r->ausdruck->routine.rumpf;
     hlsl_anweisung(h, körper);
     // `fxc` sieht nicht, dass jeder Weg schon zurückgekehrt ist

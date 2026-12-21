@@ -93,6 +93,7 @@ polymorphie_prüfer_alle_prüfungen_ausführen(SPF_schöpfer_t* schöpfer, Polym
 {
     polymorphie_prüfer_prüfung_ausführen(schöpfer, prüfer, bis_text("?-Parameter in VM und nativ (-O0/-O2)"), polymorphie_prüfer_ausführung_prüfen, ausgabe);
     polymorphie_prüfer_prüfung_ausführen(schöpfer, prüfer, bis_text("?-Parameter: Diagnosen"), polymorphie_prüfer_fehler_prüfen, ausgabe);
+    polymorphie_prüfer_prüfung_ausführen(schöpfer, prüfer, bis_text("#prägen: Diagnosen"), polymorphie_prüfer_prägen_fehler_prüfen, ausgabe);
     polymorphie_prüfer_prüfung_ausführen(schöpfer, prüfer, bis_text("Generische Typen aus Modulen: Modul/Typ[T] in VM und nativ"), polymorphie_prüfer_modul_generik_prüfen, ausgabe);
 }
 
@@ -195,6 +196,61 @@ polymorphie_prüfer_fehler_prüfen(SPF_schöpfer_t* schöpfer, Polymorphie_Prüf
 #undef QS_A
 
     bis_speicher_arena_zerstören(&sp);
+    return prüfung_ergebnis_erfolg();
+}
+
+// `#prägen` (k/baked-arguments.md, sss-peev); die Ausführung prüft t/stdlib/prägen.sss
+Prüfung_Ergebnis
+polymorphie_prüfer_prägen_fehler_prüfen(SPF_schöpfer_t* schöpfer, Polymorphie_Prüfer* prüfer)
+{
+    (void)schöpfer;
+    (void)prüfer;
+    BIS_betriebssystem_t bs = bis_bs();
+
+#define QS_A "A || (a | G32; b | G32) -> G32 { ergo a + b. }\n"
+#define QS_S "S || schablone { w | G32. }\nimpl S { Z || (*ego; f | G32) { } }\n"
+#define QS_Ü "Ü || (x | G32; y | G32) { }\nÜ || (x | Text) { }\n"
+#define QS_G "V || vertrag { Z || (*ego). }\nG || (?T | typ | V; ?n | G32) { }\n"
+    static const char* const fälle[][2] = {
+        { QS_A "F || #prägen (a = 5).", "Hinter '#prägen' steht eine Routine" },
+        { QS_A "F || #prägen A().", "mindestens ein festes Argument" },
+        { QS_A "F || #prägen A(5).", "der Name seines Parameters" },
+        { QS_A "F || #prägen A(z = 5).", "keinen Parameter »z«" },
+        { QS_A "F || #prägen A(a = 5; a = 6).", "zweimal genannt" },
+        { QS_A "F || #prägen A(a = »x«).", "nicht kompatibel" },
+        { QS_A "F || #prägen A(a = 5000000000).", "passt nicht in den Zieltyp" },
+        { QS_A "F || #prägen B(a = 5).", "Unbekannter Bezeichner" },
+        { QS_A "F, G || #prägen A(a = 5).", "genau einem Namen" },
+        { QS_A "F || #prägen F(a = 5).", "hängt von sich selbst ab" },
+        { "X || #prägen Y(a = 5).\nY || #prägen X(b = 5).", "hängt von sich selbst ab" },
+        { QS_A "g | G32 = 1.\nF || #prägen A(a = g).", "beim Erstellen feststehen" },
+        { QS_A "F || () { l | G32 = 1. f |= #prägen A(a = l). }", "beim Erstellen feststehen" },
+        { QS_A "F || () { G || #prägen A(a = 5). }", "nur auf der obersten Ebene" },
+        { "V || (werte | ..G32) { }\nF || #prägen V(werte = 1).", "variadisch" },
+        { "C || #bibliothek »c«.\nfremd C { sin || (x | D64) -> D64. }\nF || #prägen sin(x = 1,0).", "fremd oder eingebaut" },
+        { QS_S "F || #prägen S(w = 5).", "ist keine Routine" },
+        { QS_S "F || #prägen S/Z(f = 1).", "Methoden lassen sich noch nicht prägen" },
+        { QS_A "S || schablone { w | G32. }\nimpl S { F || #prägen A(a = 5). }", "nicht in einem 'impl'" },
+        { QS_Ü "F || #prägen Ü(x = 1).", "Mehrere Überladungen" },
+        { QS_Ü "F || #prägen Ü(q = 1).", "Keine Überladung" },
+        { QS_G "F || #prägen G(T = 5).", "ein Typ erwartet" },
+        { QS_G "F || #prägen G(T = G32).", "Vertragsschranke" },
+        { QS_G "F || () { f |= #prägen G(n = 1). }", "generische Routine" },
+        { "R || (a | G32; b | G32) -> G32 { f |= #prägen R(a = 1). ergo f(b). }", "Endlose Rekursion" },
+        { QS_A "F || #prägen A(a = 5).\nG || () { F(»x«). }", "nicht kompatibel" },
+    };
+#undef QS_A
+#undef QS_S
+#undef QS_Ü
+#undef QS_G
+    for (size_t i = 0; i < sizeof(fälle) / sizeof(fälle[0]); ++i)
+    {
+        if (!qs_fremd_meldet(bs, fälle[i][0], fälle[i][1]))
+        {
+            fprintf(stderr, "Fall %d: %s\n", (int)i, fälle[i][0]);
+            TEST_ANNAHME(false, "Diagnose fehlt oder ist falsch");
+        }
+    }
     return prüfung_ergebnis_erfolg();
 }
 

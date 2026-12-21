@@ -120,6 +120,12 @@ static void sem_layout_aufschieben(BIS_speicher_t* speicher, SEM_t* semantik, SE
 // In spf/semantik_lambda.c
 static w32 sem_ist_lambda_ohne_rückgabe(const SYN_knoten_t* k);
 static w32 sem_lambda_fängt_ein(SEM_t* semantik, BIS_text_t name);
+// In spf/semantik_prägung.c
+static void sem_prägungen_aufbauen(BIS_speicher_t* speicher, SEM_t* semantik);
+static void sem_prägung_deklaration_aufbauen(BIS_speicher_t* speicher, SEM_t* semantik, SYN_knoten_t* dekl);
+static void sem_eingeprägte_vorbereiten(
+    BIS_speicher_t* speicher, SEM_t* semantik, SEM_zone_t* zone, SYN_knoten_t* routine);
+static void sem_prägung_ausdruck_analysieren(BIS_speicher_t* speicher, SEM_t* semantik, SYN_knoten_t* knoten);
 // In spf/semantik_closure.c
 static SYN_ausdruck_t* sem_ist_lambda(const SYN_knoten_t* k);
 static w32 sem_ist_closure(const SYN_knoten_t* k);
@@ -295,6 +301,21 @@ sem_routine_signatur_vorbereiten(
         return;
     }
 
+    if (routine->ausdruck->routine.prägung_benannt)
+    {
+        sem_prägung_deklaration_aufbauen(speicher, semantik, knoten);
+        if (symbol->datentyp != datentyp)
+        {
+            return; // gemeldet
+        }
+    }
+    // Eine geprägte Routine sieht die Namen ihres Ziels, nicht die ihrer eigenen Datei
+    SEM_zone_t* vorher_global = semantik->global;
+    if (routine->ausdruck->routine.heimat_zone != NULL)
+    {
+        semantik->global = routine->ausdruck->routine.heimat_zone;
+    }
+
     if (symbol->zone == NULL)
     {
         symbol->zone = spf_sem_zone(speicher, symbol->name, semantik->global);
@@ -372,6 +393,8 @@ sem_routine_signatur_vorbereiten(
         p->datentyp = p_dt;
         p->symbol = p_sym;
     }
+
+    sem_eingeprägte_vorbereiten(speicher, semantik, symbol->zone, routine);
 
     if (sem_ist_format_signatur(parameter_liste))
     {
@@ -469,6 +492,7 @@ sem_routine_signatur_vorbereiten(
     datentyp->ist_abgeschlossen = true;
 
     semantik->zone = vorher_zone;
+    semantik->global = vorher_global;
 }
 
 static void
@@ -945,6 +969,7 @@ sem_init(
     semantik->aktuelle_routine_rückgabe = NULL;
     semantik->aktuelle_routine_typ = NULL;
     semantik->lambda_ohne_rückgabe = NULL;
+    semantik->prägung_tiefe = 0;
     semantik->argumente_vorab = 0;
     semantik->aktuelles_ego_typ = NULL;
     semantik->aktuelles_impl = NULL;
@@ -1201,6 +1226,8 @@ sem_starten(SPF_schöpfer_t* schöpfer, SEM_t* semantik, w32 mit_hauptmethode)
     sem_verträge_und_aliase_vorbereiten(schöpfer->pspeicher, semantik);
     // Pass 2a+: Umgebung-Schablone synthetisieren
     sem_umgebung_typ_synthetisieren(schöpfer->pspeicher, semantik);
+    // Pass 2a++: `Name || #prägen …` aus dem Ziel aufbauen
+    sem_prägungen_aufbauen(schöpfer->pspeicher, semantik);
     // Pass 2b: Routine-Signaturen & impl-Signaturen vor Ruempfen aufloesen
     sem_routine_signaturen_analysieren(schöpfer->pspeicher, semantik);
     sem_überladungen_prüfen(schöpfer->pspeicher, semantik);
@@ -2317,7 +2344,10 @@ sem_routine_rumpf_analysieren(
         z = spf_sem_zone(speicher, symbol->name, semantik->zone);
         symbol->zone = z;
     }
-    z->über = semantik->zone;
+    SEM_zone_t* vorher_zone = semantik->zone;
+    z->über = routine->ausdruck->routine.heimat_zone != NULL
+        ? routine->ausdruck->routine.heimat_zone
+        : semantik->zone;
     z->ist_routine = true;
 
     sem_zone_betreten(speicher, semantik, z);
@@ -2372,6 +2402,7 @@ sem_routine_rumpf_analysieren(
         }
     }
     sem_zone_verlassen(semantik);
+    semantik->zone = vorher_zone; // über einer geprägten Routine liegt nicht der Bereich, aus dem wir kommen
 }
 
 static w32
@@ -5844,6 +5875,7 @@ sem_routinenwert_typ(BIS_speicher_t* speicher, const SEM_datentyp_t* dt)
 }
 
 #include "spf/semantik_lambda.c"
+#include "spf/semantik_prägung.c"
 
 // Ein Routinenname, der nicht direkt aufgerufen wird, ist ein Wert.
 static void
@@ -8699,6 +8731,11 @@ sem_ausdruck_analysieren_kern(
 
         case AST_KNOTEN_AUSDRUCK_ROUTINE:
         {
+            if (ausdruck->routine.prägung_ziel != NULL)
+            {
+                sem_prägung_ausdruck_analysieren(speicher, semantik, knoten);
+                break;
+            }
             sem_lambda_analysieren(speicher, semantik, knoten, erwarteter_datentyp);
         } break;
 

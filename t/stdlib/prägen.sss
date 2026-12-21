@@ -1,0 +1,117 @@
+## Prüfprogramm (t/stdlib_prüfungen.c): eingeprägte Argumente (sss-peev)
+
+#lade "std/prüf.sss"
+Mathe || #import "std/mathe.sss".
+M || #import "prägen_modul.sss".
+
+FAKTOR || 3.
+BERECHNET || #! 6 * 7.
+
+Punkt || schablone { x | G32. y | G32. }
+Farbe || variante { Rot. Grün | G32. Blau. }
+Standardfarbe || schablone { f | Farbe = /Grün(8). }     ## Nutzdaten als Feldstandard
+Anzeige || vertrag { Zeige || (*ego) -> G32. }
+impl Anzeige für Punkt { Zeige || (*ego) -> G32 { ergo ego/x. } }
+
+Addiere || (a | G32; b | G32) -> G32 { ergo a + b. }
+Text3 || (t | Text; n | G32; d | D64) -> N64 { wenn d > 1,0 { ergo t/länge + N64(n). } ergo 0. }
+PunktSumme || (p | Punkt; f | G32) -> G32 { q |= &p. ergo (q/x + p/y) * f. }
+FarbWert || (f | Farbe; z | G32) -> G32 { ergo weiche f { /Rot => 1. /Grün(n) => n + z. /Blau => 3. }. }
+Wende || (f | (G32) -> G32; x | G32) -> G32 { ergo f(x). }
+Schatten || (n | G32; m | G32) -> G32 { n |= n + 1. ergo n * m. }
+Standard || (a | G32; b | G32 = 10; c | G32 = 100) -> G32 { ergo a + b + c. }
+Summe || (start | G32; werte | ..G32) -> G32 { s | G32 = start. für w | werte { s += w. } ergo s. }
+Paar || (a | G32; b | G32) -> (G32; G32) { ergo a; b. }
+
+F2 || (x | ?T) -> N64 { ergo 200. }
+Mal || (x | G32; ?n | G32) -> G32 { f | [n]G32 = {}. #wenn n == 4 { ergo x * 1000. } ergo x * G32(f/länge). }
+Größer || (a | ?T; b | T) -> T { wenn a > b { ergo a. } ergo b. }
+Größe || (?T | typ; anzahl | N64) -> N64 { einer | [1]T = {}. ergo anzahl * einer/länge. }
+Misch || (a | G32; ?T | typ; b | T; ?n | N64; c | G32) -> N64 { f | [n]T = {}. ergo N64(a) * 1000 + F2(b) + f/länge * 10 + N64(c). }
+Doppelt || (x | *?T | Anzeige; f | G32) -> G32 { ergo x/Zeige() * f. }
+Fak || (n | G32; basis | G32) -> G32 { wenn n <= 1 { ergo basis. } ergo n * Fak(n - 1; basis). }
+Über || (a | G32; x | G32) -> G32 { ergo a + x. }
+Über || (a | Text; y | N64) -> N64 { ergo a/länge + y. }
+
+Sieben || #prägen Fünf2(b = 2).     ## Ziel steht weiter unten und ist selbst geprägt
+Fünf || #prägen Addiere(a = 5).
+Fünf2 || #prägen Addiere(a = 5).
+Mal3 || #prägen Addiere(b = FAKTOR * 2 - 1).
+Antwort || #prägen Addiere(b = BERECHNET).
+Gruß || #prägen Text3(t = »Hallo«; d = 2,5).
+P12 || #prägen PunktSumme(p = { /x = 1; /y = 2 }).
+Grün5 || #prägen FarbWert(f = /Grün(5)).
+Rot || #prägen FarbWert(f = Farbe/Rot).
+WendeFünf || #prägen Wende(f = Fünf).
+WendeL || #prägen Wende(f = (x | G32) -> G32 { ergo x * x. }).
+Schatten4 || #prägen Schatten(n = 4).
+StandardA || #prägen Standard(b = 20).
+Ab100 || #prägen Summe(start = 100).
+Paar1 || #prägen Paar(b = 9).
+Vierfach || #prägen Mal(n = 4).
+Fünffach || #prägen Mal(n = 5).
+Größer64 || #prägen Größer(T = G64).
+MinZehn || #prägen Größer(a = G64(10)).
+GrößePunkt || #prägen Größe(T = Punkt).
+GrößeFeld || #prägen Größe(T = [4]G32).
+Doppelt2 || #prägen Doppelt(f = 2).
+MischA || #prägen Misch(a = 1; n = 3).
+MischB || #prägen MischA(T = G64).
+MischC || #prägen MischB(c = 7).
+Fak1 || #prägen Fak(basis = 1).
+ÜberText || #prägen Über(a = »abc«; y = 4).
+ÜberZahl || #prägen Über(x = 4).
+Modul5 || #prägen M/Skaliere(faktor = FAKTOR + 2).
+ModulG || #prägen M/Generisch(faktor = 2).
+KONST || #! Fünf(1).
+AusModul || #prägen M/Fertig(x = 2).      ## im Modul schon geprägt
+
+ZweiHoch || #prägen Mathe/GanzePotenz(basis = 2,0).
+Mit || (mit p | Punkt; f | G32) -> G32 { ergo (x + y) * f. }
+Feld || (w | [3]G32; i | N64) -> G32 { ergo w[i]. }
+Rek || (a | G32; b | G32) -> G32 { wenn b == 0 { ergo a. } ergo RekEins(b - 1). }
+RekEins || #prägen Rek(a = 1).
+#wenn ARCHITEKTUR == /X64 { Mit12 || #prägen Mit(p = { /x = 1; /y = 2 }). }
+FeldA || #prägen Feld(w = { 10; 20; 30 }).
+
+Rechner || typ = (G32) -> G32.
+Rufe || (f | Rechner; x | G32) -> G32 { ergo f(x). }
+Erzeuge || (?n | G32; x | G32) -> G32 { f |= #prägen Mal(n = n). ergo f(x). }
+
+Ausführen || () -> G32
+{
+    PrüfeWahr(Sieben() == 7; »Fall 1«).
+    PrüfeWahr(Fünf(3) == 8 ∧ Mal3(1) == 6 ∧ Antwort(0) == 42; »Fall 2«).
+    g |= Gruß(4). PrüfeWahr(g == 9; »Fall 3«).
+    PrüfeWahr(P12(10) == 30; »Fall 4«).
+    PrüfeWahr(Grün5(6) == 11 ∧ Rot(0) == 1; »Fall 5«).
+    PrüfeWahr(WendeFünf(1) == 6 ∧ WendeL(7) == 49; »Fall 6«).
+    PrüfeWahr(Schatten4(10) == 50; »Fall 7«).
+    PrüfeWahr(StandardA(1) == 121 ∧ StandardA(1; 2) == 23; »Fall 8«).
+    s1 |= Ab100(1; 2; 3). s2 |= Ab100(). PrüfeWahr(s1 == 106 ∧ s2 == 100; »Fall 9«).
+    a; b |= Paar1(8). PrüfeWahr(a == 8 ∧ b == 9; »Fall 10«).
+    PrüfeWahr(Vierfach(2) == 2000 ∧ Fünffach(2) == 10; »Fall 11«).
+    h | G64 = 5000000000. PrüfeWahr(Größer64(3; h) == h ∧ MinZehn(3) == 10; »Fall 12«).
+    PrüfeWahr(GrößePunkt(2) == 2 ∧ GrößeFeld(1) == 1; »Fall 13«).
+    p | Punkt = { /x = 21; /y = 0 }. d |= Doppelt2(&p). PrüfeWahr(d == 42; »Fall 14«).
+    PrüfeWahr(MischA(G32; 2; 5) == 1235 ∧ MischB(2; 5) == 1235 ∧ MischC(2) == 1237; »Fall 15«).
+    PrüfeWahr(Fak1(5) == 120; »Fall 16«).
+    PrüfeWahr(ÜberText() == 7 ∧ ÜberZahl(1) == 5; »Fall 17«).
+    PrüfeWahr(Modul5(10) == 50 + M/VERSATZ ∧ ModulG(G64(4)) == 2; »Fall 18«).
+    PrüfeWahr(KONST == 6; »Fall 19«).
+
+    f |= #prägen Addiere(a = 30). PrüfeWahr(f(3) == 33; »Fall 20«).
+    PrüfeWahr(Rufe(#prägen Addiere(b = 4); 1) == 5 ∧ Rufe(Fünf; 1) == 6; »Fall 21«).
+    PrüfeWahr(Rufe(#prägen M/Skaliere(faktor = 3); 2) == 6 + M/VERSATZ; »Fall 22«).
+    PrüfeWahr(Erzeuge(4; 2) == 2000 ∧ Erzeuge(6; 2) == 12; »Fall 23«).
+    runde2 |= #prägen Mathe/Gerundet(stellen = 2).
+    PrüfeWahr(runde2(3,14159) == 3,14 ∧ ZweiHoch(10) == 1024,0; »Fall 24«).
+    h2 |= (#prägen Addiere(a = 2))(4). PrüfeWahr(h2 == 6; »Fall 25«).
+    PrüfeWahr(Rek(5; 3) == 1; »Fall 26«).
+    PrüfeWahr(Mit12(5) == 15 ∧ FeldA(1) == 20; »Fall 27«).
+    puffer | [KONST]G32 = {}. PrüfeWahr(puffer/länge == 6; »Fall 28«).
+    sf | Standardfarbe = {}. PrüfeWahr(FarbWert(sf/f; 1) == 9; »Feldstandard«).
+    PrüfeWahr(M/Fertig(1) == 1004 ∧ AusModul() == 1008; »Prägung im Modul«).
+    #ausgabe 1618
+    ergo 0.
+}

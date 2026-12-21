@@ -220,6 +220,7 @@ comptime_knoten_sammeln(BIS_speicher_t* speicher, SYN_knoten_t* knoten, SPF_comp
                 } break;
                 case AST_KNOTEN_AUSDRUCK_ROUTINE:
                     comptime_feld_sammeln(speicher, e->routine.parameter, liste);
+                    comptime_feld_sammeln(speicher, e->routine.eingeprägt, liste);
                     comptime_knoten_sammeln(speicher, e->routine.einfang, liste);
                     comptime_knoten_sammeln(speicher, e->routine.rumpf, liste);
                     break;

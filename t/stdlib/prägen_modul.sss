@@ -1,0 +1,17 @@
+## Modul für t/stdlib/prägen.sss: Rümpfe sehen die Namen dieser Datei
+
+VERSATZ || 1000.
+zähler | G32 = 0.
+Hilf || (x | G32) -> G32 { ergo x + VERSATZ. }
+Skaliere || (x | G32; faktor | G32) -> G32
+{
+    zähler += 1.
+    summe | G32 = 0.
+    für i | 0..faktor { summe += x. }
+    werte | [3]G32 = { summe; 1; 2 }.
+    für w | werte { ergo Hilf(w). }
+    ergo 0.
+}
+Generisch || (x | ?T; faktor | T) -> T { ergo Innen(faktor; 1). }
+Innen || (x | ?T; ?n | G32) -> T { ergo x. }
+Fertig || #prägen Skaliere(faktor = 4).

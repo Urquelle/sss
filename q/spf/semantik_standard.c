@@ -51,6 +51,24 @@ sem_ist_erstellungszeit_wert(SEM_t* semantik, SYN_knoten_t* knoten)
 
         case AST_KNOTEN_AUSDRUCK_AUFRUF:
         {
+            // Variante mit Nutzdaten: `/Grün(5)`, `Farbe/Grün(5)`
+            if (a->aufruf.basis != NULL && Datentyp_Gültig(knoten->datentyp) &&
+                knoten->datentyp->art == SPF_DATENTYP_ART_VARIANTE &&
+                (a->aufruf.basis->art == AST_KNOTEN_AUSDRUCK_VARIANTE_KURZ ||
+                 (a->aufruf.basis->art == AST_KNOTEN_AUSDRUCK_EIGENSCHAFT &&
+                  a->aufruf.basis->ausdruck->eigenschaft.basis->symbol != NULL &&
+                  a->aufruf.basis->ausdruck->eigenschaft.basis->symbol->art == SYM_DATENTYP &&
+                  a->aufruf.aufgelöste_routine == NULL)))
+            {
+                for (g32 i = 0; i < bis_feld_anzahl(a->aufruf.argumente); ++i)
+                {
+                    if (!sem_ist_erstellungszeit_wert(semantik, bis_feld_zgr_element(a->aufruf.argumente, i)))
+                    {
+                        return false;
+                    }
+                }
+                return true;
+            }
             // Skalare Typumwandlung einer Konstante: `N64(G64/MAX)`, `D32(G32/MAX)`
             SYN_knoten_t* basis = a->aufruf.basis;
             if (basis != NULL && basis->symbol != NULL && basis->symbol->art == SYM_DATENTYP &&

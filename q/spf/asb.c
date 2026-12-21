@@ -1449,6 +1449,12 @@ syn_ausdruck_ausgeben(BIS_speicher_t* speicher, SYN_knoten_t* knoten, g32 tiefe,
             syn_einschub_ausgeben(speicher, tiefe, ausgabe);
             syn_ausgabe(ausgabe, "Routine");
 
+            if (ausdruck->routine.prägung_ziel != NULL)
+            {
+                syn_knoten_ausgeben(speicher, ausdruck->routine.prägung_ziel, tiefe+1, ausgabe);
+                syn_knoten_ausgeben(speicher, ausdruck->routine.prägung_argumente, tiefe+1, ausgabe);
+                break;
+            }
             for (g32 i = 0; i < bis_feld_anzahl(ausdruck->routine.parameter); ++i)
             {
                 SYN_knoten_t* parameter = bis_feld_zgr_element(ausdruck->routine.parameter, i);
@@ -2010,6 +2016,17 @@ syn_knoten_klonen_intern(BIS_speicher_t* speicher, SYN_knoten_t* knoten, w32 id_
                     break;
                 case AST_KNOTEN_AUSDRUCK_ROUTINE:
                 {
+                    if (q->routine.prägung_ziel != NULL && !q->routine.prägung_benannt)
+                    {
+                        // `#prägen` als Ausdruck entsteht in jeder Ausprägung neu: seine Werte können sich unterscheiden
+                        z->routine.rückgabe = syn_spezifizierung_ungültig(speicher, knoten->spanne);
+                        z->routine.rumpf = syn_anweisung_ungültig(speicher, knoten->spanne);
+                        z->routine.prägung_ziel = KLON_K(q->routine.prägung_ziel);
+                        z->routine.prägung_argumente = KLON_K(q->routine.prägung_argumente);
+                        break;
+                    }
+                    z->routine.eingeprägt = KLON_F(q->routine.eingeprägt);
+                    z->routine.heimat_zone = q->routine.heimat_zone;
                     z->routine.parameter = KLON_F(q->routine.parameter);
                     z->routine.rückgabe = KLON_K(q->routine.rückgabe);
                     z->routine.rückgaben = bis_feld_zgr(speicher, sizeof(SYN_rückgabe_eintrag_t));

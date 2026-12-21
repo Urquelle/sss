@@ -1130,6 +1130,23 @@ lsp_prüfer_umbenennen_prüfen(SPF_schöpfer_t* schöpfer, LSP_Prüfer* prüfer)
     ERWARTE("Neues", "umbenennen_ueberladung.sss:4 ", "umbenennen_ueberladung.sss:4 ",
         "umbenennen_ueberladung.sss:5 ", "umbenennen_ueberladung.sss:5 ");
 
+    // `#prägen Ziel(name = wert)` nennt die Parameter und Typparameter des Ziels (sss-peev)
+    const char* geprägt = "file:///virt/umbenennen_praegen.sss";
+    qs_lsp_dokument_öffnen(&sp, &server, geprägt, bis_text(
+        "Addiere || (links | G32; rechts | G32) -> G32 { ergo links + rechts. }\n"
+        "Leer || (?Art | typ; a | Art) -> G32 { ergo 1. }\n"
+        "Fünf || #prägen Addiere(links = 5).\n"
+        "LeerG || #prägen Leer(Art = G32).\n"
+        "B || () -> G32 { ergo Fünf(1) + LeerG(1). }\n"));
+    UMBENENNEN(geprägt, "links | G32", 0, "erste");
+    ERWARTE("erste", "umbenennen_praegen.sss:1 ", "umbenennen_praegen.sss:1 ", "umbenennen_praegen.sss:3 ");
+    UMBENENNEN(geprägt, "Addiere(links", 0, "Plus");
+    ERWARTE("Plus", "umbenennen_praegen.sss:1 ", "umbenennen_praegen.sss:3 ");
+    UMBENENNEN(geprägt, "Fünf(1)", 0, "PlusFünf");
+    ERWARTE("PlusFünf", "umbenennen_praegen.sss:3 ", "umbenennen_praegen.sss:5 ");
+    UMBENENNEN(geprägt, "Art = G32", 0, "T");
+    ERWARTE("T", "umbenennen_praegen.sss:2 ", "umbenennen_praegen.sss:2 ", "umbenennen_praegen.sss:4 ");
+
     // Syntaxfehler
     const char* kaputt = "file:///virt/umbenennen_kaputt.sss";
     qs_lsp_dokument_öffnen(&sp, &server, kaputt, bis_text("A || () -> G32 {\n    zahl | G32 = (1 .\n    ergo zahl.\n}\n"));

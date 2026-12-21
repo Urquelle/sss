@@ -1,0 +1,56 @@
+## Beispielprogramm: Argumente fest einprägen mit `#prägen` (k/baked-arguments.md)
+## Aufruf: e/sss d/beispiel_praegen.sss
+## Nativ:  e/sss --backend x64 -o e/praegen.exe d/beispiel_praegen.sss
+##
+## `Name || #prägen Routine(parameter = wert).` macht aus einer Routine eine neue, in der die genannten
+## Parameter feststehen. Sie verschwinden aus der Signatur, und der Rumpf wird für die Werte eigens erstellt.
+
+#lade "std/prüf.sss"
+Mathe || #import "std/mathe.sss".
+
+Rechenart || variante { Plus. Mal. }
+
+Verknüpfe || (art | Rechenart; a | G32; b | G32) -> G32
+{
+    ergo weiche art { /Plus => a + b. /Mal => a * b. }.
+}
+
+## Je Rechenart eine eigene Routine; die `weiche` darin ist beim Optimieren schon entschieden
+Addiere || #prägen Verknüpfe(art = /Plus).
+Multipliziere || #prägen Verknüpfe(art = /Mal).
+
+## Eine Prägung lässt sich weiter prägen, und die Reihenfolge in der Datei ist egal
+Verdopple || #prägen Multipliziere(b = 2).
+
+## Der Wert steht beim Erstellen fest: ein Literal, eine Konstante, auch mit `#!`, oder eine Routine
+STUNDE || 60 * 60.
+InSekunden || #prägen Multipliziere(b = STUNDE).
+
+## Auch Typen und feste Werte einer generischen Routine
+Größer || (a | ?T; b | T) -> T { wenn a > b { ergo a. } ergo b. }
+Vielfaches || (x | G32; ?n | G32) -> G32 { ergo x * n. }
+
+GrößerG64 || #prägen Größer(T = G64).      ## (a | G64; b | G64) -> G64
+Mindestens10 || #prägen Größer(a = 10).    ## 10 bestimmt T als G32
+Dreifach || #prägen Vielfaches(n = 3).
+
+## Aus einem Modul: der Rumpf sieht weiter die Namen von std/mathe
+ZweiHoch || #prägen Mathe/GanzePotenz(basis = 2,0).
+
+WendeAn || (f | (G32) -> G32; x | G32) -> G32 { ergo f(x). }
+
+Ausführen || () -> G32
+{
+    PrüfeWahr(Addiere(3; 4) == 7 ∧ Multipliziere(3; 4) == 12; »Rechenart«).
+    PrüfeWahr(Verdopple(21) == 42 ∧ InSekunden(2) == 7200; »weiter geprägt«).
+    PrüfeWahr(GrößerG64(5000000000; 1) == 5000000000; »Typ«).
+    PrüfeWahr(Mindestens10(3) == 10 ∧ Mindestens10(30) == 30; »Wert bestimmt den Typ«).
+    PrüfeWahr(Dreifach(5) == 15 ∧ ZweiHoch(10) == 1024,0; »fester Wert und Modul«).
+
+    ## `#prägen` ist auch ein Ausdruck: ein Routinenwert wie ein Lambda
+    PrüfeWahr(WendeAn(#prägen Verknüpfe(art = /Plus; b = 100); 1) == 101; »als Argument«).
+    PrüfeWahr(WendeAn(Verdopple; 8) == 16; »benannt als Wert«).
+
+    #ausgabe Verdopple(21)
+    ergo 0.
+}

@@ -64,6 +64,7 @@ Generic bodies are still type-checked **at the definition** against their bounds
 ## 3. Scope
 
 - `schablone`, `variante`, `vertrag`, `impl` and `typ` aliases keep `[…]` for now. Methods inside `impl[T]` take `T` from the block. Methods with generic parameters of their own did not exist before and are still a diagnostic.
+- Fixing arguments from the outside (`#prägen`, Jai's `#bake_arguments`) is described in [baked-arguments.md](baked-arguments.md).
 - Later, separate work: `??x` (fixed if the argument is constant, otherwise an ordinary parameter) and `#modify` (own code that checks or changes `T`).
 
 ---
