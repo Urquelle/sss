@@ -543,10 +543,11 @@ zw_anweisung(SEM_zw_t* zw, SEM_zw_zustand_t* z, SYN_knoten_t* k)
         case AST_KNOTEN_ANWEISUNG_MEHRFACH_BINDUNG:
         {
             zw_ausdruck(zw, z, a->mehrfach_bindung.ausdruck);
-            for (g32 i = 0; !a->mehrfach_bindung.ist_deklaration && i < bis_feld_anzahl(a->mehrfach_bindung.ziele); ++i)
+            for (g32 i = 0; i < bis_feld_anzahl(a->mehrfach_bindung.ziele); ++i)
             {
                 SYN_bindung_ziel_t* ziel = bis_feld_zgr_element(a->mehrfach_bindung.ziele, i);
-                SEM_zw_variable_t* v = ziel->ist_platzhalter ? NULL : zw_variable_suchen(zw, ziel->symbol);
+                SEM_zw_variable_t* v = ziel->ist_platzhalter || ziel->ist_deklaration
+                    ? NULL : zw_variable_suchen(zw, ziel->symbol);
                 if (v != NULL)
                 {
                     zw_setzen(z, v->basis, v->anzahl);

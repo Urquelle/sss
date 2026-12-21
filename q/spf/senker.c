@@ -5235,7 +5235,7 @@ senker_anweisung_senken(SPF_senker_t* s, SYN_knoten_t* knoten)
                     ziel_slots[i] = SPF_IR_WERT_UNGÜLTIG;
                     continue;
                 }
-                if (anw->mehrfach_bindung.ist_deklaration)
+                if (z->ist_deklaration)
                 {
                     ziel_slots[i] = senker_symbol_slot_finden_oder_anlegen(s, z->symbol, z->name, z->datentyp);
                 }

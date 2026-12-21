@@ -1542,7 +1542,7 @@ hlsl_anweisung(HLSL_t* h, SYN_knoten_t* k)
             {
                 break;
             }
-            HLSL_lokal_t* l = a->mehrfach_bindung.ist_deklaration ? NULL : hlsl_lokal_suchen(h, z->symbol, z->name);
+            HLSL_lokal_t* l = z->ist_deklaration ? NULL : hlsl_lokal_suchen(h, z->symbol, z->name);
             if (l != NULL)
             {
                 hlsl_zeile(h, "%s = %s;", l->hlsl, wert);

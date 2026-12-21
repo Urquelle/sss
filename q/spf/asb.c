@@ -78,13 +78,15 @@ syn_ergo_eintrag(BIS_speicher_t* speicher, SPF_spanne_t spanne, BIS_text_t name,
 }
 
 SYN_bindung_ziel_t*
-syn_bindung_ziel(BIS_speicher_t* speicher, SPF_spanne_t spanne, BIS_text_t name, w32 ist_platzhalter, SYN_knoten_t* spezifizierung)
+syn_bindung_ziel(BIS_speicher_t* speicher, SPF_spanne_t spanne, BIS_text_t name, w32 ist_platzhalter, SYN_bindung_art_e art, SYN_knoten_t* spezifizierung)
 {
     SYN_bindung_ziel_t* erg = speicher->Anfordern(speicher, sizeof(SYN_bindung_ziel_t));
     memset(erg, 0, sizeof(SYN_bindung_ziel_t));
     erg->spanne = spanne;
     erg->name = name;
     erg->ist_platzhalter = ist_platzhalter;
+    erg->art = art;
+    erg->ist_deklaration = !ist_platzhalter && art != SYN_BINDUNG_ZUWEISEN;
     erg->spezifizierung = spezifizierung;
     return erg;
 }
@@ -977,13 +979,11 @@ syn_anweisung_mehrfach_bindung(
     BIS_speicher_t* speicher,
     SPF_spanne_t spanne,
     BIS_Feld(SYN_bindung_ziel_t*) ziele,
-    SYN_knoten_t* ausdruck,
-    w32 ist_deklaration)
+    SYN_knoten_t* ausdruck)
 {
     SYN_knoten_t* erg = syn_anweisung(speicher, AST_KNOTEN_ANWEISUNG_MEHRFACH_BINDUNG, spanne);
     erg->anweisung->mehrfach_bindung.ziele = ziele;
     erg->anweisung->mehrfach_bindung.ausdruck = ausdruck;
-    erg->anweisung->mehrfach_bindung.ist_deklaration = ist_deklaration;
     return erg;
 }
 
@@ -2343,14 +2343,13 @@ syn_knoten_klonen_intern(BIS_speicher_t* speicher, SYN_knoten_t* knoten, w32 id_
                     break;
                 case AST_KNOTEN_ANWEISUNG_MEHRFACH_BINDUNG:
                 {
-                    z->mehrfach_bindung.ist_deklaration = q->mehrfach_bindung.ist_deklaration;
                     z->mehrfach_bindung.ausdruck = KLON_K(q->mehrfach_bindung.ausdruck);
                     z->mehrfach_bindung.ziele = bis_feld_zgr(speicher, sizeof(SYN_bindung_ziel_t));
                     for (g32 i = 0; i < bis_feld_anzahl(q->mehrfach_bindung.ziele); ++i)
                     {
                         SYN_bindung_ziel_t* bz = bis_feld_zgr_element(q->mehrfach_bindung.ziele, i);
                         SYN_bindung_ziel_t* bzk = syn_bindung_ziel(
-                            speicher, bz->spanne, bz->name, bz->ist_platzhalter, KLON_K(bz->spezifizierung));
+                            speicher, bz->spanne, bz->name, bz->ist_platzhalter, bz->art, KLON_K(bz->spezifizierung));
                         bis_feld_zgr_hinzufügen(speicher, &z->mehrfach_bindung.ziele, bzk);
                     }
                 } break;

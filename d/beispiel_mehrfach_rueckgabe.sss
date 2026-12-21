@@ -91,6 +91,25 @@ Ausführen || (parameter | []Text) -> G32
     #ausgabe q
     #ausgabe r
 
+    ## Je Ziel: `q =` weist zu, `neu |` und `neu | Typ` deklarieren
+    q =; neu |= Teile(50; 8).
+    #ausgabe q
+    #ausgabe neu
+    neu2 |; q = Teile(50; 8).
+    #ausgabe q
+    #ausgabe neu2
+    q; neu3 | G64 = Teile(77; 10).
+    #ausgabe q
+    #ausgabe neu3
+
+    ## `||=`: bekannte lokale Variablen zuweisen, den Rest neu anlegen; auch aus einem inneren Block
+    wenn wahr
+    {
+        q; rest ||= Teile(99; 10).
+        #ausgabe rest
+    }
+    #ausgabe q
+
     ## Schablone + Skalar als Mehrfach-Rueckgabe
     p; s |= PunktUndSumme(7; 8).
     #ausgabe p/x

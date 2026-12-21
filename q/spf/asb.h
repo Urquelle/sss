@@ -353,11 +353,23 @@ struct SYN_ergo_eintrag_t
     SYN_knoten_t* ausdruck;
 };
 
+// Wie ein Ziel einer Mehrfachbindung an seinen Wert kommt: durch die eigene Markierung (`x =`, `y |`, `y | T`),
+// sonst durch den Operator am Ende (`=`, `|=`, `||=`)
+typedef enum SYN_bindung_art_e
+{
+    SYN_BINDUNG_OFFEN, // nur beim Einlesen, bis der Operator am Ende bekannt ist
+    SYN_BINDUNG_ZUWEISEN,
+    SYN_BINDUNG_NEU,
+    SYN_BINDUNG_AUTOMATISCH, // `||=`: sichtbare lokale Variable zuweisen, sonst neu
+} SYN_bindung_art_e;
+
 struct SYN_bindung_ziel_t
 {
     SPF_spanne_t spanne;
     BIS_text_t name;
     w32 ist_platzhalter;
+    SYN_bindung_art_e art;
+    w32 ist_deklaration; // bei `||=` entscheidet erst die Semantik
     SYN_knoten_t* spezifizierung;
     SEM_symbol_t* symbol;
     struct SEM_datentyp_t* datentyp;
@@ -1024,7 +1036,6 @@ struct SYN_anweisung_t
         {
             BIS_Feld(SYN_bindung_ziel_t*) ziele;
             SYN_knoten_t* ausdruck;
-            w32 ist_deklaration;
         } mehrfach_bindung;
 
         struct
@@ -1124,7 +1135,7 @@ SYN_muster_feld_t* syn_muster_feld(BIS_speicher_t* speicher, SPF_spanne_t spanne
 SYN_variante_eintrag_t* syn_variante_eintrag(BIS_speicher_t* speicher, SPF_spanne_t spanne, BIS_text_t name, SYN_variante_eintrag_art_e art);
 SYN_rückgabe_eintrag_t* syn_rückgabe_eintrag(BIS_speicher_t* speicher, SPF_spanne_t spanne, BIS_text_t name, SYN_knoten_t* spezifizierung);
 SYN_ergo_eintrag_t* syn_ergo_eintrag(BIS_speicher_t* speicher, SPF_spanne_t spanne, BIS_text_t name, w32 ist_benamt, SYN_knoten_t* ausdruck);
-SYN_bindung_ziel_t* syn_bindung_ziel(BIS_speicher_t* speicher, SPF_spanne_t spanne, BIS_text_t name, w32 ist_platzhalter, SYN_knoten_t* spezifizierung);
+SYN_bindung_ziel_t* syn_bindung_ziel(BIS_speicher_t* speicher, SPF_spanne_t spanne, BIS_text_t name, w32 ist_platzhalter, SYN_bindung_art_e art, SYN_knoten_t* spezifizierung);
 SYN_generik_param_t* syn_generik_param(BIS_speicher_t* speicher, SPF_spanne_t spanne, BIS_text_t name, w32 ist_konst, SYN_knoten_t* konst_typ, BIS_Feld(SYN_knoten_t*) schranken, SYN_knoten_t* standard_typ);
 SYN_wobei_schranke_t* syn_wobei_schranke(BIS_speicher_t* speicher, SPF_spanne_t spanne, SYN_knoten_t* ziel_spez, BIS_Feld(SYN_knoten_t*) schranken);
 SYN_vertrag_typ_t* syn_vertrag_typ(BIS_speicher_t* speicher, SPF_spanne_t spanne, BIS_text_t name, BIS_Feld(SYN_knoten_t*) schranken);
@@ -1225,7 +1236,7 @@ SYN_knoten_t* syn_anweisung_markierung(BIS_speicher_t* speicher, SPF_spanne_t sp
 
 SYN_knoten_t* syn_anweisung_ausgabe(BIS_speicher_t* speicher, SPF_spanne_t spanne, SYN_knoten_t* ausdruck);
 SYN_knoten_t* syn_anweisung_wert(BIS_speicher_t* speicher, SPF_spanne_t spanne, SYN_knoten_t* ausdruck);
-SYN_knoten_t* syn_anweisung_mehrfach_bindung(BIS_speicher_t* speicher, SPF_spanne_t spanne, BIS_Feld(SYN_bindung_ziel_t*) ziele, SYN_knoten_t* ausdruck, w32 ist_deklaration);
+SYN_knoten_t* syn_anweisung_mehrfach_bindung(BIS_speicher_t* speicher, SPF_spanne_t spanne, BIS_Feld(SYN_bindung_ziel_t*) ziele, SYN_knoten_t* ausdruck);
 SYN_knoten_t* syn_anweisung_annahme(BIS_speicher_t* speicher, SPF_spanne_t spanne, SYN_knoten_t* bedingung);
 SYN_knoten_t* syn_anweisung_unerreichbar(BIS_speicher_t* speicher, SPF_spanne_t spanne);
 SYN_knoten_t* syn_anweisung_mit(BIS_speicher_t* speicher, SPF_spanne_t spanne, SYN_knoten_t* ziel, BIS_Feld(SYN_knoten_t*) auswahl);

@@ -65,6 +65,22 @@ q | G64; r | G64 = Teile(17; 5).
 daten; * |= LeseDatei(»config.txt«).
 ```
 
+**Assign and declare in one binding (`sss-6mhq`).** The operator at the end holds for every target that has no mark of its own. A mark belongs to one target:
+
+```sss
+x =; y |= F().          ## assign x, declare y (type inferred)
+y |; x = F().           ## declare y, assign x
+x; y | N32 = F().       ## assign x, declare y with a type
+x; y ||= F().           ## assign what exists, declare the rest
+```
+
+- A type marks only its own target as new. Before `sss-6mhq` one typed target made all targets declarations.
+- `||=` assigns every visible local variable of the routine, also one of an outer block, and declares the other names. Go's `:=` looks only at the same block and silently shadows an outer variable; `||=` never does.
+- `||=` is error E0058 if no target is new, if a name is a parameter, `für` element, pattern name or constant of the routine, or if it is a variable outside the routine. A mark (`x =` or `x |`) states the intent.
+- `x; y |= F().` still declares both, so in an inner block it shadows an outer `x`.
+- Assignments are resolved before declarations: in `{ x =; x |= F(). }` the first `x` is the outer one.
+- Targets are names or `*`. Fields and elements (`p/x`, `f[0]`) are not supported.
+
 ### 2.4 Error Propagation Shorthand (`oder_ergo`)
 
 For Odin-style `(wert; fehler)` error handling, an optional propagation postfix `oder_ergo` may short-circuit when the trailing `Option[E]` slot is `/Etwas(f)`. The remaining slots of the routine it leaves take their default, otherwise null. If null is no valid value for such a slot (`*T`, `[*]T`, `*dyn`, routine values), it needs a default or `oder_ergo` is an error:
@@ -99,6 +115,6 @@ daten |= LeseDatei(pfad) oder_ergo.
 
 ## 5. Compiler Impact Summary
 
-- **Parser & AST (`q/spf/syntax.c`, `q/spf/asb.h`):** Parenthesized multi-return list `-> (T1; T2)` with optional `name | Typ`; multi-operand & named `ergo`; multi-target binding `a; b |= ...` with `*` discard; optional `oder_ergo`.
-- **Semantics (`q/spf/semantik.c`, `q/spf/datentyp.h`):** Multi-return routine type signature with the default of each slot (`routine.rückgabe_standards`); named slots are no variables; `ergo` checks that omitted slots have a default; call-site arity & type checks.
+- **Parser & AST (`q/spf/syntax.c`, `q/spf/asb.h`):** Parenthesized multi-return list `-> (T1; T2)` with optional `name | Typ`; multi-operand & named `ergo`; multi-target binding `a; b |= ...` with `*` discard and a kind per target (`SYN_bindung_art_e`); optional `oder_ergo`.
+- **Semantics (`q/spf/semantik.c`, `q/spf/datentyp.h`):** Multi-return routine type signature with the default of each slot (`routine.rückgabe_standards`); named slots are no variables; `ergo` checks that omitted slots have a default; call-site arity & type checks; `||=` is resolved per target in `q/spf/semantik_bindung.c`.
 - **IR & VM (`q/spf/ir.h`, `q/spf/senker.c`, `q/spf/vm.c`):** Multi-value `IR_OP_ERGO` & call result extraction; register-slot return passing in the VM.

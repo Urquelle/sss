@@ -44,6 +44,33 @@ SicherTeilen || (a | G32; b | G32) -> (resultat | G32 = 0; fehler | FehlerOpt = 
 - `oder_ergo` fills the remaining results of the routine it leaves with their defaults, otherwise
   with null. If null is no valid value (for example `*T`), give the result a default.
 
+### Assign and declare in one binding
+
+The operator at the end holds for every target without a mark of its own: `|=` declares, `=` assigns.
+A target can carry its own mark, and `||=` decides by name.
+
+```sss
+Teile || (a | G64; b | G64) -> (G64; G64)
+{
+    ergo a : b; a % b.
+}
+
+Ausführen || () -> G32
+{
+    q; r |= Teile(17; 5).           ## declares both
+    q =; s |= Teile(29; 6).         ## assigns q, declares s
+    t |; q = Teile(29; 6).          ## declares t, assigns q
+    q; u | G64 = Teile(29; 6).      ## assigns q, declares u with a type
+    q; v ||= Teile(29; 6).          ## assigns q because it exists, declares v
+    ergo 0.
+}
+```
+
+- `||=` also finds variables of outer blocks of the same routine, so it never shadows one silently.
+  (`:=` in Go does.) `|=` in an inner block still declares a new variable.
+- `||=` is error E0058 if every target already exists, or if a name belongs to a parameter, a `für`
+  element or a variable outside the routine. Write `x =` or `x |` to say what you mean.
+
 ## Default arguments
 
 A parameter may have a default after its type. A call that leaves the argument out evaluates the

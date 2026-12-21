@@ -1439,6 +1439,34 @@ semantik_prüfer_mehrfach_rückgabe_und_oder_ergo_prüfen(SPF_schöpfer_t* schö
     TEST_ANNAHME_GL_G32(1, spf_diagnostik_hat_meldung(*sem4->diagnostik, SPF_FEHLER_KENNUNG_UNGÜLTIGER_AUSDRUCK),
         "Falsche Zielanzahl bzw. Mutation unveraenderlicher Bindung muss Fehler melden");
 
+    // 5. Je Ziel zuweisen oder deklarieren (sss-6mhq): `x =`, `y |`, `y | T` und `||=`
+    static const struct { const char* rumpf; g32 kennung; } ziele[] = {
+        { "x; y | N32 = X(). ergo G32(x + y).", 0 },
+        { "y | N32 = 0. x; y ||= X(). ergo 0.", SPF_FEHLER_KENNUNG_MEHRFACHBINDUNG },
+        { "x; * ||= X(). ergo 0.", SPF_FEHLER_KENNUNG_MEHRFACHBINDUNG },
+        { "p; y ||= X(). ergo 0.", SPF_FEHLER_KENNUNG_MEHRFACHBINDUNG },
+        { "Glob; y ||= X(). ergo 0.", SPF_FEHLER_KENNUNG_MEHRFACHBINDUNG },
+        { "Glob =; y |= X(). ergo 0.", 0 },
+        { "a; a ||= X(). ergo 0.", SPF_FEHLER_KENNUNG_BEZEICHNER_BEREITS_VORHANDEN },
+        { "x; y |= X(). ergo 0.", SPF_FEHLER_KENNUNG_BEZEICHNER_BEREITS_VORHANDEN },
+        { "z =; y |= X(). ergo 0.", SPF_FEHLER_KENNUNG_UNBEKANNTER_BEZEICHNER },
+    };
+    for (g32 i = 0; i < (g32)(sizeof(ziele) / sizeof(ziele[0])); ++i)
+    {
+        char* quelle = schöpfer->pspeicher->Anfordern(schöpfer->pspeicher, 512);
+        snprintf(quelle, 512,
+            "Glob | N32 = 1.\n"
+            "X || () -> (N32; N32) { ergo 7; 8. }\n"
+            "Ausführen || (p | N32) -> G32 { x | N32 = 1. %s }\n", ziele[i].rumpf);
+        SEM_t* sem = semantik_prüfer_semantik_ausführen(
+            schöpfer, semantik_prüfer_asb_erstellen(schöpfer, bis_text(quelle)), true);
+        TEST_ANNAHME_GL_G32(ziele[i].kennung == 0 ? 0 : 1, bis_feld_anzahl(sem->diagnostik->meldungen), ziele[i].rumpf);
+        if (ziele[i].kennung != 0)
+        {
+            TEST_ANNAHME_GL_G32(1, spf_diagnostik_hat_meldung(*sem->diagnostik, ziele[i].kennung), ziele[i].rumpf);
+        }
+    }
+
     // 5. oder_ergo mit inkompatiblem Fehlertyp in umgebender Routine
     SYN_asb_t* asb5 = semantik_prüfer_asb_erstellen(schöpfer, bis_text(
         "FehlerA || variante { Nichts. A. }\n"

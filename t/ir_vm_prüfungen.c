@@ -1293,6 +1293,33 @@ ir_vm_prüfer_mehrfach_rückgabe_register_und_bindung_prüfen(SPF_schöpfer_t* s
     TEST_ANNAHME_GL_G32(1, e.vm_ergebnis.erfolgreich, "Mehrfach-Rueckgabe Ausfuehrung fehlgeschlagen");
     TEST_ANNAHME_GL_G32(120, (g32)e.vm_ergebnis.rückgabe_ganz, "Mehrfach-Rueckgabe Summe muss 120 sein");
 
+    // Je Ziel zuweisen oder deklarieren (sss-6mhq); jede Stelle der Summe gehört zu einer Form
+    QS_e2e_ergebnis_t z = qs_e2e_ausführen(schöpfer, "mehrfach_ziele.sss",
+        "F || (a | G64) -> (G64; G64) { ergo a; a + 1. }\n"
+        "Doppelt || (w | ?T) -> T { x | T = w. { x; y ||= Paar(w). } ergo x. }\n"
+        "Paar || (w | ?T) -> (T; T) { ergo w; w. }\n"
+        "Ausführen || () -> G64 {\n"
+        "    x | G64 = 0.\n"
+        "    summe | G64 = 0.\n"
+        "    x =; a |= F(1).\n"                       // x=1, a=2
+        "    summe += x + a.\n"                       // 3
+        "    x; b | G64 = F(10).\n"                   // x=10, b=11
+        "    summe += x + b.\n"                       // 24
+        "    c |; x = F(20).\n"                       // c=20, x=21
+        "    summe += x + c.\n"                       // 65
+        "    wenn wahr { x; d ||= F(100). summe += d. }\n" // äußeres x=100, d=101 -> 166
+        "    summe += x.\n"                           // 266
+        "    { x; e |= F(5000). }\n"                  // `|=` verdeckt weiterhin
+        "    summe += x.\n"                           // 366
+        "    { x =; x |= F(200). summe += x. }\n"     // außen 200, innen 201 -> 567
+        "    summe += x.\n"                           // 767
+        "    ergo summe + Doppelt(G64(33)).\n"        // 800
+        "}\n",
+        0);
+    TEST_ANNAHME_GL_G32(1, z.kompilierung_ok, "Markierte Ziele: Kompilierung fehlgeschlagen");
+    TEST_ANNAHME_GL_G32(1, z.vm_ergebnis.erfolgreich, "Markierte Ziele: Ausfuehrung fehlgeschlagen");
+    TEST_ANNAHME_GL_G32(800, (g32)z.vm_ergebnis.rückgabe_ganz, "Markierte Ziele: Summe muss 800 sein");
+
     return prüfung_ergebnis_erfolg();
 }
 

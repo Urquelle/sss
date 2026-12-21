@@ -1179,7 +1179,7 @@ lsp_lokale_symbole_in_block_suchen(
                 {
                     SYN_bindung_ziel_t* z = (SYN_bindung_ziel_t*)bis_feld_zgr_element(
                         knoten->anweisung->mehrfach_bindung.ziele, i);
-                    if (z != NULL && !z->ist_platzhalter && bis_text_ist_gleich(z->name, such_name))
+                    if (z != NULL && z->ist_deklaration && bis_text_ist_gleich(z->name, such_name))
                     {
                         fund->gefunden = true;
                         fund->name = z->name;

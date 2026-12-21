@@ -7,6 +7,10 @@ Das Format orientiert sich an [Keep a Changelog](https://keepachangelog.com/de/1
 ## [Unveröffentlicht]
 
 ### Hinzugefügt
+- **Mehrfachbindung: je Ziel zuweisen oder deklarieren, dazu `||=` (`sss-6mhq`, `q/spf/semantik_bindung.c`, `k/multiple-return-values.md` 2.3):** Der Operator am Ende gilt für alle Ziele ohne eigene Markierung.
+  - `x =; y |= F().` und `y |; x = F().` weisen `x` zu und deklarieren `y`.
+  - `x; y ||= F().` weist sichtbaren lokalen Variablen zu, auch aus umgebenden Blöcken, und deklariert den Rest. Anders als `:=` in Go verdeckt es nie still.
+  - Neue Meldung E0058: kein Ziel ist neu, der Name gehört einem Parameter, einem `für`-Element oder einer Modulvariablen, oder `||=` steht hinter einem einzelnen Ziel.
 - **Closures: Lambdas, die lokale Variablen einfangen (`sss-mxrs`, `q/spf/semantik_closure.c`, `k/closures.md`):** `(x | G32) -> G32 mit (n; &summe; ego; breite = Breite()) { … }` erfüllt einen Vertrag mit genau einer offenen Methode, wo `*dyn V`, `Option[*dyn V]`, `..*dyn V`, `*?F | V` oder `?F | V` erwartet wird. `Algorithmen/SortierenNach` und eigene Verträge nehmen sie ohne Änderung an. In der VM, nativ, in `#!` und als WebAssembly.
   - `n` ist eine unveränderliche Kopie, `&n` ein Zeiger. Nicht Aufgezähltes bleibt gesperrt (E0047), Aufgezähltes ohne Verwendung ist ein Fehler.
   - Keine Allokation: Die Closure ist der Wert einer namenlosen Schablone und liegt im Rahmen der umgebenden Routine; als Wert (`?F | V`) lässt sie sich kopieren. Der Routinenwert bleibt ein Wort groß.
@@ -23,6 +27,7 @@ Das Format orientiert sich an [Keep a Changelog](https://keepachangelog.com/de/1
 - **Wieland: `MalerAus(ui; closure)` (`d/std/wieland/kern.sss`):** legt eine Closure als `Maler` in der Einzelbild-Arena ab. Beispiel in der Galerie (Register »Regler«).
 
 ### Geändert
+- **Ein Typ in einer Mehrfachbindung gilt nur für sein Ziel (`sss-6mhq`):** `x; y | N32 = F().` weist `x` jetzt zu; bisher deklarierte es beide. Zwei neue Variablen: `x |; y | N32 = F().`
 - **Die Testsuite läuft parallel (`sss-s11`, `t/verteiler.c`):** `qs` startet sich je Abschnitt und je Stdlib-Prüfung selbst als Prozess und begrenzt die Zahl nach Kernen und freiem Speicher; Prüfungen mit Fenster, Zwischenablage oder Grafikgerät laufen nie zugleich. Ein Absturz trifft nur seinen Auftrag und zählt als nicht bestanden. Neu sind `--nur <Text>`, `--gleichzeitig <N>`, `--nacheinander` und `--zeiten`.
 
 ### Behoben

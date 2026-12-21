@@ -285,6 +285,8 @@ Rechne || (a | G32; b | G32) -> (ergebnis | G32; fehler | FehlerOpt)
     final #ausgabe »Rechne beendet«
     q; r |= Teile(17; 5).
     q2 | G64; * = Teile(20; 6).
+    q =; r2 |= Teile(29; 6).          ## q zuweisen, r2 neu
+    q; r3 ||= Teile(29; 6).           ## Bekanntes zuweisen, den Rest neu anlegen
     x |= SicherTeilen(a; b) oder_ergo.
     ergo ergebnis = x + G32(q) + G32(r).
 }

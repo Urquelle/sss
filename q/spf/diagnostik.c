@@ -579,6 +579,13 @@ spf_diagnostik_melden_fehler_routinenwert(BIS_speicher_t* speicher, SPF_diagnost
 }
 
 void
+spf_diagnostik_melden_fehler_mehrfachbindung(BIS_speicher_t* speicher, SPF_diagnostik_t* diagnostik, SPF_spanne_t spanne, BIS_text_t nachricht)
+{
+    SPF_fehler_t* fehler = spf_fehler(speicher, nachricht, SPF_FEHLER_KENNUNG_MEHRFACHBINDUNG);
+    spf_diagnostik_melden_fehler(speicher, diagnostik, spanne, fehler);
+}
+
+void
 spf_diagnostik_melden_fehler_comptime_ergebnis(BIS_speicher_t* speicher, SPF_diagnostik_t* diagnostik, SPF_spanne_t spanne, BIS_text_t nachricht)
 {
     SPF_fehler_t* fehler = spf_fehler(speicher, nachricht, SPF_FEHLER_KENNUNG_COMPTIME_ERGEBNIS_FEHLER);

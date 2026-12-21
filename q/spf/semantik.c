@@ -5876,6 +5876,7 @@ sem_routinenwert_typ(BIS_speicher_t* speicher, const SEM_datentyp_t* dt)
 
 #include "spf/semantik_lambda.c"
 #include "spf/semantik_prägung.c"
+#include "spf/semantik_bindung.c"
 
 // Ein Routinenname, der nicht direkt aufgerufen wird, ist ein Wert.
 static void
@@ -9298,17 +9299,25 @@ sem_anweisung_analysieren_kern(
                 break;
             }
 
-            for (g32 i = 0; i < ziele_anz; ++i)
+            sem_bindung_automatisch_auflösen(speicher, semantik, knoten);
+
+            // Erst alle Zuweisungen: `x =; x |= F().` meint links die Variable, die es vorher schon gab
+            for (g32 n = 0; n < 2 * ziele_anz; ++n)
             {
+                g32 i = n % ziele_anz;
                 SYN_bindung_ziel_t* ziel = bis_feld_zgr_element(anweisung->mehrfach_bindung.ziele, i);
                 SEM_datentyp_t* q_dt = *(SEM_datentyp_t**)bis_feld_zgr_element(callee_dt->routine.rückgaben, i);
+                if (ziel->ist_deklaration != (n >= ziele_anz))
+                {
+                    continue;
+                }
                 if (ziel->ist_platzhalter)
                 {
                     ziel->datentyp = q_dt;
                     continue;
                 }
 
-                if (anweisung->mehrfach_bindung.ist_deklaration)
+                if (ziel->ist_deklaration)
                 {
                     SEM_datentyp_t* ziel_dt = q_dt;
                     if (Spezifizierung_Gültig(ziel->spezifizierung))

@@ -198,7 +198,7 @@ sem_bedarf_sammeln(SEM_bedarf_t* b, const SPF_syntax_t* datei, g32 anfang, g32 e
         }
         // Keine Namen der Dateiebene: was hinter '/' steht, `?T` und alles, was `name | Typ` erst einführt
         w32 eingeführt = sem_glied_ist(datei, i + 1, SPF_GLIED_BALKEN)
-            && !sem_glied_ist(datei, i + 2, SPF_GLIED_BALKEN);
+            && (!sem_glied_ist(datei, i + 2, SPF_GLIED_BALKEN) || sem_glied_ist(datei, i + 3, SPF_GLIED_ZUWEISUNG));
         if (!eingeführt && !sem_glied_ist(datei, i - 1, SPF_GLIED_PISA)
             && !sem_glied_ist(datei, i - 1, SPF_GLIED_FRAGEZEICHEN))
         {

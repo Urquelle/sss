@@ -520,13 +520,13 @@ bed_lokale_in_liste(const SPF_syntax_t* datei, BIS_Feld(SYN_knoten_t*) liste, g3
         {
             bed_lokale_namen(datei, dekl, ab, ende);
         }
-        else if (k->art == AST_KNOTEN_ANWEISUNG_MEHRFACH_BINDUNG && k->anweisung->mehrfach_bindung.ist_deklaration)
+        else if (k->art == AST_KNOTEN_ANWEISUNG_MEHRFACH_BINDUNG)
         {
             BIS_feld_t ziele = k->anweisung->mehrfach_bindung.ziele;
             for (g32 z = 0; z < bis_feld_anzahl(ziele); ++z)
             {
                 const SYN_bindung_ziel_t* ziel = bis_feld_zgr_element(ziele, z);
-                if (!ziel->ist_platzhalter)
+                if (!ziel->ist_platzhalter && ziel->art != SYN_BINDUNG_ZUWEISEN)
                 {
                     bed_lokal_vermerken(
                         datei, ziel->name, bed_glied_ab(datei, ziel->spanne.von.versatz), ab, ende);
@@ -1005,7 +1005,8 @@ bed_ist_lokale_variable(const SPF_syntax_t* datei, g32 anfang, g32 ende, BIS_tex
             k += 2;
         }
         if (bed_glied(datei, k)->art == SPF_GLIED_BALKEN
-            && !(k + 1 < anzahl && bed_glied(datei, k + 1)->art == SPF_GLIED_BALKEN))
+            && (!(k + 1 < anzahl && bed_glied(datei, k + 1)->art == SPF_GLIED_BALKEN)
+                || (k + 2 < anzahl && bed_glied(datei, k + 2)->art == SPF_GLIED_ZUWEISUNG))) // `r ||= F().`
         {
             return true;
         }

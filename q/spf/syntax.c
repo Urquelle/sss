@@ -158,11 +158,16 @@ spf_syn_ist_mehrfach_bindung(SPF_syntax_t* syntax)
             }
             else if (g->art == SPF_GLIED_ZUWEISUNG)
             {
-                return hat_strichpunkt;
+                // `x =; y |= F().`: das '=' gehört nur zu diesem Ziel
+                if (!spf_syn_ist(syntax, SPF_GLIED_STRICHPUNKT, k + 1))
+                {
+                    return hat_strichpunkt;
+                }
             }
             else if (g->art == SPF_GLIED_PUNKT || g->art == SPF_GLIED_GKLAMMER_AUF ||
                      g->art == SPF_GLIED_GKLAMMER_ZU || g->art == SPF_GLIED_FOLGERUNG ||
-                     (g->art == SPF_GLIED_BALKEN && spf_syn_ist(syntax, SPF_GLIED_BALKEN, k + 1)))
+                     (g->art == SPF_GLIED_BALKEN && spf_syn_ist(syntax, SPF_GLIED_BALKEN, k + 1) &&
+                      !spf_syn_ist(syntax, SPF_GLIED_ZUWEISUNG, k + 2)))
             {
                 return false;
             }
@@ -201,12 +206,12 @@ spf_syn_name_prüfen(BIS_speicher_t* speicher, SPF_syntax_t* syntax, const SPF_g
     spf_diagnostik_melden_fehler(speicher, &syntax->diagnostik, name->spanne, fehler);
 }
 
+// `q; r |= F().` Der Operator am Ende gilt für alle Ziele ohne eigene Markierung
 static SYN_knoten_t*
 spf_syn_mehrfach_bindung_einlesen(BIS_speicher_t* speicher, SPF_syntax_t* syntax)
 {
     SPF_glied_t* anfang = spf_syn_glied(syntax, 0);
     BIS_Feld(SYN_bindung_ziel_t*) ziele = bis_feld_zgr(speicher, sizeof(SYN_bindung_ziel_t));
-    w32 hat_typ = false;
 
     for (;;)
     {
@@ -215,7 +220,8 @@ spf_syn_mehrfach_bindung_einlesen(BIS_speicher_t* speicher, SPF_syntax_t* syntax
         {
             SPF_glied_t* st = spf_syn_weiter(syntax, 1);
             SYN_bindung_ziel_t* z = syn_bindung_ziel(
-                speicher, st->spanne, bis_text(""), true, syn_spezifizierung_ungültig(speicher, st->spanne));
+                speicher, st->spanne, bis_text(""), true, SYN_BINDUNG_ZUWEISEN,
+                syn_spezifizierung_ungültig(speicher, st->spanne));
             bis_feld_zgr_hinzufügen(speicher, &ziele, z);
         }
         else if (g->art == SPF_GLIED_BEZEICHNER)
@@ -224,15 +230,27 @@ spf_syn_mehrfach_bindung_einlesen(BIS_speicher_t* speicher, SPF_syntax_t* syntax
             spf_syn_name_prüfen(speicher, syntax, bez);
             SPF_spanne_t ende = bez->spanne;
             SYN_knoten_t* spez = syn_spezifizierung_ungültig(speicher, bez->spanne);
-            if (spf_syn_ist(syntax, SPF_GLIED_BALKEN, 0) && !spf_syn_ist(syntax, SPF_GLIED_ZUWEISUNG, 1))
+            SYN_bindung_art_e art = SYN_BINDUNG_OFFEN;
+            if (spf_syn_ist(syntax, SPF_GLIED_ZUWEISUNG, 0) && spf_syn_ist(syntax, SPF_GLIED_STRICHPUNKT, 1))
             {
-                spf_syn_weiter(syntax, 1); // '|'
+                spf_syn_weiter(syntax, 1); // `x =;`
+                art = SYN_BINDUNG_ZUWEISEN;
+            }
+            else if (spf_syn_ist(syntax, SPF_GLIED_BALKEN, 0) && spf_syn_ist(syntax, SPF_GLIED_STRICHPUNKT, 1))
+            {
+                spf_syn_weiter(syntax, 1); // `y |;`
+                art = SYN_BINDUNG_NEU;
+            }
+            else if (spf_syn_ist(syntax, SPF_GLIED_BALKEN, 0) && !spf_syn_ist(syntax, SPF_GLIED_ZUWEISUNG, 1) &&
+                     !spf_syn_ist(syntax, SPF_GLIED_BALKEN, 1))
+            {
+                spf_syn_weiter(syntax, 1); // `y | T`
                 spez = spf_syn_spezifizierung_einlesen(speicher, syntax);
                 ende = spez->spanne;
-                hat_typ = true;
+                art = SYN_BINDUNG_NEU;
             }
             SYN_bindung_ziel_t* z = syn_bindung_ziel(
-                speicher, spf_spanne_bereich(bez->spanne, ende), bez->text, false, spez);
+                speicher, spf_spanne_bereich(bez->spanne, ende), bez->text, false, art, spez);
             bis_feld_zgr_hinzufügen(speicher, &ziele, z);
         }
         else
@@ -246,19 +264,28 @@ spf_syn_mehrfach_bindung_einlesen(BIS_speicher_t* speicher, SPF_syntax_t* syntax
         }
     }
 
-    w32 ist_dekl = hat_typ;
+    SYN_bindung_art_e art_am_ende = SYN_BINDUNG_ZUWEISEN;
     if (spf_syn_passt(syntax, SPF_GLIED_BALKEN))
     {
-        ist_dekl = true;
+        art_am_ende = spf_syn_passt(syntax, SPF_GLIED_BALKEN) ? SYN_BINDUNG_AUTOMATISCH : SYN_BINDUNG_NEU;
     }
     spf_syn_erwarte(speicher, syntax, SPF_GLIED_ZUWEISUNG);
+    for (g32 i = 0; i < bis_feld_anzahl(ziele); ++i)
+    {
+        SYN_bindung_ziel_t* z = bis_feld_zgr_element(ziele, i);
+        if (z->art == SYN_BINDUNG_OFFEN)
+        {
+            z->art = art_am_ende;
+            z->ist_deklaration = art_am_ende != SYN_BINDUNG_ZUWEISEN;
+        }
+    }
 
     SYN_knoten_t* ausdruck = spf_syn_ausdruck_einlesen(speicher, syntax);
     SPF_glied_t* punkt = spf_syn_erwarte(speicher, syntax, SPF_GLIED_PUNKT);
     SPF_spanne_t ende = punkt != NULL ? punkt->spanne : ausdruck->spanne;
 
     return syn_anweisung_mehrfach_bindung(
-        speicher, spf_spanne_bereich(anfang->spanne, ende), ziele, ausdruck, ist_dekl);
+        speicher, spf_spanne_bereich(anfang->spanne, ende), ziele, ausdruck);
 }
 
 // Folgt auf die eckige Klammer hier ein '|'? Nur dann ist `name[…]` eine Parameterliste und kein Index.
@@ -2267,6 +2294,18 @@ spf_syn_anweisung_einlesen_kern(BIS_speicher_t* speicher, SPF_syntax_t* syntax)
     else if (spf_syn_ist_mehrfach_bindung(syntax))
     {
         anweisung = spf_syn_mehrfach_bindung_einlesen(speicher, syntax);
+    }
+
+    else if (spf_syn_ist(syntax, SPF_GLIED_BEZEICHNER, 0) && spf_syn_ist(syntax, SPF_GLIED_BALKEN, 1) &&
+             spf_syn_ist(syntax, SPF_GLIED_BALKEN, 2) && spf_syn_ist(syntax, SPF_GLIED_ZUWEISUNG, 3))
+    {
+        spf_diagnostik_melden_fehler_mehrfachbindung(speicher, &syntax->diagnostik,
+            spf_spanne_bereich(aktuelles_glied->spanne, spf_syn_glied(syntax, 3)->spanne),
+            bis_text("'||=' gilt nur für mehrere Ziele (q; r ||= F().). Ein einzelnes deklariert '|=', '=' weist zu."));
+        spf_syn_weiter(syntax, 4);
+        spf_syn_ausdruck_einlesen(speicher, syntax);
+        spf_syn_erwarte(speicher, syntax, SPF_GLIED_PUNKT);
+        anweisung = syn_anweisung_ungültig(speicher, aktuelles_glied->spanne);
     }
 
     else if (spf_syn_ist_deklarations_anfang(syntax))

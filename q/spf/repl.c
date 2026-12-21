@@ -110,7 +110,8 @@ repl_untersuchen(SPF_repl_t* repl, BIS_text_t eingabe)
                 break;
             case SPF_GLIED_BALKEN:
                 erg.balken = erg.balken || tiefe == 0;
-                if (tiefe == 0 && vorher == SPF_GLIED_BALKEN)
+                if (tiefe == 0 && vorher == SPF_GLIED_BALKEN &&
+                    ((SPF_glied_t*)bis_feld_zgr_element(glieder, i + 1))->art != SPF_GLIED_ZUWEISUNG) // nicht `||=`
                 {
                     erg.definition = true;
                 }
