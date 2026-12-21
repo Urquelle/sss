@@ -19,6 +19,7 @@
 ## Aufrufe und in einem Durchgang. `Beende` muss deshalb in einem Einzelbild der Grafikeinheit stehen.
 
 #lade "einheit.sss"
+#lade "../mathe/rechteck.sss"
 #import "std/text.sss".
 
 ## ---------------------------------------------------------------------------
@@ -143,13 +144,6 @@ Z2dAtlas || (bild | *Bild)
 ## ---------------------------------------------------------------------------
 ## Typen
 ## ---------------------------------------------------------------------------
-
-##* Ein Rechteck in Pixeln, etwa ein Ausschnitt einer Textur
-Rechteck2D || schablone
-{
-    x, y         | D32.
-    breite, höhe | D32.
-}
 
 ##* Affine Abbildung: x' = xx·x + xy·y + dx, y' = yx·x + yy·y + dy; genullt angelegt ist sie die Identität
 Abbildung2D || schablone
@@ -469,7 +463,7 @@ impl Zeichner2D
     }
 
     ## Ein Rechteck aus zwei Dreiecken mit dem Texturausschnitt (u0; v0)..(u1; v1)
-    Viereck || (*ego; textur | Texturkennung; ziel | Rechteck2D; u0 | D32; v0 | D32; u1 | D32; v1 | D32; farbe | Farbe)
+    Viereck || (*ego; textur | Texturkennung; ziel | Rechteck; u0 | D32; v0 | D32; u1 | D32; v1 | D32; farbe | Farbe)
     {
         ego/Stapeln(textur).
         x1 | D32 = ziel/x + ziel/breite.
@@ -565,7 +559,7 @@ impl Zeichner2D
 
     ##* Der Ausschnitt `quelle` (in Pixeln der Textur) in das Rechteck `ziel`, gestreckt mit nächstem
     ##* Nachbarn; eine negative Breite oder Höhe von `quelle` spiegelt
-    Ausschnitt || (*ego; textur | Texturkennung; quelle | Rechteck2D; ziel | Rechteck2D;
+    Ausschnitt || (*ego; textur | Texturkennung; quelle | Rechteck; ziel | Rechteck;
                    tönung | Farbe = { /r = 255; /g = 255; /b = 255; /a = 255 })
     {
         einheit | *dyn Grafikeinheit = ego/einheit.

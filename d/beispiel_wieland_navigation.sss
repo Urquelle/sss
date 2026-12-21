@@ -296,7 +296,7 @@ Bauen || (ui | *Wieland; n | *Notizen)
     ## ein Fortschritt, der langsam vorankommt
     wenn n/laden < 1,0
     {
-        n/laden = Kleinste(n/laden + ui/delta * 0,1; 1,0).
+        n/laden = Min(n/laden + ui/delta * 0,1; 1,0).
         ui/Animiert().
     }
     mit ui/Spalte({ /breite = /Füllen; /höhe = /Füllen })

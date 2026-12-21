@@ -230,7 +230,7 @@ impl Galerie
             anfang | D32 = kurs.
             kurs += D32((i * 7919 + 13) % 41) * 0,1 - 1,95.
             g/dg_kerzen[i] = {
-                /anfang = anfang; /ende = kurs; /hoch = Größte(anfang; kurs) + 0,9; /tief = Kleinste(anfang; kurs) - 0,7;
+                /anfang = anfang; /ende = kurs; /hoch = Max(anfang; kurs) + 0,9; /tief = Min(anfang; kurs) - 0,7;
                 /menge = D32((i * 31) % 17) * 100,0 + 400,0
             }.
         }

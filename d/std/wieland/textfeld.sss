@@ -145,7 +145,7 @@ impl Maler für TextfeldInhalt
         {
             wenn cx - sc > rechteck/breite - 2,0 { sc = cx - rechteck/breite + 2,0. }
             wenn cx - sc < 0,0 { sc = cx. }
-            sc = Klemme(sc; 0,0; gesamt - rechteck/breite + 2,0).
+            sc = Begrenze(sc; 0,0; gesamt - rechteck/breite + 2,0).
         }
         ego/z/blätter_stelle = sc.
         oben | D32 = rechteck/y + (rechteck/höhe - lh) * 0,5.
@@ -161,8 +161,8 @@ impl Maler für TextfeldInhalt
                 wenn ego/fokus ∧ ego/cursor != ego/anker
                 {
                     ax; *; * |= ego/satz/StelleVonZeichen(ego/anzeige; &ego/stil; ego/skalierung; 0,0; ego/anker).
-                    von | D32 = Kleinste(ax; cx).
-                    bis | D32 = Größte(ax; cx).
+                    von | D32 = Min(ax; cx).
+                    bis | D32 = Max(ax; cx).
                     zeichner/RundRechteck({ /x = rechteck/x + von - sc; /y = oben; /breite = bis - von; /höhe = lh };
                                           2,0; ego/auswahl).
                 }
@@ -189,18 +189,6 @@ IstFolgebyte || (b | N8) -> Bool
 IstTrenner || (b | N8) -> Bool
 {
     ergo IstLeerraum(b).
-}
-
-KleinerN || (a | N64; b | N64) -> N64
-{
-    wenn a < b { ergo a. }
-    ergo b.
-}
-
-GrößerN || (a | N64; b | N64) -> N64
-{
-    wenn a > b { ergo a. }
-    ergo b.
 }
 
 ##* Der Anfang des Zeichens vor `pos`
@@ -336,8 +324,8 @@ impl Wieland
         s | Schnappschuss = von/Entfernen(von/länge - 1).
         text/Leeren().
         text/AnhängenText(s/inhalt/AlsText()).
-        z/cursor = KleinerN(s/cursor; text/länge).
-        z/anker = KleinerN(s/anker; text/länge).
+        z/cursor = Min(s/cursor; text/länge).
+        z/anker = Min(s/anker; text/länge).
         s/inhalt/Freigeben().
         z/art = 0.
         z/änderung = ego/zeit.
@@ -393,8 +381,8 @@ impl Wieland
                         sonst wenn b == 10 ∨ b == 13 ∨ b == 9 { wenn Erlaubt(filter; 32) { einzeilig/AnhängenText(» «). } }
                         sonst wenn Erlaubt(filter; Zeichen(b)) { einzeilig/AnhängenText(zw/Teiltext(N64(j); N64(j) + 1)). }
                     }
-                    von | N64 = KleinerN(z/cursor; z/anker).
-                    bis | N64 = GrößerN(z/cursor; z/anker).
+                    von | N64 = Min(z/cursor; z/anker).
+                    bis | N64 = Max(z/cursor; z/anker).
                     wenn ego/TextfeldErsetze(z; text; von; bis; einzeilig/AlsText(); 3; max) { erg/geändert = wahr. }
                     inhalt = text/AlsText().
                 }
@@ -410,8 +398,8 @@ impl Wieland
                 taste | Taste = e/taste.
                 verbraucht | Bool = wahr.
                 inhalt = text/AlsText().
-                von | N64 = KleinerN(z/cursor; z/anker).
-                bis | N64 = GrößerN(z/cursor; z/anker).
+                von | N64 = Min(z/cursor; z/anker).
+                bis | N64 = Max(z/cursor; z/anker).
                 weiche taste
                 {
                     /Links =>
@@ -549,8 +537,8 @@ impl Wieland
                 wenn eingabe/länge > 0
                 {
                     inhalt = text/AlsText().
-                    von | N64 = KleinerN(z/cursor; z/anker).
-                    bis | N64 = GrößerN(z/cursor; z/anker).
+                    von | N64 = Min(z/cursor; z/anker).
+                    bis | N64 = Max(z/cursor; z/anker).
                     wenn ego/TextfeldErsetze(z; text; von; bis; eingabe/AlsText(); 1; max) { erg/geändert = wahr. }
                 }
             }

@@ -1,0 +1,27 @@
+## Beispielprogramm: Min, Max, Begrenze, GanzePotenz, Gerundet (std/mathe.sss) und Rechteck (std/mathe/rechteck.sss)
+## Aufruf: e/sss d/beispiel_zahlenhelfer.sss
+
+#lade "std/mathe.sss"
+#lade "std/mathe/rechteck.sss"
+
+Ausführen || () -> G32
+{
+    ## Eine Fassung für alle Zahlen; das erste Argument bestimmt den Typ
+    anteil | D32 = 1,5.
+    anzahl | N64 = 7.
+    #ausgabe Begrenze(anteil; 0,0; 1,0)      ## 1,0
+    #ausgabe Min(anzahl; 3)                  ## 3
+    #ausgabe Max(anzahl; 3)                  ## 7
+    #ausgabe Min(»Birne«; »Apfel«)           ## »Apfel«
+
+    ## Ohne Angabe ist die Basis 10
+    #ausgabe GanzePotenz(3)                  ## 1000,0
+    #ausgabe GanzePotenz(10; 2,0)            ## 1024,0
+    #ausgabe Gerundet(PI; 3)                 ## 3,142
+
+    fenster | Rechteck = { /breite = 100; /höhe = 80 }.
+    knopf | Rechteck = { /x = 90; /y = 10; /breite = 30; /höhe = 20 }.
+    #ausgabe fenster/Schnitt(knopf)          ## { /x = 90,0; /y = 10,0; /breite = 10,0; /höhe = 20,0 }
+    #ausgabe knopf/Enthält(95; 15)           ## wahr
+    ergo 0.
+}

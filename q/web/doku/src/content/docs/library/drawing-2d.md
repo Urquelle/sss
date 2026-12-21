@@ -75,7 +75,8 @@ A sprite is an ordinary `Rgba8` texture of the graphics unit.
 - `Ausschnitt(textur; quelle; ziel; tönung)` draws the part `quelle`, in texture pixels, into the
   rectangle `ziel`, stretched with nearest neighbour. A negative width or height of `quelle` mirrors.
 
-`quelle` and `ziel` are `Rechteck2D` values (`x`, `y`, `breite`, `höhe`). The optional `tönung` is
+`quelle` and `ziel` are `Rechteck` values (`x`, `y`, `breite`, `höhe`) from
+[`std/mathe/rechteck.sss`](../math/#rectangles). The optional `tönung` is
 multiplied with every pixel.
 
 ## Text

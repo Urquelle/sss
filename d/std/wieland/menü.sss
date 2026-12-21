@@ -761,13 +761,13 @@ impl Wieland
         }).
         breite | D32 = stil/breite.
         wenn breite <= 0,0 { breite = 560,0. }
-        breite = Kleinste(breite; Größte(ego/breite - 32,0; 160,0)).
+        breite = Min(breite; Max(ego/breite - 32,0; 160,0)).
         zeilen | N32 = stil/max_zeilen.
         wenn zeilen == 0 { zeilen = 8. }
         zeile | D32 = t/höhe_mittel.
         k | Kastenstil = {
             /art = /Spalte; /ebene = /Schwebend; /platz = /Punkt; /breite = /Punkt(breite);
-            /anker = { /x = (ego/breite - breite) * 0,5; /y = Größte(ego/höhe * 0,12; 8,0) };
+            /anker = { /x = (ego/breite - breite) * 0,5; /y = Max(ego/höhe * 0,12; 8,0) };
             /innenabstand = 6,0; /abstand = 4,0; /modal = wahr; /interaktiv = wahr; /kennung = id;
             /dekor = {
                 /füllung = ego/Farbe(/FlächeErhöht); /rand_farbe = ego/Farbe(/RahmenLeise); /rand_breite = 1,0;
@@ -837,7 +837,7 @@ impl Wieland
                 }
                 sonst
                 {
-                    sicht_h | D32 = Kleinste(inhalt_h; D32(zeilen) * zeile).
+                    sicht_h | D32 = Min(inhalt_h; D32(zeilen) * zeile).
                     mit ego/Blätterbereich(liste_id; { /höhe = /Punkt(sicht_h); /breite = /Füllen })
                     {
                         vorige = »«.

@@ -884,7 +884,7 @@ GpuVergleichPrüfen || ()
         dr | D32 = Abs(D32(pa[i]/r) - D32(pb[i]/r)).
         dg | D32 = Abs(D32(pa[i]/g) - D32(pb[i]/g)).
         db | D32 = Abs(D32(pa[i]/b) - D32(pb[i]/b)).
-        d | D32 = Größte(dr; Größte(dg; db)).
+        d | D32 = Max(dr; Max(dg; db)).
         wenn d > größte { größte = d. }
         wenn d > 6,0 { zu_weit += 1. }
     }

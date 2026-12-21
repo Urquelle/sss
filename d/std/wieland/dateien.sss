@@ -672,8 +672,8 @@ impl Wieland
             links | N64 = 0.
             solange links < n
             {
-                mitte | N64 = Kleinste64(links + breite; n).
-                ende | N64 = Kleinste64(links + 2 * breite; n).
+                mitte | N64 = Min(links + breite; n).
+                ende | N64 = Min(links + 2 * breite; n).
                 a | N64 = links.
                 b | N64 = mitte.
                 o | N64 = links.
@@ -938,7 +938,7 @@ impl Wieland
                     wenn rz/cursor > 0 ∧ tipp/länge > 1 { start = rz/cursor - 1. }
                     für j | 0..anzahl
                     {
-                        r | N64 = (start + N64(j)) % Größte64(anzahl; 1).
+                        r | N64 = (start + N64(j)) % Max(anzahl; 1).
                         name | Text = z/inhalt/Name(z/ordnung[r]).
                         wenn name/länge >= tipp/länge ∧ name/Teiltext(0; tipp/länge)/Enthält(tipp; /GroßKleinschreibungIgnorieren)
                         {
@@ -1142,12 +1142,6 @@ LiegtImPfad || (pfad | Text; ort | Text) -> Bool
         wenn KleinByte(a) != KleinByte(b) { ergo unwahr. }
     }
     ergo pfad/länge == o ∨ PfadTrenner(pfad/daten[o]).
-}
-
-Größte64 || (a | N64; b | N64) -> N64
-{
-    wenn a > b { ergo a. }
-    ergo b.
 }
 
 ## ---------------------------------------------------------------------------

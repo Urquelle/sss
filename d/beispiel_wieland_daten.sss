@@ -81,7 +81,7 @@ impl Daten
             wenn letzter >= 0 { d/knoten[N64(letzter)]/nächstes = k. } sonst { d/wurzel = k. }
             letzter = k.
             vorher | G32 = -1.
-            für f | 0..Kleinste64(N64(o) * 7 % 99 + 1; KNOTEN : 20 - 1)
+            für f | 0..Min(N64(o) * 7 % 99 + 1; KNOTEN : 20 - 1)
             {
                 c | G32 = d/NeuerKnoten(k; TextFormatWirt(»datei{}.sss«; f)).
                 wenn vorher >= 0 { d/knoten[N64(vorher)]/nächstes = c. } sonst { d/knoten[N64(k)]/erstes_kind = c. }
@@ -148,8 +148,8 @@ impl Daten
             links | N64 = 0.
             solange links < n
             {
-                mitte | N64 = Kleinste64(links + breite; n).
-                ende | N64 = Kleinste64(links + 2 * breite; n).
+                mitte | N64 = Min(links + breite; n).
+                ende | N64 = Min(links + 2 * breite; n).
                 a | N64 = links.
                 b | N64 = mitte.
                 o | N64 = links.

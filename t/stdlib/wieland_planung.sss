@@ -421,7 +421,7 @@ GanttPrüfen || (ui | *Wieland)
     {
         /Etwas(vr) =>
         {
-            lb | D32 = Kleinste(180,0; vr/breite * 0,45).
+            lb | D32 = Min(180,0; vr/breite * 0,45).
             br | Rechteck = GanttBalkenRechteck(aufgaben[0]; 0; vr/x + lb; vr/y + GANTT_KOPF_H; 0,0; 28,0).
             mx | D32 = br/x + br/breite * 0,5.
             my | D32 = br/y + br/höhe * 0,5.

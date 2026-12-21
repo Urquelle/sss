@@ -1,6 +1,7 @@
 ## Prüfprogramm (t/stdlib_prüfungen.c): std/mathe (sss-ng5.8)
 
 #lade "std/mathe.sss"
+#lade "std/mathe/rechteck.sss"
 #lade "std/prüf.sss"
 
 SkalarePrüfen || ()
@@ -25,6 +26,20 @@ SkalarePrüfen || ()
     PrüfeNahe(Runde(-2,5); -3,0; »Runde«).
     PrüfeNahe(Mische(2,0; 6,0; 0,25); 3,0; »Mische«).
 
+    PrüfeNahe(GanzePotenz(3); 1000,0; »GanzePotenz, Basis 10«; 0,0).
+    PrüfeNahe(GanzePotenz(0); 1,0; »GanzePotenz 0«; 0,0).
+    PrüfeNahe(GanzePotenz(10; 2,0); 1024,0; »GanzePotenz, Basis 2«; 0,0).
+    PrüfeNahe(GanzePotenz(3; -0,5); -0,125; »GanzePotenz, negative Basis«; 0,0).
+    ## Zehnerpotenzen sind bis 10^22 genau
+    zehner | D64 = 1,0.
+    für i | 0..23
+    {
+        PrüfeWahr(GanzePotenz(N32(i)) == zehner; »GanzePotenz genau«).
+        zehner = zehner * 10,0.
+    }
+    PrüfeNahe(Gerundet(2,345678; 2); 2,35; »Gerundet«).
+    PrüfeNahe(Gerundet(-2,5; 0); -3,0; »Gerundet ohne Stellen«).
+
     ## D32 rundet auf 24 Bit
     a | D32 = 2,0.
     w | D32 = Wurzel(a).
@@ -35,6 +50,33 @@ SkalarePrüfen || ()
     ## Zur Erstellungszeit dasselbe wie zur Laufzeit
     fest |= #! Potenz(3,0; 4,0).
     PrüfeNahe(fest; 81,0; »#!«).
+}
+
+## `Min`, `Max` und `Begrenze` aus dem Kern, durch `std/mathe.sss` ohne Präfix sichtbar
+GrenzenPrüfen || ()
+{
+    a | D32 = 1,5.
+    d | D64 = 2,5.
+    n | N64 = 7.
+    PrüfeWahr(Min(a; 1,0) == 1,0 ∧ Max(a; 1,0) == a; »D32«).
+    PrüfeWahr(Min(d; 3,0) == d ∧ Max(d; 3,0) == 3,0; »D64«).
+    PrüfeWahr(Min(n; 3) == 3 ∧ Max(n; 3) == 7; »N64«).
+    PrüfeWahr(Max(G32(-4); -9) == -4; »G32«).
+    PrüfeWahr(Min(»b«; »a«) == »a«; »Text«).
+    PrüfeWahr(Begrenze(a; 0,0; 1,0) == 1,0 ∧ Begrenze(a; 2,0; 3,0) == 2,0 ∧ Begrenze(a; 1,0; 2,0) == a; »Begrenze«).
+    ## verkehrte Grenzen: die untere gilt, egal wo der Wert liegt
+    PrüfeWahr(Begrenze(1; 10; 3) == 10 ∧ Begrenze(5; 10; 3) == 10 ∧ Begrenze(12; 10; 3) == 10; »verkehrte Grenzen«).
+}
+
+RechteckePrüfen || ()
+{
+    r | Rechteck = { /x = 10; /y = 20; /breite = 30; /höhe = 40 }.
+    PrüfeWahr(r/Rechts() == 40 ∧ r/Unten() == 60; »Kanten«).
+    PrüfeWahr(r/Enthält(10; 20) ∧ ¬r/Enthält(40; 20) ∧ ¬r/Enthält(10; 60); »Enthält«).
+    s | Rechteck = r/Schnitt({ /x = 0; /y = 50; /breite = 20; /höhe = 100 }).
+    PrüfeWahr(s/x == 10 ∧ s/y == 50 ∧ s/breite == 10 ∧ s/höhe == 10; »Schnitt«).
+    leer | Rechteck = r/Schnitt({ /x = 40; /y = 20; /breite = 5; /höhe = 5 }).
+    PrüfeWahr(leer/IstLeer() ∧ leer/x == 40 ∧ leer/breite == 0 ∧ ¬r/IstLeer(); »leerer Schnitt«).
 }
 
 VektorenPrüfen || ()
@@ -181,6 +223,8 @@ QuaternionenPrüfen || ()
 Ausführen || () -> G32
 {
     SkalarePrüfen().
+    GrenzenPrüfen().
+    RechteckePrüfen().
     VektorenPrüfen().
     MatrizenPrüfen().
     QuaternionenPrüfen().

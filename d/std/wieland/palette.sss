@@ -42,17 +42,10 @@ KubikWurzel || (x | D32) -> D32
     ergo Potenz(x; 1,0 : 3,0).
 }
 
-Begrenze01 || (x | D32) -> D32
-{
-    wenn x < 0,0 { ergo 0,0. }
-    wenn x > 1,0 { ergo 1,0. }
-    ergo x.
-}
-
 ##* Wandelt einen 0..1-Wert in ein Byte (gerundet)
 ZuByte || (x | D32) -> N8
 {
-    erg | N8 = N8(Boden(Begrenze01(x) * 255,0 + 0,5)).
+    erg | N8 = N8(Boden(Begrenze(x; 0,0; 1,0) * 255,0 + 0,5)).
     ergo erg.
 }
 
@@ -122,7 +115,7 @@ Hex || (rgb | N32; alpha | N8 = 255) -> Farbe
 ##* Mischt `a` nach `b` im OKLab mit vormultipliziertem Alpha (wie CSS `color-mix`)
 FarbeMischen || (a | Farbe; b | Farbe; t | D32) -> Farbe
 {
-    anteil | D32 = Begrenze01(t).
+    anteil | D32 = Begrenze(t; 0,0; 1,0).
     wenn anteil <= 0,0 { ergo a. }
     wenn anteil >= 1,0 { ergo b. }
     aa | D32 = D32(a/a) : 255,0.
@@ -568,7 +561,7 @@ DAUER_PALETTE      || 0,32.   ##* Wechsel von Modus oder Akzent
 ##* Auslaufende Kurve (kubisch) für t in 0..1
 Auslaufen || (t | D32) -> D32
 {
-    u | D32 = 1,0 - Begrenze01(t).
+    u | D32 = 1,0 - Begrenze(t; 0,0; 1,0).
     ergo 1,0 - u * u * u.
 }
 

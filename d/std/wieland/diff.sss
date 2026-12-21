@@ -251,7 +251,7 @@ DiffZeichneWortSpannen || (z | *Zeichner; text | Text; start | G32; anzahl | N32
         sp | DiffSpanne = spannen[N64(start) + N64(k)].
         c0 | N32 = EdSpalte(text; 0; N64(sp/anfang); 4).
         c1 | N32 = EdSpalte(text; 0; N64(sp/anfang + sp/länge); 4).
-        z/RundRechteck({ /x = x0 + D32(c0) * cw; /y = y + 1,0; /breite = Größte(D32(c1 - c0) * cw; 2,0); /höhe = h - 2,0 };
+        z/RundRechteck({ /x = x0 + D32(c0) * cw; /y = y + 1,0; /breite = Max(D32(c1 - c0) * cw; 2,0); /höhe = h - 2,0 };
                        2,0; farbe).
     }
 }
@@ -309,7 +309,7 @@ impl Maler für DiffInhalt
                         info | DiffZeileInfo = ego/z/alt_zeilen[N64(rz/alt_idx)].
                         zt | Text = ego/alt/Teiltext(N64(info/anfang); N64(info/anfang + info/länge)).
                         tx | D32 = l_r/x + ego/num_b + ego/cw * 1,6.
-                        mit zeichner/Beschneide({ /x = tx; /y = y; /breite = Größte(hälfte - (tx - l_r/x) - 4,0; 0,0); /höhe = ego/lh })
+                        mit zeichner/Beschneide({ /x = tx; /y = y; /breite = Max(hälfte - (tx - l_r/x) - 4,0; 0,0); /höhe = ego/lh })
                         {
                             DiffZeichneWortSpannen(zeichner; zt; ego/z/alt_sp_start[N64(rz/alt_idx)]; ego/z/alt_sp_anzahl[N64(rz/alt_idx)];
                                                    &ego/z/spannen; tx; y; ego/lh; ego/cw; ego/entf_wort).
@@ -337,7 +337,7 @@ impl Maler für DiffInhalt
                         info | DiffZeileInfo = ego/z/neu_zeilen[N64(rz/neu_idx)].
                         zt | Text = ego/neu/Teiltext(N64(info/anfang); N64(info/anfang + info/länge)).
                         tx | D32 = r_r/x + 1,0 + ego/num_b + ego/cw * 1,6.
-                        mit zeichner/Beschneide({ /x = tx; /y = y; /breite = Größte(r_r/breite - (tx - r_r/x) - 4,0; 0,0); /höhe = ego/lh })
+                        mit zeichner/Beschneide({ /x = tx; /y = y; /breite = Max(r_r/breite - (tx - r_r/x) - 4,0; 0,0); /höhe = ego/lh })
                         {
                             DiffZeichneWortSpannen(zeichner; zt; ego/z/neu_sp_start[N64(rz/neu_idx)]; ego/z/neu_sp_anzahl[N64(rz/neu_idx)];
                                                    &ego/z/spannen; tx; y; ego/lh; ego/cw; ego/hinzu_wort).
@@ -405,7 +405,7 @@ impl Maler für DiffInhalt
             {
                 spur | D32 = rechteck/höhe - 6,0.
                 gesamt | D32 = rechteck/höhe + ego/max_sy.
-                daumen | D32 = Größte(24,0; spur * (rechteck/höhe : gesamt)).
+                daumen | D32 = Max(24,0; spur * (rechteck/höhe : gesamt)).
                 dy | D32 = (ego/sy : ego/max_sy) * (spur - daumen).
                 zeichner/RundRechteck({ /x = rechteck/x + rechteck/breite - 7,0; /y = rechteck/y + 3,0 + dy;
                                         /breite = 4,0; /höhe = daumen }; 2,0; ego/balken).
@@ -537,7 +537,7 @@ impl Wieland
         zeilen; anzahl; block_zeile |= DiffBaueZeilen(ego; z; nebeneinander; kontext; stil/ohne_falten).
         sicht_h | D32 = 280,0.
         wenn hat_br { sicht_h = br/höhe. }
-        max_sy | D32 = Größte(D32(anzahl) * lh + 8,0 - sicht_h; 0,0).
+        max_sy | D32 = Max(D32(anzahl) * lh + 8,0 - sicht_h; 0,0).
 
         ## Eingaben: Mausrad, Klick auf Falte, Block-Navigation
         i | Interaktion = ego/Interagiere(vid).
@@ -557,7 +557,7 @@ impl Wieland
             wenn max_sy > 0,0
             {
                 *; rad |= ego/NimmRad(vid).
-                z/sy = Klemme(z/sy - rad * lh * 3,0; 0,0; max_sy).
+                z/sy = Begrenze(z/sy - rad * lh * 3,0; 0,0; max_sy).
             }
         }
         wenn i/geklickt ∧ schweb_z >= 0
@@ -568,7 +568,7 @@ impl Wieland
                 z/offen[N64(rz/lücke_idx)] = wahr.
                 ## Zeilen sofort neu aufbauen für das aktuelle Einzelbild
                 zeilen; anzahl; block_zeile = DiffBaueZeilen(ego; z; nebeneinander; kontext; stil/ohne_falten).
-                max_sy = Größte(D32(anzahl) * lh + 8,0 - sicht_h; 0,0).
+                max_sy = Max(D32(anzahl) * lh + 8,0 - sicht_h; 0,0).
             }
             sonst wenn rz/block_idx >= 0 { z/aktuell = rz/block_idx. }
         }
@@ -592,10 +592,10 @@ impl Wieland
             wenn b < 0 { b = 0. }
             wenn b >= G32(z/blöcke/länge) { b = G32(z/blöcke/länge) - 1. }
             z/aktuell = b.
-            z/sy = Klemme(D32(block_zeile[N64(b)]) * lh - sicht_h * 0,25; 0,0; max_sy).
+            z/sy = Begrenze(D32(block_zeile[N64(b)]) * lh - sicht_h * 0,25; 0,0; max_sy).
             z/hat_wunsch = unwahr.
         }
-        z/sy = Klemme(z/sy; 0,0; max_sy).
+        z/sy = Begrenze(z/sy; 0,0; max_sy).
 
         erste | N64 = 0.
         wenn z/sy > 4,0 { erste = N64(Boden((z/sy - 4,0) : lh)). }
@@ -1033,7 +1033,7 @@ impl Wieland
         mono_g | D32 = größe * 0,92.
         lh | D32 = größe * lh_faktor.
         pad | D32 = 4,0.
-        max_b | D32 = Größte(breite; 80,0).
+        max_b | D32 = Max(breite; 80,0).
 
         ## Wort-Umbruch über gemischte Stile in der Einzelbild-Arena
         max_seg | N64 = in/n_läufe * 4 + 32.

@@ -123,7 +123,7 @@ EmojiZustand || schablone
 ##* Die Farbe zu Farbton `h`, Sättigung `s` und Helligkeit `v` (je 0 bis 1) mit dem Alpha `a`
 HsvFarbe || (h | D32; s | D32; v | D32; a | N8 = 255) -> Farbe
 {
-    hh | D32 = Klemme(h; 0,0; 0,99999) * 6,0.
+    hh | D32 = Begrenze(h; 0,0; 0,99999) * 6,0.
     k | D32 = Boden(hh).
     f | D32 = hh - k.
     p | D32 = v * (1,0 - s).
@@ -146,8 +146,8 @@ FarbeZuHsv || (f | Farbe) -> (h | D32; s | D32; v | D32)
     r | D32 = D32(f/r) : 255,0.
     g | D32 = D32(f/g) : 255,0.
     b | D32 = D32(f/b) : 255,0.
-    hoch | D32 = Größte(r; Größte(g; b)).
-    tief | D32 = Kleinste(r; Kleinste(g; b)).
+    hoch | D32 = Max(r; Max(g; b)).
+    tief | D32 = Min(r; Min(g; b)).
     d | D32 = hoch - tief.
     h | D32 = 0,0.
     wenn d > 0,0
@@ -995,8 +995,8 @@ impl Wieland
                                 {
                                     /Etwas(r) =>
                                     {
-                                        z/s = Klemme((ego/MausX() - r/x) : r/breite; 0,0; 1,0).
-                                        z/v = 1,0 - Klemme((ego/MausY() - r/y) : r/höhe; 0,0; 1,0).
+                                        z/s = Begrenze((ego/MausX() - r/x) : r/breite; 0,0; 1,0).
+                                        z/v = 1,0 - Begrenze((ego/MausY() - r/y) : r/höhe; 0,0; 1,0).
                                         geändert = wahr.
                                     }
                                     /Nichts => {}
@@ -1008,7 +1008,7 @@ impl Wieland
                                 {
                                     /Etwas(r) =>
                                     {
-                                        z/h = Klemme((ego/MausX() - r/x) : r/breite; 0,0; 0,9999).
+                                        z/h = Begrenze((ego/MausX() - r/x) : r/breite; 0,0; 0,9999).
                                         geändert = wahr.
                                     }
                                     /Nichts => {}

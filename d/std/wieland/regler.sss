@@ -54,7 +54,7 @@ impl Maler für DrehreglerInhalt
     {
         mx | D32 = rechteck/x + rechteck/breite * 0,5.
         my | D32 = rechteck/y + rechteck/höhe * 0,5.
-        r | D32 = Kleinste(rechteck/breite; rechteck/höhe) * 0,5 - 5,0.
+        r | D32 = Min(rechteck/breite; rechteck/höhe) * 0,5 - 5,0.
         start | D32 = D32(TAU) * 0,375.
         länge | D32 = D32(TAU) * 0,75.
         wenn ego/fokus { zeichner/Kreis(mx; my; r + 4,0; {}; 2,0; ego/ring). }
@@ -274,7 +274,7 @@ impl Wieland
         wenn aktiv ∧ (i/schwebt ∨ i/gedrückt) { ego/SetzeZeiger(/Hand). }
         g | D32 = stil/größe.
         wenn g <= 0,0 { g = 64,0. }
-        alt | D32 = Klemme(*wert; klein; groß).
+        alt | D32 = Begrenze(*wert; klein; groß).
         neu | D32 = alt.
         spanne | D32 = groß - klein.
         wenn spanne > 0,0 ∧ aktiv
@@ -309,7 +309,7 @@ impl Wieland
                 wenn ego/NimmTaste(/Ende) { neu = groß. }
             }
             wenn stil/schritt > 0,0 { neu = klein + Runde((neu - klein) : stil/schritt) * stil/schritt. }
-            neu = Klemme(neu; klein; groß).
+            neu = Begrenze(neu; klein; groß).
         }
         anteil | D32 = 0,0.
         wenn spanne > 0,0 { anteil = (neu - klein) : spanne. }
@@ -367,7 +367,7 @@ impl Wieland
         wenn aktiv ∧ (i/schwebt ∨ i/gedrückt) { ego/SetzeZeiger(/Hand). }
         h | D32 = stil/höhe.
         wenn h <= 0,0 { h = 160,0. }
-        alt | D32 = Klemme(*wert; klein; groß).
+        alt | D32 = Begrenze(*wert; klein; groß).
         neu | D32 = alt.
         spanne | D32 = groß - klein.
         wenn spanne > 0,0 ∧ aktiv
@@ -379,7 +379,7 @@ impl Wieland
                     /Etwas(r) =>
                     {
                         bahn | D32 = r/höhe - 20,0.
-                        wenn bahn > 0,0 { neu = klein + spanne * (1,0 - Klemme((ego/MausY() - r/y - 10,0) : bahn; 0,0; 1,0)). }
+                        wenn bahn > 0,0 { neu = klein + spanne * (1,0 - Begrenze((ego/MausY() - r/y - 10,0) : bahn; 0,0; 1,0)). }
                     }
                     /Nichts => {}
                 }
@@ -403,7 +403,7 @@ impl Wieland
                 wenn ego/NimmTaste(/Ende) { neu = groß. }
             }
             wenn stil/schritt > 0,0 { neu = klein + Runde((neu - klein) : stil/schritt) * stil/schritt. }
-            neu = Klemme(neu; klein; groß).
+            neu = Begrenze(neu; klein; groß).
         }
         anteil | D32 = 0,0.
         wenn spanne > 0,0 { anteil = (neu - klein) : spanne. }
@@ -462,7 +462,7 @@ impl Wieland
         schritt | D32 = 1,0.
         wenn stil/halbe { schritt = 0,5. }
         höchst | D32 = D32(anzahl).
-        neu | D32 = Klemme(*wert; 0,0; höchst).
+        neu | D32 = Begrenze(*wert; 0,0; höchst).
         ## der Stern unter dem Zeiger
         vorab | D32 = -1,0.
         wenn aktiv ∧ i/schwebt
@@ -496,7 +496,7 @@ impl Wieland
             wenn ego/NimmTaste(/Runter) { neu = neu - schritt. }
             wenn ego/NimmTaste(/Pos1) { neu = 0,0. }
             wenn ego/NimmTaste(/Ende) { neu = höchst. }
-            neu = Klemme(neu; 0,0; höchst).
+            neu = Begrenze(neu; 0,0; höchst).
         }
         zeigen | D32 = neu.
         wenn vorab >= 0,0 { zeigen = vorab. }
@@ -522,7 +522,7 @@ impl Wieland
         {
             für s | 0..anzahl
             {
-                voll | D32 = Klemme(zeigen - D32(s); 0,0; 1,0).
+                voll | D32 = Begrenze(zeigen - D32(s); 0,0; 1,0).
                 mit ego/Stapel({ /breite = /Punkt(g); /höhe = /Punkt(g) })
                 {
                     ego/Symbolblatt(/Stern; g; aus).
@@ -742,7 +742,7 @@ impl Wieland
         wenn darüber { ziel = 1,0. }
         a | D32 = Annäherung(ego; ego/KennungAus(id; »darüber«); ziel; DAUER_ZUSTAND).
         fläche | Farbe = FarbeMischen(MitAlpha(ego/Farbe(/FlächeGedämpft); 0,5 + 0,5 * h); ego/Farbe(/AkzentLeise); a).
-        rand | Farbe = FarbeMischen(ego/Farbe(/RahmenStark); ego/Farbe(/Akzent); Größte(a; h * 0,6)).
+        rand | Farbe = FarbeMischen(ego/Farbe(/RahmenStark); ego/Farbe(/Akzent); Max(a; h * 0,6)).
         rb | D32 = 1,5.
         wenn i/fokus_sichtbar
         {

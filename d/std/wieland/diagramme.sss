@@ -41,18 +41,6 @@ Zahlform || schablone
     ohne_punkte | Bool.
 }
 
-Größte64 || (a | D64; b | D64) -> D64
-{
-    wenn a > b { ergo a. }
-    ergo b.
-}
-
-Kleinste64 || (a | D64; b | D64) -> D64
-{
-    wenn a < b { ergo a. }
-    ergo b.
-}
-
 ##* So wenige Nachkommastellen (höchstens `max`), dass `v` ohne sichtbaren Rest dasteht
 Nachkommastellen || (v | D64; max | N32) -> N32
 {
@@ -167,7 +155,7 @@ impl Skala
     Beschriften || (*ego; ui | *Wieland; wert | D64; form | Zahlform) -> Text
     {
         wenn form/nachkomma >= 0 { ergo WertText(ui; wert; form). }
-        teiler; einheit |= Größeneinheit(Größte64(Abs(ego/lo); Abs(ego/hi))).
+        teiler; einheit |= Größeneinheit(Max(Abs(ego/lo); Abs(ego/hi))).
         zahl | Text = StellenText(ui; wert : teiler; Nachkommastellen(ego/schritt : teiler; 6); form).
         endung | Text = einheit.
         wenn wert == 0,0 { zahl = »0«. endung = »«. }
@@ -188,8 +176,8 @@ SchöneSkala || (lo | D64; hi | D64; ziel | N64) -> Skala
 {
     oben | D64 = hi.
     ## unter dieser Spanne ändern sich Zahlen dieser Größe kaum noch
-    mindest | D64 = Größte64(Abs(lo); Abs(hi)) * 0,00000000001.
-    wenn oben - lo <= mindest { oben = lo + Größte64(1,0; mindest * 10,0). }
+    mindest | D64 = Max(Abs(lo); Abs(hi)) * 0,00000000001.
+    wenn oben - lo <= mindest { oben = lo + Max(mindest * 10,0; 1,0). }
     grob | D64 = (oben - lo) : D64(ziel).
     p | D64 = Größenordnung(grob).
     norm | D64 = grob : p.
@@ -394,7 +382,7 @@ SchreibeAn || (ui | *Wieland; z | *Zeichner; text | Text; x | D32; y | D32; lage
 HaarWaagerecht || (z | *Zeichner; x | D32; y | D32; breite | D32; farbe | Farbe)
 {
     s | D32 = z/skalierung.
-    dicke | D32 = Größte(Boden(s + 0,5); 1,0).
+    dicke | D32 = Max(Boden(s + 0,5); 1,0).
     z/Voll({ /x = Runde(x * s) : s; /y = Boden(y * s) : s; /breite = Runde(breite * s) : s; /höhe = dicke : s }; farbe).
 }
 
@@ -402,7 +390,7 @@ HaarWaagerecht || (z | *Zeichner; x | D32; y | D32; breite | D32; farbe | Farbe)
 HaarSenkrecht || (z | *Zeichner; x | D32; y | D32; höhe | D32; farbe | Farbe)
 {
     s | D32 = z/skalierung.
-    dicke | D32 = Größte(Boden(s + 0,5); 1,0).
+    dicke | D32 = Max(Boden(s + 0,5); 1,0).
     z/Voll({ /x = Boden(x * s) : s; /y = Runde(y * s) : s; /breite = dicke : s; /höhe = Runde(höhe * s) : s }; farbe).
 }
 
@@ -412,7 +400,7 @@ Strichlinie || (z | *Zeichner; x0 | D32; x1 | D32; y | D32; strich | D32; pause 
     x | D32 = x0.
     solange x < x1
     {
-        HaarWaagerecht(z; x; y; Kleinste(strich; x1 - x); farbe).
+        HaarWaagerecht(z; x; y; Min(strich; x1 - x); farbe).
         x += strich + pause.
     }
 }
@@ -552,7 +540,7 @@ AnmerkungKopf || (a | []Anmerkung) -> D32
     für i | 0..a/länge
     {
         an | Anmerkung = a[i].
-        wenn an/art == /Senkrechte { h = Größte(h; AnmerkungHöhe(&an)). }
+        wenn an/art == /Senkrechte { h = Max(h; AnmerkungHöhe(&an)). }
     }
     wenn h > 0,0 { h += 6,0. }
     ergo h.
@@ -589,11 +577,11 @@ MaleAnmerkungen || (ui | *Wieland; z | *Zeichner; a | []Anmerkung; plot | Rechte
         wenn an/art == /Schwelle ∨ bh <= 0,0 ∨ an/x < x0 ∨ an/x > x1 { weiter. }
         x | D32 = plot/x + D32((an/x - x0) : (x1 - x0)) * plot/breite.
         y | D32 = plot/Unten() - skala/Lage(an/y) * plot/höhe.
-        bw | D32 = Größte(TextBreite(ui; an/text; /Festbreite; fs); TextBreite(ui; an/zusatz; /Festbreite; fs)) + 4,0.
+        bw | D32 = Max(TextBreite(ui; an/text; /Festbreite; fs); TextBreite(ui; an/zusatz; /Festbreite; fs)) + 4,0.
         start | D32 = oben.
         wenn an/art == /Punkt { start = y - bh - 4,0. }
         links | D32 = plot/x - 4,0.
-        rechts | D32 = plot/Rechts() + Größte(rinne; 4,0).
+        rechts | D32 = plot/Rechts() + Max(rinne; 4,0).
         gefunden | Bool = unwahr.
         für versuch | 0..8
         {
@@ -611,7 +599,7 @@ MaleAnmerkungen || (ui | *Wieland; z | *Zeichner; a | []Anmerkung; plot | Rechte
         }
         wenn ¬gefunden
         {
-            felder[i] = { /x = Klemme(x + 4,0; links; Größte(rechts - bw; links)); /y = start; /breite = bw; /höhe = bh }.
+            felder[i] = { /x = Begrenze(x + 4,0; links; Max(rechts - bw; links)); /y = start; /breite = bw; /höhe = bh }.
         }
     }
 
@@ -780,7 +768,7 @@ XyBereich || (reihen | []Diagrammreihe; stellen | N64; art | Diagrammart; gestap
             {
                 ## Balken stapeln Plus nach oben und Minus nach unten, Linien addieren alles
                 wenn art == /Linien ∨ v >= 0,0 { plus += D64(v). } sonst { minus += D64(v). }
-                unten = Kleinste64(minus; plus).
+                unten = Min(minus; plus).
                 oben = plus.
             }
             wenn erster ∨ unten < lo { lo = unten. }
@@ -791,8 +779,8 @@ XyBereich || (reihen | []Diagrammreihe; stellen | N64; art | Diagrammart; gestap
     ## Balken und Stapel stehen auf der Null; Linien nehmen sie dazu, wenn die Werte ohnehin fast bis dorthin reichen
     wenn art == /Balken ∨ gestapelt ∨ (lo >= 0,0 ∧ lo <= hi * 0,45)
     {
-        lo = Kleinste64(lo; 0,0).
-        hi = Größte64(hi; 0,0).
+        lo = Min(lo; 0,0).
+        hi = Max(hi; 0,0).
     }
     ergo lo; hi.
 }
@@ -836,8 +824,8 @@ GlättePunkte || (ui | *Wieland; p | []Vek2) -> []Vek2
 PunktSteigung || (a | D32; b | D32) -> D32
 {
     wenn a * b <= 0,0 { ergo 0,0. }
-    grenze | D32 = 3,0 * Kleinste(Abs(a); Abs(b)).
-    ergo Klemme((a + b) * 0,5; 0 - grenze; grenze).
+    grenze | D32 = 3,0 * Min(Abs(a); Abs(b)).
+    ergo Begrenze((a + b) * 0,5; 0 - grenze; grenze).
 }
 
 ##* Ein Linienzug durch alle Punkte
@@ -901,8 +889,8 @@ impl XyMaler
             wenn ego/art == /Linien ∧ ego/stellen > 1
             {
                 ## die äußeren Beschriftungen bleiben im Diagramm
-                wenn i == 0 { x = Größte(x; plot/x - 4,0). }
-                wenn i == ego/stellen - 1 { x = Kleinste(x; plot/Rechts() + 4,0 - b). }
+                wenn i == 0 { x = Max(x; plot/x - 4,0). }
+                wenn i == ego/stellen - 1 { x = Min(x; plot/Rechts() + 4,0 - b). }
             }
             wenn x < letztes + 8,0 { weiter. }
             SchreibeAn(ui; z; ego/texte[i]; x; plot/Unten() + 15,0; /Anfang; rolle; fs; farbe).
@@ -916,21 +904,21 @@ impl XyMaler
         nr | N64 = ego/reihen/länge.
         schritt | D32 = ego/Schritt(plot).
         luft | D32 = 3,0.
-        bw | D32 = Kleinste(schritt * 0,5; 28,0).
+        bw | D32 = Min(schritt * 0,5; 28,0).
         nebeneinander | Bool = ¬ego/gestapelt ∧ nr > 1.
-        wenn nebeneinander { bw = Kleinste((schritt * 0,56 - luft * D32(nr - 1)) : D32(nr); 18,0). }
-        bw = Größte(bw; 1,5).
+        wenn nebeneinander { bw = Min((schritt * 0,56 - luft * D32(nr - 1)) : D32(nr); 18,0). }
+        bw = Max(bw; 1,5).
         wenn ego/gezeigt >= 0
         {
             ## ein leiser Streifen hinter der Stelle unter dem Zeiger
-            innen | D32 = Kleinste(4,0; schritt * 0,08).
+            innen | D32 = Min(4,0; schritt * 0,08).
             streifen | Rechteck = {
                 /x = plot/x + schritt * D32(ego/gezeigt) + innen; /y = plot/y - 4,0;
                 /breite = schritt - innen * 2,0; /höhe = plot/höhe + 4,0
             }.
-            z/RundRechteck(streifen; Kleinste(8,0; streifen/breite * 0,25); MitAlpha(ui/Farbe(/Vordergrund); 0,05 * ego/schweb)).
+            z/RundRechteck(streifen; Min(8,0; streifen/breite * 0,25); MitAlpha(ui/Farbe(/Vordergrund); 0,05 * ego/schweb)).
         }
-        rund | D32 = Kleinste(4,0; bw * 0,3).
+        rund | D32 = Min(4,0; bw * 0,3).
         für i | 0..ego/stellen
         {
             mitte | D32 = ego/X(plot; i).
@@ -958,13 +946,13 @@ impl XyMaler
                 {
                     x = mitte - (bw * D32(nr) + luft * D32(nr - 1)) * 0,5 + (bw + luft) * D32(k).
                 }
-                ya | D32 = ego/Y(plot; Klemme64(von; ego/skala/lo; ego/skala/hi)).
-                yb | D32 = ego/Y(plot; Klemme64(von + w; ego/skala/lo; ego/skala/hi)).
-                r | Rechteck = { /x = x; /y = Kleinste(ya; yb); /breite = bw; /höhe = Abs(ya - yb) }.
+                ya | D32 = ego/Y(plot; Begrenze(von; ego/skala/lo; ego/skala/hi)).
+                yb | D32 = ego/Y(plot; Begrenze(von + w; ego/skala/lo; ego/skala/hi)).
+                r | Rechteck = { /x = x; /y = Min(ya; yb); /breite = bw; /höhe = Abs(ya - yb) }.
                 ro | D32 = 0,0.
                 ru | D32 = 0,0.
-                wenn außen ∧ v > 0,0 { ro = Kleinste(rund; r/höhe). }
-                wenn außen ∧ v < 0,0 { ru = Kleinste(rund; r/höhe). }
+                wenn außen ∧ v > 0,0 { ro = Min(rund; r/höhe). }
+                wenn außen ∧ v < 0,0 { ru = Min(rund; r/höhe). }
                 z/RundRechteckEcken(r; ro; ro; ru; ru; ego/farben[k]).
             }
         }
@@ -976,7 +964,7 @@ impl XyMaler
         nr | N64 = ego/reihen/länge.
         n | N64 = ego/stellen.
         glatt | Bool = ego/geglättet ∧ ego/Schritt(plot) >= 4,0.
-        null_y | D32 = ego/Y(plot; Klemme64(0,0; ego/skala/lo; ego/skala/hi)).
+        null_y | D32 = ego/Y(plot; Begrenze(D64(0,0); ego/skala/lo; ego/skala/hi)).
         stapel | []D64 = BildFeld(ui; D64; n).
         ## je Reihe Läufe ohne Lücke, jeder ein Linienzug; erst alle Flächen, dann alle Linien darüber
         für durchgang | 0..2
@@ -1116,7 +1104,7 @@ XyDiagramm || (ui | *Wieland; beschriftung | Text; reihen_ein | []Diagrammreihe;
     fs | D32 = ui/Maße()/text_xs - 0,5.
     für k | 0..=skala/striche
     {
-        rand_l = Größte(rand_l; TextBreite(ui; skala/Beschriften(ui; skala/Strich(k); form); /Fließtext; fs)).
+        rand_l = Max(rand_l; TextBreite(ui; skala/Beschriften(ui; skala/Strich(k); form); /Fließtext; fs)).
     }
     texte | []Text = KopiereTexte(ui; stil/beschriftungen).
     rand_u | D32 = 4,0.
@@ -1127,7 +1115,7 @@ XyDiagramm || (ui | *Wieland; beschriftung | Text; reihen_ein | []Diagrammreihe;
     plot | Rechteck = XyPlot(d/vor; rand_l; rand_u).
     wenn d/i/schwebt ∧ stellen > 0 ∧ plot/breite > 10,0
     {
-        rel | D32 = Klemme((ui/MausX() - plot/x) : plot/breite; 0,0; 1,0).
+        rel | D32 = Begrenze((ui/MausX() - plot/x) : plot/breite; 0,0; 1,0).
         wenn art == /Balken { stelle = G32(Boden(rel * D32(stellen))). }
         sonst { stelle = G32(Boden(rel * D32(stellen - 1) + 0,5)). }
         wenn stelle >= G32(stellen) { stelle = G32(stellen) - 1. }
@@ -1148,7 +1136,7 @@ XyDiagramm || (ui | *Wieland; beschriftung | Text; reihen_ein | []Diagrammreihe;
 
     ## was die Ränder der Zeichenfläche in den Einheiten der Anmerkungen bedeuten
     x0 | D64 = 0,0.
-    x1 | D64 = Größte64(D64(stellen) - 1,0; 0,0).
+    x1 | D64 = Max(D64(stellen) - 1,0; 0,0).
     wenn stil/x_bis > stil/x_von { x0 = stil/x_von. x1 = stil/x_bis. }
     wenn art == /Balken
     {
@@ -1248,10 +1236,10 @@ impl Maler für RingMaler
     Male || (*ego; z | *Zeichner; r | Rechteck)
     {
         ui | *Wieland = ego/ui.
-        g | D32 = Kleinste(r/breite; r/höhe).
+        g | D32 = Min(r/breite; r/höhe).
         mx | D32 = r/x + r/breite * 0,5.
         my | D32 = r/y + r/höhe * 0,5.
-        dicke | D32 = Größte(6,0; g * 0,085).
+        dicke | D32 = Max(6,0; g * 0,085).
         radius | D32 = g * 0,5 - dicke * 0,5 - 4,0.
         wenn radius < 4,0 { ergo. }
         kreis | D32 = D32(TAU).
@@ -1276,7 +1264,7 @@ impl Maler für RingMaler
             sonst
             {
                 ## auch das kleinste Segment behält einen Strich
-                l | D32 = Größte(bogen - spalt; Kleinste(bogen; spalt) * 0,4).
+                l | D32 = Max(bogen - spalt; Min(bogen; spalt) * 0,4).
                 z/Bogen(mx; my; radius; th; start + (bogen - l) * 0,5; l; farbe; unwahr).
             }
             start += bogen.
@@ -1289,7 +1277,7 @@ impl Maler für RingMaler
             zahl = D64(ego/posten[N64(ego/gezeigt)]/wert).
             unten = ego/posten[N64(ego/gezeigt)]/name.
         }
-        vs | D32 = Größte(14,0; g * 0,15).
+        vs | D32 = Max(14,0; g * 0,15).
         SchreibeAn(ui; z; WertText(ui; zahl; ego/form); mx; my - g * 0,035; /Mitte; /Anzeige; vs; ui/Farbe(/Vordergrund)).
         SchreibeAn(ui; z; unten; mx; my + vs * 0,5 + 8,0; /Mitte; /Fließtext; ui/Maße()/text_sm; ui/Farbe(/TextSekundär)).
     }
@@ -1307,8 +1295,8 @@ impl Maler für AnteilMaler
     Male || (*ego; z | *Zeichner; r | Rechteck)
     {
         z/RundRechteck(r; r/höhe * 0,5; ego/bahn).
-        b | D32 = r/breite * Begrenze01(ego/anteil).
-        wenn b > 0,5 { z/RundRechteck({ /x = r/x; /y = r/y; /breite = Größte(b; r/höhe); /höhe = r/höhe }; r/höhe * 0,5; ego/farbe). }
+        b | D32 = r/breite * Begrenze(ego/anteil; 0,0; 1,0).
+        wenn b > 0,5 { z/RundRechteck({ /x = r/x; /y = r/y; /breite = Max(b; r/höhe); /höhe = r/höhe }; r/höhe * 0,5; ego/farbe). }
     }
 }
 
@@ -1448,9 +1436,9 @@ impl MessMaler
     MaleSegmente || (*ego; z | *Zeichner; mx | D32; my | D32)
     {
         r | D32 = ego/radius - 9,0.
-        halb | D32 = Größte(4,0; ego/radius * 0,075).
-        breite | D32 = Größte(2,5; ego/radius * 0,044).
-        n | N64 = N64(Klemme(Runde(r * ego/weite : 12,0); 12,0; 60,0)).
+        halb | D32 = Max(4,0; ego/radius * 0,075).
+        breite | D32 = Max(2,5; ego/radius * 0,044).
+        n | N64 = N64(Begrenze(Runde(r * ego/weite : 12,0); 12,0; 60,0)).
         bahn | Farbe = LeerFarbe(ego/ui).
         für i | 0..n
         {
@@ -1467,7 +1455,7 @@ impl MessMaler
     {
         ui | *Wieland = ego/ui.
         r | D32 = ego/radius - 14,0.
-        dicke | D32 = Größte(5,0; ego/radius * 0,085).
+        dicke | D32 = Max(5,0; ego/radius * 0,085).
         z/Bogen(mx; my; r; dicke; ego/start; ego/weite; LeerFarbe(ui)).
         wenn ego/anteil > 0,001 { z/Bogen(mx; my; r; dicke; ego/start; ego/weite * ego/anteil; ego/farbe). }
         fs | D32 = ui/Maße()/text_xs.
@@ -1482,7 +1470,7 @@ impl MessMaler
         {
             /Etwas(ziel) =>
             {
-                w | D32 = ego/start + ego/weite * Begrenze01((ziel - ego/klein) : (ego/groß - ego/klein)).
+                w | D32 = ego/start + ego/weite * Begrenze((ziel - ego/klein) : (ego/groß - ego/klein); 0,0; 1,0).
                 kx | D32 = Kos(w).
                 ky | D32 = Sin(w).
                 innen | D32 = r - dicke * 0,5 - 4,0.
@@ -1504,7 +1492,7 @@ impl MessMaler
     {
         ui | *Wieland = ego/ui.
         t | *Farbtafel = ui/Maße().
-        eg | D32 = Größte(t/text_sm; größe * 0,4).
+        eg | D32 = Max(t/text_sm; größe * 0,4).
         wb | D32 = TextBreite(ui; ego/wert; /Anzeige; größe).
         eb | D32 = 0,0.
         wenn ego/einheit/länge > 0 { eb = TextBreite(ui; ego/einheit; /Fließtext; eg) + 3,0. }
@@ -1536,18 +1524,18 @@ impl Maler für MessMaler
         my | D32 = r/y + 4,0 + ego/radius.
         wenn ego/art == /Ring
         {
-            dicke | D32 = Größte(4,0; ego/radius * 0,1).
+            dicke | D32 = Max(4,0; ego/radius * 0,1).
             bahn | D32 = ego/radius - dicke * 0,5.
             z/Bogen(mx; my; bahn; dicke; 0,0; D32(TAU); LeerFarbe(ui); unwahr).
             wenn ego/anteil > 0,001 { z/Bogen(mx; my; bahn; dicke; 0,0 - D32(TAU) * 0,25; D32(TAU) * ego/anteil; ego/farbe). }
             hoch | D32 = 0,0.
             wenn ego/beschriftung/länge > 0 { hoch = 8,0. }
-            ego/MaleWert(z; mx; my - hoch; Größte(18,0; ego/radius * 0,4)).
+            ego/MaleWert(z; mx; my - hoch; Max(18,0; ego/radius * 0,4)).
         }
         sonst
         {
             wenn ego/art == /Segmente { ego/MaleSegmente(z; mx; my). } sonst { ego/MaleBogen(z; mx; my). }
-            ego/MaleWert(z; mx; my - 4,0; Größte(18,0; ego/radius * 0,4)).
+            ego/MaleWert(z; mx; my - 4,0; Max(18,0; ego/radius * 0,4)).
         }
         SchreibeAn(ui; z; ego/zusatz; mx; r/Unten() - 10,0; /Mitte; /Fließtext; ui/Maße()/text_sm; ui/Farbe(/TextGedämpft)).
     }
@@ -1584,7 +1572,7 @@ impl Wieland
         {
             farben[k] = TonFarbe(ego; posten[k]/farbe; k).
             summe += D64(posten[k]/wert).
-            größter = Größte(größter; posten[k]/wert).
+            größter = Max(größter; posten[k]/wert).
         }
 
         ## das Segment unter dem Zeiger: im Ring, dann nach dem Winkel
@@ -1594,7 +1582,7 @@ impl Wieland
             dx | D32 = ego/MausX() - d/vor/x - d/vor/breite * 0,5.
             dy | D32 = ego/MausY() - d/vor/y - d/vor/höhe * 0,5.
             abstand | D32 = Wurzel(dx * dx + dy * dy).
-            g | D32 = Kleinste(d/vor/breite; d/vor/höhe).
+            g | D32 = Min(d/vor/breite; d/vor/höhe).
             wenn abstand > g * 0,3 ∧ abstand < g * 0,5
             {
                 w | D32 = Atan2(dy; dx) + D32(TAU) * 0,25.
@@ -1671,7 +1659,7 @@ impl Wieland
         ende | D32 = groß.
         wenn ¬(ende > klein) { ende = klein + 1,0. }
         anteil | D32 = 0,0.
-        wenn IstWert(wert) { anteil = Begrenze01((wert - klein) : (ende - klein)). }
+        wenn IstWert(wert) { anteil = Begrenze((wert - klein) : (ende - klein); 0,0; 1,0). }
         ## der erste Auftritt läuft von null los
         ü; neu |= ZustandNeu(ego; Übergang; ego/KennungAus(id; »wert«)).
         wenn neu { *ü = Übergang/Neu(0,0). }
@@ -1681,7 +1669,7 @@ impl Wieland
         größe | D32 = stil/größe.
         wenn größe <= 0,0 { größe = 200,0. }
         grad | D32 = 270,0.
-        wenn stil/winkel > 0,0 { grad = Klemme(stil/winkel; 90,0; 300,0). }
+        wenn stil/winkel > 0,0 { grad = Begrenze(stil/winkel; 90,0; 300,0). }
         weite | D32 = grad : 360,0 * D32(TAU).
         start | D32 = D32(TAU) * 0,25 + (D32(TAU) - weite) * 0,5.
         radius | D32 = größe * 0,5 - 4,0.
@@ -1718,10 +1706,10 @@ impl Wieland
         {
             bogen | D32 = radius * Sin(start) + 6,0.
             wenn enden { bogen += 18,0. }
-            text | D32 = Größte(18,0; radius * 0,4) * 0,6 + 4,0.
+            text | D32 = Max(18,0; radius * 0,4) * 0,6 + 4,0.
             wenn name/länge > 0 { text += 14,0. }
             wenn plakette/länge > 0 { text += 24,0. }
-            höhe = 4,0 + radius + Größte(bogen; text).
+            höhe = 4,0 + radius + Max(bogen; text).
         }
         wenn stil/zusatz/länge > 0 { höhe += 24,0. }
 

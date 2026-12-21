@@ -178,12 +178,12 @@ impl Wieland
         sicht | D32 = s/sicht_h.
         wenn sicht <= 0,0 { sicht = ego/höhe. }
         gesamt | D32 = D32(anzahl) * zeilenhöhe.
-        max | D32 = Größte(gesamt - sicht; 0,0).
+        max | D32 = Max(gesamt - sicht; 0,0).
         wenn s/y > max { s/y = max. }
         wenn s/y < 0,0 { s/y = 0,0. }
         von | N64 = N64(Boden(s/y : zeilenhöhe)).
         ## die letzte angeschnittene Zeile gehört dazu, eine, die genau am Rand endet, nicht
-        bis | N64 = N64(Größte(Boden((s/y + sicht) : zeilenhöhe - 0,001); 0,0)) + 1.
+        bis | N64 = N64(Max(Boden((s/y + sicht) : zeilenhöhe - 0,001); 0,0)) + 1.
         wenn von > anzahl { von = anzahl. }
         wenn bis > anzahl { bis = anzahl. }
         ergo von; bis.
@@ -824,7 +824,7 @@ impl Wieland
         wenn z/bearb_zeile > anzahl { z/bearb_zeile = 0. }
 
         ## Sichtbare Spalten: zu schmal, verschwinden die mit der höchsten Priorität
-        n_spalten | N64 = Kleinste64(spalten/länge; RASTER_SPALTEN_MAX).
+        n_spalten | N64 = Min(spalten/länge; RASTER_SPALTEN_MAX).
         verfügbar | D32 = -1,0.
         weiche ego/Vorbild(körper)
         {
@@ -1088,7 +1088,7 @@ impl Wieland
                 wenn alle { stellung = /An. }
                 mit ego/Kasten(k) { ego/Kästchenblatt(stellung). }
             }
-            für n | 0..Kleinste64(r/spalten/länge; RASTER_SPALTEN_MAX)
+            für n | 0..Min(r/spalten/länge; RASTER_SPALTEN_MAX)
             {
                 sp | *Rasterspalte = &r/spalten[N64(n)].
                 b | D32 = ego/RasterBreite(z; r/spalten; N64(n)).
@@ -1114,7 +1114,7 @@ impl Wieland
                         }
                         wenn gi/ziehen
                         {
-                            b = Größte(z/zieh_breite + gi/zieh_dx; 40,0).
+                            b = Max(z/zieh_breite + gi/zieh_dx; 40,0).
                             z/breiten[N64(n)] = b.
                             z/breiten_gesetzt[N64(n)] = wahr.
                         }
@@ -1373,12 +1373,6 @@ impl DatenrasterRahmen
     }
 }
 
-Kleinste64 || (a | N64; b | N64) -> N64
-{
-    wenn a < b { ergo a. }
-    ergo b.
-}
-
 ## ---------------------------------------------------------------------------
 ## Filterleiste
 ## ---------------------------------------------------------------------------
@@ -1421,7 +1415,7 @@ impl Wieland
         id | Kennung = ego/Kennung(beschriftung).
         z | *FilterleistenZustand = Zustand(ego; FilterleistenZustand; id).
         erg | Bool = unwahr.
-        n_felder | N64 = Kleinste64(Kleinste64(felder/länge; masken/länge); 64).
+        n_felder | N64 = Min(Min(felder/länge; masken/länge); 64).
         mit ego/Kennungsbereich(beschriftung)
         {
             mit ego/Zeile({ /breite = /Füllen; /quer = /Mitte; /abstand = 8,0; /umbruch = wahr })
@@ -1445,7 +1439,7 @@ impl Wieland
                     gewählt | N64 = 0.
                     erster | Text = »«.
                     zweiter | Text = »«.
-                    für w | 0..Kleinste64(feld/werte/länge; 64)
+                    für w | 0..Min(feld/werte/länge; 64)
                     {
                         wenn masken[N64(f)] != 0 ∧ FilterPasst(masken[N64(f)]; N64(w))
                         {
@@ -1472,7 +1466,7 @@ impl Wieland
                     mit m |= ego/Menüknopf(marke; { /art = art; /größe = /Klein; /symbol = feld/symbol; /breite = 180,0 })
                     {
                         m/Abschnitt(feld/name).
-                        für w | 0..Kleinste64(feld/werte/länge; 64)
+                        für w | 0..Min(feld/werte/länge; 64)
                         {
                             haken | Bool = masken[N64(f)] != 0 ∧ FilterPasst(masken[N64(f)]; N64(w)).
                             wenn m/Eintrag(TextFormat(ego; »{}##wert{}«; feld/werte[N64(w)]; w); { /angehakt = haken })

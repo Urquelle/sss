@@ -54,7 +54,7 @@ WärmeFarbe || (ui | *Wieland; voll | Farbe; stufe | N64) -> Farbe
 WärmeStufe || (t | D32) -> N64
 {
     wenn ¬(t >= 0,05) { ergo 0. }
-    ergo N64(Klemme(1,0 + Boden(t * 4,0 - 0,0001); 1,0; 4,0)).
+    ergo N64(Begrenze(1,0 + Boden(t * 4,0 - 0,0001); 1,0; 4,0)).
 }
 
 WärmeMaler || schablone
@@ -86,10 +86,10 @@ impl WärmeMaler
         n | D32 = D32(ego/spalten).
         platz | D32 = breite - ego/rand_l.
         z | D32 = (platz - 5,0 * (n - 1,0)) : n.
-        wenn z >= 20,0 { ergo Kleinste(z; 28,0); 5,0. }
+        wenn z >= 20,0 { ergo Min(z; 28,0); 5,0. }
         z = (platz - 3,0 * (n - 1,0)) : n.
-        wenn z >= 12,0 { ergo Kleinste(z; 28,0); 3,0. }
-        ergo Klemme((platz - 2,0 * (n - 1,0)) : n; 4,0; 12,0); 2,0.
+        wenn z >= 12,0 { ergo Min(z; 28,0); 3,0. }
+        ergo Begrenze((platz - 2,0 * (n - 1,0)) : n; 4,0; 12,0); 2,0.
     }
 
     ##* Die Zelle (`zeile`; `spalte`) im Rechteck `r`
@@ -138,7 +138,7 @@ impl Maler für WärmeMaler
         ui | *Wieland = ego/ui.
         fs | D32 = ui/Maße()/text_xs.
         zelle; spalt |= ego/Zelle(r/breite).
-        rund | D32 = Klemme(zelle * 0,22; 2,0; 6,0).
+        rund | D32 = Begrenze(zelle * 0,22; 2,0; 6,0).
         an | Bool = ego/gezeigt >= 0 ∧ ego/schweb > 0,5.
         zeile_an | N64 = ego/zeilen.
         spalte_an | N64 = ego/spalten.
@@ -146,7 +146,7 @@ impl Maler für WärmeMaler
         gedämpft | Farbe = ui/Farbe(/TextGedämpft).
         betont | Farbe = ui/Farbe(/Vordergrund).
         ## in kleinen Zellen nur jeder so vielte Zeilenname, dass sie sich nicht berühren
-        jede | N64 = N64(Größte(Decke(14,0 : (zelle + spalt)); 1,0)).
+        jede | N64 = N64(Max(Decke(14,0 : (zelle + spalt)); 1,0)).
         stufen | [WÄRME_STUFEN]Farbe = {}.
         für s | 0..WÄRME_STUFEN { stufen[N64(s)] = WärmeFarbe(ui; ego/farbe; N64(s)). }
 
@@ -166,7 +166,7 @@ impl Maler für WärmeMaler
                 stufe | N64 = 0.
                 wenn IstWert(v) { stufe = WärmeStufe(ego/Anteil(v)). }
                 ## von links nach rechts aufblühen
-                a | D32 = Begrenze01(ego/auftritt * 1,8 - D32(j) : D32(ego/spalten) * 0,8).
+                a | D32 = Begrenze(ego/auftritt * 1,8 - D32(j) : D32(ego/spalten) * 0,8; 0,0; 1,0).
                 farbe | Farbe = stufen[stufe].
                 wenn a < 1,0 { farbe = FarbeMischen(stufen[0]; farbe; a). }
                 z/RundRechteck(ego/Feld(&r; i; j); rund; farbe).
@@ -175,7 +175,7 @@ impl Maler für WärmeMaler
         wenn ego/gezeigt >= 0
         {
             f | Rechteck = ego/Feld(&r; N64(ego/gezeigt) : ego/spalten; N64(ego/gezeigt) % ego/spalten).
-            weg | D32 = Kleinste(spalt * 0,5; 2,5).
+            weg | D32 = Min(spalt * 0,5; 2,5).
             z/RundRechteck({ /x = f/x - weg; /y = f/y - weg; /breite = f/breite + weg * 2,0; /höhe = f/höhe + weg * 2,0 };
                            rund + weg; {}; 1,5; MitAlpha(betont; ego/schweb)).
         }
@@ -202,7 +202,7 @@ impl Maler für WärmeMaler
 
         ## links der Wertebereich, rechts die Stufen von »weniger« nach »mehr«
         ky | D32 = unten + 10,0.
-        ks | D32 = Kleinste(12,0; zelle).
+        ks | D32 = Min(12,0; zelle).
         letzte | Rechteck = ego/Feld(&r; 0; ego/spalten - 1).
         rechts | D32 = letzte/Rechts().
         bereich | Text = TextFormat(ui; »{} – {}«; WertText(ui; D64(ego/lo); ego/form); WertText(ui; D64(ego/hi); ego/form)).
@@ -221,7 +221,7 @@ impl Maler für WärmeMaler
             für s | 0..WÄRME_STUFEN
             {
                 x | D32 = rechts - skala_b + D32(s) * (ks + 4,0).
-                z/RundRechteck({ /x = x; /y = ky; /breite = ks; /höhe = ks }; Klemme(ks * 0,18; 1,5; 5,0); stufen[N64(s)]).
+                z/RundRechteck({ /x = x; /y = ky; /breite = ks; /höhe = ks }; Begrenze(ks * 0,18; 1,5; 5,0); stufen[N64(s)]).
             }
         }
         wenn mit_worten { SchreibeAn(ui; z; »weniger«; rechts - skala_b - 8,0; ky + ks * 0,5; /Ende; /Fließtext; fs; gedämpft). }
@@ -249,7 +249,7 @@ KachelVerhältnis || (größte | D32; kleinste | D32; summe | D32; kante | D32) 
 {
     k2 | D32 = kante * kante.
     s2 | D32 = summe * summe.
-    ergo Größte(k2 * größte : s2; s2 : (k2 * kleinste)).
+    ergo Max(k2 * größte : s2; s2 : (k2 * kleinste)).
 }
 
 ##* Teilt `r` in Kacheln mit Flächen im Verhältnis der `werte` (absteigend sortiert), möglichst quadratisch
@@ -270,7 +270,7 @@ KachelnLegen || (werte | []D32; r | Rechteck; ziel | []Rechteck)
     i | N64 = 0.
     solange i < n
     {
-        kante | D32 = Kleinste(rest/breite; rest/höhe).
+        kante | D32 = Min(rest/breite; rest/höhe).
         wenn kante <= 0,01 { raus. }
         ## so lange anhängen, wie die Reihe dadurch nicht schmaler wird
         größte | D32 = D32(D64(werte[i]) * faktor).
@@ -297,8 +297,8 @@ KachelnLegen || (werte | []D32; r | Rechteck; ziel | []Rechteck)
             sonst { ziel[k] = { /x = ort; /y = rest/y; /breite = l; /höhe = dicke }. }
             ort += l.
         }
-        wenn quer { rest/x = rest/x + dicke. rest/breite = Größte(rest/breite - dicke; 0,0). }
-        sonst { rest/y = rest/y + dicke. rest/höhe = Größte(rest/höhe - dicke; 0,0). }
+        wenn quer { rest/x = rest/x + dicke. rest/breite = Max(rest/breite - dicke; 0,0). }
+        sonst { rest/y = rest/y + dicke. rest/höhe = Max(rest/höhe - dicke; 0,0). }
         i = j.
     }
 }
@@ -365,7 +365,7 @@ impl Maler für BaumkarteMaler
             ## 3 Punkte Lücke zwischen den Kacheln
             c | Rechteck = { /x = kacheln[rang]/x + 1,5; /y = kacheln[rang]/y + 1,5; /breite = kacheln[rang]/breite - 3,0; /höhe = kacheln[rang]/höhe - 3,0 }.
             wenn c/breite <= 0,5 ∨ c/höhe <= 0,5 { weiter. }
-            a | D32 = Begrenze01(ego/auftritt * 1,6 - D32(rang) : D32(n) * 0,6).
+            a | D32 = Begrenze(ego/auftritt * 1,6 - D32(rang) : D32(n) * 0,6; 0,0; 1,0).
             g | D32 = 0,92 + 0,08 * a.
             klein | Rechteck = {
                 /x = c/x + c/breite * (1,0 - g) * 0,5; /y = c/y + c/höhe * (1,0 - g) * 0,5; /breite = c/breite * g; /höhe = c/höhe * g
@@ -375,7 +375,7 @@ impl Maler für BaumkarteMaler
             wenn k/farbe != /Standard { füllung = TonFarbe(ui; k/farbe; nr). }
             sonst
             {
-                anteil | D32 = k/wert : Größte(ego/sortiert[0]; 0,000001).
+                anteil | D32 = k/wert : Max(ego/sortiert[0]; 0,000001).
                 füllung = FarbeMischen(ui/Farbe(/Fläche); ui/Farbe(/Vordergrund); 0,05 + 0,06 * anteil).
             }
             marke | D32 = 0,0.
@@ -389,7 +389,7 @@ impl Maler für BaumkarteMaler
                 rand = FarbeMischen(haar; akzent; marke).
                 rb = 1,5.
             }
-            z/RundRechteck(klein; Kleinste(10,0; Kleinste(c/breite; c/höhe) * 0,25); MitAlpha(füllung; a); rb; MitAlpha(rand; a)).
+            z/RundRechteck(klein; Min(10,0; Min(c/breite; c/höhe) * 0,25); MitAlpha(füllung; a); rb; MitAlpha(rand; a)).
             ego/Beschrifte(z; k; c; füllung; marke > 0,5; a).
         }
     }
@@ -440,7 +440,7 @@ impl NetzMaler
     {
         v | D32 = ReihenWert(&ego/reihen[k]; i).
         l | D32 = 0,0.
-        wenn v != LÜCKE { l = Klemme(ego/skala/Lage(D64(v)); 0,0; 1,15) * weit * ego/radius. }
+        wenn v != LÜCKE { l = Begrenze(ego/skala/Lage(D64(v)); 0,0; 1,15) * weit * ego/radius. }
         w | D32 = NetzWinkel(i; ego/achsen/länge).
         ergo { /x = mitte/x + Kos(w) * l; /y = mitte/y + Sin(w) * l }.
     }
@@ -568,11 +568,11 @@ impl Maler für TrichterMaler
             s | *Diagrammposten = &ego/stufen[k].
             y | D32 = r/y + D32(k) * (TRICHTER_STUFE + TRICHTER_LÜCKE).
             ym | D32 = y + TRICHTER_STUFE * 0,5.
-            a | D32 = Begrenze01(ego/auftritt * 1,6 - D32(k) : D32(n) * 0,6).
+            a | D32 = Begrenze(ego/auftritt * 1,6 - D32(k) : D32(n) * 0,6; 0,0; 1,0).
             anteil | D32 = 0,0.
             wenn ego/größter > 0,0 { anteil = s/wert : ego/größter. }
-            b | D32 = Größte(6,0; platz * anteil * a).
-            farbe | Farbe = FarbeMischen(ego/farbe; ui/Farbe(/Fläche); Kleinste(0,13 * D32(k); 0,65)).
+            b | D32 = Max(6,0; platz * anteil * a).
+            farbe | Farbe = FarbeMischen(ego/farbe; ui/Farbe(/Fläche); Min(0,13 * D32(k); 0,65)).
             wenn s/farbe != /Standard { farbe = TonFarbe(ui; s/farbe; k). }
             an | Bool = ego/gezeigt >= 0 ∧ N64(ego/gezeigt) == k.
             wenn ego/gezeigt >= 0 ∧ ¬an { farbe = FarbeMischen(farbe; ui/Farbe(/Fläche); 0,3 * ego/schweb). }
@@ -692,7 +692,7 @@ impl SankeyPlan
 {
     Menge || (*ego; i | N64) -> D32
     {
-        ergo Größte(ego/ein[i]; ego/aus[i]).
+        ergo Max(ego/ein[i]; ego/aus[i]).
     }
 
     ## »860 · 62 %«: der Wert und, außer bei Quellen, der Anteil am Ganzen
@@ -717,7 +717,7 @@ impl SankeyPlan
         {
             menge; anzahl |= ego/Spaltensumme(c).
             wenn menge <= 0,0 { weiter. }
-            f | D32 = Größte(r/höhe - SANKEY_ABSTAND * D32(anzahl - 1); 0,0) : menge.
+            f | D32 = Max(r/höhe - SANKEY_ABSTAND * D32(anzahl - 1); 0,0) : menge.
             wenn ¬hat ∨ f < erg/faktor { erg/faktor = f. }
             hat = wahr.
         }
@@ -733,7 +733,7 @@ impl SankeyPlan
             {
                 wenn ego/spalte[i] != c ∨ ego/Menge(i) <= 0,0 { weiter. }
                 h | D32 = ego/Menge(i) * erg/faktor.
-                erg/felder[i] = { /x = x; /y = y; /breite = SANKEY_KNOTEN; /höhe = Größte(h; 2,0) }.
+                erg/felder[i] = { /x = x; /y = y; /breite = SANKEY_KNOTEN; /höhe = Max(h; 2,0) }.
                 y += h + SANKEY_ABSTAND.
             }
         }
@@ -915,10 +915,10 @@ impl Maler für SankeyMaler
             z/RundRechteck(f; 3,0; farbe).
             ## neben dem Knoten der Name, darunter der Wert; bis zur nächsten Spalte ist Platz
             x | D32 = f/Rechts() + 10,0.
-            platz | D32 = Größte(r/Rechts() - x; 8,0).
+            platz | D32 = Max(r/Rechts() - x; 8,0).
             wenn p/spalte[i] < p/letzte_spalte
             {
-                platz = Größte((r/breite - p/rand_r - SANKEY_KNOTEN) : D32(p/letzte_spalte) - SANKEY_KNOTEN - 16,0; 8,0).
+                platz = Max((r/breite - p/rand_r - SANKEY_KNOTEN) : D32(p/letzte_spalte) - SANKEY_KNOTEN - 16,0; 8,0).
             }
             y | D32 = f/y + f/höhe * 0,5.
             z/TextMittig(ui/Schriften(); p/knoten[i]/name; { /x = x; /y = y - 16,0; /breite = platz; /höhe = 16,0 }; &ts_name; MitAlpha(ui/Farbe(/Vordergrund); a)).
@@ -993,8 +993,8 @@ SankeyPlanen || (ui | *Wieland; knoten_ein | []Sankeyknoten; flüsse_ein | []San
     für i | 0..n
     {
         wenn p/spalte[i] != p/letzte_spalte ∨ p/Menge(i) <= 0,0 { weiter. }
-        b | D32 = Größte(TextBreite(ui; p/knoten[i]/name; /Mittel; t/text_sm); TextBreite(ui; p/Zahl(ui; i); /Fließtext; t/text_xs)).
-        p/rand_r = Größte(p/rand_r; b + 12,0).
+        b | D32 = Max(TextBreite(ui; p/knoten[i]/name; /Mittel; t/text_sm); TextBreite(ui; p/Zahl(ui; i); /Fließtext; t/text_xs)).
+        p/rand_r = Max(p/rand_r; b + 12,0).
     }
     ergo p.
 }
@@ -1073,7 +1073,7 @@ impl StreuMaler
     Radius || (*ego; p | *Streupunkt) -> D32
     {
         wenn ego/größte <= 0,0 { ergo 4,5. }
-        ergo 3,5 + Wurzel(Größte(p/größe; 0,0) : ego/größte) * 11,0.
+        ergo 3,5 + Wurzel(Max(p/größe; 0,0) : ego/größte) * 11,0.
     }
 }
 
@@ -1138,7 +1138,7 @@ impl Maler für StreuMaler
                 p | *Streupunkt = &reihe/punkte[i].
                 wenn ¬IstWert(p/x) ∨ ¬IstWert(p/y) { weiter. }
                 q | Vek2 = ego/Ort(&plot; p).
-                a | D32 = Begrenze01(ego/auftritt * 1,6 - (q/x - plot/x) : plot/breite * 0,6).
+                a | D32 = Begrenze(ego/auftritt * 1,6 - (q/x - plot/x) : plot/breite * 0,6; 0,0; 1,0).
                 rad | D32 = ego/Radius(p) * a.
                 wenn rad < 0,2 { weiter. }
                 wenn ego/reihe >= 0 ∧ N64(ego/reihe) == k ∧ N64(ego/punkt) == i { rad += 1,5 * ego/schweb. }
@@ -1221,13 +1221,13 @@ KerzenFläche || schablone
 KerzenLege || (r | Rechteck; achse_b | D32; spanne | D64; mit_menge | Bool) -> KerzenFläche
 {
     erg | KerzenFläche = {}.
-    erg/plot = { /x = r/x; /y = r/y + 6,0; /breite = Größte(r/breite - achse_b; 10,0); /höhe = Größte(r/höhe - 6,0 - KERZEN_ACHSE; 10,0) }.
+    erg/plot = { /x = r/x; /y = r/y + 6,0; /breite = Max(r/breite - achse_b; 10,0); /höhe = Max(r/höhe - 6,0 - KERZEN_ACHSE; 10,0) }.
     mh | D32 = 0,0.
     luft | D32 = 0,0.
-    wenn mit_menge { mh = Größte(24,0; erg/plot/höhe * 0,18). luft = 8,0. }
-    erg/kurs = { /x = r/x; /y = erg/plot/y; /breite = erg/plot/breite; /höhe = Größte(erg/plot/höhe - mh - luft; 1,0) }.
+    wenn mit_menge { mh = Max(24,0; erg/plot/höhe * 0,18). luft = 8,0. }
+    erg/kurs = { /x = r/x; /y = erg/plot/y; /breite = erg/plot/breite; /höhe = Max(erg/plot/höhe - mh - luft; 1,0) }.
     erg/mengen = { /x = r/x; /y = erg/plot/Unten() - mh; /breite = erg/plot/breite; /höhe = mh }.
-    erg/schritt = D32(D64(erg/plot/breite) : Größte64(spanne; 0,001)).
+    erg/schritt = D32(D64(erg/plot/breite) : Max(spanne; 0,001)).
     ergo erg.
 }
 
@@ -1301,7 +1301,7 @@ impl KerzenMaler
         yt | D32 = ego/Y(f; s/k/tief).
         ya | D32 = ego/Y(f; s/k/anfang).
         ye | D32 = ego/Y(f; s/k/ende).
-        docht | D32 = Größte(yt - yh; 1,0).
+        docht | D32 = Max(yt - yh; 1,0).
         wenn ego/verschmolzen ∨ bw < 3,0 { z/Voll({ /x = x - 0,5; /y = yh; /breite = 1,0; /höhe = docht }; farbe). ergo. }
         wenn ego/art == /Strich
         {
@@ -1313,7 +1313,7 @@ impl KerzenMaler
         HaarSenkrecht(z; x; yh; docht; farbe).
         rund | D32 = 0,0.
         wenn bw >= 6,0 { rund = 1,5. }
-        z/RundRechteck({ /x = x - bw * 0,5; /y = Kleinste(ya; ye); /breite = bw; /höhe = Größte(Abs(ya - ye); 1,0) }; rund; farbe).
+        z/RundRechteck({ /x = x - bw * 0,5; /y = Min(ya; ye); /breite = bw; /höhe = Max(Abs(ya - ye); 1,0) }; rund; farbe).
     }
 }
 
@@ -1334,7 +1334,7 @@ impl Maler für KerzenMaler
             /Etwas(k) => { letzter_y = ego/Y(&f; k/ende). }
             /Nichts => {}
         }
-        raster | Skala = SchöneSkala(ego/skala/lo; ego/skala/hi; N64(Größte(Boden(f/kurs/höhe : 40,0); 2,0))).
+        raster | Skala = SchöneSkala(ego/skala/lo; ego/skala/hi; N64(Max(Boden(f/kurs/höhe : 40,0); 2,0))).
         für k | 0..=raster/striche
         {
             v | D64 = raster/Strich(k).
@@ -1354,7 +1354,7 @@ impl Maler für KerzenMaler
         mit z/Beschneide(f/plot)
         {
             bw | D32 = 1,0.
-            wenn ¬ego/verschmolzen { bw = Größte(Boden(f/schritt * 0,68); 1,0). }
+            wenn ¬ego/verschmolzen { bw = Max(Boden(f/schritt * 0,68); 1,0). }
             für i | 0..ego/säulen/länge { wenn ego/säulen[i]/da { ego/MaleSäule(z; &f; &ego/säulen[i]; bw). } }
             für l | 0..ego/linien/länge
             {
@@ -1407,7 +1407,7 @@ impl Maler für KerzenMaler
 KerzenZoom || (z | *KerzenZustand; faktor | D64; an | D64; kleinste | D64; größte | D64)
 {
     fest | D64 = z/erste + an * z/spanne.
-    z/spanne = Klemme64(z/spanne * faktor; kleinste; größte).
+    z/spanne = Begrenze(z/spanne * faktor; kleinste; größte).
     z/erste = fest - an * z/spanne.
 }
 
@@ -1460,11 +1460,11 @@ impl Wieland
                 wenn erster ∨ v > hi { hi = v. }
                 erster = unwahr.
             }
-            wenn hi <= lo { hi = lo + Größte(1,0; Abs(lo) * 0,001). }
+            wenn hi <= lo { hi = lo + Max(1,0; Abs(lo) * 0,001). }
         }
         t | *Farbtafel = ego/Maße().
         rand_l | D32 = 0,0.
-        für i | 0..stil/zeilen/länge { rand_l = Größte(rand_l; TextBreite(ego; stil/zeilen[i]; /Mittel; t/text_xs) + 12,0). }
+        für i | 0..stil/zeilen/länge { rand_l = Max(rand_l; TextBreite(ego; stil/zeilen[i]; /Mittel; t/text_xs) + 12,0). }
         voll | Farbe = ego/Farbe(FarbtonToken(stil/farbe)).
         m | *WärmeMaler = Bilddaten(ego; WärmeMaler; {
             /ui = ego; /werte = KopiereFeld(ego; werte[0..zeilen * spalten]); /zeilen = zeilen; /spalten = spalten;
@@ -1592,7 +1592,7 @@ impl Wieland
             für i | 0..n
             {
                 v | D32 = ReihenWert(&reihen[k]; i).
-                wenn v != LÜCKE { größter = Größte64(größter; D64(v)). }
+                wenn v != LÜCKE { größter = Max(größter; D64(v)). }
             }
         }
         skala | Skala = {}.
@@ -1607,8 +1607,8 @@ impl Wieland
         {
             kx | D32 = Abs(Kos(NetzWinkel(i; n))).
             b | D32 = TextBreite(ego; achsen[i]; /Mittel; t/text_xs).
-            wenn kx > 0,3 { rand = Größte(rand; b + 14,0 - radius * (1,0 - kx)). }
-            sonst { rand = Größte(rand; b * 0,5 - radius * (1,0 - kx)). }
+            wenn kx > 0,3 { rand = Max(rand; b + 14,0 - radius * (1,0 - kx)). }
+            sonst { rand = Max(rand; b * 0,5 - radius * (1,0 - kx)). }
         }
 
         m | *NetzMaler = Bilddaten(ego; NetzMaler; {
@@ -1685,8 +1685,8 @@ impl Wieland
         rand_l | D32 = 0,0.
         für k | 0..n
         {
-            größter = Größte(größter; stufen[k]/wert).
-            rand_l = Größte(rand_l; TextBreite(ego; stufen[k]/name; /Mittel; t/text_sm) + 20,0).
+            größter = Max(größter; stufen[k]/wert).
+            rand_l = Max(rand_l; TextBreite(ego; stufen[k]/name; /Mittel; t/text_sm) + 20,0).
         }
         schritt | D32 = TRICHTER_STUFE + TRICHTER_LÜCKE.
         stelle | G32 = -1.
@@ -1704,7 +1704,7 @@ impl Wieland
         breite | Maß = stil/breite.
         wenn MaßArt(breite) == 0 { breite = /Füllen. }
         ego/Blatt({
-            /kennung = id; /interaktiv = wahr; /breite = breite; /höhe = /Punkt(Größte(D32(n) * schritt - TRICHTER_LÜCKE; 1,0));
+            /kennung = id; /interaktiv = wahr; /breite = breite; /höhe = /Punkt(Max(D32(n) * schritt - TRICHTER_LÜCKE; 1,0));
             /maler = /Etwas(maler)
         }).
         wenn stelle >= 0
@@ -1755,7 +1755,7 @@ impl Wieland
                     x1 | D32 = lage/felder[N64(p/flüsse[l]/nach)]/x.
                     wenn x1 <= x0 ∨ mx < x0 ∨ mx > x1 { weiter. }
                     y | D32 = SankeyHöhe(lage/von_y[l]; lage/nach_y[l]; (mx - x0) : (x1 - x0)).
-                    wenn my >= y ∧ my <= y + Größte(p/flüsse[l]/wert * lage/faktor; 3,0) { stelle = G32(n + l). }
+                    wenn my >= y ∧ my <= y + Max(p/flüsse[l]/wert * lage/faktor; 3,0) { stelle = G32(n + l). }
                 }
             }
         }
@@ -1831,7 +1831,7 @@ impl Wieland
                 wenn erster ∨ D64(p/x) > x_hi { x_hi = D64(p/x). }
                 wenn erster ∨ D64(p/y) < y_lo { y_lo = D64(p/y). }
                 wenn erster ∨ D64(p/y) > y_hi { y_hi = D64(p/y). }
-                wenn IstWert(p/größe) { größte = Größte(größte; p/größe). }
+                wenn IstWert(p/größe) { größte = Max(größte; p/größe). }
                 erster = unwahr.
             }
         }
@@ -1845,7 +1845,7 @@ impl Wieland
         t | *Farbtafel = ego/Maße().
         für k | 0..=m/y_skala/striche
         {
-            m/rand_l = Größte(m/rand_l; TextBreite(ego; m/y_skala/Beschriften(ego; m/y_skala/Strich(k); m/y_form); /Fließtext; t/text_xs)).
+            m/rand_l = Max(m/rand_l; TextBreite(ego; m/y_skala/Beschriften(ego; m/y_skala/Strich(k); m/y_form); /Fließtext; t/text_xs)).
         }
 
         erg | StreuErgebnis = {}.
@@ -1943,12 +1943,12 @@ impl Wieland
 
         ## der erste Ausschnitt: etwa neun Punkte je Kerze, rechts die neueste
         alle | D64 = D64(n).
-        kleinste | D64 = Klemme64(alle; 1,0; 8,0).
-        größte | D64 = Größte64(8,0; alle * 1,1).
+        kleinste | D64 = Begrenze(alle; 1,0; 8,0).
+        größte | D64 = Max(alle * 1,1; 8,0).
         f | KerzenFläche = KerzenLege(fläche; z/achse_b; z/spanne; mit_menge).
         wenn ¬z/begonnen ∨ (¬z/mit_breite ∧ hat_vor)
         {
-            z/spanne = Klemme64(D64(f/plot/breite) : 9,0; kleinste; Größte64(alle; 1,0)).
+            z/spanne = Begrenze(D64(f/plot/breite) : 9,0; kleinste; Max(alle; 1,0)).
             z/erste = alle - z/spanne.
             z/begonnen = wahr.
             z/mit_breite = hat_vor.
@@ -1972,7 +1972,7 @@ impl Wieland
             sonst wenn rad != 0,0
             {
                 basis | D64 = 1,18.
-                KerzenZoom(z; Potenz(basis; D64(0 - rad)); D64(Begrenze01((mx - f/plot/x) : f/plot/breite)); kleinste; größte).
+                KerzenZoom(z; Potenz(basis; D64(0 - rad)); D64(Begrenze((mx - f/plot/x) : f/plot/breite; 0,0; 1,0)); kleinste; größte).
             }
         }
         wenn d/i/ziehen
@@ -1986,7 +1986,7 @@ impl Wieland
         wenn d/i/fokussiert ∧ n > 0
         {
             c | G64 = G64(z/cursor).
-            wenn ¬z/tasten { c = G64(Klemme64(Boden(z/erste + z/spanne) - 1,0; 0,0; alle - 1,0)). }
+            wenn ¬z/tasten { c = G64(Begrenze(Boden(z/erste + z/spanne) - 1,0; 0,0; alle - 1,0)). }
             weit | G64 = 1.
             wenn ego/eingabe/umschalt { weit = 10. }
             bewegt | Bool = unwahr.
@@ -1996,7 +1996,7 @@ impl Wieland
             wenn ego/NimmTaste(/Ende) { c = G64(n) - 1. bewegt = wahr. }
             wenn ego/NimmTaste(/NumPlus) { KerzenZoom(z; 1,0 : 1,4; 0,5; kleinste; größte). }
             wenn ego/NimmTaste(/NumMinus) { KerzenZoom(z; 1,4; 0,5; kleinste; größte). }
-            wenn ego/NimmTaste(/Ziffer0) ∨ ego/NimmTaste(/Num0) { z/spanne = Größte64(alle; kleinste). z/erste = 0,0. }
+            wenn ego/NimmTaste(/Ziffer0) ∨ ego/NimmTaste(/Num0) { z/spanne = Max(alle; kleinste). z/erste = 0,0. }
             wenn bewegt
             {
                 wenn c < 0 { c = 0. }
@@ -2012,7 +2012,7 @@ impl Wieland
         wenn mx != z/maus_x ∨ my != z/maus_y ∨ ¬d/i/fokussiert { z/tasten = unwahr. }
         ## ein Stück über beide Enden hinaus darf man schieben
         links_max | D64 = 0,0 - z/spanne * 0,2.
-        z/erste = Klemme64(z/erste; links_max; Größte64(alle - z/spanne * 0,8; links_max)).
+        z/erste = Begrenze(z/erste; links_max; Max(alle - z/spanne * 0,8; links_max)).
         z/folgt = z/erste + z/spanne >= alle - 0,01.
         f = KerzenLege(fläche; z/achse_b; z/spanne; mit_menge).
 
@@ -2028,8 +2028,8 @@ impl Wieland
         wenn geklickt { erg/geklickt = stelle. }
 
         ## die Kerzen im Ausschnitt, daraus der Kursbereich
-        i0 | N64 = N64(Klemme64(Boden(z/erste); 0,0; alle)).
-        i1 | N64 = N64(Klemme64(Decke(z/erste + z/spanne) + 1,0; 0,0; alle)).
+        i0 | N64 = N64(Begrenze(Boden(z/erste); 0,0; alle)).
+        i1 | N64 = N64(Begrenze(Decke(z/erste + z/spanne) + 1,0; 0,0; alle)).
         nl | N64 = stil/linien/länge.
         lo | D32 = 0,0.
         hi | D32 = 0,0.
@@ -2044,17 +2044,17 @@ impl Wieland
             für l | 0..nl
             {
                 v | D32 = ReihenWert(&stil/linien[l]; i).
-                wenn v != LÜCKE { lo = Kleinste(lo; v). hi = Größte(hi; v). }
+                wenn v != LÜCKE { lo = Min(lo; v). hi = Max(hi; v). }
             }
         }
         wenn erster { hi = 1,0. }
         rand | D32 = (hi - lo) * 0,07.
-        wenn hi - lo < Größte(Abs(hi) * 0,00001; 0,000001) { rand = Größte(Abs(hi) * 0,001; 0,5). }
+        wenn hi - lo < Max(Abs(hi) * 0,00001; 0,000001) { rand = Max(Abs(hi) * 0,001; 0,5). }
         lo_jetzt | D32 = KerzenFolge(ego; &z/lo; lo - rand; d/i/ziehen).
         hi_jetzt | D32 = KerzenFolge(ego; &z/hi; hi + rand; d/i/ziehen).
         form | Zahlform = KopiereForm(ego; stil/form).
         t | *Farbtafel = ego/Maße().
-        z/achse_b = Decke(Größte(TextBreite(ego; WertText(ego; D64(hi + rand); form); /Mittel; t/text_xs);
+        z/achse_b = Decke(Max(TextBreite(ego; WertText(ego; D64(hi + rand); form); /Mittel; t/text_xs);
                                  TextBreite(ego; WertText(ego; D64(lo - rand); form); /Mittel; t/text_xs))) + 20,0.
         f = KerzenLege(fläche; z/achse_b; z/spanne; mit_menge).
 
@@ -2079,9 +2079,9 @@ impl Wieland
             wenn verschmolzen
             {
                 von | D64 = Boden(z/erste + D64(s) : D64(f/schritt)).
-                bis | D64 = Größte64(Boden(z/erste + D64(s + 1) : D64(f/schritt)); von + 1,0).
-                a = N64(Klemme64(von; 0,0; alle)).
-                b = N64(Klemme64(bis; 0,0; alle)).
+                bis | D64 = Max(Boden(z/erste + D64(s + 1) : D64(f/schritt)); von + 1,0).
+                a = N64(Begrenze(von; 0,0; alle)).
+                b = N64(Begrenze(bis; 0,0; alle)).
                 säulen[s]/x = D32(s) + 0,5.
             }
             sonst { säulen[s]/x = D32((D64(a) + 0,5 - z/erste) * D64(f/schritt)). }
@@ -2096,19 +2096,19 @@ impl Wieland
                 wenn ¬IstWert(k/anfang) ∨ ¬IstWert(k/hoch) ∨ ¬IstWert(k/tief) ∨ ¬IstWert(k/ende) { weiter. }
                 wenn ¬säulen[s]/da { säulen[s]/k = k. säulen[s]/da = wahr. weiter. }
                 g | *Kerze = &säulen[s]/k.
-                g/hoch = Größte(g/hoch; k/hoch).
-                g/tief = Kleinste(g/tief; k/tief).
+                g/hoch = Max(g/hoch; k/hoch).
+                g/tief = Min(g/tief; k/tief).
                 g/ende = k/ende.
                 g/menge = g/menge + k/menge.
             }
-            größte_menge = Größte(größte_menge; säulen[s]/k/menge).
+            größte_menge = Max(größte_menge; säulen[s]/k/menge).
         }
 
         ## Zeitmarken auf runden Vielfachen, mindestens 90 Punkte auseinander
         marken | []KerzenMarke = {}.
         wenn stil/beschriftungen/länge > 0 ∧ n > 0
         {
-            schritt | N64 = KerzenMarkenSchritt(90,0 : Größte(f/schritt; 0,0001)).
+            schritt | N64 = KerzenMarkenSchritt(90,0 : Max(f/schritt; 0,0001)).
             marken = BildFeld(ego; KerzenMarke; (i1 - i0) : schritt + 2).
             nm | N64 = 0.
             i | N64 = i0 : schritt * schritt.
@@ -2129,7 +2129,7 @@ impl Wieland
         m | *KerzenMaler = Bilddaten(ego; KerzenMaler; {
             /ui = ego; /säulen = säulen; /linien = linien; /linien_farben = linien_farben; /marken = marken;
             /verschmolzen = verschmolzen; /mit_menge = mit_menge; /fokus = d/i/fokus_sichtbar; /art = stil/art; /spanne = z/spanne;
-            /skala = { /lo = D64(lo_jetzt); /hi = Größte64(D64(hi_jetzt); D64(lo_jetzt) + 0,000001) }; /größte_menge = größte_menge;
+            /skala = { /lo = D64(lo_jetzt); /hi = Max(D64(hi_jetzt); D64(lo_jetzt) + 0,000001) }; /größte_menge = größte_menge;
             /achse_b = z/achse_b; /form = form; /steigend = steigend; /fallend = fallend; /schweb = d/schweb; /faden_y = -1,0
         }).
         wenn n > 0 { wenn IstWert(kerzen[n - 1]/ende) { m/letzter = /Etwas(kerzen[n - 1]). } }

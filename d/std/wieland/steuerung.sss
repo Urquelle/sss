@@ -276,7 +276,7 @@ impl Wieland
     {
         id | Kennung = ego/Kennung(beschriftung).
         i | Interaktion = ego/Bediene(id; ¬deaktiviert).
-        alt | D32 = Klemme(*wert; klein; groß).
+        alt | D32 = Begrenze(*wert; klein; groß).
         neu | D32 = alt.
         spanne | D32 = groß - klein.
         wenn spanne > 0,0
@@ -291,7 +291,7 @@ impl Wieland
                         bahn | D32 = r/breite - 18,0.
                         wenn bahn > 0,0
                         {
-                            neu = klein + spanne * Klemme((ego/MausX() - r/x - 9,0) : bahn; 0,0; 1,0).
+                            neu = klein + spanne * Begrenze((ego/MausX() - r/x - 9,0) : bahn; 0,0; 1,0).
                         }
                     }
                     /Nichts => {}
@@ -310,7 +310,7 @@ impl Wieland
                 wenn ego/NimmTaste(/Ende) { neu = groß. }
             }
             wenn schritt > 0,0 { neu = klein + Runde((neu - klein) : schritt) * schritt. }
-            neu = Klemme(neu; klein; groß).
+            neu = Begrenze(neu; klein; groß).
         }
         anteil | D32 = 0,0.
         wenn spanne > 0,0 { anteil = (neu - klein) : spanne. }

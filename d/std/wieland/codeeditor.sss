@@ -327,9 +327,9 @@ impl Maler für CodeeditorInhalt
         ts | Textstil = { /rolle = /Festbreite; /größe = ego/größe }.
         gx | D32 = rechteck/x + ego/randspalte.
         x0 | D32 = gx + 8,0 - ego/sx.
-        code_r | Rechteck = { /x = gx; /y = rechteck/y; /breite = Größte(rechteck/breite - ego/randspalte; 0,0); /höhe = rechteck/höhe }.
-        s0 | N64 = KleinerN(ego/cursor; ego/anker).
-        s1 | N64 = GrößerN(ego/cursor; ego/anker).
+        code_r | Rechteck = { /x = gx; /y = rechteck/y; /breite = Max(rechteck/breite - ego/randspalte; 0,0); /höhe = rechteck/höhe }.
+        s0 | N64 = Min(ego/cursor; ego/anker).
+        s1 | N64 = Max(ego/cursor; ego/anker).
         num_buf | [16]N8 = {}.
 
         mit zeichner/Beschneide(rechteck)
@@ -384,12 +384,12 @@ impl Maler für CodeeditorInhalt
                     ## Auswahl
                     wenn s1 > s0 ∧ s1 > la ∧ s0 <= le
                     {
-                        a | N64 = GrößerN(s0; la).
-                        b | N64 = KleinerN(s1; le).
+                        a | N64 = Max(s0; la).
+                        b | N64 = Min(s1; le).
                         xa | D32 = D32(EdSpalte(ego/text; la; a; ego/tab)) * ego/cw.
                         xb | D32 = D32(EdSpalte(ego/text; la; b; ego/tab)) * ego/cw.
                         wenn s1 > le { xb += ego/cw * 0,6. }
-                        zeichner/RundRechteck({ /x = x0 + xa; /y = zy; /breite = Größte(xb - xa; 2,0); /höhe = ego/lh };
+                        zeichner/RundRechteck({ /x = x0 + xa; /y = zy; /breite = Max(xb - xa; 2,0); /höhe = ego/lh };
                                               2,0; ego/auswahl).
                     }
 
@@ -398,12 +398,12 @@ impl Maler für CodeeditorInhalt
                     {
                         mk | Textmarke = ego/marken[m].
                         wenn mk/bis <= la ∨ mk/von > le { weiter. }
-                        a | N64 = GrößerN(mk/von; la).
-                        b | N64 = KleinerN(mk/bis; le).
+                        a | N64 = Max(mk/von; la).
+                        b | N64 = Min(mk/bis; le).
                         xa | D32 = D32(EdSpalte(ego/text; la; a; ego/tab)) * ego/cw.
                         xb | D32 = D32(EdSpalte(ego/text; la; b; ego/tab)) * ego/cw.
                         f_idx | N64 = N64(mk/farbe).
-                        zeichner/RundRechteck({ /x = x0 + xa; /y = zy + 1,0; /breite = Größte(xb - xa; 2,0); /höhe = ego/lh - 2,0 };
+                        zeichner/RundRechteck({ /x = x0 + xa; /y = zy + 1,0; /breite = Max(xb - xa; 2,0); /höhe = ego/lh - 2,0 };
                                               2,0; ego/marken_farben[f_idx]).
                     }
 
@@ -466,7 +466,7 @@ impl Maler für CodeeditorInhalt
             {
                 spur | D32 = rechteck/höhe - 6,0.
                 gesamt | D32 = rechteck/höhe + ego/max_sy.
-                daumen | D32 = Größte(24,0; spur * (rechteck/höhe : gesamt)).
+                daumen | D32 = Max(24,0; spur * (rechteck/höhe : gesamt)).
                 dy | D32 = (ego/sy : ego/max_sy) * (spur - daumen).
                 zeichner/RundRechteck({ /x = rechteck/x + rechteck/breite - 7,0; /y = rechteck/y + 3,0 + dy;
                                         /breite = 4,0; /höhe = daumen }; 2,0; ego/balken).
@@ -475,7 +475,7 @@ impl Maler für CodeeditorInhalt
             {
                 spur | D32 = code_r/breite - 16,0.
                 gesamt | D32 = code_r/breite + ego/max_sx.
-                daumen | D32 = Größte(24,0; spur * (code_r/breite : gesamt)).
+                daumen | D32 = Max(24,0; spur * (code_r/breite : gesamt)).
                 dx | D32 = (ego/sx : ego/max_sx) * (spur - daumen).
                 zeichner/RundRechteck({ /x = gx + 3,0 + dx; /y = rechteck/y + rechteck/höhe - 7,0;
                                         /breite = daumen; /höhe = 4,0 }; 2,0; ego/balken).
@@ -563,8 +563,8 @@ impl Wieland
                     tab | N32; mit_tabs | Bool; ausrücken | Bool; max | N64) -> Bool
     {
         s | Text = text/AlsText().
-        s0 | N64 = KleinerN(z/ed/cursor; z/ed/anker).
-        s1 | N64 = GrößerN(z/ed/cursor; z/ed/anker).
+        s0 | N64 = Min(z/ed/cursor; z/ed/anker).
+        s1 | N64 = Max(z/ed/cursor; z/ed/anker).
         l0 | N32 = EdZeileVon(anfänge; zeilen; s0).
         l1 | N32 = EdZeileVon(anfänge; zeilen; s1).
         wenn s1 > s0 ∧ l1 > l0 ∧ s1 == anfänge[N64(l1)] { l1 -= 1. }
@@ -629,12 +629,12 @@ impl Wieland
                     tab | N32; mit_tabs | Bool; einzug_art | N32; max | N64) -> Bool
     {
         s | Text = text/AlsText().
-        s0 | N64 = KleinerN(z/ed/cursor; z/ed/anker).
-        s1 | N64 = GrößerN(z/ed/cursor; z/ed/anker).
+        s0 | N64 = Min(z/ed/cursor; z/ed/anker).
+        s1 | N64 = Max(z/ed/cursor; z/ed/anker).
         ln | N32 = EdZeileVon(anfänge; zeilen; s0).
         la | N64 = anfänge[N64(ln)].
         le | N64 = EdZeileEnde(anfänge; ln).
-        ind_ende | N64 = KleinerN(EdErsterText(s; la; le); s0).
+        ind_ende | N64 = Min(EdErsterText(s; la; le); s0).
         ## Zeichen direkt vor Cursor (ohne Leerzeichen)
         k | N64 = s0.
         solange k > la ∧ (s/daten[k - 1] == 32 ∨ s/daten[k - 1] == 9) { k -= 1. }
@@ -725,10 +725,10 @@ impl Wieland
         sicht_h | D32 = 260,0.
         wenn hat_br { sicht_h = br/höhe. }
         code_b | D32 = 400,0.
-        wenn hat_br { code_b = Größte(br/breite - randspalte - 16,0; 40,0). }
+        wenn hat_br { code_b = Max(br/breite - randspalte - 16,0; 40,0). }
         inhalt_h | D32 = D32(zeilen) * lh + 12,0.
-        max_sy | D32 = Größte(inhalt_h - sicht_h; 0,0).
-        max_sx | D32 = Größte(D32(max_sp + 4) * cw - code_b; 0,0).
+        max_sy | D32 = Max(inhalt_h - sicht_h; 0,0).
+        max_sx | D32 = Max(D32(max_sp + 4) * cw - code_b; 0,0).
 
         erg | CodeeditorErgebnis = {}.
         zeige_cursor | Bool = unwahr.
@@ -737,8 +737,8 @@ impl Wieland
         ## Programmatische Wünsche ausführen
         wenn z/wunsch_wahl
         {
-            z/ed/anker = KleinerN(z/w_anker; text/länge).
-            z/ed/cursor = KleinerN(z/w_cursor; text/länge).
+            z/ed/anker = Min(z/w_anker; text/länge).
+            z/ed/cursor = Min(z/w_cursor; text/länge).
             ego/FordereFokus(lid).
             zeige_cursor = wahr.
             zentrieren = wahr.
@@ -762,7 +762,7 @@ impl Wieland
         }
         wenn z/wunsch_suche
         {
-            tr | G64 = EdSuche(text/AlsText(); z/suche/AlsText(); KleinerN(z/ed/cursor; z/ed/anker); 1).
+            tr | G64 = EdSuche(text/AlsText(); z/suche/AlsText(); Min(z/ed/cursor; z/ed/anker); 1).
             wenn tr >= 0
             {
                 z/ed/anker = N64(tr).
@@ -787,8 +787,8 @@ impl Wieland
         {
             rx; ry |= ego/NimmRad(lid).
             wenn ego/eingabe/umschalt { rx += ry. ry = 0,0. }
-            wenn ry != 0,0 { z/sy = Klemme(z/sy - ry * lh * 3,0; 0,0; max_sy). }
-            wenn rx != 0,0 { z/sx = Klemme(z/sx - rx * cw * 6,0; 0,0; max_sx). }
+            wenn ry != 0,0 { z/sy = Begrenze(z/sy - ry * lh * 3,0; 0,0; max_sy). }
+            wenn rx != 0,0 { z/sx = Begrenze(z/sx - rx * cw * 6,0; 0,0; max_sx). }
         }
         druck | Bool = ego/eingabe/drücke_links > 0 ∧ ego/schwebt == lid ∧ hat_br.
         wenn druck ∨ (z/ziehen > 0 ∧ ego/eingabe/halte_links ∧ hat_br)
@@ -809,7 +809,7 @@ impl Wieland
                 {
                     z/ziehen = 3.
                     z/zieh_a = anfänge[N64(zn)].
-                    z/zieh_b = KleinerN(anfänge[N64(zn) + 1]; text/länge).
+                    z/zieh_b = Min(anfänge[N64(zn) + 1]; text/länge).
                     z/ed/anker = z/zieh_a.
                     z/ed/cursor = z/zieh_b.
                 }
@@ -832,7 +832,7 @@ impl Wieland
             sonst wenn z/ziehen == 3
             {
                 la | N64 = anfänge[N64(zn)].
-                lb | N64 = KleinerN(anfänge[N64(zn) + 1]; text/länge).
+                lb | N64 = Min(anfänge[N64(zn) + 1]; text/länge).
                 wenn la < z/zieh_a { z/ed/anker = z/zieh_b. z/ed/cursor = la. }
                 sonst { z/ed/anker = z/zieh_a. z/ed/cursor = lb. }
             }
@@ -854,8 +854,8 @@ impl Wieland
         {
             wenn ego/NimmKürzel({ /taste = /F; /strg = wahr })
             {
-                s0 | N64 = KleinerN(z/ed/cursor; z/ed/anker).
-                s1 | N64 = GrößerN(z/ed/cursor; z/ed/anker).
+                s0 | N64 = Min(z/ed/cursor; z/ed/anker).
+                s1 | N64 = Max(z/ed/cursor; z/ed/anker).
                 wenn s1 > s0 ∧ s1 - s0 < 80
                 {
                     ausw | Text = text/AlsText()/Teiltext(s0; s1).
@@ -876,7 +876,7 @@ impl Wieland
             {
                 wenn z/suche/länge > 0
                 {
-                    tr | G64 = EdSuche(text/AlsText(); z/suche/AlsText(); GrößerN(z/ed/cursor; z/ed/anker); 1).
+                    tr | G64 = EdSuche(text/AlsText(); z/suche/AlsText(); Max(z/ed/cursor; z/ed/anker); 1).
                     wenn tr >= 0 { z/ed/anker = N64(tr). z/ed/cursor = N64(tr) + z/suche/länge. zeige_cursor = wahr. zentrieren = wahr. }
                 }
             }
@@ -884,7 +884,7 @@ impl Wieland
             {
                 wenn z/suche/länge > 0
                 {
-                    tr | G64 = EdSuche(text/AlsText(); z/suche/AlsText(); KleinerN(z/ed/cursor; z/ed/anker); -1).
+                    tr | G64 = EdSuche(text/AlsText(); z/suche/AlsText(); Min(z/ed/cursor; z/ed/anker); -1).
                     wenn tr >= 0 { z/ed/anker = N64(tr). z/ed/cursor = N64(tr) + z/suche/länge. zeige_cursor = wahr. zentrieren = wahr. }
                 }
             }
@@ -913,8 +913,8 @@ impl Wieland
                         }
                         sonst { bereinigt/AnhängenText(zw/Teiltext(j; j + 1)). }
                     }
-                    von | N64 = KleinerN(z/ed/cursor; z/ed/anker).
-                    bis | N64 = GrößerN(z/ed/cursor; z/ed/anker).
+                    von | N64 = Min(z/ed/cursor; z/ed/anker).
+                    bis | N64 = Max(z/ed/cursor; z/ed/anker).
                     wenn ego/TextfeldErsetze(&z/ed; text; von; bis; bereinigt/AlsText(); 3; stil/max_länge)
                     {
                         erg/geändert = wahr.
@@ -928,7 +928,7 @@ impl Wieland
         wenn fokus
         {
             wenn ¬z/tab_frei ∧ ¬stil/schreibgeschützt { ego/TabFangen(lid). }
-            seite_zeilen | N32 = N32(Größte(Boden(sicht_h : lh) - 1,0; 1,0)).
+            seite_zeilen | N32 = N32(Max(Boden(sicht_h : lh) - 1,0; 1,0)).
 
             für j | 0..ego/eingabe/tasten/länge
             {
@@ -937,8 +937,8 @@ impl Wieland
                 verbraucht | Bool = wahr.
                 s | Text = text/AlsText().
                 anfänge; zeilen; max_sp = EdZeilenIndex(ego; s).
-                von | N64 = KleinerN(z/ed/cursor; z/ed/anker).
-                bis | N64 = GrößerN(z/ed/cursor; z/ed/anker).
+                von | N64 = Min(z/ed/cursor; z/ed/anker).
+                bis | N64 = Max(z/ed/cursor; z/ed/anker).
                 cz | N32 = EdZeileVon(anfänge; zeilen; z/ed/cursor).
 
                 weiche taste
@@ -1168,8 +1168,8 @@ impl Wieland
                 {
                     z/tab_frei = unwahr.
                     s | Text = text/AlsText().
-                    von | N64 = KleinerN(z/ed/cursor; z/ed/anker).
-                    bis | N64 = GrößerN(z/ed/cursor; z/ed/anker).
+                    von | N64 = Min(z/ed/cursor; z/ed/anker).
+                    bis | N64 = Max(z/ed/cursor; z/ed/anker).
                     erledigt | Bool = unwahr.
                     wenn einzug_art == 1 ∧ eing/länge == 1 ∧ eing/AlsText()/daten[0] == 125 ∧ von == bis
                     {
@@ -1221,8 +1221,8 @@ impl Wieland
         cs | N32 = EdSpalte(s_end; anfänge[N64(cz)]; z/ed/cursor; tab).
 
         inhalt_h = D32(zeilen) * lh + 12,0.
-        max_sy = Größte(inhalt_h - sicht_h; 0,0).
-        max_sx = Größte(D32(max_sp + 4) * cw - code_b; 0,0).
+        max_sy = Max(inhalt_h - sicht_h; 0,0).
+        max_sx = Max(D32(max_sp + 4) * cw - code_b; 0,0).
 
         ## Cursor sichtbar halten
         wenn zeige_cursor ∨ z/letzter_cursor != z/ed/cursor
@@ -1241,8 +1241,8 @@ impl Wieland
             wenn cx < z/sx { z/sx = cx. }
             wenn cx + cw * 2,0 > z/sx + code_b { z/sx = cx + cw * 2,0 - code_b. }
         }
-        z/sy = Klemme(z/sy; 0,0; max_sy).
-        z/sx = Klemme(z/sx; 0,0; max_sx).
+        z/sy = Begrenze(z/sy; 0,0; max_sy).
+        z/sx = Begrenze(z/sx; 0,0; max_sx).
         z/letzter_cursor = z/ed/cursor.
 
         ## Sichtbare Zeilen bestimmen
@@ -1324,24 +1324,24 @@ impl Wieland
                             {
                                 dir | G32 = 1.
                                 wenn ego/eingabe/umschalt { dir = -1. }
-                                ab | N64 = GrößerN(z/ed/cursor; z/ed/anker).
-                                wenn dir < 0 { ab = KleinerN(z/ed/cursor; z/ed/anker). }
+                                ab | N64 = Max(z/ed/cursor; z/ed/anker).
+                                wenn dir < 0 { ab = Min(z/ed/cursor; z/ed/anker). }
                                 tr | G64 = EdSuche(s_end; z/suche/AlsText(); ab; dir).
                                 wenn tr >= 0
                                 {
                                     z/ed/anker = N64(tr).
                                     z/ed/cursor = N64(tr) + z/suche/länge.
-                                    z/sy = Klemme(D32(EdZeileVon(anfänge; zeilen; N64(tr))) * lh - sicht_h * 0,4; 0,0; max_sy).
+                                    z/sy = Begrenze(D32(EdZeileVon(anfänge; zeilen; N64(tr))) * lh - sicht_h * 0,4; 0,0; max_sy).
                                 }
                             }
                             wenn ego/Symbolknopf(»zurück«; /WinkelOben; { /art = /Geist; /größe = /Klein })
                             {
-                                tr | G64 = EdSuche(s_end; z/suche/AlsText(); KleinerN(z/ed/cursor; z/ed/anker); -1).
+                                tr | G64 = EdSuche(s_end; z/suche/AlsText(); Min(z/ed/cursor; z/ed/anker); -1).
                                 wenn tr >= 0 { z/ed/anker = N64(tr). z/ed/cursor = N64(tr) + z/suche/länge. }
                             }
                             wenn ego/Symbolknopf(»weiter«; /WinkelUnten; { /art = /Geist; /größe = /Klein })
                             {
-                                tr | G64 = EdSuche(s_end; z/suche/AlsText(); GrößerN(z/ed/cursor; z/ed/anker); 1).
+                                tr | G64 = EdSuche(s_end; z/suche/AlsText(); Max(z/ed/cursor; z/ed/anker); 1).
                                 wenn tr >= 0 { z/ed/anker = N64(tr). z/ed/cursor = N64(tr) + z/suche/länge. }
                             }
                             wenn ego/HatFokus(suche_feld_id) ∧ ego/NimmTaste(/Escape)
@@ -1365,7 +1365,7 @@ impl Wieland
                                     wenn zn >= zeilen { zn = zeilen - 1. }
                                     z/ed/cursor = anfänge[N64(zn)].
                                     z/ed/anker = z/ed/cursor.
-                                    z/sy = Klemme(D32(zn) * lh - sicht_h * 0,4; 0,0; max_sy).
+                                    z/sy = Begrenze(D32(zn) * lh - sicht_h * 0,4; 0,0; max_sy).
                                 }
                                 z/leiste = 0.
                                 ego/FordereFokus(lid).
@@ -1445,8 +1445,8 @@ impl Wieland
         erg/zeile = cz + 1.
         erg/spalte = cs + 1.
         erg/zeilen = zeilen.
-        s0 | N64 = KleinerN(z/ed/cursor; z/ed/anker).
-        s1 | N64 = GrößerN(z/ed/cursor; z/ed/anker).
+        s0 | N64 = Min(z/ed/cursor; z/ed/anker).
+        s1 | N64 = Max(z/ed/cursor; z/ed/anker).
         erg/auswahl_länge = s1 - s0.
         ergo erg.
     }

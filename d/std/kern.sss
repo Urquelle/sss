@@ -574,35 +574,31 @@ Tausche || (a | *?T; b | *T)
     *b = tmp.
 }
 
-##* Kleinerer zweier geordneter Werte
-Min || (a | ?T | Ordnung; b | T) -> T
+## `Min`, `Max` und `Begrenze` vergleichen mit `<` und `>`: Sie gelten für alle Zahlen (auch `D32` und `D64`), für `Text`
+## und für jeden Typ mit `Ordnung`. Das erste Argument bestimmt den Typ, ein Zahlliteral gehört deshalb nach hinten:
+## `Min(n; 1)`, nicht `Min(1; n)`.
+
+##* Der kleinere von zwei Werten; sind sie gleich, der erste
+Min || (a | ?T; b | T) -> T
 {
-    wenn a/Vergleiche(&b) <= 0
-    {
-        ergo a.
-    }
+    wenn a <= b { ergo a. }
     ergo b.
 }
 
-##* Größerer zweier geordneter Werte
-Max || (a | ?T | Ordnung; b | T) -> T
+##* Der größere von zwei Werten; sind sie gleich, der erste
+Max || (a | ?T; b | T) -> T
 {
-    wenn a/Vergleiche(&b) >= 0
-    {
-        ergo a.
-    }
+    wenn a >= b { ergo a. }
     ergo b.
 }
 
-##* Begrenzt `wert` auf den Bereich [unter; ober]
-Begrenze || (wert | ?T | Ordnung; unter | T; ober | T) -> T
+##* Begrenzt `wert` auf den Bereich [unter; ober]. Liegt `ober` unter `unter`, gilt `unter`.
+Begrenze || (wert | ?T; unter | T; ober | T) -> T
 {
-    wenn wert/Vergleiche(&unter) < 0
+    wenn wert < unter { ergo unter. }
+    wenn wert > ober
     {
-        ergo unter.
-    }
-    wenn wert/Vergleiche(&ober) > 0
-    {
+        wenn ober < unter { ergo unter. }
         ergo ober.
     }
     ergo wert.

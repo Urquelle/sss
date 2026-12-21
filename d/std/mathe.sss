@@ -8,6 +8,9 @@
 
 #import "std/kern_import.sss".
 
+## `Min`, `Max` und `Begrenze` stehen im Kern; wer diese Datei mit `#lade` einbindet, sieht sie ohne Präfix
+mit StdKern/{ Min; Max; Begrenze }.
+
 PI  || 3,141592653589793.
 TAU || 6,283185307179586.
 E   || 2,718281828459045.
@@ -34,6 +37,29 @@ Boden  || (x | ?T) -> T #eingebaut.             ##* nächstkleinere ganze Zahl
 Decke  || (x | ?T) -> T #eingebaut.             ##* nächstgrößere ganze Zahl
 Runde  || (x | ?T) -> T #eingebaut.             ##* kaufmännisch: die Hälfte geht weg von null
 Mische || (a | ?T; b | T; anteil | T) -> T #eingebaut.   ##* a + (b - a) * anteil
+
+##* `basis` hoch eine ganze Zahl, durch Malnehmen statt über den Logarithmus: `GanzePotenz(3)` ist 1000,
+##* `GanzePotenz(10; 2,0)` ist 1024. Zehnerpotenzen sind bis 10^22 genau. Für beliebige Exponenten gibt es `Potenz`.
+GanzePotenz || (exponent | N32; basis | D64 = 10,0) -> D64
+{
+    erg | D64 = 1,0.
+    quadrat | D64 = basis.
+    n | N32 = exponent.
+    solange n > 0
+    {
+        wenn n % 2 == 1 { erg = erg * quadrat. }
+        quadrat = quadrat * quadrat.
+        n = n : 2.
+    }
+    ergo erg.
+}
+
+##* `wert`, kaufmännisch auf `stellen` Nachkommastellen gerundet
+Gerundet || (wert | D64; stellen | N32) -> D64
+{
+    p | D64 = GanzePotenz(stellen).
+    ergo Runde(wert * p) : p.
+}
 
 ## ---------------------------------------------------------------------------
 ## Typen

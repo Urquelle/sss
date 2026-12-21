@@ -480,9 +480,9 @@ DockMinGröße || (z | *DockZustand; kn | G32; tiefe | G32 = 0) -> (b | D32 = 0,
     wenn rb <= 0,0 ∧ rh <= 0,0 { ergo lb; lh. }
     wenn k/teilung == /Waagerecht
     {
-        ergo lb + rb + DOCK_GRIFF; Größte(lh; rh).
+        ergo lb + rb + DOCK_GRIFF; Max(lh; rh).
     }
-    ergo Größte(lb; rb); lh + rh + DOCK_GRIFF.
+    ergo Max(lb; rb); lh + rh + DOCK_GRIFF.
 }
 
 DockBerechneLayout || (z | *DockZustand; kn | G32; r | Rechteck; tiefe | G32 = 0)
@@ -524,17 +524,17 @@ DockBerechneLayout || (z | *DockZustand; kn | G32; r | Rechteck; tiefe | G32 = 0
         min_r = rb.
     }
     wenn gesamt < 0,0 { gesamt = 0,0. }
-    erster | D32 = gesamt * Klemme(k/anteil; 0,05; 0,95).
+    erster | D32 = gesamt * Begrenze(k/anteil; 0,05; 0,95).
     wenn min_l + min_r <= gesamt
     {
-        erster = Klemme(erster; min_l; gesamt - min_r).
+        erster = Begrenze(erster; min_l; gesamt - min_r).
     }
     sonst wenn min_l + min_r > 0,0
     {
         ## Zu schmal für alle Mindestgrößen: proportional teilen, damit nichts überlappt
         erster = gesamt * min_l : (min_l + min_r).
     }
-    zweiter | D32 = Größte(gesamt - erster; 0,0).
+    zweiter | D32 = Max(gesamt - erster; 0,0).
     wenn waag
     {
         rl | Rechteck = { /x = r/x; /y = r/y; /breite = erster; /höhe = r/höhe }.
@@ -565,7 +565,7 @@ DockByte || (ziel | *Textwirt; b | N8)
 
 DockSchreibeAnteil || (ziel | *Textwirt; anteil | D32)
 {
-    a | D32 = Klemme(anteil; 0,000001; 0,999999).
+    a | D32 = Begrenze(anteil; 0,000001; 0,999999).
     mikro | G64 = G64(Boden(D64(a) * 1000000,0 + 0,5)).
     wenn mikro <= 0 { mikro = 1. }
     wenn mikro >= 1000000 { mikro = 999999. }
@@ -862,9 +862,9 @@ DockZielBestimmen || (z | *DockZustand; mx | D32; my | D32) -> (blatt | G32 = -1
         }
 
         ## Im Körper des Blatts: äußere Viertel teilen, Mitte stapelt
-        inhalt | Rechteck = { /x = r/x; /y = r/y + DOCK_TAB_HÖHE; /breite = r/breite; /höhe = Größte(r/höhe - DOCK_TAB_HÖHE; 1,0) }.
-        rx | D32 = (mx - inhalt/x) : Größte(inhalt/breite; 1,0).
-        ry | D32 = (my - inhalt/y) : Größte(inhalt/höhe; 1,0).
+        inhalt | Rechteck = { /x = r/x; /y = r/y + DOCK_TAB_HÖHE; /breite = r/breite; /höhe = Max(r/höhe - DOCK_TAB_HÖHE; 1,0) }.
+        rx | D32 = (mx - inhalt/x) : Max(inhalt/breite; 1,0).
+        ry | D32 = (my - inhalt/y) : Max(inhalt/höhe; 1,0).
         wenn rx < 0,25
         {
             ergo G32(i); /Links; 0; { /x = r/x; /y = r/y; /breite = r/breite * 0,5; /höhe = r/höhe }.
@@ -956,7 +956,7 @@ impl Maler für DockÜberlagerungMaler
         z/Schatten(gr; 8,0; 6,0; { /r = 0; /g = 0; /b = 0; /a = 55 }).
         z/RundRechteck(gr; 8,0; ego/fläche; 1,5; ego/akzent).
         ts | Textstil = { /rolle = /Mittel; /größe = 12,0; /ellipsis = wahr }.
-        z/TextMittig(ego/satz; ego/titel; { /x = gr/x + 10,0; /y = gr/y; /breite = Größte(gr/breite - 20,0; 0,0); /höhe = gr/höhe }; &ts; ego/text_farbe).
+        z/TextMittig(ego/satz; ego/titel; { /x = gr/x + 10,0; /y = gr/y; /breite = Max(gr/breite - 20,0; 0,0); /höhe = gr/höhe }; &ts; ego/text_farbe).
     }
 }
 
@@ -1072,7 +1072,7 @@ impl DockRahmen
         wenn k/gewählt != fi { ergo /Nichts. }
 
         r | Rechteck = k/rechteck.
-        inhalt_h | D32 = Größte(r/höhe - DOCK_TAB_HÖHE; 0,0).
+        inhalt_h | D32 = Max(r/höhe - DOCK_TAB_HÖHE; 0,0).
         wenn r/breite <= 0,0 ∨ inhalt_h <= 0,0 { ergo /Nichts. }
 
         ## Inhalt des aktiven Registers in das Blatt-Rechteck unter der Registerleiste setzen
@@ -1292,7 +1292,7 @@ DockVerarbeiteEingabe || (ui | *Wieland; basis | Kennung; z | *DockZustand)
                     ges | D32 = k/rechteck/breite - DOCK_GRIFF.
                     wenn ges > 0,0
                     {
-                        k/anteil = Klemme((ui/MausX() - k/rechteck/x - DOCK_GRIFF * 0,5) : ges; 0,05; 0,95).
+                        k/anteil = Begrenze((ui/MausX() - k/rechteck/x - DOCK_GRIFF * 0,5) : ges; 0,05; 0,95).
                     }
                 }
                 sonst
@@ -1301,7 +1301,7 @@ DockVerarbeiteEingabe || (ui | *Wieland; basis | Kennung; z | *DockZustand)
                     ges | D32 = k/rechteck/höhe - DOCK_GRIFF.
                     wenn ges > 0,0
                     {
-                        k/anteil = Klemme((ui/MausY() - k/rechteck/y - DOCK_GRIFF * 0,5) : ges; 0,05; 0,95).
+                        k/anteil = Begrenze((ui/MausY() - k/rechteck/y - DOCK_GRIFF * 0,5) : ges; 0,05; 0,95).
                     }
                 }
             }

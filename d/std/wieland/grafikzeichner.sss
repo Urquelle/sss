@@ -25,25 +25,6 @@
 ## Rechenhilfen des Shaders (lauter kleine Routinen ohne Zeiger, damit sie nach HLSL gehen)
 ## ---------------------------------------------------------------------------
 
-WsKleiner || (a | D32; b | D32) -> D32
-{
-    wenn a < b { ergo a. }
-    ergo b.
-}
-
-WsGrößer || (a | D32; b | D32) -> D32
-{
-    wenn a > b { ergo a. }
-    ergo b.
-}
-
-WsBegrenze || (x | D32; klein | D32; groß | D32) -> D32
-{
-    wenn x < klein { ergo klein. }
-    wenn x > groß { ergo groß. }
-    ergo x.
-}
-
 ##* Fehlerfunktion nach Abramowitz und Stegun 7.1.26 (Fehler höchstens 1,5e-7)
 WsErf || (x | D32) -> D32
 {
@@ -58,7 +39,7 @@ WsErf || (x | D32) -> D32
 ##* Wie viel eines Pixels ein Abstand `d` zur Kante deckt (d in Pixeln, innen negativ): 1 innen, 0 außen
 WsDeckung || (d | D32) -> D32
 {
-    ergo WsBegrenze(0,5 - d; 0,0; 1,0).
+    ergo Begrenze(0,5 - d; 0,0; 1,0).
 }
 
 ##* Vorzeichenbehafteter Abstand zu einem Rechteck mit halben Maßen `hb`, `hh` und je Ecke eigenem Radius
@@ -74,20 +55,20 @@ WsAbstandRechteck || (px | D32; py | D32; hb | D32; hh | D32; r_ol | D32; r_or |
     {
         wenn py < 0,0 { r = r_ol. }
     }
-    r = WsKleiner(WsKleiner(r; hb); hh).
+    r = Min(Min(r; hb); hh).
     wenn r < 0,0 { r = 0,0. }
     qx | D32 = Abs(px) - hb + r.
     qy | D32 = Abs(py) - hh + r.
-    ax | D32 = WsGrößer(qx; 0,0).
-    ay | D32 = WsGrößer(qy; 0,0).
-    ergo Wurzel(ax * ax + ay * ay) + WsKleiner(WsGrößer(qx; qy); 0,0) - r.
+    ax | D32 = Max(qx; 0,0).
+    ay | D32 = Max(qy; 0,0).
+    ergo Wurzel(ax * ax + ay * ay) + Min(Max(qx; qy); 0,0) - r.
 }
 
 ##* Anteil der Gauß-Unschärfe eines Rechtecks in x-Richtung bei der Höhe `y`
 WsSchattenX || (x | D32; y | D32; sigma | D32; ecke | D32; hb | D32; hh | D32) -> D32
 {
-    delta | D32 = WsKleiner(hh - ecke - Abs(y); 0,0).
-    kurve | D32 = hb - ecke + Wurzel(WsGrößer(ecke * ecke - delta * delta; 0,0)).
+    delta | D32 = Min(hh - ecke - Abs(y); 0,0).
+    kurve | D32 = hb - ecke + Wurzel(Max(ecke * ecke - delta * delta; 0,0)).
     s | D32 = 0,70710678 : sigma.
     hoch | D32 = 0,5 + 0,5 * WsErf((x + kurve) * s).
     tief | D32 = 0,5 + 0,5 * WsErf((x - kurve) * s).
@@ -100,8 +81,8 @@ WsSchatten || (px | D32; py | D32; hb | D32; hh | D32; ecke | D32; sigma | D32) 
 {
     tief | D32 = py - hh.
     hoch | D32 = py + hh.
-    anfang | D32 = WsBegrenze(0,0 - 3,0 * sigma; tief; hoch).
-    ende | D32 = WsBegrenze(3,0 * sigma; tief; hoch).
+    anfang | D32 = Begrenze(0,0 - 3,0 * sigma; tief; hoch).
+    ende | D32 = Begrenze(3,0 * sigma; tief; hoch).
     schritt | D32 = (ende - anfang) * 0,25.
     norm | D32 = 0,3989423 : sigma.
     y0 | D32 = anfang + schritt * 0,5.
@@ -116,7 +97,7 @@ WsSchatten || (px | D32; py | D32; hb | D32; hh | D32; ecke | D32; sigma | D32) 
             + WsSchattenX(px; py - y1; sigma; ecke; hb; hh) * g1 * schritt
             + WsSchattenX(px; py - y2; sigma; ecke; hb; hh) * g2 * schritt
             + WsSchattenX(px; py - y3; sigma; ecke; hb; hh) * g3 * schritt.
-    ergo WsBegrenze(w; 0,0; 1,0).
+    ergo Begrenze(w; 0,0; 1,0).
 }
 
 ##* Bit (`teiler` ist 1, 2 oder 4) einer nicht negativen ganzen Zahl in Gleitkommadarstellung
@@ -146,7 +127,7 @@ WsEndAbstand || (lx | D32; ly | D32; ux | D32; uy | D32; hb | D32; hh | D32) -> 
 {
     rho | D32 = lx * ux + ly * uy.
     tau | D32 = ly * ux - lx * uy.
-    dx | D32 = WsGrößer(Abs(rho - hb) - hh; 0,0).
+    dx | D32 = Max(Abs(rho - hb) - hh; 0,0).
     ergo Wurzel(dx * dx + tau * tau).
 }
 
@@ -221,15 +202,15 @@ impl Shader für WielandShader
         sonst wenn modus < 2,5
         {
             ## Schatten
-            ecke | D32 = WsKleiner(WsKleiner(w2/x; w1/x); w1/y).
+            ecke | D32 = Min(Min(w2/x; w1/x); w1/y).
             wenn w0/z >= 0,0
             {
-                wenn w0/w < 0,0 { ecke = WsKleiner(WsKleiner(w2/y; w1/x); w1/y). }
-                sonst { ecke = WsKleiner(WsKleiner(w2/z; w1/x); w1/y). }
+                wenn w0/w < 0,0 { ecke = Min(Min(w2/y; w1/x); w1/y). }
+                sonst { ecke = Min(Min(w2/z; w1/x); w1/y). }
             }
             sonst
             {
-                wenn w0/w >= 0,0 { ecke = WsKleiner(WsKleiner(w2/w; w1/x); w1/y). }
+                wenn w0/w >= 0,0 { ecke = Min(Min(w2/w; w1/x); w1/y). }
             }
             a | D32 = WsSchatten(w0/z; w0/w; w1/x; w1/y; ecke; w1/z) * farbe/w.
             ergebnis = WsVormultipliziert(farbe; a).
@@ -267,12 +248,12 @@ impl Shader für WielandShader
             d | D32 = 0,0.
             wenn w2/x > 0,5
             {
-                dx | D32 = WsGrößer(Abs(w0/z) - w1/x; 0,0).
+                dx | D32 = Max(Abs(w0/z) - w1/x; 0,0).
                 d = Wurzel(dx * dx + w0/w * w0/w) - w1/y.
             }
             sonst
             {
-                d = WsGrößer(Abs(w0/z) - w1/x; Abs(w0/w) - w1/y).
+                d = Max(Abs(w0/z) - w1/x; Abs(w0/w) - w1/y).
             }
             ergebnis = WsVormultipliziert(farbe; farbe/w * WsDeckung(d)).
         }
@@ -297,11 +278,11 @@ impl Shader für WielandShader
                 {
                     da | D32 = Wurzel((lx - w1/x * ax) * (lx - w1/x * ax) + (ly - w1/x * ay) * (ly - w1/x * ay)).
                     db | D32 = Wurzel((lx - w1/x * bx) * (lx - w1/x * bx) + (ly - w1/x * by) * (ly - w1/x * by)).
-                    d = WsKleiner(da; db) - w1/y.
+                    d = Min(da; db) - w1/y.
                 }
                 sonst
                 {
-                    d = WsKleiner(WsEndAbstand(lx; ly; ax; ay; w1/x; w1/y); WsEndAbstand(lx; ly; bx; by; w1/x; w1/y)).
+                    d = Min(WsEndAbstand(lx; ly; ax; ay; w1/x; w1/y); WsEndAbstand(lx; ly; bx; by; w1/x; w1/y)).
                 }
             }
             ergebnis = WsVormultipliziert(farbe; farbe/w * WsDeckung(d)).

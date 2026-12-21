@@ -1,0 +1,46 @@
+## Standardmodul: Mathe — achsenparalleles Rechteck in D32
+##
+## Einbinden mit:  #lade "std/mathe/rechteck.sss"
+##
+## `std/mathe.sss` lädt diese Datei nicht mit; `Zeichner2D` und Wieland tun es. Der Ort (`x`; `y`) ist die Ecke oben links,
+## `y` wächst nach unten wie auf dem Bildschirm.
+##
+##     r | Rechteck = { /x = 10; /y = 10; /breite = 120; /höhe = 40 }.
+##     wenn r/Enthält(maus_x; maus_y) { … }
+
+#lade "../mathe.sss"
+
+Rechteck || schablone
+{
+    x, y, breite, höhe | D32.
+}
+
+impl Rechteck
+{
+    ##* Die rechte Kante
+    Rechts || (*ego) -> D32 { ergo ego/x + ego/breite. }
+    ##* Die untere Kante
+    Unten  || (*ego) -> D32 { ergo ego/y + ego/höhe. }
+
+    ##* Liegt der Punkt in der Fläche? Links und oben gehören dazu, rechts und unten nicht.
+    Enthält || (*ego; px | D32; py | D32) -> Bool
+    {
+        ergo px >= ego/x ∧ py >= ego/y ∧ px < ego/x + ego/breite ∧ py < ego/y + ego/höhe.
+    }
+
+    IstLeer || (*ego) -> Bool
+    {
+        ergo ego/breite <= 0,0 ∨ ego/höhe <= 0,0.
+    }
+
+    ##* Der gemeinsame Teil; ohne Überschneidung ein leeres Rechteck
+    Schnitt || (*ego; a | Rechteck) -> Rechteck
+    {
+        links | D32 = Max(ego/x; a/x).
+        oben | D32 = Max(ego/y; a/y).
+        rechts | D32 = Min(ego/x + ego/breite; a/x + a/breite).
+        unten | D32 = Min(ego/y + ego/höhe; a/y + a/höhe).
+        wenn rechts <= links ∨ unten <= oben { ergo { /x = links; /y = oben }. }
+        ergo { /x = links; /y = oben; /breite = rechts - links; /höhe = unten - oben }.
+    }
+}

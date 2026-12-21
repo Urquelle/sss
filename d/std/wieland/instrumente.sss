@@ -127,7 +127,7 @@ impl Achse
             v | D64 = k * schritt.
             text | Text = ego/Beschriften(ui; v; /Marke).
             b | D32 = TextBreite(ui; text; /Festbreite; fs).
-            x | D32 = Klemme(px + D32((v - x0) : (x1 - x0)) * pb - b * 0,5; r/x; Größte(r/Rechts() - b; r/x)).
+            x | D32 = Begrenze(px + D32((v - x0) : (x1 - x0)) * pb - b * 0,5; r/x; Max(r/Rechts() - b; r/x)).
             wenn x >= letztes + 6,0
             {
                 SchreibeAn(ui; z; text; x; y; /Anfang; /Festbreite; fs; ui/Farbe(/TextGedämpft)).
@@ -207,13 +207,13 @@ MatrixPlot || (r | Rechteck; kopf | D32; mit_achse | Bool) -> Rechteck
 {
     unten | D32 = 0,0.
     wenn mit_achse { unten = MATRIX_ACHSE. }
-    ergo { /x = r/x; /y = r/y + kopf; /breite = Größte(r/breite - RINNE; 1,0); /höhe = Größte(r/höhe - kopf - unten; 1,0) }.
+    ergo { /x = r/x; /y = r/y + kopf; /breite = Max(r/breite - RINNE; 1,0); /höhe = Max(r/höhe - kopf - unten; 1,0) }.
 }
 
 ## Der Wert einer Reihe zwischen zwei Stellen; Lücken und negative Werte zählen als 0
 MatrixWert || (r | *Diagrammreihe; f | D64) -> D64
 {
-    i | N64 = N64(Größte64(Boden(f); 0,0)).
+    i | N64 = N64(Max(Boden(f); 0,0)).
     a | D32 = ReihenWert(r; i).
     b | D32 = ReihenWert(r; i + 1).
     wenn a == LÜCKE ∨ a < 0,0 { a = 0,0. }
@@ -241,7 +241,7 @@ impl PunktmatrixMaler
         a | D32 = 0,9.
         wenn k % 2 == 1 { a = 0,55. }
         wenn farbig { a = a * 0,62. }
-        wenn am_cursor { a = Kleinste(a + 0,24; 1,0). }
+        wenn am_cursor { a = Min(a + 0,24; 1,0). }
         ergo MitAlpha(ui/Farbe(/Vordergrund); a).
     }
 }
@@ -293,14 +293,14 @@ impl Maler für PunktmatrixMaler
                     y | D32 = gy - D32(q) * ab.
                     ## wie weit die Summe in diesen Punkt reicht; der oberste leuchtet nur anteilig
                     deckung | D32 = 0,0.
-                    wenn nr > 0 ∧ summe > v0 { deckung = D32(Kleinste64((summe - v0) : (v1 - v0); 1,0)). }
+                    wenn nr > 0 ∧ summe > v0 { deckung = D32(Min((summe - v0) : (v1 - v0); 1,0)). }
                     wenn deckung < 0,12
                     {
                         wenn ego/raster { z/Kreis(x; y; ab * 0,13; leise). }
                         weiter.
                     }
                     ## der Punkt gehört der Reihe, in deren Band seine Mitte liegt, höchstens der, die bis oben reicht
-                    mitte | D64 = Kleinste64((v0 + v1) * 0,5; summe).
+                    mitte | D64 = Min((v0 + v1) * 0,5; summe).
                     band | N64 = nr - 1.
                     für k | 0..nr { wenn bis[k] >= mitte { band = k. raus. } }
                     farbe | Farbe = farben[band].
@@ -319,15 +319,15 @@ impl Maler für PunktmatrixMaler
             anteil | D32 = 0,0.
             wenn ego/stellen > 1 { anteil = D32(ego/cursor) : D32(ego/stellen - 1). }
             px | D32 = plot/x + anteil * plot/breite.
-            py | D32 = plot/Unten() - Begrenze01(ego/skala/Lage(v)) * plot/höhe.
+            py | D32 = plot/Unten() - Begrenze(ego/skala/Lage(v); 0,0; 1,0) * plot/höhe.
             z/Kreis(px; py; 3,5; ui/Farbe(/Vordergrund)).
             fs | D32 = ui/Maße()/text_xs.
             xv | D64 = ego/x0 + (ego/x1 - ego/x0) * D64(anteil).
             text | Text = TextFormat(ui; »{} · {}«; ego/achse/Beschriften(ui; xv; /Anzeige); WertText(ui; v; ego/form)).
             b | D32 = TextBreite(ui; text; /Festbreite; fs).
             tx | D32 = px + 9,0.
-            wenn tx + b > r/Rechts() { tx = Größte(px - 9,0 - b; r/x). }
-            ty | D32 = Klemme(py - 9,0; r/y + 7,0; plot/Unten() - 7,0).
+            wenn tx + b > r/Rechts() { tx = Max(px - 9,0 - b; r/x). }
+            ty | D32 = Begrenze(py - 9,0; r/y + 7,0; plot/Unten() - 7,0).
             z/RundRechteck({ /x = tx - 3,0; /y = ty - 7,0; /breite = b + 6,0; /höhe = 14,0 }; 3,0; MitAlpha(ui/Farbe(/Hintergrund); 0,86)).
             SchreibeAn(ui; z; text; tx; ty; /Anfang; /Festbreite; fs; ui/Farbe(/Vordergrund)).
         }
@@ -399,7 +399,7 @@ impl Maler für EreignisMaler
     Male || (*ego; z | *Zeichner; r | Rechteck)
     {
         ui | *Wieland = ego/ui.
-        breite | D32 = Größte(r/breite - RINNE; 1,0).
+        breite | D32 = Max(r/breite - RINNE; 1,0).
         fs | D32 = ui/Maße()/text_xs.
         y | D32 = r/y + EREIGNIS_Y.
         akzent | Farbe = ui/Farbe(/Akzent).
@@ -429,7 +429,7 @@ impl Maler für EreignisMaler
             {
                 text | Text = ego/achse/Beschriften(ui; ego/zeiten[i]; /Anzeige).
                 b | D32 = TextBreite(ui; text; /Festbreite; fs).
-                tx | D32 = Klemme(x - b * 0,5; r/x; Größte(r/Rechts() - b; r/x)).
+                tx | D32 = Begrenze(x - b * 0,5; r/x; Max(r/Rechts() - b; r/x)).
                 tf | Farbe = vorn.
                 wenn an { tf = akzent. }
                 SchreibeAn(ui; z; text; tx; r/y + 27,0; /Anfang; /Festbreite; fs; tf).
@@ -469,7 +469,7 @@ EreignisZeit || (t | D64; von | D64; bis | D64; raster | D64) -> D64
 {
     erg | D64 = t.
     wenn raster > 0,0 { erg = von + Runde((t - von) : raster) * raster. }
-    ergo Klemme64(erg; von; bis).
+    ergo Begrenze(erg; von; bis).
 }
 
 ## ---------------------------------------------------------------------------
@@ -591,7 +591,7 @@ impl Maler für MatrixtextMaler
         spalten | N64 = n * 6 - 1.
         läuft | Bool = ego/versatz >= 0,0 ∧ D32(spalten) * ab > r/breite + 0,5.
         ## stehend passt der Text immer: Die Punkte rücken zusammen
-        wenn ¬läuft { ab = Kleinste(ab; r/breite : D32(spalten)). }
+        wenn ¬läuft { ab = Min(ab; r/breite : D32(spalten)). }
         inhalt | D32 = D32(spalten) * ab.
         links | D32 = r/x.
         wenn ¬läuft
@@ -658,18 +658,18 @@ impl Wieland
         }
         x0 | D64 = stil/x_von.
         x1 | D64 = stil/x_bis.
-        wenn ¬(x1 > x0) { x0 = 0,0. x1 = Größte64(D64(n) - 1,0; 1,0). }
+        wenn ¬(x1 > x0) { x0 = 0,0. x1 = Max(D64(n) - 1,0; 1,0). }
         skala | Skala = { /lo = D64(stil/von); /hi = D64(stil/bis) }.
         wenn ¬(skala/hi > skala/lo)
         {
             größte | D64 = 0,0.
-            für i | 0..n { größte = Größte64(größte; MatrixSumme(reihen; D64(i))). }
+            für i | 0..n { größte = Max(größte; MatrixSumme(reihen; D64(i))). }
             skala/lo = 0,0.
             skala/hi = 1,0.
             wenn größte > 0,0 { skala/hi = größte * 1,08. }
         }
         abstand | D32 = 6,0.
-        wenn stil/abstand > 0,0 { abstand = Klemme(stil/abstand; 3,0; 40,0). }
+        wenn stil/abstand > 0,0 { abstand = Begrenze(stil/abstand; 3,0; 40,0). }
         kopf | D32 = AnmerkungKopf(stil/anmerkungen).
 
         ## der Cursor: der Zeiger, sonst die Pfeiltasten
@@ -682,7 +682,7 @@ impl Wieland
             am_zeiger | Bool = d/i/schwebt ∧ d/vor/breite > 0,0 ∧ plot/Enthält(ego/MausX(); ego/MausY()).
             wenn am_zeiger
             {
-                zeiger_x = D64(Begrenze01((ego/MausX() - plot/x) : plot/breite)).
+                zeiger_x = D64(Begrenze((ego/MausX() - plot/x) : plot/breite; 0,0; 1,0)).
                 cursor = G32(Runde(zeiger_x * D64(n - 1))).
             }
             geklickt | Bool = d/i/geklickt ∧ am_zeiger.
@@ -765,7 +765,7 @@ impl Wieland
         ## die Zeiten dürfen ungeordnet ankommen; die Wahl bleibt bei ihrem Ereignis
         für k | 0..*anzahl
         {
-            zeiten[k] = Klemme64(zeiten[k]; von; bis).
+            zeiten[k] = Begrenze(zeiten[k]; von; bis).
             wenn k == 0 { weiter. }
             wenn zeiten[k] >= zeiten[k - 1] { weiter. }
             ort | N64 = EreignisEinordnen(zeiten[0..k + 1]; k).
@@ -779,9 +779,9 @@ impl Wieland
             /Etwas(v) => { r = v. }
             /Nichts => {}
         }
-        breite | D32 = Größte(r/breite - RINNE; 1,0).
+        breite | D32 = Max(r/breite - RINNE; 1,0).
         mx | D32 = ego/MausX().
-        zeiger | D64 = EreignisZeit(von + (bis - von) * D64(Begrenze01((mx - r/x) : breite)); von; bis; stil/raster).
+        zeiger | D64 = EreignisZeit(von + (bis - von) * D64(Begrenze((mx - r/x) : breite; 0,0; 1,0)); von; bis; stil/raster).
         nächstes | G32 = -1.
         wenn i/schwebt ∧ r/breite > 0,0 ∧ Abs(ego/MausY() - r/y - EREIGNIS_Y) <= 16,0
         {
@@ -849,7 +849,7 @@ impl Wieland
                 neu | D64 = t.
                 wenn ego/NimmTaste(/Links) { neu -= weit. }
                 wenn ego/NimmTaste(/Rechts) { neu += weit. }
-                neu = Klemme64(neu; von; bis).
+                neu = Begrenze(neu; von; bis).
                 wenn neu != t
                 {
                     zeiten[N64(*gewählt)] = neu.
@@ -925,13 +925,13 @@ impl Wieland
         mit ego/Spalte({ /breite = stil/breite; /quer = quer; /abstand = 4,0 })
         {
             wenn beschriftung/länge > 0 { ego/Textblatt(beschriftung; klein; ego/Farbe(/TextGedämpft)). }
-            mit ego/Zeile({ /quer = /Ende; /abstand = Größte(4,0; größe * 0,18) })
+            mit ego/Zeile({ /quer = /Ende; /abstand = Max(4,0; größe * 0,18) })
             {
                 ego/Textblatt(messwert; { /rolle = /Festbreite; /größe = größe }; ego/Farbe(FarbtonToken(stil/farbe; /Vordergrund))).
                 wenn stil/einheit/länge > 0
                 {
-                    eg | D32 = Größte(t/text_xs; größe * 0,42).
-                    tiefer | D32 = Größte(GrundlinieUnten(ego; größe) - GrundlinieUnten(ego; eg); 0,0).
+                    eg | D32 = Max(t/text_xs; größe * 0,42).
+                    tiefer | D32 = Max(GrundlinieUnten(ego; größe) - GrundlinieUnten(ego; eg); 0,0).
                     ego/Textblatt(stil/einheit; { /rolle = /Festbreite; /größe = eg }; ego/Farbe(/TextSekundär); { /außen = { /unten = tiefer } }).
                 }
             }
@@ -948,7 +948,7 @@ impl Wieland
     Punktmatrixanzeige || (*ego; text | Text; stil | MatrixtextStil = {})
     {
         abstand | D32 = 4,0.
-        wenn stil/abstand > 0,0 { abstand = Klemme(stil/abstand; 1,5; 40,0). }
+        wenn stil/abstand > 0,0 { abstand = Begrenze(stil/abstand; 1,5; 40,0). }
         zeichen | []N8 = BildFeld(ego; N8; text/länge).
         n | N64 = 0.
         i | N64 = 0.

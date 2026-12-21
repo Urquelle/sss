@@ -187,7 +187,7 @@ ZeitleistePrüfen || (ui | *Wieland)
     ## Klick ins Lineal setzt den Abspielkopf auf ein ganzes Bild
     zr | Rechteck = {}.
     weiche ui/Vorbild(zid) { /Etwas(r) => { zr = r. } /Nichts => { annahme(unwahr). } }
-    lb | D32 = Kleinste(170,0; zr/breite * 0,42).
+    lb | D32 = Min(170,0; zr/breite * 0,42).
     zeit_x | D32 = zr/x + lb.
     zeit_b | D32 = zr/breite - lb.
     klick_x | D32 = zeit_x + zeit_b * 0,5.

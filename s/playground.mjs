@@ -56,6 +56,7 @@ const BEISPIELE = [
     ['beispiel_einbettung.sss', 'Embedding'],
     ['beispiel_formatierung.sss', 'Formatting'],
     ['beispiel_mathe_zufall_json.sss', 'Math, random numbers and JSON'],
+    ['beispiel_zahlenhelfer.sss', 'Min, max, clamp, powers and rectangles'],
     ['beispiel_text_bytes.sss', 'Text and bytes'],
     ['beispiel_ganzzahlen_128.sss', '128-bit integers'],
     ['beispiel_sicht_aus_feld.sss', 'Views on arrays'],

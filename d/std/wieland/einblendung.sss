@@ -187,26 +187,26 @@ impl Wieland
         {
             /Rechts =>
             {
-                br = Kleinste(g; ego/breite).
+                br = Min(g; ego/breite).
                 hö = ego/höhe.
                 x = ego/breite - br * a.
             }
             /Links =>
             {
-                br = Kleinste(g; ego/breite).
+                br = Min(g; ego/breite).
                 hö = ego/höhe.
                 x = -br * (1,0 - a).
             }
             /Unten =>
             {
                 br = ego/breite.
-                hö = Kleinste(g; ego/höhe).
+                hö = Min(g; ego/höhe).
                 y = ego/höhe - hö * a.
             }
             /Oben =>
             {
                 br = ego/breite.
-                hö = Kleinste(g; ego/höhe).
+                hö = Min(g; ego/höhe).
                 y = -hö * (1,0 - a).
             }
         }
@@ -417,7 +417,7 @@ impl Maler für SkelettInhalt
             gx = rechteck/x.
             gb = rechteck/breite.
         }
-        band | D32 = Größte(gb * 0,3; 40,0).
+        band | D32 = Max(gb * 0,3; 40,0).
         mitte | D32 = gx - band + (gb + band * 2,0) * ego/phase.
         mit zeichner/Beschneide(rechteck)
         {
@@ -486,7 +486,7 @@ impl Wieland
     {
         h | D32 = höhe.
         wenn h <= 0,0 { h = 14,0. }
-        ego/Blatt({ /breite = breite; /höhe = /Punkt(h); /maler = ego/SkelettMaler(Kleinste(h * 0,5; 6,0); /Fläche; 0,0; 0,0) }).
+        ego/Blatt({ /breite = breite; /höhe = /Punkt(h); /maler = ego/SkelettMaler(Min(h * 0,5; 6,0); /Fläche; 0,0; 0,0) }).
     }
 
     ##* Eine Spalte von Platzhaltern mit gemeinsamem Glanz: `mit g |= ui/Skelettgruppe(»lädt«) { g/Platzhalter(/Füllen; 12,0). }`
@@ -520,7 +520,7 @@ impl SkelettRahmen
     {
         h | D32 = höhe.
         wenn h <= 0,0 { h = 14,0. }
-        maler | Option[*dyn Maler] = ego/ui/SkelettMaler(Kleinste(h * 0,5; 6,0); ego/art; ego/gx; ego/gbreite).
+        maler | Option[*dyn Maler] = ego/ui/SkelettMaler(Min(h * 0,5; 6,0); ego/art; ego/gx; ego/gbreite).
         ego/ui/Blatt({ /breite = breite; /höhe = /Punkt(h); /maler = maler }).
     }
 }
@@ -604,15 +604,15 @@ impl Wieland
         }
         x | D32 = FederZu(ego; ego/KennungAus(id; »x«); ziel/x).
         y | D32 = FederZu(ego; ego/KennungAus(id; »y«); ziel/y).
-        b | D32 = Größte(FederZu(ego; ego/KennungAus(id; »b«); ziel/breite); 0,0).
-        h | D32 = Größte(FederZu(ego; ego/KennungAus(id; »h«); ziel/höhe); 0,0).
+        b | D32 = Max(FederZu(ego; ego/KennungAus(id; »b«); ziel/breite); 0,0).
+        h | D32 = Max(FederZu(ego; ego/KennungAus(id; »h«); ziel/höhe); 0,0).
         ## das Dunkel: vier Flächen rund um die Aussparung; sie schlucken Klicks
         dunkel | Farbe = ego/Farbe(/Schleier).
         flächen | [4]Rechteck = {
-            { /x = 0,0; /y = 0,0; /breite = ego/breite; /höhe = Größte(y; 0,0) };
-            { /x = 0,0; /y = y + h; /breite = ego/breite; /höhe = Größte(ego/höhe - y - h; 0,0) };
-            { /x = 0,0; /y = y; /breite = Größte(x; 0,0); /höhe = h };
-            { /x = x + b; /y = y; /breite = Größte(ego/breite - x - b; 0,0); /höhe = h }
+            { /x = 0,0; /y = 0,0; /breite = ego/breite; /höhe = Max(y; 0,0) };
+            { /x = 0,0; /y = y + h; /breite = ego/breite; /höhe = Max(ego/höhe - y - h; 0,0) };
+            { /x = 0,0; /y = y; /breite = Max(x; 0,0); /höhe = h };
+            { /x = x + b; /y = y; /breite = Max(ego/breite - x - b; 0,0); /höhe = h }
         }.
         für n | 0..4
         {
@@ -635,7 +635,7 @@ impl Wieland
         ## die Karte
         breite | D32 = stil/breite.
         wenn breite <= 0,0 { breite = 320,0. }
-        breite = Kleinste(breite; Größte(ego/breite - 32,0; 120,0)).
+        breite = Min(breite; Max(ego/breite - 32,0; 120,0)).
         k | Kastenstil = {
             /art = /Spalte; /ebene = /Schwebend; /platz = s/platz; /anker = { /x = x; /y = y; /breite = b; /höhe = h };
             /anker_abstand = 10,0; /breite = /Punkt(breite); /innenabstand = 16,0; /abstand = 8,0;

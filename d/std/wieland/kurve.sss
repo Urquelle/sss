@@ -62,7 +62,7 @@ KurveSegmentGriffe || (schlüssel | []Kurvenschlüssel; i | N64) -> (x1 | D32; y
     ody | D32 = 0,0.
     wenn a/art == /Frei
     {
-        odx = Klemme(a/aus_dx; 0,0; dx).
+        odx = Begrenze(a/aus_dx; 0,0; dx).
         ody = a/aus_dy.
     }
     sonst
@@ -74,7 +74,7 @@ KurveSegmentGriffe || (schlüssel | []Kurvenschlüssel; i | N64) -> (x1 | D32; y
     idy_h | D32 = 0,0.
     wenn b/art == /Frei
     {
-        idx_h = Klemme(b/ein_dx; 0,0 - dx; 0,0).
+        idx_h = Begrenze(b/ein_dx; 0,0 - dx; 0,0).
         idy_h = b/ein_dy.
     }
     sonst
@@ -188,22 +188,22 @@ KurvePlotRechteck || (r | Rechteck) -> Rechteck
     ergo {
         /x = r/x + KURVE_RAND_L;
         /y = r/y + KURVE_RAND_O;
-        /breite = Größte(r/breite - KURVE_RAND_L - KURVE_RAND_R; 20,0);
-        /höhe = Größte(r/höhe - KURVE_RAND_O - KURVE_RAND_U; 20,0)
+        /breite = Max(r/breite - KURVE_RAND_L - KURVE_RAND_R; 20,0);
+        /höhe = Max(r/höhe - KURVE_RAND_O - KURVE_RAND_U; 20,0)
     }.
 }
 
 KurveZuPunkt || (p | Rechteck; x_min | D32; x_max | D32; y_min | D32; y_max | D32; kx | D32; ky | D32) -> (sx | D32; sy | D32)
 {
-    rx | D32 = Größte(x_max - x_min; 0,0001).
-    ry | D32 = Größte(y_max - y_min; 0,0001).
+    rx | D32 = Max(x_max - x_min; 0,0001).
+    ry | D32 = Max(y_max - y_min; 0,0001).
     ergo p/x + (kx - x_min) : rx * p/breite; p/y + p/höhe - (ky - y_min) : ry * p/höhe.
 }
 
 KurveAusPunkt || (p | Rechteck; x_min | D32; x_max | D32; y_min | D32; y_max | D32; sx | D32; sy | D32) -> (kx | D32; ky | D32)
 {
-    kx | D32 = x_min + (sx - p/x) : Größte(p/breite; 1,0) * (x_max - x_min).
-    ky | D32 = y_min + (p/y + p/höhe - sy) : Größte(p/höhe; 1,0) * (y_max - y_min).
+    kx | D32 = x_min + (sx - p/x) : Max(p/breite; 1,0) * (x_max - x_min).
+    ky | D32 = y_min + (p/y + p/höhe - sy) : Max(p/höhe; 1,0) * (y_max - y_min).
     ergo kx; ky.
 }
 
@@ -492,12 +492,12 @@ ZeitleistenMaler || schablone
 
 ZeitleisteZeitZuX || (zeit_x | D32; zeit_b | D32; sa | D32; se | D32; t | D32) -> D32
 {
-    ergo zeit_x + (t - sa) : Größte(se - sa; 0,001) * zeit_b.
+    ergo zeit_x + (t - sa) : Max(se - sa; 0,001) * zeit_b.
 }
 
 ZeitleisteXZuZeit || (zeit_x | D32; zeit_b | D32; sa | D32; se | D32; x | D32) -> D32
 {
-    ergo sa + (x - zeit_x) : Größte(zeit_b; 1,0) * (se - sa).
+    ergo sa + (x - zeit_x) : Max(zeit_b; 1,0) * (se - sa).
 }
 
 impl Maler für ZeitleistenMaler
@@ -511,11 +511,11 @@ impl Maler für ZeitleistenMaler
         radius | D32 = 10,0.
         wenn ego/schlicht { radius = 0,0. rand_b = 0,0. }
         sonst { z/RundRechteck(r; radius; t/Farbe(/Fläche)). }
-        lb | D32 = Kleinste(ego/listenbreite; r/breite * 0,42).
+        lb | D32 = Min(ego/listenbreite; r/breite * 0,42).
         zeit_x | D32 = r/x + lb.
-        zeit_b | D32 = Größte(r/breite - lb; 20,0).
+        zeit_b | D32 = Max(r/breite - lb; 20,0).
         zeit_y | D32 = r/y + ZEIT_KOPF_H.
-        zeit_h | D32 = Größte(r/höhe - ZEIT_KOPF_H; 10,0).
+        zeit_h | D32 = Max(r/höhe - ZEIT_KOPF_H; 10,0).
 
         ## Kopfband und Trennlinien
         z/RundRechteckEcken({ /x = r/x; /y = r/y; /breite = r/breite; /höhe = ZEIT_KOPF_H }; radius; radius; 0,0; 0,0; t/Farbe(/FlächeGedämpft)).
@@ -528,7 +528,7 @@ impl Maler für ZeitleistenMaler
         ## Zeitlineal und Markierungen
         mit z/Beschneide({ /x = zeit_x; /y = r/y; /breite = zeit_b; /höhe = r/höhe })
         {
-            spanne | D32 = Größte(ego/sicht_ende - ego/sicht_anfang; 0,1).
+            spanne | D32 = Max(ego/sicht_ende - ego/sicht_anfang; 0,1).
             schritt | D32 = 0,5.
             wenn spanne > 12,0 { schritt = 2,0. }
             sonst wenn spanne > 5,0 { schritt = 1,0. }
@@ -574,7 +574,7 @@ impl Maler für ZeitleistenMaler
                         {
                             ges_f | G32 = G32(Boden(tt * ego/fps + 0,5)).
                             wenn ges_f < 0 { ges_f = 0. }
-                            fi_fps | G32 = G32(Größte(ego/fps; 1,0)).
+                            fi_fps | G32 = G32(Max(ego/fps; 1,0)).
                             sek | G32 = ges_f : fi_fps.
                             fr | G32 = ges_f % fi_fps.
                             puf[0] = N8(48 + (sek : 10) % 10).
@@ -645,7 +645,7 @@ impl Maler für ZeitleistenMaler
                 wenn ego/schalter { schalt_b = 40,0. }
                 nf | Farbe = t/Farbe(/Vordergrund).
                 wenn sp/versteckt { nf = t/Farbe(/TextGedämpft). }
-                z/TextMittig(ego/satz; sp/name; { /x = r/x + einzug; /y = ry; /breite = Größte(lb - einzug - schalt_b - 6,0; 0,0); /höhe = ZEIT_SPUR_H }; &ts_spur; nf).
+                z/TextMittig(ego/satz; sp/name; { /x = r/x + einzug; /y = ry; /breite = Max(lb - einzug - schalt_b - 6,0; 0,0); /höhe = ZEIT_SPUR_H }; &ts_spur; nf).
                 wenn ego/schalter
                 {
                     auge | SymbolArt = /Auge.
@@ -673,7 +673,7 @@ impl Maler für ZeitleistenMaler
                     cx1 | D32 = ZeitleisteZeitZuX(zeit_x; zeit_b; ego/sicht_anfang; ego/sicht_ende; cl/ende).
                     cf | Farbe = sf.
                     wenn cl/farbe != /Standard { cf = t/Farbe(FarbtonToken(cl/farbe)). }
-                    cr | Rechteck = { /x = cx0; /y = ry + 4,0; /breite = Größte(cx1 - cx0; 6,0); /höhe = ZEIT_SPUR_H - 8,0 }.
+                    cr | Rechteck = { /x = cx0; /y = ry + 4,0; /breite = Max(cx1 - cx0; 6,0); /höhe = ZEIT_SPUR_H - 8,0 }.
                     rb | D32 = 1,0.
                     rf | Farbe = cf.
                     wenn cl/gewählt { rb = 2,0. rf = t/Farbe(/Akzent). }
@@ -857,8 +857,8 @@ impl Wieland
         wenn inter/doppelt ∧ schwebt_k < 0 ∧ treffer_griff == 0 ∧ hat_vor ∧ p/Enthält(mx; my) ∧ n < schlüssel/länge
         {
             kx; ky |= KurveAusPunkt(p; x_min; x_max; y_min; y_max; mx; my).
-            kx = Klemme(kx; x_min; x_max).
-            ky = Klemme(ky; y_min; y_max).
+            kx = Begrenze(kx; x_min; x_max).
+            ky = Begrenze(ky; y_min; y_max).
             ## Nahe an der Kurve? Auf die Kurve setzen
             wenn n >= 2
             {
@@ -903,21 +903,21 @@ impl Wieland
                     hi | D32 = x_max.
                     wenn gi > 0 { lo = schlüssel[gi - 1]/x + 0,001. }
                     wenn gi + 1 < n { hi = schlüssel[gi + 1]/x - 0,001. }
-                    schlüssel[gi]/x = Klemme(kx; lo; Größte(lo; hi)).
-                    schlüssel[gi]/y = Klemme(ky; y_min; y_max).
+                    schlüssel[gi]/x = Begrenze(kx; lo; Max(lo; hi)).
+                    schlüssel[gi]/y = Begrenze(ky; y_min; y_max).
                     erg/geändert = wahr.
                 }
                 sonst wenn z/zieh_modus == 2 ∧ gi > 0
                 {
                     max_l | D32 = schlüssel[gi]/x - schlüssel[gi - 1]/x.
-                    schlüssel[gi]/ein_dx = Klemme(kx - schlüssel[gi]/x; 0,0 - max_l; 0,0).
+                    schlüssel[gi]/ein_dx = Begrenze(kx - schlüssel[gi]/x; 0,0 - max_l; 0,0).
                     schlüssel[gi]/ein_dy = ky - schlüssel[gi]/y.
                     erg/geändert = wahr.
                 }
                 sonst wenn z/zieh_modus == 3 ∧ gi + 1 < n
                 {
                     max_r | D32 = schlüssel[gi + 1]/x - schlüssel[gi]/x.
-                    schlüssel[gi]/aus_dx = Klemme(kx - schlüssel[gi]/x; 0,0; max_r).
+                    schlüssel[gi]/aus_dx = Begrenze(kx - schlüssel[gi]/x; 0,0; max_r).
                     schlüssel[gi]/aus_dy = ky - schlüssel[gi]/y.
                     erg/geändert = wahr.
                 }
@@ -943,10 +943,10 @@ impl Wieland
             hi | D32 = x_max.
             wenn gi > 0 { lo = schlüssel[gi - 1]/x + 0,001. }
             wenn gi + 1 < n { hi = schlüssel[gi + 1]/x - 0,001. }
-            wenn ego/NimmTaste(/Links) { schlüssel[gi]/x = Klemme(schlüssel[gi]/x - dx_s; lo; Größte(lo; hi)). erg/geändert = wahr. }
-            sonst wenn ego/NimmTaste(/Rechts) { schlüssel[gi]/x = Klemme(schlüssel[gi]/x + dx_s; lo; Größte(lo; hi)). erg/geändert = wahr. }
-            sonst wenn ego/NimmTaste(/Hoch) { schlüssel[gi]/y = Klemme(schlüssel[gi]/y + dy_s; y_min; y_max). erg/geändert = wahr. }
-            sonst wenn ego/NimmTaste(/Runter) { schlüssel[gi]/y = Klemme(schlüssel[gi]/y - dy_s; y_min; y_max). erg/geändert = wahr. }
+            wenn ego/NimmTaste(/Links) { schlüssel[gi]/x = Begrenze(schlüssel[gi]/x - dx_s; lo; Max(lo; hi)). erg/geändert = wahr. }
+            sonst wenn ego/NimmTaste(/Rechts) { schlüssel[gi]/x = Begrenze(schlüssel[gi]/x + dx_s; lo; Max(lo; hi)). erg/geändert = wahr. }
+            sonst wenn ego/NimmTaste(/Hoch) { schlüssel[gi]/y = Begrenze(schlüssel[gi]/y + dy_s; y_min; y_max). erg/geändert = wahr. }
+            sonst wenn ego/NimmTaste(/Runter) { schlüssel[gi]/y = Begrenze(schlüssel[gi]/y - dy_s; y_min; y_max). erg/geändert = wahr. }
             sonst wenn ego/NimmTaste(/Entfernen) ∨ ego/NimmTaste(/Rücktaste) { entferne_wunsch = wahr. }
             sonst wenn ego/NimmTaste(/Escape) { z/gewählt = -1. }
         }
@@ -1091,9 +1091,9 @@ impl Wieland
             /Etwas(vr) => { vor = vr. hat_vor = wahr. }
             /Nichts => {}
         }
-        lb | D32 = Kleinste(stil/listenbreite; vor/breite * 0,42).
+        lb | D32 = Min(stil/listenbreite; vor/breite * 0,42).
         zeit_x | D32 = vor/x + lb.
-        zeit_b | D32 = Größte(vor/breite - lb; 20,0).
+        zeit_b | D32 = Max(vor/breite - lb; 20,0).
         zeit_y | D32 = vor/y + ZEIT_KOPF_H.
 
         hat_bereich | Bool = unwahr.
@@ -1126,9 +1126,9 @@ impl Wieland
                 mitte_t | D32 = ZeitleisteXZuZeit(zeit_x; zeit_b; z/sicht_anfang; z/sicht_ende; mx).
                 faktor | D32 = 0,85.
                 wenn ry < 0,0 { faktor = 1,18. }
-                neue_sp | D32 = Klemme((z/sicht_ende - z/sicht_anfang) * faktor; 0,5; (ende - anfang) * 2,0).
+                neue_sp | D32 = Begrenze((z/sicht_ende - z/sicht_anfang) * faktor; 0,5; (ende - anfang) * 2,0).
                 anteil | D32 = (mx - zeit_x) : zeit_b.
-                z/sicht_anfang = Klemme(mitte_t - anteil * neue_sp; anfang; Größte(anfang; ende - neue_sp)).
+                z/sicht_anfang = Begrenze(mitte_t - anteil * neue_sp; anfang; Max(anfang; ende - neue_sp)).
                 z/sicht_ende = z/sicht_anfang + neue_sp.
             }
             sonst wenn rx != 0,0 ∨ (ego/eingabe/umschalt ∧ ry != 0,0)
@@ -1137,7 +1137,7 @@ impl Wieland
                 wenn delta == 0,0 { delta = ry. }
                 sp | D32 = z/sicht_ende - z/sicht_anfang.
                 vers | D32 = (0,0 - delta) * sp * 0,1.
-                z/sicht_anfang = Klemme(z/sicht_anfang + vers; anfang; Größte(anfang; ende - sp)).
+                z/sicht_anfang = Begrenze(z/sicht_anfang + vers; anfang; Max(anfang; ende - sp)).
                 z/sicht_ende = z/sicht_anfang + sp.
             }
         }
@@ -1161,7 +1161,7 @@ impl Wieland
                 sonst
                 {
                     z/zieh_modus = 1.
-                    nt | D32 = Klemme(ZeitleisteXZuZeit(zeit_x; zeit_b; z/sicht_anfang; z/sicht_ende; mx); anfang; ende).
+                    nt | D32 = Begrenze(ZeitleisteXZuZeit(zeit_x; zeit_b; z/sicht_anfang; z/sicht_ende; mx); anfang; ende).
                     nt = Boden(nt * fps + 0,5) : fps.
                     *zeit = nt.
                     erg/zeit_geändert = wahr.
@@ -1316,7 +1316,7 @@ impl Wieland
                 sp | *ZeitleistenSpur = &spuren[si].
                 wenn ¬sp/gesperrt ∧ sp/schlüssel_anzahl < sp/schlüssel/länge
                 {
-                    nt | D32 = Klemme(ZeitleisteXZuZeit(zeit_x; zeit_b; z/sicht_anfang; z/sicht_ende; mx); anfang; ende).
+                    nt | D32 = Begrenze(ZeitleisteXZuZeit(zeit_x; zeit_b; z/sicht_anfang; z/sicht_ende; mx); anfang; ende).
                     nt = Boden(nt * fps + 0,5) : fps.
                     sp_akt | []Kurvenschlüssel = sp/schlüssel[..sp/schlüssel_anzahl].
                     ny | D32 = KurveAuswerten(sp_akt; nt).
@@ -1342,7 +1342,7 @@ impl Wieland
             {
                 wenn z/zieh_modus == 1
                 {
-                    nt | D32 = Klemme(ZeitleisteXZuZeit(zeit_x; zeit_b; z/sicht_anfang; z/sicht_ende; mx); anfang; ende).
+                    nt | D32 = Begrenze(ZeitleisteXZuZeit(zeit_x; zeit_b; z/sicht_anfang; z/sicht_ende; mx); anfang; ende).
                     nt = Boden(nt * fps + 0,5) : fps.
                     *zeit = nt.
                     erg/zeit_geändert = wahr.
@@ -1391,17 +1391,17 @@ impl Wieland
                                     wenn G32(s2) == z/aktuelle_spur { z/aktueller_schlüssel = akt. }
                                 }
                             }
-                            z/zieh_start_x += dt : Größte(z/sicht_ende - z/sicht_anfang; 0,001) * zeit_b.
+                            z/zieh_start_x += dt : Max(z/sicht_ende - z/sicht_anfang; 0,001) * zeit_b.
                             erg/geändert = wahr.
                         }
                     }
                 }
                 sonst wenn z/zieh_modus == 3
                 {
-                    rx0 | D32 = Kleinste(z/zieh_start_x; mx).
-                    ry0 | D32 = Kleinste(z/zieh_start_y; my).
-                    rx1 | D32 = Größte(z/zieh_start_x; mx).
-                    ry1 | D32 = Größte(z/zieh_start_y; my).
+                    rx0 | D32 = Min(z/zieh_start_x; mx).
+                    ry0 | D32 = Min(z/zieh_start_y; my).
+                    rx1 | D32 = Max(z/zieh_start_x; mx).
+                    ry1 | D32 = Max(z/zieh_start_y; my).
                     z/rahmen = { /x = rx0; /y = ry0; /breite = rx1 - rx0; /höhe = ry1 - ry0 }.
                     für zeile | 0..sicht_feld/länge
                     {
@@ -1436,21 +1436,21 @@ impl Wieland
                         wenn z/zieh_modus == 4
                         {
                             dauer | D32 = z/zieh_alt_ende - z/zieh_alt_anfang.
-                            na | D32 = Klemme(z/zieh_alt_anfang + dt; lo; Größte(lo; hi - dauer)).
+                            na | D32 = Begrenze(z/zieh_alt_anfang + dt; lo; Max(lo; hi - dauer)).
                             cl/anfang = na.
                             cl/ende = na + dauer.
                         }
                         sonst wenn z/zieh_modus == 5
                         {
                             ego/SetzeZeiger(/Waagerecht).
-                            na | D32 = Klemme(z/zieh_alt_anfang + dt; lo; z/zieh_alt_ende - min_d).
+                            na | D32 = Begrenze(z/zieh_alt_anfang + dt; lo; z/zieh_alt_ende - min_d).
                             cl/versatz = z/zieh_alt_versatz + (na - z/zieh_alt_anfang).
                             cl/anfang = na.
                         }
                         sonst wenn z/zieh_modus == 6
                         {
                             ego/SetzeZeiger(/Waagerecht).
-                            ne | D32 = Klemme(z/zieh_alt_ende + dt; z/zieh_alt_anfang + min_d; hi).
+                            ne | D32 = Begrenze(z/zieh_alt_ende + dt; z/zieh_alt_anfang + min_d; hi).
                             cl/ende = ne.
                         }
                         erg/clip_geändert = wahr.
@@ -1459,13 +1459,13 @@ impl Wieland
                 }
                 sonst wenn z/zieh_modus == 7 ∧ hat_bereich
                 {
-                    nt | D32 = Klemme(ZeitleisteXZuZeit(zeit_x; zeit_b; z/sicht_anfang; z/sicht_ende; mx); anfang; aus_v - 1,0 : fps).
+                    nt | D32 = Begrenze(ZeitleisteXZuZeit(zeit_x; zeit_b; z/sicht_anfang; z/sicht_ende; mx); anfang; aus_v - 1,0 : fps).
                     nt = Boden(nt * fps + 0,5) : fps.
                     weiche stil/ein { /Etwas(ep) => { *ep = nt. ein_v = nt. erg/geändert = wahr. } /Nichts => {} }
                 }
                 sonst wenn z/zieh_modus == 8 ∧ hat_bereich
                 {
-                    nt | D32 = Klemme(ZeitleisteXZuZeit(zeit_x; zeit_b; z/sicht_anfang; z/sicht_ende; mx); ein_v + 1,0 : fps; ende).
+                    nt | D32 = Begrenze(ZeitleisteXZuZeit(zeit_x; zeit_b; z/sicht_anfang; z/sicht_ende; mx); ein_v + 1,0 : fps; ende).
                     nt = Boden(nt * fps + 0,5) : fps.
                     weiche stil/aus { /Etwas(ap) => { *ap = nt. aus_v = nt. erg/geändert = wahr. } /Nichts => {} }
                 }
@@ -1488,12 +1488,12 @@ impl Wieland
             }
             sonst wenn ego/NimmTaste(/Links)
             {
-                *zeit = Klemme(*zeit - schritt; anfang; ende).
+                *zeit = Begrenze(*zeit - schritt; anfang; ende).
                 erg/zeit_geändert = wahr.
             }
             sonst wenn ego/NimmTaste(/Rechts)
             {
-                *zeit = Klemme(*zeit + schritt; anfang; ende).
+                *zeit = Begrenze(*zeit + schritt; anfang; ende).
                 erg/zeit_geändert = wahr.
             }
             sonst wenn ego/NimmTaste(/Pos1)
@@ -1514,15 +1514,15 @@ impl Wieland
             sonst wenn ego/NimmTaste(/NumPlus)
             {
                 mitte | D32 = (z/sicht_anfang + z/sicht_ende) * 0,5.
-                sp | D32 = Größte((z/sicht_ende - z/sicht_anfang) * 0,75; 0,5).
-                z/sicht_anfang = Klemme(mitte - sp * 0,5; anfang; ende - sp).
+                sp | D32 = Max((z/sicht_ende - z/sicht_anfang) * 0,75; 0,5).
+                z/sicht_anfang = Begrenze(mitte - sp * 0,5; anfang; ende - sp).
                 z/sicht_ende = z/sicht_anfang + sp.
             }
             sonst wenn ego/NimmTaste(/NumMinus)
             {
                 mitte | D32 = (z/sicht_anfang + z/sicht_ende) * 0,5.
-                sp | D32 = Kleinste((z/sicht_ende - z/sicht_anfang) * 1,33; ende - anfang).
-                z/sicht_anfang = Klemme(mitte - sp * 0,5; anfang; Größte(anfang; ende - sp)).
+                sp | D32 = Min((z/sicht_ende - z/sicht_anfang) * 1,33; ende - anfang).
+                z/sicht_anfang = Begrenze(mitte - sp * 0,5; anfang; Max(anfang; ende - sp)).
                 z/sicht_ende = z/sicht_anfang + sp.
             }
             sonst wenn ego/NimmTaste(/Entfernen) ∨ ego/NimmTaste(/Rücktaste)
@@ -1579,7 +1579,7 @@ impl Wieland
         b | Maß = stil/breite.
         wenn MaßArt(b) == 0 { b = /Füllen. }
         h | Maß = stil/höhe.
-        wenn MaßArt(h) == 0 { h = /Punkt(Größte(ZEIT_KOPF_H + D32(sicht_feld/länge) * ZEIT_SPUR_H + 8,0; 140,0)). }
+        wenn MaßArt(h) == 0 { h = /Punkt(Max(ZEIT_KOPF_H + D32(sicht_feld/länge) * ZEIT_SPUR_H + 8,0; 140,0)). }
         ego/Blatt({
             /kennung = id;
             /interaktiv = wahr;

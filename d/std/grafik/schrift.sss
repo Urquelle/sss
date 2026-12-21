@@ -2868,11 +2868,11 @@ impl Schriftatlas
             wenn g/breite > 0 ∧ g/höhe > 0
             {
                 textur | Texturkennung = ego/seiten[g/seite]/textur.
-                quelle | Rechteck2D = {
+                quelle | Rechteck = {
                     /x = D32(g/x); /y = D32(g/y);
                     /breite = D32(g/breite); /höhe = D32(g/höhe)
                 }.
-                ziel | Rechteck2D = {
+                ziel | Rechteck = {
                     /x = Boden(stift_x + 0,5) + D32(g/versatz_x);
                     /y = Boden(grundlinie + 0,5) + D32(g/versatz_y);
                     /breite = D32(g/breite);

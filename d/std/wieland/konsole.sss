@@ -617,10 +617,10 @@ impl Maler für TerminalInhalt
             ## Schmale Blätterleiste
             wenn ego/reihen_gesamt * ego/lh > rechteck/höhe
             {
-                max_oben | D32 = Größte(ego/reihen_gesamt - (rechteck/höhe - 12,0) : ego/lh; 0,0).
-                daumen | D32 = Größte(24,0; rechteck/höhe * rechteck/höhe : (ego/reihen_gesamt * ego/lh)).
+                max_oben | D32 = Max(ego/reihen_gesamt - (rechteck/höhe - 12,0) : ego/lh; 0,0).
+                daumen | D32 = Max(24,0; rechteck/höhe * rechteck/höhe : (ego/reihen_gesamt * ego/lh)).
                 anteil | D32 = 1,0.
-                wenn max_oben > 0,0 { anteil = Klemme(ego/oben : max_oben; 0,0; 1,0). }
+                wenn max_oben > 0,0 { anteil = Begrenze(ego/oben : max_oben; 0,0; 1,0). }
                 dy | D32 = anteil * (rechteck/höhe - daumen - 6,0).
                 zeichner/RundRechteck({ /x = rechteck/x + rechteck/breite - 6,0; /y = rechteck/y + 3,0 + dy;
                                         /breite = 3,5; /höhe = daumen }; 1,75; ego/balken).
@@ -688,7 +688,7 @@ impl Wieland
         vw | D32 = 560,0.
         vh | D32 = 260,0.
         wenn hat_pr { vw = pr/breite. vh = pr/höhe. }
-        spalten | N32 = N32(Größte(Boden((vw - 20,0) : cw); 8,0)).
+        spalten | N32 = N32(Max(Boden((vw - 20,0) : cw); 8,0)).
 
         ok | Bool = puffer/zeilen/länge > 0.
         reihen_gesamt | D32 = 0,0.
@@ -696,8 +696,8 @@ impl Wieland
         {
             für k | 0..puffer/anzahl { reihen_gesamt += D32(TmReihen(puffer/ZeileBei(N32(k))/spalten; spalten)). }
         }
-        seite | D32 = Größte((vh - 12,0) : lh; 1,0).
-        max_oben | D32 = Größte(reihen_gesamt - seite; 0,0).
+        seite | D32 = Max((vh - 12,0) : lh; 1,0).
+        max_oben | D32 = Max(reihen_gesamt - seite; 0,0).
 
         vr | Interaktion = ego/Interagiere(vid).
         wenn vr/schwebt
@@ -714,7 +714,7 @@ impl Wieland
             }
         }
         wenn z/folgen { z/oben = max_oben. }
-        z/oben = Klemme(z/oben; 0,0; max_oben).
+        z/oben = Begrenze(z/oben; 0,0; max_oben).
         wenn z/oben >= max_oben - 0,01 { z/folgen = wahr. }
 
         ## Mausauswahl
@@ -730,7 +730,7 @@ impl Wieland
                 wenn r_akk + nr > rr { raus. }
                 r_akk += nr. li += 1.
             }
-            unter | N32 = N32(Größte(Boden(rr - r_akk); 0,0)).
+            unter | N32 = N32(Max(Boden(rr - r_akk); 0,0)).
             cc | G32 = G32(Boden((ego/MausX() - pr/x - 10,0) : cw + 0,5)).
             wenn cc < 0 { cc = 0. }
             wenn cc > G32(spalten) { cc = G32(spalten). }
@@ -767,7 +767,7 @@ impl Wieland
             {
                 tw | Textwirt = Textwirt/Neu(&ego/arena).
                 erste_nr | N64 = puffer/gesamt - N64(puffer/anzahl).
-                von_z | N64 = GrößerN(s0/zeile; erste_nr).
+                von_z | N64 = Max(s0/zeile; erste_nr).
                 nr | N64 = von_z.
                 solange nr <= s1/zeile ∧ nr < puffer/gesamt
                 {
@@ -1152,8 +1152,8 @@ impl Maler für ProtokollInhalt
     {
         ts | Textstil = { /rolle = /Festbreite; /größe = ego/größe }.
         z | *ProtokollZustand = ego/z.
-        sel_lo | N64 = KleinerN(z/anker; z/cursor).
-        sel_hi | N64 = GrößerN(z/anker; z/cursor).
+        sel_lo | N64 = Min(z/anker; z/cursor).
+        sel_hi | N64 = Max(z/anker; z/cursor).
         q | Text = z/angewandt/AlsText().
         tbuf | [16]N8 = {}.
 
@@ -1212,7 +1212,7 @@ impl Maler für ProtokollInhalt
                         /Nichts => {}
                     }
                 }
-                zeichner/TextMittig(ego/satz; txt; { /x = tx; /y = y; /breite = Größte(rechteck/breite - ego/x_text - 8,0; 20,0); /höhe = ego/lh };
+                zeichner/TextMittig(ego/satz; txt; { /x = tx; /y = y; /breite = Max(rechteck/breite - ego/x_text - 8,0; 20,0); /höhe = ego/lh };
                                     &ts; ego/text_f[sn]).
             }
 
@@ -1220,7 +1220,7 @@ impl Maler für ProtokollInhalt
             {
                 spur | D32 = rechteck/höhe - 6,0.
                 gesamt | D32 = rechteck/höhe + ego/max_sy.
-                daumen | D32 = Größte(24,0; spur * (rechteck/höhe : gesamt)).
+                daumen | D32 = Max(24,0; spur * (rechteck/höhe : gesamt)).
                 dy | D32 = (ego/sy : ego/max_sy) * (spur - daumen).
                 zeichner/RundRechteck({ /x = rechteck/x + rechteck/breite - 6,0; /y = rechteck/y + 3,0 + dy;
                                         /breite = 3,5; /höhe = daumen }; 1,75; ego/balken).
@@ -1307,7 +1307,7 @@ impl Wieland
             }
 
             ProtokollAktualisiere(z; puffer).
-            wenn z/hat_wahl ∧ z/zeilen/länge > 0 ∧ GrößerN(z/anker; z/cursor) < z/zeilen[0] { z/hat_wahl = unwahr. }
+            wenn z/hat_wahl ∧ z/zeilen/länge > 0 ∧ Max(z/anker; z/cursor) < z/zeilen[0] { z/hat_wahl = unwahr. }
 
             lr | Interaktion = ego/Interagiere(lid).
             br | Rechteck = {}.
@@ -1320,7 +1320,7 @@ impl Wieland
             sicht_h | D32 = 240,0.
             wenn hat_br { sicht_h = br/höhe. }
             inhalt_h | D32 = D32(z/zeilen/länge) * lh + 12,0.
-            max_sy | D32 = Größte(inhalt_h - sicht_h; 0,0).
+            max_sy | D32 = Max(inhalt_h - sicht_h; 0,0).
 
             ## Maus & Auswahl
             schweb_r | G64 = -1.
@@ -1355,7 +1355,7 @@ impl Wieland
             wenn lr/schwebt ∧ max_sy > 0,0
             {
                 *; rad |= ego/NimmRad(lid).
-                z/sy = Klemme(z/sy - rad * lh * 3,0; 0,0; max_sy).
+                z/sy = Begrenze(z/sy - rad * lh * 3,0; 0,0; max_sy).
                 wenn rad > 0,0 { z/folgen = unwahr. }
                 sonst wenn rad < 0,0 ∧ z/sy >= max_sy - 1,0 { z/folgen = wahr. }
             }
@@ -1368,7 +1368,7 @@ impl Wieland
                 {
                     für k | 0..z/zeilen/länge { wenn z/zeilen[k] >= z/cursor { ci = k. raus. } }
                 }
-                seite | N64 = N64(Größte(Boden(sicht_h : lh) - 1,0; 1,0)).
+                seite | N64 = N64(Max(Boden(sicht_h : lh) - 1,0; 1,0)).
                 ziel | G64 = G64(ci).
                 bewegt | Bool = unwahr.
                 wenn ego/NimmTaste(/Runter) { ziel += 1. bewegt = wahr. }
@@ -1402,7 +1402,7 @@ impl Wieland
             }
 
             wenn z/folgen { z/sy = max_sy. }
-            z/sy = Klemme(z/sy; 0,0; max_sy).
+            z/sy = Begrenze(z/sy; 0,0; max_sy).
 
             ## Kopieren
             wenn kopiere_jetzt ∧ z/zeilen/länge > 0
@@ -1410,7 +1410,7 @@ impl Wieland
                 tw | Textwirt = Textwirt/Neu(&ego/arena).
                 tbuf | [16]N8 = {}.
                 lo | N64 = 0. hi | N64 = N64/MAX.
-                wenn z/hat_wahl { lo = KleinerN(z/anker; z/cursor). hi = GrößerN(z/anker; z/cursor). }
+                wenn z/hat_wahl { lo = Min(z/anker; z/cursor). hi = Max(z/anker; z/cursor). }
                 erste_aus | Bool = wahr.
                 für k | 0..z/zeilen/länge
                 {
@@ -1607,8 +1607,8 @@ HexAnker || (s | *HexAuswahl) -> N64
 
 HexWähle || (s | *HexAuswahl; anker | N64; cursor | N64)
 {
-    s/start = KleinerN(anker; cursor).
-    s/länge = GrößerN(anker; cursor) - s/start + 1.
+    s/start = Min(anker; cursor).
+    s/länge = Max(anker; cursor) - s/start + 1.
     s/cursor = cursor.
 }
 
@@ -1725,7 +1725,7 @@ impl Maler für HexInhalt
                                   0,0; ego/linie).
         }
 
-        bereich | Rechteck = { /x = rechteck/x; /y = rechteck/y + ego/kopf_h; /breite = rechteck/breite; /höhe = Größte(rechteck/höhe - ego/kopf_h; 0,0) }.
+        bereich | Rechteck = { /x = rechteck/x; /y = rechteck/y + ego/kopf_h; /breite = rechteck/breite; /höhe = Max(rechteck/höhe - ego/kopf_h; 0,0) }.
         mit zeichner/Beschneide(bereich)
         {
             bpr | N64 = N64(ego/g/bpr).
@@ -1744,15 +1744,15 @@ impl Maler für HexInhalt
                 {
                     mk | HexMarke = ego/marken[m].
                     wenn mk/b <= b0 ∨ mk/a > b1 { weiter. }
-                    a | N32 = N32(GrößerN(mk/a; b0) - b0).
-                    b | N32 = N32(KleinerN(mk/b - 1; b1) - b0).
+                    a | N32 = N32(Max(mk/a; b0) - b0).
+                    b | N32 = N32(Min(mk/b - 1; b1) - b0).
                     HexZeichneLauf(zeichner; ego; rechteck; y; a; b; mk/tönung).
                 }
                 ## Auswahl
                 wenn ego/hat_wahl ∧ ego/wahl_hi >= b0 ∧ ego/wahl_lo <= b1
                 {
-                    a | N32 = N32(GrößerN(ego/wahl_lo; b0) - b0).
-                    b | N32 = N32(KleinerN(ego/wahl_hi; b1) - b0).
+                    a | N32 = N32(Max(ego/wahl_lo; b0) - b0).
+                    b | N32 = N32(Min(ego/wahl_hi; b1) - b0).
                     HexZeichneLauf(zeichner; ego; rechteck; y; a; b; ego/auswahl).
                 }
                 ## Schweben
@@ -1833,7 +1833,7 @@ impl Maler für HexInhalt
             {
                 spur | D32 = bereich/höhe - 6,0.
                 gesamt | D64 = ego/sicht_zeilen + ego/max_oben.
-                daumen | D32 = Größte(24,0; spur * D32(ego/sicht_zeilen : gesamt)).
+                daumen | D32 = Max(24,0; spur * D32(ego/sicht_zeilen : gesamt)).
                 dy | D32 = D32(ego/pos : ego/max_oben) * (spur - daumen).
                 zeichner/RundRechteck({ /x = rechteck/x + rechteck/breite - 7,0; /y = bereich/y + 3,0 + dy;
                                         /breite = 4,0; /höhe = daumen }; 2,0; MitAlpha(ego/balken; 0,45)).
@@ -1916,7 +1916,7 @@ impl Wieland
         zeilen | N64 = 0.
         wenn größe_b > 0 { zeilen = (größe_b - 1) : bpr + 1. }
         zeilen_h | D32 = 280,0 - kopf_h.
-        wenn hat_br { zeilen_h = Größte(br/höhe - kopf_h; lh). }
+        wenn hat_br { zeilen_h = Max(br/höhe - kopf_h; lh). }
         sicht_z | D64 = D64(zeilen_h - 8,0) : D64(lh).
         wenn sicht_z < 1,0 { sicht_z = 1,0. }
         max_oben | D64 = D64(zeilen) - sicht_z.
@@ -1965,13 +1965,13 @@ impl Wieland
         wenn lr/schwebt ∧ max_oben > 0,0
         {
             *; rad |= ego/NimmRad(lid).
-            z/pos = Klemme64(z/pos - D64(rad) * 3,0; 0,0; max_oben).
+            z/pos = Begrenze(z/pos - D64(rad) * 3,0; 0,0; max_oben).
         }
 
         ## Programmatisches GeheZu
         wenn z/gehe_ausstehend ∧ größe_b > 0
         {
-            ziel | N64 = KleinerN(z/gehe_versatz; größe_b - 1).
+            ziel | N64 = Min(z/gehe_versatz; größe_b - 1).
             HexWähle(wahl; ziel; ziel).
             z/nibble = unwahr.
             zeige_cursor_nach = wahr.
@@ -1983,7 +1983,7 @@ impl Wieland
         wenn lr/fokussiert ∧ größe_b > 0
         {
             letztes | N64 = größe_b - 1.
-            seite_b | N64 = N64(Größte(Boden(D32(sicht_z)) - 1,0; 1,0)) * bpr.
+            seite_b | N64 = N64(Max(Boden(D32(sicht_z)) - 1,0; 1,0)) * bpr.
             zu | N64 = wahl/cursor.
             bewegt | Bool = unwahr.
             umsch | Bool = ego/eingabe/umschalt.
@@ -2006,7 +2006,7 @@ impl Wieland
             }
             sonst wenn ego/NimmTaste(/Ende)
             {
-                wenn strg { zu = letztes. } sonst { zu = KleinerN(letztes; zu - (zu % bpr) + bpr - 1). }
+                wenn strg { zu = letztes. } sonst { zu = Min(letztes; zu - (zu % bpr) + bpr - 1). }
                 bewegt = wahr.
             }
             wenn bewegt
@@ -2022,7 +2022,7 @@ impl Wieland
             {
                 tw | Textwirt = Textwirt/Neu(&ego/arena).
                 hx | Text = »0123456789ABCDEF«.
-                n_kop | N64 = KleinerN(wahl/länge; 65536).
+                n_kop | N64 = Min(wahl/länge; 65536).
                 für k | 0..n_kop
                 {
                     b | N8 = daten[wahl/start + k].
@@ -2036,7 +2036,7 @@ impl Wieland
             wenn ego/NimmKürzel({ /taste = /C; /strg = wahr; /umschalt = wahr }) ∧ wahl/länge > 0
             {
                 tw | Textwirt = Textwirt/Neu(&ego/arena).
-                n_kop | N64 = KleinerN(wahl/länge; 65536).
+                n_kop | N64 = Min(wahl/länge; 65536).
                 für k | 0..n_kop
                 {
                     b | N8 = daten[wahl/start + k].
@@ -2077,7 +2077,7 @@ impl Wieland
                         z/nibble = unwahr.
                         wenn at < letztes { wahl/cursor = at + 1. }
                     }
-                    lo = KleinerN(lo; at). hi = GrößerN(hi; at).
+                    lo = Min(lo; at). hi = Max(hi; at).
                     HexWähle(wahl; wahl/cursor; wahl/cursor).
                 }
                 wenn benutzt
@@ -2098,7 +2098,7 @@ impl Wieland
             sonst wenn rz < z/pos { z/pos = rz. }
             sonst wenn rz + 1,0 > z/pos + sicht_z { z/pos = rz + 1,0 - sicht_z. }
         }
-        z/pos = Klemme64(z/pos; 0,0; max_oben).
+        z/pos = Begrenze(z/pos; 0,0; max_oben).
 
         ## Sichtbare Zeilen kopieren (Einzelbild-Arena) + Bereiche filtern
         erste | N64 = N64(Boden(D32(z/pos))).
@@ -2107,7 +2107,7 @@ impl Wieland
         wenn erste > letzte_z { erste = letzte_z. }
         n_zeilen | N64 = letzte_z - erste.
         nb | N64 = 0.
-        wenn größe_b > erste * bpr { nb = KleinerN(größe_b - erste * bpr; n_zeilen * bpr). }
+        wenn größe_b > erste * bpr { nb = Min(größe_b - erste * bpr; n_zeilen * bpr). }
         kopie | []N8 = {}.
         wenn nb > 0
         {
@@ -2131,7 +2131,7 @@ impl Wieland
                 rg | HexBereich = stil/bereiche[k].
                 wenn rg/länge == 0 ∨ rg/versatz >= größe_b { weiter. }
                 a | N64 = rg/versatz.
-                b | N64 = KleinerN(größe_b; a + rg/länge).
+                b | N64 = Min(größe_b; a + rg/länge).
                 wenn b <= va ∨ a >= vb { weiter. }
                 ton | Farbe = ego/Farbe(FarbtonToken(rg/farbe)).
                 mf[nm] = { /a = a; /b = b; /tönung = MitAlpha(ton; t_a); /text_c = FarbeMischen(fg; ton; 0,28) }.
@@ -2186,7 +2186,7 @@ impl Wieland
                 rg | HexBereich = stil/bereiche[k].
                 wenn rg/beschriftung/länge > 0 ∧ at >= rg/versatz ∧ at - rg/versatz < rg/länge
                 {
-                    n_r | N64 = KleinerN(rg/länge; größe_b - rg/versatz).
+                    n_r | N64 = Min(rg/länge; größe_b - rg/versatz).
                     tip | Text = TextFormat(ego; »{}, {} Bytes«; rg/beschriftung; n_r).
                     wenn n_r == 1 { tip = TextFormat(ego; »{}, 1 Byte«; rg/beschriftung). }
                     ego/Kurzinfo(lid; tip).

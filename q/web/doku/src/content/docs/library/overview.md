@@ -21,6 +21,7 @@ module with `#lade "std/name.sss"` (names go into your scope) or import it as a 
 | `std/diff.sss` | `#import` | GUI-free Myers O(ND) line & word diff (`DiffBerechnen`, `DiffWörter`, `DiffBlock`, `DiffSpanne`, `DiffStatistik`) | |
 | `std/syntax.sss` | `#import` | GUI-free syntax tokenizer (`SyntaxArt`, `SyntaxToken`, `SyntaxSprache`, `SyntaxZerlegen`, `SyntaxBlockStand`) for 10 languages | |
 | `std/mathe.sss` | `#lade` or `#import` | scalar functions, `Vek2`, `Vek3`, `Vek4`, `Mat4`, `Quat` | [Math and random numbers](../math/) |
+| `std/mathe/rechteck.sss` | `#lade` or `#import` | `Rechteck` | [Math and random numbers](../math/#rectangles) |
 | `std/zufall.sss` | `#lade` or `#import` | `Zufall` (xoshiro256++), ranges, `Mischen` | [Math and random numbers](../math/) |
 | `std/json.sss` | `#import` or `#lade` | `JsonLese`, `JsonWert`, `JsonSchreibe`, `JsonSchreiber` | [JSON](../json/) |
 | `std/grafik/bild.sss` | `#lade` | `Bild`, `Farbe`, reading and writing BMP and PPM | [Images](../graphics/) |

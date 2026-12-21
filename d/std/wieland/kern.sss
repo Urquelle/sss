@@ -786,7 +786,7 @@ impl Wieland
     ##* Spätestens in `sekunden` ist ein Einzelbild nötig (Textmarke blinkt, Meldung läuft ab)
     WeckeNach || (*ego; sekunden | D32)
     {
-        wenn ego/weck < 0,0 ∨ sekunden < ego/weck { ego/weck = Größte(sekunden; 0,0). }
+        wenn ego/weck < 0,0 ∨ sekunden < ego/weck { ego/weck = Max(sekunden; 0,0). }
     }
 
     SetzeZeiger || (*ego; form | Zeigerform)
@@ -1016,7 +1016,7 @@ impl Wieland
                     wenn s/max > 0,0
                     {
                         ego/rad_ziel = t/kennung.
-                        s/y = Klemme(s/y - ein/rad_y * RAD_SCHRITT; 0,0; s/max).
+                        s/y = Begrenze(s/y - ein/rad_y * RAD_SCHRITT; 0,0; s/max).
                         raus.
                     }
                 }
@@ -1042,7 +1042,7 @@ impl Wieland
                     wenn spanne > 0,0
                     {
                         anteil | D32 = (ein/y - s/zieh_versatz - s/leiste/y) : spanne.
-                        s/y = Klemme(anteil * s/max; 0,0; s/max).
+                        s/y = Begrenze(anteil * s/max; 0,0; s/max).
                     }
                 }
                 sonst { s/ziehen = unwahr. }
@@ -1140,7 +1140,7 @@ impl Wieland
                 ## im nächsten Einzelbild; sonst der wirklich angewandte
                 wenn s/y == k/stil/blättern_y { s/y = k/blättern_ist. }
                 s/max = k/blättern_max.
-                s/sicht_h = Größte(k/rechteck/höhe - k/rand_innen/oben - k/rand_innen/unten; 0,0).
+                s/sicht_h = Max(k/rechteck/höhe - k/rand_innen/oben - k/rand_innen/unten; 0,0).
                 s/inhalt_h = k/inhalt_h.
                 ## Leiste am rechten Rand der sichtbaren Fläche, Daumen im Verhältnis von Sicht zu Inhalt
                 v | Rechteck = k/sichtbar.
@@ -1148,8 +1148,8 @@ impl Wieland
                 s/daumen = {}.
                 wenn s/max > 0,0 ∧ k/inhalt_h > 0,0
                 {
-                    dh | D32 = Größte(v/höhe * s/sicht_h : k/inhalt_h; 24,0).
-                    dh = Kleinste(dh; v/höhe).
+                    dh | D32 = Max(v/höhe * s/sicht_h : k/inhalt_h; 24,0).
+                    dh = Min(dh; v/höhe).
                     s/daumen = {
                         /x = s/leiste/x; /y = v/y + (v/höhe - dh) * s/y : s/max;
                         /breite = LEISTE_BREITE; /höhe = dh
@@ -1280,7 +1280,7 @@ impl Wieland
     BlätterZu || (*ego; kennung | Kennung; y | D32)
     {
         s | *Blätterzustand = Zustand(ego; Blätterzustand; kennung).
-        s/y = Größte(y; 0,0).
+        s/y = Max(y; 0,0).
     }
 
     ##* Blättert gerade so weit, dass `kind` im Blätterbereich zu sehen ist (gegen die Rechtecke des vorigen Einzelbilds)
@@ -1295,7 +1295,7 @@ impl Wieland
                     /Etwas(k) =>
                     {
                         s | *Blätterzustand = Zustand(ego; Blätterzustand; bereich).
-                        wenn k/y < b/y { s/y = Größte(s/y - (b/y - k/y); 0,0). }
+                        wenn k/y < b/y { s/y = Max(s/y - (b/y - k/y); 0,0). }
                         sonst wenn k/y + k/höhe > b/y + b/höhe { s/y = s/y + (k/y + k/höhe - b/y - b/höhe). }
                     }
                     /Nichts => {}
@@ -1402,8 +1402,8 @@ impl Wieland
             {
                 inhalt | Rechteck = {
                     /x = r/x + k/rand_innen/anfang; /y = r/y + k/rand_innen/oben;
-                    /breite = Größte(r/breite - k/rand_innen/anfang - k/rand_innen/ende; 0,0);
-                    /höhe = Größte(r/höhe - k/rand_innen/oben - k/rand_innen/unten; 0,0)
+                    /breite = Max(r/breite - k/rand_innen/anfang - k/rand_innen/ende; 0,0);
+                    /höhe = Max(r/höhe - k/rand_innen/oben - k/rand_innen/unten; 0,0)
                 }.
                 m/Male(z; inhalt).
             }
@@ -1429,9 +1429,9 @@ impl Wieland
     {
         z | *Zeichner = &ego/zeichner.
         v | Rechteck = k/sichtbar.
-        sicht_h | D32 = Größte(k/rechteck/höhe - k/rand_innen/oben - k/rand_innen/unten; 0,0).
-        dh | D32 = Größte(v/höhe * sicht_h : k/inhalt_h; 24,0).
-        dh = Kleinste(dh; v/höhe).
+        sicht_h | D32 = Max(k/rechteck/höhe - k/rand_innen/oben - k/rand_innen/unten; 0,0).
+        dh | D32 = Max(v/höhe * sicht_h : k/inhalt_h; 24,0).
+        dh = Min(dh; v/höhe).
         breite | D32 = 4,0.
         s | *Blätterzustand = Zustand(ego; Blätterzustand; k/stil/kennung).
         farbe | Farbe = ego/palette/Farbe(/RahmenStark).
@@ -1499,7 +1499,7 @@ impl Wieland
                     }
                     klein | D32 = ts/min_erster : gesamt.
                     groß | D32 = 1,0 - ts/min_zweiter : gesamt.
-                    z/anteil = Klemme(z/anteil; klein; Größte(klein; groß)).
+                    z/anteil = Begrenze(z/anteil; klein; Max(klein; groß)).
                 }
             }
             /Nichts => {}

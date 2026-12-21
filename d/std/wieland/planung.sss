@@ -29,9 +29,9 @@ ZeichneRaute || (z | *Zeichner; mx | D32; my | D32; r | D32; dicke | D32; farbe 
 ##* rückt: so enden Linien von Rand zu Rand an der Rundung statt davor herauszuragen
 EckenEinzug || (pos | D32; von | D32; bis | D32; radius | D32) -> D32
 {
-    ab | D32 = radius - Kleinste(pos - von; bis - pos).
+    ab | D32 = radius - Min(pos - von; bis - pos).
     wenn ab <= 0,0 { ergo 0,0. }
-    ab = Kleinste(ab; radius).
+    ab = Min(ab; radius).
     ergo radius - Wurzel(radius * radius - ab * ab).
 }
 
@@ -595,14 +595,14 @@ WochenBerechneSpuren || (termine | []Wochentermin; ziel | []WochenSpur)
 ## Trefferprüfung das des vorigen Einzelbilds (das, was der Benutzer gerade sieht).
 WochenTerminRechteck || (t | Wochentermin; spur | WochenSpur; r | Rechteck; start_h | G32; end_h | G32) -> Rechteck
 {
-    tag_b | D32 = Größte(r/breite - WOCHE_RAND_L; 7,0) : 7,0.
-    stunde_h | D32 = Größte(r/höhe - WOCHE_KOPF_H; 10,0) : Größte(D32(end_h - start_h); 1,0).
-    teil_b | D32 = Größte((tag_b - 4,0) : D32(spur/spalten); 8,0).
+    tag_b | D32 = Max(r/breite - WOCHE_RAND_L; 7,0) : 7,0.
+    stunde_h | D32 = Max(r/höhe - WOCHE_KOPF_H; 10,0) : Max(D32(end_h - start_h); 1,0).
+    teil_b | D32 = Max((tag_b - 4,0) : D32(spur/spalten); 8,0).
     ergo {
-        /x = r/x + WOCHE_RAND_L + Klemme(D32(t/tag); 0,0; 6,0) * tag_b + 2,0 + D32(spur/spalte) * teil_b;
+        /x = r/x + WOCHE_RAND_L + Begrenze(D32(t/tag); 0,0; 6,0) * tag_b + 2,0 + D32(spur/spalte) * teil_b;
         /y = r/y + WOCHE_KOPF_H + (t/anfang - D32(start_h)) * stunde_h;
         /breite = teil_b - 2,0;
-        /höhe = Größte((t/ende - t/anfang) * stunde_h; 14,0)
+        /höhe = Max((t/ende - t/anfang) * stunde_h; 14,0)
     }.
 }
 
@@ -620,8 +620,8 @@ impl Maler für WochenMaler
         }
         raster_x | D32 = r/x + WOCHE_RAND_L.
         raster_y | D32 = r/y + WOCHE_KOPF_H.
-        raster_b | D32 = Größte(r/breite - WOCHE_RAND_L; 7,0).
-        raster_h | D32 = Größte(r/höhe - WOCHE_KOPF_H; 10,0).
+        raster_b | D32 = Max(r/breite - WOCHE_RAND_L; 7,0).
+        raster_h | D32 = Max(r/höhe - WOCHE_KOPF_H; 10,0).
         tag_b | D32 = raster_b : 7,0.
         stunden | G32 = ego/end_stunde - ego/start_stunde.
         wenn stunden < 1 { stunden = 1. }
@@ -693,7 +693,7 @@ impl Maler für WochenMaler
                 wenn G32(i) == ego/gewählt { rb = 2,0. füll = FarbeMischen(t/Farbe(/Fläche); ak; 0,28). }
                 sonst wenn G32(i) == ego/schwebt_termin { füll = FarbeMischen(t/Farbe(/Fläche); ak; 0,24). }
                 z/RundRechteck(er; 6,0; füll; rb; rand).
-                z/RundRechteck({ /x = er/x; /y = er/y + 2,0; /breite = 3,0; /höhe = Größte(er/höhe - 4,0; 0,0) }; 1,5; ak).
+                z/RundRechteck({ /x = er/x; /y = er/y + 2,0; /breite = 3,0; /höhe = Max(er/höhe - 4,0; 0,0) }; 1,5; ak).
                 wenn er/breite > 18,0
                 {
                     z/Text(ego/satz; ev/titel; { /x = er/x + 7,0; /y = er/y + 3,0; /breite = er/breite - 10,0; /höhe = 15,0 }; &ts_titel; t/Farbe(/Vordergrund)).
@@ -849,7 +849,7 @@ GanttBalkenRechteck || (a | GanttAufgabe; zeile | N64; zeit_x | D32; zeit_y | D3
     }
     dauer | G32 = a/ende - a/anfang + 1.
     wenn dauer < 1 { dauer = 1. }
-    ergo { /x = x0 + 1,0; /y = y; /breite = Größte(D32(dauer) * tag_b - 2,0; 10,0); /höhe = GANTT_ZEILE_H - 14,0 }.
+    ergo { /x = x0 + 1,0; /y = y; /breite = Max(D32(dauer) * tag_b - 2,0; 10,0); /höhe = GANTT_ZEILE_H - 14,0 }.
 }
 
 GanttMaler || schablone
@@ -881,11 +881,11 @@ impl Maler für GanttMaler
         radius | D32 = 12,0.
         wenn ego/schlicht { radius = 0,0. rb = 0,0. }
         sonst { z/RundRechteck(r; radius; t/Farbe(/Fläche)). }
-        lb | D32 = Kleinste(ego/listenbreite; r/breite * 0,45).
+        lb | D32 = Min(ego/listenbreite; r/breite * 0,45).
         zeit_x | D32 = r/x + lb.
-        zeit_b | D32 = Größte(r/breite - lb; 10,0).
+        zeit_b | D32 = Max(r/breite - lb; 10,0).
         zeit_y | D32 = r/y + GANTT_KOPF_H.
-        zeit_h | D32 = Größte(r/höhe - GANTT_KOPF_H; 10,0).
+        zeit_h | D32 = Max(r/höhe - GANTT_KOPF_H; 10,0).
 
         ## Kopfband und Trennlinien
         z/RundRechteckEcken({ /x = r/x; /y = r/y; /breite = r/breite; /höhe = GANTT_KOPF_H }; radius; radius; 0,0; 0,0; t/Farbe(/FlächeGedämpft)).
@@ -940,7 +940,7 @@ impl Maler für GanttMaler
                 wenn wt >= 5
                 {
                     ## Am rechten Rand folgt der Streifen der runden Ecke
-                    rechts | D32 = Kleinste(dx + ego/tagbreite; zeit_x + zeit_b).
+                    rechts | D32 = Min(dx + ego/tagbreite; zeit_x + zeit_b).
                     ecke | D32 = 0,0.
                     wenn rechts >= zeit_x + zeit_b { ecke = radius. }
                     z/RundRechteckEcken({ /x = dx; /y = zeit_y; /breite = rechts - dx; /höhe = zeit_h }; 0,0; 0,0; ecke; 0,0;
@@ -1033,7 +1033,7 @@ impl Maler für GanttMaler
                     wenn st == /Geplant { füll = t/Farbe(/FlächeGedämpft). rand = t/Farbe(/RahmenStark). }
                     wenn G32(i) == ego/gewählt { rb = 2,0. }
                     z/RundRechteck(br; 6,0; füll; rb; rand).
-                    fort | D32 = Klemme(a/fortschritt; 0,0; 1,0).
+                    fort | D32 = Begrenze(a/fortschritt; 0,0; 1,0).
                     wenn fort > 0,0
                     {
                         z/RundRechteck({ /x = br/x; /y = br/y; /breite = br/breite * fort; /höhe = br/höhe }; 6,0; MitAlpha(grund; 0,72)).
@@ -1249,8 +1249,8 @@ impl Wieland
                 }
                 wenn z/zieh_bewegt ∧ hat_vor
                 {
-                    tag_b | D32 = Größte(vor/breite - WOCHE_RAND_L; 7,0) : 7,0.
-                    stunde_h | D32 = Größte(vor/höhe - WOCHE_KOPF_H; 10,0) : D32(end_h - start_h).
+                    tag_b | D32 = Max(vor/breite - WOCHE_RAND_L; 7,0) : 7,0.
+                    stunde_h | D32 = Max(vor/höhe - WOCHE_KOPF_H; 10,0) : D32(end_h - start_h).
                     ev | *Wochentermin = &termine[N64(z/zieh_termin)].
                     dy_h | D32 = (my - z/zieh_start_y) : stunde_h.
                     viertel | D32 = Boden(dy_h * 4,0 + 0,5) * 0,25.
@@ -1261,7 +1261,7 @@ impl Wieland
                         nt | G32 = z/zieh_alt_tag + dtag.
                         wenn nt < 0 { nt = 0. }
                         wenn nt > 6 { nt = 6. }
-                        na | D32 = Klemme(z/zieh_alt_anfang + viertel; D32(start_h); D32(end_h) - dauer).
+                        na | D32 = Begrenze(z/zieh_alt_anfang + viertel; D32(start_h); D32(end_h) - dauer).
                         ev/tag = nt.
                         ev/anfang = na.
                         ev/ende = na + dauer.
@@ -1269,7 +1269,7 @@ impl Wieland
                     sonst wenn z/zieh_modus == 2
                     {
                         ego/SetzeZeiger(/Senkrecht).
-                        ne | D32 = Klemme(z/zieh_alt_ende + viertel; ev/anfang + 0,25; D32(end_h)).
+                        ne | D32 = Begrenze(z/zieh_alt_ende + viertel; ev/anfang + 0,25; D32(end_h)).
                         ev/ende = ne.
                     }
                     WochenBerechneSpuren(termine; spuren).
@@ -1305,23 +1305,23 @@ impl Wieland
             {
                 wenn ego/NimmKürzel({ /taste = /Hoch; /umschalt = wahr })
                 {
-                    ev/ende = Größte(ev/ende - 0,25; ev/anfang + 0,25).
+                    ev/ende = Max(ev/ende - 0,25; ev/anfang + 0,25).
                 }
                 sonst wenn ego/NimmKürzel({ /taste = /Runter; /umschalt = wahr })
                 {
-                    ev/ende = Kleinste(ev/ende + 0,25; D32(end_h)).
+                    ev/ende = Min(ev/ende + 0,25; D32(end_h)).
                 }
                 sonst wenn ego/NimmTaste(/Hoch)
                 {
                     d | D32 = ev/ende - ev/anfang.
-                    na | D32 = Größte(ev/anfang - 0,25; D32(start_h)).
+                    na | D32 = Max(ev/anfang - 0,25; D32(start_h)).
                     ev/anfang = na.
                     ev/ende = na + d.
                 }
                 sonst wenn ego/NimmTaste(/Runter)
                 {
                     d | D32 = ev/ende - ev/anfang.
-                    na | D32 = Kleinste(ev/anfang + 0,25; D32(end_h) - d).
+                    na | D32 = Min(ev/anfang + 0,25; D32(end_h) - d).
                     ev/anfang = na.
                     ev/ende = na + d.
                 }
@@ -1787,12 +1787,12 @@ impl Wieland
             /Etwas(vr) => { vor = vr. hat_vor = wahr. }
             /Nichts => {}
         }
-        lb | D32 = Kleinste(stil/listenbreite; vor/breite * 0,45).
+        lb | D32 = Min(stil/listenbreite; vor/breite * 0,45).
         zeit_x | D32 = vor/x + lb.
         zeit_y | D32 = vor/y + GANTT_KOPF_H.
-        zeit_b | D32 = Größte(vor/breite - lb; 10,0).
-        max_vx | D32 = Größte(D32(tage_n) * tag_b - zeit_b; 0,0).
-        z/versatz_x = Klemme(z/versatz_x; 0,0; max_vx).
+        zeit_b | D32 = Max(vor/breite - lb; 10,0).
+        max_vx | D32 = Max(D32(tage_n) * tag_b - zeit_b; 0,0).
+        z/versatz_x = Begrenze(z/versatz_x; 0,0; max_vx).
 
         inter | Interaktion = ego/Interagiere(id).
         mx | D32 = ego/MausX().
@@ -1803,7 +1803,7 @@ impl Wieland
         {
             rx; ry |= ego/NimmRad(id).
             wenn rx == 0,0 ∧ ego/eingabe/umschalt { rx = ry. }
-            z/versatz_x = Klemme(z/versatz_x - rx * 40,0; 0,0; max_vx).
+            z/versatz_x = Begrenze(z/versatz_x - rx * 40,0; 0,0; max_vx).
         }
 
         schwebt_a | G32 = -1.
@@ -1866,7 +1866,7 @@ impl Wieland
         {
             wenn ego/eingabe/halte_links
             {
-                z/versatz_x = Klemme(z/zieh_alt_versatz - (mx - z/zieh_start_x); 0,0; max_vx).
+                z/versatz_x = Begrenze(z/zieh_alt_versatz - (mx - z/zieh_start_x); 0,0; max_vx).
             }
             sonst { z/zieh_modus = 0. }
         }
@@ -1981,7 +1981,7 @@ impl Wieland
         b | Maß = stil/breite.
         wenn MaßArt(b) == 0 { b = /Füllen. }
         h | Maß = stil/höhe.
-        wenn MaßArt(h) == 0 { h = /Punkt(Größte(GANTT_KOPF_H + D32(aufgaben/länge) * GANTT_ZEILE_H + 8,0; 140,0)). }
+        wenn MaßArt(h) == 0 { h = /Punkt(Max(GANTT_KOPF_H + D32(aufgaben/länge) * GANTT_ZEILE_H + 8,0; 140,0)). }
         ego/Blatt({
             /kennung = id;
             /interaktiv = wahr;

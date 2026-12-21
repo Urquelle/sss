@@ -18,14 +18,6 @@
 ## Hilfen
 ## ---------------------------------------------------------------------------
 
-##* 10 hoch `n` (bis 15)
-Zehnerpotenz || (n | N32) -> D64
-{
-    p | D64 = 1,0.
-    für 0..n p = p * 10,0.
-    ergo p.
-}
-
 ##* Die Zahl mit `n` Nachkommastellen (höchstens 6), in der Einzelbild-Arena
 ZahlText || (ui | *Wieland; wert | D64; n | N32) -> Text
 {
@@ -36,21 +28,6 @@ ZahlText || (ui | *Wieland; wert | D64; n | N32) -> Text
     wenn n == 4 { ergo TextFormat(ui; »{:.4}«; wert). }
     wenn n == 5 { ergo TextFormat(ui; »{:.5}«; wert). }
     ergo TextFormat(ui; »{:.6}«; wert).
-}
-
-##* `wert` in den Grenzen `klein` bis `groß`
-Klemme64 || (wert | D64; klein | D64; groß | D64) -> D64
-{
-    wenn wert < klein ergo klein.
-    wenn wert > groß ergo groß.
-    ergo wert.
-}
-
-##* Auf `n` Nachkommastellen gerundet
-Gerundet || (wert | D64; n | N32) -> D64
-{
-    p | D64 = Zehnerpotenz(n).
-    ergo Runde(wert * p) : p.
 }
 
 ## ---------------------------------------------------------------------------
@@ -101,10 +78,10 @@ impl Maler für TextbereichInhalt
                 wenn cy < sc { sc = cy. }
                 wenn cy + ch > sc + rechteck/höhe { sc = cy + ch - rechteck/höhe. }
             }
-            sc = Klemme(sc; 0,0; gesamt - rechteck/höhe).
+            sc = Begrenze(sc; 0,0; gesamt - rechteck/höhe).
         }
         ego/z/blätter_stelle = sc.
-        ego/z/blätter_max = Größte(gesamt - rechteck/höhe; 0,0).
+        ego/z/blätter_max = Max(gesamt - rechteck/höhe; 0,0).
         ego/z/letzter = ego/cursor.
         mit zeichner/Beschneide(rechteck)
         {
@@ -117,8 +94,8 @@ impl Maler für TextbereichInhalt
             {
                 wenn ego/fokus ∧ ego/cursor != ego/anker
                 {
-                    von | N64 = KleinerN(ego/cursor; ego/anker).
-                    bis | N64 = GrößerN(ego/cursor; ego/anker).
+                    von | N64 = Min(ego/cursor; ego/anker).
+                    bis | N64 = Max(ego/cursor; ego/anker).
                     *; *; * |= ego/satz/StelleVonZeichen(ego/anzeige; &ego/stil; ego/skalierung; breite; 0).
                     n | N64 = ego/satz/zeilen/länge.
                     für k | 0..n
@@ -126,8 +103,8 @@ impl Maler für TextbereichInhalt
                         oben | D32 = lh * D32(k) - sc.
                         wenn oben + lh < 0,0 ∨ oben > rechteck/höhe { weiter. }
                         l | Textzeile = ego/satz/zeilen[N64(k)].
-                        a | N64 = GrößerN(l/von; von).
-                        b | N64 = KleinerN(l/bis; bis).
+                        a | N64 = Max(l/von; von).
+                        b | N64 = Min(l/bis; bis).
                         wenn a > b ∨ (a == b ∧ ¬(von <= l/bis ∧ bis > l/bis)) { weiter. }
                         x0; *; * |= ego/satz/StelleVonZeichen(ego/anzeige; &ego/stil; ego/skalierung; breite; a).
                         x1; *; * |= ego/satz/StelleVonZeichen(ego/anzeige; &ego/stil; ego/skalierung; breite; b).
@@ -147,7 +124,7 @@ impl Maler für TextbereichInhalt
             }
             wenn gesamt > rechteck/höhe
             {
-                daumen | D32 = Größte(rechteck/höhe * rechteck/höhe : gesamt; 16,0).
+                daumen | D32 = Max(rechteck/höhe * rechteck/höhe : gesamt; 16,0).
                 spur | D32 = rechteck/höhe - daumen.
                 dy | D32 = 0,0.
                 wenn gesamt > rechteck/höhe { dy = sc : (gesamt - rechteck/höhe) * spur. }
@@ -307,7 +284,7 @@ impl Wieland
             neu_wert = *wert + D64(knopf) * schr.
             neu_text = wahr.
         }
-        neu_wert = Gerundet(Klemme64(neu_wert; klein; groß); n).
+        neu_wert = Gerundet(Begrenze(neu_wert; klein; groß); n).
         wenn neu_wert != *wert
         {
             *wert = neu_wert.
@@ -342,7 +319,7 @@ impl Wieland
     {
         n | N32 = stil/nachkomma.
         wenn n > 6 { n = 6. }
-        p | D64 = Zehnerpotenz(n).
+        p | D64 = GanzePotenz(n).
         d | D64 = D64(*betrag) : p.
         schr | D64 = stil/schritt.
         wenn schr <= 0,0 { schr = 1,0. }
@@ -451,8 +428,8 @@ impl Wieland
                 /Eingabe =>
                 {
                     bewegt = unwahr.
-                    von | N64 = KleinerN(z/cursor; z/anker).
-                    bis | N64 = GrößerN(z/cursor; z/anker).
+                    von | N64 = Min(z/cursor; z/anker).
+                    bis | N64 = Max(z/cursor; z/anker).
                     wenn ego/TextfeldErsetze(z; text; von; bis; »\n«; 3; max) { erg/geändert = wahr. }
                 }
                 sonst =>
@@ -514,7 +491,7 @@ impl Wieland
         wenn aktiv ∧ i/schwebt ∧ z/blätter_max > 0,0
         {
             *; rad |= ego/NimmRad(id).
-            z/blätter_stelle = Klemme(z/blätter_stelle - rad * RAD_SCHRITT; 0,0; z/blätter_max).
+            z/blätter_stelle = Begrenze(z/blätter_stelle - rad * RAD_SCHRITT; 0,0; z/blätter_max).
         }
         druck | Bool = aktiv ∧ ego/eingabe/drücke_links > 0 ∧ ego/schwebt == id.
         wenn druck ∨ (aktiv ∧ i/gedrückt)
@@ -1040,7 +1017,7 @@ impl Wieland
                     zeile | D32 = t/höhe_klein.
                     m | Kastenstil = {
                         /art = /Spalte; /ebene = /Schwebend; /platz = /Unten; /anker = a; /anker_abstand = 4,0;
-                        /breite = /Punkt(Größte(a/breite; 120,0)); /innenabstand = 4,0; /interaktiv = wahr; /kennung = menü;
+                        /breite = /Punkt(Max(a/breite; 120,0)); /innenabstand = 4,0; /interaktiv = wahr; /kennung = menü;
                         /dekor = {
                             /füllung = ego/Farbe(/FlächeErhöht); /rand_farbe = ego/Farbe(/RahmenLeise); /rand_breite = 1,0;
                             /radius = t/radius_feld; /erhebung = /Schwebend
@@ -1226,7 +1203,7 @@ impl Wieland
                     zeile | D32 = t/höhe_klein.
                     m | Kastenstil = {
                         /art = /Spalte; /ebene = /Schwebend; /platz = /Unten; /anker = a; /anker_abstand = 4,0;
-                        /breite = /Punkt(Größte(a/breite; 160,0)); /innenabstand = 4,0; /modal = wahr; /interaktiv = wahr;
+                        /breite = /Punkt(Max(a/breite; 160,0)); /innenabstand = 4,0; /modal = wahr; /interaktiv = wahr;
                         /kennung = menü;
                         /dekor = {
                             /füllung = ego/Farbe(/FlächeErhöht); /rand_farbe = ego/Farbe(/RahmenLeise); /rand_breite = 1,0;

@@ -34,7 +34,36 @@ Ausführen || () -> G32
 | `Sin`, `Kos`, `Tan`, `Asin`, `Akos`, `Atan`, `Atan2(y; x)` | trigonometry |
 | `Abs`, `Boden`, `Decke`, `Runde` | absolute value, floor, ceiling, round half away from zero |
 | `Mische(a; b; anteil)` | `a + (b - a) * anteil` |
+| `GanzePotenz(exponent; basis = 10)` | power with a whole exponent (`N32`) by multiplication, in `D64`; powers of ten are exact up to 10^22 |
+| `Gerundet(wert; stellen)` | `wert` rounded to `stellen` decimal places, in `D64` |
+| `Min(a; b)`, `Max(a; b)`, `Begrenze(wert; unter; ober)` | smaller and larger value, value kept in a range |
 | `PI`, `TAU`, `E` | constants |
+
+`Min`, `Max` and `Begrenze` live in `std/kern.sss` and work for every number type, for `Text` and for
+every type with `Ordnung`. `#lade "std/mathe.sss"` makes them visible without a prefix; with a named
+import, write `Kern/Min(a; b)` after `Kern || #import "std/kern.sss".`. The first argument
+determines the type, so a literal goes last: `Min(n; 1)`. If `ober` is below `unter`, `Begrenze` returns
+`unter`.
+
+## Rectangles
+
+`std/mathe/rechteck.sss` has `Rechteck` (`x`, `y`, `breite`, `höhe` in `D32`), which `Zeichner2D` and Wieland
+share. (`x`; `y`) is the top left corner and `y` grows downwards. `std/mathe.sss` does not load it.
+
+```sss
+#lade "std/mathe/rechteck.sss"
+
+Ausführen || () -> G32
+{
+    fenster | Rechteck = { /breite = 100; /höhe = 80 }.
+    knopf | Rechteck = { /x = 90; /y = 10; /breite = 30; /höhe = 20 }.
+    #ausgabe fenster/Schnitt(knopf)      ## the common part
+    #ausgabe knopf/Enthält(95; 15)       ## wahr
+    ergo 0.
+}
+```
+
+`Rechts` and `Unten` return the right and the bottom edge, `IstLeer` tells whether there is no area.
 
 ## Vectors, matrices and quaternions
 

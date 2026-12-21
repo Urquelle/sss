@@ -68,7 +68,7 @@ Zentrales Grundmodul für Grundtypen, Fehler, Standardverträge und Basis-Hilfen
   - `Speicherwirt` (`Anfordern`, `Anpassen`, `Umziehen`, `Freigeben`; siehe 3.2)
 - **Standard-Implementierungen & Hilfsroutinen:**
   - `impl Gleich`, `impl Ordnung`, `impl MitStreuung` für alle Ganzzahlen (`G8..G64`, `N8..N64`), `Bool`, `Text`, `[]N8`.
-  - Generische Hilfen: `Min`, `Max`, `Begrenze`, `Tausche`.
+  - Generische Hilfen: `Min`, `Max`, `Begrenze`, `Tausche`. `Min`, `Max` und `Begrenze` vergleichen mit `<` und `>` und haben keine Schranke `Ordnung`: So gelten sie auch für `D32` und `D64`, die keine `Ordnung` haben, weil sich NaN nicht einordnen lässt (`sss-yp08`). Überladungen je Typ scheiden aus, weil `Min(a; 1,0)` dann mehrdeutig wäre.
 
 ### 3.2 `std/speicher.sss`
 
@@ -129,6 +129,8 @@ Alle dynamischen Sammlungen nutzen verzögert gebundene `Option[*dyn Speicherwir
 - `JsonWert` trennt `Ganzzahl | G64` von `Zahl | D64`. Objekte liegen in einer `Tabelle`, die Reihenfolge ihrer Glieder geht verloren. `JSON_TIEFE` ist ein Modulparameter (`#import "std/json.sss" { /JSON_TIEFE = 16 }`), Standard 128: mehr sprengt im Modus »schnell« den Registerstapel der VM.
 
 - **`std/mathe.sss`:** Skalarfunktionen (`Wurzel`, `Sin`, `Kos`, `Tan`, `Asin`, `Akos`, `Atan`, `Atan2`, `Potenz`, `Exp`, `Log`, `Log2`, `Log10`, `Abs`, `Boden`, `Decke`, `Runde`, `Mische`/`Lerp`), Konstanten (`PI`, `TAU`, `E`), Grafik-Mathematik auf `D32`: `Vek2`, `Vek3`, `Vek4`, `Mat4` (Spaltenmatrix `[16]D32`), `Quat` — erfüllen `Addierbar`/`Subtrahierbar`/`Multiplizierbar`/`Gleich`; **rechtshändiges Koordinatensystem mit Tiefe `0..1`** (plus optionale linkshändige Perspektiv-Hilfe).
+- **Zahlenhelfer (`sss-yp08`):** `GanzePotenz(exponent; basis = 10)` und `Gerundet(wert; stellen)` in `D64`; `Min`, `Max` und `Begrenze` aus dem Kern sind für alle, die `std/mathe.sss` mit `#lade` einbinden, ohne Präfix sichtbar.
+- **`std/mathe/rechteck.sss`:** `Rechteck` (`D32`, Ort oben links, `y` nach unten) mit `Rechts`, `Unten`, `Enthält`, `IstLeer`, `Schnitt`; gemeinsam für `Zeichner2D` und Wieland. `std/mathe.sss` lädt es nicht mit, weil `#lade` keinen eigenen Namensraum hat.
 - **`std/zufall.sss`:** Deterministischer PRNG `Zufall` (PCG64 / Xoshiro256++), `AusSaat(saat | N64)`, `NächsteN64`, `BereichG64`, `BereichD64`, `Mischen([]T)`.
 - **`std/json.sss`:** UTF-8 JSON-Parser & -Schreiber (`JsonWert`-Variante auf `Liste`/`Tabelle`/`Textwirt`, plus Streaming-Schreiber über `SchreiberQuelle`).
 - **`std/diff.sss`:** Eigenständiger, GUI-freier Zeilen- und Wort-Diff nach Myers O(ND) mit Schrittbudget und Leerzeilen-Verschiebung (`DiffBlock`, `DiffSpanne`, `DiffStatistik`, `DiffBerechnen`, `DiffWörter`).

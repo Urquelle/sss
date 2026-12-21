@@ -486,9 +486,9 @@ QuerGröße || (kind | *Knoten; w | Bool; innen | D32; lage | Querlage) -> D32
     sonst
     {
         v = PrefAchse(kind; w).
-        wenn w { v = Größte(MinAchse(kind; w); Kleinste(v; frei)). }
+        wenn w { v = Max(MinAchse(kind; w); Min(v; frei)). }
     }
-    ergo Klemme(v; StilMin(kind; w); StilMax(kind; w)).
+    ergo Begrenze(v; StilMin(kind; w); StilMax(kind; w)).
 }
 
 ## ---------------------------------------------------------------------------
@@ -518,7 +518,7 @@ Verteile || (a | *Anordnung; abstand | D32; erstes | N32; anzahl | N64; innen | 
         sonst wenn art == 4 { v = innen * MaßWert(m) : 100,0. }
         sonst wenn art == 1 ∨ art == 2 { gewicht += Anordnung/Gewicht(m). }
         sonst { v = PrefAchse(ch; w). }
-        wenn art != 1 ∧ art != 2 { v = Klemme(v; StilMin(ch; w); StilMax(ch; w)). }
+        wenn art != 1 ∧ art != 2 { v = Begrenze(v; StilMin(ch; w); StilMax(ch; w)). }
         SetzeGröße(ch; w; v).
         belegt += v + RandAchse(ch; w).
         c = ch/nächstes.
@@ -527,7 +527,7 @@ Verteile || (a | *Anordnung; abstand | D32; erstes | N32; anzahl | N64; innen | 
     frei | D32 = verfügbar - belegt.
     wenn gewicht > 0,0
     {
-        rest | D32 = Größte(frei; 0,0).
+        rest | D32 = Max(frei; 0,0).
         für durchgang | 0..6
         {
             je | D32 = rest : gewicht.
@@ -543,7 +543,7 @@ Verteile || (a | *Anordnung; abstand | D32; erstes | N32; anzahl | N64; innen | 
                 {
                     g | D32 = Anordnung/Gewicht(m).
                     v | D32 = je * g.
-                    klein | D32 = Größte(MinAchse(ch; w); StilMin(ch; w)).
+                    klein | D32 = Max(MinAchse(ch; w); StilMin(ch; w)).
                     groß | D32 = StilMax(ch; w).
                     wenn v < klein ∨ v > groß
                     {
@@ -589,14 +589,14 @@ Verteile || (a | *Anordnung; abstand | D32; erstes | N32; anzahl | N64; innen | 
                 wenn art != 3 ∧ art != 4
                 {
                     aktuell | D32 = GrößeAchse(ch; w).
-                    klein | D32 = Größte(MinAchse(ch; w); StilMin(ch; w)).
+                    klein | D32 = Max(MinAchse(ch; w); StilMin(ch; w)).
                     wenn aktuell > klein { schrumpfbar += aktuell - klein. }
                 }
                 c = ch/nächstes.
                 n += 1.
             }
             wenn schrumpfbar <= 0,0 { raus. }
-            anteil | D32 = Kleinste(1,0; -frei : schrumpfbar).
+            anteil | D32 = Min(1,0; -frei : schrumpfbar).
             c = erstes.
             n = 0.
             solange c != KEIN ∧ n < anzahl
@@ -606,7 +606,7 @@ Verteile || (a | *Anordnung; abstand | D32; erstes | N32; anzahl | N64; innen | 
                 wenn art != 3 ∧ art != 4
                 {
                     aktuell | D32 = GrößeAchse(ch; w).
-                    klein | D32 = Größte(MinAchse(ch; w); StilMin(ch; w)).
+                    klein | D32 = Max(MinAchse(ch; w); StilMin(ch; w)).
                     wenn aktuell > klein
                     {
                         d | D32 = (aktuell - klein) * anteil.
@@ -676,15 +676,15 @@ MissBreite || (a | *Anordnung; i | N32)
             cm | D32 = ch/min_b.
             wenn art == 3 { cp = MaßWert(m). cm = cp. }
             sonst wenn art == 4 { cp = 0,0. }
-            cp = Klemme(cp; ch/stil/min_breite; ch/stil/max_breite).
-            cm = Klemme(cm; ch/stil/min_breite; ch/stil/max_breite).
+            cp = Begrenze(cp; ch/stil/min_breite; ch/stil/max_breite).
+            cm = Begrenze(cm; ch/stil/min_breite; ch/stil/max_breite).
             rand | D32 = ch/rand_außen/anfang + ch/rand_außen/ende.
             cp += rand.
             cm += rand.
             summe_p += cp.
             summe_m += cm.
-            größt_p = Größte(größt_p; cp).
-            größt_m = Größte(größt_m; cm).
+            größt_p = Max(größt_p; cp).
+            größt_m = Max(größt_m; cm).
             c = ch/nächstes.
         }
         lücken | D32 = 0,0.
@@ -703,7 +703,7 @@ MissBreite || (a | *Anordnung; i | N32)
                 wenn k/stil/spalten == 0 ∧ k/stil/min_spaltenbreite > 0,0 { z = D32(k/kinder). }
                 zl | D32 = 0,0.
                 wenn z > 1,0 { zl = k/stil/abstand * (z - 1,0). }
-                bevorzugt = Größte(größt_p; k/stil/min_spaltenbreite) * z + zl.
+                bevorzugt = Max(größt_p; k/stil/min_spaltenbreite) * z + zl.
                 kleinste = größt_m.
             }
             sonst =>
@@ -724,8 +724,8 @@ MissBreite || (a | *Anordnung; i | N32)
         /Punkt(v) => { bevorzugt = v. kleinste = v. }
         sonst => {}
     }
-    k/pref_b = Klemme(bevorzugt; k/stil/min_breite; k/stil/max_breite).
-    k/min_b = Klemme(Kleinste(kleinste; k/pref_b); k/stil/min_breite; k/stil/max_breite).
+    k/pref_b = Begrenze(bevorzugt; k/stil/min_breite; k/stil/max_breite).
+    k/min_b = Begrenze(Min(kleinste; k/pref_b); k/stil/min_breite; k/stil/max_breite).
 }
 
 ## ---------------------------------------------------------------------------
@@ -735,7 +735,7 @@ MissBreite || (a | *Anordnung; i | N32)
 LöseBreiten || (a | *Anordnung; i | N32)
 {
     k | *Knoten = a/Hole(i).
-    innen | D32 = Größte(k/rechteck/breite - k/rand_innen/anfang - k/rand_innen/ende; 0,0).
+    innen | D32 = Max(k/rechteck/breite - k/rand_innen/anfang - k/rand_innen/ende; 0,0).
     wenn k/kinder > 0
     {
         weiche k/stil/art
@@ -758,8 +758,8 @@ LöseBreiten || (a | *Anordnung; i | N32)
                             b | D32 = ch/pref_b.
                             wenn art == 3 { b = MaßWert(ch/stil/breite). }
                             sonst wenn art == 4 { b = innen * MaßWert(ch/stil/breite) : 100,0. }
-                            sonst wenn art == 1 ∨ art == 2 { b = Größte(ch/min_b; ch/stil/min_breite). }
-                            b = Klemme(b; ch/stil/min_breite; ch/stil/max_breite) + RandAchse(ch; wahr).
+                            sonst wenn art == 1 ∨ art == 2 { b = Max(ch/min_b; ch/stil/min_breite). }
+                            b = Begrenze(b; ch/stil/min_breite; ch/stil/max_breite) + RandAchse(ch; wahr).
                             nötig | D32 = b.
                             wenn anzahl > 0 { nötig = benutzt + k/stil/abstand + b. }
                             wenn anzahl > 0 ∧ nötig > innen + 0,01 { raus. }
@@ -774,7 +774,7 @@ LöseBreiten || (a | *Anordnung; i | N32)
                             ch | *Knoten = a/Hole(start).
                             wenn ch/rechteck/breite > innen + 0,01
                             {
-                                ch/rechteck/breite = Größte(innen - RandAchse(ch; wahr); ch/min_b).
+                                ch/rechteck/breite = Max(innen - RandAchse(ch; wahr); ch/min_b).
                             }
                         }
                     }
@@ -790,7 +790,7 @@ LöseBreiten || (a | *Anordnung; i | N32)
                 k/spalten_ist = spalten.
                 zl | D32 = 0,0.
                 wenn spalten > 1 { zl = k/stil/abstand * D32(spalten - 1). }
-                zelle | D32 = Größte((innen - zl) : D32(spalten); 0,0).
+                zelle | D32 = Max((innen - zl) : D32(spalten); 0,0).
                 c | N32 = k/erstes.
                 solange c != KEIN
                 {
@@ -801,7 +801,7 @@ LöseBreiten || (a | *Anordnung; i | N32)
                     }
                     sonst
                     {
-                        ch/rechteck/breite = Klemme(Größte(zelle - RandAchse(ch; wahr); 0,0); ch/stil/min_breite; ch/stil/max_breite).
+                        ch/rechteck/breite = Begrenze(Max(zelle - RandAchse(ch; wahr); 0,0); ch/stil/min_breite; ch/stil/max_breite).
                     }
                     c = ch/nächstes.
                 }
@@ -843,7 +843,7 @@ MissHöhe || (a | *Anordnung; i | N32)
     ## die kleinste Höhe der Kinder: ein Blätterbereich darf darin schrumpfen
     min_summe | D32 = 0,0.
     min_größt | D32 = 0,0.
-    innen_b | D32 = Größte(k/rechteck/breite - k/rand_innen/anfang - k/rand_innen/ende; 0,0).
+    innen_b | D32 = Max(k/rechteck/breite - k/rand_innen/anfang - k/rand_innen/ende; 0,0).
     weiche k/messer
     {
         /Etwas(m) => { pref = m/Höhe(innen_b). }
@@ -880,12 +880,12 @@ MissHöhe || (a | *Anordnung; i | N32)
                 cp = 0,0.
                 cm = 0,0.
             }
-            cp = Klemme(cp; ch/stil/min_höhe; ch/stil/max_höhe) + RandAchse(ch; unwahr).
-            cm = Klemme(cm; ch/stil/min_höhe; ch/stil/max_höhe) + RandAchse(ch; unwahr).
+            cp = Begrenze(cp; ch/stil/min_höhe; ch/stil/max_höhe) + RandAchse(ch; unwahr).
+            cm = Begrenze(cm; ch/stil/min_höhe; ch/stil/max_höhe) + RandAchse(ch; unwahr).
             summe += cp.
-            größt = Größte(größt; cp).
+            größt = Max(größt; cp).
             min_summe += cm.
-            min_größt = Größte(min_größt; cm).
+            min_größt = Max(min_größt; cm).
             ## Zeilenumbruch: eine neue Zeile beginnt am Zeilenstart
             wenn k/stil/umbruch ∧ ch/zeilenstart ∧ c != k/erstes
             {
@@ -893,7 +893,7 @@ MissHöhe || (a | *Anordnung; i | N32)
                 zeilen_n += 1.
                 zeile_h = 0,0.
             }
-            zeile_h = Größte(zeile_h; cp).
+            zeile_h = Max(zeile_h; cp).
             ## Raster: eine Reihe hat `spalten` Zellen
             wenn n % spalten == 0 ∧ n > 0
             {
@@ -901,7 +901,7 @@ MissHöhe || (a | *Anordnung; i | N32)
                 reihen_n += 1.
                 reihe_h = 0,0.
             }
-            reihe_h = Größte(reihe_h; cp).
+            reihe_h = Max(reihe_h; cp).
             n += 1.
             c = ch/nächstes.
         }
@@ -949,13 +949,13 @@ MissHöhe || (a | *Anordnung; i | N32)
             {
                 lücken | D32 = 0,0.
                 wenn k/kinder > 1 { lücken = k/stil/abstand * D32(k/kinder - 1). }
-                kleinste = Kleinste(pref; min_summe + lücken + k/rand_innen/oben + k/rand_innen/unten).
+                kleinste = Min(pref; min_summe + lücken + k/rand_innen/oben + k/rand_innen/unten).
             }
             /Zeile =>
             {
-                wenn ¬k/stil/umbruch { kleinste = Kleinste(pref; min_größt + k/rand_innen/oben + k/rand_innen/unten). }
+                wenn ¬k/stil/umbruch { kleinste = Min(pref; min_größt + k/rand_innen/oben + k/rand_innen/unten). }
             }
-            /Stapel => { kleinste = Kleinste(pref; min_größt + k/rand_innen/oben + k/rand_innen/unten). }
+            /Stapel => { kleinste = Min(pref; min_größt + k/rand_innen/oben + k/rand_innen/unten). }
             sonst => {}
         }
     }
@@ -969,8 +969,8 @@ MissHöhe || (a | *Anordnung; i | N32)
         /Punkt(v) => { pref = v. kleinste = v. }
         sonst => {}
     }
-    k/pref_h = Klemme(pref; k/stil/min_höhe; k/stil/max_höhe).
-    k/min_h = Klemme(Kleinste(kleinste; k/pref_h); k/stil/min_höhe; k/stil/max_höhe).
+    k/pref_h = Begrenze(pref; k/stil/min_höhe; k/stil/max_höhe).
+    k/min_h = Begrenze(Min(kleinste; k/pref_h); k/stil/min_höhe; k/stil/max_höhe).
 }
 
 ## ---------------------------------------------------------------------------
@@ -995,7 +995,7 @@ PlatziereReihe || (a | *Anordnung; eltern | *Knoten; erstes | N32; anzahl | N64;
     }
     lücken | D32 = 0,0.
     wenn anzahl > 1 { lücken = eltern/stil/abstand * D32(anzahl - 1). }
-    rest | D32 = Größte(haupt_innen - gesamt - lücken; 0,0).
+    rest | D32 = Max(haupt_innen - gesamt - lücken; 0,0).
     versatz | D32 = 0,0.
     extra | D32 = 0,0.
     weiche eltern/stil/haupt
@@ -1033,16 +1033,16 @@ PlatziereReihe || (a | *Anordnung; eltern | *Knoten; erstes | N32; anzahl | N64;
 LöseHöhen || (a | *Anordnung; i | N32)
 {
     k | *Knoten = a/Hole(i).
-    innen_b | D32 = Größte(k/rechteck/breite - k/rand_innen/anfang - k/rand_innen/ende; 0,0).
-    innen_h | D32 = Größte(k/rechteck/höhe - k/rand_innen/oben - k/rand_innen/unten; 0,0).
+    innen_b | D32 = Max(k/rechteck/breite - k/rand_innen/anfang - k/rand_innen/ende; 0,0).
+    innen_h | D32 = Max(k/rechteck/höhe - k/rand_innen/oben - k/rand_innen/unten; 0,0).
     anordnung_h | D32 = innen_h.
     k/blättern_max = 0,0.
     k/blättern_ist = 0,0.
     wenn k/stil/blättern
     {
-        anordnung_h = Größte(innen_h; k/inhalt_h).
-        k/blättern_max = Größte(k/inhalt_h - innen_h; 0,0).
-        k/blättern_ist = Klemme(k/stil/blättern_y; 0,0; k/blättern_max).
+        anordnung_h = Max(innen_h; k/inhalt_h).
+        k/blättern_max = Max(k/inhalt_h - innen_h; 0,0).
+        k/blättern_ist = Begrenze(k/stil/blättern_y; 0,0; k/blättern_max).
     }
     x0 | D32 = k/rechteck/x + k/rand_innen/anfang.
     y0 | D32 = k/rechteck/y + k/rand_innen/oben - k/blättern_ist.
@@ -1077,7 +1077,7 @@ LöseHöhen || (a | *Anordnung; i | N32)
                             h | D32 = ch/pref_h.
                             wenn art == 3 { h = MaßWert(m). }
                             sonst wenn art == 4 { h = 0,0. }
-                            zeile_h = Größte(zeile_h; Klemme(h; ch/stil/min_höhe; ch/stil/max_höhe) + RandAchse(ch; unwahr)).
+                            zeile_h = Max(zeile_h; Begrenze(h; ch/stil/min_höhe; ch/stil/max_höhe) + RandAchse(ch; unwahr)).
                             anzahl += 1.
                             c = ch/nächstes.
                         }
@@ -1144,7 +1144,7 @@ LöseHöhen || (a | *Anordnung; i | N32)
                 wenn spalten == 0 { spalten = 1. }
                 zl | D32 = 0,0.
                 wenn spalten > 1 { zl = k/stil/abstand * D32(spalten - 1). }
-                zelle | D32 = Größte((innen_b - zl) : D32(spalten); 0,0).
+                zelle | D32 = Max((innen_b - zl) : D32(spalten); 0,0).
                 y | D32 = y0.
                 c | N32 = k/erstes.
                 erste_reihe | Bool = wahr.
@@ -1161,7 +1161,7 @@ LöseHöhen || (a | *Anordnung; i | N32)
                         h | D32 = ch/pref_h.
                         wenn art == 3 { h = MaßWert(m). }
                         sonst wenn art == 4 { h = 0,0. }
-                        reihe_h = Größte(reihe_h; Klemme(h; ch/stil/min_höhe; ch/stil/max_höhe) + RandAchse(ch; unwahr)).
+                        reihe_h = Max(reihe_h; Begrenze(h; ch/stil/min_höhe; ch/stil/max_höhe) + RandAchse(ch; unwahr)).
                         anzahl += 1.
                         c = ch/nächstes.
                     }
@@ -1253,8 +1253,8 @@ PlatziereSchwebend || (a | *Anordnung; k | *Knoten)
         }
         /Fest => {}
     }
-    x = Klemme(x; sv/x; sv/x + sv/breite - b).
-    y = Klemme(y; sv/y; sv/y + sv/höhe - h).
+    x = Begrenze(x; sv/x; sv/x + sv/breite - b).
+    y = Begrenze(y; sv/y; sv/y + sv/höhe - h).
     k/rechteck/x = x.
     k/rechteck/y = y.
 }
@@ -1285,25 +1285,25 @@ impl Anordnung
             schwebend | Bool = k/stil/ebene == /Schwebend.
             MissBreite(ego; i).
             b | D32 = ego/sicht/breite.
-            wenn schwebend { b = Kleinste(k/pref_b; ego/sicht/breite). }
+            wenn schwebend { b = Min(k/pref_b; ego/sicht/breite). }
             weiche k/stil/breite
             {
                 /Punkt(v) => { b = v. }
                 /Prozent(p) => { b = ego/sicht/breite * p : 100,0. }
                 sonst => {}
             }
-            k/rechteck/breite = Klemme(b; k/stil/min_breite; k/stil/max_breite).
+            k/rechteck/breite = Begrenze(b; k/stil/min_breite; k/stil/max_breite).
             LöseBreiten(ego; i).
             MissHöhe(ego; i).
             h | D32 = ego/sicht/höhe.
-            wenn schwebend { h = Kleinste(k/pref_h; ego/sicht/höhe). }
+            wenn schwebend { h = Min(k/pref_h; ego/sicht/höhe). }
             weiche k/stil/höhe
             {
                 /Punkt(v) => { h = v. }
                 /Prozent(p) => { h = ego/sicht/höhe * p : 100,0. }
                 sonst => {}
             }
-            k/rechteck/höhe = Klemme(h; k/stil/min_höhe; k/stil/max_höhe).
+            k/rechteck/höhe = Begrenze(h; k/stil/min_höhe; k/stil/max_höhe).
             k/rechteck/x = ego/sicht/x.
             k/rechteck/y = ego/sicht/y.
             wenn schwebend { PlatziereSchwebend(ego; k). }

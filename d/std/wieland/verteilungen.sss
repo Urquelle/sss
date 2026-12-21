@@ -152,7 +152,7 @@ impl Maler für WaffelMaler
             wenn b >= 0 { farbe = ego/farben[N64(b)]. }
             wenn ego/gezeigt >= 0 ∧ b != ego/gezeigt { farbe = FarbeMischen(farbe; ego/grund; 0,55 * ego/schweb). }
             ## spaltenweise von unten nach oben, so füllt es sich auch
-            a | D32 = Begrenze01(ego/auftritt * 2,0 - D32(i) : D32(n)).
+            a | D32 = Begrenze(ego/auftritt * 2,0 - D32(i) : D32(n); 0,0; 1,0).
             wenn a < 1,0 { farbe = FarbeMischen(ego/leer; farbe; a). }
             f | Rechteck = {
                 /x = r/x + D32(i : ego/zeilen) * (ego/zelle + ego/spalt);
@@ -205,7 +205,7 @@ impl TeilungsMaler
             wenn j < k { davor += D64(ego/posten[j]/wert). lücken += 1. }
         }
         platz | D32 = r/breite.
-        wenn anzahl > 1 { platz = Größte(r/breite - 2,0 * D32(anzahl - 1); 0,0). }
+        wenn anzahl > 1 { platz = Max(r/breite - 2,0 * D32(anzahl - 1); 0,0). }
         ergo r/x + (D32(davor : ego/summe) * platz + 2,0 * D32(lücken)) * weit; D32(D64(ego/posten[k]/wert) : ego/summe) * platz * weit.
     }
 }
@@ -220,7 +220,7 @@ impl Maler für TeilungsMaler
         erstes | N64 = n.
         letztes | N64 = n.
         für k | 0..n { wenn ego/posten[k]/wert > 0,0 { wenn erstes == n { erstes = k. } letztes = k. } }
-        innen | D32 = Kleinste(halb; 3,0).
+        innen | D32 = Min(halb; 3,0).
         für k | 0..n
         {
             wenn ego/posten[k]/wert <= 0,0 { weiter. }
@@ -232,8 +232,8 @@ impl Maler für TeilungsMaler
             wenn k == erstes { links = halb. }
             wenn k == letztes { rechts = halb. }
             ## ein ganz schmaler Teil ist nicht runder als breit
-            links = Kleinste(links; b * 0,5).
-            rechts = Kleinste(rechts; b * 0,5).
+            links = Min(links; b * 0,5).
+            rechts = Min(rechts; b * 0,5).
             z/RundRechteckEcken({ /x = x; /y = r/y; /breite = b; /höhe = r/höhe }; links; rechts; rechts; links; farbe).
         }
     }
@@ -287,7 +287,7 @@ impl Maler für BalkenlisteMaler
     {
         ui | *Wieland = ego/ui.
         t | *Farbtafel = ui/Maße().
-        platz | D32 = Größte(r/breite - ego/zahl_b - 16,0; 4,0).
+        platz | D32 = Max(r/breite - ego/zahl_b - 16,0; 4,0).
         ts | Textstil = { /rolle = /Mittel; /größe = t/text_sm; /ellipsis = wahr }.
         ## Zeilen, die unter die letzte rutschen, verschwinden am Rand
         mit z/Beschneide(r)
@@ -296,7 +296,7 @@ impl Maler für BalkenlisteMaler
             {
                 e | *BalkenlisteZeile = &ego/zeilen[k].
                 y | D32 = r/y + e/y.
-                b | D32 = Größte(platz * Begrenze01(e/anteil); 4,0).
+                b | D32 = Max(platz * Begrenze(e/anteil; 0,0; 1,0); 4,0).
                 z/RundRechteck({ /x = r/x; /y = y; /breite = b; /höhe = BALKENLISTE_ZEILE }; 8,0; MitAlpha(e/farbe; 0,2 + 0,12 * e/schweb)).
                 z/TextMittig(ui/Schriften(); e/name; { /x = r/x + 12,0; /y = y; /breite = platz - 16,0; /höhe = BALKENLISTE_ZEILE }; &ts; ui/Farbe(/Vordergrund)).
                 SchreibeAn(ui; z; e/zahl; r/Rechts(); y + BALKENLISTE_ZEILE * 0,5; /Ende; /Mittel; t/text_sm; ui/Farbe(/TextSekundär)).
@@ -387,7 +387,7 @@ impl Maler für RingeMaler
             wenn ego/anteile/länge > 0 { innen = RingRadius(r/breite; th; ego/anteile/länge - 1) * 2,0 - th. }
             groß | D32 = r/breite * 0,16.
             b | D32 = TextBreite(ui; ego/mitte; /Anzeige; groß).
-            wenn b > innen * 0,82 { groß = groß * Größte(innen * 0,82; 1,0) : b. }
+            wenn b > innen * 0,82 { groß = groß * Max(innen * 0,82; 1,0) : b. }
             wenn groß < 7,0 { ergo. }
             fs | D32 = ui/Maße()/text_xs.
             mit_zusatz | Bool = ego/zusatz/länge > 0 ∧ TextBreite(ui; ego/zusatz; /Fließtext; fs) <= innen * 0,72 ∧ innen > groß + fs * 2,2.
@@ -447,7 +447,7 @@ impl KalenderwärmeMaler
     Ausschnitt || (*ego; breite | D32) -> (erste | N64; anzahl | N64)
     {
         alle | N64 = ego/Wochen().
-        passt | N64 = N64(Größte(Boden((breite - KALENDER_LINKS + ego/spalt + 0,5) : (ego/zelle + ego/spalt)); 1,0)).
+        passt | N64 = N64(Max(Boden((breite - KALENDER_LINKS + ego/spalt + 0,5) : (ego/zelle + ego/spalt)); 1,0)).
         wenn passt >= alle { ergo 0; alle. }
         ergo alle - passt; passt.
     }
@@ -469,7 +469,7 @@ impl KalenderwärmeMaler
     {
         v | D32 = ego/werte[tag].
         wenn ¬IstWert(v) ∨ v <= 0,0 ∨ ego/größter <= 0,0 { ergo 0. }
-        ergo N64(Klemme(1,0 + Boden(v : ego/größter * 4,0 - 0,0001); 1,0; 4,0)).
+        ergo N64(Begrenze(1,0 + Boden(v : ego/größter * 4,0 - 0,0001); 1,0; 4,0)).
     }
 }
 
@@ -483,7 +483,7 @@ impl Inhaltsmesser für KalenderwärmeMaler
 
     Höhe || (*ego; breite | D32) -> D32
     {
-        ergo KALENDER_OBEN + 7,0 * (ego/zelle + ego/spalt) - ego/spalt + 12,0 + Kleinste(ego/zelle; 12,0) + 4,0.
+        ergo KALENDER_OBEN + 7,0 * (ego/zelle + ego/spalt) - ego/spalt + 12,0 + Min(ego/zelle; 12,0) + 4,0.
     }
 }
 
@@ -494,7 +494,7 @@ impl Maler für KalenderwärmeMaler
         ui | *Wieland = ego/ui.
         fs | D32 = ui/Maße()/text_xs.
         schritt | D32 = ego/zelle + ego/spalt.
-        rund | D32 = Klemme(ego/zelle * 0,22; 2,0; 6,0).
+        rund | D32 = Begrenze(ego/zelle * 0,22; 2,0; 6,0).
         gx | D32 = r/x + KALENDER_LINKS.
         gy | D32 = r/y + KALENDER_OBEN.
         gedämpft | Farbe = ui/Farbe(/TextGedämpft).
@@ -532,7 +532,7 @@ impl Maler für KalenderwärmeMaler
                 SchreibeAn(ui; z; name; x; r/y + 8,0; /Anfang; /Fließtext; fs; gedämpft).
                 letztes = x + TextBreite(ui; name; /Fließtext; fs).
             }
-            a | D32 = Begrenze01(ego/auftritt * 1,8 - D32(w) : D32(anzahl) * 0,8).
+            a | D32 = Begrenze(ego/auftritt * 1,8 - D32(w) : D32(anzahl) * 0,8; 0,0; 1,0).
             für k | 0..7
             {
                 tag | G64 = montag + G64(k).
@@ -549,7 +549,7 @@ impl Maler für KalenderwärmeMaler
         }
 
         ## links die Summe, rechts die Stufen; wird es eng, fallen erst die Worte weg
-        ks | D32 = Kleinste(ego/zelle; 12,0).
+        ks | D32 = Min(ego/zelle; 12,0).
         ky | D32 = gy + 7,0 * schritt - ego/spalt + 12,0.
         rechts | D32 = gx + D32(anzahl) * schritt - ego/spalt.
         summe | Text = »«.
@@ -609,7 +609,7 @@ BELEGUNG_PUNKT || 2,0.
 ##* Die Dichte eines Teils: seine eigene oder die nächste der festen Stufen
 BelegungDichte || (t | *Belegungsteil; k | N64) -> D32
 {
-    wenn t/dichte > 0,0 { ergo Begrenze01(t/dichte). }
+    wenn t/dichte > 0,0 { ergo Begrenze(t/dichte; 0,0; 1,0). }
     ergo weiche k
     {
         0 => 1,0.
@@ -649,7 +649,7 @@ impl BelegungsMaler
         für j | 0..k { davor += D64(ego/teile[j]/wert). }
         von | D64 = davor : ego/gesamt.
         bis | D64 = (davor + D64(ego/teile[k]/wert)) : ego/gesamt.
-        ergo Runde(D32(von) * breite : BELEGUNG_PUNKT) * BELEGUNG_PUNKT; Kleinste(Runde(D32(bis) * breite : BELEGUNG_PUNKT) * BELEGUNG_PUNKT; breite).
+        ergo Runde(D32(von) * breite : BELEGUNG_PUNKT) * BELEGUNG_PUNKT; Min(Runde(D32(bis) * breite : BELEGUNG_PUNKT) * BELEGUNG_PUNKT; breite).
     }
 }
 
@@ -657,7 +657,7 @@ impl Maler für BelegungsMaler
 {
     Male || (*ego; z | *Zeichner; r | Rechteck)
     {
-        rund | D32 = Kleinste(6,0; r/höhe * 0,5).
+        rund | D32 = Min(6,0; r/höhe * 0,5).
         z/RundRechteck(r; rund; ego/bahn).
         für k | 0..ego/teile/länge
         {
@@ -726,9 +726,9 @@ impl Wieland
         posten | []Diagrammposten = KopierePosten(ego; posten_ein).
         summe; farben |= PostenFarben(ego; posten).
         spalten | N64 = 10.
-        wenn stil/spalten > 0 { spalten = KleinerN(N64(stil/spalten); 60). }
+        wenn stil/spalten > 0 { spalten = Min(N64(stil/spalten); 60). }
         zeilen | N64 = 10.
-        wenn stil/zeilen > 0 { zeilen = KleinerN(N64(stil/zeilen); 60). }
+        wenn stil/zeilen > 0 { zeilen = Min(N64(stil/zeilen); 60). }
         zelle | D32 = 18,0.
         wenn stil/zelle > 0,0 { zelle = stil/zelle. }
         spalt | D32 = 2,0.
@@ -828,7 +828,7 @@ impl Wieland
         größter | D32 = 0,0.
         für k | 0..n
         {
-            größter = Größte(größter; posten[k]/wert).
+            größter = Max(größter; posten[k]/wert).
             j | N64 = k.
             wenn ¬stil/in_reihenfolge
             {
@@ -837,7 +837,7 @@ impl Wieland
             folge[j] = k.
         }
         sichtbar | N64 = n.
-        wenn stil/max_zeilen > 0 { sichtbar = KleinerN(stil/max_zeilen; n). }
+        wenn stil/max_zeilen > 0 { sichtbar = Min(stil/max_zeilen; n). }
         schritt | D32 = BALKENLISTE_ZEILE + BALKENLISTE_LÜCKE.
 
         erg | DiagrammErgebnis = {}.
@@ -868,7 +868,7 @@ impl Wieland
             ## gleiche Namen bekommen ihre Nummer unter den gleichen, in der Reihenfolge des Programms
             gleiche | N64 = 0.
             für j | 0..folge[rang] { wenn posten[j]/name == p/name { gleiche += 1. } }
-            ziel_y | D32 = D32(KleinerN(rang; sichtbar)) * schritt.
+            ziel_y | D32 = D32(Min(rang; sichtbar)) * schritt.
             s; neu |= ZustandNeu(ego; BalkenlisteZustand; KennungNr(ego/KennungAus(namen; p/name); gleiche)).
             wenn neu
             {
@@ -889,7 +889,7 @@ impl Wieland
             wenn ton == /Standard { ton = stil/farbe. }
             zahl | Text = WertText(ego; D64(p/wert); stil/form).
             m/zeilen[zeilen_n] = { /name = p/name; /zahl = zahl; /y = y; /anteil = b; /schweb = h; /farbe = TonFarbe(ego; ton; 0) }.
-            m/zahl_b = Größte(m/zahl_b; TextBreite(ego; zahl; /Mittel; t/text_sm)).
+            m/zahl_b = Max(m/zahl_b; TextBreite(ego; zahl; /Mittel; t/text_sm)).
             zeilen_n += 1.
         }
         m/zeilen = m/zeilen[0..zeilen_n].
@@ -897,7 +897,7 @@ impl Wieland
         breite | Maß = stil/breite.
         wenn MaßArt(breite) == 0 { breite = /Füllen. }
         ego/Blatt({
-            /kennung = id; /interaktiv = wahr; /breite = breite; /höhe = /Punkt(Größte(D32(sichtbar) * schritt - BALKENLISTE_LÜCKE; 1,0));
+            /kennung = id; /interaktiv = wahr; /breite = breite; /höhe = /Punkt(Max(D32(sichtbar) * schritt - BALKENLISTE_LÜCKE; 1,0));
             /maler = /Etwas(maler)
         }).
         ergo erg.
@@ -914,7 +914,7 @@ impl Wieland
         n | N64 = ringe/länge.
         größe | D32 = 150,0.
         wenn stil/größe > 0,0 { größe = stil/größe. }
-        dicke | D32 = Größte(8,0; größe * 0,1).
+        dicke | D32 = Max(8,0; größe * 0,1).
         wenn stil/dicke > 0,0 { dicke = stil/dicke. }
         *; farben |= PostenFarben(ego; ringe).
         anteile | []D32 = BildFeld(ego; D32; n).
@@ -975,7 +975,7 @@ impl Wieland
         für k | 0..werte/länge
         {
             wenn ¬IstWert(werte[k]) ∨ werte[k] <= 0,0 { weiter. }
-            m/größter = Größte(m/größter; werte[k]).
+            m/größter = Max(m/größter; werte[k]).
             m/summe = m/summe + D64(werte[k]).
         }
         stelle | G32 = -1.
@@ -1026,7 +1026,7 @@ impl Wieland
             wenn stil/graustufen { farben[k] = ego/Farbe(/Vordergrund). }
         }
         ## mehr als `gesamt` belegt: der Balken ist voll
-        gesamt | D64 = Größte64(D64(stil/gesamt); belegt).
+        gesamt | D64 = Max(D64(stil/gesamt); belegt).
         form | Zahlform = KopiereForm(ego; stil/form).
         bahn | Farbe = ego/Farbe(/SteuerBahn).
         m | *BelegungsMaler = Bilddaten(ego; BelegungsMaler; {

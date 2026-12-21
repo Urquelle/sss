@@ -442,7 +442,7 @@ impl BaumtabellenRahmen
         tiefe | N32 = ego/zeilen[ego/zeile]/tiefe.
         ## die Einrückung (in sehr tiefen Bäumen höchstens bis kurz vor das Ende der Spalte)
         breite | D32 = ui/RasterBreite(ego/raster/zustand; ego/raster/spalten; 0).
-        einzug | D32 = Kleinste(D32(tiefe) * BAUM_EINZUG; Größte(breite - 80,0; 0,0)).
+        einzug | D32 = Min(D32(tiefe) * BAUM_EINZUG; Max(breite - 80,0; 0,0)).
         wenn ego/linien ∧ tiefe > 0
         {
             stufen | N32 = N32(Boden(einzug : BAUM_EINZUG)).

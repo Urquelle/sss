@@ -149,7 +149,7 @@ impl Maler für LadekreisInhalt
     {
         mx | D32 = rechteck/x + rechteck/breite * 0,5.
         my | D32 = rechteck/y + rechteck/höhe * 0,5.
-        radius | D32 = Kleinste(rechteck/breite; rechteck/höhe) * 0,5 - ego/dicke * 0,5.
+        radius | D32 = Min(rechteck/breite; rechteck/höhe) * 0,5 - ego/dicke * 0,5.
         zeichner/Bogen(mx; my; radius; ego/dicke; 0,0; D32(TAU); ego/spur; unwahr).
         zeichner/Bogen(mx; my; radius; ego/dicke; ego/start; 1,6; ego/farbe; wahr).
     }
@@ -323,7 +323,7 @@ impl Wieland
     ##* Ein Balken, der zu `anteil` (0 bis 1) gefüllt ist
     Fortschrittsbalken || (*ego; anteil | D32; stil | FortschrittStil = {})
     {
-        a | D32 = Klemme(anteil; 0,0; 1,0).
+        a | D32 = Begrenze(anteil; 0,0; 1,0).
         wenn stil/kennung != 0 { a = Annäherung(ego; stil/kennung; a; DAUER_ZUSTAND). }
         h | D32 = stil/höhe.
         wenn h <= 0,0 { h = 6,0. }
@@ -346,7 +346,7 @@ impl Wieland
     {
         ego/Animiert().
         inhalt | *LadekreisInhalt = Bilddaten(ego; LadekreisInhalt; {
-            /start = D32(ego/zeit * 4,0); /dicke = Größte(größe * 0,125; 2,0);
+            /start = D32(ego/zeit * 4,0); /dicke = Max(größe * 0,125; 2,0);
             /spur = ego/Farbe(/SteuerBahn); /farbe = ego/Farbe(/Akzent)
         }).
         maler | *dyn Maler = inhalt.

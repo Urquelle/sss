@@ -226,7 +226,7 @@ KnotenPinFarbe || (ui | *Wieland; stil | PinStil) -> Farbe
 ##* Kürzester Abstand eines Punkts zu einer kubischen Bézier-Leitung (abgetastet)
 KnotenLeitungAbstand || (x0 | D32; y0 | D32; x3 | D32; y3 | D32; px | D32; py | D32) -> D32
 {
-    span | D32 = Größte(Abs(x3 - x0) * 0,5; 45,0).
+    span | D32 = Max(Abs(x3 - x0) * 0,5; 45,0).
     x1 | D32 = x0 + span.
     y1 | D32 = y0.
     x2 | D32 = x3 - span.
@@ -317,7 +317,7 @@ impl Maler für KnotenHintergrundMaler
                 wenn p1 < 0 ∨ p2 < 0 { weiter. }
                 ax; ay |= KnotenPinMitte(ego/anordnung; s; p1).
                 bx; by |= KnotenPinMitte(ego/anordnung; s; p2).
-                span | D32 = Größte(Abs(bx - ax) * 0,5; 45,0 * ego/ansicht/zoom).
+                span | D32 = Max(Abs(bx - ax) * 0,5; 45,0 * ego/ansicht/zoom).
                 farbe | Farbe = s/pins_jetzt[N64(p1)]/farbe.
                 dicke | D32 = 2,2.
                 wenn v/id == s/gewählte_verb
@@ -364,7 +364,7 @@ impl Maler für KnotenVordergrundMaler
                 ly1 = fy.
             }
             ## Von einem Eingang aus läuft die Leitung nach links statt nach rechts
-            span | D32 = Größte(Abs(lx1 - lx0) * 0,5; 40,0).
+            span | D32 = Max(Abs(lx1 - lx0) * 0,5; 40,0).
             wenn ¬s/zieh_pin_ausgang { span = 0,0 - span. }
             ZeichneBezier(z; lx0; ly0; lx0 + span; ly0; lx1 - span; ly1; lx1; ly1; 2,5; s/zieh_pin_farbe; 16).
             wenn fang >= 0
@@ -398,9 +398,9 @@ impl Maler für KnotenVordergrundMaler
                 wenn k/y + 110,0 > max_y { max_y = k/y + 110,0. }
             }
             min_x -= 40,0. min_y -= 40,0. max_x += 40,0. max_y += 40,0.
-            sp_x | D32 = Größte(max_x - min_x; 1,0).
-            sp_y | D32 = Größte(max_y - min_y; 1,0).
-            sk | D32 = Kleinste((mb - 12,0) : sp_x; (mh - 12,0) : sp_y).
+            sp_x | D32 = Max(max_x - min_x; 1,0).
+            sp_y | D32 = Max(max_y - min_y; 1,0).
+            sk | D32 = Min((mb - 12,0) : sp_x; (mh - 12,0) : sp_y).
             mit z/Beschneide(mr)
             {
                 für i | 0..N64(s/knoten_jetzt_n)
@@ -409,8 +409,8 @@ impl Maler für KnotenVordergrundMaler
                     kr | Rechteck = {
                         /x = mr/x + 6,0 + (k/x - min_x) * sk;
                         /y = mr/y + 6,0 + (k/y - min_y) * sk;
-                        /breite = Größte(164,0 * sk; 6,0);
-                        /höhe = Größte(90,0 * sk; 4,0)
+                        /breite = Max(164,0 * sk; 6,0);
+                        /höhe = Max(90,0 * sk; 4,0)
                     }.
                     kf | Farbe = t/Farbe(/TextGedämpft).
                     wenn k/gewählt { kf = t/Farbe(/Akzent). }
@@ -450,8 +450,8 @@ impl Maler für KnotenKopfMaler
 {
     Male || (*ego; z | *Zeichner; r | Rechteck)
     {
-        innen | D32 = Größte(ego/radius - ego/rand; 0,0).
-        b | D32 = Größte(r/breite - 2,0 * ego/rand; 0,0).
+        innen | D32 = Max(ego/radius - ego/rand; 0,0).
+        b | D32 = Max(r/breite - 2,0 * ego/rand; 0,0).
         z/RundRechteckEcken({ /x = r/x + ego/rand; /y = r/y + ego/rand; /breite = b; /höhe = r/höhe - ego/rand };
                             innen; innen; 0,0; 0,0; ego/füllung).
         z/Rechteck({ /x = r/x + ego/rand; /y = r/y + r/höhe - 1,0; /breite = b; /höhe = 1,0 }; ego/linie).
@@ -657,7 +657,7 @@ impl KnoteneditorRahmen
         zoom | D32 = ego/ansicht/zoom.
         rel_x | D32 = ego/ansicht/x + (*x) * zoom.
         rel_y | D32 = ego/ansicht/y + (*y) * zoom.
-        breite | D32 = Größte(stil/breite * zoom; 96,0).
+        breite | D32 = Max(stil/breite * zoom; 96,0).
 
         rand | Farbe = ui/palette/Farbe(/Rahmen).
         rb | D32 = 1,0.
@@ -767,7 +767,7 @@ impl Wieland
         z | *KnotenZustand = Zustand(ego; KnotenZustand; id).
 
         wenn ansicht/zoom <= 0,0 { ansicht/zoom = 1,0. }
-        ansicht/zoom = Klemme(ansicht/zoom; 0,25; 2,0).
+        ansicht/zoom = Begrenze(ansicht/zoom; 0,25; 2,0).
 
         ## Ereignisse und Pro-Frame-Deltas zurücksetzen
         z/neu_verb_n = 0. z/neu_verb_pos = 0.
@@ -824,7 +824,7 @@ impl Wieland
             alt_z | D32 = ansicht/zoom.
             faktor | D32 = 1,12.
             wenn rad < 0,0 { faktor = 1,0 : 1,12. }
-            neu_z | D32 = Klemme(alt_z * faktor; 0,25; 2,0).
+            neu_z | D32 = Begrenze(alt_z * faktor; 0,25; 2,0).
             lx | D32 = mx - z/bereich/x.
             ly | D32 = my - z/bereich/y.
             ansicht/x = lx - (lx - ansicht/x) * neu_z : alt_z.
@@ -1046,10 +1046,10 @@ impl Wieland
         {
             wenn ego/eingabe/halte_links
             {
-                rx0 | D32 = Kleinste(z/zieh_start_x; mx).
-                ry0 | D32 = Kleinste(z/zieh_start_y; my).
-                rx1 | D32 = Größte(z/zieh_start_x; mx).
-                ry1 | D32 = Größte(z/zieh_start_y; my).
+                rx0 | D32 = Min(z/zieh_start_x; mx).
+                ry0 | D32 = Min(z/zieh_start_y; my).
+                rx1 | D32 = Max(z/zieh_start_x; mx).
+                ry1 | D32 = Max(z/zieh_start_y; my).
                 z/rahmen = { /x = rx0; /y = ry0; /breite = rx1 - rx0; /höhe = ry1 - ry0 }.
                 für i | 0..N64(z/knoten_vorher_n)
                 {
@@ -1096,11 +1096,11 @@ impl Wieland
             }
             sonst wenn ego/NimmTaste(/NumPlus)
             {
-                ansicht/zoom = Kleinste(ansicht/zoom * 1,2; 2,0).
+                ansicht/zoom = Min(ansicht/zoom * 1,2; 2,0).
             }
             sonst wenn ego/NimmTaste(/NumMinus)
             {
-                ansicht/zoom = Größte(ansicht/zoom : 1,2; 0,25).
+                ansicht/zoom = Max(ansicht/zoom : 1,2; 0,25).
             }
             sonst wenn ego/NimmTaste(/F) ∧ z/knoten_vorher_n > 0 ∧ z/hat_bereich
             {
@@ -1116,9 +1116,9 @@ impl Wieland
                     wenn km/x + 170,0 > max_x { max_x = km/x + 170,0. }
                     wenn km/y + 110,0 > max_y { max_y = km/y + 110,0. }
                 }
-                bw | D32 = Größte(max_x - min_x; 1,0).
-                bh | D32 = Größte(max_y - min_y; 1,0).
-                nz | D32 = Klemme(Kleinste((z/bereich/breite - 40,0) : bw; (z/bereich/höhe - 40,0) : bh); 0,25; 2,0).
+                bw | D32 = Max(max_x - min_x; 1,0).
+                bh | D32 = Max(max_y - min_y; 1,0).
+                nz | D32 = Begrenze(Min((z/bereich/breite - 40,0) : bw; (z/bereich/höhe - 40,0) : bh); 0,25; 2,0).
                 ansicht/zoom = nz.
                 ansicht/x = (z/bereich/breite - bw * nz) * 0,5 - min_x * nz.
                 ansicht/y = (z/bereich/höhe - bh * nz) * 0,5 - min_y * nz.

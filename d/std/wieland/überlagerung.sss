@@ -250,7 +250,7 @@ impl Wieland
                     zeile | D32 = t/höhe_klein.
                     m | Kastenstil = {
                         /art = /Spalte; /ebene = /Schwebend; /platz = /Unten; /anker = a; /anker_abstand = 4,0;
-                        /breite = /Punkt(Größte(a/breite; 120,0)); /innenabstand = 4,0; /modal = wahr; /interaktiv = wahr;
+                        /breite = /Punkt(Max(a/breite; 120,0)); /innenabstand = 4,0; /modal = wahr; /interaktiv = wahr;
                         /kennung = menü;
                         /dekor = {
                             /füllung = ego/Farbe(/FlächeErhöht); /rand_farbe = ego/Farbe(/RahmenLeise); /rand_breite = 1,0;
@@ -369,7 +369,7 @@ impl Wieland
         }).
         breite | D32 = stil/breite.
         wenn breite <= 0,0 { breite = 400,0. }
-        breite = Kleinste(breite; Größte(ego/breite - 32,0; 120,0)).
+        breite = Min(breite; Max(ego/breite - 32,0; 120,0)).
         k | Kastenstil = {
             /art = /Spalte; /ebene = /Schwebend; /platz = /Mitte; /breite = /Punkt(breite);
             /innenabstand = 20,0; /abstand = 12,0; /modal = wahr; /interaktiv = wahr; /kennung = id;
@@ -556,8 +556,8 @@ BaueMeldungen || (ui | *Wieland)
             }
             farbe | Farbe = ui/Farbe(token).
             ## Ein- und Ausblenden an den Rändern der Lebenszeit
-            alpha | D32 = Klemme(D32(ui/zeit - e/start) : 0,2; 0,0; 1,0).
-            wenn ablauf < 0,3 { alpha = Kleinste(alpha; Größte(ablauf : 0,3; 0,0)). }
+            alpha | D32 = Begrenze(D32(ui/zeit - e/start) : 0,2; 0,0; 1,0).
+            wenn ablauf < 0,3 { alpha = Min(alpha; Max(ablauf : 0,3; 0,0)). }
             wenn alpha < 1,0 { ui/Animiert(). }
             m | Kastenstil = {
                 /art = /Zeile; /breite = /Füllen; /quer = /Mitte; /innenabstand = 12,0; /abstand = 10,0;

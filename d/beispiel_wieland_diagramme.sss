@@ -79,9 +79,9 @@ impl DiagrammApp
         wenn n >= KERZEN_MAX { ergo. }
         anfang | D32 = 120,0.
         wenn n > 0 { anfang = ego/kerzen[n - 1]/ende. }
-        ende | D32 = Größte(anfang + (ego/Würfle() - 0,49) * 4,0; 5,0).
-        hoch | D32 = Größte(anfang; ende) + ego/Würfle() * 1,5.
-        tief | D32 = Kleinste(anfang; ende) - ego/Würfle() * 1,5.
+        ende | D32 = Max(anfang + (ego/Würfle() - 0,49) * 4,0; 5,0).
+        hoch | D32 = Max(anfang; ende) + ego/Würfle() * 1,5.
+        tief | D32 = Min(anfang; ende) - ego/Würfle() * 1,5.
         ego/kerzen/Anhängen({ /anfang = anfang; /hoch = hoch; /tief = tief; /ende = ende; /menge = 2000,0 + ego/Würfle() * 9000,0 }).
         ## solange es keine 20 Kerzen gibt, hat die Linie eine Lücke
         wert_neu | D32 = LÜCKE.
@@ -195,7 +195,7 @@ VerteilungSeite || (ui | *Wieland; a | *DiagrammApp)
         für s | 0..24
         {
             ## vormittags und abends viel, nachts nichts, am Wochenende weniger
-            v | D32 = Größte(Sin((D32(s) - 6,0) : 18,0 * D32(PI)); 0,0) * 80,0 + D32((s * 13 + t * 29) % 17).
+            v | D32 = Max(Sin((D32(s) - 6,0) : 18,0 * D32(PI)); 0,0) * 80,0 + D32((s * 13 + t * 29) % 17).
             wenn t >= 5 { v = v * 0,5. }
             wenn s < 5 { v = 0,0. }
             zugriffe[t * 24 + s] = v.
@@ -333,7 +333,7 @@ AnteileSeite || (ui | *Wieland; a | *DiagrammApp)
         {
             ui/Überschrift(»Ein halbes Jahr«; 4).
             tage | [200]D32 = {}.
-            für i | 0..200 { wert_neu | D32 = D32((i * 31 + i * i * 7) % 13) - 3,0. wenn i % 7 >= 5 { wert_neu = wert_neu * 0,4. } tage[i] = Größte(wert_neu; 0,0). }
+            für i | 0..200 { wert_neu | D32 = D32((i * 31 + i * i * 7) % 13) - 3,0. wenn i % 7 >= 5 { wert_neu = wert_neu * 0,4. } tage[i] = Max(wert_neu; 0,0). }
             ui/Kalenderwärmekarte(»jahr«; { /jahr = 2026; /monat = 6; /tag = 4 }; tage; { /einheit = »Beiträge«; /farbe = /Erfolg; /form = { /nachkomma = 0 } }).
         }
         mit ui/Karte({ /breite = /Füllen; /abstand = 12,0 })
