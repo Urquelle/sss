@@ -1,0 +1,207 @@
+## Prüfprogramm (t/stdlib_prüfungen.c): std/wieland — Schlüsselwerte, Anfrageleiste, Schnittstellen und Funktionsschalter (sss-nlc.36)
+## Paare und Adresse, Tippen in die leere Zeile, Senden, Ausprobieren und Umschalten; ohne Fenster.
+
+#lade "std/wieland.sss"
+#lade "std/grafik/software.sss"
+#lade "std/prüf.sss"
+
+Platz || (ui | *Wieland; id | Kennung) -> Rechteck
+{
+    weiche ui/Vorbild(id)
+    {
+        /Etwas(r) => { ergo r. }
+        /Nichts => { ergo {}. }
+    }
+    unerreichbar.
+}
+
+Klick || (ui | *Wieland; x | D32; y | D32)
+{
+    ui/MausTaste(/Links; wahr; x; y).
+    ui/MausTaste(/Links; unwahr; x; y).
+}
+
+##* Klickt in die Mitte der Komponente aus dem vorigen Einzelbild; sie muss dort gestanden haben
+KlickAuf || (ui | *Wieland; id | Kennung)
+{
+    r | Rechteck = Platz(ui; id).
+    PrüfeWahr(r/breite > 0,0; »steht im Bild«).
+    Klick(ui; r/x + r/breite * 0,5; r/y + r/höhe * 0,5).
+}
+
+##* Die Kennung von `name` im Bereich `bereich`
+In || (ui | *Wieland; bereich | Text; name | Text) -> Kennung
+{
+    mit ui/Kennungsbereich(bereich) { ergo ui/Kennung(name). }
+    unerreichbar.
+}
+
+Werte || schablone
+{
+    paare | Schlüsselwerte.
+    adresse | Textwirt.
+    methode, endpunkt | G32.
+    lädt | Bool.
+    an, aus | [2]Funktionsstellung.
+    geändert | Bool.
+    anfrage | AnfrageErgebnis.
+    liste | SchnittstellenErgebnis.
+    funktion | FunktionsschalterErgebnis.
+}
+
+AdressenPrüfen || ()
+{
+    w | Schlüsselwerte = Schlüsselwerte/Neu().
+    final w/Freigeben().
+    ziel | Textwirt = Textwirt/Neu().
+    final ziel/Freigeben().
+    AdressCodiere(&ziel; »a b&ü«).
+    PrüfeGleich(ziel/AlsText(); »a%20b%26%C3%BC«).
+    ziel/Leeren().
+    AdressDecodiere(&ziel; »a%20b+c%26%C3%BC%zz«).
+    PrüfeGleich(ziel/AlsText(); »a b c&ü%zz«).
+
+    ParameterAusAdresse(»https://a.de/x?eins=1&zwei=a%20b&leer#ende«; &w).
+    PrüfeWahr(w/paare/länge == 3; »drei Paare«).
+    PrüfeGleich(w/paare[1]/inhalt/AlsText(); »a b«).
+    PrüfeGleich(w/paare[2]/schlüssel/AlsText(); »leer«).
+    w/paare[0]/aus = wahr.
+    ziel/Leeren().
+    AdresseMitParametern(»https://a.de/x?alt=1#ende«; &w; &ziel).
+    PrüfeWahr(ziel/AlsText()/Enthält(»?zwei=a%20b&leer«) ∧ ¬ziel/AlsText()/Enthält(»eins«) ∧ ziel/AlsText()/EndetMit(»#ende«); »zurück in die Adresse«).
+    ## ein ausgeschaltetes Paar überlebt, dass die Adresse neu gelesen wird
+    ParameterAusAdresse(»https://a.de/x?zwei=2«; &w).
+    n | N64 = 0.
+    für i | 0..w/paare/länge { wenn ¬w/paare[i]/aus { n += 1. } }
+    PrüfeWahr(n == 1; »nur noch eins gilt«).
+    w/Leeren().
+    w/FügeEin(»x«; »1«).
+    w/FügeEin(»x«; »2«).
+    PrüfeWahr(¬w/IstDoppelt(0) ∧ w/IstDoppelt(1); »das spätere ist doppelt«).
+    w/paare[0]/aus = wahr.
+    PrüfeWahr(¬w/IstDoppelt(1); »ausgeschaltet stört nicht«).
+    PrüfeGleich(NetzstatusText(404); »Not Found«).
+}
+
+Bild1 || (ui | *Wieland; w | *Werte)
+{
+    mit ui/Einzelbild(640,0; 600,0; 1,0; 0,016)
+    {
+        mit ui/Spalte({ /breite = /Füllen; /abstand = 6,0 })
+        {
+            w/anfrage = ui/Anfrageleiste(»q«; &w/methode; &w/adresse; { /lädt = w/lädt }).
+            w/geändert = ui/Schlüsselwerteditor(»k«; &w/paare).
+        }
+    }
+}
+
+AnfragePrüfen || (ui | *Wieland; w | *Werte)
+{
+    für 0..2 { Bild1(ui; w). }
+    KlickAuf(ui; In(ui; »q«; »Senden«)).
+    Bild1(ui; w).
+    PrüfeWahr(¬w/anfrage/senden; »ohne Adresse geht nichts ab«).
+    w/adresse/AnhängenText(»a.de«).
+    für 0..2 { Bild1(ui; w). }
+    KlickAuf(ui; In(ui; »q«; »Senden«)).
+    Bild1(ui; w).
+    PrüfeWahr(w/anfrage/senden; »gesendet«).
+    w/lädt = wahr.
+    für 0..2 { Bild1(ui; w). }
+    KlickAuf(ui; In(ui; »q«; »Abbrechen«)).
+    Bild1(ui; w).
+    PrüfeWahr(w/anfrage/abbrechen ∧ ¬w/anfrage/senden; »abgebrochen«).
+
+    ## in die leere Zeile tippen: ein Paar entsteht und der Fokus bleibt darin
+    feld | Kennung = {}.
+    mit ui/Kennungsbereich(»k«) { feld = In(ui; »p0«; »schlüssel«). }
+    KlickAuf(ui; feld).
+    Bild1(ui; w).
+    ui/TextEingabe(97).
+    Bild1(ui; w).
+    PrüfeWahr(w/geändert ∧ w/paare/paare/länge == 1; »ein neues Paar«).
+    ui/TextEingabe(98).
+    Bild1(ui; w).
+    PrüfeGleich(w/paare/paare[0]/schlüssel/AlsText(); »ab«).
+    PrüfeWahr(w/paare/paare/länge == 1; »dasselbe Paar«).
+    weg | Kennung = {}.
+    mit ui/Kennungsbereich(»k«) { weg = In(ui; »p0«; »Entfernen«). }
+    KlickAuf(ui; weg).
+    Bild1(ui; w).
+    PrüfeWahr(w/geändert ∧ w/paare/paare/länge == 0; »entfernt«).
+    ui/MausWeg().
+}
+
+Bild2 || (ui | *Wieland; w | *Werte)
+{
+    p | [1]Endpunktparameter = { { /name = »id«; /typ = »integer«; /pflicht = wahr } }.
+    e | [3]Endpunkt = { { /methode = »GET«; /pfad = »/a«; /gruppe = »A« }; { /methode = »PUT«; /pfad = »/b/{id}«; /gruppe = »B«; /parameter = p }; { /methode = »GET«; /pfad = »/c«; /gruppe = »A« } }.
+    umgebungen | [2]Text = { »Test«; »Echt« }.
+    f | [2]Funktion = { { /schlüssel = »eins«; /stellungen = w/an }; { /schlüssel = »zwei«; /stellungen = w/aus } }.
+    mit ui/Einzelbild(640,0; 700,0; 1,0; 0,016)
+    {
+        mit ui/Spalte({ /breite = /Füllen; /abstand = 6,0 })
+        {
+            w/liste = ui/Schnittstellenliste(»e«; e; &w/endpunkt).
+            w/funktion = ui/Funktionsschalter(»f«; umgebungen; f).
+        }
+    }
+}
+
+ListenPrüfen || (ui | *Wieland; w | *Werte)
+{
+    für 0..3 { Bild2(ui; w). }
+    ui/FordereFokus(ui/KennungAus(ui/Kennung(»e«); »feld«)).
+    ## Gruppe A, /a, /c, Gruppe B, /b
+    für 0..5 { ui/TasteGedrückt({ /taste = /Runter }). Bild2(ui; w). }
+    PrüfeWahr(w/endpunkt == 1; »nach Gruppen«).
+    ui/TasteGedrückt({ /taste = /Rechts }).
+    für 0..3 { Bild2(ui; w). }
+    aus | Kennung = {}.
+    mit ui/Kennungsbereich(»e«) { aus = In(ui; »e1«; »Ausprobieren«). }
+    KlickAuf(ui; aus).
+    Bild2(ui; w).
+    PrüfeWahr(w/liste/ausprobieren == 1; »ausprobiert«).
+
+    schalter, knopf, stufe | Kennung = {}.
+    mit ui/Kennungsbereich(»f«)
+    {
+        schalter = In(ui; »zwei«; »##an1«).
+        mit ui/Kennungsbereich(»eins«) { knopf = ui/Kennung(»anteil1«). stufe = In(ui; »fenster1«; »25 %«). }
+    }
+    KlickAuf(ui; schalter).
+    Bild2(ui; w).
+    PrüfeWahr(w/aus[1]/an ∧ w/funktion/funktion == 1 ∧ w/funktion/umgebung == 1; »umgeschaltet«).
+    KlickAuf(ui; knopf).
+    für 0..4 { Bild2(ui; w). }
+    KlickAuf(ui; stufe).
+    Bild2(ui; w).
+    PrüfeWahr(w/an[1]/anteil == 25 ∧ w/funktion/funktion == 0; »für ein Viertel«).
+    ui/MausWeg().
+}
+
+Ausführen || () -> G32
+{
+    einheit | Softwaregrafikeinheit = Softwaregrafikeinheit/Neu().
+    final einheit/Freigeben().
+    satz; f |= Schriftsatz/Neu(&einheit).
+    PrüfeWahr(f == /KeinFehler).
+    final satz/Freigeben().
+    satz/seitengröße = 64.
+    ui; g |= Wieland/Neu().
+    PrüfeWahr(g == /KeinFehler).
+    final ui/Freigeben().
+    ui/SetzeSchriften(&satz).
+    ui/palette/SetzeReduzierteBewegung(wahr).
+
+    AdressenPrüfen().
+    w | Werte = { /paare = Schlüsselwerte/Neu(); /adresse = Textwirt/Neu(); /endpunkt = -1 }.
+    w/an[0]/an = wahr.
+    w/an[1]/an = wahr.
+    AnfragePrüfen(&ui; &w).
+    ListenPrüfen(&ui; &w).
+    w/paare/Freigeben().
+    w/adresse/Freigeben().
+    #ausgabe 1618
+    ergo 0.
+}

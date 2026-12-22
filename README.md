@@ -539,7 +539,7 @@ jahre |= heute/VergangenSeit(geburt; /Jahre).     ## eine Zahl in /Tage, /Monate
 alter |= heute/VergangenSeit(geburt).             ## zerlegt: { /jahre; /monate; /tage }
 ```
 
-Beispiel: [`d/beispiel_datum.sss`](d/beispiel_datum.sss).
+Beispiel: [`d/beispiel_datum.sss`](d/beispiel_datum.sss). Wiederkehrende Zeiten liest `std/zeitplan.sss` als Cron-Ausdruck: `Zeitplan/Lies(»30 9 * * 1-5«)`, dann `Nächster` und `BeschreibeIn`.
 
 ### 9. Erstellungszeit-Ausführung (`#!`) & Module (`#import` / `#lade`)
 
@@ -982,6 +982,7 @@ Alle Kernfeatures lassen sich direkt mit dem Ersteller ausführen:
 | [`d/beispiel_wieland_code.sss`](d/beispiel_wieland_code.sss) | `std/wieland`: Code-Editor, Codeblock, Diff-Ansicht, Markdown-Ansicht, JSON-Ansicht, Terminal, Log-Konsole und Hex-Ansicht (Ausbaustufe 6; Windows, Linux mit X11) | `e/sss d/beispiel_wieland_code.sss` |
 | [`d/beispiel_wieland_diagramme.sss`](d/beispiel_wieland_diagramme.sss) | `std/wieland`: Linien-, Balken-, Ring-, Netz-, Trichter-, Sankey-, Streu- und Kerzendiagramm, Wärme- und Baumkarte, Messanzeigen, Waffel, Belegungs- und Teilungsbalken, Balkenliste, Aktivitätsringe, Kalenderwärmekarte sowie Punktmatrix mit Ereignisspur (Ausbaustufe 7; Windows, Linux mit X11) | `e/sss d/beispiel_wieland_diagramme.sss` |
 | [`d/beispiel_wieland_werkstatt.sss`](d/beispiel_wieland_werkstatt.sss) | `std/wieland`: Flammendiagramm, Spuren und Netzwasserfall, Prüfübersicht, Regexprüfer und Abfragebauer, Commit- und Abhängigkeitsgraph, Leinwand zum Zeichnen mit Kreativ-Reglern, Gespräch mit einem Assistenten aus festen Sätzen, Sprachnotizen (Ausbaustufe 8; Windows, Linux mit X11) | `e/sss d/beispiel_wieland_werkstatt.sss` |
+| [`d/beispiel_wieland_betrieb.sss`](d/beispiel_wieland_betrieb.sss) | `std/wieland`: Problemliste, Stapelspur, Abdeckung und Herkunft, Anfragen und Endpunkte, Funktionsschalter, Verfügbarkeit, Zeithistogramm und Zeitplan, Tastenbelegung, Assistent, Ergebniskarten mit Auswahlleiste (Windows, Linux mit X11) | `e/sss d/beispiel_wieland_betrieb.sss` |
 | [`d/beispiel_wieland_navigation.sss`](d/beispiel_wieland_navigation.sss) | `std/wieland`: Notiz-App mit Menüleiste, Werkzeugleiste, Dokumentregister, Seitenleiste, Befehlspalette, Schublade, Tour und mehr (Ausbaustufe 3; Windows, Linux mit X11) | `e/sss d/beispiel_wieland_navigation.sss` |
 | [`d/beispiel_wieland_aufgaben.sss`](d/beispiel_wieland_aufgaben.sss) | `std/wieland`: kleine Aufgaben-App mit Textfeld, Filter, Blätterbereich, Dialog, Meldungen und Einstellungen (Hell/Dunkel, Akzent) | `e/sss d/beispiel_wieland_aufgaben.sss` |
 | [`d/beispiel_bild.sss`](d/beispiel_bild.sss) | `std/grafik/bild.sss`: Pixel, BMP und PPM | `e/sss d/beispiel_bild.sss` |
@@ -1069,7 +1070,7 @@ Alle Kernfeatures lassen sich direkt mit dem Ersteller ausführen:
 | `b/sss.c` | Ausführbarer Einstiegspunkt (Unity-Build, inkl. `--backend x64`, `-o`, `-c`, `--bib`, `--dekl`, `--lsp`, `--syntax vim|json` & `--threads <N>`) |
 | `t/qs.c` | Vollständige Qualitätssicherung (424 Tests inkl. Standardbibliothek, `std/diff` & `std/syntax`, `std/wieland` Ausbaustufen 1–8, Werkbank, x86-64-Backend & VM-Parität, Nebenläufigkeit, paralleler Pipeline, JSON, LSP, SSA-Optimierung, Hook-/Ereignis-System, Fuzz-Corpus-Replay & 500 Mutationen, Unity-Build) |
 | `t/fuzz/` | LibFuzzer-Harness (`fuzz_pipeline.c`) & Seed-/Regression-Corpus (`t/fuzz/corpus/`) |
-| `d/std/` | Standardbibliothek (`kern.sss`, `speicher.sss`, `ea.sss`, `sammlung.sss`, `text.sss`, `diff.sss`, `syntax.sss`, `regex.sss`, `datei.sss`, `pfad.sss`, `zeit.sss`, `datum.sss`, `system.sss`, `mathe.sss`, `zufall.sss`, `json.sss`, `prüf.sss`, `fenster.sss`, `grafik/` inkl. `bild.sss`, `einheit.sss`, `software.sss`, `d3d12.sss`, `hlsl.sss`, `zeichner2d.sss`, `schrift.sss`, `wieland/`, `parallel.sss`, `atomar.sss`, `selbst.sss`, `ersteller.sss`, `ersteller_statistik.sss`, `c.sss`) |
+| `d/std/` | Standardbibliothek (`kern.sss`, `speicher.sss`, `ea.sss`, `sammlung.sss`, `text.sss`, `diff.sss`, `syntax.sss`, `regex.sss`, `datei.sss`, `pfad.sss`, `zeit.sss`, `datum.sss`, `zeitplan.sss`, `system.sss`, `mathe.sss`, `zufall.sss`, `json.sss`, `prüf.sss`, `fenster.sss`, `grafik/` inkl. `bild.sss`, `einheit.sss`, `software.sss`, `d3d12.sss`, `hlsl.sss`, `zeichner2d.sss`, `schrift.sss`, `wieland/`, `parallel.sss`, `atomar.sss`, `selbst.sss`, `ersteller.sss`, `ersteller_statistik.sss`, `c.sss`) |
 
 ---
 

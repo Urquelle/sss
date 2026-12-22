@@ -36,6 +36,7 @@ module with `#lade "std/name.sss"` (names go into your scope) or import it as a 
 | `std/pfad.sss` | `#lade` | `Pfad`: join, split and normalize paths | [Files, time and system](../system/) |
 | `std/zeit.sss` | `#lade` | `Dauer`, `Uhr`, `Zeitpunkt` | [Files, time and system](../system/) |
 | `std/datum.sss` | `#lade` | `Datum`, `Uhrzeit`, `Kalenderspanne`: compare, add and subtract days, months and years | [Files, time and system](../system/#dates) |
+| `std/zeitplan.sss` | `#lade` | `Zeitplan`: read cron expressions, find the next run, describe the schedule | [Files, time and system](../system/#schedules) |
 | `std/system.sss` | `#lade` | `Argumente`, `Umgebungsvariable`, `Arbeitsverzeichnis`, `Beenden`, `ProzessStarten` | [Files, time and system](../system/) |
 | `std/atomar.sss` | `Atomar \|\| #import` | atomic `Laden`, `Speichern`, `Addieren`, `Tauschen`, `TauschenWenn`, `VergleichenTauschen` | [Threads and atomics](../../language/concurrency/) |
 | `std/parallel.sss` | `Parallel \|\| #import` | `Faden`, `Starten`, `Warten`, `Sperre`, `Bedingung`, `Pool`, `Aufgabe`, `Schlafen`, `ProzessorAnzahl` | [Threads and atomics](../../language/concurrency/) |

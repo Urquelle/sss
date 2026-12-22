@@ -1,0 +1,211 @@
+## Prüfprogramm (t/stdlib_prüfungen.c): std/wieland — Zeitplanwähler, Tastenbelegung, Verfügbarkeit und Zeithistogramm (sss-nlc.36)
+## Ausdruck und Felder, mehrfach belegte Kürzel, Tage unter dem Zeiger und die Auswahl durch Ziehen; ohne Fenster.
+
+#lade "std/wieland.sss"
+#lade "std/grafik/software.sss"
+#lade "std/prüf.sss"
+
+Platz || (ui | *Wieland; id | Kennung) -> Rechteck
+{
+    weiche ui/Vorbild(id)
+    {
+        /Etwas(r) => { ergo r. }
+        /Nichts => { ergo {}. }
+    }
+    unerreichbar.
+}
+
+Klick || (ui | *Wieland; x | D32; y | D32)
+{
+    ui/MausTaste(/Links; wahr; x; y).
+    ui/MausTaste(/Links; unwahr; x; y).
+}
+
+##* Klickt in die Mitte der Komponente aus dem vorigen Einzelbild; sie muss dort gestanden haben
+KlickAuf || (ui | *Wieland; id | Kennung)
+{
+    r | Rechteck = Platz(ui; id).
+    PrüfeWahr(r/breite > 0,0; »steht im Bild«).
+    Klick(ui; r/x + r/breite * 0,5; r/y + r/höhe * 0,5).
+}
+
+
+##* Die Kennung von `name` im Bereich `bereich`
+In || (ui | *Wieland; bereich | Text; name | Text) -> Kennung
+{
+    mit ui/Kennungsbereich(bereich) { ergo ui/Kennung(name). }
+    unerreichbar.
+}
+
+Werte || schablone
+{
+    plan | Textwirt.
+    zeitplan | ZeitplanErgebnis.
+    tasten | TastenbelegungErgebnis.
+    dienste | VerfügbarkeitErgebnis.
+    wahl | Abschnittswahl.
+    ereignisse | HistogrammErgebnis.
+}
+
+PlanBild || (ui | *Wieland; w | *Werte)
+{
+    mit ui/Einzelbild(640,0; 400,0; 1,0; 0,016)
+    {
+        mit ui/Spalte({ /breite = /Füllen }) { w/zeitplan = ui/Zeitplanwähler(»z«; &w/plan; { /jetzt = 1798000000 }). }
+    }
+}
+
+PlanPrüfen || (ui | *Wieland; w | *Werte)
+{
+    w/plan/AnhängenText(»30 8 * * 1-5«).
+    für 0..2 { PlanBild(ui; w). }
+    PrüfeWahr(w/zeitplan/gültig ∧ ¬w/zeitplan/geändert; »gelesen, nicht geschrieben«).
+    ## der Samstag kommt dazu, der Freitag geht
+    KlickAuf(ui; In(ui; »z«; »Sa«)).
+    PlanBild(ui; w).
+    PrüfeGleich(w/plan/AlsText(); »30 8 * * 1-6«).
+    PrüfeWahr(w/zeitplan/geändert; »geändert«).
+    KlickAuf(ui; In(ui; »z«; »Fr«)).
+    PlanBild(ui; w).
+    PrüfeGleich(w/plan/AlsText(); »30 8 * * 1-4,6«).
+    ## eine andere Form behält die Uhrzeit
+    art | Kennung = {}.
+    mit ui/Kennungsbereich(»z«) { art = In(ui; »art«; »Täglich«). }
+    KlickAuf(ui; art).
+    PlanBild(ui; w).
+    PrüfeGleich(w/plan/AlsText(); »30 8 * * *«).
+    ## das Programm setzt einen anderen Ausdruck, die Felder folgen
+    w/plan/Leeren().
+    w/plan/AnhängenText(»0 9 * * 0«).
+    für 0..2 { PlanBild(ui; w). }
+    KlickAuf(ui; In(ui; »z«; »So«)).
+    PlanBild(ui; w).
+    PrüfeGleich(w/plan/AlsText(); »0 9 * * 0«).
+    PrüfeWahr(¬w/zeitplan/geändert; »ein Tag bleibt«).
+    w/plan/AnhängenText(» Unsinn«).
+    für 0..2 { PlanBild(ui; w). }
+    PrüfeWahr(¬w/zeitplan/gültig ∧ ¬w/zeitplan/geändert; »ungültig«).
+    ui/MausWeg().
+}
+
+TastenBild || (ui | *Wieland; w | *Werte)
+{
+    b | [4]Tastenbindung = {
+        { /kürzel = { /taste = /S; /strg = wahr }; /aktion = »a« }; { /kürzel = { /taste = /S; /strg = wahr }; /aktion = »b« }; { /kürzel = { /taste = /S; /strg = wahr }; /aktion = »c« };
+        { /kürzel = { /taste = /S; /alt = wahr }; /aktion = »d« }
+    }.
+    mit ui/Einzelbild(740,0; 420,0; 1,0; 0,016)
+    {
+        mit ui/Spalte({ /breite = /Füllen }) { w/tasten = ui/Tastenbelegung(»t«; b). }
+    }
+}
+
+TastenPrüfen || (ui | *Wieland; w | *Werte)
+{
+    mit ui/Einzelbild(740,0; 420,0; 1,0; 0,016)
+    {
+        kappen | []Tastenkappe = Tastaturtasten(ui; unwahr).
+        ## jede Zeile ist gleich breit
+        für z | 0..6
+        {
+            rechts | D32 = 0,0.
+            für k | 0..kappen/länge { wenn kappen[k]/zeile == N32(z) { rechts = Max(rechts; kappen[k]/x + kappen[k]/breite). } }
+            PrüfeWahr(Abs(rechts - TASTATUR_BREITE) < 0,001; »Zeile geht bis zum Rand«).
+        }
+    }
+    für 0..2 { TastenBild(ui; w). }
+    PrüfeWahr(w/tasten/konflikte == 1; »dreifach vergeben ist ein Konflikt«).
+    r | Rechteck = Platz(ui; ui/KennungAus(ui/Kennung(»t«); »tastatur«)).
+    einheit | D32 = r/breite : (TASTATUR_BREITE + TASTATUR_BLOCK).
+    ## S: dritte Zeile, nach »Fest« und A
+    Klick(ui; r/x + 3,2 * einheit; r/y + 3,7 * einheit).
+    TastenBild(ui; w).
+    PrüfeWahr(w/tasten/taste == /S; »S getroffen«).
+    ## die Lücke neben Esc ist keine Taste
+    Klick(ui; r/x + 1,5 * einheit; r/y + 0,5 * einheit).
+    TastenBild(ui; w).
+    PrüfeWahr(w/tasten/taste == /Unbekannt; »daneben«).
+    ui/MausWeg().
+}
+
+ZeitBild || (ui | *Wieland; w | *Werte)
+{
+    tage | [10]D32 = { -1,0; 1,0; 1,0; 1,0; 1,0; 0,5; 1,0; 1,0; 1,0; 0,97 }.
+    dienste | [2]Dienst = { { /name = »leer« }; { /name = »Netz«; /tage = tage } }.
+    a | [10]N32 = { 1; 2; 3; 4; 5; 6; 7; 8; 9; 10 }.
+    b | [4]N32 = { 1; 1; 1; 1 }.
+    reihen | [2]Ereignisreihe = { { /name = »a«; /anzahlen = a }; { /name = »b«; /anzahlen = b } }.
+    mit ui/Einzelbild(440,0; 400,0; 1,0; 0,016)
+    {
+        mit ui/Spalte({ /breite = /Füllen })
+        {
+            w/dienste = ui/Verfügbarkeitsleiste(»d«; dienste).
+            w/ereignisse = ui/Zeithistogramm(»h«; reihen; &w/wahl; { /schritt = 60 }).
+        }
+    }
+}
+
+ZeitPrüfen || (ui | *Wieland; w | *Werte)
+{
+    PrüfeGleich(VerfügbarkeitText(ui; 1,0); »100 %«).
+    PrüfeGleich(VerfügbarkeitText(ui; 0,99999); »99,99 %«).
+    PrüfeWahr(ZeitmarkenSchritt(0,3) == 1 ∧ ZeitmarkenSchritt(61,0) == 120 ∧ ZeitmarkenSchritt(3000000,0) == 5184000; »Zeitmarken«).
+    PrüfeGleich(ZeitmarkeText(ui; 3661; 1); »01:01:01«).
+    PrüfeGleich(ZeitmarkeText(ui; 86400; 3600); »02.01.«).
+
+    für 0..3 { ZeitBild(ui; w). }
+    r | Rechteck = Platz(ui; KennungNr(ui/Kennung(»d«); 1)).
+    ui/MausBewegt(r/x + r/breite * 0,55; r/y + 10,0).
+    für 0..2 { ZeitBild(ui; w). }
+    PrüfeWahr(w/dienste/dienst == 1 ∧ w/dienste/tag == 5; »der schlechte Tag«).
+
+    h | Rechteck = Platz(ui; ui/Kennung(»h«)).
+    PrüfeWahr(Abs(h/breite - 440,0) < 0,5; »volle Breite«).
+    ## je Abschnitt 40 Punkte: vom sechsten zurück bis zum dritten ziehen
+    x | D32 = h/x + HISTOGRAMM_LINKS.
+    y | D32 = h/y + 50,0.
+    ui/MausBewegt(x + 5,5 * 40,0; y).
+    ui/MausTaste(/Links; wahr; x + 5,5 * 40,0; y).
+    ZeitBild(ui; w).
+    PrüfeWahr(w/wahl/bis == 0; »Drücken wählt noch nichts«).
+    ui/MausBewegt(x + 2,5 * 40,0; y).
+    für 0..2 { ZeitBild(ui; w). }
+    ui/MausTaste(/Links; unwahr; x + 2,5 * 40,0; y).
+    ZeitBild(ui; w).
+    PrüfeWahr(w/wahl/von == 2 ∧ w/wahl/bis == 6; »ganze Abschnitte«).
+    ZeitBild(ui; w).
+    PrüfeWahr(w/ereignisse/schwebt == 2 ∧ w/wahl/bis == 6; »die Wahl bleibt«).
+    ui/TasteGedrückt({ /taste = /Rechts }).
+    ZeitBild(ui; w).
+    PrüfeWahr(w/wahl/von == 3 ∧ w/wahl/bis == 7 ∧ w/ereignisse/geändert; »geschoben«).
+    ui/TasteGedrückt({ /taste = /Links; /umschalt = wahr }).
+    ZeitBild(ui; w).
+    PrüfeWahr(w/wahl/von == 3 ∧ w/wahl/bis == 6; »kürzer«).
+    Klick(ui; x + 60,0; y).
+    für 0..2 { ZeitBild(ui; w). }
+    PrüfeWahr(w/wahl/bis == 0; »ein Klick hebt auf«).
+    ui/MausWeg().
+}
+
+Ausführen || () -> G32
+{
+    einheit | Softwaregrafikeinheit = Softwaregrafikeinheit/Neu().
+    final einheit/Freigeben().
+    satz; f |= Schriftsatz/Neu(&einheit).
+    PrüfeWahr(f == /KeinFehler).
+    final satz/Freigeben().
+    satz/seitengröße = 64.
+    ui; g |= Wieland/Neu().
+    PrüfeWahr(g == /KeinFehler).
+    final ui/Freigeben().
+    ui/SetzeSchriften(&satz).
+    ui/palette/SetzeReduzierteBewegung(wahr).
+
+    w | Werte = { /plan = Textwirt/Neu() }.
+    PlanPrüfen(&ui; &w).
+    TastenPrüfen(&ui; &w).
+    ZeitPrüfen(&ui; &w).
+    w/plan/Freigeben().
+    #ausgabe 1618
+    ergo 0.
+}

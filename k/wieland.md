@@ -1,6 +1,6 @@
 # Konzept: Wieland — Sofortdarstellungs-GUI in reinem SSS (`std/wieland/`)
 
-**Status:** Konzipiert (abgestimmt via `/grill` am 2026-12-14); Stufe 1a (`sss-nlc.5`: Kern, Zustand, Eingabe, Anordnung, Palette) und Stufe 1b (`sss-nlc.6`: Zeichenliste, SDF-Shader, Text und Symbole) und Stufe 1c (`sss-nlc.7`: Basis-Komponenten) und Stufe 1d (`sss-nlc.8`: App-Schale, Headless-Tests, Beispiele) und Ausbaustufe 2 (`sss-nlc.9`: Erweiterte Eingaben und Wähler) und Ausbaustufe 3 (`sss-nlc.10`: Overlays und Navigation) und Ausbaustufe 4 (`sss-nlc.11`: Daten, Tabellen, Bäume und Virtualisierung) und Ausbaustufe 5 (`sss-nlc.12`: Docking und Planung) und Ausbaustufe 6 (`sss-nlc.13`: Code- und Text-Werkzeuge) und Ausbaustufe 7 (`sss-nlc.14`: Diagramme und Instrumente) und Ausbaustufe 8 (`sss-nlc.15`: Entwickler-, Kreativ-, Leinwand- und KI-Komponenten) umgesetzt  
+**Status:** Konzipiert (abgestimmt via `/grill` am 2026-12-14); Stufe 1a (`sss-nlc.5`: Kern, Zustand, Eingabe, Anordnung, Palette) und Stufe 1b (`sss-nlc.6`: Zeichenliste, SDF-Shader, Text und Symbole) und Stufe 1c (`sss-nlc.7`: Basis-Komponenten) und Stufe 1d (`sss-nlc.8`: App-Schale, Headless-Tests, Beispiele) und Ausbaustufe 2 (`sss-nlc.9`: Erweiterte Eingaben und Wähler) und Ausbaustufe 3 (`sss-nlc.10`: Overlays und Navigation) und Ausbaustufe 4 (`sss-nlc.11`: Daten, Tabellen, Bäume und Virtualisierung) und Ausbaustufe 5 (`sss-nlc.12`: Docking und Planung) und Ausbaustufe 6 (`sss-nlc.13`: Code- und Text-Werkzeuge) und Ausbaustufe 7 (`sss-nlc.14`: Diagramme und Instrumente) und Ausbaustufe 8 (`sss-nlc.15`: Entwickler-, Kreativ-, Leinwand- und KI-Komponenten; Ergänzung `sss-nlc.36`: Befunde, Schnittstellen, Betrieb, Assistent und Ergebnisse) umgesetzt  
 **Verknüpftes Epic:** `sss-nlc` (Vorbedingungen `sss-nlc.1`–`sss-nlc.4`, Stufe 1 `sss-nlc.5`–`sss-nlc.8`, Ausbaustufen & Infrastruktur `sss-nlc.9`–`sss-nlc.18`)  
 **Baut auf auf:** [mit-block.md](mit-block.md), [stdlib.md](stdlib.md), [allocator-and-io.md](allocator-and-io.md), [contracts-impl-generics.md](contracts-impl-generics.md), [introspection.md](introspection.md)
 
@@ -112,9 +112,16 @@ d/std/wieland/
   leinwand.sss                  Ausbaustufe 8: Leinwand, Reinblendsteuerung, DirektZeigerEbene, Formatleiste
   graphen.sss                   Ausbaustufe 8: Commitgraph, Abhängigkeitsgraph, Bauablauf, Laufstand
   prüfwerkzeuge.sss             Ausbaustufe 8: Prüfübersicht, Regexprüfer (std/regex.sss), Abfragebauer
-  kreativ.sss                   Ausbaustufe 8: Verlaufs- und Stufenregler, Palettenstreifen, Seitenverhältniswähler, Saatfeld
+  kreativ.sss                   Ausbaustufe 8: Verlaufs- und Stufenregler, Palettenstreifen, Seitenverhältniswähler, Saatfeld;
+                                Ergänzung: Verhältnisregler, Optionsfeld mit Aktion
   sprache.sss                   Ausbaustufe 8: Sprachwelle, Sprachnotiz, Sprachsitzung
   gespräch.sss                  Ausbaustufe 8: Nachricht, Kommentar, Überlegung, Agentenplan, Quellen, Eingabezeile
+  faltliste.sss                 Ergänzung: gemeinsame Grundlage klappbarer Listen (Zustand, Tasten, Kleinknöpfe)
+  befunde.sss                   Ergänzung: Problemliste, Stapelspur, Abdeckung, Herkunftsansicht
+  anfragen.sss                  Ergänzung: Schlüssel-Wert-Editor, Anfrageleiste, Schnittstellenliste, Funktionsschalter
+  betrieb.sss                   Ergänzung: Zeitplanwähler, Tastenbelegung, Verfügbarkeitsleiste, Zeithistogramm
+  assistent.sss                 Ergänzung: Kontextmesser, Modellwähler, Antwortaktionen, Vorschläge, Anwesenheit
+  ergebnisse.sss                Ergänzung: Statusmarke, Ergebniskarte, Auswahlleiste
   anwendung.sss                 WielandAnwendung (Fenster + Grafikeinheit + Ereignis-/Weck-Schleife)
 ```
 
@@ -577,7 +584,56 @@ Sieben Familien-Dateien und das GUI-freie Standardmodul `std/regex.sss`.
 - `std/regex.sss` kennt keine Vorausschau und keine Rückverweise.
 - Eine Nachricht mit `markdown` nimmt immer die volle Blasenbreite ein, auch bei kurzem Text (`sss-nlc.37`).
 - Ton, Netz und Assistent bringt das Programm mit; die Komponenten zeigen nur an und melden.
-- Weitere Komponenten dieser Familien aus CUI: `sss-nlc.36`.
+- Weitere Komponenten dieser Familien aus CUI: Abschnitt 15.
+
+---
+
+## 15. Ergänzung zu Ausbaustufe 8: Befunde, Schnittstellen, Betrieb, Assistent und Ergebnisse (`sss-nlc.36`)
+
+22 Komponenten in sechs Familien-Dateien und `kreativ.sss`, dazu das GUI-freie Standardmodul `std/zeitplan.sss`.
+
+| Komponente | Datei | Aufruf | Verhalten |
+|---|---|---|---|
+| `Problemliste` | `befunde.sss` | `ui/Problemliste(»…«; probleme; &wahl; stil) -> ProblemlistenErgebnis` | `Problem`e nach Dateien gruppiert und klappbar; Zähler je Art schalten sie aus, ein Feld filtert. Eingabe oder Doppelklick meldet `geöffnet` |
+| `Stapelspur` | `befunde.sss` | `ui/Stapelspur(»…«; titel; meldung; aufrufe; stil) -> StapelspurErgebnis` | Der erste eigene Aufruf steht mit Quelltext offen, fremde hintereinander sind zusammengefasst; Kopieren als Text (`StapelspurText`) |
+| `Abdeckung` | `befunde.sss` | `ui/Abdeckung(»…«; dateien; &wahl; stil) -> AbdeckungErgebnis` | Baum aus den Pfaden, Summen je Ordner, sortierbar; Farben nach `gut` und `mittel` |
+| `Herkunftsansicht` | `befunde.sss` | `ui/Herkunftsansicht(»…«; text; je_zeile; stände; stil) -> ListenErgebnis` | Wer welche Zeile schrieb (Blame): Autor, Alter und Kennung neben dem Quelltext, neuere Zeilen kräftiger |
+| `Schlüsselwerteditor` | `anfragen.sss` | `ui/Schlüsselwerteditor(»…«; &werte; stil) -> Bool` | Paare ein- und ausschalten, verbergen, entfernen; Tippen in die leere letzte Zeile legt ein Paar an. Meldet doppelte Schlüssel und Leerzeichen |
+| `Anfrageleiste`, `Antwortzeile` | `anfragen.sss` | `ui/Anfrageleiste(»…«; &methode; &adresse; { /lädt = … }) -> AnfrageErgebnis` | Methode, Adresse, Senden oder Abbrechen; die Antwortzeile zeigt Status, Dauer und Größe |
+| `Schnittstellenliste` | `anfragen.sss` | `ui/Schnittstellenliste(»…«; endpunkte; &wahl; stil) -> SchnittstellenErgebnis` | API-Erkunder: `Endpunkt`e nach Gruppen, Parameter klappen auf, `ausprobieren` meldet den Endpunkt |
+| `Funktionsschalter` | `anfragen.sss` | `ui/Funktionsschalter(»…«; umgebungen; funktionen; stil) -> FunktionsschalterErgebnis` | Funktion mal Umgebung mit Schalter und Anteil der Benutzer; schmal steht eine Umgebung da |
+| `Zeitplanwähler` | `betrieb.sss` | `ui/Zeitplanwähler(»…«; &ausdruck; { /jetzt = … }) -> ZeitplanErgebnis` | Cron-Ausdruck über einfache Formen oder als Text, mit Beschreibung und nächsten Läufen |
+| `Tastenbelegung` | `betrieb.sss` | `ui/Tastenbelegung(»…«; bindungen) -> TastenbelegungErgebnis` | Deutsche Tastatur mit den Kürzeln je Umschalter; mehrfach vergebene rot und gezählt |
+| `Verfügbarkeitsleiste` | `betrieb.sss` | `ui/Verfügbarkeitsleiste(»…«; dienste; { /heute = … }) -> VerfügbarkeitErgebnis` | Ein Balken je Tag; passen nicht alle hin, fallen die ältesten weg. Prozente sind abgerundet, 100 % steht nur da, wenn es stimmt |
+| `Zeithistogramm` | `betrieb.sss` | `ui/Zeithistogramm(»…«; reihen; &wahl; stil) -> HistogrammErgebnis` | Gestapelte Zahlen je Zeitabschnitt; Ziehen wählt ganze Abschnitte, Pfeile schieben die Wahl |
+| `Kontextmesser` | `assistent.sss` | `ui/Kontextmesser(»…«; benutzt; grenze; stil) -> Bool` | Ring mit Prozentzahl, ab 80 % gelb, ab 95 % rot; die Karte darunter zeigt die Teile |
+| `Modellwähler` | `assistent.sss` | `ui/Modellwähler(»…«; modelle; &wahl; stil) -> Bool` | Knopf mit Liste aus Symbol, Name, Marke und Beschreibung |
+| `Antwortaktionen` | `assistent.sss` | `ui/Antwortaktionen(»…«; text; { /wertung = /Etwas(&w) }) -> AntwortErgebnis` | Kopieren, neu versuchen, Daumen hoch und runter, teilen |
+| `Vorschläge` | `assistent.sss` | `ui/Vorschläge(»…«; vorschläge) -> G32` | Karten für die erste Frage, zwei nebeneinander, schmal eine |
+| `Anwesenheit` | `assistent.sss` | `ui/Anwesenheit(»…«; anwesende; stil) -> G32` | Überlappende Bilder, die unter dem Zeiger auseinandergehen; `/form = /Gespräch` zeigt, wer spricht |
+| `Statusmarke` | `ergebnisse.sss` | `ui/Statusmarke(»…«; stand; stil) -> Bool` | Sieben `Auftragsstand`e und `/Eigener`; `entfernbar` macht daraus eine Filtermarke |
+| `Ergebniskarte` | `ergebnisse.sss` | `ui/Ergebniskarte(»…«; { /bild = …; /titel = …; /stand = … }) -> Bool` | Bild auf das Format der Karte beschnitten, Titel auf dunklem Verlauf, Platzhalter ohne Bild |
+| `Auswahlleiste` | `ergebnisse.sss` | `ui/Auswahlleiste(»…«; anker; anzahl; aktionen) -> AuswahlleisteErgebnis` | Schwebt unten über dem Anker, solange etwas gewählt ist; Kreuz oder Escape hebt auf |
+| `Verhältnisregler` | `kreativ.sss` | `ui/Verhältnisregler(»…«; &anteil; { /links = …; /rechts = … }) -> Bool` | Teilt ein Ganzes zwischen zwei Seiten in ganzen Prozent; Doppelklick teilt halb und halb |
+| `OptionsfeldMitAktion` | `kreativ.sss` | `ui/OptionsfeldMitAktion(»…«; optionen; &wahl; aktion) -> OptionsfeldErgebnis` | Segmentauswahl mit einem Knopf daneben |
+
+### Gemeinsame Bausteine
+
+- **`std/zeitplan.sss`:** `Zeitplan/Lies` liest fünf Felder (Listen, Bereiche, Schritte, Namen), `Nächster` findet den nächsten Lauf, `BeschreibeIn` schreibt ihn als Satz. Ohne Betriebssystem und ohne Uhr.
+- **`faltliste.sss`:** Zustand, Tasten und Zeilen für klappbare virtuelle Listen (Problemliste, Abdeckung, Schnittstellenliste).
+- **`Schlüsselwerte`** mit `ParameterAusAdresse` und `AdresseMitParametern`: Paare und die Abfrage einer Adresse halten sich gegenseitig auf dem Stand; ausgeschaltete Paare überleben das.
+- **`WielandAnwendung/Einheit`:** die Grafikeinheit der Anwendung, um eigene Bilder für `Bildansicht` und `Ergebniskarte` zu laden.
+
+### Qualitätssicherung
+
+- `t/stdlib/zeitplan.sss`, `wieland_befunde.sss`, `wieland_anfragen.sss`, `wieland_betrieb.sss`, `wieland_assistent.sss`, `wieland_lecks_befunde.sss` und `wieland_lecks_betrieb.sss` (alle Komponenten unter dem `Prüfwirt`, stationäres Einzelbild ohne Anforderung).
+- `d/beispiel_wieland_betrieb.sss` (Befunde, Schnittstelle, Betrieb, Tasten, Assistent, Ergebnisse) und die Register »Betrieb« und »Assistent« der Galerie.
+
+### Grenzen und Folgearbeit
+
+- Wieland kennt keine Uhr: `jetzt`, `heute` und der Abstand zur Weltzeit kommen vom Programm. Eine Umstellung auf Sommerzeit zwischen zwei Läufen rechnet der `Zeitplanwähler` nicht mit.
+- Die `Tastenbelegung` zeigt die deutsche Anordnung. Tasten ohne Wert in `Taste` (Satzzeichen, Umlaute) stehen da, lassen sich aber nicht belegen.
+- Anfragen, Prüfungen und Antworten führt das Programm aus; die Komponenten zeigen nur an und melden.
 
 ---
 
@@ -593,7 +649,7 @@ Alle weiteren CUI-Komponentenfamilien und Infrastruktur-Ausbauten sind als eigen
 | `sss-nlc.12` | **Ausbaustufe 5: Docking & Planung** (umgesetzt, siehe Abschnitt 11) | Docking-Panels (Ziehen/Teilen/Stapeln + `dock1`-Layout-Serialisierung), Kanban-Tafel, Wochen-/Monatskalender, Gantt-Diagramm, Zeitleisten-Editor, Knoten- & Kurven-Editor. |
 | `sss-nlc.13` | **Ausbaustufe 6: Code- & Text-Werkzeuge** (umgesetzt, siehe Abschnitt 12) | Codeblock, Code-Editor, Diff-Ansicht, Markdown-Ansicht, JSON-Ansicht, Terminal, Log-Konsole, Hex-Ansicht. |
 | `sss-nlc.14` | **Ausbaustufe 7: Diagramme & Instrumente** (umgesetzt, siehe Abschnitt 13) | 12 Diagrammtypen (Linie, Balken, Donut, Sparkline, Gauge, Kerzen, Wärmekarte, Baumkarte, Netz, Trichter, Sankey, Streu) + Punktmatrix-Diagramm, Annotationen, Ereignisspur, Messwertanzeige, Punktmatrix-Anzeige. |
-| `sss-nlc.15` | **Ausbaustufe 8: Entwickler, Kreativ, Leinwand & KI** (umgesetzt, siehe Abschnitt 14) | Trace/Wasserfall/Flamegraph, Graphen, Pipeline, Test-Explorer, Regex-Tester, Abfragebauer; Kreativ-Steuerelemente; Custom-2D-Canvas + Werkzeugleisten; Chat/Kommentare/Eingabefeld/Agentenplan/Quellen/Sprache. |
+| `sss-nlc.15` | **Ausbaustufe 8: Entwickler, Kreativ, Leinwand & KI** (umgesetzt, siehe Abschnitte 14 und 15) | Trace/Wasserfall/Flamegraph, Graphen, Pipeline, Test-Explorer, Regex-Tester, Abfragebauer; Kreativ-Steuerelemente; Custom-2D-Canvas + Werkzeugleisten; Chat/Kommentare/Eingabefeld/Agentenplan/Quellen/Sprache. |
 | `sss-nlc.16` | **Infrastruktur: 2D-Kachel-Software-Renderer** | Schneller Dirty-Tile-CPU-Rasterizer direkt auf `Bild` für hohe Bildraten ohne GPU (Linux/WASM). |
 | `sss-nlc.17` | **Infrastruktur: Interaktiver WASM-Browser-Host** | HTML5-Canvas + Eingabe-/DPI-/Zwischenablage-Brücke im SSS-Playground (`q/web/playground/`). |
 | `sss-nlc.18` | **Infrastruktur: RTL & BiDi-Textformung** | Vollständige Rechts-nach-Links-Spiegelung auf den vorbereiteten logischen Achsen, gerichtete Symbole, Unicode-BiDi & arabische Textformung. |

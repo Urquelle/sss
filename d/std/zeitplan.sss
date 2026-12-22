@@ -1,0 +1,350 @@
+## Standardmodul: Zeitpläne aus fünf Feldern, wie sie `cron` schreibt (k/stdlib.md 5)
+##
+## Einbinden mit:  #lade "std/zeitplan.sss"
+##
+## Die Felder heißen Minute, Stunde, Tag, Monat und Wochentag. In jedem stehen ein Stern, Zahlen, Bereiche (`9-17`),
+## Schritte (`*/15`, `8-18/2`) und Listen davon (`1,15`); Monate und Wochentage haben auch Namen (`JAN`, `MON`), und
+## Sonntag ist 0 oder 7. Das Modul kennt keine Uhr: Die Zeit gibt das Programm als Unixsekunden hinein.
+##
+##     weiche Zeitplan/Lies(»0 9 * * 1-5«)
+##     {
+##         /Etwas(plan) => { nächster |= plan/Nächster(Zeitpunkt/Jetzt()/UnixSekunden(); 3600). }
+##         /Nichts => { … }                                  ## kein gültiger Zeitplan
+##     }
+
+#lade "std/datum.sss"
+#import "std/ea.sss".
+#import "std/text.sss".
+
+##* Ein gelesener Zeitplan. In jeder Maske steht Bit `n` für die Zahl `n`; der Sonntag ist Wochentag 0.
+Zeitplan || schablone
+{
+    minuten, stunden, tage, monate, wochentage | N64.
+    ##* Das Feld beginnt mit einem Stern. Ist weder Tag noch Wochentag frei, genügt es, wenn einer von beiden passt.
+    tag_frei, wochentag_frei | Bool.
+}
+
+##* Die einfachen Formen, die sich mit wenigen Angaben beschreiben lassen
+Zeitplanart || variante(N8)
+{
+    ##* Alle n Minuten, von der vollen Stunde an (`*/5 * * * *`)
+    Minuten.
+    ##* Jede Stunde zu einer Minute (`15 * * * *`)
+    Stündlich.
+    Täglich.
+    ##* An bestimmten Wochentagen zu einer Uhrzeit (`0 9 * * 1,3`)
+    Wöchentlich.
+    ##* An einem Tag jedes Monats zu einer Uhrzeit (`0 9 1 * *`)
+    Monatlich.
+    ##* Alles andere
+    Eigene.
+}
+
+## ---------------------------------------------------------------------------
+## Unterbau
+## ---------------------------------------------------------------------------
+
+## Masken, in denen jede erlaubte Zahl steht
+ZEITPLAN_ALLE_STUNDEN || 16777215.
+ZEITPLAN_ALLE_TAGE || 4294967294.
+ZEITPLAN_ALLE_MONATE || 8190.
+ZEITPLAN_ALLE_WOCHENTAGE || 127.
+
+## Steht das Bit `n` in der Maske?
+MaskeHat || (maske | N64; n | G32) -> Bool
+{
+    ergo n >= 0 ∧ n < 64 ∧ (maske |> N64(n)) % 2 == 1.
+}
+
+## Das einzige Bit einer Maske, oder -1, wenn es keines oder mehrere sind
+MaskeEinziges || (maske | N64) -> G32
+{
+    erg | G32 = -1.
+    für n | 0..64
+    {
+        wenn ¬MaskeHat(maske; G32(n)) { weiter. }
+        wenn erg >= 0 { ergo -1. }
+        erg = G32(n).
+    }
+    ergo erg.
+}
+
+## Eine Zahl oder ein Name mit drei Buchstaben; der erste Name zählt als `erster`
+ZeitplanZahl || (text | Text; namen | []Text; erster | G32) -> Option[G32]
+{
+    für i | 0..namen/länge
+    {
+        wenn text/Gleich(namen[i]; /GroßKleinschreibungIgnorieren) { ergo /Etwas(erster + G32(i)). }
+    }
+    wenn text/länge == 0 ∨ text/länge > 3 { ergo /Nichts. }
+    erg | G32 = 0.
+    für i | 0..text/länge
+    {
+        b | N8 = text/daten[i].
+        wenn b < 48 ∨ b > 57 { ergo /Nichts. }
+        erg = erg * 10 + G32(b - 48).
+    }
+    ergo /Etwas(erg).
+}
+
+## Liest ein Feld mit den Zahlen `klein` bis `groß` in eine Maske
+ZeitplanFeld || (text | Text; klein | G32; groß | G32; namen | []Text) -> Option[N64]
+{
+    erg | N64 = 0.
+    für teil | text/Teile(»,«)
+    {
+        bereich | Text = teil.
+        schritt | G32 = 1.
+        weiche teil/Finde(»/«)
+        {
+            /Etwas(s) =>
+            {
+                bereich = teil/Teiltext(0; s).
+                schritt = weiche ZeitplanZahl(teil/Teiltext(s + 1; teil/länge); {}; 0) { /Etwas(n) => n. /Nichts => 0. }.
+                wenn schritt <= 0 { ergo /Nichts. }
+            }
+            /Nichts => {}
+        }
+        von | G32 = klein.
+        bis | G32 = groß.
+        wenn bereich != »*«
+        {
+            anfang | Text = bereich.
+            weiche bereich/Finde(»-«)
+            {
+                /Etwas(s) =>
+                {
+                    anfang = bereich/Teiltext(0; s).
+                    bis = weiche ZeitplanZahl(bereich/Teiltext(s + 1; bereich/länge); namen; klein) { /Etwas(n) => n. /Nichts => -1. }.
+                }
+                ## »5/15« zählt von 5 bis zum Ende, eine »5« allein ist nur die 5
+                /Nichts => { wenn bereich/länge == teil/länge { bis = -2. } }
+            }
+            von = weiche ZeitplanZahl(anfang; namen; klein) { /Etwas(n) => n. /Nichts => -1. }.
+            wenn bis == -2 { bis = von. }
+        }
+        wenn von < klein ∨ bis > groß ∨ von > bis { ergo /Nichts. }
+        n | G32 = von.
+        solange n <= bis
+        {
+            wenn ¬MaskeHat(erg; n) { erg += 1 <| N64(n). }
+            n += schritt.
+        }
+    }
+    wenn erg == 0 { ergo /Nichts. }
+    ergo /Etwas(erg).
+}
+
+## Hängt die Zahlen einer Maske an, Folgen ab drei als Bereich: »1, 15–17«
+MaskeAnhängen || (ziel | *Textwirt; maske | N64; namen | []Text; erster | G32)
+{
+    n | G32 = 0.
+    solange n < 64
+    {
+        wenn ¬MaskeHat(maske; n) { n += 1. weiter. }
+        e | G32 = n.
+        solange MaskeHat(maske; e + 1) { e += 1. }
+        wenn maske % (1 <| N64(n)) != 0 { ziel/AnhängenText(», «). }
+        wenn e < n + 2 { e = n. }
+        für k | 0..2
+        {
+            zahl | G32 = n.
+            wenn k == 1 { zahl = e. }
+            wenn k == 1 ∧ e == n { raus. }
+            wenn k == 1 { ziel/AnhängenText(»–«). }
+            wenn namen/länge > 0 { ziel/AnhängenText(namen[N64(zahl - erster)]). } sonst { ziel/FormatiereIn(»{}«; zahl). }
+        }
+        n = e + 1.
+    }
+}
+
+impl Zeitplan
+{
+    ##* Liest einen Zeitplan aus fünf Feldern, zwischen denen Leerraum steht; `/Nichts`, wenn er nicht gültig ist
+    Lies || (text | Text) -> Option[Zeitplan]
+    {
+        monate | [12]Text = { »JAN«; »FEB«; »MAR«; »APR«; »MAY«; »JUN«; »JUL«; »AUG«; »SEP«; »OCT«; »NOV«; »DEC« }.
+        tage | [7]Text = { »SUN«; »MON«; »TUE«; »WED«; »THU«; »FRI«; »SAT« }.
+        klein | [5]G32 = { 0; 0; 1; 1; 0 }.
+        groß | [5]G32 = { 59; 23; 31; 12; 7 }.
+        masken | [5]N64 = {}.
+        frei | [5]Bool = {}.
+        zahl | N64 = 0.
+        i | N64 = 0.
+        solange i < text/länge
+        {
+            wenn text/daten[i] <= 32 { i += 1. weiter. }
+            e | N64 = i.
+            solange e < text/länge ∧ text/daten[e] > 32 { e += 1. }
+            wenn zahl == 5 { ergo /Nichts. }
+            namen | []Text = {}.
+            wenn zahl == 3 { namen = monate. }
+            wenn zahl == 4 { namen = tage. }
+            frei[zahl] = text/daten[i] == 42.
+            weiche ZeitplanFeld(text/Teiltext(i; e); klein[zahl]; groß[zahl]; namen)
+            {
+                /Etwas(m) => { masken[zahl] = m. }
+                /Nichts => { ergo /Nichts. }
+            }
+            zahl += 1.
+            i = e.
+        }
+        wenn zahl != 5 { ergo /Nichts. }
+        ## der Sonntag heißt auch 7
+        wt | N64 = masken[4] % 128.
+        wenn masken[4] >= 128 ∧ wt % 2 == 0 { wt += 1. }
+        ergo /Etwas({
+            /minuten = masken[0]; /stunden = masken[1]; /tage = masken[2]; /monate = masken[3]; /wochentage = wt;
+            /tag_frei = frei[2]; /wochentag_frei = frei[4]
+        }).
+    }
+
+    ##* Ob der Zeitplan an diesem Tag überhaupt läuft
+    GiltAm || (*ego; tag | Datum) -> Bool
+    {
+        wenn ¬MaskeHat(ego/monate; tag/monat) { ergo unwahr. }
+        im_monat | Bool = MaskeHat(ego/tage; tag/tag).
+        in_woche | Bool = MaskeHat(ego/wochentage; (tag/Wochentag() + 1) % 7).
+        wenn ego/tag_frei ∨ ego/wochentag_frei { ergo im_monat ∧ in_woche. }
+        ergo im_monat ∨ in_woche.
+    }
+
+    ##* Der erste Lauf nach `nach` in Unixsekunden. Der Zeitplan meint Ortszeit: `versatz` ist ihr Abstand zur Weltzeit in
+    ##* Sekunden (3600 für MEZ). Gesucht wird acht Jahre weit, danach heißt es `/Nichts` (etwa beim 30. Februar).
+    Nächster || (*ego; nach | G64; versatz | G64 = 0) -> Option[G64]
+    {
+        tag; im_tag |= TeileUnixSekunden(nach + versatz).
+        ab | G32 = G32(im_tag : 60) + 1.
+        letzter | G64 = tag + 8 * 366.
+        solange tag <= letzter
+        {
+            d | Datum = DatumAusTagnummer(tag).
+            wenn ¬MaskeHat(ego/monate; d/monat)
+            {
+                tag += G64(TageImMonat(d/jahr; d/monat) - d/tag + 1).
+                ab = 0.
+                weiter.
+            }
+            wenn ego/GiltAm(d)
+            {
+                stunde | G32 = ab : 60.
+                minute | G32 = ab % 60.
+                solange stunde < 24
+                {
+                    wenn MaskeHat(ego/stunden; stunde)
+                    {
+                        solange minute < 60
+                        {
+                            wenn MaskeHat(ego/minuten; minute) { ergo /Etwas(tag * 86400 + G64(stunde * 3600 + minute * 60) - versatz). }
+                            minute += 1.
+                        }
+                    }
+                    stunde += 1.
+                    minute = 0.
+                }
+            }
+            tag += 1.
+            ab = 0.
+        }
+        ergo /Nichts.
+    }
+
+    ##* Alle wie viel Minuten er von der vollen Stunde an läuft (1 bis 30), oder 0
+    MinutenSchritt || (*ego) -> G32
+    {
+        für s | 1..31
+        {
+            wenn 60 % s != 0 { weiter. }
+            soll | N64 = 0.
+            m | G32 = 0.
+            solange m < 60 { soll += 1 <| N64(m). m += G32(s). }
+            wenn soll == ego/minuten { ergo G32(s). }
+        }
+        ergo 0.
+    }
+
+    ##* Welche der einfachen Formen er hat
+    Art || (*ego) -> Zeitplanart
+    {
+        wenn ego/monate != ZEITPLAN_ALLE_MONATE { ergo /Eigene. }
+        jeder_tag | Bool = ego/tage == ZEITPLAN_ALLE_TAGE.
+        jeder_wochentag | Bool = ego/wochentage == ZEITPLAN_ALLE_WOCHENTAGE.
+        eine_minute | Bool = MaskeEinziges(ego/minuten) >= 0.
+        eine_stunde | Bool = MaskeEinziges(ego/stunden) >= 0.
+        wenn jeder_tag ∧ jeder_wochentag
+        {
+            wenn ego/stunden == ZEITPLAN_ALLE_STUNDEN
+            {
+                wenn ego/MinutenSchritt() > 0 { ergo /Minuten. }
+                wenn eine_minute { ergo /Stündlich. }
+                ergo /Eigene.
+            }
+            wenn eine_minute ∧ eine_stunde { ergo /Täglich. }
+            ergo /Eigene.
+        }
+        wenn ¬eine_minute ∨ ¬eine_stunde { ergo /Eigene. }
+        wenn ego/tag_frei ∧ jeder_tag { ergo /Wöchentlich. }
+        wenn ego/wochentag_frei ∧ jeder_wochentag ∧ MaskeEinziges(ego/tage) >= 0 { ergo /Monatlich. }
+        ergo /Eigene.
+    }
+
+    ##* Hängt eine Beschreibung in Worten an: »Alle 5 Minuten«, »Mo–Fr um 09:00«, »Am 1. jedes Monats um 09:00«
+    BeschreibeIn || (*ego; ziel | *Textwirt)
+    {
+        minute | G32 = MaskeEinziges(ego/minuten).
+        zeit | Uhrzeit = { /stunde = MaskeEinziges(ego/stunden); /minute = minute }.
+        weiche ego/Art()
+        {
+            /Minuten =>
+            {
+                s | G32 = ego/MinutenSchritt().
+                wenn s == 1 { ziel/AnhängenText(»Jede Minute«). } sonst { ziel/FormatiereIn(»Alle {} Minuten«; s). }
+            }
+            /Stündlich => { ziel/FormatiereIn(»Jede Stunde zur Minute {}«; minute). }
+            /Täglich => { ziel/FormatiereIn(»Täglich um {}«; zeit). }
+            /Wöchentlich =>
+            {
+                ego/WochentageIn(ziel).
+                ziel/FormatiereIn(» um {}«; zeit).
+            }
+            /Monatlich => { ziel/FormatiereIn(»Am {}. jedes Monats um {}«; MaskeEinziges(ego/tage); zeit). }
+            /Eigene =>
+            {
+                wenn minute >= 0 ∧ zeit/stunde >= 0 { ziel/FormatiereIn(»Um {}«; zeit). }
+                sonst
+                {
+                    schritt | G32 = ego/MinutenSchritt().
+                    wenn schritt == 1 { ziel/AnhängenText(»Jede Minute«). }
+                    sonst wenn schritt > 1 { ziel/FormatiereIn(»Alle {} Minuten«; schritt). }
+                    sonst { ziel/AnhängenText(»Minute «). MaskeAnhängen(ziel; ego/minuten; {}; 0). }
+                    wenn ego/stunden != ZEITPLAN_ALLE_STUNDEN { ziel/AnhängenText(», Stunde «). MaskeAnhängen(ziel; ego/stunden; {}; 0). }
+                }
+                tage | Bool = ego/tage != ZEITPLAN_ALLE_TAGE.
+                wochentage | Bool = ego/wochentage != ZEITPLAN_ALLE_WOCHENTAGE.
+                wenn tage { ziel/AnhängenText(», Tag «). MaskeAnhängen(ziel; ego/tage; {}; 0). }
+                wenn wochentage
+                {
+                    ## beide begrenzt: einer von beiden genügt, außer eines beginnt mit einem Stern
+                    wenn tage ∧ ¬ego/tag_frei ∧ ¬ego/wochentag_frei { ziel/AnhängenText(» oder «). } sonst { ziel/AnhängenText(», «). }
+                    ego/WochentageIn(ziel).
+                }
+                wenn ego/monate != ZEITPLAN_ALLE_MONATE
+                {
+                    namen | [12]Text = {}.
+                    für i | 0..12 { namen[i] = MonatsName(G32(i) + 1). }
+                    ziel/AnhängenText(», «).
+                    MaskeAnhängen(ziel; ego/monate; namen; 1).
+                }
+            }
+        }
+    }
+
+    ## Die Wochentage ab Montag: »Mo–Fr«, »Sa, So«
+    WochentageIn || (*ego; ziel | *Textwirt)
+    {
+        maske | N64 = ego/wochentage : 2 + ego/wochentage % 2 * 64.
+        namen | [7]Text = {}.
+        für i | 0..7 { namen[i] = WochentagKurz(G32(i)). }
+        MaskeAnhängen(ziel; maske; namen; 0).
+    }
+}

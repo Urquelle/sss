@@ -1,0 +1,213 @@
+## Prüfprogramm (t/stdlib_prüfungen.c): std/wieland — Assistent, Ergebnisse, Verhältnisregler und Optionsfeld (sss-nlc.36)
+## Modell wählen, bewerten, Karten und Marken, die Auswahlleiste und das Verhältnis; ohne Fenster.
+
+#lade "std/wieland.sss"
+#lade "std/grafik/software.sss"
+#lade "std/prüf.sss"
+
+Platz || (ui | *Wieland; id | Kennung) -> Rechteck
+{
+    weiche ui/Vorbild(id)
+    {
+        /Etwas(r) => { ergo r. }
+        /Nichts => { ergo {}. }
+    }
+    unerreichbar.
+}
+
+Klick || (ui | *Wieland; x | D32; y | D32)
+{
+    ui/MausTaste(/Links; wahr; x; y).
+    ui/MausTaste(/Links; unwahr; x; y).
+}
+
+##* Klickt in die Mitte der Komponente aus dem vorigen Einzelbild; sie muss dort gestanden haben
+KlickAuf || (ui | *Wieland; id | Kennung)
+{
+    r | Rechteck = Platz(ui; id).
+    PrüfeWahr(r/breite > 0,0; »steht im Bild«).
+    Klick(ui; r/x + r/breite * 0,5; r/y + r/höhe * 0,5).
+}
+
+
+##* Die Kennung von `name` im Bereich `bereich`
+In || (ui | *Wieland; bereich | Text; name | Text) -> Kennung
+{
+    mit ui/Kennungsbereich(bereich) { ergo ui/Kennung(name). }
+    unerreichbar.
+}
+
+Werte || schablone
+{
+    modell | G32.
+    modell_neu | Bool.
+    wertung | Wertung.
+    aktionen | AntwortErgebnis.
+    vorschlag, wer | G32.
+    kontext | Bool.
+    karte, weg | Bool.
+    anzahl | N64.
+    leiste | AuswahlleisteErgebnis.
+    anteil | D32.
+    geteilt | Bool.
+    option | G32.
+    feld | OptionsfeldErgebnis.
+}
+
+AssistentBild || (ui | *Wieland; w | *Werte)
+{
+    modelle | [3]Modell = { { /name = »eins« }; { /name = »zwei«; /einzelheit = »mehr«; /marke = »Neu« }; { /name = »drei« } }.
+    teile | [1]Kontextteil = { { /name = »Verlauf«; /anzahl = 10 } }.
+    vorschläge | [2]Vorschlag = { { /titel = »a«; /einzelheit = »b« }; { /titel = »c« } }.
+    leute | [7]Anwesender = { { /name = »A B« }; { /name = »C D«; /abwesend = wahr }; { /name = »E« }; { /name = »F« }; { /name = »G« }; { /name = »H« }; { /name = »I« } }.
+    mit ui/Einzelbild(640,0; 500,0; 1,0; 0,1)
+    {
+        mit ui/Spalte({ /breite = /Füllen; /abstand = 6,0; /quer = /Anfang })
+        {
+            w/modell_neu = ui/Modellwähler(»m«; modelle; &w/modell).
+            w/kontext = ui/Kontextmesser(»k«; 90; 100; { /teile = teile; /hinweis = »bald voll« }).
+            w/vorschlag = ui/Vorschläge(»v«; vorschläge).
+            w/aktionen = ui/Antwortaktionen(»a«; »Text«; { /wertung = /Etwas(&w/wertung); /ohne_teilen = wahr }).
+            w/wer = ui/Anwesenheit(»l«; leute).
+            ui/Anwesenheit(»g«; leute[0..2]; { /form = /Gespräch; /sprecher = 1; /pegel = 0,5 }).
+        }
+    }
+}
+
+AssistentPrüfen || (ui | *Wieland; w | *Werte)
+{
+    für 0..3 { AssistentBild(ui; w). }
+    m | Kennung = ui/Kennung(»m«).
+    KlickAuf(ui; m).
+    für 0..3 { AssistentBild(ui; w). }
+    PrüfeWahr(Platz(ui; KennungNr(m; 2))/breite > 0,0; »Liste offen«).
+    ui/TasteGedrückt({ /taste = /Runter }).
+    AssistentBild(ui; w).
+    ui/TasteGedrückt({ /taste = /Eingabe }).
+    AssistentBild(ui; w).
+    PrüfeWahr(w/modell == 1 ∧ w/modell_neu; »mit Tasten gewählt«).
+    für 0..4 { AssistentBild(ui; w). }
+    KlickAuf(ui; m).
+    für 0..3 { AssistentBild(ui; w). }
+    KlickAuf(ui; KennungNr(m; 2)).
+    AssistentBild(ui; w).
+    PrüfeWahr(w/modell == 2 ∧ w/modell_neu; »angeklickt«).
+    für 0..4 { AssistentBild(ui; w). }
+
+    KlickAuf(ui; In(ui; »a«; »Gute Antwort«)).
+    AssistentBild(ui; w).
+    PrüfeWahr(w/wertung == /Gut ∧ w/aktionen/gewertet; »gut«).
+    KlickAuf(ui; In(ui; »a«; »Schlechte Antwort«)).
+    AssistentBild(ui; w).
+    PrüfeWahr(w/wertung == /Schlecht; »schlecht«).
+    KlickAuf(ui; In(ui; »a«; »Schlechte Antwort«)).
+    AssistentBild(ui; w).
+    PrüfeWahr(w/wertung == /Keine; »zurückgenommen«).
+    KlickAuf(ui; In(ui; »a«; »Neu versuchen«)).
+    AssistentBild(ui; w).
+    PrüfeWahr(w/aktionen/wiederholen ∧ ¬w/aktionen/kopiert; »neu versuchen«).
+
+    KlickAuf(ui; KennungNr(ui/Kennung(»v«); 1)).
+    AssistentBild(ui; w).
+    PrüfeWahr(w/vorschlag == 1; »Vorschlag«).
+    l | Kennung = ui/Kennung(»l«).
+    vorher | D32 = Platz(ui; l)/breite.
+    KlickAuf(ui; KennungNr(l; 0)).
+    AssistentBild(ui; w).
+    PrüfeWahr(w/wer == 0; »wer«).
+    für 0..4 { AssistentBild(ui; w). }
+    PrüfeWahr(Platz(ui; l)/breite > vorher + 10,0; »geht auseinander«).
+    PrüfeWahr(Platz(ui; KennungNr(l; 5))/breite == 0,0; »höchstens fünf«).
+    KlickAuf(ui; ui/Kennung(»k«)).
+    AssistentBild(ui; w).
+    PrüfeWahr(w/kontext; »Kontext angeklickt«).
+    ui/MausWeg().
+    AssistentBild(ui; w).
+}
+
+ErgebnisBild || (ui | *Wieland; w | *Werte)
+{
+    aktionen | [2]Auswahlaktion = { { /name = »Teilen«; /symbol = /Teilen }; { /name = »Löschen«; /symbol = /Papierkorb; /gefährlich = wahr } }.
+    optionen | [2]Text = { »Frei«; »Vorlage« }.
+    mit ui/Einzelbild(640,0; 700,0; 1,0; 0,1)
+    {
+        mit ui/Spalte({ /kennung = ui/Kennung(»alles«); /breite = /Füllen; /höhe = /Füllen; /abstand = 6,0; /quer = /Anfang })
+        {
+            w/karte = ui/Ergebniskarte(»k«; { /titel = »Hafen«; /unterzeile = »heute«; /stand = /Etwas(/InArbeit) }).
+            ui/Statusmarke(»s«; /InArbeit).
+            w/weg = ui/Statusmarke(»e«; /Eigener; { /text = »Nur meine«; /entfernbar = wahr }).
+            w/geteilt = ui/Verhältnisregler(»v«; &w/anteil; { /links = »A«; /rechts = »B« }).
+            w/feld = ui/OptionsfeldMitAktion(»o«; optionen; &w/option; { /symbol = /Ordner; /name = »Laden« }).
+        }
+        w/leiste = ui/Auswahlleiste(»unten«; ui/Kennung(»alles«); w/anzahl; aktionen).
+    }
+}
+
+ErgebnissePrüfen || (ui | *Wieland; w | *Werte)
+{
+    für 0..3 { ErgebnisBild(ui; w). }
+    k | Rechteck = Platz(ui; ui/Kennung(»k«)).
+    PrüfeWahr(Abs(k/breite - 320,0) < 0,5 ∧ Abs(k/höhe - 256,0) < 0,5; »Verhältnis der Karte«).
+    KlickAuf(ui; ui/Kennung(»k«)).
+    ErgebnisBild(ui; w).
+    PrüfeWahr(w/karte; »Karte«).
+    ui/FordereFokus(ui/Kennung(»e«)).
+    ui/TasteGedrückt({ /taste = /Entfernen }).
+    ErgebnisBild(ui; w).
+    PrüfeWahr(w/weg; »Marke entfernt«).
+
+    v | Rechteck = Platz(ui; ui/Kennung(»v«)).
+    Klick(ui; v/x + VERHÄLTNIS_LÜCKE * 0,5 + (v/breite - VERHÄLTNIS_LÜCKE) * 0,25; v/y + 20,0).
+    ErgebnisBild(ui; w).
+    PrüfeWahr(Abs(w/anteil - 0,25) < 0,001 ∧ w/geteilt; »ein Viertel«).
+    ui/TasteGedrückt({ /taste = /Rechts }).
+    ErgebnisBild(ui; w).
+    PrüfeWahr(Abs(w/anteil - 0,26) < 0,001; »ein Prozent mehr«).
+    ui/TasteGedrückt({ /taste = /Ende }).
+    ErgebnisBild(ui; w).
+    PrüfeWahr(w/anteil == 1,0; »ganz«).
+
+    o | Kennung = {}.
+    mit ui/Kennungsbereich(»o«) { o = In(ui; »optionen«; »Vorlage«). }
+    KlickAuf(ui; o).
+    ErgebnisBild(ui; w).
+    PrüfeWahr(w/option == 1 ∧ w/feld/geändert ∧ ¬w/feld/aktion; »Option«).
+    KlickAuf(ui; ui/KennungAus(ui/Kennung(»o«); »werkzeug«)).
+    ErgebnisBild(ui; w).
+    PrüfeWahr(w/feld/aktion ∧ ¬w/feld/geändert; »Aktion«).
+
+    PrüfeWahr(Platz(ui; ui/Kennung(»unten«))/breite == 0,0; »ohne Auswahl keine Leiste«).
+    haken | [3]Bool = { wahr; unwahr; wahr }.
+    w/anzahl = AnzahlGewählte(haken).
+    für 0..5 { ErgebnisBild(ui; w). }
+    l | Rechteck = Platz(ui; ui/Kennung(»unten«)).
+    PrüfeWahr(Abs(l/x + l/breite * 0,5 - 320,0) < 1,0 ∧ l/y > 600,0; »unten in der Mitte«).
+    KlickAuf(ui; In(ui; »unten«; »Löschen«)).
+    ErgebnisBild(ui; w).
+    PrüfeWahr(w/leiste/aktion == 1 ∧ ¬w/leiste/aufheben; »Löschen«).
+    ui/TasteGedrückt({ /taste = /Escape }).
+    ErgebnisBild(ui; w).
+    PrüfeWahr(w/leiste/aufheben; »Escape hebt auf«).
+    ui/MausWeg().
+}
+
+Ausführen || () -> G32
+{
+    einheit | Softwaregrafikeinheit = Softwaregrafikeinheit/Neu().
+    final einheit/Freigeben().
+    satz; f |= Schriftsatz/Neu(&einheit).
+    PrüfeWahr(f == /KeinFehler).
+    final satz/Freigeben().
+    satz/seitengröße = 64.
+    ui; g |= Wieland/Neu().
+    PrüfeWahr(g == /KeinFehler).
+    final ui/Freigeben().
+    ui/SetzeSchriften(&satz).
+    ui/palette/SetzeReduzierteBewegung(wahr).
+
+    w | Werte = { /anteil = 0,5 }.
+    AssistentPrüfen(&ui; &w).
+    ErgebnissePrüfen(&ui; &w).
+    #ausgabe 1618
+    ergo 0.
+}

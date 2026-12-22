@@ -930,3 +930,158 @@ SaatAusText || (text | Text) -> Option[N32]
     wenn zahl > 4294967295 { ergo /Nichts. }
     ergo /Etwas(N32(zahl)).
 }
+
+## ---------------------------------------------------------------------------
+## 7. Verhältnisregler
+## ---------------------------------------------------------------------------
+
+VerhältnisreglerStil || schablone
+{
+    ##* Die Namen der beiden Teile
+    links, rechts | Text.
+    ##* Farbe des linken Teils; `/Standard` ist der Akzent
+    farbe | Farbton.
+    form | Reglerform.
+    deaktiviert | Bool.
+}
+
+VerhältnisreglerMaler || schablone
+{
+    ui | *Wieland.
+    links, rechts | Text.
+    anteil | D32.
+    farbe, matt, griff | Farbe.
+    fokus | Bool.
+}
+
+##* Lücke zwischen den beiden Teilen, in der der Griff steht
+VERHÄLTNIS_LÜCKE || 18,0.
+
+impl Maler für VerhältnisreglerMaler
+{
+    ## Name und Prozentzahl eines Teils; ist es zu schmal, bleibt nur die Zahl, dann nichts
+    Teil || (*ego; z | *Zeichner; r | Rechteck; name | Text; prozent | Text; farbe | Farbe)
+    {
+        ui | *Wieland = ego/ui.
+        klein | D32 = ui/Maße()/text_xs.
+        groß | D32 = ui/Maße()/text_körper.
+        platz | D32 = r/breite - 20,0.
+        zahl | D32 = TextBreite(ui; prozent; /Mittel; groß).
+        wenn platz < zahl { ergo. }
+        mitte | D32 = r/y + r/höhe * 0,5.
+        wenn name/länge == 0 ∨ platz < TextBreite(ui; name; /Fließtext; klein)
+        {
+            SchreibeAn(ui; z; prozent; r/x + r/breite * 0,5; mitte; /Mitte; /Mittel; groß; farbe).
+            ergo.
+        }
+        SchreibeAn(ui; z; name; r/x + 10,0; mitte - 9,0; /Anfang; /Fließtext; klein; MitAlpha(farbe; 0,75)).
+        SchreibeAn(ui; z; prozent; r/x + 10,0; mitte + 8,0; /Anfang; /Mittel; groß; farbe).
+    }
+
+    Male || (*ego; z | *Zeichner; r | Rechteck)
+    {
+        ui | *Wieland = ego/ui.
+        rund | D32 = ui/Maße()/radius_steuerung.
+        weg | D32 = r/breite - VERHÄLTNIS_LÜCKE.
+        a | D32 = weg * ego/anteil.
+        prozent | G32 = G32(Runde(ego/anteil * 100,0)).
+        links | Rechteck = { /x = r/x; /y = r/y; /breite = a; /höhe = r/höhe }.
+        rechts | Rechteck = { /x = r/x + a + VERHÄLTNIS_LÜCKE; /y = r/y; /breite = weg - a; /höhe = r/höhe }.
+        wenn a > 0,5
+        {
+            z/RundRechteck(links; Min(rund; a * 0,5); ego/farbe).
+            ego/Teil(z; links; ego/links; TextFormat(ui; »{} %«; prozent); SchriftAuf(ego/farbe)).
+        }
+        wenn weg - a > 0,5
+        {
+            z/RundRechteck(rechts; Min(rund; (weg - a) * 0,5); ego/matt).
+            ego/Teil(z; rechts; ego/rechts; TextFormat(ui; »{} %«; 100 - prozent); ui/Farbe(/Vordergrund)).
+        }
+        g | Rechteck = { /x = r/x + a + VERHÄLTNIS_LÜCKE * 0,5 - 2,0; /y = r/y + r/höhe * 0,5 - 13,0; /breite = 4,0; /höhe = 26,0 }.
+        z/RundRechteck(g; 2,0; ego/griff).
+        wenn ego/fokus { z/RundRechteck({ /x = g/x - 4,0; /y = g/y - 4,0; /breite = 12,0; /höhe = 34,0 }; 6,0; {}; 2,0; ui/Farbe(/Fokusring)). }
+    }
+}
+
+impl Wieland
+{
+    ##* Teilt ein Ganzes zwischen zwei Seiten: Gewicht zweier Vorlagen, Mischung zweier Modelle. `anteil` ist der linke
+    ##* Teil von 0 bis 1, in ganzen Prozent. Ziehen am Griff verschiebt ihn, ein Klick auf eine Seite holt ihn dorthin. Mit
+    ##* Fokus gehen die Pfeile um 1 %, mit Umschalt um 10 %, Pos1 und Ende an den Rand; ein Doppelklick teilt halb und halb.
+    Verhältnisregler || (*ego; beschriftung | Text; anteil | *D32; stil | VerhältnisreglerStil = {}) -> Bool
+    {
+        id | Kennung = ego/Kennung(beschriftung).
+        i | Interaktion = ego/Bediene(id; ¬stil/deaktiviert).
+        vorher | D32 = *anteil.
+        neu | D32 = Begrenze(*anteil; 0,0; 1,0).
+        wenn ¬stil/deaktiviert
+        {
+            weiche ego/BahnAnteil(id; &i; VERHÄLTNIS_LÜCKE * 0,5) { /Etwas(a) => { neu = Runde(a * 100,0) : 100,0. } /Nichts => {} }
+            wenn i/doppelt { neu = 0,5. }
+            wenn i/fokussiert
+            {
+                schritt | D32 = 0,01.
+                wenn ego/eingabe/umschalt { schritt = 0,1. }
+                wenn ego/NimmTaste(/Links) ∨ ego/NimmTaste(/Runter) { neu -= schritt. }
+                wenn ego/NimmTaste(/Rechts) ∨ ego/NimmTaste(/Hoch) { neu += schritt. }
+                wenn ego/NimmTaste(/Pos1) { neu = 0,0. }
+                wenn ego/NimmTaste(/Ende) { neu = 1,0. }
+                neu = Runde(Begrenze(neu; 0,0; 1,0) * 100,0) : 100,0.
+            }
+            *anteil = neu.
+        }
+        farbe | Farbe = ego/Farbe(FarbtonToken(stil/farbe; /Akzent)).
+        matt | Farbe = ego/Farbe(/SteuerBahn).
+        griff | Farbe = FarbeMischen(ego/Farbe(/TextGedämpft); ego/Farbe(/Vordergrund); ego/Schweben(id; i/schwebt ∨ i/gedrückt)).
+        wenn stil/deaktiviert { farbe = MitAlpha(farbe; 0,5). matt = MitAlpha(matt; 0,5). griff = MitAlpha(griff; 0,5). }
+        maler | *dyn Maler = Bilddaten(ego; VerhältnisreglerMaler; {
+            /ui = ego; /links = ego/KopiereText(stil/links); /rechts = ego/KopiereText(stil/rechts); /anteil = neu; /farbe = farbe; /matt = matt; /griff = griff;
+            /fokus = i/fokus_sichtbar
+        }).
+        mit ego/Reglerkasten(beschriftung; »«; stil/form)
+        {
+            ego/Blatt({ /kennung = id; /interaktiv = ¬stil/deaktiviert; /fokussierbar = ¬stil/deaktiviert; /breite = /Füllen; /höhe = /Punkt(52,0); /maler = /Etwas(maler) }).
+        }
+        ergo *anteil != vorher.
+    }
+}
+
+## ---------------------------------------------------------------------------
+## 8. Optionsfeld mit Aktion
+## ---------------------------------------------------------------------------
+
+OptionsfeldStil || schablone
+{
+    form | Reglerform.
+    deaktiviert | Bool.
+}
+
+OptionsfeldErgebnis || schablone
+{
+    geändert | Bool.
+    ##* Der Knopf daneben wurde gedrückt
+    aktion | Bool.
+}
+
+impl Wieland
+{
+    ##* Eine Auswahl aus wenigen Möglichkeiten mit einem Knopf daneben, der zu ihr gehört: »Stil: frei | Vorlage« und
+    ##* »Vorlage laden«. `aktion` trägt Symbol und Namen des Knopfs, der Name erscheint als Kurzinfo.
+    OptionsfeldMitAktion || (*ego; beschriftung | Text; optionen | []Text; wert | *G32; aktion | Reglerwerkzeug; stil | OptionsfeldStil = {}) -> OptionsfeldErgebnis
+    {
+        id | Kennung = ego/Kennung(beschriftung).
+        erg | OptionsfeldErgebnis = {}.
+        mit ego/Reglerkasten(beschriftung; »«; stil/form)
+        {
+            mit ego/Kennungsbereich(beschriftung)
+            {
+                mit ego/Zeile({ /breite = /Füllen; /quer = /Mitte; /abstand = 8,0; /haupt = /Verteilen })
+                {
+                    erg/geändert = ego/Segmentauswahl(»optionen«; optionen; wert; { /deaktiviert = stil/deaktiviert }).
+                    erg/aktion = ego/WerkzeugKnopf(id; /Etwas(aktion); stil/deaktiviert).
+                }
+            }
+        }
+        ergo erg.
+    }
+}

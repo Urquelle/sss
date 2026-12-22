@@ -475,6 +475,18 @@ impl WielandAnwendung
         ergo leer; /KeinSpeicher.
     }
 
+    ##* Die Grafikeinheit der Anwendung: damit lädt das Programm eigene Bilder (`ErstelleTextur`, `SchreibeTextur`), die etwa
+    ##* `Bildansicht` und `Ergebniskarte` zeigen. Gilt bis `Freigeben`, das auch die Texturen zurückgibt.
+    Einheit || (*ego) -> *dyn Grafikeinheit
+    {
+        weiche ego/zustand
+        {
+            /Etwas(z) => { ergo z/Einheit(). }
+            /Nichts   => { StdKern/Panik(»WielandAnwendung: schon freigegeben«). }
+        }
+        unerreichbar.
+    }
+
     ##* Der Kern, in den das Programm zwischen zwei Aufrufen von `NächstesEinzelbild` die Oberfläche aufbaut.
     ##* Gilt bis `Freigeben`; ohne Anwendung hält es das Programm an.
     Ui || (*ego) -> *Wieland

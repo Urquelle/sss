@@ -1,0 +1,74 @@
+## Prüfprogramm (t/stdlib_prüfungen.c): std/wieland — Speicherlecks und stationäres Einzelbild (sss-nlc.36)
+## Zeitplan, Tasten, Verfügbarkeit und Histogramm aus k/wieland.md 15 unter dem Prüfwirt: Nach dem Anlaufen fordert ein stationäres
+## Einzelbild nichts mehr an, und nach `Freigeben` ist alles zurück. Der Zeitplan ändert sich dabei einmal.
+
+#lade "std/wieland.sss"
+#lade "std/grafik/software.sss"
+
+Stand || schablone
+{
+    plan | Textwirt.
+    wahl | Abschnittswahl.
+}
+
+Betrieb || (ui | *Wieland; s | *Stand)
+{
+    tage | [3]D32 = { 1,0; 0,5; -1,0 }.
+    dienste | [1]Dienst = { { /name = »Netz«; /tage = tage } }.
+    zahlen | [3]N32 = { 1; 2; 3 }.
+    reihen | [2]Ereignisreihe = { { /name = »a«; /anzahlen = zahlen }; { /name = »b«; /anzahlen = zahlen } }.
+    bindungen | [1]Tastenbindung = { { /kürzel = { /taste = /S; /strg = wahr }; /aktion = »Speichern«; /gruppe = »Datei« } }.
+    mit ui/Einzelbild(640,0; 1000,0; 1,0; 0,016)
+    {
+        mit ui/Spalte({ /breite = /Füllen; /abstand = 4,0 })
+        {
+            ui/Zeitplanwähler(»plan«; &s/plan; { /jetzt = 1798000000 }).
+            ui/Tastenbelegung(»tasten«; bindungen).
+            ui/Verfügbarkeitsleiste(»dienste«; dienste).
+            ui/Zeithistogramm(»ereignisse«; reihen; &s/wahl).
+        }
+    }
+}
+
+LeckPrüfen || ()
+{
+    prüfwirt | Prüfwirt = Prüfwirt/Neu(umgebung/speicherwirt).
+    mit umgebung/speicherwirt = &prüfwirt
+    {
+        einheit | Softwaregrafikeinheit = Softwaregrafikeinheit/Neu().
+        satz; f |= Schriftsatz/Neu(&einheit).
+        annahme(f == /KeinFehler).
+        satz/seitengröße = 64.
+        ui; g |= Wieland/Neu().
+        annahme(g == /KeinFehler).
+        ui/SetzeSchriften(&satz).
+        ui/palette/SetzeReduzierteBewegung(wahr).
+        s | Stand = { /plan = Textwirt/Neu() }.
+        s/plan/AnhängenText(»0 9 * * 1«).
+
+        für 0..2 { Betrieb(&ui; &s). }
+        ## ein anderer Plan: das Alte muss zurück
+        s/plan/AnhängenText(»-5«).
+        vorher | N64 = 0.
+        für i | 0..4
+        {
+            Betrieb(&ui; &s).
+            wenn i == 1 { vorher = prüfwirt/gesamt_anforderungen. }
+        }
+        annahme(prüfwirt/gesamt_anforderungen == vorher).
+
+        s/plan/Freigeben().
+        ui/Freigeben().
+        satz/Freigeben().
+        einheit/Freigeben().
+    }
+    befund | Prüfergebnis = prüfwirt/Prüfen().
+    annahme(befund == /InOrdnung).
+}
+
+Ausführen || () -> G32
+{
+    LeckPrüfen().
+    #ausgabe 1618
+    ergo 0.
+}

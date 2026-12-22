@@ -150,6 +150,41 @@ Ausführen || () -> G32
 `»{}«` prints a `Datum` as `TT.MM.JJJJ` (a dash if `jahr` is 0, which means no date) and an `Uhrzeit` as `HH:MM`.
 `Datum/UNIX_EPOCHE` is 1 January 1970. There are no time zones.
 
+## Schedules
+
+`#lade "std/zeitplan.sss"`. Reads schedules the way `cron` writes them: minute, hour, day, month and weekday, with lists,
+ranges, steps and names (`JAN`, `MON`). It needs no operating system and no clock; you pass the time in.
+
+```sss
+#lade "std/zeitplan.sss"
+
+Ausführen || () -> G32
+{
+    weiche Zeitplan/Lies(»30 9 * * 1-5«)
+    {
+        /Etwas(plan) =>
+        {
+            weiche plan/Nächster(1797242430)            ## Monday, 14 December 2026, 10:00:30
+            {
+                /Etwas(s) => { AusgabeZeile(»{} {}«; Datum/AusUnixSekunden(s); Uhrzeit/AusUnixSekunden(s)). }  ## 15.12.2026 09:30
+                /Nichts => { AusgabeZeile(»never«). }
+            }
+        }
+        /Nichts => { AusgabeZeile(»not a schedule«). }
+    }
+    ergo 0.
+}
+```
+
+| Call | Meaning |
+|---|---|
+| `Zeitplan/Lies(text)` | the schedule, or `/Nichts` if the text is not one |
+| `plan/Nächster(after; offset)` | the next run after `after` in Unix seconds; `offset` is local time minus UTC in seconds; `/Nichts` if there is none within eight years |
+| `plan/GiltAm(date)` | whether the schedule runs on that day |
+| `plan/BeschreibeIn(&writer)` | the schedule as a German sentence, »Mo–Fr um 09:30« |
+
+If both day and weekday are given, one of them is enough, as in `cron`.
+
 ## Program and processes
 
 `#lade "std/system.sss"`.

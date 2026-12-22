@@ -1,0 +1,68 @@
+## Prüfprogramm (t/stdlib_prüfungen.c): std/zeitplan — Lesen, nächster Lauf, Form und Beschreibung (sss-nlc.36)
+
+#lade "std/zeitplan.sss"
+#lade "std/prüf.sss"
+
+Text2 || (plan | Text; ziel | *Textwirt) -> Text
+{
+    ziel/Leeren().
+    weiche Zeitplan/Lies(plan)
+    {
+        /Etwas(p) => { p/BeschreibeIn(ziel). }
+        /Nichts => { ziel/AnhängenText(»ungültig«). }
+    }
+    ergo ziel/AlsText().
+}
+
+##* Der nächste Lauf als »TT.MM.JJJJ HH:MM« in Ortszeit
+Lauf || (plan | Text; nach | G64; versatz | G64; ziel | *Textwirt) -> Text
+{
+    ziel/Leeren().
+    weiche Zeitplan/Lies(plan)
+    {
+        /Etwas(p) =>
+        {
+            weiche p/Nächster(nach; versatz)
+            {
+                /Etwas(s) => { ziel/FormatiereIn(»{} {}«; Datum/AusUnixSekunden(s + versatz); Uhrzeit/AusUnixSekunden(s + versatz)). }
+                /Nichts => { ziel/AnhängenText(»nie«). }
+            }
+        }
+        /Nichts => { ziel/AnhängenText(»ungültig«). }
+    }
+    ergo ziel/AlsText().
+}
+
+Ausführen || () -> G32
+{
+    t | Textwirt = Textwirt/Neu().
+    final t/Freigeben().
+    PrüfeGleich(Text2(»* * * * *«; &t); »Jede Minute«; »Sterne«).
+    PrüfeGleich(Text2(»*/5 * * * *«; &t); »Alle 5 Minuten«; »Schritt«).
+    PrüfeGleich(Text2(»15 * * * *«; &t); »Jede Stunde zur Minute 15«; »stündlich«).
+    PrüfeGleich(Text2(»30 9 * * *«; &t); »Täglich um 09:30«; »täglich«).
+    PrüfeGleich(Text2(»0 9 * * 1-5«; &t); »Mo–Fr um 09:00«; »Bereich«).
+    PrüfeGleich(Text2(»0 9 * * SAT,7«; &t); »Sa, So um 09:00«; »Namen und Sonntag als 7«).
+    PrüfeGleich(Text2(»0 9 1 * *«; &t); »Am 1. jedes Monats um 09:00«; »monatlich«).
+    PrüfeGleich(Text2(» 0,30  8-18/2 * jan * «; &t); »Alle 30 Minuten, Stunde 8, 10, 12, 14, 16, 18, Januar«; »eigener«).
+    PrüfeGleich(Text2(»5/20 9 13 * 5«; &t); »Minute 5, 25, 45, Stunde 9, Tag 13 oder Fr«; »einer genügt«).
+
+    falsch | [12]Text = {
+        »«; »* * * *«; »* * * * * *«; »60 * * * *«; »* 24 * * *«; »* * 0 * *«; »* * * 13 *«; »* * * * 8«; »5-1 * * * *«; »*/0 * * * *«; », * * * *«; »a * * * *«
+    }.
+    für i | 0..12 { PrüfeGleich(Text2(falsch[i]; &t); »ungültig«; »abgelehnt«). }
+
+    ## Montag, 14.12.2026, 10:00:30 Weltzeit
+    jetzt | G64 = 1797242430.
+    PrüfeGleich(Lauf(»* * * * *«; jetzt; 0; &t); »14.12.2026 10:01«; »nächste Minute«).
+    PrüfeGleich(Lauf(»0 10 * * *«; jetzt; 0; &t); »15.12.2026 10:00«; »heute schon vorbei«).
+    PrüfeGleich(Lauf(»30 11 * * *«; jetzt; 3600; &t); »14.12.2026 11:30«; »Ortszeit«).
+    PrüfeGleich(Lauf(»0 9 * * SUN«; jetzt; 0; &t); »20.12.2026 09:00«; »Sonntag«).
+    PrüfeGleich(Lauf(»0 0 29 2 *«; jetzt; 0; &t); »29.02.2028 00:00«; »Schalttag«).
+    PrüfeGleich(Lauf(»0 0 30 2 *«; jetzt; 0; &t); »nie«; »30. Februar«).
+    PrüfeGleich(Lauf(»0 0 31 * *«; jetzt; 0; &t); »31.12.2026 00:00«; »der 31.«).
+    PrüfeGleich(Lauf(»0 0 20 * 3«; jetzt; 0; &t); »16.12.2026 00:00«; »Tag oder Wochentag«).
+    PrüfeGleich(Lauf(»0 0 */2 * 3«; jetzt; 0; &t); »23.12.2026 00:00«; »Stern mit Schritt: beide müssen passen«).
+    #ausgabe 1618
+    ergo 0.
+}

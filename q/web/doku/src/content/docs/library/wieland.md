@@ -565,6 +565,49 @@ coordinates. The view is a `KnotenAnsicht` (`x`, `y`, `reinblende`), the same ty
 The runnable example `d/beispiel_wieland_werkstatt.sss` puts them to work on six pages, and
 `d/beispiel_wieland_galerie.sss` includes most of them on its »Werkzeuge« and »Gespräch« tabs.
 
+## Diagnostics, APIs, operations, assistants and results
+
+These components continue the families above. They show and report; requests, tests and answers stay in your program.
+
+```sss fragment
+hit | ProblemlistenErgebnis = ui/Problemliste(»problems«; problems; &selected).
+wenn hit/geöffnet >= 0 { open_file(hit/geöffnet). }
+
+request | AnfrageErgebnis = ui/Anfrageleiste(»request«; &method; &address; { /lädt = running }).
+wenn request/senden { start(). }
+
+ui/Zeitplanwähler(»backup«; &cron; { /jetzt = now }).
+ui/Zeithistogramm(»events«; series; &range; { /beginn = first; /schritt = 60 }).
+```
+
+| Component | What it is | Notes |
+|---|---|---|
+| `Problemliste` | Problem list | Grouped by file; counters switch kinds off, a field filters, `Eingabe` opens |
+| `Stapelspur` | Stack trace | The first frame of your own shows its source, library frames are folded, copy as text |
+| `Abdeckung` | Test coverage | A tree from the paths with totals per folder, sortable |
+| `Herkunftsansicht` | Blame view | Author, age and revision beside the source; newer lines are stronger |
+| `Schlüsselwerteditor` | Key-value editor | Switch, hide and remove pairs; typing in the empty last row adds one; `ParameterAusAdresse` and `AdresseMitParametern` keep pairs and URL in step |
+| `Anfrageleiste`, `Antwortzeile` | Request bar | Method, address, send or cancel; status, time and size of the answer |
+| `Schnittstellenliste` | API explorer | Endpoints in groups, parameters unfold, `ausprobieren` reports the endpoint |
+| `Funktionsschalter` | Feature flags | A switch and a rollout share per environment |
+| `Zeitplanwähler` | Schedule picker | Simple forms or a cron expression, with a description and the next runs |
+| `Tastenbelegung` | Keymap | A German keyboard with the shortcuts per modifier; conflicts in red |
+| `Verfügbarkeitsleiste` | Uptime bars | One bar per day; the oldest days drop out when space is short |
+| `Zeithistogramm` | Histogram over time | Stacked counts; dragging selects whole buckets |
+| `Kontextmesser` | Context meter | A ring with a card of its parts; yellow from 80 %, red from 95 % |
+| `Modellwähler`, `Vorschläge`, `Antwortaktionen` | Around an assistant | Model list with details, first questions, copy/retry/vote/share |
+| `Anwesenheit` | Who is here | Overlapping avatars that spread, or a call bar with the speaker (`/form = /Gespräch`) |
+| `Statusmarke` | Status pill | Seven states and your own; can be removable |
+| `Ergebniskarte` | Result card | Picture cropped to the card, title on a dark fade, status |
+| `Auswahlleiste` | Selection bar | Floats over its anchor while something is selected; `Escape` clears |
+| `Verhältnisregler`, `OptionsfeldMitAktion` | Ratio and option with action | Split a whole between two sides; a segmented choice with a button beside it |
+
+Wieland has no clock, so `jetzt` (Unix seconds) and `heute` come from your program. To show pictures of your own, create
+textures with `app/Einheit()`, the graphics unit of the app shell.
+
+The runnable example `d/beispiel_wieland_betrieb.sss` shows them on six pages, and `d/beispiel_wieland_galerie.sss`
+includes them on its »Betrieb« and »Assistent« tabs.
+
 ## The app shell
 
 `WielandAnwendung` connects the core with a `Fenster` and a `Grafikeinheit` and runs the whole loop. On Windows it

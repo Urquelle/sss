@@ -1,0 +1,957 @@
+## Standardmodul: Wieland — Anfragen, Schnittstellen und Schalter (k/wieland.md 15)
+##
+## Einbinden mit:  #lade "std/wieland/anfragen.sss"   (kommt auch mit "std/wieland.sss")
+##
+## `Schlüsselwerteditor` (Paare aus Schlüssel und Wert: Umgebungsvariablen, Kopfzeilen, Anfrageteile), `Anfrageleiste` und
+## `Antwortzeile` (eine Anfrage ans Netz und was zurückkam), `Schnittstellenliste` (die Endpunkte einer API zum Nachschlagen)
+## und `Funktionsschalter` (Schalter je Umgebung, auf Wunsch nur für einen Teil der Benutzer). Senden muss das Programm.
+##
+##     erg |= ui/Anfrageleiste(»anfrage«; &methode; &adresse; { /lädt = läuft }).
+##     wenn erg/senden { … }
+##     wenn ui/Schlüsselwerteditor(»parameter«; &werte) { AdresseMitParametern(alt; &werte; &adresse). }
+
+#lade "faltliste.sss"
+#lade "einblendung.sss"
+
+## ---------------------------------------------------------------------------
+## 1. Schlüssel und Werte
+## ---------------------------------------------------------------------------
+
+##* Ein Paar aus Schlüssel und Wert
+Schlüsselwert || schablone
+{
+    schlüssel, inhalt | Textwirt.
+    ##* Ausgeschaltet bleibt das Paar stehen, zählt aber nicht mit
+    aus | Bool.
+    ##* Der Wert erscheint als Punkte
+    geheim | Bool.
+    ##* Unverwechselbar, damit die Felder beim Entfernen anderer Paare ihren Zustand behalten
+    nummer | N64.
+}
+
+##* Paare in ihrer Reihenfolge; gehört dem Programm (`Freigeben`)
+Schlüsselwerte || schablone
+{
+    paare | Liste[Schlüsselwert].
+    wirt | *dyn Speicherwirt.
+    ##* Die Nummer des nächsten Paars
+    nächste | N64.
+}
+
+impl Schlüsselwerte
+{
+    Neu || (wirt | *dyn Speicherwirt = umgebung/speicherwirt) -> Ego
+    {
+        ergo { /paare = Liste[Schlüsselwert]/Neu(wirt); /wirt = wirt }.
+    }
+
+    ##* Hängt ein Paar an und liefert es, etwa für `werte/FügeEin(»TOKEN«; geheimnis)/geheim = wahr`; der Zeiger gilt bis
+    ##* zur nächsten Änderung
+    FügeEin || (*ego; schlüssel | Text; inhalt | Text = »«) -> *Schlüsselwert
+    {
+        p | Schlüsselwert = { /schlüssel = Textwirt/Neu(ego/wirt); /inhalt = Textwirt/Neu(ego/wirt); /nummer = ego/nächste }.
+        p/schlüssel/AnhängenText(schlüssel).
+        p/inhalt/AnhängenText(inhalt).
+        ego/nächste += 1.
+        ego/paare/Anhängen(p).
+        ergo &ego/paare[ego/paare/länge - 1].
+    }
+
+    Entferne || (*ego; nr | N64)
+    {
+        p | Schlüsselwert = ego/paare/Entfernen(nr).
+        p/schlüssel/Freigeben().
+        p/inhalt/Freigeben().
+    }
+
+    Leeren || (*ego) { solange ego/paare/länge > 0 { ego/Entferne(ego/paare/länge - 1). } }
+
+    ##* Ob ein eingeschaltetes Paar weiter oben denselben Schlüssel hat
+    IstDoppelt || (*ego; nr | N64) -> Bool
+    {
+        p | *Schlüsselwert = &ego/paare[nr].
+        wenn p/aus ∨ p/schlüssel/länge == 0 { ergo unwahr. }
+        für i | 0..nr
+        {
+            wenn ¬ego/paare[i]/aus ∧ ego/paare[i]/schlüssel/AlsText() == p/schlüssel/AlsText() { ergo wahr. }
+        }
+        ergo unwahr.
+    }
+}
+
+impl StdKern/MitFreigabe für Schlüsselwerte
+{
+    Freigeben || (*ego)
+    {
+        ego/Leeren().
+        ego/paare/Freigeben().
+    }
+}
+
+SchlüsselwertStil || schablone
+{
+    ##* Standard: füllt die Breite
+    breite | Maß.
+    ##* Leer: »Schlüssel« und »Wert«
+    schlüssel_platzhalter, wert_platzhalter | Text.
+    ##* Ohne das Kästchen, das ein Paar ausschaltet
+    ohne_schalter | Bool.
+    ##* Ohne das Schloss, das einen Wert verbirgt
+    ohne_schloss | Bool.
+    nur_lesen | Bool.
+}
+
+##* Die Felder der leeren letzten Zeile
+EntwurfZustand || schablone
+{
+    schlüssel, inhalt | Textwirt.
+}
+
+EntwurfFreigeben || (z | *EntwurfZustand)
+{
+    z/schlüssel/Freigeben().
+    z/inhalt/Freigeben().
+}
+
+impl Wieland
+{
+    ##* Paare aus Schlüssel und Wert als bearbeitbare Zeilen. Unten steht immer eine leere: Wer hineintippt, legt ein Paar
+    ##* an. Das Kästchen schaltet ein Paar aus, das Schloss verbirgt den Wert, das Kreuz entfernt es. Doppelte Schlüssel
+    ##* und Leerzeichen darin werden angezeigt. In schmalen Fenstern steht der Wert unter dem Schlüssel. `wahr`, wenn sich
+    ##* etwas geändert hat.
+    Schlüsselwerteditor || (*ego; beschriftung | Text; werte | *Schlüsselwerte; stil | SchlüsselwertStil = {}) -> Bool
+    {
+        id | Kennung = ego/Kennung(beschriftung).
+        erg | Bool = unwahr.
+        z; neu |= ZustandNeu(ego; EntwurfZustand; ego/KennungAus(id; »entwurf«); /Etwas(EntwurfFreigeben)).
+        wenn neu
+        {
+            z/schlüssel = Textwirt/Neu(ego/Wirt()).
+            z/inhalt = Textwirt/Neu(ego/Wirt()).
+        }
+        eng | Bool = ego/IstEng(id; 480,0).
+        breite | Maß = stil/breite.
+        wenn MaßArt(breite) == 0 { breite = /Füllen. }
+        mit ego/Kennungsbereich(beschriftung)
+        {
+            mit ego/Spalte({ /kennung = id; /breite = breite; /abstand = 6,0 })
+            {
+                weg | G32 = -1.
+                für i | 0..werte/paare/länge
+                {
+                    p | *Schlüsselwert = &werte/paare[i].
+                    mit ego/Kennungsbereich(TextFormat(ego; »p{}«; p/nummer))
+                    {
+                        mit ego/Zeile({ /breite = /Füllen; /quer = /Mitte; /abstand = 6,0 })
+                        {
+                            wenn ¬stil/ohne_schalter
+                            {
+                                an | Bool = ¬p/aus.
+                                wenn ego/Kontrollkästchen(»##an«; &an; stil/nur_lesen) { p/aus = ¬an. erg = wahr. }
+                            }
+                            wenn ego/PaarFelder(&p/schlüssel; &p/inhalt; p/geheim; eng; &stil) { erg = wahr. }
+                            wenn ¬stil/ohne_schloss
+                            {
+                                symbol | SymbolArt = /SchlossOffen.
+                                name | Text = »Wert verbergen##schloss«.
+                                farbe | FarbToken = /TextGedämpft.
+                                wenn p/geheim { symbol = /Schloss. name = »Wert zeigen##schloss«. farbe = /TextSekundär. }
+                                wenn ego/Kleinknopf(name; symbol; farbe) { p/geheim = ¬p/geheim. ego/Animiert(). }
+                            }
+                            wenn ¬stil/nur_lesen ∧ ego/Kleinknopf(»Entfernen«; /Kreuz) { weg = G32(i). }
+                        }
+                    }
+                    mangel | Text = »«.
+                    wenn werte/IstDoppelt(i) { mangel = »Schlüssel doppelt verwendet«. }
+                    sonst wenn ¬p/aus ∧ p/schlüssel/AlsText()/Enthält(» «) { mangel = »Schlüssel enthält Leerzeichen«. }
+                    wenn mangel/länge > 0
+                    {
+                        mit ego/Zeile({ /quer = /Mitte; /abstand = 6,0; /innen = { /anfang = 32,0 } })
+                        {
+                            ego/Symbolblatt(/DreieckWarnung; 12,0; ego/Farbe(/Warnung)).
+                            ego/Textblatt(mangel; { /größe = ego/Maße()/text_xs }; ego/Farbe(/Warnung)).
+                        }
+                    }
+                }
+                wenn ¬stil/nur_lesen
+                {
+                    ## dieselben Kennungen wie das Paar, das daraus wird: der Cursor bleibt stehen, wo getippt wurde
+                    getippt | Bool = unwahr.
+                    mit ego/Kennungsbereich(TextFormat(ego; »p{}«; werte/nächste))
+                    {
+                        mit ego/Zeile({ /breite = /Füllen; /quer = /Mitte; /abstand = 6,0 })
+                        {
+                            wenn ¬stil/ohne_schalter { ego/Abstand(26,0). }
+                            getippt = ego/PaarFelder(&z/schlüssel; &z/inhalt; unwahr; eng; &stil).
+                            wenn ¬stil/ohne_schloss { ego/Abstand(28,0). }
+                            ego/Abstand(28,0).
+                        }
+                    }
+                    wenn getippt ∧ (z/schlüssel/länge > 0 ∨ z/inhalt/länge > 0)
+                    {
+                        werte/FügeEin(z/schlüssel/AlsText(); z/inhalt/AlsText()).
+                        z/schlüssel/Leeren().
+                        z/inhalt/Leeren().
+                        erg = wahr.
+                        ego/Animiert().
+                    }
+                }
+                wenn weg >= 0
+                {
+                    werte/Entferne(N64(weg)).
+                    erg = wahr.
+                    ego/Animiert().
+                }
+            }
+        }
+        ergo erg.
+    }
+
+    PaarFelder || (*ego; schlüssel | *Textwirt; inhalt | *Textwirt; geheim | Bool; eng | Bool; stil | *SchlüsselwertStil) -> Bool
+    {
+        erg | Bool = unwahr.
+        links | Text = stil/schlüssel_platzhalter.
+        rechts | Text = stil/wert_platzhalter.
+        wenn links/länge == 0 { links = »Schlüssel«. }
+        wenn rechts/länge == 0 { rechts = »Wert«. }
+        k | Kastenstil = { /art = /Zeile; /breite = /Füllen; /abstand = 6,0 }.
+        wenn eng { k/art = /Spalte. }
+        mit ego/Kasten(k)
+        {
+            oben | Maß = /Anteil(2,0).
+            unten | Maß = /Anteil(3,0).
+            wenn eng { oben = /Füllen. unten = /Füllen. }
+            wenn ego/Textfeld(»schlüssel«; schlüssel; { /breite = oben; /größe = /Klein; /platzhalter = links; /deaktiviert = stil/nur_lesen })/geändert { erg = wahr. }
+            wenn ego/Textfeld(»wert«; inhalt; { /breite = unten; /größe = /Klein; /platzhalter = rechts; /passwort = geheim; /deaktiviert = stil/nur_lesen })/geändert { erg = wahr. }
+        }
+        ergo erg.
+    }
+}
+
+## ---------------------------------------------------------------------------
+## 2. Adressen und ihre Parameter
+## ---------------------------------------------------------------------------
+
+##* Hängt `text` so an, wie er in einem Teil einer Adresse stehen darf: alles außer Buchstaben, Ziffern und `-_.~` als `%XX`
+AdressCodiere || (ziel | *Textwirt; text | Text)
+{
+    für i | 0..text/länge
+    {
+        b | N8 = text/daten[i].
+        frei | Bool = (b >= 48 ∧ b <= 57) ∨ (b >= 65 ∧ b <= 90) ∨ (b >= 97 ∧ b <= 122) ∨ b == 45 ∨ b == 46 ∨ b == 95 ∨ b == 126.
+        wenn frei { ziel/AnhängenText(text[i..i + 1]). } sonst { ziel/FormatiereIn(»%{:02X}«; b). }
+    }
+}
+
+##* Das Gegenstück zu `AdressCodiere`; `+` wird zum Leerzeichen, ein falsches `%` bleibt stehen
+AdressDecodiere || (ziel | *Textwirt; text | Text)
+{
+    i | N64 = 0.
+    solange i < text/länge
+    {
+        b | N8 = text/daten[i].
+        wenn b == 37 ∧ i + 2 < text/länge ∧ IstHexZiffer(text/daten[i + 1]) ∧ IstHexZiffer(text/daten[i + 2])
+        {
+            hoch | N8 = weiche HexWert(text/daten[i + 1]) { /Etwas(w) => N8(w). /Nichts => 0. }.
+            tief | N8 = weiche HexWert(text/daten[i + 2]) { /Etwas(w) => N8(w). /Nichts => 0. }.
+            eins | [1]N8 = { hoch * 16 + tief }.
+            f |= ziel/VersucheAnhängenBytes(eins).
+            wenn f/IstNio() { StdKern/Panik(»Wieland: kein Speicher für die Adresse«). }
+            i += 3.
+            weiter.
+        }
+        wenn b == 43 { ziel/AnhängenText(» «). } sonst { ziel/AnhängenText(text[i..i + 1]). }
+        i += 1.
+    }
+}
+
+## Wo die Parameter einer Adresse beginnen (das `?` oder das Ende davor) und wo sie enden (das `#` oder das Ende)
+AdressTeile || (adresse | Text) -> (frage | N64; raute | N64)
+{
+    raute | N64 = weiche adresse/Finde(»#«) { /Etwas(s) => s. /Nichts => adresse/länge. }.
+    frage | N64 = weiche adresse[0..raute]/Finde(»?«) { /Etwas(s) => s. /Nichts => raute. }.
+    ergo frage; raute.
+}
+
+##* Liest die Parameter hinter dem `?` in `werte`. Ausgeschaltete Paare stehen nicht in der Adresse und bleiben, alle
+##* anderen werden ersetzt.
+ParameterAusAdresse || (adresse | Text; werte | *Schlüsselwerte)
+{
+    frage; raute |= AdressTeile(adresse).
+    i | N64 = werte/paare/länge.
+    solange i > 0
+    {
+        i -= 1.
+        wenn ¬werte/paare[i]/aus { werte/Entferne(i). }
+    }
+    wenn frage >= raute { ergo. }
+    für teil | adresse[frage + 1..raute]/Teile(»&«)
+    {
+        wenn teil/länge == 0 { weiter. }
+        gleich | N64 = weiche teil/Finde(»=«) { /Etwas(s) => s. /Nichts => teil/länge. }.
+        p | *Schlüsselwert = werte/FügeEin(»«).
+        AdressDecodiere(&p/schlüssel; teil[0..gleich]).
+        wenn gleich < teil/länge { AdressDecodiere(&p/inhalt; teil[gleich + 1..]). }
+    }
+}
+
+##* Schreibt `adresse` mit den eingeschalteten Paaren als Parametern nach `ziel` (das zuvor geleert wird); was hinter `#`
+##* steht, bleibt. `adresse` darf nicht aus `ziel` stammen.
+AdresseMitParametern || (adresse | Text; werte | *Schlüsselwerte; ziel | *Textwirt)
+{
+    frage; raute |= AdressTeile(adresse).
+    ziel/Leeren().
+    ziel/AnhängenText(adresse[0..frage]).
+    trenner | Text = »?«.
+    für i | 0..werte/paare/länge
+    {
+        p | *Schlüsselwert = &werte/paare[i].
+        wenn p/aus ∨ p/schlüssel/länge == 0 { weiter. }
+        ziel/AnhängenText(trenner).
+        AdressCodiere(ziel; p/schlüssel/AlsText()).
+        wenn p/inhalt/länge > 0
+        {
+            ziel/AnhängenText(»=«).
+            AdressCodiere(ziel; p/inhalt/AlsText()).
+        }
+        trenner = »&«.
+    }
+    ziel/AnhängenText(adresse[raute..]).
+}
+
+## ---------------------------------------------------------------------------
+## 3. Anfrageleiste und Antwortzeile
+## ---------------------------------------------------------------------------
+
+AnfrageStil || schablone
+{
+    ##* Standard: füllt die Breite
+    breite | Maß.
+    ##* Leer: GET, POST, PUT, PATCH, DELETE, HEAD, OPTIONS
+    methoden | []Text.
+    platzhalter | Text.
+    ##* Eine Anfrage läuft: statt »Senden« steht dort »Abbrechen«
+    lädt | Bool.
+}
+
+AnfrageErgebnis || schablone
+{
+    ##* Knopf oder Eingabetaste im Adressfeld
+    senden | Bool.
+    abbrechen | Bool.
+    ##* Methode oder Adresse haben sich geändert
+    geändert | Bool.
+}
+
+##* Die üblichen Methoden, wie die `Anfrageleiste` sie zählt, in der Einzelbild-Arena
+Netzmethoden || (ui | *Wieland) -> []Text
+{
+    namen | [7]Text = { »GET«; »POST«; »PUT«; »PATCH«; »DELETE«; »HEAD«; »OPTIONS« }.
+    ergo KopiereFeld(ui; namen).
+}
+
+##* Die Farbe, an der man eine Methode erkennt: Lesen grün, Anlegen blau, Ändern gelb, Löschen rot
+MethodenFarbe || (methode | Text) -> FarbToken
+{
+    wenn methode == »GET« { ergo /Erfolg. }
+    wenn methode == »POST« { ergo /Hinweis. }
+    wenn methode == »PUT« ∨ methode == »PATCH« { ergo /Warnung. }
+    wenn methode == »DELETE« { ergo /Gefahr. }
+    ergo /TextSekundär.
+}
+
+##* Was ein HTTP-Status heißt; leer, wenn er nicht zu den üblichen gehört
+NetzstatusText || (status | N32) -> Text
+{
+    weiche status
+    {
+        200 => { ergo »OK«. }
+        201 => { ergo »Created«. }
+        202 => { ergo »Accepted«. }
+        204 => { ergo »No Content«. }
+        206 => { ergo »Partial Content«. }
+        301 => { ergo »Moved Permanently«. }
+        302 => { ergo »Found«. }
+        303 => { ergo »See Other«. }
+        304 => { ergo »Not Modified«. }
+        307 => { ergo »Temporary Redirect«. }
+        308 => { ergo »Permanent Redirect«. }
+        400 => { ergo »Bad Request«. }
+        401 => { ergo »Unauthorized«. }
+        403 => { ergo »Forbidden«. }
+        404 => { ergo »Not Found«. }
+        405 => { ergo »Method Not Allowed«. }
+        408 => { ergo »Request Timeout«. }
+        409 => { ergo »Conflict«. }
+        410 => { ergo »Gone«. }
+        413 => { ergo »Content Too Large«. }
+        415 => { ergo »Unsupported Media Type«. }
+        422 => { ergo »Unprocessable Content«. }
+        429 => { ergo »Too Many Requests«. }
+        500 => { ergo »Internal Server Error«. }
+        501 => { ergo »Not Implemented«. }
+        502 => { ergo »Bad Gateway«. }
+        503 => { ergo »Service Unavailable«. }
+        504 => { ergo »Gateway Timeout«. }
+        sonst => { ergo »«. }
+    }
+    unerreichbar.
+}
+
+impl Wieland
+{
+    ##* Methode, Adresse und »Senden« in einer Zeile. Die Eingabetaste im Adressfeld sendet auch; solange `lädt` gilt,
+    ##* bricht der Knopf ab. Ohne Adresse lässt sich nichts senden.
+    Anfrageleiste || (*ego; beschriftung | Text; methode | *G32; adresse | *Textwirt; stil | AnfrageStil = {}) -> AnfrageErgebnis
+    {
+        id | Kennung = ego/Kennung(beschriftung).
+        erg | AnfrageErgebnis = {}.
+        methoden | []Text = stil/methoden.
+        wenn methoden/länge == 0 { methoden = Netzmethoden(ego). }
+        platzhalter | Text = stil/platzhalter.
+        wenn platzhalter/länge == 0 { platzhalter = »https://…«. }
+        breite | Maß = stil/breite.
+        wenn MaßArt(breite) == 0 { breite = /Füllen. }
+        eng | Bool = ego/IstEng(id; 480,0).
+        mit ego/Kennungsbereich(beschriftung)
+        {
+            mit ego/Zeile({ /kennung = id; /breite = breite; /quer = /Mitte; /abstand = 8,0 })
+            {
+                wenn ego/Auswahlfeld(»methode«; methoden; methode; { /breite = /Punkt(116,0) }) { erg/geändert = wahr. }
+                f | TextfeldErgebnis = ego/Textfeld(»adresse«; adresse; { /platzhalter = platzhalter }).
+                wenn f/geändert { erg/geändert = wahr. }
+                wenn stil/lädt
+                {
+                    k | KnopfStil = { /symbol = /Etwas(/Kreuz) }.
+                    wenn eng { erg/abbrechen = ego/Symbolknopf(»Abbrechen«; /Kreuz; k). } sonst { erg/abbrechen = ego/Knopf(»Abbrechen«; k). }
+                }
+                sonst
+                {
+                    leer | Bool = adresse/AlsText()/Zuschneiden()/länge == 0.
+                    k | KnopfStil = { /art = /Primär; /symbol = /Etwas(/Senden); /deaktiviert = leer }.
+                    gedrückt | Bool = unwahr.
+                    wenn eng { gedrückt = ego/Symbolknopf(»Senden«; /Senden; k). } sonst { gedrückt = ego/Knopf(»Senden«; k). }
+                    erg/senden = ¬leer ∧ (gedrückt ∨ f/bestätigt).
+                }
+            }
+        }
+        ergo erg.
+    }
+
+    ##* Was auf eine Anfrage zurückkam: Status mit seiner Bedeutung, Dauer und Größe. Status 0 heißt, es kam nichts an;
+    ##* `fehler` sagt dann, warum.
+    Antwortzeile || (*ego; status | N32; sekunden | D64; bytes | N64; fehler | Text = »«)
+    {
+        t | *Farbtafel = ego/Maße().
+        art | Abzeichenart = /Gefahr.
+        text | Text = »Keine Antwort«.
+        wenn status > 0
+        {
+            wenn status < 200 { art = /Neutral. }
+            sonst wenn status < 300 { art = /Erfolg. }
+            sonst wenn status < 400 { art = /Akzent. }
+            sonst wenn status < 500 { art = /Warnung. }
+            name | Text = NetzstatusText(status).
+            text = TextFormat(ego; »{}«; status).
+            wenn name/länge > 0 { text = TextFormat(ego; »{} {}«; status; name). }
+        }
+        mit ego/Zeile({ /quer = /Mitte; /abstand = 12,0 })
+        {
+            ego/Abzeichen(text; art).
+            ego/Textblatt(DauerText(ego; sekunden); { /größe = t/text_sm }; ego/Farbe(/TextSekundär)).
+            wenn status > 0 { ego/Textblatt(GrößeText(ego; bytes); { /größe = t/text_sm }; ego/Farbe(/TextSekundär)). }
+            sonst wenn fehler/länge > 0 { ego/Textblatt(fehler; { /größe = t/text_sm }; ego/Farbe(/Gefahr)). }
+        }
+    }
+}
+
+## ---------------------------------------------------------------------------
+## 4. Schnittstellenliste
+## ---------------------------------------------------------------------------
+
+##* Wo ein Parameter in der Anfrage steht
+Parameterort || variante(N8)
+{
+    ##* Ein Stück des Pfads: `/benutzer/{id}`
+    Pfad.
+    ##* Hinter dem `?`
+    Abfrage.
+    ##* Eine Kopfzeile
+    Kopf.
+    ##* Im Inhalt der Anfrage
+    Inhalt.
+}
+
+Endpunktparameter || schablone
+{
+    name | Text.
+    ort | Parameterort.
+    ##* Etwa »string« oder »integer«
+    typ | Text.
+    beschreibung | Text.
+    pflicht | Bool.
+}
+
+##* Ein Endpunkt einer Schnittstelle
+Endpunkt || schablone
+{
+    methode | Text.
+    ##* Mit Platzhaltern in geschweiften Klammern: `/benutzer/{id}`
+    pfad | Text.
+    ##* Was er tut, in einer Zeile
+    kurz | Text.
+    ##* Unter welcher Überschrift er steht (leer: »Sonstige«)
+    gruppe | Text.
+    veraltet | Bool.
+    parameter | []Endpunktparameter.
+}
+
+SchnittstellenStil || schablone
+{
+    ##* Standard: füllt die Breite
+    breite | Maß.
+    ##* Höhe der Zeilen in Punkten (0: 360)
+    höhe | D32.
+}
+
+SchnittstellenErgebnis || schablone
+{
+    ##* Der Endpunkt, dessen Knopf »Ausprobieren« gedrückt wurde, oder -1
+    ausprobieren | G32 = -1.
+    gewählt_neu | Bool.
+}
+
+ENDPUNKT_ZEILE || 34,0.
+
+ParameterortText || (ort | Parameterort) -> Text
+{
+    ergo weiche ort
+    {
+        /Pfad => »Pfad«.
+        /Abfrage => »Abfrage«.
+        /Kopf => »Kopf«.
+        /Inhalt => »Inhalt«.
+    }.
+}
+
+impl Wieland
+{
+    ##* Die Endpunkte einer Schnittstelle, nach Gruppen: Methode in ihrer Farbe, Pfad mit hervorgehobenen Platzhaltern und
+    ##* was er tut. Ein Klick öffnet einen Endpunkt mit seinen Parametern und dem Knopf »Ausprobieren«. Das Feld sucht in
+    ##* Pfad, Methode und Beschreibung; Hoch und Runter wandern, Links und Rechts klappen, Eingabe probiert aus.
+    Schnittstellenliste || (*ego; beschriftung | Text; endpunkte | []Endpunkt; gewählt | *G32; stil | SchnittstellenStil = {}) -> SchnittstellenErgebnis
+    {
+        id | Kennung = ego/Kennung(beschriftung).
+        fid | Kennung = ego/KennungAus(id; »feld«).
+        liste | Kennung = ego/KennungAus(id; »zeilen«).
+        erg | SchnittstellenErgebnis = {}.
+        vorher | G32 = *gewählt.
+        n | N64 = endpunkte/länge.
+        wenn *gewählt >= G32(n) { *gewählt = -1. }
+        z | *Faltzustand = FaltzustandVon(ego; id).
+        suche | Text = z/suche/AlsText()/Zuschneiden().
+        höhe | D32 = stil/höhe.
+        wenn höhe <= 0,0 { höhe = 360,0. }
+
+        ## die Gruppen in der Reihenfolge ihres ersten Endpunkts
+        passt | []Bool = BildFeld(ego; Bool; n).
+        gruppen | Liste[Faltzeile] = Liste[Faltzeile]/Neu(&ego/arena).
+        stellen | Tabelle[N64; N64] = Tabelle[N64; N64]/Neu(&ego/arena).
+        schlüssel | []N64 = BildFeld(ego; N64; n).
+        für i | 0..n
+        {
+            e | *Endpunkt = &endpunkte[i].
+            v | Textvergleich = /GroßKleinschreibungIgnorieren.
+            passt[i] = suche/länge == 0 ∨ e/pfad/Enthält(suche; v) ∨ e/methode/Enthält(suche; v) ∨ e/kurz/Enthält(suche; v).
+            wenn ¬passt[i] { weiter. }
+            name | Text = e/gruppe.
+            wenn name/länge == 0 { name = »Sonstige«. }
+            schlüssel[i] = KennungVonText(name; KENNUNG_SAAT).
+            weiche stellen/Hole(schlüssel[i])
+            {
+                /Etwas(s) => { gruppen[s]/anzahl += 1. }
+                /Nichts =>
+                {
+                    stellen/Setze(schlüssel[i]; gruppen/länge).
+                    gruppen/Anhängen({ /schlüssel = schlüssel[i]; /faltbar = wahr; /offen = z/IstOffen(schlüssel[i]; /Offen); /text = name; /anzahl = 1 }).
+                }
+            }
+        }
+        zeilen | Liste[Faltzeile] = Liste[Faltzeile]/Neu(&ego/arena).
+        für g | gruppen/Sicht()
+        {
+            zeilen/Anhängen(g).
+            wenn ¬g/offen { weiter. }
+            für i | 0..n
+            {
+                wenn ¬passt[i] ∨ schlüssel[i] != g/schlüssel { weiter. }
+                e | *Endpunkt = &endpunkte[i].
+                eigen | N64 = KennungVonText(e/pfad; KennungVonText(e/methode; g/schlüssel)).
+                offen | Bool = z/IstOffen(eigen; /Zu).
+                zeilen/Anhängen({ /schlüssel = eigen; /nr = G32(i); /tiefe = 1; /faltbar = wahr; /offen = offen }).
+                wenn ¬offen { weiter. }
+                für p | 0..=e/parameter/länge { zeilen/Anhängen({ /schlüssel = eigen; /nr = G32(i); /tiefe = 2; /teil = G32(p) }). }
+            }
+        }
+
+        fi | Interaktion = ego/Interagiere(fid).
+        wenn fi/fokussiert
+        {
+            FaltTasten(ego; z; zeilen/Sicht(); liste; ENDPUNKT_ZEILE; G32(höhe : ENDPUNKT_ZEILE); gewählt).
+            wenn *gewählt >= 0 ∧ ego/NimmTaste(/Eingabe) { erg/ausprobieren = *gewählt. }
+        }
+        eng | Bool = ego/IstEng(fid; 560,0).
+        mit ego/Kennungsbereich(beschriftung)
+        {
+            mit ego/Listenkasten(fid; &fi; stil/breite)
+            {
+                mit ego/Zeile({ /breite = /Füllen; /innenabstand = 6,0 })
+                {
+                    ego/Textfeld(»Endpunkte suchen«; &z/suche; { /größe = /Klein; /platzhalter = »Endpunkte suchen«; /symbol = /Etwas(/Suche) }).
+                }
+                ego/Trennlinie().
+                wenn zeilen/länge == 0
+                {
+                    wenn n == 0 { ego/LeereListe(höhe; »Keine Endpunkte«). } sonst { ego/LeereListe(höhe; »Nichts passt zur Suche«). }
+                }
+                sonst
+                {
+                    erste; letzte |= ego/VirtuellerAusschnitt(liste; zeilen/länge; ENDPUNKT_ZEILE).
+                    mit ego/Blätterbereich(liste; { /breite = /Füllen; /höhe = /Punkt(höhe) })
+                    {
+                        wenn erste > 0 { ego/Abstandhalter(D32(erste) * ENDPUNKT_ZEILE). }
+                        für k | erste..letzte
+                        {
+                            ze | *Faltzeile = &zeilen[k].
+                            wenn ze/nr < 0 { ego/Endpunktgruppe(fid; liste; z; ze; gewählt). weiter. }
+                            e | *Endpunkt = &endpunkte[N64(ze/nr)].
+                            wenn ze/teil < 0 { ego/Endpunktzeile(fid; liste; z; ze; e; eng; gewählt). weiter. }
+                            wenn ego/Endpunktteil(ze; e; eng) { erg/ausprobieren = ze/nr. }
+                        }
+                        wenn letzte < zeilen/länge { ego/Abstandhalter(D32(zeilen/länge - letzte) * ENDPUNKT_ZEILE). }
+                    }
+                }
+            }
+        }
+        erg/gewählt_neu = *gewählt != vorher.
+        ergo erg.
+    }
+
+    Endpunktgruppe || (*ego; feld | Kennung; basis | Kennung; z | *Faltzustand; ze | *Faltzeile; gewählt | *G32)
+    {
+        t | *Farbtafel = ego/Maße().
+        id | Kennung = KennungNr(basis; ze/schlüssel).
+        i | Interaktion = ego/BedieneFaltzeile(feld; id; z; ze; gewählt).
+        mit ego/Zeile({
+            /kennung = id; /interaktiv = wahr; /breite = /Füllen; /höhe = /Punkt(ENDPUNKT_ZEILE); /quer = /Mitte; /abstand = 6,0; /innen = { /anfang = 10,0; /ende = 14,0 };
+            /dekor = { /füllung = Zeilenfüllung(ego; id; i/schwebt; z/IstGewählt(ze; *gewählt)) }
+        })
+        {
+            ego/Faltwinkel(ze).
+            ego/Textblatt(ze/text; { /rolle = /Mittel; /größe = t/text_körper; /ellipsis = wahr }; ego/Farbe(/Vordergrund); { /breite = /Füllen }).
+            ego/Textblatt(TextFormat(ego; »{}«; ze/anzahl); { /größe = t/text_xs }; ego/Farbe(/TextGedämpft)).
+        }
+    }
+
+    Endpunktzeile || (*ego; feld | Kennung; basis | Kennung; z | *Faltzustand; ze | *Faltzeile; e | *Endpunkt; eng | Bool; gewählt | *G32)
+    {
+        t | *Farbtafel = ego/Maße().
+        id | Kennung = KennungNr(basis; ze/schlüssel).
+        i | Interaktion = ego/BedieneFaltzeile(feld; id; z; ze; gewählt).
+        mit ego/Zeile({
+            /kennung = id; /interaktiv = wahr; /breite = /Füllen; /höhe = /Punkt(ENDPUNKT_ZEILE); /quer = /Mitte; /abstand = 10,0; /innen = { /anfang = 14,0; /ende = 14,0 };
+            /beschneiden = wahr; /dekor = { /füllung = Zeilenfüllung(ego; id; i/schwebt; *gewählt == ze/nr) }
+        })
+        {
+            ton | Farbe = ego/Farbe(MethodenFarbe(e/methode)).
+            wenn e/veraltet { ton = ego/Farbe(/TextGedämpft). }
+            mit ego/Zeile({ /breite = /Punkt(62,0); /höhe = /Punkt(20,0); /haupt = /Mitte; /quer = /Mitte; /dekor = { /füllung = MitAlpha(ton; 0,14); /radius = 6,0 } })
+            {
+                ego/Textblatt(e/methode; { /rolle = /Festbreite; /größe = t/text_xs }; ton).
+            }
+            ego/EndpunktPfad(e).
+            wenn e/veraltet { ego/Abzeichen(»veraltet«; /Warnung). }
+            wenn eng { ego/Dehner(). }
+            sonst { ego/Textblatt(e/kurz; { /größe = t/text_sm; /ellipsis = wahr; /max_zeilen = 1; /ausrichtung = /Ende }; ego/Farbe(/TextGedämpft); { /breite = /Füllen }). }
+        }
+    }
+
+    ##* Der Pfad mit hervorgehobenen Platzhaltern; ein veralteter ist durchgestrichen
+    EndpunktPfad || (*ego; e | *Endpunkt)
+    {
+        t | *Farbtafel = ego/Maße().
+        k | Kastenstil = { /art = /Stapel }.
+        mit ego/Kasten(k)
+        {
+            mit ego/Zeile({})
+            {
+                i | N64 = 0.
+                solange i < e/pfad/länge
+                {
+                    ## bis hinter die Klammer oder bis vor die nächste
+                    platz | Bool = e/pfad/daten[i] == 123.
+                    j | N64 = i + 1.
+                    solange j < e/pfad/länge ∧ e/pfad/daten[j] != 123 ∧ ¬(platz ∧ e/pfad/daten[j - 1] == 125) { j += 1. }
+                    farbe | FarbToken = /Vordergrund.
+                    wenn e/veraltet { farbe = /TextGedämpft. } sonst wenn platz { farbe = /Akzent. }
+                    ego/Textblatt(e/pfad[i..j]; { /rolle = /Festbreite; /größe = t/text_sm }; ego/Farbe(farbe)).
+                    i = j.
+                }
+            }
+            wenn e/veraltet
+            {
+                breite | D32 = TextBreite(ego; e/pfad; /Festbreite; t/text_sm).
+                ego/Blatt({ /breite = /Punkt(breite); /höhe = /Punkt(1,0); /außen = { /oben = t/text_sm * 0,7 }; /dekor = { /füllung = ego/Farbe(/TextGedämpft) } }).
+            }
+        }
+    }
+
+    ## Eine Einzelheit eines offenen Endpunkts: ein Parameter oder zuletzt der Knopf
+    Endpunktteil || (*ego; ze | *Faltzeile; e | *Endpunkt; eng | Bool) -> Bool
+    {
+        t | *Farbtafel = ego/Maße().
+        erg | Bool = unwahr.
+        mit ego/Kennungsbereich(TextFormat(ego; »e{}«; ze/nr))
+        {
+            mit ego/Zeile({
+                /breite = /Füllen; /höhe = /Punkt(ENDPUNKT_ZEILE); /quer = /Mitte; /abstand = 10,0; /innen = { /anfang = 86,0; /ende = 14,0 }; /beschneiden = wahr;
+                /dekor = { /füllung = ego/Farbe(/FlächeGedämpft) }
+            })
+            {
+                wenn N64(ze/teil) == e/parameter/länge
+                {
+                    wenn e/parameter/länge == 0 { ego/Textblatt(»Keine Parameter«; { /größe = t/text_sm }; ego/Farbe(/TextGedämpft)). }
+                    ego/Dehner().
+                    erg = ego/Knopf(»Ausprobieren«; { /größe = /Klein; /symbol = /Etwas(/Abspielen) }).
+                }
+                sonst
+                {
+                    p | *Endpunktparameter = &e/parameter[N64(ze/teil)].
+                    ego/Textblatt(p/name; { /rolle = /Festbreite; /größe = t/text_sm }; ego/Farbe(/Vordergrund)).
+                    wenn p/pflicht { ego/Abzeichen(»Pflicht«; /Gefahr). }
+                    ego/Textblatt(TextFormat(ego; »{} · {}«; p/typ; ParameterortText(p/ort)); { /größe = t/text_xs }; ego/Farbe(/TextGedämpft)).
+                    wenn eng { ego/Dehner(). }
+                    sonst { ego/Textblatt(p/beschreibung; { /größe = t/text_sm; /ellipsis = wahr; /max_zeilen = 1; /ausrichtung = /Ende }; ego/Farbe(/TextSekundär); { /breite = /Füllen }). }
+                }
+            }
+        }
+        ergo erg.
+    }
+}
+
+## ---------------------------------------------------------------------------
+## 5. Funktionsschalter
+## ---------------------------------------------------------------------------
+
+##* Wie eine Funktion in einer Umgebung steht
+Funktionsstellung || schablone
+{
+    an | Bool.
+    ##* Für so viel Prozent der Benutzer (1 bis 100)
+    anteil | G32 = 100.
+}
+
+##* Eine Funktion, die sich je Umgebung einschalten lässt
+Funktion || schablone
+{
+    schlüssel | Text.
+    beschreibung | Text.
+    ##* Eine Stellung je Umgebung; die Komponente ändert sie direkt
+    stellungen | []Funktionsstellung.
+}
+
+FunktionsschalterStil || schablone
+{
+    ##* Standard: füllt die Breite
+    breite | Maß.
+    ##* Höhe der Zeilen in Punkten; 0: alle stehen untereinander
+    höhe | D32.
+    ##* Ohne den Knopf für den Anteil
+    ohne_anteil | Bool.
+    nur_lesen | Bool.
+}
+
+FunktionsschalterErgebnis || schablone
+{
+    ##* Was sich in diesem Einzelbild geändert hat, oder -1
+    funktion | G32 = -1.
+    umgebung | G32 = -1.
+}
+
+FUNKTION_ZEILE || 52,0.
+FUNKTION_SPALTE || 128,0.
+
+##* Welches Fenster für den Anteil offen ist
+AnteilZustand || schablone
+{
+    offen | Bool.
+    funktion, umgebung | N64.
+}
+
+impl Wieland
+{
+    ##* Funktionen mal Umgebungen: je ein Schalter und, wenn er an ist, der Anteil der Benutzer, die sie bekommen. Ein Klick
+    ##* auf den Anteil öffnet Regler und feste Stufen. In schmalen Fenstern steht nur eine Umgebung da, gewählt über der
+    ##* Liste. Das Feld sucht in Schlüssel und Beschreibung.
+    Funktionsschalter || (*ego; beschriftung | Text; umgebungen | []Text; funktionen | []Funktion; stil | FunktionsschalterStil = {}) -> FunktionsschalterErgebnis
+    {
+        id | Kennung = ego/Kennung(beschriftung).
+        liste | Kennung = ego/KennungAus(id; »zeilen«).
+        t | *Farbtafel = ego/Maße().
+        erg | FunktionsschalterErgebnis = {}.
+        z | *Faltzustand = FaltzustandVon(ego; id).
+        a | *AnteilZustand = Zustand(ego; AnteilZustand; ego/KennungAus(id; »anteil«)).
+        suche | Text = z/suche/AlsText()/Zuschneiden().
+        gezeigt | Liste[N64] = Liste[N64]/Neu(&ego/arena).
+        für i | 0..funktionen/länge
+        {
+            v | Textvergleich = /GroßKleinschreibungIgnorieren.
+            wenn suche/länge == 0 ∨ funktionen[i]/schlüssel/Enthält(suche; v) ∨ funktionen[i]/beschreibung/Enthält(suche; v) { gezeigt/Anhängen(i). }
+        }
+        von | N64 = 0.
+        bis | N64 = umgebungen/länge.
+        eng | Bool = ego/IstEng(id; Max(560,0; 260,0 + D32(umgebungen/länge) * FUNKTION_SPALTE)).
+        ## `spalte` merkt sich die gewählte Umgebung
+        z/spalte = Begrenze(z/spalte; 0; Max(G32(umgebungen/länge) - 1; 0)).
+        wenn eng ∧ bis > 0 { von = N64(z/spalte). bis = von + 1. }
+        k | Kastenstil = {
+            /art = /Spalte; /breite = stil/breite; /kennung = id; /beschneiden = wahr;
+            /dekor = { /füllung = ego/Farbe(/Fläche); /rand_farbe = ego/Farbe(/Rahmen); /rand_breite = 1,0; /radius = t/radius_feld }
+        }.
+        wenn MaßArt(k/breite) == 0 { k/breite = /Füllen. }
+        mit ego/Kennungsbereich(beschriftung)
+        {
+            mit ego/Kasten(k)
+            {
+                mit ego/Zeile({ /breite = /Füllen; /quer = /Mitte; /abstand = 0,0; /innen = { /anfang = 8,0; /ende = 14,0; /oben = 8,0; /unten = 8,0 } })
+                {
+                    ego/Textfeld(»Funktionen suchen«; &z/suche; { /größe = /Klein; /platzhalter = »Funktionen suchen«; /symbol = /Etwas(/Suche) }).
+                    wenn eng { ego/Abstand(8,0). ego/Segmentauswahl(»umgebung«; umgebungen; &z/spalte). }
+                    sonst
+                    {
+                        ego/Abstand(14,0).
+                        für u | von..bis
+                        {
+                            ego/Textblatt(umgebungen[u]; { /rolle = /Mittel; /größe = t/text_xs; /ellipsis = wahr }; ego/Farbe(/TextGedämpft); { /breite = /Punkt(FUNKTION_SPALTE) }).
+                        }
+                    }
+                }
+                ego/Trennlinie().
+                wenn gezeigt/länge == 0
+                {
+                    wenn funktionen/länge == 0 { ego/LeereListe(FUNKTION_ZEILE * 2,0; »Keine Funktionen«). } sonst { ego/LeereListe(FUNKTION_ZEILE * 2,0; »Nichts passt zur Suche«). }
+                }
+                sonst
+                {
+                    erste | N64 = 0.
+                    letzte | N64 = gezeigt/länge.
+                    b | Kastenstil = { /art = /Spalte; /breite = /Füllen }.
+                    wenn stil/höhe > 0,0
+                    {
+                        erste; letzte = ego/VirtuellerAusschnitt(liste; gezeigt/länge; FUNKTION_ZEILE).
+                        b/höhe = /Punkt(stil/höhe).
+                        b/blättern = wahr.
+                        b/kennung = liste.
+                        b/blättern_y = Zustand(ego; Blätterzustand; liste)/y.
+                    }
+                    mit ego/Kasten(b)
+                    {
+                        wenn erste > 0 { ego/Abstandhalter(D32(erste) * FUNKTION_ZEILE). }
+                        für j | erste..letzte { ego/Funktionszeile(gezeigt[j]; &funktionen[gezeigt[j]]; j; von; bis; a; &stil; &erg). }
+                        wenn letzte < gezeigt/länge { ego/Abstandhalter(D32(gezeigt/länge - letzte) * FUNKTION_ZEILE). }
+                    }
+                }
+            }
+        }
+        ergo erg.
+    }
+
+    Funktionszeile || (*ego; nr | N64; f | *Funktion; zeile | N64; von | N64; bis | N64; a | *AnteilZustand; stil | *FunktionsschalterStil;
+                       erg | *FunktionsschalterErgebnis)
+    {
+        t | *Farbtafel = ego/Maße().
+        mit ego/Kennungsbereich(f/schlüssel)
+        {
+            mit ego/Zeile({ /breite = /Füllen; /höhe = /Punkt(FUNKTION_ZEILE); /quer = /Mitte; /innen = { /anfang = 14,0; /ende = 14,0 } })
+            {
+                mit ego/Spalte({ /breite = /Füllen; /abstand = 3,0; /innen = { /ende = 14,0 } })
+                {
+                    ego/Textblatt(f/schlüssel; { /rolle = /Festbreite; /größe = t/text_sm; /ellipsis = wahr }; ego/Farbe(/Vordergrund); { /breite = /Füllen }).
+                    wenn f/beschreibung/länge > 0
+                    {
+                        ego/Textblatt(f/beschreibung; { /größe = t/text_xs; /ellipsis = wahr; /max_zeilen = 1 }; ego/Farbe(/TextGedämpft); { /breite = /Füllen }).
+                    }
+                }
+                für u | von..bis
+                {
+                    mit ego/Zeile({ /breite = /Punkt(FUNKTION_SPALTE); /quer = /Mitte })
+                    {
+                        wenn u >= f/stellungen/länge { weiter. }
+                        s | *Funktionsstellung = &f/stellungen[u].
+                        geändert | Bool = unwahr.
+                        wenn ego/Schalter(TextFormat(ego; »##an{}«; u); &s/an; stil/nur_lesen) { geändert = wahr. }
+                        wenn s/an ∧ ¬stil/ohne_anteil ∧ ego/Anteilknopf(nr; u; s; a; stil/nur_lesen) { geändert = wahr. }
+                        wenn geändert { erg/funktion = G32(nr). erg/umgebung = G32(u). }
+                    }
+                }
+            }
+        }
+    }
+
+    ## Der Anteil als Knopf und, wenn er offen ist, sein Fenster mit Regler und Stufen
+    Anteilknopf || (*ego; nr | N64; u | N64; s | *Funktionsstellung; a | *AnteilZustand; nur_lesen | Bool) -> Bool
+    {
+        erg | Bool = unwahr.
+        kid | Kennung = ego/Kennung(TextFormat(ego; »anteil{}«; u)).
+        i | Interaktion = ego/KnopfKern(kid; TextFormat(ego; »{} %«; s/anteil); { /art = /Geist; /größe = /Klein; /deaktiviert = nur_lesen }; s/anteil < 100; unwahr).
+        dieser | Bool = a/funktion == nr ∧ a/umgebung == u.
+        wenn i/geklickt
+        {
+            a/offen = ¬(a/offen ∧ dieser).
+            a/funktion = nr.
+            a/umgebung = u.
+            dieser = wahr.
+        }
+        wenn ¬dieser { ergo unwahr. }
+        mit ego/Aufklappfenster(kid; &a/offen; { /breite = 260,0 })
+        {
+            mit ego/Kennungsbereich(TextFormat(ego; »fenster{}«; u))
+            {
+                mit ego/Zeile({ /breite = /Füllen; /quer = /Mitte })
+                {
+                    ego/Textblatt(»Anteil der Benutzer«; { /rolle = /Mittel; /größe = ego/Maße()/text_sm }; ego/Farbe(/Vordergrund); { /breite = /Füllen }).
+                    ego/Nebentext(TextFormat(ego; »{} %«; s/anteil)).
+                }
+                prozent | D32 = D32(s/anteil).
+                wenn ego/Schieberegler(»regler«; &prozent; 1,0; 100,0; 1,0) { s/anteil = G32(Runde(prozent)). erg = wahr. }
+                mit ego/Zeile({ /breite = /Füllen; /abstand = 4,0 })
+                {
+                    stufen | [5]G32 = { 1; 5; 25; 50; 100 }.
+                    für j | 0..5
+                    {
+                        wahl | G32 = stufen[N64(j)].
+                        text | Text = TextFormat(ego; »{} %«; wahl).
+                        ki | Interaktion = ego/Bediene(ego/Kennung(text); wahr).
+                        wenn ego/Stufenknopf(ego/Kennung(text); text; &ki; s/anteil == wahl) { s/anteil = wahl. erg = wahr. }
+                    }
+                }
+            }
+        }
+        ergo erg.
+    }
+
+    Stufenknopf || (*ego; id | Kennung; text | Text; i | *Interaktion; gewählt | Bool) -> Bool
+    {
+        fläche | Farbe = Zeilenfüllung(ego; id; i/schwebt; gewählt).
+        schrift | Farbe = ego/Farbe(/TextSekundär).
+        wenn gewählt { schrift = ego/Farbe(/Akzent). }
+        rand | Farbe = ego/Farbe(/RahmenLeise).
+        dicke | D32 = 1,0.
+        wenn i/fokus_sichtbar { rand = ego/Farbe(/Fokusring). dicke = 2,0. }
+        mit ego/Zeile({
+            /kennung = id; /interaktiv = wahr; /fokussierbar = wahr; /breite = /Füllen; /höhe = /Punkt(26,0); /haupt = /Mitte; /quer = /Mitte;
+            /dekor = { /füllung = fläche; /radius = 8,0; /rand_farbe = rand; /rand_breite = dicke }
+        }) { ego/Textblatt(text; { /rolle = /Mittel; /größe = ego/Maße()/text_xs }; schrift). }
+        ergo i/geklickt.
+    }
+}

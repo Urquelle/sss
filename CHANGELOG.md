@@ -36,6 +36,15 @@ Das Format orientiert sich an [Keep a Changelog](https://keepachangelog.com/de/1
   - `Werkzeugleiste` kann schweben oder Gruppen bilden (`form`), `Textbereich` kennt `hervorhebungen`, `festbreite`, `rahmenlos`, `höchstzeilen` und `eingabe_bestätigt`, `Rundung` wählt einzelne Seiten.
   - Beispiel `d/beispiel_wieland_werkstatt.sss`, zwei neue Register in der Galerie.
 - **`std/regex.sss`: reguläre Ausdrücke (`sss-nlc.15`):** Klassen, benannte Gruppen, gierige und sparsame Wiederholungen auf UTF-8. Eine Schrittgrenze hält auch Muster wie `(a+)+$` im Zaum (`/Abgebrochen`). Prüfung `t/stdlib/regex.sss`.
+- **Wieland: 22 weitere Komponenten nach CUI (`sss-nlc.36`, `k/wieland.md` Abschnitt 15):**
+  - Befunde: `Problemliste`, `Stapelspur`, `Abdeckung`, `Herkunftsansicht` (`befunde.sss`).
+  - Schnittstellen: `Schlüsselwerteditor`, `Anfrageleiste` mit `Antwortzeile`, `Schnittstellenliste`, `Funktionsschalter` (`anfragen.sss`).
+  - Betrieb: `Zeitplanwähler`, `Tastenbelegung`, `Verfügbarkeitsleiste`, `Zeithistogramm` (`betrieb.sss`).
+  - Assistent: `Kontextmesser`, `Modellwähler`, `Antwortaktionen`, `Vorschläge`, `Anwesenheit` (`assistent.sss`).
+  - Ergebnisse und Regler: `Statusmarke`, `Ergebniskarte`, `Auswahlleiste` (`ergebnisse.sss`), `Verhältnisregler`, `OptionsfeldMitAktion` (`kreativ.sss`).
+  - `WielandAnwendung/Einheit` gibt die Grafikeinheit heraus, damit Programme eigene Bilder laden können.
+  - Beispiel `d/beispiel_wieland_betrieb.sss`, zwei neue Register in der Galerie.
+- **`std/zeitplan.sss`: Zeitpläne als Cron-Ausdruck (`sss-nlc.36`):** lesen, nächsten Lauf finden, als Satz beschreiben. Prüfung `t/stdlib/zeitplan.sss`.
 - **Wieland: `MalerAus(ui; closure)` (`d/std/wieland/kern.sss`):** legt eine Closure als `Maler` in der Einzelbild-Arena ab. Beispiel in der Galerie (Register »Regler«).
 
 ### Geändert
@@ -45,6 +54,7 @@ Das Format orientiert sich an [Keep a Changelog](https://keepachangelog.com/de/1
 
 ### Behoben
 - **WebAssembly und Playground über 2 GiB (`sss-nlc.15`, `s/wasm_lauf.mjs`, `q/web/playground/wasi.js`):** Braucht der Ersteller mehr als 2 GiB, kamen Adressen beim WASI-Wirt negativ an. Dateien ließen sich dann nicht mehr lesen, oder der Playground brach ab. Den Speicherbedarf selbst senkt `sss-nlc.38`.
+- **Wieland: `leinwand.sss` und `sprache.sss` einzeln laden (`sss-nlc.36`):** Ihnen fehlten `#lade`-Zeilen; ohne `std/wieland.sss` kamen Meldungen über unbekannte Namen.
 - **Mehrfachbindung mit Schablonen, deren Rückgaben auf die Ziele zeigen (`sss-kb6g`, `q/spf/senker.c`):** `a; b = Tausche(&a; &b).` schrieb `a` und las für `b` schon den neuen Wert; beide waren danach gleich.
 - **Einbetten von Routinen mit mehreren Rückgaben, deren erste eine Schablone ist (`sss-kb6g`, `q/spf/opt.c`):** Ab `--opt 2` las der Aufrufer nie gesetzte Werte und brach mit »Ungültiger Speicherzugriff« ab.
 - **Gleichzeitig gestartete Prozesse (`q/bis/bs_win32.c`, `q/bis/bs_posix.c`):** Ein Prozess erbte das Ausgaberohr eines anderen, den ein zweiter Faden gerade startete; dessen Aufrufer wartete dann, bis auch der fremde Prozess endete.

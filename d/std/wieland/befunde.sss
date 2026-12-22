@@ -1,0 +1,1064 @@
+## Standardmodul: Wieland — Befunde am Quelltext (k/wieland.md 15)
+##
+## Einbinden mit:  #lade "std/wieland/befunde.sss"   (kommt auch mit "std/wieland.sss")
+##
+## `Problemliste` (Meldungen eines Erstellers, nach Dateien gruppiert), `Stapelspur` (Fehler mit seinen Aufrufen),
+## `Abdeckung` (welcher Teil der Dateien geprüft ist) und `Herkunftsansicht` (wer jede Zeile zuletzt geändert hat, das
+## Blame der Versionsverwaltungen).
+##
+##     erg |= ui/Problemliste(»probleme«; probleme; &gewählt).
+##     wenn erg/geöffnet >= 0 { Springe(probleme[N64(erg/geöffnet)]). }
+
+#lade "faltliste.sss"
+#lade "code.sss"
+#lade "baum.sss"
+#lade "gespräch.sss"
+
+## ---------------------------------------------------------------------------
+## 1. Problemliste
+## ---------------------------------------------------------------------------
+
+Problemart || variante(N8)
+{
+    Fehler.
+    Warnung.
+    Hinweis.
+    ##* Ein Vorschlag, kein Mangel
+    Tipp.
+}
+
+##* Eine Meldung zu einer Stelle in einer Datei
+Problem || schablone
+{
+    art | Problemart.
+    meldung | Text.
+    datei | Text.
+    ##* Ab 1; 0: unbekannt
+    zeile, spalte | N32.
+    ##* Wer es meldet und unter welcher Nummer: »sss«, »E0023«
+    quelle, nummer | Text.
+}
+
+ProblemlistenStil || schablone
+{
+    ##* Standard: füllt die Breite
+    breite | Maß.
+    ##* Höhe der Zeilen in Punkten (0: 300)
+    höhe | D32.
+}
+
+ProblemlistenErgebnis || schablone
+{
+    ##* Per Doppelklick oder Eingabetaste geöffnet oder -1
+    geöffnet | G32 = -1.
+    ##* `gewählt` hat sich geändert
+    gewählt_neu | Bool.
+    ##* So viele kommen durch Suche und Filter
+    gezeigt | N64.
+}
+
+PROBLEM_ZEILE || 28,0.
+
+##* Zeichen und Farbe einer Problemart
+ProblemZeichen || (art | Problemart) -> (symbol | SymbolArt; farbe | FarbToken)
+{
+    weiche art
+    {
+        /Fehler => { ergo /KreisKreuz; /Gefahr. }
+        /Warnung => { ergo /DreieckWarnung; /Warnung. }
+        /Hinweis => { ergo /Info; /Hinweis. }
+        /Tipp => { ergo /Funken; /TextSekundär. }
+    }
+    unerreichbar.
+}
+
+##* Teilt einen Pfad in den Ordner (ohne Trenner am Ende) und den Namen dahinter
+PfadZerlegen || (pfad | Text) -> (ordner | Text; name | Text)
+{
+    i | N64 = pfad/länge.
+    solange i > 0 ∧ ¬PfadTrenner(pfad/daten[i - 1]) { i -= 1. }
+    wenn i == 0 { ergo »«; pfad. }
+    ergo pfad[0..i - 1]; pfad[i..].
+}
+
+##* Die Stelle eines Problems: »datei.sss:12:5«
+ProblemStelle || (ui | *Wieland; p | *Problem) -> Text
+{
+    wenn p/zeile == 0 { ergo p/datei. }
+    wenn p/spalte == 0 { ergo TextFormat(ui; »{}:{}«; p/datei; p/zeile). }
+    ergo TextFormat(ui; »{}:{}:{}«; p/datei; p/zeile; p/spalte).
+}
+
+##* Die Probleme einer Datei als Kette in der Reihenfolge der Daten
+Problemgruppe || schablone
+{
+    datei | Text.
+    schlüssel | N64.
+    erstes, letztes | G32.
+    anzahl | N64.
+}
+
+impl Wieland
+{
+    ##* Die Meldungen eines Erstellers oder Prüfers, nach Dateien gruppiert. Vier Zähler im Kopf blenden ihre Art aus und
+    ##* ein, das Feld sucht in Meldung, Datei, Quelle und Nummer. Hoch und Runter wandern, Links und Rechts klappen,
+    ##* Doppelklick und Eingabe öffnen. Nur sichtbare Zeilen entstehen.
+    Problemliste || (*ego; beschriftung | Text; probleme | []Problem; gewählt | *G32; stil | ProblemlistenStil = {}) -> ProblemlistenErgebnis
+    {
+        id | Kennung = ego/Kennung(beschriftung).
+        fid | Kennung = ego/KennungAus(id; »feld«).
+        liste | Kennung = ego/KennungAus(id; »zeilen«).
+        erg | ProblemlistenErgebnis = {}.
+        vorher | G32 = *gewählt.
+        n | N64 = probleme/länge.
+        wenn *gewählt >= G32(n) { *gewählt = -1. }
+        z | *Faltzustand = FaltzustandVon(ego; id).
+        suche | Text = z/suche/AlsText()/Zuschneiden().
+        höhe | D32 = stil/höhe.
+        wenn höhe <= 0,0 { höhe = 300,0. }
+
+        ## 1. nach Dateien ketten
+        zahlen | [4]N64 = {}.
+        gruppen | Liste[Problemgruppe] = Liste[Problemgruppe]/Neu(&ego/arena).
+        stellen | Tabelle[N64; N64] = Tabelle[N64; N64]/Neu(&ego/arena).
+        nächstes | []G32 = BildFeld(ego; G32; n).
+        für i | 0..n
+        {
+            p | *Problem = &probleme[i].
+            zahlen[N64(p/art)] += 1.
+            wenn FilterPasstNicht(z/filter; N64(p/art)) { weiter. }
+            wenn suche/länge > 0
+            {
+                v | Textvergleich = /GroßKleinschreibungIgnorieren.
+                wenn ¬p/meldung/Enthält(suche; v) ∧ ¬p/datei/Enthält(suche; v) ∧ ¬p/quelle/Enthält(suche; v) ∧ ¬p/nummer/Enthält(suche; v) { weiter. }
+            }
+            erg/gezeigt += 1.
+            nächstes[i] = -1.
+            schlüssel | N64 = KennungVonText(p/datei; KENNUNG_SAAT).
+            weiche stellen/Hole(schlüssel)
+            {
+                /Etwas(s) =>
+                {
+                    g | *Problemgruppe = &gruppen[s].
+                    nächstes[N64(g/letztes)] = G32(i).
+                    g/letztes = G32(i).
+                    g/anzahl += 1.
+                }
+                /Nichts =>
+                {
+                    stellen/Setze(schlüssel; gruppen/länge).
+                    gruppen/Anhängen({ /datei = p/datei; /schlüssel = schlüssel; /erstes = G32(i); /letztes = G32(i); /anzahl = 1 }).
+                }
+            }
+        }
+
+        ## 2. die Zeilen
+        zeilen | Liste[Faltzeile] = Liste[Faltzeile]/Neu(&ego/arena).
+        für g | gruppen/Sicht()
+        {
+            offen | Bool = z/IstOffen(g/schlüssel; /Offen).
+            zeilen/Anhängen({ /schlüssel = g/schlüssel; /faltbar = wahr; /offen = offen; /text = g/datei; /anzahl = g/anzahl }).
+            wenn ¬offen { weiter. }
+            i | G32 = g/erstes.
+            solange i >= 0
+            {
+                zeilen/Anhängen({ /schlüssel = N64(i); /nr = i; /tiefe = 1 }).
+                i = nächstes[N64(i)].
+            }
+        }
+
+        fi | Interaktion = ego/Interagiere(fid).
+        wenn fi/fokussiert
+        {
+            FaltTasten(ego; z; zeilen/Sicht(); liste; PROBLEM_ZEILE; G32(höhe : PROBLEM_ZEILE); gewählt).
+            wenn *gewählt >= 0 ∧ ego/NimmTaste(/Eingabe) { erg/geöffnet = *gewählt. }
+        }
+        eng | Bool = ego/IstEng(fid; 520,0).
+        mit ego/Kennungsbereich(beschriftung)
+        {
+            mit ego/Listenkasten(fid; &fi; stil/breite)
+            {
+                mit ego/Zeile({ /breite = /Füllen; /quer = /Mitte; /abstand = 4,0; /innenabstand = 6,0 })
+                {
+                    namen | [4]Text = { »Fehler«; »Warnungen«; »Hinweise«; »Tipps« }.
+                    arten | [4]Problemart = { Problemart/Fehler; Problemart/Warnung; Problemart/Hinweis; Problemart/Tipp }.
+                    für a | 0..4
+                    {
+                        k | N64 = N64(a).
+                        symbol; farbe |= ProblemZeichen(arten[k]).
+                        stellung | Schaltstellung = /An.
+                        wenn FilterPasstNicht(z/filter; k) { stellung = /Aus. }
+                        wenn ego/Zählknopf(namen[k]; symbol; farbe; zahlen[k]; stellung) { z/filter = BitUmschalten(z/filter; k). ego/Animiert(). }
+                    }
+                    ego/Dehner().
+                    ego/Textfeld(»Filtern«; &z/suche; { /breite = /Punkt(170,0); /größe = /Klein; /platzhalter = »Filtern«; /symbol = /Etwas(/Suche) }).
+                }
+                ego/Trennlinie().
+                wenn zeilen/länge == 0
+                {
+                    wenn n == 0 { ego/LeereListe(höhe; »Keine Probleme«). } sonst { ego/LeereListe(höhe; »Nichts passt zum Filter«). }
+                }
+                sonst
+                {
+                    erste; letzte |= ego/VirtuellerAusschnitt(liste; zeilen/länge; PROBLEM_ZEILE).
+                    mit ego/Blätterbereich(liste; { /breite = /Füllen; /höhe = /Punkt(höhe) })
+                    {
+                        wenn erste > 0 { ego/Abstandhalter(D32(erste) * PROBLEM_ZEILE). }
+                        für k | erste..letzte
+                        {
+                            ze | *Faltzeile = &zeilen[k].
+                            wenn ze/nr < 0 { ego/ProblemKopf(fid; liste; z; ze; gewählt). weiter. }
+                            wenn ego/Problemzeile(fid; liste; z; ze; &probleme[N64(ze/nr)]; eng; gewählt) { erg/geöffnet = ze/nr. }
+                        }
+                        wenn letzte < zeilen/länge { ego/Abstandhalter(D32(zeilen/länge - letzte) * PROBLEM_ZEILE). }
+                    }
+                }
+            }
+        }
+        erg/gewählt_neu = *gewählt != vorher.
+        ergo erg.
+    }
+
+    ProblemKopf || (*ego; feld | Kennung; basis | Kennung; z | *Faltzustand; ze | *Faltzeile; gewählt | *G32)
+    {
+        t | *Farbtafel = ego/Maße().
+        id | Kennung = KennungNr(basis; ze/schlüssel).
+        i | Interaktion = ego/BedieneFaltzeile(feld; id; z; ze; gewählt).
+        ordner; name |= PfadZerlegen(ze/text).
+        mit ego/Zeile({
+            /kennung = id; /interaktiv = wahr; /breite = /Füllen; /höhe = /Punkt(PROBLEM_ZEILE); /quer = /Mitte; /abstand = 6,0; /innen = { /anfang = 8,0; /ende = 10,0 };
+            /dekor = { /füllung = Zeilenfüllung(ego; id; i/schwebt; z/IstGewählt(ze; *gewählt)) }
+        })
+        {
+            ego/Faltwinkel(ze).
+            ego/Textblatt(name; { /rolle = /Mittel; /größe = t/text_sm }; ego/Farbe(/Vordergrund)).
+            ego/Textblatt(ordner; { /größe = t/text_xs; /ellipsis = wahr }; ego/Farbe(/TextGedämpft); { /breite = /Füllen }).
+            ego/Textblatt(TextFormat(ego; »{}«; ze/anzahl); { /rolle = /Mittel; /größe = t/text_xs }; ego/Farbe(/TextGedämpft)).
+        }
+    }
+
+    Problemzeile || (*ego; feld | Kennung; basis | Kennung; z | *Faltzustand; ze | *Faltzeile; p | *Problem; eng | Bool; gewählt | *G32) -> Bool
+    {
+        t | *Farbtafel = ego/Maße().
+        id | Kennung = KennungNr(basis; ze/schlüssel).
+        i | Interaktion = ego/BedieneFaltzeile(feld; id; z; ze; gewählt).
+        symbol; farbe |= ProblemZeichen(p/art).
+        mit ego/Zeile({
+            /kennung = id; /interaktiv = wahr; /breite = /Füllen; /höhe = /Punkt(PROBLEM_ZEILE); /quer = /Mitte; /abstand = 8,0; /innen = { /anfang = 27,0; /ende = 10,0 };
+            /dekor = { /füllung = Zeilenfüllung(ego; id; i/schwebt; *gewählt == ze/nr) }
+        })
+        {
+            ego/Symbolblatt(symbol; 14,0; ego/Farbe(farbe)).
+            ego/Textblatt(p/meldung; { /größe = t/text_sm; /ellipsis = wahr; /max_zeilen = 1 }; ego/Farbe(/Vordergrund); { /breite = /Füllen }).
+            wenn ¬eng ∧ (p/quelle/länge > 0 ∨ p/nummer/länge > 0)
+            {
+                lücke | Text = »«.
+                wenn p/quelle/länge > 0 ∧ p/nummer/länge > 0 { lücke = » «. }
+                ego/Textblatt(TextFormat(ego; »{}{}{}«; p/quelle; lücke; p/nummer); { /größe = t/text_xs }; ego/Farbe(/TextGedämpft)).
+            }
+            wenn p/zeile > 0
+            {
+                ego/Textblatt(TextFormat(ego; »{}:{}«; p/zeile; Max(p/spalte; 1)); { /rolle = /Festbreite; /größe = t/text_xs }; ego/Farbe(/TextGedämpft)).
+            }
+        }
+        ## die Zeile kürzt; alles steht in der Kurzinfo
+        ego/Kurzinfo(id; TextFormat(ego; »{} ({})«; p/meldung; ProblemStelle(ego; p))).
+        ergo i/doppelt.
+    }
+}
+
+## In dieser Maske steht, was ausgeblendet ist
+FilterPasstNicht || (maske | N64; wert | N64) -> Bool { ergo (maske |> wert) % 2 == 1. }
+
+## ---------------------------------------------------------------------------
+## 2. Stapelspur
+## ---------------------------------------------------------------------------
+
+##* Ein Aufruf einer Stapelspur, der innerste zuerst
+Stapelaufruf || schablone
+{
+    routine | Text.
+    datei | Text.
+    zeile, spalte | N32.
+    ##* Aus einer Bibliothek: solche Aufrufe hintereinander stehen zugeklappt in einer Zeile
+    fremd | Bool.
+    ##* Der Quelltext rund um die Stelle; leer: der Aufruf klappt nicht auf
+    quelltext | Text.
+    ##* Nummer der ersten Zeile von `quelltext`
+    quelltext_ab | N32.
+}
+
+StapelspurStil || schablone
+{
+    ##* Standard: füllt die Breite
+    breite | Maß.
+    ##* Sprachname für die Hervorhebung des Quelltexts (»sss«, »c«, …)
+    sprache | Text.
+    ohne_kopieren | Bool.
+}
+
+StapelspurErgebnis || schablone
+{
+    ##* Der angeklickte Aufruf oder -1
+    geklickt | G32 = -1.
+    kopiert | Bool.
+}
+
+##* Die ganze Spur als Text, wie ihn die Zwischenablage bekommt, in der Einzelbild-Arena
+StapelspurText || (ui | *Wieland; titel | Text; meldung | Text; aufrufe | []Stapelaufruf) -> Text
+{
+    tw | Textwirt = Textwirt/Neu(&ui/arena).
+    tw/AnhängenText(titel).
+    wenn meldung/länge > 0 { tw/FormatiereIn(»: {}«; meldung). }
+    für i | 0..aufrufe/länge
+    {
+        a | *Stapelaufruf = &aufrufe[i].
+        tw/FormatiereIn(»\n    bei {} ({}«; a/routine; a/datei).
+        wenn a/zeile > 0 { tw/FormatiereIn(»:{}«; a/zeile). }
+        wenn a/zeile > 0 ∧ a/spalte > 0 { tw/FormatiereIn(»:{}«; a/spalte). }
+        tw/AnhängenText(»)«).
+    }
+    ergo tw/AlsText().
+}
+
+##* Malt Quelltextzeilen mit Nummern und hebt eine hervor
+Quellausschnitt || schablone
+{
+    ui | *Wieland.
+    text | Text.
+    sprache | SyntaxSprache.
+    ab, marke | N32.
+    randspalte | D32.
+    farben | [SYNTAX_ANZAHL]Farbe.
+}
+
+QUELL_ZEILE || 19,0.
+
+impl Maler für Quellausschnitt
+{
+    Male || (*ego; z | *Zeichner; r | Rechteck)
+    {
+        ui | *Wieland = ego/ui.
+        gefahr | Farbe = ui/Farbe(/Gefahr).
+        größe | D32 = ui/Maße()/text_sm.
+        nr | N32 = ego/ab.
+        y | D32 = r/y.
+        in_block | Bool = unwahr.
+        mit z/Beschneide(r)
+        {
+            für zeile | ego/text/Zeilen()
+            {
+                farbe | Farbe = ui/Farbe(/TextGedämpft).
+                wenn nr == ego/marke
+                {
+                    z/Rechteck({ /x = r/x; /y = y; /breite = r/breite; /höhe = QUELL_ZEILE }; MitAlpha(gefahr; 0,1)).
+                    z/Rechteck({ /x = r/x; /y = y; /breite = 2,0; /höhe = QUELL_ZEILE }; gefahr).
+                    farbe = gefahr.
+                }
+                SchreibeAn(ui; z; ZifferText(ui; nr); r/x + ego/randspalte - 12,0; y + QUELL_ZEILE * 0,5; /Ende; /Festbreite; größe; farbe).
+                ZeichneCodezeile(z; ui/Schriften(); ego/sprache; zeile; &in_block; r/x + ego/randspalte; y; QUELL_ZEILE; größe; ui/skalierung; ego/farben; r/x + r/breite).
+                nr += 1.
+                y += QUELL_ZEILE.
+            }
+        }
+    }
+}
+
+## So viele Zeilen liefert `text/Zeilen()`
+ZeilenZahl || (text | Text) -> N64
+{
+    erg | N64 = 0.
+    für zeile | text/Zeilen() { erg += 1. }
+    ergo erg.
+}
+
+## Die Zahl als Text in der Einzelbild-Arena
+ZifferText || (ui | *Wieland; n | N32) -> Text { ergo TextFormat(ui; »{}«; n). }
+
+impl Wieland
+{
+    ##* Ein Fehler mit dem Weg, auf dem er entstand: oben Titel und Meldung, darunter die Aufrufe, der innerste zuerst.
+    ##* Aufrufe mit `quelltext` klappen auf und zeigen die Stelle; der erste eigene ist gleich offen. Folgen fremder
+    ##* Aufrufe stehen zusammengefasst in einer Zeile. Der Knopf im Kopf kopiert die ganze Spur als Text.
+    Stapelspur || (*ego; beschriftung | Text; titel | Text; meldung | Text; aufrufe | []Stapelaufruf; stil | StapelspurStil = {}) -> StapelspurErgebnis
+    {
+        id | Kennung = ego/Kennung(beschriftung).
+        t | *Farbtafel = ego/Maße().
+        erg | StapelspurErgebnis = {}.
+        z | *Faltzustand = FaltzustandVon(ego; id).
+        ## eine andere Spur beginnt wieder mit dem ersten eigenen Aufruf
+        prägung | N64 = KennungVonText(meldung; KennungVonText(titel; KENNUNG_SAAT)).
+        eigener | G32 = -1.
+        für i | 0..aufrufe/länge
+        {
+            prägung = KennungNr(KennungVonText(aufrufe[i]/routine; prägung); N64(aufrufe[i]/zeile)).
+            wenn eigener < 0 ∧ ¬aufrufe[i]/fremd ∧ aufrufe[i]/quelltext/länge > 0 { eigener = G32(i). }
+        }
+        wenn z/daten != prägung { z/daten = prägung. z/umgeklappt/Leeren(). }
+        eng | Bool = ego/IstEng(id; 480,0).
+        k | Kastenstil = {
+            /art = /Spalte; /breite = stil/breite; /kennung = id; /beschneiden = wahr;
+            /dekor = { /füllung = ego/Farbe(/Fläche); /rand_farbe = ego/Farbe(/Rahmen); /rand_breite = 1,0; /radius = t/radius_feld }
+        }.
+        wenn MaßArt(k/breite) == 0 { k/breite = /Füllen. }
+        mit ego/Kennungsbereich(beschriftung)
+        {
+            mit ego/Kasten(k)
+            {
+                mit ego/Zeile({
+                    /breite = /Füllen; /quer = /Anfang; /abstand = 10,0; /innen = { /anfang = 14,0; /ende = 8,0; /oben = 10,0; /unten = 10,0 };
+                    /dekor = { /füllung = MitAlpha(ego/Farbe(/Gefahr); 0,08); /radius = t/radius_feld; /rundung = /Oben }
+                })
+                {
+                    mit ego/Spalte({ /breite = /Füllen; /abstand = 3,0; /innen = { /oben = 4,0 } })
+                    {
+                        ego/Textblatt(titel; { /rolle = /Mittel; /größe = t/text_körper; /umbruch = wahr }; ego/Farbe(/Gefahr); { /breite = /Füllen }).
+                        wenn meldung/länge > 0 { ego/Textblatt(meldung; { /größe = t/text_sm; /umbruch = wahr }; ego/Farbe(/Vordergrund); { /breite = /Füllen }). }
+                    }
+                    wenn ¬stil/ohne_kopieren { erg/kopiert = ego/Kopierknopf(»Spur kopieren«; StapelspurText(ego; titel; meldung; aufrufe)). }
+                }
+                i | N64 = 0.
+                solange i < aufrufe/länge
+                {
+                    wenn ¬aufrufe[i]/fremd
+                    {
+                        ego/Aufrufzeile(id; z; aufrufe; i; G32(i) == eigener; eng; stil/sprache; 0,0; &erg).
+                        i += 1.
+                        weiter.
+                    }
+                    e | N64 = i.
+                    solange e < aufrufe/länge ∧ aufrufe[e]/fremd { e += 1. }
+                    ## ein einzelner fremder Aufruf lohnt das Zusammenfassen nicht
+                    offen | Bool = e == i + 1.
+                    wenn ¬offen
+                    {
+                        kid | Kennung = KennungNr(id; 1000000 + i).
+                        ki | Interaktion = ego/Bediene(kid; wahr).
+                        wenn ki/geklickt { z/Umklappen(kid). ego/Animiert(). }
+                        offen = z/IstOffen(kid; /Zu).
+                        mit ego/AufrufKasten(kid; &ki; 0,0)
+                        {
+                            symbol | SymbolArt = /WinkelRechts.
+                            wenn offen { symbol = /WinkelUnten. }
+                            ego/Symbolblatt(symbol; 13,0; ego/Farbe(/TextGedämpft)).
+                            ego/Textblatt(TextFormat(ego; »{} Aufrufe in Bibliotheken«; e - i); { /größe = t/text_sm }; ego/Farbe(/TextGedämpft); { /breite = /Füllen }).
+                        }
+                        wenn offen { für f | i..e { ego/Aufrufzeile(id; z; aufrufe; f; unwahr; eng; stil/sprache; 14,0; &erg). } }
+                    }
+                    sonst { ego/Aufrufzeile(id; z; aufrufe; i; unwahr; eng; stil/sprache; 0,0; &erg). }
+                    i = e.
+                }
+            }
+        }
+        ergo erg.
+    }
+
+    AufrufKasten || (*ego; id | Kennung; i | *Interaktion; einzug | D32) -> Kastenrahmen
+    {
+        rand | Farbe = {}.
+        wenn i/fokus_sichtbar { rand = ego/Farbe(/Fokusring). }
+        ergo ego/Zeile({
+            /kennung = id; /interaktiv = wahr; /fokussierbar = wahr; /breite = /Füllen; /höhe = /Punkt(32,0); /quer = /Mitte; /abstand = 8,0;
+            /innen = { /anfang = 12,0 + einzug; /ende = 14,0 };
+            /dekor = { /füllung = Zeilenfüllung(ego; id; i/schwebt; unwahr); /rand_farbe = rand; /rand_breite = 2,0 }
+        }).
+    }
+
+    Aufrufzeile || (*ego; basis | Kennung; z | *Faltzustand; aufrufe | []Stapelaufruf; nr | N64; erster | Bool; eng | Bool; sprache | Text; einzug | D32;
+                    erg | *StapelspurErgebnis)
+    {
+        t | *Farbtafel = ego/Maße().
+        a | *Stapelaufruf = &aufrufe[nr].
+        id | Kennung = KennungNr(basis; nr).
+        i | Interaktion = ego/Bediene(id; wahr).
+        faltbar | Bool = a/quelltext/länge > 0.
+        wenn i/geklickt
+        {
+            erg/geklickt = G32(nr).
+            wenn faltbar { z/Umklappen(id). ego/Animiert(). }
+        }
+        anfangs | Klappstellung = /Zu.
+        wenn erster { anfangs = /Offen. }
+        offen | Bool = faltbar ∧ z/IstOffen(id; anfangs).
+        schrift | FarbToken = /Vordergrund.
+        wenn a/fremd { schrift = /TextGedämpft. }
+        ort | Text = a/datei.
+        wenn eng { *; ort = PfadZerlegen(a/datei). }
+        wenn a/zeile > 0 { ort = TextFormat(ego; »{}:{}«; ort; a/zeile). }
+        wenn a/zeile > 0 ∧ a/spalte > 0 { ort = TextFormat(ego; »{}:{}«; ort; a/spalte). }
+        mit ego/AufrufKasten(id; &i; einzug)
+        {
+            wenn faltbar
+            {
+                symbol | SymbolArt = /WinkelRechts.
+                wenn offen { symbol = /WinkelUnten. }
+                ego/Symbolblatt(symbol; 13,0; ego/Farbe(/TextGedämpft)).
+            }
+            sonst { ego/Abstand(13,0). }
+            ego/Textblatt(a/routine; { /rolle = /Festbreite; /größe = t/text_sm; /ellipsis = wahr }; ego/Farbe(schrift); { /breite = /Füllen }).
+            ego/Textblatt(ort; { /größe = t/text_xs; /ellipsis = wahr }; ego/Farbe(/TextGedämpft)).
+        }
+        wenn ¬offen { ergo. }
+        zeilen | N32 = N32(ZeilenZahl(a/quelltext)).
+        m | *Quellausschnitt = Bilddaten(ego; Quellausschnitt; {
+            /ui = ego; /text = ego/KopiereText(a/quelltext); /sprache = SyntaxSpracheAusName(sprache); /ab = a/quelltext_ab; /marke = a/zeile;
+            /randspalte = TextBreite(ego; ZifferText(ego; a/quelltext_ab + zeilen); /Festbreite; t/text_sm) + 26,0; /farben = SyntaxFarben(ego)
+        }).
+        maler | *dyn Maler = m.
+        mit ego/Spalte({ /breite = /Füllen; /innen = { /oben = 6,0; /unten = 6,0 }; /dekor = { /füllung = CodeFläche(ego) } })
+        {
+            ego/Blatt({ /breite = /Füllen; /höhe = /Punkt(D32(zeilen) * QUELL_ZEILE); /maler = /Etwas(maler) }).
+        }
+    }
+}
+
+## ---------------------------------------------------------------------------
+## 3. Abdeckung
+## ---------------------------------------------------------------------------
+
+##* Wie viele von wie vielen
+Zählung || schablone
+{
+    getroffen, gesamt | N64.
+}
+
+##* Eine Datei der Abdeckung; die Ordner ergeben sich aus den Pfaden
+Dateiabdeckung || schablone
+{
+    pfad | Text.
+    zeilen, zweige, routinen | Zählung.
+}
+
+AbdeckungStil || schablone
+{
+    ##* Standard: füllt die Breite
+    breite | Maß.
+    ##* Höhe der Zeilen in Punkten (0: 300)
+    höhe | D32.
+    ##* Ab diesem Anteil in Prozent grün, ab jenem gelb, darunter rot
+    gut | D32 = 80,0.
+    mittel | D32 = 50,0.
+}
+
+AbdeckungErgebnis || schablone
+{
+    ##* Per Doppelklick oder Eingabetaste geöffnet oder -1
+    geöffnet | G32 = -1.
+    gewählt_neu | Bool.
+    ##* Die Zeilen aller Dateien
+    zeilen | Zählung.
+}
+
+ABDECKUNG_ZEILE || 30,0.
+
+##* Ein Ordner oder eine Datei im Baum
+AbdeckungKnoten || schablone
+{
+    name | Text.
+    schlüssel | N64.
+    eltern, erstes, nächstes | G32.
+    ##* Stelle der Datei; -1 für einen Ordner
+    datei | G32.
+    zahlen | [3]Zählung.
+    sichtbar | Bool.
+}
+
+impl Zählung
+{
+    ##* 0 bis 1; ohne etwas zu Treffendes 1
+    Anteil || (*ego) -> D32
+    {
+        wenn ego/gesamt == 0 { ergo 1,0. }
+        ergo D32(D64(ego/getroffen) : D64(ego/gesamt)).
+    }
+
+    Dazu || (*ego; andere | *Zählung)
+    {
+        ego/getroffen += andere/getroffen.
+        ego/gesamt += andere/gesamt.
+    }
+}
+
+##* Ordner und Dateien eines Ordners in der gewählten Reihenfolge
+AbdeckungReihung || schablone
+{
+    knoten | []AbdeckungKnoten.
+    ##* 0: Name, 1 bis 3: Zeilen, Zweige, Routinen
+    spalte | G32.
+    abwärts | Bool.
+}
+
+impl Algorithmen/Reihung[G32] für AbdeckungReihung
+{
+    Vor || (*ego; a | *G32; b | *G32) -> Bool
+    {
+        x | *AbdeckungKnoten = &ego/knoten[N64(*a)].
+        y | *AbdeckungKnoten = &ego/knoten[N64(*b)].
+        wenn ego/spalte > 0
+        {
+            k | N64 = N64(ego/spalte - 1).
+            p | D32 = x/zahlen[k]/Anteil().
+            q | D32 = y/zahlen[k]/Anteil().
+            wenn p != q { ergo (p < q) != ego/abwärts. }
+        }
+        sonst wenn (x/datei < 0) != (y/datei < 0) { ergo x/datei < 0. }
+        v | G32 = NatürlichVergleichen(x/name; y/name).
+        wenn v == 0 { ergo *a < *b. }
+        ergo (v < 0) != (ego/abwärts ∧ ego/spalte == 0).
+    }
+}
+
+##* Baut den Baum aus den Pfaden; Knoten 0 ist die Wurzel, Eltern stehen vor ihren Kindern
+AbdeckungBauen || (ui | *Wieland; dateien | []Dateiabdeckung; suche | Text) -> Liste[AbdeckungKnoten]
+{
+    erg | Liste[AbdeckungKnoten] = Liste[AbdeckungKnoten]/Neu(&ui/arena).
+    stellen | Tabelle[N64; N64] = Tabelle[N64; N64]/Neu(&ui/arena).
+    erg/Anhängen({ /name = »Alle Dateien«; /schlüssel = KENNUNG_SAAT; /eltern = -1; /erstes = -1; /nächstes = -1; /datei = -1 }).
+    für d | 0..dateien/länge
+    {
+        pfad | Text = dateien[d]/pfad.
+        eltern | N64 = 0.
+        i | N64 = 0.
+        solange i < pfad/länge
+        {
+            wenn PfadTrenner(pfad/daten[i]) { i += 1. weiter. }
+            e | N64 = i.
+            solange e < pfad/länge ∧ ¬PfadTrenner(pfad/daten[e]) { e += 1. }
+            name | Text = pfad[i..e].
+            schlüssel | N64 = KennungVonText(name; erg[eltern]/schlüssel).
+            neu | AbdeckungKnoten = { /name = name; /schlüssel = schlüssel; /eltern = G32(eltern); /erstes = -1; /nächstes = erg[eltern]/erstes; /datei = -1 }.
+            i = e.
+            wenn e == pfad/länge
+            {
+                neu/datei = G32(d).
+                neu/zahlen[0] = dateien[d]/zeilen.
+                neu/zahlen[1] = dateien[d]/zweige.
+                neu/zahlen[2] = dateien[d]/routinen.
+                neu/sichtbar = suche/länge == 0 ∨ pfad/Enthält(suche; /GroßKleinschreibungIgnorieren).
+            }
+            sonst
+            {
+                vorhanden | G32 = weiche stellen/Hole(schlüssel) { /Etwas(s) => G32(s). /Nichts => -1. }.
+                wenn vorhanden >= 0 { eltern = N64(vorhanden). weiter. }
+                stellen/Setze(schlüssel; erg/länge).
+            }
+            erg[eltern]/erstes = G32(erg/länge).
+            eltern = erg/länge.
+            erg/Anhängen(neu).
+        }
+    }
+    ## von hinten: die Kinder sind fertig, bevor ihr Ordner drankommt
+    für r | 1..erg/länge
+    {
+        k | *AbdeckungKnoten = &erg[erg/länge - r].
+        o | *AbdeckungKnoten = &erg[N64(k/eltern)].
+        für j | 0..3 { o/zahlen[N64(j)]/Dazu(&k/zahlen[N64(j)]). }
+        wenn k/sichtbar { o/sichtbar = wahr. }
+    }
+    ergo erg.
+}
+
+## Hängt einen Knoten und, wenn er offen ist, seine Kinder in ihrer Reihenfolge an
+AbdeckungZeilen || (ui | *Wieland; r | *AbdeckungReihung; z | *Faltzustand; nr | G32; tiefe | N32; alles | Bool; zeilen | *Liste[Faltzeile])
+{
+    k | *AbdeckungKnoten = &r/knoten[N64(nr)].
+    wenn ¬k/sichtbar { ergo. }
+    ordner | Bool = k/datei < 0.
+    offen | Bool = ordner ∧ (alles ∨ z/IstOffen(k/schlüssel; /Offen)).
+    ## `anzahl` trägt den Knoten
+    zeilen/Anhängen({ /schlüssel = k/schlüssel; /nr = k/datei; /tiefe = tiefe; /faltbar = ordner ∧ ¬alles; /offen = offen; /text = k/name; /anzahl = N64(nr) }).
+    wenn ¬offen { ergo. }
+    kinder | Liste[G32] = Liste[G32]/Neu(&ui/arena).
+    c | G32 = k/erstes.
+    solange c >= 0
+    {
+        kinder/Anhängen(c).
+        c = r/knoten[N64(c)]/nächstes.
+    }
+    Algorithmen/SortierenNach(kinder/Sicht(); r).
+    für kind | kinder/Sicht() { AbdeckungZeilen(ui; r; z; kind; tiefe + 1; alles; zeilen). }
+}
+
+impl Wieland
+{
+    ##* Welcher Teil der Dateien geprüft ist, als Baum aus ihren Pfaden; Ordner zeigen ihre Summe. Ein Klick auf einen
+    ##* Spaltenkopf sortiert, so stehen die Lücken oben. Hoch und Runter wandern, Links und Rechts klappen, Doppelklick und
+    ##* Eingabe öffnen. In schmalen Fenstern bleibt nur die Spalte der Zeilen.
+    Abdeckung || (*ego; beschriftung | Text; dateien | []Dateiabdeckung; gewählt | *G32; stil | AbdeckungStil = {}) -> AbdeckungErgebnis
+    {
+        id | Kennung = ego/Kennung(beschriftung).
+        fid | Kennung = ego/KennungAus(id; »feld«).
+        liste | Kennung = ego/KennungAus(id; »zeilen«).
+        erg | AbdeckungErgebnis = {}.
+        vorher | G32 = *gewählt.
+        wenn *gewählt >= G32(dateien/länge) { *gewählt = -1. }
+        z | *Faltzustand = FaltzustandVon(ego; id).
+        suche | Text = z/suche/AlsText()/Zuschneiden().
+        höhe | D32 = stil/höhe.
+        wenn höhe <= 0,0 { höhe = 300,0. }
+        knoten | Liste[AbdeckungKnoten] = AbdeckungBauen(ego; dateien; suche).
+        erg/zeilen = knoten[0]/zahlen[0].
+        reihung | AbdeckungReihung = { /knoten = knoten/Sicht(); /spalte = z/spalte; /abwärts = z/abwärts }.
+        zeilen | Liste[Faltzeile] = Liste[Faltzeile]/Neu(&ego/arena).
+        AbdeckungZeilen(ego; &reihung; z; 0; 0; suche/länge > 0; &zeilen).
+
+        fi | Interaktion = ego/Interagiere(fid).
+        wenn fi/fokussiert
+        {
+            FaltTasten(ego; z; zeilen/Sicht(); liste; ABDECKUNG_ZEILE; G32(höhe : ABDECKUNG_ZEILE); gewählt).
+            wenn *gewählt >= 0 ∧ ego/NimmTaste(/Eingabe) { erg/geöffnet = *gewählt. }
+        }
+        spalten | N64 = 3.
+        wenn ego/IstEng(fid; 560,0) { spalten = 1. }
+        mit ego/Kennungsbereich(beschriftung)
+        {
+            mit ego/Listenkasten(fid; &fi; stil/breite)
+            {
+                mit ego/Zeile({ /breite = /Füllen; /innenabstand = 6,0 })
+                {
+                    ego/Textfeld(»Dateien filtern«; &z/suche; { /größe = /Klein; /platzhalter = »Dateien filtern«; /symbol = /Etwas(/Suche) }).
+                }
+                mit ego/Zeile({
+                    /breite = /Füllen; /höhe = /Punkt(30,0); /quer = /Mitte; /abstand = 12,0; /innen = { /anfang = 10,0; /ende = 14,0 };
+                    /dekor = { /füllung = ego/Farbe(/FlächeGedämpft) }
+                })
+                {
+                    ego/AbdeckungSpaltenkopf(z; 0; »Datei«; /Füllen).
+                    ego/AbdeckungSpaltenkopf(z; 1; »Zeilen«; /Punkt(150,0)).
+                    wenn spalten > 1
+                    {
+                        ego/AbdeckungSpaltenkopf(z; 2; »Zweige«; /Punkt(70,0)).
+                        ego/AbdeckungSpaltenkopf(z; 3; »Routinen«; /Punkt(80,0)).
+                    }
+                }
+                wenn zeilen/länge == 0
+                {
+                    wenn dateien/länge == 0 { ego/LeereListe(höhe; »Keine Dateien«). } sonst { ego/LeereListe(höhe; »Nichts passt zum Filter«). }
+                }
+                sonst
+                {
+                    erste; letzte |= ego/VirtuellerAusschnitt(liste; zeilen/länge; ABDECKUNG_ZEILE).
+                    mit ego/Blätterbereich(liste; { /breite = /Füllen; /höhe = /Punkt(höhe) })
+                    {
+                        wenn erste > 0 { ego/Abstandhalter(D32(erste) * ABDECKUNG_ZEILE). }
+                        für k | erste..letzte
+                        {
+                            ze | *Faltzeile = &zeilen[k].
+                            wenn ego/Abdeckungszeile(fid; liste; z; ze; &knoten[ze/anzahl]; spalten; &stil; gewählt) { erg/geöffnet = ze/nr. }
+                        }
+                        wenn letzte < zeilen/länge { ego/Abstandhalter(D32(zeilen/länge - letzte) * ABDECKUNG_ZEILE). }
+                    }
+                }
+            }
+        }
+        erg/gewählt_neu = *gewählt != vorher.
+        ergo erg.
+    }
+
+    AbdeckungSpaltenkopf || (*ego; z | *Faltzustand; spalte | G32; name | Text; breite | Maß)
+    {
+        t | *Farbtafel = ego/Maße().
+        id | Kennung = ego/Kennung(name).
+        i | Interaktion = ego/Bediene(id; wahr).
+        wenn i/geklickt
+        {
+            wenn z/spalte == spalte { z/abwärts = ¬z/abwärts. } sonst { z/spalte = spalte. z/abwärts = unwahr. }
+            ego/Animiert().
+        }
+        farbe | Farbe = FarbeMischen(ego/Farbe(/TextGedämpft); ego/Farbe(/Vordergrund); ego/Schweben(id; i/schwebt)).
+        wenn z/spalte == spalte { farbe = ego/Farbe(/Vordergrund). }
+        rand | Farbe = {}.
+        wenn i/fokus_sichtbar { rand = ego/Farbe(/Fokusring). }
+        mit ego/Zeile({
+            /kennung = id; /interaktiv = wahr; /fokussierbar = wahr; /breite = breite; /höhe = /Punkt(24,0); /quer = /Mitte; /abstand = 4,0; /innen = { /anfang = 4,0 };
+            /dekor = { /rand_farbe = rand; /rand_breite = 2,0; /radius = 6,0 }
+        })
+        {
+            ego/Textblatt(name; { /rolle = /Mittel; /größe = t/text_xs }; farbe).
+            wenn z/spalte == spalte
+            {
+                symbol | SymbolArt = /WinkelOben.
+                wenn z/abwärts { symbol = /WinkelUnten. }
+                ego/Symbolblatt(symbol; 12,0; farbe).
+            }
+        }
+    }
+
+    Abdeckungszeile || (*ego; feld | Kennung; basis | Kennung; z | *Faltzustand; ze | *Faltzeile; k | *AbdeckungKnoten; spalten | N64; stil | *AbdeckungStil;
+                        gewählt | *G32) -> Bool
+    {
+        t | *Farbtafel = ego/Maße().
+        id | Kennung = KennungNr(basis; ze/schlüssel).
+        i | Interaktion = ego/BedieneFaltzeile(feld; id; z; ze; gewählt).
+        mit ego/Zeile({
+            /kennung = id; /interaktiv = wahr; /breite = /Füllen; /höhe = /Punkt(ABDECKUNG_ZEILE); /quer = /Mitte; /abstand = 12,0; /innen = { /anfang = 10,0; /ende = 14,0 };
+            /dekor = { /füllung = Zeilenfüllung(ego; id; i/schwebt; z/IstGewählt(ze; *gewählt)) }
+        })
+        {
+            mit ego/Zeile({ /breite = /Füllen; /quer = /Mitte; /abstand = 6,0; /innen = { /anfang = D32(ze/tiefe) * 16,0 } })
+            {
+                ego/Faltwinkel(ze).
+                symbol | SymbolArt = /Datei.
+                rolle | Schriftrolle = /Fließtext.
+                wenn k/datei < 0 { symbol = /Ordner. rolle = /Mittel. }
+                ego/Symbolblatt(symbol; 14,0; ego/Farbe(/TextGedämpft)).
+                ego/Textblatt(ze/text; { /rolle = rolle; /größe = t/text_sm; /ellipsis = wahr }; ego/Farbe(/Vordergrund); { /breite = /Füllen }).
+            }
+            für s | 0..spalten
+            {
+                zahl | *Zählung = &k/zahlen[s].
+                a | D32 = zahl/Anteil().
+                farbe | FarbToken = /Gefahr.
+                wenn a * 100,0 >= stil/gut { farbe = /Erfolg. } sonst wenn a * 100,0 >= stil/mittel { farbe = /Warnung. }
+                anteil | Text = »–«.
+                wenn zahl/gesamt > 0 { anteil = AnteilText(ego; D64(zahl/getroffen); D64(zahl/gesamt)). } sonst { farbe = /TextGedämpft. }
+                breite | D32 = 70,0.
+                wenn s == 0 { breite = 150,0. }
+                wenn s == 2 { breite = 80,0. }
+                mit ego/Zeile({ /breite = /Punkt(breite); /quer = /Mitte; /abstand = 8,0; /innen = { /anfang = 4,0 } })
+                {
+                    wenn s == 0
+                    {
+                        ## die gefüllte Bahn
+                        bahn | D32 = 94,0.
+                        mit ego/Zeile({ /breite = /Punkt(bahn); /höhe = /Punkt(6,0); /dekor = { /füllung = ego/Farbe(/SteuerBahn); /radius = 3,0 } })
+                        {
+                            wenn zahl/gesamt > 0 ∧ a > 0,0 { ego/Blatt({ /breite = /Punkt(Max(bahn * a; 6,0)); /höhe = /Punkt(6,0); /dekor = { /füllung = ego/Farbe(farbe); /radius = 3,0 } }). }
+                        }
+                        farbe = /Vordergrund.
+                    }
+                    ego/Textblatt(anteil; { /größe = t/text_sm }; ego/Farbe(farbe)).
+                }
+            }
+        }
+        ego/Kurzinfo(id; TextFormat(ego; »{} von {} Zeilen«; k/zahlen[0]/getroffen; k/zahlen[0]/gesamt)).
+        ergo i/doppelt ∧ ze/nr >= 0.
+    }
+}
+
+## ---------------------------------------------------------------------------
+## 4. Herkunftsansicht
+## ---------------------------------------------------------------------------
+
+##* Ein Stand der Versionsverwaltung, aus dem Zeilen stammen
+Herkunft || schablone
+{
+    ##* Seine Kennung; gezeigt werden die ersten 7 Zeichen
+    kennung | Text.
+    ##* Gezeigt wird die erste Zeile
+    nachricht | Text.
+    autor | Text.
+    ##* Unixsekunden
+    zeit | G64.
+}
+
+HerkunftStil || schablone
+{
+    ##* Standard: füllt die Breite
+    breite | Maß.
+    ##* Höhe in Punkten (0: 360)
+    höhe | D32.
+    ##* Sprachname für die Hervorhebung
+    sprache | Text.
+    ##* Unixsekunden, von denen aus das Alter zählt (0: der neueste Stand)
+    jetzt | G64.
+    ##* Nummer der ersten Zeile (0: 1)
+    erste_zeile | N32.
+}
+
+HERKUNFT_ZEILE || 20,0.
+
+##* Wie lange etwas her ist: »gerade eben«, »vor 5 Min.«, »vor 3 Tagen«, »vor 2 Jahren«
+AlterText || (ui | *Wieland; sekunden | G64) -> Text
+{
+    s | G64 = sekunden.
+    wenn s < 60 { ergo »gerade eben«. }
+    wenn s < 3600 { ergo TextFormat(ui; »vor {} Min.«; s : 60). }
+    wenn s < 86400 { ergo TextFormat(ui; »vor {} Std.«; s : 3600). }
+    tage | G64 = s : 86400.
+    wenn tage == 1 { ergo »gestern«. }
+    wenn tage < 14 { ergo TextFormat(ui; »vor {} Tagen«; tage). }
+    wenn tage < 60 { ergo TextFormat(ui; »vor {} Wochen«; tage : 7). }
+    wenn tage < 730 { ergo TextFormat(ui; »vor {} Monaten«; tage : 30). }
+    ergo TextFormat(ui; »vor {} Jahren«; tage : 365).
+}
+
+HerkunftMaler || schablone
+{
+    ui | *Wieland.
+    text | Text.
+    je_zeile | []G32.
+    stände | []Herkunft.
+    ##* Spaltentexte je Stand
+    alter | []Text.
+    ##* 0 (ältester) bis 1 (neuester)
+    wärme | []D32.
+    erste, letzte | N64.
+    erste_nummer | N32.
+    ##* Der Stand unter dem Zeiger oder -1
+    schwebt | G32.
+    spalte, nummern | D32.
+    eng | Bool.
+    sprache | SyntaxSprache.
+    farben | [SYNTAX_ANZAHL]Farbe.
+}
+
+impl Maler für HerkunftMaler
+{
+    Male || (*ego; z | *Zeichner; r | Rechteck)
+    {
+        ui | *Wieland = ego/ui.
+        t | *Farbtafel = ui/Maße().
+        akzent | Farbe = ui/Farbe(/Akzent).
+        fest | D32 = t/text_sm.
+        nr | N64 = 0.
+        in_block | Bool = unwahr.
+        code_x | D32 = r/x + ego/spalte + ego/nummern.
+        für zeile | ego/text/Zeilen()
+        {
+            wenn nr >= ego/letzte { raus. }
+            wenn nr < ego/erste
+            {
+                in_block = SyntaxBlockStand(ego/sprache; zeile; in_block).
+                nr += 1.
+                weiter.
+            }
+            y | D32 = r/y + D32(nr) * HERKUNFT_ZEILE.
+            mitte | D32 = y + HERKUNFT_ZEILE * 0,5.
+            stand | G32 = ego/je_zeile[nr].
+            wenn stand >= 0
+            {
+                s | N64 = N64(stand).
+                wenn stand == ego/schwebt { z/Rechteck({ /x = r/x; /y = y; /breite = r/breite; /höhe = HERKUNFT_ZEILE }; ui/Farbe(/AkzentLeise)). }
+                z/Rechteck({ /x = r/x; /y = y; /breite = 3,0; /höhe = HERKUNFT_ZEILE }; MitAlpha(akzent; 0,15 + 0,85 * ego/wärme[s])).
+                ## am Anfang einer Folge (und oben im Bild) steht, woher sie kommt
+                wenn nr == 0 ∨ ego/je_zeile[nr - 1] != stand
+                {
+                    wenn nr > 0 { HaarWaagerecht(z; r/x; y; r/breite; ui/Farbe(/RahmenLeise)). }
+                    h | *Herkunft = &ego/stände[s].
+                    wenn ego/eng { SchreibeAn(ui; z; Namenskürzel(ui; h/autor); r/x + 12,0; mitte; /Anfang; /Mittel; t/text_xs; ui/Farbe(/TextSekundär)). }
+                    sonst
+                    {
+                        rechts | D32 = r/x + ego/spalte - 10,0.
+                        kennung | Text = h/kennung[0..Min(h/kennung/länge; 7)].
+                        kb | D32 = TextBreite(ui; kennung; /Festbreite; t/text_xs).
+                        SchreibeAn(ui; z; kennung; rechts - kb; mitte; /Anfang; /Festbreite; t/text_xs; ui/Farbe(/TextGedämpft)).
+                        ab | D32 = TextBreite(ui; ego/alter[s]; /Fließtext; t/text_xs).
+                        alter_x | D32 = rechts - kb - 10,0 - ab.
+                        SchreibeAn(ui; z; ego/alter[s]; alter_x; mitte; /Anfang; /Fließtext; t/text_xs; ui/Farbe(/TextGedämpft)).
+                        stil | Textstil = { /größe = t/text_xs; /ellipsis = wahr }.
+                        z/TextMittig(ui/Schriften(); h/autor; { /x = r/x + 12,0; /y = y; /breite = Max(alter_x - r/x - 20,0; 0,0); /höhe = HERKUNFT_ZEILE }; &stil; ui/Farbe(/TextSekundär)).
+                    }
+                }
+            }
+            SchreibeAn(ui; z; ZifferText(ui; ego/erste_nummer + N32(nr)); code_x - 14,0; mitte; /Ende; /Festbreite; t/text_xs; MitAlpha(ui/Farbe(/TextGedämpft); 0,7)).
+            ZeichneCodezeile(z; ui/Schriften(); ego/sprache; zeile; &in_block; code_x; y; HERKUNFT_ZEILE; fest; ui/skalierung; ego/farben; r/x + r/breite).
+            nr += 1.
+        }
+        HaarSenkrecht(z; r/x + ego/spalte; r/y + D32(ego/erste) * HERKUNFT_ZEILE; D32(ego/letzte - ego/erste) * HERKUNFT_ZEILE; ui/Farbe(/RahmenLeise)).
+    }
+}
+
+impl Wieland
+{
+    ##* Ein Quelltext, in dessen Rand steht, wer jede Zeile zuletzt geändert hat, wann und mit welchem Stand (Blame). Je
+    ##* neuer, desto kräftiger die Farbe am Rand. Unter dem Zeiger leuchten alle Zeilen desselben Stands, über dem Rand
+    ##* steht seine Nachricht; ein Klick meldet ihn. `je_zeile` nennt für jede Zeile die Stelle in `stände` (-1: noch
+    ##* nicht festgehalten). Nur sichtbare Zeilen werden gezeichnet.
+    Herkunftsansicht || (*ego; beschriftung | Text; text | Text; je_zeile | []G32; stände | []Herkunft; stil | HerkunftStil = {}) -> ListenErgebnis
+    {
+        id | Kennung = ego/Kennung(beschriftung).
+        fläche | Kennung = ego/KennungAus(id; »fläche«).
+        t | *Farbtafel = ego/Maße().
+        erg | ListenErgebnis = {}.
+        höhe | D32 = stil/höhe.
+        wenn höhe <= 0,0 { höhe = 360,0. }
+        anzahl | N64 = ZeilenZahl(text).
+        zuordnung | []G32 = BildFeld(ego; G32; anzahl).
+        für k | 0..anzahl
+        {
+            zuordnung[k] = -1.
+            wenn k < je_zeile/länge ∧ je_zeile[k] < G32(stände/länge) { zuordnung[k] = je_zeile[k]. }
+        }
+        ## Alter und Farbe je Stand
+        kopie | []Herkunft = KopiereFeld(ego; stände).
+        alter | []Text = BildFeld(ego; Text; stände/länge).
+        wärme | []D32 = BildFeld(ego; D32; stände/länge).
+        früh | G64 = 0.
+        spät | G64 = 0.
+        für k | 0..stände/länge
+        {
+            wenn k == 0 ∨ stände[k]/zeit < früh { früh = stände[k]/zeit. }
+            wenn k == 0 ∨ stände[k]/zeit > spät { spät = stände[k]/zeit. }
+        }
+        jetzt | G64 = stil/jetzt.
+        wenn jetzt == 0 { jetzt = spät. }
+        für k | 0..stände/länge
+        {
+            h | *Herkunft = &kopie[k].
+            h/kennung = ego/KopiereText(h/kennung).
+            h/autor = ego/KopiereText(h/autor).
+            alter[k] = AlterText(ego; jetzt - h/zeit).
+            wärme[k] = 1,0.
+            wenn spät > früh { wärme[k] = D32(D64(h/zeit - früh) : D64(spät - früh)). }
+        }
+        ## die Breite des Rands: ein Drittel, in Grenzen; schmal nur die Anfangsbuchstaben
+        eng | Bool = ego/IstEng(id; 560,0).
+        spalte | D32 = 240,0.
+        weiche ego/Vorbild(id) { /Etwas(r) => { spalte = Begrenze(r/breite * 0,33; 200,0; 300,0). } /Nichts => {} }
+        wenn eng { spalte = 44,0. }
+
+        erste; letzte |= ego/VirtuellerAusschnitt(id; anzahl; HERKUNFT_ZEILE).
+        i | Interaktion = ego/Interagiere(fläche).
+        am_rand | Bool = unwahr.
+        wenn i/schwebt
+        {
+            weiche ego/Vorbild(fläche)
+            {
+                /Etwas(r) =>
+                {
+                    q | D32 = Boden((ego/MausY() - r/y) : HERKUNFT_ZEILE).
+                    wenn q >= 0,0 ∧ N64(q) < anzahl { erg/schwebt = zuordnung[N64(q)]. }
+                    am_rand = ego/MausX() < r/x + spalte.
+                }
+                /Nichts => {}
+            }
+        }
+        wenn erg/schwebt >= 0
+        {
+            ego/SetzeZeiger(/Hand).
+            wenn i/geklickt { erg/geklickt = erg/schwebt. }
+        }
+        erste_nummer | N32 = Max(stil/erste_zeile; 1).
+        m | *HerkunftMaler = Bilddaten(ego; HerkunftMaler; {
+            /ui = ego; /text = ego/KopiereText(text); /je_zeile = zuordnung; /stände = kopie; /alter = alter; /wärme = wärme; /erste = erste; /letzte = letzte;
+            /erste_nummer = erste_nummer; /schwebt = erg/schwebt; /spalte = spalte; /eng = eng; /sprache = SyntaxSpracheAusName(stil/sprache); /farben = SyntaxFarben(ego);
+            /nummern = TextBreite(ego; ZifferText(ego; erste_nummer + N32(anzahl)); /Festbreite; t/text_xs) + 26,0
+        }).
+        maler | *dyn Maler = m.
+        breite | Maß = stil/breite.
+        wenn MaßArt(breite) == 0 { breite = /Füllen. }
+        mit ego/Spalte({
+            /breite = breite; /beschneiden = wahr; /innen = { /oben = 5,0; /unten = 5,0 };
+            /dekor = { /füllung = CodeFläche(ego); /rand_farbe = ego/Farbe(/Rahmen); /rand_breite = 1,0; /radius = t/radius_steuerung }
+        })
+        {
+            mit ego/Blätterbereich(id; { /breite = /Füllen; /höhe = /Punkt(höhe) })
+            {
+                ganz | D32 = D32(anzahl) * HERKUNFT_ZEILE.
+                ego/Blatt({ /kennung = fläche; /interaktiv = wahr; /breite = /Füllen; /höhe = /Punkt(ganz); /max_höhe = ganz; /maler = /Etwas(maler) }).
+            }
+        }
+        wenn am_rand ∧ erg/schwebt >= 0
+        {
+            h | *Herkunft = &stände[N64(erg/schwebt)].
+            nachricht | Text = h/nachricht.
+            für zeile | h/nachricht/Zeilen() { nachricht = zeile. raus. }
+            angaben | [2]HinweisZeile = {
+                { /name = h/autor; /wert = alter[N64(erg/schwebt)] }; { /name = »Stand«; /wert = h/kennung[0..Min(h/kennung/länge; 12)] }
+            }.
+            DiagrammHinweis(ego; nachricht; angaben; ego/MausX(); ego/MausY()).
+        }
+        ergo erg.
+    }
+}

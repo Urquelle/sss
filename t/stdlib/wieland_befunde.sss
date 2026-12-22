@@ -1,0 +1,202 @@
+## Prüfprogramm (t/stdlib_prüfungen.c): std/wieland — Problemliste, Stapelspur, Abdeckung und Herkunft (sss-nlc.36)
+## Filtern, Falten, Tasten und Klicks; ohne Fenster.
+
+#lade "std/wieland.sss"
+#lade "std/grafik/software.sss"
+#lade "std/prüf.sss"
+
+Platz || (ui | *Wieland; id | Kennung) -> Rechteck
+{
+    weiche ui/Vorbild(id)
+    {
+        /Etwas(r) => { ergo r. }
+        /Nichts => { ergo {}. }
+    }
+    unerreichbar.
+}
+
+Klick || (ui | *Wieland; x | D32; y | D32)
+{
+    ui/MausTaste(/Links; wahr; x; y).
+    ui/MausTaste(/Links; unwahr; x; y).
+}
+
+##* Klickt in die Mitte der Komponente aus dem vorigen Einzelbild; sie muss dort gestanden haben
+KlickAuf || (ui | *Wieland; id | Kennung)
+{
+    r | Rechteck = Platz(ui; id).
+    PrüfeWahr(r/breite > 0,0; »steht im Bild«).
+    Klick(ui; r/x + r/breite * 0,5; r/y + r/höhe * 0,5).
+}
+
+##* Die Kennung von `name` im Bereich `bereich`
+In || (ui | *Wieland; bereich | Text; name | Text) -> Kennung
+{
+    mit ui/Kennungsbereich(bereich) { ergo ui/Kennung(name). }
+    unerreichbar.
+}
+
+TexteBefunde || (ui | *Wieland)
+{
+    o; n |= PfadZerlegen(»a/b/c.sss«).
+    PrüfeWahr(o == »a/b« ∧ n == »c.sss«; »Pfad zerlegt«).
+    o; n = PfadZerlegen(»c.sss«).
+    PrüfeWahr(o == »« ∧ n == »c.sss«; »ohne Ordner«).
+    PrüfeWahr(ZeilenZahl(»«) == 0 ∧ ZeilenZahl(»a\nb«) == 2; »Zeilen«).
+    PrüfeGleich(AlterText(ui; 20); »gerade eben«).
+    PrüfeGleich(AlterText(ui; 300); »vor 5 Min.«).
+    PrüfeGleich(AlterText(ui; 86400 * 3); »vor 3 Tagen«).
+}
+
+Werte || schablone
+{
+    problem, datei | G32.
+    liste | ProblemlistenErgebnis.
+    spur | StapelspurErgebnis.
+    deckung | AbdeckungErgebnis.
+    herkunft | ListenErgebnis.
+}
+
+ListenBild || (ui | *Wieland; w | *Werte)
+{
+    probleme | [4]Problem = {
+        { /art = /Fehler; /meldung = »eins«; /datei = »q/a.sss«; /zeile = 4 }; { /art = /Warnung; /meldung = »zwei«; /datei = »q/b.sss«; /zeile = 7 };
+        { /art = /Fehler; /meldung = »drei«; /datei = »q/a.sss«; /zeile = 9; /spalte = 2 }; { /art = /Tipp; /meldung = »vier«; /datei = »q/b.sss« }
+    }.
+    mit ui/Einzelbild(640,0; 600,0; 1,0; 0,016)
+    {
+        mit ui/Spalte({ /breite = /Füllen }) { w/liste = ui/Problemliste(»p«; probleme; &w/problem). }
+    }
+}
+
+ProblemePrüfen || (ui | *Wieland; w | *Werte)
+{
+    für 0..2 { ListenBild(ui; w). }
+    PrüfeWahr(w/liste/gezeigt == 4 ∧ w/liste/geöffnet == -1; »alle vier«).
+    p | Kennung = ui/Kennung(»p«).
+    zeilen | Kennung = ui/KennungAus(p; »zeilen«).
+    KlickAuf(ui; KennungNr(zeilen; 0)).
+    ListenBild(ui; w).
+    PrüfeWahr(w/problem == 0 ∧ w/liste/gewählt_neu; »gewählt«).
+    ## in der Datei a folgt auf das erste gleich das dritte
+    ui/TasteGedrückt({ /taste = /Runter }).
+    ListenBild(ui; w).
+    PrüfeWahr(w/problem == 2; »nach Dateien geordnet«).
+    ui/TasteGedrückt({ /taste = /Eingabe }).
+    ListenBild(ui; w).
+    PrüfeWahr(w/liste/geöffnet == 2; »Eingabe öffnet«).
+    ## Fehler ausblenden: nur b bleibt
+    KlickAuf(ui; In(ui; »p«; »Fehler«)).
+    für 0..2 { ListenBild(ui; w). }
+    PrüfeWahr(w/liste/gezeigt == 2; »ohne Fehler«).
+    KlickAuf(ui; In(ui; »p«; »Fehler«)).
+    für 0..2 { ListenBild(ui; w). }
+    PrüfeWahr(w/liste/gezeigt == 4; »wieder alle«).
+    ## die Datei zuklappen: die nächste rückt gleich darunter
+    a | Kennung = KennungNr(zeilen; KennungVonText(»q/a.sss«; KENNUNG_SAAT)).
+    b | Kennung = KennungNr(zeilen; KennungVonText(»q/b.sss«; KENNUNG_SAAT)).
+    PrüfeWahr(Abs(Platz(ui; b)/y - Platz(ui; a)/y - PROBLEM_ZEILE * 3,0) < 0,01; »offen«).
+    KlickAuf(ui; a).
+    für 0..3 { ListenBild(ui; w). }
+    PrüfeWahr(Abs(Platz(ui; b)/y - Platz(ui; a)/y - PROBLEM_ZEILE) < 0,01; »zugeklappt«).
+    ui/MausWeg().
+}
+
+SpurBild || (ui | *Wieland; w | *Werte)
+{
+    aufrufe | [4]Stapelaufruf = {
+        { /routine = »A«; /datei = »q/a.sss«; /zeile = 2; /quelltext = »x\ny\nz«; /quelltext_ab = 1 }; { /routine = »B«; /datei = »std/b.sss«; /zeile = 5; /fremd = wahr };
+        { /routine = »C«; /datei = »std/c.sss«; /zeile = 6; /fremd = wahr }; { /routine = »D«; /datei = »q/d.sss«; /zeile = 7 }
+    }.
+    mit ui/Einzelbild(640,0; 600,0; 1,0; 0,016)
+    {
+        mit ui/Spalte({ /breite = /Füllen }) { w/spur = ui/Stapelspur(»s«; »Panik«; »so nicht«; aufrufe). }
+    }
+}
+
+SpurPrüfen || (ui | *Wieland; w | *Werte)
+{
+    für 0..2 { SpurBild(ui; w). }
+    s | Kennung = ui/Kennung(»s«).
+    PrüfeWahr(Platz(ui; KennungNr(s; 1))/breite == 0,0; »Fremdes ist zusammengefasst«).
+    KlickAuf(ui; KennungNr(s; 1000001)).
+    für 0..3 { SpurBild(ui; w). }
+    PrüfeWahr(Platz(ui; KennungNr(s; 1))/breite > 0,0 ∧ Platz(ui; KennungNr(s; 2))/breite > 0,0; »aufgeklappt«).
+    KlickAuf(ui; KennungNr(s; 3)).
+    SpurBild(ui; w).
+    PrüfeWahr(w/spur/geklickt == 3; »Aufruf gemeldet«).
+    aufrufe | [1]Stapelaufruf = { { /routine = »A«; /datei = »q/a.sss«; /zeile = 2; /spalte = 3 } }.
+    text | Text = StapelspurText(ui; »Panik«; »so nicht«; aufrufe).
+    PrüfeWahr(text/Enthält(»Panik«) ∧ text/Enthält(»q/a.sss:2:3«); »als Text«).
+    KlickAuf(ui; In(ui; »s«; »Spur kopieren«)).
+    SpurBild(ui; w).
+    PrüfeWahr(w/spur/kopiert; »kopiert«).
+    ui/MausWeg().
+}
+
+DeckungBild || (ui | *Wieland; w | *Werte)
+{
+    dateien | [3]Dateiabdeckung = {
+        { /pfad = »q/a.sss«; /zeilen = { 9; 10 } }; { /pfad = »q/tief/b.sss«; /zeilen = { 1; 10 } }; { /pfad = »t/c.sss«; /zeilen = { 0; 0 } }
+    }.
+    stände | [2]Herkunft = { { /kennung = »aaaaaaaaaa«; /nachricht = »eins«; /autor = »Mia Kern«; /zeit = 1000 }; { /kennung = »bbbb«; /autor = »Bo«; /zeit = 90000 } }.
+    je | [3]G32 = { 0; 1; 7 }.
+    mit ui/Einzelbild(640,0; 600,0; 1,0; 0,016)
+    {
+        mit ui/Spalte({ /breite = /Füllen })
+        {
+            w/deckung = ui/Abdeckung(»a«; dateien; &w/datei).
+            w/herkunft = ui/Herkunftsansicht(»h«; »x\ny\nz«; je; stände; { /höhe = 80,0 }).
+        }
+    }
+}
+
+DeckungPrüfen || (ui | *Wieland; w | *Werte)
+{
+    für 0..3 { DeckungBild(ui; w). }
+    PrüfeWahr(w/deckung/zeilen/getroffen == 10 ∧ w/deckung/zeilen/gesamt == 20; »Summe über alle«).
+    ## alle Ordner stehen anfangs offen; die Tasten gehen durch die sichtbaren Zeilen
+    ui/FordereFokus(ui/KennungAus(ui/Kennung(»a«); »feld«)).
+    für 0..8
+    {
+        ui/TasteGedrückt({ /taste = /Runter }).
+        DeckungBild(ui; w).
+        wenn w/datei == 1 { raus. }
+    }
+    PrüfeWahr(w/datei == 1 ∧ w/deckung/gewählt_neu; »zur Datei im Unterordner«).
+    ui/TasteGedrückt({ /taste = /Eingabe }).
+    DeckungBild(ui; w).
+    PrüfeWahr(w/deckung/geöffnet == 1; »geöffnet«).
+
+    r | Rechteck = Platz(ui; ui/KennungAus(ui/Kennung(»h«); »fläche«)).
+    Klick(ui; r/x + 300,0; r/y + HERKUNFT_ZEILE * 1,5).
+    DeckungBild(ui; w).
+    PrüfeWahr(w/herkunft/geklickt == 1; »zweite Zeile, zweiter Stand«).
+    Klick(ui; r/x + 300,0; r/y + HERKUNFT_ZEILE * 2,5).
+    DeckungBild(ui; w).
+    PrüfeWahr(w/herkunft/geklickt == -1; »ohne Stand«).
+    ui/MausWeg().
+}
+
+Ausführen || () -> G32
+{
+    einheit | Softwaregrafikeinheit = Softwaregrafikeinheit/Neu().
+    final einheit/Freigeben().
+    satz; f |= Schriftsatz/Neu(&einheit).
+    PrüfeWahr(f == /KeinFehler).
+    final satz/Freigeben().
+    satz/seitengröße = 64.
+    ui; g |= Wieland/Neu().
+    PrüfeWahr(g == /KeinFehler).
+    final ui/Freigeben().
+    ui/SetzeSchriften(&satz).
+    ui/palette/SetzeReduzierteBewegung(wahr).
+
+    TexteBefunde(&ui).
+    w | Werte = { /problem = -1; /datei = -1 }.
+    ProblemePrüfen(&ui; &w).
+    SpurPrüfen(&ui; &w).
+    DeckungPrüfen(&ui; &w).
+    #ausgabe 1618
+    ergo 0.
+}

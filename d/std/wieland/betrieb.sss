@@ -1,0 +1,1024 @@
+## Standardmodul: Wieland — Betrieb und Bedienung (k/wieland.md 15)
+##
+## Einbinden mit:  #lade "std/wieland/betrieb.sss"   (kommt auch mit "std/wieland.sss")
+##
+## `Zeitplanwähler` (wann ein Auftrag läuft, als Cron-Ausdruck), `Tastenbelegung` (eine Tastatur mit allen Kürzeln),
+## `Verfügbarkeitsleiste` (ein Balken je Tag und Dienst) und `Zeithistogramm` (Ereignisse je Zeitabschnitt, mit Auswahl).
+## Wieland kennt keine Uhr: Heute und jetzt kommen vom Programm.
+##
+##     ui/Zeitplanwähler(»sicherung«; &ausdruck; { /jetzt = Zeitpunkt/Jetzt()/UnixSekunden(); /versatz = 3600 }).
+##     ui/Zeithistogramm(»ereignisse«; reihen; &auswahl; { /beginn = von; /schritt = 60 }).
+
+#lade "faltliste.sss"
+#lade "regler.sss"
+#lade "std/zeitplan.sss"
+
+## ---------------------------------------------------------------------------
+## 1. Zeitplanwähler
+## ---------------------------------------------------------------------------
+
+ZeitplanStil || schablone
+{
+    ##* Standard: füllt die Breite
+    breite | Maß.
+    ##* Unixsekunden; 0: die nächsten Läufe stehen nicht da
+    jetzt | G64.
+    ##* Abstand der Ortszeit zur Weltzeit in Sekunden
+    versatz | G64.
+    ##* So viele nächste Läufe (0: 3)
+    läufe | N32.
+}
+
+ZeitplanErgebnis || schablone
+{
+    geändert | Bool.
+    ##* Der Ausdruck lässt sich lesen
+    gültig | Bool.
+}
+
+##* Was in den Feldern steht; der Ausdruck des Programms bleibt maßgeblich
+ZeitplanZustand || schablone
+{
+    ##* Prägung des Ausdrucks, zu dem die Felder gehören
+    gelesen | N64.
+    ##* Stelle in `Zeitplanart`
+    art | G32.
+    schritt | G32.
+    minute, tag | D64.
+    zeit | Uhrzeit.
+    ##* Ab Montag
+    wochentage | [7]Bool.
+}
+
+impl ZeitplanZustand
+{
+    ##* Stellt die Felder nach einem Plan ein; was er nicht nennt, bleibt
+    Übernimm || (*ego; plan | *Zeitplan)
+    {
+        ego/art = G32(plan/Art()).
+        minute | G32 = MaskeEinziges(plan/minuten).
+        stunde | G32 = MaskeEinziges(plan/stunden).
+        tag | G32 = MaskeEinziges(plan/tage).
+        wenn plan/MinutenSchritt() > 0 { ego/schritt = plan/MinutenSchritt(). }
+        wenn minute >= 0 { ego/minute = D64(minute). ego/zeit/minute = minute. }
+        wenn stunde >= 0 { ego/zeit/stunde = stunde. }
+        wenn tag > 0 { ego/tag = D64(tag). }
+        wenn ego/art == G32(Zeitplanart/Wöchentlich) { für i | 0..7 { ego/wochentage[i] = MaskeHat(plan/wochentage; (G32(i) + 1) % 7). } }
+    }
+
+    ##* Schreibt den Ausdruck zu den Feldern; bei `/Eigene` bleibt er, wie er ist
+    Schreibe || (*ego; ziel | *Textwirt)
+    {
+        wenn ego/art == G32(Zeitplanart/Eigene) { ergo. }
+        ziel/Leeren().
+        wenn ego/art == G32(Zeitplanart/Minuten)
+        {
+            wenn ego/schritt <= 1 { ziel/AnhängenText(»* * * * *«). } sonst { ziel/FormatiereIn(»*/{} * * * *«; ego/schritt). }
+        }
+        sonst wenn ego/art == G32(Zeitplanart/Stündlich) { ziel/FormatiereIn(»{} * * * *«; G32(Runde(ego/minute))). }
+        sonst wenn ego/art == G32(Zeitplanart/Täglich) { ziel/FormatiereIn(»{} {} * * *«; ego/zeit/minute; ego/zeit/stunde). }
+        sonst wenn ego/art == G32(Zeitplanart/Monatlich) { ziel/FormatiereIn(»{} {} {} * *«; ego/zeit/minute; ego/zeit/stunde; G32(Runde(ego/tag))). }
+        sonst
+        {
+            ziel/FormatiereIn(»{} {} * * «; ego/zeit/minute; ego/zeit/stunde).
+            erster | Bool = wahr.
+            i | N64 = 0.
+            solange i < 7
+            {
+                wenn ¬ego/wochentage[i] { i += 1. weiter. }
+                e | N64 = i.
+                solange e + 1 < 7 ∧ ego/wochentage[e + 1] { e += 1. }
+                wenn ¬erster { ziel/AnhängenText(»,«). }
+                erster = unwahr.
+                ## der Sonntag schreibt sich hier als 7, damit ein Bereich über das Wochenende geht
+                wenn e > i { ziel/FormatiereIn(»{}-{}«; i + 1; e + 1). } sonst { ziel/FormatiereIn(»{}«; i + 1). }
+                i = e + 1.
+            }
+        }
+    }
+}
+
+impl Wieland
+{
+    ##* Wann etwas läuft: eine der einfachen Formen mit ihren Feldern oder ein eigener Ausdruck aus fünf Feldern. Darunter
+    ##* steht, was er bedeutet und, wenn `jetzt` bekannt ist, wann er als Nächstes läuft. `ausdruck` ist der Wert des
+    ##* Programms; ändert es ihn selbst, folgen die Felder. Mindestens ein Wochentag bleibt gewählt.
+    Zeitplanwähler || (*ego; beschriftung | Text; ausdruck | *Textwirt; stil | ZeitplanStil = {}) -> ZeitplanErgebnis
+    {
+        id | Kennung = ego/Kennung(beschriftung).
+        t | *Farbtafel = ego/Maße().
+        erg | ZeitplanErgebnis = {}.
+        z; neu |= ZustandNeu(ego; ZeitplanZustand; ego/KennungAus(id; »zeitplan«)).
+        wenn neu
+        {
+            z/schritt = 5.
+            z/tag = 1,0.
+            z/zeit = { /stunde = 9 }.
+            z/wochentage[0] = wahr.
+        }
+        prägung | N64 = KennungVonText(ausdruck/AlsText(); KENNUNG_SAAT).
+        wenn neu ∨ z/gelesen != prägung
+        {
+            weiche Zeitplan/Lies(ausdruck/AlsText())
+            {
+                /Etwas(plan) => { z/Übernimm(&plan). }
+                /Nichts => { z/art = G32(Zeitplanart/Eigene). }
+            }
+        }
+        k | Kastenstil = { /art = /Spalte; /kennung = id; /breite = stil/breite; /abstand = 12,0; /quer = /Anfang }.
+        wenn MaßArt(k/breite) == 0 { k/breite = /Füllen. }
+        eng | Bool = ego/IstEng(id; 520,0).
+        mit ego/Kennungsbereich(beschriftung)
+        {
+            mit ego/Kasten(k)
+            {
+                arten | [6]Text = { »Minuten«; »Stündlich«; »Täglich«; »Wöchentlich«; »Monatlich«; »Eigener« }.
+                wenn eng { wenn ego/Auswahlfeld(»art«; arten; &z/art; { /breite = /Füllen }) { erg/geändert = wahr. } }
+                sonst { wenn ego/Segmentauswahl(»art«; arten; &z/art) { erg/geändert = wahr. } }
+                wenn ego/ZeitplanFelder(z; ausdruck) { erg/geändert = wahr. }
+                wenn erg/geändert { z/Schreibe(ausdruck). }
+                z/gelesen = KennungVonText(ausdruck/AlsText(); KENNUNG_SAAT).
+
+                weiche Zeitplan/Lies(ausdruck/AlsText())
+                {
+                    /Etwas(plan) =>
+                    {
+                        erg/gültig = wahr.
+                        worte | Textwirt = Textwirt/Neu(&ego/arena).
+                        plan/BeschreibeIn(&worte).
+                        mit ego/Zeile({ /breite = /Füllen; /quer = /Mitte; /abstand = 10,0 })
+                        {
+                            ego/Symbolblatt(/Uhr; 15,0; ego/Farbe(/TextGedämpft)).
+                            ego/Textblatt(worte/AlsText(); { /rolle = /Mittel; /größe = t/text_körper; /umbruch = wahr }; ego/Farbe(/Vordergrund); { /breite = /Füllen }).
+                            ego/Textblatt(ausdruck/AlsText(); { /rolle = /Festbreite; /größe = t/text_sm }; ego/Farbe(/TextGedämpft)).
+                        }
+                        wenn z/art == G32(Zeitplanart/Monatlich) ∧ z/tag > 28,5 { ego/Nebentext(TextFormat(ego; »Monate ohne einen {}. werden übersprungen.«; G32(Runde(z/tag)))). }
+                        wenn stil/jetzt != 0 { ego/NächsteLäufe(&plan; &stil). }
+                    }
+                    /Nichts =>
+                    {
+                        mit ego/Zeile({ /quer = /Mitte; /abstand = 10,0 })
+                        {
+                            ego/Symbolblatt(/KreisWarnung; 15,0; ego/Farbe(/Gefahr)).
+                            ego/Textblatt(»Kein gültiger Zeitplan«; { /größe = t/text_körper }; ego/Farbe(/Gefahr)).
+                        }
+                    }
+                }
+            }
+        }
+        ergo erg.
+    }
+
+    NächsteLäufe || (*ego; plan | *Zeitplan; stil | *ZeitplanStil)
+    {
+        t | *Farbtafel = ego/Maße().
+        anzahl | N32 = stil/läufe.
+        wenn anzahl == 0 { anzahl = 3. }
+        nach | G64 = stil/jetzt.
+        mit ego/Spalte({ /abstand = 4,0; /innen = { /anfang = 25,0 } })
+        {
+            für n | 0..anzahl
+            {
+                weiche plan/Nächster(nach; stil/versatz)
+                {
+                    /Etwas(s) =>
+                    {
+                        nach = s.
+                        tag | Datum = Datum/AusUnixSekunden(s + stil/versatz).
+                        ego/Textblatt(TextFormat(ego; »{}, {} {}«; WochentagKurz(tag/Wochentag()); tag; Uhrzeit/AusUnixSekunden(s + stil/versatz)); { /größe = t/text_sm };
+                                      ego/Farbe(/TextSekundär)).
+                    }
+                    /Nichts =>
+                    {
+                        wenn n == 0 { ego/Textblatt(»Läuft in den nächsten Jahren nie«; { /größe = t/text_sm }; ego/Farbe(/Warnung)). }
+                        raus.
+                    }
+                }
+            }
+        }
+    }
+
+    ## Die Felder der gewählten Form in einer Zeile
+    ZeitplanFelder || (*ego; z | *ZeitplanZustand; ausdruck | *Textwirt) -> Bool
+    {
+        erg | Bool = unwahr.
+        mit ego/Zeile({ /breite = /Füllen; /quer = /Mitte; /abstand = 10,0; /umbruch = wahr })
+        {
+            wenn z/art == G32(Zeitplanart/Minuten)
+            {
+                schritte | [11]G32 = { 1; 2; 3; 4; 5; 6; 10; 12; 15; 20; 30 }.
+                texte | [11]Text = {}.
+                wahl | G32 = 0.
+                für i | 0..11
+                {
+                    texte[i] = TextFormat(ego; »{} Minuten«; schritte[i]).
+                    wenn schritte[i] == z/schritt { wahl = G32(i). }
+                }
+                texte[0] = »1 Minute«.
+                ego/Text(»Alle«).
+                wenn ego/Auswahlfeld(»schritt«; texte; &wahl; { /breite = /Punkt(140,0) }) { z/schritt = schritte[N64(wahl)]. erg = wahr. }
+            }
+            sonst wenn z/art == G32(Zeitplanart/Stündlich)
+            {
+                ego/Text(»Zur Minute«).
+                wenn ego/Zahlenfeld(»minute«; &z/minute; { /breite = /Punkt(120,0); /klein = 0,0; /groß = 59,0 }) { erg = wahr. }
+            }
+            sonst wenn z/art == G32(Zeitplanart/Eigene)
+            {
+                mit ego/Spalte({ /breite = /Füllen; /abstand = 6,0 })
+                {
+                    wenn ego/Textfeld(»ausdruck«; ausdruck; { /platzhalter = »0 9 * * 1-5« })/geändert { erg = wahr. }
+                    ego/Nebentext(»Minute · Stunde · Tag · Monat · Wochentag«).
+                }
+            }
+            sonst
+            {
+                wenn z/art == G32(Zeitplanart/Wöchentlich) ∧ ego/Wochentagwahl(z/wochentage) { erg = wahr. }
+                wenn z/art == G32(Zeitplanart/Monatlich)
+                {
+                    ego/Text(»Am Tag«).
+                    wenn ego/Zahlenfeld(»tag«; &z/tag; { /breite = /Punkt(120,0); /klein = 1,0; /groß = 31,0 }) { erg = wahr. }
+                }
+                ego/Text(»um«).
+                wenn ego/Zeitwähler(»zeit«; &z/zeit; { /breite = /Punkt(130,0); /minuten_schritt = 5 }) { erg = wahr. }
+            }
+        }
+        ergo erg.
+    }
+
+    Wochentagwahl || (*ego; tage | []Bool) -> Bool
+    {
+        erg | Bool = unwahr.
+        zahl | N64 = 0.
+        für i | 0..7 { wenn tage[i] { zahl += 1. } }
+        mit ego/Zeile({ /abstand = 4,0 })
+        {
+            für i | 0..7
+            {
+                name | Text = WochentagKurz(G32(i)).
+                kid | Kennung = ego/Kennung(name).
+                an | Bool = tage[i].
+                ki | Interaktion = ego/Bediene(kid; wahr).
+                ## einer bleibt gewählt, sonst liefe der Plan nie
+                wenn ki/geklickt ∧ (¬an ∨ zahl > 1) { tage[i] = ¬an. erg = wahr. }
+                fläche | Farbe = FarbeMischen(ego/Farbe(/Fläche); ego/Farbe(/FlächeGedämpft); ego/Schweben(kid; ki/schwebt)).
+                schrift | Farbe = ego/Farbe(/TextSekundär).
+                rand | Farbe = ego/Farbe(/Rahmen).
+                dicke | D32 = 1,0.
+                wenn an { fläche = ego/Farbe(/SteuerAktiv). schrift = ego/Farbe(/SteuerZeichen). rand = fläche. }
+                wenn ki/fokus_sichtbar { rand = ego/Farbe(/Fokusring). dicke = 2,0. }
+                mit ego/Zeile({
+                    /kennung = kid; /interaktiv = wahr; /fokussierbar = wahr; /breite = /Punkt(34,0); /höhe = /Punkt(34,0); /haupt = /Mitte; /quer = /Mitte;
+                    /dekor = { /füllung = fläche; /radius = 17,0; /rand_farbe = rand; /rand_breite = dicke }
+                }) { ego/Textblatt(name; { /rolle = /Mittel; /größe = ego/Maße()/text_sm }; schrift). }
+            }
+        }
+        ergo erg.
+    }
+}
+
+## ---------------------------------------------------------------------------
+## 2. Tastenbelegung
+## ---------------------------------------------------------------------------
+
+##* Ein Kürzel und was es tut
+Tastenbindung || schablone
+{
+    kürzel | Tastenkürzel.
+    ##* Was es auslöst, kurz genug für eine Taste: »Speichern«
+    aktion | Text.
+    ##* Gleiche Gruppen haben dieselbe Farbe
+    gruppe | Text.
+}
+
+TastenbelegungErgebnis || schablone
+{
+    ##* Die angeklickte Taste oder `/Unbekannt`
+    taste | Taste.
+    ##* So viele Kürzel sind mehrfach vergeben, mit allen Umschaltern
+    konflikte | N64.
+}
+
+##* Eine Taste der gezeichneten Tastatur; Breite und Stelle zählen in Tastenbreiten
+Tastenkappe || schablone
+{
+    name | Text.
+    taste | Taste.
+    ##* 1: Strg, 2: Umschalt, 4: Alt
+    umschalter | N32.
+    x, breite | D32.
+    zeile | N32.
+}
+
+TastenbelegungZustand || schablone
+{
+    ##* Gezeigte Umschalter als Maske wie in `Tastenkappe`
+    maske | N32.
+}
+
+TASTATUR_BREITE || 15,0.
+TASTATUR_BLOCK || 3,5.
+
+##* Eine deutsche Tastatur mit Funktionstasten und, neben dem Hauptblock, den Tasten zum Blättern
+Tastaturtasten || (ui | *Wieland; mit_block | Bool) -> []Tastenkappe
+{
+    reihen | [66]Tastenkappe = {
+        { /name = »Esc«; /taste = /Escape; /breite = 1,0 }; { /breite = 1,0 }; { /name = »F1«; /taste = /F1; /breite = 1,0 }; { /name = »F2«; /taste = /F2; /breite = 1,0 };
+        { /name = »F3«; /taste = /F3; /breite = 1,0 }; { /name = »F4«; /taste = /F4; /breite = 1,0 }; { /breite = 0,5 }; { /name = »F5«; /taste = /F5; /breite = 1,0 };
+        { /name = »F6«; /taste = /F6; /breite = 1,0 }; { /name = »F7«; /taste = /F7; /breite = 1,0 }; { /name = »F8«; /taste = /F8; /breite = 1,0 }; { /breite = 0,5 };
+        { /name = »F9«; /taste = /F9; /breite = 1,0 }; { /name = »F10«; /taste = /F10; /breite = 1,0 }; { /name = »F11«; /taste = /F11; /breite = 1,0 }; { /name = »F12«; /taste = /F12; /breite = 1,0 };
+
+        { /name = »^«; /breite = 1,0; /zeile = 1 }; { /name = »1«; /taste = /Ziffer1; /breite = 1,0; /zeile = 1 }; { /name = »2«; /taste = /Ziffer2; /breite = 1,0; /zeile = 1 };
+        { /name = »3«; /taste = /Ziffer3; /breite = 1,0; /zeile = 1 }; { /name = »4«; /taste = /Ziffer4; /breite = 1,0; /zeile = 1 }; { /name = »5«; /taste = /Ziffer5; /breite = 1,0; /zeile = 1 };
+        { /name = »6«; /taste = /Ziffer6; /breite = 1,0; /zeile = 1 }; { /name = »7«; /taste = /Ziffer7; /breite = 1,0; /zeile = 1 }; { /name = »8«; /taste = /Ziffer8; /breite = 1,0; /zeile = 1 };
+        { /name = »9«; /taste = /Ziffer9; /breite = 1,0; /zeile = 1 }; { /name = »0«; /taste = /Ziffer0; /breite = 1,0; /zeile = 1 }; { /name = »ß«; /breite = 1,0; /zeile = 1 };
+        { /name = »´«; /breite = 1,0; /zeile = 1 }; { /name = »Rück«; /taste = /Rücktaste; /breite = 2,0; /zeile = 1 };
+
+        { /name = »Tab«; /taste = /Tabulator; /breite = 1,5; /zeile = 2 }; { /name = »Q«; /taste = /Q; /breite = 1,0; /zeile = 2 }; { /name = »W«; /taste = /W; /breite = 1,0; /zeile = 2 };
+        { /name = »E«; /taste = /E; /breite = 1,0; /zeile = 2 }; { /name = »R«; /taste = /R; /breite = 1,0; /zeile = 2 }; { /name = »T«; /taste = /T; /breite = 1,0; /zeile = 2 };
+        { /name = »Z«; /taste = /Z; /breite = 1,0; /zeile = 2 }; { /name = »U«; /taste = /U; /breite = 1,0; /zeile = 2 }; { /name = »I«; /taste = /I; /breite = 1,0; /zeile = 2 };
+        { /name = »O«; /taste = /O; /breite = 1,0; /zeile = 2 }; { /name = »P«; /taste = /P; /breite = 1,0; /zeile = 2 }; { /name = »Ü«; /breite = 1,0; /zeile = 2 }; { /name = »+«; /breite = 1,0; /zeile = 2 };
+        { /name = »#«; /breite = 1,5; /zeile = 2 };
+
+        { /name = »Fest«; /taste = /Feststell; /breite = 1,75; /zeile = 3 }; { /name = »A«; /taste = /A; /breite = 1,0; /zeile = 3 }; { /name = »S«; /taste = /S; /breite = 1,0; /zeile = 3 };
+        { /name = »D«; /taste = /D; /breite = 1,0; /zeile = 3 }; { /name = »F«; /taste = /F; /breite = 1,0; /zeile = 3 }; { /name = »G«; /taste = /G; /breite = 1,0; /zeile = 3 };
+        { /name = »H«; /taste = /H; /breite = 1,0; /zeile = 3 }; { /name = »J«; /taste = /J; /breite = 1,0; /zeile = 3 }; { /name = »K«; /taste = /K; /breite = 1,0; /zeile = 3 };
+        { /name = »L«; /taste = /L; /breite = 1,0; /zeile = 3 }; { /name = »Ö«; /breite = 1,0; /zeile = 3 }; { /name = »Ä«; /breite = 1,0; /zeile = 3 };
+        { /name = »Eingabe«; /taste = /Eingabe; /breite = 2,25; /zeile = 3 };
+
+        { /name = »Umschalt«; /umschalter = 2; /breite = 1,25; /zeile = 4 }; { /name = »<«; /breite = 1,0; /zeile = 4 }; { /name = »Y«; /taste = /Y; /breite = 1,0; /zeile = 4 };
+        { /name = »X«; /taste = /X; /breite = 1,0; /zeile = 4 }; { /name = »C«; /taste = /C; /breite = 1,0; /zeile = 4 }; { /name = »V«; /taste = /V; /breite = 1,0; /zeile = 4 };
+        { /name = »B«; /taste = /B; /breite = 1,0; /zeile = 4 }; { /name = »N«; /taste = /N; /breite = 1,0; /zeile = 4 }; { /name = »M«; /taste = /M; /breite = 1,0; /zeile = 4 }
+    }.
+    rest | [12]Tastenkappe = {
+        { /name = »,«; /breite = 1,0; /zeile = 4 }; { /name = ».«; /breite = 1,0; /zeile = 4 }; { /name = »-«; /breite = 1,0; /zeile = 4 }; { /name = »Umschalt«; /umschalter = 2; /breite = 2,75; /zeile = 4 };
+        { /name = »Strg«; /umschalter = 1; /breite = 1,25; /zeile = 5 }; { /name = »Win«; /breite = 1,25; /zeile = 5 }; { /name = »Alt«; /umschalter = 4; /breite = 1,25; /zeile = 5 };
+        { /name = »Leertaste«; /taste = /Leertaste; /breite = 6,25; /zeile = 5 }; { /name = »AltGr«; /breite = 1,25; /zeile = 5 }; { /name = »Win«; /breite = 1,25; /zeile = 5 };
+        { /name = »Menü«; /breite = 1,25; /zeile = 5 }; { /name = »Strg«; /umschalter = 1; /breite = 1,25; /zeile = 5 }
+    }.
+    ## neben dem Hauptblock; hier steht `x` schon fest
+    block | [10]Tastenkappe = {
+        { /name = »Einfg«; /taste = /Einfügen; /x = 0,0; /zeile = 1 }; { /name = »Pos1«; /taste = /Pos1; /x = 1,0; /zeile = 1 }; { /name = »Bild↑«; /taste = /BildAuf; /x = 2,0; /zeile = 1 };
+        { /name = »Entf«; /taste = /Entfernen; /x = 0,0; /zeile = 2 }; { /name = »Ende«; /taste = /Ende; /x = 1,0; /zeile = 2 }; { /name = »Bild↓«; /taste = /BildAb; /x = 2,0; /zeile = 2 };
+        { /name = »↑«; /taste = /Hoch; /x = 1,0; /zeile = 4 }; { /name = »←«; /taste = /Links; /x = 0,0; /zeile = 5 }; { /name = »↓«; /taste = /Runter; /x = 1,0; /zeile = 5 };
+        { /name = »→«; /taste = /Rechts; /x = 2,0; /zeile = 5 }
+    }.
+    erg | Liste[Tastenkappe] = Liste[Tastenkappe]/Neu(&ui/arena).
+    zeile | N32 = 0.
+    x | D32 = 0,0.
+    für i | 0..reihen/länge + rest/länge
+    {
+        k | Tastenkappe = {}.
+        wenn N64(i) < reihen/länge { k = reihen[N64(i)]. } sonst { k = rest[N64(i) - reihen/länge]. }
+        wenn k/zeile != zeile { zeile = k/zeile. x = 0,0. }
+        k/x = x.
+        x += k/breite.
+        wenn k/name/länge > 0 { erg/Anhängen(k). }
+    }
+    wenn mit_block
+    {
+        für i | 0..block/länge
+        {
+            k | Tastenkappe = block[i].
+            k/x += TASTATUR_BREITE + 0,5.
+            k/breite = 1,0.
+            erg/Anhängen(k).
+        }
+    }
+    ergo erg/Sicht().
+}
+
+##* Die Umschalter eines Kürzels als Maske wie in `Tastenkappe`
+KürzelMaske || (k | *Tastenkürzel) -> N32
+{
+    erg | N32 = 0.
+    wenn k/strg { erg += 1. }
+    wenn k/umschalt { erg += 2. }
+    wenn k/alt { erg += 4. }
+    ergo erg.
+}
+
+##* Wie eine Taste gezeichnet wird
+Tastenbild || schablone
+{
+    r | Rechteck.
+    name, aktion | Text.
+    fläche, rand, streifen, schrift | Farbe.
+    dicke | D32.
+}
+
+TastaturMaler || schablone
+{
+    ui | *Wieland.
+    tasten | []Tastenbild.
+    einheit | D32.
+}
+
+impl Maler für TastaturMaler
+{
+    Male || (*ego; z | *Zeichner; r | Rechteck)
+    {
+        satz | *Schriftsatz = ego/ui/Schriften().
+        groß | D32 = Begrenze(ego/einheit * 0,27; 8,0; 12,0).
+        klein | D32 = Begrenze(ego/einheit * 0,22; 7,0; 10,5).
+        innen | D32 = Begrenze(ego/einheit * 0,14; 3,0; 6,0).
+        für i | 0..ego/tasten/länge
+        {
+            k | *Tastenbild = &ego/tasten[i].
+            f | Rechteck = { /x = r/x + k/r/x; /y = r/y + k/r/y; /breite = k/r/breite; /höhe = k/r/höhe }.
+            z/RundRechteck(f; Min(6,0; ego/einheit * 0,16); k/fläche; k/dicke; k/rand).
+            wenn k/streifen/a > 0 { z/RundRechteck({ /x = f/x + 3,0; /y = f/y + f/höhe - 4,0; /breite = f/breite - 6,0; /höhe = 2,0 }; 1,0; k/streifen). }
+            platz | D32 = f/breite - innen * 2,0.
+            ## ein langer Name schrumpft, bevor er gekürzt wird
+            größe | D32 = groß.
+            breite | D32 = TextBreite(ego/ui; k/name; /Mittel; groß).
+            wenn breite > platz { größe = Max(groß * 0,7; groß * 0,96 * platz : breite). }
+            stil | Textstil = { /rolle = /Mittel; /größe = größe; /ellipsis = wahr }.
+            z/TextMittig(satz; k/name; { /x = f/x + innen; /y = f/y + innen * 0,5; /breite = platz; /höhe = groß * 1,4 }; &stil; k/schrift).
+            wenn k/aktion/länge > 0 ∧ f/höhe >= (groß + klein) * 1,35 + innen
+            {
+                unten | Textstil = { /größe = klein; /ellipsis = wahr }.
+                z/TextMittig(satz; k/aktion; { /x = f/x + innen; /y = f/y + f/höhe - klein * 1,4 - 5,0; /breite = platz; /höhe = klein * 1,4 }; &unten; ego/ui/Farbe(/TextSekundär)).
+            }
+        }
+    }
+}
+
+impl Wieland
+{
+    ##* Eine gezeichnete Tastatur, auf der jede belegte Taste ihre Aktion trägt, in der Farbe ihrer Gruppe. Die Auswahl
+    ##* darüber wechselt die Umschalter und zählt, was damit belegt ist. Mehrfach vergebene Kürzel sind rot. Unter dem
+    ##* Zeiger stehen alle Kürzel einer Taste, ein Klick meldet sie. Schmal fallen die Tasten zum Blättern weg.
+    Tastenbelegung || (*ego; beschriftung | Text; bindungen | []Tastenbindung; breite | Maß = {}) -> TastenbelegungErgebnis
+    {
+        id | Kennung = ego/Kennung(beschriftung).
+        fläche | Kennung = ego/KennungAus(id; »tastatur«).
+        erg | TastenbelegungErgebnis = {}.
+        z; neu |= ZustandNeu(ego; TastenbelegungZustand; id).
+
+        ## 1. zählen: je Umschalter, je Gruppe und was doppelt ist
+        zahlen | [8]N64 = {}.
+        namen | Liste[Text] = Liste[Text]/Neu(&ego/arena).
+        farben | Liste[Farbe] = Liste[Farbe]/Neu(&ego/arena).
+        gruppe_von | []N64 = BildFeld(ego; N64; bindungen/länge).
+        doppelt | []Bool = BildFeld(ego; Bool; bindungen/länge).
+        für i | 0..bindungen/länge
+        {
+            b | *Tastenbindung = &bindungen[i].
+            maske | N32 = KürzelMaske(&b/kürzel).
+            zahlen[N64(maske)] += 1.
+            g | N64 = 0.
+            solange g < namen/länge ∧ namen[g] != b/gruppe { g += 1. }
+            wenn g == namen/länge { namen/Anhängen(b/gruppe). farben/Anhängen(ego/Farbe(ReihenToken(g))). }
+            gruppe_von[i] = g.
+            schon | Bool = unwahr.
+            für j | 0..i
+            {
+                wenn bindungen[j]/kürzel/taste != b/kürzel/taste ∨ KürzelMaske(&bindungen[j]/kürzel) != maske { weiter. }
+                ## ein dreifach vergebenes Kürzel ist ein Konflikt, nicht zwei
+                wenn doppelt[j] { schon = wahr. }
+                doppelt[j] = wahr.
+                doppelt[i] = wahr.
+            }
+            wenn doppelt[i] ∧ ¬schon { erg/konflikte += 1. }
+        }
+        ## am Anfang die Umschalter mit den meisten Kürzeln
+        wenn neu { für m | 0..8 { wenn zahlen[m] > zahlen[N64(z/maske)] { z/maske = N32(m). } } }
+
+        k | Kastenstil = { /art = /Spalte; /kennung = id; /breite = breite; /abstand = 12,0 }.
+        wenn MaßArt(breite) == 0 { k/breite = /Füllen. }
+        weit | D32 = 760,0.
+        weiche ego/Vorbild(id) { /Etwas(r) => { wenn r/breite > 0,0 { weit = r/breite. } } /Nichts => { ego/Animiert(). } }
+        mit_block | Bool = weit >= 600,0.
+        spanne | D32 = TASTATUR_BREITE.
+        wenn mit_block { spanne += TASTATUR_BLOCK. }
+        einheit | D32 = Min(weit : spanne; 46,0).
+        tasten | []Tastenkappe = Tastaturtasten(ego; mit_block).
+
+        mit ego/Kennungsbereich(beschriftung)
+        {
+            mit ego/Kasten(k)
+            {
+                mit ego/Zeile({ /breite = /Füllen; /quer = /Mitte; /abstand = 12,0; /umbruch = wahr })
+                {
+                    ## Strg+Alt und die anderen selteneren nur, wenn sie vorkommen
+                    masken | [8]N32 = {}.
+                    optionen | [8]Text = {}.
+                    n | N64 = 0.
+                    wahl | G32 = 0.
+                    texte | [8]Text = { »Ohne«; »Strg«; »Umschalt«; »Strg+Umschalt«; »Alt«; »Strg+Alt«; »Umschalt+Alt«; »Alle drei« }.
+                    für m | 0..8
+                    {
+                        wenn m != 0 ∧ m != 1 ∧ m != 2 ∧ m != 4 ∧ zahlen[m] == 0 { weiter. }
+                        wenn N32(m) == z/maske { wahl = G32(n). }
+                        masken[n] = N32(m).
+                        optionen[n] = TextFormat(ego; »{} {}«; texte[m]; zahlen[m]).
+                        wenn zahlen[m] == 0 { optionen[n] = texte[m]. }
+                        n += 1.
+                    }
+                    wenn ego/Segmentauswahl(»umschalter«; optionen[0..n]; &wahl) { z/maske = masken[N64(wahl)]. ego/Animiert(). }
+                    wenn erg/konflikte > 0
+                    {
+                        mit ego/Zeile({ /quer = /Mitte; /abstand = 6,0 })
+                        {
+                            ego/Symbolblatt(/DreieckWarnung; 14,0; ego/Farbe(/Gefahr)).
+                            ego/Textblatt(TextFormat(ego; »{} mehrfach vergeben«; erg/konflikte); { /größe = ego/Maße()/text_sm }; ego/Farbe(/Gefahr)).
+                        }
+                    }
+                }
+
+                ## 2. die Tasten
+                i | Interaktion = ego/Interagiere(fläche).
+                ort | Rechteck = {}.
+                weiche ego/Vorbild(fläche) { /Etwas(r) => { ort = r. } /Nichts => {} }
+                unter | G32 = -1.
+                bilder | []Tastenbild = BildFeld(ego; Tastenbild; tasten/länge).
+                für j | 0..tasten/länge
+                {
+                    ta | *Tastenkappe = &tasten[j].
+                    ## die Funktionstasten stehen etwas abgesetzt
+                    y | D32 = D32(ta/zeile) * einheit.
+                    wenn ta/zeile > 0 { y += einheit * 0,25. }
+                    b | *Tastenbild = &bilder[j].
+                    b/r = { /x = ta/x * einheit + 1,5; /y = y + 1,5; /breite = ta/breite * einheit - 3,0; /höhe = einheit - 3,0 }.
+                    b/name = ta/name.
+                    b/fläche = ego/Farbe(/Fläche).
+                    b/rand = ego/Farbe(/Rahmen).
+                    b/dicke = 1,0.
+                    b/schrift = ego/Farbe(/TextSekundär).
+                    schwebt | Bool = i/schwebt ∧ b/r/Enthält(ego/MausX() - ort/x; ego/MausY() - ort/y).
+                    wenn schwebt { unter = G32(j). }
+                    wenn ta/umschalter > 0 ∧ (z/maske : ta/umschalter) % 2 == 1
+                    {
+                        b/fläche = ego/Farbe(/AkzentLeise).
+                        b/rand = ego/Farbe(/Akzent).
+                        b/dicke = 1,5.
+                        b/schrift = ego/Farbe(/Akzent).
+                    }
+                    wenn ta/taste == /Unbekannt { wenn ta/umschalter == 0 { b/schrift = ego/Farbe(/TextGedämpft). } weiter. }
+                    für q | 0..bindungen/länge
+                    {
+                        v | *Tastenbindung = &bindungen[q].
+                        wenn v/kürzel/taste != ta/taste ∨ KürzelMaske(&v/kürzel) != z/maske { weiter. }
+                        farbe | Farbe = farben[gruppe_von[q]].
+                        b/fläche = FarbeMischen(ego/Farbe(/Fläche); farbe; 0,16).
+                        b/rand = FarbeMischen(ego/Farbe(/Rahmen); farbe; 0,5).
+                        b/schrift = ego/Farbe(/Vordergrund).
+                        b/streifen = farbe.
+                        b/aktion = ego/KopiereText(v/aktion).
+                        wenn doppelt[q]
+                        {
+                            b/fläche = FarbeMischen(ego/Farbe(/Fläche); ego/Farbe(/Gefahr); 0,16).
+                            b/rand = ego/Farbe(/Gefahr).
+                            b/dicke = 1,5.
+                        }
+                    }
+                    wenn schwebt { b/fläche = FarbeMischen(b/fläche; ego/Farbe(/Vordergrund); 0,06). }
+                }
+                m | *TastaturMaler = Bilddaten(ego; TastaturMaler; { /ui = ego; /tasten = bilder; /einheit = einheit }).
+                maler | *dyn Maler = m.
+                ego/Blatt({ /kennung = fläche; /interaktiv = wahr; /breite = /Punkt(spanne * einheit); /höhe = /Punkt(einheit * 6,25); /maler = /Etwas(maler) }).
+                wenn unter >= 0
+                {
+                    ta | *Tastenkappe = &tasten[N64(unter)].
+                    zeilen | Liste[HinweisZeile] = Liste[HinweisZeile]/Neu(&ego/arena).
+                    für q | 0..bindungen/länge
+                    {
+                        v | *Tastenbindung = &bindungen[q].
+                        wenn ta/taste == /Unbekannt ∨ v/kürzel/taste != ta/taste { weiter. }
+                        zeilen/Anhängen({ /name = v/aktion; /wert = ego/KürzelText(v/kürzel); /farbe = farben[gruppe_von[q]] }).
+                    }
+                    wenn zeilen/länge > 0 { DiagrammHinweis(ego; »«; zeilen/Sicht(); ego/MausX(); ego/MausY()). ego/SetzeZeiger(/Hand). }
+                    wenn i/geklickt { erg/taste = ta/taste. }
+                }
+                wenn namen/länge > 1 ∨ (namen/länge == 1 ∧ namen[0]/länge > 0) { DiagrammLegende(ego; namen/Sicht(); farben/Sicht()). }
+            }
+        }
+        ergo erg.
+    }
+}
+
+## ---------------------------------------------------------------------------
+## 3. Verfügbarkeitsleiste
+## ---------------------------------------------------------------------------
+
+##* Ein Dienst und wie gut er an jedem Tag erreichbar war
+Dienst || schablone
+{
+    name | Text.
+    ##* 0 bis 1 je Tag, der jüngste zuletzt; negativ: keine Angaben
+    tage | []D32.
+}
+
+VerfügbarkeitStil || schablone
+{
+    ##* Standard: füllt die Breite
+    breite | Maß.
+    ##* Der Tag des letzten Werts; ohne ihn steht im Hinweis »vor n Tagen«
+    heute | Datum.
+    ##* Ab hier in Betrieb, ab dort eingeschränkt, darunter ausgefallen
+    gut | D32 = 0,999.
+    eingeschränkt | D32 = 0,95.
+}
+
+VerfügbarkeitErgebnis || schablone
+{
+    ##* Dienst und Tag unter dem Zeiger oder -1
+    dienst | G32 = -1.
+    tag | G32 = -1.
+}
+
+##* Ein Anteil in Prozent mit zwei Stellen, abgerundet: 100 % steht nur da, wenn es stimmt
+VerfügbarkeitText || (ui | *Wieland; anteil | D64) -> Text
+{
+    wenn anteil >= 1,0 { ergo »100 %«. }
+    ergo TextFormat(ui; »{} %«; ZahlText(ui; Boden(anteil * 10000,0 + 0,0001) : 100,0; 2)).
+}
+
+VerfügbarkeitZeichen || (anteil | D32; stil | *VerfügbarkeitStil) -> (name | Text; farbe | FarbToken)
+{
+    wenn anteil < 0,0 { ergo »Keine Angaben«; /TextGedämpft. }
+    wenn anteil >= stil/gut { ergo »In Betrieb«; /Erfolg. }
+    wenn anteil >= stil/eingeschränkt { ergo »Eingeschränkt«; /Warnung. }
+    ergo »Ausgefallen«; /Gefahr.
+}
+
+VerfügbarkeitMaler || schablone
+{
+    ##* Eine Farbe je gezeigtem Tag
+    farben | []Farbe.
+    ##* Unter dem Zeiger oder -1
+    schwebt | G32.
+    lücke | D32.
+}
+
+impl Maler für VerfügbarkeitMaler
+{
+    Male || (*ego; z | *Zeichner; r | Rechteck)
+    {
+        n | N64 = ego/farben/länge.
+        wenn n == 0 { ergo. }
+        schritt | D32 = (r/breite + ego/lücke) : D32(n).
+        breite | D32 = schritt - ego/lücke.
+        für k | 0..n
+        {
+            hoch | D32 = 0,0.
+            wenn G32(k) == ego/schwebt { hoch = 2,0. }
+            z/RundRechteck({ /x = r/x + D32(k) * schritt; /y = r/y + 2,0 - hoch; /breite = breite; /höhe = r/höhe - 4,0 + hoch * 2,0 }; Min(breite * 0,5; 2,5); ego/farben[k]).
+        }
+    }
+}
+
+impl Wieland
+{
+    ##* Dienste mit einem Balken je Tag: grün in Betrieb, gelb eingeschränkt, rot ausgefallen, grau ohne Angaben. Daneben der
+    ##* Stand des letzten Tags und die Verfügbarkeit über die gezeigte Zeit. Passen nicht alle Tage hin, fallen die ältesten weg.
+    Verfügbarkeitsleiste || (*ego; beschriftung | Text; dienste | []Dienst; stil | VerfügbarkeitStil = {}) -> VerfügbarkeitErgebnis
+    {
+        id | Kennung = ego/Kennung(beschriftung).
+        t | *Farbtafel = ego/Maße().
+        erg | VerfügbarkeitErgebnis = {}.
+        breite | Maß = stil/breite.
+        wenn MaßArt(breite) == 0 { breite = /Füllen. }
+        weit | D32 = 600,0.
+        weiche ego/Vorbild(id) { /Etwas(r) => { wenn r/breite > 0,0 { weit = r/breite. } } /Nichts => { ego/Animiert(). } }
+        meiste | N64 = 0.
+        mit ego/Spalte({ /kennung = id; /breite = breite; /abstand = 14,0 })
+        {
+            für d | 0..dienste/länge
+            {
+                s | *Dienst = &dienste[d].
+                ## die jüngsten Tage, die mit mindestens drei Punkten Breite hineinpassen
+                lücke | D32 = 2,0.
+                wenn weit : D32(Max(s/tage/länge; 1)) >= 9,0 { lücke = 3,0. }
+                n | N64 = Min(s/tage/länge; N64((weit + lücke) : (3,0 + lücke))).
+                ab | N64 = s/tage/länge - n.
+                meiste = Max(meiste; n).
+                summe | D64 = 0,0.
+                gezählt | N64 = 0.
+                farben | []Farbe = BildFeld(ego; Farbe; n).
+                für k | 0..n
+                {
+                    a | D32 = s/tage[ab + k].
+                    *; farbe |= VerfügbarkeitZeichen(a; &stil).
+                    farben[k] = ego/Farbe(farbe).
+                    wenn a < 0,0 { farben[k] = ego/Farbe(/SteuerBahn). weiter. }
+                    summe += D64(a).
+                    gezählt += 1.
+                }
+                letzter | D32 = -1,0.
+                wenn n > 0 { letzter = s/tage[s/tage/länge - 1]. }
+                name; ton |= VerfügbarkeitZeichen(letzter; &stil).
+                bid | Kennung = KennungNr(id; d).
+                bi | Interaktion = ego/Interagiere(bid).
+                unter | G32 = -1.
+                wenn bi/schwebt ∧ n > 0
+                {
+                    weiche ego/Vorbild(bid)
+                    {
+                        /Etwas(r) => { wenn r/breite > 0,0 { unter = G32(Begrenze((ego/MausX() - r/x) : r/breite * D32(n); 0,0; D32(n) - 0,5)). } }
+                        /Nichts => {}
+                    }
+                }
+                mit ego/Spalte({ /breite = /Füllen; /abstand = 6,0 })
+                {
+                    mit ego/Zeile({ /breite = /Füllen; /quer = /Mitte; /abstand = 8,0 })
+                    {
+                        ego/Blatt({ /breite = /Punkt(8,0); /höhe = /Punkt(8,0); /dekor = { /füllung = ego/Farbe(ton); /radius = 4,0 } }).
+                        ego/Textblatt(s/name; { /rolle = /Mittel; /größe = t/text_körper; /ellipsis = wahr }; ego/Farbe(/Vordergrund); { /breite = /Füllen }).
+                        ego/Textblatt(name; { /größe = t/text_sm }; ego/Farbe(ton)).
+                        wenn gezählt > 0 { ego/Textblatt(VerfügbarkeitText(ego; summe : D64(gezählt)); { /größe = t/text_sm }; ego/Farbe(/TextSekundär)). }
+                    }
+                    m | *VerfügbarkeitMaler = Bilddaten(ego; VerfügbarkeitMaler; { /farben = farben; /schwebt = unter; /lücke = lücke }).
+                    maler | *dyn Maler = m.
+                    ego/Blatt({ /kennung = bid; /interaktiv = wahr; /breite = /Füllen; /höhe = /Punkt(30,0); /maler = /Etwas(maler) }).
+                }
+                wenn unter >= 0
+                {
+                    erg/dienst = G32(d).
+                    erg/tag = G32(ab) + unter.
+                    a | D32 = s/tage[ab + N64(unter)].
+                    zurück | G64 = G64(n) - 1 - G64(unter).
+                    tag | Text = TextFormat(ego; »Vor {} Tagen«; zurück).
+                    wenn zurück == 0 { tag = »Heute«. } sonst wenn zurück == 1 { tag = »Gestern«. }
+                    wenn stil/heute/Gültig() { tag = TextFormat(ego; »{}«; stil/heute - { /tage = zurück }). }
+                    stand; farbe |= VerfügbarkeitZeichen(a; &stil).
+                    zahl | Text = »«.
+                    wenn a >= 0,0 { zahl = VerfügbarkeitText(ego; D64(a)). }
+                    zeilen | [1]HinweisZeile = { { /name = stand; /wert = zahl; /farbe = ego/Farbe(farbe) } }.
+                    DiagrammHinweis(ego; tag; zeilen; ego/MausX(); ego/MausY()).
+                }
+            }
+            wenn meiste > 1
+            {
+                mit ego/Zeile({ /breite = /Füllen; /haupt = /Verteilen })
+                {
+                    ego/Textblatt(TextFormat(ego; »Vor {} Tagen«; meiste - 1); { /größe = t/text_xs }; ego/Farbe(/TextGedämpft)).
+                    ego/Textblatt(»Heute«; { /größe = t/text_xs }; ego/Farbe(/TextGedämpft)).
+                }
+            }
+        }
+        ergo erg.
+    }
+}
+
+## ---------------------------------------------------------------------------
+## 4. Zeithistogramm
+## ---------------------------------------------------------------------------
+
+##* Wie viele Ereignisse einer Art in jedem Abschnitt lagen
+Ereignisreihe || schablone
+{
+    name | Text.
+    anzahlen | []N32.
+    ##* `/Standard`: die Reihenfarbe an ihrer Stelle
+    farbe | Farbton.
+}
+
+##* Gewählte Abschnitte, `von` bis vor `bis`; beide gleich: keine Wahl
+Abschnittswahl || schablone
+{
+    von, bis | N64.
+}
+
+HistogrammStil || schablone
+{
+    ##* Standard: füllt die Breite
+    breite | Maß.
+    ##* Höhe des Diagramms in Punkten (0: 140)
+    höhe | D32.
+    ##* Unixsekunden, bei denen der erste Abschnitt beginnt, und die Länge jedes Abschnitts (0: 60)
+    beginn | G64.
+    schritt | G64.
+    ##* Abstand der Ortszeit zur Weltzeit in Sekunden
+    versatz | G64.
+    ohne_legende | Bool.
+}
+
+HistogrammErgebnis || schablone
+{
+    ##* Die Auswahl hat sich geändert (auch während des Ziehens)
+    geändert | Bool.
+    ##* Der Abschnitt unter dem Zeiger oder -1
+    schwebt | G32 = -1.
+}
+
+HISTOGRAMM_LINKS || 40,0.
+HISTOGRAMM_UNTEN || 20,0.
+
+HistogrammZustand || schablone
+{
+    zieht, bewegt | Bool.
+    ##* Der Abschnitt, in dem das Ziehen begann
+    anker | N64.
+}
+
+##* Der Abstand der Zeitmarken in Sekunden: der kleinste übliche, der mindestens `grob` lang ist
+ZeitmarkenSchritt || (grob | D64) -> G64
+{
+    üblich | [20]G64 = {
+        1; 5; 10; 15; 30; 60; 120; 300; 600; 900; 1800; 3600; 7200; 10800; 21600; 43200; 86400; 172800; 604800; 1209600
+    }.
+    für i | 0..20 { wenn D64(üblich[i]) >= grob { ergo üblich[i]. } }
+    ergo G64(Decke(grob : 2592000,0)) * 2592000.
+}
+
+##* Die Zeit einer Marke: das Datum zu Mitternacht und bei ganzen Tagen, sonst die Uhrzeit, unter einer Minute mit Sekunden
+ZeitmarkeText || (ui | *Wieland; ort | G64; schritt | G64) -> Text
+{
+    *; im_tag |= TeileUnixSekunden(ort).
+    d | Datum = Datum/AusUnixSekunden(ort).
+    wenn schritt >= 86400 ∨ im_tag == 0 { ergo TextFormat(ui; »{:02}.{:02}.«; d/tag; d/monat). }
+    wenn schritt < 60 { ergo TextFormat(ui; »{:02}:{:02}:{:02}«; im_tag : 3600; im_tag % 3600 : 60; im_tag % 60). }
+    ergo TextFormat(ui; »{:02}:{:02}«; im_tag : 3600; im_tag % 3600 : 60).
+}
+
+HistogrammMaler || schablone
+{
+    ui | *Wieland.
+    ##* Reihen hintereinander, je Abschnitt eine Zahl
+    werte | []N32.
+    farben | []Farbe.
+    abschnitte | N64.
+    skala | Skala.
+    beginn, schritt | G64.
+    wahl | Abschnittswahl.
+    schwebt | G32.
+    auftritt | D32.
+    fokus | Bool.
+}
+
+impl Maler für HistogrammMaler
+{
+    Male || (*ego; z | *Zeichner; r | Rechteck)
+    {
+        ui | *Wieland = ego/ui.
+        klein | D32 = ui/Maße()/text_xs.
+        matt | Farbe = ui/Farbe(/TextGedämpft).
+        plot | Rechteck = { /x = r/x + HISTOGRAMM_LINKS; /y = r/y + 6,0; /breite = r/breite - HISTOGRAMM_LINKS; /höhe = r/höhe - HISTOGRAMM_UNTEN - 6,0 }.
+        für k | 0..=ego/skala/striche
+        {
+            v | D64 = ego/skala/Strich(k).
+            y | D32 = plot/y + plot/höhe * (1,0 - ego/skala/Lage(v)).
+            HaarWaagerecht(z; plot/x; y; plot/breite; ui/Farbe(/RahmenLeise)).
+            SchreibeAn(ui; z; ego/skala/Beschriften(ui; v; {}); plot/x - 8,0; y; /Ende; /Fließtext; klein; matt).
+        }
+        n | N64 = ego/abschnitte.
+        wenn n == 0 ∨ plot/breite <= 0,0 { ergo. }
+        bw | D32 = plot/breite : D32(n).
+        lücke | D32 = 0,0.
+        wenn bw >= 4,0 { lücke = 1,0. }
+        gewählt | Bool = ego/wahl/bis > ego/wahl/von.
+        wenn gewählt
+        {
+            z/Rechteck({ /x = plot/x + D32(ego/wahl/von) * bw; /y = plot/y; /breite = D32(ego/wahl/bis - ego/wahl/von) * bw; /höhe = plot/höhe }; ui/Farbe(/AkzentLeise)).
+        }
+        für k | 0..n
+        {
+            x | D32 = plot/x + D32(k) * bw.
+            wenn ego/schwebt == G32(k) { z/Rechteck({ /x = x; /y = plot/y; /breite = bw; /höhe = plot/höhe }; ui/Farbe(/Schweben)). }
+            unten | D32 = plot/y + plot/höhe.
+            stärke | D32 = 1,0.
+            wenn gewählt ∧ (k < ego/wahl/von ∨ k >= ego/wahl/bis) { stärke = 0,35. }
+            für j | 0..ego/farben/länge
+            {
+                w | N32 = ego/werte[N64(j) * n + k].
+                wenn w == 0 { weiter. }
+                h | D32 = Max(ego/skala/Lage(D64(w)) * plot/höhe * ego/auftritt; 1,0).
+                z/Rechteck({ /x = x + lücke * 0,5; /y = unten - h; /breite = Max(bw - lücke; 0,5); /höhe = h }; MitAlpha(ego/farben[N64(j)]; stärke)).
+                unten -= h.
+            }
+        }
+        wenn gewählt
+        {
+            HaarSenkrecht(z; plot/x + D32(ego/wahl/von) * bw; plot/y; plot/höhe; ui/Farbe(/Akzent)).
+            HaarSenkrecht(z; plot/x + D32(ego/wahl/bis) * bw - 1,0; plot/y; plot/höhe; ui/Farbe(/Akzent)).
+        }
+        ## die Zeitmarken, wo sie hingehören: auf vollen Schritten der Ortszeit
+        dauer | G64 = G64(n) * ego/schritt.
+        marke | G64 = Max(ZeitmarkenSchritt(D64(dauer) * 64,0 : D64(plot/breite)); ego/schritt).
+        ort | G64 = ego/beginn - ego/beginn % marke.
+        wenn ort < ego/beginn { ort += marke. }
+        solange ort <= ego/beginn + dauer
+        {
+            x | D32 = plot/x + D32(D64(ort - ego/beginn) : D64(dauer)) * plot/breite.
+            text | Text = ZeitmarkeText(ui; ort; marke).
+            halb | D32 = TextBreite(ui; text; /Fließtext; klein) * 0,5.
+            wenn x + halb <= r/Rechts() { SchreibeAn(ui; z; text; x; r/Unten() - HISTOGRAMM_UNTEN * 0,5; /Mitte; /Fließtext; klein; matt). }
+            ort += marke.
+        }
+        wenn ego/fokus { z/RundRechteck({ /x = plot/x - 2,0; /y = plot/y - 2,0; /breite = plot/breite + 4,0; /höhe = plot/höhe + 4,0 }; 4,0; {}; 2,0; ui/Farbe(/Fokusring)). }
+    }
+}
+
+impl Wieland
+{
+    ##* Wie viele Ereignisse in jedem Zeitabschnitt lagen, nach Arten gestapelt: der Kopf einer Protokollansicht. Ziehen wählt
+    ##* ganze Abschnitte, ein Klick hebt die Wahl auf. Mit Fokus schieben die Pfeile die Wahl, mit Umschalt verlängern sie
+    ##* sie, Escape hebt sie auf.
+    Zeithistogramm || (*ego; beschriftung | Text; reihen | []Ereignisreihe; wahl | *Abschnittswahl; stil | HistogrammStil = {}) -> HistogrammErgebnis
+    {
+        id | Kennung = ego/Kennung(beschriftung).
+        erg | HistogrammErgebnis = {}.
+        d | DiagrammRahmen = DiagrammBeginne(ego; id).
+        z | *HistogrammZustand = Zustand(ego; HistogrammZustand; ego/KennungAus(id; »ziehen«)).
+        n | N64 = 0.
+        für r | reihen { n = Max(n; r/anzahlen/länge). }
+        vorher | Abschnittswahl = *wahl.
+        wahl/bis = Min(wahl/bis; n).
+        wahl/von = Min(wahl/von; wahl/bis).
+        schritt | G64 = stil/schritt.
+        wenn schritt <= 0 { schritt = 60. }
+        beginn | G64 = stil/beginn + stil/versatz.
+
+        ## eine Kopie, höchste Summe und Summen je Reihe
+        zahlen | []N32 = BildFeld(ego; N32; n * reihen/länge).
+        namen | []Text = BildFeld(ego; Text; reihen/länge).
+        farben | []Farbe = BildFeld(ego; Farbe; reihen/länge).
+        höchste | N64 = 0.
+        für j | 0..reihen/länge
+        {
+            summe | N64 = 0.
+            für k | 0..reihen[j]/anzahlen/länge
+            {
+                zahlen[j * n + k] = reihen[j]/anzahlen[k].
+                summe += N64(reihen[j]/anzahlen[k]).
+            }
+            namen[j] = TextFormat(ego; »{} {}«; reihen[j]/name; GruppenText(ego; D64(summe); 0)).
+            farben[j] = TonFarbe(ego; reihen[j]/farbe; j).
+        }
+        für k | 0..n
+        {
+            summe | N64 = 0.
+            für j | 0..reihen/länge { summe += N64(zahlen[j * n + k]). }
+            höchste = Max(höchste; summe).
+        }
+
+        ## Zeiger
+        weit | D32 = d/vor/breite - HISTOGRAMM_LINKS.
+        stelle | N64 = 0.
+        wenn n > 0 ∧ weit > 0,0
+        {
+            q | D32 = (ego/MausX() - d/vor/x - HISTOGRAMM_LINKS) : weit * D32(n).
+            stelle = N64(Begrenze(q; 0,0; D32(n) - 0,5)).
+            wenn d/i/schwebt ∧ q >= 0,0 ∧ q < D32(n) { erg/schwebt = G32(stelle). }
+            wenn d/i/gedrückt
+            {
+                wenn ¬z/zieht { z/zieht = wahr. z/bewegt = unwahr. z/anker = stelle. }
+                wenn d/i/ziehen { z/bewegt = wahr. }
+                wenn z/bewegt { *wahl = { /von = Min(z/anker; stelle); /bis = Max(z/anker; stelle) + 1 }. }
+            }
+            sonst
+            {
+                wenn (z/zieht ∨ d/i/geklickt) ∧ ¬z/bewegt { *wahl = {}. }
+                z/zieht = unwahr.
+                z/bewegt = unwahr.
+            }
+        }
+        wenn d/i/fokussiert ∧ n > 0
+        {
+            lang | N64 = wahl/bis - wahl/von.
+            wenn lang > 0 ∧ ego/NimmTaste(/Escape) { *wahl = {}. lang = 0. }
+            weiter_so | Bool = ego/eingabe/umschalt.
+            wenn ego/NimmTaste(/Rechts)
+            {
+                wenn lang == 0 { *wahl = { /von = 0; /bis = 1 }. }
+                sonst wenn wahl/bis < n { wahl/bis += 1. wenn ¬weiter_so { wahl/von += 1. } }
+            }
+            wenn ego/NimmTaste(/Links)
+            {
+                wenn lang == 0 { *wahl = { /von = n - 1; /bis = n }. }
+                sonst wenn weiter_so { wenn lang > 1 { wahl/bis -= 1. } }
+                sonst wenn wahl/von > 0 { wahl/von -= 1. wahl/bis -= 1. }
+            }
+        }
+        erg/geändert = wahl/von != vorher/von ∨ wahl/bis != vorher/bis.
+
+        höhe | D32 = stil/höhe.
+        wenn höhe <= 0,0 { höhe = 140,0. }
+        breite | Maß = stil/breite.
+        wenn MaßArt(breite) == 0 { breite = /Füllen. }
+        m | *HistogrammMaler = Bilddaten(ego; HistogrammMaler; {
+            /ui = ego; /werte = zahlen; /farben = farben; /abschnitte = n; /skala = SchöneSkala(0,0; D64(Max(höchste; 1)); 3); /beginn = beginn; /schritt = schritt;
+            /wahl = *wahl; /schwebt = erg/schwebt; /auftritt = d/auftritt; /fokus = d/i/fokus_sichtbar
+        }).
+        maler | *dyn Maler = m.
+        mit ego/Spalte({ /breite = breite; /abstand = 8,0 })
+        {
+            ego/Blatt({ /kennung = id; /interaktiv = wahr; /fokussierbar = wahr; /breite = /Füllen; /höhe = /Punkt(höhe); /maler = /Etwas(maler) }).
+            wenn ¬stil/ohne_legende ∧ reihen/länge > 1 { DiagrammLegende(ego; namen; farben). }
+        }
+        wenn erg/schwebt >= 0 ∧ ¬z/zieht
+        {
+            k | N64 = N64(erg/schwebt).
+            zeilen | []HinweisZeile = BildFeld(ego; HinweisZeile; reihen/länge).
+            für j | 0..reihen/länge { zeilen[j] = { /name = reihen[j]/name; /wert = GruppenText(ego; D64(zahlen[j * n + k]); 0); /farbe = farben[j] }. }
+            von | G64 = beginn + G64(k) * schritt.
+            feiner | G64 = Min(schritt; 3600).
+            titel | Text = TextFormat(ego; »{} – {}«; ZeitmarkeText(ego; von; feiner); ZeitmarkeText(ego; von + schritt; feiner)).
+            wenn schritt == 86400 { titel = ZeitmarkeText(ego; von; schritt). }
+            DiagrammHinweis(ego; titel; zeilen; ego/MausX(); ego/MausY()).
+        }
+        ergo erg.
+    }
+}

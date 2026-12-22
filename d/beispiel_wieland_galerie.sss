@@ -19,6 +19,10 @@
 ##   »Werkzeuge«      Flammendiagramm, Netzwasserfall, Commitgraph, Bauablauf, Prüfübersicht, Regexprüfer, Leinwand,
 ##                    Verlaufs- und Stufenregler, Palettenstreifen, Seitenverhältniswähler, Saatfeld
 ##   »Gespräch«       Nachrichten, Kommentar, Überlegung, Werkzeugaufruf, Agentenplan, Quellen, Eingabezeile, Sprachnotiz
+##   »Betrieb«        Problemliste, Stapelspur, Abdeckung, Herkunftsansicht, Anfrageleiste, Schlüssel-Wert-Editor, Endpunkte,
+##                    Funktionsschalter, Verfügbarkeitsleiste, Zeithistogramm, Zeitplanwähler, Tastenbelegung
+##   »Assistent«      Modellwähler, Kontextmesser, Vorschläge, Antwortaktionen, Anwesenheit, Ergebniskarte, Statusmarken,
+##                    Auswahlleiste, Verhältnisregler, Optionsfeld mit Aktion
 ## Über allem steht eine Menüleiste (F10 setzt die Tastatur darauf).
 ## Das Register »Einstellungen« wechselt zwischen Hell und Dunkel. Fenster gibt es unter Windows und unter Linux mit X11.
 
@@ -142,6 +146,18 @@ Galerie || schablone
     dg_zeiten | [8]D64.
     dg_anzahl | N64.
     dg_ereignis | G32.
+
+    ## Betrieb und Assistent
+    b_problem, b_datei, b_methode, b_endpunkt | G32.
+    b_paare | Schlüsselwerte.
+    b_adresse, b_plan | Textwirt.
+    b_meldung | Textwirt.
+    b_stellungen | [2]Funktionsstellung.
+    b_wahl | Abschnittswahl.
+    a_modell, a_frage, a_vorlage | G32.
+    a_wertung | Wertung.
+    a_anteil | D32.
+    a_gewählt | [3]Bool.
 }
 
 ## So viele Personen hat das Datenraster der Galerie
@@ -152,7 +168,7 @@ impl Galerie
 {
     Neu || () -> Galerie
     {
-        g | Galerie = {}.
+        g | Galerie = { /b_paare = Schlüsselwerte/Neu() }.
         g/notiz = Textwirt/Neu().
         g/schlagwörter = Liste[Textwirt]/Neu().
         g/code = Textwirt/Neu().
@@ -256,6 +272,19 @@ impl Galerie
         g/g_gesagt = Textwirt/Neu().
         g/g_gefallen = 3.
         g/g_notiz = { /stelle = 14,0; /dauer = 42,0 }.
+        g/b_problem = -1.
+        g/b_datei = -1.
+        g/b_endpunkt = -1.
+        g/b_paare/FügeEin(»Accept«; »application/json«).
+        g/b_paare/FügeEin(»Authorization«; »Bearer geheim«)/geheim = wahr.
+        g/b_adresse = Textwirt/Neu().
+        g/b_adresse/AnhängenText(»https://api.example.org/aufgaben«).
+        g/b_plan = Textwirt/Neu().
+        g/b_plan/AnhängenText(»0 9 * * 1-5«).
+        g/b_meldung = Textwirt/Neu().
+        g/b_stellungen = { { /an = wahr }; { /an = wahr; /anteil = 25 } }.
+        g/a_frage = -1.
+        g/a_anteil = 0,6.
         g/dg_meldung = Textwirt/Neu().
         g/dg_kachel = -1.
         g/dg_ereignis = -1.
@@ -303,6 +332,10 @@ impl Galerie
         ego/c_editor/Freigeben().
         ego/c_term/Freigeben().
         ego/c_log/Freigeben().
+        ego/b_paare/Freigeben().
+        ego/b_adresse/Freigeben().
+        ego/b_plan/Freigeben().
+        ego/b_meldung/Freigeben().
     }
 }
 
@@ -1135,9 +1168,136 @@ GesprächSeite || (ui | *Wieland; g | *Galerie)
     }
 }
 
+BetriebSeite || (ui | *Wieland; g | *Galerie)
+{
+    mit ui/Spalte({ /breite = /Punkt(900,0); /abstand = 10,0; /quer = /Dehnen })
+    {
+        probleme | [3]Problem = {
+            { /art = /Fehler; /meldung = »Unbekannter Bezeichner 'anzhl'«; /datei = »quelle/lager.sss«; /zeile = 42; /spalte = 17; /quelle = »sss«; /nummer = »E0014« };
+            { /art = /Warnung; /meldung = »'rest' wird nie gelesen«; /datei = »quelle/lager.sss«; /zeile = 57; /spalte = 5; /quelle = »sss« };
+            { /art = /Hinweis; /meldung = »Zeile ist zu lang«; /datei = »quelle/preise.sss«; /zeile = 88; /quelle = »format« }
+        }.
+        Titel(ui; »Problemliste«).
+        p | ProblemlistenErgebnis = ui/Problemliste(»galerie_probleme«; probleme; &g/b_problem; { /höhe = 145,0 }).
+        ui/Nebentext(TextFormat(ui; »{} gezeigt, gewählt: {}«; p/gezeigt; g/b_problem)).
+
+        aufrufe | [3]Stapelaufruf = {
+            { /routine = »Lager/Entnimm«; /datei = »quelle/lager.sss«; /zeile = 42; /quelltext_ab = 41; /quelltext = »{\n    ego/anzahl -= menge.\n}« };
+            { /routine = »Tabelle/Hole«; /datei = »std/tabelle.sss«; /zeile = 310; /fremd = wahr }; { /routine = »Ausführen«; /datei = »quelle/haupt.sss«; /zeile = 7 }
+        }.
+        Titel(ui; »Stapelspur«).
+        ui/Stapelspur(»galerie_spur«; »Ganzzahlüberlauf«; »3 - 5 passt nicht in N64«; aufrufe; { /sprache = »sss« }).
+
+        dateien | [2]Dateiabdeckung = {
+            { /pfad = »quelle/lager.sss«; /zeilen = { 182; 190 }; /zweige = { 40; 44 }; /routinen = { 12; 12 } };
+            { /pfad = »quelle/preise.sss«; /zeilen = { 41; 98 }; /zweige = { 9; 20 }; /routinen = { 5; 8 } }
+        }.
+        Titel(ui; »Abdeckung«).
+        ui/Abdeckung(»galerie_abdeckung«; dateien; &g/b_datei; { /höhe = 125,0 }).
+        stände | [2]Herkunft = { { /kennung = »7f3a91c2d0«; /nachricht = »Bestand prüfen«; /autor = »Mia Sand«; /zeit = 1797700000 }; { /kennung = »02be66f1aa«; /nachricht = »Erste Fassung«; /autor = »Bo Lind«; /zeit = 1760000000 } }.
+        je_zeile | [3]G32 = { 1; 0; 1 }.
+        Titel(ui; »Herkunftsansicht«).
+        ui/Herkunftsansicht(»galerie_herkunft«; »{\n    ego/anzahl -= menge.\n}«; je_zeile; stände; { /sprache = »sss«; /höhe = 62,0 }).
+
+        Titel(ui; »Anfrageleiste«).
+        a | AnfrageErgebnis = ui/Anfrageleiste(»galerie_anfrage«; &g/b_methode; &g/b_adresse).
+        wenn a/senden { Melde(&g/b_meldung; g/b_adresse/AlsText()). }
+        wenn g/b_meldung/länge > 0 { ui/Antwortzeile(200; 0,184; 18432). } sonst { ui/Nebentext(»Noch nichts gesendet«). }
+        Titel(ui; »Schlüssel-Wert-Editor«).
+        ui/Schlüsselwerteditor(»galerie_paare«; &g/b_paare).
+        ui/Nebentext(TextFormat(ui; »{} Paare«; g/b_paare/paare/länge)).
+        parameter | [1]Endpunktparameter = { { /name = »id«; /typ = »integer«; /beschreibung = »Nummer der Aufgabe«; /pflicht = wahr } }.
+        endpunkte | [2]Endpunkt = {
+            { /methode = »GET«; /pfad = »/aufgaben/{id}«; /kurz = »Eine Aufgabe«; /gruppe = »Aufgaben«; /parameter = parameter };
+            { /methode = »POST«; /pfad = »/aufgaben«; /kurz = »Neue Aufgabe«; /gruppe = »Aufgaben« }
+        }.
+        Titel(ui; »Schnittstellenliste«).
+        ui/Schnittstellenliste(»galerie_endpunkte«; endpunkte; &g/b_endpunkt; { /höhe = 180,0 }).
+
+        umgebungen | [2]Text = { »Vorschau«; »Produktion« }.
+        funktionen | [1]Funktion = { { /schlüssel = »neue-suche«; /beschreibung = »Suche mit Vorschlägen«; /stellungen = g/b_stellungen } }.
+        Titel(ui; »Funktionsschalter«).
+        ui/Funktionsschalter(»galerie_funktionen«; umgebungen; funktionen).
+
+        tage | [60]D32 = {}.
+        meldungen | [48]N32 = {}.
+        fehler | [48]N32 = {}.
+        für k | 0..60 { tage[k] = 1,0. wenn k % 23 == 9 { tage[k] = 0,97. } wenn k == 41 { tage[k] = 0,6. } }
+        für k | 0..48 { meldungen[k] = 20 + N32(k * 7 % 23). wenn k > 30 ∧ k < 36 { fehler[k] = 9. } }
+        dienste | [1]Dienst = { { /name = »Netz«; /tage = tage } }.
+        reihen | [2]Ereignisreihe = { { /name = »Fehler«; /anzahlen = fehler; /farbe = /Gefahr }; { /name = »Meldungen«; /anzahlen = meldungen; /farbe = /Akzent } }.
+        Titel(ui; »Verfügbarkeitsleiste«).
+        ui/Verfügbarkeitsleiste(»galerie_dienste«; dienste; { /heute = g/heute }).
+        Titel(ui; »Zeithistogramm«).
+        ui/Zeithistogramm(»galerie_ereignisse«; reihen; &g/b_wahl; { /beginn = 1797984000; /schritt = 1800 }).
+        ui/Nebentext(TextFormat(ui; »Gewählt: {} bis {}«; g/b_wahl/von; g/b_wahl/bis)).
+
+        Titel(ui; »Zeitplanwähler«).
+        ui/Zeitplanwähler(»galerie_plan«; &g/b_plan).
+        bindungen | [4]Tastenbindung = {
+            { /kürzel = { /taste = /S; /strg = wahr }; /aktion = »Speichern«; /gruppe = »Datei« }; { /kürzel = { /taste = /F; /strg = wahr }; /aktion = »Suchen«; /gruppe = »Bearbeiten« };
+            { /kürzel = { /taste = /K; /strg = wahr }; /aktion = »Befehle«; /gruppe = »Ansicht« }; { /kürzel = { /taste = /K; /strg = wahr }; /aktion = »Verweis«; /gruppe = »Bearbeiten« }
+        }.
+        Titel(ui; »Tastenbelegung«).
+        t | TastenbelegungErgebnis = ui/Tastenbelegung(»galerie_tasten«; bindungen).
+        ui/Nebentext(TextFormat(ui; »{} mehrfach vergeben«; t/konflikte)).
+    }
+}
+
+AssistentSeite || (ui | *Wieland; g | *Galerie)
+{
+    mit ui/Spalte({ /breite = /Punkt(760,0); /abstand = 10,0; /quer = /Dehnen })
+    {
+        modelle | [2]Modell = { { /name = »Klein«; /einzelheit = »Schnell, für kurze Fragen«; /symbol = /Etwas(/Blitz) }; { /name = »Groß«; /einzelheit = »Denkt länger nach«; /marke = »Neu« } }.
+        teile | [2]Kontextteil = { { /name = »Verlauf«; /anzahl = 98000 }; { /name = »Dateien«; /anzahl = 61000 } }.
+        leute | [4]Anwesender = { { /name = »Mia Sand« }; { /name = »Bo Lind« }; { /name = »Lena Vogt«; /abwesend = wahr }; { /name = »Tarik Demir« } }.
+        Titel(ui; »Modellwähler, Kontextmesser, Anwesenheit«).
+        mit ui/Zeile({ /breite = /Füllen; /quer = /Mitte; /abstand = 10,0 })
+        {
+            ui/Modellwähler(»galerie_modell«; modelle; &g/a_modell).
+            ui/Kontextmesser(»galerie_kontext«; 168000; 200000; { /teile = teile }).
+            ui/Dehner().
+            ui/Anwesenheit(»galerie_leute«; leute; { /höchstens = 3 }).
+        }
+        mit ui/Zeile({}) { ui/Anwesenheit(»galerie_runde«; leute[0..2]; { /form = /Gespräch; /sprecher = 1; /pegel = 0,6 }). }
+        vorschläge | [2]Vorschlag = { { /titel = »Erkläre dieses Projekt«; /einzelheit = »Aufbau und Module«; /symbol = /Etwas(/Kompass) }; { /titel = »Finde den Fehler«; /symbol = /Etwas(/Suche) } }.
+        Titel(ui; »Vorschläge«).
+        f | G32 = ui/Vorschläge(»galerie_vorschläge«; vorschläge).
+        wenn f >= 0 { g/a_frage = f. }
+        ui/Nebentext(TextFormat(ui; »Angeklickt: {}«; g/a_frage)).
+        Titel(ui; »Antwortaktionen«).
+        ui/Antwortaktionen(»galerie_aktionen«; »Eine Antwort«; { /wertung = /Etwas(&g/a_wertung) }).
+
+        Titel(ui; »Ergebniskarten und Auswahlleiste«).
+        mit ui/Raster({ /breite = /Füllen; /spalten = 3; /abstand = 10,0 })
+        {
+            namen | [3]Text = { »Hafen«; »Wald«; »Stadt« }.
+            stände | [3]Auftragsstand = { Auftragsstand/Erfolgreich; Auftragsstand/InArbeit; Auftragsstand/Fehlgeschlagen }.
+            für n | 0..3
+            {
+                wenn ui/Ergebniskarte(TextFormat(ui; »galerie_karte{}«; n); { /titel = namen[n]; /unterzeile = »Klick wählt«; /stand = /Etwas(stände[n]) }) { g/a_gewählt[n] = ¬g/a_gewählt[n]. }
+            }
+        }
+        Titel(ui; »Statusmarken«).
+        mit ui/Zeile({ /breite = /Füllen; /umbruch = wahr; /abstand = 8,0 })
+        {
+            ui/Statusmarke(»galerie_s1«; /Ausstehend). ui/Statusmarke(»galerie_s2«; /InArbeit). ui/Statusmarke(»galerie_s3«; /Eingereicht).
+            ui/Statusmarke(»galerie_s4«; /InPrüfung). ui/Statusmarke(»galerie_s5«; /Erfolgreich). ui/Statusmarke(»galerie_s6«; /Fehlgeschlagen).
+        }
+        Titel(ui; »Verhältnisregler, Optionsfeld mit Aktion«).
+        ui/Verhältnisregler(»Mischung##galerie«; &g/a_anteil; { /links = »Zeichnung«; /rechts = »Foto« }).
+        optionen | [2]Text = { »Frei«; »Vorlage« }.
+        ui/OptionsfeldMitAktion(»Ausgangspunkt##galerie«; optionen; &g/a_vorlage; { /symbol = /Ordner; /name = »Vorlage laden« }).
+        ui/Nebentext(TextFormat(ui; »Anteil {}, Option {}«; g/a_anteil; g/a_vorlage)).
+    }
+    aktionen | [2]Auswahlaktion = { { /name = »Laden«; /symbol = /Herunterladen }; { /name = »Löschen«; /symbol = /Papierkorb; /gefährlich = wahr } }.
+    l | AuswahlleisteErgebnis = ui/Auswahlleiste(»galerie_auswahl«; ui/Kennung(»Seite##blättern«); AnzahlGewählte(g/a_gewählt); aktionen).
+    wenn l/aufheben ∨ l/aktion >= 0 { g/a_gewählt = {}. }
+}
+
 Bauen || (ui | *Wieland; g | *Galerie)
 {
-    seiten | [12]Text = { »Eingaben«; »Auswahl«; »Regler«; »Navigation«; »Einblendungen«; »Daten«; »Planung«; »Code«; »Diagramme«; »Werkzeuge«; »Gespräch«; »Einstellungen« }.
+    seiten | [14]Text = { »Eingaben«; »Auswahl«; »Regler«; »Navigation«; »Einblendungen«; »Daten«; »Planung«; »Code«; »Diagramme«; »Werkzeuge«; »Gespräch«; »Betrieb«; »Assistent«; »Einstellungen« }.
     mit ui/Spalte({ /breite = /Füllen; /höhe = /Füllen; /quer = /Dehnen })
     {
         mit l |= ui/Menüleiste(»hauptmenü«)
@@ -1148,7 +1308,7 @@ Bauen || (ui | *Wieland; g | *Galerie)
             }
             mit m |= l/Menü(»Ansicht«)
             {
-                für i | 0..12
+                für i | 0..14
                 {
                     wenn m/Eintrag(seiten[N64(i)]; { /angehakt = g/seite == G32(i) }) { g/seite = G32(i). }
                 }
@@ -1175,7 +1335,9 @@ Bauen || (ui | *Wieland; g | *Galerie)
                 wenn g/seite == 8 { DiagrammeSeite(ui; g). }
                 wenn g/seite == 9 { WerkzeugeSeite(ui; g). }
                 wenn g/seite == 10 { GesprächSeite(ui; g). }
-                wenn g/seite == 11 { EinstellungenSeite(ui; g). }
+                wenn g/seite == 11 { BetriebSeite(ui; g). }
+                wenn g/seite == 12 { AssistentSeite(ui; g). }
+                wenn g/seite == 13 { EinstellungenSeite(ui; g). }
             }
         }
     }

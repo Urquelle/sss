@@ -1,0 +1,402 @@
+## Beispielprogramm: std/wieland — Befunde, Schnittstellen, Betrieb, Assistent und Ergebnisse
+## Aufruf: e/sss d/beispiel_wieland_betrieb.sss
+## Nativ:  e/sss --backend x64 -o e/beispiel_wieland_betrieb.exe d/beispiel_wieland_betrieb.sss
+##
+## Sechs Register zeigen die Komponenten aus k/wieland.md 15:
+##   Befunde        Problemliste, Stapelspur, Abdeckung und Herkunftsansicht (wer hat welche Zeile geschrieben)
+##   Schnittstelle  Anfrageleiste mit Parametern, die der Adresse folgen, und die Endpunkte zum Ausprobieren
+##   Betrieb        Funktionsschalter, Verfügbarkeitsleiste, Zeithistogramm und Zeitplanwähler
+##   Tasten         Tastenbelegung; ein Klick auf eine Taste zeigt, wie sie heißt
+##   Assistent      Modellwähler, Kontextmesser, Vorschläge, Antwortaktionen, Anwesenheit; daneben Verhältnis und Vorlage
+##   Ergebnisse     Karten mit Stand und Auswahlleiste, darunter die Statusmarken
+## Nichts geht ins Netz: Antworten und Zahlen sind ausgedacht. Fenster gibt es unter Windows und unter Linux mit X11.
+
+#lade "std/wieland.sss"
+
+BILDER || 4.
+STUNDEN || 48.
+TAGE || 90.
+
+Betrieb || schablone
+{
+    seite | G32.
+    ##* Unixsekunden; in jedem Einzelbild gesetzt
+    jetzt | G64.
+
+    ## Befunde
+    problem, datei | G32.
+    meldung | Textwirt.
+
+    ## Schnittstelle
+    methode, endpunkt | G32.
+    adresse, zuletzt_adresse | Textwirt.
+    parameter | Schlüsselwerte.
+    ##* Wann die nachgespielte Antwort kommt (kleiner als 0: keine unterwegs)
+    antwort_um | D64.
+    beantwortet | Bool.
+
+    ## Betrieb
+    neue_suche, dunkles_logo | [3]Funktionsstellung.
+    tage_kern, tage_netz | [TAGE]D32.
+    fehler, warnungen, meldungen | [STUNDEN]N32.
+    abschnitte | Abschnittswahl.
+    zeitplan | Textwirt.
+
+    ## Tasten
+    taste | Taste.
+
+    ## Assistent
+    modell | G32.
+    wertung | Wertung.
+    frage | G32.
+    mischung | D32.
+    vorlage | G32.
+
+    ## Ergebnisse
+    bilder | [BILDER]Option[Texturkennung].
+    gewählt | [BILDER]Bool.
+    entfernt | Bool.
+}
+
+impl Betrieb
+{
+    Neu || () -> Ego
+    {
+        w | Betrieb = {
+            /problem = -1; /datei = -1; /endpunkt = -1; /frage = -1; /antwort_um = -1,0; /mischung = 0,6;
+            /meldung = Textwirt/Neu(); /adresse = Textwirt/Neu(); /zuletzt_adresse = Textwirt/Neu(); /parameter = Schlüsselwerte/Neu(); /zeitplan = Textwirt/Neu()
+        }.
+        w/adresse/AnhängenText(»https://api.example.org/aufgaben?seite=2&sortierung=neu«).
+        w/zeitplan/AnhängenText(»30 8 * * 1-5«).
+        w/neue_suche = { { /an = wahr }; { /an = wahr; /anteil = 50 }; { /an = wahr; /anteil = 5 } }.
+        w/dunkles_logo[0]/an = wahr.
+        für i | 0..TAGE
+        {
+            k | N64 = N64(i).
+            w/tage_kern[k] = 1,0.
+            w/tage_netz[k] = 1,0.
+            wenn i % 31 == 12 { w/tage_kern[k] = 0,97. }
+            wenn i < 8 { w/tage_netz[k] = -1,0. }
+            wenn i == 60 { w/tage_netz[k] = 0,82. }
+            wenn i == 61 ∨ i == 89 { w/tage_netz[k] = 0,985. }
+        }
+        für i | 0..STUNDEN
+        {
+            k | N64 = N64(i).
+            w/meldungen[k] = 40 + N32(i * 7 % 23) + N32(i % 24) * 4.
+            w/warnungen[k] = N32(i * 5 % 11).
+            wenn i > 30 ∧ i < 36 { w/fehler[k] = 12 + N32(i * 3 % 9). }
+        }
+        ergo w.
+    }
+
+    ##* Bilder für die Karten, die es sonst aus einem Verzeichnis gäbe: Farbverläufe
+    Malen || (*ego; einheit | *dyn Grafikeinheit)
+    {
+        für n | 0..BILDER
+        {
+            t; f |= einheit/ErstelleTextur(/Rgba8; 96; 64).
+            wenn f/IstNio() { ergo. }
+            bild | Bild = Bild/Neu(96; 64).
+            final bild/Freigeben().
+            für y | 0..64
+            {
+                für x | 0..96
+                {
+                    ton | D32 = D32(n) * 0,23 + D32(x) : 400,0.
+                    c | Farbe = HsvFarbe(ton - Boden(ton); 0,55; 0,95 - D32(y) : 110,0).
+                    bild/Setze(N64(x); N64(y); c).
+                }
+            }
+            einheit/SchreibeTextur(t; &bild).
+            ego/bilder[N64(n)] = /Etwas(t).
+        }
+    }
+}
+
+impl StdKern/MitFreigabe für Betrieb
+{
+    Freigeben || (*ego)
+    {
+        ego/meldung/Freigeben().
+        ego/adresse/Freigeben().
+        ego/zuletzt_adresse/Freigeben().
+        ego/parameter/Freigeben().
+        ego/zeitplan/Freigeben().
+    }
+}
+
+BefundeSeite || (ui | *Wieland; w | *Betrieb)
+{
+    probleme | [5]Problem = {
+        { /art = /Fehler; /meldung = »Unbekannter Bezeichner 'anzhl'«; /datei = »quelle/lager.sss«; /zeile = 42; /spalte = 17; /quelle = »sss«; /nummer = »E0014« };
+        { /art = /Warnung; /meldung = »'rest' wird nie gelesen«; /datei = »quelle/lager.sss«; /zeile = 57; /spalte = 5; /quelle = »sss«; /nummer = »W0003« };
+        { /art = /Fehler; /meldung = »Zahl passt nicht in den Zieltyp«; /datei = »quelle/preise.sss«; /zeile = 9; /spalte = 22; /quelle = »sss«; /nummer = »E0051« };
+        { /art = /Hinweis; /meldung = »Zeile ist länger als 160 Zeichen«; /datei = »quelle/preise.sss«; /zeile = 88; /spalte = 161; /quelle = »format« };
+        { /art = /Tipp; /meldung = »Kürzer mit 'oder_ergo'«; /datei = »prüfung/lager.sss«; /zeile = 12; /spalte = 9; /quelle = »format« }
+    }.
+    p | ProblemlistenErgebnis = ui/Problemliste(»probleme«; probleme; &w/problem; { /höhe = 230,0 }).
+    wenn p/geöffnet >= 0
+    {
+        w/meldung/Leeren().
+        w/meldung/FormatiereIn(»Öffnen: {}, Zeile {}«; probleme[N64(p/geöffnet)]/datei; probleme[N64(p/geöffnet)]/zeile).
+    }
+    wenn w/meldung/länge > 0 { ui/Nebentext(w/meldung/AlsText()). }
+
+    aufrufe | [5]Stapelaufruf = {
+        {
+            /routine = »Lager/Entnimm«; /datei = »quelle/lager.sss«; /zeile = 42; /spalte = 17; /quelltext_ab = 40;
+            /quelltext = »Entnimm || (*ego; menge | N64) -> Fehler\n{\n    wenn menge > ego/anzahl { ergo /ZuWenig. }\n    ego/anzahl -= menge.\n    ergo /KeinFehler.«
+        };
+        { /routine = »Tabelle/Hole«; /datei = »std/sammlung/tabelle.sss«; /zeile = 310; /fremd = wahr };
+        { /routine = »Tabelle/Finde«; /datei = »std/sammlung/tabelle.sss«; /zeile = 188; /fremd = wahr };
+        { /routine = »Bestellung/Buche«; /datei = »quelle/bestellung.sss«; /zeile = 19; /spalte = 9 };
+        { /routine = »Ausführen«; /datei = »quelle/haupt.sss«; /zeile = 7; /spalte = 5 }
+    }.
+    ui/Überschrift(»Ein Absturz«; 4).
+    ui/Stapelspur(»spur«; »Index außerhalb des Felds«; »Stelle 12, aber nur 10 Einträge«; aufrufe; { /sprache = »sss« }).
+
+    dateien | [4]Dateiabdeckung = {
+        { /pfad = »quelle/lager.sss«; /zeilen = { 182; 190 }; /zweige = { 40; 44 }; /routinen = { 12; 12 } };
+        { /pfad = »quelle/preise.sss«; /zeilen = { 61; 98 }; /zweige = { 9; 20 }; /routinen = { 5; 8 } };
+        { /pfad = »quelle/ausgabe/druck.sss«; /zeilen = { 12; 70 }; /zweige = { 0; 14 }; /routinen = { 1; 6 } };
+        { /pfad = »quelle/ausgabe/text.sss«; /zeilen = { 45; 45 }; /zweige = { 8; 8 }; /routinen = { 4; 4 } }
+    }.
+    ui/Überschrift(»Was die Prüfungen erreichen«; 4).
+    ui/Abdeckung(»abdeckung«; dateien; &w/datei; { /höhe = 200,0 }).
+
+    stände | [3]Herkunft = {
+        { /kennung = »7f3a91c2d0«; /nachricht = »Lager: Bestand nie negativ«; /autor = »Mia Kern«; /zeit = w/jetzt - 86400 * 3 };
+        { /kennung = »02be66f1aa«; /nachricht = »Erste Fassung«; /autor = »Jonas Ahrend«; /zeit = w/jetzt - 86400 * 400 };
+        { /kennung = »c4410be9e7«; /nachricht = »Fehler statt Panik«; /autor = »Lena Vogt«; /zeit = w/jetzt - 7200 }
+    }.
+    je_zeile | [6]G32 = { 1; 1; 0; 1; 2; 1 }.
+    ui/Überschrift(»Wer hat das geschrieben?«; 4).
+    ui/Herkunftsansicht(»herkunft«; »Entnimm || (*ego; menge | N64) -> Fehler\n{\n    wenn menge > ego/anzahl { ergo /ZuWenig. }\n    ego/anzahl -= menge.\n    ergo /KeinFehler.\n}«;
+                        je_zeile; stände; { /sprache = »sss«; /höhe = 128,0; /jetzt = w/jetzt; /erste_zeile = 40 }).
+}
+
+SchnittstelleSeite || (ui | *Wieland; w | *Betrieb)
+{
+    ## die Paare folgen der Adresse und umgekehrt; wer zuletzt geändert wurde, gewinnt
+    wenn w/adresse/AlsText() != w/zuletzt_adresse/AlsText()
+    {
+        ParameterAusAdresse(w/adresse/AlsText(); &w/parameter).
+        w/zuletzt_adresse/Leeren().
+        w/zuletzt_adresse/AnhängenText(w/adresse/AlsText()).
+    }
+    läuft | Bool = w/antwort_um >= 0,0.
+    a | AnfrageErgebnis = ui/Anfrageleiste(»anfrage«; &w/methode; &w/adresse; { /lädt = läuft }).
+    wenn a/senden { w/antwort_um = ui/zeit + 1,2. w/beantwortet = unwahr. }
+    wenn a/abbrechen { w/antwort_um = -1,0. }
+    wenn läuft
+    {
+        wenn ui/zeit >= w/antwort_um { w/antwort_um = -1,0. w/beantwortet = wahr. ui/Animiert(). } sonst { ui/WeckeNach(D32(w/antwort_um - ui/zeit)). }
+    }
+    wenn w/beantwortet { ui/Antwortzeile(200; 0,184; 18432). }
+    ui/Überschrift(»Parameter«; 4).
+    wenn ui/Schlüsselwerteditor(»parameter«; &w/parameter)
+    {
+        neu | Textwirt = Textwirt/Neu(&ui/arena).
+        AdresseMitParametern(w/adresse/AlsText(); &w/parameter; &neu).
+        w/adresse/Leeren().
+        w/adresse/AnhängenText(neu/AlsText()).
+        w/zuletzt_adresse/Leeren().
+        w/zuletzt_adresse/AnhängenText(neu/AlsText()).
+    }
+
+    angaben | [2]Endpunktparameter = {
+        { /name = »id«; /ort = /Pfad; /typ = »integer«; /beschreibung = »Nummer der Aufgabe«; /pflicht = wahr };
+        { /name = »felder«; /ort = /Abfrage; /typ = »string«; /beschreibung = »Nur diese Felder, mit Komma getrennt« }
+    }.
+    endpunkte | [5]Endpunkt = {
+        { /methode = »GET«; /pfad = »/aufgaben«; /kurz = »Alle Aufgaben, seitenweise«; /gruppe = »Aufgaben« };
+        { /methode = »POST«; /pfad = »/aufgaben«; /kurz = »Neue Aufgabe«; /gruppe = »Aufgaben« };
+        { /methode = »GET«; /pfad = »/aufgaben/{id}«; /kurz = »Eine Aufgabe«; /gruppe = »Aufgaben«; /parameter = angaben };
+        { /methode = »DELETE«; /pfad = »/aufgaben/{id}«; /kurz = »Aufgabe löschen«; /gruppe = »Aufgaben«; /veraltet = wahr; /parameter = angaben[0..1] };
+        { /methode = »GET«; /pfad = »/benutzer«; /kurz = »Wer mitarbeitet«; /gruppe = »Benutzer« }
+    }.
+    ui/Überschrift(»Endpunkte«; 4).
+    s | SchnittstellenErgebnis = ui/Schnittstellenliste(»endpunkte«; endpunkte; &w/endpunkt; { /höhe = 330,0 }).
+    wenn s/ausprobieren >= 0
+    {
+        e | *Endpunkt = &endpunkte[N64(s/ausprobieren)].
+        w/adresse/Leeren().
+        w/adresse/FormatiereIn(»https://api.example.org{}«; e/pfad).
+        methoden | []Text = Netzmethoden(ui).
+        für k | 0..methoden/länge { wenn methoden[k] == e/methode { w/methode = G32(k). } }
+        ui/Animiert().
+    }
+}
+
+BetriebSeite || (ui | *Wieland; w | *Betrieb)
+{
+    umgebungen | [3]Text = { »Entwicklung«; »Vorschau«; »Produktion« }.
+    funktionen | [2]Funktion = {
+        { /schlüssel = »neue-suche«; /beschreibung = »Suche mit Vorschlägen beim Tippen«; /stellungen = w/neue_suche };
+        { /schlüssel = »dunkles-logo«; /beschreibung = »Logo für das dunkle Erscheinungsbild«; /stellungen = w/dunkles_logo }
+    }.
+    ui/Funktionsschalter(»funktionen«; umgebungen; funktionen).
+
+    dienste | [2]Dienst = { { /name = »Kern«; /tage = w/tage_kern }; { /name = »Netz«; /tage = w/tage_netz } }.
+    ui/Überschrift(»Verfügbarkeit«; 4).
+    ui/Verfügbarkeitsleiste(»dienste«; dienste; { /heute = Datum/AusUnixSekunden(w/jetzt) }).
+
+    reihen | [3]Ereignisreihe = {
+        { /name = »Fehler«; /anzahlen = w/fehler; /farbe = /Gefahr }; { /name = »Warnungen«; /anzahlen = w/warnungen; /farbe = /Warnung };
+        { /name = »Meldungen«; /anzahlen = w/meldungen; /farbe = /Akzent }
+    }.
+    ui/Überschrift(»Protokoll der letzten zwei Tage«; 4).
+    voll | G64 = w/jetzt - w/jetzt % 3600 + 3600.
+    ui/Zeithistogramm(»ereignisse«; reihen; &w/abschnitte; { /beginn = voll - STUNDEN * 3600; /schritt = 3600 }).
+    wenn w/abschnitte/bis > w/abschnitte/von { ui/Nebentext(TextFormat(ui; »{} Stunden gewählt«; w/abschnitte/bis - w/abschnitte/von)). }
+    sonst { ui/Nebentext(»Ziehen wählt einen Zeitraum«). }
+
+    ui/Überschrift(»Sicherung«; 4).
+    ui/Zeitplanwähler(»sicherung«; &w/zeitplan; { /jetzt = w/jetzt }).
+}
+
+TastenSeite || (ui | *Wieland; w | *Betrieb)
+{
+    bindungen | [12]Tastenbindung = {
+        { /kürzel = { /taste = /S; /strg = wahr }; /aktion = »Speichern«; /gruppe = »Datei« };
+        { /kürzel = { /taste = /O; /strg = wahr }; /aktion = »Öffnen«; /gruppe = »Datei« };
+        { /kürzel = { /taste = /N; /strg = wahr }; /aktion = »Neu«; /gruppe = »Datei« };
+        { /kürzel = { /taste = /Z; /strg = wahr }; /aktion = »Zurück«; /gruppe = »Bearbeiten« };
+        { /kürzel = { /taste = /F; /strg = wahr }; /aktion = »Suchen«; /gruppe = »Bearbeiten« };
+        { /kürzel = { /taste = /D; /strg = wahr }; /aktion = »Zeile doppeln«; /gruppe = »Bearbeiten« };
+        { /kürzel = { /taste = /D; /strg = wahr }; /aktion = »Diff zeigen«; /gruppe = »Ansicht« };
+        { /kürzel = { /taste = /S; /strg = wahr; /umschalt = wahr }; /aktion = »Alles speichern«; /gruppe = »Datei« };
+        { /kürzel = { /taste = /F; /strg = wahr; /umschalt = wahr }; /aktion = »Überall suchen«; /gruppe = »Bearbeiten« };
+        { /kürzel = { /taste = /F5 }; /aktion = »Starten«; /gruppe = »Lauf« };
+        { /kürzel = { /taste = /F9 }; /aktion = »Haltepunkt«; /gruppe = »Lauf« };
+        { /kürzel = { /taste = /Hoch; /alt = wahr }; /aktion = »Zeile hoch«; /gruppe = »Bearbeiten« }
+    }.
+    t | TastenbelegungErgebnis = ui/Tastenbelegung(»tasten«; bindungen).
+    wenn t/taste != /Unbekannt { w/taste = t/taste. }
+    wenn w/taste != /Unbekannt { ui/Nebentext(TextFormat(ui; »Taste: {}«; TastenName(w/taste))). } sonst { ui/Nebentext(»Klick auf eine Taste«). }
+}
+
+AssistentSeite || (ui | *Wieland; w | *Betrieb)
+{
+    modelle | [3]Modell = {
+        { /name = »Klein«; /einzelheit = »Schnell, für kurze Fragen«; /symbol = /Etwas(/Blitz) };
+        { /name = »Mittel«; /einzelheit = »Ausgewogen, für die meisten Aufgaben«; /marke = »Neu« };
+        { /name = »Groß«; /einzelheit = »Gründlich, denkt länger nach«; /symbol = /Etwas(/Rakete) }
+    }.
+    teile | [3]Kontextteil = { { /name = »Verlauf«; /anzahl = 98000 }; { /name = »Dateien«; /anzahl = 61000 }; { /name = »Werkzeuge«; /anzahl = 9000 } }.
+    leute | [7]Anwesender = {
+        { /name = »Mia Kern« }; { /name = »Jonas Ahrend« }; { /name = »Lena Vogt«; /abwesend = wahr }; { /name = »Tarik Demir« }; { /name = »Ute Falk« }; { /name = »Paul Ohm« };
+        { /name = »Ria Sommer« }
+    }.
+    mit ui/Zeile({ /breite = /Füllen; /quer = /Mitte; /abstand = 10,0 })
+    {
+        ui/Modellwähler(»modell«; modelle; &w/modell).
+        ui/Kontextmesser(»kontext«; 168000; 200000; { /teile = teile; /hinweis = »Bei 95 % wird der Anfang des Gesprächs zusammengefasst.« }).
+        ui/Dehner().
+        ui/Anwesenheit(»leute«; leute).
+    }
+    ui/Überschrift(»Womit fangen wir an?«; 4).
+    vorschläge | [4]Vorschlag = {
+        { /titel = »Erkläre dieses Projekt«; /einzelheit = »Aufbau, wichtigste Module und wo man anfängt«; /symbol = /Etwas(/Kompass) };
+        { /titel = »Finde den Fehler«; /einzelheit = »Letzter Lauf mit rotem Ergebnis«; /symbol = /Etwas(/Suche) };
+        { /titel = »Schreibe Prüfungen«; /einzelheit = »Für die Dateien mit wenig Abdeckung«; /symbol = /Etwas(/KreisHaken) };
+        { /titel = »Fasse die Woche zusammen«; /symbol = /Etwas(/Textdatei) }
+    }.
+    f | G32 = ui/Vorschläge(»vorschläge«; vorschläge).
+    wenn f >= 0 { w/frage = f. w/wertung = /Keine. }
+    wenn w/frage >= 0
+    {
+        text | Text = TextFormat(ui; »{}: Das mache ich gern. (Dieses Beispiel antwortet immer so.)«; vorschläge[N64(w/frage)]/titel).
+        mit ui/Spalte({ /breite = /Füllen; /abstand = 4,0 })
+        {
+            ui/Nachricht(»antwort«; text; { /autor = »Assistent« }).
+            ui/Antwortaktionen(»aktionen«; text; { /wertung = /Etwas(&w/wertung) }).
+        }
+    }
+    ui/Überschrift(»Im Gespräch«; 4).
+    phase | D32 = D32(ui/zeit - Boden(ui/zeit : 6,0) * 6,0).
+    pegel | D32 = 0,4 + 0,4 * Sin(phase * 5,0).
+    mit ui/Zeile({ /breite = /Füllen }) { ui/Anwesenheit(»runde«; leute[0..3]; { /form = /Gespräch; /sprecher = G32(phase : 3,0); /pegel = pegel }). }
+
+    ui/Überschrift(»Stil«; 4).
+    ui/Verhältnisregler(»Mischung«; &w/mischung; { /links = »Zeichnung«; /rechts = »Foto« }).
+    optionen | [3]Text = { »Frei«; »Vorlage«; »Skizze« }.
+    ui/OptionsfeldMitAktion(»Ausgangspunkt«; optionen; &w/vorlage; { /symbol = /Ordner; /name = »Vorlage laden« }).
+}
+
+ErgebnisseSeite || (ui | *Wieland; w | *Betrieb)
+{
+    titel | [BILDER]Text = { »Morgenrot«; »Wiese«; »Lagune«; »Dämmerung« }.
+    stände | [BILDER]Auftragsstand = { Auftragsstand/Erfolgreich; Auftragsstand/InArbeit; Auftragsstand/InPrüfung; Auftragsstand/Fehlgeschlagen }.
+    spalten | N32 = 4.
+    wenn ui/IstEng(ui/Kennung(»karten«); 640,0) { spalten = 2. }
+    mit ui/Raster({ /kennung = ui/Kennung(»karten«); /breite = /Füllen; /spalten = spalten; /abstand = 12,0 })
+    {
+        für n | 0..BILDER
+        {
+            k | N64 = N64(n).
+            mit ui/Spalte({ /breite = /Füllen; /abstand = 6,0 })
+            {
+                name | Text = TextFormat(ui; »karte{}«; n).
+                wenn ui/Ergebniskarte(name; { /bild = w/bilder[k]; /bildverhältnis = 1,5; /titel = titel[k]; /unterzeile = »96 × 64«; /stand = /Etwas(stände[k]) }) { w/gewählt[k] = ¬w/gewählt[k]. }
+                ui/Kontrollkästchen(TextFormat(ui; »Auswählen##wahl{}«; n); &w/gewählt[k]).
+            }
+        }
+    }
+    ui/Überschrift(»Stände«; 4).
+    mit ui/Zeile({ /breite = /Füllen; /umbruch = wahr; /abstand = 8,0; /quer = /Mitte })
+    {
+        alle | [7]Auftragsstand = {
+            Auftragsstand/Ausstehend; Auftragsstand/InArbeit; Auftragsstand/Eingereicht; Auftragsstand/InPrüfung; Auftragsstand/Erfolgreich; Auftragsstand/Fehlgeschlagen;
+            Auftragsstand/Abgelaufen
+        }.
+        für n | 0..7 { ui/Statusmarke(TextFormat(ui; »stand{}«; n); alle[N64(n)]). }
+        ui/Statusmarke(»klein«; /Erfolgreich; { /größe = /Klein; /text = »Klein« }).
+        wenn ¬w/entfernt ∧ ui/Statusmarke(»filter«; /Eigener; { /text = »Nur meine«; /farbe = /Reihe4; /symbol = /Etwas(/Etikett); /entfernbar = wahr }) { w/entfernt = wahr. }
+    }
+    ui/Abstand(90,0).
+    aktionen | [3]Auswahlaktion = { { /name = »Laden«; /symbol = /Herunterladen }; { /name = »Teilen«; /symbol = /Teilen }; { /name = »Löschen«; /symbol = /Papierkorb; /gefährlich = wahr } }.
+    l | AuswahlleisteErgebnis = ui/Auswahlleiste(»leiste«; ui/Kennung(»Seite##blättern«); AnzahlGewählte(w/gewählt); aktionen).
+    wenn l/aufheben ∨ l/aktion >= 0 { für n | 0..BILDER { w/gewählt[N64(n)] = unwahr. } }
+}
+
+Bauen || (ui | *Wieland; w | *Betrieb)
+{
+    seiten | [6]Text = { »Befunde«; »Schnittstelle«; »Betrieb«; »Tasten«; »Assistent«; »Ergebnisse« }.
+    mit ui/Spalte({ /breite = /Füllen; /höhe = /Füllen; /innenabstand = 16,0; /abstand = 12,0; /quer = /Dehnen })
+    {
+        ui/Register(»Betrieb##seite«; seiten; &w/seite).
+        mit ui/Blätterbereich(ui/Kennung(»Seite##blättern«); { /breite = /Füllen; /abstand = 12,0; /quer = /Dehnen })
+        {
+            wenn w/seite == 0 { BefundeSeite(ui; w). }
+            sonst wenn w/seite == 1 { SchnittstelleSeite(ui; w). }
+            sonst wenn w/seite == 2 { BetriebSeite(ui; w). }
+            sonst wenn w/seite == 3 { TastenSeite(ui; w). }
+            sonst wenn w/seite == 4 { AssistentSeite(ui; w). }
+            sonst { ErgebnisseSeite(ui; w). }
+        }
+    }
+}
+
+Ausführen || () -> G32
+{
+    app; f |= WielandAnwendung/Neu({ /titel = »Wieland: Betrieb«; /breite = 1280; /höhe = 900 }).
+    wenn f/IstNio()
+    {
+        #ausgabe »Kein Fenster auf diesem Ziel.«
+        ergo 0.
+    }
+    final app/Freigeben().
+    ui | *Wieland = app/Ui().
+    stand | Betrieb = Betrieb/Neu().
+    final stand/Freigeben().
+    stand/Malen(app/Einheit()).
+
+    solange app/NächstesEinzelbild()
+    {
+        stand/jetzt = Zeitpunkt/Jetzt()/UnixSekunden().
+        Bauen(ui; &stand).
+    }
+    ergo 0.
+}

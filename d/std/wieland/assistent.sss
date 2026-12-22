@@ -1,0 +1,592 @@
+## Standardmodul: Wieland — Assistenten und Anwesende (k/wieland.md 15)
+##
+## Einbinden mit:  #lade "std/wieland/assistent.sss"   (kommt auch mit "std/wieland.sss")
+##
+## Was rund um ein Gespräch mit einem Assistenten steht: `Kontextmesser` (wie voll sein Gedächtnis ist), `Modellwähler`,
+## `Antwortaktionen` (kopieren, neu versuchen, bewerten, teilen) und `Vorschläge` für die erste Frage. Dazu `Anwesenheit`:
+## wer gerade mit im Dokument oder im Gespräch ist.
+##
+##     ui/Kontextmesser(»kontext«; 48200; 200000).
+##     wenn ui/Modellwähler(»modell«; modelle; &modell) { … }
+##     frage | G32 = ui/Vorschläge(»anfang«; vorschläge).
+
+#lade "gespräch.sss"
+#lade "faltliste.sss"
+
+## ---------------------------------------------------------------------------
+## 1. Kontextmesser
+## ---------------------------------------------------------------------------
+
+##* Ein Teil dessen, was der Assistent im Blick hat
+Kontextteil || schablone
+{
+    name | Text.
+    anzahl | N64.
+    ##* `/Standard`: die Reihenfarbe an seiner Stelle
+    farbe | Farbton.
+}
+
+KontextStil || schablone
+{
+    ##* Woraus sich der Verbrauch zusammensetzt; ihre Summe darf kleiner sein als `benutzt`
+    teile | []Kontextteil.
+    ##* Leer: »Token«
+    einheit | Text.
+    ##* Ein Satz am Ende der Karte, etwa was geschieht, wenn der Platz ausgeht
+    hinweis | Text.
+}
+
+##* Ein Ring, der sich füllt
+RingInhalt || schablone
+{
+    anteil | D32.
+    bahn, farbe | Farbe.
+}
+
+impl Maler für RingInhalt
+{
+    Male || (*ego; z | *Zeichner; r | Rechteck)
+    {
+        mx | D32 = r/x + r/breite * 0,5.
+        my | D32 = r/y + r/höhe * 0,5.
+        radius | D32 = Min(r/breite; r/höhe) * 0,5 - 1,5.
+        z/Bogen(mx; my; radius; 3,0; 0,0; D32(TAU); ego/bahn; unwahr).
+        wenn ego/anteil > 0,0 { z/Bogen(mx; my; radius; 3,0; 0,0 - D32(TAU) * 0,25; D32(TAU) * Min(ego/anteil; 1,0); ego/farbe; ego/anteil < 1,0). }
+    }
+}
+
+##* Ein waagerechter Balken aus Teilen
+TeileBalken || schablone
+{
+    anteile | []D32.
+    farben | []Farbe.
+    bahn | Farbe.
+}
+
+impl Maler für TeileBalken
+{
+    Male || (*ego; z | *Zeichner; r | Rechteck)
+    {
+        rund | D32 = r/höhe * 0,5.
+        z/RundRechteck(r; rund; ego/bahn).
+        x | D32 = r/x.
+        für k | 0..ego/anteile/länge
+        {
+            b | D32 = Min(ego/anteile[k] * r/breite; r/Rechts() - x).
+            wenn b < 0,5 { weiter. }
+            links | D32 = 0,0.
+            rechts | D32 = 0,0.
+            wenn x <= r/x + 0,01 { links = Min(rund; b * 0,5). }
+            wenn x + b >= r/Rechts() - 0,01 { rechts = Min(rund; b * 0,5). }
+            z/RundRechteckEcken({ /x = x; /y = r/y; /breite = b; /höhe = r/höhe }; links; rechts; rechts; links; ego/farben[k]).
+            x += b.
+        }
+    }
+}
+
+KartenZustand || schablone
+{
+    seit | D64.
+    schwebte | Bool.
+}
+
+impl Wieland
+{
+    ##* Wie weit eine Karte zu `id` eingeblendet ist, die nach kurzem Verweilen oder mit dem Tastaturfokus erscheint
+    KartenDeckung || (*ego; id | Kennung; i | *Interaktion) -> D32
+    {
+        z | *KartenZustand = Zustand(ego; KartenZustand; ego/KennungAus(id; »karte«)).
+        wenn i/schwebt ∧ ¬z/schwebte { z/seit = ego/zeit. }
+        z/schwebte = i/schwebt.
+        zeigen | D32 = 0,0.
+        wenn i/fokus_sichtbar { zeigen = 1,0. }
+        sonst wenn i/schwebt
+        {
+            gewartet | D32 = D32(ego/zeit - z/seit).
+            wenn gewartet >= 0,25 { zeigen = 1,0. } sonst { ego/WeckeNach(0,25 - gewartet). }
+        }
+        ergo Annäherung(ego; ego/KennungAus(id; »karte-alpha«); zeigen; DAUER_ÖFFNEN).
+    }
+
+    ##* Wie voll das Gedächtnis eines Assistenten ist: ein kleiner Ring mit Prozentzahl, ab 80 % gelb, ab 95 % rot. Unter
+    ##* dem Zeiger (oder mit Fokus) erscheint eine Karte mit den genauen Zahlen und den Teilen. `wahr` nach einem Klick.
+    Kontextmesser || (*ego; beschriftung | Text; benutzt | N64; grenze | N64; stil | KontextStil = {}) -> Bool
+    {
+        t | *Farbtafel = ego/Maße().
+        id | Kennung = ego/Kennung(beschriftung).
+        i | Interaktion = ego/Bediene(id; wahr).
+        anteil | D32 = 0,0.
+        wenn grenze > 0 { anteil = D32(D64(benutzt) : D64(grenze)). }
+        ton | FarbToken = /Akzent.
+        wenn anteil >= 0,95 { ton = /Gefahr. } sonst wenn anteil >= 0,8 { ton = /Warnung. }
+        rand | Farbe = {}.
+        wenn i/fokus_sichtbar { rand = ego/Farbe(/Fokusring). }
+        prozent | Text = AnteilText(ego; D64(benutzt); D64(grenze)).
+        maler | *dyn Maler = Bilddaten(ego; RingInhalt; { /anteil = Annäherung(ego; ego/KennungAus(id; »anteil«); anteil; DAUER_ÖFFNEN); /bahn = ego/Farbe(/SteuerBahn); /farbe = ego/Farbe(ton) }).
+        mit ego/Zeile({
+            /kennung = id; /interaktiv = wahr; /fokussierbar = wahr; /höhe = /Punkt(28,0); /quer = /Mitte; /abstand = 6,0; /innen = { /anfang = 7,0; /ende = 8,0 };
+            /dekor = { /füllung = MitAlpha(ego/Farbe(/Schweben); ego/Schweben(id; i/schwebt)); /radius = 8,0; /rand_farbe = rand; /rand_breite = 2,0 }
+        })
+        {
+            ego/Blatt({ /breite = /Punkt(16,0); /höhe = /Punkt(16,0); /maler = /Etwas(maler) }).
+            schrift | FarbToken = /TextSekundär.
+            wenn anteil >= 0,8 { schrift = ton. }
+            ego/Textblatt(prozent; { /rolle = /Mittel; /größe = t/text_xs }; ego/Farbe(schrift)).
+        }
+        a | D32 = ego/KartenDeckung(id; &i).
+        wenn a <= 0,01 { ergo i/geklickt. }
+        weiche ego/Vorbild(id)
+        {
+            /Etwas(r) =>
+            {
+                einheit | Text = stil/einheit.
+                wenn einheit/länge == 0 { einheit = »Token«. }
+                mit ego/Kasten({
+                    /art = /Spalte; /ebene = /Schwebend; /platz = /Oben; /anker = r; /anker_abstand = 6,0; /breite = /Punkt(260,0); /abstand = 8,0; /innenabstand = 12,0;
+                    /dekor = {
+                        /füllung = MitAlpha(ego/Farbe(/FlächeErhöht); a); /rand_farbe = MitAlpha(ego/Farbe(/RahmenLeise); a); /rand_breite = 1,0; /radius = t/radius_feld; /erhebung = /Schwebend
+                    }
+                })
+                {
+                    mit ego/Zeile({ /breite = /Füllen; /quer = /Mitte; /abstand = 8,0 })
+                    {
+                        ego/Textblatt(»Kontext«; { /rolle = /Mittel; /größe = t/text_sm }; ego/Farbe(/Vordergrund); { /breite = /Füllen }).
+                        ego/Textblatt(TextFormat(ego; »{} von {} {}«; WertText(ego; D64(benutzt); {}); WertText(ego; D64(grenze); {}); einheit); { /größe = t/text_xs }; ego/Farbe(/TextGedämpft)).
+                    }
+                    ego/KontextTeile(benutzt; grenze; ton; stil/teile).
+                    wenn stil/hinweis/länge > 0 { ego/Textblatt(stil/hinweis; { /größe = t/text_xs; /umbruch = wahr }; ego/Farbe(/TextGedämpft); { /breite = /Füllen }). }
+                }
+            }
+            /Nichts => {}
+        }
+        ergo i/geklickt.
+    }
+
+    ## Der Balken der Karte und darunter seine Teile; ohne Teile ist er einfarbig
+    KontextTeile || (*ego; benutzt | N64; grenze | N64; ton | FarbToken; teile | []Kontextteil)
+    {
+        t | *Farbtafel = ego/Maße().
+        n | N64 = teile/länge.
+        anteile | []D32 = BildFeld(ego; D32; n + 1).
+        farben | []Farbe = BildFeld(ego; Farbe; n + 1).
+        nenner | D64 = D64(Max(grenze; 1)).
+        summe | N64 = 0.
+        für k | 0..n
+        {
+            anteile[k] = D32(D64(teile[k]/anzahl) : nenner).
+            farben[k] = TonFarbe(ego; teile[k]/farbe; k).
+            summe += teile[k]/anzahl.
+        }
+        ## was kein Teil erklärt
+        wenn benutzt > summe { anteile[n] = D32(D64(benutzt - summe) : nenner). }
+        farben[n] = ego/Farbe(/TextGedämpft).
+        wenn n == 0 { farben[n] = ego/Farbe(ton). }
+        maler | *dyn Maler = Bilddaten(ego; TeileBalken; { /anteile = anteile; /farben = farben; /bahn = ego/Farbe(/SteuerBahn) }).
+        ego/Blatt({ /breite = /Füllen; /höhe = /Punkt(8,0); /maler = /Etwas(maler) }).
+        für k | 0..n
+        {
+            mit ego/Zeile({ /breite = /Füllen; /quer = /Mitte; /abstand = 7,0 })
+            {
+                Farbfeld(ego; farben[k]).
+                ego/Textblatt(teile[k]/name; { /größe = t/text_sm; /ellipsis = wahr }; ego/Farbe(/TextSekundär); { /breite = /Füllen }).
+                ego/Textblatt(WertText(ego; D64(teile[k]/anzahl); {}); { /größe = t/text_sm }; ego/Farbe(/Vordergrund)).
+            }
+        }
+    }
+}
+
+## ---------------------------------------------------------------------------
+## 2. Modellwähler
+## ---------------------------------------------------------------------------
+
+##* Ein Modell zur Auswahl
+Modell || schablone
+{
+    name | Text.
+    ##* Wofür es taugt, in einer Zeile
+    einzelheit | Text.
+    ##* Kleine Marke hinter dem Namen, etwa »Neu«
+    marke | Text.
+    symbol | Option[SymbolArt].
+}
+
+ModellwählerStil || schablone
+{
+    ##* `/Geist` ohne Rahmen, für die Eingabezeile
+    art | Knopfart.
+    größe | Steuergröße.
+    deaktiviert | Bool.
+}
+
+ModellZustand || schablone
+{
+    offen | Bool.
+    ##* Die Zeile, auf der die Tastatur steht
+    markiert | G32.
+    maus_x, maus_y | D32.
+}
+
+impl Wieland
+{
+    ##* Welches Modell antwortet: ein Knopf mit dem Namen, der eine Liste mit Symbol, Marke und Beschreibung öffnet. Hoch
+    ##* und Runter wandern, Eingabe wählt, Escape schließt. `wahr`, wenn sich die Wahl geändert hat.
+    Modellwähler || (*ego; beschriftung | Text; modelle | []Modell; wahl | *G32; stil | ModellwählerStil = {}) -> Bool
+    {
+        t | *Farbtafel = ego/Maße().
+        id | Kennung = ego/Kennung(beschriftung).
+        z | *ModellZustand = Zustand(ego; ModellZustand; id).
+        erg | Bool = unwahr.
+        n | G32 = G32(modelle/länge).
+        gewählt | G32 = -1.
+        ## die Tasten gehören der offenen Liste, bevor der Knopf sie sieht
+        wenn z/offen ∧ ego/HatFokus(id)
+        {
+            wenn ego/NimmTaste(/Runter) { z/markiert = Min(z/markiert + 1; n - 1). }
+            wenn ego/NimmTaste(/Hoch) { z/markiert = Max(z/markiert - 1; 0). }
+            wenn ego/NimmTaste(/Eingabe) { gewählt = z/markiert. }
+        }
+        name | Text = »Modell«.
+        symbol | SymbolArt = /Funken.
+        wenn *wahl >= 0 ∧ *wahl < n
+        {
+            m | *Modell = &modelle[N64(*wahl)].
+            name = m/name.
+            weiche m/symbol { /Etwas(s) => { symbol = s. } /Nichts => {} }
+        }
+        i | Interaktion = ego/Bediene(id; ¬stil/deaktiviert).
+        öffnen | Bool = i/geklickt ∨ (i/fokussiert ∧ ¬z/offen ∧ ego/NimmTaste(/Runter)).
+        wenn öffnen
+        {
+            z/offen = ¬z/offen.
+            z/markiert = Max(*wahl; 0).
+            z/maus_x = ego/MausX().
+            z/maus_y = ego/MausY().
+        }
+        h | D32 = ego/Schweben(id; i/schwebt).
+        wenn z/offen { h = 1,0. }
+        fläche | Farbe = MitAlpha(ego/Farbe(/Schweben); h).
+        rand | Farbe = {}.
+        dicke | D32 = 1,0.
+        wenn stil/art != /Geist { fläche = FarbeMischen(ego/Farbe(/Fläche); ego/Farbe(/FlächeGedämpft); h). rand = ego/Farbe(/Rahmen). }
+        wenn i/fokus_sichtbar { rand = ego/Farbe(/Fokusring). dicke = 2,0. }
+        schrift | Farbe = ego/Farbe(/Vordergrund).
+        matt | Farbe = ego/Farbe(/TextGedämpft).
+        wenn stil/deaktiviert { schrift = MitAlpha(schrift; 0,5). matt = MitAlpha(matt; 0,5). rand = MitAlpha(rand; 0,5). }
+        mit ego/Zeile({
+            /kennung = id; /interaktiv = ¬stil/deaktiviert; /fokussierbar = ¬stil/deaktiviert; /höhe = /Punkt(SteuerHöhe(stil/größe; t)); /quer = /Mitte; /abstand = 7,0;
+            /innen = { /anfang = 10,0; /ende = 9,0 }; /dekor = { /füllung = fläche; /radius = t/radius_steuerung; /rand_farbe = rand; /rand_breite = dicke }
+        })
+        {
+            ego/Symbolblatt(symbol; 15,0; matt).
+            ego/Textblatt(name; { /rolle = /Mittel; /größe = SteuerSchrift(stil/größe; t) }; schrift).
+            ego/Symbolblatt(/WinkelUnten; 14,0; matt).
+        }
+        mit ego/Aufklappfenster(id; &z/offen; { /breite = 300,0; /innenabstand = 6,0; /abstand = 2,0 })
+        {
+            für k | 0..modelle/länge
+            {
+                m | *Modell = &modelle[k].
+                mid | Kennung = KennungNr(id; k).
+                mi | Interaktion = ego/Interagiere(mid).
+                wenn mi/schwebt
+                {
+                    ego/SetzeZeiger(/Hand).
+                    ## ein ruhender Zeiger nimmt der Tastatur die Zeile nicht weg
+                    wenn ego/MausX() != z/maus_x ∨ ego/MausY() != z/maus_y { z/markiert = G32(k). }
+                }
+                wenn mi/geklickt { gewählt = G32(k). }
+                mf | Farbe = {}.
+                wenn z/markiert == G32(k) { mf = ego/Farbe(/Schweben). }
+                mit ego/Zeile({
+                    /kennung = mid; /interaktiv = wahr; /breite = /Füllen; /quer = /Mitte; /abstand = 10,0; /innen = { /anfang = 10,0; /ende = 10,0; /oben = 8,0; /unten = 8,0 };
+                    /dekor = { /füllung = mf; /radius = t/radius_feld - 6,0 }
+                })
+                {
+                    ms | SymbolArt = /Funken.
+                    weiche m/symbol { /Etwas(s) => { ms = s. } /Nichts => {} }
+                    ego/Symbolblatt(ms; 16,0; ego/Farbe(/TextSekundär)).
+                    mit ego/Spalte({ /breite = /Füllen; /abstand = 2,0 })
+                    {
+                        mit ego/Zeile({ /quer = /Mitte; /abstand = 6,0 })
+                        {
+                            ego/Textblatt(m/name; { /rolle = /Mittel; /größe = t/text_körper }; ego/Farbe(/Vordergrund)).
+                            wenn m/marke/länge > 0 { ego/Abzeichen(m/marke; /Akzent). }
+                        }
+                        wenn m/einzelheit/länge > 0 { ego/Textblatt(m/einzelheit; { /größe = t/text_xs; /umbruch = wahr }; ego/Farbe(/TextGedämpft); { /breite = /Füllen }). }
+                    }
+                    wenn *wahl == G32(k) { ego/Symbolblatt(/Haken; 15,0; ego/Farbe(/Akzent)). } sonst { ego/Abstand(15,0). }
+                }
+            }
+        }
+        z/maus_x = ego/MausX().
+        z/maus_y = ego/MausY().
+        wenn gewählt >= 0 ∧ gewählt < n
+        {
+            erg = *wahl != gewählt.
+            *wahl = gewählt.
+            z/offen = unwahr.
+            ego/FordereFokus(id).
+            ego/Animiert().
+        }
+        ergo erg.
+    }
+}
+
+## ---------------------------------------------------------------------------
+## 3. Antwortaktionen
+## ---------------------------------------------------------------------------
+
+##* Was der Benutzer von einer Antwort hält
+Wertung || variante(N8)
+{
+    Keine.
+    Gut.
+    Schlecht.
+}
+
+AntwortStil || schablone
+{
+    ##* Das Urteil des Benutzers; ohne den Zeiger stehen die Daumen nicht da
+    wertung | Option[*Wertung].
+    ohne_wiederholen | Bool.
+    ohne_teilen | Bool.
+}
+
+AntwortErgebnis || schablone
+{
+    kopiert | Bool.
+    ##* Die Antwort soll neu entstehen
+    wiederholen | Bool.
+    teilen | Bool.
+    ##* Das Urteil hat sich geändert
+    gewertet | Bool.
+}
+
+impl Wieland
+{
+    ##* Die Knöpfe unter einer Antwort: kopieren (`text` geht gleich in die Zwischenablage), neu versuchen, Daumen hoch und
+    ##* runter, teilen. Ein zweiter Klick auf denselben Daumen nimmt das Urteil zurück.
+    Antwortaktionen || (*ego; beschriftung | Text; text | Text; stil | AntwortStil = {}) -> AntwortErgebnis
+    {
+        erg | AntwortErgebnis = {}.
+        mit ego/Kennungsbereich(beschriftung)
+        {
+            mit ego/Zeile({ /quer = /Mitte; /abstand = 2,0 })
+            {
+                erg/kopiert = ego/Kopierknopf(»Kopieren«; text).
+                wenn ¬stil/ohne_wiederholen { erg/wiederholen = ego/Kleinknopf(»Neu versuchen«; /Aktualisieren). }
+                weiche stil/wertung
+                {
+                    /Etwas(w) =>
+                    {
+                        gut | FarbToken = /TextGedämpft.
+                        schlecht | FarbToken = /TextGedämpft.
+                        wenn *w == /Gut { gut = /Akzent. }
+                        wenn *w == /Schlecht { schlecht = /Akzent. }
+                        neu | Wertung = *w.
+                        wenn ego/Kleinknopf(»Gute Antwort«; /DaumenHoch; gut) { neu = /Gut. wenn *w == /Gut { neu = /Keine. } }
+                        wenn ego/Kleinknopf(»Schlechte Antwort«; /DaumenRunter; schlecht) { neu = /Schlecht. wenn *w == /Schlecht { neu = /Keine. } }
+                        wenn neu != *w { *w = neu. erg/gewertet = wahr. ego/Animiert(). }
+                    }
+                    /Nichts => {}
+                }
+                wenn ¬stil/ohne_teilen { erg/teilen = ego/Kleinknopf(»Teilen«; /Teilen). }
+            }
+        }
+        ergo erg.
+    }
+}
+
+## ---------------------------------------------------------------------------
+## 4. Vorschläge
+## ---------------------------------------------------------------------------
+
+##* Eine Frage, mit der ein Gespräch anfangen kann
+Vorschlag || schablone
+{
+    titel | Text.
+    einzelheit | Text.
+    symbol | Option[SymbolArt].
+}
+
+impl Wieland
+{
+    ##* Karten mit möglichen ersten Fragen, zwei nebeneinander, in schmalen Fenstern eine. Liefert die angeklickte oder -1.
+    Vorschläge || (*ego; beschriftung | Text; vorschläge | []Vorschlag; breite | Maß = {}) -> G32
+    {
+        t | *Farbtafel = ego/Maße().
+        id | Kennung = ego/Kennung(beschriftung).
+        erg | G32 = -1.
+        k | Kastenstil = { /art = /Raster; /kennung = id; /breite = breite; /abstand = 10,0; /spalten = 2 }.
+        wenn MaßArt(breite) == 0 { k/breite = /Füllen. }
+        wenn ego/IstEng(id; 420,0) { k/spalten = 1. }
+        mit ego/Kasten(k)
+        {
+            für j | 0..vorschläge/länge
+            {
+                v | *Vorschlag = &vorschläge[j].
+                vid | Kennung = KennungNr(id; j).
+                i | Interaktion = ego/Bediene(vid; wahr).
+                wenn i/geklickt { erg = G32(j). }
+                h | D32 = ego/Schweben(vid; i/schwebt).
+                rand | Farbe = FarbeMischen(ego/Farbe(/Rahmen); ego/Farbe(/RahmenStark); h).
+                dicke | D32 = 1,0.
+                wenn i/fokus_sichtbar { rand = ego/Farbe(/Fokusring). dicke = 2,0. }
+                mit ego/Zeile({
+                    /kennung = vid; /interaktiv = wahr; /fokussierbar = wahr; /breite = /Füllen; /quer = /Anfang; /abstand = 10,0; /innenabstand = 14,0;
+                    /dekor = { /füllung = FarbeMischen(ego/Farbe(/Fläche); ego/Farbe(/FlächeGedämpft); h); /radius = t/radius_feld; /rand_farbe = rand; /rand_breite = dicke }
+                })
+                {
+                    weiche v/symbol { /Etwas(s) => { ego/Symbolblatt(s; 16,0; ego/Farbe(/TextSekundär)). } /Nichts => {} }
+                    mit ego/Spalte({ /breite = /Füllen; /abstand = 3,0 })
+                    {
+                        ego/Textblatt(v/titel; { /rolle = /Mittel; /größe = t/text_körper; /umbruch = wahr }; ego/Farbe(/Vordergrund); { /breite = /Füllen }).
+                        wenn v/einzelheit/länge > 0 { ego/Textblatt(v/einzelheit; { /größe = t/text_sm; /umbruch = wahr }; ego/Farbe(/TextGedämpft); { /breite = /Füllen }). }
+                    }
+                    ego/Symbolblatt(/PfeilRechts; 14,0; MitAlpha(ego/Farbe(/TextSekundär); h)).
+                }
+            }
+        }
+        ergo erg.
+    }
+}
+
+## ---------------------------------------------------------------------------
+## 5. Anwesenheit
+## ---------------------------------------------------------------------------
+
+##* Jemand, der mit dabei ist
+Anwesender || schablone
+{
+    name | Text.
+    bild | Option[Texturkennung].
+    ##* Gerade nicht am Platz: blasser gezeichnet
+    abwesend | Bool.
+}
+
+Anwesenheitsform || variante(N8)
+{
+    ##* Überlappende Bilder, die unter dem Zeiger auseinandergehen
+    Stapel.
+    ##* Eine Leiste für ein laufendes Gespräch: wer spricht, mit Pegel und Namen
+    Gespräch.
+}
+
+AnwesenheitStil || schablone
+{
+    form | Anwesenheitsform.
+    ##* So viele Bilder höchstens, der Rest steht als »+3« dahinter (0: 5)
+    höchstens | N32.
+    ##* Durchmesser der Bilder in Punkten (0: 30)
+    größe | D32.
+    ##* Bei `/Gespräch`: wer gerade spricht (-1: niemand) und wie laut (0 bis 1)
+    sprecher | G32 = -1.
+    pegel | D32.
+}
+
+##* Drei Balken, die mit der Stimme gehen
+PegelInhalt || schablone
+{
+    pegel | D32.
+    zeit | D64.
+    farbe | Farbe.
+}
+
+impl Maler für PegelInhalt
+{
+    Male || (*ego; z | *Zeichner; r | Rechteck)
+    {
+        für k | 0..3
+        {
+            ## jeder Balken schwingt etwas anders, still sind alle Punkte
+            schwung | D32 = 0,7 + 0,3 * Sin(D32(ego/zeit * (7,0 + D64(k) * 2,3)) + D32(k)).
+            h | D32 = Max(r/höhe * Begrenze(ego/pegel; 0,0; 1,0) * schwung; 3,0).
+            z/RundRechteck({ /x = r/x + D32(k) * 5,0; /y = r/y + (r/höhe - h) * 0,5; /breite = 3,0; /höhe = h }; 1,5; ego/farbe).
+        }
+    }
+}
+
+impl Wieland
+{
+    ##* Wer gerade mit dabei ist, mit Bild oder Anfangsbuchstaben in einem Ring seiner Farbe und dem Namen als Kurzinfo.
+    ##* Im `/Gespräch` leuchtet der Ring dessen, der spricht. Liefert, wer angeklickt wurde, oder -1.
+    Anwesenheit || (*ego; beschriftung | Text; anwesende | []Anwesender; stil | AnwesenheitStil = {}) -> G32
+    {
+        t | *Farbtafel = ego/Maße().
+        id | Kennung = ego/Kennung(beschriftung).
+        erg | G32 = -1.
+        größe | D32 = stil/größe.
+        wenn größe <= 0,0 { größe = 30,0. }
+        meiste | N64 = N64(stil/höchstens).
+        wenn meiste == 0 { meiste = 5. }
+        n | N64 = Min(anwesende/länge; meiste).
+        gespräch | Bool = stil/form == /Gespräch.
+        i | Interaktion = ego/Interagiere(id).
+        ## die Kinder verdecken die Leiste: auch über ihnen bleibt sie auseinander
+        darüber | Bool = i/schwebt.
+        für k | 0..n { ki | Interaktion = ego/Interagiere(KennungNr(id; k)). wenn ki/schwebt { darüber = wahr. } }
+        weit | D32 = Annäherung(ego; ego/KennungAus(id; »weit«); D32(N32(darüber)); DAUER_ZUSTAND).
+        rücken | D32 = 0,0 - größe * 0,3 * (1,0 - weit).
+        wenn gespräch { rücken = 2,0. }
+        äußerer | Kastenstil = { /art = /Zeile; /kennung = id; /interaktiv = wahr; /quer = /Mitte }.
+        wenn gespräch
+        {
+            äußerer/innen = { /anfang = 5,0; /ende = 12,0; /oben = 5,0; /unten = 5,0 }.
+            äußerer/dekor = { /füllung = ego/Farbe(/FlächeErhöht); /rand_farbe = ego/Farbe(/Rahmen); /rand_breite = 1,0; /radius = größe * 0,5 + 9,0; /erhebung = /Erhöht }.
+        }
+        mit ego/Kasten(äußerer)
+        {
+            für k | 0..n
+            {
+                p | *Anwesender = &anwesende[k].
+                kid | Kennung = KennungNr(id; k).
+                ki | Interaktion = ego/Bediene(kid; wahr).
+                wenn ki/geklickt { erg = G32(k). }
+                ring | Farbe = ego/Farbe(FarbtonToken(NamensFarbton(p/name))).
+                wenn gespräch
+                {
+                    ring = {}.
+                    wenn stil/sprecher == G32(k) { ring = ego/Farbe(/Erfolg). }
+                }
+                wenn p/abwesend { ring = MitAlpha(ring; 0,35). }
+                wenn ki/fokus_sichtbar { ring = ego/Farbe(/Fokusring). }
+                links | D32 = 0,0.
+                wenn k > 0 { links = rücken. }
+                mit ego/Stapel({
+                    /kennung = kid; /interaktiv = wahr; /fokussierbar = wahr; /breite = /Punkt(größe + 8,0); /höhe = /Punkt(größe + 8,0); /innenabstand = 4,0; /außen = { /anfang = links };
+                    /dekor = { /füllung = ego/Farbe(/Fläche); /rand_farbe = ring; /rand_breite = 2,0; /radius = größe * 0,5 + 4,0 }
+                })
+                {
+                    ego/Kopfbild(p/name; größe; p/bild).
+                    ## wer abwesend ist, verschwindet halb hinter der Fläche
+                    wenn p/abwesend { ego/Blatt({ /breite = /Punkt(größe); /höhe = /Punkt(größe); /dekor = { /füllung = MitAlpha(ego/Farbe(/Fläche); 0,55); /radius = größe * 0,5 } }). }
+                }
+                name | Text = p/name.
+                wenn p/abwesend { name = TextFormat(ego; »{} (abwesend)«; p/name). }
+                ego/Kurzinfo(kid; name).
+            }
+            wenn anwesende/länge > n
+            {
+                links | D32 = rücken.
+                mit ego/Zeile({
+                    /breite = /Punkt(größe + 4,0); /höhe = /Punkt(größe + 4,0); /haupt = /Mitte; /quer = /Mitte; /außen = { /anfang = links };
+                    /dekor = { /füllung = ego/Farbe(/FlächeGedämpft); /rand_farbe = ego/Farbe(/Fläche); /rand_breite = 2,0; /radius = größe * 0,5 + 2,0 }
+                }) { ego/Textblatt(TextFormat(ego; »+{}«; anwesende/länge - n); { /rolle = /Mittel; /größe = t/text_xs }; ego/Farbe(/TextSekundär)). }
+            }
+            wenn gespräch
+            {
+                ego/Abstand(8,0).
+                wenn stil/sprecher >= 0 ∧ N64(stil/sprecher) < anwesende/länge
+                {
+                    wenn ¬ego/palette/reduzierte_bewegung { ego/Animiert(). }
+                    maler | *dyn Maler = Bilddaten(ego; PegelInhalt; { /pegel = stil/pegel; /zeit = ego/zeit; /farbe = ego/Farbe(/Erfolg) }).
+                    ego/Blatt({ /breite = /Punkt(13,0); /höhe = /Punkt(14,0); /maler = /Etwas(maler) }).
+                    ego/Abstand(7,0).
+                    ego/Textblatt(anwesende[N64(stil/sprecher)]/name; { /rolle = /Mittel; /größe = t/text_sm }; ego/Farbe(/Vordergrund)).
+                }
+                sonst { ego/Textblatt(TextFormat(ego; »{} dabei«; anwesende/länge); { /größe = t/text_sm }; ego/Farbe(/TextSekundär)). }
+            }
+        }
+        ergo erg.
+    }
+}

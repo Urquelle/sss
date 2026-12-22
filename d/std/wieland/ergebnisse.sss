@@ -1,0 +1,369 @@
+## Standardmodul: Wieland — Ergebnisse, ihr Stand und ihre Auswahl (k/wieland.md 15)
+##
+## Einbinden mit:  #lade "std/wieland/ergebnisse.sss"   (kommt auch mit "std/wieland.sss")
+##
+## Für Programme, die etwas erzeugen: `Ergebniskarte` (ein Bild mit Titel und Stand), `Statusmarke` (wie weit ein Auftrag
+## ist) und `Auswahlleiste` (was sich mit den gewählten Dingen tun lässt).
+##
+##     wenn ui/Ergebniskarte(»k1«; { /bild = /Etwas(bild); /titel = »Hafen«; /stand = /Etwas(/InArbeit) }) { … }
+##     wahl |= ui/Auswahlleiste(»leiste«; ui/Kennung(»raster«); anzahl; aktionen).
+##     wenn wahl/aufheben { … }
+
+#lade "leinwand.sss"
+#lade "überlagerung.sss"
+
+## ---------------------------------------------------------------------------
+## 1. Statusmarke
+## ---------------------------------------------------------------------------
+
+##* Wie weit ein Auftrag ist
+Auftragsstand || variante(N8)
+{
+    Ausstehend.
+    InArbeit.
+    Eingereicht.
+    InPrüfung.
+    Erfolgreich.
+    Fehlgeschlagen.
+    Abgelaufen.
+    ##* Text, Symbol und Farbe stehen im Stil
+    Eigener.
+}
+
+StatusStil || schablone
+{
+    ##* `/Klein` 24, sonst 30 Punkte hoch
+    größe | Steuergröße.
+    ##* Statt der üblichen Worte
+    text | Text.
+    ##* Bei `/Eigener`; `/Standard` ist grau
+    farbe | Farbton.
+    symbol | Option[SymbolArt].
+    ##* Unter dem Zeiger erscheint ein Kreuz; Klick, Entfernen und Rücktaste entfernen die Marke
+    entfernbar | Bool.
+}
+
+##* Worte, Farbe und Zeichen eines Stands
+AuftragsstandZeichen || (stand | Auftragsstand) -> (name | Text; farbe | FarbToken; symbol | SymbolArt)
+{
+    weiche stand
+    {
+        /Ausstehend => { ergo »Ausstehend«; /TextSekundär; /Uhr. }
+        /InArbeit => { ergo »In Arbeit«; /Akzent; /Ladekreis. }
+        /Eingereicht => { ergo »Eingereicht«; /Hinweis; /Hochladen. }
+        /InPrüfung => { ergo »In Prüfung«; /Warnung; /Auge. }
+        /Erfolgreich => { ergo »Erfolgreich«; /Erfolg; /KreisHaken. }
+        /Fehlgeschlagen => { ergo »Fehlgeschlagen«; /Gefahr; /KreisKreuz. }
+        /Abgelaufen => { ergo »Abgelaufen«; /TextGedämpft; /KreisWarnung. }
+        /Eigener => { ergo »«; /TextSekundär; /Kreis. }
+    }
+    unerreichbar.
+}
+
+##* Ein gestrichelter Ring, der sich dreht
+StrichelRing || schablone
+{
+    drehung | D32.
+    farbe | Farbe.
+}
+
+impl Maler für StrichelRing
+{
+    Male || (*ego; z | *Zeichner; r | Rechteck)
+    {
+        stück | D32 = D32(TAU) : 8,0.
+        für k | 0..8
+        {
+            z/Bogen(r/x + r/breite * 0,5; r/y + r/höhe * 0,5; r/breite * 0,5 - 1,5; 1,75; ego/drehung + D32(k) * stück; stück * 0,55; ego/farbe; unwahr).
+        }
+    }
+}
+
+impl Wieland
+{
+    ##* Der Stand eines Auftrags als getönte Marke mit Zeichen; `/InArbeit` dreht sich. `wahr`, wenn der Benutzer eine
+    ##* entfernbare Marke entfernt hat.
+    Statusmarke || (*ego; beschriftung | Text; stand | Auftragsstand; stil | StatusStil = {}) -> Bool
+    {
+        t | *Farbtafel = ego/Maße().
+        id | Kennung = ego/Kennung(beschriftung).
+        i | Interaktion = ego/Bediene(id; stil/entfernbar).
+        name; ton; symbol |= AuftragsstandZeichen(stand).
+        wenn stil/text/länge > 0 { name = stil/text. }
+        wenn stand == /Eigener { ton = FarbtonToken(stil/farbe; /TextSekundär). }
+        eigenes | Bool = unwahr.
+        weiche stil/symbol { /Etwas(s) => { symbol = s. eigenes = wahr. } /Nichts => {} }
+        farbe | Farbe = ego/Farbe(ton).
+        erg | Bool = i/geklickt.
+        wenn i/fokussiert ∧ (ego/NimmTaste(/Entfernen) ∨ ego/NimmTaste(/Rücktaste)) { erg = wahr. }
+        höhe | D32 = 30,0.
+        zeichen | D32 = 15,0.
+        schrift | D32 = t/text_sm.
+        wenn stil/größe == /Klein { höhe = 24,0. zeichen = 13,0. schrift = t/text_xs. }
+        rand | Farbe = {}.
+        dicke | D32 = 0,0.
+        wenn i/fokus_sichtbar { rand = ego/Farbe(/Fokusring). dicke = 2,0. }
+        mit ego/Zeile({
+            /kennung = id; /interaktiv = stil/entfernbar; /fokussierbar = stil/entfernbar; /höhe = /Punkt(höhe); /quer = /Mitte; /abstand = 6,0;
+            /innen = { /anfang = höhe * 0,3; /ende = höhe * 0,38 };
+            /dekor = { /füllung = MitAlpha(farbe; 0,13 + 0,07 * ego/Schweben(id; i/schwebt)); /radius = höhe * 0,5; /rand_farbe = rand; /rand_breite = dicke }
+        })
+        {
+            wenn stil/entfernbar ∧ (i/schwebt ∨ i/fokus_sichtbar) { ego/Symbolblatt(/Kreuz; zeichen; farbe). }
+            sonst wenn stand == /InArbeit ∧ ¬eigenes
+            {
+                drehung | D32 = 0,0.
+                wenn ¬ego/palette/reduzierte_bewegung
+                {
+                    ego/Animiert().
+                    p | D64 = ego/zeit : 2,4.
+                    drehung = D32(p - Boden(p)) * D32(TAU).
+                }
+                maler | *dyn Maler = Bilddaten(ego; StrichelRing; { /drehung = drehung; /farbe = farbe }).
+                ego/Blatt({ /breite = /Punkt(zeichen); /höhe = /Punkt(zeichen); /maler = /Etwas(maler) }).
+            }
+            sonst wenn stand != /Eigener ∨ eigenes { ego/Symbolblatt(symbol; zeichen; farbe). }
+            ego/Textblatt(name; { /rolle = /Mittel; /größe = schrift }; farbe).
+        }
+        ergo erg.
+    }
+}
+
+## ---------------------------------------------------------------------------
+## 2. Ergebniskarte
+## ---------------------------------------------------------------------------
+
+KartenStil || schablone
+{
+    ##* Standard: füllt die Breite bis 320 Punkte
+    breite | Maß.
+    ##* Breite durch Höhe (0: 1,25)
+    verhältnis | D32.
+    bild | Option[Texturkennung].
+    ##* Breite durch Höhe des Bilds; was davon nicht in die Karte passt, fällt ringsum gleich weg (0: so wie die Karte)
+    bildverhältnis | D32.
+    titel, unterzeile | Text.
+    ##* Eine Marke oben links
+    stand | Option[Auftragsstand].
+}
+
+KartenMaler || schablone
+{
+    bild | Option[Texturkennung].
+    uv | Rechteck.
+    radius | D32.
+    grund, rand | Farbe.
+    dicke | D32.
+    ##* 0 bis 1: der Zeiger ist darüber
+    schweb | D32.
+    ##* Dunkler Verlauf hinter der Schrift
+    verlauf | Bool.
+}
+
+impl Maler für KartenMaler
+{
+    Male || (*ego; z | *Zeichner; r | Rechteck)
+    {
+        z/RundRechteck(r; ego/radius; ego/grund).
+        weiche ego/bild { /Etwas(b) => { z/Bild(b; r; ego/radius; Farbe/WEISS; ego/uv). } /Nichts => {} }
+        wenn ego/verlauf
+        {
+            ## der Verlauf endet über den runden Ecken, der Streifen darunter ist einfarbig und selbst gerundet
+            stärke | D32 = 0,62.
+            oben | D32 = r/y + r/höhe * 0,45.
+            ## auf ein ganzes Pixel: dort stoßen Verlauf und Streifen aneinander
+            unten | D32 = Boden((r/Unten() - ego/radius) * z/skalierung) : z/skalierung.
+            klar | Farbe = Hex(0; 0).
+            dunkel | Farbe = MitAlpha(Hex(0); stärke).
+            wenn unten > oben
+            {
+                ecken | [4]Vek2 = { { /x = r/x; /y = oben }; { /x = r/Rechts(); /y = oben }; { /x = r/Rechts(); /y = unten }; { /x = r/x; /y = unten } }.
+                farben | [4]Farbe = { klar; klar; dunkel; dunkel }.
+                z/FreiesViereck(ecken; farben).
+            }
+            mit z/Beschneide({ /x = r/x; /y = unten; /breite = r/breite; /höhe = r/Unten() - unten })
+            {
+                z/RundRechteckEcken({ /x = r/x; /y = r/Unten() - ego/radius * 3,0; /breite = r/breite; /höhe = ego/radius * 3,0 }; 0,0; 0,0; ego/radius; ego/radius; dunkel).
+            }
+        }
+        wenn ego/schweb > 0,0 { z/RundRechteck(r; ego/radius; MitAlpha(Hex(16777215); 0,08 * ego/schweb)). }
+        z/RundRechteck(r; ego/radius; {}; ego/dicke; ego/rand).
+    }
+}
+
+impl Wieland
+{
+    ##* Ein Ergebnis als Bild mit Titel, Unterzeile und Stand. Ohne Bild steht dort ein Platzhalter. `wahr` nach einem Klick
+    ##* (oder Eingabetaste).
+    Ergebniskarte || (*ego; beschriftung | Text; stil | KartenStil = {}) -> Bool
+    {
+        t | *Farbtafel = ego/Maße().
+        id | Kennung = ego/Kennung(beschriftung).
+        i | Interaktion = ego/Bediene(id; wahr).
+        verhältnis | D32 = stil/verhältnis.
+        wenn verhältnis <= 0,0 { verhältnis = 1,25. }
+        weit | D32 = 320,0.
+        weiche ego/Vorbild(id) { /Etwas(r) => { wenn r/breite > 0,0 { weit = r/breite. } } /Nichts => { ego/Animiert(). } }
+        ## der größte mittige Ausschnitt mit dem Verhältnis der Karte
+        uv | Rechteck = { /breite = 1,0; /höhe = 1,0 }.
+        wenn stil/bildverhältnis > verhältnis { uv/breite = verhältnis : stil/bildverhältnis. uv/x = (1,0 - uv/breite) * 0,5. }
+        sonst wenn stil/bildverhältnis > 0,0 { uv/höhe = stil/bildverhältnis : verhältnis. uv/y = (1,0 - uv/höhe) * 0,5. }
+        rand | Farbe = ego/Farbe(/RahmenLeise).
+        dicke | D32 = 1,0.
+        wenn i/fokus_sichtbar { rand = ego/Farbe(/Fokusring). dicke = 2,0. }
+        ohne_bild | Bool = weiche stil/bild { /Etwas(*) => unwahr. /Nichts => wahr. }.
+        schrift | Bool = stil/titel/länge > 0 ∨ stil/unterzeile/länge > 0.
+        maler | *dyn Maler = Bilddaten(ego; KartenMaler; {
+            /bild = stil/bild; /uv = uv; /radius = t/radius_feld; /grund = ego/Farbe(/FlächeGedämpft); /rand = rand; /dicke = dicke; /schweb = ego/Schweben(id; i/schwebt);
+            /verlauf = schrift ∧ ¬ohne_bild
+        }).
+        k | Kastenstil = {
+            /art = /Stapel; /kennung = id; /interaktiv = wahr; /fokussierbar = wahr; /breite = stil/breite; /höhe = /Punkt(weit : verhältnis); /maler = /Etwas(maler)
+        }.
+        wenn MaßArt(k/breite) == 0 { k/breite = /Füllen. k/max_breite = 320,0. }
+        mit ego/Kasten(k)
+        {
+            wenn ohne_bild { mit ego/Zeile({ /breite = /Füllen; /höhe = /Füllen; /haupt = /Mitte; /quer = /Mitte }) { ego/Symbolblatt(/Bild; 28,0; ego/Farbe(/TextGedämpft)). } }
+            mit ego/Spalte({ /breite = /Füllen; /höhe = /Füllen; /innenabstand = 12,0; /quer = /Anfang })
+            {
+                ## auf einer sehr kleinen Karte hätte die Marke keinen Platz
+                stand | Option[Auftragsstand] = stil/stand.
+                wenn weit < 120,0 { stand = /Nichts. }
+                weiche stand
+                {
+                    /Etwas(s) =>
+                    {
+                        name; ton; * |= AuftragsstandZeichen(s).
+                        ## der Grund der Marke ist dunkel: die Farben heller, Grau und Akzent fast weiß
+                        punkt | Farbe = FarbeMischen(ego/Farbe(ton); Hex(16777215); 0,35).
+                        wenn ton == /TextSekundär ∨ ton == /TextGedämpft ∨ ton == /Akzent { punkt = Hex(14737632). }
+                        mit ego/Zeile({ /höhe = /Punkt(22,0); /quer = /Mitte; /abstand = 6,0; /innen = { /anfang = 8,0; /ende = 9,0 }; /dekor = { /füllung = MitAlpha(Hex(0); 0,6); /radius = 11,0 } })
+                        {
+                            ego/Blatt({ /breite = /Punkt(7,0); /höhe = /Punkt(7,0); /dekor = { /füllung = punkt; /radius = 3,5 } }).
+                            ego/Textblatt(name; { /rolle = /Mittel; /größe = t/text_xs }; Hex(16777215)).
+                        }
+                    }
+                    /Nichts => {}
+                }
+                mit ego/Spalte({ /breite = /Füllen; /höhe = /Füllen }) {}
+                hell | Farbe = Hex(16777215).
+                matt | Farbe = MitAlpha(hell; 0,8).
+                wenn ohne_bild { hell = ego/Farbe(/Vordergrund). matt = ego/Farbe(/TextSekundär). }
+                wenn stil/titel/länge > 0 { ego/Textblatt(stil/titel; { /rolle = /Mittel; /größe = t/text_körper; /ellipsis = wahr }; hell; { /breite = /Füllen }). }
+                wenn stil/unterzeile/länge > 0 { ego/Textblatt(stil/unterzeile; { /größe = t/text_sm; /ellipsis = wahr }; matt; { /breite = /Füllen }). }
+            }
+        }
+        ergo i/geklickt.
+    }
+}
+
+## ---------------------------------------------------------------------------
+## 3. Auswahlleiste
+## ---------------------------------------------------------------------------
+
+##* Was sich mit den gewählten Dingen tun lässt
+Auswahlaktion || schablone
+{
+    name | Text.
+    symbol | SymbolArt.
+    ##* Zerstört etwas und steht rot da
+    gefährlich | Bool.
+}
+
+AuswahlleisteErgebnis || schablone
+{
+    ##* Die gedrückte Aktion oder -1
+    aktion | G32 = -1.
+    ##* Die Auswahl soll leer werden (Kreuz oder Escape)
+    aufheben | Bool.
+}
+
+AuswahlleisteZustand || schablone
+{
+    ##* Was zuletzt gewählt war: steht noch da, während die Leiste geht
+    anzahl | N64.
+}
+
+##* So viele Kästchen angekreuzt sind
+AnzahlGewählte || (gewählt | []Bool) -> N64
+{
+    erg | N64 = 0.
+    für g | gewählt { wenn g { erg += 1. } }
+    ergo erg.
+}
+
+impl Wieland
+{
+    ##* Eine schwebende Leiste unten über `anker`, solange `anzahl` größer als 0 ist: wie viele Dinge gewählt sind und was
+    ##* sich mit ihnen tun lässt. Sie gleitet herein und hinaus. Wird nach dem Anker aufgerufen, in jedem Einzelbild.
+    Auswahlleiste || (*ego; beschriftung | Text; anker | Kennung; anzahl | N64; aktionen | []Auswahlaktion) -> AuswahlleisteErgebnis
+    {
+        t | *Farbtafel = ego/Maße().
+        id | Kennung = ego/Kennung(beschriftung).
+        erg | AuswahlleisteErgebnis = {}.
+        z | *AuswahlleisteZustand = Zustand(ego; AuswahlleisteZustand; ego/KennungAus(id; »anzahl«)).
+        da | Bool = anzahl > 0.
+        wenn da { z/anzahl = anzahl. }
+        ziel | D32 = 0,0.
+        wenn da { ziel = 1,0. }
+        a | D32 = Annäherung(ego; ego/KennungAus(id; »da«); ziel; DAUER_ÖFFNEN).
+        wenn a <= 0,01 { ergo erg. }
+        weiche ego/Vorbild(anker)
+        {
+            /Etwas(r) =>
+            {
+                breite | D32 = 0,0.
+                höhe | D32 = 48,0.
+                weiche ego/Vorbild(id) { /Etwas(v) => { breite = v/breite. höhe = v/höhe. } /Nichts => { ego/Animiert(). } }
+                x | D32 = r/x + (r/breite - breite) * 0,5.
+                y | D32 = Min(r/Unten(); ego/höhe) - höhe - 16,0 + (1,0 - a) * 24,0.
+                ## beim ersten Mal ist ihre Breite noch nicht bekannt
+                wenn breite <= 0,0 { x = 0,0 - 2000,0. }
+                mit ego/Kasten({
+                    /art = /Zeile; /ebene = /Schwebend; /platz = /Fest; /anker = { /x = x; /y = y }; /kennung = id; /interaktiv = wahr; /quer = /Mitte; /abstand = 4,0;
+                    /innen = { /anfang = 14,0; /ende = 6,0; /oben = 6,0; /unten = 6,0 };
+                    /dekor = {
+                        /füllung = MitAlpha(ego/Farbe(/FlächeErhöht); a); /rand_farbe = MitAlpha(ego/Farbe(/Rahmen); a); /rand_breite = 1,0; /radius = t/radius_feld; /erhebung = /Schwebend
+                    }
+                })
+                {
+                    mit ego/Kennungsbereich(beschriftung)
+                    {
+                        ego/Textblatt(TextFormat(ego; »{} ausgewählt«; z/anzahl); { /rolle = /Mittel; /größe = t/text_sm }; MitAlpha(ego/Farbe(/Vordergrund); a)).
+                        weg | Bool = ego/Symbolknopf(»Auswahl aufheben«; /Kreuz; { /art = /Geist; /größe = /Klein; /deaktiviert = ¬da }).
+                        ego/Kurzinfo(ego/Kennung(»Auswahl aufheben«); »Auswahl aufheben«).
+                        ego/Blatt({ /breite = /Punkt(1,0); /höhe = /Punkt(20,0); /außen = { /anfang = 4,0; /ende = 4,0 }; /dekor = { /füllung = ego/Farbe(/Rahmen) } }).
+                        für k | 0..aktionen/länge
+                        {
+                            wenn ego/Auswahlknopf(&aktionen[k]; da) { erg/aktion = G32(k). }
+                        }
+                        wenn weg ∨ (da ∧ ego/NimmTaste(/Escape)) { erg/aufheben = wahr. }
+                    }
+                }
+            }
+            /Nichts => {}
+        }
+        ergo erg.
+    }
+
+    Auswahlknopf || (*ego; aktion | *Auswahlaktion; aktiv | Bool) -> Bool
+    {
+        t | *Farbtafel = ego/Maße().
+        id | Kennung = ego/Kennung(aktion/name).
+        i | Interaktion = ego/Bediene(id; aktiv).
+        farbe | Farbe = ego/Farbe(/Vordergrund).
+        schweb | Farbe = ego/Farbe(/Schweben).
+        wenn aktion/gefährlich { farbe = ego/Farbe(/Gefahr). schweb = MitAlpha(farbe; 0,12). }
+        rand | Farbe = {}.
+        wenn i/fokus_sichtbar { rand = ego/Farbe(/Fokusring). }
+        mit ego/Zeile({
+            /kennung = id; /interaktiv = aktiv; /fokussierbar = aktiv; /höhe = /Punkt(t/höhe_klein); /quer = /Mitte; /abstand = 6,0; /innen = { /anfang = 9,0; /ende = 10,0 };
+            /dekor = { /füllung = MitAlpha(schweb; ego/Schweben(id; i/schwebt)); /radius = t/radius_steuerung - 2,0; /rand_farbe = rand; /rand_breite = 2,0 }
+        })
+        {
+            ego/Symbolblatt(aktion/symbol; 15,0; farbe).
+            ego/Textblatt(aktion/name; { /rolle = /Mittel; /größe = t/text_sm }; farbe).
+        }
+        ergo i/geklickt.
+    }
+}

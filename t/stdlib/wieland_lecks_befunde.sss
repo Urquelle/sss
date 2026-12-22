@@ -1,0 +1,115 @@
+## Prüfprogramm (t/stdlib_prüfungen.c): std/wieland — Speicherlecks und stationäres Einzelbild (sss-nlc.36)
+## Befunde, Schnittstellen und Assistent aus k/wieland.md 15 unter dem Prüfwirt: Nach dem Anlaufen fordert ein stationäres Einzelbild
+## nichts mehr an, und nach `Freigeben` ist alles zurück. Die Paare ändern sich dabei einmal.
+
+#lade "std/wieland.sss"
+#lade "std/grafik/software.sss"
+
+Stand || schablone
+{
+    a, b, c, d, e, f | G32.
+    paare | Schlüsselwerte.
+    adresse | Textwirt.
+    stellungen | [2]Funktionsstellung.
+    wertung | Wertung.
+    anteil | D32.
+}
+
+Werkzeuge || (ui | *Wieland; s | *Stand)
+{
+    probleme | [2]Problem = { { /art = /Fehler; /meldung = »a«; /datei = »q/a.sss«; /zeile = 1 }; { /art = /Tipp; /meldung = »b«; /datei = »b.sss« } }.
+    aufrufe | [2]Stapelaufruf = { { /routine = »A«; /datei = »a.sss«; /zeile = 1; /quelltext = »x\ny« }; { /routine = »B«; /datei = »b.sss«; /zeile = 2; /fremd = wahr } }.
+    dateien | [2]Dateiabdeckung = { { /pfad = »q/a.sss«; /zeilen = { 1; 2 } }; { /pfad = »b.sss«; /zeilen = { 2; 2 } } }.
+    stände | [1]Herkunft = { { /kennung = »abcdefgh«; /autor = »Mia Kern«; /zeit = 1000 } }.
+    je | [2]G32 = { 0; 0 }.
+    endpunkte | [1]Endpunkt = { { /methode = »GET«; /pfad = »/a« } }.
+    umgebungen | [2]Text = { »Test«; »Echt« }.
+    funktionen | [1]Funktion = { { /schlüssel = »eins«; /stellungen = s/stellungen } }.
+    mit ui/Einzelbild(640,0; 1400,0; 1,0; 0,016)
+    {
+        mit ui/Spalte({ /breite = /Füllen; /abstand = 4,0 })
+        {
+            ui/Problemliste(»probleme«; probleme; &s/a; { /höhe = 90,0 }).
+            ui/Stapelspur(»spur«; »Panik«; »x«; aufrufe).
+            ui/Abdeckung(»abdeckung«; dateien; &s/b; { /höhe = 90,0 }).
+            ui/Herkunftsansicht(»herkunft«; »x\ny«; je; stände; { /höhe = 50,0 }).
+            ui/Schlüsselwerteditor(»paare«; &s/paare).
+            ui/Anfrageleiste(»anfrage«; &s/c; &s/adresse).
+            ui/Antwortzeile(404; 0,2; 100).
+            ui/Schnittstellenliste(»schnittstelle«; endpunkte; &s/d; { /höhe = 70,0 }).
+            ui/Funktionsschalter(»funktionen«; umgebungen; funktionen).
+        }
+    }
+}
+
+Assistent || (ui | *Wieland; s | *Stand)
+{
+    modelle | [1]Modell = { { /name = »eins« } }.
+    vorschläge | [1]Vorschlag = { { /titel = »a« } }.
+    leute | [2]Anwesender = { { /name = »A B« }; { /name = »C D«; /abwesend = wahr } }.
+    aktionen | [1]Auswahlaktion = { { /name = »Teilen«; /symbol = /Teilen } }.
+    optionen | [2]Text = { »Frei«; »Vorlage« }.
+    mit ui/Einzelbild(640,0; 1000,0; 1,0; 0,016)
+    {
+        mit ui/Spalte({ /kennung = ui/Kennung(»alles«); /breite = /Füllen; /abstand = 4,0 })
+        {
+            ui/Modellwähler(»modell«; modelle; &s/e).
+            ui/Kontextmesser(»kontext«; 97; 100).
+            ui/Vorschläge(»vorschläge«; vorschläge).
+            ui/Antwortaktionen(»aktionen«; »Text«; { /wertung = /Etwas(&s/wertung) }).
+            ui/Anwesenheit(»leute«; leute).
+            ui/Anwesenheit(»runde«; leute; { /form = /Gespräch; /sprecher = 0; /pegel = 0,5 }).
+            ui/Ergebniskarte(»karte«; { /titel = »a«; /stand = /Etwas(/InArbeit) }).
+            ui/Statusmarke(»marke«; /InArbeit).
+            ui/Verhältnisregler(»verhältnis«; &s/anteil; { /links = »A«; /rechts = »B« }).
+            ui/OptionsfeldMitAktion(»option«; optionen; &s/f; { /symbol = /Ordner; /name = »Laden« }).
+        }
+        ui/Auswahlleiste(»leiste«; ui/Kennung(»alles«); 2; aktionen).
+    }
+}
+
+LeckPrüfen || ()
+{
+    prüfwirt | Prüfwirt = Prüfwirt/Neu(umgebung/speicherwirt).
+    mit umgebung/speicherwirt = &prüfwirt
+    {
+        einheit | Softwaregrafikeinheit = Softwaregrafikeinheit/Neu().
+        satz; f |= Schriftsatz/Neu(&einheit).
+        annahme(f == /KeinFehler).
+        satz/seitengröße = 64.
+        ui; g |= Wieland/Neu().
+        annahme(g == /KeinFehler).
+        ui/SetzeSchriften(&satz).
+        ui/palette/SetzeReduzierteBewegung(wahr).
+        s | Stand = { /a = -1; /b = -1; /d = -1; /anteil = 0,5; /paare = Schlüsselwerte/Neu(); /adresse = Textwirt/Neu() }.
+        s/adresse/AnhängenText(»https://a.de/?x=1&y=2«).
+        ParameterAusAdresse(s/adresse/AlsText(); &s/paare).
+
+        für 0..2 { Werkzeuge(&ui; &s). Assistent(&ui; &s). }
+        ## andere Paare: das Alte muss zurück
+        ParameterAusAdresse(»https://a.de/?z=3«; &s/paare).
+        vorher | N64 = 0.
+        für i | 0..4
+        {
+            Werkzeuge(&ui; &s).
+            Assistent(&ui; &s).
+            wenn i == 1 { vorher = prüfwirt/gesamt_anforderungen. }
+        }
+        annahme(prüfwirt/gesamt_anforderungen == vorher).
+
+        s/paare/Freigeben().
+        s/adresse/Freigeben().
+        ui/Freigeben().
+        satz/Freigeben().
+        einheit/Freigeben().
+    }
+    befund | Prüfergebnis = prüfwirt/Prüfen().
+    annahme(befund == /InOrdnung).
+}
+
+Ausführen || () -> G32
+{
+    LeckPrüfen().
+    #ausgabe 1618
+    ergo 0.
+}

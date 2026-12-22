@@ -1,0 +1,258 @@
+## Standardmodul: Wieland — Unterbau für Listen mit Gruppen und Einzelheiten (k/wieland.md 15)
+##
+## Einbinden mit:  #lade "std/wieland/faltliste.sss"   (kommt auch mit "std/wieland.sss")
+##
+## Problemliste, Abdeckung, API-Erkunder und Verwandte zeigen gleich hohe Zeilen: Köpfe, die sich zuklappen lassen, darunter
+## Posten, manche mit Einzelheiten. Die Komponente baut in jedem Einzelbild ihre `Faltzeile`n in der Einzelbild-Arena; hier
+## stehen Zustand (Suche, Zugeklapptes), Tasten, der Kasten mit dem Fokusring und die Teile, die alle gleich zeichnen.
+
+#lade "spuren.sss"
+#lade "überlagerung.sss"
+#lade "eingabe.sss"
+#lade "einblendung.sss"
+
+##* Was sich eine Faltliste merkt
+Faltzustand || schablone
+{
+    suche | Textwirt.
+    ##* Schlüssel der Zeilen, die nicht so stehen wie am Anfang (umgeklappt)
+    umgeklappt | Menge[N64].
+    ##* Gewählter Kopf: sein Schlüssel, solange kein Posten gewählt ist (0: keiner)
+    kopf | N64.
+    ##* Für die Komponente: Maske ausgeblendeter Arten, Sortierspalte …
+    filter | N64.
+    spalte | G32.
+    abwärts | Bool.
+    ##* Woran die Komponente erkennt, dass sie andere Daten bekam
+    daten | N64.
+}
+
+FaltzustandFreigeben || (z | *Faltzustand)
+{
+    z/suche/Freigeben().
+    z/umgeklappt/Freigeben().
+}
+
+##* Der Zustand der Faltliste `id`, beim ersten Mal angelegt
+FaltzustandVon || (ui | *Wieland; id | Kennung) -> *Faltzustand
+{
+    z; neu |= ZustandNeu(ui; Faltzustand; ui/KennungAus(id; »faltliste«); /Etwas(FaltzustandFreigeben)).
+    wenn neu
+    {
+        z/suche = Textwirt/Neu(ui/Wirt()).
+        z/umgeklappt = Menge[N64]/Neu(ui/Wirt()).
+    }
+    ergo z.
+}
+
+##* Eine Zeile einer Faltliste
+Faltzeile || schablone
+{
+    ##* Unverwechselbar und von Einzelbild zu Einzelbild gleich (`KennungVonText`)
+    schlüssel | N64.
+    ##* Stelle in den Daten der Komponente; -1 für einen Kopf
+    nr | G32 = -1.
+    tiefe | N32.
+    faltbar, offen | Bool.
+    ##* Ab 0: eine Einzelheit zu `nr`, die sich nicht wählen lässt
+    teil | G32 = -1.
+    text | Text.
+    anzahl | N64.
+}
+
+impl Faltzustand
+{
+    ##* Ob eine Zeile offen ist, die am Anfang so steht wie `anfangs`
+    IstOffen || (*ego; schlüssel | N64; anfangs | Klappstellung) -> Bool
+    {
+        ergo (anfangs == /Offen) != ego/umgeklappt/Enthält(schlüssel).
+    }
+
+    Umklappen || (*ego; schlüssel | N64)
+    {
+        wenn ¬ego/umgeklappt/Entfernen(schlüssel) { ego/umgeklappt/Einfügen(schlüssel). }
+    }
+
+    ##* Wählt eine Zeile: einen Posten über `gewählt`, einen Kopf über `kopf`
+    Wähle || (*ego; zeile | *Faltzeile; gewählt | *G32)
+    {
+        *gewählt = zeile/nr.
+        ego/kopf = 0.
+        wenn zeile/nr < 0 { ego/kopf = zeile/schlüssel. }
+    }
+
+    IstGewählt || (*ego; zeile | *Faltzeile; gewählt | G32) -> Bool
+    {
+        wenn zeile/teil >= 0 { ergo unwahr. }
+        wenn zeile/nr >= 0 { ergo zeile/nr == gewählt. }
+        ergo gewählt < 0 ∧ ego/kopf == zeile/schlüssel.
+    }
+}
+
+##* Die Tasten einer Faltliste mit Fokus: Pfeile, Bild auf und ab, Pos1 und Ende wandern; Links klappt zu oder geht zum
+##* Kopf, Rechts klappt auf oder geht hinein. `liste` ist der Blätterbereich, `höhe` die einer Zeile.
+FaltTasten || (ui | *Wieland; z | *Faltzustand; zeilen | []Faltzeile; liste | Kennung; höhe | D32; seite | G32; gewählt | *G32)
+{
+    alt | G32 = -1.
+    für k | 0..zeilen/länge { wenn z/IstGewählt(&zeilen[k]; *gewählt) { alt = G32(k). raus. } }
+    n | G32 = G32(zeilen/länge).
+    stelle | G32 = alt.
+    NimmListenwahl(ui; &stelle; zeilen/länge; seite).
+    wenn alt >= 0
+    {
+        ze | *Faltzeile = &zeilen[N64(alt)].
+        wenn ui/NimmTaste(/Links)
+        {
+            wenn ze/faltbar ∧ ze/offen { z/Umklappen(ze/schlüssel). ui/Animiert(). }
+            sonst
+            {
+                k | G32 = alt - 1.
+                solange k >= 0 ∧ (zeilen[N64(k)]/teil >= 0 ∨ zeilen[N64(k)]/tiefe >= ze/tiefe) { k -= 1. }
+                wenn k >= 0 { stelle = k. }
+            }
+        }
+        wenn ui/NimmTaste(/Rechts) ∧ ze/faltbar
+        {
+            wenn ¬ze/offen { z/Umklappen(ze/schlüssel). ui/Animiert(). } sonst { stelle = alt + 1. }
+        }
+    }
+    wenn stelle == alt ∨ stelle < 0 { ergo. }
+    ## Einzelheiten überspringen, am Ende in die andere Richtung
+    schritt | G32 = 1.
+    wenn stelle < alt { schritt = -1. }
+    für 0..2
+    {
+        solange stelle >= 0 ∧ stelle < n ∧ zeilen[N64(stelle)]/teil >= 0 { stelle += schritt. }
+        wenn stelle >= 0 ∧ stelle < n { raus. }
+        schritt = -schritt.
+        stelle += schritt.
+    }
+    wenn stelle < 0 ∨ stelle >= n ∨ stelle == alt { ergo. }
+    z/Wähle(&zeilen[N64(stelle)]; gewählt).
+    ui/ZeileZeigen(liste; N64(stelle); höhe).
+}
+
+impl Wieland
+{
+    ##* Der Kasten einer Liste, die als Ganzes den Tastaturfokus hat (`fid`, zuvor mit `Interagiere` befragt)
+    Listenkasten || (*ego; fid | Kennung; i | *Interaktion; breite | Maß) -> Kastenrahmen
+    {
+        k | Kastenstil = {
+            /art = /Spalte; /breite = breite; /kennung = fid; /interaktiv = wahr; /fokussierbar = wahr; /beschneiden = wahr;
+            /dekor = { /füllung = ego/Farbe(/Fläche); /rand_farbe = ego/Farbe(/Rahmen); /rand_breite = 1,0; /radius = ego/Maße()/radius_feld }
+        }.
+        wenn MaßArt(breite) == 0 { k/breite = /Füllen. }
+        wenn i/fokus_sichtbar { k/dekor/rand_farbe = ego/Farbe(/Fokusring). k/dekor/rand_breite = 2,0. }
+        ergo ego/Kasten(k).
+    }
+
+    ##* Bedient eine Zeile mit der Maus: ein Klick wählt sie und gibt der Liste den Fokus, bei einem Kopf klappt er um.
+    ##* Liefert die Interaktion für die Farbe der Zeile und für `doppelt`.
+    BedieneFaltzeile || (*ego; feld | Kennung; id | Kennung; z | *Faltzustand; zeile | *Faltzeile; gewählt | *G32) -> Interaktion
+    {
+        i | Interaktion = ego/Interagiere(id).
+        wenn i/schwebt { ego/SetzeZeiger(/Hand). }
+        wenn i/geklickt
+        {
+            z/Wähle(zeile; gewählt).
+            ego/NimmFokus(feld).
+            wenn zeile/faltbar { z/Umklappen(zeile/schlüssel). ego/Animiert(). }
+        }
+        ergo i.
+    }
+
+    ##* Der Winkel vor einem Kopf; Zeilen ohne Kinder bekommen denselben Platz
+    Faltwinkel || (*ego; zeile | *Faltzeile)
+    {
+        wenn ¬zeile/faltbar { ego/Abstand(13,0). ergo. }
+        symbol | SymbolArt = /WinkelRechts.
+        wenn zeile/offen { symbol = /WinkelUnten. }
+        ego/Symbolblatt(symbol; 13,0; ego/Farbe(/TextGedämpft)).
+    }
+
+    ##* Mittig in einer leeren Liste
+    LeereListe || (*ego; höhe | D32; text | Text)
+    {
+        mit ego/Zeile({ /breite = /Füllen; /höhe = /Punkt(höhe); /haupt = /Mitte; /quer = /Mitte }) { ego/Nebentext(text). }
+    }
+
+    ##* Ein kleiner Knopf mit Symbol, dessen Name als Kurzinfo erscheint
+    Kleinknopf || (*ego; name | Text; symbol | SymbolArt; farbe | FarbToken = /TextGedämpft; deaktiviert | Bool = unwahr) -> Bool
+    {
+        id | Kennung = ego/Kennung(name).
+        i | Interaktion = ego/Bediene(id; ¬deaktiviert).
+        h | D32 = ego/Schweben(id; i/schwebt).
+        fläche | Farbe = MitAlpha(ego/Farbe(/Schweben); h).
+        wenn i/gedrückt { fläche = ego/Farbe(/Aktiv). }
+        rand | Farbe = {}.
+        wenn i/fokus_sichtbar { rand = ego/Farbe(/Fokusring). }
+        zeichen | Farbe = ego/Farbe(farbe).
+        wenn farbe == /TextGedämpft { zeichen = FarbeMischen(zeichen; ego/Farbe(/Vordergrund); h). }
+        wenn deaktiviert { zeichen = MitAlpha(zeichen; 0,4). }
+        mit ego/Zeile({
+            /kennung = id; /interaktiv = ¬deaktiviert; /fokussierbar = ¬deaktiviert; /breite = /Punkt(28,0); /höhe = /Punkt(28,0); /haupt = /Mitte; /quer = /Mitte;
+            /dekor = { /füllung = fläche; /radius = 8,0; /rand_farbe = rand; /rand_breite = 2,0 }
+        }) { ego/Symbolblatt(symbol; 15,0; zeichen). }
+        b | Beschriftung = Beschriftung/Von(name).
+        ego/Kurzinfo(id; b/anzeige).
+        ergo i/geklickt.
+    }
+
+    ##* Ein `Kleinknopf`, der `text` in die Zwischenablage legt und danach kurz einen Haken zeigt
+    Kopierknopf || (*ego; name | Text; text | Text) -> Bool
+    {
+        seit | *D64 = Zustand(ego; D64; ego/KennungAus(ego/Kennung(name); »kopiert«)).
+        frisch | Bool = *seit > 0,0 ∧ ego/zeit - *seit < 1,2.
+        symbol | SymbolArt = /Kopieren.
+        farbe | FarbToken = /TextGedämpft.
+        wenn frisch
+        {
+            symbol = /Haken.
+            farbe = /Erfolg.
+            ego/WeckeNach(D32(1,2 - (ego/zeit - *seit)) + 0,02).
+        }
+        wenn ¬ego/Kleinknopf(name; symbol; farbe) { ergo unwahr. }
+        ego/SchreibeZwischenablage(text).
+        *seit = ego/zeit.
+        ego/Animiert().
+        ergo wahr.
+    }
+
+    ##* Steht `id` im vorigen Einzelbild in weniger als `grenze` Punkten? (im ersten: nein)
+    IstEng || (*ego; id | Kennung; grenze | D32) -> Bool
+    {
+        weiche ego/Vorbild(id) { /Etwas(r) => { ergo r/breite > 0,0 ∧ r/breite < grenze. } /Nichts => {} }
+        ergo unwahr.
+    }
+}
+
+impl Wieland
+{
+    ##* Zeichen und Anzahl als Knopf im Kopf einer Liste; `/An` tönt ihn
+    Zählknopf || (*ego; name | Text; symbol | SymbolArt; farbe | FarbToken; anzahl | N64; stellung | Schaltstellung) -> Bool
+    {
+        id | Kennung = ego/Kennung(name).
+        t | *Farbtafel = ego/Maße().
+        i | Interaktion = ego/Bediene(id; wahr).
+        an | Bool = stellung == /An.
+        fläche | Farbe = MitAlpha(ego/Farbe(/Schweben); ego/Schweben(id; i/schwebt)).
+        wenn an { fläche = ego/Farbe(/AkzentLeise). }
+        rand | Farbe = {}.
+        dicke | D32 = 0,0.
+        wenn i/fokus_sichtbar { rand = ego/Farbe(/Fokusring). dicke = 2,0. }
+        zeichen | Farbe = ego/Farbe(farbe).
+        schrift | Farbe = ego/Farbe(/TextSekundär).
+        wenn ¬an { zeichen = MitAlpha(zeichen; 0,45). schrift = ego/Farbe(/TextGedämpft). }
+        mit ego/Zeile({
+            /kennung = id; /interaktiv = wahr; /fokussierbar = wahr; /höhe = /Punkt(26,0); /quer = /Mitte; /abstand = 5,0;
+            /innen = { /anfang = 7,0; /ende = 8,0 };
+            /dekor = { /füllung = fläche; /radius = t/radius_steuerung; /rand_farbe = rand; /rand_breite = dicke }
+        })
+        {
+            ego/Symbolblatt(symbol; 14,0; zeichen).
+            ego/Textblatt(TextFormat(ego; »{}«; anzahl); { /rolle = /Mittel; /größe = t/text_sm }; schrift).
+        }
+        ego/Kurzinfo(id; name).
+        ergo i/geklickt.
+    }
+}
