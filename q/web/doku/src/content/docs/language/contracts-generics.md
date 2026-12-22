@@ -59,6 +59,33 @@ impl Ordnung für Alter
 }
 ```
 
+### Requirements on the type
+
+`#annahme` inside a contract checks the implementing type itself: its fields, size, marks or
+associated types, as far as [introspection](../introspection/) can describe them. It is checked for
+every `impl`, and the error names the type and the contract.
+
+```sss fehler
+Selbst || #import "std/selbst.sss".
+
+Speicherbar || vertrag
+{
+    #annahme Selbst/HatFeld(Ego; »id«) »needs a field id«.
+    Tabellenname || (*ego) -> Text.
+}
+
+Notiz || schablone { text | Text. }
+
+## error: »Notiz« does not meet a requirement of »Speicherbar«: needs a field id
+impl Speicherbar für Notiz
+{
+    Tabellenname || (*ego) -> Text { ergo »notizen«. }
+}
+```
+
+A contract stays nominal: having the field is not enough, the type still needs its `impl`. A generic
+body bounded by the contract sees only its methods, not the field.
+
 ## Comparing values
 
 `==` and `!=` on a `schablone` need an `impl` of `Gleich`, `<`, `<=`, `>` and `>=` one of `Ordnung`.

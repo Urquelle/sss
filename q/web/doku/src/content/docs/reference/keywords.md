@@ -62,6 +62,7 @@ sidebar:
 | `#roh_ausgabe` | write a `[]N8` view to standard output unchanged; used by `std/ea.sss` |
 | `#dezimal_bytes` | write the decimal buffer of `std/ea.sss` to standard output; used by that module |
 | `#wenn` / `#fehler` | conditional compilation / compile error |
+| `#annahme` | [compile-time check](../../language/conditional-compilation/#checks-annahme) with a message, also inside a `vertrag` |
 | `#bibliothek` | foreign library |
 | `#export` | exports a routine with a body as a C function, after the signature, optionally with the C name (`Addiere \|\| (a \| G32; b \| G32) -> G32 #export »addiere« { … }`); see [calling C](../../language/ffi/) |
 | `#marke` | names attached to a declaration, field, entry or parameter, read through [`Selbst/Info`](../../language/introspection/#marks-marke). Not a jump label (see [labels](../../language/basics/#labels-and-sprung)) |

@@ -110,6 +110,35 @@ Erstes || (feld | *[?N]G32) -> G32
   [module parameters](../compile-time/#module-parameters) may select them), and a constant (`||`) cannot depend on a
   parameter.
 
+## Checks: `#annahme`
+
+`#annahme condition »message«.` stops the build with the message if the condition is false. It is the
+compile-time counterpart of `annahme(…)`; the message is optional.
+
+```sss
+Selbst || #import "std/selbst.sss".
+
+Ringpuffer || [T; N | N64] schablone
+{
+    #annahme N > 0 »a ring buffer needs room«.
+    daten | [N]T.
+}
+
+Summe || (a | G32; b | G32) -> G64
+{
+    s | G64 = a.
+    #annahme Selbst/Info(s) == Selbst/Info(G64) »the sum must not get narrower«.
+    ergo s + b.
+}
+```
+
+- It is allowed wherever `#wenn` is and takes the same conditions. With a type or value parameter it
+  is checked per instantiation.
+- `Selbst/Info(name)` asks for the type of a variable or parameter. The value is not read, so it does
+  not have to be known. This works in `#wenn` too.
+- In a `vertrag` it is a requirement on every implementing type, see
+  [contracts](../contracts-generics/#requirements-on-the-type).
+
 ## Order of resolution
 
 Source order does not matter. A condition may use a constant or routine that another `#wenn` or a

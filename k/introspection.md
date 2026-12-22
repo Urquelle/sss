@@ -1,6 +1,6 @@
 # Concept: Introspection (Selbstwahrnehmung)
 
-**Status:** Designed (grilled on 2026-12-11); all four stages implemented  
+**Status:** Designed (grilled on 2026-12-11); all four stages implemented; contracts on metadata (section 12) decided and implemented on 2026-12-22  
 **Related Issues:** `sss-2e7` (this concept), `sss-eeo` (contracts on metadata), `sss-x3d` (`#marke` has no effect), `sss-uaw.6` (variadic flag, `k/ffi.md` 5.3)
 
 ---
@@ -224,3 +224,39 @@ Each is a separate concept or ticket:
 - A dependent condition is still split by the evaluator of `q/spf/semantik_bedingt.c` at `∧`, `∨`, `¬` and parentheses. A part that contains a call runs as a small program on the VM, like other conditions (`q/spf/bedingt.c`), with the type and value parameters of the instance bound to the real types. `∧` and `∨` stop at the left side if it decides, so that `HatFeld(T; »x«) ∧ FeldTyp(T; »x«) == …` works.
 - `EigenesModul` is an error in `#wenn` and constants, because the module is incomplete there.
 - A table is found by the place of the declaration, not by its node, so that the small program and the main program agree on types.
+
+---
+
+## 12. Contracts on Metadata (`sss-eeo`)
+
+A check on metadata is written with `#annahme` (`k/conditional-compilation.md` 2.2). There is no second kind of contract:
+
+```sss
+Speicherbar || vertrag
+{
+    #annahme Selbst/HatFeld(Ego; »id«) »needs a field id«.
+    Tabellenname || (*ego) -> Text.
+}
+
+#annahme Parameterzahl(Selbst/Info(Verknüpfe)) == 2 »takes two values«.
+```
+
+### 12.1 Rules
+
+- In a `vertrag` the condition talks about `Ego`, `Ego/Element`, `Ego/NAME` and the type arguments of the contract. It is checked for every `impl` of the contract, also for the instances of a generic `impl` and for closures. The error (E0040) stands at the `impl` and names type, contract and message.
+- The check runs after all `impl` are known, so `HatMethode(Ego; …)` and `Ego | Other` do not depend on source order. A super contract is checked at its own `impl`.
+- Contracts stay nominal. An `#annahme` never makes a type fulfil a contract, and `T | Vertrag` does not evaluate it: a violation is an error, not a `false`.
+- A generic body bounded by the contract still sees only its methods. The assumption `HatFeld(Ego; »id«)` does not allow `x/id` there. An `#annahme` in the routine itself does, because such a routine is checked per instance (`k/conditional-compilation.md` 9.3).
+- At file level and in routines the condition may ask for the type of a variable or parameter with `Info(name)`, also `Info(name/field)`, `Info(*pointer)` and `Info(ego)`. This reads the type only, so the value need not be known. The same holds for `#wenn`.
+
+### 12.2 Rejected
+
+- **Required fields in a contract** (`ego/id | G32.`), which would let a generic body read `x/id`: more syntax and semantics; can be added later without changing `#annahme`.
+- **A routine `(?T | typ) -> Bool` as a bound**: structural, against `k/polymorphism.md` 2.4, and close to `#modify` (`sss-8ot`).
+
+### 12.3 Implementation Notes
+
+- The parser builds the node of a `#wenn` with an empty branch and a `#fehler` in the other one (`ist_annahme`). In a contract the nodes are kept in the list `annahmen` and never enter the resolution rounds.
+- `sem_vertrag_annahmen_prüfen` (`q/spf/semantik_generik.c`) evaluates them in the zone of the contract's module with `Ego` and the type arguments bound.
+- A condition that asks for the type of a local name is *dependent*: it is decided when the semantic analysis reaches it (`bed_fragt_lokalen_typ` in `q/spf/bedingt.c`).
+- In the small program of another condition, `#annahme` is skipped. The main program checks it, and otherwise a method that asks about its own type would call itself.

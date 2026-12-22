@@ -662,6 +662,7 @@ struct SYN_ausdruck_t
             BIS_Feld(SYN_knoten_t*) methoden;
             BIS_Feld(SYN_vertrag_typ_t*) assoziierte_typen;
             BIS_Feld(SYN_knoten_t*) assoziierte_konstanten;
+            BIS_Feld(SYN_knoten_t*) annahmen; // `#annahme …`: gilt für `Ego`, geprüft an jedem `impl`
         } vertrag;
 
         struct
@@ -925,6 +926,7 @@ struct SYN_anweisung_t
             g32 sonst_anfang, sonst_ende;
             w32 abhängig;  // von einem Typ- oder Wertparameter: erst je Ausprägung entschieden
             w32 varianten; // die Zweige enthalten Einträge einer `variante`, keine Knoten
+            w32 ist_annahme; // `#annahme`: `dann` ist leer, `sonst` enthält nur die Meldung
         } bedingt;
 
         struct

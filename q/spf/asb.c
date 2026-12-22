@@ -435,6 +435,7 @@ syn_ausdruck_vertrag(
     erg->ausdruck->vertrag.methoden = methoden;
     erg->ausdruck->vertrag.assoziierte_typen = assoziierte_typen;
     erg->ausdruck->vertrag.assoziierte_konstanten = assoziierte_konstanten;
+    erg->ausdruck->vertrag.annahmen = bis_feld_zgr(speicher, sizeof(SYN_knoten_t));
     return erg;
 }
 
@@ -1274,7 +1275,7 @@ syn_anweisung_ausgeben(BIS_speicher_t* speicher, SYN_knoten_t* knoten, g32 tiefe
         case AST_KNOTEN_ANWEISUNG_BEDINGT:
         {
             syn_einschub_ausgeben(speicher, tiefe, ausgabe);
-            syn_ausgabe(ausgabe, "#wenn (je Ausprägung)\n");
+            syn_ausgabe(ausgabe, anweisung->bedingt.ist_annahme ? "#annahme (je Ausprägung)\n" : "#wenn (je Ausprägung)\n");
         } break;
 
         case AST_KNOTEN_ANWEISUNG_FEHLER:
@@ -2099,6 +2100,7 @@ syn_knoten_klonen_intern(BIS_speicher_t* speicher, SYN_knoten_t* knoten, w32 id_
                         bis_feld_zgr_hinzufügen(speicher, &z->vertrag.assoziierte_typen, vtk);
                     }
                     z->vertrag.assoziierte_konstanten = KLON_F(q->vertrag.assoziierte_konstanten);
+                    z->vertrag.annahmen = KLON_F(q->vertrag.annahmen);
                 } break;
                 case AST_KNOTEN_AUSDRUCK_TYP:
                     z->typ.spezifizierung = KLON_K(q->typ.spezifizierung);

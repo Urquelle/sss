@@ -31,6 +31,9 @@ static void spf_syn_liste_abschließen(
     BIS_speicher_t* speicher, SPF_syntax_t* syntax, SPF_liste_e art, BIS_feld_t* liste, SYN_knoten_t* dekl);
 static void spf_syn_herkunft_setzen(SPF_syntax_t* syntax, SYN_knoten_t* knoten, g32 anfang);
 static void spf_syn_impl_verteilen(BIS_speicher_t* speicher, BIS_Feld(SYN_knoten_t*) mitglieder, SYN_knoten_t* dekl);
+static w32 spf_syn_ist_direktive(SPF_syntax_t* syntax, const char* wort);
+static SYN_knoten_t* spf_syn_annahme_direktive_einlesen(
+    BIS_speicher_t* speicher, SPF_syntax_t* syntax, g32 art, w32 im_vertrag);
 static void spf_syn_bedingt_flachlegen(
     BIS_speicher_t* speicher,
     struct SPF_auflösung_t* auflösung,
@@ -806,11 +809,19 @@ spf_syn_vertrag_ausdruck_einlesen(BIS_speicher_t* speicher, SPF_syntax_t* syntax
     BIS_Feld(SYN_knoten_t*) methoden = bis_feld_zgr(speicher, sizeof(SYN_knoten_t));
     BIS_Feld(SYN_vertrag_typ_t*) assoz_typen = bis_feld_zgr(speicher, sizeof(SYN_vertrag_typ_t));
     BIS_Feld(SYN_knoten_t*) assoz_konst = bis_feld_zgr(speicher, sizeof(SYN_knoten_t));
+    BIS_Feld(SYN_knoten_t*) annahmen = bis_feld_zgr(speicher, sizeof(SYN_knoten_t));
 
     while (!spf_syn_ist(syntax, SPF_GLIED_GKLAMMER_ZU, 0) && !spf_syn_dateiende(syntax))
     {
         g32 vorher_idx = syntax->glied_index;
         BIS_Feld(SYN_marke_t*) marken = spf_syn_marken_einlesen(speicher, syntax);
+        if (spf_syn_ist_direktive(syntax, SCHLÜSSELWORT_ANNAHME))
+        {
+            spf_syn_marken_verboten(speicher, syntax, marken);
+            bis_feld_zgr_hinzufügen(
+                speicher, &annahmen, spf_syn_annahme_direktive_einlesen(speicher, syntax, SPF_LISTE_ANWEISUNGEN, true));
+            continue;
+        }
         // Assoziierter Typ: `Element | typ.` oder `Element | typ | Schranke.`
         if (spf_syn_ist(syntax, SPF_GLIED_BEZEICHNER, 0) &&
             spf_syn_ist(syntax, SPF_GLIED_BALKEN, 1) &&
@@ -857,13 +868,16 @@ spf_syn_vertrag_ausdruck_einlesen(BIS_speicher_t* speicher, SPF_syntax_t* syntax
         else
         {
             spf_syn_mitglied_verwerfen(speicher, syntax, vorher_idx, meldungen,
-                "In einem Vertrag stehen nur Methoden, assoziierte Typen ('Name | typ.') und Konstanten ('Name | Typ.').");
+                "In einem Vertrag stehen nur Methoden, assoziierte Typen ('Name | typ.'), Konstanten ('Name | Typ.') und '#annahme'.");
         }
     }
 
     SPF_glied_t* zu = spf_syn_erwarte(speicher, syntax, SPF_GLIED_GKLAMMER_ZU);
     SPF_spanne_t ende = zu != NULL ? zu->spanne : spf_syn_glied(syntax, 0)->spanne;
-    return syn_ausdruck_vertrag(speicher, spf_spanne_bereich(anfang->spanne, ende), super_verträge, methoden, assoz_typen, assoz_konst);
+    SYN_knoten_t* erg = syn_ausdruck_vertrag(
+        speicher, spf_spanne_bereich(anfang->spanne, ende), super_verträge, methoden, assoz_typen, assoz_konst);
+    erg->ausdruck->vertrag.annahmen = annahmen;
+    return erg;
 }
 
 static SYN_knoten_t*
@@ -1806,7 +1820,7 @@ spf_syn_starten(SPF_syntax_t* syntax, g32 index)
 
         if (spf_syn_ist_schlüsselwort(syntax, SCHLÜSSELWORT_FREMD, 0) || spf_syn_ist_fremd_bereich(syntax)
         ||  spf_syn_ist_direktive(syntax, SCHLÜSSELWORT_WENN) || spf_syn_ist_direktive(syntax, SCHLÜSSELWORT_FEHLER)
-        ||  spf_syn_ist_direktive(syntax, SCHLÜSSELWORT_PARAMETER))
+        ||  spf_syn_ist_direktive(syntax, SCHLÜSSELWORT_PARAMETER) || spf_syn_ist_direktive(syntax, SCHLÜSSELWORT_ANNAHME))
         {
             spf_syn_element_einlesen(schöpfer->pspeicher, syntax, &eingelesen, true);
             continue;
@@ -1921,7 +1935,6 @@ static void
 spf_syn_fremd_block_einlesen(BIS_speicher_t* speicher, SPF_syntax_t* syntax, BIS_Feld(SYN_knoten_t*)* anweisungen);
 static w32
 spf_syn_ist_fremd_bereich(SPF_syntax_t* syntax);
-static w32 spf_syn_ist_direktive(SPF_syntax_t* syntax, const char* wort);
 static void spf_syn_element_einlesen(
     BIS_speicher_t* speicher, SPF_syntax_t* syntax, BIS_Feld(SYN_knoten_t*)* liste, w32 dateiebene);
 static void spf_syn_bedingt_melden(
@@ -2215,6 +2228,7 @@ spf_syn_anweisung_einlesen_kern(BIS_speicher_t* speicher, SPF_syntax_t* syntax)
     if (bis_feld_anzahl(marken) > 0 &&
         (spf_syn_ist(syntax, SPF_GLIED_GKLAMMER_ZU, 0) || spf_syn_dateiende(syntax) ||
          spf_syn_ist_direktive(syntax, SCHLÜSSELWORT_WENN) || spf_syn_ist_direktive(syntax, SCHLÜSSELWORT_FEHLER) ||
+         spf_syn_ist_direktive(syntax, SCHLÜSSELWORT_ANNAHME) ||
          spf_syn_ist_schlüsselwort(syntax, SCHLÜSSELWORT_FREMD, 0) || spf_syn_ist_fremd_bereich(syntax)))
     {
         spf_syn_marken_verboten(speicher, syntax, marken);
@@ -2370,17 +2384,22 @@ spf_syn_anweisung_einlesen_kern(BIS_speicher_t* speicher, SPF_syntax_t* syntax)
         anweisung = spf_syn_deklaration_anweisung_einlesen(speicher, syntax);
     }
 
-    else if (spf_syn_ist_direktive(syntax, SCHLÜSSELWORT_WENN) || spf_syn_ist_direktive(syntax, SCHLÜSSELWORT_FEHLER))
+    else if (spf_syn_ist_direktive(syntax, SCHLÜSSELWORT_WENN) || spf_syn_ist_direktive(syntax, SCHLÜSSELWORT_FEHLER)
+             || spf_syn_ist_direktive(syntax, SCHLÜSSELWORT_ANNAHME))
     {
         SPF_spanne_t spanne = spf_syn_glied(syntax, 0)->spanne;
         spf_syn_bedingt_melden(speicher, syntax, spanne,
-            bis_text("#wenn und #fehler stehen nur in einer Folge von Anweisungen, z. B. zwischen '{' und '}'."));
+            bis_text("#wenn, #annahme und #fehler stehen nur in einer Folge von Anweisungen, z. B. zwischen '{' und '}'."));
         if (spf_syn_ist_direktive(syntax, SCHLÜSSELWORT_WENN))
         {
             w32 nachlesen = syntax->nachlesen;
             syntax->nachlesen = true;
             spf_syn_bedingt_einlesen(speicher, syntax, false, 2);
             syntax->nachlesen = nachlesen;
+        }
+        else if (spf_syn_ist_direktive(syntax, SCHLÜSSELWORT_ANNAHME))
+        {
+            spf_syn_annahme_direktive_einlesen(speicher, syntax, SPF_LISTE_ANWEISUNGEN, true);
         }
         else
         {

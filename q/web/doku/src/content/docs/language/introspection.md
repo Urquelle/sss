@@ -397,6 +397,24 @@ the entries while the program is created, so it keeps working with `--ohne-sw`.
 Conditions may call your own routines too, so anything you can compute from `Selbst/Info(T)` can
 decide a branch. `∧` and `∨` do not evaluate their right side if the left one already decides.
 
+To check metadata instead of choosing code, use
+[`#annahme`](../conditional-compilation/#checks-annahme): at file level, in routines and types, or
+in a [contract](../contracts-generics/#requirements-on-the-type) for every implementing type.
+
+```sss
+Selbst || #import "std/selbst.sss".
+
+Parameterzahl || (s | *Selbst/Symbol) -> N64
+{
+    weiche s/art { /Routine(r) => { ergo r/parameter/länge. } sonst => {} }
+    ergo 0.
+}
+
+Verknüpfe || (links | G32; rechts | G32) -> G32 { ergo links * 10 + rechts. }
+
+#annahme Parameterzahl(Selbst/Info(Verknüpfe)) == 2 »takes two values«.
+```
+
 ## Switching it off
 
 With `--ohne-sw` a program has no metadata at run time. `Info` still works in `#!`; every other

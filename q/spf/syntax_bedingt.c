@@ -1,4 +1,4 @@
-// Bedingte Übersetzung (k/conditional-compilation.md): `#wenn`, `sonst #wenn`, `#fehler`.
+// Bedingte Übersetzung (k/conditional-compilation.md): `#wenn`, `sonst #wenn`, `#fehler`, `#annahme`.
 // Wird von syntax.c eingebunden.
 //
 // Der Parser entscheidet nichts: er legt eigene Knoten an und trägt sie in die Auflösung der
@@ -175,6 +175,54 @@ spf_syn_fehler_einlesen(BIS_speicher_t* speicher, SPF_syntax_t* syntax, BIS_Feld
         erg->anweisung->fehler.meldung = text->text;
         spf_syn_bedingt_anfügen(speicher, liste, (SPF_liste_e)art, erg);
     }
+}
+
+// `#annahme bedingung »Meldung«.` steht für `#wenn bedingung { } sonst { #fehler »Meldung« }`; die Meldung
+// darf fehlen. `im_vertrag`: Entschieden wird erst je `impl`, die Auflösung kennt den Knoten nicht.
+static SYN_knoten_t*
+spf_syn_annahme_direktive_einlesen(BIS_speicher_t* speicher, SPF_syntax_t* syntax, g32 art, w32 im_vertrag)
+{
+    SPF_glied_t* raute = spf_syn_weiter(syntax, 2);
+    g32 bedingung_anfang = syntax->glied_index;
+    syntax->in_bedingung += 1;
+    SYN_knoten_t* bedingung = spf_syn_ausdruck_einlesen(speicher, syntax);
+    syntax->in_bedingung -= 1;
+
+    SPF_spanne_t spanne = spf_spanne_bereich(raute->spanne, bedingung->spanne);
+    SYN_knoten_t* erg = syn_anweisung_bedingt(speicher, spanne);
+    spf_syn_herkunft_setzen(syntax, erg, bedingung_anfang);
+    erg->anweisung->bedingt.bedingung = bedingung;
+    erg->anweisung->bedingt.ist_annahme = true;
+    erg->anweisung->bedingt.varianten = art == SPF_LISTE_VARIANTE;
+    if (art == SPF_LISTE_VARIANTE)
+    {
+        erg->anweisung->bedingt.dann = bis_feld_zgr(speicher, sizeof(SYN_variante_eintrag_t));
+        erg->anweisung->bedingt.sonst = bis_feld_zgr(speicher, sizeof(SYN_variante_eintrag_t));
+    }
+
+    BIS_text_t meldung = bis_text("Die Annahme ist nicht erfüllt.");
+    if (spf_syn_ist(syntax, SPF_GLIED_TEXT, 0))
+    {
+        meldung = spf_syn_weiter(syntax, 1)->text;
+    }
+    spf_syn_erwarte(speicher, syntax, SPF_GLIED_PUNKT);
+    SYN_knoten_t* fehler = syn_anweisung_fehler(speicher, spanne);
+    fehler->anweisung->fehler.meldung = meldung;
+    spf_syn_bedingt_anfügen(speicher, &erg->anweisung->bedingt.sonst, (SPF_liste_e)art, fehler);
+
+    if (im_vertrag)
+    {
+        erg->anweisung->bedingt.abhängig = true;
+    }
+    else if (!syntax->nachlesen)
+    {
+        spf_auflösung_bedingt_merken(speicher, syntax, erg);
+    }
+    else
+    {
+        spf_auflösung_entscheidung_übernehmen(syntax, erg);
+    }
+    return erg;
 }
 
 // Die Mitglieder eines `fremd`-Blocks reichen für das erneute Einlesen bis zum Blockanfang zurück
@@ -448,6 +496,12 @@ spf_syn_element_einlesen(
         bis_feld_zgr_hinzufügen(speicher, liste, spf_syn_bedingt_einlesen(speicher, syntax, art, 2));
         return;
     }
+    if (spf_syn_ist_direktive(syntax, SCHLÜSSELWORT_ANNAHME))
+    {
+        bis_feld_zgr_hinzufügen(
+            speicher, liste, spf_syn_annahme_direktive_einlesen(speicher, syntax, SPF_LISTE_ANWEISUNGEN, false));
+        return;
+    }
     if (spf_syn_ist_direktive(syntax, SCHLÜSSELWORT_FEHLER))
     {
         spf_syn_fehler_einlesen(speicher, syntax, liste, SPF_LISTE_ANWEISUNGEN);
@@ -484,9 +538,15 @@ spf_syn_listen_element(BIS_speicher_t* speicher, SPF_syntax_t* syntax, BIS_feld_
         spf_syn_marken_verboten(speicher, syntax, marken);
         return false;
     }
-    if (spf_syn_ist_direktive(syntax, SCHLÜSSELWORT_WENN) || spf_syn_ist_direktive(syntax, SCHLÜSSELWORT_FEHLER))
+    w32 annahme = spf_syn_ist_direktive(syntax, SCHLÜSSELWORT_ANNAHME);
+    if (annahme || spf_syn_ist_direktive(syntax, SCHLÜSSELWORT_WENN) || spf_syn_ist_direktive(syntax, SCHLÜSSELWORT_FEHLER))
     {
         spf_syn_marken_verboten(speicher, syntax, marken);
+    }
+    if (annahme)
+    {
+        spf_syn_bedingt_anfügen(speicher, liste, art, spf_syn_annahme_direktive_einlesen(speicher, syntax, art, false));
+        return true;
     }
     if (spf_syn_ist_direktive(syntax, SCHLÜSSELWORT_WENN))
     {

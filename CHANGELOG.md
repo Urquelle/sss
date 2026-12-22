@@ -7,6 +7,12 @@ Das Format orientiert sich an [Keep a Changelog](https://keepachangelog.com/de/1
 ## [Unveröffentlicht]
 
 ### Hinzugefügt
+- **`#annahme`: Verträge auf Metadaten (`sss-eeo`, `k/introspection.md` Abschnitt 12):** `#annahme bedingung »Meldung«.` prüft beim Erstellen, was `annahme(…)` zur Laufzeit prüft. Die Meldung darf fehlen.
+  - Im `vertrag` gilt sie für `Ego` und wird bei jedem `impl` geprüft, auch bei generischen und bei Closures: `MitId || vertrag { #annahme Selbst/HatFeld(Ego; »id«) »braucht id«. }`. Der Fehler E0040 steht am `impl` und nennt Typ und Vertrag.
+  - Auf Dateiebene, in Routinen und in Typen prüft sie dasselbe wie eine Bedingung von `#wenn`, etwa die Parameterzahl einer Routine; mit Typ- oder Wertparametern je Ausprägung.
+  - `Selbst/Info(name)` fragt in `#annahme` und `#wenn` jetzt auch nach dem Typ von Variablen, Parametern, `ego` und deren Feldern. Bisher war das ein Fehler (»steht erst zur Laufzeit fest«).
+  - Bedingungen verstehen assoziierte Typen: `T/Element == G32`, `Ego/Element`.
+  - Beispiel `d/beispiel_annahme_metadaten.sss`.
 - **Wieland: Kachelzeichner für flüssige Oberflächen ohne Grafikkarte (`sss-nlc.16`, `std/wieland/kachelzeichner.sss`, `k/wieland.md` 5.4):** `WielandKachelzeichner` malt die Zeichenliste geradewegs in das Bild der `Softwaregrafikeinheit`, und zwar nur Kacheln aus 64 × 64 Pixeln, die sich geändert haben.
   - Das Bild gleicht dem des `WielandGrafikzeichner`s bis auf Rundung. Gemessen bei 1920 × 1080 (60 Karten mit Schatten und Text, nativ, `--modus schnell`): 0,16 s statt 3,7 s für das ganze Bild, 6 ms ohne Änderung.
   - `Softwaregrafikeinheit` hat neu `TexturBild` (Bild ohne Kopie), `TexturStand` und `TexturGeändert`.

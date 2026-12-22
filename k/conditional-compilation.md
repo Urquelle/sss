@@ -38,6 +38,14 @@ sonst
 
 `#fehler »message«` aborts compilation with that message, only if it is in a selected branch (or outside any `#wenn`).
 
+### 2.2 `#annahme` (`sss-eeo`)
+
+`#annahme condition »message«.` is the creation-time counterpart of `annahme(…)`: if the condition is false, compilation stops with the message. The message may be left out.
+
+- It means `#wenn condition { } sonst { #fehler »message« }` and follows the same rules: same places, same conditions (section 3), decided per instance where it depends on a parameter.
+- It is also allowed in a `vertrag`, where `#wenn` is not; there it is checked for every `impl` (`k/introspection.md` section 12).
+- It declares nothing. A condition may therefore ask about the routine it stands in, and no other condition waits for it.
+
 ---
 
 ## 3. Conditions

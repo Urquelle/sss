@@ -758,6 +758,7 @@ sonst
 ```
 
 - Auf Dateiebene, in Routinen und in `schablone`-, `variante`-, `impl`- und `fremd`-Blöcken. Die Klammern öffnen keinen neuen Bereich.
+- `#annahme bedingung »Meldung«.` bricht mit der Meldung ab, wenn die Bedingung nicht gilt; es steht an denselben Stellen und zusätzlich im `vertrag`, wo es für `Ego` bei jedem `impl` geprüft wird.
 - Ein verworfener Zweig muss nur syntaktisch stimmen; sein `#lade`, `#import` und `#!` passieren nicht.
 - Eine Bedingung ist ein beliebiger `Bool`-Ausdruck, dessen Wert zur Übersetzungszeit feststeht: Literale, eingebaute und eigene Konstanten, eigene Routinen und `#!`. Laufzeitwerte und fremder Code sind Fehler.
 - `BETRIEBSSYSTEM` (Typ `Betriebssystem`: `/Windows`, `/Linux`) und `ARCHITEKTUR` (Typ `Architektur`: `/X64`) beschreiben das Ziel: `--ziel windows|linux`, ohne Angabe der Host. `--check --ziel linux` prüft die Linux-Zweige auch unter Windows. Sie sind auch in normalem Code Werte.
@@ -903,6 +904,7 @@ Ausführen || () -> G32
 - `Selbst/Beliebig` ist ein Zeiger auf einen Wert samt Beschreibung. Es entsteht aus `&name`, wo `Beliebig` erwartet ist (auch bei `..Beliebig`), seine Felder sind nur lesbar. Zugriff mit `Als`, `Länge`, `Feld`, `Element`, `Ziel`, `AktiverEintrag`, `AlsGanzzahl` und `AlsDezimalzahl`; `Selbst/Dahinter(d)` liefert das Objekt hinter einem `*dyn`. `IstDahinter(T; d)` und `DahinterAls(T; d)` prüfen bzw. holen einen bekannten Typ hinter einem `*dyn` allein über die Methodentabelle, also auch mit `--ohne-sw`.
 - `Info` beschreibt auch Verträge (`Ego` und assoziierte Typen als Platzhalter), Module und Methoden (`Typ/Name`); `Selbst/EigenesModul()` das eigene Programm. Jeder Typ nennt seine `methoden` und `verträge`.
 - `HatFeld`, `HatEintrag`, `HatMethode`, `HatMarke` und `FeldTyp` fragen einen Typ, auch in abhängigen `#wenn`. `AnzahlEinträge(T)` zählt die Einträge einer `variante`; mit `#!` ergibt das eine Konstante, auch für Feldgrößen (`N || #! Selbst/AnzahlEinträge(Art).`).
+- Verträge auf Metadaten schreibt `#annahme`: `Speicherbar || vertrag { #annahme Selbst/HatFeld(Ego; »id«) »braucht id«. }`, ebenso für Routinen und Variablen (`#annahme Selbst/Info(summe) == Selbst/Info(G64).`).
 
 Einzelheiten: [`k/introspection.md`](k/introspection.md).
 
@@ -989,6 +991,7 @@ Alle Kernfeatures lassen sich direkt mit dem Ersteller ausführen:
 | [`d/beispiel_wieland_navigation.sss`](d/beispiel_wieland_navigation.sss) | `std/wieland`: Notiz-App mit Menüleiste, Werkzeugleiste, Dokumentregister, Seitenleiste, Befehlspalette, Schublade, Tour und mehr (Ausbaustufe 3; Windows, Linux mit X11) | `e/sss d/beispiel_wieland_navigation.sss` |
 | [`d/beispiel_wieland_aufgaben.sss`](d/beispiel_wieland_aufgaben.sss) | `std/wieland`: kleine Aufgaben-App mit Textfeld, Filter, Blätterbereich, Dialog, Meldungen und Einstellungen (Hell/Dunkel, Akzent) | `e/sss d/beispiel_wieland_aufgaben.sss` |
 | [`d/beispiel_bild.sss`](d/beispiel_bild.sss) | `std/grafik/bild.sss`: Pixel, BMP und PPM | `e/sss d/beispiel_bild.sss` |
+| [`d/beispiel_annahme_metadaten.sss`](d/beispiel_annahme_metadaten.sss) | `#annahme`: Verträge und Prüfungen auf Felder, Parameterzahl und Variablentypen beim Erstellen | `e/sss d/beispiel_annahme_metadaten.sss` |
 | [`d/beispiel_metadaten.sss`](d/beispiel_metadaten.sss) | Methoden, Verträge, Module und Fragen in abhängigen `#wenn` | `e/sss d/beispiel_metadaten.sss` |
 | [`d/beispiel_werkbank.sss`](d/beispiel_werkbank.sss) | Werkbank: Bauskript mit Abo, Diagnosen | `e/sss d/beispiel_werkbank.sss` |
 | [`d/beispiel_werkbank_exe.sss`](d/beispiel_werkbank_exe.sss) | Werkbank: ausführbare Datei aus `#!` | `e/sss d/beispiel_werkbank_exe.sss` |

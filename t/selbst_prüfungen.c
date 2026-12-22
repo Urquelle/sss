@@ -544,6 +544,38 @@ selbst_prüfer_bedingt_prüfen(SPF_schöpfer_t* schöpfer, Selbst_Prüfer* prüf
     }
 #undef QS_BED
 
+    // `#annahme` auf Metadaten (sss-eeo)
+#define QS_ANN(A) QS_SW "P || schablone { x | G32. }\n" \
+    "Parameter || (s | *Selbst/Symbol) -> N64 { weiche s/art { /Routine(r) => { ergo r/parameter/länge. } sonst => {} } ergo 0. }\n" A
+    static const char* const annahmen[][2] = {
+        { QS_ANN("V || vertrag { #annahme Selbst/HatFeld(Ego; »id«) »braucht id«. }\nimpl V für P { }"),
+            "»P« erfüllt eine Annahme des Vertrags »V« nicht: braucht id" },
+        { QS_ANN("V || vertrag { #annahme Selbst/HatFeld(Ego/E; »id«) »E braucht id«. E | typ. }\nimpl V für P { E | typ = P. }"),
+            "E braucht id" },
+        { QS_ANN("F || (a | G32) { }\n#annahme Parameter(Selbst/Info(F)) == 2 »zwei Parameter«."), "zwei Parameter" },
+        { QS_ANN("F || () { a | G32. #annahme Selbst/Info(a) == Selbst/Info(G64) »a ist G64«. }"), "a ist G64" },
+        { QS_ANN("a | G32 = 1.\n#annahme Selbst/Info(a) == Selbst/Info(G64) »a ist G64«."), "a ist G64" },
+        { QS_ANN("F || (n | N64) { #annahme Selbst/Info(n)/größe == n. }"), "erst zur Laufzeit" },
+        { QS_ANN("F || (w | ?T) { #annahme Selbst/Info(w)/größe == 8 »8 Bytes«. }\nG || () { F(G64(1)). F(G32(1)). }"), "8 Bytes" },
+        { QS_ANN("F || (w | *?T) { #annahme Selbst/HatFeld(T; »id«) »T braucht id«. }\nG || () { p | P. F(&p). }"), "T braucht id" },
+        { QS_ANN("V || vertrag { #annahme Selbst/Info(Ego)/größe == 8 »8 Bytes«. F || (*ego) -> G32. }\n"
+                 "R || (f | *dyn V) { }\nS || () { n |= 5. R(() -> G32 mit (n) { ergo n. }). }"), "8 Bytes" },
+    };
+    for (size_t i = 0; i < sizeof(annahmen) / sizeof(annahmen[0]); ++i)
+    {
+        TEST_ANNAHME(qs_fremd_meldet(bs, annahmen[i][0], annahmen[i][1]), "#annahme: Diagnose fehlt oder ist falsch");
+    }
+    // Eine Methode darf nach ihrem eigenen Typ fragen, ein Vertrag nach Methoden, die erst später stehen
+    TEST_ANNAHME(qs_fremd_meldet(bs, QS_ANN(
+        "V || vertrag { #annahme Selbst/HatMethode(Ego; »Später«) »braucht Später«. }\nimpl V für P { }\n"
+        "impl P { Später || (*ego; n | G64) {\n"
+        "  #annahme Selbst/Info(ego) == Selbst/Info(*P). #annahme Selbst/Info(ego/x) == Selbst/Info(G32).\n"
+        "  für i | 0..2 { #annahme Selbst/Info(i) == Selbst/Info(G32) ∧ Selbst/Info(n) == Selbst/Info(G64). } } }\n"
+        "Id || (w | *?T) -> G32 { #annahme Selbst/HatFeld(T; »x«) »x«. ergo w/x. }\n"
+        "Hol || () -> G32 { p | P = { /x = 9 }. ergo Id(&p). }\n#annahme Hol() == 9 »neun«."), NULL),
+        "#annahme auf Metadaten erfüllt");
+#undef QS_ANN
+
     return prüfung_ergebnis_erfolg();
 }
 

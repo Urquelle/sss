@@ -11,6 +11,7 @@ static SEM_datentyp_t* sem_generik_typ_instanziieren(
 static w32 sem_enthält_generik_param(const SEM_datentyp_t* dt, g32 tiefe);
 static w32 sem_hat_abhängiges_wenn(BIS_Feld(SYN_knoten_t*) liste);
 static void sem_bedingt_flachlegen(BIS_speicher_t* speicher, SEM_t* semantik, BIS_Feld(SYN_knoten_t*)* liste);
+static w32 sem_bedingt_entscheiden(BIS_speicher_t* speicher, SEM_t* semantik, SYN_knoten_t* knoten, w32* wahr);
 static w32 sem_vorlage_hat_abhängiges_wenn(const SYN_knoten_t* dekl);
 static void sem_vorlage_flachlegen(BIS_speicher_t* speicher, SEM_t* semantik, SYN_knoten_t* klon);
 static void sem_meldungen_verwerfen(BIS_speicher_t* speicher, SEM_t* semantik, g32 ab, SPF_spanne_t spanne);
@@ -1198,7 +1199,8 @@ sem_assoz_typ_suchen(SEM_t* semantik, SEM_datentyp_t* typ, SEM_datentyp_t* vertr
         }
     }
 
-    return NULL;
+    // Im Teilprogramm eines abhängigen `#wenn` fehlt das `impl`; der gebundene Typ stammt aus dem Hauptprogramm
+    return semantik->haupt != NULL ? sem_assoz_typ_suchen(semantik->haupt, typ, vertrag, name) : NULL;
 }
 
 static void
@@ -1498,6 +1500,8 @@ sem_impl_eintrag_vorbereiten(
                 }
             }
         }
+
+        impl->vertrag_zone = vertrag_sig_zone;
 
         for (g32 m = 0; m < bis_feld_anzahl(vdt->vertrag.methoden); ++m)
         {
@@ -3284,6 +3288,52 @@ sem_alle_impls_vorbereiten(BIS_speicher_t* speicher, SEM_t* semantik)
     }
 }
 
+// Die `#annahme` des Vertrags für den Zieltyp eines `impl`. Gemeldet wird am `impl`: dort steht der Typ, der
+// nicht passt
+static void
+sem_vertrag_annahmen_prüfen(BIS_speicher_t* speicher, SEM_t* semantik, SEM_impl_eintrag_t* imp)
+{
+    SYN_knoten_t* dekl = imp->vertrag_typ->generik_vorlage != NULL
+        ? imp->vertrag_typ->generik_vorlage->deklaration : imp->vertrag_typ->deklaration;
+    if (dekl == NULL || dekl->art != AST_KNOTEN_DEKLARATION_VERTRAG || imp->vertrag_zone == NULL)
+    {
+        return;
+    }
+    BIS_Feld(SYN_knoten_t*) annahmen = dekl->deklaration->vertrag.ausdruck->ausdruck->vertrag.annahmen;
+    if (bis_feld_anzahl(annahmen) == 0)
+    {
+        return;
+    }
+    SEM_zone_t* vorher_zone = semantik->zone;
+    SEM_datentyp_t* vorher_ego = semantik->aktuelles_ego_typ;
+    SEM_impl_eintrag_t* vorher_impl = semantik->aktuelles_impl;
+    semantik->zone = imp->vertrag_zone;
+    semantik->aktuelles_ego_typ = imp->ziel_typ;
+    semantik->aktuelles_impl = imp;
+    for (g32 i = 0; i < bis_feld_anzahl(annahmen); ++i)
+    {
+        SYN_knoten_t* annahme = syn_knoten_klonen(speicher, bis_feld_zgr_element(annahmen, i));
+        w32 wahr = false;
+        if (!sem_bedingt_entscheiden(speicher, semantik, annahme, &wahr) || wahr)
+        {
+            continue;
+        }
+        SYN_knoten_t* fehler = bis_feld_zgr_element(annahme->anweisung->bedingt.sonst, 0);
+        BIS_text_t meldung = fehler->anweisung->fehler.meldung;
+        BIS_text_t vn = sem_typ_kurzname(speicher, imp->vertrag_typ);
+        BIS_text_t zn = sem_typ_kurzname(speicher, imp->ziel_typ);
+        static const char* const format = "»%.*s« erfüllt eine Annahme des Vertrags »%.*s« nicht: %.*s";
+        g64 platz = (g64)strlen(format) + zn.größe + vn.größe + meldung.größe + 1;
+        char* text = speicher->Anfordern(speicher, platz);
+        snprintf(text, (size_t)platz, format, (int)zn.größe, zn.daten, (int)vn.größe, vn.daten,
+            (int)meldung.größe, meldung.daten);
+        spf_diagnostik_melden_fehler_vertrag(speicher, semantik->diagnostik, imp->deklaration->spanne, bis_text(text));
+    }
+    semantik->zone = vorher_zone;
+    semantik->aktuelles_ego_typ = vorher_ego;
+    semantik->aktuelles_impl = vorher_impl;
+}
+
 // Läuft erst, wenn alle `impl` und Ausprägungen feststehen: die Lage in der Datei darf nicht zählen.
 // Verlangt eine eigene `impl` des Super-Vertrags, denn die des Sub-Vertrags liefert dessen Methoden nicht.
 static void
@@ -3301,6 +3351,11 @@ sem_super_verträge_prüfen(BIS_speicher_t* speicher, SEM_t* semantik)
             continue;
         }
         imp->super_geprüft = true;
+        // Im Teilprogramm einer Bedingung sind nicht alle `impl` da; das Hauptprogramm prüft dieselben
+        if (!semantik->ist_teilprogramm)
+        {
+            sem_vertrag_annahmen_prüfen(speicher, semantik, imp);
+        }
         BIS_feld_t supers = imp->vertrag_typ->vertrag.super_verträge;
         for (g32 s = 0; s < bis_feld_anzahl(supers); ++s)
         {

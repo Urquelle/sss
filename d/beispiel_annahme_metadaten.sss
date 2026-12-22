@@ -1,0 +1,89 @@
+## Beispielprogramm: `#annahme` – Verträge und Prüfungen auf Metadaten (k/introspection.md Abschnitt 12)
+## Ausführen: e/sss d/beispiel_annahme_metadaten.sss
+## Nativ:     e/sss --backend x64 -o e/annahme_metadaten.exe d/beispiel_annahme_metadaten.sss
+##
+## `annahme(…)` prüft zur Laufzeit, `#annahme … »Meldung«.` beim Erstellen. Stimmt die Bedingung nicht, gibt es
+## kein Programm, sondern die Meldung.
+
+Selbst || #import "std/selbst.sss".
+
+## --- Ein Vertrag, der Felder verlangt ------------------------------------------------------------
+
+##* Trägt der Typ ein Feld `id | G64`? Rechts von `∧` steht das Feld schon fest.
+HatKennung || (?T | typ) -> Bool
+{
+    ergo Selbst/HatFeld(T; »id«) ∧ Selbst/FeldTyp(T; »id«) == Selbst/Info(G64).
+}
+
+## Jedes `impl Speicherbar für …` wird gegen diese Annahmen geprüft; `Ego` ist der Typ des `impl`
+Speicherbar || vertrag
+{
+    #annahme HatKennung(Ego) »ein Datensatz braucht das Feld id vom Typ G64«.
+    #annahme Selbst/Info(Ego)/größe <= 64 »ein Datensatz passt in 64 Bytes«.
+    Tabellenname || (*ego) -> Text.
+}
+
+Konto || schablone
+{
+    id    | G64.
+    stand | G64.
+}
+
+impl Speicherbar für Konto
+{
+    Tabellenname || (*ego) -> Text { ergo »konten«. }
+}
+
+## Scheitert beim Erstellen, sobald die Kommentarzeichen fehlen:
+## Notiz || schablone { text | Text. }
+## impl Speicherbar für Notiz { Tabellenname || (*ego) -> Text { ergo »notizen«. } }
+
+Speichere || (satz | *?T | Speicherbar) { #ausgabe satz/Tabellenname() }
+
+## --- Annahmen über Routinen ----------------------------------------------------------------------
+
+Parameterzahl || (s | *Selbst/Symbol) -> N64
+{
+    weiche s/art
+    {
+        /Routine(signatur) => { ergo signatur/parameter/länge. }
+        sonst => {}
+    }
+    ergo 0.
+}
+
+Verknüpfe || (links | G32; rechts | G32) -> G32 { ergo links * 10 + rechts. }
+
+#annahme Parameterzahl(Selbst/Info(Verknüpfe)) == 2 »Verknüpfe nimmt genau zwei Werte«.
+
+## --- Annahmen in generischen Typen und Routinen --------------------------------------------------
+
+Ringpuffer || [T; N | N64] schablone
+{
+    #annahme N > 0 ∧ N % 2 == 0 »die Größe eines Ringpuffers ist gerade und größer als null«.
+    daten | [N]T.
+}
+
+## Der Rumpf wird je Typ geprüft und darf sich auf die Annahme verlassen
+Kennung || (satz | *?T) -> G64
+{
+    #annahme HatKennung(T) »Kennung braucht einen Typ mit id«.
+    ergo satz/id.
+}
+
+Ausführen || () -> G32
+{
+    konto | Konto = { /id = 7; /stand = 100 }.
+    Speichere(&konto).
+    #ausgabe Kennung(&konto)
+
+    puffer | Ringpuffer[G32; 4].
+    #ausgabe puffer/daten/länge
+
+    ## Der Typ einer Variable: `Info(name)` liest den Wert nicht
+    summe |= konto/stand + 1.
+    #annahme Selbst/Info(summe) == Selbst/Info(G64) »die Summe darf nicht schmaler werden«.
+    #ausgabe summe
+    #ausgabe Verknüpfe(4; 2)
+    ergo 0.
+}

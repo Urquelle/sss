@@ -188,11 +188,41 @@ bedingt_prüfer_diagnosen_prüfen(SPF_schöpfer_t* schöpfer, Bedingt_Prüfer* p
         {"#fehler 5", "#fehler »"},
         {"#fehler »oben«", "oben"},
         {"R || () { #wenn wahr { #fehler »innen« } }", "innen"},
+        // `#annahme` (sss-eeo)
+        {"#annahme 1 == 2 »ungleich«.", "ungleich"},
+        {"#annahme unwahr.", "Annahme ist nicht erfüllt"},
+        {"#annahme 1 »x«.", "Bedingung von #annahme muss Bool sein"},
+        {"#annahme wahr »x«", "'Punkt' erwartet"},
+        {"x | G32 = 1.\n#annahme x == 1.", "»x« steht erst zur Laufzeit fest"},
+        {"R || (a | G32) { #annahme a == 1. }", "»a« steht erst zur Laufzeit fest"},
+        {"R || () { wenn wahr #annahme wahr. }", "nur in einer Folge"},
+        {"#wenn wahr { #annahme unwahr »innen«. }", "innen"},
+        {"P || schablone { x | G32. #annahme unwahr »im Typ«. }", "im Typ"},
+        {"V || variante { A. #annahme unwahr »in der Variante«. B. }", "in der Variante"},
+        {"B || [T; N | N64] schablone { #annahme N > 0 »leer«. d | [N]T. }\nR || () { b | B[G32; 0]. }", "leer"},
+        {"V || vertrag { #annahme Ego != Text »kein Text«. }\nimpl V für Text { }", "»Text« erfüllt eine Annahme des Vertrags »V« nicht: kein Text"},
+        {"V || vertrag { Element | typ. #annahme Ego/Element == G32 »nur G32«. }\n"
+         "P || schablone { x | G32. }\nimpl V für P { Element | typ = Text. }", "nur G32"},
+        {"V[T] || vertrag { #annahme T == G32 »nur G32«. }\nP || schablone { x | G32. }\nimpl V[Text] für P { }", "nur G32"},
+        {"V || vertrag { N | N64. #annahme Ego/N > 4 »N zu klein«. }\nB[T] || schablone { x | T. }\n"
+         "impl[T] V für B[T] { N | N64 = 4. }\nR || () { b | B[G32]. #ausgabe b }", "»B[G32]« erfüllt"},
+        {"V || vertrag { #annahme 5. }\nP || schablone { x | G32. }\nimpl V für P { }", "muss Bool sein"},
     };
     for (size_t i = 0; i < sizeof(fälle) / sizeof(fälle[0]); ++i)
     {
         TEST_ANNAHME(qs_bedingt_meldet(bs, false, fälle[i][0], fälle[i][1]), "Diagnose fehlt");
     }
+    // Erfüllt; der andere `impl` steht erst hinter dem geprüften
+    TEST_ANNAHME(qs_bedingt_meldet(bs, false,
+        "#annahme BETRIEBSSYSTEM == /Windows »nur Windows«.\n"
+        "V || vertrag { #annahme Ego | W »braucht W«. }\nW || vertrag { G || (*ego). }\n"
+        "P || schablone { #annahme 1 < 2. x | G32. }\n"
+        "E || variante { A. #annahme wahr. B. }\n"
+        "impl V für P { }\nimpl W für P { G || (*ego) { } }\n"
+        "R || () { #annahme wahr »ja«. e | E = /B. }\n"
+        "#wenn unwahr { #annahme unwahr »verworfen«. }\n", NULL), "#annahme erfüllt");
+    TEST_ANNAHME(qs_bedingt_meldet(bs, true, "#annahme BETRIEBSSYSTEM == /Windows »nur Windows«.", "nur Windows"),
+        "#annahme je Ziel");
     // 'fehler' und 'wenn' bleiben ohne '#' wie bisher
     TEST_ANNAHME(qs_bedingt_meldet(bs, false, "R || () { fehler |= 1. wenn fehler == 1 { } }", NULL),
         "'fehler' ist ein normaler Name");

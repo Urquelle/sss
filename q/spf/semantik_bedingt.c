@@ -556,6 +556,14 @@ sem_bedingt_auswerten(
                     return sem_bedingt_marke(
                         speicher, semantik, knoten, b->datentyp, mname, &erg->zahl);
                 }
+                // Assoziierter Typ `Ego/Element`
+                SEM_datentyp_t* assoziiert = sem_assoz_typ_suchen(semantik, b->datentyp, NULL, mname);
+                if (assoziiert != NULL)
+                {
+                    sem_verweis(semantik, basis->spanne, b);
+                    sem_verweis_auf(semantik, mname, name->spanne, name->spanne, SPF_NAME_TYP, assoziiert);
+                    return sem_bedingt_typ(semantik, assoziiert, erg);
+                }
                 // Assoziierte Konstante aus `impl`
                 for (n64 ii = 0; ii < bis_sf_anzahl(&semantik->impls); ++ii)
                 {
@@ -630,6 +638,14 @@ sem_bedingt_auswerten(
 static w32
 sem_bedingt_entscheiden(BIS_speicher_t* speicher, SEM_t* semantik, SYN_knoten_t* knoten, w32* wahr)
 {
+    // `#annahme` prüft das Hauptprogramm. Im Teilprogramm einer Bedingung riefe sie sich selbst auf, sobald die
+    // Bedingung nach dem Typ fragt, in dessen Methode sie steht
+    if (knoten->anweisung->bedingt.ist_annahme && semantik->ist_teilprogramm)
+    {
+        semantik->unentschieden = semantik->unentschieden || semantik->in_definitionsprüfung > 0;
+        *wahr = true;
+        return semantik->in_definitionsprüfung == 0;
+    }
     SYN_knoten_t* bedingung = knoten->anweisung->bedingt.bedingung;
     SEM_bedingt_wert_t wert = {0};
     SYN_knoten_t* vorher = semantik->bedingt_wenn;
@@ -642,7 +658,8 @@ sem_bedingt_entscheiden(BIS_speicher_t* speicher, SEM_t* semantik, SYN_knoten_t*
     }
     if (wert.art != SEM_BEDINGT_BOOL)
     {
-        sem_bedingt_melden(speicher, semantik, bedingung->spanne, "Die Bedingung von #wenn muss Bool sein.");
+        sem_bedingt_melden(speicher, semantik, bedingung->spanne, knoten->anweisung->bedingt.ist_annahme
+            ? "Die Bedingung von #annahme muss Bool sein." : "Die Bedingung von #wenn muss Bool sein.");
         return false;
     }
     *wahr = wert.zahl != 0;

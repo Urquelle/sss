@@ -986,6 +986,12 @@ bed_variante_namen_sammeln(BED_t* b, BED_namen_t* namen, const SPF_syntax_t* dat
                 ++i;
                 continue;
             }
+            if (dir->art == SPF_GLIED_BEZEICHNER && bis_text_ist_gleich(dir->text, bis_text(SCHLÜSSELWORT_ANNAHME)))
+            {
+                erwartet_eintrag = false; // bis zum Punkt folgt eine Bedingung
+                ++i;
+                continue;
+            }
             if (dir->art == SPF_GLIED_BEZEICHNER && bis_text_ist_gleich(dir->text, bis_text(SCHLÜSSELWORT_MARKE)))
             {
                 i += 2; // `#`, `marke` und Markenname übergehen
@@ -1039,6 +1045,53 @@ bed_ist_lokale_variable(const SPF_syntax_t* datei, g32 anfang, g32 ende, BIS_tex
         }
     }
     return false;
+}
+
+// Steht das Glied `i` in den Klammern eines `Info(…)`?
+static w32
+bed_ist_in_info(const SPF_syntax_t* datei, g32 anfang, g32 i)
+{
+    g32 tiefe = 0;
+    for (g32 k = i - 1; k > anfang; --k)
+    {
+        SPF_glied_art_e art = bed_glied(datei, k)->art;
+        if (art == SPF_GLIED_RKLAMMER_ZU)
+        {
+            tiefe += 1;
+        }
+        else if (art == SPF_GLIED_RKLAMMER_AUF && tiefe > 0)
+        {
+            tiefe -= 1;
+        }
+        else if (art == SPF_GLIED_RKLAMMER_AUF && bis_text_ist_gleich(bed_glied(datei, k - 1)->text, bis_text("Info")))
+        {
+            return true;
+        }
+    }
+    return false;
+}
+
+// Steht `name` zwischen `anfang` und `ende` und dort nur in `Info(…)`, wie `Info(name)` oder `Info(name/feld)`?
+// Das fragt nach dem Typ und liest den Wert nicht; der darf also erst zur Laufzeit feststehen
+static w32
+bed_fragt_nur_typ(const SPF_syntax_t* datei, g32 anfang, g32 ende, BIS_text_t name)
+{
+    w32 erg = false;
+    for (g32 i = anfang; i < ende && i < bis_feld_anzahl(datei->glieder); ++i)
+    {
+        SPF_glied_t* g = bed_glied(datei, i);
+        if (g->art != SPF_GLIED_BEZEICHNER || !bis_text_ist_gleich(g->text, name)
+            || (i > 0 && bed_glied(datei, i - 1)->art == SPF_GLIED_PISA))
+        {
+            continue;
+        }
+        if (!bed_ist_in_info(datei, anfang, i))
+        {
+            return false;
+        }
+        erg = true;
+    }
+    return erg;
 }
 
 // --- Eigentümer und Parameter -------------------------------------------------------------------
@@ -1116,6 +1169,31 @@ bed_ist_parameter(const SYN_knoten_t* eigentümer, const SYN_knoten_t* knoten, B
     return false;
 }
 
+// Fragt die Bedingung mit `Info(name)` nach dem Typ einer Variable oder eines Parameters der umgebenden Routine?
+// Der steht erst fest, wenn die Semantik an dieser Stelle ankommt
+static w32
+bed_fragt_lokalen_typ(const SYN_knoten_t* eigentümer, const SYN_knoten_t* knoten)
+{
+    SYN_knoten_t* dekl = bed_deklaration((SYN_knoten_t*)eigentümer);
+    if (dekl == NULL || (dekl->art != AST_KNOTEN_DEKLARATION_ROUTINE && dekl->art != AST_KNOTEN_DEKLARATION_IMPL))
+    {
+        return false;
+    }
+    const SPF_syntax_t* datei = knoten->herkunft;
+    for (g32 i = knoten->glied_anfang; i < knoten->glied_ende; ++i)
+    {
+        SPF_glied_t* g = bed_glied(datei, i);
+        if (g->art == SPF_GLIED_BEZEICHNER
+            && bed_fragt_nur_typ(datei, knoten->glied_anfang, knoten->glied_ende, g->text)
+            && (bis_text_ist_gleich(g->text, bis_text(SCHLÜSSELWORT_EGO))
+                || bed_ist_lokale_variable(datei, eigentümer->glied_anfang, eigentümer->glied_ende, g->text)))
+        {
+            return true;
+        }
+    }
+    return false;
+}
+
 // Hängt die Bedingung (oder eine umgebende) von einem Typ- oder Wertparameter ab?
 static w32
 bed_abhängig(BED_t* b, SYN_knoten_t* knoten)
@@ -1143,6 +1221,11 @@ bed_abhängig(BED_t* b, SYN_knoten_t* knoten)
         return false;
     }
     SPF_syntax_t* datei = knoten->herkunft;
+    if (bed_fragt_lokalen_typ(eigentümer, knoten))
+    {
+        knoten->anweisung->bedingt.abhängig = true;
+        return true;
+    }
     for (g32 i = knoten->glied_anfang; i < knoten->glied_ende; ++i)
     {
         SPF_glied_t* g = bed_glied(datei, i);
@@ -1334,6 +1417,10 @@ bed_element_aufnehmen(BED_t* b, BED_abschluss_t* a, SYN_knoten_t* knoten)
     for (n64 i = 0; i < bis_sf_anzahl(&b->auflösung->bedingte); ++i)
     {
         SPF_auflösung_eintrag_t* w = bis_sf_element(&b->auflösung->bedingte, i);
+        if (w->knoten->anweisung->bedingt.ist_annahme)
+        {
+            continue; // deklariert nichts und darf nach der Routine fragen, in der es steht
+        }
         if (bed_im_bereich(knoten->herkunft, knoten->glied_anfang, knoten->glied_ende, w->knoten) && bed_offen(b, w))
         {
             return BED_BLOCKIERT;
@@ -1949,6 +2036,10 @@ bed_auswerten(
                 "Eine Konstante darf nicht von Typ- oder Wertparametern abhängen (»%.*s«).", name);
             return BED_FEHLER;
         }
+        if (bed_fragt_nur_typ(datei, anfang, ende, name))
+        {
+            continue;
+        }
         // Nur Routinen haben Variablen; Felder einer `schablone` sehen gleich aus
         SYN_knoten_t* eigene = eigentümer != NULL ? bed_deklaration(eigentümer) : NULL;
         w32 laufzeit = eigene != NULL
@@ -2151,7 +2242,8 @@ bed_bedingung_auswerten(BED_t* b, SPF_auflösung_eintrag_t* e, w32* wahr)
     }
     if (ziel->datentyp->art != SPF_DATENTYP_ART_BOOL)
     {
-        bed_melden(b, ziel->spanne, "Die Bedingung von #wenn muss Bool sein.%.*s", bis_text(""));
+        bed_melden(b, ziel->spanne, knoten->anweisung->bedingt.ist_annahme
+            ? "Die Bedingung von #annahme muss Bool sein.%.*s" : "Die Bedingung von #wenn muss Bool sein.%.*s", bis_text(""));
         return BED_FEHLER;
     }
     *wahr = ziel->wert->art == BIS_WERT_ART_WAHRHEITSWERT ? ziel->wert->wert_w32 != 0 : ziel->wert->wert_g64 != 0;
@@ -2397,6 +2489,12 @@ spf_bedingt_auflösen(SPF_schöpfer_t* schöpfer, SEM_t* semantik)
 
 // --- Abhängige Bedingungen mit Aufrufen ---------------------------------------------------------
 
+static w32
+bed_fragt_nur_typ_in(const SYN_knoten_t* wenn, BIS_text_t name)
+{
+    return bed_fragt_nur_typ(wenn->herkunft, wenn->glied_anfang, wenn->glied_ende, name);
+}
+
 // Was in den Zonen zwischen `semantik->zone` und der globalen Zone des Moduls steht, sind die Parameter
 // der Ausprägung und lokale Namen: Typen und Konstanten gehen in `bindungen`, Variablen nicht
 static w32
@@ -2413,8 +2511,9 @@ bed_parameter_binden(
             for (n64 n = 0; n < bis_sf_anzahl(namen); ++n)
             {
                 if (bis_text_ist_gleich(((BED_name_t*)bis_sf_element(namen, n))->name, symbol->name) &&
-                    (symbol->ist_platzhalter || (symbol->art == SYM_DATENTYP && Datentyp_Gültig(symbol->datentyp) &&
-                                                    sem_enthält_generik_param(symbol->datentyp, 0))))
+                    (symbol->ist_platzhalter || (Datentyp_Gültig(symbol->datentyp) &&
+                        (symbol->art == SYM_DATENTYP || bed_fragt_nur_typ_in(semantik->bedingt_wenn, symbol->name)) &&
+                        sem_enthält_generik_param(symbol->datentyp, 0))))
                 {
                     semantik->unentschieden = true;
                     return false;
@@ -2454,6 +2553,17 @@ bed_parameter_binden(
             }
             else if (!symbol->hat_konst_wert && symbol->konst_ausdruck == NULL)
             {
+                if (gefragt && Datentyp_Gültig(symbol->datentyp) &&
+                    bed_fragt_nur_typ_in(semantik->bedingt_wenn, symbol->name))
+                {
+                    if (symbol->datentyp->symbol != NULL)
+                    {
+                        sem_datentyp_abschließen(sp, semantik, symbol->datentyp->symbol, symbol->datentyp, false);
+                    }
+                    SEM_symbol_t nur_typ = *symbol;
+                    spf_sem_zone_symbol_registrieren(sp, bindungen, nur_typ.name, &nur_typ);
+                    continue;
+                }
                 if (gefragt)
                 {
                     bed_melden_semantik(semantik, ausdruck->spanne,

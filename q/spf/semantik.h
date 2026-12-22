@@ -100,7 +100,8 @@ struct SEM_impl_eintrag_t
     w32 wird_gesucht; // Rekursionsschutz von sem_schranke_erfüllt
     w32 ist_analysiert;
     w32 verworfen; // wie bei den Routinen-Ausprägungen
-    w32 super_geprüft; // Super-Verträge geprüft, auch bei aus Modulen übernommenen
+    w32 super_geprüft; // Super-Verträge und `#annahme` des Vertrags geprüft, auch bei aus Modulen übernommenen
+    SEM_zone_t* vertrag_zone; // Modul des Vertrags, dazu `Ego` und dessen Typargumente
     w32 ist_closure;  // namenlose Schablone eines Lambdas (semantik_closure.c)
     w32 nur_signatur; // die Rümpfe sind noch ungeprüft: ein Aufruf bricht ab (semantik_import.c)
     // Ausprägung, deren Rümpfe noch zu prüfen sind, weil sie beim Vorbereiten eines `impl` entstand
