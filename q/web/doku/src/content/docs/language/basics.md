@@ -74,6 +74,9 @@ gruß | Text = »Hallo Welt«.
 a, b |= 10.                 ## type inferred (G32)
 ```
 
+The initial value of a global variable cannot read the variable itself, not even through another one
+(error E0025). With a written type it may take its own address: `k | Knoten = { /nächster = &k }.`
+
 The built-in types are the signed integers `G8` to `G128`, the unsigned integers `N8` to `N128`,
 the floating-point types `D32` and `D64`, `Bool` (`wahr`, `unwahr`), `Text` and `Einheit`
 (its only value is `nichts`).

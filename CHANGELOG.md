@@ -59,6 +59,12 @@ Das Format orientiert sich an [Keep a Changelog](https://keepachangelog.com/de/1
 - **Die Testsuite läuft parallel (`sss-s11`, `t/verteiler.c`):** `qs` startet sich je Abschnitt und je Stdlib-Prüfung selbst als Prozess und begrenzt die Zahl nach Kernen und freiem Speicher; Prüfungen mit Fenster, Zwischenablage oder Grafikgerät laufen nie zugleich. Ein Absturz trifft nur seinen Auftrag und zählt als nicht bestanden. Neu sind `--nur <Text>`, `--gleichzeitig <N>`, `--nacheinander` und `--zeiten`.
 
 ### Behoben
+- **Anweisungen auf Dateiebene von Modulen (`sss-aaxh`, `q/spf/senker.c`):** `x = 2.` oder eine Schleife neben den Deklarationen eines importierten Moduls wurde still verworfen, ebenso in C-Bibliotheken (`--bib`). Sie laufen jetzt beim Programmstart: je Modul erst die globalen Variablen, dann die `#umgebung`-Standardwerte, dann die Anweisungen.
+  - Module starten in der Reihenfolge ihrer Abhängigkeiten. Bisher las `a |= b + 1.` ein `b` aus einem importierten Modul unter Umständen, bevor es gesetzt war, und bekam 0.
+  - `#!` führt diese Anweisungen nicht aus und sieht nur die Anfangswerte.
+  - Beispiel `d/beispiel_modul_anweisungen.sss`, Prüfung `t/stdlib/modulanweisungen.sss`.
+- **Globale Variable, die sich selbst liest (`sss-jhgk`, `q/spf/semantik.c`):** `x |= F(x).` endete mit »IR-Verifier: Ungültige Argument-Wert-ID«, `x | G32 = x + 1.` erst zur Laufzeit mit »Ungültiger Speicherzugriff«. Beides meldet jetzt E0025 an der Stelle, die liest, auch über mehrere Variablen hinweg.
+  - Die eigene Adresse (`k | Knoten = { /nächster = &k }.`) bleibt erlaubt. Neu geht auch ein Lambda mit hingeschriebenem Typ, das sich über seine globale Variable selbst aufruft.
 - **Mehrfachbindung auf Dateiebene und in der REPL (`sss-hndk`, `q/spf/semantik_bindung.c`, `q/spf/senker.c`):** Nach `a; b |= F().` waren `a` und `b` in Routinen und in der nächsten REPL-Zeile unbekannt (E0014). Sie sind jetzt globale Variablen wie bei einer einzelnen Deklaration, auch in importierten Modulen.
   - `x =; y |= F().` weist `x` zusammen mit den übrigen Anweisungen der Dateiebene zu.
 - **Mehrere globale Variablen in einer Deklaration (`q/spf/senker.c`):** `a, b | G32 = 3.` auf Dateiebene legte beide Namen auf denselben Speicher; `b = 5.` änderte auch `a`.

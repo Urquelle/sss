@@ -141,7 +141,7 @@ Order of delivery: VM run, `#!`, REPL, preceded by a throwaway prototype of the 
 **`#!` with permission**
 
 - If the target ABI (`--ziel`) differs from the host, a `#!` that reaches a foreign routine is an error naming host and target.
-- Global initialisers run before every VM execution, so a foreign call in one runs for every `#!` and again at run time. It also makes every `#!` count as reaching foreign code.
+- Global initialisers run before every VM execution, so a foreign call in one runs for every `#!` and again at run time. It also makes every `#!` count as reaching foreign code. Statements at file level never run for a `#!` (`sss-aaxh`).
 
 **Libraries and calls**
 
@@ -350,7 +350,7 @@ Addiere || (a | G32; b | G32) -> G32 #export »addiere«
 
 **Start and threads**
 
-- The global initialisers (`__init`) run exactly once, at the first call of an export in the process (guarded by a lock).
+- The global initialisers and the statements at file level (`__init`) run exactly once, at the first call of an export in the process (guarded by a lock).
 - The runtime of a thread (arena, `umgebung` as a copy of the base) is created lazily at the first export call of that thread. A hook cleans it up when the thread ends (Windows `DLL_THREAD_DETACH`, Linux key destructor).
 - Any C thread may call exports. The same registration is the basis for callbacks from foreign threads (`sss-uaw.11`).
 

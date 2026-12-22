@@ -99,6 +99,22 @@ the library has the file, it is used even when another copy of `std/` lies next 
 file, so each module is loaded only once; otherwise the path is searched relative to the source
 file first.
 
+### Statements at file level
+
+A file may contain statements next to its declarations, for example to fill a table. In the main
+program they run before the body of `Ausführen`, in a module when the program starts:
+
+```sss fragment
+tabelle | [10]G32.
+für i | 0..10 { tabelle[i] = G32(i * i). }
+```
+
+- Each module starts once, after the modules it imports and before the file that imports it: first its
+  global variables, then its `#umgebung` defaults, then its statements.
+- A `final` at file level of a module runs after the module's other statements.
+- `#!` sees only the initial values of global variables. It never runs statements at file level.
+- A C library (`--bib`) runs the statements at the first call of an export.
+
 ### Module parameters
 
 A module declares parameters with `#parameter`: constants with a type and a default value, or types with

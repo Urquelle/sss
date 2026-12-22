@@ -1,0 +1,16 @@
+## Modul für d/beispiel_modul_anweisungen.sss: eine Tabelle, die sich beim Programmstart füllt
+
+tabelle | [10]G32.
+summe | G32.
+
+## Keine Deklaration, sondern eine Anweisung auf Dateiebene
+für i | 0..10
+{
+    tabelle[i] = G32(i * i).
+    summe += tabelle[i].
+}
+
+Von || (n | G32) -> G32
+{
+    ergo tabelle[n].
+}

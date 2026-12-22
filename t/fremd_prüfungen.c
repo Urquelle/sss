@@ -1931,7 +1931,8 @@ static const char qs_export_sss_bib[] =
     "C || fremd »c« { abs || (x | G32) -> G32. }\n"
     "Punkt || schablone { x | D64. y | D64. }\n"
     "Status || variante(G32) { Gut = 0. Leer = 7. }\n"
-    "basis | G32 = 100.\n"
+    "basis | G32 = 90.\n"
+    "basis += 10.\n" // Anweisung auf Dateiebene: läuft beim ersten Export-Aufruf (sss-aaxh)
     "#umgebung faktor | G32 = 3.\n"
     "Verdoppeln || (x | G32) -> G32 { ergo x * 2. }\n"
     "Addiere || (a | G32; b | G32) -> G32 #export »addiere«\n"

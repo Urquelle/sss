@@ -8836,6 +8836,95 @@ senker_umgebung_eingebaute_setzen(SPF_senker_t* s)
     }
 }
 
+static w32
+senker_ist_geladenes_modul(const SPF_modul_t* m)
+{
+    return m != NULL && m->status == SPF_MODUL_STATUS_GELADEN && m->asb != NULL;
+}
+
+// Die geladenen Module, jedes hinter denen, die es importiert: `__init` setzt sie in dieser Reihenfolge
+static SPF_modul_t**
+senker_module_ordnen(SPF_senker_t* s, n64* anzahl)
+{
+    *anzahl = 0;
+    if (s->schöpfer == NULL || s->schöpfer->module == NULL || s->schöpfer->module->geladen_anzahl == 0)
+    {
+        return NULL;
+    }
+    SPF_modul_speicher_t* ms = s->schöpfer->module;
+    g64 bytes = (g64)ms->geladen_anzahl * (g64)sizeof(SPF_modul_t*);
+    SPF_modul_t** erg = s->speicher->Anfordern(s->speicher, bytes);
+    memset(erg, 0, (size_t)bytes);
+    for (n64 i = 0; i < bis_sf_anzahl(&ms->module); ++i)
+    {
+        SPF_modul_t* m = bis_sf_element(&ms->module, i);
+        if (senker_ist_geladenes_modul(m) && m->rang < ms->geladen_anzahl)
+        {
+            erg[m->rang] = m;
+        }
+    }
+    *anzahl = ms->geladen_anzahl;
+    return erg;
+}
+
+// Den Standardwert in die laufende und in die Standard-umgebung schreiben
+static void
+senker_umgebung_standard_setzen(SPF_senker_t* s, const SEM_umgebung_feld_t* feld)
+{
+    SYN_knoten_t* init = feld->standard;
+    if (feld->eingebaut || init == NULL || !syn_ausdruck_gültig(init) ||
+        init->art == AST_KNOTEN_AUSDRUCK_UNDEFINIERT)
+    {
+        return;
+    }
+    senker_ausdruck_in_ziel_senken(
+        s, init, senker_adresse_versetzen(s, senker_umgebung_laden(s), feld->versatz), feld->datentyp);
+    senker_emit_kopieren(s,
+        senker_adresse_versetzen(s, senker_global_adresse(s, s->standard_umgebung - 1), feld->versatz),
+        senker_adresse_versetzen(s, senker_umgebung_laden(s), feld->versatz),
+        senker_datentyp_größe(feld->datentyp));
+}
+
+// Zweiter Teil einer Datei in `__init`, nach ihren globalen Variablen: `#umgebung`-Standardwerte,
+// dann die Anweisungen auf Dateiebene
+static void
+senker_datei_abschließen(SPF_senker_t* s, SEM_t* datei, SPF_ir_routine_t* init_r, g32* init_block_id)
+{
+    s->aktuelle_routine = init_r;
+    s->aktuelle_routine_dt = NULL;
+    s->aktueller_block = *init_block_id;
+    bis_sf_leeren(&s->lokale_symbole);
+    bis_sf_leeren(&s->schleifen);
+    bis_sf_leeren(&s->final_stapel);
+    bis_sf_leeren(&s->markierungen);
+    s->final_aktiv = false;
+
+    SYN_knoten_t* anweisungen = s->nur_anfangswerte ? NULL : datei->globale_anweisungen;
+    if (s->standard_umgebung > 0)
+    {
+        SEM_umgebung_plan_t* plan = s->semantik->umgebung_plan;
+        for (n64 i = 0; i < bis_sf_anzahl(&plan->felder); ++i)
+        {
+            const SEM_umgebung_feld_t* feld = bis_sf_element(&plan->felder, i);
+            const SEM_umgebung_feld_t* eigenes = feld;
+            while (eigenes != NULL && eigenes->besitzer != datei)
+            {
+                eigenes = eigenes->ersetzt;
+            }
+            // Ein abgelöster Standard zählt nur, solange die Anweisungen dieses Moduls laufen
+            if (eigenes != NULL && (eigenes == feld || anweisungen != NULL))
+            {
+                senker_umgebung_standard_setzen(s, eigenes);
+            }
+        }
+    }
+    if (anweisungen != NULL)
+    {
+        senker_anweisung_senken(s, anweisungen);
+    }
+    *init_block_id = s->aktueller_block;
+}
+
 SPF_ir_modul_t*
 spf_senker_ausführen(SPF_senker_t* senker)
 {
@@ -8858,7 +8947,7 @@ spf_senker_ausführen(SPF_senker_t* senker)
         for (n64 i = 0; i < mod_anz; ++i)
         {
             SPF_modul_t* m = bis_sf_element(&senker->schöpfer->module->module, i);
-            if (m != NULL && m->status == SPF_MODUL_STATUS_GELADEN && m->asb != NULL)
+            if (senker_ist_geladenes_modul(m))
             {
                 senker_asb_deklarationen_registrieren(senker, m->asb, m->schlüssel);
             }
@@ -8891,19 +8980,21 @@ spf_senker_ausführen(SPF_senker_t* senker)
     init_block_id = senker->aktueller_block;
 
     // Pass 2: Alle Routinenruempfe & globale Initialisierungen senken
-    if (senker->schöpfer != NULL && senker->schöpfer->module != NULL)
+    n64 mod_anz = 0;
+    SPF_modul_t** module = senker_module_ordnen(senker, &mod_anz);
+    for (n64 i = 0; i < mod_anz; ++i)
     {
-        n64 mod_anz = bis_sf_anzahl(&senker->schöpfer->module->module);
-        for (n64 i = 0; i < mod_anz; ++i)
+        if (module[i] != NULL)
         {
-            SPF_modul_t* m = bis_sf_element(&senker->schöpfer->module->module, i);
-            if (m != NULL && m->status == SPF_MODUL_STATUS_GELADEN && m->asb != NULL)
-            {
-                senker_asb_rümpfe_senken(senker, m->asb, init_r, &init_block_id);
-            }
+            senker_asb_rümpfe_senken(senker, module[i]->asb, init_r, &init_block_id);
+            senker_datei_abschließen(senker, module[i]->semantik, init_r, &init_block_id);
         }
     }
     senker_asb_rümpfe_senken(senker, senker->asb, init_r, &init_block_id);
+    if (senker->semantik != NULL)
+    {
+        senker_datei_abschließen(senker, senker->semantik, init_r, &init_block_id);
+    }
     senker_impls_und_generiks_senken(senker);
 
     // Sicherheitsmodus & Umgebungsgröße ins IR-Modul schreiben
@@ -8912,28 +9003,8 @@ spf_senker_ausführen(SPF_senker_t* senker)
         ? senker->semantik->umgebung_typ->größe
         : 64;
 
-    // #umgebung-Standardwerte in __init initialisieren (Hauptprogramm und alle Module)
     senker->aktuelle_routine = init_r;
     senker->aktueller_block = init_block_id;
-    if (senker->standard_umgebung > 0)
-    {
-        SEM_umgebung_plan_t* plan = senker->semantik->umgebung_plan;
-        g32 u_adr = senker_umgebung_laden(senker);
-        for (n64 i = 0; i < bis_sf_anzahl(&plan->felder); ++i)
-        {
-            SEM_umgebung_feld_t* feld = bis_sf_element(&plan->felder, i);
-            SYN_knoten_t* init = feld->standard;
-            if (feld->eingebaut || init == NULL || !syn_ausdruck_gültig(init) ||
-                init->art == AST_KNOTEN_AUSDRUCK_UNDEFINIERT)
-            {
-                continue;
-            }
-            senker_ausdruck_in_ziel_senken(
-                senker, init, senker_adresse_versetzen(senker, u_adr, feld->versatz), feld->datentyp);
-        }
-        senker_emit_kopieren(senker, senker_global_adresse(senker, senker->standard_umgebung - 1),
-            u_adr, senker->semantik->umgebung_typ->größe);
-    }
 
     // __init sauber mit RÜCKGABE abschliessen
     if (!senker_block_abgeschlossen(senker))

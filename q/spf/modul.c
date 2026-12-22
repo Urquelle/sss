@@ -506,6 +506,7 @@ spf_modul_importieren(
     modul->parameterwerte = bis_text("");
     modul->ersatz = NULL;
     modul->status = SPF_MODUL_STATUS_WIRD_GELADEN;
+    modul->rang = 0;
     modul->asb = NULL;
     modul->zone = NULL;
     modul->semantik = NULL;
@@ -560,6 +561,7 @@ spf_modul_importieren(
     modul->zone = global_neu;
     modul->semantik = semantik_neu;
     modul->status = SPF_MODUL_STATUS_GELADEN;
+    modul->rang = ms->geladen_anzahl++;
 
     bis_sf_entfernen_ende(&ms->import_stapel);
 

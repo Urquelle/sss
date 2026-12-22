@@ -216,8 +216,8 @@ Verschiebe || (x | G32; um | G32) -> G32
 ```
 
 - Parameters of a lambda have no defaults, and a lambda is never generic or variadic.
-- Named routines exist only at the top level. A lambda cannot call itself; use a named routine for
-  recursion.
+- Named routines exist only at the top level. A lambda cannot call itself unless it is the value of a
+  global variable with a written type; use a named routine for recursion.
 
 ## Closures
 

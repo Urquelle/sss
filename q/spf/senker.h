@@ -143,6 +143,7 @@ struct SPF_senker_t
     SPF_hlsl_routinen_t hlsl_routinen;
     SPF_hlsl_aufrufe_t hlsl_aufrufe;
     SPF_sicherheits_modus_e sicherheits_modus;
+    w32 nur_anfangswerte; // für `#!`: die Anweisungen der Module laufen erst mit dem Programm
 
     // umgebung/panik_steuerung: Routine-IDs + 1 aus std/kern, 0 = keine
     g32 panik_builtin;

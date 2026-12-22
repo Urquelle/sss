@@ -1,0 +1,33 @@
+## Prüfprogramm (t/stdlib_prüfungen.c): Anweisungen auf Dateiebene importierter Module (sss-aaxh)
+
+## `oben` importiert `unten` und wird zuerst geladen; gesetzt wird trotzdem `unten` zuerst
+#import "modulanweisungen_oben.sss".
+Eins || #import "modulanweisungen_unten.sss".
+Zwei || #import "modulanweisungen_unten.sss" { /N = 2 }.
+
+#umgebung stufe | G32 = 7.
+
+früh |= Oben().
+früh += 1.
+
+Ausführen || () -> G32
+{
+    ## Jedes Modul läuft genau einmal, je Ausprägung für sich
+    annahme(Eins/läufe == 1 ∧ Zwei/läufe == 1).
+    ## 10 * N, dann 0 + 1 + 2 aus der Schleife (3 überspringt `raus`), am Ende das `final`
+    annahme(Eins/stand == 10 + 3 + 100).
+    annahme(Zwei/stand == 20 + 3 + 100).
+    ## Mehrfachbindung mit Zuweisung
+    annahme(Eins/a == 3 ∧ Eins/b == 4).
+    ## Der Importeur sieht das fertige Modul, schon in seinen Anfangswerten
+    annahme(oben == 113 + 1000).
+    annahme(früh == 1114).
+    ## Im Modul galt beim Laden sein eigener Standardwert, danach der des Hauptprogramms
+    annahme(Eins/gemerkt == 5 ∧ umgebung/stufe == 7).
+    ## `#!` sieht nur die Anfangswerte
+    beim_erstellen | G32 = #! Eins/Lies().
+    annahme(beim_erstellen == 0).
+
+    #ausgabe 1618
+    ergo 0.
+}

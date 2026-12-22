@@ -1495,6 +1495,19 @@ semantik_prüfer_mehrfach_rückgabe_und_oder_ergo_prüfen(SPF_schöpfer_t* schö
         { "a | Text; b |= X().", SPF_FEHLER_KENNUNG_DATENTYPEN_INKOMPATIBEL },
         { "a; b; c |= X(). Lies || () -> G32 { ergo a. }", SPF_FEHLER_KENNUNG_UNGÜLTIGER_AUSDRUCK },
         { "fehlt =; a |= X().", SPF_FEHLER_KENNUNG_UNBEKANNTER_BEZEICHNER },
+        // Der eigene Anfangswert liest die Variable, direkt oder über andere (sss-jhgk)
+        { "N || (n | G32) -> G32 { ergo n. } a |= N(a).", SPF_FEHLER_KENNUNG_ZIRKULÄRE_ABHÄNGIGKEIT },
+        { "a |= a + 1.", SPF_FEHLER_KENNUNG_ZIRKULÄRE_ABHÄNGIGKEIT },
+        { "a | G32 = a + 1.", SPF_FEHLER_KENNUNG_ZIRKULÄRE_ABHÄNGIGKEIT },
+        { "a | G32 = b + 1. b | G32 = a + 1.", SPF_FEHLER_KENNUNG_ZIRKULÄRE_ABHÄNGIGKEIT },
+        { "Z || (n | G32) -> (G32; G32) { ergo n; n. } a; b |= Z(a).", SPF_FEHLER_KENNUNG_ZIRKULÄRE_ABHÄNGIGKEIT },
+        { "a |= &a.", SPF_FEHLER_KENNUNG_ZIRKULÄRE_ABHÄNGIGKEIT },
+        { "K || schablone { z | *K. } a | *K = &a/z.", SPF_FEHLER_KENNUNG_ZIRKULÄRE_ABHÄNGIGKEIT },
+        { "a |= (n | G32) -> G32 { ergo a(n). }.", SPF_FEHLER_KENNUNG_ZIRKULÄRE_ABHÄNGIGKEIT },
+        // Kein Lesen vor dem Anfangswert: die eigene Adresse, und Rümpfe laufen später
+        { "K || schablone { z | *K. } a | K = { /z = &a }.", 0 },
+        { "a | (G32) -> G32 = (n | G32) -> G32 { ergo a(n). }.", 0 },
+        { "a |= L(). L || () -> G32 { ergo a. }", 0 },
     };
     for (g32 i = 0; i < (g32)(sizeof(datei_ziele) / sizeof(datei_ziele[0])); ++i)
     {

@@ -1,0 +1,22 @@
+## Modul für t/stdlib/modulanweisungen.sss
+#parameter ( N | G32 = 1 ).
+#umgebung stufe | G32 = 5.
+
+stand | G32.
+läufe | G32.
+gemerkt | G32.
+a | G32.
+
+läufe += 1.
+gemerkt = umgebung/stufe.
+final { stand += 100. }
+stand = 10 * N.
+für i | 0..6
+{
+    wenn i == 3 { raus. }
+    stand += i.
+}
+a =; b |= Paar().
+
+Paar || () -> (G32; G32) { ergo 3; 4. }
+Lies || () -> G32 { ergo stand. }

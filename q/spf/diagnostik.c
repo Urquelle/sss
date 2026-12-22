@@ -243,10 +243,16 @@ spf_diagnostik_melden_fehler_hauptmethode_fehlt(BIS_speicher_t* speicher, SPF_di
 }
 
 void
+spf_diagnostik_melden_fehler_kreis(BIS_speicher_t* speicher, SPF_diagnostik_t* diagnostik, SPF_spanne_t spanne, BIS_text_t text)
+{
+    SPF_fehler_t* fehler = spf_fehler(speicher, text, SPF_FEHLER_KENNUNG_ZIRKULÄRE_ABHÄNGIGKEIT);
+    spf_diagnostik_melden_fehler(speicher, diagnostik, spanne, fehler);
+}
+
+void
 spf_diagnostik_melden_fehler_zirkuläre_abhängigkeit(BIS_speicher_t* speicher, SPF_diagnostik_t* diagnostik, SPF_spanne_t spanne)
 {
-    SPF_fehler_t* fehler = spf_fehler(speicher, bis_text("Zirkuläre Abhängigkeit erkannt."), SPF_FEHLER_KENNUNG_ZIRKULÄRE_ABHÄNGIGKEIT);
-    spf_diagnostik_melden_fehler(speicher, diagnostik, spanne, fehler);
+    spf_diagnostik_melden_fehler_kreis(speicher, diagnostik, spanne, bis_text("Zirkuläre Abhängigkeit erkannt."));
 }
 
 void

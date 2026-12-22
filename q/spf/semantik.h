@@ -163,7 +163,8 @@ struct SEM_basis_typen_t
 
 // Programmweiter Aufbau der `umgebung`: Hauptprogramm und Module teilen ihn, weil es zur Laufzeit
 // nur eine `umgebung` gibt. Felder werden nur angefügt, Versätze bleiben daher gültig.
-typedef struct SEM_umgebung_feld_t
+typedef struct SEM_umgebung_feld_t SEM_umgebung_feld_t;
+struct SEM_umgebung_feld_t
 {
     BIS_text_t name;
     g64 versatz;
@@ -171,7 +172,9 @@ typedef struct SEM_umgebung_feld_t
     struct SYN_knoten_t* standard; // Anfangswert beim Programmstart
     SPF_spanne_t spanne;           // Name in der setzenden Deklaration
     w32 eingebaut;                 // speicherwirt / temp_speicherwirt: Standard vor allem anderen setzen
-} SEM_umgebung_feld_t;
+    struct SEM_t* besitzer;        // Datei der setzenden Deklaration; NULL bei eingebauten
+    SEM_umgebung_feld_t* ersetzt;  // Deklaration eines Moduls, deren Standard dieser hier ablöst
+};
 
 typedef struct SEM_umgebung_plan_t
 {
@@ -223,6 +226,8 @@ struct SEM_t
     SPF_diagnostik_t* diagnostik;
     SYN_asb_t* asb;
     Syn_Deklaration* hauptmethode;
+    SYN_knoten_t* globale_anweisungen; // Block für `__init`; NULL, wenn sie vor `Ausführen` laufen oder fehlen
+    const SYN_knoten_t* adresse_operand; // Operand des `&`, das gerade geprüft wird
     g32 markierung_index;
     BIS_stapel_t markierungen;
     w32 marken_aktiv; // INFO: innerhalb einer Routine

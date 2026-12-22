@@ -1,0 +1,19 @@
+## Beispielprogramm: Anweisungen auf Dateiebene eines Moduls laufen beim Programmstart
+## Ausführen: e/sss d/beispiel_modul_anweisungen.sss
+## Nativ:     e/sss --backend x64 -o e/modul_anweisungen.exe d/beispiel_modul_anweisungen.sss
+
+## Beim Start füllt das Modul seine Tabelle, noch vor den Anfangswerten dieser Datei
+Quadrate || #import "quadrate_modul.sss".
+
+größtes |= Quadrate/Von(9).
+
+Ausführen || () -> G32
+{
+    #ausgabe größtes
+    #ausgabe Quadrate/Von(5)
+    #ausgabe Quadrate/summe
+
+    ## `#!` rechnet beim Erstellen und sieht nur die Anfangswerte, also die leere Tabelle
+    #ausgabe #! Quadrate/Von(5)
+    ergo 0.
+}

@@ -572,6 +572,7 @@ spf_comptime_ausführen(
         // Aktuellen Stand senken (bereits gefaltete innere #! stehen als Konstanten bereit)
         SPF_senker_t* senker = spf_senker_erstellen(speicher);
         spf_senker_init(speicher, senker, schöpfer, asb, semantik);
+        senker->nur_anfangswerte = true;
         SPF_ir_modul_t* modul = spf_senker_ausführen(senker);
 
         char r_name_buf[64];

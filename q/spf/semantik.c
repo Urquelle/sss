@@ -589,6 +589,13 @@ sem_umgebung_platz(
             return -1;
         }
         // Der Importeur wird nach seinen Modulen analysiert: sein Standard gilt
+        if (feld->besitzer != semantik)
+        {
+            SEM_umgebung_feld_t* ersetzt = speicher->Anfordern(speicher, sizeof(SEM_umgebung_feld_t));
+            *ersetzt = *feld;
+            feld->ersetzt = ersetzt;
+            feld->besitzer = semantik;
+        }
         feld->datentyp = dt;
         feld->standard = standard;
         feld->spanne = spanne;
@@ -602,6 +609,7 @@ sem_umgebung_platz(
         .datentyp = dt,
         .standard = standard,
         .spanne = spanne,
+        .besitzer = semantik,
     };
     if (ausrichtung > plan->ausrichtung)
     {
@@ -965,6 +973,8 @@ sem_init(
     semantik->zone = semantik->global;
     semantik->diagnostik = spf_diagnostik(speicher);
     semantik->hauptmethode = NULL;
+    semantik->globale_anweisungen = NULL;
+    semantik->adresse_operand = NULL;
     semantik->markierung_index = 0;
     semantik->markierungen = bis_stapel(speicher, sizeof(BIS_paar_text_t));
     semantik->weiche_kontext = NULL;
@@ -2145,7 +2155,7 @@ sem_symbol_analysieren(BIS_speicher_t* speicher, SEM_t* semantik,
     knoten->symbol = symbol;
 }
 
-// Von `x =; y |= F().` auf Dateiebene bleiben hier nur die Zuweisungen; `anweisungen` darf NULL sein
+// Von `x =; y |= F().` auf Dateiebene bleiben hier nur die Zuweisungen
 static void
 sem_globale_bindung_zuweisungen(
     BIS_speicher_t* speicher, SEM_t* semantik, SYN_knoten_t* knoten, BIS_feld_t* anweisungen)
@@ -2155,22 +2165,14 @@ sem_globale_bindung_zuweisungen(
     {
         SYN_knoten_t* zuweisung = bis_feld_zgr_element(zuweisungen, i);
         sem_anweisung_analysieren(speicher, semantik, zuweisung, NULL);
-        if (anweisungen != NULL)
-        {
-            bis_feld_zgr_hinzufügen(speicher, anweisungen, zuweisung);
-        }
+        bis_feld_zgr_hinzufügen(speicher, anweisungen, zuweisung);
     }
 }
 
-void
-sem_globale_anweisungen_der_hauptmethode_zuordnen(BIS_speicher_t* speicher, SEM_t* semantik)
+// Alles auf Dateiebene, was keine Deklaration ist, geprüft und in der Reihenfolge der Datei
+static BIS_feld_t
+sem_globale_anweisungen_sammeln(BIS_speicher_t* speicher, SEM_t* semantik)
 {
-    if (semantik == NULL || semantik->hauptmethode == NULL)
-    {
-        return;
-    }
-    SYN_knoten_t* hauptmethode = semantik->hauptmethode;
-
     BIS_Feld(Syn_Anweisung) anweisungen = bis_feld_zgr(speicher, sizeof(SYN_knoten_t));
     g32 anzahl_elemente = bis_feld_anzahl(semantik->asb->anweisungen);
     for (g32 i = 0; i < anzahl_elemente; ++i)
@@ -2192,6 +2194,18 @@ sem_globale_anweisungen_der_hauptmethode_zuordnen(BIS_speicher_t* speicher, SEM_
         sem_anweisung_analysieren(speicher, semantik, anweisung, NULL);
         bis_feld_zgr_hinzufügen(speicher, &anweisungen, anweisung);
     }
+    return anweisungen;
+}
+
+void
+sem_globale_anweisungen_der_hauptmethode_zuordnen(BIS_speicher_t* speicher, SEM_t* semantik)
+{
+    if (semantik == NULL || semantik->hauptmethode == NULL)
+    {
+        return;
+    }
+    SYN_knoten_t* hauptmethode = semantik->hauptmethode;
+    BIS_Feld(Syn_Anweisung) anweisungen = sem_globale_anweisungen_sammeln(speicher, semantik);
 
     Syn_Anweisung* rumpf = hauptmethode->deklaration->routine.ausdruck->ausdruck->routine.rumpf;
     bis_feld_zgr_hinzufügen(speicher, &anweisungen, rumpf);
@@ -2203,25 +2217,80 @@ sem_globale_anweisungen_der_hauptmethode_zuordnen(BIS_speicher_t* speicher, SEM_
 void
 sem_globale_anweisungen_analysieren(BIS_speicher_t* speicher, SEM_t* semantik)
 {
-    g32 anzahl_elemente = bis_feld_anzahl(semantik->asb->anweisungen);
-    for (g32 i = 0; i < anzahl_elemente; ++i)
+    BIS_Feld(Syn_Anweisung) anweisungen = sem_globale_anweisungen_sammeln(speicher, semantik);
+    if (bis_feld_anzahl(anweisungen) > 0)
     {
-        SYN_knoten_t* anweisung = bis_feld_zgr_element(semantik->asb->anweisungen, i);
-        if (anweisung->art == AST_KNOTEN_ANWEISUNG_DEKLARATION
-        ||  anweisung->art == AST_KNOTEN_ANWEISUNG_LADE
-        ||  anweisung->art == AST_KNOTEN_ANWEISUNG_IMPORT
-        ||  anweisung->art == AST_KNOTEN_ANWEISUNG_MIT)
-        {
-            continue;
-        }
-        if (anweisung->art == AST_KNOTEN_ANWEISUNG_MEHRFACH_BINDUNG && anweisung->anweisung->mehrfach_bindung.ist_global)
-        {
-            sem_globale_bindung_zuweisungen(speicher, semantik, anweisung, NULL);
-            continue;
-        }
-
-        sem_anweisung_analysieren(speicher, semantik, anweisung, NULL);
+        SYN_knoten_t* erste = bis_feld_zgr_element(anweisungen, 0);
+        semantik->globale_anweisungen = syn_anweisung_block(speicher, erste->spanne, anweisungen);
     }
+}
+
+// Steht seit `vorher` eine Meldung über einen Kreis da? Dann ist ein fehlender Datentyp nur deren Folge.
+static w32
+sem_kreis_gemeldet(const SEM_t* semantik, g32 vorher)
+{
+    for (g32 i = vorher; i < bis_feld_anzahl(semantik->diagnostik->meldungen); ++i)
+    {
+        const SPF_meldung_t* meldung = bis_feld_zgr_element(semantik->diagnostik->meldungen, i);
+        if (meldung->fehler != NULL && meldung->fehler->kennung == SPF_FEHLER_KENNUNG_ZIRKULÄRE_ABHÄNGIGKEIT)
+        {
+            return true;
+        }
+    }
+    return false;
+}
+
+// Nimmt das laufende `&` nur den Ort von `name`, ohne den Wert zu lesen (`&k`, `&k/feld`, `&f[0]`)?
+static w32
+sem_nur_adresse(const SEM_t* semantik, const SYN_knoten_t* name, const SEM_datentyp_t* datentyp)
+{
+    const SYN_knoten_t* k = semantik->adresse_operand;
+    w32 direkt = true;
+    while (k != NULL && k != name)
+    {
+        switch (k->art)
+        {
+            case AST_KNOTEN_AUSDRUCK_KLAMMER: k = k->ausdruck->klammer.ausdruck; break;
+            case AST_KNOTEN_AUSDRUCK_EIGENSCHAFT: k = k->ausdruck->eigenschaft.basis; direkt = false; break;
+            case AST_KNOTEN_AUSDRUCK_INDEX: k = k->ausdruck->index.basis; direkt = false; break;
+            default: return false;
+        }
+    }
+    // Durch einen Zeiger hindurch wäre es doch ein Lesen
+    return k == name && k != NULL && (direkt || datentyp->art != SPF_DATENTYP_ART_ZEIGER);
+}
+
+// `x |= F(x).` auf Dateiebene, auch über andere Variablen: `x` hat noch keinen Wert. In einem Rumpf
+// (Lambda, Ausprägung) ist nur der fehlende Datentyp ein Problem, denn er läuft später.
+static w32
+sem_globale_in_arbeit_melden(
+    BIS_speicher_t* speicher, SEM_t* semantik, const SYN_knoten_t* knoten, const SEM_symbol_t* symbol)
+{
+    if (symbol->art != SYM_VARIABLE || symbol->status != SYM_IN_BEHANDLUNG)
+    {
+        return false;
+    }
+    w32 hat_typ = Datentyp_Gültig(symbol->datentyp);
+    if (hat_typ && (semantik->zone != semantik->global || sem_nur_adresse(semantik, knoten, symbol->datentyp)))
+    {
+        return false;
+    }
+    if (hat_typ || (semantik->zone == semantik->global && semantik->adresse_operand == NULL))
+    {
+        spf_diagnostik_melden_fehler_kreis(speicher, semantik->diagnostik, knoten->spanne,
+            spf_diagnostik_formatieren(speicher,
+                "»%.*s« hat hier noch keinen Wert: Der eigene Anfangswert liest die Variable, direkt oder über andere.",
+                (int)symbol->name.größe, symbol->name.daten));
+    }
+    else
+    {
+        spf_diagnostik_melden_fehler_kreis(speicher, semantik->diagnostik, knoten->spanne,
+            spf_diagnostik_formatieren(speicher,
+                "Der Datentyp von »%.*s« steht hier noch nicht fest, weil er sich erst aus diesem Anfangswert ergibt; "
+                "ihn hinschreiben: %.*s | Typ = ….",
+                (int)symbol->name.größe, symbol->name.daten, (int)symbol->name.größe, symbol->name.daten));
+    }
+    return true;
 }
 
 void
@@ -2246,8 +2315,11 @@ sem_variable_analysieren(
         {
             sem_datentyp_abschließen(speicher, semantik, datentyp->symbol, datentyp, false);
         }
+        // Der Anfangswert darf die eigene Adresse nehmen: `k | Knoten = { /nächster = &k }`
+        symbol->datentyp = datentyp;
     }
 
+    g32 meldungen_vorher = bis_feld_anzahl(semantik->diagnostik->meldungen);
     Syn_Ausdruck* init = SynDekl(knoten)->initialisierung;
     if (Ausdruck_Gültig(init))
     {
@@ -2278,7 +2350,10 @@ sem_variable_analysieren(
 
     if (!Datentyp_Gültig(datentyp))
     {
-        spf_diagnostik_melden_fehler_datentyp_ermitteln(speicher, semantik->diagnostik, knoten->spanne);
+        if (!sem_kreis_gemeldet(semantik, meldungen_vorher))
+        {
+            spf_diagnostik_melden_fehler_datentyp_ermitteln(speicher, semantik->diagnostik, knoten->spanne);
+        }
         datentyp = semantik->typen.ungültig;
     }
 
@@ -6583,6 +6658,12 @@ sem_ausdruck_analysieren_kern(
                 knoten->datentyp = semantik->typen.ungültig;
                 return;
             }
+            if (sem_globale_in_arbeit_melden(speicher, semantik, knoten, symbol))
+            {
+                sem_verweis(semantik, knoten->spanne, symbol);
+                knoten->datentyp = semantik->typen.ungültig;
+                return;
+            }
 
             g32 merkmale = 0;
             if (symbol->datentyp != NULL && sem_datentyp_ist_arithmetisch(symbol->datentyp))
@@ -6806,7 +6887,10 @@ sem_ausdruck_analysieren_kern(
                     literal->ausdruck->ganzzahl.negiert = true;
                 }
             }
+            const SYN_knoten_t* adresse_vorher = semantik->adresse_operand;
+            semantik->adresse_operand = ausdruck->unär.op == AST_AUSDRUCK_UNÄR_ADRESSE ? operand : NULL;
             sem_ausdruck_analysieren(speicher, semantik, operand, erw);
+            semantik->adresse_operand = adresse_vorher;
 
             if (!Datentyp_Gültig(operand->datentyp))
             {
