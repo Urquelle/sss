@@ -18,6 +18,7 @@ struct SPF_bau_einstellungen_t
 {
     BIS_text_t argumente;   // für den VM-Lauf, Format wie in SPF_backend_optionen_t
     w32 ohne_jit;           // die VM übersetzt nichts in Maschinencode
+    w32 inspektion;         // Optimierung aus: jede Variable behält ihren Platz; geht vor »opt«
     const char* start;   // NULL: Ausführen
     w32 x64;             // sonst die Bytecode-VM
     w32 ziel_gesetzt;    // »--ziel«: das x64-Ziel folgt dem Schöpfer statt dem Rechner

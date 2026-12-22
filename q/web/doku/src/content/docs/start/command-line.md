@@ -74,7 +74,8 @@ e/sss --syntax json -o syntax.json          # export structured syntax data as J
 | `--ziel <target>` | `windows` (win64), `linux` (System V) or `web` (browser; only `--check` and the VM); default is the host |
 | `--modus <mode>` | `debug` (default), `sicher`, `schnell`, `klein` |
 | `--opt <level>` | IR optimization `0`, `1`, `2` or `s`; default follows `--modus` |
-| `--ir` | print the typed SSA IR |
+| `--ir` | print the typed SSA IR with source positions and variables |
+| `--inspektion` | compile without optimization so that every variable keeps its slot; overrides `--opt`, see [Modes and backends](../../reference/modes-backends/#source-positions-and-variables) |
 | `--asb` | print the syntax tree |
 | `--check` | lexer, parser, semantics, compile-time execution and IR verifier only |
 | `--ohne-fremd` | never execute foreign code |

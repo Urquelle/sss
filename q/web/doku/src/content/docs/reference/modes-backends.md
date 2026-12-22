@@ -35,6 +35,22 @@ values) the signature decides: a pointer or view counts as writable.
 `2` also inlines routines, and `s` inlines with tighter limits to keep the code small. Inspect the result with `--ir`. With `--threads` the IR of different routines is
 optimized in parallel.
 
+### Source positions and variables
+
+`--ir` prints the source position (`; line:column`) behind each instruction. Code inlined from
+another file also names that file. Below its header, each routine lists its parameters and
+variables with type, slot and the range in which they are visible:
+
+```text
+routine @Teile(a: G32; b: G32) -> G32 {
+  quelle  ; program.sss:3:1
+  parameter a | G32 @ %v1  ; 3:1 bis 7:2
+  variable ergebnis | G32 @ %v4  ; 5:22 bis 7:2
+```
+
+Optimization moves variables into registers; the slot (`@ %v4`) is then missing. `--inspektion`
+turns optimization off, whatever `--opt` says, so every variable keeps its slot.
+
 ## Backends
 
 | Backend | Output | Notes |

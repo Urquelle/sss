@@ -59,6 +59,7 @@ typedef struct SPF_vm_vtable_init_t
 struct SPF_vm_programm_t
 {
     BIS_SegmentFeld(SPF_vm_befehl_t) befehle;
+    BIS_SegmentFeld(SPF_ir_ort_t) orte; // zu befehle: woraus jeder entstand
     BIS_SegmentFeld(SPF_vm_routine_t) routinen;
     BIS_tabelle_t* routinen_nach_name;
     BIS_SegmentFeld(g32) aufruf_argumente;
@@ -91,6 +92,8 @@ SPF_backend_ergebnis_t spf_vm_ausführen(
 
 // Setzt einen angehaltenen Lauf fort; `wert` ist das Ergebnis des fremden Aufrufs, der ihn angehalten hat
 SPF_backend_ergebnis_t spf_vm_fortsetzen(SPF_vm_halt_t* halt, n64 wert);
+
+void spf_vm_fehler_ausgeben(BIS_text_t text, SPF_backend_stelle_t stelle, FILE* ausgabe);
 
 SPF_backend_t spf_vm_backend(void);
 

@@ -4,6 +4,18 @@ Alle wesentlichen Änderungen am **SSS**-Ersteller, der Bytecode-VM, der Standar
 
 Das Format orientiert sich an [Keep a Changelog](https://keepachangelog.com/de/1.1.0/), und Releases folgen [Semantic Versioning](https://semver.org/lang/de/).
 
+## [0.51.0] - 2026-12-22
+
+### Hinzugefügt
+- **Quellorte und Variablen in der IR (`sss-3qs.1`, `q/spf/ir.{h,c}`, `senker.{h,c}`, `opt.c`, `quelle.{h,c}`, `vm*.c`):** Grundlage für den Inspektor.
+  - Jede Anweisung der IR kennt ihre Stelle im Quelltext, auch nach dem Optimieren und in eingebetteten Routinen. `--ir` zeigt sie hinter der Anweisung.
+  - Jede Routine kennt ihre Variablen und Parameter: Name, Datentyp, Platz und Gültigkeitsbereich. `--ir` listet sie unter dem Kopf der Routine auf.
+  - Neue Option `--inspektion`: übersetzt ohne Optimierung, damit jede Variable ihren Platz behält; geht vor `--opt`.
+  - Beispiel `d/beispiel_inspektion.sss`, Prüfungen in `t/inspektion_prüfungen.c`.
+
+### Geändert
+- **Laufzeitfehler der VM nennen die Stelle:** Unter `Laufzeitfehler: …` steht jetzt `  bei datei.sss:12:5`, auch in Fäden und Callbacks. Einbettende lesen sie aus `fehler_stelle` in `SPF_backend_ergebnis_t`.
+
 ## [0.50.0] - 2026-12-22
 
 ### Hinzugefügt

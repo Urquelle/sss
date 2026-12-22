@@ -8,6 +8,7 @@
 #include "bis/text.h"
 #include "spf/datentyp.h"
 #include "spf/diagnostik.h"
+#include "spf/quelle.h"
 
 #include <stdio.h>
 
@@ -170,6 +171,13 @@ typedef struct SPF_ir_global_t    SPF_ir_global_t;
 typedef struct SPF_ir_vtable_t    SPF_ir_vtable_t;
 typedef struct SPF_ir_modul_t     SPF_ir_modul_t;
 
+// Stelle im Quelltext; Zeile und Spalte liefert spf_ir_ort_auflösen
+typedef struct SPF_ir_ort_t
+{
+    g32 quelle;  // Index in SPF_ir_modul_t.quellen + 1, 0 = ohne Quellstelle
+    g32 versatz; // Bytes ab Anfang der Datei
+} SPF_ir_ort_t;
+
 struct SPF_ir_anweisung_t
 {
     SPF_ir_op_e op;
@@ -191,7 +199,21 @@ struct SPF_ir_anweisung_t
     g32 sonst_arg_anzahl;// Anzahl Argumente fuer VERZWEIGUNG-Sonst
     w32 standard_wirt;   // VTABLE_ADRESSE aus dem Anfangswert von umgebung/speicherwirt
     g32 panik_routine;   // Rechnen: Routine-ID + 1, die statt der festen Falle gerufen wird (Parameter: Grund)
+    SPF_ir_ort_t ort;    // Anfang der Anweisung oder des Ausdrucks, aus dem sie entstand
 };
+
+// Eine lokale Variable oder ein Parameter, für den Inspektor
+typedef struct SPF_ir_variable_t
+{
+    BIS_text_t name;
+    struct SEM_datentyp_t* datentyp;
+    g32 adresse;         // SSA-Wert mit der Adresse ihres Platzes; UNGÜLTIG: der Optimierer hat ihn aufgelöst
+    w32 ist_parameter;
+    // Gültig für Anweisungen, deren Ort in [von, bis) dieser Quelle liegt; bei gleichem Namen gilt die innerste
+    g32 quelle;          // wie SPF_ir_ort_t.quelle
+    g32 von;
+    g32 bis;
+} SPF_ir_variable_t;
 
 struct SPF_ir_block_t
 {
@@ -216,6 +238,8 @@ struct SPF_ir_routine_t
     BIS_SegmentFeld(SPF_ir_block_t) blöcke;
     BIS_SegmentFeld(SPF_ir_typ_e) wert_typen;
     BIS_SegmentFeld(g32) aufruf_argumente;
+    BIS_SegmentFeld(SPF_ir_variable_t) variablen;
+    SPF_ir_ort_t ort;       // Deklaration; ohne Quellstelle bei erzeugten Routinen
     g32 nächste_wert_id;
     w32 ist_fremd;          // externe C-Routine: nur Signatur, keine Blöcke
     w32 ist_c_variadisch;   // externe C-Routine mit `...`: Aufrufe dürfen mehr Argumente als parameter_typen haben
@@ -243,6 +267,14 @@ typedef struct SPF_ir_bibliothek_t
     BIS_text_t name;
     BIS_text_t quelldatei;
 } SPF_ir_bibliothek_t;
+
+// Ein Quelltext, auf den Orte zeigen
+typedef struct SPF_ir_quelle_t
+{
+    BIS_text_t name;
+    BIS_text_t inhalt;
+    SPF_quelle_zeiger_t zeiger; // Zwischenspeicher von spf_ir_ort_auflösen
+} SPF_ir_quelle_t;
 
 struct SPF_ir_global_t
 {
@@ -275,6 +307,7 @@ struct SPF_ir_modul_t
     BIS_SegmentFeld(n8) texte_binär;
     BIS_tabelle_t* texte_index;
     BIS_SegmentFeld(SPF_ir_bibliothek_t) bibliotheken;
+    BIS_SegmentFeld(SPF_ir_quelle_t) quellen;
     g32 haupt_routine_id;
     g32 init_routine_id;
     SPF_sicherheits_modus_e sicherheits_modus;
@@ -321,6 +354,11 @@ SPF_ir_vtable_t* spf_ir_vtable_suchen(SPF_ir_modul_t* modul, BIS_text_t name);
 
 g32 spf_ir_text_internieren(BIS_speicher_t* speicher, SPF_ir_modul_t* modul, BIS_text_t text);
 g32 spf_ir_daten_internieren(BIS_speicher_t* speicher, SPF_ir_modul_t* modul, BIS_text_t daten);
+
+// Nummer eines Quelltexts für SPF_ir_ort_t.quelle; legt ihn beim ersten Mal an
+g32 spf_ir_quelle_eintragen(BIS_speicher_t* speicher, SPF_ir_modul_t* modul, BIS_text_t name, BIS_text_t inhalt);
+// Zeile und Spalte (1-basiert); beide 0 ohne Quellstelle. Nicht aus mehreren Fäden zugleich
+SPF_ir_quelle_t* spf_ir_ort_auflösen(SPF_ir_modul_t* modul, SPF_ir_ort_t ort, g32* zeile, g32* spalte);
 
 SPF_ir_block_t* spf_ir_block_hinzufügen(
     BIS_speicher_t* speicher,

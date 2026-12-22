@@ -100,6 +100,51 @@ senker_block_abgeschlossen(SPF_senker_t* s)
     return b == NULL || b->abgeschlossen;
 }
 
+// Ort einer Quellstelle in der IR
+static SPF_ir_ort_t
+senker_ir_ort(SPF_senker_t* s, const SPF_zeichen_t* stelle)
+{
+    if (stelle->text.daten == NULL)
+    {
+        return (SPF_ir_ort_t){0};
+    }
+    if (s->ort_quelle_daten != stelle->text.daten)
+    {
+        s->ort_quelle_daten = stelle->text.daten;
+        s->ort_quelle = spf_ir_quelle_eintragen(s->speicher, s->modul, stelle->quelldatei, stelle->text);
+    }
+    return (SPF_ir_ort_t){ .quelle = s->ort_quelle, .versatz = stelle->versatz };
+}
+
+static void
+senker_ort_setzen(SPF_senker_t* s, const SYN_knoten_t* knoten)
+{
+    if (knoten != NULL && knoten->spanne.von.text.daten != NULL)
+    {
+        s->ort = knoten->spanne.von;
+    }
+}
+
+// Das letzte Zeichen von `knoten`, bei einem Block die schließende Klammer
+static void
+senker_ort_ans_ende_setzen(SPF_senker_t* s, const SYN_knoten_t* knoten)
+{
+    if (knoten != NULL && knoten->spanne.bis.text.daten != NULL && knoten->spanne.bis.versatz > 0)
+    {
+        s->ort = knoten->spanne.bis;
+        s->ort.versatz -= 1;
+    }
+}
+
+// Der Rumpf einer Routine beginnt
+static void
+senker_routine_beginnen(SPF_senker_t* s, const SYN_knoten_t* dekl)
+{
+    s->ort = (SPF_zeichen_t){0};
+    senker_ort_setzen(s, dekl);
+    s->aktuelle_routine->ort = senker_ir_ort(s, &s->ort);
+}
+
 static g32 senker_emit(SPF_senker_t* s, SPF_ir_anweisung_t anw, w32 mit_ziel);
 static void senker_panik_stelle(SPF_senker_t* s, SPF_ir_anweisung_t* anw);
 
@@ -122,6 +167,7 @@ senker_emit(SPF_senker_t* s, SPF_ir_anweisung_t anw, w32 mit_ziel)
     }
 
     anw.standard_wirt = s->senkt_standard_wirt && anw.op == SPF_IR_OP_VTABLE_ADRESSE;
+    anw.ort = senker_ir_ort(s, &s->ort);
     spf_ir_anweisung_anfügen(s->speicher, s->aktuelle_routine, s->aktueller_block, anw);
     return anw.ziel;
 }
@@ -481,44 +527,6 @@ senker_panik_aktiv(SPF_senker_t* s)
            s->semantik->umgebung_plan != NULL && s->semantik->umgebung_plan->panik_benutzt;
 }
 
-// Zeile und Spalte (ab 1, Spalte in Zeichen) der aktuellen Quellstelle
-static void
-senker_ort_zeile_spalte(SPF_senker_t* s, g32* zeile, g32* spalte)
-{
-    BIS_text_t text = s->ort.text;
-    *zeile = 0;
-    *spalte = 0;
-    if (text.daten == NULL || s->ort.versatz < 0 || s->ort.versatz > (g32)text.größe)
-    {
-        return;
-    }
-    if (s->ort_text != (const n8*)text.daten || s->ort.versatz < s->ort_versatz)
-    {
-        s->ort_text = (const n8*)text.daten;
-        s->ort_versatz = 0;
-        s->ort_zeile = 1;
-        s->ort_zeilen_anfang = 0;
-    }
-    for (g32 i = s->ort_versatz; i < s->ort.versatz; ++i)
-    {
-        if (text.daten[i] == '\n')
-        {
-            s->ort_zeile += 1;
-            s->ort_zeilen_anfang = i + 1;
-        }
-    }
-    s->ort_versatz = s->ort.versatz;
-    *zeile = s->ort_zeile;
-    *spalte = 1;
-    for (g32 i = s->ort_zeilen_anfang; i < s->ort.versatz; ++i)
-    {
-        if (((n8)text.daten[i] & 0xC0) != 0x80)
-        {
-            *spalte += 1;
-        }
-    }
-}
-
 static g32
 senker_panik_text(SPF_senker_t* s, BIS_text_t text)
 {
@@ -551,7 +559,7 @@ senker_panik_ruf(SPF_senker_t* s, g32 ziel, g32 erstes)
 {
     g32 zeile = 0;
     g32 spalte = 0;
-    senker_ort_zeile_spalte(s, &zeile, &spalte);
+    spf_quelle_zeiger_setzen(&s->ort_zeiger, s->ort.text, s->ort.versatz, &zeile, &spalte);
     BIS_text_t datei = s->ort.quelldatei.daten != NULL ? s->ort.quelldatei : bis_text("");
     g32 werte[4];
     werte[0] = erstes;
@@ -928,6 +936,60 @@ senker_emit_kopieren(SPF_senker_t* s, g32 ziel_adr, g32 quell_adr, g64 byte_grö
     senker_emit(s, a, false);
 }
 
+// Macht eine lokale Variable bekannt, auch dem Inspektor. Wo sie gilt, steht erst danach fest:
+// senker_lokale_gelten_ab und senker_lokale_verlassen
+static void
+senker_lokal_eintragen(SPF_senker_t* s, SPF_senker_symbol_eintrag_t eintrag, w32 ist_parameter)
+{
+    SPF_ir_variable_t variable = {
+        .name = eintrag.name,
+        .datentyp = eintrag.datentyp,
+        .adresse = eintrag.wert_id,
+        .ist_parameter = ist_parameter,
+        .quelle = senker_ir_ort(s, &s->ort).quelle,
+        .von = -1,
+        .bis = -1,
+    };
+    bis_sf_hinzufügen(s->speicher, &s->aktuelle_routine->variablen, variable);
+    eintrag.variable = (g32)bis_sf_anzahl(&s->aktuelle_routine->variablen);
+    bis_sf_hinzufügen(s->speicher, &s->lokale_symbole, eintrag);
+}
+
+// Die Variablen ab `erste`, deren Anfang noch offen ist, gelten ab `versatz`
+static void
+senker_lokale_gelten_ab(SPF_senker_t* s, n64 erste, g32 versatz)
+{
+    for (n64 i = erste; i < bis_sf_anzahl(&s->lokale_symbole); ++i)
+    {
+        SPF_senker_symbol_eintrag_t* e = bis_sf_element(&s->lokale_symbole, i);
+        SPF_ir_variable_t* v = e->variable > 0
+            ? bis_sf_element(&s->aktuelle_routine->variablen, (n64)e->variable - 1) : NULL;
+        if (v != NULL && v->von < 0)
+        {
+            v->von = versatz;
+        }
+    }
+}
+
+// Verlässt den Bereich `bereich`: die Variablen ab `erste` gelten darin und danach nicht mehr
+static void
+senker_lokale_verlassen(SPF_senker_t* s, n64 erste, const SYN_knoten_t* bereich)
+{
+    if (bereich != NULL)
+    {
+        senker_lokale_gelten_ab(s, erste, bereich->spanne.von.versatz);
+        for (n64 i = erste; i < bis_sf_anzahl(&s->lokale_symbole); ++i)
+        {
+            SPF_senker_symbol_eintrag_t* e = bis_sf_element(&s->lokale_symbole, i);
+            if (e->variable > 0)
+            {
+                bis_sf_element(&s->aktuelle_routine->variablen, (n64)e->variable - 1)->bis = bereich->spanne.bis.versatz;
+            }
+        }
+    }
+    s->lokale_symbole.basis.anzahl = erste;
+}
+
 static SPF_senker_symbol_eintrag_t*
 senker_lokal_suchen(SPF_senker_t* s, SEM_symbol_t* sym, BIS_text_t name)
 {
@@ -1246,7 +1308,7 @@ senker_symbol_slot_finden_oder_anlegen(SPF_senker_t* s, SEM_symbol_t* sym, BIS_t
         .routine_id = SPF_IR_ROUTINE_UNGÜLTIG,
         .datentyp = dt,
     };
-    bis_sf_hinzufügen(s->speicher, &s->lokale_symbole, eintrag);
+    senker_lokal_eintragen(s, eintrag, false);
     return slot;
 }
 
@@ -1954,7 +2016,7 @@ senker_weiche_senken(
         }
         senker_emit_sprung(s, b_ende->id);
 
-        s->lokale_symbole.basis.anzahl = vorher_lokale;
+        senker_lokale_verlassen(s, vorher_lokale, m->anweisung);
         s->aktueller_block = b_nächster->id;
     }
 
@@ -2545,7 +2607,7 @@ senker_für_iterator_senken(SPF_senker_t* s, SYN_anweisung_t* anw, SYN_knoten_t*
             .routine_id = SPF_IR_ROUTINE_UNGÜLTIG,
             .datentyp = sym->datentyp,
         };
-        bis_sf_hinzufügen(s->speicher, &s->lokale_symbole, eintrag);
+        senker_lokal_eintragen(s, eintrag, false);
     }
 
     SPF_ir_block_t* b_kopf  = spf_ir_block_hinzufügen(s->speicher, s->aktuelle_routine, bis_text("für_iter_kopf"));
@@ -2624,7 +2686,7 @@ senker_für_iterator_senken(SPF_senker_t* s, SYN_anweisung_t* anw, SYN_knoten_t*
     }
 
     bis_sf_entfernen_ende(&s->schleifen);
-    s->lokale_symbole.basis.anzahl = vorher_symbole;
+    senker_lokale_verlassen(s, vorher_symbole, anw->für.rumpf);
     s->aktueller_block = b_ende->id;
 }
 
@@ -2720,7 +2782,7 @@ senker_für_senken(SPF_senker_t* s, SYN_anweisung_t* anw)
             .routine_id = SPF_IR_ROUTINE_UNGÜLTIG,
             .datentyp = sym->datentyp,
         };
-        bis_sf_hinzufügen(s->speicher, &s->lokale_symbole, eintrag);
+        senker_lokal_eintragen(s, eintrag, false);
     }
 
     SPF_ir_block_t* b_kopf    = spf_ir_block_hinzufügen(s->speicher, s->aktuelle_routine, bis_text("für_kopf"));
@@ -2799,7 +2861,7 @@ senker_für_senken(SPF_senker_t* s, SYN_anweisung_t* anw)
     senker_emit_sprung(s, b_kopf->id);
 
     bis_sf_entfernen_ende(&s->schleifen);
-    s->lokale_symbole.basis.anzahl = vorher_symbole;
+    senker_lokale_verlassen(s, vorher_symbole, anw->für.rumpf);
     s->aktueller_block = b_ende->id;
 }
 
@@ -3338,10 +3400,7 @@ static g32
 senker_ausdruck_senken(SPF_senker_t* s, SYN_knoten_t* knoten)
 {
     SPF_zeichen_t außen = s->ort;
-    if (knoten != NULL && knoten->spanne.von.text.daten != NULL)
-    {
-        s->ort = knoten->spanne.von;
-    }
+    senker_ort_setzen(s, knoten);
     g32 wert = senker_ausdruck_an_stelle_senken(s, knoten);
     s->ort = außen;
     return wert;
@@ -4649,7 +4708,7 @@ senker_lokale_variable_senken(SPF_senker_t* s, SYN_knoten_t* dekl_knoten)
             .routine_id = SPF_IR_ROUTINE_UNGÜLTIG,
             .datentyp = dt,
         };
-        bis_sf_hinzufügen(s->speicher, &s->lokale_symbole, eintrag);
+        senker_lokal_eintragen(s, eintrag, false);
 
         if (init == NULL || !syn_ausdruck_gültig(init))
         {
@@ -4832,6 +4891,8 @@ senker_ergo_weiterreichen(SPF_senker_t* s, SYN_anweisung_t* anw)
     senker_emit_mehrfach_rückgabe(s, vals, erw_anz);
 }
 
+static void senker_anweisung_an_stelle_senken(SPF_senker_t* s, SYN_knoten_t* knoten);
+
 static void
 senker_anweisung_senken(SPF_senker_t* s, SYN_knoten_t* knoten)
 {
@@ -4839,12 +4900,16 @@ senker_anweisung_senken(SPF_senker_t* s, SYN_knoten_t* knoten)
     {
         return;
     }
+    SPF_zeichen_t außen = s->ort;
+    senker_ort_setzen(s, knoten);
+    senker_anweisung_an_stelle_senken(s, knoten);
+    s->ort = außen;
+}
 
+static void
+senker_anweisung_an_stelle_senken(SPF_senker_t* s, SYN_knoten_t* knoten)
+{
     SYN_anweisung_t* anw = knoten->anweisung;
-    if (knoten->spanne.von.text.daten != NULL)
-    {
-        s->ort = knoten->spanne.von; // Ausdrücke darin setzen ihre eigene und stellen diese wieder her
-    }
 
     switch (knoten->art)
     {
@@ -4884,15 +4949,18 @@ senker_anweisung_senken(SPF_senker_t* s, SYN_knoten_t* knoten)
                     break;
                 }
                 SYN_knoten_t* kind = bis_feld_zgr_element(anw->block.anweisungen, i);
+                n64 vor_kind = bis_sf_anzahl(&s->lokale_symbole);
                 senker_anweisung_senken(s, kind);
+                senker_lokale_gelten_ab(s, vor_kind, kind->spanne.bis.versatz);
             }
 
             if (!senker_block_abgeschlossen(s))
             {
+                senker_ort_ans_ende_setzen(s, knoten);
                 senker_final_ausführen_bis(s, vorher_final);
             }
             s->final_stapel.basis.anzahl = vorher_final;
-            s->lokale_symbole.basis.anzahl = vorher_symbole;
+            senker_lokale_verlassen(s, vorher_symbole, knoten);
         } break;
 
         case AST_KNOTEN_ANWEISUNG_FINAL:
@@ -5018,7 +5086,7 @@ senker_anweisung_senken(SPF_senker_t* s, SYN_knoten_t* knoten)
                 s->aktueller_block = b_dann->id;
                 senker_anweisung_senken(s, anw->wenn.rumpf);
                 senker_emit_sprung(s, b_ende->id);
-                s->lokale_symbole.basis.anzahl = vorher_lokale;
+                senker_lokale_verlassen(s, vorher_lokale, anw->wenn.rumpf);
 
                 if (hat_alt)
                 {
@@ -5087,7 +5155,7 @@ senker_anweisung_senken(SPF_senker_t* s, SYN_knoten_t* knoten)
             senker_emit_sprung(s, b_kopf->id);
 
             bis_sf_entfernen_ende(&s->schleifen);
-            s->lokale_symbole.basis.anzahl = vorher_lokale;
+            senker_lokale_verlassen(s, vorher_lokale, anw->solange.rumpf);
             s->aktueller_block = b_ende->id;
         } break;
 
@@ -5454,7 +5522,7 @@ senker_anweisung_senken(SPF_senker_t* s, SYN_knoten_t* knoten)
                 senker_final_ausführen_bis(s, vorher_final);
             }
             s->final_stapel.basis.anzahl = vorher_final;
-            s->lokale_symbole.basis.anzahl = vorher_symbole;
+            senker_lokale_verlassen(s, vorher_symbole, anw->schiebe_umgebung.rumpf);
         } break;
 
         case AST_KNOTEN_ANWEISUNG_MIT_RAHMEN:
@@ -5568,7 +5636,7 @@ senker_anweisung_senken(SPF_senker_t* s, SYN_knoten_t* knoten)
                         .routine_id = SPF_IR_ROUTINE_UNGÜLTIG,
                         .datentyp = r_dt,
                     };
-                    bis_sf_hinzufügen(s->speicher, &s->lokale_symbole, eintrag);
+                    senker_lokal_eintragen(s, eintrag, false);
                 }
                 bis_sf_hinzufügen(s->speicher, &s->final_stapel, abschluss);
 
@@ -5576,6 +5644,7 @@ senker_anweisung_senken(SPF_senker_t* s, SYN_knoten_t* knoten)
 
                 if (!senker_block_abgeschlossen(s))
                 {
+                    senker_ort_ans_ende_setzen(s, anw->mit_rahmen.rumpf);
                     senker_final_ausführen_bis(s, vorher_final);
                     if (!senker_block_abgeschlossen(s))
                     {
@@ -5583,7 +5652,7 @@ senker_anweisung_senken(SPF_senker_t* s, SYN_knoten_t* knoten)
                     }
                 }
                 s->final_stapel.basis.anzahl = vorher_final;
-                s->lokale_symbole.basis.anzahl = vorher_symbole;
+                senker_lokale_verlassen(s, vorher_symbole, anw->mit_rahmen.rumpf);
                 s->aktueller_block = b_ende->id;
             }
             else
@@ -5630,7 +5699,7 @@ senker_anweisung_senken(SPF_senker_t* s, SYN_knoten_t* knoten)
                         .routine_id = SPF_IR_ROUTINE_UNGÜLTIG,
                         .datentyp = r_dt,
                     };
-                    bis_sf_hinzufügen(s->speicher, &s->lokale_symbole, eintrag);
+                    senker_lokal_eintragen(s, eintrag, false);
                 }
                 bis_sf_hinzufügen(s->speicher, &s->final_stapel, abschluss);
 
@@ -5638,10 +5707,11 @@ senker_anweisung_senken(SPF_senker_t* s, SYN_knoten_t* knoten)
 
                 if (!senker_block_abgeschlossen(s))
                 {
+                    senker_ort_ans_ende_setzen(s, anw->mit_rahmen.rumpf);
                     senker_final_ausführen_bis(s, vorher_final);
                 }
                 s->final_stapel.basis.anzahl = vorher_final;
-                s->lokale_symbole.basis.anzahl = vorher_symbole;
+                senker_lokale_verlassen(s, vorher_symbole, anw->mit_rahmen.rumpf);
             }
         } break;
 
@@ -6155,6 +6225,7 @@ senker_c_hüllen_senken(SPF_senker_t* s)
         SPF_ir_routine_t* r = bis_sf_element(&s->modul->routinen, (n64)h.routine_id);
         s->aktuelle_routine = r;
         s->aktueller_block = spf_ir_block_hinzufügen(s->speicher, r, bis_text("einstieg"))->id;
+        s->ort = (SPF_zeichen_t){0};
 
         SPF_ir_anweisung_t p_anw = {
             .op = SPF_IR_OP_PARAMETER,
@@ -6770,6 +6841,8 @@ senker_faden_umgebung_setzen(SPF_senker_t* s)
 static void
 senker_eingebaut_senken(SPF_senker_t* s, SPF_ir_routine_t* r, g32 eingebaut)
 {
+    // Der Rumpf hat keinen Quelltext: eine Panik darin nennt keinen Ort statt der Deklaration
+    s->ort = (SPF_zeichen_t){0};
     if (eingebaut >= SYN_EINGEBAUT_WERKBANK_NEU && eingebaut < SYN_EINGEBAUT_WERKBANK_ABONNIERE)
     {
         if (s->aktuelle_routine_dt != NULL && s->aktuelle_routine_dt->routine.rückgabe != NULL &&
@@ -7337,6 +7410,7 @@ senker_einzel_routine_rumpf_senken(SPF_senker_t* s, SPF_ir_routine_t* r, SEM_dat
 
     SPF_ir_block_t* einstieg = spf_ir_block_hinzufügen(s->speicher, r, bis_text("einstieg"));
     s->aktueller_block = einstieg->id;
+    senker_routine_beginnen(s, dekl);
 
     SYN_knoten_t* r_ausdruck = dekl->deklaration->routine.ausdruck;
     if (r_ausdruck != NULL && r_ausdruck->ausdruck != NULL &&
@@ -7389,13 +7463,14 @@ senker_einzel_routine_rumpf_senken(SPF_senker_t* s, SPF_ir_routine_t* r, SEM_dat
                 .routine_id = SPF_IR_ROUTINE_UNGÜLTIG,
                 .datentyp = pdt,
             };
-            bis_sf_hinzufügen(s->speicher, &s->lokale_symbole, pe);
+            senker_lokal_eintragen(s, pe, true);
         }
 
         senker_eingeprägte_senken(s, r_ausdruck);
         if (r_ausdruck->ausdruck->routine.rumpf != NULL)
         {
             senker_anweisung_senken(s, r_ausdruck->ausdruck->routine.rumpf);
+            senker_ort_ans_ende_setzen(s, r_ausdruck->ausdruck->routine.rumpf);
         }
     }
 
@@ -7403,6 +7478,7 @@ senker_einzel_routine_rumpf_senken(SPF_senker_t* s, SPF_ir_routine_t* r, SEM_dat
     {
         senker_rückgabe_ende(s);
     }
+    senker_lokale_verlassen(s, 0, dekl);
 
     n64 b_anz = bis_sf_anzahl(&r->blöcke);
     for (n64 bi = 0; bi < b_anz; ++bi)
@@ -7653,6 +7729,7 @@ senker_asb_rümpfe_senken(SPF_senker_t* s, SYN_asb_t* asb, SPF_ir_routine_t* ini
 
             SPF_ir_block_t* einstieg = spf_ir_block_hinzufügen(s->speicher, r, bis_text("einstieg"));
             s->aktueller_block = einstieg->id;
+            senker_routine_beginnen(s, dekl);
 
             senker_hlsl_routine_merken(s, r->id, dekl, eintrag->datentyp);
             if (dekl->deklaration->ist_fremd)
@@ -7713,7 +7790,7 @@ senker_asb_rümpfe_senken(SPF_senker_t* s, SYN_asb_t* asb, SPF_ir_routine_t* ini
                         .routine_id = SPF_IR_ROUTINE_UNGÜLTIG,
                         .datentyp = pdt,
                     };
-                    bis_sf_hinzufügen(s->speicher, &s->lokale_symbole, pe);
+                    senker_lokal_eintragen(s, pe, true);
                 }
 
                 // Als erster Eintrag läuft die Speicherprüfung nach allen `final` der Startroutine
@@ -7731,6 +7808,7 @@ senker_asb_rümpfe_senken(SPF_senker_t* s, SYN_asb_t* asb, SPF_ir_routine_t* ini
                 if (r_ausdruck->ausdruck->routine.rumpf != NULL)
                 {
                     senker_anweisung_senken(s, r_ausdruck->ausdruck->routine.rumpf);
+                    senker_ort_ans_ende_setzen(s, r_ausdruck->ausdruck->routine.rumpf);
                 }
             }
 
@@ -7739,6 +7817,7 @@ senker_asb_rümpfe_senken(SPF_senker_t* s, SYN_asb_t* asb, SPF_ir_routine_t* ini
             {
                 senker_rückgabe_ende(s);
             }
+            senker_lokale_verlassen(s, 0, dekl);
 
             // Garantiere, dass jeder Basisblock der Routine sauber mit einem Terminator endet
             n64 b_anz = bis_sf_anzahl(&r->blöcke);
@@ -7760,6 +7839,7 @@ senker_asb_rümpfe_senken(SPF_senker_t* s, SYN_asb_t* asb, SPF_ir_routine_t* ini
             senker_abschnitt_beginnen(s, init_routine, dekl, *init_block_id);
             s->aktuelle_routine = init_routine;
             s->aktueller_block = *init_block_id;
+            senker_ort_setzen(s, dekl);
             bis_sf_leeren(&s->lokale_symbole);
             bis_sf_leeren(&s->schleifen);
             bis_sf_leeren(&s->final_stapel);
@@ -8213,6 +8293,7 @@ senker_ausgabe_helfer_rumpf_senken(SPF_senker_t* s, SPF_senker_ausgabe_helfer_t*
 
     SPF_ir_block_t* einstieg = spf_ir_block_hinzufügen(s->speicher, r, bis_text("einstieg"));
     s->aktueller_block = einstieg->id;
+    s->ort = (SPF_zeichen_t){0};
 
     SPF_ir_typ_e p0_typ = bis_sf_wert(&r->parameter_typen, 0);
     SPF_ir_anweisung_t p0 = {
@@ -8915,6 +8996,7 @@ senker_datei_abschließen(SPF_senker_t* s, SEM_t* datei, SPF_ir_routine_t* init_
     s->aktuelle_routine = init_r;
     s->aktuelle_routine_dt = NULL;
     s->aktueller_block = *init_block_id;
+    s->ort = (SPF_zeichen_t){0};
     bis_sf_leeren(&s->lokale_symbole);
     bis_sf_leeren(&s->schleifen);
     bis_sf_leeren(&s->final_stapel);
@@ -9027,6 +9109,7 @@ spf_senker_ausführen(SPF_senker_t* senker)
 
     senker->aktuelle_routine = init_r;
     senker->aktueller_block = init_block_id;
+    senker->ort = (SPF_zeichen_t){0};
 
     // __init sauber mit RÜCKGABE abschliessen
     if (!senker_block_abgeschlossen(senker))

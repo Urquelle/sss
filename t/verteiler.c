@@ -1,7 +1,7 @@
 // Verteilt die Prüfungen auf Prozesse: qs startet sich je Auftrag selbst, ein Absturz trifft nur diesen.
 //
 //   qs                       alles, nebeneinander
-//   qs --nur <Text>          nur Abschnitte oder Prüfungen, deren Name den Text enthält
+//   qs --nur <Text>          nur Abschnitte oder Prüfungen, deren Name den Text enthält; mehrfach erlaubt
 //   qs --gleichzeitig <N>    höchstens N Aufträge nebeneinander
 //   qs --nacheinander        alles in diesem Prozess (für den Inspektor)
 //   qs --zeiten              zusätzlich die längsten Aufträge nennen
@@ -401,7 +401,7 @@ qs_aufträge_verteilen(QS_verteiler_t* v, int gleichzeitig, w32 mit_zeiten)
 static int
 qs_nutzung(void)
 {
-    fprintf(stderr, "Nutzung: qs [--nur <Text>] [--gleichzeitig <N>] [--nacheinander] [--zeiten]\n");
+    fprintf(stderr, "Nutzung: qs [--nur <Text>]... [--gleichzeitig <N>] [--nacheinander] [--zeiten]\n");
     return 2;
 }
 
@@ -429,6 +429,7 @@ qs_verteiler_starten(int argc, char** argv)
         return bestanden == ausgeführt ? 0 : 1;
     }
 
+    char nur_texte[1024] = {0};
     const char* nur = NULL;
     int gleichzeitig = 0;
     w32 nacheinander = false;
@@ -437,7 +438,17 @@ qs_verteiler_starten(int argc, char** argv)
     {
         if (strcmp(argv[i], "--nur") == 0 && i + 1 < argc && argv[i + 1][0] != '\0')
         {
-            nur = argv[++i];
+            size_t länge = strlen(nur_texte);
+            if (länge + strlen(argv[i + 1]) + 2 > sizeof(nur_texte))
+            {
+                return qs_nutzung();
+            }
+            if (nur != NULL)
+            {
+                nur_texte[länge++] = QS_TEXT_TRENNER;
+            }
+            strcpy(nur_texte + länge, argv[++i]);
+            nur = nur_texte;
         }
         else if (strcmp(argv[i], "--gleichzeitig") == 0 && i + 1 < argc && atoi(argv[i + 1]) > 0)
         {
@@ -464,7 +475,7 @@ qs_verteiler_starten(int argc, char** argv)
     {
         int keine = 0;
         v.aktueller_abschnitt = i;
-        v.aktueller_text = nur != NULL && strstr(qs_abschnitte[i].titel, nur) == NULL ? nur : NULL;
+        v.aktueller_text = qs_enthält_einen(qs_abschnitte[i].titel, nur) ? NULL : nur;
         qs_auswahl.nur_text = v.aktueller_text;
         qs_abschnitt_ausführen(i, &keine, &keine);
     }

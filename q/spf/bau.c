@@ -484,7 +484,7 @@ spf_bau_übersetzen_quellen(
     }
 
     // SSA-IR-Optimierungspipeline (gekoppelt an den Sicherheitsmodus, überschreibbar)
-    SPF_opt_stufe_e opt_stufe = e->opt >= 0
+    SPF_opt_stufe_e opt_stufe = e->inspektion ? SPF_OPT_STUFE_O0 : e->opt >= 0
         ? (SPF_opt_stufe_e)e->opt
         : spf_opt_stufe_von_modus(senker->sicherheits_modus);
     if (modul == NULL || !spf_opt_modul_ausführen(schöpfer->pspeicher, schöpfer, modul, opt_stufe, diag, NULL))

@@ -208,3 +208,48 @@ spf_quelle_zeile(const SPF_quelle_t* quelle, g32 zeile)
     erg.länge = bis_text_länge(erg);
     return erg;
 }
+
+void
+spf_quelle_zeiger_setzen(SPF_quelle_zeiger_t* zeiger, BIS_text_t inhalt, g32 byte_versatz, g32* zeile, g32* spalte)
+{
+    *zeile = 0;
+    *spalte = 0;
+    if (inhalt.daten == NULL || byte_versatz < 0 || byte_versatz > (g32)inhalt.größe)
+    {
+        return;
+    }
+    if (zeiger->daten != inhalt.daten || zeiger->zeile < 1)
+    {
+        *zeiger = (SPF_quelle_zeiger_t){ .daten = inhalt.daten, .zeile = 1 };
+    }
+
+    g32 pos = zeiger->versatz;
+    for (; pos < byte_versatz; ++pos)
+    {
+        if (inhalt.daten[pos] == '\n')
+        {
+            zeiger->zeile += 1;
+            zeiger->zeilen_anfang = pos + 1;
+        }
+    }
+    if (byte_versatz < zeiger->zeilen_anfang)
+    {
+        for (pos = zeiger->zeilen_anfang; pos > byte_versatz; --pos)
+        {
+            zeiger->zeile -= inhalt.daten[pos - 1] == '\n' ? 1 : 0;
+        }
+        while (pos > 0 && inhalt.daten[pos - 1] != '\n')
+        {
+            pos -= 1;
+        }
+        zeiger->zeilen_anfang = pos;
+    }
+    zeiger->versatz = byte_versatz;
+
+    *zeile = zeiger->zeile;
+    *spalte = 1;
+    for (g32 i = zeiger->zeilen_anfang; i < byte_versatz; ++i)
+    {
+        *spalte += ((n8)inhalt.daten[i] & 0xC0) != 0x80 ? 1 : 0;
+    }
+}

@@ -279,6 +279,7 @@ spf_opt_routine_cfg_vereinfachen(BIS_speicher_t* speicher, SPF_ir_routine_t* r, 
                     .ziel = param_id,
                     .op1 = arg_id,
                     .op2 = SPF_IR_WERT_UNGÜLTIG,
+                    .ort = term.ort,
                 };
                 bis_sf_hinzufügen(speicher, &a->anweisungen, kop);
             }
@@ -2203,6 +2204,7 @@ opt_aufruf_einbetten(
             .ziel = aufruf.ziel,
             .op1 = ret_params[0],
             .op2 = SPF_IR_WERT_UNGÜLTIG,
+            .ort = aufruf.ort,
         };
         bis_sf_hinzufügen(speicher, &nach_block->anweisungen, kop);
     }
@@ -2225,6 +2227,7 @@ opt_aufruf_einbetten(
                 .ziel = a.ziel,
                 .op1 = ret_params[a.ganz_wert],
                 .op2 = SPF_IR_WERT_UNGÜLTIG,
+                .ort = a.ort,
             };
         }
         bis_sf_hinzufügen(speicher, &nach_block->anweisungen, a);
@@ -2298,6 +2301,7 @@ opt_aufruf_einbetten(
                     .op2 = SPF_IR_WERT_UNGÜLTIG,
                     .block_dann = nach_block_id,
                     .block_sonst = SPF_IR_BLOCK_UNGÜLTIG,
+                    .ort = a.ort,
                 };
 
                 if (ret_anz > 0)
@@ -2379,6 +2383,7 @@ opt_aufruf_einbetten(
         .op2 = SPF_IR_WERT_UNGÜLTIG,
         .block_dann = block_karte[0],
         .block_sonst = SPF_IR_BLOCK_UNGÜLTIG,
+        .ort = aufruf.ort,
     };
     bis_sf_hinzufügen(speicher, &vor_anw, einstieg_sprung);
     b->anweisungen.basis = vor_anw.basis;
@@ -2733,6 +2738,43 @@ opt_pass_verifizieren(
     return spf_ir_modul_prüfen(speicher, modul, diagnostik);
 }
 
+// Variablen, deren Platz weggefallen ist, haben für den Inspektor keinen Ort mehr
+static void
+opt_variablen_abgleichen(BIS_speicher_t* speicher, SPF_ir_modul_t* modul)
+{
+    for (n64 ri = 0; ri < bis_sf_anzahl(&modul->routinen); ++ri)
+    {
+        SPF_ir_routine_t* r = bis_sf_element(&modul->routinen, ri);
+        n64 anzahl = bis_sf_anzahl(&r->variablen);
+        if (anzahl == 0 || r->nächste_wert_id <= 0)
+        {
+            continue;
+        }
+        n8* vorhanden = speicher->Anfordern(speicher, (g64)r->nächste_wert_id);
+        memset(vorhanden, 0, (size_t)r->nächste_wert_id);
+        for (n64 bi = 0; bi < bis_sf_anzahl(&r->blöcke); ++bi)
+        {
+            SPF_ir_block_t* b = bis_sf_element(&r->blöcke, bi);
+            for (n64 ai = 0; ai < bis_sf_anzahl(&b->anweisungen); ++ai)
+            {
+                const SPF_ir_anweisung_t* a = bis_sf_element(&b->anweisungen, ai);
+                if (a->ziel != SPF_IR_WERT_UNGÜLTIG)
+                {
+                    vorhanden[a->ziel] = 1;
+                }
+            }
+        }
+        for (n64 vi = 0; vi < anzahl; ++vi)
+        {
+            SPF_ir_variable_t* v = bis_sf_element(&r->variablen, vi);
+            if (v->adresse != SPF_IR_WERT_UNGÜLTIG && !vorhanden[v->adresse])
+            {
+                v->adresse = SPF_IR_WERT_UNGÜLTIG;
+            }
+        }
+    }
+}
+
 w32
 spf_opt_modul_ausführen(
     BIS_speicher_t* speicher,
@@ -2868,5 +2910,6 @@ spf_opt_modul_ausführen(
         }
     }
 
+    opt_variablen_abgleichen(speicher, modul);
     return true;
 }

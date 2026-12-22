@@ -755,6 +755,7 @@ spf_vm_programm_init(BIS_speicher_t* speicher, SPF_vm_programm_t* programm)
 
     memset(programm, 0, sizeof(SPF_vm_programm_t));
     bis_sf_init(&programm->befehle);
+    bis_sf_init(&programm->orte);
     bis_sf_init(&programm->routinen);
     programm->routinen_nach_name = bis_tabelle_erstellen(speicher);
     bis_tabelle_init(speicher, programm->routinen_nach_name, 32);
@@ -769,6 +770,13 @@ spf_vm_programm_init(BIS_speicher_t* speicher, SPF_vm_programm_t* programm)
     programm->globale_bytes = 16; // Adresse 0 bleibt als Nullzeiger reserviert
     programm->haupt_routine_id = SPF_IR_ROUTINE_UNGÜLTIG;
     programm->init_routine_id = SPF_IR_ROUTINE_UNGÜLTIG;
+}
+
+static void
+vm_befehl_anfügen(BIS_speicher_t* speicher, SPF_vm_programm_t* prog, SPF_vm_befehl_t befehl, SPF_ir_ort_t ort)
+{
+    bis_sf_hinzufügen(speicher, &prog->befehle, befehl);
+    bis_sf_hinzufügen(speicher, &prog->orte, ort);
 }
 
 void*
@@ -936,7 +944,7 @@ spf_vm_übersetzen(BIS_speicher_t* speicher, SPF_ir_modul_t* modul, SPF_diagnost
                             .a = quelle,
                             .b = SPF_IR_WERT_UNGÜLTIG,
                         };
-                        bis_sf_hinzufügen(speicher, &prog->befehle, kop);
+                        vm_befehl_anfügen(speicher, prog, kop, ia->ort);
                     }
                     for (g32 k = 0; k < ia->arg_anzahl; ++k)
                     {
@@ -948,7 +956,7 @@ spf_vm_übersetzen(BIS_speicher_t* speicher, SPF_ir_modul_t* modul, SPF_diagnost
                             .a = tmp_basis + k,
                             .b = SPF_IR_WERT_UNGÜLTIG,
                         };
-                        bis_sf_hinzufügen(speicher, &prog->befehle, kop);
+                        vm_befehl_anfügen(speicher, prog, kop, ia->ort);
                     }
                 }
 
@@ -963,7 +971,7 @@ spf_vm_übersetzen(BIS_speicher_t* speicher, SPF_ir_modul_t* modul, SPF_diagnost
                         .b = ia->block_dann,
                         .imm_ganz = ia->block_sonst,
                     };
-                    bis_sf_hinzufügen(speicher, &prog->befehle, verz);
+                    vm_befehl_anfügen(speicher, prog, verz, ia->ort);
 
                     // Kanten-Trampolin fuer Dann-Zweig (mit negativ kodiertem fertigen PC)
                     if (ia->arg_anzahl > 0)
@@ -982,16 +990,16 @@ spf_vm_übersetzen(BIS_speicher_t* speicher, SPF_ir_modul_t* modul, SPF_diagnost
                         {
                             g32 quelle = bis_sf_wert(&ir_r->aufruf_argumente, (n64)(ia->arg_start + k));
                             SPF_vm_befehl_t kop = { .op = SPF_IR_OP_KOPIE, .typ = SPF_IR_TYP_G64, .ziel = tmp_basis + k, .a = quelle, .b = SPF_IR_WERT_UNGÜLTIG };
-                            bis_sf_hinzufügen(speicher, &prog->befehle, kop);
+                            vm_befehl_anfügen(speicher, prog, kop, ia->ort);
                         }
                         for (g32 k = 0; k < ia->arg_anzahl; ++k)
                         {
                             g32 param_id = bis_sf_wert(&ziel_b->parameter, (n64)k);
                             SPF_vm_befehl_t kop = { .op = SPF_IR_OP_KOPIE, .typ = SPF_IR_TYP_G64, .ziel = param_id, .a = tmp_basis + k, .b = SPF_IR_WERT_UNGÜLTIG };
-                            bis_sf_hinzufügen(speicher, &prog->befehle, kop);
+                            vm_befehl_anfügen(speicher, prog, kop, ia->ort);
                         }
                         SPF_vm_befehl_t jmp = { .op = SPF_IR_OP_SPRUNG, .ziel = SPF_IR_WERT_UNGÜLTIG, .a = ia->block_dann, .b = SPF_IR_WERT_UNGÜLTIG };
-                        bis_sf_hinzufügen(speicher, &prog->befehle, jmp);
+                        vm_befehl_anfügen(speicher, prog, jmp, ia->ort);
                     }
 
                     // Kanten-Trampolin fuer Sonst-Zweig
@@ -1011,16 +1019,16 @@ spf_vm_übersetzen(BIS_speicher_t* speicher, SPF_ir_modul_t* modul, SPF_diagnost
                         {
                             g32 quelle = bis_sf_wert(&ir_r->aufruf_argumente, (n64)(ia->sonst_arg_start + k));
                             SPF_vm_befehl_t kop = { .op = SPF_IR_OP_KOPIE, .typ = SPF_IR_TYP_G64, .ziel = tmp_basis + k, .a = quelle, .b = SPF_IR_WERT_UNGÜLTIG };
-                            bis_sf_hinzufügen(speicher, &prog->befehle, kop);
+                            vm_befehl_anfügen(speicher, prog, kop, ia->ort);
                         }
                         for (g32 k = 0; k < ia->sonst_arg_anzahl; ++k)
                         {
                             g32 param_id = bis_sf_wert(&ziel_b->parameter, (n64)k);
                             SPF_vm_befehl_t kop = { .op = SPF_IR_OP_KOPIE, .typ = SPF_IR_TYP_G64, .ziel = param_id, .a = tmp_basis + k, .b = SPF_IR_WERT_UNGÜLTIG };
-                            bis_sf_hinzufügen(speicher, &prog->befehle, kop);
+                            vm_befehl_anfügen(speicher, prog, kop, ia->ort);
                         }
                         SPF_vm_befehl_t jmp = { .op = SPF_IR_OP_SPRUNG, .ziel = SPF_IR_WERT_UNGÜLTIG, .a = ia->block_sonst, .b = SPF_IR_WERT_UNGÜLTIG };
-                        bis_sf_hinzufügen(speicher, &prog->befehle, jmp);
+                        vm_befehl_anfügen(speicher, prog, jmp, ia->ort);
                     }
                     continue;
                 }
@@ -1060,7 +1068,7 @@ spf_vm_übersetzen(BIS_speicher_t* speicher, SPF_ir_modul_t* modul, SPF_diagnost
                     }
                 }
 
-                bis_sf_hinzufügen(speicher, &prog->befehle, bef);
+                vm_befehl_anfügen(speicher, prog, bef, ia->ort);
             }
         }
 
@@ -1091,6 +1099,39 @@ spf_vm_übersetzen(BIS_speicher_t* speicher, SPF_ir_modul_t* modul, SPF_diagnost
     }
 
     return prog;
+}
+
+// Quellstelle des Befehls, den `rahmen` gerade ausführt
+static SPF_backend_stelle_t
+vm_stelle(const SPF_vm_programm_t* prog, const SPF_vm_rahmen_t* rahmen)
+{
+    SPF_backend_stelle_t erg = {0};
+    const SPF_vm_routine_t* r = bis_sf_element(&prog->routinen, (n64)rahmen->routine_id);
+    g32 pc = rahmen->pc > r->code_start ? rahmen->pc - 1 : r->code_start;
+    if (prog->modul == NULL || (n64)pc >= bis_sf_anzahl(&prog->orte))
+    {
+        return erg;
+    }
+    SPF_ir_ort_t ort = bis_sf_wert(&prog->orte, (n64)pc);
+    if (ort.quelle > 0)
+    {
+        // Ohne den Zwischenspeicher der Quelle: mehrere Fäden können zugleich scheitern
+        const SPF_ir_quelle_t* quelle = bis_sf_element(&prog->modul->quellen, (n64)ort.quelle - 1);
+        SPF_quelle_position_t pos = spf_quelle_position_aus_text(quelle->inhalt, ort.versatz);
+        erg = (SPF_backend_stelle_t){ .datei = quelle->name, .zeile = pos.zeile, .spalte = pos.spalte_utf8 };
+    }
+    return erg;
+}
+
+// Die Meldung eines Laufzeitfehlers für den Anwender
+void
+spf_vm_fehler_ausgeben(BIS_text_t text, SPF_backend_stelle_t stelle, FILE* ausgabe)
+{
+    fprintf(ausgabe, "Laufzeitfehler: %.*s\n", (int)text.größe, text.daten != NULL ? text.daten : "");
+    if (stelle.zeile > 0)
+    {
+        fprintf(ausgabe, "  bei %.*s:%d:%d\n", (int)stelle.datei.größe, stelle.datei.daten, stelle.zeile, stelle.spalte);
+    }
 }
 
 typedef struct SPF_vm_lauf_t SPF_vm_lauf_t;
@@ -1132,13 +1173,13 @@ static SPF_backend_ergebnis_t vm_routine_ausführen_kern(
 
 // Ein Fehler im Callback kann nicht durch die C-Rahmen zurück: das Programm endet mit der Meldung
 static void
-vm_rückruf_beenden(BIS_text_t text, FILE* ausgabe)
+vm_rückruf_beenden(BIS_text_t text, SPF_backend_stelle_t stelle, FILE* ausgabe)
 {
     if (ausgabe != NULL)
     {
         fflush(ausgabe);
     }
-    fprintf(stderr, "Laufzeitfehler: %.*s\n", (int)text.größe, text.daten);
+    spf_vm_fehler_ausgeben(text, stelle, stderr);
     fflush(stderr);
     exit(1);
 }
@@ -1152,7 +1193,7 @@ vm_rückruf_innen(void* prog_v, g32 routine_id, SPF_fremd_rückruf_args_t* a)
     {
         vm_rückruf_beenden(
             bis_text("Callback aus einem Faden, der kein SSS ausführt (Callbacks aus fremden Fäden werden noch nicht unterstützt)"),
-            NULL);
+            (SPF_backend_stelle_t){0}, NULL);
     }
 
     SPF_vm_programm_t* prog = prog_v;
@@ -1199,7 +1240,7 @@ vm_rückruf_innen(void* prog_v, g32 routine_id, SPF_fremd_rückruf_args_t* a)
         werte, anzahl, k->reg_kapazität, k->rahmen_kapazität, NULL);
     if (!erg.erfolgreich)
     {
-        vm_rückruf_beenden(erg.fehler_text, k->opt->ausgabe);
+        vm_rückruf_beenden(erg.fehler_text, erg.fehler_stelle, k->opt->ausgabe);
     }
 
     a->erg_ganz = 0;
@@ -1983,14 +2024,14 @@ vm_routine_ausführen_kern(
             erg.erfolgreich = false;
             erg.schritte_ausgeführt = *schritte_zgr;
             erg.fehler_text = bis_text("VM: Abgebrochen");
-            return erg;
+            goto ende;
         }
         if (faden == NULL ? *schritte_zgr >= max_schritte : faden->kontingent == 0 && !vm_lauf_kontingent(faden))
         {
             erg.erfolgreich = false;
             erg.schritte_ausgeführt = *schritte_zgr;
             erg.fehler_text = bis_text("VM: Maximale Schrittanzahl (Fuel) überschritten");
-            return erg;
+            goto ende;
         }
 
         SPF_vm_rahmen_t* rahmen = &rahmen_stapel[tiefe];
@@ -2057,7 +2098,7 @@ vm_routine_ausführen_kern(
                 erg.erfolgreich = false;
                 erg.schritte_ausgeführt = *schritte_zgr;
                 erg.fehler_text = bis_text((char*)fehler);
-                return erg;
+                goto ende;
             }
             if (behandelt)
             {
@@ -2142,7 +2183,7 @@ vm_routine_ausführen_kern(
                         erg.erfolgreich = false;
                         erg.schritte_ausgeführt = *schritte_zgr;
                         erg.fehler_text = bis_text("VM: Ganzzahl-Überlauf");
-                        return erg;
+                        goto ende;
                     }
                 }
             } break;
@@ -2167,7 +2208,7 @@ vm_routine_ausführen_kern(
                         erg.erfolgreich = false;
                         erg.schritte_ausgeführt = *schritte_zgr;
                         erg.fehler_text = bis_text("VM: Division durch Null");
-                        return erg;
+                        goto ende;
                     }
                     regs[bef->ziel].d = regs[bef->a].d / regs[bef->b].d;
                     if (bef->typ == SPF_IR_TYP_D32) regs[bef->ziel].d = (d64)(d32)regs[bef->ziel].d;
@@ -2184,7 +2225,7 @@ vm_routine_ausführen_kern(
                         erg.erfolgreich = false;
                         erg.schritte_ausgeführt = *schritte_zgr;
                         erg.fehler_text = bis_text("VM: Division durch Null");
-                        return erg;
+                        goto ende;
                     }
                     regs[bef->ziel].n = regs[bef->a].n / regs[bef->b].n;
                 }
@@ -2200,7 +2241,7 @@ vm_routine_ausführen_kern(
                         erg.erfolgreich = false;
                         erg.schritte_ausgeführt = *schritte_zgr;
                         erg.fehler_text = bis_text("VM: Division durch Null");
-                        return erg;
+                        goto ende;
                     }
                     regs[bef->ziel].g = regs[bef->a].g / regs[bef->b].g;
                 }
@@ -2219,7 +2260,7 @@ vm_routine_ausführen_kern(
                         erg.erfolgreich = false;
                         erg.schritte_ausgeführt = *schritte_zgr;
                         erg.fehler_text = bis_text("VM: Modulo durch Null");
-                        return erg;
+                        goto ende;
                     }
                     regs[bef->ziel].n = regs[bef->a].n % regs[bef->b].n;
                 }
@@ -2235,7 +2276,7 @@ vm_routine_ausführen_kern(
                         erg.erfolgreich = false;
                         erg.schritte_ausgeführt = *schritte_zgr;
                         erg.fehler_text = bis_text("VM: Modulo durch Null");
-                        return erg;
+                        goto ende;
                     }
                     regs[bef->ziel].g = regs[bef->a].g % regs[bef->b].g;
                 }
@@ -2356,7 +2397,7 @@ vm_routine_ausführen_kern(
                     erg.erfolgreich = false;
                     erg.schritte_ausgeführt = *schritte_zgr;
                     erg.fehler_text = bis_text("VM: Speicherüberlauf bei Allokation");
-                    return erg;
+                    goto ende;
                 }
                 memset(mem + adr, 0, (size_t)größe);
                 *sp_zgr = adr + größe;
@@ -2370,7 +2411,7 @@ vm_routine_ausführen_kern(
                     erg.erfolgreich = false;
                     erg.schritte_ausgeführt = *schritte_zgr;
                     erg.fehler_text = bis_text("VM: Ungültige Global-ID");
-                    return erg;
+                    goto ende;
                 }
                 regs[bef->ziel].n = vm_adresse(mem, bis_sf_wert(&prog->global_versätze, (n64)bef->imm_ganz));
             } break;
@@ -2387,7 +2428,7 @@ vm_routine_ausführen_kern(
                     erg.erfolgreich = false;
                     erg.schritte_ausgeführt = *schritte_zgr;
                     erg.fehler_text = bis_text("VM: Ungültige VTable-ID");
-                    return erg;
+                    goto ende;
                 }
                 regs[bef->ziel].n = vm_adresse(mem, bis_sf_wert(&prog->vtable_versätze, (n64)bef->imm_ganz));
             } break;
@@ -2407,7 +2448,7 @@ vm_routine_ausführen_kern(
                     erg.erfolgreich = false;
                     erg.schritte_ausgeführt = *schritte_zgr;
                     erg.fehler_text = bis_text("VM: Ungültiger Speicherzugriff beim Lesen");
-                    return erg;
+                    goto ende;
                 }
             } break;
 
@@ -2418,7 +2459,7 @@ vm_routine_ausführen_kern(
                     erg.erfolgreich = false;
                     erg.schritte_ausgeführt = *schritte_zgr;
                     erg.fehler_text = bis_text("VM: Ungültiger Speicherzugriff beim Schreiben");
-                    return erg;
+                    goto ende;
                 }
             } break;
 
@@ -2435,7 +2476,7 @@ vm_routine_ausführen_kern(
                     erg.erfolgreich = false;
                     erg.schritte_ausgeführt = *schritte_zgr;
                     erg.fehler_text = bis_text("VM: Ungültiger Speicherzugriff beim Protokollieren");
-                    return erg;
+                    goto ende;
                 }
                 fflush(opt->ausgabe != NULL ? opt->ausgabe : stdout);
                 fprintf(ziel, "%.*s: %.*s\n", (int)stufe_länge, stufe_länge > 0 ? stufe : "",
@@ -2475,7 +2516,7 @@ vm_routine_ausführen_kern(
                     erg.erfolgreich = false;
                     erg.schritte_ausgeführt = *schritte_zgr;
                     erg.fehler_text = meldung;
-                    return erg;
+                    goto ende;
                 }
                 n64 argumente[3] = {0};
                 for (g32 k = 0; k < bef->arg_anzahl && k < 3; ++k)
@@ -2521,7 +2562,7 @@ vm_routine_ausführen_kern(
                     erg.erfolgreich = false;
                     erg.schritte_ausgeführt = *schritte_zgr;
                     erg.fehler_text = meldung;
-                    return erg;
+                    goto ende;
                 }
                 if (bef->ziel != SPF_IR_WERT_UNGÜLTIG)
                 {
@@ -2559,7 +2600,7 @@ vm_routine_ausführen_kern(
                     erg.erfolgreich = false;
                     erg.schritte_ausgeführt = *schritte_zgr;
                     erg.fehler_text = bis_text((char*)fehler);
-                    return erg;
+                    goto ende;
                 }
             } break;
 
@@ -2581,7 +2622,7 @@ vm_routine_ausführen_kern(
                     erg.erfolgreich = false;
                     erg.schritte_ausgeführt = *schritte_zgr;
                     erg.fehler_text = bis_text("VM: Ungültiger Speicherzugriff bei atomarer Operation");
-                    return erg;
+                    goto ende;
                 }
                 if (bef->op != SPF_IR_OP_ATOMAR_SPEICHERN)
                 {
@@ -2603,7 +2644,7 @@ vm_routine_ausführen_kern(
                     erg.erfolgreich = false;
                     erg.schritte_ausgeführt = *schritte_zgr;
                     erg.fehler_text = bis_text((char*)fehler);
-                    return erg;
+                    goto ende;
                 }
             } break;
 
@@ -2620,7 +2661,7 @@ vm_routine_ausführen_kern(
                         erg.erfolgreich = false;
                         erg.schritte_ausgeführt = *schritte_zgr;
                         erg.fehler_text = bis_text("VM: Ungültiger Speicherzugriff bei ProgrammArgumente");
-                        return erg;
+                        goto ende;
                     }
                     memcpy(ziel_p, opt->argumente.daten, (size_t)anzahl);
                 }
@@ -2659,7 +2700,7 @@ vm_routine_ausführen_kern(
                         erg.erfolgreich = false;
                         erg.schritte_ausgeführt = *schritte_zgr;
                         erg.fehler_text = bis_text("VM: Ungültiger Speicherzugriff bei der Zahlenwandlung");
-                        return erg;
+                        goto ende;
                     }
                     vm_dezimal_bytes(zahl_p);
                     break;
@@ -2682,7 +2723,7 @@ vm_routine_ausführen_kern(
                         erg.schritte_ausgeführt = *schritte_zgr;
                         erg.fehler_text = bis_text("VM: Ungültiger Speicherzugriff bei der Ausgabe");
                         vm_lauf_ausgabe_freigeben(faden);
-                        return erg;
+                        goto ende;
                     }
                     if (länge > 0)
                     {
@@ -2701,7 +2742,7 @@ vm_routine_ausführen_kern(
                     erg.erfolgreich = false;
                     erg.schritte_ausgeführt = *schritte_zgr;
                     erg.fehler_text = bis_text("VM: Ungültiger Speicherzugriff bei der Ausgabe eines Textes");
-                    return erg;
+                    goto ende;
                 }
                 if (komplett)
                 {
@@ -2754,7 +2795,7 @@ vm_routine_ausführen_kern(
                     erg.erfolgreich = false;
                     erg.schritte_ausgeführt = *schritte_zgr;
                     erg.fehler_text = bis_text("VM: Aufruf eines leeren Routinenwerts");
-                    return erg;
+                    goto ende;
                 }
                 g32 ziel_id = (bef->op == SPF_IR_OP_AUFRUF_INDIREKT)
                     ? (g32)(regs[bef->a].n & ~SPF_VM_ROUTINENWERT)
@@ -2764,14 +2805,14 @@ vm_routine_ausführen_kern(
                     erg.erfolgreich = false;
                     erg.schritte_ausgeführt = *schritte_zgr;
                     erg.fehler_text = bis_text("VM: Ungültige Routine-ID bei Aufruf");
-                    return erg;
+                    goto ende;
                 }
                 if (tiefe + 1 >= rahmen_kapazität)
                 {
                     erg.erfolgreich = false;
                     erg.schritte_ausgeführt = *schritte_zgr;
                     erg.fehler_text = bis_text("VM: Maximale Aufruftiefe (Stack-Overflow) überschritten");
-                    return erg;
+                    goto ende;
                 }
 
                 SPF_vm_routine_t* ziel_r = bis_sf_element(&prog->routinen, (n64)ziel_id);
@@ -2798,7 +2839,7 @@ vm_routine_ausführen_kern(
                         // Nichts mehr anfassen: der Aufrufer ist vielleicht schon fort
                         erg.erfolgreich = false;
                         erg.fehler_text = bis_text("VM: Abgebrochen");
-                        return erg;
+                        goto ende;
                     }
                     if (gelungen && anhalten)
                     {
@@ -2810,7 +2851,7 @@ vm_routine_ausführen_kern(
                             halt->tiefe = tiefe;
                             halt->nächster_reg_platz = nächster_reg_platz;
                             erg.halt = halt;
-                            return erg;
+                            goto ende;
                         }
                         gelungen = false;
                         meldung = bis_text("VM: Warten geht nur im Programmlauf, nicht in »#!«, einem globalen "
@@ -2821,7 +2862,7 @@ vm_routine_ausführen_kern(
                         erg.erfolgreich = false;
                         erg.schritte_ausgeführt = *schritte_zgr;
                         erg.fehler_text = meldung;
-                        return erg;
+                        goto ende;
                     }
                     rückgabe_register[0] = ergebnis;
                     if (bef->ziel != SPF_IR_WERT_UNGÜLTIG)
@@ -2837,7 +2878,7 @@ vm_routine_ausführen_kern(
                     erg.erfolgreich = false;
                     erg.schritte_ausgeführt = *schritte_zgr;
                     erg.fehler_text = bis_text("VM: Register-Stapelüberlauf bei Aufruf");
-                    return erg;
+                    goto ende;
                 }
 
                 for (g32 k = 0; k < bef->arg_anzahl; ++k)
@@ -2895,7 +2936,7 @@ vm_routine_ausführen_kern(
                     erg.erfolgreich = false;
                     erg.schritte_ausgeführt = *schritte_zgr;
                     erg.fehler_text = meldung;
-                    return erg;
+                    goto ende;
                 }
                 regs[bef->ziel].n = (n64)(uintptr_t)einstieg;
             } break;
@@ -2927,7 +2968,7 @@ vm_routine_ausführen_kern(
                 {
                     erg.fehler_text = bis_text("VM: Panik ausgelöst");
                 }
-                return erg;
+                goto ende;
             } break;
 
             case SPF_IR_OP_ERGEBNIS:
@@ -2991,14 +3032,14 @@ vm_routine_ausführen_kern(
                         {
                             erg.erfolgreich = false;
                             erg.fehler_text = bis_text("VM: Ergebnis liegt außerhalb des Speichers");
-                            return erg;
+                            goto ende;
                         }
                         erg.ergebnis_speicher = (n8*)speicher->Anfordern(speicher, (g64)opt->ergebnis_bytes);
                         memcpy(erg.ergebnis_speicher, ergebnis_p, (size_t)opt->ergebnis_bytes);
                         erg.vm_speicher = mem;
                         erg.vm_speicher_größe = prüf_größe;
                     }
-                    return erg;
+                    goto ende;
                 }
 
                 if (rückgabe_reg != SPF_IR_WERT_UNGÜLTIG)
@@ -3012,7 +3053,7 @@ vm_routine_ausführen_kern(
                 erg.erfolgreich = false;
                 erg.schritte_ausgeführt = *schritte_zgr;
                 erg.fehler_text = bis_text("VM: Unbekannter Bytecode-Befehl");
-                return erg;
+                goto ende;
         }
         continue;
 
@@ -3027,7 +3068,7 @@ vm_routine_ausführen_kern(
             erg.erfolgreich = false;
             erg.schritte_ausgeführt = *schritte_zgr;
             erg.fehler_text = bis_text("VM: Maximale Aufruftiefe (Stack-Overflow) überschritten");
-            return erg;
+            goto ende;
         }
         reg_stapel[param_basis].q.lo = 0;
         reg_stapel[param_basis].q.hi = 0;
@@ -3052,6 +3093,11 @@ vm_routine_ausführen_kern(
 
     erg.erfolgreich = true;
     erg.schritte_ausgeführt = *schritte_zgr;
+ende:
+    if (!erg.erfolgreich && erg.halt == NULL && tiefe >= 0)
+    {
+        erg.fehler_stelle = vm_stelle(prog, &rahmen_stapel[tiefe]);
+    }
     return erg;
 }
 

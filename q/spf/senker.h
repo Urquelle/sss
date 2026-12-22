@@ -22,6 +22,7 @@ struct SPF_senker_symbol_eintrag_t
     g32 global_id;     // Global-ID für globale Variablen (-1 falls lokal)
     g32 routine_id;    // Routine-ID für Routinen (-1 falls keine Routine)
     SEM_datentyp_t* datentyp;
+    g32 variable;      // lokal: Index in SPF_ir_routine_t.variablen + 1
 };
 
 typedef struct SPF_senker_schleife_t SPF_senker_schleife_t;
@@ -163,10 +164,9 @@ struct SPF_senker_t
     g32 panik_melden;
     g32 panik_grund_melden;
     SPF_zeichen_t ort;          // Quellstelle des gerade gesenkten Ausdrucks
-    const n8* ort_text;         // Zwischenspeicher der Zeilensuche: Datei,
-    g32 ort_versatz;            // zuletzt gesuchter Versatz,
-    g32 ort_zeile;              // dessen Zeile
-    g32 ort_zeilen_anfang;      // und deren Anfang
+    SPF_quelle_zeiger_t ort_zeiger; // Zwischenspeicher der Zeilensuche
+    const char* ort_quelle_daten;   // zuletzt eingetragener Quelltext
+    g32 ort_quelle;                 // und seine Nummer in modul->quellen
     g32 ort_routine;            // zuletzt erzeugte Ortsroutine + 1
     g32 ort_routine_versatz;    // und ihre Stelle
     const n8* ort_routine_text;

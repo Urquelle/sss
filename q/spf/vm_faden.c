@@ -59,6 +59,7 @@ struct SPF_vm_lauf_t
     n64 verbraucht; // Schritte beendeter Fäden
     g32 abbruch;    // atomar gelesen
     char meldung[512];
+    SPF_backend_stelle_t stelle; // wo der erste Fehler auftrat
     w32 gesteuert; // die Meldung kam schon von umgebung/panik_steuerung
     SPF_vm_jit_t jit;
 };
@@ -103,7 +104,7 @@ vm_lauf_anfordern(n64 größe)
 
 // Erster Fehler gewinnt. Alle Fäden sehen das Abbruchzeichen beim nächsten Befehl.
 static void
-vm_lauf_fehler(SPF_vm_lauf_t* lauf, BIS_text_t meldung, w32 gesteuert)
+vm_lauf_fehler(SPF_vm_lauf_t* lauf, BIS_text_t meldung, SPF_backend_stelle_t stelle, w32 gesteuert)
 {
     bis_bs_sperre_sperren(&lauf->sperre);
     w32 erster = !vm_lauf_abgebrochen(lauf);
@@ -111,6 +112,7 @@ vm_lauf_fehler(SPF_vm_lauf_t* lauf, BIS_text_t meldung, w32 gesteuert)
     {
         snprintf(lauf->meldung, sizeof(lauf->meldung), "%.*s", (int)meldung.größe,
             meldung.daten != NULL ? meldung.daten : "");
+        lauf->stelle = stelle;
         lauf->gesteuert = gesteuert;
         __atomic_store_n(&lauf->abbruch, 1, __ATOMIC_RELEASE);
         bis_bs_bedingung_wecken_alle(&lauf->geändert);
@@ -126,7 +128,7 @@ vm_lauf_fehler(SPF_vm_lauf_t* lauf, BIS_text_t meldung, w32 gesteuert)
         }
         if (!gesteuert)
         {
-            fprintf(stderr, "Laufzeitfehler: %s\n", lauf->meldung);
+            spf_vm_fehler_ausgeben(bis_text(lauf->meldung), stelle, stderr);
         }
         fflush(stdout);
         fflush(stderr);
@@ -190,7 +192,7 @@ vm_faden_einstieg(void* kontext)
 
     if (!erg.erfolgreich && !vm_lauf_abgebrochen(lauf))
     {
-        vm_lauf_fehler(lauf, erg.fehler_text, erg.panik_gesteuert);
+        vm_lauf_fehler(lauf, erg.fehler_text, erg.fehler_stelle, erg.panik_gesteuert);
     }
 
     bis_bs_sperre_sperren(&lauf->sperre);
@@ -513,12 +515,13 @@ vm_haupt_einstieg(void* kontext)
         bis_bs_sperre_entsperren(&lauf->sperre);
         if (offen)
         {
-            vm_lauf_fehler(lauf, bis_text("VM: Das Programm endet, ohne auf alle Fäden gewartet zu haben"), false);
+            vm_lauf_fehler(lauf, bis_text("VM: Das Programm endet, ohne auf alle Fäden gewartet zu haben"),
+                (SPF_backend_stelle_t){0}, false);
         }
     }
     else if (!erg.erfolgreich && !vm_lauf_abgebrochen(lauf))
     {
-        vm_lauf_fehler(lauf, erg.fehler_text, erg.panik_gesteuert);
+        vm_lauf_fehler(lauf, erg.fehler_text, erg.fehler_stelle, erg.panik_gesteuert);
     }
 
     bis_bs_sperre_sperren(&lauf->sperre);
@@ -586,6 +589,7 @@ vm_lauf_ausführen(SPF_vm_lauf_t* lauf, g32 start_id, n64 sp, n64 umgebung_adr)
         memcpy(kopie, lauf->meldung, länge + 1);
         erg.erfolgreich = false;
         erg.fehler_text = bis_text(kopie);
+        erg.fehler_stelle = lauf->stelle;
         erg.panik_gesteuert = lauf->gesteuert;
     }
     bis_bs_sperre_entsperren(&lauf->sperre);

@@ -76,7 +76,7 @@ Ausführen || () -> G32
 ## Panics: `umgebung/panik_steuerung`
 
 `panik_steuerung | PanikSteuerung` is a routine `(nachricht | Text; ort | QuellOrt)`. It is empty by
-default, and a panic then prints `Laufzeitfehler: …`. A program that sets it gets the routine called
+default, and a panic then prints `Laufzeitfehler: …`; the VM adds a line with file, line and column. A program that sets it gets the routine called
 **instead of** that line, for an index out of bounds, integer overflow, division by zero, a failed
 `annahme`, `unerreichbar` and `Panik(…)`. `QuellOrt` holds `datei`, `zeile` and `spalte`.
 

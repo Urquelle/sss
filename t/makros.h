@@ -22,12 +22,13 @@ typedef enum QS_anspruch_e
 } QS_anspruch_e;
 
 // Welche Prüfungen dieser Prozess ausführt; gesetzt in t/verteiler.c
+#define QS_TEXT_TRENNER '\x1f'
 typedef struct QS_auswahl_t QS_auswahl_t;
 struct QS_auswahl_t
 {
     int nummer;           // laufende Nummer der nächsten Prüfung im Abschnitt, ab 0
     int nur_nummer;       // -1: alle
-    const char* nur_text; // NULL: alle, sonst nur Namen, die den Text enthalten
+    const char* nur_text; // NULL: alle, sonst nur Namen, die einen der Texte enthalten (getrennt mit QS_TEXT_TRENNER)
     int anspruch;         // QS_anspruch_e (kombinierbar) der gerade gemeldeten Prüfung
     // Wenn gesetzt, wird nichts ausgeführt, sondern jede gewählte Prüfung gemeldet
     void (*Auflisten)(void* kontext, const char* name, int nummer, int anspruch);
@@ -36,12 +37,39 @@ struct QS_auswahl_t
 
 static QS_auswahl_t qs_auswahl = { .nur_nummer = -1 };
 
+// Enthält `name` einen der Texte? `texte` NULL: ja
+static inline int
+qs_enthält_einen(const char* name, const char* texte)
+{
+    if (texte == NULL)
+    {
+        return 1;
+    }
+    size_t länge = strlen(name);
+    for (;;)
+    {
+        size_t n = strcspn(texte, (const char[]){ QS_TEXT_TRENNER, '\0' });
+        for (size_t i = 0; i + n <= länge; ++i)
+        {
+            if (memcmp(name + i, texte, n) == 0)
+            {
+                return 1;
+            }
+        }
+        if (texte[n] == '\0')
+        {
+            return 0;
+        }
+        texte += n + 1;
+    }
+}
+
 static inline int
 qs_prüfung_gewählt(const char* name)
 {
     int nummer = qs_auswahl.nummer++;
     if ((qs_auswahl.nur_nummer >= 0 && nummer != qs_auswahl.nur_nummer) ||
-        (qs_auswahl.nur_text != NULL && strstr(name, qs_auswahl.nur_text) == NULL))
+        !qs_enthält_einen(name, qs_auswahl.nur_text))
     {
         return 0;
     }

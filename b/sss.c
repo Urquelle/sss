@@ -88,6 +88,7 @@ sss_hilfe_ausgeben(void)
         "      --ohne-fremd      Nie fremden Code ausführen (»--check« tut das ohnehin nicht)\n"
         "      --ohne-sw         Keine Selbstwahrnehmung zur Laufzeit (»Selbst/Info« nur noch in »#!«)\n"
         "      --ohne-jit        Die VM nur interpretieren lassen (ohne Maschinencode für häufige Routinen)\n"
+        "      --inspektion      Ohne Optimierung übersetzen: jede Variable behält ihren Platz (für den Inspektor)\n"
         "      --ereignisse      Pipeline-Ereignisse mit Zeitstempel protokollieren\n"
         "      --zeit            Ausführungszeit in Millisekunden ausgeben\n"
         "  -v, --version         Version anzeigen\n"
@@ -174,8 +175,7 @@ sss_lauf_melden(SPF_schöpfer_t* schöpfer, SPF_backend_ergebnis_t lauf)
     if (!spf_schöpfer_ist_abgebrochen(schöpfer) && !lauf.panik_gesteuert)
     {
         fflush(stdout); // die Ausgabe des Programms steht vor der Meldung
-        fprintf(stderr, "Laufzeitfehler: %.*s\n",
-            (int)lauf.fehler_text.größe, lauf.fehler_text.daten != NULL ? lauf.fehler_text.daten : "");
+        spf_vm_fehler_ausgeben(lauf.fehler_text, lauf.fehler_stelle, stderr);
     }
     return 1;
 }
@@ -294,6 +294,7 @@ main(int argc, char* argv[])
     dst_kmd_marke(&kmd, "ohne-fremd");
     dst_kmd_marke(&kmd, "ohne-sw");
     dst_kmd_marke(&kmd, "ohne-jit");
+    dst_kmd_marke(&kmd, "inspektion");
     dst_kmd_marke(&kmd, "c");
     dst_kmd_marke(&kmd, "nur-objekt");
     dst_kmd_marke(&kmd, "bib");
@@ -633,6 +634,7 @@ main(int argc, char* argv[])
             .programm_ausgabe = stdout,
             .argumente = block,
             .ohne_jit = dst_kmd_gesetzt(&kmd, "ohne-jit"),
+            .inspektion = dst_kmd_gesetzt(&kmd, "inspektion"),
             .fremd = fremd_erlaubnis,
             .werkbank = &werkbank->dienst,
             .Melden = sss_melden,

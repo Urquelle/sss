@@ -100,6 +100,14 @@ struct SPF_backend_optionen_t
 // Stand eines angehaltenen Laufs; `spf_vm_fortsetzen` macht damit weiter
 typedef struct SPF_vm_halt_t SPF_vm_halt_t;
 
+// Quellstelle einer Anweisung; ohne Quellstelle ist `zeile` 0
+typedef struct SPF_backend_stelle_t
+{
+    BIS_text_t datei;
+    g32 zeile;
+    g32 spalte;
+} SPF_backend_stelle_t;
+
 struct SPF_backend_ergebnis_t
 {
     w32 erfolgreich;
@@ -110,6 +118,7 @@ struct SPF_backend_ergebnis_t
     d64 rückgabe_dezimal;
     n64 schritte_ausgeführt;
     BIS_text_t fehler_text;
+    SPF_backend_stelle_t fehler_stelle; // wo das Programm stand (nur VM)
     w32 panik_gesteuert; // umgebung/panik_steuerung hat schon gemeldet: fehler_text nicht ausgeben
     n8* ergebnis_speicher; // Kopie von `ergebnis_bytes` Bytes
     // Mit `ergebnis_bytes`: der Speicher des Laufs, um den Bytes der Texte im Ergebnis zu folgen

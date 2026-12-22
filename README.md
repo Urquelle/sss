@@ -84,7 +84,7 @@ bash s/c.sh ohne-tests # Nur kompilieren
 Die Testsuite verteilt ihre Prüfungen auf eigene Prozesse, so viele, wie Kerne und freier Speicher zulassen (ein Wieland-Programm braucht rund 4,5 GiB). Direkt aufgerufen, aus dem Wurzelverzeichnis und unter Windows am schnellsten in einer Visual-Studio-Umgebung:
 
 ```bash
-e/qs --nur std/json    # nur Abschnitte oder Prüfungen, deren Name den Text enthält
+e/qs --nur std/json    # nur Abschnitte oder Prüfungen, deren Name den Text enthält (mehrfach: --nur A --nur B)
 e/qs --gleichzeitig 2  # höchstens zwei Prozesse zugleich
 e/qs --nacheinander    # alles in einem Prozess, etwa für den Inspektor
 e/qs --zeiten          # zusätzlich die längsten Aufträge nennen
@@ -128,6 +128,7 @@ Programme mit `std/fenster` und `std/wieland` öffnen ihr Fenster im Reiter »Wi
 ```bash
 e/sss d/beispiel_variante_weiche.sss          # Kompilieren und auf der Bytecode-VM ausführen
 e/sss --zeit --ohne-jit d/beispiel_jit.sss    # VM ohne JIT, nur interpretiert (sonst laufen häufige Routinen als Maschinencode)
+e/sss --ir --inspektion d/beispiel_inspektion.sss  # Ohne Optimierung: Quellstelle je Anweisung, Variablen mit Platz und Gültigkeit
 e/sss --backend x64 -o e/programm d/beispiel_natives_backend.sss       # Nativ nach x86-64 kompilieren & verknüpfen
 e/sss --backend x64 -c -o e/programm.o d/beispiel_natives_backend.sss  # Nur relokierbare Objektdatei (.obj/.o) erzeugen
 e/sss --backend x64 --bib -o e/bib.dll --dekl e/bib.h d/beispiel_fremd_export.sss # C-Bibliothek (.dll+.lib / .so) & Header
@@ -1025,6 +1026,7 @@ Alle Kernfeatures lassen sich direkt mit dem Ersteller ausführen:
 | [`d/beispiel_typkonstanten.sss`](d/beispiel_typkonstanten.sss) | Eingebaute Typkonstanten (`MIN`, `MAX`, `BITS`, `EPSILON`, `UNENDLICH`, `NAN`, …) & assoziierte `impl`-Konstanten (`Farbe`, `Vek3`, `Dauer`) | `e/sss d/beispiel_typkonstanten.sss` |
 | [`d/beispiel_fremd.sss`](d/beispiel_fremd.sss) | `fremd`-Block, C-Laufzeit, `Option[[*]T]`, `std/c.sss` | `e/sss --backend x64 -o e/fremd.exe d/beispiel_fremd.sss` |
 | [`d/beispiel_fremd_bereich.sss`](d/beispiel_fremd_bereich.sss) | Benannter Bereich `C \|\| fremd »c« { … }`, gleiche C-Namen, `mit` | `e/sss --backend x64 -o e/bereich.exe d/beispiel_fremd_bereich.sss` |
+| [`d/beispiel_inspektion.sss`](d/beispiel_inspektion.sss) | Quellorte und Variablen in der IR | `e/sss --ir --inspektion d/beispiel_inspektion.sss` |
 | [`d/beispiel_jit.sss`](d/beispiel_jit.sss) | JIT der VM: häufige Routinen als Maschinencode, Vergleich mit `--ohne-jit` | `e/sss --zeit d/beispiel_jit.sss` |
 | [`d/beispiel_fremd_vm.sss`](d/beispiel_fremd_vm.sss) | Fremde C-Aufrufe in der VM, Speicher aus `malloc` | `e/sss d/beispiel_fremd_vm.sss` |
 | [`d/beispiel_fremd_erstellungszeit.sss`](d/beispiel_fremd_erstellungszeit.sss) | Fremde Aufrufe in `#!` | `e/sss d/beispiel_fremd_erstellungszeit.sss` |

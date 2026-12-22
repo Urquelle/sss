@@ -17,6 +17,15 @@ struct SPF_quelle_position_t
     g32 zeilen_ende_byte;   // 0-basiert (exklusiv, ohne \r/\n)
 };
 
+// Merkt sich die Zeile der letzten Stelle: nahe beieinander liegende Stellen kosten nur ihren Abstand
+typedef struct SPF_quelle_zeiger_t
+{
+    const char* daten; // der Quelltext, für den er gilt
+    g32 versatz;
+    g32 zeile;         // 1-basiert
+    g32 zeilen_anfang;
+} SPF_quelle_zeiger_t;
+
 struct SPF_quelle_t
 {
     n32 datei_id;
@@ -31,6 +40,8 @@ void spf_quelle_init(BIS_speicher_t* speicher, SPF_quelle_t* quelle, n32 datei_i
 
 SPF_quelle_position_t spf_quelle_position(const SPF_quelle_t* quelle, g32 byte_versatz);
 SPF_quelle_position_t spf_quelle_position_aus_text(BIS_text_t inhalt, g32 byte_versatz);
+// Zeile und Spalte (1-basiert, Spalte in Codepoints); beide 0 bei einer Stelle außerhalb von `inhalt`
+void spf_quelle_zeiger_setzen(SPF_quelle_zeiger_t* zeiger, BIS_text_t inhalt, g32 byte_versatz, g32* zeile, g32* spalte);
 BIS_text_t spf_quelle_zeile(const SPF_quelle_t* quelle, g32 zeile);
 
 #endif

@@ -78,6 +78,7 @@
 #include "lsp_prüfungen.c"
 #include "fuzz_prüfungen.c"
 #include "werkbank_prüfungen.c"
+#include "inspektion_prüfungen.c"
 
 // Jeder Abschnitt baut seinen Prüfer selbst und zählt in `erg`
 typedef struct QS_abschnitt_kontext_t QS_abschnitt_kontext_t;
@@ -129,6 +130,7 @@ QS_ABSCHNITT(Parallel_Prüfer, parallel_prüfer, &k->schöpfer)
 QS_ABSCHNITT(LSP_Prüfer, lsp_prüfer, &k->schöpfer)
 QS_ABSCHNITT(Fuzz_Prüfer, fuzz_prüfer, &k->speicher, &k->bs)
 QS_ABSCHNITT(Werkbank_Prüfer, werkbank_prüfer, &k->bs)
+QS_ABSCHNITT(Inspektion_Prüfer, inspektion_prüfer, &k->schöpfer)
 
 typedef struct QS_abschnitt_t QS_abschnitt_t;
 struct QS_abschnitt_t
@@ -171,6 +173,7 @@ static const QS_abschnitt_t qs_abschnitte[] = {
     { "Language-Server (LSP) Prüfungen", qs_abschnitt_lsp_prüfer, false, QS_ANSPRUCH_NORMAL },
     { "Fuzzing & Robustheits-Prüfungen", qs_abschnitt_fuzz_prüfer, false, QS_ANSPRUCH_NORMAL },
     { "Werkbank", qs_abschnitt_werkbank_prüfer, false, QS_ANSPRUCH_NORMAL },
+    { "Inspektion", qs_abschnitt_inspektion_prüfer, false, QS_ANSPRUCH_NORMAL },
 };
 
 #include "verteiler.c"

@@ -2,6 +2,7 @@
 #include "spf/ir.h"
 
 #include "spf/fehler.h"
+#include "spf/symbol.h"
 
 #include <stdio.h>
 #include <string.h>
@@ -44,6 +45,7 @@ spf_ir_modul_init(BIS_speicher_t* speicher, SPF_ir_modul_t* modul)
     bis_tabelle_init(speicher, modul->vtables_nach_name, 16);
 
     bis_sf_init(&modul->bibliotheken);
+    bis_sf_init(&modul->quellen);
     bis_sf_init(&modul->texte);
     bis_sf_init(&modul->texte_binär);
     modul->texte_index = bis_tabelle_erstellen(speicher);
@@ -369,6 +371,7 @@ spf_ir_routine_hinzufügen(
     bis_sf_init(&r->aufruf_argumente);
     bis_sf_init(&r->parameter_stapel);
     bis_sf_init(&r->parameter_nische);
+    bis_sf_init(&r->variablen);
     r->nächste_wert_id = 0;
 
     if (name.daten != NULL && name.größe > 0)
@@ -526,6 +529,36 @@ spf_ir_daten_internieren(BIS_speicher_t* speicher, SPF_ir_modul_t* modul, BIS_te
     g32 idx = (g32)(bis_sf_anzahl(&modul->texte) - 1);
     bis_tabelle_setzen(speicher, modul->texte_index, dauerhaft, (void*)(intptr_t)(idx + 1));
     return idx;
+}
+
+g32
+spf_ir_quelle_eintragen(BIS_speicher_t* speicher, SPF_ir_modul_t* modul, BIS_text_t name, BIS_text_t inhalt)
+{
+    n64 anzahl = bis_sf_anzahl(&modul->quellen);
+    for (n64 i = 0; i < anzahl; ++i)
+    {
+        if (((SPF_ir_quelle_t*)bis_sf_element(&modul->quellen, i))->inhalt.daten == inhalt.daten)
+        {
+            return (g32)i + 1;
+        }
+    }
+    SPF_ir_quelle_t quelle = { .name = name, .inhalt = inhalt };
+    bis_sf_hinzufügen(speicher, &modul->quellen, quelle);
+    return (g32)anzahl + 1;
+}
+
+SPF_ir_quelle_t*
+spf_ir_ort_auflösen(SPF_ir_modul_t* modul, SPF_ir_ort_t ort, g32* zeile, g32* spalte)
+{
+    *zeile = 0;
+    *spalte = 0;
+    if (modul == NULL || ort.quelle < 1 || (n64)ort.quelle > bis_sf_anzahl(&modul->quellen))
+    {
+        return NULL;
+    }
+    SPF_ir_quelle_t* erg = bis_sf_element(&modul->quellen, (n64)ort.quelle - 1);
+    spf_quelle_zeiger_setzen(&erg->zeiger, erg->inhalt, ort.versatz, zeile, spalte);
+    return erg;
 }
 
 SPF_ir_block_t*
@@ -1249,6 +1282,75 @@ spf_ir_fäden_erreichbar(BIS_speicher_t* speicher, SPF_ir_modul_t* modul, g32 st
     return spf_ir_erreichbar(speicher, modul, start_id, true, false, NULL, NULL) != NULL;
 }
 
+static void
+ir_datentyp_ausgeben(const SEM_datentyp_t* dt, FILE* ausgabe)
+{
+    for (g32 tiefe = 0; dt != NULL && tiefe < 8; ++tiefe)
+    {
+        if (dt->art == SPF_DATENTYP_ART_ZEIGER)
+        {
+            fprintf(ausgabe, dt->zeiger.ist_mehrfach ? "[*]" : "*");
+            dt = dt->zeiger.basis;
+        }
+        else if (dt->art == SPF_DATENTYP_ART_FELD)
+        {
+            if (dt->feld.anzahl >= 0) fprintf(ausgabe, "[%lld]", (long long)dt->feld.anzahl);
+            else fprintf(ausgabe, "[]");
+            dt = dt->feld.basis;
+        }
+        else
+        {
+            BIS_text_t name = dt->monomorph_name.größe > 0 ? dt->monomorph_name
+                : dt->symbol != NULL ? dt->symbol->name : bis_text("?");
+            fprintf(ausgabe, "%.*s", (int)name.größe, name.daten);
+            return;
+        }
+    }
+}
+
+// Mit Dateinamen nur, wenn die Stelle in einer anderen Datei als `gewohnt` liegt (eingebettete Routinen)
+static void
+ir_ort_ausgeben(SPF_ir_modul_t* modul, SPF_ir_ort_t ort, g32 gewohnt, FILE* ausgabe)
+{
+    g32 zeile = 0;
+    g32 spalte = 0;
+    SPF_ir_quelle_t* quelle = spf_ir_ort_auflösen(modul, ort, &zeile, &spalte);
+    if (quelle == NULL)
+    {
+        return;
+    }
+    fprintf(ausgabe, "  ; ");
+    if (ort.quelle != gewohnt)
+    {
+        fprintf(ausgabe, "%.*s:", (int)quelle->name.größe, quelle->name.daten);
+    }
+    fprintf(ausgabe, "%d:%d", zeile, spalte);
+}
+
+static void
+ir_variablen_ausgeben(SPF_ir_modul_t* modul, const SPF_ir_routine_t* r, FILE* ausgabe)
+{
+    for (n64 i = 0; i < bis_sf_anzahl(&r->variablen); ++i)
+    {
+        const SPF_ir_variable_t* v = bis_sf_element(&r->variablen, i);
+        fprintf(ausgabe, "  %s %.*s | ", v->ist_parameter ? "parameter" : "variable", (int)v->name.größe, v->name.daten);
+        ir_datentyp_ausgeben(v->datentyp, ausgabe);
+        if (v->adresse != SPF_IR_WERT_UNGÜLTIG)
+        {
+            fprintf(ausgabe, " @ %%v%d", v->adresse);
+        }
+        g32 zeile = 0;
+        g32 spalte = 0;
+        SPF_ir_ort_t ende = { .quelle = v->quelle, .versatz = v->bis };
+        if (v->bis >= 0 && spf_ir_ort_auflösen(modul, ende, &zeile, &spalte) != NULL)
+        {
+            ir_ort_ausgeben(modul, (SPF_ir_ort_t){ .quelle = v->quelle, .versatz = v->von }, r->ort.quelle, ausgabe);
+            fprintf(ausgabe, " bis %d:%d", zeile, spalte);
+        }
+        fprintf(ausgabe, "\n");
+    }
+}
+
 void
 spf_ir_modul_ausgeben(SPF_ir_modul_t* modul, FILE* ausgabe)
 {
@@ -1300,6 +1402,13 @@ spf_ir_modul_ausgeben(SPF_ir_modul_t* modul, FILE* ausgabe)
         {
             fprintf(ausgabe, "  #export »%.*s«\n", (int)r->export_symbol.größe, r->export_symbol.daten);
         }
+        if (r->ort.quelle > 0)
+        {
+            fprintf(ausgabe, "  quelle");
+            ir_ort_ausgeben(modul, r->ort, 0, ausgabe);
+            fprintf(ausgabe, "\n");
+        }
+        ir_variablen_ausgeben(modul, r, ausgabe);
 
         n64 b_anz = bis_sf_anzahl(&r->blöcke);
         for (n64 b_idx = 0; b_idx < b_anz; ++b_idx)
@@ -1476,6 +1585,7 @@ spf_ir_modul_ausgeben(SPF_ir_modul_t* modul, FILE* ausgabe)
                         }
                         break;
                 }
+                ir_ort_ausgeben(modul, a->ort, r->ort.quelle, ausgabe);
                 fprintf(ausgabe, "\n");
             }
         }

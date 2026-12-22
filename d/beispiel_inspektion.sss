@@ -1,0 +1,40 @@
+## Quellorte und Variablen in der IR (sss-3qs.1)
+##
+##   e/sss --ir --inspektion d/beispiel_inspektion.sss
+##
+## Hinter jeder Anweisung der IR steht ihre Quellstelle, unter dem Kopf jeder Routine stehen ihre Variablen:
+## Name, Datentyp, Platz und der Bereich, in dem sie gelten. Mit `--inspektion` wird nicht optimiert, jede
+## Variable behält also ihren Platz. Bei `--opt 2` fehlt er, sobald sie nur noch in Registern liegt.
+
+#lade "std/ea.sss"
+
+Messung || schablone
+{
+    name | Text.
+    werte | [4]G32.
+}
+
+Mittel || (m | *Messung) -> G32
+{
+    summe |= 0.
+    für i | 0..4
+    {
+        ## Gilt nur im Rumpf der Schleife
+        messwert |= m/werte[i].
+        summe += messwert.
+    }
+    ergo summe : 4.
+}
+
+Ausführen || () -> G32
+{
+    m | Messung = { /name = »Vormittag«; /werte = { 12; 15; 17; 20 } }.
+    mittel |= Mittel(&m).
+    wenn mittel > 10
+    {
+        mittel |= mittel * 10. ## verdeckt das äußere `mittel` bis zum Ende des Blocks
+        Ausgabe(»{}: {} Zehntel«; m/name; mittel).
+    }
+    annahme(mittel == 16).
+    ergo 0.
+}
