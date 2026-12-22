@@ -167,6 +167,11 @@ sem_typ_identität(BIS_speicher_t* speicher, SEM_datentyp_t* dt)
         name = sem_texte_verbinden(speicher, name, bis_text(")->"));
         return sem_texte_verbinden(speicher, name, sem_typ_identität(speicher, dt->routine.rückgabe));
     }
+    // Zwei Routinen nennen ihren Typparameter oft gleich, verlangen von ihm aber anderes (sss-ckno)
+    if (dt->art == SPF_DATENTYP_ART_GENERIK_PARAM && dt->generik_param.identität.größe > 0)
+    {
+        return dt->generik_param.identität;
+    }
     // Benannte Typen unterscheidet ihr Symbol. `Umgebung` hat je Modul eine eigene Sicht
     if (dt->symbol != NULL && !dt->ist_umgebung &&
         (dt->art == SPF_DATENTYP_ART_SCHABLONE || dt->art == SPF_DATENTYP_ART_VEREINIGUNG ||
@@ -3113,6 +3118,30 @@ sem_generik_wert_argument(
     return true;
 }
 
+// Der Name samt Schranken. Er muss feststehen, bevor die Schranken aufgelöst werden: Dabei entstehen schon
+// Ausprägungen mit den Parametern davor (`?S | Folge[T]`), und die müssen im Rumpf dieselben sein.
+static BIS_text_t
+sem_generik_param_identität(BIS_speicher_t* speicher, SEM_t* semantik, SYN_generik_param_t* param)
+{
+    BIS_text_t erg = param->name;
+    for (g32 i = 0; i < bis_feld_anzahl(param->schranken); ++i)
+    {
+        const SYN_knoten_t* sc = bis_feld_zgr_element(param->schranken, i);
+        // Gleich heißende Verträge verschiedener Module unterscheidet ihr Datentyp
+        if (sc->art == AST_KNOTEN_SPEZIFIZIERUNG_BEZEICHNER)
+        {
+            const SEM_symbol_t* sym = spf_sem_zone_symbol_suchen(
+                semantik->zone, sc->spezifizierung->bezeichner.name, true);
+            char adresse[40];
+            int n = snprintf(adresse, sizeof(adresse), "|%p", sym != NULL ? (void*)sym->datentyp : NULL);
+            erg = sem_texte_verbinden(speicher, erg, sem_text_kopieren(speicher, adresse, n > 0 ? (g64)n : 0));
+        }
+        erg = sem_texte_verbinden(speicher, erg, bis_text("|"));
+        erg = sem_texte_verbinden(speicher, erg, spf_spanne_text_kopieren(speicher, sc->spanne));
+    }
+    return erg;
+}
+
 static void
 sem_generik_routine_definition_prüfen(
     BIS_speicher_t* speicher,
@@ -3164,6 +3193,7 @@ sem_generik_routine_definition_prüfen(
         else
         {
             SEM_datentyp_t* tp = sem_datentyp_generik_param(speicher, gp->name, i);
+            tp->generik_param.identität = sem_generik_param_identität(speicher, semantik, gp);
             for (g32 s = 0; s < bis_feld_anzahl(gp->schranken); ++s)
             {
                 SYN_knoten_t* sc = bis_feld_zgr_element(gp->schranken, s);

@@ -10,8 +10,27 @@ Stufe[T] || schablone { inhalt | T. höher | *Stufe[Stufe[T]]. }
 Reihe[T] || schablone { x | T. weiter | *Reihe[[2]T]. }
 impl[T] Halter[T] { Tiefer || (*ego) -> *Halter[Halter[T]] { ergo undefiniert. } }
 
+## Gleich benannte Typparameter mit anderen Schranken sind verschiedene Typen (sss-ckno)
+Eins || vertrag { A || (*ego) -> G32. }
+Zwei || vertrag { B || (*ego) -> G32. }
+Ding || schablone { x | G32. }
+impl Eins für Ding { A || (*ego) -> G32 { ergo ego/x. } }
+impl Zwei für Ding { B || (*ego) -> G32 { ergo ego/x + 1. } }
+Weiter || (?T | typ; p | *T) -> *T { ergo p. }
+InHalter || (p | ?T) -> Halter[T] { ergo { /x = p }. }
+AlsEins || (p | *?M | Eins) -> *dyn Eins { ergo Weiter(M; p). }
+AlsZwei || (p | *?M | Zwei) -> *dyn Zwei { ergo Weiter(M; p). }
+RufeEins || (m | ?M | Eins) -> G32 { h | Halter[M] = InHalter(m). k | M = h/Gib(). ergo k/A(). }
+RufeZwei || (m | ?M | Zwei) -> G32 { h | Halter[M] = InHalter(m). k | M = h/Gib(). ergo k/B(). }
+
 Ausführen || () -> G32
 {
+    d | Ding = { /x = 7 }.
+    eins |= AlsEins(&d).
+    zwei |= AlsZwei(&d).
+    summe | G32 = eins/A() * 1000 + zwei/B() * 100 + RufeEins(d) * 10 + RufeZwei(d).
+    annahme(summe == 7878).
+
     s | Stufe[G32] = undefiniert.
     s/inhalt = 5.
     r | Reihe[G32] = undefiniert.

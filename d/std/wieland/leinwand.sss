@@ -130,8 +130,7 @@ Leinwandmaler || vertrag
 ##* Hält ein Closure bis zum Ende des Einzelbilds als Maler einer Leinwand
 LeinwandmalerAus || (ui | *Wieland; maler | ?M | Leinwandmaler) -> *dyn Leinwandmaler
 {
-    m | *M = Bilddaten(ui; M; maler).
-    ergo m.
+    ergo Bilddaten(ui; M; maler).
 }
 
 LeinwandStil || schablone

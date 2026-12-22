@@ -165,6 +165,7 @@ struct SEM_datentyp_t
             BIS_text_t name;
             g32 index;
             BIS_Feld(SEM_datentyp_t*) schranken;
+            BIS_text_t identität; // Name samt Schranken: `M | Maler` und `M | Leser` sind verschiedene Typen; leer = Name
         } generik_param;
     };
 };
