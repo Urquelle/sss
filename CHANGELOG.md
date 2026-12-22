@@ -59,6 +59,11 @@ Das Format orientiert sich an [Keep a Changelog](https://keepachangelog.com/de/1
 - **Die Testsuite läuft parallel (`sss-s11`, `t/verteiler.c`):** `qs` startet sich je Abschnitt und je Stdlib-Prüfung selbst als Prozess und begrenzt die Zahl nach Kernen und freiem Speicher; Prüfungen mit Fenster, Zwischenablage oder Grafikgerät laufen nie zugleich. Ein Absturz trifft nur seinen Auftrag und zählt als nicht bestanden. Neu sind `--nur <Text>`, `--gleichzeitig <N>`, `--nacheinander` und `--zeiten`.
 
 ### Behoben
+- **Mehrfachbindung auf Dateiebene und in der REPL (`sss-hndk`, `q/spf/semantik_bindung.c`, `q/spf/senker.c`):** Nach `a; b |= F().` waren `a` und `b` in Routinen und in der nächsten REPL-Zeile unbekannt (E0014). Sie sind jetzt globale Variablen wie bei einer einzelnen Deklaration, auch in importierten Modulen.
+  - `x =; y |= F().` weist `x` zusammen mit den übrigen Anweisungen der Dateiebene zu.
+- **Mehrere globale Variablen in einer Deklaration (`q/spf/senker.c`):** `a, b | G32 = 3.` auf Dateiebene legte beide Namen auf denselben Speicher; `b = 5.` änderte auch `a`.
+- **Gleich benannte Typparameter mit verschiedenen Schranken (`sss-ckno`, `q/spf/semantik_generik.c`):** Riefen zwei generische Routinen mit `?M | Eins` und `?M | Zwei` dieselbe generische Routine auf, galt bei der zweiten die Schranke der ersten. `ergo Weiter(M; p).` meldete dann E0016, wo `*dyn Zwei` erwartet war.
+- **D3D12: Schwapp-Kette erst abräumen, wenn die Karte fertig ist (`sss-hnd`, `d/std/grafik/d3d12.sss`):** `ZerstöreOberfläche`, `GrößeSetzen` und `Freigeben` warten jetzt auch auf das letzte `Present`. Bisher konnte die Karte die Kette dabei noch benutzen, wahrscheinlich die Ursache für das Prozessende mit Exit-Code 2173 ohne Grafikkarte (WARP).
 - **Dieselbe Datei per `#lade` und `#import` (`sss-zpmf`, `q/spf/semantik_import.c`):** `#lade "std/ea.sss"` neben `#lade "std/wieland.sss"` oder neben `#import "std/text.sss".` ergab jede Deklaration zweimal und damit Folgefehler (E0015, E0041, E0050, E0053). Bringt ein `#import` ohne Namen eine Datei schon mit, auch über andere Module, gilt jetzt dessen Fassung.
   - Bedingungen in `#wenn` und Konstanten sehen ebenfalls nur eine Fassung.
   - Ein eigenes `N || #import "x.sss".` ist kein Fehler mehr, wenn ein `#import` ohne Namen denselben Namen für dasselbe Modul mitbringt.

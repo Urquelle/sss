@@ -449,7 +449,31 @@ PrüfeOberfläche || (einheit | *dyn Grafikeinheit)
     breite; höhe |= einheit/TexturGröße(einheit/AktuelleTextur(oberfläche)).
     PrüfeGleich(breite; N64(56)).
     PrüfeGleich(höhe; N64(30)).
+    ## Gleich nach dem Zeigen zerstören: die Karte ist mit `Present` vielleicht noch nicht fertig (sss-hnd)
+    für i | 0..3
+    {
+        gezeigt | Fehler = einheit/Präsentieren(oberfläche).
+        PrüfeFehler(gezeigt; /KeinFehler).
+    }
     einheit/ZerstöreOberfläche(oberfläche).
+}
+
+## Wie `PrüfeOberfläche`, aber `Freigeben` der Einheit räumt die Oberfläche ab
+PrüfeFreigebenNachZeigen || ()
+{
+    fenster; f |= Fenster/Öffnen(»SSS«; 120; 80; unwahr).
+    PrüfeFehler(f; /KeinFehler).
+    final fenster/Freigeben().
+    gpu; g |= D3D12Grafikeinheit/Neu(wahr; wahr).
+    PrüfeFehler(g; /KeinFehler).
+    final gpu/Freigeben().
+    oberfläche; h |= gpu/ErstelleOberfläche(&fenster).
+    wenn h/IstNio() { ergo. }
+    für i | 0..3
+    {
+        gezeigt | Fehler = gpu/Präsentieren(oberfläche).
+        PrüfeFehler(gezeigt; /KeinFehler).
+    }
 }
 
 Ausführen || () -> G32
@@ -491,6 +515,7 @@ Ausführen || () -> G32
 
         n |= gpu/Prüfmeldungen().
         PrüfeGleich(n; N64(0)).
+        PrüfeFreigebenNachZeigen().
     }
     sonst
     {

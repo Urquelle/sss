@@ -498,17 +498,7 @@
             D3dGut(kern/liste/tabelle/Close(kern/liste); »Close«).
             eine | [1]*DxListe = { kern/liste }.
             kern/schlange/tabelle/ExecuteCommandLists(kern/schlange; 1; eine/daten).
-            ego/zaun_wert += 1.
-            ergebnis |= kern/schlange/tabelle/Signal(kern/schlange; kern/zaun; ego/zaun_wert).
-            wenn ergebnis < 0 { ego/verloren = wahr. }
-            sonst
-            {
-                wenn kern/zaun/tabelle/GetCompletedValue(kern/zaun) < ego/zaun_wert
-                {
-                    D3dGut(kern/zaun/tabelle/SetEventOnCompletion(kern/zaun; ego/zaun_wert; kern/ereignis); »SetEventOnCompletion«).
-                    rest |= DxSystem/Warte(kern/ereignis; N32/MAX).
-                }
-            }
+            ego/WarteAufKarte().
             wenn kern/gerät/tabelle/GetDeviceRemovedReason(kern/gerät) < 0 { ego/verloren = wahr. }
             wenn ¬ego/verloren
             {
@@ -519,6 +509,33 @@
             ego/abgabe += 1.
             ego/konstanten_ab = 0.
             ego/lese_ab = 0.
+        }
+
+        ## Wartet, bis die Grafikkarte alles bisher Eingereihte erledigt hat
+        WarteAufKarte || (*ego)
+        {
+            kern | *D3dKern = ego/Kern().
+            ego/zaun_wert += 1.
+            ergebnis |= kern/schlange/tabelle/Signal(kern/schlange; kern/zaun; ego/zaun_wert).
+            wenn ergebnis < 0
+            {
+                ego/verloren = wahr.
+                ergo.
+            }
+            wenn kern/zaun/tabelle/GetCompletedValue(kern/zaun) < ego/zaun_wert
+            {
+                D3dGut(kern/zaun/tabelle/SetEventOnCompletion(kern/zaun; ego/zaun_wert; kern/ereignis); »SetEventOnCompletion«).
+                rest |= DxSystem/Warte(kern/ereignis; N32/MAX).
+            }
+        }
+
+        ## Vor allem, was einer Swapchain ihre Puffer nimmt: `Present` reiht selbst Arbeit ein, und zwar nach dem
+        ## Warten in `Abgeben`. Ein `Release` davor ist nicht erlaubt und wohl der Grund für das Prozessende mit
+        ## Exit-Code 2173 auf WARP (sss-hnd).
+        Leerlaufen || (*ego)
+        {
+            ego/Abgeben().
+            wenn ¬ego/verloren { ego/WarteAufKarte(). }
         }
 
         ## Wechselt den Zustand einer Textur (`D3D12_RESOURCE_STATES`)
@@ -1278,7 +1295,7 @@
             ## Erst anlegen: scheitert das, bleibt die alte gültig
             neu; f |= ego/NeueTextur(/Rgba8; breite; höhe; wahr).
             wenn f/IstNio() { ergo f. }
-            ego/Abgeben().
+            ego/Leerlaufen().
             ergebnis |= o/kette/tabelle/ResizeBuffers(o/kette; 2; N32(breite); N32(höhe); 28; 0).
             wenn ergebnis < 0
             {
@@ -1331,7 +1348,7 @@
         {
             ego/Einzelbildprüfung().
             o | D3dOberfläche = ego/oberflächen/Entferne(oberfläche/kennung; oberfläche/generation).
-            ego/Abgeben().
+            ego/Leerlaufen().
             rest |= o/kette/tabelle/Release(o/kette).
             ego/VerwerfeTextur(o/textur).
         }
@@ -1491,7 +1508,7 @@
                 /Nichts => { ergo. }
                 /Etwas(kern) =>
                 {
-                    ego/Abgeben().
+                    ego/Leerlaufen().
                     oberflächen | []Kennungseintrag[D3dOberfläche] = ego/oberflächen/einträge/Sicht().
                     für i | 0..oberflächen/länge
                     {
