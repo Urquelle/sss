@@ -1,0 +1,42 @@
+## Beispielprogramm: ein einzelnes Modul aus std/wieland statt der ganzen Bibliothek
+## Aufruf: e/sss d/beispiel_wieland_einzelmodul.sss
+##
+## Jede Datei unter `std/wieland/` lädt selbst, was sie braucht: `verteilungen.sss` bringt den Kern, die Diagramme und
+## das Datum mit, aber weder Fenster-Schale noch Code-Editor. Das spart gegenüber `std/wieland.sss` Zeit beim Erstellen.
+## Der Name `Selbst` bleibt dabei frei für das Programm.
+
+#lade "std/wieland/verteilungen.sss"
+Selbst || #import "std/selbst.sss".
+
+Bereich || variante(N8)
+{
+    Bilder.
+    Musik.
+    Filme.
+}
+
+Ausführen || () -> G32
+{
+    ## Ohne Haldenwirt (so läuft das Beispiel auch in WebAssembly): eine feste Arena für alles
+    speicher | [524288]N8.
+    arena | Arenawirt = Arenawirt/Neu(speicher).
+    ui; fehler |= Wieland/Neu(&arena).
+    wenn fehler/IstNio() { ergo 1. }
+    final ui/Freigeben().
+
+    ## 100 Quadrate nach dem größten Rest auf die Posten verteilt
+    posten | [3]Diagrammposten = { { /name = »Bilder«; /wert = 54 }; { /name = »Musik«; /wert = 12 }; { /name = »Filme«; /wert = 30 } }.
+    quadrate | [100]G32 = {}.
+    WaffelVerteilen(posten; quadrate).
+    zahl | [3]G32 = {}.
+    für i | 0..100 { zahl[N64(quadrate[i])] += 1. }
+    #ausgabe zahl
+
+    ## `Datum` kommt über das Modul mit, `KennungNr` aus dem Kern
+    #ausgabe MonatsName(12)
+    #ausgabe KennungNr(ui/Kennung(»zeile«); 1) == KennungNr(ui/Kennung(»zeile«); 2)
+
+    ## Das eigene `Selbst` des Programms
+    #ausgabe Selbst/AnzahlEinträge(Bereich)
+    ergo 0.
+}

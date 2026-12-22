@@ -972,6 +972,7 @@ Alle Kernfeatures lassen sich direkt mit dem Ersteller ausführen:
 | [`d/beispiel_wuerfel.sss`](d/beispiel_wuerfel.sss) | `std/grafik`: sich drehender Würfel im Fenster (Windows, Linux; nativ) | `e/sss --backend x64 -o e/wuerfel.exe d/beispiel_wuerfel.sss` |
 | [`d/beispiel_snake.sss`](d/beispiel_snake.sss) | Spiel Snake im Fenster, gezeichnet mit D3D12 und OTF-Schrift (`IntelOneMono-Bold.otf`) | `e/sss d/beispiel_snake.sss` |
 | [`d/beispiel_wieland_kern.sss`](d/beispiel_wieland_kern.sss) | `std/wieland`: Kern ohne Fenster (Einzelbild, Kennungen, typsicherer Zustand, Eingaben) | `e/sss d/beispiel_wieland_kern.sss` |
+| [`d/beispiel_wieland_einzelmodul.sss`](d/beispiel_wieland_einzelmodul.sss) | `std/wieland/verteilungen.sss` allein laden, ohne den Rest von Wieland und ohne Fenster | `e/sss d/beispiel_wieland_einzelmodul.sss` |
 | [`d/beispiel_wieland_zeichnen.sss`](d/beispiel_wieland_zeichnen.sss) | `std/wieland`: eine Karte mit Text und Symbolen in ein Bild gezeichnet (SDF-Shader), als Zeichen ausgegeben | `e/sss d/beispiel_wieland_zeichnen.sss` |
 | [`d/beispiel_wieland_komponenten.sss`](d/beispiel_wieland_komponenten.sss) | `std/wieland`: Formular aus Textfeld, Schalter, Schieberegler und Knöpfen ohne Fenster bedient und gezeichnet | `e/sss d/beispiel_wieland_komponenten.sss` |
 | [`d/beispiel_wieland_eingaben.sss`](d/beispiel_wieland_eingaben.sss) | `std/wieland`: Bestellformular aus Zahlen-, Währungs-, Schlagwortfeld, Einmalcode, Bewertung und Datumswähler ohne Fenster bedient | `e/sss d/beispiel_wieland_eingaben.sss` |

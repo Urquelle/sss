@@ -31,20 +31,6 @@
 ## Gemeinsame Hilfen
 ## ---------------------------------------------------------------------------
 
-##* Eine Kennung für die Nummer `nr` unter `basis` (Zeilen virtueller Listen, Knoten eines Baums)
-KennungNr || (basis | Kennung; nr | N64) -> Kennung
-{
-    h | N64 = basis.
-    für i | 0..8
-    {
-        h = MischeByte(h; N8((nr |> N64(i * 8)) % 256)).
-    }
-    h = h +% (h : 4294967296).
-    h = h *% KENNUNG_PRIMZAHL.
-    wenn h == 0 { h = 1. }
-    ergo h.
-}
-
 ##* Wo der Inhalt einer Zelle entlang der Zeile steht
 LageVon || (a | Textausrichtung) -> Hauptlage
 {

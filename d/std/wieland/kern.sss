@@ -21,7 +21,7 @@
 ##     }
 ##     weck |= ui/wünsche/weck_in.
 ##
-## Hinweis: der typsichere Zustand prüft den Typ über die Methodentabelle (`Selbst/IstDahinter`), braucht also
+## Hinweis: der typsichere Zustand prüft den Typ über die Methodentabelle (`WielandSelbst/IstDahinter`), braucht also
 ## keine Metadaten zur Laufzeit und geht auch mit `--ohne-sw`.
 
 #import "std/sammlung.sss".
@@ -31,7 +31,8 @@
 #lade "palette.sss"
 #lade "zeichnen.sss"
 #lade "text.sss"
-Selbst || #import "std/selbst.sss".
+## Eigener Name: Programme, die Wieland laden, sollen ihr `Selbst || #import …` behalten können
+WielandSelbst || #import "std/selbst.sss".
 
 ## ---------------------------------------------------------------------------
 ## Kennungen: 64-Bit-Streuwert aus Schlüssel und Kennungsstapel
@@ -58,6 +59,20 @@ KennungVonText || (text | Text; saat | N64) -> Kennung
     h = h +% (h : 4294967296).
     h = h *% KENNUNG_PRIMZAHL.
     h = h +% (h : 4294967296).
+    wenn h == 0 { h = 1. }
+    ergo h.
+}
+
+##* Eine Kennung für die Nummer `nr` unter `basis` (Zeilen virtueller Listen, Knoten eines Baums)
+KennungNr || (basis | Kennung; nr | N64) -> Kennung
+{
+    h | N64 = basis.
+    für i | 0..8
+    {
+        h = MischeByte(h; N8((nr |> N64(i * 8)) % 256)).
+    }
+    h = h +% (h : 4294967296).
+    h = h *% KENNUNG_PRIMZAHL.
     wenn h == 0 { h = 1. }
     ergo h.
 }
@@ -825,6 +840,43 @@ impl Wieland
         ergo ego/zwischenablage_ein/AlsText().
     }
 
+    ##* Die Schale meldet: Dateien wurden bei (`x`; `y`) abgelegt, in physischen Pixeln der Fensterfläche wie bei
+    ##* `MausBewegt` (die Skalierung des letzten Einzelbilds rechnet sie in Punkte um). Die Pfade gelten für das nächste
+    ##* Einzelbild
+    Ablegen || (*ego; x | D32; y | D32; pfade | []Text)
+    {
+        ego/AblageLeeren().
+        für j | 0..pfade/länge
+        {
+            p | Textwirt = Textwirt/Neu(ego/Wirt()).
+            p/AnhängenText(pfade[N64(j)]).
+            ego/ablage/Anhängen(p).
+        }
+        ego/ablage_da = pfade/länge > 0.
+        ego/ablage_x = x : ego/skalierung.
+        ego/ablage_y = y : ego/skalierung.
+        ego/ablage_über = unwahr.
+    }
+
+    ##* Die Schale meldet: Dateien schweben bei (`x`; `y`) über dem Fenster (physische Pixel); `AblageVerlassen` beendet das
+    AblageÜber || (*ego; x | D32; y | D32)
+    {
+        ego/ablage_über = wahr.
+        ego/ablage_über_x = x : ego/skalierung.
+        ego/ablage_über_y = y : ego/skalierung.
+    }
+
+    AblageVerlassen || (*ego)
+    {
+        ego/ablage_über = unwahr.
+    }
+
+    ##* Die Pfade, die in diesem Einzelbild abgelegt wurden (leer ohne Ablage)
+    AbgelegtePfade || (*ego) -> *Liste[Textwirt]
+    {
+        ergo &ego/ablage.
+    }
+
     ##* Gibt die abgelegten Pfade frei
     AblageLeeren || (*ego)
     {
@@ -1557,11 +1609,11 @@ ZustandNeu || (ui | *Wieland; ?T | typ; id | Kennung; freigeben | Option[(*T)] =
         /Etwas(d) =>
         {
             ## Die Methodentabelle des `*dyn` nennt den Typ; das geht auch mit `--ohne-sw`
-            wenn ¬Selbst/IstDahinter(Zustandsbehälter[T]; d)
+            wenn ¬WielandSelbst/IstDahinter(Zustandsbehälter[T]; d)
             {
                 StdKern/Panik(»Wieland: Kennung wird mit zwei verschiedenen Zustandstypen benutzt«).
             }
-            s | *Zustandsbehälter[T] = Selbst/DahinterAls(Zustandsbehälter[T]; d).
+            s | *Zustandsbehälter[T] = WielandSelbst/DahinterAls(Zustandsbehälter[T]; d).
             ergo &s/inhalt; unwahr.
         }
         /Nichts => {}

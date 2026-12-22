@@ -127,6 +127,8 @@ d/std/wieland/
 
 Spätere Ausbaustufen ergänzen jeweils eigene Familien-Dateien, ohne den Kern aufzublähen.
 
+Jede Datei lädt selbst, was sie braucht, und lässt sich einzeln laden (`#lade "std/wieland/knoten.sss"`). Was mehrere Familien oder die Schale brauchen, steht deshalb im Kern, etwa `KennungNr` und die Meldungen zur Ablage. `t/stdlib_prüfungen.c` lädt jedes Modul des Ordners allein; neue Dateien sind ohne Eintrag dabei. Den Namen `Selbst` belegt Wieland nicht (`WielandSelbst`, `SyntaxSelbst`).
+
 ---
 
 ## 3. Vorbedingungen an Ersteller & bestehende Standardmodule
@@ -338,7 +340,7 @@ Siebzehn weitere Komponenten in drei Dateien, alle als Methoden von `Wieland` na
 - **Ebenen des Kalenders:** `KalenderZustand/ebene` (`Kalenderebene`: `/Tage`, `/Monate`, `/Jahre`). `KalenderTitel` führt eine Ebene höher, `KalenderRaster` (4 mal 3 Zellen) wieder hinein; die Pfeile im Kopf und Bild auf/ab blättern einen Monat, ein Jahr oder zwölf Jahre (Jahre 1 bis 9999). Das Menü ist auf jeder Ebene gleich groß und beginnt beim Öffnen immer bei den Tagen. Ein Monat oder Jahr ist nur gesperrt, wenn kein Tag darin zwischen `klein` und `groß` liegt.
 - **Kalenderrechnung ohne Uhr:** `Datum`, `Uhrzeit` und die ganze Rechnung stehen in `std/datum.sss` (`k/stdlib.md` 5, `sss-9jn`), nicht in Wieland; `wähler.sss` lädt sie mit. Der Kern kennt die heutige Zeit nicht; das Programm gibt sie über `DatumStil/heute` mit (etwa `Datum/AusUnixSekunden(Zeitpunkt/Jetzt()/UnixSekunden())`). `KalenderTagKennung(basis; tag)` ist die Kennung einer Tageszelle.
 - **Fokus nach dem Schließen:** `FordereFokus` gilt jetzt auch im Einzelbild, in dem noch eine modale Ebene stand. Sonst verlor das Feld den Fokus, wenn sein Menü sich in diesem Einzelbild schloss (das betraf schon das Auswahlfeld).
-- **Ablage:** `Wieland` hat `Ablegen(x; y; pfade)`, `AblageÜber(x; y)`, `AblageVerlassen()` und `AbgelegtePfade()`. Die Pfade leben genau ein Einzelbild.
+- **Ablage:** `Wieland` hat `Ablegen(x; y; pfade)`, `AblageÜber(x; y)`, `AblageVerlassen()` und `AbgelegtePfade()` (`kern.sss`, damit die Schale ohne `regler.sss` auskommt). Die Pfade leben genau ein Einzelbild.
 
 ### Grenzen und Folgearbeit
 

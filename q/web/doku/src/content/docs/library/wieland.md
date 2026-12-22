@@ -11,6 +11,9 @@ laid-out boxes (the `Kasten` tree), the `Zeichenliste` to draw and a few wishes 
 clipboard, wake-up time) come out. That makes every interaction, layout and render test deterministic and
 headless. The basic components and the app shell `WielandAnwendung`, which runs it in a window, are described below.
 
+Every file below `std/wieland/` also loads on its own and brings what it needs: `#lade "std/wieland/verteilungen.sss"`
+gives you the core and the charts without the code editor or the app shell, which shortens compile time.
+
 A frame is a `mit` block: `mit ui/Einzelbild(…) { … }`. Inside, your code builds boxes and leaves with ids; when
 the block ends (also on an early `ergo` or `raus`) everything is laid out and the wishes for the host are in
 `ui/wünsche`. There is no begin without an end. `BeginneEinzelbild` and `BeendeEinzelbild` are the same thing as
@@ -661,5 +664,6 @@ a window under Windows and Linux with X11; elsewhere they say so and end.
 The runnable example `d/beispiel_wieland_komponenten.sss` feeds a click, typed text and clicks into a small form
 without a window and prints what the components report and the rendered form as characters.
 
-The runnable examples are `d/beispiel_wieland_kern.sss` (frames, state and input without a window) and
+The runnable examples are `d/beispiel_wieland_kern.sss` (frames, state and input without a window),
+`d/beispiel_wieland_einzelmodul.sss` (a single module instead of the whole library) and
 `d/beispiel_wieland_zeichnen.sss` (a card rendered into an image and printed as characters).

@@ -985,6 +985,117 @@ stdlib_prüfer_wieland_lecks_betrieb_prüfen(SPF_schöpfer_t* schöpfer, Stdlib_
     return qs_stdlib_programm_prüfen("t/stdlib/wieland_lecks_betrieb.sss");
 }
 
+// Jedes Modul unter d/std/wieland verspricht im Kopf, dass man es allein laden kann (sss-nlc.39). Mit `std/wieland.sss`
+// fällt eine fehlende `#lade`-Zeile nicht auf, weil ein anderes Modul sie mitbringt.
+enum { QS_WIELAND_MODULE_MAX = 256, QS_WIELAND_MODULE_TEILE = 4 };
+
+typedef struct QS_wieland_module_t QS_wieland_module_t;
+struct QS_wieland_module_t
+{
+    char namen[QS_WIELAND_MODULE_MAX][128];
+    g32 anzahl;
+    w32 zu_viele;
+};
+
+static void
+qs_wieland_modul_merken(const char* name, w32 ist_verzeichnis, void* kontext)
+{
+    QS_wieland_module_t* module = (QS_wieland_module_t*)kontext;
+    size_t länge = strlen(name);
+    if (ist_verzeichnis || länge < 5 || strcmp(name + länge - 4, ".sss") != 0)
+    {
+        return;
+    }
+    if (module->anzahl == QS_WIELAND_MODULE_MAX || länge >= sizeof(module->namen[0]))
+    {
+        module->zu_viele = true;
+        return;
+    }
+    memcpy(module->namen[module->anzahl++], name, länge + 1);
+}
+
+static int
+qs_wieland_modul_vergleichen(const void* a, const void* b)
+{
+    return strcmp((const char*)a, (const char*)b);
+}
+
+// Übersetzt je Modul ein Programm bis zur Semantik. Das eigene `Selbst` darin darf mit keinem Import des Moduls
+// zusammenstoßen. Jedes `QS_WIELAND_MODULE_TEILE`-te Modul ab `teil`, damit die Teile nebeneinander laufen
+static Prüfung_Ergebnis
+qs_wieland_module_einzeln_prüfen(g32 teil)
+{
+    static QS_wieland_module_t module;
+    memset(&module, 0, sizeof(module));
+    TEST_ANNAHME(bis_bs_verzeichnis_auflisten("d/std/wieland", qs_wieland_modul_merken, &module),
+        "d/std/wieland fehlt (aus dem Wurzelverzeichnis starten)");
+    TEST_ANNAHME(!module.zu_viele, "Zu viele Module oder zu langer Name");
+    TEST_ANNAHME(module.anzahl >= QS_WIELAND_MODULE_TEILE, "Module fehlen");
+    // Die Reihenfolge des Betriebssystems ist beliebig, die Teile müssen in jedem Prozess dieselben sein
+    qsort(module.namen, (size_t)module.anzahl, sizeof(module.namen[0]), qs_wieland_modul_vergleichen);
+
+    g32 fehlschläge = 0;
+    for (g32 i = teil; i < module.anzahl; i += QS_WIELAND_MODULE_TEILE)
+    {
+        BIS_speicher_t sp = bis_speicher_arena(BIS_SPEICHER_MERKMAL_0);
+        char quelle[512];
+        snprintf(quelle, sizeof(quelle),
+            "#lade \"std/wieland/%s\"\n"
+            "Selbst || #import \"std/selbst.sss\".\n"
+            "Ausführen || () -> G32 { ergo 0. }\n",
+            module.namen[i]);
+        QS_x64_frontend_t frontend = {0};
+        if (!qs_x64_frontend(&sp, bis_bs(), bis_text("e/qs_wieland_modul.sss"), bis_text(quelle), &frontend))
+        {
+            fehlschläge += 1;
+            fprintf(stderr, "\nstd/wieland/%s lässt sich nicht einzeln laden:\n", module.namen[i]);
+            if (frontend.semantik != NULL)
+            {
+                BIS_Feld(SPF_meldung_t) meldungen = frontend.semantik->diagnostik->meldungen;
+                for (g32 k = 0; k < bis_feld_anzahl(meldungen); ++k)
+                {
+                    spf_diagnostik_meldung_ausgeben(*(SPF_meldung_t*)bis_feld_zgr_element(meldungen, k), stderr);
+                }
+            }
+        }
+        bis_speicher_arena_zerstören(&sp);
+    }
+    TEST_ANNAHME(fehlschläge == 0, "Modul lässt sich nicht einzeln laden");
+    return prüfung_ergebnis_erfolg();
+}
+
+static Prüfung_Ergebnis
+stdlib_prüfer_wieland_module_einzeln_0_prüfen(SPF_schöpfer_t* schöpfer, Stdlib_Prüfer* prüfer)
+{
+    (void)schöpfer;
+    (void)prüfer;
+    return qs_wieland_module_einzeln_prüfen(0);
+}
+
+static Prüfung_Ergebnis
+stdlib_prüfer_wieland_module_einzeln_1_prüfen(SPF_schöpfer_t* schöpfer, Stdlib_Prüfer* prüfer)
+{
+    (void)schöpfer;
+    (void)prüfer;
+    return qs_wieland_module_einzeln_prüfen(1);
+}
+
+static Prüfung_Ergebnis
+stdlib_prüfer_wieland_module_einzeln_2_prüfen(SPF_schöpfer_t* schöpfer, Stdlib_Prüfer* prüfer)
+{
+    (void)schöpfer;
+    (void)prüfer;
+    return qs_wieland_module_einzeln_prüfen(2);
+}
+
+static Prüfung_Ergebnis
+stdlib_prüfer_wieland_module_einzeln_3_prüfen(SPF_schöpfer_t* schöpfer, Stdlib_Prüfer* prüfer)
+{
+    (void)schöpfer;
+    (void)prüfer;
+    return qs_wieland_module_einzeln_prüfen(3);
+}
+
 Prüfung_Ergebnis
 stdlib_prüfer_hlsl_prüfen(SPF_schöpfer_t* schöpfer, Stdlib_Prüfer* prüfer)
 {
@@ -1174,6 +1285,10 @@ stdlib_prüfer_alle_prüfungen_ausführen(SPF_schöpfer_t* schöpfer, Stdlib_Pr�
     stdlib_prüfer_mit_anspruch_ausführen(schöpfer, prüfer, bis_text("std/wieland: Assistent, Ergebniskarte, Auswahlleiste, Verhältnisregler"), stdlib_prüfer_wieland_assistent_prüfen, ausgabe, QS_ANSPRUCH_GROẞ);
     stdlib_prüfer_mit_anspruch_ausführen(schöpfer, prüfer, bis_text("std/wieland: Speicherlecks von Befunden, Schnittstellen und Assistent"), stdlib_prüfer_wieland_lecks_befunde_prüfen, ausgabe, QS_ANSPRUCH_GROẞ);
     stdlib_prüfer_mit_anspruch_ausführen(schöpfer, prüfer, bis_text("std/wieland: Speicherlecks von Zeitplan, Tasten, Verfügbarkeit und Histogramm"), stdlib_prüfer_wieland_lecks_betrieb_prüfen, ausgabe, QS_ANSPRUCH_GROẞ);
+    stdlib_prüfer_mit_anspruch_ausführen(schöpfer, prüfer, bis_text("std/wieland: Jedes Modul einzeln laden (Teil 1 von 4)"), stdlib_prüfer_wieland_module_einzeln_0_prüfen, ausgabe, QS_ANSPRUCH_GROẞ);
+    stdlib_prüfer_mit_anspruch_ausführen(schöpfer, prüfer, bis_text("std/wieland: Jedes Modul einzeln laden (Teil 2 von 4)"), stdlib_prüfer_wieland_module_einzeln_1_prüfen, ausgabe, QS_ANSPRUCH_GROẞ);
+    stdlib_prüfer_mit_anspruch_ausführen(schöpfer, prüfer, bis_text("std/wieland: Jedes Modul einzeln laden (Teil 3 von 4)"), stdlib_prüfer_wieland_module_einzeln_2_prüfen, ausgabe, QS_ANSPRUCH_GROẞ);
+    stdlib_prüfer_mit_anspruch_ausführen(schöpfer, prüfer, bis_text("std/wieland: Jedes Modul einzeln laden (Teil 4 von 4)"), stdlib_prüfer_wieland_module_einzeln_3_prüfen, ausgabe, QS_ANSPRUCH_GROẞ);
     stdlib_prüfer_prüfung_ausführen(schöpfer, prüfer, bis_text("std/grafik/hlsl: Shader nach HLSL, von D3DCompile angenommen"), stdlib_prüfer_hlsl_prüfen, ausgabe);
     stdlib_prüfer_prüfung_ausführen(schöpfer, prüfer, bis_text("std/grafik/hlsl: Diagnosen für nicht Übersetzbares"), stdlib_prüfer_hlsl_diagnosen_prüfen, ausgabe);
     stdlib_prüfer_prüfung_ausführen(schöpfer, prüfer, bis_text("std/grafik/d3d12: COM-Tabellen und Strukturen wie im Windows-SDK"), stdlib_prüfer_d3d12_layout_prüfen, ausgabe);

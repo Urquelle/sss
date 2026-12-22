@@ -48,12 +48,14 @@ Das Format orientiert sich an [Keep a Changelog](https://keepachangelog.com/de/1
 - **Wieland: `MalerAus(ui; closure)` (`d/std/wieland/kern.sss`):** legt eine Closure als `Maler` in der Einzelbild-Arena ab. Beispiel in der Galerie (Register »Regler«).
 
 ### Geändert
+- **`Selbst` bleibt frei für das Programm (`sss-nlc.39`):** `std/wieland/kern.sss` und `std/syntax.sss` importieren `std/selbst.sss` jetzt als `WielandSelbst` und `SyntaxSelbst`. Ein eigenes `Selbst || #import "std/selbst.sss".` neben Wieland war bisher ein Fehler (E0015). Wer `Selbst` ohne eigenen Import über Wieland benutzt hat, muss diese Zeile ergänzen.
 - **Wieland: »Zoom« heißt jetzt Reinblende (`sss-nlc.15`):** `KnotenAnsicht/zoom` ist `KnotenAnsicht/reinblende`, die Symbole heißen `/Reinblenden` und `/Rausblenden`. Programme mit dem Knoten-Editor müssen das Feld umbenennen.
 - **Ein Typ in einer Mehrfachbindung gilt nur für sein Ziel (`sss-6mhq`):** `x; y | N32 = F().` weist `x` jetzt zu; bisher deklarierte es beide. Zwei neue Variablen: `x |; y | N32 = F().`
 - **Die Testsuite läuft parallel (`sss-s11`, `t/verteiler.c`):** `qs` startet sich je Abschnitt und je Stdlib-Prüfung selbst als Prozess und begrenzt die Zahl nach Kernen und freiem Speicher; Prüfungen mit Fenster, Zwischenablage oder Grafikgerät laufen nie zugleich. Ein Absturz trifft nur seinen Auftrag und zählt als nicht bestanden. Neu sind `--nur <Text>`, `--gleichzeitig <N>`, `--nacheinander` und `--zeiten`.
 
 ### Behoben
 - **WebAssembly und Playground über 2 GiB (`sss-nlc.15`, `s/wasm_lauf.mjs`, `q/web/playground/wasi.js`):** Braucht der Ersteller mehr als 2 GiB, kamen Adressen beim WASI-Wirt negativ an. Dateien ließen sich dann nicht mehr lesen, oder der Playground brach ab. Den Speicherbedarf selbst senkt `sss-nlc.38`.
+- **Wieland: jedes Modul lässt sich einzeln laden (`sss-nlc.39`):** `docking`, `planung`, `kurve`, `knoten`, `verteilungen`, `anwendung`, `code`, `codeeditor`, `diff` und `konsole` scheiterten ohne `std/wieland.sss`. `KennungNr` und die Meldungen der Schale zur Ablage (`Ablegen`, `AblageÜber`, `AblageVerlassen`, `AbgelegtePfade`) stehen jetzt in `kern.sss`, `verteilungen.sss` lädt `std/datum.sss`. Die Prüfsuite lädt jedes Modul unter `d/std/wieland` einzeln. Beispiel `d/beispiel_wieland_einzelmodul.sss`.
 - **Wieland: `leinwand.sss` und `sprache.sss` einzeln laden (`sss-nlc.36`):** Ihnen fehlten `#lade`-Zeilen; ohne `std/wieland.sss` kamen Meldungen über unbekannte Namen.
 - **Mehrfachbindung mit Schablonen, deren Rückgaben auf die Ziele zeigen (`sss-kb6g`, `q/spf/senker.c`):** `a; b = Tausche(&a; &b).` schrieb `a` und las für `b` schon den neuen Wert; beide waren danach gleich.
 - **Einbetten von Routinen mit mehreren Rückgaben, deren erste eine Schablone ist (`sss-kb6g`, `q/spf/opt.c`):** Ab `--opt 2` las der Aufrufer nie gesetzte Werte und brach mit »Ungültiger Speicherzugriff« ab.
