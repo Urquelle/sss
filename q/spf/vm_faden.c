@@ -461,6 +461,10 @@ vm_lauf_abschließen(SPF_vm_lauf_t* lauf, w32 haupt_aufgegeben)
     if (aufgegeben)
     {
         spf_fremd_behalten(lauf->opt.fremd);
+        if (lauf->opt.inspektion != NULL)
+        {
+            lauf->opt.inspektion->aufgegeben = true;
+        }
         return;
     }
     for (n64 i = 0; i < lauf->anzahl; ++i)

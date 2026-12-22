@@ -80,6 +80,9 @@ struct SPF_vm_inspektion_t
     w32 (*VorBefehl)(void* kontext, struct SPF_vm_ebene_t* ebene);
     // Ein Laufzeitfehler, solange der Aufrufstapel noch steht
     void (*Fehler)(void* kontext, struct SPF_vm_ebene_t* ebene, BIS_text_t text);
+    // Setzt die VM am Ende des Laufs: Ein aufgegebener Faden ruft hier noch an. Diese Struktur und der Kontext
+    // müssen dann für immer bestehen bleiben
+    w32 aufgegeben;
 };
 
 // Für `max_schritte`: keine Grenze (gewöhnlicher Programmlauf)

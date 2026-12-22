@@ -63,6 +63,7 @@ inspektion_prüfer_alle_prüfungen_ausführen(SPF_schöpfer_t* schöpfer, Inspek
     inspektion_prüfer_prüfung_ausführen(schöpfer, prüfer, bis_text("Inspektor: Werte ansehen"), inspektion_prüfer_werte_prüfen, ausgabe);
     inspektion_prüfer_prüfung_ausführen(schöpfer, prüfer, bis_text("Inspektor: Ausdrücke und Ändern"), inspektion_prüfer_ausdrücke_prüfen, ausgabe);
     inspektion_prüfer_prüfung_ausführen(schöpfer, prüfer, bis_text("Inspektor: Pause, Laufzeitfehler, Übersetzungsfehler und Trennen"), inspektion_prüfer_ablauf_prüfen, ausgabe);
+    inspektion_prüfer_prüfung_ausführen(schöpfer, prüfer, bis_text("Inspektor: aufgegebene Fäden nach dem Ende"), inspektion_prüfer_aufgegeben_prüfen, ausgabe);
 }
 
 // Übersetzt für die VM; das Artefakt lebt so lange wie `sp`
@@ -558,5 +559,52 @@ inspektion_prüfer_ablauf_prüfen(SPF_schöpfer_t* schöpfer, Inspektion_Prüfer
     remove(FALSCH);
 #undef ENDLOS
 #undef FALSCH
+    return prüfung_ergebnis_erfolg();
+}
+
+// Hier lag eben noch der Inspektor; ein später Zugriff darauf soll sicher auffallen
+static __attribute__((noinline)) void
+inspektion_stapel_überschreiben(void)
+{
+    volatile n8 platz[64 * 1024];
+    for (size_t n = 0; n < sizeof(platz); ++n)
+    {
+        platz[n] = 0xCD;
+    }
+}
+
+// Hängende Fäden gibt die VM nach 2 s auf: einmal einen Faden, einmal `Ausführen` selbst.
+// Beide kehren erst zurück, wenn der Inspektor schon beendet ist.
+Prüfung_Ergebnis
+inspektion_prüfer_aufgegeben_prüfen(SPF_schöpfer_t* schöpfer, Inspektion_Prüfer* prüfer)
+{
+    (void)prüfer;
+#define HÄNGEND "e/inspektor_aufgegeben.sss"
+#define HÄNGEND_KOPF "P || #import \"std/parallel.sss\".\n"
+    static const char* const programme[] = {
+        HÄNGEND_KOPF "S || (x | *G32) { P/Schlafen(2600). *x = 2. }\n"
+            "Ausführen || () -> G32 { z | G32. f; e |= P/Starten(S; &z). P/Schlafen(50). annahme(z == 9). ergo 0. }\n",
+        HÄNGEND_KOPF "B || (x | *G32) { annahme(*x == 9). }\n"
+            "Ausführen || () -> G32 { z | G32. f; e |= P/Starten(B; &z). P/Schlafen(2600). P/Warten(&f). ergo 0. }\n",
+    };
+    for (size_t n = 0; n < sizeof(programme) / sizeof(programme[0]); ++n)
+    {
+        FILE* f = fopen(HÄNGEND, "wb");
+        TEST_ANNAHME(f != NULL, "Die Hilfsdatei muss sich schreiben lassen");
+        fputs(programme[n], f);
+        fclose(f);
+
+        const char* drehbuch[] = { INSPEKTION_START(HÄNGEND), "configurationDone", "continue", "disconnect", NULL };
+        const char* erwartet[] = {
+            "\"reason\":\"exception\"", "Annahme", "\"event\":\"exited\"", "\"exitCode\":1", "\"event\":\"terminated\"",
+            "\"command\":\"disconnect\"", NULL,
+        };
+        INSPEKTION_GESPRÄCH(drehbuch, erwartet);
+        inspektion_stapel_überschreiben();
+        bis_bs_schlafen_ms(1000);
+    }
+    remove(HÄNGEND);
+#undef HÄNGEND
+#undef HÄNGEND_KOPF
     return prüfung_ergebnis_erfolg();
 }

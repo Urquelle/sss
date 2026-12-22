@@ -67,6 +67,17 @@ typedef struct INS_faden_t
 } INS_faden_t;
 
 typedef struct SPF_inspektor_t SPF_inspektor_t;
+
+// Was die Fäden der VM vom Inspektor kennen. Ein aufgegebener Faden meldet sich eventuell erst, wenn der
+// Inspektor schon fort ist; deshalb liegt das hier für sich, im Speicher des Betriebssystems
+typedef struct INS_anschluss_t
+{
+    SPF_vm_inspektion_t zuschauer;
+    // Mehrere Fäden: wer anhält, behält die Sperre, bis es weitergeht. Dadurch stehen alle anderen auch
+    BIS_sperre_t sperre;
+    SPF_inspektor_t* inspektor; // unter `sperre`; NULL: der Lauf ist vorbei
+} INS_anschluss_t;
+
 struct SPF_inspektor_t
 {
     BIS_betriebssystem_t bs;
@@ -83,7 +94,7 @@ struct SPF_inspektor_t
     SPF_bau_einstellungen_t einstellungen;
     SPF_bau_ergebnis_t bau;
     SPF_vm_programm_t* prog;
-    SPF_vm_inspektion_t zuschauer;
+    INS_anschluss_t* anschluss;
     INS_phase_e phase;
     w32 startbereit;     // `configurationDone` ist da
     w32 getrennt;        // `disconnect`: nichts mehr tun
@@ -98,9 +109,7 @@ struct SPF_inspektor_t
     BIS_SegmentFeld(INS_haltepunkt_t) haltepunkte;
     g32 nächste_kennung;
 
-    // Mehrere Fäden: wer anhält, behält die Sperre, bis es weitergeht. Dadurch stehen alle anderen auch
-    BIS_sperre_t sperre;
-    BIS_SegmentFeld(INS_faden_t) fäden;
+    BIS_SegmentFeld(INS_faden_t) fäden; // unter `anschluss->sperre`
     g32 takt;
 
     INS_schritt_e schritt;
@@ -753,11 +762,34 @@ ins_schritt_erfüllt(const SPF_inspektor_t* i, const SPF_vm_ebene_t* ebene, g32 
     }
 }
 
+// Ruft ein Faden der VM an: sperrt und liefert den Inspektor; NULL (ohne Sperre), wenn der Lauf vorbei ist
+static SPF_inspektor_t*
+ins_anruf_beginnen(void* kontext)
+{
+    INS_anschluss_t* anschluss = (INS_anschluss_t*)kontext;
+    bis_bs_sperre_sperren(&anschluss->sperre);
+    SPF_inspektor_t* erg = anschluss->inspektor;
+    if (erg == NULL)
+    {
+        bis_bs_sperre_entsperren(&anschluss->sperre);
+    }
+    return erg;
+}
+
+static void
+ins_anruf_beenden(SPF_inspektor_t* i)
+{
+    bis_bs_sperre_entsperren(&i->anschluss->sperre);
+}
+
 static w32
 ins_vor_befehl(void* kontext, SPF_vm_ebene_t* ebene)
 {
-    SPF_inspektor_t* i = (SPF_inspektor_t*)kontext;
-    bis_bs_sperre_sperren(&i->sperre);
+    SPF_inspektor_t* i = ins_anruf_beginnen(kontext);
+    if (i == NULL)
+    {
+        return false;
+    }
     if (++i->takt >= INS_POST_TAKT)
     {
         i->takt = 0;
@@ -780,15 +812,18 @@ ins_vor_befehl(void* kontext, SPF_vm_ebene_t* ebene)
         }
     }
     w32 weiter = i->abbruch == 0;
-    bis_bs_sperre_entsperren(&i->sperre);
+    ins_anruf_beenden(i);
     return weiter;
 }
 
 static void
 ins_fehler(void* kontext, SPF_vm_ebene_t* ebene, BIS_text_t text)
 {
-    SPF_inspektor_t* i = (SPF_inspektor_t*)kontext;
-    bis_bs_sperre_sperren(&i->sperre);
+    SPF_inspektor_t* i = ins_anruf_beginnen(kontext);
+    if (i == NULL)
+    {
+        return;
+    }
     // Danach enden auch die Ebenen darunter und die anderen Fäden mit einem Fehler
     if (i->abbruch == 0 && !i->fehler_gemeldet && !i->ohne_halt)
     {
@@ -796,13 +831,17 @@ ins_fehler(void* kontext, SPF_vm_ebene_t* ebene, BIS_text_t text)
         i->fehler_steht = true;
         ins_anhalten(i, ebene, "exception", text, 0);
     }
-    bis_bs_sperre_entsperren(&i->sperre);
+    ins_anruf_beenden(i);
 }
 
 static void
-ins_faden_ebene_setzen(SPF_inspektor_t* i, n64 kennung, const SPF_vm_ebene_t* ebene)
+ins_faden_ebene_setzen(void* kontext, n64 kennung, const SPF_vm_ebene_t* ebene)
 {
-    bis_bs_sperre_sperren(&i->sperre);
+    SPF_inspektor_t* i = ins_anruf_beginnen(kontext);
+    if (i == NULL)
+    {
+        return;
+    }
     INS_faden_t* faden = NULL;
     for (n64 n = 0; n < bis_sf_anzahl(&i->fäden) && faden == NULL; ++n)
     {
@@ -816,19 +855,19 @@ ins_faden_ebene_setzen(SPF_inspektor_t* i, n64 kennung, const SPF_vm_ebene_t* eb
         faden = bis_sf_letztes(&i->fäden);
     }
     faden->ebene = ebene;
-    bis_bs_sperre_entsperren(&i->sperre);
+    ins_anruf_beenden(i);
 }
 
 static void
 ins_betreten(void* kontext, SPF_vm_ebene_t* ebene)
 {
-    ins_faden_ebene_setzen((SPF_inspektor_t*)kontext, ebene->faden, ebene);
+    ins_faden_ebene_setzen(kontext, ebene->faden, ebene);
 }
 
 static void
 ins_verlassen(void* kontext, SPF_vm_ebene_t* ebene)
 {
-    ins_faden_ebene_setzen((SPF_inspektor_t*)kontext, ebene->faden, ebene->darunter);
+    ins_faden_ebene_setzen(kontext, ebene->faden, ebene->darunter);
 }
 
 // --- Haltepunkte ---
@@ -1114,7 +1153,7 @@ ins_starten_behandeln(SPF_inspektor_t* i, const BIS_json_wert_t* anfrage, const 
     i->einstellungen.inspektion = true;
     i->einstellungen.programm_ausgabe = i->leitung->programm_ausgabe;
     i->einstellungen.fremd = ohne_fremd ? NULL : spf_fremd_erstellen(&i->dauer);
-    i->einstellungen.zuschauer = &i->zuschauer;
+    i->einstellungen.zuschauer = &i->anschluss->zuschauer;
     i->einstellungen.Melden = ins_diagnose_melden;
     i->einstellungen.melden_kontext = i;
 
@@ -1462,6 +1501,10 @@ ins_programm_ausführen(SPF_inspektor_t* i)
 {
     i->phase = INS_PHASE_LÄUFT;
     SPF_backend_ergebnis_t lauf = spf_bau_ausführen(&i->schöpfer, &i->einstellungen, &i->bau, false);
+    // Steht ein aufgegebener Faden noch an einem Haltepunkt, wartet das, bis es dort weitergeht
+    bis_bs_sperre_sperren(&i->anschluss->sperre);
+    i->anschluss->inspektor = NULL;
+    bis_bs_sperre_entsperren(&i->anschluss->sperre);
     i->phase = INS_PHASE_FERTIG;
     if (i->leitung->programm_ausgabe != NULL)
     {
@@ -1498,8 +1541,14 @@ int
 spf_inspektor_ausführen(
     BIS_betriebssystem_t bs, const SPF_inspektor_leitung_t* leitung, const SPF_inspektor_vorgabe_t* vorgabe)
 {
+    INS_anschluss_t* anschluss = (INS_anschluss_t*)bis_betriebssystem_speicher_anfordern((g64)sizeof(INS_anschluss_t));
+    if (anschluss == NULL)
+    {
+        return 1;
+    }
     SPF_inspektor_t i = {
         .bs = bs,
+        .anschluss = anschluss,
         .leitung = leitung,
         .vorgabe = vorgabe,
         .dauer = bis_speicher_arena(BIS_SPEICHER_MERKMAL_0),
@@ -1509,10 +1558,13 @@ spf_inspektor_ausführen(
     BIS_speicher_t flüchtig = bis_speicher_arena(BIS_SPEICHER_MERKMAL_0);
     i.stand_leer = bis_speicher_marke(&i.stand);
     i.schöpfer = spf_schöpfer(&i.dauer, &flüchtig, bs);
-    i.zuschauer = (SPF_vm_inspektion_t){ .kontext = &i, .Betreten = ins_betreten, .Verlassen = ins_verlassen,
-        .VorBefehl = ins_vor_befehl, .Fehler = ins_fehler };
+    *anschluss = (INS_anschluss_t){
+        .zuschauer = { .kontext = anschluss, .Betreten = ins_betreten, .Verlassen = ins_verlassen,
+            .VorBefehl = ins_vor_befehl, .Fehler = ins_fehler },
+        .inspektor = &i,
+    };
     bis_json_schreiber_init(&i.antwort, bs);
-    bis_bs_sperre_init(&i.sperre);
+    bis_bs_sperre_init(&anschluss->sperre);
     bis_sf_init(&i.haltepunkte);
     bis_sf_init(&i.fäden);
     bis_sf_init(&i.rahmen);
@@ -1533,7 +1585,11 @@ spf_inspektor_ausführen(
     {
         spf_werkbank_dienst_freigeben((SPF_werkbank_dienst_t*)i.einstellungen.werkbank);
     }
-    bis_bs_sperre_zerstören(&i.sperre);
+    if (!anschluss->zuschauer.aufgegeben)
+    {
+        bis_bs_sperre_zerstören(&anschluss->sperre);
+        bis_betriebssystem_speicher_freigeben(anschluss);
+    }
     bis_json_schreiber_zerstören(&i.antwort);
     bis_speicher_arena_zerstören(&flüchtig);
     bis_speicher_arena_zerstören(&i.stand);

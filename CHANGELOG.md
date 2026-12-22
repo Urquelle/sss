@@ -4,6 +4,11 @@ Alle wesentlichen Änderungen am **SSS**-Ersteller, der Bytecode-VM, der Standar
 
 Das Format orientiert sich an [Keep a Changelog](https://keepachangelog.com/de/1.1.0/), und Releases folgen [Semantic Versioning](https://semver.org/lang/de/).
 
+## [0.54.1] - 2026-12-22
+
+### Behoben
+- **Inspektor (`sss-n7zx`, `inspektor.c`, `vm_faden.c`, `backend.h`):** Hing ein Faden nach einem Laufzeitfehler noch über 2 Sekunden und trennte sich der Editor inzwischen, stürzte `sss inspizieren` ab. Prüfung in `t/inspektion_prüfungen.c`.
+
 ## [0.54.0] - 2026-12-22
 
 Enthält auch 0.51.0 bis 0.53.0, die nicht einzeln erschienen sind: Quellorte in der IR, Inspektor (`sss inspizieren`) und native Inspektion. Siehe die Abschnitte dazu im CHANGELOG.
