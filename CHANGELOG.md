@@ -6,6 +6,8 @@ Das Format orientiert sich an [Keep a Changelog](https://keepachangelog.com/de/1
 
 ## [0.54.0] - 2026-12-22
 
+Enthält auch 0.51.0 bis 0.53.0, die nicht einzeln erschienen sind: Quellorte in der IR, Inspektor (`sss inspizieren`) und native Inspektion. Siehe die Abschnitte dazu im CHANGELOG.
+
 ### Hinzugefügt
 - **Werte in gdb und lldb (`sss-5qza`, `d/std/inspektion/darstellung.py`, `x64_inspektion.{h,c}`, `bau.c`):** Ein Skript für beide zeigt `Text`, `Sicht`, `Liste`, `Ring`, `Tabelle` und `Menge` mit ihrem Inhalt, Varianten nur mit dem Fall, der gerade gilt.
   - gdb: Linux-Programme aus `--backend x64 --inspektion` tragen das Skript in sich. gdb lädt es, wenn der Ordner mit `add-auto-load-safe-path` freigegeben ist.
@@ -20,6 +22,10 @@ Das Format orientiert sich an [Keep a Changelog](https://keepachangelog.com/de/1
 ### Behoben
 - Tupel in Varianten (`Paar | (G32; Text)`) hatten in den Inspektionsdaten keine lesbaren Elemente.
 - `[]T` und `*T` aus verschiedenen Modulen erschienen in lldb unter Windows als `sss_12`.
+- **VM (`sss-pnze`):** Ein Faden, der nach einem Abbruch noch über 2 Sekunden hing, konnte den Ersteller abstürzen lassen (seit 0.51.0).
+
+### Bekannt
+- lldb 22 und 23 können unter Windows abstürzen, wenn ein Ausdruck eine Aufzählung in eine Zahl umwandelt (`sss-tcba`). Der Fehler liegt in lldb und ist in LLVM 24 behoben; Umweg auf der Doku-Seite »Inspector«.
 
 ## [0.53.0] - 2026-12-22
 
