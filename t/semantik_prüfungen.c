@@ -1484,6 +1484,35 @@ semantik_prüfer_mehrfach_rückgabe_und_oder_ergo_prüfen(SPF_schöpfer_t* schö
         }
     }
 
+    // Auf Dateiebene: neue Namen sind globale Variablen (sss-hndk)
+    static const struct { const char* datei; g32 kennung; } datei_ziele[] = {
+        { "a; b |= X(). Lies || () -> G32 { ergo a + b + Glob. }", 0 },
+        { "Lies || () -> G32 { ergo a. } c |= b + 1. a; b |= X().", 0 },
+        { "Glob =; a |= X(). Lies || () -> G32 { ergo a. }", 0 },
+        { "a; b ||= X(). Lies || () -> G32 { ergo a + b. }", 0 },
+        { "Glob; a |= X().", SPF_FEHLER_KENNUNG_BEZEICHNER_BEREITS_VORHANDEN },
+        { "Glob; a ||= X().", SPF_FEHLER_KENNUNG_MEHRFACHBINDUNG },
+        { "a | Text; b |= X().", SPF_FEHLER_KENNUNG_DATENTYPEN_INKOMPATIBEL },
+        { "a; b; c |= X(). Lies || () -> G32 { ergo a. }", SPF_FEHLER_KENNUNG_UNGÜLTIGER_AUSDRUCK },
+        { "fehlt =; a |= X().", SPF_FEHLER_KENNUNG_UNBEKANNTER_BEZEICHNER },
+    };
+    for (g32 i = 0; i < (g32)(sizeof(datei_ziele) / sizeof(datei_ziele[0])); ++i)
+    {
+        char* quelle = schöpfer->pspeicher->Anfordern(schöpfer->pspeicher, 512);
+        snprintf(quelle, 512,
+            "Glob | G32 = 1.\nX || () -> (G32; G32) { ergo 7; 8. }\n%s\nAusführen || () -> G32 { ergo Glob. }\n",
+            datei_ziele[i].datei);
+        SEM_t* sem = semantik_prüfer_semantik_ausführen(
+            schöpfer, semantik_prüfer_asb_erstellen(schöpfer, bis_text(quelle)), true);
+        TEST_ANNAHME_GL_G32(
+            datei_ziele[i].kennung == 0 ? 0 : 1, bis_feld_anzahl(sem->diagnostik->meldungen), datei_ziele[i].datei);
+        if (datei_ziele[i].kennung != 0)
+        {
+            TEST_ANNAHME_GL_G32(
+                1, spf_diagnostik_hat_meldung(*sem->diagnostik, datei_ziele[i].kennung), datei_ziele[i].datei);
+        }
+    }
+
     // 5. oder_ergo mit inkompatiblem Fehlertyp in umgebender Routine
     SYN_asb_t* asb5 = semantik_prüfer_asb_erstellen(schöpfer, bis_text(
         "FehlerA || variante { Nichts. A. }\n"

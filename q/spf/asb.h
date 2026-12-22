@@ -750,6 +750,7 @@ struct SYN_deklaration_t
     BIS_Feld(Syn_Ausdruck) namen;
     SYN_knoten_t* spezifizierung;
     SYN_knoten_t* initialisierung;
+    SYN_knoten_t* bindung; // globale Variable aus `a; b |= F().`: die Mehrfachbindung, die sie setzt
     SEM_symbol_t* symbol;
     w32 ist_eingebettet; // Schablonenfeld mit vorangestelltem »mit«
     BIS_Feld(SYN_marke_t*) marken; // `#marke` davor (k/introspection.md Abschnitt 6)
@@ -1037,6 +1038,10 @@ struct SYN_anweisung_t
         {
             BIS_Feld(SYN_bindung_ziel_t*) ziele;
             SYN_knoten_t* ausdruck;
+            // Auf Dateiebene mit mindestens einem neuen Namen: Alle Ziele sind globale Variablen, gesetzt wie
+            // andere vor dem Programm. Was zuzuweisen war, folgt als Zuweisung bei den übrigen Anweisungen.
+            w32 ist_global;
+            BIS_Feld(SYN_knoten_t*) zuweisungen;
         } mehrfach_bindung;
 
         struct

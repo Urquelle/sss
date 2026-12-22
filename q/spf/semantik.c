@@ -26,6 +26,8 @@ static void sem_verweise_impl_kopf(SEM_t* semantik, SYN_deklaration_t* deklarati
 static void sem_verweise_generik_typ(SEM_t* semantik, SYN_knoten_t* knoten);
 static void sem_verweis_rückgabe(SEM_t* semantik, const SEM_datentyp_t* routine_typ, g32 index, SPF_spanne_t anker);
 static w32 sem_ist_erstellungszeit_wert(SEM_t* semantik, SYN_knoten_t* knoten);
+static void sem_globale_bindung_registrieren(BIS_speicher_t* speicher, SEM_t* semantik, SYN_knoten_t* knoten);
+static void sem_globale_bindung_analysieren(BIS_speicher_t* speicher, SEM_t* semantik, SYN_knoten_t* knoten);
 
 // Ein Wert fehlt, und null ist für den Typ kein gültiger Wert (*T, *dyn, Routinenwert, …)
 static void
@@ -1383,6 +1385,10 @@ sem_import_symbole_übernehmen(
         {
             continue; // per »mit« sichtbare Namen werden nicht an Importeure weitergereicht
         }
+        if (symbol->name.größe > 0 && symbol->name.daten[0] == '$')
+        {
+            continue; // vom Ersteller angelegt (`$bindung_0`); jedes Modul zählt für sich
+        }
         if (symbol->ist_umgebung || bis_text_ist_gleich(symbol->name, bis_text("Umgebung")))
         {
             continue; // jede Datei hat ihre eigene Sicht auf die eine `umgebung`
@@ -1522,6 +1528,11 @@ sem_deklarationen_registrieren(BIS_speicher_t* speicher, SEM_t* semantik)
     for (g32 anweisung_idx = 0; anweisung_idx < anzahl_elemente; ++anweisung_idx)
     {
         Syn_Anweisung* knoten = bis_feld_zgr_element(semantik->asb->anweisungen, anweisung_idx);
+        if (knoten->art == AST_KNOTEN_ANWEISUNG_MEHRFACH_BINDUNG)
+        {
+            sem_globale_bindung_registrieren(speicher, semantik, knoten);
+            continue;
+        }
         if (knoten->art != AST_KNOTEN_ANWEISUNG_DEKLARATION)
         {
             continue;
@@ -1976,6 +1987,19 @@ sem_symbole_analysieren(BIS_speicher_t* speicher, SEM_t* semantik, w32 mit_haupt
     for (g32 i = 0; i < anzahl_elemente; ++i)
     {
         SYN_knoten_t* anweisung = bis_feld_zgr_element(semantik->asb->anweisungen, i);
+        if (anweisung->art == AST_KNOTEN_ANWEISUNG_MEHRFACH_BINDUNG && anweisung->anweisung->mehrfach_bindung.ist_global)
+        {
+            BIS_Feld(SYN_bindung_ziel_t*) ziele = anweisung->anweisung->mehrfach_bindung.ziele;
+            for (g32 z = 0; z < bis_feld_anzahl(ziele); ++z)
+            {
+                SEM_symbol_t* symbol = ((SYN_bindung_ziel_t*)bis_feld_zgr_element(ziele, z))->symbol;
+                if (symbol != NULL)
+                {
+                    sem_symbol_analysieren(speicher, semantik, symbol, symbol->knoten);
+                }
+            }
+            continue;
+        }
         if (anweisung->art != AST_KNOTEN_ANWEISUNG_DEKLARATION)
         {
             continue;
@@ -2121,6 +2145,23 @@ sem_symbol_analysieren(BIS_speicher_t* speicher, SEM_t* semantik,
     knoten->symbol = symbol;
 }
 
+// Von `x =; y |= F().` auf Dateiebene bleiben hier nur die Zuweisungen; `anweisungen` darf NULL sein
+static void
+sem_globale_bindung_zuweisungen(
+    BIS_speicher_t* speicher, SEM_t* semantik, SYN_knoten_t* knoten, BIS_feld_t* anweisungen)
+{
+    BIS_Feld(SYN_knoten_t*) zuweisungen = knoten->anweisung->mehrfach_bindung.zuweisungen;
+    for (g32 i = 0; i < bis_feld_anzahl(zuweisungen); ++i)
+    {
+        SYN_knoten_t* zuweisung = bis_feld_zgr_element(zuweisungen, i);
+        sem_anweisung_analysieren(speicher, semantik, zuweisung, NULL);
+        if (anweisungen != NULL)
+        {
+            bis_feld_zgr_hinzufügen(speicher, anweisungen, zuweisung);
+        }
+    }
+}
+
 void
 sem_globale_anweisungen_der_hauptmethode_zuordnen(BIS_speicher_t* speicher, SEM_t* semantik)
 {
@@ -2140,6 +2181,11 @@ sem_globale_anweisungen_der_hauptmethode_zuordnen(BIS_speicher_t* speicher, SEM_
         ||  anweisung->art == AST_KNOTEN_ANWEISUNG_IMPORT
         ||  anweisung->art == AST_KNOTEN_ANWEISUNG_MIT)
         {
+            continue;
+        }
+        if (anweisung->art == AST_KNOTEN_ANWEISUNG_MEHRFACH_BINDUNG && anweisung->anweisung->mehrfach_bindung.ist_global)
+        {
+            sem_globale_bindung_zuweisungen(speicher, semantik, anweisung, &anweisungen);
             continue;
         }
 
@@ -2168,6 +2214,11 @@ sem_globale_anweisungen_analysieren(BIS_speicher_t* speicher, SEM_t* semantik)
         {
             continue;
         }
+        if (anweisung->art == AST_KNOTEN_ANWEISUNG_MEHRFACH_BINDUNG && anweisung->anweisung->mehrfach_bindung.ist_global)
+        {
+            sem_globale_bindung_zuweisungen(speicher, semantik, anweisung, NULL);
+            continue;
+        }
 
         sem_anweisung_analysieren(speicher, semantik, anweisung, NULL);
     }
@@ -2180,6 +2231,12 @@ sem_variable_analysieren(
     SEM_symbol_t* symbol,
     Syn_Deklaration* knoten)
 {
+    if (SynDekl(knoten)->bindung != NULL)
+    {
+        sem_globale_bindung_analysieren(speicher, semantik, SynDekl(knoten)->bindung);
+        return;
+    }
+
     SEM_datentyp_t* datentyp = NULL;
 
     if (Spezifizierung_Gültig(SynDekl(knoten)->spezifizierung))
@@ -9400,6 +9457,12 @@ sem_anweisung_analysieren_kern(
                             spf_diagnostik_melden_fehler_datentypen_inkompatibel(
                                 speicher, semantik->diagnostik, ziel->spanne, ziel_dt, q_dt);
                         }
+                    }
+                    if (anweisung->mehrfach_bindung.ist_global)
+                    {
+                        ziel->symbol->datentyp = ziel_dt; // schon registriert
+                        ziel->datentyp = ziel_dt;
+                        continue;
                     }
                     SEM_symbol_t sym = sem_symbol_datentyp(
                         speicher, ziel->spanne, SYM_VARIABLE, SYM_BEHANDELT, ziel->name, ziel_dt);

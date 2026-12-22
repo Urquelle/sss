@@ -964,6 +964,21 @@ ir_vm_prüfer_repl_sitzung_und_fehler_reset_prüfen(SPF_schöpfer_t* schöpfer, 
     bis_sf_hinzufügen(&repl_ps, &puf, '\0');
     TEST_ANNAHME(0 == strcmp(&bis_sf_wert(&puf, 0), "35\n"), "REPL muss '35\\n' ausgeben");
 
+    // Namen aus einer Mehrfachbindung bleiben erhalten (sss-hndk)
+    static const char* bindungen[] = {
+        "Beide || (n | G32) -> (G32; G32) { ergo n; n + 1. }",
+        "l; r |= Beide(40).", "r = 50", "l =; m |= Beide(60)",
+    };
+    for (size_t i = 0; i < sizeof(bindungen) / sizeof(bindungen[0]); ++i)
+    {
+        SPF_repl_ergebnis_t b = spf_repl_zeile_ausführen(repl, bis_text((char*)bindungen[i]), NULL, &puf);
+        TEST_ANNAHME_GL_G32(1, b.erfolgreich, "REPL Mehrfachbindung fehlgeschlagen");
+    }
+    bis_sf_leeren(&puf);
+    spf_repl_zeile_ausführen(repl, bis_text("l * 10000 + r * 100 + m"), NULL, &puf);
+    bis_sf_hinzufügen(&repl_ps, &puf, '\0');
+    TEST_ANNAHME(0 == strcmp(&bis_sf_wert(&puf, 0), "605061\n"), "REPL muss '605061\\n' ausgeben");
+
     // Am Ende der Eingabe wird Offenes ausgeführt, wie es ist
     SPF_repl_ergebnis_t a1 = spf_repl_zeile_ausführen(repl, bis_text("Plus(p;"), NULL, NULL);
     TEST_ANNAHME_GL_G32(1, a1.unvollständig, "REPL offener Aufruf muss warten");
@@ -1319,6 +1334,26 @@ ir_vm_prüfer_mehrfach_rückgabe_register_und_bindung_prüfen(SPF_schöpfer_t* s
     TEST_ANNAHME_GL_G32(1, z.kompilierung_ok, "Markierte Ziele: Kompilierung fehlgeschlagen");
     TEST_ANNAHME_GL_G32(1, z.vm_ergebnis.erfolgreich, "Markierte Ziele: Ausfuehrung fehlgeschlagen");
     TEST_ANNAHME_GL_G32(800, (g32)z.vm_ergebnis.rückgabe_ganz, "Markierte Ziele: Summe muss 800 sein");
+
+    // Auf Dateiebene führt die Bindung globale Variablen ein (sss-hndk), auch mit Zuweisungen dazwischen
+    QS_e2e_ergebnis_t g = qs_e2e_ausführen(schöpfer, "mehrfach_global.sss",
+        "P || schablone { x | G64. y | G64. }\n"
+        "F || (a | G64) -> (G64; G64) { ergo a; a + 1. }\n"
+        "MitP || (a | G64) -> (P; G64) { ergo { /x = a; /y = a + 1 }; a + 2. }\n"
+        "vorher | G64 = 1.\n"
+        "a; b |= F(vorher + 1).\n"                    // a=2, b=3
+        "p; * |= MitP(b).\n"                          // p = { 3; 4 }
+        "vorher =; c |= F(20).\n"                     // vorher=20, c=21
+        "f | [3]G64. i | G64 = 1.\n"
+        "i =; f[i] =; d ||= Drei().\n"                // f[1]=2 (Index vor der Zuweisung), i=0, d=300
+        "Drei || () -> (G64; G64; G64) { ergo 0; 2; 300. }\n"
+        "u, v | G64 = 5.\n"                           // zwei Variablen, nicht zwei Namen für eine
+        "Summe || () -> G64 { ergo a + b + p/x + p/y + vorher + c + f[1] * 1000 + i + d + u + v * 10000. }\n"
+        "Ausführen || () -> G64 { b += 10. v = 6. ergo Summe(). }\n",
+        0);
+    TEST_ANNAHME_GL_G32(1, g.kompilierung_ok, "Globale Bindung: Kompilierung fehlgeschlagen");
+    TEST_ANNAHME_GL_G32(1, g.vm_ergebnis.erfolgreich, "Globale Bindung: Ausfuehrung fehlgeschlagen");
+    TEST_ANNAHME_GL_G32(62368, (g32)g.vm_ergebnis.rückgabe_ganz, "Globale Bindung: Summe muss 62368 sein");
 
     // Felder, Elemente und `*zeiger` als Ziele (sss-kb6g)
     QS_e2e_ergebnis_t o = qs_e2e_ausführen(schöpfer, "mehrfach_orte.sss",

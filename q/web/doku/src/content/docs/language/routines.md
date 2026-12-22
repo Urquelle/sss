@@ -70,6 +70,8 @@ Ausführen || () -> G32
   (`:=` in Go does.) `|=` in an inner block still declares a new variable.
 - `||=` is error E0058 if every target already exists, or if a name belongs to a parameter, a `für`
   element or a variable outside the routine. Write `x =` or `x |` to say what you mean.
+- At file level, new names are global variables like those of a single declaration: every routine sees
+  them, and they get their values before the program starts.
 
 ### Fields and elements as targets
 

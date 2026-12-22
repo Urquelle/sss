@@ -104,3 +104,131 @@ sem_bindung_ort_analysieren(
             speicher, semantik->diagnostik, ziel->spanne, dt, quelle);
     }
 }
+
+// --- Mehrfachbindung auf Dateiebene --------------------------------------------------------------
+//
+// `a; b |= F().` führt dort globale Variablen ein wie `a |= F().`: Jede Routine sieht sie, und sie bekommen ihren
+// Wert vor dem Programm. Jedes Ziel trägt dafür eine eigene Deklaration, die nicht im Syntaxbaum steht.
+
+static void
+sem_globale_bindung_symbol(
+    BIS_speicher_t* speicher, SEM_t* semantik, SYN_knoten_t* bindung, SYN_bindung_ziel_t* ziel)
+{
+    BIS_Feld(Syn_Ausdruck) namen = bis_feld_zgr(speicher, sizeof(SYN_knoten_t));
+    SYN_knoten_t* name = syn_ausdruck_bezeichner(speicher, ziel->spanne, ziel->name);
+    bis_feld_zgr_hinzufügen(speicher, &namen, name);
+    SYN_knoten_t* dekl = syn_deklaration_variable(speicher, ziel->spanne, namen, ziel->spezifizierung, NULL);
+    dekl->deklaration->bindung = bindung;
+
+    SEM_symbol_t symbol = sem_symbol_datentyp(speicher, ziel->spanne, SYM_VARIABLE, SYM_UNBEHANDELT, ziel->name, NULL);
+    symbol.knoten = dekl;
+    ziel->symbol = sem_registrieren_symbol(speicher, semantik, semantik->zone, ziel->name, &symbol);
+    if (ziel->symbol == NULL)
+    {
+        spf_diagnostik_melden_fehler_bezeichner_bereits_vorhanden(
+            speicher, semantik->diagnostik, ziel->spanne, ziel->name);
+        ziel->ist_platzhalter = true;
+        ziel->ist_deklaration = false;
+        return;
+    }
+    name->symbol = ziel->symbol;
+    dekl->symbol = ziel->symbol;
+    dekl->deklaration->symbol = ziel->symbol;
+}
+
+static void
+sem_globale_bindung_registrieren(BIS_speicher_t* speicher, SEM_t* semantik, SYN_knoten_t* knoten)
+{
+    BIS_Feld(SYN_bindung_ziel_t*) ziele = knoten->anweisung->mehrfach_bindung.ziele;
+    w32 hat_neues = false;
+    for (g32 i = 0; i < bis_feld_anzahl(ziele); ++i)
+    {
+        SYN_bindung_ziel_t* ziel = bis_feld_zgr_element(ziele, i);
+        if (ziel->art == SYN_BINDUNG_AUTOMATISCH && !ziel->ist_platzhalter)
+        {
+            SEM_symbol_t* vorhanden = spf_sem_zone_symbol_suchen(semantik->zone, ziel->name, false);
+            if (vorhanden != NULL && vorhanden->art == SYM_VARIABLE)
+            {
+                sem_bindung_melden(speicher, semantik, ziel,
+                    "gibt es auf Dateiebene schon; '||=' weist nur lokalen Variablen zu. Schreibe hinter den Namen "
+                    "'=' zum Zuweisen.");
+                continue;
+            }
+            ziel->art = SYN_BINDUNG_NEU;
+        }
+        hat_neues = hat_neues || ziel->ist_deklaration;
+    }
+    if (!hat_neues)
+    {
+        return; // nur Zuweisungen: eine gewöhnliche Anweisung
+    }
+    knoten->anweisung->mehrfach_bindung.ist_global = true;
+
+    // Zuweisungen laufen erst mit den übrigen Anweisungen; bis dahin hält eine versteckte Variable den Wert.
+    // Orte vor Namen, damit in `i =; f[i] =; y |= F().` der Index das alte `i` meint.
+    BIS_Feld(SYN_knoten_t*) zuweisungen = bis_feld_zgr(speicher, sizeof(SYN_knoten_t));
+    for (g32 n = 0; n < 2 * bis_feld_anzahl(ziele); ++n)
+    {
+        SYN_bindung_ziel_t* ziel = bis_feld_zgr_element(ziele, n % bis_feld_anzahl(ziele));
+        if (ziel->ist_platzhalter || ziel->ist_deklaration ||
+            (ziel->ort != NULL) != (n < bis_feld_anzahl(ziele)))
+        {
+            continue;
+        }
+        SYN_knoten_t* links = ziel->ort != NULL
+            ? ziel->ort : syn_ausdruck_bezeichner(speicher, ziel->spanne, ziel->name);
+        ziel->ort = NULL;
+        ziel->name = sem_markierung_neu(speicher, semantik, bis_text("$bindung"));
+        ziel->art = SYN_BINDUNG_NEU;
+        ziel->ist_deklaration = true;
+        ziel->spezifizierung = syn_spezifizierung_ungültig(speicher, ziel->spanne);
+
+        SPF_glied_t* gleich = speicher->Anfordern(speicher, sizeof(SPF_glied_t));
+        *gleich = spf_glied(speicher, SPF_GLIED_ZUWEISUNG, ziel->spanne);
+        SYN_knoten_t* zuweisung = syn_anweisung_zuweisung(speicher, ziel->spanne, gleich, links,
+            syn_ausdruck_bezeichner(speicher, ziel->spanne, ziel->name));
+        bis_feld_zgr_hinzufügen(speicher, &zuweisungen, zuweisung);
+    }
+    knoten->anweisung->mehrfach_bindung.zuweisungen = zuweisungen;
+
+    for (g32 i = 0; i < bis_feld_anzahl(ziele); ++i)
+    {
+        SYN_bindung_ziel_t* ziel = bis_feld_zgr_element(ziele, i);
+        if (!ziel->ist_platzhalter)
+        {
+            sem_globale_bindung_symbol(speicher, semantik, knoten, ziel);
+        }
+    }
+}
+
+// Der Typ eines Ziels ergibt sich aus dem Aufruf, deshalb werden alle Ziele zusammen bestimmt
+static void
+sem_globale_bindung_analysieren(BIS_speicher_t* speicher, SEM_t* semantik, SYN_knoten_t* knoten)
+{
+    BIS_Feld(SYN_bindung_ziel_t*) ziele = knoten->anweisung->mehrfach_bindung.ziele;
+    for (g32 i = 0; i < bis_feld_anzahl(ziele); ++i)
+    {
+        SYN_bindung_ziel_t* ziel = bis_feld_zgr_element(ziele, i);
+        if (ziel->symbol != NULL)
+        {
+            ziel->symbol->status = SYM_IN_BEHANDLUNG;
+        }
+    }
+
+    sem_anweisung_analysieren(speicher, semantik, knoten, NULL);
+
+    for (g32 i = 0; i < bis_feld_anzahl(ziele); ++i)
+    {
+        SYN_bindung_ziel_t* ziel = bis_feld_zgr_element(ziele, i);
+        if (ziel->symbol == NULL)
+        {
+            continue;
+        }
+        if (!Datentyp_Gültig(ziel->symbol->datentyp))
+        {
+            ziel->symbol->datentyp = semantik->typen.ungültig; // der Aufruf ist schon gemeldet
+        }
+        ziel->symbol->status = SYM_BEHANDELT;
+        ziel->symbol->knoten->datentyp = ziel->symbol->datentyp;
+    }
+}

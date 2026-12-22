@@ -30,6 +30,14 @@ Vertauscht || (a | *Punkt; b | *Punkt) -> (Punkt; Punkt)
     ergo *b; *a.
 }
 
+## Auf Dateiebene führt eine Mehrfachbindung globale Variablen ein, die jede Routine sieht
+zwölftel; übrig |= Teile(100; 12).
+
+GlobaleSumme || () -> G64
+{
+    ergo zwölftel * 12 + übrig.
+}
+
 ## 3. Benamte Rückgaben mit Standardwerten. Die Namen sind keine Variablen im Rumpf;
 ## `ergo` darf genau die Rückgaben auslassen, die einen Standardwert haben.
 SicherTeilen || (a | G32; b | G32) -> (resultat | G32 = 0; fehler | FehlerOpt = /Nichts)
@@ -136,6 +144,9 @@ Ausführen || (parameter | []Text) -> G32
     i; werte[i] = Teile(20; 8).
     #ausgabe i
     #ausgabe werte[0]
+
+    ## Die globalen Variablen aus `zwölftel; übrig |= Teile(100; 12).`
+    #ausgabe GlobaleSumme()
 
     ## Zwei Elemente tauschen
     punkte | [2]Punkt = { { /x = 1; /y = 2 }; { /x = 3; /y = 4 } }.

@@ -968,8 +968,10 @@ senker_modul_symbol_suchen(SPF_senker_t* s, SEM_symbol_t* sym, BIS_text_t name)
             {
                 return e;
             }
-            // Bei aus Modulen uebernommenen Symbol-Kopien auch knoten vergleichen
-            if (sym->knoten != NULL && e->symbol != NULL && e->symbol->knoten == sym->knoten)
+            // Bei aus Modulen uebernommenen Symbol-Kopien auch knoten vergleichen;
+            // in `a, b | G32.` teilen sich verschiedene Namen einen Knoten
+            if (sym->knoten != NULL && e->symbol != NULL && e->symbol->knoten == sym->knoten &&
+                bis_text_ist_gleich(e->symbol->name, sym->name))
             {
                 return e;
             }
@@ -5240,7 +5242,7 @@ senker_anweisung_senken(SPF_senker_t* s, SYN_knoten_t* knoten)
                     // Wie bei der einfachen Zuweisung steht der Ort (auch sein Index) vor dem Aufruf fest
                     ziel_slots[i] = senker_lwert_adresse(s, z->ort);
                 }
-                else if (z->ist_deklaration)
+                else if (z->ist_deklaration && !anw->mehrfach_bindung.ist_global)
                 {
                     ziel_slots[i] = senker_symbol_slot_finden_oder_anlegen(s, z->symbol, z->name, z->datentyp);
                 }
@@ -7013,6 +7015,39 @@ senker_eingebaut_senken(SPF_senker_t* s, SPF_ir_routine_t* r, g32 eingebaut)
 }
 
 static void
+senker_globale_registrieren(SPF_senker_t* s, SEM_symbol_t* sym, BIS_text_t name, SEM_datentyp_t* dt)
+{
+    if (sym != NULL && senker_modul_symbol_suchen(s, sym, bis_text("")) != NULL)
+    {
+        return;
+    }
+
+    SPF_ir_typ_e t = spf_ir_typ_von_datentyp(dt);
+    if (t == SPF_IR_TYP_EINHEIT) t = SPF_IR_TYP_G32;
+    g64 größe = senker_datentyp_größe(dt);
+    g64 ausr = (dt != NULL && dt->ausrichtung > 0) ? dt->ausrichtung : 8;
+
+    SPF_ir_global_t* g = spf_ir_global_hinzufügen(s->speicher, s->modul, name, t, größe, ausr);
+    SPF_senker_symbol_eintrag_t eintrag = {
+        .symbol = sym,
+        .name = name,
+        .wert_id = SPF_IR_WERT_UNGÜLTIG,
+        .global_id = g->id,
+        .routine_id = SPF_IR_ROUTINE_UNGÜLTIG,
+        .datentyp = dt,
+    };
+    bis_sf_hinzufügen(s->speicher, &s->modul_symbole, eintrag);
+}
+
+// `a; b |= F().` auf Dateiebene
+static w32
+senker_ist_globale_bindung(const SYN_knoten_t* anw)
+{
+    return anw != NULL && anw->art == AST_KNOTEN_ANWEISUNG_MEHRFACH_BINDUNG &&
+        anw->anweisung->mehrfach_bindung.ist_global;
+}
+
+static void
 senker_asb_deklarationen_registrieren(SPF_senker_t* s, SYN_asb_t* asb, BIS_text_t modul_präfix)
 {
     if (asb == NULL)
@@ -7024,6 +7059,19 @@ senker_asb_deklarationen_registrieren(SPF_senker_t* s, SYN_asb_t* asb, BIS_text_
     for (g32 i = 0; i < anz; ++i)
     {
         SYN_knoten_t* anw = bis_feld_zgr_element(asb->anweisungen, i);
+        if (senker_ist_globale_bindung(anw))
+        {
+            BIS_feld_t ziele = anw->anweisung->mehrfach_bindung.ziele;
+            for (g32 z = 0; z < bis_feld_anzahl(ziele); ++z)
+            {
+                SYN_bindung_ziel_t* ziel = bis_feld_zgr_element(ziele, z);
+                if (ziel->symbol != NULL)
+                {
+                    senker_globale_registrieren(s, ziel->symbol, ziel->name, ziel->symbol->datentyp);
+                }
+            }
+            continue;
+        }
         if (anw == NULL || anw->art != AST_KNOTEN_ANWEISUNG_DEKLARATION)
         {
             continue;
@@ -7201,27 +7249,8 @@ senker_asb_deklarationen_registrieren(SPF_senker_t* s, SYN_asb_t* asb, BIS_text_
                 SYN_knoten_t* nk = bis_feld_zgr_element(namen, n);
                 BIS_text_t name = SynAusdr_Text(nk).wert;
                 SEM_symbol_t* sym = nk->symbol != NULL ? nk->symbol : dekl->symbol;
-                if (sym != NULL && senker_modul_symbol_suchen(s, sym, bis_text("")) != NULL)
-                {
-                    continue;
-                }
-
                 SEM_datentyp_t* dt = (sym != NULL && sym->datentyp != NULL) ? sym->datentyp : dekl->datentyp;
-                SPF_ir_typ_e t = spf_ir_typ_von_datentyp(dt);
-                if (t == SPF_IR_TYP_EINHEIT) t = SPF_IR_TYP_G32;
-                g64 größe = senker_datentyp_größe(dt);
-                g64 ausr = (dt != NULL && dt->ausrichtung > 0) ? dt->ausrichtung : 8;
-
-                SPF_ir_global_t* g = spf_ir_global_hinzufügen(s->speicher, s->modul, name, t, größe, ausr);
-                SPF_senker_symbol_eintrag_t eintrag = {
-                    .symbol = sym,
-                    .name = name,
-                    .wert_id = SPF_IR_WERT_UNGÜLTIG,
-                    .global_id = g->id,
-                    .routine_id = SPF_IR_ROUTINE_UNGÜLTIG,
-                    .datentyp = dt,
-                };
-                bis_sf_hinzufügen(s->speicher, &s->modul_symbole, eintrag);
+                senker_globale_registrieren(s, sym, name, dt);
             }
         }
     }
@@ -7549,6 +7578,18 @@ senker_asb_rümpfe_senken(SPF_senker_t* s, SYN_asb_t* asb, SPF_ir_routine_t* ini
             break;
         }
         SYN_knoten_t* anw = bis_feld_zgr_element(asb->anweisungen, i);
+        if (senker_ist_globale_bindung(anw) && init_routine != NULL && init_block_id != NULL)
+        {
+            s->aktuelle_routine = init_routine;
+            s->aktueller_block = *init_block_id;
+            bis_sf_leeren(&s->lokale_symbole);
+            bis_sf_leeren(&s->schleifen);
+            bis_sf_leeren(&s->final_stapel);
+            bis_sf_leeren(&s->markierungen);
+            senker_anweisung_senken(s, anw);
+            *init_block_id = s->aktueller_block;
+            continue;
+        }
         if (anw == NULL || anw->art != AST_KNOTEN_ANWEISUNG_DEKLARATION)
         {
             continue;
