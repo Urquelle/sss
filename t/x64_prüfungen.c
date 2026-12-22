@@ -46,6 +46,7 @@ x64_prüfer_alle_prüfungen_ausführen(
     x64_prüfer_prüfung_ausführen(schöpfer, prüfer, bis_text("x64 Kodierer, REX-Regeln & Marken-Auflösung"), x64_prüfer_kodierer_und_marken_prüfen, ausgabe);
     x64_prüfer_prüfung_ausführen(schöpfer, prüfer, bis_text("x64 Linear-Scan-Registerallokation (Win64 & SysV, Spills, Calls)"), x64_prüfer_linear_scan_regalloc_prüfen, ausgabe);
     x64_prüfer_prüfung_ausführen(schöpfer, prüfer, bis_text("x64 COFF (.obj) & ELF64 (.o) Objektdatei-Struktur"), x64_prüfer_coff_und_elf64_objekt_prüfen, ausgabe);
+    x64_prüfer_prüfung_ausführen(schöpfer, prüfer, bis_text("x64 Inspektionsdaten: Abwicklung, CodeView & DWARF"), x64_prüfer_inspektion_prüfen, ausgabe);
     x64_prüfer_prüfung_ausführen(schöpfer, prüfer, bis_text("x64 Native E2E Ausführung (-O0/-O2, ABI >6 Args, SSE2, *dyn)"), x64_prüfer_nativ_e2e_und_abi_prüfen, ausgabe);
     x64_prüfer_prüfung_ausführen(schöpfer, prüfer, bis_text("x64 Laufzeit-Sicherheit nativ (Überlauf, Div0 & Umbruch)"), x64_prüfer_nativ_sicherheit_und_fallen_prüfen, ausgabe);
     x64_prüfer_prüfung_ausführen(schöpfer, prüfer, bis_text("x64 N128/G128 nativ: Registerpaare, Aufrufe & Falten (-O0/-O2)"), x64_prüfer_nativ_128_bit_registerpaare_prüfen, ausgabe);
@@ -511,10 +512,10 @@ x64_prüfer_coff_und_elf64_objekt_prüfen(SPF_schöpfer_t* schöpfer, X64_Prüfe
     SPF_x64_artefakt_t* art_win = (SPF_x64_artefakt_t*)b_win.Übersetzen(&sp, modul, diag);
     TEST_ANNAHME_IST_NICHT_NULL(art_win, "Win64-COFF-Übersetzung fehlgeschlagen");
     TEST_ANNAHME(art_win->objekt.größe > 200, "COFF-Objekt zu klein");
-    // COFF Machine = 0x8664 (little-endian: 0x64, 0x86), NumberOfSections = 4
+    // COFF Machine = 0x8664 (little-endian: 0x64, 0x86), NumberOfSections = 6
     TEST_ANNAHME_GL_G32(0x64, art_win->objekt.daten[0], "COFF Machine Lo-Byte muss 0x64 sein");
     TEST_ANNAHME_GL_G32(0x86, art_win->objekt.daten[1], "COFF Machine Hi-Byte muss 0x86 sein");
-    TEST_ANNAHME_GL_G32(4, art_win->objekt.daten[2], "COFF muss 4 Sektionen besitzen");
+    TEST_ANNAHME_GL_G32(6, art_win->objekt.daten[2], "COFF muss 4 Sektionen, .pdata und .xdata besitzen");
     TEST_ANNAHME(art_win->statistik.code_bytes > 0, "COFF muss Maschinencode enthalten");
     TEST_ANNAHME(art_win->statistik.relro_bytes > 0, "COFF muss VTable/Texttabelle enthalten");
     TEST_ANNAHME(art_win->statistik.bss_bytes >= 8, "COFF muss globale .bss-Variable enthalten");
@@ -532,7 +533,7 @@ x64_prüfer_coff_und_elf64_objekt_prüfen(SPF_schöpfer_t* schöpfer, X64_Prüfe
     TEST_ANNAHME_GL_G32(1,    art_elf->objekt.daten[5], "ELFDATA2LSB = 1");
     TEST_ANNAHME_GL_G32(1,    art_elf->objekt.daten[16], "e_type = ET_REL (1)");
     TEST_ANNAHME_GL_G32(62,   art_elf->objekt.daten[18], "e_machine = EM_X86_64 (62)");
-    TEST_ANNAHME_GL_G32(11,   art_elf->objekt.daten[60], "e_shnum = 11 Sektionen");
+    TEST_ANNAHME_GL_G32(13,   art_elf->objekt.daten[60], "e_shnum = 11 Sektionen, .eh_frame und seine Relokationen");
 
     // 3. Objektdatei auf Platte schreiben (-c) und wieder entfernen
     BIS_text_t obj_pfad = bis_text("e/qs_x64_prüf.obj");
@@ -543,6 +544,206 @@ x64_prüfer_coff_und_elf64_objekt_prüfen(SPF_schöpfer_t* schöpfer, X64_Prüfe
     // 4. AOT-Ausführen über SPF_backend_t meldet sauber (kein Absturz)
     SPF_backend_ergebnis_t aot_erg = b_win.Ausführen(&sp, art_win, bis_text("Ausführen"), (SPF_backend_optionen_t){0});
     TEST_ANNAHME(!aot_erg.erfolgreich, "AOT-Backend::Ausführen muss false liefern");
+
+    bis_speicher_arena_zerstören(&sp);
+    return prüfung_ergebnis_erfolg();
+}
+
+typedef struct QS_objekt_abschnitt_t
+{
+    const n8* daten;
+    n32 größe;
+    n32 reloks;
+} QS_objekt_abschnitt_t;
+
+static n64
+qs_zahl(const n8* daten, g32 bytes)
+{
+    n64 erg = 0;
+    memcpy(&erg, daten, (size_t)bytes); // x86-64: niedrigstes Byte zuerst
+    return erg;
+}
+
+static QS_objekt_abschnitt_t
+qs_coff_abschnitt(const SPF_x64_artefakt_t* artefakt, const char* name)
+{
+    const n8* d = artefakt->objekt.daten;
+    for (n64 s = 0; s < qs_zahl(d + 2, 2); ++s)
+    {
+        const n8* kopf = d + 20 + s * 40;
+        if (strncmp((const char*)kopf, name, 8) == 0)
+        {
+            return (QS_objekt_abschnitt_t){ d + qs_zahl(kopf + 20, 4), (n32)qs_zahl(kopf + 16, 4), (n32)qs_zahl(kopf + 32, 2) };
+        }
+    }
+    return (QS_objekt_abschnitt_t){0};
+}
+
+static QS_objekt_abschnitt_t
+qs_elf_abschnitt(const SPF_x64_artefakt_t* artefakt, const char* name)
+{
+    const n8* d = artefakt->objekt.daten;
+    const n8* köpfe = d + qs_zahl(d + 40, 8);
+    const n8* namen = d + qs_zahl(köpfe + qs_zahl(d + 62, 2) * 64 + 24, 8);
+    for (n64 s = 0; s < qs_zahl(d + 60, 2); ++s)
+    {
+        const n8* kopf = köpfe + s * 64;
+        if (strcmp((const char*)namen + qs_zahl(kopf, 4), name) == 0)
+        {
+            return (QS_objekt_abschnitt_t){ d + qs_zahl(kopf + 24, 8), (n32)qs_zahl(kopf + 32, 8), 0 };
+        }
+    }
+    return (QS_objekt_abschnitt_t){0};
+}
+
+static w32
+qs_enthält(QS_objekt_abschnitt_t a, const char* text)
+{
+    size_t länge = strlen(text) + 1; // samt Ende
+    for (size_t i = 0; i + länge <= a.größe; ++i)
+    {
+        if (memcmp(a.daten + i, text, länge) == 0)
+        {
+            return true;
+        }
+    }
+    return false;
+}
+
+// Was Visual Studio, gdb und lldb lesen, muss in sich stimmen; angezeigt haben sie es von Hand geprüft (sss-3qs.3)
+Prüfung_Ergebnis
+x64_prüfer_inspektion_prüfen(SPF_schöpfer_t* schöpfer, X64_Prüfer* prüfer)
+{
+    (void)prüfer;
+    BIS_speicher_t sp = bis_speicher_arena(BIS_SPEICHER_MERKMAL_0);
+    const char* quelle =
+        "Option[T] || variante { Nichts. Etwas | T. }\n"
+        "Knoten || schablone { wert_hier | G32. nächster | Option[*Knoten] = /Nichts. }\n"
+        "Form || variante { Leer. Kreis | D64. Rechteck | (G32; G32). }\n"
+        "zähler | G32 = 3.\n"
+        "Summe || (k | *Knoten; faktor | G32) -> G32\n"
+        "{\n"
+        "    erg | G32 = 0.\n"
+        "    für i | 0..zähler\n"
+        "    {\n"
+        "        schritt |= k/wert_hier * faktor.\n"
+        "        erg += schritt.\n"
+        "    }\n"
+        "    ergo erg.\n"
+        "}\n"
+        "Ausführen || () -> G32\n"
+        "{\n"
+        "    k | Knoten = { /wert_hier = 7 }.\n"
+        "    form | Form = /Rechteck(2; 3).\n"
+        "    wenn form == /Leer { ergo 1. }\n"
+        "    ergo Summe(&k; 2).\n"
+        "}\n";
+    SPF_ir_modul_t* modul = qs_x64_text_zu_ir(&sp, schöpfer->bs, bis_text("insp_test.sss"), bis_text((char*)quelle),
+        SPF_SICHERHEIT_DEBUG, SPF_OPT_STUFE_O0);
+    TEST_ANNAHME_IST_NICHT_NULL(modul, "IR-Modul fehlgeschlagen");
+    SPF_diagnostik_t* diag = spf_diagnostik(&sp);
+    SPF_backend_t windows = spf_x64_backend_für_ziel(SPF_X64_ZIEL_WIN64);
+    SPF_backend_t linux_ziel = spf_x64_backend_für_ziel(SPF_X64_ZIEL_SYSV);
+
+    // Abwicklungsdaten gibt es immer, alles andere nur auf Wunsch
+    SPF_x64_artefakt_t* ohne = (SPF_x64_artefakt_t*)windows.Übersetzen(&sp, modul, diag);
+    TEST_ANNAHME(ohne != NULL && qs_coff_abschnitt(ohne, ".pdata").größe > 0, "Ohne --inspektion fehlt .pdata");
+    TEST_ANNAHME(qs_coff_abschnitt(ohne, ".debug$S").größe == 0, "Ohne --inspektion gibt es kein CodeView");
+    modul->inspektion = true;
+    SPF_x64_artefakt_t* coff = (SPF_x64_artefakt_t*)windows.Übersetzen(&sp, modul, diag);
+    SPF_x64_artefakt_t* elf = (SPF_x64_artefakt_t*)linux_ziel.Übersetzen(&sp, modul, diag);
+    TEST_ANNAHME(coff != NULL && elf != NULL, "Übersetzen mit --inspektion fehlgeschlagen");
+
+    // .pdata: aufsteigende Bereiche, je drei Verweise; .xdata: Version 1, Rahmen über RBP
+    QS_objekt_abschnitt_t pdata = qs_coff_abschnitt(coff, ".pdata");
+    QS_objekt_abschnitt_t xdata = qs_coff_abschnitt(coff, ".xdata");
+    TEST_ANNAHME(pdata.größe >= 24 && pdata.größe % 12 == 0 && pdata.reloks == pdata.größe / 4, ".pdata ist unvollständig");
+    n64 ende = 0;
+    for (n32 i = 0; i < pdata.größe; i += 12)
+    {
+        n64 von = qs_zahl(pdata.daten + i, 4);
+        n64 bis = qs_zahl(pdata.daten + i + 4, 4);
+        n64 info = qs_zahl(pdata.daten + i + 8, 4);
+        TEST_ANNAHME(von >= ende && von < bis, ".pdata muss aufsteigend sortiert sein");
+        TEST_ANNAHME(info + 4 <= xdata.größe && xdata.daten[info] == 1, "Abwicklungsdaten müssen Version 1 haben");
+        TEST_ANNAHME_GL_G32(5, xdata.daten[info + 3] & 15, "Der Rahmen hängt an RBP");
+        ende = bis;
+    }
+
+    // .debug$T: Sätze auf 4 Bytes, Verweise nur auf frühere Typen
+    QS_objekt_abschnitt_t typen = qs_coff_abschnitt(coff, ".debug$T");
+    TEST_ANNAHME(typen.größe > 4 && qs_zahl(typen.daten, 4) == 4, ".debug$T beginnt mit der Kennung 4");
+    n64 nummer = 0x1000;
+    n32 stelle = 4;
+    for (; stelle < typen.größe; ++nummer)
+    {
+        n32 länge = (n32)qs_zahl(typen.daten + stelle, 2) + 2;
+        TEST_ANNAHME(länge % 4 == 0, "Typsätze müssen auf 4 Bytes enden");
+        if (qs_zahl(typen.daten + stelle + 2, 2) == 0x1002)
+        {
+            TEST_ANNAHME(qs_zahl(typen.daten + stelle + 4, 4) < nummer, "Ein Zeiger verweist nur auf frühere Typen");
+        }
+        stelle += länge;
+    }
+    TEST_ANNAHME(stelle == typen.größe, ".debug$T muss genau aufgehen");
+    TEST_ANNAHME(qs_enthält(typen, "Knoten") && qs_enthält(typen, "Form::Art") && qs_enthält(typen, "wert_hier"),
+        "Typen und ihre Felder fehlen in .debug$T");
+
+    // .debug$S: Teile gehen auf, jeder Block wird geschlossen
+    QS_objekt_abschnitt_t symbole = qs_coff_abschnitt(coff, ".debug$S");
+    g32 tiefe = 0;
+    g32 zeilenteile = 0;
+    for (stelle = 4; stelle < symbole.größe;)
+    {
+        n64 art = qs_zahl(symbole.daten + stelle, 4);
+        n32 größe = (n32)qs_zahl(symbole.daten + stelle + 4, 4);
+        zeilenteile += art == 0xF2 ? 1 : 0;
+        for (n32 s = 0; art == 0xF1 && s < größe; s += (n32)qs_zahl(symbole.daten + stelle + 8 + s, 2) + 2)
+        {
+            n64 satz = qs_zahl(symbole.daten + stelle + 8 + s + 2, 2);
+            tiefe += satz == 0x110F || satz == 0x1103 ? 1 : satz == 0x0006 ? -1 : 0;
+            TEST_ANNAHME(tiefe >= 0, "Ein Block endet, der nie begann");
+        }
+        stelle += 8 + ((größe + 3) & ~3U);
+    }
+    TEST_ANNAHME(stelle == symbole.größe && tiefe == 0, "Blöcke in .debug$S müssen aufgehen");
+    TEST_ANNAHME(zeilenteile >= 2, "Jede Routine braucht Zeilen");
+    TEST_ANNAHME(qs_enthält(symbole, "Summe") && qs_enthält(symbole, "schritt") && qs_enthält(symbole, "zähler"),
+        "Routinen und Variablen fehlen in .debug$S");
+
+    // DWARF: Längen am Anfang stimmen, Namen sind da
+    QS_objekt_abschnitt_t info = qs_elf_abschnitt(elf, ".debug_info");
+    QS_objekt_abschnitt_t zeilen = qs_elf_abschnitt(elf, ".debug_line");
+    TEST_ANNAHME(info.größe > 11 && qs_zahl(info.daten, 4) == info.größe - 4, "Länge von .debug_info stimmt nicht");
+    TEST_ANNAHME(zeilen.größe > 10 && qs_zahl(zeilen.daten, 4) == zeilen.größe - 4, "Länge von .debug_line stimmt nicht");
+    TEST_ANNAHME(qs_enthält(info, "Summe") && qs_enthält(info, "schritt") && qs_enthält(info, "Rechteck"),
+        "Routinen, Variablen und Typen fehlen in .debug_info");
+    QS_objekt_abschnitt_t rahmen = qs_elf_abschnitt(elf, ".eh_frame");
+    g32 einträge = 0;
+    for (stelle = 0; stelle < rahmen.größe; ++einträge)
+    {
+        n32 länge = (n32)qs_zahl(rahmen.daten + stelle, 4) + 4;
+        TEST_ANNAHME(länge % 8 == 0, "Einträge in .eh_frame müssen auf 8 Bytes enden");
+        stelle += länge;
+    }
+    TEST_ANNAHME(stelle == rahmen.größe && einträge == (g32)(pdata.größe / 12) + 1, ".eh_frame braucht je Routine einen Eintrag");
+
+    // Das Programm selbst rechnet wie zuvor
+#if defined(_WIN32) || defined(WIN32)
+    const char* exe = "e/qs_x64_inspektion.exe";
+#else
+    const char* exe = "e/qs_x64_inspektion";
+#endif
+    g32 exit_code = 0;
+    char ausgabe_puffer[1024] = {0};
+    w32 ok = qs_x64_nativ_bauen_und_ausführen(
+        &sp, &schöpfer->bs, modul, exe, &exit_code, ausgabe_puffer, (g64)sizeof(ausgabe_puffer));
+    TEST_ANNAHME(ok, "Verknüpfen mit --inspektion fehlgeschlagen");
+    TEST_ANNAHME_GL_G32(42, exit_code, "Das Ergebnis darf sich nicht ändern");
+#if defined(_WIN32) || defined(WIN32)
+    TEST_ANNAHME(bis_bs_datei_existiert(&schöpfer->bs, bis_text("e/qs_x64_inspektion.pdb")), "Die PDB fehlt");
+    bis_bs_datei_löschen(&schöpfer->bs, bis_text("e/qs_x64_inspektion.pdb"));
+#endif
 
     bis_speicher_arena_zerstören(&sp);
     return prüfung_ergebnis_erfolg();

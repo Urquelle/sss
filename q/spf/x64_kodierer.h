@@ -79,6 +79,12 @@ typedef enum SPF_x64_relok_art_e
     SPF_X64_RELOK_CALL_REL32 = 0, // PC-relativer Funktionsaufruf (COFF REL32 / ELF PLT32)
     SPF_X64_RELOK_DATA_REL32 = 1, // RIP-relativer Datenzugriff   (COFF REL32 / ELF PC32)
     SPF_X64_RELOK_ADDR64     = 2, // Absoluter 64-Bit-Zeiger      (COFF ADDR64 / ELF R_X86_64_64)
+    // Nur in Zusatzabschnitten (SPF_x64_zusatz_t)
+    SPF_X64_RELOK_ADDR32     = 3, // Absolute 32-Bit-Adresse, hier Versatz in einem Abschnitt (ELF R_X86_64_32)
+    SPF_X64_RELOK_PC32       = 4, // Abstand von der Stelle selbst                            (ELF R_X86_64_PC32)
+    SPF_X64_RELOK_BILD32     = 5, // Abstand vom Anfang des Abbilds                           (COFF ADDR32NB)
+    SPF_X64_RELOK_ABSCHNITT32 = 6, // Versatz im Abschnitt                                    (COFF SECREL)
+    SPF_X64_RELOK_ABSCHNITT16 = 7, // Nummer des Abschnitts                                   (COFF SECTION)
 } SPF_x64_relok_art_e;
 
 typedef struct SPF_x64_relok_t SPF_x64_relok_t;
@@ -124,6 +130,7 @@ w32 spf_x64_kod_marken_auflösen(SPF_x64_kodierer_t* kod);
 void spf_x64_push(SPF_x64_kodierer_t* kod, SPF_x64_reg_e reg);
 void spf_x64_pop(SPF_x64_kodierer_t* kod, SPF_x64_reg_e reg);
 void spf_x64_ret(SPF_x64_kodierer_t* kod);
+void spf_x64_ud2(SPF_x64_kodierer_t* kod);
 void spf_x64_nop(SPF_x64_kodierer_t* kod);
 
 // Datenbewegung (GPR)

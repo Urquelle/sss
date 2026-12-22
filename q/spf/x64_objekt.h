@@ -26,6 +26,21 @@ struct SPF_x64_symbol_t
     w32 ist_funktion;
 };
 
+// Weiterer Abschnitt, etwa für Abwicklungsdaten; `symbol` der Relokationen ist ein Symbol oder ein Abschnittsname
+typedef struct SPF_x64_zusatz_t SPF_x64_zusatz_t;
+struct SPF_x64_zusatz_t
+{
+    const char* name;  // COFF: höchstens 8 Zeichen
+    w32 wird_geladen;  // unwahr: nur für Werkzeuge, nicht im Speicher des Programms
+    n32 ausrichtung;
+    const n8* bytes;   // COFF: mit eingetragenen Addenden
+    n32 größe;
+    const SPF_x64_relok_t* reloks;
+    n32 relok_anzahl;
+};
+
+#define SPF_X64_MAX_ZUSÄTZE 8
+
 typedef struct SPF_x64_objekt_eingabe_t SPF_x64_objekt_eingabe_t;
 struct SPF_x64_objekt_eingabe_t
 {
@@ -46,6 +61,9 @@ struct SPF_x64_objekt_eingabe_t
 
     const SPF_x64_symbol_t* symbole;
     n32 symbol_anzahl;
+
+    SPF_x64_zusatz_t zusätze[SPF_X64_MAX_ZUSÄTZE];
+    n32 zusatz_anzahl;
 };
 
 typedef struct SPF_x64_objekt_puffer_t SPF_x64_objekt_puffer_t;

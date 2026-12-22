@@ -1,4 +1,5 @@
 #include "spf/x64.h"
+#include "spf/x64_inspektion.h"
 
 #define SPF_X64_MAX_BIBLIOTHEKEN 64
 #define SPF_X64_UMGEBUNG         SPF_X64_R15 // reserviert, siehe x64_regalloc.c
@@ -43,14 +44,16 @@ struct SPF_x64_modul_bau_t
     n32 texte_anzahl;
     n32 modul_info_relro_versatz;
     SPF_x64_statistik_t statistik;
+    SPF_x64_inspektion_t insp;
 };
 
-// Rechenfalle mit eigener Quellstelle (umgebung/panik_steuerung)
+// Rechenfalle mit eigener Quellstelle (umgebung/panik_steuerung, --inspektion)
 typedef struct SPF_x64_panik_stelle_t
 {
     g32 marke;
-    g32 routine_id;
+    g32 routine_id; // -1: gleich die Laufzeit rufen
     g32 grund; // 0: steht in RAX
+    SPF_ir_ort_t ort;
 } SPF_x64_panik_stelle_t;
 
 typedef struct SPF_x64_routine_bau_t SPF_x64_routine_bau_t;
@@ -86,6 +89,11 @@ struct SPF_x64_routine_bau_t
     w32 hat_alloka;
     w32 hat_umgebung_setzen;
     w32 hat_ergebnis;
+
+    // Nur mit --inspektion: je SSA-Wert die Nummer seines Merkplatzes + 1, [rbp - merk_basis - nr*8]
+    g32* merkplätze;
+    g32 merkplatz_anzahl;
+    g32 merk_basis;
 };
 
 static void
@@ -306,12 +314,13 @@ x64_wert_speichern_xmm(SPF_x64_routine_bau_t* rb, g32 wert_id, SPF_x64_xmm_e que
 static g32
 x64_falle(SPF_x64_routine_bau_t* rb, const SPF_ir_anweisung_t* ia, g32 grund)
 {
-    if (ia->panik_routine > 0)
+    if (ia->panik_routine > 0 || rb->mb->insp.voll)
     {
         SPF_x64_panik_stelle_t stelle = {
             .marke = spf_x64_kod_marke_neu(rb->mb->kod),
             .routine_id = ia->panik_routine - 1,
             .grund = grund,
+            .ort = ia->ort,
         };
         bis_sf_hinzufügen(rb->mb->speicher, &rb->panik_stellen, stelle);
         return stelle.marke;
@@ -328,6 +337,115 @@ x64_falle(SPF_x64_routine_bau_t* rb, const SPF_ir_anweisung_t* ia, g32 grund)
     }
     rb->braucht_trap_mod0 = true;
     return rb->trap_mod0_marke;
+}
+
+// --- Mitschreiben für x64_inspektion.c ---
+
+static SPF_x64_insp_routine_t*
+x64_insp_beginnen(SPF_x64_modul_bau_t* mb, BIS_text_t symbol, const SPF_ir_routine_t* routine)
+{
+    SPF_x64_insp_routine_t neu = { .ir = routine, .symbol = symbol, .von = spf_x64_kod_position(mb->kod) };
+    bis_sf_init(&neu.sicherungen);
+    bis_sf_init(&neu.zeilen);
+    bis_sf_init(&neu.variablen);
+    bis_sf_hinzufügen(mb->speicher, &mb->insp.routinen, neu);
+    return bis_sf_letztes(&mb->insp.routinen);
+}
+
+// Gleich nach dem Befehl, der `reg` in [rbp - unter_rbp] ablegt
+static void
+x64_insp_gesichert(SPF_x64_modul_bau_t* mb, SPF_x64_insp_routine_t* ir, SPF_x64_reg_e reg, g32 unter_rbp)
+{
+    SPF_x64_insp_sicherung_t s = { .reg = reg, .unter_rbp = unter_rbp, .ab = spf_x64_kod_position(mb->kod) };
+    bis_sf_hinzufügen(mb->speicher, &ir->sicherungen, s);
+}
+
+// Ab hier gehört der Code zu `ort`
+static void
+x64_insp_zeile(SPF_x64_modul_bau_t* mb, SPF_x64_insp_routine_t* ir, SPF_ir_ort_t ort)
+{
+    if (!mb->insp.voll || ort.quelle <= 0)
+    {
+        return;
+    }
+    n64 anzahl = bis_sf_anzahl(&ir->zeilen);
+    const SPF_x64_insp_zeile_t* letzte = anzahl > 0 ? bis_sf_element(&ir->zeilen, anzahl - 1) : NULL;
+    if (letzte == NULL || letzte->ort.quelle != ort.quelle || letzte->ort.versatz != ort.versatz)
+    {
+        SPF_x64_insp_zeile_t z = { .versatz = spf_x64_kod_position(mb->kod), .ort = ort };
+        bis_sf_hinzufügen(mb->speicher, &ir->zeilen, z);
+    }
+}
+
+// Kommt der Code nach den `final`-Aufrufen auf die Zeile von `ergo` zurück? Ein Haltepunkt dort hielte sonst zweimal
+static w32
+x64_insp_zeile_wiederholt(
+    const SPF_x64_modul_bau_t* mb, const SPF_x64_insp_routine_t* ir, SPF_ir_ort_t ort, SPF_ir_ort_t ergo)
+{
+    g32 zeile = 0;
+    g32 spalte = 0;
+    if (ort.quelle != ergo.quelle || ort.versatz < ergo.versatz)
+    {
+        return false;
+    }
+    g32 ergo_zeile = 0;
+    spf_ir_ort_auflösen(mb->modul, ergo, &ergo_zeile, &spalte);
+    spf_ir_ort_auflösen(mb->modul, ort, &zeile, &spalte);
+    if (zeile != ergo_zeile)
+    {
+        return false;
+    }
+    for (n64 i = bis_sf_anzahl(&ir->zeilen); i > 1; --i) // die erste ist der Kopf der Routine
+    {
+        SPF_ir_ort_t anderer = bis_sf_element(&ir->zeilen, i - 1)->ort;
+        g64 abstand = (g64)anderer.versatz - (g64)ort.versatz;
+        if (anderer.quelle == ort.quelle && abstand > -4096 && abstand < 4096)
+        {
+            g32 andere_zeile = 0;
+            spf_ir_ort_auflösen(mb->modul, anderer, &andere_zeile, &spalte);
+            if (andere_zeile == zeile)
+            {
+                return true;
+            }
+        }
+    }
+    return false;
+}
+
+// Eine Variable gilt im Code vom ersten bis zum letzten Befehl aus ihrem Bereich im Quelltext
+static void
+x64_insp_variablen(SPF_x64_routine_bau_t* rb, SPF_x64_insp_routine_t* ir)
+{
+    for (n64 i = 0; rb->mb->insp.voll && i < bis_sf_anzahl(&rb->routine->variablen); ++i)
+    {
+        const SPF_ir_variable_t* v = bis_sf_element(&rb->routine->variablen, i);
+        if (v->adresse < 0 || v->adresse >= rb->ra->wert_anzahl || rb->merkplätze[v->adresse] == 0)
+        {
+            continue;
+        }
+        SPF_x64_insp_variable_t neu = { .ir = v, .von = ir->von, .bis = ir->bis,
+            .unter_rbp = rb->merk_basis + (rb->merkplätze[v->adresse] - 1) * 8 };
+        if (!v->ist_parameter)
+        {
+            neu.von = ir->bis;
+            neu.bis = ir->von;
+            for (n64 z = 0; z < bis_sf_anzahl(&ir->zeilen); ++z)
+            {
+                const SPF_x64_insp_zeile_t* zeile = bis_sf_element(&ir->zeilen, z);
+                if (zeile->ort.quelle == v->quelle && zeile->ort.versatz >= v->von && zeile->ort.versatz < v->bis)
+                {
+                    n32 ende = z + 1 < bis_sf_anzahl(&ir->zeilen)
+                        ? bis_sf_element(&ir->zeilen, z + 1)->versatz : ir->bis;
+                    neu.von = zeile->versatz < neu.von ? zeile->versatz : neu.von;
+                    neu.bis = ende > neu.bis ? ende : neu.bis;
+                }
+            }
+        }
+        if (neu.von < neu.bis)
+        {
+            bis_sf_hinzufügen(rb->mb->speicher, &ir->variablen, neu);
+        }
+    }
 }
 
 static void
@@ -2127,6 +2245,27 @@ x64_routine_übersetzen(SPF_x64_modul_bau_t* mb, SPF_ir_routine_t* routine)
     rb.ra = ra;
     bis_sf_init(&rb.panik_stellen);
 
+    SPF_x64_insp_routine_t* insp = x64_insp_beginnen(mb, sym.name, routine);
+    SPF_ir_ort_t ende_ort = routine->ort; // schließende Klammer, sonst die letzte Anweisung
+    if (mb->insp.voll)
+    {
+        g64 größe = (g64)(ra->wert_anzahl + 1) * (g64)sizeof(g32);
+        rb.merkplätze = (g32*)mb->speicher->Anfordern(mb->speicher, größe);
+        memset(rb.merkplätze, 0, (size_t)größe);
+        for (n64 i = 0; i < bis_sf_anzahl(&routine->variablen); ++i)
+        {
+            const SPF_ir_variable_t* v = bis_sf_element(&routine->variablen, i);
+            if (v->adresse >= 0 && v->adresse < ra->wert_anzahl && rb.merkplätze[v->adresse] == 0)
+            {
+                rb.merkplätze[v->adresse] = ++rb.merkplatz_anzahl;
+            }
+            if (v->quelle == ende_ort.quelle && v->bis - 1 > ende_ort.versatz)
+            {
+                ende_ort.versatz = v->bis - 1;
+            }
+        }
+    }
+
     // Routine scannen: max_call_args, max_par_args, ALLOKA, UMGEBUNG_SETZEN
     g32 max_call_args = 0;
     g32 max_par_args = 0;
@@ -2141,6 +2280,10 @@ x64_routine_übersetzen(SPF_x64_modul_bau_t* mb, SPF_ir_routine_t* routine)
             if (ia->op == SPF_IR_OP_ALLOKA) rb.hat_alloka = true;
             if (ia->op == SPF_IR_OP_UMGEBUNG_SETZEN) rb.hat_umgebung_setzen = true;
             if (ia->op == SPF_IR_OP_ERGEBNIS) rb.hat_ergebnis = true;
+            if (ia->ort.quelle == ende_ort.quelle && ia->ort.versatz > ende_ort.versatz)
+            {
+                ende_ort.versatz = ia->ort.versatz;
+            }
             if ((ia->op == SPF_IR_OP_AUFRUF || ia->op == SPF_IR_OP_AUFRUF_INDIREKT) &&
                 ia->arg_anzahl * 2 > max_call_args)
             {
@@ -2226,6 +2369,9 @@ x64_routine_übersetzen(SPF_x64_modul_bau_t* mb, SPF_ir_routine_t* routine)
     cur += 48; // drei 128-Bit-Zwischenspeicher
     rb.temp128_versatz = cur;
 
+    rb.merk_basis = cur + 8;
+    cur += rb.merkplatz_anzahl * 8;
+
     g32 ausgang_bytes = 0;
     if (mb->ziel == SPF_X64_ZIEL_WIN64)
     {
@@ -2258,11 +2404,14 @@ x64_routine_übersetzen(SPF_x64_modul_bau_t* mb, SPF_ir_routine_t* routine)
     rb.trap_mod0_marke = spf_x64_kod_marke_neu(kod);
 
     // === PROLOG ===
+    x64_insp_zeile(mb, insp, routine->ort);
     spf_x64_push(kod, SPF_X64_RBP);
     spf_x64_mov_rr(kod, SPF_X64_RBP, SPF_X64_RSP);
+    insp->rahmen_ab = spf_x64_kod_position(kod);
     for (g32 i = 0; i < rb.gesicherte_gpr_anzahl; ++i)
     {
         spf_x64_push(kod, rb.gesicherte_gprs[i]);
+        x64_insp_gesichert(mb, insp, rb.gesicherte_gprs[i], (i + 1) * 8);
     }
     if (lokal_bytes > 0)
     {
@@ -2367,6 +2516,15 @@ x64_routine_übersetzen(SPF_x64_modul_bau_t* mb, SPF_ir_routine_t* routine)
     {
         spf_x64_mov_mr64(kod, SPF_X64_RBP, -rb.umg_versatz, SPF_X64_UMGEBUNG);
     }
+    if (rb.merkplatz_anzahl > 0)
+    {
+        spf_x64_xor_r32_r32(kod, SPF_X64_RAX, SPF_X64_RAX);
+        for (g32 i = 0; i < rb.merkplatz_anzahl; ++i)
+        {
+            spf_x64_mov_mr64(kod, SPF_X64_RBP, -(rb.merk_basis + i * 8), SPF_X64_RAX);
+        }
+    }
+    insp->prolog_ende = spf_x64_kod_position(kod);
 
     // === BASISBLÖCKE ===
     for (n64 bi = 0; bi < block_anz; ++bi)
@@ -2377,11 +2535,25 @@ x64_routine_übersetzen(SPF_x64_modul_bau_t* mb, SPF_ir_routine_t* routine)
         for (n64 ai = 0; ai < a_anz; ++ai)
         {
             SPF_ir_anweisung_t* ia = bis_sf_element(&b->anweisungen, ai);
+            const SPF_ir_anweisung_t* schluss = bis_sf_letztes(&b->anweisungen);
+            if (mb->insp.voll && ia->op != SPF_IR_OP_ALLOKA && ia->op != SPF_IR_OP_PARAMETER &&
+                ia->op != SPF_IR_OP_SPRUNG &&
+                (schluss->op != SPF_IR_OP_RÜCKGABE || !x64_insp_zeile_wiederholt(mb, insp, ia->ort, schluss->ort)))
+            {
+                x64_insp_zeile(mb, insp, ia->ort);
+            }
             x64_anweisung_ausgeben(&rb, ia);
+            if (rb.merkplatz_anzahl > 0 && ia->ziel >= 0 && ia->ziel < ra->wert_anzahl && rb.merkplätze[ia->ziel] > 0)
+            {
+                x64_wert_laden_gpr(&rb, ia->ziel, SPF_X64_RAX);
+                spf_x64_mov_mr64(
+                    kod, SPF_X64_RBP, -(rb.merk_basis + (rb.merkplätze[ia->ziel] - 1) * 8), SPF_X64_RAX);
+            }
         }
     }
 
     // === EPILOG ===
+    x64_insp_zeile(mb, insp, ende_ort);
     spf_x64_kod_marke_setzen(kod, rb.epilog_marke);
     if (rb.hat_alloka || rb.hat_umgebung_setzen)
     {
@@ -2427,7 +2599,9 @@ x64_routine_übersetzen(SPF_x64_modul_bau_t* mb, SPF_ir_routine_t* routine)
         spf_x64_mov_rr(kod, SPF_X64_RSP, SPF_X64_RBP);
     }
     spf_x64_pop(kod, SPF_X64_RBP);
+    insp->rahmen_bis = spf_x64_kod_position(kod);
     spf_x64_ret(kod);
+    insp->ret_ende = spf_x64_kod_position(kod);
 
     // === LAUFZEIT-FALLEN (kalt am Routinenende) ===
     if (rb.braucht_trap_überlauf)
@@ -2450,6 +2624,7 @@ x64_routine_übersetzen(SPF_x64_modul_bau_t* mb, SPF_ir_routine_t* routine)
     {
         const SPF_x64_panik_stelle_t* stelle = bis_sf_element(&rb.panik_stellen, i);
         spf_x64_kod_marke_setzen(kod, stelle->marke);
+        x64_insp_zeile(mb, insp, stelle->ort);
         if (stelle->grund == 0)
         {
             spf_x64_mov_rr(kod, x64_abi_int_arg_reg(mb->ziel, 0), SPF_X64_RAX);
@@ -2458,11 +2633,50 @@ x64_routine_übersetzen(SPF_x64_modul_bau_t* mb, SPF_ir_routine_t* routine)
         {
             spf_x64_mov_ri64(kod, x64_abi_int_arg_reg(mb->ziel, 0), stelle->grund);
         }
+        if (stelle->routine_id < 0)
+        {
+            spf_x64_call_relok(kod, bis_text("sss_rt_panik_grund"));
+            continue;
+        }
         spf_x64_call_relok(kod, mb->routine_symbole[stelle->routine_id]);
         x64_rt_aufruf_0(kod, "sss_rt_panik_ende"); // die Ortsroutine kehrt nie zurück
     }
 
+    if (spf_x64_kod_position(kod) > insp->ret_ende)
+    {
+        // Nach dem letzten Aufruf zeigt die Rücksprungadresse hierher; sie muss noch zur Routine gehören
+        spf_x64_ud2(kod);
+    }
+
+    insp->bis = spf_x64_kod_position(kod);
+    x64_insp_variablen(&rb, insp);
     return spf_x64_kod_marken_auflösen(kod);
+}
+
+// Anfang jeder Schale für Aufrufe aus C: Rahmen über RBP, R15 des Aufrufers darunter
+static SPF_x64_insp_routine_t*
+x64_insp_schale_beginnen(SPF_x64_modul_bau_t* mb, BIS_text_t symbol, g32 rahmen)
+{
+    SPF_x64_kodierer_t* kod = mb->kod;
+    SPF_x64_insp_routine_t* insp = x64_insp_beginnen(mb, symbol, NULL);
+    spf_x64_push(kod, SPF_X64_RBP);
+    spf_x64_mov_rr(kod, SPF_X64_RBP, SPF_X64_RSP);
+    insp->rahmen_ab = spf_x64_kod_position(kod);
+    spf_x64_push(kod, SPF_X64_UMGEBUNG);
+    x64_insp_gesichert(mb, insp, SPF_X64_UMGEBUNG, 8);
+    spf_x64_sub_ri32(kod, SPF_X64_RSP, rahmen);
+    insp->prolog_ende = spf_x64_kod_position(kod);
+    return insp;
+}
+
+static void
+x64_insp_schale_enden(SPF_x64_modul_bau_t* mb, SPF_x64_insp_routine_t* insp)
+{
+    spf_x64_pop(mb->kod, SPF_X64_RBP);
+    insp->rahmen_bis = spf_x64_kod_position(mb->kod);
+    spf_x64_ret(mb->kod);
+    insp->ret_ende = spf_x64_kod_position(mb->kod);
+    insp->bis = insp->ret_ende;
 }
 
 static void
@@ -2492,14 +2706,18 @@ x64_einstieg_erzeugen(SPF_x64_modul_bau_t* mb, g32 haupt_id)
     if ((rahmen % 16) != 0) rahmen += 16 - (rahmen % 16);
     if (rahmen < 32 && ziel == SPF_X64_ZIEL_WIN64) rahmen = 32;
 
+    SPF_x64_insp_routine_t* insp = x64_insp_beginnen(mb, sym.name, NULL);
     spf_x64_push(kod, SPF_X64_RBP);
     spf_x64_mov_rr(kod, SPF_X64_RBP, SPF_X64_RSP);
+    insp->rahmen_ab = spf_x64_kod_position(kod);
     if (rahmen > 0)
     {
         spf_x64_sub_ri32(kod, SPF_X64_RSP, rahmen);
     }
 
     spf_x64_mov_mr64(kod, SPF_X64_RBP, umg_sicherung, SPF_X64_UMGEBUNG);
+    x64_insp_gesichert(mb, insp, SPF_X64_UMGEBUNG, -umg_sicherung);
+    insp->prolog_ende = spf_x64_kod_position(kod);
 
     // 1. sss_rt_init(umgebung_größe, sss_texte_daten, sss_texte_längen, sss_texte_anzahl)
     g64 umg_gr = mb->modul->umgebung_größe > 0 ? mb->modul->umgebung_größe : 64;
@@ -2609,8 +2827,7 @@ x64_einstieg_erzeugen(SPF_x64_modul_bau_t* mb, g32 haupt_id)
 
     spf_x64_mov_rm64(kod, SPF_X64_UMGEBUNG, SPF_X64_RBP, umg_sicherung);
     spf_x64_mov_rr(kod, SPF_X64_RSP, SPF_X64_RBP);
-    spf_x64_pop(kod, SPF_X64_RBP);
-    spf_x64_ret(kod);
+    x64_insp_schale_enden(mb, insp);
 }
 
 // Symbolname des C-ABI-Einstiegs für Callbacks auf die Routine `id` (k/ffi.md 5.5)
@@ -2653,10 +2870,7 @@ x64_c_einstieg_erzeugen(SPF_x64_modul_bau_t* mb, g32 id, BIS_text_t symbol_name,
     g32 int_max = win ? 4 : 6;
     g32 gleit_max = win ? 4 : 8;
 
-    spf_x64_push(kod, SPF_X64_RBP);
-    spf_x64_mov_rr(kod, SPF_X64_RBP, SPF_X64_RSP);
-    spf_x64_push(kod, SPF_X64_UMGEBUNG);
-    spf_x64_sub_ri32(kod, SPF_X64_RSP, rahmen);
+    SPF_x64_insp_routine_t* insp = x64_insp_schale_beginnen(mb, symbol_name, rahmen);
 
     for (g32 i = 0; i < int_max; ++i)
     {
@@ -2734,8 +2948,7 @@ x64_c_einstieg_erzeugen(SPF_x64_modul_bau_t* mb, g32 id, BIS_text_t symbol_name,
 
     spf_x64_add_ri32(kod, SPF_X64_RSP, rahmen);
     spf_x64_pop(kod, SPF_X64_UMGEBUNG);
-    spf_x64_pop(kod, SPF_X64_RBP);
-    spf_x64_ret(kod);
+    x64_insp_schale_enden(mb, insp);
 }
 
 // `sss_init_schale(umgebung)`: C-ABI-Schale für `__init` (setzt R15 und ruft `__init`)
@@ -2755,16 +2968,12 @@ x64_init_schale_erzeugen(SPF_x64_modul_bau_t* mb, g32 init_id)
     };
     bis_sf_hinzufügen(mb->speicher, &mb->symbole, sym);
 
-    spf_x64_push(kod, SPF_X64_RBP);
-    spf_x64_mov_rr(kod, SPF_X64_RBP, SPF_X64_RSP);
-    spf_x64_push(kod, SPF_X64_UMGEBUNG);
-    spf_x64_sub_ri32(kod, SPF_X64_RSP, 40);
+    SPF_x64_insp_routine_t* insp = x64_insp_schale_beginnen(mb, sym.name, 40);
     spf_x64_mov_rr(kod, SPF_X64_UMGEBUNG, x64_abi_int_arg_reg(ziel, 0));
     spf_x64_call_relok(kod, mb->routine_symbole[init_id]);
     spf_x64_add_ri32(kod, SPF_X64_RSP, 40);
     spf_x64_pop(kod, SPF_X64_UMGEBUNG);
-    spf_x64_pop(kod, SPF_X64_RBP);
-    spf_x64_ret(kod);
+    x64_insp_schale_enden(mb, insp);
 }
 
 static w32
@@ -2805,18 +3014,14 @@ x64_faden_schale_erzeugen(SPF_x64_modul_bau_t* mb)
     };
     bis_sf_hinzufügen(mb->speicher, &mb->symbole, sym);
 
-    spf_x64_push(kod, SPF_X64_RBP);
-    spf_x64_mov_rr(kod, SPF_X64_RBP, SPF_X64_RSP);
-    spf_x64_push(kod, SPF_X64_UMGEBUNG);
-    spf_x64_sub_ri32(kod, SPF_X64_RSP, 40); // Ausrichtung auf 16 und Schattenraum (Win64)
+    SPF_x64_insp_routine_t* insp = x64_insp_schale_beginnen(mb, sym.name, 40); // Ausrichtung auf 16 und Schattenraum (Win64)
     spf_x64_mov_rr(kod, SPF_X64_UMGEBUNG, x64_abi_int_arg_reg(ziel, 2));
     spf_x64_mov_rr(kod, SPF_X64_RAX, x64_abi_int_arg_reg(ziel, 0));
     spf_x64_mov_rr(kod, x64_abi_int_arg_reg(ziel, 0), x64_abi_int_arg_reg(ziel, 1));
     spf_x64_call_r64(kod, SPF_X64_RAX);
     spf_x64_add_ri32(kod, SPF_X64_RSP, 40);
     spf_x64_pop(kod, SPF_X64_UMGEBUNG);
-    spf_x64_pop(kod, SPF_X64_RBP);
-    spf_x64_ret(kod);
+    x64_insp_schale_enden(mb, insp);
 }
 
 SPF_x64_artefakt_t*
@@ -2872,6 +3077,8 @@ spf_x64_übersetzen_ziel(
     x64_dp_init(speicher, &mb.rodata);
     x64_dp_init(speicher, &mb.relro);
     bis_sf_init(&mb.symbole);
+    bis_sf_init(&mb.insp.routinen);
+    mb.insp.voll = modul->inspektion;
 
     // 1. Eindeutige ASCII-Symbolnamen für alle Routinen anlegen (sss_fn_<id>)
     n64 rout_anz = bis_sf_anzahl(&modul->routinen);
@@ -3197,6 +3404,7 @@ spf_x64_übersetzen_ziel(
         .symbole = sym_flach,
         .symbol_anzahl = sym_anz,
     };
+    spf_x64_inspektion_abschnitte(speicher, modul, ziel, &mb.insp, mb.global_versätze, text_gr, &eingabe);
 
     SPF_x64_artefakt_t* artefakt = spf_x64_artefakt_erstellen(speicher);
     spf_x64_artefakt_init(artefakt, ziel);
@@ -4431,12 +4639,30 @@ x64_verknüpfen_kern(
     }
 
     // 3. Verknüpfen über Clang + BIS ProzessAusführen
+    w32 mit_inspektion = artefakt->modul != NULL && artefakt->modul->inspektion; // unter Windows entsteht die PDB
     char linker_ausgabe[4096];
     linker_ausgabe[0] = '\0';
     g32 exit_code = -1;
     w32 gestartet = false;
 
 #if defined(_WIN32) || defined(WIN32)
+    char natvis_arg[1100] = {0};
+    char natvis_pfad[1040] = {0};
+    if (mit_inspektion)
+    {
+        // link.exe ergänzt eine vorhandene PDB, die Typen des vorigen Stands blieben also darin
+        char pdb_pfad[1040];
+        const char* punkt = strrchr(ziel_cstr, '.');
+        size_t stamm = punkt != NULL && strpbrk(punkt, "/\\") == NULL ? (size_t)(punkt - ziel_cstr) : strlen(ziel_cstr);
+        snprintf(pdb_pfad, sizeof(pdb_pfad), "%.*s.pdb", (int)stamm, ziel_cstr);
+        bis_bs_datei_löschen(bs, bis_text(pdb_pfad));
+
+        snprintf(natvis_pfad, sizeof(natvis_pfad), "%s.sss_tmp.natvis", ziel_cstr);
+        if (bis_bs_datei_schreiben(bs, bis_text(natvis_pfad), bis_text((char*)SPF_X64_INSPEKTION_NATVIS)))
+        {
+            snprintf(natvis_arg, sizeof(natvis_arg), "-Wl,/NATVIS:%s", natvis_pfad);
+        }
+    }
     char vcvars_pfad[512];
     if (getenv("LIB") == NULL && x64_win32_vcvars_suchen(bs, vcvars_pfad, (g64)sizeof(vcvars_pfad)))
     {
@@ -4460,13 +4686,19 @@ x64_verknüpfen_kern(
         {
             dll_text[0] = '\0';
         }
+        char insp_text[1200] = {0};
+        if (mit_inspektion)
+        {
+            snprintf(insp_text, sizeof(insp_text), " -g -Wl,/DEBUG -Wl,/INCREMENTAL:NO%s%s%s",
+                natvis_arg[0] != '\0' ? " \"" : "", natvis_arg, natvis_arg[0] != '\0' ? "\"" : "");
+        }
         char bat_inhalt[16384];
         int bat_len = snprintf(bat_inhalt, sizeof(bat_inhalt),
             "@echo off\r\n"
             "chcp 65001 >nul\r\n" // Pfade in dieser Datei sind UTF-8
             "call \"%s\" >nul 2>&1\r\n"
-            "clang.exe -std=c17 -O2 -fexec-charset=utf-8 -D_CRT_SECURE_NO_WARNINGS%s \"%s\" \"%s\"%s -o \"%s\"\r\n",
-            vcvars_pfad, dll_text, obj_pfad, rt_pfad, bib_text, ziel_cstr);
+            "clang.exe -std=c17 -O2%s -fexec-charset=utf-8 -D_CRT_SECURE_NO_WARNINGS%s \"%s\" \"%s\"%s -o \"%s\"\r\n",
+            vcvars_pfad, insp_text, dll_text, obj_pfad, rt_pfad, bib_text, ziel_cstr);
         BIS_text_t bat_txt = { .daten = bat_inhalt, .größe = (g32)(bat_len > 0 ? bat_len : 0), .länge = 0 };
         if (bis_bs_datei_schreiben(bs, bis_text(bat_pfad), bat_txt))
         {
@@ -4493,13 +4725,23 @@ x64_verknüpfen_kern(
     {
         char def_arg[1060];
         char lib_arg[1060];
-        const char* args[16 + SPF_X64_MAX_BIBLIOTHEKEN];
+        const char* args[24 + SPF_X64_MAX_BIBLIOTHEKEN];
         g32 n = 0;
         args[n++] = "clang.exe";
         args[n++] = "-std=c17";
         args[n++] = "-O2";
         args[n++] = "-fexec-charset=utf-8";
         args[n++] = "-D_CRT_SECURE_NO_WARNINGS";
+        if (mit_inspektion)
+        {
+            args[n++] = "-g";
+            args[n++] = "-Wl,/DEBUG";
+            args[n++] = "-Wl,/INCREMENTAL:NO";
+            if (natvis_arg[0] != '\0')
+            {
+                args[n++] = natvis_arg;
+            }
+        }
         if (als_bib)
         {
             snprintf(def_arg, sizeof(def_arg), "-Wl,/DEF:%s", def_pfad);
@@ -4524,6 +4766,10 @@ x64_verknüpfen_kern(
     args[n++] = "-std=c17";
     args[n++] = "-O2";
     args[n++] = "-pthread";
+    if (mit_inspektion)
+    {
+        args[n++] = "-g";
+    }
     args[n++] = "-fexec-charset=utf-8";
     if (als_bib)
     {
@@ -4553,6 +4799,10 @@ x64_verknüpfen_kern(
     {
         bis_bs_datei_löschen(bs, bis_text(def_pfad));
         bis_bs_datei_löschen(bs, bis_text(exp_pfad));
+    }
+    if (natvis_pfad[0] != '\0')
+    {
+        bis_bs_datei_löschen(bs, bis_text(natvis_pfad));
     }
 #endif
 

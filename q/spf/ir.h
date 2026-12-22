@@ -312,6 +312,7 @@ struct SPF_ir_modul_t
     g32 haupt_routine_id;
     g32 init_routine_id;
     SPF_sicherheits_modus_e sicherheits_modus;
+    w32 inspektion; // `--inspektion`: das native Programm bekommt Zeilen, Variablen und Typen mit
     g64 umgebung_größe;
     struct SPF_selbst_schema_t* selbst_schema; // Aufbau von std/selbst (für Werkbänke)
 };

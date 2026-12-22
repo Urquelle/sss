@@ -134,15 +134,21 @@ strtab_hinzufügen(SPF_x64_binaer_t* strtab, BIS_text_t name)
 
 #define COFF_MACHINE_AMD64           0x8664U
 #define COFF_REL_AMD64_ADDR64        0x0001U
+#define COFF_REL_AMD64_ADDR32NB      0x0003U
 #define COFF_REL_AMD64_REL32         0x0004U
+#define COFF_REL_AMD64_SECTION       0x000AU
+#define COFF_REL_AMD64_SECREL        0x000BU
 #define COFF_SYM_CLASS_EXTERNAL      2U
 #define COFF_SYM_CLASS_STATIC        3U
 #define COFF_SCN_CNT_CODE            0x00000020U
 #define COFF_SCN_CNT_INIT_DATA       0x00000040U
 #define COFF_SCN_CNT_UNINIT_DATA     0x00000080U
 #define COFF_SCN_LNK_NRELOC_OVFL     0x01000000U
+#define COFF_SCN_ALIGN_1BYTES        0x00100000U
+#define COFF_SCN_ALIGN_4BYTES        0x00300000U
 #define COFF_SCN_ALIGN_8BYTES        0x00400000U
 #define COFF_SCN_ALIGN_16BYTES       0x00500000U
+#define COFF_SCN_MEM_DISCARDABLE     0x02000000U
 #define COFF_SCN_MEM_EXECUTE         0x20000000U
 #define COFF_SCN_MEM_READ            0x40000000U
 #define COFF_SCN_MEM_WRITE           0x80000000U
@@ -216,6 +222,19 @@ coff_sym_suchen_oder_extern(
     return idx;
 }
 
+static n16
+coff_relok_typ(SPF_x64_relok_art_e art)
+{
+    switch (art)
+    {
+        case SPF_X64_RELOK_ADDR64:      return (n16)COFF_REL_AMD64_ADDR64;
+        case SPF_X64_RELOK_BILD32:      return (n16)COFF_REL_AMD64_ADDR32NB;
+        case SPF_X64_RELOK_ABSCHNITT32: return (n16)COFF_REL_AMD64_SECREL;
+        case SPF_X64_RELOK_ABSCHNITT16: return (n16)COFF_REL_AMD64_SECTION;
+        default:                        return (n16)COFF_REL_AMD64_REL32;
+    }
+}
+
 w32
 spf_x64_objekt_coff_erzeugen(
     BIS_speicher_t* speicher,
@@ -245,6 +264,14 @@ spf_x64_objekt_coff_erzeugen(
             .ist_global = false,
             .ist_funktion = false,
         };
+        bis_sf_hinzufügen(speicher, &sym_liste, ss);
+        bis_tabelle_setzen(speicher, sym_index, sn, (void*)(uintptr_t)(idx + 1));
+    }
+    for (n32 z = 0; z < eingabe->zusatz_anzahl; ++z)
+    {
+        BIS_text_t sn = bis_text((char*)eingabe->zusätze[z].name);
+        SPF_x64_symbol_t ss = { .name = sn, .sektion = (SPF_x64_sektion_e)(5 + z) };
+        n32 idx = (n32)bis_sf_anzahl(&sym_liste);
         bis_sf_hinzufügen(speicher, &sym_liste, ss);
         bis_tabelle_setzen(speicher, sym_index, sn, (void*)(uintptr_t)(idx + 1));
     }
@@ -311,10 +338,12 @@ spf_x64_objekt_coff_erzeugen(
     }
 
     // Datei-Offsets berechnen
-    // Header: 20 Bytes, 4 Sektionsheader: 4 * 40 = 160 Bytes -> Rohdaten ab 180 (auf 16 ausgerichtet = 192)
+    // Header: 20 Bytes, je Sektion 40 Bytes, auf 16 ausgerichtet
     n32 text_off = 0, rodata_off = 0, relro_off = 0;
     n32 text_rel_off = 0, relro_rel_off = 0;
-    n32 cur = 192;
+    n32 cur = (20 + (4 + eingabe->zusatz_anzahl) * 40 + 15) & ~15U;
+    n32 zusatz_off[SPF_X64_MAX_ZUSÄTZE] = {0};
+    n32 zusatz_rel_off[SPF_X64_MAX_ZUSÄTZE] = {0};
 
     if (eingabe->text_größe > 0)
     {
@@ -335,6 +364,13 @@ spf_x64_objekt_coff_erzeugen(
         if ((cur % 16) != 0) cur += 16 - (cur % 16);
     }
 
+    for (n32 z = 0; z < eingabe->zusatz_anzahl; ++z)
+    {
+        zusatz_off[z] = cur;
+        cur += eingabe->zusätze[z].größe;
+        if ((cur % 16) != 0) cur += 16 - (cur % 16);
+    }
+
     w32 text_ovfl = eingabe->text_relok_anzahl >= 0xFFFFU;
     if (eingabe->text_relok_anzahl > 0)
     {
@@ -349,6 +385,13 @@ spf_x64_objekt_coff_erzeugen(
         cur += (eingabe->relro_relok_anzahl + (relro_ovfl ? 1U : 0U)) * 10U;
     }
 
+    for (n32 z = 0; z < eingabe->zusatz_anzahl; ++z)
+    {
+        n32 anzahl = eingabe->zusätze[z].relok_anzahl;
+        zusatz_rel_off[z] = anzahl > 0 ? cur : 0;
+        cur += anzahl > 0 ? (anzahl + (anzahl >= 0xFFFFU ? 1U : 0U)) * 10U : 0U;
+    }
+
     n32 symtab_off = cur;
     n32 sym_anz = (n32)bis_sf_anzahl(&sym_liste);
 
@@ -357,7 +400,7 @@ spf_x64_objekt_coff_erzeugen(
 
     // 1. IMAGE_FILE_HEADER (20 Bytes)
     bin_u16(&bin, (n16)COFF_MACHINE_AMD64);
-    bin_u16(&bin, 4); // NumberOfSections
+    bin_u16(&bin, (n16)(4 + eingabe->zusatz_anzahl)); // NumberOfSections
     bin_u32(&bin, 0); // TimeDateStamp
     bin_u32(&bin, symtab_off);
     bin_u32(&bin, sym_anz);
@@ -415,6 +458,25 @@ spf_x64_objekt_coff_erzeugen(
     bin_u16(&bin, 0);
     bin_u32(&bin, COFF_SCN_CNT_UNINIT_DATA | COFF_SCN_ALIGN_16BYTES | COFF_SCN_MEM_READ | COFF_SCN_MEM_WRITE);
 
+    for (n32 z = 0; z < eingabe->zusatz_anzahl; ++z)
+    {
+        const SPF_x64_zusatz_t* zusatz = &eingabe->zusätze[z];
+        w32 ovfl = zusatz->relok_anzahl >= 0xFFFFU;
+        coff_name8_schreiben(&bin, zusatz->name);
+        bin_u32(&bin, 0);
+        bin_u32(&bin, 0);
+        bin_u32(&bin, zusatz->größe);
+        bin_u32(&bin, zusatz_off[z]);
+        bin_u32(&bin, zusatz_rel_off[z]);
+        bin_u32(&bin, 0);
+        bin_u16(&bin, (n16)(ovfl ? 0xFFFFU : zusatz->relok_anzahl));
+        bin_u16(&bin, 0);
+        bin_u32(&bin, COFF_SCN_CNT_INIT_DATA | COFF_SCN_MEM_READ |
+                      (zusatz->ausrichtung >= 4 ? COFF_SCN_ALIGN_4BYTES : COFF_SCN_ALIGN_1BYTES) |
+                      (zusatz->wird_geladen ? 0U : COFF_SCN_MEM_DISCARDABLE) |
+                      (ovfl ? COFF_SCN_LNK_NRELOC_OVFL : 0U));
+    }
+
     bin_ausrichten(&bin, 16);
 
     // 3. Sektionsrohdaten
@@ -434,6 +496,12 @@ spf_x64_objekt_coff_erzeugen(
         bin_ausrichten(&bin, 16);
     }
 
+    for (n32 z = 0; z < eingabe->zusatz_anzahl; ++z)
+    {
+        bin_bytes(&bin, eingabe->zusätze[z].bytes, eingabe->zusätze[z].größe);
+        bin_ausrichten(&bin, 16);
+    }
+
     // 4. Relokationen (.text)
     if (eingabe->text_relok_anzahl > 0)
     {
@@ -447,7 +515,7 @@ spf_x64_objekt_coff_erzeugen(
         {
             SPF_x64_relok_t r = eingabe->text_reloks[i];
             n32 sidx = coff_sym_suchen_oder_extern(speicher, sym_index, &sym_liste, r.symbol);
-            n16 rtyp = (r.art == SPF_X64_RELOK_ADDR64) ? (n16)COFF_REL_AMD64_ADDR64 : (n16)COFF_REL_AMD64_REL32;
+            n16 rtyp = coff_relok_typ(r.art);
             bin_u32(&bin, r.versatz);
             bin_u32(&bin, sidx);
             bin_u16(&bin, rtyp);
@@ -467,10 +535,27 @@ spf_x64_objekt_coff_erzeugen(
         {
             SPF_x64_relok_t r = eingabe->relro_reloks[i];
             n32 sidx = coff_sym_suchen_oder_extern(speicher, sym_index, &sym_liste, r.symbol);
-            n16 rtyp = (r.art == SPF_X64_RELOK_ADDR64) ? (n16)COFF_REL_AMD64_ADDR64 : (n16)COFF_REL_AMD64_REL32;
+            n16 rtyp = coff_relok_typ(r.art);
             bin_u32(&bin, r.versatz);
             bin_u32(&bin, sidx);
             bin_u16(&bin, rtyp);
+        }
+    }
+
+    for (n32 z = 0; z < eingabe->zusatz_anzahl; ++z)
+    {
+        const SPF_x64_zusatz_t* zusatz = &eingabe->zusätze[z];
+        if (zusatz->relok_anzahl >= 0xFFFFU)
+        {
+            bin_u32(&bin, zusatz->relok_anzahl + 1U);
+            bin_u32(&bin, 0);
+            bin_u16(&bin, 0);
+        }
+        for (n32 i = 0; i < zusatz->relok_anzahl; ++i)
+        {
+            bin_u32(&bin, zusatz->reloks[i].versatz);
+            bin_u32(&bin, coff_sym_suchen_oder_extern(speicher, sym_index, &sym_liste, zusatz->reloks[i].symbol));
+            bin_u16(&bin, coff_relok_typ(zusatz->reloks[i].art));
         }
     }
 
@@ -522,6 +607,8 @@ spf_x64_objekt_coff_erzeugen(
 #define ELF_R_X86_64_64       1U
 #define ELF_R_X86_64_PC32     2U
 #define ELF_R_X86_64_PLT32    4U
+#define ELF_R_X86_64_32       10U
+#define ELF_KOPF_SEKTIONEN    11U // feste Sektionen 0..10, dahinter die Zusätze
 
 static void
 elf64_shdr_schreiben(
@@ -679,6 +766,13 @@ spf_x64_objekt_elf64_erzeugen(
         bis_tabelle_setzen(speicher, sym_index, bis_text((char*)elf_sekt_namen[s]), (void*)(uintptr_t)(cur_sym + 1));
         cur_sym += 1;
     }
+    for (n32 z = 0; z < eingabe->zusatz_anzahl; ++z)
+    {
+        elf64_sym_schreiben(&symtab, 0, ELF_STB_LOCAL, ELF_STT_SECTION, (n16)(ELF_KOPF_SEKTIONEN + z), 0, 0);
+        bis_tabelle_setzen(
+            speicher, sym_index, bis_text((char*)eingabe->zusätze[z].name), (void*)(uintptr_t)(cur_sym + 1));
+        cur_sym += 1;
+    }
 
     // Lokale Symbole
     n64 lok_anz = bis_sf_anzahl(&lokale);
@@ -764,6 +858,15 @@ spf_x64_objekt_elf64_erzeugen(
     n32 sh_shstrtab   = strtab_hinzufügen(&shstrtab, bis_text(".shstrtab"));
     n32 sh_strtab     = strtab_hinzufügen(&shstrtab, bis_text(".strtab"));
     n32 sh_gnustack   = strtab_hinzufügen(&shstrtab, bis_text(".note.GNU-stack"));
+    n32 sh_zusatz_rela[SPF_X64_MAX_ZUSÄTZE] = {0}; // ".rela.x"; der Name des Abschnitts selbst steckt hinten drin
+    n32 zusatz_rela_anzahl = 0;
+    for (n32 z = 0; z < eingabe->zusatz_anzahl; ++z)
+    {
+        sh_zusatz_rela[z] = bin_pos(&shstrtab);
+        bin_bytes(&shstrtab, ".rela", 5);
+        strtab_hinzufügen(&shstrtab, bis_text((char*)eingabe->zusätze[z].name));
+        zusatz_rela_anzahl += eingabe->zusätze[z].relok_anzahl > 0 ? 1 : 0;
+    }
 
     // ELF64-Gesamtdatei zusammensetzen
     SPF_x64_binaer_t bin;
@@ -788,7 +891,7 @@ spf_x64_objekt_elf64_erzeugen(
     bin_u16(&bin, 0);  // e_phentsize
     bin_u16(&bin, 0);  // e_phnum
     bin_u16(&bin, 64); // e_shentsize
-    bin_u16(&bin, 11); // e_shnum (0..10)
+    bin_u16(&bin, (n16)(ELF_KOPF_SEKTIONEN + eingabe->zusatz_anzahl + zusatz_rela_anzahl)); // e_shnum
     bin_u16(&bin, 8);  // e_shstrndx (.shstrtab)
 
     // Sektionsdaten schreiben
@@ -840,6 +943,29 @@ spf_x64_objekt_elf64_erzeugen(
 
     n64 off_gnustack = bin_pos(&bin);
 
+    n64 off_zusatz[SPF_X64_MAX_ZUSÄTZE] = {0};
+    n64 off_zusatz_rela[SPF_X64_MAX_ZUSÄTZE] = {0};
+    for (n32 z = 0; z < eingabe->zusatz_anzahl; ++z)
+    {
+        const SPF_x64_zusatz_t* zusatz = &eingabe->zusätze[z];
+        bin_ausrichten(&bin, 8);
+        off_zusatz[z] = bin_pos(&bin);
+        bin_bytes(&bin, zusatz->bytes, zusatz->größe);
+        bin_ausrichten(&bin, 8);
+        off_zusatz_rela[z] = bin_pos(&bin);
+        for (n32 i = 0; i < zusatz->relok_anzahl; ++i)
+        {
+            const SPF_x64_relok_t* r = &zusatz->reloks[i];
+            void* p = bis_tabelle_suchen(sym_index, elf_sektion_alias(r->symbol));
+            n32 sidx = p != NULL ? (n32)((uintptr_t)p - 1) : 0;
+            n32 rtyp = r->art == SPF_X64_RELOK_ADDR64 ? ELF_R_X86_64_64
+                : r->art == SPF_X64_RELOK_ADDR32 ? ELF_R_X86_64_32 : ELF_R_X86_64_PC32;
+            bin_u64(&bin, (n64)r->versatz);
+            bin_u64(&bin, (((n64)sidx) << 32) | (n64)rtyp);
+            bin_u64(&bin, (n64)r->addend);
+        }
+    }
+
     // Sektionsheader-Tabelle (8-Byte ausgerichtet)
     bin_ausrichten(&bin, 8);
     n64 shoff = bin_pos(&bin);
@@ -867,6 +993,22 @@ spf_x64_objekt_elf64_erzeugen(
     elf64_shdr_schreiben(&bin, sh_strtab, ELF_SHT_STRTAB, 0, off_strtab, gr_strtab, 0, 0, 1, 0);
     // 10: .note.GNU-stack
     elf64_shdr_schreiben(&bin, sh_gnustack, ELF_SHT_PROGBITS, 0, off_gnustack, 0, 0, 0, 1, 0);
+    // 11..: Zusätze, dahinter ihre Relokationen
+    for (n32 z = 0; z < eingabe->zusatz_anzahl; ++z)
+    {
+        const SPF_x64_zusatz_t* zusatz = &eingabe->zusätze[z];
+        elf64_shdr_schreiben(&bin, sh_zusatz_rela[z] + 5, ELF_SHT_PROGBITS, zusatz->wird_geladen ? ELF_SHF_ALLOC : 0,
+            off_zusatz[z], zusatz->größe, 0, 0, zusatz->ausrichtung, 0);
+    }
+    for (n32 z = 0; z < eingabe->zusatz_anzahl; ++z)
+    {
+        const SPF_x64_zusatz_t* zusatz = &eingabe->zusätze[z];
+        if (zusatz->relok_anzahl > 0)
+        {
+            elf64_shdr_schreiben(&bin, sh_zusatz_rela[z], ELF_SHT_RELA, ELF_SHF_INFO_LINK, off_zusatz_rela[z],
+                (n64)zusatz->relok_anzahl * 24, 7, ELF_KOPF_SEKTIONEN + z, 8, 24);
+        }
+    }
 
     return bin_flach_kopieren(speicher, &bin, erg);
 }

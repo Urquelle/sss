@@ -22,6 +22,7 @@ Prüfung_Ergebnis x64_prüfer_schleifen_speicher_prüfen(SPF_schöpfer_t* schöp
 Prüfung_Ergebnis x64_prüfer_kodierer_und_marken_prüfen(SPF_schöpfer_t* schöpfer, X64_Prüfer* prüfer);
 Prüfung_Ergebnis x64_prüfer_linear_scan_regalloc_prüfen(SPF_schöpfer_t* schöpfer, X64_Prüfer* prüfer);
 Prüfung_Ergebnis x64_prüfer_coff_und_elf64_objekt_prüfen(SPF_schöpfer_t* schöpfer, X64_Prüfer* prüfer);
+Prüfung_Ergebnis x64_prüfer_inspektion_prüfen(SPF_schöpfer_t* schöpfer, X64_Prüfer* prüfer);
 Prüfung_Ergebnis x64_prüfer_nativ_e2e_und_abi_prüfen(SPF_schöpfer_t* schöpfer, X64_Prüfer* prüfer);
 Prüfung_Ergebnis x64_prüfer_nativ_sicherheit_und_fallen_prüfen(SPF_schöpfer_t* schöpfer, X64_Prüfer* prüfer);
 Prüfung_Ergebnis x64_prüfer_eingebettete_laufzeit_prüfen(SPF_schöpfer_t* schöpfer, X64_Prüfer* prüfer);

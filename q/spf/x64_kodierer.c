@@ -215,6 +215,13 @@ spf_x64_ret(SPF_x64_kodierer_t* kod)
 }
 
 void
+spf_x64_ud2(SPF_x64_kodierer_t* kod)
+{
+    x64_u8(kod, 0x0F);
+    x64_u8(kod, 0x0B);
+}
+
+void
 spf_x64_nop(SPF_x64_kodierer_t* kod)
 {
     x64_u8(kod, 0x90);

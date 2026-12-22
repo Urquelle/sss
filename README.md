@@ -142,6 +142,7 @@ e/sss --check d/test_prog.sss                 # Nur prüfen (Lexer, Parser, Sema
 e/sss --check --threads 4 a.sss b.sss         # Parallele Multi-Datei-Prüfung (Stufe 1)
 e/sss --modus schnell --threads 4 d/beispiel_lsp_parallel.sss # Parallele Routine-IR-Optimierung (Stufe 2)
 e/sss --lsp                                   # Language-Server (JSON-RPC über stdio) starten
+e/sss --backend x64 --inspektion -o prog datei.sss  # Natives Programm mit Zeilen, Variablen und Typen für Visual Studio, gdb und lldb
 e/sss inspizieren                             # Inspektor für Editoren (Debug Adapter Protocol über stdio)
 e/sss --ereignisse d/beispiel_ereignisse_pipeline.sss # Pipeline-Ereignisse mit Zeitstempel protokollieren
 e/sss --zeit d/beispiel_plattform_pfade.sss   # Ausführungszeit in Millisekunden ausgeben
@@ -1028,6 +1029,7 @@ Alle Kernfeatures lassen sich direkt mit dem Ersteller ausführen:
 | [`d/beispiel_fremd.sss`](d/beispiel_fremd.sss) | `fremd`-Block, C-Laufzeit, `Option[[*]T]`, `std/c.sss` | `e/sss --backend x64 -o e/fremd.exe d/beispiel_fremd.sss` |
 | [`d/beispiel_fremd_bereich.sss`](d/beispiel_fremd_bereich.sss) | Benannter Bereich `C \|\| fremd »c« { … }`, gleiche C-Namen, `mit` | `e/sss --backend x64 -o e/bereich.exe d/beispiel_fremd_bereich.sss` |
 | [`d/beispiel_inspektion.sss`](d/beispiel_inspektion.sss) | Quellorte und Variablen in der IR | `e/sss --ir --inspektion d/beispiel_inspektion.sss` |
+| [`d/beispiel_inspektion_nativ.sss`](d/beispiel_inspektion_nativ.sss) | Natives Programm in Visual Studio, VS Code, gdb oder lldb ansehen | `e/sss --backend x64 --inspektion -o e/inspektion_nativ d/beispiel_inspektion_nativ.sss` |
 | [`d/beispiel_inspektor.sss`](d/beispiel_inspektor.sss) | Inspektor: Haltepunkte, Schritte und Werte aller Art zum Ausprobieren in VS Code | `e/sss d/beispiel_inspektor.sss` oder F5 in VS Code |
 | [`d/beispiel_jit.sss`](d/beispiel_jit.sss) | JIT der VM: häufige Routinen als Maschinencode, Vergleich mit `--ohne-jit` | `e/sss --zeit d/beispiel_jit.sss` |
 | [`d/beispiel_fremd_vm.sss`](d/beispiel_fremd_vm.sss) | Fremde C-Aufrufe in der VM, Speicher aus `malloc` | `e/sss d/beispiel_fremd_vm.sss` |

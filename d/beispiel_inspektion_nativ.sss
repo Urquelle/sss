@@ -1,0 +1,57 @@
+## Ein natives Programm in Visual Studio, VS Code, gdb oder lldb ansehen (sss-3qs.3)
+##
+##   e/sss --backend x64 --inspektion -o e/inspektion_nativ d/beispiel_inspektion_nativ.sss
+##
+## Unter Windows entsteht daneben die PDB: `devenv e/inspektion_nativ` oder in VS Code die Typen `cppvsdbg` und `lldb`.
+## Unter Linux: `gdb e/inspektion_nativ`, dann `break Tiefe`, `run`, `bt`, `info locals`.
+## Lohnende Haltepunkte: das `ergo` in `Tiefe` (Aufrufstapel) und das Ende von `Ausführen` (Variante, Option, Liste).
+
+#lade "std/ea.sss"
+#lade "std/sammlung.sss"
+
+Ast || schablone
+{
+    name | Text.
+    links | Option[*Ast] = /Nichts.
+    rechts | Option[*Ast] = /Nichts.
+}
+
+Befund || variante
+{
+    Leer.
+    Flach | G32.
+    Hoch | { ebenen | G32. spitze | Text. }.
+}
+
+Tiefe || (zweig | Option[*Ast]) -> G32
+{
+    weiche zweig
+    {
+        /Nichts => { ergo 0. }
+        /Etwas(ast) =>
+        {
+            links |= Tiefe(ast/links).
+            rechts |= Tiefe(ast/rechts).
+            wenn links > rechts { ergo links + 1. }
+            ergo rechts + 1.
+        }
+    }
+}
+
+Ausführen || () -> G32
+{
+    blatt | Ast = { /name = »Blüte« }.
+    zweig | Ast = { /name = »Zweig«; /links = /Etwas(&blatt) }.
+    stamm | Ast = { /name = »Stamm«; /rechts = /Etwas(&zweig) }.
+
+    ebenen |= Tiefe(/Etwas(&stamm)).
+    befund | Befund = /Hoch { /ebenen = ebenen; /spitze = blatt/name }.
+
+    höhen | Liste[G32].
+    final höhen/Freigeben().
+    höhen/Anhängen(ebenen).
+    höhen/Anhängen(ebenen * 2).
+    AusgabeZeile(»Der Baum hat {} Ebenen«; ebenen).
+    annahme(ebenen == 3 ∧ befund != /Leer ∧ höhen/länge == 2).
+    ergo 0.
+}

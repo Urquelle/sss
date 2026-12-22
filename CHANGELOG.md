@@ -4,6 +4,16 @@ Alle wesentlichen Änderungen am **SSS**-Ersteller, der Bytecode-VM, der Standar
 
 Das Format orientiert sich an [Keep a Changelog](https://keepachangelog.com/de/1.1.0/), und Releases folgen [Semantic Versioning](https://semver.org/lang/de/).
 
+## [0.53.0] - 2026-12-22
+
+### Hinzugefügt
+- **Native Programme inspizieren (`sss-3qs.3`, `q/spf/x64_inspektion.{h,c}`, `x64.c`, `x64_objekt.{h,c}`, `x64_kodierer.{h,c}`):** `--backend x64 --inspektion` beschreibt das Programm für Visual Studio, VS Code (`cppvsdbg`, CodeLLDB), gdb und lldb.
+  - Zeilen, Routinen, Parameter, Variablen mit Gültigkeitsbereich, Modulvariablen und Typen. Windows: CodeView, der Verknüpfer legt daraus die PDB neben das Programm. Linux: DWARF 4.
+  - Visual Studio zeigt `Text`, `Sicht`, `Liste` und `Tabelle` mit ihrem Inhalt.
+  - Rechenfallen (Überlauf, Division durch Null) gehören zu der Zeile, die sie auslöst.
+  - Beispiel `d/beispiel_inspektion_nativ.sss`, Prüfung in `t/x64_prüfungen.c`.
+- **Aufrufstapel nativer Programme:** Jede Objektdatei enthält Abwicklungsdaten (`.pdata`/`.xdata` oder `.eh_frame`), auch ohne `--inspektion`.
+
 ## [0.52.0] - 2026-12-22
 
 ### Hinzugefügt

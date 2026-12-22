@@ -491,6 +491,7 @@ spf_bau_übersetzen_quellen(
     {
         return bau_abbruch(e, diag);
     }
+    modul->inspektion = e->inspektion;
     if (e->ir_ausgabe != NULL)
     {
         fprintf(e->ir_ausgabe, "--- SSA-IR ---\n");

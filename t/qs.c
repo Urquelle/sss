@@ -43,6 +43,7 @@
 #include "spf/verzeichnis.c"
 #include "spf/dokumentation.c"
 #include "spf/lsp.c"
+#include "spf/x64_inspektion.c"
 #include "spf/syntaxdatei.c"
 #include "spf/c_dekl.c"
 #include "spf/repl.c"

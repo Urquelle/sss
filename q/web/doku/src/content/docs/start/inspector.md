@@ -89,7 +89,47 @@ does not see into foreign code: a program waiting in a foreign call stops only a
   slower than usual.
 - The program's output appears in the debug console. It gets no standard input.
 - Code run at compile time (`#!`) cannot be inspected.
-- Programs compiled with `--backend x64` cannot be inspected this way.
+- Programs compiled with `--backend x64` need a native debugger, see below.
+
+## Native programs
+
+`--inspektion` also works with the x64 backend. The program then carries line numbers, variables
+and types for native debuggers:
+
+```bash
+sss --backend x64 --inspektion -o prog program.sss
+```
+
+- **Windows:** the linker writes `prog.pdb` next to the program. Open `prog.exe` in Visual Studio or
+  WinDbg, or use the types `cppvsdbg` (C/C++ extension) or `lldb` (CodeLLDB) in VS Code.
+- **Linux:** the program contains DWARF data for `gdb` and `lldb`.
+
+```json
+{
+    "type": "cppvsdbg",
+    "request": "launch",
+    "name": "Inspect native program",
+    "program": "${workspaceFolder}/prog.exe",
+    "cwd": "${workspaceFolder}"
+}
+```
+
+If VS Code refuses to set breakpoints in `.sss` files, turn on `debug.allowBreakpointsEverywhere`.
+
+Native debuggers treat the program like C++, so write expressions that way: `korb[1].preis`, not
+`korb[1]/preis`. Some names look different:
+
+| SSS | Debugger |
+|---|---|
+| `Liste[G32]`, `[]N8` | `Liste<G32>`, `Sicht<N8>` |
+| `*dyn Vertrag` | `dyn<Vertrag>` with `daten` and `methoden` |
+| `variante` with content | `art` says which case applies, `inhalt` has one field per case |
+| `Option[*T]` | `Etwas`, a null pointer means `/Nichts` |
+| routine `Posten::Bewertbar::Betrag` | `Posten.Bewertbar.Betrag` |
+
+Visual Studio and `cppvsdbg` show the contents of `Text`, `Sicht`, `Liste` and `Tabelle`.
+
+Native programs always contain the data for call stacks, even without `--inspektion`.
 
 ## Other editors
 
