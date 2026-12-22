@@ -74,8 +74,19 @@ gruß | Text = »Hallo Welt«.
 a, b |= 10.                 ## type inferred (G32)
 ```
 
+Global variables may stand in any order. They get their initial values in source order, except that a
+variable another one needs comes first, also when only a called routine reads it:
+
+```sss
+fläche |= breite * Höhe().  ## 40 * 20
+breite |= 40.
+Höhe || () -> G32 { ergo rand * 10. }
+rand |= 2.
+```
+
 The initial value of a global variable cannot read the variable itself, not even through another one
-(error E0025). With a written type it may take its own address: `k | Knoten = { /nächster = &k }.`
+or through a routine (error E0025). With a written type it may take its own address:
+`k | Knoten = { /nächster = &k }.`
 
 The built-in types are the signed integers `G8` to `G128`, the unsigned integers `N8` to `N128`,
 the floating-point types `D32` and `D64`, `Bool` (`wahr`, `unwahr`), `Text` and `Einheit`

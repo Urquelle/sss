@@ -102,6 +102,17 @@ typedef struct SPF_senker_c_hülle_t
     g32 routine_id;
 } SPF_senker_c_hülle_t;
 
+// Eine Deklaration globaler Variablen in `__init`, vom Anfang bis zum Anfang des nächsten Abschnitts
+// (q/spf/senker_reihenfolge.c)
+typedef struct SPF_senker_abschnitt_t
+{
+    const SYN_knoten_t* knoten; // NULL: Ende der Datei
+    g32 block;       // hier beginnt er,
+    n64 stelle;      // vor dieser Anweisung
+    g32 neue_blöcke; // seine weiteren Blöcke zählen ab hier
+    n64 globale;     // seine Variablen in `abschnitt_globale` ebenso
+} SPF_senker_abschnitt_t;
+
 struct SPF_senker_t
 {
     BIS_speicher_t* speicher;
@@ -117,6 +128,8 @@ struct SPF_senker_t
     // Zuordnungen auf Modulebene (Routinen & Globale ueber alle Module hinweg)
     BIS_SegmentFeld(SPF_senker_symbol_eintrag_t) modul_symbole;
     BIS_SegmentFeld(SPF_senker_ausgabe_helfer_t) ausgabe_helfer;
+    BIS_SegmentFeld(SPF_senker_abschnitt_t) abschnitte;
+    BIS_SegmentFeld(g32) abschnitt_globale; // Global-IDs
 
     // Selbstwahrnehmung (q/spf/senker_selbst.c)
     BIS_SegmentFeld(SPF_senker_selbst_t) selbst;

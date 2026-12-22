@@ -59,6 +59,10 @@ Das Format orientiert sich an [Keep a Changelog](https://keepachangelog.com/de/1
 - **Die Testsuite läuft parallel (`sss-s11`, `t/verteiler.c`):** `qs` startet sich je Abschnitt und je Stdlib-Prüfung selbst als Prozess und begrenzt die Zahl nach Kernen und freiem Speicher; Prüfungen mit Fenster, Zwischenablage oder Grafikgerät laufen nie zugleich. Ein Absturz trifft nur seinen Auftrag und zählt als nicht bestanden. Neu sind `--nur <Text>`, `--gleichzeitig <N>`, `--nacheinander` und `--zeiten`.
 
 ### Behoben
+- **Globale Variablen nach Abhängigkeit (`sss-0npp`, `q/spf/senker_reihenfolge.c`):** `a |= b + 1. b |= 5.` ergab still `a = 1`, weil die Anfangswerte in der Reihenfolge der Datei gesetzt wurden. Eine Variable, die ein Anfangswert braucht, kommt jetzt vor ihm dran, auch wenn sie erst in einer gerufenen Routine gelesen wird; sonst bleibt die Reihenfolge der Datei.
+  - Liest ein Anfangswert über Routinen sich selbst (`x |= L().`, und `L` liest `x`), meldet das E0025 mit dem Weg (`x → L → x`). Vorher las `L` still 0. Adressen (`&x`) und Schreiben sind kein Kreis.
+  - Die REPL zeigt Fehler, die erst beim Senken auffallen, statt die Eingabe trotzdem auszuführen.
+  - Beispiel `d/beispiel_globale_reihenfolge.sss`, Prüfung `t/stdlib/globale_reihenfolge.sss`.
 - **Anweisungen auf Dateiebene von Modulen (`sss-aaxh`, `q/spf/senker.c`):** `x = 2.` oder eine Schleife neben den Deklarationen eines importierten Moduls wurde still verworfen, ebenso in C-Bibliotheken (`--bib`). Sie laufen jetzt beim Programmstart: je Modul erst die globalen Variablen, dann die `#umgebung`-Standardwerte, dann die Anweisungen.
   - Module starten in der Reihenfolge ihrer Abhängigkeiten. Bisher las `a |= b + 1.` ein `b` aus einem importierten Modul unter Umständen, bevor es gesetzt war, und bekam 0.
   - `#!` führt diese Anweisungen nicht aus und sieht nur die Anfangswerte.

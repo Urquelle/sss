@@ -7553,6 +7553,8 @@ senker_impls_und_generiks_senken(SPF_senker_t* s)
     }
 }
 
+#include "spf/senker_reihenfolge.c"
+
 static void
 senker_asb_rümpfe_senken(SPF_senker_t* s, SYN_asb_t* asb, SPF_ir_routine_t* init_routine, g32* init_block_id)
 {
@@ -7580,6 +7582,18 @@ senker_asb_rümpfe_senken(SPF_senker_t* s, SYN_asb_t* asb, SPF_ir_routine_t* ini
         SYN_knoten_t* anw = bis_feld_zgr_element(asb->anweisungen, i);
         if (senker_ist_globale_bindung(anw) && init_routine != NULL && init_block_id != NULL)
         {
+            senker_abschnitt_beginnen(s, init_routine, anw, *init_block_id);
+            BIS_feld_t ziele = anw->anweisung->mehrfach_bindung.ziele;
+            for (g32 z = 0; z < bis_feld_anzahl(ziele); ++z)
+            {
+                SYN_bindung_ziel_t* ziel = bis_feld_zgr_element(ziele, z);
+                SPF_senker_symbol_eintrag_t* ge = ziel->symbol != NULL
+                    ? senker_modul_symbol_suchen(s, ziel->symbol, ziel->name) : NULL;
+                if (ge != NULL && ge->global_id >= 0)
+                {
+                    bis_sf_hinzufügen(s->speicher, &s->abschnitt_globale, ge->global_id);
+                }
+            }
             s->aktuelle_routine = init_routine;
             s->aktueller_block = *init_block_id;
             bis_sf_leeren(&s->lokale_symbole);
@@ -7743,6 +7757,7 @@ senker_asb_rümpfe_senken(SPF_senker_t* s, SYN_asb_t* asb, SPF_ir_routine_t* ini
             SYN_knoten_t* init = dekl->deklaration->initialisierung;
             w32 ohne_wert = init == NULL || !syn_ausdruck_gültig(init);
 
+            senker_abschnitt_beginnen(s, init_routine, dekl, *init_block_id);
             s->aktuelle_routine = init_routine;
             s->aktueller_block = *init_block_id;
             bis_sf_leeren(&s->lokale_symbole);
@@ -7762,6 +7777,7 @@ senker_asb_rümpfe_senken(SPF_senker_t* s, SYN_asb_t* asb, SPF_ir_routine_t* ini
                 {
                     continue;
                 }
+                bis_sf_hinzufügen(s->speicher, &s->abschnitt_globale, ge->global_id);
 
                 // `undefiniert` schreibt nichts: die Standard-umgebung kann den Wert schon gesetzt haben
                 if (!ohne_wert && init->art == AST_KNOTEN_AUSDRUCK_UNDEFINIERT)
@@ -7799,6 +7815,10 @@ senker_asb_rümpfe_senken(SPF_senker_t* s, SYN_asb_t* asb, SPF_ir_routine_t* ini
 
             *init_block_id = s->aktueller_block;
         }
+    }
+    if (init_routine != NULL && init_block_id != NULL)
+    {
+        senker_abschnitt_beginnen(s, init_routine, NULL, *init_block_id);
     }
 }
 
@@ -8703,6 +8723,8 @@ spf_senker_init(
     bis_sf_init(&senker->hlsl_routinen);
     bis_sf_init(&senker->hlsl_aufrufe);
     bis_sf_init(&senker->ausgabe_helfer);
+    bis_sf_init(&senker->abschnitte);
+    bis_sf_init(&senker->abschnitt_globale);
     bis_sf_init(&senker->selbst);
     bis_sf_init(&senker->selbst_verwendungen);
     bis_sf_init(&senker->selbst_impl_schlüssel);
@@ -9014,6 +9036,8 @@ spf_senker_ausführen(SPF_senker_t* senker)
 
     // Hilfsroutinen für strukturiertes `#ausgabe` senken (inkl. verschachtelter Typen)
     senker_ausgabe_helfer_senken(senker);
+
+    senker_globale_ordnen(senker, init_r);
 
     senker_selbst_abschließen(senker);
     senker_c_hüllen_senken(senker);

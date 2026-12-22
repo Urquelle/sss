@@ -1,0 +1,37 @@
+## Beispielprogramm: Globale Variablen bekommen ihre Werte in der Reihenfolge, in der sie einander brauchen
+## Ausführen: e/sss d/beispiel_globale_reihenfolge.sss
+## Nativ:     e/sss --backend x64 -o e/globale_reihenfolge.exe d/beispiel_globale_reihenfolge.sss
+
+## Das Wichtigste zuerst, die Zutaten darunter: `fläche` wartet auf `breite` und `höhe`
+fläche |= breite * höhe.
+breite |= 2 * rand + 36.
+höhe |= 2 * rand + 16.
+rand |= 2.
+
+## Auch was erst eine gerufene Routine liest, steht vorher fest
+begrüßung |= Grüße().
+
+Grüße || () -> Text
+{
+    ergo weiche sprache { »de« => »Hallo«. * => »Hello«. }.
+}
+
+sprache |= »de«.
+
+## Eine Adresse ist kein Lesen: zwei Variablen dürfen aufeinander zeigen
+Knoten || schablone { wert | G32. anderer | *Knoten. }
+links | Knoten = { /wert = 1; /anderer = &rechts }.
+rechts | Knoten = { /wert = 2; /anderer = &links }.
+
+## Ein Kreis aus Werten hat keine richtige Reihenfolge und ist Fehler E0025:
+##     zahl |= Verdopple().
+##     Verdopple || () -> G32 { ergo zahl * 2. }
+
+Ausführen || () -> G32
+{
+    #ausgabe fläche
+    #ausgabe begrüßung
+    #ausgabe links/anderer/wert
+    #ausgabe #! fläche
+    ergo 0.
+}

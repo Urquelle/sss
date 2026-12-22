@@ -110,7 +110,7 @@ für i | 0..10 { tabelle[i] = G32(i * i). }
 ```
 
 - Each module starts once, after the modules it imports and before the file that imports it: first its
-  global variables, then its `#umgebung` defaults, then its statements.
+  global variables ([in the order they need each other](../basics/#declarations-and-literals)), then its `#umgebung` defaults, then its statements.
 - A `final` at file level of a module runs after the module's other statements.
 - `#!` sees only the initial values of global variables. It never runs statements at file level.
 - A C library (`--bib`) runs the statements at the first call of an export.

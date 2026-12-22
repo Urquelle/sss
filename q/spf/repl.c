@@ -422,7 +422,20 @@ repl_eingabe_ausführen(
 
     SPF_senker_t* senker = spf_senker_erstellen(repl->fspeicher);
     spf_senker_init(repl->fspeicher, senker, &schöpfer, asb, sem);
+    g32 meldungen_vorher = bis_feld_anzahl(sem->diagnostik->meldungen);
     SPF_ir_modul_t* modul = spf_senker_ausführen(senker);
+    if (spf_diagnostik_hat_fehler(*sem->diagnostik))
+    {
+        erg.erfolgreich = false;
+        erg.fehler_anzahl = bis_feld_anzahl(sem->diagnostik->meldungen) - meldungen_vorher;
+        for (g32 i = meldungen_vorher; i < bis_feld_anzahl(sem->diagnostik->meldungen) && ausgabe != NULL; ++i)
+        {
+            SPF_meldung_t* m = bis_feld_zgr_element(sem->diagnostik->meldungen, i);
+            spf_diagnostik_meldung_ausgeben(*m, ausgabe);
+        }
+        bis_speicher_bis_marke_zurücksetzen(repl->fspeicher, marke);
+        return erg;
+    }
 
     if (repl->zeige_ir && ausgabe != NULL)
     {

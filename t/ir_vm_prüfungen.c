@@ -481,6 +481,7 @@ ir_vm_prüfer_alle_prüfungen_ausführen(SPF_schöpfer_t* schöpfer, IR_VM_Prüf
     ir_vm_prüfer_ausführen(schöpfer, prüfer, bis_text("E2E Vereinigungen: Layout, Bit-Uminterpretation, mit-Einbettung, Generik, #!, #ausgabe & Selbst"), ir_vm_prüfer_vereinigung_prüfen, ausgabe);
     ir_vm_prüfer_ausführen(schöpfer, prüfer, bis_text("E2E Vereinigungen: Diagnosen & Fehlerfälle"), ir_vm_prüfer_vereinigung_fehlerfälle_prüfen, ausgabe);
     ir_vm_prüfer_ausführen(schöpfer, prüfer, bis_text("E2E Typkonstanten: Zahltypen, Aliase, #wenn, weiche, impl & Verträge"), ir_vm_prüfer_typkonstanten_prüfen, ausgabe);
+    ir_vm_prüfer_ausführen(schöpfer, prüfer, bis_text("E2E Globale Variablen: Kreise über Routinen"), ir_vm_prüfer_globale_kreise_prüfen, ausgabe);
     ir_vm_prüfer_ausführen(schöpfer, prüfer, bis_text("E2E Variante ohne Nutzdaten -> Ganzzahl (N64, N8, G64 & Konstanten)"), ir_vm_prüfer_variante_ganzzahl_umwandlung_prüfen, ausgabe);
 }
 
@@ -978,6 +979,12 @@ ir_vm_prüfer_repl_sitzung_und_fehler_reset_prüfen(SPF_schöpfer_t* schöpfer, 
     spf_repl_zeile_ausführen(repl, bis_text("l * 10000 + r * 100 + m"), NULL, &puf);
     bis_sf_hinzufügen(&repl_ps, &puf, '\0');
     TEST_ANNAHME(0 == strcmp(&bis_sf_wert(&puf, 0), "605061\n"), "REPL muss '605061\\n' ausgeben");
+
+    // Eine Variable, die sich über eine Routine selbst liest, meldet erst der Senker (sss-0npp)
+    SPF_repl_ergebnis_t kreis = spf_repl_zeile_ausführen(
+        repl, bis_text("kreis |= Kreis(). Kreis || () -> G32 { ergo kreis. }"), NULL, NULL);
+    TEST_ANNAHME_GL_G32(0, kreis.erfolgreich, "REPL muss den Kreis melden");
+    TEST_ANNAHME_GL_G32(1, kreis.fehler_anzahl, "REPL meldet den Kreis genau einmal");
 
     // Am Ende der Eingabe wird Offenes ausgeführt, wie es ist
     SPF_repl_ergebnis_t a1 = spf_repl_zeile_ausführen(repl, bis_text("Plus(p;"), NULL, NULL);
@@ -4034,6 +4041,61 @@ ir_vm_prüfer_vereinigung_fehlerfälle_prüfen(SPF_schöpfer_t* schöpfer, IR_VM
             "leere Vereinigung"),
         "Leere Vereinigung als fremd-Wert muss Diagnose melden");
 
+    return prüfung_ergebnis_erfolg();
+}
+
+// Anfangswerte, die über Routinen voneinander abhängen: nur ein Kreis aus Lesen ist ein Fehler (sss-0npp)
+Prüfung_Ergebnis
+ir_vm_prüfer_globale_kreise_prüfen(SPF_schöpfer_t* schöpfer, IR_VM_Prüfer* prüfer)
+{
+    (void)prüfer;
+    static const struct { char* datei; const char* weg; } fälle[] = {
+        { "x |= L(). L || () -> G32 { ergo x + 3. }", "»x« hängt von sich selbst ab: x → L → x." },
+        { "a |= F(). F || () -> G32 { ergo G(). } G || () -> G32 { ergo b. } b |= H(). H || () -> G32 { ergo a. }",
+          "a → F → G → b → H → a." },
+        { "K || schablone { n | G32. } x |= L(). L || () -> K { ergo { /n = M(x) }. } M || (k | K) -> G32 { ergo k/n. }",
+          "x → L → x." },
+        { "p; q |= L(). L || () -> (G32; G32) { ergo 1; q. }", "p → L → q." },
+        // Zwei Kreise sind zwei Meldungen, hier zählt die zweite
+        { "x |= L(). L || () -> G32 { ergo x. } y |= M(). M || () -> G32 { ergo y. }", "y → M → y." },
+        // Kein Lesen: Adressen, Schreiben, Rümpfe, die nur zum Wert werden
+        { "f | (G32) -> G32 = (n | G32) -> G32 { ergo f(n). }.", NULL },
+        { "x | *G32 = &y. y |= L(). L || () -> G32 { ergo *x. }", NULL },
+        { "x |= L(). L || () -> G32 { x = 5. ergo 1. }", NULL },
+        { "K || schablone { z | *K. } a | K = { /z = &b }. b | K = { /z = &a }.", NULL },
+        { "x |= L(&x2). x2 | G32 = 3. L || (z | *G32) -> G32 { ergo *z. }", NULL },
+    };
+    for (g32 i = 0; i < (g32)(sizeof(fälle) / sizeof(fälle[0])); ++i)
+    {
+        BIS_speicher_t sp = bis_speicher_arena(BIS_SPEICHER_MERKMAL_0);
+        SPF_schöpfer_t lokal = spf_schöpfer(&sp, &sp, schöpfer->bs);
+        char quelle[512];
+        snprintf(quelle, sizeof(quelle), "%s\nAusführen || () -> G32 { ergo 0. }\n", fälle[i].datei);
+        BIS_text_t name = bis_text("globale_kreise.sss");
+        SPF_lexer_t* lexer = spf_lexer(&sp, name, bis_text(quelle));
+        SYN_asb_t* asb = spf_syn_starten(spf_syntax(&lokal, name, spf_lexer_starten(&lokal, lexer, 0)), 0);
+        SEM_zone_t* system = spf_sem_zone(&sp, bis_text("system"), NULL);
+        sem_system_zone_init(&sp, system);
+        SEM_t* sem = sem_neu(&sp, asb, system, spf_sem_zone(&sp, bis_text("global"), system));
+        sem_starten(&lokal, sem, true);
+        w32 semantik_ok = bis_feld_anzahl(sem->diagnostik->meldungen) == 0;
+        SPF_senker_t* senker = spf_senker_erstellen(&sp);
+        spf_senker_init(&sp, senker, &lokal, asb, sem);
+        if (semantik_ok)
+        {
+            spf_senker_ausführen(senker);
+        }
+        g32 anzahl = bis_feld_anzahl(sem->diagnostik->meldungen);
+        w32 passt = semantik_ok && (fälle[i].weg == NULL ? anzahl == 0 : anzahl > 0);
+        if (passt && fälle[i].weg != NULL)
+        {
+            SPF_meldung_t* m = bis_feld_zgr_element(sem->diagnostik->meldungen, anzahl - 1);
+            passt = m->fehler->kennung == SPF_FEHLER_KENNUNG_ZIRKULÄRE_ABHÄNGIGKEIT &&
+                strstr(m->fehler->text.daten, fälle[i].weg) != NULL;
+        }
+        bis_speicher_arena_zerstören(&sp);
+        TEST_ANNAHME(passt, fälle[i].datei);
+    }
     return prüfung_ergebnis_erfolg();
 }
 

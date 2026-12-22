@@ -1,0 +1,81 @@
+## Prüfprogramm (t/stdlib_prüfungen.c): Globale Variablen nach Abhängigkeit (sss-0npp)
+
+Kern || #import "std/kern.sss".
+Modul || #import "globale_reihenfolge_modul.sss".
+
+## Unmittelbar, über mehrere Stufen und mit Verzweigung im Anfangswert
+a |= b + 1.
+b |= 5.
+c |= d + e.
+d |= weiche e { 7 => 70. * => 0. }.
+e |= b + 2.
+
+## Über Routinen; `zähler` ohne Anfangswert wird vorher genullt, nicht danach
+x |= Lies().
+Lies || () -> G32 { ergo Tiefer() + 3. }
+Tiefer || () -> G32 { ergo y. }
+y |= 10.
+gezählt |= Zähle().
+Zähle || () -> G32 { zähler += 1. ergo zähler. }
+zähler | G32.
+
+## Mehrfachbindung, Zuweisung und mehrere Namen
+p; q |= Paar(r).
+Paar || (n | G32) -> (G32; G32) { ergo n; n + 1. }
+r; s |= Paar(t).
+t, u | G32 = b.
+b =; v |= Paar(100).
+
+## Verbund als Wert, Text, überladener Operator, Vertrag und Routinenwert
+Punkt || schablone { x, y | G32. }
+impl Kern/Addierbar für Punkt { Addiere || (*ego; r | *Punkt) -> Punkt { ergo { /x = ego/x + r/x; /y = ego/y + r/y }. } }
+summe |= Summe(mitte).
+Summe || (k | Punkt) -> G32 { ergo k/x + k/y. }
+mitte |= ecke + ecke.
+ecke | Punkt = { /x = e; /y = 1 }.
+länge |= gruß/länge.
+gruß |= »hallo«.
+
+Zahl || vertrag { Wert || (*ego) -> G32. }
+Fest || schablone { n | G32. }
+impl Zahl für Fest { Wert || (*ego) -> G32 { ergo ego/n + aufschlag. } }
+über_vertrag |= Frage(&fest).
+Frage || (z | *dyn Zahl) -> G32 { ergo z/Wert(). }
+fest | Fest = { /n = 40 }.
+aufschlag |= 2.
+
+über_wert |= Rufe(Tiefer2).
+Rufe || (f | () -> G32) -> G32 { ergo f(). }
+Tiefer2 || () -> G32 { ergo spät. }
+spät |= 9.
+
+## Adressen im Kreis: `ziel` liest `zeiger`, `zeiger` braucht nur den Ort von `ziel`
+Knoten || schablone { wert | G32. anderer | *Knoten. }
+links | Knoten = { /wert = 1; /anderer = &rechts }.
+rechts | Knoten = { /wert = 2; /anderer = &links }.
+zeiger | *G32 = &ziel.
+ziel |= Prüfe().
+Prüfe || () -> G32 { ort = zeiger. ergo 8. }
+ort | *G32 = &b.
+selbst | (G32) -> G32 = (n | G32) -> G32 { ergo weiche n { 0 => 0. * => n + selbst(n - 1). }. }.
+
+früh |= Modul/doppelt + b.
+
+Ausführen || () -> G32
+{
+    annahme(a == 6 ∧ c == 77 ∧ d == 70 ∧ e == 7).
+    annahme(x == 13 ∧ gezählt == 1 ∧ zähler == 1).
+    annahme(p == 5 ∧ q == 6 ∧ r == 5 ∧ s == 6 ∧ t == 5 ∧ u == 5).
+    ## Die Zuweisung an `b` läuft erst nach allen Anfangswerten
+    annahme(b == 100 ∧ v == 101).
+    annahme(summe == 16 ∧ länge == 5).
+    annahme(über_vertrag == 42 ∧ über_wert == 9).
+    annahme(links/anderer/wert == 2 ∧ rechts/anderer/wert == 1).
+    annahme(ziel == 8 ∧ *ort == 8 ∧ selbst(4) == 10).
+    annahme(Modul/doppelt == 42 ∧ Modul/einfach == 1 ∧ früh == 47).
+    beim_erstellen | G32 = #! c.
+    annahme(beim_erstellen == 77).
+
+    #ausgabe 1618
+    ergo 0.
+}
