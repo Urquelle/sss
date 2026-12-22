@@ -5,7 +5,8 @@
 ## Komponenten für viele Daten: `VirtuelleListe` (baut nur die Zeilen im Blick), `Tabelle` (Spalten mit Kopf, sortierbar,
 ## wählbare Zeilen, Gruppenzeilen, beliebige Komponenten in den Zellen), `Datenraster` (virtuell für sehr viele Zeilen,
 ## fester Kopf, ziehbare Spaltenbreiten, Sortierung, Auswahl wie in einer Tabellenkalkulation, Cursor mit der Tastatur,
-## bearbeitbare Zellen, Spalten mit Priorität) und `Filterleiste` (Suche und Filter-Marken je Feld).
+## Tippsuche, Kontextmenü, bearbeitbare Zellen, Spalten mit Priorität) und `Filterleiste` (Suche und Filter-Marken je
+## Feld). Tabelle und Datenraster blättern seitlich, wenn sie schmaler sind als ihre Spalten.
 ##
 ##     mit v |= ui/VirtuelleListe(»zeilen«; 100000; 32,0)
 ##     {
@@ -222,11 +223,27 @@ Tabellenspalte || schablone
     titel | Text.
     ##* Breite der Spalte; `/Passend` (Standard) füllt wie `/Füllen` den Rest
     breite | Maß.
+    ##* So schmal darf eine Spalte ohne feste Breite in Punkten werden (0: 96), bevor die Tabelle seitlich blättert
+    min_breite | D32.
     ausrichtung | Textausrichtung.
     ##* Ein Klick auf den Kopf sortiert nach dieser Spalte
     sortierbar | Bool.
     ##* Der erste Klick sortiert absteigend
     absteigend_zuerst | Bool.
+}
+
+## Die kleinste Breite einer Tabellenspalte ohne eigene Angabe
+SPALTE_MIN || 96,0.
+
+##* Die Breite einer Tabellenspalte und ihre kleinste in Punkten, für Kopf und Zellen gleich
+SpaltenMaß || (sp | *Tabellenspalte) -> (breite | Maß = /Füllen; kleinste | D32 = 0,0)
+{
+    wenn MaßArt(sp/breite) == 3 { ergo sp/breite; 0,0. }
+    breite | Maß = sp/breite.
+    wenn breite == /Passend { breite = /Füllen. }
+    kleinste | D32 = sp/min_breite.
+    wenn kleinste <= 0,0 { kleinste = SPALTE_MIN. }
+    ergo breite; kleinste.
 }
 
 ##* Beschreibung einer Tabelle
@@ -277,6 +294,8 @@ impl StdKern/MitRahmen für TabellenRahmen
     Beende || (*ego)
     {
         ego/SchließeZeile().
+        ## Körper, seitlicher Bereich und Rahmen
+        ego/ui/anordnung/Schließe().
         ego/ui/anordnung/Schließe().
         ego/ui/anordnung/Schließe().
     }
@@ -414,10 +433,9 @@ impl TabellenRahmen
         ego/zelle += 1.
         wenn ego/zelle >= G32(ego/spalten/länge) { StdKern/Panik(»Wieland: Tabelle hat weniger Spalten als Zellen«). }
         sp | *Tabellenspalte = &ego/spalten[N64(ego/zelle)].
-        breite | Maß = sp/breite.
-        wenn breite == /Passend { breite = /Füllen. }
+        breite; kleinste |= SpaltenMaß(sp).
         k | Kastenstil = {
-            /art = /Zeile; /quer = /Mitte; /breite = breite; /haupt = LageVon(sp/ausrichtung); /abstand = 8,0;
+            /art = /Zeile; /quer = /Mitte; /breite = breite; /min_breite = kleinste; /haupt = LageVon(sp/ausrichtung); /abstand = 8,0;
             /innen = { /anfang = 12,0; /ende = 12,0; /oben = 4,0; /unten = 4,0 }; /beschneiden = wahr
         }.
         ui/anordnung/Öffne(k).
@@ -454,7 +472,8 @@ impl TabellenRahmen
 impl Wieland
 {
     ##* Zeilen und Spalten mit Kopf. Zellen nehmen beliebige Komponenten auf; ein Klick auf einen sortierbaren Kopf ändert
-    ##* `sortierung` (sortieren muss das Programm). Mit `höhe` blättert der Körper unter dem festen Kopf.
+    ##* `sortierung` (sortieren muss das Programm). Mit `höhe` blättert der Körper unter dem festen Kopf. Ist die Tabelle
+    ##* schmaler als ihre Spalten, blättern Kopf und Zeilen zusammen seitlich.
     ##*
     ##*     mit t |= ui/Tabelle(»bestellungen«; spalten; { /wählbar = wahr; /sortierung = /Etwas(&sortierung) })
     ##*     {
@@ -480,6 +499,9 @@ impl Wieland
         }
         wenn stil/höhe != /Passend { außen/höhe = stil/höhe. }
         ego/anordnung/Öffne(außen).
+        qs | Kastenstil = { /art = /Spalte; /breite = /Füllen }.
+        wenn stil/höhe != /Passend { qs/höhe = /Füllen. }
+        ego/BlätternQuer(ego/KennungAus(id; »quer«); qs).
         ## der Kopf
         kopf | Kastenstil = {
             /art = /Zeile; /quer = /Dehnen; /breite = /Füllen; /höhe = /Punkt(34,0);
@@ -490,8 +512,7 @@ impl Wieland
             für n | 0..spalten/länge
             {
                 sp | *Tabellenspalte = &spalten[N64(n)].
-                breite | Maß = sp/breite.
-                wenn breite == /Passend { breite = /Füllen. }
+                breite; kleinste |= SpaltenMaß(sp).
                 hid | Kennung = ego/KennungAus(körper; TextFormat(ego; »kopf{}«; n)).
                 sortierbar | Bool = sp/sortierbar.
                 pfeil | Option[SymbolArt] = /Nichts.
@@ -529,7 +550,7 @@ impl Wieland
                 }
                 schrift | Farbe = FarbeMischen(ego/Farbe(/TextSekundär); ego/Farbe(/Vordergrund); h).
                 k | Kastenstil = {
-                    /art = /Zeile; /quer = /Mitte; /breite = breite; /haupt = LageVon(sp/ausrichtung); /abstand = 4,0;
+                    /art = /Zeile; /quer = /Mitte; /breite = breite; /min_breite = kleinste; /haupt = LageVon(sp/ausrichtung); /abstand = 4,0;
                     /innen = { /anfang = 12,0; /ende = 12,0 }; /beschneiden = wahr;
                     /kennung = hid; /interaktiv = sortierbar; /fokussierbar = sortierbar;
                     /dekor = { /rand_farbe = rand; /rand_breite = rb; /radius = 4,0 }
@@ -582,12 +603,21 @@ Rasterspalte || schablone
     ausrichtung | Textausrichtung.
     sortierbar | Bool.
     absteigend_zuerst | Bool.
-    ##* Wird das Raster zu schmal, verschwinden Spalten mit Priorität, die höchste Zahl zuerst; 0 bleibt immer
+    ##* Wird das Raster zu schmal, verschwinden Spalten mit Priorität, die höchste Zahl zuerst; 0 bleibt immer. Reicht
+    ##* das nicht, blättert das Raster seitlich
     priorität | N32.
     ##* Die Zellen dieser Spalte lassen sich bearbeiten (Doppelklick, F2); im Aufbau `r/Bearbeitbar(&text)`
     bearbeitbar | Bool.
     ##* Ohne Griff zum Ziehen der Breite
     feste_breite | Bool.
+}
+
+##* Nennt den Namen einer Zeile (Datenraster) oder eines Knotens (Baumtabelle), auch wenn sie nicht zu sehen ist: Tippen
+##* springt damit zum nächsten Namen, der so beginnt. Eine Closure genügt:
+##* `namen | *dyn Namensquelle = (nr | N64) mit (d) { ergo d/namen[nr]. }.` und im Stil `/namen = /Etwas(namen)`.
+Namensquelle || vertrag
+{
+    Name || (*ego; nr | N64) -> Text.
 }
 
 ##* Beschreibung eines Datenrasters
@@ -604,7 +634,14 @@ DatenrasterStil || schablone
     gestreift | Bool.
     ##* Mit Auswahl, aber ohne die Spalte mit Kästchen
     ohne_kästchen | Bool.
+    ##* Mit Namen springt Tippen zur nächsten Zeile, deren Name so beginnt
+    namen | Option[*dyn Namensquelle].
 }
+
+## So viele Bytes merkt sich die Tippsuche
+TIPP_MAX || 64.
+## So lange gehört ein weiteres Zeichen zum selben Wort, in Sekunden
+TIPP_ZEIT || 1,0.
 
 DatenrasterZustand || schablone
 {
@@ -624,6 +661,15 @@ DatenrasterZustand || schablone
     bearb_fokus | Bool.
     bearb_neu | Bool.
     puffer | Textwirt.
+    ##* Was zuletzt getippt wurde und wann
+    tipp | [64]N8.
+    tipp_länge | N64.
+    tipp_zeit | D64.
+    ##* Das Kontextmenü: das Einzelbild des letzten Aufrufs von `r/Kontextmenü` und die Zeile plus 1, für die es offen ist
+    menü_bild | N64.
+    menü_zeile | N64.
+    ##* Der Spaltenkopf, der zuletzt den sichtbaren Fokus hatte
+    kopf_fokus | Kennung.
 }
 
 DatenrasterFreigeben || (z | *DatenrasterZustand)
@@ -658,6 +704,17 @@ DatenrasterRahmen || schablone
     zeile | N64.
     zelle | G32.
     zeile_offen, zelle_offen | Bool.
+    ##* Rechtsklick (oder Umschalt+F10 am Cursor) auf einer Zeile in diesem Einzelbild (-1: keiner); `r/Kontextmenü`
+    ##* öffnet sein Menü dann bei (`rechts_x`; `rechts_y`)
+    rechts_zeile | G64.
+    rechts_x, rechts_y | D32.
+    rechts_art | Öffnungsart.
+    ##* Die Zeile, für die das Kontextmenü zuletzt aufging (-1: keine)
+    menü_zeile | G64.
+    ##* Malt in die nächste Zeile, unter ihre Zellen
+    zeilen_maler | Option[*dyn Maler].
+    ##* Die Texte der laufenden Zeile verblassen (sie wird gerade gezogen)
+    gedämpft | Bool.
     ##* Der Körper hat den Tastaturfokus
     fokus | Bool.
     fokus_sichtbar | Bool.
@@ -672,6 +729,8 @@ impl StdKern/MitRahmen für DatenrasterRahmen
         wenn rest > 0 { ego/ui/Abstandhalter(D32(rest) * ego/zeilenhöhe). }
         ego/zustand/vor_erste = ego/erste.
         ego/zustand/vor_letzte = ego/letzte.
+        ## Körper, seitlicher Bereich und Rahmen
+        ego/ui/anordnung/Schließe().
         ego/ui/anordnung/Schließe().
         ego/ui/anordnung/Schließe().
     }
@@ -781,12 +840,57 @@ impl Wieland
         ergo b.
     }
 
+    ##* Der seitlich blätternde Bereich eines Datenrasters oder einer Tabelle (`BlätterZuX`)
+    RasterQuer || (*ego; id | Kennung) -> Kennung
+    {
+        ergo ego/KennungAus(id; »quer«).
+    }
+
+    ##* Nimmt die getippten Zeichen und sucht die nächste Zeile, deren Name so beginnt (ohne Groß und Klein): ein einzelnes
+    ##* Zeichen sucht hinter dem Cursor weiter, ein längeres Wort ab ihm. -1 ohne neue Zeichen oder ohne Treffer.
+    TippSuche || (*ego; z | *DatenrasterZustand; anzahl | N64; quelle | *dyn Namensquelle) -> G64
+    {
+        neu | Bool = unwahr.
+        wenn ego/zeit - z/tipp_zeit > D64(TIPP_ZEIT) { z/tipp_länge = 0. }
+        für i | 0..ego/eingabe/zeichen/länge
+        {
+            c | Zeichen = ego/eingabe/zeichen[N64(i)].
+            ## die Leertaste schaltet die Auswahl
+            wenn c <= 32 { weiter. }
+            tw | Textwirt = Textwirt/Neu(&ego/arena).
+            tw/AnhängenZeichen(c).
+            t | Text = tw/AlsText().
+            wenn z/tipp_länge + t/länge <= TIPP_MAX
+            {
+                für j | 0..t/länge { z/tipp[z/tipp_länge + N64(j)] = t/daten[N64(j)]. }
+                z/tipp_länge += t/länge.
+            }
+            neu = wahr.
+        }
+        wenn ¬neu ∨ anzahl == 0 { ergo -1. }
+        ego/eingabe/zeichen/länge = 0.
+        z/tipp_zeit = ego/zeit.
+        bytes | []N8 = z/tipp.
+        wort | Text = { /daten = bytes/daten; /länge = z/tipp_länge }.
+        start | N64 = z/cursor.
+        wenn start > 0 ∧ wort/ZeichenZahl() > 1 { start -= 1. }
+        für j | 0..anzahl
+        {
+            r | N64 = (start + N64(j)) % anzahl.
+            name | Text = quelle/Name(r).
+            wenn name/länge >= wort/länge ∧ name/Teiltext(0; wort/länge)/Enthält(wort; /GroßKleinschreibungIgnorieren) { ergo G64(r). }
+        }
+        ergo -1.
+    }
+
     ##* Ein Raster für sehr viele Zeilen: nur die Zeilen im Blick entstehen (gleich hoch), der Kopf bleibt stehen. Die Kante
     ##* eines Kopfs zieht die Breite der Spalte (Doppelklick: zurück), ein Klick auf einen sortierbaren Kopf ändert
     ##* `sortierung`. Mit `auswahl` wählen Zeilen wie in einer Tabellenkalkulation: Klick, Umschalt+Klick für einen Bereich,
     ##* Strg+Klick schaltet um, Strg+A wählt alle, Escape keine; Hoch/Runter, Bild auf/ab, Pos1 und Ende bewegen den Cursor
     ##* (mit Umschalt den Bereich, mit Strg ohne zu wählen), die Leertaste schaltet die Zeile um. Eingabetaste oder
-    ##* Doppelklick melden `aktiviert`; Doppelklick auf eine bearbeitbare Zelle oder F2 bearbeiten sie.
+    ##* Doppelklick melden `aktiviert`; Doppelklick auf eine bearbeitbare Zelle oder F2 bearbeiten sie. Mit `namen` springt
+    ##* Tippen zu einer Zeile. Ist das Raster schmaler als seine Spalten, blättern Umschalt+Mausrad, die Leiste unten und
+    ##* Links/Rechts Kopf und Zeilen zusammen seitlich. Ein Menü je Zeile baut `r/Kontextmenü()`.
     Datenraster || (*ego; beschriftung | Text; spalten | []Rasterspalte; anzahl | N64; stil | DatenrasterStil = {})
                    -> DatenrasterRahmen
     {
@@ -803,16 +907,18 @@ impl Wieland
         erg | DatenrasterRahmen = {
             /ui = ego; /zustand = z; /kennung = id; /körper = körper; /spalten = spalten; /zeilenhöhe = zh;
             /auswahl = auswahl; /kästchen = kästchen; /gestreift = stil/gestreift; /anzahl = anzahl;
-            /cursor = -1; /aktiviert = -1; /zelle = -1
+            /cursor = -1; /aktiviert = -1; /zelle = -1; /rechts_zeile = -1
         }.
+        wenn z/menü_zeile > anzahl { z/menü_zeile = 0. }
         wenn z/cursor > anzahl { z/cursor = anzahl. }
         wenn z/anker >= anzahl { z/anker = 0. }
         wenn z/bearb_zeile > anzahl { z/bearb_zeile = 0. }
 
         ## Sichtbare Spalten: zu schmal, verschwinden die mit der höchsten Priorität
         n_spalten | N64 = Min(spalten/länge; RASTER_SPALTEN_MAX).
+        quer | Kennung = ego/RasterQuer(id).
         verfügbar | D32 = -1,0.
-        weiche ego/Vorbild(körper)
+        weiche ego/Vorbild(quer)
         {
             /Etwas(r) => { verfügbar = r/breite - LEISTE_BREITE. }
             /Nichts => {}
@@ -850,6 +956,13 @@ impl Wieland
             ri | Interaktion = ego/Interagiere(KennungNr(körper; r)).
             ki | Interaktion = {}.
             wenn kästchen { ki = ego/Interagiere(KennungNr(ego/KennungAus(körper; »kästchen«); r)). }
+            wenn ri/rechts_geklickt ∨ ki/rechts_geklickt
+            {
+                erg/rechts_zeile = G64(r).
+                erg/rechts_x = ego/MausX().
+                erg/rechts_y = ego/MausY().
+                erg/rechts_art = /Maus.
+            }
             wenn ki/geklickt
             {
                 auswahl[r] = ¬auswahl[r].
@@ -936,6 +1049,27 @@ impl Wieland
                     /BildAuf => { neu_c = c - G64(seite). }
                     /Pos1 => { neu_c = 0. }
                     /Ende => { neu_c = G64(anzahl) - 1. }
+                    /Links ∨ /Rechts =>
+                    {
+                        qz | *Blätterzustand = Zustand(ego; Blätterzustand; quer).
+                        wenn ¬tk/strg ∧ qz/max_x > 0,0
+                        {
+                            weg | D32 = RAD_SCHRITT.
+                            wenn tk/taste == /Links { weg = -weg. }
+                            qz/x = Begrenze(qz/x + weg; 0,0; qz/max_x).
+                            tk/taste = /Unbekannt.
+                        }
+                    }
+                    /F10 =>
+                    {
+                        ## nur, wenn das Programm ein Menü baut
+                        wenn tk/umschalt ∧ ¬tk/strg ∧ c >= 0 ∧ z/menü_bild + 1 >= ego/einzelbild
+                        {
+                            erg/rechts_zeile = c.
+                            erg/rechts_art = /Tastatur.
+                            tk/taste = /Unbekannt.
+                        }
+                    }
                     /A =>
                     {
                         wenn tk/strg ∧ ¬tk/umschalt ∧ auswahl/länge > 0
@@ -978,6 +1112,7 @@ impl Wieland
                                     z/bearb_zeile = N64(c) + 1.
                                     z/bearb_spalte = G32(n).
                                     z/bearb_neu = wahr.
+                                    ego/SpalteZeigen(&erg; N64(n)).
                                 }
                             }
                         }
@@ -1007,9 +1142,54 @@ impl Wieland
                     sonst wenn ¬tk/umschalt { z/anker = N64(neu_c). }
                 }
             }
+            weiche stil/namen
+            {
+                /Etwas(quelle) =>
+                {
+                    r | G64 = ego/TippSuche(z; anzahl; quelle).
+                    wenn r >= 0
+                    {
+                        z/cursor = N64(r) + 1.
+                        z/anker = N64(r).
+                        ziel = r.
+                        wenn auswahl/länge > 0 ∧ ego/AuswahlNur(auswahl; N64(r)) { erg/auswahl_geändert = wahr. }
+                    }
+                }
+                /Nichts => {}
+            }
             wenn ziel >= 0 ∧ ziel != alt { ego/ZeileZeigen(körper; N64(ziel); zh). }
         }
+        ## ein Rechtsklick wählt die Zeile, wenn sie nicht schon zur Auswahl gehört, und setzt den Cursor
+        wenn erg/rechts_zeile >= 0
+        {
+            r | N64 = N64(erg/rechts_zeile).
+            wenn r < auswahl/länge ∧ ¬auswahl[r]
+            {
+                ego/AuswahlNur(auswahl; r).
+                erg/auswahl_geändert = wahr.
+                z/anker = r.
+            }
+            z/cursor = r + 1.
+            z/menü_zeile = r + 1.
+            ego/fokus = körper.
+            wenn erg/rechts_art == /Tastatur
+            {
+                ## unter der Zeile am linken Rand, höchstens am unteren Rand des Körpers
+                weiche ego/rechtecke/Hole(körper)
+                {
+                    /Etwas(e) =>
+                    {
+                        s | *Blätterzustand = Zustand(ego; Blätterzustand; körper).
+                        unten | D32 = e/rechteck/y - s/y + D32(r + 1) * zh.
+                        erg/rechts_x = e/sichtbar/x + 10,0.
+                        erg/rechts_y = Begrenze(unten; e/sichtbar/y; e/sichtbar/y + e/sichtbar/höhe).
+                    }
+                    /Nichts => {}
+                }
+            }
+        }
         erg/cursor = G64(z/cursor) - 1.
+        erg/menü_zeile = G64(z/menü_zeile) - 1.
         erg/fokus = ego/HatFokus(körper).
         erg/fokus_sichtbar = erg/fokus ∧ ego/fokus_sichtbar.
 
@@ -1028,6 +1208,7 @@ impl Wieland
             }
         }.
         ego/anordnung/Öffne(außen).
+        ego/BlätternQuer(quer; { /art = /Spalte; /breite = /Füllen; /höhe = /Füllen }).
         ego/RasterKopf(&erg; stil).
         ego/Blatt({ /breite = /Füllen; /höhe = /Punkt(1,0); /dekor = { /füllung = ego/Farbe(/RahmenLeise) } }).
         ks | Kastenstil = {
@@ -1038,6 +1219,24 @@ impl Wieland
         ego/anordnung/Öffne(ks).
         wenn erste > 0 { ego/Abstandhalter(D32(erste) * zh). }
         ergo erg.
+    }
+
+    ##* Blättert das Raster gerade so weit seitlich, dass die Spalte `n` zu sehen ist
+    SpalteZeigen || (*ego; r | *DatenrasterRahmen; n | N64)
+    {
+        s | *Blätterzustand = Zustand(ego; Blätterzustand; ego/RasterQuer(r/kennung)).
+        wenn s/max_x <= 0,0 ∨ n >= Min(r/spalten/länge; RASTER_SPALTEN_MAX) ∨ ¬r/sichtbar[n] { ergo. }
+        links | D32 = 0,0.
+        wenn r/kästchen { links = KÄSTCHEN_BREITE. }
+        für i | 0..n
+        {
+            wenn r/sichtbar[N64(i)] { links += ego/RasterBreite(r/zustand; r/spalten; N64(i)). }
+        }
+        rechts | D32 = links + ego/RasterBreite(r/zustand; r/spalten; n).
+        ## breiter als der Blick: der Anfang zählt
+        wenn links < s/x ∨ rechts - links > s/sicht_b { s/x = links. }
+        sonst wenn rechts > s/x + s/sicht_b { s/x = rechts - s/sicht_b. }
+        ego/Animiert().
     }
 
     ##* Der feste Kopf des Datenrasters: Titel, Sortierpfeil, Griff zum Ziehen der Breite, Kästchen für alle
@@ -1141,7 +1340,14 @@ impl Wieland
                 {
                     rand = ego/Farbe(/Fokusring).
                     rb = 2,0.
+                    ## Tab kann auf einen Kopf außerhalb des Blicks führen
+                    wenn z/kopf_fokus != hid
+                    {
+                        z/kopf_fokus = hid.
+                        ego/SpalteZeigen(r; N64(n)).
+                    }
                 }
+                sonst wenn z/kopf_fokus == hid { z/kopf_fokus = 0. }
                 schrift | Farbe = FarbeMischen(ego/Farbe(/TextSekundär); ego/Farbe(/Vordergrund); h).
                 k | Kastenstil = {
                     /art = /Zeile; /quer = /Mitte; /breite = /Punkt(b); /abstand = 4,0;
@@ -1230,9 +1436,10 @@ impl DatenrasterRahmen
         }
         k | Kastenstil = {
             /art = /Zeile; /quer = /Dehnen; /breite = /Füllen; /höhe = /Punkt(ego/zeilenhöhe); /beschneiden = wahr;
-            /kennung = id; /interaktiv = wahr;
+            /kennung = id; /interaktiv = wahr; /maler = ego/zeilen_maler;
             /dekor = { /füllung = füllung; /rand_farbe = rand; /rand_breite = rb; /radius = 3,0 }
         }.
+        ego/zeilen_maler = /Nichts.
         ui/anordnung/Öffne(k).
         ego/zeile_offen = wahr.
         wenn ego/kästchen
@@ -1282,8 +1489,43 @@ impl DatenrasterRahmen
         t | *Farbtafel = ego/ui/Maße().
         ego/ui/Textblatt(text; { /größe = t/text_körper; /ellipsis = wahr;
                                  /ausrichtung = ego/spalten[N64(ego/zelle)]/ausrichtung };
-                         ego/ui/Farbe(/Vordergrund); { /breite = /Füllen }).
+                         ego/Schriftfarbe(/Vordergrund); { /breite = /Füllen }).
     }
+
+    ##* Eine Farbe der Palette für den Inhalt der laufenden Zeile: blasser, solange sie gezogen wird
+    Schriftfarbe || (*ego; f | FarbToken) -> Farbe
+    {
+        farbe | Farbe = ego/ui/Farbe(f).
+        wenn ego/gedämpft { farbe = MitAlpha(farbe; 0,45). }
+        ergo farbe.
+    }
+
+    ##* Das Menü einer Zeile: ein Rechtsklick auf sie öffnet es, Umschalt+F10 am Cursor. Die Zeile gehört dann zur Auswahl
+    ##* (sonst wird sie allein gewählt), das Menü gilt also für die Auswahl. In jedem Einzelbild im `mit`-Block des Rasters
+    ##* rufen: `mit m |= r/Kontextmenü() { wenn m/Eintrag(»Löschen«) { … } }`; `r/menü_zeile` nennt die Zeile.
+    Kontextmenü || (*ego; breite | D32 = 0,0) -> Option[MenüRahmen]
+    {
+        ui | *Wieland = ego/ui.
+        z | *DatenrasterZustand = ego/zustand.
+        z/menü_bild = ui/einzelbild.
+        mz | *MenüZustand = Zustand(ui; MenüZustand; ui/KennungAus(ego/körper; »kontextmenü«)).
+        ui/MenüFokusZurück(mz).
+        neu | Bool = unwahr.
+        wenn ego/rechts_zeile >= 0
+        {
+            mz/x = ego/rechts_x.
+            mz/y = ego/rechts_y.
+            ui/MenüÖffnen(mz; ego/rechts_art).
+            neu = wahr.
+        }
+        ## die Zeile ist weg: ihr Menü auch
+        wenn z/menü_zeile == 0 { mz/offen = unwahr. }
+        ergo ui/MenüKasten(mz; {
+            /kennung = ui/KennungAus(ego/körper; »kontextmenü-kasten«); /anker = { /x = mz/x; /y = mz/y };
+            /platz = /Punkt; /modal = wahr; /breite = breite; /neu = neu
+        }).
+    }
+
 
     ##* Eine bearbeitbare Zelle (Spalte mit `bearbeitbar`): zeigt `text`, bei Doppelklick oder F2 ein Feld. Eingabetaste
     ##* oder ein Klick daneben übernehmen, Escape bricht ab. `wahr` im Einzelbild, in dem `text` übernommen wurde.
@@ -1346,6 +1588,12 @@ impl DatenrasterRahmen
     ZeileZeigen || (*ego; nr | N64)
     {
         ego/ui/ZeileZeigen(ego/körper; nr; ego/zeilenhöhe).
+    }
+
+    ##* Blättert gerade so weit seitlich, dass die Spalte `n` zu sehen ist
+    SpalteZeigen || (*ego; n | N64)
+    {
+        ego/ui/SpalteZeigen(ego; n).
     }
 
     ##* Setzt den Cursor auf Zeile `nr` und blättert dorthin

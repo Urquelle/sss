@@ -69,8 +69,10 @@ Alles || (ui | *Wieland; w | *Wahl)
                 }
             }
             mit k |= ui/Baumknoten(»k«; &w/offen) { ui/Baumblatt(»b«). }
-            mit b |= ui/Baumtabelle(»baum«; rspalten; w/knoten; 0; { /höhe = /Punkt(80,0) })
+            namen | *dyn Namensquelle = (nr | N64) mit (werte) { ergo werte[nr % 2]. }.
+            mit b |= ui/Baumtabelle(»baum«; rspalten; w/knoten; 0; { /höhe = /Punkt(80,0); /ziehbar = wahr; /namen = /Etwas(namen) })
             {
+                mit m |= b/Kontextmenü() { m/Eintrag(»x«). }
                 solange b/NächsteZeile()
                 {
                     b/Name(»n«).

@@ -1,0 +1,403 @@
+## Prüfprogramm (t/stdlib_prüfungen.c): std/wieland, Baumtabelle (sss-nlc.22)
+## Knoten ziehen und ablegen, BaumVerschieben, Kontextmenü (Rechtsklick und Umschalt+F10) und Tippsuche; die letzten beiden
+## liegen im Datenraster darunter. Ohne Fenster.
+
+#lade "std/wieland.sss"
+#lade "std/grafik/software.sss"
+#lade "std/prüf.sss"
+
+## ---------------------------------------------------------------------------
+## Der Baum
+## ---------------------------------------------------------------------------
+
+##*   0 a (offen)   1 a1   2 a2   3 b   4 c (geschlossen)   5 c1   6 d (Kinder fehlen noch)   7 leer (leerer Ordner)
+Baumdaten || schablone
+{
+    knoten | [8]Baumeintrag.
+    wurzel | G32.
+    ##* Die Reihenfolge der sichtbaren Zeilen als Text aus Ziffern
+    folge | Textwirt.
+    abgelegt | N64.
+    ziel, cursor, menü_knoten | G32.
+    lage | Ablagelage.
+    verboten | G32.
+    gewählter_eintrag | G32.
+    menü_offen | Bool.
+    zieht | Bool.
+    ##* Das Programm setzt die Ablage um
+    umsetzen | Bool.
+}
+
+Grundstellung || (d | *Baumdaten)
+{
+    für i | 0..8 { d/knoten[N64(i)] = { /eltern = -1; /erstes_kind = -1; /nächstes = -1 }. }
+    ## oberste Stufe: 0 3 4 6 7
+    d/knoten[0] = { /eltern = -1; /erstes_kind = 1; /nächstes = 3; /offen = wahr }.
+    d/knoten[1] = { /eltern = 0; /erstes_kind = -1; /nächstes = 2 }.
+    d/knoten[2] = { /eltern = 0; /erstes_kind = -1; /nächstes = -1 }.
+    d/knoten[3] = { /eltern = -1; /erstes_kind = -1; /nächstes = 4 }.
+    d/knoten[4] = { /eltern = -1; /erstes_kind = 5; /nächstes = 6 }.
+    d/knoten[5] = { /eltern = 4; /erstes_kind = -1; /nächstes = -1 }.
+    d/knoten[6] = { /eltern = -1; /erstes_kind = -1; /nächstes = 7; /hat_kinder = wahr }.
+    d/knoten[7] = { /eltern = -1; /erstes_kind = -1; /nächstes = -1; /ordner = wahr }.
+    d/wurzel = 0.
+    d/verboten = -1.
+    d/umsetzen = wahr.
+}
+
+##* Alle Knoten in Baumfolge, die Kinder in Klammern: »0(12)34(5)67«
+Folge || (d | *Baumdaten) -> Text
+{
+    d/folge/Leeren().
+    FolgeAb(d; d/wurzel).
+    ergo d/folge/AlsText().
+}
+
+FolgeAb || (d | *Baumdaten; k | G32)
+{
+    g | G32 = k.
+    solange g >= 0
+    {
+        d/folge/AnhängenZeichen(Zeichen(48 + g)).
+        kind | G32 = d/knoten[N64(g)]/erstes_kind.
+        wenn kind >= 0
+        {
+            d/folge/AnhängenText(»(«).
+            FolgeAb(d; kind).
+            d/folge/AnhängenText(»)«).
+        }
+        g = d/knoten[N64(g)]/nächstes.
+    }
+}
+
+VerschiebenPrüfen || (d | *Baumdaten)
+{
+    Grundstellung(d).
+    PrüfeWahr(Folge(d) == »0(12)34(5)67«; »Grundstellung«).
+    ## vor den ersten: neue Wurzel
+    eins | [1]G32 = { 3 }.
+    d/wurzel = BaumVerschieben(d/knoten; d/wurzel; eins; 0; /Davor).
+    PrüfeWahr(d/wurzel == 3 ∧ Folge(d) == »30(12)4(5)67«; »vor den ersten«).
+    ## die Wurzel selbst wandert
+    d/wurzel = BaumVerschieben(d/knoten; d/wurzel; eins; 7; /Danach).
+    PrüfeWahr(d/wurzel == 0 ∧ Folge(d) == »0(12)4(5)673«; »hinter den letzten«).
+    ## mehrere behalten ihre Reihenfolge, in jeder Lage
+    zwei | [2]G32 = { 1; 3 }.
+    d/wurzel = BaumVerschieben(d/knoten; d/wurzel; zwei; 4; /Darin).
+    PrüfeWahr(Folge(d) == »0(2)4(513)67«; »hinein«).
+    PrüfeWahr(d/knoten[1]/eltern == 4 ∧ d/knoten[3]/eltern == 4; »Eltern«).
+    d/wurzel = BaumVerschieben(d/knoten; d/wurzel; zwei; 2; /Danach).
+    PrüfeWahr(Folge(d) == »0(213)4(5)67«; »dahinter«).
+    d/wurzel = BaumVerschieben(d/knoten; d/wurzel; zwei; 5; /Davor).
+    PrüfeWahr(Folge(d) == »0(2)4(135)67«; »davor«).
+    ## ein Ordner, der leer wird, bleibt einer
+    letzter | [1]G32 = { 2 }.
+    d/wurzel = BaumVerschieben(d/knoten; d/wurzel; letzter; 7; /Darin).
+    PrüfeWahr(Folge(d) == »04(135)67(2)« ∧ IstOrdner(&d/knoten[0]); »leerer Ordner«).
+    ## Ungültiges ändert nichts: in sich selbst, in ein eigenes Kind, doppelt, außerhalb
+    vier | [1]G32 = { 4 }.
+    doppelt | [2]G32 = { 2; 2 }.
+    d/wurzel = BaumVerschieben(d/knoten; d/wurzel; vier; 4; /Darin).
+    d/wurzel = BaumVerschieben(d/knoten; d/wurzel; vier; 5; /Davor).
+    d/wurzel = BaumVerschieben(d/knoten; d/wurzel; doppelt; 0; /Danach).
+    d/wurzel = BaumVerschieben(d/knoten; d/wurzel; vier; 8; /Danach).
+    PrüfeWahr(Folge(d) == »04(135)67(2)«; »Ungültiges«).
+}
+
+## ---------------------------------------------------------------------------
+## Die Tabelle
+## ---------------------------------------------------------------------------
+
+ZEILE || 20,0.
+
+BaumBild || (ui | *Wieland; d | *Baumdaten; delta | D32 = 0,016)
+{
+    spalten | [1]Rasterspalte = { { /titel = »N«; /breite = 180,0 } }.
+    texte | [8]Text = { »alt«; »apfel«; »amsel«; »birne«; »Ähre«; »anna«; »dach«; »leer« }.
+    namen | *dyn Namensquelle = (nr | N64) mit (texte) { ergo texte[nr]. }.
+    regel | *dyn Ablageregel = (ziel | G32; lage | Ablagelage) mit (d) { ergo ziel != d/verboten. }.
+    mit ui/Einzelbild(220,0; 260,0; 1,0; delta)
+    {
+        mit ui/Spalte({ /breite = /Füllen; /höhe = /Füllen })
+        {
+            mit b |= ui/Baumtabelle(»baum«; spalten; d/knoten; d/wurzel; {
+                /zeilenhöhe = ZEILE; /ziehbar = wahr; /regel = /Etwas(regel); /namen = /Etwas(namen)
+            })
+            {
+                d/cursor = b/cursor.
+                d/menü_knoten = b/menü_knoten.
+                d/abgelegt = b/abgelegt/länge.
+                d/ziel = b/ablage_ziel.
+                d/lage = b/ablage_lage.
+                d/zieht = b/zustand/zieht.
+                ## Text kostet in der VM viel: nur Knoten 4 bekommt Namen und Winkel
+                solange b/NächsteZeile() { wenn b/knoten == 4 { b/Name(»c«). } }
+                d/menü_offen = unwahr.
+                d/gewählter_eintrag = -1.
+                mit m |= b/Kontextmenü()
+                {
+                    d/menü_offen = wahr.
+                    wenn m/Eintrag(»x«) { d/gewählter_eintrag = b/menü_knoten. }
+                }
+                wenn b/abgelegt/länge > 0 ∧ d/umsetzen
+                {
+                    d/wurzel = BaumVerschieben(d/knoten; d/wurzel; b/abgelegt; b/ablage_ziel; b/ablage_lage).
+                }
+            }
+        }
+    }
+}
+
+##* Die Fläche der sichtbaren Zeile `r`
+Zeile || (ui | *Wieland; r | N64) -> Rechteck
+{
+    weiche ui/Vorbild(KennungNr(ui/KennungAus(ui/Kennung(»baum«); »körper«); r))
+    {
+        /Etwas(e) => { ergo e. }
+        /Nichts => { ergo {}. }
+    }
+    unerreichbar.
+}
+
+##* Drückt auf Zeile `von` und zieht bis zu Zeile `nach`, `teil` (0 bis 1) von ihrer Oberkante
+Ziehe || (ui | *Wieland; d | *Baumdaten; von | N64; nach | N64; teil | D32)
+{
+    a | Rechteck = Zeile(ui; von).
+    n | Rechteck = Zeile(ui; nach).
+    ui/MausBewegt(100,0; a/y + 10,0).
+    BaumBild(ui; d).
+    ui/MausTaste(/Links; wahr; 100,0; a/y + 10,0).
+    BaumBild(ui; d).
+    ui/MausBewegt(104,0; n/y + ZEILE * teil).
+    BaumBild(ui; d).
+}
+
+Loslassen || (ui | *Wieland; d | *Baumdaten)
+{
+    ui/MausTaste(/Links; unwahr; ui/MausX(); ui/MausY()).
+    BaumBild(ui; d).
+}
+
+Drücke || (ui | *Wieland; t | Taste; umschalt | Bool = unwahr)
+{
+    ui/TasteGedrückt({ /taste = t; /umschalt = umschalt }).
+    ui/TasteLosgelassen({ /taste = t }).
+}
+
+Klicke || (ui | *Wieland; d | *Baumdaten; knopf | Mausknopf; r | N64)
+{
+    z | Rechteck = Zeile(ui; r).
+    ui/MausBewegt(100,0; z/y + 10,0).
+    ui/MausTaste(knopf; wahr; 100,0; z/y + 10,0).
+    ui/MausTaste(knopf; unwahr; 100,0; z/y + 10,0).
+    BaumBild(ui; d).
+}
+
+NurGewählt || (d | *Baumdaten; k | G32) -> Bool
+{
+    für i | 0..8 { wenn d/knoten[N64(i)]/gewählt != (G32(i) == k) { ergo unwahr. } }
+    ergo wahr.
+}
+
+ZiehenPrüfen || (ui | *Wieland; d | *Baumdaten)
+{
+    Grundstellung(d).
+    für 0..2 BaumBild(ui; d).
+    ## sichtbar: 0 a, 1 a1, 2 a2, 3 b, 4 c, 6 d, 7 leer
+    PrüfeWahr(Zeile(ui; 6)/höhe == ZEILE ∧ Zeile(ui; 7)/höhe == 0,0; »Zeilen«).
+
+    ## b vor a1; der gezogene Knoten wird die Auswahl, das Loslassen ist kein Klick
+    Ziehe(ui; d; 3; 1; 0,2).
+    PrüfeWahr(d/zieht ∧ NurGewählt(d; 3) ∧ d/cursor == 3; »Zug beginnt«).
+    PrüfeWahr(d/abgelegt == 0; »noch nicht abgelegt«).
+    Loslassen(ui; d).
+    PrüfeWahr(d/abgelegt == 1 ∧ d/ziel == 1 ∧ d/lage == /Davor ∧ ¬d/zieht; »davor«).
+    PrüfeWahr(Folge(d) == »0(312)4(5)67« ∧ NurGewählt(d; 3); »verschoben«).
+    BaumBild(ui; d).
+    PrüfeWahr(d/abgelegt == 0; »nur einmal«).
+
+    ## die Mitte eines Ordners: hinein; ein Blatt hat keine Mitte
+    Grundstellung(d).
+    für 0..2 BaumBild(ui; d).
+    Ziehe(ui; d; 3; 4; 0,5).
+    Loslassen(ui; d).
+    PrüfeWahr(d/ziel == 4 ∧ d/lage == /Darin ∧ Folge(d) == »0(12)4(53)67«; »hinein«).
+    Grundstellung(d).
+    für 0..2 BaumBild(ui; d).
+    Ziehe(ui; d; 4; 3; 0,6).
+    Loslassen(ui; d).
+    PrüfeWahr(d/ziel == 3 ∧ d/lage == /Danach; »Blatt«).
+
+    ## unter einem offenen Ordner: vor sein erstes Kind; ein leerer Ordner nimmt auf; unter der letzten Zeile: ans Ende
+    Grundstellung(d).
+    für 0..2 BaumBild(ui; d).
+    Ziehe(ui; d; 3; 0; 0,9).
+    Loslassen(ui; d).
+    PrüfeWahr(d/ziel == 1 ∧ d/lage == /Davor; »unter dem offenen Ordner«).
+    Grundstellung(d).
+    für 0..2 BaumBild(ui; d).
+    Ziehe(ui; d; 3; 6; 0,5).
+    Loslassen(ui; d).
+    PrüfeWahr(Folge(d) == »0(12)4(5)67(3)«; »leerer Ordner«).
+    Grundstellung(d).
+    für 0..2 BaumBild(ui; d).
+    Ziehe(ui; d; 1; 6; 1,8).
+    Loslassen(ui; d).
+    PrüfeWahr(Folge(d) == »0(2)34(5)671«; »ans Ende«).
+
+    ## nicht in sich selbst, nicht in eigene Kinder, nicht in einen Ordner ohne geladene Kinder, nicht gegen die Regel
+    Grundstellung(d).
+    für 0..2 BaumBild(ui; d).
+    Ziehe(ui; d; 0; 2; 0,2).
+    PrüfeWahr(d/zieht ∧ ui/wünsche/zeiger == /Verboten; »Verbotszeichen«).
+    Loslassen(ui; d).
+    PrüfeWahr(d/abgelegt == 0 ∧ ¬d/zieht; »eigenes Kind«).
+    Ziehe(ui; d; 3; 5; 0,5).
+    Loslassen(ui; d).
+    PrüfeWahr(d/abgelegt == 0; »Kinder fehlen«).
+    d/verboten = 1.
+    Ziehe(ui; d; 3; 1; 0,2).
+    Loslassen(ui; d).
+    PrüfeWahr(d/abgelegt == 0; »Regel«).
+    d/verboten = -1.
+
+    ## Escape bricht ab, auch wenn danach losgelassen wird
+    Ziehe(ui; d; 3; 1; 0,2).
+    Drücke(ui; /Escape).
+    BaumBild(ui; d).
+    PrüfeWahr(¬d/zieht; »Escape«).
+    Loslassen(ui; d).
+    PrüfeWahr(d/abgelegt == 0 ∧ Folge(d) == »0(12)34(5)67«; »abgebrochen«).
+
+    ## die Auswahl wandert zusammen, ein Kind eines gewählten Ordners mit ihm
+    für i | 0..8 { d/knoten[N64(i)]/gewählt = i == 0 ∨ i == 1 ∨ i == 3. }
+    Ziehe(ui; d; 3; 6; 0,9).
+    Loslassen(ui; d).
+    PrüfeWahr(d/abgelegt == 2 ∧ Folge(d) == »4(5)670(12)3«; »mehrere«).
+
+    ## auf einem geschlossenen Ordner ruhen öffnet ihn
+    Grundstellung(d).
+    für 0..2 BaumBild(ui; d).
+    Ziehe(ui; d; 3; 4; 0,5).
+    PrüfeWahr(¬d/knoten[4]/offen ∧ ui/wünsche/weck_in > 0,0 ∧ ui/wünsche/weck_in <= 0,6; »wartet«).
+    BaumBild(ui; d; 0,7).
+    PrüfeWahr(d/knoten[4]/offen; »aufgegangen«).
+    Loslassen(ui; d).
+
+    ## Drücken und Loslassen ohne Bewegung ist ein Klick
+    Grundstellung(d).
+    für 0..2 BaumBild(ui; d).
+    Klicke(ui; d; /Links; 2).
+    PrüfeWahr(¬d/zieht ∧ d/cursor == 2 ∧ NurGewählt(d; 2) ∧ d/abgelegt == 0; »Klick«).
+}
+
+MenüPrüfen || (ui | *Wieland; d | *Baumdaten)
+{
+    Grundstellung(d).
+    für 0..2 BaumBild(ui; d).
+    kasten | Kennung = ui/KennungAus(ui/KennungAus(ui/Kennung(»baum«); »körper«); »kontextmenü-kasten«).
+    ## Rechtsklick wählt die Zeile und öffnet das Menü für ihren Knoten
+    Klicke(ui; d; /Rechts; 3).
+    PrüfeWahr(d/menü_offen ∧ d/menü_knoten == 3 ∧ NurGewählt(d; 3) ∧ d/cursor == 3; »Rechtsklick«).
+    BaumBild(ui; d).
+    ## die Tasten gehören dem Menü; die Wahl gilt dem Knoten, danach hat die Tabelle wieder den Fokus
+    Drücke(ui; /Runter).
+    BaumBild(ui; d).
+    PrüfeWahr(d/cursor == 3; »Menü nimmt die Tasten«).
+    Drücke(ui; /Eingabe).
+    BaumBild(ui; d).
+    PrüfeWahr(d/gewählter_eintrag == 3; »Eintrag«).
+    für 0..2 BaumBild(ui; d).
+    PrüfeWahr(¬d/menü_offen ∧ ui/HatFokus(ui/KennungAus(ui/Kennung(»baum«); »körper«)); »geschlossen«).
+    ## auf einer gewählten Zeile bleibt die ganze Auswahl
+    d/knoten[1]/gewählt = wahr.
+    Klicke(ui; d; /Rechts; 1).
+    PrüfeWahr(d/menü_offen ∧ d/menü_knoten == 1 ∧ d/knoten[1]/gewählt ∧ d/knoten[3]/gewählt; »Auswahl bleibt«).
+    Drücke(ui; /Escape).
+    für 0..2 BaumBild(ui; d).
+    PrüfeWahr(¬d/menü_offen; »Escape«).
+    ## Umschalt+F10 öffnet es am Cursor, unter der Zeile
+    Drücke(ui; /F10; wahr).
+    für 0..2 BaumBild(ui; d).
+    PrüfeWahr(d/menü_offen ∧ d/menü_knoten == 1; »Umschalt+F10«).
+    weiche ui/Vorbild(kasten)
+    {
+        /Etwas(k) => { PrüfeWahr(k/y == Zeile(ui; 1)/y + ZEILE; »unter der Zeile«). }
+        /Nichts => { PrüfeWahr(unwahr; »kein Kasten«). }
+    }
+    ## verschwindet der Knoten, schließt sich sein Menü
+    d/knoten[0]/offen = unwahr.
+    BaumBild(ui; d).
+    PrüfeWahr(¬d/menü_offen; »Knoten weg«).
+    ## der Winkel gehört zu seiner Zeile
+    für 0..2 BaumBild(ui; d).
+    w | Rechteck = {}.
+    weiche ui/Vorbild(KennungNr(ui/KennungAus(ui/KennungAus(ui/Kennung(»baum«); »körper«); »winkel«); 4))
+    {
+        /Etwas(e) => { w = e. }
+        /Nichts => { PrüfeWahr(unwahr; »kein Winkel«). }
+    }
+    ui/MausBewegt(w/x + 5,0; w/y + 5,0).
+    ui/MausTaste(/Rechts; wahr; w/x + 5,0; w/y + 5,0).
+    ui/MausTaste(/Rechts; unwahr; w/x + 5,0; w/y + 5,0).
+    BaumBild(ui; d).
+    PrüfeWahr(d/menü_offen ∧ d/menü_knoten == 4 ∧ ¬d/knoten[4]/offen; »Rechtsklick auf den Winkel«).
+    Drücke(ui; /Escape).
+    für 0..2 BaumBild(ui; d).
+}
+
+Tippe || (ui | *Wieland; d | *Baumdaten; z | Zeichen; delta | D32 = 0,016)
+{
+    ui/TextEingabe(z).
+    BaumBild(ui; d; delta).
+}
+
+TippenPrüfen || (ui | *Wieland; d | *Baumdaten)
+{
+    Grundstellung(d).
+    für 0..2 BaumBild(ui; d; 2,0).
+    ## alt, apfel, amsel, birne, Ähre, dach, leer
+    Klicke(ui; d; /Links; 0).
+    ## ein Zeichen springt zum nächsten mit diesem Anfang, ohne Groß und Klein
+    Tippe(ui; d; 65; 2,0).
+    PrüfeWahr(d/cursor == 1 ∧ NurGewählt(d; 1); »A: apfel«).
+    ## ein zweites kurz danach verlängert das Wort
+    Tippe(ui; d; 109).
+    PrüfeWahr(d/cursor == 2; »Am: amsel«).
+    ## nach einer Pause beginnt ein neues; am Ende geht es von vorn weiter
+    Tippe(ui; d; 97; 2,0).
+    PrüfeWahr(d/cursor == 0; »a: alt«).
+    ## Umlaute; ohne Treffer bleibt der Cursor
+    Tippe(ui; d; 196; 2,0).
+    PrüfeWahr(d/cursor == 4; »Ä: Ähre«).
+    Tippe(ui; d; 113; 2,0).
+    PrüfeWahr(d/cursor == 4; »q: nichts«).
+    ## der Stern öffnet die Geschwister und zählt nicht zum Wort
+    Tippe(ui; d; 42; 2,0).
+    PrüfeWahr(d/knoten[4]/offen ∧ d/cursor == 4; »*«).
+}
+
+Ausführen || () -> G32
+{
+    einheit | Softwaregrafikeinheit = Softwaregrafikeinheit/Neu().
+    final einheit/Freigeben().
+    satz; f |= Schriftsatz/Neu(&einheit).
+    PrüfeWahr(f == /KeinFehler).
+    final satz/Freigeben().
+    satz/seitengröße = 64.
+    ui; g |= Wieland/Neu().
+    PrüfeWahr(g == /KeinFehler).
+    final ui/Freigeben().
+    ui/SetzeSchriften(&satz).
+    ui/palette/SetzeReduzierteBewegung(wahr).
+    d | Baumdaten = {}.
+    d/folge = Textwirt/Neu().
+    final d/folge/Freigeben().
+
+    VerschiebenPrüfen(&d).
+    ZiehenPrüfen(&ui; &d).
+    MenüPrüfen(&ui; &d).
+    TippenPrüfen(&ui; &d).
+    #ausgabe 1618
+    ergo 0.
+}

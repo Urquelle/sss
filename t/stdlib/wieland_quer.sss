@@ -1,0 +1,327 @@
+## Prüfprogramm (t/stdlib_prüfungen.c): std/wieland, seitliches Blättern (sss-nlc.21)
+## `BlätternQuer` in Anordnung und Kern (Breite des Inhalts, Mausrad, Leiste, MacheSichtbar), dazu Tabelle und Datenraster,
+## die schmaler sind als ihre Spalten. Ohne Fenster.
+
+#lade "std/wieland.sss"
+#lade "std/grafik/software.sss"
+#lade "std/prüf.sss"
+
+## ---------------------------------------------------------------------------
+## Hilfen
+## ---------------------------------------------------------------------------
+
+Fläche || (ui | *Wieland; id | Kennung) -> Rechteck
+{
+    weiche ui/Vorbild(id)
+    {
+        /Etwas(r) => { ergo r. }
+        /Nichts => { ergo {}. }
+    }
+    unerreichbar.
+}
+
+Stand || (ui | *Wieland; id | Kennung) -> *Blätterzustand
+{
+    ergo Zustand(ui; Blätterzustand; id).
+}
+
+Umschalt || (ui | *Wieland; an | Bool)
+{
+    wenn an { ui/TasteGedrückt({ /taste = /Umschalt; /umschalt = wahr }). }
+    sonst { ui/TasteLosgelassen({ /taste = /Umschalt }). }
+}
+
+Drücke || (ui | *Wieland; t | Taste; umschalt | Bool = unwahr)
+{
+    ui/TasteGedrückt({ /taste = t; /umschalt = umschalt }).
+    ui/TasteLosgelassen({ /taste = t }).
+}
+
+KlickBei || (ui | *Wieland; x | D32; y | D32)
+{
+    ui/MausBewegt(x; y).
+    ui/MausTaste(/Links; wahr; x; y).
+    ui/MausTaste(/Links; unwahr; x; y).
+}
+
+## ---------------------------------------------------------------------------
+## Anordnung und Kern
+## ---------------------------------------------------------------------------
+
+Fall || schablone
+{
+    ##* Breite der festen Fläche und kleinste Breite der füllenden
+    fest, füllend | D32.
+    ##* Beide Achsen in einem Bereich
+    beide | Bool.
+}
+
+##* Ein Bereich von 200 x 100 Punkten; darin eine feste und eine füllende Fläche untereinander
+KernBild || (ui | *Wieland; f | Fall)
+{
+    mit ui/Einzelbild(300,0; 200,0; 1,0; 0,016)
+    {
+        mit ui/Spalte({ /breite = /Füllen; /höhe = /Füllen; /quer = /Anfang })
+        {
+            stil | Kastenstil = { /art = /Spalte; /quer = /Anfang; /breite = /Punkt(200,0); /höhe = /Punkt(100,0) }.
+            id | Kennung = ui/Kennung(»quer«).
+            wenn f/beide { ui/Blätterbereich(id; { /breite = /Punkt(200,0); /höhe = /Punkt(100,0); /blättern_quer = wahr }). }
+            sonst { ui/BlätternQuer(id; stil). }
+            ui/Blatt({ /breite = /Punkt(f/fest); /höhe = /Punkt(30,0); /kennung = ui/Kennung(»fest«) }).
+            ui/Blatt({ /breite = /Füllen; /min_breite = f/füllend; /höhe = /Punkt(30,0); /kennung = ui/Kennung(»füllend«) }).
+            wenn f/beide { ui/Blatt({ /breite = /Punkt(10,0); /höhe = /Punkt(200,0); /kennung = ui/Kennung(»hoch«) }). }
+            ui/anordnung/Schließe().
+        }
+    }
+}
+
+Bilder || (ui | *Wieland; f | Fall)
+{
+    für 0..2 KernBild(ui; f).
+}
+
+KernPrüfen || (ui | *Wieland)
+{
+    id | Kennung = ui/Kennung(»quer«).
+    fest | Kennung = ui/Kennung(»fest«).
+    füllend | Kennung = ui/Kennung(»füllend«).
+    s | *Blätterzustand = Stand(ui; id).
+
+    ## alles passt: ein gewöhnlicher Kasten ohne Leiste
+    Bilder(ui; { /fest = 150,0 }).
+    PrüfeWahr(s/max_x == 0,0 ∧ s/daumen_x/breite == 0,0; »passt«).
+    PrüfeWahr(Fläche(ui; füllend)/breite == 200,0; »füllt den Bereich«).
+
+    ## zu breit: der Inhalt behält seine Breite, Füllendes reicht über den ganzen Inhalt
+    Bilder(ui; { /fest = 500,0 }).
+    PrüfeWahr(s/max_x == 300,0 ∧ s/sicht_b == 200,0; »Überstand«).
+    PrüfeWahr(Fläche(ui; füllend)/breite == 500,0; »füllt den Inhalt«).
+    PrüfeWahr(s/leiste_x/y == 92,0 ∧ s/leiste_x/höhe == 8,0 ∧ s/daumen_x/breite == 80,0; »Leiste unten«).
+
+    ## die kleinste Breite eines füllenden Kinds zählt
+    Bilder(ui; { /fest = 10,0; /füllend = 260,0 }).
+    PrüfeWahr(s/max_x == 60,0 ∧ Fläche(ui; füllend)/breite == 260,0; »kleinste Breite«).
+
+    ## seitliches Rad: nach rechts ist zum Ende hin; Umschalt legt das gewöhnliche Rad quer
+    f | Fall = { /fest = 500,0 }.
+    Bilder(ui; f).
+    ui/MausBewegt(50,0; 20,0).
+    Bilder(ui; f).
+    ui/MausRad(1,0; 0,0).
+    Bilder(ui; f).
+    PrüfeWahr(s/x == 48,0 ∧ Fläche(ui; fest)/x == -48,0; »seitliches Rad«).
+    ui/MausRad(-1,0; 0,2).
+    Bilder(ui; f).
+    PrüfeWahr(s/x == 0,0; »zurück, trotz Drift«).
+    ui/MausRad(0,0; -1,0).
+    Bilder(ui; f).
+    PrüfeWahr(s/x == 0,0; »das gewöhnliche Rad blättert nicht seitlich«).
+    Umschalt(ui; wahr).
+    ui/MausRad(0,0; -2,0).
+    Bilder(ui; f).
+    Umschalt(ui; unwahr).
+    PrüfeWahr(s/x == 96,0; »Umschalt und Rad«).
+
+    ## von außen: begrenzt auf den Inhalt; MacheSichtbar blättert auch seitlich
+    ui/BlätterZuX(id; 9999,0).
+    Bilder(ui; f).
+    PrüfeWahr(s/x == 300,0 ∧ Fläche(ui; fest)/x == -300,0; »begrenzt«).
+    ui/MacheSichtbar(id; fest).
+    Bilder(ui; f).
+    PrüfeWahr(s/x == 0,0; »MacheSichtbar«).
+
+    ## der Daumen: 80 breit in 200, also 120 Punkte Weg für 300
+    ui/MausBewegt(10,0; 96,0).
+    Bilder(ui; f).
+    ui/MausTaste(/Links; wahr; 10,0; 96,0).
+    KernBild(ui; f).
+    ui/MausBewegt(70,0; 96,0).
+    Bilder(ui; f).
+    PrüfeWahr(s/ziehen_x ∧ Abs(s/x - 150,0) < 0,01; »Leiste ziehen«).
+    ui/MausTaste(/Links; unwahr; 70,0; 96,0).
+    Bilder(ui; f).
+    PrüfeWahr(¬s/ziehen_x; »losgelassen«).
+
+    ## wird der Inhalt schmaler, rückt der Versatz nach
+    Bilder(ui; { /fest = 230,0 }).
+    PrüfeWahr(s/x == 30,0; »Inhalt schrumpft«).
+
+    ## beide Achsen: das Rad blättert senkrecht, mit Umschalt seitlich; der Streifen der Leiste fehlt der Höhe
+    b | Fall = { /fest = 500,0; /beide = wahr }.
+    ui/BlätterZuX(id; 0,0).
+    Bilder(ui; b).
+    PrüfeWahr(s/sicht_h == 92,0 ∧ s/max == 168,0 ∧ s/leiste/höhe == 92,0; »beide Leisten«).
+    ui/MausBewegt(50,0; 20,0).
+    Bilder(ui; b).
+    ui/MausRad(0,0; -1,0).
+    Bilder(ui; b).
+    PrüfeWahr(s/y == 48,0 ∧ s/x == 0,0; »senkrecht«).
+    ui/MausRad(1,0; 0,0).
+    Bilder(ui; b).
+    PrüfeWahr(s/y == 48,0 ∧ s/x == 48,0; »seitlich«).
+    ui/MausWeg().
+}
+
+## ---------------------------------------------------------------------------
+## Tabelle
+## ---------------------------------------------------------------------------
+
+TabellenBild || (ui | *Wieland; breite | D32)
+{
+    spalten | [3]Tabellenspalte = {
+        { /titel = »A« };
+        { /titel = »B«; /breite = /Punkt(80,0) };
+        { /titel = »C«; /min_breite = 120,0; /sortierbar = wahr }
+    }.
+    sortierung | Sortierung = {}.
+    mit ui/Einzelbild(breite; 200,0; 1,0; 0,016)
+    {
+        mit ui/Spalte({ /breite = /Füllen; /höhe = /Füllen })
+        {
+            mit t |= ui/Tabelle(»tabelle«; spalten; { /sortierung = /Etwas(&sortierung) })
+            {
+                t/Zeile().
+                t/Zelle().
+                t/Zelle().
+                t/Zelle().
+                ui/Blatt({ /breite = /Füllen; /höhe = /Punkt(10,0); /kennung = ui/Kennung(»zelle«) }).
+            }
+        }
+    }
+}
+
+TabellePrüfen || (ui | *Wieland)
+{
+    id | Kennung = ui/Kennung(»tabelle«).
+    körper | Kennung = ui/KennungAus(id; »körper«).
+    quer | Kennung = ui/RasterQuer(id).
+    für 0..2 TabellenBild(ui; 402,0).
+    PrüfeWahr(Stand(ui; quer)/max_x == 0,0 ∧ Fläche(ui; KennungNr(körper; 0))/breite == 400,0; »breit genug«).
+    höhe | D32 = Fläche(ui; id)/höhe.
+    ## 96 + 80 + 120 Punkte brauchen die Spalten; Kopf und Zellen stehen auch geblättert übereinander
+    für 0..2 TabellenBild(ui; 202,0).
+    PrüfeWahr(Stand(ui; quer)/max_x == 96,0 ∧ Fläche(ui; KennungNr(körper; 0))/breite == 296,0; »schmal«).
+    PrüfeWahr(Fläche(ui; id)/breite == 202,0 ∧ Fläche(ui; id)/höhe == höhe + 8,0; »die Leiste bekommt ihren Platz«).
+    ui/BlätterZuX(quer; 50,0).
+    für 0..2 TabellenBild(ui; 202,0).
+    kopf2 | Rechteck = Fläche(ui; ui/KennungAus(körper; »kopf2«)).
+    PrüfeWahr(kopf2/x == 1,0 + 176,0 - 50,0 ∧ kopf2/breite == 120,0; »Kopf«).
+    PrüfeWahr(Fläche(ui; ui/Kennung(»zelle«))/x == kopf2/x + 12,0; »Zelle unter ihrem Kopf«).
+}
+
+## ---------------------------------------------------------------------------
+## Datenraster
+## ---------------------------------------------------------------------------
+
+Rasterwerte || schablone
+{
+    auswahl | [40]Bool.
+    name | Textwirt.
+    aktiviert | G64.
+    letzte | N64.
+}
+
+##* Spalten zu 150, 100 und 80 Punkten und die Kästchen zu 36: 366 Punkte
+RasterBild || (ui | *Wieland; w | *Rasterwerte)
+{
+    spalten | [3]Rasterspalte = {
+        { /titel = »A«; /breite = 150,0 };
+        { /titel = »B«; /breite = 100,0 };
+        { /titel = »C«; /breite = 80,0; /bearbeitbar = wahr }
+    }.
+    mit ui/Einzelbild(212,0; 200,0; 1,0; 0,016)
+    {
+        mit ui/Spalte({ /breite = /Füllen; /höhe = /Füllen })
+        {
+            mit r |= ui/Datenraster(»raster«; spalten; 40; { /höhe = /Punkt(150,0); /auswahl = w/auswahl })
+            {
+                w/aktiviert = r/aktiviert.
+                w/letzte = r/letzte.
+                für i | r/erste..r/letzte
+                {
+                    r/Zeile(i).
+                    r/Zelle().
+                    r/Zelle().
+                    wenn i == 1 { r/Bearbeitbar(&w/name). } sonst { r/Zelle(). }
+                }
+            }
+        }
+    }
+}
+
+RasterPrüfen || (ui | *Wieland)
+{
+    w | Rasterwerte = { /aktiviert = -1 }.
+    w/name = Textwirt/Neu().
+    final w/name/Freigeben().
+    für 0..2 RasterBild(ui; &w).
+    id | Kennung = ui/Kennung(»raster«).
+    körper | Kennung = ui/KennungAus(id; »körper«).
+    quer | *Blätterzustand = Stand(ui; ui/RasterQuer(id)).
+    hoch | *Blätterzustand = Stand(ui; körper).
+    PrüfeWahr(quer/max_x == 156,0 ∧ Fläche(ui; KennungNr(körper; 0))/breite == 366,0; »zu schmal für die Spalten«).
+    ## Rahmen 1, Kopf 34, Linie 1 und unten der Streifen der Leiste
+    PrüfeWahr(hoch/sicht_h == 150,0 - 2,0 - 35,0 - 8,0; »Höhe des Körpers«).
+    ## die senkrechte Leiste steht am sichtbaren Rand und nicht am Ende der Zeilen
+    PrüfeWahr(hoch/leiste/x == 211,0 - 8,0; »senkrechte Leiste«).
+    ## senkrecht blättert der Körper, seitlich Kopf und Körper zusammen
+    ui/MausBewegt(60,0; 60,0).
+    RasterBild(ui; &w).
+    ui/MausRad(0,0; -1,0).
+    RasterBild(ui; &w).
+    ui/MausRad(1,0; 0,0).
+    für 0..2 RasterBild(ui; &w).
+    PrüfeWahr(hoch/y == 48,0 ∧ quer/x == 48,0; »beide Achsen«).
+    PrüfeWahr(Fläche(ui; ui/KennungAus(körper; »kopf0«))/x == 1,0 + 36,0 - 48,0; »Kopf wandert mit«).
+    PrüfeWahr(Fläche(ui; KennungNr(körper; 2))/x == 1,0 - 48,0; »Zeile wandert mit«).
+    ## Pfeiltasten: Rechts und Links blättern
+    ui/BlätterZu(körper; 0,0).
+    ui/BlätterZuX(ui/RasterQuer(id); 0,0).
+    für 0..2 RasterBild(ui; &w).
+    KlickBei(ui; 60,0; 80,0).
+    RasterBild(ui; &w).
+    PrüfeWahr(w/auswahl[1]; »Zeile gewählt«).
+    Drücke(ui; /Rechts).
+    RasterBild(ui; &w).
+    PrüfeWahr(quer/x == 48,0; »Pfeil rechts«).
+    Drücke(ui; /Links).
+    RasterBild(ui; &w).
+    PrüfeWahr(quer/x == 0,0; »Pfeil links«).
+    ## F2 bearbeitet Spalte C, die außerhalb des Blicks liegt: sie kommt herein
+    Drücke(ui; /F2).
+    für 0..3 RasterBild(ui; &w).
+    PrüfeWahr(quer/x == 156,0; »F2 holt die Spalte in den Blick«).
+    ui/TextEingabe(120).
+    RasterBild(ui; &w).
+    Drücke(ui; /Eingabe).
+    RasterBild(ui; &w).
+    PrüfeWahr(w/name/AlsText() == »x«; »bearbeitet«).
+    ## ein Doppelklick trifft geblättert die richtige Spalte: bei 100 steht jetzt B (nicht bearbeitbar), bei 180 C
+    KlickBei(ui; 60,0; 48,0).
+    RasterBild(ui; &w).
+    KlickBei(ui; 60,0; 48,0).
+    RasterBild(ui; &w).
+    PrüfeWahr(w/aktiviert == 0; »Doppelklick auf B aktiviert«).
+    ui/MausWeg().
+}
+
+Ausführen || () -> G32
+{
+    einheit | Softwaregrafikeinheit = Softwaregrafikeinheit/Neu().
+    final einheit/Freigeben().
+    satz; f |= Schriftsatz/Neu(&einheit).
+    PrüfeWahr(f == /KeinFehler).
+    final satz/Freigeben().
+    satz/seitengröße = 64.
+    ui; g |= Wieland/Neu().
+    PrüfeWahr(g == /KeinFehler).
+    final ui/Freigeben().
+    ui/SetzeSchriften(&satz).
+    ui/palette/SetzeReduzierteBewegung(wahr).
+
+    KernPrüfen(&ui).
+    TabellePrüfen(&ui).
+    RasterPrüfen(&ui).
+    #ausgabe 1618
+    ergo 0.
+}

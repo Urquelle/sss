@@ -4,6 +4,23 @@ Alle wesentlichen Änderungen am **SSS**-Ersteller, der Bytecode-VM, der Standar
 
 Das Format orientiert sich an [Keep a Changelog](https://keepachangelog.com/de/1.1.0/), und Releases folgen [Semantic Versioning](https://semver.org/lang/de/).
 
+## [0.56.0] - 2026-12-22
+
+### Hinzugefügt
+- **Seitliches Blättern in Wieland (`sss-nlc.21`, `anordnung.sss`, `kern.sss`, `daten.sss`):** Tabelle und Datenraster blättern seitlich, wenn sie schmaler sind als ihre Spalten; Kopf und Zeilen bleiben übereinander.
+  - Bedienung: seitliches Mausrad, Umschalt+Mausrad, Leiste unten, im Datenraster Links/Rechts, in der Baumtabelle Umschalt+Links/Rechts.
+  - Neu für eigene Oberflächen: `BlätternQuer`, `BlätterZuX`, `blättern_quer` im Stil des Blätterbereichs, `Tabellenspalte/min_breite`, `r/SpalteZeigen`.
+- **Baumtabelle (`sss-nlc.22`, `baum.sss`):**
+  - Ziehen und Ablegen mit `ziehbar`: ein oder mehrere Knoten vor, in oder hinter einen anderen. `b/abgelegt` meldet die Ablage, `BaumVerschieben` setzt sie um, eine `Ablageregel` verbietet Ziele.
+  - Kontextmenü mit `b/Kontextmenü()`: Rechtsklick auf eine Zeile oder Umschalt+F10. Auch im Datenraster (`r/Kontextmenü()`).
+  - Tippen springt zum nächsten Namen, der so beginnt (`namen`, Vertrag `Namensquelle`). Auch im Datenraster.
+  - Leere Ordner mit `Baumeintrag/ordner`.
+  - Beispiel `d/beispiel_wieland_baum_ziehen.sss`.
+
+### Geändert
+- `*` öffnet die Geschwister in der Baumtabelle jetzt auf jeder Tastatur, nicht nur auf dem Ziffernblock.
+- Eine Tabelle, deren Spalten nicht in ihre Breite passen, beschneidet sie nicht mehr, sondern blättert.
+
 ## [0.55.0] - 2026-12-22
 
 ### Hinzugefügt

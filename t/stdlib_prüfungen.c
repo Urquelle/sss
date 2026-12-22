@@ -738,6 +738,22 @@ stdlib_prüfer_wieland_baum_prüfen(SPF_schöpfer_t* schöpfer, Stdlib_Prüfer* 
 }
 
 Prüfung_Ergebnis
+stdlib_prüfer_wieland_quer_prüfen(SPF_schöpfer_t* schöpfer, Stdlib_Prüfer* prüfer)
+{
+    (void)schöpfer;
+    (void)prüfer;
+    return qs_stdlib_programm_prüfen("t/stdlib/wieland_quer.sss");
+}
+
+Prüfung_Ergebnis
+stdlib_prüfer_wieland_baum_ziehen_prüfen(SPF_schöpfer_t* schöpfer, Stdlib_Prüfer* prüfer)
+{
+    (void)schöpfer;
+    (void)prüfer;
+    return qs_stdlib_programm_prüfen("t/stdlib/wieland_baum_ziehen.sss");
+}
+
+Prüfung_Ergebnis
 stdlib_prüfer_wieland_dateien_prüfen(SPF_schöpfer_t* schöpfer, Stdlib_Prüfer* prüfer)
 {
     (void)schöpfer;
@@ -1289,6 +1305,8 @@ stdlib_prüfer_alle_prüfungen_ausführen(SPF_schöpfer_t* schöpfer, Stdlib_Pr�
     stdlib_prüfer_mit_anspruch_ausführen(schöpfer, prüfer, bis_text("std/wieland: Virtuelle Liste und Tabelle"), stdlib_prüfer_wieland_daten_prüfen, ausgabe, QS_ANSPRUCH_GROẞ);
     stdlib_prüfer_mit_anspruch_ausführen(schöpfer, prüfer, bis_text("std/wieland: Datenraster"), stdlib_prüfer_wieland_raster_prüfen, ausgabe, QS_ANSPRUCH_GROẞ);
     stdlib_prüfer_mit_anspruch_ausführen(schöpfer, prüfer, bis_text("std/wieland: Baum, Baumtabelle und Filterleiste"), stdlib_prüfer_wieland_baum_prüfen, ausgabe, QS_ANSPRUCH_GROẞ);
+    stdlib_prüfer_mit_anspruch_ausführen(schöpfer, prüfer, bis_text("std/wieland: Seitliches Blättern in Kern, Tabelle und Datenraster"), stdlib_prüfer_wieland_quer_prüfen, ausgabe, QS_ANSPRUCH_GROẞ);
+    stdlib_prüfer_mit_anspruch_ausführen(schöpfer, prüfer, bis_text("std/wieland: Baumtabelle mit Ziehen, Kontextmenü und Tippsuche"), stdlib_prüfer_wieland_baum_ziehen_prüfen, ausgabe, QS_ANSPRUCH_GROẞ);
     stdlib_prüfer_mit_anspruch_ausführen(schöpfer, prüfer, bis_text("std/wieland: Pfadleiste, Dateidialog und Namenshilfen"), stdlib_prüfer_wieland_dateien_prüfen, ausgabe, QS_ANSPRUCH_GROẞ);
     stdlib_prüfer_mit_anspruch_ausführen(schöpfer, prüfer, bis_text("std/wieland: Dateibrowser"), stdlib_prüfer_wieland_dateibrowser_prüfen, ausgabe, QS_ANSPRUCH_GROẞ);
     stdlib_prüfer_mit_anspruch_ausführen(schöpfer, prüfer, bis_text("std/wieland: Speicherlecks und stationäres Einzelbild der Datenkomponenten"), stdlib_prüfer_wieland_lecks_daten_prüfen, ausgabe, QS_ANSPRUCH_GROẞ);

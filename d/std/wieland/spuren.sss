@@ -89,16 +89,6 @@ ZeitstrichText || (ui | *Wieland; t | D64; schritt | D64) -> Text
     ergo TextFormat(ui; »{} {}«; GruppenText(ui; t * faktor; stellen); einheit).
 }
 
-##* Nimmt ein getipptes Zeichen, damit es nur eine Komponente bekommt: für `+` und `-`, die je nach Tastatur auf
-##* verschiedenen Tasten liegen
-NimmZeichen || (ui | *Wieland; zeichen | Zeichen) -> Bool
-{
-    für i | 0..ui/eingabe/zeichen/länge
-    {
-        wenn ui/eingabe/zeichen[i] == zeichen { ui/eingabe/zeichen[i] = 0. ergo wahr. }
-    }
-    ergo unwahr.
-}
 
 ##* `+` oder `-`, vom Ziffernblock oder getippt: 1, -1 oder 0
 NimmReinblendtaste || (ui | *Wieland) -> G32

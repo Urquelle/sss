@@ -89,6 +89,7 @@ Galerie || schablone
     suche | Textwirt.
     baum_src, baum_doku | Bool.
     baum_datei | G32.
+    baum_wurzel | G32.
     knoten | [6]Baumeintrag.
     pfad_leiste | Textwirt.
     dialog | Bool.
@@ -693,7 +694,7 @@ DatenSeite || (ui | *Wieland; g | *Galerie)
     für i | 0..g/sicht/länge { wenn g/auswahl[N64(i)] { zahl += 1. } }
     ui/Nebentext(TextFormat(ui; »{} Zeilen passen, {} gewählt; aktiviert: {}«; g/sicht/länge; zahl; g/daten_meldung/AlsText())).
 
-    Titel(ui; »Baum und Baumtabelle«).
+    Titel(ui; »Baum und Baumtabelle (Zeilen ziehen, Rechtsklick, Namen tippen)«).
     mit ui/Zeile({ /abstand = 12,0; /quer = /Anfang })
     {
         mit ui/Karte({ /breite = /Punkt(220,0); /innenabstand = 6,0 })
@@ -709,10 +710,13 @@ DatenSeite || (ui | *Wieland; g | *Galerie)
             }
         }
         knotennamen | [6]Text = { »projekt«; »src«; »haupt.sss«; »fenster.sss«; »doku«; »lies.md« }.
+        namensquelle | *dyn Namensquelle = (nr | N64) mit (knotennamen) { ergo knotennamen[nr]. }.
         bspalten | [2]Rasterspalte = { { /titel = »Name«; /breite = 200,0 }; { /titel = »Art«; /breite = 80,0 } }.
         mit ui/Spalte({ /breite = /Punkt(300,0); /höhe = /Punkt(200,0) })
         {
-            mit b |= ui/Baumtabelle(»baumtabelle«; bspalten; g/knoten; 0; { /linien = wahr })
+            mit b |= ui/Baumtabelle(»baumtabelle«; bspalten; g/knoten; g/baum_wurzel; {
+                /linien = wahr; /ziehbar = wahr; /namen = /Etwas(namensquelle)
+            })
             {
                 solange b/NächsteZeile()
                 {
@@ -723,6 +727,11 @@ DatenSeite || (ui | *Wieland; g | *Galerie)
                     wenn IstOrdner(e) { b/ZellText(»Ordner«). } sonst { b/ZellText(»Datei«). }
                 }
                 wenn b/aktiviert >= 0 { Melde(&g/daten_meldung; knotennamen[N64(b/aktiviert)]). }
+                mit m |= b/Kontextmenü()
+                {
+                    wenn m/Eintrag(»Öffnen«; { /symbol = /Etwas(/OrdnerOffen) }) { Melde(&g/daten_meldung; knotennamen[N64(b/menü_knoten)]). }
+                }
+                wenn b/abgelegt/länge > 0 { g/baum_wurzel = BaumVerschieben(g/knoten; g/baum_wurzel; b/abgelegt; b/ablage_ziel; b/ablage_lage). }
             }
         }
     }

@@ -52,6 +52,8 @@ Prüfung_Ergebnis stdlib_prüfer_wieland_kacheln_prüfen(SPF_schöpfer_t* schöp
 Prüfung_Ergebnis stdlib_prüfer_lade_und_import_prüfen(SPF_schöpfer_t* schöpfer, Stdlib_Prüfer* prüfer);
 Prüfung_Ergebnis stdlib_prüfer_wieland_raster_prüfen(SPF_schöpfer_t* schöpfer, Stdlib_Prüfer* prüfer);
 Prüfung_Ergebnis stdlib_prüfer_wieland_baum_prüfen(SPF_schöpfer_t* schöpfer, Stdlib_Prüfer* prüfer);
+Prüfung_Ergebnis stdlib_prüfer_wieland_quer_prüfen(SPF_schöpfer_t* schöpfer, Stdlib_Prüfer* prüfer);
+Prüfung_Ergebnis stdlib_prüfer_wieland_baum_ziehen_prüfen(SPF_schöpfer_t* schöpfer, Stdlib_Prüfer* prüfer);
 Prüfung_Ergebnis stdlib_prüfer_wieland_dateien_prüfen(SPF_schöpfer_t* schöpfer, Stdlib_Prüfer* prüfer);
 Prüfung_Ergebnis stdlib_prüfer_wieland_dateibrowser_prüfen(SPF_schöpfer_t* schöpfer, Stdlib_Prüfer* prüfer);
 Prüfung_Ergebnis stdlib_prüfer_wieland_lecks_daten_prüfen(SPF_schöpfer_t* schöpfer, Stdlib_Prüfer* prüfer);

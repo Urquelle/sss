@@ -191,6 +191,7 @@ Treffer || schablone
     kennung | Kennung.
     sichtbar | Rechteck.
     schicht | N32.
+    ##* `blätterbereich`: senkrecht, waagerecht oder beides (der `Blätterzustand` sagt, wo es Platz gibt)
     interaktiv, fokussierbar, blätterbereich, modal | Bool.
 }
 
@@ -226,26 +227,58 @@ Interaktion || schablone
     zieh_dx, zieh_dy | D32.
 }
 
-##* Zustand eines Blätterbereichs: Versatz, Größe und Leiste des vorigen Einzelbilds
+##* Zustand eines Blätterbereichs: Versatz, Größe und Leiste des vorigen Einzelbilds, senkrecht und (mit `_x`) waagerecht
 Blätterzustand || schablone
 {
-    y | D32.
-    max | D32.
+    y, x | D32.
+    max, max_x | D32.
     sicht_h | D32.
+    ##* Breite der sichtbaren Fläche (nur waagerecht)
+    sicht_b | D32.
     inhalt_h | D32.
-    leiste | Rechteck.
-    daumen | Rechteck.
-    ziehen | Bool.
+    leiste, leiste_x | Rechteck.
+    daumen, daumen_x | Rechteck.
+    ziehen, ziehen_x | Bool.
     zieh_versatz | D32.
 }
 
-## Breite der Blätterleiste und Rastenweite des Mausrads in Punkten
-LEISTE_BREITE || 8,0.
+## Rastenweite des Mausrads in Punkten
 RAD_SCHRITT || 48,0.
 ## Pixel, ab denen ein gedrückter Zeiger zieht
 ZIEH_SCHWELLE || 3,0.
 ## Zeit für einen Doppelklick in Sekunden
 DOPPELKLICK_ZEIT || 0,4.
+
+##* In welcher Achse das Mausrad blättert
+Radachse || variante(N8)
+{
+    Senkrecht.
+    Waagerecht.
+}
+
+##* Die Leiste am rechten Rand der sichtbaren Fläche und ihr Daumen beim Versatz `y`, im Verhältnis von Sicht zu Inhalt;
+##* der Daumen ist leer, wenn es nichts zu blättern gibt
+LeisteSenkrecht || (k | *Knoten; y | D32) -> (leiste | Rechteck = {}; daumen | Rechteck = {})
+{
+    v | Rechteck = k/sichtbar/Schnitt(Schnittfläche(k)).
+    l | Rechteck = { /x = v/x + v/breite - LEISTE_BREITE; /y = v/y; /breite = LEISTE_BREITE; /höhe = v/höhe }.
+    wenn k/blättern_max <= 0,0 ∨ k/inhalt_h <= 0,0 { ergo l; {}. }
+    sicht | D32 = Max(k/rechteck/höhe - k/rand_innen/oben - k/rand_innen/unten; 0,0).
+    dh | D32 = Min(Max(v/höhe * sicht : k/inhalt_h; 24,0); v/höhe).
+    ergo l; { /x = l/x; /y = v/y + (v/höhe - dh) * y : k/blättern_max; /breite = LEISTE_BREITE; /höhe = dh }.
+}
+
+##* Die Leiste im Streifen unter dem Inhalt und ihr Daumen beim Versatz `x`; beides leer, wenn der Inhalt passt
+LeisteWaagerecht || (k | *Knoten; x | D32) -> (leiste | Rechteck = {}; daumen | Rechteck = {})
+{
+    wenn k/blättern_max_x <= 0,0 ∨ k/inhalt_b <= 0,0 { ergo {}; {}. }
+    s | Rechteck = Schnittfläche(k).
+    streifen | Rechteck = { /x = s/x; /y = s/y + s/höhe; /breite = s/breite; /höhe = LEISTE_BREITE }.
+    l | Rechteck = streifen/Schnitt(k/sichtbar).
+    sicht | D32 = Max(k/rechteck/breite - k/rand_innen/anfang - k/rand_innen/ende; 0,0).
+    db | D32 = Min(Max(l/breite * sicht : k/inhalt_b; 24,0); l/breite).
+    ergo l; { /x = l/x + (l/breite - db) * x : k/blättern_max_x; /y = l/y; /breite = db; /höhe = l/höhe }.
+}
 
 ## ---------------------------------------------------------------------------
 ## Rahmen für `mit`-Blöcke
@@ -908,6 +941,7 @@ impl Wieland
             wenn ¬t/blätterbereich ∨ t/schicht < schicht { weiter. }
             s | *Blätterzustand = Zustand(ego; Blätterzustand; t/kennung).
             wenn s/max > 0,0 ∧ s/leiste/Enthält(ein/x; ein/y) { ergo wahr. }
+            wenn s/max_x > 0,0 ∧ s/leiste_x/Enthält(ein/x; ein/y) { ergo wahr. }
         }
         ergo unwahr.
     }
@@ -1045,34 +1079,53 @@ impl Wieland
         }
     }
 
+    ##* Gibt den Weg des Mausrads in einer Achse dem Innersten unter dem Zeiger: einer Komponente, die das Rad selbst nimmt,
+    ##* oder einem Blätterbereich mit Platz in dieser Achse. `wahr`, wenn es einen Empfänger gibt.
+    RadVerteilen || (*ego; achse | Radachse; weg | D32) -> Bool
+    {
+        ein | *Eingabe = &ego/eingabe.
+        i | N64 = ego/treffer_vorher/länge.
+        solange i > 0
+        {
+            i -= 1.
+            t | *Treffer = &ego/treffer_vorher[i].
+            wenn ego/modale_schicht != KEIN ∧ t/schicht < ego/modale_schicht { ergo unwahr. }
+            wenn ¬t/sichtbar/Enthält(ein/x; ein/y) { weiter. }
+            wenn t/kennung == ego/rad_fänger_vorher
+            {
+                ego/rad_ziel = t/kennung.
+                ergo wahr.
+            }
+            wenn ¬t/blätterbereich { weiter. }
+            s | *Blätterzustand = Zustand(ego; Blätterzustand; t/kennung).
+            wenn achse == /Waagerecht ∧ s/max_x > 0,0
+            {
+                ego/rad_ziel = t/kennung.
+                s/x = Begrenze(s/x + weg * RAD_SCHRITT; 0,0; s/max_x).
+                ergo wahr.
+            }
+            wenn achse == /Senkrecht ∧ s/max > 0,0
+            {
+                ego/rad_ziel = t/kennung.
+                s/y = Begrenze(s/y + weg * RAD_SCHRITT; 0,0; s/max).
+                ergo wahr.
+            }
+        }
+        ergo unwahr.
+    }
+
     VerarbeiteBlättern || (*ego)
     {
         ein | *Eingabe = &ego/eingabe.
-        ## das Innerste unter dem Zeiger: eine Komponente, die das Rad selbst nimmt, oder ein Blätterbereich mit Platz
         wenn ein/zeiger_da ∧ (ein/rad_y != 0,0 ∨ ein/rad_x != 0,0)
         {
-            i | N64 = ego/treffer_vorher/länge.
-            solange i > 0
-            {
-                i -= 1.
-                t | *Treffer = &ego/treffer_vorher[i].
-                wenn ego/modale_schicht != KEIN ∧ t/schicht < ego/modale_schicht { raus. }
-                wenn t/kennung == ego/rad_fänger_vorher ∧ t/sichtbar/Enthält(ein/x; ein/y)
-                {
-                    ego/rad_ziel = t/kennung.
-                    raus.
-                }
-                wenn ein/rad_y != 0,0 ∧ t/blätterbereich ∧ t/sichtbar/Enthält(ein/x; ein/y)
-                {
-                    s | *Blätterzustand = Zustand(ego; Blätterzustand; t/kennung).
-                    wenn s/max > 0,0
-                    {
-                        ego/rad_ziel = t/kennung.
-                        s/y = Begrenze(s/y - ein/rad_y * RAD_SCHRITT; 0,0; s/max).
-                        raus.
-                    }
-                }
-            }
+            ## die größere Bewegung gilt (ein Tastfeld driftet leicht zur Seite); Umschalt legt das Rad quer
+            quer | Bool = Abs(ein/rad_x) > Abs(ein/rad_y).
+            weg_x | D32 = ein/rad_x.
+            wenn ¬quer ∧ ein/umschalt { weg_x = -ein/rad_y. }
+            da | Bool = unwahr.
+            wenn quer ∨ ein/umschalt { da = ego/RadVerteilen(/Waagerecht; weg_x). }
+            wenn ¬da ∧ ein/rad_y != 0,0 { ego/RadVerteilen(/Senkrecht; -ein/rad_y). }
         }
         ## Leiste ziehen
         für i | 0..ego/treffer_vorher/länge
@@ -1080,6 +1133,22 @@ impl Wieland
             t | *Treffer = &ego/treffer_vorher[N64(i)].
             wenn ¬t/blätterbereich { weiter. }
             s | *Blätterzustand = Zustand(ego; Blätterzustand; t/kennung).
+            wenn s/max_x <= 0,0 { s/ziehen_x = unwahr. }
+            sonst
+            {
+                wenn ein/drücke_links > 0 ∧ ein/zeiger_da ∧ s/daumen_x/Enthält(ein/x; ein/y) ∧ ego/schwebt == 0
+                {
+                    s/ziehen_x = wahr.
+                    s/zieh_versatz = ein/x - s/daumen_x/x.
+                }
+                wenn ¬ein/halte_links { s/ziehen_x = unwahr. }
+                spanne | D32 = s/leiste_x/breite - s/daumen_x/breite.
+                wenn s/ziehen_x ∧ spanne > 0,0
+                {
+                    anteil | D32 = (ein/x - s/zieh_versatz - s/leiste_x/x) : spanne.
+                    s/x = Begrenze(anteil * s/max_x; 0,0; s/max_x).
+                }
+            }
             wenn s/max <= 0,0 { s/ziehen = unwahr. weiter. }
             wenn ein/drücke_links > 0 ∧ ein/zeiger_da ∧ s/daumen/Enthält(ein/x; ein/y) ∧ ego/schwebt == 0
             {
@@ -1152,7 +1221,8 @@ impl Wieland
     SammleKnoten || (*ego; i | N32)
     {
         k | *Knoten = ego/anordnung/Hole(i).
-        wenn k/stil/kennung != 0 ∧ (k/stil/interaktiv ∨ k/stil/fokussierbar ∨ k/stil/blättern ∨ k/stil/modal)
+        blätterbereich | Bool = k/stil/blättern ∨ k/stil/blättern_quer.
+        wenn k/stil/kennung != 0 ∧ (k/stil/interaktiv ∨ k/stil/fokussierbar ∨ blätterbereich ∨ k/stil/modal)
         {
             t | Treffer = {
                 /kennung = k/stil/kennung;
@@ -1160,7 +1230,7 @@ impl Wieland
                 /schicht = k/schicht;
                 /interaktiv = k/stil/interaktiv;
                 /fokussierbar = k/stil/fokussierbar;
-                /blätterbereich = k/stil/blättern;
+                /blätterbereich = blätterbereich;
                 /modal = k/stil/modal
             }.
             ego/treffer/Anhängen(t).
@@ -1185,28 +1255,20 @@ impl Wieland
             e/rechteck = k/rechteck.
             e/sichtbar = k/sichtbar.
             e/zuletzt = ego/einzelbild.
-            wenn k/stil/blättern
+            wenn k/stil/blättern ∨ k/stil/blättern_quer
             {
                 s | *Blätterzustand = Zustand(ego; Blätterzustand; k/stil/kennung).
                 ## hat jemand den Versatz nach dem Öffnen geändert (`BlätterZu`, `MacheSichtbar` im Aufbau), gilt das
                 ## im nächsten Einzelbild; sonst der wirklich angewandte
-                wenn s/y == k/stil/blättern_y { s/y = k/blättern_ist. }
+                wenn s/y == k/stil/blättern_y ∨ ¬k/stil/blättern { s/y = k/blättern_ist. }
+                wenn s/x == k/stil/blättern_x ∨ ¬k/stil/blättern_quer { s/x = k/blättern_ist_x. }
                 s/max = k/blättern_max.
+                s/max_x = k/blättern_max_x.
                 s/sicht_h = Max(k/rechteck/höhe - k/rand_innen/oben - k/rand_innen/unten; 0,0).
+                s/sicht_b = Max(k/rechteck/breite - k/rand_innen/anfang - k/rand_innen/ende; 0,0).
                 s/inhalt_h = k/inhalt_h.
-                ## Leiste am rechten Rand der sichtbaren Fläche, Daumen im Verhältnis von Sicht zu Inhalt
-                v | Rechteck = k/sichtbar.
-                s/leiste = { /x = v/x + v/breite - LEISTE_BREITE; /y = v/y; /breite = LEISTE_BREITE; /höhe = v/höhe }.
-                s/daumen = {}.
-                wenn s/max > 0,0 ∧ k/inhalt_h > 0,0
-                {
-                    dh | D32 = Max(v/höhe * s/sicht_h : k/inhalt_h; 24,0).
-                    dh = Min(dh; v/höhe).
-                    s/daumen = {
-                        /x = s/leiste/x; /y = v/y + (v/höhe - dh) * s/y : s/max;
-                        /breite = LEISTE_BREITE; /höhe = dh
-                    }.
-                }
+                s/leiste; s/daumen = LeisteSenkrecht(k; Min(s/y; s/max)).
+                s/leiste_x; s/daumen_x = LeisteWaagerecht(k; Min(s/x; s/max_x)).
             }
         }
     }
@@ -1335,6 +1397,13 @@ impl Wieland
         s/y = Max(y; 0,0).
     }
 
+    ##* Setzt den waagerechten Versatz eines Blätterbereichs (`BlätternQuer`, `Kastenstil/blättern_quer`)
+    BlätterZuX || (*ego; kennung | Kennung; x | D32)
+    {
+        s | *Blätterzustand = Zustand(ego; Blätterzustand; kennung).
+        s/x = Max(x; 0,0).
+    }
+
     ##* Blättert gerade so weit, dass `kind` im Blätterbereich zu sehen ist (gegen die Rechtecke des vorigen Einzelbilds)
     MacheSichtbar || (*ego; bereich | Kennung; kind | Kennung)
     {
@@ -1349,6 +1418,11 @@ impl Wieland
                         s | *Blätterzustand = Zustand(ego; Blätterzustand; bereich).
                         wenn k/y < b/y { s/y = Max(s/y - (b/y - k/y); 0,0). }
                         sonst wenn k/y + k/höhe > b/y + b/höhe { s/y = s/y + (k/y + k/höhe - b/y - b/höhe). }
+                        wenn s/max_x > 0,0
+                        {
+                            wenn k/x < b/x { s/x = Max(s/x - (b/x - k/x); 0,0). }
+                            sonst wenn k/x + k/breite > b/x + b/breite { s/x = s/x + (k/x + k/breite - b/x - b/breite). }
+                        }
                     }
                     /Nichts => {}
                 }
@@ -1405,6 +1479,20 @@ impl Wieland
         s/blättern = wahr.
         s/kennung = kennung.
         s/blättern_y = Zustand(ego; Blätterzustand; kennung)/y.
+        wenn s/blättern_quer { s/blättern_x = Zustand(ego; Blätterzustand; kennung)/x. }
+        ergo ego/Kasten(s).
+    }
+
+    ##* Ein Bereich, dessen Inhalt breiter sein darf als er selbst: Umschalt+Mausrad, seitliches Rad und die Leiste unten
+    ##* blättern ihn seitlich. Kinder mit `/Füllen` sind mindestens so breit wie der Bereich und so breit wie nötig, damit
+    ##* ihre kleinste Breite passt. Passt alles, ist er ein gewöhnlicher Kasten. Beides zugleich geht mit
+    ##* `Blätterbereich(…; { /blättern_quer = wahr })`.
+    BlätternQuer || (*ego; kennung | Kennung; stil | Kastenstil = {}) -> Kastenrahmen
+    {
+        s | Kastenstil = stil.
+        s/blättern_quer = wahr.
+        s/kennung = kennung.
+        s/blättern_x = Zustand(ego; Blätterzustand; kennung)/x.
         ergo ego/Kasten(s).
     }
 
@@ -1461,8 +1549,8 @@ impl Wieland
             }
             /Nichts => {}
         }
-        beschnitten | Bool = k/stil/beschneiden ∨ k/stil/blättern.
-        wenn beschnitten { z/SchiebeSchnitt(r). }
+        beschnitten | Bool = k/stil/beschneiden ∨ k/stil/blättern ∨ k/stil/blättern_quer.
+        wenn beschnitten { z/SchiebeSchnitt(Schnittfläche(k)). }
         c | N32 = k/erstes.
         solange c != KEIN
         {
@@ -1470,30 +1558,32 @@ impl Wieland
             c = ego/anordnung/Hole(c)/nächstes.
         }
         wenn beschnitten { z/PopSchnitt(). }
-        wenn k/stil/blättern ∧ k/blättern_max > 0,0 ∧ k/inhalt_h > 0,0
-        {
-            ego/MaleLeiste(k).
-        }
+        wenn k/blättern_max > 0,0 ∨ k/blättern_max_x > 0,0 { ego/MaleLeisten(k). }
     }
 
-    ## Die Blätterleiste am rechten Rand des Blätterbereichs: ein schmaler Daumen, beim Ziehen kräftiger
-    MaleLeiste || (*ego; k | *Knoten)
+    ## Die Leisten des Blätterbereichs, rechts und unten: je ein schmaler Daumen, beim Ziehen kräftiger
+    MaleLeisten || (*ego; k | *Knoten)
     {
         z | *Zeichner = &ego/zeichner.
-        v | Rechteck = k/sichtbar.
-        sicht_h | D32 = Max(k/rechteck/höhe - k/rand_innen/oben - k/rand_innen/unten; 0,0).
-        dh | D32 = Max(v/höhe * sicht_h : k/inhalt_h; 24,0).
-        dh = Min(dh; v/höhe).
         breite | D32 = 4,0.
+        rand | D32 = (LEISTE_BREITE - breite) * 0,5.
         s | *Blätterzustand = Zustand(ego; Blätterzustand; k/stil/kennung).
-        farbe | Farbe = ego/palette/Farbe(/RahmenStark).
-        wenn s/ziehen { farbe = ego/palette/Farbe(/TextGedämpft). }
-        daumen | Rechteck = {
-            /x = v/x + v/breite - LEISTE_BREITE * 0,5 - breite * 0,5;
-            /y = v/y + (v/höhe - dh) * k/blättern_ist : k/blättern_max;
-            /breite = breite; /höhe = dh
-        }.
-        z/RundRechteck(daumen; breite * 0,5; farbe).
+        ruhig | Farbe = ego/palette/Farbe(/RahmenStark).
+        gezogen | Farbe = ego/palette/Farbe(/TextGedämpft).
+        leiste; daumen |= LeisteSenkrecht(k; k/blättern_ist).
+        wenn daumen/höhe > 0,0
+        {
+            farbe | Farbe = ruhig.
+            wenn s/ziehen { farbe = gezogen. }
+            z/RundRechteck({ /x = daumen/x + rand; /y = daumen/y; /breite = breite; /höhe = daumen/höhe }; breite * 0,5; farbe).
+        }
+        leiste; daumen = LeisteWaagerecht(k; k/blättern_ist_x).
+        wenn daumen/breite > 0,0
+        {
+            farbe | Farbe = ruhig.
+            wenn s/ziehen_x { farbe = gezogen. }
+            z/RundRechteck({ /x = daumen/x; /y = daumen/y + rand; /breite = daumen/breite; /höhe = breite }; breite * 0,5; farbe).
+        }
     }
 
     ##* Ein Textblatt: `text` im Stil und in der Farbe, gemessen von der Anordnung und vom Zeichen-Durchgang gemalt. Der
@@ -1582,6 +1672,17 @@ impl Wieland
 ## ---------------------------------------------------------------------------
 ## Generische Helfer: Zustand und Einzelbild-Daten (freie Routinen, solange Methoden keine Typparameter haben)
 ## ---------------------------------------------------------------------------
+
+##* Nimmt ein getipptes Zeichen, damit es nur eine Komponente bekommt: für `+`, `-` und `*`, die je nach Tastatur auf
+##* verschiedenen Tasten liegen
+NimmZeichen || (ui | *Wieland; zeichen | Zeichen) -> Bool
+{
+    für i | 0..ui/eingabe/zeichen/länge
+    {
+        wenn ui/eingabe/zeichen[i] == zeichen { ui/eingabe/zeichen[i] = 0. ergo wahr. }
+    }
+    ergo unwahr.
+}
 
 ##* Der Zustand der Kennung als `*T`: beim ersten Mal genullt, danach derselbe, solange er jedes Einzelbild
 ##* gefragt wird (sonst räumt ihn die Bereinigung nach etwa 300 Einzelbildern auf). Fragt dieselbe Kennung

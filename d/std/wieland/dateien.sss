@@ -551,9 +551,6 @@ DateibrowserZustand || schablone
     vor | Liste[Textwirt].
     ##* Der Eintrag, der nach dem Lesen den Cursor bekommt (der Ordner, aus dem man kam)
     nach_lesen | Textwirt.
-    ##* Tippen springt zum nächsten Namen, der so beginnt
-    tippen | Textwirt.
-    tipp_zeit | D64.
     ##* Die Standardorte, einmal bestimmt
     orte_text | Textwirt.
     orte | Liste[Ort].
@@ -572,7 +569,6 @@ DateibrowserFreigeben || (z | *DateibrowserZustand)
     für i | 0..z/vor/länge { z/vor[N64(i)]/Freigeben(). }
     z/vor/Freigeben().
     z/nach_lesen/Freigeben().
-    z/tippen/Freigeben().
     z/orte_text/Freigeben().
     z/orte/Freigeben().
 }
@@ -825,7 +821,6 @@ impl Wieland
             z/zurück = Liste[Textwirt]/Neu(w).
             z/vor = Liste[Textwirt]/Neu(w).
             z/nach_lesen = Textwirt/Neu(w).
-            z/tippen = Textwirt/Neu(w).
             z/orte_text = Textwirt/Neu(w).
             z/sortierung = { /spalte = 0 }.
         }
@@ -921,34 +916,6 @@ impl Wieland
                     }
                     z/nach_lesen/Leeren().
                 }
-                ## Tippen springt zum nächsten passenden Namen
-                wenn listen_fokus ∧ ego/eingabe/zeichen/länge > 0
-                {
-                    wenn ego/zeit - z/tipp_zeit > 1,0 { z/tippen/Leeren(). }
-                    z/tipp_zeit = ego/zeit.
-                    für i | 0..ego/eingabe/zeichen/länge
-                    {
-                        c | Zeichen = ego/eingabe/zeichen[N64(i)].
-                        wenn c > 32 { z/tippen/AnhängenZeichen(c). }
-                    }
-                    ego/eingabe/zeichen/länge = 0.
-                    tipp | Text = z/tippen/AlsText().
-                    start | N64 = 0.
-                    wenn rz/cursor > 0 ∧ tipp/länge <= 1 { start = rz/cursor. }
-                    wenn rz/cursor > 0 ∧ tipp/länge > 1 { start = rz/cursor - 1. }
-                    für j | 0..anzahl
-                    {
-                        r | N64 = (start + N64(j)) % Max(anzahl; 1).
-                        name | Text = z/inhalt/Name(z/ordnung[r]).
-                        wenn name/länge >= tipp/länge ∧ name/Teiltext(0; tipp/länge)/Enthält(tipp; /GroßKleinschreibungIgnorieren)
-                        {
-                            rz/cursor = r + 1.
-                            rz/anker = r.
-                            ego/ZeileZeigen(körper; r; 30,0).
-                            raus.
-                        }
-                    }
-                }
                 ## die Wahl ist der Cursor
                 auswahl_liste | Liste[Bool] = Liste[Bool]/MitKapazität(anzahl + 1; &ego/arena).
                 für r | 0..anzahl { auswahl_liste/Anhängen(rz/cursor == N64(r) + 1). }
@@ -978,9 +945,11 @@ impl Wieland
                           /priorität = 1 }
                     }.
                     sortierung_vorher | Sortierung = z/sortierung.
+                    ## Tippen springt zum nächsten passenden Namen
+                    namen | *dyn Namensquelle = (nr | N64) -> Text mit (z) { ergo z/inhalt/Name(z/ordnung[nr]). }.
                     mit r |= ego/Datenraster(raster_text; spalten; anzahl; {
                         /zeilenhöhe = 30,0; /auswahl = auswahl_liste/Sicht(); /ohne_kästchen = wahr;
-                        /sortierung = /Etwas(&z/sortierung)
+                        /sortierung = /Etwas(&z/sortierung); /namen = /Etwas(namen)
                     })
                     {
                         wenn anzahl == 0

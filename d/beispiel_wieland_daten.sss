@@ -6,8 +6,8 @@
 ##   Personen  Filterleiste (Suche, Marken für Team und Ort) über einem Datenraster mit 10 000 Zeilen: sortieren über
 ##             die Köpfe, Spaltenbreiten ziehen, wählen wie in einer Tabellenkalkulation, Namen mit Doppelklick oder F2
 ##             bearbeiten; daneben eine Tabelle mit Gruppenzeilen, die die Teams zusammenfasst
-##   Projekt   eine Baumtabelle mit 2 000 Knoten; der Ordner »netz« lädt seine Kinder erst beim Öffnen (eine Sekunde),
-##             dazu ein kleiner Baum aus Knoten und Blättern
+##   Projekt   eine Baumtabelle mit 2 000 Knoten; der Ordner »netz« lädt seine Kinder erst beim Öffnen (eine Sekunde).
+##             Knoten lassen sich ziehen, Tippen springt zu einem Namen. Dazu ein kleiner Baum aus Knoten und Blättern
 ##   Dateien   der Dateibrowser auf dem Arbeitsverzeichnis mit Pfadleiste, Orten und Verlauf, dazu »Öffnen …« und
 ##             »Speichern unter …« als Dateidialog
 ## Fenster gibt es unter Windows, unter Linux mit X11 und im Playground.
@@ -301,7 +301,8 @@ ProjektSeite || (ui | *Wieland; d | *Daten)
     }.
     mit ui/Zeile({ /breite = /Füllen; /höhe = /Füllen; /abstand = 12,0; /quer = /Dehnen })
     {
-        mit b |= ui/Baumtabelle(»projekt«; spalten; d/knoten/Sicht(); d/wurzel; { /linien = wahr })
+        namen | *dyn Namensquelle = (nr | N64) -> Text mit (d) { ergo d/knotennamen[nr]/AlsText(). }.
+        mit b |= ui/Baumtabelle(»projekt«; spalten; d/knoten/Sicht(); d/wurzel; { /linien = wahr; /ziehbar = wahr; /namen = /Etwas(namen) })
         {
             für k | b/laden
             {
@@ -323,6 +324,7 @@ ProjektSeite || (ui | *Wieland; d | *Daten)
                 b/Name(d/knotennamen[N64(b/knoten)]/AlsText(); /Etwas(symbol)).
                 b/ZellText(art).
             }
+            wenn b/abgelegt/länge > 0 { d/wurzel = BaumVerschieben(d/knoten/Sicht(); d/wurzel; b/abgelegt; b/ablage_ziel; b/ablage_lage). }
         }
         mit ui/Karte({ /breite = /Punkt(240,0); /innenabstand = 8,0; /abstand = 2,0 })
         {

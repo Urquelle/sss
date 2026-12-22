@@ -129,6 +129,9 @@ Platzierung || variante(N8)
     Fest.
 }
 
+## Breite der Blätterleiste in Punkten; die waagerechte bekommt am unteren Rand einen eigenen Streifen dieser Höhe
+LEISTE_BREITE || 8,0.
+
 ##* Eine Kennung identifiziert einen Knoten über Einzelbilder hinweg (64-Bit-Streuwert)
 Kennung || typ = N64.
 
@@ -161,7 +164,11 @@ Kastenstil || schablone
     min_spaltenbreite | D32.
     ##* Senkrecht blätterbar; füllt standardmäßig den Restplatz. `blättern_y` ist der Versatz des Zustands.
     blättern | Bool.
+    ##* Waagerecht blätterbar: der Inhalt darf breiter sein als der Kasten. Wie breit, sagen die Kinder: `/Füllen` mit
+    ##* der kleinsten Breite, alle anderen mit der natürlichen. `blättern_x` ist der Versatz des Zustands.
+    blättern_quer | Bool.
     blättern_y | D32.
+    blättern_x | D32.
     ##* Kinder auf die eigene Fläche beschneiden
     beschneiden | Bool.
     richtung | Richtung.
@@ -207,6 +214,10 @@ Knoten || schablone
     ##* Ergebnis eines Blätterbereichs: größter Versatz und der wirklich angewandte
     blättern_max | D32.
     blättern_ist | D32.
+    ##* Dasselbe waagerecht, dazu die Breite des Inhalts (nur mit `blättern_quer`)
+    blättern_max_x | D32.
+    blättern_ist_x | D32.
+    inhalt_b | D32.
     ## Innen- und Außenränder, die Summe aus Abstand rundum und je Seite
     rand_innen | Ränder.
     rand_außen | Ränder.
@@ -424,6 +435,22 @@ StilMax || (k | *Knoten; w | Bool) -> D32
 {
     wenn w { ergo k/stil/max_breite. }
     ergo k/stil/max_höhe.
+}
+
+##* Die Breite, auf der die Kinder stehen: innen oder, waagerecht geblättert, die ihres Inhalts
+InnenBreite || (k | *Knoten) -> D32
+{
+    innen | D32 = Max(k/rechteck/breite - k/rand_innen/anfang - k/rand_innen/ende; 0,0).
+    wenn k/stil/blättern_quer { innen = Max(innen; k/inhalt_b). }
+    ergo innen.
+}
+
+##* Die Fläche, auf die der Kasten seine Kinder beschneidet: ohne den Streifen der waagerechten Leiste
+Schnittfläche || (k | *Knoten) -> Rechteck
+{
+    r | Rechteck = k/rechteck.
+    wenn k/blättern_max_x > 0,0 { r/höhe = Max(r/höhe - LEISTE_BREITE; 0,0). }
+    ergo r.
 }
 
 ##* Außenabstand der Achse (vorn plus hinten)
@@ -666,6 +693,9 @@ MissBreite || (a | *Anordnung; i | N32)
         summe_m | D32 = 0,0.
         größt_p | D32 = 0,0.
         größt_m | D32 = 0,0.
+        ## was der Inhalt eines waagerechten Blätterbereichs braucht
+        summe_i | D32 = 0,0.
+        größt_i | D32 = 0,0.
         c = k/erstes.
         solange c != KEIN
         {
@@ -685,6 +715,10 @@ MissBreite || (a | *Anordnung; i | N32)
             summe_m += cm.
             größt_p = Max(größt_p; cp).
             größt_m = Max(größt_m; cm).
+            ci | D32 = cp.
+            wenn art == 1 ∨ art == 2 { ci = cm. }
+            summe_i += ci.
+            größt_i = Max(größt_i; ci).
             c = ch/nächstes.
         }
         lücken | D32 = 0,0.
@@ -695,7 +729,12 @@ MissBreite || (a | *Anordnung; i | N32)
             {
                 bevorzugt = summe_p + lücken.
                 kleinste = summe_m + lücken.
-                wenn k/stil/umbruch { kleinste = größt_m. }
+                k/inhalt_b = summe_i + lücken.
+                wenn k/stil/umbruch
+                {
+                    kleinste = größt_m.
+                    k/inhalt_b = größt_i.
+                }
             }
             /Raster =>
             {
@@ -705,11 +744,14 @@ MissBreite || (a | *Anordnung; i | N32)
                 wenn z > 1,0 { zl = k/stil/abstand * (z - 1,0). }
                 bevorzugt = Max(größt_p; k/stil/min_spaltenbreite) * z + zl.
                 kleinste = größt_m.
+                k/inhalt_b = Max(größt_i; k/stil/min_spaltenbreite).
+                wenn k/stil/spalten > 0 { k/inhalt_b = größt_i * z + zl. }
             }
             sonst =>
             {
                 bevorzugt = größt_p.
                 kleinste = größt_m.
+                k/inhalt_b = größt_i.
             }
         }
     }
@@ -719,6 +761,7 @@ MissBreite || (a | *Anordnung; i | N32)
     {
         kleinste = k/rand_innen/anfang + k/rand_innen/ende.
     }
+    wenn k/stil/blättern_quer { kleinste = k/rand_innen/anfang + k/rand_innen/ende. }
     weiche k/stil/breite
     {
         /Punkt(v) => { bevorzugt = v. kleinste = v. }
@@ -735,7 +778,19 @@ MissBreite || (a | *Anordnung; i | N32)
 LöseBreiten || (a | *Anordnung; i | N32)
 {
     k | *Knoten = a/Hole(i).
-    innen | D32 = Max(k/rechteck/breite - k/rand_innen/anfang - k/rand_innen/ende; 0,0).
+    wenn k/stil/blättern_quer
+    {
+        ## ein Überstand unter einem halben Punkt ist Rundung und kein Grund zu blättern
+        über | D32 = k/inhalt_b - (k/rechteck/breite - k/rand_innen/anfang - k/rand_innen/ende).
+        wenn über > 0,5
+        {
+            k/blättern_max_x = Min(über; k/inhalt_b).
+            k/blättern_ist_x = Begrenze(k/stil/blättern_x; 0,0; k/blättern_max_x).
+            ## die Leiste liegt unter dem Inhalt, nicht darauf
+            k/rand_innen/unten += LEISTE_BREITE.
+        }
+    }
+    innen | D32 = InnenBreite(k).
     wenn k/kinder > 0
     {
         weiche k/stil/art
@@ -1033,7 +1088,7 @@ PlatziereReihe || (a | *Anordnung; eltern | *Knoten; erstes | N32; anzahl | N64;
 LöseHöhen || (a | *Anordnung; i | N32)
 {
     k | *Knoten = a/Hole(i).
-    innen_b | D32 = Max(k/rechteck/breite - k/rand_innen/anfang - k/rand_innen/ende; 0,0).
+    innen_b | D32 = InnenBreite(k).
     innen_h | D32 = Max(k/rechteck/höhe - k/rand_innen/oben - k/rand_innen/unten; 0,0).
     anordnung_h | D32 = innen_h.
     k/blättern_max = 0,0.
@@ -1044,7 +1099,7 @@ LöseHöhen || (a | *Anordnung; i | N32)
         k/blättern_max = Max(k/inhalt_h - innen_h; 0,0).
         k/blättern_ist = Begrenze(k/stil/blättern_y; 0,0; k/blättern_max).
     }
-    x0 | D32 = k/rechteck/x + k/rand_innen/anfang.
+    x0 | D32 = k/rechteck/x + k/rand_innen/anfang - k/blättern_ist_x.
     y0 | D32 = k/rechteck/y + k/rand_innen/oben - k/blättern_ist.
     wenn k/kinder > 0
     {
@@ -1264,7 +1319,7 @@ Beschneide || (a | *Anordnung; i | N32; klip | Rechteck)
     k | *Knoten = a/Hole(i).
     k/sichtbar = k/rechteck/Schnitt(klip).
     für_kinder | Rechteck = klip.
-    wenn k/stil/beschneiden ∨ k/stil/blättern { für_kinder = k/sichtbar. }
+    wenn k/stil/beschneiden ∨ k/stil/blättern ∨ k/stil/blättern_quer { für_kinder = Schnittfläche(k)/Schnitt(klip). }
     c | N32 = k/erstes.
     solange c != KEIN
     {

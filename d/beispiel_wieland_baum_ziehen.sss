@@ -1,0 +1,132 @@
+## Beispielprogramm: std/wieland — Baumtabelle mit Ziehen und Ablegen, Kontextmenü und Tippsuche
+## Aufruf: e/sss d/beispiel_wieland_baum_ziehen.sss
+## Nativ:  e/sss --backend x64 -o e/beispiel_wieland_baum_ziehen.exe d/beispiel_wieland_baum_ziehen.sss
+##
+## Eine kleine Aufgabenliste als Baum:
+##   Ziehen        Zeilen mit der Maus vor, in oder hinter eine andere ziehen, auch mehrere gewählte auf einmal. Ruht der
+##                 Zug auf einem geschlossenen Ordner, geht dieser auf; Escape bricht ab. »Archiv« nimmt nur Erledigtes.
+##   Kontextmenü   Rechtsklick auf eine Zeile oder Umschalt+F10 am Cursor
+##   Tippen        springt zum nächsten Namen, der so beginnt
+##   Seitwärts     im schmalen Fenster blättern Umschalt+Mausrad, die untere Leiste und Umschalt+Links/Rechts
+## Fenster gibt es unter Windows, unter Linux mit X11 und im Playground.
+
+#lade "std/wieland.sss"
+
+ANZAHL || 10.
+ARCHIV || 8.
+
+Aufgaben || schablone
+{
+    knoten | [ANZAHL]Baumeintrag.
+    erledigt | [ANZAHL]Bool.
+    wurzel | G32.
+    meldung | Textwirt.
+}
+
+##* Hängt die Aufgabe `k` als letztes Kind an `eltern` (-1: oberste Stufe)
+Einhängen || (a | *Aufgaben; k | G32; eltern | G32; letztes | G32)
+{
+    a/knoten[N64(k)] = { /eltern = eltern; /erstes_kind = -1; /nächstes = -1 }.
+    wenn letztes >= 0 { a/knoten[N64(letztes)]/nächstes = k. ergo. }
+    wenn eltern >= 0 { a/knoten[N64(eltern)]/erstes_kind = k. }
+}
+
+Füllen || (a | *Aufgaben)
+{
+    Einhängen(a; 0; -1; -1).
+    Einhängen(a; 1; 0; -1).
+    Einhängen(a; 2; 0; 1).
+    Einhängen(a; 3; 0; 2).
+    Einhängen(a; 4; -1; 0).
+    Einhängen(a; 5; 4; -1).
+    Einhängen(a; 6; 4; 5).
+    Einhängen(a; 7; -1; 4).
+    Einhängen(a; ARCHIV; -1; 7).
+    Einhängen(a; 9; ARCHIV; -1).
+    a/knoten[0]/offen = wahr.
+    a/knoten[ARCHIV]/ordner = wahr.
+    a/erledigt[3] = wahr.
+    a/erledigt[9] = wahr.
+    a/wurzel = 0.
+}
+
+##* Setzt oder löscht den Haken aller gewählten Aufgaben
+Abhaken || (a | *Aufgaben; stand | Bool)
+{
+    für i | 0..ANZAHL { wenn a/knoten[N64(i)]/gewählt { a/erledigt[N64(i)] = stand. } }
+}
+
+Bauen || (ui | *Wieland; a | *Aufgaben)
+{
+    texte | [ANZAHL]Text = {
+        »Wohnung«; »Regal aufbauen«; »Lampe tauschen«; »Fenster putzen«; »Garten«; »Rasen mähen«; »Äpfel ernten«;
+        »Bücher zurückbringen«; »Archiv«; »Steuer abgeben«
+    }.
+    spalten | [3]Rasterspalte = {
+        { /titel = »Aufgabe«; /breite = 260,0 };
+        { /titel = »Stand«; /breite = 120,0 };
+        { /titel = »Art«; /breite = 120,0 }
+    }.
+    namen | *dyn Namensquelle = (nr | N64) mit (texte) { ergo texte[nr]. }.
+    ## ins Archiv kommt nur, was erledigt ist
+    regel | *dyn Ablageregel = (ziel | G32; lage | Ablagelage) mit (a)
+    {
+        im_archiv | Bool = a/knoten[N64(ziel)]/eltern == ARCHIV ∨ (ziel == ARCHIV ∧ lage == /Darin).
+        wenn ¬im_archiv { ergo wahr. }
+        für i | 0..ANZAHL { wenn a/knoten[N64(i)]/gewählt ∧ ¬a/erledigt[N64(i)] { ergo unwahr. } }
+        ergo wahr.
+    }.
+    mit ui/Spalte({ /breite = /Füllen; /höhe = /Füllen; /innenabstand = 16,0; /abstand = 10,0 })
+    {
+        ui/Überschrift(»Aufgaben«; 2).
+        mit b |= ui/Baumtabelle(»aufgaben«; spalten; a/knoten; a/wurzel; {
+            /linien = wahr; /ziehbar = wahr; /namen = /Etwas(namen); /regel = /Etwas(regel)
+        })
+        {
+            solange b/NächsteZeile()
+            {
+                k | N64 = N64(b/knoten).
+                ordner | Bool = IstOrdner(&a/knoten[k]).
+                symbol | SymbolArt = /Textdatei.
+                wenn ordner { symbol = /Ordner. }
+                b/Name(texte[k]; /Etwas(symbol)).
+                wenn a/erledigt[k] { b/ZellText(»erledigt«). } sonst { b/ZellText(»offen«). }
+                wenn ordner { b/ZellText(»Ordner«). } sonst { b/ZellText(»Aufgabe«). }
+            }
+            mit m |= b/Kontextmenü()
+            {
+                wenn m/Eintrag(»Erledigt«) { Abhaken(a; wahr). }
+                wenn m/Eintrag(»Wieder offen«) { Abhaken(a; unwahr). }
+            }
+            ## erst nach den Zeilen: der Baum ändert sich
+            wenn b/abgelegt/länge > 0
+            {
+                a/wurzel = BaumVerschieben(a/knoten; a/wurzel; b/abgelegt; b/ablage_ziel; b/ablage_lage).
+                a/meldung/Leeren().
+                a/meldung/FormatiereIn(»{} verschoben, Ziel: {}«; b/abgelegt/länge; texte[N64(b/ablage_ziel)]).
+            }
+        }
+        wenn a/meldung/länge > 0 { ui/Nebentext(a/meldung/AlsText()). }
+        sonst { ui/Nebentext(»Zieh eine Aufgabe an eine andere Stelle.«). }
+    }
+}
+
+Ausführen || () -> G32
+{
+    app; f |= WielandAnwendung/Neu({ /titel = »Wieland: Aufgabenbaum«; /breite = 460; /höhe = 480 }).
+    wenn f/IstNio()
+    {
+        #ausgabe »Kein Fenster auf diesem Ziel.«
+        ergo 0.
+    }
+    final app/Freigeben().
+    ui | *Wieland = app/Ui().
+    a | Aufgaben = {}.
+    final a/meldung/Freigeben().
+    Füllen(&a).
+    solange app/NächstesEinzelbild()
+    {
+        Bauen(ui; &a).
+    }
+    ergo 0.
+}

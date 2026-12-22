@@ -75,7 +75,9 @@ steady frame.
 a window `Ereignis`) feed input between frames. `Interagiere(id)` answers hover, press, click, double click,
 focus and dragging. `Tab` and `Umschalt+Tab` walk the focusable boxes of the previous frame; a modal floating
 layer traps the focus and blocks everything behind it. `Blätterbereich` scrolls with the wheel (innermost area
-first) and a draggable bar; `BlätterZu` and `MacheSichtbar` move it from code.
+first) and a draggable bar; `BlätterZu` and `MacheSichtbar` move it from code. With `blättern_quer` in its style it
+also scrolls sideways, and `BlätternQuer(id; stil)` is a box that scrolls sideways only: a sideways wheel, Shift+wheel,
+its bar, or `BlätterZuX` move it.
 
 ## Layout
 
@@ -405,6 +407,15 @@ mit b |= ui/Baumtabelle(»files«; spalten; knoten; wurzel; { /linien = wahr })
     solange b/NächsteZeile() { b/Name(namen[b/knoten]; /Etwas(/Ordner)). b/ZellText(größen[b/knoten]). }
 }
 
+## drag and drop, a context menu per node, and type-to-find
+quelle | *dyn Namensquelle = (nr | N64) mit (namen) { ergo namen[nr]. }.
+mit b |= ui/Baumtabelle(»tasks«; spalten; knoten; wurzel; { /ziehbar = wahr; /namen = /Etwas(quelle) })
+{
+    solange b/NächsteZeile() { b/Name(namen[b/knoten]). }
+    mit m |= b/Kontextmenü() { wenn m/Eintrag(»Rename«) { Umbenennen(b/menü_knoten). } }
+    wenn b/abgelegt/länge > 0 { wurzel = BaumVerschieben(knoten; wurzel; b/abgelegt; b/ablage_ziel; b/ablage_lage). }
+}
+
 e | DateibrowserErgebnis = ui/Dateibrowser(»files«; &ordner; { /filter = »*.sss;*.md« }).
 wenn ui/Dateidialog(»Save as«; &offen; &ordner; &ziel; { /art = /Speichern; /name = »report.md« }) { Speichere(ziel/AlsText()). }
 ```
@@ -412,18 +423,19 @@ wenn ui/Dateidialog(»Save as«; &offen; &ordner; &ziel; { /art = /Speichern; /n
 | Component | What it is | Notes |
 |---|---|---|
 | `VirtuelleListe` | A scrolling list of equally high rows | You build rows `v/erste` to `v/letzte`; spacers stand for the rest. `v/Zeigen(nr)` scrolls the least to show a row |
-| `Tabelle` | Rows and columns with a header | Any components in a cell (`t/Zelle()`, `t/ZellText`). A click on a sortable header changes your `Sortierung` (`absteigend_zuerst` for counts and dates). `wählbar`, `gestreift`, `kompakt`, `schlicht`; with `höhe` the body scrolls under a fixed header. `t/Gruppenzeile(&offen)` folds the rows under it |
-| `Datenraster` | A grid for very many rows | Fixed header, drag a header edge to resize (double click resets), sort, and with `auswahl` (your `[]Bool`) select like a spreadsheet: click, Shift+click, Ctrl+click, a check box column, Ctrl+A, Esc, Space; arrows, Page Up/Down, Home, End move the cursor (Shift extends, Ctrl moves only). Enter or a double click report `aktiviert`; columns with `bearbeitbar` edit in place. Narrow, columns with a `priorität` step aside |
+| `Tabelle` | Rows and columns with a header | Any components in a cell (`t/Zelle()`, `t/ZellText`). A click on a sortable header changes your `Sortierung` (`absteigend_zuerst` for counts and dates). `wählbar`, `gestreift`, `kompakt`, `schlicht`; with `höhe` the body scrolls under a fixed header. Narrower than its columns allow (`min_breite`, 96 by default), it scrolls sideways. `t/Gruppenzeile(&offen)` folds the rows under it |
+| `Datenraster` | A grid for very many rows | Fixed header, drag a header edge to resize (double click resets), sort, and with `auswahl` (your `[]Bool`) select like a spreadsheet: click, Shift+click, Ctrl+click, a check box column, Ctrl+A, Esc, Space; arrows, Page Up/Down, Home, End move the cursor (Shift extends, Ctrl moves only). Enter or a double click report `aktiviert`; columns with `bearbeitbar` edit in place. Narrow, columns with a `priorität` step aside; if that is not enough, header and body scroll sideways together (Left and Right, Shift+wheel, the bar). With `namen` typing jumps to the next row that starts so. `r/Kontextmenü()` builds a menu for the right-clicked row (`r/menü_zeile`) or, with Shift+F10, for the cursor |
 | `Filterleiste` | Search and filter chips | One bit mask per field (`FilterPasst(maske; wert)`); »Filter« adds a field and opens its values, which stay open while you tick them |
 | `Baumknoten`, `Baumblatt` | A small tree from code | Children are indented and scoped by their parent, so the same name in two folders is fine; click, Enter, Right and Left fold |
-| `Baumtabelle` | A tree with columns | Your nodes (`Baumeintrag`: `eltern`, `erstes_kind`, `nächstes`, `offen`, `gewählt`, `hat_kinder`, `lädt`); only the open part becomes rows, without recursion and stopping on loops. Right opens or goes to the first child, Left closes or goes to the parent, `*` opens all siblings. Children can arrive later (`laden`, a loading row). `BaumSortieren` re-sorts every sibling list stably |
+| `Baumtabelle` | A tree with columns | Your nodes (`Baumeintrag`: `eltern`, `erstes_kind`, `nächstes`, `offen`, `gewählt`, `hat_kinder`, `lädt`); only the open part becomes rows, without recursion and stopping on loops. Right opens or goes to the first child, Left closes or goes to the parent, `*` opens all siblings. Children can arrive later (`laden`, a loading row). With `ziehbar` the selected nodes can be dragged before, into or after another node: `b/abgelegt` reports the drop, `BaumVerschieben` carries it out, an `Ablageregel` forbids targets. Resting on a closed folder opens it, the edges scroll, Esc cancels. `namen` and `b/Kontextmenü()` work as in the grid, per node; Shift+Left/Right scroll sideways. `BaumSortieren` re-sorts every sibling list stably |
 | `Pfadleiste` | A path as clickable levels | Middle levels move into a »…« menu when narrow. A click on the empty part or Ctrl+L turns it into a text field with the whole path selected; Enter takes it |
 | `Dateibrowser` | A folder view | Folders first, names in natural order (`file2` before `file10`), sort by name, date or size; back, forward, up, path bar, filter field, reload and places. Backspace goes up, Alt+Left/Right through history, F5 reloads, typing jumps to a name. It reads through a `Dateiquelle` (default `LokaleDateien`), only on entering a folder or reloading |
 | `Dateidialog` | Open, save or choose a folder | The browser in a modal dialog with a footer; returns `wahr` once with the full path |
 
 The runnable example `d/beispiel_wieland_daten.sss` shows a data grid over 10 000 people with a filter bar, a table
 with group rows, a tree table of 2 000 nodes with a folder that loads later, and a file browser with open and save
-dialogs; the gallery shows every component on its »Daten« page.
+dialogs; the gallery shows every component on its »Daten« page. `d/beispiel_wieland_baum_ziehen.sss` is a task list
+as a tree: drag tasks around (the archive takes only finished ones), right-click them, or type a name.
 
 ## Docking and planning
 
