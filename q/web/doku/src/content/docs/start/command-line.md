@@ -48,6 +48,7 @@ Use `--ohne-fremd` for source you do not trust.
 e/sss --version                             # print the version (also: -v)
 e/sss --repl                                # interactive session (:hilfe, :leeren, :ir, :ende)
 e/sss --lsp                                 # language server over stdio
+e/sss inspizieren                           # inspector for editors (DAP over stdio)
 e/sss --syntax vim -o syntax/sss.vim        # generate a Vim/Neovim syntax file
 e/sss --syntax json -o syntax.json          # export structured syntax data as JSON
 ```
@@ -55,6 +56,9 @@ e/sss --syntax json -o syntax.json          # export structured syntax data as J
 ## All options
 
 `sss [options] <file.sss> [more files.sss …]`
+
+`sss inspizieren [options] [file.sss]` starts the [inspector](../inspector/). It accepts `--modus` and
+`--ohne-fremd`; an editor can also set both, and the file, in its launch configuration.
 
 | Option | Meaning |
 |---|---|

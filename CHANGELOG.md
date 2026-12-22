@@ -4,6 +4,17 @@ Alle wesentlichen Änderungen am **SSS**-Ersteller, der Bytecode-VM, der Standar
 
 Das Format orientiert sich an [Keep a Changelog](https://keepachangelog.com/de/1.1.0/), und Releases folgen [Semantic Versioning](https://semver.org/lang/de/).
 
+## [0.52.0] - 2026-12-22
+
+### Hinzugefügt
+- **Inspektor (`sss-3qs.2`, `q/spf/inspektor*.{h,c}`, `vm*.c`, `lsp.c`, `q/bis/bs*`, `editors/vscode-sss`):** `sss inspizieren` lässt ein Programm in der VM laufen und hält es an. Editoren steuern ihn über das Debug Adapter Protocol.
+  - Haltepunkte mit Bedingung, Trefferzahl oder Protokolltext; Schritt hinein, über und heraus; Pause; Halt an der Stelle eines Laufzeitfehlers.
+  - Aufrufstapel über Fäden und Callbacks aus C hinweg. Hält ein Faden, halten alle.
+  - Werte erscheinen in SSS-Schreibweise: Schablonen, Varianten, Texte, Felder, Sichten, `*dyn`, `Liste`, `Ring`, `Tabelle`, `Menge`. Zahlen, Wahrheitswerte und Zeiger lassen sich ändern.
+  - Ausdrücke mit Feldern, `[i]`, `*z`, `&x`, Rechnen, Vergleichen und Logik. Routinen rufen sie nicht auf.
+  - VS-Code-Erweiterung 0.3.0: F5 inspiziert die offene Datei, auch ohne `launch.json`.
+  - Beispiel `d/beispiel_inspektor.sss`, Prüfungen in `t/inspektion_prüfungen.c`, Doku-Seite »Inspector«.
+
 ## [0.51.0] - 2026-12-22
 
 ### Hinzugefügt

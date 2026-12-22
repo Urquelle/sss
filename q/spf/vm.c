@@ -45,6 +45,20 @@ struct SPF_vm_rahmen_t
     n64 jit_fortsetzung; // wohin der Maschinencode nach dem laufenden Aufruf zurückspringt; 0: zum Interpreter
 };
 
+// Ein Eintritt in den Interpreter, für den Inspektor. Ein Callback beginnt eine neue Ebene über der des Aufrufers
+typedef struct SPF_vm_ebene_t SPF_vm_ebene_t;
+struct SPF_vm_ebene_t
+{
+    SPF_vm_ebene_t* darunter;
+    g32 rahmen_darunter; // so viele Rahmen haben die Ebenen darunter
+    g32 tiefe;           // oberster Rahmen in `rahmen_stapel`
+    n64 faden;           // Kennung, 0: Hauptfaden
+    const SPF_vm_programm_t* prog;
+    const n8* mem;
+    const SPF_vm_wert_t* reg_stapel;
+    const SPF_vm_rahmen_t* rahmen_stapel;
+};
+
 static w32
 vm_ganzzahl_rechnen(
     SPF_ir_op_e op,
@@ -2017,6 +2031,26 @@ vm_routine_ausführen_kern(
         }
     }
 
+    SPF_vm_inspektion_t* inspektion = opt->inspektion;
+    SPF_vm_ebene_t ebene;
+    SPF_backend_optionen_t opt_ebene;
+    if (inspektion != NULL)
+    {
+        ebene = (SPF_vm_ebene_t){
+            .darunter = opt->ebene,
+            .rahmen_darunter = opt->ebene != NULL ? opt->ebene->rahmen_darunter + opt->ebene->tiefe + 1 : 0,
+            .faden = vm_faden_kennung(faden),
+            .prog = prog,
+            .mem = mem,
+            .reg_stapel = reg_stapel,
+            .rahmen_stapel = rahmen_stapel,
+        };
+        opt_ebene = *opt; // Callbacks von hier aus sehen diese Ebene
+        opt_ebene.ebene = &ebene;
+        opt = &opt_ebene;
+        inspektion->Betreten(inspektion->kontext, &ebene);
+    }
+
     while (tiefe >= 0)
     {
         if (faden != NULL && vm_lauf_abgebrochen(faden->lauf))
@@ -2070,6 +2104,18 @@ vm_routine_ausführen_kern(
             }
         }
         jit_auslassen = false;
+
+        if (inspektion != NULL)
+        {
+            ebene.tiefe = tiefe;
+            if (!inspektion->VorBefehl(inspektion->kontext, &ebene))
+            {
+                erg.erfolgreich = false;
+                erg.schritte_ausgeführt = *schritte_zgr;
+                erg.fehler_text = bis_text("VM: Abgebrochen");
+                goto ende;
+            }
+        }
 
         SPF_vm_befehl_t* bef = bis_sf_element(&prog->befehle, (n64)rahmen->pc);
         rahmen->pc += 1;
@@ -3097,6 +3143,15 @@ ende:
     if (!erg.erfolgreich && erg.halt == NULL && tiefe >= 0)
     {
         erg.fehler_stelle = vm_stelle(prog, &rahmen_stapel[tiefe]);
+        if (inspektion != NULL)
+        {
+            ebene.tiefe = tiefe;
+            inspektion->Fehler(inspektion->kontext, &ebene, erg.fehler_text);
+        }
+    }
+    if (inspektion != NULL)
+    {
+        inspektion->Verlassen(inspektion->kontext, &ebene);
     }
     return erg;
 }
@@ -3158,6 +3213,9 @@ spf_vm_ausführen(
         erg.fehler_text = bis_text("VM: Keine Startroutine vorhanden");
         return erg;
     }
+
+    optionen.ebene = NULL;
+    optionen.ohne_jit = optionen.ohne_jit || optionen.inspektion != NULL;
 
     w32 hat_fäden = false;
     for (n64 i = 0; i < bis_sf_anzahl(&prog->befehle) && !hat_fäden; ++i)

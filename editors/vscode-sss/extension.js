@@ -87,9 +87,47 @@ async function starteClient(context) {
 }
 
 /**
+ * F5 ohne launch.json: die offene Datei inspizieren.
+ * @type {vscode.DebugConfigurationProvider}
+ */
+const inspektorVorgabe = {
+    resolveDebugConfiguration(_ordner, config) {
+        if (!config.type && !config.request && !config.name) {
+            const editor = vscode.window.activeTextEditor;
+            if (!editor || editor.document.languageId !== 'sss') {
+                return config;
+            }
+            config = { type: 'sss', request: 'launch', name: 'SSS: Datei inspizieren', program: '${file}' };
+        }
+        if (!config.program) {
+            vscode.window.showErrorMessage('In der Startkonfiguration fehlt "program": die Datei, die laufen soll.');
+            return undefined;
+        }
+        return config;
+    },
+};
+
+/**
+ * Der Inspektor spricht das Debug Adapter Protocol über stdio.
+ * @type {vscode.DebugAdapterDescriptorFactory}
+ */
+const inspektorStart = {
+    createDebugAdapterDescriptor(sitzung) {
+        const ordner = sitzung.workspaceFolder ? sitzung.workspaceFolder.uri.fsPath : undefined;
+        const cwd = sitzung.configuration.cwd || ordner || path.dirname(sitzung.configuration.program);
+        return new vscode.DebugAdapterExecutable(findeSssBinary(), ['inspizieren'], { cwd });
+    },
+};
+
+/**
  * @param {vscode.ExtensionContext} context
  */
 async function activate(context) {
+    context.subscriptions.push(
+        vscode.debug.registerDebugConfigurationProvider('sss', inspektorVorgabe),
+        vscode.debug.registerDebugAdapterDescriptorFactory('sss', inspektorStart)
+    );
+
     context.subscriptions.push(
         vscode.commands.registerCommand('sss.restartLsp', async () => {
             if (client) {

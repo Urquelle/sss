@@ -64,6 +64,12 @@ struct SPF_vm_lauf_t
     SPF_vm_jit_t jit;
 };
 
+static n64
+vm_faden_kennung(const SPF_vm_faden_t* faden)
+{
+    return faden != NULL ? faden->kennung : 0;
+}
+
 static w32
 vm_lauf_abgebrochen(SPF_vm_lauf_t* lauf)
 {

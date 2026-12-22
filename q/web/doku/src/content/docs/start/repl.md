@@ -2,7 +2,7 @@
 title: REPL
 description: The interactive session.
 sidebar:
-  order: 5
+  order: 6
 ---
 
 ```bash

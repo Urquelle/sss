@@ -32,6 +32,7 @@ struct SPF_bau_einstellungen_t
     FILE* ir_ausgabe;
     FILE* programm_ausgabe; // Ausgaben von »#!« und des VM-Laufs
     struct SPF_fremd_t* fremd; // Erlaubnis für fremden Code; NULL: keiner
+    SPF_vm_inspektion_t* zuschauer; // NULL: niemand sieht dem VM-Lauf zu (spf/inspektor.c)
     SPF_vm_dienst_t* werkbank; // NULL: keine Werkbank. »nur_prüfen« benutzt sie nie
     // Jede Meldung, die der Anwender sehen soll
     void (*Melden)(void* kontext, SPF_meldung_t* meldung);

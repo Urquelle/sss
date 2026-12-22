@@ -2,7 +2,7 @@
 title: Playground
 description: Run SSS in the browser.
 sidebar:
-  order: 6
+  order: 7
 ---
 
 The [playground](../../playground/) runs the compiler in your browser as WebAssembly. Nothing is

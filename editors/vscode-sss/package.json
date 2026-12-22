@@ -1,17 +1,19 @@
 {
   "name": "sss-lsp",
   "displayName": "SSS Language Support (LSP)",
-  "description": "Sprachunterstützung, Syntaxhervorhebung und Language-Server (sss --lsp) für SSS",
-  "version": "0.2.0",
+  "description": "Sprachunterstützung, Syntaxhervorhebung, Language-Server (sss --lsp) und Inspektor (sss inspizieren) für SSS",
+  "version": "0.3.0",
   "publisher": "urquelle",
   "engines": {
     "vscode": "^1.85.0"
   },
   "categories": [
-    "Programming Languages"
+    "Programming Languages",
+    "Debuggers"
   ],
   "activationEvents": [
-    "onLanguage:sss"
+    "onLanguage:sss",
+    "onDebugResolve:sss"
   ],
   "main": "./extension.js",
   "contributes": {
@@ -33,6 +35,93 @@
         "language": "sss",
         "scopeName": "source.sss",
         "path": "./syntaxes/sss.tmLanguage.json"
+      }
+    ],
+    "breakpoints": [
+      {
+        "language": "sss"
+      }
+    ],
+    "debuggers": [
+      {
+        "type": "sss",
+        "label": "SSS-Inspektor",
+        "languages": [
+          "sss"
+        ],
+        "configurationAttributes": {
+          "launch": {
+            "required": [
+              "program"
+            ],
+            "properties": {
+              "program": {
+                "type": "string",
+                "description": "Programm, das inspiziert wird",
+                "default": "${file}"
+              },
+              "args": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                },
+                "description": "Argumente für das Programm (Argumente() in std/system)",
+                "default": []
+              },
+              "cwd": {
+                "type": "string",
+                "description": "Arbeitsverzeichnis des Programms; ohne Angabe der Ordner im Workspace",
+                "default": "${workspaceFolder}"
+              },
+              "stopOnEntry": {
+                "type": "boolean",
+                "description": "Vor der ersten Anweisung anhalten",
+                "default": false
+              },
+              "start": {
+                "type": "string",
+                "description": "Startroutine",
+                "default": "Ausführen"
+              },
+              "modus": {
+                "type": "string",
+                "enum": [
+                  "debug",
+                  "sicher",
+                  "schnell",
+                  "klein"
+                ],
+                "description": "Sicherheitsmodus wie bei --modus",
+                "default": "debug"
+              },
+              "ohneFremd": {
+                "type": "boolean",
+                "description": "Keinen fremden Code ausführen, wie --ohne-fremd",
+                "default": false
+              }
+            }
+          }
+        },
+        "initialConfigurations": [
+          {
+            "type": "sss",
+            "request": "launch",
+            "name": "SSS: Datei inspizieren",
+            "program": "${file}"
+          }
+        ],
+        "configurationSnippets": [
+          {
+            "label": "SSS: Programm inspizieren",
+            "description": "Hält ein SSS-Programm an Haltepunkten an",
+            "body": {
+              "type": "sss",
+              "request": "launch",
+              "name": "SSS: ${1:Programm} inspizieren",
+              "program": "^\"\\${workspaceFolder}/${2:programm}.sss\""
+            }
+          }
+        ]
       }
     ],
     "commands": [

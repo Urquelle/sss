@@ -283,6 +283,7 @@ struct SPF_ir_global_t
     SPF_ir_typ_e typ;
     g64 byte_größe;
     g64 ausrichtung;
+    struct SEM_datentyp_t* datentyp; // NULL: vom Ersteller angelegt
 };
 
 struct SPF_ir_vtable_t

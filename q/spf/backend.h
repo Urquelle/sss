@@ -68,6 +68,20 @@ struct SPF_vm_dienst_t
         n64* ergebnis, BIS_text_t* fehler);
 };
 
+// Wer einem Lauf der VM zusieht (spf/inspektor.c). Die Rufe kommen aus dem Faden, der gerade ausführt.
+struct SPF_vm_ebene_t; // spf/vm.c: ein Eintritt in den Interpreter mit seinem Aufrufstapel
+typedef struct SPF_vm_inspektion_t SPF_vm_inspektion_t;
+struct SPF_vm_inspektion_t
+{
+    void* kontext;
+    void (*Betreten)(void* kontext, struct SPF_vm_ebene_t* ebene);
+    void (*Verlassen)(void* kontext, struct SPF_vm_ebene_t* ebene);
+    // Vor jedem Befehl; kehrt erst zurück, wenn es weitergehen soll. `unwahr` bricht den Lauf ab
+    w32 (*VorBefehl)(void* kontext, struct SPF_vm_ebene_t* ebene);
+    // Ein Laufzeitfehler, solange der Aufrufstapel noch steht
+    void (*Fehler)(void* kontext, struct SPF_vm_ebene_t* ebene, BIS_text_t text);
+};
+
 // Für `max_schritte`: keine Grenze (gewöhnlicher Programmlauf)
 #define SPF_VM_OHNE_SCHRITTGRENZE UINT64_MAX
 
@@ -95,6 +109,9 @@ struct SPF_backend_optionen_t
     w32 ohne_jit;
     g32 jit_schwelle; // so oft wird eine Routine betreten, bevor sie übersetzt wird; 0: Standard
     struct SPF_vm_jit_t* jit; // setzt die VM selbst
+    // NULL (Standard): niemand sieht zu. Sonst interpretiert die VM alles
+    SPF_vm_inspektion_t* inspektion;
+    struct SPF_vm_ebene_t* ebene; // setzt die VM selbst: der Eintritt, aus dem ein Callback kommt
 };
 
 // Stand eines angehaltenen Laufs; `spf_vm_fortsetzen` macht damit weiter

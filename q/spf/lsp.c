@@ -2973,12 +2973,23 @@ spf_lsp_nachricht_verarbeiten(
 // --- JSON-RPC / stdio Transport ---
 
 static w32
-lsp_header_zeile_lesen(FILE* eingabe, char* puffer, g64 kapazität)
+lsp_eingabe_füllen(SPF_lsp_eingabe_t* e)
+{
+    if (e->stelle == e->ende)
+    {
+        e->stelle = 0;
+        e->ende = (g32)bis_bs_leitung_lesen(e->leitung, e->puffer, (g64)sizeof(e->puffer));
+    }
+    return e->ende > 0;
+}
+
+static w32
+lsp_header_zeile_lesen(SPF_lsp_eingabe_t* eingabe, char* puffer, g64 kapazität)
 {
     g64 pos = 0;
-    int ch = 0;
-    while ((ch = fgetc(eingabe)) != EOF)
+    while (lsp_eingabe_füllen(eingabe))
     {
+        char ch = eingabe->puffer[eingabe->stelle++];
         if (ch == '\n')
         {
             if (pos > 0 && puffer[pos - 1] == '\r')
@@ -2990,7 +3001,7 @@ lsp_header_zeile_lesen(FILE* eingabe, char* puffer, g64 kapazität)
         }
         if (pos + 1 < kapazität)
         {
-            puffer[pos++] = (char)ch;
+            puffer[pos++] = ch;
         }
     }
     if (pos > 0)
@@ -2999,6 +3010,61 @@ lsp_header_zeile_lesen(FILE* eingabe, char* puffer, g64 kapazität)
         return true;
     }
     return false;
+}
+
+w32
+spf_lsp_nachricht_lesen(BIS_betriebssystem_t* bs, SPF_lsp_eingabe_t* eingabe, BIS_text_t* nachricht)
+{
+    char zeile[1024];
+    for (;;)
+    {
+        g64 inhalt_länge = -1;
+        w32 hat_header = false;
+        while (lsp_header_zeile_lesen(eingabe, zeile, (g64)sizeof(zeile)))
+        {
+            hat_header = true;
+            if (zeile[0] == '\0')
+            {
+                break;
+            }
+            if (strncmp(zeile, "Content-Length:", 15) == 0 || strncmp(zeile, "content-length:", 15) == 0)
+            {
+                const char* v = zeile + 15;
+                while (*v == ' ' || *v == '\t') v += 1;
+                inhalt_länge = (g64)strtoll(v, NULL, 10);
+            }
+        }
+        if (!hat_header)
+        {
+            return false; // Ende der Eingabe
+        }
+        if (inhalt_länge <= 0 || inhalt_länge > (64LL * 1024LL * 1024LL))
+        {
+            continue;
+        }
+
+        char* körper = (char*)bs->Anfordern(inhalt_länge + 1);
+        if (körper == NULL)
+        {
+            return false;
+        }
+        for (g64 da = 0; da < inhalt_länge;)
+        {
+            if (!lsp_eingabe_füllen(eingabe))
+            {
+                bs->Freigeben(körper);
+                return false;
+            }
+            g64 n = eingabe->ende - eingabe->stelle;
+            n = n < inhalt_länge - da ? n : inhalt_länge - da;
+            memcpy(körper + da, eingabe->puffer + eingabe->stelle, (size_t)n);
+            eingabe->stelle += (g32)n;
+            da += n;
+        }
+        körper[inhalt_länge] = '\0';
+        *nachricht = (BIS_text_t){ .daten = körper, .größe = inhalt_länge, .länge = 0 };
+        return true;
+    }
 }
 
 int
@@ -3016,56 +3082,18 @@ spf_lsp_stdio_schleife(SPF_lsp_server_t* server, FILE* eingabe, FILE* ausgabe)
 
     BIS_json_schreiber_t antwort;
     bis_json_schreiber_init(&antwort, server->bs);
+    SPF_lsp_eingabe_t leser = { .leitung = eingabe };
 
-    char zeile[1024];
     while (!server->beenden)
     {
-        g64 inhalt_länge = -1;
-        w32 hat_header = false;
-
-        while (lsp_header_zeile_lesen(eingabe, zeile, (g64)sizeof(zeile)))
-        {
-            hat_header = true;
-            if (zeile[0] == '\0')
-            {
-                break;
-            }
-            if (strncmp(zeile, "Content-Length:", 15) == 0 ||
-                strncmp(zeile, "content-length:", 15) == 0)
-            {
-                const char* v = zeile + 15;
-                while (*v == ' ' || *v == '\t') v += 1;
-                inhalt_länge = (g64)strtoll(v, NULL, 10);
-            }
-        }
-
-        if (!hat_header)
-        {
-            break; // EOF
-        }
-        if (inhalt_länge <= 0 || inhalt_länge > (64LL * 1024LL * 1024LL))
-        {
-            continue;
-        }
-
-        char* körper = (char*)server->bs.Anfordern(inhalt_länge + 1);
-        if (körper == NULL)
+        BIS_text_t msg;
+        if (!spf_lsp_nachricht_lesen(&server->bs, &leser, &msg))
         {
             break;
         }
-
-        size_t gelesen = fread(körper, 1, (size_t)inhalt_länge, eingabe);
-        if ((g64)gelesen != inhalt_länge)
-        {
-            server->bs.Freigeben(körper);
-            break;
-        }
-        körper[inhalt_länge] = '\0';
-
-        BIS_text_t msg = { .daten = körper, .größe = inhalt_länge, .länge = 0 };
         bis_json_schreiber_leeren(&antwort);
         spf_lsp_nachricht_verarbeiten(server, msg, &antwort);
-        server->bs.Freigeben(körper);
+        server->bs.Freigeben(msg.daten);
 
         if (antwort.größe > 0)
         {

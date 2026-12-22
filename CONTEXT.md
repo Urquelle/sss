@@ -263,7 +263,7 @@ Basis-Modul. Enthält Speicher (Arena), Feld, Text (UTF-8), Kette, Paar, Stapel,
 Dienste-Modul. Enthält Hilfsdienste wie die Kommandozeilen-Verarbeitung (`kmd`).
 
 **SPF**:
-Schöpfer-Modul. Enthält Lexer, Parser, Semantik-Analyse, parallele Multi-Datei-Pipeline (`parallel.*`), Language-Server-Bibliothek (`lsp.*` für `sss --lsp` mit JSON-RPC/stdio, In-Memory-Overlay & sandboxed `#!`), IR-Generierung, parallele Routine-IR-Optimierung, Bytecode-VM (`vm.*`) sowie das native x86-64-AOT-Backend hinter `SPF_backend_t` (`x64_kodierer.*`, `x64_regalloc.*`, `x64_objekt.*`, `x64.*` + `q/rt/sss_rt.c` für Win64-COFF-`.obj` und SysV-ELF64-`.o`).
+Schöpfer-Modul. Enthält Lexer, Parser, Semantik-Analyse, parallele Multi-Datei-Pipeline (`parallel.*`), Language-Server-Bibliothek (`lsp.*` für `sss --lsp` mit JSON-RPC/stdio, In-Memory-Overlay & sandboxed `#!`), Inspektor (`inspektor.*` für `sss inspizieren` mit DAP/stdio), IR-Generierung, parallele Routine-IR-Optimierung, Bytecode-VM (`vm.*`) sowie das native x86-64-AOT-Backend hinter `SPF_backend_t` (`x64_kodierer.*`, `x64_regalloc.*`, `x64_objekt.*`, `x64.*` + `q/rt/sss_rt.c` für Win64-COFF-`.obj` und SysV-ELF64-`.o`).
 
 **Zone**:
 Lexikalischer Geltungsbereich (Scope) mit Elternzeiger.

@@ -530,6 +530,70 @@ bis_bs_konsole_binär_modus(void)
     (void)_setmode(_fileno(stdout), _O_BINARY);
 }
 
+w32
+bis_bs_speicher_lesen(const void* quelle, void* ziel, g64 größe)
+{
+    SIZE_T gelesen = 0;
+    return größe >= 0 && ReadProcessMemory(GetCurrentProcess(), quelle, ziel, (SIZE_T)größe, &gelesen) &&
+        gelesen == (SIZE_T)größe;
+}
+
+w32
+bis_bs_leitungen_trennen(FILE** ein, FILE** aus, FILE** programm)
+{
+    fflush(stdout);
+    fflush(stderr);
+    int enden[2];
+    int ein_fd = _dup(_fileno(stdin));
+    int aus_fd = _dup(_fileno(stdout));
+    int leer = _open("NUL", _O_RDONLY | _O_BINARY);
+    if (ein_fd < 0 || aus_fd < 0 || leer < 0 || _pipe(enden, 65536, _O_BINARY | _O_NOINHERIT) != 0)
+    {
+        return false;
+    }
+    // _dup2 setzt für 0 bis 2 auch die Kanäle, die GetStdHandle liefert
+    if (_dup2(leer, _fileno(stdin)) != 0 || _dup2(enden[1], _fileno(stdout)) != 0 ||
+        _dup2(enden[1], _fileno(stderr)) != 0)
+    {
+        return false;
+    }
+    _close(leer);
+    _close(enden[1]);
+    (void)_setmode(ein_fd, _O_BINARY);
+    (void)_setmode(aus_fd, _O_BINARY);
+    *ein = _fdopen(ein_fd, "rb");
+    *aus = _fdopen(aus_fd, "wb");
+    *programm = _fdopen(enden[0], "rb");
+    return *ein != NULL && *aus != NULL && *programm != NULL;
+}
+
+void
+bis_bs_prozess_abbrechen(int code)
+{
+    TerminateProcess(GetCurrentProcess(), (UINT)code);
+}
+
+void
+bis_bs_leitungen_programm_schließen(void)
+{
+    fflush(stdout);
+    fflush(stderr);
+    int leer = _open("NUL", _O_WRONLY | _O_BINARY);
+    if (leer >= 0)
+    {
+        (void)_dup2(leer, _fileno(stdout));
+        (void)_dup2(leer, _fileno(stderr));
+        _close(leer);
+    }
+}
+
+g64
+bis_bs_leitung_lesen(FILE* leitung, char* puffer, g64 größe)
+{
+    int n = _read(_fileno(leitung), puffer, größe > 65536 ? 65536u : (unsigned)größe);
+    return n > 0 ? n : 0;
+}
+
 _Static_assert(sizeof(HANDLE) <= sizeof(((BIS_faden_t*)0)->roh), "BIS_faden_t roh zu klein");
 _Static_assert(sizeof(SRWLOCK) <= sizeof(((BIS_sperre_t*)0)->roh), "BIS_sperre_t roh zu klein");
 _Static_assert(sizeof(SRWLOCK) <= sizeof(((BIS_rw_sperre_t*)0)->roh), "BIS_rw_sperre_t roh zu klein");

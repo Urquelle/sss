@@ -1,6 +1,7 @@
 #include "inspektion_prüfungen.h"
 
 #include "spf/bau.h"
+#include "spf/inspektor.h"
 #include "spf/ir.h"
 #include "spf/opt.h"
 #include "spf/quelle.h"
@@ -57,6 +58,11 @@ inspektion_prüfer_alle_prüfungen_ausführen(SPF_schöpfer_t* schöpfer, Inspek
     inspektion_prüfer_prüfung_ausführen(schöpfer, prüfer, bis_text("Inspektion: Variablen und ihre Gültigkeit"), inspektion_prüfer_variablen_prüfen, ausgabe);
     inspektion_prüfer_prüfung_ausführen(schöpfer, prüfer, bis_text("Inspektion: Orte und Variablen nach dem Optimieren"), inspektion_prüfer_optimierer_prüfen, ausgabe);
     inspektion_prüfer_prüfung_ausführen(schöpfer, prüfer, bis_text("Inspektion: Quellstelle eines Laufzeitfehlers"), inspektion_prüfer_fehlerstelle_prüfen, ausgabe);
+    inspektion_prüfer_prüfung_ausführen(schöpfer, prüfer, bis_text("Inspektor: Haltepunkte, Bedingungen und Protokollpunkte"), inspektion_prüfer_haltepunkte_prüfen, ausgabe);
+    inspektion_prüfer_prüfung_ausführen(schöpfer, prüfer, bis_text("Inspektor: Schritte und Aufrufstapel"), inspektion_prüfer_schritte_prüfen, ausgabe);
+    inspektion_prüfer_prüfung_ausführen(schöpfer, prüfer, bis_text("Inspektor: Werte ansehen"), inspektion_prüfer_werte_prüfen, ausgabe);
+    inspektion_prüfer_prüfung_ausführen(schöpfer, prüfer, bis_text("Inspektor: Ausdrücke und Ändern"), inspektion_prüfer_ausdrücke_prüfen, ausgabe);
+    inspektion_prüfer_prüfung_ausführen(schöpfer, prüfer, bis_text("Inspektor: Pause, Laufzeitfehler, Übersetzungsfehler und Trennen"), inspektion_prüfer_ablauf_prüfen, ausgabe);
 }
 
 // Übersetzt für die VM; das Artefakt lebt so lange wie `sp`
@@ -262,5 +268,295 @@ inspektion_prüfer_fehlerstelle_prüfen(SPF_schöpfer_t* schöpfer, Inspektion_P
         }
     }
     bis_speicher_arena_zerstören(&sp);
+    return prüfung_ergebnis_erfolg();
+}
+
+// --- Inspektor: ein Gespräch nach Drehbuch ---
+
+#define INSPEKTOR_BEISPIEL "d/beispiel_inspektor.sss" // Zeilennummern in den Prüfungen meinen diese Datei
+
+typedef struct Inspektion_Gespräch
+{
+    const char* const* drehbuch; // Anfragen bis NULL; mit '!' davor kommt eine an, während das Programm läuft
+    n64 stelle;
+    g32 seq;
+    char anfrage[2048];
+    BIS_json_schreiber_t mitschrift; // was der Inspektor geschickt hat, eine Nachricht je Zeile
+} Inspektion_Gespräch;
+
+static w32
+inspektion_gespräch_lesen(void* kontext, w32 warten, BIS_text_t* nachricht, w32* zu)
+{
+    Inspektion_Gespräch* g = (Inspektion_Gespräch*)kontext;
+    const char* zeile = g->drehbuch[g->stelle];
+    *zu = zeile == NULL;
+    if (zeile == NULL || (!warten && zeile[0] != '!'))
+    {
+        return false;
+    }
+    g->stelle += 1;
+    // "befehl {argumente}"
+    zeile += zeile[0] == '!';
+    const char* argumente = strchr(zeile, ' ');
+    int länge = argumente != NULL ? (int)(argumente - zeile) : (int)strlen(zeile);
+    int n = snprintf(g->anfrage, sizeof(g->anfrage), "{\"seq\":%d,\"type\":\"request\",\"command\":\"%.*s\",\"arguments\":%s}",
+        ++g->seq, länge, zeile, argumente != NULL ? argumente + 1 : "{}");
+    *nachricht = (BIS_text_t){ .daten = g->anfrage, .größe = n, .länge = 0 };
+    return true;
+}
+
+static void
+inspektion_gespräch_schreiben(void* kontext, BIS_text_t nachricht)
+{
+    Inspektion_Gespräch* g = (Inspektion_Gespräch*)kontext;
+    bis_json_schreiber_roh(&g->mitschrift, nachricht.daten, nachricht.größe);
+    bis_json_schreiber_zeichen(&g->mitschrift, '\n');
+}
+
+// Führt das Gespräch; jede Erwartung (bis NULL) muss in der Mitschrift hinter der vorigen stehen.
+// Liefert die erste, die fehlt, sonst NULL
+static const char*
+inspektion_gespräch_führen(
+    BIS_betriebssystem_t bs, const char* const* drehbuch, const char* const* erwartet, w32* geht_nicht)
+{
+    Inspektion_Gespräch g = { .drehbuch = drehbuch };
+    bis_json_schreiber_init(&g.mitschrift, bs);
+    FILE* ausgabe = tmpfile();
+    SPF_inspektor_leitung_t leitung = { .kontext = &g, .Lesen = inspektion_gespräch_lesen,
+        .Schreiben = inspektion_gespräch_schreiben, .programm_ausgabe = ausgabe };
+    SPF_inspektor_vorgabe_t vorgabe = {0};
+    *geht_nicht = ausgabe == NULL || spf_inspektor_ausführen(bs, &leitung, &vorgabe) != 0;
+    if (ausgabe != NULL)
+    {
+        fclose(ausgabe);
+    }
+
+    bis_json_schreiber_zeichen(&g.mitschrift, '\0');
+    const char* stelle = g.mitschrift.daten;
+    const char* fehlt = NULL;
+    for (n64 n = 0; erwartet[n] != NULL && fehlt == NULL; ++n)
+    {
+        const char* fund = strstr(stelle, erwartet[n]);
+        fehlt = fund == NULL ? erwartet[n] : NULL;
+        stelle = fund != NULL ? fund + strlen(erwartet[n]) : stelle;
+    }
+    if (fehlt != NULL)
+    {
+        fprintf(stderr, "Es fehlt: %s\nab hier: %s\n", fehlt, stelle);
+    }
+    bis_json_schreiber_zerstören(&g.mitschrift);
+    return fehlt;
+}
+
+#define INSPEKTION_GESPRÄCH(Drehbuch, Erwartet) \
+    do \
+    { \
+        w32 geht_nicht = false; \
+        const char* fehlt = inspektion_gespräch_führen(schöpfer->bs, Drehbuch, Erwartet, &geht_nicht); \
+        TEST_ANNAHME(!geht_nicht, "Der Inspektor muss sauber enden"); \
+        TEST_ANNAHME(fehlt == NULL, "Eine erwartete Nachricht fehlt, siehe oben"); \
+    } while (0)
+
+#define INSPEKTION_START(Datei) "initialize {\"adapterID\":\"sss\"}", "launch {\"program\":\"" Datei "\"}"
+#define INSPEKTION_HALT(Datei, Punkte) \
+    "setBreakpoints {\"source\":{\"path\":\"" Datei "\"},\"breakpoints\":[" Punkte "]}"
+
+Prüfung_Ergebnis
+inspektion_prüfer_haltepunkte_prüfen(SPF_schöpfer_t* schöpfer, Inspektion_Prüfer* prüfer)
+{
+    (void)prüfer;
+    const char* drehbuch[] = {
+        INSPEKTION_START(INSPEKTOR_BEISPIEL),
+        // Zeile 34 ist nur eine Klammer, 200 gibt es nicht
+        INSPEKTION_HALT(INSPEKTOR_BEISPIEL, "{\"line\":36,\"condition\":\"i == 1\"},{\"line\":38,\"logMessage\":\"erg={erg} {fehlt}\"},"
+            "{\"line\":34},{\"line\":200},{\"line\":57,\"hitCondition\":\"2\"},{\"line\":59}"),
+        "configurationDone",
+        "continue", "continue", "evaluate {\"expression\":\"i\"}", "continue",
+        "evaluate {\"expression\":\"i\"}", INSPEKTION_HALT(INSPEKTOR_BEISPIEL, "{\"line\":59}"), "continue", "continue",
+        "disconnect", NULL,
+    };
+    const char* erwartet[] = {
+        "\"command\":\"initialize\"", "\"supportsConditionalBreakpoints\":true",
+        "\"command\":\"launch\"", "\"event\":\"initialized\"",
+        "{\"id\":1,\"verified\":true,\"line\":36}", "{\"id\":2,\"verified\":true,\"line\":38}",
+        "{\"id\":3,\"verified\":true,\"line\":35}", "{\"id\":4,\"verified\":false,\"message\"",
+        "{\"id\":5,\"verified\":true,\"line\":57}", "{\"id\":6,\"verified\":true,\"line\":59}",
+        // i = 0: nur Zeile 35; i = 1: 35 und 36
+        "\"event\":\"stopped\"", "\"reason\":\"breakpoint\"", "\"hitBreakpointIds\":[3]",
+        "\"hitBreakpointIds\":[3]", "\"hitBreakpointIds\":[1]", "\"result\":\"1\"",
+        "\"hitBreakpointIds\":[3]", "\"result\":\"2\"",
+        "\"breakpoints\":[{\"id\":7,\"verified\":true,\"line\":59}]", "\"hitBreakpointIds\":[7]",
+        "\"event\":\"exited\"", "\"exitCode\":0", "\"event\":\"terminated\"", "\"command\":\"disconnect\"", NULL,
+    };
+    INSPEKTION_GESPRÄCH(drehbuch, erwartet);
+
+    const char* protokoll[] = {
+        INSPEKTION_START(INSPEKTOR_BEISPIEL),
+        INSPEKTION_HALT(INSPEKTOR_BEISPIEL, "{\"line\":38,\"logMessage\":\"erg={erg} {fehlt}\"},{\"line\":57,\"condition\":\"fehlt\"}"),
+        "configurationDone", "disconnect", NULL,
+    };
+    const char* protokoll_erwartet[] = {
+        "\"output\":\"erg=25 <»fehlt« gibt es hier nicht>\\n\"",
+        "Bedingung des Haltepunkts: »fehlt« gibt es hier nicht", "\"hitBreakpointIds\":[2]", NULL,
+    };
+    INSPEKTION_GESPRÄCH(protokoll, protokoll_erwartet);
+    return prüfung_ergebnis_erfolg();
+}
+
+Prüfung_Ergebnis
+inspektion_prüfer_schritte_prüfen(SPF_schöpfer_t* schöpfer, Inspektion_Prüfer* prüfer)
+{
+    (void)prüfer;
+    const char* drehbuch[] = {
+        "initialize", "launch {\"program\":\"" INSPEKTOR_BEISPIEL "\",\"stopOnEntry\":true}", "configurationDone",
+        "stackTrace {\"threadId\":1}", "threads",
+        "next", "stackTrace {\"threadId\":1}",                  // 44
+        "stepIn", "stackTrace {\"threadId\":1}",                // 32 in Summe
+        "stepOut", "stackTrace {\"threadId\":1}",               // zurück in 44
+        "next", "stackTrace {\"threadId\":1,\"levels\":1}",     // 48; ohne Wert führt 46 nichts aus
+        "disconnect", NULL,
+    };
+    const char* erwartet[] = {
+        "\"reason\":\"entry\"", "\"name\":\"Ausführen\"", "\"name\":\"beispiel_inspektor.sss\"", "\"line\":43",
+        "\"totalFrames\":1", "\"threads\":[{\"id\":1,\"name\":\"Hauptfaden\"}]",
+        "\"reason\":\"step\"", "\"line\":44", "\"totalFrames\":1",
+        "\"reason\":\"step\"", "\"name\":\"Summe\"", "\"line\":32", "\"name\":\"Ausführen\"", "\"line\":44", "\"totalFrames\":2",
+        "\"reason\":\"step\"", "\"line\":44", "\"totalFrames\":1",
+        "\"reason\":\"step\"", "\"line\":48", NULL,
+    };
+    INSPEKTION_GESPRÄCH(drehbuch, erwartet);
+    return prüfung_ergebnis_erfolg();
+}
+
+Prüfung_Ergebnis
+inspektion_prüfer_werte_prüfen(SPF_schöpfer_t* schöpfer, Inspektion_Prüfer* prüfer)
+{
+    (void)prüfer;
+    const char* drehbuch[] = {
+        INSPEKTION_START(INSPEKTOR_BEISPIEL), INSPEKTION_HALT(INSPEKTOR_BEISPIEL, "{\"line\":57}"), "configurationDone",
+        "stackTrace {\"threadId\":1}", "scopes {\"frameId\":1}",
+        "variables {\"variablesReference\":1}",
+        "variables {\"variablesReference\":2}",
+        "variables {\"variablesReference\":99}",
+        "disconnect", NULL,
+    };
+    const char* erwartet[] = {
+        "\"line\":57", "\"scopes\":[{\"name\":\"Lokal\"", "\"variablesReference\":1", "\"name\":\"Global\"", "\"variablesReference\":2",
+        "\"name\":\"korb\"", "\"value\":\"{ { /name = »Äpfel«; /preis = 3 }; { /name = »Brot«; /preis = 4 }; { /name = »Käse«; /preis = 8 } }\"",
+        "\"type\":\"[3]Posten\"",
+        "\"name\":\"summe\"", "\"value\":\"25\"", "\"type\":\"G32\"",
+        "\"name\":\"mengen\"", "\"value\":\"(2) { 2; 7 }\"", "\"type\":\"Liste[G32]\"",
+        "\"name\":\"lager\"", "\"value\":\"(1)",
+        "\"name\":\"zustand\"", "\"value\":\"/Verschickt { /tage = 2; /paket = »P-17« }\"",
+        "\"name\":\"teuerster\"", "(Posten)\"", "\"type\":\"*dyn Bewertbar\"",
+        "\"name\":\"gewicht\"", "\"value\":\"1,25\"",
+        "\"name\":\"rabatt\"", "\"value\":\"5\"",
+        "\"success\":false", NULL,
+    };
+    INSPEKTION_GESPRÄCH(drehbuch, erwartet);
+    return prüfung_ergebnis_erfolg();
+}
+
+Prüfung_Ergebnis
+inspektion_prüfer_ausdrücke_prüfen(SPF_schöpfer_t* schöpfer, Inspektion_Prüfer* prüfer)
+{
+    (void)prüfer;
+    static const struct { const char* ausdruck; const char* ergebnis; } fälle[] = {
+        { "summe * 2 + 1", "\"result\":\"51\"" },
+        { "korb[1]/name", "\"result\":\"»Brot«\"" },
+        { "korb[1]/name == »Brot«", "\"result\":\"wahr\"" },
+        { "korb/länge", "\"result\":\"3\"" },
+        { "korb[3]", "Der Index liegt außerhalb" },
+        { "mengen[1]", "\"result\":\"7\"" },
+        { "lager[»Brot«]", "\"result\":\"12\"" },
+        { "lager[»Käse«]", "Diesen Schlüssel gibt es nicht" },
+        { "zustand == /Verschickt", "\"result\":\"wahr\"" },
+        { "zustand == /Fort", "»Fort«" },
+        { "teuerster/preis", "\"result\":\"8\"" },
+        { "(*teuerster)/name", "\"result\":\"»Käse«\"" },
+        { "(&summe) == (&summe)", "\"result\":\"wahr\"" },
+        { "gewicht * 2 > 2 ∧ ¬(summe < rabatt)", "\"result\":\"wahr\"" },
+        { "-summe : 7", "\"result\":\"-3\"" },
+        { "summe : 0", "Division durch null" },
+        { "Summe(korb; 1)", "Routinen ruft der Inspektor nicht auf" },
+        { "summe +", "\"success\":false" },
+        { "nirgends", "»nirgends« gibt es hier nicht" },
+    };
+    enum { ANZAHL = sizeof(fälle) / sizeof(fälle[0]), KOPF = 5 };
+    char anfragen[ANZAHL][256];
+    const char* drehbuch[KOPF + ANZAHL + 12] = {
+        INSPEKTION_START(INSPEKTOR_BEISPIEL), INSPEKTION_HALT(INSPEKTOR_BEISPIEL, "{\"line\":57}"), "configurationDone",
+        "scopes {\"frameId\":1}", // nennt noch keinen Aufruf, also eine Absage
+    };
+    const char* erwartet[ANZAHL + 12] = { "\"reason\":\"breakpoint\"" };
+    for (n64 n = 0; n < ANZAHL; ++n)
+    {
+        snprintf(anfragen[n], sizeof(anfragen[n]), "evaluate {\"expression\":\"%s\",\"context\":\"watch\"}", fälle[n].ausdruck);
+        drehbuch[KOPF + n] = anfragen[n];
+        erwartet[1 + n] = fälle[n].ergebnis;
+    }
+    INSPEKTION_GESPRÄCH(drehbuch, erwartet);
+
+    // Geändertes gilt im Programm: der Lauf endet sonst mit 0
+    const char* ändern[] = {
+        INSPEKTION_START(INSPEKTOR_BEISPIEL), INSPEKTION_HALT(INSPEKTOR_BEISPIEL, "{\"line\":57}"), "configurationDone",
+        "stackTrace {\"threadId\":1}", "scopes {\"frameId\":1}",
+        "setVariable {\"variablesReference\":1,\"name\":\"summe\",\"value\":\"rabatt * 20\"}",
+        "setVariable {\"variablesReference\":1,\"name\":\"summe\",\"value\":\"3000000000\"}",
+        "setVariable {\"variablesReference\":1,\"name\":\"summe\",\"value\":\"wahr\"}",
+        "next", "evaluate {\"expression\":\"summe\"}", "continue", "evaluate {\"expression\":\"summe\"}", "disconnect", NULL,
+    };
+    const char* ändern_erwartet[] = {
+        "\"value\":\"100\"", "Die Zahl passt nicht in den Datentyp", "\"success\":false", "\"reason\":\"step\"", "\"result\":\"95\"",
+        "\"reason\":\"exception\"", "\"result\":\"95\"", NULL,
+    };
+    INSPEKTION_GESPRÄCH(ändern, ändern_erwartet);
+    return prüfung_ergebnis_erfolg();
+}
+
+Prüfung_Ergebnis
+inspektion_prüfer_ablauf_prüfen(SPF_schöpfer_t* schöpfer, Inspektion_Prüfer* prüfer)
+{
+    (void)prüfer;
+#define ENDLOS "e/inspektor_endlos.sss"
+#define FALSCH "e/inspektor_falsch.sss"
+    static const struct { const char* pfad; const char* inhalt; } dateien[] = {
+        { ENDLOS, "Ausführen || () -> G32\n{\n    n | N64 = 0.\n    solange wahr\n    {\n        n = n +% 1.\n    }\n    ergo 0.\n}\n" },
+        { FALSCH, "Ausführen || () -> G32\n{\n    ergo fehlt.\n}\n" },
+    };
+    for (n64 n = 0; n < sizeof(dateien) / sizeof(dateien[0]); ++n)
+    {
+        FILE* f = fopen(dateien[n].pfad, "wb");
+        TEST_ANNAHME(f != NULL, "Die Hilfsdatei muss sich schreiben lassen");
+        fputs(dateien[n].inhalt, f);
+        fclose(f);
+    }
+
+    // Eine Pause kommt an, während das Programm läuft; Trennen beendet es
+    const char* pause[] = {
+        INSPEKTION_START(ENDLOS), "configurationDone", "!stackTrace {\"threadId\":1}", "!pause",
+        "evaluate {\"expression\":\"n > 100\"}", "continue", "!terminate", "disconnect", NULL,
+    };
+    const char* pause_erwartet[] = {
+        "Das Programm steht gerade nicht", "\"command\":\"pause\"", "\"reason\":\"pause\"", "\"result\":\"wahr\"",
+        "\"command\":\"terminate\"", "\"event\":\"terminated\"", "\"command\":\"disconnect\"", NULL,
+    };
+    INSPEKTION_GESPRÄCH(pause, pause_erwartet);
+
+    // Ohne weitere Nachricht: die Leitung ist zu
+    const char* zu[] = { INSPEKTION_START(ENDLOS), INSPEKTION_HALT(ENDLOS, "{\"line\":6}"), "configurationDone", NULL };
+    const char* zu_erwartet[] = { "\"reason\":\"breakpoint\"", "\"event\":\"terminated\"", NULL };
+    INSPEKTION_GESPRÄCH(zu, zu_erwartet);
+
+    const char* falsch[] = { INSPEKTION_START(FALSCH), "disconnect", NULL };
+    const char* falsch_erwartet[] = {
+        "\"category\":\"stderr\"", "inspektor_falsch.sss:3:", "\"success\":false", "\"command\":\"launch\"",
+        "\"command\":\"disconnect\"", NULL,
+    };
+    INSPEKTION_GESPRÄCH(falsch, falsch_erwartet);
+    remove(ENDLOS);
+    remove(FALSCH);
+#undef ENDLOS
+#undef FALSCH
     return prüfung_ergebnis_erfolg();
 }

@@ -80,6 +80,20 @@ w32 spf_lsp_nachricht_verarbeiten(
     BIS_text_t json_nachricht,
     BIS_json_schreiber_t* ausgabe);
 
+// Liest an der C-Laufzeit vorbei: Wer in `fread` wartet, hält die Sperre des Stroms, und dann hängt in jedem anderen
+// Faden `fflush(NULL)`
+typedef struct SPF_lsp_eingabe_t SPF_lsp_eingabe_t;
+struct SPF_lsp_eingabe_t
+{
+    FILE* leitung;
+    g32 stelle;
+    g32 ende;
+    char puffer[8192];
+};
+
+// Nächste Nachricht (Content-Length-Rahmen); ihre Bytes gibt der Aufrufer mit `bs->Freigeben` frei. `unwahr` am Ende
+w32 spf_lsp_nachricht_lesen(BIS_betriebssystem_t* bs, SPF_lsp_eingabe_t* eingabe, BIS_text_t* nachricht);
+
 // Vollständige JSON-RPC-über-stdio-Schleife (Content-Length-Framing)
 int spf_lsp_stdio_schleife(SPF_lsp_server_t* server, FILE* eingabe, FILE* ausgabe);
 

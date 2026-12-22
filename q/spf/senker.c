@@ -7101,6 +7101,7 @@ senker_globale_registrieren(SPF_senker_t* s, SEM_symbol_t* sym, BIS_text_t name,
     g64 ausr = (dt != NULL && dt->ausrichtung > 0) ? dt->ausrichtung : 8;
 
     SPF_ir_global_t* g = spf_ir_global_hinzufügen(s->speicher, s->modul, name, t, größe, ausr);
+    g->datentyp = dt;
     SPF_senker_symbol_eintrag_t eintrag = {
         .symbol = sym,
         .name = name,

@@ -49,7 +49,8 @@ routine @Teile(a: G32; b: G32) -> G32 {
 ```
 
 Optimization moves variables into registers; the slot (`@ %v4`) is then missing. `--inspektion`
-turns optimization off, whatever `--opt` says, so every variable keeps its slot.
+turns optimization off, whatever `--opt` says, so every variable keeps its slot. To look at the
+values while the program runs, use the [inspector](../../start/inspector/).
 
 ## Backends
 

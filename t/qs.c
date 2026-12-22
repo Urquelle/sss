@@ -48,6 +48,7 @@
 #include "spf/repl.c"
 #include "spf/bau.c"
 #include "spf/werkbank.c"
+#include "spf/inspektor.c"
 
 #include "speicher_prüfungen.c"
 #include "bs_prüfungen.c"

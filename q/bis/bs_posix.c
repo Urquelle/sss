@@ -588,6 +588,88 @@ bis_bs_code_bereich_freigeben(void* bereich, g64 größe)
 }
 
 w32
+bis_bs_speicher_lesen(const void* quelle, void* ziel, g64 größe)
+{
+    // write() meldet unlesbaren Speicher als Fehler, statt ein Signal auszulösen
+    int enden[2];
+    if (größe < 0 || pipe(enden) != 0)
+    {
+        return false;
+    }
+    w32 erg = true;
+    for (g64 pos = 0; erg && pos < größe;)
+    {
+        size_t teil = größe - pos < 4096 ? (size_t)(größe - pos) : 4096;
+        ssize_t n = write(enden[1], (const n8*)quelle + pos, teil);
+        erg = n > 0 && read(enden[0], (n8*)ziel + pos, (size_t)n) == n;
+        pos += n > 0 ? n : 0;
+    }
+    close(enden[0]);
+    close(enden[1]);
+    return erg;
+}
+
+w32
+bis_bs_leitungen_trennen(FILE** ein, FILE** aus, FILE** programm)
+{
+    fflush(stdout);
+    fflush(stderr);
+    int enden[2];
+    int ein_fd = dup(STDIN_FILENO);
+    int aus_fd = dup(STDOUT_FILENO);
+    int leer = open("/dev/null", O_RDONLY);
+    if (ein_fd < 0 || aus_fd < 0 || leer < 0 || pipe(enden) != 0)
+    {
+        return false;
+    }
+    // Kindprozesse des Programms erben nur dessen eigene Kanäle
+    (void)fcntl(ein_fd, F_SETFD, FD_CLOEXEC);
+    (void)fcntl(aus_fd, F_SETFD, FD_CLOEXEC);
+    (void)fcntl(enden[0], F_SETFD, FD_CLOEXEC);
+    if (dup2(leer, STDIN_FILENO) < 0 || dup2(enden[1], STDOUT_FILENO) < 0 || dup2(enden[1], STDERR_FILENO) < 0)
+    {
+        return false;
+    }
+    close(leer);
+    close(enden[1]);
+    *ein = fdopen(ein_fd, "rb");
+    *aus = fdopen(aus_fd, "wb");
+    *programm = fdopen(enden[0], "rb");
+    return *ein != NULL && *aus != NULL && *programm != NULL;
+}
+
+void
+bis_bs_prozess_abbrechen(int code)
+{
+    _Exit(code);
+}
+
+void
+bis_bs_leitungen_programm_schließen(void)
+{
+    fflush(stdout);
+    fflush(stderr);
+    int leer = open("/dev/null", O_WRONLY);
+    if (leer >= 0)
+    {
+        (void)dup2(leer, STDOUT_FILENO);
+        (void)dup2(leer, STDERR_FILENO);
+        close(leer);
+    }
+}
+
+g64
+bis_bs_leitung_lesen(FILE* leitung, char* puffer, g64 größe)
+{
+    ssize_t n;
+    do
+    {
+        n = read(fileno(leitung), puffer, (size_t)größe);
+    } while (n < 0 && errno == EINTR);
+    return n > 0 ? (g64)n : 0;
+}
+
+w32
 bis_bs_hat_fäden(void)
 {
     return true;

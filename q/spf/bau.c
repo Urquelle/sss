@@ -603,6 +603,7 @@ spf_bau_ausführen(
         .argumente = e->argumente,
         .ohne_jit = e->ohne_jit,
         .anhaltbar = beende_prozess,
+        .inspektion = e->zuschauer,
     };
     erg = spf_vm_backend().Ausführen(schöpfer->pspeicher, ergebnis->artefakt, start, vm_opt);
     if (erg.halt == NULL)

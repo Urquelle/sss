@@ -54,6 +54,7 @@
 #include "spf/repl.c"
 #include "spf/bau.c"
 #include "spf/werkbank.c"
+#include "spf/inspektor.c"
 #include "spf/version.h"
 
 static void
@@ -66,6 +67,7 @@ sss_hilfe_ausgeben(void)
         "  sss.exe -r | --repl\n"
         "  sss.exe -v | --version\n"
         "  sss.exe --lsp\n"
+        "  sss.exe inspizieren [Optionen] [datei.sss]\n"
         "  sss.exe --syntax <Ziel> [-o <Pfad>]\n\n"
         "Optionen:\n"
         "  -r, --repl            Interaktive REPL-Sitzung auf der Bytecode-VM starten\n"
@@ -443,6 +445,17 @@ main(int argc, char* argv[])
         spf_lsp_server_init(lsp, bs, fäden);
         rückgabe_code = spf_lsp_stdio_schleife(lsp, stdin, stdout);
         spf_lsp_server_zerstören(lsp);
+        goto aufräumen;
+    }
+
+    if (dst_kmd_freie_werte_anzahl(&kmd) > 0 && strcmp(dst_kmd_freier_wert(&kmd, 0), "inspizieren") == 0)
+    {
+        SPF_inspektor_vorgabe_t vorgabe = {
+            .programm = dst_kmd_freie_werte_anzahl(&kmd) > 1 ? dst_kmd_freier_wert(&kmd, 1) : NULL,
+            .ohne_fremd = dst_kmd_gesetzt(&kmd, "ohne-fremd"),
+            .sicherheits_modus = schöpfer.sicherheits_modus,
+        };
+        rückgabe_code = spf_inspektor_stdio(bs, &vorgabe);
         goto aufräumen;
     }
 

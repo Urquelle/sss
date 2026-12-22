@@ -109,8 +109,9 @@ Extracting a routine is not implemented.
 ## VS Code
 
 The extension in [`editors/vscode-sss/`](https://github.com/Urquelle/sss/tree/master/editors/vscode-sss)
-provides TextMate highlighting and starts the language server. It is not published in the
-marketplace: you build it from the repository.
+provides TextMate highlighting, starts the language server and connects the
+[inspector](../inspector/) for breakpoints and stepping. It is not published in the marketplace: you
+build it from the repository.
 
 ### Requirements
 
@@ -133,7 +134,7 @@ The two options keep it from stopping to ask about a missing repository field an
 ### Install
 
 ```bash
-code --install-extension sss-lsp-0.2.0.vsix --force
+code --install-extension sss-lsp-0.3.0.vsix --force
 ```
 
 Use the file name the build printed. `--force` also replaces an installed copy with the same version

@@ -1,0 +1,61 @@
+## Ein Programm zum Anhalten und Ansehen (sss-3qs.2)
+##
+##   In VS Code: Haltepunkt neben eine Zeilennummer setzen, F5 drücken.
+##   Ohne Editor spricht `e/sss inspizieren d/beispiel_inspektor.sss` das Debug Adapter Protocol über stdin und stdout.
+##
+## Lohnende Haltepunkte: im Rumpf von `Summe` (Aufrufstapel, `*dyn`), am Ende von `Ausführen` (alle Arten von Werten).
+## Als Bedingung geht zum Beispiel `i == 2`, als Meldung eines Protokollpunkts `Preis {posten/preis}`.
+
+#lade "std/ea.sss"
+#lade "std/sammlung.sss"
+
+Zustand || variante
+{
+    Offen.
+    Bezahlt | G32.
+    Verschickt | { tage | G32. paket | Text. }.
+}
+
+Posten || schablone
+{
+    name | Text.
+    preis | G32.
+}
+
+Bewertbar || vertrag { Betrag || (*ego) -> G32. }
+impl Bewertbar für Posten { Betrag || (*ego) -> G32 { ergo ego/preis. } }
+
+rabatt | G32 = 5.
+
+Summe || (korb | []Posten; aufschlag | G32) -> G32
+{
+    erg |= aufschlag.
+    für i | 0..korb/länge
+    {
+        posten |= &korb[i].
+        erg += posten/preis.
+    }
+    ergo erg.
+}
+
+Ausführen || () -> G32
+{
+    korb | [3]Posten = { { /name = »Äpfel«; /preis = 3 }; { /name = »Brot«; /preis = 4 }; { /name = »Käse«; /preis = 8 } }.
+    summe |= Summe(korb[0..3]; 10).
+
+    mengen | Liste[G32].
+    final mengen/Freigeben().
+    mengen/Anhängen(2).
+    mengen/Anhängen(7).
+    lager | Tabelle[Text; G32].
+    final lager/Freigeben().
+    lager[»Brot«] = 12.
+
+    zustand | Zustand = /Verschickt { /tage = 2; /paket = »P-17« }.
+    teuerster | *dyn Bewertbar = &korb[2].
+    gewicht | D64 = 1,25.
+    summe -= rabatt.
+    AusgabeZeile(»Summe {}, teuerster Posten {}«; summe; teuerster/Betrag()).
+    annahme(summe == 20 ∧ gewicht > 1,0 ∧ zustand != /Offen).
+    ergo 0.
+}
