@@ -28,6 +28,8 @@ struct SPF_bau_einstellungen_t
     w32 bib;
     const char* dekl;    // NULL: kein C-Header
     w32 nur_prüfen;
+    const SPF_programmparameter_angabe_t* programmparameter; // gehen denen des Hauptprogramms vor
+    g32 programmparameter_anzahl;
     g32 opt;             // SPF_opt_stufe_e; -1: aus dem Sicherheitsmodus
     FILE* asb_ausgabe;   // NULL: nicht ausgeben
     FILE* ir_ausgabe;

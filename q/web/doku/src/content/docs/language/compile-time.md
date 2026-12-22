@@ -191,3 +191,33 @@ impl Kern/Ordnung für Spielstand { … }
   its methods may use the module.
 
 `d/beispiel_modultypen.sss` is the complete program.
+
+### Program parameters
+
+`#programmparameter` declares constants that have one value in the whole program, in every module that
+includes the file.
+
+```sss
+## protokoll.sss
+#programmparameter (
+    ##* Lines below this level are dropped
+    AB | Stufe = /Warnung
+).
+Stufe || variante { Hinweis. Warnung. Fehler. }
+```
+
+```sss fragment
+Lager     || #import "lager.sss".        ## uses protokoll.sss, too
+Protokoll || #import "protokoll.sss" { /AB = /Hinweis }.
+```
+
+- Only the main program may set them, that is the root file with everything it `#lade`s. In an imported
+  module this is an error.
+- The order of the imports does not matter: `lager.sss` above sees `/Hinweis` as well.
+- The same value twice is fine, two different values are an error that names both places.
+- From outside, the [command line](../../start/command-line/) or a [workbench](../workbench/#settings) can set
+  them. That value replaces the one of the main program.
+- They hold constants only, no types, and do not create separate instances of a module. `#parameter` and
+  `#programmparameter` may stand in the same file and are passed in the same block.
+
+`d/beispiel_programmparameter.sss` is the complete program.

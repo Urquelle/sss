@@ -2518,6 +2518,21 @@ lsp_prüfer_modulparameter_prüfen(SPF_schöpfer_t* schöpfer, LSP_Prüfer* prü
     TEST_ANNAHME(!qs_completion_hat_label(items, "HILFE") && !qs_completion_hat_label(items, "Wert"),
         "Completion darf nur Parameter vorschlagen");
 
+    // Programmparameter: im selben Block, mit denselben Auskünften
+    static const char* ppmodul = "#programmparameter (LAUT | Bool = unwahr).\n#parameter (N | N64 = 1).\n";
+    SPF_lsp_dokument_t* pm = qs_lsp_dokument_öffnen(&sp, &server, "file:///virt/pp_mod.sss", bis_text((char*)ppmodul));
+    TEST_ANNAHME_GL_G32(0, qs_lsp_fehlerzahl(pm), "Modul mit #programmparameter ist für sich fehlerfrei");
+    TEST_ANNAHME_GL_G32(0, qs_lsp_ohne_eintrag(pm), "Programmparameter: jeder Bezeichner braucht einen Eintrag");
+    static const char* ppquelle =
+        "M || #import »pp_mod.sss« { /LAUT = EIN; /N = 2 }.\nEIN || 1 < 2.\nAusführen || () -> G32 { #ausgabe M/LAUT ergo 0. }\n";
+    SPF_lsp_dokument_t* pd = qs_lsp_dokument_öffnen(&sp, &server, "file:///virt/pp.sss", bis_text((char*)ppquelle));
+    TEST_ANNAHME_GL_G32(0, qs_lsp_fehlerzahl(pd), "Programmparameter setzen ist fehlerfrei");
+    TEST_ANNAHME_GL_G32(0, qs_lsp_ohne_eintrag(pd), "Argumente: jeder Bezeichner braucht einen Eintrag");
+    const SPF_name_stelle_t* laut = spf_verzeichnis_stelle_bei(
+        pd->verzeichnis, pd->quelle->name, qs_lsp_versatz(ppquelle, "LAUT = EIN", 0, 0));
+    TEST_ANNAHME(laut != NULL && qs_text_enthält(laut->dekl_datei, "pp_mod.sss")
+        && laut->dekl_von == qs_lsp_versatz(ppmodul, "LAUT", 0, 0), "Der Name meint den Programmparameter des Moduls");
+
     // Typparameter: Schranke, Standardtyp und Verwendung sind auflösbar, im Importeur auch der übergebene Typ
     static const char* typmodul =
         "Z || vertrag { W || (*ego) -> G32. }\n"

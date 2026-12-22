@@ -70,6 +70,9 @@ same defaults:
 | `asb`, `ir` | `--asb`, `--ir` |
 | `arbeitsverzeichnis` | base for relative paths; the process directory does not change |
 
+`bank/SetzeProgrammparameter(»protokoll.sss«; »AB«; »/Fehler«)` sets a
+[program parameter](../compile-time/#program-parameters), like `--programmparameter`. The value is source text.
+
 With the default backend `/Vm`, `Erstellen` runs the start routine of the program it built. Several `FügeDateiHinzu` and `FügeQuelltextHinzu(name; inhalt)` calls form one program.
 
 ## Events

@@ -23,7 +23,10 @@ typedef struct SPF_auflösung_eintrag_t
 {
     SYN_knoten_t* knoten;
     SPF_auflösung_zustand_e zustand;
-    BIS_text_t dateiname; // nur bei den Argumenten eines `#import`
+    // Nur bei den Argumenten eines `#import`
+    BIS_text_t dateiname;
+    BIS_text_t pfad;  // kanonisch; leer: noch nicht gesucht oder nicht gefunden
+    w32 vorgezogen;   // seine Programmparameter stehen fest
 } SPF_auflösung_eintrag_t;
 
 // Eine Liste, die ein `#wenn` enthält (`art`: SPF_liste_e in syntax.c); `dekl` nur beim `impl`

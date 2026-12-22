@@ -27,6 +27,7 @@ struct SPF_syntax_t
     struct SPF_auflösung_t* auflösung;
     w32 nachlesen;       // erneutes Einlesen: Entscheidungen übernehmen, nichts eintragen
     w32 hat_parameter;   // die Datei hat schon ein `#parameter`
+    w32 hat_programmparameter;
     w32 deklaration_als_anweisung; // die nächste Deklaration darf eine Konstante sein
     g32 in_bedingung;              // > 0 in der Bedingung von `#wenn`: `T | Vertrag` ist ein Operator
     w32 in_import_argumenten;      // die nächste Werteliste gehört zu `#import`: ihre Werte können Typen sein

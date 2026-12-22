@@ -27,5 +27,6 @@ Prüfung_Ergebnis werkbank_prüfer_deklarationen_prüfen(BIS_betriebssystem_t* b
 Prüfung_Ergebnis werkbank_prüfer_einspeisen_prüfen(BIS_betriebssystem_t* bs);
 Prüfung_Ergebnis werkbank_prüfer_knotenart_spiegel_prüfen(BIS_betriebssystem_t* bs);
 Prüfung_Ergebnis werkbank_prüfer_syntaxbaum_prüfen(BIS_betriebssystem_t* bs);
+Prüfung_Ergebnis werkbank_prüfer_programmparameter_prüfen(BIS_betriebssystem_t* bs);
 
 #endif

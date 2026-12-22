@@ -431,6 +431,7 @@ struct SYN_ausdruck_kompositum_eigenschaft_t
     // Argument eines `#import` für einen Typparameter (k/module-parameters.md)
     w32 ist_typ;
     struct SEM_datentyp_t* typ; // beim Importeur aufgelöst; NULL: noch nicht oder fehlerhaft
+    w32 ist_programmweit;       // Argument für ein `#programmparameter`
 };
 
 struct SYN_ausdruck_t
@@ -759,6 +760,7 @@ struct SYN_deklaration_t
     // Aus `#parameter (Name | Typ = Standard; Name | typ | Vertrag = Standard)`: eine Konstante, deren Typ
     // `spezifizierung` trägt, oder ein Typ-Alias
     w32 ist_parameter;
+    w32 ist_programmweit;    // steht in `#programmparameter`: ein Wert für das ganze Programm
     w32 parameter_gesetzt;   // der Importeur bestimmt den Wert (`initialisierung`) bzw. Typ (`parameter_typ`)
     g32 parameter_zuweisung; // Index des '=' in den Gliedern
     BIS_Feld(SYN_knoten_t*) parameter_schranken; // Typparameter: die Verträge
@@ -900,6 +902,7 @@ typedef enum SYN_eingebaut_e
     SYN_EINGEBAUT_WERKBANK_KNOTEN_SYMBOL,
     SYN_EINGEBAUT_WERKBANK_KNOTEN_ÄNDERN,
     SYN_EINGEBAUT_WERKBANK_KNOTEN_VERSCHIEBE,
+    SYN_EINGEBAUT_WERKBANK_PROGRAMMPARAMETER,
     SYN_EINGEBAUT_WERKBANK_ABONNIERE, // `bank/Abonniere(…)`: setzt der Senker am Aufruf um
 } SYN_eingebaut_e;
 

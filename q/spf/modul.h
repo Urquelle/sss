@@ -13,6 +13,8 @@ struct SPF_schöpfer_t;
 struct SYN_asb_t;
 struct SEM_zone_t;
 struct SEM_t;
+struct SYN_knoten_t;
+struct SYN_ausdruck_kompositum_eigenschaft_t;
 
 typedef enum SPF_modul_status_e
 {
@@ -50,6 +52,36 @@ struct SPF_modul_speicher_t
     g64 cache_treffer;
 };
 
+// Ein `#programmparameter` (k/module-parameters.md, Abschnitt 3). Der Wert gehört zur Datei mit der Deklaration
+// und gilt überall, wo sie vorkommt; darum steht er im Schöpfer und nicht am Modul.
+typedef struct SPF_programmparameter_t
+{
+    BIS_text_t pfad; // kanonisch
+    BIS_text_t name;
+    // Aus Werkbank oder Kommandozeile; geht dem Hauptprogramm vor
+    struct SYN_knoten_t* außen;
+    // Aus einem `#import` des Hauptprogramms
+    struct SYN_knoten_t* haupt;
+    BIS_text_t haupt_text; // der Wert, zum Vergleichen
+    SPF_spanne_t haupt_spanne;
+    // Mit welchem Wert rechnet das Programm schon?
+    w32 gelesen;
+    w32 endgültig;            // davon hängt eine getroffene Entscheidung ab
+    BIS_text_t gelesen_angabe; // `haupt_text` zu diesem Zeitpunkt, leer beim Standardwert
+    BIS_text_t gelesen_text;
+} SPF_programmparameter_t;
+
+typedef BIS_SegmentFeld(SPF_programmparameter_t) SPF_programmparameter_liste_t;
+
+// Eine Angabe von außen, wie sie Werkbank und Kommandozeile entgegennehmen
+typedef struct SPF_programmparameter_angabe_t
+{
+    BIS_text_t datei;       // wie hinter `#import`
+    BIS_text_t arbeitspfad; // dieselbe Datei ab dem Arbeitsverzeichnis
+    BIS_text_t name;
+    BIS_text_t wert;        // Quelltext
+} SPF_programmparameter_angabe_t;
+
 SPF_modul_speicher_t* spf_modul_speicher_erstellen(BIS_speicher_t* speicher);
 void spf_modul_speicher_init(BIS_speicher_t* speicher, SPF_modul_speicher_t* modul_speicher);
 
@@ -83,9 +115,22 @@ SPF_modul_t* spf_modul_importieren(
     BIS_text_t dateiname,
     struct SYN_knoten_t* argumente, // `{ /Name = Wert }`, schon ausgewertet, oder NULL
     SPF_spanne_t spanne);
-// Welche Argumente setzen einen Typparameter (`ist_typ`)? Das entscheidet die Parameterliste der Datei
-void spf_modul_typargumente_kennzeichnen(
+// Welche Argumente setzen einen Typparameter (`ist_typ`) oder ein `#programmparameter` (`ist_programmweit`)? Das
+// entscheiden die Parameterlisten der Datei. Liefert deren kanonischen Pfad, leer ohne Datei
+BIS_text_t spf_modul_argumente_kennzeichnen(
     struct SPF_schöpfer_t* schöpfer, BIS_text_t basis_datei, BIS_text_t dateiname, struct SYN_knoten_t* argumente);
+// Um die Auswertung einer Deklaration aus `#programmparameter` herum
+void spf_programmparameter_anwenden(struct SPF_schöpfer_t* schöpfer, struct SYN_knoten_t* dekl);
+void spf_programmparameter_gelesen(struct SPF_schöpfer_t* schöpfer, const struct SYN_knoten_t* dekl);
+w32 spf_programmparameter_setzen(
+    struct SPF_schöpfer_t* schöpfer, SPF_diagnostik_t* diagnostik, BIS_text_t pfad,
+    const struct SYN_ausdruck_kompositum_eigenschaft_t* argument, w32 vorläufig);
+// Setzt einen Programmparameter von außen, vor der Semantik. Liefert eine Fehlermeldung, sonst einen leeren Text
+BIS_text_t spf_programmparameter_vorgeben(
+    struct SPF_schöpfer_t* schöpfer, BIS_text_t hauptdatei, const SPF_programmparameter_angabe_t* angabe,
+    SPF_diagnostik_t* diagnostik);
+// Nach der Semantik: gehört jede Vorgabe zu einer Datei des Programms? Sonst die Fehlermeldung
+BIS_text_t spf_programmparameter_vorgaben_prüfen(struct SPF_schöpfer_t* schöpfer);
 w32 spf_modul_ausprägung_eintragen(struct SPF_schöpfer_t* schöpfer, struct SEM_t* semantik);
 
 #endif

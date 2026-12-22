@@ -97,6 +97,8 @@ sss_hilfe_ausgeben(void)
         "                        Mit --backend x64 zusätzlich Zeilen, Variablen und Typen für Visual Studio, gdb und lldb\n"
         "      --ereignisse      Pipeline-Ereignisse mit Zeitstempel protokollieren\n"
         "      --zeit            Ausführungszeit in Millisekunden ausgeben\n"
+        "      --programmparameter <Datei:Name=Wert>\n"
+        "                        Ein #programmparameter setzen, z. B. std/json.sss:PROTOKOLL=wahr; mehrfach möglich\n"
         "  -v, --version         Version anzeigen\n"
         "  -h, --hilfe           Diese Hilfe anzeigen\n");
 }
@@ -275,6 +277,55 @@ sss_cli_ereignis_protokoll(
     return SPF_EREIGNIS_ANTWORT_WEITER;
 }
 
+// Sammelt jedes »--programmparameter Datei:Name=Wert« und entfernt es aus `argv`: der allgemeine Leser der
+// Kommandozeile behält je Schalter nur einen Wert. Liefert -1 nach einem Fehler (gemeldet)
+static g32
+sss_programmparameter_lesen(
+    BIS_speicher_t* speicher, int* argc, char* argv[], int* eigene, SPF_programmparameter_angabe_t** erg)
+{
+    static const char SCHALTER[] = "--programmparameter";
+    *erg = speicher->Anfordern(speicher, (g64)(*argc + 1) * (g64)sizeof(SPF_programmparameter_angabe_t));
+    g32 anzahl = 0;
+    int ziel = 1;
+    int grenze = *eigene;
+    for (int i = 1; i < *argc; ++i)
+    {
+        size_t länge = sizeof(SCHALTER) - 1;
+        w32 ist_schalter = i < grenze && strncmp(argv[i], SCHALTER, länge) == 0
+            && (argv[i][länge] == '\0' || argv[i][länge] == '=');
+        if (!ist_schalter)
+        {
+            argv[ziel++] = argv[i];
+            continue;
+        }
+        *eigene -= argv[i][länge] == '=' ? 1 : 2;
+        char* angabe = argv[i][länge] == '=' ? argv[i] + länge + 1 : i + 1 < grenze ? argv[++i] : "";
+        // Der Pfad darf ein Laufwerk nennen (C:/…), der Wert beliebige Zeichen: es zählt der letzte ':' vor dem '='
+        char* gleich = strchr(angabe, '=');
+        char* trenner = NULL;
+        for (char* z = angabe; gleich != NULL && z < gleich; ++z)
+        {
+            trenner = *z == ':' ? z : trenner;
+        }
+        if (trenner == NULL || trenner == angabe || trenner + 1 == gleich)
+        {
+            fprintf(stderr, "Fehler: --programmparameter erwartet Datei:Name=Wert, z. B. std/json.sss:PROTOKOLL=wahr.\n");
+            return -1;
+        }
+        *trenner = '\0';
+        *gleich = '\0';
+        SPF_programmparameter_angabe_t neu = {
+            .datei = bis_text(angabe),
+            .arbeitspfad = bis_text(angabe),
+            .name = bis_text(trenner + 1),
+            .wert = bis_text(gleich + 1),
+        };
+        (*erg)[anzahl++] = neu;
+    }
+    *argc = ziel;
+    return anzahl;
+}
+
 int
 main(int argc, char* argv[])
 {
@@ -332,6 +383,15 @@ main(int argc, char* argv[])
             eigene = i;
             break;
         }
+    }
+    SPF_programmparameter_angabe_t* programmparameter = NULL;
+    g32 programmparameter_anzahl =
+        sss_programmparameter_lesen(&pspeicher, &argc, argv, &eigene, &programmparameter);
+    if (programmparameter_anzahl < 0)
+    {
+        bis_speicher_arena_zerstören(&fspeicher);
+        bis_speicher_arena_zerstören(&pspeicher);
+        return 1;
     }
     dst_kmd_einlesen(&kmd, eigene, argv);
 
@@ -652,6 +712,8 @@ main(int argc, char* argv[])
             .bib = dst_kmd_gesetzt(&kmd, "bib"),
             .dekl = hat_dekl ? dekl_pfad : NULL,
             .nur_prüfen = dst_kmd_gesetzt(&kmd, "check"),
+            .programmparameter = programmparameter,
+            .programmparameter_anzahl = programmparameter_anzahl,
             .opt = opt_stufe,
             .asb_ausgabe = dst_kmd_gesetzt(&kmd, "asb") ? stdout : NULL,
             .ir_ausgabe = dst_kmd_gesetzt(&kmd, "ir") ? stdout : NULL,

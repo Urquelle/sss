@@ -1403,6 +1403,104 @@ werkbank_prüfer_syntaxbaum_prüfen(BIS_betriebssystem_t* bs)
     return prüfung_ergebnis_erfolg();
 }
 
+Prüfung_Ergebnis
+werkbank_prüfer_programmparameter_prüfen(BIS_betriebssystem_t* bs)
+{
+    static const char modul[] =
+        "Stufe || variante { Still. Laut. }\n"
+        "#programmparameter (WERT | G32 = 1; STUFE | Stufe = /Still).\n";
+    static const char ziel[] =
+        "M || #import »qs_wb_pp_modul.sss« { /WERT = 2 }.\n"
+        "Ausführen || () -> G32 { #ausgabe M/WERT #ausgabe M/STUFE ergo M/WERT. }\n";
+    static const char programm[] = QS_WB_KOPF
+        "Bauen || (name | Text; wert | Text) -> Bool\n"
+        "{\n"
+        "  bank |= Werkbank/Neu(»pp«).\n"
+        "  final bank/Zerstöre().\n"
+        "  bank/einstellungen/arbeitsverzeichnis = »e«.\n"
+        "  bank/FügeDateiHinzu(»qs_wb_pp_ziel.sss«).\n"
+        "  wenn wert/länge > 0 { bank/SetzeProgrammparameter(»qs_wb_pp_modul.sss«; name; wert). }\n"
+        "  ergo bank/Erstellen().\n"
+        "}\n"
+        "Ausführen || () -> G32\n"
+        "{\n"
+        "  #ausgabe Bauen(»«; »«)\n"
+        "  #ausgabe Bauen(»WERT«; »40 + 2«)\n"
+        "  #ausgabe Bauen(»STUFE«; »/Laut«)\n"
+        "  #ausgabe Bauen(»WERTE«; »1«)\n"
+        "  ergo 0.\n"
+        "}\n";
+    static const char gesperrt[] = QS_WB_KOPF
+        "C || (z | *Z; e | Ereignis) -> Antwort\n"
+        "{\n"
+        "  z/bank/SetzeProgrammparameter(»qs_wb_pp_modul.sss«; »WERT«; »3«).\n"
+        "  weiche e { sonst => { } }\n"
+        "  ergo /Weiter.\n"
+        "}\n"
+        "Ausführen || () -> G32\n"
+        "{\n"
+        "  bank |= Werkbank/Neu(»pp«).\n"
+        "  bank/FügeDateiHinzu(»e/qs_wb_pp_ziel.sss«).\n"
+        "  z | Z = {}.\n"
+        "  z/bank = bank.\n"
+        "  bank/Abonniere(C; &z).\n"
+        "  #ausgabe bank/Erstellen()\n"
+        "  ergo 0.\n"
+        "}\n";
+    TEST_ANNAHME(qs_wb_schreiben(bs, "e/qs_wb_pp_modul.sss", modul), "Modul schreiben");
+    TEST_ANNAHME(qs_wb_schreiben(bs, "e/qs_wb_pp_ziel.sss", ziel), "Ziel schreiben");
+    TEST_ANNAHME(qs_wb_schreiben(bs, "e/qs_wb_bau.sss", programm), "Bauskript schreiben");
+
+    static char ausgabe[QS_WB_AUSGABE_GRÖSSE];
+    g32 code = -1;
+    const char* lauf[] = { "e/qs_wb_bau.sss" };
+    TEST_ANNAHME(qs_wb_lauf(bs, lauf, 1, &code, ausgabe), "Ersteller starten");
+    TEST_ANNAHME_GL_G32(0, code, "Das Bauskript muss durchlaufen");
+    const char* erwartet[] = { "\n2", "/Still", "wahr", "\n42", "/Still", "wahr", "\n2", "/Laut", "wahr", "unwahr" };
+    const char* rest = ausgabe;
+    for (g32 i = 0; i < (g32)(sizeof(erwartet) / sizeof(erwartet[0])); ++i)
+    {
+        rest = strstr(rest, erwartet[i]);
+        TEST_ANNAHME(rest != NULL, "Werkbank: Wert fehlt oder steht an falscher Stelle");
+        rest += strlen(erwartet[i]);
+    }
+    TEST_ANNAHME(strstr(ausgabe, "hat keinen Programmparameter »WERTE«; es gibt: WERT, STUFE") != NULL,
+        "Unbekannter Name muss gemeldet werden");
+
+    TEST_ANNAHME(qs_wb_schreiben(bs, "e/qs_wb_bau.sss", gesperrt), "Sperrfall schreiben");
+    TEST_ANNAHME(qs_wb_lauf(bs, lauf, 1, &code, ausgabe), "Ersteller starten");
+    TEST_ANNAHME(code != 0 && strstr(ausgabe, "ist die Werkbank gesperrt") != NULL, "Setzen während »Baue« ist ein Fehler");
+
+    // Kommandozeile: mehrere Schalter, beide Schreibweisen, Vorrang vor dem Hauptprogramm
+    const char* zeile[] = { "--programmparameter", "qs_wb_pp_modul.sss:WERT=5",
+        "--programmparameter=qs_wb_pp_modul.sss:STUFE=/Laut", "e/qs_wb_pp_ziel.sss" };
+    TEST_ANNAHME(qs_wb_lauf(bs, zeile, 4, &code, ausgabe), "Ersteller starten");
+    TEST_ANNAHME(strstr(ausgabe, "\n5") != NULL && strstr(ausgabe, "/Laut") != NULL, "Werte der Kommandozeile fehlen");
+    // Der Pfad darf auch vom Arbeitsverzeichnis aus gelten
+    const char* pfad[] = { "--programmparameter", "e/qs_wb_pp_modul.sss:WERT=6", "e/qs_wb_pp_ziel.sss" };
+    TEST_ANNAHME(qs_wb_lauf(bs, pfad, 3, &code, ausgabe), "Ersteller starten");
+    TEST_ANNAHME(strstr(ausgabe, "\n6") != NULL, "Pfad vom Arbeitsverzeichnis aus");
+
+    static const struct
+    {
+        const char* angabe;
+        const char* text;
+    } fehler[] = {
+        { "qs_wb_pp_modul.sss", "erwartet Datei:Name=Wert" },
+        { "qs_wb_pp_modul.sss:WERTE=1", "es gibt: WERT, STUFE" },
+        { "qs_wb_pp_modul.sss:WERT=wahr", "E0016" },
+        { "qs_wb_ziel.sss:WERT=1", "deklariert kein #programmparameter" },
+        { "std/json.sss:WERT=1", "std/json.sss" },
+    };
+    for (g32 i = 0; i < (g32)(sizeof(fehler) / sizeof(fehler[0])); ++i)
+    {
+        const char* args[] = { "--programmparameter", fehler[i].angabe, "e/qs_wb_pp_ziel.sss" };
+        TEST_ANNAHME(qs_wb_lauf(bs, args, 3, &code, ausgabe), "Ersteller starten");
+        TEST_ANNAHME(code != 0 && strstr(ausgabe, fehler[i].text) != NULL, (char*)fehler[i].angabe);
+    }
+    return prüfung_ergebnis_erfolg();
+}
+
 static void
 werkbank_prüfer_prüfung_ausführen(
     BIS_betriebssystem_t* bs, Werkbank_Prüfer* prüfer, BIS_text_t name, Werkbank_Prüfung* prüfung, FILE* ausgabe)
@@ -1429,5 +1527,6 @@ werkbank_prüfer_alle_prüfungen_ausführen(BIS_betriebssystem_t* bs, Werkbank_P
     werkbank_prüfer_prüfung_ausführen(bs, prüfer, bis_text("Werkbank: Quelltext hinzufügen und einspeisen"), werkbank_prüfer_einspeisen_prüfen, ausgabe);
     werkbank_prüfer_prüfung_ausführen(bs, prüfer, bis_text("Werkbank: Spiegeltest Knotenart (C <-> std/ersteller.sss)"), werkbank_prüfer_knotenart_spiegel_prüfen, ausgabe);
     werkbank_prüfer_prüfung_ausführen(bs, prüfer, bis_text("Werkbank: Syntaxbaum lesen, ändern, Typ/Bezug und Lebensdauer"), werkbank_prüfer_syntaxbaum_prüfen, ausgabe);
+    werkbank_prüfer_prüfung_ausführen(bs, prüfer, bis_text("Werkbank und Kommandozeile: Programmparameter (sss-by8.3)"), werkbank_prüfer_programmparameter_prüfen, ausgabe);
     werkbank_prüfer_prüfung_ausführen(bs, prüfer, bis_text("Kommandozeile: Lauf ohne Schrittgrenze"), werkbank_prüfer_lange_läufe_prüfen, ausgabe);
 }

@@ -1,0 +1,17 @@
+## Verwendet das Protokoll, ohne es einzustellen; Modul zu beispiel_programmparameter.sss
+
+Protokoll || #import "programmparameter_protokoll.sss".
+
+##* Bucht `menge` ab und meldet, wie viele Zeilen das Protokoll zeigte
+Entnimm || (bestand | *G32; menge | G32) -> G32
+{
+    zeilen | G32 = 0.
+    wenn Protokoll/Melde(/Hinweis; »Entnahme«) { zeilen += 1. }
+    wenn menge > *bestand
+    {
+        wenn Protokoll/Melde(/Warnung; »Bestand reicht nicht«) { zeilen += 1. }
+        ergo zeilen.
+    }
+    *bestand -= menge.
+    ergo zeilen.
+}

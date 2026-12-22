@@ -307,6 +307,7 @@ WerkbankKnotenKinder     || (kennung | G64) -> []Knotenkennung #eingebaut.
 WerkbankKnotenSymbol     || (kennung | G64; feld | G32) -> *ErstellerSelbst/Symbol #eingebaut.
 WerkbankKnotenÄndern     || (kennung | G64; aktion | G32; quelltext | Text) -> Bool #eingebaut.
 WerkbankKnotenVerschiebe || (kennung | G64; ziel | G64) -> Bool #eingebaut.
+WerkbankProgrammparameter || (kennung | G64; datei | Text; name | Text; quelltext | Text) #eingebaut.
 
 ## Felder für Syntaxbaum-Rufe; die Nummern vergibt q/spf/werkbank_asb.c
 KNOTEN_ZAHL_ELTERN     || 0.
@@ -704,6 +705,14 @@ impl Werkbank
     FügeQuelltextHinzu || (*ego; name | Text; inhalt | Text)
     {
         WerkbankQuelltext(ego/kennung; name; inhalt).
+    }
+
+    ##* Setzt einen `#programmparameter` der Datei `datei` (wie hinter »#import«) auf den Wert `quelltext`:
+    ##* `bank/SetzeProgrammparameter(»std/json.sss«; »PROTOKOLL«; »wahr«)`. Er geht dem Hauptprogramm vor.
+    ##* Wie die Einstellungen nur vor »Erstellen«, nicht in einem Rückruf
+    SetzeProgrammparameter || (*ego; datei | Text; name | Text; quelltext | Text)
+    {
+        WerkbankProgrammparameter(ego/kennung; datei; name; quelltext).
     }
 
     ##* Speist Quelltext während »Baue« ein (erlaubt in jedem Rückruf bis zum Ende der Semantik, höchstens 64 Runden)

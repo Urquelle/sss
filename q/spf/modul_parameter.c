@@ -241,6 +241,10 @@ modul_argumente_text(BIS_speicher_t* speicher, const SYN_knoten_t* argumente)
         SYN_ausdruck_kompositum_eigenschaft_t* e =
             bis_feld_zgr_element(argumente->ausdruck->kompositum.eigenschaften, i);
         w32 kurz = e->ausdruck->art == AST_KNOTEN_AUSDRUCK_VARIANTE_KURZ;
+        if (e->ist_programmweit)
+        {
+            continue; // gilt für alle Ausprägungen
+        }
         if (e->ist_typ)
         {
             if (e->typ != NULL)
@@ -294,7 +298,7 @@ modul_parameter_text(BIS_speicher_t* speicher, const SYN_asb_t* asb)
     for (n64 i = 0; asb->auflösung != NULL && i < bis_sf_anzahl(&asb->auflösung->konstanten); ++i)
     {
         SYN_knoten_t* dekl = bis_sf_element(&asb->auflösung->konstanten, i)->knoten;
-        if (!modul_ist_parameter(asb, dekl))
+        if (!modul_ist_parameter(asb, dekl) || dekl->deklaration->ist_programmweit)
         {
             continue;
         }
@@ -372,6 +376,10 @@ modul_argumente_einsetzen(
             modul_unbekannten_parameter_melden(speicher, diagnostik, asb, e);
             erg = false;
         }
+        else if (dekl->deklaration->ist_programmweit)
+        {
+            continue; // holt sich den Wert selbst (modul_programmparameter_anwenden)
+        }
         else if (dekl->art == AST_KNOTEN_DEKLARATION_TYP_ALIAS)
         {
             if (!e->ist_typ)
@@ -431,71 +439,333 @@ modul_glied_ist(BIS_Feld(SPF_glied_t*) glieder, g32 i, g32 art, const char* text
     return (g32)g->art == art && (text == NULL || bis_text_ist_gleich(g->text, bis_text((char*)text)));
 }
 
-void
-spf_modul_typargumente_kennzeichnen(
+typedef struct MODUL_listeneintrag_t
+{
+    BIS_text_t name;
+    w32 ist_typ;
+    w32 programmweit;
+} MODUL_listeneintrag_t;
+
+typedef BIS_SegmentFeld(MODUL_listeneintrag_t) MODUL_parameterliste_t;
+
+// Die Namen aus `#parameter` und `#programmparameter` einer Datei, ohne sie einzulesen
+static void
+modul_parameterliste_lesen(
+    SPF_schöpfer_t* schöpfer, BIS_text_t pfad, BIS_text_t inhalt, MODUL_parameterliste_t* liste)
+{
+    BIS_speicher_t* speicher = schöpfer->pspeicher;
+    BIS_kette_eintrag_t* empfänger = schöpfer->empfänger.stamm;
+    schöpfer->empfänger.stamm = NULL;
+    SPF_lexer_t* lexer = spf_lexer(speicher, pfad, inhalt);
+    BIS_Feld(SPF_glied_t*) glieder = spf_lexer_starten(schöpfer, lexer, 0);
+    schöpfer->empfänger.stamm = empfänger;
+
+    g32 anzahl = bis_feld_anzahl(glieder);
+    for (g32 anfang = 0; anfang < anzahl; ++anfang)
+    {
+        w32 programmweit = modul_glied_ist(glieder, anfang + 1, SPF_GLIED_BEZEICHNER, SCHLÜSSELWORT_PROGRAMMPARAMETER);
+        if (!modul_glied_ist(glieder, anfang, SPF_GLIED_RAUTE, NULL)
+            || (!programmweit && !modul_glied_ist(glieder, anfang + 1, SPF_GLIED_BEZEICHNER, SCHLÜSSELWORT_PARAMETER))
+            || !modul_glied_ist(glieder, anfang + 2, SPF_GLIED_RKLAMMER_AUF, NULL))
+        {
+            continue;
+        }
+        g32 tiefe = 0;
+        g32 i = anfang + 2;
+        for (; i < anzahl; ++i)
+        {
+            w32 auf = modul_glied_ist(glieder, i, SPF_GLIED_RKLAMMER_AUF, NULL);
+            w32 zu = modul_glied_ist(glieder, i, SPF_GLIED_RKLAMMER_ZU, NULL);
+            w32 trennt = tiefe == 1 ? modul_glied_ist(glieder, i, SPF_GLIED_STRICHPUNKT, NULL) : tiefe == 0 && auf;
+            tiefe += auf ? 1 : zu ? -1 : 0;
+            if (tiefe == 0)
+            {
+                break;
+            }
+            if (trennt && modul_glied_ist(glieder, i + 1, SPF_GLIED_BEZEICHNER, NULL)
+                && modul_glied_ist(glieder, i + 2, SPF_GLIED_BALKEN, NULL))
+            {
+                SPF_glied_t* name = bis_feld_zgr_element(glieder, i + 1);
+                MODUL_listeneintrag_t neu = {
+                    .name = name->text,
+                    .ist_typ = modul_glied_ist(glieder, i + 3, SPF_GLIED_BEZEICHNER, SCHLÜSSELWORT_TYP),
+                    .programmweit = programmweit,
+                };
+                bis_sf_hinzufügen(speicher, liste, neu);
+            }
+        }
+        anfang = i;
+    }
+}
+
+BIS_text_t
+spf_modul_argumente_kennzeichnen(
     SPF_schöpfer_t* schöpfer, BIS_text_t basis_datei, BIS_text_t dateiname, SYN_knoten_t* argumente)
 {
-    BIS_feld_t liste = argumente->ausdruck->kompositum.eigenschaften;
-    w32 fraglich = false;
-    for (g32 i = 0; i < bis_feld_anzahl(liste); ++i)
-    {
-        SYN_ausdruck_kompositum_eigenschaft_t* e = bis_feld_zgr_element(liste, i);
-        fraglich = fraglich || (!e->ist_typ && e->ausdruck->wert == NULL && modul_argument_kann_typ_sein(e->ausdruck));
-    }
-    if (!fraglich)
-    {
-        return;
-    }
-
     // Dieselbe Suche wie beim Import; fehlt die Datei, meldet er es
     BIS_speicher_t* speicher = schöpfer->pspeicher;
     BIS_datei_t datei = {0};
     BIS_text_t pfad = spf_modul_pfad_auflösen(schöpfer, basis_datei, dateiname);
-    if (!spf_schöpfer_datei_einlesen(schöpfer, speicher, pfad, &datei)
-        && !spf_schöpfer_datei_einlesen(schöpfer, speicher, dateiname, &datei)
-        && !spf_syn_aus_bibliothek_einlesen(schöpfer, dateiname, &datei, &pfad))
+    if (!spf_schöpfer_datei_einlesen(schöpfer, speicher, pfad, &datei))
+    {
+        if (spf_schöpfer_datei_einlesen(schöpfer, speicher, dateiname, &datei))
+        {
+            pfad = dateiname;
+        }
+        else if (!spf_syn_aus_bibliothek_einlesen(schöpfer, dateiname, &datei, &pfad))
+        {
+            return bis_text("");
+        }
+    }
+    MODUL_parameterliste_t parameter = {0};
+    bis_sf_init(&parameter);
+    modul_parameterliste_lesen(schöpfer, pfad, datei.inhalt, &parameter);
+
+    BIS_feld_t liste = argumente->ausdruck->kompositum.eigenschaften;
+    for (g32 k = 0; k < bis_feld_anzahl(liste); ++k)
+    {
+        SYN_ausdruck_kompositum_eigenschaft_t* e = bis_feld_zgr_element(liste, k);
+        for (n64 i = 0; i < bis_sf_anzahl(&parameter); ++i)
+        {
+            const MODUL_listeneintrag_t* p = bis_sf_element(&parameter, i);
+            if (bis_text_ist_gleich(e->name, p->name))
+            {
+                e->ist_typ = e->ist_typ || (p->ist_typ && modul_argument_kann_typ_sein(e->ausdruck));
+                e->ist_programmweit = p->programmweit;
+                break;
+            }
+        }
+    }
+    return spf_modul_pfad_kanonisieren(schöpfer, spf_modul_pfad_normalisieren(speicher, pfad));
+}
+
+// --- Programmparameter --------------------------------------------------------------------------
+
+static SPF_programmparameter_t*
+modul_programmparameter_suchen(SPF_schöpfer_t* schöpfer, BIS_text_t pfad, BIS_text_t name)
+{
+    for (n64 i = 0; i < bis_sf_anzahl(&schöpfer->programmparameter); ++i)
+    {
+        SPF_programmparameter_t* p = bis_sf_element(&schöpfer->programmparameter, i);
+        if (bis_text_ist_gleich(p->name, name) && bis_text_ist_gleich(p->pfad, pfad))
+        {
+            return p;
+        }
+    }
+    SPF_programmparameter_t neu = { .pfad = pfad, .name = name, .haupt_text = bis_text(""),
+        .gelesen_angabe = bis_text(""), .gelesen_text = bis_text("") };
+    bis_sf_hinzufügen(schöpfer->pspeicher, &schöpfer->programmparameter, neu);
+    return bis_sf_element(&schöpfer->programmparameter, bis_sf_anzahl(&schöpfer->programmparameter) - 1);
+}
+
+static SPF_programmparameter_t*
+modul_programmparameter_zu(SPF_schöpfer_t* schöpfer, const SYN_knoten_t* dekl)
+{
+    BIS_text_t pfad = spf_modul_pfad_normalisieren(schöpfer->pspeicher, dekl->herkunft->quelle);
+    return modul_programmparameter_suchen(
+        schöpfer, spf_modul_pfad_kanonisieren(schöpfer, pfad), modul_parameter_name(dekl));
+}
+
+// Nur der Wert, ohne Namen: zum Vergleichen und für Meldungen
+static BIS_text_t
+modul_wert_text(BIS_speicher_t* speicher, const SYN_knoten_t* ausdruck)
+{
+    w32 kurz = ausdruck->art == AST_KNOTEN_AUSDRUCK_VARIANTE_KURZ;
+    MODUL_wertangabe_t angabe = {
+        .name = bis_text(""),
+        .wert = kurz ? NULL : ausdruck->wert,
+        .typ = ausdruck->datentyp,
+        .eintrag = kurz ? ausdruck->ausdruck->variante_kurz.name : bis_text(""),
+    };
+    MODUL_wertangaben_t liste = {0};
+    bis_sf_init(&liste);
+    bis_sf_hinzufügen(speicher, &liste, angabe);
+    BIS_text_t erg = modul_wertangaben_text(speicher, &liste); // `{=Wert}`
+    erg.daten += 2;
+    erg.größe -= 3;
+    erg.daten[erg.größe] = 0;
+    return bis_text(erg.daten);
+}
+
+// Bevor die Deklaration ausgewertet wird: ein gesetzter Wert tritt an die Stelle des Standards
+void
+spf_programmparameter_anwenden(SPF_schöpfer_t* schöpfer, SYN_knoten_t* dekl)
+{
+    const SPF_programmparameter_t* p = modul_programmparameter_zu(schöpfer, dekl);
+    const SYN_knoten_t* wert = p->außen != NULL ? p->außen : p->haupt;
+    if (wert == NULL)
     {
         return;
     }
+    BIS_speicher_t* speicher = schöpfer->pspeicher;
+    SYN_knoten_t* kopie = syn_knoten_klonen(speicher, (SYN_knoten_t*)wert);
+    kopie->datentyp = wert->datentyp;
+    dekl->deklaration->initialisierung = syn_ausdruck_ausführen(speicher, wert->spanne, kopie);
+    dekl->deklaration->parameter_gesetzt = true;
+}
+
+// Danach: mit diesem Wert rechnet das Programm jetzt
+void
+spf_programmparameter_gelesen(SPF_schöpfer_t* schöpfer, const SYN_knoten_t* dekl)
+{
+    SPF_programmparameter_t* p = modul_programmparameter_zu(schöpfer, dekl);
+    if (!p->gelesen)
+    {
+        p->gelesen = true;
+        p->gelesen_angabe = p->haupt_text;
+        p->gelesen_text = modul_wert_text(schöpfer->pspeicher, dekl->deklaration->initialisierung);
+    }
+}
+
+// Rechnet das Programm schon mit einem anderen Wert, als das Hauptprogramm setzt?
+static w32
+modul_programmparameter_überholt(const SPF_programmparameter_t* p)
+{
+    return p->gelesen && p->außen == NULL && p->haupt != NULL
+        && !bis_text_ist_gleich(p->haupt_text, p->gelesen_text)
+        && (p->gelesen_angabe.größe == 0 || !bis_text_ist_gleich(p->haupt_text, p->gelesen_angabe));
+}
+
+// Merkt den ausgewerteten Wert eines Arguments aus dem Hauptprogramm. `vorläufig`: im Vorlauf von
+// spf/bedingt.c, der den Wert noch ändern kann. `unwahr`: gemeldet, dass ein anderer Wert gilt
+w32
+spf_programmparameter_setzen(
+    SPF_schöpfer_t* schöpfer, SPF_diagnostik_t* diagnostik, BIS_text_t pfad,
+    const SYN_ausdruck_kompositum_eigenschaft_t* argument, w32 vorläufig)
+{
+    BIS_speicher_t* speicher = schöpfer->pspeicher;
+    SPF_programmparameter_t* p = modul_programmparameter_suchen(schöpfer, pfad, argument->name);
+    BIS_text_t text = modul_wert_text(speicher, argument->ausdruck);
+    w32 dieselbe_stelle = p->haupt != NULL && p->haupt_spanne.von.versatz == argument->spanne.von.versatz
+        && bis_text_ist_gleich(p->haupt_spanne.von.quelldatei, argument->spanne.von.quelldatei);
+    char puffer[512];
+    if (p->haupt != NULL && !dieselbe_stelle)
+    {
+        if (bis_text_ist_gleich(p->haupt_text, text))
+        {
+            return true;
+        }
+        snprintf(puffer, sizeof(puffer),
+            "Der Programmparameter »%.*s« bekommt zwei verschiedene Werte: hier %.100s, an anderer Stelle %.100s.",
+            (int)p->name.größe, p->name.daten, text.daten, p->haupt_text.daten);
+        modul_parameter_melden(speicher, diagnostik, argument->spanne, puffer, SPF_DIAGNOSTIK_SCHWERE_FEHLER);
+        modul_parameter_melden(speicher, diagnostik, p->haupt_spanne, "Hier steht der andere Wert.",
+            SPF_DIAGNOSTIK_SCHWERE_HINWEIS);
+        return false;
+    }
+
+    SYN_knoten_t* literal = modul_argument_literal(speicher, argument->ausdruck);
+    if (argument->ausdruck->wert != NULL
+        && (argument->ausdruck->datentyp->merkmale & SPF_DATENTYP_MERKMAL_UNTYPISIERT) == 0)
+    {
+        literal->datentyp = argument->ausdruck->datentyp;
+    }
+    p->haupt = literal;
+    p->haupt_text = text;
+    p->haupt_spanne = argument->spanne;
+    if (!vorläufig && modul_programmparameter_überholt(p))
+    {
+        snprintf(puffer, sizeof(puffer),
+            "Zyklus: »%.*s« bekommt hier den Wert %.100s, aber davor hing schon etwas von %.100s ab.",
+            (int)p->name.größe, p->name.daten, text.daten, p->gelesen_text.daten);
+        modul_parameter_melden(speicher, diagnostik, argument->spanne, puffer, SPF_DIAGNOSTIK_SCHWERE_FEHLER);
+        return false;
+    }
+    return true;
+}
+
+static BIS_text_t
+modul_meldung(BIS_speicher_t* speicher, const char* format, ...)
+{
+    char puffer[1024];
+    va_list liste;
+    va_start(liste, format);
+    vsnprintf(puffer, sizeof(puffer), format, liste);
+    va_end(liste);
+    char* kopie = speicher->Anfordern(speicher, (g64)strlen(puffer) + 1);
+    strcpy(kopie, puffer);
+    return bis_text(kopie);
+}
+
+BIS_text_t
+spf_programmparameter_vorgeben(
+    SPF_schöpfer_t* schöpfer, BIS_text_t hauptdatei, const SPF_programmparameter_angabe_t* angabe,
+    SPF_diagnostik_t* diagnostik)
+{
+    BIS_speicher_t* speicher = schöpfer->pspeicher;
+    BIS_text_t name = angabe->name;
+    BIS_datei_t datei = {0};
+    BIS_text_t pfad = spf_modul_pfad_auflösen(schöpfer, hauptdatei, angabe->datei);
+    w32 gelesen = spf_schöpfer_datei_einlesen(schöpfer, speicher, pfad, &datei);
+    if (!gelesen)
+    {
+        pfad = angabe->arbeitspfad;
+        gelesen = spf_schöpfer_datei_einlesen(schöpfer, speicher, pfad, &datei)
+            || spf_syn_aus_bibliothek_einlesen(schöpfer, angabe->datei, &datei, &pfad);
+    }
+    // Eine Datei, die es nur als Quelltext im Speicher gibt, prüft erst spf_programmparameter_vorgaben_prüfen
+    if (gelesen)
+    {
+        MODUL_parameterliste_t liste = {0};
+        bis_sf_init(&liste);
+        modul_parameterliste_lesen(schöpfer, pfad, datei.inhalt, &liste);
+        w32 bekannt = false;
+        BIS_text_t namen = bis_text("");
+        for (n64 i = 0; i < bis_sf_anzahl(&liste); ++i)
+        {
+            const MODUL_listeneintrag_t* p = bis_sf_element(&liste, i);
+            if (p->programmweit)
+            {
+                bekannt = bekannt || bis_text_ist_gleich(p->name, name);
+                namen = modul_meldung(speicher, "%s%s%.*s",
+                    namen.daten, namen.größe > 0 ? ", " : "", (int)p->name.größe, p->name.daten);
+            }
+        }
+        if (!bekannt)
+        {
+            return modul_meldung(speicher, "%.*s hat keinen Programmparameter »%.*s«; %s%s.",
+                (int)angabe->datei.größe, angabe->datei.daten, (int)name.größe, name.daten,
+                namen.größe > 0 ? "es gibt: " : "die Datei deklariert kein #programmparameter", namen.daten);
+        }
+    }
+
     BIS_kette_eintrag_t* empfänger = schöpfer->empfänger.stamm;
     schöpfer->empfänger.stamm = NULL;
-    SPF_lexer_t* lexer = spf_lexer(speicher, pfad, datei.inhalt);
+    BIS_text_t quelle = modul_meldung(speicher, "<Programmparameter %.*s>", (int)name.größe, name.daten);
+    BIS_text_t inhalt = modul_meldung(speicher, "%.*s", (int)angabe->wert.größe, angabe->wert.daten);
+    SPF_lexer_t* lexer = spf_lexer(speicher, quelle, inhalt);
     BIS_Feld(SPF_glied_t*) glieder = spf_lexer_starten(schöpfer, lexer, 0);
+    SPF_syntax_t* syntax = spf_syntax(schöpfer, quelle, glieder);
+    SYN_knoten_t* wert = spf_syn_dateiende(syntax) ? NULL : spf_syn_ausdruck_einlesen(speicher, syntax);
     schöpfer->empfänger.stamm = empfänger;
+    if (wert == NULL || !spf_syn_dateiende(syntax) || spf_diagnostik_hat_fehler(lexer->diagnostik)
+        || spf_diagnostik_hat_fehler(syntax->diagnostik))
+    {
+        spf_diagnostik_übernehmen(speicher, diagnostik, &lexer->diagnostik);
+        spf_diagnostik_übernehmen(speicher, diagnostik, &syntax->diagnostik);
+        return modul_meldung(speicher, "Der Wert für den Programmparameter »%.*s« ist kein Ausdruck: %.200s",
+            (int)name.größe, name.daten, inhalt.größe > 0 ? inhalt.daten : "(leer)");
+    }
 
-    g32 i = 0;
-    g32 anzahl = bis_feld_anzahl(glieder);
-    while (i < anzahl && !(modul_glied_ist(glieder, i, SPF_GLIED_RAUTE, NULL)
-        && modul_glied_ist(glieder, i + 1, SPF_GLIED_BEZEICHNER, SCHLÜSSELWORT_PARAMETER)
-        && modul_glied_ist(glieder, i + 2, SPF_GLIED_RKLAMMER_AUF, NULL)))
+    pfad = spf_modul_pfad_kanonisieren(schöpfer, spf_modul_pfad_normalisieren(speicher, pfad));
+    modul_programmparameter_suchen(schöpfer, pfad, name)->außen = wert;
+    return bis_text("");
+}
+
+BIS_text_t
+spf_programmparameter_vorgaben_prüfen(SPF_schöpfer_t* schöpfer)
+{
+    for (n64 i = 0; i < bis_sf_anzahl(&schöpfer->programmparameter); ++i)
     {
-        i += 1;
-    }
-    g32 tiefe = 0;
-    for (i += 2; i < anzahl; ++i)
-    {
-        w32 auf = modul_glied_ist(glieder, i, SPF_GLIED_RKLAMMER_AUF, NULL);
-        w32 zu = modul_glied_ist(glieder, i, SPF_GLIED_RKLAMMER_ZU, NULL);
-        w32 anfang = tiefe == 1 ? modul_glied_ist(glieder, i, SPF_GLIED_STRICHPUNKT, NULL) : tiefe == 0 && auf;
-        tiefe += auf ? 1 : zu ? -1 : 0;
-        if (tiefe == 0)
+        const SPF_programmparameter_t* p = bis_sf_element(&schöpfer->programmparameter, i);
+        if (p->außen != NULL && !p->gelesen)
         {
-            break;
-        }
-        if (!anfang || !modul_glied_ist(glieder, i + 1, SPF_GLIED_BEZEICHNER, NULL)
-            || !modul_glied_ist(glieder, i + 2, SPF_GLIED_BALKEN, NULL)
-            || !modul_glied_ist(glieder, i + 3, SPF_GLIED_BEZEICHNER, SCHLÜSSELWORT_TYP))
-        {
-            continue;
-        }
-        SPF_glied_t* name = bis_feld_zgr_element(glieder, i + 1);
-        for (g32 k = 0; k < bis_feld_anzahl(liste); ++k)
-        {
-            SYN_ausdruck_kompositum_eigenschaft_t* e = bis_feld_zgr_element(liste, k);
-            e->ist_typ = e->ist_typ
-                || (bis_text_ist_gleich(e->name, name->text) && modul_argument_kann_typ_sein(e->ausdruck));
+            return modul_meldung(schöpfer->pspeicher,
+                "Der Programmparameter »%.*s« aus %.*s lässt sich nicht setzen: die Datei gehört nicht zum Programm.",
+                (int)p->name.größe, p->name.daten, (int)p->pfad.größe, p->pfad.daten);
         }
     }
+    return bis_text("");
 }
 
 // Stehen alle Werte fest: gibt es diese Ausprägung schon? Dann gilt sie auch hier, und `unwahr` beendet die

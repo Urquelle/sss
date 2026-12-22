@@ -21,6 +21,13 @@ spf_syn_ist_direktive(SPF_syntax_t* syntax, const char* wort)
         && bis_text_ist_gleich(spf_syn_glied(syntax, 1)->text, bis_text((char*)wort));
 }
 
+static w32
+spf_syn_ist_parameter_direktive(SPF_syntax_t* syntax)
+{
+    return spf_syn_ist_direktive(syntax, SCHLÜSSELWORT_PARAMETER)
+        || spf_syn_ist_direktive(syntax, SCHLÜSSELWORT_PROGRAMMPARAMETER);
+}
+
 static void
 spf_syn_herkunft_setzen(SPF_syntax_t* syntax, SYN_knoten_t* knoten, g32 anfang)
 {
@@ -346,9 +353,9 @@ spf_syn_wertparameter_einlesen(BIS_speicher_t* speicher, SPF_syntax_t* syntax, S
     return dekl;
 }
 
-// Ein Eintrag aus `#parameter (…)`; NULL nach einem Fehler
+// Ein Eintrag aus `#parameter (…)` oder `#programmparameter (…)`; NULL nach einem Fehler
 static SYN_knoten_t*
-spf_syn_parameter_einlesen(BIS_speicher_t* speicher, SPF_syntax_t* syntax)
+spf_syn_parameter_einlesen(BIS_speicher_t* speicher, SPF_syntax_t* syntax, w32 programmweit)
 {
     g32 anfang_index = syntax->glied_index;
     SPF_glied_t* name = spf_syn_glied(syntax, 0);
@@ -359,6 +366,12 @@ spf_syn_parameter_einlesen(BIS_speicher_t* speicher, SPF_syntax_t* syntax)
         return NULL;
     }
     spf_syn_weiter(syntax, 2);
+    if (programmweit && spf_syn_ist_schlüsselwort(syntax, SCHLÜSSELWORT_TYP, 0))
+    {
+        spf_syn_parameter_melden(speicher, syntax, name->spanne,
+            "#programmparameter nimmt nur Konstanten auf; ein Typ steht in #parameter.");
+        return NULL;
+    }
 
     SYN_knoten_t* dekl = spf_syn_ist_schlüsselwort(syntax, SCHLÜSSELWORT_TYP, 0)
         ? spf_syn_typparameter_einlesen(speicher, syntax, name)
@@ -368,6 +381,7 @@ spf_syn_parameter_einlesen(BIS_speicher_t* speicher, SPF_syntax_t* syntax)
         return NULL;
     }
     dekl->deklaration->ist_parameter = true;
+    dekl->deklaration->ist_programmweit = programmweit;
     spf_syn_herkunft_setzen(syntax, dekl, anfang_index);
     spf_auflösung_konstante_merken(speicher, syntax, dekl);
 
@@ -376,25 +390,29 @@ spf_syn_parameter_einlesen(BIS_speicher_t* speicher, SPF_syntax_t* syntax)
     return erg;
 }
 
-// `#parameter (Name | Typ = Standard; …).`: je Parameter eine eigene Anweisung. `liste` ist NULL, wo die
-// Direktive nicht stehen darf
+// `#parameter (Name | Typ = Standard; …).` oder `#programmparameter (…).`: je Parameter eine eigene Anweisung.
+// `liste` ist NULL, wo die Direktive nicht stehen darf
 static void
 spf_syn_parameter_liste_einlesen(BIS_speicher_t* speicher, SPF_syntax_t* syntax, BIS_Feld(SYN_knoten_t*)* liste)
 {
+    w32 programmweit = spf_syn_ist_direktive(syntax, SCHLÜSSELWORT_PROGRAMMPARAMETER);
+    w32* schon_da = programmweit ? &syntax->hat_programmparameter : &syntax->hat_parameter;
     SPF_glied_t* raute = spf_syn_weiter(syntax, 2);
     if (liste == NULL || syntax->bedingt_tiefe > 0)
     {
-        spf_syn_parameter_melden(speicher, syntax, raute->spanne,
-            "#parameter steht nur auf Dateiebene und nicht in einem #wenn.");
+        spf_syn_parameter_melden(speicher, syntax, raute->spanne, programmweit
+            ? "#programmparameter steht nur auf Dateiebene und nicht in einem #wenn."
+            : "#parameter steht nur auf Dateiebene und nicht in einem #wenn.");
         liste = NULL;
     }
-    else if (syntax->hat_parameter)
+    else if (*schon_da)
     {
-        spf_syn_parameter_melden(speicher, syntax, raute->spanne,
-            "Eine Datei hat höchstens ein #parameter; alle Parameter stehen in einer Liste.");
+        spf_syn_parameter_melden(speicher, syntax, raute->spanne, programmweit
+            ? "Eine Datei hat höchstens ein #programmparameter; alle Programmparameter stehen in einer Liste."
+            : "Eine Datei hat höchstens ein #parameter; alle Parameter stehen in einer Liste.");
         liste = NULL;
     }
-    syntax->hat_parameter = syntax->hat_parameter || liste != NULL;
+    *schon_da = *schon_da || liste != NULL;
 
     // Wo die Direktive nicht stehen darf, wird nur gelesen, um Folgefehler zu vermeiden
     w32 nachlesen = syntax->nachlesen;
@@ -402,7 +420,7 @@ spf_syn_parameter_liste_einlesen(BIS_speicher_t* speicher, SPF_syntax_t* syntax,
     spf_syn_erwarte(speicher, syntax, SPF_GLIED_RKLAMMER_AUF);
     while (!spf_syn_ist(syntax, SPF_GLIED_RKLAMMER_ZU, 0) && !spf_syn_dateiende(syntax))
     {
-        SYN_knoten_t* parameter = spf_syn_parameter_einlesen(speicher, syntax);
+        SYN_knoten_t* parameter = spf_syn_parameter_einlesen(speicher, syntax, programmweit);
         if (parameter == NULL)
         {
             spf_syn_parameter_überspringen(syntax);
@@ -469,14 +487,14 @@ spf_syn_element_einlesen(
     BIS_speicher_t* speicher, SPF_syntax_t* syntax, BIS_Feld(SYN_knoten_t*)* liste, w32 dateiebene)
 {
     g32 vorher_index = syntax->glied_index;
-    if (dateiebene && spf_syn_ist_direktive(syntax, SCHLÜSSELWORT_PARAMETER))
+    if (dateiebene && spf_syn_ist_parameter_direktive(syntax))
     {
         spf_syn_parameter_liste_einlesen(speicher, syntax, liste);
         return;
     }
     if (syntax->nachlesen && spf_auflösung_ist_parameter(syntax, vorher_index))
     {
-        SYN_knoten_t* parameter = spf_syn_parameter_einlesen(speicher, syntax);
+        SYN_knoten_t* parameter = spf_syn_parameter_einlesen(speicher, syntax, false);
         if (parameter != NULL)
         {
             bis_feld_zgr_hinzufügen(speicher, liste, parameter);

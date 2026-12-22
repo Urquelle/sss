@@ -2009,6 +2009,7 @@ syn_knoten_klonen_intern(BIS_speicher_t* speicher, SYN_knoten_t* knoten, w32 id_
                         ek->glied_ende = e->glied_ende;
                         ek->ist_typ = e->ist_typ;
                         ek->typ = e->typ;
+                        ek->ist_programmweit = e->ist_programmweit;
                         bis_feld_zgr_hinzufügen(speicher, &z->kompositum.eigenschaften, ek);
                     }
                 } break;
@@ -2185,6 +2186,7 @@ syn_knoten_klonen_intern(BIS_speicher_t* speicher, SYN_knoten_t* knoten, w32 id_
             z->marken = q->marken;
             z->ist_beliebig = q->ist_beliebig;
             z->ist_parameter = q->ist_parameter;
+            z->ist_programmweit = q->ist_programmweit;
             z->parameter_gesetzt = q->parameter_gesetzt;
             z->parameter_zuweisung = q->parameter_zuweisung;
             z->parameter_typ = q->parameter_typ;

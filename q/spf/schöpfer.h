@@ -40,6 +40,7 @@ struct SPF_schöpfer_t
     volatile g32 abbruch_angefordert;
     BIS_intern_t* intern;
     SPF_modul_speicher_t* module;
+    SPF_programmparameter_liste_t programmparameter; // gilt für alle Module, auch die der Teilprogramme
     BIS_SegmentFeld(SPF_eingespeister_quelltext_t) eingespeiste_quelltexte;
     g32 nächste_generiert_id;
     g32 einspeisung_runden;

@@ -6862,8 +6862,8 @@ senker_eingebaut_senken(SPF_senker_t* s, SPF_ir_routine_t* r, g32 eingebaut)
             }
         }
         g32 p_anz = (g32)bis_sf_anzahl(&r->parameter_typen);
-        g32 parameter[3] = { SPF_IR_WERT_UNGÜLTIG, SPF_IR_WERT_UNGÜLTIG, SPF_IR_WERT_UNGÜLTIG };
-        for (g32 p = 0; p < p_anz && p < 3; ++p)
+        g32 parameter[SPF_WERKBANK_MAX_ARGUMENTE];
+        for (g32 p = 0; p < p_anz && p < SPF_WERKBANK_MAX_ARGUMENTE; ++p)
         {
             SPF_ir_anweisung_t p_anw = {
                 .op = SPF_IR_OP_PARAMETER,

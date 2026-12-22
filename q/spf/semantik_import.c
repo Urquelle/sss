@@ -786,6 +786,22 @@ sem_typparameter_schranken_prüfen(BIS_speicher_t* speicher, SEM_t* semantik, SY
 // so importiert. Lädt das Programm eine dieser Dateien zusätzlich (`#lade "std/ea.sss"` neben `std/text.sss`), gäbe es
 // jede ihrer Deklarationen zweimal, als verschiedene Typen. Dann gilt das Modul, das `#lade` bringt nichts Neues.
 
+// Programmparameter ändern nichts am Modul: mit ihnen allein ist es dasselbe wie ohne Argumente
+static w32
+sem_import_hat_eigene_werte(const SYN_knoten_t* argumente)
+{
+    for (g32 i = 0; argumente != NULL && i < bis_feld_anzahl(argumente->ausdruck->kompositum.eigenschaften); ++i)
+    {
+        const SYN_ausdruck_kompositum_eigenschaft_t* e =
+            bis_feld_zgr_element(argumente->ausdruck->kompositum.eigenschaften, i);
+        if (!e->ist_programmweit)
+        {
+            return true;
+        }
+    }
+    return false;
+}
+
 static void
 sem_offener_import_merken(BIS_speicher_t* speicher, SEM_t* semantik, const SYN_knoten_t* knoten, SPF_modul_t* modul)
 {
@@ -801,7 +817,7 @@ sem_offener_import_merken(BIS_speicher_t* speicher, SEM_t* semantik, const SYN_k
     SEM_offener_import_t offen = {
         .knoten = knoten,
         .modul = modul,
-        .mit_argumenten = knoten->anweisung->import.argumente != NULL,
+        .mit_argumenten = sem_import_hat_eigene_werte(knoten->anweisung->import.argumente),
     };
     bis_sf_hinzufügen(speicher, &semantik->offene_importe, offen);
 }
@@ -829,7 +845,8 @@ sem_offene_importe_vorziehen(SPF_schöpfer_t* schöpfer, SEM_t* semantik)
     for (g32 i = 0; i < bis_feld_anzahl(semantik->asb->anweisungen); ++i)
     {
         SYN_knoten_t* anweisung = bis_feld_zgr_element(semantik->asb->anweisungen, i);
-        if (anweisung->art != AST_KNOTEN_ANWEISUNG_IMPORT || anweisung->anweisung->import.argumente != NULL
+        if (anweisung->art != AST_KNOTEN_ANWEISUNG_IMPORT
+            || sem_import_hat_eigene_werte(anweisung->anweisung->import.argumente)
             || sem_ist_offener_import_gemerkt(semantik, anweisung))
         {
             continue;

@@ -1,6 +1,6 @@
 # Concept: Module parameters (`#parameter`, `#programmparameter`) and local names (`#lokal`)
 
-**Status:** Designed (grilled on 2026-12-20); stages 1 (`sss-by8.1`), 2 (`sss-by8.2`) and 5 (`sss-by8.5`) implemented  
+**Status:** Designed (grilled on 2026-12-20); stages 1 (`sss-by8.1`), 2 (`sss-by8.2`), 3 (`sss-by8.3`) and 5 (`sss-by8.5`) implemented  
 **Related Issues:** `sss-by8` (epic), `sss-by8.1` to `sss-by8.5`
 
 ---
@@ -91,6 +91,7 @@ bank/SetzeProgrammparameter(»std/json.sss«; »PROTOKOLL«; »wahr«).
 - Allowed only before `Erstellen`; later it is a run-time error, like other settings.
 - The command line has the same switch: `--programmparameter std/json.sss:PROTOKOLL=wahr`.
 - An unknown parameter, or a file that is not part of the program, is an error of the build.
+- The file is looked up like in an `#import` of the main program: next to it, then from the working directory, then in the library. The value may use nothing from the program: literals, operators and `/Eintrag`.
 - Precedence: workbench or command line, then main program, then default. An outer value replaces that of the main program without a message.
 
 ---
@@ -161,13 +162,21 @@ Only the type's own declaration counts. `-> Kern/Option[G32]` is fine even if th
 - `umgebung` exists before the deferred imports, for defaults like `= umgebung/speicherwirt`. Fields whose type comes from such a module are added afterwards.
 - Generic `impl` instances are now unique per template and type across modules. Before, module and importer each made one, and a method of a contract became ambiguous.
 
+### 5.3 Notes on stage 3
+
+- The values live in a table of the `SPF_schöpfer_t`, one entry per declaring file (canonical path) and name. They are read at a single place, where the constant is evaluated (`bed_konstante_auswerten`), so every instance and every `#lade` gets them.
+- Before the first module exists, a preliminary pass (`bed_programmparameter_vorziehen` in `q/spf/bedingt.c`) evaluates the arguments of the main program with a module store, semantics and diagnostics of its own; only the values remain. An argument may be computed with a module that reads the parameter itself, so the pass repeats until no value changes, at most four times. After that it is reported as a cycle.
+- An `#import` inside `#wenn` counts as well. Conditions that need nothing from the program are decided first, so that the import is known before the first module. If a condition depends on a module that has already read the parameter, setting another value is a cycle.
+- An import whose only arguments are program parameters is treated like one without arguments, also next to a `#lade` of the same file (section 2.2).
+- "Main program" means the root file with all files it `#lade`s, in a workbench all its sources.
+
 ---
 
 ## 6. Stages
 
 1. `sss-by8.1`: `#parameter` with constants, arguments at `#import`, instances, diagnostics, language server; `JSON_TIEFE` in `std/json.sss` as first real use.
 2. `sss-by8.2`: type parameters with bounds, with types from other modules and the importer's own, `T == U` and `T | Vertrag` in `#wenn`. Depends on 1.
-3. `sss-by8.3`: `#programmparameter`, workbench and command line. Depends on 1.
+3. `sss-by8.3`: `#programmparameter`, workbench and command line. Done.
 4. `sss-by8.4`: `#lokal`. Independent; `#lokal` inside a parameter list comes with whichever of 1 and 4 is later.
 5. `sss-by8.5`: move `Speicherwirt` to `std/kern.sss`. Done.
 

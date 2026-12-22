@@ -1,0 +1,19 @@
+## Kleines Protokoll, Modul zu beispiel_programmparameter.sss
+
+#programmparameter (
+    ##* Ab dieser Stufe erscheinen Zeilen
+    AB | Stufe = /Warnung;
+    ##* Steht vor jeder Zeile
+    VORSATZ | Text = »«
+).
+
+Stufe || variante { Hinweis. Warnung. Fehler. }
+
+##* Schreibt die Zeile, wenn ihre Stufe eingeschaltet ist, und meldet, ob sie erschien
+Melde || (stufe | Stufe; text | Text) -> Bool
+{
+    wenn N32(stufe) < N32(AB) { ergo unwahr. }
+    #wenn VORSATZ != »« { #ausgabe VORSATZ }
+    #ausgabe text
+    ergo wahr.
+}

@@ -53,6 +53,8 @@ typedef struct BED_t
     SEM_t* semantik;
     SPF_auflösung_t* auflösung;
     BIS_SegmentFeld(BED_benutzt_t) benutzt; // Namen, von denen eine Entscheidung abhängt
+    w32 nur_eigenständige; // was etwas aus dem Programm braucht, wartet (bed_programmparameter_vorziehen)
+    w32 vorlauf;           // bestimmt nur die Werte von `#programmparameter`
 } BED_t;
 
 SPF_auflösung_t*
@@ -146,6 +148,7 @@ spf_auflösung_konstante_merken(BIS_speicher_t* speicher, SPF_syntax_t* syntax, 
                 return;
             }
             SYN_knoten_t* wert = alt->deklaration->initialisierung;
+            knoten->deklaration->ist_programmweit = alt->deklaration->ist_programmweit;
             if (alt->deklaration->parameter_gesetzt)
             {
                 knoten->deklaration->parameter_gesetzt = true;
@@ -188,6 +191,7 @@ spf_auflösung_import_merken(
             SYN_ausdruck_kompositum_eigenschaft_t* q = bis_feld_zgr_element(von, j);
             SYN_ausdruck_kompositum_eigenschaft_t* z = bis_feld_zgr_element(nach, j);
             z->ist_typ = q->ist_typ;
+            z->ist_programmweit = q->ist_programmweit;
             z->ausdruck->wert = q->ausdruck->wert;
             z->ausdruck->datentyp = q->ausdruck->datentyp;
         }
@@ -1275,6 +1279,14 @@ bed_melden_semantik(SEM_t* semantik, SPF_spanne_t spanne, const char* format, BI
 }
 
 static void
+bed_parameter_melden(BED_t* b, SPF_spanne_t spanne, const char* format, BIS_text_t name)
+{
+    char puffer[512];
+    snprintf(puffer, sizeof(puffer), format, (int)name.größe, name.daten != NULL ? name.daten : "");
+    modul_parameter_melden(b->speicher, b->semantik->diagnostik, spanne, puffer, SPF_DIAGNOSTIK_SCHWERE_FEHLER);
+}
+
+static void
 bed_melden(BED_t* b, SPF_spanne_t spanne, const char* format, BIS_text_t name)
 {
     char puffer[512];
@@ -2065,6 +2077,10 @@ bed_auswerten(
         }
     }
 
+    if (b->nur_eigenständige && bis_sf_anzahl(&a.elemente) > 0)
+    {
+        return BED_BLOCKIERT;
+    }
     erg = bed_teilprogramm_ausführen(b, &a, ziel, spezifizierung, NULL);
     if (erg == BED_OK)
     {
@@ -2109,6 +2125,10 @@ bed_konstante_auswerten(BED_t* b, SPF_auflösung_eintrag_t* e)
         case SPF_AUFLÖSUNG_OFFEN: break;
     }
     e->zustand = SPF_AUFLÖSUNG_LÄUFT;
+    if (dekl->deklaration->ist_programmweit)
+    {
+        spf_programmparameter_anwenden(b->schöpfer, dekl);
+    }
 
     // Die Deklaration erneut einlesen: ihr Ausdruck wird im Teilprogramm geprüft
     BIS_Feld(SYN_knoten_t*) liste = bis_feld_zgr(b->speicher, sizeof(SYN_knoten_t));
@@ -2147,6 +2167,10 @@ bed_konstante_auswerten(BED_t* b, SPF_auflösung_eintrag_t* e)
             {
                 dekl->deklaration->initialisierung->wert = ziel->wert;
                 dekl->deklaration->initialisierung->datentyp = ziel->datentyp;
+                if (dekl->deklaration->ist_programmweit)
+                {
+                    spf_programmparameter_gelesen(b->schöpfer, dekl);
+                }
             }
         }
     }
@@ -2156,6 +2180,29 @@ bed_konstante_auswerten(BED_t* b, SPF_auflösung_eintrag_t* e)
         e->zustand = erg == BED_OK ? SPF_AUFLÖSUNG_FERTIG
                    : erg == BED_BLOCKIERT ? SPF_AUFLÖSUNG_OFFEN
                    : SPF_AUFLÖSUNG_FEHLER;
+    }
+    return erg;
+}
+
+static BED_ergebnis_e
+bed_argument_auswerten(BED_t* b, SPF_auflösung_eintrag_t* e, SYN_ausdruck_kompositum_eigenschaft_t* argument)
+{
+    SYN_knoten_t* ausdruck = argument->ausdruck;
+    if (argument->ist_typ || ausdruck->art == AST_KNOTEN_AUSDRUCK_VARIANTE_KURZ || ausdruck->wert != NULL)
+    {
+        return BED_OK;
+    }
+    SYN_knoten_t* ziel = syn_knoten_klonen(b->speicher, ausdruck);
+    if (ziel->art != AST_KNOTEN_AUSDRUCK_AUSFÜHREN)
+    {
+        ziel = syn_ausdruck_ausführen(b->speicher, ausdruck->spanne, ziel);
+    }
+    BED_ergebnis_e erg = bed_auswerten(
+        b, e, e->knoten->herkunft, argument->glied_anfang, argument->glied_ende, NULL, ziel, NULL);
+    if (erg == BED_OK)
+    {
+        ausdruck->wert = ziel->wert;
+        ausdruck->datentyp = ziel->datentyp;
     }
     return erg;
 }
@@ -2180,33 +2227,30 @@ bed_import_auswerten(BED_t* b, SPF_auflösung_eintrag_t* e)
         case SPF_AUFLÖSUNG_OFFEN: break;
     }
     e->zustand = SPF_AUFLÖSUNG_LÄUFT;
-    spf_modul_typargumente_kennzeichnen(b->schöpfer, b->semantik->asb->dateiname, e->dateiname, argumente);
+    e->pfad = spf_modul_argumente_kennzeichnen(b->schöpfer, b->semantik->asb->dateiname, e->dateiname, argumente);
 
     BED_ergebnis_e erg = BED_OK;
     BIS_feld_t werte = argumente->ausdruck->kompositum.eigenschaften;
     for (g32 i = 0; i < bis_feld_anzahl(werte) && erg != BED_BLOCKIERT; ++i)
     {
         SYN_ausdruck_kompositum_eigenschaft_t* argument = bis_feld_zgr_element(werte, i);
-        SYN_knoten_t* ausdruck = argument->ausdruck;
-        if (argument->ist_typ || ausdruck->art == AST_KNOTEN_AUSDRUCK_VARIANTE_KURZ || ausdruck->wert != NULL)
+        if (argument->ist_programmweit && b->semantik->ist_modul)
         {
+            bed_parameter_melden(b, argument->spanne,
+                "»%.*s« ist ein Programmparameter: ihn setzt nur das Hauptprogramm, kein importiertes Modul.",
+                argument->name);
+            erg = BED_FEHLER;
             continue;
         }
-        SYN_knoten_t* ziel = syn_knoten_klonen(b->speicher, ausdruck);
-        if (ziel->art != AST_KNOTEN_AUSDRUCK_AUSFÜHREN)
-        {
-            ziel = syn_ausdruck_ausführen(b->speicher, ausdruck->spanne, ziel);
-        }
-        BED_ergebnis_e teil = bed_auswerten(
-            b, e, argumente->herkunft, argument->glied_anfang, argument->glied_ende, NULL, ziel, NULL);
-        if (teil == BED_OK)
-        {
-            ausdruck->wert = ziel->wert;
-            ausdruck->datentyp = ziel->datentyp;
-        }
-        else
+        BED_ergebnis_e teil = bed_argument_auswerten(b, e, argument);
+        if (teil != BED_OK)
         {
             erg = teil;
+        }
+        else if (argument->ist_programmweit
+            && !spf_programmparameter_setzen(b->schöpfer, b->semantik->diagnostik, e->pfad, argument, b->vorlauf))
+        {
+            erg = BED_FEHLER;
         }
     }
 
@@ -2248,6 +2292,289 @@ bed_bedingung_auswerten(BED_t* b, SPF_auflösung_eintrag_t* e, w32* wahr)
     }
     *wahr = ziel->wert->art == BIS_WERT_ART_WAHRHEITSWERT ? ziel->wert->wert_w32 != 0 : ziel->wert->wert_g64 != 0;
     return BED_OK;
+}
+
+// --- Programmparameter --------------------------------------------------------------------------
+//
+// Ein `#programmparameter` gilt in jedem Modul, auch in solchen, die vor dem `#import` mit dem Wert geladen
+// werden. Darum bestimmt ein Vorlauf die Werte, bevor das erste Modul entsteht. Ein Wert wie `{ /LAUT = STUFE > 1 }`
+// kann beim Rechnen selbst Module laden, die den Parameter lesen: dann wird mit dem neuen Wert wiederholt, bis er
+// sich nicht mehr ändert.
+
+#define BED_MAX_DURCHLÄUFE 4
+
+typedef struct BED_argumentstand_t
+{
+    SYN_knoten_t* ausdruck;
+    BIS_wert_t* wert;
+    SEM_datentyp_t* datentyp;
+} BED_argumentstand_t;
+
+typedef struct BED_konstantenstand_t
+{
+    SPF_auflösung_zustand_e zustand;
+    SYN_knoten_t* initialisierung;
+    BIS_wert_t* wert;
+    SEM_datentyp_t* datentyp;
+    w32 gesetzt;
+} BED_konstantenstand_t;
+
+typedef struct BED_stand_t
+{
+    BIS_SegmentFeld(BED_konstantenstand_t) konstanten;
+    BIS_SegmentFeld(SPF_auflösung_zustand_e) importe;
+    BIS_SegmentFeld(BED_argumentstand_t) argumente;
+    n64 ausgelassene;
+} BED_stand_t;
+
+static void
+bed_stand_merken(BED_t* b, BED_stand_t* stand)
+{
+    *stand = (BED_stand_t){0};
+    bis_sf_init(&stand->konstanten);
+    bis_sf_init(&stand->importe);
+    bis_sf_init(&stand->argumente);
+    stand->ausgelassene = bis_sf_anzahl(&b->auflösung->ausgelassene);
+    for (n64 i = 0; i < bis_sf_anzahl(&b->auflösung->konstanten); ++i)
+    {
+        const SPF_auflösung_eintrag_t* e = bis_sf_element(&b->auflösung->konstanten, i);
+        SYN_knoten_t* init = e->knoten->deklaration->initialisierung;
+        BED_konstantenstand_t k = {
+            .zustand = e->zustand,
+            .initialisierung = init,
+            .wert = init != NULL ? init->wert : NULL,
+            .datentyp = init != NULL ? init->datentyp : NULL,
+            .gesetzt = e->knoten->deklaration->parameter_gesetzt,
+        };
+        bis_sf_hinzufügen(b->speicher, &stand->konstanten, k);
+    }
+    for (n64 i = 0; i < bis_sf_anzahl(&b->auflösung->importe); ++i)
+    {
+        const SPF_auflösung_eintrag_t* e = bis_sf_element(&b->auflösung->importe, i);
+        bis_sf_hinzufügen(b->speicher, &stand->importe, e->zustand);
+        BIS_feld_t werte = e->knoten->ausdruck->kompositum.eigenschaften;
+        for (g32 k = 0; k < bis_feld_anzahl(werte); ++k)
+        {
+            SYN_ausdruck_kompositum_eigenschaft_t* argument = bis_feld_zgr_element(werte, k);
+            BED_argumentstand_t a = {
+                .ausdruck = argument->ausdruck,
+                .wert = argument->ausdruck->wert,
+                .datentyp = argument->ausdruck->datentyp,
+            };
+            bis_sf_hinzufügen(b->speicher, &stand->argumente, a);
+        }
+    }
+}
+
+static void
+bed_stand_herstellen(BED_t* b, BED_stand_t* stand)
+{
+    for (n64 i = 0; i < bis_sf_anzahl(&stand->konstanten); ++i)
+    {
+        const BED_konstantenstand_t* k = bis_sf_element(&stand->konstanten, i);
+        SPF_auflösung_eintrag_t* e = bis_sf_element(&b->auflösung->konstanten, i);
+        e->zustand = k->zustand;
+        e->knoten->deklaration->initialisierung = k->initialisierung;
+        e->knoten->deklaration->parameter_gesetzt = k->gesetzt;
+        if (k->initialisierung != NULL)
+        {
+            k->initialisierung->wert = k->wert;
+            k->initialisierung->datentyp = k->datentyp;
+        }
+    }
+    for (n64 i = 0; i < bis_sf_anzahl(&stand->importe); ++i)
+    {
+        SPF_auflösung_eintrag_t* e = bis_sf_element(&b->auflösung->importe, i);
+        e->zustand = bis_sf_wert(&stand->importe, i);
+    }
+    for (n64 i = 0; i < bis_sf_anzahl(&stand->argumente); ++i)
+    {
+        const BED_argumentstand_t* a = bis_sf_element(&stand->argumente, i);
+        a->ausdruck->wert = a->wert;
+        a->ausdruck->datentyp = a->datentyp;
+    }
+    while (bis_sf_anzahl(&b->auflösung->ausgelassene) > stand->ausgelassene)
+    {
+        bis_sf_entfernen_ende(&b->auflösung->ausgelassene);
+    }
+}
+
+// Braucht das Argument nichts aus dem Programm?
+static w32
+bed_ist_literal(const SYN_knoten_t* k)
+{
+    switch (k->art)
+    {
+        case AST_KNOTEN_AUSDRUCK_GANZZAHL:
+        case AST_KNOTEN_AUSDRUCK_DEZIMALZAHL:
+        case AST_KNOTEN_AUSDRUCK_TEXT:
+        case AST_KNOTEN_AUSDRUCK_VARIANTE_KURZ: return true;
+        case AST_KNOTEN_AUSDRUCK_BEZEICHNER:
+            return bis_text_ist_gleich(k->ausdruck->bezeichner.wert, bis_text(SCHLÜSSELWORT_WAHR))
+                || bis_text_ist_gleich(k->ausdruck->bezeichner.wert, bis_text(SCHLÜSSELWORT_UNWAHR));
+        case AST_KNOTEN_AUSDRUCK_KLAMMER: return bed_ist_literal(k->ausdruck->klammer.ausdruck);
+        case AST_KNOTEN_AUSDRUCK_UNÄR:
+            return k->ausdruck->unär.op == AST_AUSDRUCK_UNÄR_MINUS && bed_ist_literal(k->ausdruck->unär.ausdruck);
+        default: return false;
+    }
+}
+
+// Ein Durchlauf mit eigenen Modulen, eigener Semantik und eigenen Meldungen: es bleiben nur die Werte im Schöpfer.
+// `unwahr`: ein Wert wartet noch auf ein `#wenn`
+static w32
+bed_vorlauf(BED_t* b, w32 rechnet)
+{
+    SPF_schöpfer_t* sch = b->schöpfer;
+    BIS_speicher_t* sp = b->speicher;
+    BED_stand_t stand;
+    bed_stand_merken(b, &stand);
+    SPF_modul_speicher_t* module = sch->module;
+    BIS_kette_eintrag_t* empfänger = sch->empfänger.stamm;
+    sch->empfänger.stamm = NULL;
+    sch->module = spf_modul_speicher_erstellen(sp);
+    spf_modul_speicher_init(sp, sch->module);
+
+    SYN_asb_t* asb = sp->Anfordern(sp, sizeof(SYN_asb_t));
+    *asb = *b->semantik->asb;
+    SEM_t* sem = sem_neu(sp, asb, b->semantik->system, spf_sem_zone(sp, bis_text("global"), b->semantik->system));
+    sem->schöpfer = sch;
+    BED_t lauf = { .schöpfer = sch, .speicher = sp, .semantik = sem, .auflösung = b->auflösung, .vorlauf = true };
+    bis_sf_init(&lauf.benutzt);
+    if (rechnet)
+    {
+        sem_importierte_dateien_auslassen(sch, sem);
+    }
+
+    w32 erg = true;
+    for (n64 i = 0; i < bis_sf_anzahl(&b->auflösung->importe); ++i)
+    {
+        SPF_auflösung_eintrag_t* e = bis_sf_element(&b->auflösung->importe, i);
+        if (e->vorgezogen || !bed_lebt(b, e->knoten))
+        {
+            continue;
+        }
+        BIS_feld_t werte = e->knoten->ausdruck->kompositum.eigenschaften;
+        SPF_auflösung_zustand_e vorher = e->zustand;
+        e->zustand = SPF_AUFLÖSUNG_LÄUFT;
+        for (g32 k = 0; k < bis_feld_anzahl(werte); ++k)
+        {
+            SYN_ausdruck_kompositum_eigenschaft_t* argument = bis_feld_zgr_element(werte, k);
+            if (!argument->ist_programmweit)
+            {
+                continue;
+            }
+            BED_ergebnis_e teil = bed_argument_auswerten(&lauf, e, argument);
+            erg = erg && teil != BED_BLOCKIERT;
+            if (teil == BED_OK)
+            {
+                spf_programmparameter_setzen(sch, sem->diagnostik, e->pfad, argument, true);
+            }
+        }
+        e->zustand = vorher;
+    }
+
+    bed_stand_herstellen(b, &stand);
+    sch->module = module;
+    sch->empfänger.stamm = empfänger;
+    return erg;
+}
+
+static void
+bed_programmparameter_vorziehen(BED_t* b)
+{
+    if (b->semantik->ist_modul)
+    {
+        return; // meldet bed_import_auswerten
+    }
+    w32 etwas = false;
+    w32 rechnet = false;
+    for (n64 i = 0; i < bis_sf_anzahl(&b->auflösung->importe); ++i)
+    {
+        SPF_auflösung_eintrag_t* e = bis_sf_element(&b->auflösung->importe, i);
+        if (e->vorgezogen || !bed_lebt(b, e->knoten))
+        {
+            continue;
+        }
+        e->pfad = spf_modul_argumente_kennzeichnen(
+            b->schöpfer, b->semantik->asb->dateiname, e->dateiname, e->knoten);
+        BIS_feld_t werte = e->knoten->ausdruck->kompositum.eigenschaften;
+        w32 programmweit = false;
+        for (g32 k = 0; k < bis_feld_anzahl(werte); ++k)
+        {
+            const SYN_ausdruck_kompositum_eigenschaft_t* argument = bis_feld_zgr_element(werte, k);
+            programmweit = programmweit || argument->ist_programmweit;
+            rechnet = rechnet || (argument->ist_programmweit && !bed_ist_literal(argument->ausdruck));
+        }
+        e->vorgezogen = !programmweit;
+        etwas = etwas || programmweit;
+    }
+    if (!etwas)
+    {
+        return;
+    }
+
+    SPF_programmparameter_liste_t* liste = &b->schöpfer->programmparameter;
+    for (n64 i = 0; i < bis_sf_anzahl(liste); ++i)
+    {
+        SPF_programmparameter_t* p = bis_sf_element(liste, i);
+        p->endgültig = p->gelesen;
+    }
+    w32 vollständig = false;
+    w32 stabil = false;
+    for (g32 lauf = 0; lauf < BED_MAX_DURCHLÄUFE && !stabil; ++lauf)
+    {
+        vollständig = bed_vorlauf(b, rechnet);
+        stabil = true;
+        for (n64 i = 0; i < bis_sf_anzahl(liste); ++i)
+        {
+            SPF_programmparameter_t* p = bis_sf_element(liste, i);
+            if (!p->endgültig)
+            {
+                stabil = stabil && !modul_programmparameter_überholt(p);
+                p->gelesen = false;
+            }
+        }
+    }
+    for (n64 i = 0; i < bis_sf_anzahl(&b->auflösung->importe); ++i)
+    {
+        SPF_auflösung_eintrag_t* e = bis_sf_element(&b->auflösung->importe, i);
+        if (e->vorgezogen || !bed_lebt(b, e->knoten))
+        {
+            continue;
+        }
+        e->vorgezogen = vollständig;
+        if (!stabil)
+        {
+            bed_parameter_melden(b, e->knoten->spanne,
+                "Zyklus: der Wert eines Programmparameters hängt von einem Modul ab, das ihn selbst verwendet.%.*s",
+                bis_text(""));
+            e->zustand = SPF_AUFLÖSUNG_FEHLER;
+            e->vorgezogen = true;
+        }
+    }
+}
+
+// Steht in einem offenen Zweig noch ein `#import`, das einen Programmparameter setzen könnte?
+static w32
+bed_erwartet_programmparameter(BED_t* b)
+{
+    for (n64 i = 0; !b->semantik->ist_modul && i < bis_sf_anzahl(&b->auflösung->importe); ++i)
+    {
+        const SPF_auflösung_eintrag_t* e = bis_sf_element(&b->auflösung->importe, i);
+        for (n64 k = 0; k < bis_sf_anzahl(&b->auflösung->bedingte) && !e->vorgezogen; ++k)
+        {
+            SPF_auflösung_eintrag_t* w = bis_sf_element(&b->auflösung->bedingte, k);
+            if (bed_offen(b, w)
+                && (bed_im_bereich(w->knoten->herkunft, w->knoten->anweisung->bedingt.dann_anfang,
+                        w->knoten->anweisung->bedingt.dann_ende, e->knoten)
+                    || bed_im_bereich(w->knoten->herkunft, w->knoten->anweisung->bedingt.sonst_anfang,
+                        w->knoten->anweisung->bedingt.sonst_ende, e->knoten)))
+            {
+                return true;
+            }
+        }
+    }
+    return false;
 }
 
 // --- Runden -------------------------------------------------------------------------------------
@@ -2310,11 +2637,17 @@ bed_flachlegen(BED_t* b)
 static void
 bed_runden(BED_t* b)
 {
+    w32 stockt = false; // eine Runde nur mit eigenständigen Bedingungen brachte nichts
     for (;;)
     {
         // Jede Runde kann `#lade` und `#import` freilegen. Ein Teilprogramm soll Namen aus einem Modul nicht ein
-        // zweites Mal geladen vorfinden
-        sem_importierte_dateien_auslassen(b->schöpfer, b->semantik);
+        // zweites Mal geladen vorfinden. Module lädt sie erst, wenn die Programmparameter feststehen
+        bed_programmparameter_vorziehen(b);
+        b->nur_eigenständige = !stockt && bed_erwartet_programmparameter(b);
+        if (!b->nur_eigenständige)
+        {
+            sem_importierte_dateien_auslassen(b->schöpfer, b->semantik);
+        }
         BIS_SegmentFeld(SPF_auflösung_eintrag_t*) entschieden = {0};
         BIS_SegmentFeld(w32) werte = {0};
         bis_sf_init(&entschieden);
@@ -2369,6 +2702,13 @@ bed_runden(BED_t* b)
         if (bis_sf_anzahl(&entschieden) > 0)
         {
             bed_flachlegen(b);
+            stockt = false;
+            continue;
+        }
+        if (b->nur_eigenständige)
+        {
+            stockt = true;
+            b->nur_eigenständige = false;
             continue;
         }
         if (gescheitert > 0)

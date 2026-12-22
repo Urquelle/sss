@@ -11,6 +11,7 @@
 #include "spf/syntax.h"
 #include "spf/zone.h"
 
+#include <stdarg.h>
 #include <stdio.h>
 #include <string.h>
 

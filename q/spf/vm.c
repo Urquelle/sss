@@ -2607,8 +2607,8 @@ vm_routine_ausführen_kern(
                     erg.fehler_text = meldung;
                     goto ende;
                 }
-                n64 argumente[3] = {0};
-                for (g32 k = 0; k < bef->arg_anzahl && k < 3; ++k)
+                n64 argumente[SPF_WERKBANK_MAX_ARGUMENTE] = {0};
+                for (g32 k = 0; k < bef->arg_anzahl && k < SPF_WERKBANK_MAX_ARGUMENTE; ++k)
                 {
                     argumente[k] = regs[bis_sf_wert(&prog->aufruf_argumente, (n64)(bef->arg_start + k))].n;
                 }

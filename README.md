@@ -609,7 +609,22 @@ Spiele || #import "bestenliste.sss" { /Eintrag = Spielstand; /PLÄTZE = 2 }.
 - Im Modul gehen `TypGröße(Eintrag)`, `Eintrag == G32` und `Eintrag | Kern/Ordnung` auch in `#wenn` und Konstanten.
 - Ein übergebener Typ darf in seinen Feldern und Signaturen nichts aus dem Modul brauchen, das ihn bekommt (Zyklus).
 
-Beispiele: [`d/beispiel_modulparameter.sss`](d/beispiel_modulparameter.sss), [`d/beispiel_modultypen.sss`](d/beispiel_modultypen.sss). Einzelheiten: [`k/module-parameters.md`](k/module-parameters.md).
+Ein **Programmparameter** gilt im ganzen Programm, in jedem Modul, das die Datei einbindet:
+
+```sss
+## protokoll.sss
+#programmparameter (AB | Stufe = /Warnung).
+
+## Hauptprogramm; die Reihenfolge der #import spielt keine Rolle
+Lager     || #import "lager.sss".                          ## verwendet protokoll.sss ebenfalls
+Protokoll || #import "protokoll.sss" { /AB = /Hinweis }.
+```
+
+- Nur das Hauptprogramm samt seiner `#lade`-Dateien setzt ihn. Zwei verschiedene Werte sind ein Fehler.
+- Von außen geht er vor: `e/sss --programmparameter protokoll.sss:AB=/Fehler haupt.sss`, in einer Werkbank `bank/SetzeProgrammparameter(»protokoll.sss«; »AB«; »/Fehler«)`.
+- Typen gibt es hier nicht, und die Werte trennen keine Ausprägungen.
+
+Beispiele: [`d/beispiel_modulparameter.sss`](d/beispiel_modulparameter.sss), [`d/beispiel_modultypen.sss`](d/beispiel_modultypen.sss), [`d/beispiel_programmparameter.sss`](d/beispiel_programmparameter.sss). Einzelheiten: [`k/module-parameters.md`](k/module-parameters.md).
 
 #### Binär-Einbettung (`#einbetten`)
 
@@ -1034,6 +1049,7 @@ Alle Kernfeatures lassen sich direkt mit dem Ersteller ausführen:
 | [`d/beispiel_zahlenhelfer.sss`](d/beispiel_zahlenhelfer.sss) | `Min`, `Max`, `Begrenze`, `GanzePotenz`, `Gerundet` und `Rechteck` | `e/sss d/beispiel_zahlenhelfer.sss` |
 | [`d/beispiel_teilsicht.sss`](d/beispiel_teilsicht.sss) | Teilsichten `b[a..c]` auf Feld, Sicht, Mehrfach-Zeiger und Text | `e/sss d/beispiel_teilsicht.sss` |
 | [`d/beispiel_modulparameter.sss`](d/beispiel_modulparameter.sss) | Modulparameter: `#parameter`, Ausprägungen mit `#import "…" { /NAME = Wert }` | `e/sss d/beispiel_modulparameter.sss` |
+| [`d/beispiel_programmparameter.sss`](d/beispiel_programmparameter.sss) | Programmparameter: `#programmparameter`, vom Hauptprogramm oder mit `--programmparameter` gesetzt | `e/sss d/beispiel_programmparameter.sss` |
 | [`d/beispiel_modultypen.sss`](d/beispiel_modultypen.sss) | Typparameter eines Moduls mit Schranke: `Eintrag \| typ \| Kern/Ordnung = G32`, eigener Typ des Importeurs | `e/sss d/beispiel_modultypen.sss` |
 | [`d/beispiel_typkonstanten.sss`](d/beispiel_typkonstanten.sss) | Eingebaute Typkonstanten (`MIN`, `MAX`, `BITS`, `EPSILON`, `UNENDLICH`, `NAN`, …) & assoziierte `impl`-Konstanten (`Farbe`, `Vek3`, `Dauer`) | `e/sss d/beispiel_typkonstanten.sss` |
 | [`d/beispiel_fremd.sss`](d/beispiel_fremd.sss) | `fremd`-Block, C-Laufzeit, `Option[[*]T]`, `std/c.sss` | `e/sss --backend x64 -o e/fremd.exe d/beispiel_fremd.sss` |

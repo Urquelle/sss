@@ -4,6 +4,14 @@ Alle wesentlichen Änderungen am **SSS**-Ersteller, der Bytecode-VM, der Standar
 
 Das Format orientiert sich an [Keep a Changelog](https://keepachangelog.com/de/1.1.0/), und Releases folgen [Semantic Versioning](https://semver.org/lang/de/).
 
+## [Unveröffentlicht]
+
+### Hinzugefügt
+- **Programmparameter (`sss-by8.3`, `k/module-parameters.md`):** `#programmparameter (AB | Stufe = /Warnung).` deklariert Konstanten, die im ganzen Programm denselben Wert haben, auch in Modulen, die vor dem Setzen importiert werden.
+  - Das Hauptprogramm setzt sie wie Modulparameter: `#import "protokoll.sss" { /AB = /Hinweis }`. Ein importiertes Modul darf das nicht, zwei verschiedene Werte sind ein Fehler (E0056).
+  - Von außen: `--programmparameter protokoll.sss:AB=/Fehler` (mehrfach möglich) oder `bank/SetzeProgrammparameter(datei; name; quelltext)` in einer Werkbank. Diese Werte gehen dem Hauptprogramm vor.
+  - Beispiel `d/beispiel_programmparameter.sss`.
+
 ## [0.57.0] - 2026-12-22
 
 ### Hinzugefügt

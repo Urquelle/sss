@@ -158,6 +158,7 @@ struct SPF_werkbank_t
     g64 zahlen[WB_ZAHL_ANZAHL];
     BIS_SegmentFeld(wb_eingabe_t) eingaben;
     BIS_SegmentFeld(wb_abo_t) abos;
+    BIS_SegmentFeld(SPF_programmparameter_angabe_t) programmparameter;
 
     // Überlebt »Baue« bis »Zerstöre« (für Deklarationen, Module, Syntaxbaum, später IR)
     BIS_speicher_t bau_arena;
@@ -668,6 +669,15 @@ werkbank_übersetzen(SPF_werkbank_t* bank, BIS_speicher_t* pspeicher, BIS_speich
     spf_werkbank_dienst_init(pspeicher, innen, dienst->bs, dienst->ausgabe, dienst->fehler_ausgabe);
     innen->tiefe = dienst->tiefe + 1;
 
+    n64 parameter_anzahl = bis_sf_anzahl(&bank->programmparameter);
+    SPF_programmparameter_angabe_t* parameter = pspeicher->Anfordern(
+        pspeicher, (g64)(parameter_anzahl + 1) * (g64)sizeof(SPF_programmparameter_angabe_t));
+    for (n64 i = 0; i < parameter_anzahl; ++i)
+    {
+        parameter[i] = bis_sf_wert(&bank->programmparameter, i);
+        parameter[i].arbeitspfad = werkbank_pfad(bank, pspeicher, parameter[i].datei);
+    }
+
     static const g32 stufen[] = { -1, SPF_OPT_STUFE_O0, SPF_OPT_STUFE_O1, SPF_OPT_STUFE_O2, SPF_OPT_STUFE_OS };
     g64 opt = bank->zahlen[WB_ZAHL_OPT];
     SPF_bau_einstellungen_t einstellungen = {
@@ -679,6 +689,8 @@ werkbank_übersetzen(SPF_werkbank_t* bank, BIS_speicher_t* pspeicher, BIS_speich
         .bib = bank->zahlen[WB_ZAHL_BIB] != 0,
         .dekl = dekl.größe > 0 ? dekl.daten : NULL,
         .nur_prüfen = nur_prüfen,
+        .programmparameter = parameter,
+        .programmparameter_anzahl = (g32)parameter_anzahl,
         .opt = opt >= 0 && opt < 5 ? stufen[opt] : -1,
         .asb_ausgabe = bank->zahlen[WB_ZAHL_ASB] != 0 ? dienst->ausgabe : NULL,
         .ir_ausgabe = bank->zahlen[WB_ZAHL_IR] != 0 ? dienst->ausgabe : NULL,
@@ -852,6 +864,7 @@ werkbank_neu(
     bank->zahlen[WB_ZAHL_FÄDEN] = 1;
     bis_sf_init(&bank->eingaben);
     bis_sf_init(&bank->abos);
+    bis_sf_init(&bank->programmparameter);
     bis_sf_init(&bank->deklarationen);
     wb_asb_zustand_zurücksetzen(bank);
     bank->kennung = (n64)bis_sf_anzahl(&dienst->bänke) + 1;
@@ -995,6 +1008,17 @@ werkbank_ausführen(
                 bank->zahlen[argumente[1]] = (g64)argumente[2];
             }
             return true;
+        case SPF_WERKBANK_PROGRAMMPARAMETER:
+        {
+            SPF_programmparameter_angabe_t neu = {
+                .datei = werkbank_kopie(&bank->speicher, sicht->TextLesen(sicht, argumente[1])),
+                .arbeitspfad = bis_text(""),
+                .name = werkbank_kopie(&bank->speicher, sicht->TextLesen(sicht, argumente[2])),
+                .wert = werkbank_kopie(&bank->speicher, sicht->TextLesen(sicht, argumente[3])),
+            };
+            bis_sf_hinzufügen(&bank->speicher, &bank->programmparameter, neu);
+            return true;
+        }
         case SPF_WERKBANK_ABONNIERE:
         {
             wb_abo_t abo = { .routine = argumente[1], .zustand = argumente[2] };

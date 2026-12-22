@@ -36,6 +36,7 @@ erfolg |= bank/Erstellen().
 
 - `einstellungen` holds every command line switch that affects translation, with the command line defaults. With backend `/Vm`, `Erstellen` runs the start routine of the target.
 - Rights are not inherited: `--ohne-fremd` on the outer run does not apply inside; the workbench has `einstellungen/ohne_fremd`. This is a deliberate decision.
+- `bank/SetzeProgrammparameter(datei; name; quelltext)` sets a `#programmparameter` (`k/module-parameters.md`, section 3.1), like `--programmparameter datei:NAME=value`. It wins over the main program and is locked while `Erstellen` runs.
 - `arbeitsverzeichnis` only decides how the Ersteller resolves relative paths. The process directory never changes, so a program that runs in the workbench opens files relative to the process.
 - Several files form one program, as if `#lade`d one after the other. The command line `--check` with several files is a different thing (each file on its own).
 - `Erstellen` returns when everything is done. While it runs, changing that workbench is a run-time error.

@@ -114,6 +114,8 @@ modul_prüfer_alle_prüfungen_ausführen(SPF_schöpfer_t* schöpfer, Modul_Prüf
     modul_prüfer_ausführen(schöpfer, prüfer, bis_text("Modul #parameter: Fehlermeldungen (sss-by8.1)"), modul_prüfer_parameter_fehler_prüfen, ausgabe);
     modul_prüfer_ausführen(schöpfer, prüfer, bis_text("Modul #parameter: Typen, gleiche Typen, gleiches Modul (sss-by8.2)"), modul_prüfer_typparameter_ausprägungen_prüfen, ausgabe);
     modul_prüfer_ausführen(schöpfer, prüfer, bis_text("Modul #parameter: Fehlermeldungen zu Typen (sss-by8.2)"), modul_prüfer_typparameter_fehler_prüfen, ausgabe);
+    modul_prüfer_ausführen(schöpfer, prüfer, bis_text("Modul #programmparameter: ein Wert im ganzen Programm (sss-by8.3)"), modul_prüfer_programmparameter_prüfen, ausgabe);
+    modul_prüfer_ausführen(schöpfer, prüfer, bis_text("Modul #programmparameter: Fehlermeldungen (sss-by8.3)"), modul_prüfer_programmparameter_fehler_prüfen, ausgabe);
 }
 
 Prüfung_Ergebnis
@@ -939,5 +941,168 @@ modul_prüfer_lade_und_import_prüfen(SPF_schöpfer_t* schöpfer, Modul_Prüfer*
         anzahl += strstr(m->fehler->text.daten, "fehlt.sss") != NULL ? 1 : 0;
     }
     TEST_ANNAHME_GL_G32(1, anzahl, "Eine fehlende Importdatei muss genau einmal gemeldet werden");
+    return prüfung_ergebnis_erfolg();
+}
+
+static QS_virtuelle_datei_t qs_programmparameter_dateien[] = {
+    {
+        .pfad = "pp/m.sss",
+        .inhalt = "Stufe || variante { Still. Laut. }\n"
+                  "#programmparameter (AN | Bool = unwahr; TIEFE | N64 = 2; STUFE | Stufe = /Still).\n"
+                  "#parameter (N | N64 = 1).\n"
+                  "P || schablone { x | [TIEFE]G32. }\n",
+    },
+    // Hängt an TIEFE und wird vor dem Setzen importiert
+    { .pfad = "pp/a.sss", .inhalt = "M || #import »m.sss«.\n#wenn M/TIEFE == 7 { ART || 1. } sonst { ART || 2. }\n" },
+    { .pfad = "pp/l.sss", .inhalt = "#lade »m.sss«\nGELADEN || TIEFE.\n" },
+    { .pfad = "pp/setzt.sss", .inhalt = "M || #import »m.sss« { /AN = wahr }.\n" },
+    { .pfad = "pp/lädt.sss", .inhalt = "M || #import »m.sss« { /TIEFE = 7 }.\n" },
+};
+
+static g64
+qs_programmparameter_wert(SEM_t* sem, const char* modul, const char* name)
+{
+    SEM_symbol_t* m = qs_modul_symbol(sem, modul);
+    SEM_symbol_t* s = m != NULL ? spf_sem_zone_symbol_suchen(m->zone, bis_text((char*)name), false) : NULL;
+    return s != NULL ? (g64)s->konst_ganz_wert : -1;
+}
+
+Prüfung_Ergebnis
+modul_prüfer_programmparameter_prüfen(SPF_schöpfer_t* schöpfer, Modul_Prüfer* prüfer)
+{
+    (void)prüfer;
+    static const char kopf[] = "A || #import »a.sss«.\nL || #import »l.sss«.\nN3 || #import »m.sss« { /N = 3 }.\n";
+    static const char ende[] = "Ausführen || () -> G32 { ergo 0. }\n";
+    static const struct
+    {
+        const char* setzen;
+        const char* außen;
+        g64 erwartet;
+    } fälle[] = {
+        { "", NULL, 2 },
+        { "S || #import »m.sss« { /TIEFE = 7 }.\n", NULL, 7 },
+        { "S || #import »m.sss« { /TIEFE = EIGEN + 3; /N = 5 }.\nEIGEN || 4.\n", NULL, 7 },
+        { "S || #import »m.sss« { /TIEFE = #! F() }.\nF || () -> N64 { ergo 7. }\n", NULL, 7 },
+        { "S || #import »m.sss« { /TIEFE = 7 }.\nT || #import »m.sss« { /TIEFE = 9 - 2 }.\n", NULL, 7 },
+        { "#lade »lädt.sss«\n", NULL, 7 },
+        { "#wenn BETRIEBSSYSTEM == BETRIEBSSYSTEM { S || #import »m.sss« { /TIEFE = 7 }. }\n", NULL, 7 },
+        { "", "7", 7 },
+        { "S || #import »m.sss« { /TIEFE = 3 }.\n", "3 + 4", 7 },
+    };
+    for (g32 i = 0; i < (g32)(sizeof(fälle) / sizeof(fälle[0])); ++i)
+    {
+        SPF_schöpfer_t lokal = qs_modul_schöpfer_neu(schöpfer->pspeicher, qs_programmparameter_dateien, 5);
+        SPF_diagnostik_t* diagnostik = spf_diagnostik(schöpfer->pspeicher);
+        if (fälle[i].außen != NULL)
+        {
+            SPF_programmparameter_angabe_t angabe = {
+                .datei = bis_text("m.sss"),
+                .arbeitspfad = bis_text("m.sss"),
+                .name = bis_text("TIEFE"),
+                .wert = bis_text((char*)fälle[i].außen),
+            };
+            BIS_text_t meldung = spf_programmparameter_vorgeben(&lokal, bis_text("pp/haupt.sss"), &angabe, diagnostik);
+            TEST_ANNAHME(meldung.größe == 0, "Vorgabe muss angenommen werden");
+        }
+        char quelle[1024];
+        snprintf(quelle, sizeof(quelle), "%s%s%s", kopf, fälle[i].setzen, ende);
+        SEM_t* sem = qs_modul_analysieren(&lokal, "pp/haupt.sss", quelle, true, NULL);
+        TEST_ANNAHME_GL_G32(0, bis_feld_anzahl(sem->diagnostik->meldungen), (char*)fälle[i].setzen);
+        TEST_ANNAHME(qs_programmparameter_wert(sem, "L", "GELADEN") == fälle[i].erwartet, "Wert in der geladenen Datei");
+        TEST_ANNAHME(qs_programmparameter_wert(sem, "N3", "TIEFE") == fälle[i].erwartet, "Wert in einer anderen Ausprägung");
+        TEST_ANNAHME(qs_programmparameter_wert(sem, "A", "ART") == (fälle[i].erwartet == 7 ? 1 : 2),
+            "Ein früher importiertes Modul muss den Wert schon kennen");
+        TEST_ANNAHME(spf_programmparameter_vorgaben_prüfen(&lokal).größe == 0, "Die Datei gehört zum Programm");
+    }
+
+    // Ein Programmparameter macht keine eigene Ausprägung
+    SPF_schöpfer_t lokal = qs_modul_schöpfer_neu(schöpfer->pspeicher, qs_programmparameter_dateien, 5);
+    SEM_t* sem = qs_modul_analysieren(&lokal, "pp/haupt.sss",
+        "A || #import »m.sss«.\nB || #import »m.sss« { /TIEFE = 7; /STUFE = /Laut }.\nC || #import »m.sss« { /TIEFE = 7; /N = 2 }.\n"
+        "Ausführen || () -> G32 { a | A/P = {}. b | B/P = a. ergo 0. }\n", true, NULL);
+    TEST_ANNAHME_GL_G32(0, bis_feld_anzahl(sem->diagnostik->meldungen), "Dasselbe Modul mit und ohne Argument");
+    TEST_ANNAHME(qs_modul_symbol(sem, "A")->zone == qs_modul_symbol(sem, "B")->zone, "Nicht Teil des Schlüssels");
+    TEST_ANNAHME(qs_modul_symbol(sem, "A")->zone != qs_modul_symbol(sem, "C")->zone, "#parameter trennt weiterhin");
+    return prüfung_ergebnis_erfolg();
+}
+
+Prüfung_Ergebnis
+modul_prüfer_programmparameter_fehler_prüfen(SPF_schöpfer_t* schöpfer, Modul_Prüfer* prüfer)
+{
+    (void)prüfer;
+    static const struct
+    {
+        const char* kopf;
+        g32 kennung;
+        const char* text; // steht in der Meldung
+    } fälle[] = {
+        { "S || #import »setzt.sss«.", SPF_FEHLER_KENNUNG_MODULPARAMETER, "nur das Hauptprogramm" },
+        { "S || #import »m.sss« { /TIEFE = 1 }.\nT || #import »m.sss« { /TIEFE = 2 }.",
+          SPF_FEHLER_KENNUNG_MODULPARAMETER, "zwei verschiedene Werte" },
+        { "A || #import »a.sss«.\nS || #import »m.sss« { /TIEFE = A/ART + 5 }.",
+          SPF_FEHLER_KENNUNG_MODULPARAMETER, "Zyklus" },
+        { "#lade »a.sss«\n#wenn ART == 2 { S || #import »m.sss« { /TIEFE = 7 }. }",
+          SPF_FEHLER_KENNUNG_MODULPARAMETER, "Zyklus" },
+        { "S || #import »m.sss« { /TIEFE = »x« }.", SPF_FEHLER_KENNUNG_DATENTYPEN_INKOMPATIBEL, "" },
+        { "S || #import »m.sss« { /TIFE = 1 }.", SPF_FEHLER_KENNUNG_MODULPARAMETER, "TIEFE" },
+        { "#programmparameter (T | typ = G32).", SPF_FEHLER_KENNUNG_MODULPARAMETER, "" },
+        { "#programmparameter (T | G32).", SPF_FEHLER_KENNUNG_MODULPARAMETER, "" },
+        { "#programmparameter (T | G32 = 1).\n#programmparameter (U | G32 = 1).", SPF_FEHLER_KENNUNG_MODULPARAMETER, "" },
+        { "#wenn wahr { #programmparameter (T | G32 = 1). }", SPF_FEHLER_KENNUNG_MODULPARAMETER, "" },
+        { "#programmparameter (T | G32 = 1).\n#parameter (T | G32 = 1).",
+          SPF_FEHLER_KENNUNG_BEZEICHNER_BEREITS_VORHANDEN, "" },
+    };
+    for (g32 i = 0; i < (g32)(sizeof(fälle) / sizeof(fälle[0])); ++i)
+    {
+        SPF_schöpfer_t lokal = qs_modul_schöpfer_neu(schöpfer->pspeicher, qs_programmparameter_dateien, 5);
+        char quelle[512];
+        snprintf(quelle, sizeof(quelle), "%s\nAusführen || () -> G32 { ergo 0. }\n", fälle[i].kopf);
+        SEM_t* sem = qs_modul_analysieren(&lokal, "pp/haupt.sss", quelle, true, NULL);
+        w32 gefunden = false;
+        for (g32 k = 0; k < bis_feld_anzahl(sem->diagnostik->meldungen); ++k)
+        {
+            const SPF_meldung_t* m = bis_feld_zgr_element(sem->diagnostik->meldungen, k);
+            gefunden = gefunden || strstr(m->fehler->text.daten, fälle[i].text) != NULL;
+        }
+        TEST_ANNAHME(spf_diagnostik_hat_meldung(*sem->diagnostik, fälle[i].kennung) && gefunden, (char*)fälle[i].kopf);
+    }
+
+    static const struct
+    {
+        const char* datei;
+        const char* name;
+        const char* wert;
+        const char* text;
+    } vorgaben[] = {
+        { "m.sss", "TIFE", "1", "es gibt: AN, TIEFE, STUFE" },
+        { "m.sss", "N", "1", "es gibt: AN, TIEFE, STUFE" }, // #parameter setzt nur der Importeur
+        { "a.sss", "X", "1", "deklariert kein #programmparameter" },
+        { "m.sss", "AN", "", "kein Ausdruck" },
+        { "m.sss", "AN", "wahr unwahr", "kein Ausdruck" },
+    };
+    for (g32 i = 0; i < (g32)(sizeof(vorgaben) / sizeof(vorgaben[0])); ++i)
+    {
+        SPF_schöpfer_t lokal = qs_modul_schöpfer_neu(schöpfer->pspeicher, qs_programmparameter_dateien, 5);
+        SPF_diagnostik_t* diagnostik = spf_diagnostik(schöpfer->pspeicher);
+        SPF_programmparameter_angabe_t angabe = {
+            .datei = bis_text((char*)vorgaben[i].datei),
+            .arbeitspfad = bis_text((char*)vorgaben[i].datei),
+            .name = bis_text((char*)vorgaben[i].name),
+            .wert = bis_text((char*)vorgaben[i].wert),
+        };
+        BIS_text_t meldung = spf_programmparameter_vorgeben(&lokal, bis_text("pp/haupt.sss"), &angabe, diagnostik);
+        TEST_ANNAHME(meldung.größe > 0 && strstr(meldung.daten, vorgaben[i].text) != NULL, (char*)vorgaben[i].text);
+    }
+
+    // Vorgabe für eine Datei, die niemand einbindet
+    SPF_schöpfer_t lokal = qs_modul_schöpfer_neu(schöpfer->pspeicher, qs_programmparameter_dateien, 5);
+    SPF_diagnostik_t* diagnostik = spf_diagnostik(schöpfer->pspeicher);
+    SPF_programmparameter_angabe_t angabe = {
+        .datei = bis_text("m.sss"), .arbeitspfad = bis_text("m.sss"), .name = bis_text("AN"), .wert = bis_text("wahr"),
+    };
+    spf_programmparameter_vorgeben(&lokal, bis_text("pp/haupt.sss"), &angabe, diagnostik);
+    qs_modul_analysieren(&lokal, "pp/haupt.sss", "Ausführen || () -> G32 { ergo 0. }\n", true, NULL);
+    TEST_ANNAHME(strstr(spf_programmparameter_vorgaben_prüfen(&lokal).daten, "gehört nicht zum Programm") != NULL,
+        "Eine fremde Datei muss gemeldet werden");
     return prüfung_ergebnis_erfolg();
 }

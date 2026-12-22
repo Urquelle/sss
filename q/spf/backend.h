@@ -17,6 +17,9 @@ typedef struct SPF_backend_t          SPF_backend_t;
 typedef BIS_SegmentFeld(char) SPF_ausgabe_puffer_t;
 
 // Rufe von SSS in den Ersteller (k/workbench.md); die Reihenfolge entspricht SYN_EINGEBAUT_WERKBANK_*
+// So viele Argumente hat ein Ruf höchstens (SetzeProgrammparameter: Kennung und drei Texte)
+#define SPF_WERKBANK_MAX_ARGUMENTE 4
+
 typedef enum SPF_werkbank_ruf_e
 {
     SPF_WERKBANK_NEU = 0,         // (name) -> Kennung
@@ -39,6 +42,7 @@ typedef enum SPF_werkbank_ruf_e
     SPF_WERKBANK_KNOTEN_SYMBOL,   // (knoten; feld) -> *Selbst/Symbol (Typ/Bezug)
     SPF_WERKBANK_KNOTEN_ÄNDERN,   // (knoten; aktion; text) -> Bool
     SPF_WERKBANK_KNOTEN_VERSCHIEBE, // (knoten; ziel) -> Bool
+    SPF_WERKBANK_PROGRAMMPARAMETER, // (kennung; datei; name; quelltext)
     SPF_WERKBANK_ABONNIERE,       // (kennung; routine; zustand)
 } SPF_werkbank_ruf_e;
 

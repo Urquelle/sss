@@ -982,6 +982,7 @@ spf_syntax(SPF_schöpfer_t* schöpfer, BIS_text_t quelle, BIS_Feld(SPF_glied_t*)
     erg->tiefe_fehler_gemeldet = false;
     erg->bedingt_tiefe = 0;
     erg->hat_parameter = false;
+    erg->hat_programmparameter = false;
     erg->auflösung = NULL;
     erg->nachlesen = false;
     erg->deklaration_als_anweisung = false;
@@ -1192,7 +1193,8 @@ spf_syn_eingebaut_einlesen(
                                            "WerkbankDeklarationen", "WerkbankModule",
                                            "WerkbankWurzelknoten", "WerkbankKnotenText", "WerkbankKnotenZahl",
                                            "WerkbankKnotenKinder", "WerkbankKnotenSymbol",
-                                           "WerkbankKnotenÄndern", "WerkbankKnotenVerschiebe", "Abonniere" };
+                                           "WerkbankKnotenÄndern", "WerkbankKnotenVerschiebe",
+                                           "WerkbankProgrammparameter", "Abonniere" };
     SPF_glied_t* raute = spf_syn_weiter(syntax, 2);
     const char* meldung = NULL;
     if (!spf_syn_ist_mitgeliefert(syntax))
@@ -1820,7 +1822,7 @@ spf_syn_starten(SPF_syntax_t* syntax, g32 index)
 
         if (spf_syn_ist_schlüsselwort(syntax, SCHLÜSSELWORT_FREMD, 0) || spf_syn_ist_fremd_bereich(syntax)
         ||  spf_syn_ist_direktive(syntax, SCHLÜSSELWORT_WENN) || spf_syn_ist_direktive(syntax, SCHLÜSSELWORT_FEHLER)
-        ||  spf_syn_ist_direktive(syntax, SCHLÜSSELWORT_PARAMETER) || spf_syn_ist_direktive(syntax, SCHLÜSSELWORT_ANNAHME))
+        ||  spf_syn_ist_parameter_direktive(syntax) || spf_syn_ist_direktive(syntax, SCHLÜSSELWORT_ANNAHME))
         {
             spf_syn_element_einlesen(schöpfer->pspeicher, syntax, &eingelesen, true);
             continue;
@@ -2454,7 +2456,7 @@ spf_syn_anweisung_einlesen_kern(BIS_speicher_t* speicher, SPF_syntax_t* syntax)
             }
         }
 
-        else if (spf_syn_ist_direktive(syntax, SCHLÜSSELWORT_PARAMETER))
+        else if (spf_syn_ist_parameter_direktive(syntax))
         {
             SPF_spanne_t spanne = spf_syn_glied(syntax, 0)->spanne;
             spf_syn_parameter_liste_einlesen(speicher, syntax, NULL);

@@ -339,6 +339,16 @@ spf_bau_übersetzen_quellen(
         spf_schöpfer_eingespeiste_quelltexte_verarbeiten(schöpfer, stamm_asb, diag);
     }
 
+    for (g32 i = 0; i < e->programmparameter_anzahl; ++i)
+    {
+        BIS_text_t meldung = spf_programmparameter_vorgeben(schöpfer, dateiname, &e->programmparameter[i], diag);
+        if (meldung.größe > 0)
+        {
+            bau_melden(e, diag, true);
+            return bau_fehler(schöpfer, "%s", meldung.daten);
+        }
+    }
+
     if (e->asb_ausgabe != NULL)
     {
         fprintf(e->asb_ausgabe, "Ausgabe des ASB:\n\n");
@@ -429,6 +439,11 @@ spf_bau_übersetzen_quellen(
         if (schöpfer->module != NULL)
         {
             spf_modul_speicher_init(schöpfer->pspeicher, schöpfer->module);
+            for (n64 i = 0; i < bis_sf_anzahl(&schöpfer->programmparameter); ++i)
+            {
+                SPF_programmparameter_t* p = bis_sf_element(&schöpfer->programmparameter, i);
+                p->gelesen = false;
+            }
         }
     }
     schöpfer->stamm_asb = NULL;
@@ -442,6 +457,11 @@ spf_bau_übersetzen_quellen(
     if (spf_diagnostik_hat_abbruchgrund(*diag))
     {
         return bau_abbruch(e, diag);
+    }
+    BIS_text_t vorgabe = spf_programmparameter_vorgaben_prüfen(schöpfer);
+    if (vorgabe.größe > 0)
+    {
+        return bau_fehler(schöpfer, "%s", vorgabe.daten);
     }
     // nur Warnungen: ausgeben und weitermachen
     if (spf_diagnostik_hat_meldungen(*diag))

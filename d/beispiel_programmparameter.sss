@@ -1,0 +1,22 @@
+## Beispielprogramm: Programmparameter mit `#programmparameter` (k/module-parameters.md)
+## Ausführen: e/sss d/beispiel_programmparameter.sss
+## Von außen: e/sss --programmparameter programmparameter_protokoll.sss:AB=/Fehler d/beispiel_programmparameter.sss
+## Nativ:     e/sss --backend x64 -o e/programmparameter.exe d/beispiel_programmparameter.sss
+
+## Das Lager bindet das Protokoll selbst ein und stellt nichts ein
+Lager || #import "programmparameter_lager.sss".
+
+## Nur das Hauptprogramm setzt den Wert. Er gilt überall, auch im Lager, das weiter oben steht
+Protokoll || #import "programmparameter_protokoll.sss" { /AB = /Hinweis; /VORSATZ = »Lager:« }.
+
+Ausführen || () -> G32
+{
+    bestand | G32 = 5.
+    zeilen |= Lager/Entnimm(&bestand; 3).
+    zeilen += Lager/Entnimm(&bestand; 4).
+    #ausgabe bestand      ## 2
+    #ausgabe zeilen       ## 3, mit AB=/Fehler von außen 0
+    #ausgabe Protokoll/AB
+    annahme(bestand == 2).
+    ergo 0.
+}
