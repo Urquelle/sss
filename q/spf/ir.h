@@ -114,6 +114,7 @@ typedef enum SPF_ir_op_e
 
     SPF_IR_OP_FADEN_STARTEN,        // op1 = Routinenwert, op2 = Daten, Argument 0 = Stapelgröße; liefert die Kennung
     SPF_IR_OP_FADEN_WARTEN,         // op1 = Kennung
+    SPF_IR_OP_FADEN_LOSLÖSEN,       // op1 = Kennung
     SPF_IR_OP_LECK_MELDEN,          // op1 = offene Blöcke, op2 = doppelte Freigaben (nur wenn ungleich 0)
     SPF_IR_OP_WERKBANK,             // Ruf in den Ersteller (nur VM): ganz_wert = SPF_werkbank_ruf_e, alles in den Argumenten
 

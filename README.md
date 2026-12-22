@@ -128,6 +128,7 @@ Programme mit `std/fenster` und `std/wieland` öffnen ihr Fenster im Reiter »Wi
 ```bash
 e/sss d/beispiel_variante_weiche.sss          # Kompilieren und auf der Bytecode-VM ausführen
 e/sss --zeit --ohne-jit d/beispiel_jit.sss    # VM ohne JIT, nur interpretiert (sonst laufen häufige Routinen als Maschinencode)
+e/sss --datenrennen d/beispiel_datenrennen.sss # VM sucht Datenrennen zwischen Fäden (Rückgabewert 1, wenn sie eines findet)
 e/sss --ir --inspektion d/beispiel_inspektion.sss  # Ohne Optimierung: Quellstelle je Anweisung, Variablen mit Platz und Gültigkeit
 e/sss --backend x64 -o e/programm d/beispiel_natives_backend.sss       # Nativ nach x86-64 kompilieren & verknüpfen
 e/sss --backend x64 -c -o e/programm.o d/beispiel_natives_backend.sss  # Nur relokierbare Objektdatei (.obj/.o) erzeugen
@@ -854,8 +855,11 @@ Ausführen || () -> G32
 
 - Nativ, in der VM (`sss programm.sss`) und in der REPL, unter Windows und Linux. In `#!` nicht.
 - In der VM gilt dieselbe Erlaubnis wie für fremden Code (`--ohne-fremd` verbietet Fäden). Alle Fäden teilen sich 10 Millionen Schritte und zusätzlich 64 MiB für ihre Stapel. In REPL und Bibliothek wird ein nach einem Fehler hängender Faden nach 2 Sekunden aufgegeben; Verklemmungen werden nicht erkannt.
-- Auf jeden Faden genau einmal warten. Datenrennen verhindert der Ersteller nicht.
-- `Parallel/Sperre` und `Parallel/Bedingung` sind genullt sofort benutzbar.
+- Auf jeden Faden genau einmal warten, oder ihn mit `Parallel/Loslösen(&faden)` allein weiterlaufen lassen. Losgelöste Fäden werden am Ende des Programms abgebrochen.
+- Datenrennen verhindert der Ersteller nicht; `sss --datenrennen programm.sss` findet sie in der VM und nennt beide Stellen.
+- `Parallel/Sperre`, `Parallel/LeseSchreibSperre`, `Parallel/Bedingung` und `Parallel/Semaphor` sind genullt sofort benutzbar.
+- `Parallel/Kanal[T]` reicht Werte zwischen Fäden weiter (`Senden`, `Empfangen`, `Schließen`, `für wert | kanal`).
+- `Parallel/Sperrwirt` macht einen beliebigen Speicherwirt fadensicher.
 - Aufrufe mit Wirkung nie in `annahme(…)` schreiben: in `--modus schnell` und `klein` entfällt der ganze Ausdruck. Der Ersteller warnt, wenn der Aufgerufene einen Zeiger oder eine Sicht bekommt.
 
 **Arbeiter-Pool:** Aufgaben sind beliebige Typen, die `Parallel/Aufgabe` erfüllen.
@@ -1005,6 +1009,10 @@ Alle Kernfeatures lassen sich direkt mit dem Ersteller ausführen:
 | [`d/beispiel_werkbank_umbau.sss`](d/beispiel_werkbank_umbau.sss) | Werkbank: Syntaxbaum lesen & ändern (`Knotenkennung`, Protokollaufruf am Routinenanfang, `Typ()`/`Bezug()`) | `e/sss d/beispiel_werkbank_umbau.sss` |
 | [`d/beispiel_pool.sss`](d/beispiel_pool.sss) | Arbeiter-Pool mit zwei Aufgabenarten | `e/sss d/beispiel_pool.sss` |
 | [`d/beispiel_parallel.sss`](d/beispiel_parallel.sss) | Fäden, `Sperre`, `Bedingung`, `umgebung` je Faden | `e/sss d/beispiel_parallel.sss` |
+| [`d/beispiel_kanal.sss`](d/beispiel_kanal.sss) | `Kanal[T]`: Werte zwischen Fäden weiterreichen | `e/sss d/beispiel_kanal.sss` |
+| [`d/beispiel_sperren.sss`](d/beispiel_sperren.sss) | `Semaphor`, `LeseSchreibSperre` und `Sperrwirt` | `e/sss d/beispiel_sperren.sss` |
+| [`d/beispiel_losloesen.sss`](d/beispiel_losloesen.sss) | Einen Faden loslösen, statt auf ihn zu warten | `e/sss d/beispiel_losloesen.sss` |
+| [`d/beispiel_datenrennen.sss`](d/beispiel_datenrennen.sss) | Datenrennen in der VM finden | `e/sss --datenrennen d/beispiel_datenrennen.sss` |
 | [`d/beispiel_atomar.sss`](d/beispiel_atomar.sss) | `Atomar`: atomare Operationen | `e/sss d/beispiel_atomar.sss` |
 | [`d/beispiel_stdlib_stufe1.sss`](d/beispiel_stdlib_stufe1.sss) | Standardbibliothek Stufe 1 (`std/kern.sss`, `Haldenwirt`, `MitIndex`, `Iterator`/`MitIteration`, `oder_ergo` mit `Aus`/`Option`) | `e/sss d/beispiel_stdlib_stufe1.sss` |
 | [`d/beispiel_sammlungen.sss`](d/beispiel_sammlungen.sss) | `Liste`, `Tabelle`, `Menge`, `Ring`, Sortieren und Suchen (`std/sammlung.sss`) | `e/sss d/beispiel_sammlungen.sss` |
@@ -1082,10 +1090,10 @@ Alle Kernfeatures lassen sich direkt mit dem Ersteller ausführen:
 |---|---|
 | `q/bis/` (**BIS**) | Arena-Speicher (ASan-Poisoning, Generation-Guard), UTF-8-Text, Hash-Tabelle, String-Interning, `SegmentFeld`, minimaler UTF-8-JSON-Parser/-Schreiber (`json.c`), deterministischer Worker-Pool (`pool.c`), Betriebssystem-, Prozess- & Threading-Abstraktion (`bs_win32.c`, `bs_posix.c`) |
 | `q/dst/` (**DST**) | Dienste wie die Kommandozeilen-Auswertung (`kmd`) |
-| `q/spf/` (**SPF**) | Lexer (`lexer.c`), Pratt-Parser (`syntax.c`), Modulsystem (`modul.c`), Semantik & Generics (`semantik.c`, `semantik_generik.c`, `datentyp.c`), Comptime `#!` (`comptime.c`), aktives Ereignis-System (`ereignis.c`), Übersetzungsablauf (`bau.c`), Werkbänke (`werkbank.c`), parallele Multi-Datei-Pipeline (`parallel.c`), Language-Server-Bibliothek (`lsp.c`), Inspektor (`inspektor.c`), Erzeuger der Syntaxdateien für Neovim/Vim und JSON (`syntaxdatei.c`) & C-Header-Erzeuger (`c_dekl.c`), typisierte SSA-IR mit Block-Parametern, Verifier & parallelen Optimierungspässen (`ir.c`, `senker.c`, `opt.c`), Backend-Schnittstelle (`backend.h`), Register-Bytecode-VM (`vm.c`) mit Fäden (`vm_faden.c`) und JIT für x86-64 (`vm_jit.c`), natives x86-64-AOT-Backend (`x64_kodierer.c`, `x64_regalloc.c`, `x64_objekt.c`, `x64.c`) & REPL (`repl.c`) |
+| `q/spf/` (**SPF**) | Lexer (`lexer.c`), Pratt-Parser (`syntax.c`), Modulsystem (`modul.c`), Semantik & Generics (`semantik.c`, `semantik_generik.c`, `datentyp.c`), Comptime `#!` (`comptime.c`), aktives Ereignis-System (`ereignis.c`), Übersetzungsablauf (`bau.c`), Werkbänke (`werkbank.c`), parallele Multi-Datei-Pipeline (`parallel.c`), Language-Server-Bibliothek (`lsp.c`), Inspektor (`inspektor.c`), Erzeuger der Syntaxdateien für Neovim/Vim und JSON (`syntaxdatei.c`) & C-Header-Erzeuger (`c_dekl.c`), typisierte SSA-IR mit Block-Parametern, Verifier & parallelen Optimierungspässen (`ir.c`, `senker.c`, `opt.c`), Backend-Schnittstelle (`backend.h`), Register-Bytecode-VM (`vm.c`) mit Fäden (`vm_faden.c`), Prüfung auf Datenrennen (`vm_datenrennen.c`) und JIT für x86-64 (`vm_jit.c`), natives x86-64-AOT-Backend (`x64_kodierer.c`, `x64_regalloc.c`, `x64_objekt.c`, `x64.c`) & REPL (`repl.c`) |
 | `q/rt/` (**Laufzeit**) | Kompakte C17-Laufzeitbibliothek (`sss_rt.c`) für nativ kompilierte x86-64-Programme und exportierte C-Bibliotheken |
 | `b/sss.c` | Ausführbarer Einstiegspunkt (Unity-Build, inkl. `--backend x64`, `-o`, `-c`, `--bib`, `--dekl`, `--lsp`, `--syntax vim|json` & `--threads <N>`) |
-| `t/qs.c` | Vollständige Qualitätssicherung (424 Tests inkl. Standardbibliothek, `std/diff` & `std/syntax`, `std/wieland` Ausbaustufen 1–8, Werkbank, x86-64-Backend & VM-Parität, Nebenläufigkeit, paralleler Pipeline, JSON, LSP, SSA-Optimierung, Hook-/Ereignis-System, Fuzz-Corpus-Replay & 500 Mutationen, Unity-Build) |
+| `t/qs.c` | Vollständige Qualitätssicherung (426 Tests inkl. Standardbibliothek, `std/diff` & `std/syntax`, `std/wieland` Ausbaustufen 1–8, Werkbank, x86-64-Backend & VM-Parität, Nebenläufigkeit, paralleler Pipeline, JSON, LSP, SSA-Optimierung, Hook-/Ereignis-System, Fuzz-Corpus-Replay & 500 Mutationen, Unity-Build) |
 | `t/fuzz/` | LibFuzzer-Harness (`fuzz_pipeline.c`) & Seed-/Regression-Corpus (`t/fuzz/corpus/`) |
 | `d/std/` | Standardbibliothek (`kern.sss`, `speicher.sss`, `ea.sss`, `sammlung.sss`, `text.sss`, `diff.sss`, `syntax.sss`, `regex.sss`, `datei.sss`, `pfad.sss`, `zeit.sss`, `datum.sss`, `zeitplan.sss`, `system.sss`, `mathe.sss`, `zufall.sss`, `json.sss`, `prüf.sss`, `fenster.sss`, `grafik/` inkl. `bild.sss`, `einheit.sss`, `software.sss`, `d3d12.sss`, `hlsl.sss`, `zeichner2d.sss`, `schrift.sss`, `wieland/`, `parallel.sss`, `atomar.sss`, `selbst.sss`, `ersteller.sss`, `ersteller_statistik.sss`, `c.sss`) |
 

@@ -334,6 +334,7 @@ jit_ziel(const SPF_vm_befehl_t* b)
         case SPF_IR_OP_PROTOKOLL_ZEILE:
         case SPF_IR_OP_LECK_MELDEN:
         case SPF_IR_OP_FADEN_WARTEN:
+        case SPF_IR_OP_FADEN_LOSLÖSEN:
         case SPF_IR_OP_PANIK:
         case SPF_IR_OP_SPRUNG:
         case SPF_IR_OP_VERZWEIGUNG:

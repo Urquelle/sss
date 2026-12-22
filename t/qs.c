@@ -169,7 +169,7 @@ static const QS_abschnitt_t qs_abschnitte[] = {
     { "Standardbibliothek-Prüfungen", qs_abschnitt_stdlib_prüfer, true, QS_ANSPRUCH_NORMAL },
     { "Namen-Prüfungen", qs_abschnitt_namen_prüfer, false, QS_ANSPRUCH_NORMAL },
     { "Bedingte Übersetzung (#wenn) Prüfungen", qs_abschnitt_bedingt_prüfer, false, QS_ANSPRUCH_NORMAL },
-    { "Atomare Operationen & #eingebaut Prüfungen", qs_abschnitt_atomar_prüfer, false, QS_ANSPRUCH_NORMAL },
+    { "Atomare Operationen & #eingebaut Prüfungen", qs_abschnitt_atomar_prüfer, true, QS_ANSPRUCH_NORMAL },
     { "SSA-IR Optimierungs-Prüfungen (Block-Parameter, Mem2Reg, Folding, DCE, Inlining)", qs_abschnitt_opt_prüfer, false, QS_ANSPRUCH_NORMAL },
     { "Nebenläufigkeit, Parallele Pipeline & JSON Prüfungen", qs_abschnitt_parallel_prüfer, false, QS_ANSPRUCH_NORMAL },
     { "Language-Server (LSP) Prüfungen", qs_abschnitt_lsp_prüfer, false, QS_ANSPRUCH_NORMAL },

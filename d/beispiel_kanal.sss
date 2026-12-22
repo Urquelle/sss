@@ -1,0 +1,118 @@
+## Beispielprogramm: Kanäle reichen Werte zwischen Fäden weiter (std/parallel.sss)
+## Ausführen (VM):  e/sss d/beispiel_kanal.sss
+## Nativ:           e/sss --backend x64 -o e/kanal.exe d/beispiel_kanal.sss  &&  e/kanal.exe
+
+Parallel || #import "std/parallel.sss".
+
+Auftrag || schablone
+{
+    nummer | N64.
+    zahl   | N64.
+}
+
+Werk || schablone
+{
+    aufträge   | *Parallel/Kanal[Auftrag].
+    ergebnisse | *Parallel/Kanal[N64].
+}
+
+## Nimmt Aufträge, bis der Kanal geschlossen und leer ist
+Arbeite || (werk | *Werk)
+{
+    für auftrag | *werk/aufträge
+    {
+        gesendet |= werk/ergebnisse/Senden(auftrag/zahl * auftrag/zahl).
+        annahme(gesendet).
+    }
+}
+
+Zähle || (ergebnisse | *Parallel/Kanal[N64])
+{
+    i | N64 = 1.
+    solange i <= 1000
+    {
+        gesendet |= ergebnisse/Senden(i).
+        annahme(gesendet).
+        i += 1.
+    }
+    ergebnisse/Schließen().
+}
+
+Ausführen || () -> G32
+{
+    ## 1. Ein Faden sendet, dieser empfängt: Die Reihenfolge bleibt erhalten
+    zahlen; f1 |= Parallel/Kanal[N64]/Neu(4).
+    annahme(f1 == /KeinFehler).
+    zähler; f2 |= Parallel/Starten(Zähle; &zahlen).
+    annahme(f2 == /KeinFehler).
+    erwartet | N64 = 1.
+    für zahl | zahlen
+    {
+        annahme(zahl == erwartet).
+        erwartet += 1.
+    }
+    annahme(erwartet == 1001).
+    Parallel/Warten(&zähler).
+    zahlen/Freigeben().
+
+    ## 2. Drei Arbeiter teilen sich die Aufträge, jeder Auftrag kommt genau einmal an
+    aufträge; f3 |= Parallel/Kanal[Auftrag]/Neu(8).
+    annahme(f3 == /KeinFehler).
+    ergebnisse; f4 |= Parallel/Kanal[N64]/Neu(100).
+    annahme(f4 == /KeinFehler).
+    werk | Werk = { /aufträge = &aufträge; /ergebnisse = &ergebnisse }.
+    fäden | [3]Parallel/Faden.
+    für i | 0..3
+    {
+        faden; fehler |= Parallel/Starten(Arbeite; &werk).
+        annahme(fehler == /KeinFehler).
+        fäden[i] = faden.
+    }
+    n | N64 = 1.
+    solange n <= 100
+    {
+        gesendet |= aufträge/Senden({ /nummer = n; /zahl = n }).
+        annahme(gesendet).
+        n += 1.
+    }
+    aufträge/Schließen().
+    für i | 0..3 { Parallel/Warten(&fäden[i]). }
+    ergebnisse/Schließen().
+    summe | N64 = 0.
+    anzahl | N64 = 0.
+    für ergebnis | ergebnisse
+    {
+        summe += ergebnis.
+        anzahl += 1.
+    }
+    annahme(anzahl == 100 ∧ summe == 338350). ## 1² + 2² + … + 100²
+    aufträge/Freigeben().
+    ergebnisse/Freigeben().
+
+    ## 3. Ohne zu warten
+    klein; f5 |= Parallel/Kanal[G32]/Neu(1).
+    annahme(f5 == /KeinFehler).
+    erster |= klein/VersucheSenden(7).
+    zweiter |= klein/VersucheSenden(8).
+    annahme(erster ∧ ¬zweiter). ## voll
+    klein/Schließen().
+    dritter |= klein/Senden(9).
+    annahme(¬dritter). ## geschlossen
+    vorher |= klein/IstErschöpft().
+    annahme(¬vorher). ## der erste Wert liegt noch darin
+    weiche klein/VersucheEmpfangen()
+    {
+        /Etwas(wert) => { annahme(wert == 7). }
+        /Nichts      => { annahme(unwahr). }
+    }
+    nachher |= klein/IstErschöpft().
+    annahme(nachher).
+    klein/Freigeben().
+
+    ## 4. Ein Kanal braucht mindestens einen Platz
+    leer; f6 |= Parallel/Kanal[G32]/Neu(0).
+    annahme(f6 == /UngültigeGröße).
+
+    #ausgabe »Kanal: ok«
+    ergo 0.
+}

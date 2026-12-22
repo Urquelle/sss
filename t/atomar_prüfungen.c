@@ -70,6 +70,8 @@ atomar_prüfer_alle_prüfungen_ausführen(SPF_schöpfer_t* schöpfer, Atomar_Pr�
     atomar_prüfer_prüfung_ausführen(schöpfer, prüfer, bis_text("Fäden nativ in allen Sicherheitsmodi"), atomar_prüfer_fäden_prüfen, ausgabe);
     atomar_prüfer_prüfung_ausführen(schöpfer, prüfer, bis_text("Fäden: Laufzeitfehler nativ & VM ohne Erlaubnis"), atomar_prüfer_faden_fehler_prüfen, ausgabe);
     atomar_prüfer_prüfung_ausführen(schöpfer, prüfer, bis_text("Fäden in der VM"), atomar_prüfer_vm_fäden_prüfen, ausgabe);
+    atomar_prüfer_prüfung_ausführen(schöpfer, prüfer, bis_text("Fäden loslösen in VM und nativ"), atomar_prüfer_loslösen_prüfen, ausgabe);
+    atomar_prüfer_prüfung_ausführen(schöpfer, prüfer, bis_text("Datenrennen in der VM finden"), atomar_prüfer_datenrennen_prüfen, ausgabe);
 }
 
 Prüfung_Ergebnis
@@ -337,20 +339,29 @@ atomar_prüfer_modul_typen_prüfen(SPF_schöpfer_t* schöpfer, Atomar_Prüfer* p
     TEST_ANNAHME(qs_fremd_meldet(bs, "A || #import \"std/atomar.sss\".\nR || () { x | A/Fehlt. }", "Fehlt"),
         "Unbekannter Modultyp");
 
+    // Der Aufruf über `*dyn Speicherwirt` in einem importierten Modul löst die Typen dort auf, wo der Vertrag steht
+    TEST_ANNAHME(qs_bedingt_meldet(bs, false,
+        "S || #import \"std/sammlung/ring.sss\".\n"
+        "Ausführen || () -> G32 { r | S/Ring[N64]. r/SchiebeHinten(3). r/Freigeben(). ergo 0. }\n", NULL),
+        "Generischer Typ aus einem importierten Modul");
+
     bis_speicher_arena_zerstören(&sp);
     return prüfung_ergebnis_erfolg();
 }
 
-// Baut `quelle` nativ und führt sie aus; `code` erhält den Exit-Code
+// Baut `quelle` nativ und führt sie aus; `code` erhält den Exit-Code. `name` unterscheidet die Prüfungen, denn
+// sie laufen nebeneinander
 static w32
-qs_faden_nativ(const char* quelle, SPF_sicherheits_modus_e modus, SPF_opt_stufe_e stufe, g32* code)
+qs_faden_nativ(
+    const char* name, const char* quelle, SPF_sicherheits_modus_e modus, SPF_opt_stufe_e stufe, g32* code)
 {
     BIS_speicher_t sp = bis_speicher_arena(BIS_SPEICHER_MERKMAL_0);
     BIS_betriebssystem_t bs = bis_bs();
+    char exe[128];
 #if defined(_WIN32) || defined(WIN32)
-    const char* exe = "e/qs_atomar_faden.exe";
+    snprintf(exe, sizeof(exe), "e/qs_atomar_faden_%s.exe", name);
 #else
-    const char* exe = "e/qs_atomar_faden";
+    snprintf(exe, sizeof(exe), "e/qs_atomar_faden_%s", name);
 #endif
     char ausgabe[1024] = {0};
     SPF_ir_modul_t* modul = qs_x64_text_zu_ir(
@@ -376,7 +387,10 @@ atomar_prüfer_fäden_prüfen(SPF_schöpfer_t* schöpfer, Atomar_Prüfer* prüfe
         { SPF_SICHERHEIT_RELEASE_SCHNELL, SPF_OPT_STUFE_O2 },
         { SPF_SICHERHEIT_RELEASE_KLEIN, SPF_OPT_STUFE_O0 },
     };
-    static const char* const beispiele[] = { "d/beispiel_parallel.sss", "d/beispiel_pool.sss" };
+    static const char* const beispiele[] = {
+        "d/beispiel_parallel.sss", "d/beispiel_pool.sss", "d/beispiel_kanal.sss", "d/beispiel_sperren.sss",
+        "d/beispiel_losloesen.sss",
+    };
     for (size_t b = 0; b < sizeof(beispiele) / sizeof(beispiele[0]); ++b)
     {
         BIS_datei_t datei = {0};
@@ -384,15 +398,14 @@ atomar_prüfer_fäden_prüfen(SPF_schöpfer_t* schöpfer, Atomar_Prüfer* prüfe
         for (size_t i = 0; i < sizeof(läufe) / sizeof(läufe[0]); ++i)
         {
             g32 code = -1;
-            TEST_ANNAHME(qs_faden_nativ(datei.inhalt.daten, läufe[i].modus, läufe[i].stufe, &code), "Bauen");
+            TEST_ANNAHME(qs_faden_nativ("lauf", datei.inhalt.daten, läufe[i].modus, läufe[i].stufe, &code), "Bauen");
             TEST_ANNAHME_GL_G32(0, code, "Programm mit Fäden muss mit 0 enden");
         }
     }
 
     // Beenden ohne Start und doppeltes Beenden sind erlaubt
     g32 code = -1;
-    TEST_ANNAHME(qs_faden_nativ(
-        "P || #import \"std/parallel.sss\".\n"
+    TEST_ANNAHME(qs_faden_nativ("lauf", "P || #import \"std/parallel.sss\".\n"
         "Ausführen || () -> G32 { pool | P/Pool. pool/Beenden(). f | [2]P/Faden. e |= pool/Starten(f). "
         "annahme(e == P/Fehler/KeinFehler). pool/Warten(). pool/Beenden(). pool/Beenden(). ergo 0. }\n",
         SPF_SICHERHEIT_DEBUG, SPF_OPT_STUFE_O0, &code), "Bauen");
@@ -405,7 +418,7 @@ atomar_prüfer_fäden_prüfen(SPF_schöpfer_t* schöpfer, Atomar_Prüfer* prüfe
 // Führt `quelle` in der VM aus, mit eigenem Speicher, der sofort wieder freigegeben wird (auch wenn
 // ein aufgegebener Faden noch läuft). Die Fehlermeldung bleibt bis zum nächsten Aufruf gültig.
 static SPF_backend_ergebnis_t
-qs_faden_vm(BIS_betriebssystem_t bs, const char* quelle, w32 mit_erlaubnis)
+qs_faden_vm_mit(BIS_betriebssystem_t bs, const char* quelle, w32 mit_erlaubnis, FILE* datenrennen)
 {
     static char meldung[512];
     SPF_backend_ergebnis_t erg = { .erfolgreich = false, .fehler_text = bis_text("Übersetzung fehlgeschlagen") };
@@ -417,7 +430,8 @@ qs_faden_vm(BIS_betriebssystem_t bs, const char* quelle, w32 mit_erlaubnis)
     if (art != NULL)
     {
         SPF_fremd_t* fremd = mit_erlaubnis ? spf_fremd_erstellen(&sp) : NULL;
-        SPF_backend_optionen_t opt = { .fremd = fremd };
+        SPF_backend_optionen_t opt = {
+            .fremd = fremd, .datenrennen = datenrennen != NULL, .warnung_ausgabe = datenrennen };
         erg = backend.Ausführen(&sp, art, bis_text("Ausführen"), opt);
         spf_fremd_freigeben(fremd);
     }
@@ -426,6 +440,12 @@ qs_faden_vm(BIS_betriebssystem_t bs, const char* quelle, w32 mit_erlaubnis)
     erg.fehler_text = bis_text(meldung);
     bis_speicher_arena_zerstören(&sp);
     return erg;
+}
+
+static SPF_backend_ergebnis_t
+qs_faden_vm(BIS_betriebssystem_t bs, const char* quelle, w32 mit_erlaubnis)
+{
+    return qs_faden_vm_mit(bs, quelle, mit_erlaubnis, NULL);
 }
 
 Prüfung_Ergebnis
@@ -437,7 +457,10 @@ atomar_prüfer_vm_fäden_prüfen(SPF_schöpfer_t* schöpfer, Atomar_Prüfer* pr�
     BIS_betriebssystem_t bs = bis_bs();
 
     // Dieselben Beispiele wie nativ
-    static const char* const beispiele[] = { "d/beispiel_parallel.sss", "d/beispiel_pool.sss" };
+    static const char* const beispiele[] = {
+        "d/beispiel_parallel.sss", "d/beispiel_pool.sss", "d/beispiel_kanal.sss", "d/beispiel_sperren.sss",
+        "d/beispiel_losloesen.sss",
+    };
     for (size_t b = 0; b < sizeof(beispiele) / sizeof(beispiele[0]); ++b)
     {
         BIS_datei_t datei = {0};
@@ -518,13 +541,12 @@ atomar_prüfer_faden_fehler_prüfen(SPF_schöpfer_t* schöpfer, Atomar_Prüfer* 
     for (size_t i = 0; i < sizeof(fehler) / sizeof(fehler[0]); ++i)
     {
         g32 code = -1;
-        TEST_ANNAHME(qs_faden_nativ(fehler[i], SPF_SICHERHEIT_DEBUG, SPF_OPT_STUFE_O0, &code), "Bauen");
+        TEST_ANNAHME(qs_faden_nativ("fehler", fehler[i], SPF_SICHERHEIT_DEBUG, SPF_OPT_STUFE_O0, &code), "Bauen");
         TEST_ANNAHME_GL_G32(1, code, "Falscher Umgang mit Fäden ist ein Laufzeitfehler");
     }
 
     g32 code = -1;
-    TEST_ANNAHME(qs_faden_nativ(
-        QS_P "Ausführen || () -> G32 { z | G32. f; e |= Parallel/Starten(A; &z; 1152921504606846976). "
+    TEST_ANNAHME(qs_faden_nativ("fehler", QS_P "Ausführen || () -> G32 { z | G32. f; e |= Parallel/Starten(A; &z; 1152921504606846976). "
              "annahme(e == Parallel/Fehler/FadenFehler ∧ f/kennung == 0). ergo 0. }\n",
         SPF_SICHERHEIT_DEBUG, SPF_OPT_STUFE_O0, &code), "Bauen");
     TEST_ANNAHME_GL_G32(0, code, "Fehlgeschlagener Start liefert einen Fehlerwert");
@@ -538,6 +560,156 @@ atomar_prüfer_faden_fehler_prüfen(SPF_schöpfer_t* schöpfer, Atomar_Prüfer* 
     TEST_ANNAHME(!ohne.erfolgreich && qs_fremd_text_enthält(ohne.fehler_text, "Erlaubnis"), "VM ohne Erlaubnis");
 #undef QS_P
 
+    bis_speicher_arena_zerstören(&sp);
+    return prüfung_ergebnis_erfolg();
+}
+
+Prüfung_Ergebnis
+atomar_prüfer_loslösen_prüfen(SPF_schöpfer_t* schöpfer, Atomar_Prüfer* prüfer)
+{
+    (void)schöpfer;
+    (void)prüfer;
+    BIS_betriebssystem_t bs = bis_bs();
+
+#define QS_P \
+    "P || #import \"std/parallel.sss\".\n" \
+    "g | G32.\n" \
+    "A || (x | *G32) { *x = 1. }\n" \
+    "Ewig || (x | *G32) { solange wahr { P/Schlafen(1). } }\n" \
+    "Fest || (x | *G32) { P/Schlafen(60000). }\n"
+    static const struct { const char* quelle; const char* meldung; } fälle[] = {
+        // Das Ende des Programms wartet nicht, auch nicht auf einen in C blockierten Faden
+        { QS_P "Ausführen || () -> G32 { f; e |= P/Starten(Ewig; &g). P/Loslösen(&f). ergo 0. }\n", NULL },
+        { QS_P "Ausführen || () -> G32 { f; e |= P/Starten(Fest; &g). P/Loslösen(&f). P/Schlafen(50). ergo 0. }\n", NULL },
+        // Loslösen eines schon fertigen Fadens
+        { QS_P "Ausführen || () -> G32 { f; e |= P/Starten(A; &g). P/Schlafen(100). P/Loslösen(&f). ergo 0. }\n", NULL },
+        // Was ein losgelöster Faden startet, gilt nicht als vergessen
+        { QS_P "B || (x | *G32) { f; e |= P/Starten(Ewig; x). P/Schlafen(60000). }\n"
+               "Ausführen || () -> G32 { f; e |= P/Starten(B; &g). P/Loslösen(&f). P/Schlafen(100). ergo 0. }\n", NULL },
+        // Viele losgelöste Fäden nacheinander
+        { QS_P "Ausführen || () -> G32 { für i | 0..200 { f; e |= P/Starten(A; &g). "
+               "annahme(e == P/Fehler/KeinFehler). P/Loslösen(&f). } ergo 0. }\n", NULL },
+        { QS_P "Ausführen || () -> G32 { f; e |= P/Starten(A; &g). k |= f. P/Loslösen(&f). P/Warten(&k). ergo 0. }\n",
+          "losgelösten Faden" },
+        { QS_P "Ausführen || () -> G32 { f; e |= P/Starten(Ewig; &g). k |= f. P/Loslösen(&f). P/Loslösen(&k). ergo 0. }\n",
+          "schon losgelöst" },
+        { QS_P "Ausführen || () -> G32 { f | P/Faden. P/Loslösen(&f). ergo 0. }\n", "nie gestartet" },
+        // Ein vergessener Faden bleibt ein Fehler, auch neben einem losgelösten
+        { QS_P "Ausführen || () -> G32 { f; e |= P/Starten(Ewig; &g). P/Loslösen(&f). "
+               "h; e2 |= P/Starten(A; &g). ergo 0. }\n", "ohne auf alle" },
+    };
+    for (size_t i = 0; i < sizeof(fälle) / sizeof(fälle[0]); ++i)
+    {
+        n64 beginn = bis_bs_zeit_ns(&bs);
+        SPF_backend_ergebnis_t erg = qs_faden_vm(bs, fälle[i].quelle, true);
+        w32 gut = fälle[i].meldung == NULL
+            ? erg.erfolgreich
+            : !erg.erfolgreich && qs_fremd_text_enthält(erg.fehler_text, fälle[i].meldung);
+        g32 code = -1;
+        w32 gebaut = qs_faden_nativ("los", fälle[i].quelle, SPF_SICHERHEIT_DEBUG, SPF_OPT_STUFE_O0, &code);
+        if (!gut || !gebaut || code != (fälle[i].meldung == NULL ? 0 : 1))
+        {
+            fprintf(stderr, "\n  Fall %d: VM »%.*s«, nativ %d\n", (int)i, (int)erg.fehler_text.größe,
+                erg.fehler_text.daten, code);
+        }
+        TEST_ANNAHME(gut, "Loslösen in der VM");
+        TEST_ANNAHME(gebaut, "Bauen");
+        TEST_ANNAHME_GL_G32(fälle[i].meldung == NULL ? 0 : 1, code, "Loslösen nativ");
+        TEST_ANNAHME(bis_bs_zeit_differenz_ms(beginn, bis_bs_zeit_ns(&bs)) < 30000, "Das Ende wartet nicht auf losgelöste Fäden");
+    }
+#undef QS_P
+    return prüfung_ergebnis_erfolg();
+}
+
+Prüfung_Ergebnis
+atomar_prüfer_datenrennen_prüfen(SPF_schöpfer_t* schöpfer, Atomar_Prüfer* prüfer)
+{
+    (void)schöpfer;
+    (void)prüfer;
+    BIS_speicher_t sp = bis_speicher_arena(BIS_SPEICHER_MERKMAL_0);
+    BIS_betriebssystem_t bs = bis_bs();
+    FILE* ausgabe = tmpfile();
+    TEST_ANNAHME(ausgabe != NULL, "Zwischendatei");
+
+    static const struct { const char* datei; n64 anzahl; } beispiele[] = {
+        { "d/beispiel_datenrennen.sss", 1 },
+        { "d/beispiel_parallel.sss", 0 },
+        { "d/beispiel_pool.sss", 0 },
+        { "d/beispiel_kanal.sss", 0 },
+        { "d/beispiel_sperren.sss", 0 },
+        { "d/beispiel_losloesen.sss", 0 },
+    };
+    for (size_t i = 0; i < sizeof(beispiele) / sizeof(beispiele[0]); ++i)
+    {
+        BIS_datei_t datei = {0};
+        TEST_ANNAHME(bis_speicher_datei_einlesen(&sp, &bs, bis_text((char*)beispiele[i].datei), &datei), "Beispiel fehlt");
+        SPF_backend_ergebnis_t erg = qs_faden_vm_mit(bs, datei.inhalt.daten, true, ausgabe);
+        TEST_ANNAHME(erg.erfolgreich && !erg.datenrennen_unvollständig, (char*)beispiele[i].datei);
+        TEST_ANNAHME_GL_G32((g32)beispiele[i].anzahl, (g32)erg.datenrennen, (char*)beispiele[i].datei);
+    }
+
+    // Beide Stellen stehen in der Meldung
+    char meldung[1024] = {0};
+    rewind(ausgabe);
+    size_t gelesen = fread(meldung, 1, sizeof(meldung) - 1, ausgabe);
+    BIS_text_t text = { .daten = meldung, .größe = (g64)gelesen };
+    TEST_ANNAHME(qs_fremd_text_enthält(text, "Hier:  Faden") && qs_fremd_text_enthält(text, "Davor: Faden") &&
+        qs_fremd_text_enthält(text, ".sss:22:"), "Meldung mit beiden Stellen");
+
+#define QS_P \
+    "P || #import \"std/parallel.sss\".\nA || #import \"std/atomar.sss\".\n" \
+    "S || schablone { a | N32. b | N32. n | N64. fertig | N32. sperre | P/Sperre. rw | P/LeseSchreibSperre. }\n"
+#define QS_ZWEI(eins, zwei) \
+    QS_P "F || (s | *S) { " eins " }\nG || (s | *S) { " zwei " }\n" \
+    "Ausführen || () -> G32 { s | S. f; e |= P/Starten(F; &s). g; h |= P/Starten(G; &s). " \
+    "P/Warten(&f). P/Warten(&g). ergo 0. }\n"
+    static const struct { const char* quelle; w32 rennen; } fälle[] = {
+        { QS_ZWEI("s/n = 1.", "s/n = 2."), true },
+        { QS_ZWEI("s/n = 1.", "x |= s/n."), true },
+        { QS_ZWEI("x |= s/n.", "x |= s/n."), false },
+        // benachbarte Felder in denselben acht Bytes
+        { QS_ZWEI("s/a = 1.", "s/b = 1."), false },
+        // atomar gegen atomar ist geordnet, atomar gegen gewöhnlich nicht
+        { QS_ZWEI("A/Addieren(&s/n; 1).", "A/Addieren(&s/n; 1)."), false },
+        { QS_ZWEI("A/Addieren(&s/n; 1).", "s/n = 1."), true },
+        { QS_ZWEI("s/sperre/Sperren(). s/n += 1. s/sperre/Entsperren().",
+              "s/sperre/Sperren(). s/n += 1. s/sperre/Entsperren()."), false },
+        { QS_ZWEI("s/sperre/Sperren(). s/n += 1. s/sperre/Entsperren().", "s/n += 1."), true },
+        // unter der Lesesperre zu schreiben ist ein Rennen, zu lesen nicht
+        { QS_ZWEI("s/rw/LesenSperren(). s/n = 1. s/rw/LesenEntsperren().",
+              "s/rw/LesenSperren(). s/n = 2. s/rw/LesenEntsperren()."), true },
+        { QS_ZWEI("s/rw/LesenSperren(). x |= s/n. s/rw/LesenEntsperren().",
+              "s/rw/SchreibenSperren(). s/n = 2. s/rw/SchreibenEntsperren()."), false },
+        // Übergabe über ein atomares Zeichen
+        { QS_ZWEI("s/n = 1. A/Speichern(&s/fertig; 1).",
+              "solange A/Laden(&s/fertig) == 0 { P/Schlafen(1). } s/n = 2."), false },
+        // Starten und Warten ordnen, das Lesen dazwischen nicht
+        { QS_P "F || (s | *S) { s/n = 1. }\n"
+               "Ausführen || () -> G32 { s | S. s/n = 5. f; e |= P/Starten(F; &s). P/Warten(&f). x |= s/n. ergo 0. }\n",
+          false },
+        { QS_P "F || (s | *S) { s/n = 1. }\n"
+               "Ausführen || () -> G32 { s | S. f; e |= P/Starten(F; &s). P/Schlafen(20). x |= s/n. P/Warten(&f). ergo 0. }\n",
+          true },
+        // Nacheinander gestartete Fäden bekommen denselben Stapel
+        { QS_P "F || (s | *S) { x | N64 = 3. z |= &x. *z += 1. }\n"
+               "Ausführen || () -> G32 { s | S. für i | 0..20 { f; e |= P/Starten(F; &s). P/Warten(&f). } ergo 0. }\n",
+          false },
+    };
+    for (size_t i = 0; i < sizeof(fälle) / sizeof(fälle[0]); ++i)
+    {
+        SPF_backend_ergebnis_t erg = qs_faden_vm_mit(bs, fälle[i].quelle, true, ausgabe);
+        if (!erg.erfolgreich || (erg.datenrennen > 0) != fälle[i].rennen)
+        {
+            fprintf(stderr, "\n  Fall %d: %llu Datenrennen, »%.*s«\n", (int)i, (unsigned long long)erg.datenrennen,
+                (int)erg.fehler_text.größe, erg.fehler_text.daten);
+        }
+        TEST_ANNAHME(erg.erfolgreich, "Lauf mit Prüfung");
+        TEST_ANNAHME((erg.datenrennen > 0) == fälle[i].rennen, "Datenrennen erkannt oder zu Recht nicht gemeldet");
+    }
+#undef QS_ZWEI
+#undef QS_P
+
+    fclose(ausgabe);
     bis_speicher_arena_zerstören(&sp);
     return prüfung_ergebnis_erfolg();
 }

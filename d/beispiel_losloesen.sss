@@ -1,0 +1,55 @@
+## Beispielprogramm: einen Faden loslösen, statt auf ihn zu warten (std/parallel.sss)
+## Ausführen (VM):  e/sss d/beispiel_losloesen.sss
+## Nativ:           e/sss --backend x64 -o e/losloesen.exe d/beispiel_losloesen.sss  &&  e/losloesen.exe
+
+#lade "std/speicher.sss"
+
+Parallel || #import "std/parallel.sss".
+
+## Was ein losgelöster Faden benutzt, muss so lange leben wie er: hier globale Variablen
+Protokoll || schablone
+{
+    zeilen      | Parallel/Kanal[N64].
+    summe       | N64.
+    geschrieben | Parallel/Semaphor.
+}
+protokoll | Protokoll.
+puffer | [64]N8.
+wirt | Pufferwirt.
+
+## Läuft im Hintergrund, bis das Programm endet
+Schreibe || (p | *Protokoll)
+{
+    für zeile | p/zeilen
+    {
+        p/summe += zeile.
+        p/geschrieben/Abgeben().
+    }
+}
+
+Ausführen || () -> G32
+{
+    ## Der Schreiber benutzt den Kanal bis zuletzt, freigeben kann ihn niemand: sein Puffer ist daher global
+    wirt = Pufferwirt/Neu(puffer).
+    zeilen; fehler |= Parallel/Kanal[N64]/Neu(4; &wirt).
+    annahme(fehler == /KeinFehler).
+    protokoll/zeilen = zeilen. ## vor dem ersten Benutzen darf der Kanal noch kopiert werden
+
+    schreiber; fehler2 |= Parallel/Starten(Schreibe; &protokoll).
+    annahme(fehler2 == /KeinFehler).
+    Parallel/Loslösen(&schreiber).
+
+    i | N64 = 1.
+    solange i <= 10
+    {
+        protokoll/zeilen/Senden(i).
+        i += 1.
+    }
+
+    ## Das Ende des Programms wartet nicht auf den Schreiber; was fertig werden muss, wartet hier
+    für k | 0..10 { protokoll/geschrieben/Nehmen(). }
+    annahme(protokoll/summe == 55).
+
+    #ausgabe »Loslösen: ok«
+    ergo 0. ## der Schreiber wartet noch auf die nächste Zeile und endet mit dem Programm
+}

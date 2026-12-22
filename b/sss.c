@@ -91,6 +91,8 @@ sss_hilfe_ausgeben(void)
         "      --ohne-fremd      Nie fremden Code ausführen (»--check« tut das ohnehin nicht)\n"
         "      --ohne-sw         Keine Selbstwahrnehmung zur Laufzeit (»Selbst/Info« nur noch in »#!«)\n"
         "      --ohne-jit        Die VM nur interpretieren lassen (ohne Maschinencode für häufige Routinen)\n"
+        "      --datenrennen     Die VM sucht Datenrennen zwischen Fäden und meldet beide Stellen (viel langsamer);\n"
+        "                        findet sie eines, ist der Rückgabewert 1\n"
         "      --inspektion      Ohne Optimierung übersetzen: jede Variable behält ihren Platz (für den Inspektor)\n"
         "                        Mit --backend x64 zusätzlich Zeilen, Variablen und Typen für Visual Studio, gdb und lldb\n"
         "      --ereignisse      Pipeline-Ereignisse mit Zeitstempel protokollieren\n"
@@ -298,6 +300,7 @@ main(int argc, char* argv[])
     dst_kmd_marke(&kmd, "ohne-fremd");
     dst_kmd_marke(&kmd, "ohne-sw");
     dst_kmd_marke(&kmd, "ohne-jit");
+    dst_kmd_marke(&kmd, "datenrennen");
     dst_kmd_marke(&kmd, "inspektion");
     dst_kmd_marke(&kmd, "c");
     dst_kmd_marke(&kmd, "nur-objekt");
@@ -598,6 +601,12 @@ main(int argc, char* argv[])
                 goto aufräumen;
             }
         }
+        if (nutze_x64 && dst_kmd_gesetzt(&kmd, "datenrennen"))
+        {
+            fprintf(stderr, "Fehler: »--datenrennen« gibt es nur für die VM, nicht mit »--backend x64«.\n");
+            rückgabe_code = 1;
+            goto aufräumen;
+        }
         char* ausgabe_pfad = "";
         if (dst_kmd_gesetzt(&kmd, "o"))
         {
@@ -649,6 +658,7 @@ main(int argc, char* argv[])
             .programm_ausgabe = stdout,
             .argumente = block,
             .ohne_jit = dst_kmd_gesetzt(&kmd, "ohne-jit"),
+            .datenrennen = dst_kmd_gesetzt(&kmd, "datenrennen"),
             .inspektion = dst_kmd_gesetzt(&kmd, "inspektion"),
             .fremd = fremd_erlaubnis,
             .werkbank = &werkbank->dienst,
@@ -705,6 +715,23 @@ main(int argc, char* argv[])
                 }
 #endif
                 rückgabe_code = sss_lauf_melden(&schöpfer, lauf);
+                if (einstellungen.datenrennen && lauf.erfolgreich)
+                {
+                    if (lauf.datenrennen > 0)
+                    {
+                        fprintf(stdout, "Datenrennen gefunden: %llu\n", (unsigned long long)lauf.datenrennen);
+                        rückgabe_code = 1;
+                    }
+                    else
+                    {
+                        fprintf(stdout, "Keine Datenrennen gefunden.\n");
+                    }
+                    if (lauf.datenrennen_unvollständig)
+                    {
+                        fprintf(stdout, "Der Speicher reichte nicht, um bis zum Ende zu prüfen.\n");
+                        rückgabe_code = 1;
+                    }
+                }
             } break;
         }
     }

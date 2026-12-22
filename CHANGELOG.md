@@ -4,6 +4,19 @@ Alle wesentlichen Änderungen am **SSS**-Ersteller, der Bytecode-VM, der Standar
 
 Das Format orientiert sich an [Keep a Changelog](https://keepachangelog.com/de/1.1.0/), und Releases folgen [Semantic Versioning](https://semver.org/lang/de/).
 
+## [0.55.0] - 2026-12-22
+
+### Hinzugefügt
+- **Datenrennen finden (`sss-7yd`, `vm_datenrennen.c`):** `sss --datenrennen programm.sss` beobachtet in der VM jeden Speicherzugriff und meldet zwei Fäden, die ohne Ordnung auf denselben Speicher zugreifen, mit beiden Quellstellen. Findet sie eines, ist der Rückgabewert 1. Native Programme bleiben unberührt. Beispiel `d/beispiel_datenrennen.sss`.
+- **`std/parallel.sss`:**
+  - `Kanal[T]` (`sss-ap4`): reicht Werte zwischen Fäden weiter. `Senden`, `Empfangen`, beide auch ohne Warten, `Schließen` und `für wert | kanal`. Der Puffer kommt vom Speicherwirt. Beispiel `d/beispiel_kanal.sss`.
+  - `Semaphor` (`sss-7qn`), `LeseSchreibSperre` (`sss-y11`) und `Sperrwirt`, der einen beliebigen Speicherwirt fadensicher macht (`sss-qi3`). Beispiel `d/beispiel_sperren.sss`.
+  - `Loslösen` (`sss-7sh`): Ein Faden läuft allein weiter und endet spätestens mit dem Programm. Vergessenes Warten bleibt sonst ein Laufzeitfehler. Beispiel `d/beispiel_losloesen.sss`.
+
+### Behoben
+- **Generische Typen aus importierten Modulen (`sss-jti7`, `semantik.c`):** `S/Ring[N64]` aus `#import "std/sammlung/ring.sss"` scheiterte mit »Unbekannter Datentyp 'Option'«.
+- Die Leckprüfung am Programmende liest ihre Zähler jetzt atomar.
+
 ## [0.54.1] - 2026-12-22
 
 ### Behoben

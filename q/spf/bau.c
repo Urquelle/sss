@@ -616,6 +616,7 @@ spf_bau_ausführen(
         .beende_prozess = beende_prozess,
         .argumente = e->argumente,
         .ohne_jit = e->ohne_jit,
+        .datenrennen = e->datenrennen,
         .anhaltbar = beende_prozess,
         .inspektion = e->zuschauer,
     };

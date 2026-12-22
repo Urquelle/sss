@@ -17,6 +17,7 @@ const ohneWasm = {
     bedingte_generik: fremd,
     bedingte_uebersetzung: /Plattform nicht unterstützt/, // das Ziel `/Web` ist weder Windows noch Linux
     lsp_inaktive_zweige: /Plattform nicht unterstützt/,
+    datenrennen: fäden,
     faeden_vm: fäden,
     fremd,
     fremd_bereich: fremd,
@@ -27,8 +28,11 @@ const ohneWasm = {
     fremd_variadisch: fremd,
     fremd_vm: fremd,
     fremd_zeiger: fremd,
+    kanal: fäden,
+    losloesen: fäden,
     parallel: fäden,
     pool: fäden,
+    sperren: fäden,
     standardwirt: fäden,
 };
 // Diese laufen, verhalten sich ohne Seite und Dateisystem aber anders als nativ. Fenster prüft

@@ -322,6 +322,7 @@ spf_ir_op_name(SPF_ir_op_e op)
         case SPF_IR_OP_ATOMAR_TAUSCHEN_WENN: return "atomar.tauschen_wenn";
         case SPF_IR_OP_FADEN_STARTEN:       return "faden.starten";
         case SPF_IR_OP_FADEN_WARTEN:        return "faden.warten";
+        case SPF_IR_OP_FADEN_LOSLÖSEN:      return "faden.loslösen";
         case SPF_IR_OP_LECK_MELDEN:         return "leck.melden";
         case SPF_IR_OP_PROTOKOLL_ZEILE:     return "protokoll.zeile";
         case SPF_IR_OP_WERKBANK:            return "werkbank";

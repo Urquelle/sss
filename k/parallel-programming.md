@@ -1,13 +1,13 @@
 # Concept: Parallel Programming (`Parallel`, `Atomar`)
 
-**Status:** Designed (grilled); stages 1 to 3 implemented  
-**Related Issues:** `sss-e92` (parallel programming), `sss-uaw.3` (C callbacks), `sss-hsd.1` (`#wenn`), `sss-52s` (`SeitenWirt`)
+**Status:** Implemented; waiting on several channels at once is open (section 11)  
+**Related Issues:** `sss-e92` (parallel programming), `sss-uaw.3` (C callbacks), `sss-hsd.1` (`#wenn`), `sss-52s` (`SeitenWirt`), `sss-7qn`, `sss-y11`, `sss-qi3`, `sss-ap4`, `sss-7sh`, `sss-7yd` (sections 2.5, 6.2, 9, 10)
 
 ---
 
 ## 1. Overview & Scope
 
-Threads and synchronisation as basic building blocks, in the spirit of Jai's `Thread` module. They are a **library** without new statement syntax. The Ersteller does **not** prevent data races; the programmer is responsible, consistent with the stance of `k/memory-safety-and-context.md`. Higher-level constructs (pools, parallel loops, tasks) can be built on top later.
+Threads and synchronisation as basic building blocks, in the spirit of Jai's `Thread` module. They are a **library** without new statement syntax. The Ersteller does **not** prevent data races; the programmer is responsible, consistent with the stance of `k/memory-safety-and-context.md`. The VM can find them while the program runs (section 6.2). Higher-level constructs (pools, parallel loops, tasks) can be built on top later.
 
 ```sss
 Parallel || #import "std/parallel.sss".
@@ -30,7 +30,7 @@ Parallel/Warten(&faden).
 
 ### 2.2 Lifecycle
 
-- Every started thread must be waited for **exactly once** (`Parallel/Warten`). There is no detach.
+- Every started thread must be waited for **exactly once** (`Parallel/Warten`), unless it is detached (section 2.5).
 - Waiting twice is a detected runtime error, also through a copy of the handle. The runtime keeps a list of its threads for this.
 - Ending `Ausführen` while a thread has not been waited for is a runtime error.
 - A panic in any thread ends the whole program.
@@ -51,6 +51,17 @@ Parallel/Warten(&faden).
 sperre/Sperren().
 final sperre/Entsperren().
 ```
+
+- `LeseSchreibSperre`: `LesenSperren`, `LesenEntsperren`, `SchreibenSperren`, `SchreibenEntsperren`. Many readers or one writer, zero-initialised, not recursive in either mode. The operating system decides who goes first (Windows `SRWLOCK`, Linux `pthread_rwlock_t`).
+- `Semaphor`: `Neu(plätze)`, `Nehmen`, `VersucheNehmen`, `Abgeben(anzahl = 1)`. Written on top of `Sperre` and `Bedingung`. A zeroed one has no free slot and so works as a signal between threads.
+
+### 2.5 Detaching (`sss-7sh`)
+
+- `Parallel/Loslösen(&faden)` lets a thread run on alone. Waiting for it, detaching it twice or detaching a thread never started is a runtime error.
+- When `Ausführen` returns, detached threads are **stopped mid-work**; their `final` does not run. Work that must be finished needs its own signal, such as a `Semaphor`.
+- Forgetting to wait for an ordinary thread is still an error. Threads started by a detached thread do not count as forgotten.
+- Natively the process ends with `_Exit` if a detached thread is still running. In the VM detached threads see the abort flag; one that is blocked in foreign code is abandoned at once.
+- Data of a detached thread must live as long as the thread: global variables or allocator memory.
 
 ---
 
@@ -89,7 +100,7 @@ Addieren || (ziel | *?T; wert | T) -> T #eingebaut.
 - A new thread receives a **copy of `umgebung`** taken at the start, with its own `thread_index` and the **default `temp_speicherwirt`** (thread-safe `SeitenWirt`, empty without `std/speicher.sss`), never the creator's temporary allocator. `speicherwirt` is shared; its thread safety is the programmer's responsibility.
 - `thread_index`: main thread 0, each new thread the next number, never reused.
 - Global variables are shared. There are no thread-local variables.
-- `SeitenWirt` is thread-safe (atomic counter), and so are the counters of `PrüfWirt` (`sss-o4d`), which makes the `Debug` default safe to share. `ArenaWirt` and `PufferWirt` stay as they are. A locking **Schale** around an arbitrary allocator is later work.
+- `SeitenWirt` is thread-safe (atomic counter), and so are the counters of `PrüfWirt` (`sss-o4d`), which makes the `Debug` default safe to share. `ArenaWirt` and `PufferWirt` stay as they are. `Parallel/Sperrwirt` makes any other allocator thread-safe (section 10).
 - Each single `#ausgabe` stays contiguous; no ordering is promised.
 
 ---
@@ -117,6 +128,18 @@ Addieren || (ziel | *?T; wert | T) -> T #eingebaut.
 - The requested stack size is treated as natively (at least 4 KiB).
 
 **Steps:** all threads share one step budget; each takes it in portions (about 1000 steps) to avoid contention.
+
+### 6.2 Finding data races (`sss-7yd`)
+
+`sss --datenrennen file.sss` runs the program in the VM and reports two accesses to the same bytes when at least one writes, they are not both atomic, and nothing orders them. Both source positions are printed. If a race was found, the exit code is 1. Native programs are not affected.
+
+- **Method:** vector clocks per thread, and for every eight bytes the last four accesses (as in ThreadSanitizer). `q/spf/vm_datenrennen.c`.
+- **What orders threads:** `Starten`, `Warten`, atomic operations on the same address, and the lock functions of the operating system, recognised by name (`SRWLOCK`, critical sections, events, pthread mutex, condition and rwlock, POSIX semaphores). Everything in `std/parallel.sss` is built on these.
+- **Only real races of this run:** code that did not run is not judged. An access may be forgotten after four others to the same eight bytes, so a race can be missed.
+- **Not seen:** accesses made by C code.
+- The counters of the allocators in `std/speicher.sss` do not order threads, otherwise each allocation would hide races.
+- One report per pair of source positions, at most 20. The JIT is off, so the run is much slower.
+- Library interface: `SPF_backend_optionen_t.datenrennen`; the number is in `SPF_backend_ergebnis_t.datenrennen`.
 
 **Not part of stage 3:** the smaller memory of the main thread in the VM (`sss-htn`).
 
@@ -148,6 +171,19 @@ Addieren || (ziel | *?T; wert | T) -> T #eingebaut.
 - Calling `Warten` or `Beenden` from inside a task deadlocks, as can `Einreihen` there when the queue is full.
 - A started pool must not be copied or moved.
 
-## 9. Later Work
+## 9. Channels (`Parallel/Kanal[T]`, `sss-ap4`)
 
-Semaphore, read-write lock, channels, detach, locking allocator Schale, data race tooling.
+- Pass values from any number of threads to any number of others, in sending order; each value arrives exactly once.
+- `Neu(plätze; wirt)` takes the buffer from an allocator, at least one slot (0 yields `/UngültigeGröße`). `Freigeben` returns it.
+- `Senden` waits while the channel is full and returns `unwahr` once it is closed. `Empfangen` returns `Option[T]`, `/Nichts` meaning closed and empty. `VersucheSenden` and `VersucheEmpfangen` do not wait.
+- `Schließen` wakes everyone; what is already inside can still be received. `für wert | kanal { … }` runs until then.
+- After first use a channel must not be copied or moved.
+
+## 10. Thread-safe Allocator (`Parallel/Sperrwirt`, `sss-qi3`)
+
+- `Neu(&basis)` wraps any `Speicherwirt`; every call holds a lock. The base allocator may then only be used through it, or between `Sperren` and `Entsperren` (for example to reset an arena).
+- The heap and page allocators are already thread-safe and do not need it.
+
+## 11. Later Work
+
+Waiting on several channels at once (select, `sss-xdle`).

@@ -796,7 +796,7 @@ static pthread_mutex_t sss_faden_sperre = PTHREAD_MUTEX_INITIALIZER;
 // Vom Ersteller erzeugt: setzt R15 auf die umgebung und ruft die SSS-Routine
 extern void sss_faden_schale(void* routine, void* daten, void* umgebung);
 
-enum { SSS_FADEN_OFFEN = 1, SSS_FADEN_WIRD_ERWARTET, SSS_FADEN_BEENDET };
+enum { SSS_FADEN_OFFEN = 1, SSS_FADEN_WIRD_ERWARTET, SSS_FADEN_LOSGELÖST, SSS_FADEN_BEENDET };
 
 typedef struct sss_faden_t
 {
@@ -806,7 +806,9 @@ typedef struct sss_faden_t
     uint8_t* stapel;
     uint64_t stapel_größe;
     int64_t kennung;
+    int64_t starter; // Kennung des Fadens, der ihn gestartet hat
     int zustand;
+    int fertig; // die Routine ist zurückgekehrt (unter `sss_faden_sperre`)
     sss_faden_os_kennung_t os_kennung;
 } sss_faden_t;
 
@@ -831,6 +833,17 @@ sss_rt_faden_vorbereiten(int64_t umgebung_größe)
     sss_umgebung_größe = umgebung_größe > 0 ? (uint64_t)umgebung_größe : 64;
 }
 
+// Unter `sss_faden_sperre`. Der Eintrag selbst bleibt, damit späteres Warten auffällt.
+static void
+sss_faden_abräumen(sss_faden_t* faden)
+{
+    faden->zustand = SSS_FADEN_BEENDET;
+    free(faden->stapel);
+    free(faden->umgebung);
+    faden->stapel = NULL;
+    faden->umgebung = NULL;
+}
+
 static void
 sss_faden_laufen(sss_faden_t* faden)
 {
@@ -840,6 +853,13 @@ sss_faden_laufen(sss_faden_t* faden)
     sss_rt_sp = 16;
     sss_rt_umgebung = faden->umgebung;
     sss_faden_schale(faden->routine, faden->daten, faden->umgebung);
+    sss_rt_arena = NULL;
+    sss_rt_arena_kap = 0;
+
+    SSS_FADEN_SPERREN();
+    faden->fertig = 1;
+    if (faden->zustand == SSS_FADEN_LOSGELÖST) sss_faden_abräumen(faden);
+    SSS_FADEN_ENTSPERREN();
 }
 
 #if defined(_WIN32) || defined(WIN32)
@@ -910,6 +930,7 @@ sss_rt_faden_starten(void* routine, void* daten, uint64_t stapel_größe, const 
         // Kopie der umgebung vom Startzeitpunkt: eigener thread_index
         memcpy(faden->umgebung, umgebung, (size_t)sss_umgebung_größe);
         faden->kennung = sss_fäden_anzahl + 1;
+        faden->starter = sss_eigene_kennung;
         uint32_t index = sss_nächster_faden_index;
         memcpy(faden->umgebung, &index, sizeof(index));
         faden->zustand = SSS_FADEN_OFFEN;
@@ -942,6 +963,7 @@ sss_rt_faden_warten(int64_t kennung)
 
     if (faden == NULL) sss_faden_panik("Warten auf einen Faden, der nie gestartet wurde");
     if (kennung == sss_eigene_kennung) sss_faden_panik("Ein Faden kann nicht auf sich selbst warten");
+    if (zustand == SSS_FADEN_LOSGELÖST) sss_faden_panik("Warten auf einen losgelösten Faden");
     if (zustand != SSS_FADEN_OFFEN) sss_faden_panik("Auf diesen Faden wurde schon gewartet");
 
 #if defined(_WIN32) || defined(WIN32)
@@ -952,30 +974,70 @@ sss_rt_faden_warten(int64_t kennung)
 #endif
 
     SSS_FADEN_SPERREN();
-    faden->zustand = SSS_FADEN_BEENDET;
-    free(faden->stapel);
-    free(faden->umgebung);
-    faden->stapel = NULL;
-    faden->umgebung = NULL;
+    sss_faden_abräumen(faden);
     SSS_FADEN_ENTSPERREN();
 }
 
+// Ab jetzt räumt sich der Faden selbst ab; mit dem Programm endet auch er
+void
+sss_rt_faden_loslösen(int64_t kennung)
+{
+    SSS_FADEN_SPERREN();
+    sss_faden_t* faden = (kennung > 0 && kennung <= sss_fäden_anzahl) ? sss_fäden[kennung - 1] : NULL;
+    int gut = faden != NULL && faden->zustand == SSS_FADEN_OFFEN;
+    if (gut)
+    {
+#if defined(_WIN32) || defined(WIN32)
+        CloseHandle((HANDLE)faden->os_kennung);
+#else
+        pthread_detach(faden->os_kennung);
+#endif
+        faden->zustand = SSS_FADEN_LOSGELÖST;
+        if (faden->fertig) sss_faden_abräumen(faden);
+    }
+    SSS_FADEN_ENTSPERREN();
+    if (faden == NULL) sss_faden_panik("Loslösen eines Fadens, der nie gestartet wurde");
+    if (!gut) sss_faden_panik("Dieser Faden ist schon losgelöst, oder es wurde auf ihn gewartet");
+}
+
 #if !defined(SSS_RT_BIBLIOTHEK)
-// Beim Ende von `Ausführen`: auf jeden Faden muss gewartet worden sein
+// Ob er selbst oder einer der Fäden, von denen er abstammt, losgelöst ist und noch läuft (unter `sss_faden_sperre`)
+static int
+sss_faden_gehört_losgelöstem(const sss_faden_t* faden)
+{
+    while (faden->zustand != SSS_FADEN_LOSGELÖST)
+    {
+        if (faden->starter == 0) return 0;
+        faden = sss_fäden[faden->starter - 1];
+    }
+    return 1;
+}
+
+// Beim Ende von `Ausführen`: auf jeden Faden muss gewartet worden sein, außer er ist losgelöst
 static void
-sss_faden_abschluss(void)
+sss_faden_abschluss(int64_t ergebnis)
 {
     SSS_FADEN_SPERREN();
     int offen = 0;
+    int losgelöst = 0;
     for (int64_t i = 0; i < sss_fäden_anzahl; ++i)
     {
-        offen = offen || sss_fäden[i]->zustand != SSS_FADEN_BEENDET;
+        int gehört = sss_faden_gehört_losgelöstem(sss_fäden[i]);
+        losgelöst = losgelöst || gehört;
+        offen = offen || (sss_fäden[i]->zustand != SSS_FADEN_BEENDET && !gehört);
     }
     SSS_FADEN_ENTSPERREN();
     if (offen)
     {
         fflush(stdout);
         sss_faden_panik("Das Programm endet, ohne auf alle Fäden gewartet zu haben");
+    }
+    if (losgelöst)
+    {
+        // Sie laufen noch und benutzen den Speicher des Programms: sofort beenden, ohne ihn freizugeben
+        fflush(stdout);
+        fflush(stderr);
+        _Exit((int)ergebnis);
     }
     for (int64_t i = 0; i < sss_fäden_anzahl; ++i)
     {
@@ -1280,7 +1342,7 @@ main(int argc, char** argv)
     (void)argc;
     (void)argv;
     int64_t erg = sss_einstieg();
-    sss_faden_abschluss();
+    sss_faden_abschluss(erg);
     fflush(stdout);
     if (sss_rt_arena != NULL)
     {

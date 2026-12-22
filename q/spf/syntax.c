@@ -1177,7 +1177,7 @@ spf_syn_eingebaut_einlesen(
     BIS_speicher_t* speicher, SPF_syntax_t* syntax, SYN_knoten_t* routine, BIS_Feld(Syn_Ausdruck) namen)
 {
     static const char* const bekannt[] = { "Laden", "Speichern", "Addieren", "Tauschen", "TauschenWenn",
-                                           "FadenAnlegen", "FadenAbwarten", "LeckMelden",
+                                           "FadenAnlegen", "FadenAbwarten", "FadenLoslösen", "LeckMelden",
                                            "SpeicherKopieren", "SpeicherVerschieben", "SpeicherSetzen",
                                            "SpeicherVergleichen", "Panik", "PanikEnde", "ProtokollZeile",
                                            "ProgrammArgumente",

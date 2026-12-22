@@ -1,0 +1,166 @@
+## Beispielprogramm: Lese-Schreib-Sperre, Semaphor und Sperrwirt (std/parallel.sss)
+## Ausführen (VM):  e/sss d/beispiel_sperren.sss
+## Nativ:           e/sss --backend x64 -o e/sperren.exe d/beispiel_sperren.sss  &&  e/sperren.exe
+
+#lade "std/speicher.sss"
+
+Parallel || #import "std/parallel.sss".
+Atomar   || #import "std/atomar.sss".
+
+## 1. Viele Leser oder ein Schreiber: Beide Hälften sind für Leser immer gleich
+Paar || schablone
+{
+    sperre | Parallel/LeseSchreibSperre.
+    links  | N64.
+    rechts | N64.
+    falsch | N64.
+}
+
+Lies || (paar | *Paar)
+{
+    für i | 0..200
+    {
+        paar/sperre/LesenSperren().
+        wenn paar/links != paar/rechts
+        {
+            Atomar/Addieren(&paar/falsch; 1).
+        }
+        paar/sperre/LesenEntsperren().
+    }
+}
+
+Schreibe || (paar | *Paar)
+{
+    für i | 0..200
+    {
+        paar/sperre/SchreibenSperren().
+        final paar/sperre/SchreibenEntsperren().
+        paar/links += 1.
+        paar/rechts += 1.
+    }
+}
+
+## Zwei Leser halten die Sperre zugleich: Jeder wartet darin auf den anderen
+Treffen || schablone
+{
+    sperre | Parallel/LeseSchreibSperre.
+    da     | [2]Parallel/Semaphor.
+}
+
+Triff || (treffen | *Treffen; eigener | N64)
+{
+    treffen/sperre/LesenSperren().
+    treffen/da[eigener]/Abgeben().
+    treffen/da[1 - eigener]/Nehmen().
+    treffen/sperre/LesenEntsperren().
+}
+TriffAls0 || (treffen | *Treffen) { Triff(treffen; 0). }
+
+## 2. Höchstens zwei Fäden zugleich
+Werkstatt || schablone
+{
+    plätze    | Parallel/Semaphor.
+    darin     | N64.
+    höchstens | N64.
+}
+
+Betritt || (w | *Werkstatt)
+{
+    für i | 0..50
+    {
+        w/plätze/Nehmen().
+        jetzt | N64 = Atomar/Addieren(&w/darin; 1) + 1.
+        bisher | N64 = Atomar/Laden(&w/höchstens).
+        solange jetzt > bisher
+        {
+            alt; erfolg |= Atomar/VergleichenTauschen(&w/höchstens; bisher; jetzt).
+            wenn erfolg { raus. }
+            bisher = alt.
+        }
+        Atomar/Addieren(&w/darin; N64/MAX). ## Umlauf: entspricht -1
+        w/plätze/Abgeben().
+    }
+}
+
+## 3. Eine Arena für mehrere Fäden: Kein Block überschneidet sich mit einem anderen
+Sammler || schablone
+{
+    zeichen | N8.
+    richtig | N64.
+}
+
+Sammle || (s | *Sammler)
+{
+    blöcke | [20][]N8.
+    für i | 0..20
+    {
+        block; fehler |= FeldAnfordern(N8; 16). ## der Wirt aus der umgebung beim Start
+        annahme(fehler == /KeinFehler).
+        für k | 0..16 { block[k] = s/zeichen. }
+        blöcke[i] = block.
+    }
+    für i | 0..20
+    {
+        für k | 0..16
+        {
+            wenn blöcke[i][k] == s/zeichen { s/richtig += 1. }
+        }
+    }
+}
+
+Ausführen || () -> G32
+{
+    paar | Paar.
+    fäden | [4]Parallel/Faden.
+    für i | 0..4
+    {
+        arbeit | (*Paar) = Lies.
+        wenn i >= 2 { arbeit = Schreibe. }
+        faden; fehler |= Parallel/Starten(arbeit; &paar).
+        annahme(fehler == /KeinFehler).
+        fäden[i] = faden.
+    }
+    für i | 0..4 { Parallel/Warten(&fäden[i]). }
+    annahme(paar/falsch == 0 ∧ paar/links == 400 ∧ paar/rechts == 400).
+
+    treffen | Treffen.
+    anderer; f2 |= Parallel/Starten(TriffAls0; &treffen).
+    annahme(f2 == /KeinFehler).
+    Triff(&treffen; 1).
+    Parallel/Warten(&anderer).
+
+    werkstatt | Werkstatt = { /plätze = Parallel/Semaphor/Neu(2) }.
+    für i | 0..4
+    {
+        faden; fehler |= Parallel/Starten(Betritt; &werkstatt).
+        annahme(fehler == /KeinFehler).
+        fäden[i] = faden.
+    }
+    für i | 0..4 { Parallel/Warten(&fäden[i]). }
+    annahme(werkstatt/höchstens >= 1 ∧ werkstatt/höchstens <= 2).
+    eins |= werkstatt/plätze/VersucheNehmen().
+    zwei |= werkstatt/plätze/VersucheNehmen().
+    drei |= werkstatt/plätze/VersucheNehmen().
+    annahme(eins ∧ zwei ∧ ¬drei).
+
+    puffer | [4096]N8.
+    arena | Arenawirt = Arenawirt/Neu(puffer).
+    gemeinsam | Parallel/Sperrwirt = Parallel/Sperrwirt/Neu(&arena).
+    sammler | [4]Sammler.
+    mit umgebung/speicherwirt = &gemeinsam
+    {
+        für i | 0..4
+        {
+            sammler[i]/zeichen = N8(65 + i).
+            faden; fehler |= Parallel/Starten(Sammle; &sammler[i]).
+            annahme(fehler == /KeinFehler).
+            fäden[i] = faden.
+        }
+        für i | 0..4 { Parallel/Warten(&fäden[i]). }
+    }
+    für i | 0..4 { annahme(sammler[i]/richtig == 320). }
+    annahme(arena/anforderungen == 80).
+
+    #ausgabe »Sperren: ok«
+    ergo 0.
+}

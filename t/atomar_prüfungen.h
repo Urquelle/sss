@@ -25,5 +25,7 @@ Prüfung_Ergebnis atomar_prüfer_modul_typen_prüfen(SPF_schöpfer_t* schöpfer,
 Prüfung_Ergebnis atomar_prüfer_fäden_prüfen(SPF_schöpfer_t* schöpfer, Atomar_Prüfer* prüfer);
 Prüfung_Ergebnis atomar_prüfer_faden_fehler_prüfen(SPF_schöpfer_t* schöpfer, Atomar_Prüfer* prüfer);
 Prüfung_Ergebnis atomar_prüfer_vm_fäden_prüfen(SPF_schöpfer_t* schöpfer, Atomar_Prüfer* prüfer);
+Prüfung_Ergebnis atomar_prüfer_loslösen_prüfen(SPF_schöpfer_t* schöpfer, Atomar_Prüfer* prüfer);
+Prüfung_Ergebnis atomar_prüfer_datenrennen_prüfen(SPF_schöpfer_t* schöpfer, Atomar_Prüfer* prüfer);
 
 #endif

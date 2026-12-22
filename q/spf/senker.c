@@ -6968,10 +6968,10 @@ senker_eingebaut_senken(SPF_senker_t* s, SPF_ir_routine_t* r, g32 eingebaut)
         senker_emit_rückgabe(s, SPF_IR_WERT_UNGÜLTIG);
         return;
     }
-    if (eingebaut == SYN_EINGEBAUT_FADEN_ABWARTEN)
+    if (eingebaut == SYN_EINGEBAUT_FADEN_ABWARTEN || eingebaut == SYN_EINGEBAUT_FADEN_LOSLÖSEN)
     {
         SPF_ir_anweisung_t warten = {
-            .op = SPF_IR_OP_FADEN_WARTEN,
+            .op = eingebaut == SYN_EINGEBAUT_FADEN_ABWARTEN ? SPF_IR_OP_FADEN_WARTEN : SPF_IR_OP_FADEN_LOSLÖSEN,
             .typ = SPF_IR_TYP_EINHEIT,
             .op1 = werte[0],
             .op2 = SPF_IR_WERT_UNGÜLTIG,

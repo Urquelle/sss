@@ -1,0 +1,46 @@
+## Beispielprogramm: Datenrennen finden (k/parallel-programming.md Abschnitt 6.2)
+## Mit Prüfung:  e/sss --datenrennen d/beispiel_datenrennen.sss
+##
+## Die Prüfung meldet genau ein Datenrennen, das Erhöhen von `ungeschützt`, und endet mit dem Rückgabewert 1.
+## Ohne den Schalter läuft das Programm wie jedes andere, und der Fehler bleibt meist unbemerkt.
+
+Parallel || #import "std/parallel.sss".
+Atomar   || #import "std/atomar.sss".
+
+Zähler || schablone
+{
+    ungeschützt | N64.
+    gesperrt    | N64.
+    atomar      | N64.
+    sperre      | Parallel/Sperre.
+}
+
+Zähle || (z | *Zähler)
+{
+    für i | 0..100
+    {
+        z/ungeschützt += 1. ## Datenrennen: zwei Fäden lesen und schreiben zugleich
+
+        z/sperre/Sperren().
+        z/gesperrt += 1.
+        z/sperre/Entsperren().
+
+        Atomar/Addieren(&z/atomar; 1).
+    }
+}
+
+Ausführen || () -> G32
+{
+    zähler | Zähler.
+    eins; f1 |= Parallel/Starten(Zähle; &zähler).
+    zwei; f2 |= Parallel/Starten(Zähle; &zähler).
+    annahme(f1 == /KeinFehler ∧ f2 == /KeinFehler).
+    Parallel/Warten(&eins).
+    Parallel/Warten(&zwei).
+
+    ## Nach dem Warten ist alles geordnet: Hier zu lesen ist kein Rennen
+    annahme(zähler/gesperrt == 200 ∧ zähler/atomar == 200).
+    annahme(zähler/ungeschützt <= 200). ## es können Erhöhungen fehlen
+    #ausgabe »Datenrennen: durchgelaufen«
+    ergo 0.
+}

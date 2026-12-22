@@ -7492,8 +7492,10 @@ sem_ausdruck_analysieren_kern(
                             return;
                         }
 
-                        // Vertragsmethoden-Signatur mit Ego = vdt aufloesen
-                        SEM_zone_t* vz = spf_sem_zone(speicher, bis_text("dyn_call"), semantik->global);
+                        // Vertragsmethoden-Signatur mit Ego = vdt auflösen; ihre Typnamen gelten im Modul des Vertrags
+                        SEM_zone_t* v_heimat = vdt->bindungs_zone != NULL ? vdt->bindungs_zone
+                            : vdt->modul_zone != NULL ? vdt->modul_zone : semantik->global;
+                        SEM_zone_t* vz = spf_sem_zone(speicher, bis_text("dyn_call"), v_heimat);
                         SEM_symbol_t es = sem_symbol_datentyp(speicher, knoten->spanne, SYM_DATENTYP, SYM_BEHANDELT, bis_text(SCHLÜSSELWORT_EGO_TYP), vdt);
                         sem_registrieren_symbol(speicher, semantik, vz, es.name, &es);
                         SYN_knoten_t* sk = syn_knoten_klonen(speicher, gefunden_vm->deklaration);

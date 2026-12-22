@@ -901,6 +901,8 @@ standard_wirt | Haldenwirt = { /belegt = 0 }.
 
     StandardWirtAbschluss || ()
     {
-        LeckMelden(standard_prüfwirt/aktive_anforderungen; standard_prüfwirt/doppel_freigaben).
+        ## Losgelöste Fäden können noch laufen und anfordern
+        LeckMelden(SpeicherAtomar/Laden(&standard_prüfwirt/aktive_anforderungen);
+            SpeicherAtomar/Laden(&standard_prüfwirt/doppel_freigaben)).
     }
 }

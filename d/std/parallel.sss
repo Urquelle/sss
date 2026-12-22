@@ -3,9 +3,10 @@
 ## Einbinden mit:  Parallel || #import "std/parallel.sss".
 ##
 ## Datenrennen verhindert der Ersteller nicht.
-## Auf jeden gestarteten Faden muss genau einmal gewartet werden.
+## Auf jeden gestarteten Faden muss genau einmal gewartet werden, außer er wird losgelöst.
 
 #import "std/kern_import.sss".
+#import "std/speicher.sss".
 
 Faden || schablone
 {
@@ -14,6 +15,7 @@ Faden || schablone
 
 FadenAnlegen  || (routine | (*T); daten | *?T; stapel | N64) -> N64 #eingebaut.
 FadenAbwarten    || (kennung | N64) #eingebaut.
+FadenLoslösen || (kennung | N64) #eingebaut.
 
 ##* Startet `routine(daten)` in einem neuen Faden. Der Aufrufer sorgt dafür, dass `daten` lange
 ##* genug leben. `stapel`: Platz für die lokalen Variablen des Fadens in Bytes.
@@ -28,9 +30,19 @@ Starten || (routine | (*T); daten | *?T; stapel | N64 = 1048576) -> (faden | Fad
     ergo neu.
 }
 
+##* Wartet, bis der Faden zu Ende ist; genau einmal je Faden
 Warten || (faden | *Faden)
 {
     FadenAbwarten(faden/kennung).
+}
+
+##* Lässt einen Faden allein weiterlaufen: Auf ihn darf nicht mehr gewartet werden. Läuft er am Ende von
+##* `Ausführen` noch, wird er mittendrin abgebrochen, auch ohne sein `final`. Was er erledigen muss, braucht
+##* also ein eigenes Zeichen, etwa einen `Semaphor`. Seine Daten müssen so lange leben wie er: globale
+##* Variablen oder Speicher vom Speicherwirt, nie lokale Variablen einer Routine, die vorher zurückkehrt.
+Loslösen || (faden | *Faden)
+{
+    FadenLoslösen(faden/kennung).
 }
 
 #wenn BETRIEBSSYSTEM == /Windows
@@ -38,6 +50,11 @@ Warten || (faden | *Faden)
     ##* Genullt sofort benutzbar (SRWLOCK_INIT, CONDITION_VARIABLE_INIT)
     Sperre    || schablone { roh | N64. }
     Bedingung || schablone { roh | N64. }
+
+    ##* Viele Leser zugleich oder genau ein Schreiber. Genullt sofort benutzbar. Wer sie schon hält, darf sie
+    ##* nicht noch einmal sperren, auch nicht zum Lesen. In welcher Reihenfolge Wartende dran kommen, bestimmt
+    ##* das Betriebssystem.
+    LeseSchreibSperre || schablone { roh | N64. }
 
     System || fremd »kernel32«
     {
@@ -50,10 +67,27 @@ Warten || (faden | *Faden)
         GetActiveProcessorCount   || (gruppe | N16) -> N32.
     }
 
+    ## Dieselben Funktionen gelten für beide Arten von Sperren, der Name der Bindung unterscheidet sie
+    SystemLesen || fremd »kernel32«
+    {
+        AcquireSRWLockShared    || (sperre | *LeseSchreibSperre).
+        ReleaseSRWLockShared    || (sperre | *LeseSchreibSperre).
+        AcquireSRWLockExclusive || (sperre | *LeseSchreibSperre).
+        ReleaseSRWLockExclusive || (sperre | *LeseSchreibSperre).
+    }
+
     impl Sperre
     {
         Sperren    || (*ego) { System/AcquireSRWLockExclusive(ego). }
         Entsperren || (*ego) { System/ReleaseSRWLockExclusive(ego). }
+    }
+
+    impl LeseSchreibSperre
+    {
+        LesenSperren         || (*ego) { SystemLesen/AcquireSRWLockShared(ego). }
+        LesenEntsperren      || (*ego) { SystemLesen/ReleaseSRWLockShared(ego). }
+        SchreibenSperren     || (*ego) { SystemLesen/AcquireSRWLockExclusive(ego). }
+        SchreibenEntsperren  || (*ego) { SystemLesen/ReleaseSRWLockExclusive(ego). }
     }
 
     impl Bedingung
@@ -79,6 +113,11 @@ sonst #wenn BETRIEBSSYSTEM == /Linux ∨ BETRIEBSSYSTEM == /Web
     Sperre    || schablone { roh | [5]N64. }
     Bedingung || schablone { roh | [6]N64. }
 
+    ##* Viele Leser zugleich oder genau ein Schreiber (pthread_rwlock_t). Genullt sofort benutzbar. Wer sie schon
+    ##* hält, darf sie nicht noch einmal sperren, auch nicht zum Lesen. In welcher Reihenfolge Wartende dran
+    ##* kommen, bestimmt das Betriebssystem.
+    LeseSchreibSperre || schablone { roh | [7]N64. }
+
     System || fremd »c«
     {
         pthread_mutex_lock     || (sperre | *Sperre) -> G32.
@@ -86,6 +125,9 @@ sonst #wenn BETRIEBSSYSTEM == /Linux ∨ BETRIEBSSYSTEM == /Web
         pthread_cond_wait      || (bedingung | *Bedingung; sperre | *Sperre) -> G32.
         pthread_cond_signal    || (bedingung | *Bedingung) -> G32.
         pthread_cond_broadcast || (bedingung | *Bedingung) -> G32.
+        pthread_rwlock_rdlock  || (sperre | *LeseSchreibSperre) -> G32.
+        pthread_rwlock_wrlock  || (sperre | *LeseSchreibSperre) -> G32.
+        pthread_rwlock_unlock  || (sperre | *LeseSchreibSperre) -> G32.
         usleep                 || (mikrosekunden | N32) -> G32.
         sysconf                || (name | G32) -> G64.
     }
@@ -95,6 +137,14 @@ sonst #wenn BETRIEBSSYSTEM == /Linux ∨ BETRIEBSSYSTEM == /Web
         ##* Aufrufe nie in annahme(…): im Modus »schnell« entfällt der ganze Ausdruck
         Sperren    || (*ego) { fehler |= System/pthread_mutex_lock(ego). annahme(fehler == 0). }
         Entsperren || (*ego) { fehler |= System/pthread_mutex_unlock(ego). annahme(fehler == 0). }
+    }
+
+    impl LeseSchreibSperre
+    {
+        LesenSperren         || (*ego) { fehler |= System/pthread_rwlock_rdlock(ego). annahme(fehler == 0). }
+        LesenEntsperren      || (*ego) { fehler |= System/pthread_rwlock_unlock(ego). annahme(fehler == 0). }
+        SchreibenSperren     || (*ego) { fehler |= System/pthread_rwlock_wrlock(ego). annahme(fehler == 0). }
+        SchreibenEntsperren  || (*ego) { fehler |= System/pthread_rwlock_unlock(ego). annahme(fehler == 0). }
     }
 
     impl Bedingung
@@ -125,6 +175,304 @@ sonst
 {
     #fehler »std/parallel.sss: Plattform nicht unterstützt«
 }
+
+## Semaphor {{{
+
+##* Zählt freie Plätze: höchstens so viele Fäden zugleich, wie es Plätze gibt. Genullt hat er keinen freien
+##* Platz und dient so auch als Zeichen von einem Faden an einen anderen. Keine Reihenfolge der Wartenden.
+Semaphor || schablone
+{
+    sperre  | Sperre.
+    wartet  | Bedingung.
+    frei    | N64.
+}
+
+impl Semaphor
+{
+    Neu || (plätze | N64) -> Semaphor
+    {
+        erg | Semaphor = {}.
+        erg/frei = plätze.
+        ergo erg.
+    }
+
+    ##* Belegt einen Platz; wartet, solange keiner frei ist
+    Nehmen || (*ego)
+    {
+        ego/sperre/Sperren().
+        solange ego/frei == 0
+        {
+            ego/wartet/Warten(&ego/sperre).
+        }
+        ego/frei -= 1.
+        ego/sperre/Entsperren().
+    }
+
+    ##* Belegt einen Platz, ohne zu warten; `unwahr`: keiner war frei
+    VersucheNehmen || (*ego) -> Bool
+    {
+        ego/sperre/Sperren().
+        erg | Bool = ego/frei > 0.
+        wenn erg
+        {
+            ego/frei -= 1.
+        }
+        ego/sperre/Entsperren().
+        ergo erg.
+    }
+
+    ##* Gibt Plätze zurück. Das darf auch ein anderer Faden als der, der sie genommen hat.
+    Abgeben || (*ego; anzahl | N64 = 1)
+    {
+        ego/sperre/Sperren().
+        ego/frei += anzahl.
+        wenn anzahl == 1
+        {
+            ego/wartet/Wecken().
+        }
+        sonst
+        {
+            ego/wartet/AlleWecken().
+        }
+        ego/sperre/Entsperren().
+    }
+}
+## }}}
+
+## Kanal {{{
+
+##* Reicht Werte in der Reihenfolge des Sendens von beliebig vielen Fäden an beliebig viele andere weiter;
+##* jeder Wert kommt genau einmal an. Anlegen mit `Kanal[T]/Neu`, freigeben mit `Freigeben`.
+##* Nach dem ersten Benutzen darf er weder kopiert noch verschoben werden.
+##*
+##*     für wert | kanal { … }   ## endet, wenn der Kanal geschlossen und leer ist
+Kanal[T] || schablone
+{
+    sperre      | Sperre.
+    gefüllt     | Bedingung. ##* ein Wert liegt bereit oder der Kanal ist geschlossen
+    geleert     | Bedingung. ##* ein Platz ist frei oder der Kanal ist geschlossen
+    puffer      | []T.
+    wirt        | Option[*dyn Speicherwirt].
+    anfang      | N64.
+    belegt      | N64.
+    geschlossen | Bool.
+}
+
+Kanalleser[T] || schablone
+{
+    kanal | *Kanal[T].
+}
+
+impl[T] StdKern/Iterator für Kanalleser[T]
+{
+    Element || typ = T.
+
+    Nächstes || (*ego) -> Option[T]
+    {
+        ergo ego/kanal/Empfangen().
+    }
+}
+
+impl[T] Kanal[T]
+{
+    ##* Ein Kanal, der bis zu `plätze` Werte aufnimmt, bevor `Senden` wartet; mindestens einer
+    Neu || (plätze | N64; wirt | *dyn Speicherwirt = umgebung/speicherwirt) -> (kanal | Ego = {}; fehler | Fehler = /KeinFehler)
+    {
+        puffer |= FeldAnfordern(T; plätze; wirt) oder_ergo.
+        neu | Ego = {}.
+        neu/puffer = puffer.
+        neu/wirt = /Etwas(wirt).
+        ergo neu.
+    }
+
+    ## Nur unter der Sperre und mit freiem Platz
+    Ablegen || (*ego; wert | T)
+    {
+        ego/puffer[(ego/anfang + ego/belegt) % ego/puffer/länge] = wert.
+        ego/belegt += 1.
+        ego/gefüllt/Wecken().
+    }
+
+    ## Nur unter der Sperre und wenn ein Wert bereitliegt
+    Entnehmen || (*ego) -> T
+    {
+        erg | T = ego/puffer[ego/anfang].
+        ego/anfang = (ego/anfang + 1) % ego/puffer/länge.
+        ego/belegt -= 1.
+        ego/geleert/Wecken().
+        ergo erg.
+    }
+
+    ##* Sendet einen Wert; wartet, solange der Kanal voll ist. `unwahr`: Der Kanal ist geschlossen, der Wert
+    ##* wurde nicht gesendet.
+    Senden || (*ego; wert | T) -> Bool
+    {
+        annahme(ego/puffer/länge > 0).
+        ego/sperre/Sperren().
+        solange ego/belegt == ego/puffer/länge ∧ ¬ego/geschlossen
+        {
+            ego/geleert/Warten(&ego/sperre).
+        }
+        erg | Bool = ¬ego/geschlossen.
+        wenn erg
+        {
+            ego/Ablegen(wert).
+        }
+        ego/sperre/Entsperren().
+        ergo erg.
+    }
+
+    ##* Sendet, ohne zu warten; `unwahr`: Der Kanal ist voll oder geschlossen.
+    VersucheSenden || (*ego; wert | T) -> Bool
+    {
+        annahme(ego/puffer/länge > 0).
+        ego/sperre/Sperren().
+        erg | Bool = ego/belegt < ego/puffer/länge ∧ ¬ego/geschlossen.
+        wenn erg
+        {
+            ego/Ablegen(wert).
+        }
+        ego/sperre/Entsperren().
+        ergo erg.
+    }
+
+    ##* Nimmt den ältesten Wert; wartet, solange keiner da ist. `/Nichts`: geschlossen und leer.
+    Empfangen || (*ego) -> Option[T]
+    {
+        annahme(ego/puffer/länge > 0).
+        erg | Option[T] = /Nichts.
+        ego/sperre/Sperren().
+        solange ego/belegt == 0 ∧ ¬ego/geschlossen
+        {
+            ego/gefüllt/Warten(&ego/sperre).
+        }
+        wenn ego/belegt > 0
+        {
+            erg = /Etwas(ego/Entnehmen()).
+        }
+        ego/sperre/Entsperren().
+        ergo erg.
+    }
+
+    ##* Nimmt den ältesten Wert, ohne zu warten. Ob nach `/Nichts` noch etwas kommen kann, sagt `IstErschöpft`.
+    VersucheEmpfangen || (*ego) -> Option[T]
+    {
+        annahme(ego/puffer/länge > 0).
+        erg | Option[T] = /Nichts.
+        ego/sperre/Sperren().
+        wenn ego/belegt > 0
+        {
+            erg = /Etwas(ego/Entnehmen()).
+        }
+        ego/sperre/Entsperren().
+        ergo erg.
+    }
+
+    ##* Geschlossen und leer: Es kommt kein Wert mehr
+    IstErschöpft || (*ego) -> Bool
+    {
+        ego/sperre/Sperren().
+        erg | Bool = ego/geschlossen ∧ ego/belegt == 0.
+        ego/sperre/Entsperren().
+        ergo erg.
+    }
+
+    ##* Danach nimmt der Kanal nichts mehr an; was darin liegt, lässt sich noch empfangen. Weckt alle Wartenden.
+    ##* Mehrfaches Schließen ist erlaubt.
+    Schließen || (*ego)
+    {
+        ego/sperre/Sperren().
+        ego/geschlossen = wahr.
+        ego/gefüllt/AlleWecken().
+        ego/geleert/AlleWecken().
+        ego/sperre/Entsperren().
+    }
+}
+
+impl[T] StdKern/MitIteration für Kanal[T]
+{
+    Iter || typ = Kanalleser[T].
+
+    Iterator || (*ego) -> Kanalleser[T]
+    {
+        ergo { /kanal = ego }.
+    }
+}
+
+impl[T] StdKern/MitFreigabe für Kanal[T]
+{
+    ##* Gibt den Puffer zurück. Kein Faden darf den Kanal dann noch benutzen; Werte, die noch darin liegen,
+    ##* gehen verloren.
+    Freigeben || (*ego)
+    {
+        weiche ego/wirt
+        {
+            /Etwas(w) => { FeldFreigeben(ego/puffer; w). }
+            /Nichts   => {}
+        }
+        *ego = {}.
+    }
+}
+## }}}
+
+## Sperrwirt {{{
+
+##* Macht einen beliebigen Speicherwirt fadensicher: Jeder Aufruf hält eine Sperre. Der Basiswirt darf dann nur
+##* noch über den Sperrwirt benutzt werden, auch für `Zurücksetzen` und Ähnliches (`Sperren`, `Entsperren`).
+##* Haldenwirt und Systemspeicherwirt sind schon fadensicher und brauchen ihn nicht.
+##*
+##*     arena | Arenawirt = Arenawirt/Neu(puffer).
+##*     gemeinsam | Parallel/Sperrwirt = Parallel/Sperrwirt/Neu(&arena).
+##*     mit umgebung/speicherwirt = &gemeinsam { … }   ## gilt auch in Fäden, die hier starten
+Sperrwirt || schablone
+{
+    basis  | *dyn Speicherwirt.
+    sperre | Sperre.
+}
+
+impl Sperrwirt
+{
+    Neu || (basis | *dyn Speicherwirt) -> Sperrwirt
+    {
+        ergo { /basis = basis; /sperre = {} }.
+    }
+
+    ##* Hält alle anderen Fäden vom Basiswirt fern, um ihn unmittelbar zu benutzen
+    Sperren    || (*ego) { ego/sperre/Sperren(). }
+    Entsperren || (*ego) { ego/sperre/Entsperren(). }
+}
+
+impl Speicherwirt für Sperrwirt
+{
+    Anfordern || (*ego; anzahl | N64; ausrichtung | N64) -> Option[[*]N8]
+    {
+        ego/sperre/Sperren().
+        final ego/sperre/Entsperren().
+        ergo ego/basis/Anfordern(anzahl; ausrichtung).
+    }
+
+    Anpassen || (*ego; alt | []N8; ausrichtung | N64; neue_größe | N64) -> Bool
+    {
+        ego/sperre/Sperren().
+        final ego/sperre/Entsperren().
+        ergo ego/basis/Anpassen(alt; ausrichtung; neue_größe).
+    }
+
+    Umziehen || (*ego; alt | []N8; ausrichtung | N64; neue_größe | N64) -> Option[[*]N8]
+    {
+        ego/sperre/Sperren().
+        final ego/sperre/Entsperren().
+        ergo ego/basis/Umziehen(alt; ausrichtung; neue_größe).
+    }
+
+    Freigeben || (*ego; speicher | []N8; ausrichtung | N64)
+    {
+        ego/sperre/Sperren().
+        final ego/sperre/Entsperren().
+        ego/basis/Freigeben(speicher; ausrichtung).
+    }
+}
+## }}}
 
 ## Arbeiter-Pool {{{
 ## Eine feste Zahl von Fäden arbeitet Aufgaben aus einer Warteschlange ab. Der Pool fordert keinen

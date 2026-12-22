@@ -1115,13 +1115,10 @@ spf_vm_übersetzen(BIS_speicher_t* speicher, SPF_ir_modul_t* modul, SPF_diagnost
     return prog;
 }
 
-// Quellstelle des Befehls, den `rahmen` gerade ausführt
 static SPF_backend_stelle_t
-vm_stelle(const SPF_vm_programm_t* prog, const SPF_vm_rahmen_t* rahmen)
+vm_stelle_befehl(const SPF_vm_programm_t* prog, g32 pc)
 {
     SPF_backend_stelle_t erg = {0};
-    const SPF_vm_routine_t* r = bis_sf_element(&prog->routinen, (n64)rahmen->routine_id);
-    g32 pc = rahmen->pc > r->code_start ? rahmen->pc - 1 : r->code_start;
     if (prog->modul == NULL || (n64)pc >= bis_sf_anzahl(&prog->orte))
     {
         return erg;
@@ -1135,6 +1132,14 @@ vm_stelle(const SPF_vm_programm_t* prog, const SPF_vm_rahmen_t* rahmen)
         erg = (SPF_backend_stelle_t){ .datei = quelle->name, .zeile = pos.zeile, .spalte = pos.spalte_utf8 };
     }
     return erg;
+}
+
+// Quellstelle des Befehls, den `rahmen` gerade ausführt
+static SPF_backend_stelle_t
+vm_stelle(const SPF_vm_programm_t* prog, const SPF_vm_rahmen_t* rahmen)
+{
+    const SPF_vm_routine_t* r = bis_sf_element(&prog->routinen, (n64)rahmen->routine_id);
+    return vm_stelle_befehl(prog, rahmen->pc > r->code_start ? rahmen->pc - 1 : r->code_start);
 }
 
 // Die Meldung eines Laufzeitfehlers für den Anwender
@@ -1178,6 +1183,21 @@ struct vm_rückruf_kontext_t
 
 static _Thread_local vm_rückruf_kontext_t* vm_rückruf_kontext = NULL;
 
+static void vm_faden_im_fremden(SPF_vm_faden_t* faden, g32 wert);
+static w32 vm_faden_abgebrochen(const SPF_vm_faden_t* faden);
+
+// Der Lauf ist zu Ende, aber die C-Rahmen darunter lassen sich nicht verlassen: Der Faden bleibt für immer stehen,
+// `vm_lauf_abschließen` gibt ihn auf
+static void
+vm_rückruf_stehenbleiben(SPF_vm_faden_t* faden)
+{
+    vm_faden_im_fremden(faden, 1);
+    for (;;)
+    {
+        bis_bs_schlafen_ms(1000);
+    }
+}
+
 static SPF_backend_ergebnis_t vm_routine_ausführen_kern(
     BIS_speicher_t* speicher, SPF_vm_programm_t* prog, g32 start_routine_id, n8* mem, n64 mem_größe,
     n64* sp_zgr, n64 standard_umgebung_adr, SPF_vm_wert_t* reg_stapel, SPF_vm_rahmen_t* rahmen_stapel,
@@ -1208,6 +1228,12 @@ vm_rückruf_innen(void* prog_v, g32 routine_id, SPF_fremd_rückruf_args_t* a)
         vm_rückruf_beenden(
             bis_text("Callback aus einem Faden, der kein SSS ausführt (Callbacks aus fremden Fäden werden noch nicht unterstützt)"),
             (SPF_backend_stelle_t){0}, NULL);
+    }
+
+    vm_faden_im_fremden(k->faden, 0);
+    if (vm_faden_abgebrochen(k->faden))
+    {
+        vm_rückruf_stehenbleiben(k->faden);
     }
 
     SPF_vm_programm_t* prog = prog_v;
@@ -1252,6 +1278,10 @@ vm_rückruf_innen(void* prog_v, g32 routine_id, SPF_fremd_rückruf_args_t* a)
         k->speicher, prog, routine_id, k->mem, k->mem_größe, k->sp_zgr, k->umgebung_adr,
         k->reg_stapel, k->rahmen_stapel, k->max_schritte, k->schritte_zgr, &opt, k->faden, k->bereiche,
         werte, anzahl, k->reg_kapazität, k->rahmen_kapazität, NULL);
+    if (!erg.erfolgreich && vm_faden_abgebrochen(k->faden))
+    {
+        vm_rückruf_stehenbleiben(k->faden);
+    }
     if (!erg.erfolgreich)
     {
         vm_rückruf_beenden(erg.fehler_text, erg.fehler_stelle, k->opt->ausgabe);
@@ -1272,6 +1302,7 @@ vm_rückruf_innen(void* prog_v, g32 routine_id, SPF_fremd_rückruf_args_t* a)
     {
         a->erg_ganz = (n64)erg.rückgabe_ganz;
     }
+    vm_faden_im_fremden(k->faden, 1); // zurück in C
 }
 
 static SPF_backend_ergebnis_t vm_routine_ausführen_intern(
@@ -1865,7 +1896,12 @@ vm_fremd_ausführen(
     n64 ganz = 0;
     n64 gleit = 0;
     SPF_ir_typ_e rückgabe = ziel->rückgabe_typ;
-    if (!spf_fremd_aufrufen(opt->fremd, adresse, werte, ist_gleit, zwang, anzahl, &reg, meldung))
+    SPF_vm_rennen_t* rennen = faden != NULL && !ziel->ist_c_zeiger ? faden->lauf->rennen : NULL;
+    vm_rennen_vor_fremd(rennen, vm_faden_kennung(faden), ziel->fremd_symbol, werte, anzahl);
+    vm_faden_im_fremden(faden, 1);
+    w32 gerufen = spf_fremd_aufrufen(opt->fremd, adresse, werte, ist_gleit, zwang, anzahl, &reg, meldung);
+    vm_faden_im_fremden(faden, 0);
+    if (!gerufen)
     {
         return false;
     }
@@ -1881,6 +1917,7 @@ vm_fremd_ausführen(
     {
         return false;
     }
+    vm_rennen_nach_fremd(rennen, vm_faden_kennung(faden), ziel->fremd_symbol, werte, anzahl, ganz);
 
     if (ziel->rückgabe_anzahl > 0)
     {
@@ -2031,6 +2068,7 @@ vm_routine_ausführen_kern(
         }
     }
 
+    SPF_vm_rennen_t* rennen = faden != NULL ? faden->lauf->rennen : NULL;
     SPF_vm_inspektion_t* inspektion = opt->inspektion;
     SPF_vm_ebene_t ebene;
     SPF_backend_optionen_t opt_ebene;
@@ -2126,6 +2164,11 @@ vm_routine_ausführen_kern(
         }
 
         SPF_vm_wert_t* regs = reg_stapel + rahmen->reg_basis;
+        if (rennen_prüft(rennen))
+        {
+            vm_rennen_vor_befehl(
+                rennen, vm_faden_kennung(faden), rahmen->pc - 1, mem, prüf_größe, bereiche, bef, regs, *sp_zgr);
+        }
 
         // 128-Bit-Rechnen (Vergleiche tragen den Operandentyp in imm_ganz)
         w32 ist_vergleich = bef->op >= SPF_IR_OP_GLEICH && bef->op <= SPF_IR_OP_GRÖSSER_GLEICH;
@@ -2619,6 +2662,7 @@ vm_routine_ausführen_kern(
 
             case SPF_IR_OP_FADEN_STARTEN:
             case SPF_IR_OP_FADEN_WARTEN:
+            case SPF_IR_OP_FADEN_LOSLÖSEN:
             {
                 const char* fehler = NULL;
                 if (faden == NULL)
@@ -2637,9 +2681,13 @@ vm_routine_ausführen_kern(
                         faden, regs[bef->a].n, regs[bef->b].n, stapel, rahmen->umgebung_adr, &kennung);
                     regs[bef->ziel].n = kennung;
                 }
-                else
+                else if (bef->op == SPF_IR_OP_FADEN_WARTEN)
                 {
                     fehler = vm_faden_warten(faden, regs[bef->a].n);
+                }
+                else
+                {
+                    fehler = vm_faden_loslösen(faden->lauf, regs[bef->a].n);
                 }
                 if (fehler != NULL)
                 {
@@ -2662,8 +2710,12 @@ vm_routine_ausführen_kern(
                     neu = regs[bis_sf_wert(&prog->aufruf_argumente, (n64)bef->arg_start)];
                 }
                 SPF_vm_wert_t alt = {0};
-                if (!vm_atomar(mem, prüf_größe, bereiche, bef->op, bef->typ, regs[bef->a].n,
-                        bef->op == SPF_IR_OP_ATOMAR_LADEN ? alt : regs[bef->b], neu, &alt))
+                SPF_vm_wert_t wert = bef->op == SPF_IR_OP_ATOMAR_LADEN ? alt : regs[bef->b];
+                w32 gut = rennen_prüft(rennen)
+                    ? vm_rennen_atomar(rennen, vm_faden_kennung(faden), rahmen->pc - 1, mem, prüf_größe, bereiche,
+                          bef->op, bef->typ, regs[bef->a].n, wert, neu, &alt)
+                    : vm_atomar(mem, prüf_größe, bereiche, bef->op, bef->typ, regs[bef->a].n, wert, neu, &alt);
+                if (!gut)
                 {
                     erg.erfolgreich = false;
                     erg.schritte_ausgeführt = *schritte_zgr;
@@ -3219,13 +3271,14 @@ spf_vm_ausführen(
     }
 
     optionen.ebene = NULL;
-    optionen.ohne_jit = optionen.ohne_jit || optionen.inspektion != NULL;
+    optionen.ohne_jit = optionen.ohne_jit || optionen.inspektion != NULL || optionen.datenrennen;
 
     w32 hat_fäden = false;
     for (n64 i = 0; i < bis_sf_anzahl(&prog->befehle) && !hat_fäden; ++i)
     {
         SPF_vm_befehl_t* b = bis_sf_element(&prog->befehle, i);
-        hat_fäden = b->op == SPF_IR_OP_FADEN_STARTEN || b->op == SPF_IR_OP_FADEN_WARTEN;
+        hat_fäden = b->op == SPF_IR_OP_FADEN_STARTEN || b->op == SPF_IR_OP_FADEN_WARTEN ||
+            b->op == SPF_IR_OP_FADEN_LOSLÖSEN;
     }
     w32 mit_fäden = hat_fäden && optionen.fremd != NULL && !optionen.fäden_verboten && bis_bs_hat_fäden();
 
