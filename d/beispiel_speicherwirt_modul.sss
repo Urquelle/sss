@@ -2,12 +2,13 @@
 ## Ausführen: e/sss d/beispiel_speicherwirt_modul.sss
 ## Nativ:     e/sss --backend x64 -o e/speicherwirt_modul.exe d/beispiel_speicherwirt_modul.sss
 ##
-## Programm und Modul binden std/speicher.sss je selbst per `#lade` ein. Der Vertrag `Speicherwirt`
+## Programm und Modul importieren std/speicher.sss je selbst. Der Vertrag `Speicherwirt`
 ## steht in std/kern.sss und ist deshalb auf beiden Seiten derselbe.
 
-#lade "std/speicher.sss"
+#import "std/speicher.sss".
 
 Z || #import "zwischenspeicher.sss".
+#import "std/kern.sss".
 
 ## Ein eigener Wirt: gibt an einen Pufferwirt weiter und zählt die offenen Bytes
 Zählwirt || schablone

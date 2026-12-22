@@ -1,10 +1,11 @@
-## `#lade` und `#import` derselben Bibliotheksdatei in einem Programm (sss-zpmf): Wieland importiert diese Dateien selbst
-#lade "std/ea.sss"
-#lade "std/speicher.sss"
-#lade "std/text.sss"
-#lade "std/sammlung.sss"
-#lade "std/datum.sss"
-#lade "std/wieland.sss"
+## Programm und Wieland importieren dieselben Bibliotheksdateien (sss-zpmf, sss-by8.8): jeder Typ ist auf beiden Seiten
+## derselbe, und jede Deklaration gibt es nur einmal
+#import "std/ea.sss".
+#import "std/speicher.sss".
+#import "std/text.sss".
+#import "std/sammlung.sss".
+#import "std/datum.sss".
+#import "std/wieland.sss".
 
 #wenn TOKEN_ANZAHL > 3 { GEZÄHLT || TOKEN_ANZAHL. } sonst { GEZÄHLT || 0. }
 
@@ -13,7 +14,7 @@ Ausführen || () -> G32
     speicher | [524288]N8.
     arena | Arenawirt = Arenawirt/Neu(speicher).
 
-    ## Der Speicherwirt aus `#lade` passt auf Wieland, dessen Module `std/speicher.sss` importieren
+    ## Der Speicherwirt des Programms passt auf Wieland, dessen Module `std/speicher.sss` selbst importieren
     ui; fehler |= Wieland/Neu(&arena).
     gescheitert |= fehler/IstNio().
     annahme(gescheitert == unwahr).

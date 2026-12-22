@@ -405,9 +405,9 @@ atomar_prüfer_fäden_prüfen(SPF_schöpfer_t* schöpfer, Atomar_Prüfer* prüfe
 
     // Beenden ohne Start und doppeltes Beenden sind erlaubt
     g32 code = -1;
-    TEST_ANNAHME(qs_faden_nativ("lauf", "P || #import \"std/parallel.sss\".\n"
+    TEST_ANNAHME(qs_faden_nativ("lauf", "P || #import \"std/parallel.sss\". #import \"std/kern.sss\".\n"
         "Ausführen || () -> G32 { pool | P/Pool. pool/Beenden(). f | [2]P/Faden. e |= pool/Starten(f). "
-        "annahme(e == P/Fehler/KeinFehler). pool/Warten(). pool/Beenden(). pool/Beenden(). ergo 0. }\n",
+        "annahme(e == Fehler/KeinFehler). pool/Warten(). pool/Beenden(). pool/Beenden(). ergo 0. }\n",
         SPF_SICHERHEIT_DEBUG, SPF_OPT_STUFE_O0, &code), "Bauen");
     TEST_ANNAHME_GL_G32(0, code, "Leerer Pool");
 
@@ -470,7 +470,7 @@ atomar_prüfer_vm_fäden_prüfen(SPF_schöpfer_t* schöpfer, Atomar_Prüfer* pr�
         TEST_ANNAHME_GL_G32(0, (g32)erg.rückgabe_ganz, "Programm mit Fäden muss 0 liefern");
     }
 
-#define QS_P "P || #import \"std/parallel.sss\".\nA || (x | *G32) { *x = 1. }\n"
+#define QS_P "P || #import \"std/parallel.sss\". #import \"std/kern.sss\".\nA || (x | *G32) { *x = 1. }\n"
     static const struct { const char* quelle; const char* meldung; } fehler[] = {
         { QS_P "Ausführen || () -> G32 { z | G32. f; e |= P/Starten(A; &z). k |= f. P/Warten(&f). P/Warten(&k). ergo 0. }\n",
           "schon gewartet" },
@@ -496,9 +496,9 @@ atomar_prüfer_vm_fäden_prüfen(SPF_schöpfer_t* schöpfer, Atomar_Prüfer* pr�
     SPF_backend_ergebnis_t viele = qs_faden_vm(bs,
         QS_P "Ausführen || () -> G32 {\n"
              "  z | G32. n | G32 = 0.\n"
-             "  für i | 0..200 { f; e |= P/Starten(A; &z). wenn e == P/Fehler/KeinFehler { n += 1. P/Warten(&f). } }\n"
+             "  für i | 0..200 { f; e |= P/Starten(A; &z). wenn e == Fehler/KeinFehler { n += 1. P/Warten(&f). } }\n"
              "  g; h |= P/Starten(A; &z; 1152921504606846976).\n"
-             "  annahme(h == P/Fehler/FadenFehler ∧ g/kennung == 0).\n"
+             "  annahme(h == Fehler/FadenFehler ∧ g/kennung == 0).\n"
              "  ergo n.\n"
              "}\n", true);
     TEST_ANNAHME(viele.erfolgreich, "Viele Fäden nacheinander");
@@ -532,7 +532,7 @@ atomar_prüfer_faden_fehler_prüfen(SPF_schöpfer_t* schöpfer, Atomar_Prüfer* 
     BIS_speicher_t sp = bis_speicher_arena(BIS_SPEICHER_MERKMAL_0);
     BIS_betriebssystem_t bs = bis_bs();
 
-#define QS_P "Parallel || #import \"std/parallel.sss\".\nA || (x | *G32) { *x = 1. }\n"
+#define QS_P "Parallel || #import \"std/parallel.sss\". #import \"std/kern.sss\".\nA || (x | *G32) { *x = 1. }\n"
     static const char* const fehler[] = {
         QS_P "Ausführen || () -> G32 { z | G32. f; e |= Parallel/Starten(A; &z). k |= f. Parallel/Warten(&f). Parallel/Warten(&k). ergo 0. }\n",
         QS_P "Ausführen || () -> G32 { z | G32. f; e |= Parallel/Starten(A; &z). ergo 0. }\n",
@@ -547,7 +547,7 @@ atomar_prüfer_faden_fehler_prüfen(SPF_schöpfer_t* schöpfer, Atomar_Prüfer* 
 
     g32 code = -1;
     TEST_ANNAHME(qs_faden_nativ("fehler", QS_P "Ausführen || () -> G32 { z | G32. f; e |= Parallel/Starten(A; &z; 1152921504606846976). "
-             "annahme(e == Parallel/Fehler/FadenFehler ∧ f/kennung == 0). ergo 0. }\n",
+             "annahme(e == Fehler/FadenFehler ∧ f/kennung == 0). ergo 0. }\n",
         SPF_SICHERHEIT_DEBUG, SPF_OPT_STUFE_O0, &code), "Bauen");
     TEST_ANNAHME_GL_G32(0, code, "Fehlgeschlagener Start liefert einen Fehlerwert");
 
@@ -572,7 +572,7 @@ atomar_prüfer_loslösen_prüfen(SPF_schöpfer_t* schöpfer, Atomar_Prüfer* pr�
     BIS_betriebssystem_t bs = bis_bs();
 
 #define QS_P \
-    "P || #import \"std/parallel.sss\".\n" \
+    "P || #import \"std/parallel.sss\". #import \"std/kern.sss\".\n" \
     "g | G32.\n" \
     "A || (x | *G32) { *x = 1. }\n" \
     "Ewig || (x | *G32) { solange wahr { P/Schlafen(1). } }\n" \
@@ -588,7 +588,7 @@ atomar_prüfer_loslösen_prüfen(SPF_schöpfer_t* schöpfer, Atomar_Prüfer* pr�
                "Ausführen || () -> G32 { f; e |= P/Starten(B; &g). P/Loslösen(&f). P/Schlafen(100). ergo 0. }\n", NULL },
         // Viele losgelöste Fäden nacheinander
         { QS_P "Ausführen || () -> G32 { für i | 0..200 { f; e |= P/Starten(A; &g). "
-               "annahme(e == P/Fehler/KeinFehler). P/Loslösen(&f). } ergo 0. }\n", NULL },
+               "annahme(e == Fehler/KeinFehler). P/Loslösen(&f). } ergo 0. }\n", NULL },
         { QS_P "Ausführen || () -> G32 { f; e |= P/Starten(A; &g). k |= f. P/Loslösen(&f). P/Warten(&k). ergo 0. }\n",
           "losgelösten Faden" },
         { QS_P "Ausführen || () -> G32 { f; e |= P/Starten(Ewig; &g). k |= f. P/Loslösen(&f). P/Loslösen(&k). ergo 0. }\n",

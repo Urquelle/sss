@@ -1,11 +1,11 @@
 ## Beispielprogramm: #lade bindet jede Datei nur einmal ein
 ## Ausführen: e/sss d/beispiel_lade_einmal.sss
 
-## datei.sss lädt zeit.sss selbst; das erneute Laden ist wirkungslos,
-## auch in anderer Schreibweise.
-#lade "std/datei.sss"
-#lade "std/zeit.sss"
-#lade "./std/../std/zeit.sss"
+## standardargumente_modul.sss steht hier zweimal, auch in anderer Schreibweise. Das zweite Laden ist wirkungslos.
+## Module der Standardbibliothek werden importiert, dort gibt es jedes ohnehin nur einmal.
+#lade "standardargumente_modul.sss"
+#lade "./std/../standardargumente_modul.sss"
+#import "std/zeit.sss".
 
 Ausführen || () -> G32
 {

@@ -2,7 +2,9 @@
 ##
 ## Einbinden mit:  #import "std/sammlung/liste.sss".
 
-#import "std/sammlung/gemeinsam.sss".
+#lokal #import "std/sammlung/gemeinsam.sss".
+#lokal #import "std/kern.sss".
+#lokal #import "std/speicher.sss".
 
 ##* Wachsendes Feld. Genullt (`l | Liste[G32].`) ist sie leer und sofort benutzbar; den Speicher
 ##* gibt `l/Freigeben()` zurück.
@@ -21,7 +23,7 @@ ListenIterator[T] || schablone
     i    | N64.
 }
 
-impl[T] StdKern/Iterator für ListenIterator[T]
+impl[T] Iterator für ListenIterator[T]
 {
     Element || typ = T.
 
@@ -161,7 +163,7 @@ impl[T] Liste[T]
         fehler | Fehler = ego/VersucheEinfügen(stelle; wert).
         weiche fehler
         {
-            /UngültigePosition => { StdKern/Panik(»Liste: Stelle hinter dem Ende«). }
+            /UngültigePosition => { Panik(»Liste: Stelle hinter dem Ende«). }
             sonst              => { SammlungPrüfe(fehler). }
         }
     }
@@ -169,7 +171,7 @@ impl[T] Liste[T]
     ##* Entfernt das Element an `stelle` und rückt die folgenden nach
     Entfernen || (*ego; stelle | N64) -> T
     {
-        wenn stelle >= ego/länge { StdKern/Panik(»Liste: Stelle außerhalb der Liste«). }
+        wenn stelle >= ego/länge { Panik(»Liste: Stelle außerhalb der Liste«). }
         block | []T = ego/Block().
         heraus | T = block[stelle].
         wenn stelle + 1 < ego/länge
@@ -183,7 +185,7 @@ impl[T] Liste[T]
     ##* Entfernt das Element an `stelle` und setzt das letzte an seinen Platz (ohne Nachrücken)
     EntfernenTausch || (*ego; stelle | N64) -> T
     {
-        wenn stelle >= ego/länge { StdKern/Panik(»Liste: Stelle außerhalb der Liste«). }
+        wenn stelle >= ego/länge { Panik(»Liste: Stelle außerhalb der Liste«). }
         block | []T = ego/Block().
         heraus | T = block[stelle].
         ego/länge -= 1.
@@ -230,7 +232,7 @@ impl[T] Liste[T]
     }
 }
 
-impl[T] StdKern/MitIndex[N64] für Liste[T]
+impl[T] MitIndex[N64] für Liste[T]
 {
     Element || typ = T.
 
@@ -242,7 +244,7 @@ impl[T] StdKern/MitIndex[N64] für Liste[T]
     }
 }
 
-impl[T] StdKern/MitIteration für Liste[T]
+impl[T] MitIteration für Liste[T]
 {
     Iter || typ = ListenIterator[T].
 
@@ -252,7 +254,7 @@ impl[T] StdKern/MitIteration für Liste[T]
     }
 }
 
-impl[T] StdKern/MitFreigabe für Liste[T]
+impl[T] MitFreigabe für Liste[T]
 {
     ##* Gibt den Speicher zurück; die Liste ist danach leer und wieder benutzbar
     Freigeben || (*ego)
@@ -268,7 +270,7 @@ impl[T] StdKern/MitFreigabe für Liste[T]
     }
 }
 
-impl[T] StdKern/MitKlon für Liste[T]
+impl[T] MitKlon für Liste[T]
 {
     Klone || (*ego) -> Ego
     {

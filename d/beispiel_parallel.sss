@@ -3,10 +3,11 @@
 ## Nativ:           e/sss --backend x64 -o e/parallel.exe d/beispiel_parallel.sss  &&  e/parallel.exe
 ## Die Rundenzahl bleibt klein genug für das Schrittbudget der VM.
 
-#lade "std/speicher.sss"
+#import "std/speicher.sss".
 
 Parallel || #import "std/parallel.sss".
 Atomar   || #import "std/atomar.sss".
+#import "std/kern.sss".
 
 #umgebung stufe | G32 = 1.
 
@@ -91,7 +92,7 @@ Ausführen || () -> G32
             aufträge[i]/zähler = &zähler.
             aufträge[i]/runden = 20000.
             faden; fehler |= Parallel/Starten(Zähle; &aufträge[i]).
-            annahme(fehler == Parallel/Fehler/KeinFehler).
+            annahme(fehler == Fehler/KeinFehler).
             fäden[i] = faden.
             i += 1.
         }
@@ -111,7 +112,7 @@ Ausführen || () -> G32
     ## 2. Erzeuger und Verbraucher
     fach | Fach.
     verbraucher; fehler2 |= Parallel/Starten(Verbrauche; &fach).
-    annahme(fehler2 == Parallel/Fehler/KeinFehler).
+    annahme(fehler2 == Fehler/KeinFehler).
 
     nummer | N64 = 1.
     solange nummer <= 100

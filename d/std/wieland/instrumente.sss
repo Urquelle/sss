@@ -1,6 +1,6 @@
 ## Standardmodul: Wieland — Instrumente (k/wieland.md 13, Ausbaustufe 7)
 ##
-## Einbinden mit:  #lade "std/wieland/instrumente.sss"   (kommt auch mit "std/wieland.sss")
+## Teil von `std/wieland.sss`. Einbinden mit:  #import "std/wieland.sss".
 ##
 ## Ein ruhiges Aussehen für Messwerte: Punkte statt Flächen, Zahlen in Festbreite, Haarlinien und ein Akzent.
 ## `Punktmatrixdiagramm` (Werte als Raster leuchtender Punkte), `Ereignisspur` (Zeitpunkte zum Setzen und Ziehen),
@@ -14,6 +14,7 @@
 ##     ui/Ereignisspur(»tassen«; tassen; &anzahl; 6; 30; { /raster = 0,25; /achse = stunden }).
 
 #lade "diagramme.sss"
+#lokal #import "std/kern.sss".
 
 ## ---------------------------------------------------------------------------
 ## 1. Achse
@@ -49,7 +50,7 @@ Zweistellig || (tw | *Textwirt; n | N32)
 {
     wenn n < 10 { tw/AnhängenText(»0«). }
     f |= tw/FormatiereIn(»{}«; n).
-    wenn f/IstNio() { StdKern/Panik(»Wieland: Beschriftung nicht darstellbar«). }
+    wenn f/IstNio() { Panik(»Wieland: Beschriftung nicht darstellbar«). }
 }
 
 ##* Wo der Text eines Achsenwerts steht

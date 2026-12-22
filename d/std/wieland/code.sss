@@ -1,6 +1,6 @@
 ## Standardmodul: Wieland — Syntaxhervorhebung, Codeblock und JSON-Ansicht (k/wieland.md 12, Ausbaustufe 6)
 ##
-## Einbinden mit:  #lade "std/wieland/code.sss"   (kommt auch mit "std/wieland.sss")
+## Teil von `std/wieland.sss`. Einbinden mit:  #import "std/wieland.sss".
 ##
 ## Drei Bausteine nach CUI-Vorbild:
 ## - Gemeinsame Syntaxhervorhebung (`SyntaxFarben`, `ZeichneCodezeile` auf Basis von `std/syntax.sss`:
@@ -12,7 +12,7 @@
 ## - `JsonAnsicht`: Interaktiver klappbarer JSON-Baum (RFC-8259-Prüfung in der Einzelbild-Arena, ohne Reihenfolgeverlust),
 ##   Zeilenauswahl mit Pfad (`items[2].name`) und dekodiertem Wert, klare Fehlermeldung mit Zeile und Spalte.
 
-#import "std/syntax.sss".
+#lokal #import "std/syntax.sss".
 #lade "daten.sss"
 
 ## ---------------------------------------------------------------------------

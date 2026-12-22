@@ -1,12 +1,12 @@
 ## Standardmodul: Speicher & Speicherwirt (k/allocator-and-io.md, k/stdlib.md)
 ##
-## Einbinden mit:  #import "std/speicher.sss".   oder   Speicher || #import "std/speicher.sss".
+## Einbinden mit:  #import "std/speicher.sss".
 
-#import "std/kern_import.sss".
+#lokal #import "std/kern.sss".
 #lade "seiten_system.sss"
 #lade "halde_system.sss"
 
-SpeicherAtomar || #import "std/atomar.sss".
+#lokal SpeicherAtomar || #import "std/atomar.sss".
 
 ## ---------------------------------------------------------------------------
 ## Eingebaute Speicher-Primitive (H1) & Typ-Abfragen
@@ -239,7 +239,7 @@ LeseWert || (?T | typ; bytes | []N8; stelle | N64) -> T
     größe | N64 = TypGröße(T).
     wenn stelle > bytes/länge ∨ bytes/länge - stelle < größe
     {
-        StdKern/Panik(»LeseWert: hinter dem Ende«).
+        Panik(»LeseWert: hinter dem Ende«).
     }
     gelesen | T = {}.
     SpeicherKopieren(ZeigerAlsBytes(&gelesen); bytes/daten + stelle; größe).

@@ -1,6 +1,6 @@
 ## Standardmodul: Wieland — die App-Schale (k/wieland.md 6.2)
 ##
-## Einbinden mit:  #lade "std/wieland/anwendung.sss"   (kommt auch mit "std/wieland.sss")
+## Teil von `std/wieland.sss`. Einbinden mit:  #import "std/wieland.sss".
 ##
 ## `WielandAnwendung` verbindet den plattformfreien `Wieland`-Kern mit einem `Fenster` und einer `Grafikeinheit`:
 ## Sie öffnet das Fenster, wählt die Grafik (unter Windows bei einem sichtbaren Fenster `D3D12Grafikeinheit` und, wenn D3D12
@@ -23,14 +23,15 @@
 ## Animation verbraucht die Anwendung keine Rechenzeit, bei einer Animation läuft sie mit rund 60 Einzelbildern in der
 ## Sekunde. Ein DPI-Wechsel, die Größe und das Minimieren folgen den Ereignissen des Fensters.
 
-#lade "../fenster.sss"
-#lade "../zeit.sss"
-#lade "../grafik/einheit.sss"
-#lade "../grafik/software.sss"
-#lade "../grafik/d3d12.sss"
+#lokal #import "std/fenster.sss".
+#lokal #import "std/zeit.sss".
+#lokal #import "std/grafik/einheit.sss".
+#lokal #import "std/grafik/software.sss".
+#lokal #import "std/grafik/d3d12.sss".
 #lade "kern.sss"
 #lade "grafikzeichner.sss"
 #lade "kachelzeichner.sss"
+#lokal #import "std/kern.sss".
 
 ## So lange darf ein Einzelbild bei laufender Animation höchstens dauern, in Sekunden (rund 60 je Sekunde)
 ANWENDUNG_TAKT || 0,016.
@@ -527,7 +528,7 @@ impl WielandAnwendung
         weiche ego/zustand
         {
             /Etwas(z) => { ergo z/Einheit(). }
-            /Nichts   => { StdKern/Panik(»WielandAnwendung: schon freigegeben«). }
+            /Nichts   => { Panik(»WielandAnwendung: schon freigegeben«). }
         }
         unerreichbar.
     }
@@ -539,7 +540,7 @@ impl WielandAnwendung
         weiche ego/zustand
         {
             /Etwas(z) => { ergo &z/ui. }
-            /Nichts   => { StdKern/Panik(»WielandAnwendung: schon freigegeben«). }
+            /Nichts   => { Panik(»WielandAnwendung: schon freigegeben«). }
         }
         unerreichbar.
     }
@@ -550,7 +551,7 @@ impl WielandAnwendung
         weiche ego/zustand
         {
             /Etwas(z) => { ergo &z/fenster. }
-            /Nichts   => { StdKern/Panik(»WielandAnwendung: schon freigegeben«). }
+            /Nichts   => { Panik(»WielandAnwendung: schon freigegeben«). }
         }
         unerreichbar.
     }
@@ -603,7 +604,7 @@ impl WielandAnwendung
     }
 }
 
-impl StdKern/MitFreigabe für WielandAnwendung
+impl MitFreigabe für WielandAnwendung
 {
     ##* Gibt Kern, Grafik und Fenster zurück; ein zweites `Freigeben` tut nichts
     Freigeben || (*ego)

@@ -1,6 +1,6 @@
 ## Standardmodul: Wieland — Zeichenliste, Zeichner und Maler (k/wieland.md 5.1 und 5.2)
 ##
-## Einbinden mit:  #lade "std/wieland/zeichnen.sss"   (kommt auch mit "std/wieland.sss")
+## Teil von `std/wieland.sss`. Einbinden mit:  #import "std/wieland.sss".
 ##
 ## Der plattformfreie Zeichenteil: Aus Formen, Schatten, Bildern, Linien, Bögen und Glyphen entsteht eine
 ## `Zeichenliste` aus 64-Byte-Ecken (`ZeichenEcke`), Indizes und `ZeichenBefehl`en (Schnittbereich in Pixeln,
@@ -21,11 +21,12 @@
 ##     z/RundRechteck({ /x = 10; /y = 10; /breite = 120; /höhe = 40 }; 10,0; Farbe/Rgb(40; 90; 200)).
 ##     z/Freigeben().
 
-#lade "../grafik/einheit.sss"
-#import "std/sammlung.sss".
-#lade "../mathe.sss"
-#lade "../mathe/rechteck.sss"
+#lokal #import "std/grafik/einheit.sss".
+#lokal #import "std/sammlung.sss".
+#lokal #import "std/mathe.sss".
+#lokal #import "std/mathe/rechteck.sss".
 #lade "palette.sss"
+#lokal #import "std/kern.sss".
 
 ## ---------------------------------------------------------------------------
 ## Format der Zeichenliste
@@ -200,7 +201,7 @@ SchnittRahmen || schablone
     zeichner | *Zeichner.
 }
 
-impl StdKern/MitRahmen für SchnittRahmen
+impl MitRahmen für SchnittRahmen
 {
     Beende || (*ego)
     {
@@ -290,7 +291,7 @@ impl Zeichner
         weiche ego/stapel/Pop()
         {
             /Etwas(b) => { ego/bereich = b. }
-            /Nichts   => { StdKern/Panik(»Zeichner: PopSchnitt ohne SchiebeSchnitt«). }
+            /Nichts   => { Panik(»Zeichner: PopSchnitt ohne SchiebeSchnitt«). }
         }
         weiche ego/stapel_leer/Pop()
         {
@@ -757,7 +758,7 @@ impl Zeichner
     }
 }
 
-impl StdKern/MitFreigabe für Zeichner
+impl MitFreigabe für Zeichner
 {
     Freigeben || (*ego)
     {

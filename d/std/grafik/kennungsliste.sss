@@ -1,6 +1,8 @@
 ## Gemeinsamer Unterbau der Backends von »Grafikeinheit«: Plätze mit Generation
 
-#lade "einheit.sss"
+#lokal #import "std/grafik/einheit.sss".
+#lokal #import "std/kern.sss".
+#lokal #import "std/sammlung/liste.sss".
 
 ## ---------------------------------------------------------------------------
 ## Kennungsliste: Plätze mit Generation
@@ -59,7 +61,7 @@ impl[T] Kennungsliste[T]
     {
         wenn ¬ego/Gilt(kennung; generation)
         {
-            StdKern/Panik(»Grafikeinheit: ungültige oder veraltete Kennung«).
+            Panik(»Grafikeinheit: ungültige oder veraltete Kennung«).
         }
         e | *Kennungseintrag[T] = &ego/einträge[N64(kennung) - 1].
         ergo &e/wert.

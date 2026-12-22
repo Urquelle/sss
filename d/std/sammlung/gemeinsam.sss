@@ -1,8 +1,8 @@
 ## Interne Hilfsdatei der Sammlungen und des Textwirts (k/stdlib.md): der verzögert gebundene
 ## Speicherwirt und das Wachsen.
 
-#import "std/kern_import.sss".
-#import "std/speicher.sss".
+#lokal #import "std/kern.sss".
+#lokal #import "std/speicher.sss".
 
 ##* Liefert den Wirt eines besitzenden Werts. Beim ersten Mal wird `umgebung/speicherwirt`
 ##* festgehalten, damit Wachsen und Freigeben denselben Wirt treffen.
@@ -33,7 +33,7 @@ SammlungPrüfe || (fehler | Fehler)
     weiche fehler
     {
         /KeinFehler     => {}
-        /KeinSpeicher   => { StdKern/Panik(»Sammlung: kein Speicher«). }
-        sonst           => { StdKern/Panik(»Sammlung: die Operation ist fehlgeschlagen«). }
+        /KeinSpeicher   => { Panik(»Sammlung: kein Speicher«). }
+        sonst           => { Panik(»Sammlung: die Operation ist fehlgeschlagen«). }
     }
 }

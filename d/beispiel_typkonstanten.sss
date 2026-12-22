@@ -3,9 +3,9 @@
 ## Nativ:  e/sss --backend x64 -o e/typkonstanten.exe d/beispiel_typkonstanten.sss
 
 #import "std/ea.sss".
-#lade "std/mathe.sss"
-#lade "std/grafik/bild.sss"
-#lade "std/zeit.sss"
+Mathe || #import "std/mathe.sss".
+#import "std/grafik/bild.sss".
+#import "std/zeit.sss".
 
 ## Typ-Alias übernimmt die eingebauten Konstanten des Zieltyps
 Byte || typ = N8.
@@ -78,8 +78,8 @@ Ausführen || () -> G32
     annahme(D64/NAN != D64/NAN).
 
     ## 3. Standardbibliothek- und eigene assoziierte Konstanten
-    kreuz | Vek3 = Vek3/X/Kreuz(Vek3/Y).
-    annahme(kreuz == Vek3/Z).
+    kreuz | Mathe/Vek3 = Mathe/Vek3/X/Kreuz(Mathe/Vek3/Y).
+    annahme(kreuz == Mathe/Vek3/Z).
     annahme(Farbe/SCHWARZ/a == N8/MAX ∧ Farbe/TRANSPARENT/a == 0 ∧ Farbe/WEISS/r == N8/MAX).
     annahme(Dauer/NULL/nanos == 0 ∧ Dauer/MIN/nanos == G64/MIN ∧ Dauer/MAX/nanos == G64/MAX).
     annahme(Temperatur/ABSOLUTER_NULLPUNKT/celsius == -273,15).

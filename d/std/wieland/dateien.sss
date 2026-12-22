@@ -1,6 +1,6 @@
 ## Standardmodul: Wieland — Pfadleiste, Dateibrowser und Dateidialog (k/wieland.md 10, Ausbaustufe 4)
 ##
-## Einbinden mit:  #lade "std/wieland/dateien.sss"   (kommt auch mit "std/wieland.sss")
+## Teil von `std/wieland.sss`. Einbinden mit:  #import "std/wieland.sss".
 ##
 ## `Pfadleiste` zeigt einen Pfad als anklickbare Stufen (und wird bei einem Klick ins Leere zum Textfeld),
 ## `Dateibrowser` zeigt einen Ordner mit Sortierung, Filter, Verlauf und Orten, `Dateidialog` setzt ihn in einen Dialog
@@ -16,12 +16,13 @@
 ##         Schreibe(ziel/AlsText()).
 ##     }
 
-#lade "../datei.sss"
-#lade "../datum.sss"
-#lade "../pfad.sss"
-#lade "../system.sss"
+#lokal #import "std/datei.sss".
+#lokal #import "std/datum.sss".
+#lokal #import "std/pfad.sss".
+#lokal #import "std/system.sss".
 #lade "wähler.sss"
 #lade "baum.sss"
+#lokal #import "std/fenster.sss".
 
 ## ---------------------------------------------------------------------------
 ## Hilfen für Namen und Pfade

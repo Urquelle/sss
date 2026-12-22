@@ -817,6 +817,7 @@ sem_offener_import_merken(BIS_speicher_t* speicher, SEM_t* semantik, const SYN_k
     SEM_offener_import_t offen = {
         .knoten = knoten,
         .modul = modul,
+        .ist_lokal = knoten->anweisung->import.ist_lokal,
         .mit_argumenten = sem_import_hat_eigene_werte(knoten->anweisung->import.argumente),
     };
     bis_sf_hinzufügen(speicher, &semantik->offene_importe, offen);
@@ -901,7 +902,8 @@ sem_offene_dateien_sammeln(SEM_t* semantik, const SEM_t* quelle, BIS_tabelle_t* 
     {
         const SEM_offener_import_t* import = bis_sf_element(&quelle->offene_importe, i);
         SPF_modul_t* modul = import->modul;
-        if (modul == NULL || modul->semantik == NULL || modul->asb == NULL)
+        if (modul == NULL || modul->semantik == NULL || modul->asb == NULL
+            || (import->ist_lokal && quelle != semantik)) // diese Namen behält das Modul für sich
         {
             continue;
         }

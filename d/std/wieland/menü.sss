@@ -1,6 +1,6 @@
 ## Standardmodul: Wieland — Menüs und Befehlspalette (k/wieland.md 9, Ausbaustufe 3)
 ##
-## Einbinden mit:  #lade "std/wieland/menü.sss"   (kommt auch mit "std/wieland.sss")
+## Teil von `std/wieland.sss`. Einbinden mit:  #import "std/wieland.sss".
 ##
 ## Menüs schweben unter ihrem Auslöser oder an der Stelle eines Rechtsklicks. Ein offenes Menü ist ein `mit`-Rahmen
 ## (`MenüRahmen`), dessen Einträge seine Methoden sind:
@@ -23,6 +23,7 @@
 ## muss sie das Programm selbst (`NimmKürzel`).
 
 #lade "überlagerung.sss"
+#lokal #import "std/kern.sss".
 
 ## ---------------------------------------------------------------------------
 ## Typen
@@ -76,7 +77,7 @@ MenüRahmen || schablone
     kennung | Kennung.
 }
 
-impl StdKern/MitRahmen für MenüRahmen
+impl MitRahmen für MenüRahmen
 {
     Beende || (*ego)
     {
@@ -151,7 +152,7 @@ MenüleistenRahmen || schablone
     kennung | Kennung.
 }
 
-impl StdKern/MitRahmen für MenüleistenRahmen
+impl MitRahmen für MenüleistenRahmen
 {
     Beende || (*ego)
     {

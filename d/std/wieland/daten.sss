@@ -1,6 +1,6 @@
 ## Standardmodul: Wieland — Daten, Tabellen und Virtualisierung (k/wieland.md 10, Ausbaustufe 4)
 ##
-## Einbinden mit:  #lade "std/wieland/daten.sss"   (kommt auch mit "std/wieland.sss")
+## Teil von `std/wieland.sss`. Einbinden mit:  #import "std/wieland.sss".
 ##
 ## Komponenten für viele Daten: `VirtuelleListe` (baut nur die Zeilen im Blick), `Tabelle` (Spalten mit Kopf, sortierbar,
 ## wählbare Zeilen, Gruppenzeilen, beliebige Komponenten in den Zellen), `Datenraster` (virtuell für sehr viele Zeilen,
@@ -27,6 +27,7 @@
 ## Programm sortiert und filtert selbst.
 
 #lade "menü.sss"
+#lokal #import "std/kern.sss".
 
 ## ---------------------------------------------------------------------------
 ## Gemeinsame Hilfen
@@ -131,7 +132,7 @@ VirtuelleListenRahmen || schablone
     zeilenhöhe | D32.
 }
 
-impl StdKern/MitRahmen für VirtuelleListenRahmen
+impl MitRahmen für VirtuelleListenRahmen
 {
     Beende || (*ego)
     {
@@ -289,7 +290,7 @@ TabellenRahmen || schablone
     gruppe_offen | Bool.
 }
 
-impl StdKern/MitRahmen für TabellenRahmen
+impl MitRahmen für TabellenRahmen
 {
     Beende || (*ego)
     {
@@ -424,14 +425,14 @@ impl TabellenRahmen
     Zelle || (*ego)
     {
         ui | *Wieland = ego/ui.
-        wenn ¬ego/zeile_offen { StdKern/Panik(»Wieland: Tabelle/Zelle ohne Zeile«). }
+        wenn ¬ego/zeile_offen { Panik(»Wieland: Tabelle/Zelle ohne Zeile«). }
         wenn ego/zelle_offen
         {
             ui/anordnung/Schließe().
             ego/zelle_offen = unwahr.
         }
         ego/zelle += 1.
-        wenn ego/zelle >= G32(ego/spalten/länge) { StdKern/Panik(»Wieland: Tabelle hat weniger Spalten als Zellen«). }
+        wenn ego/zelle >= G32(ego/spalten/länge) { Panik(»Wieland: Tabelle hat weniger Spalten als Zellen«). }
         sp | *Tabellenspalte = &ego/spalten[N64(ego/zelle)].
         breite; kleinste |= SpaltenMaß(sp).
         k | Kastenstil = {
@@ -720,7 +721,7 @@ DatenrasterRahmen || schablone
     fokus_sichtbar | Bool.
 }
 
-impl StdKern/MitRahmen für DatenrasterRahmen
+impl MitRahmen für DatenrasterRahmen
 {
     Beende || (*ego)
     {
@@ -1461,7 +1462,7 @@ impl DatenrasterRahmen
     Zelle || (*ego) -> Bool
     {
         ui | *Wieland = ego/ui.
-        wenn ¬ego/zeile_offen { StdKern/Panik(»Wieland: Datenraster/Zelle ohne Zeile«). }
+        wenn ¬ego/zeile_offen { Panik(»Wieland: Datenraster/Zelle ohne Zeile«). }
         wenn ego/zelle_offen
         {
             ui/anordnung/Schließe().
@@ -1469,7 +1470,7 @@ impl DatenrasterRahmen
         }
         ego/zelle += 1.
         n | N64 = N64(ego/zelle).
-        wenn n >= ego/spalten/länge { StdKern/Panik(»Wieland: Datenraster hat weniger Spalten als Zellen«). }
+        wenn n >= ego/spalten/länge { Panik(»Wieland: Datenraster hat weniger Spalten als Zellen«). }
         sichtbar | Bool = n < RASTER_SPALTEN_MAX ∧ ego/sichtbar[n].
         b | D32 = 0,0.
         wenn sichtbar { b = ui/RasterBreite(ego/zustand; ego/spalten; n). }

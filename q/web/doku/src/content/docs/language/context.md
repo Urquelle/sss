@@ -8,7 +8,7 @@ sidebar:
 `umgebung` ("environment") is a context passed implicitly from caller to callee. It holds among
 other things `thread_index`, `speicherwirt` (allocator) and `temp_speicherwirt`.
 
-With `#lade "std/speicher.sss"` both allocators point to a [`Haldenwirt`](../../library/memory/)
+With `#import "std/speicher.sss".` both allocators point to a [`Haldenwirt`](../../library/memory/)
 from program start on, also in global initializers, in a new `Umgebung` value (`{}`) and in new
 threads. A new thread never gets the creator's `temp_speicherwirt`.
 
@@ -47,7 +47,8 @@ The default writes one line `level: message` to stderr. The levels of `Protokoll
 `Hinweis`, `Warnung` and `Fehler`.
 
 ```sss
-#lade "std/ea.sss"
+#import "std/ea.sss".
+#import "std/kern.sss".
 
 Zähler || schablone { zeilen | N64. }
 
@@ -81,7 +82,8 @@ default, and a panic then prints `Laufzeitfehler: …`; the VM adds a line with 
 `annahme`, `unerreichbar` and `Panik(…)`. `QuellOrt` holds `datei`, `zeile` and `spalte`.
 
 ```sss
-#lade "std/ea.sss"
+#import "std/ea.sss".
+#import "std/kern.sss".
 
 Melde || (nachricht | Text; ort | QuellOrt)
 {

@@ -10,7 +10,7 @@
 Every compilation runs in a workbench, by default the **standard workbench** of the command line. A workbench is a shell around the whole Ersteller: own settings, own rights, own diagnostics. Code can create further workbenches (at most 8 levels deep) and subscribes only to those. There is no handle to the own workbench: `#!` runs after the semantic analysis of its own program, so most of its events are already past.
 
 ```sss
-#lade "std/ersteller.sss"
+Ersteller || #import "std/ersteller.sss".
 
 bank |= Werkbank/Neu(»spiel«).
 final bank/Zerstöre().

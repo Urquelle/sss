@@ -12,11 +12,11 @@ real program in it and subscribes to what the compiler does there.
 ## A build script
 
 ```sss
-#lade "std/ersteller.sss"
+Ersteller || #import "std/ersteller.sss".
 
 Zähler || schablone { fehler | G32. }
 
-Behandle || (z | *Zähler; e | Ereignis) -> Antwort
+Behandle || (z | *Zähler; e | Ersteller/Ereignis) -> Ersteller/Antwort
 {
     weiche e
     {
@@ -29,7 +29,7 @@ Behandle || (z | *Zähler; e | Ereignis) -> Antwort
 Bauen || () -> Bool
 {
     z | Zähler.
-    bank |= Werkbank/Neu(»spiel«).
+    bank |= Ersteller/Werkbank/Neu(»spiel«).
     final bank/Zerstöre().
     bank/einstellungen/backend = /X64.
     bank/einstellungen/ausgabe = »spiel.exe«.
@@ -107,8 +107,8 @@ Subscribers receive a `/Deklaration(d)` event after semantic analysis for every 
 In any callback up to the end of semantic analysis, `bank/Einspeisen(name; quelltext)` injects new SSS source code into the build (up to 64 rounds; diagnostics report `name`, or `<generiert:N>` when empty). Injected code runs through lexing, parsing and semantics and emits its own events:
 
 ```sss
-#lade "std/ersteller.sss"
-#lade "std/text.sss"
+Ersteller || #import "std/ersteller.sss".
+#import "std/text.sss".
 Selbst || #import "std/selbst.sss".
 
 ## On `#marke json`, generate `impl <Typ> { AlsJson || … }` and inject it with `bank/Einspeisen`
@@ -133,13 +133,14 @@ Full runnable example: `d/beispiel_werkbank_umbau.sss` (inserts a log call at th
 cyclomatic complexity (sum, maximum, the highest), and time per phase, file, routine and thread.
 
 ```sss
-#lade "std/ersteller_statistik.sss"
+#import "std/ersteller_statistik.sss".
+Ersteller || #import "std/ersteller.sss".
 
 Ausführen || () -> G32
 {
     stat | Statistik.
     final stat/Freigeben().
-    bank |= Werkbank/Neu(»spiel«).
+    bank |= Ersteller/Werkbank/Neu(»spiel«).
     final bank/Zerstöre().
     bank/FügeDateiHinzu(»spiel.sss«).
     stat/Abonniere(&bank).

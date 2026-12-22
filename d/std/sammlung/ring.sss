@@ -2,7 +2,9 @@
 ##
 ## Einbinden mit:  #import "std/sammlung/ring.sss".
 
-#import "std/sammlung/gemeinsam.sss".
+#lokal #import "std/sammlung/gemeinsam.sss".
+#lokal #import "std/kern.sss".
+#lokal #import "std/speicher.sss".
 
 ##* Vorne und hinten in konstanter Zeit. Genullt ist er leer und sofort benutzbar; `r[0]` ist das
 ##* vorderste Element.
@@ -23,7 +25,7 @@ RingIterator[T] || schablone
     i      | N64.
 }
 
-impl[T] StdKern/Iterator für RingIterator[T]
+impl[T] Iterator für RingIterator[T]
 {
     Element || typ = T.
 
@@ -163,7 +165,7 @@ impl[T] Ring[T]
     }
 }
 
-impl[T] StdKern/MitIndex[N64] für Ring[T]
+impl[T] MitIndex[N64] für Ring[T]
 {
     Element || typ = T.
 
@@ -175,7 +177,7 @@ impl[T] StdKern/MitIndex[N64] für Ring[T]
     }
 }
 
-impl[T] StdKern/MitIteration für Ring[T]
+impl[T] MitIteration für Ring[T]
 {
     Iter || typ = RingIterator[T].
 
@@ -185,7 +187,7 @@ impl[T] StdKern/MitIteration für Ring[T]
     }
 }
 
-impl[T] StdKern/MitFreigabe für Ring[T]
+impl[T] MitFreigabe für Ring[T]
 {
     Freigeben || (*ego)
     {
@@ -201,7 +203,7 @@ impl[T] StdKern/MitFreigabe für Ring[T]
     }
 }
 
-impl[T] StdKern/MitKlon für Ring[T]
+impl[T] MitKlon für Ring[T]
 {
     Klone || (*ego) -> Ego
     {

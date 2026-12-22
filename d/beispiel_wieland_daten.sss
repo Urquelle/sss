@@ -12,7 +12,12 @@
 ##             »Speichern unter …« als Dateidialog
 ## Fenster gibt es unter Windows, unter Linux mit X11 und im Playground.
 
-#lade "std/wieland.sss"
+#import "std/wieland.sss".
+#import "std/ea.sss".
+#import "std/kern.sss".
+#import "std/sammlung/liste.sss".
+System || #import "std/system.sss".
+#import "std/text.sss".
 
 PERSONEN || 10000.
 KNOTEN || 2000.
@@ -92,7 +97,7 @@ impl Daten
         d/knoten[N64(d/netz)]/hat_kinder = wahr.
         d/knoten[N64(letzter)]/nächstes = d/netz.
         d/knoten[N64(d/wurzel)]/offen = wahr.
-        ordner; fehler |= Arbeitsverzeichnis().
+        ordner; fehler |= System/Arbeitsverzeichnis().
         wenn fehler/IstNio() { ordner/AnhängenText(».«). }
         d/ordner = ordner.
         d/dialog_ordner/AnhängenText(ordner/AlsText()).

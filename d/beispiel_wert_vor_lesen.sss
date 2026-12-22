@@ -2,7 +2,7 @@
 ## Ausführen: e/sss d/beispiel_wert_vor_lesen.sss
 ## Nativ:     e/sss --backend x64 -o e/wert_vor_lesen.exe d/beispiel_wert_vor_lesen.sss
 
-#lade "std/ea.sss"
+#import "std/ea.sss".
 
 ## Zeiger, `*dyn` und Routinenwerte sind nie leer: Null wäre kein gültiger Wert.
 Halter || schablone { ziel | *G32. zahl | G32. }

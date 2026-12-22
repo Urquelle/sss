@@ -4,8 +4,14 @@
 ## Pixel und Form): die Formulare sind darum klein, die Prüfungen sparen Einzelbilder, und die Prüfung teilt sich in
 ## zwei Programme, damit jedes in die Schrittgrenze der VM passt.
 
-#lade "std/wieland.sss"
-#lade "std/grafik/software.sss"
+#import "std/wieland.sss".
+#import "std/grafik/software.sss".
+#import "std/fenster.sss".
+#import "std/grafik/bild.sss".
+#import "std/kern.sss".
+#import "std/mathe.sss".
+#import "std/mathe/rechteck.sss".
+#import "std/text.sss".
 
 ## Schmaler macht Windows ein Fenster nicht
 BREITE || 160.
@@ -64,7 +70,7 @@ Fz || (app | *WielandAnwendung) -> *FensterZustand
     weiche app/Fenster()/zustand
     {
         /Etwas(z) => { ergo z. }
-        /Nichts => { StdKern/Panik(»Fenster erwartet«). }
+        /Nichts => { Panik(»Fenster erwartet«). }
     }
     unerreichbar.
 }

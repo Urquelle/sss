@@ -1,6 +1,6 @@
 ## Standardmodul: Wieland — Anfragen, Schnittstellen und Schalter (k/wieland.md 15)
 ##
-## Einbinden mit:  #lade "std/wieland/anfragen.sss"   (kommt auch mit "std/wieland.sss")
+## Teil von `std/wieland.sss`. Einbinden mit:  #import "std/wieland.sss".
 ##
 ## `Schlüsselwerteditor` (Paare aus Schlüssel und Wert: Umgebungsvariablen, Kopfzeilen, Anfrageteile), `Anfrageleiste` und
 ## `Antwortzeile` (eine Anfrage ans Netz und was zurückkam), `Schnittstellenliste` (die Endpunkte einer API zum Nachschlagen)
@@ -12,6 +12,7 @@
 
 #lade "faltliste.sss"
 #lade "einblendung.sss"
+#lokal #import "std/kern.sss".
 
 ## ---------------------------------------------------------------------------
 ## 1. Schlüssel und Werte
@@ -79,7 +80,7 @@ impl Schlüsselwerte
     }
 }
 
-impl StdKern/MitFreigabe für Schlüsselwerte
+impl MitFreigabe für Schlüsselwerte
 {
     Freigeben || (*ego)
     {
@@ -264,7 +265,7 @@ AdressDecodiere || (ziel | *Textwirt; text | Text)
             tief | N8 = weiche HexWert(text/daten[i + 2]) { /Etwas(w) => N8(w). /Nichts => 0. }.
             eins | [1]N8 = { hoch * 16 + tief }.
             f |= ziel/VersucheAnhängenBytes(eins).
-            wenn f/IstNio() { StdKern/Panik(»Wieland: kein Speicher für die Adresse«). }
+            wenn f/IstNio() { Panik(»Wieland: kein Speicher für die Adresse«). }
             i += 3.
             weiter.
         }

@@ -27,6 +27,7 @@ Available for `G32`, `N32`, `G64` and `N64`, sequentially consistent. `Addieren`
 
 ```sss
 Parallel || #import "std/parallel.sss".
+#import "std/kern.sss".
 
 Arbeite || (ergebnis | *N64) { *ergebnis = 42. }
 
@@ -34,7 +35,7 @@ Ausführen || () -> G32
 {
     ergebnis | N64.
     faden; fehler |= Parallel/Starten(Arbeite; &ergebnis).
-    annahme(fehler == Parallel/Fehler/KeinFehler).
+    annahme(fehler == Fehler/KeinFehler).
     Parallel/Warten(&faden).
     annahme(ergebnis == 42).
     ergo 0.

@@ -10,7 +10,8 @@
 ##   Hex          Hex-Ansicht mit farbigen Bereichen, Kurzinfo, Auswahl und direkter Nibble-Bearbeitung
 ## Fenster gibt es unter Windows, unter Linux mit X11 und im Playground.
 
-#lade "std/wieland.sss"
+#import "std/wieland.sss".
+#import "std/text.sss".
 
 CodeWerkstatt || schablone
 {
@@ -32,7 +33,7 @@ impl CodeWerkstatt
     {
         w | CodeWerkstatt = {}.
         w/quelltext = Textwirt/Neu().
-        w/quelltext/AnhängenText(»#lade "std/ea.sss"\n\n## Beispielroutine in SSS\nQuadrat || (x | G32) -> G32\n{\n    wenn x < 0 { ergo 0. }\n    ergo x * x.\n}\n\nAusführen || () -> G32\n{\n    erg | G32 = Quadrat(12).\n    #ausgabe erg.\n    ergo 0.\n}\n«).
+        w/quelltext/AnhängenText(»#import "std/ea.sss".\n\n## Beispielroutine in SSS\nQuadrat || (x | G32) -> G32\n{\n    wenn x < 0 { ergo 0. }\n    ergo x * x.\n}\n\nAusführen || () -> G32\n{\n    erg | G32 = Quadrat(12).\n    #ausgabe erg.\n    ergo 0.\n}\n«).
         w/md_text = Textwirt/Neu().
         w/md_text/AnhängenText(»# Wieland Markdown\n\nUnterstützt **fett**, *kursiv*, ~~durchgestrichen~~, `Inline-Code` und [Links](https://sss.dev).\n\n> Zitate heben Hinweise mit einer linken Leiste hervor.\n\n- [x] Codeblock & Code-Editor\n- [x] Diff-Ansicht & Markdown\n- [x] JSON, Terminal, Log & Hex\n\n| Baustein | Datei |\n|---|---|\n| Codeblock & JSON | `code.sss` |\n| Code-Editor | `codeeditor.sss` |\n| Diff & Markdown | `diff.sss` |\n| Terminal, Log, Hex | `konsole.sss` |\n\n```sss\nui/MarkdownAnsicht("doku"; text).\n```\n«).
         w/letzter_link = Textwirt/Neu().
@@ -101,8 +102,8 @@ EditorSeite || (ui | *Wieland; w | *CodeWerkstatt)
 
 DiffSeite || (ui | *Wieland; w | *CodeWerkstatt)
 {
-    alt | Text = »#lade "std/ea.sss"\n\n## Alte Berechnung\nRechne || (a | G32; b | G32) -> G32\n{\n    summe | G32 = a + b.\n    ergo summe.\n}\n\nAusführen || () -> G32\n{\n    #ausgabe Rechne(2; 3).\n    ergo 0.\n}\n«.
-    neu | Text = »#lade "std/ea.sss"\n\n## Neue Berechnung mit Schutz\nRechne || (a | G32; b | G32) -> G32\n{\n    wenn a < 0 { a = 0. }\n    summe | G32 = a + b * 2.\n    ergo summe.\n}\n\nAusführen || () -> G32\n{\n    AusgabeZeile("Ergebnis: {}"; Rechne(2; 3)).\n    ergo 0.\n}\n«.
+    alt | Text = »#import "std/ea.sss".\n\n## Alte Berechnung\nRechne || (a | G32; b | G32) -> G32\n{\n    summe | G32 = a + b.\n    ergo summe.\n}\n\nAusführen || () -> G32\n{\n    #ausgabe Rechne(2; 3).\n    ergo 0.\n}\n«.
+    neu | Text = »#import "std/ea.sss".\n\n## Neue Berechnung mit Schutz\nRechne || (a | G32; b | G32) -> G32\n{\n    wenn a < 0 { a = 0. }\n    summe | G32 = a + b * 2.\n    ergo summe.\n}\n\nAusführen || () -> G32\n{\n    AusgabeZeile("Ergebnis: {}"; Rechne(2; 3)).\n    ergo 0.\n}\n«.
     modi | [2]Text = { »Nebeneinander«; »Untereinander« }.
     ui/Segmentauswahl(»DiffModus##dm«; modi; &w/diff_modus).
     modus | DiffModus = /Nebeneinander.

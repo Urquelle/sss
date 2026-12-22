@@ -1,6 +1,7 @@
-## Modul für t/stdlib/speicherwirt.sss: bindet std/speicher.sss selbst per `#lade` ein
+## Modul für t/stdlib/speicherwirt.sss: importiert std/speicher.sss selbst
 
-#lade "std/speicher.sss"
+#import "std/speicher.sss".
+#import "std/kern.sss".
 
 ##* Fordert an, gibt wieder frei und meldet die Größe; 0 ohne Speicher
 Probe || (wirt | *?W | Speicherwirt; anzahl | N64) -> N64

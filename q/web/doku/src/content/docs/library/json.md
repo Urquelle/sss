@@ -5,7 +5,7 @@ sidebar:
   order: 9
 ---
 
-`#lade "std/json.sss"`. It builds on [collections](../collections/) and [text](../text/) and
+`Json || #import "std/json.sss".`. It builds on [collections](../collections/) and [text](../text/) and
 allocates through a `Speicherwirt`.
 
 ## Reading
@@ -15,11 +15,12 @@ returns the tree, the error and the byte position where reading stopped. On an e
 `/Null` and nothing stays allocated.
 
 ```sss
-#lade "std/json.sss"
+Json || #import "std/json.sss".
+#import "std/ea.sss".
 
 Ausführen || () -> G32
 {
-    baum; fehler; stelle |= JsonLese(»{"name":"SSS","stufe":4}«).
+    baum; fehler; stelle |= Json/JsonLese(»{"name":"SSS","stufe":4}«).
     wenn fehler/IstNio() { ergo 1. }
     final baum/Freigeben().
 
@@ -74,14 +75,16 @@ Ausführen || () -> G32
 nothing, and `Ergebnis()` reports it.
 
 ```sss
-#lade "std/json.sss"
+Json || #import "std/json.sss".
+#import "std/ea.sss".
+#import "std/text.sss".
 
 Ausführen || () -> G32
 {
     text | Textwirt.
     final text/Freigeben().
 
-    s | JsonSchreiber = JsonSchreiber/Neu(&text).
+    s | Json/JsonSchreiber = Json/JsonSchreiber/Neu(&text).
     s/ObjektAnfang().
     s/Schlüssel(»werte«).
     s/FeldAnfang().

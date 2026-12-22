@@ -1,6 +1,6 @@
 ## Standardmodul: Datum, Uhrzeit und Kalenderrechnung (k/stdlib.md 5)
 ##
-## Einbinden mit:  #lade "std/datum.sss"
+## Einbinden mit:  #import "std/datum.sss".
 ##
 ## Gerechnet wird im gregorianischen Kalender, auch vor seiner Einführung. Das Modul kennt keine Uhr und kein
 ## Betriebssystem und läuft deshalb auch in WebAssembly; den heutigen Tag (UTC) liefert »std/zeit.sss«:
@@ -12,7 +12,8 @@
 ##     tage  |= heute/VergangenSeit(geburtstag; /Tage).     ## eine Zahl
 ##     AusgabeZeile(»{}«; frist).                           ## 16.01.2027
 
-#import "std/ea.sss".
+#lokal #import "std/ea.sss".
+#lokal #import "std/kern.sss".
 
 ##* Ein Kalendertag; `jahr` 0 heißt: kein Datum. Vergleichbar mit `==`, `<` …, ausgebbar als `TT.MM.JJJJ`
 Datum || schablone
@@ -188,7 +189,7 @@ impl Datum
     }
 }
 
-impl StdKern/Gleich für Datum
+impl Gleich für Datum
 {
     IstGleich || (*ego; andere | *Datum) -> Bool
     {
@@ -196,7 +197,7 @@ impl StdKern/Gleich für Datum
     }
 }
 
-impl StdKern/Ordnung für Datum
+impl Ordnung für Datum
 {
     Vergleiche || (*ego; andere | *Datum) -> G32
     {
@@ -208,7 +209,7 @@ impl StdKern/Ordnung für Datum
 
 ##* `d + { /jahre = 1; /monate = -2; /tage = 10 }`: zuerst Jahre und Monate (fällt der Tag hinter das Monatsende, gilt der
 ##* letzte des Monats), dann die Tage. Ein ungültiges Datum bleibt, wie es ist.
-impl StdKern/AddierbarMit[Kalenderspanne] für Datum
+impl AddierbarMit[Kalenderspanne] für Datum
 {
     Ausgabe | typ = Datum.
     AddiereMit || (*ego; spanne | Kalenderspanne) -> Datum
@@ -236,18 +237,18 @@ impl StdKern/AddierbarMit[Kalenderspanne] für Datum
 }
 
 ##* `d - { /tage = 3 }`: wie `+` mit umgekehrten Vorzeichen
-impl StdKern/SubtrahierbarMit[Kalenderspanne] für Datum
+impl SubtrahierbarMit[Kalenderspanne] für Datum
 {
     Ausgabe | typ = Datum.
     SubtrahiereMit || (*ego; spanne | Kalenderspanne) -> Datum { ergo *ego + -spanne. }
 }
 
-impl StdKern/Negierbar für Kalenderspanne
+impl Negierbar für Kalenderspanne
 {
     Negiere || (*ego) -> Kalenderspanne { ergo { /jahre = -ego/jahre; /monate = -ego/monate; /tage = -ego/tage }. }
 }
 
-impl StdKern/Gleich für Kalenderspanne
+impl Gleich für Kalenderspanne
 {
     IstGleich || (*ego; andere | *Kalenderspanne) -> Bool
     {
@@ -279,12 +280,12 @@ impl Uhrzeit
     }
 }
 
-impl StdKern/Gleich für Uhrzeit
+impl Gleich für Uhrzeit
 {
     IstGleich || (*ego; andere | *Uhrzeit) -> Bool { ergo ego/stunde == andere/stunde ∧ ego/minute == andere/minute. }
 }
 
-impl StdKern/Ordnung für Uhrzeit
+impl Ordnung für Uhrzeit
 {
     Vergleiche || (*ego; andere | *Uhrzeit) -> G32
     {

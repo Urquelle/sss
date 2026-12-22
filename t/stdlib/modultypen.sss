@@ -1,6 +1,7 @@
 ## Prüfprogramm (t/stdlib_prüfungen.c): Typparameter von Modulen (k/module-parameters.md, sss-by8.2)
 
-#lade "std/prüf.sss"
+#import "std/prüf.sss".
+Kern || #import "std/kern.sss".
 #import "std/sammlung.sss".
 
 T || #import "modultypen_typen.sss".
@@ -38,7 +39,7 @@ impl T/Zahl für Konto
 }
 impl Konto
 {
-    Neu || (stand | G64; wirt | *dyn Speicherwirt = umgebung/speicherwirt) -> Konto { ergo { /stand = stand }. }
+    Neu || (stand | G64; wirt | *dyn Kern/Speicherwirt = umgebung/speicherwirt) -> Konto { ergo { /stand = stand }. }
 }
 
 ## Heißt wie der Typ aus dem Modul

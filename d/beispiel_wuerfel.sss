@@ -7,9 +7,15 @@
 ## in der VM viel zu langsam. Die Pfeiltasten drehen, Escape schließt. Die Oberfläche hat die halbe
 ## Auflösung des Fensters und wird beim Zeigen gestreckt.
 
-#lade "std/grafik/software.sss"
-#lade "std/grafik/d3d12.sss"
-#lade "std/zeit.sss"
+#import "std/grafik/software.sss".
+#import "std/grafik/d3d12.sss".
+#import "std/zeit.sss".
+#import "std/fenster.sss".
+#import "std/grafik/bild.sss".
+#import "std/grafik/einheit.sss".
+#import "std/kern.sss".
+Mathe || #import "std/mathe.sss".
+#import "std/speicher.sss".
 
 Ecke || schablone
 {
@@ -20,7 +26,7 @@ Ecke || schablone
 
 Würfelshader || schablone
 {
-    matrix | Mat4.
+    matrix | Mathe/Mat4.
 }
 
 impl Shader für Würfelshader
@@ -28,23 +34,23 @@ impl Shader für Würfelshader
     Vertex || (*ego; ein | *Vertexeingabe) -> Vertexausgabe
     {
         aus | Vertexausgabe = {}.
-        ort | Vek4 = ein/werte[0].
+        ort | Mathe/Vek4 = ein/werte[0].
         aus/ort = ego/matrix/MalVek4(ort).
         aus/werte[0] = ein/werte[1].
         ergo aus.
     }
 
-    Fragment || (*ego; ein | *Fragmenteingabe) -> Option[Vek4]
+    Fragment || (*ego; ein | *Fragmenteingabe) -> Option[Mathe/Vek4]
     {
-        v | Vek4 = ein/werte[0].
-        uv | Vek2 = { /x = v/x; /y = v/y }.
-        f | Vek4 = ein/Abtaste(0; uv).
+        v | Mathe/Vek4 = ein/werte[0].
+        uv | Mathe/Vek2 = { /x = v/x; /y = v/y }.
+        f | Mathe/Vek4 = ein/Abtaste(0; uv).
         ergo /Etwas({ /x = f/x * v/z; /y = f/y * v/z; /z = f/z * v/z; /w = 1 }).
     }
 }
 
 ## Sechs Flächen zu je vier Ecken; `a` und `b` spannen die Fläche um die Richtung `n` auf
-Fläche || (ecken | []Ecke; indizes | []N16; nummer | N64; n | Vek3; a | Vek3; b | Vek3; hell | D32)
+Fläche || (ecken | []Ecke; indizes | []N16; nummer | N64; n | Mathe/Vek3; a | Mathe/Vek3; b | Mathe/Vek3; hell | D32)
 {
     für i | N64(0)..4
     {
@@ -52,9 +58,9 @@ Fläche || (ecken | []Ecke; indizes | []N16; nummer | N64; n | Vek3; a | Vek3; b
         v | D32 = 0.
         wenn i == 1 ∨ i == 2 { u = 1. }
         wenn i >= 2 { v = 1. }
-        am_a | Vek3 = a/Skaliere(u * 2 - 1).
-        am_b | Vek3 = b/Skaliere(v * 2 - 1).
-        ort | Vek3 = n/Plus(am_a).
+        am_a | Mathe/Vek3 = a/Skaliere(u * 2 - 1).
+        am_b | Mathe/Vek3 = b/Skaliere(v * 2 - 1).
+        ort | Mathe/Vek3 = n/Plus(am_a).
         ort = ort/Plus(am_b).
         ecken[nummer * 4 + i] = { /x = ort/x; /y = ort/y; /z = ort/z; /u = u; /v = v; /hell = hell }.
     }
@@ -91,12 +97,12 @@ Laufen || (einheit | *dyn Grafikeinheit; fenster | *Fenster) -> Fehler
     ecken | []Ecke = { /daten = ecken_feld/daten; /länge = 24 }.
     indizes | []N16 = { /daten = index_feld/daten; /länge = 36 }.
     ## Jede Fläche läuft von außen gesehen gegen den Uhrzeigersinn: a × b = n
-    Fläche(ecken; indizes; 0; Vek3/Z;               Vek3/X;               Vek3/Y; 1).
-    Fläche(ecken; indizes; 1; Vek3/Z/Skaliere(-1);  Vek3/X/Skaliere(-1);  Vek3/Y; 0,6).
-    Fläche(ecken; indizes; 2; Vek3/X;               Vek3/Z/Skaliere(-1);  Vek3/Y; 0,8).
-    Fläche(ecken; indizes; 3; Vek3/X/Skaliere(-1);  Vek3/Z;               Vek3/Y; 0,75).
-    Fläche(ecken; indizes; 4; Vek3/Y;               Vek3/X;               Vek3/Z/Skaliere(-1); 0,9).
-    Fläche(ecken; indizes; 5; Vek3/Y/Skaliere(-1);  Vek3/X;               Vek3/Z; 0,5).
+    Fläche(ecken; indizes; 0; Mathe/Vek3/Z;               Mathe/Vek3/X;               Mathe/Vek3/Y; 1).
+    Fläche(ecken; indizes; 1; Mathe/Vek3/Z/Skaliere(-1);  Mathe/Vek3/X/Skaliere(-1);  Mathe/Vek3/Y; 0,6).
+    Fläche(ecken; indizes; 2; Mathe/Vek3/X;               Mathe/Vek3/Z/Skaliere(-1);  Mathe/Vek3/Y; 0,8).
+    Fläche(ecken; indizes; 3; Mathe/Vek3/X/Skaliere(-1);  Mathe/Vek3/Z;               Mathe/Vek3/Y; 0,75).
+    Fläche(ecken; indizes; 4; Mathe/Vek3/Y;               Mathe/Vek3/X;               Mathe/Vek3/Z/Skaliere(-1); 0,9).
+    Fläche(ecken; indizes; 5; Mathe/Vek3/Y/Skaliere(-1);  Mathe/Vek3/X;               Mathe/Vek3/Z; 0,5).
 
     ecken_puffer; f |= einheit/ErstellePuffer(24 * TypGröße(Ecke)).
     wenn f/IstNio() { ergo f. }
@@ -182,12 +188,12 @@ Laufen || (einheit | *dyn Grafikeinheit; fenster | *Fenster) -> Fehler
         drehung += D32(sekunden - bisher) * 0,8.
         bisher = sekunden.
 
-        projektion | Mat4 = Mat4/Perspektive(1,0; D32(zb) : D32(zh); 0,1; 20).
-        sicht | Mat4 = Mat4/BlickAuf({ /x = 0; /y = 0; /z = 5 }; Vek3/NULL; Vek3/Y).
-        dreh_x | Mat4 = Mat4/DrehungX(neigung).
-        dreh_y | Mat4 = Mat4/DrehungY(drehung).
-        welt | Mat4 = dreh_x/Mal(dreh_y).
-        matrix | Mat4 = projektion/Mal(sicht).
+        projektion | Mathe/Mat4 = Mathe/Mat4/Perspektive(1,0; D32(zb) : D32(zh); 0,1; 20).
+        sicht | Mathe/Mat4 = Mathe/Mat4/BlickAuf({ /x = 0; /y = 0; /z = 5 }; Mathe/Vek3/NULL; Mathe/Vek3/Y).
+        dreh_x | Mathe/Mat4 = Mathe/Mat4/DrehungX(neigung).
+        dreh_y | Mathe/Mat4 = Mathe/Mat4/DrehungY(drehung).
+        welt | Mathe/Mat4 = dreh_x/Mal(dreh_y).
+        matrix | Mathe/Mat4 = projektion/Mal(sicht).
         shader/matrix = matrix/Mal(welt).
 
         einheit/EinzelbildBeginnen().

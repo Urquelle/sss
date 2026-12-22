@@ -1,6 +1,6 @@
 ## Standardmodul: Wieland — Docking-Arbeitsbereich (k/wieland.md 11, Ausbaustufe 5)
 ##
-## Einbinden mit:  #lade "std/wieland/docking.sss"   (kommt auch mit "std/wieland.sss")
+## Teil von `std/wieland.sss`. Einbinden mit:  #import "std/wieland.sss".
 ##
 ## Ein Arbeitsbereich aus geteilten und gestapelten Feldern, den der Benutzer per Maus und Tastatur umbaut:
 ## Register wählen, schließen, verschieben, aus der Leiste ziehen um ein anderes Feld zu teilen oder zu stapeln,
@@ -14,6 +14,7 @@
 ##     }
 
 #lade "navigation.sss"
+#lokal #import "std/kern.sss".
 
 ## ---------------------------------------------------------------------------
 ## Konstanten und Grundtypen
@@ -970,7 +971,7 @@ DockfeldRahmen || schablone
     ui | *Wieland.
 }
 
-impl StdKern/MitRahmen für DockfeldRahmen
+impl MitRahmen für DockfeldRahmen
 {
     Beende || (*ego)
     {
@@ -1246,7 +1247,7 @@ DockBaueLeistenUndTrenner || (ui | *Wieland; basis | Kennung; z | *DockZustand)
     }
 }
 
-impl StdKern/MitRahmen für DockRahmen
+impl MitRahmen für DockRahmen
 {
     Beende || (*ego)
     {

@@ -1,6 +1,6 @@
 ## Standardmodul: Softwaregrafikeinheit — die `Grafikeinheit` auf dem Rechner (k/stdlib.md 7.6)
 ##
-## Einbinden mit:  #lade "std/grafik/software.sss"
+## Einbinden mit:  #import "std/grafik/software.sss".
 ##
 ##     s | Softwaregrafikeinheit = Softwaregrafikeinheit/Neu().
 ##     final s/Freigeben().
@@ -10,8 +10,15 @@
 ## 1/256 Pixel genau. Alles läuft in einem Faden; in der VM ist das für kleine Bilder gedacht,
 ## flüssig ist es nur nativ übersetzt.
 
-#lade "einheit.sss"
-#lade "kennungsliste.sss"
+#lokal #import "std/grafik/einheit.sss".
+#lokal #import "std/grafik/kennungsliste.sss".
+#lokal #import "std/kern.sss".
+#lokal #import "std/fenster.sss".
+#lokal #import "std/grafik/bild.sss".
+#lokal #import "std/mathe.sss".
+#lokal #import "std/sammlung/gemeinsam.sss".
+#lokal #import "std/sammlung/liste.sss".
+#lokal #import "std/speicher.sss".
 
 ## ---------------------------------------------------------------------------
 ## Zustand
@@ -655,13 +662,13 @@ impl Softwaregrafikeinheit
 
     Durchgangsprüfung || (*ego)
     {
-        wenn ¬ego/zustand/im_durchgang { StdKern/Panik(»Grafikeinheit: nur in einem Durchgang erlaubt«). }
+        wenn ¬ego/zustand/im_durchgang { Panik(»Grafikeinheit: nur in einem Durchgang erlaubt«). }
     }
 
     Einzelbildprüfung || (*ego)
     {
-        wenn ego/zustand/im_durchgang { StdKern/Panik(»Grafikeinheit: der Durchgang ist noch nicht beendet«). }
-        wenn ego/zustand/im_einzelbild { StdKern/Panik(»Grafikeinheit: das Einzelbild ist noch nicht beendet«). }
+        wenn ego/zustand/im_durchgang { Panik(»Grafikeinheit: der Durchgang ist noch nicht beendet«). }
+        wenn ego/zustand/im_einzelbild { Panik(»Grafikeinheit: das Einzelbild ist noch nicht beendet«). }
     }
 
     Textur || (*ego; t | Texturkennung) -> *SoftTextur
@@ -729,7 +736,7 @@ impl Softwaregrafikeinheit
         weiche t/format
         {
             /Rgba8    => {}
-            /Tiefe32F => { StdKern/Panik(»Grafikeinheit: eine Tiefentextur ist kein Bild«). }
+            /Tiefe32F => { Panik(»Grafikeinheit: eine Tiefentextur ist kein Bild«). }
         }
         ergo &t/bild.
     }
@@ -764,7 +771,7 @@ impl Softwaregrafikeinheit
         leitung_kennung | Leitungskennung = {}.
         weiche z/leitung
         {
-            /Nichts   => { StdKern/Panik(»Grafikeinheit: keine Leitung gesetzt«). }
+            /Nichts   => { Panik(»Grafikeinheit: keine Leitung gesetzt«). }
             /Etwas(r) => { leitung_kennung = r. }
         }
         leitung | Leitungsbeschreibung = *ego/leitungen/Zeiger(leitung_kennung/kennung; leitung_kennung/generation).
@@ -777,7 +784,7 @@ impl Softwaregrafikeinheit
         {
             weiche z/vertex
             {
-                /Nichts   => { StdKern/Panik(»Grafikeinheit: kein Vertexpuffer gesetzt«). }
+                /Nichts   => { Panik(»Grafikeinheit: kein Vertexpuffer gesetzt«). }
                 /Etwas(p) => { ecken = SoftPufferBytes(ego/puffer/Zeiger(p/kennung; p/generation)). }
             }
             für i | 0..leitung/layout/anzahl
@@ -793,7 +800,7 @@ impl Softwaregrafikeinheit
         {
             weiche z/index
             {
-                /Nichts   => { StdKern/Panik(»Grafikeinheit: kein Indexpuffer gesetzt«). }
+                /Nichts   => { Panik(»Grafikeinheit: kein Indexpuffer gesetzt«). }
                 /Etwas(p) => { folge = SoftPufferBytes(ego/puffer/Zeiger(p/kennung; p/generation)). }
             }
             weiche z/index_art
@@ -804,7 +811,7 @@ impl Softwaregrafikeinheit
             stellen | N64 = folge/länge : folge_breite.
             wenn erster > stellen ∨ anzahl > stellen - erster
             {
-                StdKern/Panik(»Grafikeinheit: Zeichnen hinter das Ende des Indexpuffers«).
+                Panik(»Grafikeinheit: Zeichnen hinter das Ende des Indexpuffers«).
             }
         }
 
@@ -818,7 +825,7 @@ impl Softwaregrafikeinheit
         {
             weiche z/ziele/tiefe
             {
-                /Nichts   => { StdKern/Panik(»Grafikeinheit: Tiefentest ohne Tiefentextur im Durchgang«). }
+                /Nichts   => { Panik(»Grafikeinheit: Tiefentest ohne Tiefentextur im Durchgang«). }
                 /Etwas(t) =>
                 {
                     ziel | *SoftTextur = ego/Textur(t).
@@ -855,7 +862,7 @@ impl Softwaregrafikeinheit
                     quelle | *SoftTextur = ego/Textur(b/textur).
                     wenn b/textur/kennung == z/ziele/farbe/kennung
                     {
-                        StdKern/Panik(»Grafikeinheit: das Ziel des Durchgangs ist zugleich gebunden«).
+                        Panik(»Grafikeinheit: das Ziel des Durchgangs ist zugleich gebunden«).
                     }
                     weiche z/ziele/tiefe
                     {
@@ -864,7 +871,7 @@ impl Softwaregrafikeinheit
                         {
                             wenn b/textur/kennung == t/kennung
                             {
-                                StdKern/Panik(»Grafikeinheit: das Ziel des Durchgangs ist zugleich gebunden«).
+                                Panik(»Grafikeinheit: das Ziel des Durchgangs ist zugleich gebunden«).
                             }
                         }
                     }
@@ -891,7 +898,7 @@ impl Softwaregrafikeinheit
                     wenn folge_breite == 4 { roh = LeseWert(N32; folge; stelle * 4). }
                     sonst { roh = LeseWert(N16; folge; stelle * 2). }
                     mit_basis | G64 = G64(roh) + basis.
-                    wenn mit_basis < 0 { StdKern/Panik(»Grafikeinheit: Vertexnummer unter null«). }
+                    wenn mit_basis < 0 { Panik(»Grafikeinheit: Vertexnummer unter null«). }
                     nummer = N64(mit_basis).
                 }
                 eingabe/nummer = N32(nummer).
@@ -900,7 +907,7 @@ impl Softwaregrafikeinheit
                     anfang | N64 = z/vertex_ab + nummer * leitung/layout/abstand.
                     wenn anfang > ecken/länge ∨ ecken/länge - anfang < ecke_ende
                     {
-                        StdKern/Panik(»Grafikeinheit: Vertex hinter dem Ende des Vertexpuffers«).
+                        Panik(»Grafikeinheit: Vertex hinter dem Ende des Vertexpuffers«).
                     }
                     für i | 0..leitung/layout/anzahl
                     {
@@ -958,7 +965,7 @@ impl Grafikeinheit für Softwaregrafikeinheit
         p | *SoftPuffer = ego/puffer/Zeiger(puffer/kennung; puffer/generation).
         wenn ab > p/größe ∨ daten/länge > p/größe - ab
         {
-            StdKern/Panik(»Grafikeinheit: Schreiben hinter das Ende des Puffers«).
+            Panik(»Grafikeinheit: Schreiben hinter das Ende des Puffers«).
         }
         wenn daten/länge == 0 { ergo. }
         ziel | []N8 = SoftPufferBytes(p).
@@ -984,11 +991,11 @@ impl Grafikeinheit für Softwaregrafikeinheit
         weiche t/format
         {
             /Rgba8    => {}
-            /Tiefe32F => { StdKern/Panik(»Grafikeinheit: eine Tiefentextur nimmt kein Bild an«). }
+            /Tiefe32F => { Panik(»Grafikeinheit: eine Tiefentextur nimmt kein Bild an«). }
         }
         wenn bild/breite != t/breite ∨ bild/höhe != t/höhe
         {
-            StdKern/Panik(»Grafikeinheit: Bild und Textur sind verschieden groß«).
+            Panik(»Grafikeinheit: Bild und Textur sind verschieden groß«).
         }
         SoftÜbernimm(t; bild/Pixel(); ego/Wirt()).
     }
@@ -1000,7 +1007,7 @@ impl Grafikeinheit für Softwaregrafikeinheit
         weiche t/format
         {
             /Rgba8    => {}
-            /Tiefe32F => { StdKern/Panik(»Grafikeinheit: eine Tiefentextur ist kein Bild«). }
+            /Tiefe32F => { Panik(»Grafikeinheit: eine Tiefentextur ist kein Bild«). }
         }
         kopie; status |= Bild/VersucheNeu(t/breite; t/höhe; {}; wirt).
         wenn status/IstNio() { ergo kopie; status. }
@@ -1019,7 +1026,7 @@ impl Grafikeinheit für Softwaregrafikeinheit
     ZerstöreTextur || (*ego; textur | Texturkennung)
     {
         t | *SoftTextur = ego/Textur(textur).
-        wenn t/geliehen { StdKern/Panik(»Grafikeinheit: die Textur gehört einer Oberfläche«). }
+        wenn t/geliehen { Panik(»Grafikeinheit: die Textur gehört einer Oberfläche«). }
         ego/VerwerfeTextur(textur).
     }
 
@@ -1051,14 +1058,14 @@ impl Grafikeinheit für Softwaregrafikeinheit
     {
         b | Leitungsbeschreibung = *beschreibung.
         ego/shader/Zeiger(b/shader/kennung; b/shader/generation).
-        wenn b/übergaben > 8 { StdKern/Panik(»Grafikeinheit: höchstens 8 Übergaben«). }
-        wenn b/layout/anzahl > 8 { StdKern/Panik(»Grafikeinheit: höchstens 8 Attribute«). }
+        wenn b/übergaben > 8 { Panik(»Grafikeinheit: höchstens 8 Übergaben«). }
+        wenn b/layout/anzahl > 8 { Panik(»Grafikeinheit: höchstens 8 Attribute«). }
         für i | 0..b/layout/anzahl
         {
             a | Vertexattribut = b/layout/attribute[i].
             wenn a/versatz > b/layout/abstand ∨ b/layout/abstand - a/versatz < AttributGröße(a/format)
             {
-                StdKern/Panik(»Grafikeinheit: ein Attribut ragt über den Vertex hinaus«).
+                Panik(»Grafikeinheit: ein Attribut ragt über den Vertex hinaus«).
             }
         }
         k; g; f |= ego/leitungen/VersucheLege(b; ego/Wirt()).
@@ -1131,13 +1138,13 @@ impl Grafikeinheit für Softwaregrafikeinheit
 
     DurchgangBeginnen || (*ego; durchgang | *Durchgang)
     {
-        wenn ¬ego/zustand/im_einzelbild { StdKern/Panik(»Grafikeinheit: Durchgang außerhalb eines Einzelbilds«). }
-        wenn ego/zustand/im_durchgang { StdKern/Panik(»Grafikeinheit: der Durchgang ist noch nicht beendet«). }
+        wenn ¬ego/zustand/im_einzelbild { Panik(»Grafikeinheit: Durchgang außerhalb eines Einzelbilds«). }
+        wenn ego/zustand/im_durchgang { Panik(»Grafikeinheit: der Durchgang ist noch nicht beendet«). }
         farbe | *SoftTextur = ego/Textur(durchgang/farbe).
         weiche farbe/format
         {
             /Rgba8    => {}
-            /Tiefe32F => { StdKern/Panik(»Grafikeinheit: das Farbziel muss Rgba8 sein«). }
+            /Tiefe32F => { Panik(»Grafikeinheit: das Farbziel muss Rgba8 sein«). }
         }
         breite | N64 = farbe/breite.
         höhe | N64 = farbe/höhe.
@@ -1155,12 +1162,12 @@ impl Grafikeinheit für Softwaregrafikeinheit
                 tiefe | *SoftTextur = ego/Textur(t).
                 weiche tiefe/format
                 {
-                    /Rgba8    => { StdKern/Panik(»Grafikeinheit: das Tiefenziel muss Tiefe32F sein«). }
+                    /Rgba8    => { Panik(»Grafikeinheit: das Tiefenziel muss Tiefe32F sein«). }
                     /Tiefe32F => {}
                 }
                 wenn tiefe/breite != breite ∨ tiefe/höhe != höhe
                 {
-                    StdKern/Panik(»Grafikeinheit: Farb- und Tiefenziel sind verschieden groß«).
+                    Panik(»Grafikeinheit: Farb- und Tiefenziel sind verschieden groß«).
                 }
                 weiche durchgang/tiefe_leeren
                 {
@@ -1189,7 +1196,7 @@ impl Grafikeinheit für Softwaregrafikeinheit
         wenn ¬(s/breite >= 0 ∧ s/breite <= 65536 ∧ s/höhe >= 0 ∧ s/höhe <= 65536
                ∧ s/x >= -65536 ∧ s/x <= 65536 ∧ s/y >= -65536 ∧ s/y <= 65536)
         {
-            StdKern/Panik(»Grafikeinheit: unbrauchbares Sichtfeld«).
+            Panik(»Grafikeinheit: unbrauchbares Sichtfeld«).
         }
         ego/zustand/sichtfeld = s.
     }
@@ -1226,7 +1233,7 @@ impl Grafikeinheit für Softwaregrafikeinheit
     SetzeBindungen || (*ego; platz | N64; textur | Texturkennung; abtaster | Abtasterkennung)
     {
         ego/Durchgangsprüfung().
-        wenn platz >= 4 { StdKern/Panik(»Grafikeinheit: es gibt die Texturplätze 0..3«). }
+        wenn platz >= 4 { Panik(»Grafikeinheit: es gibt die Texturplätze 0..3«). }
         ego/Textur(textur).
         ego/abtaster/Zeiger(abtaster/kennung; abtaster/generation).
         b | SoftBindung = { /textur = textur; /abtaster = abtaster }.
@@ -1251,8 +1258,8 @@ impl Grafikeinheit für Softwaregrafikeinheit
 
     EinzelbildBeenden || (*ego)
     {
-        wenn ¬ego/zustand/im_einzelbild { StdKern/Panik(»Grafikeinheit: kein Einzelbild begonnen«). }
-        wenn ego/zustand/im_durchgang { StdKern/Panik(»Grafikeinheit: der Durchgang ist noch nicht beendet«). }
+        wenn ¬ego/zustand/im_einzelbild { Panik(»Grafikeinheit: kein Einzelbild begonnen«). }
+        wenn ego/zustand/im_durchgang { Panik(»Grafikeinheit: der Durchgang ist noch nicht beendet«). }
         ego/zustand/im_einzelbild = unwahr.
     }
 

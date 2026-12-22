@@ -9,8 +9,8 @@ sidebar:
 buffers.
 
 ```sss
-#lade "std/speicher.sss"
-#lade "std/ea.sss"
+#import "std/speicher.sss".
+#import "std/ea.sss".
 
 Ausführen || () -> G32
 {
@@ -33,11 +33,13 @@ Ausführen || () -> G32
 ## Standard input and standard error
 
 `StandardEingabe` is a `LeserQuelle`, `StandardFehler` an unbuffered `SchreiberQuelle`; a zeroed
-value of either is ready to use. `#lade "std/text.sss"` adds reading whole lines and whole
+value of either is ready to use. `#import "std/text.sss".` adds reading whole lines and whole
 sources.
 
 ```sss
-#lade "std/text.sss"
+#import "std/text.sss".
+#import "std/ea.sss".
+#import "std/kern.sss".
 
 Ausführen || () -> G32
 {

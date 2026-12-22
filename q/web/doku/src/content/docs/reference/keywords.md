@@ -54,7 +54,7 @@ sidebar:
 | Directive | Meaning |
 |---|---|
 | `#!` | evaluate at compile time |
-| `#lade` | include a file |
+| `#lade` | join a file with this one, as parts of one module |
 | `#import` | import a module, optionally with arguments: `#import "file.sss" { /NAME = value }` |
 | `#parameter` | declare the [parameters of a module](../../language/compile-time/#module-parameters) |
 | `#programmparameter` | declare [constants with one value in the whole program](../../language/compile-time/#program-parameters) |

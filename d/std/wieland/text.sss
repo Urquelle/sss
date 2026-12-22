@@ -1,6 +1,6 @@
 ## Standardmodul: Wieland — Text- und Symbol-Engine (k/wieland.md 5.3)
 ##
-## Einbinden mit:  #lade "std/wieland/text.sss"   (kommt auch mit "std/wieland.sss")
+## Teil von `std/wieland.sss`. Einbinden mit:  #import "std/wieland.sss".
 ##
 ## Baut auf `std/grafik/schrift.sss` (`Schrift`, `Schriftatlas`) auf und hängt an einer `Grafikeinheit`, die
 ## die Atlasseiten der Glyphen hält. Fünf Schriften sind eingebettet (`Fließtext`, `Mittel`, `Anzeige`,
@@ -16,10 +16,10 @@
 ## Atlas); die Ergebnisse für die Anordnung sind logische Punkte. So stimmt die Breite bei jedem DPI-Faktor
 ## mit dem überein, was am Ende gezeichnet wird.
 
-#lade "../grafik/schrift.sss"
-#import "std/sammlung.sss".
-#import "std/text.sss".
-#lade "../mathe.sss"
+#lokal #import "std/grafik/schrift.sss".
+#lokal #import "std/sammlung.sss".
+#lokal #import "std/text.sss".
+#lokal #import "std/mathe.sss".
 #lade "zeichnen.sss"
 #lade "anordnung.sss"
 #lade "symbole.sss"

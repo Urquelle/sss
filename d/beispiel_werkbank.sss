@@ -4,7 +4,7 @@
 ## Jede Übersetzung läuft in einer Werkbank. Dieses Programm erzeugt eine zweite, baut darin
 ## d/werkbank_ziel.sss und lässt sich vom Ersteller benachrichtigen.
 
-#lade "std/ersteller.sss"
+Ersteller || #import "std/ersteller.sss".
 
 ## Ein Abonnent hat keinen eigenen Speicher; was er sich merkt, steht in seinem Zustand
 Zähler || schablone
@@ -13,7 +13,7 @@ Zähler || schablone
     diagnosen  | G32.
 }
 
-Behandle || (z | *Zähler; e | Ereignis) -> Antwort
+Behandle || (z | *Zähler; e | Ersteller/Ereignis) -> Ersteller/Antwort
 {
     weiche e
     {
@@ -41,7 +41,7 @@ Ausführen || () -> G32
 {
     z | Zähler.
 
-    bank |= Werkbank/Neu(»ziel«).
+    bank |= Ersteller/Werkbank/Neu(»ziel«).
     final bank/Zerstöre().
     bank/einstellungen/arbeitsverzeichnis = »d«.
     bank/FügeDateiHinzu(»werkbank_ziel.sss«).
@@ -53,7 +53,7 @@ Ausführen || () -> G32
     annahme(z/phasen > 0 ∧ z/diagnosen == 0).
 
     ## Eine fehlende Datei ist eine Diagnose dieser Werkbank, kein Fehler des Bauskripts
-    leer |= Werkbank/Neu(»leer«).
+    leer |= Ersteller/Werkbank/Neu(»leer«).
     final leer/Zerstöre().
     leer/FügeDateiHinzu(»gibt_es_nicht.sss«).
     leer/Abonniere(Behandle; &z).

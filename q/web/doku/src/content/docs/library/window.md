@@ -5,7 +5,7 @@ sidebar:
   order: 11
 ---
 
-`#lade "std/fenster.sss"`. A `Fenster` is a window with its own event queue that can show a
+`#import "std/fenster.sss".`. A `Fenster` is a window with its own event queue that can show a
 [`Bild`](../graphics/). It works on **Windows** (Win32) and **Linux** (X11), in the VM and in native
 programs, and in the **browser** in the [playground](../../start/playground/). Without a window
 system, for example without an X server, `Fenster/Öffnen` returns
@@ -41,7 +41,8 @@ a program that redraws a large window for every frame is slow.
 ## The frame loop
 
 ```sss
-#lade "std/fenster.sss"
+#import "std/fenster.sss".
+#import "std/grafik/bild.sss".
 
 Ausführen || () -> G32
 {

@@ -9,6 +9,10 @@ B || #import "lokal_konto.sss" { /GRENZE = 50 }.
 #import "lokal_konto.sss".
 GEBÜHR || »keine«.
 
+## `std/ea.sss` bindet das Modul mit `#lokal #import` ein. Hier ist `AusgabeZeile` deshalb noch frei; wer das aus der
+## Bibliothek will, schreibt selbst `#import "std/ea.sss".`
+AusgabeZeile || (zeile | Text) { #ausgabe zeile }
+
 Ausführen || () -> G32
 {
     klein |= B/Neu().
@@ -18,8 +22,8 @@ Ausführen || () -> G32
 
     groß |= Neu().
     groß/ZahleEin(80).
-    #ausgabe groß/stand     ## 80
-    #ausgabe GEBÜHR
+    groß/Zeige().           ## Kontostand: 80 (Grenze 100)
+    AusgabeZeile(GEBÜHR).
     ## #ausgabe B/GEBÜHR    ## »GEBÜHR« ist in seinem Modul #lokal und von außen nicht sichtbar
     annahme(klein/stand == 39).
     annahme(groß/stand == 80).

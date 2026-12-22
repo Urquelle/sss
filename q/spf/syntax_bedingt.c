@@ -535,8 +535,8 @@ spf_syn_lokal_vermerken(BIS_speicher_t* speicher, SPF_syntax_t* syntax, SYN_knot
                 : "Ein Feld der Umgebung gilt im ganzen Programm und kann nicht lokal sein.";
         } break;
         case AST_KNOTEN_ANWEISUNG_IMPORT:
-            grund = "Lokal ist nur ein #import mit Namen: '#lokal Name || #import \"…\".'";
-            break;
+            knoten->anweisung->import.ist_lokal = true;
+            return;
         case AST_KNOTEN_ANWEISUNG_LADE:
             grund = "#lade kann nicht lokal sein; #lokal steht in der geladenen Datei vor den einzelnen Namen.";
             break;

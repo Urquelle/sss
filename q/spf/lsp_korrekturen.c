@@ -355,7 +355,7 @@ lsp_namen_vorschlagen(LSP_korrekturen_t* k, const SPF_meldung_t* meldung)
     }
 }
 
-// --- Passendes `#lade` --------------------------------------------------------------------------
+// --- Passendes `#lade` oder `#import` -----------------------------------------------------------
 
 // Deklariert die Datei `name` auf oberster Ebene? Klammern von `#wenn` und `sonst` zählen nicht.
 static w32
@@ -474,7 +474,7 @@ lsp_relativer_pfad(BIS_speicher_t* speicher, const LSP_datei_t* von, const LSP_d
 
 // Wo die Zeile `#lade` hingehört: hinter die letzte vorhandene, sonst hinter den Kopfkommentar
 static LSP_einfügung_t
-lsp_lade_stelle(LSP_korrekturen_t* k, BIS_text_t pfad)
+lsp_lade_stelle(LSP_korrekturen_t* k, BIS_text_t pfad, w32 import)
 {
     BIS_text_t inhalt = k->dok->quelle->inhalt;
     g32 hinter = -1;
@@ -519,7 +519,8 @@ lsp_lade_stelle(LSP_korrekturen_t* k, BIS_text_t pfad)
     }
 
     char zeile[4200];
-    int n = snprintf(zeile, sizeof(zeile), "#lade \"%.*s\"%s", (int)pfad.größe, pfad.daten, abstand);
+    int n = snprintf(zeile, sizeof(zeile), import ? "#import \"%.*s\".%s" : "#lade \"%.*s\"%s",
+        (int)pfad.größe, pfad.daten, abstand);
     return (LSP_einfügung_t){
         .von = stelle,
         .bis = stelle,
@@ -527,25 +528,32 @@ lsp_lade_stelle(LSP_korrekturen_t* k, BIS_text_t pfad)
     };
 }
 
+// Das Modul der Bibliothek, zu dem die Datei gehört: `#lade` verbindet dort nur Teile (»c_win64« gehört zu »c«,
+// »wieland/kern« zu »wieland«)
 static g32
-lsp_bibliothek_oberdatei(LSP_suche_t* suche, g32 teil, g32 anzahl)
+lsp_bibliothek_modul(LSP_suche_t* suche, g32 teil, g32 anzahl)
 {
-    BIS_text_t name = lsp_dateiname(((LSP_datei_t*)bis_sf_element(&suche->dateien, teil))->pfad);
-    g64 stamm = 0;
-    while (stamm < name.größe && name.daten[stamm] != '_')
-    {
-        stamm += 1;
-    }
-    if (stamm == name.größe)
-    {
-        return teil;
-    }
+    w32* geladen = suche->speicher->Anfordern(suche->speicher, (g64)anzahl * (g64)sizeof(w32));
+    w32* gesehen = suche->speicher->Anfordern(suche->speicher, (g64)anzahl * (g64)sizeof(w32));
+    memset(geladen, 0, (size_t)anzahl * sizeof(w32));
     for (g32 i = 0; i < anzahl; ++i)
     {
         LSP_datei_t* d = bis_sf_element(&suche->dateien, i);
-        BIS_text_t n = lsp_dateiname(d->pfad);
-        if (n.größe == stamm + 4 && memcmp(n.daten, name.daten, (size_t)stamm) == 0 &&
-            spf_syn_pfad_ist_mitgeliefert(d->pfad))
+        for (n64 k = 0; spf_syn_pfad_ist_mitgeliefert(d->pfad) && k < bis_sf_anzahl(&d->lädt); ++k)
+        {
+            geladen[bis_sf_wert(&d->lädt, k)] = true;
+        }
+    }
+    for (g32 i = 0; geladen[teil] && i < anzahl; ++i)
+    {
+        LSP_datei_t* d = bis_sf_element(&suche->dateien, i);
+        if (geladen[i] || !spf_syn_pfad_ist_mitgeliefert(d->pfad))
+        {
+            continue;
+        }
+        memset(gesehen, 0, (size_t)anzahl * sizeof(w32));
+        lsp_erreichbar(suche, i, false, gesehen);
+        if (gesehen[teil])
         {
             return i;
         }
@@ -611,8 +619,7 @@ lsp_lade_vorschlagen(LSP_korrekturen_t* k, const SPF_meldung_t* meldung)
                 continue;
             }
 
-            // `X_teil.sss` der Bibliothek lädt man über `X.sss` (etwa »c_win64« über »c«)
-            g32 ziel = bibliothek ? lsp_bibliothek_oberdatei(&suche, f, anzahl) : f;
+            g32 ziel = bibliothek ? lsp_bibliothek_modul(&suche, f, anzahl) : f;
 
             LSP_datei_t* z = bis_sf_element(&suche.dateien, ziel);
             if (schon[ziel] || lsp_deklariert_oben(lsp_datei_glieder(&suche, z), bis_text(SSS_HAUPTMETHODE)))
@@ -623,10 +630,7 @@ lsp_lade_vorschlagen(LSP_korrekturen_t* k, const SPF_meldung_t* meldung)
             BIS_text_t pfad = {0};
             if (bibliothek)
             {
-                BIS_text_t n = lsp_dateiname(z->pfad);
-                char text[1024];
-                int länge = snprintf(text, sizeof(text), "std/%.*s", (int)n.größe, n.daten);
-                pfad = lsp_text_ablegen(k->speicher, text, länge);
+                pfad = spf_syn_modulname(z->pfad);
             }
             else
             {
@@ -638,8 +642,9 @@ lsp_lade_vorschlagen(LSP_korrekturen_t* k, const SPF_meldung_t* meldung)
             }
 
             char titel[1200];
-            snprintf(titel, sizeof(titel), "#lade \"%.*s\" ergänzen", (int)pfad.größe, pfad.daten);
-            LSP_einfügung_t ä = lsp_lade_stelle(k, pfad);
+            snprintf(titel, sizeof(titel), "%s \"%.*s\"%s ergänzen", bibliothek ? "#import" : "#lade",
+                (int)pfad.größe, pfad.daten, bibliothek ? "." : "");
+            LSP_einfügung_t ä = lsp_lade_stelle(k, pfad, bibliothek);
             lsp_korrektur_schreiben(k, meldung, titel, false, &ä, 1);
             vorgeschlagen += 1;
         }

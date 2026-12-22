@@ -928,7 +928,8 @@ bed_variante_namen_sammeln(BED_t* b, BED_namen_t* namen, const SPF_syntax_t* dat
     {
         SPF_glied_t* g = bed_glied(datei, i);
         if (g->art == SPF_GLIED_BEZEICHNER && (i == 0 || bed_glied(datei, i - 1)->art != SPF_GLIED_PISA)
-            && !bed_ist_eingebauter_typ(b, g->text) && !bed_ist_lokal(datei, i, anfang))
+            && !bed_ist_eingebauter_typ(b, g->text) && !bed_ist_lokal(datei, i, anfang)
+            && (g->ist_eskapiert || !bis_text_ist_gleich(g->text, bis_text(SCHLÜSSELWORT_VARIANTE))))
         {
             bed_name_merken(b, namen, g->text, false, false);
         }
@@ -1513,6 +1514,75 @@ bed_nennt_laufenden_import(BED_t* b, const SYN_knoten_t* knoten)
     return false;
 }
 
+// Steht in den Gliedern des Knotens ein Aufruf `x/Name(…)`? Ohne bekannte Glieder gilt das als möglich
+static w32
+bed_ruft_mitglied(const SYN_knoten_t* knoten)
+{
+    if (knoten->herkunft == NULL || knoten->glied_ende <= knoten->glied_anfang)
+    {
+        return true;
+    }
+    for (g32 i = knoten->glied_anfang; i + 2 < knoten->glied_ende; ++i)
+    {
+        if (bed_glied(knoten->herkunft, i)->art == SPF_GLIED_PISA
+            && bed_glied(knoten->herkunft, i + 1)->art == SPF_GLIED_BEZEICHNER
+            && bed_glied(knoten->herkunft, i + 2)->art == SPF_GLIED_RKLAMMER_AUF)
+        {
+            return true;
+        }
+    }
+    return false;
+}
+
+// Kann der Wert von einem `#import` ohne Namen abhängen? Nur wenn ein Name weder eingebaut noch in dieser
+// Einheit deklariert ist oder eine Methode gerufen wird, deren `impl` aus einem Modul kommen kann.
+// Sonst übersetzte jede Konstante wie `ANZAHL || N64(Art/Letzte) + 1` alle importierten Module noch einmal.
+static w32
+bed_braucht_importe(BED_t* b, BED_abschluss_t* a, const SPF_auflösung_eintrag_t* selbst)
+{
+    if (bed_ruft_mitglied(selbst->knoten))
+    {
+        return true;
+    }
+    for (n64 i = 0; i < bis_sf_anzahl(&a->elemente); ++i)
+    {
+        if (bed_ruft_mitglied(bis_sf_wert(&a->elemente, i)))
+        {
+            return true;
+        }
+    }
+    for (n64 i = 0; i < bis_sf_anzahl(&a->lokale); ++i)
+    {
+        if (bed_ruft_mitglied(bis_sf_wert(&a->lokale, i)))
+        {
+            return true;
+        }
+    }
+    for (n64 n = 0; n < bis_sf_anzahl(&a->namen); ++n)
+    {
+        BED_name_t name = bis_sf_wert(&a->namen, n);
+        w32 bekannt = name.nur_impl
+            || spf_sem_zone_symbol_suchen(b->semantik->system, name.name, false) != NULL;
+        for (n64 i = 0; !bekannt && i < bis_sf_anzahl(&a->elemente); ++i)
+        {
+            SYN_knoten_t* k = bis_sf_wert(&a->elemente, i);
+            SYN_knoten_t* dekl = bed_deklaration(k);
+            // Ein `impl` erweitert den Typ nur
+            bekannt = dekl != NULL && dekl->art != AST_KNOTEN_DEKLARATION_IMPL && bed_deklariert(k, name.name);
+        }
+        for (n64 i = 0; !bekannt && i < bis_sf_anzahl(&a->lokale); ++i)
+        {
+            SYN_knoten_t* n0 = bis_feld_zgr_element(bis_sf_wert(&a->lokale, i)->deklaration->namen, 0);
+            bekannt = bis_text_ist_gleich(n0->ausdruck->bezeichner.wert, name.name);
+        }
+        if (!bekannt)
+        {
+            return true;
+        }
+    }
+    return false;
+}
+
 // `eigentümer`: die Anweisung der Dateiebene, in der die Bedingung bzw. lokale Konstante steht, oder NULL
 static BED_ergebnis_e
 bed_abschluss_bilden(BED_t* b, BED_abschluss_t* a, const SPF_auflösung_eintrag_t* selbst, SYN_knoten_t* eigentümer)
@@ -1522,7 +1592,9 @@ bed_abschluss_bilden(BED_t* b, BED_abschluss_t* a, const SPF_auflösung_eintrag_
 
     // `mit`, `#import` und `#umgebung` wirken ohne eigenen Namen. Sie kommen dazu, sobald überhaupt
     // etwas aus dem Programm gebraucht wird; `BETRIEBSSYSTEM == /Linux` braucht nichts davon.
+    // `#import` kommt zuletzt, wenn die Namen aus `mit` und `#umgebung` feststehen.
     w32 mit_umfeld = false;
+    w32 mit_importen = false;
     for (n64 n = 0;; ++n)
     {
         if (n >= bis_sf_anzahl(&a->namen))
@@ -1534,10 +1606,11 @@ bed_abschluss_bilden(BED_t* b, BED_abschluss_t* a, const SPF_auflösung_eintrag_
                 gebraucht = offener.direkt
                     && spf_sem_zone_symbol_suchen(b->semantik->system, offener.name, false) == NULL;
             }
-            if (mit_umfeld || !gebraucht)
+            if (mit_importen || !gebraucht || (mit_umfeld && !bed_braucht_importe(b, a, selbst)))
             {
                 break;
             }
+            mit_importen = mit_umfeld;
             mit_umfeld = true;
             for (g32 i = 0; i < anzahl; ++i)
             {
@@ -1551,9 +1624,12 @@ bed_abschluss_bilden(BED_t* b, BED_abschluss_t* a, const SPF_auflösung_eintrag_
                     continue;
                 }
                 // Ebenso ein Feld der `umgebung` mit einem Typ aus diesem Modul
-                if (k->art == AST_KNOTEN_ANWEISUNG_MIT || k->art == AST_KNOTEN_ANWEISUNG_IMPORT
-                    || (dekl != NULL && dekl->art == AST_KNOTEN_DEKLARATION_UMGEBUNG_FELD
-                        && !bed_nennt_laufenden_import(b, k)))
+                w32 gehört_dazu = mit_importen
+                    ? k->art == AST_KNOTEN_ANWEISUNG_IMPORT
+                    : k->art == AST_KNOTEN_ANWEISUNG_MIT
+                        || (dekl != NULL && dekl->art == AST_KNOTEN_DEKLARATION_UMGEBUNG_FELD
+                            && !bed_nennt_laufenden_import(b, k));
+                if (gehört_dazu)
                 {
                     BED_ergebnis_e erg = bed_element_aufnehmen(b, a, k);
                     if (erg != BED_OK)
@@ -1564,7 +1640,8 @@ bed_abschluss_bilden(BED_t* b, BED_abschluss_t* a, const SPF_auflösung_eintrag_
             }
             if (n >= bis_sf_anzahl(&a->namen))
             {
-                break;
+                --n; // nichts Neues: gleich zur nächsten Stufe
+                continue;
             }
         }
 

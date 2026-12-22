@@ -159,7 +159,7 @@ Debug-Ausgabe auf Standardausgabe: zeigt jeden Wert samt Struktur in Quelltextsc
 Anweisung die am Ende der aktuellen Zone ausgeführt wird (Deferred Execution, wie `defer` in Go/Rust).
 
 **#lade** / **#import** / **#!** / **#umgebung**:
-Direktiven zum Einbinden externer Module (`#lade`, `#import`), zur Ausführung von Code zur Erstellungszeit (`#!`) sowie zum Erweitern der impliziten `Umgebung`-Struktur (`#umgebung feld | Typ = standard.`). `#lade` bindet jede Datei je Übersetzungseinheit nur einmal ein (verglichen nach vollständigem Pfad); jedes `#import`-Modul ist eine eigene Einheit. Zyklen bleiben ein Fehler.
+Direktiven zum Einbinden externer Module (`#lade`, `#import`), zur Ausführung von Code zur Erstellungszeit (`#!`) sowie zum Erweitern der impliziten `Umgebung`-Struktur (`#umgebung feld | Typ = standard.`). `#lade` verbindet die Dateien eines Moduls und bindet jede nur einmal ein (verglichen nach vollständigem Pfad); jedes `#import`-Modul ist eine eigene Einheit. Die Standardbibliothek wird importiert, `#lade "std/…"` erzeugt eine Warnung. Zyklen bleiben ein Fehler.
 
 **Modulparameter** (`#parameter`) / **Programmparameter** (`#programmparameter`) (`k/module-parameters.md`):
 Ein Modul deklariert Konstanten mit Typ und Standardwert und **Typparameter** (`Element | typ | Vertrag = G32`), die der Importeur einstellt: `#parameter (TIEFE | N64 = 128).`, gesetzt mit `#import "datei.sss" { /TIEFE = 64 }`. Jede Zusammenstellung von Werten ergibt eine eigene **Ausprägung** des Moduls. Programmparameter sind Konstanten, die nur das Hauptprogramm, die Werkbank oder die Kommandozeile setzt und die programmweit gelten, unabhängig von der Ausprägung. `#lade` nimmt keine Argumente.
@@ -170,7 +170,7 @@ Ein Modul mit festen Parameterwerten. Gleiche Werte ergeben dasselbe Modul, vers
 _Avoid_: Modulinstanz
 
 **#lokal** (`k/module-parameters.md`):
-Hält einen Namen der Dateiebene im Modul zurück; ohne `#lokal` ist jeder Name für Importeure sichtbar. Steht vor der Deklaration, vor einem Block `#lokal { … }` oder in einer Parameterliste. Ein lokaler Typ darf in keiner sichtbaren Signatur stehen. Die Grenze ist das Modul, per `#lade` verbundene Dateien sehen den Namen weiterhin.
+Hält einen Namen der Dateiebene im Modul zurück; ohne `#lokal` ist jeder Name für Importeure sichtbar. Steht vor der Deklaration, vor einem Block `#lokal { … }` oder in einer Parameterliste. `#lokal #import "datei.sss".` bindet die Namen einer Datei ein, ohne sie weiterzureichen. Ein lokaler Typ darf in keiner sichtbaren Signatur stehen. Die Grenze ist das Modul, per `#lade` verbundene Dateien sehen den Namen weiterhin.
 _Avoid_: privat, intern, öffentlich
 
 **Protokollierer** / **Panik-Steuerung**:

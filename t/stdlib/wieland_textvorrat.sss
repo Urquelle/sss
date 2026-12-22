@@ -1,13 +1,15 @@
 ## Der Textvorrat (std/wieland/textvorrat.sss) ändert kein Ergebnis: ein Schriftsatz mit und einer ohne Vorrat liefern
 ## für jeden Text, Stil und jede Breite dasselbe, beim ersten Mal, aus dem Vorrat und nach Verdrängung.
 
-#lade "std/wieland/text.sss"
-#lade "std/grafik/software.sss"
+#import "std/kern.sss".
+#import "std/wieland.sss".
+#import "std/grafik/software.sss".
 #import "std/text.sss".
+#import "std/ea.sss".
 
 Prüfe || (bedingung | Bool; name | Text)
 {
-    wenn ¬bedingung { StdKern/Panik(name). }
+    wenn ¬bedingung { Panik(name). }
 }
 
 ##* Vergleicht alles, was die Anordnung und die Textfelder von einem Text wissen wollen

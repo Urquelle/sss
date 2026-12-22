@@ -1,12 +1,15 @@
 ## Standardmodul: Dateien und Verzeichnisse (k/stdlib.md 5)
 ##
-## Einbinden mit:  #lade "std/datei.sss"
+## Einbinden mit:  #import "std/datei.sss".
 ##
 ## Pfade sind UTF-8; `/` geht auf beiden Plattformen. Fehler sind `Kern/Fehler`: `NichtGefunden`,
 ## `ZugriffVerweigert`, `BereitsVorhanden`, sonst `System(code)` mit dem Code des Betriebssystems.
 
 #lade "datei_system.sss"
-#lade "zeit.sss"
+#lokal #import "std/zeit.sss".
+#lokal #import "std/kern.sss".
+#lokal #import "std/ea.sss".
+#lokal #import "std/sammlung/liste.sss".
 
 ##* Wie eine Datei geöffnet wird
 Zugriffsart || variante(N8)
@@ -206,7 +209,7 @@ impl Suchbar für Datei
     }
 }
 
-impl StdKern/MitFreigabe für Datei
+impl MitFreigabe für Datei
 {
     Freigeben || (*ego)
     {
@@ -238,7 +241,7 @@ Verzeichnisiterator || schablone
     inhalt | *Verzeichnisinhalt.
 }
 
-impl StdKern/Iterator für Verzeichnisiterator
+impl Iterator für Verzeichnisiterator
 {
     Element || typ = Verzeichniseintrag.
 
@@ -265,7 +268,7 @@ impl StdKern/Iterator für Verzeichnisiterator
     }
 }
 
-impl StdKern/MitIteration für Verzeichnisinhalt
+impl MitIteration für Verzeichnisinhalt
 {
     Iter || typ = Verzeichnisiterator.
 
@@ -275,7 +278,7 @@ impl StdKern/MitIteration für Verzeichnisinhalt
     }
 }
 
-impl StdKern/MitFreigabe für Verzeichnisinhalt
+impl MitFreigabe für Verzeichnisinhalt
 {
     Freigeben || (*ego)
     {

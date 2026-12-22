@@ -5,8 +5,15 @@
 ## Zwei Dreiecke mit Tiefentest landen in einer Textur, die als Bild zurückgelesen und als Zeichen
 ## ausgegeben wird. Dasselbe in einem Fenster zeigt `d/beispiel_wuerfel.sss`.
 
-#lade "std/grafik/software.sss"
-#lade "std/prüf.sss"
+#import "std/grafik/software.sss".
+#import "std/prüf.sss".
+#import "std/ea.sss".
+#import "std/fenster.sss".
+#import "std/grafik/bild.sss".
+#import "std/grafik/einheit.sss".
+Mathe || #import "std/mathe.sss".
+#import "std/speicher.sss".
+#import "std/kern.sss".
 
 BREITE || 40.
 HÖHE   || 16.
@@ -19,8 +26,8 @@ Vertex || schablone
 ## Ein Shader ist eine `schablone`; ihre Felder sind die Uniforms
 Einfarbig || schablone
 {
-    matrix | Mat4.
-    farbe  | Vek4.
+    matrix | Mathe/Mat4.
+    farbe  | Mathe/Vek4.
 }
 
 impl Shader für Einfarbig
@@ -28,12 +35,12 @@ impl Shader für Einfarbig
     Vertex || (*ego; ein | *Vertexeingabe) -> Vertexausgabe
     {
         aus | Vertexausgabe = {}.
-        ort | Vek4 = ein/werte[0].
+        ort | Mathe/Vek4 = ein/werte[0].
         aus/ort = ego/matrix/MalVek4(ort).
         ergo aus.
     }
 
-    Fragment || (*ego; ein | *Fragmenteingabe) -> Option[Vek4]
+    Fragment || (*ego; ein | *Fragmenteingabe) -> Option[Mathe/Vek4]
     {
         ergo /Etwas(ego/farbe).
     }
@@ -60,7 +67,7 @@ Zeichnen || (einheit | *dyn Grafikeinheit)
     tiefe; h |= einheit/ErstelleTextur(/Tiefe32F; BREITE; HÖHE).
     PrüfeFehler(h; /KeinFehler).
 
-    shader | Einfarbig = { /matrix = Mat4/Identität() }.
+    shader | Einfarbig = { /matrix = Mathe/Mat4/Identität() }.
     kennung; i |= einheit/ErstelleShader(&shader).
     PrüfeFehler(i; /KeinFehler).
 

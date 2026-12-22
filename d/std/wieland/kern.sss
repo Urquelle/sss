@@ -1,6 +1,6 @@
 ## Standardmodul: Wieland — Kern (k/wieland.md 4.1 und 4.2)
 ##
-## Einbinden mit:  #lade "std/wieland/kern.sss"   (kommt auch mit "std/wieland.sss")
+## Teil von `std/wieland.sss`. Einbinden mit:  #import "std/wieland.sss".
 ##
 ## Der plattformfreie Kern der Sofortdarstellungs-GUI: Einzelbild-Lebenszyklus, Einzelbild-Arena, Kennungen,
 ## typsicherer persistenter Zustand, Eingabe, Treffer- und Fokusprüfung gegen die Rechtecke des vorigen
@@ -24,15 +24,17 @@
 ## Hinweis: der typsichere Zustand prüft den Typ über die Methodentabelle (`WielandSelbst/IstDahinter`), braucht also
 ## keine Metadaten zur Laufzeit und geht auch mit `--ohne-sw`.
 
-#import "std/sammlung.sss".
-#import "std/text.sss".
-#lade "../fenster.sss"
+#lokal #import "std/sammlung.sss".
+#lokal #import "std/text.sss".
+#lokal #import "std/fenster.sss".
 #lade "anordnung.sss"
 #lade "palette.sss"
 #lade "zeichnen.sss"
 #lade "text.sss"
 ## Eigener Name: Programme, die Wieland laden, sollen ihr `Selbst || #import …` behalten können
-WielandSelbst || #import "std/selbst.sss".
+#lokal WielandSelbst || #import "std/selbst.sss".
+#lokal #import "std/kern.sss".
+#lokal #import "std/ea.sss".
 
 ## ---------------------------------------------------------------------------
 ## Kennungen: 64-Bit-Streuwert aus Schlüssel und Kennungsstapel
@@ -283,7 +285,7 @@ Kastenrahmen || schablone
     ui | *Wieland.
 }
 
-impl StdKern/MitRahmen für Kastenrahmen
+impl MitRahmen für Kastenrahmen
 {
     Beende || (*ego)
     {
@@ -297,7 +299,7 @@ EinzelbildRahmen || schablone
     ui | *Wieland.
 }
 
-impl StdKern/MitRahmen für EinzelbildRahmen
+impl MitRahmen für EinzelbildRahmen
 {
     Beende || (*ego)
     {
@@ -311,7 +313,7 @@ KennungsRahmen || schablone
     ui | *Wieland.
 }
 
-impl StdKern/MitRahmen für KennungsRahmen
+impl MitRahmen für KennungsRahmen
 {
     Beende || (*ego)
     {
@@ -352,7 +354,7 @@ impl TeilerRahmen
 {
     Nächster || (*ego)
     {
-        wenn ego/phase != 0 { StdKern/Panik(»Wieland: Teiler/Nächster zweimal«). }
+        wenn ego/phase != 0 { Panik(»Wieland: Teiler/Nächster zweimal«). }
         ego/ui/anordnung/Schließe().
         ## der ziehbare Griff
         stil | Kastenstil = { /kennung = ego/ui/KennungAus(ego/kennung; »griff«); /interaktiv = wahr }.
@@ -373,11 +375,11 @@ impl TeilerRahmen
     }
 }
 
-impl StdKern/MitRahmen für TeilerRahmen
+impl MitRahmen für TeilerRahmen
 {
     Beende || (*ego)
     {
-        wenn ego/phase == 0 { StdKern/Panik(»Wieland: Teiler ohne Nächster«). }
+        wenn ego/phase == 0 { Panik(»Wieland: Teiler ohne Nächster«). }
         ego/ui/anordnung/Schließe().
         ego/ui/anordnung/Schließe().
     }
@@ -550,7 +552,7 @@ impl Wieland
         weiche ego/schriften
         {
             /Etwas(s) => { ergo s. }
-            /Nichts => { StdKern/Panik(»Wieland: keine Schriften verbunden (SetzeSchriften)«). }
+            /Nichts => { Panik(»Wieland: keine Schriften verbunden (SetzeSchriften)«). }
         }
         unerreichbar.
     }
@@ -692,7 +694,7 @@ impl Wieland
 
     PopKennung || (*ego)
     {
-        wenn ego/kennungen/länge == 0 { StdKern/Panik(»Wieland: PopKennung ohne SchiebeKennung«). }
+        wenn ego/kennungen/länge == 0 { Panik(»Wieland: PopKennung ohne SchiebeKennung«). }
         ego/kennungen/länge -= 1.
     }
 
@@ -712,7 +714,7 @@ impl Wieland
     {
         wenn text/länge == 0 { ergo text. }
         block; f |= AnfordernBytes(text/länge; &ego/arena).
-        wenn f != /KeinFehler { StdKern/Panik(»Wieland: kein Speicher für Einzelbild-Text«). }
+        wenn f != /KeinFehler { Panik(»Wieland: kein Speicher für Einzelbild-Text«). }
         SpeicherKopieren(block/daten; text/daten; text/länge).
         ergo { /daten = block/daten; /länge = text/länge }.
     }
@@ -741,7 +743,7 @@ impl Wieland
     ##* `delta` die Sekunden seit dem vorigen Einzelbild.
     BeginneEinzelbild || (*ego; breite | D32; höhe | D32; skalierung | D32; delta | D32)
     {
-        wenn ego/läuft { StdKern/Panik(»Wieland: BeginneEinzelbild ohne BeendeEinzelbild«). }
+        wenn ego/läuft { Panik(»Wieland: BeginneEinzelbild ohne BeendeEinzelbild«). }
         ego/läuft = wahr.
         wenn skalierung > 0,0 { ego/skalierung = skalierung. }
         ego/delta = delta.
@@ -767,8 +769,8 @@ impl Wieland
     ##* ungenutzten Zustand auf und liefert die Wünsche an die Schale
     BeendeEinzelbild || (*ego) -> *Wünsche
     {
-        wenn ¬ego/läuft { StdKern/Panik(»Wieland: BeendeEinzelbild ohne BeginneEinzelbild«). }
-        wenn ego/anordnung/offen/länge != 0 { StdKern/Panik(»Wieland: eine Kasten ist noch offen«). }
+        wenn ¬ego/läuft { Panik(»Wieland: BeendeEinzelbild ohne BeginneEinzelbild«). }
+        wenn ego/anordnung/offen/länge != 0 { Panik(»Wieland: eine Kasten ist noch offen«). }
         weiche ego/vor_anordnung
         {
             /Etwas(f) => { f(ego). }
@@ -1711,7 +1713,7 @@ ZustandNeu || (ui | *Wieland; ?T | typ; id | Kennung; freigeben | Option[(*T)] =
             ## Die Methodentabelle des `*dyn` nennt den Typ; das geht auch mit `--ohne-sw`
             wenn ¬WielandSelbst/IstDahinter(Zustandsbehälter[T]; d)
             {
-                StdKern/Panik(»Wieland: Kennung wird mit zwei verschiedenen Zustandstypen benutzt«).
+                Panik(»Wieland: Kennung wird mit zwei verschiedenen Zustandstypen benutzt«).
             }
             s | *Zustandsbehälter[T] = WielandSelbst/DahinterAls(Zustandsbehälter[T]; d).
             ergo &s/inhalt; unwahr.
@@ -1727,7 +1729,7 @@ ZustandNeu || (ui | *Wieland; ?T | typ; id | Kennung; freigeben | Option[(*T)] =
             e/eigner = /Etwas(s).
             ergo &s/inhalt; wahr.
         }
-        /Nichts => { StdKern/Panik(»Wieland: kein Speicher für den Zustand«). }
+        /Nichts => { Panik(»Wieland: kein Speicher für den Zustand«). }
     }
     unerreichbar.
 }
@@ -1743,7 +1745,7 @@ Bilddaten || (ui | *Wieland; ?T | typ; wert_in | T) -> *T
             *s = wert_in.
             ergo s.
         }
-        /Nichts => { StdKern/Panik(»Wieland: kein Speicher in der Einzelbild-Arena«). }
+        /Nichts => { Panik(»Wieland: kein Speicher in der Einzelbild-Arena«). }
     }
     unerreichbar.
 }
@@ -1753,7 +1755,7 @@ BildFeld || (ui | *Wieland; ?T | typ; anzahl | N64) -> []T
 {
     wenn anzahl == 0 { ergo {}. }
     erg; f |= FeldAnfordern(T; anzahl; &ui/arena).
-    wenn f/IstNio() { StdKern/Panik(»Wieland: kein Speicher in der Einzelbild-Arena«). }
+    wenn f/IstNio() { Panik(»Wieland: kein Speicher in der Einzelbild-Arena«). }
     ergo erg.
 }
 
@@ -1762,7 +1764,7 @@ KopiereFeld || (ui | *Wieland; werte | []?T) -> []T
 {
     wenn werte/länge == 0 { ergo {}. }
     erg; f |= Dupliziere(werte; &ui/arena).
-    wenn f/IstNio() { StdKern/Panik(»Wieland: kein Speicher in der Einzelbild-Arena«). }
+    wenn f/IstNio() { Panik(»Wieland: kein Speicher in der Einzelbild-Arena«). }
     ergo erg.
 }
 
@@ -1781,7 +1783,7 @@ TextFormat || (ui | *Wieland; format | Text; werte | ..*dyn Formatierbar) -> Tex
 {
     tw | Textwirt = Textwirt/Neu(&ui/arena).
     f |= tw/FormatiereIn(format; ..werte).
-    wenn f != /KeinFehler { StdKern/Panik(»Wieland: Formattext nicht darstellbar«). }
+    wenn f != /KeinFehler { Panik(»Wieland: Formattext nicht darstellbar«). }
     ergo tw/AlsText().
 }
 

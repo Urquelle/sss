@@ -2,7 +2,9 @@
 ##
 ## Einbinden mit:  #import "std/sammlung/menge.sss".
 
-#import "std/sammlung/tabelle.sss".
+#lokal #import "std/sammlung/tabelle.sss".
+#lokal #import "std/kern.sss".
+#lokal #import "std/sammlung/gemeinsam.sss".
 
 ##* Jedes Element höchstens einmal. Genullt ist sie leer und sofort benutzbar.
 Menge[T] || schablone
@@ -16,7 +18,7 @@ MengenIterator[T] || schablone
     schlüssel | SchlüsselIterator[T; N8].
 }
 
-impl[T] StdKern/Iterator für MengenIterator[T]
+impl[T] Iterator für MengenIterator[T]
 {
     Element || typ = T.
 
@@ -26,7 +28,7 @@ impl[T] StdKern/Iterator für MengenIterator[T]
     }
 }
 
-impl[T] Menge[T] wobei T | StdKern/Gleich ∧ StdKern/MitStreuung
+impl[T] Menge[T] wobei T | Gleich ∧ MitStreuung
 {
     Neu || (wirt | *dyn Speicherwirt = umgebung/speicherwirt) -> Ego
     {
@@ -130,7 +132,7 @@ impl[T] Menge[T] wobei T | StdKern/Gleich ∧ StdKern/MitStreuung
     }
 }
 
-impl[T] StdKern/MitIteration für Menge[T] wobei T | StdKern/Gleich ∧ StdKern/MitStreuung
+impl[T] MitIteration für Menge[T] wobei T | Gleich ∧ MitStreuung
 {
     Iter || typ = MengenIterator[T].
 
@@ -140,7 +142,7 @@ impl[T] StdKern/MitIteration für Menge[T] wobei T | StdKern/Gleich ∧ StdKern/
     }
 }
 
-impl[T] StdKern/MitFreigabe für Menge[T] wobei T | StdKern/Gleich ∧ StdKern/MitStreuung
+impl[T] MitFreigabe für Menge[T] wobei T | Gleich ∧ MitStreuung
 {
     Freigeben || (*ego)
     {
@@ -149,7 +151,7 @@ impl[T] StdKern/MitFreigabe für Menge[T] wobei T | StdKern/Gleich ∧ StdKern/M
     }
 }
 
-impl[T] StdKern/MitKlon für Menge[T] wobei T | StdKern/Gleich ∧ StdKern/MitStreuung
+impl[T] MitKlon für Menge[T] wobei T | Gleich ∧ MitStreuung
 {
     Klone || (*ego) -> Ego
     {

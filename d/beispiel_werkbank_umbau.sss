@@ -6,7 +6,7 @@
 ## `FügeDavorEin` bzw. `Ersetze` (bei leerem Rumpf) ein. Nach der Semantik liest es zusätzlich
 ## `Typ()` und `Bezug()` aus dem Syntaxbaum.
 
-#lade "std/ersteller.sss"
+Ersteller || #import "std/ersteller.sss".
 #import "std/text.sss".
 #import "std/ea.sss".
 
@@ -14,13 +14,13 @@ Selbst || #import "std/selbst.sss".
 
 Zustand || schablone
 {
-    bank             | *Werkbank.
+    bank             | *Ersteller/Werkbank.
     eingefügt        | G32.
     geprüfte_aufrufe | G32.
 }
 
 ##* Sucht den `AnweisungBlock`-Rumpf einer `DeklarationRoutine` und fügt am Anfang einen Protokollaufruf ein
-ProtokollEinfügen || (z | *Zustand; knoten | Knotenkennung)
+ProtokollEinfügen || (z | *Zustand; knoten | Ersteller/Knotenkennung)
 {
     weiche knoten/Art()
     {
@@ -87,7 +87,7 @@ ProtokollEinfügen || (z | *Zustand; knoten | Knotenkennung)
 }
 
 ##* Zählt nach der Semantik alle Aufrufe, deren Bezug eine Routine und deren Typ bekannt ist
-AufrufePrüfen || (z | *Zustand; knoten | Knotenkennung)
+AufrufePrüfen || (z | *Zustand; knoten | Ersteller/Knotenkennung)
 {
     weiche knoten/Art()
     {
@@ -129,7 +129,7 @@ AufrufePrüfen || (z | *Zustand; knoten | Knotenkennung)
     }
 }
 
-Behandle || (z | *Zustand; e | Ereignis) -> Antwort
+Behandle || (z | *Zustand; e | Ersteller/Ereignis) -> Ersteller/Antwort
 {
     weiche e
     {
@@ -167,10 +167,11 @@ Behandle || (z | *Zustand; e | Ereignis) -> Antwort
 Ausführen || () -> G32
 {
     ziel_quelltext |= »#import "std/ea.sss".
+#import "std/kern.sss".
 
 SammelProtokoll || schablone { anzahl | G32. }
 
-impl StdKern/Protokollierer für SammelProtokoll
+impl Protokollierer für SammelProtokoll
 {
     Protokolliere || (*ego; stufe | Protokollstufe; nachricht | Text)
     {
@@ -214,7 +215,7 @@ Ausführen || () -> G32
 }
 «.
 
-    bank |= Werkbank/Neu(»umbau«).
+    bank |= Ersteller/Werkbank/Neu(»umbau«).
     final bank/Zerstöre().
     bank/FügeQuelltextHinzu(»ziel.sss«; ziel_quelltext).
 

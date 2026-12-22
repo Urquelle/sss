@@ -1,6 +1,6 @@
 ## Standardmodul: Zeichner2D — Rechtecke, Kreise, Linien, Sprites und Schrift (k/stdlib.md 7.6)
 ##
-## Einbinden mit:  #lade "std/grafik/zeichner2d.sss"   (samt Backend, etwa "std/grafik/software.sss")
+## Einbinden mit:  #import "std/grafik/zeichner2d.sss".   (samt Backend, etwa "std/grafik/software.sss")
 ##
 ##     z; f |= Zeichner2D/Neu(&soft).
 ##     final z/Freigeben().
@@ -18,9 +18,14 @@
 ## Zwischen `Beginne` und `Beende` wird nur gesammelt; erst `Beende` zeichnet, in der Reihenfolge der
 ## Aufrufe und in einem Durchgang. `Beende` muss deshalb in einem Einzelbild der Grafikeinheit stehen.
 
-#lade "einheit.sss"
-#lade "../mathe/rechteck.sss"
-#import "std/text.sss".
+#lokal #import "std/grafik/einheit.sss".
+#lokal #import "std/mathe/rechteck.sss".
+#lokal #import "std/text.sss".
+#lokal #import "std/kern.sss".
+#lokal #import "std/grafik/bild.sss".
+#lokal #import "std/mathe.sss".
+#lokal #import "std/sammlung/liste.sss".
+#lokal #import "std/speicher.sss".
 
 ## ---------------------------------------------------------------------------
 ## Schrift
@@ -312,7 +317,7 @@ impl Zeichner2D
     ##* Abbildung und Schnittbereich stehen wieder auf »alles«.
     Beginne || (*ego; ziel | Texturkennung; leeren | Option[Farbe] = /Nichts)
     {
-        wenn ego/läuft { StdKern/Panik(»Zeichner2D: das Bild ist noch nicht beendet«). }
+        wenn ego/läuft { Panik(»Zeichner2D: das Bild ist noch nicht beendet«). }
         einheit | *dyn Grafikeinheit = ego/einheit.
         breite; höhe |= einheit/TexturGröße(ziel).
         ego/läuft = wahr.
@@ -331,7 +336,7 @@ impl Zeichner2D
     ##* Fehler: `KeinSpeicher`, `UngültigeGröße` (zu viele Formen für einen Puffer); dann ist nichts gezeichnet
     Beende || (*ego) -> Fehler
     {
-        wenn ¬ego/läuft { StdKern/Panik(»Zeichner2D: `Beende` ohne `Beginne`«). }
+        wenn ¬ego/läuft { Panik(»Zeichner2D: `Beende` ohne `Beginne`«). }
         ego/läuft = unwahr.
         einheit | *dyn Grafikeinheit = ego/einheit.
         anzahl | N64 = ego/ecken/länge.
@@ -391,7 +396,7 @@ impl Zeichner2D
         weiche ego/stände/Pop()
         {
             /Etwas(s) => { ego/abbildung = s/abbildung. ego/bereich = s/bereich. }
-            /Nichts   => { StdKern/Panik(»Zeichner2D: `Wiederherstelle` ohne `Sichere`«). }
+            /Nichts   => { Panik(»Zeichner2D: `Wiederherstelle` ohne `Sichere`«). }
         }
     }
 
@@ -442,7 +447,7 @@ impl Zeichner2D
     ## Sorgt dafür, dass der letzte Stapel zu `textur` und dem Schnittbereich passt
     Stapeln || (*ego; textur | Texturkennung)
     {
-        wenn ¬ego/läuft { StdKern/Panik(»Zeichner2D: Zeichnen nur zwischen `Beginne` und `Beende`«). }
+        wenn ¬ego/läuft { Panik(»Zeichner2D: Zeichnen nur zwischen `Beginne` und `Beende`«). }
         n | N64 = ego/stapel/länge.
         wenn n > 0
         {
@@ -629,7 +634,7 @@ impl Zeichner2D
     }
 }
 
-impl StdKern/MitFreigabe für Zeichner2D
+impl MitFreigabe für Zeichner2D
 {
     ##* Gibt alles in der Grafikeinheit und im Wirt zurück; nicht zwischen `Beginne` und `Beende`
     Freigeben || (*ego)

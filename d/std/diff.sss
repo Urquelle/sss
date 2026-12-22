@@ -1,15 +1,15 @@
 ## Standardmodul: Diff — Zeilen- und Wort-Diff nach Myers O(ND) (ohne GUI-Abhängigkeit)
 ##
-## Einbinden mit:  #import "std/diff.sss".   oder   Diff || #import "std/diff.sss".
+## Einbinden mit:  Diff || #import "std/diff.sss".
 ##
 ## Berechnet minimale Änderungsblöcke (`DiffBlock`) zwischen zwei Texten mit linearem Speicher
 ## (Teile-und-Herrsche + Schrittbudget für sehr große Eingaben) sowie feine Wort-Spannen
 ## (`DiffSpanne`) innerhalb geänderter Zeilen.
 
-#import "std/kern_import.sss".
-#import "std/speicher.sss".
-#import "std/sammlung/liste.sss".
-#import "std/text.sss".
+#lokal #import "std/kern.sss".
+#lokal #import "std/speicher.sss".
+#lokal #import "std/sammlung/liste.sss".
+#lokal #import "std/text.sss".
 
 ##* Ein Änderungsblock: alte Zeilen `[alt_anfang .. alt_anfang+alt_anzahl)` wurden zu neuen Zeilen `[neu_anfang .. neu_anfang+neu_anzahl)`
 DiffBlock || schablone
@@ -50,7 +50,7 @@ DiffZerlegeZeilen || (s | Text; ziel | *Liste[DiffZeileInfo])
         solange i < n ∧ s/daten[i] != 10 { i += 1. }
         ende | N64 = i.
         wenn ende > st ∧ s/daten[ende - 1] == 13 { ende -= 1. }
-        streuer | StdKern/Streuer = StdKern/Streuer/Neu().
+        streuer | Streuer = Streuer/Neu().
         leer | Bool = wahr.
         für k | st..ende
         {
@@ -427,7 +427,7 @@ DiffWortZerlegen || (s | Text; spannen | *Liste[DiffSpanne]; hashes | *Liste[N64
         {
             solange i < n ∧ DiffWortKlasse(s/daten[i]) == kl { i += 1. }
         }
-        streuer | StdKern/Streuer = StdKern/Streuer/Neu().
+        streuer | Streuer = Streuer/Neu().
         für k | st..i { streuer/SchreibeByte(s/daten[k]). }
         spannen/Anhängen({ /anfang = N32(st); /länge = N32(i - st) }).
         hashes/Anhängen(streuer/Ergebnis()).

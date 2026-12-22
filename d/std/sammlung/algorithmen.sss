@@ -1,10 +1,10 @@
 ## Standardmodul: Algorithmen auf Sichten (k/stdlib.md 4.1)
 ##
-## Einbinden mit:  #import "std/sammlung/algorithmen.sss".
+## Einbinden mit:  Algorithmen || #import "std/sammlung/algorithmen.sss".
 ##
 ## Arbeiten auf jeder Sicht `[]T`, also auch auf festen Feldern und auf `liste/Sicht()`.
 
-#import "std/kern_import.sss".
+#lokal #import "std/kern.sss".
 
 ## Unter dieser Länge sortiert das Einfügen schneller als das Teilen
 SORTIERE_DURCH_EINFÜGEN || 16.
@@ -17,7 +17,7 @@ Reihung[T] || vertrag
 
 NachOrdnung[T] || schablone { ohne | N8. }
 
-impl[T] Reihung[T] für NachOrdnung[T] wobei T | StdKern/Ordnung
+impl[T] Reihung[T] für NachOrdnung[T] wobei T | Ordnung
 {
     Vor || (*ego; a | *T; b | *T) -> Bool
     {
@@ -90,7 +90,7 @@ SortiereTeil || (sicht | []?T; von | N64; bis | N64; nach | *?V | Reihung[T]; ti
         j | N64 = i.
         solange j > unten ∧ nach/Vor(&sicht[j]; &sicht[j - 1])
         {
-            StdKern/Tausche(&sicht[j]; &sicht[j - 1]).
+            Tausche(&sicht[j]; &sicht[j - 1]).
             j -= 1.
         }
     }
@@ -101,19 +101,19 @@ SortierTeilung || (sicht | []?T; von | N64; bis | N64; nach | *?V | Reihung[T]) 
 {
     mitte | N64 = von + (bis - von) : 2.
     ende | N64 = bis - 1.
-    wenn nach/Vor(&sicht[mitte]; &sicht[von]) { StdKern/Tausche(&sicht[mitte]; &sicht[von]). }
-    wenn nach/Vor(&sicht[ende]; &sicht[von]) { StdKern/Tausche(&sicht[ende]; &sicht[von]). }
-    wenn nach/Vor(&sicht[mitte]; &sicht[ende]) { StdKern/Tausche(&sicht[mitte]; &sicht[ende]). }
+    wenn nach/Vor(&sicht[mitte]; &sicht[von]) { Tausche(&sicht[mitte]; &sicht[von]). }
+    wenn nach/Vor(&sicht[ende]; &sicht[von]) { Tausche(&sicht[ende]; &sicht[von]). }
+    wenn nach/Vor(&sicht[mitte]; &sicht[ende]) { Tausche(&sicht[mitte]; &sicht[ende]). }
     grenze | N64 = von.
     für i | von..ende
     {
         wenn nach/Vor(&sicht[i]; &sicht[ende])
         {
-            StdKern/Tausche(&sicht[i]; &sicht[grenze]).
+            Tausche(&sicht[i]; &sicht[grenze]).
             grenze += 1.
         }
     }
-    StdKern/Tausche(&sicht[grenze]; &sicht[ende]).
+    Tausche(&sicht[grenze]; &sicht[ende]).
     ergo grenze.
 }
 
@@ -129,7 +129,7 @@ HaldenSortiere || (sicht | []?T; von | N64; bis | N64; nach | *?V | Reihung[T])
     solange anzahl > 1
     {
         anzahl -= 1.
-        StdKern/Tausche(&sicht[von]; &sicht[von + anzahl]).
+        Tausche(&sicht[von]; &sicht[von + anzahl]).
         SenkeEin(sicht; von; 0; anzahl; nach).
     }
 }
@@ -142,7 +142,7 @@ SenkeEin || (sicht | []?T; von | N64; start | N64; anzahl | N64; nach | *?V | Re
         kind | N64 = wurzel * 2 + 1.
         wenn kind + 1 < anzahl ∧ nach/Vor(&sicht[von + kind]; &sicht[von + kind + 1]) { kind += 1. }
         wenn ¬nach/Vor(&sicht[von + wurzel]; &sicht[von + kind]) { ergo. }
-        StdKern/Tausche(&sicht[von + wurzel]; &sicht[von + kind]).
+        Tausche(&sicht[von + wurzel]; &sicht[von + kind]).
         wurzel = kind.
     }
 }
@@ -152,7 +152,7 @@ SenkeEin || (sicht | []?T; von | N64; start | N64; anzahl | N64; nach | *?V | Re
 ## ---------------------------------------------------------------------------
 
 ##* Sortiert aufsteigend nach `Ordnung`. Nicht stabil.
-Sortieren || (sicht | []?T | StdKern/Ordnung)
+Sortieren || (sicht | []?T | Ordnung)
 {
     nach | NachOrdnung[T] = {}.
     SortierenNach(sicht; &nach).
@@ -160,7 +160,7 @@ Sortieren || (sicht | []?T | StdKern/Ordnung)
 
 ##* Sucht `gesucht` in einer aufsteigend sortierten Sicht. `stelle` ist sein Platz oder, wenn es
 ##* fehlt, der Platz, an dem es eingefügt werden müsste.
-BinärSuche || (sicht | []?T | StdKern/Ordnung; gesucht | T) -> (stelle | N64; gefunden | Bool)
+BinärSuche || (sicht | []?T | Ordnung; gesucht | T) -> (stelle | N64; gefunden | Bool)
 {
     unten | N64 = 0.
     oben | N64 = sicht/länge.
@@ -183,13 +183,13 @@ Umkehren || (sicht | []?T)
     solange i + 1 < j
     {
         j -= 1.
-        StdKern/Tausche(&sicht[i]; &sicht[j]).
+        Tausche(&sicht[i]; &sicht[j]).
         i += 1.
     }
 }
 
 ##* Platz des ersten Elements, das `gesucht` gleicht
-Finde || (sicht | []?T | StdKern/Gleich; gesucht | T) -> Option[N64]
+Finde || (sicht | []?T | Gleich; gesucht | T) -> Option[N64]
 {
     für i | 0..sicht/länge
     {

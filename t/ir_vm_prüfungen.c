@@ -36,6 +36,11 @@ qs_e2e_ausführen_mit_modus(
     QS_e2e_ergebnis_t erg = {0};
     BIS_speicher_t* sp = schöpfer->pspeicher;
 
+    // Je Programm ein eigener Schöpfer wie in sss: Der Modulspeicher gehört zu genau einer Übersetzung
+    SPF_schöpfer_t* eigener = sp->Anfordern(sp, sizeof(SPF_schöpfer_t));
+    *eigener = spf_schöpfer(sp, schöpfer->fspeicher, schöpfer->bs);
+    schöpfer = eigener;
+
     SPF_diagnostik_t* diag = spf_diagnostik(sp);
 
     SPF_lexer_t* lexer = spf_lexer(sp, bis_text((char*)dateiname), bis_text((char*)quelltext));
@@ -2100,7 +2105,7 @@ ir_vm_prüfer_umgebung_und_mit_umgebung_prüfen(SPF_schöpfer_t* schöpfer, IR_V
     // std/speicher.sss gibt speicherwirt und temp_speicherwirt einen Standard: ab Programmstart,
     // schon für globale Initialisierungen, und in neu gebildeten Werten
     QS_e2e_ergebnis_t wirt = qs_e2e_ausführen(schöpfer, "umgebung_wirt.sss",
-        "#lade \"std/speicher.sss\"\n"
+        "#import \"std/speicher.sss\". #import \"std/kern.sss\".\n"
         "Länge || () -> N64 { b; f |= AnfordernBytes(8). annahme(f == Fehler/KeinFehler). ergo b/länge. }\n"
         "start | N64 = Länge().\n"
         "Ausführen || () -> G32 {\n"
@@ -2131,7 +2136,7 @@ ir_vm_prüfer_umgebung_und_mit_umgebung_prüfen(SPF_schöpfer_t* schöpfer, IR_V
 
     // Eine Freigabe ohne offene Anforderung wird gemeldet; der Standard liegt über dem Haldenwirt
     QS_e2e_ergebnis_t doppelt = qs_e2e_ausführen(schöpfer, "umgebung_doppelt.sss",
-        "#lade \"std/speicher.sss\"\n"
+        "#import \"std/speicher.sss\". #import \"std/kern.sss\".\n"
         "Ausführen || () -> G32 {\n"
         "    b; f |= AnfordernBytes(8).\n"
         "    final FreigebenBytes(b).\n"
@@ -2159,7 +2164,7 @@ ir_vm_prüfer_umgebung_und_mit_umgebung_prüfen(SPF_schöpfer_t* schöpfer, IR_V
 
     // Nur wer den Wirt aus der umgebung liest, gilt als fremd; vor dem Lauf zählt er nie
     QS_e2e_ergebnis_t ohne = qs_e2e_ausführen(schöpfer, "umgebung_ohne_wirt.sss",
-        "#lade \"std/speicher.sss\"\n"
+        "#import \"std/speicher.sss\". #import \"std/kern.sss\".\n"
         "Ausführen || () -> G32 { ergo 0. }\n",
         0);
     TEST_ANNAHME_GL_G32(1, ohne.kompilierung_ok, "Ohne Speicherwirt: Kompilierung fehlgeschlagen");
@@ -2176,7 +2181,7 @@ ir_vm_prüfer_umgebung_und_mit_umgebung_prüfen(SPF_schöpfer_t* schöpfer, IR_V
         "#umgebung stufe | G32 = 1.\nAusführen || () -> G32 { mit umgebung. stufe = 3. ergo 0. }\n",
         "Ausführen || () -> G32 { x | G32 = 1. mit x = 3 { } ergo 0. }\n",
         // Der Vertrag allein genügt nicht: ohne std/speicher.sss gibt es keinen Standard
-        "#lade \"std/kern_import.sss\"\nAusführen || () -> G32 { w | *dyn Speicherwirt = umgebung/speicherwirt. ergo 0. }\n",
+        "#import \"std/kern.sss\".\nAusführen || () -> G32 { w | *dyn Speicherwirt = umgebung/speicherwirt. ergo 0. }\n",
     };
     for (g32 i = 0; i < 5; ++i)
     {
@@ -2192,8 +2197,8 @@ ir_vm_prüfer_speicherwirt_und_ea_prüfen(SPF_schöpfer_t* schöpfer, IR_VM_Prü
 {
     (void)prüfer;
     QS_e2e_ergebnis_t e = qs_e2e_ausführen(schöpfer, "d/test_speicherwirt_ea.sss",
-        "#lade \"std/speicher.sss\"\n"
-        "#lade \"std/ea.sss\"\n"
+        "#import \"std/speicher.sss\". #import \"std/kern.sss\".\n"
+        "#import \"std/ea.sss\".\n"
         "BenutzeWirt || (anzahl | N64; w | *dyn Speicherwirt = umgebung/speicherwirt) -> (summe | G64; f | Fehler) {\n"
         "    b |= AnfordernBytes(anzahl; w) oder_ergo.\n"
         "    final FreigebenBytes(b; w).\n"
@@ -2599,7 +2604,7 @@ ir_vm_prüfer_formatierung_prüfen(SPF_schöpfer_t* schöpfer, IR_VM_Prüfer* pr
 {
     (void)prüfer;
     QS_e2e_ergebnis_t e = qs_e2e_isoliert(schöpfer, "formatierung.sss",
-        "#lade \"std/ea.sss\"\n"
+        "#import \"std/ea.sss\". #import \"std/kern.sss\".\n"
         "P || schablone { x | G32. }\n"
         "impl Formatierbar für P\n"
         "{\n"
@@ -2647,14 +2652,14 @@ ir_vm_prüfer_formatierung_prüfen(SPF_schöpfer_t* schöpfer, IR_VM_Prüfer* pr
         e.ausgabe_text.daten, "Formatierung: unerwartete Ausgabe");
 
     const char* fehlerfälle[] = {
-        "#lade \"std/ea.sss\"\nAusführen || () { t | Text = »{}«. AusgabeZeile(t; 1). }\n",
-        "#lade \"std/ea.sss\"\nAusführen || () { AusgabeZeile(»{}«). }\n",
-        "#lade \"std/ea.sss\"\nAusführen || () { AusgabeZeile(»a«; 1). }\n",
-        "#lade \"std/ea.sss\"\nAusführen || () { AusgabeZeile(»{«). }\n",
-        "#lade \"std/ea.sss\"\nAusführen || () { AusgabeZeile(»{:x}«; »a«). }\n",
-        "#lade \"std/ea.sss\"\nAusführen || () { AusgabeZeile(»{:.2}«; 1). }\n",
-        "#lade \"std/ea.sss\"\nAusführen || () { AusgabeZeile(»{:+}«; wahr). }\n",
-        "#lade \"std/ea.sss\"\nAusführen || () { f | [1]*dyn Formatierbar. AusgabeZeile(»{}«; ..f). }\n",
+        "#import \"std/ea.sss\".\nAusführen || () { t | Text = »{}«. AusgabeZeile(t; 1). }\n",
+        "#import \"std/ea.sss\".\nAusführen || () { AusgabeZeile(»{}«). }\n",
+        "#import \"std/ea.sss\".\nAusführen || () { AusgabeZeile(»a«; 1). }\n",
+        "#import \"std/ea.sss\".\nAusführen || () { AusgabeZeile(»{«). }\n",
+        "#import \"std/ea.sss\".\nAusführen || () { AusgabeZeile(»{:x}«; »a«). }\n",
+        "#import \"std/ea.sss\".\nAusführen || () { AusgabeZeile(»{:.2}«; 1). }\n",
+        "#import \"std/ea.sss\".\nAusführen || () { AusgabeZeile(»{:+}«; wahr). }\n",
+        "#import \"std/ea.sss\".\nAusführen || () { f | [1]*dyn Formatierbar. AusgabeZeile(»{}«; ..f). }\n",
     };
     for (g32 i = 0; i < (g32)(sizeof(fehlerfälle) / sizeof(fehlerfälle[0])); ++i)
     {
@@ -2802,7 +2807,7 @@ ir_vm_prüfer_128_bit_prüfen(SPF_schöpfer_t* schöpfer, IR_VM_Prüfer* prüfer
 {
     (void)prüfer;
     const char* programm =
-        "#lade \"std/ea.sss\"\n"
+        "#import \"std/ea.sss\".\n"
         "Misch || (a | N64; b | N128; c | N64; d | G128) -> (summe | G128; produkt | N128)\n"
         "{\n"
         "    ergo d + G128(b) + G128(a) + G128(c); b : 2 * 2.\n"
@@ -2864,7 +2869,7 @@ ir_vm_prüfer_debug_ausgabe_prüfen(SPF_schöpfer_t* schöpfer, IR_VM_Prüfer* p
 {
     (void)prüfer;
     const char* programm =
-        "#lade \"std/ea.sss\"\n"
+        "#import \"std/ea.sss\".\n"
         "Leer || schablone {}\n"
         "Punkt || schablone { x | G32. y | D64. }\n"
         "Basis || schablone { id | G32. }\n"
@@ -3019,7 +3024,7 @@ ir_vm_prüfer_debug_ausgabe_prüfen(SPF_schöpfer_t* schöpfer, IR_VM_Prüfer* p
 
     // Zyklischer Zeiger darf nicht endlos laufen, sondern bricht am Tiefenlimit mit `&…` ab
     const char* zyklus =
-        "#lade \"std/speicher.sss\"\n"
+        "#import \"std/speicher.sss\". #import \"std/kern.sss\".\n"
         "Knoten || schablone { wert | G32. nächster | Option[*Knoten]. }\n"
         "KnotenHilfe || (x | Option[*Knoten]) {}\n"
         "Ausführen || () -> G32 {\n"
@@ -3044,7 +3049,7 @@ ir_vm_prüfer_h1_speicher_intrinsics_prüfen(SPF_schöpfer_t* schöpfer, IR_VM_P
 {
     (void)prüfer;
     const char* quelle =
-        "#lade \"std/speicher.sss\"\n"
+        "#import \"std/speicher.sss\". #import \"std/kern.sss\".\n"
         "Ausführen || () -> G64 {\n"
         "    a | [16]N8.\n"
         "    b | [16]N8.\n"
@@ -3237,8 +3242,8 @@ ir_vm_prüfer_stdlib_stufe1_kern_speicher_prüfen(SPF_schöpfer_t* schöpfer, IR
     (void)prüfer;
     const char* quelle =
         "Kern || #import \"std/kern.sss\".\n"
-        "#lade \"std/speicher.sss\"\n"
-        "#lade \"std/ea.sss\"\n"
+        "#import \"std/speicher.sss\". #import \"std/kern.sss\".\n"
+        "#import \"std/ea.sss\".\n"
         "Punkt || schablone { x | G64. y | G64. }\n"
         "impl Kern/MitStreuung für Punkt {\n"
         "    Streue || (*ego; s | *Kern/Streuer) {\n"

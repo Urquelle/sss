@@ -1,7 +1,13 @@
 ## Standardmodul: Argumente, Umgebung und Prozesse vom Betriebssystem (Unterbau von »std/system.sss«)
 
-#lade "system_gemeinsam.sss"
-#lade "datei.sss"
+#lokal #import "std/system_gemeinsam.sss".
+#lokal #import "std/datei.sss".
+#lokal #import "std/c.sss".
+#lokal #import "std/kern.sss".
+#lokal #import "std/sammlung/gemeinsam.sss".
+#lokal #import "std/sammlung/liste.sss".
+#lokal #import "std/speicher.sss".
+#lokal #import "std/text.sss".
 
 ## Argumente des VM-Laufs (hinter »sss datei.sss --«), jedes mit Nullbyte; liefert die Bytes insgesamt.
 ## Nativ immer 0: dort gilt die Kommandozeile des Betriebssystems.

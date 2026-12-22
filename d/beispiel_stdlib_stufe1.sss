@@ -3,20 +3,20 @@
 ## Nativ:     e/sss --backend x64 -o e/stdlib_stufe1.exe d/beispiel_stdlib_stufe1.sss
 
 Kern || #import "std/kern.sss".
-#lade "std/speicher.sss"
-#lade "std/ea.sss"
+#import "std/speicher.sss".
+#import "std/ea.sss".
 
 ## 1. Eigener Fehler-Typ mit automatischer Umwandlung für `oder_ergo` (H5: `Kern/Aus[Q]`)
 AppFehler || variante
 {
     KeinFehler.
-    StdFehler | Fehler.
+    StdFehler | Kern/Fehler.
     UngültigeEingabe.
 }
 
-impl Kern/Aus[Fehler] für AppFehler
+impl Kern/Aus[Kern/Fehler] für AppFehler
 {
-    Wandle || (quelle | Fehler) -> AppFehler
+    Wandle || (quelle | Kern/Fehler) -> AppFehler
     {
         ergo /StdFehler(quelle).
     }

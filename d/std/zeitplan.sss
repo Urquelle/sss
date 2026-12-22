@@ -1,6 +1,6 @@
 ## Standardmodul: Zeitpläne aus fünf Feldern, wie sie `cron` schreibt (k/stdlib.md 5)
 ##
-## Einbinden mit:  #lade "std/zeitplan.sss"
+## Einbinden mit:  #import "std/zeitplan.sss".
 ##
 ## Die Felder heißen Minute, Stunde, Tag, Monat und Wochentag. In jedem stehen ein Stern, Zahlen, Bereiche (`9-17`),
 ## Schritte (`*/15`, `8-18/2`) und Listen davon (`1,15`); Monate und Wochentage haben auch Namen (`JAN`, `MON`), und
@@ -12,9 +12,10 @@
 ##         /Nichts => { … }                                  ## kein gültiger Zeitplan
 ##     }
 
-#lade "std/datum.sss"
-#import "std/ea.sss".
-#import "std/text.sss".
+#lokal #import "std/datum.sss".
+#lokal #import "std/ea.sss".
+#lokal #import "std/text.sss".
+#lokal #import "std/kern.sss".
 
 ##* Ein gelesener Zeitplan. In jeder Maske steht Bit `n` für die Zahl `n`; der Sonntag ist Wochentag 0.
 Zeitplan || schablone

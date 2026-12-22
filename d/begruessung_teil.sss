@@ -1,0 +1,7 @@
+## Teil von beispiel_lade_und_import.sss, eingebunden mit `#lade`
+
+##* Schreibt einen Gruß. Der `Schreiber` hinter `ziel` ist derselbe Typ wie im Hauptprogramm und in Wieland
+Begrüße || (ziel | *dyn SchreiberQuelle; name | Text)
+{
+    SchreibeFormatiert(ziel; »Hallo {}!\n«; name).
+}

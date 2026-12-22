@@ -1,11 +1,11 @@
 ## Standardmodul: Zufall — deterministische Pseudozufallszahlen, xoshiro256++ (k/stdlib.md 6)
 ##
-## Einbinden mit:  #lade "std/zufall.sss"   oder   Z || #import "std/zufall.sss".
+## Einbinden mit:  Z || #import "std/zufall.sss".
 ##
 ## Gleiche Saat, gleiche Folge: in der VM, nativ, unter Windows, Linux und WebAssembly.
 ## Nicht für Schlüssel oder andere Geheimnisse geeignet.
 
-#import "std/kern_import.sss".
+#lokal #import "std/kern.sss".
 
 BitXoder || (a | N64; b | N64) -> N64 #eingebaut.
 
@@ -71,7 +71,7 @@ impl Zufall
     ##* Gleichverteilt in `von..bis` (ohne `bis`)
     BereichG64 || (*ego; von | G64; bis | G64) -> G64
     {
-        wenn von >= bis { StdKern/Panik(»BereichG64: der Bereich ist leer«). }
+        wenn von >= bis { Panik(»BereichG64: der Bereich ist leer«). }
         spanne | N64 = N64(bis) -% N64(von).
         ergo G64(N64(von) +% ego/Unter(spanne)).
     }
@@ -86,7 +86,7 @@ impl Zufall
     ##* Gleichverteilt in `von..bis` (ohne `bis`)
     BereichD64 || (*ego; von | D64; bis | D64) -> D64
     {
-        wenn ¬(von < bis) { StdKern/Panik(»BereichD64: der Bereich ist leer«). }
+        wenn ¬(von < bis) { Panik(»BereichD64: der Bereich ist leer«). }
         anteil | D64 = ego/NächsteD64().
         x | D64 = von + (bis - von) * anteil.
         ## Runden kann genau `bis` ergeben

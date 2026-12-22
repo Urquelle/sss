@@ -1,6 +1,9 @@
 ## Ein Konto mit Verlauf; Modul zu beispiel_lokal.sss
 ##
-## Sichtbar sind nur `Konto`, seine Methoden und `Neu`. Alles mit `#lokal` bleibt im Modul.
+## Sichtbar sind nur `Konto`, seine Methoden und `Neu`. Alles mit `#lokal` bleibt im Modul, auch die Namen aus
+## `std/ea.sss`: Wer das Konto importiert, bekommt kein `AusgabeZeile` dazu.
+
+#lokal #import "std/ea.sss".
 
 #lokal GEBÜHR || 1.
 #parameter (#lokal GRENZE | G32 = 100).
@@ -38,4 +41,7 @@ impl Konto
 
     ##* Hebt ab; jede Auszahlung kostet eine Gebühr
     HebeAb || (*ego; betrag | G32) { ego/stand += Änderung(/Ausgang; betrag). }
+
+    ##* Schreibt den Stand
+    Zeige || (*ego) { AusgabeZeile(»Kontostand: {} (Grenze {})«; ego/stand; GRENZE). }
 }

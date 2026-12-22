@@ -98,7 +98,7 @@ A `schablone` whose fields are all C-compatible has C layout without any marker,
 
 ### 4.6 Platform-dependent C types
 
-A standard module provides aliases (`CLang`, `CGröße`, `CZeichen`, …) for types whose width or signedness differs or is unclear. There are no new built-in types. `#lade "std/c.sss"` resolves to `std/c_win64.sss` or `std/c_sysv.sss` according to the target ABI (`--ziel`).
+A standard module provides aliases (`CLang`, `CGröße`, `CZeichen`, …) for types whose width or signedness differs or is unclear. There are no new built-in types. `#import "std/c.sss".` resolves to `std/c_win64.sss` or `std/c_sysv.sss` according to the target ABI (`--ziel`).
 
 ### 4.7 Constants and globals
 

@@ -5,12 +5,13 @@ sidebar:
   order: 6
 ---
 
-A `Text` is a view on UTF-8 bytes and does not own them. `#import "std/text.sss".` (or `#lade`) adds
+A `Text` is a view on UTF-8 bytes and does not own them. `#import "std/text.sss".` adds
 methods on `Text`, the owning type `Textwirt`, ASCII case-insensitive helpers, hex helpers, UTF-8
 code-point navigation and routines that parse numbers. Positions and lengths count bytes.
 
 ```sss
 #import "std/text.sss".
+#import "std/ea.sss".
 
 Ausführen || () -> G32
 {

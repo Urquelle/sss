@@ -1,6 +1,6 @@
 ## Standardmodul: Wieland — Überlagerungen und Navigation (k/wieland.md 6.1)
 ##
-## Einbinden mit:  #lade "std/wieland/überlagerung.sss"   (kommt auch mit "std/wieland.sss")
+## Teil von `std/wieland.sss`. Einbinden mit:  #import "std/wieland.sss".
 ##
 ## `Auswahlfeld` (ein Menü zum Auswählen), `Kurzinfo` (Hinweis beim Verweilen), `Dialog` (modal, mit Schleier, Escape und
 ## Klick daneben schließen), `Meldung` (Toast-Stapel mit Zeitablauf) und `Register` (Tabs mit gleitender Anzeige). Alles,
@@ -15,6 +15,7 @@
 ##     ui/Meldung(»Gespeichert«; /Erfolg).
 
 #lade "textfeld.sss"
+#lokal #import "std/kern.sss".
 
 ## ---------------------------------------------------------------------------
 ## Typen
@@ -55,7 +56,7 @@ DialogRahmen || schablone
     ui | *Wieland.
 }
 
-impl StdKern/MitRahmen für DialogRahmen
+impl MitRahmen für DialogRahmen
 {
     Beende || (*ego)
     {

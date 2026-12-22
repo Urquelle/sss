@@ -4,7 +4,8 @@
 ##     e/sss d/beispiel_fremd_zeiger.sss
 ##     e/sss --backend x64 -o e/fremd_zeiger.exe d/beispiel_fremd_zeiger.sss
 
-#lade "std/speicher.sss"
+#import "std/speicher.sss".
+#import "std/kern.sss".
 
 Länge  || typ = fremd ([*]N8) -> N64.
 Betrag || typ = fremd (G32) -> G32.

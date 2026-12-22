@@ -6,19 +6,21 @@
 ## auf die Ereignisse des Erstellers hören: Dateien, Module, Routinen, Komplexität und Zeit je Phase, Datei,
 ## Routine und Faden. Die Zeiten unterscheiden sich von Lauf zu Lauf.
 
-#lade "std/ersteller_statistik.sss"
-#lade "std/system.sss"
+#import "std/ersteller_statistik.sss".
+System || #import "std/system.sss".
+#import "std/ea.sss".
+Ersteller || #import "std/ersteller.sss".
 
 Ausführen || () -> G32
 {
     programm |= »d/werkbank_ziel.sss«.
-    argumente |= Argumente().
+    argumente |= System/Argumente().
     wenn argumente/länge > 1 { programm = argumente[1]. }
 
     stat | Statistik.
     final stat/Freigeben().
 
-    bank |= Werkbank/Neu(»statistik«).
+    bank |= Ersteller/Werkbank/Neu(»statistik«).
     final bank/Zerstöre().
     bank/FügeDateiHinzu(programm).
     bank/einstellungen/backend = /X64.

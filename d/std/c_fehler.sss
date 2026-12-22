@@ -1,5 +1,5 @@
 ## Standardmodul: die Fehlerkennung der C-Laufzeit (errno)
-## Wird von c_win64.sss und c_sysv.sss geladen, also über #lade "std/c.sss" (Typen wie CGanz stehen dort davor).
+## Wird von c_win64.sss und c_sysv.sss geladen, also mit `std/c.sss` (Typen wie CGanz stehen dort davor).
 ##
 ## errno ist unter beiden Plattformen keine Variable, die man bindet: Die C-Laufzeit liefert die Adresse
 ## über eine Funktion (Windows: _errno, Linux: __errno_location), und sie gehört dem aufrufenden Faden.

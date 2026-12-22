@@ -5,7 +5,7 @@ sidebar:
   order: 12
 ---
 
-`#lade "std/grafik/software.sss"`. This loads two modules:
+`#import "std/grafik/software.sss".`. There are two modules:
 
 - `std/grafik/einheit.sss` defines the contract `Grafikeinheit`, the resource handles, the pipeline
   description and the contract `Shader`.
@@ -22,12 +22,15 @@ A shader is an ordinary `schablone`. Its fields are the uniforms, and the values
 time of `Zeichne` count.
 
 ```sss
-#lade "std/grafik/software.sss"
+#import "std/grafik/software.sss".
+#import "std/grafik/einheit.sss".
+Mathe || #import "std/mathe.sss".
+#import "std/kern.sss".
 
 Einfarbig || schablone
 {
-    matrix | Mat4.
-    farbe  | Vek4.
+    matrix | Mathe/Mat4.
+    farbe  | Mathe/Vek4.
 }
 
 impl Shader für Einfarbig
@@ -35,12 +38,12 @@ impl Shader für Einfarbig
     Vertex || (*ego; ein | *Vertexeingabe) -> Vertexausgabe
     {
         aus | Vertexausgabe = {}.
-        ort | Vek4 = ein/werte[0].
+        ort | Mathe/Vek4 = ein/werte[0].
         aus/ort = ego/matrix/MalVek4(ort).
         ergo aus.
     }
 
-    Fragment || (*ego; ein | *Fragmenteingabe) -> Option[Vek4]
+    Fragment || (*ego; ein | *Fragmenteingabe) -> Option[Mathe/Vek4]
     {
         ergo /Etwas(ego/farbe).
     }
@@ -57,7 +60,7 @@ impl Shader für Einfarbig
 
 ## Translating a shader to HLSL
 
-`#lade "std/grafik/hlsl.sss"` makes the compiler translate every `impl Shader` to HLSL (Shader Model 5.1,
+`#import "std/grafik/hlsl.sss".` makes the compiler translate every `impl Shader` to HLSL (Shader Model 5.1,
 entry points `sss_vs` and `sss_ps`). `shader/HlslQuelle()` returns the source, `HlslUniformGröße()` and
 `HlslUniforms()` the bytes of the uniforms. A backend on the graphics card uses these; the software
 rasterizer does not need them.
@@ -80,10 +83,15 @@ What cannot be translated is a compile error at its place.
 ## Drawing a frame
 
 ```sss
-#lade "std/grafik/software.sss"
-#lade "std/prüf.sss"
+#import "std/grafik/software.sss".
+#import "std/prüf.sss".
+#import "std/fenster.sss".
+#import "std/grafik/einheit.sss".
+Mathe || #import "std/mathe.sss".
+#import "std/grafik/bild.sss".
+#import "std/kern.sss".
 
-Dreieck || schablone { farbe | Vek4. }
+Dreieck || schablone { farbe | Mathe/Vek4. }
 
 impl Shader für Dreieck
 {
@@ -97,7 +105,7 @@ impl Shader für Dreieck
         ergo aus.
     }
 
-    Fragment || (*ego; ein | *Fragmenteingabe) -> Option[Vek4]
+    Fragment || (*ego; ein | *Fragmenteingabe) -> Option[Mathe/Vek4]
     {
         ergo /Etwas(ego/farbe).
     }
@@ -195,7 +203,7 @@ The `Fenster` variable must live as long as the surface.
 through `*dyn Grafikeinheit` does not change.
 
 ```sss fragment
-#lade "std/grafik/d3d12.sss"
+#import "std/grafik/d3d12.sss".
 
 karte; f |= D3D12Grafikeinheit/Neu().
 wenn f/IstNio() { … }                      ## no D3D12 here: /NichtUnterstützt

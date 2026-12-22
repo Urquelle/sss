@@ -1,14 +1,15 @@
 ## Standardmodul: Bild — RGBA8-Pixelpuffer mit BMP und PPM (k/stdlib.md 7.2)
 ##
-## Einbinden mit:  #lade "std/grafik/bild.sss"
+## Einbinden mit:  #import "std/grafik/bild.sss".
 ##
 ## Der Ursprung liegt oben links, x nach rechts, y nach unten. Alpha ist nicht vormultipliziert,
 ## und es wird nicht nach oder von sRGB umgerechnet. Das Modul kennt keine Dateien: `Bild/Lese`
 ## nimmt Bytes, die Schreibroutinen gehen in jede `SchreiberQuelle` (etwa eine `Datei`).
 
-#import "std/sammlung/liste.sss".
-#import "std/ea.sss".
-#import "std/speicher.sss".
+#lokal #import "std/sammlung/liste.sss".
+#lokal #import "std/ea.sss".
+#lokal #import "std/speicher.sss".
+#lokal #import "std/kern.sss".
 
 ##* Größte Breite und Höhe eines Bildes
 BILD_SEITE_MAX || 32768.
@@ -29,7 +30,7 @@ impl Farbe
     }
 }
 
-impl StdKern/Gleich für Farbe
+impl Gleich für Farbe
 {
     IstGleich || (*ego; andere | *Farbe) -> Bool
     {
@@ -149,8 +150,8 @@ impl Bild
         weiche fehler
         {
             /KeinFehler    => {}
-            /KeinSpeicher  => { StdKern/Panik(»Bild: kein Speicher«). }
-            sonst          => { StdKern/Panik(»Bild: Breite und Höhe müssen in 1..=BILD_SEITE_MAX liegen«). }
+            /KeinSpeicher  => { Panik(»Bild: kein Speicher«). }
+            sonst          => { Panik(»Bild: Breite und Höhe müssen in 1..=BILD_SEITE_MAX liegen«). }
         }
         ergo neu.
     }
@@ -164,7 +165,7 @@ impl Bild
     ##* Die Pixel der Zeile `y`
     Zeile || (*ego; y | N64) -> []Farbe
     {
-        wenn y >= ego/höhe { StdKern/Panik(»Bild: Zeile außerhalb des Bildes«). }
+        wenn y >= ego/höhe { Panik(»Bild: Zeile außerhalb des Bildes«). }
         alle | []Farbe = ego/pixel/Sicht().
         ergo alle[y * ego/breite..(y + 1) * ego/breite].
     }
@@ -180,7 +181,7 @@ impl Bild
     ##* Setzt ein Pixel; außerhalb des Bildes ist das ein Programmierfehler
     Setze || (*ego; x | N64; y | N64; farbe | Farbe)
     {
-        wenn x >= ego/breite ∨ y >= ego/höhe { StdKern/Panik(»Bild: Pixel außerhalb des Bildes«). }
+        wenn x >= ego/breite ∨ y >= ego/höhe { Panik(»Bild: Pixel außerhalb des Bildes«). }
         alle | []Farbe = ego/pixel/Sicht().
         alle[y * ego/breite + x] = farbe.
     }
@@ -312,7 +313,7 @@ impl Bild
     }
 }
 
-impl StdKern/Gleich für Bild
+impl Gleich für Bild
 {
     ##* Gleiche Größe und gleiche Pixel
     IstGleich || (*ego; andere | *Bild) -> Bool
@@ -328,7 +329,7 @@ impl StdKern/Gleich für Bild
     }
 }
 
-impl StdKern/MitFreigabe für Bild
+impl MitFreigabe für Bild
 {
     Freigeben || (*ego)
     {
@@ -338,12 +339,12 @@ impl StdKern/MitFreigabe für Bild
     }
 }
 
-impl StdKern/MitKlon für Bild
+impl MitKlon für Bild
 {
     Klone || (*ego) -> Ego
     {
         kopie; fehler |= ego/VersucheKlone().
-        wenn fehler/IstNio() { StdKern/Panik(»Bild: kein Speicher«). }
+        wenn fehler/IstNio() { Panik(»Bild: kein Speicher«). }
         ergo kopie.
     }
 }

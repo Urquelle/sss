@@ -1,6 +1,6 @@
 ## Standardmodul: Ersteller (Rufe in den Ersteller), darin die Werkbank (k/workbench.md)
 ##
-## Einbinden mit:  #lade "std/ersteller.sss"
+## Einbinden mit:  Ersteller || #import "std/ersteller.sss".
 ##
 ## Eine Werkbank ist eine Schale um den gesamten Ersteller, mit eigenen Einstellungen, Rechten und Diagnosen.
 ## Werkbänke gibt es nur in »#!« und im VM-Lauf, nicht in nativ gebauten Programmen.
@@ -17,9 +17,9 @@
 ## 0 ist der Faden, der den Bau führt). Mit `fäden > 1` kommen Ereignisse aus Arbeitsfäden gesammelt am Ende
 ## ihres Abschnitts, in fester Reihenfolge und mit der Zeit, zu der sie entstanden.
 
-#import "std/kern_import.sss".
-#lade "std/zeit.sss"
-ErstellerSelbst || #import "std/selbst.sss".
+#lokal #import "std/kern.sss".
+#lokal #import "std/zeit.sss".
+#lokal ErstellerSelbst || #import "std/selbst.sss".
 
 Backend || variante { Vm. X64. }
 Zielplattform || variante { Rechner. Windows. Linux. Web. }
@@ -277,7 +277,7 @@ Knotenkennung || schablone
     kennung | G64.
 }
 
-impl StdKern/Gleich für Knotenkennung
+impl Gleich für Knotenkennung
 {
     IstGleich || (*ego; andere | *Knotenkennung) -> Bool
     {

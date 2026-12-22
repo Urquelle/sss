@@ -8,7 +8,7 @@
 ## Unter Windows läuft das Beispiel in der VM (die alte C-Laufzeit »msvcrt« lässt sich nicht nativ binden);
 ## unter Linux auch nativ.
 
-#lade "std/c.sss"
+#import "std/c.sss".
 
 ## Die UCRT von Windows exportiert keine variadischen printf-Funktionen (nur die va_list-Formen); die
 ## alte C-Laufzeit »msvcrt« hat _snprintf. Unter Linux liegt snprintf in libc.

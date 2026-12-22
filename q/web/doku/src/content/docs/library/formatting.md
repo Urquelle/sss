@@ -6,7 +6,7 @@ sidebar:
 ---
 
 ```sss
-#lade "std/ea.sss"
+#import "std/ea.sss".
 
 Ausführen || (parameter | []Text)
 {

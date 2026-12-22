@@ -15,6 +15,21 @@ Das Format orientiert sich an [Keep a Changelog](https://keepachangelog.com/de/1
   - Ein Zugriff von außen meldet E0059 mit der Stelle der Deklaration statt »Unbekannter Bezeichner«. Dasselbe gilt für einen lokalen Typ in einer sichtbaren Signatur, einem Feld oder einem Alias.
   - Der Language-Server schlägt lokale Namen hinter `Modul/` nicht mehr vor.
   - Beispiel `d/beispiel_lokal.sss`.
+- **`#lokal #import "datei.sss".` (`sss-by8.8`):** macht die Namen einer Datei nur im eigenen Modul sichtbar. Fehlt dem Importeur dadurch ein Name aus der Standardbibliothek, nennt die Meldung die passende `#import`-Zeile.
+
+### Geändert
+- **Die Standardbibliothek wird importiert (`sss-by8.8`, `k/stdlib.md` 1.1), bestehende Programme müssen angepasst werden:**
+  - Alle Module binden einander per `#import` ein. Ein Typ wie `Fehler` oder `Rechteck` ist damit überall derselbe, auch wenn mehrere Module ihn benutzen.
+  - `#lade "std/text.sss"` wird zu `#import "std/text.sss".`. Das alte `#lade` geht noch, erzeugt aber die Warnung E0060.
+  - Module reichen ihre Abhängigkeiten nicht mehr weiter. Wer `Option`, `Fehler`, `Min` oder `Speicherwirt` benutzt, braucht `#import "std/kern.sss".`.
+  - `std/kern_import.sss` entfällt, und damit das Präfix `StdKern/`: `impl Gleich für Punkt` statt `impl StdKern/Gleich für Punkt`.
+  - Wieland gibt es nur noch als Ganzes (`std/wieland.sss`), nicht mehr als einzelne Dateien.
+  - `PanikMelden`, `PanikGrundMelden`, `PanikEnde` und der `StandardProtokollierer` sind im Kern jetzt `#lokal`.
+- **Language-Server:** Der Schnellfix für einen unbekannten Namen ergänzt für die Bibliothek `#import "std/….sss".` statt `#lade`.
+- **Konstanten werden schneller ausgewertet (`sss-by8.8`):** Eine Konstante wie `ANZAHL || N64(Art/Letzte) + 1` übersetzt die importierten Module nicht mehr noch einmal, wenn sie nichts daraus braucht. Ein Programm mit Wieland ist in 1,15 statt 1,28 s geprüft.
+
+### Behoben
+- **Vorgabemethoden eines Vertrags (`sss-by8.8`):** Benutzt eine Vorgabe einen Namen aus dem Modul des Vertrags, den das Modul mit dem `impl` nicht sieht, war das ein Fehler; bei gleichem Namen galt der falsche.
 
 ## [0.57.0] - 2026-12-22
 

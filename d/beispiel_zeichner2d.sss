@@ -5,9 +5,16 @@
 ## Gezeichnet wird in eine Textur, die als Bild zurückgelesen und als Zeichen ausgegeben wird. In
 ## einem Fenster wäre das Ziel stattdessen `AktuelleTextur(fläche)` (siehe `d/beispiel_wuerfel.sss`).
 
-#lade "std/grafik/software.sss"
-#lade "std/grafik/zeichner2d.sss"
-#lade "std/prüf.sss"
+#import "std/grafik/software.sss".
+#import "std/grafik/zeichner2d.sss".
+#import "std/prüf.sss".
+#import "std/ea.sss".
+#import "std/fenster.sss".
+#import "std/grafik/bild.sss".
+#import "std/grafik/einheit.sss".
+#import "std/kern.sss".
+Mathe || #import "std/mathe.sss".
+#import "std/speicher.sss".
 
 BREITE || 64.
 HÖHE   || 28.
@@ -61,7 +68,7 @@ Zeichnen || (einheit | *dyn Grafikeinheit)
     ## Abbildungen gelten bis zum `Wiederherstelle`: eine gedrehte Raute
     z/Sichere().
     z/Verschiebe(58; 4).
-    z/Drehe(D32(PI) : 4).
+    z/Drehe(D32(Mathe/PI) : 4).
     z/Sprite(sprite; -4; -4; rot).
     z/Wiederherstelle().
 

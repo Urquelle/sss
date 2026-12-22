@@ -1,6 +1,6 @@
 ## Standardmodul: Wieland — Prüfen, Suchen, Filtern (k/wieland.md 14, Ausbaustufe 8)
 ##
-## Einbinden mit:  #lade "std/wieland/prüfwerkzeuge.sss"   (kommt auch mit "std/wieland.sss")
+## Teil von `std/wieland.sss`. Einbinden mit:  #import "std/wieland.sss".
 ##
 ## `Prüfübersicht` (Ergebnisse einer Prüfsammlung als Baum), `Regexprüfer` (ein Muster gegen einen Text halten, mit
 ## `std/regex.sss`) und `Abfragebauer` (Bedingungen mit »alle« und »eine« verknüpfen, dazu `AbfrageText` und `AbfragePasst`).
@@ -12,7 +12,8 @@
 #lade "graphen.sss"
 #lade "überlagerung.sss"
 #lade "eingabe.sss"
-Regex || #import "std/regex.sss".
+#lokal Regex || #import "std/regex.sss".
+#lokal #import "std/kern.sss".
 
 ## ---------------------------------------------------------------------------
 ## 1. Prüfübersicht
@@ -733,7 +734,7 @@ impl Abfrage
     }
 }
 
-impl StdKern/MitFreigabe für Abfrage
+impl MitFreigabe für Abfrage
 {
     Freigeben || (*ego)
     {

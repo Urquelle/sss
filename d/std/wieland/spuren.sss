@@ -1,6 +1,6 @@
 ## Standardmodul: Wieland — Laufzeit untersuchen (k/wieland.md 14, Ausbaustufe 8)
 ##
-## Einbinden mit:  #lade "std/wieland/spuren.sss"   (kommt auch mit "std/wieland.sss")
+## Teil von `std/wieland.sss`. Einbinden mit:  #import "std/wieland.sss".
 ##
 ## `Flammendiagramm` (Aufrufe eines Fadens, Tiefe nach unten), `Spurenansicht` (Aufzeichnung mehrerer Fäden, Prozesse oder
 ## Dienste auf einer Zeitachse, mit Marken und Verbindungen) und `Netzwasserfall` (Anfragen einer Seite mit ihren Phasen).
@@ -16,7 +16,8 @@
 
 #lade "schaubilder.sss"
 #lade "dateien.sss"
-Algorithmen || #import "std/sammlung/algorithmen.sss".
+#lokal Algorithmen || #import "std/sammlung/algorithmen.sss".
+#lokal #import "std/kern.sss".
 
 ## ---------------------------------------------------------------------------
 ## 1. Zeiten als Text
@@ -116,7 +117,7 @@ Messspanne || schablone
     farbe | Farbton.
 }
 
-impl StdKern/Gleich für Messspanne
+impl Gleich für Messspanne
 {
     IstGleich || (*ego; andere | *Messspanne) -> Bool
     {
@@ -124,7 +125,7 @@ impl StdKern/Gleich für Messspanne
     }
 }
 
-impl StdKern/Ordnung für Messspanne
+impl Ordnung für Messspanne
 {
     Vergleiche || (*ego; andere | *Messspanne) -> G32
     {
@@ -752,7 +753,7 @@ impl Wieland
         {
             s | Messspanne = spannen[ab].
             ende | N64 = MesszeileAb(spannen; s/spur; s/tiefe + 1).
-            wenn ende <= ab { StdKern/Panik(»Wieland: Messspannen sind nicht geordnet (MessspannenOrdnen)«). }
+            wenn ende <= ab { Panik(»Wieland: Messspannen sind nicht geordnet (MessspannenOrdnen)«). }
             wenn N64(s/spur) < spuren/länge
             {
                 wenn zeilen/länge == 0 ∨ s/von < lauf/von { lauf/von = s/von. }

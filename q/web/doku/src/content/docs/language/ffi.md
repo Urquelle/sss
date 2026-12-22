@@ -6,7 +6,8 @@ sidebar:
 ---
 
 ```sss
-#lade "std/speicher.sss"          ## for Option[T]
+#import "std/speicher.sss".          ## for Option[T]
+#import "std/kern.sss".
 
 SQLite    || #bibliothek »sqlite3«.
 Datenbank || fremd typ.             ## opaque, only behind '*'
@@ -38,7 +39,7 @@ C || fremd »c«
   `Option[…]`), variants without payload with a fixed tag type (only where C does not write them)
   and `Einheit` as a result. A `schablone` goes by pointer (`*S`) or by value (see below).
 - Behind the bytes of a text literal stands a zero byte, so `»…«/daten` is a C string. A text built
-  from bytes need not end in one. The way back is `CTextBytes` from `#lade "std/c.sss"`, which also
+  from bytes need not end in one. The way back is `CTextBytes` from `#import "std/c.sss".`, which also
   defines `CLang`, `CGröße` and others.
 - `»c«` is the C runtime. Other libraries are searched next to the source file, then in the system
   paths; DLLs are not copied.
@@ -164,7 +165,7 @@ shared C library (`.dll` + `.lib` on Windows, `.so` on Linux) or a relocatable o
 linking.
 
 ```sss
-#lade "std/speicher.sss"
+#import "std/speicher.sss".
 
 Punkt || schablone { x | D64. y | D64. }
 

@@ -1,9 +1,11 @@
 ## Prüfprogramm (t/stdlib_prüfungen.c): std/wieland, Ausbaustufe 8 — Leinwand und Leisten (sss-nlc.15)
 ## Ausschnitt, Einpassen, Stufen der Reinblende, Treffer in Leinwandpunkten, Schieben, Direkt-Zeiger und Formatleiste; ohne Fenster.
 
-#lade "std/wieland.sss"
-#lade "std/grafik/software.sss"
-#lade "std/prüf.sss"
+#import "std/wieland.sss".
+#import "std/grafik/software.sss".
+#import "std/prüf.sss".
+#import "std/mathe.sss".
+#import "std/mathe/rechteck.sss".
 
 Platz || (ui | *Wieland; id | Kennung) -> Rechteck
 {

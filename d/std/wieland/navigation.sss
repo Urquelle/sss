@@ -1,6 +1,6 @@
 ## Standardmodul: Wieland — Navigation und Leisten (k/wieland.md 9, Ausbaustufe 3)
 ##
-## Einbinden mit:  #lade "std/wieland/navigation.sss"   (kommt auch mit "std/wieland.sss")
+## Teil von `std/wieland.sss`. Einbinden mit:  #import "std/wieland.sss".
 ##
 ## Die Teile rund um den Inhalt einer Anwendung: `Seitenleiste` (Navigation mit gleitender Hervorhebung), `Brotkrumen`
 ## (der Pfad zur Seite), `Werkzeugleiste` (kleine Knöpfe, die bei Platzmangel in ein Menü »Mehr« wandern),
@@ -20,6 +20,7 @@
 ##     }
 
 #lade "menü.sss"
+#lokal #import "std/kern.sss".
 
 ## ---------------------------------------------------------------------------
 ## Seitenleiste
@@ -60,7 +61,7 @@ SeitenleistenRahmen || schablone
     schmal | Bool.
 }
 
-impl StdKern/MitRahmen für SeitenleistenRahmen
+impl MitRahmen für SeitenleistenRahmen
 {
     Beende || (*ego)
     {
@@ -358,7 +359,7 @@ WerkzeugleistenRahmen || schablone
     kennung | Kennung.
 }
 
-impl StdKern/MitRahmen für WerkzeugleistenRahmen
+impl MitRahmen für WerkzeugleistenRahmen
 {
     Beende || (*ego)
     {
@@ -663,7 +664,7 @@ StatusleistenRahmen || schablone
     kennung | Kennung.
 }
 
-impl StdKern/MitRahmen für StatusleistenRahmen
+impl MitRahmen für StatusleistenRahmen
 {
     Beende || (*ego)
     {

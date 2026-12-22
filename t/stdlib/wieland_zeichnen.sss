@@ -1,9 +1,16 @@
 ## Prüfprogramm (t/stdlib_prüfungen.c): std/wieland, Stufe 1b (sss-nlc.6)
 ## Zeichenliste, Zeichner, SDF-Shader auf der Softwaregrafikeinheit, Text- und Symbol-Engine.
 
-#lade "std/wieland.sss"
-#lade "std/grafik/software.sss"
-#lade "std/grafik/d3d12.sss"
+#import "std/wieland.sss".
+#import "std/grafik/software.sss".
+#import "std/grafik/d3d12.sss".
+#import "std/fenster.sss".
+#import "std/grafik/bild.sss".
+#import "std/grafik/einheit.sss".
+#import "std/kern.sss".
+#import "std/mathe.sss".
+#import "std/mathe/rechteck.sss".
+#import "std/speicher.sss".
 
 ## ---------------------------------------------------------------------------
 ## Hilfen
@@ -93,7 +100,7 @@ Gz || (b | *Bühne) -> *WielandGrafikzeichner
     weiche b/gz
     {
         /Etwas(p) => { ergo p. }
-        /Nichts   => { StdKern/Panik(»Bühne ohne Zeichner«). }
+        /Nichts   => { Panik(»Bühne ohne Zeichner«). }
     }
     unerreichbar.
 }
@@ -107,7 +114,7 @@ BühneAufbauen || (b | *Bühne)
     weiche p
     {
         /Etwas(q) => { *q = gz. b/gz = /Etwas(q). }
-        /Nichts   => { StdKern/Panik(»kein Speicher«). }
+        /Nichts   => { Panik(»kein Speicher«). }
     }
     ziel; g |= b/einheit/ErstelleTextur(/Rgba8; BREITE; HÖHE).
     annahme(g == /KeinFehler).

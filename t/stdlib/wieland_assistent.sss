@@ -1,9 +1,11 @@
 ## Prüfprogramm (t/stdlib_prüfungen.c): std/wieland — Assistent, Ergebnisse, Verhältnisregler und Optionsfeld (sss-nlc.36)
 ## Modell wählen, bewerten, Karten und Marken, die Auswahlleiste und das Verhältnis; ohne Fenster.
 
-#lade "std/wieland.sss"
-#lade "std/grafik/software.sss"
-#lade "std/prüf.sss"
+#import "std/wieland.sss".
+#import "std/grafik/software.sss".
+#import "std/prüf.sss".
+#import "std/mathe.sss".
+#import "std/mathe/rechteck.sss".
 
 Platz || (ui | *Wieland; id | Kennung) -> Rechteck
 {

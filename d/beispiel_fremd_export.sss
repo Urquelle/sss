@@ -12,7 +12,8 @@
 ## Beim ersten Export-Aufruf im Prozess laufen die globalen Initialisierungen genau einmal;
 ## jeder aufrufende C-Faden erhält beim ersten Aufruf automatisch seine eigene Laufzeit.
 
-#lade "std/speicher.sss"
+#import "std/speicher.sss".
+#import "std/kern.sss".
 
 Punkt || schablone
 {

@@ -1,6 +1,6 @@
 ## Standardmodul: Wieland — Palette, Designsystem und Bewegung (k/wieland.md 4.4)
 ##
-## Einbinden mit:  #lade "std/wieland/palette.sss"   (kommt auch mit "std/wieland.sss")
+## Teil von `std/wieland.sss`. Einbinden mit:  #import "std/wieland.sss".
 ##
 ## Komponenten nutzen nie Rohfarben, sondern `FarbToken`. Die `Farbtafel` eines Modus (hell oder dunkel)
 ## mit einem von acht Akzenten wird in OKLab gerechnet und beim Wechsel in etwa 300 ms überblendet. Dazu
@@ -8,8 +8,9 @@
 ## die Bewegung: unterbrechbare Federn, Übergänge mit festen Dauern und die reduzierte Bewegung, die sofort
 ## zum Endzustand springt. Die Vorlage ist das Designsystem von CUI (docs/design.md, docs/theming.md).
 
-#lade "../grafik/bild.sss"
-#lade "../mathe.sss"
+#lokal #import "std/kern.sss".
+#lokal #import "std/grafik/bild.sss".
+#lokal #import "std/mathe.sss".
 
 ## ---------------------------------------------------------------------------
 ## Farbrechnung (sRGB, lineares RGB und OKLab)

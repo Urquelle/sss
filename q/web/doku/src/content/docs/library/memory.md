@@ -9,7 +9,8 @@ sidebar:
 takes the allocator from `umgebung/speicherwirt` unless the caller passes another one.
 
 ```sss
-#lade "std/speicher.sss"
+#import "std/speicher.sss".
+#import "std/kern.sss".
 
 PufferSummieren || (anzahl | N64; wirt | *dyn Speicherwirt = umgebung/speicherwirt)
     -> (summe | G64; fehler | Fehler)
@@ -46,7 +47,8 @@ heap of the operating system (`HeapAlloc` on Windows, `malloc` on Linux). So all
 setting anything up:
 
 ```sss
-#lade "std/speicher.sss"
+#import "std/speicher.sss".
+#import "std/kern.sss".
 
 Ausführen || () -> G32
 {
@@ -63,7 +65,8 @@ Ausführen || () -> G32
 at least one page (4 KiB) and costs a system call. It is thread-safe.
 
 ```sss
-#lade "std/speicher.sss"
+#import "std/speicher.sss".
+#import "std/kern.sss".
 
 Ausführen || () -> G32
 {
@@ -96,7 +99,8 @@ and keeps only the biggest block, so a program that needs about the same amount 
 GUI, a request of a server) stops asking the base allocator after a few rounds. `Freigeben` returns all blocks.
 
 ```sss
-#lade "std/sammlung.sss"
+#import "std/sammlung.sss".
+#import "std/speicher.sss".
 
 Ausführen || () -> G32
 {

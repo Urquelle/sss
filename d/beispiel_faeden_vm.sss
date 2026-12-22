@@ -3,6 +3,7 @@
 ## Verboten:  e/sss --ohne-fremd d/beispiel_faeden_vm.sss   (Fäden brauchen dieselbe Erlaubnis)
 
 Parallel || #import "std/parallel.sss".
+#import "std/kern.sss".
 
 Teil || schablone
 {
@@ -35,7 +36,7 @@ Ausführen || () -> G32
         teile[i]/von = i * 250 + 1.
         teile[i]/bis = (i + 1) * 250.
         faden; fehler |= Parallel/Starten(Summiere; &teile[i]; 65536).
-        annahme(fehler == Parallel/Fehler/KeinFehler).
+        annahme(fehler == Fehler/KeinFehler).
         fäden[i] = faden.
         i += 1.
     }

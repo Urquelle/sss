@@ -5,7 +5,7 @@ sidebar:
   order: 10
 ---
 
-`#lade "std/grafik/bild.sss"`. A `Bild` is an RGBA8 pixel buffer. It works in every target,
+`#import "std/grafik/bild.sss".`. A `Bild` is an RGBA8 pixel buffer. It works in every target,
 including WebAssembly, because the module only deals with memory and bytes.
 
 ## Creating and drawing
@@ -16,7 +16,7 @@ takes place. A zeroed `Farbe` is transparent black, `Farbe/Rgb(r; g; b)` is opaq
 constants are `Farbe/TRANSPARENT`, `Farbe/SCHWARZ` and `Farbe/WEISS`.
 
 ```sss
-#lade "std/grafik/bild.sss"
+#import "std/grafik/bild.sss".
 
 Ausführen || () -> G32
 {
@@ -55,8 +55,9 @@ The pixels are allocated through a `Speicherwirt`, by default `umgebung/speicher
 write to any `SchreiberQuelle`, for example a [`Datei`](../system/).
 
 ```sss
-#lade "std/grafik/bild.sss"
-#lade "std/datei.sss"
+#import "std/grafik/bild.sss".
+#import "std/datei.sss".
+#import "std/kern.sss".
 
 Ausführen || () -> G32
 {

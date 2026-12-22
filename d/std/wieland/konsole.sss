@@ -1,6 +1,6 @@
 ## Standardmodul: Wieland — Terminal-Ansicht, Log-Konsole und Hex-Ansicht (k/wieland.md 12, Ausbaustufe 6)
 ##
-## Einbinden mit:  #lade "std/wieland/konsole.sss"   (kommt auch mit "std/wieland.sss")
+## Teil von `std/wieland.sss`. Einbinden mit:  #import "std/wieland.sss".
 ##
 ## Drei Entwickler- und Text-Werkzeuge nach CUI-Vorbild:
 ## - `TerminalPuffer` + `TerminalAnsicht`: Ringpuffer mit ANSI-SGR-Farben (16/256/24-Bit-RGB, Fett/Gedämpft/
@@ -14,6 +14,7 @@
 ##   Direktbearbeitung (High-/Low-Nibble).
 
 #lade "diff.sss"
+#lokal #import "std/kern.sss".
 
 ## ---------------------------------------------------------------------------
 ## 1. Terminal-Puffer & Terminal-Ansicht
@@ -261,7 +262,7 @@ impl TerminalPuffer
     }
 }
 
-impl StdKern/MitFreigabe für TerminalPuffer
+impl MitFreigabe für TerminalPuffer
 {
     Freigeben || (*ego)
     {
@@ -1016,7 +1017,7 @@ impl ProtokollPuffer
     }
 }
 
-impl StdKern/MitFreigabe für ProtokollPuffer
+impl MitFreigabe für ProtokollPuffer
 {
     Freigeben || (*ego)
     {

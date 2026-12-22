@@ -1,8 +1,13 @@
 ## Standardmodul: Programmargumente, Umgebung und Prozesse (k/stdlib.md 5)
 ##
-## Einbinden mit:  #lade "std/system.sss"
+## Einbinden mit:  System || #import "std/system.sss".
 
 #lade "system_system.sss"
+#lokal #import "std/kern.sss".
+#lokal #import "std/sammlung/gemeinsam.sss".
+#lokal #import "std/sammlung/liste.sss".
+#lokal #import "std/speicher.sss".
+#lokal #import "std/text.sss".
 
 ## Die Argumente leben bis zum Programmende: ein eigener Haldenwirt, damit der Prüfwirt sie nicht
 ## als Leck meldet

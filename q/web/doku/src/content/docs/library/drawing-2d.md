@@ -5,13 +5,17 @@ sidebar:
   order: 13
 ---
 
-`#lade "std/grafik/zeichner2d.sss"` gives you `Zeichner2D`. It sits on top of a
+`#import "std/grafik/zeichner2d.sss".` gives you `Zeichner2D`. It sits on top of a
 [`Grafikeinheit`](../gpu/), so load a backend with it, for example `std/grafik/software.sss`.
 
 ```sss
-#lade "std/grafik/software.sss"
-#lade "std/grafik/zeichner2d.sss"
-#lade "std/prüf.sss"
+#import "std/grafik/software.sss".
+#import "std/grafik/zeichner2d.sss".
+#import "std/prüf.sss".
+#import "std/fenster.sss".
+#import "std/grafik/bild.sss".
+#import "std/grafik/einheit.sss".
+#import "std/kern.sss".
 
 Zeichnen || (einheit | *dyn Grafikeinheit)
 {
@@ -92,13 +96,15 @@ Positive angles turn clockwise. `Sichere` remembers the transform and the clip r
 `Wiederherstelle` brings them back.
 
 ```sss
-#lade "std/grafik/zeichner2d.sss"
+#import "std/grafik/zeichner2d.sss".
+#import "std/grafik/bild.sss".
+Mathe || #import "std/mathe.sss".
 
 Raute || (z | *Zeichner2D; farbe | Farbe)
 {
     z/Sichere().
     z/Verschiebe(100; 50).
-    z/Drehe(D32(PI) : 4).
+    z/Drehe(D32(Mathe/PI) : 4).
     z/Rechteck(-8; -8; 16; 16; farbe).
     z/Wiederherstelle().
 }

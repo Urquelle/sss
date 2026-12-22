@@ -1,6 +1,6 @@
 ## Standardmodul: Wieland — Graphen für Entwickler (k/wieland.md 14, Ausbaustufe 8)
 ##
-## Einbinden mit:  #lade "std/wieland/graphen.sss"   (kommt auch mit "std/wieland.sss")
+## Teil von `std/wieland.sss`. Einbinden mit:  #import "std/wieland.sss".
 ##
 ## `Commitgraph` (Verlauf einer Versionsverwaltung mit seinen Zweigen), `Abhängigkeitsgraph` (gerichteter Graph, in
 ## Schichten gelegt) und `Bauablauf` (Stufen und Aufträge einer automatischen Prüfung).
@@ -9,6 +9,7 @@
 ##     erg |= ui/Abhängigkeitsgraph(»ziele«; knoten; kanten; &ansicht; &gewählt).
 
 #lade "leinwand.sss"
+#lokal #import "std/kern.sss".
 
 ## ---------------------------------------------------------------------------
 ## 1. Der Stand einer Arbeit: gemeinsam für Bauablauf, Prüfübersicht und Agenten
@@ -713,7 +714,7 @@ impl Graphplan
     }
 }
 
-impl StdKern/MitFreigabe für Graphplan
+impl MitFreigabe für Graphplan
 {
     Freigeben || (*ego)
     {

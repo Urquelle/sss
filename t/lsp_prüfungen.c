@@ -1071,7 +1071,7 @@ lsp_prüfer_umbenennen_prüfen(SPF_schöpfer_t* schöpfer, LSP_Prüfer* prüfer)
     // Mitgelieferte Bibliothek von außen
     const char* bib = "file:///virt/umbenennen_bib.sss";
     qs_lsp_dokument_öffnen(&sp, &server, bib, bis_text(
-        "#lade \"std/speicher.sss\"\n"
+        "#import \"std/speicher.sss\". #import \"std/kern.sss\".\n"
         "Nimm || () { a | [16]N8. w | Arenawirt = Arenawirt/Neu(a). }\n"));
     UMBENENNEN(bib, "w | Arenawirt", 4, "Wirtin");
     ABGELEHNT("Bibliothek");
@@ -1470,20 +1470,20 @@ lsp_prüfer_korrekturen_prüfen(SPF_schöpfer_t* schöpfer, LSP_Prüfer* prüfer
     // 4-Byte-UTF-8 (Emoji): darf beim Zerlegen keinen Vorzeichen-Überlauf auslösen (sss-tyk)
     BEHEBT("»🚀zähler« durch »🚀zähler1«", "A || () -> G32 { 🚀zähler1 | G32 = 1. ergo 🚀zähler. }\n");
 
-    // Passendes #lade: Bibliothek, auch über die einbindende Datei
-    BEHEBT("#lade \"std/speicher.sss\"",
+    // Passendes #import: Bibliothek, auch über die einbindende Datei
+    BEHEBT("#import \"std/speicher.sss\".",
         "## Kopf\n\nA || () { puffer | [64]N8. w | Arenawirt = Arenawirt/Neu(puffer). }\n");
-    BEHEBT("#lade \"std/c.sss\"", "A || (n | CGanz) -> CGanz { ergo n. }\n");
+    BEHEBT("#import \"std/c.sss\".", "A || (n | CGanz) -> CGanz { ergo n. }\n");
     // Generische Deklaration der Bibliothek
-    BEHEBT("#lade \"std/kern.sss\"", "A || (o | Option[G32]) { }\n");
+    BEHEBT("#import \"std/kern.sss\".", "A || (o | Option[G32]) { }\n");
 
     // Die Zeile landet hinter vorhandenen Einbindungen
     qs_lsp_dokument_öffnen(&sp, &server, uri, bis_text(
-        "## Kopf\n#lade \"std/c.sss\"\n\nA || () { puffer | [64]N8. w | Arenawirt = Arenawirt/Neu(puffer). }\n"));
+        "## Kopf\n#import \"std/c.sss\".\n\nA || () { puffer | [64]N8. w | Arenawirt = Arenawirt/Neu(puffer). }\n"));
     char liste[4096];
     QS_korrektur_t k = qs_lsp_korrektur(&sp, &server, uri, "std/speicher.sss", liste, sizeof(liste));
-    TEST_ANNAHME(k.text.größe > 0 && qs_text_enthält(k.text, "#lade \"std/c.sss\"\n#lade \"std/speicher.sss\"\n"),
-        "#lade gehört hinter die vorhandenen");
+    TEST_ANNAHME(k.text.größe > 0 && qs_text_enthält(k.text, "#import \"std/c.sss\".\n#import \"std/speicher.sss\".\n"),
+        "Die Zeile gehört hinter die vorhandenen");
 
     // Nichts Ähnliches und nirgends deklariert: kein Angebot
     qs_lsp_dokument_öffnen(&sp, &server, uri, bis_text("A || () -> G32 { ergo völlig_unbekannt_xyz. }\n"));

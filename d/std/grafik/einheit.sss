@@ -1,6 +1,6 @@
 ## Standardmodul: Grafikeinheit — die Schnittstelle zur Grafikausgabe (k/stdlib.md 7.4 und 7.5)
 ##
-## Einbinden mit:  #lade "std/grafik/einheit.sss"   (samt Rechner-Backend: "std/grafik/software.sss")
+## Einbinden mit:  #import "std/grafik/einheit.sss".   (samt Rechner-Backend: "std/grafik/software.sss")
 ##
 ## Ressourcen sind Wert-Kennungen mit Generation: Eine zerstörte Kennung bleibt ungültig, auch wenn der
 ## Platz neu belegt wird. Gezeichnet wird immer in Texturen; ein Fenster bekommt eine `Oberfläche`,
@@ -11,9 +11,11 @@
 ## Fehlende Mittel (Speicher, Größe) kommen als `Fehler` zurück; Programmierfehler (veraltete Kennung,
 ## `Zeichne` außerhalb eines Durchgangs, Index außerhalb eines Puffers) halten das Programm an.
 
-#lade "bild.sss"
-#lade "../fenster.sss"
-#lade "../mathe.sss"
+#lokal #import "std/grafik/bild.sss".
+#lokal #import "std/fenster.sss".
+#lokal #import "std/mathe.sss".
+#lokal #import "std/kern.sss".
+#lokal #import "std/speicher.sss".
 
 ## ---------------------------------------------------------------------------
 ## Kennungen
@@ -112,7 +114,7 @@ impl Vertexlayout
     ##* Fügt das nächste Attribut an, `versatz` Bytes hinter dem Anfang des Vertex
     Attribut || (*ego; format | Attributformat; versatz | N64)
     {
-        wenn ego/anzahl >= 8 { StdKern/Panik(»Grafikeinheit: höchstens 8 Attribute«). }
+        wenn ego/anzahl >= 8 { Panik(»Grafikeinheit: höchstens 8 Attribute«). }
         ego/attribute[ego/anzahl] = { /format = format; /versatz = versatz }.
         ego/anzahl += 1.
     }
@@ -265,9 +267,9 @@ impl Fragmenteingabe
     ##* Eine Tiefentextur liefert die Tiefe in `x`.
     Abtaste || (*ego; platz | N64; uv | Vek2) -> Vek4
     {
-        wenn platz >= 4 { StdKern/Panik(»Grafikeinheit: es gibt die Texturplätze 0..3«). }
+        wenn platz >= 4 { Panik(»Grafikeinheit: es gibt die Texturplätze 0..3«). }
         t | *Texturplatz = &ego/plätze[platz].
-        wenn t/breite == 0 { StdKern/Panik(»Grafikeinheit: am Texturplatz ist nichts gebunden«). }
+        wenn t/breite == 0 { Panik(»Grafikeinheit: am Texturplatz ist nichts gebunden«). }
         x | D32 = TexelKoordinate(uv/x; t/art/rand) * D32(t/breite).
         y | D32 = TexelKoordinate(uv/y; t/art/rand) * D32(t/höhe).
         weiche t/art/filter

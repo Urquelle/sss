@@ -9,7 +9,7 @@ sidebar:
 `std/sammlung/` (`liste.sss`, `tabelle.sss`, `menge.sss`, `ring.sss`, `algorithmen.sss`).
 
 ```sss
-#lade "std/sammlung.sss"
+#import "std/sammlung.sss".
 
 Ausführen || () -> G32
 {
@@ -57,7 +57,8 @@ kein Speicher`, in every mode. Where memory is limited, use the `Versuche…` fo
 `Fehler`:
 
 ```sss
-#lade "std/sammlung.sss"
+#import "std/sammlung.sss".
+#import "std/speicher.sss".
 
 Ausführen || () -> G32
 {
@@ -94,18 +95,19 @@ The number of elements is the field `länge`.
 `MitStreuung`; numbers, `Bool` and `Text` have them already.
 
 ```sss
-#lade "std/sammlung.sss"
+#import "std/sammlung.sss".
+#import "std/kern.sss".
 
 Punkt || schablone { x | G32. y | G32. }
 
-impl StdKern/Gleich für Punkt
+impl Gleich für Punkt
 {
     IstGleich || (*ego; andere | *Punkt) -> Bool { ergo ego/x == andere/x ∧ ego/y == andere/y. }
 }
 
-impl StdKern/MitStreuung für Punkt
+impl MitStreuung für Punkt
 {
-    Streue || (*ego; streuer | *StdKern/Streuer)
+    Streue || (*ego; streuer | *Streuer)
     {
         streuer/SchreibeG64(G64(ego/x)).
         streuer/SchreibeG64(G64(ego/y)).

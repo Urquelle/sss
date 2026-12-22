@@ -2,12 +2,15 @@
 ## Wer `std/grafik/hlsl.sss` lädt, bekommt von jedem Shader die Quelle für die Grafikkarte.
 ##     e/sss d/beispiel_hlsl.sss
 
-#lade "std/grafik/hlsl.sss"
+#import "std/grafik/hlsl.sss".
+#import "std/grafik/einheit.sss".
+Mathe || #import "std/mathe.sss".
+#import "std/kern.sss".
 
 Einfarbig || schablone
 {
-    matrix | Mat4.
-    farbe  | Vek4.
+    matrix | Mathe/Mat4.
+    farbe  | Mathe/Vek4.
 }
 
 impl Shader für Einfarbig
@@ -15,12 +18,12 @@ impl Shader für Einfarbig
     Vertex || (*ego; ein | *Vertexeingabe) -> Vertexausgabe
     {
         aus | Vertexausgabe = {}.
-        ort | Vek4 = ein/werte[0].
+        ort | Mathe/Vek4 = ein/werte[0].
         aus/ort = ego/matrix/MalVek4(ort).
         ergo aus.
     }
 
-    Fragment || (*ego; ein | *Fragmenteingabe) -> Option[Vek4]
+    Fragment || (*ego; ein | *Fragmenteingabe) -> Option[Mathe/Vek4]
     {
         ergo /Etwas(ego/farbe).
     }

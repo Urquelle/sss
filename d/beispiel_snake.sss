@@ -10,12 +10,19 @@
 ## ohne Datei auf die eingebaute 8×8-Schrift zurück). Ohne D3D12 (etwa unter Linux) wird auf dem
 ## Rechner gezeichnet; flüssig ist das nur nativ.
 
-#lade "std/grafik/software.sss"
-#lade "std/grafik/d3d12.sss"
-#lade "std/grafik/schrift.sss"
-#lade "std/datei.sss"
-#lade "std/zeit.sss"
-#lade "std/zufall.sss"
+#import "std/grafik/software.sss".
+#import "std/grafik/d3d12.sss".
+#import "std/grafik/schrift.sss".
+#import "std/datei.sss".
+#import "std/zeit.sss".
+Z || #import "std/zufall.sss".
+#import "std/ea.sss".
+#import "std/fenster.sss".
+#import "std/grafik/bild.sss".
+#import "std/grafik/einheit.sss".
+#import "std/grafik/zeichner2d.sss".
+#import "std/kern.sss".
+#import "std/speicher.sss".
 
 SPALTEN || 24.
 ZEILEN  || 18.
@@ -43,7 +50,7 @@ Spiel || schablone
     wunsch_zahl | N64.
     futter      | Stelle.
     stand       | Spielstand.
-    zufall      | Zufall.
+    zufall      | Z/Zufall.
 }
 
 Gegenüber || (a | Richtung; b | Richtung) -> Bool
@@ -62,7 +69,7 @@ impl Spiel
     Neu || (saat | N64) -> Spiel
     {
         s | Spiel = {}.
-        s/zufall = Zufall/AusSaat(saat).
+        s/zufall = Z/Zufall/AusSaat(saat).
         s/länge = 3.
         s/kopf = 2.
         für i | N64(0)..3

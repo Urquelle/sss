@@ -2,7 +2,8 @@
 ## Aufruf: e/sss d/beispiel_lambdas.sss
 ## Nativ:  e/sss --backend x64 -o e/lambdas.exe d/beispiel_lambdas.sss
 
-#lade "std/speicher.sss"
+#import "std/speicher.sss".
+#import "std/kern.sss".
 
 FAKTOR || 10.
 
@@ -32,9 +33,9 @@ Falte || (sicht | []?T; anfang | T; verbinde | (T; T) -> T) -> T
     ergo erg.
 }
 
-Größtes || (sicht | []?T | StdKern/Ordnung) -> T
+Größtes || (sicht | []?T | Ordnung) -> T
 {
-    ergo Falte(sicht; sicht[0]; (a | T; b | T) -> T { ergo StdKern/Max(a; b). }).
+    ergo Falte(sicht; sicht[0]; (a | T; b | T) -> T { ergo Max(a; b). }).
 }
 
 ## Ein Lambda als globaler Anfangswert

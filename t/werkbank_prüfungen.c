@@ -26,7 +26,7 @@ static const char qs_wb_ziel[] =
 
 // Zustand, Abonnent und Werkbank; die Fälle setzen die Rümpfe ein
 #define QS_WB_KOPF                                                                                   \
-    "#lade \"std/ersteller.sss\"\n"                                                                   \
+    "#import \"std/ersteller.sss\". #import \"std/kern.sss\".\n"                                                                   \
     "Z || schablone { n | G32. art | G32. bank | Werkbank. }\n"                                     \
     "B || (z | *Z; e | Ereignis) -> Antwort\n"                                                       \
     "{\n"                                                                                            \
@@ -243,7 +243,7 @@ werkbank_prüfer_grenzen_prüfen(BIS_betriebssystem_t* bs)
         "  ergo 0.\n"
         "}\n";
     static const char tief[] =
-        "#lade \"std/ersteller.sss\"\n"
+        "#import \"std/ersteller.sss\". #import \"std/kern.sss\".\n"
         "Ausführen || () -> G32\n"
         "{\n"
         "  bank |= Werkbank/Neu(»w«).\n"
@@ -346,7 +346,7 @@ werkbank_prüfer_statistik_prüfen(BIS_betriebssystem_t* bs)
         "}\n"
         "Ausführen || () -> G32 { ergo Wähle(5) + Hilfe/Doppelt(2) - 2 - DREI. }\n";
     static const char programm[] =
-        "#lade \"std/ersteller.sss\"\n"
+        "#import \"std/ersteller.sss\". #import \"std/kern.sss\".\n"
         "#import \"std/text.sss\".\n"
         "#import \"std/ea.sss\".\n"
         "Z || schablone { t | Textwirt. negativ | Bool. }\n"
@@ -450,7 +450,7 @@ werkbank_prüfer_deklarationen_prüfen(BIS_betriebssystem_t* bs)
         "Ausführen || () -> G32 { h | M/Helfer = { /wert = 1 }. ergo M/Hilf(&h). }\n";
 
     static const char prüf_skript[] =
-        "#lade \"std/ersteller.sss\"\n"
+        "#import \"std/ersteller.sss\". #import \"std/kern.sss\".\n"
         "Selbst || #import \"std/selbst.sss\".\n"
         "Z || schablone\n"
         "{\n"
@@ -568,7 +568,7 @@ werkbank_prüfer_deklarationen_prüfen(BIS_betriebssystem_t* bs)
 
     // Zugriff auf `*Selbst/Symbol` nach `Zerstöre`: Laufzeitfehler (ohne und mit fremdem Code)
     static const char nach_zerstöre_rein[] =
-        "#lade \"std/ersteller.sss\"\n"
+        "#import \"std/ersteller.sss\". #import \"std/kern.sss\".\n"
         "Ausführen || () -> G32\n"
         "{\n"
         "  bank |= Werkbank/Neu(»tot«).\n"
@@ -581,8 +581,8 @@ werkbank_prüfer_deklarationen_prüfen(BIS_betriebssystem_t* bs)
         "  ergo 0.\n"
         "}\n";
     static const char nach_zerstöre_fremd[] =
-        "#lade \"std/ersteller.sss\"\n"
-        "#lade \"std/ea.sss\"\n"
+        "#import \"std/ersteller.sss\". #import \"std/kern.sss\".\n"
+        "#import \"std/ea.sss\".\n"
         "Ausführen || () -> G32\n"
         "{\n"
         "  bank |= Werkbank/Neu(»tot«).\n"
@@ -632,7 +632,7 @@ werkbank_prüfer_einspeisen_prüfen(BIS_betriebssystem_t* bs)
 {
     // 1. Generator + Ketten-Einspeisung über 2 Runden + Diagnosenamen (benannt und <generiert:N>) + 64-Runden-Grenze
     static const char skript[] =
-        "#lade \"std/ersteller.sss\"\n"
+        "#import \"std/ersteller.sss\". #import \"std/kern.sss\".\n"
         "#import \"std/text.sss\".\n"
         "#import \"std/ea.sss\".\n"
         "Selbst || #import \"std/selbst.sss\".\n"
@@ -717,7 +717,7 @@ werkbank_prüfer_einspeisen_prüfen(BIS_betriebssystem_t* bs)
         "}\n";
 
     static const char zu_spät_skript[] =
-        "#lade \"std/ersteller.sss\"\n"
+        "#import \"std/ersteller.sss\". #import \"std/kern.sss\".\n"
         "Z || schablone { bank | *Werkbank. }\n"
         "B || (z | *Z; e | Ereignis) -> Antwort\n"
         "{\n"
@@ -949,8 +949,8 @@ werkbank_prüfer_syntaxbaum_prüfen(BIS_betriebssystem_t* bs)
     static const char modul[] =
         "Helfer || (n | G32) -> G32 { ergo n + 1. }\n";
     static const char haupt_skript[] =
-        "#lade \"std/ersteller.sss\"\n"
-        "#lade \"std/ea.sss\"\n"
+        "#import \"std/ersteller.sss\". #import \"std/kern.sss\".\n"
+        "#import \"std/ea.sss\".\n"
         "Selbst || #import \"std/selbst.sss\".\n"
         "\n"
         "Z || schablone\n"
@@ -1261,7 +1261,7 @@ werkbank_prüfer_syntaxbaum_prüfen(BIS_betriebssystem_t* bs)
         "}\n";
 
     static const char entfernt_skript[] =
-        "#lade \"std/ersteller.sss\"\n"
+        "#import \"std/ersteller.sss\". #import \"std/kern.sss\".\n"
         "Z || schablone { bank | *Werkbank. }\n"
         "B || (z | *Z; e | Ereignis) -> Antwort\n"
         "{\n"
@@ -1303,7 +1303,7 @@ werkbank_prüfer_syntaxbaum_prüfen(BIS_betriebssystem_t* bs)
         "}\n";
 
     static const char kind_entfernt_skript[] =
-        "#lade \"std/ersteller.sss\"\n"
+        "#import \"std/ersteller.sss\". #import \"std/kern.sss\".\n"
         "Z || schablone { bank | *Werkbank. }\n"
         "B || (z | *Z; e | Ereignis) -> Antwort\n"
         "{\n"
@@ -1346,7 +1346,7 @@ werkbank_prüfer_syntaxbaum_prüfen(BIS_betriebssystem_t* bs)
         "}\n";
 
     static const char nach_zerstöre_skript[] =
-        "#lade \"std/ersteller.sss\"\n"
+        "#import \"std/ersteller.sss\". #import \"std/kern.sss\".\n"
         "Ausführen || () -> G32\n"
         "{\n"
         "  b |= Werkbank/Neu(»tot_asb«).\n"

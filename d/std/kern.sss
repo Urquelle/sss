@@ -1,6 +1,6 @@
 ## Standardmodul: Kern (Grundtypen, Standardfehler, Verträge & Hilfen — k/stdlib.md)
 ##
-## Einbinden mit:  Kern || #import "std/kern.sss".
+## Einbinden mit:  #import "std/kern.sss".
 
 ## ---------------------------------------------------------------------------
 ## Abbruch
@@ -10,7 +10,7 @@
 Panik || (meldung | Text) #eingebaut.
 
 ##* Beendet das Programm mit Rückgabewert 1, ohne selbst etwas zu melden
-PanikEnde || (meldung | Text) #eingebaut.
+#lokal PanikEnde || (meldung | Text) #eingebaut.
 
 ##* Stelle im Quelltext
 QuellOrt || schablone
@@ -29,7 +29,7 @@ PanikSteuerung || typ = (Text; QuellOrt).
 
 ## Der Ersteller ruft diese Routine an jeder Panikstelle eines Programms, das panik_steuerung benutzt.
 ## Während die Steuerung läuft, ist das Feld leer: eine Panik darin meldet sich wie gewohnt.
-PanikMelden || (nachricht | Text; datei | Text; zeile | N32; spalte | N32)
+#lokal PanikMelden || (nachricht | Text; datei | Text; zeile | N32; spalte | N32)
 {
     steuerung | PanikSteuerung = umgebung/panik_steuerung.
     leer | PanikSteuerung = {}.
@@ -45,7 +45,7 @@ PanikMelden || (nachricht | Text; datei | Text; zeile | N32; spalte | N32)
 }
 
 ## Überlauf und Division durch Null: VM und Maschinencode springen hierher
-PanikGrundMelden || (grund | N64; datei | Text; zeile | N32; spalte | N32)
+#lokal PanikGrundMelden || (grund | N64; datei | Text; zeile | N32; spalte | N32)
 {
     nachricht | Text = »Ganzzahl-Überlauf«.
     wenn grund == 2 { nachricht = »Division durch Null«. }
@@ -74,10 +74,10 @@ Protokollierer || vertrag
 }
 
 ## Schreibt »stufe: nachricht« als eine Zeile auf die Fehlerausgabe
-ProtokollZeile || (stufe | Text; nachricht | Text) #eingebaut.
+#lokal ProtokollZeile || (stufe | Text; nachricht | Text) #eingebaut.
 
 ##* Der Standard von `umgebung/protokoll`: eine Zeile je Meldung auf die Fehlerausgabe
-StandardProtokollierer || schablone { }
+#lokal StandardProtokollierer || schablone { }
 
 impl Protokollierer für StandardProtokollierer
 {
@@ -95,7 +95,7 @@ impl Protokollierer für StandardProtokollierer
     }
 }
 
-standard_protokollierer | StandardProtokollierer.
+#lokal standard_protokollierer | StandardProtokollierer.
 
 ##* Ziel der Meldungen eines Programms
 #umgebung protokoll | *dyn Protokollierer = &standard_protokollierer.

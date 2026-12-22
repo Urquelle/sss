@@ -11,7 +11,7 @@
 **Wieland** ist die Standardbibliothek-GUI für SSS im **Sofortdarstellungsmodus (Immediate Mode)** — vollständig in reinem SSS geschrieben, ohne C-UI-Abhängigkeiten, inspiriert von Architektur, Designsystem und Komponentenbreite von CUI (`C:\Entwicklung\c\cui`).
 
 ```sss
-#lade "std/wieland.sss"
+#import "std/wieland.sss".
 
 Ausführen || () -> G32
 {
@@ -127,7 +127,7 @@ d/std/wieland/
 
 Spätere Ausbaustufen ergänzen jeweils eigene Familien-Dateien, ohne den Kern aufzublähen.
 
-Jede Datei lädt selbst, was sie braucht, und lässt sich einzeln laden (`#lade "std/wieland/knoten.sss"`). Was mehrere Familien oder die Schale brauchen, steht deshalb im Kern, etwa `KennungNr` und die Meldungen zur Ablage. `t/stdlib_prüfungen.c` lädt jedes Modul des Ordners allein; neue Dateien sind ohne Eintrag dabei. Den Namen `Selbst` belegt Wieland nicht (`WielandSelbst`, `SyntaxSelbst`).
+Wieland ist ein Modul (`#import "std/wieland.sss".`), die Dateien des Ordners sind seine Teile, verbunden per `#lade`. Einzeln importiert passen ihre Typen nicht zu denen des Moduls (`k/stdlib.md` 1.1). Trotzdem bindet jede Datei selbst ein, was sie braucht; so bleibt sie allein prüfbar. Was mehrere Familien oder die Schale brauchen, steht deshalb im Kern, etwa `KennungNr` und die Meldungen zur Ablage. `t/stdlib_prüfungen.c` lädt jedes Modul des Ordners allein; neue Dateien sind ohne Eintrag dabei. Den Namen `Selbst` belegt Wieland nicht (`WielandSelbst`, `SyntaxSelbst`).
 
 ---
 

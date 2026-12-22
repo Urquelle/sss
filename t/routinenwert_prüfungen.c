@@ -5,7 +5,7 @@
 #include <string.h>
 
 static const char qs_routinenwert_programm[] =
-    "#lade \"std/speicher.sss\"\n"
+    "#import \"std/speicher.sss\". #import \"std/kern.sss\".\n"
     "#umgebung stufe | G32 = 1.\n"
     "C || #bibliothek »c«.\n"
     "fremd C { abs || (x | G32) -> G32. }\n"
@@ -265,8 +265,8 @@ routinenwert_prüfer_fehler_prüfen(SPF_schöpfer_t* schöpfer, Routinenwert_Pr�
         { QS_V "E || (f | *?F | V) -> G32 { ergo f/M(1). }\nR || () { für i | 0..3 { a |= E((x | G32) mit (i) { ergo i. }). } }", "!Alle Durchläufe der Schleife" },
         // Routinen als Parameter einer fremden Routine sind Callbacks (k/ffi.md 5.5)
         { "C || #bibliothek »c«.\nfremd C { f || (r | (G32) -> G32). }\nR || () { f((x | G32) { ergo x. }). }", NULL },
-        { "#lade \"std/speicher.sss\"\nC || #bibliothek »c«.\nfremd C { f || (r | Option[(G32) -> G32]). }", NULL },
-        { "#lade \"std/speicher.sss\"\nC || #bibliothek »c«.\nfremd C { f || (r | *Option[(G32) -> G32]). }", "nur direkt als Parameter" },
+        { "#import \"std/speicher.sss\". #import \"std/kern.sss\".\nC || #bibliothek »c«.\nfremd C { f || (r | Option[(G32) -> G32]). }", NULL },
+        { "#import \"std/speicher.sss\". #import \"std/kern.sss\".\nC || #bibliothek »c«.\nfremd C { f || (r | *Option[(G32) -> G32]). }", "nur direkt als Parameter" },
         { "C || #bibliothek »c«.\nfremd C { f || (r | (G32) -> G32). }", NULL },
         { "T || (a | ?X) -> X { ergo a. }\nR || () -> G32 { ergo T(G32(1)) + T(2). }", NULL },
     };
@@ -285,7 +285,7 @@ routinenwert_prüfer_fehler_prüfen(SPF_schöpfer_t* schöpfer, Routinenwert_Pr�
 
 // umgebung/panik_steuerung und umgebung/protokoll (sss-2ew). `%s` ist die Anweisung in Zeile 11.
 static const char qs_panik_programm[] =
-    "#lade \"std/ea.sss\"\n"
+    "#import \"std/ea.sss\". #import \"std/kern.sss\".\n"
     "Melde || (nachricht | Text; ort | QuellOrt) { Ausgabe(»[{}|{}]«; nachricht; ort/zeile). }\n"
     "Zähler || schablone { zeilen | N64. }\n"
     "impl Protokollierer für Zähler {\n"
@@ -329,7 +329,7 @@ routinenwert_prüfer_panik_prüfen(SPF_schöpfer_t* schöpfer, Routinenwert_Prü
         { MIT "{ x | G128 = 170141183460469231731687303715884105727. ergo G32(x * x). }", "[Ganzzahl-Überlauf|11]", 1, false },
         { MIT "{ annahme(Teile(1; 1) == 0). }", "[Annahme fehlgeschlagen|11]", 1, false },
         { MIT "{ unerreichbar. }", "[Unerreichbarer Code erreicht|11]", 1, false },
-        { MIT "{ StdKern/Panik(»von Hand«). }", "[von Hand|11]", 1, false },
+        { MIT "{ Panik(»von Hand«). }", "[von Hand|11]", 1, false },
         { "mit umgebung/panik_steuerung = Doppelt { unerreichbar. }", "[erste]", 1, true }, // Panik in der Steuerung
         { "z | Zähler. mit umgebung/protokoll = &z { umgebung/protokoll/Protokolliere(/Warnung; »da«). annahme(z/zeilen == 1). }",
           "(eigen da)", 0, false },

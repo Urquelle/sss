@@ -13,12 +13,14 @@ the code of the operating system for everything else. Paths and names are UTF-8.
 
 ## Files
 
-`#lade "std/datei.sss"`. A `Datei` is a `SchreiberQuelle`, a `LeserQuelle` and `Suchbar`, so
+`#import "std/datei.sss".`. A `Datei` is a `SchreiberQuelle`, a `LeserQuelle` and `Suchbar`, so
 `Schreiber`, `Leser` and formatting work on it (see [Input and output](../io/)). Writing to a
 `Datei` is not buffered.
 
 ```sss
-#lade "std/datei.sss"
+#import "std/datei.sss".
+#import "std/ea.sss".
+#import "std/kern.sss".
 
 Ausführen || () -> G32
 {
@@ -53,7 +55,8 @@ level. `Verzeichnis/Einträge(pfad)` opens a directory for one pass in no partic
 `.` and `..`. The `name` of an entry is valid until the next step.
 
 ```sss
-#lade "std/datei.sss"
+#import "std/datei.sss".
+#import "std/ea.sss".
 
 Ausführen || () -> G32
 {
@@ -70,11 +73,13 @@ Ausführen || () -> G32
 
 ## Paths
 
-`#lade "std/pfad.sss"` only processes text and never looks at the file system. `/` and `\` both
+`#import "std/pfad.sss".` only processes text and never looks at the file system. `/` and `\` both
 separate; new paths use `/`. Returned `Text` values are slices of the argument.
 
 ```sss
-#lade "std/pfad.sss"
+#import "std/pfad.sss".
+#import "std/ea.sss".
+#import "std/text.sss".
 
 Ausführen || () -> G32
 {
@@ -96,11 +101,11 @@ Ausführen || () -> G32
 
 ## Time
 
-`#lade "std/zeit.sss"`. All values count nanoseconds in `G64`.
+`#import "std/zeit.sss".`. All values count nanoseconds in `G64`.
 
 ```sss
-#lade "std/zeit.sss"
-#lade "std/ea.sss"
+#import "std/zeit.sss".
+#import "std/ea.sss".
 
 Ausführen || () -> G32
 {
@@ -118,11 +123,12 @@ Ausführen || () -> G32
 
 ## Dates
 
-`#lade "std/datum.sss"`. Calendar days and times of day in the Gregorian calendar. The module needs no operating system
+`#import "std/datum.sss".`. Calendar days and times of day in the Gregorian calendar. The module needs no operating system
 and also runs in WebAssembly.
 
 ```sss
-#lade "std/datum.sss"
+#import "std/datum.sss".
+#import "std/ea.sss".
 
 Ausführen || () -> G32
 {
@@ -153,11 +159,13 @@ Ausführen || () -> G32
 
 ## Schedules
 
-`#lade "std/zeitplan.sss"`. Reads schedules the way `cron` writes them: minute, hour, day, month and weekday, with lists,
+`#import "std/zeitplan.sss".`. Reads schedules the way `cron` writes them: minute, hour, day, month and weekday, with lists,
 ranges, steps and names (`JAN`, `MON`). It needs no operating system and no clock; you pass the time in.
 
 ```sss
-#lade "std/zeitplan.sss"
+#import "std/zeitplan.sss".
+#import "std/ea.sss".
+#import "std/datum.sss".
 
 Ausführen || () -> G32
 {
@@ -188,18 +196,19 @@ If both day and weekday are given, one of them is enough, as in `cron`.
 
 ## Program and processes
 
-`#lade "std/system.sss"`.
+`System || #import "std/system.sss".`.
 
 ```sss
-#lade "std/system.sss"
+System || #import "std/system.sss".
+#import "std/ea.sss".
 
 Ausführen || () -> G32
 {
-    für argument | Argumente()
+    für argument | System/Argumente()
     {
         AusgabeZeile(»{}«; argument).
     }
-    weiche Umgebungsvariable(»HOME«)
+    weiche System/Umgebungsvariable(»HOME«)
     {
         /Etwas(heim) =>
         {

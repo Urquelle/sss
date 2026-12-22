@@ -1,15 +1,22 @@
 ## Prüfprogramm zu std/datei.sss, std/pfad.sss, std/zeit.sss, std/system.sss und dem Ausbau von std/ea.sss
 ## Endet bei Erfolg mit der Ausgabe 1618. Arbeitet in e/qs_dateien und räumt wieder auf.
 
-#lade "std/system.sss"
-#lade "std/pfad.sss"
+#import "std/system.sss".
+#import "std/pfad.sss".
+#import "std/datei.sss".
+#import "std/ea.sss".
+#import "std/kern.sss".
+#import "std/sammlung/liste.sss".
+#import "std/speicher.sss".
+#import "std/text.sss".
+#import "std/zeit.sss".
 
 Prüfe || (gut | Bool; was | Text)
 {
     wenn ¬gut
     {
         AusgabeZeile(»fehlgeschlagen: {}«; was).
-        StdKern/Panik(was).
+        Panik(was).
     }
 }
 
@@ -18,7 +25,7 @@ PfadeSindGleich || (w | Textwirt; erwartet | Text)
     wenn w/AlsText() != erwartet
     {
         AusgabeZeile(»Pfad {} statt {}«; w/AlsText(); erwartet).
-        StdKern/Panik(»Pfad«).
+        Panik(»Pfad«).
     }
     w/Freigeben().
 }

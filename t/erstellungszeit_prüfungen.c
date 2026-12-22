@@ -5,7 +5,7 @@
 #include <string.h>
 
 static const char qs_erstellungszeit_programm[] =
-    "#lade \"std/speicher.sss\"\n"
+    "#import \"std/speicher.sss\". #import \"std/kern.sss\".\n"
     "S || schablone { a | G32. b | G8. t | Text. }\n"
     "Tief || schablone { x | [2]S. d | D64. e | D32. w | Bool. g | G128. n | N64. }\n"
     "Form || variante { Leer. Kreis | G32. Paar | (G8; G64). Rechteck | { breite | G32. höhe | G32. }. Name | S. }\n"
@@ -162,10 +162,10 @@ erstellungszeit_prüfer_fehler_prüfen(SPF_schöpfer_t* schöpfer, Erstellungsze
         { QS_G "M || () -> *G32 { ergo &g. }\nR || () { z |= #! M(). }", "keine Adresse" },
         { QS_G "S || schablone { a | G32. z | *G32. }\nM || () -> S { ergo { /a = 1; /z = &g }. }\nR || () { s |= #! M(). }", "keine Adresse" },
         { QS_G "M || () -> [2]*G32 { f | [2]*G32. ergo f. }\nR || () { f |= #! M(). }", "keine Adresse" },
-        { "#lade \"std/speicher.sss\"\nM || () -> Option[*G32] { ergo /Nichts. }\nR || () { o |= #! M(). }", "keine Adresse" },
+        { "#import \"std/speicher.sss\". #import \"std/kern.sss\".\nM || () -> Option[*G32] { ergo /Nichts. }\nR || () { o |= #! M(). }", "keine Adresse" },
         { "V || variante { Leer. P | (G32; *G32). }\nM || () -> V { ergo /Leer. }\nR || () { v |= #! M(). }", "keine Adresse" },
         { "Q || (x | G32) -> G32 { ergo x. }\nS || schablone { op | (G32) -> G32. }\nM || () -> S { ergo { /op = Q }. }\nR || () { s |= #! M(). }", "Routinenwert in das Programm" },
-        { "#lade \"std/speicher.sss\"\nM || () -> Option[G32] { ergo /Nichts. }\nR || () { o |= #! M(). }", NULL },
+        { "#import \"std/speicher.sss\". #import \"std/kern.sss\".\nM || () -> Option[G32] { ergo /Nichts. }\nR || () { o |= #! M(). }", NULL },
     };
     for (size_t i = 0; i < sizeof(fälle) / sizeof(fälle[0]); ++i)
     {

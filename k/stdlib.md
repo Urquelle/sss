@@ -8,7 +8,7 @@
 
 ## 1. Leitprinzipien & Konventionen
 
-1. **Explizite Module ohne Prelude:** Alle Standardmodule liegen unter `d/std/` und werden explizit per `#import` (bevorzugt, als Modul mit eigener Übersetzungseinheit; die Kernmodule `kern`, `speicher`, `seiten`, `ea`, `sammlung/*`, `text`, `json`, `diff` und `syntax` importieren einander durchgehend per `#import "std/..."`) oder `#lade` eingebunden. Beides darf zusammentreffen: Bringt ein `#import` ohne Namen eine Datei schon mit (auch über andere Module), kommt durch ihr `#lade` nichts doppelt ins Programm. Flache Kernmodule (`std/kern.sss`, `std/speicher.sss`, `std/text.sss`, …) werden für größere Domänen durch Unterordner (`std/sammlung/...`, `std/grafik/...`) ergänzt.
+1. **Explizite Module ohne Prelude:** Alle Standardmodule liegen unter `d/std/` und werden per `#import` eingebunden (Abschnitt 1.1). Flache Kernmodule (`std/kern.sss`, `std/speicher.sss`, `std/text.sss`, …) werden für größere Domänen durch Unterordner (`std/sammlung/...`, `std/grafik/...`) ergänzt.
 2. **Echte deutsche Zusammenschreibung (keine Binnen-Majuskeln bei zusammengesetzten Substantiven):**
    - Richtig: `Prüfwirt`, `Pufferwirt`, `Arenawirt`, `Systemspeicherwirt`, `Haldenwirt`, `Textwirt`, `Grafikeinheit`, `Softwaregrafikeinheit`, `Befehlsliste`, `Zeichendurchgang`, `Oberflächenkennung`, `Pufferkennung`.
    - Begriffe: **Sammlung** (statt Container), **Textwirt** (besitzender dynamischer UTF-8-Text), **Grafikeinheit** (GPU-Schnittstelle).
@@ -26,6 +26,31 @@
 6. **Betriebssystem-Schicht in reinem SSS:**
    - Plattformaufrufe (Windows x64 & Linux x64, lauffähig nativ und in der VM) werden über `#wenn BETRIEBSSYSTEM` + `fremd` in kleinen internen `*_system.sss`-Dateien gekapselt.
    - Nur echte Sprach-/Laufzeit-Primitive (Speicher-Intrinsics, Atomics, Faden-Start mit `umgebung`, Selbstwahrnehmung) sind `#eingebaut`.
+
+### 1.1 Einbinden (`sss-by8.8`)
+
+`#import` erzeugt je Datei genau ein Modul, `#lade` dagegen in jeder Übersetzungseinheit eigene Typen. Zwei Module, die dieselbe Datei per `#lade` einbinden, haben deshalb unverträgliche Typen. Daraus folgen die Regeln:
+
+1. **Module importieren einander, keines lädt ein anderes.** `#lade` verbindet nur die Teile eines Moduls.
+2. **Abhängigkeiten bleiben im Modul:** `#lokal #import "std/kern.sss".`. Ein Programm importiert selbst, was es benutzt. So ändert eine neue Abhängigkeit in der Bibliothek nichts an den Namen eines Programms. Fehlt ein Name, nennt die Meldung (E0059) die Zeile dafür.
+3. **Weitergereicht wird nur mit Absicht:** `sammlung.sss` reicht die Dateien unter `sammlung/` weiter, `seiten.sss` reicht `speicher.sss` weiter.
+4. **Jedes Modul ist allein vollständig**, auf jeder Zielplattform.
+5. **`#lade "std/…"` in einem Programm ist eine Warnung** (E0060) mit der passenden `#import`-Zeile. Das Programm läuft weiter.
+
+**Mit oder ohne Namen.** Beides geht bei jedem Modul. In Beispielen und Dokumentation gilt:
+
+| Form | Module |
+|---|---|
+| `#import "std/….sss".` | `kern`, `speicher`, `seiten`, `sammlung`, `text`, `ea`, `datei`, `pfad`, `zeit`, `datum`, `zeitplan`, `prüf`, `c`, `fenster`, `mathe/rechteck`, `grafik/*`, `wieland`, `ersteller_statistik` |
+| `Name \|\| #import "std/….sss".` | `Mathe` (`mathe`), `Json` (`json`), `Regex` (`regex`), `Z` (`zufall`), `Atomar` (`atomar`), `Selbst` (`selbst`), `Parallel` (`parallel`), `Algorithmen` (`sammlung/algorithmen`), `Diff` (`diff`), `Syntax` (`syntax`), `Ersteller` (`ersteller`), `System` (`system`) |
+
+Ein Name steht dort, wo ein Modul allgemeine Wörter belegt (`Sin`, `E`, `Laden`, `Ereignis`) oder ein abgegrenztes Fachgebiet ist. Grundbausteine und Oberflächen bleiben kurz.
+
+**Teile statt Module** sind `*_system.sss`, `c_win64.sss`, `c_sysv.sss`, `c_text.sss`, `c_fehler.sss` und alle Dateien unter `wieland/`. Ein Programm bindet sie nicht einzeln ein: Wieland ist ein Modul, seine Typen gibt es nur über `std/wieland.sss`.
+
+**Interne Namen** hält `#lokal` zurück, in `kern.sss` etwa `PanikMelden`.
+
+`t/stdlib_prüfungen.c` prüft die Regeln 1 und 4 für jedes Modul.
 
 ---
 
@@ -72,7 +97,7 @@ Zentrales Grundmodul für Grundtypen, Fehler, Standardverträge und Basis-Hilfen
 
 ### 3.2 `std/speicher.sss`
 
-- **Vertrag `Speicherwirt`** bleibt unverändert bei seinen 4 Primitiven (`Anfordern`, `Anpassen`, `Umziehen`, `Freigeben`). Er steht in `std/kern.sss` (`sss-by8.5`), damit er in jeder Einheit derselbe ist, auch wenn mehrere `std/speicher.sss` per `#lade` einbinden; `std/speicher.sss` stellt den Namen weiter bereit.
+- **Vertrag `Speicherwirt`** bleibt unverändert bei seinen 4 Primitiven (`Anfordern`, `Anpassen`, `Umziehen`, `Freigeben`). Er steht in `std/kern.sss` (`sss-by8.5`), damit er in jeder Einheit derselbe ist; wer ihn benutzt, importiert `std/kern.sss`.
 - **Speicherwirte (deutsche Zusammenschreibung):**
   - **`Haldenwirt`** *(neu, neuer Standard von `umgebung/speicherwirt` und `umgebung/temp_speicherwirt`)*: ruft OS-Heap-Funktionen auf — Windows `HeapAlloc`/`HeapReAlloc`/`HeapFree` (über `GetProcessHeap()`, mit Ausrichtungs-Kopf für Ausrichtungen > 16 Bytes), Linux `posix_memalign`/`free` (mit sicherer Größenanpassung) in `halde_system.sss`. Fadensicher.
   - **`Systemspeicherwirt`** *(umbenannt aus `SeitenWirt`, 1:1)*: ganze Seiten direkt vom Betriebssystem (`VirtualAlloc` / `mmap`) über `seiten_system.sss`.
@@ -130,8 +155,8 @@ Alle dynamischen Sammlungen nutzen verzögert gebundene `Option[*dyn Speicherwir
 - `JsonWert` trennt `Ganzzahl | G64` von `Zahl | D64`. Objekte liegen in einer `Tabelle`, die Reihenfolge ihrer Glieder geht verloren. `JSON_TIEFE` ist ein Modulparameter (`#import "std/json.sss" { /JSON_TIEFE = 16 }`), Standard 128: mehr sprengt im Modus »schnell« den Registerstapel der VM.
 
 - **`std/mathe.sss`:** Skalarfunktionen (`Wurzel`, `Sin`, `Kos`, `Tan`, `Asin`, `Akos`, `Atan`, `Atan2`, `Potenz`, `Exp`, `Log`, `Log2`, `Log10`, `Abs`, `Boden`, `Decke`, `Runde`, `Mische`/`Lerp`), Konstanten (`PI`, `TAU`, `E`), Grafik-Mathematik auf `D32`: `Vek2`, `Vek3`, `Vek4`, `Mat4` (Spaltenmatrix `[16]D32`), `Quat` — erfüllen `Addierbar`/`Subtrahierbar`/`Multiplizierbar`/`Gleich`; **rechtshändiges Koordinatensystem mit Tiefe `0..1`** (plus optionale linkshändige Perspektiv-Hilfe).
-- **Zahlenhelfer (`sss-yp08`):** `GanzePotenz(exponent; basis = 10)` und `Gerundet(wert; stellen)` in `D64`; `Min`, `Max` und `Begrenze` aus dem Kern sind für alle, die `std/mathe.sss` mit `#lade` einbinden, ohne Präfix sichtbar.
-- **`std/mathe/rechteck.sss`:** `Rechteck` (`D32`, Ort oben links, `y` nach unten) mit `Rechts`, `Unten`, `Enthält`, `IstLeer`, `Schnitt`; gemeinsam für `Zeichner2D` und Wieland. `std/mathe.sss` lädt es nicht mit, weil `#lade` keinen eigenen Namensraum hat.
+- **Zahlenhelfer (`sss-yp08`):** `GanzePotenz(exponent; basis = 10)` und `Gerundet(wert; stellen)` in `D64`; `Min`, `Max` und `Begrenze` stehen im Kern (`std/kern.sss`).
+- **`std/mathe/rechteck.sss`:** `Rechteck` (`D32`, Ort oben links, `y` nach unten) mit `Rechts`, `Unten`, `Enthält`, `IstLeer`, `Schnitt`; gemeinsam für `Zeichner2D` und Wieland. Es ist ein eigenes Modul, `std/mathe.sss` reicht es nicht weiter.
 - **`std/zufall.sss`:** Deterministischer PRNG `Zufall` (PCG64 / Xoshiro256++), `AusSaat(saat | N64)`, `NächsteN64`, `BereichG64`, `BereichD64`, `Mischen([]T)`.
 - **`std/json.sss`:** UTF-8 JSON-Parser & -Schreiber (`JsonWert`-Variante auf `Liste`/`Tabelle`/`Textwirt`, plus Streaming-Schreiber über `SchreiberQuelle`).
 - **`std/diff.sss`:** Eigenständiger, GUI-freier Zeilen- und Wort-Diff nach Myers O(ND) mit Schrittbudget und Leerzeilen-Verschiebung (`DiffBlock`, `DiffSpanne`, `DiffStatistik`, `DiffBerechnen`, `DiffWörter`).

@@ -11,7 +11,15 @@
 ##   Ergebnisse     Karten mit Stand und Auswahlleiste, darunter die Statusmarken
 ## Nichts geht ins Netz: Antworten und Zahlen sind ausgedacht. Fenster gibt es unter Windows, unter Linux mit X11 und im Playground.
 
-#lade "std/wieland.sss"
+#import "std/wieland.sss".
+#import "std/datum.sss".
+#import "std/fenster.sss".
+#import "std/grafik/bild.sss".
+#import "std/grafik/einheit.sss".
+#import "std/kern.sss".
+Mathe || #import "std/mathe.sss".
+#import "std/text.sss".
+#import "std/zeit.sss".
 
 BILDER || 4.
 STUNDEN || 48.
@@ -104,7 +112,7 @@ impl Betrieb
                 für x | 0..96
                 {
                     ton | D32 = D32(n) * 0,23 + D32(x) : 400,0.
-                    c | Farbe = HsvFarbe(ton - Boden(ton); 0,55; 0,95 - D32(y) : 110,0).
+                    c | Farbe = HsvFarbe(ton - Mathe/Boden(ton); 0,55; 0,95 - D32(y) : 110,0).
                     bild/Setze(N64(x); N64(y); c).
                 }
             }
@@ -114,7 +122,7 @@ impl Betrieb
     }
 }
 
-impl StdKern/MitFreigabe für Betrieb
+impl MitFreigabe für Betrieb
 {
     Freigeben || (*ego)
     {
@@ -315,8 +323,8 @@ AssistentSeite || (ui | *Wieland; w | *Betrieb)
         }
     }
     ui/Überschrift(»Im Gespräch«; 4).
-    phase | D32 = D32(ui/zeit - Boden(ui/zeit : 6,0) * 6,0).
-    pegel | D32 = 0,4 + 0,4 * Sin(phase * 5,0).
+    phase | D32 = D32(ui/zeit - Mathe/Boden(ui/zeit : 6,0) * 6,0).
+    pegel | D32 = 0,4 + 0,4 * Mathe/Sin(phase * 5,0).
     mit ui/Zeile({ /breite = /Füllen }) { ui/Anwesenheit(»runde«; leute[0..3]; { /form = /Gespräch; /sprecher = G32(phase : 3,0); /pegel = pegel }). }
 
     ui/Überschrift(»Stil«; 4).

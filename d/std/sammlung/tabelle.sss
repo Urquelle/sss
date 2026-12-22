@@ -5,7 +5,9 @@
 ## Robin Hood mit Zurückschieben beim Entfernen: keine Grabsteine, kurze Suchketten.
 ## Schlüssel erfüllen `Gleich` und `MitStreuung`.
 
-#import "std/sammlung/gemeinsam.sss".
+#lokal #import "std/sammlung/gemeinsam.sss".
+#lokal #import "std/kern.sss".
+#lokal #import "std/speicher.sss".
 
 ##* Ein belegter oder freier Platz der Tabelle
 TabellenPlatz[K; W] || schablone
@@ -39,7 +41,7 @@ TabellenIterator[K; W] || schablone
     i      | N64.
 }
 
-impl[K; W] StdKern/Iterator für TabellenIterator[K; W]
+impl[K; W] Iterator für TabellenIterator[K; W]
 {
     Element || typ = Paar[K; W].
 
@@ -63,7 +65,7 @@ SchlüsselIterator[K; W] || schablone
     paare | TabellenIterator[K; W].
 }
 
-impl[K; W] StdKern/Iterator für SchlüsselIterator[K; W]
+impl[K; W] Iterator für SchlüsselIterator[K; W]
 {
     Element || typ = K.
 
@@ -82,7 +84,7 @@ WerteIterator[K; W] || schablone
     paare | TabellenIterator[K; W].
 }
 
-impl[K; W] StdKern/Iterator für WerteIterator[K; W]
+impl[K; W] Iterator für WerteIterator[K; W]
 {
     Element || typ = W.
 
@@ -96,7 +98,7 @@ impl[K; W] StdKern/Iterator für WerteIterator[K; W]
     }
 }
 
-impl[K; W] Tabelle[K; W] wobei K | StdKern/Gleich ∧ StdKern/MitStreuung
+impl[K; W] Tabelle[K; W] wobei K | Gleich ∧ MitStreuung
 {
     Neu || (wirt | *dyn Speicherwirt = umgebung/speicherwirt) -> Ego
     {
@@ -116,7 +118,7 @@ impl[K; W] Tabelle[K; W] wobei K | StdKern/Gleich ∧ StdKern/MitStreuung
 
     Streuwert || (*ego; schlüssel | K) -> N64
     {
-        streuer | StdKern/Streuer = {}.
+        streuer | Streuer = {}.
         schlüssel_kopie | K = schlüssel.
         schlüssel_kopie/Streue(&streuer).
         ergo streuer/Ergebnis().
@@ -324,7 +326,7 @@ impl[K; W] Tabelle[K; W] wobei K | StdKern/Gleich ∧ StdKern/MitStreuung
     }
 }
 
-impl[K; W] StdKern/MitIndex[K] für Tabelle[K; W] wobei K | StdKern/Gleich ∧ StdKern/MitStreuung
+impl[K; W] MitIndex[K] für Tabelle[K; W] wobei K | Gleich ∧ MitStreuung
 {
     Element || typ = W.
 
@@ -346,7 +348,7 @@ impl[K; W] StdKern/MitIndex[K] für Tabelle[K; W] wobei K | StdKern/Gleich ∧ S
     }
 }
 
-impl[K; W] StdKern/MitIteration für Tabelle[K; W] wobei K | StdKern/Gleich ∧ StdKern/MitStreuung
+impl[K; W] MitIteration für Tabelle[K; W] wobei K | Gleich ∧ MitStreuung
 {
     Iter || typ = TabellenIterator[K; W].
 
@@ -356,7 +358,7 @@ impl[K; W] StdKern/MitIteration für Tabelle[K; W] wobei K | StdKern/Gleich ∧ 
     }
 }
 
-impl[K; W] StdKern/MitFreigabe für Tabelle[K; W] wobei K | StdKern/Gleich ∧ StdKern/MitStreuung
+impl[K; W] MitFreigabe für Tabelle[K; W] wobei K | Gleich ∧ MitStreuung
 {
     Freigeben || (*ego)
     {
@@ -371,7 +373,7 @@ impl[K; W] StdKern/MitFreigabe für Tabelle[K; W] wobei K | StdKern/Gleich ∧ S
     }
 }
 
-impl[K; W] StdKern/MitKlon für Tabelle[K; W] wobei K | StdKern/Gleich ∧ StdKern/MitStreuung
+impl[K; W] MitKlon für Tabelle[K; W] wobei K | Gleich ∧ MitStreuung
 {
     Klone || (*ego) -> Ego
     {

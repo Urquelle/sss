@@ -115,7 +115,7 @@ bedingt_prüfer_auswahl_prüfen(SPF_schöpfer_t* schöpfer, Bedingt_Prüfer* pr�
     TEST_ANNAHME(qs_bedingt_meldet_für(bs, QS_ZIEL_WEB,
         "#wenn BETRIEBSSYSTEM == /Web { #fehler »ist web« }\n", "ist web"), "Web-Zweig");
     TEST_ANNAHME(qs_bedingt_meldet_für(bs, QS_ZIEL_WEB,
-        "#lade \"std/fenster.sss\"\n#lade \"std/zeit.sss\"\n#lade \"std/datei.sss\"\n#lade \"std/parallel.sss\"\n", NULL),
+        "#import \"std/fenster.sss\".\n#import \"std/zeit.sss\".\n#import \"std/datei.sss\".\n#import \"std/parallel.sss\".\n", NULL),
         "Standardbibliothek für den Browser");
 
     // Operatoren und Literale
@@ -531,7 +531,7 @@ bedingt_prüfer_lokale_namen_prüfen(SPF_schöpfer_t* schöpfer, Bedingt_Prüfer
 
     // Der gemeldete Fall: std/speicher.sss hat lokale Variablen namens `roh`
     TEST_ANNAHME(qs_bedingt_meldet(bs, false,
-        "#lade \"std/speicher.sss\".\nBREITE || TypGröße(N32).\nroh | [BREITE]N8.\n", NULL), "std/speicher.sss");
+        "#import \"std/speicher.sss\". #import \"std/kern.sss\".\nBREITE || TypGröße(N32).\nroh | [BREITE]N8.\n", NULL), "std/speicher.sss");
 
     return prüfung_ergebnis_erfolg();
 }
@@ -577,7 +577,7 @@ bedingt_prüfer_seitenwirt_prüfen(SPF_schöpfer_t* schöpfer, Bedingt_Prüfer* 
     BIS_betriebssystem_t bs = bis_bs();
 
     const char* quelle =
-        "#import \"std/speicher.sss\".\n"
+        "#import \"std/speicher.sss\". #import \"std/kern.sss\".\n"
         "#import \"std/seiten.sss\".\n"
         "Ausführen || () -> G32\n"
         "{\n"

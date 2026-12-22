@@ -1,9 +1,13 @@
 ## Prüfprogramm (t/stdlib_prüfungen.c): std/wieland — Zeitplanwähler, Tastenbelegung, Verfügbarkeit und Zeithistogramm (sss-nlc.36)
 ## Ausdruck und Felder, mehrfach belegte Kürzel, Tage unter dem Zeiger und die Auswahl durch Ziehen; ohne Fenster.
 
-#lade "std/wieland.sss"
-#lade "std/grafik/software.sss"
-#lade "std/prüf.sss"
+#import "std/wieland.sss".
+#import "std/grafik/software.sss".
+#import "std/prüf.sss".
+#import "std/kern.sss".
+#import "std/mathe.sss".
+#import "std/mathe/rechteck.sss".
+#import "std/text.sss".
 
 Platz || (ui | *Wieland; id | Kennung) -> Rechteck
 {

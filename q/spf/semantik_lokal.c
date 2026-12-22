@@ -40,6 +40,23 @@ sem_modul_symbol(SEM_zone_t* modul, BIS_text_t name)
     return erg != NULL && erg->ist_lokal ? NULL : erg;
 }
 
+// Die Datei, die ein Programm für den Namen importiert, den `quelle` mit `#lokal #import` hat: dieselbe wie das
+// Modul selbst. Die Datei der Deklaration kann ein per `#lade` eingebundener Teil sein
+static BIS_text_t
+sem_lokal_herkunft(SEM_t* quelle, const SEM_symbol_t* symbol)
+{
+    for (n64 i = 0; quelle != NULL && i < bis_sf_anzahl(&quelle->offene_importe); ++i)
+    {
+        const SEM_offener_import_t* import = bis_sf_element(&quelle->offene_importe, i);
+        if (import->modul != NULL && import->modul->zone != NULL
+            && sem_modul_symbol(import->modul->zone, symbol->name) != NULL)
+        {
+            return spf_syn_modulname(import->modul->pfad);
+        }
+    }
+    return spf_syn_modulname(symbol->spanne.von.quelldatei);
+}
+
 // Ist `name` nicht unbekannt, sondern lokal in `modul` (NULL: in einem Modul, das ohne Namen importiert ist)?
 // Dann wird das gemeldet
 static w32
@@ -47,18 +64,31 @@ sem_lokalen_namen_melden(
     BIS_speicher_t* speicher, SEM_t* semantik, SEM_zone_t* modul, BIS_text_t name, SPF_spanne_t spanne)
 {
     SEM_symbol_t* symbol = modul != NULL ? spf_sem_zone_symbol_suchen(modul, name, false) : NULL;
+    SEM_t* quelle = NULL;
     for (n64 i = 0; modul == NULL && i < bis_sf_anzahl(&semantik->offene_importe); ++i)
     {
         const SEM_offener_import_t* import = bis_sf_element(&semantik->offene_importe, i);
         SEM_symbol_t* s = import->modul != NULL && import->modul->zone != NULL
             ? spf_sem_zone_symbol_suchen(import->modul->zone, name, false) : NULL;
-        symbol = s != NULL && s->ist_lokal ? s : symbol;
+        if (s != NULL && s->ist_lokal)
+        {
+            symbol = s;
+            quelle = import->modul->semantik;
+        }
     }
     if (symbol == NULL || !symbol->ist_lokal)
     {
         return false;
     }
     sem_verweis(semantik, spanne, symbol);
+    if (symbol->ist_lokal_eingebunden)
+    {
+        sem_lokal_melden(speicher, semantik, spanne, SPF_DIAGNOSTIK_SCHWERE_FEHLER,
+            "»%.*s« ist hier nicht sichtbar, das Modul bindet den Namen nur für sich ein (#lokal #import). "
+            "Abhilfe: #import \"%.*s\".", name, sem_lokal_herkunft(quelle, symbol));
+        sem_korrektur_name(speicher, semantik, semantik->zone, name, false);
+        return true;
+    }
     sem_lokal_melden(speicher, semantik, spanne, SPF_DIAGNOSTIK_SCHWERE_FEHLER,
         "»%.*s« ist in seinem Modul #lokal und von außen nicht sichtbar (%.*s).", name, symbol->spanne.von.quelldatei);
     sem_lokal_melden(speicher, semantik, symbol->spanne, SPF_DIAGNOSTIK_SCHWERE_HINWEIS,
@@ -149,7 +179,7 @@ sem_sichtbar_name(SEM_sichtbar_t* s, BIS_text_t name, const SPF_spanne_t* ort, g
         return;
     }
     const SEM_symbol_t* symbol = spf_sem_zone_symbol_suchen(s->semantik->global, name, false);
-    if (symbol == NULL || !symbol->ist_lokal || symbol->art != SYM_DATENTYP)
+    if (symbol == NULL || !symbol->ist_lokal || symbol->ist_lokal_eingebunden || symbol->art != SYM_DATENTYP)
     {
         return;
     }
@@ -422,7 +452,7 @@ sem_hat_lokalen_typ(const SEM_t* semantik)
     for (g32 i = 0; i < bis_feld_anzahl(semantik->global->symbole); ++i)
     {
         const SEM_symbol_t* s = bis_feld_zgr_element(semantik->global->symbole, i);
-        if (s->ist_lokal && s->art == SYM_DATENTYP)
+        if (s->ist_lokal && !s->ist_lokal_eingebunden && s->art == SYM_DATENTYP)
         {
             return true;
         }

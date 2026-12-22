@@ -1172,6 +1172,35 @@ spf_syn_pfad_ist_mitgeliefert(BIS_text_t pfad)
     return false;
 }
 
+BIS_text_t
+spf_syn_modulname(BIS_text_t pfad)
+{
+    if (!spf_syn_pfad_ist_mitgeliefert(pfad))
+    {
+        return pfad;
+    }
+    for (g64 i = pfad.größe - 4; i > 0; --i)
+    {
+        if (memcmp(pfad.daten + i, "std", 3) == 0 && bis_bs_pfad_ist_trenner(pfad.daten[i - 1])
+            && bis_bs_pfad_ist_trenner(pfad.daten[i + 3]))
+        {
+            pfad.daten += i;
+            pfad.größe -= i;
+            break;
+        }
+    }
+    // Diese Dateien sind nur Teile eines Moduls (k/stdlib.md 1.1)
+    if (pfad.größe > 12 && memcmp(pfad.daten + 4, "wieland", 7) == 0 && bis_bs_pfad_ist_trenner(pfad.daten[11]))
+    {
+        return bis_text("std/wieland.sss");
+    }
+    if (pfad.größe > 6 && memcmp(pfad.daten + 4, "c_", 2) == 0)
+    {
+        return bis_text("std/c.sss");
+    }
+    return pfad;
+}
+
 // `#eingebaut` hinter der Signatur einer Routine ohne Rumpf
 static void
 spf_syn_eingebaut_einlesen(
@@ -1430,6 +1459,16 @@ spf_syn_lade_verarbeiten(SPF_syntax_t* syntax, SYN_knoten_t* knoten, BIS_Feld(SY
             return;
         }
         bis_sf_hinzufügen(schöpfer->pspeicher, &schöpfer->module->lade_stapel, geladener_pfad);
+    }
+
+    if (spf_syn_pfad_ist_mitgeliefert(geladener_pfad) && !spf_syn_ist_mitgeliefert(syntax))
+    {
+        BIS_text_t modul = spf_syn_modulname(geladener_pfad);
+        BIS_text_t meldung = spf_diagnostik_formatieren(schöpfer->pspeicher,
+            "#lade legt eigene Typen an, die nicht zu denen anderer Module passen. "
+            "Die Standardbibliothek wird importiert: #import \"%.*s\".", (int)modul.größe, modul.daten);
+        spf_diagnostik_melden_warnung(schöpfer->pspeicher, &syntax->diagnostik, knoten->spanne, meldung,
+            SPF_FEHLER_KENNUNG_BIBLIOTHEK_GELADEN);
     }
 
     if (!spf_syn_erstmals_geladen(syntax, geladener_pfad))

@@ -1,6 +1,6 @@
 ## Standardmodul: Wieland — Knoten-Editor (Node Editor) (k/wieland.md 11, Ausbaustufe 5)
 ##
-## Einbinden mit:  #lade "std/wieland/knoten.sss"   (kommt auch mit "std/wieland.sss")
+## Teil von `std/wieland.sss`. Einbinden mit:  #import "std/wieland.sss".
 ##
 ## Eine schwenk- und reinblendbare Fläche mit Knoten, typisierten Eingangs-/Ausgangs-Pins, kubischen
 ## Bézier-Verbindungen, eingebetteten Wieland-Komponenten (`kn/Inhalt()`), Rahmenauswahl und Minikarte.
@@ -19,6 +19,7 @@
 ##     }
 
 #lade "kurve.sss"
+#lokal #import "std/kern.sss".
 
 ## ---------------------------------------------------------------------------
 ## Konstanten und öffentliche Typen
@@ -471,7 +472,7 @@ KnotenInhaltRahmen || schablone
     ui | *Wieland.
 }
 
-impl StdKern/MitRahmen für KnotenInhaltRahmen
+impl MitRahmen für KnotenInhaltRahmen
 {
     Beende || (*ego)
     {
@@ -488,7 +489,7 @@ KnotenRahmen || schablone
     knoten_id | G32.
 }
 
-impl StdKern/MitRahmen für KnotenRahmen
+impl MitRahmen für KnotenRahmen
 {
     Beende || (*ego)
     {
@@ -737,7 +738,7 @@ impl KnoteneditorRahmen
     }
 }
 
-impl StdKern/MitRahmen für KnoteneditorRahmen
+impl MitRahmen für KnoteneditorRahmen
 {
     Beende || (*ego)
     {

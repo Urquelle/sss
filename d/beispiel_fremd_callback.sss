@@ -5,8 +5,9 @@
 ## qsort und bsearch aus der C-Laufzeit bekommen eine SSS-Routine als Vergleich. Als Callback geht eine
 ## benannte Routine oder ein Lambda; ihre Signatur muss zu C passen (hier: zwei Zeiger, ein int).
 
-#lade "std/speicher.sss"
-#lade "std/c.sss"
+#import "std/speicher.sss".
+#import "std/c.sss".
+#import "std/kern.sss".
 
 ## Aufsteigend vergleichen: negativ, null oder positiv, wie C es erwartet
 Vergleiche || (a | *G32; b | *G32) -> CGanz

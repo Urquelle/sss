@@ -1,6 +1,6 @@
 ## Standardmodul: Wieland — Diff-Ansicht und Markdown-Ansicht (k/wieland.md 12, Ausbaustufe 6)
 ##
-## Einbinden mit:  #lade "std/wieland/diff.sss"   (kommt auch mit "std/wieland.sss")
+## Teil von `std/wieland.sss`. Einbinden mit:  #import "std/wieland.sss".
 ##
 ## Zwei Text-Werkzeuge nach CUI-Vorbild:
 ## - `DiffAnsicht` (auf Basis von `std/diff.sss`: `DiffBerechnen` und `DiffWörter`): Zeilen-Diff nach Myers O(ND)
@@ -11,7 +11,7 @@
 ##   mit Fett/Kursiv/Durchgestrichen/Inline-Code/Links, Zitate, Listen und Aufgabenlisten, Trennlinien,
 ##   GFM-Tabellen und umzäunte Codeblöcke über `Codeblock`).
 
-#import "std/diff.sss".
+#lokal #import "std/diff.sss".
 #lade "codeeditor.sss"
 
 ## ---------------------------------------------------------------------------

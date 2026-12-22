@@ -5,7 +5,8 @@
 ## Den heutigen Tag gibt das Programm fest vor, damit die Ausgabe gleich bleibt und es ohne Uhr auch in WebAssembly
 ## läuft. Vom System käme er mit »std/zeit.sss«: Datum/AusUnixSekunden(Zeitpunkt/Jetzt()/UnixSekunden()).
 
-#lade "std/datum.sss"
+#import "std/datum.sss".
+#import "std/ea.sss".
 
 Ausführen || ()
 {

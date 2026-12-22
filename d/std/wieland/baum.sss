@@ -1,6 +1,6 @@
 ## Standardmodul: Wieland — Bäume (k/wieland.md 10, Ausbaustufe 4)
 ##
-## Einbinden mit:  #lade "std/wieland/baum.sss"   (kommt auch mit "std/wieland.sss")
+## Teil von `std/wieland.sss`. Einbinden mit:  #import "std/wieland.sss".
 ##
 ## `Baumknoten` und `Baumblatt` bauen einen kleinen Baum direkt aus dem Programm (wie verschachtelte Ordner); die
 ## `Baumtabelle` zeigt einen großen Baum des Programms mit Spalten. Sie liegt auf dem Datenraster: fester Kopf, ziehbare
@@ -18,6 +18,7 @@
 ##     }
 
 #lade "daten.sss"
+#lokal #import "std/kern.sss".
 
 ## ---------------------------------------------------------------------------
 ## Baum aus Knoten und Blättern
@@ -38,7 +39,7 @@ BaumRahmen || schablone
     ui | *Wieland.
 }
 
-impl StdKern/MitRahmen für BaumRahmen
+impl MitRahmen für BaumRahmen
 {
     Beende || (*ego)
     {
@@ -334,7 +335,7 @@ BaumtabellenRahmen || schablone
     namen | Option[*dyn Namensquelle].
 }
 
-impl StdKern/MitRahmen für BaumtabellenRahmen
+impl MitRahmen für BaumtabellenRahmen
 {
     Beende || (*ego)
     {

@@ -1,25 +1,26 @@
-## Beispielprogramm: dieselbe Datei über `#lade` und über ein `#import` ohne Namen
+## Beispielprogramm: Teile mit `#lade`, Module mit `#import` (k/stdlib.md 1.1)
 ## Aufruf: e/sss d/beispiel_lade_und_import.sss
 ##
-## `std/wieland.sss` importiert `std/ea.sss` und `std/text.sss` selbst. Lädt das Programm sie zusätzlich, gibt es
-## ihre Deklarationen trotzdem nur einmal: Was ein `#import` ohne Namen mitbringt, lädt `#lade` nicht noch einmal.
+## `#lade` verbindet Dateien zu einem Modul: Der Teil sieht die Namen dieses Programms und umgekehrt. Die
+## Standardbibliothek wird importiert, denn nur so ist ein Typ überall derselbe. `#lade "std/ea.sss"` erzeugt eine
+## Warnung: Es legt eigene Typen an, die nicht zu denen von Wieland passen.
 
-#lade "std/ea.sss"
-#lade "std/text.sss"
-#lade "std/wieland.sss"
+#import "std/ea.sss".
+#import "std/kern.sss".
+#import "std/wieland.sss".
+
+#lade "begruessung_teil.sss"
 
 ## Auch Bedingungen und Konstanten sehen nur eine Fassung
 #wenn TOKEN_ANZAHL > 30 { PALETTE || »groß«. } sonst { PALETTE || »klein«. }
 
-## Nimmt den `Schreiber` aus `std/ea.sss`, gleich auf welchem Weg er ins Programm kam
-Begrüße || (ziel | *dyn SchreiberQuelle; name | Text)
-{
-    SchreibeFormatiert(ziel; »Hallo {}!\n«; name).
-}
+## `Fehler` kommt aus `std/kern.sss`, `Zeige` nimmt ihn von jedem Modul
+Zeige || (fehler | Fehler) { AusgabeZeile(»Kein Fehler: {}«; fehler/IstIo()). }
 
 Ausführen || () -> G32
 {
     Begrüße(umgebung/ausgabe; »Wieland«).
     AusgabeZeile(»{} Farbtoken, Palette: {}«; TOKEN_ANZAHL; PALETTE).
+    Zeige(/KeinFehler).
     ergo 0.
 }

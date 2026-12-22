@@ -1,6 +1,6 @@
 ## Standardmodul: Wieland — Verteilungen (k/wieland.md 13, Ausbaustufe 7)
 ##
-## Einbinden mit:  #lade "std/wieland/verteilungen.sss"   (kommt auch mit "std/wieland.sss")
+## Teil von `std/wieland.sss`. Einbinden mit:  #import "std/wieland.sss".
 ##
 ## Anteile, Ranglisten und Belegung: `Waffeldiagramm` (100 Quadrate nach Anteil), `Teilungsbalken` (ein Balken in Teilen),
 ## `Balkenliste` (Rangliste, deren Zeilen an ihren neuen Platz gleiten), `Aktivitätsringe` (Fortschritt in Ringen),
@@ -10,7 +10,7 @@
 ##     teile | [2]Belegungsteil = { { /name = »Bilder«; /wert = 54 }; { /name = »Musik«; /wert = 12 } }.
 ##     ui/Belegungsbalken(»Speicher«; teile; { /gesamt = 128; /form = { /nach = » GB« } }).
 
-#lade "../datum.sss"
+#lokal #import "std/datum.sss".
 #lade "schaubilder.sss"
 
 ## ---------------------------------------------------------------------------

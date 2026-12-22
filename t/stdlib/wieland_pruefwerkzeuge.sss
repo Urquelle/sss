@@ -1,9 +1,14 @@
 ## Prüfprogramm (t/stdlib_prüfungen.c): std/wieland, Ausbaustufe 8 — Prüfübersicht, Regexprüfer und Abfragebauer (sss-nlc.15)
 ## Stände der Sammlungen, Filter, Klappen, Treffer im Text, Abfragen auswerten und umbauen; ohne Fenster.
 
-#lade "std/wieland.sss"
-#lade "std/grafik/software.sss"
-#lade "std/prüf.sss"
+#import "std/wieland.sss".
+Regex || #import "std/regex.sss".
+#import "std/grafik/software.sss".
+#import "std/prüf.sss".
+#import "std/fenster.sss".
+#import "std/mathe.sss".
+#import "std/mathe/rechteck.sss".
+#import "std/text.sss".
 
 Platz || (ui | *Wieland; id | Kennung) -> Rechteck
 {

@@ -186,7 +186,7 @@ A lambda is a routine without a name, written as an expression. Its value is an 
 value.
 
 ```sss
-#lade "std/speicher.sss"
+#import "std/speicher.sss".
 
 Anwenden || (f | (G32) -> G32; x | G32) -> G32 { ergo f(x). }
 
@@ -226,7 +226,7 @@ which is only an address; it fulfils a **contract** with exactly one open method
 captures:
 
 ```sss
-#lade "std/speicher.sss"
+#import "std/speicher.sss".
 Algorithmen || #import "std/sammlung/algorithmen.sss".
 
 Rechner || vertrag { Rechne || (*ego; x | G32) -> G32. }

@@ -26,7 +26,17 @@
 ## Über allem steht eine Menüleiste (F10 setzt die Tastatur darauf).
 ## Das Register »Einstellungen« wechselt zwischen Hell und Dunkel. Fenster gibt es unter Windows, unter Linux mit X11 und im Playground.
 
-#lade "std/wieland.sss"
+#import "std/wieland.sss".
+Regex || #import "std/regex.sss".
+#import "std/datum.sss".
+#import "std/grafik/bild.sss".
+#import "std/kern.sss".
+Mathe || #import "std/mathe.sss".
+#import "std/sammlung/liste.sss".
+System || #import "std/system.sss".
+#import "std/text.sss".
+#import "std/mathe/rechteck.sss".
+#import "std/zeit.sss".
 
 ##* Alles, was die Galerie sich merkt; die Komponenten ändern es direkt
 Galerie || schablone
@@ -219,7 +229,7 @@ impl Galerie
         g/knoten[5] = { /eltern = 4; /erstes_kind = -1; /nächstes = -1 }.
         g/pfad_leiste = Textwirt/Neu().
         g/pfad_leiste/AnhängenText(»C:/Benutzer/ada/Projekte/wieland/galerie«).
-        ordner; fehler |= Arbeitsverzeichnis().
+        ordner; fehler |= System/Arbeitsverzeichnis().
         wenn fehler/IstNio() { ordner/AnhängenText(».«). }
         g/ordner = ordner.
         g/ziel = Textwirt/Neu().
@@ -1065,7 +1075,7 @@ DiagrammeSeite || (ui | *Wieland; g | *Galerie)
             für k | 0..g/dg_anzahl
             {
                 d | D64 = t - g/dg_zeiten[k].
-                dichte[i] = dichte[i] + D32(Exp(0 - d * d * 0,2)).
+                dichte[i] = dichte[i] + D32(Mathe/Exp(0 - d * d * 0,2)).
             }
         }
         punkte | [1]Diagrammreihe = { { /werte = dichte; /farbe = /Reihe1 } }.
@@ -1155,7 +1165,7 @@ GesprächSeite || (ui | *Wieland; g | *Galerie)
         ui/Nachricht(»g2«; »Dienstag ist gut!«; { /eigene = wahr; /zustellung = »Gelesen« }).
         wenn g/g_gesagt/länge > 0 { ui/Nachricht(»g3«; g/g_gesagt/AlsText(); { /eigene = wahr }). }
         pegel | [80]D32 = {}.
-        für k | 0..80 { pegel[k] = Abs(Sin(D32(k) * 0,31)) * (0,45 + 0,5 * Abs(Sin(D32(k) * 0,07))). }
+        für k | 0..80 { pegel[k] = Mathe/Abs(Mathe/Sin(D32(k) * 0,31)) * (0,45 + 0,5 * Mathe/Abs(Mathe/Sin(D32(k) * 0,07))). }
         g/g_notiz/pegel = pegel.
         ui/Sprachnotiz(»galerie_notiz«; &g/g_notiz).
         wenn g/g_notiz/läuft

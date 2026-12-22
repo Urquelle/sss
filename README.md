@@ -367,7 +367,7 @@ Zeige || (x | D64) -> D64 { ergo x * 2,0. }
 
 Vek || schablone { x, y | D64. }
 
-impl StdKern/MultiplizierbarMit[D64] für Vek    ## vek * 2,0
+impl MultiplizierbarMit[D64] für Vek    ## vek * 2,0
 {
     Ausgabe | typ = Vek.
     MultipliziereMit || (*ego; faktor | D64) -> Vek { ergo { /x = ego/x * faktor; /y = ego/y * faktor }. }
@@ -405,7 +405,7 @@ Ausführen || () -> G32
 
 ### 7. Implizite Umgebung (`umgebung`, `#umgebung`, `mit umgebung`)
 
-`umgebung` ist ein impliziter, per Aufrufrahmen propagierter Kontext (u. a. `thread_index`, `speicherwirt`, `temp_speicherwirt`, `protokoll`, `panik_steuerung`). `umgebung/protokoll/Protokolliere(/Warnung; …)` schreibt standardmäßig auf die Fehlerausgabe; eine Routine in `umgebung/panik_steuerung` meldet Paniken mit Quellort anstelle von »Laufzeitfehler: …«. Mit `#lade "std/speicher.sss"` zeigen beide Speicherwirte ab Programmstart auf einen `Haldenwirt` (`HeapAlloc` unter Windows, `malloc` unter Linux; für Ausrichtungen > 16 Bytes über Betriebssystem-Seiten), auch in neuen `Umgebung`-Werten und Fäden. Im Modus `debug` zählt davor ein `Prüfwirt`: offene Blöcke aus `umgebung/speicherwirt` meldet das Programm am Ende auf stderr. Er lässt sich modular über `#umgebung` erweitern und ausschließlich lexikalisch per `mit umgebung/feld = wert { }` bzw. `mit umgebung = neue { }` ersetzen — mit garantierter LIFO-Wiederherstellung bei jedem Ausstieg (`ergo`, `raus`, `weiter`, `oder_ergo`):
+`umgebung` ist ein impliziter, per Aufrufrahmen propagierter Kontext (u. a. `thread_index`, `speicherwirt`, `temp_speicherwirt`, `protokoll`, `panik_steuerung`). `umgebung/protokoll/Protokolliere(/Warnung; …)` schreibt standardmäßig auf die Fehlerausgabe; eine Routine in `umgebung/panik_steuerung` meldet Paniken mit Quellort anstelle von »Laufzeitfehler: …«. Mit `#import "std/speicher.sss".` zeigen beide Speicherwirte ab Programmstart auf einen `Haldenwirt` (`HeapAlloc` unter Windows, `malloc` unter Linux; für Ausrichtungen > 16 Bytes über Betriebssystem-Seiten), auch in neuen `Umgebung`-Werten und Fäden. Im Modus `debug` zählt davor ein `Prüfwirt`: offene Blöcke aus `umgebung/speicherwirt` meldet das Programm am Ende auf stderr. Er lässt sich modular über `#umgebung` erweitern und ausschließlich lexikalisch per `mit umgebung/feld = wert { }` bzw. `mit umgebung = neue { }` ersetzen — mit garantierter LIFO-Wiederherstellung bei jedem Ausstieg (`ergo`, `raus`, `weiter`, `oder_ergo`):
 
 ```sss
 #umgebung protokoll_stufe | G32 = 1.
@@ -434,7 +434,7 @@ Ausführen || () -> G32
 #### Textformatierung
 
 ```sss
-#lade "std/ea.sss"
+#import "std/ea.sss".
 
 Ausführen || (parameter | []Text)
 {
@@ -456,8 +456,9 @@ Ausführen || (parameter | []Text)
 Die Standardbibliothek liefert das Grundmodul ([`d/std/kern.sss`](d/std/kern.sss) mit `Option[T]`, einheitlichem `Fehler`, `Vergleich`, `Streuer`, Operator- und `Mit...`-Verträgen wie `MitIndex[S]`, `MitFreigabe`, `MitKlon`, `MitStreuung`, `MitIteration`, `Iterator`, `Aus[Q]` und `Speicherwirt`), austauschbare Speicherverwalter samt typisierten Allokations-Helfern und Speicher-Intrinsics ([`d/std/speicher.sss`](d/std/speicher.sss)) sowie gepufferte E/A ohne globale Allokationen ([`d/std/ea.sss`](d/std/ea.sss)):
 
 ```sss
-#lade "std/speicher.sss"
-#lade "std/ea.sss"
+#import "std/speicher.sss".
+#import "std/ea.sss".
+#import "std/kern.sss".
 
 PufferSummieren || (anzahl | N64; wirt | *dyn Speicherwirt = umgebung/speicherwirt)
     -> (summe | G64; fehler | Fehler)
@@ -506,8 +507,9 @@ Ausführen || () -> G32
 `Liste[T]`, `Tabelle[K; W]`, `Menge[T]` und `Ring[T]` sind genullt sofort benutzbar, halten den Speicherwirt ihrer ersten Anforderung fest und werden mit `Freigeben()` zurückgegeben. Ohne Speicher halten `Anhängen`, `Setze` & Co. in jedem Modus an; die `Versuche…`-Formen liefern stattdessen einen `Fehler`. `std/text.sss` bringt den besitzenden `Textwirt`, Suchen/Zuschneiden/Teilen auf `Text` ohne Kopie und das Lesen von Zahlen:
 
 ```sss
-#lade "std/sammlung.sss"
-#lade "std/text.sss"
+#import "std/sammlung.sss".
+#import "std/text.sss".
+#import "std/ea.sss".
 
 Ausführen || () -> G32
 {
@@ -569,6 +571,16 @@ Ausführen || () -> G32
 ```
 
 Das Ergebnis darf eine Zahl, ein `Bool`, ein `Text` oder daraus zusammengesetzt sein (Schablone, Feld, Variante, `Option`, auch verschachtelt). Enthält der Ergebnistyp irgendwo einen Zeiger, eine Sicht, einen `*dyn`-Wert oder eine Routine, ist das ein Fehler, weil Adressen der Erstellungszeit im Programm ungültig sind. Das gilt auch für `Option[*T]` mit dem Wert `/Nichts`.
+
+#### Standardbibliothek einbinden
+
+`#import "std/text.sss".` bringt die Namen eines Moduls ins Programm. Die Fachmodule stehen üblicherweise unter einem Namen: `Mathe || #import "std/mathe.sss".`, dann `Mathe/Sin(x)`.
+
+- **Jedes Programm importiert, was es benutzt.** Die Module reichen ihre eigenen Abhängigkeiten nicht weiter; fehlt ein Name, nennt die Meldung die passende `#import`-Zeile.
+- **Ein Typ ist überall derselbe**, gleich über wie viele Module er ins Programm kommt.
+- **`#lade "std/…"` erzeugt eine Warnung (E0060):** `#lade` legt eigene Typen an, die nicht zu denen anderer Module passen. Es verbindet die Dateien eines Moduls.
+
+Welches Modul wie eingebunden wird, steht in [`k/stdlib.md`](k/stdlib.md).
 
 #### Modulparameter (`#parameter`)
 
@@ -640,7 +652,8 @@ Ohne weitere Angabe sieht ein Importeur jeden Namen der Dateiebene. **`#lokal`**
 ```
 
 - Die Grenze ist das Modul: Mit `#lade` verbundene Dateien sehen den Namen, erst `#import` hält ihn zurück. Ein `#import` ohne Namen bringt ihn nicht mit, er stößt also beim Importeur nirgends an.
-- Es geht vor Konstanten, Typen, Verträgen, Routinen, globalen Variablen, `fremd`-Bereichen und benannten `#import`, nicht vor Feldern, Methoden und `impl`. Die Überladungen eines Namens sind alle lokal oder alle sichtbar.
+- `#lokal #import "datei.sss".` macht die Namen einer Datei nur im eigenen Modul sichtbar und reicht sie nicht weiter. Kommt derselbe Name auch über ein sichtbares `#import`, gilt der sichtbare.
+- `#lokal` geht vor Konstanten, Typen, Verträgen, Routinen, globalen Variablen, `fremd`-Bereichen und `#import`, nicht vor Feldern, Methoden und `impl`. Die Überladungen eines Namens sind alle lokal oder alle sichtbar.
 - Ein lokaler Typ darf nicht in Signaturen, Feldern und Aliassen vorkommen, die Importeure sehen.
 - Verstöße meldet E0059 und zeigt die lokale Deklaration.
 
@@ -748,7 +761,8 @@ impl Spieler
 ### 11. Fremdschnittstelle zu C (`fremd`)
 
 ```sss
-#lade "std/speicher.sss"          ## für Option[T]
+#import "std/speicher.sss".          ## für Option[T]
+#import "std/kern.sss".
 
 SQLite    || #bibliothek »sqlite3«.
 Datenbank || fremd typ.             ## undurchsichtig, nur hinter '*'
@@ -777,7 +791,7 @@ C || fremd »c«
 - Erlaubte Typen: `G8`–`G64`, `N8`–`N64`, `D32`, `D64`, Zeiger (`*T`, `[*]T`, auch in `Option[…]`), Varianten ohne Nutzdaten mit festem Tag-Typ (nur dorthin, wo C nicht schreibt) und `Einheit` als Rückgabe. Schablonen gehen per Zeiger (`*S`) oder als Wert nach Plattform-ABI (Win64 und SysV).
 - **Variadische C-Funktionen (`name | ...`), Callbacks & `errno`:** Variadische Parameter mit C-Standardpromotion und Feldspreizung (`..feld`), benannte SSS-Routinen und Lambdas als C-Funktionszeiger-Callbacks (nativ und VM) sowie `CFehlerkennung` / `CFehler` in `std/c.sss`.
 - **Export als C-Bibliothek (`#export`):** Routinen auf oberster Ebene mit `#export` oder `#export »name«` lassen sich mit `--backend x64 --bib` als gemeinsame Bibliothek (`.dll` + `.lib` bzw. `.so`) oder mit `-c` statisch exportieren; `--dekl <datei.h>` erzeugt den passenden C-Header mit `<stdint.h>`-Typen und `struct`-Definitionen. Globale Initialisierungen (`__init`) laufen beim ersten Aufruf genau einmal, jeder aufrufende C-Faden erhält lazy seine eigene Laufzeit mit automatischem Aufräumhook beim Fadenende.
-- Hinter den Bytes eines Textliterals steht ein Nullbyte, `text/daten` ist dann ein C-Text; ein zur Laufzeit gebauter Text (`{ /daten = …; /länge = … }`) muss nicht abgeschlossen sein. Zurück führt `CTextBytes` aus `#lade "std/c.sss"`, dort stehen auch `CLang`, `CGröße` u. a.
+- Hinter den Bytes eines Textliterals steht ein Nullbyte, `text/daten` ist dann ein C-Text; ein zur Laufzeit gebauter Text (`{ /daten = …; /länge = … }`) muss nicht abgeschlossen sein. Zurück führt `CTextBytes` aus `#import "std/c.sss".`, dort stehen auch `CLang`, `CGröße` u. a.
 - `»c«` ist die C-Laufzeit. Andere Bibliotheken werden neben der Quelldatei und dann in den Systempfaden gesucht; DLLs werden nicht kopiert.
 
 Einzelheiten: [`k/ffi.md`](k/ffi.md).
@@ -837,7 +851,8 @@ Einzelheiten: [`k/conditional-compilation.md`](k/conditional-compilation.md).
 ### 13. Speicher vom Betriebssystem (`Haldenwirt` & `Systemspeicherwirt`)
 
 ```sss
-#lade "std/speicher.sss"
+#import "std/speicher.sss".
+#import "std/kern.sss".
 
 Ausführen || () -> G32
 {
@@ -874,6 +889,7 @@ Für `G32`, `N32`, `G64` und `N64`, sequentiell konsistent. `Addieren` läuft be
 
 ```sss
 Parallel || #import "std/parallel.sss".
+#import "std/kern.sss".
 
 Arbeite || (ergebnis | *N64) { *ergebnis = 42. }
 
@@ -881,7 +897,7 @@ Ausführen || () -> G32
 {
     ergebnis | N64.
     faden; fehler |= Parallel/Starten(Arbeite; &ergebnis).
-    annahme(fehler == Parallel/Fehler/KeinFehler).
+    annahme(fehler == Fehler/KeinFehler).
     Parallel/Warten(&faden).
     annahme(ergebnis == 42).
     ergo 0.
@@ -958,11 +974,11 @@ Einzelheiten: [`k/introspection.md`](k/introspection.md).
 Jede Übersetzung läuft in einer **Werkbank**, einer Schale um den gesamten Ersteller. Ein Bauskript erzeugt eine weitere, baut darin das eigentliche Programm und lässt sich benachrichtigen.
 
 ```sss
-#lade "std/ersteller.sss"
+Ersteller || #import "std/ersteller.sss".
 
 Zähler || schablone { fehler | G32. }
 
-Behandle || (z | *Zähler; e | Ereignis) -> Antwort
+Behandle || (z | *Zähler; e | Ersteller/Ereignis) -> Ersteller/Antwort
 {
     weiche e
     {
@@ -975,7 +991,7 @@ Behandle || (z | *Zähler; e | Ereignis) -> Antwort
 Bauen || () -> Bool
 {
     z | Zähler.
-    bank |= Werkbank/Neu(»spiel«).
+    bank |= Ersteller/Werkbank/Neu(»spiel«).
     final bank/Zerstöre().
     bank/einstellungen/backend = /X64.
     bank/einstellungen/ausgabe = »spiel.exe«.
@@ -1020,7 +1036,7 @@ Alle Kernfeatures lassen sich direkt mit dem Ersteller ausführen:
 | [`d/beispiel_wuerfel.sss`](d/beispiel_wuerfel.sss) | `std/grafik`: sich drehender Würfel im Fenster (Windows, Linux; nativ) | `e/sss --backend x64 -o e/wuerfel.exe d/beispiel_wuerfel.sss` |
 | [`d/beispiel_snake.sss`](d/beispiel_snake.sss) | Spiel Snake im Fenster, gezeichnet mit D3D12 und OTF-Schrift (`IntelOneMono-Bold.otf`) | `e/sss d/beispiel_snake.sss` |
 | [`d/beispiel_wieland_kern.sss`](d/beispiel_wieland_kern.sss) | `std/wieland`: Kern ohne Fenster (Einzelbild, Kennungen, typsicherer Zustand, Eingaben) | `e/sss d/beispiel_wieland_kern.sss` |
-| [`d/beispiel_lade_und_import.sss`](d/beispiel_lade_und_import.sss) | Dieselbe Bibliotheksdatei per `#lade` und über das `#import` von Wieland: jede Deklaration gibt es nur einmal | `e/sss d/beispiel_lade_und_import.sss` |
+| [`d/beispiel_lade_und_import.sss`](d/beispiel_lade_und_import.sss) | `#lade` für Teile des eigenen Programms, `#import` für die Bibliothek: jeder Typ ist überall derselbe | `e/sss d/beispiel_lade_und_import.sss` |
 | [`d/beispiel_wieland_einzelmodul.sss`](d/beispiel_wieland_einzelmodul.sss) | `std/wieland/verteilungen.sss` allein laden, ohne den Rest von Wieland und ohne Fenster | `e/sss d/beispiel_wieland_einzelmodul.sss` |
 | [`d/beispiel_wieland_zeichnen.sss`](d/beispiel_wieland_zeichnen.sss) | `std/wieland`: eine Karte mit Text und Symbolen in ein Bild gezeichnet (SDF-Shader), als Zeichen ausgegeben | `e/sss d/beispiel_wieland_zeichnen.sss` |
 | [`d/beispiel_wieland_kacheln.sss`](d/beispiel_wieland_kacheln.sss) | `std/wieland`: Kachelzeichner ohne Grafikkarte, gibt je Einzelbild die neu gemalten Kacheln aus | `e/sss d/beispiel_wieland_kacheln.sss` |

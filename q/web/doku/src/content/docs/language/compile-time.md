@@ -86,7 +86,9 @@ Ausführen || () -> G32
 
 | Directive | Effect |
 |---|---|
-| `#lade "file.sss"` | includes the file; each file only once |
+| `#lade "file.sss"` | joins the file with this one, as parts of one module; each file only once |
+| `#import "file.sss".` | imports the file as a module of its own; its names go into your scope and are passed on |
+| `#lokal #import "file.sss".` | the same, but the names are [not passed on](#local-names) to whoever imports your file |
 | `Name \|\| #import "file.sss".` | imports the file as a namespace, used as `Name/…` |
 | `Name \|\| #import "file.sss" { /PARAMETER = value }.` | the same with [module parameters](#module-parameters) |
 
@@ -249,10 +251,12 @@ M || #import "modul.sss" { /TIEFE = 64 }.   ## a local parameter can be set, but
 #ausgabe M/PUFFER                           ## E0059: local in its module, with the place of the declaration
 ```
 
-- It stands before constants, types, contracts, routines, global variables, `fremd` areas and named imports,
+- It stands before constants, types, contracts, routines, global variables, `fremd` areas and imports,
   or before a block of them. Fields, methods and `impl` cannot be local.
 - The boundary is the module, not the file: files joined by `#lade` see the name, only `#import` holds it back.
   An `#import` without a name does not bring it along, so it cannot clash with your own names.
+- `#lokal #import "file.sss".` uses the names of a file without passing them on. If the same name also arrives through
+  a visible import, the visible one wins.
 - A local type must not appear in anything importers can see: signatures, fields, aliases, global variables.
 - All overloads of a name are local or none.
 - `#lokal` and `#export` may be combined: visible to C, not to importers.

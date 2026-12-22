@@ -1,13 +1,15 @@
 ## Standardmodul: Text — Textwirt, Suchen, Teilen und Zahlen lesen (k/stdlib.md 4.2)
 ##
-## Einbinden mit:  #import "std/text.sss".   oder   TextHilfen || #import "std/text.sss".
+## Einbinden mit:  #import "std/text.sss".
 ##
 ## Ein `Text` besitzt seine Bytes nicht. Alles, was Ausschnitte liefert, kopiert nicht; die
 ## Ergebnisse gelten so lange wie der Ausgangstext. Stellen und Längen zählen Bytes.
 
-#import "std/sammlung/gemeinsam.sss".
-#import "std/sammlung/liste.sss".
-#import "std/ea.sss".
+#lokal #import "std/sammlung/gemeinsam.sss".
+#lokal #import "std/sammlung/liste.sss".
+#lokal #import "std/ea.sss".
+#lokal #import "std/kern.sss".
+#lokal #import "std/speicher.sss".
 
 ##* Ein Unicode-Codepunkt
 Zeichen || typ = N32.
@@ -137,7 +139,7 @@ impl Text
     ##* Die Bytes `von..bis` ohne Kopie
     Teiltext || (*ego; von | N64; bis | N64) -> Text
     {
-        wenn von > bis ∨ bis > ego/länge { StdKern/Panik(»Teiltext: Grenzen außerhalb des Textes«). }
+        wenn von > bis ∨ bis > ego/länge { Panik(»Teiltext: Grenzen außerhalb des Textes«). }
         wenn von == bis { ergo »«. }
         ergo { /daten = ego/daten + von; /länge = bis - von }.
     }
@@ -276,7 +278,7 @@ impl Text
     ##* Die Teile zwischen den Trennern; `»a,,b«` ergibt »a«, »« und »b«
     Teile || (*ego; trenner | Text) -> TeileIterator
     {
-        wenn trenner/länge == 0 { StdKern/Panik(»Teile: der Trenner ist leer«). }
+        wenn trenner/länge == 0 { Panik(»Teile: der Trenner ist leer«). }
         ergo { /text = *ego; /trenner = trenner; /stelle = 0; /fertig = unwahr }.
     }
 
@@ -333,7 +335,7 @@ impl Text
     }
 }
 
-impl StdKern/Iterator für ZeichenIterator
+impl Iterator für ZeichenIterator
 {
     Element || typ = Zeichen.
 
@@ -370,7 +372,7 @@ impl StdKern/Iterator für ZeichenIterator
     }
 }
 
-impl StdKern/Iterator für ZeilenIterator
+impl Iterator für ZeilenIterator
 {
     Element || typ = Text.
 
@@ -387,7 +389,7 @@ impl StdKern/Iterator für ZeilenIterator
     }
 }
 
-impl StdKern/Iterator für TeileIterator
+impl Iterator für TeileIterator
 {
     Element || typ = Text.
 
@@ -604,7 +606,7 @@ impl Formatierbar für Textwirt
     }
 }
 
-impl StdKern/Gleich für Textwirt
+impl Gleich für Textwirt
 {
     IstGleich || (*ego; andere | *Textwirt) -> Bool
     {
@@ -612,7 +614,7 @@ impl StdKern/Gleich für Textwirt
     }
 }
 
-impl StdKern/Ordnung für Textwirt
+impl Ordnung für Textwirt
 {
     Vergleiche || (*ego; andere | *Textwirt) -> G32
     {
@@ -624,15 +626,15 @@ impl StdKern/Ordnung für Textwirt
     }
 }
 
-impl StdKern/MitStreuung für Textwirt
+impl MitStreuung für Textwirt
 {
-    Streue || (*ego; streuer | *StdKern/Streuer)
+    Streue || (*ego; streuer | *Streuer)
     {
         streuer/SchreibeText(ego/AlsText()).
     }
 }
 
-impl StdKern/MitFreigabe für Textwirt
+impl MitFreigabe für Textwirt
 {
     Freigeben || (*ego)
     {
@@ -647,7 +649,7 @@ impl StdKern/MitFreigabe für Textwirt
     }
 }
 
-impl StdKern/MitKlon für Textwirt
+impl MitKlon für Textwirt
 {
     Klone || (*ego) -> Ego
     {

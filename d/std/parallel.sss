@@ -5,8 +5,8 @@
 ## Datenrennen verhindert der Ersteller nicht.
 ## Auf jeden gestarteten Faden muss genau einmal gewartet werden, außer er wird losgelöst.
 
-#import "std/kern_import.sss".
-#import "std/speicher.sss".
+#lokal #import "std/kern.sss".
+#lokal #import "std/speicher.sss".
 
 Faden || schablone
 {
@@ -263,7 +263,7 @@ Kanalleser[T] || schablone
     kanal | *Kanal[T].
 }
 
-impl[T] StdKern/Iterator für Kanalleser[T]
+impl[T] Iterator für Kanalleser[T]
 {
     Element || typ = T.
 
@@ -389,7 +389,7 @@ impl[T] Kanal[T]
     }
 }
 
-impl[T] StdKern/MitIteration für Kanal[T]
+impl[T] MitIteration für Kanal[T]
 {
     Iter || typ = Kanalleser[T].
 
@@ -399,7 +399,7 @@ impl[T] StdKern/MitIteration für Kanal[T]
     }
 }
 
-impl[T] StdKern/MitFreigabe für Kanal[T]
+impl[T] MitFreigabe für Kanal[T]
 {
     ##* Gibt den Puffer zurück. Kein Faden darf den Kanal dann noch benutzen; Werte, die noch darin liegen,
     ##* gehen verloren.

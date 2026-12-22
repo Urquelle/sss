@@ -1,6 +1,6 @@
 ## Standardmodul: Statistik eines Baus in einer Werkbank (k/workbench.md, Abschnitt 6)
 ##
-## Einbinden mit:  #lade "std/ersteller_statistik.sss"
+## Einbinden mit:  #import "std/ersteller_statistik.sss".
 ##
 ## Hört auf die Ereignisse einer Werkbank und fasst sie zusammen: Dateien, Module, Routinen, Komplexität,
 ## Zeit je Phase, Datei, Routine und Faden sowie die Diagnosen.
@@ -16,10 +16,11 @@
 ##
 ## Die Texte eines Ereignisses gelten nur während des Rückrufs; die Statistik kopiert, was sie behält.
 
-#lade "std/ersteller.sss"
-#import "std/sammlung.sss".
-#import "std/text.sss".
-#import "std/ea.sss".
+#lokal #import "std/ersteller.sss".
+#lokal #import "std/sammlung.sss".
+#lokal #import "std/text.sss".
+#lokal #import "std/ea.sss".
+#lokal #import "std/zeit.sss".
 
 STATISTIK_PHASEN || 9.
 STATISTIK_SPITZE || 10.     ## so viele Einträge zeigen die Ranglisten

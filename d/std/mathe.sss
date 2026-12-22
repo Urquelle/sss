@@ -1,15 +1,14 @@
 ## Standardmodul: Mathe — Skalarfunktionen, Vektoren, Matrizen und Quaternionen (k/stdlib.md 6)
 ##
-## Einbinden mit:  Mathe || #import "std/mathe.sss".   oder   #lade "std/mathe.sss"
+## Einbinden mit:  Mathe || #import "std/mathe.sss".
 ##
 ## Die Skalarfunktionen gelten für D32 und D64, Winkel stehen im Bogenmaß. Vektoren, Matrizen und
 ## Quaternionen rechnen in D32. Koordinaten sind rechtshändig, die Tiefe läuft von 0 bis 1.
 ## Matrizen liegen spaltenweise: `m/werte[spalte * 4 + zeile]`, Vektoren werden rechts angehängt.
 
-#import "std/kern_import.sss".
+#lokal #import "std/kern.sss".
 
-## `Min`, `Max` und `Begrenze` stehen im Kern; wer diese Datei mit `#lade` einbindet, sieht sie ohne Präfix
-mit StdKern/{ Min; Max; Begrenze }.
+## `Min`, `Max` und `Begrenze` stehen in `std/kern.sss`
 
 PI  || 3,141592653589793.
 TAU || 6,283185307179586.
@@ -136,10 +135,10 @@ impl Vek2
     }
 }
 
-impl StdKern/Addierbar für Vek2 { Addiere || (*ego; andere | *Vek2) -> Vek2 { ergo ego/Plus(*andere). } }
-impl StdKern/Subtrahierbar für Vek2 { Subtrahiere || (*ego; andere | *Vek2) -> Vek2 { ergo ego/Minus(*andere). } }
-impl StdKern/Multiplizierbar für Vek2 { Multipliziere || (*ego; andere | *Vek2) -> Vek2 { ergo ego/Mal(*andere). } }
-impl StdKern/Gleich für Vek2
+impl Addierbar für Vek2 { Addiere || (*ego; andere | *Vek2) -> Vek2 { ergo ego/Plus(*andere). } }
+impl Subtrahierbar für Vek2 { Subtrahiere || (*ego; andere | *Vek2) -> Vek2 { ergo ego/Minus(*andere). } }
+impl Multiplizierbar für Vek2 { Multipliziere || (*ego; andere | *Vek2) -> Vek2 { ergo ego/Mal(*andere). } }
+impl Gleich für Vek2
 {
     IstGleich || (*ego; andere | *Vek2) -> Bool { ergo ego/x == andere/x ∧ ego/y == andere/y. }
 }
@@ -221,10 +220,10 @@ impl Vek3
     }
 }
 
-impl StdKern/Addierbar für Vek3 { Addiere || (*ego; andere | *Vek3) -> Vek3 { ergo ego/Plus(*andere). } }
-impl StdKern/Subtrahierbar für Vek3 { Subtrahiere || (*ego; andere | *Vek3) -> Vek3 { ergo ego/Minus(*andere). } }
-impl StdKern/Multiplizierbar für Vek3 { Multipliziere || (*ego; andere | *Vek3) -> Vek3 { ergo ego/Mal(*andere). } }
-impl StdKern/Gleich für Vek3
+impl Addierbar für Vek3 { Addiere || (*ego; andere | *Vek3) -> Vek3 { ergo ego/Plus(*andere). } }
+impl Subtrahierbar für Vek3 { Subtrahiere || (*ego; andere | *Vek3) -> Vek3 { ergo ego/Minus(*andere). } }
+impl Multiplizierbar für Vek3 { Multipliziere || (*ego; andere | *Vek3) -> Vek3 { ergo ego/Mal(*andere). } }
+impl Gleich für Vek3
 {
     IstGleich || (*ego; andere | *Vek3) -> Bool { ergo ego/x == andere/x ∧ ego/y == andere/y ∧ ego/z == andere/z. }
 }
@@ -294,10 +293,10 @@ impl Vek4
     }
 }
 
-impl StdKern/Addierbar für Vek4 { Addiere || (*ego; andere | *Vek4) -> Vek4 { ergo ego/Plus(*andere). } }
-impl StdKern/Subtrahierbar für Vek4 { Subtrahiere || (*ego; andere | *Vek4) -> Vek4 { ergo ego/Minus(*andere). } }
-impl StdKern/Multiplizierbar für Vek4 { Multipliziere || (*ego; andere | *Vek4) -> Vek4 { ergo ego/Mal(*andere). } }
-impl StdKern/Gleich für Vek4
+impl Addierbar für Vek4 { Addiere || (*ego; andere | *Vek4) -> Vek4 { ergo ego/Plus(*andere). } }
+impl Subtrahierbar für Vek4 { Subtrahiere || (*ego; andere | *Vek4) -> Vek4 { ergo ego/Minus(*andere). } }
+impl Multiplizierbar für Vek4 { Multipliziere || (*ego; andere | *Vek4) -> Vek4 { ergo ego/Mal(*andere). } }
+impl Gleich für Vek4
 {
     IstGleich || (*ego; andere | *Vek4) -> Bool
     {
@@ -528,10 +527,10 @@ impl Mat4
     }
 }
 
-impl StdKern/Addierbar für Mat4 { Addiere || (*ego; andere | *Mat4) -> Mat4 { ergo ego/Plus(*andere). } }
-impl StdKern/Subtrahierbar für Mat4 { Subtrahiere || (*ego; andere | *Mat4) -> Mat4 { ergo ego/Minus(*andere). } }
-impl StdKern/Multiplizierbar für Mat4 { Multipliziere || (*ego; andere | *Mat4) -> Mat4 { ergo ego/Mal(*andere). } }
-impl StdKern/Gleich für Mat4
+impl Addierbar für Mat4 { Addiere || (*ego; andere | *Mat4) -> Mat4 { ergo ego/Plus(*andere). } }
+impl Subtrahierbar für Mat4 { Subtrahiere || (*ego; andere | *Mat4) -> Mat4 { ergo ego/Minus(*andere). } }
+impl Multiplizierbar für Mat4 { Multipliziere || (*ego; andere | *Mat4) -> Mat4 { ergo ego/Mal(*andere). } }
+impl Gleich für Mat4
 {
     IstGleich || (*ego; andere | *Mat4) -> Bool
     {
@@ -658,10 +657,10 @@ impl Quat
     }
 }
 
-impl StdKern/Addierbar für Quat { Addiere || (*ego; andere | *Quat) -> Quat { ergo ego/Plus(*andere). } }
-impl StdKern/Subtrahierbar für Quat { Subtrahiere || (*ego; andere | *Quat) -> Quat { ergo ego/Minus(*andere). } }
-impl StdKern/Multiplizierbar für Quat { Multipliziere || (*ego; andere | *Quat) -> Quat { ergo ego/Mal(*andere). } }
-impl StdKern/Gleich für Quat
+impl Addierbar für Quat { Addiere || (*ego; andere | *Quat) -> Quat { ergo ego/Plus(*andere). } }
+impl Subtrahierbar für Quat { Subtrahiere || (*ego; andere | *Quat) -> Quat { ergo ego/Minus(*andere). } }
+impl Multiplizierbar für Quat { Multipliziere || (*ego; andere | *Quat) -> Quat { ergo ego/Mal(*andere). } }
+impl Gleich für Quat
 {
     IstGleich || (*ego; andere | *Quat) -> Bool
     {

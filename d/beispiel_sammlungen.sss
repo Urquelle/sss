@@ -2,8 +2,9 @@
 ## Aufruf: e/sss d/beispiel_sammlungen.sss
 ## Nativ:  e/sss --backend x64 -o e/sammlungen.exe d/beispiel_sammlungen.sss
 
-#lade "std/sammlung.sss"
-#lade "std/ea.sss"
+#import "std/sammlung.sss".
+#import "std/ea.sss".
+#import "std/speicher.sss".
 
 Absteigend || (a | *G32; b | *G32) -> G32 { ergo *b - *a. }
 

@@ -117,6 +117,7 @@ modul_prüfer_alle_prüfungen_ausführen(SPF_schöpfer_t* schöpfer, Modul_Prüf
     modul_prüfer_ausführen(schöpfer, prüfer, bis_text("Modul #programmparameter: ein Wert im ganzen Programm (sss-by8.3)"), modul_prüfer_programmparameter_prüfen, ausgabe);
     modul_prüfer_ausführen(schöpfer, prüfer, bis_text("Modul #programmparameter: Fehlermeldungen (sss-by8.3)"), modul_prüfer_programmparameter_fehler_prüfen, ausgabe);
     modul_prüfer_ausführen(schöpfer, prüfer, bis_text("Modul #lokal: Zugriff von außen (sss-by8.4)"), modul_prüfer_lokaler_zugriff_prüfen, ausgabe);
+    modul_prüfer_ausführen(schöpfer, prüfer, bis_text("Modul #lokal #import, Vorgaben eines Vertrags, #lade der Bibliothek (sss-by8.8)"), modul_prüfer_lokaler_import_prüfen, ausgabe);
     modul_prüfer_ausführen(schöpfer, prüfer, bis_text("Modul #lokal: Typen in sichtbaren Signaturen, falsche Stellen (sss-by8.4)"), modul_prüfer_lokale_typen_prüfen, ausgabe);
 }
 
@@ -1266,7 +1267,6 @@ modul_prüfer_lokale_typen_prüfen(SPF_schöpfer_t* schöpfer, Modul_Prüfer* pr
         // Falsche Stellen
         { "#lokal impl S { }", 1 },
         { "#lokal #lade »k.sss«", 1 },
-        { "#lokal #import »k.sss«.", 1 },
         { "#lokal #umgebung f | G32 = 1.", 1 },
         { "#lokal #parameter (P | G32 = 1).", 1 },
         { "#lokal { #ausgabe 1 }", 1 },
@@ -1289,6 +1289,87 @@ modul_prüfer_lokale_typen_prüfen(SPF_schöpfer_t* schöpfer, Modul_Prüfer* pr
         qs_lokal_analysieren(&lokal, quelle, "", &lokale, &fehler);
         TEST_ANNAHME_GL_G32(fälle[i].lokale, lokale, (char*)fälle[i].text);
         TEST_ANNAHME_GL_G32(fälle[i].lokale, fehler, (char*)fälle[i].text);
+    }
+    return prüfung_ergebnis_erfolg();
+}
+
+// `#lokal #import "…"` reicht nichts weiter, und die Vorgabe eines Vertrags gilt mit den Namen seines Moduls
+Prüfung_Ergebnis
+modul_prüfer_lokaler_import_prüfen(SPF_schöpfer_t* schöpfer, Modul_Prüfer* prüfer)
+{
+    (void)prüfer;
+    QS_virtuelle_datei_t dateien[] = {
+        { .pfad = "lk/p.sss", .inhalt = "P || schablone { x | G32. }\n"
+                                        "Q || (p | P) -> G32 { ergo p/x. }\n"
+                                        "Q || (n | G32) -> G32 { ergo n. }\n" },
+        { .pfad = "lk/q.sss", .inhalt = "#lokal #import »p.sss«.\n"
+                                        "R || () -> P { ergo { /x = 3 }. }\n"
+                                        "S || (p | P) -> G32 { ergo Q(p) + Q(1). }\n" },
+        { .pfad = "lk/r1.sss", .inhalt = "#lokal #import »p.sss«.\n#import »p.sss«.\n" },
+        { .pfad = "lk/r2.sss", .inhalt = "#import »p.sss«.\n#lokal #import »p.sss«.\n" },
+        { .pfad = "lk/v.sss", .inhalt = "#lokal HILF || 3.\n"
+                                        "#lokal Hf || (n | G32) -> G32 { ergo n. }\n"
+                                        "V || vertrag { A || (*ego) -> G32. B || (*ego) -> G32 { ergo Hf(HILF) + ego/A(). } }\n"
+                                        "VG[R] || vertrag { C || (*ego; r | R) -> R { ergo r. } D || (*ego) -> G32 { ergo Hf(HILF). } }\n" },
+        { .pfad = "lk/w.sss", .inhalt = "MITTE || 4.\n"
+                                        "Wiegbar || vertrag { Gewicht || (*ego) -> N64. }\n"
+                                        "impl G32 { Doppelt || (*ego) -> N64 { ergo N64(*ego * 2). } }\n"
+                                        "impl Wiegbar für N8 { Gewicht || (*ego) -> N64 { ergo 5. } }\n"
+                                        "Punkt || schablone { x | N64. }\n"
+                                        "impl Punkt { Neu || (x | N64) -> Punkt { ergo { /x = x }. } }\n" },
+    };
+    static const struct
+    {
+        const char* kopf;
+        const char* rumpf;
+        g32 lokale;
+    } fälle[] = {
+        { "#import »q.sss«.", "#ausgabe S(R())", 0 },
+        { "#import »q.sss«.\n#import »p.sss«.", "p | P = R(). #ausgabe Q(p) + S(p)", 0 },
+        { "#import »p.sss«.\n#import »q.sss«.", "p | P = R(). #ausgabe Q(p) + S(p)", 0 },
+        { "#import »q.sss«.\nP || 3.\nQ || () -> G32 { ergo 1. }", "#ausgabe P + Q()", 0 },
+        { "#import »r1.sss«.", "p | P = {}. #ausgabe Q(p)", 0 }, // einmal sichtbar genügt
+        { "#import »r2.sss«.", "p | P = {}. #ausgabe Q(p)", 0 },
+        // Was ein Modul für sich behält, bringt es nicht mit: das #lade zählt
+        { "#import »q.sss«.\n#lade »p.sss«", "p | P = {}. #ausgabe Q(p)", 0 },
+        { "#import »q.sss«.", "p | *P.", 1 },
+        { "#import »q.sss«.", "#ausgabe Q(1)", 1 },
+        { "M || #import »q.sss«.", "#ausgabe M/Q(1)", 1 },
+        { "#import »v.sss«.\nHf || 7.\nT || schablone { }\nimpl V für T { A || (*ego) -> G32 { ergo 1. } }\nimpl VG[G32] für T { }",
+          "t | T. #ausgabe t/B() + t/C(1) + t/D()", 0 },
+        { "M || #import »v.sss«.\nT[X] || schablone { x | X. }\nimpl[X] M/V für T[X] { A || (*ego) -> G32 { ergo 1. } }",
+          "t | T[N8] = {}. #ausgabe t/B()", 0 },
+        // Konstanten binden ein `#import` ohne Namen nur ein, wenn sie etwas daraus brauchen
+        { "#import »w.sss«.\nArt || variante(N8) { A. B. }\nN || N64(Art/B) + 1.", "f | [N]G32. annahme(f/länge == 2).", 0 },
+        { "#import »w.sss«.\nN || MITTE + 1.\nK || N * 2.", "f | [K]G32. annahme(f/länge == 10).", 0 },
+        { "#import »w.sss«.\nA || G32(3).\nN || #! A/Doppelt().", "f | [N]G32. annahme(f/länge == 6).", 0 },
+        { "#import »w.sss«.\nA || N8(3).\nN || #! A/Gewicht().", "f | [N]G32. annahme(f/länge == 5).", 0 },
+        { "#import »w.sss«.\nHole || () -> N64 { p | Punkt = { /x = 7 }. ergo p/x. }\nN || #! Hole().",
+          "f | [N]G32. annahme(f/länge == 7).", 0 },
+    };
+    for (g32 i = 0; i < (g32)(sizeof(fälle) / sizeof(fälle[0])); ++i)
+    {
+        SPF_schöpfer_t lokal = qs_modul_schöpfer_neu(schöpfer->pspeicher, dateien, 6);
+        g32 lokale = 0;
+        g32 fehler = 0;
+        qs_lokal_analysieren(&lokal, fälle[i].kopf, fälle[i].rumpf, &lokale, &fehler);
+        TEST_ANNAHME_GL_G32(fälle[i].lokale, lokale, (char*)fälle[i].kopf);
+        TEST_ANNAHME(fälle[i].lokale > 0 || fehler == 0, (char*)fälle[i].kopf);
+    }
+
+    // Ein Programm importiert die Bibliothek; `#lade` ist nur eine Warnung
+    static const char* const geladen[] = { "#lade \"std/zufall.sss\"", "#import \"std/zufall.sss\"." };
+    for (g32 i = 0; i < 2; ++i)
+    {
+        BIS_speicher_t sp = bis_speicher_arena(BIS_SPEICHER_MERKMAL_0);
+        SPF_schöpfer_t lokal = spf_schöpfer(&sp, &sp, bis_bs());
+        SPF_lexer_t* lexer = spf_lexer(&sp, bis_text("lk/haupt.sss"), bis_text((char*)geladen[i]));
+        SPF_syntax_t* syntax = spf_syntax(&lokal, bis_text("lk/haupt.sss"), spf_lexer_starten(&lokal, lexer, 0));
+        spf_syn_starten(syntax, 0);
+        TEST_ANNAHME(spf_diagnostik_hat_meldung(syntax->diagnostik, SPF_FEHLER_KENNUNG_BIBLIOTHEK_GELADEN) == (i == 0),
+            "Warnung vor #lade der Standardbibliothek");
+        TEST_ANNAHME(!spf_diagnostik_hat_abbruchgrund(syntax->diagnostik), "Eine Warnung ist kein Fehler");
+        bis_speicher_arena_zerstören(&sp);
     }
     return prüfung_ergebnis_erfolg();
 }

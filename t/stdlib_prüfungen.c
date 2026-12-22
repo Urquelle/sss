@@ -226,7 +226,7 @@ stdlib_prüfer_argumente_prüfen(SPF_schöpfer_t* schöpfer, Stdlib_Prüfer* pr�
     BIS_betriebssystem_t bs = bis_bs();
     SPF_ir_modul_t* modul = qs_x64_text_zu_ir(
         &sp, bs, bis_text("e/qs_stdlib_argumente.sss"),
-        bis_text("#lade \"std/system.sss\"\n"
+        bis_text("#import \"std/system.sss\". #import \"std/ea.sss\".\n"
                  "Ausführen || () -> G32 { a | []Text = Argumente(). für i | 0..a/länge { AusgabeZeile(»[{}]«; a[i]). } ergo 0. }\n"),
         SPF_SICHERHEIT_DEBUG, SPF_OPT_STUFE_O2);
     TEST_ANNAHME(modul != NULL, "IR fehlt");
@@ -268,14 +268,14 @@ stdlib_prüfer_abbruch_prüfen(SPF_schöpfer_t* schöpfer, Stdlib_Prüfer* prüf
         { "Kern || #import \"std/kern.sss\".\n"
           "Ausführen || () -> G32 { t | Text = »selbst gebaut«. Kern/Panik(t). ergo 0. }\n",
           "selbst gebaut" },
-        { "#lade \"std/sammlung.sss\"\n"
+        { "#import \"std/sammlung.sss\".\n"
           "Ausführen || () -> G32 { l | Liste[G32]. l/Anhängen(1). w |= l/Entfernen(5). ergo w. }\n",
           "Stelle außerhalb der Liste" },
-        { "#lade \"std/sammlung.sss\"\n"
+        { "#import \"std/sammlung.sss\". #import \"std/speicher.sss\".\n"
           "Ausführen || () -> G32 { m | [32]N8. p | Pufferwirt = Pufferwirt/Neu(m).\n"
           "    l | Liste[G64] = Liste[G64]/Neu(&p). für i | 0..100 { l/Anhängen(G64(i)). } ergo 0. }\n",
           "kein Speicher" },
-        { "#lade \"std/text.sss\"\n"
+        { "#import \"std/text.sss\".\n"
           "Ausführen || () -> G32 { t | Text = »ab«. u | Text = t/Teiltext(1; 9). ergo G32(u/länge). }\n",
           "Teiltext" },
     };
@@ -462,6 +462,69 @@ stdlib_prüfer_modulparameter_prüfen(SPF_schöpfer_t* schöpfer, Stdlib_Prüfer
     (void)schöpfer;
     (void)prüfer;
     return qs_stdlib_programm_prüfen("t/stdlib/modulparameter.sss");
+}
+
+// Jedes Modul muss alles, was es braucht, selbst importieren, und `#lade` verbindet nur Teile eines Moduls
+// (k/stdlib.md 1.1). Die Teile von Wieland prüft »Jedes Modul einzeln laden«
+Prüfung_Ergebnis
+stdlib_prüfer_module_einzeln_prüfen(SPF_schöpfer_t* schöpfer, Stdlib_Prüfer* prüfer)
+{
+    (void)schöpfer;
+    (void)prüfer;
+    static const char* const module[] = {
+        "atomar", "c", "datei", "datum", "diff", "ea", "ersteller", "ersteller_statistik", "fenster", "json", "kern",
+        "mathe", "mathe/rechteck", "parallel", "pfad", "prüf", "regex", "sammlung", "sammlung/algorithmen",
+        "sammlung/gemeinsam", "sammlung/liste", "sammlung/menge", "sammlung/ring", "sammlung/tabelle", "seiten",
+        "selbst", "speicher", "syntax", "system", "system_gemeinsam", "text", "zeit", "zeitplan", "zufall",
+        "grafik/bild", "grafik/d3d12", "grafik/einheit", "grafik/hlsl", "grafik/kennungsliste", "grafik/schrift",
+        "grafik/software", "grafik/zeichner2d",
+    };
+    static const g32 anzahl = (g32)(sizeof(module) / sizeof(module[0]));
+    for (g32 i = 0; i < anzahl; ++i)
+    {
+        BIS_speicher_t sp = bis_speicher_arena(BIS_SPEICHER_MERKMAL_0);
+        char quelle[256];
+        snprintf(quelle, sizeof(quelle),
+            "M || #import \"std/%s.sss\".\nAusführen || () -> G32 { ergo 0. }\n", module[i]);
+        QS_x64_frontend_t frontend = {0};
+        w32 gut = qs_x64_frontend(&sp, bis_bs(), bis_text("e/qs_std_modul.sss"), bis_text(quelle), &frontend);
+        TEST_ANNAHME(gut, (char*)module[i]);
+
+        // Keine Datei, die ein eigenes Modul ist, kommt per #lade in ein anderes
+        SPF_schöpfer_t lokal = spf_schöpfer(&sp, &sp, bis_bs());
+        char pfad[256];
+        snprintf(pfad, sizeof(pfad), "d/std/%s.sss", module[i]);
+        BIS_datei_t datei = {0};
+        TEST_ANNAHME(spf_schöpfer_datei_einlesen(&lokal, &sp, bis_text(pfad), &datei), pfad);
+        SPF_lexer_t* lexer = spf_lexer(&sp, bis_text(pfad), datei.inhalt);
+        SYN_asb_t* asb = spf_syn_starten(spf_syntax(&lokal, bis_text(pfad), spf_lexer_starten(&lokal, lexer, 0)), 0);
+        for (g32 k = 0; k < bis_feld_anzahl(asb->anweisungen); ++k)
+        {
+            const SYN_knoten_t* a = bis_feld_zgr_element(asb->anweisungen, k);
+            for (g32 m = 0; a->herkunft != NULL && m < anzahl; ++m)
+            {
+                char anderes[256];
+                snprintf(anderes, sizeof(anderes), "d/std/%s.sss", module[m]);
+                TEST_ANNAHME(m == i || !bis_text_ist_gleich(a->herkunft->quelle, bis_text(anderes)), anderes);
+            }
+        }
+        bis_speicher_arena_zerstören(&sp);
+    }
+
+    // Fehlt ein Name, nennt die Meldung das Modul, das ihn anbietet, nicht die Teildatei mit der Deklaration
+    static const struct { const char* quelle; const char* abhilfe; } fehlend[] = {
+        { "#import \"std/text.sss\".\nF || (o | Option[G32]) { }\n", "#import \"std/kern.sss\"" },
+        { "#import \"std/json.sss\".\nF || (l | Liste[G32]) { }\n", "#import \"std/sammlung" },
+        { "#import \"std/system.sss\".\nF || (n | CGanz) { }\n", "#import \"std/c.sss\"" },
+        { "#import \"std/wieland.sss\".\nF || (b | Bild) { }\n", "#import \"std/grafik/bild.sss\"" },
+        { "#lade \"std/wieland/palette.sss\"\n", "#import \"std/wieland.sss\"" },
+        { "#lade \"std/text.sss\"\n", "#import \"std/text.sss\"" },
+    };
+    for (size_t i = 0; i < sizeof(fehlend) / sizeof(fehlend[0]); ++i)
+    {
+        TEST_ANNAHME(qs_fremd_meldet(bis_bs(), fehlend[i].quelle, fehlend[i].abhilfe), (char*)fehlend[i].quelle);
+    }
+    return prüfung_ergebnis_erfolg();
 }
 
 Prüfung_Ergebnis
@@ -1203,7 +1266,8 @@ stdlib_prüfer_hlsl_diagnosen_prüfen(SPF_schöpfer_t* schöpfer, Stdlib_Prüfer
     {
         char quelle[2048];
         snprintf(quelle, sizeof(quelle),
-            "#lade \"std/grafik/hlsl.sss\"\n%s\n"
+            "#import \"std/grafik/hlsl.sss\". #import \"std/grafik/einheit.sss\". "
+            "#import \"std/mathe.sss\". #import \"std/kern.sss\".\n%s\n"
             "S || schablone { %s }\n"
             "impl Shader f\xC3\xBCr S\n{\n"
             "  Vertex || (*ego; ein | *Vertexeingabe) -> Vertexausgabe { aus | Vertexausgabe = {}. ergo aus. }\n"
@@ -1290,6 +1354,7 @@ stdlib_prüfer_alle_prüfungen_ausführen(SPF_schöpfer_t* schöpfer, Stdlib_Pr�
     stdlib_prüfer_prüfung_ausführen(schöpfer, prüfer, bis_text("std/json: Lesen, Schreiben, Fehler, Speicher"), stdlib_prüfer_json_prüfen, ausgabe);
     stdlib_prüfer_prüfung_ausführen(schöpfer, prüfer, bis_text("Modulparameter: Ausprägungen, #wenn, Verträge, JSON_TIEFE"), stdlib_prüfer_modulparameter_prüfen, ausgabe);
     stdlib_prüfer_prüfung_ausführen(schöpfer, prüfer, bis_text("Module: #lokal in Rümpfen, Generik, Parametern (sss-by8.4)"), stdlib_prüfer_lokal_prüfen, ausgabe);
+    stdlib_prüfer_prüfung_ausführen(schöpfer, prüfer, bis_text("Standardbibliothek: jedes Modul einzeln importieren, #lade nur für Teile (sss-by8.8)"), stdlib_prüfer_module_einzeln_prüfen, ausgabe);
     stdlib_prüfer_mit_anspruch_ausführen(schöpfer, prüfer, bis_text("Modulparameter: Typen, Schranken, Weiterreichen"), stdlib_prüfer_modultypen_prüfen, ausgabe, QS_ANSPRUCH_GROẞ);
     stdlib_prüfer_prüfung_ausführen(schöpfer, prüfer, bis_text("Speicherwirt: Schranke über Modulgrenzen"), stdlib_prüfer_speicherwirt_prüfen, ausgabe);
     stdlib_prüfer_prüfung_ausführen(schöpfer, prüfer, bis_text("std/prüf: Prüfhelfer"), stdlib_prüfer_pruef_prüfen, ausgabe);
@@ -1301,7 +1366,7 @@ stdlib_prüfer_alle_prüfungen_ausführen(SPF_schöpfer_t* schöpfer, Stdlib_Pr�
     stdlib_prüfer_mit_anspruch_ausführen(schöpfer, prüfer, bis_text("std/wieland: Kern, Zustand, Eingabe, Anordnung und Palette"), stdlib_prüfer_wieland_prüfen, ausgabe, QS_ANSPRUCH_GROẞ);
     stdlib_prüfer_mit_anspruch_ausführen(schöpfer, prüfer, bis_text("std/wieland: Zeichenliste, SDF-Shader (Software und D3D12), Text und Symbole"), stdlib_prüfer_wieland_zeichnen_prüfen, ausgabe, QS_ANSPRUCH_GROẞ);
     stdlib_prüfer_mit_anspruch_ausführen(schöpfer, prüfer, bis_text("std/wieland: Kachelzeichner (Bild wie der Shader, geänderte Kacheln, Speicher)"), stdlib_prüfer_wieland_kacheln_prüfen, ausgabe, QS_ANSPRUCH_GROẞ);
-    stdlib_prüfer_mit_anspruch_ausführen(schöpfer, prüfer, bis_text("std/wieland: neben #lade derselben Bibliotheksdateien (sss-zpmf)"), stdlib_prüfer_lade_und_import_prüfen, ausgabe, QS_ANSPRUCH_GROẞ);
+    stdlib_prüfer_mit_anspruch_ausführen(schöpfer, prüfer, bis_text("std/wieland: neben #import derselben Bibliotheksdateien (sss-zpmf)"), stdlib_prüfer_lade_und_import_prüfen, ausgabe, QS_ANSPRUCH_GROẞ);
     stdlib_prüfer_mit_anspruch_ausführen(schöpfer, prüfer, bis_text("std/wieland: Basis-Komponenten, Steuerelemente, Textfeld und Überlagerungen"), stdlib_prüfer_wieland_komponenten_prüfen, ausgabe, QS_ANSPRUCH_GROẞ);
     stdlib_prüfer_mit_anspruch_ausführen(schöpfer, prüfer, bis_text("std/wieland: Segmentauswahl mit Hervorhebung und Symbolen"), stdlib_prüfer_wieland_segmente_prüfen, ausgabe, QS_ANSPRUCH_GROẞ);
     stdlib_prüfer_mit_anspruch_ausführen(schöpfer, prüfer, bis_text("std/wieland: Erweiterte Eingaben (Textbereich, Zahlen- und Währungsfeld, Schlagwörter, Einmalcode, Kombifeld, Mehrfachauswahl)"), stdlib_prüfer_wieland_eingaben_prüfen, ausgabe, QS_ANSPRUCH_GROẞ);

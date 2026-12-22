@@ -1,6 +1,6 @@
 ## Standardmodul: Wieland — Kachelzeichner, der schnelle Zeichenweg ohne Grafikkarte (k/wieland.md 5.4)
 ##
-## Einbinden mit:  #lade "std/wieland/kachelzeichner.sss"   (kommt auch mit "std/wieland.sss")
+## Teil von `std/wieland.sss`. Einbinden mit:  #import "std/wieland.sss".
 ##
 ## `WielandKachelzeichner` malt eine `Zeichenliste` geradewegs in das Bild einer Textur der `Softwaregrafikeinheit`, ohne
 ## Vertexpuffer, Leitung und Shader. Das Ergebnis gleicht dem des `WielandGrafikzeichner`s bis auf Rundung.
@@ -19,10 +19,11 @@
 ## - Jede Pixelzeile einer Form zerfällt in einen gleichfarbigen Lauf und die Ränder; nur die Ränder rechnen mit dem
 ##   Abstandsfeld.
 
-#lade "../grafik/software.sss"
+#lokal #import "std/grafik/software.sss".
 #lade "zeichnen.sss"
 #lade "text.sss"
 #lade "grafikzeichner.sss"
+#lokal #import "std/kern.sss".
 
 ##* Kantenlänge einer Kachel in Pixeln
 KACHEL_SEITE || 64.
@@ -1004,7 +1005,7 @@ impl WielandKachelzeichner
                 schriften | Option[*Schriftsatz] = /Nichts) -> Fehler
     {
         einheit | *Softwaregrafikeinheit = ego/einheit.
-        wenn einheit/zustand/im_durchgang { StdKern/Panik(»WielandKachelzeichner: der Durchgang ist noch nicht beendet«). }
+        wenn einheit/zustand/im_durchgang { Panik(»WielandKachelzeichner: der Durchgang ist noch nicht beendet«). }
         weiche schriften
         {
             /Etwas(s) => { s/Hochladen(). }
@@ -1099,7 +1100,7 @@ impl WielandKachelzeichner
         h | N64 = KachelStreue(N64(k/x0) * 65536 + N64(k/y0); N64(k/x1) * 65536 + N64(k/y1)).
         wenn b/hat_textur
         {
-            wenn b/textur/kennung == ziel/kennung { StdKern/Panik(»WielandKachelzeichner: das Ziel ist zugleich Textur«). }
+            wenn b/textur/kennung == ziel/kennung { Panik(»WielandKachelzeichner: das Ziel ist zugleich Textur«). }
             quelle | *Bild = ego/einheit/TexturBild(b/textur).
             k/pixel = quelle/Pixel().
             k/breite = G64(quelle/breite).
@@ -1290,7 +1291,7 @@ KachelFläche || (z | *KachelZiel; nr | N64; spalten | N64; breite | G64; höhe 
     z/y1 = KachelKlein(z/y0 + KACHEL_SEITE; höhe).
 }
 
-impl StdKern/MitFreigabe für WielandKachelzeichner
+impl MitFreigabe für WielandKachelzeichner
 {
     ##* Gibt den Speicher zurück; Ziel und Texturen gehören der Grafikeinheit
     Freigeben || (*ego)

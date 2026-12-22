@@ -8,7 +8,7 @@
 ## ein Typparameter (`MultiplizierbarMit[D64]`) erlaubt einen anderen Typ rechts.
 
 #import "std/ea.sss".
-#import "std/kern_import.sss".
+#import "std/kern.sss".
 
 ## --- Freie Routinen -------------------------------------------------------
 
@@ -39,31 +39,31 @@ impl Vek
 
 ## --- Operatoren -----------------------------------------------------------
 
-impl StdKern/Addierbar für Vek
+impl Addierbar für Vek
 {
     Addiere || (*ego; andere | *Vek) -> Vek { ergo Vek/Neu(ego/x + andere/x; ego/y + andere/y). }
 }
 
-impl StdKern/Negierbar für Vek
+impl Negierbar für Vek
 {
     Negiere || (*ego) -> Vek { ergo Vek/Neu(-ego/x; -ego/y). }
 }
 
 ## Vek * D64: skaliert
-impl StdKern/MultiplizierbarMit[D64] für Vek
+impl MultiplizierbarMit[D64] für Vek
 {
     Ausgabe | typ = Vek.
     MultipliziereMit || (*ego; faktor | D64) -> Vek { ergo Vek/Neu(ego/x * faktor; ego/y * faktor). }
 }
 
 ## Vek * Vek: Skalarprodukt
-impl StdKern/MultiplizierbarMit[Vek] für Vek
+impl MultiplizierbarMit[Vek] für Vek
 {
     Ausgabe | typ = D64.
     MultipliziereMit || (*ego; andere | Vek) -> D64 { ergo ego/x * andere/x + ego/y * andere/y. }
 }
 
-impl StdKern/GleichMit[D64] für Vek
+impl GleichMit[D64] für Vek
 {
     IstGleichMit || (*ego; wert | D64) -> Bool { ergo ego/x == wert ∧ ego/y == wert. }
 }

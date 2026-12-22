@@ -56,7 +56,7 @@ static const char qs_fremd_c_quelle[] =
     "  __builtin_va_end(a); return x + y * 100.0 + z * 10000.0; }\n";
 
 #define QS_FREMD_KOPF \
-    "#lade \"std/speicher.sss\"\n" \
+    "#import \"std/speicher.sss\". #import \"std/kern.sss\".\n" \
     "Q || #bibliothek »./qs_fremd_c.obj«.\n" \
     "Kennung || fremd typ.\n" \
     "Satz || schablone { a | G8. b | G32. c | G16. d | G64. e | D32. f | [5]N8. g | D64. }\n" \
@@ -542,7 +542,7 @@ fremd_prüfer_diagnosen_prüfen(SPF_schöpfer_t* schöpfer, Fremd_Prüfer* prüf
         { QS_B "fremd C { f || (a | G32; args | ...). }\nR || () { z | [2]G32. f(1; ..z; 3). }", "letzte Argument" },
         // Export als C-Bibliothek (k/ffi.md 5.6)
         { "A || (a | G32; b | G32) -> G32 #export »addiere« { ergo a + b. }\nB || () #export { }\nP || (p | *G32) -> D64 #export { ergo 1,0. }", NULL },
-        { "#lade \"std/speicher.sss\"\nO || (p | Option[*G32]; n | N64) -> Option[*G32] #export { ergo p. }", NULL },
+        { "#import \"std/speicher.sss\". #import \"std/kern.sss\".\nO || (p | Option[*G32]; n | N64) -> Option[*G32] #export { ergo p. }", NULL },
         { "V || variante(G32) { A. B. }\nF || (a | G32) -> V #export { ergo V/A. }", NULL },
         { "A || (a | G32) -> G32 #export.", "braucht eine Routine mit Rumpf" },
         { "S || schablone { a | G32. }\nimpl S { M || () -> G32 #export { ergo 1. } }", "nur für eine Routine auf der obersten Ebene" },
@@ -564,7 +564,7 @@ fremd_prüfer_diagnosen_prüfen(SPF_schöpfer_t* schöpfer, Fremd_Prüfer* prüf
         // Callbacks (k/ffi.md 5.5)
         { QS_B "V || (a | *G32; b | *G32) -> G32 { ergo 0. }\nfremd C { sort || (f | (*G32; *G32) -> G32). }\nR || () { sort(V). }", NULL },
         { QS_B "V || (a | *G32) { }\nfremd C { f || (cb | (*G32) -> Einheit). }\nR || () { f(V). }", NULL },
-        { "#lade \"std/speicher.sss\"\n" QS_B "V || (a | *G32) -> G32 { ergo 0. }\nfremd C { f || (cb | Option[(*G32) -> G32]). }\nR || () { f(/Nichts). f(/Etwas(V)). }", NULL },
+        { "#import \"std/speicher.sss\". #import \"std/kern.sss\".\n" QS_B "V || (a | *G32) -> G32 { ergo 0. }\nfremd C { f || (cb | Option[(*G32) -> G32]). }\nR || () { f(/Nichts). f(/Etwas(V)). }", NULL },
         { QS_B "V || variante(G32) { A. B. }\nfremd C { f || (cb | (V) -> G32). }", "unbekannte Werte" },
         { QS_B "S || schablone { a | G32. }\nfremd C { f || (cb | (S) -> G32). }", "in einem Callback" },
         { QS_B "S || schablone { a | G32. }\nfremd C { f || (cb | (*S) -> S). }", "in einem Callback" },
@@ -572,7 +572,7 @@ fremd_prüfer_diagnosen_prüfen(SPF_schöpfer_t* schöpfer, Fremd_Prüfer* prüf
         { QS_B "fremd C { f || () -> (G32) -> G32. }", "C kann keine Routine liefern" },
         { QS_B "S || schablone { f | (G32) -> G32. }\nfremd C { g || (s | *S). }", "nur direkt als Parameter" },
         { QS_B "fremd C { f || (cb | (*G32; *G32) -> G32). }\nR || (v | (*G32; *G32) -> G32) { f(v). }", "benannte Routine" },
-        { "#lade \"std/speicher.sss\"\n" QS_B "fremd C { f || (cb | Option[(G32) -> G32]). }\nR || (o | Option[(G32) -> G32]) { f(o). }", "benannte Routine" },
+        { "#import \"std/speicher.sss\". #import \"std/kern.sss\".\n" QS_B "fremd C { f || (cb | Option[(G32) -> G32]). }\nR || (o | Option[(G32) -> G32]) { f(o). }", "benannte Routine" },
         { QS_B "fremd C { g || (a | G32) -> G32. f || (cb | (G32) -> G32). }\nR || () { f(g). }", "fremde Routine" },
         // Schablone als Wert (k/ffi.md 5.4)
         { QS_B "S || schablone { a | G32. b | D32. }\nfremd C { f || (s | S) -> S. g || (a | S; b | S; c | *S) -> D64. }\nR || () { s | S. s = f(s). }", NULL },
@@ -585,7 +585,7 @@ fremd_prüfer_diagnosen_prüfen(SPF_schöpfer_t* schöpfer, Fremd_Prüfer* prüf
         { QS_B "V || variante(G32) { A. B. }\nS || schablone { v | V. a | G32. }\nfremd C { f || (s | S). }", NULL },
         { QS_B "V || variante(G32) { A. B. }\nS || schablone { v | V. a | G32. }\nfremd C { f || () -> S. }", "keine Variante als Feld" },
         { QS_B "V || variante(G32) { A. B. }\nT || schablone { v | [2]V. }\nS || schablone { t | T. }\nfremd C { f || () -> S. }", "keine Variante als Feld" },
-        { "#lade \"std/speicher.sss\"\n" QS_B "S || schablone { p | Option[*G32]. a | G32. }\nfremd C { f || () -> S. }", NULL },
+        { "#import \"std/speicher.sss\". #import \"std/kern.sss\".\n" QS_B "S || schablone { p | Option[*G32]. a | G32. }\nfremd C { f || () -> S. }", NULL },
         { QS_B "S || schablone { a | G32. }\nfremd C { f || (a | G32; args | ...). }\nR || () { s | S. f(1; s). }", "als variables Argument" },
         { QS_B "S || schablone { a | [40]G64. }\nfremd C { f || (a | S; b | S; c | S; d | S; e | S; g | S; h | S; i | S). }", "Zu viele Argumente" },
         { QS_B "S || schablone { a | Bool. }\nfremd C { f || (s | *S). }", "'Bool' ist in SSS 4 Byte" },
@@ -607,7 +607,7 @@ fremd_prüfer_diagnosen_prüfen(SPF_schöpfer_t* schöpfer, Fremd_Prüfer* prüf
         { QS_B "fremd C { f || () = »a b«. }", "ASCII-Bezeichner" },
         { QS_B "fremd C { Ausführen || (). }", "Startroutine braucht einen Rumpf" },
         { QS_B "G || fremd typ.\nH || fremd typ.\nfremd C { f || (g | *G). }\nR || (h | *H) { f(h). }", "" },
-        { "#lade \"std/speicher.sss\"\n" QS_B "G || fremd typ.\nfremd C { f || (g | *G) -> *G. h || (g | Option[*G]; z | [*]N8; a | *[*]N8) -> D32. }", NULL },
+        { "#import \"std/speicher.sss\". #import \"std/kern.sss\".\n" QS_B "G || fremd typ.\nfremd C { f || (g | *G) -> *G. h || (g | Option[*G]; z | [*]N8; a | *[*]N8) -> D32. }", NULL },
         // Benannter Bereich `Name || fremd »…« { … }`
         { "C || fremd »c« { abs || (x | G32) -> G32. }\nD || fremd »c« { abs || (x | G32) -> G32. }\n"
           "abs || (x | G32) -> G32 { ergo x. }\nR || () -> G32 { ergo C/abs(1) + D/abs(2) + abs(3). }", NULL },
@@ -649,7 +649,7 @@ fremd_prüfer_nische_prüfen(SPF_schöpfer_t* schöpfer, Fremd_Prüfer* prüfer)
 
     // Die umgekehrte Reihenfolge der Einträge prüft die Tag-Berechnung
     const char* quelle =
-        "#lade \"std/speicher.sss\"\n"
+        "#import \"std/speicher.sss\". #import \"std/kern.sss\".\n"
         "Rück[T] || variante { Voll | T. Leer. }\n"
         "S || schablone { a | Option[*G32]. b | Option[*G32]. }\n"
         "Suche || (z | *G32; j | Bool) -> Option[*G32] { wenn j { ergo /Etwas(z). } ergo /Nichts. }\n"
@@ -785,7 +785,7 @@ fremd_prüfer_bibliotheken_prüfen(SPF_schöpfer_t* schöpfer, Fremd_Prüfer* pr
         SPF_schöpfer_t sch = spf_schöpfer(&sp, &sp, bs);
         sch.ziel_sysv = sysv;
         BIS_text_t datei = bis_text("e/qs_ctypen.sss");
-        SPF_lexer_t* lex = spf_lexer(&sp, datei, bis_text("#lade \"std/c.sss\"\n"));
+        SPF_lexer_t* lex = spf_lexer(&sp, datei, bis_text("#import \"std/c.sss\".\n"));
         BIS_Feld(SPF_glied_t*) glieder = spf_lexer_starten(&sch, lex, 0);
         SPF_syntax_t* syn = spf_syntax(&sch, datei, glieder);
         SYN_asb_t* asb = spf_syn_starten(syn, 0);
@@ -1067,7 +1067,7 @@ fremd_prüfer_fehlerkennung_prüfen(SPF_schöpfer_t* schöpfer, Fremd_Prüfer* p
     BIS_betriebssystem_t bs = bis_bs();
 
     static const char programm[] =
-        "#lade \"std/c.sss\"\n"
+        "#import \"std/c.sss\".\n"
         "C || fremd »c« { sqrt || (x | D64) -> D64. }\n"
         "Ausführen || () -> G32\n"
         "{\n"
@@ -1193,7 +1193,7 @@ fremd_prüfer_rückruf_vm_prüfen(SPF_schöpfer_t* schöpfer, Fremd_Prüfer* pr�
 
     // Prozessende: fremder Faden und Fehler im Callback
     static const char fehler_programm[] =
-        "#lade \"std/c.sss\"\n"
+        "#import \"std/c.sss\".\n"
         "Rk || #bibliothek »qs_fremd_rvm«.\n"
         "fremd Rk { qs_cb_merken || (f | (G32) -> G32).  qs_cb_rufen || (x | G32) -> G32. }\n"
         "Kaputt || (x | G32) -> G32 { annahme(x == 0). ergo x. }\n"
@@ -1293,7 +1293,7 @@ fremd_prüfer_vm_prüfen(SPF_schöpfer_t* schöpfer, Fremd_Prüfer* prüfer)
 
     // C-Laufzeit, Zeiger außerhalb des VM-Speichers (malloc), Text/daten, Gleitkomma
     const char* c_laufzeit =
-        "#lade \"std/c.sss\"\n"
+        "#import \"std/c.sss\".\n"
         "C || fremd »c« {\n"
         "  malloc || (n | CGröße) -> [*]N8.\n"
         "  free || (z | [*]N8).\n"
@@ -1927,7 +1927,7 @@ fremd_prüfer_export_laufzeit_prüfen(SPF_schöpfer_t* schöpfer, Fremd_Prüfer*
 // End-to-End-Prüfung für Export als C-Bibliothek (k/ffi.md 5.6, sss-uaw.4.3):
 // Programm ohne Ausführen, verschiedene C-Typen, __init, #umgebung, fremd, zweiter C-Faden, Panik
 static const char qs_export_sss_bib[] =
-    "#lade \"std/speicher.sss\"\n"
+    "#import \"std/speicher.sss\". #import \"std/kern.sss\".\n"
     "C || fremd »c« { abs || (x | G32) -> G32. }\n"
     "Punkt || schablone { x | D64. y | D64. }\n"
     "Status || variante(G32) { Gut = 0. Leer = 7. }\n"
@@ -2347,7 +2347,7 @@ fremd_prüfer_export_nativ_prüfen(SPF_schöpfer_t* schöpfer, Fremd_Prüfer* pr
 // selbstreferenzierende Knoten, fremd typ, konst/nicht-konst Deduplizierung, feste Felder,
 // Varianten-Konstanten, Umlaute/C-Schlüsselwörter und echte Clang-Kompilierung gegen den Header.
 static const char qs_dekl_sss_quelle[] =
-    "#lade \"std/speicher.sss\"\n"
+    "#import \"std/speicher.sss\". #import \"std/kern.sss\".\n"
     "Kennung || fremd typ.\n"
     "Rechteck || schablone { ecke | Punkt. größe | Punkt. }\n"
     "Punkt || schablone { x | D64. y | D64. }\n"

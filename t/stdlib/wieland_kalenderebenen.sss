@@ -1,8 +1,12 @@
 ## Prüfprogramm (t/stdlib_prüfungen.c): std/wieland, Monate und Jahre im Kalender der Wähler (sss-nlc.29)
 ## Datums- und Zeitraumwähler: Ebenen wechseln, blättern, Grenzen und Tastatur, alles ohne Fenster.
 
-#lade "std/wieland.sss"
-#lade "std/grafik/software.sss"
+#import "std/wieland.sss".
+#import "std/grafik/software.sss".
+#import "std/datum.sss".
+#import "std/fenster.sss".
+#import "std/mathe.sss".
+#import "std/mathe/rechteck.sss".
 
 ##* Das Rechteck der Kennung im vorigen Einzelbild (leer, wenn es keins gibt)
 Fläche || (ui | *Wieland; id | Kennung) -> Rechteck

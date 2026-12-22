@@ -5,11 +5,12 @@
 ## `Deklaration(*Selbst/Symbol)` nach der Semantik und erzeugt für jede mit `#marke json`
 ## versehene Schablone eine Methode `AlsJson(*ego; aus | *Textwirt)` über `bank/Einspeisen`.
 
-#lade "std/ersteller.sss"
+Ersteller || #import "std/ersteller.sss".
 #import "std/text.sss".
 #import "std/ea.sss".
 
 Selbst || #import "std/selbst.sss".
+#import "std/kern.sss".
 
 HatMarke || (sym | *Selbst/Symbol; gesucht | Text) -> Bool
 {
@@ -22,7 +23,7 @@ HatMarke || (sym | *Selbst/Symbol; gesucht | Text) -> Bool
 
 Zustand || schablone
 {
-    bank      | *Werkbank.
+    bank      | *Ersteller/Werkbank.
     erzeugt   | G32.
     punkt_sym | Option[*Selbst/Symbol].
 }
@@ -70,7 +71,7 @@ SerialisiererErzeugen || (sym | *Selbst/Symbol; felder | []Selbst/Feldangabe; au
     aus/AnhängenText(»        aus/AnhängenText("}").\n    }\n}\n«).
 }
 
-Behandle || (z | *Zustand; e | Ereignis) -> Antwort
+Behandle || (z | *Zustand; e | Ersteller/Ereignis) -> Ersteller/Antwort
 {
     weiche e
     {
@@ -139,7 +140,7 @@ Ausführen || () -> G32
 
 Ausführen || () -> G32
 {
-    bank |= Werkbank/Neu(»json_generator«).
+    bank |= Ersteller/Werkbank/Neu(»json_generator«).
     final bank/Zerstöre().
     bank/FügeQuelltextHinzu(»modell.sss«; ZIEL_QUELLTEXT).
 

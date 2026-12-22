@@ -1,14 +1,17 @@
 ## Standardmodul: JSON — Lesen in einen Baum und Schreiben in jede `SchreiberQuelle` (k/stdlib.md 6)
 ##
-## Einbinden mit:  #import "std/json.sss".   oder   Json || #import "std/json.sss".
+## Einbinden mit:  Json || #import "std/json.sss".
 ## Andere Tiefe:   Json || #import "std/json.sss" { /JSON_TIEFE = 16 }.
 ##
 ## Lesen folgt RFC 8259: genau ein Wert, keine Kommentare, keine hängenden Kommas. Bytes in
 ## Zeichenketten werden unverändert übernommen. Die Glieder eines Objekts liegen in einer
 ## `Tabelle`: ihre Reihenfolge ist nicht die der Eingabe, und bei doppeltem Namen gilt der letzte.
 
-#import "std/text.sss".
-#import "std/sammlung/tabelle.sss".
+#lokal #import "std/text.sss".
+#lokal #import "std/sammlung/tabelle.sss".
+#lokal #import "std/kern.sss".
+#lokal #import "std/ea.sss".
+#lokal #import "std/sammlung/liste.sss".
 
 ##* Höchste Schachtelung von Feldern und Objekten, beim Lesen und beim Schreiben
 #parameter (JSON_TIEFE | N64 = 128).
@@ -128,7 +131,7 @@ impl JsonWert
     }
 }
 
-impl StdKern/MitFreigabe für JsonWert
+impl MitFreigabe für JsonWert
 {
     ##* Gibt den ganzen Baum zurück; danach ist der Wert /Null
     Freigeben || (*ego)

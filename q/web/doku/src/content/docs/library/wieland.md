@@ -5,14 +5,14 @@ sidebar:
   order: 14
 ---
 
-`#lade "std/wieland.sss"` gives you the platform-free core of **Wieland**, the immediate-mode GUI of the
+`#import "std/wieland.sss".` gives you the platform-free core of **Wieland**, the immediate-mode GUI of the
 standard library. It knows neither windows nor a graphics unit: input and time come in from outside, the
 laid-out boxes (the `Kasten` tree), the `Zeichenliste` to draw and a few wishes for the host (pointer shape,
 clipboard, wake-up time) come out. That makes every interaction, layout and render test deterministic and
 headless. The basic components and the app shell `WielandAnwendung`, which runs it in a window, are described below.
 
-Every file below `std/wieland/` also loads on its own and brings what it needs: `#lade "std/wieland/verteilungen.sss"`
-gives you the core and the charts without the code editor or the app shell, which shortens compile time.
+Wieland is one module. The files below `std/wieland/` are its parts and are not imported one by one: their types would
+not match those of `std/wieland.sss`.
 
 A frame is a `mit` block: `mit ui/Einzelbild(…) { … }`. Inside, your code builds boxes and leaves with ids; when
 the block ends (also on an early `ergo` or `raus`) everything is laid out and the wishes for the host are in
@@ -21,7 +21,8 @@ two calls, for hosts that cannot keep both in one block. Input is checked agains
 click always lands on what the user saw.
 
 ```sss
-#lade "std/wieland.sss"
+#import "std/wieland.sss".
+#import "std/speicher.sss".
 
 Klicks || schablone
 {
@@ -661,7 +662,8 @@ missing or cannot create a surface; elsewhere (or with `/software = wahr`) it dr
 This program opens a window. **Open in playground** runs it in your browser; it takes a few seconds to compile.
 
 ```sss
-#lade "std/wieland.sss"
+#import "std/wieland.sss".
+#import "std/text.sss".
 
 Ausführen || () -> G32
 {

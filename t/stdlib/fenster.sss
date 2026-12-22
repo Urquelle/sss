@@ -1,8 +1,15 @@
 ## Prüfprogramm zu std/fenster.sss: ein unsichtbares Fenster, dem es selbst Nachrichten schickt
 
-#lade "std/fenster.sss"
-#lade "std/prüf.sss"
-#lade "std/zeit.sss"
+#import "std/fenster.sss".
+#import "std/system_gemeinsam.sss".
+#import "std/prüf.sss".
+#import "std/zeit.sss".
+#import "std/ea.sss".
+#import "std/grafik/bild.sss".
+#import "std/kern.sss".
+#import "std/sammlung/liste.sss".
+#import "std/speicher.sss".
+#import "std/text.sss".
 
 ## Die Pfade aus einer `text/uri-list` (X11 und andere Quellen): Kommentar, fremder Rechner, Prozentkodierung
 PrüfeUriListe || ()
@@ -112,13 +119,13 @@ PrüfeUriListe || ()
                 PrüfeWahr(t/taste == /F1).
                 PrüfeWahr(¬t/wiederholt).
             }
-            sonst => { StdKern/Panik(»TasteGedrückt erwartet«). }
+            sonst => { Panik(»TasteGedrückt erwartet«). }
         }
         Prüfer/PostMessageW(hwnd; 257; 37; 1).
         weiche Nächstes(f)
         {
             /TasteLosgelassen(t) => { PrüfeWahr(t/taste == /Links). }
-            sonst => { StdKern/Panik(»TasteLosgelassen erwartet«). }
+            sonst => { Panik(»TasteLosgelassen erwartet«). }
         }
 
         ## Zeichen, auch als UTF-16-Ersatzpaar (U+1F600); Steuerzeichen entfallen
@@ -126,7 +133,7 @@ PrüfeUriListe || ()
         weiche Nächstes(f)
         {
             /TextEingabe(z) => { PrüfeGleich(z; 228). }
-            sonst => { StdKern/Panik(»TextEingabe erwartet«). }
+            sonst => { Panik(»TextEingabe erwartet«). }
         }
         Prüfer/PostMessageW(hwnd; 258; 8; 1).
         Prüfer/PostMessageW(hwnd; 258; 55357; 1).
@@ -134,7 +141,7 @@ PrüfeUriListe || ()
         weiche Nächstes(f)
         {
             /TextEingabe(z) => { PrüfeGleich(z; 128512). }
-            sonst => { StdKern/Panik(»Ersatzpaar erwartet«). }
+            sonst => { Panik(»Ersatzpaar erwartet«). }
         }
 
         ## Maus: x = 5, y = -3
@@ -143,26 +150,26 @@ PrüfeUriListe || ()
         weiche Nächstes(f)
         {
             /MausBewegt { /x = mx; /y = my } => { PrüfeGleich(mx; 5). PrüfeGleich(my; -3). }
-            sonst => { StdKern/Panik(»MausBewegt erwartet«). }
+            sonst => { Panik(»MausBewegt erwartet«). }
         }
         Prüfer/PostMessageW(hwnd; 516; 2; 589831).   ## x = 7, y = 9
         Prüfer/PostMessageW(hwnd; 517; 0; 589831).
         weiche Nächstes(f)
         {
             /MausTaste(m) => { PrüfeWahr(m/knopf == /Rechts). PrüfeWahr(m/gedrückt). PrüfeGleich(m/y; 9). }
-            sonst => { StdKern/Panik(»MausTaste erwartet«). }
+            sonst => { Panik(»MausTaste erwartet«). }
         }
         weiche Nächstes(f)
         {
             /MausTaste(m) => { PrüfeWahr(¬m/gedrückt). }
-            sonst => { StdKern/Panik(»MausTaste erwartet«). }
+            sonst => { Panik(»MausTaste erwartet«). }
         }
         ## Rad: eine Raste zum Benutzer hin (-120)
         Prüfer/PostMessageW(hwnd; 522; 4287102976; 0).
         weiche Nächstes(f)
         {
             /MausRad(r) => { PrüfeWahr(r/dy == -1,0). PrüfeWahr(r/dx == 0,0). }
-            sonst => { StdKern/Panik(»MausRad erwartet«). }
+            sonst => { Panik(»MausRad erwartet«). }
         }
 
         ## Größe: SetWindowPos meldet sie sofort über die Fensterprozedur
@@ -178,7 +185,7 @@ PrüfeUriListe || ()
                 PrüfeGleich(gh; neu_höhe).
                 PrüfeWahr(gb > 200 ∧ gh > 100).
             }
-            sonst => { StdKern/Panik(»GrößeGeändert erwartet«). }
+            sonst => { Panik(»GrößeGeändert erwartet«). }
         }
 
         ## Schließen lässt das Fenster bestehen
@@ -186,7 +193,7 @@ PrüfeUriListe || ()
         weiche Nächstes(f)
         {
             /Schließen => {}
-            sonst => { StdKern/Panik(»Schließen erwartet«). }
+            sonst => { Panik(»Schließen erwartet«). }
         }
         PrüfeWahr(¬f/IstOffen()).
         f/OffenHalten().
@@ -210,7 +217,7 @@ PrüfeUriListe || ()
         weiche Nächstes(f)
         {
             /SkalierungGeändert(faktor) => { PrüfeWahr(faktor == 1,5). }
-            sonst => { StdKern/Panik(»SkalierungGeändert erwartet«). }
+            sonst => { Panik(»SkalierungGeändert erwartet«). }
         }
         PrüfeWahr(f/Skalierung() == 1,5).
         Prüfer/SendMessageW(hwnd; 736; 9437328; 0).   ## unverändert: kein Ereignis
@@ -220,7 +227,7 @@ PrüfeUriListe || ()
         weiche Nächstes(f)
         {
             /SkalierungGeändert(faktor) => { PrüfeWahr(faktor == 2,0). }
-            sonst => { StdKern/Panik(»SkalierungGeändert erwartet«). }
+            sonst => { Panik(»SkalierungGeändert erwartet«). }
         }
         Prüfer/SendMessageW(hwnd; 736; 6291552; 0).   ## 96 dpi
         Leeren(f).
@@ -239,12 +246,12 @@ PrüfeUriListe || ()
         weiche Nächstes(f)
         {
             /SkalierungGeändert(faktor) => { PrüfeWahr(faktor == 1,5). }
-            sonst => { StdKern/Panik(»SkalierungGeändert erwartet«). }
+            sonst => { Panik(»SkalierungGeändert erwartet«). }
         }
         weiche Nächstes(f)
         {
             /GrößeGeändert { /breite = gb; /höhe = gh } => { PrüfeWahr(gb > 300 ∧ gb <= 500 ∧ gh > 300 ∧ gh <= 400). }
-            sonst => { StdKern/Panik(»GrößeGeändert erwartet«). }
+            sonst => { Panik(»GrößeGeändert erwartet«). }
         }
         Prüfer/SendMessageW(hwnd; 736; 6291552; 0).
         Leeren(f).
@@ -295,7 +302,7 @@ PrüfeUriListe || ()
         weiche e
         {
             /TasteGedrückt(t) => { PrüfeWahr(t/taste == /F1). }
-            sonst => { StdKern/Panik(»TasteGedrückt erwartet«). }
+            sonst => { Panik(»TasteGedrückt erwartet«). }
         }
         ## Eine Nachricht, die kein Ereignis ergibt, beendet das Warten nicht vorzeitig
         Prüfer/PostMessageW(hwnd; 1024; 0; 0).   ## WM_USER
@@ -340,7 +347,7 @@ PrüfeUriListe || ()
         PrüfeWahr(speicher != 0).
         weiche Zeiger/GlobalLock(speicher)
         {
-            /Nichts => { StdKern/Panik(»GlobalLock gescheitert«). }
+            /Nichts => { Panik(»GlobalLock gescheitert«). }
             /Etwas(ziel) =>
             {
                 sicht | []N16 = einheiten/Sicht().
@@ -369,7 +376,7 @@ PrüfeUriListe || ()
                 PrüfeGleich(f/AbgelegterPfad(a; 1); zweiter).
                 PrüfeGleich(f/AbgelegterPfad(a; 2)/länge; 0).
             }
-            sonst => { StdKern/Panik(»Abgelegt erwartet«). }
+            sonst => { Panik(»Abgelegt erwartet«). }
         }
         ## Zwei Ablagen vor dem Abholen behalten je ihre Pfade
         Prüfer/SendMessageW(hwnd; 563; BaueAblage(»E:\\eins.txt«; »«; 1; 2); 0).
@@ -381,7 +388,7 @@ PrüfeUriListe || ()
                 PrüfeGleich(f/AbgelegterPfad(a; 0); »E:\\eins.txt«).
                 PrüfeGleich(a/x; 1).
             }
-            sonst => { StdKern/Panik(»Abgelegt erwartet«). }
+            sonst => { Panik(»Abgelegt erwartet«). }
         }
         weiche Nächstes(f)
         {
@@ -391,7 +398,7 @@ PrüfeUriListe || ()
                 PrüfeGleich(a/y; 4).
                 PrüfeGleich(a/anzahl; 1).
             }
-            sonst => { StdKern/Panik(»Abgelegt erwartet«). }
+            sonst => { Panik(»Abgelegt erwartet«). }
         }
         ## Ohne Dateien kommt kein Ereignis
         Prüfer/SendMessageW(hwnd; 563; BaueAblage(»«; »«; 0; 0); 0).
@@ -485,7 +492,7 @@ PrüfeUriListe || ()
                 PrüfeAblage(hwnd; &f).
                 PrüfeAnzeige(hwnd; &f).
             }
-            sonst => { StdKern/Panik(»Win32-Kennung erwartet«). }
+            sonst => { Panik(»Win32-Kennung erwartet«). }
         }
         ## Die Ereignisse gehören je einem Fenster
         anzahl; letztes |= Leeren(&zweites).
@@ -554,7 +561,7 @@ sonst #wenn BETRIEBSSYSTEM == /Linux
         datei | Text = »libX11.so.6«.
         weiche X11Lader/dlopen(datei/daten; 2)
         {
-            /Nichts => { StdKern/Panik(»libX11 erwartet«). }
+            /Nichts => { Panik(»libX11 erwartet«). }
             /Etwas(b) =>
             {
                 alle | Bool = X11Binde(b; »XSendEvent«; ObjektAlsBytes(&p/senden))
@@ -640,7 +647,7 @@ sonst #wenn BETRIEBSSYSTEM == /Linux
     {
         weiche x11_sitzung
         {
-            /Nichts => { StdKern/Panik(»keine Sitzung«). }
+            /Nichts => { Panik(»keine Sitzung«). }
             /Etwas(s) =>
             {
                 e | X11Ereignis = {}.
@@ -691,7 +698,7 @@ sonst #wenn BETRIEBSSYSTEM == /Linux
         {
             /TasteGedrückt(t) => { PrüfeWahr(gedrückt ∧ t/taste == taste). ergo t. }
             /TasteLosgelassen(t) => { PrüfeWahr(¬gedrückt ∧ t/taste == taste). ergo t. }
-            sonst => { StdKern/Panik(»Taste erwartet«). }
+            sonst => { Panik(»Taste erwartet«). }
         }
         ergo {}.
     }
@@ -701,7 +708,7 @@ sonst #wenn BETRIEBSSYSTEM == /Linux
         weiche Nächstes(f)
         {
             /TextEingabe(c) => { PrüfeGleich(c; zeichen). }
-            sonst => { StdKern/Panik(»TextEingabe erwartet«). }
+            sonst => { Panik(»TextEingabe erwartet«). }
         }
     }
 
@@ -805,19 +812,19 @@ sonst #wenn BETRIEBSSYSTEM == /Linux
         weiche Nächstes(f)
         {
             /MausBewegt { /x = mx; /y = my } => { PrüfeGleich(mx; 5). PrüfeGleich(my; -3). }
-            sonst => { StdKern/Panik(»MausBewegt erwartet«). }
+            sonst => { Panik(»MausBewegt erwartet«). }
         }
         Eingabe(z; 4; 3; 0; 7; 9).
         Eingabe(z; 5; 3; 0; 7; 9).
         weiche Nächstes(f)
         {
             /MausTaste(m) => { PrüfeWahr(m/knopf == /Rechts ∧ m/gedrückt). PrüfeGleich(m/x; 7). PrüfeGleich(m/y; 9). }
-            sonst => { StdKern/Panik(»MausTaste erwartet«). }
+            sonst => { Panik(»MausTaste erwartet«). }
         }
         weiche Nächstes(f)
         {
             /MausTaste(m) => { PrüfeWahr(m/knopf == /Rechts ∧ ¬m/gedrückt). }
-            sonst => { StdKern/Panik(»MausTaste erwartet«). }
+            sonst => { Panik(»MausTaste erwartet«). }
         }
         ## Rad: Knopf 5 ist eine Raste zum Benutzer hin, Knopf 7 eine nach rechts
         Eingabe(z; 4; 5; 0; 1; 2).
@@ -825,13 +832,13 @@ sonst #wenn BETRIEBSSYSTEM == /Linux
         weiche Nächstes(f)
         {
             /MausRad(r) => { PrüfeWahr(r/dy == -1,0 ∧ r/dx == 0,0). PrüfeGleich(r/x; 1). }
-            sonst => { StdKern/Panik(»MausRad erwartet«). }
+            sonst => { Panik(»MausRad erwartet«). }
         }
         Eingabe(z; 4; 7; 0; 0; 0).
         weiche Nächstes(f)
         {
             /MausRad(r) => { PrüfeWahr(r/dx == 1,0 ∧ r/dy == 0,0). }
-            sonst => { StdKern/Panik(»MausRad erwartet«). }
+            sonst => { Panik(»MausRad erwartet«). }
         }
         anzahl; letztes |= Leeren(f).
         PrüfeGleich(anzahl; 0).
@@ -879,13 +886,13 @@ sonst #wenn BETRIEBSSYSTEM == /Linux
         weiche Nächstes(f)
         {
             /AblageÜber { /x = ax; /y = ay } => { PrüfeGleich(ax; fx). PrüfeGleich(ay; fy). }
-            sonst => { StdKern/Panik(»AblageÜber erwartet«). }
+            sonst => { Panik(»AblageÜber erwartet«). }
         }
         AblageNachricht(z/anzeige; &z/p; z; s/ablage_verlassen; z/fremd; 0; 0; 0; 0).
         weiche Nächstes(f)
         {
             /AblageVerlassen => {}
-            sonst => { StdKern/Panik(»AblageVerlassen erwartet«). }
+            sonst => { Panik(»AblageVerlassen erwartet«). }
         }
 
         ## Eine Quelle ohne Dateien (nur Text): kein Ereignis; der Drop wird abgewiesen
@@ -909,7 +916,7 @@ sonst #wenn BETRIEBSSYSTEM == /Linux
         Leeren(f).
         weiche z/p/öffne(/Nichts)
         {
-            /Nichts => { StdKern/Panik(»zweite Verbindung erwartet«). }
+            /Nichts => { Panik(»zweite Verbindung erwartet«). }
             /Etwas(q) =>
             {
                 quelle | N64 = z/p/fenster_neu(q; s/wurzel; 0; 0; 10; 10; 0; 0; 0).
@@ -926,7 +933,7 @@ sonst #wenn BETRIEBSSYSTEM == /Linux
                 weiche Nächstes(f)
                 {
                     /AblageÜber { /x = ax; /y = ay } => { PrüfeGleich(ax; fx). PrüfeGleich(ay; fy). }
-                    sonst => { StdKern/Panik(»AblageÜber erwartet«). }
+                    sonst => { Panik(»AblageÜber erwartet«). }
                 }
 
                 ## Das Fenster hat die Liste angefordert; die Quelle liefert sie
@@ -977,7 +984,7 @@ sonst #wenn BETRIEBSSYSTEM == /Linux
                         PrüfeGleich(f/AbgelegterPfad(a; 0); »/tmp/a b.txt«).
                         PrüfeGleich(f/AbgelegterPfad(a; 1); »/tmp/ä.png«).
                     }
-                    sonst => { StdKern/Panik(»Abgelegt erwartet«). }
+                    sonst => { Panik(»Abgelegt erwartet«). }
                 }
                 ## Die Quelle bekommt XdndStatus und XdndFinished (angenommen)
                 z/p/abwarten(q; 0).
@@ -1031,7 +1038,7 @@ sonst #wenn BETRIEBSSYSTEM == /Linux
             }
             /Nichts => {}
         }
-        StdKern/Panik(»XGetImage gescheitert«).
+        Panik(»XGetImage gescheitert«).
         ergo 0.
     }
 
@@ -1079,7 +1086,7 @@ sonst #wenn BETRIEBSSYSTEM == /Linux
     {
         weiche x11_sitzung
         {
-            /Nichts => { StdKern/Panik(»keine Sitzung«). }
+            /Nichts => { Panik(»keine Sitzung«). }
             /Etwas(s) =>
             {
                 ## XA_RESOURCE_MANAGER, XA_STRING, 8 Bit, PropModeReplace
@@ -1099,7 +1106,7 @@ sonst #wenn BETRIEBSSYSTEM == /Linux
         weiche Nächstes(f)
         {
             /SkalierungGeändert(faktor) => { PrüfeWahr(faktor == erwartet). }
-            sonst => { StdKern/Panik(»SkalierungGeändert erwartet«). }
+            sonst => { Panik(»SkalierungGeändert erwartet«). }
         }
         PrüfeWahr(f/Skalierung() == erwartet).
     }
@@ -1186,7 +1193,7 @@ sonst #wenn BETRIEBSSYSTEM == /Linux
         weiche e
         {
             /TasteGedrückt(t) => { PrüfeWahr(t/taste == /F1). }
-            sonst => { StdKern/Panik(»TasteGedrückt erwartet«). }
+            sonst => { Panik(»TasteGedrückt erwartet«). }
         }
         TippeTaste(z; 3; 65470; 0).
         Leeren(f).
@@ -1221,7 +1228,7 @@ sonst #wenn BETRIEBSSYSTEM == /Linux
         weiche e
         {
             /Fokus(da) => { PrüfeWahr(da). }
-            sonst => { StdKern/Panik(»Fokus erwartet«). }
+            sonst => { Panik(»Fokus erwartet«). }
         }
 
         z/p/größe_setzen(z/anzeige; z/fenster; 400; 300).
@@ -1233,7 +1240,7 @@ sonst #wenn BETRIEBSSYSTEM == /Linux
                 PrüfeGleich(gb; 400).
                 PrüfeGleich(gh; 300).
             }
-            sonst => { StdKern/Panik(»GrößeGeändert erwartet«). }
+            sonst => { Panik(»GrößeGeändert erwartet«). }
         }
         neu_breite; neu_höhe |= f/Größe().
         PrüfeGleich(neu_breite + neu_höhe; 700).
@@ -1242,7 +1249,7 @@ sonst #wenn BETRIEBSSYSTEM == /Linux
 
         weiche x11_sitzung
         {
-            /Nichts => { StdKern/Panik(»keine Sitzung«). }
+            /Nichts => { Panik(»keine Sitzung«). }
             /Etwas(s) =>
             {
                 PrüfeAblageSchweben(z; f; s).
@@ -1255,7 +1262,7 @@ sonst #wenn BETRIEBSSYSTEM == /Linux
         weiche Nächstes(f)
         {
             /Schließen => {}
-            sonst => { StdKern/Panik(»Schließen erwartet«). }
+            sonst => { Panik(»Schließen erwartet«). }
         }
         PrüfeWahr(¬f/IstOffen()).
         f/OffenHalten().
@@ -1292,7 +1299,7 @@ sonst #wenn BETRIEBSSYSTEM == /Linux
                 neu; speicher_fehler |= Anfordern(Prüfer).
                 weiche neu
                 {
-                    /Nichts => { StdKern/Panik(»kein Speicher«). }
+                    /Nichts => { Panik(»kein Speicher«). }
                     /Etwas(funktionen) =>
                     {
                         Lade(funktionen).
@@ -1300,7 +1307,7 @@ sonst #wenn BETRIEBSSYSTEM == /Linux
                         weiche zweites/Oberfläche()
                         {
                             /X11 { /anzeige = *; /fenster = w } => { fremdes = w. }
-                            sonst => { StdKern/Panik(»X11-Kennung erwartet«). }
+                            sonst => { Panik(»X11-Kennung erwartet«). }
                         }
                         z | Ziel = { /p = *funktionen; /anzeige = anzeige; /fenster = fenster; /zeit = 1000; /fremd = fremdes }.
                         PrüfeFenster(&z; &f).
@@ -1308,7 +1315,7 @@ sonst #wenn BETRIEBSSYSTEM == /Linux
                     }
                 }
             }
-            sonst => { StdKern/Panik(»X11-Kennung erwartet«). }
+            sonst => { Panik(»X11-Kennung erwartet«). }
         }
         ## Hält das zweite Fenster die Zwischenablage, fragt das erste dorthin
         PrüfeWahr(zweites/ZwischenablageSchreiben(»vom zweiten«)/IstIo()).
@@ -1323,7 +1330,7 @@ sonst #wenn BETRIEBSSYSTEM == /Linux
         weiche letztes
         {
             /SkalierungGeändert(faktor) => { PrüfeWahr(faktor == 1,0). }
-            sonst => { StdKern/Panik(»SkalierungGeändert erwartet«). }
+            sonst => { Panik(»SkalierungGeändert erwartet«). }
         }
         PrüfeWahr(zweites/Skalierung() == 1,0).
 

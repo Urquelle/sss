@@ -1,6 +1,6 @@
 ## Standardmodul: Wieland — Grafikzeichner und SDF-Shader (k/wieland.md 5.1)
 ##
-## Einbinden mit:  #lade "std/wieland/grafikzeichner.sss"   (kommt auch mit "std/wieland.sss")
+## Teil von `std/wieland.sss`. Einbinden mit:  #import "std/wieland.sss".
 ##
 ## `WielandShader` ist der einzige Shader der Oberfläche: acht Schattiermodi in reinem SSS (Text, abgerundetes
 ## Rechteck mit Rahmen, Gauß-Schatten, Bild, Fläche, Rasterung, Linie, Bogen). Er liefert vormultipliziertes
@@ -17,9 +17,10 @@
 ## `ZeichenEcke` (64 Bytes):  0: x y u v (Zahl4), 16: lx ly hb hh (Zahl4), 32: r_ol r_or r_ur r_ul (Zahl4),
 ## 48: rand modus (Zahl2), 56: farbe (Farbe8), 60: rand_farbe (Farbe8).
 
-#lade "../grafik/einheit.sss"
+#lokal #import "std/grafik/einheit.sss".
 #lade "zeichnen.sss"
 #lade "text.sss"
+#lokal #import "std/kern.sss".
 
 ## ---------------------------------------------------------------------------
 ## Rechenhilfen des Shaders (lauter kleine Routinen ohne Zeiger, damit sie nach HLSL gehen)
@@ -442,7 +443,7 @@ impl WielandGrafikzeichner
     }
 }
 
-impl StdKern/MitFreigabe für WielandGrafikzeichner
+impl MitFreigabe für WielandGrafikzeichner
 {
     ##* Gibt alles in der Grafikeinheit und im Wirt zurück; nicht während eines Durchgangs
     Freigeben || (*ego)

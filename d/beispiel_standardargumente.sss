@@ -2,8 +2,9 @@
 ## Ausführen: e/sss d/beispiel_standardargumente.sss
 ## Nativ:     e/sss --backend x64 -o e/standardargumente.exe d/beispiel_standardargumente.sss
 
-#lade "std/speicher.sss"
+#import "std/speicher.sss".
 Modul || #import "standardargumente_modul.sss".
+#import "std/kern.sss".
 
 Ausführen || () -> G32
 {

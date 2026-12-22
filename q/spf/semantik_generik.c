@@ -1543,6 +1543,7 @@ sem_impl_eintrag_vorbereiten(
                         .symbol = m_sym,
                         .ist_methode = vm->ist_methode,
                         .ego_ist_zeiger = vm->ego_ist_zeiger,
+                        .ist_vorgabe = true,
                         .ist_analysiert = false,
                     };
                     bis_sf_hinzufügen(speicher, &impl->methoden, me);
@@ -1658,11 +1659,8 @@ sem_impl_eintrag_analysieren(
         SEM_impl_methode_t* m = bis_sf_element(&impl->methoden, i);
         if (m->ist_analysiert) continue;
         m->ist_analysiert = true;
-        if (impl->ist_closure)
-        {
-            // Der Rumpf sieht die umgebende Routine, eine Vorgabe des Vertrags nur dessen Modul
-            semantik->zone = m->symbol->zone->über;
-        }
+        // Der Rumpf einer Closure sieht die umgebende Routine, eine Vorgabe des Vertrags nur dessen Modul
+        semantik->zone = impl->ist_closure || m->ist_vorgabe ? m->symbol->zone->über : impl_zone;
         sem_routine_analysieren(speicher, semantik, m->symbol, m->deklaration);
         m->symbol->status = SYM_BEHANDELT;
     }

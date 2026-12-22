@@ -56,7 +56,8 @@
     X(SPF_FEHLER_KENNUNG_MODULPARAMETER,                         56, "Modulparameter fehlerhaft") \
     X(SPF_FEHLER_KENNUNG_CLOSURE_IN_SCHLEIFE,                    57, "Closure in einer Schleife") \
     X(SPF_FEHLER_KENNUNG_MEHRFACHBINDUNG,                         58, "Mehrfachbindung fehlerhaft") \
-    X(SPF_FEHLER_KENNUNG_LOKALER_NAME,                           59, "Lokaler Name")
+    X(SPF_FEHLER_KENNUNG_LOKALER_NAME,                           59, "Lokaler Name") \
+    X(SPF_FEHLER_KENNUNG_BIBLIOTHEK_GELADEN,                     60, "Standardbibliothek mit #lade")
 enum
 {
 #define X(N, W, ...) N = W,

@@ -1,8 +1,9 @@
 ## Beispielprogramm: Fremdschnittstelle zu C (k/ffi.md, Stufe 1)
 ## Aufruf: e/sss --backend x64 -o e/beispiel_fremd.exe d/beispiel_fremd.sss  &&  e/beispiel_fremd.exe
 
-#lade "std/c.sss"
-#lade "std/speicher.sss"
+#import "std/c.sss".
+#import "std/speicher.sss".
+#import "std/kern.sss".
 
 C || #bibliothek »c«.
 

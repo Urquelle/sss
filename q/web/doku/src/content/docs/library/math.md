@@ -10,19 +10,18 @@ Neither module calls the operating system, so both also run in the
 
 ## Scalar functions
 
-`#lade "std/mathe.sss"`, or `Mathe || #import "std/mathe.sss".` to write `Mathe/Sin(x)`. Do not do
-both for the same module in one file. The functions take `D32` or `D64` and return the same type.
+`Mathe || #import "std/mathe.sss".`, then `Mathe/Sin(x)`. The functions take `D32` or `D64` and return the same type.
 Angles are in radians.
 
 ```sss
-#lade "std/mathe.sss"
+Mathe || #import "std/mathe.sss".
 
 Ausführen || () -> G32
 {
     halb | D32 = 0,5.
-    #ausgabe Wurzel(2,0)          ## 1,4142135623730951
-    #ausgabe Asin(halb)           ## D32
-    #ausgabe Mische(10,0; 20,0; 0,25)
+    #ausgabe Mathe/Wurzel(2,0)          ## 1,4142135623730951
+    #ausgabe Mathe/Asin(halb)           ## D32
+    #ausgabe Mathe/Mische(10,0; 20,0; 0,25)
     ergo 0.
 }
 ```
@@ -40,8 +39,7 @@ Ausführen || () -> G32
 | `PI`, `TAU`, `E` | constants |
 
 `Min`, `Max` and `Begrenze` live in `std/kern.sss` and work for every number type, for `Text` and for
-every type with `Ordnung`. `#lade "std/mathe.sss"` makes them visible without a prefix; with a named
-import, write `Kern/Min(a; b)` after `Kern || #import "std/kern.sss".`. The first argument
+every type with `Ordnung`; import that file to use them. The first argument
 determines the type, so a literal goes last: `Min(n; 1)`. If `ober` is below `unter`, `Begrenze` returns
 `unter`.
 
@@ -51,7 +49,7 @@ determines the type, so a literal goes last: `Min(n; 1)`. If `ober` is below `un
 share. (`x`; `y`) is the top left corner and `y` grows downwards. `std/mathe.sss` does not load it.
 
 ```sss
-#lade "std/mathe/rechteck.sss"
+#import "std/mathe/rechteck.sss".
 
 Ausführen || () -> G32
 {
@@ -73,20 +71,20 @@ for `Quat`. Coordinates are right-handed and depth runs from 0 to 1. `Mat4` stor
 after the other (`m/werte[column * 4 + row]`), and in `a * b` the matrix `b` applies first.
 
 ```sss
-#lade "std/mathe.sss"
+Mathe || #import "std/mathe.sss".
 
 Ausführen || () -> G32
 {
-    hoch | Vek3 = { /x = 0; /y = 1; /z = 0 }.
-    auge | Vek3 = { /x = 0; /y = 2; /z = 5 }.
-    mitte | Vek3 = {}.
+    hoch | Mathe/Vek3 = { /x = 0; /y = 1; /z = 0 }.
+    auge | Mathe/Vek3 = { /x = 0; /y = 2; /z = 5 }.
+    mitte | Mathe/Vek3 = {}.
 
-    modell | Mat4 = Mat4/DrehungY(PI : 4,0).
-    sicht | Mat4 = Mat4/BlickAuf(auge; mitte; hoch).
-    projektion | Mat4 = Mat4/Perspektive(PI : 3,0; 16,0 : 9,0; 0,1; 100,0).
-    alles | Mat4 = projektion * sicht * modell.
+    modell | Mathe/Mat4 = Mathe/Mat4/DrehungY(Mathe/PI : 4,0).
+    sicht | Mathe/Mat4 = Mathe/Mat4/BlickAuf(auge; mitte; hoch).
+    projektion | Mathe/Mat4 = Mathe/Mat4/Perspektive(Mathe/PI : 3,0; 16,0 : 9,0; 0,1; 100,0).
+    alles | Mathe/Mat4 = projektion * sicht * modell.
 
-    ecke | Vek3 = { /x = 1; /y = 1; /z = 1 }.
+    ecke | Mathe/Vek3 = { /x = 1; /y = 1; /z = 1 }.
     #ausgabe alles/Projiziere(ecke)
     ergo 0.
 }
@@ -100,20 +98,20 @@ Ausführen || () -> G32
 
 ## Random numbers
 
-`#lade "std/zufall.sss"`. `Zufall` is xoshiro256++: the same seed gives the same sequence in the VM,
+`Z || #import "std/zufall.sss".`. `Zufall` is xoshiro256++: the same seed gives the same sequence in the VM,
 in native programs and on every platform. It is not suitable for keys or other secrets.
 
 ```sss
-#lade "std/zufall.sss"
+Z || #import "std/zufall.sss".
 
 Ausführen || () -> G32
 {
-    zufall | Zufall = Zufall/AusSaat(2026).
+    zufall | Z/Zufall = Z/Zufall/AusSaat(2026).
     #ausgabe zufall/BereichG64(1; 7)        ## 1 to 6
     #ausgabe zufall/BereichD64(0,0; 1,0)
 
     karten | [5]G32 = { 1; 2; 3; 4; 5 }.
-    Mischen(&zufall; karten).
+    Z/Mischen(&zufall; karten).
     #ausgabe karten
     ergo 0.
 }

@@ -6,9 +6,11 @@
 ##     d; f |= Datei/Erstellen(»verlauf.bmp«).
 ##     bild/SchreibeBmp(&d).
 
-#lade "std/grafik/bild.sss"
-#lade "std/text.sss"
-#lade "std/prüf.sss"
+#import "std/grafik/bild.sss".
+#import "std/text.sss".
+#import "std/prüf.sss".
+#import "std/ea.sss".
+#import "std/speicher.sss".
 
 ## Ein Farbverlauf mit einem Kreis; der Ursprung liegt oben links
 Zeichne || (bild | *Bild)

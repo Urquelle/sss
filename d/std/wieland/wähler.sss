@@ -1,6 +1,6 @@
 ## Standardmodul: Wieland — Wähler (k/wieland.md 8, Ausbaustufe 2)
 ##
-## Einbinden mit:  #lade "std/wieland/wähler.sss"   (kommt auch mit "std/wieland.sss")
+## Teil von `std/wieland.sss`. Einbinden mit:  #import "std/wieland.sss".
 ##
 ## Datumswähler, Zeitraumwähler, Zeitwähler, Farbwähler und Emoji-Wähler. Jeder zeigt ein Feld mit dem gewählten Wert;
 ## Klick, Eingabe- oder Leertaste und Runter öffnen darunter das Menü zum Wählen, Escape oder ein Klick daneben
@@ -9,7 +9,7 @@
 ##     tag | Datum = { /jahr = 2026; /monat = 12; /tag = 24 }.
 ##     ui/Datumswähler(»Termin##t«; &tag; { /heute = { /jahr = 2026; /monat = 12; /tag = 15 } }).
 
-#lade "../datum.sss"
+#lokal #import "std/datum.sss".
 #lade "eingabe.sss"
 
 ##* Früheste und späteste Jahreszahl, zu der die Kalender-Menüs blättern

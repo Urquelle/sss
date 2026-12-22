@@ -6,8 +6,13 @@
 ## mehrmals und gibt aus, wie viele Kacheln jedes Einzelbild kostet. `WielandAnwendung` nimmt diesen Weg von selbst, wenn
 ## es keine Grafikkarte gibt.
 
-#lade "std/wieland.sss"
-#lade "std/grafik/software.sss"
+#import "std/kern.sss".
+#import "std/wieland.sss".
+#import "std/grafik/software.sss".
+#import "std/ea.sss".
+#import "std/grafik/bild.sss".
+#import "std/grafik/einheit.sss".
+#import "std/speicher.sss".
 
 BREITE || 192.
 HÖHE   || 128.
@@ -25,7 +30,7 @@ Einzelbild || (ui | *Wieland; kz | *WielandKachelzeichner; ziel | Texturkennung;
         }
     }
     status |= kz/Zeichne(ui/Zeichenliste(); ziel; ui/palette/Farbe(/Hintergrund); /Etwas(satz)).
-    wenn status/IstNio() { StdKern/Panik(»Zeichnen gescheitert«). }
+    wenn status/IstNio() { Panik(»Zeichnen gescheitert«). }
     gemalt; gesamt |= kz/Kachelzahl().
     AusgabeZeile(»{} von {} Kacheln gemalt«; gemalt; gesamt).
 }

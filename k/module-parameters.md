@@ -64,7 +64,7 @@ Inside the module a parameter behaves like a constant (`TIEFE || 128.`) or a typ
 
 The contract of a bound must be the same declaration for both sides, so it must come from a file that both `#import`. If each side `#lade`s the file, these are two different contracts (E0041 today). The diagnostic recognizes this case and names both inclusions, for type parameters and for the bounds of generics.
 
-`Speicherwirt` used to be declared in `std/speicher.sss`, which is usually `#lade`d. It is now in `std/kern.sss`, so that `Wirt | typ | Speicherwirt` is usable (`sss-by8.5`); `std/speicher.sss` passes the name on through `std/kern_import.sss`. The fields `umgebung/speicherwirt` and `umgebung/temp_speicherwirt` still appear only with `std/speicher.sss`, which gives them their default. Making equal declarations identical across all modules was rejected: with parameters the same file is supposed to yield different types.
+`Speicherwirt` used to be declared in `std/speicher.sss`, which is usually `#lade`d. It is now in `std/kern.sss`, so that `Wirt | typ | Speicherwirt` is usable (`sss-by8.5`); programs import `std/kern.sss` for the name. The fields `umgebung/speicherwirt` and `umgebung/temp_speicherwirt` still appear only with `std/speicher.sss`, which gives them their default. Making equal declarations identical across all modules was rejected: with parameters the same file is supposed to yield different types.
 
 ---
 
@@ -114,9 +114,10 @@ Everything in a module stays visible to importers, as today. `#lokal` takes sing
 ```
 
 - Stands in front of the declaration, or in front of a block that opens no scope (as with `#wenn`).
-- File level only: constants, types, contracts, routines, global variables, `fremd` areas, named imports, parameters. Fields and methods cannot be local.
-- **The boundary is the module, not the file.** All files joined by `#lade` see the name; only `#import` holds it back. Whoever `#lade`s the standard library still sees its local names and can collide with them.
+- File level only: constants, types, contracts, routines, global variables, `fremd` areas, imports, parameters. Fields and methods cannot be local.
+- **The boundary is the module, not the file.** All files joined by `#lade` see the name; only `#import` holds it back. The standard library is therefore imported; `#lade`ing one of its files from outside is a warning (E0060).
 - An `#import` without a name does not copy local names.
+- `#lokal #import "file".` uses the names of a file without passing them on (`sss-by8.8`). The standard library binds its dependencies this way (`k/stdlib.md`, section 1.1).
 - Access from outside reports that the name is local in that module, with its declaration, not "unknown".
 - `#lokal` and `#export` may be combined: visible to C, not to importers.
 - Parameters are names like any other: readable from outside (`L/KAPAZITÄT`) and copied by an import without a name, unless they are `#lokal`. A local parameter can still be set; `#lokal` only blocks reading.
@@ -176,9 +177,12 @@ Only the type's own declaration counts. `-> Kern/Option[G32]` is fine even if th
 - The places that report an unknown name first ask whether it is local in the module, or in one of the modules imported without a name (`sem_lokalen_namen_melden`, E0059).
 - All overloads of a name are local or none. A mix is an error.
 - If the same module gets the same import name twice in one unit, once with and once without `#lokal`, the visible one wins.
-- `impl` and fields of `#umgebung` cannot be local, neither can `#lade` and an `#import` without a name. The latter passes its names on to importers; whoever wants to avoid that names the import. In front of a whole parameter list `#lokal` is an error; it stands before the single name.
+- `impl` and fields of `#umgebung` cannot be local, neither can `#lade`. In front of a whole parameter list `#lokal` is an error; it stands before the single name.
 - Section 4.1 is checked on the type notations in the source, so the message points at the name and generic declarations need no instance. Where no notation exists (`x |= …`, `Name || …`), the determined type counts. A local alias is only another name: its target counts. Methods of a local type are not visible, whatever they use, and a visible type may implement a local contract.
-- A file that is `#lade`d and also imported without a name in the same unit counts as imported (section 2.2). Its local names are then not visible there.
+- A file that is `#lade`d and also imported without a name in the same unit counts as imported (section 2.2). Its local names are then not visible there. What a module binds with `#lokal #import` does not count: a `#lade` next to it takes effect.
+- `#lokal #import` copies the names marked as local. If a visible import brings the same name, the visible one wins, in any order. The message for a missing name states the `#import` line for library files.
+- Default methods of a contract are analysed in the scope of the contract's module, because they may use names the implementing module does not see.
+- A constant or condition is evaluated in a small program of its own. An `#import` without a name joins it only if a name is neither built in nor declared in the file, or if a method is called whose `impl` may come from a module (`bed_braucht_importe`, `q/spf/bedingt.c`). Otherwise every such constant would compile all imported modules again.
 
 ---
 

@@ -2,7 +2,7 @@
 ## Aufruf aus dem Projektverzeichnis: e/sss d/beispiel_werkbank_exe.sss
 ## Erzeugt e/beispiel_werkbank_ziel(.exe). Gelinkt wird wie bei »--backend x64« mit clang.
 
-#lade "std/ersteller.sss"
+Ersteller || #import "std/ersteller.sss".
 
 #wenn BETRIEBSSYSTEM == /Windows
 {
@@ -15,7 +15,7 @@ sonst
 
 Zustand || schablone { gelinkt | Bool. }
 
-Behandle || (z | *Zustand; e | Ereignis) -> Antwort
+Behandle || (z | *Zustand; e | Ersteller/Ereignis) -> Ersteller/Antwort
 {
     weiche e
     {
@@ -28,7 +28,7 @@ Behandle || (z | *Zustand; e | Ereignis) -> Antwort
 Erstellen || () -> Bool
 {
     z | Zustand.
-    bank |= Werkbank/Neu(»exe«).
+    bank |= Ersteller/Werkbank/Neu(»exe«).
     final bank/Zerstöre().
     bank/einstellungen/arbeitsverzeichnis = »d«.
     bank/einstellungen/backend = /X64.

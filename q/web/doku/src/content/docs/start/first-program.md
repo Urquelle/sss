@@ -8,7 +8,7 @@ sidebar:
 A program starts in the routine `Ausführen` ("execute"). Its integer result is printed after the run.
 
 ```sss
-#lade "std/ea.sss"
+#import "std/ea.sss".
 
 Quadrat || (x | G32) -> G32
 {
@@ -37,7 +37,7 @@ You can also paste it into the [playground](/sss/playground/).
 
 | Code | Meaning |
 |---|---|
-| `#lade "std/ea.sss"` | include the formatting and I/O library |
+| `#import "std/ea.sss".` | import the formatting and I/O library |
 | `Quadrat \|\| (x \| G32) -> G32` | a constant routine named `Quadrat`, taking and returning a 32-bit integer |
 | `ergo` | return |
 | `für i \| 1..=3` | loop over 1, 2 and 3 |

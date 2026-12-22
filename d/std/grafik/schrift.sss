@@ -1,6 +1,6 @@
 ## Standardmodul: Schrift — TrueType (.ttf), OpenType (.otf) und Schriftatlas (k/stdlib.md 7.6)
 ##
-## Einbinden mit:  #lade "std/grafik/schrift.sss"   (samt Backend, etwa "std/grafik/software.sss")
+## Einbinden mit:  #import "std/grafik/schrift.sss".   (samt Backend, etwa "std/grafik/software.sss")
 ##
 ##     schrift; f |= Schrift/Lese(daten).
 ##     final schrift/Freigeben().
@@ -19,8 +19,15 @@
 ## analytischer Flächenabdeckung kantengeglättet gerastert. `pixelhöhe` bezeichnet die Höhe von
 ## Oberlänge bis Unterlänge in Pixeln.
 
-#lade "zeichner2d.sss"
-#import "std/sammlung/tabelle.sss".
+#lokal #import "std/grafik/zeichner2d.sss".
+#lokal #import "std/sammlung/tabelle.sss".
+#lokal #import "std/kern.sss".
+#lokal #import "std/grafik/bild.sss".
+#lokal #import "std/grafik/einheit.sss".
+#lokal #import "std/mathe.sss".
+#lokal #import "std/mathe/rechteck.sss".
+#lokal #import "std/sammlung/liste.sss".
+#lokal #import "std/speicher.sss".
 
 ## ---------------------------------------------------------------------------
 ## Konstanten & Hilfen für Big-Endian-Bytes
@@ -128,7 +135,7 @@ Umriss || schablone
     befehle | Liste[UmrissBefehl].
 }
 
-impl StdKern/MitFreigabe für Umriss
+impl MitFreigabe für Umriss
 {
     Freigeben || (*ego)
     {
@@ -145,7 +152,7 @@ Glyphenbild || schablone
     vorschub  | D32.       ##* Vorschub zum nächsten Zeichen (Pixel)
 }
 
-impl StdKern/MitFreigabe für Glyphenbild
+impl MitFreigabe für Glyphenbild
 {
     Freigeben || (*ego)
     {
@@ -215,7 +222,7 @@ Schrift || schablone
     cff              | SfCffInfo.
 }
 
-impl StdKern/MitFreigabe für Schrift
+impl MitFreigabe für Schrift
 {
     Freigeben || (*ego)
     {
@@ -2902,7 +2909,7 @@ impl Schriftatlas
     }
 }
 
-impl StdKern/MitFreigabe für Schriftatlas
+impl MitFreigabe für Schriftatlas
 {
     ##* Gibt alle Atlas-Texturen in der Grafikeinheit und den Speicher im Wirt zurück
     Freigeben || (*ego)

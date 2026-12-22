@@ -1,12 +1,14 @@
 ## Standardmodul: Pfade als Texte bearbeiten (k/stdlib.md 5)
 ##
-## Einbinden mit:  #lade "std/pfad.sss"
+## Einbinden mit:  #import "std/pfad.sss".
 ##
 ## Reine Textverarbeitung ohne Blick ins Dateisystem. `/` und `\` trennen auf jeder Plattform;
 ## neu erzeugte Pfade nutzen `/`, das auch Windows versteht. Zurückgegebene `Text`e sind
 ## Ausschnitte des Arguments.
 
-#import "std/text.sss".
+#lokal #import "std/text.sss".
+#lokal #import "std/sammlung/gemeinsam.sss".
+#lokal #import "std/sammlung/liste.sss".
 
 PfadTrenner || (b | N8) -> Bool
 {

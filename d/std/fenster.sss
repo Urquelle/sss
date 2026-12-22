@@ -1,6 +1,6 @@
 ## Standardmodul: Fenster — Fenster, Ereignisse und Anzeige eines Bildes (k/stdlib.md 7.3)
 ##
-## Einbinden mit:  #lade "std/fenster.sss"
+## Einbinden mit:  #import "std/fenster.sss".
 ##
 ## Alle Maße sind echte Pixel (das Programm ist DPI-bewusst), der Ursprung liegt oben links, y nach
 ## unten. Mehrere Fenster sind möglich, jedes mit eigenen Ereignissen; alle gehören dem Hauptfaden.
@@ -17,10 +17,14 @@
 ##         f/Zeige(&bild).
 ##     }
 
-#lade "grafik/bild.sss"
-#import "std/sammlung/ring.sss".
-#lade "system_gemeinsam.sss"
-#lade "zeit.sss"
+#lokal #import "std/grafik/bild.sss".
+#lokal #import "std/sammlung/ring.sss".
+#lokal #import "std/system_gemeinsam.sss".
+#lokal #import "std/zeit.sss".
+#lokal #import "std/kern.sss".
+#lokal #import "std/sammlung/liste.sss".
+#lokal #import "std/speicher.sss".
+#lokal #import "std/text.sss".
 
 ##* Taste nach der Tastaturbelegung: `/Z` ist die mit Z beschriftete Taste. Welches Zeichen eine
 ##* Taste schreibt, sagt nur `TextEingabe`; Umlaute und Satzzeichen sind hier `/Unbekannt`.
@@ -203,7 +207,7 @@ impl Fenster
     Öffnen || (titel | Text; breite | N64; höhe | N64; sichtbarkeit | Fenstersichtbarkeit = /Sichtbar;
                wirt | *dyn Speicherwirt = umgebung/speicherwirt) -> (fenster | Ego = {}; fehler | Fehler = /KeinFehler)
     {
-        wenn umgebung/thread_index != 0 { StdKern/Panik(»Fenster: nur im Hauptfaden«). }
+        wenn umgebung/thread_index != 0 { Panik(»Fenster: nur im Hauptfaden«). }
         leer | Ego = {}.
         wenn breite == 0 ∨ höhe == 0 ∨ breite > BILD_SEITE_MAX ∨ höhe > BILD_SEITE_MAX
         {
@@ -515,7 +519,7 @@ impl Fenster
     }
 }
 
-impl StdKern/MitFreigabe für Fenster
+impl MitFreigabe für Fenster
 {
     Freigeben || (*ego)
     {

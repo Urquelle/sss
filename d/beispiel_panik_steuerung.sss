@@ -5,7 +5,8 @@
 ## Die Meldungen des Protokolls stehen auf der Fehlerausgabe. Mit »fehlerhaft = wahr« läuft das
 ## Programm in eine Panik: die Steuerung meldet sie mit Ort, danach endet es mit Rückgabewert 1.
 
-#lade "std/ea.sss"
+#import "std/ea.sss".
+#import "std/kern.sss".
 
 ## Ein eigener Protokollierer zählt die Meldungen und reicht sie an den bisherigen weiter
 Zähler || schablone

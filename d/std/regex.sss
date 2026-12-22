@@ -1,6 +1,6 @@
 ## Standardmodul: Regex — reguläre Ausdrücke mit Rückverfolgung und Schrittgrenze
 ##
-## Einbinden mit:  #import "std/regex.sss".   oder   Regex || #import "std/regex.sss".
+## Einbinden mit:  Regex || #import "std/regex.sss".
 ##
 ## Die übliche Schreibweise: Zeichen und Fluchtfolgen (`\.`, `\n`, `\t`, `\xHH`), `.`, Klassen `[a-z]` und `[^a-z]`,
 ## `\d \w \s` und ihre Gegenteile, `\b` und `\B`, `^` und `$`, Gruppen `( )`, `(?: )` und `(?<name> )`, `|` und die
@@ -15,10 +15,10 @@
 ##     final r/Freigeben().
 ##     wenn r/Suche(»am 24.12.«) == /Gefunden { g |= r/Gruppe(1). … }
 
-#import "std/kern_import.sss".
-#import "std/speicher.sss".
-#import "std/sammlung/liste.sss".
-#import "std/text.sss".
+#lokal #import "std/kern.sss".
+#lokal #import "std/speicher.sss".
+#lokal #import "std/sammlung/liste.sss".
+#lokal #import "std/text.sss".
 
 ##* Wie ein Muster zu lesen ist
 Regexschalter || schablone
@@ -773,7 +773,7 @@ impl RegulärerAusdruck
     }
 }
 
-impl StdKern/MitFreigabe für RegulärerAusdruck
+impl MitFreigabe für RegulärerAusdruck
 {
     Freigeben || (*ego)
     {

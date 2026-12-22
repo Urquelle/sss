@@ -1,6 +1,6 @@
 ## Standardmodul: Wieland — Basis-Komponenten: Anzeige und Aktionen (k/wieland.md 6.1)
 ##
-## Einbinden mit:  #lade "std/wieland/basis.sss"   (kommt auch mit "std/wieland.sss")
+## Teil von `std/wieland.sss`. Einbinden mit:  #import "std/wieland.sss".
 ##
 ## Die einfachen Bausteine einer Oberfläche als Methoden von `Wieland`: Layout-Helfer (`Karte`, `Trennlinie`,
 ## `Abstand`, `Dehner`), Anzeige (`Text`, `TextFormat`, `Überschrift`, `Nebentext`, `Symbol`, `Abzeichen`,
@@ -20,6 +20,7 @@
 ##     }
 
 #lade "kern.sss"
+#lokal #import "std/ea.sss".
 
 ## ---------------------------------------------------------------------------
 ## Stile

@@ -1,6 +1,6 @@
 ## Standardmodul: Wieland — Gespräche und Assistenten (k/wieland.md 14, Ausbaustufe 8)
 ##
-## Einbinden mit:  #lade "std/wieland/gespräch.sss"   (kommt auch mit "std/wieland.sss")
+## Teil von `std/wieland.sss`. Einbinden mit:  #import "std/wieland.sss".
 ##
 ## Zwischen Menschen: `Nachricht`, `Gesprächstrenner`, `Tippanzeige`, `Kommentar`, `Kopfbild` und die `Eingabezeile`.
 ## Mit einem Assistenten: `Überlegung`, `Werkzeugaufruf`, `Agentenplan`, `Agentenstatus`, `Quellenliste`, `Quellenverweis`.
@@ -16,6 +16,7 @@
 #lade "code.sss"
 #lade "diff.sss"
 #lade "sprache.sss"
+#lokal #import "std/kern.sss".
 
 ## ---------------------------------------------------------------------------
 ## 1. Nachrichten
@@ -365,7 +366,7 @@ FaltRahmen || schablone
     ui | *Wieland.
 }
 
-impl StdKern/MitRahmen für FaltRahmen
+impl MitRahmen für FaltRahmen
 {
     Beende || (*ego)
     {

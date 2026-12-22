@@ -82,7 +82,7 @@ In VS Code place the cursor on the underlined code and press `Ctrl+.`.
 | a `weiche` is not exhaustive | add all missing arms, with `unerreichbar.` as their body |
 | a pattern does not name all fields | add `..` |
 | an unknown name, type or member | replace it with a similar name that exists |
-| an unknown name or type that is declared elsewhere | add the `#lade` line for the library file or the file of the workspace that declares it |
+| an unknown name or type that is declared elsewhere | add the `#import` line for the library module, or the `#lade` line for the file of the workspace that declares it |
 
 Files that declare `Ausführen` are programs and are not offered for `#lade`.
 

@@ -11,7 +11,14 @@
 ##   Sprache    Sprachnotizen, Sprachsitzung und Kommentare
 ## Fenster gibt es unter Windows, unter Linux mit X11 und im Playground.
 
-#lade "std/wieland.sss"
+#import "std/wieland.sss".
+Regex || #import "std/regex.sss".
+#import "std/grafik/bild.sss".
+#import "std/kern.sss".
+Mathe || #import "std/mathe.sss".
+#import "std/mathe/rechteck.sss".
+#import "std/sammlung/liste.sss".
+#import "std/text.sss".
 
 PEGEL || 120.
 POSTEN || 7.
@@ -54,7 +61,7 @@ Werkstatt || schablone
 
     ## Gestalten
     zeichnung | KnotenAnsicht.
-    punkte | Liste[Vek2].
+    punkte | Liste[Mathe/Vek2].
     striche | Liste[Strich].
     zieht, raster | Bool.
     ton, deckkraft | D32.
@@ -110,13 +117,13 @@ impl Werkstatt
 
         PaletteMischen(w/farben; {}; &w/mischen).
         ## eine Welle als erster Strich
-        für i | 0..40 { w/punkte/Anhängen({ /x = 30,0 + D32(i) * 9,0; /y = 130,0 + Sin(D32(i) * 0,35) * 50,0 }). }
+        für i | 0..40 { w/punkte/Anhängen({ /x = 30,0 + D32(i) * 9,0; /y = 130,0 + Mathe/Sin(D32(i) * 0,35) * 50,0 }). }
         w/striche/Anhängen({ /bis = 40; /farbe = HsvFarbe(0,58; 0,8; 0,9); /dicke = 3,0 }).
 
         w/Sage(»Hallo! Was soll ich mir ansehen?«; unwahr).
         für k | 0..PEGEL
         {
-            w/pegel[k] = Abs(Sin(D32(k) * 0,31)) * (0,45 + 0,5 * Abs(Sin(D32(k) * 0,07))).
+            w/pegel[k] = Mathe/Abs(Mathe/Sin(D32(k) * 0,31)) * (0,45 + 0,5 * Mathe/Abs(Mathe/Sin(D32(k) * 0,07))).
             wenn k > 60 ∧ k < 71 { w/pegel[k] = SPRACHE_STILL. }
             wenn k > 70 { w/sprecher[k] = /Gegenüber. }
         }
@@ -325,8 +332,8 @@ Zeichenfläche || (ui | *Wieland; w | *Werkstatt; farbe | Farbe)
                 w/striche/Anhängen({ /von = w/punkte/länge; /bis = w/punkte/länge; /farbe = farbe; /dicke = D32(w/dicke) }).
                 w/punkte/Anhängen({ /x = e/von_x; /y = e/von_y }).
             }
-            ende | Vek2 = w/punkte[w/punkte/länge - 1].
-            wenn Abs(e/x - ende/x) + Abs(e/y - ende/y) > 1,0 { w/punkte/Anhängen({ /x = e/x; /y = e/y }). }
+            ende | Mathe/Vek2 = w/punkte[w/punkte/länge - 1].
+            wenn Mathe/Abs(e/x - ende/x) + Mathe/Abs(e/y - ende/y) > 1,0 { w/punkte/Anhängen({ /x = e/x; /y = e/y }). }
             w/striche[w/striche/länge - 1]/bis = w/punkte/länge.
         }
         sonst { w/zieht = unwahr. }

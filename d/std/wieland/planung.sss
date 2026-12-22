@@ -1,6 +1,6 @@
 ## Standardmodul: Wieland — Planungskomponenten (k/wieland.md 11, Ausbaustufe 5)
 ##
-## Einbinden mit:  #lade "std/wieland/planung.sss"   (kommt auch mit "std/wieland.sss")
+## Teil von `std/wieland.sss`. Einbinden mit:  #import "std/wieland.sss".
 ##
 ## Vier Planungskomponenten nach CUI-Vorbild:
 ## - `Kanban`: Spalten mit Karten, Ziehen per Maus und Tastatur, WIP-Grenze, `+`-Knopf
@@ -8,9 +8,10 @@
 ## - `Monatskalender`: Monatsraster mit mehrtägigen Balken, zeitgesteuerten Terminen, `+N weitere`-Überlauf, schmaler Ansicht
 ## - `Gantt`: Aufgabenliste + Zeitachse mit Monaten, Wochenenden, Heute-Linie, Fortschritt, Meilensteinen und Abhängigkeits-Pfeilen
 
-#lade "../datum.sss"
+#lokal #import "std/datum.sss".
 #lade "wähler.sss"
 #lade "menü.sss"
+#lokal #import "std/kern.sss".
 
 ## ---------------------------------------------------------------------------
 ## Gemeinsame Zeichenhilfen für Planung
@@ -174,7 +175,7 @@ KanbanKartenRahmen || schablone
     geklickt | Bool.
 }
 
-impl StdKern/MitRahmen für KanbanKartenRahmen
+impl MitRahmen für KanbanKartenRahmen
 {
     Beende || (*ego)
     {
@@ -194,7 +195,7 @@ KanbanSpaltenRahmen || schablone
     hinzufügen | Bool.
 }
 
-impl StdKern/MitRahmen für KanbanSpaltenRahmen
+impl MitRahmen für KanbanSpaltenRahmen
 {
     Beende || (*ego)
     {
@@ -390,7 +391,7 @@ impl KanbanRahmen
     }
 }
 
-impl StdKern/MitRahmen für KanbanRahmen
+impl MitRahmen für KanbanRahmen
 {
     Beende || (*ego)
     {

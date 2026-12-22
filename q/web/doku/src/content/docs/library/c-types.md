@@ -38,7 +38,7 @@ Read the code right after the C call, before anything else in that thread calls 
 it only on failure, so set it to 0 first.
 
 ```sss
-#lade "std/c.sss"
+#import "std/c.sss".
 
 C || fremd »c«
 {
@@ -67,7 +67,7 @@ terminated; copy it and add the zero byte first. The other direction has two hel
   is valid as long as C keeps the memory alive.
 
 ```sss
-#lade "std/c.sss"
+#import "std/c.sss".
 
 Zähle || (zeiger | [*]N8) -> CGröße
 {

@@ -1,25 +1,25 @@
 ## Standardmodul: Prüf — schlanke Helfer für Prüfprogramme (k/stdlib.md 6)
 ##
-## Einbinden mit:  #lade "std/prüf.sss"
+## Einbinden mit:  #import "std/prüf.sss".
 ##
 ## Eine gescheiterte Prüfung nennt ihren Namen (und die Werte) und hält das Programm mit
 ## »Laufzeitfehler: Prüfung gescheitert« an. Anders als `annahme` gelten sie in jedem Modus,
 ## und ihre Argumente werden immer ausgewertet.
 
-#import "std/kern_import.sss".
+#lokal #import "std/kern.sss".
 
 PrüfeWahr || (bedingung | Bool; name | Text = »«)
 {
     wenn ¬bedingung
     {
         PrüfungGemeldet(name).
-        StdKern/Panik(»Prüfung gescheitert«).
+        Panik(»Prüfung gescheitert«).
     }
 }
 
 ##* Vergleicht mit `==`: Ganzzahlen, Bool, Text und jeder Typ mit `Gleich`.
 ##* Für D32 und D64 gibt es `PrüfeNahe`.
-PrüfeGleich || (erhalten | ?T | StdKern/Gleich; erwartet | T; name | Text = »«)
+PrüfeGleich || (erhalten | ?T | Gleich; erwartet | T; name | Text = »«)
 {
     wenn erhalten/IstGleich(&erwartet) { ergo. }
     PrüfungGemeldet(name).
@@ -27,7 +27,7 @@ PrüfeGleich || (erhalten | ?T | StdKern/Gleich; erwartet | T; name | Text = »�
     #ausgabe erwartet
     #ausgabe »  erhalten:«
     #ausgabe erhalten
-    StdKern/Panik(»Prüfung gescheitert«).
+    Panik(»Prüfung gescheitert«).
 }
 
 ##* Höchstens `toleranz` Abstand; NaN ist zu nichts nahe
@@ -42,7 +42,7 @@ PrüfeNahe || (erhalten | D64; erwartet | D64; name | Text = »«; toleranz | D6
         #ausgabe erwartet
         #ausgabe »  erhalten:«
         #ausgabe erhalten
-        StdKern/Panik(»Prüfung gescheitert«).
+        Panik(»Prüfung gescheitert«).
     }
 }
 

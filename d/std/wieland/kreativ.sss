@@ -1,6 +1,6 @@
 ## Standardmodul: Wieland — Kreativ-Steuerelemente (k/wieland.md 14, Ausbaustufe 8)
 ##
-## Einbinden mit:  #lade "std/wieland/kreativ.sss"   (kommt auch mit "std/wieland.sss")
+## Teil von `std/wieland.sss`. Einbinden mit:  #import "std/wieland.sss".
 ##
 ## Regler für Programme, die Bilder, Farben und Töne machen. Alle stehen in demselben ruhigen Kasten: oben die Beschriftung und
 ## rechts der Wert, darunter die Bedienung (`/form = /Schlicht` lässt den Kasten weg; eine Beschriftung ab `##` hat keinen Kopf).
@@ -14,7 +14,7 @@
 #lade "leinwand.sss"
 #lade "wähler.sss"
 #lade "eingabe.sss"
-Z || #import "std/zufall.sss".
+#lokal Z || #import "std/zufall.sss".
 
 ## ---------------------------------------------------------------------------
 ## 1. Der gemeinsame Kasten

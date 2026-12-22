@@ -135,8 +135,12 @@ prüfe('LSP Rahmen', lsp.nachrichtenLesen(rahmenBytes)[0].text === 'Größe »x�
 // Fenster: das Programm meldet jedes Ereignis, die nachgestellte Seite antwortet wie fenster_seite.js
 const { EREIGNIS, FensterWirt, tastennummer } = await import('../e/playground/fenster_wirt.js');
 const FENSTERPROGRAMM = `
-#lade "std/fenster.sss"
-#lade "std/zeit.sss"
+#import "std/fenster.sss".
+#import "std/zeit.sss".
+#import "std/kern.sss".
+#import "std/text.sss".
+#import "std/ea.sss".
+#import "std/grafik/bild.sss".
 
 Melde || (f | *Fenster; e | *Ereignis)
 {
@@ -284,7 +288,7 @@ const tasten = [[{ key: 'a', code: 'KeyQ' }, 65], [{ key: 'ф', code: 'KeyA' }, 
 prüfe('Tastennummern', tasten.every(([e, n]) => tastennummer(e) === n), JSON.stringify(tasten.map(([e]) => tastennummer(e))));
 
 // Warten geht nur, wo die VM anhalten kann
-const wartet = '#lade "std/fenster.sss"\nT || () -> G32 { f; e |= Fenster/Öffnen(»x«; 9; 9). ergo 1. }\nx | G32 = T().\nAusführen || () -> G32 { ergo x. }\n';
+const wartet = '#import "std/fenster.sss".\nT || () -> G32 { f; e |= Fenster/Öffnen(»x«; 9; 9). ergo 1. }\nx | G32 = T().\nAusführen || () -> G32 { ergo x. }\n';
 const g = await mitSeite(wartet, { breite: 9, höhe: 9, skalierung: 1 }, 1, () => {});
 prüfe('Warten im globalen Anfangswert', g.code === 1 && g.fehler.includes('Warten geht nur im Programmlauf'), g.aus + g.fehler);
 

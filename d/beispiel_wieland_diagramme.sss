@@ -11,7 +11,11 @@
 ##   Koffein       Punktmatrixdiagramm über einer Ereignisspur: Tassen setzen, ziehen und löschen ändert die Kurve sofort
 ## Fenster gibt es unter Windows, unter Linux mit X11 und im Playground.
 
-#lade "std/wieland.sss"
+#import "std/wieland.sss".
+#import "std/kern.sss".
+Mathe || #import "std/mathe.sss".
+#import "std/sammlung/liste.sss".
+#import "std/text.sss".
 
 KERZEN_MAX || 2000.
 ## Koffein: ein Wert je Viertelstunde von 6 Uhr bis 6 Uhr am nächsten Tag
@@ -165,7 +169,7 @@ impl DiagrammApp
             ui/Überschrift(»Technik«; 4).
             mit ui/Zeile({ /breite = /Füllen; /haupt = /Umgeben; /umbruch = wahr; /abstand = 16,0 })
             {
-                last | D32 = 50,0 + 35,0 * Sin(D32(ui/zeit * 0,4)).
+                last | D32 = 50,0 + 35,0 * Mathe/Sin(D32(ui/zeit * 0,4)).
                 bereiche | [3]Messbereich = {
                     { /bis = 60; /farbe = /Erfolg }; { /bis = 80; /farbe = /Warnung; /name = »Erhöht« }; { /bis = 100; /farbe = /Gefahr; /name = »Hoch« }
                 }.
@@ -195,7 +199,7 @@ VerteilungSeite || (ui | *Wieland; a | *DiagrammApp)
         für s | 0..24
         {
             ## vormittags und abends viel, nachts nichts, am Wochenende weniger
-            v | D32 = Max(Sin((D32(s) - 6,0) : 18,0 * D32(PI)); 0,0) * 80,0 + D32((s * 13 + t * 29) % 17).
+            v | D32 = Max(Mathe/Sin((D32(s) - 6,0) : 18,0 * D32(Mathe/PI)); 0,0) * 80,0 + D32((s * 13 + t * 29) % 17).
             wenn t >= 5 { v = v * 0,5. }
             wenn s < 5 { v = 0,0. }
             zugriffe[t * 24 + s] = v.
@@ -313,7 +317,7 @@ AnteileSeite || (ui | *Wieland; a | *DiagrammApp)
                 ui/Überschrift(»Abstimmung«; 4).
                 ui/Dehner().
                 ## neue Stimmen: Die Zeilen gleiten an ihren neuen Platz
-                wenn ui/Knopf(»Auszählen«; { /größe = /Klein }) { für i | 0..6 { a/stimmen[i] = a/stimmen[i] + Boden(a/Würfle() * 60,0). } }
+                wenn ui/Knopf(»Auszählen«; { /größe = /Klein }) { für i | 0..6 { a/stimmen[i] = a/stimmen[i] + Mathe/Boden(a/Würfle() * 60,0). } }
             }
             namen | [6]Text = { »Pizza«; »Suppe«; »Salat«; »Curry«; »Pasta«; »Eintopf« }.
             stimmen | [6]Diagrammposten = {}.
@@ -379,7 +383,7 @@ KurseSeite || (ui | *Wieland; a | *DiagrammApp)
 Koffein || (mg | D64; stunden | D64) -> D64
 {
     wenn stunden <= 0,0 { ergo 0,0. }
-    ergo mg * 1,16 * (Exp(0 - 0,1386 * stunden) - Exp(0 - 4,0 * stunden)).
+    ergo mg * 1,16 * (Mathe/Exp(0 - 0,1386 * stunden) - Mathe/Exp(0 - 4,0 * stunden)).
 }
 
 KoffeinSeite || (ui | *Wieland; a | *DiagrammApp)
@@ -414,7 +418,7 @@ KoffeinSeite || (ui | *Wieland; a | *DiagrammApp)
     ## ein Klick ins Diagramm trinkt dort eine Tasse
     wenn p/geklickt ∧ a/tassen_n < TASSEN_MAX
     {
-        a/tassen[a/tassen_n] = Runde(p/x * 4,0) * 0,25.
+        a/tassen[a/tassen_n] = Mathe/Runde(p/x * 4,0) * 0,25.
         a/tasse = G32(a/tassen_n).
         a/tassen_n += 1.
     }

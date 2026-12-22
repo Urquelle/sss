@@ -45,6 +45,8 @@ SPF_syntax_t* spf_syntax(SPF_schöpfer_t* schöpfer, BIS_text_t quelle, BIS_Feld
 SYN_asb_t* spf_syn_starten(SPF_syntax_t* syntax, g32 index);
 // Liegt die Datei in der mitgelieferten Standardbibliothek?
 w32 spf_syn_pfad_ist_mitgeliefert(BIS_text_t pfad);
+// Wie ein Programm das Modul der Datei nennt: das der Standardbibliothek als »std/…«
+BIS_text_t spf_syn_modulname(BIS_text_t pfad);
 // Liest eine Datei der mitgelieferten Bibliothek; `pfad` erhält den gefundenen Ort
 w32 spf_syn_bibliothek_pfad(SPF_schöpfer_t* schöpfer, BIS_text_t dateiname, BIS_text_t* pfad);
 w32 spf_syn_aus_bibliothek_einlesen(SPF_schöpfer_t* schöpfer, BIS_text_t dateiname, BIS_datei_t* datei, BIS_text_t* pfad);

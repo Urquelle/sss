@@ -3,7 +3,9 @@
 ## Der Wirt ist ein Typparameter mit der Schranke `Speicherwirt`. Er liegt als Wert im
 ## Zwischenspeicher, seine Methoden werden direkt aufgerufen statt über eine Methodentabelle.
 
-#lade "std/speicher.sss"
+#import "std/speicher.sss".
+#import "std/fenster.sss".
+#import "std/kern.sss".
 
 Zwischenspeicher[W | Speicherwirt] || schablone
 {

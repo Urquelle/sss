@@ -2,8 +2,9 @@
 ## Ausführen: e/sss d/beispiel_standardwirt.sss
 ## Nativ:     e/sss --backend x64 -o e/standardwirt.exe d/beispiel_standardwirt.sss
 
-#lade "std/speicher.sss"
+#import "std/speicher.sss".
 Parallel || #import "std/parallel.sss".
+#import "std/kern.sss".
 
 ## Schon globale Initialisierungen dürfen anfordern
 BLOCKGRÖSSE || () -> N64
@@ -65,7 +66,7 @@ Ausführen || () -> G32
     mit umgebung/temp_speicherwirt = &arena
     {
         faden; faden_fehler |= Parallel/Starten(Arbeite; &ergebnis).
-        annahme(faden_fehler == Parallel/Fehler/KeinFehler).
+        annahme(faden_fehler == Fehler/KeinFehler).
         Parallel/Warten(&faden).
     }
     annahme(ergebnis/wert == 7).

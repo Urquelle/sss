@@ -4,6 +4,7 @@
 
 Parallel || #import "std/parallel.sss".
 Atomar   || #import "std/atomar.sss".
+#import "std/kern.sss".
 
 ## Zwei Arten von Aufgaben teilen sich denselben Pool
 Quadrat || schablone
@@ -38,7 +39,7 @@ Ausführen || () -> G32
     pool | Parallel/Pool.
     fäden | [4]Parallel/Faden.
     fehler |= pool/Starten(fäden).
-    annahme(fehler == Parallel/Fehler/KeinFehler).
+    annahme(fehler == Fehler/KeinFehler).
 
     ## 1. Mehr Aufgaben als Plätze in der Schlange: Einreihen wartet dann
     quadrate | [500]Quadrat.
@@ -76,7 +77,7 @@ Ausführen || () -> G32
     ## 3. Nach dem Beenden erneut startbar, auch mit weniger Fäden
     einer | [1]Parallel/Faden.
     fehler2 |= pool/Starten(einer).
-    annahme(fehler2 == Parallel/Fehler/KeinFehler).
+    annahme(fehler2 == Fehler/KeinFehler).
     pool/Einreihen(&zählung).
     pool/Warten().
     annahme(Atomar/Laden(&gesamt) == 1001).

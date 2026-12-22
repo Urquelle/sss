@@ -2,7 +2,8 @@
 ## Aufruf: e/sss d/beispiel_routinenwerte.sss
 ## Nativ:  e/sss --backend x64 -o e/routinenwerte.exe d/beispiel_routinenwerte.sss
 
-#lade "std/speicher.sss"
+#import "std/speicher.sss".
+#import "std/kern.sss".
 
 Quadrat || (x | G32) -> G32 { ergo x * x. }
 Doppelt || (x | G32) -> G32 { ergo x + x. }

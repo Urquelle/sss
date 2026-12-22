@@ -1,6 +1,6 @@
 ## Standardmodul: Wieland — Einblendungen (k/wieland.md 9, Ausbaustufe 3)
 ##
-## Einbinden mit:  #lade "std/wieland/einblendung.sss"   (kommt auch mit "std/wieland.sss")
+## Teil von `std/wieland.sss`. Einbinden mit:  #import "std/wieland.sss".
 ##
 ## Was sich über oder in den Inhalt schiebt: `Aufklappfenster` (Popover an einem Auslöser), `Schublade` (Sheet, fährt
 ## vom Rand herein), `Klappbereich` und `Akkordeon` (Abschnitte, die sich öffnen und schließen), `Skelett` (Platzhalter
@@ -15,6 +15,7 @@
 ##     mit ui/Klappbereich(»Erweitert«; &erweitert_offen) { … }
 
 #lade "navigation.sss"
+#lokal #import "std/kern.sss".
 
 ## ---------------------------------------------------------------------------
 ## Aufklappfenster
@@ -125,7 +126,7 @@ SchubladenRahmen || schablone
     ui | *Wieland.
 }
 
-impl StdKern/MitRahmen für SchubladenRahmen
+impl MitRahmen für SchubladenRahmen
 {
     Beende || (*ego)
     {
@@ -274,7 +275,7 @@ KlappRahmen || schablone
     ui | *Wieland.
 }
 
-impl StdKern/MitRahmen für KlappRahmen
+impl MitRahmen für KlappRahmen
 {
     Beende || (*ego)
     {
@@ -447,7 +448,7 @@ SkelettRahmen || schablone
     gx, gbreite | D32.
 }
 
-impl StdKern/MitRahmen für SkelettRahmen
+impl MitRahmen für SkelettRahmen
 {
     Beende || (*ego)
     {

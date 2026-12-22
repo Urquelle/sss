@@ -776,7 +776,7 @@ x64_prüfer_darstellung_prüfen(SPF_schöpfer_t* schöpfer, X64_Prüfer* prüfer
     (void)prüfer;
     BIS_speicher_t sp = bis_speicher_arena(BIS_SPEICHER_MERKMAL_0);
     const char* quelle =
-        "#lade \"std/sammlung.sss\"\n"
+        "#import \"std/sammlung.sss\".\n"
         "Ausführen || () -> G32 { l | Liste[G32]. r | Ring[G32]. t | Tabelle[G32; G32]. m | Menge[G32]. ergo 0. }\n";
     SPF_ir_modul_t* modul = qs_x64_text_zu_ir(&sp, schöpfer->bs, bis_text("d/darstellung_test.sss"),
         bis_text((char*)quelle), SPF_SICHERHEIT_DEBUG, SPF_OPT_STUFE_O0);
@@ -1302,7 +1302,7 @@ x64_prüfer_debug_ausgabe_parität_prüfen(SPF_schöpfer_t* schöpfer, X64_Prüf
     BIS_speicher_t sp = bis_speicher_arena(BIS_SPEICHER_MERKMAL_0);
 
     const char* quelle =
-        "#lade \"std/speicher.sss\"\n"
+        "#import \"std/speicher.sss\". #import \"std/kern.sss\".\n"
         "Punkt || schablone { x | G32. y | D64. }\n"
         "Form || variante {\n"
         "    Leer.\n"
@@ -1394,8 +1394,8 @@ x64_prüfer_stdlib_stufe1_parität_prüfen(SPF_schöpfer_t* schöpfer, X64_Prüf
 
     const char* quelle =
         "Kern || #import \"std/kern.sss\".\n"
-        "#lade \"std/speicher.sss\"\n"
-        "#lade \"std/ea.sss\"\n"
+        "#import \"std/speicher.sss\". #import \"std/kern.sss\".\n"
+        "#import \"std/ea.sss\".\n"
         "Zähler || schablone { i | G32. n | G32. }\n"
         "impl Kern/Iterator für Zähler {\n"
         "    Element || typ = G32.\n"
@@ -1691,9 +1691,9 @@ x64_prüfer_typkonstanten_parität_prüfen(SPF_schöpfer_t* schöpfer, X64_Prüf
     (void)prüfer;
     const char* quelle =
         "#import \"std/ea.sss\".\n"
-        "#lade \"std/mathe.sss\"\n"
-        "#lade \"std/grafik/bild.sss\"\n"
-        "#lade \"std/zeit.sss\"\n"
+        "#import \"std/mathe.sss\".\n"
+        "#import \"std/grafik/bild.sss\".\n"
+        "#import \"std/zeit.sss\".\n"
         "\n"
         "Ausführen || () -> G32\n"
         "{\n"

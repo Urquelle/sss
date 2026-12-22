@@ -2,7 +2,7 @@
 ## Erstellungszeit-Ausführung und ein atomarer Zähler, ohne Fäden und fremden Code.
 ##   e/sss d/beispiel_wasm.sss
 ##   node s/wasm_lauf.mjs d/beispiel_wasm.sss
-#lade "std/ea.sss"
+#import "std/ea.sss".
 Atomar || #import "std/atomar.sss".
 
 Quadratsumme || (bis | G32) -> G64

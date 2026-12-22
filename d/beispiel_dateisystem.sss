@@ -4,13 +4,18 @@
 ## Nativ:     e/sss --backend x64 -o e/dateisystem.exe d/beispiel_dateisystem.sss
 ##            e/dateisystem.exe Ada
 
-#lade "std/system.sss"
-#lade "std/pfad.sss"
+System || #import "std/system.sss".
+#import "std/pfad.sss".
+#import "std/datei.sss".
+#import "std/ea.sss".
+#import "std/kern.sss".
+#import "std/text.sss".
+#import "std/zeit.sss".
 
 Ausführen || () -> G32
 {
     ## 1. Argumente: an Stelle 0 der Programmname
-    argumente | []Text = Argumente().
+    argumente | []Text = System/Argumente().
     name | Text = »Welt«.
     wenn argumente/länge > 1 { name = argumente[1]. }
 
@@ -83,7 +88,7 @@ Ausführen || () -> G32
     {
         befehl[0] = »sh«. befehl[1] = »-c«. befehl[2] = »exit 3«.
     }
-    prozess; start |= ProzessStarten(befehl).
+    prozess; start |= System/ProzessStarten(befehl).
     wenn start/IstNio() { ergo 1. }
     code; ende |= prozess/Warten().
     AusgabeZeile(»Prozess endete mit {}«; code).

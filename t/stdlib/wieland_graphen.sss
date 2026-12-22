@@ -1,9 +1,11 @@
 ## Prüfprogramm (t/stdlib_prüfungen.c): std/wieland, Ausbaustufe 8 — Commitgraph, Abhängigkeitsgraph und Bauablauf (sss-nlc.15)
 ## Spuren der Zweige, Schichten samt Kreis, Wahl mit Maus und Tasten, Stand der Stufen; ohne Fenster.
 
-#lade "std/wieland.sss"
-#lade "std/grafik/software.sss"
-#lade "std/prüf.sss"
+#import "std/wieland.sss".
+#import "std/grafik/software.sss".
+#import "std/prüf.sss".
+#import "std/mathe.sss".
+#import "std/mathe/rechteck.sss".
 
 Platz || (ui | *Wieland; id | Kennung) -> Rechteck
 {

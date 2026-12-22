@@ -1,6 +1,6 @@
 ## Standardmodul: die `Grafikeinheit` auf der Grafikkarte über D3D12 (k/stdlib.md 7.6)
 ##
-## Einbinden mit:  #lade "std/grafik/d3d12.sss"
+## Einbinden mit:  #import "std/grafik/d3d12.sss".
 ##
 ##     g; f |= D3D12Grafikeinheit/Neu().
 ##     wenn f/IstNio() { … }                  ## ohne D3D12: /NichtUnterstützt
@@ -12,9 +12,15 @@
 ## jedes Einzelbilds wird auf die Grafikkarte gewartet. Außerhalb von Windows liefert `Neu` den Fehler
 ## `NichtUnterstützt`.
 
-#lade "hlsl.sss"
-#lade "kennungsliste.sss"
+#lokal #import "std/grafik/hlsl.sss".
+#lokal #import "std/grafik/kennungsliste.sss".
 #lade "d3d12_system.sss"
+#lokal #import "std/kern.sss".
+#lokal #import "std/fenster.sss".
+#lokal #import "std/grafik/bild.sss".
+#lokal #import "std/grafik/einheit.sss".
+#lokal #import "std/sammlung/gemeinsam.sss".
+#lokal #import "std/sammlung/liste.sss".
 
 ##* Womit eine `D3D12Grafikeinheit` rechnet
 D3D12Stil || schablone
@@ -145,7 +151,7 @@ D3D12Stil || schablone
         wenn ergebnis >= 0 { ergo. }
         #ausgabe was
         #ausgabe ergebnis
-        StdKern/Panik(»D3D12-Aufruf gescheitert«).
+        Panik(»D3D12-Aufruf gescheitert«).
     }
 
     ## `E_OUTOFMEMORY` wird zu `KeinSpeicher`, alles andere zu `GrafikFehler`
@@ -189,7 +195,7 @@ D3D12Stil || schablone
             /Etwas(c) => { ergo c. }
             /Nichts => {}
         }
-        StdKern/Panik(»D3DCompile lieferte keinen Code«).
+        Panik(»D3DCompile lieferte keinen Code«).
         unerreichbar.
     }
 
@@ -208,7 +214,7 @@ D3D12Stil || schablone
             /Etwas(h) => { ergo h. }
             /Nichts => {}
         }
-        StdKern/Panik(»D3D12: kein Haufen«).
+        Panik(»D3D12: kein Haufen«).
         unerreichbar.
     }
 
@@ -240,7 +246,7 @@ D3D12Stil || schablone
             /Etwas(d) => { ergo d. }
             /Nichts => {}
         }
-        StdKern/Panik(»D3D12: Puffer lässt sich nicht abbilden«).
+        Panik(»D3D12: Puffer lässt sich nicht abbilden«).
         unerreichbar.
     }
 
@@ -459,7 +465,7 @@ D3D12Stil || schablone
                 /Etwas(k) => { ergo k. }
                 /Nichts => {}
             }
-            StdKern/Panik(»Grafikeinheit: D3D12 ist nicht angelegt oder schon freigegeben«).
+            Panik(»Grafikeinheit: D3D12 ist nicht angelegt oder schon freigegeben«).
             unerreichbar.
         }
 
@@ -568,13 +574,13 @@ D3D12Stil || schablone
 
         Durchgangsprüfung || (*ego)
         {
-            wenn ¬ego/zustand/im_durchgang { StdKern/Panik(»Grafikeinheit: nur in einem Durchgang erlaubt«). }
+            wenn ¬ego/zustand/im_durchgang { Panik(»Grafikeinheit: nur in einem Durchgang erlaubt«). }
         }
 
         Einzelbildprüfung || (*ego)
         {
-            wenn ego/zustand/im_durchgang { StdKern/Panik(»Grafikeinheit: der Durchgang ist noch nicht beendet«). }
-            wenn ego/zustand/im_einzelbild { StdKern/Panik(»Grafikeinheit: das Einzelbild ist noch nicht beendet«). }
+            wenn ego/zustand/im_durchgang { Panik(»Grafikeinheit: der Durchgang ist noch nicht beendet«). }
+            wenn ego/zustand/im_einzelbild { Panik(»Grafikeinheit: das Einzelbild ist noch nicht beendet«). }
         }
 
         Textur || (*ego; t | Texturkennung) -> *D3dTextur
@@ -674,7 +680,7 @@ D3D12Stil || schablone
             leitung_kennung | Leitungskennung = {}.
             weiche z/leitung
             {
-                /Nichts   => { StdKern/Panik(»Grafikeinheit: keine Leitung gesetzt«). }
+                /Nichts   => { Panik(»Grafikeinheit: keine Leitung gesetzt«). }
                 /Etwas(r) => { leitung_kennung = r. }
             }
             leitung | *D3dLeitung = ego/leitungen/Zeiger(leitung_kennung/kennung; leitung_kennung/generation).
@@ -688,7 +694,7 @@ D3D12Stil || schablone
             {
                 weiche z/vertex
                 {
-                    /Nichts   => { StdKern/Panik(»Grafikeinheit: kein Vertexpuffer gesetzt«). }
+                    /Nichts   => { Panik(»Grafikeinheit: kein Vertexpuffer gesetzt«). }
                     /Etwas(p) => { ecken = /Etwas(ego/puffer/Zeiger(p/kennung; p/generation)). }
                 }
                 für i | 0..b/layout/anzahl
@@ -704,7 +710,7 @@ D3D12Stil || schablone
             {
                 weiche z/index
                 {
-                    /Nichts   => { StdKern/Panik(»Grafikeinheit: kein Indexpuffer gesetzt«). }
+                    /Nichts   => { Panik(»Grafikeinheit: kein Indexpuffer gesetzt«). }
                     /Etwas(p) => { folge = /Etwas(ego/puffer/Zeiger(p/kennung; p/generation)). }
                 }
                 weiche z/index_art
@@ -715,7 +721,7 @@ D3D12Stil || schablone
                 stellen | N64 = DxWert(folge)/größe : folge_breite.
                 wenn erster > stellen ∨ anzahl > stellen - erster
                 {
-                    StdKern/Panik(»Grafikeinheit: Zeichnen hinter das Ende des Indexpuffers«).
+                    Panik(»Grafikeinheit: Zeichnen hinter das Ende des Indexpuffers«).
                 }
             }
 
@@ -742,7 +748,7 @@ D3D12Stil || schablone
                 }
                 /Nichts => {}
             }
-            wenn kleinste < 0 { StdKern/Panik(»Grafikeinheit: Vertexnummer unter null«). }
+            wenn kleinste < 0 { Panik(»Grafikeinheit: Vertexnummer unter null«). }
             weiche ecken
             {
                 /Etwas(p) =>
@@ -750,7 +756,7 @@ D3D12Stil || schablone
                     anfang | N64 = z/vertex_ab + N64(größte) * b/layout/abstand.
                     wenn anfang > p/größe ∨ p/größe - anfang < ecke_ende
                     {
-                        StdKern/Panik(»Grafikeinheit: Vertex hinter dem Ende des Vertexpuffers«).
+                        Panik(»Grafikeinheit: Vertex hinter dem Ende des Vertexpuffers«).
                     }
                 }
                 /Nichts => {}
@@ -764,7 +770,7 @@ D3D12Stil || schablone
                 /Etwas(t) => { tiefe = /Etwas(ego/Textur(t)). }
                 /Nichts => {}
             }
-            wenn b/tiefentest ∧ ¬DxDa(tiefe) { StdKern/Panik(»Grafikeinheit: Tiefentest ohne Tiefentextur im Durchgang«). }
+            wenn b/tiefentest ∧ ¬DxDa(tiefe) { Panik(»Grafikeinheit: Tiefentest ohne Tiefentextur im Durchgang«). }
             für i | 0..4
             {
                 weiche z/bindungen[i]
@@ -780,7 +786,7 @@ D3D12Stil || schablone
                             /Etwas(t) => { wenn bindung/textur/kennung == t/kennung { zugleich = wahr. } }
                             /Nichts => {}
                         }
-                        wenn zugleich { StdKern/Panik(»Grafikeinheit: das Ziel des Durchgangs ist zugleich gebunden«). }
+                        wenn zugleich { Panik(»Grafikeinheit: das Ziel des Durchgangs ist zugleich gebunden«). }
                     }
                 }
             }
@@ -791,7 +797,7 @@ D3D12Stil || schablone
             uniforms = roh_uniforms.
             konstanten_größe | N64 = (uniforms/länge + 255) : 256 * 256.
             wenn konstanten_größe == 0 { konstanten_größe = 256. }
-            wenn konstanten_größe > D3D_KONSTANTEN { StdKern/Panik(»Grafikeinheit: die Uniforms sind zu groß«). }
+            wenn konstanten_größe > D3D_KONSTANTEN { Panik(»Grafikeinheit: die Uniforms sind zu groß«). }
             wenn ego/konstanten_ab + konstanten_größe > D3D_KONSTANTEN ∨ ego/lese_ab + 4 > D3D_LESESICHTEN
             {
                 ego/Abgeben().
@@ -966,7 +972,7 @@ D3D12Stil || schablone
                 wenn i < b/layout/anzahl
                 {
                     a | Vertexattribut = b/layout/attribute[i].
-                    wenn a/versatz % 4 != 0 { StdKern/Panik(»Grafikeinheit: D3D12 verlangt Attribute bei Vielfachen von 4«). }
+                    wenn a/versatz % 4 != 0 { Panik(»Grafikeinheit: D3D12 verlangt Attribute bei Vielfachen von 4«). }
                     e/platz = 0.
                     e/versatz = N32(a/versatz).
                     weiche a/format
@@ -1089,7 +1095,7 @@ D3D12Stil || schablone
             p | *D3dPuffer = ego/puffer/Zeiger(puffer/kennung; puffer/generation).
             wenn ab > p/größe ∨ daten/länge > p/größe - ab
             {
-                StdKern/Panik(»Grafikeinheit: Schreiben hinter das Ende des Puffers«).
+                Panik(»Grafikeinheit: Schreiben hinter das Ende des Puffers«).
             }
             wenn daten/länge == 0 { ergo. }
             ## Ein aufgezeichnetes Zeichnen muss noch den alten Inhalt sehen
@@ -1122,17 +1128,17 @@ D3D12Stil || schablone
             weiche t/format
             {
                 /Rgba8    => {}
-                /Tiefe32F => { StdKern/Panik(»Grafikeinheit: eine Tiefentextur nimmt kein Bild an«). }
+                /Tiefe32F => { Panik(»Grafikeinheit: eine Tiefentextur nimmt kein Bild an«). }
             }
             wenn bild/breite != t/breite ∨ bild/höhe != t/höhe
             {
-                StdKern/Panik(»Grafikeinheit: Bild und Textur sind verschieden groß«).
+                Panik(»Grafikeinheit: Bild und Textur sind verschieden groß«).
             }
             kern | *D3dKern = ego/Kern().
             zeile | N64 = (t/breite * 4 + 255) : 256 * 256.
             art | DxRessourcenArt = D3dPufferArt(zeile * t/höhe).
             oben; f |= D3dRessource(kern/gerät; 2; &art; 2755).
-            wenn f/IstNio() { StdKern/Panik(»Grafikeinheit: kein Speicher zum Hochladen der Textur«). }
+            wenn f/IstNio() { Panik(»Grafikeinheit: kein Speicher zum Hochladen der Textur«). }
             puffer | *DxRessource = DxWert(oben).
             ziel | [*]N8 = D3dBilde(puffer).
             pixel | []Farbe = bild/Pixel().
@@ -1156,7 +1162,7 @@ D3D12Stil || schablone
             weiche t/format
             {
                 /Rgba8    => {}
-                /Tiefe32F => { StdKern/Panik(»Grafikeinheit: eine Tiefentextur ist kein Bild«). }
+                /Tiefe32F => { Panik(»Grafikeinheit: eine Tiefentextur ist kein Bild«). }
             }
             kopie; status |= Bild/VersucheNeu(t/breite; t/höhe; {}; wirt).
             wenn status/IstNio() { ergo kopie; status. }
@@ -1194,7 +1200,7 @@ D3D12Stil || schablone
         ZerstöreTextur || (*ego; textur | Texturkennung)
         {
             t | *D3dTextur = ego/Textur(textur).
-            wenn t/geliehen { StdKern/Panik(»Grafikeinheit: die Textur gehört einer Oberfläche«). }
+            wenn t/geliehen { Panik(»Grafikeinheit: die Textur gehört einer Oberfläche«). }
             ego/VerwerfeTextur(textur).
         }
 
@@ -1240,14 +1246,14 @@ D3D12Stil || schablone
         {
             b | Leitungsbeschreibung = *beschreibung.
             ego/shader/Zeiger(b/shader/kennung; b/shader/generation).
-            wenn b/übergaben > 8 { StdKern/Panik(»Grafikeinheit: höchstens 8 Übergaben«). }
-            wenn b/layout/anzahl > 8 { StdKern/Panik(»Grafikeinheit: höchstens 8 Attribute«). }
+            wenn b/übergaben > 8 { Panik(»Grafikeinheit: höchstens 8 Übergaben«). }
+            wenn b/layout/anzahl > 8 { Panik(»Grafikeinheit: höchstens 8 Attribute«). }
             für i | 0..b/layout/anzahl
             {
                 a | Vertexattribut = b/layout/attribute[i].
                 wenn a/versatz > b/layout/abstand ∨ b/layout/abstand - a/versatz < AttributGröße(a/format)
                 {
-                    StdKern/Panik(»Grafikeinheit: ein Attribut ragt über den Vertex hinaus«).
+                    Panik(»Grafikeinheit: ein Attribut ragt über den Vertex hinaus«).
                 }
             }
             r | D3dLeitung = { /beschreibung = b; /mit_tiefe = /Nichts; /ohne_tiefe = /Nichts; /benutzt = 0 }.
@@ -1379,14 +1385,14 @@ D3D12Stil || schablone
 
         DurchgangBeginnen || (*ego; durchgang | *Durchgang)
         {
-            wenn ¬ego/zustand/im_einzelbild { StdKern/Panik(»Grafikeinheit: Durchgang außerhalb eines Einzelbilds«). }
-            wenn ego/zustand/im_durchgang { StdKern/Panik(»Grafikeinheit: der Durchgang ist noch nicht beendet«). }
+            wenn ¬ego/zustand/im_einzelbild { Panik(»Grafikeinheit: Durchgang außerhalb eines Einzelbilds«). }
+            wenn ego/zustand/im_durchgang { Panik(»Grafikeinheit: der Durchgang ist noch nicht beendet«). }
             kern | *D3dKern = ego/Kern().
             farbe | *D3dTextur = ego/Textur(durchgang/farbe).
             weiche farbe/format
             {
                 /Rgba8    => {}
-                /Tiefe32F => { StdKern/Panik(»Grafikeinheit: das Farbziel muss Rgba8 sein«). }
+                /Tiefe32F => { Panik(»Grafikeinheit: das Farbziel muss Rgba8 sein«). }
             }
             breite | N64 = farbe/breite.
             höhe | N64 = farbe/höhe.
@@ -1415,12 +1421,12 @@ D3D12Stil || schablone
                     tiefe | *D3dTextur = ego/Textur(t).
                     weiche tiefe/format
                     {
-                        /Rgba8    => { StdKern/Panik(»Grafikeinheit: das Tiefenziel muss Tiefe32F sein«). }
+                        /Rgba8    => { Panik(»Grafikeinheit: das Tiefenziel muss Tiefe32F sein«). }
                         /Tiefe32F => {}
                     }
                     wenn tiefe/breite != breite ∨ tiefe/höhe != höhe
                     {
-                        StdKern/Panik(»Grafikeinheit: Farb- und Tiefenziel sind verschieden groß«).
+                        Panik(»Grafikeinheit: Farb- und Tiefenziel sind verschieden groß«).
                     }
                     weiche durchgang/tiefe_leeren
                     {
@@ -1451,7 +1457,7 @@ D3D12Stil || schablone
             wenn ¬(s/breite >= 0 ∧ s/breite <= 65536 ∧ s/höhe >= 0 ∧ s/höhe <= 65536
                    ∧ s/x >= -65536 ∧ s/x <= 65536 ∧ s/y >= -65536 ∧ s/y <= 65536)
             {
-                StdKern/Panik(»Grafikeinheit: unbrauchbares Sichtfeld«).
+                Panik(»Grafikeinheit: unbrauchbares Sichtfeld«).
             }
             ego/zustand/sichtfeld = s.
         }
@@ -1488,7 +1494,7 @@ D3D12Stil || schablone
         SetzeBindungen || (*ego; platz | N64; textur | Texturkennung; abtaster | Abtasterkennung)
         {
             ego/Durchgangsprüfung().
-            wenn platz >= 4 { StdKern/Panik(»Grafikeinheit: es gibt die Texturplätze 0..3«). }
+            wenn platz >= 4 { Panik(»Grafikeinheit: es gibt die Texturplätze 0..3«). }
             ego/Textur(textur).
             ego/abtaster/Zeiger(abtaster/kennung; abtaster/generation).
             b | D3dBindung = { /textur = textur; /abtaster = abtaster }.
@@ -1513,8 +1519,8 @@ D3D12Stil || schablone
 
         EinzelbildBeenden || (*ego)
         {
-            wenn ¬ego/zustand/im_einzelbild { StdKern/Panik(»Grafikeinheit: kein Einzelbild begonnen«). }
-            wenn ego/zustand/im_durchgang { StdKern/Panik(»Grafikeinheit: der Durchgang ist noch nicht beendet«). }
+            wenn ¬ego/zustand/im_einzelbild { Panik(»Grafikeinheit: kein Einzelbild begonnen«). }
+            wenn ego/zustand/im_durchgang { Panik(»Grafikeinheit: der Durchgang ist noch nicht beendet«). }
             ego/Abgeben().
             ego/zustand/im_einzelbild = unwahr.
         }
@@ -1610,7 +1616,7 @@ sonst
 
     D3dFehlt || ()
     {
-        StdKern/Panik(»Grafikeinheit: D3D12 gibt es nur unter Windows«).
+        Panik(»Grafikeinheit: D3D12 gibt es nur unter Windows«).
     }
 
     impl D3D12Grafikeinheit

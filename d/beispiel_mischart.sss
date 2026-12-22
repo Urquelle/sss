@@ -7,8 +7,15 @@
 ##  - Alpha:            Rot * 0,5 + Grau * 0,5
 ##  - Vormultipliziert: Rot + Grau * 0,5; die Farbe muss der Shader schon mit Alpha malgenommen haben
 
-#lade "std/grafik/software.sss"
-#lade "std/prüf.sss"
+#import "std/grafik/software.sss".
+#import "std/prüf.sss".
+#import "std/ea.sss".
+#import "std/fenster.sss".
+#import "std/grafik/bild.sss".
+#import "std/grafik/einheit.sss".
+Mathe || #import "std/mathe.sss".
+#import "std/speicher.sss".
+#import "std/kern.sss".
 
 Ecke || schablone
 {
@@ -18,7 +25,7 @@ Ecke || schablone
 ## Ein Shader ist eine `schablone`; ihre Felder sind die Uniforms
 Einfarbig || schablone
 {
-    farbe | Vek4.
+    farbe | Mathe/Vek4.
 }
 
 impl Shader für Einfarbig
@@ -30,14 +37,14 @@ impl Shader für Einfarbig
         ergo aus.
     }
 
-    Fragment || (*ego; ein | *Fragmenteingabe) -> Option[Vek4]
+    Fragment || (*ego; ein | *Fragmenteingabe) -> Option[Mathe/Vek4]
     {
         ergo /Etwas(ego/farbe).
     }
 }
 
 ## Zeichnet über Grau und liefert den Pixel links oben
-ZeichneGemischt || (einheit | *dyn Grafikeinheit; art | Mischart; farbe | Vek4) -> Farbe
+ZeichneGemischt || (einheit | *dyn Grafikeinheit; art | Mischart; farbe | Mathe/Vek4) -> Farbe
 {
     ## Ein Dreieck gegen den Uhrzeigersinn, das den ganzen Clip-Raum überdeckt
     ecken | [3]Ecke = {}.
@@ -96,8 +103,8 @@ Ausführen || () -> G32
         final soft/Freigeben().
 
         ## Rot mit Alpha 0,5, einmal gerade und einmal vormultipliziert
-        gerade | Vek4 = { /x = 1; /y = 0; /z = 0; /w = 0,5 }.
-        vormal | Vek4 = { /x = 0,5; /y = 0; /z = 0; /w = 0,5 }.
+        gerade | Mathe/Vek4 = { /x = 1; /y = 0; /z = 0; /w = 0,5 }.
+        vormal | Mathe/Vek4 = { /x = 0,5; /y = 0; /z = 0; /w = 0,5 }.
 
         aus | Farbe = ZeichneGemischt(&soft; /Aus; gerade).
         alpha | Farbe = ZeichneGemischt(&soft; /Alpha; gerade).

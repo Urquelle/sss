@@ -1,8 +1,9 @@
 ## Beispielprogramm: Min, Max, Begrenze, GanzePotenz, Gerundet (std/mathe.sss) und Rechteck (std/mathe/rechteck.sss)
 ## Aufruf: e/sss d/beispiel_zahlenhelfer.sss
 
-#lade "std/mathe.sss"
-#lade "std/mathe/rechteck.sss"
+Mathe || #import "std/mathe.sss".
+#import "std/mathe/rechteck.sss".
+#import "std/kern.sss".
 
 Ausführen || () -> G32
 {
@@ -15,9 +16,9 @@ Ausführen || () -> G32
     #ausgabe Min(»Birne«; »Apfel«)           ## »Apfel«
 
     ## Ohne Angabe ist die Basis 10
-    #ausgabe GanzePotenz(3)                  ## 1000,0
-    #ausgabe GanzePotenz(10; 2,0)            ## 1024,0
-    #ausgabe Gerundet(PI; 3)                 ## 3,142
+    #ausgabe Mathe/GanzePotenz(3)                  ## 1000,0
+    #ausgabe Mathe/GanzePotenz(10; 2,0)            ## 1024,0
+    #ausgabe Mathe/Gerundet(Mathe/PI; 3)                 ## 3,142
 
     fenster | Rechteck = { /breite = 100; /höhe = 80 }.
     knopf | Rechteck = { /x = 90; /y = 10; /breite = 30; /höhe = 20 }.

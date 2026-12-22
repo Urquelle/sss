@@ -1,6 +1,6 @@
 ## Standardmodul: Wieland — Anordnung (Layout-Engine) (k/wieland.md 4.3)
 ##
-## Einbinden mit:  #lade "std/wieland/anordnung.sss"   (kommt auch mit "std/wieland.sss")
+## Teil von `std/wieland.sss`. Einbinden mit:  #import "std/wieland.sss".
 ##
 ## Eine vorhersagbare Untermenge von Flexbox und Raster auf einem Baum aus Kästen, den der Aufbau eines
 ## Einzelbilds mit `Öffne`/`Schließe`/`Blatt` füllt und `Berechne` danach in einem Durchgang anordnet:
@@ -13,9 +13,10 @@
 ## `Ende`); die volle Spiegelung für Rechts-nach-Links folgt mit sss-nlc.18, `richtung` ist schon da.
 ## Die Anordnung kennt weder Fenster noch Schrift: Blätter bekommen ihre Maße von einem `Inhaltsmesser`.
 
-#import "std/sammlung.sss".
-#lade "../mathe.sss"
+#lokal #import "std/sammlung.sss".
+#lokal #import "std/mathe.sss".
 #lade "zeichnen.sss"
+#lokal #import "std/kern.sss".
 
 ## ---------------------------------------------------------------------------
 ## Grundtypen
@@ -370,7 +371,7 @@ impl Anordnung
     ##* Schließt die zuletzt geöffnete Kasten
     Schließe || (*ego)
     {
-        wenn ego/offen/länge == 0 { StdKern/Panik(»Anordnung: Schließe ohne offene Box«). }
+        wenn ego/offen/länge == 0 { Panik(»Anordnung: Schließe ohne offene Box«). }
         ego/offen/länge -= 1.
     }
 

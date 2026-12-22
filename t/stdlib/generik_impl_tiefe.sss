@@ -1,13 +1,14 @@
 ## `impl`-Rümpfe generischer Ausprägungen entstehen mitten in anderen Rümpfen. Deren Ausdruckstiefe
 ## darf nicht mitzählen: `Ring[E]` wurde hier mit »Kurzform-Variantenmuster« abgelehnt (sss-heb.2).
 
-#lade "std/grafik/bild.sss"
+#import "std/grafik/bild.sss".
 #import "std/sammlung/ring.sss".
+#import "std/ea.sss".
 
 E || variante { X. Y. }
 Z || schablone { r | Ring[E]. }
 
-#lade "std/system_gemeinsam.sss"
+#import "std/system_gemeinsam.sss".
 
 Ausführen || () -> G32
 {

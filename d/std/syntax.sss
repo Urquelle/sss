@@ -1,14 +1,14 @@
 ## Standardmodul: Syntax — gemeinsamer Syntax-Tokenizer (ohne GUI-Abhängigkeit)
 ##
-## Einbinden mit:  #import "std/syntax.sss".   oder   Syntax || #import "std/syntax.sss".
+## Einbinden mit:  Syntax || #import "std/syntax.sss".
 ##
 ## Zerlegt Quelltext zeilenweise und allokationsfrei in typisierte Byte-Spannen (`SyntaxToken`)
 ## für SSS, C/C++, JavaScript/TypeScript, Python, Rust, Go, Shell, SQL, JSON und Klartext.
 ## Mehrzeilige Blockkommentare werden über `*in_block` zwischen Zeilen weitergereicht.
 
-#import "std/text.sss".
+#lokal #import "std/text.sss".
 ## Eigener Name, denn ein `#import` ohne Namen reicht ihn weiter: `Selbst` gehört dem Programm
-SyntaxSelbst || #import "std/selbst.sss".
+#lokal SyntaxSelbst || #import "std/selbst.sss".
 
 ##* Token-Arten der Syntaxhervorhebung
 SyntaxArt || variante(N8)

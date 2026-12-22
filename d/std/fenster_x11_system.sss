@@ -7,8 +7,11 @@
 ## anlegt. So erreicht nur ein Programm, das Fenster öffnet, fremden Code – die Softwaregrafikeinheit
 ## allein läuft auch in WebAssembly.
 
-#lade "system.sss"
-#lade "datei.sss"
+#lokal #import "std/system.sss".
+#lokal #import "std/datei.sss".
+#lokal #import "std/sammlung/liste.sss".
+#lokal #import "std/speicher.sss".
+#lokal #import "std/text.sss".
 
 ## Eine Abfrage von `poll`: der Dateideskriptor und die Ereignisse, auf die gewartet wird
 X11Abfrage || schablone

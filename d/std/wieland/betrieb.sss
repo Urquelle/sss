@@ -1,6 +1,6 @@
 ## Standardmodul: Wieland — Betrieb und Bedienung (k/wieland.md 15)
 ##
-## Einbinden mit:  #lade "std/wieland/betrieb.sss"   (kommt auch mit "std/wieland.sss")
+## Teil von `std/wieland.sss`. Einbinden mit:  #import "std/wieland.sss".
 ##
 ## `Zeitplanwähler` (wann ein Auftrag läuft, als Cron-Ausdruck), `Tastenbelegung` (eine Tastatur mit allen Kürzeln),
 ## `Verfügbarkeitsleiste` (ein Balken je Tag und Dienst) und `Zeithistogramm` (Ereignisse je Zeitabschnitt, mit Auswahl).
@@ -11,7 +11,7 @@
 
 #lade "faltliste.sss"
 #lade "regler.sss"
-#lade "std/zeitplan.sss"
+#lokal #import "std/zeitplan.sss".
 
 ## ---------------------------------------------------------------------------
 ## 1. Zeitplanwähler

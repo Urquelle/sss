@@ -1,10 +1,10 @@
 ## Prüfprogramm (t/stdlib_prüfungen.c): der Vertrag Speicherwirt über Modulgrenzen (sss-by8.5)
 ##
-## Dieses Programm und das Modul binden std/speicher.sss je selbst per `#lade` ein. Der Vertrag steht
+## Dieses Programm und das Modul importieren std/speicher.sss je selbst. Der Vertrag steht
 ## in std/kern.sss und ist deshalb auf beiden Seiten derselbe.
 
-#lade "std/prüf.sss"
-#lade "std/speicher.sss"
+#import "std/prüf.sss".
+#import "std/speicher.sss".
 
 Modul || #import "speicherwirt_modul.sss".
 Kern  || #import "std/kern.sss".
@@ -12,9 +12,9 @@ Kern  || #import "std/kern.sss".
 ## Ein eigener Wirt, der nur mitzählt und an den Standard weitergibt
 Zähler || schablone { rufe | N64. }
 
-impl Speicherwirt für Zähler
+impl Kern/Speicherwirt für Zähler
 {
-    Anfordern || (*ego; anzahl | N64; ausrichtung | N64) -> Option[[*]N8]
+    Anfordern || (*ego; anzahl | N64; ausrichtung | N64) -> Kern/Option[[*]N8]
     {
         ego/rufe += 1.
         ergo umgebung/speicherwirt/Anfordern(anzahl; ausrichtung).
@@ -23,7 +23,7 @@ impl Speicherwirt für Zähler
     {
         ergo umgebung/speicherwirt/Anpassen(alt; ausrichtung; neue_größe).
     }
-    Umziehen || (*ego; alt | []N8; ausrichtung | N64; neue_größe | N64) -> Option[[*]N8]
+    Umziehen || (*ego; alt | []N8; ausrichtung | N64; neue_größe | N64) -> Kern/Option[[*]N8]
     {
         ergo umgebung/speicherwirt/Umziehen(alt; ausrichtung; neue_größe).
     }
