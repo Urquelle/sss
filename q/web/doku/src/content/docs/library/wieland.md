@@ -640,21 +640,38 @@ missing or cannot create a surface; elsewhere (or with `/software = wahr`) it dr
 `WielandKachelzeichner`, which repaints only what changed. It also runs in the browser, in the
 [playground](../../start/playground/). Without a window system (no X server) `Neu` returns `NichtUnterstützt` and asks for nothing.
 
-```sss fragment
-app; f |= WielandAnwendung/Neu({ /titel = »Hello, Wieland«; /breite = 420; /höhe = 300 }).
-wenn f/IstNio() { ergo 1. }
-final app/Freigeben().
-ui | *Wieland = app/Ui().
-klicks | G32 = 0.
+This program opens a window. **Open in playground** runs it in your browser; it takes a few seconds to compile.
 
-solange app/NächstesEinzelbild()
+```sss
+#lade "std/wieland.sss"
+
+Ausführen || () -> G32
 {
-    mit ui/Spalte({ /innenabstand = 32,0; /abstand = 16,0 })
+    app; f |= WielandAnwendung/Neu({ /titel = »Hello, Wieland«; /breite = 420; /höhe = 300 }).
+    wenn f/IstNio() { ergo 1. }
+    final app/Freigeben().
+    ui | *Wieland = app/Ui().
+
+    name | Textwirt = Textwirt/Neu().
+    final name/Freigeben().
+    volume | D32 = 40,0.
+    clicks | G32 = 0.
+
+    solange app/NächstesEinzelbild()
     {
-        ui/Überschrift(»Hello, Wieland«; 2).
-        wenn ui/Knopf(»Click me##klick«; { /art = /Primär }) { klicks += 1. }
-        ui/TextFormat(»{} clicks«; klicks).
+        mit ui/Spalte({ /innenabstand = 32,0; /abstand = 16,0 })
+        {
+            ui/Überschrift(»Hello, Wieland«; 2).
+            ui/Textfeld(»Name##name«; &name; { /platzhalter = »Your name« }).
+            ui/Schieberegler(»Volume##volume«; &volume; 0,0; 100,0).
+            mit ui/Zeile({ /abstand = 8,0 })
+            {
+                wenn ui/Knopf(»Click me##click«; { /art = /Primär }) { clicks += 1. }
+                ui/TextFormat(»{} clicks«; clicks).
+            }
+        }
     }
+    ergo 0.
 }
 ```
 
