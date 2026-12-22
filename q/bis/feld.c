@@ -20,11 +20,22 @@ bis_feld_block_mit_anzahl(BIS_speicher_t* speicher, g32 element_größe, g32 max
     erg->element_größe = element_größe;
     erg->anzahl = 0;
     erg->max_anzahl = max_anzahl;
-    erg->daten = speicher->Anfordern(speicher, (g64)erg->element_größe * (g64)erg->max_anzahl);
+    erg->daten = NULL;
     erg->vorgänger = NULL;
     erg->nachfolger = NULL;
 
     return erg;
+}
+
+// Holt den Platz für die Elemente, falls der Block noch keinen hat
+static w32
+bis_feld_block_belegen(BIS_speicher_t* speicher, BIS_feld_block_t* block)
+{
+    if (block->daten == NULL && speicher != NULL)
+    {
+        block->daten = speicher->Anfordern(speicher, (g64)block->element_größe * (g64)block->max_anzahl);
+    }
+    return block->daten != NULL;
 }
 
 BIS_feld_block_t*
@@ -46,8 +57,7 @@ bis_feld_block_folge(BIS_speicher_t* speicher, const BIS_feld_block_t* voll)
 void*
 bis_feld_block_zgr_hinzufügen(BIS_speicher_t* speicher, BIS_feld_block_t* block, void* element)
 {
-    (void)speicher;
-    if (block == NULL || block->daten == NULL || block->anzahl >= block->max_anzahl)
+    if (block == NULL || block->anzahl >= block->max_anzahl || !bis_feld_block_belegen(speicher, block))
     {
         return NULL;
     }
@@ -62,8 +72,7 @@ bis_feld_block_zgr_hinzufügen(BIS_speicher_t* speicher, BIS_feld_block_t* block
 void
 bis_feld_block_g32_hinzufügen(BIS_speicher_t* speicher, BIS_feld_block_t* block, g32 element)
 {
-    (void)speicher;
-    if (block == NULL || block->daten == NULL || block->anzahl >= block->max_anzahl)
+    if (block == NULL || block->anzahl >= block->max_anzahl || !bis_feld_block_belegen(speicher, block))
     {
         return;
     }
@@ -121,6 +130,10 @@ bis_feld_zgr_am_anfang_hinzufügen(BIS_speicher_t* speicher, BIS_feld_t* feld, v
         feld->anzahl_blöcke += 1;
     }
 
+    if (!bis_feld_block_belegen(speicher, block))
+    {
+        return NULL;
+    }
     if (block->anzahl > 0)
     {
         memmove(

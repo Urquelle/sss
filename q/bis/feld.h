@@ -13,8 +13,9 @@ typedef struct BIS_feld_block_t BIS_feld_block_t;
 typedef void (Feld_Element_Ausgabe)(BIS_speicher_t* speicher, void* element);
 
 // Der erste Block eines Felds ist klein, jeder weitere doppelt so groß bis zum Höchstmaß. Die
-// meisten Felder bleiben winzig; Blöcke werden nie verschoben, Zeiger auf Elemente bleiben gültig.
-#define BIS_FELD_BLOCK_START_ANZAHL 8
+// meisten Felder bleiben winzig oder leer: ein Block belegt seinen Platz erst mit dem ersten Element
+// (bis dahin ist `daten` NULL). Blöcke werden nie verschoben, Zeiger auf Elemente bleiben gültig.
+#define BIS_FELD_BLOCK_START_ANZAHL 2
 #define BIS_FELD_BLOCK_MAX_ANZAHL   512
 
 struct BIS_feld_block_t

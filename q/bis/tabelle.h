@@ -21,6 +21,7 @@ struct BIS_tabelle_t
     BIS_tabelle_eintrag_t* einträge;
     g32 kapazität;
     g32 anzahl;
+    g32 anfangs_kapazität; // für den ersten Eintrag; vorher belegt die Tabelle keinen Platz
 };
 
 BIS_tabelle_t* bis_tabelle_erstellen(BIS_speicher_t* speicher);

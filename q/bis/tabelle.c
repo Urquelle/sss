@@ -63,9 +63,10 @@ bis_tabelle_init(BIS_speicher_t* speicher, BIS_tabelle_t* tabelle, g32 anfangs_k
         ? bis_tabelle_nächste_zweierpotenz(anfangs_kapazität)
         : BIS_TABELLE_STANDARD_KAPAZITÄT;
 
-    tabelle->einträge = speicher->Anfordern(speicher, (g64)kap * (g64)sizeof(BIS_tabelle_eintrag_t));
-    tabelle->kapazität = tabelle->einträge != NULL ? kap : 0;
+    tabelle->einträge = NULL;
+    tabelle->kapazität = 0;
     tabelle->anzahl = 0;
+    tabelle->anfangs_kapazität = kap;
 }
 
 static w32
@@ -76,7 +77,8 @@ bis_tabelle_vergrößern(BIS_speicher_t* speicher, BIS_tabelle_t* tabelle)
         return false;
     }
 
-    g32 neue_kap = tabelle->kapazität > 0 ? (tabelle->kapazität * 2) : BIS_TABELLE_STANDARD_KAPAZITÄT;
+    g32 erste = tabelle->anfangs_kapazität > 0 ? tabelle->anfangs_kapazität : BIS_TABELLE_STANDARD_KAPAZITÄT;
+    g32 neue_kap = tabelle->kapazität > 0 ? tabelle->kapazität * 2 : erste;
     BIS_tabelle_eintrag_t* neue_einträge = speicher->Anfordern(
         speicher,
         (g64)neue_kap * (g64)sizeof(BIS_tabelle_eintrag_t));

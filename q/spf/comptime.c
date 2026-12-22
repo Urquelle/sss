@@ -498,6 +498,54 @@ comptime_fremd_melden(
         spf_fehler_mit_schwere(speicher, bis_text(kopie), SPF_FEHLER_KENNUNG_FREMD_FEHLER, schwere));
 }
 
+// Ein »#!«, gesenkt und übersetzt, aber noch nicht ausgeführt
+typedef struct SPF_comptime_lauf_t
+{
+    SPF_ir_modul_t* modul;
+    SPF_ir_routine_t* routine;
+    void* artefakt; // NULL: nicht übersetzbar, die Diagnose steht in `diag`
+    SPF_ir_routine_t* mit_werkbank;
+    SPF_ir_routine_t* nach_außen;
+} SPF_comptime_lauf_t;
+
+static SPF_comptime_lauf_t
+comptime_vorbereiten(
+    BIS_speicher_t* speicher,
+    SPF_schöpfer_t* schöpfer,
+    SYN_asb_t* asb,
+    SEM_t* semantik,
+    SPF_diagnostik_t* diag,
+    const SPF_backend_t* vm,
+    SYN_knoten_t* k,
+    n64 nummer)
+{
+    SPF_comptime_lauf_t erg = {0};
+    // Aktuellen Stand senken (bereits gefaltete innere #! stehen als Konstanten bereit)
+    SPF_senker_t* senker = spf_senker_erstellen(speicher);
+    spf_senker_init(speicher, senker, schöpfer, asb, semantik);
+    senker->nur_anfangswerte = true;
+    senker->diagnostik = diag;
+    erg.modul = spf_senker_ausführen(senker);
+
+    char name[64];
+    snprintf(name, sizeof(name), "__comptime_%llu", (unsigned long long)nummer);
+    char* name_kopie = (char*)speicher->Anfordern(speicher, (g64)strlen(name) + 1);
+    strcpy(name_kopie, name);
+    erg.routine = spf_senker_ausdruck_routine_hinzufügen(
+        senker, bis_text(name_kopie), k->ausdruck->ausführen.ausdruck);
+    if (erg.routine == NULL)
+    {
+        return erg;
+    }
+    erg.artefakt = vm->Übersetzen(speicher, erg.modul, diag);
+    if (erg.artefakt != NULL)
+    {
+        erg.mit_werkbank = spf_ir_werkbank_erreichbar(speicher, erg.modul, erg.routine->id);
+        erg.nach_außen = spf_ir_fremd_erreichbar(speicher, erg.modul, erg.routine->id);
+    }
+    return erg;
+}
+
 w32
 spf_comptime_ausführen(
     BIS_speicher_t* speicher,
@@ -547,6 +595,12 @@ spf_comptime_ausführen(
 
     w32 alles_ok = true;
 
+    // Jede Auswertung senkt das Programm neu und braucht den Speicher einer ganzen VM; behalten wird nur das Ergebnis.
+    // Der Wegwerf-Speicher wird darum nach jeder zurückgesetzt. Empfänger von Ereignissen und eine Werkbank dürfen
+    // Zeiger auf das Modul behalten: dann bleibt alles im dauerhaften Speicher.
+    w32 darf_wegwerfen = optionen.werkbank == NULL && (schöpfer == NULL || schöpfer->empfänger.stamm == NULL);
+    BIS_speicher_t wegwerf = bis_speicher_scratch_erstellen(0);
+
     for (n64 i = 0; i < anzahl; ++i)
     {
         SYN_knoten_t* k = bis_sf_wert(&arbeitsliste, i);
@@ -569,28 +623,19 @@ spf_comptime_ausführen(
             continue;
         }
 
-        // Aktuellen Stand senken (bereits gefaltete innere #! stehen als Konstanten bereit)
-        SPF_senker_t* senker = spf_senker_erstellen(speicher);
-        spf_senker_init(speicher, senker, schöpfer, asb, semantik);
-        senker->nur_anfangswerte = true;
-        SPF_ir_modul_t* modul = spf_senker_ausführen(senker);
-
-        char r_name_buf[64];
-        snprintf(r_name_buf, sizeof(r_name_buf), "__comptime_%llu", (unsigned long long)i);
-        char* r_name_kopie = (char*)speicher->Anfordern(speicher, (g64)strlen(r_name_buf) + 1);
-        strcpy(r_name_kopie, r_name_buf);
-        BIS_text_t r_name = bis_text(r_name_kopie);
-
-        SPF_ir_routine_t* r = spf_senker_ausdruck_routine_hinzufügen(
-            senker, r_name, k->ausdruck->ausführen.ausdruck);
-        if (r == NULL)
+        BIS_speicher_t* ablage = darf_wegwerfen ? &wegwerf : speicher;
+        wegwerf.Zurücksetzen(&wegwerf);
+        SPF_diagnostik_t* meldungen = darf_wegwerfen ? spf_diagnostik(&wegwerf) : diag;
+        SPF_comptime_lauf_t lauf = comptime_vorbereiten(ablage, schöpfer, asb, semantik, meldungen, &vm, k, i);
+        if (darf_wegwerfen &&
+            (lauf.artefakt == NULL || lauf.nach_außen != NULL || lauf.mit_werkbank != NULL ||
+             bis_feld_anzahl(meldungen->meldungen) > 0))
         {
-            alles_ok = false;
-            continue;
+            // Diagnosen müssen bleiben, und fremder Code darf Zeiger in den Speicher der VM behalten: noch einmal, dauerhaft
+            ablage = speicher;
+            lauf = comptime_vorbereiten(ablage, schöpfer, asb, semantik, diag, &vm, k, i);
         }
-
-        void* artefakt = vm.Übersetzen(speicher, modul, diag);
-        if (artefakt == NULL)
+        if (lauf.artefakt == NULL)
         {
             alles_ok = false;
             continue;
@@ -600,7 +645,7 @@ spf_comptime_ausführen(
         vm_opt.fremd = NULL;
         vm_opt.fäden_verboten = true;
         vm_opt.werkbank = optionen.werkbank;
-        SPF_ir_routine_t* mit_werkbank = spf_ir_werkbank_erreichbar(speicher, modul, r->id);
+        SPF_ir_routine_t* mit_werkbank = lauf.mit_werkbank;
         if (mit_werkbank != NULL && optionen.werkbank == NULL)
         {
             comptime_fremd_melden(speicher, diag, k->spanne, SPF_DIAGNOSTIK_SCHWERE_HINWEIS,
@@ -613,7 +658,7 @@ spf_comptime_ausführen(
             }
             continue;
         }
-        SPF_ir_routine_t* nach_außen = spf_ir_fremd_erreichbar(speicher, modul, r->id);
+        SPF_ir_routine_t* nach_außen = lauf.nach_außen;
         if (nach_außen != NULL)
         {
             if (optionen.fremd == NULL)
@@ -645,7 +690,7 @@ spf_comptime_ausführen(
         w32 ist_text = k->datentyp != NULL && k->datentyp->art == SPF_DATENTYP_ART_TEXT;
         vm_opt.ergebnis_bytes = (zusammengesetzt || ist_text) && k->datentyp->größe > 0 ? (n64)k->datentyp->größe : 0;
 
-        SPF_backend_ergebnis_t erg = vm.Ausführen(speicher, artefakt, r_name, vm_opt);
+        SPF_backend_ergebnis_t erg = vm.Ausführen(ablage, lauf.artefakt, lauf.routine->name, vm_opt);
         if (!erg.erfolgreich)
         {
             char meldung[256];
@@ -717,6 +762,7 @@ spf_comptime_ausführen(
         }
     }
 
+    bis_speicher_scratch_zerstören(&wegwerf);
     spf_schöpfer_comptime_beendet(schöpfer, asb->dateiname, asb, semantik, alles_ok, diag);
     return alles_ok;
 }

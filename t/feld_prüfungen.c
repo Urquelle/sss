@@ -51,7 +51,8 @@ feld_prüfer_g32_element_hinzufügen_prüfen(BIS_speicher_t *speicher, Feld_Prü
     bis_feld_g32_hinzufügen(speicher, &feld, 15);
 
     TEST_ANNAHME_GL_G32(5, feld.anzahl, "Falsche Anzahl der Elemente");
-    TEST_ANNAHME_GL_G32(1, feld.anzahl_blöcke, "Falsche Anzahl der Blöcke");
+    // 2 und 4
+    TEST_ANNAHME_GL_G32(2, feld.anzahl_blöcke, "Falsche Anzahl der Blöcke");
 
     g32 e1 = bis_feld_g32_element(feld, 0);
     g32 e2 = bis_feld_g32_element(feld, 1);
@@ -87,7 +88,7 @@ feld_prüfer_zgr_element_hinzufügen_prüfen(BIS_speicher_t *speicher, Feld_Prü
     bis_feld_zgr_hinzufügen(speicher, &feld, &td3);
 
     TEST_ANNAHME_GL_G32(3, feld.anzahl, "Falsche Anzahl der Elemente");
-    TEST_ANNAHME_GL_G32(1, feld.anzahl_blöcke, "Falsche Anzahl der Blöcke");
+    TEST_ANNAHME_GL_G32(2, feld.anzahl_blöcke, "Falsche Anzahl der Blöcke");
 
     Test_Daten *e1 = (Test_Daten*)bis_feld_zgr_element(feld, 0);
     Test_Daten *e2 = (Test_Daten*)bis_feld_zgr_element(feld, 1);
@@ -223,8 +224,8 @@ feld_prüfer_mehrblock_zugriff_prüfen(BIS_speicher_t *speicher, Feld_Prüfer *p
     }
 
     TEST_ANNAHME_GL_G32(anzahl, feld.anzahl, "Falsche Elementanzahl über mehrere Blöcke");
-    // 8, 16, 32, 64, 128, 256 und dann Blöcke zu 512
-    TEST_ANNAHME_GL_G32(8, feld.anzahl_blöcke, "Falsche Blockanzahl");
+    // 2, 4, 8, 16, 32, 64, 128, 256 und dann Blöcke zu 512
+    TEST_ANNAHME_GL_G32(10, feld.anzahl_blöcke, "Falsche Blockanzahl");
 
     for (g32 i = 0; i < anzahl; ++i)
     {
