@@ -780,6 +780,191 @@ sem_typparameter_schranken_prüfen(BIS_speicher_t* speicher, SEM_t* semantik, SY
     }
 }
 
+// --- Dieselbe Datei per `#lade` und `#import` ---------------------------------------------------
+//
+// `#import "…"` ohne Namen macht alle Namen des Moduls sichtbar, auch die seiner Dateien und der Module, die es selbst
+// so importiert. Lädt das Programm eine dieser Dateien zusätzlich (`#lade "std/ea.sss"` neben `std/text.sss`), gäbe es
+// jede ihrer Deklarationen zweimal, als verschiedene Typen. Dann gilt das Modul, das `#lade` bringt nichts Neues.
+
+static void
+sem_offener_import_merken(BIS_speicher_t* speicher, SEM_t* semantik, const SYN_knoten_t* knoten, SPF_modul_t* modul)
+{
+    for (n64 i = 0; i < bis_sf_anzahl(&semantik->offene_importe); ++i)
+    {
+        SEM_offener_import_t* vorhanden = bis_sf_element(&semantik->offene_importe, i);
+        if (vorhanden->knoten == knoten)
+        {
+            vorhanden->modul = modul;
+            return;
+        }
+    }
+    SEM_offener_import_t offen = {
+        .knoten = knoten,
+        .modul = modul,
+        .mit_argumenten = knoten->anweisung->import.argumente != NULL,
+    };
+    bis_sf_hinzufügen(speicher, &semantik->offene_importe, offen);
+}
+
+static w32
+sem_ist_offener_import_gemerkt(const SEM_t* semantik, const SYN_knoten_t* knoten)
+{
+    for (n64 i = 0; i < bis_sf_anzahl(&semantik->offene_importe); ++i)
+    {
+        if (((const SEM_offener_import_t*)bis_sf_element(&semantik->offene_importe, i))->knoten == knoten)
+        {
+            return true;
+        }
+    }
+    return false;
+}
+
+// Lädt die Module der Importe ohne Namen und Argumente schon vor Pass 1; der bekommt sie dann aus dem
+// Modulspeicher. Scheitert einer, meldet es erst Pass 1
+static void
+sem_offene_importe_vorziehen(SPF_schöpfer_t* schöpfer, SEM_t* semantik)
+{
+    BIS_speicher_t* speicher = schöpfer->pspeicher;
+    w32 wurzel_gepusht = spf_modul_wurzel_import_beginnen(schöpfer, semantik->asb->dateiname);
+    for (g32 i = 0; i < bis_feld_anzahl(semantik->asb->anweisungen); ++i)
+    {
+        SYN_knoten_t* anweisung = bis_feld_zgr_element(semantik->asb->anweisungen, i);
+        if (anweisung->art != AST_KNOTEN_ANWEISUNG_IMPORT || anweisung->anweisung->import.argumente != NULL
+            || sem_ist_offener_import_gemerkt(semantik, anweisung))
+        {
+            continue;
+        }
+        SPF_diagnostik_t* vorher = semantik->diagnostik;
+        semantik->diagnostik = spf_diagnostik(speicher);
+        SPF_modul_t* modul = spf_modul_importieren(
+            schöpfer, semantik, anweisung->anweisung->import.dateiname, NULL, anweisung->spanne);
+        if (modul != NULL && modul->status == SPF_MODUL_STATUS_GELADEN)
+        {
+            spf_diagnostik_übernehmen(speicher, vorher, semantik->diagnostik);
+        }
+        semantik->diagnostik = vorher;
+        sem_offener_import_merken(speicher, semantik, anweisung, modul);
+    }
+    if (wurzel_gepusht)
+    {
+        spf_modul_wurzel_import_beenden(schöpfer);
+    }
+}
+
+// Hat das Programm außer sich selbst Dateien geladen? Nur dann kann etwas doppelt sein
+static w32
+sem_hat_geladene_dateien(const SEM_t* semantik)
+{
+    const SPF_syntax_t* erste = NULL;
+    for (g32 i = 0; i < bis_feld_anzahl(semantik->asb->anweisungen); ++i)
+    {
+        const SYN_knoten_t* anweisung = bis_feld_zgr_element(semantik->asb->anweisungen, i);
+        if (anweisung->herkunft != NULL)
+        {
+            if (erste != NULL && erste != anweisung->herkunft)
+            {
+                return true;
+            }
+            erste = anweisung->herkunft;
+            if (!bis_text_ist_gleich(erste->quelle, semantik->asb->dateiname))
+            {
+                return true;
+            }
+        }
+    }
+    return false;
+}
+
+static void
+sem_offene_dateien_sammeln(SEM_t* semantik, const SEM_t* quelle, BIS_tabelle_t* module, BIS_tabelle_t* dateien)
+{
+    SPF_schöpfer_t* schöpfer = semantik->schöpfer;
+    BIS_speicher_t* speicher = schöpfer->pspeicher;
+    for (n64 i = 0; i < bis_sf_anzahl(&quelle->offene_importe); ++i)
+    {
+        const SEM_offener_import_t* import = bis_sf_element(&quelle->offene_importe, i);
+        SPF_modul_t* modul = import->modul;
+        if (modul == NULL || modul->semantik == NULL || modul->asb == NULL)
+        {
+            continue;
+        }
+        // Dasselbe Modul kann mit Argumenten (die Dateien zählen nicht) und ohne importiert sein
+        BIS_text_t schlüssel = sem_adresse_als_text(speicher, modul);
+        const SEM_offener_import_t* gesehen = bis_tabelle_suchen(module, schlüssel);
+        if (gesehen != NULL && (!gesehen->mit_argumenten || import->mit_argumenten))
+        {
+            continue;
+        }
+        bis_tabelle_setzen(speicher, module, schlüssel, (void*)import);
+        sem_offene_dateien_sammeln(semantik, modul->semantik, module, dateien);
+
+        const SPF_syntax_t* letzte = NULL;
+        for (g32 k = 0; !import->mit_argumenten && k < bis_feld_anzahl(modul->asb->anweisungen); ++k)
+        {
+            const SYN_knoten_t* anweisung = bis_feld_zgr_element(modul->asb->anweisungen, k);
+            if (anweisung->herkunft != NULL && anweisung->herkunft != letzte)
+            {
+                letzte = anweisung->herkunft;
+                bis_tabelle_setzen(
+                    speicher, dateien, spf_modul_pfad_kanonisieren(schöpfer, letzte->quelle), modul);
+            }
+        }
+    }
+}
+
+// Nimmt die Deklarationen aus dem Programm, die ein Import ohne Namen schon mitbringt. `mit X.` bleibt: solche
+// Namen reicht ein Modul nicht weiter
+void
+sem_importierte_dateien_auslassen(SPF_schöpfer_t* schöpfer, SEM_t* semantik)
+{
+    BIS_speicher_t* speicher = schöpfer->pspeicher;
+    if (!sem_hat_geladene_dateien(semantik))
+    {
+        return;
+    }
+    sem_offene_importe_vorziehen(schöpfer, semantik);
+    if (bis_sf_anzahl(&semantik->offene_importe) == 0)
+    {
+        return;
+    }
+    BIS_tabelle_t* module = bis_tabelle_erstellen(speicher);
+    bis_tabelle_init(speicher, module, 64);
+    BIS_tabelle_t* dateien = bis_tabelle_erstellen(speicher);
+    bis_tabelle_init(speicher, dateien, 64);
+    sem_offene_dateien_sammeln(semantik, semantik, module, dateien);
+
+    BIS_text_t wurzel = spf_modul_pfad_kanonisieren(schöpfer, semantik->asb->dateiname);
+    BIS_Feld(SYN_knoten_t*) alle = semantik->asb->anweisungen;
+    BIS_Feld(SYN_knoten_t*) bleibt = bis_feld_zgr(speicher, sizeof(SYN_knoten_t));
+    const SPF_syntax_t* letzte = NULL;
+    w32 importiert = false;
+    for (g32 i = 0; i < bis_feld_anzahl(alle); ++i)
+    {
+        SYN_knoten_t* anweisung = bis_feld_zgr_element(alle, i);
+        if (anweisung->herkunft != letzte)
+        {
+            letzte = anweisung->herkunft;
+            BIS_text_t pfad = letzte != NULL
+                ? spf_modul_pfad_kanonisieren(schöpfer, letzte->quelle) : bis_text("");
+            importiert = letzte != NULL && !bis_text_ist_gleich(pfad, wurzel)
+                && bis_tabelle_suchen(dateien, pfad) != NULL;
+            SPF_auflösung_t* auflösung = semantik->asb->auflösung;
+            if (importiert && auflösung != NULL && !spf_auflösung_ist_ausgelassen(auflösung, letzte))
+            {
+                bis_sf_hinzufügen(speicher, &auflösung->ausgelassene, letzte);
+            }
+        }
+        if (!importiert || anweisung->art == AST_KNOTEN_ANWEISUNG_MIT)
+        {
+            bis_feld_zgr_hinzufügen(speicher, &bleibt, anweisung);
+        }
+    }
+    if (bis_feld_anzahl(bleibt) < bis_feld_anzahl(alle))
+    {
+        semantik->asb->anweisungen = bleibt;
+    }
+}
+
 // --- Ablauf -------------------------------------------------------------------------------------
 
 static w32

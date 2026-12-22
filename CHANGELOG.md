@@ -59,6 +59,11 @@ Das Format orientiert sich an [Keep a Changelog](https://keepachangelog.com/de/1
 - **Die Testsuite läuft parallel (`sss-s11`, `t/verteiler.c`):** `qs` startet sich je Abschnitt und je Stdlib-Prüfung selbst als Prozess und begrenzt die Zahl nach Kernen und freiem Speicher; Prüfungen mit Fenster, Zwischenablage oder Grafikgerät laufen nie zugleich. Ein Absturz trifft nur seinen Auftrag und zählt als nicht bestanden. Neu sind `--nur <Text>`, `--gleichzeitig <N>`, `--nacheinander` und `--zeiten`.
 
 ### Behoben
+- **Dieselbe Datei per `#lade` und `#import` (`sss-zpmf`, `q/spf/semantik_import.c`):** `#lade "std/ea.sss"` neben `#lade "std/wieland.sss"` oder neben `#import "std/text.sss".` ergab jede Deklaration zweimal und damit Folgefehler (E0015, E0041, E0050, E0053). Bringt ein `#import` ohne Namen eine Datei schon mit, auch über andere Module, gilt jetzt dessen Fassung.
+  - Bedingungen in `#wenn` und Konstanten sehen ebenfalls nur eine Fassung.
+  - Ein eigenes `N || #import "x.sss".` ist kein Fehler mehr, wenn ein `#import` ohne Namen denselben Namen für dasselbe Modul mitbringt.
+  - Weiter ein Fehler: `#lade` neben `#import` mit Argumenten (`{ /Name = Wert }`) derselben Datei, denn das sind zwei verschiedene Ausprägungen.
+  - Beispiel `d/beispiel_lade_und_import.sss`, Prüfung `t/stdlib/lade_und_import.sss`.
 - **WebAssembly und Playground über 2 GiB (`sss-nlc.15`, `s/wasm_lauf.mjs`, `q/web/playground/wasi.js`):** Braucht der Ersteller mehr als 2 GiB, kamen Adressen beim WASI-Wirt negativ an. Dateien ließen sich dann nicht mehr lesen, oder der Playground brach ab. Den Speicherbedarf selbst senkt `sss-nlc.38`.
 - **Wieland: jedes Modul lässt sich einzeln laden (`sss-nlc.39`):** `docking`, `planung`, `kurve`, `knoten`, `verteilungen`, `anwendung`, `code`, `codeeditor`, `diff` und `konsole` scheiterten ohne `std/wieland.sss`. `KennungNr` und die Meldungen der Schale zur Ablage (`Ablegen`, `AblageÜber`, `AblageVerlassen`, `AbgelegtePfade`) stehen jetzt in `kern.sss`, `verteilungen.sss` lädt `std/datum.sss`. Die Prüfsuite lädt jedes Modul unter `d/std/wieland` einzeln. Beispiel `d/beispiel_wieland_einzelmodul.sss`.
 - **Wieland: `leinwand.sss` und `sprache.sss` einzeln laden (`sss-nlc.36`):** Ihnen fehlten `#lade`-Zeilen; ohne `std/wieland.sss` kamen Meldungen über unbekannte Namen.

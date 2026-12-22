@@ -194,6 +194,14 @@ typedef struct SEM_c_signatur_t
     SPF_spanne_t spanne;
 } SEM_c_signatur_t;
 
+// Ein `#import "…"` ohne eigenen Namen
+typedef struct SEM_offener_import_t
+{
+    const SYN_knoten_t* knoten; // das `#import`
+    struct SPF_modul_t* modul; // NULL: nicht geladen
+    w32 mit_argumenten; // `{ /Name = Wert }`: ein `#lade` derselben Datei hätte die Standardwerte
+} SEM_offener_import_t;
+
 struct SEM_t
 {
     struct SPF_schöpfer_t* schöpfer; // setzt sem_starten
@@ -206,6 +214,7 @@ struct SEM_t
     SEM_t* typgeber; // der Importeur: aus ihm stammen die übergebenen Typen und ihre `impl`
     SPF_diagnostik_t* schranken_diagnostik; // ein übergebener Typ verletzt seine Schranke; sonst NULL
     BIS_SegmentFeld(SEM_später_import_t) späte_importe;
+    BIS_SegmentFeld(SEM_offener_import_t) offene_importe;
     w32 umgebung_unfertig; // ihre Felder stehen erst nach den späten Importen fest
     SEM_zone_t* zone;
     SEM_zone_t* system;
@@ -291,6 +300,8 @@ void sem_korrektur_name(
 
 SEM_symbol_t* sem_registrieren_symbol(BIS_speicher_t* speicher, SEM_t* semantik, SEM_zone_t* zone, BIS_text_t name, SEM_symbol_t* symbol);
 
+// Lässt per `#lade` eingebundene Dateien aus, die ein `#import` ohne Namen schon mitbringt
+void sem_importierte_dateien_auslassen(struct SPF_schöpfer_t* schöpfer, SEM_t* semantik);
 void sem_importe_registrieren(SPF_schöpfer_t* schöpfer, SEM_t* semantik);
 void sem_deklarationen_registrieren(BIS_speicher_t* speicher, SEM_t* semantik);
 void sem_symbole_analysieren(BIS_speicher_t* speicher, SEM_t* semantik, w32 mit_hauptmethode);

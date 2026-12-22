@@ -44,6 +44,7 @@ Inside the module a parameter behaves like a constant (`TIEFE || 128.`) or a typ
 - The left name belongs to the target, the right side is evaluated in the importer. Forwarding is `B || #import "b.sss" { /TIEFE = TIEFE }`.
 - Types declared in the importing file itself are allowed. If such a type depends on the imported module, this is an error that shows the cycle. Bodies of its methods do not count, they may use the module.
 - **`#lade` takes no arguments**; the diagnostic points to `#import`. A file with `#parameter` can still be `#lade`d: its parameters are then ordinary constants and types with their default values. They do not become parameters of the loading module. If `std/wieland.sss` should offer `DOCK_MAX_FELDER`, it has to declare that parameter itself.
+- **`#lade` next to `#import` of the same file:** if an unnamed `#import` without arguments already brings the file in, directly or through other modules, the module's declarations are used and the `#lade` adds nothing. An `#import` with arguments is a separate instance, so its names clash with those of the `#lade` (E0015).
 
 ### 2.3 Instances
 

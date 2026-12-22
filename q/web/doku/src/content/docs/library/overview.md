@@ -11,6 +11,9 @@ compiler takes a `std/…` path from the library next to the `sss` program (a di
 module with `#lade "std/name.sss"` (names go into your scope) or import it as a namespace with
 `Name || #import "std/name.sss".` (used as `Name/…`).
 
+Many modules import others, for example `std/wieland.sss` imports `std/ea.sss`. You can still `#lade` such a
+file yourself: if an unnamed `#import` already brings a file in, its declarations exist only once.
+
 | Module | Load as | Contents | Page |
 |---|---|---|---|
 | `std/kern.sss` | `Kern \|\| #import` | `Option`, `Fehler`, `Vergleich`, `Streuer`, `MitRahmen`, the contracts for operators, indexing, iteration, hashing and allocators, `Tausche`, `Min`, `Max`, `Begrenze` | |

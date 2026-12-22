@@ -52,6 +52,8 @@ SPF_modul_speicher_t* spf_modul_speicher_erstellen(BIS_speicher_t* speicher);
 void spf_modul_speicher_init(BIS_speicher_t* speicher, SPF_modul_speicher_t* modul_speicher);
 
 BIS_text_t spf_modul_pfad_normalisieren(BIS_speicher_t* speicher, BIS_text_t pfad);
+// Derselbe Text für jede Schreibweise desselben Pfads
+BIS_text_t spf_modul_pfad_kanonisieren(struct SPF_schöpfer_t* schöpfer, BIS_text_t pfad);
 BIS_text_t spf_modul_pfad_auflösen(
     struct SPF_schöpfer_t* schöpfer,
     BIS_text_t basis_datei,

@@ -8,7 +8,7 @@
 
 ## 1. Leitprinzipien & Konventionen
 
-1. **Explizite Module ohne Prelude:** Alle Standardmodule liegen unter `d/std/` und werden explizit per `#import` (bevorzugt, als Modul mit eigener Übersetzungseinheit; die Kernmodule `kern`, `speicher`, `seiten`, `ea`, `sammlung/*`, `text`, `json`, `diff` und `syntax` importieren einander durchgehend per `#import "std/..."`) oder `#lade` eingebunden. Flache Kernmodule (`std/kern.sss`, `std/speicher.sss`, `std/text.sss`, …) werden für größere Domänen durch Unterordner (`std/sammlung/...`, `std/grafik/...`) ergänzt.
+1. **Explizite Module ohne Prelude:** Alle Standardmodule liegen unter `d/std/` und werden explizit per `#import` (bevorzugt, als Modul mit eigener Übersetzungseinheit; die Kernmodule `kern`, `speicher`, `seiten`, `ea`, `sammlung/*`, `text`, `json`, `diff` und `syntax` importieren einander durchgehend per `#import "std/..."`) oder `#lade` eingebunden. Beides darf zusammentreffen: Bringt ein `#import` ohne Namen eine Datei schon mit (auch über andere Module), kommt durch ihr `#lade` nichts doppelt ins Programm. Flache Kernmodule (`std/kern.sss`, `std/speicher.sss`, `std/text.sss`, …) werden für größere Domänen durch Unterordner (`std/sammlung/...`, `std/grafik/...`) ergänzt.
 2. **Echte deutsche Zusammenschreibung (keine Binnen-Majuskeln bei zusammengesetzten Substantiven):**
    - Richtig: `Prüfwirt`, `Pufferwirt`, `Arenawirt`, `Systemspeicherwirt`, `Haldenwirt`, `Textwirt`, `Grafikeinheit`, `Softwaregrafikeinheit`, `Befehlsliste`, `Zeichendurchgang`, `Oberflächenkennung`, `Pufferkennung`.
    - Begriffe: **Sammlung** (statt Container), **Textwirt** (besitzender dynamischer UTF-8-Text), **Grafikeinheit** (GPU-Schnittstelle).

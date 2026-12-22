@@ -1,0 +1,32 @@
+## `#lade` und `#import` derselben Bibliotheksdatei in einem Programm (sss-zpmf): Wieland importiert diese Dateien selbst
+#lade "std/ea.sss"
+#lade "std/speicher.sss"
+#lade "std/text.sss"
+#lade "std/sammlung.sss"
+#lade "std/datum.sss"
+#lade "std/wieland.sss"
+
+#wenn TOKEN_ANZAHL > 3 { GEZÄHLT || TOKEN_ANZAHL. } sonst { GEZÄHLT || 0. }
+
+Ausführen || () -> G32
+{
+    speicher | [524288]N8.
+    arena | Arenawirt = Arenawirt/Neu(speicher).
+
+    ## Der Speicherwirt aus `#lade` passt auf Wieland, dessen Module `std/speicher.sss` importieren
+    ui; fehler |= Wieland/Neu(&arena).
+    gescheitert |= fehler/IstNio().
+    annahme(gescheitert == unwahr).
+    final ui/Freigeben().
+    annahme(GEZÄHLT == TOKEN_ANZAHL).
+
+    ablage | [64]N8.
+    ziel | PufferSchreiber = PufferSchreiber/Neu(ablage).
+    SchreibeFormatiert(&ziel; »{}|{}«; 7; »x«).
+    inhalt |= ziel/Inhalt().
+    annahme(inhalt/länge == 3).
+    annahme(inhalt[0] == N8(55)).
+
+    #ausgabe 1618
+    ergo 0.
+}

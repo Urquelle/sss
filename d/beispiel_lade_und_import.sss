@@ -1,0 +1,25 @@
+## Beispielprogramm: dieselbe Datei über `#lade` und über ein `#import` ohne Namen
+## Aufruf: e/sss d/beispiel_lade_und_import.sss
+##
+## `std/wieland.sss` importiert `std/ea.sss` und `std/text.sss` selbst. Lädt das Programm sie zusätzlich, gibt es
+## ihre Deklarationen trotzdem nur einmal: Was ein `#import` ohne Namen mitbringt, lädt `#lade` nicht noch einmal.
+
+#lade "std/ea.sss"
+#lade "std/text.sss"
+#lade "std/wieland.sss"
+
+## Auch Bedingungen und Konstanten sehen nur eine Fassung
+#wenn TOKEN_ANZAHL > 30 { PALETTE || »groß«. } sonst { PALETTE || »klein«. }
+
+## Nimmt den `Schreiber` aus `std/ea.sss`, gleich auf welchem Weg er ins Programm kam
+Begrüße || (ziel | *dyn SchreiberQuelle; name | Text)
+{
+    SchreibeFormatiert(ziel; »Hallo {}!\n«; name).
+}
+
+Ausführen || () -> G32
+{
+    Begrüße(umgebung/ausgabe; »Wieland«).
+    AusgabeZeile(»{} Farbtoken, Palette: {}«; TOKEN_ANZAHL; PALETTE).
+    ergo 0.
+}

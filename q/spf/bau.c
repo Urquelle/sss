@@ -360,6 +360,9 @@ spf_bau_übersetzen_quellen(
             asb = syn_asb_klonen(schöpfer->pspeicher, stamm_asb);
             semantik = sem_neu(schöpfer->pspeicher, asb, system, global);
             spf_diagnostik_übernehmen(schöpfer->pspeicher, semantik->diagnostik, bed_sem->diagnostik);
+            // Schon geladene Module haben ihre `#umgebung` und Ausprägungen hier eingetragen
+            semantik->umgebung_plan = bed_sem->umgebung_plan;
+            semantik->monomorph_typen_cache = bed_sem->monomorph_typen_cache;
         }
         else
         {

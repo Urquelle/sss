@@ -106,6 +106,7 @@ modul_prüfer_alle_prüfungen_ausführen(SPF_schöpfer_t* schöpfer, Modul_Prüf
     modul_prüfer_ausführen(schöpfer, prüfer, bis_text("Modul Diamant-Cache und Typ-Identität"), modul_prüfer_diamant_cache_und_typ_identität_prüfen, ausgabe);
     modul_prüfer_ausführen(schöpfer, prüfer, bis_text("Modul #import Zyklenprüfung (Selbst & Indirekt)"), modul_prüfer_import_zyklen_prüfen, ausgabe);
     modul_prüfer_ausführen(schöpfer, prüfer, bis_text("Modul #lade relativ und Zyklenprüfung"), modul_prüfer_lade_relativ_und_zyklen_prüfen, ausgabe);
+    modul_prüfer_ausführen(schöpfer, prüfer, bis_text("Modul Dieselbe Datei per #lade und #import (sss-zpmf)"), modul_prüfer_lade_und_import_prüfen, ausgabe);
     modul_prüfer_ausführen(schöpfer, prüfer, bis_text("Modul Fehler-Propagation und fehlende Datei"), modul_prüfer_fehler_propagation_und_fehlende_datei_prüfen, ausgabe);
     modul_prüfer_ausführen(schöpfer, prüfer, bis_text("Modul Generische Typen: Modul/Typ[T] (sss-p7o)"), modul_prüfer_generische_typen_aus_modulen_prüfen, ausgabe);
     modul_prüfer_ausführen(schöpfer, prüfer, bis_text("Modul Gleichnamige Typargumente (sss-1as)"), modul_prüfer_gleichnamige_typargumente_prüfen, ausgabe);
@@ -860,5 +861,83 @@ modul_prüfer_typparameter_fehler_prüfen(SPF_schöpfer_t* schöpfer, Modul_Prü
             && m->fehler->schwere == SPF_DIAGNOSTIK_SCHWERE_HINWEIS);
     }
     TEST_ANNAHME(hinweis, "Der Hinweis muss die Ausprägung nennen");
+    return prüfung_ergebnis_erfolg();
+}
+
+// Bringt ein `#import` ohne Namen eine Datei schon mit, zählt ihr `#lade` nicht noch einmal
+Prüfung_Ergebnis
+modul_prüfer_lade_und_import_prüfen(SPF_schöpfer_t* schöpfer, Modul_Prüfer* prüfer)
+{
+    (void)prüfer;
+    QS_virtuelle_datei_t dateien[] = {
+        { .pfad = "li/a.sss",
+          .inhalt = "#lade »teil.sss«\nFELDER || ZUSATZ + 3.\nDing || schablone { wert | [FELDER]G32. }\n"
+                    "impl Ding { Erster || (*ego) -> G32 { ergo ego/wert[0]. } }\n"
+                    "Neu || () -> Ding { d | Ding = {}. ergo d. }\n#umgebung stufe | G32 = 7.\n" },
+        { .pfad = "li/teil.sss", .inhalt = "ZUSATZ || 2.\nHilfe || (x | G32) -> G32 { ergo x + 1. }\n" },
+        { .pfad = "li/b.sss", .inhalt = "#import »a.sss«.\nZeig || (d | Ding) -> G32 { x | Ding = d. ergo x/Erster() + Hilfe(1). }\n" },
+        { .pfad = "li/c.sss", .inhalt = "#import »b.sss«.\nWeiter || (d | Ding) -> G32 { ergo Zeig(d). }\n" },
+        { .pfad = "li/par.sss", .inhalt = "#parameter (TIEFE | N64 = 4).\nTief || () -> N64 { ergo TIEFE. }\n" },
+        { .pfad = "li/modul.sss", .inhalt = "M || #import »teil.sss«.\n" },
+    };
+    struct
+    {
+        const char* kopf;
+        const char* rumpf;
+        const char* fehler; // NULL: keine Meldung
+    } fälle[] = {
+        { "#lade »a.sss«\n#import »b.sss«.", "ergo Zeig(Neu()) + umgebung/stufe.", NULL },
+        { "#import »b.sss«.\n#lade »a.sss«", "ergo Zeig(Neu()) + umgebung/stufe.", NULL },
+        { "#lade »a.sss«\n#import »a.sss«.", "ergo Neu()/wert[0].", NULL },
+        { "#lade »a.sss«\n#lade »b.sss«", "ergo Zeig(Neu()).", NULL },
+        { "#lade »a.sss«\n#import »c.sss«.", "ergo Weiter(Neu()).", NULL },
+        { "#lade »teil.sss«\n#import »c.sss«.", "ergo Hilfe(Weiter(Neu())).", NULL },
+        { "#lade »a.sss«\nB || #import »b.sss«.", "d | Ding = Neu(). ergo d/Erster().", NULL },
+        // Bedingungen und Konstanten werden vor den Importen ausgewertet
+        { "#lade »a.sss«\n#import »b.sss«.\n#wenn FELDER == 5 { X || 1. }", "ergo X + Zeig(Neu()).", NULL },
+        { "#lade »a.sss«\n#import »b.sss«.\nX || FELDER * 2.", "f | [X]G32 = {}. ergo f[0].", NULL },
+        { "#wenn 1 == 1 { #lade »a.sss« }\n#import »b.sss«.", "ergo Zeig(Neu()).", NULL },
+        { "#lade »a.sss«\n#wenn FELDER == 5 { #import »b.sss«. }", "ergo Zeig(Neu()).", NULL },
+        // Derselbe Modulname für dasselbe Modul
+        { "#import »modul.sss«.\nM || #import »teil.sss«.", "ergo M/Hilfe(1).", NULL },
+        { "#lade »par.sss«\n#import »par.sss«.", "ergo G32(Tief()).", NULL },
+        // Weiterhin Fehler: ein eigener gleicher Name, andere Parameterwerte, ein anderes Modul gleichen Namens
+        { "#lade »a.sss«\n#import »b.sss«.\nDing || schablone { x | G32. }", "ergo 0.", "'Ding' ist bereits vorhanden" },
+        { "#lade »par.sss«\n#import »par.sss« { /TIEFE = 9 }.", "ergo 0.", "'Tief' ist bereits vorhanden" },
+        { "#import »modul.sss«.\nM || #import »par.sss«.", "ergo 0.", "'M' ist bereits vorhanden" },
+    };
+    for (g32 i = 0; i < (g32)(sizeof(fälle) / sizeof(fälle[0])); ++i)
+    {
+        SPF_schöpfer_t lokal = qs_modul_schöpfer_neu(schöpfer->pspeicher, dateien, (g32)(sizeof(dateien) / sizeof(dateien[0])));
+        char quelle[1024];
+        snprintf(quelle, sizeof(quelle), "%s\nAusführen || () -> G32 { %s }\n", fälle[i].kopf, fälle[i].rumpf);
+        SEM_t* sem = qs_modul_analysieren(&lokal, "li/haupt.sss", quelle, true, NULL);
+        w32 gefunden = false;
+        for (g32 k = 0; k < bis_feld_anzahl(sem->diagnostik->meldungen); ++k)
+        {
+            SPF_meldung_t* m = bis_feld_zgr_element(sem->diagnostik->meldungen, k);
+            gefunden = gefunden || (fälle[i].fehler != NULL && strstr(m->fehler->text.daten, fälle[i].fehler) != NULL);
+        }
+        if (fälle[i].fehler == NULL)
+        {
+            TEST_ANNAHME_GL_G32(0, bis_feld_anzahl(sem->diagnostik->meldungen), (char*)fälle[i].kopf);
+        }
+        else
+        {
+            TEST_ANNAHME(gefunden, (char*)fälle[i].kopf);
+        }
+    }
+
+    // Eine fehlende Datei wird nur einmal gemeldet
+    SPF_schöpfer_t lokal = qs_modul_schöpfer_neu(schöpfer->pspeicher, dateien, 6);
+    SEM_t* fehlt = qs_modul_analysieren(&lokal, "li/haupt.sss",
+        "#lade »teil.sss«\n#import »fehlt.sss«.\nAusführen || () -> G32 { ergo 0. }\n", true, NULL);
+    g32 anzahl = 0;
+    for (g32 k = 0; k < bis_feld_anzahl(fehlt->diagnostik->meldungen); ++k)
+    {
+        SPF_meldung_t* m = bis_feld_zgr_element(fehlt->diagnostik->meldungen, k);
+        anzahl += strstr(m->fehler->text.daten, "fehlt.sss") != NULL ? 1 : 0;
+    }
+    TEST_ANNAHME_GL_G32(1, anzahl, "Eine fehlende Importdatei muss genau einmal gemeldet werden");
     return prüfung_ergebnis_erfolg();
 }

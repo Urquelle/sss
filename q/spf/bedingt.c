@@ -64,7 +64,21 @@ spf_auflösung(BIS_speicher_t* speicher)
     bis_sf_init(&erg->konstanten);
     bis_sf_init(&erg->importe);
     bis_sf_init(&erg->listen);
+    bis_sf_init(&erg->ausgelassene);
     return erg;
+}
+
+w32
+spf_auflösung_ist_ausgelassen(const SPF_auflösung_t* auflösung, const SPF_syntax_t* datei)
+{
+    for (n64 i = 0; auflösung != NULL && i < bis_sf_anzahl(&auflösung->ausgelassene); ++i)
+    {
+        if (bis_sf_wert(&auflösung->ausgelassene, i) == datei)
+        {
+            return true;
+        }
+    }
+    return false;
 }
 
 void
@@ -211,6 +225,10 @@ static w32 bed_abhängig(BED_t* b, SYN_knoten_t* knoten);
 static w32
 bed_lebt(BED_t* b, const SYN_knoten_t* knoten)
 {
+    if (spf_auflösung_ist_ausgelassen(b->auflösung, knoten->herkunft))
+    {
+        return false;
+    }
     for (n64 i = 0; i < bis_sf_anzahl(&b->auflösung->bedingte); ++i)
     {
         SYN_knoten_t* w = bis_sf_element(&b->auflösung->bedingte, i)->knoten;
@@ -2202,6 +2220,9 @@ bed_runden(BED_t* b)
 {
     for (;;)
     {
+        // Jede Runde kann `#lade` und `#import` freilegen. Ein Teilprogramm soll Namen aus einem Modul nicht ein
+        // zweites Mal geladen vorfinden
+        sem_importierte_dateien_auslassen(b->schöpfer, b->semantik);
         BIS_SegmentFeld(SPF_auflösung_eintrag_t*) entschieden = {0};
         BIS_SegmentFeld(w32) werte = {0};
         bis_sf_init(&entschieden);

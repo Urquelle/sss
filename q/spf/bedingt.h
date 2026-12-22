@@ -42,9 +42,12 @@ typedef struct SPF_auflösung_t
     BIS_SegmentFeld(SPF_auflösung_eintrag_t) konstanten; // auch alles aus `#parameter`, samt Typparametern
     BIS_SegmentFeld(SPF_auflösung_eintrag_t) importe;    // Argumente `{ /Name = Wert }` der `#import`
     BIS_SegmentFeld(SPF_auflösung_liste_t) listen;
+    // Per `#lade` eingebunden, aber schon Teil eines `#import` ohne Namen (semantik_import.c)
+    BIS_SegmentFeld(const SPF_syntax_t*) ausgelassene;
 } SPF_auflösung_t;
 
 SPF_auflösung_t* spf_auflösung(BIS_speicher_t* speicher);
+w32 spf_auflösung_ist_ausgelassen(const SPF_auflösung_t* auflösung, const SPF_syntax_t* datei);
 
 // Vom Parser aufgerufen
 void spf_auflösung_bedingt_merken(BIS_speicher_t* speicher, SPF_syntax_t* syntax, SYN_knoten_t* knoten);

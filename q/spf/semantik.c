@@ -1002,6 +1002,7 @@ sem_init(
     semantik->umgebung_plan->größe = SEM_UMGEBUNG_EINGEBAUT_GRÖSSE;
     semantik->umgebung_plan->ausrichtung = 8;
     bis_sf_init(&semantik->umgebung_importe);
+    bis_sf_init(&semantik->offene_importe);
     bis_sf_init(&semantik->späte_importe);
     semantik->umgebung_unfertig = false;
     semantik->typgeber = NULL;
@@ -1017,6 +1018,8 @@ sem_init(
 static void
 sem_globale_mit_registrieren(BIS_speicher_t* speicher, SEM_t* semantik);
 static w32 sem_hat_typparameter(const SEM_t* semantik);
+static void sem_offener_import_merken(
+    BIS_speicher_t* speicher, SEM_t* semantik, const SYN_knoten_t* knoten, SPF_modul_t* modul);
 static w32 sem_späten_import_vormerken(BIS_speicher_t* speicher, SEM_t* semantik, SYN_knoten_t* anweisung);
 static w32 sem_impl_vorhanden(SEM_t* semantik, const SEM_impl_eintrag_t* imp);
 static w32 sem_typen_übergeben(SPF_schöpfer_t* schöpfer, SEM_t* semantik, w32 hat_typparameter);
@@ -1207,6 +1210,7 @@ sem_starten(SPF_schöpfer_t* schöpfer, SEM_t* semantik, w32 mit_hauptmethode)
 
     // Pass 1: Importe; die mit Typargumenten werden nur vorgemerkt
     sem_importe_registrieren(schöpfer, semantik);
+    sem_importierte_dateien_auslassen(schöpfer, semantik);
     // Pass 2: Alle Top-Level-Deklarationen registrieren
     sem_deklarationen_registrieren(schöpfer->pspeicher, semantik);
     sem_konstanten_registrieren(schöpfer->pspeicher, semantik);
@@ -1352,6 +1356,13 @@ sem_import_impls_übernehmen(BIS_speicher_t* speicher, SEM_t* semantik, SPF_modu
     }
 }
 
+// Zwei Namen für dasselbe Modul, etwa `Kern || #import "std/kern.sss"` in zwei Dateien
+static w32
+sem_ist_selbes_modul(const SEM_symbol_t* a, const SEM_symbol_t* b)
+{
+    return a->art == SYM_MODUL && b->art == SYM_MODUL && a->zone == b->zone;
+}
+
 static void
 sem_import_symbole_übernehmen(
     BIS_speicher_t* speicher,
@@ -1379,7 +1390,7 @@ sem_import_symbole_übernehmen(
         SEM_symbol_t* vorhanden = spf_sem_zone_symbol_suchen(semantik->zone, symbol->name, false);
         if (vorhanden != NULL)
         {
-            w32 gleiches_symbol = (vorhanden == symbol) ||
+            w32 gleiches_symbol = (vorhanden == symbol) || sem_ist_selbes_modul(vorhanden, symbol) ||
                 (vorhanden->art == symbol->art &&
                  vorhanden->datentyp == symbol->datentyp &&
                  vorhanden->zone == symbol->zone &&
@@ -1439,6 +1450,7 @@ sem_import_registrieren(SPF_schöpfer_t* schöpfer, SEM_t* semantik, SYN_knoten_
             schöpfer, semantik, anweisung->anweisung->import.dateiname, argumente, anweisung->spanne);
         sem_import_argumente_verweisen(semantik, modul, argumente);
         sem_import_symbole_übernehmen(speicher, semantik, modul);
+        sem_offener_import_merken(speicher, semantik, anweisung, modul);
         return;
     }
 
@@ -1464,6 +1476,11 @@ sem_import_registrieren(SPF_schöpfer_t* schöpfer, SEM_t* semantik, SYN_knoten_
     SEM_symbol_t* symbol = sem_symbol_zone(
         speicher, deklaration->spanne, SYM_MODUL, SYM_BEHANDELT, name, modul->zone);
     deklaration->deklaration->symbol = symbol;
+    SEM_symbol_t* vorhanden = spf_sem_zone_symbol_suchen(semantik->zone, name, false);
+    if (vorhanden != NULL && sem_ist_selbes_modul(vorhanden, symbol))
+    {
+        return; // ein Import ohne Namen hat denselben Modulnamen schon mitgebracht
+    }
     if (!sem_registrieren_symbol(speicher, semantik, semantik->zone, symbol->name, symbol))
     {
         spf_diagnostik_melden_fehler_bezeichner_bereits_vorhanden(

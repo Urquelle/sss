@@ -23,6 +23,7 @@ Prüfung_Ergebnis modul_prüfer_benannter_und_unbenannter_import_prüfen(SPF_sch
 Prüfung_Ergebnis modul_prüfer_diamant_cache_und_typ_identität_prüfen(SPF_schöpfer_t* schöpfer, Modul_Prüfer* prüfer);
 Prüfung_Ergebnis modul_prüfer_import_zyklen_prüfen(SPF_schöpfer_t* schöpfer, Modul_Prüfer* prüfer);
 Prüfung_Ergebnis modul_prüfer_lade_relativ_und_zyklen_prüfen(SPF_schöpfer_t* schöpfer, Modul_Prüfer* prüfer);
+Prüfung_Ergebnis modul_prüfer_lade_und_import_prüfen(SPF_schöpfer_t* schöpfer, Modul_Prüfer* prüfer);
 Prüfung_Ergebnis modul_prüfer_fehler_propagation_und_fehlende_datei_prüfen(SPF_schöpfer_t* schöpfer, Modul_Prüfer* prüfer);
 Prüfung_Ergebnis modul_prüfer_generische_typen_aus_modulen_prüfen(SPF_schöpfer_t* schöpfer, Modul_Prüfer* prüfer);
 Prüfung_Ergebnis modul_prüfer_gleichnamige_typargumente_prüfen(SPF_schöpfer_t* schöpfer, Modul_Prüfer* prüfer);
