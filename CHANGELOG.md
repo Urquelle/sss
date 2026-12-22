@@ -4,7 +4,7 @@ Alle wesentlichen Änderungen am **SSS**-Ersteller, der Bytecode-VM, der Standar
 
 Das Format orientiert sich an [Keep a Changelog](https://keepachangelog.com/de/1.1.0/), und Releases folgen [Semantic Versioning](https://semver.org/lang/de/).
 
-## [Unveröffentlicht]
+## [0.49.0] - 2026-12-22
 
 ### Hinzugefügt
 - **Fenster und Wieland im Browser (`sss-nlc.17`, `std/fenster_browser_system.sss`, `q/web/playground/fenster_wirt.js`, `fenster_seite.js`, `k/ffi.md` 5.8):** Programme mit `std/fenster` und `std/wieland` laufen unverändert im Playground, im neuen Reiter »Window«.

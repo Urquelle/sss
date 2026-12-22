@@ -2,6 +2,6 @@
 #define SPF_VERSION_H
 
 // Version des Erstellers (Semantic Versioning); bei jedem Release mit dem obersten Eintrag in CHANGELOG.md abgleichen
-#define SPF_VERSION "0.48.0"
+#define SPF_VERSION "0.49.0"
 
 #endif // SPF_VERSION_H
