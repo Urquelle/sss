@@ -47,6 +47,7 @@ x64_prüfer_alle_prüfungen_ausführen(
     x64_prüfer_prüfung_ausführen(schöpfer, prüfer, bis_text("x64 Linear-Scan-Registerallokation (Win64 & SysV, Spills, Calls)"), x64_prüfer_linear_scan_regalloc_prüfen, ausgabe);
     x64_prüfer_prüfung_ausführen(schöpfer, prüfer, bis_text("x64 COFF (.obj) & ELF64 (.o) Objektdatei-Struktur"), x64_prüfer_coff_und_elf64_objekt_prüfen, ausgabe);
     x64_prüfer_prüfung_ausführen(schöpfer, prüfer, bis_text("x64 Inspektionsdaten: Abwicklung, CodeView & DWARF"), x64_prüfer_inspektion_prüfen, ausgabe);
+    x64_prüfer_prüfung_ausführen(schöpfer, prüfer, bis_text("x64 Inspektionsdaten: Darstellung in gdb & lldb"), x64_prüfer_darstellung_prüfen, ausgabe);
     x64_prüfer_prüfung_ausführen(schöpfer, prüfer, bis_text("x64 Native E2E Ausführung (-O0/-O2, ABI >6 Args, SSE2, *dyn)"), x64_prüfer_nativ_e2e_und_abi_prüfen, ausgabe);
     x64_prüfer_prüfung_ausführen(schöpfer, prüfer, bis_text("x64 Laufzeit-Sicherheit nativ (Überlauf, Div0 & Umbruch)"), x64_prüfer_nativ_sicherheit_und_fallen_prüfen, ausgabe);
     x64_prüfer_prüfung_ausführen(schöpfer, prüfer, bis_text("x64 N128/G128 nativ: Registerpaare, Aufrufe & Falten (-O0/-O2)"), x64_prüfer_nativ_128_bit_registerpaare_prüfen, ausgabe);
@@ -619,7 +620,7 @@ x64_prüfer_inspektion_prüfen(SPF_schöpfer_t* schöpfer, X64_Prüfer* prüfer)
     const char* quelle =
         "Option[T] || variante { Nichts. Etwas | T. }\n"
         "Knoten || schablone { wert_hier | G32. nächster | Option[*Knoten] = /Nichts. }\n"
-        "Form || variante { Leer. Kreis | D64. Rechteck | (G32; G32). }\n"
+        "Form || variante { Leer. Kreis | D64. Rechteck | (G32; G32). Punkt | { x | G32. }. }\n"
         "zähler | G32 = 3.\n"
         "Summe || (k | *Knoten; faktor | G32) -> G32\n"
         "{\n"
@@ -650,6 +651,7 @@ x64_prüfer_inspektion_prüfen(SPF_schöpfer_t* schöpfer, X64_Prüfer* prüfer)
     TEST_ANNAHME(ohne != NULL && qs_coff_abschnitt(ohne, ".pdata").größe > 0, "Ohne --inspektion fehlt .pdata");
     TEST_ANNAHME(qs_coff_abschnitt(ohne, ".debug$S").größe == 0, "Ohne --inspektion gibt es kein CodeView");
     modul->inspektion = true;
+    modul->inspektion_skript = bis_text("skript = 1\n");
     SPF_x64_artefakt_t* coff = (SPF_x64_artefakt_t*)windows.Übersetzen(&sp, modul, diag);
     SPF_x64_artefakt_t* elf = (SPF_x64_artefakt_t*)linux_ziel.Übersetzen(&sp, modul, diag);
     TEST_ANNAHME(coff != NULL && elf != NULL, "Übersetzen mit --inspektion fehlgeschlagen");
@@ -688,6 +690,20 @@ x64_prüfer_inspektion_prüfen(SPF_schöpfer_t* schöpfer, X64_Prüfer* prüfer)
     TEST_ANNAHME(stelle == typen.größe, ".debug$T muss genau aufgehen");
     TEST_ANNAHME(qs_enthält(typen, "Knoten") && qs_enthält(typen, "Form::Art") && qs_enthält(typen, "wert_hier"),
         "Typen und ihre Felder fehlen in .debug$T");
+    TEST_ANNAHME(qs_enthält(typen, "Form::Punkt") && qs_enthält(typen, "Option<Knoten*>"),
+        "Fälle mit Feldern heißen Typ::Fall, Typargumente stehen wie in C++");
+
+    // natvis: je Variante ein Eintrag, Zeiger-Optionen haben ihre Kennzahl im Zeiger
+    const char* natvis = coff->natvis.daten;
+    TEST_ANNAHME(coff->natvis.größe > 0 && elf->natvis.größe == 0, "natvis gibt es nur für Windows");
+    TEST_ANNAHME(strstr(natvis, "<Type Name=\"Form\"><DisplayString Condition=\"(long long)art == 0\">/Leer</DisplayString>"
+        "<DisplayString Condition=\"(long long)art == 1\">/Kreis({inhalt.Kreis})</DisplayString>"
+        "<DisplayString Condition=\"(long long)art == 2\">/Rechteck {inhalt.Rechteck}</DisplayString>") != NULL,
+        "natvis für eine Variante ist falsch");
+    TEST_ANNAHME(strstr(natvis, "<ExpandedItem Condition=\"(long long)art == 3\">inhalt.Punkt</ExpandedItem>") != NULL,
+        "natvis muss die Felder eines Falls offen zeigen");
+    TEST_ANNAHME(strstr(natvis, "<Type Name=\"Option&lt;Knoten*&gt;\"><DisplayString Condition=\"(long long)art == 0\">/Nichts") != NULL,
+        "natvis für eine Zeiger-Option ist falsch");
 
     // .debug$S: Teile gehen auf, jeder Block wird geschlossen
     QS_objekt_abschnitt_t symbole = qs_coff_abschnitt(coff, ".debug$S");
@@ -718,6 +734,10 @@ x64_prüfer_inspektion_prüfen(SPF_schöpfer_t* schöpfer, X64_Prüfer* prüfer)
     TEST_ANNAHME(zeilen.größe > 10 && qs_zahl(zeilen.daten, 4) == zeilen.größe - 4, "Länge von .debug_line stimmt nicht");
     TEST_ANNAHME(qs_enthält(info, "Summe") && qs_enthält(info, "schritt") && qs_enthält(info, "Rechteck"),
         "Routinen, Variablen und Typen fehlen in .debug_info");
+    QS_objekt_abschnitt_t skript = qs_elf_abschnitt(elf, ".debug_gdb_scripts");
+    const char erwartet[] = "\x04sss-darstellung\nskript = 1\n"; // Kennung 4: Python-Text, davor sein Name
+    TEST_ANNAHME(skript.größe == sizeof(erwartet) && memcmp(skript.daten, erwartet, sizeof(erwartet)) == 0,
+        ".debug_gdb_scripts ist falsch aufgebaut");
     QS_objekt_abschnitt_t rahmen = qs_elf_abschnitt(elf, ".eh_frame");
     g32 einträge = 0;
     for (stelle = 0; stelle < rahmen.größe; ++einträge)
@@ -745,6 +765,46 @@ x64_prüfer_inspektion_prüfen(SPF_schöpfer_t* schöpfer, X64_Prüfer* prüfer)
     bis_bs_datei_löschen(&schöpfer->bs, bis_text("e/qs_x64_inspektion.pdb"));
 #endif
 
+    bis_speicher_arena_zerstören(&sp);
+    return prüfung_ergebnis_erfolg();
+}
+
+// darstellung.py erkennt die Sammlungen an ihren Feldern; ändert sich dort eins, muss das Skript mitziehen
+Prüfung_Ergebnis
+x64_prüfer_darstellung_prüfen(SPF_schöpfer_t* schöpfer, X64_Prüfer* prüfer)
+{
+    (void)prüfer;
+    BIS_speicher_t sp = bis_speicher_arena(BIS_SPEICHER_MERKMAL_0);
+    const char* quelle =
+        "#lade \"std/sammlung.sss\"\n"
+        "Ausführen || () -> G32 { l | Liste[G32]. r | Ring[G32]. t | Tabelle[G32; G32]. m | Menge[G32]. ergo 0. }\n";
+    SPF_ir_modul_t* modul = qs_x64_text_zu_ir(&sp, schöpfer->bs, bis_text("d/darstellung_test.sss"),
+        bis_text((char*)quelle), SPF_SICHERHEIT_DEBUG, SPF_OPT_STUFE_O0);
+    TEST_ANNAHME_IST_NICHT_NULL(modul, "IR-Modul fehlgeschlagen");
+    BIS_datei_t datei = {0};
+    TEST_ANNAHME(schöpfer->bs.DateiEinlesen(bis_text("d/std/inspektion/darstellung.py"), &datei), "darstellung.py fehlt");
+    char* skript = (char*)sp.Anfordern(&sp, datei.inhalt.größe + 1);
+    memcpy(skript, datei.inhalt.daten, (size_t)datei.inhalt.größe);
+    skript[datei.inhalt.größe] = '\0';
+    bis_bs_datei_freigeben(&schöpfer->bs, &datei);
+
+    SPF_ir_routine_t* r = spf_ir_routine_suchen(modul, bis_text("Ausführen"));
+    TEST_ANNAHME_IST_NICHT_NULL(r, "Ausführen fehlt");
+    TEST_ANNAHME_GL_G32(4, (g32)bis_sf_anzahl(&r->variablen), "Vier Sammlungen erwartet");
+    for (n64 v = 0; v < bis_sf_anzahl(&r->variablen); ++v)
+    {
+        SEM_datentyp_t* dt = sem_datentyp_voll(bis_sf_element(&r->variablen, v)->datentyp);
+        BIS_text_t name = dt->generik_vorlage->symbol->name;
+        char zeile[256];
+        int n = snprintf(zeile, sizeof(zeile), "'%.*s': [", (int)name.größe, name.daten);
+        for (g32 f = 0; f < bis_feld_anzahl(dt->schablone.eigenschaften); ++f)
+        {
+            SEM_datentyp_schablone_eigenschaft_t* e = bis_feld_zgr_element(dt->schablone.eigenschaften, f);
+            n += snprintf(zeile + n, sizeof(zeile) - (size_t)n, "%s'%.*s'", f > 0 ? ", " : "", (int)e->name.größe, e->name.daten);
+        }
+        snprintf(zeile + n, sizeof(zeile) - (size_t)n, "],");
+        TEST_ANNAHME(strstr(skript, zeile) != NULL, "FELDER in darstellung.py passt nicht zur Standardbibliothek");
+    }
     bis_speicher_arena_zerstören(&sp);
     return prüfung_ergebnis_erfolg();
 }

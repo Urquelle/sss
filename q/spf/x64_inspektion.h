@@ -56,10 +56,12 @@ typedef struct SPF_x64_inspektion_t SPF_x64_inspektion_t;
 struct SPF_x64_inspektion_t
 {
     w32 voll; // auch Zeilen, Variablen und Typen
+    BIS_text_t natvis; // Ergebnis für Windows
     BIS_SegmentFeld(SPF_x64_insp_routine_t) routinen;
 };
 
-// Darstellung der Grundtypen in Visual Studio; der Verknüpfer legt sie in die PDB
+// Darstellung in Visual Studio; der Verknüpfer legt sie in die PDB. Je Variante kommt ein Eintrag dazu.
+// Dasselbe für gdb und lldb: d/std/inspektion/darstellung.py
 #define SPF_X64_INSPEKTION_NATVIS                                                                                     \
     "<?xml version=\"1.0\" encoding=\"utf-8\"?>\n"                                                                     \
     "<AutoVisualizer xmlns=\"http://schemas.microsoft.com/vstudio/debugger/natvis/2010\">\n"                         \
@@ -69,18 +71,23 @@ struct SPF_x64_inspektion_t
     "<ArrayItems><Size>länge</Size><ValuePointer>daten</ValuePointer></ArrayItems></Expand></Type>\n"                \
     "<Type Name=\"Liste&lt;*&gt;\"><DisplayString>{{ länge={länge} }}</DisplayString><Expand>"                        \
     "<ArrayItems><Size>länge</Size><ValuePointer>daten.Etwas</ValuePointer></ArrayItems></Expand></Type>\n"          \
+    "<Type Name=\"Ring&lt;*&gt;\"><DisplayString>{{ länge={länge} }}</DisplayString><Expand><IndexListItems>"         \
+    "<Size>länge</Size><ValueNode>daten.Etwas[(anfang + $i) % kapazität]</ValueNode></IndexListItems></Expand></Type>\n" \
+    "<Type Name=\"Menge&lt;*&gt;\"><DisplayString>{{ länge={länge} }}</DisplayString><Expand><CustomListItems>"        \
+    "<Variable Name=\"i\" InitialValue=\"0\"/><Size>länge</Size><Loop><Break Condition=\"i == tabelle.anzahl_plätze\"/>" \
+    "<If Condition=\"tabelle.plätze.Etwas[i].abstand != 0\"><Item>tabelle.plätze.Etwas[i].schlüssel</Item></If>"     \
+    "<Exec>i = i + 1</Exec></Loop></CustomListItems></Expand></Type>\n"                                             \
     "<Type Name=\"Tabelle&lt;*&gt;\"><DisplayString>{{ länge={länge} }}</DisplayString><Expand><CustomListItems>"      \
     "<Variable Name=\"i\" InitialValue=\"0\"/><Size>länge</Size><Loop><Break Condition=\"i == anzahl_plätze\"/>"    \
     "<If Condition=\"plätze.Etwas[i].abstand != 0\"><Item Name=\"[{plätze.Etwas[i].schlüssel}]\">"                   \
-    "plätze.Etwas[i].wert</Item></If><Exec>i = i + 1</Exec></Loop></CustomListItems></Expand></Type>\n"             \
-    "</AutoVisualizer>\n"
+    "plätze.Etwas[i].wert</Item></If><Exec>i = i + 1</Exec></Loop></CustomListItems></Expand></Type>\n"
 
 // Baut die Abschnitte zu `insp`; `global_versätze` je Eintrag in modul->globale (.bss)
 void spf_x64_inspektion_abschnitte(
     BIS_speicher_t* speicher,
     SPF_ir_modul_t* modul,
     SPF_x64_ziel_e ziel,
-    const SPF_x64_inspektion_t* insp,
+    SPF_x64_inspektion_t* insp,
     const n32* global_versätze,
     n32 text_größe,
     SPF_x64_objekt_eingabe_t* eingabe);

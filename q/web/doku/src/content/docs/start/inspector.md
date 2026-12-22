@@ -122,12 +122,40 @@ Native debuggers treat the program like C++, so write expressions that way: `kor
 | SSS | Debugger |
 |---|---|
 | `Liste[G32]`, `[]N8` | `Liste<G32>`, `Sicht<N8>` |
+| `Liste[*Posten]` | `Liste<Posten*>` |
 | `*dyn Vertrag` | `dyn<Vertrag>` with `daten` and `methoden` |
 | `variante` with content | `art` says which case applies, `inhalt` has one field per case |
-| `Option[*T]` | `Etwas`, a null pointer means `/Nichts` |
+| `Option[*T]` | `art` is `Nichts` or the address, `Etwas` is the pointer |
 | routine `Posten::Bewertbar::Betrag` | `Posten.Bewertbar.Betrag` |
 
-Visual Studio and `cppvsdbg` show the contents of `Text`, `Sicht`, `Liste` and `Tabelle`.
+These names matter for expressions. The variable view shows the contents instead: `Text`, `Sicht`,
+`Liste`, `Ring`, `Tabelle` and `Menge` with their elements, and a `variante` with only the case that
+applies.
+
+- **Visual Studio and `cppvsdbg`:** works without setup, the PDB describes it.
+- **gdb:** the program carries a Python script. gdb only runs it from directories you trust, so add
+  this to `~/.config/gdb/gdbinit`:
+
+  ```text
+  add-auto-load-safe-path /home/me/projects
+  ```
+- **lldb:** load the script from the `std` folder next to `sss`, for good in `~/.lldbinit`:
+
+  ```text
+  command script import /path/to/std/inspektion/darstellung.py
+  ```
+
+  With CodeLLDB in VS Code, put the same line into `"initCommands": ["…"]` of the launch
+  configuration.
+
+gdb then prints, for example:
+
+```text
+lieferung = /Verschickt = {tage = 2, bote = »Jürgen«}
+preise = länge=2 = {[»Brot«] = 3, [»Käse«] = 9}
+```
+
+In gdb, `print/r` shows the raw structure of a value, in lldb `frame variable --raw`.
 
 Native programs always contain the data for call stacks, even without `--inspektion`.
 

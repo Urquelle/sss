@@ -37,6 +37,7 @@ typedef struct INSP_mitglied_t
 typedef struct INSP_typ_t
 {
     INSP_art_e art;
+    w32 ist_variante; // mit Nutzlast: Mitglieder `art` und `inhalt`, als Union `art` und der Zeiger
     BIS_text_t name;
     g64 größe;
     w32 vorzeichenlos;
@@ -45,6 +46,12 @@ typedef struct INSP_typ_t
     BIS_SegmentFeld(INSP_mitglied_t) mitglieder;
     BIS_SegmentFeld(INSP_mitglied_t) innere; // Typen namens `Dieser::Name`
 } INSP_typ_t;
+
+typedef struct INSP_ableitung_t
+{
+    g32 art;
+    g32 ziel;
+} INSP_ableitung_t;
 
 typedef struct INSP_bau_t
 {
@@ -56,6 +63,7 @@ typedef struct INSP_bau_t
     BIS_SegmentFeld(INSP_typ_t) typen;
     BIS_tabelle_t* typ_index; // Bytes des SEM_datentyp_t* -> Nummer + 1
     BIS_tabelle_t* kurznamen; // ohne den inneren Zusatz `~2` vergeben
+    BIS_tabelle_t* abgeleitet; // Zeiger und Sichten: Bytes von INSP_ableitung_t -> Nummer + 1
     g32 zeichen;
     g32 n64;
     g32 leer;
@@ -80,37 +88,113 @@ insp_text_kopieren(INSP_bau_t* i, BIS_text_t text)
     return (BIS_text_t){ .daten = daten, .größe = text.größe, .länge = text.größe };
 }
 
-// `Liste[G32]` heißt hier `Liste<G32>`: So zerlegen die Werkzeuge den Namen in Vorlage und Argumente
+static w32
+insp_beginnt_mit(BIS_text_t text, g64 stelle, const char* anfang)
+{
+    g64 größe = (g64)strlen(anfang);
+    return stelle + größe <= text.größe && memcmp(text.daten + stelle, anfang, (size_t)größe) == 0;
+}
+
+// Schreibt den Typ ab `stelle` in C++-Schreibweise und liefert die Stelle dahinter
+static g64
+insp_typ_umschreiben(BIS_json_schreiber_t* z, BIS_text_t text, g64 stelle, g32 tiefe)
+{
+    w32 stern = insp_beginnt_mit(text, stelle, "*");
+    if (tiefe > 32)
+    {
+        bis_json_schreiber_roh(z, text.daten + stelle, text.größe - stelle);
+        return text.größe;
+    }
+    // In den Namen generischer Ausprägungen steht `*dyn_X`
+    if (insp_beginnt_mit(text, stelle + (stern ? 1 : 0), "dyn ") || (stern && insp_beginnt_mit(text, stelle, "*dyn_")))
+    {
+        bis_json_schreiber_cstr(z, "dyn<");
+        stelle = insp_typ_umschreiben(z, text, stelle + (stern ? 5 : 4), tiefe + 1);
+        bis_json_schreiber_zeichen(z, '>');
+        return stelle;
+    }
+    if (stern || insp_beginnt_mit(text, stelle, "[*]"))
+    {
+        stelle = insp_typ_umschreiben(z, text, stelle + (stern ? 1 : 3), tiefe + 1);
+        bis_json_schreiber_zeichen(z, '*');
+        return stelle;
+    }
+    if (insp_beginnt_mit(text, stelle, "[]"))
+    {
+        bis_json_schreiber_cstr(z, "Sicht<");
+        stelle = insp_typ_umschreiben(z, text, stelle + 2, tiefe + 1);
+        bis_json_schreiber_zeichen(z, '>');
+        return stelle;
+    }
+    if (insp_beginnt_mit(text, stelle, "["))
+    {
+        g64 anzahl = stelle;
+        while (stelle < text.größe && text.daten[stelle] != ']')
+        {
+            stelle += 1;
+        }
+        stelle += stelle < text.größe ? 1 : 0;
+        g64 breite = stelle - anzahl;
+        stelle = insp_typ_umschreiben(z, text, stelle, tiefe + 1);
+        bis_json_schreiber_roh(z, text.daten + anzahl, breite);
+        return stelle;
+    }
+
+    // Name oder Routine; darin zählen Klammern, `;` trennt nur außerhalb
+    g32 klammern = 0;
+    while (stelle < text.größe)
+    {
+        char c = text.daten[stelle];
+        if (klammern == 0 && (c == ';' || c == ',' || c == ']'))
+        {
+            break;
+        }
+        stelle += 1;
+        if (klammern == 0 && c == '[')
+        {
+            bis_json_schreiber_zeichen(z, '<');
+            while (stelle < text.größe && text.daten[stelle] != ']')
+            {
+                g64 vorher = stelle;
+                stelle = insp_typ_umschreiben(z, text, stelle, tiefe + 1);
+                if (stelle < text.größe && text.daten[stelle] != ']')
+                {
+                    bis_json_schreiber_zeichen(z, ',');
+                    stelle += 1;
+                    stelle += stelle < text.größe && text.daten[stelle] == ' ' ? 1 : 0;
+                }
+                if (stelle == vorher)
+                {
+                    break;
+                }
+            }
+            bis_json_schreiber_zeichen(z, '>');
+            stelle += stelle < text.größe ? 1 : 0;
+            continue;
+        }
+        klammern += c == '(' ? 1 : c == ')' ? -1 : 0;
+        bis_json_schreiber_zeichen(z, c);
+    }
+    return stelle;
+}
+
+// `Liste[*Ast]` heißt hier `Liste<Ast*>` und `[]N8` `Sicht<N8>`: Die Werkzeuge zerlegen Namen wie in C++, sonst findet
+// etwa Visual Studio die Darstellung dazu nicht
 static BIS_text_t
 insp_typ_name(INSP_bau_t* i, SEM_datentyp_t* dt)
 {
+    BIS_json_schreiber_t roh;
     BIS_json_schreiber_t z;
+    bis_json_schreiber_init(&roh, bis_bs());
     bis_json_schreiber_init(&z, bis_bs());
-    lsp_datentyp_formatieren(&z, dt, 0);
-    BIS_text_t name = insp_text_kopieren(i, bis_json_schreiber_text(&z));
+    lsp_datentyp_formatieren(&roh, dt, 0);
+    BIS_text_t text = bis_json_schreiber_text(&roh);
+    g64 stelle = insp_typ_umschreiben(&z, text, 0, 0);
+    bis_json_schreiber_roh(&z, text.daten + stelle, text.größe - stelle);
+    BIS_text_t erg = insp_text_kopieren(i, bis_json_schreiber_text(&z));
     bis_json_schreiber_zerstören(&z);
-
-    n64 ersetzt = 0; // je offener Klammer ein Bit
-    for (g64 n = 0; n < name.größe; ++n)
-    {
-        char davor = n > 0 ? name.daten[n - 1] : ' ';
-        if (name.daten[n] == '[')
-        {
-            w32 vorlage = strchr(" [];(*,<", davor) == NULL;
-            ersetzt = (ersetzt << 1) | (n64)(vorlage ? 1 : 0);
-            name.daten[n] = vorlage ? '<' : '[';
-        }
-        else if (name.daten[n] == ']')
-        {
-            name.daten[n] = (ersetzt & 1) != 0 ? '>' : ']';
-            ersetzt >>= 1;
-        }
-        else if (name.daten[n] == ';' && (ersetzt & 1) != 0)
-        {
-            name.daten[n] = ',';
-        }
-    }
-    return name;
+    bis_json_schreiber_zerstören(&roh);
+    return erg;
 }
 
 // `Option<G32>~2` ist eine weitere Ausprägung gleichen Namens; der Zusatz bleibt nur, wenn es nötig ist
@@ -195,12 +279,20 @@ insp_variante_füllen(INSP_bau_t* i, g32 typ, SEM_datentyp_t* dt)
     g32 einträge = bis_feld_anzahl(dt->variante.einträge);
     if (dt->variante.ist_nische)
     {
+        // Eine Union: `art` liest den Zeiger als Kennzahl, 0 heißt so wie der leere Eintrag
+        insp_t(i, typ)->ist_variante = true;
+        g32 leer = insp_inneren_typ_anlegen(i, typ, INSP_AUFZÄHLUNG, bis_text("Art"), 8);
+        insp_mitglied(i, typ, bis_text("art"), leer, 0);
         for (g32 n = 0; n < einträge; ++n)
         {
             SEM_datentyp_variante_eintrag_t* e = bis_feld_zgr_element(dt->variante.einträge, n);
             if (e->tag == dt->variante.nische_voll_tag)
             {
                 insp_mitglied(i, typ, e->name, insp_typ(i, dt->variante.nische_typ), 0);
+            }
+            else
+            {
+                insp_mitglied(i, leer, e->name, -1, 0);
             }
         }
         return;
@@ -222,6 +314,7 @@ insp_variante_füllen(INSP_bau_t* i, g32 typ, SEM_datentyp_t* dt)
         return;
     }
 
+    insp_t(i, typ)->ist_variante = true;
     g64 versatz = dt->variante.payload_versatz;
     g32 inhalt = insp_inneren_typ_anlegen(i, typ, INSP_UNION, bis_text("Inhalt"), dt->größe - versatz);
     for (g32 n = 0; n < einträge; ++n)
@@ -234,7 +327,11 @@ insp_variante_füllen(INSP_bau_t* i, g32 typ, SEM_datentyp_t* dt)
         }
         else if (e->felder_schablone != NULL)
         {
+            // Die Felder gehören zum Fall: Auch ihr Typ heißt `Befund::Hoch`
             inneres = insp_typ(i, e->felder_schablone);
+            insp_t(i, inneres)->name = insp_name_mit(i, insp_name_mit(i, "", insp_t(i, typ)->name, "::").daten, e->name, "");
+            INSP_mitglied_t m = { .name = e->name, .typ = inneres };
+            bis_sf_hinzufügen(i->speicher, &insp_t(i, typ)->innere, m);
         }
         else if (bis_feld_anzahl(e->tupel_typen) > 0)
         {
@@ -243,8 +340,9 @@ insp_variante_füllen(INSP_bau_t* i, g32 typ, SEM_datentyp_t* dt)
             {
                 char stelle[16];
                 snprintf(stelle, sizeof(stelle), "_%d", m);
-                insp_mitglied(i, inneres, insp_text_kopieren(i, bis_text(stelle)),
-                    insp_typ(i, bis_feld_zgr_element(e->tupel_typen, m)), *(g64*)bis_feld_zgr_element(e->tupel_versätze, m));
+                g32 element = insp_typ(i, *(SEM_datentyp_t**)bis_feld_zgr_element(e->tupel_typen, m));
+                insp_mitglied(i, inneres, insp_text_kopieren(i, bis_text(stelle)), element,
+                    *(g64*)bis_feld_zgr_element(e->tupel_versätze, m));
             }
         }
         if (inneres >= 0 && insp_t(i, inneres)->art != INSP_LEER)
@@ -293,7 +391,7 @@ insp_typ(INSP_bau_t* i, SEM_datentyp_t* dt)
         case SPF_DATENTYP_ART_SCHABLONE:    art = INSP_STRUKTUR; break;
         case SPF_DATENTYP_ART_VEREINIGUNG:  art = INSP_UNION; break;
         case SPF_DATENTYP_ART_VARIANTE:
-            art = dt->variante.hat_payload || dt->variante.ist_nische ? INSP_STRUKTUR : INSP_AUFZÄHLUNG;
+            art = dt->variante.ist_nische ? INSP_UNION : dt->variante.hat_payload ? INSP_STRUKTUR : INSP_AUFZÄHLUNG;
             break;
         default: break;
     }
@@ -302,9 +400,28 @@ insp_typ(INSP_bau_t* i, SEM_datentyp_t* dt)
         art = art == INSP_ZEIGER ? art : INSP_LEER;
     }
 
+    // `*Ast` und `[]G32` gibt es je Modul neu; gleiche Namen trennt CodeView mit einem Zusatz, den lldb anzeigt
+    INSP_ableitung_t ableitung = { .art = (g32)art, .ziel = -1 };
+    BIS_text_t abgeleitet = {0};
+    if ((dt->art == SPF_DATENTYP_ART_FELD && art == INSP_STRUKTUR) || (dt->art == SPF_DATENTYP_ART_ZEIGER && !dyn))
+    {
+        ableitung.ziel = insp_typ(i, dt->art == SPF_DATENTYP_ART_FELD ? dt->feld.basis : dt->zeiger.basis);
+        abgeleitet = insp_text_kopieren(i, (BIS_text_t){ .daten = (char*)&ableitung, .größe = (g64)sizeof(ableitung) });
+        void* gleicher = bis_tabelle_suchen(i->abgeleitet, abgeleitet);
+        if (gleicher != NULL)
+        {
+            bis_tabelle_setzen(i->speicher, i->typ_index, schlüssel, gleicher);
+            return (g32)((uintptr_t)gleicher - 1);
+        }
+    }
+
     // Erst eintragen, dann füllen: Schablonen verweisen über Zeiger auf sich selbst
     g32 typ = insp_typ_anlegen(i, art, insp_kurzname(i, insp_typ_name(i, dt)), dt->größe);
     bis_tabelle_setzen(i->speicher, i->typ_index, schlüssel, (void*)(uintptr_t)(typ + 1));
+    if (abgeleitet.größe > 0)
+    {
+        bis_tabelle_setzen(i->speicher, i->abgeleitet, abgeleitet, (void*)(uintptr_t)(typ + 1));
+    }
     insp_t(i, typ)->vorzeichenlos = art == INSP_GANZ && sem_datentyp_ist_vorzeichenlos(dt);
     if (art == INSP_LEER)
     {
@@ -313,15 +430,9 @@ insp_typ(INSP_bau_t* i, SEM_datentyp_t* dt)
 
     if (dyn)
     {
-        // Visual Studio liest `*dyn X` als Ausdruck und scheitert daran
         SEM_datentyp_t* innen = dt->art == SPF_DATENTYP_ART_ZEIGER ? sem_datentyp_voll(dt->zeiger.basis) : dt;
         BIS_text_t name = insp_typ_name(i, innen);
-        if (name.größe > 4 && memcmp(name.daten, "dyn ", 4) == 0)
-        {
-            name.daten += 4;
-            name.größe -= 4;
-        }
-        insp_t(i, typ)->name = insp_name_mit(i, "dyn<", name, ">");
+        insp_t(i, typ)->name = insp_beginnt_mit(name, 0, "dyn<") ? name : insp_name_mit(i, "dyn<", name, ">");
         insp_mitglied(i, typ, bis_text("daten"), insp_zeiger_auf(i, i->leer), 0);
         insp_mitglied(i, typ, bis_text("methoden"), insp_zeiger_auf(i, i->leer), 8);
         return typ;
@@ -352,7 +463,6 @@ insp_typ(INSP_bau_t* i, SEM_datentyp_t* dt)
                 insp_t(i, typ)->anzahl = dt->feld.anzahl;
                 break;
             }
-            insp_t(i, typ)->name = insp_name_mit(i, "Sicht<", insp_typ_name(i, sem_datentyp_voll(dt->feld.basis)), ">");
             insp_mitglied(i, typ, bis_text("daten"), insp_zeiger_auf(i, element), 0);
             insp_mitglied(i, typ, bis_text("länge"), i->n64, 8);
         } break;
@@ -1083,6 +1193,114 @@ insp_codeview(INSP_bau_t* i, INSP_abschnitt_t* symbole, INSP_abschnitt_t* typen)
     *typen = c.typen;
 }
 
+// Für die Attribute und Texte der natvis
+static void
+insp_xml(BIS_json_schreiber_t* z, BIS_text_t text)
+{
+    for (g64 n = 0; n < text.größe; ++n)
+    {
+        switch (text.daten[n])
+        {
+            case '<': bis_json_schreiber_cstr(z, "&lt;"); break;
+            case '>': bis_json_schreiber_cstr(z, "&gt;"); break;
+            case '&': bis_json_schreiber_cstr(z, "&amp;"); break;
+            case '"': bis_json_schreiber_cstr(z, "&quot;"); break;
+            default:  bis_json_schreiber_zeichen(z, text.daten[n]); break;
+        }
+    }
+}
+
+// Ein Fall: `/Hoch {…}` mit den Feldern darunter; ein einzelner Wert bekommt den Namen des Falls
+static void
+insp_natvis_fall(
+    INSP_bau_t* i, BIS_json_schreiber_t* kopf, BIS_json_schreiber_t* rumpf, const char* bedingung, BIS_text_t fall,
+    const char* davor, g32 inhalt)
+{
+    char anfang[96];
+    snprintf(anfang, sizeof(anfang), "<DisplayString Condition=\"%s\">/", bedingung);
+    bis_json_schreiber_cstr(kopf, anfang);
+    bis_json_schreiber_roh(kopf, fall.daten, fall.größe);
+    if (inhalt >= 0)
+    {
+        // Felder und Tupel heißen `Typ::Fall` und stehen offen da
+        BIS_text_t name = insp_t(i, inhalt)->name;
+        w32 offen = insp_t(i, inhalt)->art == INSP_STRUKTUR && name.größe > fall.größe + 2 &&
+            memcmp(name.daten + name.größe - fall.größe, fall.daten, (size_t)fall.größe) == 0 &&
+            memcmp(name.daten + name.größe - fall.größe - 2, "::", 2) == 0;
+        bis_json_schreiber_cstr(kopf, offen ? " {" : "({");
+        bis_json_schreiber_cstr(kopf, davor);
+        bis_json_schreiber_roh(kopf, fall.daten, fall.größe);
+        bis_json_schreiber_cstr(kopf, offen ? "}" : "})");
+
+        snprintf(anfang, sizeof(anfang), offen ? "<ExpandedItem Condition=\"%s\">" : "<Item Condition=\"%s\" Name=\"",
+            bedingung);
+        bis_json_schreiber_cstr(rumpf, anfang);
+        if (!offen)
+        {
+            bis_json_schreiber_roh(rumpf, fall.daten, fall.größe);
+            bis_json_schreiber_cstr(rumpf, "\">");
+        }
+        bis_json_schreiber_cstr(rumpf, davor);
+        bis_json_schreiber_roh(rumpf, fall.daten, fall.größe);
+        bis_json_schreiber_cstr(rumpf, offen ? "</ExpandedItem>" : "</Item>");
+    }
+    bis_json_schreiber_cstr(kopf, "</DisplayString>");
+}
+
+// Grundtypen und je Variante ein Eintrag, der nur den geltenden Fall zeigt
+static BIS_text_t
+insp_natvis(INSP_bau_t* i)
+{
+    BIS_json_schreiber_t z;
+    BIS_json_schreiber_t rumpf;
+    bis_json_schreiber_init(&z, bis_bs());
+    bis_json_schreiber_init(&rumpf, bis_bs());
+    bis_json_schreiber_cstr(&z, SPF_X64_INSPEKTION_NATVIS);
+    for (n64 n = 0; n < bis_sf_anzahl(&i->typen); ++n)
+    {
+        INSP_typ_t* t = insp_t(i, (g32)n);
+        // `Option<(G32)->G32>` ist in C++ kein Typname; Visual Studio zeigt dort den Aufbau
+        w32 routine = memchr(t->name.daten, '(', (size_t)t->name.größe) != NULL;
+        if (!t->ist_variante || bis_sf_anzahl(&t->mitglieder) < 2 || routine)
+        {
+            continue;
+        }
+        bis_json_schreiber_leeren(&rumpf);
+        bis_json_schreiber_cstr(&z, "<Type Name=\"");
+        insp_xml(&z, t->name);
+        bis_json_schreiber_cstr(&z, "\">");
+        const INSP_mitglied_t* zweites = bis_sf_element(&t->mitglieder, 1);
+        INSP_typ_t* fälle = insp_t(i, bis_sf_element(&t->mitglieder, 0)->typ);
+        for (n64 f = 0; f < bis_sf_anzahl(&fälle->mitglieder); ++f)
+        {
+            const INSP_mitglied_t* fall = bis_sf_element(&fälle->mitglieder, f);
+            g32 inhalt = -1;
+            INSP_typ_t* inhalte = insp_t(i, zweites->typ);
+            for (n64 m = 0; t->art == INSP_STRUKTUR && m < bis_sf_anzahl(&inhalte->mitglieder); ++m)
+            {
+                const INSP_mitglied_t* mitglied = bis_sf_element(&inhalte->mitglieder, m);
+                inhalt = bis_text_ist_gleich(mitglied->name, fall->name) ? mitglied->typ : inhalt;
+            }
+            char bedingung[48];
+            snprintf(bedingung, sizeof(bedingung), "(long long)art == %lld", (long long)fall->versatz);
+            insp_natvis_fall(i, &z, &rumpf, bedingung, fall->name, "inhalt.", inhalt);
+        }
+        if (t->art == INSP_UNION)
+        {
+            insp_natvis_fall(i, &z, &rumpf, "(long long)art != 0", zweites->name, "", zweites->typ);
+        }
+        bis_json_schreiber_cstr(&z, "<Expand>");
+        BIS_text_t zeilen = bis_json_schreiber_text(&rumpf);
+        bis_json_schreiber_roh(&z, zeilen.daten, zeilen.größe);
+        bis_json_schreiber_cstr(&z, "</Expand></Type>\n");
+    }
+    bis_json_schreiber_cstr(&z, "</AutoVisualizer>\n");
+    BIS_text_t erg = insp_text_kopieren(i, bis_json_schreiber_text(&z));
+    bis_json_schreiber_zerstören(&rumpf);
+    bis_json_schreiber_zerstören(&z);
+    return erg;
+}
+
 // =========================================================================
 // Linux: Abwicklungsdaten (.eh_frame)
 // =========================================================================
@@ -1500,7 +1718,7 @@ spf_x64_inspektion_abschnitte(
     BIS_speicher_t* speicher,
     SPF_ir_modul_t* modul,
     SPF_x64_ziel_e ziel,
-    const SPF_x64_inspektion_t* insp,
+    SPF_x64_inspektion_t* insp,
     const n32* global_versätze,
     n32 text_größe,
     SPF_x64_objekt_eingabe_t* eingabe)
@@ -1537,6 +1755,8 @@ spf_x64_inspektion_abschnitte(
     bis_tabelle_init(speicher, i.typ_index, 256);
     i.kurznamen = bis_tabelle_erstellen(speicher);
     bis_tabelle_init(speicher, i.kurznamen, 256);
+    i.abgeleitet = bis_tabelle_erstellen(speicher);
+    bis_tabelle_init(speicher, i.abgeleitet, 256);
     i.leer = insp_typ_anlegen(&i, INSP_LEER, bis_text("Unbekannt"), 0);
     i.zeichen = insp_typ_anlegen(&i, INSP_ZEICHEN, bis_text("char"), 1);
     i.n64 = insp_typ_anlegen(&i, INSP_GANZ, bis_text("N64"), 8);
@@ -1558,6 +1778,7 @@ spf_x64_inspektion_abschnitte(
         insp_codeview(&i, &a, &zweiter);
         insp_zusatz(&i, eingabe, ".debug$S", false, 1, &a);
         insp_zusatz(&i, eingabe, ".debug$T", false, 1, &zweiter);
+        insp->natvis = insp_natvis(&i);
         return;
     }
     INSP_abschnitt_t kürzel;
@@ -1568,4 +1789,15 @@ spf_x64_inspektion_abschnitte(
     insp_zusatz(&i, eingabe, ".debug_abbrev", false, 1, &kürzel);
     insp_zusatz(&i, eingabe, ".debug_info", false, 1, &a);
     insp_zusatz(&i, eingabe, ".debug_line", false, 1, &zweiter);
+    if (modul->inspektion_skript.größe > 0)
+    {
+        INSP_abschnitt_t skript;
+        insp_abschnitt_init(&i, &skript);
+        bin_u8(&skript.b, 4); // SECTION_SCRIPT_ID_PYTHON_TEXT
+        static const char skript_name[] = "sss-darstellung\n";
+        bin_bytes(&skript.b, skript_name, (n32)sizeof(skript_name) - 1);
+        bin_bytes(&skript.b, modul->inspektion_skript.daten, (n32)modul->inspektion_skript.größe);
+        bin_u8(&skript.b, 0);
+        insp_zusatz(&i, eingabe, ".debug_gdb_scripts", false, 1, &skript);
+    }
 }

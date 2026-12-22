@@ -3412,6 +3412,7 @@ spf_x64_übersetzen_ziel(
     artefakt->export_anzahl = export_anzahl;
     artefakt->haupt_routine_id = modul->haupt_routine_id;
     artefakt->modul = modul;
+    artefakt->natvis = mb.insp.natvis;
 
     mb.statistik.code_bytes = text_gr;
     mb.statistik.rodata_bytes = ro_gr;
@@ -4658,7 +4659,7 @@ x64_verknüpfen_kern(
         bis_bs_datei_löschen(bs, bis_text(pdb_pfad));
 
         snprintf(natvis_pfad, sizeof(natvis_pfad), "%s.sss_tmp.natvis", ziel_cstr);
-        if (bis_bs_datei_schreiben(bs, bis_text(natvis_pfad), bis_text((char*)SPF_X64_INSPEKTION_NATVIS)))
+        if (artefakt->natvis.größe > 0 && bis_bs_datei_schreiben(bs, bis_text(natvis_pfad), artefakt->natvis))
         {
             snprintf(natvis_arg, sizeof(natvis_arg), "-Wl,/NATVIS:%s", natvis_pfad);
         }

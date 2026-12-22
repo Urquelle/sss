@@ -1,0 +1,63 @@
+## Werte in gdb, lldb und Visual Studio (sss-5qza)
+##
+##   e/sss --backend x64 --inspektion -o e/inspektion_werte d/beispiel_inspektion_werte.sss
+##
+## Halte in der Zeile mit `AusgabeZeile` und sieh dir die Variablen an:
+##
+##   gdb -iex "add-auto-load-safe-path e" e/inspektion_werte
+##       (gdb) break beispiel_inspektion_werte.sss:60
+##       (gdb) run
+##       (gdb) info locals
+##   lldb -o "command script import d/std/inspektion/darstellung.py" e/inspektion_werte
+##       (lldb) frame variable
+##
+## `lieferung` erscheint als `/Verschickt` mit seinen Feldern, `preise` als `[»Brot«] = 3`. Ohne Darstellung stünden dort
+## alle Fälle der Variante und die Plätze der Tabelle.
+
+#lade "std/ea.sss"
+#lade "std/sammlung.sss"
+
+Lieferung || variante
+{
+    Offen.
+    Bezahlt | G32.
+    Verschickt | { tage | G32. bote | Text. }.
+    Zurück | (G32; Text).
+}
+
+Kunde || schablone
+{
+    name | Text.
+    wirbt | Option[*Kunde] = /Nichts.
+}
+
+Ausführen || () -> G32
+{
+    ada | Kunde = { /name = »Ada« }.
+    ben | Kunde = { /name = »Ben«; /wirbt = /Etwas(&ada) }.
+    offen | Lieferung = /Offen.
+    bezahlt | Lieferung = /Bezahlt(12).
+    lieferung | Lieferung = /Verschickt { /tage = 2; /bote = »Jürgen« }.
+    zurück | Lieferung = /Zurück(1; »zu groß«).
+
+    alle | Liste[Lieferung].
+    final alle/Freigeben().
+    alle/Anhängen(bezahlt).
+    alle/Anhängen(lieferung).
+    preise | Tabelle[Text; G32].
+    final preise/Freigeben().
+    preise[»Brot«] = 3.
+    preise[»Käse«] = 9.
+    nummern | Menge[G32].
+    final nummern/Freigeben().
+    nummern/Einfügen(42).
+    schlange | Ring[Text].
+    final schlange/Freigeben().
+    schlange/SchiebeHinten(»erster«).
+    schlange/SchiebeHinten(»zweiter«).
+    sicht | []Lieferung = alle/Sicht().
+
+    AusgabeZeile(»{} Lieferungen, {} Preise, {} wartet vorn«; sicht/länge; preise/länge; schlange[0]).
+    annahme(offen == /Offen ∧ zurück != /Offen ∧ ben/wirbt != /Nichts).
+    ergo 0.
+}

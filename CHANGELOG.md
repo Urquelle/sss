@@ -4,6 +4,23 @@ Alle wesentlichen Änderungen am **SSS**-Ersteller, der Bytecode-VM, der Standar
 
 Das Format orientiert sich an [Keep a Changelog](https://keepachangelog.com/de/1.1.0/), und Releases folgen [Semantic Versioning](https://semver.org/lang/de/).
 
+## [0.54.0] - 2026-12-22
+
+### Hinzugefügt
+- **Werte in gdb und lldb (`sss-5qza`, `d/std/inspektion/darstellung.py`, `x64_inspektion.{h,c}`, `bau.c`):** Ein Skript für beide zeigt `Text`, `Sicht`, `Liste`, `Ring`, `Tabelle` und `Menge` mit ihrem Inhalt, Varianten nur mit dem Fall, der gerade gilt.
+  - gdb: Linux-Programme aus `--backend x64 --inspektion` tragen das Skript in sich. gdb lädt es, wenn der Ordner mit `add-auto-load-safe-path` freigegeben ist.
+  - lldb: `command script import …/std/inspektion/darstellung.py`.
+  - Beispiel `d/beispiel_inspektion_werte.sss`.
+- **Visual Studio:** Die PDB enthält je Variante eine Darstellung, die nur den geltenden Fall zeigt, und dazu `Ring` und `Menge`.
+
+### Geändert
+- **Typnamen in den Inspektionsdaten wie in C++:** `Option<Ast*>` statt `Option<*Ast>`, `Sicht<Text>` auch innerhalb anderer Typen. Fälle mit Feldern heißen `Befund::Hoch`.
+- **`Option[*T]` in den Inspektionsdaten:** Neben dem Zeiger steht `art`; `/Nichts` ist damit auch ohne Darstellung zu erkennen.
+
+### Behoben
+- Tupel in Varianten (`Paar | (G32; Text)`) hatten in den Inspektionsdaten keine lesbaren Elemente.
+- `[]T` und `*T` aus verschiedenen Modulen erschienen in lldb unter Windows als `sss_12`.
+
 ## [0.53.0] - 2026-12-22
 
 ### Hinzugefügt

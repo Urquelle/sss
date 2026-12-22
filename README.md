@@ -1030,6 +1030,7 @@ Alle Kernfeatures lassen sich direkt mit dem Ersteller ausführen:
 | [`d/beispiel_fremd_bereich.sss`](d/beispiel_fremd_bereich.sss) | Benannter Bereich `C \|\| fremd »c« { … }`, gleiche C-Namen, `mit` | `e/sss --backend x64 -o e/bereich.exe d/beispiel_fremd_bereich.sss` |
 | [`d/beispiel_inspektion.sss`](d/beispiel_inspektion.sss) | Quellorte und Variablen in der IR | `e/sss --ir --inspektion d/beispiel_inspektion.sss` |
 | [`d/beispiel_inspektion_nativ.sss`](d/beispiel_inspektion_nativ.sss) | Natives Programm in Visual Studio, VS Code, gdb oder lldb ansehen | `e/sss --backend x64 --inspektion -o e/inspektion_nativ d/beispiel_inspektion_nativ.sss` |
+| [`d/beispiel_inspektion_werte.sss`](d/beispiel_inspektion_werte.sss) | Varianten, Texte und Sammlungen in gdb, lldb und Visual Studio | `e/sss --backend x64 --inspektion -o e/inspektion_werte d/beispiel_inspektion_werte.sss` |
 | [`d/beispiel_inspektor.sss`](d/beispiel_inspektor.sss) | Inspektor: Haltepunkte, Schritte und Werte aller Art zum Ausprobieren in VS Code | `e/sss d/beispiel_inspektor.sss` oder F5 in VS Code |
 | [`d/beispiel_jit.sss`](d/beispiel_jit.sss) | JIT der VM: häufige Routinen als Maschinencode, Vergleich mit `--ohne-jit` | `e/sss --zeit d/beispiel_jit.sss` |
 | [`d/beispiel_fremd_vm.sss`](d/beispiel_fremd_vm.sss) | Fremde C-Aufrufe in der VM, Speicher aus `malloc` | `e/sss d/beispiel_fremd_vm.sss` |

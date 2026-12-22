@@ -167,6 +167,19 @@ bau_x64(
     {
         ziel = schöpfer->ziel_sysv ? SPF_X64_ZIEL_SYSV : SPF_X64_ZIEL_WIN64;
     }
+    BIS_text_t skript_pfad = {0};
+    if (modul->inspektion && ziel == SPF_X64_ZIEL_SYSV &&
+        spf_syn_bibliothek_pfad(schöpfer, bis_text("std/inspektion/darstellung.py"), &skript_pfad))
+    {
+        BIS_datei_t skript = {0};
+        if (schöpfer->bs.DateiEinlesen(skript_pfad, &skript) && skript.inhalt.größe > 0)
+        {
+            char* kopie = (char*)schöpfer->pspeicher->Anfordern(schöpfer->pspeicher, skript.inhalt.größe);
+            memcpy(kopie, skript.inhalt.daten, (size_t)skript.inhalt.größe);
+            modul->inspektion_skript = (BIS_text_t){ .daten = kopie, .größe = skript.inhalt.größe };
+            bis_bs_datei_freigeben(&schöpfer->bs, &skript);
+        }
+    }
     spf_schöpfer_phase(schöpfer, SPF_EREIGNIS_ART_BACKEND_BEGONNEN, dateiname);
     SPF_backend_t backend = spf_x64_backend_für_ziel(ziel);
     SPF_x64_artefakt_t* art = backend.Übersetzen(schöpfer->pspeicher, modul, diag);

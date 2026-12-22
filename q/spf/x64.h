@@ -36,6 +36,7 @@ struct SPF_x64_artefakt_t
     n32 export_anzahl;
     g32 haupt_routine_id;
     SPF_ir_modul_t* modul; // für die beim Verknüpfen nötigen Bibliotheken
+    BIS_text_t natvis;     // Windows mit --inspektion: Darstellung in Visual Studio, kommt in die PDB
 };
 
 SPF_x64_artefakt_t* spf_x64_artefakt_erstellen(BIS_speicher_t* speicher);
