@@ -1,3 +1,10 @@
+# Zeilenenden wie in .gitattributes
+[*]
+end_of_line = lf
+
+[*.{bat,sln}]
+end_of_line = crlf
+
 [*.{cpp,hpp,c,h}]
 indent_style = space
 indent_size = 4

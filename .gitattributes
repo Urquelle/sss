@@ -1,0 +1,16 @@
+# Zeilenenden: Text hat überall LF, im Repository wie im Arbeitsordner.
+# jj wertet diese Datei nicht aus und speichert Dateien, wie sie sind; sie gilt für git (Klone, CI).
+* text=auto eol=lf
+
+# Windows erwartet hier CRLF. Unverändert speichern, damit git und jj dasselbe sehen.
+*.bat -text
+*.sln -text
+
+# Einstellungen der Entwicklungsumgebungen schreiben die Programme selbst
+.idea/** -text
+.vs/** -text
+
+*.ttf binary
+*.otf binary
+*.png binary
+*.jpeg binary
