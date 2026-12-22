@@ -87,6 +87,7 @@ sss_hilfe_ausgeben(void)
         "      --check           Nur prüfen (Lexer, Parser, Semantik, Comptime, IR-Verifier)\n"
         "      --ohne-fremd      Nie fremden Code ausführen (»--check« tut das ohnehin nicht)\n"
         "      --ohne-sw         Keine Selbstwahrnehmung zur Laufzeit (»Selbst/Info« nur noch in »#!«)\n"
+        "      --ohne-jit        Die VM nur interpretieren lassen (ohne Maschinencode für häufige Routinen)\n"
         "      --ereignisse      Pipeline-Ereignisse mit Zeitstempel protokollieren\n"
         "      --zeit            Ausführungszeit in Millisekunden ausgeben\n"
         "  -v, --version         Version anzeigen\n"
@@ -292,6 +293,7 @@ main(int argc, char* argv[])
     dst_kmd_marke(&kmd, "check");
     dst_kmd_marke(&kmd, "ohne-fremd");
     dst_kmd_marke(&kmd, "ohne-sw");
+    dst_kmd_marke(&kmd, "ohne-jit");
     dst_kmd_marke(&kmd, "c");
     dst_kmd_marke(&kmd, "nur-objekt");
     dst_kmd_marke(&kmd, "bib");
@@ -630,6 +632,7 @@ main(int argc, char* argv[])
             .ir_ausgabe = dst_kmd_gesetzt(&kmd, "ir") ? stdout : NULL,
             .programm_ausgabe = stdout,
             .argumente = block,
+            .ohne_jit = dst_kmd_gesetzt(&kmd, "ohne-jit"),
             .fremd = fremd_erlaubnis,
             .werkbank = &werkbank->dienst,
             .Melden = sss_melden,

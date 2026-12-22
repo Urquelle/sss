@@ -91,6 +91,10 @@ struct SPF_backend_optionen_t
     BIS_text_t argumente;
     // Ein fremder Aufruf darf den Lauf anhalten (nur WebAssembly); sonst ist das ein Laufzeitfehler
     w32 anhaltbar;
+    // Die VM übersetzt häufig ausgeführte Routinen in Maschinencode (x86-64); die Ergebnisse sind dieselben
+    w32 ohne_jit;
+    g32 jit_schwelle; // so oft wird eine Routine betreten, bevor sie übersetzt wird; 0: Standard
+    struct SPF_vm_jit_t* jit; // setzt die VM selbst
 };
 
 // Stand eines angehaltenen Laufs; `spf_vm_fortsetzen` macht damit weiter
@@ -111,6 +115,7 @@ struct SPF_backend_ergebnis_t
     // Mit `ergebnis_bytes`: der Speicher des Laufs, um den Bytes der Texte im Ergebnis zu folgen
     n8* vm_speicher;
     n64 vm_speicher_größe; // 0: ohne Grenze (fremder Code war erlaubt)
+    n64 jit_routinen; // so viele Routinen hat der Lauf in Maschinencode übersetzt
 };
 
 struct SPF_backend_t

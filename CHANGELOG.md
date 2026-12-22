@@ -4,6 +4,19 @@ Alle wesentlichen Änderungen am **SSS**-Ersteller, der Bytecode-VM, der Standar
 
 Das Format orientiert sich an [Keep a Changelog](https://keepachangelog.com/de/1.1.0/), und Releases folgen [Semantic Versioning](https://semver.org/lang/de/).
 
+## [0.50.0] - 2026-12-22
+
+### Hinzugefügt
+- **JIT für die VM (`sss-fe9o`, `q/spf/vm_jit.c`, `vm.c`, `vm_faden.c`, `x64_kodierer.{h,c}`, `q/bis/bs*`):** Die VM übersetzt häufig ausgeführte Routinen während des Laufs in x86-64-Maschinencode, unter Windows und Linux. In WebAssembly wird weiter interpretiert.
+  - Gemessen (Schleifen über Felder, rekursive Aufrufe, Kommazahlen; Ersteller mit `-O2` gebaut): 11- bis 46-mal so schnell wie bisher.
+  - Ergebnisse, Fehlermeldungen, Paniken und Schrittzahlen bleiben dieselben: Der Maschinencode arbeitet auf denselben Stapeln wie der Interpreter und gibt vor jedem Sonderfall an ihn ab. Fremde Aufrufe, Ausgaben und die Werkbank führt immer der Interpreter aus.
+  - Gilt auch für `#!`, REPL, Callbacks und Fäden. Kurze Läufe legen nichts an und kosten nichts extra.
+  - `--ohne-jit` schaltet ihn ab; für Einbettende gibt es `ohne_jit` und `jit_schwelle` in `SPF_backend_optionen_t`.
+  - Beispiel `d/beispiel_jit.sss`.
+
+### Geändert
+- **Fäden in der VM:** In einem gewöhnlichen Programmlauf holt sich ein Faden 100.000 statt 1.000 Schritte auf einmal aus dem gemeinsamen Vorrat. Nach einem Fehler in einem anderen Faden kann er im Maschinencode noch so viele Schritte weiterlaufen, bevor er anhält.
+
 ## [0.49.0] - 2026-12-22
 
 ### Hinzugefügt

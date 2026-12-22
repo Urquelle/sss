@@ -1106,6 +1106,39 @@ bis_bs_code_freigeben(void* code, g64 größe)
     bis_betriebssystem_speicher_freigeben(code);
 }
 
+void*
+bis_bs_code_bereich_anlegen(g64 größe)
+{
+    return VirtualAlloc(NULL, (SIZE_T)größe, MEM_RESERVE, PAGE_NOACCESS);
+}
+
+w32
+bis_bs_code_bereich_schreiben(void* bereich, g64 versatz, const n8* code, g64 größe)
+{
+    n8* ziel = (n8*)bereich + versatz;
+    DWORD alt = 0;
+    // Belegen lässt schon belegte Seiten stehen, aber erst VirtualProtect macht auch sie beschreibbar
+    if (VirtualAlloc(ziel, (SIZE_T)größe, MEM_COMMIT, PAGE_READWRITE) == NULL ||
+        !VirtualProtect(ziel, (SIZE_T)größe, PAGE_READWRITE, &alt))
+    {
+        return false;
+    }
+    memcpy(ziel, code, (size_t)größe);
+    if (!VirtualProtect(ziel, (SIZE_T)größe, PAGE_EXECUTE_READ, &alt))
+    {
+        return false;
+    }
+    FlushInstructionCache(GetCurrentProcess(), ziel, (SIZE_T)größe);
+    return true;
+}
+
+void
+bis_bs_code_bereich_freigeben(void* bereich, g64 größe)
+{
+    (void)größe;
+    bis_betriebssystem_speicher_freigeben(bereich);
+}
+
 w32
 bis_bs_hat_fäden(void)
 {

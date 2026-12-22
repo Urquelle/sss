@@ -50,3 +50,17 @@ e/sss --backend x64 --ziel linux -c -o prog.o program.sss    # cross object
 
 Both backends use the same IR, so a program behaves the same on either. Threads and foreign calls
 in the VM need the same permission; `--ohne-fremd` forbids both.
+
+### JIT
+
+On x86-64 (Windows and Linux) the VM compiles routines that run often to machine code while the
+program runs. This also applies to `#!`, the REPL and threads. Results, error messages and step
+limits are the same with and without it; only the speed differs. Foreign calls, output and
+workbench calls always go through the interpreter. In the browser the VM interprets everything.
+
+`--ohne-jit` turns it off, for example to compare run times:
+
+```bash
+e/sss --zeit program.sss
+e/sss --zeit --ohne-jit program.sss
+```

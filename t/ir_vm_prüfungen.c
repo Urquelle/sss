@@ -483,6 +483,7 @@ ir_vm_prüfer_alle_prüfungen_ausführen(SPF_schöpfer_t* schöpfer, IR_VM_Prüf
     ir_vm_prüfer_ausführen(schöpfer, prüfer, bis_text("E2E Typkonstanten: Zahltypen, Aliase, #wenn, weiche, impl & Verträge"), ir_vm_prüfer_typkonstanten_prüfen, ausgabe);
     ir_vm_prüfer_ausführen(schöpfer, prüfer, bis_text("E2E Globale Variablen: Kreise über Routinen"), ir_vm_prüfer_globale_kreise_prüfen, ausgabe);
     ir_vm_prüfer_ausführen(schöpfer, prüfer, bis_text("E2E Variante ohne Nutzdaten -> Ganzzahl (N64, N8, G64 & Konstanten)"), ir_vm_prüfer_variante_ganzzahl_umwandlung_prüfen, ausgabe);
+    ir_vm_prüfer_ausführen(schöpfer, prüfer, bis_text("JIT der VM: gleiche Ergebnisse, Fehler und Schrittzahlen wie interpretiert"), ir_vm_prüfer_jit_prüfen, ausgabe);
 }
 
 Prüfung_Ergebnis
@@ -4320,5 +4321,207 @@ ir_vm_prüfer_variante_ganzzahl_umwandlung_prüfen(SPF_schöpfer_t* schöpfer, I
             NULL),
         "Variante darf nicht direkt nach Bool umgewandelt werden");
 
+    return prüfung_ergebnis_erfolg();
+}
+
+// --- JIT der VM ---
+
+// Dasselbe Artefakt einmal nur interpretiert, einmal mit sofort übersetzten Routinen. Von den Ergebnissen gelten
+// danach nur die Zahlen: Der Speicher der Läufe ist wieder frei.
+static w32
+qs_jit_gleich(void* artefakt, n64 max_schritte, SPF_backend_ergebnis_t* ohne, SPF_backend_ergebnis_t* mit)
+{
+    BIS_speicher_t speicher = bis_speicher_arena(BIS_SPEICHER_MERKMAL_0);
+    BIS_speicher_t* sp = &speicher;
+    SPF_backend_ergebnis_t* erg[2] = { ohne, mit };
+    SPF_ausgabe_puffer_t puffer[2];
+    for (g32 i = 0; i < 2; ++i)
+    {
+        bis_sf_init(&puffer[i]);
+        SPF_backend_optionen_t opt = {
+            .max_schritte = max_schritte, .ausgabe_puffer = &puffer[i], .ohne_jit = i == 0, .jit_schwelle = 1,
+        };
+        *erg[i] = spf_vm_backend().Ausführen(sp, artefakt, bis_text("Ausführen"), opt);
+    }
+    w32 gleich = ohne->erfolgreich == mit->erfolgreich && ohne->schritte_ausgeführt == mit->schritte_ausgeführt &&
+        ohne->rückgabe_ganz == mit->rückgabe_ganz &&
+        bis_text_vergleichen(ohne->fehler_text, mit->fehler_text) == 0 &&
+        bis_sf_anzahl(&puffer[0]) == bis_sf_anzahl(&puffer[1]);
+    for (n64 i = 0; gleich && i < bis_sf_anzahl(&puffer[0]); ++i)
+    {
+        gleich = bis_sf_wert(&puffer[0], i) == bis_sf_wert(&puffer[1], i);
+    }
+    bis_speicher_arena_zerstören(&speicher);
+    return gleich;
+}
+
+static void*
+qs_jit_artefakt(BIS_speicher_t* sp, SPF_schöpfer_t* schöpfer, const char* name, const char* quelle, SPF_sicherheits_modus_e modus)
+{
+    SPF_schöpfer_t* lokal = (SPF_schöpfer_t*)sp->Anfordern(sp, sizeof(SPF_schöpfer_t));
+    *lokal = spf_schöpfer(sp, sp, schöpfer->bs);
+    QS_e2e_ergebnis_t erg = qs_e2e_ausführen_mit_modus(lokal, name, quelle, 100000, modus);
+    return erg.kompilierung_ok ? spf_vm_backend().Übersetzen(sp, erg.ir_modul, spf_diagnostik(sp)) : NULL;
+}
+
+Prüfung_Ergebnis
+ir_vm_prüfer_jit_prüfen(SPF_schöpfer_t* schöpfer, IR_VM_Prüfer* prüfer)
+{
+    (void)prüfer;
+    static const struct
+    {
+        char* name;
+        w32 läuft; // unwahr: endet mit einem Laufzeitfehler
+        const char* quelle;
+    } programme[] = {
+        { "jit_ganz.sss", true,
+            "Mische || (a | G8; b | N8; c | G16; d | N16; e | G32; f | N32; g | G64; h | N64) -> G64\n"
+            "{\n"
+            "    s | G64 = G64(a +% 100) + G64(b +% 200) + G64(c *% 300) + G64(d -% 7).\n"
+            "    s += G64(e *% e) + G64(f *% f) + (g : 3) % 11 + G64(h : 7 % 13).\n"
+            "    s += G64(e : -3) + G64(e % 5) + (g |> 3) - G64((h <| 5) % 256) + G64(f : 16).\n"
+            "    wenn a < 0 ∧ b > 100 { s += 1. }\n"
+            "    wenn c <= -5 ∨ d >= 60000 { s -= 2. }\n"
+            "    wenn h > 9000000000000000000 { s -= 77. }\n"
+            "    ergo s.\n"
+            "}\n"
+            "Ausführen || () -> G32\n"
+            "{\n"
+            "    i | G64 = -40.\n"
+            "    s | G64 = 0.\n"
+            "    solange i < 40\n"
+            "    {\n"
+            "        s = s *% 31 +% Mische(G8(i); N8(i); G16(i * 700); N16(i); G32(i * 9999991); N32(i); i * 1234567891011; N64(i)).\n"
+            "        i += 1.\n"
+            "    }\n"
+            "    #ausgabe s.\n"
+            "    ergo G32(s % 65536).\n"
+            "}\n" },
+        { "jit_gleit.sss", true,
+            "Ausführen || () -> G32\n"
+            "{\n"
+            "    x | D64 = 0,5.\n"
+            "    y | D32 = 0,1.\n"
+            "    treffer | G32 = 0.\n"
+            "    nan | D64 = 0,0.\n"
+            "    i | G32 = 0.\n"
+            "    solange i < 60\n"
+            "    {\n"
+            "        x = x * 1,7 - D64(i) : 3,25.\n"
+            "        y = y * 1,3 + D32(i) - D32(x).\n"
+            "        wenn x < 0,0 { treffer += 1. }\n"
+            "        wenn y >= 2,5 { treffer += 100. }\n"
+            "        wenn i == 40 { nan = 10,0. für k | 0..12 { nan = nan * nan. } nan = nan - nan. }\n"
+            "        wenn nan == nan { treffer += 1000. }\n"
+            "        wenn nan != nan { treffer += 10000. }\n"
+            "        wenn nan < 1,0 { treffer += 3. }\n"
+            "        wenn nan >= 1,0 { treffer += 7. }\n"
+            "        wenn x > 1000000,0 ∨ x < -1000000,0 { x = D64(G64(x) % 1000). }\n"
+            "        i += 1.\n"
+            "    }\n"
+            "    #ausgabe x.\n"
+            "    #ausgabe y.\n"
+            "    ergo treffer.\n"
+            "}\n" },
+        { "jit_speicher.sss", true,
+            "Klein || schablone { a | N8. b | G16. c | D32. }\n"
+            "Groß || schablone { k | [3]Klein. z | G64. w | [5]G64. }\n"
+            "Form || vertrag { Wert || (*ego; n | G64) -> G64. }\n"
+            "impl Form für Groß { Wert || (*ego; n | G64) -> G64 { ergo ego/z + n. } }\n"
+            "impl Form für Klein { Wert || (*ego; n | G64) -> G64 { ergo G64(ego/b) * n. } }\n"
+            "zähler | G64 = 3.\n"
+            "Kopie || (g | Groß; i | N64) -> Groß { h | Groß = g. h/k[i]/b += 2. h/w[i + 1] = g/z. ergo h. }\n"
+            "Frage || (f | *dyn Form; n | G64) -> G64 { ergo f/Wert(n). }\n"
+            "Doppelt || (x | G64) -> G64 { ergo x * 2. }\n"
+            "Ausführen || () -> G32\n"
+            "{\n"
+            "    g | Groß = {}.\n"
+            "    feld | [70]N8.\n"
+            "    f | (G64) -> G64 = Doppelt.\n"
+            "    i | N64 = 0.\n"
+            "    solange i < 70\n"
+            "    {\n"
+            "        g = Kopie(g; i % 3).\n"
+            "        g/z += zähler.\n"
+            "        g/k[i % 3]/a = N8(i).\n"
+            "        g/k[i % 3]/c = D32(i) * 0,1.\n"
+            "        feld[i] = g/k[(i + 1) % 3]/a +% 3.\n"
+            "        zähler = Frage(&g; f(1)) % 1009 + Frage(&g/k[0]; 2) + G64(feld[i : 2]).\n"
+            "        i += 1.\n"
+            "    }\n"
+            "    #ausgabe g/k[1]/c.\n"
+            "    #ausgabe »Text«.\n"
+            "    ergo G32(zähler + g/w[2] % 1000).\n"
+            "}\n" },
+        { "jit_aufrufe.sss", true,
+            "Fib || (n | N64) -> N64 { wenn n < 2 { ergo n. } ergo Fib(n - 1) + Fib(n - 2). }\n"
+            "Teile || (a | G64; b | G64) -> (G64; G64; Bool) { ergo a : b; a % b; a > b. }\n"
+            "Viele || (a | G64; b | G64; c | D64; d | G64; e | D64; f | G64; g | G64; h | G64; i | G64; j | G64) -> G64\n"
+            "{ x; y; z |= Teile(a + b * 3; G64(c > e) + f). wenn z { ergo x + y + g. } ergo x - y + h * i - j. }\n"
+            "Ausführen || () -> G32\n"
+            "{\n"
+            "    s | G64 = G64(Fib(12)).\n"
+            "    i | G64 = 1.\n"
+            "    solange i < 20 { s += Viele(i; s; 1,5; i; D64(i) : 10,0; 5; s; i; 3; s % 7). i += 1. }\n"
+            "    ergo G32(s % 100000).\n"
+            "}\n" },
+        { "jit_breit.sss", true,
+            "Ausführen || () -> G32\n"
+            "{\n"
+            "    a | N128 = 1.\n"
+            "    b | G128 = -5.\n"
+            "    i | N64 = 1.\n"
+            "    solange i < 30\n"
+            "    {\n"
+            "        a = a * 7 + N128(i).\n"
+            "        b = b * -3 - G128(i).\n"
+            "        wenn a > N128(i) <| 70 { a = a |> 9. }\n"
+            "        i += 1.\n"
+            "    }\n"
+            "    #ausgabe a.\n"
+            "    #ausgabe b.\n"
+            "    ergo G32(N64(a % 1000003)).\n"
+            "}\n" },
+        { "jit_überlauf.sss", false,
+            "Ausführen || () -> G32 { s | G32 = 1. i | G32 = 0. solange i < 100 { s = s * 3 + i. i += 1. } ergo s. }\n" },
+        { "jit_unterlauf.sss", false,
+            "Ausführen || () -> G32 { s | N8 = 200. solange s < 255 { s -= 7. } ergo G32(s). }\n" },
+        { "jit_null.sss", false,
+            "Ausführen || () -> G32 { i | G32 = 20. s | G32 = 0. solange i > -5 { s += 1000 : i. i -= 1. } ergo s. }\n" },
+        { "jit_tiefe.sss", false,
+            "Tief || (n | N64) -> N64 { ergo Tief(n + 1) + 1. }\n"
+            "Ausführen || () -> G32 { ergo G32(Tief(0)). }\n" },
+        { "jit_zeiger.sss", false,
+            "Ausführen || () -> G32 { feld | [4]G64. sicht | []G64 = feld. p |= sicht/daten. x | G64 = 1. i | N64 = 0.\n"
+            "  solange i < 9 { x += p[i * i * i * i * 100]. i += 1. } ergo G32(x). }\n" },
+    };
+
+    static const SPF_sicherheits_modus_e modi[] = { SPF_SICHERHEIT_DEBUG, SPF_SICHERHEIT_RELEASE_SCHNELL };
+    for (n64 i = 0; i < sizeof(programme) / sizeof(programme[0]); ++i)
+    {
+        for (g32 m = 0; m < 2; ++m)
+        {
+            BIS_speicher_t eigener = bis_speicher_arena(BIS_SPEICHER_MERKMAL_0);
+            void* artefakt = qs_jit_artefakt(&eigener, schöpfer, programme[i].name, programme[i].quelle, modi[m]);
+            TEST_ANNAHME_IST_NICHT_NULL(artefakt, programme[i].name);
+            SPF_backend_ergebnis_t ohne = {0};
+            SPF_backend_ergebnis_t mit = {0};
+            TEST_ANNAHME(qs_jit_gleich(artefakt, 200000, &ohne, &mit), programme[i].name);
+            TEST_ANNAHME(ohne.jit_routinen == 0, "»ohne_jit« darf nichts übersetzen");
+#if defined(__x86_64__) || defined(_M_X64)
+            TEST_ANNAHME(mit.jit_routinen > 0, "Der JIT hat nichts übersetzt");
+#endif
+            TEST_ANNAHME(m == 1 || ohne.erfolgreich == programme[i].läuft, programme[i].name);
+
+            // An jeder Stelle aufhören: Der Stand muss überall derselbe sein, auch mitten in einer Zählstrecke
+            n64 gesamt = ohne.schritte_ausgeführt;
+            n64 weite = gesamt / 40 + 1;
+            for (n64 grenze = 1; grenze <= gesamt; grenze += grenze < 30 ? 1 : weite)
+            {
+                TEST_ANNAHME(qs_jit_gleich(artefakt, grenze, &ohne, &mit), programme[i].name);
+            }
+            bis_speicher_arena_zerstören(&eigener);
+        }
+    }
     return prüfung_ergebnis_erfolg();
 }

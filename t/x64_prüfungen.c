@@ -370,6 +370,47 @@ x64_prüfer_kodierer_und_marken_prüfen(SPF_schöpfer_t* schöpfer, X64_Prüfer*
     // Relativer Versatz für Vorwärtssprung über 2 NOPs = +2
     TEST_ANNAHME_GL_G32(2, bis_sf_wert(&kod->bytes, jmp_pos + 1), "Vorwärts-Sprungversatz muss +2 sein");
 
+    // 4. Befehle des JIT, verglichen mit der Ausgabe von clang
+    kod = spf_x64_kodierer_erstellen(&sp);
+    spf_x64_kodierer_init(&sp, kod);
+    spf_x64_alu_ri32(kod, true, SPF_X64_ALU_CMP, SPF_X64_R12, 1000);           // cmp r12, 1000
+    spf_x64_cmp_rm64(kod, SPF_X64_RCX, SPF_X64_R13, 0);                        // cmp rcx, [r13]
+    spf_x64_imul_rri32(kod, SPF_X64_R9, SPF_X64_RBX, 1000);                    // imul r9, rbx, 1000
+    spf_x64_shl_r64_imm8(kod, SPF_X64_R8, 5);                                  // shl r8, 5
+    spf_x64_sar_r64_imm8(kod, SPF_X64_RSI, 5);                                 // sar rsi, 5
+    spf_x64_div_r32(kod, SPF_X64_R9);                                          // div r9d
+    spf_x64_mov_mi32(kod, true, SPF_X64_R12, 1000, -1);                        // mov qword [r12 + 1000], -1
+    spf_x64_mov_mi32(kod, false, SPF_X64_R15, 1000, 7);                        // mov dword [r15 + 1000], 7
+    spf_x64_lea_rmi(kod, SPF_X64_RAX, SPF_X64_R13, SPF_X64_R9, 8, 1000);       // lea rax, [r13 + r9 * 8 + 1000]
+    spf_x64_jmp_r64(kod, SPF_X64_R11);                                         // jmp r11
+    spf_x64_jmp_m64(kod, SPF_X64_RDX, 1000);                                   // jmp [rdx + 1000]
+    spf_x64_movaps_xx(kod, SPF_X64_XMM9, SPF_X64_XMM2);                        // movaps xmm9, xmm2
+    spf_x64_movups_xm(kod, SPF_X64_XMM8, SPF_X64_R14, 1000);                   // movups xmm8, [r14 + 1000]
+    spf_x64_movups_mx(kod, SPF_X64_RSP, 1000, SPF_X64_XMM1);                   // movups [rsp + 1000], xmm1
+    spf_x64_sqrtsd(kod, SPF_X64_XMM10, SPF_X64_XMM3);                          // sqrtsd xmm10, xmm3
+    static const n8 erwartet[] = {
+        0x49, 0x81, 0xFC, 0xE8, 0x03, 0x00, 0x00,
+        0x49, 0x3B, 0x4D, 0x00,
+        0x4C, 0x69, 0xCB, 0xE8, 0x03, 0x00, 0x00,
+        0x49, 0xC1, 0xE0, 0x05,
+        0x48, 0xC1, 0xFE, 0x05,
+        0x41, 0xF7, 0xF1,
+        0x49, 0xC7, 0x84, 0x24, 0xE8, 0x03, 0x00, 0x00, 0xFF, 0xFF, 0xFF, 0xFF,
+        0x41, 0xC7, 0x87, 0xE8, 0x03, 0x00, 0x00, 0x07, 0x00, 0x00, 0x00,
+        0x4B, 0x8D, 0x84, 0xCD, 0xE8, 0x03, 0x00, 0x00,
+        0x41, 0xFF, 0xE3,
+        0xFF, 0xA2, 0xE8, 0x03, 0x00, 0x00,
+        0x44, 0x0F, 0x28, 0xCA,
+        0x45, 0x0F, 0x10, 0x86, 0xE8, 0x03, 0x00, 0x00,
+        0x0F, 0x11, 0x8C, 0x24, 0xE8, 0x03, 0x00, 0x00,
+        0xF2, 0x44, 0x0F, 0x51, 0xD3,
+    };
+    TEST_ANNAHME_GL_G32((g32)sizeof(erwartet), (g32)spf_x64_kod_position(kod), "Länge der JIT-Befehle");
+    for (n64 i = 0; i < sizeof(erwartet); ++i)
+    {
+        TEST_ANNAHME_GL_G32(erwartet[i], bis_sf_wert(&kod->bytes, i), "Bytes der JIT-Befehle");
+    }
+
     bis_speicher_arena_zerstören(&sp);
     return prüfung_ergebnis_erfolg();
 }

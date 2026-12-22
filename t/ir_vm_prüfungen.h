@@ -68,5 +68,6 @@ Prüfung_Ergebnis ir_vm_prüfer_vereinigung_fehlerfälle_prüfen(SPF_schöpfer_t
 Prüfung_Ergebnis ir_vm_prüfer_typkonstanten_prüfen(SPF_schöpfer_t* schöpfer, IR_VM_Prüfer* prüfer);
 Prüfung_Ergebnis ir_vm_prüfer_globale_kreise_prüfen(SPF_schöpfer_t* schöpfer, IR_VM_Prüfer* prüfer);
 Prüfung_Ergebnis ir_vm_prüfer_variante_ganzzahl_umwandlung_prüfen(SPF_schöpfer_t* schöpfer, IR_VM_Prüfer* prüfer);
+Prüfung_Ergebnis ir_vm_prüfer_jit_prüfen(SPF_schöpfer_t* schöpfer, IR_VM_Prüfer* prüfer);
 
 #endif

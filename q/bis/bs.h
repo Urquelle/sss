@@ -147,6 +147,12 @@ void bis_bs_bibliothek_schließen(void* bibliothek);
 // Ausführbare Kopie von `code`; erst beschreibbar, dann nur noch les- und ausführbar
 void* bis_bs_code_anlegen(const n8* code, g64 größe);
 void bis_bs_code_freigeben(void* code, g64 größe);
+// Adressraum für Maschinencode, der nach und nach dazukommt; NULL, wenn es keinen gibt
+void* bis_bs_code_bereich_anlegen(g64 größe);
+// Kopiert `code` an `versatz`. Die berührten Seiten sind währenddessen nur beschreibbar, danach nur les- und
+// ausführbar: Kein Faden darf in diesem Augenblick auf ihnen laufen.
+w32 bis_bs_code_bereich_schreiben(void* bereich, g64 versatz, const n8* code, g64 größe);
+void bis_bs_code_bereich_freigeben(void* bereich, g64 größe);
 
 // Fähigkeiten der Plattform; unter WebAssembly fehlen beide
 w32 bis_bs_hat_fäden(void);

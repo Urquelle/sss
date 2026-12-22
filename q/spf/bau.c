@@ -601,6 +601,7 @@ spf_bau_ausführen(
         .werkbank = e->werkbank,
         .beende_prozess = beende_prozess,
         .argumente = e->argumente,
+        .ohne_jit = e->ohne_jit,
         .anhaltbar = beende_prozess,
     };
     erg = spf_vm_backend().Ausführen(schöpfer->pspeicher, ergebnis->artefakt, start, vm_opt);

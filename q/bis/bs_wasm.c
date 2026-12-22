@@ -161,6 +161,30 @@ bis_bs_code_freigeben(void* code, g64 größe)
     (void)größe;
 }
 
+void*
+bis_bs_code_bereich_anlegen(g64 größe)
+{
+    (void)größe;
+    return NULL;
+}
+
+w32
+bis_bs_code_bereich_schreiben(void* bereich, g64 versatz, const n8* code, g64 größe)
+{
+    (void)bereich;
+    (void)versatz;
+    (void)code;
+    (void)größe;
+    return false;
+}
+
+void
+bis_bs_code_bereich_freigeben(void* bereich, g64 größe)
+{
+    (void)bereich;
+    (void)größe;
+}
+
 w32
 bis_bs_hat_fäden(void)
 {

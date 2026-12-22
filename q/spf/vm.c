@@ -5,6 +5,7 @@
 #include "bis/bs.h"
 
 #include <math.h>
+#include <stddef.h>
 #include <stdio.h>
 #include <stdint.h>
 #include <stdlib.h>
@@ -18,6 +19,8 @@
 #define SPF_VM_OHNE_GRENZE             0ULL
 #define SPF_VM_NULLSEITE               4096ULL
 #define SPF_VM_REGISTER_STAPEL_GRÖSSE  65536
+
+typedef struct SPF_vm_jit_t SPF_vm_jit_t;
 
 typedef union SPF_vm_wert_t SPF_vm_wert_t;
 union SPF_vm_wert_t
@@ -39,6 +42,7 @@ struct SPF_vm_rahmen_t
     g32 param_anzahl;
     n64 sp_vorher;
     n64 umgebung_adr;
+    n64 jit_fortsetzung; // wohin der Maschinencode nach dem laufenden Aufruf zurückspringt; 0: zum Interpreter
 };
 
 static w32
@@ -1417,6 +1421,130 @@ vm_sicht_rufen(
     return true;
 }
 
+// Befehle auf ganzen Speicherblöcken und Mathematik, für Interpreter und JIT: NULL oder die Fehlermeldung
+static const char*
+vm_block_befehl(
+    const SPF_vm_programm_t* prog, n8* mem, n64 prüf_größe, const SPF_vm_bereiche_t* bereiche,
+    const SPF_vm_befehl_t* bef, SPF_vm_wert_t* regs)
+{
+    switch (bef->op)
+    {
+        case SPF_IR_OP_NULLEN:
+        {
+            n64 größe = bef->imm_ganz > 0 ? (n64)bef->imm_ganz : 0;
+            n8* ziel_p = vm_bereich(mem, prüf_größe, bereiche, regs[bef->a].n, größe);
+            if (größe > 0 && ziel_p == NULL)
+            {
+                return "VM: Ungültiger Speicherzugriff beim Nullen";
+            }
+            if (größe > 0)
+            {
+                memset(ziel_p, 0, (size_t)größe);
+            }
+        } break;
+
+        case SPF_IR_OP_KOPIEREN:
+        {
+            n64 ziel_adr = regs[bef->a].n;
+            n64 quell_adr = regs[bef->b].n;
+            n64 größe = bef->imm_ganz > 0 ? (n64)bef->imm_ganz : 0;
+            n8* ziel_p = vm_bereich(mem, prüf_größe, bereiche, ziel_adr, größe);
+            n8* quell_p = vm_bereich(mem, prüf_größe, bereiche, quell_adr, größe);
+            if (größe > 0 && (ziel_p == NULL || quell_p == NULL))
+            {
+                return "VM: Ungültiger Speicherzugriff beim Kopieren";
+            }
+            if (größe > 0)
+            {
+                memmove(ziel_p, quell_p, (size_t)größe);
+            }
+        } break;
+
+        case SPF_IR_OP_SPEICHER_KOPIEREN:
+        {
+            n64 ziel_adr = regs[bef->a].n;
+            n64 quell_adr = regs[bef->b].n;
+            g32 anz_reg = bis_sf_wert(&prog->aufruf_argumente, (n64)bef->arg_start);
+            n64 größe = regs[anz_reg].n;
+            if (größe > 0)
+            {
+                n8* ziel_p = vm_bereich(mem, prüf_größe, bereiche, ziel_adr, größe);
+                n8* quell_p = vm_bereich(mem, prüf_größe, bereiche, quell_adr, größe);
+                if (ziel_p == NULL || quell_p == NULL)
+                {
+                    return "VM: Ungültiger Speicherzugriff bei SpeicherKopieren";
+                }
+                memmove(ziel_p, quell_p, (size_t)größe);
+            }
+        } break;
+
+        case SPF_IR_OP_SPEICHER_SETZEN:
+        {
+            n64 ziel_adr = regs[bef->a].n;
+            int wert = (int)(regs[bef->b].n & 0xFF);
+            g32 anz_reg = bis_sf_wert(&prog->aufruf_argumente, (n64)bef->arg_start);
+            n64 größe = regs[anz_reg].n;
+            if (größe > 0)
+            {
+                n8* ziel_p = vm_bereich(mem, prüf_größe, bereiche, ziel_adr, größe);
+                if (ziel_p == NULL)
+                {
+                    return "VM: Ungültiger Speicherzugriff bei SpeicherSetzen";
+                }
+                memset(ziel_p, wert, (size_t)größe);
+            }
+        } break;
+
+        case SPF_IR_OP_MATHE:
+        {
+            d64 y = bef->b == SPF_IR_WERT_UNGÜLTIG ? 0.0 : regs[bef->b].d;
+            d64 wert = vm_mathe((SPF_mathe_e)bef->imm_ganz, regs[bef->a].d, y);
+            regs[bef->ziel].d = bef->typ == SPF_IR_TYP_D32 ? (d64)(d32)wert : wert;
+        } break;
+
+        case SPF_IR_OP_SPEICHER_VERGLEICHEN:
+        {
+            n64 a_adr = regs[bef->a].n;
+            n64 b_adr = regs[bef->b].n;
+            g32 anz_reg = bis_sf_wert(&prog->aufruf_argumente, (n64)bef->arg_start);
+            n64 größe = regs[anz_reg].n;
+            g64 vgl_erg = 0;
+            if (größe > 0)
+            {
+                n8* a_p = vm_bereich(mem, prüf_größe, bereiche, a_adr, größe);
+                n8* b_p = vm_bereich(mem, prüf_größe, bereiche, b_adr, größe);
+                if (a_p == NULL || b_p == NULL)
+                {
+                    return "VM: Ungültiger Speicherzugriff bei SpeicherVergleichen";
+                }
+                int r_vgl = memcmp(a_p, b_p, (size_t)größe);
+                vgl_erg = r_vgl < 0 ? -1 : (r_vgl > 0 ? 1 : 0);
+            }
+            regs[bef->ziel].g = vgl_erg;
+        } break;
+
+        case SPF_IR_OP_TEXT_VERGLEICHEN:
+        {
+            const char* a_daten = NULL;
+            const char* b_daten = NULL;
+            n64 a_länge = 0, b_länge = 0;
+            if (!vm_text_lesen(mem, prüf_größe, bereiche, regs[bef->a].n, &a_daten, &a_länge) ||
+                !vm_text_lesen(mem, prüf_größe, bereiche, regs[bef->b].n, &b_daten, &b_länge))
+            {
+                return "VM: Ungültiger Speicherzugriff beim Textvergleich";
+            }
+            n64 gemeinsam = a_länge < b_länge ? a_länge : b_länge;
+            int v = gemeinsam > 0 ? memcmp(a_daten, b_daten, (size_t)gemeinsam) : 0;
+            regs[bef->ziel].g = v != 0 ? (v < 0 ? -1 : 1) : (a_länge > b_länge) - (a_länge < b_länge);
+        } break;
+
+        default:
+            return "VM: Unbekannter Bytecode-Befehl";
+    }
+    return NULL;
+}
+
+#include "spf/vm_jit.c"
 #include "spf/vm_faden.c"
 
 static void
@@ -1814,8 +1942,23 @@ vm_routine_ausführen_kern(
     };
     g32 nächster_reg_platz = parameter + start_r->register_anzahl;
     erg.rückgabe_typ = start_r->rückgabe_typ;
-    SPF_vm_wert_t rückgabe_register[16] = {0};
     g32 panik_grund = 0;
+
+    // Der Maschinencode arbeitet auf denselben Stapeln und kann vor jedem Befehl an den Interpreter abgeben
+    SPF_vm_jit_t* jit = opt->jit;
+    SPF_vm_jit_zustand_t zustand = {
+        .jit = jit,
+        .reg_stapel = reg_stapel,
+        .reg_ende = reg_stapel + reg_kapazität,
+        .rahmen_anfang = rahmen_stapel,
+        .rahmen_ende = rahmen_stapel + rahmen_kapazität,
+        .sp_grenze = sp_grenze,
+        .bereiche = bereiche,
+    };
+    SPF_vm_wert_t* rückgabe_register = zustand.rückgabe;
+    w32 jit_prüfen = true;     // nach jedem Sprung, Aufruf und Rücksprung
+    w32 jit_folgt = false;     // die laufende Routine ist übersetzt: nach jedem Befehl nachsehen
+    w32 jit_auslassen = false; // dieser eine Befehl gehört dem Interpreter
 
     if (halt != NULL && halt->wartet)
     {
@@ -1851,6 +1994,42 @@ vm_routine_ausführen_kern(
         }
 
         SPF_vm_rahmen_t* rahmen = &rahmen_stapel[tiefe];
+        if (jit != NULL && (jit_prüfen || jit_folgt) && !jit_auslassen)
+        {
+            jit_prüfen = false;
+            void* code = vm_jit_eintritt(jit, rahmen, &jit_folgt);
+            if (code != NULL)
+            {
+                n64 vorher = faden != NULL ? faden->kontingent : max_schritte - *schritte_zgr;
+                zustand.rest = vorher;
+                zustand.regs = reg_stapel + rahmen->reg_basis;
+                zustand.rahmen = rahmen;
+                zustand.sp = *sp_zgr;
+                zustand.min_adresse = bereiche != NULL && bereiche->hat_zerstörte ? UINT64_MAX : SPF_VM_NULLSEITE;
+                SPF_vm_jit_grund_e grund = vm_jit_laufen(jit, &zustand, code);
+
+                tiefe = (g32)(zustand.rahmen - rahmen_stapel);
+                rahmen = zustand.rahmen;
+                nächster_reg_platz = rahmen->reg_basis +
+                    ((SPF_vm_routine_t*)bis_sf_element(&prog->routinen, (n64)rahmen->routine_id))->register_anzahl;
+                *sp_zgr = zustand.sp;
+                *schritte_zgr += vorher - zustand.rest;
+                if (faden != NULL)
+                {
+                    faden->kontingent = zustand.rest;
+                }
+                g32 rückgabe_reg = rahmen[1].rückgabe_reg;
+                if (grund == SPF_VM_JIT_RÜCKKEHR && rückgabe_reg != SPF_IR_WERT_UNGÜLTIG)
+                {
+                    reg_stapel[rahmen->reg_basis + rückgabe_reg] = zustand.rückgabe[0];
+                }
+                jit_auslassen = grund == SPF_VM_JIT_BEFEHL;
+                jit_prüfen = !jit_auslassen;
+                continue;
+            }
+        }
+        jit_auslassen = false;
+
         SPF_vm_befehl_t* bef = bis_sf_element(&prog->befehle, (n64)rahmen->pc);
         rahmen->pc += 1;
         *schritte_zgr += 1;
@@ -2411,80 +2590,20 @@ vm_routine_ausführen_kern(
             } break;
 
             case SPF_IR_OP_NULLEN:
-            {
-                n64 größe = bef->imm_ganz > 0 ? (n64)bef->imm_ganz : 0;
-                n8* ziel_p = vm_bereich(mem, prüf_größe, bereiche, regs[bef->a].n, größe);
-                if (größe > 0 && ziel_p == NULL)
-                {
-                    erg.erfolgreich = false;
-                    erg.schritte_ausgeführt = *schritte_zgr;
-                    erg.fehler_text = bis_text("VM: Ungültiger Speicherzugriff beim Nullen");
-                    return erg;
-                }
-                if (größe > 0)
-                {
-                    memset(ziel_p, 0, (size_t)größe);
-                }
-            } break;
-
             case SPF_IR_OP_KOPIEREN:
+            case SPF_IR_OP_SPEICHER_KOPIEREN:
+            case SPF_IR_OP_SPEICHER_SETZEN:
+            case SPF_IR_OP_SPEICHER_VERGLEICHEN:
+            case SPF_IR_OP_TEXT_VERGLEICHEN:
+            case SPF_IR_OP_MATHE:
             {
-                n64 ziel_adr = regs[bef->a].n;
-                n64 quell_adr = regs[bef->b].n;
-                n64 größe = bef->imm_ganz > 0 ? (n64)bef->imm_ganz : 0;
-                n8* ziel_p = vm_bereich(mem, prüf_größe, bereiche, ziel_adr, größe);
-                n8* quell_p = vm_bereich(mem, prüf_größe, bereiche, quell_adr, größe);
-                if (größe > 0 && (ziel_p == NULL || quell_p == NULL))
+                const char* fehler = vm_block_befehl(prog, mem, prüf_größe, bereiche, bef, regs);
+                if (fehler != NULL)
                 {
                     erg.erfolgreich = false;
                     erg.schritte_ausgeführt = *schritte_zgr;
-                    erg.fehler_text = bis_text("VM: Ungültiger Speicherzugriff beim Kopieren");
+                    erg.fehler_text = bis_text((char*)fehler);
                     return erg;
-                }
-                if (größe > 0)
-                {
-                    memmove(ziel_p, quell_p, (size_t)größe);
-                }
-            } break;
-
-            case SPF_IR_OP_SPEICHER_KOPIEREN:
-            {
-                n64 ziel_adr = regs[bef->a].n;
-                n64 quell_adr = regs[bef->b].n;
-                g32 anz_reg = bis_sf_wert(&prog->aufruf_argumente, (n64)bef->arg_start);
-                n64 größe = regs[anz_reg].n;
-                if (größe > 0)
-                {
-                    n8* ziel_p = vm_bereich(mem, prüf_größe, bereiche, ziel_adr, größe);
-                    n8* quell_p = vm_bereich(mem, prüf_größe, bereiche, quell_adr, größe);
-                    if (ziel_p == NULL || quell_p == NULL)
-                    {
-                        erg.erfolgreich = false;
-                        erg.schritte_ausgeführt = *schritte_zgr;
-                        erg.fehler_text = bis_text("VM: Ungültiger Speicherzugriff bei SpeicherKopieren");
-                        return erg;
-                    }
-                    memmove(ziel_p, quell_p, (size_t)größe);
-                }
-            } break;
-
-            case SPF_IR_OP_SPEICHER_SETZEN:
-            {
-                n64 ziel_adr = regs[bef->a].n;
-                int wert = (int)(regs[bef->b].n & 0xFF);
-                g32 anz_reg = bis_sf_wert(&prog->aufruf_argumente, (n64)bef->arg_start);
-                n64 größe = regs[anz_reg].n;
-                if (größe > 0)
-                {
-                    n8* ziel_p = vm_bereich(mem, prüf_größe, bereiche, ziel_adr, größe);
-                    if (ziel_p == NULL)
-                    {
-                        erg.erfolgreich = false;
-                        erg.schritte_ausgeführt = *schritte_zgr;
-                        erg.fehler_text = bis_text("VM: Ungültiger Speicherzugriff bei SpeicherSetzen");
-                        return erg;
-                    }
-                    memset(ziel_p, wert, (size_t)größe);
                 }
             } break;
 
@@ -2506,55 +2625,6 @@ vm_routine_ausführen_kern(
                     memcpy(ziel_p, opt->argumente.daten, (size_t)anzahl);
                 }
                 regs[bef->ziel].n = länge;
-            } break;
-
-            case SPF_IR_OP_MATHE:
-            {
-                d64 y = bef->b == SPF_IR_WERT_UNGÜLTIG ? 0.0 : regs[bef->b].d;
-                d64 wert = vm_mathe((SPF_mathe_e)bef->imm_ganz, regs[bef->a].d, y);
-                regs[bef->ziel].d = bef->typ == SPF_IR_TYP_D32 ? (d64)(d32)wert : wert;
-            } break;
-
-            case SPF_IR_OP_SPEICHER_VERGLEICHEN:
-            {
-                n64 a_adr = regs[bef->a].n;
-                n64 b_adr = regs[bef->b].n;
-                g32 anz_reg = bis_sf_wert(&prog->aufruf_argumente, (n64)bef->arg_start);
-                n64 größe = regs[anz_reg].n;
-                g64 vgl_erg = 0;
-                if (größe > 0)
-                {
-                    n8* a_p = vm_bereich(mem, prüf_größe, bereiche, a_adr, größe);
-                    n8* b_p = vm_bereich(mem, prüf_größe, bereiche, b_adr, größe);
-                    if (a_p == NULL || b_p == NULL)
-                    {
-                        erg.erfolgreich = false;
-                        erg.schritte_ausgeführt = *schritte_zgr;
-                        erg.fehler_text = bis_text("VM: Ungültiger Speicherzugriff bei SpeicherVergleichen");
-                        return erg;
-                    }
-                    int r_vgl = memcmp(a_p, b_p, (size_t)größe);
-                    vgl_erg = r_vgl < 0 ? -1 : (r_vgl > 0 ? 1 : 0);
-                }
-                regs[bef->ziel].g = vgl_erg;
-            } break;
-
-            case SPF_IR_OP_TEXT_VERGLEICHEN:
-            {
-                const char* a_daten = NULL;
-                const char* b_daten = NULL;
-                n64 a_länge = 0, b_länge = 0;
-                if (!vm_text_lesen(mem, prüf_größe, bereiche, regs[bef->a].n, &a_daten, &a_länge) ||
-                    !vm_text_lesen(mem, prüf_größe, bereiche, regs[bef->b].n, &b_daten, &b_länge))
-                {
-                    erg.erfolgreich = false;
-                    erg.schritte_ausgeführt = *schritte_zgr;
-                    erg.fehler_text = bis_text("VM: Ungültiger Speicherzugriff beim Textvergleich");
-                    return erg;
-                }
-                n64 gemeinsam = a_länge < b_länge ? a_länge : b_länge;
-                int v = gemeinsam > 0 ? memcmp(a_daten, b_daten, (size_t)gemeinsam) : 0;
-                regs[bef->ziel].g = v != 0 ? (v < 0 ? -1 : 1) : (a_länge > b_länge) - (a_länge < b_länge);
             } break;
 
             case SPF_IR_OP_AUSGABE:
@@ -2777,6 +2847,8 @@ vm_routine_ausführen_kern(
                 }
 
                 n64 ererbte_umg = rahmen->umgebung_adr;
+                rahmen->jit_fortsetzung = 0;
+                jit_prüfen = true;
                 tiefe += 1;
                 rahmen_stapel[tiefe] = (SPF_vm_rahmen_t){
                     .routine_id = ziel_id,
@@ -2873,10 +2945,12 @@ vm_routine_ausführen_kern(
 
             case SPF_IR_OP_SPRUNG:
                 rahmen->pc = bef->a;
+                jit_prüfen = true;
                 break;
 
             case SPF_IR_OP_VERZWEIGUNG:
                 rahmen->pc = (regs[bef->a].g != 0) ? bef->b : (g32)bef->imm_ganz;
+                jit_prüfen = true;
                 break;
 
             case SPF_IR_OP_RÜCKGABE:
@@ -2901,6 +2975,7 @@ vm_routine_ausführen_kern(
                 *sp_zgr = rahmen->sp_vorher;
                 nächster_reg_platz = rahmen->param_basis;
                 tiefe -= 1;
+                jit_prüfen = true;
 
                 if (tiefe < 0)
                 {
@@ -2958,6 +3033,8 @@ vm_routine_ausführen_kern(
         reg_stapel[param_basis].q.hi = 0;
         reg_stapel[param_basis].n = (n64)panik_grund;
         n64 ererbte_umg = rahmen->umgebung_adr;
+        rahmen->jit_fortsetzung = 0;
+        jit_prüfen = true;
         tiefe += 1;
         rahmen_stapel[tiefe] = (SPF_vm_rahmen_t){
             .routine_id = bef->panik_routine - 1,
@@ -2982,12 +3059,18 @@ vm_routine_ausführen_kern(
 static SPF_backend_ergebnis_t
 vm_halt_ausführen(SPF_vm_halt_t* halt)
 {
-    return vm_routine_ausführen_kern(
+    SPF_backend_ergebnis_t erg = vm_routine_ausführen_kern(
         halt->speicher, halt->prog, halt->start_id,
         halt->mem, halt->mem_größe, &halt->sp, halt->standard_umg, halt->reg_stapel, halt->rahmen_stapel,
         halt->max_schritte, &halt->schritte, &halt->optionen, NULL,
         halt->hat_bereiche ? &halt->bereiche_speicher : NULL, NULL, 0,
         SPF_VM_REGISTER_STAPEL_GRÖSSE, SPF_VM_MAX_AUFRUF_TIEFE, halt);
+    if (erg.halt == NULL)
+    {
+        erg.jit_routinen = vm_jit_anzahl(halt->optionen.jit);
+        vm_jit_freigeben(halt->optionen.jit);
+    }
+    return erg;
 }
 
 SPF_backend_ergebnis_t
@@ -3123,6 +3206,13 @@ spf_vm_ausführen(
         return vm_lauf_ausführen(lauf, start_id, sp, standard_umg);
     }
 
+    optionen.jit = NULL;
+    if (!optionen.ohne_jit)
+    {
+        optionen.jit = (SPF_vm_jit_t*)speicher->Anfordern(speicher, (g64)sizeof(SPF_vm_jit_t));
+        vm_jit_init(optionen.jit, prog, mem, mem_größe, &optionen, false);
+    }
+
     SPF_vm_bereiche_t bereiche_speicher = { .speicher = speicher };
     bis_sf_init(&bereiche_speicher.blöcke);
     SPF_vm_bereiche_t* bereiche = text_bereich > 0 ? &bereiche_speicher : NULL;
@@ -3137,6 +3227,8 @@ spf_vm_ausführen(
             SPF_VM_REGISTER_STAPEL_GRÖSSE, SPF_VM_MAX_AUFRUF_TIEFE, NULL);
         if (!init_erg.erfolgreich)
         {
+            init_erg.jit_routinen = vm_jit_anzahl(optionen.jit);
+            vm_jit_freigeben(optionen.jit);
             return init_erg;
         }
     }
@@ -3152,11 +3244,14 @@ spf_vm_ausführen(
         };
         return vm_halt_ausführen(halt);
     }
-    return vm_routine_ausführen_kern(
+    erg = vm_routine_ausführen_kern(
         speicher, prog, start_id,
         mem, mem_größe, &sp, standard_umg, reg_stapel, rahmen_stapel,
         max_schritte, &schritte, &optionen, NULL, bereiche, NULL, 0,
         SPF_VM_REGISTER_STAPEL_GRÖSSE, SPF_VM_MAX_AUFRUF_TIEFE, NULL);
+    erg.jit_routinen = vm_jit_anzahl(optionen.jit);
+    vm_jit_freigeben(optionen.jit);
+    return erg;
 }
 
 SPF_backend_ergebnis_t

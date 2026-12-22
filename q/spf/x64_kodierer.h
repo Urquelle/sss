@@ -185,12 +185,38 @@ void spf_x64_shr_r64_imm8(SPF_x64_kodierer_t* kod, SPF_x64_reg_e dst, n8 imm);
 void spf_x64_cmp_rr(SPF_x64_kodierer_t* kod, SPF_x64_reg_e a, SPF_x64_reg_e b);
 void spf_x64_test_rr(SPF_x64_kodierer_t* kod, SPF_x64_reg_e a, SPF_x64_reg_e b);
 void spf_x64_setcc_r8(SPF_x64_kodierer_t* kod, SPF_x64_bed_e bed, SPF_x64_reg_e dst);
+// Rechnen mit Konstante; der Wert ist zugleich die Befehlserweiterung im ModRM-Byte
+typedef enum SPF_x64_alu_e
+{
+    SPF_X64_ALU_ADD = 0,
+    SPF_X64_ALU_OR  = 1,
+    SPF_X64_ALU_AND = 4,
+    SPF_X64_ALU_SUB = 5,
+    SPF_X64_ALU_XOR = 6,
+    SPF_X64_ALU_CMP = 7,
+} SPF_x64_alu_e;
+void spf_x64_alu_ri32(SPF_x64_kodierer_t* kod, w32 breit, SPF_x64_alu_e op, SPF_x64_reg_e dst, g32 imm);
+void spf_x64_cmp_rm64(SPF_x64_kodierer_t* kod, SPF_x64_reg_e a, SPF_x64_reg_e basis, g32 disp);
+void spf_x64_imul_rri32(SPF_x64_kodierer_t* kod, SPF_x64_reg_e dst, SPF_x64_reg_e src, g32 imm);
+void spf_x64_shl_r64_imm8(SPF_x64_kodierer_t* kod, SPF_x64_reg_e dst, n8 imm);
+void spf_x64_sar_r64_imm8(SPF_x64_kodierer_t* kod, SPF_x64_reg_e dst, n8 imm);
+void spf_x64_div_r32(SPF_x64_kodierer_t* kod, SPF_x64_reg_e divisor);
+void spf_x64_mov_mi32(SPF_x64_kodierer_t* kod, w32 breit, SPF_x64_reg_e basis, g32 disp, g32 imm);
+// dst = basis + index * skala + disp; skala 1, 2, 4 oder 8, index nie RSP
+void spf_x64_lea_rmi(
+    SPF_x64_kodierer_t* kod, SPF_x64_reg_e dst, SPF_x64_reg_e basis, SPF_x64_reg_e index, g32 skala, g32 disp);
 
 // Kontrollfluss & Aufrufe
 void spf_x64_jmp_marke(SPF_x64_kodierer_t* kod, g32 marke_id);
 void spf_x64_jcc_marke(SPF_x64_kodierer_t* kod, SPF_x64_bed_e bed, g32 marke_id);
 void spf_x64_call_relok(SPF_x64_kodierer_t* kod, BIS_text_t symbol);
 void spf_x64_call_r64(SPF_x64_kodierer_t* kod, SPF_x64_reg_e ziel_reg);
+void spf_x64_jmp_r64(SPF_x64_kodierer_t* kod, SPF_x64_reg_e ziel_reg);
+void spf_x64_jmp_m64(SPF_x64_kodierer_t* kod, SPF_x64_reg_e basis, g32 disp);
+// Adresse einer Marke derselben Routine (RIP-relativ)
+void spf_x64_lea_marke(SPF_x64_kodierer_t* kod, SPF_x64_reg_e dst, g32 marke_id);
+// Sprung zu einer festen Stelle: `ziel` ist ihr Abstand vom Anfang des Kodierers, auch negativ
+void spf_x64_jmp_stelle(SPF_x64_kodierer_t* kod, g64 ziel);
 
 // SSE2 Gleitkomma (d64 / d32)
 void spf_x64_movsd_xx(SPF_x64_kodierer_t* kod, SPF_x64_xmm_e dst, SPF_x64_xmm_e src);
@@ -210,6 +236,10 @@ void spf_x64_xorpd(SPF_x64_kodierer_t* kod, SPF_x64_xmm_e dst, SPF_x64_xmm_e src
 void spf_x64_movq_xr(SPF_x64_kodierer_t* kod, SPF_x64_xmm_e dst, SPF_x64_reg_e src);
 void spf_x64_movq_rx(SPF_x64_kodierer_t* kod, SPF_x64_reg_e dst, SPF_x64_xmm_e src);
 void spf_x64_cvtsi2sd_xr(SPF_x64_kodierer_t* kod, SPF_x64_xmm_e dst, SPF_x64_reg_e src);
+void spf_x64_movaps_xx(SPF_x64_kodierer_t* kod, SPF_x64_xmm_e dst, SPF_x64_xmm_e src);
+void spf_x64_movups_xm(SPF_x64_kodierer_t* kod, SPF_x64_xmm_e dst, SPF_x64_reg_e basis, g32 disp);
+void spf_x64_movups_mx(SPF_x64_kodierer_t* kod, SPF_x64_reg_e basis, g32 disp, SPF_x64_xmm_e src);
+void spf_x64_sqrtsd(SPF_x64_kodierer_t* kod, SPF_x64_xmm_e dst, SPF_x64_xmm_e src);
 void spf_x64_cvttsd2si_rx(SPF_x64_kodierer_t* kod, SPF_x64_reg_e dst, SPF_x64_xmm_e src);
 
 #endif

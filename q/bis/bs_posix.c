@@ -555,6 +555,38 @@ bis_bs_code_freigeben(void* code, g64 größe)
     }
 }
 
+void*
+bis_bs_code_bereich_anlegen(g64 größe)
+{
+    void* erg = mmap(NULL, (size_t)größe, PROT_NONE, MAP_PRIVATE | BIS_POSIX_MAP_ANON, -1, 0);
+    return erg == MAP_FAILED ? NULL : erg;
+}
+
+w32
+bis_bs_code_bereich_schreiben(void* bereich, g64 versatz, const n8* code, g64 größe)
+{
+    // mprotect verlangt den Seitenanfang
+    g64 seite = (g64)sysconf(_SC_PAGESIZE);
+    g64 anfang = versatz - versatz % seite;
+    n8* seiten = (n8*)bereich + anfang;
+    size_t länge = (size_t)(versatz + größe - anfang);
+    if (mprotect(seiten, länge, PROT_READ | PROT_WRITE) != 0)
+    {
+        return false;
+    }
+    memcpy((n8*)bereich + versatz, code, (size_t)größe);
+    return mprotect(seiten, länge, PROT_READ | PROT_EXEC) == 0;
+}
+
+void
+bis_bs_code_bereich_freigeben(void* bereich, g64 größe)
+{
+    if (bereich != NULL)
+    {
+        munmap(bereich, (size_t)größe);
+    }
+}
+
 w32
 bis_bs_hat_fäden(void)
 {

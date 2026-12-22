@@ -1,0 +1,88 @@
+## Beispielprogramm: der JIT der VM. Häufig ausgeführte Routinen laufen als Maschinencode (x86-64, Windows und Linux)
+## Ausführen:       e/sss --zeit d/beispiel_jit.sss
+## Zum Vergleich:   e/sss --zeit --ohne-jit d/beispiel_jit.sss
+##
+## Am Programm ändert sich nichts: Ergebnisse, Fehlermeldungen und Schrittzahlen sind mit und ohne JIT dieselben.
+
+Form || vertrag { Fläche || (*ego) -> D64. }
+Kreis || schablone { radius | D64. }
+Rechteck || schablone { breite | D64. höhe | D64. }
+impl Form für Kreis { Fläche || (*ego) -> D64 { ergo 3,14159 * ego/radius * ego/radius. } }
+impl Form für Rechteck { Fläche || (*ego) -> D64 { ergo ego/breite * ego/höhe. } }
+
+## Schleife über ein Feld auf dem Stapel
+Primzahlen || () -> G32
+{
+    gestrichen | [20000]Bool.
+    anzahl | G32 = 0.
+    i | N64 = 2.
+    solange i < 20000
+    {
+        wenn ¬gestrichen[i]
+        {
+            anzahl += 1.
+            k |= i * i.
+            solange k < 20000 { gestrichen[k] = wahr. k += i. }
+        }
+        i += 1.
+    }
+    ergo anzahl.
+}
+
+## Aufrufe: übersetzte Routinen springen direkt ineinander
+Fib || (n | N64) -> N64
+{
+    wenn n < 2 { ergo n. }
+    ergo Fib(n - 1) + Fib(n - 2).
+}
+
+## Kommazahlen bleiben über die ganze Schleife in Prozessorregistern
+Schritte || (cx | D64; cy | D64) -> G32
+{
+    x | D64 = 0,0.
+    y | D64 = 0,0.
+    n | G32 = 0.
+    solange n < 100 ∧ x * x + y * y <= 4,0
+    {
+        neu |= x * x - y * y + cx.
+        y = 2,0 * x * y + cy.
+        x = neu.
+        n += 1.
+    }
+    ergo n.
+}
+
+## Auch Aufrufe über `*dyn` bleiben im Maschinencode
+Summe || (a | *dyn Form; b | *dyn Form) -> D64
+{
+    summe | D64 = 0,0.
+    für i | 0..20000
+    {
+        wenn i % 2 == 0 { summe += a/Fläche(). }
+        sonst { summe += b/Fläche(). }
+    }
+    ergo summe.
+}
+
+Ausführen || () -> G32
+{
+    primzahlen |= Primzahlen().
+    annahme(primzahlen == 2262).
+    #ausgabe primzahlen.
+
+    fib |= Fib(20).
+    annahme(fib == 6765).
+    #ausgabe fib.
+
+    gesamt | G32 = 0.
+    für j | 0..40
+    {
+        für i | 0..60 { gesamt += Schritte(D64(i) : 20,0 - 2,0; D64(j) : 20,0 - 1,0). }
+    }
+    #ausgabe gesamt.
+
+    kreis | Kreis = { /radius = 1,0 }.
+    rechteck | Rechteck = { /breite = 2,0; /höhe = 0,5 }.
+    #ausgabe Summe(&kreis; &rechteck).
+    ergo 0.
+}

@@ -9,6 +9,7 @@
 
 #define SPF_VM_FADEN_BEREICH     (64ULL * 1024ULL * 1024ULL)
 #define SPF_VM_KONTINGENT        1000ULL
+#define SPF_VM_KONTINGENT_GROSS  100000ULL // solange das Budget praktisch unbegrenzt ist
 #define SPF_VM_AUFGEBEN_NS       2000000000ULL
 
 typedef enum SPF_vm_faden_zustand_e
@@ -59,6 +60,7 @@ struct SPF_vm_lauf_t
     g32 abbruch;    // atomar gelesen
     char meldung[512];
     w32 gesteuert; // die Meldung kam schon von umgebung/panik_steuerung
+    SPF_vm_jit_t jit;
 };
 
 static w32
@@ -138,7 +140,11 @@ vm_lauf_kontingent(SPF_vm_faden_t* faden)
 {
     SPF_vm_lauf_t* lauf = faden->lauf;
     bis_bs_sperre_sperren(&lauf->sperre);
-    n64 portion = lauf->rest_schritte < SPF_VM_KONTINGENT ? lauf->rest_schritte : SPF_VM_KONTINGENT;
+    n64 portion = lauf->rest_schritte > UINT64_MAX / 2 ? SPF_VM_KONTINGENT_GROSS : SPF_VM_KONTINGENT;
+    if (portion > lauf->rest_schritte)
+    {
+        portion = lauf->rest_schritte;
+    }
     lauf->rest_schritte -= portion;
     bis_bs_sperre_entsperren(&lauf->sperre);
     faden->kontingent = portion;
@@ -387,6 +393,12 @@ vm_lauf_erstellen(
     bis_bs_sperre_init(&lauf->sperre);
     bis_bs_sperre_init(&lauf->ausgabe_sperre);
     bis_bs_bedingung_init(&lauf->geändert);
+    lauf->opt.jit = NULL;
+    if (!optionen.ohne_jit)
+    {
+        vm_jit_init(&lauf->jit, prog, lauf->mem, lauf->mem_größe, &optionen, true);
+        lauf->opt.jit = &lauf->jit;
+    }
     return lauf;
 }
 
@@ -448,6 +460,7 @@ vm_lauf_abschließen(SPF_vm_lauf_t* lauf, w32 haupt_aufgegeben)
         bis_betriebssystem_speicher_freigeben(lauf->fäden[i]);
     }
     bis_betriebssystem_speicher_freigeben(lauf->fäden);
+    vm_jit_freigeben(lauf->opt.jit);
     bis_bs_bedingung_zerstören(&lauf->geändert);
     bis_bs_sperre_zerstören(&lauf->ausgabe_sperre);
     bis_bs_sperre_zerstören(&lauf->sperre);
@@ -577,6 +590,7 @@ vm_lauf_ausführen(SPF_vm_lauf_t* lauf, g32 start_id, n64 sp, n64 umgebung_adr)
     }
     bis_bs_sperre_entsperren(&lauf->sperre);
     erg.schritte_ausgeführt = schritte;
+    erg.jit_routinen = vm_jit_anzahl(lauf->opt.jit);
 
     if (!aufgegeben)
     {
