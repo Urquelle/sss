@@ -268,6 +268,7 @@ Baut direkt auf `std/grafik/schrift.sss` (`Schrift`, `Schriftatlas`) auf:
   - `Festbreite` (`GeistMono-Regular.ttf`)
   - `Symbole` (`Lucide-CUI.ttf`, mit benannter `SymbolArt`-Variante)
 - **Umgesetzt als:** `Schriftsatz` (Rollen, Ersatzschriften, ein `Schriftatlas` je Schrift und Viertelpixel-Höhe), `Textstil` (Rolle, Größe in Punkten, Zeilenabstand, Ausrichtung, Umbruch, Ellipsis, `max_zeilen`), `Maß`/`Breiten` für die Anordnung, `ZeichenAnStelle`/`StelleVonZeichen` für das Textfeld und `TextInhalt`/`SymbolInhalt`, die zugleich `Inhaltsmesser` und `Maler` sind (`ui/Textblatt`, `ui/Symbolblatt`). Gemessen wird in physischen Pixeln der Skalierung und in logische Punkte zurückgerechnet, sodass die Breite bei jedem DPI-Faktor zu dem passt, was gezeichnet wird.
+- **Vorrat (`sss-nlc.20`, `textvorrat.sss`):** Dieselben Texte werden in jedem Einzelbild wieder gemessen. Der `Schriftsatz` merkt sich darum Schrift, Glyphe und Vorschub je Zeichen, die Unterschneidung je Glyphenpaar (die Suche in GPOS war das Teuerste), die gelegten Zeilen je Text, Stil, Pixelhöhe und Breite und die Breiten für die Anordnung. Texte werden über einen 64-Bit-Streuwert erkannt, nicht über ihre Adresse. Die Tafeln haben eine feste Größe (`vorrat/plätze`, Vorgabe 128 Texte in 16 KiB, in `WielandAnwendung` 512); ist eine voll, wird verdrängt. Eine andere Schrift in einer Rolle leert alles. `t/stdlib/wieland_textvorrat.sss` vergleicht jedes Ergebnis mit einem `Schriftsatz` ohne Vorrat.
 - **Fähigkeiten:** DPI-exakte Rasterung je Pixelgröße, Kerning, Ersetzen einzelner Rollen sowie Fallback-Schriften (`SchriftLaden`, `SetzeSchriftRolle`, `FügeErsatzschriftHinzu`), Wort-Zeilenumbruch, Ellipsis (`…`) bei Überlauf, Treffer-Positionierung (`ZeichenAnStelle` für Textfeld-Klick/Auswahl) und `TextFormat(»{} mal«; klicks)` direkt in die Frame-Arena über SSS's zur Erstellungszeit geprüfte Formattexte.
 
 ### 5.4 Kachelzeichner für den Rechner (`WielandKachelzeichner`, `sss-nlc.16`)
@@ -280,7 +281,8 @@ Baut direkt auf `std/grafik/schrift.sss` (`Schrift`, `Schriftatlas`) auf:
 - **Zeilen statt Pixel:** Das Innere von Rechteck und Schatten ist je Zeile ein gleichfarbiger Lauf, nur Ränder rechnen mit dem Abstandsfeld. Der Schatten nimmt die Fehlerfunktion aus einer Tabelle, Glyphen liegen Texel auf Pixel und mischen ganzzahlig.
 - **Auskunft:** `Geändert`, `Kachelzahl` und `Malbereich` (kleinstes Rechteck um das Gemalte).
 - **Messung** (1920 × 1080, 60 Karten mit Schatten und zusammen 32 400 Ecken, nativ mit `--modus schnell`, ein Faden, ein Entwicklungsrechner): Grafikzeichner auf der Softwaregrafikeinheit 3,7 s, Kachelzeichner alles neu 0,16 s, unverändert 6 ms, eine kleine Änderung 8 ms.
-- **Grenzen:** ein Faden, nur die `Softwaregrafikeinheit`. `Fenster/Zeige` kopiert weiterhin das ganze Bild.
+- **Anzeige (`sss-nlc.40`):** `WielandAnwendung` reicht `Malbereich` an `Softwaregrafikeinheit/PräsentiereTeil` und damit an `Fenster/ZeigeTeil` weiter. Kopiert und ausgegeben wird nur dieses Rechteck; im Browser geht weiterhin das ganze Bild an die Seite.
+- **Grenzen:** ein Faden, nur die `Softwaregrafikeinheit`. Zwei kleine Änderungen in gegenüberliegenden Ecken ergeben ein Rechteck über die ganze Fläche.
 
 ---
 

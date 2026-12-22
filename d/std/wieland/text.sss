@@ -23,6 +23,7 @@
 #lade "zeichnen.sss"
 #lade "anordnung.sss"
 #lade "symbole.sss"
+#lade "textvorrat.sss"
 
 ## ---------------------------------------------------------------------------
 ## Eingebettete Schriften (OFL und ISC, siehe `daten/LICENSE-*.txt`)
@@ -189,6 +190,23 @@ Schriftsatz || schablone
     zeilen     | Liste[Textzeile].
     ##* Kantenlänge neuer Atlasseiten in Pixeln (vor der ersten Glyphe änderbar; 256 fasst Latein bei 13 Punkten)
     seitengröße | N64.
+    ##* Gemerkte Zeichen, Unterschneidungen und gelegte Texte
+    vorrat     | Textvorrat.
+}
+
+##* Geht die Zeichen eines Texts in einer Rolle und Pixelhöhe durch. `Schritt` liest ein Zeichen, `Nimm` macht es zum
+##* Vorgänger des nächsten (für die Unterschneidung), `Absetzen` vergisst den Vorgänger am Anfang einer Zeile.
+Zeichenlauf || schablone
+{
+    satz      | *Schriftsatz.
+    tafeln    | Option[*Vorratstafeln].
+    rolle     | Schriftrolle.
+    pixelhöhe | D32.
+    ##* Rolle und Pixelhöhe als Teil des Schlüssels; 0: ohne Vorrat
+    basis     | N64.
+    hat_vorige | Bool.
+    vorige_schrift | N64.
+    vorige_glyphe  | N32.
 }
 
 impl Schriftsatz
@@ -257,6 +275,7 @@ impl Schriftsatz
         nr; f |= ego/LadeSchrift(daten).
         wenn f/IstNio() { ergo f. }
         ego/rollen[RollenStelle(rolle)] = nr.
+        ego/vorrat/Leeren().
         ergo /KeinFehler.
     }
 
@@ -266,6 +285,7 @@ impl Schriftsatz
         nr; f |= ego/LadeSchrift(daten).
         wenn f/IstNio() { ergo f. }
         ego/ersatz/VersucheAnhängen(nr) oder_ergo.
+        ego/vorrat/Leeren().
         ergo /KeinFehler.
     }
 
@@ -288,6 +308,7 @@ impl Schriftsatz
         ego/schriften/Freigeben().
         ego/ersatz/Freigeben().
         ego/zeilen/Freigeben().
+        ego/vorrat/Freigeben(ego/wirt).
     }
 
     ## -----------------------------------------------------------------------
@@ -385,39 +406,31 @@ impl Schriftsatz
     ## Messen
     ## -----------------------------------------------------------------------
 
-    ##* Das Zeichen ab Byte `i`, seine Schrift und sein Vorschub bei der Pixelhöhe; `vorige_schrift` und
-    ##* `vorige_glyphe` (nur gültig bei `hat_vorige`) bestimmen die Unterschneidung
-    Schritt || (*ego; text | Text; i | N64; rolle | Schriftrolle; pixelhöhe | D32;
-                hat_vorige | Bool; vorige_schrift | N64; vorige_glyphe | N32) -> Zeichenschritt
+    ##* Beginnt einen Lauf über Zeichen
+    Lauf || (*ego; rolle | Schriftrolle; pixelhöhe | D32) -> Zeichenlauf
     {
-        z; länge |= Dekodiere(text; i).
-        s | N64 = ego/Auflösen(rolle; z).
-        g | N32 = ego/schriften[s]/Glyphe(z).
-        v | D32 = ego/schriften[s]/Glyphenmetrik(g; pixelhöhe)/vorschub.
-        k | D32 = 0,0.
-        wenn hat_vorige ∧ vorige_schrift == s
+        erg | Zeichenlauf = { /satz = ego; /tafeln = ego/vorrat/Tafeln(ego/wirt); /rolle = rolle; /pixelhöhe = pixelhöhe }.
+        ## nur Viertelpixel haben einen Schlüssel, alles andere wird jedes Mal gemessen
+        viertel | D32 = pixelhöhe * 4,0.
+        wenn viertel >= 1,0 ∧ viertel < 1000000,0 ∧ D32(N32(viertel)) == viertel
         {
-            k = ego/schriften[s]/Unterschneidung(vorige_glyphe; g; pixelhöhe).
+            erg/basis = (N64(N32(viertel)) * 8 + RollenStelle(rolle)) * 4194304.
         }
-        ergo { /zeichen = z; /länge = länge; /schrift = s; /glyphe = g; /vorschub = v + k; /kern = k }.
+        ergo erg.
     }
 
     ##* Breite der Bytes `von` bis `bis` von `text` in Pixeln, in einer Zeile
     Spanne || (*ego; text | Text; von | N64; bis | N64; rolle | Schriftrolle; pixelhöhe | D32) -> D32
     {
+        lauf | Zeichenlauf = ego/Lauf(rolle; pixelhöhe).
         i | N64 = von.
         w | D32 = 0,0.
-        hat | Bool = unwahr.
-        vs | N64 = 0.
-        vg | N32 = 0.
         solange i < bis
         {
-            st | Zeichenschritt = ego/Schritt(text; i; rolle; pixelhöhe; hat; vs; vg).
+            st | Zeichenschritt = lauf/Schritt(text; i).
             w += st/vorschub.
             i += st/länge.
-            hat = wahr.
-            vs = st/schrift.
-            vg = st/glyphe.
+            lauf/Nimm(&st).
         }
         ergo w.
     }
@@ -436,20 +449,16 @@ impl Schriftsatz
     {
         punkte | Text = »…«.
         pw | D32 = ego/Spanne(punkte; 0; punkte/länge; rolle; pixelhöhe).
+        lauf | Zeichenlauf = ego/Lauf(rolle; pixelhöhe).
         i | N64 = von.
         w | D32 = 0,0.
-        hat | Bool = unwahr.
-        vs | N64 = 0.
-        vg | N32 = 0.
         solange i < bis
         {
-            st | Zeichenschritt = ego/Schritt(text; i; rolle; pixelhöhe; hat; vs; vg).
+            st | Zeichenschritt = lauf/Schritt(text; i).
             wenn w + st/vorschub + pw > max + 0,01 { raus. }
             w += st/vorschub.
             i += st/länge.
-            hat = wahr.
-            vs = st/schrift.
-            vg = st/glyphe.
+            lauf/Nimm(&st).
         }
         ergo i; w + pw.
     }
@@ -457,6 +466,76 @@ impl Schriftsatz
     ##* Setzt `text` in `max_breite` Pixel Breite (0 oder weniger: unbegrenzt) und legt die Zeilen in `ego/zeilen`
     ##* ab. Liefert die größte Zeilenbreite in Pixeln (mit `…`).
     Lege || (*ego; text | Text; stil | *Textstil; pixelhöhe | D32; max_breite | D32) -> D32
+    {
+        tafeln | Option[*Vorratstafeln] = ego/vorrat/Tafeln(ego/wirt).
+        weiche tafeln
+        {
+            /Etwas(t) =>
+            {
+                schlüssel | N64 = Schriftsatz/Legewert(text; stil; pixelhöhe; max_breite; 0).
+                weiche Textvorrat/Suche(t; schlüssel)
+                {
+                    /Etwas(e) =>
+                    {
+                        ego/HoleZeilen(t; e).
+                        ergo e/größte.
+                    }
+                    /Nichts => {}
+                }
+                größte | D32 = ego/LegeNeu(text; stil; pixelhöhe; max_breite).
+                ego/MerkeZeilen(t; schlüssel; text; größte).
+                ergo größte.
+            }
+            /Nichts => {}
+        }
+        ergo ego/LegeNeu(text; stil; pixelhöhe; max_breite).
+    }
+
+    ## Der Schlüssel eines gelegten Texts; `zweck` trennt die Zeilen (0) von den Breiten der Anordnung (1)
+    Legewert || (text | Text; stil | *Textstil; pixelhöhe | D32; max_breite | D32; zweck | N32) -> N64
+    {
+        teile | Legeschlüssel = { /pixelhöhe = pixelhöhe; /max_zeilen = stil/max_zeilen }.
+        teile/schalter = N32(RollenStelle(stil/rolle)) * 8 + zweck * 4.
+        wenn stil/umbruch { teile/schalter += 2. }
+        wenn stil/ellipsis { teile/schalter += 1. }
+        ## ohne Umbruch und `…` hängt nichts von der Breite ab
+        wenn (stil/umbruch ∨ stil/ellipsis) ∧ max_breite > 0,0 { teile/grenze = max_breite. }
+        bytes | []N8 = ObjektAlsBytes(&teile).
+        ergo TextStreuwert(text; TextStreuwert({ /daten = bytes/daten; /länge = bytes/länge }; 14695981039346656037)).
+    }
+
+    ## Legt gemerkte Zeilen in `ego/zeilen` ab
+    HoleZeilen || (*ego; t | *Vorratstafeln; e | *TextEintrag)
+    {
+        ego/zeilen/länge = 0.
+        für i | N64(0)..N64(e/anzahl)
+        {
+            z | ZeilenEintrag = e/zeile.
+            wenn e/anzahl > 1 { z = t/zeilen[N64(e/ab) + i]. }
+            ego/zeilen/Anhängen({ /von = N64(z/von); /bis = N64(z/bis); /breite = z/breite; /ellipsis = z/ellipsis }).
+        }
+    }
+
+    ## Merkt sich die Zeilen aus `ego/zeilen`; sehr lange Texte bleiben draußen
+    MerkeZeilen || (*ego; t | *Vorratstafeln; schlüssel | N64; text | Text; größte | D32)
+    {
+        n | N64 = ego/zeilen/länge.
+        wenn n == 0 ∨ n > VORRAT_ZEILEN_MAX ∨ text/länge > 1000000000 { ergo. }
+        ab | N64 = 0.
+        wenn n > 1 { ab = ego/vorrat/Zeilenplatz(t; n). }
+        e | *TextEintrag = ego/vorrat/Platz(t; schlüssel).
+        *e = { /schlüssel = schlüssel; /größte = größte; /anzahl = N16(n); /ab = N16(ab) }.
+        für i | N64(0)..n
+        {
+            l | *Textzeile = &ego/zeilen[i].
+            z | ZeilenEintrag = { /von = N32(l/von); /bis = N32(l/bis); /breite = l/breite; /ellipsis = l/ellipsis }.
+            wenn n == 1 { e/zeile = z. }
+            sonst { t/zeilen[ab + i] = z. }
+        }
+    }
+
+    ## `Lege` ohne Vorrat
+    LegeNeu || (*ego; text | Text; stil | *Textstil; pixelhöhe | D32; max_breite | D32) -> D32
     {
         zeilen | *Liste[Textzeile] = &ego/zeilen.
         zeilen/länge = 0.
@@ -468,9 +547,7 @@ impl Schriftsatz
         i | N64 = 0.
         von | N64 = 0.
         w | D32 = 0,0.
-        hat | Bool = unwahr.
-        vs | N64 = 0.
-        vg | N32 = 0.
+        lauf | Zeichenlauf = ego/Lauf(rolle; pixelhöhe).
         ## Stelle und Breite vor dem letzten Leerzeichen, wo umgebrochen werden darf
         hat_leer | Bool = unwahr.
         leer_stelle | N64 = 0.
@@ -516,7 +593,7 @@ impl Schriftsatz
                 fertig = wahr.
                 weiter.
             }
-            st | Zeichenschritt = ego/Schritt(text; i; rolle; pixelhöhe; hat; vs; vg).
+            st | Zeichenschritt = lauf/Schritt(text; i).
             ## Zeilenumbruch im Text
             wenn st/zeichen == 10
             {
@@ -525,7 +602,7 @@ impl Schriftsatz
                 i += st/länge.
                 von = i.
                 w = 0,0.
-                hat = unwahr.
+                lauf/Absetzen().
                 hat_leer = unwahr.
                 weiter.
             }
@@ -545,7 +622,7 @@ impl Schriftsatz
                     i += st/länge.
                     von = i.
                     w = 0,0.
-                    hat = unwahr.
+                    lauf/Absetzen().
                     hat_leer = unwahr.
                     weiter.
                 }
@@ -556,7 +633,7 @@ impl Schriftsatz
                     i = leer_ende.
                     von = i.
                     w = 0,0.
-                    hat = unwahr.
+                    lauf/Absetzen().
                     hat_leer = unwahr.
                     weiter.
                 }
@@ -565,7 +642,7 @@ impl Schriftsatz
                 wenn w > größte { größte = w. }
                 von = i.
                 w = 0,0.
-                hat = unwahr.
+                lauf/Absetzen().
                 weiter.
             }
             wenn st/zeichen == 32 ∨ st/zeichen == 9
@@ -577,9 +654,7 @@ impl Schriftsatz
             }
             w += st/vorschub.
             i += st/länge.
-            hat = wahr.
-            vs = st/schrift.
-            vg = st/glyphe.
+            lauf/Nimm(&st).
         }
         ## eine Zeile, die ohne Umbruch nicht passt, endet in `…`
         wenn stil/ellipsis ∧ grenze > 0,0
@@ -617,6 +692,32 @@ impl Schriftsatz
     Breiten || (*ego; text | Text; stil | *Textstil; skalierung | D32) -> (bevorzugt | D32; kleinste | D32)
     {
         ph | D32 = Schriftsatz/Pixelhöhe(stil/größe; skalierung).
+        weiche ego/vorrat/Tafeln(ego/wirt)
+        {
+            /Etwas(t) =>
+            {
+                ## Schriftgröße und Skalierung gehen einzeln ein: die kleinste Breite mit `…` hängt an der Größe
+                teile | Legeschlüssel = { /pixelhöhe = stil/größe; /grenze = skalierung }.
+                bytes | []N8 = ObjektAlsBytes(&teile).
+                schlüssel | N64 = TextStreuwert({ /daten = bytes/daten; /länge = bytes/länge };
+                                                Schriftsatz/Legewert(text; stil; ph; 0,0; 1)).
+                e | *BreitenEintrag = &t/breiten[schlüssel % t/breiten/länge].
+                wenn e/schlüssel != schlüssel
+                {
+                    b; k |= ego/BreitenNeu(text; stil; skalierung; ph).
+                    *e = { /schlüssel = schlüssel; /bevorzugt = b; /kleinste = k }.
+                }
+                ergo e/bevorzugt; e/kleinste.
+            }
+            /Nichts => {}
+        }
+        b; k |= ego/BreitenNeu(text; stil; skalierung; ph).
+        ergo b; k.
+    }
+
+    ## `Breiten` ohne Vorrat
+    BreitenNeu || (*ego; text | Text; stil | *Textstil; skalierung | D32; ph | D32) -> (bevorzugt | D32; kleinste | D32)
+    {
         offen | Textstil = *stil.
         offen/umbruch = unwahr.
         offen/ellipsis = unwahr.
@@ -688,18 +789,14 @@ impl Schriftsatz
         px | D32 = x * skalierung - links.
         i | N64 = l/von.
         w | D32 = 0,0.
-        hat | Bool = unwahr.
-        vs | N64 = 0.
-        vg | N32 = 0.
+        lauf | Zeichenlauf = ego/Lauf(stil/rolle; ph).
         solange i < l/bis
         {
-            st | Zeichenschritt = ego/Schritt(text; i; stil/rolle; ph; hat; vs; vg).
+            st | Zeichenschritt = lauf/Schritt(text; i).
             wenn px < w + st/vorschub * 0,5 { ergo i. }
             w += st/vorschub.
             i += st/länge.
-            hat = wahr.
-            vs = st/schrift.
-            vg = st/glyphe.
+            lauf/Nimm(&st).
         }
         ergo l/bis.
     }
@@ -742,6 +839,106 @@ impl Schriftsatz
             /Ende   => rest.
             /Rechts => rest.
         }.
+    }
+}
+
+impl Zeichenlauf
+{
+    ##* Das Zeichen ab Byte `i`, seine Schrift und sein Vorschub, unterschnitten zum Vorgänger
+    Schritt || (*ego; text | Text; i | N64) -> Zeichenschritt
+    {
+        z | N32 = N32(text/daten[i]).
+        länge | N64 = 1.
+        wenn z >= 128
+        {
+            dz; dl |= Dekodiere(text; i).
+            z = dz.
+            länge = dl.
+        }
+        s | N64 = 0.
+        g | N32 = 0.
+        v | D32 = 0,0.
+        weiche ego/tafeln
+        {
+            /Etwas(t) =>
+            {
+                schlüssel | N64 = ego/basis + N64(z).
+                e | *ZeichenEintrag = &t/zeichen[(N64(z) + ego/basis : 4194304 * 37) % t/zeichen/länge].
+                wenn ego/basis != 0 ∧ e/schlüssel == schlüssel
+                {
+                    s = N64(e/schrift).
+                    g = N32(e/glyphe).
+                    v = e/vorschub.
+                }
+                sonst
+                {
+                    ns; ng; nv |= ego/Miss(z).
+                    s = ns.
+                    g = ng.
+                    v = nv.
+                    wenn ego/basis != 0 ∧ s < 65535 ∧ g < 65536
+                    {
+                        *e = { /schlüssel = schlüssel; /schrift = N16(s); /glyphe = N16(g); /vorschub = v }.
+                    }
+                }
+            }
+            /Nichts =>
+            {
+                ns; ng; nv |= ego/Miss(z).
+                s = ns.
+                g = ng.
+                v = nv.
+            }
+        }
+        k | D32 = 0,0.
+        wenn ego/hat_vorige ∧ ego/vorige_schrift == s { k = ego/Unterschneidung(s; ego/vorige_glyphe; g). }
+        ergo { /zeichen = z; /länge = länge; /schrift = s; /glyphe = g; /vorschub = v + k; /kern = k }.
+    }
+
+    ## Schrift, Glyphe und Vorschub eines Zeichens aus den Schriftdateien
+    Miss || (*ego; z | N32) -> (schrift | N64; glyphe | N32; vorschub | D32)
+    {
+        s | N64 = ego/satz/Auflösen(ego/rolle; z).
+        g | N32 = ego/satz/schriften[s]/Glyphe(z).
+        ergo s; g; ego/satz/schriften[s]/Glyphenmetrik(g; ego/pixelhöhe)/vorschub.
+    }
+
+    Unterschneidung || (*ego; schrift | N64; links | N32; rechts | N32) -> D32
+    {
+        datei | *Schrift = ego/satz/schriften[schrift].
+        roh | G32 = 0.
+        weiche ego/tafeln
+        {
+            /Etwas(t) =>
+            {
+                e | *PaarEintrag = &t/paare[(N64(links) * 31 + N64(rechts) * 7 + schrift * 257) % t/paare/länge].
+                wenn N64(e/schrift) == schrift + 1 ∧ N32(e/links) == links ∧ N32(e/rechts) == rechts { roh = G32(e/roh). }
+                sonst
+                {
+                    roh = datei/UnterschneidungRoh(links; rechts).
+                    wenn schrift < 65535 ∧ links < 65536 ∧ rechts < 65536 ∧ roh > -32768 ∧ roh < 32768
+                    {
+                        *e = { /links = N16(links); /rechts = N16(rechts); /schrift = N16(schrift + 1); /roh = G16(roh) }.
+                    }
+                }
+            }
+            /Nichts => { roh = datei/UnterschneidungRoh(links; rechts). }
+        }
+        wenn roh == 0 { ergo 0,0. }
+        ergo D32(roh) * datei/Skala(ego/pixelhöhe).
+    }
+
+    ##* Macht `st` zum Vorgänger des nächsten Zeichens
+    Nimm || (*ego; st | *Zeichenschritt)
+    {
+        ego/hat_vorige = wahr.
+        ego/vorige_schrift = st/schrift.
+        ego/vorige_glyphe = st/glyphe.
+    }
+
+    Absetzen || (*ego)
+    {
+        ego/hat_vorige = unwahr.
     }
 }
 
@@ -825,26 +1022,22 @@ impl Zeichner
             wenn grundlinie - m/oberlänge > D32(ego/bereich/y + ego/bereich/höhe) { raus. }
             stift | D32 = links + satz/Zeilenanfang(stil; l/breite; r/breite * s).
             i | N64 = l/von.
-            hat | Bool = unwahr.
-            vs | N64 = 0.
-            vg | N32 = 0.
+            lauf | Zeichenlauf = satz/Lauf(stil/rolle; ph).
             solange i < l/bis
             {
-                st | Zeichenschritt = satz/Schritt(text; i; stil/rolle; ph; hat; vs; vg).
+                st | Zeichenschritt = lauf/Schritt(text; i).
                 wenn st/zeichen != 32 ∧ st/zeichen != 9
                 {
                     ego/ZeichneZeichen(satz; &st; ph; stift + st/kern; grundlinie; farbe).
                 }
                 stift += st/vorschub.
                 i += st/länge.
-                hat = wahr.
-                vs = st/schrift.
-                vg = st/glyphe.
+                lauf/Nimm(&st).
             }
             wenn l/ellipsis
             {
                 punkte | Text = »…«.
-                st | Zeichenschritt = satz/Schritt(punkte; 0; stil/rolle; ph; hat; vs; vg).
+                st | Zeichenschritt = lauf/Schritt(punkte; 0).
                 ego/ZeichneZeichen(satz; &st; ph; stift + st/kern; grundlinie; farbe).
             }
         }

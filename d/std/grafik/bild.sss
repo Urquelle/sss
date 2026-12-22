@@ -8,6 +8,7 @@
 
 #import "std/sammlung/liste.sss".
 #import "std/ea.sss".
+#import "std/speicher.sss".
 
 ##* Größte Breite und Höhe eines Bildes
 BILD_SEITE_MAX || 32768.
@@ -34,6 +35,42 @@ impl StdKern/Gleich für Farbe
     {
         ergo ego/r == andere/r ∧ ego/g == andere/g ∧ ego/b == andere/b ∧ ego/a == andere/a.
     }
+}
+
+##* Setzt alle Pixel auf `farbe`; kopiert sich dabei verdoppelnd, damit lange Zeilen auch in der VM schnell sind
+FarbenFüllen || (ziel | []Farbe; farbe | Farbe)
+{
+    n | N64 = ziel/länge.
+    fertig | N64 = 0.
+    solange fertig < n ∧ fertig < 4
+    {
+        ziel[fertig] = farbe.
+        fertig += 1.
+    }
+    wenn fertig == n { ergo. }
+    bytes | []N8 = AlsBytes(ziel).
+    solange fertig < n
+    {
+        teil | N64 = fertig.
+        wenn teil > n - fertig { teil = n - fertig. }
+        SpeicherKopieren(bytes/daten + fertig * 4; bytes/daten; teil * 4).
+        fertig += teil.
+    }
+}
+
+##* Sind alle Pixel gleich? Ohne Pixel: ja
+FarbenGleich || (farben | []Farbe) -> Bool
+{
+    wenn farben/länge < 2 { ergo wahr. }
+    bytes | []N8 = AlsBytes(farben).
+    ergo SpeicherVergleichen(bytes/daten; bytes/daten + 4; (farben/länge - 1) * 4) == 0.
+}
+
+##* Ein Rechteck aus Pixeln: was `SetzeSchnittbereich` zum Zeichnen freigibt oder `Fenster/ZeigeTeil` erneuert
+Schnittbereich || schablone
+{
+    x, y         | N64.
+    breite, höhe | N64.
 }
 
 ##* Ein Bild im Speicher, zeilenweise von oben nach unten. `b/Freigeben()` gibt die Pixel zurück.
@@ -150,11 +187,7 @@ impl Bild
 
     Fülle || (*ego; farbe | Farbe)
     {
-        alle | []Farbe = ego/pixel/Sicht().
-        für i | 0..alle/länge
-        {
-            alle[i] = farbe.
-        }
+        FarbenFüllen(ego/pixel/Sicht(); farbe).
     }
 
     ##* Eigene Kopie im Wirt des Originals

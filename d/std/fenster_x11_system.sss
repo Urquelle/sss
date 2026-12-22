@@ -186,7 +186,7 @@ X11Treiber || vertrag
 {
     Abholen   || (*ego).
     Warten    || (*ego).
-    Zeichnen  || (*ego; z | *FensterZustand).
+    Zeichnen  || (*ego; z | *FensterZustand; teil | Option[Schnittbereich] = /Nichts).
     Schließen || (*ego; z | *FensterZustand).
     WartenBis || (*ego; nanos | G64).
     Skalierung || (*ego) -> D32.
@@ -1269,6 +1269,24 @@ impl X11Sitzung
         ergo /KeinFehler.
     }
 
+    ## Rechnet einen Teil des Bildes ohne Strecken in das Pixelformat des Servers um; `z/skaliert` hat schon den Rest
+    ErneuereTeil || (*ego; z | *FensterZustand; teil | *Schnittbereich)
+    {
+        quelle | []Farbe = z/bild/Sicht().
+        ziel | []N32 = z/skaliert/Sicht().
+        für y | teil/y..teil/y + teil/höhe
+        {
+            für i | y * z/breite + teil/x..y * z/breite + teil/x + teil/breite { ziel[i] = ego/ServerFarbe(quelle[i]). }
+        }
+    }
+
+    ServerFarbe || (*ego; f | Farbe) -> N32
+    {
+        ergo N32(N64(f/r) * ego/rot/höchst : 255 * ego/rot/stelle
+            + N64(f/g) * ego/grün/höchst : 255 * ego/grün/stelle
+            + N64(f/b) * ego/blau/höchst : 255 * ego/blau/stelle).
+    }
+
     ## Skaliert das Bild mit nächstem Nachbarn auf die Fläche, im Pixelformat des Servers
     Skaliere || (*ego; z | *FensterZustand) -> Bool
     {
@@ -1296,11 +1314,7 @@ impl X11Sitzung
             {
                 für x | 0..z/breite
                 {
-                    f | Farbe = quelle[qy * z/bild_breite + x * z/bild_breite : z/breite].
-                    farbe_server | N64 = N64(f/r) * ego/rot/höchst : 255 * ego/rot/stelle
-                        + N64(f/g) * ego/grün/höchst : 255 * ego/grün/stelle
-                        + N64(f/b) * ego/blau/höchst : 255 * ego/blau/stelle.
-                    ziel[zeile + x] = N32(farbe_server).
+                    ziel[zeile + x] = ego/ServerFarbe(quelle[qy * z/bild_breite + x * z/bild_breite : z/breite]).
                 }
             }
             vorige = qy.
@@ -1348,11 +1362,33 @@ impl X11Treiber für X11Sitzung
         ego/f/spähe(ego/anzeige; &e).
     }
 
-    Zeichnen || (*ego; z | *FensterZustand)
+    ## Ohne `teil` das ganze Bild; ein Teil geht nur, wenn die Fläche so groß ist wie das Bild und `z/skaliert` stimmt
+    Zeichnen || (*ego; z | *FensterZustand; teil | Option[Schnittbereich] = /Nichts)
     {
         fenster | N64 = X11FensterNummer(z).
         wenn fenster == 0 ∨ z/bild_breite == 0 ∨ z/breite == 0 ∨ z/höhe == 0 { ergo. }
-        wenn ¬ego/Skaliere(z) { ergo. }
+        gleich | Bool = z/breite == z/bild_breite ∧ z/höhe == z/bild_höhe.
+        ausschnitt | Schnittbereich = { /x = 0; /y = 0; /breite = z/breite; /höhe = z/höhe }.
+        ganz | Bool = wahr.
+        weiche teil
+        {
+            /Etwas(t) =>
+            {
+                wenn gleich ∧ ¬z/gestreckt ∧ z/skaliert/länge == z/breite * z/höhe
+                {
+                    ego/ErneuereTeil(z; &t).
+                    ausschnitt = t.
+                    ganz = unwahr.
+                }
+            }
+            /Nichts => {}
+        }
+        wenn ganz
+        {
+            ## bis beides gelungen ist, stimmt `z/skaliert` nicht
+            z/gestreckt = wahr.
+            wenn ¬ego/Skaliere(z) { ergo. }
+        }
         pixel | []N32 = z/skaliert/Sicht().
         bild | X11Bild = {}.
         bild/breite = G32(z/breite).
@@ -1371,7 +1407,9 @@ impl X11Treiber für X11Sitzung
         ## Ab jetzt füllt der Server die Fläche nicht mehr schwarz, sonst flackert es
         ego/f/hintergrund(ego/anzeige; fenster; 0).
         stift | [*]N8 = ego/f/standard_stift(ego/anzeige; ego/schirm).
-        ego/f/bild_senden(ego/anzeige; fenster; stift; &bild; 0; 0; 0; 0; N32(z/breite); N32(z/höhe)).
+        ego/f/bild_senden(ego/anzeige; fenster; stift; &bild; G32(ausschnitt/x); G32(ausschnitt/y);
+                           G32(ausschnitt/x); G32(ausschnitt/y); N32(ausschnitt/breite); N32(ausschnitt/höhe)).
+        wenn ganz { z/gestreckt = ¬gleich. }
         ego/f/spüle(ego/anzeige).
     }
 
@@ -1500,11 +1538,11 @@ FensterOsWarten || ()
     }
 }
 
-FensterOsZeichnen || (z | *FensterZustand)
+FensterOsZeichnen || (z | *FensterZustand; teil | Schnittbereich)
 {
     weiche x11
     {
-        /Etwas(t) => { t/Zeichnen(z). }
+        /Etwas(t) => { t/Zeichnen(z; /Etwas(teil)). }
         /Nichts => {}
     }
 }

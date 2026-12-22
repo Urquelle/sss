@@ -1292,6 +1292,12 @@ impl Schrift
     ##* Unterschneidung (Kerning) zwischen zwei Glyphen in Pixeln (aus `kern` oder `GPOS`)
     Unterschneidung || (*ego; links | N32; rechts | N32; pixelhöhe | D32) -> D32
     {
+        ergo D32(ego/UnterschneidungRoh(links; rechts)) * ego/Skala(pixelhöhe).
+    }
+
+    ##* Dasselbe in Schrifteinheiten, unabhängig von der Größe
+    UnterschneidungRoh || (*ego; links | N32; rechts | N32) -> G32
+    {
         wenn ¬ego/gültig ∨ links >= ego/glyphen_anzahl ∨ rechts >= ego/glyphen_anzahl { ergo 0. }
         d | []N8 = ego/daten/Sicht().
         roh | G32 = 0.
@@ -1303,7 +1309,7 @@ impl Schrift
         {
             roh = SfGposKernRoh(d; ego/gpos; links; rechts).
         }
-        ergo D32(roh) * ego/Skala(pixelhöhe).
+        ergo roh.
     }
 
     ##* Breite und Höhe von `text` (auch mehrzeilig mit '\n') in Pixeln bei `pixelhöhe`

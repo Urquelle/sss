@@ -422,6 +422,47 @@ PrüfeUriListe || ()
         PrüfeGleich(Zeichnung/GetPixel(dc; 2; 2); 200 + 20 * 256 + 30 * 65536).
         PrüfeGleich(Zeichnung/GetPixel(dc; G32(breite) - 3; G32(höhe) - 3); 10 + 220 * 256 + 40 * 65536).
 
+        ## Ein Bild in Fenstergröße, dann zwei geänderte Pixel: `ZeigeTeil` übernimmt nur den im Bereich
+        voll | Bild = Bild/Neu(breite; höhe).
+        final voll/Freigeben().
+        voll/Fülle(Farbe/Rgb(1; 2; 3)).
+        PrüfeWahr(f/Zeige(&voll)/IstIo()).
+        voll/Setze(60; 40; Farbe/Rgb(9; 8; 7)).
+        voll/Setze(20; 10; Farbe/Rgb(9; 8; 7)).
+        PrüfeWahr(f/ZeigeTeil(&voll; { /x = 50; /y = 30; /breite = 20; /höhe = 20 })/IstIo()).
+        Prüfer/SendMessageW(hwnd; 792; ziel; 4).
+        PrüfeGleich(Zeichnung/GetPixel(dc; 60; 40); 9 + 8 * 256 + 7 * 65536).
+        PrüfeGleich(Zeichnung/GetPixel(dc; 20; 10); 1 + 2 * 256 + 3 * 65536).
+        ## Über den Rand hinaus zählt nur, was im Bild liegt; ganz daneben geschieht nichts
+        PrüfeWahr(f/ZeigeTeil(&voll; { /x = 10; /y = 0; /breite = N64/MAX; /höhe = N64/MAX })/IstIo()).
+        PrüfeWahr(f/ZeigeTeil(&voll; { /x = breite; /y = 0; /breite = 5; /höhe = 5 })/IstIo()).
+        Prüfer/SendMessageW(hwnd; 792; ziel; 4).
+        PrüfeGleich(Zeichnung/GetPixel(dc; 20; 10); 9 + 8 * 256 + 7 * 65536).
+        ## Nur der Teil wird ausgegeben: in ein leeres Bild gemalt, bleibt der Rest schwarz
+        voll/Setze(60; 40; Farbe/Rgb(5; 6; 7)).
+        PrüfeWahr(f/Zeige(&voll)/IstIo()).
+        weiche f/zustand
+        {
+            /Etwas(z) =>
+            {
+                leer | [*]N8 = Zeichnung/CreateCompatibleBitmap(schirm; G32(breite); G32(höhe)).
+                Zeichnung/SelectObject(dc; leer).
+                FensterOsZeichneIn(z; hwnd; dc; /Etwas({ /x = 50; /y = 30; /breite = 20; /höhe = 15 })).
+                PrüfeGleich(Zeichnung/GetPixel(dc; 60; 40); 5 + 6 * 256 + 7 * 65536).
+                PrüfeGleich(Zeichnung/GetPixel(dc; 50; 30); 1 + 2 * 256 + 3 * 65536).
+                PrüfeGleich(Zeichnung/GetPixel(dc; 69; 44); 1 + 2 * 256 + 3 * 65536).
+                PrüfeGleich(Zeichnung/GetPixel(dc; 49; 30); 0).
+                PrüfeGleich(Zeichnung/GetPixel(dc; 60; 45); 0).
+                Zeichnung/SelectObject(dc; fläche).
+                Zeichnung/DeleteObject(leer).
+            }
+            /Nichts => {}
+        }
+        ## Andere Maße: das Bild zählt ganz
+        PrüfeWahr(f/ZeigeTeil(&b; { /breite = 1; /höhe = 1 })/IstIo()).
+        Prüfer/SendMessageW(hwnd; 792; ziel; 4).
+        PrüfeGleich(Zeichnung/GetPixel(dc; G32(breite) - 3; G32(höhe) - 3); 10 + 220 * 256 + 40 * 65536).
+
         Zeichnung/SelectObject(dc; alt).
         Zeichnung/DeleteObject(fläche).
         Zeichnung/DeleteDC(dc).
@@ -1014,6 +1055,23 @@ sonst #wenn BETRIEBSSYSTEM == /Linux
         PrüfeGleich(Pixel(z; 2; 2); 0).
         Leeren(f).
         PrüfeGleich(Pixel(z; 2; 2); links).
+
+        ## Ein Bild in Fenstergröße, dann zwei geänderte Pixel: auf dem Schirm erscheint nur der im Bereich
+        voll | Bild = Bild/Neu(breite; höhe).
+        final voll/Freigeben().
+        voll/Fülle(Farbe/Rgb(1; 2; 3)).
+        PrüfeWahr(f/Zeige(&voll)/IstIo()).
+        voll/Setze(60; 40; Farbe/Rgb(9; 8; 7)).
+        voll/Setze(20; 10; Farbe/Rgb(9; 8; 7)).
+        PrüfeWahr(f/ZeigeTeil(&voll; { /x = 50; /y = 30; /breite = 20; /höhe = 20 })/IstIo()).
+        PrüfeGleich(Pixel(z; 60; 40); 9 * 65536 + 8 * 256 + 7).
+        PrüfeGleich(Pixel(z; 61; 40); 65536 + 2 * 256 + 3).
+        PrüfeGleich(Pixel(z; 20; 10); 65536 + 2 * 256 + 3).
+        PrüfeWahr(f/ZeigeTeil(&voll; { /x = 10; /y = 0; /breite = N64/MAX; /höhe = N64/MAX })/IstIo()).
+        PrüfeGleich(Pixel(z; 20; 10); 9 * 65536 + 8 * 256 + 7).
+        ## Andere Maße: das Bild zählt ganz
+        PrüfeWahr(f/ZeigeTeil(&b; { /breite = 1; /höhe = 1 })/IstIo()).
+        PrüfeGleich(Pixel(z; G32(breite) - 3; G32(höhe) - 3); rechts).
     }
 
     ## Schreibt RESOURCE_MANAGER der Wurzel: `Xft.dpi` steht darin

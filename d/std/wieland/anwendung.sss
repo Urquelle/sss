@@ -146,6 +146,8 @@ impl AnwendungsZustand
         s; h |= Schriftsatz/Neu(einheit; ego/wirt).
         wenn h/IstNio() { ego/Abbauen(). ergo h. }
         ego/schriften = s.
+        ## ein Fenster zeigt mehr Text als die Vorgabe des Vorrats
+        ego/schriften/vorrat/plätze = 512.
         ego/hat_schriften = wahr.
 
         wenn art == /Software
@@ -456,9 +458,11 @@ impl AnwendungsZustand
             ergo.
         }
         wenn ¬ego/schmutzig ∧ ¬ego/kacheln/Geändert() { ergo. }
+        ## Nach `Verwerfen` ist das die ganze Fläche
+        bereich | Schnittbereich = ego/kacheln/Malbereich().
         ## Bis das Bild auf dem Schirm steht, fehlt es dort: scheitert das Zeigen, malt das nächste Einzelbild alles
         ego/schmutzig = wahr.
-        gezeigt | Fehler = ego/software/Präsentieren(ego/oberfläche).
+        gezeigt | Fehler = ego/software/PräsentiereTeil(ego/oberfläche; bereich).
         wenn gezeigt/IstNio() { ego/fehler = gezeigt. ergo. }
         ego/schmutzig = unwahr.
     }

@@ -158,13 +158,6 @@ Sichtfeld || schablone
     breite, höhe | D32.
 }
 
-##* Außerhalb davon wird nichts gezeichnet
-Schnittbereich || schablone
-{
-    x, y        | N64.
-    breite, höhe | N64.
-}
-
 ##* Ziele eines Durchgangs. Ohne `…_leeren` bleibt der Inhalt stehen.
 Durchgang || schablone
 {
@@ -304,6 +297,16 @@ impl Fragmenteingabe
     }
 }
 
+##* Was ein Shader über sein `Fragment` zusagt
+Fragmentart || variante(N8)
+{
+    ##* Nichts: jeder Pixel ruft `Fragment`
+    Frei.
+    ##* `Fragment` liefert immer `Abtaste(0; uv)` mit uv = x und y von `werte[0]`, mal `werte[1]`. Ein Backend auf dem
+    ##* Rechner darf dann ganze Pixelzeilen auf einmal rechnen und ruft `Fragment` dafür nicht.
+    TexelMalFarbe.
+}
+
 ##* Ein Shader ist eine `schablone`, deren Felder die Uniforms sind. Es gilt der Feldwert zum
 ##* Zeitpunkt von `Zeichne`.
 Shader || vertrag
@@ -311,6 +314,9 @@ Shader || vertrag
     Vertex || (*ego; ein | *Vertexeingabe) -> Vertexausgabe.
     ##* `/Nichts` verwirft den Pixel
     Fragment || (*ego; ein | *Fragmenteingabe) -> Option[Vek4].
+
+    ##* Eine Zusage, mit der ein Backend auf dem Rechner schneller zeichnet; am Bild ändert sie nichts
+    Art || (*ego) -> Fragmentart { ergo /Frei. }
 
     ## Die drei folgenden braucht nur ein Backend auf der Grafikkarte; der Ersteller füllt sie
 

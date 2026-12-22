@@ -644,7 +644,8 @@ FensterTaste || (code | N64) -> Taste
         FensterOs/WaitMessage().
     }
 
-    FensterOsZeichneIn || (z | *FensterZustand; hwnd | [*]N8; dc | [*]N8)
+    ## Ohne `teil` das ganze Bild; ein Teil geht nur, wenn die Fläche so groß ist wie das Bild
+    FensterOsZeichneIn || (z | *FensterZustand; hwnd | [*]N8; dc | [*]N8; teil | Option[Schnittbereich] = /Nichts)
     {
         fläche | FensterRechteck = {}.
         FensterOs/GetClientRect(hwnd; &fläche).
@@ -665,12 +666,30 @@ FensterTaste || (code | N64) -> Taste
         kopf/masken[1] = 65280.
         kopf/masken[2] = 16711680.
         pixel | []Farbe = z/bild/Sicht().
+        gleich | Bool = N64(fläche/rechts) == z/bild_breite ∧ N64(fläche/unten) == z/bild_höhe.
+        weiche teil
+        {
+            /Etwas(t) =>
+            {
+                wenn gleich ∧ ¬z/gestreckt
+                {
+                    ## Der Kopf beschreibt nur die Zeilen des Teils, die Pixel beginnen bei seiner ersten
+                    kopf/höhe = 0 - G32(t/höhe).
+                    FensterGdi/StretchDIBits(dc; G32(t/x); G32(t/y); G32(t/breite); G32(t/höhe);
+                        G32(t/x); 0; G32(t/breite); G32(t/höhe); pixel/daten + t/y * z/bild_breite; &kopf; 0; 13369376).
+                    ergo.
+                }
+                ## Hier wird die ganze Fläche neu, bei WM_PAINT nur der ungültige Teil
+                z/gestreckt = ¬gleich.
+            }
+            /Nichts => { wenn ¬gleich { z/gestreckt = wahr. } }
+        }
         FensterGdi/SetStretchBltMode(dc; 3).   ## COLORONCOLOR: nächster Nachbar
         FensterGdi/StretchDIBits(dc; 0; 0; fläche/rechts; fläche/unten;
             0; 0; kopf/breite; G32(z/bild_höhe); pixel/daten; &kopf; 0; 13369376).   ## SRCCOPY
     }
 
-    FensterOsZeichnen || (z | *FensterZustand)
+    FensterOsZeichnen || (z | *FensterZustand; teil | Schnittbereich)
     {
         weiche FensterOsHwnd(z)
         {
@@ -682,7 +701,7 @@ FensterTaste || (code | N64) -> Taste
                     /Nichts    => {}
                     /Etwas(dc) =>
                     {
-                        FensterOsZeichneIn(z; hwnd; dc).
+                        FensterOsZeichneIn(z; hwnd; dc; /Etwas(teil)).
                         FensterOs/ReleaseDC(hwnd; dc).
                     }
                 }
@@ -1012,7 +1031,7 @@ sonst
     FensterOsAbholen || () {}
     FensterOsWarten || () {}
     FensterOsWartenBis || (nanos | G64) {}
-    FensterOsZeichnen || (z | *FensterZustand) {}
+    FensterOsZeichnen || (z | *FensterZustand; teil | Schnittbereich) {}
     FensterOsKopieren || (ziel | [*]Farbe; quelle | [*]Farbe; bytes | N64) {}
     FensterOsSkalierung || (z | *FensterZustand) -> D32 { ergo 1,0. }
     FensterOsSetzeZeiger || (z | *FensterZustand) {}

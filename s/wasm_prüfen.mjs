@@ -42,6 +42,7 @@ const andersAlsNativ = {
     d3d12: /»D3D12 gibt es hier nicht«\n\nErgebnis: 0\n/,
     dateisystem: /\n\nErgebnis: 1\n/, // Dateien lassen sich nicht anlegen
     fenster: ohneFenster,
+    fenster_teil: ohneFenster,
     snake: ohneFenster,
     wieland_aufgaben: ohneFenster,
     wieland_baum_ziehen: ohneFenster,

@@ -166,7 +166,7 @@ atlas or new pixels in an image count as a difference only where they are shown.
 kz; fehler |= WielandKachelzeichner/Neu(&einheit).
 final kz/Freigeben().
 status |= kz/Zeichne(ui/Zeichenliste(); ziel; hintergrund; /Etwas(&satz)).
-wenn kz/Geändert() { gezeigt |= fenster/Zeige(einheit/TexturBild(ziel)). }
+wenn kz/Geändert() { gezeigt |= fenster/ZeigeTeil(einheit/TexturBild(ziel); kz/Malbereich()). }
 ```
 
 | Method | Meaning |
@@ -192,6 +192,9 @@ preferred and smallest width the layout asks for, `ZeichenAnStelle` the byte und
 the position of a byte (cursor and selection). Glyphs are rasterized per pixel size into atlas pages, so text
 stays sharp at every scale factor. Symbols are named (`SymbolArt`, about 170 Lucide icons such as `/Haken`,
 `/Suche`, `/Einstellungen`).
+
+The font set remembers what it has measured, so text that stays the same costs little in the next frame. It keeps
+128 texts in 16 KiB by default; set `satz/vorrat/plätze` before the first text to change that.
 
 `ui/Textblatt(text; stil; farbe)` and `ui/Symbolblatt(art; größe; farbe)` add leaves that the layout measures and the
 draw pass paints. `ui/SetzeSchriften(&satz)` connects the fonts.
@@ -226,6 +229,9 @@ focus, `Eingabe` and `Leertaste` trigger, the focus ring shows after keyboard us
 | Actions | `Knopf` (`Primär`, `Sekundär`, `Geist`, `Gefahr`; three sizes; optional icon; disabled), `Symbolknopf`, `Umschaltknopf`, `Link` |
 | Controls | `Kontrollkästchen`, `Schalter`, `Auswahlpunkt`, `Schieberegler`, `Segmentauswahl` (an icon per option with `{ /symbole = symbole }`, where `symbole \| [2]SymbolArt = { SymbolArt/Sonne; SymbolArt/Mond }`) |
 | Input and overlays | `Textfeld`, `Auswahlfeld`, `Kurzinfo`, `Dialog`, `Meldung`, `Register` |
+
+Controls without a style of their own take `{ /deaktiviert = wahr }` as their last argument, and
+`ui/Trennlinie(/Senkrecht)` draws an upright line.
 
 ```sss fragment
 mit ui/Spalte({ /innenabstand = 16,0; /abstand = 8,0 })

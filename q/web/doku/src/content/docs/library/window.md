@@ -98,6 +98,7 @@ when nothing is pending.
 | `Fenster/SystemFarbschema()` | `/Hell`, `/Dunkel` or `/Unbekannt`, no window needed |
 | `Fenster/ReduzierteBewegung()` | `wahr` if the user turned animations off, no window needed |
 | `Zeige(&bild)` | show the image, stretched with nearest neighbour; returns `Fehler` |
+| `ZeigeTeil(&bild; { /x = 0; /y = 0; /breite = 64; /höhe = 64 })` | like `Zeige`, when only this part has changed since the last call: copies and draws nothing else. An image of another size counts as a whole |
 | `Oberfläche()` | the operating system handle (`Oberflächenkennung`) |
 | `Freigeben()` | close the window |
 

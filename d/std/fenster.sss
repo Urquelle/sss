@@ -175,6 +175,7 @@ FensterZustand || schablone
     bild_breite | N64.
     bild_höhe   | N64.
     skaliert    | Liste[N32].     ## X11: das Bild in Fenstergröße
+    gestreckt   | Bool.           ## Auf dem Schirm steht das Bild (auch) gestreckt: ein Teil genügt nicht
     eingabekontext | Option[[*]N8]. ## X11: XIC
     breite      | N64.
     höhe        | N64.
@@ -445,15 +446,35 @@ impl Fenster
     ##* Fehler: `UngültigeGröße` (leeres Bild), `UngültigesArgument` (kein Fenster), `KeinSpeicher`
     Zeige || (*ego; bild | *Bild) -> Fehler
     {
+        ergo ego/ZeigeTeil(bild; { /x = 0; /y = 0; /breite = bild/breite; /höhe = bild/höhe }).
+    }
+
+    ##* Wie `Zeige`, wenn sich das Bild seit dem vorigen Mal nur in `bereich` geändert hat: kopiert und ausgegeben wird
+    ##* nur dieser Teil. Hat das Bild andere Maße als das vorige, zählt es ganz.
+    ZeigeTeil || (*ego; bild | *Bild; bereich | Schnittbereich) -> Fehler
+    {
         weiche ego/zustand
         {
             /Nichts   => { ergo /UngültigesArgument. }
             /Etwas(z) =>
             {
                 wenn bild/breite == 0 ∨ bild/höhe == 0 { ergo /UngültigeGröße. }
+                teil | Schnittbereich = bereich.
+                wenn z/bild_breite != bild/breite ∨ z/bild_höhe != bild/höhe
+                {
+                    teil = { /x = 0; /y = 0; /breite = bild/breite; /höhe = bild/höhe }.
+                }
+                wenn teil/x >= bild/breite ∨ teil/y >= bild/höhe { ergo /KeinFehler. }
+                wenn teil/breite > bild/breite - teil/x { teil/breite = bild/breite - teil/x. }
+                wenn teil/höhe > bild/höhe - teil/y { teil/höhe = bild/höhe - teil/y. }
+                wenn teil/breite == 0 ∨ teil/höhe == 0 { ergo /KeinFehler. }
+
                 anzahl | N64 = bild/breite * bild/höhe.
                 wenn z/bild/länge != anzahl
                 {
+                    ## Scheitert das Reservieren, gibt es kein altes Bild mehr
+                    z/bild_breite = 0.
+                    z/bild_höhe = 0.
                     z/bild/Leeren().
                     z/bild/VersucheReserviere(anzahl) oder_ergo.
                     für i | 0..anzahl { z/bild/Anhängen({}). }
@@ -462,8 +483,20 @@ impl Fenster
                 z/bild_höhe = bild/höhe.
                 quelle | []Farbe = bild/Pixel().
                 ziel | []Farbe = z/bild/Sicht().
-                FensterOsKopieren(ziel/daten; quelle/daten; anzahl * 4).
-                FensterOsZeichnen(z).
+                wenn teil/breite == bild/breite
+                {
+                    ab | N64 = teil/y * bild/breite.
+                    FensterOsKopieren(ziel/daten + ab; quelle/daten + ab; teil/breite * teil/höhe * 4).
+                }
+                sonst
+                {
+                    für y | teil/y..teil/y + teil/höhe
+                    {
+                        ab | N64 = y * bild/breite + teil/x.
+                        FensterOsKopieren(ziel/daten + ab; quelle/daten + ab; teil/breite * 4).
+                    }
+                }
+                FensterOsZeichnen(z; teil).
                 ergo /KeinFehler.
             }
         }

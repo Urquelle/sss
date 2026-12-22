@@ -1,0 +1,233 @@
+## Standardmodul: Wieland — Vorrat für gemessenen und gelegten Text (k/wieland.md 5.3)
+##
+## Kommt mit "text.sss". Die Anordnung misst jeden Text in jedem Einzelbild, meist denselben wie im vorigen. Der Vorrat
+## merkt sich je `Schriftsatz`:
+##
+## - je Zeichen, Rolle und Pixelhöhe: Schrift, Glyphe und Vorschub,
+## - je Glyphenpaar: die Unterschneidung (die Suche in GPOS ist das Teuerste am Messen),
+## - je Text, Stil, Pixelhöhe und Breite: die gelegten Zeilen und die Breiten für die Anordnung.
+##
+## Die Tafeln haben eine feste Größe (`Textvorrat/plätze`) und kommen beim ersten Text. Reicht der Speicher dafür nicht,
+## wird ohne Vorrat gemessen; am Ergebnis ändert sich nichts.
+
+#import "std/speicher.sss".
+
+##* So viele Texte merkt sich ein Vorrat ohne andere Angabe; mit allem Zubehör sind das 16 KiB
+TEXTPLÄTZE_STANDARD || 128.
+## Ein Text mit mehr Zeilen wird nicht gemerkt, damit einer allein nicht alle anderen verdrängt
+VORRAT_ZEILEN_MAX || 64.
+## So viele Plätze nebeneinander kommen für einen Text infrage
+VORRAT_WEGE || 4.
+
+ZeichenEintrag || schablone
+{
+    ##* Zeichen, Rolle und Pixelhöhe; 0: leer
+    schlüssel | N64.
+    schrift   | N16.
+    glyphe    | N16.
+    ##* Vorrücken in Pixeln ohne Unterschneidung
+    vorschub  | D32.
+}
+
+PaarEintrag || schablone
+{
+    links, rechts | N16.
+    ##* Stelle der Schrift plus eins; 0: leer
+    schrift | N16.
+    ##* In Schrifteinheiten
+    roh | G16.
+}
+
+ZeilenEintrag || schablone
+{
+    von, bis | N32.
+    breite   | D32.
+    ellipsis | Bool.
+}
+
+TextEintrag || schablone
+{
+    ##* Streuwert aus Text, Stil, Pixelhöhe und Breite; 0: leer
+    schlüssel | N64.
+    größte    | D32.
+    anzahl    | N16.
+    ##* Bei mehreren Zeilen: die Stelle der ersten in `Textvorrat/zeilen`
+    ab        | N16.
+    ##* Bei genau einer Zeile: sie selbst
+    zeile     | ZeilenEintrag.
+}
+
+BreitenEintrag || schablone
+{
+    schlüssel | N64.
+    bevorzugt, kleinste | D32.
+}
+
+Vorratstafeln || schablone
+{
+    zeichen | []ZeichenEintrag.
+    paare   | []PaarEintrag.
+    texte   | []TextEintrag.
+    breiten | []BreitenEintrag.
+    ##* Gemeinsamer Platz für die Zeilen mehrzeiliger Texte
+    zeilen  | []ZeilenEintrag.
+}
+
+Textvorrat || schablone
+{
+    ##* Wie viele Texte er sich merkt (vor dem ersten Text änderbar; 0: `TEXTPLÄTZE_STANDARD`). Je Platz kommen 128 Byte
+    ##* zusammen. Genug sind so viele, wie gleichzeitig zu sehen sind.
+    plätze | N64.
+    tafeln | Vorratstafeln.
+    da     | Bool.
+    ##* Für die Tafeln war kein Speicher da
+    ohne   | Bool.
+    ##* Belegte Plätze in `Vorratstafeln/zeilen`
+    zeilen | N64.
+    ##* Zählt Verdrängungen und verteilt sie auf die Wege
+    reihum | N64.
+}
+
+## Alles außer dem Text, wovon das Legen abhängt, lückenlos hintereinander
+Legeschlüssel || schablone
+{
+    pixelhöhe, grenze | D32.
+    max_zeilen | N32.
+    ##* Rolle, Umbruch, Ellipse und Zweck
+    schalter   | N32.
+}
+
+##* Mischt ein Wort in einen Streuwert
+MischeWort || (h | N64; w | N64) -> N64
+{
+    m | N64 = (h +% w) *% 11400714819323198485.
+    ergo m +% (m : 4294967296).
+}
+
+##* Streuwert eines Texts, acht Bytes auf einmal
+TextStreuwert || (text | Text; saat | N64) -> N64
+{
+    h | N64 = MischeWort(saat; text/länge).
+    wort | N64 = 0.
+    ziel | [*]N8 = ObjektAlsBytes(&wort)/daten.
+    i | N64 = 0.
+    solange i + 8 <= text/länge
+    {
+        SpeicherKopieren(ziel; text/daten + i; 8).
+        h = MischeWort(h; wort).
+        i += 8.
+    }
+    wenn i < text/länge
+    {
+        wort = 0.
+        SpeicherKopieren(ziel; text/daten + i; text/länge - i).
+        h = MischeWort(h; wort).
+    }
+    h = MischeWort(h; 1).
+    wenn h == 0 { h = 1. }
+    ergo h.
+}
+
+impl Textvorrat
+{
+    ##* Die Tafeln; `/Nichts` ohne Speicher dafür
+    Tafeln || (*ego; wirt | *dyn Speicherwirt) -> Option[*Vorratstafeln]
+    {
+        wenn ego/da { ergo /Etwas(&ego/tafeln). }
+        wenn ego/ohne { ergo /Nichts. }
+        wenn ego/Anlegen(wirt)/IstNio()
+        {
+            ego/Freigeben(wirt).
+            ego/ohne = wahr.
+            ergo /Nichts.
+        }
+        ego/da = wahr.
+        ergo /Etwas(&ego/tafeln).
+    }
+
+    Anlegen || (*ego; wirt | *dyn Speicherwirt) -> Fehler
+    {
+        n | N64 = ego/plätze.
+        wenn n == 0 { n = TEXTPLÄTZE_STANDARD. }
+        wenn n < VORRAT_ZEILEN_MAX { n = VORRAT_ZEILEN_MAX. }
+        t | *Vorratstafeln = &ego/tafeln.
+        zeichen; f1 |= FeldAnfordern(ZeichenEintrag; n * 2; wirt).
+        t/zeichen = zeichen.
+        f1 oder_ergo.
+        paare; f2 |= FeldAnfordern(PaarEintrag; n * 4; wirt).
+        t/paare = paare.
+        f2 oder_ergo.
+        texte; f3 |= FeldAnfordern(TextEintrag; n; wirt).
+        t/texte = texte.
+        f3 oder_ergo.
+        breiten; f4 |= FeldAnfordern(BreitenEintrag; n; wirt).
+        t/breiten = breiten.
+        f4 oder_ergo.
+        zeilen; f5 |= FeldAnfordern(ZeilenEintrag; n; wirt).
+        t/zeilen = zeilen.
+        ergo f5.
+    }
+
+    ##* Vergisst alles, etwa wenn eine Rolle eine andere Schrift bekommt
+    Leeren || (*ego)
+    {
+        t | *Vorratstafeln = &ego/tafeln.
+        für i | 0..t/zeichen/länge { t/zeichen[i] = {}. }
+        für i | 0..t/paare/länge { t/paare[i] = {}. }
+        für i | 0..t/texte/länge { t/texte[i] = {}. }
+        für i | 0..t/breiten/länge { t/breiten[i] = {}. }
+        ego/zeilen = 0.
+    }
+
+    Freigeben || (*ego; wirt | *dyn Speicherwirt)
+    {
+        t | *Vorratstafeln = &ego/tafeln.
+        wenn t/zeichen/länge > 0 { FeldFreigeben(t/zeichen; wirt). }
+        wenn t/paare/länge > 0 { FeldFreigeben(t/paare; wirt). }
+        wenn t/texte/länge > 0 { FeldFreigeben(t/texte; wirt). }
+        wenn t/breiten/länge > 0 { FeldFreigeben(t/breiten; wirt). }
+        wenn t/zeilen/länge > 0 { FeldFreigeben(t/zeilen; wirt). }
+        ego/tafeln = {}.
+        ego/da = unwahr.
+        ego/zeilen = 0.
+    }
+
+    ##* Der gemerkte Text zu `schlüssel`
+    Suche || (t | *Vorratstafeln; schlüssel | N64) -> Option[*TextEintrag]
+    {
+        für w | N64(0)..VORRAT_WEGE
+        {
+            e | *TextEintrag = &t/texte[(schlüssel + w) % t/texte/länge].
+            wenn e/schlüssel == schlüssel { ergo /Etwas(e). }
+        }
+        ergo /Nichts.
+    }
+
+    ##* Ein Platz für `schlüssel`: ein leerer, sonst wird reihum einer verdrängt
+    Platz || (*ego; t | *Vorratstafeln; schlüssel | N64) -> *TextEintrag
+    {
+        für w | N64(0)..VORRAT_WEGE
+        {
+            e | *TextEintrag = &t/texte[(schlüssel + w) % t/texte/länge].
+            wenn e/schlüssel == 0 { ergo e. }
+        }
+        ego/reihum += 1.
+        ergo &t/texte[(schlüssel + ego/reihum % VORRAT_WEGE) % t/texte/länge].
+    }
+
+    ##* Platz für `anzahl` Zeilen am Stück; ist keiner mehr da, werden alle mehrzeiligen Texte vergessen
+    Zeilenplatz || (*ego; t | *Vorratstafeln; anzahl | N64) -> N64
+    {
+        wenn ego/zeilen + anzahl > t/zeilen/länge
+        {
+            für i | N64(0)..t/texte/länge
+            {
+                wenn t/texte[i]/anzahl > 1 { t/texte[i] = {}. }
+            }
+            ego/zeilen = 0.
+        }
+        ab | N64 = ego/zeilen.
+        ego/zeilen += anzahl.
+        ergo ab.
+    }
+}

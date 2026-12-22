@@ -166,8 +166,8 @@ FensterOsWartenBis || (nanos | G64)
     wenn nanos > 0 { BrowserOs/warten(nanos). }
 }
 
-## Die Seite streckt das Bild selbst auf die Fläche
-FensterOsZeichnen || (z | *FensterZustand)
+## Die Seite bekommt immer das ganze Bild und streckt es selbst auf die Fläche
+FensterOsZeichnen || (z | *FensterZustand; teil | Schnittbereich)
 {
     wenn z/bild_breite == 0 { ergo. }
     pixel | []Farbe = z/bild/Sicht().

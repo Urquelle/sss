@@ -3,6 +3,7 @@
 #lade "std/grafik/software.sss"
 #lade "std/grafik/zeichner2d.sss"
 #lade "std/prüf.sss"
+#import "std/zufall.sss".
 
 BREITE || 32.
 HÖHE   || 24.
@@ -244,8 +245,120 @@ FolgePrüfen || (b | *Bühne)
     bild/Freigeben().
 }
 
+## Derselbe Shader wie der des Zeichners, einmal mit der Zusage `TexelMalFarbe` und einmal ohne
+Vergleichsshader || schablone
+{
+    zusage | Fragmentart.
+}
+
+impl Shader für Vergleichsshader
+{
+    Vertex || (*ego; ein | *Vertexeingabe) -> Vertexausgabe
+    {
+        aus | Vertexausgabe = {}.
+        aus/ort = { /x = ein/werte[0]/x; /y = ein/werte[0]/y; /z = 0; /w = 1 }.
+        aus/werte[0] = { /x = ein/werte[0]/z; /y = ein/werte[0]/w; /z = 0; /w = 0 }.
+        aus/werte[1] = ein/werte[1].
+        ergo aus.
+    }
+
+    Fragment || (*ego; ein | *Fragmenteingabe) -> Option[Vek4]
+    {
+        texel | Vek4 = ein/Abtaste(0; { /x = ein/werte[0]/x; /y = ein/werte[0]/y }).
+        ergo /Etwas(texel/Mal(ein/werte[1])).
+    }
+
+    Art || (*ego) -> Fragmentart { ergo ego/zusage. }
+}
+
+Vergleichsecke || schablone
+{
+    x, y, u, v | D32.
+    farbe      | Farbe.
+}
+
+## Zufällige Dreiecke, einfarbig und bunt, mit festem und wanderndem Texel: der Zeilenweg malt genau dasselbe.
+## Genau auf einer Texelgrenze liegt `uv` nie: dort entschiede im allgemeinen Weg das Rundungsrauschen der Interpolation.
+ZeilenPrüfen || ()
+{
+    einheit | Softwaregrafikeinheit = Softwaregrafikeinheit/Neu().
+    final einheit/Freigeben().
+    zufall | Zufall = Zufall/AusSaat(1618).
+    muster | Bild = Bild/Neu(4; 4).
+    final muster/Freigeben().
+    für p | 0..16
+    {
+        muster/Setze(N64(p) % 4; N64(p) : 4; { /r = N8(zufall/Unter(256)); /g = N8(zufall/Unter(256)); /b = N8(zufall/Unter(256)); /a = N8(zufall/Unter(3) * 127) }).
+    }
+    textur; * |= einheit/ErstelleTextur(/Rgba8; 4; 4).
+    einheit/SchreibeTextur(textur; &muster).
+    puffer; * |= einheit/ErstellePuffer(3 * TypGröße(Vergleichsecke)).
+    mischarten | [3]Mischart = {}.
+    mischarten[1] = /Alpha.
+    mischarten[2] = /Vormultipliziert.
+    filter | [2]Filterart = {}.
+    filter[1] = /Linear.
+    schnell | Vergleichsshader = { /zusage = /TexelMalFarbe }.
+    genau | Vergleichsshader = { /zusage = /Frei }.
+    für m | N64(0)..3
+    {
+        für f | N64(0)..2
+        {
+            abtaster; * |= einheit/ErstelleAbtaster({ /filter = filter[f]; /rand = /Wiederholen }).
+            ziele | [2]Texturkennung = {}.
+            für w | N64(0)..2
+            {
+                ziel; * |= einheit/ErstelleTextur(/Rgba8; 40; 30).
+                ziele[w] = ziel.
+                quelle | *dyn Shader = &schnell.
+                wenn w == 1 { quelle = &genau. }
+                shader; * |= einheit/ErstelleShader(quelle).
+                beschreibung | Leitungsbeschreibung = { /shader = shader; /übergaben = 2; /mischung = mischarten[m] }.
+                beschreibung/layout/abstand = TypGröße(Vergleichsecke).
+                beschreibung/layout/Attribut(/Zahl4; 0).
+                beschreibung/layout/Attribut(/Farbe8; 16).
+                leitung; * |= einheit/ErstelleLeitung(&beschreibung).
+                ## Beide Wege sehen dieselben Dreiecke
+                würfel | Zufall = Zufall/AusSaat(m * 2 + f + 1).
+                einheit/EinzelbildBeginnen().
+                für d | N64(0)..24
+                {
+                    ecken | [3]Vergleichsecke = {}.
+                    für e | N64(0)..3
+                    {
+                        ecken[e] = {
+                            /x = D32(würfel/Unter(241)) : 100,0 - 1,2; /y = D32(würfel/Unter(241)) : 100,0 - 1,2;
+                            /u = (D32(würfel/Unter(200)) + 0,37) : 100,0; /v = (D32(würfel/Unter(200)) + 0,37) : 100,0;
+                            /farbe = { /r = N8(würfel/Unter(256)); /g = N8(würfel/Unter(256)); /b = N8(würfel/Unter(256)); /a = N8(würfel/Unter(5) * 63) }
+                        }.
+                        wenn d % 4 != 3 { ecken[e]/farbe = ecken[0]/farbe. }
+                        wenn d % 2 == 0
+                        {
+                            ecken[e]/u = ecken[0]/u.
+                            ecken[e]/v = ecken[0]/v.
+                        }
+                    }
+                    alle | []Vergleichsecke = ecken.
+                    einheit/SchreibePuffer(puffer; AlsBytes(alle)).
+                    durchgang | Durchgang = { /farbe = ziel }.
+                    wenn d == 0 { durchgang/farbe_leeren = /Etwas(Farbe/Rgb(40; 90; 140)). }
+                    einheit/DurchgangBeginnen(&durchgang).
+                    einheit/SetzeLeitung(leitung).
+                    einheit/SetzeVertexpuffer(puffer).
+                    einheit/SetzeBindungen(0; textur; abtaster).
+                    einheit/Zeichne(3).
+                    einheit/DurchgangBeenden().
+                }
+                einheit/EinzelbildBeenden().
+            }
+            PrüfeWahr(einheit/TexturBild(ziele[0])/IstGleich(einheit/TexturBild(ziele[1]))).
+        }
+    }
+}
+
 Alles || ()
 {
+    ZeilenPrüfen().
     soft | Softwaregrafikeinheit = Softwaregrafikeinheit/Neu().
     final soft/Freigeben().
     einheit | *dyn Grafikeinheit = &soft.

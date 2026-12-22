@@ -1,0 +1,98 @@
+## Der Textvorrat (std/wieland/textvorrat.sss) ändert kein Ergebnis: ein Schriftsatz mit und einer ohne Vorrat liefern
+## für jeden Text, Stil und jede Breite dasselbe, beim ersten Mal, aus dem Vorrat und nach Verdrängung.
+
+#lade "std/wieland/text.sss"
+#lade "std/grafik/software.sss"
+#import "std/text.sss".
+
+Prüfe || (bedingung | Bool; name | Text)
+{
+    wenn ¬bedingung { StdKern/Panik(name). }
+}
+
+##* Vergleicht alles, was die Anordnung und die Textfelder von einem Text wissen wollen
+Vergleiche || (mit_vorrat | *Schriftsatz; ohne | *Schriftsatz; text | Text; stil | *Textstil; skalierung | D32; breite | D32)
+{
+    b1; h1 |= mit_vorrat/Maß(text; stil; skalierung; breite).
+    b2; h2 |= ohne/Maß(text; stil; skalierung; breite).
+    Prüfe(b1 == b2 ∧ h1 == h2; »Maß«).
+    Prüfe(mit_vorrat/zeilen/länge == ohne/zeilen/länge; »Zahl der Zeilen«).
+    für i | 0..ohne/zeilen/länge
+    {
+        a | Textzeile = mit_vorrat/zeilen[i].
+        b | Textzeile = ohne/zeilen[i].
+        Prüfe(a/von == b/von ∧ a/bis == b/bis ∧ a/breite == b/breite ∧ a/ellipsis == b/ellipsis; »Zeile«).
+    }
+    v1; k1 |= mit_vorrat/Breiten(text; stil; skalierung).
+    v2; k2 |= ohne/Breiten(text; stil; skalierung).
+    Prüfe(v1 == v2 ∧ k1 == k2; »Breiten«).
+}
+
+Ausführen || () -> G32
+{
+    einheit | Softwaregrafikeinheit = Softwaregrafikeinheit/Neu().
+    final einheit/Freigeben().
+    satz; f |= Schriftsatz/Neu(&einheit).
+    Prüfe(¬f/IstNio(); »Satz«).
+    final satz/Freigeben().
+    ohne; g |= Schriftsatz/Neu(&einheit).
+    Prüfe(¬g/IstNio(); »Satz ohne Vorrat«).
+    final ohne/Freigeben().
+    ohne/vorrat/ohne = wahr.
+
+    texte | [6]Text = { »«; »AVA Tür«; »Zwei Wörter, dann ein langesWortOhneLücke«; »Zeile\nund\n\nnoch eine«; »“Größe” 😀 …«; »a  b « }.
+    stile | [5]Textstil = {
+        {};
+        { /umbruch = wahr };
+        { /umbruch = wahr; /ellipsis = wahr; /max_zeilen = 2; /rolle = /Mittel };
+        { /ellipsis = wahr; /größe = 17; /rolle = /Anzeige };
+        { /umbruch = wahr; /rolle = /Festbreite; /größe = 11; /zeilenabstand = 1,5 }
+    }.
+    für runde | 0..2
+    {
+        für t | texte
+        {
+            für s | N64(0)..5
+            {
+                Vergleiche(&satz; &ohne; t; &stile[s]; 1,0; 60,0).
+                Vergleiche(&satz; &ohne; t; &stile[s]; 1,5; 60,0).
+                Vergleiche(&satz; &ohne; t; &stile[s]; 1,0; 0,0).
+            }
+        }
+    }
+    Prüfe(satz/vorrat/da ∧ ¬ohne/vorrat/da; »nur ein Satz hat einen Vorrat«).
+
+    ## mehr Texte, als Platz haben, darunter mehrzeilige: alte weichen, nichts wird verwechselt
+    puffer | [24]N8 = {}.
+    bytes | []N8 = puffer[0..5].
+    für i | N64(0)..400
+    {
+        puffer[0] = 65.
+        puffer[1] = N8(97 + i % 26).
+        puffer[2] = 32.
+        puffer[3] = N8(97 + i : 26).
+        puffer[4] = 98.
+        t | Text = { /daten = bytes/daten; /länge = 5 }.
+        Vergleiche(&satz; &ohne; t; &stile[1]; 1,0; 12,0).
+    }
+
+    ## derselbe Text an anderer Stelle im Speicher trifft, ein anderer Inhalt an derselben Stelle nicht
+    stil | Textstil = {}.
+    puffer[1] = 105.
+    t | Text = { /daten = bytes/daten; /länge = 5 }.
+    schmal; * |= satz/Maß(t; &stil; 1,0).
+    puffer[1] = 87.
+    weit; * |= satz/Maß(t; &stil; 1,0).
+    Prüfe(weit > schmal; »neuer Inhalt am selben Ort«).
+
+    ## eine andere Schrift in der Rolle: alles Gemerkte gilt nicht mehr
+    vorher; * |= satz/Maß(»iiiiii«; &stil; 1,0).
+    Prüfe(¬satz/SetzeSchriftRolle(/Fließtext; SCHRIFT_GEIST_MONO)/IstNio(); »Rolle«).
+    Prüfe(¬ohne/SetzeSchriftRolle(/Fließtext; SCHRIFT_GEIST_MONO)/IstNio(); »Rolle ohne Vorrat«).
+    nachher; * |= satz/Maß(»iiiiii«; &stil; 1,0).
+    Prüfe(nachher > vorher; »Schriftwechsel leert den Vorrat«).
+    Vergleiche(&satz; &ohne; »iiiiii«; &stil; 1,0; 0,0).
+
+    AusgabeZeile(»1618«).
+    ergo 0.
+}

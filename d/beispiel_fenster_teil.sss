@@ -1,0 +1,66 @@
+## Nur den geänderten Teil eines Bildes zeigen (std/fenster.sss, `ZeigeTeil`)
+##
+##     e/sss d/beispiel_fenster_teil.sss
+##
+## Ein Quadrat wandert über einen großen Hintergrund. Je Einzelbild ändern sich nur seine alte und seine neue Stelle;
+## `ZeigeTeil` kopiert und zeichnet nur diesen Streifen. Am Ende steht, wie lange beides im Mittel gedauert hat.
+
+#lade "std/fenster.sss"
+#import "std/zeit.sss".
+
+SEITE || 40.
+BILDER || 120.
+
+Hintergrund || () -> Farbe { ergo Farbe/Rgb(24; 28; 38). }
+
+Quadrat || (bild | *Bild; x | N64; y | N64; farbe | Farbe)
+{
+    für zeile | y..y + SEITE { FarbenFüllen(bild/Zeile(zeile)[x..x + SEITE]; farbe). }
+}
+
+Ausführen || () -> G32
+{
+    fenster; f |= Fenster/Öffnen(»SSS: Nur ein Teil«; 1280; 720).
+    wenn f/IstNio()
+    {
+        #ausgabe »Kein Fenster auf diesem Ziel.«
+        ergo 0.
+    }
+    final fenster/Freigeben().
+
+    bild | Bild = Bild/Neu(1280; 720; Hintergrund()).
+    final bild/Freigeben().
+    y | N64 = 340.
+    Quadrat(&bild; 0; y; Farbe/Rgb(240; 160; 60)).
+
+    ## Beim ersten Mal das ganze Bild; die Zeit dafür ist der Vergleich
+    uhr | Uhr = Uhr/Starten().
+    für 0..10
+    {
+        gezeigt | Fehler = fenster/Zeige(&bild).
+        wenn gezeigt/IstNio() { ergo 1. }
+    }
+    ganz | G64 = uhr/Vergangen()/nanos : 10000.
+
+    teile | G64 = 0.
+    für n | N64(1)..BILDER
+    {
+        ## acht Millisekunden Pause; die Ereignisse sind hier egal
+        e | Ereignis = {}.
+        pause | Uhr = Uhr/Starten().
+        solange fenster/WarteAufEreignisBis(&e; { /nanos = 8000000 - pause/Vergangen()/nanos }) {}
+        wenn ¬fenster/IstOffen() { ergo 0. }
+
+        alt | N64 = (n - 1) * 8.
+        neu | N64 = n * 8.
+        Quadrat(&bild; alt; y; Hintergrund()).
+        Quadrat(&bild; neu; y; Farbe/Rgb(240; 160; 60)).
+        uhr/Neustarten().
+        ## Beide Stellen liegen in diesem Rechteck, außerhalb blieb alles gleich
+        gezeigt | Fehler = fenster/ZeigeTeil(&bild; { /x = alt; /y = y; /breite = neu - alt + SEITE; /höhe = SEITE }).
+        wenn gezeigt/IstNio() { ergo 1. }
+        teile += uhr/Vergangen()/nanos : 1000.
+    }
+    AusgabeZeile(»ganzes Bild: {} µs, Teil: {} µs«; ganz; teile : G64(BILDER - 1)).
+    ergo 0.
+}

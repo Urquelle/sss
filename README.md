@@ -81,7 +81,7 @@ bash s/c.sh fuzz       # LibFuzzer-Harness bauen & 10s-Smoke-Test auf t/fuzz/cor
 bash s/c.sh ohne-tests # Nur kompilieren
 ```
 
-Die Testsuite verteilt ihre Prüfungen auf eigene Prozesse, so viele, wie Kerne und freier Speicher zulassen (ein Wieland-Programm braucht rund 4,5 GiB). Direkt aufgerufen, aus dem Wurzelverzeichnis und unter Windows am schnellsten in einer Visual-Studio-Umgebung:
+Die Testsuite verteilt ihre Prüfungen auf eigene Prozesse, so viele, wie Kerne und freier Speicher zulassen (ein Wieland-Programm braucht mehrere GiB). Direkt aufgerufen, aus dem Wurzelverzeichnis und unter Windows am schnellsten in einer Visual-Studio-Umgebung:
 
 ```bash
 e/qs --nur std/json    # nur Abschnitte oder Prüfungen, deren Name den Text enthält (mehrfach: --nur A --nur B)
@@ -978,6 +978,7 @@ Alle Kernfeatures lassen sich direkt mit dem Ersteller ausführen:
 | [`d/beispiel_selbstwahrnehmung.sss`](d/beispiel_selbstwahrnehmung.sss) | `Selbst/Info`: Metadaten von Typen und Routinen, `--ohne-sw` | `e/sss d/beispiel_selbstwahrnehmung.sss` |
 | [`d/beispiel_beliebig.sss`](d/beispiel_beliebig.sss) | `Selbst/Beliebig` und `Selbst/Dahinter`: Werte beliebigen Typs | `e/sss d/beispiel_beliebig.sss` |
 | [`d/beispiel_fenster.sss`](d/beispiel_fenster.sss) | `std/fenster.sss`: Fenster zum Malen mit Maus und Tastatur (Windows, Linux mit X11, Playground) | `e/sss d/beispiel_fenster.sss` |
+| [`d/beispiel_fenster_teil.sss`](d/beispiel_fenster_teil.sss) | `std/fenster.sss`: `ZeigeTeil` zeigt nur den geänderten Bereich eines Bildes, mit Zeitvergleich | `e/sss d/beispiel_fenster_teil.sss` |
 | [`d/beispiel_grafik.sss`](d/beispiel_grafik.sss) | `std/grafik`: Grafikeinheit mit Software-Rasterer, Ausgabe als Zeichen | `e/sss d/beispiel_grafik.sss` |
 | [`d/beispiel_zeichner2d.sss`](d/beispiel_zeichner2d.sss) | `std/grafik/zeichner2d`: Formen, Sprites und Schrift | `e/sss d/beispiel_zeichner2d.sss` |
 | [`d/beispiel_schrift.sss`](d/beispiel_schrift.sss) | `std/grafik/schrift`: TrueType (`.ttf`), OpenType (`.otf`), Rasterung & `Schriftatlas` über `Zeichner2D` | `e/sss d/beispiel_schrift.sss` |

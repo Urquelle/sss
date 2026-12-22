@@ -100,6 +100,7 @@ Rasterauftrag || schablone
 {
     shader    | *dyn Shader.
     leitung   | Leitungsbeschreibung.
+    art       | Fragmentart.
     pixel     | []Farbe.
     tiefen    | []D32.       ## leer ohne Tiefentest
     breite    | N64.
@@ -201,16 +202,25 @@ RasterSumme || (neu | N32; alt_mal_rest | N32) -> N8
     ergo N8(summe).
 }
 
+RasterFarbe || (farbe | Vek4) -> Farbe
+{
+    ergo { /r = RasterByte(farbe/x); /g = RasterByte(farbe/y); /b = RasterByte(farbe/z); /a = RasterByte(farbe/w) }.
+}
+
 RasterMische || (auftrag | *Rasterauftrag; stelle | N64; farbe | Vek4)
 {
-    neu | Farbe = { /r = RasterByte(farbe/x); /g = RasterByte(farbe/y);
-                    /b = RasterByte(farbe/z); /a = RasterByte(farbe/w) }.
-    weiche auftrag/leitung/mischung
+    auftrag/pixel[stelle] = RasterGemischt(auftrag/leitung/mischung; RasterFarbe(farbe); auftrag/pixel[stelle]).
+}
+
+##* `farbe` über `alt`
+RasterGemischt || (mischung | Mischart; farbe | Farbe; alt | Farbe) -> Farbe
+{
+    neu | Farbe = farbe.
+    weiche mischung
     {
         /Aus              => {}
         /Alpha            =>
         {
-            alt | Farbe = auftrag/pixel[stelle].
             a | N32 = neu/a.
             rest | N32 = 255 - a.
             neu/r = N8((N32(neu/r) * a + N32(alt/r) * rest + 127) : 255).
@@ -220,7 +230,6 @@ RasterMische || (auftrag | *Rasterauftrag; stelle | N64; farbe | Vek4)
         }
         /Vormultipliziert =>
         {
-            alt | Farbe = auftrag/pixel[stelle].
             rest | N32 = 255 - N32(neu/a).
             neu/r = RasterSumme(N32(neu/r); N32(alt/r) * rest).
             neu/g = RasterSumme(N32(neu/g); N32(alt/g) * rest).
@@ -228,7 +237,63 @@ RasterMische || (auftrag | *Rasterauftrag; stelle | N64; farbe | Vek4)
             neu/a = RasterSumme(N32(neu/a); N32(alt/a) * rest).
         }
     }
-    auftrag/pixel[stelle] = neu.
+    ergo neu.
+}
+
+## Ändert `farbe` den Pixel darunter nicht?
+RasterWirkungslos || (mischung | Mischart; farbe | Farbe) -> Bool
+{
+    ergo weiche mischung
+    {
+        /Aus              => unwahr.
+        /Alpha            => farbe/a == 0.
+        /Vormultipliziert => farbe/a == 0 ∧ farbe/r == 0 ∧ farbe/g == 0 ∧ farbe/b == 0.
+    }.
+}
+
+## Mischt dieselbe Farbe über eine Pixelzeile. Der Grund ist meist über lange Strecken gleich: dann genügt eine Rechnung.
+RasterZeile || (mischung | Mischart; zeile | []Farbe; farbe | Farbe)
+{
+    deckt | Bool = weiche mischung { /Aus => wahr. /Alpha => farbe/a == 255. /Vormultipliziert => farbe/a == 255. }.
+    wenn deckt ∨ (zeile/länge > 0 ∧ FarbenGleich(zeile))
+    {
+        FarbenFüllen(zeile; RasterGemischt(mischung; farbe; zeile[0])).
+        ergo.
+    }
+    von | N64 = 0.
+    solange von < zeile/länge
+    {
+        bis | N64 = von + 16.
+        wenn bis > zeile/länge { bis = zeile/länge. }
+        stück | []Farbe = zeile[von..bis].
+        wenn FarbenGleich(stück) { FarbenFüllen(stück; RasterGemischt(mischung; farbe; stück[0])). }
+        sonst { für i | 0..stück/länge { stück[i] = RasterGemischt(mischung; farbe; stück[i]). } }
+        von = bis.
+    }
+}
+
+## Grenzt [`von`, `bis`) auf die Schritte ein, bei denen `anfang + schritt * k` nicht negativ ist
+RasterSpanne || (anfang | G64; schritt | G64; von | *G64; bis | *G64)
+{
+    wenn schritt == 0
+    {
+        wenn anfang < 0 { *bis = *von. }
+        ergo.
+    }
+    wenn schritt > 0
+    {
+        wenn anfang >= 0 { ergo. }
+        k | G64 = (schritt - 1 - anfang) : schritt.
+        wenn k > *von { *von = k. }
+        ergo.
+    }
+    wenn anfang < 0
+    {
+        *bis = *von.
+        ergo.
+    }
+    k | G64 = anfang : -schritt + 1.
+    wenn k < *bis { *bis = k. }
 }
 
 ## Kantenfunktion von a nach b am Punkt p; im Dreieck mit positiver Fläche nicht negativ
@@ -244,6 +309,11 @@ RasterVorzug || (a | *Rasterecke; b | *Rasterecke) -> G64
     dy | G64 = b/y - a/y.
     wenn dy < 0 ∨ (dy == 0 ∧ dx > 0) { ergo 0. }
     ergo -1.
+}
+
+RasterGleich || (a | *Vek4; b | *Vek4) -> Bool
+{
+    ergo a/x == b/x ∧ a/y == b/y ∧ a/z == b/z ∧ a/w == b/w.
 }
 
 RasterDreieck || (auftrag | *Rasterauftrag; ein | *Fragmenteingabe;
@@ -306,6 +376,60 @@ RasterDreieck || (auftrag | *Rasterauftrag; ein | *Fragmenteingabe;
     runter_c | G64 = (b/x - a/x) * 256.
     teil | D32 = 1 : D32(fläche).
     mit_tiefe | Bool = auftrag/tiefen/länge > 0.
+
+    ## Eine Farbe mal einem Texel (`Fragmentart`), ohne Tiefe und Perspektive: Zeile für Zeile
+    zeilenweise | Bool = auftrag/art == /TexelMalFarbe ∧ ¬mit_tiefe ∧ auftrag/leitung/übergaben >= 2
+        ∧ a/rw == 1 ∧ b/rw == 1 ∧ c/rw == 1 ∧ RasterGleich(&a/werte[1]; &b/werte[1]) ∧ RasterGleich(&a/werte[1]; &c/werte[1]).
+    wenn zeilenweise
+    {
+        ein_texel | Bool = a/werte[0]/x == b/werte[0]/x ∧ a/werte[0]/x == c/werte[0]/x
+            ∧ a/werte[0]/y == b/werte[0]/y ∧ a/werte[0]/y == c/werte[0]/y.
+        mischung | Mischart = auftrag/leitung/mischung.
+        flächenfarbe | Farbe = {}.
+        wenn ein_texel
+        {
+            texel | Vek4 = ein/Abtaste(0; { /x = a/werte[0]/x; /y = a/werte[0]/y }).
+            flächenfarbe = RasterFarbe(texel/Mal(a/werte[1])).
+            wenn RasterWirkungslos(mischung; flächenfarbe) { ergo. }
+        }
+        für y | von_y..bis_y
+        {
+            k0 | G64 = 0.
+            k1 | G64 = bis_x - von_x.
+            RasterSpanne(zeile_a; rechts_a; &k0; &k1).
+            RasterSpanne(zeile_b; rechts_b; &k0; &k1).
+            RasterSpanne(zeile_c; rechts_c; &k0; &k1).
+            wenn k0 < k1
+            {
+                ab | N64 = N64(y) * auftrag/breite + N64(von_x + k0).
+                zeile | []Farbe = auftrag/pixel[ab..ab + N64(k1 - k0)].
+                wenn ein_texel { RasterZeile(mischung; zeile; flächenfarbe). }
+                sonst
+                {
+                    für i | 0..zeile/länge
+                    {
+                        k | G64 = k0 + G64(i).
+                        la | D32 = D32(zeile_a + rechts_a * k - vorzug_a) * teil.
+                        lb | D32 = D32(zeile_b + rechts_b * k - vorzug_b) * teil.
+                        lc | D32 = D32(zeile_c + rechts_c * k - vorzug_c) * teil.
+                        w | D32 = 1 : (la + lb + lc).
+                        la *= w.
+                        lb *= w.
+                        lc *= w.
+                        texel | Vek4 = ein/Abtaste(0; {
+                            /x = la * a/werte[0]/x + lb * b/werte[0]/x + lc * c/werte[0]/x;
+                            /y = la * a/werte[0]/y + lb * b/werte[0]/y + lc * c/werte[0]/y }).
+                        farbe | Farbe = RasterFarbe(texel/Mal(a/werte[1])).
+                        wenn ¬RasterWirkungslos(mischung; farbe) { zeile[i] = RasterGemischt(mischung; farbe; zeile[i]). }
+                    }
+                }
+            }
+            zeile_a += runter_a.
+            zeile_b += runter_b.
+            zeile_c += runter_c.
+        }
+        ergo.
+    }
 
     für y | von_y..bis_y
     {
@@ -704,7 +828,7 @@ impl Softwaregrafikeinheit
         }
 
         auftrag | Rasterauftrag = {
-            /shader = shader; /leitung = leitung; /pixel = pixel; /tiefen = tiefen; /breite = breite;
+            /shader = shader; /art = shader/Art(); /leitung = leitung; /pixel = pixel; /tiefen = tiefen; /breite = breite;
             /sichtfeld = z/sichtfeld; /von_x = 0; /von_y = 0; /bis_x = 0; /bis_y = 0 }.
         x0 | N64 = z/bereich/x.
         y0 | N64 = z/bereich/y.
@@ -790,6 +914,16 @@ impl Softwaregrafikeinheit
             }
             RasterBeschneide(&auftrag; &fragment; drei).
         }
+    }
+
+    ##* Wie `Präsentieren`, wenn sich die Textur seit dem vorigen Mal nur in `bereich` geändert hat (siehe
+    ##* `Fenster/ZeigeTeil`)
+    PräsentiereTeil || (*ego; oberfläche | Oberfläche; bereich | Schnittbereich) -> Fehler
+    {
+        ego/Einzelbildprüfung().
+        o | *SoftOberfläche = ego/oberflächen/Zeiger(oberfläche/kennung; oberfläche/generation).
+        t | *SoftTextur = ego/Textur(o/textur).
+        ergo o/fenster/ZeigeTeil(&t/bild; bereich).
     }
 }
 

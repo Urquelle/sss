@@ -175,6 +175,7 @@ X11: `libX11.so.6` wird zur Laufzeit geladen (`dlopen`), damit Bauen und Starten
 - Dateien ablegen fehlt.
 - Prüfung: `s/playground_prüfen.mjs` mit einer nachgestellten Seite.
 
+- **Teile zeigen (`sss-nlc.40`):** `ZeigeTeil(&bild; bereich)` ist die Zusage, dass sich außerhalb von `bereich` seit dem vorigen Zeigen nichts geändert hat. Kopiert und ausgegeben wird nur dieser Teil. Das ganze Bild geht hinaus, wenn es andere Maße hat als das vorige oder wenn es gestreckt auf dem Schirm steht (`FensterZustand/gestreckt`): ein gestreckter Teil träfe die Nachbarpixel nicht genau. Im Browser geht immer das ganze Bild an die Seite.
 - Mehrere Fenster, jedes mit eigenen Ereignissen, alle nur im Hauptfaden.
 - `fenster/NächstesEreignis(&e)` blockiert nicht und liefert `unwahr`, wenn nichts ansteht; `fenster/WarteAufEreignis(&e)` blockiert. Die Einzelbildschleife läuft `solange fenster/IstOffen()`.
 - Ereignisse: `Schließen`, `GrößeGeändert`, `TasteGedrückt`, `TasteLosgelassen`, `TextEingabe`, `MausBewegt`, `MausTaste`, `MausRad`, `Fokus`.

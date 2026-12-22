@@ -62,6 +62,10 @@ entry points `sss_vs` and `sss_ps`). `shader/HlslQuelle()` returns the source, `
 `HlslUniforms()` the bytes of the uniforms. A backend on the graphics card uses these; the software
 rasterizer does not need them.
 
+A shader whose `Fragment` always returns `ein/Abtaste(0; uv)` times `werte[1]`, with `uv` in x and y of
+`werte[0]`, can say so with `Art || (*ego) -> Fragmentart { ergo /TexelMalFarbe. }`. The software rasterizer
+then fills whole rows of pixels instead of calling `Fragment` for each one. `Zeichner2D` does this.
+
 A shader that the translator takes may use local variables, arithmetic, `wenn`, `für` over ranges and
 arrays, `solange`, `weiche`, its own routines and methods (also generic), `std/mathe`, structs, variants
 without data, `Option[Vek4]` and `ein/Abtaste`. It may **not** use pointers other than as parameters,

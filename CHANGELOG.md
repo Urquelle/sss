@@ -4,6 +4,25 @@ Alle wesentlichen Änderungen am **SSS**-Ersteller, der Bytecode-VM, der Standar
 
 Das Format orientiert sich an [Keep a Changelog](https://keepachangelog.com/de/1.1.0/), und Releases folgen [Semantic Versioning](https://semver.org/lang/de/).
 
+## [0.57.0] - 2026-12-22
+
+### Hinzugefügt
+- **`Fenster/ZeigeTeil(&bild; bereich)` (`sss-nlc.40`, `fenster.sss`):** kopiert und zeigt nur den geänderten Teil eines Bildes, unter Windows und X11. Wieland-Anwendungen auf dem Rechner nutzen es von selbst (`Softwaregrafikeinheit/PräsentiereTeil`). Beispiel `d/beispiel_fenster_teil.sss`.
+- **`Shader/Art` (`sss-nlc.43`, `einheit.sss`):** Ein Shader, der nur einen Texel mit einer Farbe malnimmt, sagt das mit `/TexelMalFarbe` zu. Die `Softwaregrafikeinheit` rechnet dann ganze Pixelzeilen auf einmal. Dazu `FarbenFüllen` und `FarbenGleich` in `bild.sss`.
+
+### Geändert
+- **Schalter statt Wahrheitswerten (`sss-nlc.19`), bestehende Aufrufe müssen angepasst werden:**
+  - `{ /deaktiviert = … }` statt eines Bool bei Kontrollkästchen, Schalter, Auswahlpunkt, Schieberegler, Register, Link und Feldknopf.
+  - `Trennlinie(/Senkrecht)`, `Linie` und `Bogen` mit `/Rund` oder `/Gerade`, `MausTaste(/Links; /Gedrückt; x; y)`.
+  - `Fenster/Öffnen(…; /Unsichtbar)`, `D3D12Grafikeinheit/Neu({ /software = wahr; /prüfschicht = wahr })`.
+  - `Übergang/Ziel` und `Feder/Schritt` bekommen `palette/Bewegung()`.
+- **Wieland misst Text nur einmal (`sss-nlc.20`, `textvorrat.sss`):** Ein Einzelbild mit 40 Textblättern braucht in der VM 3 statt 24 ms, ohne JIT 0,17 statt 2,1 s. Der Vorrat belegt 16 KiB je `Schriftsatz`; `satz/vorrat/plätze` ändert das.
+- **`Zeichner2D` auf dem Rechner (`sss-nlc.43`):** `beispiel_snake` zeichnet ein Einzelbild im Browser in 0,17 statt 2,9 s, mit denselben Pixeln.
+- **Der Ersteller braucht weniger Speicher (`sss-nlc.38`):** Ein leeres Programm mit `std/wieland.sss` belegt als WebAssembly 1122 statt 2768 MiB und ist in der halben Zeit geprüft. Jedes `#!` gibt seinen Speicher wieder frei, und leere Felder belegen keinen mehr.
+
+### Behoben
+- **Seitliches Mausrad (`sss-nlc.44`):** Code-Editor, Gantt, Kerzendiagramm und Zeitleiste liefen verkehrt herum.
+
 ## [0.56.0] - 2026-12-22
 
 ### Hinzugefügt
