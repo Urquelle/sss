@@ -169,8 +169,8 @@ _Avoid_: Modulargument, Funktor, Define
 Ein Modul mit festen Parameterwerten. Gleiche Werte ergeben dasselbe Modul, verschiedene Werte getrennte Module mit eigenen Typen, globalen Variablen und eigenem Code.
 _Avoid_: Modulinstanz
 
-**#lokal** (`k/module-parameters.md`, entworfen, noch nicht umgesetzt):
-Hält einen Namen der Dateiebene im Modul zurück; ohne `#lokal` ist jeder Name für Importeure sichtbar. Die Grenze ist das Modul, per `#lade` verbundene Dateien sehen den Namen weiterhin.
+**#lokal** (`k/module-parameters.md`):
+Hält einen Namen der Dateiebene im Modul zurück; ohne `#lokal` ist jeder Name für Importeure sichtbar. Steht vor der Deklaration, vor einem Block `#lokal { … }` oder in einer Parameterliste. Ein lokaler Typ darf in keiner sichtbaren Signatur stehen. Die Grenze ist das Modul, per `#lade` verbundene Dateien sehen den Namen weiterhin.
 _Avoid_: privat, intern, öffentlich
 
 **Protokollierer** / **Panik-Steuerung**:

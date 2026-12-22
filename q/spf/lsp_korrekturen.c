@@ -140,7 +140,7 @@ lsp_ähnliche_namen(
         for (g32 i = 0; i < bis_feld_anzahl(zone->symbole); ++i)
         {
             SEM_symbol_t* s = spf_sem_zone_symbol(zone, i);
-            if (Symbol_Gültig(s) && (!k->nur_typen || s->art == SYM_DATENTYP))
+            if (Symbol_Gültig(s) && (!k->nur_typen || s->art == SYM_DATENTYP) && !(k->nur_zone && s->ist_lokal))
             {
                 lsp_vorschlag_prüfen(k->name, s->name, beste, anzahl);
             }

@@ -131,12 +131,20 @@ spf_dok_ist_namenszeichen(char c)
            c == '_' || c == '@' || (unsigned char)c >= 0x80;
 }
 
-// Steht der Name am Zeilenanfang, höchstens hinter »mit« oder weiteren Namen derselben
+// Steht der Name am Zeilenanfang, höchstens hinter »#lokal«, »mit« oder weiteren Namen derselben
 // Deklaration (»x, y | G32.«)? Parameter in der Zeile ihrer Routine zählen so nicht.
 static w32
 spf_dok_führt_zeile(BIS_text_t inhalt, g64 von, g64 name_von)
 {
     g64 i = von;
+    while (i < name_von && spf_dok_ist_leerraum(inhalt.daten[i]))
+    {
+        ++i;
+    }
+    if (spf_dok_beginnt_mit(inhalt, i, "#lokal"))
+    {
+        i += (g64)strlen("#lokal");
+    }
     for (;;)
     {
         while (i < name_von && spf_dok_ist_leerraum(inhalt.daten[i]))

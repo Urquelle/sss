@@ -460,6 +460,10 @@ sem_bedingt_auswerten(
                 return true;
             }
             SEM_symbol_t* symbol = sem_bezeichner_analysieren(speicher, semantik, name);
+            if (!Symbol_Gültig(symbol) && sem_lokalen_namen_melden(speicher, semantik, NULL, name, knoten->spanne))
+            {
+                return false;
+            }
             if (!Symbol_Gültig(symbol))
             {
                 spf_diagnostik_melden_fehler_unbekannter_bezeichner(
@@ -512,7 +516,11 @@ sem_bedingt_auswerten(
             SEM_symbol_t* b = sem_bezeichner_analysieren(speicher, semantik, basis->ausdruck->bezeichner.wert);
             if (Symbol_Gültig(b) && b->art == SYM_MODUL && b->zone != NULL)
             {
-                SEM_symbol_t* s = spf_sem_zone_symbol_suchen(b->zone, mname, false);
+                SEM_symbol_t* s = sem_modul_symbol(b->zone, mname);
+                if (s == NULL && sem_lokalen_namen_melden(speicher, semantik, b->zone, mname, name->spanne))
+                {
+                    return false;
+                }
                 if (s != NULL)
                 {
                     sem_verweis(semantik, basis->spanne, b);

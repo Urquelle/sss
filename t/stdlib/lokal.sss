@@ -1,0 +1,32 @@
+## Prüfprogramm (t/stdlib_prüfungen.c): `#lokal` (k/module-parameters.md, Abschnitt 4; sss-by8.4)
+
+#lade "std/prüf.sss"
+
+M || #import "lokal_modul.sss" { /TIEFE = 10 }.
+#import "lokal_modul.sss".
+
+## Dieselben Namen wie im Modul: ein Import ohne Namen bringt sie nicht mit
+PUFFER || 1.
+Hilfs || schablone { y | Text. }
+Doppelt || (n | G32) -> G32 { ergo n. }
+
+Ausführen || () -> G32
+{
+    PrüfeWahr(M/Rechne(1) == 2 + 4 + 2 + 6 + 3 + 7 + 1 + 10; »mit gesetztem lokalem Parameter«).
+    PrüfeWahr(Rechne(1) == 2 + 4 + 2 + 6 + 3 + 7 + 1 + 2; »ohne Namen importiert«).
+    PrüfeWahr(M/Generisch(1) == 6 + 4096; »generische Routine«).
+    PrüfeWahr(Generisch(wahr) == 6 + 4096; »generische Routine ohne Modulnamen«).
+    h | M/Halter[N8] = {}.
+    PrüfeWahr(h/Plus() == 8199; »Methode eines generischen Typs«).
+    PrüfeWahr(Doppelt(PUFFER) == 1; »eigene Namen«).
+    eigen | Hilfs = { /y = »ja« }.
+    PrüfeGleich(eigen/y; »ja«; »eigener Typ«).
+    PrüfeWahr(M/WEITE == 3; »sichtbarer Parameter«).
+    weiche M/Vielleicht(3)
+    {
+        /Etwas(k) => { PrüfeWahr(k == 3; »Typ aus einem lokal benannten Modul«). }
+        /Nichts => { PrüfeWahr(unwahr; »Typ aus einem lokal benannten Modul«). }
+    }
+    #ausgabe 1618
+    ergo 0.
+}

@@ -221,3 +221,40 @@ Protokoll || #import "protokoll.sss" { /AB = /Hinweis }.
   `#programmparameter` may stand in the same file and are passed in the same block.
 
 `d/beispiel_programmparameter.sss` is the complete program.
+
+### Local names
+
+Importers see every file-level name of a module. `#lokal` keeps single names inside.
+
+```sss
+#lokal PUFFER || 4096.
+
+#lokal
+{
+    Buchung || variante { Eingang. Ausgang. }
+    Vorzeichen || (art | Buchung) -> G32
+    {
+        weiche art { /Eingang => { ergo 1. } /Ausgang => { ergo 0 - 1. } }
+        ergo 0.
+    }
+}
+
+#parameter (#lokal TIEFE | N64 = 128).
+
+Eingang || (betrag | G32) -> G32 { ergo betrag * Vorzeichen(/Eingang). }
+```
+
+```sss fragment
+M || #import "modul.sss" { /TIEFE = 64 }.   ## a local parameter can be set, but not read
+#ausgabe M/PUFFER                           ## E0059: local in its module, with the place of the declaration
+```
+
+- It stands before constants, types, contracts, routines, global variables, `fremd` areas and named imports,
+  or before a block of them. Fields, methods and `impl` cannot be local.
+- The boundary is the module, not the file: files joined by `#lade` see the name, only `#import` holds it back.
+  An `#import` without a name does not bring it along, so it cannot clash with your own names.
+- A local type must not appear in anything importers can see: signatures, fields, aliases, global variables.
+- All overloads of a name are local or none.
+- `#lokal` and `#export` may be combined: visible to C, not to importers.
+
+`d/beispiel_lokal.sss` is the complete program.

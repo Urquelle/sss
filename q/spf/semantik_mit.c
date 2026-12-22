@@ -99,7 +99,7 @@ sem_mit_modul(SEM_mit_kontext_t* k, SEM_zone_t* zone)
     for (g32 i = 0; i < anzahl; ++i)
     {
         SEM_symbol_t* symbol = bis_feld_zgr_element(zone->symbole, i);
-        if (symbol->ist_mit_alias || symbol->ist_umgebung ||
+        if (symbol->ist_mit_alias || symbol->ist_umgebung || symbol->ist_lokal ||
             bis_text_ist_gleich(symbol->name, bis_text("Umgebung")))
         {
             continue;
@@ -404,7 +404,13 @@ sem_mit_analysieren(BIS_speicher_t* speicher, SEM_t* semantik, SYN_knoten_t* kno
     {
         SYN_knoten_t* a = bis_feld_zgr_element(auswahl, i);
         BIS_text_t name = a->ausdruck->bezeichner.wert;
-        if (!bis_tabelle_enthält(k.eingeführt, name))
+        w32 fehlt = !bis_tabelle_enthält(k.eingeführt, name);
+        if (fehlt && ziel->symbol != NULL && ziel->symbol->art == SYM_MODUL
+            && sem_lokalen_namen_melden(speicher, semantik, ziel->symbol->zone, name, a->spanne))
+        {
+            continue;
+        }
+        if (fehlt)
         {
             sem_mit_fehler(speicher, semantik, a->spanne, "mit: Das Ziel hat keinen Namen '%.*s'.", name);
         }

@@ -482,6 +482,10 @@ modul_parameterliste_lesen(
             {
                 break;
             }
+            if (trennt && modul_glied_ist(glieder, i + 1, SPF_GLIED_RAUTE, NULL))
+            {
+                i += 2; // `#lokal` vor dem Namen
+            }
             if (trennt && modul_glied_ist(glieder, i + 1, SPF_GLIED_BEZEICHNER, NULL)
                 && modul_glied_ist(glieder, i + 2, SPF_GLIED_BALKEN, NULL))
             {

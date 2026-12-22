@@ -116,6 +116,8 @@ modul_prüfer_alle_prüfungen_ausführen(SPF_schöpfer_t* schöpfer, Modul_Prüf
     modul_prüfer_ausführen(schöpfer, prüfer, bis_text("Modul #parameter: Fehlermeldungen zu Typen (sss-by8.2)"), modul_prüfer_typparameter_fehler_prüfen, ausgabe);
     modul_prüfer_ausführen(schöpfer, prüfer, bis_text("Modul #programmparameter: ein Wert im ganzen Programm (sss-by8.3)"), modul_prüfer_programmparameter_prüfen, ausgabe);
     modul_prüfer_ausführen(schöpfer, prüfer, bis_text("Modul #programmparameter: Fehlermeldungen (sss-by8.3)"), modul_prüfer_programmparameter_fehler_prüfen, ausgabe);
+    modul_prüfer_ausführen(schöpfer, prüfer, bis_text("Modul #lokal: Zugriff von außen (sss-by8.4)"), modul_prüfer_lokaler_zugriff_prüfen, ausgabe);
+    modul_prüfer_ausführen(schöpfer, prüfer, bis_text("Modul #lokal: Typen in sichtbaren Signaturen, falsche Stellen (sss-by8.4)"), modul_prüfer_lokale_typen_prüfen, ausgabe);
 }
 
 Prüfung_Ergebnis
@@ -1104,5 +1106,189 @@ modul_prüfer_programmparameter_fehler_prüfen(SPF_schöpfer_t* schöpfer, Modul
     qs_modul_analysieren(&lokal, "pp/haupt.sss", "Ausführen || () -> G32 { ergo 0. }\n", true, NULL);
     TEST_ANNAHME(strstr(spf_programmparameter_vorgaben_prüfen(&lokal).daten, "gehört nicht zum Programm") != NULL,
         "Eine fremde Datei muss gemeldet werden");
+    return prüfung_ergebnis_erfolg();
+}
+
+// Analysiert `kopf` samt Hauptmethode mit `rumpf` und zählt die Fehler (ohne Hinweise) der Kennung E0059
+static SEM_t*
+qs_lokal_analysieren(SPF_schöpfer_t* lokal, const char* kopf, const char* rumpf, g32* lokale, g32* fehler)
+{
+    char quelle[2048];
+    snprintf(quelle, sizeof(quelle), "%s\nAusführen || () -> G32 { %s ergo 0. }\n", kopf, rumpf);
+    SEM_t* sem = qs_modul_analysieren(lokal, "lk/haupt.sss", quelle, true, NULL);
+    *lokale = 0;
+    *fehler = 0;
+    for (g32 k = 0; k < bis_feld_anzahl(sem->diagnostik->meldungen); ++k)
+    {
+        const SPF_meldung_t* m = bis_feld_zgr_element(sem->diagnostik->meldungen, k);
+        w32 ist_fehler = m->fehler->schwere == SPF_DIAGNOSTIK_SCHWERE_FEHLER;
+        *fehler += ist_fehler;
+        *lokale += ist_fehler && m->fehler->kennung == SPF_FEHLER_KENNUNG_LOKALER_NAME;
+    }
+    return sem;
+}
+
+Prüfung_Ergebnis
+modul_prüfer_lokaler_zugriff_prüfen(SPF_schöpfer_t* schöpfer, Modul_Prüfer* prüfer)
+{
+    (void)prüfer;
+    QS_virtuelle_datei_t dateien[] = {
+        { .pfad = "lk/k.sss", .inhalt = "T || schablone { x | G32. }\n" },
+        {
+            .pfad = "lk/m.sss",
+            .inhalt = "#lokal K || #import »k.sss«.\n"
+                      "#parameter (#lokal TIEFE | N64 = 2).\n"
+                      "#lokal PUFFER || 4.\n"
+                      "#lokal\n{\n"
+                      "    Hilfs || schablone { x | G32. }\n"
+                      "    V || vertrag { W || (*ego) -> G32. }\n"
+                      "    g | G32 = 1.\n"
+                      "    #wenn PUFFER == 4 { F || (n | G32) -> G32 { ergo n. } }\n"
+                      "}\n"
+                      "Offen || () -> G32 { h | Hilfs = { /x = 1 }. ergo F(h/x) + g + PUFFER + G32(TIEFE). }\n",
+        },
+        // Mit `#lade` verbundene Dateien sind ein Modul
+        { .pfad = "lk/l.sss", .inhalt = "#lade »m.sss«\nAuch || () -> G32 { ergo F(PUFFER). }\n" },
+        { .pfad = "lk/s.sss", .inhalt = "K || #import »k.sss«.\n#lokal K2 || #import »k.sss«.\n" },
+    };
+    static const char benannt[] = "M || #import »m.sss«.";
+    static const char unbenannt[] = "#import »m.sss«.";
+    static const struct
+    {
+        const char* kopf;
+        const char* rumpf;
+        g32 lokale;
+    } fälle[] = {
+        { benannt, "#ausgabe M/Offen()", 0 },
+        { unbenannt, "#ausgabe Offen()", 0 },
+        { "M || #import »m.sss« { /TIEFE = 5 }.", "#ausgabe M/Offen()", 0 },
+        { "#lade »m.sss«", "h | Hilfs = {}. #ausgabe F(PUFFER) + g + h/x #ausgabe TIEFE k | K/T = {}.", 0 },
+        { "L || #import »l.sss«.", "#ausgabe L/Auch()", 0 },
+        { "#import »m.sss«.\nPUFFER || 1.\nF || () { }", "F(). #ausgabe PUFFER", 0 },
+        { "S || #import »s.sss«.", "k | S/K/T = {}.", 0 },
+        { benannt, "#ausgabe M/PUFFER", 1 },
+        { benannt, "#ausgabe M/TIEFE", 1 },
+        { benannt, "#ausgabe M/F(1)", 1 },
+        { benannt, "M/g = 2.", 1 },
+        { benannt, "h | *M/Hilfs.", 1 },
+        { benannt, "f | [M/PUFFER]G32.", 1 },
+        { benannt, "k | *M/K/T.", 1 },
+        { benannt, "mit M/{PUFFER}.", 1 },
+        { "M || #import »m.sss«.\nD || M/PUFFER + 1.", "", 1 },
+        { "M || #import »m.sss«.\n#wenn M/PUFFER == 4 { D || 1. }", "", 1 },
+        { "M || #import »m.sss«.\nD || (x | ?T | M/V) { }", "", 1 },
+        { "M || #import »m.sss«.\nP || #prägen M/F(n = 1).", "", 1 },
+        { unbenannt, "#ausgabe PUFFER", 1 },
+        { unbenannt, "#ausgabe F(1)", 1 },
+        { unbenannt, "h | *Hilfs.", 1 },
+        { "L || #import »l.sss«.", "#ausgabe L/PUFFER", 1 },
+        { "S || #import »s.sss«.", "k | *S/K2/T.", 1 },
+    };
+    for (g32 i = 0; i < (g32)(sizeof(fälle) / sizeof(fälle[0])); ++i)
+    {
+        SPF_schöpfer_t lokal = qs_modul_schöpfer_neu(schöpfer->pspeicher, dateien, 4);
+        g32 lokale = 0;
+        g32 fehler = 0;
+        SEM_t* sem = qs_lokal_analysieren(&lokal, fälle[i].kopf, fälle[i].rumpf, &lokale, &fehler);
+        TEST_ANNAHME_GL_G32(fälle[i].lokale, lokale, (char*)(fälle[i].rumpf[0] != 0 ? fälle[i].rumpf : fälle[i].kopf));
+        TEST_ANNAHME(fälle[i].lokale > 0 || fehler == 0, (char*)fälle[i].rumpf);
+        TEST_ANNAHME(!spf_diagnostik_hat_meldung(*sem->diagnostik, SPF_FEHLER_KENNUNG_UNBEKANNTER_BEZEICHNER),
+            "Lokal ist nicht »unbekannt«");
+    }
+
+    // Die Meldung nennt die Deklaration im Modul
+    SPF_schöpfer_t lokal = qs_modul_schöpfer_neu(schöpfer->pspeicher, dateien, 4);
+    g32 lokale = 0;
+    g32 fehler = 0;
+    SEM_t* sem = qs_lokal_analysieren(&lokal, benannt, "#ausgabe M/PUFFER", &lokale, &fehler);
+    w32 hinweis = false;
+    for (g32 k = 0; k < bis_feld_anzahl(sem->diagnostik->meldungen); ++k)
+    {
+        const SPF_meldung_t* m = bis_feld_zgr_element(sem->diagnostik->meldungen, k);
+        hinweis = hinweis || (m->fehler->schwere == SPF_DIAGNOSTIK_SCHWERE_HINWEIS
+            && strstr(m->spanne.von.quelldatei.daten, "m.sss") != NULL);
+    }
+    TEST_ANNAHME(hinweis, "Ein Hinweis zeigt auf die lokale Deklaration");
+    return prüfung_ergebnis_erfolg();
+}
+
+Prüfung_Ergebnis
+modul_prüfer_lokale_typen_prüfen(SPF_schöpfer_t* schöpfer, Modul_Prüfer* prüfer)
+{
+    (void)prüfer;
+    QS_virtuelle_datei_t dateien[] = {
+        { .pfad = "lk/k.sss", .inhalt = "Opt[T] || variante { Nichts. Etwas | T. }\nG || vertrag { Q || (*ego) -> G32. }\n" },
+    };
+    static const char kopf[] =
+        "#lokal K || #import »k.sss«.\n"
+        "#lokal L || schablone { x | G32. }\n"
+        "#lokal A || variante { Eins. Zwei. }\n"
+        "#lokal V || vertrag { W || (*ego) -> G32. }\n"
+        "#lokal Zahl || typ = G32.\n"
+        "#lokal Zeiger || typ = *L.\n"
+        "#lokal H[T] || schablone { w | T. }\n"
+        "W2[T] || schablone { w | T. }\n"
+        "S || schablone { x | G32. }\n";
+    static const struct
+    {
+        const char* text;
+        g32 lokale;
+    } fälle[] = {
+        { "F || (x | L) { }", 1 },
+        { "F || (x | []*L) { }", 1 },
+        { "F || () -> (n | G32; m | L) { ergo 1; {}. }", 1 },
+        { "F || (x | (L) -> G32) { }", 1 },
+        { "F || (x | ?T | V) { }", 1 },
+        { "F || (x | *dyn V) { }", 1 },
+        { "F || (x | *Zeiger) { }", 1 },
+        { "F || () -> K/Opt[L] { ergo /Nichts. }", 1 },
+        { "D || schablone { p | *L. }", 1 },
+        { "D[T | V] || schablone { p | T. }", 1 },
+        { "D || vereinigung { n | N64. p | *L. }", 1 },
+        { "D || variante { N. E | L. }", 1 },
+        { "D || typ = L.", 1 },
+        { "D || vertrag { M || (*ego; l | L). }", 1 },
+        { "g | L = {}.", 1 },
+        { "g | W2[L] = {}.", 1 },
+        { "g | H[G32] = {}.", 1 },
+        { "g || A/Eins.", 1 },
+        { "a; b |= F().\n#lokal F || () -> (L; G32) { ergo {}; 1. }", 1 },
+        { "impl S { M || (*ego; l | L) { } }", 1 },
+        { "impl[T | V] K/G für W2[T] { Q || (*ego) -> G32 { ergo 1. } }", 1 },
+        { "#parameter (P | A = /Eins).", 1 },
+        // Erlaubt
+        { "#lokal F || (x | L; y | ?T | V) -> *H[L] { ergo undefiniert. }", 0 },
+        { "#parameter (#lokal P | A = /Eins).", 0 },
+        { "F || (x | Zahl) -> K/Opt[Zahl] { l | L = { /x = x }. ergo /Etwas(l/x). }", 0 },
+        { "D[L] || schablone { x | L. }", 0 }, // der eigene Typparameter
+        { "impl L { M || (*ego; l | L) { } }\nimpl V für S { W || (*ego) -> G32 { ergo 1. } }", 0 },
+        { "impl K/G für W2[L] { Q || (*ego) -> G32 { l | L = ego/w. ergo l/x. } }", 0 },
+        // Falsche Stellen
+        { "#lokal impl S { }", 1 },
+        { "#lokal #lade »k.sss«", 1 },
+        { "#lokal #import »k.sss«.", 1 },
+        { "#lokal #umgebung f | G32 = 1.", 1 },
+        { "#lokal #parameter (P | G32 = 1).", 1 },
+        { "#lokal { #ausgabe 1 }", 1 },
+        { "#marke x\n#lokal D || schablone { }", 1 },
+        { "D || schablone { #lokal x | G32. }", 1 },
+        { "impl S { #lokal M || () { } }", 1 },
+        { "F || () { #lokal x | G32 = 1. }", 1 },
+        { "#lokal F || (x | G32) { }\nF || (x | Text) { }", 1 },
+        { "#lokal F || (x | G32) { }\n#lokal F || (x | Text) { }", 0 },
+        { "#lokal #marke x\nD || schablone { }", 0 },
+        { "#lokal { }", 0 },
+    };
+    for (g32 i = 0; i < (g32)(sizeof(fälle) / sizeof(fälle[0])); ++i)
+    {
+        SPF_schöpfer_t lokal = qs_modul_schöpfer_neu(schöpfer->pspeicher, dateien, 1);
+        char quelle[1536];
+        snprintf(quelle, sizeof(quelle), "%s%s", kopf, fälle[i].text);
+        g32 lokale = 0;
+        g32 fehler = 0;
+        qs_lokal_analysieren(&lokal, quelle, "", &lokale, &fehler);
+        TEST_ANNAHME_GL_G32(fälle[i].lokale, lokale, (char*)fälle[i].text);
+        TEST_ANNAHME_GL_G32(fälle[i].lokale, fehler, (char*)fälle[i].text);
+    }
     return prüfung_ergebnis_erfolg();
 }

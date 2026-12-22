@@ -118,6 +118,7 @@ sem_globale_bindung_symbol(
     SYN_knoten_t* name = syn_ausdruck_bezeichner(speicher, ziel->spanne, ziel->name);
     bis_feld_zgr_hinzufügen(speicher, &namen, name);
     SYN_knoten_t* dekl = syn_deklaration_variable(speicher, ziel->spanne, namen, ziel->spezifizierung, NULL);
+    dekl->deklaration->ist_lokal = bindung->anweisung->mehrfach_bindung.ist_lokal;
     dekl->deklaration->bindung = bindung;
 
     SEM_symbol_t symbol = sem_symbol_datentyp(speicher, ziel->spanne, SYM_VARIABLE, SYM_UNBEHANDELT, ziel->name, NULL);

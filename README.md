@@ -624,7 +624,27 @@ Protokoll || #import "protokoll.sss" { /AB = /Hinweis }.
 - Von außen geht er vor: `e/sss --programmparameter protokoll.sss:AB=/Fehler haupt.sss`, in einer Werkbank `bank/SetzeProgrammparameter(»protokoll.sss«; »AB«; »/Fehler«)`.
 - Typen gibt es hier nicht, und die Werte trennen keine Ausprägungen.
 
-Beispiele: [`d/beispiel_modulparameter.sss`](d/beispiel_modulparameter.sss), [`d/beispiel_modultypen.sss`](d/beispiel_modultypen.sss), [`d/beispiel_programmparameter.sss`](d/beispiel_programmparameter.sss). Einzelheiten: [`k/module-parameters.md`](k/module-parameters.md).
+Ohne weitere Angabe sieht ein Importeur jeden Namen der Dateiebene. **`#lokal`** hält Namen im Modul zurück:
+
+```sss
+#lokal PUFFER || 4096.
+#lokal Kern   || #import "std/kern.sss".
+
+#lokal
+{
+    FELD_ART   || 0.
+    FELD_PHASE || 1.
+}
+
+#parameter (#lokal TIEFE | N64 = 128).     ## lässt sich setzen, aber von außen nicht lesen
+```
+
+- Die Grenze ist das Modul: Mit `#lade` verbundene Dateien sehen den Namen, erst `#import` hält ihn zurück. Ein `#import` ohne Namen bringt ihn nicht mit, er stößt also beim Importeur nirgends an.
+- Es geht vor Konstanten, Typen, Verträgen, Routinen, globalen Variablen, `fremd`-Bereichen und benannten `#import`, nicht vor Feldern, Methoden und `impl`. Die Überladungen eines Namens sind alle lokal oder alle sichtbar.
+- Ein lokaler Typ darf nicht in Signaturen, Feldern und Aliassen vorkommen, die Importeure sehen.
+- Verstöße meldet E0059 und zeigt die lokale Deklaration.
+
+Beispiele: [`d/beispiel_modulparameter.sss`](d/beispiel_modulparameter.sss), [`d/beispiel_modultypen.sss`](d/beispiel_modultypen.sss), [`d/beispiel_programmparameter.sss`](d/beispiel_programmparameter.sss), [`d/beispiel_lokal.sss`](d/beispiel_lokal.sss). Einzelheiten: [`k/module-parameters.md`](k/module-parameters.md).
 
 #### Binär-Einbettung (`#einbetten`)
 
@@ -1045,6 +1065,7 @@ Alle Kernfeatures lassen sich direkt mit dem Ersteller ausführen:
 | [`d/beispiel_bedingte_uebersetzung.sss`](d/beispiel_bedingte_uebersetzung.sss) | `#wenn`, `#fehler`, `fremd` je Plattform | `e/sss d/beispiel_bedingte_uebersetzung.sss` |
 | [`d/beispiel_bedingte_generik.sss`](d/beispiel_bedingte_generik.sss) | `#wenn` in Typen, `impl`, `fremd` und Generik | `e/sss d/beispiel_bedingte_generik.sss` |
 | [`d/beispiel_konstanten.sss`](d/beispiel_konstanten.sss) | Eigene Konstanten (`Name \|\| …`) und `#wenn` damit | `e/sss d/beispiel_konstanten.sss` |
+| [`d/beispiel_lokal.sss`](d/beispiel_lokal.sss) | Namen im Modul zurückhalten mit `#lokal` | `e/sss d/beispiel_lokal.sss` |
 | [`d/beispiel_lokale_namen.sss`](d/beispiel_lokale_namen.sss) | Konstanten, die wie lokale Namen benutzter Routinen heißen | `e/sss d/beispiel_lokale_namen.sss` |
 | [`d/beispiel_zahlenhelfer.sss`](d/beispiel_zahlenhelfer.sss) | `Min`, `Max`, `Begrenze`, `GanzePotenz`, `Gerundet` und `Rechteck` | `e/sss d/beispiel_zahlenhelfer.sss` |
 | [`d/beispiel_teilsicht.sss`](d/beispiel_teilsicht.sss) | Teilsichten `b[a..c]` auf Feld, Sicht, Mehrfach-Zeiger und Text | `e/sss d/beispiel_teilsicht.sss` |

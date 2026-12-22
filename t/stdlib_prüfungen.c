@@ -465,6 +465,14 @@ stdlib_prüfer_modulparameter_prüfen(SPF_schöpfer_t* schöpfer, Stdlib_Prüfer
 }
 
 Prüfung_Ergebnis
+stdlib_prüfer_lokal_prüfen(SPF_schöpfer_t* schöpfer, Stdlib_Prüfer* prüfer)
+{
+    (void)schöpfer;
+    (void)prüfer;
+    return qs_stdlib_programm_prüfen("t/stdlib/lokal.sss");
+}
+
+Prüfung_Ergebnis
 stdlib_prüfer_lambdas_prüfen(SPF_schöpfer_t* schöpfer, Stdlib_Prüfer* prüfer)
 {
     (void)schöpfer;
@@ -1281,6 +1289,7 @@ stdlib_prüfer_alle_prüfungen_ausführen(SPF_schöpfer_t* schöpfer, Stdlib_Pr�
     stdlib_prüfer_prüfung_ausführen(schöpfer, prüfer, bis_text("std/zeitplan: Lesen, nächste Läufe, Beschreibung"), stdlib_prüfer_zeitplan_prüfen, ausgabe);
     stdlib_prüfer_prüfung_ausführen(schöpfer, prüfer, bis_text("std/json: Lesen, Schreiben, Fehler, Speicher"), stdlib_prüfer_json_prüfen, ausgabe);
     stdlib_prüfer_prüfung_ausführen(schöpfer, prüfer, bis_text("Modulparameter: Ausprägungen, #wenn, Verträge, JSON_TIEFE"), stdlib_prüfer_modulparameter_prüfen, ausgabe);
+    stdlib_prüfer_prüfung_ausführen(schöpfer, prüfer, bis_text("Module: #lokal in Rümpfen, Generik, Parametern (sss-by8.4)"), stdlib_prüfer_lokal_prüfen, ausgabe);
     stdlib_prüfer_mit_anspruch_ausführen(schöpfer, prüfer, bis_text("Modulparameter: Typen, Schranken, Weiterreichen"), stdlib_prüfer_modultypen_prüfen, ausgabe, QS_ANSPRUCH_GROẞ);
     stdlib_prüfer_prüfung_ausführen(schöpfer, prüfer, bis_text("Speicherwirt: Schranke über Modulgrenzen"), stdlib_prüfer_speicherwirt_prüfen, ausgabe);
     stdlib_prüfer_prüfung_ausführen(schöpfer, prüfer, bis_text("std/prüf: Prüfhelfer"), stdlib_prüfer_pruef_prüfen, ausgabe);

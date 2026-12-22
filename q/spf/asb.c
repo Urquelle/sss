@@ -2184,6 +2184,7 @@ syn_knoten_klonen_intern(BIS_speicher_t* speicher, SYN_knoten_t* knoten, w32 id_
             k->merkmale = knoten->merkmale;
             z->ist_eingebettet = q->ist_eingebettet;
             z->marken = q->marken;
+            z->ist_lokal = q->ist_lokal;
             z->ist_beliebig = q->ist_beliebig;
             z->ist_parameter = q->ist_parameter;
             z->ist_programmweit = q->ist_programmweit;
@@ -2348,6 +2349,7 @@ syn_knoten_klonen_intern(BIS_speicher_t* speicher, SYN_knoten_t* knoten, w32 id_
                 case AST_KNOTEN_ANWEISUNG_MEHRFACH_BINDUNG:
                 {
                     z->mehrfach_bindung.ausdruck = KLON_K(q->mehrfach_bindung.ausdruck);
+                    z->mehrfach_bindung.ist_lokal = q->mehrfach_bindung.ist_lokal;
                     z->mehrfach_bindung.ziele = bis_feld_zgr(speicher, sizeof(SYN_bindung_ziel_t));
                     for (g32 i = 0; i < bis_feld_anzahl(q->mehrfach_bindung.ziele); ++i)
                     {

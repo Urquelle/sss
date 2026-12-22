@@ -59,7 +59,7 @@
       "patterns": [
         {
           "name": "keyword.control.directive.sss",
-          "match": "#(?:import|lade|parameter|programmparameter|bibliothek|export|umgebung|ausgabe|marke|wenn|annahme|fehler|eingebaut|einbetten|prägen|!)"
+          "match": "#(?:import|lade|parameter|programmparameter|lokal|bibliothek|export|umgebung|ausgabe|marke|wenn|annahme|fehler|eingebaut|einbetten|prägen|!)"
         }
       ]
     },

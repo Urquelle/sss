@@ -47,7 +47,12 @@ sem_prägung_ziel_suchen(BIS_speicher_t* speicher, SEM_t* semantik, SYN_knoten_t
                 "Methoden lassen sich noch nicht prägen.", basis->name);
             return NULL;
         }
-        erg = spf_sem_zone_symbol_suchen(basis->zone, name->ausdruck->bezeichner.wert, false);
+        erg = sem_modul_symbol(basis->zone, name->ausdruck->bezeichner.wert);
+        if (erg == NULL && sem_lokalen_namen_melden(
+                speicher, semantik, basis->zone, name->ausdruck->bezeichner.wert, name->spanne))
+        {
+            return NULL;
+        }
     }
     else
     {

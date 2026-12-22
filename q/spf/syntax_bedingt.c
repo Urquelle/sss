@@ -353,10 +353,15 @@ spf_syn_wertparameter_einlesen(BIS_speicher_t* speicher, SPF_syntax_t* syntax, S
     return dekl;
 }
 
-// Ein Eintrag aus `#parameter (…)` oder `#programmparameter (…)`; NULL nach einem Fehler
+// Ein Eintrag aus `#parameter (…)` oder `#programmparameter (…)`, auch mit `#lokal` davor; NULL nach einem Fehler
 static SYN_knoten_t*
 spf_syn_parameter_einlesen(BIS_speicher_t* speicher, SPF_syntax_t* syntax, w32 programmweit)
 {
+    w32 ist_lokal = spf_syn_ist_direktive(syntax, SCHLÜSSELWORT_LOKAL);
+    if (ist_lokal)
+    {
+        spf_syn_weiter(syntax, 2);
+    }
     g32 anfang_index = syntax->glied_index;
     SPF_glied_t* name = spf_syn_glied(syntax, 0);
     if (!spf_syn_ist(syntax, SPF_GLIED_BEZEICHNER, 0) || !spf_syn_ist(syntax, SPF_GLIED_BALKEN, 1) ||
@@ -382,6 +387,7 @@ spf_syn_parameter_einlesen(BIS_speicher_t* speicher, SPF_syntax_t* syntax, w32 p
     }
     dekl->deklaration->ist_parameter = true;
     dekl->deklaration->ist_programmweit = programmweit;
+    dekl->deklaration->ist_lokal = ist_lokal;
     spf_syn_herkunft_setzen(syntax, dekl, anfang_index);
     spf_auflösung_konstante_merken(speicher, syntax, dekl);
 
@@ -481,12 +487,106 @@ spf_syn_import_argumente_einlesen(BIS_speicher_t* speicher, SPF_syntax_t* syntax
     return erg;
 }
 
-// Ein Element einer Folge von Anweisungen: auf Dateiebene auch `fremd`-Blöcke und `#parameter`
+// --- `#lokal` (k/module-parameters.md, Abschnitt 4) ------------------------------------------------
+
+static void
+spf_syn_lokal_melden(BIS_speicher_t* speicher, SPF_syntax_t* syntax, SPF_spanne_t spanne, const char* text)
+{
+    spf_diagnostik_melden_fehler(speicher, &syntax->diagnostik, spanne,
+        spf_fehler(speicher, bis_text((char*)text), SPF_FEHLER_KENNUNG_LOKALER_NAME));
+}
+
+// Vermerkt `#lokal` an einer eingelesenen Anweisung, auch in beiden Zweigen eines `#wenn`
+static void
+spf_syn_lokal_vermerken(BIS_speicher_t* speicher, SPF_syntax_t* syntax, SYN_knoten_t* knoten)
+{
+    const char* grund = "#lokal steht vor einer Deklaration mit Namen.";
+    switch (knoten->art)
+    {
+        case AST_KNOTEN_ANWEISUNG_BEDINGT:
+            for (g32 i = 0; i < bis_feld_anzahl(knoten->anweisung->bedingt.dann); ++i)
+            {
+                spf_syn_lokal_vermerken(speicher, syntax, bis_feld_zgr_element(knoten->anweisung->bedingt.dann, i));
+            }
+            for (g32 i = 0; i < bis_feld_anzahl(knoten->anweisung->bedingt.sonst); ++i)
+            {
+                spf_syn_lokal_vermerken(speicher, syntax, bis_feld_zgr_element(knoten->anweisung->bedingt.sonst, i));
+            }
+            return;
+        case AST_KNOTEN_ANWEISUNG_FEHLER:
+        case AST_KNOTEN_ANWEISUNG_UNGÜLTIG: return;
+        case AST_KNOTEN_ANWEISUNG_MEHRFACH_BINDUNG:
+            knoten->anweisung->mehrfach_bindung.ist_lokal = true;
+            return;
+        case AST_KNOTEN_ANWEISUNG_DEKLARATION:
+        {
+            SYN_knoten_t* dekl = knoten->anweisung->deklaration.deklaration;
+            if (dekl == NULL || dekl->art == AST_KNOTEN_DEKLARATION_UNGÜLTIG)
+            {
+                return;
+            }
+            if (dekl->art != AST_KNOTEN_DEKLARATION_IMPL && dekl->art != AST_KNOTEN_DEKLARATION_UMGEBUNG_FELD)
+            {
+                dekl->deklaration->ist_lokal = true;
+                return;
+            }
+            grund = dekl->art == AST_KNOTEN_DEKLARATION_IMPL
+                ? "Ein 'impl' kann nicht lokal sein; #lokal steht vor seinem Typ oder Vertrag."
+                : "Ein Feld der Umgebung gilt im ganzen Programm und kann nicht lokal sein.";
+        } break;
+        case AST_KNOTEN_ANWEISUNG_IMPORT:
+            grund = "Lokal ist nur ein #import mit Namen: '#lokal Name || #import \"…\".'";
+            break;
+        case AST_KNOTEN_ANWEISUNG_LADE:
+            grund = "#lade kann nicht lokal sein; #lokal steht in der geladenen Datei vor den einzelnen Namen.";
+            break;
+        default: break;
+    }
+    spf_syn_lokal_melden(speicher, syntax, knoten->spanne, grund);
+}
+
+// `#lokal Deklaration` oder `#lokal { … }`, ein Block ohne eigenen Bereich
+static void
+spf_syn_lokal_einlesen(BIS_speicher_t* speicher, SPF_syntax_t* syntax, BIS_Feld(SYN_knoten_t*)* liste)
+{
+    spf_syn_weiter(syntax, 2);
+    g32 vorher = bis_feld_anzahl(*liste);
+    w32 block = spf_syn_passt(syntax, SPF_GLIED_GKLAMMER_AUF);
+    do
+    {
+        if (block && spf_syn_ist(syntax, SPF_GLIED_GKLAMMER_ZU, 0))
+        {
+            break;
+        }
+        if (spf_syn_ist_parameter_direktive(syntax))
+        {
+            spf_syn_lokal_melden(speicher, syntax, spf_syn_glied(syntax, 0)->spanne,
+                "In einer Parameterliste steht #lokal vor dem einzelnen Namen: '#parameter (#lokal Name | Typ = Wert).'");
+        }
+        spf_syn_element_einlesen(speicher, syntax, liste, true);
+    }
+    while (block && !spf_syn_dateiende(syntax));
+    if (block)
+    {
+        spf_syn_erwarte(speicher, syntax, SPF_GLIED_GKLAMMER_ZU);
+    }
+    for (g32 i = vorher; i < bis_feld_anzahl(*liste); ++i)
+    {
+        spf_syn_lokal_vermerken(speicher, syntax, bis_feld_zgr_element(*liste, i));
+    }
+}
+
+// Ein Element einer Folge von Anweisungen: auf Dateiebene auch `fremd`-Blöcke, `#parameter` und `#lokal`
 static void
 spf_syn_element_einlesen(
     BIS_speicher_t* speicher, SPF_syntax_t* syntax, BIS_Feld(SYN_knoten_t*)* liste, w32 dateiebene)
 {
     g32 vorher_index = syntax->glied_index;
+    if (dateiebene && spf_syn_ist_direktive(syntax, SCHLÜSSELWORT_LOKAL))
+    {
+        spf_syn_lokal_einlesen(speicher, syntax, liste);
+        return;
+    }
     if (dateiebene && spf_syn_ist_parameter_direktive(syntax))
     {
         spf_syn_parameter_liste_einlesen(speicher, syntax, liste);
@@ -549,6 +649,12 @@ spf_syn_listen_element(BIS_speicher_t* speicher, SPF_syntax_t* syntax, BIS_feld_
     if (spf_syn_ist(syntax, SPF_GLIED_GKLAMMER_ZU, 0) || spf_syn_dateiende(syntax))
     {
         return false;
+    }
+    if (spf_syn_ist_direktive(syntax, SCHLÜSSELWORT_LOKAL))
+    {
+        spf_syn_lokal_melden(speicher, syntax, spf_syn_weiter(syntax, 2)->spanne,
+            "#lokal steht nur auf Dateiebene; Felder, Einträge und Methoden sind so sichtbar wie ihr Typ.");
+        return true;
     }
     BIS_Feld(SYN_marke_t*) marken = spf_syn_marken_einlesen(speicher, syntax);
     if (spf_syn_ist(syntax, SPF_GLIED_GKLAMMER_ZU, 0) || spf_syn_dateiende(syntax))

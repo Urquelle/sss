@@ -541,7 +541,7 @@ sem_spezifizierung_modul_suchen(
         {
             return NULL;
         }
-        SEM_symbol_t* sym = spf_sem_zone_symbol_suchen(basis->zone, spez->spezifizierung->assoziiert.name, false);
+        SEM_symbol_t* sym = sem_modul_symbol(basis->zone, spez->spezifizierung->assoziiert.name);
         if (sym != NULL && sym->art == SYM_MODUL && sym->zone != NULL)
         {
             if (verweise_melden)
@@ -575,7 +575,7 @@ sem_spezifizierung_symbol_suchen(SEM_t* semantik, SEM_zone_t* zone, SYN_knoten_t
         {
             return NULL;
         }
-        return spf_sem_zone_symbol_suchen(modul->zone, spez->spezifizierung->assoziiert.name, false);
+        return sem_modul_symbol(modul->zone, spez->spezifizierung->assoziiert.name);
     }
     return NULL;
 }
@@ -2274,7 +2274,12 @@ sem_generik_typ_instanziieren(
                         semantik, semantik->zone, arg_k->spezifizierung->assoziiert.basis_spez, true);
                     if (mod != NULL && mod->zone != NULL)
                     {
-                        ksym = spf_sem_zone_symbol_suchen(mod->zone, arg_k->spezifizierung->assoziiert.name, false);
+                        BIS_text_t kname = arg_k->spezifizierung->assoziiert.name;
+                        ksym = sem_modul_symbol(mod->zone, kname);
+                        if (ksym == NULL)
+                        {
+                            sem_lokalen_namen_melden(speicher, semantik, mod->zone, kname, arg_k->spanne);
+                        }
                     }
                 }
                 sem_verweis(semantik, arg_k->spanne, ksym);

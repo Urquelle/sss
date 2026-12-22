@@ -2533,6 +2533,32 @@ lsp_prüfer_modulparameter_prüfen(SPF_schöpfer_t* schöpfer, LSP_Prüfer* prü
     TEST_ANNAHME(laut != NULL && qs_text_enthält(laut->dekl_datei, "pp_mod.sss")
         && laut->dekl_von == qs_lsp_versatz(ppmodul, "LAUT", 0, 0), "Der Name meint den Programmparameter des Moduls");
 
+    // `#lokal`: Vervollständigung hinter `Modul/` ohne lokale Namen, die Meldung führt trotzdem zur Deklaration
+    static const char* lkmodul =
+        "##* Geheim\n#lokal PUFFER || 4.\n#lokal { Zählung || schablone { n | G32. } }\n"
+        "#parameter (#lokal TIEFE | N64 = 1).\nPlätze || () -> G32 { z | Zählung = {}. ergo PUFFER + z/n + G32(TIEFE). }\n";
+    SPF_lsp_dokument_t* lm = qs_lsp_dokument_öffnen(&sp, &server, "file:///virt/lk_mod.sss", bis_text((char*)lkmodul));
+    TEST_ANNAHME_GL_G32(0, qs_lsp_fehlerzahl(lm), "Modul mit #lokal ist für sich fehlerfrei");
+    TEST_ANNAHME_GL_G32(0, qs_lsp_ohne_eintrag(lm), "#lokal: jeder Bezeichner braucht einen Eintrag");
+    static const char* lkquelle = "M || #import »lk_mod.sss« { /TIEFE = 2 }.\nAusführen || () -> G32 { ergo M/PUFFER. }\n";
+    SPF_lsp_dokument_t* ld = qs_lsp_dokument_öffnen(&sp, &server, "file:///virt/lk.sss", bis_text((char*)lkquelle));
+    TEST_ANNAHME_GL_G32(1, qs_lsp_fehlerzahl(ld), "Nur der Zugriff ist ein Fehler, nicht das Setzen des Parameters");
+    const SPF_name_stelle_t* puffer = spf_verzeichnis_stelle_bei(
+        ld->verzeichnis, ld->quelle->name, qs_lsp_versatz(lkquelle, "PUFFER", 0, 0));
+    TEST_ANNAHME(puffer != NULL && qs_text_enthält(puffer->dekl_datei, "lk_mod.sss"), "Definition eines lokalen Namens");
+    BIS_json_wert_t* lc = qs_lsp_senden(&sp, &server,
+        "{\"jsonrpc\":\"2.0\",\"id\":5,\"method\":\"textDocument/completion\",\"params\":{"
+        "\"textDocument\":{\"uri\":\"file:///virt/lk.sss\"},\"position\":{\"line\":1,\"character\":32}}}");
+    BIS_json_wert_t* litems = bis_json_objekt_feld(bis_json_objekt_feld(lc, "result"), "items");
+    TEST_ANNAHME(qs_completion_hat_label(litems, "Plätze"), "Completion zeigt sichtbare Namen");
+    TEST_ANNAHME(!qs_completion_hat_label(litems, "PUFFER") && !qs_completion_hat_label(litems, "Zählung")
+        && !qs_completion_hat_label(litems, "TIEFE"), "Completion verschweigt lokale Namen");
+    BIS_json_wert_t* lh = qs_lsp_senden(&sp, &server,
+        "{\"jsonrpc\":\"2.0\",\"id\":6,\"method\":\"textDocument/hover\",\"params\":{"
+        "\"textDocument\":{\"uri\":\"file:///virt/lk_mod.sss\"},\"position\":{\"line\":1,\"character\":8}}}");
+    TEST_ANNAHME(qs_text_enthält(bis_json_text_wert(bis_json_objekt_feld(bis_json_objekt_feld(
+        bis_json_objekt_feld(lh, "result"), "contents"), "value")), "Geheim"), "Doku-Kommentar vor #lokal");
+
     // Typparameter: Schranke, Standardtyp und Verwendung sind auflösbar, im Importeur auch der übergebene Typ
     static const char* typmodul =
         "Z || vertrag { W || (*ego) -> G32. }\n"

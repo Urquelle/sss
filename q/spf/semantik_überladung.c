@@ -145,6 +145,13 @@ sem_überladungen_prüfen(BIS_speicher_t* speicher, SEM_t* semantik)
             {
                 break;
             }
+            if (s->ist_lokal != eigenes->ist_lokal)
+            {
+                sem_lokal_melden(speicher, semantik, dekl->spanne, SPF_DIAGNOSTIK_SCHWERE_FEHLER,
+                    "»%.*s« ist an einer Stelle #lokal und an einer anderen nicht: "
+                    "alle Überladungen eines Namens sind lokal oder keine.", eigenes->name, bis_text(""));
+                break;
+            }
             if (sem_überladung_signatur_gleich(speicher, s->datentyp, eigenes->datentyp))
             {
                 spf_diagnostik_melden_fehler_bezeichner_bereits_vorhanden(

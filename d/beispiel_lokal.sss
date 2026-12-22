@@ -1,0 +1,27 @@
+## Beispielprogramm: lokale Namen mit `#lokal` (k/module-parameters.md)
+## Ausführen: e/sss d/beispiel_lokal.sss
+## Nativ:     e/sss --backend x64 -o e/lokal.exe d/beispiel_lokal.sss
+
+## Ein lokaler Parameter lässt sich setzen, aber nicht lesen: `B/GRENZE` wäre ein Fehler
+B || #import "lokal_konto.sss" { /GRENZE = 50 }.
+
+## Derselbe Name wie im Modul stört nicht, denn dort ist er lokal
+#import "lokal_konto.sss".
+GEBÜHR || »keine«.
+
+Ausführen || () -> G32
+{
+    klein |= B/Neu().
+    klein/ZahleEin(80).
+    klein/HebeAb(10).
+    #ausgabe klein/stand    ## 39: höchstens 50, dann 10 und 1 Gebühr
+
+    groß |= Neu().
+    groß/ZahleEin(80).
+    #ausgabe groß/stand     ## 80
+    #ausgabe GEBÜHR
+    ## #ausgabe B/GEBÜHR    ## »GEBÜHR« ist in seinem Modul #lokal und von außen nicht sichtbar
+    annahme(klein/stand == 39).
+    annahme(groß/stand == 80).
+    ergo 0.
+}

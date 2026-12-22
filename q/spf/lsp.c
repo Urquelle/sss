@@ -2111,7 +2111,7 @@ lsp_completion_behandeln(
         // Direktiven-Vervollständigung nach '#'
         if (p_start > 0 && src[p_start - 1] == '#')
         {
-            static const char* direktiven[] = { "import", "lade", "parameter", "programmparameter", "umgebung", "wenn", "annahme", "fehler", "!" };
+            static const char* direktiven[] = { "import", "lade", "parameter", "programmparameter", "lokal", "umgebung", "wenn", "annahme", "fehler", "!" };
             for (g32 i = 0; i < (g32)(sizeof(direktiven) / sizeof(direktiven[0])); ++i)
             {
                 BIS_text_t d = bis_text((char*)direktiven[i]);
@@ -2186,7 +2186,7 @@ lsp_completion_behandeln(
                 for (g32 i = 0; i < s_anz; ++i)
                 {
                     SEM_symbol_t* ms = spf_sem_zone_symbol(basis_sym->zone, i);
-                    if (ms != NULL && lsp_präfix_passt(ms->name, präfix))
+                    if (ms != NULL && !ms->ist_lokal && lsp_präfix_passt(ms->name, präfix))
                     {
                         BIS_json_schreiber_t det;
                         bis_json_schreiber_init(&det, server->bs);

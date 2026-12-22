@@ -1,0 +1,45 @@
+## Modul für t/stdlib/lokal.sss: lokale Namen jeder Art, die sichtbare Routinen benutzen
+
+#lokal Kern || #import "std/kern.sss".
+#lokal PUFFER || 4096.
+#parameter (#lokal TIEFE | N64 = 2; WEITE | N64 = 3).
+
+#lokal
+{
+    ART || 7.
+    Hilfs || schablone { x | G32. }
+    Nenner || vertrag { Nenne || (*ego) -> G32. }
+    zähler | G32 = 5.
+    ##* Verdoppelt
+    Doppelt || (n | G32) -> G32 { ergo n * 2. }
+    Doppelt || (t | Text) -> G32 { ergo G32(t/länge) * 2. }
+    #wenn ART == 7 { ZWEIG || 1. } sonst { ZWEIG || 2. }
+}
+
+#lokal a; b |= Zwei().
+#lokal Zwei || () -> (G32; G32) { ergo 1; 2. }
+
+impl Hilfs { X || (*ego) -> G32 { ergo ego/x. } }
+impl Nenner für Hilfs { Nenne || (*ego) -> G32 { ergo ego/x + 1. } }
+
+Rechne || (n | G32) -> G32
+{
+    h | Hilfs = { /x = n }.
+    zähler += 1.
+    ergo Doppelt(h/X()) + Doppelt(»ab«) + h/Nenne() + zähler + a + b + ART + ZWEIG + G32(TIEFE).
+}
+
+## Rümpfe generischer Deklarationen prüft erst der Importeur: lokale Namen gelten darin trotzdem
+Generisch || (wert | ?T) -> G32
+{
+    h | Hilfs = { /x = 3 }.
+    ergo Doppelt(h/x) + PUFFER.
+}
+
+Halter[T] || schablone { wert | T. }
+impl[T] Halter[T] { Plus || (*ego) -> G32 { ergo Doppelt(PUFFER) + ART. } }
+
+## Der Typ zählt, nicht der Name des Moduls, aus dem er stammt
+Vielleicht || (n | G32) -> Kern/Option[G32] { ergo /Etwas(n). }
+
+#lokal Ausfuhr || (n | G32) -> G32 #export »lokal_ausfuhr« { ergo n. }

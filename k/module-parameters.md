@@ -1,6 +1,6 @@
 # Concept: Module parameters (`#parameter`, `#programmparameter`) and local names (`#lokal`)
 
-**Status:** Designed (grilled on 2026-12-20); stages 1 (`sss-by8.1`), 2 (`sss-by8.2`), 3 (`sss-by8.3`) and 5 (`sss-by8.5`) implemented  
+**Status:** Designed (grilled on 2026-12-20); all stages (`sss-by8.1` to `sss-by8.5`) implemented  
 **Related Issues:** `sss-by8` (epic), `sss-by8.1` to `sss-by8.5`
 
 ---
@@ -170,6 +170,16 @@ Only the type's own declaration counts. `-> Kern/Option[G32]` is fine even if th
 - An import whose only arguments are program parameters is treated like one without arguments, also next to a `#lade` of the same file (section 2.2).
 - "Main program" means the root file with all files it `#lade`s, in a workbench all its sources.
 
+### 5.4 Notes on stage 4
+
+- `ist_lokal` is a flag on declaration and symbol. Local names stay in the zone of their module, because bodies of generic declarations are checked by the importer and must still find them. Lookups for `Modul/Name` go through `sem_modul_symbol` (`q/spf/semantik_lokal.c`), which hides them.
+- The places that report an unknown name first ask whether it is local in the module, or in one of the modules imported without a name (`sem_lokalen_namen_melden`, E0059).
+- All overloads of a name are local or none. A mix is an error.
+- If the same module gets the same import name twice in one unit, once with and once without `#lokal`, the visible one wins.
+- `impl` and fields of `#umgebung` cannot be local, neither can `#lade` and an `#import` without a name. The latter passes its names on to importers; whoever wants to avoid that names the import. In front of a whole parameter list `#lokal` is an error; it stands before the single name.
+- Section 4.1 is checked on the type notations in the source, so the message points at the name and generic declarations need no instance. Where no notation exists (`x |= …`, `Name || …`), the determined type counts. A local alias is only another name: its target counts. Methods of a local type are not visible, whatever they use, and a visible type may implement a local contract.
+- A file that is `#lade`d and also imported without a name in the same unit counts as imported (section 2.2). Its local names are then not visible there.
+
 ---
 
 ## 6. Stages
@@ -177,7 +187,7 @@ Only the type's own declaration counts. `-> Kern/Option[G32]` is fine even if th
 1. `sss-by8.1`: `#parameter` with constants, arguments at `#import`, instances, diagnostics, language server; `JSON_TIEFE` in `std/json.sss` as first real use.
 2. `sss-by8.2`: type parameters with bounds, with types from other modules and the importer's own, `T == U` and `T | Vertrag` in `#wenn`. Depends on 1.
 3. `sss-by8.3`: `#programmparameter`, workbench and command line. Done.
-4. `sss-by8.4`: `#lokal`. Independent; `#lokal` inside a parameter list comes with whichever of 1 and 4 is later.
+4. `sss-by8.4`: `#lokal`, also inside a parameter list. Done.
 5. `sss-by8.5`: move `Speicherwirt` to `std/kern.sss`. Done.
 
 ---

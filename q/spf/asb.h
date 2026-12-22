@@ -756,6 +756,7 @@ struct SYN_deklaration_t
     SEM_symbol_t* symbol;
     w32 ist_eingebettet; // Schablonenfeld mit vorangestelltem »mit«
     BIS_Feld(SYN_marke_t*) marken; // `#marke` davor (k/introspection.md Abschnitt 6)
+    w32 ist_lokal; // `#lokal` davor: Importeure des Moduls sehen den Namen nicht
     w32 ist_beliebig; // `schablone #eingebaut`: `Selbst/Beliebig`
     // Aus `#parameter (Name | Typ = Standard; Name | typ | Vertrag = Standard)`: eine Konstante, deren Typ
     // `spezifizierung` trägt, oder ein Typ-Alias
@@ -1047,6 +1048,7 @@ struct SYN_anweisung_t
             // Auf Dateiebene mit mindestens einem neuen Namen: Alle Ziele sind globale Variablen, gesetzt wie
             // andere vor dem Programm. Was zuzuweisen war, folgt als Zuweisung bei den übrigen Anweisungen.
             w32 ist_global;
+            w32 ist_lokal; // `#lokal` davor, gilt für alle neuen Namen
             BIS_Feld(SYN_knoten_t*) zuweisungen;
         } mehrfach_bindung;
 

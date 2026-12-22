@@ -53,6 +53,7 @@ struct SEM_symbol_t
     g64 konst_ganz_wert;
     w32 ist_parameter;
     w32 ist_umgebung;
+    w32 ist_lokal; // `#lokal`: nur in seinem Modul sichtbar (semantik_lokal.c)
     g32 format_rolle; // 1 = Formattext-Parameter, 2 = zugehörige Werte (`..*dyn Formatierbar`)
     w32 ist_mit_alias;              // durch »mit« sichtbar gemacht, wird nicht weitergereicht
     w32 ist_implizit;               // ohne Deklaration im Quelltext (`es` einer `für`-Schleife)

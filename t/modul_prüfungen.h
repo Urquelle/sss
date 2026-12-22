@@ -32,6 +32,8 @@ Prüfung_Ergebnis modul_prüfer_parameter_fehler_prüfen(SPF_schöpfer_t* schöp
 Prüfung_Ergebnis modul_prüfer_typparameter_ausprägungen_prüfen(SPF_schöpfer_t* schöpfer, Modul_Prüfer* prüfer);
 Prüfung_Ergebnis modul_prüfer_programmparameter_prüfen(SPF_schöpfer_t* schöpfer, Modul_Prüfer* prüfer);
 Prüfung_Ergebnis modul_prüfer_programmparameter_fehler_prüfen(SPF_schöpfer_t* schöpfer, Modul_Prüfer* prüfer);
+Prüfung_Ergebnis modul_prüfer_lokaler_zugriff_prüfen(SPF_schöpfer_t* schöpfer, Modul_Prüfer* prüfer);
+Prüfung_Ergebnis modul_prüfer_lokale_typen_prüfen(SPF_schöpfer_t* schöpfer, Modul_Prüfer* prüfer);
 Prüfung_Ergebnis modul_prüfer_typparameter_fehler_prüfen(SPF_schöpfer_t* schöpfer, Modul_Prüfer* prüfer);
 
 #endif

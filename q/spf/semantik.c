@@ -141,6 +141,7 @@ static void sem_closure_signatur_ergänzen(SEM_symbol_t* methode, const SEM_date
 static void sem_closure_signatur_melden(
     BIS_speicher_t* speicher, SEM_t* semantik, const SEM_impl_eintrag_t* impl,
     const SEM_datentyp_t* erwartet, const SEM_datentyp_t* vorhanden);
+#include "spf/semantik_lokal.c"
 #include "spf/semantik_generik.c"
 #include "spf/semantik_bedingt.c"
 #include "spf/semantik_annahme.c"
@@ -1266,6 +1267,7 @@ sem_starten(SPF_schöpfer_t* schöpfer, SEM_t* semantik, w32 mit_hauptmethode)
     // Pass 4+: Fremde Signaturen gegen die C-ABI prüfen (alle Layouts stehen fest)
     sem_fremd_prüfen(schöpfer->pspeicher, semantik);
     sem_export_prüfen(schöpfer->pspeicher, semantik);
+    sem_lokale_typen_prüfen(schöpfer->pspeicher, semantik);
 
     if (mit_hauptmethode)
     {
@@ -1405,6 +1407,10 @@ sem_import_symbole_übernehmen(
         {
             continue; // jede Datei hat ihre eigene Sicht auf die eine `umgebung`
         }
+        if (symbol->ist_lokal)
+        {
+            continue;
+        }
         SEM_symbol_t* vorhanden = spf_sem_zone_symbol_suchen(semantik->zone, symbol->name, false);
         if (vorhanden != NULL)
         {
@@ -1415,6 +1421,7 @@ sem_import_symbole_übernehmen(
                  vorhanden->knoten == symbol->knoten);
             if (gleiches_symbol)
             {
+                vorhanden->ist_lokal = false; // sichtbar, sobald eine Einbindung den Namen weitergibt
                 // Idempotent bei mehrfachem Import desselben gecachten Moduls (Diamant)
                 continue;
             }
@@ -1493,10 +1500,12 @@ sem_import_registrieren(SPF_schöpfer_t* schöpfer, SEM_t* semantik, SYN_knoten_
 
     SEM_symbol_t* symbol = sem_symbol_zone(
         speicher, deklaration->spanne, SYM_MODUL, SYM_BEHANDELT, name, modul->zone);
+    symbol->ist_lokal = deklaration->deklaration->ist_lokal;
     deklaration->deklaration->symbol = symbol;
     SEM_symbol_t* vorhanden = spf_sem_zone_symbol_suchen(semantik->zone, name, false);
     if (vorhanden != NULL && sem_ist_selbes_modul(vorhanden, symbol))
     {
+        vorhanden->ist_lokal = vorhanden->ist_lokal && symbol->ist_lokal;
         return; // ein Import ohne Namen hat denselben Modulnamen schon mitgebracht
     }
     if (!sem_registrieren_symbol(speicher, semantik, semantik->zone, symbol->name, symbol))
@@ -4597,6 +4606,10 @@ sem_spezifizierung_analysieren(
 
             if (symbol == NULL || symbol->art != SYM_DATENTYP || symbol->datentyp == NULL)
             {
+                if (symbol == NULL && sem_lokalen_namen_melden(speicher, semantik, NULL, name, knoten->spanne))
+                {
+                    return semantik->typen.ungültig;
+                }
                 // Ein einzelner Großbuchstabe ist üblicherweise ein generischer Name, dem das `?` fehlt
                 if (symbol == NULL && name.größe == 1 && name.daten[0] >= 'A' && name.daten[0] <= 'Z')
                 {
@@ -4689,7 +4702,11 @@ sem_spezifizierung_analysieren(
                 {
                     sem_spezifizierung_modul_suchen(semantik, semantik->zone, basis_spez, true);
                     BIS_text_t name = spezifizierung->assoziiert.name;
-                    SEM_symbol_t* typ = spf_sem_zone_symbol_suchen(modul->zone, name, false);
+                    SEM_symbol_t* typ = sem_modul_symbol(modul->zone, name);
+                    if (typ == NULL && sem_lokalen_namen_melden(speicher, semantik, modul->zone, name, knoten->spanne))
+                    {
+                        return semantik->typen.ungültig;
+                    }
                     if (typ == NULL || typ->art != SYM_DATENTYP || typ->datentyp == NULL)
                     {
                         spf_diagnostik_melden_fehler_unbekannter_datentyp(
@@ -6654,6 +6671,11 @@ sem_ausdruck_analysieren_kern(
                 (ausdruck->bezeichner.ist_eskapiert &&
                  symbol == sem_literal_symbol(semantik, ausdruck->bezeichner.wert)))
             {
+                if (sem_lokalen_namen_melden(speicher, semantik, NULL, ausdruck->bezeichner.wert, knoten->spanne))
+                {
+                    knoten->datentyp = semantik->typen.ungültig;
+                    return;
+                }
                 spf_diagnostik_melden_fehler_unbekannter_bezeichner(
                     speicher, semantik->diagnostik, knoten->spanne, ausdruck->bezeichner.wert);
                 sem_korrektur_name(speicher, semantik, semantik->zone, ausdruck->bezeichner.wert, false);
@@ -8123,7 +8145,13 @@ sem_ausdruck_analysieren_kern(
             // Modulzugriff: Mod/Symbol
             if (basis->symbol != NULL && basis->symbol->art == SYM_MODUL)
             {
-                SEM_symbol_t* mod_sym = spf_sem_zone_symbol_suchen(basis->symbol->zone, name, false);
+                SEM_symbol_t* mod_sym = sem_modul_symbol(basis->symbol->zone, name);
+                if (mod_sym == NULL
+                    && sem_lokalen_namen_melden(speicher, semantik, basis->symbol->zone, name, eigenschaft->spanne))
+                {
+                    knoten->datentyp = semantik->typen.ungültig;
+                    return;
+                }
                 if (!Symbol_Gültig(mod_sym) || mod_sym->ist_mit_alias)
                 {
                     spf_diagnostik_melden_fehler_unbekannter_bezeichner(
@@ -9948,6 +9976,11 @@ sem_registrieren_symbol(
         return sem_symbol_ungültig(speicher, spf_spanne(), 0);
     }
 
+    if (symbol->knoten != NULL && symbol->knoten->kategorie == AST_KNOTEN_KATEGORIE_DEKLARATION
+        && symbol->knoten->deklaration != NULL && symbol->knoten->deklaration->ist_lokal)
+    {
+        symbol->ist_lokal = true;
+    }
     SEM_symbol_t* erg = spf_sem_zone_symbol_registrieren(speicher, zone, name, symbol);
     // Jede Registrierung ist eine Deklaration; »mit«-Namen sind nur Zweitnamen
     if (semantik != NULL && erg != NULL && !erg->ist_mit_alias && !erg->ist_implizit)
@@ -10385,7 +10418,7 @@ sem_verweise_typ(SEM_t* semantik, SYN_knoten_t* spez, const BIS_feld_t* generik,
                 : NULL;
             if (modul != NULL && modul->zone != NULL)
             {
-                sem_verweis(semantik, spez->spanne, spf_sem_zone_symbol_suchen(modul->zone, s->assoziiert.name, false));
+                sem_verweis(semantik, spez->spanne, sem_modul_symbol(modul->zone, s->assoziiert.name));
             }
             else
             {

@@ -1822,7 +1822,8 @@ spf_syn_starten(SPF_syntax_t* syntax, g32 index)
 
         if (spf_syn_ist_schlüsselwort(syntax, SCHLÜSSELWORT_FREMD, 0) || spf_syn_ist_fremd_bereich(syntax)
         ||  spf_syn_ist_direktive(syntax, SCHLÜSSELWORT_WENN) || spf_syn_ist_direktive(syntax, SCHLÜSSELWORT_FEHLER)
-        ||  spf_syn_ist_parameter_direktive(syntax) || spf_syn_ist_direktive(syntax, SCHLÜSSELWORT_ANNAHME))
+        ||  spf_syn_ist_parameter_direktive(syntax) || spf_syn_ist_direktive(syntax, SCHLÜSSELWORT_ANNAHME)
+        ||  spf_syn_ist_direktive(syntax, SCHLÜSSELWORT_LOKAL))
         {
             spf_syn_element_einlesen(schöpfer->pspeicher, syntax, &eingelesen, true);
             continue;
@@ -1946,6 +1947,8 @@ static SYN_knoten_t* spf_syn_bedingt_einlesen(
 static void spf_syn_fehler_einlesen(
     BIS_speicher_t* speicher, SPF_syntax_t* syntax, BIS_Feld(SYN_knoten_t*)* liste, g32 art);
 static void spf_syn_parameter_melden(
+    BIS_speicher_t* speicher, SPF_syntax_t* syntax, SPF_spanne_t spanne, const char* text);
+static void spf_syn_lokal_melden(
     BIS_speicher_t* speicher, SPF_syntax_t* syntax, SPF_spanne_t spanne, const char* text);
 static void spf_syn_parameter_liste_einlesen(
     BIS_speicher_t* speicher, SPF_syntax_t* syntax, BIS_Feld(SYN_knoten_t*)* liste);
@@ -2454,6 +2457,13 @@ spf_syn_anweisung_einlesen_kern(BIS_speicher_t* speicher, SPF_syntax_t* syntax)
                 spf_syn_passt(syntax, SPF_GLIED_PUNKT);
                 anweisung = syn_anweisung_lade(speicher, knoten->spanne, knoten->ausdruck->text.wert);
             }
+        }
+
+        else if (spf_syn_ist_direktive(syntax, SCHLÜSSELWORT_LOKAL))
+        {
+            spf_syn_lokal_melden(speicher, syntax, spf_syn_weiter(syntax, 2)->spanne,
+                "#lokal steht nur auf Dateiebene, vor der ganzen Deklaration (auch vor '#marke').");
+            return spf_syn_anweisung_einlesen(speicher, syntax);
         }
 
         else if (spf_syn_ist_parameter_direktive(syntax))

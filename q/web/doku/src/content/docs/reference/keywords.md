@@ -58,6 +58,7 @@ sidebar:
 | `#import` | import a module, optionally with arguments: `#import "file.sss" { /NAME = value }` |
 | `#parameter` | declare the [parameters of a module](../../language/compile-time/#module-parameters) |
 | `#programmparameter` | declare [constants with one value in the whole program](../../language/compile-time/#program-parameters) |
+| `#lokal` | keep a [name inside its module](../../language/compile-time/#local-names) |
 | `#ausgabe` | debug-print any value with its structure in source notation without localization (e.g. `{ /x = 1; /y = 2,5 }`, `»text«`, `/Kreis(3,14)`) |
 | `#umgebung` | add a context field |
 | `#roh_ausgabe` | write a `[]N8` view to standard output unchanged; used by `std/ea.sss` |

@@ -11,6 +11,10 @@ Das Format orientiert sich an [Keep a Changelog](https://keepachangelog.com/de/1
   - Das Hauptprogramm setzt sie wie Modulparameter: `#import "protokoll.sss" { /AB = /Hinweis }`. Ein importiertes Modul darf das nicht, zwei verschiedene Werte sind ein Fehler (E0056).
   - Von außen: `--programmparameter protokoll.sss:AB=/Fehler` (mehrfach möglich) oder `bank/SetzeProgrammparameter(datei; name; quelltext)` in einer Werkbank. Diese Werte gehen dem Hauptprogramm vor.
   - Beispiel `d/beispiel_programmparameter.sss`.
+- **Lokale Namen (`sss-by8.4`, `k/module-parameters.md`):** `#lokal PUFFER || 4096.` hält einen Namen im Modul zurück, `#lokal { … }` mehrere, `#parameter (#lokal TIEFE | N64 = 128)` einen Parameter. Importeure können ihn nicht benutzen, und ein `#import` ohne Namen bringt ihn nicht mit.
+  - Ein Zugriff von außen meldet E0059 mit der Stelle der Deklaration statt »Unbekannter Bezeichner«. Dasselbe gilt für einen lokalen Typ in einer sichtbaren Signatur, einem Feld oder einem Alias.
+  - Der Language-Server schlägt lokale Namen hinter `Modul/` nicht mehr vor.
+  - Beispiel `d/beispiel_lokal.sss`.
 
 ## [0.57.0] - 2026-12-22
 
