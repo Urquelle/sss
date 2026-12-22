@@ -57,8 +57,8 @@ KanbanPrüfen || (ui | *Wieland)
         /Etwas(pr) =>
         {
             ui/MausBewegt(pr/x + 4,0; pr/y + 4,0).
-            ui/MausTaste(/Links; wahr; pr/x + 4,0; pr/y + 4,0).
-            ui/MausTaste(/Links; unwahr; pr/x + 4,0; pr/y + 4,0).
+            ui/MausTaste(/Links; /Gedrückt; pr/x + 4,0; pr/y + 4,0).
+            ui/MausTaste(/Links; /Losgelassen; pr/x + 4,0; pr/y + 4,0).
         }
         /Nichts => { annahme(unwahr). }
     }
@@ -88,7 +88,7 @@ KanbanPrüfen || (ui | *Wieland)
     weiche ui/Vorbild(sid1) { /Etwas(r) => { rs1 = r. } /Nichts => { annahme(unwahr). } }
 
     ui/MausBewegt(r10/x + 15,0; r10/y + 10,0).
-    ui/MausTaste(/Links; wahr; r10/x + 15,0; r10/y + 10,0).
+    ui/MausTaste(/Links; /Gedrückt; r10/x + 15,0; r10/y + 10,0).
     mit ui/Einzelbild(600,0; 360,0; 1,0; 0,016)
     {
         mit k |= ui/Kanban(»brett«; { /spaltenbreite = 220,0 })
@@ -106,7 +106,7 @@ KanbanPrüfen || (ui | *Wieland)
             mit s1 |= k/Spalte(»Fertig«; sp1_n) { für i | 0..N64(sp1_n) { mit s1/Karte(sp1[i]) {} } }
         }
     }
-    ui/MausTaste(/Links; unwahr; rs1/x + 40,0; rs1/y + 200,0).
+    ui/MausTaste(/Links; /Losgelassen; rs1/x + 40,0; rs1/y + 200,0).
     mit ui/Einzelbild(600,0; 360,0; 1,0; 0,016)
     {
         mit k |= ui/Kanban(»brett«; { /spaltenbreite = 220,0 })
@@ -232,11 +232,11 @@ WochenkalenderPrüfen || (ui | *Wieland)
             sx | D32 = tr/x + 10,0.
             sy | D32 = tr/y + 10,0.
             ui/MausBewegt(sx; sy).
-            ui/MausTaste(/Links; wahr; sx; sy).
+            ui/MausTaste(/Links; /Gedrückt; sx; sy).
             mit ui/Einzelbild(600,0; 440,0; 1,0; 0,016) { ui/Wochenkalender(»woche«; montag; termine). }
             ui/MausBewegt(sx; sy + stunde_h).
             mit ui/Einzelbild(600,0; 440,0; 1,0; 0,016) { ui/Wochenkalender(»woche«; montag; termine). }
-            ui/MausTaste(/Links; unwahr; sx; sy + stunde_h).
+            ui/MausTaste(/Links; /Losgelassen; sx; sy + stunde_h).
             mit ui/Einzelbild(600,0; 440,0; 1,0; 0,016) { ui/Wochenkalender(»woche«; montag; termine). }
         }
         /Nichts => { annahme(unwahr). }
@@ -426,11 +426,11 @@ GanttPrüfen || (ui | *Wieland)
             mx | D32 = br/x + br/breite * 0,5.
             my | D32 = br/y + br/höhe * 0,5.
             ui/MausBewegt(mx; my).
-            ui/MausTaste(/Links; wahr; mx; my).
+            ui/MausTaste(/Links; /Gedrückt; mx; my).
             mit ui/Einzelbild(640,0; 220,0; 1,0; 0,016) { ui/Gantt(»plan«; aufgaben; start; 28; { /heute = 10 }). }
             ui/MausBewegt(mx + 56,0; my).
             mit ui/Einzelbild(640,0; 220,0; 1,0; 0,016) { ui/Gantt(»plan«; aufgaben; start; 28; { /heute = 10 }). }
-            ui/MausTaste(/Links; unwahr; mx + 56,0; my).
+            ui/MausTaste(/Links; /Losgelassen; mx + 56,0; my).
             mit ui/Einzelbild(640,0; 220,0; 1,0; 0,016) { ui/Gantt(»plan«; aufgaben; start; 28; { /heute = 10 }). }
         }
         /Nichts => { annahme(unwahr). }

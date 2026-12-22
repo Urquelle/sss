@@ -228,8 +228,8 @@ impl Maler für KurvenMaler
         {
             gx | D32 = p/x + p/breite * D32(i) * 0,25.
             gy | D32 = p/y + p/höhe * D32(i) * 0,25.
-            z/Linie(gx; p/y; gx; p/y + p/höhe; 1,0; gitter_f; unwahr).
-            z/Linie(p/x; gy; p/x + p/breite; gy; 1,0; gitter_f; unwahr).
+            z/Linie(gx; p/y; gx; p/y + p/höhe; 1,0; gitter_f; /Gerade).
+            z/Linie(p/x; gy; p/x + p/breite; gy; 1,0; gitter_f; /Gerade).
         }
 
         ## Achsenbeschriftungen
@@ -519,8 +519,8 @@ impl Maler für ZeitleistenMaler
 
         ## Kopfband und Trennlinien
         z/RundRechteckEcken({ /x = r/x; /y = r/y; /breite = r/breite; /höhe = ZEIT_KOPF_H }; radius; radius; 0,0; 0,0; t/Farbe(/FlächeGedämpft)).
-        z/Linie(r/x; zeit_y; r/x + r/breite; zeit_y; 1,0; t/Farbe(/Rahmen); unwahr).
-        z/Linie(zeit_x; r/y; zeit_x; r/y + r/höhe; 1,0; t/Farbe(/Rahmen); unwahr).
+        z/Linie(r/x; zeit_y; r/x + r/breite; zeit_y; 1,0; t/Farbe(/Rahmen); /Gerade).
+        z/Linie(zeit_x; r/y; zeit_x; r/y + r/höhe; 1,0; t/Farbe(/Rahmen); /Gerade).
 
         ts_kopf | Textstil = { /rolle = /Mittel; /größe = 11,5; /ellipsis = wahr }.
         z/TextMittig(ego/satz; »Spuren«; { /x = r/x + 10,0; /y = r/y; /breite = lb - 16,0; /höhe = ZEIT_KOPF_H }; &ts_kopf; t/Farbe(/TextSekundär)).
@@ -543,8 +543,8 @@ impl Maler für ZeitleistenMaler
                 tx | D32 = ZeitleisteZeitZuX(zeit_x; zeit_b; ego/sicht_anfang; ego/sicht_ende; tt).
                 wenn tx >= zeit_x - 2,0 ∧ tx <= zeit_x + zeit_b + 2,0
                 {
-                    z/Linie(tx; r/y + 18,0; tx; zeit_y; 1,0; t/Farbe(/RahmenStark); unwahr).
-                    z/Linie(tx; zeit_y; tx; zeit_y + zeit_h; 1,0; t/Farbe(/RahmenLeise); unwahr).
+                    z/Linie(tx; r/y + 18,0; tx; zeit_y; 1,0; t/Farbe(/RahmenStark); /Gerade).
+                    z/Linie(tx; zeit_y; tx; zeit_y + zeit_h; 1,0; t/Farbe(/RahmenLeise); /Gerade).
                     ## Kurze Lineal-Beschriftung auf dem Stapel
                     puf | [12]N8 = {}.
                     pl | N64 = 0.
@@ -618,7 +618,7 @@ impl Maler für ZeitleistenMaler
                 z/Rechteck({ /x = r/x; /y = ry; /breite = r/breite; /höhe = ZEIT_SPUR_H }; MitAlpha(t/Farbe(/AkzentLeise); 0,6)).
             }
             rund | D32 = EckenEinzug(ry + ZEIT_SPUR_H; r/y; r/y + r/höhe; radius).
-            z/Linie(r/x + rund; ry + ZEIT_SPUR_H; r/x + r/breite - rund; ry + ZEIT_SPUR_H; 1,0; t/Farbe(/RahmenLeise); unwahr).
+            z/Linie(r/x + rund; ry + ZEIT_SPUR_H; r/x + r/breite - rund; ry + ZEIT_SPUR_H; 1,0; t/Farbe(/RahmenLeise); /Gerade).
 
             farbe_t | FarbToken = ReihenToken(si).
             wenn sp/farbe != /Standard { farbe_t = FarbtonToken(sp/farbe). }
@@ -1133,10 +1133,9 @@ impl Wieland
             }
             sonst wenn rx != 0,0 ∨ (ego/eingabe/umschalt ∧ ry != 0,0)
             {
-                delta | D32 = rx.
-                wenn delta == 0,0 { delta = ry. }
+                wenn rx == 0,0 { rx = 0,0 - ry. }
                 sp | D32 = z/sicht_ende - z/sicht_anfang.
-                vers | D32 = (0,0 - delta) * sp * 0,1.
+                vers | D32 = rx * sp * 0,1.
                 z/sicht_anfang = Begrenze(z/sicht_anfang + vers; anfang; Max(anfang; ende - sp)).
                 z/sicht_ende = z/sicht_anfang + sp.
             }

@@ -249,13 +249,6 @@ ZIEH_SCHWELLE || 3,0.
 ## Zeit für einen Doppelklick in Sekunden
 DOPPELKLICK_ZEIT || 0,4.
 
-##* In welcher Achse das Mausrad blättert
-Radachse || variante(N8)
-{
-    Senkrecht.
-    Waagerecht.
-}
-
 ##* Die Leiste am rechten Rand der sichtbaren Fläche und ihr Daumen beim Versatz `y`, im Verhältnis von Sicht zu Inhalt;
 ##* der Daumen ist leer, wenn es nichts zu blättern gibt
 LeisteSenkrecht || (k | *Knoten; y | D32) -> (leiste | Rechteck = {}; daumen | Rechteck = {})
@@ -579,8 +572,9 @@ impl Wieland
         ego/eingabe/zeiger_da = unwahr.
     }
 
-    MausTaste || (*ego; knopf | Mausknopf; gedrückt | Bool; x | D32; y | D32)
+    MausTaste || (*ego; knopf | Mausknopf; stellung | Tastenstellung; x | D32; y | D32)
     {
+        gedrückt | Bool = stellung == /Gedrückt.
         ego/MausBewegt(x; y).
         weiche knopf
         {
@@ -655,7 +649,12 @@ impl Wieland
         weiche e
         {
             /MausBewegt { /x; /y } => { ego/MausBewegt(D32(x); D32(y)). }
-            /MausTaste(m) => { ego/MausTaste(m/knopf; m/gedrückt; D32(m/x); D32(m/y)). }
+            /MausTaste(m) =>
+            {
+                stellung | Tastenstellung = /Losgelassen.
+                wenn m/gedrückt { stellung = /Gedrückt. }
+                ego/MausTaste(m/knopf; stellung; D32(m/x); D32(m/y)).
+            }
             /MausRad(r) => { ego/MausRad(r/dx; r/dy). }
             /TasteGedrückt(t) => { ego/TasteGedrückt(t). }
             /TasteLosgelassen(t) => { ego/TasteLosgelassen(t). }
@@ -1081,7 +1080,7 @@ impl Wieland
 
     ##* Gibt den Weg des Mausrads in einer Achse dem Innersten unter dem Zeiger: einer Komponente, die das Rad selbst nimmt,
     ##* oder einem Blätterbereich mit Platz in dieser Achse. `wahr`, wenn es einen Empfänger gibt.
-    RadVerteilen || (*ego; achse | Radachse; weg | D32) -> Bool
+    RadVerteilen || (*ego; achse | Kastenachse; weg | D32) -> Bool
     {
         ein | *Eingabe = &ego/eingabe.
         i | N64 = ego/treffer_vorher/länge.
@@ -1790,7 +1789,7 @@ TextFormat || (ui | *Wieland; format | Text; werte | ..*dyn Formatierbar) -> Tex
 Annäherung || (ui | *Wieland; id | Kennung; ziel | D32; dauer | D32 = DAUER_ZUSTAND) -> D32
 {
     ü | *Übergang = Zustand(ui; Übergang; id).
-    ü/Ziel(ziel; dauer; ui/palette/reduzierte_bewegung).
+    ü/Ziel(ziel; dauer; ui/palette/Bewegung()).
     wenn ü/Schritt(ui/delta) { ui/Animiert(). }
     ergo ü/wert.
 }
@@ -1801,6 +1800,6 @@ FederZu || (ui | *Wieland; id | Kennung; ziel | D32) -> D32
     f; neu |= ZustandNeu(ui; Feder; id).
     wenn neu { *f = Feder/Federnd(ziel). }
     f/ziel = ziel.
-    wenn f/Schritt(ui/delta; ui/palette/reduzierte_bewegung) { ui/Animiert(). }
+    wenn f/Schritt(ui/delta; ui/palette/Bewegung()) { ui/Animiert(). }
     ergo f/wert.
 }

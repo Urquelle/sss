@@ -43,8 +43,8 @@ KlickAuf || (ui | *Wieland; r | Rechteck)
     x | D32 = r/x + r/breite * 0,5.
     y | D32 = r/y + r/höhe * 0,5.
     ui/MausBewegt(x; y).
-    ui/MausTaste(/Links; wahr; x; y).
-    ui/MausTaste(/Links; unwahr; x; y).
+    ui/MausTaste(/Links; /Gedrückt; x; y).
+    ui/MausTaste(/Links; /Losgelassen; x; y).
 }
 
 Drücke || (ui | *Wieland; t | Taste; strg | Bool = unwahr; umschalt | Bool = unwahr)

@@ -309,7 +309,7 @@ impl Wieland
     Kommentarknopf || (*ego; id | Kennung; symbol | Option[SymbolArt]; text | Text; farbe | FarbToken) -> Bool
     {
         t | *Farbtafel = ego/Maße().
-        i | Interaktion = ego/Bediene(id; wahr).
+        i | Interaktion = ego/Bediene(id).
         rand | Farbe = {}.
         wenn i/fokus_sichtbar { rand = ego/Farbe(/Fokusring). }
         mit ego/Zeile({
@@ -469,7 +469,7 @@ impl Wieland
         id | Kennung = ego/Kennung(beschriftung).
         z | *ÜberlegungZustand = Zustand(ego; ÜberlegungZustand; ego/KennungAus(id; »zustand«)).
         wenn stil/denkt != z/dachte { z/offen = stil/denkt. z/dachte = stil/denkt. }
-        i | Interaktion = ego/Bediene(id; wahr).
+        i | Interaktion = ego/Bediene(id).
         wenn i/geklickt { z/offen = ¬z/offen. }
         titel | Text = stil/titel.
         wenn titel/länge == 0
@@ -508,7 +508,7 @@ impl Wieland
         id | Kennung = ego/Kennung(beschriftung).
         z | *WerkzeugZustand = Zustand(ego; WerkzeugZustand; ego/KennungAus(id; »zustand«)).
         klappbar | Bool = stil/eingabe/länge > 0 ∨ stil/ausgabe/länge > 0.
-        i | Interaktion = ego/Bediene(id; klappbar).
+        i | Interaktion = ego/Bediene(id; { /deaktiviert = ¬klappbar }).
         wenn i/geklickt { z/offen = ¬z/offen. }
         rand | Farbe = ego/Farbe(/RahmenLeise).
         rb | D32 = 1,0.
@@ -747,7 +747,7 @@ impl Wieland
             {
                 q | *Quelle = &quellen[k].
                 kid | Kennung = KennungNr(id; k).
-                i | Interaktion = ego/Bediene(kid; wahr).
+                i | Interaktion = ego/Bediene(kid).
                 wenn i/geklickt { erg = G32(k). }
                 rand | Farbe = FarbeMischen(ego/Farbe(/RahmenLeise); ego/Farbe(/RahmenStark); ego/Schweben(kid; i/schwebt)).
                 rb | D32 = 1,0.
@@ -788,7 +788,7 @@ impl Wieland
     {
         t | *Farbtafel = ego/Maße().
         id | Kennung = ego/Kennung(beschriftung).
-        i | Interaktion = ego/Bediene(id; wahr).
+        i | Interaktion = ego/Bediene(id).
         h | D32 = ego/Schweben(id; i/schwebt).
         rand | Farbe = {}.
         wenn i/fokus_sichtbar { rand = ego/Farbe(/Fokusring). }
@@ -953,8 +953,8 @@ impl Wieland
                         erg/aufnehmen = ego/Symbolknopf(»aufnehmen«; /Mikrofon; geist).
                         ego/Kurzinfo(ego/Kennung(»aufnehmen«); »Sprachnachricht aufnehmen«).
                     }
-                    wenn stil/beschäftigt { erg/angehalten = ego/Rundknopf(»anhalten«; /Quadrat; »Anhalten«; wahr). }
-                    sonst wenn ego/Rundknopf(»senden«; /PfeilOben; »Senden«; bereit) { erg/abgeschickt = wahr. ego/NimmFokus(feld). }
+                    wenn stil/beschäftigt { erg/angehalten = ego/Rundknopf(»anhalten«; /Quadrat; »Anhalten«). }
+                    sonst wenn ego/Rundknopf(»senden«; /PfeilOben; »Senden«; { /deaktiviert = ¬bereit }) { erg/abgeschickt = wahr. ego/NimmFokus(feld). }
                 }
             }
         }
@@ -962,17 +962,17 @@ impl Wieland
     }
 
     ## Ein runder Knopf im Akzent
-    Rundknopf || (*ego; beschriftung | Text; symbol | SymbolArt; name | Text; aktiv | Bool) -> Bool
+    Rundknopf || (*ego; beschriftung | Text; symbol | SymbolArt; name | Text; stil | Steuerstil = {}) -> Bool
     {
         id | Kennung = ego/Kennung(beschriftung).
-        i | Interaktion = ego/Bediene(id; aktiv).
+        i | Interaktion = ego/Bediene(id; stil).
         fläche | Farbe = FarbeMischen(ego/Farbe(/Akzent); ego/Farbe(/AkzentStark); ego/Schweben(id; i/schwebt)).
         schrift | Farbe = ego/Farbe(/AkzentVordergrund).
-        wenn ¬aktiv { fläche = ego/Farbe(/SteuerBahn). schrift = ego/Farbe(/TextGedämpft). }
+        wenn stil/deaktiviert { fläche = ego/Farbe(/SteuerBahn). schrift = ego/Farbe(/TextGedämpft). }
         rand | Farbe = {}.
         wenn i/fokus_sichtbar { rand = ego/Farbe(/Fokusring). }
         mit ego/Zeile({
-            /kennung = id; /interaktiv = aktiv; /fokussierbar = aktiv; /breite = /Punkt(30,0); /höhe = /Punkt(30,0); /haupt = /Mitte; /quer = /Mitte;
+            /kennung = id; /interaktiv = ¬stil/deaktiviert; /fokussierbar = ¬stil/deaktiviert; /breite = /Punkt(30,0); /höhe = /Punkt(30,0); /haupt = /Mitte; /quer = /Mitte;
             /dekor = { /füllung = fläche; /radius = 15,0; /rand_farbe = rand; /rand_breite = 2,0 }
         })
         {
@@ -1016,7 +1016,7 @@ impl Wieland
             ego/Textblatt(SpielzeitText(ego; sekunden); { /rolle = /Mittel; /größe = t/text_sm }; ego/Farbe(/Vordergrund); { /breite = /Punkt(36,0) }).
             ego/Sprachwelle(»aufnahme«; pegel; { /raster = 3,0 }).
             erg/aufnahme_verworfen = ego/Knopf(»Verwerfen«; { /art = /Geist; /größe = /Klein }) ∨ ego/NimmTaste(/Escape).
-            erg/aufnahme_gesendet = ego/Rundknopf(»senden«; /PfeilOben; »Senden«; wahr).
+            erg/aufnahme_gesendet = ego/Rundknopf(»senden«; /PfeilOben; »Senden«).
         }
     }
 }

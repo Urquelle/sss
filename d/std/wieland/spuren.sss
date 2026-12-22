@@ -650,7 +650,7 @@ impl SpurenLauf
         z/b_von = Min(Max(von; ego/von); ego/bis - spanne).
         z/b_bis = z/b_von + spanne.
         z/fahrt = Übergang/Neu(0,0).
-        z/fahrt/Ziel(1,0; 0,35; ego/ui/palette/reduzierte_bewegung).
+        z/fahrt/Ziel(1,0; 0,35; ego/ui/palette/Bewegung()).
         z/fährt = wahr.
     }
 
@@ -1320,7 +1320,7 @@ NimmListenwahl || (ui | *Wieland; gewählt | *G32; anzahl | N64; seite | G32 = 1
 }
 
 ##* Hintergrund einer Zeile, die gewählt sein kann
-Zeilenfüllung || (ui | *Wieland; id | Kennung; schwebt | Bool; gewählt | Bool) -> Farbe
+Zeilenfüllung || (ui | *Wieland; id | Kennung; schwebt | Bool; gewählt | Bool = unwahr) -> Farbe
 {
     wenn gewählt { ergo ui/Farbe(/AkzentLeise). }
     ergo MitAlpha(ui/Farbe(/Schweben); ui/Schweben(id; schwebt)).

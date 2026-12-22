@@ -58,12 +58,12 @@ impl Maler für DrehreglerInhalt
         start | D32 = D32(TAU) * 0,375.
         länge | D32 = D32(TAU) * 0,75.
         wenn ego/fokus { zeichner/Kreis(mx; my; r + 4,0; {}; 2,0; ego/ring). }
-        zeichner/Bogen(mx; my; r; 5,0; start; länge; ego/spur; wahr).
-        wenn ego/anteil > 0,005 { zeichner/Bogen(mx; my; r; 5,0; start; länge * ego/anteil; ego/füllung; wahr). }
+        zeichner/Bogen(mx; my; r; 5,0; start; länge; ego/spur; /Rund).
+        wenn ego/anteil > 0,005 { zeichner/Bogen(mx; my; r; 5,0; start; länge * ego/anteil; ego/füllung; /Rund). }
         zeichner/Kreis(mx; my; r - 8,0; ego/knopf; 1,0; ego/knopf_rand).
         w | D32 = start + länge * ego/anteil.
         zeichner/Linie(mx + Kos(w) * (r - 8,0) * 0,3; my + Sin(w) * (r - 8,0) * 0,3;
-                       mx + Kos(w) * (r - 8,0) * 0,85; my + Sin(w) * (r - 8,0) * 0,85; 3,0; ego/zeiger; wahr).
+                       mx + Kos(w) * (r - 8,0) * 0,85; my + Sin(w) * (r - 8,0) * 0,85; 3,0; ego/zeiger; /Rund).
     }
 }
 
@@ -571,7 +571,7 @@ impl Wieland
         id | Kennung = ego/Kennung(beschriftung).
         z | *RekorderZustand = Zustand(ego; RekorderZustand; ego/KennungAus(id; »rekorder«)).
         aktiv | Bool = ¬stil/deaktiviert.
-        i | Interaktion = ego/Bediene(id; aktiv).
+        i | Interaktion = ego/Bediene(id; { /deaktiviert = ¬aktiv }).
         wenn ¬i/fokussiert { z/aufnahme = unwahr. }
         wenn aktiv ∧ i/geklickt ∧ ¬z/aufnahme { z/aufnahme = wahr. }
         sonst wenn aktiv ∧ z/aufnahme
@@ -688,7 +688,7 @@ impl Wieland
         t | *Farbtafel = ego/Maße().
         id | Kennung = ego/Kennung(beschriftung).
         aktiv | Bool = ¬stil/deaktiviert.
-        i | Interaktion = ego/Bediene(id; aktiv).
+        i | Interaktion = ego/Bediene(id; { /deaktiviert = ¬aktiv }).
         erg/geklickt = i/geklickt.
         darüber | Bool = unwahr.
         weiche ego/Vorbild(id)

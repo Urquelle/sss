@@ -17,8 +17,8 @@ Platz || (ui | *Wieland; id | Kennung) -> Rechteck
 
 Klick || (ui | *Wieland; x | D32; y | D32)
 {
-    ui/MausTaste(/Links; wahr; x; y).
-    ui/MausTaste(/Links; unwahr; x; y).
+    ui/MausTaste(/Links; /Gedrückt; x; y).
+    ui/MausTaste(/Links; /Losgelassen; x; y).
 }
 
 ##* Klickt in die Mitte der Komponente aus dem vorigen Einzelbild; sie muss dort gestanden haben
@@ -140,7 +140,7 @@ AbfragePrüfen || (ui | *Wieland)
     PrüfeWahr(AbfragePasst(felder; &q; werte); »leer passt alles«).
     PrüfeGleich(AbfrageText(ui; felder; &q); »alles«; »leer als Text«).
     q/FügeRegelEin(0; 1; 0; »offen«).
-    g | N64 = q/FügeGruppeEin(0; wahr).
+    g | N64 = q/FügeGruppeEin(0; /Eine).
     q/FügeRegelEin(g; 2; 2; »5«).
     q/FügeRegelEin(g; 0; 4; »BERICHT«).
     PrüfeGleich(AbfrageText(ui; felder; &q); »Status ist offen und (Punkte größer als 5 oder Titel beginnt mit ›BERICHT‹)«; »als Text«).

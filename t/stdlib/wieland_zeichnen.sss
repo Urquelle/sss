@@ -308,27 +308,27 @@ FormenPrüfen || ()
 
     ## Linie: waagerecht, 4 Punkte dick, gerade Enden
     b/zeichner/Beginne(D32(BREITE); D32(HÖHE); 1,0).
-    b/zeichner/Linie(10,0; 20,0; 40,0; 20,0; 4,0; Blau(); unwahr).
+    b/zeichner/Linie(10,0; 20,0; 40,0; 20,0; 4,0; Blau(); /Gerade).
     BühneZeichnen(&b).
     annahme(Gleichfarbig(Pixel(&b/einheit; b/ziel; 25; 20); 30; 60; 220; 3)).
     annahme(Gleichfarbig(Pixel(&b/einheit; b/ziel; 25; 25); 255; 255; 255; 0)).
     annahme(Gleichfarbig(Pixel(&b/einheit; b/ziel; 7; 20); 255; 255; 255; 0)).
     ## Mit runden Enden ragt sie um die halbe Dicke hinaus
     b/zeichner/Beginne(D32(BREITE); D32(HÖHE); 1,0).
-    b/zeichner/Linie(10,0; 20,0; 40,0; 20,0; 6,0; Blau(); wahr).
+    b/zeichner/Linie(10,0; 20,0; 40,0; 20,0; 6,0; Blau(); /Rund).
     BühneZeichnen(&b).
     annahme(Pixel(&b/einheit; b/ziel; 8; 20)/r < 100).
     annahme(Gleichfarbig(Pixel(&b/einheit; b/ziel; 5; 20); 255; 255; 255; 0)).
     ## Schräg: ein Punkt auf der Mitte der Diagonale ist gedeckt
     b/zeichner/Beginne(D32(BREITE); D32(HÖHE); 1,0).
-    b/zeichner/Linie(10,0; 10,0; 40,0; 40,0; 4,0; Rot(); wahr).
+    b/zeichner/Linie(10,0; 10,0; 40,0; 40,0; 4,0; Rot(); /Rund).
     BühneZeichnen(&b).
     annahme(Gleichfarbig(Pixel(&b/einheit; b/ziel; 25; 25); 220; 40; 40; 3)).
     annahme(Gleichfarbig(Pixel(&b/einheit; b/ziel; 25; 33); 255; 255; 255; 0)).
 
     ## Bogen: ein Viertelkreis rechts unten (von 0 bis π/2) um (32; 24), Radius 14
     b/zeichner/Beginne(D32(BREITE); D32(HÖHE); 1,0).
-    b/zeichner/Bogen(32,0; 24,0; 14,0; 4,0; 0,0; D32(PI) * 0,5; Blau(); wahr).
+    b/zeichner/Bogen(32,0; 24,0; 14,0; 4,0; 0,0; D32(PI) * 0,5; Blau(); /Rund).
     BühneZeichnen(&b).
     ## rechts (Winkel 0): gedeckt
     annahme(Gleichfarbig(Pixel(&b/einheit; b/ziel; 46; 24); 30; 60; 220; 3)).
@@ -863,7 +863,7 @@ SzeneVergleich || (einheit | *dyn Grafikeinheit) -> Bild
 
 GpuVergleichPrüfen || ()
 {
-    gpu; f |= D3D12Grafikeinheit/Neu(wahr; wahr).
+    gpu; f |= D3D12Grafikeinheit/Neu({ /software = wahr; /prüfschicht = wahr }).
     wenn f/IstNio() { ergo. }
     soft | Softwaregrafikeinheit = Softwaregrafikeinheit/Neu().
     final soft/Freigeben().

@@ -31,15 +31,15 @@ KlickAuf || (ui | *Wieland; r | Rechteck)
 {
     x | D32 = r/x + r/breite * 0,5.
     y | D32 = r/y + r/höhe * 0,5.
-    ui/MausTaste(/Links; wahr; x; y).
-    ui/MausTaste(/Links; unwahr; x; y).
+    ui/MausTaste(/Links; /Gedrückt; x; y).
+    ui/MausTaste(/Links; /Losgelassen; x; y).
 }
 
 ##* Ein Klick an einer Stelle
 KlickBei || (ui | *Wieland; x | D32; y | D32)
 {
-    ui/MausTaste(/Links; wahr; x; y).
-    ui/MausTaste(/Links; unwahr; x; y).
+    ui/MausTaste(/Links; /Gedrückt; x; y).
+    ui/MausTaste(/Links; /Losgelassen; x; y).
 }
 
 Drücke || (ui | *Wieland; t | Taste; strg | Bool = unwahr; umschalt | Bool = unwahr)
@@ -89,7 +89,7 @@ ReglerPrüfen || (ui | *Wieland)
     ## 50 Punkte nach oben ziehen: ein Viertel mehr
     mx | D32 = dr/x + 32,0.
     my | D32 = dr/y + 32,0.
-    ui/MausTaste(/Links; wahr; mx; my).
+    ui/MausTaste(/Links; /Gedrückt; mx; my).
     ReglerBild(ui; &w).
     ui/MausBewegt(mx; my - 50,0).
     ReglerBild(ui; &w).
@@ -101,7 +101,7 @@ ReglerPrüfen || (ui | *Wieland)
     ui/MausBewegt(mx; my + 50,0).
     ReglerBild(ui; &w).
     annahme(Nahe(w/dreh; 0,25; 0,01)).
-    ui/MausTaste(/Links; unwahr; mx; my + 50,0).
+    ui/MausTaste(/Links; /Losgelassen; mx; my + 50,0).
     ReglerBild(ui; &w).
     annahme(Nahe(w/dreh; 0,25; 0,01)).
     ## Doppelklick setzt den Standardwert
@@ -129,13 +129,13 @@ ReglerPrüfen || (ui | *Wieland)
     ## Fader: 36 breit, 120 hoch; ein Druck oben setzt das Maximum
     fa | Rechteck = Fläche(ui; ui/Kennung(»Lautstärke##f«)).
     annahme(Nahe(fa/breite; 36,0; 0,01) ∧ Nahe(fa/höhe; 120,0; 0,01)).
-    ui/MausTaste(/Links; wahr; fa/x + 18,0; fa/y + 5,0).
+    ui/MausTaste(/Links; /Gedrückt; fa/x + 18,0; fa/y + 5,0).
     ReglerBild(ui; &w).
     annahme(Nahe(w/fader; 100,0; 0,001) ∧ w/f_geändert).
     ui/MausBewegt(fa/x + 18,0; fa/y + 10,0 + 50,0).
     ReglerBild(ui; &w).
     annahme(Nahe(w/fader; 50,0; 0,5)).
-    ui/MausTaste(/Links; unwahr; fa/x + 18,0; fa/y + 60,0).
+    ui/MausTaste(/Links; /Losgelassen; fa/x + 18,0; fa/y + 60,0).
     ReglerBild(ui; &w).
     ui/FordereFokus(ui/Kennung(»Lautstärke##f«)).
     w/fader = 40,0.

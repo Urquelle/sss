@@ -66,8 +66,8 @@ Klick || (ui | *Wieland; kennung | Kennung)
         {
             x | D32 = (r/x + r/breite * 0,5) * SKALIERUNG.
             y | D32 = (r/y + r/höhe * 0,5) * SKALIERUNG.
-            ui/MausTaste(/Links; wahr; x; y).
-            ui/MausTaste(/Links; unwahr; x; y).
+            ui/MausTaste(/Links; /Gedrückt; x; y).
+            ui/MausTaste(/Links; /Losgelassen; x; y).
         }
         /Nichts => {}
     }

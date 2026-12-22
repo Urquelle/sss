@@ -82,14 +82,14 @@ KurveneditorPrüfen || (ui | *Wieland)
     dy | D32 = pr/y + pr/höhe * 0,2.
     ## Zwei schnelle Klicks ergeben einen Doppelklick
     ui/MausBewegt(dx; dy).
-    ui/MausTaste(/Links; wahr; dx; dy).
-    ui/MausTaste(/Links; unwahr; dx; dy).
+    ui/MausTaste(/Links; /Gedrückt; dx; dy).
+    ui/MausTaste(/Links; /Losgelassen; dx; dy).
     mit ui/Einzelbild(500,0; 300,0; 1,0; 0,05)
     {
         ui/Kurveneditor(»verlauf«; keys; &anzahl; { /x_max = 2,0; /gewählt = /Etwas(&wahl) }).
     }
-    ui/MausTaste(/Links; wahr; dx; dy).
-    ui/MausTaste(/Links; unwahr; dx; dy).
+    ui/MausTaste(/Links; /Gedrückt; dx; dy).
+    ui/MausTaste(/Links; /Losgelassen; dx; dy).
     mit ui/Einzelbild(500,0; 300,0; 1,0; 0,05)
     {
         erg = ui/Kurveneditor(»verlauf«; keys; &anzahl; { /x_max = 2,0; /gewählt = /Etwas(&wahl) }).
@@ -117,7 +117,7 @@ KurveneditorPrüfen || (ui | *Wieland)
     gx1; gy1; gx2; gy2 |= KurveSegmentGriffe(akt3; 1).
     hx; hy |= KurveZuPunkt(pr; 0,0; 2,0; 0,0; 1,0; gx1; gy1).
     ui/MausBewegt(hx; hy).
-    ui/MausTaste(/Links; wahr; hx; hy).
+    ui/MausTaste(/Links; /Gedrückt; hx; hy).
     mit ui/Einzelbild(500,0; 300,0; 1,0; 0,016)
     {
         ui/Kurveneditor(»verlauf«; keys; &anzahl; { /x_max = 2,0; /gewählt = /Etwas(&wahl) }).
@@ -127,7 +127,7 @@ KurveneditorPrüfen || (ui | *Wieland)
     {
         erg = ui/Kurveneditor(»verlauf«; keys; &anzahl; { /x_max = 2,0; /gewählt = /Etwas(&wahl) }).
     }
-    ui/MausTaste(/Links; unwahr; hx + 20,0; hy - 25,0).
+    ui/MausTaste(/Links; /Losgelassen; hx + 20,0; hy - 25,0).
     mit ui/Einzelbild(500,0; 300,0; 1,0; 0,016)
     {
         ui/Kurveneditor(»verlauf«; keys; &anzahl; { /x_max = 2,0; /gewählt = /Etwas(&wahl) }).
@@ -192,8 +192,8 @@ ZeitleistePrüfen || (ui | *Wieland)
     zeit_b | D32 = zr/breite - lb.
     klick_x | D32 = zeit_x + zeit_b * 0,5.
     ui/MausBewegt(klick_x; zr/y + 10,0).
-    ui/MausTaste(/Links; wahr; klick_x; zr/y + 10,0).
-    ui/MausTaste(/Links; unwahr; klick_x; zr/y + 10,0).
+    ui/MausTaste(/Links; /Gedrückt; klick_x; zr/y + 10,0).
+    ui/MausTaste(/Links; /Losgelassen; klick_x; zr/y + 10,0).
     mit ui/Einzelbild(620,0; 200,0; 1,0; 0,016)
     {
         erg = ui/Zeitleiste(»szene«; spuren; &zeit; { /ende = 5,0; /fps = 24,0 }).
@@ -226,12 +226,12 @@ ZeitleistePrüfen || (ui | *Wieland)
     c0_x | D32 = ZeitleisteZeitZuX(zeit_x; zeit_b; 0,0; 5,0; 0,5).
     c_y | D32 = zr/y + ZEIT_KOPF_H + ZEIT_SPUR_H + 14,0.
     ui/MausBewegt(c0_x + 2,0; c_y).
-    ui/MausTaste(/Links; wahr; c0_x + 2,0; c_y).
+    ui/MausTaste(/Links; /Gedrückt; c0_x + 2,0; c_y).
     mit ui/Einzelbild(620,0; 200,0; 1,0; 0,016) { ui/Zeitleiste(»szene«; spuren; &zeit; { /ende = 5,0; /fps = 24,0 }). }
     c1_x | D32 = ZeitleisteZeitZuX(zeit_x; zeit_b; 0,0; 5,0; 1,0).
     ui/MausBewegt(c1_x + 2,0; c_y).
     mit ui/Einzelbild(620,0; 200,0; 1,0; 0,016) { erg = ui/Zeitleiste(»szene«; spuren; &zeit; { /ende = 5,0; /fps = 24,0 }). }
-    ui/MausTaste(/Links; unwahr; c1_x + 2,0; c_y).
+    ui/MausTaste(/Links; /Losgelassen; c1_x + 2,0; c_y).
     mit ui/Einzelbild(620,0; 200,0; 1,0; 0,016) { ui/Zeitleiste(»szene«; spuren; &zeit; { /ende = 5,0; /fps = 24,0 }). }
     annahme(erg/clip_geändert).
     annahme(Abs(spuren[2]/clips[0]/anfang - 1,0) < 0,06).

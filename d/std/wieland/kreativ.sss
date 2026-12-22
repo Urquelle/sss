@@ -82,7 +82,7 @@ impl Wieland
             /Etwas(w) =>
             {
                 id | Kennung = ego/KennungAus(basis; »werkzeug«).
-                i | Interaktion = ego/KnopfKern(id; »«; { /art = /Geist; /größe = /Klein; /symbol = /Etwas(w/symbol); /deaktiviert = deaktiviert }; w/an; wahr).
+                i | Interaktion = ego/KnopfKern(id; »«; { /art = /Geist; /größe = /Klein; /symbol = /Etwas(w/symbol); /deaktiviert = deaktiviert }; { /an = w/an; /nur_symbol = wahr }).
                 wenn w/name/länge > 0 { ego/Kurzinfo(id; w/name). }
                 ergo i/geklickt.
             }
@@ -223,11 +223,17 @@ impl VerlaufsreglerInhalt
 
 REGLER_KNAUF || 9,0.
 
+Karofeld || variante(N8)
+{
+    Hell.
+    Dunkel.
+}
+
 ##* `farbe` über einem hellen oder dunkleren Feld eines Karos: deckend, damit sich gezeichnete Stücke überlappen dürfen
-ÜberKaro || (farbe | Farbe; hell | Bool) -> Farbe
+ÜberKaro || (farbe | Farbe; feld | Karofeld) -> Farbe
 {
     grund | D32 = 255,0.
-    wenn ¬hell { grund = 205,0. }
+    wenn feld == /Dunkel { grund = 205,0. }
     a | D32 = D32(farbe/a) : 255,0.
     ergo {
         /r = ZuByte((D32(farbe/r) * a + grund * (1,0 - a)) : 255,0); /g = ZuByte((D32(farbe/g) * a + grund * (1,0 - a)) : 255,0);
@@ -249,8 +255,8 @@ impl Maler für VerlaufsreglerInhalt
         g | Farbe = ego/grund.
         ## die runden Enden in der Farbe des Anfangs und des Endes, dazwischen schmale Stücke
         halb | D32 = dicke * 0,5.
-        z/RundRechteckEcken({ /x = x0 - halb; /y = oben; /breite = halb + 0,5; /höhe = dicke }; halb; 0,0; 0,0; halb; FarbeMischen(g; ÜberKaro(ego/FarbeBei(0,0); wahr); matt)).
-        z/RundRechteckEcken({ /x = x0 + weg - 0,5; /y = oben; /breite = halb + 0,5; /höhe = dicke }; 0,0; halb; halb; 0,0; FarbeMischen(g; ÜberKaro(ego/FarbeBei(1,0); wahr); matt)).
+        z/RundRechteckEcken({ /x = x0 - halb; /y = oben; /breite = halb + 0,5; /höhe = dicke }; halb; 0,0; 0,0; halb; FarbeMischen(g; ÜberKaro(ego/FarbeBei(0,0); /Hell); matt)).
+        z/RundRechteckEcken({ /x = x0 + weg - 0,5; /y = oben; /breite = halb + 0,5; /höhe = dicke }; 0,0; halb; halb; 0,0; FarbeMischen(g; ÜberKaro(ego/FarbeBei(1,0); /Hell); matt)).
         n | N32 = Max(N32(weg : 3,0) + 1; 1).
         bw | D32 = weg : D32(n).
         für i | 0..n
@@ -263,8 +269,9 @@ impl Maler für VerlaufsreglerInhalt
             wenn f/a == 255 { z/Rechteck({ /x = x; /y = oben; /breite = b; /höhe = dicke }; FarbeMischen(g; f; matt)). weiter. }
             für k | 0..3
             {
-                hell | Bool = (i : 2 + N32(k)) % 2 == 0.
-                z/Rechteck({ /x = x; /y = oben + D32(k) * 4,0; /breite = b; /höhe = 4,0 }; FarbeMischen(g; ÜberKaro(f; hell); matt)).
+                feld | Karofeld = /Dunkel.
+                wenn (i : 2 + N32(k)) % 2 == 0 { feld = /Hell. }
+                z/Rechteck({ /x = x; /y = oben + D32(k) * 4,0; /breite = b; /höhe = 4,0 }; FarbeMischen(g; ÜberKaro(f; feld); matt)).
             }
         }
         mx | D32 = x0 + weg * ego/anteil.
@@ -272,7 +279,7 @@ impl Maler für VerlaufsreglerInhalt
         wenn ego/fokus { z/Kreis(mx; my; REGLER_KNAUF + 3,0; {}; 2,0; ego/ring). }
         z/Schatten({ /x = mx - 8,0; /y = my - 7,0; /breite = 16,0; /höhe = 16,0 }; 8,0; 2,5; MitAlpha(Hex(0); 0,35 * matt)).
         z/Kreis(mx; my; REGLER_KNAUF; Hex(16777215)).
-        z/Kreis(mx; my; REGLER_KNAUF - 2,5; ÜberKaro(ego/FarbeBei(ego/anteil); wahr)).
+        z/Kreis(mx; my; REGLER_KNAUF - 2,5; ÜberKaro(ego/FarbeBei(ego/anteil); /Hell)).
     }
 }
 
@@ -284,7 +291,7 @@ impl Wieland
     {
         id | Kennung = ego/Kennung(beschriftung).
         erg | ReglerErgebnis = {}.
-        i | Interaktion = ego/Bediene(id; ¬stil/deaktiviert).
+        i | Interaktion = ego/Bediene(id; { /deaktiviert = stil/deaktiviert }).
         spanne | D32 = groß - klein.
         neu | D32 = Begrenze(*wert; klein; groß).
         wenn spanne > 0,0 ∧ ¬stil/deaktiviert
@@ -347,7 +354,7 @@ impl Wieland
                 {
                     ego/Blatt({
                         /breite = /Punkt(20,0); /höhe = /Punkt(20,0);
-                        /dekor = { /füllung = ÜberKaro(erg/farbe; wahr); /radius = 10,0; /rand_farbe = ego/Farbe(/Rahmen); /rand_breite = 1,0 }
+                        /dekor = { /füllung = ÜberKaro(erg/farbe; /Hell); /radius = 10,0; /rand_farbe = ego/Farbe(/Rahmen); /rand_breite = 1,0 }
                     }).
                 }
                 erg/werkzeug = ego/WerkzeugKnopf(id; stil/werkzeug; stil/deaktiviert).
@@ -417,7 +424,7 @@ impl Wieland
     {
         id | Kennung = ego/Kennung(beschriftung).
         erg | ReglerErgebnis = {}.
-        i | Interaktion = ego/Bediene(id; ¬stil/deaktiviert).
+        i | Interaktion = ego/Bediene(id; { /deaktiviert = stil/deaktiviert }).
         letzte | G32 = Max(groß; klein).
         neu | G32 = Begrenze(*wert; klein; letzte).
         wenn ¬stil/deaktiviert
@@ -539,7 +546,7 @@ impl Wieland
                 wenn ¬stil/ohne_mischen
                 {
                     mid | Kennung = ego/KennungAus(id; »mischen«).
-                    mi | Interaktion = ego/KnopfKern(mid; »«; { /art = /Geist; /größe = /Klein; /symbol = /Etwas(/Zufall) }; unwahr; wahr).
+                    mi | Interaktion = ego/KnopfKern(mid; »«; { /art = /Geist; /größe = /Klein; /symbol = /Etwas(/Zufall) }; { /nur_symbol = wahr }).
                     ego/Kurzinfo(mid; »Neu mischen«).
                     wenn mi/geklickt
                     {
@@ -566,7 +573,7 @@ impl Wieland
         t | *Farbtafel = ego/Maße().
         n | N64 = farben/länge.
         id | Kennung = KennungNr(basis; k).
-        i | Interaktion = ego/Bediene(id; wahr).
+        i | Interaktion = ego/Bediene(id).
         wenn i/geklickt ∧ k < gesperrt/länge { gesperrt[k] = ¬gesperrt[k]. erg/geändert = wahr. ego/Animiert(). }
         wenn i/fokussiert
         {
@@ -698,7 +705,7 @@ impl Wieland
     {
         t | *Farbtafel = ego/Maße().
         id | Kennung = KennungNr(basis; N64(k)).
-        i | Interaktion = ego/Bediene(id; wahr).
+        i | Interaktion = ego/Bediene(id).
         erg | Bool = i/geklickt.
         wenn i/fokussiert
         {
@@ -833,7 +840,7 @@ impl Wieland
         z; neu |= ZustandNeu(ego; SaatZustand; ego/KennungAus(id; »saat«)).
         wenn neu { z/würfel = Z/Zufall/AusSaat(KennungNr(id; N64(*saat))). }
         feld | Kennung = ego/KennungAus(id; »feld«).
-        i | Interaktion = ego/Bediene(feld; wahr).
+        i | Interaktion = ego/Bediene(feld).
         wenn i/fokussiert
         {
             wenn ego/NimmKürzel({ /taste = /C; /strg = wahr }) { ego/SchreibeZwischenablage(TextFormat(ego; »{}«; *saat)). }
@@ -871,7 +878,7 @@ impl Wieland
                 wid | Kennung = ego/KennungAus(id; »würfel«).
                 sid | Kennung = ego/KennungAus(id; »schloss«).
                 ## erst die Eingaben, damit die Ziffern schon dieses Einzelbilds stimmen
-                wi | Interaktion = ego/Bediene(wid; ¬*fest).
+                wi | Interaktion = ego/Bediene(wid; { /deaktiviert = *fest }).
                 wenn wi/geklickt ∧ ¬*fest
                 {
                     *saat = N32(z/würfel/Unter(4294967296)).
@@ -906,7 +913,7 @@ impl Wieland
                     }
                 }) { ego/Blatt({ /breite = /Punkt(16,0); /höhe = /Punkt(16,0); /maler = /Etwas(würfel) }). }
                 ego/Kurzinfo(wid; »Würfeln«).
-                si | Interaktion = ego/KnopfKern(sid; »«; { /art = /Geist; /größe = /Klein; /symbol = /Etwas(symbol) }; *fest; wahr).
+                si | Interaktion = ego/KnopfKern(sid; »«; { /art = /Geist; /größe = /Klein; /symbol = /Etwas(symbol) }; { /an = *fest; /nur_symbol = wahr }).
                 ego/Kurzinfo(sid; info).
                 wenn si/geklickt { *fest = ¬*fest. erg/geändert = wahr. ego/Animiert(). }
             }
@@ -1011,7 +1018,7 @@ impl Wieland
     Verhältnisregler || (*ego; beschriftung | Text; anteil | *D32; stil | VerhältnisreglerStil = {}) -> Bool
     {
         id | Kennung = ego/Kennung(beschriftung).
-        i | Interaktion = ego/Bediene(id; ¬stil/deaktiviert).
+        i | Interaktion = ego/Bediene(id; { /deaktiviert = stil/deaktiviert }).
         vorher | D32 = *anteil.
         neu | D32 = Begrenze(*anteil; 0,0; 1,0).
         wenn ¬stil/deaktiviert

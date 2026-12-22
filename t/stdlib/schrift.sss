@@ -995,7 +995,7 @@ GrafikPrüfen || ()
     PrüfeWahr(blau_pixel > 40; »OTF auf Softwaregrafikeinheit sichtbar«).
 
     ## Auf Windows zusätzlich gegen D3D12 (WARP + Prüfschicht) vergleichen!
-    d3d; fd |= D3D12Grafikeinheit/Neu(wahr; wahr).
+    d3d; fd |= D3D12Grafikeinheit/Neu({ /software = wahr; /prüfschicht = wahr }).
     wenn fd/IstIo()
     {
         final d3d/Freigeben().

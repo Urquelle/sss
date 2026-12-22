@@ -93,8 +93,8 @@ KlickAuf || (ui | *Wieland; id | Kennung)
         /Etwas(r) =>
         {
             ui/MausBewegt(r/x + 4,0; r/y + 4,0).
-            ui/MausTaste(/Links; wahr; r/x + 4,0; r/y + 4,0).
-            ui/MausTaste(/Links; unwahr; r/x + 4,0; r/y + 4,0).
+            ui/MausTaste(/Links; /Gedrückt; r/x + 4,0; r/y + 4,0).
+            ui/MausTaste(/Links; /Losgelassen; r/x + 4,0; r/y + 4,0).
         }
         /Nichts => { annahme(unwahr). }
     }

@@ -48,6 +48,21 @@ Mausknopf || variante
     Vor.
 }
 
+##* Was mit einer Taste oder einem Mausknopf geschah
+Tastenstellung || variante(N8)
+{
+    Gedrückt.
+    Losgelassen.
+}
+
+##* Ob ein neues Fenster gleich zu sehen ist
+Fenstersichtbarkeit || variante(N8)
+{
+    Sichtbar.
+    ##* Nicht zu sehen, etwa für Prüfungen
+    Unsichtbar.
+}
+
 ##* Tastendruck; `wiederholt` meldet die selbsttätige Wiederholung einer gehaltenen Taste
 Tastenereignis || schablone
 {
@@ -181,10 +196,10 @@ Fenster || schablone
 
 impl Fenster
 {
-    ##* Öffnet ein Fenster mit einer Fläche von `breite` mal `höhe` Pixeln; `sichtbar = unwahr`
-    ##* lässt es unsichtbar, etwa für Prüfungen.
+    ##* Öffnet ein Fenster mit einer Fläche von `breite` mal `höhe` Pixeln; `/Unsichtbar`
+    ##* zeigt es nicht, etwa für Prüfungen.
     ##* Fehler: `UngültigeGröße`, `UngültigesArgument`, `KeinSpeicher`, `NichtUnterstützt`, `System`
-    Öffnen || (titel | Text; breite | N64; höhe | N64; sichtbar | Bool = wahr;
+    Öffnen || (titel | Text; breite | N64; höhe | N64; sichtbarkeit | Fenstersichtbarkeit = /Sichtbar;
                wirt | *dyn Speicherwirt = umgebung/speicherwirt) -> (fenster | Ego = {}; fehler | Fehler = /KeinFehler)
     {
         wenn umgebung/thread_index != 0 { StdKern/Panik(»Fenster: nur im Hauptfaden«). }
@@ -207,7 +222,7 @@ impl Fenster
                 z/bild = Liste[Farbe]/Neu(wirt).
                 z/skaliert = Liste[N32]/Neu(wirt).
                 z/offen = wahr.
-                geöffnet | Fehler = FensterOsÖffnen(z; titel; breite; höhe; sichtbar).
+                geöffnet | Fehler = FensterOsÖffnen(z; titel; breite; höhe; sichtbarkeit).
                 wenn geöffnet/IstNio()
                 {
                     z/ereignisse/Freigeben().

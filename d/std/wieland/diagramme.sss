@@ -293,7 +293,7 @@ DiagrammBeginne || (ui | *Wieland; id | Kennung) -> DiagrammRahmen
         z/begonnen = wahr.
         z/gezeigt = -1.
         z/auftritt = Übergang/Neu(0,0).
-        z/auftritt/Ziel(1,0; AUFTRITT_DAUER; ui/palette/reduzierte_bewegung).
+        z/auftritt/Ziel(1,0; AUFTRITT_DAUER; ui/palette/Bewegung()).
     }
     wenn z/auftritt/Schritt(ui/delta) { ui/Animiert(). }
     erg | DiagrammRahmen = { /id = id; /z = z; /i = ui/Interagiere(id); /auftritt = z/auftritt/wert; /gezeigt = -1 }.
@@ -1111,7 +1111,7 @@ XyDiagramm || (ui | *Wieland; beschriftung | Text; reihen_ein | []Diagrammreihe;
         ziel | D32 = D32(d/gezeigt) : D32(stellen - 1).
         ü | *Übergang = Zustand(ui; Übergang; ui/KennungAus(id; »faden«)).
         wenn d/schweb < 0,05 { *ü = Übergang/Neu(ziel). }
-        ü/Ziel(ziel; DAUER_HOVER; ui/palette/reduzierte_bewegung).
+        ü/Ziel(ziel; DAUER_HOVER; ui/palette/Bewegung()).
         wenn ü/Schritt(ui/delta) { ui/Animiert(). }
         faden = ü/wert.
     }
@@ -1229,7 +1229,7 @@ impl Maler für RingMaler
         weit | D32 = kreis * ego/auftritt.
         ## die Bahn ist nur zu sehen, wo noch nichts ist: Die Lücken zwischen den Segmenten sind der Grund selbst
         wenn ego/summe <= 0,0 { weit = 0,0. }
-        wenn weit < kreis - 0,001 { z/Bogen(mx; my; radius; dicke; start + weit; kreis - weit; LeerFarbe(ui); unwahr). }
+        wenn weit < kreis - 0,001 { z/Bogen(mx; my; radius; dicke; start + weit; kreis - weit; LeerFarbe(ui); /Gerade). }
         spalt | D32 = 4,0 : radius.
         für k | 0..ego/posten/länge
         {
@@ -1242,12 +1242,12 @@ impl Maler für RingMaler
                 wenn N64(ego/gezeigt) == k { th += 3,0 * ego/schweb. }
                 sonst { farbe = MitAlpha(farbe; 1,0 - 0,55 * ego/schweb). }
             }
-            wenn bogen > kreis - 0,001 { z/Bogen(mx; my; radius; th; start; bogen; farbe; unwahr). }
+            wenn bogen > kreis - 0,001 { z/Bogen(mx; my; radius; th; start; bogen; farbe; /Gerade). }
             sonst
             {
                 ## auch das kleinste Segment behält einen Strich
                 l | D32 = Max(bogen - spalt; Min(bogen; spalt) * 0,4).
-                z/Bogen(mx; my; radius; th; start + (bogen - l) * 0,5; l; farbe; unwahr).
+                z/Bogen(mx; my; radius; th; start + (bogen - l) * 0,5; l; farbe; /Gerade).
             }
             start += bogen.
         }
@@ -1508,7 +1508,7 @@ impl Maler für MessMaler
         {
             dicke | D32 = Max(4,0; ego/radius * 0,1).
             bahn | D32 = ego/radius - dicke * 0,5.
-            z/Bogen(mx; my; bahn; dicke; 0,0; D32(TAU); LeerFarbe(ui); unwahr).
+            z/Bogen(mx; my; bahn; dicke; 0,0; D32(TAU); LeerFarbe(ui); /Gerade).
             wenn ego/anteil > 0,001 { z/Bogen(mx; my; bahn; dicke; 0,0 - D32(TAU) * 0,25; D32(TAU) * ego/anteil; ego/farbe). }
             hoch | D32 = 0,0.
             wenn ego/beschriftung/länge > 0 { hoch = 8,0. }
@@ -1645,7 +1645,7 @@ impl Wieland
         ## der erste Auftritt läuft von null los
         ü; neu |= ZustandNeu(ego; Übergang; ego/KennungAus(id; »wert«)).
         wenn neu { *ü = Übergang/Neu(0,0). }
-        ü/Ziel(anteil; 0,55; ego/palette/reduzierte_bewegung).
+        ü/Ziel(anteil; 0,55; ego/palette/Bewegung()).
         wenn ü/Schritt(ego/delta) { ego/Animiert(). }
 
         größe | D32 = stil/größe.

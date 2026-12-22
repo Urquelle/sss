@@ -430,7 +430,7 @@ impl Wieland
         anzeige | Text = b/anzeige.
         wenn stil/nur_symbol { anzeige = »«. }
         ks | KnopfStil = { /art = stil/art; /größe = stil/größe; /symbol = stil/symbol; /deaktiviert = stil/deaktiviert }.
-        i | Interaktion = ego/KnopfKern(id; anzeige; ks; z/offen; stil/nur_symbol).
+        i | Interaktion = ego/KnopfKern(id; anzeige; ks; { /an = z/offen; /nur_symbol = stil/nur_symbol }).
         neu | Bool = unwahr.
         wenn stil/deaktiviert { z/offen = unwahr. }
         sonst wenn ¬z/offen

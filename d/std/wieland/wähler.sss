@@ -241,6 +241,34 @@ impl Maler für FarbbandInhalt
     }
 }
 
+##* Das Feld, das einen Wähler öffnet
+WählerFeldStil || schablone
+{
+    symbol | SymbolArt.
+    größe | Steuergröße.
+    breite | Maß.
+    ##* Kein Wert gewählt: die Anzeige ist ein Platzhalter
+    leer | Bool.
+    offen | Bool.
+    deaktiviert | Bool.
+}
+
+##* Maße und Zustand einer Zelle in einem Wählermenü
+WählerZelleStil || schablone
+{
+    breite, höhe, schrift_größe | D32.
+    ##* Volle Akzentfläche
+    ausgewählt | Bool.
+    ##* Leise Akzentfläche
+    im_bereich | Bool.
+    ##* Rahmen im Akzent
+    heute | Bool.
+    ##* Tastaturring
+    markiert | Bool.
+    gedämpft | Bool.
+    gesperrt | Bool.
+}
+
 ## ---------------------------------------------------------------------------
 ## Die Methoden: gemeinsame Teile
 ## ---------------------------------------------------------------------------
@@ -248,15 +276,14 @@ impl Maler für FarbbandInhalt
 impl Wieland
 {
     ##* Das Feld eines Wählers: Wert (oder Platzhalter) und ein Symbol, wie beim Auswahlfeld. `i` kommt von `Bediene`.
-    WählerFeld || (*ego; id | Kennung; i | Interaktion; anzeige | Text; leer | Bool; symbol | SymbolArt;
-                   größe | Steuergröße; breite | Maß; offen | Bool; aktiv | Bool)
+    WählerFeld || (*ego; id | Kennung; i | Interaktion; anzeige | Text; stil | WählerFeldStil)
     {
         t | *Farbtafel = ego/Maße().
         h | D32 = ego/Schweben(id; i/schwebt).
         fläche | Farbe = FarbeMischen(ego/Farbe(/Fläche); ego/Farbe(/FlächeGedämpft); h).
         rand | Farbe = ego/Farbe(/Rahmen).
         rb | D32 = 1,0.
-        wenn offen { rand = ego/Farbe(/Akzent). }
+        wenn stil/offen { rand = ego/Farbe(/Akzent). }
         wenn i/fokus_sichtbar
         {
             rand = ego/Farbe(/Fokusring).
@@ -264,8 +291,8 @@ impl Wieland
         }
         schrift | Farbe = ego/Farbe(/Vordergrund).
         zeichen | Farbe = ego/Farbe(/TextGedämpft).
-        wenn leer { schrift = ego/Farbe(/TextGedämpft). }
-        wenn ¬aktiv
+        wenn stil/leer { schrift = ego/Farbe(/TextGedämpft). }
+        wenn stil/deaktiviert
         {
             fläche = MitAlpha(fläche; 0,5).
             rand = MitAlpha(rand; 0,5).
@@ -273,17 +300,17 @@ impl Wieland
             zeichen = MitAlpha(zeichen; 0,5).
         }
         k | Kastenstil = {
-            /art = /Zeile; /quer = /Mitte; /breite = breite; /höhe = /Punkt(SteuerHöhe(größe; t));
+            /art = /Zeile; /quer = /Mitte; /breite = stil/breite; /höhe = /Punkt(SteuerHöhe(stil/größe; t));
             /innen = { /anfang = 12,0; /ende = 10,0 }; /abstand = 8,0;
-            /kennung = id; /interaktiv = aktiv; /fokussierbar = aktiv;
+            /kennung = id; /interaktiv = ¬stil/deaktiviert; /fokussierbar = ¬stil/deaktiviert;
             /dekor = { /füllung = fläche; /rand_farbe = rand; /rand_breite = rb; /radius = t/radius_steuerung }
         }.
         wenn MaßArt(k/breite) == 0 { k/min_breite = 160,0. }
         mit ego/Kasten(k)
         {
-            ego/Textblatt(anzeige; { /rolle = /Mittel; /größe = SteuerSchrift(größe; t); /ellipsis = wahr }; schrift;
+            ego/Textblatt(anzeige; { /rolle = /Mittel; /größe = SteuerSchrift(stil/größe; t); /ellipsis = wahr }; schrift;
                           { /breite = /Füllen }).
-            ego/Symbolblatt(symbol; 16,0; zeichen).
+            ego/Symbolblatt(stil/symbol; 16,0; zeichen).
         }
     }
 
@@ -322,14 +349,12 @@ impl Wieland
         ergo unwahr.
     }
 
-    ##* Eine anklickbare Zelle eines Menüs (Tag, Stunde, Minute, Emoji): ausgewählt (Akzent), im Bereich (leise Akzentfläche),
-    ##* heute (Rahmen), markiert (Tastaturring), gedämpft oder gesperrt
-    WählerZelle || (*ego; id | Kennung; text | Text; breite | D32; höhe | D32; schrift_größe | D32; ausgewählt | Bool;
-                    im_bereich | Bool; heute | Bool; markiert | Bool; gedämpft | Bool; gesperrt | Bool) -> Interaktion
+    ##* Eine anklickbare Zelle eines Menüs (Tag, Stunde, Minute, Emoji)
+    WählerZelle || (*ego; id | Kennung; text | Text; stil | WählerZelleStil) -> Interaktion
     {
         t | *Farbtafel = ego/Maße().
         i | Interaktion = {}.
-        wenn ¬gesperrt
+        wenn ¬stil/gesperrt
         {
             i = ego/Interagiere(id).
             wenn i/schwebt { ego/SetzeZeiger(/Hand). }
@@ -339,36 +364,36 @@ impl Wieland
         schrift | Farbe = ego/Farbe(/Vordergrund).
         rand | Farbe = {}.
         rb | D32 = 0,0.
-        wenn im_bereich
+        wenn stil/im_bereich
         {
             füllung = FarbeMischen(ego/Farbe(/AkzentLeise); ego/Farbe(/Schweben); h * 0,5).
             schrift = ego/Farbe(/Akzent).
         }
-        wenn heute
+        wenn stil/heute
         {
             rand = ego/Farbe(/Akzent).
             rb = 1,0.
         }
-        wenn ausgewählt
+        wenn stil/ausgewählt
         {
             füllung = ego/Farbe(/Akzent).
             schrift = ego/Farbe(/AkzentVordergrund).
         }
-        wenn markiert
+        wenn stil/markiert
         {
             rand = ego/Farbe(/Fokusring).
             rb = 2,0.
         }
-        wenn gedämpft ∧ ¬ausgewählt { schrift = MitAlpha(ego/Farbe(/TextGedämpft); 0,7). }
-        wenn gesperrt { schrift = MitAlpha(ego/Farbe(/TextGedämpft); 0,4). }
+        wenn stil/gedämpft ∧ ¬stil/ausgewählt { schrift = MitAlpha(ego/Farbe(/TextGedämpft); 0,7). }
+        wenn stil/gesperrt { schrift = MitAlpha(ego/Farbe(/TextGedämpft); 0,4). }
         k | Kastenstil = {
-            /art = /Zeile; /haupt = /Mitte; /quer = /Mitte; /breite = /Punkt(breite); /höhe = /Punkt(höhe);
-            /kennung = id; /interaktiv = ¬gesperrt;
+            /art = /Zeile; /haupt = /Mitte; /quer = /Mitte; /breite = /Punkt(stil/breite); /höhe = /Punkt(stil/höhe);
+            /kennung = id; /interaktiv = ¬stil/gesperrt;
             /dekor = { /füllung = füllung; /rand_farbe = rand; /rand_breite = rb; /radius = t/radius_steuerung - 2,0 }
         }.
         mit ego/Kasten(k)
         {
-            ego/Textblatt(text; { /rolle = /Mittel; /größe = schrift_größe; /ausrichtung = /Mitte }; schrift).
+            ego/Textblatt(text; { /rolle = /Mittel; /größe = stil/schrift_größe; /ausrichtung = /Mitte }; schrift).
         }
         ergo i.
     }
@@ -515,9 +540,7 @@ impl Wieland
                         text | Text = MonatsName(anfang/monat).
                         wenn einheit == 12 { text = TextFormat(ego; »{}«; anfang/jahr). }
                         cid | Kennung = KennungVonText(name; basis + N64(n)).
-                        ci | Interaktion = ego/WählerZelle(cid; text; 84,0; KALENDER_ZELLHÖHE; t/text_körper;
-                                                           n == vn ∨ n == bn; n >= vn ∧ n <= bn ∧ vn >= 0; n == hn;
-                                                           z/tastatur ∧ n == mn; unwahr; gesperrt).
+                        ci | Interaktion = ego/WählerZelle(cid; text; { /breite = 84,0; /höhe = KALENDER_ZELLHÖHE; /schrift_größe = t/text_körper; /ausgewählt = n == vn ∨ n == bn; /im_bereich = n >= vn ∧ n <= bn ∧ vn >= 0; /heute = n == hn; /markiert = z/tastatur ∧ n == mn; /gesperrt = gesperrt }).
                         wenn ci/geklickt ∨ (*eingabe ∧ n == mn ∧ ¬gesperrt) { wahl = n. }
                     }
                 }
@@ -635,10 +658,7 @@ impl Wieland
                     d | Datum = erster + { /tage = G32(zeile * 7 + spalte) - versatz }.
                     gesperrt | Bool = (klein/Gültig() ∧ d < klein) ∨ (groß/Gültig() ∧ d > groß).
                     cid | Kennung = KalenderTagKennung(basis; d).
-                    ci | Interaktion = ego/WählerZelle(cid; TextFormat(ego; »{}«; d/tag); 36,0; 32,0; t/text_körper;
-                                                       d == anfang ∨ d == ende; bereich ∧ d >= anfang ∧ d <= ende;
-                                                       d == heute; z/tastatur ∧ d == z/markiert; d/monat != z/monat;
-                                                       gesperrt).
+                    ci | Interaktion = ego/WählerZelle(cid; TextFormat(ego; »{}«; d/tag); { /breite = 36,0; /höhe = 32,0; /schrift_größe = t/text_körper; /ausgewählt = d == anfang ∨ d == ende; /im_bereich = bereich ∧ d >= anfang ∧ d <= ende; /heute = d == heute; /markiert = z/tastatur ∧ d == z/markiert; /gedämpft = d/monat != z/monat; /gesperrt = gesperrt }).
                     wenn ci/schwebt { über = d. }
                     wenn ci/geklickt
                     {
@@ -685,7 +705,7 @@ impl Wieland
         menü | Kennung = ego/KennungAus(id; »menü«).
         z | *KalenderZustand = Zustand(ego; KalenderZustand; ego/KennungAus(id; »kal«)).
         aktiv | Bool = ¬stil/deaktiviert.
-        i | Interaktion = ego/Bediene(id; aktiv).
+        i | Interaktion = ego/Bediene(id; { /deaktiviert = ¬aktiv }).
         war_offen | Bool = z/offen.
         wenn war_offen
         {
@@ -697,7 +717,7 @@ impl Wieland
         }
         anzeige | Text = stil/platzhalter.
         wenn datum/Gültig() { anzeige = TextFormat(ego; »{}«; *datum). }
-        ego/WählerFeld(id; i; anzeige; ¬datum/Gültig(); /Kalender; stil/größe; stil/breite; z/offen; aktiv).
+        ego/WählerFeld(id; i; anzeige; { /symbol = /Kalender; /größe = stil/größe; /breite = stil/breite; /leer = ¬datum/Gültig(); /offen = z/offen; /deaktiviert = ¬aktiv }).
         wenn z/offen
         {
             weiche ego/Vorbild(id)
@@ -735,7 +755,7 @@ impl Wieland
         menü | Kennung = ego/KennungAus(id; »menü«).
         z | *KalenderZustand = Zustand(ego; KalenderZustand; ego/KennungAus(id; »kal«)).
         aktiv | Bool = ¬stil/deaktiviert.
-        i | Interaktion = ego/Bediene(id; aktiv).
+        i | Interaktion = ego/Bediene(id; { /deaktiviert = ¬aktiv }).
         war_offen | Bool = z/offen.
         wenn war_offen
         {
@@ -750,7 +770,7 @@ impl Wieland
         anzeige | Text = stil/platzhalter.
         leer | Bool = ¬von/Gültig() ∨ ¬bis/Gültig().
         wenn ¬leer { anzeige = TextFormat(ego; »{} – {}«; *von; *bis). }
-        ego/WählerFeld(id; i; anzeige; leer; /Kalender; stil/größe; stil/breite; z/offen; aktiv).
+        ego/WählerFeld(id; i; anzeige; { /symbol = /Kalender; /größe = stil/größe; /breite = stil/breite; /leer = leer; /offen = z/offen; /deaktiviert = ¬aktiv }).
         wenn z/offen
         {
             weiche ego/Vorbild(id)
@@ -814,7 +834,7 @@ impl Wieland
         aktiv | Bool = ¬stil/deaktiviert.
         schritt | G32 = G32(stil/minuten_schritt).
         wenn schritt <= 0 ∨ schritt > 30 ∨ 60 % schritt != 0 { schritt = 5. }
-        i | Interaktion = ego/Bediene(id; aktiv).
+        i | Interaktion = ego/Bediene(id; { /deaktiviert = ¬aktiv }).
         neu | Uhrzeit = *zeit.
         wenn neu/stunde < 0 { neu/stunde = 0. }
         wenn neu/stunde > 23 { neu/stunde = 23. }
@@ -844,7 +864,7 @@ impl Wieland
         anzeige | Text = stil/platzhalter.
         leer | Bool = zeit/stunde == 0 ∧ zeit/minute == 0 ∧ stil/platzhalter/länge > 0.
         wenn ¬leer { anzeige = TextFormat(ego; »{}«; neu). }
-        ego/WählerFeld(id; i; anzeige; leer; /Uhr; stil/größe; stil/breite; z/offen; aktiv).
+        ego/WählerFeld(id; i; anzeige; { /symbol = /Uhr; /größe = stil/größe; /breite = stil/breite; /leer = leer; /offen = z/offen; /deaktiviert = ¬aktiv }).
         wenn z/offen
         {
             weiche ego/Vorbild(id)
@@ -864,8 +884,7 @@ impl Wieland
                                     {
                                         h | G32 = G32(zeile * 6 + spalte).
                                         zi | Interaktion = ego/WählerZelle(KennungVonText(»stunde«; id + N64(h));
-                                                                           TextFormat(ego; »{:02}«; h); 40,0; 32,0; t/text_körper;
-                                                                           h == neu/stunde; unwahr; unwahr; unwahr; unwahr; unwahr).
+                                                                           TextFormat(ego; »{:02}«; h); { /breite = 40,0; /höhe = 32,0; /schrift_größe = t/text_körper; /ausgewählt = h == neu/stunde }).
                                         wenn zi/geklickt { neu/stunde = h. }
                                     }
                                 }
@@ -884,8 +903,7 @@ impl Wieland
                                         {
                                             m | G32 = nr * schritt.
                                             mi | Interaktion = ego/WählerZelle(KennungVonText(»minute«; id + N64(m));
-                                                                               TextFormat(ego; »{:02}«; m); 40,0; 32,0; t/text_körper;
-                                                                               m == neu/minute; unwahr; unwahr; unwahr; unwahr; unwahr).
+                                                                               TextFormat(ego; »{:02}«; m); { /breite = 40,0; /höhe = 32,0; /schrift_größe = t/text_körper; /ausgewählt = m == neu/minute }).
                                             wenn mi/geklickt
                                             {
                                                 neu/minute = m.
@@ -932,7 +950,7 @@ impl Wieland
             z/zuletzt = *farbe.
             z/bereit = wahr.
         }
-        i | Interaktion = ego/Bediene(id; aktiv).
+        i | Interaktion = ego/Bediene(id; { /deaktiviert = ¬aktiv }).
         war_offen | Bool = z/offen.
         wenn war_offen
         {
@@ -1038,7 +1056,7 @@ impl Wieland
                                     wenn n == 7 { vf = HsvFarbe(0,0; 0,0; 0,25). }
                                     wenn n == 6 { vf = HsvFarbe(0,0; 0,0; 0,95). }
                                     vid | Kennung = KennungVonText(»vorschlag«; id + N64(n)).
-                                    vi | Interaktion = ego/Bediene(vid; wahr).
+                                    vi | Interaktion = ego/Bediene(vid).
                                     rb2 | D32 = 1,0.
                                     rf | Farbe = ego/Farbe(/Rahmen).
                                     wenn vi/fokus_sichtbar
@@ -1091,7 +1109,7 @@ impl Wieland
         menü | Kennung = ego/KennungAus(id; »menü«).
         z | *EmojiZustand = Zustand(ego; EmojiZustand; ego/KennungAus(id; »emoji«)).
         aktiv | Bool = ¬stil/deaktiviert.
-        i | Interaktion = ego/Bediene(id; aktiv).
+        i | Interaktion = ego/Bediene(id; { /deaktiviert = ¬aktiv }).
         war_offen | Bool = z/offen.
         wenn war_offen
         {
@@ -1143,7 +1161,7 @@ impl Wieland
                                 {
                                     kid | Kennung = KennungVonText(»kategorie«; id + N64(n)).
                                     ki | Interaktion = ego/KnopfKern(kid; »«; { /art = /Geist; /größe = /Klein; /symbol = /Etwas(KategorieSymbol(G32(n))) };
-                                                                      G32(n) == z/kategorie; wahr).
+                                                                      { /an = G32(n) == z/kategorie; /nur_symbol = wahr }).
                                     wenn ki/geklickt { z/kategorie = G32(n). }
                                 }
                             }
@@ -1158,8 +1176,7 @@ impl Wieland
                                         wenn (nr + 1) * 4 <= liste/länge
                                         {
                                             e | Text = liste/Teiltext(nr * 4; nr * 4 + 4).
-                                            ei | Interaktion = ego/WählerZelle(KennungVonText(»emoji«; id + nr); e; 36,0; 36,0; 20,0;
-                                                                               e == gewählt; unwahr; unwahr; unwahr; unwahr; unwahr).
+                                            ei | Interaktion = ego/WählerZelle(KennungVonText(»emoji«; id + nr); e; { /breite = 36,0; /höhe = 36,0; /schrift_größe = 20,0; /ausgewählt = e == gewählt }).
                                             wenn ei/geklickt
                                             {
                                                 emoji/Leeren().

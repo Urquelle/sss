@@ -17,8 +17,8 @@ Platz || (ui | *Wieland; id | Kennung) -> Rechteck
 
 Klick || (ui | *Wieland; x | D32; y | D32)
 {
-    ui/MausTaste(/Links; wahr; x; y).
-    ui/MausTaste(/Links; unwahr; x; y).
+    ui/MausTaste(/Links; /Gedrückt; x; y).
+    ui/MausTaste(/Links; /Losgelassen; x; y).
 }
 
 ##* Klickt in die Mitte der Komponente aus dem vorigen Einzelbild; sie muss dort gestanden haben
@@ -46,7 +46,7 @@ FarbenPrüfen || (ui | *Wieland)
     warm | Farbe = TemperaturFarbe(2000,0).
     kalt | Farbe = TemperaturFarbe(11000,0).
     PrüfeWahr(warm/r > warm/b ∧ kalt/b > kalt/r; »warm und kalt«).
-    PrüfeWahr(ÜberKaro(MitAlpha(Hex(0); 0,0); wahr) == Hex(16777215) ∧ ÜberKaro(Hex(255); unwahr) == Hex(255); »über dem Karo«).
+    PrüfeWahr(ÜberKaro(MitAlpha(Hex(0); 0,0); /Hell) == Hex(16777215) ∧ ÜberKaro(Hex(255); /Dunkel) == Hex(255); »über dem Karo«).
 
     a | [5]Farbe = {}.
     b | [5]Farbe = {}.

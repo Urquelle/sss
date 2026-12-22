@@ -104,7 +104,7 @@ impl Werkstatt
         w/muster/AnhängenText(»(?<name>\\w+)@(\\w+)\\.de«).
         w/probe/AnhängenText(»Schreib an kati@firma.de oder\nbo@haus.de, nicht an max@firma.com.«).
         w/abfrage/FügeRegelEin(0; 1; 0; »offen«).
-        gruppe | N64 = w/abfrage/FügeGruppeEin(0; wahr).
+        gruppe | N64 = w/abfrage/FügeGruppeEin(0; /Eine).
         w/abfrage/FügeRegelEin(gruppe; 2; 3; »5«).
         w/abfrage/FügeRegelEin(gruppe; 3).
 

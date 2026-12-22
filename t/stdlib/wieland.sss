@@ -123,17 +123,17 @@ PalettePrüfen || ()
 
     ## Übergang und Feder
     ü | Übergang = Übergang/Neu(0,0).
-    ü/Ziel(10,0; 0,2; unwahr).
+    ü/Ziel(10,0; 0,2; /Voll).
     k | G32 = 0.
     solange ü/Schritt(0,016) { k += 1. }
     annahme(k >= 12 ∧ k <= 14 ∧ ü/wert == 10,0).
-    ü/Ziel(0,0; 0,2; wahr).
+    ü/Ziel(0,0; 0,2; /Reduziert).
     annahme(ü/wert == 0,0).
     f | Feder = Feder/Sanft(0,0).
     f/ziel = 1,0.
     größter | D32 = 0,0.
     l | G32 = 0.
-    solange f/Schritt(0,016; unwahr)
+    solange f/Schritt(0,016; /Voll)
     {
         l += 1.
         wenn f/wert > größter { größter = f/wert. }
@@ -143,11 +143,11 @@ PalettePrüfen || ()
     f2 | Feder = Feder/Federnd(0,0).
     f2/ziel = 1,0.
     größter = 0,0.
-    solange f2/Schritt(0,016; unwahr) { wenn f2/wert > größter { größter = f2/wert. } }
+    solange f2/Schritt(0,016; /Voll) { wenn f2/wert > größter { größter = f2/wert. } }
     annahme(größter > 1,0).
     f3 | Feder = Feder/Sanft(0,0).
     f3/ziel = 5,0.
-    annahme(¬f3/Schritt(0,016; wahr) ∧ f3/wert == 5,0).
+    annahme(¬f3/Schritt(0,016; /Reduziert) ∧ f3/wert == 5,0).
 }
 
 ## ---------------------------------------------------------------------------
@@ -418,14 +418,14 @@ EingabePrüfen || ()
     ui/BeendeEinzelbild().
 
     ## Druck: gedrückt und fokussiert, noch kein Klick
-    ui/MausTaste(/Links; wahr; 20,0; 20,0).
+    ui/MausTaste(/Links; /Gedrückt; 20,0; 20,0).
     KnopfBeginn(&ui; k).
     i1 | Interaktion = ui/Interagiere(k).
     annahme(i1/schwebt ∧ i1/gedrückt ∧ ¬i1/geklickt ∧ i1/fokussiert ∧ ¬i1/fokus_sichtbar).
     ui/BeendeEinzelbild().
 
     ## Loslassen über demselben Knopf: Klick
-    ui/MausTaste(/Links; unwahr; 20,0; 20,0).
+    ui/MausTaste(/Links; /Losgelassen; 20,0; 20,0).
     KnopfBeginn(&ui; k).
     i2 | Interaktion = ui/Interagiere(k).
     annahme(i2/geklickt ∧ ¬i2/gedrückt ∧ i2/fokussiert ∧ ¬i2/doppelt).
@@ -437,13 +437,13 @@ EingabePrüfen || ()
     ui/BeendeEinzelbild().
 
     ## Zweiter Klick kurz danach: Doppelklick; der dritte beginnt von vorn
-    ui/MausTaste(/Links; wahr; 20,0; 20,0).
-    ui/MausTaste(/Links; unwahr; 20,0; 20,0).
+    ui/MausTaste(/Links; /Gedrückt; 20,0; 20,0).
+    ui/MausTaste(/Links; /Losgelassen; 20,0; 20,0).
     KnopfBeginn(&ui; k).
     annahme(ui/Interagiere(k)/geklickt ∧ ui/Interagiere(k)/doppelt).
     ui/BeendeEinzelbild().
-    ui/MausTaste(/Links; wahr; 20,0; 20,0).
-    ui/MausTaste(/Links; unwahr; 20,0; 20,0).
+    ui/MausTaste(/Links; /Gedrückt; 20,0; 20,0).
+    ui/MausTaste(/Links; /Losgelassen; 20,0; 20,0).
     KnopfBeginn(&ui; k).
     annahme(ui/Interagiere(k)/geklickt ∧ ¬ui/Interagiere(k)/doppelt).
     ui/BeendeEinzelbild().
@@ -451,32 +451,32 @@ EingabePrüfen || ()
     ui/BeginneEinzelbild(800,0; 600,0; 1,0; 1,0).
     ui/BeendeEinzelbild().
     KnopfBild(&ui; k).
-    ui/MausTaste(/Links; wahr; 20,0; 20,0).
-    ui/MausTaste(/Links; unwahr; 20,0; 20,0).
+    ui/MausTaste(/Links; /Gedrückt; 20,0; 20,0).
+    ui/MausTaste(/Links; /Losgelassen; 20,0; 20,0).
     KnopfBeginn(&ui; k).
     annahme(ui/Interagiere(k)/geklickt ∧ ¬ui/Interagiere(k)/doppelt).
     ui/BeendeEinzelbild().
 
     ## Druck auf dem Knopf, Loslassen daneben: kein Klick
-    ui/MausTaste(/Links; wahr; 20,0; 20,0).
+    ui/MausTaste(/Links; /Gedrückt; 20,0; 20,0).
     KnopfBeginn(&ui; k).
     ui/BeendeEinzelbild().
-    ui/MausTaste(/Links; unwahr; 300,0; 300,0).
+    ui/MausTaste(/Links; /Losgelassen; 300,0; 300,0).
     KnopfBeginn(&ui; k).
     annahme(¬ui/Interagiere(k)/geklickt ∧ ¬ui/Interagiere(k)/gedrückt).
     ui/BeendeEinzelbild().
     ## Der Fokus bleibt, auch wenn der Klick woanders endet
     annahme(ui/HatFokus(k)).
     ## Ein Druck ins Leere nimmt ihn
-    ui/MausTaste(/Links; wahr; 300,0; 300,0).
+    ui/MausTaste(/Links; /Gedrückt; 300,0; 300,0).
     KnopfBeginn(&ui; k).
     annahme(¬ui/HatFokus(k)).
     ui/BeendeEinzelbild().
-    ui/MausTaste(/Links; unwahr; 300,0; 300,0).
+    ui/MausTaste(/Links; /Losgelassen; 300,0; 300,0).
     KnopfBild(&ui; k).
 
     ## Ziehen: ab drei Punkten Abstand
-    ui/MausTaste(/Links; wahr; 20,0; 20,0).
+    ui/MausTaste(/Links; /Gedrückt; 20,0; 20,0).
     KnopfBeginn(&ui; k).
     ui/BeendeEinzelbild().
     ui/MausBewegt(30,0; 26,0).
@@ -484,7 +484,7 @@ EingabePrüfen || ()
     z | Interaktion = ui/Interagiere(k).
     annahme(z/ziehen ∧ Nahe(z/zieh_dx; 10,0) ∧ Nahe(z/zieh_dy; 6,0)).
     ui/BeendeEinzelbild().
-    ui/MausTaste(/Links; unwahr; 30,0; 26,0).
+    ui/MausTaste(/Links; /Losgelassen; 30,0; 26,0).
     KnopfBeginn(&ui; k).
     annahme(¬ui/Interagiere(k)/ziehen).
     ui/BeendeEinzelbild().
@@ -581,17 +581,17 @@ ModalPrüfen || ()
     annahme(ui/Interagiere(vorn)/schwebt ∧ ¬ui/Interagiere(hinten)/schwebt).
     ui/BeendeEinzelbild().
     ## ein Druck außerhalb des Dialogs ist ein Schleierklick und erreicht den Hintergrund nicht
-    ui/MausTaste(/Links; wahr; 20,0; 20,0).
+    ui/MausTaste(/Links; /Gedrückt; 20,0; 20,0).
     ModalBeginn(&ui; hinten; vorn).
     annahme(ui/schleier_klick ∧ ¬ui/Interagiere(hinten)/gedrückt ∧ ¬ui/HatFokus(hinten)).
     ui/BeendeEinzelbild().
-    ui/MausTaste(/Links; unwahr; 20,0; 20,0).
+    ui/MausTaste(/Links; /Losgelassen; 20,0; 20,0).
     ModalBeginn(&ui; hinten; vorn).
     annahme(¬ui/Interagiere(hinten)/geklickt).
     ui/BeendeEinzelbild().
     ## im Dialog klickt es ganz normal
-    ui/MausTaste(/Links; wahr; 200,0; 150,0).
-    ui/MausTaste(/Links; unwahr; 200,0; 150,0).
+    ui/MausTaste(/Links; /Gedrückt; 200,0; 150,0).
+    ui/MausTaste(/Links; /Losgelassen; 200,0; 150,0).
     ModalBeginn(&ui; hinten; vorn).
     annahme(ui/Interagiere(vorn)/geklickt ∧ ¬ui/schleier_klick).
     ui/BeendeEinzelbild().
@@ -678,7 +678,7 @@ TeilerPrüfen || ()
         weiche durchgang
         {
             0 => { ui/MausBewegt(203,0; 50,0). }
-            1 => { ui/MausTaste(/Links; wahr; 203,0; 50,0). }
+            1 => { ui/MausTaste(/Links; /Gedrückt; 203,0; 50,0). }
             2 => { ui/MausBewegt(100,0; 50,0). }
             sonst => {}
         }

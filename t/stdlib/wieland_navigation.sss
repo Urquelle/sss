@@ -42,8 +42,8 @@ KlickAuf || (ui | *Wieland; r | Rechteck)
     x | D32 = r/x + r/breite * 0,5.
     y | D32 = r/y + r/höhe * 0,5.
     ui/MausBewegt(x; y).
-    ui/MausTaste(/Links; wahr; x; y).
-    ui/MausTaste(/Links; unwahr; x; y).
+    ui/MausTaste(/Links; /Gedrückt; x; y).
+    ui/MausTaste(/Links; /Losgelassen; x; y).
 }
 
 Drücke || (ui | *Wieland; t | Taste; strg | Bool = unwahr; umschalt | Bool = unwahr)
@@ -310,12 +310,12 @@ RegisterPrüfen || (ui | *Wieland)
     x | D32 = r0/x + 10,0.
     y | D32 = r0/y + 10,0.
     ui/MausBewegt(x; y).
-    ui/MausTaste(/Links; wahr; x; y).
+    ui/MausTaste(/Links; /Gedrückt; x; y).
     RegisterBild(ui; &w).
     ui/MausBewegt(r2/x + r2/breite - 4,0; y).
     RegisterBild(ui; &w).
     Soll(w/erg/von == -1).
-    ui/MausTaste(/Links; unwahr; r2/x + r2/breite - 4,0; y).
+    ui/MausTaste(/Links; /Losgelassen; r2/x + r2/breite - 4,0; y).
     RegisterBild(ui; &w).
     Soll(w/erg/von == 0 ∧ w/erg/nach == 2 ∧ w/aktiv == 1).
     RegisterBild(ui; &w).

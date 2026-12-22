@@ -166,7 +166,7 @@ Ziehe || (ui | *Wieland; d | *Baumdaten; von | N64; nach | N64; teil | D32)
     n | Rechteck = Zeile(ui; nach).
     ui/MausBewegt(100,0; a/y + 10,0).
     BaumBild(ui; d).
-    ui/MausTaste(/Links; wahr; 100,0; a/y + 10,0).
+    ui/MausTaste(/Links; /Gedrückt; 100,0; a/y + 10,0).
     BaumBild(ui; d).
     ui/MausBewegt(104,0; n/y + ZEILE * teil).
     BaumBild(ui; d).
@@ -174,7 +174,7 @@ Ziehe || (ui | *Wieland; d | *Baumdaten; von | N64; nach | N64; teil | D32)
 
 Loslassen || (ui | *Wieland; d | *Baumdaten)
 {
-    ui/MausTaste(/Links; unwahr; ui/MausX(); ui/MausY()).
+    ui/MausTaste(/Links; /Losgelassen; ui/MausX(); ui/MausY()).
     BaumBild(ui; d).
 }
 
@@ -188,8 +188,8 @@ Klicke || (ui | *Wieland; d | *Baumdaten; knopf | Mausknopf; r | N64)
 {
     z | Rechteck = Zeile(ui; r).
     ui/MausBewegt(100,0; z/y + 10,0).
-    ui/MausTaste(knopf; wahr; 100,0; z/y + 10,0).
-    ui/MausTaste(knopf; unwahr; 100,0; z/y + 10,0).
+    ui/MausTaste(knopf; /Gedrückt; 100,0; z/y + 10,0).
+    ui/MausTaste(knopf; /Losgelassen; 100,0; z/y + 10,0).
     BaumBild(ui; d).
 }
 
@@ -338,8 +338,8 @@ MenüPrüfen || (ui | *Wieland; d | *Baumdaten)
         /Nichts => { PrüfeWahr(unwahr; »kein Winkel«). }
     }
     ui/MausBewegt(w/x + 5,0; w/y + 5,0).
-    ui/MausTaste(/Rechts; wahr; w/x + 5,0; w/y + 5,0).
-    ui/MausTaste(/Rechts; unwahr; w/x + 5,0; w/y + 5,0).
+    ui/MausTaste(/Rechts; /Gedrückt; w/x + 5,0; w/y + 5,0).
+    ui/MausTaste(/Rechts; /Losgelassen; w/x + 5,0; w/y + 5,0).
     BaumBild(ui; d).
     PrüfeWahr(d/menü_offen ∧ d/menü_knoten == 4 ∧ ¬d/knoten[4]/offen; »Rechtsklick auf den Winkel«).
     Drücke(ui; /Escape).

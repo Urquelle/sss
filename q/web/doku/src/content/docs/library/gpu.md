@@ -199,8 +199,8 @@ final karte/Freigeben().
 einheit | *dyn Grafikeinheit = &karte.
 ```
 
-- `Neu(software = wahr)` uses WARP, the rasterizer of Microsoft that needs no graphics card;
-  `prüfschicht = wahr` turns on the D3D12 debug layer, and `Prüfmeldungen()` returns and prints its errors.
+- `Neu({ /software = wahr })` uses WARP, the rasterizer of Microsoft that needs no graphics card;
+  `{ /prüfschicht = wahr }` turns on the D3D12 debug layer, and `Prüfmeldungen()` returns and prints its errors.
 - Outside Windows, and on a machine without D3D12, `Neu` returns `NichtUnterstützt`.
 - Shaders are translated to HLSL at compile time (see above) and compiled by `D3DCompile` when they are
   created. At the end of each frame the program waits for the graphics card.

@@ -177,10 +177,10 @@ impl Wieland
     }
 
     ##* Ein kleiner Knopf mit Symbol, dessen Name als Kurzinfo erscheint
-    Kleinknopf || (*ego; name | Text; symbol | SymbolArt; farbe | FarbToken = /TextGedämpft; deaktiviert | Bool = unwahr) -> Bool
+    Kleinknopf || (*ego; name | Text; symbol | SymbolArt; farbe | FarbToken = /TextGedämpft; stil | Steuerstil = {}) -> Bool
     {
         id | Kennung = ego/Kennung(name).
-        i | Interaktion = ego/Bediene(id; ¬deaktiviert).
+        i | Interaktion = ego/Bediene(id; stil).
         h | D32 = ego/Schweben(id; i/schwebt).
         fläche | Farbe = MitAlpha(ego/Farbe(/Schweben); h).
         wenn i/gedrückt { fläche = ego/Farbe(/Aktiv). }
@@ -188,9 +188,9 @@ impl Wieland
         wenn i/fokus_sichtbar { rand = ego/Farbe(/Fokusring). }
         zeichen | Farbe = ego/Farbe(farbe).
         wenn farbe == /TextGedämpft { zeichen = FarbeMischen(zeichen; ego/Farbe(/Vordergrund); h). }
-        wenn deaktiviert { zeichen = MitAlpha(zeichen; 0,4). }
+        wenn stil/deaktiviert { zeichen = MitAlpha(zeichen; 0,4). }
         mit ego/Zeile({
-            /kennung = id; /interaktiv = ¬deaktiviert; /fokussierbar = ¬deaktiviert; /breite = /Punkt(28,0); /höhe = /Punkt(28,0); /haupt = /Mitte; /quer = /Mitte;
+            /kennung = id; /interaktiv = ¬stil/deaktiviert; /fokussierbar = ¬stil/deaktiviert; /breite = /Punkt(28,0); /höhe = /Punkt(28,0); /haupt = /Mitte; /quer = /Mitte;
             /dekor = { /füllung = fläche; /radius = 8,0; /rand_farbe = rand; /rand_breite = 2,0 }
         }) { ego/Symbolblatt(symbol; 15,0; zeichen). }
         b | Beschriftung = Beschriftung/Von(name).
@@ -233,7 +233,7 @@ impl Wieland
     {
         id | Kennung = ego/Kennung(name).
         t | *Farbtafel = ego/Maße().
-        i | Interaktion = ego/Bediene(id; wahr).
+        i | Interaktion = ego/Bediene(id).
         an | Bool = stellung == /An.
         fläche | Farbe = MitAlpha(ego/Farbe(/Schweben); ego/Schweben(id; i/schwebt)).
         wenn an { fläche = ego/Farbe(/AkzentLeise). }

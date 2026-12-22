@@ -56,8 +56,8 @@ KlickMitte || (ui | *Wieland; r | Rechteck)
     cx | D32 = r/x + r/breite * 0,5.
     cy | D32 = r/y + r/höhe * 0,5.
     ui/MausBewegt(cx; cy).
-    ui/MausTaste(/Links; wahr; cx; cy).
-    ui/MausTaste(/Links; unwahr; cx; cy).
+    ui/MausTaste(/Links; /Gedrückt; cx; cy).
+    ui/MausTaste(/Links; /Losgelassen; cx; cy).
 }
 
 DockPrüfen || ()
@@ -125,11 +125,11 @@ DockPrüfen || ()
     griff_r | Rechteck = z/knoten[N64(z/wurzel)]/griff.
     annahme(griff_r/breite > 0,0).
     ui/MausBewegt(griff_r/x + 2,0; griff_r/y + 20,0).
-    ui/MausTaste(/Links; wahr; griff_r/x + 2,0; griff_r/y + 20,0).
+    ui/MausTaste(/Links; /Gedrückt; griff_r/x + 2,0; griff_r/y + 20,0).
     BaueDock(&ui; &app; anfang).
     ui/MausBewegt(griff_r/x + 80,0; griff_r/y + 20,0).
     BaueDock(&ui; &app; anfang).
-    ui/MausTaste(/Links; unwahr; griff_r/x + 80,0; griff_r/y + 20,0).
+    ui/MausTaste(/Links; /Losgelassen; griff_r/x + 80,0; griff_r/y + 20,0).
     BaueDock(&ui; &app; anfang).
     wurzel_anteil_neu | D32 = z/knoten[N64(z/wurzel)]/anteil.
     annahme(wurzel_anteil_neu > wurzel_anteil_alt + 0,05).
@@ -144,7 +144,7 @@ DockPrüfen || ()
         /Etwas(lr) =>
         {
             ui/MausBewegt(lr/x + 10,0; lr/y + 10,0).
-            ui/MausTaste(/Links; wahr; lr/x + 10,0; lr/y + 10,0).
+            ui/MausTaste(/Links; /Gedrückt; lr/x + 10,0; lr/y + 10,0).
             BaueDock(&ui; &app; anfang).
             ziel_x | D32 = ansicht_r/x + ansicht_r/breite * 0,88.
             ziel_y | D32 = ansicht_r/y + ansicht_r/höhe * 0,5.
@@ -152,7 +152,7 @@ DockPrüfen || ()
             BaueDock(&ui; &app; anfang).
             annahme(z/zieh_abgelöst).
             annahme(z/zieh_ziel == /Rechts).
-            ui/MausTaste(/Links; unwahr; ziel_x; ziel_y).
+            ui/MausTaste(/Links; /Losgelassen; ziel_x; ziel_y).
             BaueDock(&ui; &app; anfang).
         }
         /Nichts => { annahme(unwahr). }

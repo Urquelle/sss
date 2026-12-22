@@ -418,7 +418,7 @@ Vergleiche || (name | Text; a | *Bild; b | *Bild)
 ## Oberfläche an einem unsichtbaren Fenster: zeigen, Größe ändern, wieder zeigen
 PrüfeOberfläche || (einheit | *dyn Grafikeinheit)
 {
-    fenster; f |= Fenster/Öffnen(»SSS«; 120; 80; unwahr).
+    fenster; f |= Fenster/Öffnen(»SSS«; 120; 80; /Unsichtbar).
     PrüfeFehler(f; /KeinFehler).
     final fenster/Freigeben().
     oberfläche; g |= einheit/ErstelleOberfläche(&fenster).
@@ -461,10 +461,10 @@ PrüfeOberfläche || (einheit | *dyn Grafikeinheit)
 ## Wie `PrüfeOberfläche`, aber `Freigeben` der Einheit räumt die Oberfläche ab
 PrüfeFreigebenNachZeigen || ()
 {
-    fenster; f |= Fenster/Öffnen(»SSS«; 120; 80; unwahr).
+    fenster; f |= Fenster/Öffnen(»SSS«; 120; 80; /Unsichtbar).
     PrüfeFehler(f; /KeinFehler).
     final fenster/Freigeben().
-    gpu; g |= D3D12Grafikeinheit/Neu(wahr; wahr).
+    gpu; g |= D3D12Grafikeinheit/Neu({ /software = wahr; /prüfschicht = wahr }).
     PrüfeFehler(g; /KeinFehler).
     final gpu/Freigeben().
     oberfläche; h |= gpu/ErstelleOberfläche(&fenster).
@@ -478,7 +478,7 @@ PrüfeFreigebenNachZeigen || ()
 
 Ausführen || () -> G32
 {
-    gpu; f |= D3D12Grafikeinheit/Neu(wahr; wahr).
+    gpu; f |= D3D12Grafikeinheit/Neu({ /software = wahr; /prüfschicht = wahr }).
     wenn BETRIEBSSYSTEM_IST_WINDOWS()
     {
         PrüfeFehler(f; /KeinFehler).

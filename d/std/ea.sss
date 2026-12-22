@@ -668,12 +668,18 @@ SchreibeFormatiert || (ziel | *dyn SchreiberQuelle; format | Text; werte | ..*dy
     ergo SchreibeBytes(ziel; rest).
 }
 
+Zahlvorzeichen || variante(N8)
+{
+    Plus.
+    Minus.
+}
+
 ##* Vorzeichen, Nullen und die Rechtsbündigkeit von Zahlen
-SchreibeZahl || (ziel | *dyn SchreiberQuelle; negativ | Bool; ziffern | []N8; angabe | Formatangabe) -> Fehler
+SchreibeZahl || (ziel | *dyn SchreiberQuelle; vorzeichen | Zahlvorzeichen; ziffern | []N8; angabe | Formatangabe) -> Fehler
 {
     zeichen | [1]N8.
     vz_länge | N64 = 0.
-    wenn negativ
+    wenn vorzeichen == /Minus
     {
         zeichen[0] = 45.
         vz_länge = 1.
@@ -758,7 +764,7 @@ LegeZiffern || (puffer | []N8; ende | N64; zahl | N128; basis | N64; groß | Boo
     ergo pos.
 }
 
-SchreibeBetrag || (ziel | *dyn SchreiberQuelle; negativ | Bool; betrag | N128; angabe | Formatangabe) -> Fehler
+SchreibeBetrag || (ziel | *dyn SchreiberQuelle; vorzeichen | Zahlvorzeichen; betrag | N128; angabe | Formatangabe) -> Fehler
 {
     basis | N64 = angabe/basis.
     wenn basis < 2
@@ -774,7 +780,7 @@ SchreibeBetrag || (ziel | *dyn SchreiberQuelle; negativ | Bool; betrag | N128; a
     puffer | [160]N8.
     anfang | N64 = LegeZiffern(puffer; 160; betrag; basis; angabe/großbuchstaben; trenner).
     ziffern | []N8 = puffer[anfang..].
-    ergo SchreibeZahl(ziel; negativ; ziffern; angabe).
+    ergo SchreibeZahl(ziel; vorzeichen; ziffern; angabe).
 }
 
 ##* Wie in Rust: x, o und b zeigen negative Zahlen als Zweierkomplement ihrer Breite
@@ -782,11 +788,11 @@ SchreibeGanz || (ziel | *dyn SchreiberQuelle; zahl | G128; bits | N64; angabe | 
 {
     wenn zahl >= 0
     {
-        ergo SchreibeBetrag(ziel; unwahr; N128(zahl); angabe).
+        ergo SchreibeBetrag(ziel; /Plus; N128(zahl); angabe).
     }
     wenn angabe/basis == 10 ∨ angabe/basis < 2
     {
-        ergo SchreibeBetrag(ziel; wahr; 0 -% N128(zahl); angabe).
+        ergo SchreibeBetrag(ziel; /Minus; 0 -% N128(zahl); angabe).
     }
 
     muster | N128 = N128(zahl).
@@ -801,7 +807,7 @@ SchreibeGanz || (ziel | *dyn SchreiberQuelle; zahl | G128; bits | N64; angabe | 
         }
         muster = muster % grenze.
     }
-    ergo SchreibeBetrag(ziel; unwahr; muster; angabe).
+    ergo SchreibeBetrag(ziel; /Plus; muster; angabe).
 }
 
 ##* Aufbau ist dem Ersteller bekannt (#dezimal_bytes)
@@ -896,7 +902,9 @@ SchreibeDezimal || (ziel | *dyn SchreiberQuelle; zahl | D64; einfach | N64; anga
     }
 
     ziffern | []N8 = puffer[..pos].
-    ergo SchreibeZahl(ziel; negativ; ziffern; angabe).
+    vorzeichen | Zahlvorzeichen = /Plus.
+    wenn negativ { vorzeichen = /Minus. }
+    ergo SchreibeZahl(ziel; vorzeichen; ziffern; angabe).
 }
 
 impl Formatierbar für G8
@@ -940,7 +948,7 @@ impl Formatierbar für N8
     Formatiere || (*ego; ziel | *dyn SchreiberQuelle; angabe | Formatangabe) -> Fehler
     {
         zahl | N128 = N128(*ego).
-        ergo SchreibeBetrag(ziel; unwahr; zahl; angabe).
+        ergo SchreibeBetrag(ziel; /Plus; zahl; angabe).
     }
 }
 
@@ -949,7 +957,7 @@ impl Formatierbar für N16
     Formatiere || (*ego; ziel | *dyn SchreiberQuelle; angabe | Formatangabe) -> Fehler
     {
         zahl | N128 = N128(*ego).
-        ergo SchreibeBetrag(ziel; unwahr; zahl; angabe).
+        ergo SchreibeBetrag(ziel; /Plus; zahl; angabe).
     }
 }
 
@@ -958,7 +966,7 @@ impl Formatierbar für N32
     Formatiere || (*ego; ziel | *dyn SchreiberQuelle; angabe | Formatangabe) -> Fehler
     {
         zahl | N128 = N128(*ego).
-        ergo SchreibeBetrag(ziel; unwahr; zahl; angabe).
+        ergo SchreibeBetrag(ziel; /Plus; zahl; angabe).
     }
 }
 
@@ -967,7 +975,7 @@ impl Formatierbar für N64
     Formatiere || (*ego; ziel | *dyn SchreiberQuelle; angabe | Formatangabe) -> Fehler
     {
         zahl | N128 = N128(*ego).
-        ergo SchreibeBetrag(ziel; unwahr; zahl; angabe).
+        ergo SchreibeBetrag(ziel; /Plus; zahl; angabe).
     }
 }
 
@@ -985,7 +993,7 @@ impl Formatierbar für N128
     Formatiere || (*ego; ziel | *dyn SchreiberQuelle; angabe | Formatangabe) -> Fehler
     {
         zahl | N128 = *ego.
-        ergo SchreibeBetrag(ziel; unwahr; zahl; angabe).
+        ergo SchreibeBetrag(ziel; /Plus; zahl; angabe).
     }
 }
 

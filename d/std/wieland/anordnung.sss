@@ -86,6 +86,22 @@ Hauptlage || variante(N8)
     Gleichmäßig.
 }
 
+##* Eine der beiden Achsen eines Kastens
+Kastenachse || variante(N8)
+{
+    Waagerecht.
+    Senkrecht.
+}
+
+##* Was mit Kindern geschieht, die zusammen nicht in ihre Achse passen
+Platzmangel || variante(N8)
+{
+    ##* Die flexiblen geben bis zu ihrem Minimum nach
+    Schrumpfen.
+    ##* Sie ragen hinaus, etwa in einem Blätterbereich
+    Überlaufen.
+}
+
 ##* Lage quer zur Hauptachse
 Querlage || variante(N8)
 {
@@ -406,34 +422,34 @@ MaßWert || (m | Maß) -> D32
 }
 
 ##* Die Größenvorgabe; ein Blätterbereich mit passender Höhe füllt den Restplatz
-MaßAchse || (k | *Knoten; w | Bool) -> Maß
+MaßAchse || (k | *Knoten; achse | Kastenachse) -> Maß
 {
-    wenn w { ergo k/stil/breite. }
+    wenn achse == /Waagerecht { ergo k/stil/breite. }
     wenn k/stil/blättern ∧ MaßArt(k/stil/höhe) == 0 { ergo /Füllen. }
     ergo k/stil/höhe.
 }
 
-PrefAchse || (k | *Knoten; w | Bool) -> D32
+PrefAchse || (k | *Knoten; achse | Kastenachse) -> D32
 {
-    wenn w { ergo k/pref_b. }
+    wenn achse == /Waagerecht { ergo k/pref_b. }
     ergo k/pref_h.
 }
 
-MinAchse || (k | *Knoten; w | Bool) -> D32
+MinAchse || (k | *Knoten; achse | Kastenachse) -> D32
 {
-    wenn w { ergo k/min_b. }
+    wenn achse == /Waagerecht { ergo k/min_b. }
     ergo k/min_h.
 }
 
-StilMin || (k | *Knoten; w | Bool) -> D32
+StilMin || (k | *Knoten; achse | Kastenachse) -> D32
 {
-    wenn w { ergo k/stil/min_breite. }
+    wenn achse == /Waagerecht { ergo k/stil/min_breite. }
     ergo k/stil/min_höhe.
 }
 
-StilMax || (k | *Knoten; w | Bool) -> D32
+StilMax || (k | *Knoten; achse | Kastenachse) -> D32
 {
-    wenn w { ergo k/stil/max_breite. }
+    wenn achse == /Waagerecht { ergo k/stil/max_breite. }
     ergo k/stil/max_höhe.
 }
 
@@ -454,33 +470,33 @@ Schnittfläche || (k | *Knoten) -> Rechteck
 }
 
 ##* Außenabstand der Achse (vorn plus hinten)
-RandAchse || (k | *Knoten; w | Bool) -> D32
+RandAchse || (k | *Knoten; achse | Kastenachse) -> D32
 {
-    wenn w { ergo k/rand_außen/anfang + k/rand_außen/ende. }
+    wenn achse == /Waagerecht { ergo k/rand_außen/anfang + k/rand_außen/ende. }
     ergo k/rand_außen/oben + k/rand_außen/unten.
 }
 
-MargeVorn || (k | *Knoten; w | Bool) -> D32
+MargeVorn || (k | *Knoten; achse | Kastenachse) -> D32
 {
-    wenn w { ergo k/rand_außen/anfang. }
+    wenn achse == /Waagerecht { ergo k/rand_außen/anfang. }
     ergo k/rand_außen/oben.
 }
 
-GrößeAchse || (k | *Knoten; w | Bool) -> D32
+GrößeAchse || (k | *Knoten; achse | Kastenachse) -> D32
 {
-    wenn w { ergo k/rechteck/breite. }
+    wenn achse == /Waagerecht { ergo k/rechteck/breite. }
     ergo k/rechteck/höhe.
 }
 
-SetzeGröße || (k | *Knoten; w | Bool; v | D32)
+SetzeGröße || (k | *Knoten; achse | Kastenachse; v | D32)
 {
-    wenn w { k/rechteck/breite = v. }
+    wenn achse == /Waagerecht { k/rechteck/breite = v. }
     sonst { k/rechteck/höhe = v. }
 }
 
-SetzeOrt || (k | *Knoten; w | Bool; v | D32)
+SetzeOrt || (k | *Knoten; achse | Kastenachse; v | D32)
 {
-    wenn w { k/rechteck/x = v. }
+    wenn achse == /Waagerecht { k/rechteck/x = v. }
     sonst { k/rechteck/y = v. }
 }
 
@@ -499,11 +515,11 @@ WirksameQuerlage || (eltern | *Knoten; kind | *Knoten) -> Querlage
 }
 
 ##* Größe eines Kinds in einer Achse bei verfügbarer Größe `innen`
-QuerGröße || (kind | *Knoten; w | Bool; innen | D32; lage | Querlage) -> D32
+QuerGröße || (kind | *Knoten; achse | Kastenachse; innen | D32; lage | Querlage) -> D32
 {
-    frei | D32 = innen - RandAchse(kind; w).
+    frei | D32 = innen - RandAchse(kind; achse).
     wenn frei < 0,0 { frei = 0,0. }
-    m | Maß = MaßAchse(kind; w).
+    m | Maß = MaßAchse(kind; achse).
     v | D32 = 0,0.
     art | N64 = MaßArt(m).
     wenn art == 3 { v = MaßWert(m). }
@@ -512,19 +528,19 @@ QuerGröße || (kind | *Knoten; w | Bool; innen | D32; lage | Querlage) -> D32
     sonst wenn lage == /Dehnen { v = frei. }
     sonst
     {
-        v = PrefAchse(kind; w).
-        wenn w { v = Max(MinAchse(kind; w); Min(v; frei)). }
+        v = PrefAchse(kind; achse).
+        wenn achse == /Waagerecht { v = Max(MinAchse(kind; achse); Min(v; frei)). }
     }
-    ergo Begrenze(v; StilMin(kind; w); StilMax(kind; w)).
+    ergo Begrenze(v; StilMin(kind; achse); StilMax(kind; achse)).
 }
 
 ## ---------------------------------------------------------------------------
 ## Verteilen entlang einer Achse (Wachsen und Schrumpfen)
 ## ---------------------------------------------------------------------------
 
-##* Verteilt `innen` auf `anzahl` Geschwister ab `erstes` entlang der Achse `w`: feste und passende zuerst,
-##* der Rest nach Gewicht an die wachsenden; reicht der Platz nicht, schrumpfen die flexiblen bis zu ihrem Minimum.
-Verteile || (a | *Anordnung; abstand | D32; erstes | N32; anzahl | N64; innen | D32; w | Bool; schrumpfen | Bool)
+##* Verteilt `innen` auf `anzahl` Geschwister ab `erstes` entlang von `achse`: feste und passende zuerst,
+##* der Rest nach Gewicht an die wachsenden; was bei fehlendem Platz geschieht, sagt `mangel`.
+Verteile || (a | *Anordnung; abstand | D32; erstes | N32; anzahl | N64; innen | D32; achse | Kastenachse; mangel | Platzmangel)
 {
     wenn anzahl == 0 { ergo. }
     lücken | D32 = 0,0.
@@ -538,16 +554,16 @@ Verteile || (a | *Anordnung; abstand | D32; erstes | N32; anzahl | N64; innen | 
     {
         ch | *Knoten = a/Hole(c).
         ch/eingefroren = unwahr.
-        m | Maß = MaßAchse(ch; w).
+        m | Maß = MaßAchse(ch; achse).
         art | N64 = MaßArt(m).
         v | D32 = 0,0.
         wenn art == 3 { v = MaßWert(m). }
         sonst wenn art == 4 { v = innen * MaßWert(m) : 100,0. }
         sonst wenn art == 1 ∨ art == 2 { gewicht += Anordnung/Gewicht(m). }
-        sonst { v = PrefAchse(ch; w). }
-        wenn art != 1 ∧ art != 2 { v = Begrenze(v; StilMin(ch; w); StilMax(ch; w)). }
-        SetzeGröße(ch; w; v).
-        belegt += v + RandAchse(ch; w).
+        sonst { v = PrefAchse(ch; achse). }
+        wenn art != 1 ∧ art != 2 { v = Begrenze(v; StilMin(ch; achse); StilMax(ch; achse)). }
+        SetzeGröße(ch; achse; v).
+        belegt += v + RandAchse(ch; achse).
         c = ch/nächstes.
         n += 1.
     }
@@ -564,14 +580,14 @@ Verteile || (a | *Anordnung; abstand | D32; erstes | N32; anzahl | N64; innen | 
             solange c != KEIN ∧ n < anzahl
             {
                 ch | *Knoten = a/Hole(c).
-                m | Maß = MaßAchse(ch; w).
+                m | Maß = MaßAchse(ch; achse).
                 art | N64 = MaßArt(m).
                 wenn (art == 1 ∨ art == 2) ∧ ¬ch/eingefroren
                 {
                     g | D32 = Anordnung/Gewicht(m).
                     v | D32 = je * g.
-                    klein | D32 = Max(MinAchse(ch; w); StilMin(ch; w)).
-                    groß | D32 = StilMax(ch; w).
+                    klein | D32 = Max(MinAchse(ch; achse); StilMin(ch; achse)).
+                    groß | D32 = StilMax(ch; achse).
                     wenn v < klein ∨ v > groß
                     {
                         wenn v < klein { v = klein. } sonst { v = groß. }
@@ -580,7 +596,7 @@ Verteile || (a | *Anordnung; abstand | D32; erstes | N32; anzahl | N64; innen | 
                         rest -= v.
                         gewicht -= g.
                     }
-                    SetzeGröße(ch; w; v).
+                    SetzeGröße(ch; achse; v).
                 }
                 c = ch/nächstes.
                 n += 1.
@@ -595,13 +611,13 @@ Verteile || (a | *Anordnung; abstand | D32; erstes | N32; anzahl | N64; innen | 
         solange c != KEIN ∧ n < anzahl
         {
             ch | *Knoten = a/Hole(c).
-            belegt += GrößeAchse(ch; w) + RandAchse(ch; w).
+            belegt += GrößeAchse(ch; achse) + RandAchse(ch; achse).
             c = ch/nächstes.
             n += 1.
         }
         frei = verfügbar - belegt.
     }
-    wenn frei < -0,01 ∧ schrumpfen
+    wenn frei < -0,01 ∧ mangel == /Schrumpfen
     {
         für durchgang | 0..3
         {
@@ -612,11 +628,11 @@ Verteile || (a | *Anordnung; abstand | D32; erstes | N32; anzahl | N64; innen | 
             solange c != KEIN ∧ n < anzahl
             {
                 ch | *Knoten = a/Hole(c).
-                art | N64 = MaßArt(MaßAchse(ch; w)).
+                art | N64 = MaßArt(MaßAchse(ch; achse)).
                 wenn art != 3 ∧ art != 4
                 {
-                    aktuell | D32 = GrößeAchse(ch; w).
-                    klein | D32 = Max(MinAchse(ch; w); StilMin(ch; w)).
+                    aktuell | D32 = GrößeAchse(ch; achse).
+                    klein | D32 = Max(MinAchse(ch; achse); StilMin(ch; achse)).
                     wenn aktuell > klein { schrumpfbar += aktuell - klein. }
                 }
                 c = ch/nächstes.
@@ -629,15 +645,15 @@ Verteile || (a | *Anordnung; abstand | D32; erstes | N32; anzahl | N64; innen | 
             solange c != KEIN ∧ n < anzahl
             {
                 ch | *Knoten = a/Hole(c).
-                art | N64 = MaßArt(MaßAchse(ch; w)).
+                art | N64 = MaßArt(MaßAchse(ch; achse)).
                 wenn art != 3 ∧ art != 4
                 {
-                    aktuell | D32 = GrößeAchse(ch; w).
-                    klein | D32 = Max(MinAchse(ch; w); StilMin(ch; w)).
+                    aktuell | D32 = GrößeAchse(ch; achse).
+                    klein | D32 = Max(MinAchse(ch; achse); StilMin(ch; achse)).
                     wenn aktuell > klein
                     {
                         d | D32 = (aktuell - klein) * anteil.
-                        SetzeGröße(ch; w; aktuell - d).
+                        SetzeGröße(ch; achse; aktuell - d).
                         frei += d.
                     }
                 }
@@ -814,7 +830,7 @@ LöseBreiten || (a | *Anordnung; i | N32)
                             wenn art == 3 { b = MaßWert(ch/stil/breite). }
                             sonst wenn art == 4 { b = innen * MaßWert(ch/stil/breite) : 100,0. }
                             sonst wenn art == 1 ∨ art == 2 { b = Max(ch/min_b; ch/stil/min_breite). }
-                            b = Begrenze(b; ch/stil/min_breite; ch/stil/max_breite) + RandAchse(ch; wahr).
+                            b = Begrenze(b; ch/stil/min_breite; ch/stil/max_breite) + RandAchse(ch; /Waagerecht).
                             nötig | D32 = b.
                             wenn anzahl > 0 { nötig = benutzt + k/stil/abstand + b. }
                             wenn anzahl > 0 ∧ nötig > innen + 0,01 { raus. }
@@ -823,20 +839,20 @@ LöseBreiten || (a | *Anordnung; i | N32)
                             c = ch/nächstes.
                         }
                         a/Hole(start)/zeilenstart = wahr.
-                        Verteile(a; k/stil/abstand; start; anzahl; innen; wahr; wahr).
+                        Verteile(a; k/stil/abstand; start; anzahl; innen; /Waagerecht; /Schrumpfen).
                         wenn anzahl == 1
                         {
                             ch | *Knoten = a/Hole(start).
                             wenn ch/rechteck/breite > innen + 0,01
                             {
-                                ch/rechteck/breite = Max(innen - RandAchse(ch; wahr); ch/min_b).
+                                ch/rechteck/breite = Max(innen - RandAchse(ch; /Waagerecht); ch/min_b).
                             }
                         }
                     }
                 }
                 sonst
                 {
-                    Verteile(a; k/stil/abstand; k/erstes; N64(k/kinder); innen; wahr; wahr).
+                    Verteile(a; k/stil/abstand; k/erstes; N64(k/kinder); innen; /Waagerecht; /Schrumpfen).
                 }
             }
             /Raster =>
@@ -856,7 +872,7 @@ LöseBreiten || (a | *Anordnung; i | N32)
                     }
                     sonst
                     {
-                        ch/rechteck/breite = Begrenze(Max(zelle - RandAchse(ch; wahr); 0,0); ch/stil/min_breite; ch/stil/max_breite).
+                        ch/rechteck/breite = Begrenze(Max(zelle - RandAchse(ch; /Waagerecht); 0,0); ch/stil/min_breite; ch/stil/max_breite).
                     }
                     c = ch/nächstes.
                 }
@@ -867,7 +883,7 @@ LöseBreiten || (a | *Anordnung; i | N32)
                 solange c != KEIN
                 {
                     ch | *Knoten = a/Hole(c).
-                    ch/rechteck/breite = QuerGröße(ch; wahr; innen; WirksameQuerlage(k; ch)).
+                    ch/rechteck/breite = QuerGröße(ch; /Waagerecht; innen; WirksameQuerlage(k; ch)).
                     c = ch/nächstes.
                 }
             }
@@ -921,7 +937,7 @@ MissHöhe || (a | *Anordnung; i | N32)
         solange c != KEIN
         {
             ch | *Knoten = a/Hole(c).
-            m | Maß = MaßAchse(ch; unwahr).
+            m | Maß = MaßAchse(ch; /Senkrecht).
             art | N64 = MaßArt(m).
             cp | D32 = ch/pref_h.
             cm | D32 = ch/min_h.
@@ -935,8 +951,8 @@ MissHöhe || (a | *Anordnung; i | N32)
                 cp = 0,0.
                 cm = 0,0.
             }
-            cp = Begrenze(cp; ch/stil/min_höhe; ch/stil/max_höhe) + RandAchse(ch; unwahr).
-            cm = Begrenze(cm; ch/stil/min_höhe; ch/stil/max_höhe) + RandAchse(ch; unwahr).
+            cp = Begrenze(cp; ch/stil/min_höhe; ch/stil/max_höhe) + RandAchse(ch; /Senkrecht).
+            cm = Begrenze(cm; ch/stil/min_höhe; ch/stil/max_höhe) + RandAchse(ch; /Senkrecht).
             summe += cp.
             größt = Max(größt; cp).
             min_summe += cm.
@@ -1032,19 +1048,21 @@ MissHöhe || (a | *Anordnung; i | N32)
 ## Durchgang 4: Höhen verteilen und Kinder platzieren
 ## ---------------------------------------------------------------------------
 
-##* Platziert `anzahl` Geschwister ab `erstes` in einer Reihe entlang der Achse `w` (waagerecht: eine Zeile).
+##* Platziert `anzahl` Geschwister ab `erstes` in einer Reihe entlang von `achse` (waagerecht: eine Zeile).
 ##* Der Rest wird nach `haupt` verteilt, quer richtet die Querlage jedes Kind in `quer_innen` aus.
-PlatziereReihe || (a | *Anordnung; eltern | *Knoten; erstes | N32; anzahl | N64; w | Bool;
+PlatziereReihe || (a | *Anordnung; eltern | *Knoten; erstes | N32; anzahl | N64; achse | Kastenachse;
                    haupt_start | D32; quer_start | D32; haupt_innen | D32; quer_innen | D32)
 {
     wenn anzahl == 0 { ergo. }
+    quer | Kastenachse = /Waagerecht.
+    wenn achse == /Waagerecht { quer = /Senkrecht. }
     gesamt | D32 = 0,0.
     c | N32 = erstes.
     n | N64 = 0.
     solange c != KEIN ∧ n < anzahl
     {
         ch | *Knoten = a/Hole(c).
-        gesamt += GrößeAchse(ch; w) + RandAchse(ch; w).
+        gesamt += GrößeAchse(ch; achse) + RandAchse(ch; achse).
         c = ch/nächstes.
         n += 1.
     }
@@ -1068,8 +1086,8 @@ PlatziereReihe || (a | *Anordnung; eltern | *Knoten; erstes | N32; anzahl | N64;
     solange c != KEIN ∧ n < anzahl
     {
         ch | *Knoten = a/Hole(c).
-        SetzeOrt(ch; w; pos + MargeVorn(ch; w)).
-        außen_quer | D32 = GrößeAchse(ch; ¬w) + RandAchse(ch; ¬w).
+        SetzeOrt(ch; achse; pos + MargeVorn(ch; achse)).
+        außen_quer | D32 = GrößeAchse(ch; quer) + RandAchse(ch; quer).
         q | D32 = 0,0.
         weiche WirksameQuerlage(eltern; ch)
         {
@@ -1078,8 +1096,8 @@ PlatziereReihe || (a | *Anordnung; eltern | *Knoten; erstes | N32; anzahl | N64;
             sonst => {}
         }
         wenn q < 0,0 { q = 0,0. }
-        SetzeOrt(ch; ¬w; quer_start + q + MargeVorn(ch; ¬w)).
-        pos += GrößeAchse(ch; w) + RandAchse(ch; w) + eltern/stil/abstand + extra.
+        SetzeOrt(ch; quer; quer_start + q + MargeVorn(ch; quer)).
+        pos += GrößeAchse(ch; achse) + RandAchse(ch; achse) + eltern/stil/abstand + extra.
         c = ch/nächstes.
         n += 1.
     }
@@ -1107,8 +1125,10 @@ LöseHöhen || (a | *Anordnung; i | N32)
         {
             /Spalte =>
             {
-                Verteile(a; k/stil/abstand; k/erstes; N64(k/kinder); anordnung_h; unwahr; ¬k/stil/blättern).
-                PlatziereReihe(a; k; k/erstes; N64(k/kinder); unwahr; y0; x0; anordnung_h; innen_b).
+                mangel | Platzmangel = /Schrumpfen.
+                wenn k/stil/blättern { mangel = /Überlaufen. }
+                Verteile(a; k/stil/abstand; k/erstes; N64(k/kinder); anordnung_h; /Senkrecht; mangel).
+                PlatziereReihe(a; k; k/erstes; N64(k/kinder); /Senkrecht; y0; x0; anordnung_h; innen_b).
             }
             /Zeile =>
             {
@@ -1127,12 +1147,12 @@ LöseHöhen || (a | *Anordnung; i | N32)
                         {
                             ch | *Knoten = a/Hole(c).
                             wenn anzahl > 0 ∧ ch/zeilenstart { raus. }
-                            m | Maß = MaßAchse(ch; unwahr).
+                            m | Maß = MaßAchse(ch; /Senkrecht).
                             art | N64 = MaßArt(m).
                             h | D32 = ch/pref_h.
                             wenn art == 3 { h = MaßWert(m). }
                             sonst wenn art == 4 { h = 0,0. }
-                            zeile_h = Max(zeile_h; Begrenze(h; ch/stil/min_höhe; ch/stil/max_höhe) + RandAchse(ch; unwahr)).
+                            zeile_h = Max(zeile_h; Begrenze(h; ch/stil/min_höhe; ch/stil/max_höhe) + RandAchse(ch; /Senkrecht)).
                             anzahl += 1.
                             c = ch/nächstes.
                         }
@@ -1140,12 +1160,12 @@ LöseHöhen || (a | *Anordnung; i | N32)
                         für j | 0..anzahl
                         {
                             ch | *Knoten = a/Hole(d).
-                            ch/rechteck/höhe = QuerGröße(ch; unwahr; zeile_h; WirksameQuerlage(k; ch)).
+                            ch/rechteck/höhe = QuerGröße(ch; /Senkrecht; zeile_h; WirksameQuerlage(k; ch)).
                             d = ch/nächstes.
                         }
                         wenn ¬erste_zeile { y += k/stil/abstand. }
                         erste_zeile = unwahr.
-                        PlatziereReihe(a; k; start; anzahl; wahr; x0; y; innen_b; zeile_h).
+                        PlatziereReihe(a; k; start; anzahl; /Waagerecht; x0; y; innen_b; zeile_h).
                         y += zeile_h.
                     }
                 }
@@ -1155,10 +1175,10 @@ LöseHöhen || (a | *Anordnung; i | N32)
                     solange c != KEIN
                     {
                         ch | *Knoten = a/Hole(c).
-                        ch/rechteck/höhe = QuerGröße(ch; unwahr; anordnung_h; WirksameQuerlage(k; ch)).
+                        ch/rechteck/höhe = QuerGröße(ch; /Senkrecht; anordnung_h; WirksameQuerlage(k; ch)).
                         c = ch/nächstes.
                     }
-                    PlatziereReihe(a; k; k/erstes; N64(k/kinder); wahr; x0; y0; innen_b; anordnung_h).
+                    PlatziereReihe(a; k; k/erstes; N64(k/kinder); /Waagerecht; x0; y0; innen_b; anordnung_h).
                 }
             }
             /Stapel =>
@@ -1168,10 +1188,10 @@ LöseHöhen || (a | *Anordnung; i | N32)
                 {
                     ch | *Knoten = a/Hole(c).
                     lage | Querlage = WirksameQuerlage(k; ch).
-                    ch/rechteck/höhe = QuerGröße(ch; unwahr; anordnung_h; lage).
+                    ch/rechteck/höhe = QuerGröße(ch; /Senkrecht; anordnung_h; lage).
                     ## waagerecht richtet `haupt` aus, senkrecht `quer`
                     dx | D32 = 0,0.
-                    außen_b | D32 = ch/rechteck/breite + RandAchse(ch; wahr).
+                    außen_b | D32 = ch/rechteck/breite + RandAchse(ch; /Waagerecht).
                     weiche k/stil/haupt
                     {
                         /Mitte => { dx = (innen_b - außen_b) : 2,0. }
@@ -1180,7 +1200,7 @@ LöseHöhen || (a | *Anordnung; i | N32)
                     }
                     wenn dx < 0,0 { dx = 0,0. }
                     dy | D32 = 0,0.
-                    außen_h | D32 = ch/rechteck/höhe + RandAchse(ch; unwahr).
+                    außen_h | D32 = ch/rechteck/höhe + RandAchse(ch; /Senkrecht).
                     weiche lage
                     {
                         /Mitte => { dy = (anordnung_h - außen_h) : 2,0. }
@@ -1211,12 +1231,12 @@ LöseHöhen || (a | *Anordnung; i | N32)
                     solange c != KEIN ∧ anzahl < spalten
                     {
                         ch | *Knoten = a/Hole(c).
-                        m | Maß = MaßAchse(ch; unwahr).
+                        m | Maß = MaßAchse(ch; /Senkrecht).
                         art | N64 = MaßArt(m).
                         h | D32 = ch/pref_h.
                         wenn art == 3 { h = MaßWert(m). }
                         sonst wenn art == 4 { h = 0,0. }
-                        reihe_h = Max(reihe_h; Begrenze(h; ch/stil/min_höhe; ch/stil/max_höhe) + RandAchse(ch; unwahr)).
+                        reihe_h = Max(reihe_h; Begrenze(h; ch/stil/min_höhe; ch/stil/max_höhe) + RandAchse(ch; /Senkrecht)).
                         anzahl += 1.
                         c = ch/nächstes.
                     }
@@ -1227,8 +1247,8 @@ LöseHöhen || (a | *Anordnung; i | N32)
                     {
                         ch | *Knoten = a/Hole(d).
                         lage | Querlage = WirksameQuerlage(k; ch).
-                        ch/rechteck/höhe = QuerGröße(ch; unwahr; reihe_h; lage).
-                        außen_h | D32 = ch/rechteck/höhe + RandAchse(ch; unwahr).
+                        ch/rechteck/höhe = QuerGröße(ch; /Senkrecht; reihe_h; lage).
+                        außen_h | D32 = ch/rechteck/höhe + RandAchse(ch; /Senkrecht).
                         dy | D32 = 0,0.
                         weiche lage
                         {

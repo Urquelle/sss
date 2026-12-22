@@ -38,8 +38,8 @@ Da || (ui | *Wieland; id | Kennung) -> Bool
 KlickBei || (ui | *Wieland; x | D32; y | D32)
 {
     ui/MausBewegt(x; y).
-    ui/MausTaste(/Links; wahr; x; y).
-    ui/MausTaste(/Links; unwahr; x; y).
+    ui/MausTaste(/Links; /Gedrückt; x; y).
+    ui/MausTaste(/Links; /Losgelassen; x; y).
 }
 
 KlickAuf || (ui | *Wieland; r | Rechteck)
@@ -227,13 +227,13 @@ RasterPrüfen || (ui | *Wieland)
     gx | D32 = griff/x + griff/breite * 0,5.
     gy | D32 = griff/y + griff/höhe * 0,5.
     ui/MausBewegt(gx; gy).
-    ui/MausTaste(/Links; wahr; gx; gy).
+    ui/MausTaste(/Links; /Gedrückt; gx; gy).
     RasterBild(ui; &w).
     ui/MausBewegt(gx + 40,0; gy).
     RasterBild(ui; &w).
     RasterBild(ui; &w).
     Soll(Fläche(ui; kopf0)/breite == 190,0).
-    ui/MausTaste(/Links; unwahr; gx + 40,0; gy).
+    ui/MausTaste(/Links; /Losgelassen; gx + 40,0; gy).
     RasterBild(ui; &w).
     Soll(Fläche(ui; kopf0)/breite == 190,0).
     Soll(Fläche(ui; KennungNr(körper; 0))/breite > 190,0).

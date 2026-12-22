@@ -761,6 +761,13 @@ JsonIstGefaltet || (z | *JsonAnsichtZustand; idx | N32) -> Bool
     ergo (z/falten[byte_nr] |> N8(idx % 8)) % 2 == 1.
 }
 
+##* Ob nach einem Wert noch einer kommt (dann folgt ein Komma)
+JsonStelle || variante(N8)
+{
+    Davor.
+    Letzte.
+}
+
 JsonSetzeGefaltet || (z | *JsonAnsichtZustand; idx | N32; gefaltet | Bool)
 {
     byte_nr | N64 = N64(idx : 8).
@@ -775,8 +782,9 @@ impl Wieland
 {
     ## Rekursiver Aufbau der sichtbaren Zeilen eines JSON-Knotens
     JsonZeilen || (*ego; basis | Kennung; leser | *JsonBaumLeser; z | *JsonAnsichtZustand; idx | G32;
-                   farben | []Farbe; letzter | Bool)
+                   farben | []Farbe; stelle | JsonStelle)
     {
+        letzter | Bool = stelle == /Letzte.
         nd | JsonKnoten = leser/knoten[N64(idx)].
         behaelter | Bool = nd/art == /Feld ∨ nd/art == /Objekt.
         gefaltet | Bool = JsonIstGefaltet(z; N32(idx)).
@@ -871,7 +879,9 @@ impl Wieland
             solange c >= 0
             {
                 näch | G32 = leser/knoten[N64(c)]/nächstes.
-                ego/JsonZeilen(basis; leser; z; c; farben; näch < 0).
+                kind | JsonStelle = /Davor.
+                wenn näch < 0 { kind = /Letzte. }
+                ego/JsonZeilen(basis; leser; z; c; farben; kind).
                 c = näch.
             }
             schließ_text | Text = »]«.
@@ -960,7 +970,7 @@ impl Wieland
             {
                 wenn ok
                 {
-                    ego/JsonZeilen(id; &leser; z; wurzel; farben; wahr).
+                    ego/JsonZeilen(id; &leser; z; wurzel; farben; /Letzte).
                 }
                 sonst
                 {

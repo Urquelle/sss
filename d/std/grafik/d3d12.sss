@@ -16,6 +16,15 @@
 #lade "kennungsliste.sss"
 #lade "d3d12_system.sss"
 
+##* Womit eine `D3D12Grafikeinheit` rechnet
+D3D12Stil || schablone
+{
+    ##* WARP, der Rasterizer von Microsoft ohne Grafikkarte
+    software | Bool.
+    ##* Die Prüfschicht (Debug Layer) von D3D12, falls installiert
+    prüfschicht | Bool.
+}
+
 #wenn BETRIEBSSYSTEM == /Windows
 {
     ## Größte Kantenlänge einer Textur in D3D12
@@ -184,10 +193,13 @@
         unerreichbar.
     }
 
-    D3dHaufen || (gerät | *DxGerät; art | G32; anzahl | N32; sichtbar | Bool) -> *DxHaufen
+    ## Merkmale eines Haufens: nur die Grafikeinheit selbst greift zu, oder auch die Shader
+    D3D_HAUFEN_INTERN || 0.
+    D3D_HAUFEN_FÜR_SHADER || 1.
+
+    D3dHaufen || (gerät | *DxGerät; art | G32; anzahl | N32; merkmale | G32) -> *DxHaufen
     {
-        beschreibung | DxHaufenArt = { /art = art; /anzahl = anzahl }.
-        wenn sichtbar { beschreibung/merkmale = 1. }
+        beschreibung | DxHaufenArt = { /art = art; /anzahl = anzahl; /merkmale = merkmale }.
         kennung | DxGuid = DxKennungHaufen().
         haufen | Option[*DxHaufen] = /Nichts.
         D3dGut(gerät/tabelle/CreateDescriptorHeap(gerät; &beschreibung; &kennung; &haufen); »CreateDescriptorHeap«).
@@ -256,16 +268,15 @@
 
     impl D3D12Grafikeinheit
     {
-        ##* `software` nimmt WARP, den Rasterizer von Microsoft ohne Grafikkarte; `prüfschicht` die
-        ##* Debugschicht von D3D12, falls installiert. Fehler: `NichtUnterstützt`, `GrafikFehler`
-        Neu || (software | Bool = unwahr; prüfschicht | Bool = unwahr; wirt | *dyn Speicherwirt = umgebung/speicherwirt)
+        ##* `D3D12Grafikeinheit/Neu({ /software = wahr })` rechnet ohne Grafikkarte. Fehler: `NichtUnterstützt`, `GrafikFehler`
+        Neu || (stil | D3D12Stil = {}; wirt | *dyn Speicherwirt = umgebung/speicherwirt)
             -> (einheit | Ego = {}; fehler | Fehler = /KeinFehler)
         {
             keine | Ego = {}.
             geholt | Option[DxEinstiege] = DxEinstiegeHolen().
             wenn ¬DxDa(geholt) { ergo keine; /NichtUnterstützt. }
             einstiege | DxEinstiege = DxWert(geholt).
-            wenn prüfschicht
+            wenn stil/prüfschicht
             {
                 weiche einstiege/prüfschicht
                 {
@@ -293,7 +304,7 @@
             fabrik | Option[*DxFabrik] = /Nichts.
             wenn einstiege/fabrik(0; &kennung_fabrik; &fabrik) < 0 { ergo keine; /NichtUnterstützt. }
             adapter | Option[*DxAdapter] = /Nichts.
-            wenn software
+            wenn stil/software
             {
                 weiche fabrik
                 {
@@ -319,7 +330,7 @@
                 {
                     weiche gerät_neu
                     {
-                        /Etwas(g) => { ergo Ego/Aufbauen(einstiege; f; g; prüfschicht; wirt). }
+                        /Etwas(g) => { ergo Ego/Aufbauen(einstiege; f; g; stil/prüfschicht; wirt). }
                         /Nichts => {}
                     }
                 }
@@ -366,10 +377,10 @@
             angelegt; af |= Anfordern(D3dKern; wirt).
             wenn af/IstNio() { ergo keine; af. }
             kern | *D3dKern = DxWert(angelegt).
-            ziel_haufen | *DxHaufen = D3dHaufen(gerät; 2; 1; unwahr).
-            tiefen_haufen | *DxHaufen = D3dHaufen(gerät; 3; 1; unwahr).
-            lese_haufen | *DxHaufen = D3dHaufen(gerät; 0; D3D_LESESICHTEN; wahr).
-            abtaster_haufen | *DxHaufen = D3dHaufen(gerät; 1; D3D_ABTASTERSÄTZE * 4; wahr).
+            ziel_haufen | *DxHaufen = D3dHaufen(gerät; 2; 1; D3D_HAUFEN_INTERN).
+            tiefen_haufen | *DxHaufen = D3dHaufen(gerät; 3; 1; D3D_HAUFEN_INTERN).
+            lese_haufen | *DxHaufen = D3dHaufen(gerät; 0; D3D_LESESICHTEN; D3D_HAUFEN_FÜR_SHADER).
+            abtaster_haufen | *DxHaufen = D3dHaufen(gerät; 1; D3D_ABTASTERSÄTZE * 4; D3D_HAUFEN_FÜR_SHADER).
 
             konstanten_art | DxRessourcenArt = D3dPufferArt(D3D_KONSTANTEN).
             konstanten; kf |= D3dRessource(gerät; 2; &konstanten_art; 2755).
@@ -571,7 +582,7 @@
             ergo ego/texturen/Zeiger(t/kennung; t/generation).
         }
 
-        NeueTextur || (*ego; format | Texturformat; breite | N64; höhe | N64; geliehen | Bool)
+        NeueTextur || (*ego; format | Texturformat; breite | N64; höhe | N64; besitz | Texturbesitz)
             -> (textur | Texturkennung = {}; fehler | Fehler = /KeinFehler)
         {
             keine | Texturkennung = {}.
@@ -597,7 +608,7 @@
             ressource; f |= D3dRessource(kern/gerät; 1; &art; zustand).
             wenn f/IstNio() { ergo keine; f. }
             t | D3dTextur = { /format = format; /ressource = DxWert(ressource); /zustand = zustand;
-                              /breite = breite; /höhe = höhe; /geliehen = geliehen; /benutzt = ego/abgabe }.
+                              /breite = breite; /höhe = höhe; /geliehen = besitz == /Oberfläche; /benutzt = ego/abgabe }.
             k; g; gelegt |= ego/texturen/VersucheLege(t; ego/Wirt()).
             wenn gelegt/IstNio()
             {
@@ -648,9 +659,16 @@
             ergo a; b.
         }
 
-        Raster || (*ego; anzahl | N64; erster | N64; indiziert | Bool; basis | G64)
+        Raster || (*ego; anzahl | N64; erster | N64; indexbasis | Option[G64])
         {
             ego/Durchgangsprüfung().
+            indiziert | Bool = unwahr.
+            basis | G64 = 0.
+            weiche indexbasis
+            {
+                /Etwas(b) => { indiziert = wahr. basis = b. }
+                /Nichts => {}
+            }
             kern | *D3dKern = ego/Kern().
             z | *D3dZustand = &ego/zustand.
             leitung_kennung | Leitungskennung = {}.
@@ -1094,7 +1112,7 @@
         ErstelleTextur || (*ego; format | Texturformat; breite | N64; höhe | N64)
             -> (textur | Texturkennung = {}; fehler | Fehler = /KeinFehler)
         {
-            t; f |= ego/NeueTextur(format; breite; höhe; unwahr).
+            t; f |= ego/NeueTextur(format; breite; höhe; /Eigen).
             ergo t; f.
         }
 
@@ -1259,7 +1277,7 @@
             }
             wenn ¬DxDa(hwnd) { ergo keine; /UngültigesArgument. }
             kern | *D3dKern = ego/Kern().
-            textur; f |= ego/NeueTextur(/Rgba8; breite; höhe; wahr).
+            textur; f |= ego/NeueTextur(/Rgba8; breite; höhe; /Oberfläche).
             wenn f/IstNio() { ergo keine; f. }
             art | DxKettenArt = { /breite = N32(breite); /höhe = N32(höhe); /format = 28; /stereo = 0; /muster = 1;
                                   /güte = 0; /verwendung = 32; /anzahl = 2; /strecken = 0; /tausch = 4; /alpha = 0;
@@ -1293,7 +1311,7 @@
             t | *D3dTextur = ego/Textur(o/textur).
             wenn t/breite == breite ∧ t/höhe == höhe { ergo /KeinFehler. }
             ## Erst anlegen: scheitert das, bleibt die alte gültig
-            neu; f |= ego/NeueTextur(/Rgba8; breite; höhe; wahr).
+            neu; f |= ego/NeueTextur(/Rgba8; breite; höhe; /Oberfläche).
             wenn f/IstNio() { ergo f. }
             ego/Leerlaufen().
             ergebnis |= o/kette/tabelle/ResizeBuffers(o/kette; 2; N32(breite); N32(höhe); 28; 0).
@@ -1479,12 +1497,12 @@
 
         Zeichne || (*ego; anzahl | N64; erster | N64 = 0)
         {
-            ego/Raster(anzahl; erster; unwahr; 0).
+            ego/Raster(anzahl; erster; /Nichts).
         }
 
         ZeichneIndiziert || (*ego; anzahl | N64; erster | N64 = 0; basis | G64 = 0)
         {
-            ego/Raster(anzahl; erster; wahr; basis).
+            ego/Raster(anzahl; erster; /Etwas(basis)).
         }
 
         DurchgangBeenden || (*ego)
@@ -1597,7 +1615,7 @@ sonst
 
     impl D3D12Grafikeinheit
     {
-        Neu || (software | Bool = unwahr; prüfschicht | Bool = unwahr; wirt | *dyn Speicherwirt = umgebung/speicherwirt)
+        Neu || (stil | D3D12Stil = {}; wirt | *dyn Speicherwirt = umgebung/speicherwirt)
             -> (einheit | Ego = {}; fehler | Fehler = /KeinFehler)
         {
             keine | Ego = {}.

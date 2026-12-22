@@ -375,6 +375,15 @@ ZeilenZahl || (text | Text) -> N64
 ## Die Zahl als Text in der Einzelbild-Arena
 ZifferText || (ui | *Wieland; n | N32) -> Text { ergo TextFormat(ui; »{}«; n). }
 
+## Wie eine Zeile einer Aufrufspur dasteht
+AufrufLage || schablone
+{
+    ## Zeigt ihren Quelltext, bis der Benutzer sie zuklappt
+    offen  | Bool.
+    eng    | Bool.
+    einzug | D32.
+}
+
 impl Wieland
 {
     ##* Ein Fehler mit dem Weg, auf dem er entstand: oben Titel und Meldung, darunter die Aufrufe, der innerste zuerst.
@@ -422,7 +431,7 @@ impl Wieland
                 {
                     wenn ¬aufrufe[i]/fremd
                     {
-                        ego/Aufrufzeile(id; z; aufrufe; i; G32(i) == eigener; eng; stil/sprache; 0,0; &erg).
+                        ego/Aufrufzeile(id; z; aufrufe; i; stil/sprache; { /offen = G32(i) == eigener; /eng = eng }; &erg).
                         i += 1.
                         weiter.
                     }
@@ -433,7 +442,7 @@ impl Wieland
                     wenn ¬offen
                     {
                         kid | Kennung = KennungNr(id; 1000000 + i).
-                        ki | Interaktion = ego/Bediene(kid; wahr).
+                        ki | Interaktion = ego/Bediene(kid).
                         wenn ki/geklickt { z/Umklappen(kid). ego/Animiert(). }
                         offen = z/IstOffen(kid; /Zu).
                         mit ego/AufrufKasten(kid; &ki; 0,0)
@@ -443,9 +452,9 @@ impl Wieland
                             ego/Symbolblatt(symbol; 13,0; ego/Farbe(/TextGedämpft)).
                             ego/Textblatt(TextFormat(ego; »{} Aufrufe in Bibliotheken«; e - i); { /größe = t/text_sm }; ego/Farbe(/TextGedämpft); { /breite = /Füllen }).
                         }
-                        wenn offen { für f | i..e { ego/Aufrufzeile(id; z; aufrufe; f; unwahr; eng; stil/sprache; 14,0; &erg). } }
+                        wenn offen { für f | i..e { ego/Aufrufzeile(id; z; aufrufe; f; stil/sprache; { /eng = eng; /einzug = 14,0 }; &erg). } }
                     }
-                    sonst { ego/Aufrufzeile(id; z; aufrufe; i; unwahr; eng; stil/sprache; 0,0; &erg). }
+                    sonst { ego/Aufrufzeile(id; z; aufrufe; i; stil/sprache; { /eng = eng }; &erg). }
                     i = e.
                 }
             }
@@ -460,17 +469,17 @@ impl Wieland
         ergo ego/Zeile({
             /kennung = id; /interaktiv = wahr; /fokussierbar = wahr; /breite = /Füllen; /höhe = /Punkt(32,0); /quer = /Mitte; /abstand = 8,0;
             /innen = { /anfang = 12,0 + einzug; /ende = 14,0 };
-            /dekor = { /füllung = Zeilenfüllung(ego; id; i/schwebt; unwahr); /rand_farbe = rand; /rand_breite = 2,0 }
+            /dekor = { /füllung = Zeilenfüllung(ego; id; i/schwebt); /rand_farbe = rand; /rand_breite = 2,0 }
         }).
     }
 
-    Aufrufzeile || (*ego; basis | Kennung; z | *Faltzustand; aufrufe | []Stapelaufruf; nr | N64; erster | Bool; eng | Bool; sprache | Text; einzug | D32;
+    Aufrufzeile || (*ego; basis | Kennung; z | *Faltzustand; aufrufe | []Stapelaufruf; nr | N64; sprache | Text; lage | AufrufLage;
                     erg | *StapelspurErgebnis)
     {
         t | *Farbtafel = ego/Maße().
         a | *Stapelaufruf = &aufrufe[nr].
         id | Kennung = KennungNr(basis; nr).
-        i | Interaktion = ego/Bediene(id; wahr).
+        i | Interaktion = ego/Bediene(id).
         faltbar | Bool = a/quelltext/länge > 0.
         wenn i/geklickt
         {
@@ -478,15 +487,15 @@ impl Wieland
             wenn faltbar { z/Umklappen(id). ego/Animiert(). }
         }
         anfangs | Klappstellung = /Zu.
-        wenn erster { anfangs = /Offen. }
+        wenn lage/offen { anfangs = /Offen. }
         offen | Bool = faltbar ∧ z/IstOffen(id; anfangs).
         schrift | FarbToken = /Vordergrund.
         wenn a/fremd { schrift = /TextGedämpft. }
         ort | Text = a/datei.
-        wenn eng { *; ort = PfadZerlegen(a/datei). }
+        wenn lage/eng { *; ort = PfadZerlegen(a/datei). }
         wenn a/zeile > 0 { ort = TextFormat(ego; »{}:{}«; ort; a/zeile). }
         wenn a/zeile > 0 ∧ a/spalte > 0 { ort = TextFormat(ego; »{}:{}«; ort; a/spalte). }
-        mit ego/AufrufKasten(id; &i; einzug)
+        mit ego/AufrufKasten(id; &i; lage/einzug)
         {
             wenn faltbar
             {
@@ -759,7 +768,7 @@ impl Wieland
     {
         t | *Farbtafel = ego/Maße().
         id | Kennung = ego/Kennung(name).
-        i | Interaktion = ego/Bediene(id; wahr).
+        i | Interaktion = ego/Bediene(id).
         wenn i/geklickt
         {
             wenn z/spalte == spalte { z/abwärts = ¬z/abwärts. } sonst { z/spalte = spalte. z/abwärts = unwahr. }

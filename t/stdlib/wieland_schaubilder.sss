@@ -26,8 +26,8 @@ Platz || (ui | *Wieland; name | Text) -> Rechteck
 
 Klick || (ui | *Wieland; x | D32; y | D32)
 {
-    ui/MausTaste(/Links; wahr; x; y).
-    ui/MausTaste(/Links; unwahr; x; y).
+    ui/MausTaste(/Links; /Gedrückt; x; y).
+    ui/MausTaste(/Links; /Losgelassen; x; y).
 }
 
 WärmeBild || (ui | *Wieland) -> DiagrammErgebnis
@@ -282,15 +282,28 @@ KerzenPrüfen || (ui | *Wieland)
     PrüfeWahr(seite/y > 0,0; »daneben blättert die Seite«).
     ui/MausRad(0,0; 5,0).
     KerzenBild(ui; 45).
+    ## seitlich nach links holt ältere, nach rechts neuere Kerzen
+    ui/MausBewegt(r/x + 100,0; r/y + 40,0).
+    KerzenBild(ui; 45).
+    stand | D64 = z/erste.
+    ui/MausRad(-2,0; 0,0).
+    KerzenBild(ui; 45).
+    älter | D64 = z/erste.
+    PrüfeWahr(älter < stand; »seitlich nach links«).
+    ui/MausRad(1,0; 0,0).
+    KerzenBild(ui; 45).
+    PrüfeWahr(z/erste > älter; »seitlich nach rechts«).
+    ui/MausRad(1,0; 0,0).
+    KerzenBild(ui; 45).
 
     ## Ziehen nach rechts holt ältere Kerzen, ein Klick meldet die Kerze, ein Ziehen nicht
-    ui/MausTaste(/Links; wahr; r/x + 60,0; r/y + 40,0).
+    ui/MausTaste(/Links; /Gedrückt; r/x + 60,0; r/y + 40,0).
     KerzenBild(ui; 45).
     erste | D64 = z/erste.
     ui/MausBewegt(r/x + 100,0; r/y + 40,0).
     KerzenBild(ui; 45).
     PrüfeWahr(z/erste < erste - 1,0; »Ziehen schiebt den Ausschnitt«).
-    ui/MausTaste(/Links; unwahr; r/x + 100,0; r/y + 40,0).
+    ui/MausTaste(/Links; /Losgelassen; r/x + 100,0; r/y + 40,0).
     erg = KerzenBild(ui; 45).
     PrüfeWahr(erg/geklickt == -1; »Ziehen ist kein Klick«).
     ## der Klick gab dem Diagramm den Fokus: Pos1, Rechts und 0

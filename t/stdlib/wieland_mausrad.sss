@@ -1,6 +1,7 @@
 ## Prüfprogramm (t/stdlib_prüfungen.c): std/wieland, das Mausrad hat genau einen Empfänger (sss-nlc.34)
 ## Regler, Knoten-Editor und Komponenten mit eigenem Blättern stehen in einem Blätterbereich mit Überlauf: Was unter dem
-## Zeiger das Rad braucht, bekommt es allein; wer nichts zu blättern hat, lässt es der Seite. Ohne Fenster.
+## Zeiger das Rad braucht, bekommt es allein; wer nichts zu blättern hat, lässt es der Seite. Seitliches Rad nach rechts und
+## Umschalt+Rad nach unten blättern überall nach rechts (sss-nlc.44). Ohne Fenster.
 
 #lade "std/wieland.sss"
 #lade "std/grafik/software.sss"
@@ -23,6 +24,7 @@ Fall || variante(N8)
     EditorKurz.
     HexVoll.
     Gantt.
+    Zeitleiste.
 }
 
 Stand || schablone
@@ -33,6 +35,8 @@ Stand || schablone
     text | Textwirt.
     bytes | [512]N8.
     aufgaben | [1]GanttAufgabe.
+    spuren | [1]ZeitleistenSpur.
+    zeit | D32.
 }
 
 SeitenBild || (ui | *Wieland; s | *Stand; fall | Fall)
@@ -59,6 +63,7 @@ SeitenBild || (ui | *Wieland; s | *Stand; fall | Fall)
                 /EditorVoll ∨ /EditorKurz => { ui/Codeeditor(»##e«; &s/text; { /höhe = /Punkt(90,0) }). }
                 /HexVoll => { ui/HexAnsicht(»##h«; s/bytes; /Nichts; { /höhe = /Punkt(110,0) }). }
                 /Gantt => { ui/Gantt(»##g«; s/aufgaben; { /jahr = 2026; /monat = 1; /tag = 1 }; 60; { /höhe = /Punkt(100,0) }). }
+                /Zeitleiste => { ui/Zeitleiste(»##z«; s/spuren; &s/zeit; { /höhe = /Punkt(80,0) }). }
             }
             ui/Blatt({ /breite = /Punkt(10,0); /höhe = /Punkt(500,0) }).
         }
@@ -80,6 +85,35 @@ Drehe || (ui | *Wieland; s | *Stand; fall | Fall; x | D32; y | D32) -> D32
     ui/MausRad(0,0; -1,0).
     für 0..2 SeitenBild(ui; s; fall).
     ergo SeiteY(ui) - vorher.
+}
+
+##* Dreht das Rad seitlich um `dx` und danach, falls `dy` gesetzt ist, mit Umschalt um `dy`
+DreheQuer || (ui | *Wieland; s | *Stand; fall | Fall; dx | D32; dy | D32)
+{
+    wenn dy != 0,0 { ui/TasteGedrückt({ /taste = /Umschalt; /umschalt = wahr }). }
+    ui/MausRad(dx; dy).
+    SeitenBild(ui; s; fall).
+    wenn dy != 0,0 { ui/TasteLosgelassen({ /taste = /Umschalt }). }
+}
+
+##* Prüft an `stelle`, dass seitliches Rad und Umschalt+Rad in dieselbe Richtung blättern: nach rechts und nach unten zählt
+##* sie hoch, nach links und nach oben zurück
+PrüfeRichtung || (ui | *Wieland; s | *Stand; fall | Fall; stelle | *D32; x | D32; y | D32; name | Text)
+{
+    ui/MausBewegt(x; y).
+    für 0..2 SeitenBild(ui; s; fall).
+    a | D32 = *stelle.
+    DreheQuer(ui; s; fall; 1,0; 0,0).
+    b | D32 = *stelle.
+    PrüfeWahr(b > a; name).
+    DreheQuer(ui; s; fall; 0,0; -1,0).
+    c | D32 = *stelle.
+    PrüfeWahr(c > b; name).
+    DreheQuer(ui; s; fall; -1,0; 0,0).
+    PrüfeWahr(*stelle < c; name).
+    d | D32 = *stelle.
+    DreheQuer(ui; s; fall; 0,0; 1,0).
+    PrüfeWahr(*stelle < d; name).
 }
 
 ##* Zeigt einen neuen Fall mit der Seite ganz oben
@@ -170,6 +204,18 @@ Ausführen || () -> G32
     weg = Drehe(&ui; &s; /Gantt; 200,0; 60,0).
     PrüfeWahr(weg == 0,0; »Gantt mit Umschalt«).
     ui/TasteLosgelassen({ /taste = /Umschalt }).
+
+    ## Seitliches Rad: nach rechts heißt überall nach rechts
+    Beginne(&ui; &s; /Gantt).
+    PrüfeRichtung(&ui; &s; /Gantt; &Zustand(&ui; GanttIntern; ui/Kennung(»##g«))/versatz_x; 200,0; 60,0; »Gantt seitlich«).
+    Beginne(&ui; &s; /EditorVoll; »abcdefghijklmnopqrstuvwxyzabcdefghijklmnopqrstuvwxyz«).
+    PrüfeRichtung(&ui; &s; /EditorVoll; &Zustand(&ui; CodeeditorZustand; ui/Kennung(»##e«))/sx; 100,0; 40,0; »Code-Editor seitlich«).
+    s/spuren[0] = { /name = »S« }.
+    Beginne(&ui; &s; /Zeitleiste).
+    leiste | *ZeitleistenZustand = Zustand(&ui; ZeitleistenZustand; ui/Kennung(»##z«)).
+    leiste/sicht_anfang = 1,0.
+    leiste/sicht_ende = 3,0.
+    PrüfeRichtung(&ui; &s; /Zeitleiste; &leiste/sicht_anfang; 200,0; 50,0; »Zeitleiste seitlich«).
     #ausgabe 1618
     ergo 0.
 }

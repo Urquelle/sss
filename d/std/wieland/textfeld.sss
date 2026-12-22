@@ -268,6 +268,21 @@ TextfeldFreigeben || (z | *TextfeldZustand)
 ## Die Methoden
 ## ---------------------------------------------------------------------------
 
+##* Die Regeln für `TextfeldBearbeite`
+Textbearbeitung || schablone
+{
+    ##* Das Feld ist bedienbar und hat den Fokus; sonst nimmt es weder Tasten noch Text
+    aktiv      | Bool.
+    ##* Verdeckt gezeigt: der Text kommt nicht in die Zwischenablage
+    passwort   | Bool.
+    ##* Zeilenumbrüche bleiben beim Einfügen bestehen (sonst werden sie zu Leerzeichen)
+    mehrzeilig | Bool.
+    ##* Höchstlänge in Bytes; 0: beliebig
+    max        | N64.
+    ##* Welche Zeichen hineindürfen
+    filter     | Texteingabe.
+}
+
 impl Wieland
 {
     ##* Legt den aktuellen Stand auf eine Rücknahmeliste
@@ -351,10 +366,8 @@ impl Wieland
     }
 
     ##* Die gemeinsame Bearbeitung eines Textfelds: ein angeforderter Text aus der Zwischenablage, Tasten und getippte
-    ##* Zeichen. `mehrzeilig` lässt Zeilenumbrüche beim Einfügen bestehen (sonst werden sie zu Leerzeichen), `filter`
-    ##* lässt nur bestimmte Zeichen ein. Cursor und Auswahl liegen in `z`, das Ergebnis geht nach `erg`.
-    TextfeldBearbeite || (*ego; z | *TextfeldZustand; text | *Textwirt; aktiv | Bool; fokussiert | Bool; passwort | Bool;
-                          max | N64; mehrzeilig | Bool; filter | Texteingabe; erg | *TextfeldErgebnis)
+    ##* Zeichen, nach den Regeln in `art`. Cursor und Auswahl liegen in `z`, das Ergebnis geht nach `erg`.
+    TextfeldBearbeite || (*ego; z | *TextfeldZustand; text | *Textwirt; art | Textbearbeitung; erg | *TextfeldErgebnis)
     {
         inhalt | Text = text/AlsText().
 
@@ -362,7 +375,7 @@ impl Wieland
         wenn z/einfügen_erwartet
         {
             wenn ego/zeit - z/einfügen_seit > D64(EINFÜGEN_WARTEZEIT) { z/einfügen_erwartet = unwahr. }
-            sonst wenn ¬aktiv ∨ ¬fokussiert { z/einfügen_erwartet = unwahr. }
+            sonst wenn ¬art/aktiv { z/einfügen_erwartet = unwahr. }
             sonst
             {
                 zw | Text = ego/ZwischenablageInhalt().
@@ -373,24 +386,24 @@ impl Wieland
                     für j | 0..zw/länge
                     {
                         b | N8 = zw/daten[N64(j)].
-                        wenn mehrzeilig ∧ (b == 10 ∨ b == 13)
+                        wenn art/mehrzeilig ∧ (b == 10 ∨ b == 13)
                         {
                             ## ein Zeilenumbruch bleibt einer; aus Wagenrücklauf plus Zeilenvorschub wird einer
                             wenn b == 10 ∨ j + 1 >= zw/länge ∨ zw/daten[N64(j) + 1] != 10 { einzeilig/AnhängenText(»\n«). }
                         }
-                        sonst wenn b == 10 ∨ b == 13 ∨ b == 9 { wenn Erlaubt(filter; 32) { einzeilig/AnhängenText(» «). } }
-                        sonst wenn Erlaubt(filter; Zeichen(b)) { einzeilig/AnhängenText(zw/Teiltext(N64(j); N64(j) + 1)). }
+                        sonst wenn b == 10 ∨ b == 13 ∨ b == 9 { wenn Erlaubt(art/filter; 32) { einzeilig/AnhängenText(» «). } }
+                        sonst wenn Erlaubt(art/filter; Zeichen(b)) { einzeilig/AnhängenText(zw/Teiltext(N64(j); N64(j) + 1)). }
                     }
                     von | N64 = Min(z/cursor; z/anker).
                     bis | N64 = Max(z/cursor; z/anker).
-                    wenn ego/TextfeldErsetze(z; text; von; bis; einzeilig/AlsText(); 3; max) { erg/geändert = wahr. }
+                    wenn ego/TextfeldErsetze(z; text; von; bis; einzeilig/AlsText(); 3; art/max) { erg/geändert = wahr. }
                     inhalt = text/AlsText().
                 }
             }
         }
 
         ## Tasten und Text
-        wenn aktiv ∧ fokussiert
+        wenn art/aktiv
         {
             für j | 0..ego/eingabe/tasten/länge
             {
@@ -466,7 +479,7 @@ impl Wieland
                     {
                         wenn e/strg
                         {
-                            wenn von != bis ∧ ¬passwort { ego/SchreibeZwischenablage(inhalt/Teiltext(von; bis)). }
+                            wenn von != bis ∧ ¬art/passwort { ego/SchreibeZwischenablage(inhalt/Teiltext(von; bis)). }
                         }
                         sonst { verbraucht = unwahr. }
                     }
@@ -474,7 +487,7 @@ impl Wieland
                     {
                         wenn e/strg
                         {
-                            wenn von != bis ∧ ¬passwort
+                            wenn von != bis ∧ ¬art/passwort
                             {
                                 ego/SchreibeZwischenablage(ego/KopiereText(inhalt/Teiltext(von; bis))).
                                 wenn ego/TextfeldErsetze(z; text; von; bis; »«; 3; 0) { erg/geändert = wahr. }
@@ -531,15 +544,15 @@ impl Wieland
                 für j | 0..ego/eingabe/zeichen/länge
                 {
                     c | Zeichen = ego/eingabe/zeichen[N64(j)].
-                    wenn c == 46 ∧ filter == /Dezimal { c = 44. }
-                    wenn c >= 32 ∧ c != 127 ∧ Erlaubt(filter; c) { eingabe/AnhängenZeichen(c). }
+                    wenn c == 46 ∧ art/filter == /Dezimal { c = 44. }
+                    wenn c >= 32 ∧ c != 127 ∧ Erlaubt(art/filter; c) { eingabe/AnhängenZeichen(c). }
                 }
                 wenn eingabe/länge > 0
                 {
                     inhalt = text/AlsText().
                     von | N64 = Min(z/cursor; z/anker).
                     bis | N64 = Max(z/cursor; z/anker).
-                    wenn ego/TextfeldErsetze(z; text; von; bis; eingabe/AlsText(); 1; max) { erg/geändert = wahr. }
+                    wenn ego/TextfeldErsetze(z; text; von; bis; eingabe/AlsText(); 1; art/max) { erg/geändert = wahr. }
                 }
             }
         }
@@ -556,18 +569,18 @@ impl Wieland
 
     ##* Ein kleiner Knopf mit Symbol im Rahmen eines Felds (Erhöhen, Verringern, Leeren): ohne Fläche, beim Darüberfahren
     ##* sichtbar. `beschriftung` ist der Name für die Kennung. `wahr`, wenn er in diesem Einzelbild ausgelöst wurde.
-    Feldknopf || (*ego; beschriftung | Text; symbol | SymbolArt; deaktiviert | Bool = unwahr) -> Bool
+    Feldknopf || (*ego; beschriftung | Text; symbol | SymbolArt; stil | Steuerstil = {}) -> Bool
     {
         kid | Kennung = ego/Kennung(beschriftung).
-        i | Interaktion = ego/Bediene(kid; ¬deaktiviert).
+        i | Interaktion = ego/Bediene(kid; stil).
         h | D32 = ego/Schweben(kid; i/schwebt).
         fläche | Farbe = MitAlpha(ego/Farbe(/Schweben); h).
         wenn i/gedrückt { fläche = ego/Farbe(/Aktiv). }
         farbe | Farbe = FarbeMischen(ego/Farbe(/TextGedämpft); ego/Farbe(/Vordergrund); h).
-        wenn deaktiviert { farbe = MitAlpha(ego/Farbe(/TextGedämpft); 0,4). }
+        wenn stil/deaktiviert { farbe = MitAlpha(ego/Farbe(/TextGedämpft); 0,4). }
         k | Kastenstil = {
             /art = /Zeile; /haupt = /Mitte; /quer = /Mitte; /breite = /Punkt(24,0); /höhe = /Punkt(24,0);
-            /kennung = kid; /interaktiv = ¬deaktiviert;
+            /kennung = kid; /interaktiv = ¬stil/deaktiviert;
             /dekor = { /füllung = fläche; /radius = 6,0 }
         }.
         mit ego/Kasten(k)
@@ -631,7 +644,7 @@ impl Wieland
         }
 
         ## Zwischenablage, Tasten und getippte Zeichen
-        ego/TextfeldBearbeite(z; text; aktiv; i/fokussiert; stil/passwort; stil/max_länge; unwahr; stil/filter; erg).
+        ego/TextfeldBearbeite(z; text; { /aktiv = aktiv ∧ i/fokussiert; /passwort = stil/passwort; /max = stil/max_länge; /filter = stil/filter }; erg).
         inhalt = text/AlsText().
 
         ## Aufbau: ein Rahmen mit dem Textblatt darin

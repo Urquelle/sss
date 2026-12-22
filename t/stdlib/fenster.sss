@@ -430,9 +430,9 @@ PrüfeUriListe || ()
 
     Hauptteil || ()
     {
-        f; fehler |= Fenster/Öffnen(»Prüfung ä«; 200; 100; unwahr).
+        f; fehler |= Fenster/Öffnen(»Prüfung ä«; 200; 100; /Unsichtbar).
         PrüfeWahr(fehler/IstIo()).
-        zweites; fehler2 |= Fenster/Öffnen(»zweites«; 50; 50; unwahr).
+        zweites; fehler2 |= Fenster/Öffnen(»zweites«; 50; 50; /Unsichtbar).
         PrüfeWahr(fehler2/IstIo()).
 
         weiche f/Oberfläche()
@@ -462,7 +462,7 @@ PrüfeUriListe || ()
         PrüfeWahr(zweites/IstOffen()).
         zweites/Freigeben().
 
-        groß; zu_groß |= Fenster/Öffnen(»x«; 0; 10; unwahr).
+        groß; zu_groß |= Fenster/Öffnen(»x«; 0; 10; /Unsichtbar).
         PrüfeWahr(zu_groß == /UngültigeGröße).
         PrüfeWahr(¬groß/IstOffen()).
     }
@@ -1223,7 +1223,7 @@ sonst #wenn BETRIEBSSYSTEM == /Linux
             }
             /Etwas(*) => { PrüfeWahr(fehler/IstIo()). }
         }
-        zweites; fehler2 |= Fenster/Öffnen(»zweites«; 50; 50; unwahr).
+        zweites; fehler2 |= Fenster/Öffnen(»zweites«; 50; 50; /Unsichtbar).
         PrüfeWahr(fehler2/IstIo()).
 
         weiche f/Oberfläche()
@@ -1281,9 +1281,9 @@ sonst #wenn BETRIEBSSYSTEM == /Linux
         PrüfeWahr(zweites/IstOffen()).
         zweites/Freigeben().
 
-        groß; zu_groß |= Fenster/Öffnen(»x«; 0; 10; unwahr).
+        groß; zu_groß |= Fenster/Öffnen(»x«; 0; 10; /Unsichtbar).
         PrüfeWahr(zu_groß == /UngültigeGröße).
-        riesig; zu_riesig |= Fenster/Öffnen(»x«; 32768; 10; unwahr).
+        riesig; zu_riesig |= Fenster/Öffnen(»x«; 32768; 10; /Unsichtbar).
         PrüfeWahr(zu_riesig == /UngültigeGröße ∨ zu_riesig == /NichtUnterstützt).
         PrüfeWahr(¬groß/IstOffen() ∧ ¬riesig/IstOffen()).
     }
@@ -1292,7 +1292,7 @@ sonst
 {
     Hauptteil || ()
     {
-        f; fehler |= Fenster/Öffnen(»x«; 10; 10; unwahr).
+        f; fehler |= Fenster/Öffnen(»x«; 10; 10; /Unsichtbar).
         PrüfeWahr(fehler == /NichtUnterstützt).
         PrüfeWahr(¬f/IstOffen()).
     }

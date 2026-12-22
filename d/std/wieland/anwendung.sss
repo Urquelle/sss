@@ -128,7 +128,7 @@ impl AnwendungsZustand
         {
             /D3D12 =>
             {
-                d; f |= D3D12Grafikeinheit/Neu(unwahr; unwahr; ego/wirt).
+                d; f |= D3D12Grafikeinheit/Neu({}; ego/wirt).
                 wenn f/IstNio() { ergo f. }
                 ego/d3d12 = d.
             }
@@ -182,7 +182,9 @@ impl AnwendungsZustand
     ## Öffnet das Fenster und richtet alles ein
     Einrichten || (*ego; stil | *Anwendungsstil) -> Fehler
     {
-        f; status |= Fenster/Öffnen(stil/titel; stil/breite; stil/höhe; stil/sichtbar; ego/wirt).
+        sichtbarkeit | Fenstersichtbarkeit = /Sichtbar.
+        wenn ¬stil/sichtbar { sichtbarkeit = /Unsichtbar. }
+        f; status |= Fenster/Öffnen(stil/titel; stil/breite; stil/höhe; sichtbarkeit; ego/wirt).
         wenn status/IstNio() { ergo status. }
         ego/fenster = f.
         ego/hat_fenster = wahr.

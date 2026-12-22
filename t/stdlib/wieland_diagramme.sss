@@ -170,8 +170,8 @@ LinienPrüfen || (ui | *Wieland)
     ui/MausBewegt(r/Rechts() - 6,0; r/y + 40,0).
     erg = LinienBild(ui; stil).
     PrüfeWahr(erg/schwebt == 4 ∧ erg/geklickt == -1).
-    ui/MausTaste(/Links; wahr; r/x + 30,0; r/y + 40,0).
-    ui/MausTaste(/Links; unwahr; r/x + 30,0; r/y + 40,0).
+    ui/MausTaste(/Links; /Gedrückt; r/x + 30,0; r/y + 40,0).
+    ui/MausTaste(/Links; /Losgelassen; r/x + 30,0; r/y + 40,0).
     erg = LinienBild(ui; stil).
     PrüfeWahr(erg/schwebt == 0 ∧ erg/geklickt == 0).
     ui/MausWeg().
@@ -261,8 +261,8 @@ RingPrüfen || (ui | *Wieland)
     ui/MausBewegt(mx - 30,0; my + 30,0).
     erg = RingBild(ui).
     PrüfeWahr(erg/schwebt == 1).
-    ui/MausTaste(/Links; wahr; mx - 30,0; my - 30,0).
-    ui/MausTaste(/Links; unwahr; mx - 30,0; my - 30,0).
+    ui/MausTaste(/Links; /Gedrückt; mx - 30,0; my - 30,0).
+    ui/MausTaste(/Links; /Losgelassen; mx - 30,0; my - 30,0).
     erg = RingBild(ui).
     PrüfeWahr(erg/schwebt == 3 ∧ erg/geklickt == 3).
     ui/MausBewegt(mx; my).

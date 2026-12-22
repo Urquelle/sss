@@ -258,7 +258,7 @@ impl Wieland
                 name | Text = WochentagKurz(G32(i)).
                 kid | Kennung = ego/Kennung(name).
                 an | Bool = tage[i].
-                ki | Interaktion = ego/Bediene(kid; wahr).
+                ki | Interaktion = ego/Bediene(kid).
                 ## einer bleibt gewählt, sonst liefe der Plan nie
                 wenn ki/geklickt ∧ (¬an ∨ zahl > 1) { tage[i] = ¬an. erg = wahr. }
                 fläche | Farbe = FarbeMischen(ego/Farbe(/Fläche); ego/Farbe(/FlächeGedämpft); ego/Schweben(kid; ki/schwebt)).
@@ -319,8 +319,16 @@ TastenbelegungZustand || schablone
 TASTATUR_BREITE || 15,0.
 TASTATUR_BLOCK || 3,5.
 
+##* Wie viel von der Tastatur zu sehen ist
+Tastaturumfang || variante(N8)
+{
+    Hauptblock.
+    ##* Mit den Tasten zum Blättern daneben
+    MitBlätterblock.
+}
+
 ##* Eine deutsche Tastatur mit Funktionstasten und, neben dem Hauptblock, den Tasten zum Blättern
-Tastaturtasten || (ui | *Wieland; mit_block | Bool) -> []Tastenkappe
+Tastaturtasten || (ui | *Wieland; umfang | Tastaturumfang) -> []Tastenkappe
 {
     reihen | [66]Tastenkappe = {
         { /name = »Esc«; /taste = /Escape; /breite = 1,0 }; { /breite = 1,0 }; { /name = »F1«; /taste = /F1; /breite = 1,0 }; { /name = »F2«; /taste = /F2; /breite = 1,0 };
@@ -375,7 +383,7 @@ Tastaturtasten || (ui | *Wieland; mit_block | Bool) -> []Tastenkappe
         x += k/breite.
         wenn k/name/länge > 0 { erg/Anhängen(k). }
     }
-    wenn mit_block
+    wenn umfang == /MitBlätterblock
     {
         für i | 0..block/länge
         {
@@ -493,7 +501,9 @@ impl Wieland
         spanne | D32 = TASTATUR_BREITE.
         wenn mit_block { spanne += TASTATUR_BLOCK. }
         einheit | D32 = Min(weit : spanne; 46,0).
-        tasten | []Tastenkappe = Tastaturtasten(ego; mit_block).
+        umfang | Tastaturumfang = /Hauptblock.
+        wenn mit_block { umfang = /MitBlätterblock. }
+        tasten | []Tastenkappe = Tastaturtasten(ego; umfang).
 
         mit ego/Kennungsbereich(beschriftung)
         {

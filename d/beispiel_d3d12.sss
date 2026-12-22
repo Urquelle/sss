@@ -65,7 +65,7 @@ Vorführen || () -> G32
     #ausgabe »auf dem Rechner gezeichnet«
 
     ## `software = wahr` nimmt WARP und braucht keine Grafikkarte
-    karte; g |= D3D12Grafikeinheit/Neu(wahr).
+    karte; g |= D3D12Grafikeinheit/Neu({ /software = wahr }).
     wenn g/IstNio()
     {
         #ausgabe »D3D12 gibt es hier nicht«

@@ -78,12 +78,27 @@ TextbereichInhalt || schablone
     hervorhebungen | []Texthervorhebung.
 }
 
+##* Ob eine hinterlegte Zeilenschaltung zu sehen ist
+Umbruchmarke || variante(N8)
+{
+    Verbergen.
+    Zeigen.
+}
+
+##* Der Anfang oder das Ende einer Zeile
+Zeilenrand || variante(N8)
+{
+    Anfang.
+    Ende.
+}
+
 impl TextbereichInhalt
 {
-    ##* Hinterlegt den Text von Byte `von` bis vor `bis` über alle seine Zeilen; `umbruch_zeigen` zeigt auch eine
-    ##* mitgewählte Zeilenschaltung
-    Hinterlege || (*ego; z | *Zeichner; r | *Rechteck; lh | D32; sc | D32; von | N64; bis | N64; farbe | Farbe; umbruch_zeigen | Bool)
+    ##* Hinterlegt den Text von Byte `von` bis vor `bis` über alle seine Zeilen; `/Zeigen` macht auch
+    ##* eine mitgewählte Zeilenschaltung sichtbar
+    Hinterlege || (*ego; z | *Zeichner; r | *Rechteck; lh | D32; sc | D32; von | N64; bis | N64; farbe | Farbe; umbruch | Umbruchmarke)
     {
+        umbruch_zeigen | Bool = umbruch == /Zeigen.
         *; *; * |= ego/satz/StelleVonZeichen(ego/anzeige; &ego/stil; ego/skalierung; r/breite; 0).
         n | N64 = ego/satz/zeilen/länge.
         für k | 0..n
@@ -138,11 +153,11 @@ impl Maler für TextbereichInhalt
                 für k | 0..ego/hervorhebungen/länge
                 {
                     v | Texthervorhebung = ego/hervorhebungen[k].
-                    ego/Hinterlege(zeichner; &rechteck; lh; sc; v/von; v/bis; v/farbe; unwahr).
+                    ego/Hinterlege(zeichner; &rechteck; lh; sc; v/von; v/bis; v/farbe; /Verbergen).
                 }
                 wenn ego/fokus ∧ ego/cursor != ego/anker
                 {
-                    ego/Hinterlege(zeichner; &rechteck; lh; sc; Min(ego/cursor; ego/anker); Max(ego/cursor; ego/anker); ego/auswahl; wahr).
+                    ego/Hinterlege(zeichner; &rechteck; lh; sc; Min(ego/cursor; ego/anker); Max(ego/cursor; ego/anker); ego/auswahl; /Zeigen).
                 }
                 zeichner/Text(ego/satz; ego/anzeige; { /x = rechteck/x; /y = rechteck/y - sc; /breite = breite; /höhe = gesamt };
                               &ego/stil; ego/farbe).
@@ -292,8 +307,8 @@ impl Wieland
             {
                 mit ego/Kennungsbereich(beschriftung)
                 {
-                    wenn ego/Feldknopf(»weniger«; /Minus; deaktiviert ∨ *wert <= klein) { knopf = -1. }
-                    wenn ego/Feldknopf(»mehr«; /Plus; deaktiviert ∨ *wert >= groß) { knopf = 1. }
+                    wenn ego/Feldknopf(»weniger«; /Minus; { /deaktiviert = deaktiviert ∨ *wert <= klein }) { knopf = -1. }
+                    wenn ego/Feldknopf(»mehr«; /Plus; { /deaktiviert = deaktiviert ∨ *wert >= groß }) { knopf = 1. }
                 }
             }
         }
@@ -397,7 +412,7 @@ impl Wieland
     }
 
     ##* Anfang oder Ende der gezeigten Zeile, in der der Cursor steht
-    TextbereichRand || (*ego; z | *TextfeldZustand; anzeige | Text; ts | *Textstil; breite | D32; ende | Bool) -> N64
+    TextbereichRand || (*ego; z | *TextfeldZustand; anzeige | Text; ts | *Textstil; breite | D32; rand | Zeilenrand) -> N64
     {
         sk | *Schriftsatz = ego/Schriften().
         *; *; * |= sk/StelleVonZeichen(anzeige; ts; ego/skalierung; breite; z/cursor).
@@ -408,7 +423,7 @@ impl Wieland
             wenn sk/zeilen[N64(j)]/von <= z/cursor { k = N64(j). }
         }
         l | Textzeile = sk/zeilen[k].
-        wenn ende { ergo l/bis. }
+        wenn rand == /Ende { ergo l/bis. }
         ergo l/von.
     }
 
@@ -448,12 +463,12 @@ impl Wieland
                 /Pos1 =>
                 {
                     wenn e/strg { verbraucht = unwahr. }
-                    sonst { ziel = ego/TextbereichRand(z; anzeige; ts; breite; unwahr). }
+                    sonst { ziel = ego/TextbereichRand(z; anzeige; ts; breite; /Anfang). }
                 }
                 /Ende =>
                 {
                     wenn e/strg { verbraucht = unwahr. }
-                    sonst { ziel = ego/TextbereichRand(z; anzeige; ts; breite; wahr). }
+                    sonst { ziel = ego/TextbereichRand(z; anzeige; ts; breite; /Ende). }
                 }
                 /Eingabe =>
                 {
@@ -546,7 +561,7 @@ impl Wieland
         {
             wenn stil/eingabe_bestätigt ∧ ego/NimmKürzel({ /taste = /Eingabe }) { erg/bestätigt = wahr. }
             ego/TextbereichTasten(z; text; &ts; breite; G32(zeilen); stil/max_länge; &erg).
-            ego/TextfeldBearbeite(z; text; aktiv; fokus; unwahr; stil/max_länge; wahr; /Alles; &erg).
+            ego/TextfeldBearbeite(z; text; { /aktiv = aktiv ∧ fokus; /mehrzeilig = wahr; /max = stil/max_länge }; &erg).
         }
         ## Aufbau
         inhalt = text/AlsText().
@@ -716,7 +731,7 @@ impl Wieland
                 {
                     wort | Text = ego/KopiereText(liste[N64(j)]/AlsText()).
                     kid | Kennung = KennungVonText(»schlagwort-x«; id + N64(j)).
-                    ki | Interaktion = ego/Bediene(kid; aktiv).
+                    ki | Interaktion = ego/Bediene(kid; { /deaktiviert = ¬aktiv }).
                     h | D32 = ego/Schweben(kid; ki/schwebt).
                     marke | Kastenstil = {
                         /art = /Zeile; /quer = /Mitte; /abstand = 2,0; /innen = { /anfang = 8,0; /ende = 4,0; /oben = 2,0; /unten = 2,0 };

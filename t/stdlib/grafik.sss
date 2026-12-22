@@ -576,7 +576,7 @@ SchnittstellePrüfen || (einheit | *dyn Grafikeinheit)
 ## Mit einem unsichtbaren Fenster; ohne Fenstersystem ist nichts zu prüfen
 OberflächePrüfen || (b | *Bühne)
 {
-    fenster; f |= Fenster/Öffnen(»Grafik«; 160; 40; unwahr).
+    fenster; f |= Fenster/Öffnen(»Grafik«; 160; 40; /Unsichtbar).
     wenn f/IstNio()
     {
         PrüfeFehler(f; /NichtUnterstützt).

@@ -165,7 +165,7 @@ impl Wieland
             {
                 spielbar = wahr.
                 inhalt/ganz = wahr.
-                i | Interaktion = ego/Bediene(id; wahr).
+                i | Interaktion = ego/Bediene(id).
                 neu | D32 = Begrenze(*f; 0,0; 1,0).
                 alt | D32 = neu.
                 ## ein kurzer Klick drückt und löst im selben Einzelbild
@@ -258,7 +258,7 @@ impl Wieland
                 })
                 {
                     pid | Kennung = ego/Kennung(»abspielen«).
-                    pi | Interaktion = ego/Bediene(pid; wahr).
+                    pi | Interaktion = ego/Bediene(pid).
                     wenn pi/geklickt { notiz/läuft = ¬notiz/läuft. erg/umgeschaltet = wahr. }
                     symbol | SymbolArt = /Abspielen.
                     wenn notiz/läuft { symbol = /Pause. }
@@ -295,7 +295,7 @@ impl Wieland
     {
         t | *Farbtafel = ego/Maße().
         id | Kennung = ego/Kennung(»tempo«).
-        i | Interaktion = ego/Bediene(id; wahr).
+        i | Interaktion = ego/Bediene(id).
         wenn *tempo <= 0,0 { *tempo = 1,0. }
         wenn i/geklickt
         {
@@ -462,7 +462,7 @@ impl Wieland
                             text | Text = »Stummschalten«.
                             symbol | SymbolArt = /Mikrofon.
                             wenn *s { text = »Mikrofon einschalten«. symbol = /Stumm. }
-                            i | Interaktion = ego/KnopfKern(ego/Kennung(»stumm«); text; { /symbol = /Etwas(symbol) }; *s; unwahr).
+                            i | Interaktion = ego/KnopfKern(ego/Kennung(»stumm«); text; { /symbol = /Etwas(symbol) }; { /an = *s }).
                             wenn i/geklickt { *s = ¬*s. erg/stumm_geändert = wahr. ego/Animiert(). }
                         }
                         /Nichts => {}

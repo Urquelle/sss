@@ -1566,16 +1566,23 @@ HexEndeX || (g | *HexGeom) -> D32
     ergo HexZelleX(g; g/bpr - 1) + 2,0 * g/cw.
 }
 
-HexBaueGeom || (cw | D32; ziffern | N32; bpr | N32; ascii | Bool; eng | Bool) -> HexGeom
+##* Was neben den Bytes Platz braucht
+HexAufbau || schablone
 {
-    g | HexGeom = { /bpr = bpr; /ziffern = ziffern; /ascii = ascii; /cw = cw; /lücke = cw }.
-    wenn eng { g/innen = 8,0. } sonst { g/innen = 12,0. }
+    ascii | Bool.
+    eng   | Bool.
+}
+
+HexBaueGeom || (cw | D32; ziffern | N32; bpr | N32; aufbau | HexAufbau = {}) -> HexGeom
+{
+    g | HexGeom = { /bpr = bpr; /ziffern = ziffern; /ascii = aufbau/ascii; /cw = cw; /lücke = cw }.
+    wenn aufbau/eng { g/innen = 8,0. } sonst { g/innen = 12,0. }
     g/x_off = g/innen.
-    ab | D32 = 2,0. wenn eng { ab = 1,5. }
+    ab | D32 = 2,0. wenn aufbau/eng { ab = 1,5. }
     g/x_hex = g/innen + D32(ziffern) * cw + ab * cw.
     ende | D32 = HexEndeX(&g).
     g/x_ascii = ende + 2,0 * cw.
-    wenn ascii { g/bedarf = g/x_ascii + D32(bpr) * cw + g/innen. }
+    wenn aufbau/ascii { g/bedarf = g/x_ascii + D32(bpr) * cw + g/innen. }
     sonst { g/bedarf = ende + g/innen. }
     ergo g.
 }
@@ -1583,18 +1590,18 @@ HexBaueGeom || (cw | D32; ziffern | N32; bpr | N32; ascii | Bool; eng | Bool) ->
 HexPasseGeom || (cw | D32; ziffern | N32; wunsch_bpr | N32; ascii | Bool; breite | D32) -> HexGeom
 {
     bpr | N32 = wunsch_bpr.
-    g | HexGeom = HexBaueGeom(cw; ziffern; bpr; ascii; unwahr).
+    g | HexGeom = HexBaueGeom(cw; ziffern; bpr; { /ascii = ascii }).
     wenn breite <= 0,0 { ergo g. }
-    solange g/bedarf > breite ∧ bpr > 8 { bpr = bpr : 2. g = HexBaueGeom(cw; ziffern; bpr; ascii; unwahr). }
+    solange g/bedarf > breite ∧ bpr > 8 { bpr = bpr : 2. g = HexBaueGeom(cw; ziffern; bpr; { /ascii = ascii }). }
     wenn g/bedarf <= breite { ergo g. }
     wenn ascii
     {
-        g = HexBaueGeom(cw; ziffern; 8; unwahr; unwahr).
+        g = HexBaueGeom(cw; ziffern; 8).
         wenn g/bedarf <= breite { ergo g. }
     }
-    g = HexBaueGeom(cw; ziffern; 8; unwahr; wahr).
+    g = HexBaueGeom(cw; ziffern; 8; { /eng = wahr }).
     wenn g/bedarf <= breite { ergo g. }
-    ergo HexBaueGeom(cw; ziffern; 4; unwahr; wahr).
+    ergo HexBaueGeom(cw; ziffern; 4; { /eng = wahr }).
 }
 
 HexAnker || (s | *HexAuswahl) -> N64
@@ -1612,8 +1619,17 @@ HexWähle || (s | *HexAuswahl; anker | N64; cursor | N64)
     s/cursor = cursor.
 }
 
-HexTreffer || (g | *HexGeom; x | D32; zeile | N64; größe | N64; klemmen | Bool) -> G64
+##* Was eine Stelle neben den Bytes trifft
+HexRand || variante(N8)
 {
+    Nichts.
+    ##* Das nächste Byte, etwa beim Ziehen einer Auswahl
+    Nächstes.
+}
+
+HexTreffer || (g | *HexGeom; x | D32; zeile | N64; größe | N64; rand | HexRand) -> G64
+{
+    klemmen | Bool = rand == /Nächstes.
     col | G32 = -1.
     cw | D32 = g/cw.
     h_ende | D32 = HexEndeX(g).
@@ -1937,7 +1953,7 @@ impl Wieland
                 z/nibble = unwahr.
                 wenn zf >= 0,0 ∧ zf < D64(zeilen)
                 {
-                    b | G64 = HexTreffer(&g; lx; N64(Boden(D32(zf))); größe_b; wahr).
+                    b | G64 = HexTreffer(&g; lx; N64(Boden(D32(zf))); größe_b; /Nächstes).
                     wenn b >= 0
                     {
                         ank | N64 = N64(b).
@@ -1953,12 +1969,12 @@ impl Wieland
                 zf_k | D64 = zf.
                 wenn zf_k < 0,0 { zf_k = 0,0. }
                 wenn zf_k >= D64(zeilen) { zf_k = D64(zeilen - 1). }
-                b | G64 = HexTreffer(&g; lx; N64(Boden(D32(zf_k))); größe_b; wahr).
+                b | G64 = HexTreffer(&g; lx; N64(Boden(D32(zf_k))); größe_b; /Nächstes).
                 wenn b >= 0 ∧ N64(b) != wahl/cursor { HexWähle(wahl; HexAnker(wahl); N64(b)). }
             }
             wenn lr/schwebt ∧ ¬lr/gedrückt ∧ ego/MausY() >= zeilen_oben ∧ zf >= 0,0 ∧ zf < D64(zeilen)
             {
-                erg/schwebt = HexTreffer(&g; lx; N64(Boden(D32(zf))); größe_b; unwahr).
+                erg/schwebt = HexTreffer(&g; lx; N64(Boden(D32(zf))); größe_b; /Nichts).
             }
         }
         wenn ¬ego/eingabe/halte_links { z/zieht = unwahr. }

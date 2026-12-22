@@ -20,8 +20,8 @@ Platz || (ui | *Wieland; name | Text) -> Rechteck
 
 Klick || (ui | *Wieland; x | D32; y | D32)
 {
-    ui/MausTaste(/Links; wahr; x; y).
-    ui/MausTaste(/Links; unwahr; x; y).
+    ui/MausTaste(/Links; /Gedrückt; x; y).
+    ui/MausTaste(/Links; /Losgelassen; x; y).
 }
 
 EigenerName || (x | D64; t | *Textwirt)
@@ -132,13 +132,13 @@ SpurPrüfen || (ui | *Wieland)
     PrüfeWahr(erg/hinzugefügt == -1 ∧ anzahl == 4; »volles Feld«).
 
     ## das erste an der 1 nehmen und über das zweite (3) hinweg auf 4,5 ziehen
-    ui/MausTaste(/Links; wahr; 11,0; 12,0).
+    ui/MausTaste(/Links; /Gedrückt; 11,0; 12,0).
     erg = SpurBild(ui; zeiten; &anzahl; &wahl).
     PrüfeWahr(erg/gewählt == 0 ∧ ¬erg/geändert; »genommen«).
     ui/MausBewegt(46,0; 12,0).
     erg = SpurBild(ui; zeiten; &anzahl; &wahl).
     PrüfeWahr(erg/zieht ∧ erg/geändert ∧ zeiten[0] == 3,0 ∧ zeiten[1] == 4,5 ∧ wahl == 1; »gezogen«).
-    ui/MausTaste(/Links; unwahr; 46,0; 12,0).
+    ui/MausTaste(/Links; /Losgelassen; 46,0; 12,0).
     erg = SpurBild(ui; zeiten; &anzahl; &wahl).
     PrüfeWahr(¬erg/zieht ∧ ¬erg/geändert ∧ anzahl == 4; »losgelassen«).
 

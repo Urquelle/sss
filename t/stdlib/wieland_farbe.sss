@@ -31,8 +31,8 @@ KlickAuf || (ui | *Wieland; r | Rechteck)
 {
     x | D32 = r/x + r/breite * 0,5.
     y | D32 = r/y + r/höhe * 0,5.
-    ui/MausTaste(/Links; wahr; x; y).
-    ui/MausTaste(/Links; unwahr; x; y).
+    ui/MausTaste(/Links; /Gedrückt; x; y).
+    ui/MausTaste(/Links; /Losgelassen; x; y).
 }
 
 Drücke || (ui | *Wieland; t | Taste; strg | Bool = unwahr; umschalt | Bool = unwahr)
@@ -150,38 +150,38 @@ FarbePrüfen || (ui | *Wieland)
     }
     r | Rechteck = Fläche(ui; fid).
     annahme(r/breite > 200,0 ∧ Nahe(r/höhe; 132,0; 0,01)).
-    ui/MausTaste(/Links; wahr; r/x + 1,0; r/y + 1,0).
+    ui/MausTaste(/Links; /Gedrückt; r/x + 1,0; r/y + 1,0).
     TermineBild(ui; &w).
-    ui/MausTaste(/Links; unwahr; r/x + 1,0; r/y + 1,0).
+    ui/MausTaste(/Links; /Losgelassen; r/x + 1,0; r/y + 1,0).
     TermineBild(ui; &w).
     annahme(w/farbe/r > 240 ∧ w/farbe/g > 240 ∧ w/farbe/b > 240).
     ## ziehen: nach rechts unten ist es Schwarz, ganz rechts oben das reine Blau
-    ui/MausTaste(/Links; wahr; r/x + 2,0; r/y + 2,0).
+    ui/MausTaste(/Links; /Gedrückt; r/x + 2,0; r/y + 2,0).
     TermineBild(ui; &w).
     ui/MausBewegt(r/x + r/breite - 0,5; r/y + r/höhe * 0,5).
     TermineBild(ui; &w).
     ui/MausBewegt(r/x + r/breite - 0,5; r/y + r/höhe + 40,0).
     TermineBild(ui; &w).
-    ui/MausTaste(/Links; unwahr; r/x + r/breite - 0,5; r/y + r/höhe + 40,0).
+    ui/MausTaste(/Links; /Losgelassen; r/x + r/breite - 0,5; r/y + r/höhe + 40,0).
     TermineBild(ui; &w).
     annahme(w/farbe/r < 5 ∧ w/farbe/g < 5 ∧ w/farbe/b < 5 ∧ w/farbe/a == 255).
     ## das Band: ein Druck ganz links ist Rot (Farbton 0), weiter rechts ein anderer Farbton
     b | Rechteck = Fläche(ui; bid).
     annahme(b/breite > 200,0 ∧ Nahe(b/höhe; 16,0; 0,01)).
-    ui/MausTaste(/Links; wahr; b/x + 1,0; b/y + 8,0).
+    ui/MausTaste(/Links; /Gedrückt; b/x + 1,0; b/y + 8,0).
     TermineBild(ui; &w).
     annahme(Abs(z/h) < 0,01).
     ui/MausBewegt(b/x + b/breite * 0,5; b/y + 8,0).
     TermineBild(ui; &w).
     annahme(Abs(z/h - 0,5) < 0,01).
-    ui/MausTaste(/Links; unwahr; b/x + b/breite * 0,5; b/y + 8,0).
+    ui/MausTaste(/Links; /Losgelassen; b/x + b/breite * 0,5; b/y + 8,0).
     TermineBild(ui; &w).
     ui/MausBewegt(b/x + 1,0; b/y + 8,0).
     TermineBild(ui; &w).
     annahme(Abs(z/h - 0,5) < 0,01).
-    ui/MausTaste(/Links; wahr; b/x + 1,0; b/y + 8,0).
+    ui/MausTaste(/Links; /Gedrückt; b/x + 1,0; b/y + 8,0).
     TermineBild(ui; &w).
-    ui/MausTaste(/Links; unwahr; b/x + 1,0; b/y + 8,0).
+    ui/MausTaste(/Links; /Losgelassen; b/x + 1,0; b/y + 8,0).
     TermineBild(ui; &w).
     annahme(Abs(z/h) < 0,01).
     ## ein Vorschlag setzt eine Farbe

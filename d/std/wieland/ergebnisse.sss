@@ -74,7 +74,7 @@ impl Maler für StrichelRing
         stück | D32 = D32(TAU) : 8,0.
         für k | 0..8
         {
-            z/Bogen(r/x + r/breite * 0,5; r/y + r/höhe * 0,5; r/breite * 0,5 - 1,5; 1,75; ego/drehung + D32(k) * stück; stück * 0,55; ego/farbe; unwahr).
+            z/Bogen(r/x + r/breite * 0,5; r/y + r/höhe * 0,5; r/breite * 0,5 - 1,5; 1,75; ego/drehung + D32(k) * stück; stück * 0,55; ego/farbe; /Gerade).
         }
     }
 }
@@ -87,7 +87,7 @@ impl Wieland
     {
         t | *Farbtafel = ego/Maße().
         id | Kennung = ego/Kennung(beschriftung).
-        i | Interaktion = ego/Bediene(id; stil/entfernbar).
+        i | Interaktion = ego/Bediene(id; { /deaktiviert = ¬stil/entfernbar }).
         name; ton; symbol |= AuftragsstandZeichen(stand).
         wenn stil/text/länge > 0 { name = stil/text. }
         wenn stand == /Eigener { ton = FarbtonToken(stil/farbe; /TextSekundär). }
@@ -199,7 +199,7 @@ impl Wieland
     {
         t | *Farbtafel = ego/Maße().
         id | Kennung = ego/Kennung(beschriftung).
-        i | Interaktion = ego/Bediene(id; wahr).
+        i | Interaktion = ego/Bediene(id).
         verhältnis | D32 = stil/verhältnis.
         wenn verhältnis <= 0,0 { verhältnis = 1,25. }
         weit | D32 = 320,0.
@@ -350,7 +350,7 @@ impl Wieland
     {
         t | *Farbtafel = ego/Maße().
         id | Kennung = ego/Kennung(aktion/name).
-        i | Interaktion = ego/Bediene(id; aktiv).
+        i | Interaktion = ego/Bediene(id; { /deaktiviert = ¬aktiv }).
         farbe | Farbe = ego/Farbe(/Vordergrund).
         schweb | Farbe = ego/Farbe(/Schweben).
         wenn aktion/gefährlich { farbe = ego/Farbe(/Gefahr). schweb = MitAlpha(farbe; 0,12). }

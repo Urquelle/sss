@@ -40,8 +40,8 @@ Drücke || (ui | *Wieland; t | Taste; umschalt | Bool = unwahr)
 KlickBei || (ui | *Wieland; x | D32; y | D32)
 {
     ui/MausBewegt(x; y).
-    ui/MausTaste(/Links; wahr; x; y).
-    ui/MausTaste(/Links; unwahr; x; y).
+    ui/MausTaste(/Links; /Gedrückt; x; y).
+    ui/MausTaste(/Links; /Losgelassen; x; y).
 }
 
 ## ---------------------------------------------------------------------------
@@ -133,12 +133,12 @@ KernPrüfen || (ui | *Wieland)
     ## der Daumen: 80 breit in 200, also 120 Punkte Weg für 300
     ui/MausBewegt(10,0; 96,0).
     Bilder(ui; f).
-    ui/MausTaste(/Links; wahr; 10,0; 96,0).
+    ui/MausTaste(/Links; /Gedrückt; 10,0; 96,0).
     KernBild(ui; f).
     ui/MausBewegt(70,0; 96,0).
     Bilder(ui; f).
     PrüfeWahr(s/ziehen_x ∧ Abs(s/x - 150,0) < 0,01; »Leiste ziehen«).
-    ui/MausTaste(/Links; unwahr; 70,0; 96,0).
+    ui/MausTaste(/Links; /Losgelassen; 70,0; 96,0).
     Bilder(ui; f).
     PrüfeWahr(¬s/ziehen_x; »losgelassen«).
 

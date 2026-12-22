@@ -50,8 +50,10 @@ impl Maler für RingInhalt
         mx | D32 = r/x + r/breite * 0,5.
         my | D32 = r/y + r/höhe * 0,5.
         radius | D32 = Min(r/breite; r/höhe) * 0,5 - 1,5.
-        z/Bogen(mx; my; radius; 3,0; 0,0; D32(TAU); ego/bahn; unwahr).
-        wenn ego/anteil > 0,0 { z/Bogen(mx; my; radius; 3,0; 0,0 - D32(TAU) * 0,25; D32(TAU) * Min(ego/anteil; 1,0); ego/farbe; ego/anteil < 1,0). }
+        z/Bogen(mx; my; radius; 3,0; 0,0; D32(TAU); ego/bahn; /Gerade).
+        ende | Linienende = /Rund.
+        wenn ego/anteil >= 1,0 { ende = /Gerade. }
+        wenn ego/anteil > 0,0 { z/Bogen(mx; my; radius; 3,0; 0,0 - D32(TAU) * 0,25; D32(TAU) * Min(ego/anteil; 1,0); ego/farbe; ende). }
     }
 }
 
@@ -114,7 +116,7 @@ impl Wieland
     {
         t | *Farbtafel = ego/Maße().
         id | Kennung = ego/Kennung(beschriftung).
-        i | Interaktion = ego/Bediene(id; wahr).
+        i | Interaktion = ego/Bediene(id).
         anteil | D32 = 0,0.
         wenn grenze > 0 { anteil = D32(D64(benutzt) : D64(grenze)). }
         ton | FarbToken = /Akzent.
@@ -253,7 +255,7 @@ impl Wieland
             name = m/name.
             weiche m/symbol { /Etwas(s) => { symbol = s. } /Nichts => {} }
         }
-        i | Interaktion = ego/Bediene(id; ¬stil/deaktiviert).
+        i | Interaktion = ego/Bediene(id; { /deaktiviert = stil/deaktiviert }).
         öffnen | Bool = i/geklickt ∨ (i/fokussiert ∧ ¬z/offen ∧ ego/NimmTaste(/Runter)).
         wenn öffnen
         {
@@ -426,7 +428,7 @@ impl Wieland
             {
                 v | *Vorschlag = &vorschläge[j].
                 vid | Kennung = KennungNr(id; j).
-                i | Interaktion = ego/Bediene(vid; wahr).
+                i | Interaktion = ego/Bediene(vid).
                 wenn i/geklickt { erg = G32(j). }
                 h | D32 = ego/Schweben(vid; i/schwebt).
                 rand | Farbe = FarbeMischen(ego/Farbe(/Rahmen); ego/Farbe(/RahmenStark); h).
@@ -540,7 +542,7 @@ impl Wieland
             {
                 p | *Anwesender = &anwesende[k].
                 kid | Kennung = KennungNr(id; k).
-                ki | Interaktion = ego/Bediene(kid; wahr).
+                ki | Interaktion = ego/Bediene(kid).
                 wenn ki/geklickt { erg = G32(k). }
                 ring | Farbe = ego/Farbe(FarbtonToken(NamensFarbton(p/name))).
                 wenn gespräch

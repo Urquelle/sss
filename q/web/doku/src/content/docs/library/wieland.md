@@ -50,8 +50,8 @@ Ausführen || () -> G32
             }
         }
         ## the host feeds input between two frames: a click on the button
-        ui/MausTaste(/Links; wahr; 30,0; 30,0).
-        ui/MausTaste(/Links; unwahr; 30,0; 30,0).
+        ui/MausTaste(/Links; /Gedrückt; 30,0; 30,0).
+        ui/MausTaste(/Links; /Losgelassen; 30,0; 30,0).
     }
     ergo 0.
 }

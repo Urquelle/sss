@@ -32,8 +32,8 @@ KlickAuf || (ui | *Wieland; r | Rechteck)
 {
     x | D32 = r/x + r/breite * 0,5.
     y | D32 = r/y + r/höhe * 0,5.
-    ui/MausTaste(/Links; wahr; x; y).
-    ui/MausTaste(/Links; unwahr; x; y).
+    ui/MausTaste(/Links; /Gedrückt; x; y).
+    ui/MausTaste(/Links; /Losgelassen; x; y).
 }
 
 Drücke || (ui | *Wieland; t | Taste; strg | Bool = unwahr; umschalt | Bool = unwahr)
@@ -562,8 +562,8 @@ KombifeldPrüfen || (ui | *Wieland)
     WahlBild(ui; &w).
     WahlBild(ui; &w).
     annahme(z/offen).
-    ui/MausTaste(/Links; wahr; 400,0; 300,0).
-    ui/MausTaste(/Links; unwahr; 400,0; 300,0).
+    ui/MausTaste(/Links; /Gedrückt; 400,0; 300,0).
+    ui/MausTaste(/Links; /Losgelassen; 400,0; 300,0).
     WahlBild(ui; &w).
     annahme(¬z/offen).
     ## ohne Treffer bleibt die Liste zu

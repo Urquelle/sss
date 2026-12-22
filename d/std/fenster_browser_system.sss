@@ -48,14 +48,14 @@ FensterOsVorhanden || () -> Bool { ergo BrowserOs/vorhanden() != 0. }
 
 ## Ist die Seite schmaler oder feiner aufgelöst, bekommt das Fenster eine andere Größe als gewünscht, wie bei einem
 ## Fensterverwalter, der sie vorgibt: sie steht gleich nach dem Öffnen in `Größe()`
-FensterOsÖffnen || (z | *FensterZustand; titel | Text; breite | N64; höhe | N64; sichtbar | Bool) -> Fehler
+FensterOsÖffnen || (z | *FensterZustand; titel | Text; breite | N64; höhe | N64; sichtbarkeit | Fenstersichtbarkeit) -> Fehler
 {
     ## Ein Nullbyte im Titel ist überall ein Fehler
     name | Liste[N8] = {}.
     final name/Freigeben().
     OsText(titel; &name) oder_ergo.
     sicht | G32 = 0.
-    wenn sichtbar { sicht = 1. }
+    wenn sichtbarkeit == /Sichtbar { sicht = 1. }
     nummer |= BrowserOs/fenster_öffnen(titel/daten; titel/länge; breite; höhe; sicht).
     wenn nummer == 0 { ergo /NichtUnterstützt. }
     z/kennung = /Web { /fenster = nummer }.

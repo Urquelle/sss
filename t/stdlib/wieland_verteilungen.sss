@@ -26,8 +26,8 @@ Platz || (ui | *Wieland; id | Kennung) -> Rechteck
 
 Klick || (ui | *Wieland; x | D32; y | D32)
 {
-    ui/MausTaste(/Links; wahr; x; y).
-    ui/MausTaste(/Links; unwahr; x; y).
+    ui/MausTaste(/Links; /Gedrückt; x; y).
+    ui/MausTaste(/Links; /Losgelassen; x; y).
 }
 
 VerteilenPrüfen || ()

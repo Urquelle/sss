@@ -45,6 +45,31 @@ Schaltstellung || variante(N8)
     An.
 }
 
+impl Schaltstellung
+{
+    ##* `/An`, wenn `an` gilt
+    Von || (an | Bool) -> Ego
+    {
+        wenn an { ergo /An. }
+        ergo /Aus.
+    }
+}
+
+##* Was einfache Steuerelemente gemeinsam haben: `ui/Schalter(»Ton«; &ton; { /deaktiviert = wahr })`
+Steuerstil || schablone
+{
+    deaktiviert | Bool.
+}
+
+##* Was einen Knopf aus `KnopfKern` besonders macht
+KnopfZusatz || schablone
+{
+    ##* Färbt einen Umschaltknopf als eingeschaltet
+    an | Bool.
+    ##* Quadratisch, nur das Symbol
+    nur_symbol | Bool.
+}
+
 ##* Steuerhöhe 30, 36 oder 44 Punkte
 Steuergröße || variante(N8)
 {
@@ -150,8 +175,8 @@ impl Maler für LadekreisInhalt
         mx | D32 = rechteck/x + rechteck/breite * 0,5.
         my | D32 = rechteck/y + rechteck/höhe * 0,5.
         radius | D32 = Min(rechteck/breite; rechteck/höhe) * 0,5 - ego/dicke * 0,5.
-        zeichner/Bogen(mx; my; radius; ego/dicke; 0,0; D32(TAU); ego/spur; unwahr).
-        zeichner/Bogen(mx; my; radius; ego/dicke; ego/start; 1,6; ego/farbe; wahr).
+        zeichner/Bogen(mx; my; radius; ego/dicke; 0,0; D32(TAU); ego/spur; /Gerade).
+        zeichner/Bogen(mx; my; radius; ego/dicke; ego/start; 1,6; ego/farbe; /Rund).
     }
 }
 
@@ -175,10 +200,10 @@ impl Wieland
 
     ##* Das gemeinsame Verhalten eines Steuerelements: Interaktion, Zeigerform und die Tastaturaktivierung (Eingabe-
     ##* oder Leertaste bei Fokus setzt `geklickt`). Ein deaktiviertes Element bekommt nichts.
-    Bediene || (*ego; kennung | Kennung; aktiv | Bool) -> Interaktion
+    Bediene || (*ego; kennung | Kennung; stil | Steuerstil = {}) -> Interaktion
     {
         erg | Interaktion = {}.
-        wenn ¬aktiv { ergo erg. }
+        wenn stil/deaktiviert { ergo erg. }
         erg = ego/Interagiere(kennung).
         wenn erg/schwebt ∨ erg/gedrückt { ego/SetzeZeiger(/Hand). }
         wenn erg/fokussiert
@@ -217,11 +242,11 @@ impl Wieland
         ergo ego/Kasten(k).
     }
 
-    ##* Eine feine Linie über die ganze Breite (oder Höhe, wenn `senkrecht`)
-    Trennlinie || (*ego; senkrecht | Bool = unwahr)
+    ##* Eine feine Linie über die ganze Breite (`/Senkrecht`: über die ganze Höhe)
+    Trennlinie || (*ego; achse | Kastenachse = /Waagerecht)
     {
         k | Kastenstil = { /dekor = { /füllung = ego/Farbe(/RahmenLeise) } }.
-        wenn senkrecht
+        wenn achse == /Senkrecht
         {
             k/breite = /Punkt(1,0).
             k/höhe = /Füllen.
@@ -408,12 +433,11 @@ impl Wieland
     ## Knöpfe
     ## -----------------------------------------------------------------------
 
-    ##* Zeichnet einen Knopf und liefert, was der Benutzer damit tat. `an` färbt einen Umschaltknopf, `nur_symbol`
-    ##* macht ihn quadratisch.
-    KnopfKern || (*ego; kennung | Kennung; text | Text; stil | KnopfStil; an | Bool; nur_symbol | Bool) -> Interaktion
+    ##* Zeichnet einen Knopf und liefert, was der Benutzer damit tat
+    KnopfKern || (*ego; kennung | Kennung; text | Text; stil | KnopfStil; zusatz | KnopfZusatz = {}) -> Interaktion
     {
         t | *Farbtafel = ego/Maße().
-        i | Interaktion = ego/Bediene(kennung; ¬stil/deaktiviert).
+        i | Interaktion = ego/Bediene(kennung; { /deaktiviert = stil/deaktiviert }).
         h | D32 = ego/Schweben(kennung; i/schwebt).
         wenn i/gedrückt { h = 1,0. }
         fläche | Farbe = {}.
@@ -444,7 +468,7 @@ impl Wieland
                 rand_breite = 1,0.
             }
         }
-        wenn an
+        wenn zusatz/an
         {
             fläche = ego/Farbe(/AkzentLeise).
             schrift = ego/Farbe(/Akzent).
@@ -468,7 +492,7 @@ impl Wieland
             /kennung = kennung; /interaktiv = ¬stil/deaktiviert; /fokussierbar = ¬stil/deaktiviert;
             /dekor = { /füllung = fläche; /rand_farbe = rand; /rand_breite = rand_breite; /radius = t/radius_steuerung }
         }.
-        wenn nur_symbol { k/breite = /Punkt(höhe). }
+        wenn zusatz/nur_symbol { k/breite = /Punkt(höhe). }
         sonst { k/innen = { /anfang = 14,0; /ende = 14,0 }. }
         mit ego/Kasten(k)
         {
@@ -489,7 +513,7 @@ impl Wieland
     Knopf || (*ego; beschriftung | Text; stil | KnopfStil = {}) -> Bool
     {
         b | Beschriftung = Beschriftung/Von(beschriftung).
-        i | Interaktion = ego/KnopfKern(ego/Kennung(beschriftung); b/anzeige; stil; unwahr; unwahr).
+        i | Interaktion = ego/KnopfKern(ego/Kennung(beschriftung); b/anzeige; stil).
         ergo i/geklickt.
     }
 
@@ -498,7 +522,7 @@ impl Wieland
     {
         s | KnopfStil = stil.
         s/symbol = /Etwas(symbol).
-        i | Interaktion = ego/KnopfKern(ego/Kennung(beschriftung); »«; s; unwahr; wahr).
+        i | Interaktion = ego/KnopfKern(ego/Kennung(beschriftung); »«; s; { /nur_symbol = wahr }).
         ergo i/geklickt.
     }
 
@@ -507,7 +531,7 @@ impl Wieland
     {
         b | Beschriftung = Beschriftung/Von(beschriftung).
         an | Bool = *wert.
-        i | Interaktion = ego/KnopfKern(ego/Kennung(beschriftung); b/anzeige; stil; an; unwahr).
+        i | Interaktion = ego/KnopfKern(ego/Kennung(beschriftung); b/anzeige; stil; { /an = an }).
         wenn i/geklickt
         {
             *wert = ¬an.
@@ -517,18 +541,18 @@ impl Wieland
     }
 
     ##* Ein Verweis im Text: Akzentfarbe, beim Darüberfahren unterstrichen
-    Link || (*ego; beschriftung | Text; deaktiviert | Bool = unwahr) -> Bool
+    Link || (*ego; beschriftung | Text; stil | Steuerstil = {}) -> Bool
     {
         t | *Farbtafel = ego/Maße().
         b | Beschriftung = Beschriftung/Von(beschriftung).
         id | Kennung = ego/Kennung(beschriftung).
-        i | Interaktion = ego/Bediene(id; ¬deaktiviert).
+        i | Interaktion = ego/Bediene(id; stil).
         h | D32 = ego/Schweben(id; i/schwebt).
         farbe | Farbe = FarbeMischen(ego/Farbe(/Akzent); ego/Farbe(/AkzentStark); h).
-        wenn deaktiviert { farbe = MitAlpha(farbe; 0,5). }
+        wenn stil/deaktiviert { farbe = MitAlpha(farbe; 0,5). }
         strich | D32 = h.
         wenn i/fokus_sichtbar { strich = 1,0. }
-        mit ego/Spalte({ /kennung = id; /interaktiv = ¬deaktiviert; /fokussierbar = ¬deaktiviert; /quer = /Anfang })
+        mit ego/Spalte({ /kennung = id; /interaktiv = ¬stil/deaktiviert; /fokussierbar = ¬stil/deaktiviert; /quer = /Anfang })
         {
             ego/Textblatt(b/anzeige; { /rolle = /Mittel; /größe = t/text_körper }; farbe).
             ego/Blatt({ /breite = /Füllen; /höhe = /Punkt(1,0); /dekor = { /füllung = MitAlpha(farbe; strich) } }).

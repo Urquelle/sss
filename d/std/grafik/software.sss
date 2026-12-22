@@ -545,7 +545,7 @@ impl Softwaregrafikeinheit
         ergo ego/texturen/Zeiger(t/kennung; t/generation).
     }
 
-    NeueTextur || (*ego; format | Texturformat; breite | N64; höhe | N64; geliehen | Bool)
+    NeueTextur || (*ego; format | Texturformat; breite | N64; höhe | N64; besitz | Texturbesitz)
         -> (textur | Texturkennung = {}; fehler | Fehler = /KeinFehler)
     {
         keine | Texturkennung = {}.
@@ -557,7 +557,7 @@ impl Softwaregrafikeinheit
         t/format = format.
         t/breite = breite.
         t/höhe = höhe.
-        t/geliehen = geliehen.
+        t/geliehen = besitz == /Oberfläche.
         status | Fehler = /KeinFehler.
         weiche format
         {
@@ -626,9 +626,16 @@ impl Softwaregrafikeinheit
     }
 
     ## Zeichnet `anzahl` Vertices als Dreiecksliste
-    Raster || (*ego; anzahl | N64; erster | N64; indiziert | Bool; basis | G64)
+    Raster || (*ego; anzahl | N64; erster | N64; indexbasis | Option[G64])
     {
         ego/Durchgangsprüfung().
+        indiziert | Bool = unwahr.
+        basis | G64 = 0.
+        weiche indexbasis
+        {
+            /Etwas(b) => { indiziert = wahr. basis = b. }
+            /Nichts => {}
+        }
         z | *SoftZustand = &ego/zustand.
         leitung_kennung | Leitungskennung = {}.
         weiche z/leitung
@@ -833,7 +840,7 @@ impl Grafikeinheit für Softwaregrafikeinheit
     ErstelleTextur || (*ego; format | Texturformat; breite | N64; höhe | N64)
         -> (textur | Texturkennung = {}; fehler | Fehler = /KeinFehler)
     {
-        t; f |= ego/NeueTextur(format; breite; höhe; unwahr).
+        t; f |= ego/NeueTextur(format; breite; höhe; /Eigen).
         ergo t; f.
     }
 
@@ -935,7 +942,7 @@ impl Grafikeinheit für Softwaregrafikeinheit
         keine | Oberfläche = {}.
         breite; höhe |= fenster/Größe().
         wenn breite == 0 ∨ höhe == 0 { ergo keine; /UngültigesArgument. }
-        textur; f |= ego/NeueTextur(/Rgba8; breite; höhe; wahr).
+        textur; f |= ego/NeueTextur(/Rgba8; breite; höhe; /Oberfläche).
         wenn f/IstNio() { ergo keine; f. }
         o | SoftOberfläche = { /fenster = fenster; /textur = textur }.
         k; g; gelegt |= ego/oberflächen/VersucheLege(o; ego/Wirt()).
@@ -954,7 +961,7 @@ impl Grafikeinheit für Softwaregrafikeinheit
         t | *SoftTextur = ego/Textur(o/textur).
         wenn t/breite == breite ∧ t/höhe == höhe { ergo /KeinFehler. }
         ## Erst anlegen: scheitert das, bleibt die alte gültig
-        neu; f |= ego/NeueTextur(/Rgba8; breite; höhe; wahr).
+        neu; f |= ego/NeueTextur(/Rgba8; breite; höhe; /Oberfläche).
         wenn f/IstNio() { ergo f. }
         ego/VerwerfeTextur(o/textur).
         o/textur = neu.
@@ -1094,12 +1101,12 @@ impl Grafikeinheit für Softwaregrafikeinheit
 
     Zeichne || (*ego; anzahl | N64; erster | N64 = 0)
     {
-        ego/Raster(anzahl; erster; unwahr; 0).
+        ego/Raster(anzahl; erster; /Nichts).
     }
 
     ZeichneIndiziert || (*ego; anzahl | N64; erster | N64 = 0; basis | G64 = 0)
     {
-        ego/Raster(anzahl; erster; wahr; basis).
+        ego/Raster(anzahl; erster; /Etwas(basis)).
     }
 
     DurchgangBeenden || (*ego)

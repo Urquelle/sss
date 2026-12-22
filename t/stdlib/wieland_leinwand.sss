@@ -17,8 +17,8 @@ Platz || (ui | *Wieland; id | Kennung) -> Rechteck
 
 Klick || (ui | *Wieland; x | D32; y | D32)
 {
-    ui/MausTaste(/Links; wahr; x; y).
-    ui/MausTaste(/Links; unwahr; x; y).
+    ui/MausTaste(/Links; /Gedrückt; x; y).
+    ui/MausTaste(/Links; /Losgelassen; x; y).
 }
 
 ##* Klickt in die Mitte der Komponente aus dem vorigen Einzelbild; sie muss dort gestanden haben
@@ -102,12 +102,12 @@ LeinwandPrüfen || (ui | *Wieland)
 
     ## die mittlere Taste schiebt
     vor_x | D32 = a/x.
-    ui/MausTaste(/Mitte; wahr; 60,0; 90,0).
+    ui/MausTaste(/Mitte; /Gedrückt; 60,0; 90,0).
     LeinwandBild(ui; &a; &x; &y).
     ui/MausBewegt(85,0; 90,0).
     LeinwandBild(ui; &a; &x; &y).
     PrüfeWahr(Nahe(a/x - vor_x; 25,0); »geschoben«).
-    ui/MausTaste(/Mitte; unwahr; 85,0; 90,0).
+    ui/MausTaste(/Mitte; /Losgelassen; 85,0; 90,0).
     LeinwandBild(ui; &a; &x; &y).
 
     ## die Steuerung setzt auf 100 %, die Mitte bleibt stehen

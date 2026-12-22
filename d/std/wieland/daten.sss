@@ -367,7 +367,7 @@ impl TabellenRahmen
         id | Kennung = KennungNr(ego/körper; ego/daten_nr).
         ego/daten_nr += 1.
         aktiv | Bool = ego/wählbar ∧ ¬stil/deaktiviert.
-        i | Interaktion = ui/Bediene(id; aktiv).
+        i | Interaktion = ui/Bediene(id; { /deaktiviert = ¬aktiv }).
         füllung | Farbe = {}.
         wenn ego/gestreift ∧ nr % 2 == 1 { füllung = ui/Farbe(/FlächeGedämpft). }
         wenn aktiv
@@ -390,7 +390,7 @@ impl TabellenRahmen
         id | Kennung = KennungNr(ui/KennungAus(ego/körper; »gruppe«); ego/gruppen_nr).
         ego/gruppen_nr += 1.
         aktiv | Bool = ¬stil/deaktiviert.
-        i | Interaktion = ui/Bediene(id; aktiv).
+        i | Interaktion = ui/Bediene(id; { /deaktiviert = ¬aktiv }).
         erg | Bool = unwahr.
         wenn i/geklickt
         {
@@ -522,7 +522,7 @@ impl Wieland
                     {
                         wenn sortierbar
                         {
-                            si | Interaktion = ego/Bediene(hid; wahr).
+                            si | Interaktion = ego/Bediene(hid).
                             wenn si/geklickt
                             {
                                 s/Wechseln(G32(n); ErsteRichtung(sp/absteigend_zuerst)).
@@ -816,15 +816,16 @@ impl Wieland
         ergo erg.
     }
 
-    ##* Setzt die ganze Auswahl auf `wert`; `wahr`, wenn sich etwas geändert hat
-    AuswahlAlle || (*ego; auswahl | []Bool; wert | Bool) -> Bool
+    ##* Setzt die ganze Auswahl; `wahr`, wenn sich etwas geändert hat
+    AuswahlAlle || (*ego; auswahl | []Bool; stellung | Schaltstellung) -> Bool
     {
+        soll | Bool = stellung == /An.
         erg | Bool = unwahr.
         für i | 0..auswahl/länge
         {
-            wenn auswahl[N64(i)] != wert
+            wenn auswahl[N64(i)] != soll
             {
-                auswahl[N64(i)] = wert.
+                auswahl[N64(i)] = soll.
                 erg = wahr.
             }
         }
@@ -1074,13 +1075,13 @@ impl Wieland
                     {
                         wenn tk/strg ∧ ¬tk/umschalt ∧ auswahl/länge > 0
                         {
-                            wenn ego/AuswahlAlle(auswahl; wahr) { erg/auswahl_geändert = wahr. }
+                            wenn ego/AuswahlAlle(auswahl; /An) { erg/auswahl_geändert = wahr. }
                             tk/taste = /Unbekannt.
                         }
                     }
                     /Escape =>
                     {
-                        wenn auswahl/länge > 0 ∧ ego/AuswahlAlle(auswahl; unwahr)
+                        wenn auswahl/länge > 0 ∧ ego/AuswahlAlle(auswahl; /Aus)
                         {
                             erg/auswahl_geändert = wahr.
                             tk/taste = /Unbekannt.
@@ -1253,7 +1254,7 @@ impl Wieland
             wenn r/kästchen
             {
                 aid | Kennung = ego/KennungAus(r/körper; »alle«).
-                ai | Interaktion = ego/Bediene(aid; wahr).
+                ai | Interaktion = ego/Bediene(aid).
                 alle | Bool = r/auswahl/länge > 0.
                 für i | 0..r/auswahl/länge
                 {
@@ -1261,7 +1262,7 @@ impl Wieland
                 }
                 wenn ai/geklickt
                 {
-                    ego/AuswahlAlle(r/auswahl; ¬alle).
+                    ego/AuswahlAlle(r/auswahl; Schaltstellung/Von(¬alle)).
                     alle = ¬alle.
                     r/auswahl_geändert = wahr.
                 }
@@ -1315,7 +1316,7 @@ impl Wieland
                     {
                         wenn sortierbar
                         {
-                            si | Interaktion = ego/Bediene(hid; wahr).
+                            si | Interaktion = ego/Bediene(hid).
                             wenn si/geklickt
                             {
                                 s/Wechseln(G32(n); ErsteRichtung(sp/absteigend_zuerst)).

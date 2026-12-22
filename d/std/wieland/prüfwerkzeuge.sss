@@ -289,7 +289,7 @@ impl Wieland
     {
         id | Kennung = ego/Kennung(name).
         t | *Farbtafel = ego/Maße().
-        i | Interaktion = ego/Bediene(id; wahr).
+        i | Interaktion = ego/Bediene(id).
         wenn i/geklickt
         {
             wenn z/filter == filter { z/filter = 0. } sonst { z/filter = filter. }
@@ -546,7 +546,7 @@ impl Wieland
     Regexschalterknopf || (*ego; zeichen | Text; name | Text; wert | *Bool) -> Bool
     {
         kid | Kennung = ego/Kennung(name).
-        i | Interaktion = ego/KnopfKern(kid; zeichen; {}; *wert; unwahr).
+        i | Interaktion = ego/KnopfKern(kid; zeichen; {}; { /an = *wert }).
         ego/Kurzinfo(kid; name).
         wenn i/geklickt { *wert = ¬*wert. }
         ergo i/geklickt.
@@ -671,6 +671,13 @@ Vergleichsnamen || (ui | *Wieland; art | Abfrageart) -> []Text
     unerreichbar.
 }
 
+##* Wie die Regeln einer Gruppe zusammen gelten
+Abfrageverknüpfung || variante(N8)
+{
+    Alle.
+    Eine.
+}
+
 impl Abfrage
 {
     Neu || (wirt | *dyn Speicherwirt = umgebung/speicherwirt) -> Ego
@@ -696,9 +703,10 @@ impl Abfrage
         ergo ego/FügeEin(gruppe; { /feld = feld; /vergleich = vergleich; /vergleichswert = w }).
     }
 
-    FügeGruppeEin || (*ego; gruppe | N64; eine | Bool = unwahr) -> N64
+    ##* `/Eine`: eine Regel der Gruppe genügt; `/Alle`: jede muss gelten
+    FügeGruppeEin || (*ego; gruppe | N64; verknüpfung | Abfrageverknüpfung = /Alle) -> N64
     {
-        ergo ego/FügeEin(gruppe; { /gruppe = wahr; /eine = eine; /vergleichswert = Textwirt/Neu(ego/wirt) }).
+        ergo ego/FügeEin(gruppe; { /gruppe = wahr; /eine = verknüpfung == /Eine; /vergleichswert = Textwirt/Neu(ego/wirt) }).
     }
 
     FügeEin || (*ego; gruppe | N64; k | Abfrageknoten) -> N64
@@ -919,7 +927,7 @@ impl Wieland
             2 =>
             {
                 ## eine leere Gruppe hilft niemandem: sie beginnt mit einer Regel
-                g | N64 = abfrage/FügeGruppeEin(auftrag/nr; wahr).
+                g | N64 = abfrage/FügeGruppeEin(auftrag/nr; /Eine).
                 abfrage/FügeRegelEin(g).
             }
             3 => { abfrage/Entferne(auftrag/nr). }

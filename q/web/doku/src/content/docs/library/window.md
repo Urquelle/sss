@@ -84,7 +84,7 @@ when nothing is pending.
 
 | Member | Meaning |
 |---|---|
-| `Fenster/Öffnen(titel; breite; höhe; sichtbar; wirt)` | returns `(fenster; fehler)`; the size is that of the client area |
+| `Fenster/Öffnen(titel; breite; höhe; sichtbarkeit; wirt)` | returns `(fenster; fehler)`; the size is that of the client area; `/Unsichtbar` keeps the window hidden |
 | `IstOffen()` | `wahr` until the user asks to close or the window is freed |
 | `OffenHalten()` | discard the request to close, for example after asking the user |
 | `NächstesEreignis(&e)` | next event without waiting; `unwahr` if there is none |

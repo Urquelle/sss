@@ -158,9 +158,16 @@ KnotenIstGewählt || (z | *KnotenZustand; id | G32) -> Bool
     ergo unwahr.
 }
 
-KnotenWähle || (z | *KnotenZustand; id | G32; hinzu | Bool)
+##* Was mit der bisherigen Auswahl geschieht, wenn ein Knoten dazukommt
+KnotenWahlart || variante(N8)
 {
-    wenn ¬hinzu { z/gewählt_n = 0. }
+    Ersetzen.
+    Erweitern.
+}
+
+KnotenWähle || (z | *KnotenZustand; id | G32; art | KnotenWahlart)
+{
+    wenn art == /Ersetzen { z/gewählt_n = 0. }
     wenn KnotenIstGewählt(z; id) { ergo. }
     wenn z/gewählt_n < KNOTEN_MAX
     {
@@ -291,7 +298,7 @@ impl Maler für KnotenHintergrundMaler
                     solange gx <= r/x + r/breite ∧ cx < 120
                     {
                         rund | D32 = EckenEinzug(gx; r/x; r/x + r/breite; radius).
-                        z/Linie(gx; r/y + rund; gx; r/y + r/höhe - rund; 1,0; gf; unwahr).
+                        z/Linie(gx; r/y + rund; gx; r/y + r/höhe - rund; 1,0; gf; /Gerade).
                         gx += schritt.
                         cx += 1.
                     }
@@ -300,7 +307,7 @@ impl Maler für KnotenHintergrundMaler
                     solange gy <= r/y + r/höhe ∧ cy < 120
                     {
                         rund | D32 = EckenEinzug(gy; r/y; r/y + r/höhe; radius).
-                        z/Linie(r/x + rund; gy; r/x + r/breite - rund; gy; 1,0; gf; unwahr).
+                        z/Linie(r/x + rund; gy; r/x + r/breite - rund; gy; 1,0; gf; /Gerade).
                         gy += schritt.
                         cy += 1.
                     }
@@ -491,10 +498,17 @@ impl StdKern/MitRahmen für KnotenRahmen
     }
 }
 
+Pinseite || variante(N8)
+{
+    Eingang.
+    Ausgang.
+}
+
 impl KnotenRahmen
 {
-    PinIntern || (*ego; pin_id | G32; beschriftung | Text; ist_ausgang | Bool; stil | PinStil) -> Bool
+    PinIntern || (*ego; pin_id | G32; beschriftung | Text; seite | Pinseite; stil | PinStil) -> Bool
     {
+        ist_ausgang | Bool = seite == /Ausgang.
         ui | *Wieland = ego/ui.
         z | *KnotenZustand = ego/zustand.
         pid | Kennung = KennungNr(ui/KennungAus(ego/basis; »pin«); N64(pin_id)).
@@ -567,13 +581,13 @@ impl KnotenRahmen
     ##* Eingangs-Pin; liefert `wahr`, wenn eine Verbindung an diesem Pin hängt
     Eingang || (*ego; pin_id | G32; beschriftung | Text; stil | PinStil = {}) -> Bool
     {
-        ergo ego/PinIntern(pin_id; beschriftung; unwahr; stil).
+        ergo ego/PinIntern(pin_id; beschriftung; /Eingang; stil).
     }
 
     ##* Ausgangs-Pin; liefert `wahr`, wenn eine Verbindung von diesem Pin ausgeht
     Ausgang || (*ego; pin_id | G32; beschriftung | Text; stil | PinStil = {}) -> Bool
     {
-        ergo ego/PinIntern(pin_id; beschriftung; wahr; stil).
+        ergo ego/PinIntern(pin_id; beschriftung; /Ausgang; stil).
     }
 
     ##* Eingebetteter Bereich für beliebige Wieland-Komponenten im Knoten (z. B. Schieberegler)
@@ -927,11 +941,11 @@ impl Wieland
                         wenn ego/eingabe/umschalt ∨ ego/eingabe/strg
                         {
                             wenn KnotenIstGewählt(z; kid_v) { KnotenEntwähle(z; kid_v). }
-                            sonst { KnotenWähle(z; kid_v; wahr). }
+                            sonst { KnotenWähle(z; kid_v; /Erweitern). }
                         }
                         sonst wenn ¬KnotenIstGewählt(z; kid_v)
                         {
-                            KnotenWähle(z; kid_v; unwahr).
+                            KnotenWähle(z; kid_v; /Ersetzen).
                         }
                         z/zieh_modus = 1.
                         z/zieh_start_x = mx.
@@ -1055,7 +1069,7 @@ impl Wieland
                 {
                     km | KnotenMerk = z/knoten_vorher[i].
                     schnitt | Rechteck = km/rechteck/Schnitt(z/rahmen).
-                    wenn ¬schnitt/IstLeer() { KnotenWähle(z; km/id; wahr). }
+                    wenn ¬schnitt/IstLeer() { KnotenWähle(z; km/id; /Erweitern). }
                 }
             }
             sonst { z/zieh_modus = 0. z/rahmen = {}. }
@@ -1071,7 +1085,7 @@ impl Wieland
                 wenn ego/HatFokus(kid_k)
                 {
                     hat_fokus = wahr.
-                    wenn z/gewählt_n == 0 { KnotenWähle(z; z/knoten_vorher[i]/id; unwahr). }
+                    wenn z/gewählt_n == 0 { KnotenWähle(z; z/knoten_vorher[i]/id; /Ersetzen). }
                     raus.
                 }
             }
@@ -1083,7 +1097,7 @@ impl Wieland
             wenn ego/NimmKürzel({ /taste = /A; /strg = wahr })
             {
                 z/gewählt_n = 0.
-                für i | 0..N64(z/knoten_vorher_n) { KnotenWähle(z; z/knoten_vorher[i]/id; wahr). }
+                für i | 0..N64(z/knoten_vorher_n) { KnotenWähle(z; z/knoten_vorher[i]/id; /Erweitern). }
             }
             sonst wenn ego/NimmTaste(/Escape)
             {

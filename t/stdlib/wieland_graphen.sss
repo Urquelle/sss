@@ -17,8 +17,8 @@ Platz || (ui | *Wieland; id | Kennung) -> Rechteck
 
 Klick || (ui | *Wieland; x | D32; y | D32)
 {
-    ui/MausTaste(/Links; wahr; x; y).
-    ui/MausTaste(/Links; unwahr; x; y).
+    ui/MausTaste(/Links; /Gedrückt; x; y).
+    ui/MausTaste(/Links; /Losgelassen; x; y).
 }
 
 ##* Klickt in die Mitte der Komponente aus dem vorigen Einzelbild; sie muss dort gestanden haben
@@ -94,7 +94,7 @@ PlanPrüfen || (ui | *Wieland)
     kanten | [4]Graphkante = { { /von = 0; /nach = 1 }; { /von = 1; /nach = 2 }; { /von = 0; /nach = 2 }; { /von = 2; /nach = 0 } }.
     plan | Graphplan = Graphplan/Neu(umgebung/speicherwirt).
     final plan/Freigeben().
-    plan/Legen(maße; kanten; unwahr; &ui/arena).
+    plan/Legen(maße; kanten; /NachRechts; &ui/arena).
     PrüfeWahr(plan/plätze[0]/schicht == 0 ∧ plan/plätze[1]/schicht == 1 ∧ plan/plätze[2]/schicht == 2; »Schichten nach dem längsten Weg«).
     PrüfeWahr(¬plan/rückwärts[0] ∧ ¬plan/rückwärts[2] ∧ plan/rückwärts[3]; »eine Kante des Kreises läuft zurück«).
     PrüfeWahr(plan/plätze[0]/u < plan/plätze[1]/u ∧ plan/plätze[1]/u < plan/plätze[2]/u; »von links nach rechts«).
@@ -102,9 +102,9 @@ PlanPrüfen || (ui | *Wieland)
     breite | D32 = plan/grenzen/breite.
     hoch | D32 = plan/grenzen/höhe.
     PrüfeWahr(breite >= 150,0 + 2,0 * GRAPH_LÜCKE_U; »Lücken zwischen den Schichten«).
-    plan/Legen(maße; kanten; wahr; &ui/arena).
+    plan/Legen(maße; kanten; /NachUnten; &ui/arena).
     PrüfeWahr(plan/grenzen/höhe > hoch; »von oben gestapelt«).
-    plan/Legen({}; {}; unwahr; &ui/arena).
+    plan/Legen({}; {}; /NachRechts; &ui/arena).
     PrüfeWahr(plan/plätze/länge == 0; »leerer Graph«).
 }
 

@@ -309,7 +309,7 @@ impl Maler für BalkenlisteMaler
 ## Führt einen Übergang zum Ziel und liefert seinen Wert
 GleiteZu || (ui | *Wieland; ü | *Übergang; ziel | D32; dauer | D32) -> D32
 {
-    ü/Ziel(ziel; dauer; ui/palette/reduzierte_bewegung).
+    ü/Ziel(ziel; dauer; ui/palette/Bewegung()).
     wenn ü/Schritt(ui/delta) { ui/Animiert(). }
     ergo ü/wert.
 }
@@ -368,12 +368,12 @@ impl Maler für RingeMaler
             wenn rad <= th * 0,5 { raus. }
             farbe | Farbe = ego/farben[k].
             wenn ego/gezeigt >= 0 ∧ N64(ego/gezeigt) != k { farbe = FarbeMischen(farbe; ui/Farbe(/Fläche); 0,4 * ego/schweb). }
-            z/Bogen(mx; my; rad; th; 0,0; D32(TAU); MitAlpha(farbe; 0,18); unwahr).
+            z/Bogen(mx; my; rad; th; 0,0; D32(TAU); MitAlpha(farbe; 0,18); /Gerade).
             v | D32 = ego/anteile[k].
             wenn v <= 0,001 { weiter. }
             wenn v < 1,0 { z/Bogen(mx; my; rad; th; oben; v * D32(TAU); farbe). weiter. }
             ## mehr als einmal herum: Der Kopf liegt über dem Anfang, ein weicher Schatten vor ihm trennt die beiden
-            z/Bogen(mx; my; rad; th; 0,0; D32(TAU); farbe; unwahr).
+            z/Bogen(mx; my; rad; th; 0,0; D32(TAU); farbe; /Gerade).
             kopf | D32 = oben + (v - Boden(v)) * D32(TAU).
             vor | D32 = kopf + th * 0,25 : rad.
             sx | D32 = mx + Kos(vor) * rad.

@@ -229,7 +229,7 @@ impl Wieland
                 wenn ¬stil/bindend
                 {
                     ki | Interaktion = ego/KnopfKern(ego/KennungAus(id; »schließen«); »«;
-                                                     { /art = /Geist; /größe = /Klein; /symbol = /Etwas(/Kreuz) }; unwahr; wahr).
+                                                     { /art = /Geist; /größe = /Klein; /symbol = /Etwas(/Kreuz) }; { /nur_symbol = wahr }).
                     wenn ki/geklickt { *offen = unwahr. }
                 }
             }
@@ -295,7 +295,7 @@ impl Wieland
         id | Kennung = ego/Kennung(beschriftung).
         aktiv | Bool = ¬stil/deaktiviert.
         offen | Bool = stellung == /Offen.
-        i | Interaktion = ego/Bediene(id; aktiv).
+        i | Interaktion = ego/Bediene(id; { /deaktiviert = ¬aktiv }).
         h | D32 = ego/Schweben(id; i/schwebt).
         schrift | Farbe = ego/Farbe(/Vordergrund).
         wenn ¬aktiv { schrift = MitAlpha(schrift; 0,5). }
@@ -656,7 +656,7 @@ impl Wieland
                     ego/Textblatt(TextFormat(ego; »{} von {}«; *schritt + 1; anzahl); { /größe = t/text_xs };
                                   ego/Farbe(/TextGedämpft); { /breite = /Füllen }).
                     ki | Interaktion = ego/KnopfKern(ego/Kennung(»##schließen«); »«;
-                                                     { /art = /Geist; /größe = /Klein; /symbol = /Etwas(/Kreuz) }; unwahr; wahr).
+                                                     { /art = /Geist; /größe = /Klein; /symbol = /Etwas(/Kreuz) }; { /nur_symbol = wahr }).
                     wenn ki/geklickt { erg = /Abgebrochen. }
                 }
                 ego/Textblatt(s/titel; { /rolle = /Mittel; /größe = t/text_groß; /umbruch = wahr }; ego/Farbe(/Vordergrund)).

@@ -224,6 +224,15 @@ Zeichner || schablone
     stapel_leer | Liste[Bool].
 }
 
+##* Wie eine Linie oder ein Bogen aufhört
+Linienende || variante(N8)
+{
+    ##* Eine halbe Kreisscheibe ragt über das Ende hinaus
+    Rund.
+    ##* Genau am Ende abgeschnitten
+    Gerade.
+}
+
 impl Zeichner
 {
     ##* Beginnt ein Einzelbild für ein Ziel von `breite` × `höhe` Pixeln. Die Liste wird geleert (ihr Speicher bleibt).
@@ -316,8 +325,15 @@ impl Zeichner
     }
 
     ## Sorgt für einen Befehl, an den die nächste Form passt
-    Bereite || (*ego; mit_textur | Bool; textur | Texturkennung)
+    Bereite || (*ego; textur | Option[Texturkennung])
     {
+        mit_textur | Bool = unwahr.
+        gesucht | Texturkennung = {}.
+        weiche textur
+        {
+            /Etwas(t) => { mit_textur = wahr. gesucht = t. }
+            /Nichts => {}
+        }
         liste | *Zeichenliste = &ego/liste.
         n | N64 = liste/befehle/länge.
         wenn n > 0
@@ -330,17 +346,17 @@ impl Zeichner
                 wenn ¬mit_textur { ergo. }
                 wenn ¬b/hat_textur
                 {
-                    b/textur = textur.
+                    b/textur = gesucht.
                     b/hat_textur = wahr.
                     ergo.
                 }
-                wenn b/textur/kennung == textur/kennung ∧ b/textur/generation == textur/generation { ergo. }
+                wenn b/textur/kennung == gesucht/kennung ∧ b/textur/generation == gesucht/generation { ergo. }
             }
         }
         neu | ZeichenBefehl = { /bereich = ego/bereich; /erster = liste/indizes/länge }.
         wenn mit_textur
         {
-            neu/textur = textur.
+            neu/textur = gesucht.
             neu/hat_textur = wahr.
         }
         liste/befehle/Anhängen(neu).
@@ -375,10 +391,10 @@ impl Zeichner
     ##* Ein achsenparalleles Viereck um die Mitte (`mx`; `my`) mit den halben Maßen `ex` und `ey` (Pixel). Die
     ##* Texturkoordinaten laufen über die Form (`hb` und `hh`) von (`u0`; `v0`) bis (`u1`; `v1`).
     Fläche || (*ego; f | *Form; mx | D32; my | D32; ex | D32; ey | D32;
-               u0 | D32; v0 | D32; u1 | D32; v1 | D32; mit_textur | Bool; textur | Texturkennung)
+               u0 | D32; v0 | D32; u1 | D32; v1 | D32; textur | Option[Texturkennung])
     {
         wenn ¬ego/Sichtbar(mx - ex; my - ey; mx + ex; my + ey) { ergo. }
-        ego/Bereite(mit_textur; textur).
+        ego/Bereite(textur).
         ## u und v wachsen mit lx und ly: über die ganze Form (2·hb, 2·hh) um u1 - u0
         du | D32 = 0,0.
         dv | D32 = 0,0.
@@ -419,7 +435,7 @@ impl Zeichner
         }.
         ## eine Pixelbreite mehr ringsum für die Kantenglättung
         ego/Fläche(&f; (r/x + r/breite * 0,5) * s; (r/y + r/höhe * 0,5) * s; f/hb + 1,0; f/hh + 1,0;
-                   0,0; 0,0; 1,0; 1,0; unwahr; {}).
+                   0,0; 0,0; 1,0; 1,0; /Nichts).
     }
 
     ##* Gefülltes Rechteck mit weichgezeichneten Kanten wie bei `RundRechteck` mit Radius 0
@@ -435,7 +451,7 @@ impl Zeichner
         s | D32 = ego/skalierung.
         f | Form = { /hb = r/breite * s * 0,5; /hh = r/höhe * s * 0,5; /modus = MODUS_VOLL; /farbe = farbe }.
         ego/Fläche(&f; (r/x + r/breite * 0,5) * s; (r/y + r/höhe * 0,5) * s; f/hb; f/hh;
-                   0,0; 0,0; 1,0; 1,0; unwahr; {}).
+                   0,0; 0,0; 1,0; 1,0; /Nichts).
     }
 
     ##* Kreis um (`mx`; `my`)
@@ -460,7 +476,7 @@ impl Zeichner
         }.
         aus | D32 = sg * 3,0 + 1,0.
         ego/Fläche(&f; (r/x + r/breite * 0,5) * s; (r/y + r/höhe * 0,5) * s; f/hb + aus; f/hh + aus;
-                   0,0; 0,0; 1,0; 1,0; unwahr; {}).
+                   0,0; 0,0; 1,0; 1,0; /Nichts).
     }
 
     ##* Malt die Schatten einer Erhebungsstufe (bis zu zwei Ebenen) unter das Rechteck `r`
@@ -503,7 +519,7 @@ impl Zeichner
         mu | D32 = uv/x + uv/breite * 0,5.
         mv | D32 = uv/y + uv/höhe * 0,5.
         wenn ¬ego/Sichtbar(mx - ex; my - ey; mx + ex; my + ey) { ergo. }
-        ego/Bereite(wahr; textur).
+        ego/Bereite(/Etwas(textur)).
         ego/Ecke(&f; mx - ex; my - ey; mu - ex * pu; mv - ey * pv; 0 - ex; 0 - ey).
         ego/Ecke(&f; mx + ex; my - ey; mu + ex * pu; mv - ey * pv; ex; 0 - ey).
         ego/Ecke(&f; mx + ex; my + ey; mu + ex * pu; mv + ey * pv; ex; ey).
@@ -541,7 +557,7 @@ impl Zeichner
             uy = Boden(r/y * s + 0,5).
         }
         ego/Fläche(&f; (r/x + r/breite * 0,5) * s; (r/y + r/höhe * 0,5) * s; f/hb + 1,0; f/hh + 1,0;
-                   (r/x * s - ux) : px; (r/y * s - uy) : px; ((r/x + r/breite) * s - ux) : px; ((r/y + r/höhe) * s - uy) : px; unwahr; {}).
+                   (r/x * s - ux) : px; (r/y * s - uy) : px; ((r/x + r/breite) * s - ux) : px; ((r/y + r/höhe) * s - uy) : px; /Nichts).
     }
 
     ##* Ein gerastertes Viereck mit frei liegenden `ecken` (im Kreis) und eigener Dichte (0..1) je Ecke, dazwischen ein
@@ -562,7 +578,7 @@ impl Zeichner
             y1 = Max(y1; ecken[i]/y).
         }
         wenn ¬ego/Sichtbar(x0 * s; y0 * s; x1 * s; y1 * s) { ergo. }
-        ego/Bereite(unwahr; {}).
+        ego/Bereite(/Nichts).
         px | D32 = Max(Boden(punkt * s + 0,5); 1,0).
         ux | D32 = Boden(ursprung/x * s + 0,5).
         uy | D32 = Boden(ursprung/y * s + 0,5).
@@ -578,8 +594,8 @@ impl Zeichner
         ego/Viereck().
     }
 
-    ##* Strecke von (`x0`; `y0`) nach (`x1`; `y1`) mit `breite` Punkten Dicke; `rund` rundet die Enden ab
-    Linie || (*ego; x0 | D32; y0 | D32; x1 | D32; y1 | D32; breite | D32; farbe | Farbe; rund | Bool = wahr)
+    ##* Strecke von (`x0`; `y0`) nach (`x1`; `y1`) mit `breite` Punkten Dicke; `/Gerade` schneidet die Enden ab
+    Linie || (*ego; x0 | D32; y0 | D32; x1 | D32; y1 | D32; breite | D32; farbe | Farbe; ende | Linienende = /Rund)
     {
         s | D32 = ego/skalierung.
         ax | D32 = x0 * s.
@@ -590,17 +606,17 @@ impl Zeichner
         wenn ¬(breite > 0,0) { ergo. }
         wenn länge < 0,001
         {
-            wenn rund { ego/Kreis(x0; y0; breite * 0,5; farbe). }
+            wenn ende == /Rund { ego/Kreis(x0; y0; breite * 0,5; farbe). }
             ergo.
         }
         ux | D32 = dx : länge.
         uy | D32 = dy : länge.
         hh | D32 = breite * s * 0,5.
         f | Form = { /hb = länge * 0,5; /hh = hh; /modus = MODUS_LINIE; /farbe = farbe }.
-        wenn rund { f/r_ol = 1,0. }
+        wenn ende == /Rund { f/r_ol = 1,0. }
         ## längs bis hinter die Enden (die runde Kappe ragt um `hh` hinaus), quer mit Platz zum Glätten
         ex | D32 = f/hb + 1,0.
-        wenn rund { ex += hh. }
+        wenn ende == /Rund { ex += hh. }
         ey | D32 = hh + 1,0.
         mx | D32 = ax + dx * 0,5.
         my | D32 = ay + dy * 0,5.
@@ -609,7 +625,7 @@ impl Zeichner
         oy | D32 = ux.
         wenn ¬ego/Sichtbar(mx - Abs(ux) * ex - Abs(ox) * ey; my - Abs(uy) * ex - Abs(oy) * ey;
                            mx + Abs(ux) * ex + Abs(ox) * ey; my + Abs(uy) * ex + Abs(oy) * ey) { ergo. }
-        ego/Bereite(unwahr; {}).
+        ego/Bereite(/Nichts).
         ego/Ecke(&f; mx - ux * ex - ox * ey; my - uy * ex - oy * ey; 0; 0; 0 - ex; 0 - ey).
         ego/Ecke(&f; mx + ux * ex - ox * ey; my + uy * ex - oy * ey; 0; 0; ex; 0 - ey).
         ego/Ecke(&f; mx + ux * ex + ox * ey; my + uy * ex + oy * ey; 0; 0; ex; ey).
@@ -618,9 +634,9 @@ impl Zeichner
     }
 
     ##* Ringausschnitt um (`mx`; `my`): Mitte der Bahn bei `radius`, `breite` Punkte dick, vom Winkel `start`
-    ##* (Bogenmaß, 0 nach rechts, wächst im Uhrzeigersinn) über `länge` (0 bis 2π). `rund` rundet die Enden ab.
+    ##* (Bogenmaß, 0 nach rechts, wächst im Uhrzeigersinn) über `länge` (0 bis 2π); `/Gerade` schneidet die Enden ab.
     Bogen || (*ego; mx | D32; my | D32; radius | D32; breite | D32; start | D32; länge | D32; farbe | Farbe;
-              rund | Bool = wahr)
+              ende | Linienende = /Rund)
     {
         wenn ¬(breite > 0,0 ∧ radius > 0,0 ∧ länge > 0,0) { ergo. }
         s | D32 = ego/skalierung.
@@ -629,12 +645,12 @@ impl Zeichner
             /r_ol = start; /r_or = Min(länge; D32(TAU));
             /modus = MODUS_BOGEN; /farbe = farbe
         }.
-        wenn rund { f/r_ur = 1,0. }
+        wenn ende == /Rund { f/r_ur = 1,0. }
         e | D32 = f/hb + f/hh + 1,0.
         cx | D32 = mx * s.
         cy | D32 = my * s.
         wenn ¬ego/Sichtbar(cx - e; cy - e; cx + e; cy + e) { ergo. }
-        ego/Bereite(unwahr; {}).
+        ego/Bereite(/Nichts).
         ego/Ecke(&f; cx - e; cy - e; 0; 0; 0 - e; 0 - e).
         ego/Ecke(&f; cx + e; cy - e; 0; 0; e; 0 - e).
         ego/Ecke(&f; cx + e; cy + e; 0; 0; e; e).
@@ -660,7 +676,7 @@ impl Zeichner
             y1 = Max(y1; ecken[i]/y).
         }
         wenn ¬ego/Sichtbar(x0 * s; y0 * s; x1 * s; y1 * s) { ergo. }
-        ego/Bereite(unwahr; {}).
+        ego/Bereite(/Nichts).
         f | Form = { /modus = MODUS_VOLL }.
         für i | 0..4
         {
@@ -715,7 +731,7 @@ impl Zeichner
     {
         wenn ¬ego/Sichtbar(x0; y0; x1; y1) { ergo. }
         f | Form = { /modus = MODUS_TEXT; /farbe = farbe }.
-        ego/Bereite(wahr; textur).
+        ego/Bereite(/Etwas(textur)).
         ego/Ecke(&f; x0; y0; u0; v0; 0; 0).
         ego/Ecke(&f; x1; y0; u1; v0; 0; 0).
         ego/Ecke(&f; x1; y1; u1; v1; 0; 0).

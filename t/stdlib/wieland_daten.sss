@@ -38,8 +38,8 @@ Da || (ui | *Wieland; id | Kennung) -> Bool
 KlickBei || (ui | *Wieland; x | D32; y | D32)
 {
     ui/MausBewegt(x; y).
-    ui/MausTaste(/Links; wahr; x; y).
-    ui/MausTaste(/Links; unwahr; x; y).
+    ui/MausTaste(/Links; /Gedrückt; x; y).
+    ui/MausTaste(/Links; /Losgelassen; x; y).
 }
 
 KlickAuf || (ui | *Wieland; r | Rechteck)

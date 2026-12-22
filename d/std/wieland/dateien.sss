@@ -353,7 +353,7 @@ impl Wieland
                               ego/Farbe(/Vordergrund); { /innen = { /anfang = 6,0; /ende = 6,0 } }).
                 raus.
             }
-            i | Interaktion = ego/Bediene(sid; wahr).
+            i | Interaktion = ego/Bediene(sid).
             h | D32 = ego/Schweben(sid; i/schwebt).
             rand | Farbe = {}.
             rb | D32 = 0,0.
@@ -1053,7 +1053,7 @@ impl Wieland
                 {
                     o | *Ort = &orte[N64(i)].
                     oid | Kennung = ego/Kennung(TextFormat(ego; »{}##{}«; o/name; o/pfad)).
-                    oi | Interaktion = ego/Bediene(oid; wahr).
+                    oi | Interaktion = ego/Bediene(oid).
                     h | D32 = ego/Schweben(oid; oi/schwebt).
                     gewählt | Bool = G64(i) == bester.
                     füllung | Farbe = MitAlpha(ego/Farbe(/Schweben); h).

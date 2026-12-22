@@ -497,6 +497,13 @@ JsonLese || (text | Text; wirt | *dyn Speicherwirt = umgebung/speicherwirt)
 ## Schreiben
 ## ---------------------------------------------------------------------------
 
+## Die Klammern eines Felds oder eines Objekts
+JsonKlammer || variante(N8)
+{
+    Feld.
+    Objekt.
+}
+
 ##* Schreibt JSON Stück für Stück ohne Zwischenraum in eine `SchreiberQuelle`. Der erste Fehler
 ##* bleibt stehen und macht alle weiteren Aufrufe wirkungslos; `Ergebnis()` meldet ihn.
 JsonSchreiber || schablone
@@ -546,7 +553,7 @@ impl JsonSchreiber
         ergo wahr.
     }
 
-    Öffne || (*ego; klammer | Text; objekt | Bool)
+    Öffne || (*ego; art | JsonKlammer)
     {
         wenn ¬ego/VorWert() { ergo. }
         wenn ego/tiefe >= JSON_TIEFE
@@ -555,26 +562,26 @@ impl JsonSchreiber
             ergo.
         }
         ego/tiefe += 1.
-        ego/ist_objekt[ego/tiefe] = objekt.
+        ego/ist_objekt[ego/tiefe] = art == /Objekt.
         ego/gefüllt[ego/tiefe] = unwahr.
-        ego/Roh(Textbytes(klammer)).
+        wenn art == /Objekt { ego/Roh(Textbytes(»{«)). } sonst { ego/Roh(Textbytes(»[«)). }
     }
 
-    Schließe || (*ego; klammer | Text; objekt | Bool)
+    Schließe || (*ego; art | JsonKlammer)
     {
-        wenn ego/tiefe == 0 ∨ ego/nach_schlüssel ∨ ego/ist_objekt[ego/tiefe] != objekt
+        wenn ego/tiefe == 0 ∨ ego/nach_schlüssel ∨ ego/ist_objekt[ego/tiefe] != (art == /Objekt)
         {
             ego/Melde(/UngültigePosition).
             ergo.
         }
         ego/tiefe -= 1.
-        ego/Roh(Textbytes(klammer)).
+        wenn art == /Objekt { ego/Roh(Textbytes(»}«)). } sonst { ego/Roh(Textbytes(»]«)). }
     }
 
-    FeldAnfang   || (*ego) { ego/Öffne(»[«; unwahr). }
-    FeldEnde     || (*ego) { ego/Schließe(»]«; unwahr). }
-    ObjektAnfang || (*ego) { ego/Öffne(»{«; wahr). }
-    ObjektEnde   || (*ego) { ego/Schließe(»}«; wahr). }
+    FeldAnfang   || (*ego) { ego/Öffne(/Feld). }
+    FeldEnde     || (*ego) { ego/Schließe(/Feld). }
+    ObjektAnfang || (*ego) { ego/Öffne(/Objekt). }
+    ObjektEnde   || (*ego) { ego/Schließe(/Objekt). }
 
     ## Anführungszeichen und Fluchtfolgen, ohne Komma
     Gequotet || (*ego; t | Text)

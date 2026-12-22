@@ -100,12 +100,12 @@ impl Wieland
     }
 
     ##* Ein Kästchen mit Beschriftung, das `wert` umschaltet; `wahr`, wenn es gerade umgeschaltet wurde
-    Kontrollkästchen || (*ego; beschriftung | Text; wert | *Bool; deaktiviert | Bool = unwahr) -> Bool
+    Kontrollkästchen || (*ego; beschriftung | Text; wert | *Bool; stil | Steuerstil = {}) -> Bool
     {
         t | *Farbtafel = ego/Maße().
         b | Beschriftung = Beschriftung/Von(beschriftung).
         id | Kennung = ego/Kennung(beschriftung).
-        i | Interaktion = ego/Bediene(id; ¬deaktiviert).
+        i | Interaktion = ego/Bediene(id; stil).
         h | D32 = ego/Schweben(id; i/schwebt).
         an | Bool = *wert.
         ziel | D32 = 0,0.
@@ -122,7 +122,7 @@ impl Wieland
             rand = ego/Farbe(/Fokusring).
             rb = 2,0.
         }
-        wenn deaktiviert
+        wenn stil/deaktiviert
         {
             fläche = MitAlpha(fläche; 0,5).
             rand = MitAlpha(rand; 0,5).
@@ -131,7 +131,7 @@ impl Wieland
         }
         k | Kastenstil = {
             /art = /Zeile; /quer = /Mitte; /abstand = 8,0;
-            /kennung = id; /interaktiv = ¬deaktiviert; /fokussierbar = ¬deaktiviert
+            /kennung = id; /interaktiv = ¬stil/deaktiviert; /fokussierbar = ¬stil/deaktiviert
         }.
         mit ego/Kasten(k)
         {
@@ -154,12 +154,12 @@ impl Wieland
     }
 
     ##* Ein Schalter mit Beschriftung, der `wert` umlegt; `wahr`, wenn er gerade umgelegt wurde
-    Schalter || (*ego; beschriftung | Text; wert | *Bool; deaktiviert | Bool = unwahr) -> Bool
+    Schalter || (*ego; beschriftung | Text; wert | *Bool; stil | Steuerstil = {}) -> Bool
     {
         t | *Farbtafel = ego/Maße().
         b | Beschriftung = Beschriftung/Von(beschriftung).
         id | Kennung = ego/Kennung(beschriftung).
-        i | Interaktion = ego/Bediene(id; ¬deaktiviert).
+        i | Interaktion = ego/Bediene(id; stil).
         h | D32 = ego/Schweben(id; i/schwebt).
         an | Bool = *wert.
         ziel | D32 = 0,0.
@@ -177,7 +177,7 @@ impl Wieland
             rand = ego/Farbe(/Fokusring).
             rb = 2,0.
         }
-        wenn deaktiviert
+        wenn stil/deaktiviert
         {
             bahn = MitAlpha(bahn; 0,5).
             knopf = MitAlpha(knopf; 0,5).
@@ -185,7 +185,7 @@ impl Wieland
         }
         k | Kastenstil = {
             /art = /Zeile; /quer = /Mitte; /abstand = 10,0;
-            /kennung = id; /interaktiv = ¬deaktiviert; /fokussierbar = ¬deaktiviert
+            /kennung = id; /interaktiv = ¬stil/deaktiviert; /fokussierbar = ¬stil/deaktiviert
         }.
         mit ego/Kasten(k)
         {
@@ -212,12 +212,12 @@ impl Wieland
 
     ##* Ein Auswahlpunkt einer Gruppe: `wert` zeigt auf die Auswahl der Gruppe, `dieser` ist der Wert dieses Punkts;
     ##* `wahr`, wenn er gerade gewählt wurde
-    Auswahlpunkt || (*ego; beschriftung | Text; wert | *G32; dieser | G32; deaktiviert | Bool = unwahr) -> Bool
+    Auswahlpunkt || (*ego; beschriftung | Text; wert | *G32; dieser | G32; stil | Steuerstil = {}) -> Bool
     {
         t | *Farbtafel = ego/Maße().
         b | Beschriftung = Beschriftung/Von(beschriftung).
         id | Kennung = ego/Kennung(beschriftung).
-        i | Interaktion = ego/Bediene(id; ¬deaktiviert).
+        i | Interaktion = ego/Bediene(id; stil).
         h | D32 = ego/Schweben(id; i/schwebt).
         gewählt | Bool = *wert == dieser.
         ziel | D32 = 0,0.
@@ -234,7 +234,7 @@ impl Wieland
             rand = ego/Farbe(/Fokusring).
             rb = 2,0.
         }
-        wenn deaktiviert
+        wenn stil/deaktiviert
         {
             fläche = MitAlpha(fläche; 0,5).
             rand = MitAlpha(rand; 0,5).
@@ -243,7 +243,7 @@ impl Wieland
         }
         k | Kastenstil = {
             /art = /Zeile; /quer = /Mitte; /abstand = 8,0;
-            /kennung = id; /interaktiv = ¬deaktiviert; /fokussierbar = ¬deaktiviert
+            /kennung = id; /interaktiv = ¬stil/deaktiviert; /fokussierbar = ¬stil/deaktiviert
         }.
         mit ego/Kasten(k)
         {
@@ -272,10 +272,10 @@ impl Wieland
     ##* Ziehen mit der Maus, Pfeiltasten (ein Zwanzigstel oder ein Schritt), Pos1 und Ende. `wahr`, wenn sich der Wert
     ##* geändert hat. `beschriftung` ist der Name für Kennung und Kurzinfo.
     Schieberegler || (*ego; beschriftung | Text; wert | *D32; klein | D32; groß | D32; schritt | D32 = 0,0;
-                      deaktiviert | Bool = unwahr) -> Bool
+                      stil | Steuerstil = {}) -> Bool
     {
         id | Kennung = ego/Kennung(beschriftung).
-        i | Interaktion = ego/Bediene(id; ¬deaktiviert).
+        i | Interaktion = ego/Bediene(id; stil).
         alt | D32 = Begrenze(*wert; klein; groß).
         neu | D32 = alt.
         spanne | D32 = groß - klein.
@@ -317,7 +317,7 @@ impl Wieland
         spur | Farbe = ego/Farbe(/SteuerBahn).
         füllung | Farbe = ego/Farbe(/SteuerAktiv).
         knopf | Farbe = ego/Farbe(/SteuerKnopf).
-        wenn deaktiviert
+        wenn stil/deaktiviert
         {
             spur = MitAlpha(spur; 0,5).
             füllung = MitAlpha(füllung; 0,5).
@@ -330,7 +330,7 @@ impl Wieland
         maler | *dyn Maler = inhalt.
         ego/Blatt({
             /breite = /Füllen; /höhe = /Punkt(20,0); /min_breite = 80,0;
-            /kennung = id; /interaktiv = ¬deaktiviert; /fokussierbar = ¬deaktiviert; /maler = /Etwas(maler)
+            /kennung = id; /interaktiv = ¬stil/deaktiviert; /fokussierbar = ¬stil/deaktiviert; /maler = /Etwas(maler)
         }).
         wenn neu != *wert
         {
@@ -394,7 +394,7 @@ impl Wieland
                     nr | G32 = G32(n).
                     b | Beschriftung = Beschriftung/Von(optionen[N64(n)]).
                     id | Kennung = ego/Kennung(optionen[N64(n)]).
-                    i | Interaktion = ego/Bediene(id; ¬deaktiviert).
+                    i | Interaktion = ego/Bediene(id; { /deaktiviert = stil/deaktiviert }).
                     h | D32 = ego/Schweben(id; i/schwebt).
                     wahl | D32 = 0,0.
                     wenn nr == *wert { wahl = 1,0. }

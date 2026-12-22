@@ -429,14 +429,14 @@ impl Wieland
                 ks/symbol = /Etwas(symbol).
                 ks/breite = /Passend.
                 ks/deaktiviert = Reinblendstufe(stufen; reinblende; richtung) == reinblende.
-                ki | Interaktion = ego/KnopfKern(kid; »«; ks; unwahr; wahr).
+                ki | Interaktion = ego/KnopfKern(kid; »«; ks; { /nur_symbol = wahr }).
                 ego/Kurzinfo(kid; name).
                 wenn ki/geklickt { neu = Reinblendstufe(stufen; reinblende; richtung). erg = wahr. }
             }
             wenn stil/inhalt/breite > 0,0
             {
                 eid | Kennung = ego/KennungAus(id; »einpassen«).
-                ei | Interaktion = ego/KnopfKern(eid; »«; { /art = /Geist; /größe = /Klein; /symbol = /Etwas(/Vergrößern) }; unwahr; wahr).
+                ei | Interaktion = ego/KnopfKern(eid; »«; { /art = /Geist; /größe = /Klein; /symbol = /Etwas(/Vergrößern) }; { /nur_symbol = wahr }).
                 ego/Kurzinfo(eid; »Einpassen«).
                 wenn ei/geklickt
                 {
@@ -459,7 +459,7 @@ impl Wieland
     ReinblendKnopf || (*ego; id | Kennung; text | Text) -> Interaktion
     {
         t | *Farbtafel = ego/Maße().
-        i | Interaktion = ego/Bediene(id; wahr).
+        i | Interaktion = ego/Bediene(id).
         rand | Farbe = {}.
         wenn i/fokus_sichtbar { rand = ego/Farbe(/Fokusring). }
         mit ego/Zeile({
@@ -770,7 +770,7 @@ impl Wieland
     MalKnopf || (*ego; id | Kennung; an | Bool; name | Text; lage | Absatzlage; liste | Listenart) -> Interaktion
     {
         t | *Farbtafel = ego/Maße().
-        i | Interaktion = ego/Bediene(id; wahr).
+        i | Interaktion = ego/Bediene(id).
         fläche | Farbe = MitAlpha(ego/Farbe(/Schweben); ego/Schweben(id; i/schwebt)).
         schrift | Farbe = ego/Farbe(/Vordergrund).
         wenn an { fläche = ego/Farbe(/AkzentLeise). schrift = ego/Farbe(/Akzent). }
@@ -822,7 +822,7 @@ impl Wieland
             }
         })
         {
-            wenn ego/FarbTupfer(fid; format/farbe; unwahr) { z/farbe_offen = ¬z/farbe_offen. }
+            wenn ego/FarbTupfer(fid; format/farbe) { z/farbe_offen = ¬z/farbe_offen. }
             ego/Kurzinfo(fid; »Textfarbe«).
             ego/LeistenTrenner().
             symbole | [3]SymbolArt = { SymbolArt/Fett; SymbolArt/Kursiv; SymbolArt/Unterstrichen }.
@@ -833,7 +833,7 @@ impl Wieland
                 kid | Kennung = ego/KennungAus(id; namen[k]).
                 ks/symbol = /Etwas(symbole[k]).
                 p | *Bool = schalter[k].
-                i | Interaktion = ego/KnopfKern(kid; »«; ks; *p; wahr).
+                i | Interaktion = ego/KnopfKern(kid; »«; ks; { /an = *p; /nur_symbol = wahr }).
                 ego/Kurzinfo(kid; namen[k]).
                 wenn i/geklickt { *p = ¬*p. erg/geändert = wahr. }
             }
@@ -841,7 +841,7 @@ impl Wieland
             name | Text = »Text«.
             wenn format/absatzstil >= 0 ∧ format/absatzstil < G32(stile/länge) { name = stile[N64(format/absatzstil)]/name. }
             ks/symbol = /Nichts.
-            wenn ego/KnopfKern(sid; name; ks; z/stil_offen; unwahr)/geklickt { z/stil_offen = ¬z/stil_offen. }
+            wenn ego/KnopfKern(sid; name; ks; { /an = z/stil_offen })/geklickt { z/stil_offen = ¬z/stil_offen. }
             wenn format/größe > 0,0
             {
                 ego/Textblatt(ZahlText(ego; D64(format/größe); Nachkommastellen(D64(format/größe); 1)); { /rolle = /Festbreite; /größe = t/text_xs }; ego/Farbe(/TextGedämpft);
@@ -854,13 +854,13 @@ impl Wieland
             wenn ego/MalKnopf(lid; z/liste_offen ∨ format/liste != /Keine; »Liste«; /Links; liste)/geklickt { z/liste_offen = ¬z/liste_offen. }
             vid | Kennung = ego/KennungAus(id; »verweis«).
             ks/symbol = /Etwas(/Verknüpfung).
-            erg/verweis = ego/KnopfKern(vid; »«; ks; format/verweis; wahr)/geklickt.
+            erg/verweis = ego/KnopfKern(vid; »«; ks; { /an = format/verweis; /nur_symbol = wahr })/geklickt.
             ego/Kurzinfo(vid; »Verweis«).
             wenn ¬stil/ohne_löschen
             {
                 ego/LeistenTrenner().
                 ks/symbol = /Etwas(/Papierkorb).
-                wenn ego/KnopfKern(did; »«; ks; z/löschen_offen; wahr)/geklickt { z/löschen_offen = ¬z/löschen_offen. }
+                wenn ego/KnopfKern(did; »«; ks; { /an = z/löschen_offen; /nur_symbol = wahr })/geklickt { z/löschen_offen = ¬z/löschen_offen. }
                 ego/Kurzinfo(did; »Löschen«).
             }
         }
@@ -873,7 +873,7 @@ impl Wieland
                 {
                     für k | ab * 4..Min(ab * 4 + 4; farben/länge)
                     {
-                        wenn ego/FarbTupfer(KennungNr(fid; k); farben[k]; farben[k] == format/farbe)
+                        wenn ego/FarbTupfer(KennungNr(fid; k); farben[k]; Schaltstellung/Von(farben[k] == format/farbe))
                         {
                             erg/geändert = erg/geändert ∨ format/farbe != farben[k].
                             format/farbe = farben[k].
@@ -938,7 +938,7 @@ impl Wieland
                 frage | Text = stil/löschfrage.
                 wenn frage/länge == 0 { frage = »Diesen Text löschen?«. }
                 ego/Textblatt(frage; { /größe = t/text_sm }; ego/Farbe(/Vordergrund)).
-                wenn ego/KnopfKern(ego/KennungAus(did; »ja«); »Löschen«; { /art = /Gefahr; /größe = /Klein }; unwahr; unwahr)/geklickt
+                wenn ego/KnopfKern(ego/KennungAus(did; »ja«); »Löschen«; { /art = /Gefahr; /größe = /Klein })/geklickt
                 {
                     erg/löschen = wahr.
                     z/löschen_offen = unwahr.
@@ -957,12 +957,12 @@ impl Wieland
     }
 
     ## Ein runder Farbtupfer als Knopf; `/Standard` ist die Textfarbe
-    FarbTupfer || (*ego; id | Kennung; ton | Farbton; an | Bool) -> Bool
+    FarbTupfer || (*ego; id | Kennung; ton | Farbton; stellung | Schaltstellung = /Aus) -> Bool
     {
         t | *Farbtafel = ego/Maße().
-        i | Interaktion = ego/Bediene(id; wahr).
+        i | Interaktion = ego/Bediene(id).
         ring | Farbe = MitAlpha(ego/Farbe(/RahmenStark); ego/Schweben(id; i/schwebt)).
-        wenn an { ring = ego/Farbe(/Akzent). }
+        wenn stellung == /An { ring = ego/Farbe(/Akzent). }
         wenn i/fokus_sichtbar { ring = ego/Farbe(/Fokusring). }
         mit ego/Zeile({
             /kennung = id; /interaktiv = wahr; /fokussierbar = wahr; /breite = /Punkt(t/höhe_klein - 4,0); /höhe = /Punkt(t/höhe_klein - 4,0);
@@ -978,8 +978,8 @@ impl Wieland
     StilZeile || (*ego; id | Kennung; s | *Absatzstil; an | Bool) -> Bool
     {
         t | *Farbtafel = ego/Maße().
-        i | Interaktion = ego/Bediene(id; wahr).
-        füllung | Farbe = Zeilenfüllung(ego; id; i/schwebt; unwahr).
+        i | Interaktion = ego/Bediene(id).
+        füllung | Farbe = Zeilenfüllung(ego; id; i/schwebt).
         wenn i/fokus_sichtbar { füllung = ego/Farbe(/AkzentLeise). }
         mit ego/Zeile({
             /kennung = id; /interaktiv = wahr; /fokussierbar = wahr; /breite = /Füllen; /quer = /Mitte; /abstand = 8,0;

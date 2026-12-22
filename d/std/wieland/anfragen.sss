@@ -113,6 +113,14 @@ EntwurfFreigeben || (z | *EntwurfZustand)
     z/inhalt/Freigeben().
 }
 
+## Wie die beiden Felder eines Paars dastehen
+PaarLage || schablone
+{
+    geheim | Bool.
+    ## Untereinander statt nebeneinander
+    eng    | Bool.
+}
+
 impl Wieland
 {
     ##* Paare aus Schlüssel und Wert als bearbeitbare Zeilen. Unten steht immer eine leere: Wer hineintippt, legt ein Paar
@@ -147,9 +155,9 @@ impl Wieland
                             wenn ¬stil/ohne_schalter
                             {
                                 an | Bool = ¬p/aus.
-                                wenn ego/Kontrollkästchen(»##an«; &an; stil/nur_lesen) { p/aus = ¬an. erg = wahr. }
+                                wenn ego/Kontrollkästchen(»##an«; &an; { /deaktiviert = stil/nur_lesen }) { p/aus = ¬an. erg = wahr. }
                             }
-                            wenn ego/PaarFelder(&p/schlüssel; &p/inhalt; p/geheim; eng; &stil) { erg = wahr. }
+                            wenn ego/PaarFelder(&p/schlüssel; &p/inhalt; { /geheim = p/geheim; /eng = eng }; &stil) { erg = wahr. }
                             wenn ¬stil/ohne_schloss
                             {
                                 symbol | SymbolArt = /SchlossOffen.
@@ -182,7 +190,7 @@ impl Wieland
                         mit ego/Zeile({ /breite = /Füllen; /quer = /Mitte; /abstand = 6,0 })
                         {
                             wenn ¬stil/ohne_schalter { ego/Abstand(26,0). }
-                            getippt = ego/PaarFelder(&z/schlüssel; &z/inhalt; unwahr; eng; &stil).
+                            getippt = ego/PaarFelder(&z/schlüssel; &z/inhalt; { /eng = eng }; &stil).
                             wenn ¬stil/ohne_schloss { ego/Abstand(28,0). }
                             ego/Abstand(28,0).
                         }
@@ -207,7 +215,7 @@ impl Wieland
         ergo erg.
     }
 
-    PaarFelder || (*ego; schlüssel | *Textwirt; inhalt | *Textwirt; geheim | Bool; eng | Bool; stil | *SchlüsselwertStil) -> Bool
+    PaarFelder || (*ego; schlüssel | *Textwirt; inhalt | *Textwirt; lage | PaarLage; stil | *SchlüsselwertStil) -> Bool
     {
         erg | Bool = unwahr.
         links | Text = stil/schlüssel_platzhalter.
@@ -215,14 +223,14 @@ impl Wieland
         wenn links/länge == 0 { links = »Schlüssel«. }
         wenn rechts/länge == 0 { rechts = »Wert«. }
         k | Kastenstil = { /art = /Zeile; /breite = /Füllen; /abstand = 6,0 }.
-        wenn eng { k/art = /Spalte. }
+        wenn lage/eng { k/art = /Spalte. }
         mit ego/Kasten(k)
         {
             oben | Maß = /Anteil(2,0).
             unten | Maß = /Anteil(3,0).
-            wenn eng { oben = /Füllen. unten = /Füllen. }
+            wenn lage/eng { oben = /Füllen. unten = /Füllen. }
             wenn ego/Textfeld(»schlüssel«; schlüssel; { /breite = oben; /größe = /Klein; /platzhalter = links; /deaktiviert = stil/nur_lesen })/geändert { erg = wahr. }
-            wenn ego/Textfeld(»wert«; inhalt; { /breite = unten; /größe = /Klein; /platzhalter = rechts; /passwort = geheim; /deaktiviert = stil/nur_lesen })/geändert { erg = wahr. }
+            wenn ego/Textfeld(»wert«; inhalt; { /breite = unten; /größe = /Klein; /platzhalter = rechts; /passwort = lage/geheim; /deaktiviert = stil/nur_lesen })/geändert { erg = wahr. }
         }
         ergo erg.
     }
@@ -889,7 +897,7 @@ impl Wieland
                         wenn u >= f/stellungen/länge { weiter. }
                         s | *Funktionsstellung = &f/stellungen[u].
                         geändert | Bool = unwahr.
-                        wenn ego/Schalter(TextFormat(ego; »##an{}«; u); &s/an; stil/nur_lesen) { geändert = wahr. }
+                        wenn ego/Schalter(TextFormat(ego; »##an{}«; u); &s/an; { /deaktiviert = stil/nur_lesen }) { geändert = wahr. }
                         wenn s/an ∧ ¬stil/ohne_anteil ∧ ego/Anteilknopf(nr; u; s; a; stil/nur_lesen) { geändert = wahr. }
                         wenn geändert { erg/funktion = G32(nr). erg/umgebung = G32(u). }
                     }
@@ -903,7 +911,7 @@ impl Wieland
     {
         erg | Bool = unwahr.
         kid | Kennung = ego/Kennung(TextFormat(ego; »anteil{}«; u)).
-        i | Interaktion = ego/KnopfKern(kid; TextFormat(ego; »{} %«; s/anteil); { /art = /Geist; /größe = /Klein; /deaktiviert = nur_lesen }; s/anteil < 100; unwahr).
+        i | Interaktion = ego/KnopfKern(kid; TextFormat(ego; »{} %«; s/anteil); { /art = /Geist; /größe = /Klein; /deaktiviert = nur_lesen }; { /an = s/anteil < 100 }).
         dieser | Bool = a/funktion == nr ∧ a/umgebung == u.
         wenn i/geklickt
         {
@@ -931,7 +939,7 @@ impl Wieland
                     {
                         wahl | G32 = stufen[N64(j)].
                         text | Text = TextFormat(ego; »{} %«; wahl).
-                        ki | Interaktion = ego/Bediene(ego/Kennung(text); wahr).
+                        ki | Interaktion = ego/Bediene(ego/Kennung(text)).
                         wenn ego/Stufenknopf(ego/Kennung(text); text; &ki; s/anteil == wahl) { s/anteil = wahl. erg = wahr. }
                     }
                 }

@@ -48,8 +48,8 @@ Klick || (ui | *Wieland; kennung | Kennung)
     {
         /Etwas(r) =>
         {
-            ui/MausTaste(/Links; wahr; r/x + r/breite * 0,5; r/y + r/höhe * 0,5).
-            ui/MausTaste(/Links; unwahr; r/x + r/breite * 0,5; r/y + r/höhe * 0,5).
+            ui/MausTaste(/Links; /Gedrückt; r/x + r/breite * 0,5; r/y + r/höhe * 0,5).
+            ui/MausTaste(/Links; /Losgelassen; r/x + r/breite * 0,5; r/y + r/höhe * 0,5).
         }
         /Nichts => {}
     }
@@ -131,8 +131,8 @@ Ausführen || () -> G32
                 y | D32 = r/y + 12,0.
                 ui/MausBewegt(x; y).
                 Bauen(&ui; &b).
-                ui/MausTaste(/Links; wahr; x; y).
-                ui/MausTaste(/Links; unwahr; x; y).
+                ui/MausTaste(/Links; /Gedrückt; x; y).
+                ui/MausTaste(/Links; /Losgelassen; x; y).
                 Bauen(&ui; &b).
             }
             /Nichts => {}

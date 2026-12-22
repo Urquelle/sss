@@ -20,8 +20,8 @@ Platz || (ui | *Wieland; id | Kennung) -> Rechteck
 
 Klick || (ui | *Wieland; x | D32; y | D32)
 {
-    ui/MausTaste(/Links; wahr; x; y).
-    ui/MausTaste(/Links; unwahr; x; y).
+    ui/MausTaste(/Links; /Gedrückt; x; y).
+    ui/MausTaste(/Links; /Losgelassen; x; y).
 }
 
 Nahe || (a | D64; b | D64) -> Bool { ergo Abs(a - b) < 0,000001. }
@@ -119,11 +119,11 @@ FlammePrüfen || (ui | *Wieland)
 
     ## Umschalt und Ziehen misst von 1 s bis 3 s
     ui/eingabe/umschalt = wahr.
-    ui/MausTaste(/Links; wahr; 58,0; r/y + 60,0).
+    ui/MausTaste(/Links; /Gedrückt; 58,0; r/y + 60,0).
     FlammeBild(ui; &sicht; &w).
     ui/MausBewegt(158,0; r/y + 60,0).
     FlammeBild(ui; &sicht; &w).
-    ui/MausTaste(/Links; unwahr; 158,0; r/y + 60,0).
+    ui/MausTaste(/Links; /Losgelassen; 158,0; r/y + 60,0).
     FlammeBild(ui; &sicht; &w).
     ui/eingabe/umschalt = unwahr.
     PrüfeWahr(Nahe(sicht/mess_von; 1,0) ∧ Nahe(sicht/mess_bis; 3,0) ∧ w == -1; »gemessen«).

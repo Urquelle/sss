@@ -68,7 +68,7 @@ impl Wieland
     {
         t | *Farbtafel = ego/Maße().
         aktiv | Bool = ¬stil/deaktiviert.
-        i | Interaktion = ego/Bediene(id; aktiv).
+        i | Interaktion = ego/Bediene(id; { /deaktiviert = ¬aktiv }).
         h | D32 = ego/Schweben(id; i/schwebt).
         füllung | Farbe = MitAlpha(ego/Farbe(/Schweben); h).
         schrift | Farbe = ego/Farbe(/Vordergrund).

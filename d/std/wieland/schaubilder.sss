@@ -466,7 +466,7 @@ impl Maler für NetzMaler
             {
                 a | D32 = NetzWinkel(i; n).
                 b | D32 = NetzWinkel(i + 1; n).
-                z/Linie(mitte/x + Kos(a) * rr; mitte/y + Sin(a) * rr; mitte/x + Kos(b) * rr; mitte/y + Sin(b) * rr; 1,0; farbe; unwahr).
+                z/Linie(mitte/x + Kos(a) * rr; mitte/y + Sin(a) * rr; mitte/x + Kos(b) * rr; mitte/y + Sin(b) * rr; 1,0; farbe; /Gerade).
             }
         }
         für i | 0..n
@@ -477,7 +477,7 @@ impl Maler für NetzMaler
             an | Bool = ego/gezeigt >= 0 ∧ N64(ego/gezeigt) == i.
             farbe | Farbe = haar.
             wenn an { farbe = FarbeMischen(haar; ui/Farbe(/RahmenStark); ego/schweb). }
-            z/Linie(mitte/x; mitte/y; mitte/x + kx * ego/radius; mitte/y + ky * ego/radius; 1,0; farbe; unwahr).
+            z/Linie(mitte/x; mitte/y; mitte/x + kx * ego/radius; mitte/y + ky * ego/radius; 1,0; farbe; /Gerade).
             lage | Textausrichtung = /Mitte.
             wenn kx > 0,3 { lage = /Anfang. }
             wenn kx < -0,3 { lage = /Ende. }
@@ -1429,7 +1429,7 @@ KerzenMarkenSchritt || (mindest | D32) -> N64
 KerzenFolge || (ui | *Wieland; ü | *Übergang; ziel | D32; sofort | Bool) -> D32
 {
     wenn sofort ∨ ¬ü/gestartet { *ü = Übergang/Neu(ziel). }
-    ü/Ziel(ziel; DAUER_ZUSTAND; ui/palette/reduzierte_bewegung).
+    ü/Ziel(ziel; DAUER_ZUSTAND; ui/palette/Bewegung()).
     wenn ü/Schritt(ui/delta) { ui/Animiert(). }
     ergo ü/wert.
 }
@@ -1966,8 +1966,8 @@ impl Wieland
             quer; rad |= ego/NimmRad(id).
             wenn quer != 0,0 ∨ (ego/eingabe/umschalt ∧ rad != 0,0)
             {
-                wenn quer != 0,0 { rad = quer. }
-                z/erste = z/erste - D64(rad) * z/spanne * 0,06.
+                wenn quer == 0,0 { quer = 0,0 - rad. }
+                z/erste = z/erste + D64(quer) * z/spanne * 0,06.
             }
             sonst wenn rad != 0,0
             {

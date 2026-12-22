@@ -17,8 +17,8 @@ Platz || (ui | *Wieland; id | Kennung) -> Rechteck
 
 Klick || (ui | *Wieland; x | D32; y | D32)
 {
-    ui/MausTaste(/Links; wahr; x; y).
-    ui/MausTaste(/Links; unwahr; x; y).
+    ui/MausTaste(/Links; /Gedrückt; x; y).
+    ui/MausTaste(/Links; /Losgelassen; x; y).
 }
 
 ##* Klickt in die Mitte der Komponente aus dem vorigen Einzelbild; sie muss dort gestanden haben
@@ -104,7 +104,7 @@ TastenPrüfen || (ui | *Wieland; w | *Werte)
 {
     mit ui/Einzelbild(740,0; 420,0; 1,0; 0,016)
     {
-        kappen | []Tastenkappe = Tastaturtasten(ui; unwahr).
+        kappen | []Tastenkappe = Tastaturtasten(ui; /Hauptblock).
         ## jede Zeile ist gleich breit
         für z | 0..6
         {
@@ -165,12 +165,12 @@ ZeitPrüfen || (ui | *Wieland; w | *Werte)
     x | D32 = h/x + HISTOGRAMM_LINKS.
     y | D32 = h/y + 50,0.
     ui/MausBewegt(x + 5,5 * 40,0; y).
-    ui/MausTaste(/Links; wahr; x + 5,5 * 40,0; y).
+    ui/MausTaste(/Links; /Gedrückt; x + 5,5 * 40,0; y).
     ZeitBild(ui; w).
     PrüfeWahr(w/wahl/bis == 0; »Drücken wählt noch nichts«).
     ui/MausBewegt(x + 2,5 * 40,0; y).
     für 0..2 { ZeitBild(ui; w). }
-    ui/MausTaste(/Links; unwahr; x + 2,5 * 40,0; y).
+    ui/MausTaste(/Links; /Losgelassen; x + 2,5 * 40,0; y).
     ZeitBild(ui; w).
     PrüfeWahr(w/wahl/von == 2 ∧ w/wahl/bis == 6; »ganze Abschnitte«).
     ZeitBild(ui; w).

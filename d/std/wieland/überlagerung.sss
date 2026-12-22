@@ -147,7 +147,7 @@ impl Wieland
         z | *AuswahlZustand = Zustand(ego; AuswahlZustand; id).
         anzahl | G32 = G32(optionen/länge).
         aktiv | Bool = ¬stil/deaktiviert.
-        i | Interaktion = ego/Bediene(id; aktiv).
+        i | Interaktion = ego/Bediene(id; { /deaktiviert = ¬aktiv }).
         wenn aktiv ∧ z/offen
         {
             wenn i/geklickt
@@ -388,7 +388,7 @@ impl Wieland
             {
                 kid | Kennung = ego/KennungAus(id; »schließen«).
                 ki | Interaktion = ego/KnopfKern(kid; »«; { /art = /Geist; /größe = /Klein; /symbol = /Etwas(/Kreuz) };
-                                                 unwahr; wahr).
+                                                 { /nur_symbol = wahr }).
                 wenn ki/geklickt { *offen = unwahr. }
             }
         }
@@ -422,7 +422,7 @@ impl Wieland
     ##* Mehrere Tabs nebeneinander mit einer Marke, die zur neuen Wahl gleitet. Den Inhalt des gewählten Tabs baut das
     ##* Programm danach selbst (`wenn tab == 0 { … }`). `wert` ist die Nummer des Tabs ab 0. `wahr`, wenn sich die Wahl
     ##* geändert hat.
-    Register || (*ego; beschriftung | Text; titel | []Text; wert | *G32; deaktiviert | Bool = unwahr) -> Bool
+    Register || (*ego; beschriftung | Text; titel | []Text; wert | *G32; stil | Steuerstil = {}) -> Bool
     {
         t | *Farbtafel = ego/Maße().
         basis | Kennung = ego/Kennung(beschriftung).
@@ -449,7 +449,7 @@ impl Wieland
             }
             gleiter/füllung = ego/Farbe(/Akzent).
             gleiter/radius = 1,0.
-            wenn deaktiviert { gleiter/füllung = MitAlpha(gleiter/füllung; 0,5). }
+            wenn stil/deaktiviert { gleiter/füllung = MitAlpha(gleiter/füllung; 0,5). }
             inhalt | *RegisterInhalt = Bilddaten(ego; RegisterInhalt; { /gleiter = gleiter; /spur = ego/Farbe(/RahmenLeise) }).
             maler | *dyn Maler = inhalt.
             k | Kastenstil = {
@@ -462,13 +462,13 @@ impl Wieland
                     nr | G32 = G32(n).
                     b | Beschriftung = Beschriftung/Von(titel[N64(n)]).
                     id | Kennung = ego/Kennung(titel[N64(n)]).
-                    i | Interaktion = ego/Bediene(id; ¬deaktiviert).
+                    i | Interaktion = ego/Bediene(id; stil).
                     h | D32 = ego/Schweben(id; i/schwebt).
                     wahl | D32 = 0,0.
                     wenn nr == *wert { wahl = 1,0. }
                     schrift | Farbe = FarbeMischen(FarbeMischen(ego/Farbe(/TextSekundär); ego/Farbe(/Vordergrund); h);
                                                    ego/Farbe(/Vordergrund); wahl).
-                    wenn deaktiviert { schrift = MitAlpha(schrift; 0,5). }
+                    wenn stil/deaktiviert { schrift = MitAlpha(schrift; 0,5). }
                     rb | D32 = 0,0.
                     rand | Farbe = {}.
                     wenn i/fokus_sichtbar
@@ -479,7 +479,7 @@ impl Wieland
                     s | Kastenstil = {
                         /art = /Zeile; /haupt = /Mitte; /quer = /Mitte; /höhe = /Punkt(t/höhe_mittel);
                         /innen = { /anfang = 14,0; /ende = 14,0 };
-                        /kennung = id; /interaktiv = ¬deaktiviert; /fokussierbar = ¬deaktiviert;
+                        /kennung = id; /interaktiv = ¬stil/deaktiviert; /fokussierbar = ¬stil/deaktiviert;
                         /dekor = { /rand_farbe = rand; /rand_breite = rb; /radius = t/radius_steuerung }
                     }.
                     mit ego/Kasten(s)
@@ -573,7 +573,7 @@ BaueMeldungen || (ui | *Wieland)
                              { /breite = /Füllen }).
                 kid | Kennung = KennungVonText(»schließen«; e/nummer).
                 ki | Interaktion = ui/KnopfKern(kid; »«; { /art = /Geist; /größe = /Klein; /symbol = /Etwas(/Kreuz) };
-                                                unwahr; wahr).
+                                                { /nur_symbol = wahr }).
                 wenn ki/geklickt { e/geschlossen = wahr. }
             }
         }

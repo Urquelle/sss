@@ -331,7 +331,7 @@ FensterTaste || (code | N64) -> Taste
         ergo programm.
     }
 
-    FensterOsÖffnen || (z | *FensterZustand; titel | Text; breite | N64; höhe | N64; sichtbar | Bool) -> Fehler
+    FensterOsÖffnen || (z | *FensterZustand; titel | Text; breite | N64; höhe | N64; sichtbarkeit | Fenstersichtbarkeit) -> Fehler
     {
         name | Liste[N16] = {}.
         final name/Freigeben().
@@ -380,7 +380,7 @@ FensterTaste || (code | N64) -> Taste
                 z/höhe = N64(fläche/unten).
                 z/skalierung = FensterOsSkalierung(z).
                 z/ereignisse/Leeren().
-                wenn sichtbar { FensterOs/ShowWindow(hwnd; 5). }
+                wenn sichtbarkeit == /Sichtbar { FensterOs/ShowWindow(hwnd; 5). }
                 ergo /KeinFehler.
             }
         }
@@ -720,9 +720,10 @@ FensterTaste || (code | N64) -> Taste
     }
 
     ## Meldet den Knopf und fängt die Maus, solange einer gehalten wird
-    FensterKnopf || (z | *FensterZustand; hwnd | [*]N8; knopf | Mausknopf; bit | N32; gedrückt | Bool; lparam | G64)
+    FensterKnopf || (z | *FensterZustand; hwnd | [*]N8; knopf | Mausknopf; bit | N32; stellung | Tastenstellung; lparam | G64)
     {
         x; y |= FensterHälften(lparam).
+        gedrückt | Bool = stellung == /Gedrückt.
         gehalten | Bool = (z/knöpfe : bit) % 2 == 1.
         wenn gedrückt
         {
@@ -855,33 +856,34 @@ FensterTaste || (code | N64) -> Taste
                 FensterMelde(z; /MausBewegt { /x = x; /y = y }).
                 ergo wahr; 0.
             }
-            513 => { FensterKnopf(z; hwnd; /Links; 1; wahr; lparam). ergo wahr; 0. }
-            514 => { FensterKnopf(z; hwnd; /Links; 1; unwahr; lparam). ergo wahr; 0. }
-            516 => { FensterKnopf(z; hwnd; /Rechts; 2; wahr; lparam). ergo wahr; 0. }
-            517 => { FensterKnopf(z; hwnd; /Rechts; 2; unwahr; lparam). ergo wahr; 0. }
-            519 => { FensterKnopf(z; hwnd; /Mitte; 4; wahr; lparam). ergo wahr; 0. }
-            520 => { FensterKnopf(z; hwnd; /Mitte; 4; unwahr; lparam). ergo wahr; 0. }
+            513 => { FensterKnopf(z; hwnd; /Links; 1; /Gedrückt; lparam). ergo wahr; 0. }
+            514 => { FensterKnopf(z; hwnd; /Links; 1; /Losgelassen; lparam). ergo wahr; 0. }
+            516 => { FensterKnopf(z; hwnd; /Rechts; 2; /Gedrückt; lparam). ergo wahr; 0. }
+            517 => { FensterKnopf(z; hwnd; /Rechts; 2; /Losgelassen; lparam). ergo wahr; 0. }
+            519 => { FensterKnopf(z; hwnd; /Mitte; 4; /Gedrückt; lparam). ergo wahr; 0. }
+            520 => { FensterKnopf(z; hwnd; /Mitte; 4; /Losgelassen; lparam). ergo wahr; 0. }
             523 =>   ## WM_XBUTTONDOWN
             {
-                wenn wparam : 65536 == 1 { FensterKnopf(z; hwnd; /Zurück; 8; wahr; lparam). }
-                sonst { FensterKnopf(z; hwnd; /Vor; 16; wahr; lparam). }
+                wenn wparam : 65536 == 1 { FensterKnopf(z; hwnd; /Zurück; 8; /Gedrückt; lparam). }
+                sonst { FensterKnopf(z; hwnd; /Vor; 16; /Gedrückt; lparam). }
                 ergo wahr; 1.
             }
             524 =>
             {
-                wenn wparam : 65536 == 1 { FensterKnopf(z; hwnd; /Zurück; 8; unwahr; lparam). }
-                sonst { FensterKnopf(z; hwnd; /Vor; 16; unwahr; lparam). }
+                wenn wparam : 65536 == 1 { FensterKnopf(z; hwnd; /Zurück; 8; /Losgelassen; lparam). }
+                sonst { FensterKnopf(z; hwnd; /Vor; 16; /Losgelassen; lparam). }
                 ergo wahr; 1.
             }
             533 => { z/knöpfe = 0. }   ## WM_CAPTURECHANGED
-            522 => { FensterRad(z; hwnd; wparam; lparam; unwahr). ergo wahr; 0. }
-            526 => { FensterRad(z; hwnd; wparam; lparam; wahr). ergo wahr; 0. }
+            522 => { rasten; x; y |= FensterRad(hwnd; wparam; lparam). FensterMelde(z; /MausRad({ /dy = rasten; /x = x; /y = y })). ergo wahr; 0. }
+            526 => { rasten; x; y |= FensterRad(hwnd; wparam; lparam). FensterMelde(z; /MausRad({ /dx = rasten; /x = x; /y = y })). ergo wahr; 0. }
             sonst => {}
         }
         ergo unwahr; 0.
     }
 
-    FensterRad || (z | *FensterZustand; hwnd | [*]N8; wparam | N64; lparam | G64; waagerecht | Bool)
+    ## Drehung in Rasten und die Stelle in der Fensterfläche aus WM_MOUSEWHEEL und WM_MOUSEHWHEEL
+    FensterRad || (hwnd | [*]N8; wparam | N64; lparam | G64) -> (rasten | D32; x | G32; y | G32)
     {
         ## Die Stelle kommt in Bildschirmkoordinaten
         x; y |= FensterHälften(lparam).
@@ -889,11 +891,7 @@ FensterTaste || (code | N64) -> Taste
         FensterOs/ScreenToClient(hwnd; &p).
         drehung | G64 = G64((wparam : 65536) % 65536).
         wenn drehung >= 32768 { drehung -= 65536. }
-        rasten | D32 = D32(drehung) : 120,0.
-        r | Radereignis = { /x = p/x; /y = p/y }.
-        wenn waagerecht { r/dx = rasten. }
-        sonst { r/dy = rasten. }
-        FensterMelde(z; /MausRad(r)).
+        ergo D32(drehung) : 120,0; p/x; p/y.
     }
 
     ## WM_PRINTCLIENT bringt den Zeichenkontext als Zahl; so bleibt er eine Kennung
@@ -1005,7 +1003,7 @@ sonst
 {
     ## Kein Backend: `Öffnen` schlägt fehl, mehr wird nie erreicht
     FensterOsVorhanden || () -> Bool { ergo unwahr. }
-    FensterOsÖffnen || (z | *FensterZustand; titel | Text; breite | N64; höhe | N64; sichtbar | Bool) -> Fehler
+    FensterOsÖffnen || (z | *FensterZustand; titel | Text; breite | N64; höhe | N64; sichtbarkeit | Fenstersichtbarkeit) -> Fehler
     {
         ergo /NichtUnterstützt.
     }

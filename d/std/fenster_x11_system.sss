@@ -29,6 +29,13 @@ X11Lader || fremd »c«
 ## --- Strukturen, wie in C (x86-64) ----------------------------------------------------------------
 
 ## `XEvent` ist eine Vereinigung von 192 Bytes
+## Was die Quelle nach dem Ablegen von Dateien erfährt
+X11Ablageantwort || variante(N8)
+{
+    Abgelehnt.
+    Angenommen.
+}
+
 X11EreignisKopf || schablone
 {
     art | G32.
@@ -664,8 +671,9 @@ impl X11Sitzung
 
     ## `e` ist das Ereignis, wie es ankam: die Eingabemethode setzt nach einer Tottaste die
     ## Tastennummer im Original auf 0
-    Tastendruck || (*ego; z | *FensterZustand; e | *X11Ereignis; gedrückt | Bool)
+    Tastendruck || (*ego; z | *FensterZustand; e | *X11Ereignis; stellung | Tastenstellung)
     {
+        gedrückt | Bool = stellung == /Gedrückt.
         zustand | N32 = N32(X11Wort(e; 80) % 4294967296).
         nummer | N32 = N32(X11Wort(e; 80) : 4294967296).
         zeit | N64 = X11Wort(e; 56).
@@ -700,8 +708,9 @@ impl X11Sitzung
     }
 
     ## Knöpfe 4 bis 7 sind das Rad; X11 fängt die Maus selbst, solange ein Knopf gehalten wird
-    Knopf || (*ego; z | *FensterZustand; e | *X11Ereignis; gedrückt | Bool)
+    Knopf || (*ego; z | *FensterZustand; e | *X11Ereignis; stellung | Tastenstellung)
     {
+        gedrückt | Bool = stellung == /Gedrückt.
         x | G32 = X11Zahl(e; 64).
         y | G32 = X11Zahl(e; 68).
         nummer | N64 = X11Wort(e; 80) : 4294967296.
@@ -732,8 +741,10 @@ impl X11Sitzung
         FensterMelde(z; /MausTaste({ /knopf = knopf; /gedrückt = gedrückt; /x = x; /y = y })).
     }
 
-    Fokus || (*ego; z | *FensterZustand; e | *X11Ereignis; bekommen | Bool)
+    ## FocusIn (9) und FocusOut (10)
+    Fokus || (*ego; z | *FensterZustand; e | *X11Ereignis)
     {
+        bekommen | Bool = e/art == 9.
         ## Fangen und Freigeben der Tastatur (NotifyGrab, NotifyUngrab) und der Zeiger allein
         ## (NotifyPointer) ändern nicht, welches Fenster die Tastatur bekommt
         art | G32 = X11Zahl(e; 40).
@@ -861,8 +872,9 @@ impl X11Sitzung
     }
 
     ## Beendet das Ziehen: meldet das Verlassen, falls noch nötig, und antwortet der Quelle mit XdndFinished
-    AblageBeenden || (*ego; z | *FensterZustand; angenommen | Bool)
+    AblageBeenden || (*ego; z | *FensterZustand; antwort | X11Ablageantwort)
     {
+        angenommen | Bool = antwort == /Angenommen.
         wenn ego/ablage_darüber { FensterMelde(z; /AblageVerlassen). }
         wenn ego/ablage_quelle != 0 ∧ ego/ablage_version >= 2
         {
@@ -886,7 +898,7 @@ impl X11Sitzung
     AblageAustritt || (*ego; z | *FensterZustand; e | *X11Ereignis)
     {
         wenn X11Wort(e; 56) != ego/ablage_quelle ∨ ego/ablage_erwartet { ergo. }
-        ego/AblageBeenden(z; unwahr).
+        ego/AblageBeenden(z; /Abgelehnt).
     }
 
     ## XdndDrop: die Dateien wurden losgelassen; wir fragen die Quelle nach der Liste und warten auf
@@ -899,7 +911,7 @@ impl X11Sitzung
         {
             ## Die Quelle will eine Antwort, auch wenn sie nichts bekommt
             ego/ablage_erwartet = wahr.
-            ego/AblageBeenden(z; unwahr).
+            ego/AblageBeenden(z; /Abgelehnt).
             ergo.
         }
         ego/ablage_erwartet = wahr.
@@ -957,7 +969,9 @@ impl X11Sitzung
                     ego/ablage_darüber = unwahr.
                     FensterMelde(z; /Abgelegt({ /x = ego/ablage_x; /y = ego/ablage_y; /anzahl = anzahl; /versatz = versatz })).
                 }
-                ego/AblageBeenden(z; anzahl > 0).
+                antwort | X11Ablageantwort = /Abgelehnt.
+                wenn anzahl > 0 { antwort = /Angenommen. }
+                ego/AblageBeenden(z; antwort).
             }
         }
     }
@@ -985,16 +999,15 @@ impl X11Sitzung
                 {
                     2 =>
                     {
-                        ego/Tastendruck(z; &angekommen; wahr).
+                        ego/Tastendruck(z; &angekommen; /Gedrückt).
                         ## Mit Alt (Mod1) entsteht wie unter Windows kein Text
                         wenn ¬gefiltert ∧ (X11Wort(e; 80) : 8) % 2 == 0 { ego/Text(z; e). }
                     }
-                    3 => { ego/Tastendruck(z; &angekommen; unwahr). }
-                    4 => { ego/Knopf(z; e; wahr). }
-                    5 => { ego/Knopf(z; e; unwahr). }
+                    3 => { ego/Tastendruck(z; &angekommen; /Losgelassen). }
+                    4 => { ego/Knopf(z; e; /Gedrückt). }
+                    5 => { ego/Knopf(z; e; /Losgelassen). }
                     6 => { FensterMelde(z; /MausBewegt { /x = X11Zahl(e; 64); /y = X11Zahl(e; 68) }). }
-                    9 => { ego/Fokus(z; e; wahr). }
-                    10 => { ego/Fokus(z; e; unwahr). }
+                    9 ∨ 10 => { ego/Fokus(z; e). }
                     12 =>   ## Expose: erst beim letzten der Reihe zeichnen
                     {
                         wenn X11Zahl(e; 56) == 0 { ego/Zeichnen(z). }
@@ -1400,7 +1413,7 @@ FensterOsVorhanden || () -> Bool
     ergo unwahr.
 }
 
-FensterOsÖffnen || (z | *FensterZustand; titel | Text; breite | N64; höhe | N64; sichtbar | Bool) -> Fehler
+FensterOsÖffnen || (z | *FensterZustand; titel | Text; breite | N64; höhe | N64; sichtbarkeit | Fenstersichtbarkeit) -> Fehler
 {
     ## Koordinaten haben in X11 16 Bit mit Vorzeichen
     wenn breite > N64(G16/MAX) ∨ höhe > N64(G16/MAX) { ergo /UngültigeGröße. }
@@ -1452,7 +1465,7 @@ FensterOsÖffnen || (z | *FensterZustand; titel | Text; breite | N64; höhe | N6
             z/skalierung = s/skalierung.
             z/nächstes = fenster_erstes.
             fenster_erstes = /Etwas(z).
-            wenn sichtbar { s/f/zeige_fenster(s/anzeige; fenster). }
+            wenn sichtbarkeit == /Sichtbar { s/f/zeige_fenster(s/anzeige; fenster). }
             s/f/spüle(s/anzeige).
             ergo /KeinFehler.
         }

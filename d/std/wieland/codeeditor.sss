@@ -786,9 +786,10 @@ impl Wieland
         wenn i/schwebt ∧ (max_sy > 0,0 ∨ (quer ∧ max_sx > 0,0))
         {
             rx; ry |= ego/NimmRad(lid).
-            wenn ego/eingabe/umschalt { rx += ry. ry = 0,0. }
+            ## rx > 0 heißt nach rechts, ry > 0 nach oben: Umschalt legt das Rad quer, nach unten blättert dann nach rechts
+            wenn ego/eingabe/umschalt { rx -= ry. ry = 0,0. }
             wenn ry != 0,0 { z/sy = Begrenze(z/sy - ry * lh * 3,0; 0,0; max_sy). }
-            wenn rx != 0,0 { z/sx = Begrenze(z/sx - rx * cw * 6,0; 0,0; max_sx). }
+            wenn rx != 0,0 { z/sx = Begrenze(z/sx + rx * cw * 6,0; 0,0; max_sx). }
         }
         druck | Bool = ego/eingabe/drücke_links > 0 ∧ ego/schwebt == lid ∧ hat_br.
         wenn druck ∨ (z/ziehen > 0 ∧ ego/eingabe/halte_links ∧ hat_br)

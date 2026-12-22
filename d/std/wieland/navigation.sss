@@ -159,7 +159,7 @@ impl SeitenleistenRahmen
         b | Beschriftung = Beschriftung/Von(beschriftung).
         id | Kennung = ui/KennungAus(ego/kennung; b/schlüssel).
         aktiv | Bool = ¬stil/deaktiviert.
-        i | Interaktion = ui/Bediene(id; aktiv).
+        i | Interaktion = ui/Bediene(id; { /deaktiviert = ¬aktiv }).
         wenn stil/gewählt { ego/zustand/gewählt = id. }
         h | D32 = ui/Schweben(id; i/schwebt).
         füllung | Farbe = MitAlpha(ui/Farbe(/Schweben); h).
@@ -246,7 +246,7 @@ impl Wieland
                         raus.
                     }
                     id | Kennung = ego/Kennung(teile[N64(n)]).
-                    i | Interaktion = ego/Bediene(id; wahr).
+                    i | Interaktion = ego/Bediene(id).
                     h | D32 = ego/Schweben(id; i/schwebt).
                     rand | Farbe = {}.
                     rb | D32 = 0,0.
@@ -370,8 +370,7 @@ impl StdKern/MitRahmen für WerkzeugleistenRahmen
         wenn z/überlauf/länge > 0
         {
             mid | Kennung = ui/KennungAus(ego/kennung; »mehr«).
-            i | Interaktion = ui/KnopfKern(mid; »«; { /art = /Geist; /größe = /Klein; /symbol = /Etwas(/Punkte) }; z/menü/offen;
-                                           wahr).
+            i | Interaktion = ui/KnopfKern(mid; »«; { /art = /Geist; /größe = /Klein; /symbol = /Etwas(/Punkte) }; { /an = z/menü/offen; /nur_symbol = wahr }).
             ui/Kurzinfo(mid; »Mehr«).
             neu | Bool = unwahr.
             wenn ¬z/menü/offen
@@ -553,7 +552,7 @@ impl WerkzeugleistenRahmen
             text | Text = »«.
             wenn stil/beschriftet { text = b/anzeige. }
             ks | KnopfStil = { /art = /Geist; /größe = /Klein; /symbol = /Etwas(symbol); /deaktiviert = stil/deaktiviert }.
-            i | Interaktion = ui/KnopfKern(id; text; ks; stellung == /An; ¬stil/beschriftet).
+            i | Interaktion = ui/KnopfKern(id; text; ks; { /an = stellung == /An; /nur_symbol = ¬stil/beschriftet }).
             wenn ¬stil/beschriftet
             {
                 wenn stil/kürzel/länge > 0 { ui/Kurzinfo(id; TextFormat(ui; »{} ({})«; b/anzeige; stil/kürzel)). }
@@ -726,7 +725,7 @@ impl StatusleistenRahmen
         t | *Farbtafel = ui/Maße().
         b | Beschriftung = Beschriftung/Von(beschriftung).
         id | Kennung = ui/KennungAus(ego/kennung; b/schlüssel).
-        i | Interaktion = ui/Bediene(id; wahr).
+        i | Interaktion = ui/Bediene(id).
         h | D32 = ui/Schweben(id; i/schwebt).
         rand | Farbe = {}.
         rb | D32 = 0,0.

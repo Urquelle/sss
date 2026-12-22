@@ -72,9 +72,9 @@ Ausführen || () -> G32
 
     ## Der Zeiger fährt über den Knopf: Hover; dann drücken und loslassen: ein Klick
     ui/MausBewegt(r/x + 10,0; r/y + 10,0).
-    ui/MausTaste(/Links; wahr; r/x + 10,0; r/y + 10,0).
+    ui/MausTaste(/Links; /Gedrückt; r/x + 10,0; r/y + 10,0).
     Aufbauen(&ui; knopf; &titel).
-    ui/MausTaste(/Links; unwahr; r/x + 10,0; r/y + 10,0).
+    ui/MausTaste(/Links; /Losgelassen; r/x + 10,0; r/y + 10,0).
     klicks | G32 = Aufbauen(&ui; knopf; &titel).
     #ausgabe klicks
 

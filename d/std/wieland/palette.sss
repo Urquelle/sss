@@ -558,6 +558,13 @@ DAUER_ÖFFNEN     || 0,28.   ##* Öffnen von Überlagerungen (bis 0,34)
 DAUER_SCHLIESSEN || 0,16.
 DAUER_PALETTE      || 0,32.   ##* Wechsel von Modus oder Akzent
 
+##* Ob sich Übergänge und Federn bewegen oder gleich am Ziel stehen
+Bewegungsart || variante(N8)
+{
+    Voll.
+    Reduziert.
+}
+
 ##* Auslaufende Kurve (kubisch) für t in 0..1
 Auslaufen || (t | D32) -> D32
 {
@@ -591,7 +598,7 @@ impl Übergang
     }
 
     ##* Setzt das Ziel; bei reduzierter Bewegung oder `dauer` 0 springt er sofort
-    Ziel || (*ego; ziel | D32; dauer | D32; reduziert | Bool)
+    Ziel || (*ego; ziel | D32; dauer | D32; bewegung | Bewegungsart)
     {
         wenn ¬ego/gestartet
         {
@@ -603,7 +610,7 @@ impl Übergang
         }
         wenn ziel == ego/ziel { ergo. }
         ego/ziel = ziel.
-        wenn reduziert ∨ dauer <= 0,0
+        wenn bewegung == /Reduziert ∨ dauer <= 0,0
         {
             ego/wert = ziel.
             ego/von = ziel.
@@ -686,9 +693,9 @@ impl Feder
 
     ##* Schaltet um `delta` Sekunden weiter; liefert `wahr`, solange sie schwingt. Bei reduzierter Bewegung
     ##* springt sie auf das Ziel.
-    Schritt || (*ego; delta | D32; reduziert | Bool) -> Bool
+    Schritt || (*ego; delta | D32; bewegung | Bewegungsart) -> Bool
     {
-        wenn reduziert
+        wenn bewegung == /Reduziert
         {
             ego/wert = ego/ziel.
             ego/geschwindigkeit = 0,0.
@@ -783,6 +790,13 @@ impl Palette
     SetzeAkzent || (*ego; akzent | Akzent)
     {
         ego/Wähle(ego/modus; akzent).
+    }
+
+    ##* Wie sich Übergänge und Federn gerade bewegen
+    Bewegung || (*ego) -> Bewegungsart
+    {
+        wenn ego/reduzierte_bewegung { ergo /Reduziert. }
+        ergo /Voll.
     }
 
     SetzeReduzierteBewegung || (*ego; reduziert | Bool)

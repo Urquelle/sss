@@ -441,6 +441,13 @@ Graphplan || schablone
 GRAPH_LÜCKE_U || 56,0.
 GRAPH_LÜCKE_V || 18,0.
 
+##* Wohin die Schichten eines Graphen aufeinander folgen
+Graphrichtung || variante(N8)
+{
+    NachRechts.
+    NachUnten.
+}
+
 impl Graphplan
 {
     Neu || (wirt | *dyn Speicherwirt) -> Ego
@@ -453,9 +460,10 @@ impl Graphplan
 
     ##* Legt den Graphen: Jede Kante führt in eine spätere Schicht (Kreise werden aufgebrochen), Kanten über mehrere
     ##* Schichten bekommen Zwischenpunkte, und jede Schicht wird nach der Mitte ihrer Nachbarn geordnet, damit sich wenig
-    ##* kreuzt. `maße` sind Breite und Höhe je Knoten; `von_oben` stapelt die Schichten nach unten.
-    Legen || (*ego; maße | []Vek2; kanten | []Graphkante; von_oben | Bool; arena | *dyn Speicherwirt)
+    ##* kreuzt. `maße` sind Breite und Höhe je Knoten; `richtung` sagt, wohin die Schichten aufeinander folgen.
+    Legen || (*ego; maße | []Vek2; kanten | []Graphkante; richtung | Graphrichtung; arena | *dyn Speicherwirt)
     {
+        von_oben | Bool = richtung == /NachUnten.
         n | N64 = maße/länge.
         ego/plätze/länge = 0.
         ego/stücke/länge = 0.
@@ -903,7 +911,9 @@ impl Wieland
                 wenn knoten[i]/detail/länge > 0 { hoch = 44,0. }
                 maße[i] = { /x = Boden(b) + 1,0; /y = hoch }.
             }
-            z/plan/Legen(maße; kanten; stil/von_oben; &ego/arena).
+            richtung | Graphrichtung = /NachRechts.
+            wenn stil/von_oben { richtung = /NachUnten. }
+            z/plan/Legen(maße; kanten; richtung; &ego/arena).
             ## ein anderer Graph wird neu eingepasst
             wenn z/gelegt { ansicht/reinblende = 0,0. }
             z/gelegt = wahr.
@@ -1112,7 +1122,7 @@ impl Wieland
     BauauftragZeile || (*ego; id | Kennung; a | *Bauauftrag; nr | N64; gewählt | Bool; erg | *BauablaufErgebnis)
     {
         t | *Farbtafel = ego/Maße().
-        i | Interaktion = ego/Bediene(id; wahr).
+        i | Interaktion = ego/Bediene(id).
         wenn i/geklickt { erg/geklickt = G32(nr). }
         wenn i/schwebt { erg/schwebt = G32(nr). }
         rand | Farbe = {}.

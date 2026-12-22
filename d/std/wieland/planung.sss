@@ -636,7 +636,7 @@ impl Maler für WochenMaler
             ist_heute | Bool = ego/heute/Gültig() ∧ tag_d == ego/heute.
             wenn d > 0
             {
-                z/Linie(dx; r/y; dx; r/y + r/höhe; 1,0; t/Farbe(/RahmenLeise); unwahr).
+                z/Linie(dx; r/y; dx; r/y + r/höhe; 1,0; t/Farbe(/RahmenLeise); /Gerade).
             }
             wt | Text = WochentagKurz(tag_d/Wochentag()).
             z/Text(ego/satz; wt; { /x = dx; /y = r/y + 4,0; /breite = tag_b; /höhe = 16,0 }; &ts_kopf; t/Farbe(/TextGedämpft)).
@@ -654,8 +654,8 @@ impl Maler für WochenMaler
             }
             z/TextMittig(ego/satz; num_txt; { /x = dx; /y = r/y + 19,0; /breite = tag_b; /höhe = 22,0 }; &ts_kopf; tf).
         }
-        z/Linie(r/x; raster_y; r/x + r/breite; raster_y; 1,0; t/Farbe(/Rahmen); unwahr).
-        z/Linie(raster_x; r/y; raster_x; r/y + r/höhe; 1,0; t/Farbe(/RahmenLeise); unwahr).
+        z/Linie(r/x; raster_y; r/x + r/breite; raster_y; 1,0; t/Farbe(/Rahmen); /Gerade).
+        z/Linie(raster_x; r/y; raster_x; r/y + r/höhe; 1,0; t/Farbe(/RahmenLeise); /Gerade).
 
         ## Stunden-Linien und Beschriftung
         ts_zeit | Textstil = { /rolle = /Festbreite; /größe = 10,5; /ausrichtung = /Rechts }.
@@ -664,7 +664,7 @@ impl Maler für WochenMaler
             y | D32 = raster_y + D32(s) * stunde_h.
             wenn s > 0 ∧ s < N64(stunden)
             {
-                z/Linie(raster_x; y; r/x + r/breite; y; 1,0; t/Farbe(/RahmenLeise); unwahr).
+                z/Linie(raster_x; y; r/x + r/breite; y; 1,0; t/Farbe(/RahmenLeise); /Gerade).
             }
             wenn s < N64(stunden)
             {
@@ -889,8 +889,8 @@ impl Maler für GanttMaler
 
         ## Kopfband und Trennlinien
         z/RundRechteckEcken({ /x = r/x; /y = r/y; /breite = r/breite; /höhe = GANTT_KOPF_H }; radius; radius; 0,0; 0,0; t/Farbe(/FlächeGedämpft)).
-        z/Linie(r/x; zeit_y; r/x + r/breite; zeit_y; 1,0; t/Farbe(/Rahmen); unwahr).
-        z/Linie(zeit_x; r/y; zeit_x; r/y + r/höhe; 1,0; t/Farbe(/Rahmen); unwahr).
+        z/Linie(r/x; zeit_y; r/x + r/breite; zeit_y; 1,0; t/Farbe(/Rahmen); /Gerade).
+        z/Linie(zeit_x; r/y; zeit_x; r/y + r/höhe; 1,0; t/Farbe(/Rahmen); /Gerade).
 
         ts_kopf | Textstil = { /rolle = /Mittel; /größe = 12,0; /ellipsis = wahr }.
         z/TextMittig(ego/satz; »Aufgabe«; { /x = r/x + 12,0; /y = r/y; /breite = lb - 20,0; /höhe = GANTT_KOPF_H }; &ts_kopf; t/Farbe(/TextSekundär)).
@@ -909,7 +909,7 @@ impl Maler für GanttMaler
                     z/Rechteck({ /x = r/x; /y = ry; /breite = lb; /höhe = GANTT_ZEILE_H }; t/Farbe(/AkzentLeise)).
                 }
                 lx | D32 = r/x + EckenEinzug(ry + GANTT_ZEILE_H; r/y; r/y + r/höhe; radius).
-                z/Linie(lx; ry + GANTT_ZEILE_H; r/x + lb; ry + GANTT_ZEILE_H; 1,0; t/Farbe(/RahmenLeise); unwahr).
+                z/Linie(lx; ry + GANTT_ZEILE_H; r/x + lb; ry + GANTT_ZEILE_H; 1,0; t/Farbe(/RahmenLeise); /Gerade).
                 a | GanttAufgabe = ego/aufgaben[i].
                 wenn a/zuständig/länge > 0
                 {
@@ -946,7 +946,7 @@ impl Maler für GanttMaler
                     z/RundRechteckEcken({ /x = dx; /y = zeit_y; /breite = rechts - dx; /höhe = zeit_h }; 0,0; 0,0; ecke; 0,0;
                                         MitAlpha(t/Farbe(/FlächeGedämpft); 0,7)).
                 }
-                z/Linie(dx; zeit_y; dx; zeit_y + zeit_h; 1,0; t/Farbe(/RahmenLeise); unwahr).
+                z/Linie(dx; zeit_y; dx; zeit_y + zeit_h; 1,0; t/Farbe(/RahmenLeise); /Gerade).
                 wenn dt/monat != letzter_monat
                 {
                     letzter_monat = dt/monat.
@@ -971,7 +971,7 @@ impl Maler für GanttMaler
             {
                 ry | D32 = zeit_y + D32(i) * GANTT_ZEILE_H + GANTT_ZEILE_H.
                 rx | D32 = zeit_x + zeit_b - EckenEinzug(ry; r/y; r/y + r/höhe; radius).
-                z/Linie(zeit_x; ry; rx; ry; 1,0; t/Farbe(/RahmenLeise); unwahr).
+                z/Linie(zeit_x; ry; rx; ry; 1,0; t/Farbe(/RahmenLeise); /Gerade).
             }
 
             ## Abhängigkeits-Pfeile hinter den Balken
@@ -1802,8 +1802,8 @@ impl Wieland
         wenn inter/schwebt ∧ max_vx > 0,0 ∧ (ego/eingabe/umschalt ∨ ego/eingabe/rad_x != 0,0)
         {
             rx; ry |= ego/NimmRad(id).
-            wenn rx == 0,0 ∧ ego/eingabe/umschalt { rx = ry. }
-            z/versatz_x = Begrenze(z/versatz_x - rx * 40,0; 0,0; max_vx).
+            wenn rx == 0,0 ∧ ego/eingabe/umschalt { rx = 0,0 - ry. }
+            z/versatz_x = Begrenze(z/versatz_x + rx * 40,0; 0,0; max_vx).
         }
 
         schwebt_a | G32 = -1.
