@@ -3,9 +3,10 @@
 ##            e/sss --modus schnell d/beispiel_annahme_wirkung.sss
 ##
 ## In »schnell« und »klein« entfällt `annahme(…)` samt Ausdruck. Deshalb warnt der Ersteller bei
-## Aufrufen darin, die laut Signatur schreiben können (Zeiger oder Sicht):
+## Aufrufen darin, die etwas verändern können. Er liest dazu die Rümpfe, auch die der gerufenen Routinen:
 ##
 ##     annahme(zähler/Erhöhe() == 1).   ## Warnung: in »schnell« würde nie erhöht
+##     annahme(Nächste(&zähler) == 2).  ## Warnung: ruft `Erhöhe`
 
 Zähler || schablone
 {
@@ -21,11 +22,24 @@ impl Zähler
         ergo ego/stand.
     }
 
-    ## liest nur (*ego): darf direkt in annahme stehen
+    ## liest nur: darf direkt in annahme stehen, obwohl `*ego` ein Zeiger ist
     Stand || (*ego) -> G32
     {
         ergo ego/stand.
     }
+}
+
+Nächste || (z | *Zähler) -> G32
+{
+    ergo z/Erhöhe().
+}
+
+## Beschreibt nur eigene Variablen: nach außen ist das reines Lesen
+Summe || (werte | []G32) -> G32
+{
+    erg | G32.
+    für w | werte { erg += w. }
+    ergo erg.
 }
 
 Ausführen || () -> G32
@@ -34,7 +48,13 @@ Ausführen || () -> G32
 
     erster |= zähler/Erhöhe().
     annahme(erster == 1).
-    annahme(zähler/Stand() == 1).
+    zweiter |= Nächste(&zähler).
+    annahme(zweiter == 2).
+
+    ## reine Leser: keine Warnung
+    annahme(zähler/Stand() == 2).
+    zahlen | [3]G32 = { 1; 2; 3 }.
+    annahme(Summe(zahlen) == 6).
 
     ## wirkt in jedem Modus gleich
     #ausgabe zähler/Stand()

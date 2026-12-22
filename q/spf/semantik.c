@@ -82,7 +82,7 @@ static void sem_untypisiert_umtypen(
 static void sem_operanden_umtypen(
     BIS_speicher_t* speicher, SEM_t* semantik, SYN_knoten_t* knoten, SEM_datentyp_t* erwartet);
 static void sem_format_prüfen(BIS_speicher_t* speicher, SEM_t* semantik, SYN_knoten_t* bündel);
-static void sem_annahme_wirkung_prüfen(BIS_speicher_t* speicher, SEM_t* semantik, SYN_knoten_t* knoten);
+static void sem_annahmen_prüfen(BIS_speicher_t* speicher, SEM_t* semantik);
 static w32 sem_selbst_ist_modul_datei(SPF_spanne_t ort, const SYN_knoten_t* dekl);
 static void sem_selbst_abschluss(BIS_speicher_t* speicher, SEM_t* semantik);
 // In spf/bedingt.c: Teilausdruck mit Aufrufen eines abhängigen `#wenn` ausführen; liefert den Knoten
@@ -993,6 +993,7 @@ sem_init(
     semantik->aufgeschoben = bis_feld_zgr(speicher, sizeof(SEM_datentyp_t*));
     semantik->aufgeschoben_erledigt = 0;
     semantik->c_signaturen = bis_feld_zgr(speicher, sizeof(SEM_c_signatur_t));
+    semantik->annahmen = bis_feld_zgr(speicher, sizeof(SEM_annahme_t));
     semantik->layout_tiefe = 0;
     semantik->impl_rumpf_tiefe = 0;
     semantik->impl_nachholen = false;
@@ -1287,6 +1288,7 @@ sem_starten(SPF_schöpfer_t* schöpfer, SEM_t* semantik, w32 mit_hauptmethode)
 
     // Erst hier stehen auch die Ausprägungen aus globalen Anweisungen fest
     sem_super_verträge_prüfen(schöpfer->pspeicher, semantik);
+    sem_annahmen_prüfen(schöpfer->pspeicher, semantik);
     sem_deklarationen_melden(schöpfer, semantik);
     spf_schöpfer_semantik_beendet(schöpfer, quelle, semantik, semantik->asb, semantik->diagnostik);
 }
@@ -9786,7 +9788,9 @@ sem_anweisung_analysieren_kern(
                 spf_diagnostik_melden_fehler_datentypen_inkompatibel(
                     speicher, semantik->diagnostik, bed->spanne, semantik->typen.bool_typ, bed->datentyp);
             }
-            sem_annahme_wirkung_prüfen(speicher, semantik, bed);
+            // Ob ein Aufruf darin schreibt, zeigen erst die fertigen Rümpfe (sem_annahmen_prüfen)
+            SEM_annahme_t annahme = { .bedingung = bed, .ist_definition = semantik->in_definitionsprüfung > 0 };
+            bis_feld_zgr_hinzufügen(speicher, &semantik->annahmen, &annahme);
         } break;
 
         case AST_KNOTEN_ANWEISUNG_UNERREICHBAR:

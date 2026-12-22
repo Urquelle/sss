@@ -52,6 +52,10 @@ Das Format orientiert sich an [Keep a Changelog](https://keepachangelog.com/de/1
 - **Wieland: `MalerAus(ui; closure)` (`d/std/wieland/kern.sss`):** legt eine Closure als `Maler` in der Einzelbild-Arena ab. Beispiel in der Galerie (Register »Regler«).
 
 ### Geändert
+- **Warnung E0051 nur noch bei Aufrufen, die wirklich schreiben können (`sss-v16`, `q/spf/semantik_annahme.c`):** Reine Leser wie `Atomar/Laden(z)`, `arena/Belegt()` oder `strlen(z)` warnen in `annahme(…)` nicht mehr. Der Ersteller liest dazu die Rümpfe, auch die aller gerufenen Routinen.
+  - Als Wirkung zählt Schreiben durch einen Parameter, Schreiben in eine Modulvariable und `#ausgabe`. Eigene Variablen darf eine Routine beschreiben.
+  - Ohne sichtbaren Rumpf (`fremd`, Routinenwerte) gilt weiter die Signatur; bekannte Leser aus C wie `strlen` und `memcmp` sind ausgenommen. Bei `*dyn V` zählen alle `impl` des Vertrags.
+  - Neu gemeldet werden Aufrufe, die eine Modulvariable ändern, und solche in `weiche`-Ausdrücken, dazu `t[schlüssel]` auf einer `Tabelle`, das fehlende Schlüssel anlegt.
 - **`WielandAnwendung` zeichnet auf dem Rechner mit dem Kachelzeichner (`sss-nlc.16`):** Das gilt unter Linux, ohne D3D12 und mit `/software = wahr`. Beschreibt das Programm eine gezeigte Textur neu, erscheint das jetzt auch, wenn die Oberfläche sonst gleich bleibt.
 - **`Selbst` bleibt frei für das Programm (`sss-nlc.39`):** `std/wieland/kern.sss` und `std/syntax.sss` importieren `std/selbst.sss` jetzt als `WielandSelbst` und `SyntaxSelbst`. Ein eigenes `Selbst || #import "std/selbst.sss".` neben Wieland war bisher ein Fehler (E0015). Wer `Selbst` ohne eigenen Import über Wieland benutzt hat, muss diese Zeile ergänzen.
 - **Wieland: »Zoom« heißt jetzt Reinblende (`sss-nlc.15`):** `KnotenAnsicht/zoom` ist `KnotenAnsicht/reinblende`, die Symbole heißen `/Reinblenden` und `/Rausblenden`. Programme mit dem Knoten-Editor müssen das Feld umbenennen.

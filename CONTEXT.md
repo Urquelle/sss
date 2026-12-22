@@ -208,7 +208,7 @@ Fremdschnittstelle zur C-ABI der Plattform (`k/ffi.md`): `C || #bibliothek »c«
 _Avoid_: extern, FFI-Block, foreign
 
 **annahme** / **unerreichbar**:
-Laufzeit-Zusicherungen (`annahme(bed).`) und Markierung unerreichbarer Pfade (`unerreichbar.`), aktiv in `Debug`/`ReleaseSicher` und weggelassen in `ReleaseSchnell`/`ReleaseKlein`, samt dem Ausdruck. Ruft er etwas auf, das laut Signatur schreiben kann (es bekommt einen Zeiger oder eine Sicht), warnt der Ersteller.
+Laufzeit-Zusicherungen (`annahme(bed).`) und Markierung unerreichbarer Pfade (`unerreichbar.`), aktiv in `Debug`/`ReleaseSicher` und weggelassen in `ReleaseSchnell`/`ReleaseKlein`, samt dem Ausdruck. Ruft er etwas auf, das nach außen schreiben oder ausgeben kann, warnt der Ersteller (E0051); maßgeblich sind die Rümpfe, ohne Rumpf die Signatur.
 
 **umgebung** / **mit umgebung**:
 Impliziter Thread-/Aufruf-Kontext (analog zu Jais `context`), der per Stack-Rahmen propagiert wird (`thread_index`, `speicherwirt`, `temp_speicherwirt` sowie `#umgebung`-Erweiterungen). Ein neu gebildeter `Umgebung`-Wert (`{}`) trägt die `#umgebung`-Standards. `speicherwirt` und `temp_speicherwirt` zeigen ab Programmstart auf den `Haldenwirt` aus `std/speicher.sss` (**Standardwirt**); im Modus `debug` liegt vor `speicherwirt` ein `Prüfwirt`, dessen **Leckmeldung** am Ende von `Ausführen` offene Blöcke und doppelte Freigaben auf stderr nennt. Der Standardwirt zählt erst als fremder Code, wenn erreichbarer Code das Feld liest. Nur lesbar, änderbar ausschließlich lexikalisch per `mit umgebung = neue { ... }` oder `mit umgebung/feld = wert { ... }` mit LIFO-Wiederherstellung bei allen Ausstiegen. `mit umgebung.` macht die Felder als Namen sichtbar; sie lesen immer die gerade gültige `umgebung`.

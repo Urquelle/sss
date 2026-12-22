@@ -212,12 +212,68 @@ atomar_prüfer_annahme_warnung_prüfen(SPF_schöpfer_t* schöpfer, Atomar_Prüfe
         { QS_W "R || (s | *S) { annahme(s/Zähle() == 1 ∧ ¬(s/Zähle() == 2)). }", 2 },
         { QS_W "C || fremd »c« { memset || (z | [*]N8; w | G32; n | N64) -> [*]N8. }\n"
                "R || (z | [*]N8) { annahme(C/memset(z; 0; 1) == z). }", 1 },
-        { QS_W "F || (s | []G32) -> G32 { ergo s[0]. }\nR || (s | []G32) { annahme(F(s) == 0). }", 1 },
         // dieselbe Stelle in mehreren Ausprägungen nur einmal
         { QS_W "G || (s | *S; x | ?T) { annahme(s/Zähle() > 0). }\nR || (s | *S) { G(s; 1). G(s; wahr). }", 1 },
-        // maßgeblich ist die Signatur: auch wer nur liest, bekommt einen Zeiger (sss-v16)
-        { QS_W "R || (s | *S) { annahme(s/Lies() == 0). }", 1 },
-        { QS_W "R || (z | *N64) { annahme(A/Laden(z) == 0). }", 1 },
+        // reine Leser sind unbedenklich, auch über einen Zeiger oder eine Sicht (sss-v16)
+        { QS_W "R || (s | *S) { annahme(s/Lies() == 0). }", 0 },
+        { QS_W "R || (z | *N64) { annahme(A/Laden(z) == 0). }", 0 },
+        { QS_W "F || (s | []G32) -> G32 { ergo s[0]. }\n"
+               "R || (s | []G32) { annahme(F(s) == 0). }", 0 },
+        { QS_W "F || (s | []G32) -> G32 { u | G32. für x | s { u += x. } ergo u. }\n"
+               "R || (s | []G32) { annahme(F(s) == 0). }", 0 },
+        // eigene Variablen beschreiben, auch über Zeiger und Kopien
+        { QS_W "F || (s | *S) -> G32 { k | S = *s. p |= &k. p/n = 3. ergo k/n. }\n"
+               "R || (s | *S) { annahme(F(s) == 3). }", 0 },
+        { QS_W "F || (s | *S) -> G32 { k | S. k/Zähle(). ergo k/n + s/n. }\n"
+               "R || (s | *S) { annahme(F(s) == 1). }", 0 },
+        // Schreiben über Umwege: gerufene Routine, Sicht, Verbund, Rückgabe, Zuweisung, Muster, `mit`
+        { QS_W "F || (s | []G32) -> G32 { w | []G32 = s[1..]. w[0] = 5. ergo 0. }\n"
+               "R || (s | []G32) { annahme(F(s) == 0). }", 1 },
+        { QS_W "F || (s | *S) -> G32 { ergo s/Zähle(). }\n"
+               "R || (s | *S) { annahme(F(s) == 1). }", 1 },
+        { QS_W "H || schablone { z | *S. }\n"
+               "F || (s | *S) -> G32 { h | H = { /z = s }. h/z/n = 1. ergo 0. }\n"
+               "R || (s | *S) { annahme(F(s) == 0). }", 1 },
+        { QS_W "Gib || (s | *S) -> *S { ergo s. }\n"
+               "F || (s | *S) -> G32 { Gib(s)/n = 1. ergo 0. }\n"
+               "R || (s | *S) { annahme(F(s) == 0). }", 1 },
+        { QS_W "F || (s | *S) -> G32 { k | S. p |= &k. p = s. p/n = 1. ergo 0. }\n"
+               "R || (s | *S) { annahme(F(s) == 0). }", 1 },
+        { QS_W "O || variante { Leer. Voll | *S. }\n"
+               "F || (o | O) -> G32 { weiche o { /Leer => { } /Voll(p) => { p/n = 1. } } ergo 0. }\n"
+               "R || (s | *S) { annahme(F(/Voll(s)) == 0). }", 1 },
+        { QS_W "F || (s | *S) -> G32 { mit s. n = 7. ergo n. }\n"
+               "R || (s | *S) { annahme(F(s) == 7). }", 1 },
+        // Modulvariablen und Ausgaben wirken auch ohne Zeiger; lesen darf man sie
+        { QS_W "m | G32.\n"
+               "F || () -> G32 { m += 1. ergo m. }\n"
+               "L || () -> G32 { ergo m. }\n"
+               "R || () { annahme(F() == 1). annahme(L() == 1). }", 1 },
+        { QS_W "F || () -> G32 { #ausgabe 1\n"
+               "  ergo 1. }\n"
+               "R || () { annahme(F() == 1). }", 1 },
+        // gegenseitige Rekursion
+        { QS_W "P || (s | *S; n | G32) -> G32 { wenn n == 0 { ergo s/n. } ergo Q(s; n - 1). }\n"
+               "Q || (s | *S; n | G32) -> G32 { ergo P(s; n). }\n"
+               "R || (s | *S) { annahme(P(s; 3) == 0). }", 0 },
+        { QS_W "P || (s | *S; n | G32) -> G32 { wenn n == 0 { s/n = 1. ergo 0. } ergo Q(s; n - 1). }\n"
+               "Q || (s | *S; n | G32) -> G32 { ergo P(s; n). }\n"
+               "R || (s | *S) { annahme(P(s; 3) == 0). }", 1 },
+        // ohne Rumpf entscheidet die Signatur, außer bei bekannten Lesern aus C
+        { QS_W "C || fremd »c« { strlen || (z | [*]N8) -> N64. }\n"
+               "R || (z | [*]N8) { annahme(C/strlen(z) == 1). }", 0 },
+        { QS_W "R || (r | (*S) -> G32; s | *S) { annahme(r(s) == 0). }", 1 },
+        // `*dyn V`: es zählen alle `impl` des Vertrags
+        { QS_W "V || vertrag { L || (*ego) -> G32. }\n"
+               "impl V für S { L || (*ego) -> G32 { ergo ego/n. } }\n"
+               "R || (v | *dyn V) { annahme(v/L() == 0). }", 0 },
+        { QS_W "V || vertrag { L || (*ego) -> G32. }\n"
+               "impl V für S { L || (*ego) -> G32 { ego/n = 1. ergo 1. } }\n"
+               "R || (v | *dyn V) { annahme(v/L() == 0). }", 1 },
+        // generisch: jede Ausprägung für sich
+        { QS_W "F || (z | *?T; w | T) -> G32 { *z = w. ergo 0. }\n"
+               "L || (z | *?T; w | T) -> Bool { x | T = *z. *&x = w. ergo wahr. }\n"
+               "R || (z | *G32) { annahme(F(z; 1) == 0). annahme(L(z; 1)). }", 1 },
         // Umwandlungen, Werte und gebundene Ergebnisse sind unbedenklich
         { QS_W "R || () { annahme(N32(1) == 1). }", 0 },
         { QS_W "F || (n | G32) -> G32 { ergo n. }\nR || () { annahme(F(1) == 1). }", 0 },

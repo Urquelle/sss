@@ -41,7 +41,7 @@ Ausführen || () -> G32
 
 :::caution
 Never put a call with side effects inside `annahme(…)`: the whole expression disappears in
-`schnell` and `klein`. The compiler warns when the called routine receives a writable pointer or slice.
+`schnell` and `klein`. The compiler warns when the called routine can change something outside itself.
 :::
 
 ## The type of a number literal

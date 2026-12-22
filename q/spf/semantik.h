@@ -51,6 +51,12 @@ struct SEM_später_import_t
     w32 zyklus; // gemeldet
 };
 
+typedef struct SEM_annahme_t
+{
+    SYN_knoten_t* bedingung;
+    w32 ist_definition; // aus der Definitionsprüfung einer generischen Routine: Typparameter sind offen
+} SEM_annahme_t;
+
 struct SEM_impl_methode_t
 {
     BIS_text_t name;
@@ -274,6 +280,7 @@ struct SEM_t
     BIS_Feld(SEM_datentyp_t*) aufgeschoben; // Zeigerziele, deren Layout auf deren Ende wartet
     g32 aufgeschoben_erledigt;
     BIS_Feld(SEM_c_signatur_t) c_signaturen;
+    BIS_Feld(SEM_annahme_t) annahmen; // jedes geprüfte `annahme(…)` (semantik_annahme.c)
     SPF_verzeichnis_t* verzeichnis; // nur im Language-Server gesetzt, sonst NULL
 };
 
