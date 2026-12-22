@@ -1,0 +1,67 @@
+## Beispielprogramm: std/wieland — Kachelzeichner, der schnelle Zeichenweg ohne Grafikkarte
+## Aufruf: e/sss d/beispiel_wieland_kacheln.sss
+##
+## `WielandKachelzeichner` malt die Zeichenliste geradewegs in das Bild der Softwaregrafikeinheit und merkt sich je Kachel
+## (64 × 64 Pixel), was darin lag: neu gemalt wird nur, was sich geändert hat. Das Beispiel zeichnet dieselbe Oberfläche
+## mehrmals und gibt aus, wie viele Kacheln jedes Einzelbild kostet. `WielandAnwendung` nimmt diesen Weg von selbst, wenn
+## es keine Grafikkarte gibt.
+
+#lade "std/wieland.sss"
+#lade "std/grafik/software.sss"
+
+BREITE || 192.
+HÖHE   || 128.
+
+##* Baut eine Karte mit Fortschritt auf und zeichnet sie
+Einzelbild || (ui | *Wieland; kz | *WielandKachelzeichner; ziel | Texturkennung; satz | *Schriftsatz; anteil | D32)
+{
+    mit ui/Einzelbild(D32(BREITE); D32(HÖHE); 1,0; 0,016)
+    {
+        mit ui/Spalte({ /innenabstand = 12,0; /abstand = 8,0 })
+        {
+            ui/Textblatt(»Export«; { /rolle = /Mittel; /größe = 12,0 }; ui/palette/Farbe(/Vordergrund)).
+            ui/Blatt({ /breite = /Punkt(anteil * 168,0); /höhe = /Punkt(6,0);
+                        /dekor = { /füllung = ui/palette/Farbe(/Erfolg); /radius = 3,0 } }).
+        }
+    }
+    status |= kz/Zeichne(ui/Zeichenliste(); ziel; ui/palette/Farbe(/Hintergrund); /Etwas(satz)).
+    wenn status/IstNio() { StdKern/Panik(»Zeichnen gescheitert«). }
+    gemalt; gesamt |= kz/Kachelzahl().
+    AusgabeZeile(»{} von {} Kacheln gemalt«; gemalt; gesamt).
+}
+
+Ausführen || () -> G32
+{
+    ## Ohne Haldenwirt (so läuft das Beispiel auch in WebAssembly): eine feste Arena für alles
+    speicher | [917504]N8.
+    arena | Arenawirt = Arenawirt/Neu(speicher).
+    mit umgebung/speicherwirt = &arena
+    {
+        einheit | Softwaregrafikeinheit = Softwaregrafikeinheit/Neu().
+        final einheit/Freigeben().
+        satz; f |= Schriftsatz/Neu(&einheit).
+        wenn f/IstNio() { ergo 1. }
+        final satz/Freigeben().
+        satz/seitengröße = 128.
+        ui; g |= Wieland/Neu().
+        wenn g/IstNio() { ergo 2. }
+        final ui/Freigeben().
+        ui/SetzeSchriften(&satz).
+        kz; h |= WielandKachelzeichner/Neu(&einheit).
+        wenn h/IstNio() { ergo 3. }
+        final kz/Freigeben().
+        ziel; i |= einheit/ErstelleTextur(/Rgba8; BREITE; HÖHE).
+        wenn i/IstNio() { ergo 4. }
+
+        ## Zuerst alles, bei gleichem Inhalt nichts, danach nur die Kacheln mit dem Ende des Balkens
+        Einzelbild(&ui; &kz; ziel; &satz; 0,5).
+        Einzelbild(&ui; &kz; ziel; &satz; 0,5).
+        Einzelbild(&ui; &kz; ziel; &satz; 0,55).
+        Einzelbild(&ui; &kz; ziel; &satz; 1,0).
+
+        ## Das Bild liegt ohne Kopie bereit
+        bild | *Bild = einheit/TexturBild(ziel).
+        AusgabeZeile(»{} × {} Pixel«; bild/breite; bild/höhe).
+    }
+    ergo 0.
+}

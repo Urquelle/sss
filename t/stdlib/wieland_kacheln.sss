@@ -1,0 +1,342 @@
+## Prüfprogramm (t/stdlib_prüfungen.c): std/wieland/kachelzeichner.sss (sss-nlc.16)
+## Der Kachelzeichner malt dasselbe wie der `WielandGrafikzeichner` auf der Softwaregrafikeinheit und dabei nur Kacheln, die
+## sich geändert haben. Rastern ist in der VM teuer, die Bilder sind darum klein.
+
+#lade "std/wieland.sss"
+#lade "std/grafik/software.sss"
+
+BREITE || 112.
+HÖHE || 72.
+
+F || (r | N8; g | N8; b | N8; a | N8 = 255) -> Farbe
+{
+    ergo { /r = r; /g = g; /b = b; /a = a }.
+}
+
+##* Größter Unterschied eines Kanals zwischen zwei gleich großen Bildern
+Abstand || (a | []Farbe; b | []Farbe) -> D32
+{
+    annahme(a/länge == b/länge).
+    größter | D32 = 0,0.
+    für i | 0..a/länge
+    {
+        größter = Max(größter; Abs(D32(a[i]/r) - D32(b[i]/r))).
+        größter = Max(größter; Abs(D32(a[i]/g) - D32(b[i]/g))).
+        größter = Max(größter; Abs(D32(a[i]/b) - D32(b[i]/b))).
+        größter = Max(größter; Abs(D32(a[i]/a) - D32(b[i]/a))).
+    }
+    ergo größter.
+}
+
+## ---------------------------------------------------------------------------
+## Gleiches Bild wie der Shader
+## ---------------------------------------------------------------------------
+
+##* Alle Schattiermodi, achsenparallel
+Formen || (z | *Zeichner; satz | *Schriftsatz; textur | Texturkennung)
+{
+    z/RundRechteck({ /x = 4; /y = 4; /breite = 30; /höhe = 20 }; 6,0; F(220; 40; 40); 2,0; F(30; 60; 220)).
+    z/Schatten({ /x = 40; /y = 6; /breite = 24; /höhe = 16 }; 5,0; 3,0; F(0; 0; 0; 200)).
+    z/RundRechteckEcken({ /x = 40,3; /y = 6,7; /breite = 24; /höhe = 16 }; 0,0; 7,0; 2,0; 4,0; F(255; 255; 255; 180); 1,0;
+                        F(120; 120; 120)).
+    z/Bogen(20,0; 48,0; 12,0; 4,0; 0,5; 4,0; F(220; 40; 40)).
+    z/Bogen(52,0; 48,0; 9,0; 3,0; 0,0; 7,0; F(30; 160; 80; 200)).
+    z/Bild(textur; { /x = 68; /y = 34; /breite = 16; /höhe = 16 }; 4,0).
+    z/Rasterung({ /x = 90; /y = 34; /breite = 18; /höhe = 18 }; 5,0; 0,3; F(0; 0; 0)).
+    z/Voll({ /x = 4,5; /y = 62; /breite = 20; /höhe = 6 }; F(30; 60; 220; 120)).
+    stil | Textstil = { /rolle = /Mittel; /größe = 11,0 }.
+    z/Text(satz; »Wieland«; { /x = 30; /y = 60; /breite = 60; /höhe = 14 }; &stil; F(20; 20; 30; 230)).
+    z/Symbol(satz; /Stern; 92,0; 56,0; 14,0; F(220; 40; 40)).
+}
+
+##* Schräges, Verläufe und ein Schnittbereich
+Schräges || (z | *Zeichner)
+{
+    z/Linie(4,0; 4,0; 40,0; 24,0; 3,0; F(30; 60; 220)).
+    z/Linie(8,0; 30,0; 8,0; 60,0; 4,0; F(30; 160; 80; 150); wahr).
+    z/FreiesViereck({ { /x = 44; /y = 4 }; { /x = 78; /y = 4 }; { /x = 78; /y = 24 }; { /x = 44; /y = 24 } };
+                    { F(255; 0; 0); F(0; 255; 0); F(0; 0; 255; 0); F(255; 255; 0; 128) }).
+    z/FreiesViereck({ { /x = 84; /y = 6 }; { /x = 108; /y = 12 }; { /x = 104; /y = 30 }; { /x = 80; /y = 22 } };
+                    { F(200; 100; 0); F(200; 100; 0); F(200; 100; 0); F(200; 100; 0) }).
+    z/FreieRasterung({ { /x = 60; /y = 34 }; { /x = 106; /y = 36 }; { /x = 108; /y = 66 }; { /x = 64; /y = 62 } };
+                     { 0,0; 1,0; 0,5; 0,2 }; F(200; 0; 0); 2,0; { /x = 60; /y = 34 }).
+    mit z/Beschneide({ /x = 18; /y = 34; /breite = 25; /höhe = 21 })
+    {
+        z/RundRechteck({ /x = 14; /y = 30; /breite = 60; /höhe = 20 }; 9,0; F(240; 200; 40)).
+        z/Linie(20,0; 60,0; 50,0; 36,0; 5,0; F(0; 0; 0)).
+    }
+}
+
+VergleichPrüfen || (schräg | Bool; skalierung | D32)
+{
+    einheit | Softwaregrafikeinheit = Softwaregrafikeinheit/Neu().
+    final einheit/Freigeben().
+    satz; f |= Schriftsatz/Neu(&einheit).
+    annahme(f == /KeinFehler).
+    final satz/Freigeben().
+    satz/seitengröße = 64.
+    gz; g |= WielandGrafikzeichner/Neu(&einheit).
+    annahme(g == /KeinFehler).
+    final gz/Freigeben().
+    kz; h |= WielandKachelzeichner/Neu(&einheit).
+    annahme(h == /KeinFehler).
+    final kz/Freigeben().
+    za; i |= einheit/ErstelleTextur(/Rgba8; BREITE; HÖHE).
+    zb; j |= einheit/ErstelleTextur(/Rgba8; BREITE; HÖHE).
+    textur; k |= einheit/ErstelleTextur(/Rgba8; 2; 2).
+    annahme(i == /KeinFehler ∧ j == /KeinFehler ∧ k == /KeinFehler).
+    bild | Bild = Bild/Neu(2; 2; F(255; 0; 0)).
+    final bild/Freigeben().
+    bild/Setze(1; 0; F(0; 255; 0)).
+    bild/Setze(1; 1; F(255; 255; 255; 128)).
+    einheit/SchreibeTextur(textur; &bild).
+
+    z | Zeichner = {}.
+    z/liste = Zeichenliste/Neu().
+    final z/Freigeben().
+    z/Beginne(D32(BREITE) : skalierung; D32(HÖHE) : skalierung; skalierung).
+    wenn schräg { Schräges(&z). }
+    sonst { Formen(&z; &satz; textur). }
+    grund | Farbe = F(250; 248; 240).
+    einheit/EinzelbildBeginnen().
+    l |= gz/Zeichne(&z/liste; za; /Etwas(grund); /Etwas(&satz)).
+    einheit/EinzelbildBeenden().
+    m |= kz/Zeichne(&z/liste; zb; grund; /Etwas(&satz)).
+    annahme(l == /KeinFehler ∧ m == /KeinFehler).
+    pa | []Farbe = einheit/TexturBild(za)/Pixel().
+    abstand | D32 = Abstand(pa; einheit/TexturBild(zb)/Pixel()).
+    #ausgabe abstand
+    annahme(abstand <= 2,0).
+    ## Es ist auch etwas zu sehen
+    leer | Bild = Bild/Neu(BREITE; HÖHE; grund).
+    final leer/Freigeben().
+    sichtbar | D32 = Abstand(pa; leer/Pixel()).
+    annahme(sichtbar > 100,0).
+}
+
+## ---------------------------------------------------------------------------
+## Nur geänderte Kacheln
+## ---------------------------------------------------------------------------
+
+KBREITE || 200.
+KHÖHE || 136.
+
+##* Alles für die Zählprüfungen: 4 × 3 Kacheln, die letzte Spalte und Zeile angeschnitten
+Bühne || schablone
+{
+    einheit | *Softwaregrafikeinheit.
+    satz    | Schriftsatz.
+    kz      | WielandKachelzeichner.
+    z       | Zeichner.
+    ziel    | Texturkennung.
+    textur  | Texturkennung.
+    grund   | Farbe.
+    ##* Was sich zwischen den Einzelbildern ändert
+    ort     | D32.
+    text    | Text.
+}
+
+Einrichten || (einheit | *Softwaregrafikeinheit; wirt | *dyn Speicherwirt = umgebung/speicherwirt) -> Bühne
+{
+    satz; f |= Schriftsatz/Neu(einheit; wirt).
+    kz; g |= WielandKachelzeichner/Neu(einheit; wirt).
+    ziel; h |= einheit/ErstelleTextur(/Rgba8; KBREITE; KHÖHE).
+    textur; i |= einheit/ErstelleTextur(/Rgba8; 4; 4).
+    annahme(f == /KeinFehler ∧ g == /KeinFehler ∧ h == /KeinFehler ∧ i == /KeinFehler).
+    b | Bühne = {
+        /einheit = einheit; /satz = satz; /kz = kz; /ziel = ziel; /textur = textur; /grund = F(250; 250; 250); /text = »ab«
+    }.
+    b/satz/seitengröße = 128.
+    b/z/liste = Zeichenliste/Neu(wirt).
+    ergo b.
+}
+
+Abräumen || (b | *Bühne)
+{
+    b/z/Freigeben().
+    b/kz/Freigeben().
+    b/satz/Freigeben().
+}
+
+##* Baut das Einzelbild auf und liefert, wie viele Kacheln neu gemalt wurden
+Male || (b | *Bühne) -> N64
+{
+    b/z/Beginne(D32(KBREITE); D32(KHÖHE); 1,0).
+    ## liegt in Kachel (0; 0)
+    b/z/RundRechteck({ /x = 8 + b/ort; /y = 8; /breite = 20; /höhe = 20 }; 4,0; F(220; 40; 40)).
+    ## Text in Kachel (1; 0), Bild in Kachel (2; 1)
+    stil | Textstil = { /rolle = /Mittel; /größe = 12,0 }.
+    b/z/Text(&b/satz; b/text; { /x = 72; /y = 8; /breite = 50; /höhe = 20 }; &stil; F(0; 0; 0)).
+    b/z/Bild(b/textur; { /x = 140; /y = 72; /breite = 16; /höhe = 16 }; 0,0).
+    f |= b/kz/Zeichne(&b/z/liste; b/ziel; b/grund; /Etwas(&b/satz)).
+    annahme(f == /KeinFehler).
+    gemalt; gesamt |= b/kz/Kachelzahl().
+    geändert | Bool = b/kz/Geändert().
+    annahme(gesamt == 12 ∧ geändert == (gemalt > 0)).
+    ergo gemalt.
+}
+
+##* Das schrittweise gemalte Ziel gleicht einem frisch gemalten
+FrischPrüfen || (b | *Bühne)
+{
+    neu; f |= WielandKachelzeichner/Neu(b/einheit).
+    annahme(f == /KeinFehler).
+    final neu/Freigeben().
+    ziel; g |= b/einheit/ErstelleTextur(/Rgba8; KBREITE; KHÖHE).
+    annahme(g == /KeinFehler).
+    h |= neu/Zeichne(&b/z/liste; ziel; b/grund; /Etwas(&b/satz)).
+    annahme(h == /KeinFehler).
+    abstand | D32 = Abstand(b/einheit/TexturBild(b/ziel)/Pixel(); b/einheit/TexturBild(ziel)/Pixel()).
+    annahme(abstand == 0,0).
+    b/einheit/ZerstöreTextur(ziel).
+}
+
+ZählenPrüfen || ()
+{
+    einheit | Softwaregrafikeinheit = Softwaregrafikeinheit/Neu().
+    final einheit/Freigeben().
+    b | Bühne = Einrichten(&einheit).
+    final Abräumen(&b).
+
+    ## Das erste Einzelbild malt alles, dasselbe noch einmal nichts
+    n | N64 = Male(&b).
+    annahme(n == 12).
+    r | Schnittbereich = b/kz/Malbereich().
+    annahme(r/x == 0 ∧ r/y == 0 ∧ r/breite == KBREITE ∧ r/höhe == KHÖHE).
+    n = Male(&b).
+    annahme(n == 0).
+    r = b/kz/Malbereich().
+    annahme(r/breite == 0 ∧ r/höhe == 0).
+
+    ## Eine Form rückt in ihrer Kachel, dann über deren Rand
+    b/ort = 3,0.
+    n = Male(&b).
+    annahme(n == 1).
+    r = b/kz/Malbereich().
+    annahme(r/x == 0 ∧ r/y == 0 ∧ r/breite == 64 ∧ r/höhe == 64).
+    b/ort = 45,0.
+    n = Male(&b).
+    annahme(n == 2).
+    FrischPrüfen(&b).
+
+    ## Eine neue Glyphe ändert den Atlas, aber nur die Kachel des Textes
+    b/text = »abc«.
+    n = Male(&b).
+    annahme(n == 1).
+    n = Male(&b).
+    annahme(n == 0).
+
+    ## Neue Pixel in einer Textur, dann dieselben noch einmal
+    bild | Bild = Bild/Neu(4; 4; F(0; 90; 200)).
+    final bild/Freigeben().
+    b/einheit/SchreibeTextur(b/textur; &bild).
+    n = Male(&b).
+    annahme(n == 1).
+    b/einheit/SchreibeTextur(b/textur; &bild).
+    n = Male(&b).
+    annahme(n == 0).
+    FrischPrüfen(&b).
+
+    ## Hintergrund, fremde Pixel im Ziel und `Verwerfen` betreffen alles
+    b/grund = F(20; 20; 20).
+    n = Male(&b).
+    annahme(n == 12).
+    anderes | Bild = Bild/Neu(KBREITE; KHÖHE; F(1; 2; 3)).
+    final anderes/Freigeben().
+    b/einheit/SchreibeTextur(b/ziel; &anderes).
+    n = Male(&b).
+    annahme(n == 12).
+    FrischPrüfen(&b).
+    b/kz/Verwerfen().
+    n = Male(&b).
+    annahme(n == 12).
+}
+
+## ---------------------------------------------------------------------------
+## Verdecktes, Stand der Texturen, Speicher
+## ---------------------------------------------------------------------------
+
+##* Eine deckende Fläche lässt weg, was darunter liegt; das Bild bleibt dasselbe wie beim Shader
+VerdecktPrüfen || ()
+{
+    einheit | Softwaregrafikeinheit = Softwaregrafikeinheit/Neu().
+    final einheit/Freigeben().
+    kz; f |= WielandKachelzeichner/Neu(&einheit).
+    annahme(f == /KeinFehler).
+    final kz/Freigeben().
+    ziel; g |= einheit/ErstelleTextur(/Rgba8; 128; 64).
+    annahme(g == /KeinFehler).
+    z | Zeichner = {}.
+    z/liste = Zeichenliste/Neu().
+    final z/Freigeben().
+    z/Beginne(128,0; 64,0; 1,0).
+    z/Kreis(30,0; 30,0; 20,0; F(255; 0; 0)).
+    ## deckt die linke Kachel ganz, die rechte nur bis zu ihrer Rundung
+    z/RundRechteck({ /x = -20; /y = -20; /breite = 140; /höhe = 104 }; 10,0; F(0; 0; 255)).
+    z/Voll({ /x = 4; /y = 4; /breite = 4; /höhe = 4 }; F(0; 255; 0)).
+    h |= kz/Zeichne(&z/liste; ziel; F(255; 255; 255)).
+    annahme(h == /KeinFehler).
+    annahme(kz/kacheln[0]/verdeckt ∧ ¬kz/kacheln[1]/verdeckt).
+    annahme(kz/kacheln[0]/anzahl == 2 ∧ kz/kacheln[1]/anzahl == 1).
+    pixel | []Farbe = einheit/TexturBild(ziel)/Pixel().
+    annahme(pixel[30 * 128 + 30]/b == 255 ∧ pixel[30 * 128 + 30]/r == 0).
+    annahme(pixel[5 * 128 + 5]/g == 255 ∧ pixel[5 * 128 + 5]/b == 0).
+    annahme(pixel[30 * 128 + 125]/r == 255 ∧ pixel[30 * 128 + 125]/g == 255).
+}
+
+StandPrüfen || ()
+{
+    einheit | Softwaregrafikeinheit = Softwaregrafikeinheit/Neu().
+    final einheit/Freigeben().
+    t; f |= einheit/ErstelleTextur(/Rgba8; 80; 40).
+    annahme(f == /KeinFehler).
+    bild | Bild = Bild/Neu(80; 40; F(9; 9; 9)).
+    final bild/Freigeben().
+    einheit/SchreibeTextur(t; &bild).
+    links | N64 = einheit/TexturStand(t; 0; 0; 32; 32).
+    rechts | N64 = einheit/TexturStand(t; 64; 32; 80; 40).
+    bild/Setze(70; 35; F(8; 9; 9)).
+    einheit/SchreibeTextur(t; &bild).
+    links2 | N64 = einheit/TexturStand(t; 0; 0; 32; 32).
+    rechts2 | N64 = einheit/TexturStand(t; 64; 32; 80; 40).
+    alles | N64 = einheit/TexturStand(t; 0; 0; 80; 40).
+    annahme(links2 == links ∧ rechts2 > rechts ∧ alles == rechts2).
+    neu | N64 = einheit/TexturGeändert(t).
+    links2 = einheit/TexturStand(t; 0; 0; 32; 32).
+    annahme(neu > rechts2 ∧ links2 == neu).
+}
+
+SpeicherPrüfen || ()
+{
+    prüfwirt | Prüfwirt = Prüfwirt/Neu(umgebung/speicherwirt).
+    mit umgebung/speicherwirt = &prüfwirt
+    {
+        einheit | Softwaregrafikeinheit = Softwaregrafikeinheit/Neu(&prüfwirt).
+        b | Bühne = Einrichten(&einheit; &prüfwirt).
+        n | N64 = Male(&b).
+        b/ort = 1,0.
+        n = Male(&b).
+        vorher | N64 = prüfwirt/gesamt_anforderungen.
+        b/ort = 0,0.
+        n = Male(&b).
+        annahme(n == 1).
+        annahme(prüfwirt/gesamt_anforderungen == vorher).
+        Abräumen(&b).
+        einheit/Freigeben().
+    }
+    befund | Prüfergebnis = prüfwirt/Prüfen().
+    annahme(befund == /InOrdnung).
+}
+
+Ausführen || () -> G32
+{
+    VergleichPrüfen(unwahr; 1,0).
+    VergleichPrüfen(wahr; 1,0).
+    VergleichPrüfen(wahr; 1,25).
+    ZählenPrüfen().
+    VerdecktPrüfen().
+    StandPrüfen().
+    SpeicherPrüfen().
+    #ausgabe 1618
+    ergo 0.
+}

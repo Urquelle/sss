@@ -42,6 +42,21 @@ AblaufPrüfen || ()
     mitte | Farbe = Pixel(z; N64(knopf/x + 4,0); N64(knopf/y + knopf/höhe * 0,5)).
     annahme(¬Gleichfarbig(mitte; hintergrund)).
 
+    ## Auf dem Rechner malt der Kachelzeichner; ein gleiches Einzelbild malt nichts
+    weiche app/zustand
+    {
+        /Etwas(zustand) =>
+        {
+            annahme(zustand/hat_kacheln ∧ ¬zustand/hat_zeichner).
+            gemalt; gesamt |= zustand/kacheln/Kachelzahl().
+            annahme(gemalt == 6 ∧ gesamt == 6).
+            Gehe(&app; &d).
+            wieder; alle |= zustand/kacheln/Kachelzahl().
+            annahme(wieder == 0 ∧ alle == 6 ∧ ¬zustand/schmutzig).
+        }
+        /Nichts => { annahme(unwahr). }
+    }
+
     ## Beenden zeichnet das letzte Einzelbild noch und hört dann auf
     app/Beenden().
     Ende(&app).

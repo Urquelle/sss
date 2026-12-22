@@ -216,6 +216,12 @@ Example: [`d/beispiel_d3d12.sss`](https://github.com/Urquelle/sss/blob/master/d/
 The software rasterizer runs on one thread and promises no frame rate. It is fluid only in native
 programs. In the VM it is meant for small images.
 
+`TexturBild(textur)` hands out the image behind an `Rgba8` texture without a copy. After you draw into it yourself, call
+`TexturGeändert(textur)`. `TexturStand(textur; x0; y0; x1; y1)` returns a number that stays the same as long as the
+pixels of that section do.
+
+For user interfaces, [`WielandKachelzeichner`](../wieland/) paints much faster than the shader does on this unit.
+
 ```bash
 sss --backend x64 -o wuerfel.exe d/beispiel_wuerfel.sss
 ```

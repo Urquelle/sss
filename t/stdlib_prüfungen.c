@@ -690,6 +690,14 @@ stdlib_prüfer_wieland_daten_prüfen(SPF_schöpfer_t* schöpfer, Stdlib_Prüfer*
 }
 
 Prüfung_Ergebnis
+stdlib_prüfer_wieland_kacheln_prüfen(SPF_schöpfer_t* schöpfer, Stdlib_Prüfer* prüfer)
+{
+    (void)schöpfer;
+    (void)prüfer;
+    return qs_stdlib_programm_prüfen("t/stdlib/wieland_kacheln.sss");
+}
+
+Prüfung_Ergebnis
 stdlib_prüfer_wieland_raster_prüfen(SPF_schöpfer_t* schöpfer, Stdlib_Prüfer* prüfer)
 {
     (void)schöpfer;
@@ -1233,6 +1241,7 @@ stdlib_prüfer_alle_prüfungen_ausführen(SPF_schöpfer_t* schöpfer, Stdlib_Pr�
     stdlib_prüfer_prüfung_ausführen(schöpfer, prüfer, bis_text("std/speicher: Flexarenawirt (Blöcke, Zurücksetzen, Basiswirt)"), stdlib_prüfer_flexarena_prüfen, ausgabe);
     stdlib_prüfer_mit_anspruch_ausführen(schöpfer, prüfer, bis_text("std/wieland: Kern, Zustand, Eingabe, Anordnung und Palette"), stdlib_prüfer_wieland_prüfen, ausgabe, QS_ANSPRUCH_GROẞ);
     stdlib_prüfer_mit_anspruch_ausführen(schöpfer, prüfer, bis_text("std/wieland: Zeichenliste, SDF-Shader (Software und D3D12), Text und Symbole"), stdlib_prüfer_wieland_zeichnen_prüfen, ausgabe, QS_ANSPRUCH_GROẞ);
+    stdlib_prüfer_mit_anspruch_ausführen(schöpfer, prüfer, bis_text("std/wieland: Kachelzeichner (Bild wie der Shader, geänderte Kacheln, Speicher)"), stdlib_prüfer_wieland_kacheln_prüfen, ausgabe, QS_ANSPRUCH_GROẞ);
     stdlib_prüfer_mit_anspruch_ausführen(schöpfer, prüfer, bis_text("std/wieland: Basis-Komponenten, Steuerelemente, Textfeld und Überlagerungen"), stdlib_prüfer_wieland_komponenten_prüfen, ausgabe, QS_ANSPRUCH_GROẞ);
     stdlib_prüfer_mit_anspruch_ausführen(schöpfer, prüfer, bis_text("std/wieland: Segmentauswahl mit Hervorhebung und Symbolen"), stdlib_prüfer_wieland_segmente_prüfen, ausgabe, QS_ANSPRUCH_GROẞ);
     stdlib_prüfer_mit_anspruch_ausführen(schöpfer, prüfer, bis_text("std/wieland: Erweiterte Eingaben (Textbereich, Zahlen- und Währungsfeld, Schlagwörter, Einmalcode, Kombifeld, Mehrfachauswahl)"), stdlib_prüfer_wieland_eingaben_prüfen, ausgabe, QS_ANSPRUCH_GROẞ);

@@ -7,6 +7,10 @@ Das Format orientiert sich an [Keep a Changelog](https://keepachangelog.com/de/1
 ## [Unveröffentlicht]
 
 ### Hinzugefügt
+- **Wieland: Kachelzeichner für flüssige Oberflächen ohne Grafikkarte (`sss-nlc.16`, `std/wieland/kachelzeichner.sss`, `k/wieland.md` 5.4):** `WielandKachelzeichner` malt die Zeichenliste geradewegs in das Bild der `Softwaregrafikeinheit`, und zwar nur Kacheln aus 64 × 64 Pixeln, die sich geändert haben.
+  - Das Bild gleicht dem des `WielandGrafikzeichner`s bis auf Rundung. Gemessen bei 1920 × 1080 (60 Karten mit Schatten und Text, nativ, `--modus schnell`): 0,16 s statt 3,7 s für das ganze Bild, 6 ms ohne Änderung.
+  - `Softwaregrafikeinheit` hat neu `TexturBild` (Bild ohne Kopie), `TexturStand` und `TexturGeändert`.
+  - Beispiel `d/beispiel_wieland_kacheln.sss`, Prüfung `t/stdlib/wieland_kacheln.sss`.
 - **Mehrfachbindung: je Ziel zuweisen oder deklarieren, dazu `||=` (`sss-6mhq`, `q/spf/semantik_bindung.c`, `k/multiple-return-values.md` 2.3):** Der Operator am Ende gilt für alle Ziele ohne eigene Markierung.
   - `x =; y |= F().` und `y |; x = F().` weisen `x` zu und deklarieren `y`.
   - `x; y ||= F().` weist sichtbaren lokalen Variablen zu, auch aus umgebenden Blöcken, und deklariert den Rest. Anders als `:=` in Go verdeckt es nie still.
@@ -48,6 +52,7 @@ Das Format orientiert sich an [Keep a Changelog](https://keepachangelog.com/de/1
 - **Wieland: `MalerAus(ui; closure)` (`d/std/wieland/kern.sss`):** legt eine Closure als `Maler` in der Einzelbild-Arena ab. Beispiel in der Galerie (Register »Regler«).
 
 ### Geändert
+- **`WielandAnwendung` zeichnet auf dem Rechner mit dem Kachelzeichner (`sss-nlc.16`):** Das gilt unter Linux, ohne D3D12 und mit `/software = wahr`. Beschreibt das Programm eine gezeigte Textur neu, erscheint das jetzt auch, wenn die Oberfläche sonst gleich bleibt.
 - **`Selbst` bleibt frei für das Programm (`sss-nlc.39`):** `std/wieland/kern.sss` und `std/syntax.sss` importieren `std/selbst.sss` jetzt als `WielandSelbst` und `SyntaxSelbst`. Ein eigenes `Selbst || #import "std/selbst.sss".` neben Wieland war bisher ein Fehler (E0015). Wer `Selbst` ohne eigenen Import über Wieland benutzt hat, muss diese Zeile ergänzen.
 - **Wieland: »Zoom« heißt jetzt Reinblende (`sss-nlc.15`):** `KnotenAnsicht/zoom` ist `KnotenAnsicht/reinblende`, die Symbole heißen `/Reinblenden` und `/Rausblenden`. Programme mit dem Knoten-Editor müssen das Feld umbenennen.
 - **Ein Typ in einer Mehrfachbindung gilt nur für sein Ziel (`sss-6mhq`):** `x; y | N32 = F().` weist `x` jetzt zu; bisher deklarierte es beide. Zwei neue Variablen: `x |; y | N32 = F().`

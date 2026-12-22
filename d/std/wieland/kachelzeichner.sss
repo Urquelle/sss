@@ -1,0 +1,1305 @@
+## Standardmodul: Wieland — Kachelzeichner, der schnelle Zeichenweg ohne Grafikkarte (k/wieland.md 5.4)
+##
+## Einbinden mit:  #lade "std/wieland/kachelzeichner.sss"   (kommt auch mit "std/wieland.sss")
+##
+## `WielandKachelzeichner` malt eine `Zeichenliste` geradewegs in das Bild einer Textur der `Softwaregrafikeinheit`, ohne
+## Vertexpuffer, Leitung und Shader. Das Ergebnis gleicht dem des `WielandGrafikzeichner`s bis auf Rundung.
+##
+##     kz; f |= WielandKachelzeichner/Neu(&einheit).
+##     final kz/Freigeben().
+##     …
+##     status | Fehler = kz/Zeichne(&ui/zeichenliste; ziel; hintergrund; /Etwas(satz)).
+##     wenn kz/Geändert() { … zeigen … }
+##
+## Schnell ist er aus drei Gründen:
+##
+## - Das Ziel zerfällt in Kacheln aus 64 × 64 Pixeln. Je Kachel entsteht ein Streuwert über alles, was sie berührt; nur
+##   Kacheln, deren Streuwert sich seit dem letzten Aufruf geändert hat, werden neu gemalt.
+## - In einer Kachel entfällt, was eine deckende Fläche darüber ganz verdeckt.
+## - Jede Pixelzeile einer Form zerfällt in einen gleichfarbigen Lauf und die Ränder; nur die Ränder rechnen mit dem
+##   Abstandsfeld.
+
+#lade "../grafik/software.sss"
+#lade "zeichnen.sss"
+#lade "text.sss"
+#lade "grafikzeichner.sss"
+
+##* Kantenlänge einer Kachel in Pixeln
+KACHEL_SEITE || 64.
+
+## Die Tabelle der Fehlerfunktion reicht von -KACHEL_ERF_ENDE bis KACHEL_ERF_ENDE; dahinter ist sie -1 oder 1. Der nächste
+## Eintrag genügt: er liegt höchstens 0,0011 daneben, ein Viertel einer Farbstufe.
+KACHEL_ERF_STELLEN || 4096.
+KACHEL_ERF_ENDE || 4,0.
+KACHEL_ERF_DICHTE || 512,0.
+## Null liegt in der Mitte; das halbe Pixel Zuschlag rundet zum nächsten Eintrag
+KACHEL_ERF_MITTE || 2048,5.
+
+## Weiter vom Ursprung liegt keine Ecke, sonst liefen die Kantenfunktionen über
+KACHEL_ORT_MAX || 4000000,0.
+
+## ---------------------------------------------------------------------------
+## Zustand
+## ---------------------------------------------------------------------------
+
+## Ein Befehl der Zeichenliste, auf das Ziel beschnitten und mit aufgelöster Textur
+KachelBefehl || schablone
+{
+    x0, y0, x1, y1 | G64.
+    ##* Leer: ohne Textur, sie gilt dann als Weiß
+    pixel          | []Farbe.
+    breite, höhe   | G64.
+}
+
+## Eine Form (Viereck) oder ein einzelnes Dreieck
+KachelStück || schablone
+{
+    ##* Pixel, die es berühren kann, schon auf den Schnittbereich begrenzt
+    x0, y0, x1, y1 | G64.
+    befehl         | N64.
+    ##* Stelle des ersten Index in der Zeichenliste
+    erster         | N64.
+    viereck        | Bool.
+    ##* Achsenparallel, einfarbig und undurchsichtig: es kann eine Kachel ganz verdecken
+    deckend        | Bool.
+}
+
+KachelZustand || schablone
+{
+    ##* Streuwert dieses und des vorigen Einzelbilds
+    neu, alt | N64.
+    ##* Formen, die die Kachel berühren, und ihr Anfang in `WielandKachelzeichner/verweise`
+    anzahl   | N64.
+    anfang   | N64.
+    malen    | Bool.
+    ##* Eine Form deckt die ganze Kachel, der Hintergrund bleibt unsichtbar
+    verdeckt | Bool.
+}
+
+## Was über eine Form linear verläuft
+KACHEL_U || 0.
+KACHEL_V || 1.
+KACHEL_LX || 2.
+KACHEL_LY || 3.
+KACHEL_RAND || 4.
+KACHEL_ROT || 5.
+KACHEL_GRÜN || 6.
+KACHEL_BLAU || 7.
+KACHEL_ALPHA || 8.
+KACHEL_WERTE || 9.
+
+## Eine Form beim Malen: die Verläufe als `wert + (x - ab_x) * je_x + (y - ab_y) * je_y`, der Rest steht fest
+KachelForm || schablone
+{
+    ab_x, ab_y | D32.
+    wert, je_x, je_y | [9]D32.
+    hb, hh, r_ol, r_or, r_ur, r_ul | D32.
+    ##* Größter Eckenradius, auf die halben Maße begrenzt
+    r_max      | D32.
+    farbe      | Farbe.
+    ##* `farbe` und die Farbe des Rahmens in Anteilen 0..1
+    fr, fg, fb, fa | D32.
+    rr, rg, rb, ra | D32.
+    modus      | N32.
+    ##* Überall dieselbe Farbe
+    einfarbig  | Bool.
+    ##* `lx` hängt nur von x ab und `ly` nur von y
+    gerade     | Bool.
+    ##* Ein Texel je Pixel, genau auf den Pixelmitten
+    deckungsgleich | Bool.
+    ##* Schatten: die Gewichte der Stützstellen weit weg von Ober- und Unterkante
+    gewicht    | [4]D32.
+    gewicht_da | Bool.
+    befehl     | *KachelBefehl.
+}
+
+##* Zeichnet Zeichenlisten auf dem Rechner und malt dabei nur Kacheln neu, die sich geändert haben
+WielandKachelzeichner || schablone
+{
+    einheit   | *Softwaregrafikeinheit.
+    wirt      | *dyn Speicherwirt.
+    kacheln   | Liste[KachelZustand].
+    stücke    | Liste[KachelStück].
+    befehle   | Liste[KachelBefehl].
+    ##* Je Kachel die Stellen ihrer Formen in `stücke`, in Zeichenreihenfolge
+    verweise  | Liste[N32].
+    ##* Fehlerfunktion an KACHEL_ERF_STELLEN + 1 gleich weit entfernten Stellen
+    erf       | Liste[D32].
+    ##* Bayer-Schwellen 0..1, zeilenweise
+    bayer     | [64]D32.
+    ##* Eine Zeile in `muster_farbe`: deckende Läufe werden daraus kopiert
+    muster    | [64]Farbe.
+    muster_farbe | Farbe.
+    ##* Der Verlauf eines Schattens je Spalte der Kachel, soweit schon gerechnet
+    verlauf    | [64]D32.
+    verlauf_da | [64]Bool.
+    spalten, zeilen | N64.
+    ##* Das Ziel des vorigen Aufrufs und sein Stand danach; hat es seither jemand anders geändert, gilt nichts mehr
+    ziel      | Texturkennung.
+    ziel_stand | N64.
+    gültig    | Bool.
+    ##* Wie viele Kacheln der letzte Aufruf gemalt hat und das kleinste Rechteck darum
+    gemalt    | N64.
+    bereich   | Schnittbereich.
+}
+
+## ---------------------------------------------------------------------------
+## Rechenhilfen
+## ---------------------------------------------------------------------------
+
+## Nimmt `v` in den Streuwert auf; die Reihenfolge zählt
+KachelStreue || (h | N64; v | N64) -> N64
+{
+    m | N64 = (h +% v +% 11400714819323198485) *% 13787848793156543929.
+    ergo m +% (m |> 32).
+}
+
+## Gerundet durch 255 geteilt, für 0..65025
+KachelTeile255 || (wert | N32) -> N32
+{
+    t | N32 = wert + 127.
+    ergo (t + 1 + (t |> 8)) |> 8.
+}
+
+KachelGleich || (a | Farbe; b | Farbe) -> Bool
+{
+    ergo a/r == b/r ∧ a/g == b/g ∧ a/b == b/b ∧ a/a == b/a.
+}
+
+KachelKlein || (a | G64; b | G64) -> G64
+{
+    wenn a < b { ergo a. }
+    ergo b.
+}
+
+KachelGroß || (a | G64; b | G64) -> G64
+{
+    wenn a > b { ergo a. }
+    ergo b.
+}
+
+## Erstes Pixel, dessen Mitte nicht vor `kante` liegt, begrenzt auf `von..=bis`
+KachelAbPixel || (kante | D32; von | G64; bis | G64) -> G64
+{
+    k | D32 = Decke(kante - 0,5).
+    wenn ¬(k > D32(von)) { ergo von. }
+    wenn k >= D32(bis) { ergo bis. }
+    ergo G64(k).
+}
+
+## Auf 1/256 Pixel gerundet wie in der `Softwaregrafikeinheit`
+KachelOrt || (x | D32) -> D32
+{
+    ergo Runde(Begrenze(x; -KACHEL_ORT_MAX; KACHEL_ORT_MAX) * 256,0) : 256,0.
+}
+
+## Abgerundeter Quotient mit `b` > 0
+KachelTeile || (a | G64; b | G64) -> G64
+{
+    q | G64 = a : b.
+    wenn a < 0 ∧ q * b != a { ergo q - 1. }
+    ergo q.
+}
+
+## Mischt eine vormultiplizierte Farbe (0..1) über das Pixel, wie `RasterMische` mit `Mischart/Vormultipliziert`
+KachelMische || (p | *Farbe; r | D32; g | D32; b | D32; a | D32)
+{
+    wenn ¬(a > 0,0) { ergo. }
+    KachelMischeBytes(p; N32(RasterByte(r)); N32(RasterByte(g)); N32(RasterByte(b)); N32(RasterByte(a))).
+}
+
+## Mischt `farbe` mit der Deckkraft `a` (0..255) über das Pixel; ihr eigenes Alpha steckt schon in `a`
+KachelDecke || (p | *Farbe; farbe | Farbe; a | N32)
+{
+    wenn a == 0 { ergo. }
+    wenn a == 255
+    {
+        p/r = farbe/r.
+        p/g = farbe/g.
+        p/b = farbe/b.
+        p/a = 255.
+        ergo.
+    }
+    KachelMischeBytes(p; KachelTeile255(N32(farbe/r) * a); KachelTeile255(N32(farbe/g) * a); KachelTeile255(N32(farbe/b) * a); a).
+}
+
+## Vormultipliziert ist kein Anteil größer als `a`, darum bleibt jede Summe unter 256. Die Kanäle stehen einzeln da: über
+## einen Zeiger ist das nativ dreimal so schnell wie eine ganze `Farbe` zu lesen und zu schreiben.
+KachelMischeBytes || (p | *Farbe; r | N32; g | N32; b | N32; a | N32)
+{
+    rest | N32 = 255 - a.
+    p/r = N8(r + KachelTeile255(N32(p/r) * rest)).
+    p/g = N8(g + KachelTeile255(N32(p/g) * rest)).
+    p/b = N8(b + KachelTeile255(N32(p/b) * rest)).
+    p/a = N8(a + KachelTeile255(N32(p/a) * rest)).
+}
+
+## Der linear gefilterte Texel bei (`u`; `v`), Ränder geklemmt, wie `Fragmenteingabe/Abtaste`; Anteile 0..1
+KachelAbtaste || (b | *KachelBefehl; u | D32; v | D32) -> Vek4
+{
+    wenn b/breite == 0 { ergo { /x = 1,0; /y = 1,0; /z = 1,0; /w = 1,0 }. }
+    x | D32 = Begrenze(u; -1,0; 2,0) * D32(b/breite) - 0,5.
+    y | D32 = Begrenze(v; -1,0; 2,0) * D32(b/höhe) - 0,5.
+    links | D32 = Boden(x).
+    oben | D32 = Boden(y).
+    fx | D32 = x - links.
+    fy | D32 = y - oben.
+    ix | G64 = G64(links).
+    iy | G64 = G64(oben).
+    x0 | G64 = KachelKlein(KachelGroß(ix; 0); b/breite - 1).
+    x1 | G64 = KachelKlein(KachelGroß(ix + 1; 0); b/breite - 1).
+    y0 | G64 = KachelKlein(KachelGroß(iy; 0); b/höhe - 1) * b/breite.
+    y1 | G64 = KachelKlein(KachelGroß(iy + 1; 0); b/höhe - 1) * b/breite.
+    p | Farbe = b/pixel[y0 + x0].
+    q | Farbe = b/pixel[y0 + x1].
+    r | Farbe = b/pixel[y1 + x0].
+    s | Farbe = b/pixel[y1 + x1].
+    wp | D32 = (1,0 - fx) * (1,0 - fy) : 255,0.
+    wq | D32 = fx * (1,0 - fy) : 255,0.
+    wr | D32 = (1,0 - fx) * fy : 255,0.
+    ws | D32 = fx * fy : 255,0.
+    ergo {
+        /x = D32(p/r) * wp + D32(q/r) * wq + D32(r/r) * wr + D32(s/r) * ws;
+        /y = D32(p/g) * wp + D32(q/g) * wq + D32(r/g) * wr + D32(s/g) * ws;
+        /z = D32(p/b) * wp + D32(q/b) * wq + D32(r/b) * wr + D32(s/b) * ws;
+        /w = D32(p/a) * wp + D32(q/a) * wq + D32(r/a) * wr + D32(s/a) * ws
+    }.
+}
+
+## Fehlerfunktion aus der Tabelle
+KachelErf || (tafel | []D32; x | D32) -> D32
+{
+    ergo KachelErfStelle(tafel; x * KACHEL_ERF_DICHTE + KACHEL_ERF_MITTE).
+}
+
+## Fehlerfunktion an der Stelle `s` der Tabelle: `x * KACHEL_ERF_DICHTE + KACHEL_ERF_MITTE`
+KachelErfStelle || (tafel | []D32; s | D32) -> D32
+{
+    wenn s <= 0,0 { ergo -1,0. }
+    wenn s >= D32(KACHEL_ERF_STELLEN) { ergo 1,0. }
+    ergo tafel[N64(s)].
+}
+
+## Wie stark die vier Stützstellen eines Schattens zählen (halbe Gewichte, siehe `WsSchatten`)
+KachelGewichte || (sigma | D32; anfang | D32; schritt | D32) -> [4]D32
+{
+    erg | [4]D32 = {}.
+    für k | 0..4
+    {
+        yk | D32 = anfang + schritt * (D32(k) + 0,5).
+        erg[k] = 0,3989423 : sigma * Exp(0,0 - yk * yk : (2,0 * sigma * sigma)) * schritt * 0,5.
+    }
+    ergo erg.
+}
+
+## ---------------------------------------------------------------------------
+## Eine Form aus ihren Ecken
+## ---------------------------------------------------------------------------
+
+## Die linear verlaufenden Werte einer Ecke
+KachelEckwerte || (e | *ZeichenEcke) -> [9]D32
+{
+    ergo { e/u; e/v; e/lx; e/ly; e/rand; D32(e/farbe/r); D32(e/farbe/g); D32(e/farbe/b); D32(e/farbe/a) }.
+}
+
+## Was für alle Pixel der Form gleich ist
+KachelFest || (e | *ZeichenEcke; befehl | *KachelBefehl) -> KachelForm
+{
+    f | KachelForm = {
+        /hb = e/hb; /hh = e/hh; /r_ol = e/r_ol; /r_or = e/r_or; /r_ur = e/r_ur; /r_ul = e/r_ul;
+        /farbe = e/farbe; /befehl = befehl
+    }.
+    teil | D32 = 1,0 : 255,0.
+    f/fr = D32(e/farbe/r) * teil.
+    f/fg = D32(e/farbe/g) * teil.
+    f/fb = D32(e/farbe/b) * teil.
+    f/fa = D32(e/farbe/a) * teil.
+    f/rr = D32(e/rand_farbe/r) * teil.
+    f/rg = D32(e/rand_farbe/g) * teil.
+    f/rb = D32(e/rand_farbe/b) * teil.
+    f/ra = D32(e/rand_farbe/a) * teil.
+    f/modus = N32(Begrenze(e/modus + 0,5; 0,0; 7,0)).
+    f/r_max = Max(Min(Max(Max(e/r_ol; e/r_or); Max(e/r_ur; e/r_ul)); Min(e/hb; e/hh)); 0,0).
+    ergo f.
+}
+
+## Liegen die vier Ecken wie bei `Zeichner/Fläche`: oben links, oben rechts, unten rechts, unten links?
+KachelIstGerade || (a | *ZeichenEcke; b | *ZeichenEcke; c | *ZeichenEcke; d | *ZeichenEcke) -> Bool
+{
+    ergo a/y == b/y ∧ b/x == c/x ∧ c/y == d/y ∧ d/x == a/x ∧ a/x < b/x ∧ a/y < d/y.
+}
+
+## Hat das achsenparallele Viereck nur Werte, die mit x oder y allein laufen? Freie Vierecke mit Farben je Ecke nicht.
+KachelIstEben || (a | *ZeichenEcke; b | *ZeichenEcke; c | *ZeichenEcke; d | *ZeichenEcke) -> Bool
+{
+    ergo a/u == d/u ∧ b/u == c/u ∧ a/v == b/v ∧ c/v == d/v
+        ∧ a/lx == d/lx ∧ b/lx == c/lx ∧ a/ly == b/ly ∧ c/ly == d/ly
+        ∧ a/rand == b/rand ∧ a/rand == c/rand ∧ a/rand == d/rand
+        ∧ KachelGleich(a/farbe; b/farbe) ∧ KachelGleich(a/farbe; c/farbe) ∧ KachelGleich(a/farbe; d/farbe).
+}
+
+## ---------------------------------------------------------------------------
+## Malen
+## ---------------------------------------------------------------------------
+
+## Das Ziel und die Kachel, die gerade gemalt wird (`bis` ausgeschlossen)
+KachelZiel || schablone
+{
+    pixel  | []Farbe.
+    breite | G64.
+    x0, y0, x1, y1 | G64.
+}
+
+impl WielandKachelzeichner
+{
+    ## Füllt `anzahl` Pixel (höchstens KACHEL_SEITE) ab `stelle` mit einer deckenden Farbe
+    Fülle || (*ego; z | *KachelZiel; stelle | G64; anzahl | G64; farbe | Farbe)
+    {
+        wenn anzahl <= 0 { ergo. }
+        wenn ¬KachelGleich(farbe; ego/muster_farbe)
+        {
+            für i | 0..KACHEL_SEITE { ego/muster[i] = farbe. }
+            ego/muster_farbe = farbe.
+        }
+        muster | []Farbe = ego/muster.
+        SpeicherKopieren(AlsBytes(z/pixel)/daten + N64(stelle) * 4; AlsBytes(muster)/daten; N64(anzahl) * 4).
+    }
+
+    ## Mischt eine vormultiplizierte Farbe (0..1) über `anzahl` Pixel ab `stelle`
+    Lauf || (*ego; z | *KachelZiel; stelle | G64; anzahl | G64; r | D32; g | D32; b | D32; a | D32)
+    {
+        wenn anzahl <= 0 ∨ ¬(a > 0,0) { ergo. }
+        farbe | Farbe = { /r = RasterByte(r); /g = RasterByte(g); /b = RasterByte(b); /a = RasterByte(a) }.
+        wenn farbe/a == 255
+        {
+            ego/Fülle(z; stelle; anzahl; farbe).
+            ergo.
+        }
+        ## Auf einfarbigem Grund kommt überall dasselbe heraus: einmal rechnen, dann füllen
+        erstes | *Farbe = &z/pixel[N64(stelle)].
+        r8 | N32 = N32(farbe/r).
+        g8 | N32 = N32(farbe/g).
+        b8 | N32 = N32(farbe/b).
+        a8 | N32 = N32(farbe/a).
+        wenn anzahl > 4
+        {
+            grund | [*]N8 = AlsBytes(z/pixel)/daten + N64(stelle) * 4.
+            wenn SpeicherVergleichen(grund; grund + 4; N64(anzahl - 1) * 4) == 0
+            {
+                KachelMischeBytes(erstes; r8; g8; b8; a8).
+                ego/Fülle(z; stelle; anzahl; *erstes).
+                ergo.
+            }
+        }
+        für i | N64(stelle)..N64(stelle + anzahl) { KachelMischeBytes(&z/pixel[i]; r8; g8; b8; a8). }
+    }
+
+    ## Malt eine Form in die Kachel `z`
+    MaleStück || (*ego; z | *KachelZiel; liste | *Zeichenliste; s | *KachelStück)
+    {
+        befehl | *KachelBefehl = &ego/befehle[s/befehl].
+        a | *ZeichenEcke = &liste/ecken[N64(liste/indizes[s/erster])].
+        b | *ZeichenEcke = &liste/ecken[N64(liste/indizes[s/erster + 1])].
+        c | *ZeichenEcke = &liste/ecken[N64(liste/indizes[s/erster + 2])].
+        ## Der Teil der Kachel im Schnittbereich
+        t | KachelZiel = *z.
+        t/x0 = KachelGroß(z/x0; s/x0).
+        t/y0 = KachelGroß(z/y0; s/y0).
+        t/x1 = KachelKlein(z/x1; s/x1).
+        t/y1 = KachelKlein(z/y1; s/y1).
+        wenn t/x0 >= t/x1 ∨ t/y0 >= t/y1 { ergo. }
+        form | KachelForm = KachelFest(a; befehl).
+        wenn s/viereck
+        {
+            d | *ZeichenEcke = &liste/ecken[N64(liste/indizes[s/erster + 5])].
+            wenn KachelIstGerade(a; b; c; d) ∧ KachelIstEben(a; b; c; d)
+            {
+                ego/MaleGerade(&t; &form; a; c).
+                ergo.
+            }
+            ego/MaleDreieck(&t; &form; a; b; c).
+            ego/MaleDreieck(&t; &form; a; c; d).
+            ergo.
+        }
+        ego/MaleDreieck(&t; &form; a; b; c).
+    }
+
+    ## Ein achsenparalleles Viereck von `a` (oben links) bis `c` (unten rechts)
+    MaleGerade || (*ego; z | *KachelZiel; f | *KachelForm; a | *ZeichenEcke; c | *ZeichenEcke)
+    {
+        links | D32 = KachelOrt(a/x).
+        oben | D32 = KachelOrt(a/y).
+        rechts | D32 = KachelOrt(c/x).
+        unten | D32 = KachelOrt(c/y).
+        wenn ¬(links < rechts ∧ oben < unten) { ergo. }
+        von_x | G64 = KachelAbPixel(links; z/x0; z/x1).
+        bis_x | G64 = KachelAbPixel(rechts; z/x0; z/x1).
+        von_y | G64 = KachelAbPixel(oben; z/y0; z/y1).
+        bis_y | G64 = KachelAbPixel(unten; z/y0; z/y1).
+        wenn von_x >= bis_x ∨ von_y >= bis_y { ergo. }
+
+        f/ab_x = links.
+        f/ab_y = oben.
+        f/wert = KachelEckwerte(a).
+        je_b | D32 = 1,0 : (rechts - links).
+        je_h | D32 = 1,0 : (unten - oben).
+        f/je_x[KACHEL_U] = (c/u - a/u) * je_b.
+        f/je_x[KACHEL_LX] = (c/lx - a/lx) * je_b.
+        f/je_y[KACHEL_V] = (c/v - a/v) * je_h.
+        f/je_y[KACHEL_LY] = (c/ly - a/ly) * je_h.
+        f/einfarbig = wahr.
+        f/gerade = wahr.
+        b | *KachelBefehl = f/befehl.
+        wenn b/breite > 0
+        {
+            du | D32 = f/je_x[KACHEL_U] * D32(b/breite).
+            dv | D32 = f/je_y[KACHEL_V] * D32(b/höhe).
+            tx | D32 = (a/u + (0,5 - links) * f/je_x[KACHEL_U]) * D32(b/breite) - 0,5.
+            ty | D32 = (a/v + (0,5 - oben) * f/je_y[KACHEL_V]) * D32(b/höhe) - 0,5.
+            f/deckungsgleich = Abs(du - 1,0) < 0,0005 ∧ Abs(dv - 1,0) < 0,0005
+                ∧ Abs(tx - Runde(tx)) < 0,01 ∧ Abs(ty - Runde(ty)) < 0,01.
+        }
+        wenn f/modus == 2 { für i | 0..KACHEL_SEITE { ego/verlauf_da[i] = unwahr. } }
+        wenn f/modus != 1
+        {
+            für y | von_y..bis_y { ego/MaleZeile(z; f; y; von_x; bis_x). }
+            ergo.
+        }
+
+        ## Abgerundetes Rechteck: Zwischen den Rundungen läuft in jeder Zeile dieselbe Spanne in der Füllfarbe
+        einzug | D32 = Max(a/rand; 0,0) + 0,5.
+        ab; ende |= WielandKachelzeichner/Mitte(f; f/wert[KACHEL_LX] + (D32(von_x) + 0,5 - links) * f/je_x[KACHEL_LX];
+                                               f/hb - einzug; von_x; bis_x).
+        gerade_bis | D32 = f/hh - einzug - f/r_max.
+        für y | von_y..bis_y
+        {
+            ly | D32 = f/wert[KACHEL_LY] + (D32(y) + 0,5 - oben) * f/je_y[KACHEL_LY].
+            wenn ab >= ende ∨ Abs(ly) > gerade_bis
+            {
+                ego/ZeileRechteck(z; f; y; von_x; bis_x).
+                weiter.
+            }
+            wenn von_x < ab { ego/ZeileRechteck(z; f; y; von_x; ab). }
+            ego/Lauf(z; y * z/breite + ab; ende - ab; f/fr * f/fa; f/fg * f/fa; f/fb * f/fa; f/fa).
+            wenn ende < bis_x { ego/ZeileRechteck(z; f; y; ende; bis_x). }
+        }
+    }
+
+    ## Ein Dreieck, pixelgenau wie `RasterDreieck`: Pixelmitte bei 0,5, Oben-links-Regel, Kanten auf 1/256 Pixel
+    MaleDreieck || (*ego; z | *KachelZiel; f | *KachelForm; e0 | *ZeichenEcke; e1 | *ZeichenEcke; e2 | *ZeichenEcke)
+    {
+        x | [3]G64 = { G64(KachelOrt(e0/x) * 256,0); G64(KachelOrt(e1/x) * 256,0); G64(KachelOrt(e2/x) * 256,0) }.
+        y | [3]G64 = { G64(KachelOrt(e0/y) * 256,0); G64(KachelOrt(e1/y) * 256,0); G64(KachelOrt(e2/y) * 256,0) }.
+        ax | G64 = x[1] - x[0].
+        ay | G64 = y[1] - y[0].
+        bx | G64 = x[2] - x[0].
+        by | G64 = y[2] - y[0].
+        fläche | G64 = ax * by - ay * bx.
+        wenn fläche == 0 { ergo. }
+
+        ## Die Verläufe aus den drei Ecken
+        w0 | [9]D32 = KachelEckwerte(e0).
+        w1 | [9]D32 = KachelEckwerte(e1).
+        w2 | [9]D32 = KachelEckwerte(e2).
+        f/ab_x = D32(x[0]) : 256,0.
+        f/ab_y = D32(y[0]) : 256,0.
+        f/wert = w0.
+        teil | D32 = 256,0 : D32(fläche).
+        für k | 0..KACHEL_WERTE
+        {
+            p | D32 = w1[k] - w0[k].
+            q | D32 = w2[k] - w0[k].
+            f/je_x[k] = (p * D32(by) - q * D32(ay)) * teil.
+            f/je_y[k] = (q * D32(ax) - p * D32(bx)) * teil.
+        }
+        f/einfarbig = KachelGleich(e0/farbe; e1/farbe) ∧ KachelGleich(e0/farbe; e2/farbe).
+        f/gerade = unwahr.
+        f/deckungsgleich = unwahr.
+        wenn f/modus == 2 { für i | 0..KACHEL_SEITE { ego/verlauf_da[i] = unwahr. } }
+
+        ## Kanten so drehen, dass innen alle drei Kantenfunktionen nicht negativ sind
+        zweite | N64 = 1.
+        dritte | N64 = 2.
+        wenn fläche < 0 { zweite = 2. dritte = 1. }
+        folge | [4]N64 = { 0; zweite; dritte; 0 }.
+        klein_y | G64 = KachelKlein(y[0]; KachelKlein(y[1]; y[2])).
+        groß_y | G64 = KachelGroß(y[0]; KachelGroß(y[1]; y[2])).
+        von_y | G64 = KachelGroß(z/y0; KachelTeile(klein_y; 256)).
+        bis_y | G64 = KachelKlein(z/y1; KachelTeile(groß_y; 256) + 1).
+        für zeile | von_y..bis_y
+        {
+            von | G64 = z/x0.
+            bis | G64 = z/x1.
+            für k | 0..3
+            {
+                a | N64 = folge[k].
+                b | N64 = folge[k + 1].
+                dx | G64 = x[b] - x[a].
+                dy | G64 = y[b] - y[a].
+                ## Kantenfunktion am Pixel (0; zeile), sie wächst je Pixel um -dy * 256
+                k0 | G64 = dx * (zeile * 256 + 128 - y[a]) - dy * (128 - x[a]).
+                wenn ¬(dy < 0 ∨ (dy == 0 ∧ dx > 0)) { k0 -= 1. }
+                wenn dy < 0 { von = KachelGroß(von; 0 - KachelTeile(k0; 0 - dy * 256)). }
+                sonst wenn dy > 0 { bis = KachelKlein(bis; KachelTeile(k0; dy * 256) + 1). }
+                sonst wenn k0 < 0 { bis = von. }
+            }
+            wenn von < bis { ego/MaleZeile(z; f; zeile; von; bis). }
+        }
+    }
+
+    ## Malt die Pixel `von..bis` der Zeile `y`
+    MaleZeile || (*ego; z | *KachelZiel; f | *KachelForm; y | G64; von | G64; bis | G64)
+    {
+        weiche f/modus
+        {
+            0 => { ego/ZeileText(z; f; y; von; bis). }
+            1 => { ego/ZeileRechteck(z; f; y; von; bis). }
+            2 => { ego/ZeileSchatten(z; f; y; von; bis). }
+            3 => { ego/ZeileBild(z; f; y; von; bis). }
+            4 => { ego/ZeileVoll(z; f; y; von; bis). }
+            5 => { ego/ZeileRasterung(z; f; y; von; bis). }
+            6 => { ego/ZeileLinie(z; f; y; von; bis). }
+            sonst => { ego/ZeileBogen(z; f; y; von; bis). }
+        }
+    }
+
+    ## Der Bereich der Zeile, in dem `Abs(lx) <= grenze` gilt; nur für gerade Formen
+    Mitte || (f | *KachelForm; lx0 | D32; grenze | D32; von | G64; bis | G64) -> (ab | G64; ende | G64)
+    {
+        je | D32 = f/je_x[KACHEL_LX].
+        wenn ¬(grenze > 0,0) ∨ ¬(je > 0,0) { ergo bis; bis. }
+        ## `lx0` gilt am Pixel `von`; ein Hundertstel Abstand fängt die Rundung ab
+        a | D32 = Decke((0,01 - grenze - lx0) : je).
+        b | D32 = Boden((grenze - 0,01 - lx0) : je) + 1,0.
+        spanne | D32 = D32(bis - von).
+        ab | G64 = von + G64(Begrenze(a; 0,0; spanne)).
+        ende | G64 = von + G64(Begrenze(b; 0,0; spanne)).
+        wenn ab >= ende { ergo bis; bis. }
+        ergo ab; ende.
+    }
+
+    ZeileVoll || (*ego; z | *KachelZiel; f | *KachelForm; y | G64; von | G64; bis | G64)
+    {
+        stelle | G64 = y * z/breite + von.
+        teil | D32 = 1,0 : 255,0.
+        wenn f/einfarbig
+        {
+            ego/Lauf(z; stelle; bis - von; f/fr * f/fa; f/fg * f/fa; f/fb * f/fa; f/fa).
+            ergo.
+        }
+        dx | D32 = D32(von) + 0,5 - f/ab_x.
+        dy | D32 = D32(y) + 0,5 - f/ab_y.
+        r | D32 = f/wert[KACHEL_ROT] + dx * f/je_x[KACHEL_ROT] + dy * f/je_y[KACHEL_ROT].
+        g | D32 = f/wert[KACHEL_GRÜN] + dx * f/je_x[KACHEL_GRÜN] + dy * f/je_y[KACHEL_GRÜN].
+        b | D32 = f/wert[KACHEL_BLAU] + dx * f/je_x[KACHEL_BLAU] + dy * f/je_y[KACHEL_BLAU].
+        a | D32 = f/wert[KACHEL_ALPHA] + dx * f/je_x[KACHEL_ALPHA] + dy * f/je_y[KACHEL_ALPHA].
+        für i | 0..bis - von
+        {
+            n | D32 = D32(i).
+            deckung | D32 = Begrenze((a + n * f/je_x[KACHEL_ALPHA]) * teil; 0,0; 1,0).
+            KachelMische(&z/pixel[N64(stelle + i)];
+                         Begrenze((r + n * f/je_x[KACHEL_ROT]) * teil; 0,0; 1,0) * deckung;
+                         Begrenze((g + n * f/je_x[KACHEL_GRÜN]) * teil; 0,0; 1,0) * deckung;
+                         Begrenze((b + n * f/je_x[KACHEL_BLAU]) * teil; 0,0; 1,0) * deckung; deckung).
+        }
+    }
+
+    ZeileRechteck || (*ego; z | *KachelZiel; f | *KachelForm; y | G64; von | G64; bis | G64)
+    {
+        dx | D32 = D32(von) + 0,5 - f/ab_x.
+        dy | D32 = D32(y) + 0,5 - f/ab_y.
+        lx | D32 = f/wert[KACHEL_LX] + dx * f/je_x[KACHEL_LX] + dy * f/je_y[KACHEL_LX].
+        ly | D32 = f/wert[KACHEL_LY] + dx * f/je_x[KACHEL_LY] + dy * f/je_y[KACHEL_LY].
+        ay | D32 = Abs(ly).
+        wenn f/gerade ∧ ay >= f/hh + 0,5 { ergo. }
+        rand | D32 = f/wert[KACHEL_RAND].
+
+        ## Zwischen den Rundungen hängt der Abstand nur von y ab, tief innen zählt er nicht mehr: dort läuft eine Farbe
+        ab | G64 = bis.
+        ende | G64 = bis.
+        wenn f/gerade
+        {
+            tiefe | D32 = Min(f/hh - ay; Max(rand; 0,0) + 0,5).
+            einzug | D32 = Max(tiefe; 0,0).
+            wenn ay > f/hh - f/r_max { einzug = Max(einzug; f/r_max). }
+            ab =; ende = WielandKachelzeichner/Mitte(f; lx; f/hb - einzug; von; bis).
+        }
+        zeile | G64 = y * z/breite.
+        x | G64 = von.
+        solange x < bis
+        {
+            d | D32 = ay - f/hh.
+            wenn x != ab
+            {
+                n | D32 = D32(x - von).
+                d = WsAbstandRechteck(lx + n * f/je_x[KACHEL_LX]; ly + n * f/je_x[KACHEL_LY]; f/hb; f/hh;
+                                      f/r_ol; f/r_or; f/r_ur; f/r_ul).
+            }
+            außen | D32 = WsDeckung(d).
+            innen | D32 = außen.
+            wenn rand > 0,0 { innen = WsDeckung(d + rand). }
+            füllung | D32 = f/fa * innen.
+            rahmen | D32 = f/ra * (außen - innen).
+            r | D32 = f/fr * füllung + f/rr * rahmen.
+            g | D32 = f/fg * füllung + f/rg * rahmen.
+            b | D32 = f/fb * füllung + f/rb * rahmen.
+            wenn x == ab
+            {
+                ego/Lauf(z; zeile + x; ende - ab; r; g; b; füllung + rahmen).
+                x = ende.
+                weiter.
+            }
+            KachelMische(&z/pixel[N64(zeile + x)]; r; g; b; füllung + rahmen).
+            x += 1.
+        }
+    }
+
+    ZeileSchatten || (*ego; z | *KachelZiel; f | *KachelForm; y | G64; von | G64; bis | G64)
+    {
+        je | D32 = f/je_x[KACHEL_LX].
+        lx | D32 = f/wert[KACHEL_LX] + (D32(von) + 0,5 - f/ab_x) * je.
+        ly | D32 = f/wert[KACHEL_LY] + (D32(y) + 0,5 - f/ab_y) * f/je_y[KACHEL_LY].
+        sigma | D32 = Max(f/wert[KACHEL_RAND]; 0,01).
+        s | D32 = 0,70710678 : sigma.
+        ay | D32 = Abs(ly).
+
+        ## Wie `WsSchatten`: vier Stützstellen in y; ihr Gewicht und die halbe Breite der Form dort gelten für die ganze Zeile
+        anfang | D32 = Begrenze(0,0 - 3,0 * sigma; ly - f/hh; ly + f/hh).
+        schluss | D32 = Begrenze(3,0 * sigma; ly - f/hh; ly + f/hh).
+        schritt | D32 = (schluss - anfang) * 0,25.
+        wenn ¬(schritt > 0,0) { ergo. }
+        gewicht | [4]D32 = {}.
+        wenn ay <= f/hh - 3,0 * sigma
+        {
+            ## Weit genug von Ober- und Unterkante liegen die Stützstellen immer gleich
+            wenn ¬f/gewicht_da
+            {
+                f/gewicht = KachelGewichte(sigma; anfang; schritt).
+                f/gewicht_da = wahr.
+            }
+            gewicht = f/gewicht.
+        }
+        sonst { gewicht = KachelGewichte(sigma; anfang; schritt). }
+        summe | D32 = (gewicht[0] + gewicht[1] + gewicht[2] + gewicht[3]) * 2,0.
+
+        ## Neben den Rundungen ist die Form an jeder Stützstelle gleich breit: ein Verlauf in x für alle diese Zeilen
+        gleich | Bool = ay + Max(0,0 - anfang; schluss) <= f/hh - f/r_max ∨ f/r_max == 0,0.
+        kurve_l | [4]D32 = {}.
+        kurve_r | [4]D32 = {}.
+        schmalste | D32 = f/hb.
+        wenn ¬gleich
+        {
+            klein | D32 = Min(f/hb; f/hh).
+            ecke_l | D32 = Min(f/r_ol; klein).
+            ecke_r | D32 = Min(f/r_or; klein).
+            wenn ly >= 0,0
+            {
+                ecke_l = Min(f/r_ul; klein).
+                ecke_r = Min(f/r_ur; klein).
+            }
+            für k | 0..4
+            {
+                yk | D32 = Abs(ly - anfang - schritt * (D32(k) + 0,5)).
+                dl | D32 = Min(f/hh - ecke_l - yk; 0,0).
+                kurve_l[k] = f/hb - ecke_l + Wurzel(Max(ecke_l * ecke_l - dl * dl; 0,0)).
+                dr | D32 = Min(f/hh - ecke_r - yk; 0,0).
+                kurve_r[k] = f/hb - ecke_r + Wurzel(Max(ecke_r * ecke_r - dr * dr; 0,0)).
+                schmalste = Min(schmalste; Min(kurve_l[k]; kurve_r[k])).
+            }
+        }
+
+        ## Weit genug innen ist die Fehlerfunktion an beiden Seiten 1; an breiten Formen auch immer an der fernen Seite
+        ab; ende |= WielandKachelzeichner/Mitte(f; lx; schmalste - 4,5 * sigma; von; bis).
+        breit | Bool = schmalste * s >= 3,2.
+        erf | []D32 = ego/erf/Sicht().
+        zeile | G64 = y * z/breite.
+        faktor | D32 = summe * f/fa * 255,0.
+        ## Für die Zeilen an den Rundungen: die Kanten schon als Stellen der Tabelle
+        dichte | D32 = s * KACHEL_ERF_DICHTE.
+        stellen_l | [4]D32 = {}.
+        stellen_r | [4]D32 = {}.
+        für k | 0..4
+        {
+            gewicht[k] = gewicht[k] * f/fa * 255,0.
+            stellen_l[k] = KACHEL_ERF_MITTE - kurve_l[k] * dichte.
+            stellen_r[k] = KACHEL_ERF_MITTE - kurve_r[k] * dichte.
+        }
+        x | G64 = von.
+        solange x < bis
+        {
+            wenn x == ab
+            {
+                a | D32 = Min(summe; 1,0) * f/fa.
+                ego/Lauf(z; zeile + x; ende - ab; f/fr * a; f/fg * a; f/fb * a; a).
+                x = ende.
+                weiter.
+            }
+            w | D32 = 0,0.
+            wenn gleich
+            {
+                i | N64 = N64(x - z/x0).
+                wenn ¬ego/verlauf_da[i]
+                {
+                    px | D32 = lx + D32(x - von) * je.
+                    ego/verlauf[i] = (KachelErf(erf; (px + f/hb) * s) - KachelErf(erf; (px - f/hb) * s)) * 0,5.
+                    ego/verlauf_da[i] = wahr.
+                }
+                w = ego/verlauf[i] * faktor.
+            }
+            sonst
+            {
+                px | D32 = lx + D32(x - von) * je.
+                stellen | []D32 = stellen_r.
+                wenn px < 0,0 { stellen = stellen_l. px = 0,0 - px. }
+                q | D32 = px * dichte.
+                wenn breit { w = faktor * 0,5. }
+                sonst
+                {
+                    für k | 0..4 { w += KachelErfStelle(erf; q + 2,0 * KACHEL_ERF_MITTE - stellen[k]) * gewicht[k]. }
+                }
+                w = w - KachelErfStelle(erf; q + stellen[0]) * gewicht[0] - KachelErfStelle(erf; q + stellen[1]) * gewicht[1]
+                    - KachelErfStelle(erf; q + stellen[2]) * gewicht[2] - KachelErfStelle(erf; q + stellen[3]) * gewicht[3].
+            }
+            wenn w >= 0,5 { KachelDecke(&z/pixel[N64(zeile + x)]; f/farbe; N32(Min(w; 255,0) + 0,5)). }
+            x += 1.
+        }
+    }
+
+    ZeileText || (*ego; z | *KachelZiel; f | *KachelForm; y | G64; von | G64; bis | G64)
+    {
+        b | *KachelBefehl = f/befehl.
+        zeile | G64 = y * z/breite.
+        dx | D32 = D32(von) + 0,5 - f/ab_x.
+        dy | D32 = D32(y) + 0,5 - f/ab_y.
+        u | D32 = f/wert[KACHEL_U] + dx * f/je_x[KACHEL_U] + dy * f/je_y[KACHEL_U].
+        v | D32 = f/wert[KACHEL_V] + dx * f/je_x[KACHEL_V] + dy * f/je_y[KACHEL_V].
+        farbe | Farbe = f/farbe.
+        fa | N32 = N32(farbe/a).
+        wenn f/deckungsgleich
+        {
+            ## Ein Texel je Pixel: nur Ganzzahlen
+            tx | G64 = G64(Runde(u * D32(b/breite) - 0,5)).
+            ty | G64 = G64(Runde(v * D32(b/höhe) - 0,5)).
+            wenn tx >= 0 ∧ tx + (bis - von) <= b/breite ∧ ty >= 0 ∧ ty < b/höhe
+            {
+                quelle | N64 = N64(ty * b/breite + tx).
+                ziel | N64 = N64(zeile + von).
+                für i | 0..N64(bis - von)
+                {
+                    t | N32 = N32(b/pixel[quelle + i]/a).
+                    wenn t == 0 { weiter. }
+                    wenn fa != 255 { t = KachelTeile255(t * fa). }
+                    KachelDecke(&z/pixel[ziel + i]; farbe; t).
+                }
+                ergo.
+            }
+        }
+        für i | 0..bis - von
+        {
+            t | Vek4 = KachelAbtaste(b; u + D32(i) * f/je_x[KACHEL_U]; v + D32(i) * f/je_x[KACHEL_V]).
+            KachelDecke(&z/pixel[N64(zeile + von + i)]; farbe; N32(RasterByte(t/w * f/fa))).
+        }
+    }
+
+    ZeileBild || (*ego; z | *KachelZiel; f | *KachelForm; y | G64; von | G64; bis | G64)
+    {
+        b | *KachelBefehl = f/befehl.
+        zeile | G64 = y * z/breite.
+        dx | D32 = D32(von) + 0,5 - f/ab_x.
+        dy | D32 = D32(y) + 0,5 - f/ab_y.
+        u | D32 = f/wert[KACHEL_U] + dx * f/je_x[KACHEL_U] + dy * f/je_y[KACHEL_U].
+        v | D32 = f/wert[KACHEL_V] + dx * f/je_x[KACHEL_V] + dy * f/je_y[KACHEL_V].
+        lx | D32 = f/wert[KACHEL_LX] + dx * f/je_x[KACHEL_LX] + dy * f/je_y[KACHEL_LX].
+        ly | D32 = f/wert[KACHEL_LY] + dx * f/je_x[KACHEL_LY] + dy * f/je_y[KACHEL_LY].
+        ab; ende |= ego/Kern(f; lx; Abs(ly); 0,5; von; bis).
+        für x | von..bis
+        {
+            n | D32 = D32(x - von).
+            deckung | D32 = 1,0.
+            wenn x < ab ∨ x >= ende
+            {
+                deckung = WsDeckung(WsAbstandRechteck(lx + n * f/je_x[KACHEL_LX]; ly + n * f/je_x[KACHEL_LY]; f/hb; f/hh;
+                                                      f/r_ol; f/r_or; f/r_ur; f/r_ul)).
+                wenn deckung <= 0,0 { weiter. }
+            }
+            t | Vek4 = KachelAbtaste(b; u + n * f/je_x[KACHEL_U]; v + n * f/je_x[KACHEL_V]).
+            a | D32 = t/w * f/fa * deckung.
+            KachelMische(&z/pixel[N64(zeile + x)]; t/x * f/fr * a; t/y * f/fg * a; t/z * f/fb * a; a).
+        }
+    }
+
+    ## Der Teil der Zeile, der mindestens `einzug` Pixel tief in einem geraden abgerundeten Rechteck liegt
+    Kern || (*ego; f | *KachelForm; lx | D32; ay | D32; einzug | D32; von | G64; bis | G64) -> (ab | G64; ende | G64)
+    {
+        wenn ¬f/gerade ∨ ay > f/hh - einzug { ergo bis; bis. }
+        grenze | D32 = f/hb - einzug.
+        wenn ay > f/hh - einzug - f/r_max { grenze -= f/r_max. }
+        ab; ende |= WielandKachelzeichner/Mitte(f; lx; grenze; von; bis).
+        ergo ab; ende.
+    }
+
+    ZeileRasterung || (*ego; z | *KachelZiel; f | *KachelForm; y | G64; von | G64; bis | G64)
+    {
+        zeile | G64 = y * z/breite.
+        dx | D32 = D32(von) + 0,5 - f/ab_x.
+        dy | D32 = D32(y) + 0,5 - f/ab_y.
+        u | D32 = f/wert[KACHEL_U] + dx * f/je_x[KACHEL_U] + dy * f/je_y[KACHEL_U].
+        v | D32 = f/wert[KACHEL_V] + dx * f/je_x[KACHEL_V] + dy * f/je_y[KACHEL_V].
+        lx | D32 = f/wert[KACHEL_LX] + dx * f/je_x[KACHEL_LX] + dy * f/je_y[KACHEL_LX].
+        ly | D32 = f/wert[KACHEL_LY] + dx * f/je_x[KACHEL_LY] + dy * f/je_y[KACHEL_LY].
+        dichte | D32 = f/wert[KACHEL_RAND] + dx * f/je_x[KACHEL_RAND] + dy * f/je_y[KACHEL_RAND].
+        ab; ende |= ego/Kern(f; lx; Abs(ly); 0,5; von; bis).
+        für x | von..bis
+        {
+            n | D32 = D32(x - von).
+            ## Die Stelle im Muster; der Zuschlag hält sie auch links und oberhalb des Ursprungs positiv
+            i | N64 = N64(Boden(u + n * f/je_x[KACHEL_U]) + 1048576,0).
+            j | N64 = N64(Boden(v + n * f/je_x[KACHEL_V]) + 1048576,0).
+            schwelle | D32 = ego/bayer[(j - ((j |> 3) <| 3)) * 8 + (i - ((i |> 3) <| 3))].
+            wenn ¬(dichte + n * f/je_x[KACHEL_RAND] > schwelle) { weiter. }
+            a | D32 = f/fa.
+            wenn x < ab ∨ x >= ende
+            {
+                a = f/fa * WsDeckung(WsAbstandRechteck(lx + n * f/je_x[KACHEL_LX]; ly + n * f/je_x[KACHEL_LY]; f/hb; f/hh;
+                                                     f/r_ol; f/r_or; f/r_ur; f/r_ul)).
+            }
+            KachelDecke(&z/pixel[N64(zeile + x)]; f/farbe; N32(RasterByte(a))).
+        }
+    }
+
+    ZeileLinie || (*ego; z | *KachelZiel; f | *KachelForm; y | G64; von | G64; bis | G64)
+    {
+        zeile | G64 = y * z/breite.
+        dx | D32 = D32(von) + 0,5 - f/ab_x.
+        dy | D32 = D32(y) + 0,5 - f/ab_y.
+        lx | D32 = f/wert[KACHEL_LX] + dx * f/je_x[KACHEL_LX] + dy * f/je_y[KACHEL_LX].
+        ly | D32 = f/wert[KACHEL_LY] + dx * f/je_x[KACHEL_LY] + dy * f/je_y[KACHEL_LY].
+        rund | Bool = f/r_ol > 0,5.
+        für x | von..bis
+        {
+            n | D32 = D32(x - von).
+            längs | D32 = Abs(lx + n * f/je_x[KACHEL_LX]) - f/hb.
+            quer | D32 = Abs(ly + n * f/je_x[KACHEL_LY]).
+            d | D32 = quer - f/hh.
+            wenn d >= 0,5 { weiter. }
+            wenn rund
+            {
+                wenn längs > 0,0 { d = Wurzel(längs * längs + quer * quer) - f/hh. }
+            }
+            sonst { d = Max(längs; d). }
+            a | D32 = f/fa * WsDeckung(d).
+            KachelDecke(&z/pixel[N64(zeile + x)]; f/farbe; N32(RasterByte(a))).
+        }
+    }
+
+    ZeileBogen || (*ego; z | *KachelZiel; f | *KachelForm; y | G64; von | G64; bis | G64)
+    {
+        zeile | G64 = y * z/breite.
+        dx | D32 = D32(von) + 0,5 - f/ab_x.
+        dy | D32 = D32(y) + 0,5 - f/ab_y.
+        lx0 | D32 = f/wert[KACHEL_LX] + dx * f/je_x[KACHEL_LX] + dy * f/je_y[KACHEL_LX].
+        ly0 | D32 = f/wert[KACHEL_LY] + dx * f/je_x[KACHEL_LY] + dy * f/je_y[KACHEL_LY].
+        ## Weiter als ein halbes Pixel neben der Bahn liegt nichts, auch keine Kappe
+        groß | D32 = f/hb + f/hh + 0,5.
+        klein | D32 = Max(f/hb - f/hh - 0,5; 0,0).
+        voll | Bool = f/r_or >= 6,2831.
+        start | D32 = f/r_ol.
+        ax | D32 = Kos(start).
+        ay | D32 = Sin(start).
+        bx | D32 = Kos(start + f/r_or).
+        by | D32 = Sin(start + f/r_or).
+        für x | von..bis
+        {
+            n | D32 = D32(x - von).
+            lx | D32 = lx0 + n * f/je_x[KACHEL_LX].
+            ly | D32 = ly0 + n * f/je_x[KACHEL_LY].
+            q | D32 = lx * lx + ly * ly.
+            wenn q >= groß * groß ∨ q < klein * klein { weiter. }
+            d | D32 = Abs(Wurzel(q) - f/hb) - f/hh.
+            wenn ¬voll
+            {
+                winkel | D32 = Atan2(ly; lx) - start.
+                winkel = winkel - Boden(winkel : 6,2831853) * 6,2831853.
+                wenn winkel > f/r_or
+                {
+                    wenn f/r_ur > 0,5
+                    {
+                        da | D32 = Wurzel((lx - f/hb * ax) * (lx - f/hb * ax) + (ly - f/hb * ay) * (ly - f/hb * ay)).
+                        db | D32 = Wurzel((lx - f/hb * bx) * (lx - f/hb * bx) + (ly - f/hb * by) * (ly - f/hb * by)).
+                        d = Min(da; db) - f/hh.
+                    }
+                    sonst { d = Min(WsEndAbstand(lx; ly; ax; ay; f/hb; f/hh); WsEndAbstand(lx; ly; bx; by; f/hb; f/hh)). }
+                }
+            }
+            a | D32 = f/fa * WsDeckung(d).
+            KachelDecke(&z/pixel[N64(zeile + x)]; f/farbe; N32(RasterByte(a))).
+        }
+    }
+}
+
+## ---------------------------------------------------------------------------
+## Kacheln vergleichen und verteilen
+## ---------------------------------------------------------------------------
+
+## Nimmt alles auf, was eine Ecke zum Aussehen einer Form beiträgt
+KachelStreueEcke || (saat | N64; e | *ZeichenEcke) -> N64
+{
+    worte | [8]N64 = {}.
+    SpeicherKopieren(ObjektAlsBytes(&worte)/daten; ObjektAlsBytes(e)/daten; TypGröße(ZeichenEcke)).
+    h | N64 = saat.
+    für i | 0..8 { h = KachelStreue(h; worte[i]). }
+    ergo h.
+}
+
+impl WielandKachelzeichner
+{
+    ##* `einheit` hält Ziel und Texturen und muss länger leben als der Zeichner. Fehler: `KeinSpeicher`; dann ist nichts belegt
+    Neu || (einheit | *Softwaregrafikeinheit; wirt | *dyn Speicherwirt = umgebung/speicherwirt) -> (Ego; Fehler)
+    {
+        neu | Ego = { /einheit = einheit; /wirt = wirt }.
+        neu/kacheln = Liste[KachelZustand]/Neu(wirt).
+        neu/stücke = Liste[KachelStück]/Neu(wirt).
+        neu/befehle = Liste[KachelBefehl]/Neu(wirt).
+        neu/verweise = Liste[N32]/Neu(wirt).
+        neu/erf = Liste[D32]/Neu(wirt).
+        status | Fehler = neu/erf/VersucheReserviere(KACHEL_ERF_STELLEN + 1).
+        wenn status/IstNio() { ergo neu; status. }
+        für i | 0..KACHEL_ERF_STELLEN + 1
+        {
+            neu/erf/Anhängen(WsErf(D32(i) * (2,0 * KACHEL_ERF_ENDE) : D32(KACHEL_ERF_STELLEN) - KACHEL_ERF_ENDE)).
+        }
+        für i | 0..64 { neu/bayer[i] = WsBayer(D32(i % 8); D32(i : 8)). }
+        ergo neu; /KeinFehler.
+    }
+
+    ##* Vergisst das vorige Einzelbild: der nächste Aufruf von `Zeichne` malt alles
+    Verwerfen || (*ego)
+    {
+        ego/gültig = unwahr.
+    }
+
+    ##* Hat der letzte Aufruf von `Zeichne` etwas gemalt? Sonst zeigt das Ziel schon das richtige Bild.
+    Geändert || (*ego) -> Bool
+    {
+        ergo ego/gemalt > 0.
+    }
+
+    ##* Wie viele Kacheln der letzte Aufruf gemalt hat und wie viele das Ziel hat
+    Kachelzahl || (*ego) -> (gemalt | N64; gesamt | N64)
+    {
+        ergo ego/gemalt; ego/kacheln/länge.
+    }
+
+    ##* Das kleinste Rechteck in Pixeln um alles, was der letzte Aufruf gemalt hat; leer, wenn nichts
+    Malbereich || (*ego) -> Schnittbereich
+    {
+        ergo ego/bereich.
+    }
+
+    ##* Bringt `liste` auf dem Grund `hintergrund` in die Farbtextur `ziel` (`Rgba8`) und malt dabei nur Kacheln, die
+    ##* seit dem vorigen Aufruf mit diesem Ziel anders aussehen. Mit `schriften` werden vorher geänderte Atlasseiten
+    ##* hochgeladen. Außerhalb eines Durchgangs.
+    ##* Fehler: `KeinSpeicher`; dann ist nichts gemalt, und der nächste Aufruf malt alles
+    Zeichne || (*ego; liste | *Zeichenliste; ziel | Texturkennung; hintergrund | Farbe;
+                schriften | Option[*Schriftsatz] = /Nichts) -> Fehler
+    {
+        einheit | *Softwaregrafikeinheit = ego/einheit.
+        wenn einheit/zustand/im_durchgang { StdKern/Panik(»WielandKachelzeichner: der Durchgang ist noch nicht beendet«). }
+        weiche schriften
+        {
+            /Etwas(s) => { s/Hochladen(). }
+            /Nichts   => {}
+        }
+        bild | *Bild = einheit/TexturBild(ziel).
+        breite | G64 = G64(bild/breite).
+        höhe | G64 = G64(bild/höhe).
+        alles | Bool = ¬ego/gültig ∨ ego/ziel/kennung != ziel/kennung ∨ ego/ziel/generation != ziel/generation
+            ∨ einheit/TexturStand(ziel; 0; 0; bild/breite; bild/höhe) != ego/ziel_stand.
+        ego/gemalt = 0.
+        ego/bereich = {}.
+        ## Bis alles fertig ist, gilt nichts: nach einem Fehler beginnt der nächste Aufruf von vorn
+        ego/gültig = unwahr.
+
+        ego/Einteilen(bild/breite; bild/höhe; hintergrund) oder_ergo.
+        ego/Sammeln(liste; ziel; breite; höhe) oder_ergo.
+        ego/Verteilen(liste; breite; höhe; alles) oder_ergo.
+
+        z | KachelZiel = { /pixel = bild/Pixel(); /breite = breite }.
+        verweise | []N32 = ego/verweise/Sicht().
+        stücke | []KachelStück = ego/stücke/Sicht().
+        kacheln | []KachelZustand = ego/kacheln/Sicht().
+        x0 | N64 = N64/MAX.
+        y0 | N64 = N64/MAX.
+        x1 | N64 = 0.
+        y1 | N64 = 0.
+        für i | 0..kacheln/länge
+        {
+            k | *KachelZustand = &kacheln[i].
+            k/alt = k/neu.
+            wenn ¬k/malen { weiter. }
+            KachelFläche(&z; i; ego/spalten; breite; höhe).
+            wenn ¬k/verdeckt
+            {
+                für y | z/y0..z/y1 { ego/Fülle(&z; y * breite + z/x0; z/x1 - z/x0; hintergrund). }
+            }
+            für v | k/anfang..k/anfang + k/anzahl { ego/MaleStück(&z; liste; &stücke[N64(verweise[v])]). }
+            ego/gemalt += 1.
+            wenn N64(z/x0) < x0 { x0 = N64(z/x0). }
+            wenn N64(z/y0) < y0 { y0 = N64(z/y0). }
+            wenn N64(z/x1) > x1 { x1 = N64(z/x1). }
+            wenn N64(z/y1) > y1 { y1 = N64(z/y1). }
+        }
+        ego/ziel_stand = einheit/TexturStand(ziel; 0; 0; bild/breite; bild/höhe).
+        wenn ego/gemalt > 0
+        {
+            ego/bereich = { /x = x0; /y = y0; /breite = x1 - x0; /höhe = y1 - y0 }.
+            ego/ziel_stand = einheit/TexturGeändert(ziel).
+        }
+        ego/ziel = ziel.
+        ego/gültig = wahr.
+        ergo /KeinFehler.
+    }
+
+    ## Legt die Kacheln an und setzt ihre Streuwerte auf den Hintergrund
+    Einteilen || (*ego; breite | N64; höhe | N64; hintergrund | Farbe) -> Fehler
+    {
+        ego/spalten = (breite + KACHEL_SEITE - 1) : KACHEL_SEITE.
+        ego/zeilen = (höhe + KACHEL_SEITE - 1) : KACHEL_SEITE.
+        anzahl | N64 = ego/spalten * ego/zeilen.
+        ## Andere Maße heißt anderes Ziel: `Zeichne` malt dann ohnehin alles
+        ego/kacheln/VersucheReserviere(anzahl) oder_ergo.
+        solange ego/kacheln/länge < anzahl { ego/kacheln/Anhängen({}). }
+        ego/kacheln/länge = anzahl.
+        saat | N64 = KachelStreue(N64(hintergrund/r) * 65536 + N64(hintergrund/g) * 256 + N64(hintergrund/b);
+                                  N64(hintergrund/a)).
+        kacheln | []KachelZustand = ego/kacheln/Sicht().
+        für i | 0..anzahl
+        {
+            k | *KachelZustand = &kacheln[i].
+            k/neu = saat.
+            k/anzahl = 0.
+            k/malen = unwahr.
+            k/verdeckt = unwahr.
+        }
+        ergo /KeinFehler.
+    }
+
+    ## Löst Schnittbereich und Textur eines Befehls auf; liefert den Streuwert von beidem
+    Befehl || (*ego; b | *ZeichenBefehl; ziel | Texturkennung; breite | G64; höhe | G64)
+        -> (befehl | KachelBefehl = {}; streuwert | N64 = 0)
+    {
+        k | KachelBefehl = {}.
+        wenn b/bereich/x >= N64(breite) ∨ b/bereich/y >= N64(höhe) { ergo k; 0. }
+        k/x0 = G64(b/bereich/x).
+        k/y0 = G64(b/bereich/y).
+        k/x1 = breite.
+        wenn b/bereich/breite < N64(breite - k/x0) { k/x1 = k/x0 + G64(b/bereich/breite). }
+        k/y1 = höhe.
+        wenn b/bereich/höhe < N64(höhe - k/y0) { k/y1 = k/y0 + G64(b/bereich/höhe). }
+        h | N64 = KachelStreue(N64(k/x0) * 65536 + N64(k/y0); N64(k/x1) * 65536 + N64(k/y1)).
+        wenn b/hat_textur
+        {
+            wenn b/textur/kennung == ziel/kennung { StdKern/Panik(»WielandKachelzeichner: das Ziel ist zugleich Textur«). }
+            quelle | *Bild = ego/einheit/TexturBild(b/textur).
+            k/pixel = quelle/Pixel().
+            k/breite = G64(quelle/breite).
+            k/höhe = G64(quelle/höhe).
+            h = KachelStreue(h; N64(b/textur/kennung) * 4294967296 + N64(b/textur/generation)).
+        }
+        ergo k; h.
+    }
+
+    ## Geht die Zeichenliste durch, sammelt die sichtbaren Formen und nimmt sie in die Streuwerte ihrer Kacheln auf
+    Sammeln || (*ego; liste | *Zeichenliste; ziel | Texturkennung; breite | G64; höhe | G64) -> Fehler
+    {
+        ego/stücke/länge = 0.
+        ego/befehle/länge = 0.
+        ecken | []ZeichenEcke = liste/ecken/Sicht().
+        indizes | []N32 = liste/indizes/Sicht().
+        kacheln | []KachelZustand = ego/kacheln/Sicht().
+        für nr | 0..liste/befehle/länge
+        {
+            b | *ZeichenBefehl = &liste/befehle[nr].
+            befehl; streuwert |= ego/Befehl(b; ziel; breite; höhe).
+            ego/befehle/VersucheAnhängen(befehl) oder_ergo.
+            wenn befehl/x0 >= befehl/x1 ∨ befehl/y0 >= befehl/y1 { weiter. }
+            i | N64 = b/erster.
+            ende | N64 = b/erster + b/anzahl.
+            solange i + 3 <= ende
+            {
+                erster | N64 = i.
+                a | N64 = N64(indizes[i]).
+                viereck | Bool = unwahr.
+                wenn i + 6 <= ende
+                {
+                    viereck = N64(indizes[i + 1]) == a + 1 ∧ N64(indizes[i + 2]) == a + 2 ∧ N64(indizes[i + 3]) == a
+                        ∧ N64(indizes[i + 4]) == a + 2 ∧ N64(indizes[i + 5]) == a + 3.
+                }
+                ## Ein Dreieck ist hier ein Viereck, dessen letzte beiden Ecken zusammenfallen
+                ea | *ZeichenEcke = &ecken[a].
+                eb | *ZeichenEcke = &ecken[N64(indizes[i + 1])].
+                ec | *ZeichenEcke = &ecken[N64(indizes[i + 2])].
+                ed | *ZeichenEcke = ec.
+                i += 3.
+                wenn viereck
+                {
+                    ed = &ecken[a + 3].
+                    i += 3.
+                }
+
+                ## Umriss in Pixeln; Ecken ohne brauchbaren Ort zeichnen nichts
+                gerade | Bool = viereck.
+                wenn gerade { gerade = KachelIstGerade(ea; eb; ec; ed). }
+                xa | D32 = ea/x.
+                xb | D32 = ec/x.
+                ya | D32 = ea/y.
+                yb | D32 = ec/y.
+                wenn ¬gerade
+                {
+                    xa = Min(Min(ea/x; eb/x); Min(ec/x; ed/x)).
+                    xb = Max(Max(ea/x; eb/x); Max(ec/x; ed/x)).
+                    ya = Min(Min(ea/y; eb/y); Min(ec/y; ed/y)).
+                    yb = Max(Max(ea/y; eb/y); Max(ec/y; ed/y)).
+                    summe | D32 = ea/x + eb/x + ec/x + ed/x + ea/y + eb/y + ec/y + ed/y.
+                    wenn summe - summe != 0,0 { weiter. }
+                }
+                wenn xb <= D32(befehl/x0) ∨ yb <= D32(befehl/y0) ∨ xa >= D32(befehl/x1) ∨ ya >= D32(befehl/y1) { weiter. }
+                s | KachelStück = {
+                    /x0 = G64(Boden(Max(xa; D32(befehl/x0)))); /y0 = G64(Boden(Max(ya; D32(befehl/y0))));
+                    /x1 = G64(Decke(Min(xb; D32(befehl/x1)))); /y1 = G64(Decke(Min(yb; D32(befehl/y1))));
+                    /befehl = nr; /erster = erster; /viereck = viereck
+                }.
+                wenn gerade { gerade = KachelIstEben(ea; eb; ec; ed). }
+                modus | N32 = N32(Begrenze(ea/modus + 0,5; 0,0; 7,0)).
+                s/deckend = gerade ∧ ea/farbe/a == 255 ∧ (modus == 1 ∨ modus == 4).
+
+                ## Bei geraden Formen sagen zwei gegenüberliegende Ecken schon alles
+                h | N64 = KachelStreueEcke(KachelStreueEcke(streuwert; ea); ec).
+                wenn ¬gerade { h = KachelStreueEcke(KachelStreueEcke(h; eb); ed). }
+                wenn modus == 0 ∨ modus == 3 { h = KachelStreue(h; ego/TexelStand(b; &befehl; ea; eb; ec; ed)). }
+
+                ego/stücke/VersucheAnhängen(s) oder_ergo.
+                für ky | N64(s/y0) : KACHEL_SEITE..N64(s/y1 - 1) : KACHEL_SEITE + 1
+                {
+                    für kx | N64(s/x0) : KACHEL_SEITE..N64(s/x1 - 1) : KACHEL_SEITE + 1
+                    {
+                        k | *KachelZustand = &kacheln[ky * ego/spalten + kx].
+                        k/neu = KachelStreue(k/neu; h).
+                        k/anzahl += 1.
+                    }
+                }
+            }
+        }
+        ergo /KeinFehler.
+    }
+
+    ## Der Stand der Texel, die die Form liest
+    TexelStand || (*ego; b | *ZeichenBefehl; befehl | *KachelBefehl; ea | *ZeichenEcke; eb | *ZeichenEcke; ec | *ZeichenEcke;
+                   ed | *ZeichenEcke) -> N64
+    {
+        wenn ¬b/hat_textur { ergo 0. }
+        u0 | D32 = Min(Min(ea/u; eb/u); Min(ec/u; ed/u)).
+        u1 | D32 = Max(Max(ea/u; eb/u); Max(ec/u; ed/u)).
+        v0 | D32 = Min(Min(ea/v; eb/v); Min(ec/v; ed/v)).
+        v1 | D32 = Max(Max(ea/v; eb/v); Max(ec/v; ed/v)).
+        ## Der Filter liest bis zu einem Texel daneben; außerhalb gelten die Randwerte
+        tb | D32 = D32(befehl/breite).
+        th | D32 = D32(befehl/höhe).
+        x0 | D32 = Begrenze(Boden(u0 * tb - 0,5); 0,0; tb - 1,0).
+        y0 | D32 = Begrenze(Boden(v0 * th - 0,5); 0,0; th - 1,0).
+        x1 | D32 = Begrenze(Decke(u1 * tb + 0,5); 1,0; tb).
+        y1 | D32 = Begrenze(Decke(v1 * th + 0,5); 1,0; th).
+        ergo ego/einheit/TexturStand(b/textur; N64(x0); N64(y0); N64(x1); N64(y1)).
+    }
+
+    ## Bestimmt, welche Kacheln zu malen sind, und gibt jeder ihre Formen
+    Verteilen || (*ego; liste | *Zeichenliste; breite | G64; höhe | G64; alles | Bool) -> Fehler
+    {
+        kacheln | []KachelZustand = ego/kacheln/Sicht().
+        summe | N64 = 0.
+        für i | 0..kacheln/länge
+        {
+            k | *KachelZustand = &kacheln[i].
+            k/malen = alles ∨ k/neu != k/alt.
+            k/anfang = summe.
+            wenn k/malen { summe += k/anzahl. }
+            k/anzahl = 0.
+        }
+        ego/verweise/VersucheReserviere(summe) oder_ergo.
+        solange ego/verweise/länge < summe { ego/verweise/Anhängen(0). }
+        wenn summe == 0 { ergo /KeinFehler. }
+
+        verweise | []N32 = ego/verweise/Sicht().
+        z | KachelZiel = {}.
+        für nr | 0..ego/stücke/länge
+        {
+            s | *KachelStück = &ego/stücke[nr].
+            für ky | N64(s/y0) : KACHEL_SEITE..N64(s/y1 - 1) : KACHEL_SEITE + 1
+            {
+                für kx | N64(s/x0) : KACHEL_SEITE..N64(s/x1 - 1) : KACHEL_SEITE + 1
+                {
+                    i | N64 = ky * ego/spalten + kx.
+                    k | *KachelZustand = &kacheln[i].
+                    wenn ¬k/malen { weiter. }
+                    wenn s/deckend
+                    {
+                        KachelFläche(&z; i; ego/spalten; breite; höhe).
+                        wenn ego/Verdeckt(liste; s; &z)
+                        {
+                            ## Alles darunter bleibt unsichtbar
+                            k/anzahl = 0.
+                            k/verdeckt = wahr.
+                        }
+                    }
+                    verweise[k/anfang + k/anzahl] = N32(nr).
+                    k/anzahl += 1.
+                }
+            }
+        }
+        ergo /KeinFehler.
+    }
+
+    ## Deckt die Form (achsenparallel, einfarbig, undurchsichtig) jedes Pixel der Kachel `z` ganz?
+    Verdeckt || (*ego; liste | *Zeichenliste; s | *KachelStück; z | *KachelZiel) -> Bool
+    {
+        wenn s/x0 > z/x0 ∨ s/y0 > z/y0 ∨ s/x1 < z/x1 ∨ s/y1 < z/y1 { ergo unwahr. }
+        a | *ZeichenEcke = &liste/ecken[N64(liste/indizes[s/erster])].
+        c | *ZeichenEcke = &liste/ecken[N64(liste/indizes[s/erster + 2])].
+        links | D32 = D32(z/x0) + 0,5.
+        oben | D32 = D32(z/y0) + 0,5.
+        rechts | D32 = D32(z/x1) - 0,5.
+        unten | D32 = D32(z/y1) - 0,5.
+        wenn a/modus > 3,5 { ergo a/x < links ∧ a/y < oben ∧ c/x > rechts ∧ c/y > unten. }
+        ## Abgerundetes Rechteck: ganz innerhalb von Rahmen und Rundungen
+        mx | D32 = a/x - a/lx.
+        my | D32 = a/y - a/ly.
+        ax | D32 = Max(Abs(links - mx); Abs(rechts - mx)).
+        ay | D32 = Max(Abs(oben - my); Abs(unten - my)).
+        einzug | D32 = Max(a/rand; 0,0) + 0,52.
+        r | D32 = Max(Max(Max(a/r_ol; a/r_or); Max(a/r_ur; a/r_ul)); 0,0).
+        ergo ax <= a/hb - einzug ∧ ay <= a/hh - einzug ∧ (ax <= a/hb - einzug - r ∨ ay <= a/hh - einzug - r).
+    }
+}
+
+## Setzt die Grenzen der Kachel `nr` in `z`
+KachelFläche || (z | *KachelZiel; nr | N64; spalten | N64; breite | G64; höhe | G64)
+{
+    z/x0 = G64(nr % spalten * KACHEL_SEITE).
+    z/y0 = G64(nr : spalten * KACHEL_SEITE).
+    z/x1 = KachelKlein(z/x0 + KACHEL_SEITE; breite).
+    z/y1 = KachelKlein(z/y0 + KACHEL_SEITE; höhe).
+}
+
+impl StdKern/MitFreigabe für WielandKachelzeichner
+{
+    ##* Gibt den Speicher zurück; Ziel und Texturen gehören der Grafikeinheit
+    Freigeben || (*ego)
+    {
+        ego/kacheln/Freigeben().
+        ego/stücke/Freigeben().
+        ego/befehle/Freigeben().
+        ego/verweise/Freigeben().
+        ego/erf/Freigeben().
+        ego/gültig = unwahr.
+    }
+}

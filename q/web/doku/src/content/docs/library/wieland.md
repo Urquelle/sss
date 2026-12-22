@@ -155,6 +155,27 @@ status |= gz/Zeichne(ui/Zeichenliste(); ziel; /Etwas(hintergrund); /Etwas(&satz)
 einheit/EinzelbildBeenden().
 ```
 
+Without a graphics card, `WielandKachelzeichner` is the fast way. It paints the same list straight into a texture of the
+`Softwaregrafikeinheit`, outside of a pass, and the result matches the shader up to rounding. It splits the target into
+tiles of 64 × 64 pixels and repaints only the tiles whose content differs from the previous call; a new glyph in the
+atlas or new pixels in an image count as a difference only where they are shown.
+
+```sss fragment
+kz; fehler |= WielandKachelzeichner/Neu(&einheit).
+final kz/Freigeben().
+status |= kz/Zeichne(ui/Zeichenliste(); ziel; hintergrund; /Etwas(&satz)).
+wenn kz/Geändert() { gezeigt |= fenster/Zeige(einheit/TexturBild(ziel)). }
+```
+
+| Method | Meaning |
+|---|---|
+| `Neu(einheit)` | `einheit` is a `*Softwaregrafikeinheit` and must outlive the painter |
+| `Zeichne(liste; ziel; hintergrund; schriften)` | Repaints the changed tiles of the `Rgba8` texture `ziel` |
+| `Geändert()`, `Kachelzahl()`, `Malbereich()` | Did the last call paint anything, how many tiles of how many, and the smallest rectangle around them |
+| `Verwerfen()` | The next call repaints everything |
+
+The runnable example `d/beispiel_wieland_kacheln.sss` prints the number of painted tiles per frame.
+
 ## Text and symbols
 
 `Schriftsatz/Neu(&einheit)` loads the five embedded fonts (Inter Regular and Medium, Geist Medium, Geist Mono, and
@@ -615,7 +636,8 @@ includes them on its »Betrieb« and »Assistent« tabs.
 
 `WielandAnwendung` connects the core with a `Fenster` and a `Grafikeinheit` and runs the whole loop. On Windows it
 draws on the graphics card through `D3D12Grafikeinheit` and falls back to the `Softwaregrafikeinheit` when D3D12 is
-missing or cannot create a surface; elsewhere (or with `/software = wahr`) it draws on the processor. Without a window
+missing or cannot create a surface; elsewhere (or with `/software = wahr`) it draws on the processor with
+`WielandKachelzeichner`, which repaints only what changed. Without a window
 system (WebAssembly, no X server) `Neu` returns `NichtUnterstützt` and asks for nothing.
 
 ```sss fragment

@@ -31,7 +31,14 @@ SoftTextur || schablone
     breite   | N64.
     höhe     | N64.
     geliehen | Bool.          ## gehört einer Oberfläche
+    ## Zählt die Änderungen am Inhalt (`TexturStand`)
+    stand    | N64.
+    ## Je Zelle aus TEXTUR_ZELLE × TEXTUR_ZELLE Pixeln der Stand ihrer letzten Änderung; leer: überall `stand`
+    zellen   | []N64.
 }
+
+## Kantenlänge der Zellen, für die eine Textur sich Änderungen einzeln merkt
+TEXTUR_ZELLE || 32.
 
 SoftOberfläche || schablone
 {
@@ -440,6 +447,74 @@ AttributLies || (format | Attributformat; bytes | []N8) -> Vek4
     ergo gelesen.
 }
 
+## Siehe `Softwaregrafikeinheit/TexturStand`
+SoftStand || (t | *SoftTextur; x0 | N64; y0 | N64; x1 | N64; y1 | N64) -> N64
+{
+    wenn t/zellen/länge == 0 { ergo t/stand. }
+    wenn x0 >= x1 ∨ y0 >= y1 ∨ x0 >= t/breite ∨ y0 >= t/höhe { ergo 0. }
+    spalten | N64 = (t/breite + TEXTUR_ZELLE - 1) : TEXTUR_ZELLE.
+    zeilen | N64 = (t/höhe + TEXTUR_ZELLE - 1) : TEXTUR_ZELLE.
+    bis_s | N64 = (x1 - 1) : TEXTUR_ZELLE + 1.
+    wenn bis_s > spalten { bis_s = spalten. }
+    bis_z | N64 = (y1 - 1) : TEXTUR_ZELLE + 1.
+    wenn bis_z > zeilen { bis_z = zeilen. }
+    jüngster | N64 = 0.
+    für z | y0 : TEXTUR_ZELLE..bis_z
+    {
+        für s | x0 : TEXTUR_ZELLE..bis_s
+        {
+            wenn t/zellen[z * spalten + s] > jüngster { jüngster = t/zellen[z * spalten + s]. }
+        }
+    }
+    ergo jüngster.
+}
+
+## Irgendwo in der Textur hat sich etwas geändert
+SoftGeändert || (t | *SoftTextur)
+{
+    t/stand += 1.
+    für i | 0..t/zellen/länge { t/zellen[i] = t/stand. }
+}
+
+## Kopiert `quelle` in die Textur und merkt sich, welche Zellen dabei andere Pixel bekommen
+SoftÜbernimm || (t | *SoftTextur; quelle | []Farbe; wirt | *dyn Speicherwirt)
+{
+    spalten | N64 = (t/breite + TEXTUR_ZELLE - 1) : TEXTUR_ZELLE.
+    zeilen | N64 = (t/höhe + TEXTUR_ZELLE - 1) : TEXTUR_ZELLE.
+    wenn t/zellen/länge == 0 ∧ spalten * zeilen > 1
+    {
+        ## Fehlt der Speicher, gilt jede Änderung für die ganze Textur
+        zellen; f |= FeldAnfordern(N64; spalten * zeilen; wirt).
+        wenn f/IstIo()
+        {
+            t/zellen = zellen.
+            für i | 0..zellen/länge { t/zellen[i] = t/stand. }
+        }
+    }
+    ziel | []N8 = AlsBytes(t/bild/Pixel()).
+    neu | []N8 = AlsBytes(quelle).
+    stand | N64 = t/stand + 1.
+    für y | 0..t/höhe
+    {
+        zelle | N64 = y : TEXTUR_ZELLE * spalten.
+        x | N64 = 0.
+        solange x < t/breite
+        {
+            breite | N64 = t/breite - x.
+            wenn breite > TEXTUR_ZELLE { breite = TEXTUR_ZELLE. }
+            ab | N64 = (y * t/breite + x) * 4.
+            wenn SpeicherVergleichen(ziel/daten + ab; neu/daten + ab; breite * 4) != 0
+            {
+                SpeicherKopieren(ziel/daten + ab; neu/daten + ab; breite * 4).
+                t/stand = stand.
+                wenn t/zellen/länge > 0 { t/zellen[zelle] = stand. }
+            }
+            x += TEXTUR_ZELLE.
+            zelle += 1.
+        }
+    }
+}
+
 SoftPufferBytes || (p | *SoftPuffer) -> []N8
 {
     worte | []N32 = p/worte/Sicht().
@@ -518,6 +593,36 @@ impl Softwaregrafikeinheit
         t | SoftTextur = ego/texturen/Entferne(textur/kennung; textur/generation).
         t/bild/Freigeben().
         t/tiefen/Freigeben().
+        FeldFreigeben(t/zellen; ego/Wirt()).
+    }
+
+    ##* Das Bild hinter einer `Rgba8`-Textur, ohne Kopie: für Programme, die es selbst zeigen oder auswerten. Es gilt, bis
+    ##* die Textur zerstört wird oder ihre Oberfläche eine neue Größe bekommt. Wer hineinzeichnet, meldet das mit
+    ##* `TexturGeändert`.
+    TexturBild || (*ego; textur | Texturkennung) -> *Bild
+    {
+        t | *SoftTextur = ego/Textur(textur).
+        weiche t/format
+        {
+            /Rgba8    => {}
+            /Tiefe32F => { StdKern/Panik(»Grafikeinheit: eine Tiefentextur ist kein Bild«). }
+        }
+        ergo &t/bild.
+    }
+
+    ##* Meldet, dass sich irgendwo in der Textur etwas geändert hat; liefert den neuen Stand
+    TexturGeändert || (*ego; textur | Texturkennung) -> N64
+    {
+        t | *SoftTextur = ego/Textur(textur).
+        SoftGeändert(t).
+        ergo t/stand.
+    }
+
+    ##* Der Stand der jüngsten Änderung im Ausschnitt `x0..x1`, `y0..y1` (Pixel) der Textur. Bleibt er gleich, sind es auch
+    ##* die Pixel; er kann steigen, obwohl sich nur ein Nachbar des Ausschnitts geändert hat.
+    TexturStand || (*ego; textur | Texturkennung; x0 | N64; y0 | N64; x1 | N64; y1 | N64) -> N64
+    {
+        ergo SoftStand(ego/Textur(textur); x0; y0; x1; y1).
     }
 
     ## Zeichnet `anzahl` Vertices als Dreiecksliste
@@ -744,9 +849,7 @@ impl Grafikeinheit für Softwaregrafikeinheit
         {
             StdKern/Panik(»Grafikeinheit: Bild und Textur sind verschieden groß«).
         }
-        ziel | []Farbe = t/bild/Pixel().
-        quelle | []Farbe = bild/Pixel().
-        für i | 0..ziel/länge { ziel[i] = quelle[i]. }
+        SoftÜbernimm(t; bild/Pixel(); ego/Wirt()).
     }
 
     LeseTextur || (*ego; textur | Texturkennung; wirt | *dyn Speicherwirt = umgebung/speicherwirt)
@@ -897,6 +1000,7 @@ impl Grafikeinheit für Softwaregrafikeinheit
         }
         breite | N64 = farbe/breite.
         höhe | N64 = farbe/höhe.
+        SoftGeändert(farbe).
         weiche durchgang/farbe_leeren
         {
             /Nichts   => {}
@@ -1025,6 +1129,7 @@ impl Grafikeinheit für Softwaregrafikeinheit
             {
                 texturen[i]/wert/bild/Freigeben().
                 texturen[i]/wert/tiefen/Freigeben().
+                FeldFreigeben(texturen[i]/wert/zellen; ego/Wirt()).
             }
         }
         ego/puffer/Leeren().

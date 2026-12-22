@@ -5,7 +5,8 @@
 ## `WielandAnwendung` verbindet den plattformfreien `Wieland`-Kern mit einem `Fenster` und einer `Grafikeinheit`:
 ## Sie öffnet das Fenster, wählt die Grafik (unter Windows bei einem sichtbaren Fenster `D3D12Grafikeinheit` und, wenn D3D12
 ## fehlt oder die Oberfläche nicht anlegen kann, die `Softwaregrafikeinheit`; sonst gleich die Software), lädt die Schriften und
-## legt Kern und `WielandGrafikzeichner` an. `NächstesEinzelbild` ist dann die ganze Schleife:
+## legt Kern und Zeichner an: auf der Grafikkarte den `WielandGrafikzeichner`, auf dem Rechner den `WielandKachelzeichner`, der
+## nur geänderte Kacheln neu malt. `NächstesEinzelbild` ist dann die ganze Schleife:
 ##
 ##     app; f |= WielandAnwendung/Neu({ /titel = »Hallo«; /breite = 420; /höhe = 300 }).
 ##     wenn f/IstNio() { ergo 1. }
@@ -29,6 +30,7 @@
 #lade "../grafik/d3d12.sss"
 #lade "kern.sss"
 #lade "grafikzeichner.sss"
+#lade "kachelzeichner.sss"
 
 ## So lange darf ein Einzelbild bei laufender Animation höchstens dauern, in Sekunden (rund 60 je Sekunde)
 ANWENDUNG_TAKT || 0,016.
@@ -71,17 +73,19 @@ AnwendungsZustand || schablone
     software    | Softwaregrafikeinheit.
     oberfläche  | Oberfläche.
     schriften   | Schriftsatz.
+    ## Einer von beiden: der Grafikzeichner auf der Grafikkarte, der Kachelzeichner auf dem Rechner
     zeichner    | WielandGrafikzeichner.
+    kacheln     | WielandKachelzeichner.
     ui          | Wieland.
     ablage      | Textwirt.
-    ## Die Zeichenliste und der Hintergrund des zuletzt gezeigten Einzelbilds: ein gleiches Einzelbild wird nicht noch
-    ## einmal gerastert und gezeigt
+    ## Nur für die Grafikkarte: Zeichenliste und Hintergrund des zuletzt gezeigten Einzelbilds. Ein gleiches Einzelbild wird
+    ## nicht noch einmal gezeichnet und gezeigt; auf dem Rechner weiß das der Kachelzeichner selbst
     zuletzt     | Zeichenliste.
     zuletzt_hintergrund | Farbe.
     ## Das Bild auf dem Schirm stimmt nicht mehr (neu, andere Größe, Fehler)
     schmutzig   | Bool.
     uhr         | Uhr.
-    hat_fenster, hat_oberfläche, hat_schriften, hat_zeichner, hat_ui, hat_ablage, hat_zuletzt | Bool.
+    hat_fenster, hat_oberfläche, hat_schriften, hat_zeichner, hat_kacheln, hat_ui, hat_ablage, hat_zuletzt | Bool.
     ## `/Nichts`: dem System folgen
     fester_modus | Option[Farbmodus].
     schema      | Farbschema.
@@ -144,6 +148,14 @@ impl AnwendungsZustand
         ego/schriften = s.
         ego/hat_schriften = wahr.
 
+        wenn art == /Software
+        {
+            k; j |= WielandKachelzeichner/Neu(&ego/software; ego/wirt).
+            wenn j/IstNio() { ego/Abbauen(). ergo j. }
+            ego/kacheln = k.
+            ego/hat_kacheln = wahr.
+            ergo /KeinFehler.
+        }
         z; i |= WielandGrafikzeichner/Neu(einheit; ego/wirt).
         wenn i/IstNio() { ego/Abbauen(). ergo i. }
         ego/zeichner = z.
@@ -155,6 +167,7 @@ impl AnwendungsZustand
     Abbauen || (*ego)
     {
         wenn ego/hat_zeichner { ego/zeichner/Freigeben(). ego/hat_zeichner = unwahr. }
+        wenn ego/hat_kacheln { ego/kacheln/Freigeben(). ego/hat_kacheln = unwahr. }
         wenn ego/hat_schriften { ego/schriften/Freigeben(). ego/hat_schriften = unwahr. }
         wenn ego/art != /Keine
         {
@@ -409,6 +422,11 @@ impl AnwendungsZustand
     Zeichne || (*ego)
     {
         wenn ego/minimiert { ergo. }
+        wenn ego/hat_kacheln
+        {
+            ego/ZeichneKacheln().
+            ergo.
+        }
         wenn ego/Unverändert() { ergo. }
         einheit | *dyn Grafikeinheit = ego/Einheit().
         ziel | Texturkennung = einheit/AktuelleTextur(ego/oberfläche).
@@ -420,6 +438,27 @@ impl AnwendungsZustand
         gezeigt | Fehler = einheit/Präsentieren(ego/oberfläche).
         wenn gezeigt/IstNio() { ego/fehler = gezeigt. ergo. }
         ego/Merke().
+    }
+
+    ## Dasselbe auf dem Rechner: malt die geänderten Kacheln und zeigt das Bild nur, wenn es welche gab
+    ZeichneKacheln || (*ego)
+    {
+        wenn ego/schmutzig { ego/kacheln/Verwerfen(). }
+        ziel | Texturkennung = ego/software/AktuelleTextur(ego/oberfläche).
+        hintergrund | Farbe = ego/ui/palette/Farbe(/Hintergrund).
+        gezeichnet | Fehler = ego/kacheln/Zeichne(ego/ui/Zeichenliste(); ziel; hintergrund; /Etwas(&ego/schriften)).
+        wenn gezeichnet/IstNio()
+        {
+            ego/schmutzig = wahr.
+            ego/fehler = gezeichnet.
+            ergo.
+        }
+        wenn ¬ego/schmutzig ∧ ¬ego/kacheln/Geändert() { ergo. }
+        ## Bis das Bild auf dem Schirm steht, fehlt es dort: scheitert das Zeigen, malt das nächste Einzelbild alles
+        ego/schmutzig = wahr.
+        gezeigt | Fehler = ego/software/Präsentieren(ego/oberfläche).
+        wenn gezeigt/IstNio() { ego/fehler = gezeigt. ergo. }
+        ego/schmutzig = unwahr.
     }
 
     ## Das Herz der Schleife, siehe `WielandAnwendung/NächstesEinzelbild`
