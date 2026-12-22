@@ -3142,7 +3142,11 @@ vm_routine_ausführen_kern(
 ende:
     if (!erg.erfolgreich && erg.halt == NULL && tiefe >= 0)
     {
-        erg.fehler_stelle = vm_stelle(prog, &rahmen_stapel[tiefe]);
+        // Nach einem Abbruch zählt der erste Fehler, und `prog` ist für einen aufgegebenen Faden vielleicht schon fort
+        if (faden == NULL || !vm_lauf_abgebrochen(faden->lauf))
+        {
+            erg.fehler_stelle = vm_stelle(prog, &rahmen_stapel[tiefe]);
+        }
         if (inspektion != NULL)
         {
             ebene.tiefe = tiefe;
