@@ -24,6 +24,11 @@ void spf_fremd_vorbereiten(SPF_fremd_t* fremd);
 // Ein aufgegebener Faden steckt noch in fremdem Code: nichts mehr entladen oder freigeben
 void spf_fremd_behalten(SPF_fremd_t* fremd);
 
+// Ob es `symbol` auf dieser Plattform geben kann: im WebAssembly-Modul steht das vor dem Lauf fest
+// (vm_fremd_web.c), sonst zeigt es sich erst beim Laden der Bibliothek. `bibliothek` NULL: Aufruf über einen
+// C-Funktionszeiger.
+w32 spf_fremd_vorhanden(const SPF_ir_bibliothek_t* bibliothek, BIS_text_t symbol);
+
 // Adresse von `symbol` in der Bibliothek; lädt sie beim ersten Mal. NULL mit Meldung in `fehler`.
 void* spf_fremd_symbol(
     SPF_fremd_t* fremd,
@@ -38,6 +43,7 @@ typedef struct SPF_fremd_ergebnis_t
     n64 gleit;
     n64 ganz2;
     n64 gleit2;
+    w32 anhalten; // nur WebAssembly: das Ergebnis kommt erst später, die VM hält an
 } SPF_fremd_ergebnis_t;
 
 // Ruft `ziel` nach der C-ABI des Hosts. `argumente[i]` sind die Bits des i-ten Werts

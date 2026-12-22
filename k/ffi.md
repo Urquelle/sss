@@ -397,6 +397,21 @@ UnbekanntTabelle || schablone
 - Reachability, the permission for foreign code and the dropped bounds checks of the VM count such a call like any foreign call.
 - Executed on Win64 and on Linux (`Dockerfile.linux`): the tests of `t/fremd_zeiger_daten.inc` pass on both, natively and in the VM.
 
+### 5.8 WebAssembly and the browser (implemented, `sss-nlc.17`)
+
+The compiler built as WebAssembly cannot load libraries. `q/spf/vm_fremd_web.c` replaces `vm_fremd.c` there and knows two:
+
+- **`»c«`**: a fixed table of the functions the standard library needs for `/Web` (memory, clock, reading and writing, `usleep`). Files, processes and environment variables report "not found" or "not supported".
+- **`»browser«`**: functions the host provides through the import module `sss_browser` (`kennt`, `rufe`, `unterbrechen`). In the playground this is `fenster_wirt.js`; the SSS side is `d/std/fenster_browser_system.sss`. Arguments and results are integers and pointers.
+
+A foreign routine that is reachable but missing is an error before the program starts, naming the routine. Callbacks and C function pointers are not available.
+
+**Waiting.** A worker that blocks receives no messages, and GitHub Pages cannot send the headers `SharedArrayBuffer` needs. So the VM suspends instead:
+
+- `rufe` returns 1 if the result is not there yet. The interpreter saves its state in `SPF_vm_halt_t` (all of it lives on the heap) and returns to `main`, which calls `unterbrechen`. The host throws an exception, and the C stack stays as it is.
+- When the result is there, the host calls the export `sss_fortsetzen(value)`. The VM stores the value as the result of the waiting call and runs on, until it waits again or the program ends.
+- Only the main run can suspend. In `#!`, in the initial value of a global and in a workbench a call that waits is a runtime error.
+
 ---
 
 ## 6. Acceptance Criteria for Stage 1

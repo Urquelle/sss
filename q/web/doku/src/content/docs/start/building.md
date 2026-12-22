@@ -37,5 +37,6 @@ bash s/wasm.sh         # Windows: s\wasm.bat
 node s/wasm_lauf.mjs d/beispiel_wasm.sss
 ```
 
-The module has no threads and no foreign calls, and `#wenn` sees Linux as its target.
+The module has no threads and loads no libraries, and `#wenn` sees `/Web` as its target. Outside the
+[playground](../playground/) it has no windows either.
 Building the compiler again deletes `e/`, including the module.

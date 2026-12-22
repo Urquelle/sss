@@ -112,8 +112,8 @@ Ausführen || () -> G32
 ```
 
 For many small requests, put an arena in its place with `mit umgebung/speicherwirt = …`.
-`Haldenwirt` and `Systemspeicherwirt` call C. In the playground and with `--ohne-fremd` a request to
-them stops the program, so use `Pufferwirt` or `Arenawirt` there.
+`Haldenwirt` and `Systemspeicherwirt` call C. With `--ohne-fremd` a request to
+them stops the program, so use `Pufferwirt` or `Arenawirt` there. Both work in the playground.
 
 ## Reference
 

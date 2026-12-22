@@ -103,8 +103,8 @@ node s/wasm_prüfen.mjs                  # alle Beispiele nativ und als WebAssem
 ```
 
 - Der Wirt blendet den Ordner mit `std/` als `/sss` ein.
-- Fäden und fremder Code (`fremd`) gibt es dort nicht; der Ersteller meldet das als Fehler. Auch `Haldenwirt` / `Systemspeicherwirt` (also der Standard von `umgebung/speicherwirt`) und `std/parallel.sss` brauchen sie.
-- `#wenn` sieht als Ziel Linux.
+- Fäden und eigener fremder Code (`fremd`) gibt es dort nicht; der Ersteller meldet das als Fehler. Die wenigen C-Funktionen, die die Standardbibliothek braucht (Speicher, Uhr, Ausgabe), sind eingebaut. Dateien und Prozesse gibt es nicht.
+- `#wenn` sieht als Ziel `/Web`. Nativ prüft `--check --ziel web` diese Zweige.
 - Diagnosen erscheinen ohne Terminal-Verknüpfungen.
 - `s\c.bat` löscht `e/` und damit auch `e/wasm/`; danach neu bauen.
 
@@ -114,10 +114,12 @@ Eine statische Seite (Oberfläche englisch), die den Ersteller im Browser ausfü
 
 ```bash
 node s/playground.mjs --server          # nach s/wasm: baut e/playground/ und bietet http://127.0.0.1:8000/ an
-node s/playground_prüfen.mjs            # prüft den WASI-Wirt der Seite mit allen Beispielen
+node s/playground_prüfen.mjs            # prüft den Wirt der Seite: alle Beispiele, Fenster gegen eine nachgestellte Seite
 ```
 
 Der Ersteller läuft in einem Web Worker und lässt sich abbrechen; die Ausgabe ist auf 200 000 Bytes begrenzt. Über `file://` funktioniert die Seite nicht, sie braucht einen Webserver.
+
+Programme mit `std/fenster` und `std/wieland` öffnen ihr Fenster im Reiter »Window«, mit Maus, Tastatur, Texteingabe, Rad, Zwischenablage und Skalierung (`k/ffi.md` 5.8, `k/stdlib.md` 7.3). Gezeichnet wird in der VM ohne Grafikkarte: Wieland malt nur Geändertes neu und bleibt bedienbar, Programme mit großem Vollbild je Einzelbild sind langsam.
 
 ---
 
@@ -761,7 +763,7 @@ sonst
 - `#annahme bedingung »Meldung«.` bricht mit der Meldung ab, wenn die Bedingung nicht gilt; es steht an denselben Stellen und zusätzlich im `vertrag`, wo es für `Ego` bei jedem `impl` geprüft wird.
 - Ein verworfener Zweig muss nur syntaktisch stimmen; sein `#lade`, `#import` und `#!` passieren nicht.
 - Eine Bedingung ist ein beliebiger `Bool`-Ausdruck, dessen Wert zur Übersetzungszeit feststeht: Literale, eingebaute und eigene Konstanten, eigene Routinen und `#!`. Laufzeitwerte und fremder Code sind Fehler.
-- `BETRIEBSSYSTEM` (Typ `Betriebssystem`: `/Windows`, `/Linux`) und `ARCHITEKTUR` (Typ `Architektur`: `/X64`) beschreiben das Ziel: `--ziel windows|linux`, ohne Angabe der Host. `--check --ziel linux` prüft die Linux-Zweige auch unter Windows. Sie sind auch in normalem Code Werte.
+- `BETRIEBSSYSTEM` (Typ `Betriebssystem`: `/Windows`, `/Linux`, `/Web`) und `ARCHITEKTUR` (Typ `Architektur`: `/X64`) beschreiben das Ziel: `--ziel windows|linux|web`, ohne Angabe der Host. `--check --ziel linux` prüft die Linux-Zweige auch unter Windows. Sie sind auch in normalem Code Werte.
 - `SICHERHEITSMODUS` (`/Debug`, `/Sicher`, `/Schnell`, `/Klein`) ist der `--modus` des Baus; LSP und REPL sehen `/Debug`.
 - Im Language-Server (`sss --lsp`) werden entschiedene, inaktive `#wenn`-Zweige als `Hint` mit `DiagnosticTag.Unnecessary` ausgegraut (Beispiel [`d/beispiel_lsp_inaktive_zweige.sss`](d/beispiel_lsp_inaktive_zweige.sss)); von Typparametern abhängige Zweige in Generics bleiben unverändert.
 - Die Reihenfolge im Quelltext ist egal: eine Bedingung wartet auf das `#wenn`, das einen benötigten Namen einführt. Warten Bedingungen aufeinander, ist das ein Fehler.
@@ -967,7 +969,7 @@ Alle Kernfeatures lassen sich direkt mit dem Ersteller ausführen:
 |---|---|---|
 | [`d/beispiel_selbstwahrnehmung.sss`](d/beispiel_selbstwahrnehmung.sss) | `Selbst/Info`: Metadaten von Typen und Routinen, `--ohne-sw` | `e/sss d/beispiel_selbstwahrnehmung.sss` |
 | [`d/beispiel_beliebig.sss`](d/beispiel_beliebig.sss) | `Selbst/Beliebig` und `Selbst/Dahinter`: Werte beliebigen Typs | `e/sss d/beispiel_beliebig.sss` |
-| [`d/beispiel_fenster.sss`](d/beispiel_fenster.sss) | `std/fenster.sss`: Fenster zum Malen mit Maus und Tastatur (Windows, Linux mit X11) | `e/sss d/beispiel_fenster.sss` |
+| [`d/beispiel_fenster.sss`](d/beispiel_fenster.sss) | `std/fenster.sss`: Fenster zum Malen mit Maus und Tastatur (Windows, Linux mit X11, Playground) | `e/sss d/beispiel_fenster.sss` |
 | [`d/beispiel_grafik.sss`](d/beispiel_grafik.sss) | `std/grafik`: Grafikeinheit mit Software-Rasterer, Ausgabe als Zeichen | `e/sss d/beispiel_grafik.sss` |
 | [`d/beispiel_zeichner2d.sss`](d/beispiel_zeichner2d.sss) | `std/grafik/zeichner2d`: Formen, Sprites und Schrift | `e/sss d/beispiel_zeichner2d.sss` |
 | [`d/beispiel_schrift.sss`](d/beispiel_schrift.sss) | `std/grafik/schrift`: TrueType (`.ttf`), OpenType (`.otf`), Rasterung & `Schriftatlas` über `Zeichner2D` | `e/sss d/beispiel_schrift.sss` |
@@ -980,7 +982,7 @@ Alle Kernfeatures lassen sich direkt mit dem Ersteller ausführen:
 | [`d/beispiel_wieland_kacheln.sss`](d/beispiel_wieland_kacheln.sss) | `std/wieland`: Kachelzeichner ohne Grafikkarte, gibt je Einzelbild die neu gemalten Kacheln aus | `e/sss d/beispiel_wieland_kacheln.sss` |
 | [`d/beispiel_wieland_komponenten.sss`](d/beispiel_wieland_komponenten.sss) | `std/wieland`: Formular aus Textfeld, Schalter, Schieberegler und Knöpfen ohne Fenster bedient und gezeichnet | `e/sss d/beispiel_wieland_komponenten.sss` |
 | [`d/beispiel_wieland_eingaben.sss`](d/beispiel_wieland_eingaben.sss) | `std/wieland`: Bestellformular aus Zahlen-, Währungs-, Schlagwortfeld, Einmalcode, Bewertung und Datumswähler ohne Fenster bedient | `e/sss d/beispiel_wieland_eingaben.sss` |
-| [`d/beispiel_wieland_hallo.sss`](d/beispiel_wieland_hallo.sss) | `std/wieland`: `WielandAnwendung`, ein Fenster mit Überschrift, Schalter, Knopf und Klickzähler (Windows, Linux mit X11) | `e/sss d/beispiel_wieland_hallo.sss` |
+| [`d/beispiel_wieland_hallo.sss`](d/beispiel_wieland_hallo.sss) | `std/wieland`: `WielandAnwendung`, ein Fenster mit Überschrift, Schalter, Knopf und Klickzähler (Windows, Linux mit X11, Playground) | `e/sss d/beispiel_wieland_hallo.sss` |
 | [`d/beispiel_wieland_galerie.sss`](d/beispiel_wieland_galerie.sss) | `std/wieland`: Galerie der Komponenten der Ausbaustufen 2 bis 8 (Eingaben, Wähler, Regler, Navigation, Einblendungen, Daten, Planung, Code, Diagramme, Werkzeuge, Gespräch) mit Menüleiste, Befehlspalette und Tour in einem Fenster (Windows, Linux mit X11) | `e/sss d/beispiel_wieland_galerie.sss` |
 | [`d/beispiel_wieland_daten.sss`](d/beispiel_wieland_daten.sss) | `std/wieland`: Datenraster mit 10 000 Zeilen und Filterleiste, Tabelle mit Gruppenzeilen, Baumtabelle mit Nachladen, Dateibrowser und Dateidialoge (Ausbaustufe 4; Windows, Linux mit X11) | `e/sss d/beispiel_wieland_daten.sss` |
 | [`d/beispiel_wieland_planung.sss`](d/beispiel_wieland_planung.sss) | `std/wieland`: Docking-Arbeitsbereich mit `dock1`-Serialisierung, Kanban-Tafel, Wochen- und Monatskalender, Gantt-Diagramm, Zeitleisten- und Kurven-Editor sowie Knoten-Editor (Ausbaustufe 5; Windows, Linux mit X11) | `e/sss d/beispiel_wieland_planung.sss` |

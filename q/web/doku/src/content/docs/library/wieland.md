@@ -637,8 +637,8 @@ includes them on its »Betrieb« and »Assistent« tabs.
 `WielandAnwendung` connects the core with a `Fenster` and a `Grafikeinheit` and runs the whole loop. On Windows it
 draws on the graphics card through `D3D12Grafikeinheit` and falls back to the `Softwaregrafikeinheit` when D3D12 is
 missing or cannot create a surface; elsewhere (or with `/software = wahr`) it draws on the processor with
-`WielandKachelzeichner`, which repaints only what changed. Without a window
-system (WebAssembly, no X server) `Neu` returns `NichtUnterstützt` and asks for nothing.
+`WielandKachelzeichner`, which repaints only what changed. It also runs in the browser, in the
+[playground](../../start/playground/). Without a window system (no X server) `Neu` returns `NichtUnterstützt` and asks for nothing.
 
 ```sss fragment
 app; f |= WielandAnwendung/Neu({ /titel = »Hello, Wieland«; /breite = 420; /höhe = 300 }).
@@ -681,7 +681,7 @@ dialog, toasts, and a tab with light/dark and accent settings).
 
 stage 2 in tabs (text area, number and currency fields, tags, one-time code, combo box, multi-select, date, range, time,
 colour and emoji pickers, knob, fader, rating, shortcut recorder, drop zone), each with the value it reports. They open
-a window under Windows and Linux with X11; elsewhere they say so and end.
+a window under Windows, Linux with X11 and in the playground; elsewhere they say so and end.
 
 The runnable example `d/beispiel_wieland_komponenten.sss` feeds a click, typed text and clicks into a small form
 without a window and prints what the components report and the rendered form as characters.

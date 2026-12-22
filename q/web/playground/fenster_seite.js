@@ -1,0 +1,331 @@
+// Die Fenster eines Programms auf der Seite: je Fenster ein Rahmen mit Titel und Zeichenfläche. Die Bilder kommen
+// vom Wirt im Worker (fenster_wirt.js, dort stehen auch die Nachrichten), Eingaben gehen dorthin zurück.
+// Alle Maße der Nachrichten sind echte Pixel, die der Seite CSS-Pixel.
+import { EREIGNIS, tastennummer } from './fenster_wirt.js';
+
+const ZEIGER = [
+    'default', 'pointer', 'text', 'ew-resize', 'ns-resize', 'nwse-resize', 'nesw-resize', 'crosshair', 'not-allowed',
+];
+// Bits von `PointerEvent.buttons` in der Reihenfolge der Mausknöpfe von EREIGNIS.KNOPF
+const KNOPFBITS = [1, 4, 2, 8, 16];
+const RAND = 1; // CSS-Pixel um die Fläche (`margin` von .fensterflaeche)
+const RASTE = [100, 3, 1]; // so viel `delta` ist eine Raste, je `deltaMode`
+const EINFÜGEN_WARTET = 100; // ms: so lange wartet Strg+V auf den Text des Browsers
+const ABLAGE_WARTET = 5000; // ms: so lange darf der Browser um Erlaubnis fragen
+
+class Seitenfenster {
+    #nummer;
+    #sende;
+    #rahmen = document.createElement('section');
+    #fläche = document.createElement('div');
+    #leinwand = document.createElement('canvas');
+    #eingabe = document.createElement('textarea');
+    #breite = 0;
+    #höhe = 0;
+    #skalierung = 1;
+    #knöpfe = 0;
+    #bild = null;
+    #tabFrei = false; // nach Escape verlässt Tab das Fenster, wie im Editor
+    #einfügen = null; // Strg+V, das noch auf seinen Text wartet
+    #beobachter = null;
+    #ende = new AbortController();
+
+    constructor(nummer, titel, sende) {
+        this.#nummer = nummer;
+        this.#sende = sende;
+        this.#rahmen.className = 'fenster';
+        this.#rahmen.setAttribute('aria-label', titel);
+        const kopf = document.createElement('header');
+        const name = document.createElement('span');
+        name.textContent = titel;
+        const groß = this.#knopf('⛶', 'Full screen', () => {
+            this.#fläche.requestFullscreen?.().catch(() => {});
+            this.fokussieren();
+        });
+        const zu = this.#knopf('×', 'Close window', () => this.#melde(EREIGNIS.SCHLIESSEN));
+        kopf.append(name, groß, zu);
+        this.#fläche.className = 'fensterflaeche';
+        this.#leinwand.setAttribute('aria-hidden', 'true');
+        // Die Tastatur geht an ein unsichtbares Textfeld: so kommen Tottasten, Eingabemethoden, Einfügen und die
+        // Bildschirmtastatur an
+        this.#eingabe.className = 'fenstereingabe';
+        this.#eingabe.setAttribute('aria-label', `${titel}: keyboard input`);
+        Object.assign(this.#eingabe, { autocomplete: 'off', autocapitalize: 'off', spellcheck: false });
+        this.#fläche.append(this.#leinwand, this.#eingabe);
+        this.#rahmen.append(kopf, this.#fläche);
+        this.#mausAnschließen();
+        this.#tastaturAnschließen();
+    }
+
+    get rahmen() {
+        return this.#rahmen;
+    }
+
+    // Erst im Dokument steht fest, wie viel Platz da ist: zu große Fenster schrumpfen im selben Seitenverhältnis
+    öffnen(breite, höhe) {
+        this.#skalierung = devicePixelRatio;
+        const platz = this.#rahmen.clientWidth - 2 * RAND || breite;
+        const faktor = Math.min(1, platz / breite);
+        this.#fläche.style.width = `${Math.floor(breite * faktor)}px`;
+        this.#fläche.style.height = `${Math.floor(höhe * faktor)}px`;
+        [this.#breite, this.#höhe] = this.#maße();
+        this.#leinwand.width = this.#breite;
+        this.#leinwand.height = this.#höhe;
+        this.#sende({ was: 'offen', fenster: this.#nummer, breite: this.#breite, höhe: this.#höhe, skalierung: this.#skalierung });
+        this.#beobachter = new ResizeObserver(() => this.#größePrüfen());
+        this.#beobachter.observe(this.#fläche);
+        // Andere Skalierung (Bildschirmwechsel, Seitenzoom) ohne andere CSS-Größe
+        addEventListener('resize', () => this.#größePrüfen(), { signal: this.#ende.signal });
+        this.fokussieren();
+    }
+
+    fokussieren() {
+        this.#eingabe.focus({ preventScroll: true });
+    }
+
+    zeigen({ breite, höhe, pixel }) {
+        // Höchstens ein Bild je Bildwiederholung; die Antwort bremst das Programm auf dieses Maß
+        const neu = this.#bild === null;
+        this.#bild = { breite, höhe, pixel };
+        if (neu) requestAnimationFrame(() => this.#malen());
+    }
+
+    zeiger(form) {
+        this.#fläche.style.cursor = ZEIGER[form] ?? 'default';
+    }
+
+    schließen() {
+        this.#ende.abort();
+        this.#beobachter?.disconnect();
+        clearTimeout(this.#einfügen?.zeit);
+        if (document.fullscreenElement === this.#fläche) document.exitFullscreen().catch(() => {});
+        this.#rahmen.remove();
+    }
+
+    #malen() {
+        const { breite, höhe, pixel } = this.#bild;
+        this.#bild = null;
+        if (this.#ende.signal.aborted) return;
+        // Alpha zählt nicht
+        for (let i = 3; i < pixel.length; i += 4) pixel[i] = 255;
+        if (this.#leinwand.width !== breite || this.#leinwand.height !== höhe) {
+            this.#leinwand.width = breite;
+            this.#leinwand.height = höhe;
+        }
+        this.#leinwand.getContext('2d').putImageData(new ImageData(pixel, breite, höhe), 0, 0);
+        this.#sende({ was: 'gezeigt', fenster: this.#nummer });
+    }
+
+    #melde(...werte) {
+        this.#sende({ was: 'ereignis', fenster: this.#nummer, werte });
+    }
+
+    #knopf(zeichen, name, wenn) {
+        const k = document.createElement('button');
+        k.type = 'button';
+        k.textContent = zeichen;
+        k.title = name;
+        k.setAttribute('aria-label', name);
+        k.addEventListener('click', wenn);
+        return k;
+    }
+
+    #maße() {
+        const r = this.#fläche.getBoundingClientRect();
+        return [Math.round(r.width * this.#skalierung), Math.round(r.height * this.#skalierung)];
+    }
+
+    // Verborgen (anderer Reiter) ist die Fläche 0 mal 0, wie ein minimiertes Fenster
+    #größePrüfen() {
+        if (this.#skalierung !== devicePixelRatio) {
+            this.#skalierung = devicePixelRatio;
+            this.#melde(EREIGNIS.SKALIERUNG, Math.round(this.#skalierung * 1000));
+        }
+        const [breite, höhe] = this.#maße();
+        if (breite === this.#breite && höhe === this.#höhe) return;
+        [this.#breite, this.#höhe] = breite > 0 && höhe > 0 ? [breite, höhe] : [0, 0];
+        this.#melde(EREIGNIS.GRÖSSE, this.#breite, this.#höhe);
+    }
+
+    #ort(e) {
+        const r = this.#fläche.getBoundingClientRect();
+        return [Math.floor((e.clientX - r.left) * this.#skalierung), Math.floor((e.clientY - r.top) * this.#skalierung)];
+    }
+
+    #mausAnschließen() {
+        // Ein zweiter Knopf kommt nur als `pointermove`, deshalb zählen immer die Bits
+        const zeiger = (e) => {
+            if (!e.isPrimary) return;
+            const ort = this.#ort(e);
+            const jetzt = e.type === 'pointercancel' ? 0 : e.buttons;
+            if (e.type !== 'pointercancel') this.#melde(EREIGNIS.BEWEGT, ...ort);
+            KNOPFBITS.forEach((bit, knopf) => {
+                if ((jetzt ^ this.#knöpfe) & bit) this.#melde(EREIGNIS.KNOPF, knopf, jetzt & bit ? 1 : 0, ...ort);
+            });
+            this.#knöpfe = jetzt;
+        };
+        const l = this.#leinwand;
+        l.addEventListener('pointerdown', (e) => {
+            // Außerhalb der Fläche weiter melden, solange ein Knopf gehalten wird
+            l.setPointerCapture(e.pointerId);
+            zeiger(e);
+        });
+        l.addEventListener('pointermove', zeiger);
+        l.addEventListener('pointerup', zeiger);
+        l.addEventListener('pointercancel', zeiger);
+        // Sonst nähme die Leinwand dem Textfeld den Fokus, und die Knöpfe 3 und 4 blätterten die Seite
+        l.addEventListener('mousedown', (e) => {
+            e.preventDefault();
+            this.fokussieren();
+        });
+        l.addEventListener('mouseup', (e) => e.preventDefault());
+        l.addEventListener('contextmenu', (e) => e.preventDefault());
+        l.addEventListener('wheel', (e) => {
+            if (e.ctrlKey) return; // Seitenzoom
+            e.preventDefault();
+            const tausendstel = (d) => Math.round((d / RASTE[e.deltaMode]) * 1000);
+            this.#melde(EREIGNIS.RAD, tausendstel(e.deltaX), -tausendstel(e.deltaY), ...this.#ort(e));
+        }, { passive: false });
+    }
+
+    #taste(e, gedrückt) {
+        const nummer = tastennummer(e);
+        this.#melde(gedrückt ? EREIGNIS.TASTE_GEDRÜCKT : EREIGNIS.TASTE_LOSGELASSEN, nummer, e.shiftKey ? 1 : 0,
+            e.ctrlKey || e.metaKey ? 1 : 0, e.altKey ? 1 : 0, e.repeat ? 1 : 0);
+    }
+
+    #tastaturAnschließen() {
+        const t = this.#eingabe;
+        const schreiben = () => {
+            for (const zeichen of t.value) {
+                const nummer = zeichen.codePointAt(0);
+                if (nummer >= 32 && nummer !== 127) this.#melde(EREIGNIS.TEXT, nummer);
+            }
+            t.value = '';
+        };
+        t.addEventListener('input', (e) => {
+            if (!e.isComposing) schreiben();
+        });
+        t.addEventListener('compositionend', schreiben);
+        t.addEventListener('keydown', (e) => {
+            // Strg+Enter startet sonst das Programm neu
+            e.stopPropagation();
+            if (e.isComposing || e.key === 'Process') return;
+            if (e.key === 'Tab' && this.#tabFrei) return;
+            if (e.key === 'Escape') this.#tabFrei = true;
+            else if (e.key !== 'Shift') this.#tabFrei = false;
+
+            const befehl = (e.ctrlKey || e.metaKey) && !e.getModifierState('AltGraph');
+            const buchstabe = e.key.toLowerCase();
+            if ((befehl && !e.altKey && buchstabe === 'v') || (e.shiftKey && e.key === 'Insert')) {
+                // Der Text kommt gleich mit `paste`; die Taste folgt ihm, damit das Programm ihn schon lesen kann
+                this.#einfügenAbschließen();
+                const taste = { key: e.key, code: e.code, shiftKey: e.shiftKey, ctrlKey: e.ctrlKey, metaKey: e.metaKey, altKey: e.altKey, repeat: e.repeat };
+                this.#einfügen = { taste, zeit: setTimeout(() => this.#einfügenAbschließen(), EINFÜGEN_WARTET) };
+                return;
+            }
+            this.#taste(e, true);
+            // Was Text schreibt, übernimmt `input`; Neuladen, Tabs und Werkzeuge bleiben beim Browser
+            const schreibt = (e.key.length === 1 && !befehl) || e.key === 'Dead';
+            const browser = /^F(5|11|12)$/.test(e.key) || (befehl && /^[rtwnl]$/.test(buchstabe));
+            if (!schreibt && !browser) e.preventDefault();
+        });
+        t.addEventListener('keyup', (e) => {
+            e.stopPropagation();
+            this.#einfügenAbschließen();
+            this.#taste(e, false);
+        });
+        t.addEventListener('paste', (e) => {
+            e.preventDefault();
+            this.#sende({ was: 'eingefügt', text: e.clipboardData.getData('text/plain') });
+            this.#einfügenAbschließen();
+        });
+        t.addEventListener('focus', () => this.#melde(EREIGNIS.FOKUS, 1));
+        t.addEventListener('blur', () => this.#melde(EREIGNIS.FOKUS, 0));
+    }
+
+    #einfügenAbschließen() {
+        if (!this.#einfügen) return;
+        clearTimeout(this.#einfügen.zeit);
+        const { taste } = this.#einfügen;
+        this.#einfügen = null;
+        this.#taste(taste, true);
+    }
+}
+
+const DUNKEL = matchMedia('(prefers-color-scheme: dark)');
+const WENIG_BEWEGUNG = matchMedia('(prefers-reduced-motion: reduce)');
+
+export function umgebung() {
+    return { dunkel: DUNKEL.matches, wenigBewegung: WENIG_BEWEGUNG.matches };
+}
+
+// Alle Fenster des laufenden Programms in `behälter`. `sende` bringt eine Nachricht zum Wirt, `geöffnet` macht den
+// Behälter sichtbar, bevor das erste Fenster seine Größe bekommt.
+export class Fensterseite {
+    #behälter;
+    #sende;
+    #geöffnet;
+    #fenster = new Map();
+
+    constructor(behälter, { sende, geöffnet }) {
+        this.#behälter = behälter;
+        this.#sende = sende;
+        this.#geöffnet = geöffnet;
+        for (const frage of [DUNKEL, WENIG_BEWEGUNG]) {
+            frage.addEventListener('change', () => this.#sende({ was: 'umgebung', ...umgebung() }));
+        }
+    }
+
+    get offen() {
+        return this.#fenster.size > 0;
+    }
+
+    empfange(n) {
+        const f = this.#fenster.get(n.fenster);
+        switch (n.was) {
+            case 'öffnen': {
+                const neu = new Seitenfenster(n.fenster, n.titel, this.#sende);
+                this.#fenster.set(n.fenster, neu);
+                this.#geöffnet();
+                this.#behälter.append(neu.rahmen);
+                neu.öffnen(n.breite, n.höhe);
+                break;
+            }
+            case 'schließen':
+                f?.schließen();
+                this.#fenster.delete(n.fenster);
+                break;
+            case 'bild':
+                f?.zeigen(n);
+                break;
+            case 'zeiger':
+                f?.zeiger(n.form);
+                break;
+            case 'ablage_schreiben':
+                // Verbietet es der Browser, bleibt der Text wenigstens im Programm
+                navigator.clipboard?.writeText(n.text).catch(() => {});
+                break;
+            case 'ablage_lesen':
+                this.#ablageLesen();
+                break;
+            default:
+        }
+    }
+
+    alleSchließen() {
+        for (const f of this.#fenster.values()) f.schließen();
+        this.#fenster.clear();
+    }
+
+    async #ablageLesen() {
+        const zuLange = new Promise((fertig) => setTimeout(() => fertig(null), ABLAGE_WARTET));
+        let text = null;
+        try {
+            text = await Promise.race([navigator.clipboard.readText(), zuLange]);
+        } catch {
+            // nicht erlaubt oder nicht vorhanden
+        }
+        this.#sende({ was: 'ablage', text });
+    }
+}

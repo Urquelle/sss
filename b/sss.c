@@ -35,7 +35,11 @@
 #include "spf/senker.c"
 #include "spf/vm.c"
 #include "spf/x64_kodierer.c"
+#if defined(__wasm__)
+#include "spf/vm_fremd_web.c"
+#else
 #include "spf/vm_fremd.c"
+#endif
 #include "spf/x64_regalloc.c"
 #include "spf/x64_objekt.c"
 #include "spf/x64.c"
@@ -74,7 +78,8 @@ sss_hilfe_ausgeben(void)
         "  -c, --nur-objekt      Bei --backend x64 nur relokierbare Objektdatei (.obj/.o) erzeugen\n"
         "      --bib             Bei --backend x64 eine gemeinsame C-Bibliothek (.dll + .lib / .so) erzeugen\n"
         "      --dekl <Pfad.h>   C-Header mit Prototypen und Strukturen für alle #export-Routinen schreiben\n"
-        "      --ziel <Ziel>     Zielplattform: windows (win64) oder linux (sysv) (Standard: Host)\n"
+        "      --ziel <Ziel>     Zielplattform: windows (win64) oder linux (sysv) (Standard: Host);\n"
+        "                        web (Browser) nur für die VM im Playground und mit --check\n"
         "      --modus <Modus>   Sicherheitsprofil: debug (Standard), sicher, schnell, klein\n"
         "      --opt <Stufe>     IR-Optimierung: 0, 1, 2, s (Standard: abgeleitet aus --modus)\n"
         "      --ir              Typisierte SSA-IR ausgeben\n"
@@ -155,6 +160,54 @@ sss_syntaxdatei_erzeugen(BIS_betriebssystem_t* bs, DST_kmd_t* kmd)
     bis_json_schreiber_zerstören(&puffer);
     return rückgabe_code;
 }
+
+// Meldet das Ende eines VM-Laufs und liefert den Rückgabewert des Prozesses
+static int
+sss_lauf_melden(SPF_schöpfer_t* schöpfer, SPF_backend_ergebnis_t lauf)
+{
+    if (lauf.erfolgreich)
+    {
+        fprintf(stdout, "\nErgebnis: %lld\n", (long long)lauf.rückgabe_ganz);
+        return 0;
+    }
+    if (!spf_schöpfer_ist_abgebrochen(schöpfer) && !lauf.panik_gesteuert)
+    {
+        fflush(stdout); // die Ausgabe des Programms steht vor der Meldung
+        fprintf(stderr, "Laufzeitfehler: %.*s\n",
+            (int)lauf.fehler_text.größe, lauf.fehler_text.daten != NULL ? lauf.fehler_text.daten : "");
+    }
+    return 1;
+}
+
+#if defined(__wasm__)
+// Im Browser darf ein Programm nicht blockieren. Wartet es, verlässt `web_unterbrechen` das Modul mitten in
+// `main` (der Wirt wirft eine Ausnahme), und der Wirt ruft später `sss_fortsetzen`. Der C-Stapel von `main`
+// bleibt dabei stehen, darum gelten die Zeiger hier weiter.
+__attribute__((import_module("sss_browser"), import_name("unterbrechen"), noreturn)) extern void
+web_unterbrechen(void);
+
+static struct
+{
+    SPF_schöpfer_t* schöpfer;
+    const SPF_bau_ergebnis_t* bau;
+    SPF_vm_halt_t* halt;
+} sss_angehalten;
+
+// `wert` ist das Ergebnis des Rufs, der angehalten hat. Liefert 1, wenn das Programm wieder wartet; am Ende
+// kehrt es nicht zurück, sondern beendet das Modul mit dem Rückgabewert.
+__attribute__((export_name("sss_fortsetzen"))) g32
+sss_fortsetzen(n64 wert)
+{
+    SPF_backend_ergebnis_t lauf = spf_bau_fortsetzen(
+        sss_angehalten.schöpfer, sss_angehalten.bau, sss_angehalten.halt, wert);
+    if (lauf.halt != NULL)
+    {
+        fflush(stdout);
+        return 1;
+    }
+    exit(sss_lauf_melden(sss_angehalten.schöpfer, lauf));
+}
+#endif
 
 static const char*
 sss_ereignis_art_name(n32 art)
@@ -354,15 +407,22 @@ main(int argc, char* argv[])
                               strcmp(z_str, "elf") == 0 || strcmp(z_str, "elf64") == 0))
         {
             schöpfer.ziel_sysv = true;
+            schöpfer.ziel_web = false;
+        }
+        else if (z_str != NULL && strcmp(z_str, "web") == 0)
+        {
+            schöpfer.ziel_sysv = true;
+            schöpfer.ziel_web = true;
         }
         else if (z_str != NULL && (strcmp(z_str, "windows") == 0 || strcmp(z_str, "win64") == 0 ||
                                    strcmp(z_str, "coff") == 0))
         {
             schöpfer.ziel_sysv = false;
+            schöpfer.ziel_web = false;
         }
         else if (z_str != NULL && z_str[0] != '\0')
         {
-            fprintf(stderr, "Fehler: Unbekanntes Ziel '%s' (erlaubt: windows, linux, win64, sysv).\n", z_str);
+            fprintf(stderr, "Fehler: Unbekanntes Ziel '%s' (erlaubt: windows, linux, web, win64, sysv).\n", z_str);
             rückgabe_code = 1;
             goto aufräumen;
         }
@@ -387,11 +447,12 @@ main(int argc, char* argv[])
     {
         SPF_repl_t* repl = spf_repl_erstellen(&pspeicher);
         spf_repl_init(&pspeicher, &fspeicher, bs, repl);
-        if (!dst_kmd_gesetzt(&kmd, "ohne-fremd") && bis_bs_hat_fremden_code())
+        if (!dst_kmd_gesetzt(&kmd, "ohne-fremd"))
         {
             fremd_erlaubnis = spf_fremd_erstellen(&pspeicher);
             repl->fremd = fremd_erlaubnis;
             repl->ziel_sysv = schöpfer.ziel_sysv;
+            repl->ziel_web = schöpfer.ziel_web;
         }
         if (dst_kmd_gesetzt(&kmd, "ir"))
         {
@@ -529,7 +590,7 @@ main(int argc, char* argv[])
             ausgabe_pfad = dst_kmd_wert(&kmd, "ausgabe");
         }
 
-        if (!dst_kmd_gesetzt(&kmd, "check") && !dst_kmd_gesetzt(&kmd, "ohne-fremd") && bis_bs_hat_fremden_code())
+        if (!dst_kmd_gesetzt(&kmd, "check") && !dst_kmd_gesetzt(&kmd, "ohne-fremd"))
         {
             fremd_erlaubnis = spf_fremd_erstellen(schöpfer.pspeicher);
         }
@@ -613,18 +674,17 @@ main(int argc, char* argv[])
             {
                 fprintf(stdout, "\n--- Ausführung ---\n");
                 SPF_backend_ergebnis_t lauf = spf_bau_ausführen(&schöpfer, &einstellungen, &erg, true);
-                if (!lauf.erfolgreich)
+#if defined(__wasm__)
+                if (lauf.halt != NULL)
                 {
-                    if (!spf_schöpfer_ist_abgebrochen(&schöpfer) && !lauf.panik_gesteuert)
-                    {
-                        fflush(stdout); // die Ausgabe des Programms steht vor der Meldung
-                        fprintf(stderr, "Laufzeitfehler: %.*s\n",
-                            (int)lauf.fehler_text.größe, lauf.fehler_text.daten != NULL ? lauf.fehler_text.daten : "");
-                    }
-                    rückgabe_code = 1;
-                    break;
+                    sss_angehalten.schöpfer = &schöpfer;
+                    sss_angehalten.bau = &erg;
+                    sss_angehalten.halt = lauf.halt;
+                    fflush(stdout);
+                    web_unterbrechen();
                 }
-                fprintf(stdout, "\nErgebnis: %lld\n", (long long)lauf.rückgabe_ganz);
+#endif
+                rückgabe_code = sss_lauf_melden(&schöpfer, lauf);
             } break;
         }
     }

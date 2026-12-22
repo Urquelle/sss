@@ -1,61 +1,33 @@
-// Prüft den WASI-Wirt des Playgrounds gegen den von Node (vorher s/wasm und s/playground.mjs).
+// Prüft den Playground unter Node: seinen WASI-Wirt gegen den von Node, die Hilfen der Seite und Fenster gegen eine
+// nachgestellte Seite (vorher s/wasm und s/playground.mjs).
 // Nutzung: node s/playground_prüfen.mjs
-import { spawnSync } from 'node:child_process';
 import { readFileSync, readdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { führeAus } from '../e/playground/wasi.js';
+import { gleichzeitig, Prüfstand, starte } from './gleichzeitig.mjs';
+import { dateien, imPlayground, modul } from './playground_lauf.mjs';
 
 const wurzel = fileURLToPath(new URL('../', import.meta.url));
 const seite = join(wurzel, 'e', 'playground');
-const { führeAus } = await import(new URL('../e/playground/wasi.js', import.meta.url));
-const modul = await WebAssembly.compile(readFileSync(join(seite, 'sss.wasm')));
+const stand = new Prüfstand();
+const prüfe = stand.prüfe.bind(stand);
+const node = (skript, argumente) => starte(process.execPath, ['--no-warnings', join(wurzel, 's', skript), ...argumente], wurzel);
 
-const dateien = new Map();
-for (const [name, text] of Object.entries(JSON.parse(readFileSync(join(seite, 'std.json'), 'utf8')))) {
-    dateien.set(`/sss/std/${name}`, new TextEncoder().encode(text));
-}
-for (const [name, base64] of Object.entries(JSON.parse(readFileSync(join(seite, 'daten.json'), 'utf8')))) {
-    dateien.set(`/sss/std/${name}`, Buffer.from(base64, 'base64'));
-}
-for (const name of readdirSync(join(wurzel, 'd'), { recursive: true })) {
-    if (name.endsWith('.sss')) dateien.set(`/d/${name.replaceAll('\\', '/')}`, readFileSync(join(wurzel, 'd', name)));
-}
-
-async function imPlayground(argumente, zusätzlich = []) {
-    const teile = { 1: [], 2: [] };
-    const code = await führeAus(modul, {
-        argumente: ['sss', ...argumente],
-        dateien: new Map([...dateien, ...zusätzlich]),
-        schreibe: (kanal, bytes) => teile[kanal].push(bytes),
-    });
-    return { code, aus: Buffer.concat(teile[1]).toString(), fehler: Buffer.concat(teile[2]).toString() };
-}
-
-let fehlschläge = 0;
-let geprüft = 0;
-function prüfe(name, bedingung, einzelheit) {
-    geprüft += 1;
-    if (!bedingung) {
-        fehlschläge += 1;
-        console.log(`FEHLER ${name}\n${einzelheit}`);
-    }
-}
-
-// Bauen eine ausführbare Datei und brauchen dafür den Linker des Rechners; ersteller_statistik gibt
-// gemessene Zeiten aus; werkbank_generator und werkbank_umbau nutzen Textwirt/Haldenwirt (wie in s/wasm_prüfen.mjs)
-const nurNativ = new Set(['beispiel_werkbank_exe.sss', 'beispiel_ersteller_statistik.sss', 'beispiel_werkbank_generator.sss', 'beispiel_werkbank_umbau.sss']);
-for (const datei of readdirSync(join(wurzel, 'd')).filter((n) => /^beispiel_.*\.sss$/.test(n)).sort()) {
-    if (nurNativ.has(datei)) continue;
-    const p = await imPlayground([`d/${datei}`]);
-    const n = spawnSync(process.execPath, ['--no-warnings', join(wurzel, 's', 'wasm_lauf.mjs'), `d/${datei}`],
-        { cwd: wurzel, encoding: 'utf8', timeout: 60000 });
-    prüfe(datei, p.code === n.status && p.aus === n.stdout && p.fehler === n.stderr,
-        `Node ${n.status}, Playground ${p.code}\n--- Node\n${n.stdout}${n.stderr}--- Playground\n${p.aus}${p.fehler}`);
-}
+// Baut eine ausführbare Datei und braucht dafür den Linker des Rechners; ersteller_statistik gibt gemessene Zeiten
+// aus (wie in s/wasm_prüfen.mjs)
+const nurNativ = new Set(['beispiel_werkbank_exe.sss', 'beispiel_ersteller_statistik.sss']);
+const beispiele = readdirSync(join(wurzel, 'd')).filter((n) => /^beispiel_.*\.sss$/.test(n) && !nurNativ.has(n)).sort();
+await gleichzeitig(beispiele, async (datei) => {
+    const p = await node('playground_lauf.mjs', [`d/${datei}`]);
+    const n = await node('wasm_lauf.mjs', [`d/${datei}`]);
+    prüfe(datei, p.code === n.code && p.aus === n.aus && p.fehler === n.fehler,
+        `Node ${n.code}, Playground ${p.code}\n--- Node\n${n.aus}${n.fehler}--- Playground\n${p.aus}${p.fehler}`);
+});
 
 // Das vorbelegte Programm der Seite muss laufen, auch als eigene Datei ohne Projekt ringsum
 const start = readFileSync(join(seite, 'start.sss'));
-const s = await imPlayground(['main.sss'], [['/main.sss', start]]);
+const s = await imPlayground(['main.sss'], { zusätzlich: [['/main.sss', start]] });
 prüfe('vorbelegtes Programm', s.code === 0 && s.aus.includes('Hallo, Welt!'), s.aus + s.fehler);
 
 // Hilfen der Seite (q/web/playground/hilfen.js) gegen den echten Ersteller
@@ -78,7 +50,7 @@ prüfe('Arten', art('für') === 'schlüsselwort' && art('»Hallo«') === 'text' 
 
 // Fundstellen: Spalte zählt Zeichen ab 1, auch hinter Umlauten
 const mitFehler = 'größe | G32 = q.\nAusführen || () -> G32 { ergo 0. }\n';
-const f = await imPlayground(['--check', 'main.sss'], [['/main.sss', new TextEncoder().encode(mitFehler)]]);
+const f = await imPlayground(['--check', 'main.sss'], { zusätzlich: [['/main.sss', new TextEncoder().encode(mitFehler)]] });
 const meldungen = diagnosenLesen(f.fehler);
 const q = meldungen.find((m) => m.kennung === 'E0014');
 prüfe('Fundstelle', q && q.zeile === 1 && q.spalte === 15 && q.schwere === 'fehler' && q.text.includes("'q'"),
@@ -109,13 +81,13 @@ prüfe('Fragment', ausFragment(inFragment(probe)) === probe && ausFragment('#nic
 const beispieleListe = JSON.parse(readFileSync(join(seite, 'examples.json'), 'utf8'));
 prüfe('Beispiele vorhanden', beispieleListe.length >= 10 && beispieleListe.every((b) => b.titel && b.code), String(beispieleListe.length));
 for (const b of beispieleListe) {
-    const r = await imPlayground(['main.sss'], [['/main.sss', new TextEncoder().encode(b.code)]]);
+    const r = await imPlayground(['main.sss'], { zusätzlich: [['/main.sss', new TextEncoder().encode(b.code)]] });
     prüfe(`Beispiel »${b.titel}«`, r.code === 0, r.aus + r.fehler);
 }
 
 // Ansichten: IR und Syntaxbaum ohne Ausführung
 const ansicht = async (option) => imPlayground(['--check', option, 'main.sss'],
-    [['/main.sss', new TextEncoder().encode(beispieleListe[0].code)]]);
+    { zusätzlich: [['/main.sss', new TextEncoder().encode(beispieleListe[0].code)]] });
 const ir = await ansicht('--ir');
 prüfe('IR-Ansicht', ir.code === 0 && ir.aus.includes('routine @') && !ir.aus.includes('Ergebnis:'), ir.aus + ir.fehler);
 const asb = await ansicht('--asb');
@@ -160,5 +132,160 @@ prüfe('LSP Vorschläge für Direktiven', vDirektive.length === 1 && vDirektive[
 const rahmenBytes = lsp.rahmen({ text: 'Größe »x«' });
 prüfe('LSP Rahmen', lsp.nachrichtenLesen(rahmenBytes)[0].text === 'Größe »x«', 'Rundlauf');
 
-console.log(`${geprüft - fehlschläge} von ${geprüft} Prüfungen erfolgreich.`);
-process.exitCode = fehlschläge === 0 ? 0 : 1;
+// Fenster: das Programm meldet jedes Ereignis, die nachgestellte Seite antwortet wie fenster_seite.js
+const { EREIGNIS, FensterWirt, tastennummer } = await import('../e/playground/fenster_wirt.js');
+const FENSTERPROGRAMM = `
+#lade "std/fenster.sss"
+#lade "std/zeit.sss"
+
+Melde || (f | *Fenster; e | *Ereignis)
+{
+    weiche *e
+    {
+        /Schließen => { AusgabeZeile(»schließen {}«; f/IstOffen()). }
+        /GrößeGeändert { /breite = b; /höhe = h } => { AusgabeZeile(»größe {} {}«; b; h). }
+        /TasteGedrückt(t) =>
+        {
+            AusgabeZeile(»taste {} {} {}«; t/taste == /V; t/strg; t/umschalt).
+            wenn t/taste == /V
+            {
+                text | Textwirt = {}.
+                final text/Freigeben().
+                gelesen | Fehler = f/ZwischenablageLesen(&text).
+                AusgabeZeile(»ablage {} [{}]«; gelesen/IstIo(); text/AlsText()).
+            }
+            wenn t/taste == /C
+            {
+                fehler | Fehler = f/ZwischenablageSchreiben(»Größe ∧ 🙂«).
+                AusgabeZeile(»geschrieben {}«; fehler/IstIo()).
+            }
+        }
+        /TextEingabe(z) => { AusgabeZeile(»text {}«; z). }
+        /MausBewegt { /x = x; /y = y } => { AusgabeZeile(»bewegt {} {}«; x; y). }
+        /MausTaste(m) => { AusgabeZeile(»knopf {} {} {} {}«; m/knopf == /Rechts; m/gedrückt; m/x; m/y). }
+        /MausRad(r) => { AusgabeZeile(»rad {} {}«; r/dx; r/dy). }
+        /Fokus(da) => { AusgabeZeile(»fokus {}«; da). }
+        /SkalierungGeändert(s) => { AusgabeZeile(»skalierung {}«; s). }
+        sonst => {}
+    }
+}
+
+Ausführen || () -> G32
+{
+    f; fehler |= Fenster/Öffnen(»Prüfung äß«; 40; 20).
+    wenn fehler/IstNio() { ergo 1. }
+    final f/Freigeben().
+    breite; höhe |= f/Größe().
+    AusgabeZeile(»offen {} {} {} {}«; breite; höhe; f/Skalierung(); Fenster/SystemFarbschema() == /Dunkel).
+    f/SetzeZeiger(/Hand).
+
+    e | Ereignis = {}.
+    AusgabeZeile(»nichts {}«; f/WarteAufEreignisBis(&e; Dauer/AusMillisekunden(30))).
+
+    b | Bild = Bild/Neu(40; 20; Farbe/Rgb(1; 2; 3)).
+    final b/Freigeben().
+    für i | 0..3
+    {
+        fehler_zeigen | Fehler = f/Zeige(&b).
+        wenn fehler_zeigen/IstNio() { ergo 2. }
+    }
+    solange f/IstOffen()
+    {
+        wenn f/WarteAufEreignis(&e) { Melde(&f; &e). }
+        solange f/NächstesEreignis(&e) { Melde(&f; &e). }
+    }
+    ergo 7.
+}
+`;
+
+// Eine Seite, deren Fenster so groß werden, wie `fläche` sagt; `ablauf(ereignis, { wirt, nächstesBild })` spielt den Benutzer, sobald
+// `abBild` Bilder da sind
+async function mitSeite(quelle, fläche, abBild, ablauf, optionen = []) {
+    const nachrichten = [];
+    const bilder = [];
+    let bildDa = () => {};
+    // Erfüllt, sobald die Seite ein weiteres Bild bekommt
+    const nächstesBild = () => new Promise((fertig) => {
+        bildDa = fertig;
+    });
+    const später = (n) => setTimeout(() => wirt.empfange(n));
+    const wirt = new FensterWirt({
+        dunkel: true,
+        sende(n) {
+            if (n.was !== 'bild') nachrichten.push(n);
+            if (n.was === 'öffnen') später({ was: 'offen', fenster: n.fenster, ...fläche });
+            if (n.was === 'ablage_lesen') später({ was: 'ablage', text: 'vom Browser' });
+            if (n.was !== 'bild') return;
+            bilder.push(n);
+            bildDa();
+            später({ was: 'gezeigt', fenster: n.fenster });
+            if (bilder.length === abBild) setTimeout(() => ablauf((...werte) => wirt.empfange({ was: 'ereignis', fenster: n.fenster, werte }), { wirt, nächstesBild }), 20);
+        },
+    });
+    const lauf = await imPlayground([...optionen, 'main.sss'],
+        { zusätzlich: [['/main.sss', new TextEncoder().encode(quelle)]], browser: wirt });
+    return { ...lauf, nachrichten, bilder };
+}
+
+for (const modus of ['debug', 'schnell']) {
+    const l = await mitSeite(FENSTERPROGRAMM, { breite: 30, höhe: 20, skalierung: 1.5 }, 3, async (ereignis, { wirt }) => {
+        const E = EREIGNIS;
+        const pause = () => new Promise((fertig) => setTimeout(fertig, 40));
+        ereignis(E.FOKUS, 1);
+        for (let i = 0; i <= 10; i += 1) ereignis(E.BEWEGT, i, -i);
+        ereignis(E.KNOPF, 2, 1, 10, -10);
+        ereignis(E.TEXT, 0x1F642);
+        ereignis(E.RAD, 0, -1500, 3, 4);
+        ereignis(E.TASTE_GEDRÜCKT, tastennummer({ key: 'v', code: 'KeyV' }), 0, 1, 0, 0);
+        await pause();
+        wirt.empfange({ was: 'eingefügt', text: 'eins\r\nzwei' });
+        ereignis(E.TASTE_GEDRÜCKT, 86, 1, 1, 0, 0);
+        await pause();
+        ereignis(E.TASTE_GEDRÜCKT, 67, 0, 1, 0, 0);
+        ereignis(E.SKALIERUNG, 2000);
+        ereignis(E.GRÖSSE, 50, 60);
+        ereignis(E.GRÖSSE, 80, 90);
+        await pause();
+        wirt.empfange({ was: 'ereignis', fenster: 99, werte: [E.FOKUS, 0] }); // kein solches Fenster
+        ereignis(E.SCHLIESSEN);
+    }, ['--modus', modus]);
+    const erwartet = ['offen 30 20 1,5 wahr', 'nichts unwahr', 'fokus wahr', 'bewegt 10 -10', 'knopf wahr wahr 10 -10',
+        'text 128578', 'rad 0 -1,5', 'taste wahr wahr unwahr', 'ablage wahr [vom Browser]', 'taste wahr wahr wahr',
+        'ablage wahr [eins\nzwei]', 'taste unwahr wahr unwahr', 'geschrieben wahr', 'skalierung 2', 'größe 80 90',
+        'schließen unwahr'].join('\n');
+    prüfe(`Fenster (${modus})`, l.code === 0 && l.aus === `\n--- Ausführung ---\n${erwartet}\n\nErgebnis: 7\n` && l.fehler === '',
+        `Code ${l.code}\n${l.aus}${l.fehler}`);
+    const pixel = l.bilder[0]?.pixel;
+    prüfe(`Bilder (${modus})`, l.bilder.length === 3 && l.bilder[0].breite === 40 && pixel.length === 40 * 20 * 4
+        && pixel.subarray(-4).join() === '1,2,3,255', JSON.stringify(l.bilder[0]));
+    prüfe(`Nachrichten an die Seite (${modus})`, JSON.stringify(l.nachrichten) === JSON.stringify([
+        { fenster: 1, was: 'öffnen', titel: 'Prüfung äß', breite: 40, höhe: 20 }, { fenster: 1, was: 'zeiger', form: 1 },
+        { was: 'ablage_lesen' }, { was: 'ablage_schreiben', text: 'Größe ∧ 🙂' }, { fenster: 1, was: 'schließen' }]),
+        JSON.stringify(l.nachrichten));
+}
+
+// Eine Wieland-Anwendung von Anfang bis Ende; ihr Ergebnis ist die Zahl der Klicks auf den Knopf bei (90; 160)
+const wieland = readFileSync(join(wurzel, 'd', 'beispiel_wieland_hallo.sss'), 'utf8').replaceAll('\r\n', '\n').replace(/ergo 0\.\n\}\n$/, 'ergo klicks.\n}\n');
+const w = await mitSeite(wieland, { breite: 420, höhe: 300, skalierung: 1 }, 1, async (ereignis, { nächstesBild }) => {
+    ereignis(EREIGNIS.BEWEGT, 90, 160);
+    await nächstesBild();
+    for (let i = 0; i < 3; i += 1) {
+        const bild = nächstesBild();
+        ereignis(EREIGNIS.KNOPF, 0, 1, 90, 160);
+        ereignis(EREIGNIS.KNOPF, 0, 0, 90, 160);
+        await bild;
+    }
+    ereignis(EREIGNIS.SCHLIESSEN);
+});
+prüfe('Wieland-Anwendung', w.code === 0 && w.aus.endsWith('Ergebnis: 3\n') && w.bilder.length >= 5, w.aus + w.fehler);
+
+const tasten = [[{ key: 'a', code: 'KeyQ' }, 65], [{ key: 'ф', code: 'KeyA' }, 65], [{ key: '!', code: 'Digit1' }, 49], [{ key: '5', code: 'Numpad5' }, 101],
+    [{ key: 'F12', code: 'F12' }, 123], [{ key: 'ArrowLeft', code: 'ArrowLeft' }, 37], [{ key: 'ß', code: 'Minus' }, 0]];
+prüfe('Tastennummern', tasten.every(([e, n]) => tastennummer(e) === n), JSON.stringify(tasten.map(([e]) => tastennummer(e))));
+
+// Warten geht nur, wo die VM anhalten kann
+const wartet = '#lade "std/fenster.sss"\nT || () -> G32 { f; e |= Fenster/Öffnen(»x«; 9; 9). ergo 1. }\nx | G32 = T().\nAusführen || () -> G32 { ergo x. }\n';
+const g = await mitSeite(wartet, { breite: 9, höhe: 9, skalierung: 1 }, 1, () => {});
+prüfe('Warten im globalen Anfangswert', g.code === 1 && g.fehler.includes('Warten geht nur im Programmlauf'), g.aus + g.fehler);
+
+stand.abschließen();

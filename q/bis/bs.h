@@ -148,9 +148,8 @@ void bis_bs_bibliothek_schließen(void* bibliothek);
 void* bis_bs_code_anlegen(const n8* code, g64 größe);
 void bis_bs_code_freigeben(void* code, g64 größe);
 
-// Fähigkeiten der Plattform; unter WebAssembly fehlen alle drei
+// Fähigkeiten der Plattform; unter WebAssembly fehlen beide
 w32 bis_bs_hat_fäden(void);
-w32 bis_bs_hat_fremden_code(void);
 // Versteht die Ausgabe Terminal-Verknüpfungen (OSC 8)?
 w32 bis_bs_hat_verknüpfungen(void);
 

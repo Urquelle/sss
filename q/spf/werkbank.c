@@ -634,7 +634,8 @@ werkbank_übersetzen(SPF_werkbank_t* bank, BIS_speicher_t* pspeicher, BIS_speich
         : SPF_SICHERHEIT_DEBUG;
     if (bank->zahlen[WB_ZAHL_ZIEL] != 0)
     {
-        schöpfer.ziel_sysv = bank->zahlen[WB_ZAHL_ZIEL] == 2;
+        schöpfer.ziel_sysv = bank->zahlen[WB_ZAHL_ZIEL] >= 2;
+        schöpfer.ziel_web = bank->zahlen[WB_ZAHL_ZIEL] == 3;
     }
     BIS_pool_t* pool = NULL;
     g64 fäden = bank->zahlen[WB_ZAHL_FÄDEN];
@@ -659,7 +660,7 @@ werkbank_übersetzen(SPF_werkbank_t* bank, BIS_speicher_t* pspeicher, BIS_speich
 
     // Rechte: die Werkbank hat ihre eigenen, unabhängig vom äußeren Lauf
     struct SPF_fremd_t* fremd = NULL;
-    if (!nur_prüfen && bank->zahlen[WB_ZAHL_OHNE_FREMD] == 0 && bis_bs_hat_fremden_code())
+    if (!nur_prüfen && bank->zahlen[WB_ZAHL_OHNE_FREMD] == 0)
     {
         fremd = spf_fremd_erstellen(pspeicher);
     }

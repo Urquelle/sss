@@ -29,7 +29,7 @@
         ergo (ticks - 116444736000000000) * 100.
     }
 }
-sonst #wenn BETRIEBSSYSTEM == /Linux
+sonst #wenn BETRIEBSSYSTEM == /Linux ∨ BETRIEBSSYSTEM == /Web
 {
     ZeitSpanne || schablone { sekunden | G64. nanos | G64. }
 

@@ -43,7 +43,7 @@ Ausführen || () -> G32
   block; afterwards the collection is empty and can be used again.
 - It takes `umgebung/speicherwirt` when it first allocates and keeps that allocator, also inside a
   later `mit umgebung/speicherwirt = …`. `Neu(wirt)` chooses one up front.
-- The standard allocator calls the operating system. In the playground and with `--ohne-fremd`,
+- The standard allocator calls the operating system. With `--ohne-fremd`,
   give the collection a `Pufferwirt` or `Arenawirt`.
 - Copying the value copies only the header: both copies share the block. Use `Klone()` for an
   independent copy (the elements themselves are copied flat).

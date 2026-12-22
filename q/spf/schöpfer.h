@@ -51,6 +51,7 @@ struct SPF_schöpfer_t
     g32 auflösung_tiefe; // verschachtelte Auflösung (Module in Teilprogrammen)
     w32 ohne_sw;   // »--ohne-sw«: keine Selbstwahrnehmung zur Laufzeit (k/introspection.md)
     w32 ziel_sysv; // Ziel (sysv = Linux): bestimmt BETRIEBSSYSTEM in `#wenn` und die Aufrufkonvention
+    w32 ziel_web;  // Ziel Browser: BETRIEBSSYSTEM ist /Web; `ziel_sysv` gilt dann auch
     g32 sicherheits_modus; // SPF_sicherheits_modus_e aus »--modus«: bestimmt SICHERHEITSMODUS
     SPF_datei_leser_fn datei_leser;
     void* datei_leser_kontext;
@@ -62,6 +63,11 @@ struct SPF_schöpfer_t
 };
 
 SPF_schöpfer_t spf_schöpfer(BIS_speicher_t* pspeicher, BIS_speicher_t* fspeicher, BIS_betriebssystem_t bs);
+
+// Name des Ziels für Meldungen, und ob es der Rechner ist, auf dem der Ersteller läuft
+const char* spf_schöpfer_ziel_name(const SPF_schöpfer_t* schöpfer);
+const char* spf_schöpfer_host_name(void);
+w32 spf_schöpfer_ziel_ist_host(const SPF_schöpfer_t* schöpfer);
 
 void spf_schöpfer_pool_setzen(SPF_schöpfer_t* schöpfer, BIS_pool_t* pool);
 void spf_schöpfer_datei_leser_setzen(SPF_schöpfer_t* schöpfer, SPF_datei_leser_fn leser, void* kontext);

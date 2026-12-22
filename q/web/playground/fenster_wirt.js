@@ -1,0 +1,276 @@
+// Der Wirt der Bibliothek »browser« (d/std/fenster_browser_system.sss): Fenster, Ereignisse, Zwischenablage und
+// Warten für ein Programm, das in der VM läuft. Er kennt die Seite nur über Nachrichten und läuft deshalb im
+// Worker und, mit einer nachgestellten Seite, unter Node (s/playground_prüfen.mjs). Die Gegenseite ist
+// fenster_seite.js.
+//
+// Zur Seite:  { was: 'öffnen', fenster, titel, breite, höhe } · { was: 'schließen', fenster }
+//             { was: 'bild', fenster, breite, höhe, pixel }   · { was: 'zeiger', fenster, form }
+//             { was: 'ablage_schreiben', text } · { was: 'ablage_lesen' }
+// Von dort:   { was: 'offen', fenster, breite, höhe, skalierung } · { was: 'gezeigt', fenster }
+//             { was: 'ereignis', fenster, werte: [EREIGNIS.…, …] }
+//             { was: 'eingefügt', text } · { was: 'ablage', text } (null: nicht lesbar)
+//             { was: 'umgebung', dunkel, wenigBewegung }
+
+// Arten der Ereignisse und ihre Zahlen, wie `BrowserMelde` sie liest
+export const EREIGNIS = {
+    SCHLIESSEN: 1,
+    GRÖSSE: 2, // breite, höhe
+    TASTE_GEDRÜCKT: 3, // virtuelle Tastennummer, umschalt, strg, alt, wiederholt
+    TASTE_LOSGELASSEN: 4,
+    TEXT: 5, // Unicode-Zeichen
+    BEWEGT: 6, // x, y
+    KNOPF: 7, // knopf (0 links, 1 Mitte, 2 rechts, 3 zurück, 4 vor), gedrückt, x, y
+    RAD: 8, // dx, dy in Tausendsteln einer Raste, x, y
+    FOKUS: 9, // bekommen
+    SKALIERUNG: 10, // Tausendstel
+};
+
+const FUNKTIONEN = new Set([
+    'vorhanden', 'fenster_oeffnen', 'fenster_breite', 'fenster_hoehe', 'fenster_skalierung', 'fenster_schliessen',
+    'fenster_zeigen', 'fenster_zeiger', 'abholen', 'warten', 'schlafen', 'ereignis', 'zwischenablage_lesen',
+    'zwischenablage_holen', 'zwischenablage_schreiben', 'farbschema', 'reduzierte_bewegung',
+]);
+
+const ABGABE_ABSTAND = 4; // ms: so lange darf ein Programm Ereignisse abfragen, ohne dass die Seite drankommt
+const EINGEFÜGT_GILT = 2000; // ms: so lange zählt der Text eines Einfügens, ohne die Seite zu fragen
+const TIMER_MAX = 2 ** 31 - 1; // ms: mehr fasst setTimeout nicht
+
+export class FensterWirt {
+    #sende;
+    #dunkel;
+    #wenigBewegung;
+    #fenster = new Map(); // Nummer → { breite, höhe, skalierung, sichtbar, ausstehend, gezeigt }
+    #nächstes = 1;
+    #schlange = []; // { fenster, werte }
+    #wecke = null; // beendet das laufende `warten`
+    #geöffnet = null; // { nummer, fertig } während `fenster_oeffnen`
+    #ablageDa = null; // beendet das laufende `zwischenablage_lesen`
+    #ablage = null; // zuletzt gesehener Text
+    #ablageZeit = -Infinity;
+    #ablageBytes = new Uint8Array(0);
+    #abgegeben = -Infinity;
+
+    // Ohne `sende` gibt es keine Seite und damit kein Fenstersystem
+    constructor({ sende = null, dunkel = null, wenigBewegung = false } = {}) {
+        this.#sende = sende;
+        this.#dunkel = dunkel;
+        this.#wenigBewegung = wenigBewegung;
+    }
+
+    kennt(name) {
+        return FUNKTIONEN.has(name);
+    }
+
+    // `werte`: die Argumente als BigInt; ein Promise hält das Programm an, bis es erfüllt ist
+    rufe(name, werte, speicher) {
+        const zahl = (i) => Number(werte[i]);
+        const bytes = (ab, länge) => new Uint8Array(speicher.buffer, zahl(ab), zahl(länge));
+        switch (name) {
+            case 'vorhanden':
+                return this.#sende ? 1 : 0;
+            case 'fenster_oeffnen':
+                return this.#öffnen(new TextDecoder().decode(bytes(0, 1).slice()), zahl(2), zahl(3), zahl(4) !== 0);
+            case 'fenster_breite':
+                return this.#fenster.get(zahl(0))?.breite ?? 0;
+            case 'fenster_hoehe':
+                return this.#fenster.get(zahl(0))?.höhe ?? 0;
+            case 'fenster_skalierung':
+                return Math.round((this.#fenster.get(zahl(0))?.skalierung ?? 1) * 1000);
+            case 'fenster_schliessen':
+                return this.#schließen(zahl(0));
+            case 'fenster_zeigen': {
+                const [breite, höhe] = [zahl(2), zahl(3)];
+                return this.#zeigen(zahl(0), breite, höhe, () => new Uint8ClampedArray(speicher.buffer, zahl(1), breite * höhe * 4).slice());
+            }
+            case 'fenster_zeiger':
+                this.#anSeite(zahl(0), { was: 'zeiger', form: zahl(1) });
+                return 0;
+            case 'abholen':
+                return this.#abholen();
+            case 'warten':
+                return this.#warten(zahl(0) < 0 ? Infinity : zahl(0) / 1e6);
+            case 'schlafen':
+                return this.#pause(zahl(0) / 1e6);
+            case 'ereignis': {
+                const e = this.#schlange.shift();
+                if (!e) return 0;
+                const ziel = new DataView(speicher.buffer, zahl(0), 64);
+                const alle = [e.fenster, ...e.werte];
+                for (let i = 0; i < 8; i += 1) ziel.setBigInt64(8 * i, BigInt(alle[i] ?? 0), true);
+                return 1;
+            }
+            case 'zwischenablage_lesen':
+                return this.#ablageLesen();
+            case 'zwischenablage_holen':
+                bytes(0, 1).set(this.#ablageBytes.subarray(0, zahl(1)));
+                return 0;
+            case 'zwischenablage_schreiben':
+                this.#merken(new TextDecoder().decode(bytes(0, 1).slice()));
+                this.#sende?.({ was: 'ablage_schreiben', text: this.#ablage });
+                return 0;
+            case 'farbschema':
+                return this.#dunkel === null ? 0 : this.#dunkel ? 2 : 1;
+            case 'reduzierte_bewegung':
+                return this.#wenigBewegung ? 1 : 0;
+            default:
+                throw new Error(`»browser« hat keine Routine »${name}«`);
+        }
+    }
+
+    // Eine Nachricht der Seite; was zu keinem offenen Fenster mehr gehört, verfällt
+    empfange(n) {
+        const f = this.#fenster.get(n.fenster);
+        switch (n.was) {
+            case 'offen':
+                if (this.#geöffnet?.nummer !== n.fenster) return;
+                Object.assign(f, { breite: n.breite, höhe: n.höhe, skalierung: n.skalierung });
+                this.#geöffnet.fertig(n.fenster);
+                this.#geöffnet = null;
+                return;
+            case 'ereignis':
+                if (f) this.#einreihen(n.fenster, n.werte, f);
+                return;
+            case 'gezeigt':
+                if (!f) return;
+                f.ausstehend -= 1;
+                f.gezeigt?.(0);
+                f.gezeigt = null;
+                return;
+            case 'eingefügt':
+                this.#merken(n.text);
+                return;
+            case 'ablage':
+                if (n.text !== null) this.#merken(n.text);
+                this.#ablageDa?.();
+                this.#ablageDa = null;
+                return;
+            case 'umgebung':
+                this.#dunkel = n.dunkel;
+                this.#wenigBewegung = n.wenigBewegung;
+                return;
+            default:
+        }
+    }
+
+    #anSeite(nummer, nachricht, übergeben) {
+        if (this.#fenster.get(nummer)?.sichtbar) this.#sende({ fenster: nummer, ...nachricht }, übergeben);
+    }
+
+    #öffnen(titel, breite, höhe, sichtbar) {
+        if (!this.#sende) return 0;
+        const nummer = this.#nächstes;
+        this.#nächstes += 1;
+        this.#fenster.set(nummer, { breite, höhe, skalierung: 1, sichtbar, ausstehend: 0, gezeigt: null });
+        // Ein unsichtbares Fenster kennt die Seite nicht, es behält seine Größe
+        if (!sichtbar) return nummer;
+        this.#anSeite(nummer, { was: 'öffnen', titel, breite, höhe });
+        return new Promise((fertig) => {
+            this.#geöffnet = { nummer, fertig };
+        });
+    }
+
+    #schließen(nummer) {
+        this.#anSeite(nummer, { was: 'schließen' });
+        this.#fenster.delete(nummer);
+        this.#schlange = this.#schlange.filter((e) => e.fenster !== nummer);
+        return 0;
+    }
+
+    // Ein Bild darf unterwegs sein; beim zweiten wartet das Programm, bis die Seite das erste gezeigt hat
+    #zeigen(nummer, breite, höhe, pixel) {
+        const f = this.#fenster.get(nummer);
+        if (!f?.sichtbar) return 0;
+        const kopie = pixel();
+        this.#anSeite(nummer, { was: 'bild', breite, höhe, pixel: kopie }, [kopie.buffer]);
+        f.ausstehend += 1;
+        if (f.ausstehend < 2) return 0;
+        return this.#anhalten((fertig) => {
+            f.gezeigt = fertig;
+        });
+    }
+
+    #einreihen(fenster, werte, f) {
+        if (werte[0] === EREIGNIS.GRÖSSE) [, f.breite, f.höhe] = werte;
+        if (werte[0] === EREIGNIS.SKALIERUNG) f.skalierung = werte[1] / 1000;
+        // Von mehreren Bewegungen oder Größen hintereinander zählt nur die letzte
+        const letztes = this.#schlange.at(-1);
+        if (letztes?.fenster === fenster && letztes.werte[0] === werte[0]
+            && (werte[0] === EREIGNIS.BEWEGT || werte[0] === EREIGNIS.GRÖSSE)) {
+            letztes.werte = werte;
+        } else {
+            this.#schlange.push({ fenster, werte });
+        }
+        this.#wecke?.();
+    }
+
+    #anhalten(beginnen) {
+        return new Promise(beginnen).then((wert) => {
+            this.#abgegeben = performance.now();
+            return wert;
+        });
+    }
+
+    #pause(ms) {
+        return this.#anhalten((fertig) => setTimeout(() => fertig(0), Math.min(ms, TIMER_MAX)));
+    }
+
+    #abholen() {
+        if (this.#schlange.length > 0 || performance.now() - this.#abgegeben < ABGABE_ABSTAND) return 0;
+        return this.#pause(0);
+    }
+
+    #warten(ms) {
+        if (this.#schlange.length > 0) return 0;
+        return this.#anhalten((fertig) => {
+            const ende = () => {
+                clearTimeout(zeit);
+                this.#wecke = null;
+                fertig(0);
+            };
+            const zeit = ms === Infinity ? undefined : setTimeout(ende, Math.min(ms, TIMER_MAX));
+            this.#wecke = ende;
+        });
+    }
+
+    #merken(text) {
+        this.#ablage = text.replaceAll('\r\n', '\n');
+        this.#ablageZeit = performance.now();
+    }
+
+    // Nach einem Einfügen mit der Tastatur liegt der Text schon da. Sonst fragt die Seite den Browser; verbietet der
+    // es, gilt der Text, den zuletzt das Programm selbst oder ein Einfügen brachte.
+    #ablageLesen() {
+        const bereitstellen = () => {
+            this.#ablageBytes = new TextEncoder().encode(this.#ablage ?? '');
+            return this.#ablage === null ? -1 : this.#ablageBytes.length;
+        };
+        if (!this.#sende || performance.now() - this.#ablageZeit < EINGEFÜGT_GILT) return bereitstellen();
+        this.#sende({ was: 'ablage_lesen' });
+        return this.#anhalten((fertig) => {
+            this.#ablageDa = () => fertig(bereitstellen());
+        });
+    }
+}
+
+const BENANNTE_TASTEN = {
+    Backspace: 8, Tab: 9, Enter: 13, Shift: 16, Control: 17, Meta: 17, Alt: 18, AltGraph: 18, CapsLock: 20, Escape: 27,
+    ' ': 32, PageUp: 33, PageDown: 34, End: 35, Home: 36, ArrowLeft: 37, ArrowUp: 38, ArrowRight: 39, ArrowDown: 40,
+    Insert: 45, Delete: 46,
+};
+const ZIFFERNBLOCK = {
+    NumpadMultiply: 106, NumpadAdd: 107, NumpadSubtract: 109, NumpadDivide: 111,
+};
+
+// Die virtuelle Tastennummer von Windows zu einem Tastenereignis des Browsers, 0 für unbekannte Tasten. Buchstaben
+// folgen der Beschriftung (`key`), nur bei Schriften ohne lateinische Buchstaben der Lage (`code`).
+export function tastennummer({ key, code = '' }) {
+    if (ZIFFERNBLOCK[code]) return ZIFFERNBLOCK[code];
+    if (/^Numpad\d$/.test(code) && /^\d$/.test(key)) return 96 + Number(key);
+    if (code === 'NumpadDecimal' && /^[.,]$/.test(key)) return 110;
+    if (Object.hasOwn(BENANNTE_TASTEN, key)) return BENANNTE_TASTEN[key];
+    const funktion = /^F(\d{1,2})$/.exec(key);
+    if (funktion && Number(funktion[1]) >= 1 && Number(funktion[1]) <= 12) return 111 + Number(funktion[1]);
+    if (/^[a-z]$/i.test(key)) return key.toUpperCase().charCodeAt(0);
+    const lage = /^(?:Digit|Key)([0-9A-Z])$/.exec(code);
+    return lage ? lage[1].charCodeAt(0) : 0;
+}

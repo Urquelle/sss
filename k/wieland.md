@@ -52,7 +52,7 @@ Ausführen || () -> G32
    - Nativ Windows x64 (Win32 + D3D12 / Software-Fallback)
    - Nativ Linux x64 (X11 + Software, später Vulkan)
    - Bytecode-VM (Headless-Tests + funktionale Fenster ohne Bildraten-Zusage)
-   - WebAssembly (Stufe 1: kompletter Kern + Rendern in `Bild`; interaktiver Browser-Canvas-Host als eigenes Ticket `sss-nlc.17`)
+   - WebAssembly (Stufe 1: kompletter Kern + Rendern in `Bild`; interaktiv im Browser über den Playground, `sss-nlc.17`, Abschnitt 6.4)
    - Headless-Testsuite in `t/qs.c` (deterministisch ohne Fenster/GPU)
 5. **Echte deutsche Zusammenschreibung (`CONTEXT.md`):** `Wieland`, `WielandAnwendung`, `WielandGrafikzeichner`, `Blätterbereich`, `Kontrollkästchen`, `Auswahlpunkt`, `Schieberegler`, `Segmentauswahl`, `Fortschrittsbalken`, `Hinweiskasten`, `Leerzustand`, `Kurzinfo`, `Zeichenliste`, `Mischart`.
 
@@ -299,7 +299,7 @@ Baut direkt auf `std/grafik/schrift.sss` (`Schrift`, `Schriftatlas`) auf:
 
 ### 6.2 App-Schale (`WielandAnwendung`, `sss-nlc.8`)
 
-- `WielandAnwendung/Neu(stil)` öffnet das `Fenster` und wählt die Grafik: unter Windows bei einem sichtbaren Fenster zuerst `D3D12Grafikeinheit`, mit Rückfall auf die `Softwaregrafikeinheit`, wenn D3D12 fehlt oder keine Oberfläche anlegt (etwa ohne Desktop-Sitzung); sonst die Software (`/software = wahr` erzwingt sie). Ein unsichtbares Fenster (`/sichtbar = unwahr`) zeigt nichts an und zeichnet immer auf dem Rechner: auf einem Windows-Runner ohne Grafikkarte beendete das `Release` der Schwapp-Kette beim Freigeben den Prozess (Exit-Code 2173). Dann legt sie `Oberfläche`, `Schriftsatz`, `Wieland` und den Zeichner an: `WielandGrafikzeichner` auf der Grafikkarte, `WielandKachelzeichner` (5.4) auf dem Rechner. Ohne Fenstersystem (WebAssembly, kein X-Server) liefert `Neu` den Fehler `NichtUnterstützt` und fordert nichts an. `Anwendungsstil` hält Titel, Größe, `sichtbar`, `software`, `modus` (`/Hell`, `/Dunkel` oder, ohne Angabe, das Farbschema des Systems) und `akzent`.
+- `WielandAnwendung/Neu(stil)` öffnet das `Fenster` und wählt die Grafik: unter Windows bei einem sichtbaren Fenster zuerst `D3D12Grafikeinheit`, mit Rückfall auf die `Softwaregrafikeinheit`, wenn D3D12 fehlt oder keine Oberfläche anlegt (etwa ohne Desktop-Sitzung); sonst die Software (`/software = wahr` erzwingt sie). Ein unsichtbares Fenster (`/sichtbar = unwahr`) zeigt nichts an und zeichnet immer auf dem Rechner: auf einem Windows-Runner ohne Grafikkarte beendete das `Release` der Schwapp-Kette beim Freigeben den Prozess (Exit-Code 2173). Dann legt sie `Oberfläche`, `Schriftsatz`, `Wieland` und den Zeichner an: `WielandGrafikzeichner` auf der Grafikkarte, `WielandKachelzeichner` (5.4) auf dem Rechner. Ohne Fenstersystem (kein X-Server, WebAssembly ohne Seite) liefert `Neu` den Fehler `NichtUnterstützt` und fordert nichts an. `Anwendungsstil` hält Titel, Größe, `sichtbar`, `software`, `modus` (`/Hell`, `/Dunkel` oder, ohne Angabe, das Farbschema des Systems) und `akzent`.
 - `app/NächstesEinzelbild() -> Bool` ist die ganze Schleife. Zwischen zwei Aufrufen ist ein Einzelbild offen, und das Programm baut die Oberfläche auf (`ui | *Wieland = app/Ui()`). Der nächste Aufruf schließt es ab (`BeendeEinzelbild`), setzt die Wünsche um (`SetzeZeiger`, `ZwischenablageSchreiben`, `ZwischenablageLesen` mit der Antwort `ZwischenablageText` noch vor dem nächsten Einzelbild), zeichnet es und zeigt es. Ein Einzelbild, das genau dem gezeigten gleicht (Ecken, Indizes, Befehle und Hintergrund), wird nicht noch einmal gerastert. Auf dem Rechner entscheidet das der Kachelzeichner und bemerkt dabei auch neu beschriebene Texturen.
 - Danach schläft er über `WarteAufEreignisBis`: Ohne Weckwunsch (`weck_in` negativ) bis zum nächsten Ereignis (0 % CPU), mit `weck_in > 0` bis dahin, bei einer Animation (`weck_in == 0`) höchstens 16 ms. Jedes Fensterereignis geht in `Wieland/Ereignis`; `GrößeGeändert` stellt die Oberfläche neu ein (minimiert, also 0 mal 0, zeichnet und schläft er, bis das Fenster wieder da ist), `SkalierungGeändert` ändert die Punkte je Pixel, und beim Zurückkehren zum Fenster (`Fokus`) gelten Farbschema und reduzierte Bewegung des Systems neu.
 - `Ui`, `Fenster`, `Grafikart` (`/D3D12`, `/Software`), `LetzterFehler` (Zeichen-, Zeige- und Größenfehler lassen die Anwendung weiterlaufen), `Beenden` (nach dem aktuellen Einzelbild aufhören) und `Freigeben` ergänzen sie. Schließt der Benutzer das Fenster, liefert `NächstesEinzelbild` `unwahr`.
@@ -314,12 +314,18 @@ Baut direkt auf `std/grafik/schrift.sss` (`Schrift`, `Schriftatlas`) auf:
   - `wieland_lecks.sss`: Komponenten aller Arten unter dem `Prüfwirt`: nach dem Anlaufen (Zustand, Dialog, Meldungen) fordert ein Einzelbild nichts mehr an, und nach dem Freigeben ist alles zurück
   - `wieland_anwendung.sss` (mit `wieland_anwendung_hilfen.sss`): `WielandAnwendung` auf einem unsichtbaren Fenster, Ereignisse über `FensterMelde` in die Warteschlange des Fensters, damit alles unter Windows und X11 gleich läuft: Einzelbild-Ablauf und gezeigtes Bild, `GrößeGeändert` (auch 0 mal 0) und `SkalierungGeändert`, Schlafen bis zum Weckruf und Wecken durch ein Ereignis, Klick und Zeigerform, Hell/Dunkel (fest und nach dem System), Schließen und doppeltes `Freigeben`, die Grafikwahl (ein unsichtbares Fenster bleibt beim Rechner) und die Leck- und Stationärprüfung der Schale
   - `wieland_anwendung_text.sss`: Tippen, Textmarke des Zeigers sowie Kopieren und Einfügen über die echte Zwischenablage des Systems
-  - Ohne Fenstersystem (WebAssembly, kein X-Server) entfällt der Fensterteil (`NichtUnterstützt`)
+  - Ohne Fenstersystem (kein X-Server) entfällt der Fensterteil (`NichtUnterstützt`)
 - **Ausführbare Beispielprogramme:**
   - `d/beispiel_wieland_hallo.sss`: Minimales Einstiegsprogramm (Überschrift, Schalter, Knopf, Klickzähler); ohne Fenstersystem meldet es das und endet.
   - `d/beispiel_wieland_kacheln.sss`: Kachelzeichner ohne Fenster, gibt je Einzelbild die gemalten Kacheln aus (auch als WebAssembly).
   - `d/beispiel_wieland_galerie.sss`: Galerie aller Komponenten der Ausbaustufen 2 bis 4 in sechs Registern (Eingaben, Auswahl, Regler, Navigation, Einblendungen, Daten) plus Einstellungen, darüber eine Menüleiste, dazu Befehlspalette (Strg+K), Schublade und Tour; jede Komponente zeigt ihren gemeldeten Wert darunter (Windows, Linux mit X11).
   - `d/beispiel_wieland_aufgaben.sss`: Vollständige kleine Aufgaben-App (Textfeld, Filter-Segmentauswahl, Aufgabenliste im Blätterbereich, Kontrollkästchen, Lösch-Dialog, Meldungen, Register für Einstellungen mit Hell/Dunkel- & Akzent-Umschalter).
+
+### 6.4 Im Browser (`sss-nlc.17`)
+
+- Wieland-Anwendungen laufen unverändert im Playground: `WielandAnwendung` öffnet das Fenster des Browsers (`k/stdlib.md` 7.3) und zeichnet mit dem Kachelzeichner in der VM. WebGL ist nicht nötig. Nach dem Erstellen (einige Sekunden) kostet ein Einzelbild mit wenig Änderung rund 50 ms, das erste Bild eines Fensters von 420 × 300 Pixeln rund eine Sekunde.
+- `d/beispiel_wieland_hallo.sss`, `beispiel_wieland_aufgaben.sss` und `beispiel_wieland_galerie.sss` stehen in der Beispielauswahl der Seite.
+- `s/playground_prüfen.mjs` spielt gegen eine nachgestellte Seite drei Klicks durch und prüft Ereignisse, Bilder und Zwischenablage von `std/fenster`.
 
 ---
 
@@ -667,5 +673,5 @@ Alle weiteren CUI-Komponentenfamilien und Infrastruktur-Ausbauten sind als eigen
 | `sss-nlc.14` | **Ausbaustufe 7: Diagramme & Instrumente** (umgesetzt, siehe Abschnitt 13) | 12 Diagrammtypen (Linie, Balken, Donut, Sparkline, Gauge, Kerzen, Wärmekarte, Baumkarte, Netz, Trichter, Sankey, Streu) + Punktmatrix-Diagramm, Annotationen, Ereignisspur, Messwertanzeige, Punktmatrix-Anzeige. |
 | `sss-nlc.15` | **Ausbaustufe 8: Entwickler, Kreativ, Leinwand & KI** (umgesetzt, siehe Abschnitte 14 und 15) | Trace/Wasserfall/Flamegraph, Graphen, Pipeline, Test-Explorer, Regex-Tester, Abfragebauer; Kreativ-Steuerelemente; Custom-2D-Canvas + Werkzeugleisten; Chat/Kommentare/Eingabefeld/Agentenplan/Quellen/Sprache. |
 | `sss-nlc.16` | **Infrastruktur: 2D-Kachel-Software-Renderer** (umgesetzt, siehe Abschnitt 5.4) | Schneller Dirty-Tile-CPU-Rasterizer direkt auf `Bild` für hohe Bildraten ohne GPU (Linux/WASM). |
-| `sss-nlc.17` | **Infrastruktur: Interaktiver WASM-Browser-Host** | HTML5-Canvas + Eingabe-/DPI-/Zwischenablage-Brücke im SSS-Playground (`q/web/playground/`). |
+| `sss-nlc.17` | **Infrastruktur: Interaktiver WASM-Browser-Host** (umgesetzt, siehe Abschnitt 6.4) | HTML5-Canvas + Eingabe-/DPI-/Zwischenablage-Brücke im SSS-Playground (`q/web/playground/`). |
 | `sss-nlc.18` | **Infrastruktur: RTL & BiDi-Textformung** | Vollständige Rechts-nach-Links-Spiegelung auf den vorbereiteten logischen Achsen, gerichtete Symbole, Unicode-BiDi & arabische Textformung. |

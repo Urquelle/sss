@@ -7,7 +7,8 @@ sidebar:
 
 `#lade "std/fenster.sss"`. A `Fenster` is a window with its own event queue that can show a
 [`Bild`](../graphics/). It works on **Windows** (Win32) and **Linux** (X11), in the VM and in native
-programs. Without a window system, for example without an X server, `Fenster/Öffnen` returns
+programs, and in the **browser** in the [playground](../../start/playground/). Without a window
+system, for example without an X server, `Fenster/Öffnen` returns
 `NichtUnterstützt`.
 
 ## Linux
@@ -17,8 +18,25 @@ development files, and a program also starts on a machine without X11. The serve
 `DISPLAY`; under Wayland the window runs through XWayland. Text input uses the X input method, so
 dead keys and compose sequences arrive as the finished character.
 
-A program that calls `Fenster/Öffnen` calls foreign code, so in [WebAssembly](../../start/playground/)
-it is rejected when it is built. Drawing with the software renderer without a window works there.
+## Browser
+
+In the [playground](../../start/playground/) each window is a canvas in the **Window** tab. The same
+program runs unchanged: when it waits for an event, the VM hands control back to the browser and
+continues later. What differs:
+
+- The page may be too narrow for the requested size. The window then gets a smaller one with the same
+  aspect ratio, so read `Größe()` after opening. `Skalierung()` is the device pixel ratio.
+- `Zeige` waits until the previous image is on the screen, which limits a loop to the refresh rate.
+- `Strg` is also the Command key on a Mac. The browser keeps some keys for itself, such as `F5` and
+  `Ctrl+T`. `Escape` and then `Tab` leaves the window.
+- After `Ctrl+V` the pasted text is there. At other times the browser asks the user whether the page
+  may read the clipboard; if not, the program gets the text it last wrote or pasted.
+- There are no dropped files.
+- A window cannot be opened, and nothing can wait, in `#!` and in the initial value of a global: there
+  the program ends with a message.
+
+Everything runs in the VM without a graphics card. Wieland repaints only what changed and stays usable;
+a program that redraws a large window for every frame is slow.
 
 ## The frame loop
 
@@ -166,4 +184,5 @@ time is up, so a program that animates only wakes when needed and costs no proce
 **System settings.** `Fenster/SystemFarbschema()` reads the light or dark choice (the registry on
 Windows; on X11 only GTK settings, `GTK_THEME` or `settings.ini`, otherwise `/Unbekannt`).
 `Fenster/ReduzierteBewegung()` is `wahr` if animations are off in Windows; on X11 it is always
-`unwahr`.
+`unwahr`. In the browser both follow the media queries `prefers-color-scheme` and
+`prefers-reduced-motion`.

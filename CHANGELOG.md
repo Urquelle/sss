@@ -7,6 +7,12 @@ Das Format orientiert sich an [Keep a Changelog](https://keepachangelog.com/de/1
 ## [Unveröffentlicht]
 
 ### Hinzugefügt
+- **Fenster und Wieland im Browser (`sss-nlc.17`, `std/fenster_browser_system.sss`, `q/web/playground/fenster_wirt.js`, `fenster_seite.js`, `k/ffi.md` 5.8):** Programme mit `std/fenster` und `std/wieland` laufen unverändert im Playground, im neuen Reiter »Window«.
+  - Maus, Tastatur, Texteingabe (auch Tottasten und Eingabemethoden), Rad, Zwischenablage, Zeigerform, Skalierung, Größe, Vollbild, Hell/Dunkel und reduzierte Bewegung. Dateien ablegen fehlt.
+  - Die VM kann anhalten und weitermachen: wartet das Programm, bekommt der Browser die Kontrolle. Besondere Kopfzeilen des Servers braucht die Seite dafür nicht.
+  - Neues Ziel `/Web` für `BETRIEBSSYSTEM` (`--ziel web`); der Ersteller als WebAssembly übersetzt dafür statt für Linux. **Achtung:** Programme, die mit `#wenn` nur Windows und Linux unterscheiden, brauchen dort einen weiteren Zweig.
+  - In WebAssembly gehen jetzt auch `Haldenwirt`, `Systemspeicherwirt` und die Uhr. Eine fremde Routine, die es dort nicht gibt, nennt der Ersteller vor dem Start.
+  - Neue Beispiele in der Auswahl des Playgrounds: Malen, Würfel, Wieland-Einstieg, Aufgabenliste, Galerie.
 - **`#annahme`: Verträge auf Metadaten (`sss-eeo`, `k/introspection.md` Abschnitt 12):** `#annahme bedingung »Meldung«.` prüft beim Erstellen, was `annahme(…)` zur Laufzeit prüft. Die Meldung darf fehlen.
   - Im `vertrag` gilt sie für `Ego` und wird bei jedem `impl` geprüft, auch bei generischen und bei Closures: `MitId || vertrag { #annahme Selbst/HatFeld(Ego; »id«) »braucht id«. }`. Der Fehler E0040 steht am `impl` und nennt Typ und Vertrag.
   - Auf Dateiebene, in Routinen und in Typen prüft sie dasselbe wie eine Bedingung von `#wenn`, etwa die Parameterzahl einer Routine; mit Typ- oder Wertparametern je Ausprägung.

@@ -82,7 +82,9 @@ export class AusgabeFilter {
     static #KOPFTEXT = '\n--- Ausführung ---\n';
     static #KOPF = /^\n?--- Ausführung ---\n/;
     static #FUSS = /\n?Ergebnis: (-?\d+)\n?$/;
-    static #ZURÜCKHALTEN = 40;
+    static #FUSSTEXT = '\nErgebnis: ';
+    static #FUSSANFANG = /^\n?Ergebnis: -?\d*\n?$/;
+    static #FUSSLÄNGE = 40;
 
     schiebe(text) {
         this.#puffer += text;
@@ -98,11 +100,17 @@ export class AusgabeFilter {
                 this.#kopf = false;
             }
         }
-        const frei = this.#puffer.length - AusgabeFilter.#ZURÜCKHALTEN;
-        if (frei <= 0) return '';
+        // Nur zurückhalten, was der Anfang der Ergebniszeile sein kann: ein Programm mit Fenster läuft lange weiter
+        let frei = Math.max(0, this.#puffer.length - AusgabeFilter.#FUSSLÄNGE);
+        while (frei < this.#puffer.length && !AusgabeFilter.#istFussanfang(this.#puffer.slice(frei))) frei += 1;
         const ausgabe = this.#puffer.slice(0, frei);
         this.#puffer = this.#puffer.slice(frei);
         return ausgabe;
+    }
+
+    static #istFussanfang(text) {
+        return AusgabeFilter.#FUSSTEXT.startsWith(text) || AusgabeFilter.#FUSSTEXT.slice(1).startsWith(text)
+            || AusgabeFilter.#FUSSANFANG.test(text);
     }
 
     // Liefert den Rest und das Ergebnis des Programms (null, wenn die Zeile fehlt)

@@ -1530,6 +1530,7 @@ wb_asb_fragment_parsen(
         temp.module = bank->schöpfer->module;
         temp.ohne_sw = bank->schöpfer->ohne_sw;
         temp.ziel_sysv = bank->schöpfer->ziel_sysv;
+        temp.ziel_web = bank->schöpfer->ziel_web;
         temp.sicherheits_modus = bank->schöpfer->sicherheits_modus;
         temp.datei_leser = bank->schöpfer->datei_leser;
         temp.datei_leser_kontext = bank->schöpfer->datei_leser_kontext;

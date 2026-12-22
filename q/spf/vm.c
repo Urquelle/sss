@@ -298,6 +298,33 @@ typedef struct SPF_vm_bereiche_t
     w32 hat_zerstörte;
 } SPF_vm_bereiche_t;
 
+// Alles, was ein Lauf braucht, um nach einem wartenden fremden Aufruf weiterzumachen: im Browser gibt die VM
+// die Kontrolle ab, statt zu blockieren (k/ffi.md 5.8)
+struct SPF_vm_halt_t
+{
+    BIS_speicher_t* speicher;
+    SPF_vm_programm_t* prog;
+    g32 start_id;
+    n8* mem;
+    n64 mem_größe;
+    n64 sp;
+    n64 standard_umg;
+    SPF_vm_wert_t* reg_stapel;
+    SPF_vm_rahmen_t* rahmen_stapel;
+    n64 max_schritte;
+    n64 schritte;
+    SPF_backend_optionen_t optionen;
+    SPF_vm_bereiche_t bereiche_speicher;
+    w32 hat_bereiche;
+    // Nur während er wartet
+    w32 wartet;
+    SPF_ir_typ_e rückgabe_typ; // des wartenden Aufrufs
+    SPF_vm_wert_t ergebnis;
+    SPF_vm_rahmen_t erster_rahmen; // der Anfang des Interpreters überschreibt Rahmen 0
+    g32 tiefe;
+    g32 nächster_reg_platz;
+};
+
 // Zeiger in Registern und im VM-Speicher sind Host-Adressen (k/ffi.md, 5.2); 0 ist der Nullzeiger
 static n64
 vm_adresse(const n8* mem, n64 versatz)
@@ -1097,7 +1124,7 @@ static SPF_backend_ergebnis_t vm_routine_ausführen_kern(
     n64* sp_zgr, n64 standard_umgebung_adr, SPF_vm_wert_t* reg_stapel, SPF_vm_rahmen_t* rahmen_stapel,
     n64 max_schritte, n64* schritte_zgr, SPF_backend_optionen_t* opt,
     SPF_vm_faden_t* faden, SPF_vm_bereiche_t* bereiche, const SPF_vm_wert_t* argumente, g32 argument_anzahl,
-    g32 reg_kapazität, g32 rahmen_kapazität);
+    g32 reg_kapazität, g32 rahmen_kapazität, SPF_vm_halt_t* halt);
 
 // Ein Fehler im Callback kann nicht durch die C-Rahmen zurück: das Programm endet mit der Meldung
 static void
@@ -1165,7 +1192,7 @@ vm_rückruf_innen(void* prog_v, g32 routine_id, SPF_fremd_rückruf_args_t* a)
     SPF_backend_ergebnis_t erg = vm_routine_ausführen_kern(
         k->speicher, prog, routine_id, k->mem, k->mem_größe, k->sp_zgr, k->umgebung_adr,
         k->reg_stapel, k->rahmen_stapel, k->max_schritte, k->schritte_zgr, &opt, k->faden, k->bereiche,
-        werte, anzahl, k->reg_kapazität, k->rahmen_kapazität);
+        werte, anzahl, k->reg_kapazität, k->rahmen_kapazität, NULL);
     if (!erg.erfolgreich)
     {
         vm_rückruf_beenden(erg.fehler_text, k->opt->ausgabe);
@@ -1377,7 +1404,7 @@ vm_sicht_rufen(
     SPF_backend_ergebnis_t erg = vm_routine_ausführen_kern(
         k->speicher, k->prog, (g32)id, k->mem, k->mem_größe, k->sp_zgr, k->umgebung_adr,
         k->reg_stapel, k->rahmen_stapel, k->max_schritte, k->schritte_zgr, &opt, k->faden, k->bereiche,
-        werte, anzahl < 2 ? anzahl : 2, k->reg_kapazität, k->rahmen_kapazität);
+        werte, anzahl < 2 ? anzahl : 2, k->reg_kapazität, k->rahmen_kapazität, NULL);
     if (!erg.erfolgreich)
     {
         *fehler = erg.fehler_text;
@@ -1570,7 +1597,8 @@ vm_fremd_ausführen(
     SPF_backend_optionen_t* opt,
     SPF_vm_wert_t* ergebnis,
     BIS_text_t* meldung,
-    SPF_vm_faden_t* faden)
+    SPF_vm_faden_t* faden,
+    w32* anhalten)
 {
     if (opt->fremd == NULL)
     {
@@ -1650,13 +1678,18 @@ vm_fremd_ausführen(
     {
         fflush(opt->ausgabe);
     }
-    SPF_fremd_ergebnis_t reg = {0, 0, 0, 0};
+    SPF_fremd_ergebnis_t reg = {0};
     n64 ganz = 0;
     n64 gleit = 0;
     SPF_ir_typ_e rückgabe = ziel->rückgabe_typ;
     if (!spf_fremd_aufrufen(opt->fremd, adresse, werte, ist_gleit, zwang, anzahl, &reg, meldung))
     {
         return false;
+    }
+    if (reg.anhalten)
+    {
+        *anhalten = true; // das Ergebnis reicht `spf_vm_fortsetzen` nach
+        return true;
     }
     ganz = reg.ganz;
     gleit = reg.gleit;
@@ -1714,7 +1747,8 @@ vm_fremd_ausführen(
 }
 
 // Der Interpreter. `reg_kapazität` und `rahmen_kapazität` sind die Plätze ab `reg_stapel` und `rahmen_stapel`: ein
-// Callback betritt ihn erneut hinter dem Stand des Aufrufers, mit mehreren Argumenten.
+// Callback betritt ihn erneut hinter dem Stand des Aufrufers, mit mehreren Argumenten. Mit `halt` darf ein
+// fremder Aufruf den Lauf anhalten: der Stand steht dann darin, und derselbe Aufruf mit `halt->wartet` macht weiter.
 static SPF_backend_ergebnis_t
 vm_routine_ausführen_kern(
     BIS_speicher_t* speicher,
@@ -1734,7 +1768,8 @@ vm_routine_ausführen_kern(
     const SPF_vm_wert_t* argumente,
     g32 argument_anzahl,
     g32 reg_kapazität,
-    g32 rahmen_kapazität)
+    g32 rahmen_kapazität,
+    SPF_vm_halt_t* halt)
 {
     SPF_backend_ergebnis_t erg = {0};
     // Ende des eigenen Bereichs für lokale Variablen
@@ -1781,6 +1816,22 @@ vm_routine_ausführen_kern(
     erg.rückgabe_typ = start_r->rückgabe_typ;
     SPF_vm_wert_t rückgabe_register[16] = {0};
     g32 panik_grund = 0;
+
+    if (halt != NULL && halt->wartet)
+    {
+        halt->wartet = false;
+        rahmen_stapel[0] = halt->erster_rahmen;
+        tiefe = halt->tiefe;
+        nächster_reg_platz = halt->nächster_reg_platz;
+        // Der Aufruf, der angehalten hat, bekommt jetzt sein Ergebnis
+        SPF_vm_rahmen_t* rahmen = &rahmen_stapel[tiefe];
+        SPF_vm_befehl_t* bef = bis_sf_element(&prog->befehle, (n64)(rahmen->pc - 1));
+        rückgabe_register[0] = halt->ergebnis;
+        if (bef->ziel != SPF_IR_WERT_UNGÜLTIG)
+        {
+            reg_stapel[rahmen->reg_basis + bef->ziel] = halt->ergebnis;
+        }
+    }
 
     while (tiefe >= 0)
     {
@@ -2669,7 +2720,8 @@ vm_routine_ausführen_kern(
                         .bereiche = bereiche, .umgebung_adr = rahmen->umgebung_adr, .vorheriger = vm_rückruf_kontext,
                     };
                     vm_rückruf_kontext = &kontext;
-                    w32 gelungen = vm_fremd_ausführen(prog, ziel_r, bef, regs, opt, &ergebnis, &meldung, faden);
+                    w32 anhalten = false;
+                    w32 gelungen = vm_fremd_ausführen(prog, ziel_r, bef, regs, opt, &ergebnis, &meldung, faden, &anhalten);
                     vm_rückruf_kontext = kontext.vorheriger;
                     if (faden != NULL && vm_lauf_abgebrochen(faden->lauf))
                     {
@@ -2677,6 +2729,22 @@ vm_routine_ausführen_kern(
                         erg.erfolgreich = false;
                         erg.fehler_text = bis_text("VM: Abgebrochen");
                         return erg;
+                    }
+                    if (gelungen && anhalten)
+                    {
+                        if (halt != NULL)
+                        {
+                            halt->wartet = true;
+                            halt->rückgabe_typ = ziel_r->rückgabe_typ;
+                            halt->erster_rahmen = rahmen_stapel[0];
+                            halt->tiefe = tiefe;
+                            halt->nächster_reg_platz = nächster_reg_platz;
+                            erg.halt = halt;
+                            return erg;
+                        }
+                        gelungen = false;
+                        meldung = bis_text("VM: Warten geht nur im Programmlauf, nicht in »#!«, einem globalen "
+                            "Anfangswert oder einer Werkbank");
                     }
                     if (!gelungen)
                     {
@@ -2910,6 +2978,18 @@ vm_routine_ausführen_kern(
     return erg;
 }
 
+// Beginnt den Lauf in `halt` oder setzt ihn fort, wenn er wartet
+static SPF_backend_ergebnis_t
+vm_halt_ausführen(SPF_vm_halt_t* halt)
+{
+    return vm_routine_ausführen_kern(
+        halt->speicher, halt->prog, halt->start_id,
+        halt->mem, halt->mem_größe, &halt->sp, halt->standard_umg, halt->reg_stapel, halt->rahmen_stapel,
+        halt->max_schritte, &halt->schritte, &halt->optionen, NULL,
+        halt->hat_bereiche ? &halt->bereiche_speicher : NULL, NULL, 0,
+        SPF_VM_REGISTER_STAPEL_GRÖSSE, SPF_VM_MAX_AUFRUF_TIEFE, halt);
+}
+
 SPF_backend_ergebnis_t
 spf_vm_ausführen(
     BIS_speicher_t* speicher,
@@ -3054,18 +3134,46 @@ spf_vm_ausführen(
             speicher, prog, prog->init_routine_id,
             mem, mem_größe, &sp, standard_umg, reg_stapel, rahmen_stapel,
             max_schritte, &schritte, &optionen, NULL, bereiche, NULL, 0,
-            SPF_VM_REGISTER_STAPEL_GRÖSSE, SPF_VM_MAX_AUFRUF_TIEFE);
+            SPF_VM_REGISTER_STAPEL_GRÖSSE, SPF_VM_MAX_AUFRUF_TIEFE, NULL);
         if (!init_erg.erfolgreich)
         {
             return init_erg;
         }
     }
 
+    if (optionen.anhaltbar)
+    {
+        SPF_vm_halt_t* halt = (SPF_vm_halt_t*)speicher->Anfordern(speicher, (g64)sizeof(SPF_vm_halt_t));
+        *halt = (SPF_vm_halt_t){
+            .speicher = speicher, .prog = prog, .start_id = start_id, .mem = mem, .mem_größe = mem_größe,
+            .sp = sp, .standard_umg = standard_umg, .reg_stapel = reg_stapel, .rahmen_stapel = rahmen_stapel,
+            .max_schritte = max_schritte, .schritte = schritte, .optionen = optionen,
+            .bereiche_speicher = bereiche_speicher, .hat_bereiche = bereiche != NULL,
+        };
+        return vm_halt_ausführen(halt);
+    }
     return vm_routine_ausführen_kern(
         speicher, prog, start_id,
         mem, mem_größe, &sp, standard_umg, reg_stapel, rahmen_stapel,
         max_schritte, &schritte, &optionen, NULL, bereiche, NULL, 0,
-        SPF_VM_REGISTER_STAPEL_GRÖSSE, SPF_VM_MAX_AUFRUF_TIEFE);
+        SPF_VM_REGISTER_STAPEL_GRÖSSE, SPF_VM_MAX_AUFRUF_TIEFE, NULL);
+}
+
+SPF_backend_ergebnis_t
+spf_vm_fortsetzen(SPF_vm_halt_t* halt, n64 wert)
+{
+    if (halt == NULL || !halt->wartet)
+    {
+        SPF_backend_ergebnis_t erg = { .fehler_text = bis_text("VM: Der Lauf wartet auf nichts") };
+        return erg;
+    }
+    halt->ergebnis = (SPF_vm_wert_t){ .q = { 0, 0 } };
+    if (halt->rückgabe_typ != SPF_IR_TYP_EINHEIT)
+    {
+        SPF_vm_wert_t roh = { .n = wert };
+        halt->ergebnis = vm_wert_wandeln(roh, SPF_IR_TYP_N64, halt->rückgabe_typ);
+    }
+    return vm_halt_ausführen(halt);
 }
 
 // Startet eine Routine mit höchstens einem Argument (Fadenroutinen, Hauptroutine) auf frischem Stand
@@ -3089,7 +3197,7 @@ vm_routine_ausführen_intern(
     return vm_routine_ausführen_kern(
         speicher, prog, start_routine_id, mem, mem_größe, sp_zgr, standard_umgebung_adr, reg_stapel,
         rahmen_stapel, max_schritte, schritte_zgr, opt, faden, NULL, argument, argument != NULL ? 1 : 0,
-        SPF_VM_REGISTER_STAPEL_GRÖSSE, SPF_VM_MAX_AUFRUF_TIEFE);
+        SPF_VM_REGISTER_STAPEL_GRÖSSE, SPF_VM_MAX_AUFRUF_TIEFE, NULL);
 }
 
 SPF_backend_t

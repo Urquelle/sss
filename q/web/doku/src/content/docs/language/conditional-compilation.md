@@ -26,9 +26,11 @@ sonst
 - A condition is any `Bool` expression whose value is known at compile time: literals, the built-in
   constants, your own [constants](../compile-time/#constants), calls to your own routines and `#!`.
   A runtime value (variable or parameter) is an error, and so is reaching foreign code.
-- `BETRIEBSSYSTEM` (type `Betriebssystem`: `/Windows`, `/Linux`) and `ARCHITEKTUR` (type
-  `Architektur`: `/X64`) describe the target: `--ziel windows|linux`, by default the host.
+- `BETRIEBSSYSTEM` (type `Betriebssystem`: `/Windows`, `/Linux`, `/Web`) and `ARCHITEKTUR` (type
+  `Architektur`: `/X64`) describe the target: `--ziel windows|linux|web`, by default the host.
   `--check --ziel linux` checks the Linux branches on Windows. They are ordinary values in all code.
+  `/Web` is the [playground](../../start/playground/) and the WebAssembly build of the compiler; there is no native
+  code for it. It uses the C types of Linux.
 - `SICHERHEITSMODUS` (type `Sicherheitsmodus`: `/Debug`, `/Sicher`, `/Schnell`, `/Klein`) is the
   `--modus` of the build. The language server and the REPL see `/Debug`.
 

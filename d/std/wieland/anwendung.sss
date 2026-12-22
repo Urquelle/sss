@@ -485,13 +485,13 @@ WielandAnwendung || schablone
 impl WielandAnwendung
 {
     ##* Öffnet das Fenster nach `stil` und richtet Grafik, Schriften und Kern ein.
-    ##* Fehler: `NichtUnterstützt` (kein Fenstersystem, etwa in WebAssembly oder ohne X-Server), `KeinSpeicher`,
+    ##* Fehler: `NichtUnterstützt` (kein Fenstersystem, etwa ohne X-Server), `KeinSpeicher`,
     ##* `UngültigeGröße`, `UngültigesFormat`, `System`; dann ist nichts offen
     Neu || (stil | Anwendungsstil = {}; wirt | *dyn Speicherwirt = umgebung/speicherwirt)
         -> (anwendung | Ego = {}; fehler | Fehler = /KeinFehler)
     {
         leer | Ego = {}.
-        ## Ohne Fenstersystem (WebAssembly) gleich aufgeben, ohne etwas anzufordern
+        ## Ohne Fenstersystem gleich aufgeben, ohne etwas anzufordern
         wenn ¬FensterOsVorhanden() { ergo leer; /NichtUnterstützt. }
         angefordert; status |= Anfordern(AnwendungsZustand; wirt).
         weiche angefordert

@@ -22,7 +22,7 @@
 ErstellerSelbst || #import "std/selbst.sss".
 
 Backend || variante { Vm. X64. }
-Zielplattform || variante { Rechner. Windows. Linux. }
+Zielplattform || variante { Rechner. Windows. Linux. Web. }
 Modus || variante { Debug. Sicher. Schnell. Klein. }
 Optimierung || variante { NachModus. Keine. Eins. Zwei. Größe. }
 
@@ -746,7 +746,7 @@ impl Werkbank
         WerkbankText(kennung; 2; e/dekl).
         WerkbankText(kennung; 3; e/arbeitsverzeichnis).
         WerkbankZahl(kennung; 0; weiche e/backend { /Vm => 0. /X64 => 1. }).
-        WerkbankZahl(kennung; 1; weiche e/ziel { /Rechner => 0. /Windows => 1. /Linux => 2. }).
+        WerkbankZahl(kennung; 1; weiche e/ziel { /Rechner => 0. /Windows => 1. /Linux => 2. /Web => 3. }).
         WerkbankZahl(kennung; 2; weiche e/modus { /Debug => 0. /Sicher => 1. /Schnell => 2. /Klein => 3. }).
         WerkbankZahl(kennung; 3; weiche e/opt
         {

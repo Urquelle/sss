@@ -73,7 +73,7 @@ Warten || (faden | *Faden)
     Schlafen         || (millisekunden | N32) { System/Sleep(millisekunden). }
     ProzessorAnzahl  || () -> N32 { ergo System/GetActiveProcessorCount(N16/MAX). } ##* alle Gruppen
 }
-sonst #wenn BETRIEBSSYSTEM == /Linux
+sonst #wenn BETRIEBSSYSTEM == /Linux ∨ BETRIEBSSYSTEM == /Web
 {
     ##* Größen von pthread_mutex_t und pthread_cond_t (glibc, x86-64); genullt = Anfangswert
     Sperre    || schablone { roh | [5]N64. }

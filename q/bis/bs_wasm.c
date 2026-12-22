@@ -168,12 +168,6 @@ bis_bs_hat_fäden(void)
 }
 
 w32
-bis_bs_hat_fremden_code(void)
-{
-    return false;
-}
-
-w32
 bis_bs_hat_verknüpfungen(void)
 {
     return false;

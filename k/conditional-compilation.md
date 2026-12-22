@@ -79,7 +79,7 @@ sonst
 
 | Name | Values |
 |---|---|
-| `BETRIEBSSYSTEM` | `/Windows`, `/Linux` |
+| `BETRIEBSSYSTEM` | `/Windows`, `/Linux`, `/Web` |
 | `ARCHITEKTUR` | `/X64` |
 | `SICHERHEITSMODUS` | `/Debug`, `/Sicher`, `/Schnell`, `/Klein` (from `--modus`; LSP and REPL see `/Debug`) |
 
@@ -87,8 +87,9 @@ Both are built-in variants. They always describe the **target**, also in `#!`, V
 
 ### 6.1 Target selection
 
-- `--ziel` accepts `windows` and `linux`; `win64` and `sysv` remain as aliases.
-- Without `--ziel`, the target is the host.
+- `--ziel` accepts `windows`, `linux` and `web`; `win64` and `sysv` remain as aliases.
+- Without `--ziel`, the target is the host. For the compiler built as WebAssembly that is `/Web`.
+- `/Web` (`sss-nlc.17`) shares the C types of `/Linux` (LP64). It exists for `--check` and the VM only; `--backend x64` rejects it.
 - `--check --ziel linux` checks the Linux branches on Windows, and vice versa.
 - Foreign calls with a target that differs from the host remain an error, as before.
 - The language server evaluates for the host target.

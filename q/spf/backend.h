@@ -89,11 +89,17 @@ struct SPF_backend_optionen_t
     w32 beende_prozess; // Fehler in einem Lauf mit Fäden beendet den Prozess (Kommandozeile)
     // Programmargumente wie in /proc/self/cmdline: jedes mit Nullbyte; leer: die des Betriebssystems
     BIS_text_t argumente;
+    // Ein fremder Aufruf darf den Lauf anhalten (nur WebAssembly); sonst ist das ein Laufzeitfehler
+    w32 anhaltbar;
 };
+
+// Stand eines angehaltenen Laufs; `spf_vm_fortsetzen` macht damit weiter
+typedef struct SPF_vm_halt_t SPF_vm_halt_t;
 
 struct SPF_backend_ergebnis_t
 {
     w32 erfolgreich;
+    SPF_vm_halt_t* halt; // != NULL: der Lauf wartet, alles andere hier gilt noch nicht
     SPF_ir_typ_e rückgabe_typ;
     g64 rückgabe_ganz;
     g64 rückgabe_hoch; // obere 64 Bit bei G128/N128

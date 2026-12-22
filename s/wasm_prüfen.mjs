@@ -1,25 +1,23 @@
 // Vergleicht alle Beispiele nativ und als WebAssembly (vorher s/c und s/wasm ausführen).
 // Nutzung: node s/wasm_prüfen.mjs
-import { spawnSync } from 'node:child_process';
 import { copyFileSync, mkdtempSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { gleichzeitig, Prüfstand, starte } from './gleichzeitig.mjs';
 
 const wurzel = fileURLToPath(new URL('../', import.meta.url));
 const nativ = join(wurzel, 'e', process.platform === 'win32' ? 'sss.exe' : 'sss');
 const läufer = join(wurzel, 's', 'wasm_lauf.mjs');
 
-// Diese Beispiele brauchen Fäden bzw. fremden Code und müssen das verständlich melden
+// Diese Beispiele brauchen Fäden oder C-Funktionen, die es dort nicht gibt, und müssen das verständlich melden
 const fäden = /Fäden gibt es auf dieser Plattform \(WebAssembly\) nicht/;
 const fremd = /[Ff]remd.*\(WebAssembly\)/;
 const ohneWasm = {
     bedingte_generik: fremd,
-    bedingte_uebersetzung: fremd,
-    dateisystem: fremd, // Dateien, Uhr und Prozesse kommen vom Betriebssystem
-    diff_syntax: /Fremder Code ist hier nicht erlaubt/, // Haldenwirt ruft das Betriebssystem
+    bedingte_uebersetzung: /Plattform nicht unterstützt/, // das Ziel `/Web` ist weder Windows noch Linux
+    lsp_inaktive_zweige: /Plattform nicht unterstützt/,
     faeden_vm: fäden,
-    fenster: fremd, // Fenster kommen vom Betriebssystem
     fremd,
     fremd_bereich: fremd,
     fremd_callback: fremd,
@@ -29,90 +27,83 @@ const ohneWasm = {
     fremd_variadisch: fremd,
     fremd_vm: fremd,
     fremd_zeiger: fremd,
-    leckmeldung: /Fremder Code ist hier nicht erlaubt/,
     parallel: fäden,
     pool: fäden,
-    seitenwirt: fremd,
-    snake: fremd, // Fenster kommen vom Betriebssystem
-    standardargumente: /Fremder Code ist hier nicht erlaubt/, // Haldenwirt ruft das Betriebssystem
     standardwirt: fäden,
-    stdlib_stufe1: /Fremder Code ist hier nicht erlaubt/, // Haldenwirt ruft das Betriebssystem
-    wieland_aufgaben: fremd, // Fenster und Uhr kommen vom Betriebssystem
-    wieland_betrieb: fremd, // Fenster und Uhr kommen vom Betriebssystem
-    wieland_code: fremd, // Fenster kommen vom Betriebssystem
-    wieland_daten: fremd, // Fenster kommen vom Betriebssystem
-    wieland_diagramme: fremd, // Fenster kommen vom Betriebssystem
-    wieland_galerie: fremd, // Fenster und Uhr kommen vom Betriebssystem
-    wieland_hallo: fremd, // Fenster und Uhr kommen vom Betriebssystem
-    wieland_navigation: fremd, // Fenster kommen vom Betriebssystem
-    wieland_planung: fremd, // Fenster kommen vom Betriebssystem
-    wieland_werkstatt: fremd, // Fenster kommen vom Betriebssystem
-    wuerfel: fremd, // die Uhr für die Drehung kommt vom Betriebssystem
 };
-// Bauen eine ausführbare Datei und brauchen dafür den Linker des Rechners; ersteller_statistik gibt
-// gemessene Zeiten aus, die sich von Lauf zu Lauf unterscheiden; werkbank_generator und werkbank_umbau nutzen Textwirt/Haldenwirt
-const nurNativ = new Set(['werkbank_exe', 'ersteller_statistik', 'werkbank_generator', 'werkbank_umbau']);
+// Diese laufen, verhalten sich ohne Seite und Dateisystem aber anders als nativ. Fenster prüft
+// s/playground_prüfen.mjs.
+const ohneFenster = /»?(Kein Fenster auf diesem Ziel\.|Fenster gibt es auf dieser Plattform noch nicht\.)«?\n\nErgebnis: 0\n/;
+const andersAlsNativ = {
+    d3d12: /»D3D12 gibt es hier nicht«\n\nErgebnis: 0\n/,
+    dateisystem: /\n\nErgebnis: 1\n/, // Dateien lassen sich nicht anlegen
+    fenster: ohneFenster,
+    snake: ohneFenster,
+    wieland_aufgaben: ohneFenster,
+    wieland_betrieb: ohneFenster,
+    wieland_code: ohneFenster,
+    wieland_daten: ohneFenster,
+    wieland_diagramme: ohneFenster,
+    wieland_galerie: ohneFenster,
+    wieland_hallo: ohneFenster,
+    wieland_navigation: ohneFenster,
+    wieland_planung: ohneFenster,
+    wieland_werkstatt: ohneFenster,
+    wuerfel: ohneFenster,
+};
+// Baut eine ausführbare Datei und braucht dafür den Linker des Rechners; ersteller_statistik gibt gemessene Zeiten
+// aus, die sich von Lauf zu Lauf unterscheiden
+const nurNativ = new Set(['werkbank_exe', 'ersteller_statistik']);
 // Hier steht jeder fremde Aufruf in `annahme` und entfällt mit »--modus schnell«
-const schnellOhneFremd = new Set(['bedingte_generik', 'bedingte_uebersetzung', 'fremd_bereich']);
+const schnellOhneFremd = new Set(['bedingte_generik', 'fremd_bereich']);
 
-function starte(programm, argumente, ordner = wurzel) {
-    const l = spawnSync(programm, argumente, { cwd: ordner, encoding: 'utf8', timeout: 60000 });
-    return {
-        code: l.status,
-        aus: (l.stdout ?? '').replaceAll('\r\n', '\n'),
-        fehler: (l.stderr ?? '').replaceAll('\r\n', '\n'),
-    };
-}
-const wasm = (argumente, ordner) => starte(process.execPath, ['--no-warnings', läufer, ...argumente], ordner);
-
-let fehlschläge = 0;
-let geprüft = 0;
-function prüfe(name, bedingung, einzelheit) {
-    geprüft += 1;
-    if (!bedingung) {
-        fehlschläge += 1;
-        console.log(`FEHLER ${name}\n${einzelheit}`);
-    }
-}
+const wasm = (argumente, ordner = wurzel) => starte(process.execPath, ['--no-warnings', läufer, ...argumente], ordner);
+const stand = new Prüfstand();
+const prüfe = stand.prüfe.bind(stand);
 
 const beispiele = readdirSync(join(wurzel, 'd')).filter((n) => /^beispiel_.*\.sss$/.test(n)).sort();
-for (const datei of beispiele) {
+// Die Modi eines Beispiels laufen nacheinander: manche schreiben eine Datei nach e/
+await gleichzeitig(beispiele, async (datei) => {
     const name = datei.slice('beispiel_'.length, -'.sss'.length);
-    if (nurNativ.has(name)) continue;
+    if (nurNativ.has(name)) return;
     for (const modus of ['debug', 'schnell']) {
-        const erwartet = modus === 'schnell' && schnellOhneFremd.has(name) ? undefined : ohneWasm[name];
+        const abgewiesen = modus === 'schnell' && schnellOhneFremd.has(name) ? undefined : ohneWasm[name];
         const argumente = ['--modus', modus, `d/${datei}`];
-        const w = wasm(argumente);
-        if (erwartet) {
+        const w = await wasm(argumente);
+        if (abgewiesen) {
             prüfe(`${datei} (${modus}) wird abgewiesen`,
-                w.code === 1 && erwartet.test(w.fehler) && !w.fehler.includes('\x1b'),
+                w.code === 1 && abgewiesen.test(w.fehler) && !w.fehler.includes('\x1b'),
                 `Code ${w.code}\n${w.fehler}`);
+        } else if (andersAlsNativ[name]) {
+            prüfe(`${datei} (${modus}) ohne Seite`, w.code === 0 && andersAlsNativ[name].test(w.aus),
+                `Code ${w.code}\n${w.aus}${w.fehler}`);
         } else {
-            // Das Modul übersetzt für Linux (`#wenn BETRIEBSSYSTEM`); nativ ebenso verlangen
-            const n = starte(nativ, ['--ziel', 'linux', ...argumente]);
+            // Das Modul übersetzt für den Browser (`#wenn BETRIEBSSYSTEM`), nativ also ebenso; ist dabei fremder Code
+            // erreichbar (Speicher, Uhr), führt der native Ersteller ihn nur für den Host aus
+            let n = await starte(nativ, ['--ziel', 'web', ...argumente], wurzel);
+            if (n.fehler.includes('weicht vom Host')) n = await starte(nativ, argumente, wurzel);
             prüfe(`${datei} (${modus}) wie nativ`, n.code === 0 && w.code === 0 && w.aus === n.aus,
-                `nativ ${n.code}, wasm ${w.code}\n--- nativ\n${n.aus}--- wasm\n${w.aus}${w.fehler}`);
+                `nativ ${n.code}, wasm ${w.code}\n--- nativ\n${n.aus}${n.fehler}--- wasm\n${w.aus}${w.fehler}`);
         }
     }
-}
+});
 
 // Außerhalb des Projekts: nur die mit dem Modul ausgelieferte Bibliothek ist erreichbar
 const fremderOrdner = mkdtempSync(join(tmpdir(), 'sss-wasm-'));
 try {
     copyFileSync(join(wurzel, 'd', 'beispiel_atomar.sss'), join(fremderOrdner, 'atomar.sss'));
-    const a = wasm(['atomar.sss'], fremderOrdner);
+    const a = await wasm(['atomar.sss'], fremderOrdner);
     prüfe('mitgelieferte Bibliothek aus /sss/std', a.code === 0, a.fehler);
 
     writeFileSync(join(fremderOrdner, 'kaputt.sss'), 'Ausführen || () -> G32 { ergo x. }\n');
-    const k = wasm(['kaputt.sss'], fremderOrdner);
+    const k = await wasm(['kaputt.sss'], fremderOrdner);
     prüfe('Diagnose ohne Terminal-Escapes', k.code === 1 && k.fehler.includes('kaputt.sss') && !k.fehler.includes('\x1b'),
         JSON.stringify(k.fehler));
 
-    const t = wasm(['--check', '--threads', '4', 'atomar.sss', 'atomar.sss'], fremderOrdner);
+    const t = await wasm(['--check', '--threads', '4', 'atomar.sss', 'atomar.sss'], fremderOrdner);
     prüfe('--threads ohne Fäden', t.code === 0, `Code ${t.code}\n${t.fehler}`);
 } finally {
     rmSync(fremderOrdner, { recursive: true, force: true });
 }
 
-console.log(`${geprüft - fehlschläge} von ${geprüft} Prüfungen erfolgreich.`);
-process.exitCode = fehlschläge === 0 ? 0 : 1;
+stand.abschließen();

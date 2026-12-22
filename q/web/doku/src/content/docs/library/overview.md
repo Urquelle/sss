@@ -32,7 +32,7 @@ file yourself: if an unnamed `#import` already brings a file in, its declaration
 | `std/grafik/einheit.sss`, `std/grafik/software.sss` | `#lade` | `Grafikeinheit`, `Shader`, `Softwaregrafikeinheit` | [Graphics unit](../gpu/) |
 | `std/grafik/zeichner2d.sss` | `#lade` | `Zeichner2D`: shapes, sprites, text | [Drawing in 2D](../drawing-2d/) |
 | `std/wieland.sss` | `#lade` | Wieland, the immediate-mode GUI: frame, ids and typed state, input and focus, layout, palette and motion (headless core) | [Wieland](../wieland/) |
-| `std/fenster.sss` | `#lade` | `Fenster`, `Ereignis`, `Taste`, showing a `Bild` in a window (Windows, Linux with X11) | [Windows](../window/) |
+| `std/fenster.sss` | `#lade` | `Fenster`, `Ereignis`, `Taste`, showing a `Bild` in a window (Windows, Linux with X11, browser) | [Windows](../window/) |
 | `std/prüf.sss` | `#lade` | `PrüfeWahr`, `PrüfeGleich`, `PrüfeNahe`, `PrüfeFehler` for test programs | |
 | `std/ea.sss` | `#import` or `#lade` | `Schreiber`, `Leser`, `PufferSchreiber`, `PufferLeser`, `Konsole`, `StandardEingabe`, `StandardFehler`, `Ausgabe`, `AusgabeZeile`, formatting | [Input and output](../io/), [Formatting](../formatting/) |
 | `std/datei.sss` | `#lade` | `Datei`, `Verzeichnis`, `Dateiinfo` | [Files, time and system](../system/) |
@@ -75,6 +75,5 @@ Ausführen || () -> G32
   caller; allocation goes through a `Speicherwirt`.
 - Errors are values: all standard modules use the variant `Fehler` from `std/kern.sss`, whose first
   member is `KeinFehler`.
-- Parts that call the operating system (`Haldenwirt`, `Systemspeicherwirt`, `Parallel`, standard input
-  and error, files, time and system, windows) are not available in the
-  [playground](../../playground/).
+- Threads (`Parallel`), files, processes and environment variables are not available in the
+  [playground](../../playground/). The heap, the clock and windows work there.

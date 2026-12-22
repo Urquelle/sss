@@ -449,6 +449,14 @@ fremd_bibliothek(SPF_fremd_t* fremd, const SPF_ir_bibliothek_t* b, BIS_text_t* f
     return bis_sf_element(&fremd->bibliotheken, bis_sf_anzahl(&fremd->bibliotheken) - 1);
 }
 
+w32
+spf_fremd_vorhanden(const SPF_ir_bibliothek_t* bibliothek, BIS_text_t symbol)
+{
+    (void)bibliothek;
+    (void)symbol;
+    return true;
+}
+
 void*
 spf_fremd_symbol(
     SPF_fremd_t* fremd,

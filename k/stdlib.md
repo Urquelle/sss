@@ -165,7 +165,15 @@ Eigene Issues: X11 für `Fenster`; Shader-Übersetzer (HLSL, später SPIR-V) und
 
 **Umgesetzt für Windows (`sss-heb.2`) und Linux mit X11 (`sss-heb.5`, `fenster_x11_system.sss`).** Festlegungen: `Öffnen` hat `sichtbar = wahr` als Standardargument (unsichtbar für Prüfungen), dazu `Größe()`. Das Fenster hält eine Kopie des gezeigten Bildes und zeichnet sie selbst nach; Alpha zählt nicht. Beim Wechsel der Bildschirmauflösung bleibt die Größe in Pixeln. Ohne Backend liefert `Öffnen` `NichtUnterstützt`, bevor etwas angefordert wird.
 
-X11: `libX11.so.6` wird zur Laufzeit geladen (`dlopen`), damit Bauen und Starten ohne X11 gehen; ohne Bibliothek oder X-Server gilt das Programm als ohne Backend. Der fremde Code liegt hinter einem Vertrag, dessen VTable erst `Öffnen` anlegt: So läuft die `Softwaregrafikeinheit` ohne Fenster weiter in WebAssembly, ein Programm mit `Fenster/Öffnen` wird dort beim Bauen abgelehnt. Skaliert wird im Programm (X11 streckt nicht), Text kommt über die Eingabemethode (XIM). Die Verbindung zum Server bleibt bis zum Programmende offen.
+X11: `libX11.so.6` wird zur Laufzeit geladen (`dlopen`), damit Bauen und Starten ohne X11 gehen; ohne Bibliothek oder X-Server gilt das Programm als ohne Backend. Der fremde Code liegt hinter einem Vertrag, dessen VTable erst `Öffnen` anlegt: Skaliert wird im Programm (X11 streckt nicht), Text kommt über die Eingabemethode (XIM). Die Verbindung zum Server bleibt bis zum Programmende offen.
+
+**Browser (`sss-nlc.17`, `fenster_browser_system.sss`):** Im Playground ist ein Fenster eine Zeichenfläche der Seite. Die Routinen stellt der Wirt `fenster_wirt.js` im Worker (`fremd »browser«`, `k/ffi.md` 5.8), die Gegenseite ist `fenster_seite.js`. Wo das Programm wartet, hält die VM an, deshalb bleibt jedes Programm unverändert. Festlegungen:
+- Die Seite bestimmt die Größe: gewünschte Größe in echten Pixeln, bei wenig Platz kleiner im selben Seitenverhältnis. `Skalierung()` ist `devicePixelRatio`.
+- `Zeige` wartet, bis das vorige Bild auf dem Schirm ist (höchstens ein Bild unterwegs).
+- Tasten kommen mit den Nummern von Windows, `FensterTaste` übersetzt sie gemeinsam. Text kommt über ein unsichtbares Textfeld (Tottasten, Eingabemethoden, Bildschirmtastatur).
+- Bei Strg+V folgt die Taste dem Text, damit `ZwischenablageLesen` ihn schon hat. Sonst fragt der Browser um Erlaubnis; ohne sie gilt der zuletzt geschriebene oder eingefügte Text.
+- Dateien ablegen fehlt.
+- Prüfung: `s/playground_prüfen.mjs` mit einer nachgestellten Seite.
 
 - Mehrere Fenster, jedes mit eigenen Ereignissen, alle nur im Hauptfaden.
 - `fenster/NächstesEreignis(&e)` blockiert nicht und liefert `unwahr`, wenn nichts ansteht; `fenster/WarteAufEreignis(&e)` blockiert. Die Einzelbildschleife läuft `solange fenster/IstOffen()`.
@@ -188,6 +196,7 @@ X11: `libX11.so.6` wird zur Laufzeit geladen (`dlopen`), damit Bauen und Starten
       Ohne.
       Win32 | { hwnd | [*]N8. hinstance | [*]N8. }.
       X11   | { anzeige | [*]N8. fenster | N64. }.
+      Web   | { fenster | N64. }.
   }
   ```
 

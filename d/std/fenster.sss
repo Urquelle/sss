@@ -4,7 +4,8 @@
 ##
 ## Alle Maße sind echte Pixel (das Programm ist DPI-bewusst), der Ursprung liegt oben links, y nach
 ## unten. Mehrere Fenster sind möglich, jedes mit eigenen Ereignissen; alle gehören dem Hauptfaden.
-## Unter Windows (Win32) und Linux (X11, siehe `fenster_x11_system.sss`). Ohne Fenstersystem, etwa ohne
+## Unter Windows (Win32), Linux (X11, siehe `fenster_x11_system.sss`) und im Browser (Playground, siehe
+## `fenster_browser_system.sss`). Ohne Fenstersystem, etwa ohne
 ## X-Server, liefert `Fenster/Öffnen` den Fehler `NichtUnterstützt`.
 ##
 ##     f; fehler |= Fenster/Öffnen(»Titel«; 640; 480).
@@ -144,6 +145,8 @@ Oberflächenkennung || variante
     Ohne.
     Win32 | { hwnd | [*]N8. hinstance | [*]N8. }.
     X11   | { anzeige | [*]N8. fenster | N64. }.
+    ##* Nummer des Fensters beim Wirt des Browsers
+    Web   | { fenster | N64. }.
 }
 
 ## Zustand eines Fensters; er liegt fest im Speicher, `Fenster` ist nur der Verweis darauf
@@ -190,7 +193,7 @@ impl Fenster
         {
             ergo leer; /UngültigeGröße.
         }
-        ## Ohne Backend nichts anfordern: so läuft das auch in WebAssembly
+        ## Ohne Backend nichts anfordern
         wenn ¬FensterOsVorhanden() { ergo leer; /NichtUnterstützt. }
         angefordert; status |= Anfordern(FensterZustand; wirt).
         weiche angefordert

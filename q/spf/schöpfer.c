@@ -41,12 +41,45 @@ spf_schöpfer(BIS_speicher_t* pspeicher, BIS_speicher_t* fspeicher, BIS_betriebs
 #else
         .ziel_sysv = true,
 #endif
+#if defined(__wasm__)
+        .ziel_web = true,
+#endif
         .datei_leser = NULL,
         .datei_leser_kontext = NULL,
     };
     bis_sf_init(&erg.eingespeiste_quelltexte);
 
     return erg;
+}
+
+static const char*
+schöpfer_zielname(w32 sysv, w32 web)
+{
+    return web ? "web" : sysv ? "sysv" : "win64";
+}
+
+const char*
+spf_schöpfer_ziel_name(const SPF_schöpfer_t* schöpfer)
+{
+    return schöpfer_zielname(schöpfer->ziel_sysv, schöpfer->ziel_web);
+}
+
+const char*
+spf_schöpfer_host_name(void)
+{
+#if defined(__wasm__)
+    return schöpfer_zielname(true, true);
+#elif defined(_WIN32) || defined(WIN32)
+    return schöpfer_zielname(false, false);
+#else
+    return schöpfer_zielname(true, false);
+#endif
+}
+
+w32
+spf_schöpfer_ziel_ist_host(const SPF_schöpfer_t* schöpfer)
+{
+    return strcmp(spf_schöpfer_ziel_name(schöpfer), spf_schöpfer_host_name()) == 0;
 }
 
 void

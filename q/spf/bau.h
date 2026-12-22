@@ -90,4 +90,11 @@ SPF_backend_ergebnis_t spf_bau_ausführen(
     const SPF_bau_ergebnis_t* ergebnis,
     w32 beende_prozess);
 
+// Setzt einen angehaltenen Lauf (`halt` aus dem Ergebnis davor) mit dem Ergebnis des wartenden Rufs fort
+SPF_backend_ergebnis_t spf_bau_fortsetzen(
+    SPF_schöpfer_t* schöpfer,
+    const SPF_bau_ergebnis_t* ergebnis,
+    struct SPF_vm_halt_t* halt,
+    n64 wert);
+
 #endif

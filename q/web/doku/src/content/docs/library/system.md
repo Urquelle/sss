@@ -6,7 +6,8 @@ sidebar:
 ---
 
 These modules talk to the operating system on Windows x64 and Linux x64, in the VM and in native
-programs. They are not available in the [playground](../../start/playground/). Errors are
+programs. In the [playground](../../start/playground/) only the time works; there are no files and no
+processes. Errors are
 `Fehler` values: `NichtGefunden`, `ZugriffVerweigert`, `BereitsVorhanden`, and `System(code)` with
 the code of the operating system for everything else. Paths and names are UTF-8.
 

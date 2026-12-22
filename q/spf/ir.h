@@ -361,6 +361,11 @@ SPF_ir_routine_t* spf_ir_fremd_erreichbar(BIS_speicher_t* speicher, SPF_ir_modul
 SPF_ir_routine_t* spf_ir_fremd_ausdrücklich_erreichbar(BIS_speicher_t* speicher, SPF_ir_modul_t* modul, g32 start_id);
 // Je Routine, ob sie zur Laufzeit von `start_id`, der Initialisierung oder einem Export erreichbar ist
 n8* spf_ir_laufzeit_routinen(BIS_speicher_t* speicher, SPF_ir_modul_t* modul, g32 start_id);
+// Erste ausdrücklich erreichbare fremde Routine, für die `vorhanden` unwahr liefert (Bibliothek NULL:
+// Aufruf über einen C-Funktionszeiger)
+typedef w32 (*SPF_ir_vorhanden_fn)(const struct SPF_ir_bibliothek_t* bibliothek, BIS_text_t symbol);
+SPF_ir_routine_t* spf_ir_fremd_fehlend(
+    BIS_speicher_t* speicher, SPF_ir_modul_t* modul, g32 start_id, SPF_ir_vorhanden_fn vorhanden);
 // Ob von dort ein Fadenstart statisch erreichbar ist
 w32 spf_ir_fäden_erreichbar(BIS_speicher_t* speicher, SPF_ir_modul_t* modul, g32 start_id);
 

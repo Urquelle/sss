@@ -71,7 +71,7 @@ e/sss --syntax json -o syntax.json          # export structured syntax data as J
 | `-c`, `--nur-objekt` | with `--backend x64`: relocatable object file (`.obj` or `.o`) only; link it with `q/rt/sss_rt.c` (on Linux with `-pthread -lm`) |
 | `--bib` | with `--backend x64`: shared C library (`.dll` + `.lib` on Windows, `.so` on Linux) from `#export` routines |
 | `--dekl <path.h>` | write a C header with `<stdint.h>` prototypes and `struct` definitions for all `#export` routines |
-| `--ziel <target>` | `windows` (win64) or `linux` (System V); default is the host |
+| `--ziel <target>` | `windows` (win64), `linux` (System V) or `web` (browser; only `--check` and the VM); default is the host |
 | `--modus <mode>` | `debug` (default), `sicher`, `schnell`, `klein` |
 | `--opt <level>` | IR optimization `0`, `1`, `2` or `s`; default follows `--modus` |
 | `--ir` | print the typed SSA IR |

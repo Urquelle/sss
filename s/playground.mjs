@@ -44,7 +44,7 @@ const wörter = [...kopf.matchAll(/^\s*X\([\p{L}\w]+,\s*"([^"]+)",\s*(\w+),/gmu)
 if (wörter.length < 20) throw new Error('Schlüsselwörter nicht gefunden in schlüsselwörter.h');
 writeFileSync(join(ziel, 'keywords.json'), JSON.stringify({ wörter }));
 
-// Beispielauswahl: nur Beispiele, die im Browser laufen (kein C, keine Fäden); s/playground_prüfen.mjs führt sie aus
+// Beispielauswahl: nur Beispiele, die im Browser laufen (keine Fäden, kein C außer dem Wenigen aus k/ffi.md 5.8); s/playground_prüfen.mjs führt sie aus
 const BEISPIELE = [
     ['beispiel_playground.sss', 'Hello, world'],
     ['beispiel_zahlliterale.sss', 'Number literals'],
@@ -62,6 +62,11 @@ const BEISPIELE = [
     ['beispiel_sicht_aus_feld.sss', 'Views on arrays'],
     ['beispiel_teilsicht.sss', 'Subviews b[a..c]'],
     ['beispiel_sprung_wobei.sss', 'Jumps and bounds (sprung, wobei)'],
+    ['beispiel_fenster.sss', 'Window: paint with the mouse'],
+    ['beispiel_wuerfel.sss', 'Window: spinning cube'],
+    ['beispiel_wieland_hallo.sss', 'Wieland: hello'],
+    ['beispiel_wieland_aufgaben.sss', 'Wieland: to-do list'],
+    ['beispiel_wieland_galerie.sss', 'Wieland: component gallery'],
 ];
 writeFileSync(
     join(ziel, 'examples.json'),

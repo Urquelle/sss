@@ -295,6 +295,11 @@ spf_repl_init(
 #else
     repl->ziel_sysv = true;
 #endif
+#if defined(__wasm__)
+    repl->ziel_web = true;
+#else
+    repl->ziel_web = false;
+#endif
 }
 
 // Übersetzt und führt eine vollständige, getrimmte Eingabe aus.
@@ -317,6 +322,7 @@ repl_eingabe_ausführen(
     BIS_speicher_marke_t marke = bis_speicher_marke(repl->fspeicher);
     SPF_schöpfer_t schöpfer = spf_schöpfer(repl->fspeicher, repl->fspeicher, repl->bs);
     schöpfer.ziel_sysv = repl->ziel_sysv;
+    schöpfer.ziel_web = repl->ziel_web;
 
     // Deklarationen, Zuweisungen, Blöcke und '#'-Anweisungen sind keine Ausdrücke; '#!' ist einer
     w32 ausdruck_modus = !befund.balken && !befund.zuweisung &&

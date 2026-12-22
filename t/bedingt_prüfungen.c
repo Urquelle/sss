@@ -31,13 +31,22 @@ bedingt_prüfer_alle_prüfungen_ausführen(SPF_schöpfer_t* schöpfer, Bedingt_P
     bedingt_prüfer_prüfung_ausführen(schöpfer, prüfer, bis_text("Systemspeicherwirt (std/seiten.sss)"), bedingt_prüfer_seitenwirt_prüfen, ausgabe);
 }
 
+typedef enum
+{
+    QS_ZIEL_WINDOWS,
+    QS_ZIEL_LINUX,
+    QS_ZIEL_WEB,
+} QS_ziel_e;
+
 // Prüft Syntax und Semantik für ein Ziel; `teil` == NULL erwartet Fehlerfreiheit
 static w32
-qs_bedingt_meldet(BIS_betriebssystem_t bs, w32 ziel_sysv, const char* quelle, const char* teil)
+qs_bedingt_meldet_für(BIS_betriebssystem_t bs, QS_ziel_e ziel, const char* quelle, const char* teil)
 {
+    static const char* const namen[] = {"windows", "linux", "web"};
     BIS_speicher_t sp = bis_speicher_arena(BIS_SPEICHER_MERKMAL_0);
     SPF_schöpfer_t sch = spf_schöpfer(&sp, &sp, bs);
-    sch.ziel_sysv = ziel_sysv;
+    sch.ziel_sysv = ziel != QS_ZIEL_WINDOWS; // im Browser gelten die C-Typen von Linux
+    sch.ziel_web = ziel == QS_ZIEL_WEB;
     SPF_diagnostik_t* diag = spf_diagnostik(&sp);
     BIS_text_t datei = bis_text("e/qs_bedingt.sss");
 
@@ -77,10 +86,16 @@ qs_bedingt_meldet(BIS_betriebssystem_t bs, w32 ziel_sysv, const char* quelle, co
     if (!erg)
     {
         fprintf(stderr, "\n  nicht wie erwartet (%s, %s): %s\n",
-            ziel_sysv ? "linux" : "windows", teil != NULL ? teil : "fehlerfrei", quelle);
+            namen[ziel], teil != NULL ? teil : "fehlerfrei", quelle);
     }
     bis_speicher_arena_zerstören(&sp);
     return erg;
+}
+
+static w32
+qs_bedingt_meldet(BIS_betriebssystem_t bs, w32 ziel_sysv, const char* quelle, const char* teil)
+{
+    return qs_bedingt_meldet_für(bs, ziel_sysv ? QS_ZIEL_LINUX : QS_ZIEL_WINDOWS, quelle, teil);
 }
 
 Prüfung_Ergebnis
@@ -96,6 +111,12 @@ bedingt_prüfer_auswahl_prüfen(SPF_schöpfer_t* schöpfer, Bedingt_Prüfer* pr�
         "sonst { #fehler »ist unbekannt« }\n";
     TEST_ANNAHME(qs_bedingt_meldet(bs, false, kette, "ist windows"), "Windows-Zweig");
     TEST_ANNAHME(qs_bedingt_meldet(bs, true, kette, "ist linux"), "Linux-Zweig");
+    TEST_ANNAHME(qs_bedingt_meldet_für(bs, QS_ZIEL_WEB, kette, "ist unbekannt"), "/Web ist weder Windows noch Linux");
+    TEST_ANNAHME(qs_bedingt_meldet_für(bs, QS_ZIEL_WEB,
+        "#wenn BETRIEBSSYSTEM == /Web { #fehler »ist web« }\n", "ist web"), "Web-Zweig");
+    TEST_ANNAHME(qs_bedingt_meldet_für(bs, QS_ZIEL_WEB,
+        "#lade \"std/fenster.sss\"\n#lade \"std/zeit.sss\"\n#lade \"std/datei.sss\"\n#lade \"std/parallel.sss\"\n", NULL),
+        "Standardbibliothek für den Browser");
 
     // Operatoren und Literale
     static const char* const wahre[] = {

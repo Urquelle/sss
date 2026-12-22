@@ -89,6 +89,9 @@ SPF_backend_ergebnis_t spf_vm_ausführen(
     BIS_text_t start_routine,
     SPF_backend_optionen_t optionen);
 
+// Setzt einen angehaltenen Lauf fort; `wert` ist das Ergebnis des fremden Aufrufs, der ihn angehalten hat
+SPF_backend_ergebnis_t spf_vm_fortsetzen(SPF_vm_halt_t* halt, n64 wert);
+
 SPF_backend_t spf_vm_backend(void);
 
 #endif

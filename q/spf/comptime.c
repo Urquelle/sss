@@ -627,14 +627,14 @@ spf_comptime_ausführen(
                 }
                 continue;
             }
-            w32 host_sysv = spf_x64_ziel_host() == SPF_X64_ZIEL_SYSV;
-            if (schöpfer != NULL && (schöpfer->ziel_sysv != 0) != host_sysv)
+            if (schöpfer != NULL && !spf_schöpfer_ziel_ist_host(schöpfer))
             {
+                char muster[160];
+                snprintf(muster, sizeof(muster),
+                    "»#!« erreicht die fremde Routine »%%.*s«, aber das Ziel (%s) weicht vom Host (%s) ab.",
+                    spf_schöpfer_ziel_name(schöpfer), spf_schöpfer_host_name());
                 comptime_fremd_melden(speicher, diag, k->spanne, SPF_DIAGNOSTIK_SCHWERE_FEHLER,
-                    host_sysv
-                        ? "»#!« erreicht die fremde Routine »%.*s«, aber das Ziel (win64) weicht vom Host (sysv) ab."
-                        : "»#!« erreicht die fremde Routine »%.*s«, aber das Ziel (sysv) weicht vom Host (win64) ab.",
-                    nach_außen->fremd_symbol);
+                    muster, nach_außen->fremd_symbol);
                 alles_ok = false;
                 continue;
             }

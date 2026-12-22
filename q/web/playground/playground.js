@@ -1,6 +1,7 @@
 import {
     AusgabeFilter, SONDERZEICHEN, ausFragment, diagnosenLesen, inFragment, tokenisieren, wörterMenge, zeilenKürzen,
 } from './hilfen.js';
+import { Fensterseite, umgebung } from './fenster_seite.js';
 import { ARTEN, antwort, diagnosen, hoverText, ohneZäune, vorschläge } from './lsp.js';
 
 const editor = document.getElementById('editor');
@@ -12,9 +13,10 @@ const teilenKnopf = document.getElementById('teilen');
 const beispiele = document.getElementById('beispiele');
 const probleme = document.getElementById('probleme');
 
-// Die drei Ansichten des Ergebnisses; `args`: Optionen der Kommandozeile
+// Die Ansichten des Ergebnisses; `args`: Optionen der Kommandozeile. Die Fenster gehören zum Lauf.
 const ANSICHTEN = {
     lauf: { tab: document.getElementById('tab-lauf'), fläche: document.getElementById('ausgabe'), args: [] },
+    fenster: { tab: document.getElementById('tab-fenster'), fläche: document.getElementById('fenster') },
     ir: { tab: document.getElementById('tab-ir'), fläche: document.getElementById('ir'), args: ['--check', '--ir'] },
     asb: { tab: document.getElementById('tab-asb'), fläche: document.getElementById('asb'), args: ['--check', '--asb'] },
 };
@@ -152,8 +154,22 @@ function anfügen(fläche, klasse, text) {
     wartend.push({ fläche, klasse, text });
 }
 
+const fenster = new Fensterseite(ANSICHTEN.fenster.fläche, {
+    sende: (nachricht) => arbeiter?.postMessage({ art: 'fenster', ...nachricht }),
+    geöffnet() {
+        ANSICHTEN.fenster.tab.hidden = false;
+        ansichtWählen('fenster');
+        // Ein Programm mit Fenster läuft, bis man es schließt; »Run« startet es bis dahin neu
+        startKnopf.disabled = false;
+        status.textContent = 'Running…';
+    },
+});
+
 function beenden(meldung, neuerArbeiter) {
     anzeigen();
+    fenster.alleSchließen();
+    ANSICHTEN.fenster.tab.hidden = true;
+    if (ANSICHTEN.fenster.tab.getAttribute('aria-selected') === 'true') ansichtWählen('lauf');
     läuft = false;
     startKnopf.disabled = false;
     stoppKnopf.disabled = true;
@@ -182,13 +198,23 @@ function abgeschlossen(data) {
         const fehler = meldungen.filter((m) => m.schwere === 'fehler').length;
         beenden(fehler > 0 ? `${fehler} ${fehler === 1 ? 'error' : 'errors'}` : `Failed with exit code ${data.code} after ${dauer}`);
     }
+    if (art === 'lauf') ansichtNachholen();
+}
+
+// Während eines Laufs lassen sich IR und Syntaxbaum nicht erzeugen; die gewählte Ansicht entsteht danach
+function ansichtNachholen() {
+    for (const [name, a] of Object.entries(ANSICHTEN)) {
+        if (a.tab.getAttribute('aria-selected') === 'true') ansichtWählen(name);
+    }
 }
 
 function arbeiterAnlegen() {
     const neu = new Worker('worker.js', { type: 'module' });
     neu.onmessage = ({ data }) => {
         if (neu !== arbeiter || !läuft) return;
-        if (data.art === 'ausgabe') {
+        if (data.art === 'fenster') {
+            fenster.empfange(data);
+        } else if (data.art === 'ausgabe') {
             if (data.kanal === 2) {
                 lauf.fehlerText += data.text;
                 anfügen(lauf.fläche, 'fehler', zeilenKürzen(data.text));
@@ -221,10 +247,11 @@ function ausführen(art) {
     startKnopf.disabled = true;
     stoppKnopf.disabled = false;
     status.textContent = art === 'lauf' ? 'Running…' : 'Compiling…';
-    arbeiter.postMessage({ quelle: editor.value, optionen: ANSICHTEN[art].args });
+    arbeiter.postMessage({ quelle: editor.value, optionen: ANSICHTEN[art].args, umgebung: umgebung() });
 }
 
 function starten() {
+    if (läuft && fenster.offen) beenden('Stopped', true);
     ansichtWählen('lauf');
     ausführen('lauf');
 }
@@ -232,7 +259,9 @@ function starten() {
 function stoppen() {
     if (!läuft) return;
     anfügen(lauf.fläche, 'hinweis', '\nStopped.\n');
+    const warLauf = lauf.art === 'lauf';
     beenden('Stopped', true);
+    if (warLauf) ansichtNachholen();
 }
 
 function ansichtWählen(name) {
@@ -243,13 +272,15 @@ function ansichtWählen(name) {
         a.fläche.hidden = !gewählt;
     }
     // IR und Syntaxbaum entstehen erst, wenn man sie ansieht
-    if (name !== 'lauf' && veraltet[name] && !läuft) ausführen(name);
+    if (!veraltet[name]) return;
+    if (!läuft) ausführen(name);
+    else if (lauf.art === 'lauf') ANSICHTEN[name].fläche.textContent = 'Appears when the program has ended.';
 }
 
 for (const [name, a] of Object.entries(ANSICHTEN)) {
     a.tab.addEventListener('click', () => ansichtWählen(name));
     a.tab.addEventListener('keydown', (e) => {
-        const namen = Object.keys(ANSICHTEN);
+        const namen = Object.keys(ANSICHTEN).filter((n) => !ANSICHTEN[n].tab.hidden);
         const weiter = { ArrowRight: 1, ArrowLeft: -1 }[e.key];
         if (!weiter) return;
         e.preventDefault();

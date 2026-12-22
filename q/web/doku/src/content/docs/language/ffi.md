@@ -129,7 +129,7 @@ rest |= objekt/tabelle/freigeben(objekt).
   and SSS routine types as parameters are not supported.
 - A call of a pointer that is null (C wrote null into a field that is not an `Option`) ends the program with a
   message; with `--modus schnell` and `klein` it is not checked.
-- Like every foreign call it works natively and in the VM, and not on WebAssembly.
+- Like every foreign call it works natively and in the VM, and not in WebAssembly.
 
 ## Variadic C functions
 
@@ -206,5 +206,6 @@ e/sss --backend x64 -c -o e/rechner.o --dekl e/rechner.h rechner.sss        # st
 
 :::note
 The REPL re-runs all stored lines on every input, so side effects of foreign calls repeat.
-Foreign calls are not available in the [playground](/sss/playground/).
+In the [playground](/sss/playground/) no libraries can be loaded, so your own foreign calls are not available.
+The few C functions the standard library needs (memory, clock, output) are built in.
 :::

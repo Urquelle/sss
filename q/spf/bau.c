@@ -158,6 +158,11 @@ bau_x64(
     }
 
     SPF_x64_ziel_e ziel = spf_x64_ziel_host();
+    if (schöpfer->ziel_web)
+    {
+        return bau_fehler(schöpfer,
+            "Für das Ziel web gibt es kein natives Backend; dort laufen Programme in der VM (Playground).");
+    }
     if (e->ziel_gesetzt)
     {
         ziel = schöpfer->ziel_sysv ? SPF_X64_ZIEL_SYSV : SPF_X64_ZIEL_WIN64;
@@ -455,10 +460,8 @@ spf_bau_übersetzen_quellen(
         // Ohne den Wert würde der Ausdruck erst zur Laufzeit gerechnet
         if (!e->nur_prüfen)
         {
-            return bau_fehler(schöpfer, "Zum Bauen oder Ausführen fehlt der Wert eines »#!«; %s.",
-                bis_bs_hat_fremden_code()
-                    ? "ohne »--ohne-fremd« wird es ausgewertet"
-                    : "fremde Aufrufe gibt es auf dieser Plattform (WebAssembly) nicht");
+            return bau_fehler(schöpfer, "Zum Bauen oder Ausführen fehlt der Wert eines »#!«; "
+                "ohne »--ohne-fremd« wird es ausgewertet.");
         }
     }
     if (spf_schöpfer_ist_abgebrochen(schöpfer))
@@ -548,20 +551,23 @@ spf_bau_übersetzen_quellen(
             "Das Programm startet Fäden. Fäden gibt es auf dieser Plattform (WebAssembly) nicht.");
     }
     SPF_ir_routine_t* fremd = spf_ir_fremd_ausdrücklich_erreichbar(schöpfer->pspeicher, modul, start_id);
-    if (fremd != NULL && !bis_bs_hat_fremden_code())
+    SPF_ir_routine_t* fehlend = fremd != NULL
+        ? spf_ir_fremd_fehlend(schöpfer->pspeicher, modul, start_id, spf_fremd_vorhanden)
+        : NULL;
+    if (fehlend != NULL)
     {
         return bau_fehler(schöpfer,
-            "Die fremde Routine »%.*s« ist von '%s' aus erreichbar, aber fremde Aufrufe gibt es "
+            "Die fremde Routine »%.*s« ist von '%s' aus erreichbar, aber es gibt sie "
             "auf dieser Plattform (WebAssembly) nicht.",
-            (int)fremd->fremd_symbol.größe, fremd->fremd_symbol.daten, start);
+            (int)fehlend->fremd_symbol.größe, fehlend->fremd_symbol.daten, start);
     }
-    if (fremd != NULL && schöpfer->ziel_sysv != (spf_x64_ziel_host() == SPF_X64_ZIEL_SYSV))
+    if (fremd != NULL && !spf_schöpfer_ziel_ist_host(schöpfer))
     {
         return bau_fehler(schöpfer,
             "Die fremde Routine »%.*s« ist erreichbar, aber das Ziel (--ziel %s) weicht vom Host (%s) ab. "
             "In der VM laufen fremde Aufrufe nur für den Host.",
             (int)fremd->fremd_symbol.größe, fremd->fremd_symbol.daten,
-            schöpfer->ziel_sysv ? "sysv" : "win64", schöpfer->ziel_sysv ? "win64" : "sysv");
+            spf_schöpfer_ziel_name(schöpfer), spf_schöpfer_host_name());
     }
     if (fremd != NULL && e->fremd == NULL)
     {
@@ -595,8 +601,28 @@ spf_bau_ausführen(
         .werkbank = e->werkbank,
         .beende_prozess = beende_prozess,
         .argumente = e->argumente,
+        .anhaltbar = beende_prozess,
     };
     erg = spf_vm_backend().Ausführen(schöpfer->pspeicher, ergebnis->artefakt, start, vm_opt);
-    spf_schöpfer_ausführung_beendet(schöpfer, ergebnis->dateiname, start, erg.erfolgreich, erg.rückgabe_ganz);
+    if (erg.halt == NULL)
+    {
+        spf_schöpfer_ausführung_beendet(schöpfer, ergebnis->dateiname, start, erg.erfolgreich, erg.rückgabe_ganz);
+    }
+    return erg;
+}
+
+SPF_backend_ergebnis_t
+spf_bau_fortsetzen(
+    SPF_schöpfer_t* schöpfer,
+    const SPF_bau_ergebnis_t* ergebnis,
+    struct SPF_vm_halt_t* halt,
+    n64 wert)
+{
+    SPF_backend_ergebnis_t erg = spf_vm_fortsetzen(halt, wert);
+    if (erg.halt == NULL)
+    {
+        spf_schöpfer_ausführung_beendet(
+            schöpfer, ergebnis->dateiname, bis_text((char*)ergebnis->start), erg.erfolgreich, erg.rückgabe_ganz);
+    }
     return erg;
 }

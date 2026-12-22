@@ -112,6 +112,41 @@ FensterUriListe || (z | *FensterZustand; liste | []N8) -> N64
     ergo anzahl.
 }
 
+## Die Taste zu einer virtuellen Tastennummer von Windows; der Browser-Wirt meldet dieselben Nummern
+FensterTaste || (code | N64) -> Taste
+{
+    weiche code
+    {
+        65 => { ergo /A. } 66 => { ergo /B. } 67 => { ergo /C. } 68 => { ergo /D. }
+        69 => { ergo /E. } 70 => { ergo /F. } 71 => { ergo /G. } 72 => { ergo /H. }
+        73 => { ergo /I. } 74 => { ergo /J. } 75 => { ergo /K. } 76 => { ergo /L. }
+        77 => { ergo /M. } 78 => { ergo /N. } 79 => { ergo /O. } 80 => { ergo /P. }
+        81 => { ergo /Q. } 82 => { ergo /R. } 83 => { ergo /S. } 84 => { ergo /T. }
+        85 => { ergo /U. } 86 => { ergo /V. } 87 => { ergo /W. } 88 => { ergo /X. }
+        89 => { ergo /Y. } 90 => { ergo /Z. }
+        48 => { ergo /Ziffer0. } 49 => { ergo /Ziffer1. } 50 => { ergo /Ziffer2. }
+        51 => { ergo /Ziffer3. } 52 => { ergo /Ziffer4. } 53 => { ergo /Ziffer5. }
+        54 => { ergo /Ziffer6. } 55 => { ergo /Ziffer7. } 56 => { ergo /Ziffer8. }
+        57 => { ergo /Ziffer9. }
+        96 => { ergo /Num0. } 97 => { ergo /Num1. } 98 => { ergo /Num2. } 99 => { ergo /Num3. }
+        100 => { ergo /Num4. } 101 => { ergo /Num5. } 102 => { ergo /Num6. }
+        103 => { ergo /Num7. } 104 => { ergo /Num8. } 105 => { ergo /Num9. }
+        106 => { ergo /NumMal. } 107 => { ergo /NumPlus. } 109 => { ergo /NumMinus. }
+        110 => { ergo /NumKomma. } 111 => { ergo /NumGeteilt. }
+        112 => { ergo /F1. } 113 => { ergo /F2. } 114 => { ergo /F3. } 115 => { ergo /F4. }
+        116 => { ergo /F5. } 117 => { ergo /F6. } 118 => { ergo /F7. } 119 => { ergo /F8. }
+        120 => { ergo /F9. } 121 => { ergo /F10. } 122 => { ergo /F11. } 123 => { ergo /F12. }
+        13 => { ergo /Eingabe. } 27 => { ergo /Escape. } 32 => { ergo /Leertaste. }
+        9 => { ergo /Tabulator. } 8 => { ergo /Rücktaste. } 45 => { ergo /Einfügen. }
+        46 => { ergo /Entfernen. } 36 => { ergo /Pos1. } 35 => { ergo /Ende. }
+        33 => { ergo /BildAuf. } 34 => { ergo /BildAb. }
+        37 => { ergo /Links. } 39 => { ergo /Rechts. } 38 => { ergo /Hoch. } 40 => { ergo /Runter. }
+        16 => { ergo /Umschalt. } 17 => { ergo /Strg. } 18 => { ergo /Alt. } 20 => { ergo /Feststell. }
+        sonst => { ergo /Unbekannt. }
+    }
+    ergo /Unbekannt.
+}
+
 #wenn BETRIEBSSYSTEM == /Windows
 {
     ## Aufbau wie in C (x64)
@@ -671,40 +706,6 @@ FensterUriListe || (z | *FensterZustand; liste | []N8) -> N64
         ergo G32(unten); G32(oben).
     }
 
-    FensterTaste || (code | N64) -> Taste
-    {
-        weiche code
-        {
-            65 => { ergo /A. } 66 => { ergo /B. } 67 => { ergo /C. } 68 => { ergo /D. }
-            69 => { ergo /E. } 70 => { ergo /F. } 71 => { ergo /G. } 72 => { ergo /H. }
-            73 => { ergo /I. } 74 => { ergo /J. } 75 => { ergo /K. } 76 => { ergo /L. }
-            77 => { ergo /M. } 78 => { ergo /N. } 79 => { ergo /O. } 80 => { ergo /P. }
-            81 => { ergo /Q. } 82 => { ergo /R. } 83 => { ergo /S. } 84 => { ergo /T. }
-            85 => { ergo /U. } 86 => { ergo /V. } 87 => { ergo /W. } 88 => { ergo /X. }
-            89 => { ergo /Y. } 90 => { ergo /Z. }
-            48 => { ergo /Ziffer0. } 49 => { ergo /Ziffer1. } 50 => { ergo /Ziffer2. }
-            51 => { ergo /Ziffer3. } 52 => { ergo /Ziffer4. } 53 => { ergo /Ziffer5. }
-            54 => { ergo /Ziffer6. } 55 => { ergo /Ziffer7. } 56 => { ergo /Ziffer8. }
-            57 => { ergo /Ziffer9. }
-            96 => { ergo /Num0. } 97 => { ergo /Num1. } 98 => { ergo /Num2. } 99 => { ergo /Num3. }
-            100 => { ergo /Num4. } 101 => { ergo /Num5. } 102 => { ergo /Num6. }
-            103 => { ergo /Num7. } 104 => { ergo /Num8. } 105 => { ergo /Num9. }
-            106 => { ergo /NumMal. } 107 => { ergo /NumPlus. } 109 => { ergo /NumMinus. }
-            110 => { ergo /NumKomma. } 111 => { ergo /NumGeteilt. }
-            112 => { ergo /F1. } 113 => { ergo /F2. } 114 => { ergo /F3. } 115 => { ergo /F4. }
-            116 => { ergo /F5. } 117 => { ergo /F6. } 118 => { ergo /F7. } 119 => { ergo /F8. }
-            120 => { ergo /F9. } 121 => { ergo /F10. } 122 => { ergo /F11. } 123 => { ergo /F12. }
-            13 => { ergo /Eingabe. } 27 => { ergo /Escape. } 32 => { ergo /Leertaste. }
-            9 => { ergo /Tabulator. } 8 => { ergo /Rücktaste. } 45 => { ergo /Einfügen. }
-            46 => { ergo /Entfernen. } 36 => { ergo /Pos1. } 35 => { ergo /Ende. }
-            33 => { ergo /BildAuf. } 34 => { ergo /BildAb. }
-            37 => { ergo /Links. } 39 => { ergo /Rechts. } 38 => { ergo /Hoch. } 40 => { ergo /Runter. }
-            16 => { ergo /Umschalt. } 17 => { ergo /Strg. } 18 => { ergo /Alt. } 20 => { ergo /Feststell. }
-            sonst => { ergo /Unbekannt. }
-        }
-        ergo /Unbekannt.
-    }
-
     FensterTastendruck || (wparam | N64; lparam | G64) -> Tastenereignis
     {
         v | G64 = lparam % 4294967296.
@@ -995,6 +996,10 @@ FensterUriListe || (z | *FensterZustand; liste | []N8) -> N64
 sonst #wenn BETRIEBSSYSTEM == /Linux
 {
     #lade "fenster_x11_system.sss"
+}
+sonst #wenn BETRIEBSSYSTEM == /Web
+{
+    #lade "fenster_browser_system.sss"
 }
 sonst
 {

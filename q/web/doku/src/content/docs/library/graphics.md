@@ -47,8 +47,7 @@ Ausführen || () -> G32
 | `Klone()`, `VersucheKlone()`, `IstGleich(&anderes)` | copy and compare |
 | `Freigeben()` | give the pixels back |
 
-The pixels are allocated through a `Speicherwirt`, by default `umgebung/speicherwirt`. In the
-[playground](../../playground/) there is no heap, so use an [`Arenawirt`](../memory/) there.
+The pixels are allocated through a `Speicherwirt`, by default `umgebung/speicherwirt`.
 
 ## BMP and PPM
 

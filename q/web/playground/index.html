@@ -37,11 +37,13 @@
         <section>
             <div id="ansichten" role="tablist" aria-label="Result">
                 <button type="button" role="tab" id="tab-lauf" aria-controls="ausgabe" aria-selected="true">Output</button>
+                <button type="button" role="tab" id="tab-fenster" aria-controls="fenster" aria-selected="false" tabindex="-1" hidden>Window</button>
                 <button type="button" role="tab" id="tab-ir" aria-controls="ir" aria-selected="false" tabindex="-1">IR</button>
                 <button type="button" role="tab" id="tab-asb" aria-controls="asb" aria-selected="false" tabindex="-1">Syntax tree</button>
             </div>
             <ul id="probleme" aria-label="Problems"></ul>
             <pre id="ausgabe" role="tabpanel" aria-labelledby="tab-lauf" tabindex="0"></pre>
+            <div id="fenster" role="tabpanel" aria-labelledby="tab-fenster" hidden></div>
             <pre id="ir" role="tabpanel" aria-labelledby="tab-ir" tabindex="0" hidden></pre>
             <pre id="asb" role="tabpanel" aria-labelledby="tab-asb" tabindex="0" hidden></pre>
         </section>
@@ -49,8 +51,9 @@
     <footer id="hinweise">
         The compiler runs in your browser; nothing is uploaded, and a shared link keeps the program in its
         address. Compiler messages are in German. Threads and foreign (C) calls are not available here.
+        Programs that open a window show it in the Window tab.
         Alt+A ∧, Alt+O ∨, Alt+N ¬, Alt+. » and Alt+, « insert the special characters. Ctrl+Space completes,
-        and hovering shows the type of a name. Press Escape, then Tab to leave the editor.
+        and hovering shows the type of a name. Press Escape, then Tab to leave the editor or a window.
     </footer>
 </body>
 </html>

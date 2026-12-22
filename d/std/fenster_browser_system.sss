@@ -1,0 +1,242 @@
+## Standardmodul: Fenster im Browser (Unterbau von »std/fenster.sss«, geladen aus »fenster_system.sss«)
+##
+## Im Playground läuft das Programm in der VM als WebAssembly, abseits der Seite. Ein Fenster ist dort eine
+## Zeichenfläche (Canvas) der Seite; die Routinen der Bibliothek »browser« stellt der Wirt des Moduls
+## (`q/web/playground/fenster_wirt.js`). Wo das Programm wartet, hält die VM an und gibt die Kontrolle ab, bis ein
+## Ereignis kommt: der Browser bleibt bedienbar, und im Programm sieht alles aus wie auf dem Schreibtisch.
+##
+## Ohne Seite, etwa unter Node, meldet der Wirt kein Fenstersystem, und `Öffnen` liefert `NichtUnterstützt`.
+
+BrowserOs || fremd »browser«
+{
+    vorhanden                || () -> G32.
+    ##* Liefert die Nummer des Fensters, 0 bei einem Fehler
+    fenster_öffnen           || (titel | [*]N8; länge | N64; breite | N64; höhe | N64; sichtbar | G32) -> N64 = »fenster_oeffnen«.
+    fenster_breite           || (fenster | N64) -> N64.
+    fenster_höhe             || (fenster | N64) -> N64 = »fenster_hoehe«.
+    ##* In Tausendsteln
+    fenster_skalierung       || (fenster | N64) -> N64.
+    fenster_schließen        || (fenster | N64) = »fenster_schliessen«.
+    fenster_zeigen           || (fenster | N64; pixel | [*]Farbe; breite | N64; höhe | N64).
+    fenster_zeiger           || (fenster | N64; form | G32).
+    ##* Lässt die Seite kurz zu Wort kommen, damit ihre Ereignisse ankommen
+    abholen                  || ().
+    ##* Wartet auf ein Ereignis, höchstens `nanos`; negativ: beliebig lange
+    warten                   || (nanos | G64).
+    ##* Holt das nächste Ereignis in acht Zahlen (siehe `FensterOsAbholen`), 0 ohne
+    ereignis                 || (ziel | [*]G64) -> G32.
+    ##* Länge des Textes in Bytes, -1 ohne Text; `zwischenablage_holen` kopiert ihn dann
+    zwischenablage_lesen     || () -> G64.
+    zwischenablage_holen     || (ziel | [*]N8; platz | N64).
+    zwischenablage_schreiben || (text | [*]N8; länge | N64).
+    ##* 0 unbekannt, 1 hell, 2 dunkel
+    farbschema               || () -> G32.
+    reduzierte_bewegung      || () -> G32.
+}
+
+BrowserNummer || (z | *FensterZustand) -> N64
+{
+    weiche z/kennung
+    {
+        /Web { /fenster = nummer } => { ergo nummer. }
+        sonst => {}
+    }
+    ergo 0.
+}
+
+FensterOsVorhanden || () -> Bool { ergo BrowserOs/vorhanden() != 0. }
+
+## Ist die Seite schmaler oder feiner aufgelöst, bekommt das Fenster eine andere Größe als gewünscht, wie bei einem
+## Fensterverwalter, der sie vorgibt: sie steht gleich nach dem Öffnen in `Größe()`
+FensterOsÖffnen || (z | *FensterZustand; titel | Text; breite | N64; höhe | N64; sichtbar | Bool) -> Fehler
+{
+    ## Ein Nullbyte im Titel ist überall ein Fehler
+    name | Liste[N8] = {}.
+    final name/Freigeben().
+    OsText(titel; &name) oder_ergo.
+    sicht | G32 = 0.
+    wenn sichtbar { sicht = 1. }
+    nummer |= BrowserOs/fenster_öffnen(titel/daten; titel/länge; breite; höhe; sicht).
+    wenn nummer == 0 { ergo /NichtUnterstützt. }
+    z/kennung = /Web { /fenster = nummer }.
+    z/breite = BrowserOs/fenster_breite(nummer).
+    z/höhe = BrowserOs/fenster_höhe(nummer).
+    z/skalierung = D32(BrowserOs/fenster_skalierung(nummer)) : 1000,0.
+    z/nächstes = fenster_erstes.
+    fenster_erstes = /Etwas(z).
+    ergo /KeinFehler.
+}
+
+FensterOsSchließen || (z | *FensterZustand)
+{
+    BrowserOs/fenster_schließen(BrowserNummer(z)).
+    FensterAushängen(z).
+}
+
+BrowserTastendruck || (w | *[8]G64) -> Tastenereignis
+{
+    ergo {
+        /taste = FensterTaste(N64((*w)[2]));
+        /umschalt = (*w)[3] != 0;
+        /strg = (*w)[4] != 0;
+        /alt = (*w)[5] != 0;
+        /wiederholt = (*w)[6] != 0
+    }.
+}
+
+BrowserKnopf || (nummer | G64) -> Mausknopf
+{
+    weiche nummer
+    {
+        1 => { ergo /Mitte. }
+        2 => { ergo /Rechts. }
+        3 => { ergo /Zurück. }
+        4 => { ergo /Vor. }
+        sonst => { ergo /Links. }
+    }
+    ergo /Links.
+}
+
+## Meldet ein Ereignis der Seite: Fenster, Art und bis zu sechs Zahlen (die Arten stehen in `fenster_wirt.js`)
+BrowserMelde || (z | *FensterZustand; w | *[8]G64)
+{
+    weiche (*w)[1]
+    {
+        1 => { z/offen = unwahr. FensterMelde(z; /Schließen). }
+        2 =>
+        {
+            z/breite = N64((*w)[2]).
+            z/höhe = N64((*w)[3]).
+            FensterMelde(z; /GrößeGeändert { /breite = z/breite; /höhe = z/höhe }).
+        }
+        3 => { FensterMelde(z; /TasteGedrückt(BrowserTastendruck(w))). }
+        4 => { FensterMelde(z; /TasteLosgelassen(BrowserTastendruck(w))). }
+        5 => { FensterMelde(z; /TextEingabe(Zeichen(N32((*w)[2])))). }
+        6 => { FensterMelde(z; /MausBewegt { /x = G32((*w)[2]); /y = G32((*w)[3]) }). }
+        7 =>
+        {
+            FensterMelde(z; /MausTaste({ /knopf = BrowserKnopf((*w)[2]); /gedrückt = (*w)[3] != 0;
+                                         /x = G32((*w)[4]); /y = G32((*w)[5]) })).
+        }
+        8 =>
+        {
+            FensterMelde(z; /MausRad({ /dx = D32((*w)[2]) : 1000,0; /dy = D32((*w)[3]) : 1000,0;
+                                       /x = G32((*w)[4]); /y = G32((*w)[5]) })).
+        }
+        9 => { FensterMelde(z; /Fokus((*w)[2] != 0)). }
+        10 =>
+        {
+            z/skalierung = D32((*w)[2]) : 1000,0.
+            FensterMelde(z; /SkalierungGeändert(z/skalierung)).
+        }
+        sonst => {}
+    }
+}
+
+FensterOsAbholen || ()
+{
+    BrowserOs/abholen().
+    w | [8]G64 = {}.
+    solange BrowserOs/ereignis(w/daten) != 0
+    {
+        lauf | Option[*FensterZustand] = fenster_erstes.
+        solange wahr
+        {
+            weiche lauf
+            {
+                /Nichts   => { raus. }
+                /Etwas(z) =>
+                {
+                    wenn BrowserNummer(z) == N64(w[0])
+                    {
+                        BrowserMelde(z; &w).
+                        raus.
+                    }
+                    lauf = z/nächstes.
+                }
+            }
+        }
+    }
+}
+
+FensterOsWarten || () { BrowserOs/warten(-1). }
+
+FensterOsWartenBis || (nanos | G64)
+{
+    wenn nanos > 0 { BrowserOs/warten(nanos). }
+}
+
+## Die Seite streckt das Bild selbst auf die Fläche
+FensterOsZeichnen || (z | *FensterZustand)
+{
+    wenn z/bild_breite == 0 { ergo. }
+    pixel | []Farbe = z/bild/Sicht().
+    BrowserOs/fenster_zeigen(BrowserNummer(z); pixel/daten; z/bild_breite; z/bild_höhe).
+}
+
+FensterOsKopieren || (ziel | [*]Farbe; quelle | [*]Farbe; bytes | N64)
+{
+    zu | []Farbe = { /daten = ziel; /länge = bytes : 4 }.
+    von | []Farbe = { /daten = quelle; /länge = bytes : 4 }.
+    zu_bytes | []N8 = AlsBytes(zu).
+    von_bytes | []N8 = AlsBytes(von).
+    SpeicherKopieren(zu_bytes/daten; von_bytes/daten; bytes).
+}
+
+FensterOsSkalierung || (z | *FensterZustand) -> D32
+{
+    ergo D32(BrowserOs/fenster_skalierung(BrowserNummer(z))) : 1000,0.
+}
+
+FensterOsSetzeZeiger || (z | *FensterZustand)
+{
+    form | G32 = weiche z/zeiger
+    {
+        /Standard => 0.
+        /Hand => 1.
+        /Text => 2.
+        /Waagerecht => 3.
+        /Senkrecht => 4.
+        /DiagonalFallend => 5.
+        /DiagonalSteigend => 6.
+        /Kreuz => 7.
+        /Verboten => 8.
+    }.
+    BrowserOs/fenster_zeiger(BrowserNummer(z); form).
+}
+
+FensterOsZwischenablageLesen || (z | *FensterZustand; ziel | *Textwirt) -> Fehler
+{
+    länge |= BrowserOs/zwischenablage_lesen().
+    wenn länge < 0 { ergo /NichtGefunden. }
+    wenn länge == 0 { ergo /KeinFehler. }
+    bytes | Liste[N8] = {}.
+    final bytes/Freigeben().
+    für i | 0..N64(länge) { bytes/VersucheAnhängen(0) oder_ergo. }
+    block | []N8 = bytes/Sicht().
+    BrowserOs/zwischenablage_holen(block/daten; block/länge).
+    ergo ziel/VersucheAnhängenBytes(block).
+}
+
+FensterOsZwischenablageSchreiben || (z | *FensterZustand; text | Text) -> Fehler
+{
+    für i | 0..text/länge
+    {
+        wenn text/daten[i] == 0 { ergo /UngültigesArgument. }
+    }
+    BrowserOs/zwischenablage_schreiben(text/daten; text/länge).
+    ergo /KeinFehler.
+}
+
+FensterOsFarbschema || () -> Farbschema
+{
+    weiche BrowserOs/farbschema()
+    {
+        1 => { ergo /Hell. }
+        2 => { ergo /Dunkel. }
+        sonst => { ergo /Unbekannt. }
+    }
+    ergo /Unbekannt.
+}
+
+FensterOsReduzierteBewegung || () -> Bool { ergo BrowserOs/reduzierte_bewegung() != 0. }

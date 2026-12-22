@@ -61,7 +61,7 @@ same defaults:
 | `backend` (`/Vm`, `/X64`) | `--backend` |
 | `ausgabe` | `-o` |
 | `nur_objekt`, `bib`, `dekl` | `-c`, `--bib`, `--dekl` |
-| `ziel` (`/Rechner`, `/Windows`, `/Linux`) | `--ziel` |
+| `ziel` (`/Rechner`, `/Windows`, `/Linux`, `/Web`) | `--ziel` |
 | `modus` (`/Debug`, `/Sicher`, `/Schnell`, `/Klein`) | `--modus` |
 | `opt` (`/NachModus`, `/Keine`, `/Eins`, `/Zwei`, `/Größe`) | `--opt` |
 | `fäden` | `--threads` |
