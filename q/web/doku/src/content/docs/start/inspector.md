@@ -148,6 +148,11 @@ applies.
   With CodeLLDB in VS Code, put the same line into `"initCommands": ["…"]` of the launch
   configuration.
 
+  On Windows, lldb 22 and 23 (CodeLLDB 1.12.2 contains 22) can crash when an expression converts an
+  enumeration to a number, as in `expr (int)lieferung.art`. This happens with C++ programs too and
+  is fixed in LLVM 24. Until then, show the value once first, with `expr lieferung.art` or
+  `frame variable lieferung`. After that the conversion works.
+
 gdb then prints, for example:
 
 ```text
