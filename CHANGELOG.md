@@ -6,6 +6,8 @@ Das Format orientiert sich an [Keep a Changelog](https://keepachangelog.com/de/1
 
 ## [Unveröffentlicht]
 
+## [0.58.0] - 2026-12-23
+
 ### Hinzugefügt
 - **Programmparameter (`sss-by8.3`, `k/module-parameters.md`):** `#programmparameter (AB | Stufe = /Warnung).` deklariert Konstanten, die im ganzen Programm denselben Wert haben, auch in Modulen, die vor dem Setzen importiert werden.
   - Das Hauptprogramm setzt sie wie Modulparameter: `#import "protokoll.sss" { /AB = /Hinweis }`. Ein importiertes Modul darf das nicht, zwei verschiedene Werte sind ein Fehler (E0056).
