@@ -839,6 +839,13 @@ impl BaumtabellenRahmen
     ##* im `mit`-Block der Baumtabelle rufen: `mit m |= b/Kontextmenü() { wenn m/Eintrag(»Umbenennen«) { … } }`
     Kontextmenü || (*ego; breite | D32 = 0,0) -> Option[MenüRahmen]
     {
+        mz | *MenüZustand = Zustand(ego/ui; MenüZustand; ego/ui/KennungAus(ego/raster/körper; »kontextmenü«)).
+        ## die Kürzel gelten für den Knoten am Cursor; eine Ladezeile hat keinen
+        wenn ¬mz/offen ∧ ego/raster/rechts_zeile < 0 ∧ ego/raster/KürzelGelten()
+        {
+            wenn ego/cursor < 0 { ergo /Nichts. }
+            ego/menü_knoten = ego/cursor.
+        }
         ergo ego/raster/Kontextmenü(breite).
     }
 

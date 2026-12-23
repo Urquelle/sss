@@ -708,8 +708,8 @@ NavigationSeite || (ui | *Wieland; g | *Galerie)
     {
         mit w |= ui/Werkzeugleiste(»werkzeuge«)
         {
-            wenn w/Knopf(»Neu«; /Plus; { /kürzel = »Strg+N« }) { Melde(&g/werkzeug; »Neu«). }
-            wenn w/Knopf(»Speichern«; /Speichern; { /kürzel = »Strg+S« }) { Melde(&g/werkzeug; »Gespeichert«). }
+            wenn w/Knopf(»Neu«; /Plus; { /kürzel = { /taste = /N; /strg = wahr } }) { Melde(&g/werkzeug; »Neu«). }
+            wenn w/Knopf(»Speichern«; /Speichern; { /kürzel = { /taste = /S; /strg = wahr } }) { Melde(&g/werkzeug; »Gespeichert«). }
             w/Trenner().
             wenn w/Umschalter(»Fett«; /Fett; &g/fett) { Melde(&g/werkzeug; »Fett umgeschaltet«). }
             wenn w/Umschalter(»Kursiv«; /Kursiv; &g/kursiv) { Melde(&g/werkzeug; »Kursiv umgeschaltet«). }
@@ -966,8 +966,13 @@ EinblendungenSeite || (ui | *Wieland; g | *Galerie)
         mit m |= ui/Menüknopf(»Optionen«; { /symbol = /Etwas(/Einstellungen) })
         {
             m/Abschnitt(»Projekt«).
-            wenn m/Eintrag(»Umbenennen«; { /symbol = /Etwas(/Stift); /kürzel = »F2« }) { Melde(&g/aktion; »Umbenennen«). }
+            wenn m/Eintrag(»Umbenennen«; { /symbol = /Etwas(/Stift); /kürzel = { /taste = /F2 } }) { Melde(&g/aktion; »Umbenennen«). }
             wenn m/Eintrag(»Gesperrt«; { /deaktiviert = wahr }) { Melde(&g/aktion; »Gesperrt«). }
+            mit u |= m/Untermenü(»Exportieren«; { /symbol = /Etwas(/Hochladen) })
+            {
+                wenn u/Eintrag(»Als PDF«) { Melde(&g/aktion; »Als PDF«). }
+                wenn u/Eintrag(»Als HTML«) { Melde(&g/aktion; »Als HTML«). }
+            }
             m/Trenner().
             wenn m/Eintrag(»Löschen«; { /symbol = /Etwas(/Papierkorb); /gefahr = wahr }) { Melde(&g/aktion; »Löschen«). }
         }
@@ -1035,7 +1040,6 @@ EinblendungenSeite || (ui | *Wieland; g | *Galerie)
 ##* Was über allem schwebt: Befehlspalette, Schublade und Tour
 Überlagerungen || (ui | *Wieland; g | *Galerie)
 {
-    wenn ui/NimmKürzel({ /taste = /K; /strg = wahr }) { g/palette = wahr. }
     ui/Dateidialog(»Öffnen##galerie«; &g/dialog; &g/ordner; &g/ziel).
     ## erst zwei Aktionen, dann jede Komponente: Die Palette sucht über alles
     befehle | [2 + KOMPONENTEN]Befehl = {}.
@@ -2049,13 +2053,23 @@ Bauen || (ui | *Wieland; g | *Galerie)
         {
             mit m |= l/Menü(»Datei«)
             {
-                wenn m/Eintrag(»Befehle …«; { /symbol = /Etwas(/Befehlstaste); /kürzel = »Strg+K« }) { g/palette = wahr. }
+                wenn m/Eintrag(»Befehle …«; { /symbol = /Etwas(/Befehlstaste); /kürzel = { /taste = /K; /strg = wahr } }) { g/palette = wahr. }
             }
             mit m |= l/Menü(»Ansicht«)
             {
+                ## je Gruppe ein Untermenü; gleiche Gruppen stehen in `SEITEN` hintereinander
                 für i | 0..SEITEN/länge
                 {
-                    wenn m/Eintrag(SEITEN[N64(i)]/name; { /angehakt = g/seite == G32(i) }) { Schlage(ui; g; G32(i)). }
+                    gruppe | Text = SEITEN[N64(i)]/gruppe.
+                    wenn i > 0 ∧ SEITEN[N64(i) - 1]/gruppe == gruppe { weiter. }
+                    mit u |= m/Untermenü(gruppe)
+                    {
+                        für j | i..SEITEN/länge
+                        {
+                            wenn SEITEN[N64(j)]/gruppe != gruppe { raus. }
+                            wenn u/Eintrag(SEITEN[N64(j)]/name; { /angehakt = g/seite == G32(j) }) { Schlage(ui; g; G32(j)). }
+                        }
+                    }
                 }
             }
             mit m |= l/Menü(»Hilfe«)

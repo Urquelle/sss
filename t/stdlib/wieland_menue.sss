@@ -75,7 +75,7 @@ MenüBild || (ui | *Wieland; w | *Menüwerte)
             mit m |= ui/Menüknopf(»Optionen«)
             {
                 m/Abschnitt(»Projekt«).
-                wenn m/Eintrag(»Umbenennen«; { /kürzel = »F2« }) { w/gewählt = 0. }
+                wenn m/Eintrag(»Umbenennen«; { /kürzel = { /taste = /F2 } }) { w/gewählt = 0. }
                 wenn m/Eintrag(»Gesperrt«; { /deaktiviert = wahr }) { w/gewählt = 1. }
                 m/Trenner().
                 wenn m/Eintrag(»Löschen«; { /gefahr = wahr }) { w/gewählt = 2. }
@@ -215,7 +215,7 @@ LeistenBild || (ui | *Wieland; w | *Leistenwerte)
             {
                 mit m |= l/Menü(»Datei«)
                 {
-                    wenn m/Eintrag(»Öffnen«; { /kürzel = »Strg+O« }) { w/gewählt = 0. }
+                    wenn m/Eintrag(»Öffnen«; { /kürzel = { /taste = /O; /strg = wahr } }) { w/gewählt = 0. }
                     wenn m/Eintrag(»Speichern«) { w/gewählt = 1. }
                 }
                 mit m |= l/Menü(»Bearbeiten«)

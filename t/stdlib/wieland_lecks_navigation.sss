@@ -4,6 +4,7 @@
 ## alles zurück (auch der Suchtext der Palette und die Liste »Mehr« der Werkzeugleiste).
 
 #import "std/wieland.sss".
+#import "std/fenster.sss".
 #import "std/grafik/software.sss".
 #import "std/speicher.sss".
 
@@ -17,7 +18,7 @@ Wahl || schablone
 Alles || (ui | *Wieland; w | *Wahl)
 {
     befehle | [3]Befehl = {
-        { /titel = »Neues Projekt«; /gruppe = »Aktionen«; /kürzel = »Strg+N« };
+        { /titel = »Neues Projekt«; /gruppe = »Aktionen«; /kürzel = { /taste = /N; /strg = wahr } };
         { /titel = »Öffnen«; /gruppe = »Aktionen«; /symbol = /Etwas(/OrdnerOffen) };
         { /titel = »Dunkel«; /gruppe = »Ansicht«; /symbol = /Etwas(/Mond) }
     }.
@@ -30,12 +31,16 @@ Alles || (ui | *Wieland; w | *Wahl)
         {
             mit l |= ui/Menüleiste(»leiste«)
             {
-                mit m |= l/Menü(»Datei«) { wenn m/Eintrag(»Öffnen«; { /kürzel = »Strg+O« }) { w/fett = ¬w/fett. } }
+                mit m |= l/Menü(»Datei«)
+                {
+                    wenn m/Eintrag(»Öffnen«; { /kürzel = { /taste = /O; /strg = wahr } }) { w/fett = ¬w/fett. }
+                    mit u |= m/Untermenü(»Exportieren«) { wenn u/Eintrag(»Als PDF«) { w/fett = ¬w/fett. } }
+                }
                 mit m |= l/Menü(»Ansicht«) { wenn m/Eintrag(»Fett«; { /angehakt = w/fett }) { w/fett = ¬w/fett. } }
             }
             mit wl |= ui/Werkzeugleiste(»werkzeuge«)
             {
-                wenn wl/Knopf(»Speichern«; /Speichern; { /kürzel = »Strg+S« }) { w/fett = ¬w/fett. }
+                wenn wl/Knopf(»Speichern«; /Speichern; { /kürzel = { /taste = /S; /strg = wahr } }) { w/fett = ¬w/fett. }
                 wl/Trenner().
                 wl/Umschalter(»Fett«; /Fett; &w/fett).
                 wl/Umschalter(»Kursiv«; /Kursiv; &w/fett).
@@ -95,6 +100,17 @@ LeckPrüfen || ()
         ui/palette/SetzeReduzierteBewegung(wahr).
         w | Wahl = { /klapp = wahr; /aufklapp = wahr; /schritt = -1 }.
         für 0..3 Alles(&ui; &w).
+        ## ein Untermenü der Leiste auf und wieder zu, dann ein Kürzel bei geschlossenem Menü
+        tasten | [5]Taste = { Taste/D; Taste/Ende; Taste/Rechts; Taste/Escape; Taste/Escape }.
+        für i | 0..5
+        {
+            ui/TasteGedrückt({ /taste = tasten[N64(i)]; /alt = i == 0 }).
+            für 0..2 Alles(&ui; &w).
+        }
+        fett | Bool = w/fett.
+        ui/TasteGedrückt({ /taste = /O; /strg = wahr }).
+        für 0..2 Alles(&ui; &w).
+        annahme(w/fett != fett).
         ## »Mehr« der Werkzeugleiste und das Datei-Menü auf, dann die Befehlspalette mit Suchtext
         weiche ui/Vorbild(ui/KennungAus(ui/Kennung(»werkzeuge«); »mehr«))
         {

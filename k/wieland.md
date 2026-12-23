@@ -404,7 +404,7 @@ Dreizehn Komponentenfamilien in drei Dateien, nach dem Vorbild von CUI (Menüs, 
 | `Menüknopf` | `menü.sss` | `mit m \|= ui/Menüknopf(…) { … }` | Knopf mit modalem Menü darunter; Klick, Eingabe-, Leer- oder Runter-Taste öffnen |
 | `Kontextmenü` | `menü.sss` | `mit m \|= ui/Kontextmenü(ziel) { … }` | Modales Menü am Rechtsklick auf `ziel` (Platzierung `/Punkt`) oder bei Umschalt+F10 unter dem fokussierten Ziel |
 | `Menüleiste` | `menü.sss` | `mit l \|= ui/Menüleiste(…) { mit m \|= l/Menü(»Datei«) { … } }` | Nicht modal: ein Druck öffnet, Darüberfahren wechselt, solange ein Menü offen ist. F10 setzt die Tastatur auf die Leiste (Links/Rechts, Eingabe/Runter öffnen); im offenen Menü wechseln Links und Rechts zum Nachbarn |
-| Menüeinträge | `menü.sss` | `m/Eintrag`, `m/Trenner`, `m/Abschnitt` | `MenüeintragStil`: `symbol`, `kürzel` (nur Hinweis), `angehakt`, `gefahr`, `deaktiviert`; Hoch/Runter/Pos1/Ende überspringen gesperrte Einträge, Eingabe- oder Leertaste wählen |
+| Menüeinträge | `menü.sss` | `m/Eintrag`, `m/Untermenü`, `m/Trenner`, `m/Abschnitt` | `MenüeintragStil`: `symbol`, `kürzel` (ein `Tastenkürzel`, löst auch bei geschlossenem Menü aus), `angehakt`, `gefahr`, `deaktiviert`; Hoch/Runter/Pos1/Ende überspringen gesperrte Einträge, Eingabe- oder Leertaste wählen |
 | `Befehlspalette` | `menü.sss` | `ui/Befehlspalette(…; &offen; befehle) -> G32` | Modal, oben in der Mitte, Suchfeld mit Fokus; unscharfe Suche (`Text/UnscharfeWertung`), Treffer nach Wertung (gleiche Wertung in Reihenfolge der Befehle), bei leerer Suche Gruppenüberschriften; Hoch/Runter, Eingabe, Klick, Escape, Klick daneben; der Fokus geht zurück |
 | `Seitenleiste` | `navigation.sss` | `mit s \|= ui/Seitenleiste(…) { s/Abschnitt(…). s/Eintrag(…) }` | Eine Hervorhebung gleitet (Feder) zum gewählten Eintrag; die Wahl hält das Programm (`/gewählt`). `schmal`: nur Symbole, Name als Kurzinfo |
 | `Brotkrumen` | `navigation.sss` | `ui/Brotkrumen(…; teile) -> G32` | Nummer der angeklickten Stufe oder -1; die letzte ist kein Verweis |
@@ -428,12 +428,12 @@ Dreizehn Komponentenfamilien in drei Dateien, nach dem Vorbild von CUI (Menüs, 
 
 ### Qualitätssicherung
 
-- `t/stdlib/wieland_menue.sss` (Menüknopf, Kontextmenü, Menüleiste), `wieland_palette.sss` (Befehlspalette), `wieland_navigation.sss` (Seitenleiste, Brotkrumen, Werkzeug- und Statusleiste, Dokumentregister), `wieland_einblendung.sss` (Aufklappfenster, Schublade), `wieland_tour.sss` (Klappbereich, Akkordeon, Skelett, Tour) und `wieland_lecks_navigation.sss` (alles unter dem `Prüfwirt`, stationäres Einzelbild ohne Anforderung). Die Prüfungen laufen mit reduzierter Bewegung; die Animationsabschnitte schalten sie aus und gehen mit 100 ms je Einzelbild, damit jedes Programm unter der Schrittgrenze der VM bleibt. `Text/UnscharfeWertung` wird in `t/stdlib/text_modul.sss` geprüft.
+- `t/stdlib/wieland_menue.sss` (Menüknopf, Kontextmenü, Menüleiste), `wieland_menue_unter.sss` (Untermenüs, Kurzbuchstaben), `wieland_menue_kuerzel.sss` (Kürzel in Menüs, Leisten und Zeilen), `wieland_palette.sss` (Befehlspalette), `wieland_navigation.sss` (Seitenleiste, Brotkrumen, Werkzeug- und Statusleiste, Dokumentregister), `wieland_einblendung.sss` (Aufklappfenster, Schublade), `wieland_tour.sss` (Klappbereich, Akkordeon, Skelett, Tour) und `wieland_lecks_navigation.sss` (alles unter dem `Prüfwirt`, stationäres Einzelbild ohne Anforderung). Die Prüfungen laufen mit reduzierter Bewegung; die Animationsabschnitte schalten sie aus und gehen mit 100 ms je Einzelbild, damit jedes Programm unter der Schrittgrenze der VM bleibt. `Text/UnscharfeWertung` wird in `t/stdlib/text_modul.sss` geprüft.
 - `d/beispiel_wieland_navigation.sss`: eine Notiz-App mit allen Komponenten (Windows, Linux mit X11); die Galerie (`d/beispiel_wieland_galerie.sss`) zeigt sie zusätzlich in den Registern »Navigation« und »Einblendungen«.
 
 ### Grenzen und Folgearbeit
 
-- Keine Untermenüs, keine Kurzbuchstaben (Alt+Buchstabe) in der Menüleiste und kein Alt allein für die Tastatur auf der Leiste (nur F10).
+- Untermenüs, Kurzbuchstaben (Alt+Buchstabe) und wirksame Kürzel kamen mit `sss-h38z.13` dazu (`k/wieland-bedienung.md`). Weiterhin kein Alt allein für die Tastatur auf der Leiste (nur F10).
 - Das Dokumentregister blättert nicht seitlich: viele Tabs werden schmaler (Auslassung); kein Mittelklick zum Schließen.
 - Menüs und Aufklappfenster erscheinen ohne Einblend-Animation; Schublade, Klappbereich und Tour bewegen sich.
 - Die Tour lässt den Tab-Fokus im Hintergrund zu (das Dunkel schluckt nur Zeiger-Eingaben).

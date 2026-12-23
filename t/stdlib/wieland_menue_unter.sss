@@ -1,0 +1,333 @@
+## Prüfprogramm (t/stdlib_prüfungen.c): std/wieland, Bedienung (sss-h38z.13)
+## Untermenüs, Tippen im Menü und Kurzbuchstaben der Menüleiste, alles ohne Fenster. Die Kürzel prüft
+## `wieland_menue_kuerzel.sss`; zusammen brauchten beide mehr Schritte, als die VM unoptimiert zulässt.
+
+#import "std/wieland.sss".
+#import "std/grafik/software.sss".
+#import "std/fenster.sss".
+#import "std/mathe/rechteck.sss".
+#import "std/prüf.sss".
+
+BREITE || 640,0.
+HÖHE || 420,0.
+
+Fläche || (ui | *Wieland; id | Kennung) -> Rechteck
+{
+    weiche ui/Vorbild(id)
+    {
+        /Etwas(r) => { ergo r. }
+        /Nichts => { ergo {}. }
+    }
+    unerreichbar.
+}
+
+Da || (ui | *Wieland; id | Kennung) -> Bool
+{
+    für i | 0..ui/treffer_vorher/länge
+    {
+        wenn ui/treffer_vorher[N64(i)]/kennung == id { ergo wahr. }
+    }
+    ergo unwahr.
+}
+
+Zeige || (ui | *Wieland; id | Kennung)
+{
+    r | Rechteck = Fläche(ui; id).
+    ui/MausBewegt(r/x + r/breite * 0,5; r/y + r/höhe * 0,5).
+}
+
+Klick || (ui | *Wieland; id | Kennung)
+{
+    r | Rechteck = Fläche(ui; id).
+    x | D32 = r/x + r/breite * 0,5.
+    y | D32 = r/y + r/höhe * 0,5.
+    ui/MausBewegt(x; y).
+    ui/MausTaste(/Links; /Gedrückt; x; y).
+    ui/MausTaste(/Links; /Losgelassen; x; y).
+}
+
+Drücke || (ui | *Wieland; k | Tastenkürzel)
+{
+    ui/TasteGedrückt({ /taste = k/taste; /strg = k/strg; /umschalt = k/umschalt; /alt = k/alt }).
+}
+
+## Eine Menüleiste mit Untermenüs
+Stand || schablone
+{
+    ##* Was in diesem und den letzten Einzelbildern gewählt wurde (0: nichts); jede Prüfung leert es
+    gewählt | G32.
+    ##* Wie oft etwas gewählt wurde
+    zahl | G32.
+    ##* Sekunden je Einzelbild
+    delta | D32.
+}
+
+impl Stand
+{
+    Wähle || (*ego; nr | G32)
+    {
+        ego/gewählt = nr.
+        ego/zahl += 1.
+    }
+}
+
+Bild || (ui | *Wieland; s | *Stand)
+{
+    mit ui/Einzelbild(BREITE; HÖHE; 1,0; s/delta)
+    {
+        mit ui/Spalte({ /breite = /Füllen; /höhe = /Füllen; /abstand = 8,0; /quer = /Anfang })
+        {
+            mit l |= ui/Menüleiste(»leiste«)
+            {
+                mit m |= l/Menü(»Datei«)
+                {
+                    wenn m/Eintrag(»Neu«; { /kürzel = { /taste = /N; /strg = wahr } }) { s/Wähle(1). }
+                    wenn m/Eintrag(»Gesperrt«; { /kürzel = { /taste = /G; /strg = wahr }; /deaktiviert = wahr }) { s/Wähle(2). }
+                    mit u |= m/Untermenü(»Exportieren«)
+                    {
+                        wenn u/Eintrag(»Als PDF«; { /kürzel = { /taste = /E; /strg = wahr } }) { s/Wähle(3). }
+                        wenn u/Eintrag(»Als HTML«) { s/Wähle(4). }
+                        mit v |= u/Untermenü(»Als Bild«)
+                        {
+                            wenn v/Eintrag(»PNG«; { /kürzel = { /taste = /F8 } }) { s/Wähle(5). }
+                            wenn v/Eintrag(»SVG«) { s/Wähle(6). }
+                        }
+                    }
+                    wenn m/Eintrag(»Schließen«) { s/Wähle(7). }
+                    wenn m/Eintrag(»Speichern«) { s/Wähle(8). }
+                    mit g |= m/Untermenü(»Gesperrtes Menü«; { /deaktiviert = wahr })
+                    {
+                        wenn g/Eintrag(»Nie«; { /kürzel = { /taste = /F9 } }) { s/Wähle(9). }
+                    }
+                }
+                mit m |= l/Menü(»Darstellung«)
+                {
+                    wenn m/Eintrag(»Groß«) { s/Wähle(20). }
+                }
+                mit m |= l/Menü(»Über uns«)
+                {
+                    wenn m/Eintrag(»Kopieren«; { /kürzel = { /taste = /C; /strg = wahr } }) { s/Wähle(30). }
+                }
+            }
+        }
+    }
+}
+
+Bilder || (ui | *Wieland; s | *Stand; n | N64)
+{
+    für 0..n { Bild(ui; s). }
+}
+
+##* Länger, als ein getipptes Wort gilt
+WartePause || (ui | *Wieland; s | *Stand)
+{
+    s/delta = 1,5.
+    Bilder(ui; s; 2).
+    s/delta = 0,05.
+}
+
+Untermenüs || (ui | *Wieland; s | *Stand)
+{
+    leiste | Kennung = ui/Kennung(»leiste«).
+    datei | Kennung = ui/KennungAus(leiste; »Datei«).
+    menü | Kennung = ui/KennungAus(datei; »menü«).
+    export | Kennung = ui/KennungAus(menü; »Exportieren«).
+    unter | Kennung = ui/KennungAus(export; »menü«).
+    bild | Kennung = ui/KennungAus(unter; »Als Bild«).
+    tief | Kennung = ui/KennungAus(bild; »menü«).
+
+    ## Maus: Verweilen öffnet, nicht schon das Streifen
+    Klick(ui; datei).
+    Bilder(ui; s; 2).
+    PrüfeWahr(Da(ui; menü); »Datei ist offen«).
+    Zeige(ui; export).
+    Bild(ui; s).
+    PrüfeWahr(¬Da(ui; unter); »Streifen öffnet nicht«).
+    Bilder(ui; s; 4).
+    PrüfeWahr(Da(ui; unter); »Verweilen öffnet das Untermenü«).
+    m | Rechteck = Fläche(ui; menü).
+    e | Rechteck = Fläche(ui; export).
+    u | Rechteck = Fläche(ui; unter).
+    PrüfeWahr(u/x >= m/x + m/breite - 1,0; »es steht daneben«).
+    PrüfeNahe(D64(Fläche(ui; ui/KennungAus(unter; »Als PDF«))/y); D64(e/y); »die erste Zeile auf gleicher Höhe«; 0,6).
+    ## auf dem Weg dorthin einen anderen Eintrag streifen: Es bleibt offen
+    Zeige(ui; ui/KennungAus(menü; »Schließen«)).
+    Bilder(ui; s; 2).
+    PrüfeWahr(Da(ui; unter); »ein gestreifter Eintrag schließt nicht«).
+    Zeige(ui; ui/KennungAus(unter; »Als HTML«)).
+    Bilder(ui; s; 10).
+    PrüfeWahr(Da(ui; unter); »im Untermenü bleibt es offen«).
+    ## zwei Stufen tief, ein Klick schließt alle
+    Zeige(ui; bild).
+    Bilder(ui; s; 5).
+    PrüfeWahr(Da(ui; tief) ∧ Da(ui; unter) ∧ Da(ui; menü); »drei Menüs offen«).
+    s/gewählt = 0.
+    s/zahl = 0.
+    Klick(ui; ui/KennungAus(tief; »SVG«)).
+    Bilder(ui; s; 3).
+    PrüfeWahr(s/gewählt == 6 ∧ s/zahl == 1; »SVG gewählt«).
+    PrüfeWahr(¬Da(ui; tief) ∧ ¬Da(ui; unter) ∧ ¬Da(ui; menü); »alle Menüs zu«).
+    ## wer auf einem anderen Eintrag bleibt, schließt das Untermenü, nicht das Menü
+    Klick(ui; datei).
+    Bilder(ui; s; 2).
+    PrüfeWahr(Da(ui; menü) ∧ ¬Da(ui; unter); »beim Öffnen ist das Untermenü zu«).
+    Klick(ui; export).
+    Bilder(ui; s; 2).
+    PrüfeWahr(Da(ui; unter) ∧ Da(ui; menü); »ein Klick öffnet sofort«).
+    Klick(ui; export).
+    Bild(ui; s).
+    PrüfeWahr(Da(ui; unter); »ein zweiter Klick lässt es offen«).
+    Bilder(ui; s; 2).
+    PrüfeWahr(Da(ui; unter); »und schließt es auch danach nicht«).
+    Zeige(ui; ui/KennungAus(menü; »Schließen«)).
+    Bilder(ui; s; 9).
+    PrüfeWahr(¬Da(ui; unter) ∧ Da(ui; menü); »Verweilen woanders schließt es«).
+    ## ein Druck neben alle Menüs schließt alle
+    Klick(ui; export).
+    Bilder(ui; s; 2).
+    ui/MausBewegt(BREITE - 4,0; HÖHE - 4,0).
+    ui/MausTaste(/Links; /Gedrückt; BREITE - 4,0; HÖHE - 4,0).
+    ui/MausTaste(/Links; /Losgelassen; BREITE - 4,0; HÖHE - 4,0).
+    Bilder(ui; s; 2).
+    PrüfeWahr(¬Da(ui; unter) ∧ ¬Da(ui; menü); »ein Druck daneben schließt alle«).
+
+    ## Tastatur: Rechts öffnet, Links und Escape schließen eine Stufe
+    Drücke(ui; { /taste = /F10 }).
+    Bild(ui; s).
+    Drücke(ui; { /taste = /Runter }).
+    Bilder(ui; s; 2).
+    Drücke(ui; { /taste = /Runter }).
+    Bilder(ui; s; 2).
+    Drücke(ui; { /taste = /Rechts }).
+    Bilder(ui; s; 2).
+    PrüfeWahr(Da(ui; unter); »Rechts öffnet das Untermenü«).
+    Drücke(ui; { /taste = /Links }).
+    Bilder(ui; s; 6).
+    PrüfeWahr(¬Da(ui; unter) ∧ Da(ui; menü); »Links schließt nur das Untermenü«).
+    Drücke(ui; { /taste = /Eingabe }).
+    Bilder(ui; s; 2).
+    PrüfeWahr(Da(ui; unter); »Eingabetaste öffnet es«).
+    Drücke(ui; { /taste = /Escape }).
+    Bilder(ui; s; 6).
+    PrüfeWahr(¬Da(ui; unter) ∧ Da(ui; menü); »Escape schließt nur das Untermenü«).
+    Drücke(ui; { /taste = /Rechts }).
+    Bilder(ui; s; 2).
+    Drücke(ui; { /taste = /Runter }).
+    Bild(ui; s).
+    s/gewählt = 0.
+    Drücke(ui; { /taste = /Eingabe }).
+    Bilder(ui; s; 2).
+    PrüfeWahr(s/gewählt == 4 ∧ ¬Da(ui; menü); »Runter und Eingabetaste wählen im Untermenü«).
+    ## in der Leiste geht Rechts aus dem Untermenü zum nächsten Menü, wenn dort nichts weiter aufgeht
+    Drücke(ui; { /taste = /D; /alt = wahr }).
+    Bilder(ui; s; 2).
+    Drücke(ui; { /taste = /Runter }).
+    Bilder(ui; s; 2).
+    Drücke(ui; { /taste = /Rechts }).
+    Bilder(ui; s; 2).
+    PrüfeWahr(Da(ui; unter); »wieder im Untermenü«).
+    Drücke(ui; { /taste = /Rechts }).
+    Bilder(ui; s; 2).
+    darstellung | Kennung = ui/KennungAus(ui/KennungAus(leiste; »Darstellung«); »menü«).
+    PrüfeWahr(Da(ui; darstellung) ∧ ¬Da(ui; menü) ∧ ¬Da(ui; unter); »Rechts wechselt das Menü«).
+    Drücke(ui; { /taste = /Escape }).
+    Bilder(ui; s; 2).
+    ## von rechts nach links steht es links, und die Pfeile tauschen
+    ui/SetzeRichtung(/Rnl).
+    Bilder(ui; s; 2).
+    Drücke(ui; { /taste = /D; /alt = wahr }).
+    Bilder(ui; s; 2).
+    Drücke(ui; { /taste = /Runter }).
+    Bilder(ui; s; 2).
+    Drücke(ui; { /taste = /Links }).
+    Bilder(ui; s; 3).
+    m = Fläche(ui; menü).
+    u = Fläche(ui; unter).
+    PrüfeWahr(Da(ui; unter) ∧ u/x + u/breite <= m/x + 1,0; »von rechts nach links steht es links«).
+    ui/SetzeRichtung(/Lnr).
+    Drücke(ui; { /taste = /Escape }).
+    Bilder(ui; s; 2).
+    Drücke(ui; { /taste = /Escape }).
+    Bilder(ui; s; 2).
+    PrüfeWahr(¬Da(ui; menü); »alles zu«).
+}
+
+Buchstaben || (ui | *Wieland; s | *Stand)
+{
+    leiste | Kennung = ui/Kennung(»leiste«).
+    datei | Kennung = ui/KennungAus(ui/KennungAus(leiste; »Datei«); »menü«).
+    darstellung | Kennung = ui/KennungAus(ui/KennungAus(leiste; »Darstellung«); »menü«).
+    über | Kennung = ui/KennungAus(ui/KennungAus(leiste; »Über uns«); »menü«).
+    ## »Datei« hat D, »Darstellung« das nächste freie A, »Über uns« den ersten Buchstaben von A bis Z: B
+    Drücke(ui; { /taste = /D; /alt = wahr }).
+    Bilder(ui; s; 2).
+    PrüfeWahr(Da(ui; datei); »Alt+D öffnet Datei«).
+    Drücke(ui; { /taste = /A; /alt = wahr }).
+    Bilder(ui; s; 2).
+    PrüfeWahr(Da(ui; darstellung) ∧ ¬Da(ui; datei); »Alt+A öffnet Darstellung«).
+    Drücke(ui; { /taste = /B; /alt = wahr }).
+    Bilder(ui; s; 2).
+    PrüfeWahr(Da(ui; über); »Alt+B öffnet Über uns«).
+    Drücke(ui; { /taste = /Escape }).
+    Bilder(ui; s; 2).
+    ## AltGr ist kein Alt, und ohne F10 öffnet der Buchstabe allein nichts
+    Drücke(ui; { /taste = /D; /alt = wahr; /strg = wahr }).
+    Bilder(ui; s; 2).
+    PrüfeWahr(¬Da(ui; datei); »AltGr+D öffnet nichts«).
+    Drücke(ui; { /taste = /D }).
+    Bilder(ui; s; 2).
+    PrüfeWahr(¬Da(ui; datei); »D allein öffnet nichts«).
+    Drücke(ui; { /taste = /F10 }).
+    Bild(ui; s).
+    Drücke(ui; { /taste = /D }).
+    ui/TextEingabe(100).
+    Bilder(ui; s; 2).
+    PrüfeWahr(Da(ui; datei); »nach F10 genügt D«).
+    ## Tippen springt zum nächsten Eintrag mit diesem Anfang, der gesperrte zählt nicht
+    ui/TextEingabe(115).
+    Bilder(ui; s; 2).
+    ui/TextEingabe(115).
+    Bilder(ui; s; 2).
+    s/gewählt = 0.
+    Drücke(ui; { /taste = /Eingabe }).
+    Bilder(ui; s; 2).
+    PrüfeWahr(s/gewählt == 7 ∨ s/gewählt == 8; »s führt zu einem Eintrag mit S«).
+    Drücke(ui; { /taste = /D; /alt = wahr }).
+    WartePause(ui; s).
+    ui/TextEingabe(115).
+    ui/TextEingabe(112).
+    Bilder(ui; s; 2).
+    s/gewählt = 0.
+    Drücke(ui; { /taste = /Eingabe }).
+    Bilder(ui; s; 2).
+    PrüfeWahr(s/gewählt == 8; »sp führt zu Speichern«).
+    Drücke(ui; { /taste = /D; /alt = wahr }).
+    WartePause(ui; s).
+    ui/TextEingabe(103).
+    Bilder(ui; s; 2).
+    s/gewählt = 0.
+    Drücke(ui; { /taste = /Eingabe }).
+    Bilder(ui; s; 2).
+    PrüfeWahr(s/gewählt == 1; »ein gesperrter Eintrag wird nicht gefunden«).
+}
+
+Ausführen || () -> G32
+{
+    einheit | Softwaregrafikeinheit = Softwaregrafikeinheit/Neu().
+    final einheit/Freigeben().
+    satz; f |= Schriftsatz/Neu(&einheit).
+    PrüfeWahr(f == /KeinFehler; »Schriftsatz«).
+    final satz/Freigeben().
+    satz/seitengröße = 64.
+    ui; g |= Wieland/Neu().
+    PrüfeWahr(g == /KeinFehler; »Wieland«).
+    final ui/Freigeben().
+    ui/SetzeSchriften(&satz).
+    ui/palette/SetzeReduzierteBewegung(wahr).
+    s | Stand = { /delta = 0,05 }.
+    Bilder(&ui; &s; 3).
+    Untermenüs(&ui; &s).
+    Buchstaben(&ui; &s).
+    #ausgabe 1618
+    ergo 0.
+}

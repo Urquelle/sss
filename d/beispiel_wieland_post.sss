@@ -472,7 +472,7 @@ Briefleiste || (ui | *Wieland; p | *Postfach; b | *Brief)
         l/Dehner().
         wenn b/ordner != /Archiv { wenn l/Knopf(»Archivieren«; /Archiv) { ziel = /Etwas(/Archiv). } }
         wenn b/ordner == /Archiv ∨ b/ordner == /Papierkorb { wenn l/Knopf(»In den Eingang«; /Eingang) { ziel = /Etwas(/Eingang). } }
-        wenn b/ordner != /Papierkorb { wenn l/Knopf(»Löschen«; /Papierkorb; { /kürzel = »Entf« }) { ziel = /Etwas(/Papierkorb). } }
+        wenn b/ordner != /Papierkorb { wenn l/Knopf(»Löschen«; /Papierkorb; { /kürzel = { /taste = /Entfernen } }) { ziel = /Etwas(/Papierkorb). } }
     }
     weiche ziel
     {

@@ -1,0 +1,330 @@
+## Prüfprogramm (t/stdlib_prüfungen.c): std/wieland, Bedienung (sss-h38z.13)
+## Tastenkürzel in Menüs, Werkzeugleiste, Befehlspalette und Zeilenmenüs, alles ohne Fenster. Untermenüs prüft
+## `wieland_menue_unter.sss`.
+
+#import "std/wieland.sss".
+#import "std/grafik/software.sss".
+#import "std/fenster.sss".
+#import "std/mathe/rechteck.sss".
+#import "std/prüf.sss".
+#import "std/text.sss".
+
+BREITE || 640,0.
+HÖHE || 420,0.
+
+Fläche || (ui | *Wieland; id | Kennung) -> Rechteck
+{
+    weiche ui/Vorbild(id)
+    {
+        /Etwas(r) => { ergo r. }
+        /Nichts => { ergo {}. }
+    }
+    unerreichbar.
+}
+
+Da || (ui | *Wieland; id | Kennung) -> Bool
+{
+    für i | 0..ui/treffer_vorher/länge
+    {
+        wenn ui/treffer_vorher[N64(i)]/kennung == id { ergo wahr. }
+    }
+    ergo unwahr.
+}
+
+Zeige || (ui | *Wieland; id | Kennung)
+{
+    r | Rechteck = Fläche(ui; id).
+    ui/MausBewegt(r/x + r/breite * 0,5; r/y + r/höhe * 0,5).
+}
+
+Klick || (ui | *Wieland; id | Kennung)
+{
+    r | Rechteck = Fläche(ui; id).
+    x | D32 = r/x + r/breite * 0,5.
+    y | D32 = r/y + r/höhe * 0,5.
+    ui/MausBewegt(x; y).
+    ui/MausTaste(/Links; /Gedrückt; x; y).
+    ui/MausTaste(/Links; /Losgelassen; x; y).
+}
+
+Drücke || (ui | *Wieland; k | Tastenkürzel)
+{
+    ui/TasteGedrückt({ /taste = k/taste; /strg = k/strg; /umschalt = k/umschalt; /alt = k/alt }).
+}
+
+## Eine kleine Anwendung mit allem, was Kürzel hat
+Stand || schablone
+{
+    ##* Was in diesem und den letzten Einzelbildern gewählt wurde (0: nichts); jede Prüfung leert es
+    gewählt | G32.
+    ##* Wie oft etwas gewählt wurde
+    zahl | G32.
+    feld | Textwirt.
+    fett | Bool.
+    dialog, palette, eigenes, viele | Bool.
+}
+
+impl Stand
+{
+    Wähle || (*ego; nr | G32)
+    {
+        ego/gewählt = nr.
+        ego/zahl += 1.
+    }
+}
+
+Bild || (ui | *Wieland; s | *Stand)
+{
+    mit ui/Einzelbild(BREITE; HÖHE; 1,0; 0,05)
+    {
+        ## das Programm bindet Strg+E selbst: Es geht dem Menü vor
+        wenn s/eigenes ∧ ui/NimmKürzel({ /taste = /E; /strg = wahr }) { s/Wähle(100). }
+        mit ui/Spalte({ /breite = /Füllen; /höhe = /Füllen; /abstand = 8,0; /quer = /Anfang })
+        {
+            mit l |= ui/Menüleiste(»leiste«)
+            {
+                mit m |= l/Menü(»Datei«)
+                {
+                    wenn m/Eintrag(»Neu«; { /kürzel = { /taste = /N; /strg = wahr } }) { s/Wähle(1). }
+                    wenn m/Eintrag(»Gesperrt«; { /kürzel = { /taste = /G; /strg = wahr }; /deaktiviert = wahr }) { s/Wähle(2). }
+                    mit u |= m/Untermenü(»Exportieren«)
+                    {
+                        wenn u/Eintrag(»Als PDF«; { /kürzel = { /taste = /E; /strg = wahr } }) { s/Wähle(3). }
+                        wenn u/Eintrag(»Als HTML«) { s/Wähle(4). }
+                        mit v |= u/Untermenü(»Als Bild«)
+                        {
+                            wenn v/Eintrag(»PNG«; { /kürzel = { /taste = /F8 } }) { s/Wähle(5). }
+                            wenn v/Eintrag(»SVG«) { s/Wähle(6). }
+                        }
+                    }
+                    wenn m/Eintrag(»Schließen«) { s/Wähle(7). }
+                    wenn m/Eintrag(»Speichern«) { s/Wähle(8). }
+                    mit g |= m/Untermenü(»Gesperrtes Menü«; { /deaktiviert = wahr })
+                    {
+                        wenn g/Eintrag(»Nie«; { /kürzel = { /taste = /F9 } }) { s/Wähle(9). }
+                    }
+                }
+                mit m |= l/Menü(»Darstellung«)
+                {
+                    wenn m/Eintrag(»Groß«) { s/Wähle(20). }
+                }
+                mit m |= l/Menü(»Über uns«)
+                {
+                    wenn m/Eintrag(»Kopieren«; { /kürzel = { /taste = /C; /strg = wahr } }) { s/Wähle(30). }
+                }
+            }
+            mit w |= ui/Werkzeugleiste(»werkzeuge«)
+            {
+                wenn w/Knopf(»Entfernen«; /Papierkorb; { /kürzel = { /taste = /Entfernen } }) { s/Wähle(40). }
+                wenn w/Knopf(»Markieren«; /Stift; { /kürzel = { /taste = /M } }) { s/Wähle(43). }
+                w/Umschalter(»Fett«; /Fett; &s/fett; { /kürzel = { /taste = /B; /strg = wahr } }).
+                wenn s/viele
+                {
+                    für i | 0..24 { wenn w/Knopf(TextFormat(ui; »Werkzeug {}«; i); /Stift; { /beschriftet = wahr }) { s/Wähle(41). } }
+                    wenn w/Knopf(»Letztes«; /Stift; { /kürzel = { /taste = /L; /strg = wahr } }) { s/Wähle(42). }
+                }
+            }
+            ui/Textfeld(»feld«; &s/feld).
+            mit m |= ui/Menüknopf(»Optionen«)
+            {
+                wenn m/Eintrag(»Erneuern«; { /kürzel = { /taste = /F5 } }) { s/Wähle(50). }
+            }
+            wenn ui/Knopf(»Ziel«) { s/Wähle(59). }
+            mit m |= ui/Kontextmenü(ui/Kennung(»Ziel«))
+            {
+                wenn m/Eintrag(»Umbenennen«; { /kürzel = { /taste = /F2 } }) { s/Wähle(60). }
+            }
+        }
+        mit d |= ui/Dialog(»Frage«; &s/dialog)
+        {
+            mit m |= ui/Menüknopf(»Im Dialog«)
+            {
+                wenn m/Eintrag(»Alles«; { /kürzel = { /taste = /F6 } }) { s/Wähle(70). }
+            }
+        }
+        befehle | [2]Befehl = { { /titel = »Anhalten«; /kürzel = { /taste = /Escape } }; { /titel = »Zeigen«; /kürzel = { /taste = /P; /strg = wahr } } }.
+        wahl | G32 = ui/Befehlspalette(»befehle«; &s/palette; befehle).
+        wenn wahl >= 0 { s/Wähle(80 + wahl). }
+    }
+}
+
+Bilder || (ui | *Wieland; s | *Stand; n | N64)
+{
+    für 0..n { Bild(ui; s). }
+}
+
+##* Drückt das Kürzel und liefert, was es gewählt hat (0: nichts); mehr als eine Wahl ist ein Fehler
+Löse || (ui | *Wieland; s | *Stand; k | Tastenkürzel) -> G32
+{
+    s/gewählt = 0.
+    s/zahl = 0.
+    Drücke(ui; k).
+    Bilder(ui; s; 4).
+    PrüfeWahr(s/zahl <= 1; »ein Kürzel löst höchstens einmal aus«).
+    ergo s/gewählt.
+}
+
+Kürzel || (ui | *Wieland; s | *Stand)
+{
+    feld | Kennung = ui/Kennung(»feld«).
+    ui/FordereFokus(0).
+    Bilder(ui; s; 2).
+    ## bei geschlossenem Menü, auch zwei Stufen tief
+    PrüfeWahr(Löse(ui; s; { /taste = /N; /strg = wahr }) == 1; »Strg+N«).
+    PrüfeWahr(Löse(ui; s; { /taste = /E; /strg = wahr }) == 3; »Strg+E im Untermenü«).
+    PrüfeWahr(Löse(ui; s; { /taste = /F8 }) == 5; »F8 zwei Stufen tief«).
+    PrüfeWahr(Löse(ui; s; { /taste = /F5 }) == 50; »F5 im Menüknopf«).
+    PrüfeWahr(Löse(ui; s; { /taste = /P; /strg = wahr }) == 81; »Strg+P in der Befehlspalette«).
+    PrüfeWahr(Löse(ui; s; { /taste = /Escape }) == 80; »Escape, das niemand braucht«).
+    ## nur genau dieses Kürzel, und nichts Gesperrtes
+    PrüfeWahr(Löse(ui; s; { /taste = /N; /strg = wahr; /umschalt = wahr }) == 0; »Strg+Umschalt+N ist ein anderes«).
+    PrüfeWahr(Löse(ui; s; { /taste = /N }) == 0; »N allein«).
+    PrüfeWahr(Löse(ui; s; { /taste = /G; /strg = wahr }) == 0; »gesperrter Eintrag«).
+    PrüfeWahr(Löse(ui; s; { /taste = /F9 }) == 0; »gesperrtes Untermenü«).
+    ## im offenen Menü, das sich dann schließt
+    datei | Kennung = ui/KennungAus(ui/KennungAus(ui/Kennung(»leiste«); »Datei«); »menü«).
+    Drücke(ui; { /taste = /D; /alt = wahr }).
+    Bilder(ui; s; 2).
+    PrüfeWahr(Löse(ui; s; { /taste = /N; /strg = wahr }) == 1; »Strg+N im offenen Menü«).
+    PrüfeWahr(¬Da(ui; datei); »danach ist es zu«).
+    Drücke(ui; { /taste = /D; /alt = wahr }).
+    Bilder(ui; s; 2).
+    PrüfeWahr(Löse(ui; s; { /taste = /E; /strg = wahr }) == 3; »Strg+E, das Untermenü ist noch zu«).
+    PrüfeWahr(¬Da(ui; datei); »auch dann ist es zu«).
+    ## das Programm bindet dieselbe Taste selbst: Nur seine Bindung gilt
+    s/eigenes = wahr.
+    PrüfeWahr(Löse(ui; s; { /taste = /E; /strg = wahr }) == 100; »NimmKürzel geht vor«).
+    s/eigenes = unwahr.
+    ## die Werkzeugleiste
+    PrüfeWahr(Löse(ui; s; { /taste = /Entfernen }) == 40; »Entf in der Werkzeugleiste«).
+    PrüfeWahr(Löse(ui; s; { /taste = /M }) == 43; »M allein, solange niemand tippt«).
+    Löse(ui; s; { /taste = /B; /strg = wahr }).
+    PrüfeWahr(s/fett; »Strg+B schaltet um«).
+    s/viele = wahr.
+    Bilder(ui; s; 4).
+    PrüfeWahr(Löse(ui; s; { /taste = /L; /strg = wahr }) == 42; »ein Knopf im Menü Mehr«).
+    s/viele = unwahr.
+    Bilder(ui; s; 2).
+    ## im Textfeld gehören ihm Kopieren und Entfernen, F-Tasten und fremde Kürzel dem Menü
+    ui/FordereFokus(feld).
+    Bilder(ui; s; 2).
+    ui/TextEingabe(97).
+    ui/TextEingabe(98).
+    Bilder(ui; s; 2).
+    Drücke(ui; { /taste = /A; /strg = wahr }).
+    Bild(ui; s).
+    PrüfeWahr(Löse(ui; s; { /taste = /C; /strg = wahr }) == 0; »Strg+C kopiert im Feld«).
+    PrüfeWahr(Löse(ui; s; { /taste = /Entfernen }) == 0 ∧ s/feld/länge == 0; »Entf löscht im Feld«).
+    PrüfeWahr(Löse(ui; s; { /taste = /Entfernen }) == 0; »auch im leeren Feld nicht das Werkzeug«).
+    PrüfeWahr(Löse(ui; s; { /taste = /M }) == 0; »M gehört beim Tippen dem Feld«).
+    PrüfeWahr(Löse(ui; s; { /taste = /N; /strg = wahr }) == 1; »Strg+N auch im Feld«).
+    PrüfeWahr(Löse(ui; s; { /taste = /F5 }) == 50; »F5 auch im Feld«).
+    PrüfeWahr(ui/HatFokus(feld); »der Fokus bleibt im Feld«).
+    ## das Kontextmenü gilt nur für das Ziel mit Fokus
+    PrüfeWahr(Löse(ui; s; { /taste = /F2 }) == 0; »F2 ohne Fokus auf dem Ziel«).
+    ui/FordereFokus(ui/Kennung(»Ziel«)).
+    Bilder(ui; s; 2).
+    PrüfeWahr(Löse(ui; s; { /taste = /F2 }) == 60; »F2 mit Fokus auf dem Ziel«).
+    ## ein Dialog darüber sperrt, was unter ihm liegt, und nur das
+    s/dialog = wahr.
+    Bilder(ui; s; 3).
+    PrüfeWahr(Löse(ui; s; { /taste = /N; /strg = wahr }) == 0; »unter dem Dialog gilt Strg+N nicht«).
+    PrüfeWahr(Löse(ui; s; { /taste = /F5 }) == 0; »unter dem Dialog gilt F5 nicht«).
+    PrüfeWahr(Löse(ui; s; { /taste = /B; /strg = wahr }) == 0 ∧ s/fett; »unter dem Dialog gilt Strg+B nicht«).
+    PrüfeWahr(Löse(ui; s; { /taste = /P; /strg = wahr }) == 0; »unter dem Dialog gilt Strg+P nicht«).
+    PrüfeWahr(Löse(ui; s; { /taste = /F6 }) == 70; »im Dialog gilt F6«).
+    s/dialog = unwahr.
+    Bilder(ui; s; 12).
+    PrüfeWahr(Löse(ui; s; { /taste = /N; /strg = wahr }) == 1; »danach gilt Strg+N wieder«).
+}
+
+## Raster und Baum: Das Kürzel des Zeilenmenüs gilt für den Cursor
+Zeilenstand || schablone
+{
+    auswahl | [4]Bool.
+    knoten | [3]Baumeintrag.
+    raster_zeile, baum_knoten | G32.
+}
+
+ZeilenBild || (ui | *Wieland; s | *Zeilenstand)
+{
+    spalten | [1]Rasterspalte = { { /titel = »N«; /breite = 180,0 } }.
+    mit ui/Einzelbild(BREITE; HÖHE; 1,0; 0,05)
+    {
+        mit ui/Spalte({ /breite = /Füllen; /höhe = /Füllen })
+        {
+            mit r |= ui/Datenraster(»raster«; spalten; 4; { /höhe = /Punkt(180,0); /auswahl = s/auswahl })
+            {
+                für i | r/erste..r/letzte { r/Zeile(i). r/Zelle(). }
+                mit m |= r/Kontextmenü() { wenn m/Eintrag(»Umbenennen«; { /kürzel = { /taste = /F4 } }) { s/raster_zeile = G32(r/menü_zeile). } }
+            }
+            mit b |= ui/Baumtabelle(»baum«; spalten; s/knoten; 0; { /höhe = /Punkt(180,0) })
+            {
+                solange b/NächsteZeile() { b/Name(»n«). }
+                mit m |= b/Kontextmenü() { wenn m/Eintrag(»Umbenennen«; { /kürzel = { /taste = /F4 } }) { s/baum_knoten = b/menü_knoten. } }
+            }
+        }
+    }
+}
+
+Zeilen || (ui | *Wieland)
+{
+    s | Zeilenstand = { /raster_zeile = -1; /baum_knoten = -1 }.
+    s/knoten[0] = { /nächstes = 1; /erstes_kind = -1 }.
+    s/knoten[1] = { /nächstes = 2; /erstes_kind = -1 }.
+    s/knoten[2] = { /nächstes = -1; /erstes_kind = -1 }.
+    für 0..3 { ZeilenBild(ui; &s). }
+    raster | Kennung = ui/KennungAus(ui/Kennung(»raster«); »körper«).
+    baum | Kennung = ui/KennungAus(ui/Kennung(»baum«); »körper«).
+    Drücke(ui; { /taste = /F4 }).
+    für 0..3 { ZeilenBild(ui; &s). }
+    PrüfeWahr(s/raster_zeile == -1 ∧ s/baum_knoten == -1; »ohne Fokus gilt das Zeilenkürzel nicht«).
+    ui/FordereFokus(raster).
+    für 0..2 { ZeilenBild(ui; &s). }
+    für 0..2 { Drücke(ui; { /taste = /Runter }). ZeilenBild(ui; &s). }
+    zeile | G32 = -1.
+    für i | 0..4 { wenn s/auswahl[N64(i)] { zeile = i. } }
+    PrüfeWahr(zeile >= 0; »eine Zeile ist gewählt«).
+    Drücke(ui; { /taste = /F4 }).
+    für 0..3 { ZeilenBild(ui; &s). }
+    PrüfeWahr(s/raster_zeile == zeile ∧ s/baum_knoten == -1; »F4 gilt für die Zeile am Cursor des Rasters«).
+    ## der Cursor steht außerhalb der Auswahl: Das Kürzel gilt nicht
+    s/raster_zeile = -1.
+    s/auswahl[N64(zeile)] = unwahr.
+    s/auswahl[N64((zeile + 1) % 4)] = wahr.
+    Drücke(ui; { /taste = /F4 }).
+    für 0..3 { ZeilenBild(ui; &s). }
+    PrüfeWahr(s/raster_zeile == -1; »nicht für eine Zeile außerhalb der Auswahl«).
+    ui/FordereFokus(baum).
+    für 0..2 { ZeilenBild(ui; &s). }
+    für 0..2 { Drücke(ui; { /taste = /Runter }). ZeilenBild(ui; &s). }
+    knoten | G32 = -1.
+    für i | 0..3 { wenn s/knoten[N64(i)]/gewählt { knoten = i. } }
+    PrüfeWahr(knoten >= 0; »ein Knoten ist gewählt«).
+    Drücke(ui; { /taste = /F4 }).
+    für 0..3 { ZeilenBild(ui; &s). }
+    PrüfeWahr(s/baum_knoten == knoten ∧ s/raster_zeile == -1; »F4 gilt für den Knoten am Cursor des Baums«).
+}
+
+Ausführen || () -> G32
+{
+    einheit | Softwaregrafikeinheit = Softwaregrafikeinheit/Neu().
+    final einheit/Freigeben().
+    satz; f |= Schriftsatz/Neu(&einheit).
+    PrüfeWahr(f == /KeinFehler; »Schriftsatz«).
+    final satz/Freigeben().
+    satz/seitengröße = 64.
+    ui; g |= Wieland/Neu().
+    PrüfeWahr(g == /KeinFehler; »Wieland«).
+    final ui/Freigeben().
+    ui/SetzeSchriften(&satz).
+    ui/palette/SetzeReduzierteBewegung(wahr).
+    s | Stand = {}.
+    s/feld = Textwirt/Neu(ui/Wirt()).
+    final s/feld/Freigeben().
+    Bilder(&ui; &s; 3).
+    Kürzel(&ui; &s).
+    Zeilen(&ui).
+    #ausgabe 1618
+    ergo 0.
+}

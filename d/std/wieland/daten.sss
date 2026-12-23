@@ -1472,9 +1472,18 @@ impl DatenrasterRahmen
         ergo farbe.
     }
 
+    ##* Ob die Kürzel des Zeilenmenüs gelten: Das Raster hat den Fokus, und der Cursor steht in der Auswahl
+    KürzelGelten || (*ego) -> Bool
+    {
+        c | G64 = ego/cursor.
+        wenn c < 0 ∨ ego/ui/übrige_tasten/länge == 0 ∨ ¬ego/ui/HatFokus(ego/körper) ∨ ¬ego/ui/Erreichbar(ego/körper) { ergo unwahr. }
+        ergo N64(c) >= ego/auswahl/länge ∨ ego/auswahl[N64(c)].
+    }
+
     ##* Das Menü einer Zeile: ein Rechtsklick auf sie öffnet es, Umschalt+F10 am Cursor. Die Zeile gehört dann zur Auswahl
     ##* (sonst wird sie allein gewählt), das Menü gilt also für die Auswahl. In jedem Einzelbild im `mit`-Block des Rasters
     ##* rufen: `mit m |= r/Kontextmenü() { wenn m/Eintrag(»Löschen«) { … } }`; `r/menü_zeile` nennt die Zeile.
+    ##* Die Kürzel der Einträge gelten für die Auswahl, solange das Raster den Fokus hat und der Cursor in ihr steht.
     Kontextmenü || (*ego; breite | D32 = 0,0) -> Option[MenüRahmen]
     {
         ui | *Wieland = ego/ui.
@@ -1492,8 +1501,14 @@ impl DatenrasterRahmen
         }
         ## die Zeile ist weg: ihr Menü auch
         wenn z/menü_zeile == 0 { mz/offen = unwahr. }
+        menü | Kennung = ui/KennungAus(ego/körper; »kontextmenü-kasten«).
+        wenn ¬mz/offen ∧ ego/KürzelGelten()
+        {
+            ego/menü_zeile = ego/cursor.
+            ergo ui/StummesMenü(mz; menü).
+        }
         ergo ui/MenüKasten(mz; {
-            /kennung = ui/KennungAus(ego/körper; »kontextmenü-kasten«); /anker = { /x = mz/x; /y = mz/y };
+            /kennung = menü; /anker = { /x = mz/x; /y = mz/y };
             /platz = /Punkt; /modal = wahr; /breite = breite; /neu = neu
         }).
     }

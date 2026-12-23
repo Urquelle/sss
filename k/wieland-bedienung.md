@@ -355,6 +355,8 @@ Umfang: **klein** = wenige Stellen, **mittel** = eine Datei oder ein Baustein, *
 
 **Nebenher:** Die Galerie bekommt eine Suche, eine Seitenleiste statt 14 Tabs und je Komponente alle Zustände nebeneinander (A7). Untermenüs und Kurzbuchstaben (R8) sind ein eigenes Vorhaben.
 
+*Menüs (R8) sind umgesetzt mit `sss-h38z.13`.* `m/Untermenü` in beliebiger Tiefe; Tippen springt im offenen Menü; Alt und ein Buchstabe öffnen ein Menü der Leiste. Den Buchstaben vergibt die Leiste selbst (der erste von A bis Z, den kein Titel davor hat), die Programme brauchen keine Kennzeichnung im Titel. `kürzel` ist überall ein `Tastenkürzel` und löst aus, auch bei geschlossenem Menü. Die Kürzel bekommen eine Taste erst ein Einzelbild später, wenn sie sonst niemand genommen hat; so behalten Textfelder ihre Tasten, ohne dass die Reihenfolge des Aufbaus zählt. Alt allein setzt die Tastatur weiterhin nicht auf die Leiste, das macht F10.
+
 *Die Galerie ist umgesetzt mit `sss-h38z.12`.* Seitenleiste, Suche und Befehlspalette lesen dasselbe Verzeichnis aus 145 Einträgen. Die Zustände stehen gesammelt auf einer eigenen Seite, für die Grundkomponenten; Zeiger, Fokus und Druck zeigt nur das Ausprobieren. Ab 480 Punkten Breite ragt nichts mehr rechts hinaus, auch nicht bei Schriftfaktor 1,5.
 
 ---

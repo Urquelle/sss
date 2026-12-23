@@ -89,7 +89,7 @@ LeistenBild || (ui | *Wieland; w | *Leistenwerte)
         {
             mit wl |= ui/Werkzeugleiste(»werkzeuge«)
             {
-                w/speichern = wl/Knopf(»Speichern«; /Speichern; { /kürzel = »Strg+S« }).
+                w/speichern = wl/Knopf(»Speichern«; /Speichern; { /kürzel = { /taste = /S; /strg = wahr } }).
                 wl/Trenner().
                 w/fett = wl/Umschalter(»Fett«; /Fett; &w/fett_an).
                 wl/Dehner().

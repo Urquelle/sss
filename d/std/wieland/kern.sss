@@ -211,6 +211,94 @@ Tastenkürzel || schablone
     strg, umschalt, alt | Bool.
 }
 
+##* Der Name einer Taste für Anzeigen wie `Strg+Umschalt+K`
+TastenName || (ui | *Wieland; t | Taste) -> Text
+{
+    weiche t
+    {
+        /A => { ergo »A«. }
+        /B => { ergo »B«. }
+        /C => { ergo »C«. }
+        /D => { ergo »D«. }
+        /E => { ergo »E«. }
+        /F => { ergo »F«. }
+        /G => { ergo »G«. }
+        /H => { ergo »H«. }
+        /I => { ergo »I«. }
+        /J => { ergo »J«. }
+        /K => { ergo »K«. }
+        /L => { ergo »L«. }
+        /M => { ergo »M«. }
+        /N => { ergo »N«. }
+        /O => { ergo »O«. }
+        /P => { ergo »P«. }
+        /Q => { ergo »Q«. }
+        /R => { ergo »R«. }
+        /S => { ergo »S«. }
+        /T => { ergo »T«. }
+        /U => { ergo »U«. }
+        /V => { ergo »V«. }
+        /W => { ergo »W«. }
+        /X => { ergo »X«. }
+        /Y => { ergo »Y«. }
+        /Z => { ergo »Z«. }
+        /Ziffer0 => { ergo »0«. }
+        /Ziffer1 => { ergo »1«. }
+        /Ziffer2 => { ergo »2«. }
+        /Ziffer3 => { ergo »3«. }
+        /Ziffer4 => { ergo »4«. }
+        /Ziffer5 => { ergo »5«. }
+        /Ziffer6 => { ergo »6«. }
+        /Ziffer7 => { ergo »7«. }
+        /Ziffer8 => { ergo »8«. }
+        /Ziffer9 => { ergo »9«. }
+        /Num0 => { ergo »Num 0«. }
+        /Num1 => { ergo »Num 1«. }
+        /Num2 => { ergo »Num 2«. }
+        /Num3 => { ergo »Num 3«. }
+        /Num4 => { ergo »Num 4«. }
+        /Num5 => { ergo »Num 5«. }
+        /Num6 => { ergo »Num 6«. }
+        /Num7 => { ergo »Num 7«. }
+        /Num8 => { ergo »Num 8«. }
+        /Num9 => { ergo »Num 9«. }
+        /NumPlus => { ergo »Num +«. }
+        /NumMinus => { ergo »Num -«. }
+        /NumMal => { ergo »Num *«. }
+        /NumGeteilt => { ergo »Num /«. }
+        /NumKomma => { ergo ui/Sprache()/taste_num_komma. }
+        /F1 => { ergo »F1«. }
+        /F2 => { ergo »F2«. }
+        /F3 => { ergo »F3«. }
+        /F4 => { ergo »F4«. }
+        /F5 => { ergo »F5«. }
+        /F6 => { ergo »F6«. }
+        /F7 => { ergo »F7«. }
+        /F8 => { ergo »F8«. }
+        /F9 => { ergo »F9«. }
+        /F10 => { ergo »F10«. }
+        /F11 => { ergo »F11«. }
+        /F12 => { ergo »F12«. }
+        /Eingabe => { ergo ui/Sprache()/taste_eingabe. }
+        /Escape => { ergo ui/Sprache()/taste_escape. }
+        /Leertaste => { ergo ui/Sprache()/taste_leer. }
+        /Tabulator => { ergo ui/Sprache()/taste_tabulator. }
+        /Rücktaste => { ergo ui/Sprache()/taste_rück. }
+        /Einfügen => { ergo ui/Sprache()/taste_einfügen. }
+        /Entfernen => { ergo ui/Sprache()/taste_entfernen. }
+        /Pos1 => { ergo ui/Sprache()/taste_anfang. }
+        /Ende => { ergo ui/Sprache()/taste_ende. }
+        /BildAuf => { ergo ui/Sprache()/taste_bild_auf. }
+        /BildAb => { ergo ui/Sprache()/taste_bild_ab. }
+        /Links => { ergo ui/Sprache()/taste_links. }
+        /Rechts => { ergo ui/Sprache()/taste_rechts. }
+        /Hoch => { ergo ui/Sprache()/taste_hoch. }
+        /Runter => { ergo ui/Sprache()/taste_runter. }
+        sonst => { ergo »?«. }
+    }
+    unerreichbar.
+}
+
 ##* Ein Eintrag der Trefferliste: ein Knoten mit Kennung, der Eingaben bekommt
 Treffer || schablone
 {
@@ -614,6 +702,8 @@ Wieland || schablone
     kennungen | Liste[Kennung].
     treffer | Liste[Treffer].
     treffer_vorher | Liste[Treffer].
+    ##* Tasten, die im vorigen Einzelbild niemand genommen hat: daraus bedienen sich die Kürzel der Menüs (`NimmÜbrige`)
+    übrige_tasten | Liste[Tastenereignis].
     fokus_reihe | Liste[Kennung].
     fokus_reihe_vorher | Liste[Kennung].
     eingabe | Eingabe.
@@ -732,6 +822,7 @@ impl Wieland
         erg/kennungen = Liste[Kennung]/Neu(wirt).
         erg/treffer = Liste[Treffer]/Neu(wirt).
         erg/treffer_vorher = Liste[Treffer]/Neu(wirt).
+        erg/übrige_tasten = Liste[Tastenereignis]/Neu(wirt).
         erg/fokus_reihe = Liste[Kennung]/Neu(wirt).
         erg/fokus_reihe_vorher = Liste[Kennung]/Neu(wirt).
         erg/schichten = Liste[Schichteintrag]/Neu(wirt).
@@ -788,6 +879,7 @@ impl Wieland
         ego/kennungen/Freigeben().
         ego/treffer/Freigeben().
         ego/treffer_vorher/Freigeben().
+        ego/übrige_tasten/Freigeben().
         ego/fokus_reihe/Freigeben().
         ego/fokus_reihe_vorher/Freigeben().
         ego/schichten/Freigeben().
@@ -2069,14 +2161,57 @@ impl Wieland
     RestTasten || (*ego)
     {
         ego/gruppen_schritt = 0.
+        ego/übrige_tasten/länge = 0.
         für i | 0..ego/eingabe/tasten/länge
         {
             t | Tastenereignis = ego/eingabe/tasten[N64(i)].
+            ego/MerkeÜbrige(t).
             wenn t/strg ∨ t/alt { weiter. }
             wenn ¬t/umschalt ∧ ego/GruppenTaste(t/taste) { weiter. }
             ego/BlätterTaste(t/taste; t/umschalt).
         }
         ego/tippen_gefangen = unwahr.
+    }
+
+    ##* Hebt eine Taste, die niemand genommen hat, für die Kürzel im nächsten Einzelbild auf. Ohne Strg und Alt gehören
+    ##* Pfeile, Leertaste, Eingabetaste und Tabulator nie einem Kürzel, und wer gerade Text tippt, löst nur F-Tasten aus.
+    MerkeÜbrige || (*ego; t | Tastenereignis)
+    {
+        frei | Bool = t/strg ∨ t/alt.
+        weiche t/taste
+        {
+            /Unbekannt ∨ /Umschalt ∨ /Strg ∨ /Alt ∨ /Feststell => { ergo. }
+            /F1 ∨ /F2 ∨ /F3 ∨ /F4 ∨ /F5 ∨ /F6 ∨ /F7 ∨ /F8 ∨ /F9 ∨ /F10 ∨ /F11 ∨ /F12 => { frei = wahr. }
+            /Links ∨ /Rechts ∨ /Hoch ∨ /Runter ∨ /Pos1 ∨ /Ende ∨ /BildAuf ∨ /BildAb ∨ /Leertaste ∨ /Eingabe ∨ /Tabulator => {}
+            sonst => { wenn ¬ego/tippen_gefangen { frei = wahr. } }
+        }
+        wenn ¬frei { ergo. }
+        ego/übrige_tasten/Anhängen(t).
+        ego/Animiert().
+    }
+
+    ##* `wahr`, wenn das Kürzel im vorigen Einzelbild gedrückt wurde und niemand es genommen hat: kein Textfeld, keine andere
+    ##* Komponente und kein `NimmKürzel` des Programms. So lösen die Kürzel in Menüs, Werkzeugleisten und Befehlen aus.
+    NimmÜbrige || (*ego; kürzel | Tastenkürzel) -> Bool
+    {
+        wenn kürzel/taste == /Unbekannt { ergo unwahr. }
+        für i | 0..ego/übrige_tasten/länge
+        {
+            t | *Tastenereignis = &ego/übrige_tasten[N64(i)].
+            wenn t/taste == kürzel/taste ∧ t/strg == kürzel/strg ∧ t/umschalt == kürzel/umschalt ∧ t/alt == kürzel/alt
+            {
+                t/taste = /Unbekannt.
+                ergo wahr.
+            }
+        }
+        ergo unwahr.
+    }
+
+    ##* Ob das Element `kennung` gerade bedienbar ist: Es wurde gebaut, und keine modale Schicht liegt darüber
+    Erreichbar || (*ego; kennung | Kennung) -> Bool
+    {
+        schicht | N32 = ego/SchichtVon(kennung).
+        ergo schicht != KEIN ∧ (ego/modale_schicht == KEIN ∨ schicht >= ego/modale_schicht).
     }
 
     ##* Führt den Fokus in seiner Gruppe weiter; `wahr`, wenn die Taste der Gruppe gehört
@@ -2676,6 +2811,18 @@ impl Wieland
             wenn t/taste == taste { t/taste = /Unbekannt. ergo wahr. }
         }
         ergo unwahr.
+    }
+
+    ##* Das Kürzel als Text, etwa `Strg+Umschalt+K`, in der Einzelbild-Arena (leer ohne Kürzel)
+    KürzelText || (*ego; k | Tastenkürzel) -> Text
+    {
+        wenn k/taste == /Unbekannt { ergo »«. }
+        tw | Textwirt = Textwirt/Neu(&ego/arena).
+        wenn k/strg { tw/AnhängenText(ego/Sprache()/taste_strg). tw/AnhängenText(»+«). }
+        wenn k/umschalt { tw/AnhängenText(ego/Sprache()/taste_umschalt). tw/AnhängenText(»+«). }
+        wenn k/alt { tw/AnhängenText(ego/Sprache()/taste_alt). tw/AnhängenText(»+«). }
+        tw/AnhängenText(TastenName(ego; k/taste)).
+        ergo tw/AlsText().
     }
 
     ##* Wie `NimmTaste`, aber nur mit genau diesen Zuständen von Strg, Umschalt und Alt: für Kürzel wie Strg+K oder

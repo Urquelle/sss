@@ -14,7 +14,7 @@
 ##     }
 ##     mit w |= ui/Werkzeugleiste(»werkzeuge«)
 ##     {
-##         wenn w/Knopf(»Speichern«; /Speichern; { /kürzel = »Strg+S« }) { … }
+##         wenn w/Knopf(»Speichern«; /Speichern; { /kürzel = { /taste = /S; /strg = wahr } }) { … }
 ##         w/Trenner().
 ##         w/Umschalter(»Fett«; /Fett; &fett).
 ##     }
@@ -283,8 +283,8 @@ WerkzeugStil || schablone
 {
     ##* Zeigt den Namen neben dem Symbol (sonst nur das Symbol, der Name erscheint als Kurzinfo)
     beschriftet | Bool.
-    ##* Das Tastenkürzel, als Hinweis in Kurzinfo und Menü
-    kürzel | Text.
+    ##* Das Tastenkürzel: steht in Kurzinfo und Menü und löst den Knopf aus, wenn sonst niemand die Taste nimmt
+    kürzel | Tastenkürzel.
     deaktiviert | Bool.
     ##* Ein Abzeichen am Symbol, mit Beschriftung dahinter
     abzeichen | Abzeichenangabe.
@@ -295,7 +295,7 @@ WerkzeugStil || schablone
 {
     nummer | G32.
     anzeige | Text.
-    kürzel | Text.
+    kürzel | Tastenkürzel.
     symbol | Option[SymbolArt].
     an | Bool.
     trenner | Bool.
@@ -551,6 +551,10 @@ impl WerkzeugleistenRahmen
         }
         breite | D32 = mb/breite.
         wenn breite <= 0,0 { breite = ui/Maße()/höhe_klein. }
+        gewählt | Bool = z/gewählt == nr + 1.
+        ## was nicht in die Leiste passt, vertritt der Knopf »Mehr«
+        erreichbar | Bool = ui/Erreichbar(id) ∨ ui/Erreichbar(ui/KennungAus(ego/kennung; »mehr«)).
+        wenn ¬stil/deaktiviert ∧ erreichbar ∧ ui/NimmÜbrige(stil/kürzel) { gewählt = wahr. }
         wenn ego/Platz(breite)
         {
             ego/GruppeÖffnen().
@@ -561,16 +565,16 @@ impl WerkzeugleistenRahmen
             i | Interaktion = ui/KnopfKern(id; text; ks; { /an = stellung == /An; /nur_symbol = ¬stil/beschriftet }).
             wenn ¬stil/beschriftet
             {
-                wenn stil/kürzel/länge > 0 { ui/Kurzinfo(id; TextFormat(ui; »{} ({})«; b/anzeige; stil/kürzel)). }
+                wenn stil/kürzel/taste != /Unbekannt { ui/Kurzinfo(id; TextFormat(ui; »{} ({})«; b/anzeige; ui/KürzelText(stil/kürzel))). }
                 sonst { ui/Kurzinfo(id; b/anzeige). }
             }
-            ergo i/geklickt ∨ z/gewählt == nr + 1.
+            ergo i/geklickt ∨ gewählt.
         }
         z/überlauf/Anhängen({
             /nummer = nr; /anzeige = b/anzeige; /kürzel = stil/kürzel; /symbol = /Etwas(symbol); /an = stellung == /An;
             /deaktiviert = stil/deaktiviert; /abzeichen = stil/abzeichen
         }).
-        ergo z/gewählt == nr + 1.
+        ergo gewählt.
     }
 
     ##* Ein Knopf mit Symbol; `wahr`, wenn er ausgelöst wurde

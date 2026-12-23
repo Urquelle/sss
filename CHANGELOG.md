@@ -34,6 +34,11 @@ Das Format orientiert sich an [Keep a Changelog](https://keepachangelog.com/de/1
   - **Geändert:** `TastenName`, `NetzphasenName`, `KategorieName`, `ParameterortText`, `AuftragsstandZeichen`, `VerfügbarkeitZeichen` und `Größeneinheit` nehmen `ui` als ersten Wert, `ProtokollStufeTag` die Tafel. `MonatskalenderStil/erster_wochentag` ist eine `Option`; ohne Angabe gilt die Tafel.
   - **Geändert:** Innere Teile haben Kennungen, die beim Sprachwechsel gleich bleiben. Wer sie von außen anspricht, schreibt etwa `ui/Kennung(»###mehr«)` statt `»mehr«`, im Kalender `»###vorher_kal«` statt `»vorher##kal«`.
   - Beispiel `d/beispiel_wieland_sprache.sss`.
+- **Wieland: Untermenüs, Kurzbuchstaben und wirksame Tastenkürzel (`sss-h38z.13`):**
+  - `m/Untermenü(»Exportieren«)` öffnet ein weiteres Menü daneben, in beliebiger Tiefe, mit Maus und Pfeiltasten.
+  - Alt und ein Buchstabe öffnen ein Menü der Leiste; der Buchstabe ist unterstrichen, solange Alt gehalten wird. Im offenen Menü springt Tippen zum Eintrag.
+  - **Geändert:** `kürzel` in `MenüeintragStil`, `WerkzeugStil` und `Befehl` ist ein `Tastenkürzel` statt eines Texts (`{ /taste = /O; /strg = wahr }`). Es wird in der Sprache der Oberfläche angezeigt und löst aus, auch bei geschlossenem Menü. Eine eigene Bindung mit `NimmKürzel` geht vor und ist meist überflüssig.
+  - Textfelder behalten ihre Tasten, und unter einem offenen Dialog gelten keine Kürzel. Beispiel `d/beispiel_wieland_navigation.sss`.
 - **Wieland-Galerie: Suche, Seitenleiste und Zustände (`sss-h38z.12`):** Die Seiten stehen in einer Seitenleiste statt in 14 Registern. Die Suche darüber und die Befehlspalette (Strg+K) springen zu jeder Komponente. Die neue Seite »Zustände« zeigt Knöpfe, Felder und Behälter normal, leer, falsch, gesperrt und beim Laden. In schmalen Fenstern und bei großer Schrift ordnet sich alles neu.
 - **`SchreibeMuster` (`sss-h38z.10`, `std/ea.sss`):** wie `SchreibeFormatiert`, aber für Formattexte, die erst zur Laufzeit feststehen, etwa Übersetzungen. `{0}` und `{1}` stellen Werte um. Der Ersteller prüft solche Muster nicht.
 - **`std/zeitplan.sss`, `std/regex.sss` (`sss-h38z.10`):** `BeschreibeIn` nimmt `Zeitplanworte` für andere Sprachen. `RegulärerAusdruck/mangel` nennt den Grund eines ungültigen Musters als `Regexmangel`.

@@ -8,19 +8,25 @@
 ##     mit m |= ui/Menüknopf(»Optionen«; { /symbol = /Etwas(/Einstellungen) })
 ##     {
 ##         m/Abschnitt(»Projekt«).
-##         wenn m/Eintrag(»Umbenennen«; { /symbol = /Etwas(/Stift); /kürzel = »F2« }) { … }
+##         wenn m/Eintrag(»Umbenennen«; { /symbol = /Etwas(/Stift); /kürzel = { /taste = /F2 } }) { … }
+##         mit u |= m/Untermenü(»Exportieren«) { wenn u/Eintrag(»Als PDF«) { … } }
 ##         m/Trenner().
 ##         wenn m/Eintrag(»Löschen«; { /symbol = /Etwas(/Papierkorb); /gefahr = wahr }) { … }
 ##     }
 ##     mit l |= ui/Menüleiste(»hauptmenü«)
 ##     {
-##         mit m |= l/Menü(»Datei«) { wenn m/Eintrag(»Öffnen …«; { /kürzel = »Strg+O« }) { … } }
+##         mit m |= l/Menü(»Datei«) { wenn m/Eintrag(»Öffnen …«; { /kürzel = { /taste = /O; /strg = wahr } }) { … } }
 ##     }
 ##     wahl | G32 = ui/Befehlspalette(»befehle«; &palette_offen; befehle).
 ##
 ## Hoch und Runter bewegen die Hervorhebung (gesperrte Einträge werden übersprungen), Pos1 und Ende springen, Eingabe-
-## oder Leertaste wählen, Escape und ein Klick daneben schließen. Die Kürzel in den Einträgen sind nur Hinweise; binden
-## muss sie das Programm selbst (`NimmKürzel`).
+## oder Leertaste wählen, Escape und ein Klick daneben schließen; Tippen springt zum nächsten Eintrag mit diesem Anfang. Ein
+## Untermenü öffnet sich beim Verweilen, beim Klick und mit der Pfeiltaste in Leserichtung.
+##
+## Das Kürzel eines Eintrags löst ihn aus, auch wenn das Menü zu ist: Der `mit`-Block läuft dann ein Mal, ohne etwas zu
+## zeigen. Er bekommt die Taste erst, wenn sie im Einzelbild davor niemand genommen hat (`NimmÜbrige`); ein Textfeld
+## behält also sein Strg+C, und ein eigenes `NimmKürzel` des Programms geht vor. Haben zwei Einträge dasselbe Kürzel, gilt
+## der zuerst gebaute. Alt und ein Buchstabe öffnen ein Menü der Leiste.
 
 #lade "überlagerung.sss"
 #import "std/kern.sss".
@@ -34,8 +40,9 @@ MenüeintragStil || schablone
 {
     ##* Ein Symbol vor dem Text
     symbol | Option[SymbolArt].
-    ##* Das Tastenkürzel als gedämpfter Hinweis rechts (nur zur Anzeige)
-    kürzel | Text.
+    ##* Das Tastenkürzel: steht gedämpft rechts und löst den Eintrag aus, auch bei geschlossenem Menü. In einem
+    ##* Kontextmenü gilt es, solange das Ziel den Fokus hat. Ein Untermenü hat keins.
+    kürzel | Tastenkürzel.
     ##* Ein Abzeichen vor dem Kürzel (`{ /text = »neu«; /art = /Akzent }`)
     abzeichen | Abzeichenangabe.
     ##* Ein Häkchen am Ende (umschaltbare Einträge)
@@ -47,6 +54,11 @@ MenüeintragStil || schablone
 
 ## So viele Einträge eines Menüs kennt die Tastatur (weitere bleiben mit der Maus wählbar)
 MENÜ_EINTRÄGE_MAX || 32.
+
+## Sekunden, die der Zeiger auf einem Eintrag verweilt, bis sein Untermenü aufgeht
+UNTERMENÜ_AUF || 0,12.
+## Sekunden, die ein Untermenü noch offen bleibt, wenn der Zeiger auf dem Weg dorthin einen anderen Eintrag streift
+UNTERMENÜ_ZU || 0,30.
 
 ##* Der Zustand eines Menüs über die Einzelbilder
 MenüZustand || schablone
@@ -72,6 +84,30 @@ MenüZustand || schablone
     folgen | Bool.
     ##* Das Einzelbild, in dem das offene Menü zuletzt gebaut wurde
     bild | N64.
+    ##* Mit der Tastatur geöffnet: der erste wählbare Eintrag bekommt die Hervorhebung, sobald er gebaut wird
+    zum_ersten | Bool.
+    ##* Seit wann `markiert` gilt, und ob der Zeiger es gesetzt hat (nur dann öffnet Verweilen ein Untermenü)
+    seit | D64.
+    mit_maus | Bool.
+    ##* Der Eintrag, dessen Untermenü offen ist (0: keiner), und das Einzelbild, in dem es zuletzt gebaut wurde
+    unter | Kennung.
+    unter_bild | N64.
+    ##* Der hervorgehobene Eintrag hat ein Untermenü; die Pfeiltaste in Leserichtung hat es verlangt
+    auf_untermenü, rechts | Bool.
+    ##* In diesem Einzelbild wurde etwas gewählt: Auch die Menüs darüber schließen sich
+    gewählt | Bool.
+    ##* Tippen im offenen Menü: ob gerade gesucht wird, ab welchem Eintrag, und der erste Fund dort und überhaupt
+    tippwort | Tippwort.
+    sucht, gefunden | Bool.
+    such_ab, fund_nach, fund_erster | G32.
+}
+
+##* Ob ein `MenüRahmen` ein sichtbares Menü ist oder nur die Kürzel seiner Einträge abfragt
+Rahmenart || variante(N8)
+{
+    Offen.
+    ##* Das Menü ist zu; seine Einträge zeigen nichts und lösen nur mit ihrem Kürzel aus
+    Stumm.
 }
 
 ##* Ein offenes Menü; seine Einträge sind Methoden (`m/Eintrag`, `m/Trenner`, `m/Abschnitt`). `Beende` schließt den Kasten.
@@ -81,6 +117,9 @@ MenüRahmen || schablone
     zustand | *MenüZustand.
     ##* Die Kennung des schwebenden Kastens; die Einträge leiten ihre Kennungen davon ab
     kennung | Kennung.
+    art | Rahmenart.
+    ##* Bei einem Untermenü: das Menü darüber
+    eltern | Option[*MenüZustand].
 }
 
 impl MitRahmen für MenüRahmen
@@ -88,6 +127,37 @@ impl MitRahmen für MenüRahmen
     Beende || (*ego)
     {
         z | *MenüZustand = ego/zustand.
+        wenn ego/art == /Stumm
+        {
+            ego/ui/anordnung/Schließe().
+            ergo.
+        }
+        z/zum_ersten = unwahr.
+        wenn z/sucht
+        {
+            fund | G32 = z/fund_nach.
+            wenn fund < 0 { fund = z/fund_erster. }
+            wenn fund >= 0
+            {
+                z/markiert = fund.
+                z/mit_maus = unwahr.
+                z/gefunden = wahr.
+                ego/ui/Animiert().
+            }
+            z/sucht = unwahr.
+        }
+        wenn z/gewählt
+        {
+            weiche ego/eltern
+            {
+                /Etwas(e) =>
+                {
+                    e/offen = unwahr.
+                    e/gewählt = wahr.
+                }
+                /Nichts => {}
+            }
+        }
         z/anzahl = z/nummer.
         z/wahl = -1.
         z/maus_x = ego/ui/MausX().
@@ -118,6 +188,8 @@ MenüOrt || schablone
     ausnahme | Kennung.
     ##* Gerade geöffnet: der Druck des Öffnens schließt es nicht gleich wieder
     neu | Bool.
+    ##* Bei einem Untermenü: das Menü darüber. Es entscheidet, ob ein Druck daneben schließt
+    eltern | Option[*MenüZustand].
 }
 
 ##* Beschreibung eines Menüknopfs
@@ -150,6 +222,8 @@ MenüleistenZustand || schablone
     nummer | G32.
     ##* Der Zustand des offenen Menüs (alle Menüs der Leiste teilen ihn)
     menü | MenüZustand.
+    ##* Welche Kurzbuchstaben in diesem Einzelbild schon vergeben sind (0: A)
+    buchstaben | [26]Bool.
 }
 
 ##* Eine Menüleiste; ihre Menüs öffnet `l/Menü(titel)`
@@ -178,8 +252,8 @@ Befehl || schablone
     symbol | Option[SymbolArt].
     ##* Befehle mit gleicher Gruppe stehen bei leerer Suche unter einer Überschrift; gleiche Gruppen gehören darum nebeneinander
     gruppe | Text.
-    ##* Das Tastenkürzel als Hinweis (binden muss es das Programm)
-    kürzel | Text.
+    ##* Das Tastenkürzel: steht rechts und löst den Befehl aus, solange die Palette zu ist und kein Dialog offen
+    kürzel | Tastenkürzel.
 }
 
 ##* Beschreibung einer Befehlspalette
@@ -251,7 +325,12 @@ impl Wieland
         z/offen = wahr.
         z/wahl = -1.
         z/markiert = -1.
-        wenn art == /Tastatur { z/markiert = ego/MenüNächster(z; -1; 1). }
+        z/zum_ersten = art == /Tastatur.
+        z/mit_maus = unwahr.
+        z/unter = 0.
+        z/auf_untermenü = unwahr.
+        z/gefunden = unwahr.
+        z/tippwort/länge = 0.
         z/maus_x = ego/MausX().
         z/maus_y = ego/MausY().
         z/bild = ego/einzelbild.
@@ -268,6 +347,76 @@ impl Wieland
             ego/fokus_gefordert = wahr.
         }
         z/war_offen = z/offen.
+    }
+
+    ##* Der Zustand des Untermenüs, das zum Eintrag `eintrag` gehört
+    Untermenüzustand || (*ego; eintrag | Kennung) -> *MenüZustand
+    {
+        ergo Zustand(ego; MenüZustand; ego/KennungAus(eintrag; »untermenü-zustand«)).
+    }
+
+    ##* Ob der Zeiger über dem Menü `menü` oder einem seiner offenen Untermenüs steht
+    ÜberMenü || (*ego; z | *MenüZustand; menü | Kennung) -> Bool
+    {
+        weiche ego/Vorbild(menü)
+        {
+            /Etwas(m) => { wenn m/Enthält(ego/MausX(); ego/MausY()) { ergo wahr. } }
+            /Nichts => {}
+        }
+        wenn z/unter == 0 { ergo unwahr. }
+        ergo ego/ÜberMenü(ego/Untermenüzustand(z/unter); ego/KennungAus(z/unter; »menü«)).
+    }
+
+    ##* Das innerste offene Untermenü oder das Menü selbst: Es bekommt die Tasten
+    InnerstesMenü || (*ego; z | *MenüZustand) -> *MenüZustand
+    {
+        wenn z/unter == 0 { ergo z. }
+        ergo ego/InnerstesMenü(ego/Untermenüzustand(z/unter)).
+    }
+
+    ##* Ein geschlossenes Menü, dessen Block trotzdem läuft, damit seine Einträge ihre Kürzel abfragen: nur, wenn eine
+    ##* Taste übrig ist. Was der Block sonst baut, liegt in einem Kasten weit außerhalb des Fensters.
+    StummesMenü || (*ego; z | *MenüZustand; menü | Kennung) -> Option[MenüRahmen]
+    {
+        wenn ego/übrige_tasten/länge == 0 { ergo /Nichts. }
+        ego/anordnung/Öffne({
+            /art = /Spalte; /ebene = /Schwebend; /platz = /Fest; /anker = { /x = -100000,0; /y = -100000,0 }; /breite = /Punkt(1,0);
+            /höhe = /Punkt(1,0)
+        }).
+        ergo /Etwas({ /ui = ego; /zustand = z; /kennung = menü; /art = /Stumm }).
+    }
+
+    ##* Die Tasten eines offenen Menüs
+    MenüTasten || (*ego; z | *MenüZustand)
+    {
+        vorher | G32 = z/markiert.
+        wenn ego/NimmTaste(/Runter) { z/markiert = ego/MenüNächster(z; z/markiert; 1). }
+        wenn ego/NimmTaste(/Hoch)
+        {
+            von | G32 = z/markiert.
+            wenn von < 0 { von = z/anzahl. }
+            z/markiert = ego/MenüNächster(z; von; -1).
+        }
+        wenn ego/NimmTaste(/Pos1) { z/markiert = ego/MenüNächster(z; -1; 1). }
+        wenn ego/NimmTaste(/Ende) { z/markiert = ego/MenüNächster(z; z/anzahl; -1). }
+        wenn z/markiert != vorher
+        {
+            z/folgen = wahr.
+            z/mit_maus = unwahr.
+        }
+        sonst wenn z/auf_untermenü ∧ ego/NimmTaste(ego/Pfeil(/Rechts)) { z/rechts = wahr. }
+        wenn ego/NimmTaste(/Eingabe) { z/wahl = z/markiert. }
+        sonst wenn ego/NimmTaste(/Leertaste) { z/wahl = z/markiert. }
+        ## Tippen: ein einzelnes Zeichen sucht hinter der Hervorhebung weiter, ein Wort ab ihr
+        wenn ego/NimmTippwort(&z/tippwort)
+        {
+            z/sucht = wahr.
+            z/such_ab = z/markiert + 1.
+            wenn z/tippwort/IstWort() { z/such_ab = Max(z/markiert; 0). }
+            z/fund_nach = -1.
+            z/fund_erster = -1.
+        }
+        ego/FangeTippen().
     }
 
     ##* Der gemeinsame Kern aller Menüs: Tastatur (Hoch, Runter, Pos1, Ende, Eingabe, Leertaste, Escape), Schließen bei
@@ -288,28 +437,20 @@ impl Wieland
             z/offen = unwahr.
             ergo /Nichts.
         }
-        vorher | G32 = z/markiert.
-        wenn ego/NimmTaste(/Runter) { z/markiert = ego/MenüNächster(z; z/markiert; 1). }
-        wenn ego/NimmTaste(/Hoch)
-        {
-            von | G32 = z/markiert.
-            wenn von < 0 { von = z/anzahl. }
-            z/markiert = ego/MenüNächster(z; von; -1).
-        }
-        wenn ego/NimmTaste(/Pos1) { z/markiert = ego/MenüNächster(z; -1; 1). }
-        wenn ego/NimmTaste(/Ende) { z/markiert = ego/MenüNächster(z; z/anzahl; -1). }
-        z/folgen = z/markiert != vorher.
+        ## ein Untermenü, dessen Eintrag nicht mehr gebaut wird, ist zu
+        wenn z/unter_bild + 1 < ego/einzelbild { z/unter = 0. }
+        z/folgen = z/gefunden.
+        z/gefunden = unwahr.
+        z/rechts = unwahr.
+        z/gewählt = unwahr.
+        z/sucht = unwahr.
         z/wahl = -1.
-        wenn ego/NimmTaste(/Eingabe) { z/wahl = z/markiert. }
-        sonst wenn ego/NimmTaste(/Leertaste) { z/wahl = z/markiert. }
-        wenn ¬ort/neu ∧ (ego/eingabe/drücke_links > 0 ∨ ego/eingabe/drücke_rechts > 0)
+        ## die Tasten gehören dem innersten Menü
+        wenn z/unter == 0 { ego/MenüTasten(z). }
+        z/auf_untermenü = unwahr.
+        wenn ort/eltern == /Nichts ∧ ¬ort/neu ∧ (ego/eingabe/drücke_links > 0 ∨ ego/eingabe/drücke_rechts > 0)
         {
-            innen | Bool = unwahr.
-            weiche ego/Vorbild(menü)
-            {
-                /Etwas(m) => { innen = m/Enthält(ego/MausX(); ego/MausY()). }
-                /Nichts => {}
-            }
+            innen | Bool = ego/ÜberMenü(z; menü).
             wenn ort/ausnahme != 0
             {
                 weiche ego/Vorbild(ort/ausnahme)
@@ -339,7 +480,7 @@ impl Wieland
         ego/MeldeSchicht(menü; /Auswahl).
         ego/anordnung/Öffne(k).
         z/nummer = 0.
-        ergo /Etwas({ /ui = ego; /zustand = z; /kennung = menü }).
+        ergo /Etwas({ /ui = ego; /zustand = z; /kennung = menü; /eltern = ort/eltern }).
     }
 }
 
@@ -347,11 +488,124 @@ impl Wieland
 ## Menüeinträge
 ## ---------------------------------------------------------------------------
 
+##* Was eine Menüzeile auslöst
+Menüzeilenart || variante(N8)
+{
+    Eintrag.
+    Untermenü.
+}
+
 impl MenüRahmen
 {
-    ##* Ein Eintrag; `wahr` im Einzelbild, in dem er gewählt wurde (Klick, Eingabe- oder Leertaste). Das Menü schließt sich
-    ##* dann. Die Beschriftung ist zugleich die Kennung innerhalb des Menüs (`##` und `###` wie überall).
+    ##* Ein Eintrag; `wahr` im Einzelbild, in dem er gewählt wurde (Klick, Eingabe- oder Leertaste, sein Kürzel). Das Menü
+    ##* schließt sich dann samt allen Menüs darüber. Die Beschriftung ist zugleich die Kennung innerhalb des Menüs (`##`
+    ##* und `###` wie überall).
     Eintrag || (*ego; beschriftung | Text; stil | MenüeintragStil = {}) -> Bool
+    {
+        z | *MenüZustand = ego/zustand.
+        erg | Bool = ¬stil/deaktiviert ∧ ego/ui/NimmÜbrige(stil/kürzel).
+        wenn ego/art == /Offen
+        {
+            b | Beschriftung = Beschriftung/Von(beschriftung).
+            wenn ego/Zeile(b; ego/ui/KennungAus(ego/kennung; b/schlüssel); stil; /Eintrag) { erg = wahr. }
+            wenn erg { z/gewählt = wahr. }
+        }
+        wenn erg
+        {
+            z/offen = unwahr.
+            z/wahl = -1.
+        }
+        ergo erg.
+    }
+
+    ##* Ein Eintrag, der ein weiteres Menü daneben öffnet: beim Verweilen, beim Klick, mit Eingabe-, Leer- oder der
+    ##* Pfeiltaste in Leserichtung; die Pfeiltaste zurück und Escape schließen nur dieses Menü.
+    ##* `mit u |= m/Untermenü(»Exportieren«) { wenn u/Eintrag(»Als PDF«) { … } }`
+    Untermenü || (*ego; beschriftung | Text; stil | MenüeintragStil = {}) -> Option[MenüRahmen]
+    {
+        ui | *Wieland = ego/ui.
+        z | *MenüZustand = ego/zustand.
+        wenn ego/art == /Stumm
+        {
+            wenn stil/deaktiviert { ergo /Nichts. }
+            ergo ui/StummesMenü(z; ego/kennung).
+        }
+        b | Beschriftung = Beschriftung/Von(beschriftung).
+        rid | Kennung = ui/KennungAus(ego/kennung; b/schlüssel).
+        menü | Kennung = ui/KennungAus(rid; »menü«).
+        kind | *MenüZustand = ui/Untermenüzustand(rid).
+        nr | G32 = z/nummer.
+        ausgelöst | Bool = ego/Zeile(b; rid; stil; /Untermenü).
+        wenn stil/deaktiviert
+        {
+            wenn z/unter == rid { z/unter = 0. }
+            ergo /Nichts.
+        }
+        neu | Bool = unwahr.
+        gewartet | D32 = D32(ui/zeit - z/seit).
+        wenn z/unter != rid
+        {
+            art | Öffnungsart = /Tastatur.
+            öffnen | Bool = z/markiert == nr ∧ z/rechts.
+            wenn ausgelöst
+            {
+                öffnen = wahr.
+                art = ui/Öffnung().
+            }
+            sonst wenn z/markiert == nr ∧ z/mit_maus
+            {
+                art = /Maus.
+                öffnen = gewartet >= UNTERMENÜ_AUF.
+                wenn ¬öffnen { ui/WeckeNach(UNTERMENÜ_AUF - gewartet). }
+            }
+            wenn ¬öffnen { ergo ego/StummesUntermenü(menü). }
+            z/unter = rid.
+            z/markiert = nr.
+            ui/MenüÖffnen(kind; art).
+            neu = wahr.
+        }
+        sonst wenn z/markiert != nr
+        {
+            ## der Zeiger hat auf dem Weg ins Untermenü einen anderen Eintrag gestreift, oder er bleibt dort
+            wenn ui/ÜberMenü(kind; menü) { z/markiert = nr. }
+            sonst wenn gewartet >= UNTERMENÜ_ZU { ergo ego/UntermenüZu(kind). }
+            sonst { ui/WeckeNach(UNTERMENÜ_ZU - gewartet). }
+        }
+        wenn ¬neu ∧ kind/unter == 0 ∧ ui/NimmTaste(ui/Pfeil(/Links)) { ergo ego/UntermenüZu(kind). }
+        z/unter_bild = ui/einzelbild.
+        anker | Rechteck = {}.
+        weiche ui/Vorbild(rid)
+        {
+            /Etwas(a) => { anker = a. }
+            /Nichts => {}
+        }
+        ## die erste Zeile auf der Höhe dieses Eintrags
+        anker/y -= 4,0.
+        erg | Option[MenüRahmen] = ui/MenüKasten(kind; {
+            /kennung = menü; /anker = anker; /platz = /Rechts; /neu = neu; /eltern = /Etwas(z)
+        }).
+        wenn ¬kind/offen { ergo ego/UntermenüZu(kind). }
+        ergo erg.
+    }
+
+    ##* Schließt das Untermenü; erst eine Bewegung des Zeigers öffnet es wieder von selbst
+    UntermenüZu || (*ego; kind | *MenüZustand) -> Option[MenüRahmen]
+    {
+        kind/offen = unwahr.
+        ego/zustand/unter = 0.
+        ego/zustand/mit_maus = unwahr.
+        ego/ui/Animiert().
+        ergo /Nichts.
+    }
+
+    ##* Ein geschlossenes Untermenü in einem offenen Menü: Auch seine Kürzel gelten
+    StummesUntermenü || (*ego; menü | Kennung) -> Option[MenüRahmen]
+    {
+        ergo ego/ui/StummesMenü(ego/zustand; menü).
+    }
+
+    ##* Die Zeile eines Eintrags; `wahr` bei Klick, Eingabe- oder Leertaste
+    Zeile || (*ego; b | Beschriftung; rid | Kennung; stil | MenüeintragStil; art | Menüzeilenart) -> Bool
     {
         ui | *Wieland = ego/ui.
         z | *MenüZustand = ego/zustand.
@@ -360,19 +614,37 @@ impl MenüRahmen
         z/nummer += 1.
         aktiv | Bool = ¬stil/deaktiviert.
         wenn nr < MENÜ_EINTRÄGE_MAX { z/gesperrt[N64(nr)] = ¬aktiv. }
-        b | Beschriftung = Beschriftung/Von(beschriftung).
-        rid | Kennung = ui/KennungAus(ego/kennung; b/schlüssel).
+        wenn aktiv ∧ z/zum_ersten
+        {
+            z/markiert = nr.
+            z/zum_ersten = unwahr.
+        }
+        wenn aktiv ∧ z/sucht ∧ z/tippwort/Passt(b/anzeige)
+        {
+            wenn z/fund_erster < 0 { z/fund_erster = nr. }
+            wenn z/fund_nach < 0 ∧ nr >= z/such_ab { z/fund_nach = nr. }
+        }
         ri | Interaktion = {}.
         wenn aktiv { ri = ui/Interagiere(rid). }
         wenn ri/schwebt
         {
             ui/SetzeZeiger(/Hand).
-            wenn ui/MausX() != z/maus_x ∨ ui/MausY() != z/maus_y { z/markiert = nr. }
+            wenn ui/MausX() != z/maus_x ∨ ui/MausY() != z/maus_y
+            {
+                wenn z/markiert != nr ∨ ¬z/mit_maus
+                {
+                    z/seit = ui/zeit.
+                    ui/Animiert().
+                }
+                z/markiert = nr.
+                z/mit_maus = wahr.
+            }
         }
+        wenn z/markiert == nr { z/auf_untermenü = art == /Untermenü ∧ aktiv. }
         ## ein Menü, das blättert, folgt der Tastatur
         wenn z/folgen ∧ z/markiert == nr { ui/MacheSichtbar(ego/kennung; rid). }
         füllung | Farbe = {}.
-        wenn z/markiert == nr ∧ aktiv { füllung = ui/Farbe(/Schweben). }
+        wenn (z/markiert == nr ∨ z/unter == rid) ∧ aktiv { füllung = ui/Farbe(/Schweben). }
         wenn ri/gedrückt { füllung = ui/Farbe(/Aktiv). }
         schrift | Farbe = ui/Farbe(/Vordergrund).
         zeichen | Farbe = ui/Farbe(/TextSekundär).
@@ -402,21 +674,20 @@ impl MenüRahmen
             }
             ui/Textblatt(b/anzeige; { /größe = t/text_körper; /ellipsis = wahr }; schrift; { /breite = /Füllen }).
             ui/Abzeichenblatt(stil/abzeichen; { /deaktiviert = ¬aktiv }).
-            wenn stil/kürzel/länge > 0 { ui/Textblatt(stil/kürzel; { /größe = t/text_sm }; neben). }
+            wenn art == /Eintrag ∧ stil/kürzel/taste != /Unbekannt
+            {
+                ui/Textblatt(ui/KürzelText(stil/kürzel); { /größe = t/text_sm }; neben).
+            }
             wenn stil/angehakt { ui/Symbolblatt(/Haken; 14,0; ui/Farbe(/AkzentText)). }
+            wenn art == /Untermenü { ui/Symbolblatt(/WinkelRechts; 14,0; neben). }
         }
-        erg | Bool = aktiv ∧ (ri/geklickt ∨ z/wahl == nr).
-        wenn erg
-        {
-            z/offen = unwahr.
-            z/wahl = -1.
-        }
-        ergo erg.
+        ergo aktiv ∧ (ri/geklickt ∨ z/wahl == nr).
     }
 
     ##* Eine feine Linie zwischen Gruppen von Einträgen
     Trenner || (*ego)
     {
+        wenn ego/art == /Stumm { ergo. }
         ego/ui/Blatt({
             /breite = /Füllen; /höhe = /Punkt(1,0); /außen = { /oben = 4,0; /unten = 4,0; /anfang = 6,0; /ende = 6,0 };
             /dekor = { /füllung = ego/ui/Farbe(/RahmenLeise) }
@@ -426,6 +697,7 @@ impl MenüRahmen
     ##* Eine kleine gedämpfte Überschrift über einer Gruppe von Einträgen
     Abschnitt || (*ego; text | Text)
     {
+        wenn ego/art == /Stumm { ergo. }
         t | *Farbtafel = ego/ui/Maße().
         ego/ui/Textblatt(text; { /rolle = /Mittel; /größe = t/text_xs; /ellipsis = wahr }; ego/ui/Farbe(/TextGedämpft);
                          { /innen = { /anfang = 10,0; /ende = 10,0; /oben = 6,0; /unten = 2,0 } }).
@@ -470,7 +742,11 @@ impl Wieland
                 neu = wahr.
             }
         }
-        wenn ¬z/offen { ergo /Nichts. }
+        wenn ¬z/offen
+        {
+            wenn stil/deaktiviert ∨ ¬ego/Erreichbar(id) { ergo /Nichts. }
+            ergo ego/StummesMenü(z; menü).
+        }
         anker | Rechteck = {}.
         weiche ego/Vorbild(id)
         {
@@ -513,6 +789,7 @@ impl Wieland
             }
             neu = wahr.
         }
+        wenn ¬z/offen ∧ i/fokussiert ∧ ego/Erreichbar(ziel) { ergo ego/StummesMenü(z; menü). }
         ergo ego/MenüKasten(z; {
             /kennung = menü; /anker = { /x = z/x; /y = z/y }; /platz = /Punkt; /modal = wahr; /breite = breite; /neu = neu
         }).
@@ -522,6 +799,65 @@ impl Wieland
 ## ---------------------------------------------------------------------------
 ## Menüleiste
 ## ---------------------------------------------------------------------------
+
+##* Der Buchstabe eines Titels, der mit Alt sein Menü öffnet
+Kurzbuchstabe || schablone
+{
+    da | Bool.
+    ##* 0 für A bis 25 für Z
+    nummer | N64.
+    ##* Seine Stelle im Titel in Bytes
+    stelle | N64.
+}
+
+impl Kurzbuchstabe
+{
+    ##* Der erste Buchstabe von A bis Z in `titel`, der in `vergeben` noch frei ist
+    Von || (titel | Text; vergeben | []Bool) -> Kurzbuchstabe
+    {
+        für i | 0..titel/länge
+        {
+            c | N64 = N64(titel/daten[N64(i)]).
+            wenn c >= 97 ∧ c <= 122 { c -= 32. }
+            wenn c < 65 ∨ c > 90 { weiter. }
+            wenn ¬vergeben[c - 65] { ergo { /da = wahr; /nummer = c - 65; /stelle = N64(i) }. }
+        }
+        ergo {}.
+    }
+}
+
+impl Wieland
+{
+    ##* Nimmt Alt mit dem Buchstaben `nummer` (0 für A), mit `/An` auch den Buchstaben allein. Das Zeichen, das dieselbe
+    ##* Taste auf manchen Systemen tippt, verfällt.
+    NimmBuchstabe || (*ego; nummer | N64; allein | Schaltstellung) -> Bool
+    {
+        für i | 0..ego/eingabe/tasten/länge
+        {
+            t | *Tastenereignis = &ego/eingabe/tasten[N64(i)].
+            wenn t/strg ∨ (¬t/alt ∧ allein == /Aus) { weiter. }
+            name | Text = TastenName(ego; t/taste).
+            wenn name/länge != 1 ∨ N64(name/daten[0]) != nummer + 65 { weiter. }
+            t/taste = /Unbekannt.
+            ego/eingabe/zeichen/länge = 0.
+            ego/eingabe/zeichen_nach/länge = 0.
+            ergo wahr.
+        }
+        ergo unwahr.
+    }
+
+    ##* Der Strich unter dem Kurzbuchstaben eines Titels
+    Buchstabenstrich || (*ego; titel | Text; stelle | N64) -> Option[*dyn Maler]
+    {
+        ts | Textstil = { /größe = ego/Maße()/text_körper }.
+        davor; h |= ego/Schriften()/Maß(titel/Teiltext(0; stelle); &ts; ego/skalierung).
+        breite; * |= ego/Schriften()/Maß(titel/Teiltext(stelle; stelle + 1); &ts; ego/skalierung).
+        ergo /Etwas(MalerAus(ego; (z | *Zeichner; fläche | Rechteck) mit (farbe = ego/Farbe(/Vordergrund); davor; breite; h)
+        {
+            z/Voll({ /x = fläche/x + davor; /y = fläche/y + (fläche/höhe + h) * 0,5 - 2,0; /breite = breite; /höhe = 1,0 }; farbe).
+        })).
+    }
+}
 
 ##* Der ganze Kasten zur Innenfläche, die ein `Maler` bekommt (`Kastenstil/innenabstand` und `innen` zusammen)
 Außenrechteck || (r | Rechteck; innen | Ränder) -> Rechteck
@@ -558,13 +894,16 @@ impl Wieland
     ##* Die Zeile »Datei, Bearbeiten, Ansicht« einer Anwendung; die Menüs öffnet `l/Menü(titel)`. Ein Druck auf einen Titel
     ##* öffnet sein Menü, und solange eines offen ist, wechselt das Darüberfahren zum nächsten. F10 setzt die Tastatur auf
     ##* die Leiste: Links und Rechts wandern, Eingabe- oder Runter-Taste öffnen, Escape gibt sie zurück; im offenen Menü
-    ##* wechseln Links und Rechts zum Nachbarn. Die Menüs sind nicht modal.
+    ##* wechseln Links und Rechts zum Nachbarn. Alt und der Kurzbuchstabe eines Titels öffnen sein Menü, nach F10 auch der
+    ##* Buchstabe allein: Es ist der erste Buchstabe von A bis Z im Titel, den kein Titel davor hat, und er ist
+    ##* unterstrichen, solange Alt gehalten wird oder die Tastatur auf der Leiste steht. Die Menüs sind nicht modal.
     Menüleiste || (*ego; beschriftung | Text) -> MenüleistenRahmen
     {
         id | Kennung = ego/Kennung(beschriftung).
         z | *MenüleistenZustand = Zustand(ego; MenüleistenZustand; id).
         ego/MenüFokusZurück(&z/menü).
         z/nummer = 0.
+        z/buchstaben = {}.
         ## hat sich das Menü geschlossen (Wahl, Escape, Klick daneben), gibt die Leiste auch die Tastatur zurück
         wenn ¬z/menü/offen
         {
@@ -588,15 +927,15 @@ impl Wieland
         }
         wenn z/offen != 0 ∧ n > 0
         {
-            ## im offenen Menü: zum Nachbarn
-            wenn ego/NimmTaste(ego/Pfeil(/Links))
+            ## im offenen Menü: zum Nachbarn, wenn die Taste kein Untermenü öffnet oder schließt
+            wenn z/menü/unter == 0 ∧ ego/NimmTaste(ego/Pfeil(/Links))
             {
                 z/offen -= 1.
                 wenn z/offen < 1 { z/offen = n. }
                 z/markiert = z/offen - 1.
                 ego/MenüÖffnen(&z/menü; /Tastatur).
             }
-            sonst wenn ego/NimmTaste(ego/Pfeil(/Rechts))
+            sonst wenn ¬ego/InnerstesMenü(&z/menü)/auf_untermenü ∧ ego/NimmTaste(ego/Pfeil(/Rechts))
             {
                 z/offen += 1.
                 wenn z/offen > n { z/offen = 1. }
@@ -651,6 +990,16 @@ impl MenüleistenRahmen
         id | Kennung = ui/KennungAus(ego/kennung; b/schlüssel).
         i | Interaktion = ui/Interagiere(id).
         neu | Bool = unwahr.
+        buchstabe | Kurzbuchstabe = Kurzbuchstabe/Von(b/anzeige; z/buchstaben).
+        wenn buchstabe/da { z/buchstaben[buchstabe/nummer] = wahr. }
+        auf_leiste | Bool = z/tastatur ∧ z/offen == 0.
+        wenn buchstabe/da ∧ ui/Erreichbar(id) ∧ ui/NimmBuchstabe(buchstabe/nummer; Schaltstellung/Von(auf_leiste))
+        {
+            z/offen = nr + 1.
+            z/markiert = nr.
+            ui/MenüÖffnen(&z/menü; /Tastatur).
+            neu = wahr.
+        }
         wenn i/schwebt
         {
             ui/SetzeZeiger(/Hand).
@@ -693,11 +1042,17 @@ impl MenüleistenRahmen
             /kennung = id; /interaktiv = wahr;
             /dekor = { /füllung = füllung; /rand_farbe = rand; /rand_breite = rb; /radius = t/radius_steuerung - 4,0 }
         }.
+        zeigen | Bool = buchstabe/da ∧ (auf_leiste ∨ (ui/eingabe/alt ∧ ¬ui/eingabe/strg)).
+        wenn zeigen { k/maler = ui/Buchstabenstrich(b/anzeige; buchstabe/stelle). }
         mit ui/Kasten(k)
         {
             ui/Textblatt(b/anzeige; { /größe = t/text_körper }; ui/Farbe(/Vordergrund)).
         }
-        wenn ¬offen { ergo /Nichts. }
+        wenn ¬offen
+        {
+            wenn ¬ui/Erreichbar(id) { ergo /Nichts. }
+            ergo ui/StummesMenü(&z/menü; ui/KennungAus(id; »menü«)).
+        }
         anker | Rechteck = {}.
         weiche ui/Vorbild(id)
         {
@@ -723,7 +1078,8 @@ impl Wieland
     ##* Die Suche ist unscharf (`Text/UnscharfeWertung`) und ordnet die Treffer nach Güte (bei gleicher Güte in der Reihenfolge
     ##* von `befehle`); bei leerer Suche stehen die Befehle unter den Überschriften ihrer Gruppen. Hoch und Runter bewegen
     ##* die Hervorhebung, Eingabetaste oder Klick führen aus, Escape oder ein Klick daneben schließen. Liefert die Nummer des
-    ##* gewählten Befehls in `befehle` im Einzelbild der Wahl, sonst -1; die Wahl schließt die Palette.
+    ##* gewählten Befehls in `befehle` im Einzelbild der Wahl, sonst -1; die Wahl schließt die Palette. Das Kürzel eines
+    ##* Befehls wählt ihn auch bei geschlossener Palette.
     Befehlspalette || (*ego; beschriftung | Text; offen | *Bool; befehle | []Befehl; stil | BefehlspalettenStil = {}) -> G32
     {
         zh | D32 = ego/Maße()/Zeilenhöhe(GRUPPE_HÖHE).
@@ -740,6 +1096,10 @@ impl Wieland
             {
                 z/war_offen = unwahr.
                 wenn z/fokus_vorher != 0 { ego/FordereFokus(z/fokus_vorher). }
+            }
+            wenn ego/modale_schicht == KEIN
+            {
+                für n | 0..befehle/länge { wenn ego/NimmÜbrige(befehle[N64(n)]/kürzel) { ergo G32(n). } }
             }
             ergo -1.
         }
@@ -888,9 +1248,9 @@ impl Wieland
                                 }
                                 ego/Textblatt(b/anzeige; { /größe = t/text_körper; /ellipsis = wahr }; ego/Farbe(/Vordergrund);
                                               { /breite = /Füllen }).
-                                wenn bf/kürzel/länge > 0
+                                wenn bf/kürzel/taste != /Unbekannt
                                 {
-                                    ego/Textblatt(bf/kürzel; { /größe = t/text_sm }; ego/Farbe(/TextGedämpft)).
+                                    ego/Textblatt(ego/KürzelText(bf/kürzel); { /größe = t/text_sm }; ego/Farbe(/TextGedämpft)).
                                 }
                             }
                             wenn ri/geklickt { gewählt = G32(treffer[N64(n)]). }
