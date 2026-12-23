@@ -517,11 +517,6 @@ PrüfeUriListe || ()
 }
 sonst #wenn BETRIEBSSYSTEM == /Linux
 {
-    Umwelt || fremd »c«
-    {
-        getenv || (name | [*]N8) -> Option[[*]N8].
-    }
-
     ## Was die Prüfung über die Bibliothek hinaus von Xlib braucht
     Prüfer || schablone
     {
@@ -1273,21 +1268,55 @@ sonst #wenn BETRIEBSSYSTEM == /Linux
         PrüfeWahr(f/WarteAufEreignis(&e)).
     }
 
+    Anklopfer || schablone
+    {
+        öffne  | fremd (Option[[*]N8]) -> Option[[*]N8].
+        trenne | fremd ([*]N8) -> G32.
+    }
+
+    ## Ob ein X-Server antwortet. `DISPLAY` sagt das nicht: WSL setzt es auch, wenn WSLg nicht läuft
+    ServerAntwortet || () -> Bool
+    {
+        erg | Bool = unwahr.
+        datei | Text = »libX11.so.6«.
+        weiche X11Lader/dlopen(datei/daten; 2)
+        {
+            /Nichts => { ergo unwahr. }
+            /Etwas(b) =>
+            {
+                neu; speicher_fehler |= Anfordern(Anklopfer).
+                weiche neu
+                {
+                    /Nichts => { Panik(»kein Speicher«). }
+                    /Etwas(a) =>
+                    {
+                        PrüfeWahr(X11Binde(b; »XOpenDisplay«; ObjektAlsBytes(&a/öffne))
+                            ∧ X11Binde(b; »XCloseDisplay«; ObjektAlsBytes(&a/trenne)); »XOpenDisplay binden«).
+                        weiche a/öffne(/Nichts)
+                        {
+                            /Nichts => {}
+                            /Etwas(anzeige) => { a/trenne(anzeige). erg = wahr. }
+                        }
+                        Freigeben(a).
+                    }
+                }
+            }
+        }
+        ergo erg.
+    }
+
     Hauptteil || ()
     {
-        anzeige_name | Text = »DISPLAY«.
+        mit_server | Bool = ServerAntwortet().
         f; fehler |= Fenster/Öffnen(»Prüfung ä«; 200; 100).
         ## Ohne X-Server ist nur die Ablehnung zu prüfen
-        weiche Umwelt/getenv(anzeige_name/daten)
+        wenn ¬mit_server
         {
-            /Nichts =>
-            {
-                PrüfeWahr(fehler == /NichtUnterstützt).
-                PrüfeWahr(¬f/IstOffen()).
-                ergo.
-            }
-            /Etwas(*) => { PrüfeWahr(fehler/IstIo()). }
+            PrüfeWahr(fehler == /NichtUnterstützt; »ohne X-Server abgelehnt«).
+            PrüfeWahr(¬f/IstOffen()).
+            ergo.
         }
+        PrüfeWahr(fehler/IstIo(); »Fenster öffnen«).
         zweites; fehler2 |= Fenster/Öffnen(»zweites«; 50; 50; /Unsichtbar).
         PrüfeWahr(fehler2/IstIo()).
 

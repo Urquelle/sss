@@ -207,7 +207,7 @@ stdlib_prüfer_generik_impl_tiefe_prüfen(SPF_schöpfer_t* schöpfer, Stdlib_Pr�
     return qs_stdlib_programm_prüfen("t/stdlib/generik_impl_tiefe.sss");
 }
 
-// Unter Windows ein unsichtbares Fenster, unter Linux eines am X-Server aus DISPLAY (sonst nur »NichtUnterstützt«)
+// Unter Windows ein unsichtbares Fenster, unter Linux eines, wenn ein X-Server antwortet (sonst »NichtUnterstützt«)
 Prüfung_Ergebnis
 stdlib_prüfer_fenster_prüfen(SPF_schöpfer_t* schöpfer, Stdlib_Prüfer* prüfer)
 {

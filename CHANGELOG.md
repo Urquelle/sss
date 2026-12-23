@@ -41,6 +41,7 @@ Das Format orientiert sich an [Keep a Changelog](https://keepachangelog.com/de/1
   - Dasselbe gilt für `ego/M()` in einer Vorgabemethode: Gemeint ist die Methode ihres Vertrags.
   - **Geändertes Verhalten:** Hat der eingesetzte Typ außerdem eine eigene Methode `M`, ruft `s/M()` über die Schranke nicht mehr diese, sondern die des Vertrags.
   - Beispiel `d/beispiel_schranke_gleicher_name.sss`.
+- **Prüfung von `fenster.sss` (`sss-ncqu`):** Unter Linux scheiterte sie, wenn `DISPLAY` gesetzt ist, aber kein X-Server antwortet. Sie fragt jetzt den Server selbst und nennt im Fehlerfall, was fehlt.
 
 ## [0.58.0] - 2026-12-23
 
