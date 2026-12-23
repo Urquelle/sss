@@ -23,11 +23,16 @@ Das Format orientiert sich an [Keep a Changelog](https://keepachangelog.com/de/1
 - **`std/mathe.sss`: Vektoren mal Zahl (`sss-71y`):** `Vek2`, `Vek3`, `Vek4`, `Mat4` und `Quat` lassen sich mit einer `D32` von beiden Seiten malnehmen und durch sie teilen (`2 * v`, `v * 0,5`, `v : 2`, `v *= 3`), auch in Shadern. Neu ist `Mat4/Skaliere(faktor)` für alle Elemente.
 - **`BytesAlsText` (`sss-cnp9`, `std/ea.sss`):** Das Gegenstück zu `Textbytes` macht aus `[]N8` ohne Kopie einen `Text`. `BytesAlsText(b[a..c])` schneidet einen Teil heraus und prüft in `debug` und `sicher` die Grenzen, anders als `{ /daten = b/daten + a; /länge = c - a }`. Die Standardbibliothek und Wieland schneiden damit Text aus ihren Puffern. Beispiel `d/beispiel_text_laufzeit.sss`.
 
+- **Wieland: Bildschirmleser unter Windows (`sss-h38z.11.2`):** `WielandAnwendung` reicht den `Zugangsbaum` an UI Automation weiter. Hilfsmittel lesen und bedienen damit jedes Wieland-Programm, ohne dass es etwas dafür tut; bis eines fragt, kostet es nichts.
+  - Fokuswechsel, neue Werte, Umbauten und `ui/ansagen` werden gemeldet. Für eine eigene Schleife gibt es `Zugangsbrücke`.
+  - `Fenster/SetzeZugang` nimmt einen `Zugangsanbieter` für WM_GETOBJECT, `Fenster/Wecke` beendet ein Warten auf Ereignisse.
+  - Nach `LöseAus`, `WünscheZahl` und `WünscheText` verlangt der Kern noch ein Einzelbild. Vorher blieb die Änderung unsichtbar, bis etwas anderes weckte.
+  - Beispiel `d/beispiel_wieland_bildschirmleser.sss`. Unter Linux und im Browser gibt es noch keine Anbindung.
 - **Wieland: Oberfläche als Daten (`sss-h38z.11.1`):** Mit `ui/zugang_an = wahr` liefert `ui/Zugangsbaum()` alles, was zu sehen ist, als Baum mit Rolle, Name, Wert, Stellung und Rahmen.
   - `ui/FindeZugang(/Knopf; »Speichern«)` findet Elemente über Rolle und Namen; `LöseAus`, `WünscheZahl` und `WünscheText` bedienen sie im nächsten Einzelbild.
   - Meldungen stehen zum Vorlesen in `ui/ansagen`, eigene Texte mit `ui/SageAn`.
   - Eigene Komponenten melden mit `MeldeWert`, `MeldeZahl`, `MeldeStellung`, `MeldeKlappe` und `MeldeHervorgehoben`, was zu Rolle und Name dazukommt.
-  - Beispiel `d/beispiel_wieland_zugang.sss`. Eine Anbindung an Bildschirmleser gibt es noch nicht.
+  - Beispiel `d/beispiel_wieland_zugang.sss`.
 - **Wieland: Hausfarbe, Dichte und Schriftfaktor (`sss-h38z.10`):** Eine `Palettenvorgabe` (`Anwendungsstil/vorgabe`, `ui/palette/SetzeVorgabe`) bleibt beim Wechsel von Modus und Akzent gültig.
   - `akzentfarbe` ersetzt die acht Akzente; Schrift darauf, Tönung, Schalter und Fokus werden daraus errechnet und halten die Kontraste nach WCAG 2.2.
   - `dichte = /Kompakt` macht Zeilen und Steuerelemente niedriger und Schrift einen Punkt kleiner. Eigene Komponenten fragen `ui/Maße()/Zeilenhöhe(…)` und `Schriftgröße(…)`.
@@ -55,7 +60,7 @@ Das Format orientiert sich an [Keep a Changelog](https://keepachangelog.com/de/1
 - **Wieland: Hauptknopf mit der Eingabetaste (`sss-h38z.14`):** `ui/Knopf(»Speichern«; { /art = /Primär; /standard = wahr })` löst auch aus, wenn die Eingabetaste in einem einzeiligen Feld derselben Schicht (Dialog, Schublade, Fenster) gedrückt wird, im Einzelbild danach. Ohne `standard` bleibt alles, wie es war. Beispiel `d/beispiel_wieland_hauptknopf.sss`.
   - Ein Feld, dessen `bestätigt` das Programm selbst auswertet, behält die Taste mit `TextfeldStil/eigene_eingabe` (auch `KombiStil`).
 - **Wieland: Fokusgruppen (`sss-h38z.8`):** `mit ui/Fokusgruppe(»werkzeuge«) { … }` macht mehrere Elemente zu einem Halt für Tab; darin führen Pfeiltasten, Pos1 und Ende. In eigenen Kästen geht das mit `/gruppe` und `/gewählt`. Beispiel `d/beispiel_wieland_tastatur.sss`.
-  - Komponenten melden Rolle und Namen: `ui/zugang_an = wahr`, dann `ui/HoleZugang(kennung)`; eigene rufen `ui/MeldeZugang`. Eine Anbindung an Bildschirmleser gibt es noch nicht.
+  - Komponenten melden Rolle und Namen: `ui/zugang_an = wahr`, dann `ui/HoleZugang(kennung)`; eigene rufen `ui/MeldeZugang`.
 - **Wieland: Schließwunsch der Anwendung (`sss-h38z.5`):** Mit `Anwendungsstil/mit_schließwunsch` bleibt das Fenster offen, wenn der Benutzer es schließen will. `app/Schließwunsch()` meldet das in einem Einzelbild, etwa für die Rückfrage »Änderungen speichern?«; `app/Beenden()` schließt.
 - **Wieland: Fußzeile im Dialog (`sss-h38z.2`):** Knöpfe in `mit d/Fuß() { … }` bleiben stehen, wenn der Inhalt darüber blättert. Eigene schwebende Komponenten ordnen sich mit `MeldeSchicht` und `SchichtSchließt` ein. Beispiel `d/beispiel_wieland_schichten.sss`.
 

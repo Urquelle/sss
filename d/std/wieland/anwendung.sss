@@ -29,6 +29,7 @@
 #import "std/grafik/software.sss".
 #import "std/grafik/d3d12.sss".
 #lade "kern.sss"
+#lade "bildschirmleser.sss"
 #lade "grafikzeichner.sss"
 #lade "kachelzeichner.sss"
 #import "std/kern.sss".
@@ -91,6 +92,7 @@ AnwendungsZustand || schablone
     zeichner    | WielandGrafikzeichner.
     kacheln     | WielandKachelzeichner.
     ui          | Wieland.
+    leser       | Zugangsbrücke.
     ablage      | Textwirt.
     ## Nur für die Grafikkarte: Zeichenliste und Hintergrund des zuletzt gezeigten Einzelbilds. Ein gleiches Einzelbild wird
     ## nicht noch einmal gezeichnet und gezeigt; auf dem Rechner weiß das der Kachelzeichner selbst
@@ -99,7 +101,7 @@ AnwendungsZustand || schablone
     ## Das Bild auf dem Schirm stimmt nicht mehr (neu, andere Größe, Fehler)
     schmutzig   | Bool.
     uhr         | Uhr.
-    hat_fenster, hat_oberfläche, hat_schriften, hat_zeichner, hat_kacheln, hat_ui, hat_ablage, hat_zuletzt | Bool.
+    hat_fenster, hat_oberfläche, hat_schriften, hat_zeichner, hat_kacheln, hat_ui, hat_ablage, hat_zuletzt, hat_leser | Bool.
     ## `/Nichts`: dem System folgen
     fester_modus | Option[Farbmodus].
     schema      | Farbschema.
@@ -228,6 +230,9 @@ impl AnwendungsZustand
         ego/ui = u.
         ego/hat_ui = wahr.
         ego/ui/SetzeSchriften(&ego/schriften).
+        ego/leser = Zugangsbrücke/Neu(ego/wirt).
+        ego/hat_leser = wahr.
+        ego/leser/Verbinde(&ego/ui; &ego/fenster).
         ego/ablage = Textwirt/Neu(ego/wirt).
         ego/hat_ablage = wahr.
         ego/zuletzt = Zeichenliste/Neu(ego/wirt).
@@ -284,6 +289,7 @@ impl AnwendungsZustand
     ## Gibt alles zurück, auch nach einem Fehler in `Einrichten`
     Auflösen || (*ego)
     {
+        wenn ego/hat_leser { ego/leser/Freigeben(). ego/hat_leser = unwahr. }
         wenn ego/hat_ui { ego/ui/Freigeben(). ego/hat_ui = unwahr. }
         ego/Abbauen().
         wenn ego/hat_ablage { ego/ablage/Freigeben(). ego/hat_ablage = unwahr. }
@@ -448,6 +454,7 @@ impl AnwendungsZustand
         }
         ego/weck = w/weck_in.
         ego/Zeichne().
+        ego/leser/NachEinzelbild().
     }
 
     ## Ist das Einzelbild genau das, das schon auf dem Schirm steht? Dann gibt es nichts zu rastern.

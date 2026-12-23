@@ -335,6 +335,13 @@ Palettenvorgabe || schablone
 
 Unter Windows meldet ein Anbieter für UI Automation den Baum aus 6.6, unter Linux folgt AT-SPI. Dazu kommen die Lage des Eingabefensters für Eingabemethoden und die Anzeige des entstehenden Texts im Feld. Dieser Teil ist der größte, setzt aber nur auf 6.6 auf und ändert keine Komponente mehr.
 
+**UI Automation:** *Umgesetzt mit `sss-h38z.11.2`* in `bildschirmleser.sss`, ganz in SSS. Die `Zugangsbrücke` beantwortet WM_GETOBJECT mit COM-Objekten, deren Tabellen auf SSS-Routinen zeigen; `EncodePointer` und `DecodePointer` machen aus einer Routine die Adresse.
+
+- **Fäden:** SSS darf nur im Hauptfaden zurückgerufen werden. `UseComThreading` und `CoInitializeEx` als eigenes Abteil sorgen dafür, dass jede Frage als Nachricht in der Ereignisschleife ankommt. AddRef und Release rufen kein SSS; Elemente leben bis `Freigeben`.
+- **Erste Meldung:** Wer eben erst zuhört, bekommt keine Meldung über den Bau, den er ohnehin liest. Fällt eine in die Anmeldung eines .NET-Clients, wartet dieser 2 bis 14 Sekunden. Mit einem Anbieter aus Microsofts eigener Bibliothek ist es genauso.
+- **Zuklappen:** Eine offene Liste liegt als modale Schicht über ihrem Feld. `Collapse` schickt deshalb Escape und keinen Klick.
+- **Geprüft** mit einem Client in einem anderen Prozess an einem unsichtbaren Fenster: Baum, Muster, Wert-, Umschalt- und Baumeldungen. Fokusmeldungen gibt Windows für ein unsichtbares Fenster nicht weiter; ob die Sprachausgabe »Aufgaben« flüssig vorliest, muss ein Mensch hören.
+
 ---
 
 ## 7. Stufen

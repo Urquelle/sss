@@ -1,0 +1,1096 @@
+## Standardmodul: Wieland — Anbindung an Bildschirmleser (k/wieland-bedienung.md 6.9)
+##
+## Teil von `std/wieland.sss`. Einbinden mit:  #import "std/wieland.sss".
+##
+## Reicht den `Zugangsbaum` an UI Automation weiter, die Schnittstelle von Windows für Bildschirmleser und andere
+## Hilfsmittel. `WielandAnwendung` richtet das ein; Programme haben damit nichts zu tun. Bis das erste Hilfsmittel fragt,
+## kostet es nichts: Erst dann gilt `zugang_an`. Auf anderen Systemen tut dieses Modul nichts.
+##
+## Wie es arbeitet: Windows schickt dem Fenster WM_GETOBJECT und bekommt ein COM-Objekt für das Fenster. Von dort hangelt
+## sich das Hilfsmittel durch den Baum und fragt nach Eigenschaften (Name, Rolle, Rahmen) und nach Mustern (Auslösen,
+## Umschalten, Wert, …). Ein `UiaElement` ist ein solches Objekt; es merkt sich nur die Kennung und schlägt bei jeder Frage
+## im Baum des letzten Einzelbilds nach. Was ein Hilfsmittel auslöst, wird zu einem Wunsch (`LöseAus`, `WünscheZahl`,
+## `WünscheText`) und wirkt im nächsten Einzelbild.
+##
+## Fäden: SSS darf nur im Hauptfaden zurückgerufen werden. Darum meldet sich der Hauptfaden bei COM als eigenes Abteil an
+## (`CoInitializeEx`), und jedes Element verlangt mit `UseComThreading`, nur dort gefragt zu werden: Die Fragen kommen als
+## Nachrichten in der Ereignisschleife an, also nie mitten im Aufbau eines Einzelbilds. AddRef und Release rufen gar kein
+## SSS: Elemente leben so lange wie die Brücke.
+
+#import "std/fenster.sss".
+#import "std/sammlung/liste.sss".
+#import "std/sammlung/tabelle.sss".
+#import "std/speicher.sss".
+#import "std/system_gemeinsam.sss".
+#import "std/text.sss".
+#import "std/ea.sss".
+#import "std/kern.sss".
+#lade "kern.sss"
+#lade "zugang.sss"
+
+#wenn BETRIEBSSYSTEM == /Windows
+{
+    ## Eine Schnittstelle eines Elements: Der erste Zeiger ist nach den Regeln von COM der auf die Tabelle der Methoden.
+    ## C sieht nur schlichte Daten, darum steht hier die Nummer der Brücke und kein Zeiger auf sie.
+    UiaFacette || schablone
+    {
+        tabelle | [*]N64.
+        brücke  | N64.
+        ##* 0: das Fenster
+        kennung | Kennung.
+    }
+
+    ## Alle Brücken; eine Facette findet ihre darüber
+    uia_erste | Option[*Zugangsbrücke] = /Nichts.
+    uia_nummer | N64 = 0.
+    ## Antwortet für eine Brücke, die es nicht mehr gibt: Ihr Baum ist leer
+    uia_leer | Zugangsbrücke = {}.
+
+    UiaBrücke || (f | *UiaFacette) -> *Zugangsbrücke
+    {
+        lauf | Option[*Zugangsbrücke] = uia_erste.
+        solange wahr
+        {
+            weiche lauf
+            {
+                /Etwas(b) =>
+                {
+                    wenn b/nummer == f/brücke { ergo b. }
+                    lauf = b/nächste.
+                }
+                /Nichts => { raus. }
+            }
+        }
+        ergo &uia_leer.
+    }
+
+    ## Die Schnittstellen eines Elements; ihre Stelle in `UiaElement/facetten` und in `Zugangsbrücke/tabellen`
+    UIA_EINFACH    || 0.
+    UIA_FRAGMENT   || 1.
+    UIA_WURZEL     || 2.
+    UIA_AUSLÖSEN   || 3.
+    UIA_UMSCHALTEN || 4.
+    UIA_WERT       || 5.
+    UIA_ZAHL       || 6.
+    UIA_KLAPPE     || 7.
+    UIA_WAHL       || 8.
+    UIA_FACETTEN   || 9.
+    ## Plätze je Tabelle; die längste (IRangeValueProvider) braucht zehn
+    UIA_PLÄTZE     || 12.
+
+    UiaElement || schablone
+    {
+        facetten | [9]UiaFacette.
+    }
+
+    UiaGuid || schablone { teile | [4]N32. }
+    UiaRahmen || schablone { x, y, breite, höhe | D64. }
+    UiaPunkt || schablone { x, y | G32. }
+    ## VARIANT: die Art, sechs Bytes Lücke und der Wert
+    UiaVariante || schablone { art | N16. lücke | [3]N16. zahl, rest | N64. }
+    UiaVarianteZahl || schablone { art | N16. lücke | [3]N16. zahl | D64. rest | N64. }
+
+    UIA_OK              || 0.
+    ## E_NOINTERFACE, UIA_E_ELEMENTNOTAVAILABLE, UIA_E_ELEMENTNOTENABLED
+    UIA_KEINE_SCHNITTSTELLE || -2147467262.
+    UIA_WEG             || -2147220991.
+    UIA_GESPERRT        || -2147220992.
+
+    ## -----------------------------------------------------------------------
+    ## Windows
+    ## -----------------------------------------------------------------------
+
+    UiaKern || fremd »uiautomationcore«
+    {
+        UiaReturnRawElementProvider   || (hwnd | [*]N8; wparam | N64; lparam | G64; element | Option[*UiaFacette]) -> G64.
+        UiaHostProviderFromHwnd       || (hwnd | [*]N8; ziel | *N64) -> G32.
+        UiaClientsAreListening        || () -> G32.
+        UiaRaiseAutomationEvent       || (element | *UiaFacette; ereignis | G32) -> G32.
+        UiaRaiseStructureChangedEvent || (element | *UiaFacette; art | G32; kennung | Option[*G32]; länge | G32) -> G32.
+        ## die beiden Varianten gehen als Wert hinüber; nach den Regeln von Win64 ist das bei 24 Bytes ein Zeiger auf eine Kopie
+        UiaRaiseAutomationPropertyChangedEvent || (element | *UiaFacette; eigenschaft | G32; alt | *UiaVariante; neu | *UiaVariante) -> G32.
+        UiaRaiseNotificationEvent     || (element | *UiaFacette; art | G32; umgang | G32; text | N64; kennung | N64) -> G32.
+        UiaDisconnectProvider         || (element | *UiaFacette) -> G32.
+    }
+
+    UiaKernZahl || fremd »uiautomationcore«
+    {
+        UiaRaiseAutomationPropertyChangedEvent || (element | *UiaFacette; eigenschaft | G32; alt | *UiaVariante; neu | *UiaVarianteZahl) -> G32.
+    }
+
+    UiaOle || fremd »ole32«
+    {
+        CoInitializeEx || (leer | Option[[*]N8]; art | N32) -> G32.
+        CoUninitialize || ().
+        CoDisconnectObject || (element | *UiaFacette; leer | N32) -> G32.
+    }
+
+    UiaAuto || fremd »oleaut32«
+    {
+        SysAllocString        || (text | [*]N16) -> N64.
+        SysFreeString         || (text | N64).
+        SafeArrayCreateVector || (art | N16; ab | G32; anzahl | N32) -> N64.
+        SafeArrayPutElement   || (feld | N64; stelle | *G32; daten | *G32) -> G32.
+    }
+
+    UiaFenster || fremd »user32«
+    {
+        ClientToScreen || (hwnd | [*]N8; punkt | *UiaPunkt) -> G32.
+        ScreenToClient || (hwnd | [*]N8; punkt | *UiaPunkt) -> G32.
+    }
+
+    UiaModul || fremd »kernel32«
+    {
+        GetModuleHandleA || (name | [*]N8) -> N64.
+        GetProcAddress   || (modul | N64; name | [*]N8) -> N64.
+        ## Eine Routine wird nur als Argument einer fremden Routine zum C-Zeiger. `EncodePointer` nimmt ihn an, und
+        ## `DecodePointer` gibt ihn als Zahl zurück: So kommen SSS-Routinen in die Tabellen. Je Signatur ein eigener Bereich.
+        DecodePointer    || (zeiger | N64) -> N64.
+    }
+
+    UiaRufFrage  || fremd »kernel32« { EncodePointer || (r | (*UiaFacette; *UiaGuid; *Option[*UiaFacette]) -> G32) -> N64. }
+    UiaRufTat    || fremd »kernel32« { EncodePointer || (r | (*UiaFacette) -> G32) -> N64. }
+    UiaRufGanz   || fremd »kernel32« { EncodePointer || (r | (*UiaFacette; *G32) -> G32) -> N64. }
+    UiaRufAdresse || fremd »kernel32« { EncodePointer || (r | (*UiaFacette; *N64) -> G32) -> N64. }
+    UiaRufDezimal || fremd »kernel32« { EncodePointer || (r | (*UiaFacette; *D64) -> G32) -> N64. }
+    UiaRufElement || fremd »kernel32« { EncodePointer || (r | (*UiaFacette; *Option[*UiaFacette]) -> G32) -> N64. }
+    UiaRufWeg    || fremd »kernel32« { EncodePointer || (r | (*UiaFacette; G32; *Option[*UiaFacette]) -> G32) -> N64. }
+    UiaRufWert   || fremd »kernel32« { EncodePointer || (r | (*UiaFacette; G32; *UiaVariante) -> G32) -> N64. }
+    UiaRufRahmen || fremd »kernel32« { EncodePointer || (r | (*UiaFacette; *UiaRahmen) -> G32) -> N64. }
+    UiaRufPunkt  || fremd »kernel32« { EncodePointer || (r | (*UiaFacette; D64; D64; *Option[*UiaFacette]) -> G32) -> N64. }
+    UiaRufStelle || fremd »kernel32« { EncodePointer || (r | (*UiaFacette; D64) -> G32) -> N64. }
+    UiaRufText   || fremd »kernel32« { EncodePointer || (r | (*UiaFacette; [*]N16) -> G32) -> N64. }
+
+    ## Ein BSTR, den der Empfänger freigibt; 0, wenn der Text kein gültiges UTF-8 ist
+    UiaText || (text | Text) -> N64
+    {
+        weit | Liste[N16] = {}.
+        final weit/Freigeben().
+        wenn OsWeit(text; &weit)/IstNio() { ergo 0. }
+        b | []N16 = weit/Sicht().
+        ergo UiaAuto/SysAllocString(b/daten).
+    }
+
+    ## -----------------------------------------------------------------------
+    ## Was ein Knoten für UI Automation ist
+    ## -----------------------------------------------------------------------
+
+    ## UIA_…ControlTypeId
+    UiaRolle || (k | *Zugangsknoten) -> N64
+    {
+        weiche k/rolle
+        {
+            /Fenster => { ergo 50032. }
+            /Knopf ∨ /Umschaltknopf ∨ /Menüknopf ∨ /Schalter => { ergo 50000. }
+            /Kontrollkästchen => { ergo 50002. }
+            /Auswahlfeld => { ergo 50003. }
+            /Textfeld => { ergo 50004. }
+            /Verweis => { ergo 50005. }
+            /Listeneintrag => { ergo 50007. }
+            /Liste => { ergo 50008. }
+            /Menü => { ergo 50009. }
+            /Menüeintrag => { ergo 50011. }
+            /Fortschritt => { ergo 50012. }
+            /Auswahlpunkt ∨ /Option => { ergo 50013. }
+            /Schieberegler => { ergo 50015. }
+            /Reiter => { ergo 50019. }
+            /Text ∨ /Überschrift => { ergo 50020. }
+            /Baumeintrag => { ergo 50024. }
+            /Zeile => { ergo 50029. }
+            /Spaltenkopf => { ergo 50035. }
+            /Trenner => { ergo 50038. }
+            /Dialog => { ergo 50032. }
+            /Bereich => { ergo 50033. }
+            /Gruppe ∨ /Unbekannt => { ergo 50026. }
+        }
+        unerreichbar.
+    }
+
+    ## Ob das Element die Schnittstelle `art` hat
+    UiaKann || (k | *Zugangsknoten; art | N64) -> Bool
+    {
+        wenn art == UIA_EINFACH ∨ art == UIA_FRAGMENT { ergo wahr. }
+        wenn art == UIA_WURZEL { ergo k/rolle == /Fenster. }
+        wenn art == UIA_KLAPPE { ergo k/klappe != /Ohne. }
+        wenn art == UIA_WERT { ergo k/rolle == /Textfeld ∨ k/rolle == /Auswahlfeld. }
+        wenn art == UIA_ZAHL { ergo k/zahl != /Nichts. }
+        umschalten; wählen |= UiaStellung(k).
+        wenn art == UIA_UMSCHALTEN { ergo umschalten. }
+        wenn art == UIA_WAHL { ergo wählen. }
+        weiche k/rolle
+        {
+            /Knopf ∨ /Verweis ∨ /Menüknopf ∨ /Menüeintrag ∨ /Spaltenkopf => { ergo wahr. }
+            sonst => { ergo unwahr. }
+        }
+    }
+
+    ## Was die Stellung bedeutet: umgeschaltet oder eine Wahl unter mehreren
+    UiaStellung || (k | *Zugangsknoten) -> (umschalten | Bool; wählen | Bool)
+    {
+        wenn k/stellung == /Ohne { ergo unwahr; k/rolle == /Listeneintrag. }
+        weiche k/rolle
+        {
+            /Auswahlpunkt ∨ /Option ∨ /Reiter ∨ /Listeneintrag ∨ /Zeile ∨ /Baumeintrag => { ergo unwahr; wahr. }
+            sonst => { ergo wahr; unwahr. }
+        }
+    }
+
+    ## -----------------------------------------------------------------------
+    ## Die Brücke
+    ## -----------------------------------------------------------------------
+
+    ##* Verbindet ein Fenster mit UI Automation; sie muss fest im Speicher liegen
+    Zugangsbrücke || schablone
+    {
+        ui       | Option[*Wieland].
+        fenster  | Option[*Fenster].
+        hwnd     | Option[[*]N8].
+        elemente | Tabelle[Kennung; *UiaElement].
+        nächste  | Option[*Zugangsbrücke].
+        nummer   | N64.
+        ##* Je Schnittstelle `UIA_PLÄTZE` Adressen
+        tabellen | [108]N64.
+        ##* COM ist angemeldet, und ein Hilfsmittel hat gefragt
+        bereit   | Bool.
+        ##* COM hat abgelehnt, weil der Hauptfaden schon anders angemeldet ist
+        abgelehnt | Bool.
+        ##* Beim letzten Einzelbild hörte jemand zu
+        gehört   | Bool.
+        ##* Jemand hat den Baum gelesen, bevor das erste Einzelbild ihn gefüllt hat
+        leer_gelesen | Bool.
+        ## Was zuletzt gemeldet wurde
+        fokus    | Kennung.
+        bau      | N64.
+        zuletzt  | Zugangsknoten.
+        wert_streu | N64.
+    }
+
+    impl Zugangsbrücke
+    {
+        Neu || (wirt | *dyn Speicherwirt = umgebung/speicherwirt) -> Ego
+        {
+            erg | Ego = {}.
+            erg/elemente = Tabelle[Kennung; *UiaElement]/Neu(wirt).
+            ergo erg.
+        }
+
+        ##* Beantwortet Hilfsmittel für dieses Fenster. Danach dürfen sich `ego`, `ui` und `fenster` nicht mehr bewegen.
+        Verbinde || (*ego; ui | *Wieland; fenster | *Fenster)
+        {
+            ego/ui = /Etwas(ui).
+            ego/fenster = /Etwas(fenster).
+            uia_nummer += 1.
+            ego/nummer = uia_nummer.
+            ego/nächste = uia_erste.
+            uia_erste = /Etwas(ego).
+            fenster/SetzeZugang(/Etwas(ego)).
+        }
+
+        ##* Löst alles und gibt die Elemente zurück; vor dem Schließen des Fensters
+        Freigeben || (*ego)
+        {
+            weiche ego/fenster { /Etwas(f) => { f/SetzeZugang(/Nichts). } /Nichts => {} }
+            wenn ego/bereit
+            {
+                weiche ego/hwnd
+                {
+                    ## so vergisst UI Automation, was es für dieses Fenster hält
+                    /Etwas(h) => { UiaKern/UiaReturnRawElementProvider(h; 0; 0; /Nichts). }
+                    /Nichts => {}
+                }
+                ## Danach hält weder UI Automation noch COM einen Zeiger auf ein Element, und sie dürfen gehen
+                für paar | ego/elemente
+                {
+                    UiaKern/UiaDisconnectProvider(&paar/wert/facetten[UIA_EINFACH]).
+                    UiaOle/CoDisconnectObject(&paar/wert/facetten[UIA_EINFACH]; 0).
+                }
+                UiaOle/CoUninitialize().
+                ego/bereit = unwahr.
+            }
+            weiche ego/ui
+            {
+                /Etwas(ui) => { für paar | ego/elemente { Freigeben(paar/wert; ui/Wirt()). } }
+                /Nichts => {}
+            }
+            ego/elemente/Freigeben().
+            ego/Aushängen().
+            ego/ui = /Nichts.
+        }
+
+        Aushängen || (*ego)
+        {
+            weiche uia_erste
+            {
+                /Etwas(b) => { wenn b == ego { uia_erste = ego/nächste. ergo. } }
+                /Nichts => { ergo. }
+            }
+            lauf | Option[*Zugangsbrücke] = uia_erste.
+            solange wahr
+            {
+                weiche lauf
+                {
+                    /Etwas(b) =>
+                    {
+                        weiche b/nächste { /Etwas(n) => { wenn n == ego { b/nächste = ego/nächste. ergo. } } /Nichts => {} }
+                        lauf = b/nächste.
+                    }
+                    /Nichts => { ergo. }
+                }
+            }
+        }
+
+        ## Füllt die Tabellen und meldet den Faden bei COM an
+        Bereite || (*ego) -> Bool
+        {
+            wenn ego/bereit { ergo wahr. }
+            wenn ego/abgelehnt { ergo unwahr. }
+            ## COINIT_APARTMENTTHREADED
+            wenn UiaOle/CoInitializeEx(/Nichts; 2) < 0
+            {
+                ego/abgelehnt = wahr.
+                ergo unwahr.
+            }
+            modul | Text = »kernel32.dll\0«.
+            ## irgendeine harmlose Routine, die nie 0 liefert, steht für AddRef und Release
+            zähler | Text = »GetCurrentProcessId\0«.
+            halten | N64 = UiaModul/GetProcAddress(UiaModul/GetModuleHandleA(modul/daten); zähler/daten).
+            frage | N64 = UiaRufFrage/EncodePointer(UiaFrage).
+            für i | 0..UIA_FACETTEN
+            {
+                ego/Setze(N64(i); 0; frage).
+                ego/tabellen[N64(i) * UIA_PLÄTZE + 1] = halten.
+                ego/tabellen[N64(i) * UIA_PLÄTZE + 2] = halten.
+            }
+            ego/Setze(UIA_EINFACH; 3; UiaRufGanz/EncodePointer(UiaOptionen)).
+            ego/Setze(UIA_EINFACH; 4; UiaRufWeg/EncodePointer(UiaMuster)).
+            ego/Setze(UIA_EINFACH; 5; UiaRufWert/EncodePointer(UiaEigenschaft)).
+            ego/Setze(UIA_EINFACH; 6; UiaRufAdresse/EncodePointer(UiaWirt)).
+            ego/Setze(UIA_FRAGMENT; 3; UiaRufWeg/EncodePointer(UiaGehe)).
+            ego/Setze(UIA_FRAGMENT; 4; UiaRufAdresse/EncodePointer(UiaLaufkennung)).
+            ego/Setze(UIA_FRAGMENT; 5; UiaRufRahmen/EncodePointer(UiaLage)).
+            ego/Setze(UIA_FRAGMENT; 6; UiaRufAdresse/EncodePointer(UiaKeine)).
+            ego/Setze(UIA_FRAGMENT; 7; UiaRufTat/EncodePointer(UiaFokussiere)).
+            ego/Setze(UIA_FRAGMENT; 8; UiaRufElement/EncodePointer(UiaZurWurzel)).
+            ego/Setze(UIA_WURZEL; 3; UiaRufPunkt/EncodePointer(UiaAmPunkt)).
+            ego/Setze(UIA_WURZEL; 4; UiaRufElement/EncodePointer(UiaZumFokus)).
+            tat | N64 = UiaRufTat/EncodePointer(UiaLöseAus).
+            ego/Setze(UIA_AUSLÖSEN; 3; tat).
+            ego/Setze(UIA_UMSCHALTEN; 3; tat).
+            ego/Setze(UIA_UMSCHALTEN; 4; UiaRufGanz/EncodePointer(UiaUmgeschaltet)).
+            ego/Setze(UIA_WERT; 3; UiaRufText/EncodePointer(UiaSchreibe)).
+            ego/Setze(UIA_WERT; 4; UiaRufAdresse/EncodePointer(UiaLies)).
+            ego/Setze(UIA_WERT; 5; UiaRufGanz/EncodePointer(UiaNurLesen)).
+            ego/Setze(UIA_ZAHL; 3; UiaRufStelle/EncodePointer(UiaStelle)).
+            ego/Setze(UIA_ZAHL; 4; UiaRufDezimal/EncodePointer(UiaZahlIst)).
+            ego/Setze(UIA_ZAHL; 5; UiaRufGanz/EncodePointer(UiaNurLesen)).
+            ego/Setze(UIA_ZAHL; 6; UiaRufDezimal/EncodePointer(UiaZahlGroß)).
+            ego/Setze(UIA_ZAHL; 7; UiaRufDezimal/EncodePointer(UiaZahlKlein)).
+            ego/Setze(UIA_ZAHL; 8; UiaRufDezimal/EncodePointer(UiaZahlSprung)).
+            ego/Setze(UIA_ZAHL; 9; UiaRufDezimal/EncodePointer(UiaZahlSchritt)).
+            ego/Setze(UIA_KLAPPE; 3; UiaRufTat/EncodePointer(UiaKlappeAuf)).
+            ego/Setze(UIA_KLAPPE; 4; UiaRufTat/EncodePointer(UiaKlappeZu)).
+            ego/Setze(UIA_KLAPPE; 5; UiaRufGanz/EncodePointer(UiaKlappeStand)).
+            wähle | N64 = UiaRufTat/EncodePointer(UiaWähle).
+            ego/Setze(UIA_WAHL; 3; wähle).
+            ego/Setze(UIA_WAHL; 4; wähle).
+            ego/Setze(UIA_WAHL; 5; UiaRufTat/EncodePointer(UiaWähleAb)).
+            ego/Setze(UIA_WAHL; 6; UiaRufGanz/EncodePointer(UiaGewählt)).
+            ego/Setze(UIA_WAHL; 7; UiaRufElement/EncodePointer(UiaAuswahlbehälter)).
+            ego/bereit = wahr.
+            ergo wahr.
+        }
+
+        Setze || (*ego; art | N64; platz | N64; verdeckt | N64)
+        {
+            ego/tabellen[art * UIA_PLÄTZE + platz] = UiaModul/DecodePointer(verdeckt).
+        }
+
+        ##* Das Element zur Kennung; einmal angelegt, bleibt es bis `Freigeben`
+        Element || (*ego; kennung | Kennung) -> *UiaElement
+        {
+            weiche ego/elemente/Hole(kennung)
+            {
+                /Etwas(e) => { ergo e. }
+                /Nichts => {}
+            }
+            wirt | *dyn Speicherwirt = umgebung/speicherwirt.
+            weiche ego/ui { /Etwas(ui) => { wirt = ui/Wirt(). } /Nichts => {} }
+            neu; * |= Anfordern(UiaElement; wirt).
+            weiche neu
+            {
+                /Etwas(e) =>
+                {
+                    für i | 0..UIA_FACETTEN
+                    {
+                        e/facetten[N64(i)] = { /tabelle = ego/tabellen/daten + N64(i) * UIA_PLÄTZE; /brücke = ego/nummer; /kennung = kennung }.
+                    }
+                    ego/elemente/Setze(kennung; e).
+                    ergo e.
+                }
+                /Nichts => { Panik(»Wieland: kein Speicher für den Bildschirmleser«). }
+            }
+            unerreichbar.
+        }
+
+        Facette || (*ego; kennung | Kennung; art | N64) -> *UiaFacette
+        {
+            ergo &ego/Element(kennung)/facetten[art].
+        }
+
+        Baum || (*ego) -> []Zugangsknoten
+        {
+            weiche ego/ui
+            {
+                /Etwas(ui) => { ergo ui/Zugangsbaum(). }
+                /Nichts => { ergo {}. }
+            }
+        }
+
+        ##* Lässt die Schleife ein neues Einzelbild bauen
+        Wecke || (*ego)
+        {
+            weiche ego/fenster { /Etwas(f) => { f/Wecke(). } /Nichts => {} }
+        }
+
+        ##* Nach jedem Einzelbild: meldet Hilfsmitteln, was sich geändert hat
+        NachEinzelbild || (*ego)
+        {
+            wenn ¬ego/bereit { ergo. }
+            wenn UiaKern/UiaClientsAreListening() == 0 { ego/gehört = unwahr. ergo. }
+            weiche ego/ui
+            {
+                /Etwas(ui) =>
+                {
+                    wenn ¬ego/gehört
+                    {
+                        ## Wer eben erst zuhört, liest den Baum selbst; gemeldet wird erst, was sich danach ändert. Eine Meldung
+                        ## in diesem Augenblick wäre nicht nur überflüssig: Fällt sie in die Anmeldung eines Hilfsmittels, wartet
+                        ## es unter Windows mehrere Sekunden (bei Anbietern aus .NET ebenso).
+                        ego/gehört = wahr.
+                        wenn ¬ego/leer_gelesen { ego/Merke(ui). }
+                    }
+                    ego/leer_gelesen = unwahr.
+                    ego/SageAn(ui).
+                    ego/MeldeBau(ui).
+                    ## der Fokus eines Fensters im Hintergrund geht niemanden an; kommt es nach vorn, fragt Windows von selbst
+                    wenn ui/eingabe/fenster_fokus { ego/MeldeFokus(ui). }
+                }
+                /Nichts => {}
+            }
+        }
+
+        SageAn || (*ego; ui | *Wieland)
+        {
+            für i | 0..ui/ansagen/länge
+            {
+                a | *Ansage = &ui/ansagen[N64(i)].
+                ## NotificationProcessing_All, _ImportantAll
+                umgang | G32 = 2.
+                wenn a/art == /Dringend { umgang = 0. }
+                text | N64 = UiaText(a/text).
+                art | N64 = UiaText(»Wieland.Meldung«).
+                ## NotificationKind_Other
+                UiaKern/UiaRaiseNotificationEvent(ego/Facette(0; UIA_EINFACH); 4; umgang; text; art).
+                UiaAuto/SysFreeString(text).
+                UiaAuto/SysFreeString(art).
+            }
+        }
+
+        ## Nimmt den Stand als bekannt, ohne ihn zu melden
+        Merke || (*ego; ui | *Wieland)
+        {
+            baum | []Zugangsknoten = ui/Zugangsbaum().
+            wenn baum/länge == 0 { ergo. }
+            ego/bau = UiaBau(baum).
+            k | *Zugangsknoten = &baum[ui/Zugangsfokus()].
+            ego/fokus = k/kennung.
+            ego/zuletzt = *k.
+            ego/wert_streu = KennungVonText(k/wert; KENNUNG_SAAT).
+        }
+
+        ## Kommen Elemente dazu oder gehen welche, liest das Hilfsmittel den Baum neu
+        MeldeBau || (*ego; ui | *Wieland)
+        {
+            baum | []Zugangsknoten = ui/Zugangsbaum().
+            bau | N64 = UiaBau(baum).
+            wenn bau == ego/bau { ergo. }
+            ego/bau = bau.
+            ## StructureChangeType_ChildrenInvalidated
+            UiaKern/UiaRaiseStructureChangedEvent(ego/Facette(0; UIA_EINFACH); 2; /Nichts; 0).
+        }
+
+        MeldeFokus || (*ego; ui | *Wieland)
+        {
+            baum | []Zugangsknoten = ui/Zugangsbaum().
+            wenn baum/länge == 0 { ergo. }
+            k | *Zugangsknoten = &baum[ui/Zugangsfokus()].
+            streu | N64 = KennungVonText(k/wert; KENNUNG_SAAT).
+            alt | Zugangsknoten = ego/zuletzt.
+            streu_alt | N64 = ego/wert_streu.
+            ego/zuletzt = *k.
+            ego/wert_streu = streu.
+            wenn k/kennung != ego/fokus
+            {
+                ego/fokus = k/kennung.
+                ## UIA_AutomationFocusChangedEventId
+                wenn k/kennung != 0 { UiaKern/UiaRaiseAutomationEvent(ego/Facette(k/kennung; UIA_EINFACH); 20005). }
+                ergo.
+            }
+            ## dasselbe Element mit neuem Inhalt; die Texte in `alt` gelten nicht mehr
+            wenn streu != streu_alt ∧ UiaKann(k; UIA_WERT) { ego/MeldeNeu(k/kennung; 30045; { /art = 8; /zahl = UiaText(k/wert) }). }
+            wenn k/stellung != alt/stellung
+            {
+                umschalten; * |= UiaStellung(k).
+                wenn umschalten { ego/MeldeNeu(k/kennung; 30086; { /art = 3; /zahl = UiaStand(k/stellung) }). }
+                sonst { ego/MeldeNeu(k/kennung; 30079; UiaWahrheit(k/stellung == /An)). }
+            }
+            wenn k/klappe != alt/klappe ∧ k/klappe != /Ohne { ego/MeldeNeu(k/kennung; 30070; { /art = 3; /zahl = UiaStand(k/klappe) }). }
+            weiche k/zahl
+            {
+                /Etwas(neu) =>
+                {
+                    vorher | D64 = neu/ist.
+                    weiche alt/zahl { /Etwas(z) => { vorher = z/ist. } /Nichts => {} }
+                    wenn vorher != neu/ist
+                    {
+                        leere | UiaVariante = {}.
+                        jetzt | UiaVarianteZahl = { /art = 5; /zahl = neu/ist }.
+                        UiaKernZahl/UiaRaiseAutomationPropertyChangedEvent(ego/Facette(k/kennung; UIA_EINFACH); 30047; &leere; &jetzt).
+                    }
+                }
+                /Nichts => {}
+            }
+        }
+
+        MeldeNeu || (*ego; kennung | Kennung; eigenschaft | G32; jetzt | UiaVariante)
+        {
+            leere | UiaVariante = {}.
+            neu | UiaVariante = jetzt.
+            UiaKern/UiaRaiseAutomationPropertyChangedEvent(ego/Facette(kennung; UIA_EINFACH); eigenschaft; &leere; &neu).
+            ## VT_BSTR gehört uns
+            wenn neu/art == 8 { UiaAuto/SysFreeString(neu/zahl). }
+        }
+    }
+
+    impl Zugangsanbieter für Zugangsbrücke
+    {
+        ##* WM_GETOBJECT; `/Nichts` überlässt die Antwort Windows
+        BeantworteZugang || (*ego; hwnd | [*]N8; wparam | N64; lparam | G64) -> Option[G64]
+        {
+            wenn ¬ego/Bereite() { ergo /Nichts. }
+            ego/hwnd = /Etwas(hwnd).
+            weiche ego/ui
+            {
+                /Etwas(ui) =>
+                {
+                    wenn ¬ui/zugang_an
+                    {
+                        ## erst das nächste Einzelbild füllt den Baum
+                        ui/zugang_an = wahr.
+                        ego/Wecke().
+                    }
+                }
+                /Nichts => { ergo /Nichts. }
+            }
+            ergo /Etwas(UiaKern/UiaReturnRawElementProvider(hwnd; wparam; lparam; /Etwas(ego/Facette(0; UIA_EINFACH)))).
+        }
+    }
+
+    ## VT_BOOL kennt -1 und 0
+    UiaWahrheit || (gilt | Bool) -> UiaVariante
+    {
+        wenn gilt { ergo { /art = 11; /zahl = 65535 }. }
+        ergo { /art = 11 }.
+    }
+
+    ## ToggleState und ExpandCollapseState: 0 aus, 1 an, 2 teils
+    UiaStand || (s | Zugangsstellung) -> N64
+    {
+        weiche s
+        {
+            /An => { ergo 1. }
+            /Gemischt => { ergo 2. }
+            sonst => { ergo 0. }
+        }
+    }
+
+    ## -----------------------------------------------------------------------
+    ## Die Methoden, die Windows ruft
+    ## -----------------------------------------------------------------------
+
+    ## Baum und Stelle des Elements; die Länge des Baums, wenn es nicht mehr zu sehen ist
+    UiaFinde || (f | *UiaFacette) -> (baum | []Zugangsknoten; stelle | N64)
+    {
+        baum | []Zugangsknoten = UiaBrücke(f)/Baum().
+        für i | 0..baum/länge
+        {
+            wenn baum[N64(i)]/kennung == f/kennung { ergo baum; N64(i). }
+        }
+        ergo baum; baum/länge.
+    }
+
+    ## Streuwert über die Elemente und ihre Ordnung
+    UiaBau || (baum | []Zugangsknoten) -> N64
+    {
+        bau | N64 = 0.
+        für i | 0..baum/länge { bau = KennungNr(bau; baum[N64(i)]/kennung +% baum[N64(i)]/eltern). }
+        ergo bau.
+    }
+
+    ## Ein Nachbar als Fragment
+    UiaGib || (f | *UiaFacette; kennung | Kennung; ziel | *Option[*UiaFacette])
+    {
+        *ziel = /Etwas(UiaBrücke(f)/Facette(kennung; UIA_FRAGMENT)).
+    }
+
+    UiaFrage || (f | *UiaFacette; art | *UiaGuid; ziel | *Option[*UiaFacette]) -> G32
+    {
+        *ziel = /Nichts.
+        g | [4]N32 = art/teile.
+        stelle | N64 = UIA_FACETTEN.
+        wenn g[0] == 0 ∧ g[1] == 0 ∧ g[2] == 192 ∧ g[3] == 1174405120 { stelle = UIA_EINFACH. }
+        sonst wenn g[0] == 3604834513 ∧ g[1] == 1127384829 ∧ g[2] == 3197789830 ∧ g[3] == 1288872670 { stelle = UIA_EINFACH. }
+        sonst wenn g[0] == 4144381352 ∧ g[1] == 1134330713 ∧ g[2] == 3317405586 ∧ g[3] == 2273155625 { stelle = UIA_FRAGMENT. }
+        sonst wenn g[0] == 1645011621 ∧ g[1] == 1084861327 ∧ g[2] == 1021234054 ∧ g[3] == 1486575989 { stelle = UIA_WURZEL. }
+        sonst wenn g[0] == 1425846859 ∧ g[1] == 1201856910 ∧ g[2] == 3421295540 ∧ g[3] == 2727966183 { stelle = UIA_AUSLÖSEN. }
+        sonst wenn g[0] == 1456475088 ∧ g[1] == 1128056052 ∧ g[2] == 1377449640 ∧ g[3] == 2450030245 { stelle = UIA_UMSCHALTEN. }
+        sonst wenn g[0] == 3348320640 ∧ g[1] == 1107390387 ∧ g[2] == 4152194225 ∧ g[3] == 1257691962 { stelle = UIA_WERT. }
+        sonst wenn g[0] == 920419055 ∧ g[1] == 1183921126 ∧ g[2] == 3878412719 ∧ g[3] == 859654951 { stelle = UIA_ZAHL. }
+        sonst wenn g[0] == 3628585893 ∧ g[1] == 1251527344 ∧ g[2] == 3035378316 ∧ g[3] == 615340380 { stelle = UIA_KLAPPE. }
+        sonst wenn g[0] == 717936648 ∧ g[1] == 1160622804 ∧ g[2] == 4287694756 ∧ g[3] == 2993148186 { stelle = UIA_WAHL. }
+        wenn stelle >= UIA_FACETTEN { ergo UIA_KEINE_SCHNITTSTELLE. }
+        ## COM verlangt immer dieselbe Antwort, darum hängt sie nur am Fenster und nicht am Baum
+        wenn stelle == UIA_WURZEL ∧ f/kennung != 0 { ergo UIA_KEINE_SCHNITTSTELLE. }
+        *ziel = /Etwas(UiaBrücke(f)/Facette(f/kennung; stelle)).
+        ergo UIA_OK.
+    }
+
+    ## ServerSideProvider und UseComThreading
+    UiaOptionen || (f | *UiaFacette; ziel | *G32) -> G32
+    {
+        *ziel = 34.
+        ergo UIA_OK.
+    }
+
+    ## Die Schnittstelle zu einem Muster (UIA_…PatternId), wenn das Element sie hat
+    UiaMuster || (f | *UiaFacette; muster | G32; ziel | *Option[*UiaFacette]) -> G32
+    {
+        *ziel = /Nichts.
+        art | N64 = 0.
+        weiche muster
+        {
+            10000 => { art = UIA_AUSLÖSEN. }
+            10002 => { art = UIA_WERT. }
+            10003 => { art = UIA_ZAHL. }
+            10005 => { art = UIA_KLAPPE. }
+            10010 => { art = UIA_WAHL. }
+            10015 => { art = UIA_UMSCHALTEN. }
+            sonst => { ergo UIA_OK. }
+        }
+        baum; i |= UiaFinde(f).
+        wenn i >= baum/länge { ergo UIA_OK. }
+        wenn UiaKann(&baum[i]; art) { *ziel = /Etwas(UiaBrücke(f)/Facette(f/kennung; art)). }
+        ergo UIA_OK.
+    }
+
+    UiaEigenschaft || (f | *UiaFacette; eigenschaft | G32; ziel | *UiaVariante) -> G32
+    {
+        ## VT_EMPTY: nicht unterstützt
+        *ziel = {}.
+        wenn eigenschaft == 30024
+        {
+            *ziel = { /art = 8; /zahl = UiaText(»Wieland«) }.
+            ergo UIA_OK.
+        }
+        baum; i |= UiaFinde(f).
+        wenn i >= baum/länge
+        {
+            ## vor dem ersten Einzelbild mit Zuhörer ist der Baum leer, das Fenster gibt es trotzdem
+            wenn f/kennung == 0 { ergo UIA_OK. }
+            ergo UIA_WEG.
+        }
+        k | *Zugangsknoten = &baum[i].
+        fenster | Bool = k/rolle == /Fenster.
+        weiche eigenschaft
+        {
+            30003 => { *ziel = { /art = 3; /zahl = UiaRolle(k) }. }                                 ## ControlType
+            ## Den Titel des Fensters weiß Windows
+            30005 => { wenn ¬fenster { *ziel = { /art = 8; /zahl = UiaText(k/name) }. } }            ## Name
+            30008 => { *ziel = UiaWahrheit(k/fokussiert). }                                          ## HasKeyboardFocus
+            30009 => { *ziel = UiaWahrheit(k/fokussierbar ∨ k/fokussiert). }                         ## IsKeyboardFocusable
+            30010 => { *ziel = UiaWahrheit(¬k/gesperrt). }                                           ## IsEnabled
+            30013 => { wenn k/beschreibung/länge > 0 { *ziel = { /art = 8; /zahl = UiaText(k/beschreibung) }. } }   ## HelpText
+            30016 ∨ 30017 => { *ziel = UiaWahrheit(wahr). }                                          ## IsControlElement, IsContentElement
+            30019 => { *ziel = UiaWahrheit(k/geheim). }                                              ## IsPassword
+            30022 => { *ziel = UiaWahrheit(k/sichtbar/breite <= 0,0 ∨ k/sichtbar/höhe <= 0,0). }     ## IsOffscreen
+            30025 => { *ziel = UiaWahrheit(k/pflicht). }                                             ## IsRequiredForForm
+            30103 => { *ziel = UiaWahrheit(¬k/fehlerhaft). }                                         ## IsDataValidForForm
+            30173 => { wenn k/stufe > 0 { *ziel = { /art = 3; /zahl = 80050 + N64(k/stufe) }. } }    ## HeadingLevel
+            30174 => { *ziel = UiaWahrheit(k/rolle == /Dialog). }                                    ## IsDialog
+            sonst => {}
+        }
+        ergo UIA_OK.
+    }
+
+    ## Nur das Fenster hat einen Wirt: das, was Windows selbst darüber weiß
+    UiaWirt || (f | *UiaFacette; ziel | *N64) -> G32
+    {
+        *ziel = 0.
+        wenn f/kennung != 0 { ergo UIA_OK. }
+        weiche UiaBrücke(f)/hwnd
+        {
+            /Etwas(h) => { ergo UiaKern/UiaHostProviderFromHwnd(h; ziel). }
+            /Nichts => { ergo UIA_OK. }
+        }
+    }
+
+    ## NavigateDirection: Eltern, nächstes, voriges, erstes Kind, letztes Kind
+    UiaGehe || (f | *UiaFacette; richtung | G32; ziel | *Option[*UiaFacette]) -> G32
+    {
+        *ziel = /Nichts.
+        baum; i |= UiaFinde(f).
+        wenn i >= baum/länge
+        {
+            wenn f/kennung != 0 { ergo UIA_WEG. }
+            wenn richtung >= 3 { UiaBrücke(f)/leer_gelesen = wahr. }
+            ergo UIA_OK.
+        }
+        wenn richtung == 0
+        {
+            wenn i != 0 { UiaGib(f; baum[baum[i]/eltern]/kennung; ziel). }
+            ergo UIA_OK.
+        }
+        ## Geschwister gibt es für das Fenster nur bei Windows
+        wenn richtung <= 2 ∧ i == 0 { ergo UIA_OK. }
+        eltern | N64 = i.
+        wenn richtung <= 2 { eltern = baum[i]/eltern. }
+        treffer | N64 = 0.
+        für j | 1..baum/länge
+        {
+            n | N64 = N64(j).
+            wenn baum[n]/eltern != eltern { weiter. }
+            wenn richtung == 1 ∧ n > i { treffer = n. raus. }
+            wenn richtung == 2 ∧ n < i { treffer = n. }
+            wenn richtung == 3 { treffer = n. raus. }
+            wenn richtung == 4 { treffer = n. }
+        }
+        wenn treffer != 0 { UiaGib(f; baum[treffer]/kennung; ziel). }
+        ergo UIA_OK.
+    }
+
+    ## UiaAppendRuntimeId und die beiden Hälften der Kennung; das Fenster bekommt seine von Windows
+    UiaLaufkennung || (f | *UiaFacette; ziel | *N64) -> G32
+    {
+        *ziel = 0.
+        kennung | N64 = f/kennung.
+        wenn kennung == 0 { ergo UIA_OK. }
+        ## VT_I4
+        feld | N64 = UiaAuto/SafeArrayCreateVector(3; 0; 3).
+        wenn feld == 0 { ergo UIA_OK. }
+        ## je 31 Bit bleiben ohne Vorzeichen; zwei Bits verfallen
+        teile | [3]G32 = { 3; G32(kennung % 2147483648); G32((kennung : 2147483648) % 2147483648) }.
+        für i | 0..3
+        {
+            stelle | G32 = G32(i).
+            zahl | G32 = teile[N64(i)].
+            UiaAuto/SafeArrayPutElement(feld; &stelle; &zahl).
+        }
+        *ziel = feld.
+        ergo UIA_OK.
+    }
+
+    ## Der Rahmen in Pixeln des Bildschirms
+    UiaLage || (f | *UiaFacette; ziel | *UiaRahmen) -> G32
+    {
+        *ziel = {}.
+        baum; i |= UiaFinde(f).
+        wenn i >= baum/länge { ergo UIA_OK. }
+        b | *Zugangsbrücke = UiaBrücke(f).
+        weiche b/hwnd
+        {
+            /Etwas(h) =>
+            {
+                ecke | UiaPunkt = {}.
+                UiaFenster/ClientToScreen(h; &ecke).
+                s | D64 = b/Skalierung().
+                r | Rechteck = baum[i]/rahmen.
+                *ziel = {
+                    /x = D64(ecke/x) + D64(r/x) * s; /y = D64(ecke/y) + D64(r/y) * s; /breite = D64(r/breite) * s; /höhe = D64(r/höhe) * s
+                }.
+            }
+            /Nichts => {}
+        }
+        ergo UIA_OK.
+    }
+
+    UiaKeine || (f | *UiaFacette; ziel | *N64) -> G32
+    {
+        *ziel = 0.
+        ergo UIA_OK.
+    }
+
+    UiaFokussiere || (f | *UiaFacette) -> G32
+    {
+        baum; i |= UiaFinde(f).
+        wenn i >= baum/länge { ergo UIA_WEG. }
+        wenn ¬baum[i]/fokussierbar { ergo UIA_OK. }
+        weiche UiaBrücke(f)/ui
+        {
+            /Etwas(ui) => { ui/FordereFokus(f/kennung). }
+            /Nichts => {}
+        }
+        UiaBrücke(f)/Wecke().
+        ergo UIA_OK.
+    }
+
+    UiaZurWurzel || (f | *UiaFacette; ziel | *Option[*UiaFacette]) -> G32
+    {
+        *ziel = /Etwas(UiaBrücke(f)/Facette(0; UIA_WURZEL)).
+        ergo UIA_OK.
+    }
+
+    ## Das oberste Element unter einem Punkt des Bildschirms: Später Gebautes liegt oben oder innen
+    UiaAmPunkt || (f | *UiaFacette; x | D64; y | D64; ziel | *Option[*UiaFacette]) -> G32
+    {
+        *ziel = /Nichts.
+        b | *Zugangsbrücke = UiaBrücke(f).
+        baum | []Zugangsknoten = b/Baum().
+        weiche b/hwnd
+        {
+            /Etwas(h) =>
+            {
+                p | UiaPunkt = { /x = G32(x); /y = G32(y) }.
+                UiaFenster/ScreenToClient(h; &p).
+                s | D64 = b/Skalierung().
+                px | D32 = D32(D64(p/x) : s).
+                py | D32 = D32(D64(p/y) : s).
+                treffer | N64 = 0.
+                für i | 1..baum/länge { wenn baum[N64(i)]/sichtbar/Enthält(px; py) { treffer = N64(i). } }
+                wenn treffer != 0 { UiaGib(f; baum[treffer]/kennung; ziel). }
+            }
+            /Nichts => {}
+        }
+        ergo UIA_OK.
+    }
+
+    UiaZumFokus || (f | *UiaFacette; ziel | *Option[*UiaFacette]) -> G32
+    {
+        *ziel = /Nichts.
+        weiche UiaBrücke(f)/ui
+        {
+            /Etwas(ui) =>
+            {
+                wenn ui/Zugangsbaum()/länge == 0 { UiaBrücke(f)/leer_gelesen = wahr. ergo UIA_OK. }
+                i | N64 = ui/Zugangsfokus().
+                wenn i != 0 { UiaGib(f; ui/Zugangsbaum()[i]/kennung; ziel). }
+            }
+            /Nichts => {}
+        }
+        ergo UIA_OK.
+    }
+
+    ## Invoke, Toggle
+    UiaLöseAus || (f | *UiaFacette) -> G32
+    {
+        baum; i |= UiaFinde(f).
+        wenn i >= baum/länge { ergo UIA_WEG. }
+        wenn baum[i]/gesperrt { ergo UIA_GESPERRT. }
+        weiche UiaBrücke(f)/ui
+        {
+            /Etwas(ui) => { ui/LöseAus(f/kennung). }
+            /Nichts => {}
+        }
+        UiaBrücke(f)/Wecke().
+        ergo UIA_OK.
+    }
+
+    UiaUmgeschaltet || (f | *UiaFacette; ziel | *G32) -> G32
+    {
+        *ziel = 0.
+        baum; i |= UiaFinde(f).
+        wenn i >= baum/länge { ergo UIA_WEG. }
+        *ziel = G32(UiaStand(baum[i]/stellung)).
+        ergo UIA_OK.
+    }
+
+    ## IValueProvider
+    UiaSchreibe || (f | *UiaFacette; text | [*]N16) -> G32
+    {
+        baum; i |= UiaFinde(f).
+        wenn i >= baum/länge { ergo UIA_WEG. }
+        wenn baum[i]/gesperrt ∨ baum[i]/rolle != /Textfeld { ergo UIA_GESPERRT. }
+        länge | N64 = 0.
+        solange text[länge] != 0 { länge += 1. }
+        neu | Textwirt = {}.
+        final neu/Freigeben().
+        wenn OsVonWeit(text; länge; &neu)/IstNio() { ergo UIA_GESPERRT. }
+        weiche UiaBrücke(f)/ui
+        {
+            /Etwas(ui) => { ui/WünscheText(f/kennung; neu/AlsText()). }
+            /Nichts => {}
+        }
+        UiaBrücke(f)/Wecke().
+        ergo UIA_OK.
+    }
+
+    UiaLies || (f | *UiaFacette; ziel | *N64) -> G32
+    {
+        *ziel = 0.
+        baum; i |= UiaFinde(f).
+        wenn i >= baum/länge { ergo UIA_WEG. }
+        *ziel = UiaText(baum[i]/wert).
+        ergo UIA_OK.
+    }
+
+    UiaNurLesen || (f | *UiaFacette; ziel | *G32) -> G32
+    {
+        *ziel = 1.
+        baum; i |= UiaFinde(f).
+        wenn i >= baum/länge { ergo UIA_WEG. }
+        k | *Zugangsknoten = &baum[i].
+        ## ein Regler, den man nicht erreicht, ist nur Anzeige
+        wenn ¬k/gesperrt ∧ k/fokussierbar ∧ (k/rolle == /Textfeld ∨ k/rolle == /Schieberegler) { *ziel = 0. }
+        ergo UIA_OK.
+    }
+
+    ## IRangeValueProvider
+    UiaStelle || (f | *UiaFacette; zahl | D64) -> G32
+    {
+        baum; i |= UiaFinde(f).
+        wenn i >= baum/länge { ergo UIA_WEG. }
+        wenn baum[i]/gesperrt ∨ ¬baum[i]/fokussierbar ∨ baum[i]/rolle != /Schieberegler { ergo UIA_GESPERRT. }
+        weiche UiaBrücke(f)/ui
+        {
+            /Etwas(ui) => { ui/WünscheZahl(f/kennung; zahl). }
+            /Nichts => {}
+        }
+        UiaBrücke(f)/Wecke().
+        ergo UIA_OK.
+    }
+
+    UiaZahl || (f | *UiaFacette) -> Zugangszahl
+    {
+        baum; i |= UiaFinde(f).
+        wenn i >= baum/länge { ergo {}. }
+        weiche baum[i]/zahl
+        {
+            /Etwas(z) => { ergo z. }
+            /Nichts => { ergo {}. }
+        }
+    }
+
+    UiaZahlIst || (f | *UiaFacette; ziel | *D64) -> G32 { *ziel = UiaZahl(f)/ist. ergo UIA_OK. }
+    UiaZahlGroß || (f | *UiaFacette; ziel | *D64) -> G32 { *ziel = UiaZahl(f)/groß. ergo UIA_OK. }
+    UiaZahlKlein || (f | *UiaFacette; ziel | *D64) -> G32 { *ziel = UiaZahl(f)/klein. ergo UIA_OK. }
+    UiaZahlSprung || (f | *UiaFacette; ziel | *D64) -> G32
+    {
+        z | Zugangszahl = UiaZahl(f).
+        *ziel = Max((z/groß - z/klein) : 10,0; z/schritt).
+        ergo UIA_OK.
+    }
+    UiaZahlSchritt || (f | *UiaFacette; ziel | *D64) -> G32
+    {
+        z | Zugangszahl = UiaZahl(f).
+        *ziel = z/schritt.
+        ## stufenlos: derselbe Schritt wie mit den Pfeiltasten
+        wenn z/schritt <= 0,0 { *ziel = (z/groß - z/klein) : 20,0. }
+        ergo UIA_OK.
+    }
+
+    ## IExpandCollapseProvider
+    UiaKlappeZuStand || (f | *UiaFacette; soll | Zugangsstellung) -> G32
+    {
+        baum; i |= UiaFinde(f).
+        wenn i >= baum/länge { ergo UIA_WEG. }
+        wenn baum[i]/klappe == soll { ergo UIA_OK. }
+        ergo UiaLöseAus(f).
+    }
+
+    UiaKlappeAuf || (f | *UiaFacette) -> G32 { ergo UiaKlappeZuStand(f; /An). }
+    UiaKlappeZu || (f | *UiaFacette) -> G32
+    {
+        baum; i |= UiaFinde(f).
+        wenn i >= baum/länge { ergo UIA_WEG. }
+        wenn baum[i]/klappe != /Aus ∧ (baum[i]/rolle == /Auswahlfeld ∨ baum[i]/rolle == /Menüknopf ∨ baum[i]/rolle == /Menüeintrag)
+        {
+            ## Die offene Liste liegt als eigene Schicht über dem Element, ein Klick käme nicht durch. Escape schließt sie
+            ## und wählt dabei nichts.
+            weiche UiaBrücke(f)/ui
+            {
+                /Etwas(ui) => { ui/Ereignis(/TasteGedrückt({ /taste = /Escape })). }
+                /Nichts => {}
+            }
+            UiaBrücke(f)/Wecke().
+            ergo UIA_OK.
+        }
+        ergo UiaKlappeZuStand(f; /Aus).
+    }
+    UiaKlappeStand || (f | *UiaFacette; ziel | *G32) -> G32
+    {
+        *ziel = 0.
+        baum; i |= UiaFinde(f).
+        wenn i >= baum/länge { ergo UIA_WEG. }
+        *ziel = G32(UiaStand(baum[i]/klappe)).
+        ergo UIA_OK.
+    }
+
+    ## ISelectionItemProvider
+    UiaWähle || (f | *UiaFacette) -> G32
+    {
+        baum; i |= UiaFinde(f).
+        wenn i >= baum/länge { ergo UIA_WEG. }
+        wenn baum[i]/stellung == /An { ergo UIA_OK. }
+        ergo UiaLöseAus(f).
+    }
+
+    UiaWähleAb || (f | *UiaFacette) -> G32
+    {
+        baum; i |= UiaFinde(f).
+        wenn i >= baum/länge { ergo UIA_WEG. }
+        wenn baum[i]/stellung != /An { ergo UIA_OK. }
+        ergo UiaLöseAus(f).
+    }
+
+    UiaGewählt || (f | *UiaFacette; ziel | *G32) -> G32
+    {
+        *ziel = 0.
+        baum; i |= UiaFinde(f).
+        wenn i >= baum/länge { ergo UIA_WEG. }
+        wenn baum[i]/stellung == /An { *ziel = 1. }
+        ergo UIA_OK.
+    }
+
+    ## Einen Behälter mit eigener Auswahlschnittstelle gibt es nicht
+    UiaAuswahlbehälter || (f | *UiaFacette; ziel | *Option[*UiaFacette]) -> G32
+    {
+        *ziel = /Nichts.
+        ergo UIA_OK.
+    }
+
+    impl Zugangsbrücke
+    {
+        ##* Pixel je Punkt
+        Skalierung || (*ego) -> D64
+        {
+            weiche ego/ui
+            {
+                /Etwas(ui) => { wenn ui/skalierung > 0,0 { ergo D64(ui/skalierung). } }
+                /Nichts => {}
+            }
+            ergo 1,0.
+        }
+    }
+}
+sonst
+{
+    ##* Auf diesem System gibt es noch keine Anbindung
+    Zugangsbrücke || schablone { leer | N8. }
+
+    impl Zugangsbrücke
+    {
+        Neu || (wirt | *dyn Speicherwirt = umgebung/speicherwirt) -> Ego { ergo {}. }
+        Verbinde || (*ego; ui | *Wieland; fenster | *Fenster) {}
+        NachEinzelbild || (*ego) {}
+        Freigeben || (*ego) {}
+    }
+}

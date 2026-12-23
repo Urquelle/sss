@@ -1757,6 +1757,9 @@ impl Wieland
                 t/taste = /Unbekannt.
             }
         }
+        ## Danach noch ein Einzelbild: Erst das zeigt und meldet, was der Wunsch geändert hat. Auf Maus und Tasten folgt von
+        ## selbst etwas (das Loslassen), auf einen Wunsch nicht.
+        wenn ego/wunsch_klick != 0 ∨ ego/wunsch_zahl_für != 0 ∨ ego/wunsch_text_für != 0 { ego/WeckeNach(0,0). }
         ego/VerarbeiteWunschklick().
     }
 

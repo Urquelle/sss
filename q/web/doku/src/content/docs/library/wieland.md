@@ -124,7 +124,24 @@ Your own component calls `ui/MeldeZugang(id; /Knopf; name)` and, after it, whate
 `MeldeZahl` (number with limits), `MeldeStellung` (on, off, mixed), `MeldeKlappe` (expanded or not). A list that keeps the
 focus on its field names the highlighted entry with `MeldeHervorgehoben`. A password field reports only that it is one (`MeldeGeheim`).
 
-`d/beispiel_wieland_zugang.sss` reads a form aloud and fills it in. There is no connection to screen readers yet.
+`d/beispiel_wieland_zugang.sss` reads a form aloud and fills it in.
+
+### Screen readers
+
+On Windows, `WielandAnwendung` passes this tree to UI Automation, so Narrator, NVDA and other tools can read and operate
+the program. There is nothing to set up, and it costs nothing until a tool asks for the first time. Focus changes, new
+values and `SageAn` are announced on their own.
+
+- Give icon-only buttons a name, and report your own components as described above. A component that takes `NimmZahl(id)`
+  can be set by a tool.
+- With your own loop instead of `WielandAnwendung`, create a `Zugangsbrücke`, call `Verbinde(&ui; &fenster)` once,
+  `NachEinzelbild()` after each frame and `Freigeben()` before you close the window. The bridge, the core and the window
+  must not move in memory in between.
+- The main thread must be free for COM as a single-threaded apartment. If it is already set up differently, the program
+  runs without the connection.
+- There is no connection on Linux (AT-SPI) and in the browser yet.
+
+`d/beispiel_wieland_bildschirmleser.sss` is a small window to try with Narrator (Windows + Ctrl + Enter).
 
 ## Layout
 

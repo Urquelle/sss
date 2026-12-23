@@ -1,0 +1,97 @@
+## Beispielprogramm: std/wieland — ein Fenster zum Ausprobieren mit der Sprachausgabe von Windows
+## Aufruf: e/sss d/beispiel_wieland_bildschirmleser.sss, dann Windows + Strg + Eingabe (Sprachausgabe an und aus)
+##
+## Für Bildschirmleser ist nichts einzurichten: `WielandAnwendung` reicht die Oberfläche an UI Automation weiter, sobald
+## ein Hilfsmittel danach fragt. Zu tun bleibt dreierlei, und das zeigt dieses Programm:
+##   - Knöpfe ohne Text bekommen einen Namen (`Symbolknopf` verlangt ihn).
+##   - Eigene Komponenten sagen mit `MeldeZugang` und `MeldeZahl`, was sie sind (`Stufenwahl`).
+##   - Was sich ohne Zutun ändert, sagt `SageAn`; Meldungen (`ui/Meldung`) tun das von selbst.
+## Unter Linux und im Browser läuft das Programm auch, dort hört aber noch niemand zu.
+
+#import "std/wieland.sss".
+#import "std/grafik/bild.sss".
+#import "std/mathe.sss".
+#import "std/text.sss".
+#import "std/kern.sss".
+
+STUFEN || 5.
+
+impl Wieland
+{
+    ## Eine eigene Komponente: fünf Felder, von denen die ersten `stand` gefüllt sind
+    Stufenwahl || (*ego; beschriftung | Text; stand | *G32)
+    {
+        id | Kennung = ego/Kennung(beschriftung).
+        i | Interaktion = ego/Bediene(id; {}).
+        wenn i/fokussiert
+        {
+            wenn ego/NimmTaste(/Rechts) { *stand += 1. }
+            wenn ego/NimmTaste(/Links) { *stand -= 1. }
+        }
+        ## So stellt ein Hilfsmittel die Stufe
+        weiche ego/NimmZahl(id)
+        {
+            /Etwas(z) => { *stand = G32(Runde(D32(z))). }
+            /Nichts => {}
+        }
+        *stand = Begrenze(*stand; 1; STUFEN).
+        ## Und das erfährt es: ein Regler von 1 bis 5
+        ego/MeldeZugang(id; /Schieberegler; Beschriftung/Von(beschriftung)/anzeige).
+        ego/MeldeZahl(id; { /ist = D64(*stand); /klein = 1,0; /groß = D64(STUFEN); /schritt = 1,0 }).
+        rahmen | Kastenstil = {
+            /art = /Zeile; /abstand = 4,0; /innenabstand = 4,0; /kennung = id; /interaktiv = wahr; /fokussierbar = wahr;
+            /dekor = { /radius = 6,0; /ring = i/Ring() }
+        }.
+        mit ego/Kasten(rahmen)
+        {
+            für s | 0..STUFEN
+            {
+                farbe | Farbe = ego/Farbe(/RahmenStark).
+                wenn s < *stand { farbe = ego/Farbe(/SteuerAktiv). }
+                mit ego/Kasten({ /breite = /Punkt(28,0); /höhe = /Punkt(20,0); /dekor = { /füllung = farbe; /radius = 4,0 } }) {}
+            }
+        }
+    }
+}
+
+Ausführen || () -> G32
+{
+    app; f |= WielandAnwendung/Neu({ /titel = »Wieland: Bildschirmleser«; /breite = 440; /höhe = 420 }).
+    wenn f/IstNio()
+    {
+        #ausgabe »Kein Fenster auf diesem Ziel.«
+        ergo 0.
+    }
+    final app/Freigeben().
+    ui | *Wieland = app/Ui().
+
+    name | Textwirt = Textwirt/Neu().
+    final name/Freigeben().
+    stufe | G32 = 3.
+    eilig | Bool = unwahr.
+
+    solange app/NächstesEinzelbild()
+    {
+        mit ui/Spalte({ /innenabstand = 24,0; /abstand = 14,0; /breite = /Füllen })
+        {
+            ui/Überschrift(»Tee bestellen«; 2).
+            mit ui/Formularfeld(»Name«; { /hilfe = »Steht auf der Tasse«; /pflicht = wahr }) { ui/Textfeld(»##name«; &name). }
+            ui/Text(»Stärke«).
+            ui/Stufenwahl(»Stärke##stufe«; &stufe).
+            ui/Kontrollkästchen(»Eilig«; &eilig).
+            mit ui/Zeile({ /abstand = 8,0 })
+            {
+                wenn ui/Knopf(»Bestellen«; { /art = /Primär; /deaktiviert = name/länge == 0 }) { ui/Meldung(»Der Tee ist bestellt«; /Erfolg). }
+                wenn ui/Symbolknopf(»Alles zurücksetzen«; /Papierkorb)
+                {
+                    name/Leeren().
+                    stufe = 3.
+                    eilig = unwahr.
+                    ## sonst merkt nur, wer hinsieht, dass etwas geschah
+                    ui/SageAn(»Zurückgesetzt«).
+                }
+            }
+        }
+    }
+    ergo 0.
+}

@@ -49,6 +49,7 @@ const andersAlsNativ = {
     wieland_aufgaben: ohneFenster,
     wieland_baum_ziehen: ohneFenster,
     wieland_betrieb: ohneFenster,
+    wieland_bildschirmleser: ohneFenster,
     wieland_code: ohneFenster,
     wieland_daten: ohneFenster,
     wieland_diagramme: ohneFenster,

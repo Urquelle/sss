@@ -183,6 +183,13 @@ Oberflächenkennung || variante
     Web   | { fenster | N64. }.
 }
 
+##* Wer für ein Fenster Fragen von Bildschirmlesern beantwortet (`Fenster/SetzeZugang`)
+Zugangsanbieter || vertrag
+{
+    ##* Windows: die Antwort auf WM_GETOBJECT; `/Nichts` überlässt sie dem System
+    BeantworteZugang || (*ego; hwnd | [*]N8; wparam | N64; lparam | G64) -> Option[G64].
+}
+
 ## Zustand eines Fensters; er liegt fest im Speicher, `Fenster` ist nur der Verweis darauf
 FensterZustand || schablone
 {
@@ -209,6 +216,7 @@ FensterZustand || schablone
     lage        | [11]N32.        ## Windows: Stelle und Größe vor dem Vollbild (WINDOWPLACEMENT)
     symbol      | Option[[*]N8].  ## Windows: HICON, gehört dem Fenster
     mindest_breite, mindest_höhe | N64.  ## 0: ohne Grenze
+    zugang      | Option[*dyn Zugangsanbieter].
 }
 
 ##* Ein Fenster; `f/Freigeben()` schließt es. Eine Kopie meint dasselbe Fenster.
@@ -390,6 +398,27 @@ impl Fenster
             }
         }
         ergo 1,0.
+    }
+
+    ##* Wer Fragen von Bildschirmlesern beantwortet; der Anbieter muss leben, bis hier `/Nichts` steht. Nur Windows fragt.
+    SetzeZugang || (*ego; anbieter | Option[*dyn Zugangsanbieter])
+    {
+        weiche ego/zustand
+        {
+            /Nichts   => {}
+            /Etwas(z) => { z/zugang = anbieter. }
+        }
+    }
+
+    ##* Beendet ein Warten auf Ereignisse: Als Nächstes kommt `/Keines`. Für alles, was von außen kommt und ein neues Bild
+    ##* braucht.
+    Wecke || (*ego)
+    {
+        weiche ego/zustand
+        {
+            /Nichts   => {}
+            /Etwas(z) => { FensterMelde(z; /Keines). }
+        }
     }
 
     ##* Setzt die Form des Mauszeigers über der Fensterfläche, bis sie jemand ändert

@@ -1000,6 +1000,18 @@ FensterTaste || (code | N64) -> Taste
                 FensterOs/EndPaint(hwnd; &angaben).
                 ergo wahr; 0.
             }
+            61 =>   ## WM_GETOBJECT; -25: UiaRootObjectId, in 32 Bit
+            {
+                frage; * |= FensterHälften(lparam).
+                wenn frage == -25 ∧ (lparam % 4294967296 == 4294967271 ∨ lparam == -25)
+                {
+                    weiche z/zugang
+                    {
+                        /Etwas(a) => { weiche a/BeantworteZugang(hwnd; wparam; lparam) { /Etwas(antwort) => { ergo wahr; antwort. } /Nichts => {} } }
+                        /Nichts => {}
+                    }
+                }
+            }
             36 => { FensterMindestmaß(z; hwnd; N64(lparam)). ergo wahr; 0. }   ## WM_GETMINMAXINFO
             32 =>   ## WM_SETCURSOR: über der Fläche gilt die Form der Anwendung
             {

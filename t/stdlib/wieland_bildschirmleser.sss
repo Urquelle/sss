@@ -1,0 +1,238 @@
+## Prüfungen: Wieland — Anbindung an UI Automation (std/wieland/bildschirmleser.sss, sss-h38z.11.2)
+##
+## Ruft die Methoden der Brücke auf, wie Windows es tut. Dass ein Hilfsmittel aus einem anderen Prozess durchkommt, prüft
+## dieses Programm nicht; hier geht es um die Antworten.
+
+#import "std/wieland.sss".
+#import "std/prüf.sss".
+#import "std/grafik/software.sss".
+#import "std/kern.sss".
+#import "std/text.sss".
+#import "std/fenster.sss".
+#import "std/system_gemeinsam.sss".
+#import "std/sammlung/liste.sss".
+
+#wenn BETRIEBSSYSTEM == /Windows
+{
+    Prüfer || fremd »user32«
+    {
+        SendMessageW || (hwnd | [*]N8; nachricht | N32; wparam | N64; lparam | G64) -> G64.
+    }
+
+    D || schablone
+    {
+        name | Textwirt.
+        an, dialog | Bool.
+        laut | D32 = 0,25.
+        farbe | G32.
+        gespeichert | N32.
+    }
+
+    Bild || (ui | *Wieland; d | *D)
+    {
+        farben | [2]Text = { »Rot«; »Grün« }.
+        mit ui/Einzelbild(400,0; 500,0; 2,0; 0,016)
+        {
+            mit ui/Spalte({ /innenabstand = 16,0; /abstand = 8,0; /breite = /Füllen })
+            {
+                ui/Überschrift(»Titel«; 2).
+                mit ui/Formularfeld(»Name«; { /pflicht = wahr; /fehler = »Fehlt« }) { ui/Textfeld(»##name«; &d/name). }
+                ui/Kontrollkästchen(»Fett«; &d/an).
+                ui/Schieberegler(»Laut«; &d/laut; 0,0; 1,0; 0,25).
+                ui/Auswahlfeld(»Farbe«; farben[..]; &d/farbe).
+                ui/Fortschrittsbalken(0,4).
+                wenn ui/Knopf(»Speichern«) { d/gespeichert += 1. }
+                ui/Knopf(»Gesperrt«; { /deaktiviert = wahr }).
+            }
+        }
+    }
+
+    Kennzahl || (ui | *Wieland; rolle | Zugangsrolle; name | Text) -> Kennung
+    {
+        weiche ui/FindeZugang(rolle; name)
+        {
+            /Etwas(k) => { ergo k/kennung. }
+            /Nichts => { PrüfeWahr(unwahr; name). ergo 0. }
+        }
+    }
+
+    Zahl || (f | *UiaFacette; eigenschaft | G32) -> N64
+    {
+        v | UiaVariante = {}.
+        PrüfeWahr(UiaEigenschaft(f; eigenschaft; &v) == UIA_OK; »Eigenschaft«).
+        ergo v/zahl.
+    }
+
+    Ausführen || () -> G32
+    {
+        einheit | Softwaregrafikeinheit = Softwaregrafikeinheit/Neu().
+        final einheit/Freigeben().
+        satz; f |= Schriftsatz/Neu(&einheit).
+        PrüfeWahr(f == /KeinFehler; »Schriften«).
+        final satz/Freigeben().
+        ui; g |= Wieland/Neu().
+        PrüfeWahr(g == /KeinFehler; »Kern«).
+        final ui/Freigeben().
+        ui/SetzeSchriften(&satz).
+        ui/palette/SetzeReduzierteBewegung(wahr).
+        d | D = {}.
+        d/name = Textwirt/Neu().
+        final d/name/Freigeben().
+
+        fenster; o |= Fenster/Öffnen(»Prüfung«; 200; 100; /Unsichtbar).
+        PrüfeWahr(o == /KeinFehler; »Fenster«).
+        final fenster/Freigeben().
+        b | Zugangsbrücke = Zugangsbrücke/Neu().
+        b/Verbinde(&ui; &fenster).
+        final b/Freigeben().
+
+        Bild(&ui; &d).
+        PrüfeWahr(¬ui/zugang_an; »ohne Frage kostet es nichts«).
+        weiche fenster/Oberfläche()
+        {
+            /Win32 { /hwnd = hwnd; .. } =>
+            {
+                PrüfeWahr(Prüfer/SendMessageW(hwnd; 61; 0; 0 - 4) == 0; »andere Fragen gehen an Windows«).
+                PrüfeWahr(¬ui/zugang_an; »sie schalten nichts ein«).
+                PrüfeWahr(Prüfer/SendMessageW(hwnd; 61; 0; 0 - 25) != 0; »WM_GETOBJECT«).
+            }
+            sonst => { PrüfeWahr(unwahr; »Win32«). }
+        }
+        PrüfeWahr(ui/zugang_an; »die Frage schaltet den Baum ein«).
+        Bild(&ui; &d).
+        b/NachEinzelbild().
+
+        wurzel | *UiaFacette = b/Facette(0; UIA_EINFACH).
+        PrüfeWahr(Zahl(wurzel; 30003) == 50032; »Fenster«).
+        ziel | Option[*UiaFacette] = /Nichts.
+
+        ## vorwärts und rückwärts durch die Kinder: gleich viele, und jedes nennt seine Eltern
+        baum | []Zugangsknoten = ui/Zugangsbaum().
+        kinder | N64 = 0.
+        für i | 1..baum/länge { wenn baum[N64(i)]/eltern == 0 { kinder += 1. } }
+        richtungen | [2]G32 = { 3; 4 }.
+        für r | 0..2
+        {
+            anzahl | N64 = 0.
+            PrüfeWahr(UiaGehe(wurzel; richtungen[N64(r)]; &ziel) == UIA_OK; »Kind«).
+            solange anzahl < 100
+            {
+                weiche ziel
+                {
+                    /Etwas(k) =>
+                    {
+                        anzahl += 1.
+                        UiaGehe(k; 0; &ziel).
+                        weiche ziel { /Etwas(e) => { PrüfeWahr(e/kennung == 0; »Eltern«). } /Nichts => { PrüfeWahr(unwahr; »Eltern«). } }
+                        UiaGehe(k; 1 + G32(r); &ziel).
+                    }
+                    /Nichts => { raus. }
+                }
+            }
+            PrüfeWahr(anzahl == kinder; »alle Kinder«).
+        }
+
+        ## Textfeld: Name, Pflicht, Fehler; Schreiben wirkt im nächsten Einzelbild
+        feld | Kennung = Kennzahl(&ui; /Textfeld; »Name«).
+        t | *UiaFacette = b/Facette(feld; UIA_EINFACH).
+        PrüfeWahr(Zahl(t; 30003) == 50004; »Edit«).
+        PrüfeWahr(Zahl(t; 30025) == 65535; »Pflicht«).
+        PrüfeWahr(Zahl(t; 30103) == 0; »fehlerhaft«).
+        PrüfeWahr(UiaMuster(t; 10002; &ziel) == UIA_OK ∧ ziel != /Nichts; »hat einen Wert«).
+        PrüfeWahr(UiaMuster(t; 10000; &ziel) == UIA_OK ∧ ziel == /Nichts; »lässt sich nicht auslösen«).
+        weit | Liste[N16] = {}.
+        final weit/Freigeben().
+        PrüfeWahr(¬OsWeit(»Zoë 😀«; &weit)/IstNio(); »UTF-16«).
+        w | []N16 = weit/Sicht().
+        PrüfeWahr(UiaSchreibe(t; w/daten) == UIA_OK; »schreiben«).
+        Bild(&ui; &d).
+        PrüfeWahr(d/name/AlsText() == »Zoë 😀«; »geschrieben«).
+
+        ## Kästchen
+        kästchen | *UiaFacette = b/Facette(Kennzahl(&ui; /Kontrollkästchen; »Fett«); UIA_UMSCHALTEN).
+        stand | G32 = 7.
+        PrüfeWahr(UiaUmgeschaltet(kästchen; &stand) == UIA_OK ∧ stand == 0; »aus«).
+        PrüfeWahr(UiaLöseAus(kästchen) == UIA_OK; »umschalten«).
+        Bild(&ui; &d).
+        PrüfeWahr(d/an; »umgeschaltet«).
+        ## gezeichnet und gemeldet wird die neue Stellung im Einzelbild danach; das fordert der Kern selbst an
+        PrüfeWahr(ui/wünsche/weck_in == 0,0; »noch ein Einzelbild«).
+        Bild(&ui; &d).
+        PrüfeWahr(UiaUmgeschaltet(kästchen; &stand) == UIA_OK ∧ stand == 1; »an«).
+
+        ## Regler
+        regler | *UiaFacette = b/Facette(Kennzahl(&ui; /Schieberegler; »Laut«); UIA_ZAHL).
+        x | D64 = 0,0.
+        UiaZahlIst(regler; &x).
+        PrüfeNahe(D32(x); 0,25; »Stand«; 0,001).
+        UiaZahlGroß(regler; &x).
+        PrüfeNahe(D32(x); 1,0; »Höchstes«; 0,001).
+        UiaNurLesen(regler; &stand).
+        PrüfeWahr(stand == 0; »Regler lässt sich stellen«).
+        PrüfeWahr(UiaStelle(regler; 0,75) == UIA_OK; »stellen«).
+        Bild(&ui; &d).
+        PrüfeNahe(d/laut; 0,75; »gestellt«; 0,001).
+        balken | *UiaFacette = b/Facette(Kennzahl(&ui; /Fortschritt; »«); UIA_ZAHL).
+        UiaNurLesen(balken; &stand).
+        PrüfeWahr(stand == 1; »Fortschritt nur lesen«).
+        PrüfeWahr(UiaStelle(balken; 5,0) == UIA_GESPERRT; »Fortschritt nicht stellen«).
+
+        ## Auswahlfeld: Der Wert ist nur zu lesen; schon zu ist kein Klick
+        auswahl | *UiaFacette = b/Facette(Kennzahl(&ui; /Auswahlfeld; »Farbe«); UIA_KLAPPE).
+        UiaNurLesen(auswahl; &stand).
+        PrüfeWahr(stand == 1; »Auswahl nur lesen«).
+        UiaKlappeZu(auswahl).
+        Bild(&ui; &d).
+        UiaKlappeStand(auswahl; &stand).
+        PrüfeWahr(stand == 0; »bleibt zu«).
+        UiaKlappeAuf(auswahl).
+        Bild(&ui; &d).
+        Bild(&ui; &d).
+        UiaKlappeStand(auswahl; &stand).
+        PrüfeWahr(stand == 1; »offen«).
+        UiaKlappeZu(auswahl).
+        Bild(&ui; &d).
+        Bild(&ui; &d).
+        UiaKlappeStand(auswahl; &stand).
+        PrüfeWahr(stand == 0; »wieder zu«).
+
+        ## Knöpfe
+        knopf | *UiaFacette = b/Facette(Kennzahl(&ui; /Knopf; »Speichern«); UIA_AUSLÖSEN).
+        PrüfeWahr(UiaLöseAus(knopf) == UIA_OK; »auslösen«).
+        Bild(&ui; &d).
+        PrüfeWahr(d/gespeichert == 1; »ausgelöst«).
+        zu | *UiaFacette = b/Facette(Kennzahl(&ui; /Knopf; »Gesperrt«); UIA_AUSLÖSEN).
+        PrüfeWahr(Zahl(zu; 30010) == 0; »nicht bedienbar«).
+        PrüfeWahr(UiaLöseAus(zu) == UIA_GESPERRT; »gesperrt«).
+
+        ## Fokus, und was es nicht (mehr) gibt
+        PrüfeWahr(UiaFokussiere(knopf) == UIA_OK; »Fokus«).
+        Bild(&ui; &d).
+        Bild(&ui; &d).
+        UiaZumFokus(b/Facette(0; UIA_WURZEL); &ziel).
+        weiche ziel { /Etwas(k) => { PrüfeWahr(k/kennung == knopf/kennung; »Fokus sitzt«). } /Nichts => { PrüfeWahr(unwahr; »Fokus fehlt«). } }
+        fort | *UiaFacette = b/Facette(12345; UIA_EINFACH).
+        v | UiaVariante = {}.
+        PrüfeWahr(UiaEigenschaft(fort; 30005; &v) == UIA_WEG; »weg«).
+        PrüfeWahr(UiaLöseAus(fort) == UIA_WEG; »weg auslösen«).
+        PrüfeWahr(UiaGehe(fort; 0; &ziel) == UIA_WEG; »weg gehen«).
+
+        ## Schnittstellen: Fremde Kennungen bekommen nichts, die Wurzel gibt es nur am Fenster
+        art | UiaGuid = { /teile = { 1645011621; 1084861327; 1021234054; 1486575989 } }.
+        PrüfeWahr(UiaFrage(wurzel; &art; &ziel) == UIA_OK ∧ ziel != /Nichts; »Wurzel«).
+        PrüfeWahr(UiaFrage(t; &art; &ziel) == UIA_KEINE_SCHNITTSTELLE ∧ ziel == /Nichts; »keine Wurzel«).
+        art/teile[3] = 1.
+        PrüfeWahr(UiaFrage(wurzel; &art; &ziel) == UIA_KEINE_SCHNITTSTELLE; »fremd«).
+
+        #ausgabe 1618
+        ergo 0.
+    }
+}
+sonst
+{
+    Ausführen || () -> G32
+    {
+        #ausgabe 1618
+        ergo 0.
+    }
+}
