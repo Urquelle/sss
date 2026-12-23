@@ -1,0 +1,243 @@
+## Prüfprogramm (t/stdlib_prüfungen.c): std/wieland, Formularfeld (sss-h38z.9)
+## Das Element im Formularfeld bekommt Namen, Beschreibung und roten Rand von allein, bei jeder Art von Eingabe. Ohne
+## Fenster.
+
+#import "std/wieland.sss".
+#import "std/grafik/software.sss".
+#import "std/prüf.sss".
+#import "std/kern.sss".
+#import "std/fenster.sss".
+#import "std/datum.sss".
+#import "std/grafik/bild.sss".
+#import "std/mathe/rechteck.sss".
+#import "std/sammlung/liste.sss".
+#import "std/text.sss".
+
+BREITE || 700,0.
+HÖHE   || 500,0.
+
+Fläche || (ui | *Wieland; id | Kennung) -> Rechteck
+{
+    weiche ui/Vorbild(id)
+    {
+        /Etwas(r) => { ergo r. }
+        /Nichts => { ergo {}. }
+    }
+    unerreichbar.
+}
+KlickAuf || (ui | *Wieland; r | Rechteck)
+{
+    x | D32 = r/x + r/breite * 0,5.
+    y | D32 = r/y + r/höhe * 0,5.
+    ui/MausTaste(/Links; /Gedrückt; x; y).
+    ui/MausTaste(/Links; /Losgelassen; x; y).
+}
+Drücke || (ui | *Wieland; t | Taste) { ui/TasteGedrückt({ /taste = t }). }
+GleicheFarbe || (a | Farbe; b | Farbe) -> Bool { ergo a/r == b/r ∧ a/g == b/g ∧ a/b == b/b ∧ a/a == b/a. }
+
+D || schablone
+{
+    art | G32.
+    mit_hilfe | Bool.
+    fehler | Text.
+    text | Textwirt.
+    marken | Liste[Textwirt].
+    zahl | D64.
+    cent | G64.
+    wahl | G32.
+    viele | [3]Bool.
+    an | Bool.
+    tag, bis | Datum.
+    zeit | Uhrzeit.
+    farbe | Farbe.
+    regler | D32.
+}
+Neu || () -> D
+{
+    ergo { /text = Textwirt/Neu(); /marken = Liste[Textwirt]/Neu(); /tag = { /jahr = 2026; /monat = 12; /tag = 5 };
+           /bis = { /jahr = 2026; /monat = 12; /tag = 9 } }.
+}
+Weg || (d | *D)
+{
+    d/text/Freigeben().
+    für i | 0..d/marken/länge { d/marken[N64(i)]/Freigeben(). }
+    d/marken/Freigeben().
+}
+
+ARTEN || 16.
+
+##* Jede Art hat ihre eigene Kennung
+Name || (ui | *Wieland; art | G32) -> Text { ergo TextFormat(ui; »x{}«; art). }
+
+Element || (ui | *Wieland; d | *D)
+{
+    namen | [3]Text = { »Eins«; »Zwei«; »Drei« }.
+    x | Text = Name(ui; d/art).
+    weiche d/art
+    {
+        0 => { ui/Textfeld(x; &d/text). }
+        1 => { ui/Zahlenfeld(x; &d/zahl). }
+        2 => { ui/Währungsfeld(x; &d/cent). }
+        3 => { ui/Textbereich(x; &d/text). }
+        4 => { ui/Schlagwortfeld(x; &d/marken). }
+        5 => { ui/Einmalcode(x; &d/text). }
+        6 => { ui/Kombifeld(x; namen; &d/text). }
+        7 => { ui/Mehrfachauswahl(x; namen; d/viele). }
+        8 => { ui/Auswahlfeld(x; namen; &d/wahl). }
+        9 => { ui/Datumswähler(x; &d/tag). }
+        10 => { ui/Zeitraumwähler(x; &d/tag; &d/bis). }
+        11 => { ui/Zeitwähler(x; &d/zeit). }
+        12 => { ui/Farbwähler(x; &d/farbe). }
+        13 => { ui/Kontrollkästchen(x; &d/an). }
+        14 => { ui/Segmentauswahl(x; namen; &d/wahl). }
+        15 => { ui/Schieberegler(x; &d/regler; 0,0; 1,0). }
+        sonst => {}
+    }
+}
+FormBild || (ui | *Wieland; d | *D; male | G32 = 2)
+{
+    für 0..male
+    {
+        mit ui/Einzelbild(BREITE; HÖHE; 1,0; 0,05)
+        {
+            mit ui/Spalte({ /breite = /Punkt(300,0); /innenabstand = 10,0; /abstand = ABSTAND_FELDER })
+            {
+                hilfe | Text = »«.
+                wenn d/mit_hilfe { hilfe = »Hilfe dazu«. }
+                mit ui/Formularfeld(»Angabe##feld«; { /pflicht = wahr; /hilfe = hilfe; /fehler = d/fehler })
+                {
+                    Element(ui; d).
+                    ## ein zweites Element im selben Feld behält seinen Namen
+                    ui/Knopf(»Prüfen«).
+                }
+                ui/Textfeld(»Danach«; &d/text).
+            }
+        }
+    }
+}
+
+##* Wie viele Kästen einen Rand in dieser Farbe haben
+ZähleRänder || (ui | *Wieland; farbe | Farbe) -> N64
+{
+    erg | N64 = 0.
+    für i | 0..ui/anordnung/knoten/länge
+    {
+        dekor | Dekor = ui/anordnung/knoten[N64(i)]/stil/dekor.
+        wenn dekor/rand_breite > 0,0 ∧ GleicheFarbe(dekor/rand_farbe; farbe) { erg += 1. }
+    }
+    ergo erg.
+}
+
+##* Das Element, das zum Formularfeld gehört
+Ziel || (ui | *Wieland) -> Zugangsangabe
+{
+    für i | 0..ui/zugang/länge
+    {
+        wenn ui/zugang[N64(i)]/pflicht { ergo ui/zugang[N64(i)]. }
+    }
+    ergo {}.
+}
+
+Felder || (ui | *Wieland)
+{
+    ui/zugang_an = wahr.
+    d | D = Neu().
+    final Weg(&d).
+    d/mit_hilfe = wahr.
+    rot | Farbe = ui/Farbe(/Gefahr).
+    für art | 0..ARTEN
+    {
+        d/art = art.
+        d/fehler = »«.
+        FormBild(ui; &d).
+        z | Zugangsangabe = Ziel(ui).
+        PrüfeWahr(z/kennung != 0; TextFormat(ui; »Art {}: ein Element gehört zum Feld«; art)).
+        PrüfeWahr(z/beschreibung == »Hilfe dazu« ∧ ¬z/fehlerhaft; TextFormat(ui; »Art {}: die Hilfe beschreibt es«; art)).
+        ## Kästchen und Segmente zeigen ihren Namen selbst
+        wenn art == 13 ∨ art == 14 { PrüfeWahr(z/name != »Angabe«; TextFormat(ui; »Art {}: behält den Namen«; art)). }
+        sonst { PrüfeWahr(z/name == »Angabe«; TextFormat(ui; »Art {}: heißt {} statt wie das Feld«; art; z/name)). }
+        PrüfeWahr(ZähleRänder(ui; rot) == 0; TextFormat(ui; »Art {}: kein roter Rand ohne Fehler«; art)).
+        d/fehler = »Bitte ausfüllen«.
+        FormBild(ui; &d).
+        z = Ziel(ui).
+        PrüfeWahr(z/fehlerhaft ∧ z/beschreibung == »Bitte ausfüllen«; TextFormat(ui; »Art {}: der Fehler beschreibt es«; art)).
+        rote | N64 = ZähleRänder(ui; rot).
+        ## der Einmalcode hat sechs Zellen; Segmentauswahl und Schieberegler haben keinen Feldrand
+        erwartet | N64 = 1.
+        wenn art == 5 { erwartet = 6. }
+        wenn art == 14 ∨ art == 15 { erwartet = 0. }
+        PrüfeWahr(rote == erwartet; TextFormat(ui; »Art {}: {} rote Ränder statt {}«; art; rote; erwartet)).
+        ## ein offenes Menü darunter wird nicht rot
+        wenn art >= 7 ∧ art <= 12
+        {
+            ui/FordereFokus(ui/Kennung(Name(ui; d/art))).
+            FormBild(ui; &d).
+            Drücke(ui; /Eingabe).
+            FormBild(ui; &d; 4).
+            PrüfeWahr(ui/oberste_schicht != 0; TextFormat(ui; »Art {}: das Menü ist offen«; art)).
+            rote = ZähleRänder(ui; rot).
+            PrüfeWahr(rote <= 1; TextFormat(ui; »Art {}: {} rote Ränder bei offenem Menü«; art; rote)).
+            Drücke(ui; /Escape).
+            FormBild(ui; &d; 4).
+        }
+        ui/fokus = 0.
+    }
+    ## der Knopf daneben und das Feld danach bleiben, wie sie sind
+    weiche ui/HoleZugang(ui/Kennung(»Prüfen«))
+    {
+        /Etwas(k) => { PrüfeWahr(k/name == »Prüfen« ∧ ¬k/fehlerhaft; »der Knopf im Feld«). }
+        /Nichts => { PrüfeWahr(unwahr; »der Knopf im Feld fehlt«). }
+    }
+    weiche ui/HoleZugang(ui/Kennung(»Danach«))
+    {
+        /Etwas(k) => { PrüfeWahr(k/name == »Danach« ∧ ¬k/fehlerhaft ∧ ¬k/pflicht; »das Feld danach«). }
+        /Nichts => { PrüfeWahr(unwahr; »das Feld danach fehlt«). }
+    }
+}
+
+Verhalten || (ui | *Wieland)
+{
+    d | D = Neu().
+    final Weg(&d).
+    d/mit_hilfe = wahr.
+    FormBild(ui; &d).
+    danach | Rechteck = Fläche(ui; ui/Kennung(»Danach«)).
+    d/fehler = »So nicht«.
+    FormBild(ui; &d).
+    PrüfeWahr(Fläche(ui; ui/Kennung(»Danach«))/y == danach/y; »der Fehler ersetzt die Hilfe, ohne dass etwas springt«).
+    ## Beschriftung, Feld: sechs Punkte dazwischen
+    schrift | Rechteck = Fläche(ui; ui/KennungAus(ui/Kennung(»Angabe##feld«); »formularfeld«)).
+    feld | Rechteck = Fläche(ui; ui/Kennung(Name(ui; d/art))).
+    abstand | D32 = feld/y - schrift/Unten().
+    PrüfeWahr(abstand >= 5,0 ∧ abstand <= 7,0; »sechs Punkte unter der Beschriftung«).
+    ## ein Klick auf die Beschriftung setzt den Fokus ins Feld
+    PrüfeWahr(ui/fokus == 0; »noch kein Fokus«).
+    KlickAuf(ui; schrift).
+    FormBild(ui; &d).
+    PrüfeWahr(ui/fokus == ui/Kennung(Name(ui; d/art)); »die Beschriftung gibt dem Feld den Fokus«).
+    ui/TextEingabe(65).
+    FormBild(ui; &d).
+    PrüfeWahr(d/text/länge == 1 ∧ ui/fokus == ui/Kennung(Name(ui; d/art)); »und es nimmt den Text«).
+}
+
+Lauf || (satz | *Schriftsatz; prüfung | (*Wieland))
+{
+    ui; g |= Wieland/Neu().
+    PrüfeWahr(g == /KeinFehler; »Kern«).
+    final ui/Freigeben().
+    ui/SetzeSchriften(satz).
+    ui/palette/SetzeReduzierteBewegung(wahr).
+    prüfung(&ui).
+}
+Ausführen || () -> G32
+{
+    einheit | Softwaregrafikeinheit = Softwaregrafikeinheit/Neu().
+    final einheit/Freigeben().
+    satz; f |= Schriftsatz/Neu(&einheit).
+    PrüfeWahr(f == /KeinFehler; »Schriften«).
+    final satz/Freigeben().
+    Lauf(&satz; Felder).
+    Lauf(&satz; Verhalten).
+    #ausgabe 1618
+    ergo 0.
+}

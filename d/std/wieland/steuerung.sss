@@ -133,8 +133,7 @@ impl Wieland
         wenn an { ziel = 1,0. }
         a | D32 = Annäherung(ego; ego/KennungAus(id; »an«); ziel; DAUER_ZUSTAND).
         fläche | Farbe = FarbeMischen(ego/Farbe(/Fläche); ego/Farbe(/SteuerAktiv); a).
-        rand | Farbe = FarbeMischen(FarbeMischen(ego/Farbe(/RahmenStark); ego/Farbe(/TextGedämpft); h);
-                                    ego/Farbe(/SteuerAktiv); a).
+        rand | Farbe = FarbeMischen(ego/Feldrand(h); ego/Farbe(/SteuerAktiv); a).
         zeichen | Farbe = MitAlpha(ego/Farbe(/SteuerZeichen); a).
         schrift | Farbe = ego/Farbe(/Vordergrund).
         wenn stil/deaktiviert
@@ -238,8 +237,7 @@ impl Wieland
         wenn gewählt { ziel = 1,0. }
         a | D32 = Annäherung(ego; ego/KennungAus(id; »an«); ziel; DAUER_ZUSTAND).
         fläche | Farbe = FarbeMischen(ego/Farbe(/Fläche); ego/Farbe(/SteuerAktiv); a).
-        rand | Farbe = FarbeMischen(FarbeMischen(ego/Farbe(/RahmenStark); ego/Farbe(/TextGedämpft); h);
-                                    ego/Farbe(/SteuerAktiv); a).
+        rand | Farbe = FarbeMischen(ego/Feldrand(h); ego/Farbe(/SteuerAktiv); a).
         punkt | Farbe = MitAlpha(ego/Farbe(/SteuerZeichen); a).
         schrift | Farbe = ego/Farbe(/Vordergrund).
         wenn stil/deaktiviert
@@ -279,6 +277,7 @@ impl Wieland
     ##* Ein waagerechter Schieberegler von `klein` bis `groß`; `schritt` rastet auf Vielfache ein (0: stufenlos).
     ##* Ziehen mit der Maus, Pfeiltasten (ein Zwanzigstel oder ein Schritt), Pos1 und Ende. `wahr`, wenn sich der Wert
     ##* geändert hat. `beschriftung` ist der Name für Kennung und Kurzinfo.
+    ##* Die `beschriftung` ist nicht zu sehen; mit sichtbarer Beschriftung, Hilfe und Fehler steht es in einem `Formularfeld`.
     Schieberegler || (*ego; beschriftung | Text; stand | *D32; klein | D32; groß | D32; schritt | D32 = 0,0;
                       stil | Steuerstil = {}) -> Bool
     {

@@ -708,6 +708,7 @@ impl Wieland
     ##* Monat und Jahr dazwischen öffnet die Auswahl der Monate, ein weiterer die der Jahre. Pfeiltasten bewegen den Tag,
     ##* Bild auf und ab den Monat, mit Umschalt das Jahr; Strg+Hoch öffnet Monate und Jahre. Eingabetaste oder Klick wählen.
     ##* `wahr`, wenn der Tag geändert wurde.
+    ##* Die `beschriftung` ist nicht zu sehen; mit sichtbarer Beschriftung, Hilfe und Fehler steht es in einem `Formularfeld`.
     Datumswähler || (*ego; beschriftung | Text; datum | *Datum; stil | DatumStil = {}) -> Bool
     {
         erg | Bool = unwahr.
@@ -759,6 +760,7 @@ impl Wieland
     ##* Ein Feld für einen Zeitraum von `von` bis `bis`: im Kalender setzt der erste Klick den Anfang, der zweite das Ende
     ##* (ist es früher, tauschen beide); beim Wählen zeigt der Kalender den Bereich bis zum Zeiger. `wahr`, wenn sich
     ##* der Zeitraum geändert hat.
+    ##* Die `beschriftung` ist nicht zu sehen; mit sichtbarer Beschriftung, Hilfe und Fehler steht es in einem `Formularfeld`.
     Zeitraumwähler || (*ego; beschriftung | Text; von | *Datum; bis | *Datum; stil | DatumStil = {}) -> Bool
     {
         erg | Bool = unwahr.
@@ -836,6 +838,7 @@ impl Wieland
     ##* Ein Feld für eine Uhrzeit: zeigt `HH:MM` und öffnet ein Raster aus Stunden und Minuten. Der Klick auf eine Minute
     ##* schließt es. Bei geschlossenem Feld ändern Hoch und Runter die Minuten, Bild auf und ab die Stunden.
     ##* `wahr`, wenn die Zeit geändert wurde.
+    ##* Die `beschriftung` ist nicht zu sehen; mit sichtbarer Beschriftung, Hilfe und Fehler steht es in einem `Formularfeld`.
     Zeitwähler || (*ego; beschriftung | Text; zeit | *Uhrzeit; stil | ZeitStil = {}) -> Bool
     {
         erg | Bool = unwahr.
@@ -944,6 +947,7 @@ impl Wieland
     ##* Ein Feld für eine Farbe: zeigt ein Farbfeld mit `#RRGGBB` und öffnet ein Menü mit Farbfeld (Sättigung und Helligkeit),
     ##* Farbtonband und ein paar Vorschlägen. Ziehen im Feld oder Band ändert die Farbe fortlaufend. Das Alpha bleibt
     ##* erhalten. `wahr`, wenn die Farbe geändert wurde.
+    ##* Die `beschriftung` ist nicht zu sehen; mit sichtbarer Beschriftung, Hilfe und Fehler steht es in einem `Formularfeld`.
     Farbwähler || (*ego; beschriftung | Text; farbe | *Farbe; stil | FarbStil = {}) -> Bool
     {
         erg | Bool = unwahr.
@@ -1109,6 +1113,7 @@ impl Wieland
     ##* Ein Feld für ein Emoji: zeigt das gewählte (oder ein Lächeln) und öffnet ein Raster in fünf Kategorien. `emoji` ist der
     ##* Text des Programms; er enthält danach genau das gewählte Zeichen. Die eingebetteten Schriften haben keine Emojis:
     ##* wer sie sehen will, fügt mit `FügeErsatzschriftHinzu` eine Emoji-Schrift hinzu. `wahr`, wenn die Wahl geändert wurde.
+    ##* Die `beschriftung` ist nicht zu sehen; mit sichtbarer Beschriftung, Hilfe und Fehler steht es in einem `Formularfeld`.
     Emojiwähler || (*ego; beschriftung | Text; emoji | *Textwirt; stil | EmojiStil = {}) -> Bool
     {
         erg | Bool = unwahr.

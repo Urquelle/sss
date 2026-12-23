@@ -370,6 +370,7 @@ impl Wieland
     ##* Ein Feld für eine Zahl: Textfeld mit Zahlenfilter, Pfeiltasten und Knöpfen zum Erhöhen und Verringern. `stand` wird
     ##* auf `nachkomma` Stellen gerundet und in `klein` bis `groß` gehalten, sobald der Text eine gültige Zahl ist; beim
     ##* Verlassen des Felds zeigt es den gesetzten Wert. `wahr`, wenn sich der Wert geändert hat.
+    ##* Die `beschriftung` ist nicht zu sehen; mit sichtbarer Beschriftung, Hilfe und Fehler steht es in einem `Formularfeld`.
     Zahlenfeld || (*ego; beschriftung | Text; stand | *D64; stil | ZahlenStil = {}) -> Bool
     {
         feld | TextfeldStil = {
@@ -382,6 +383,7 @@ impl Wieland
 
     ##* Ein Feld für einen Geldbetrag: `betrag` zählt in der kleinsten Einheit (Cent), das Feld zeigt und nimmt die
     ##* Hauptwährung mit `nachkomma` Stellen (`19,99 €`). `wahr`, wenn sich der Betrag geändert hat.
+    ##* Die `beschriftung` ist nicht zu sehen; mit sichtbarer Beschriftung, Hilfe und Fehler steht es in einem `Formularfeld`.
     Währungsfeld || (*ego; beschriftung | Text; betrag | *G64; stil | WährungStil = {}) -> Bool
     {
         n | N32 = stil/nachkomma.
@@ -522,6 +524,7 @@ impl Wieland
     ##* Ein mehrzeiliges Textfeld für `text`: bricht an Wortgrenzen um, Eingabetaste schaltet die Zeile, Hoch und Runter
     ##* behalten die Spalte, das Mausrad blättert. Cursor, Auswahl, Zwischenablage und Rückgängig wie im Textfeld.
     ##* `beschriftung` ist der Name für Kennung (und Kurzinfo), nicht zu sehen. `geändert` meldet jede Änderung des Texts.
+    ##* Die `beschriftung` ist nicht zu sehen; mit sichtbarer Beschriftung, Hilfe und Fehler steht es in einem `Formularfeld`.
     Textbereich || (*ego; beschriftung | Text; text | *Textwirt; stil | TextbereichStil = {}) -> TextfeldErgebnis
     {
         erg | TextfeldErgebnis = {}.
@@ -714,6 +717,7 @@ impl Wieland
     ##* Ein Feld für Schlagwörter (Tags): Wörter erscheinen als Marken mit Kreuz, ein Komma oder die Eingabetaste schließt
     ##* das Wort im Eingabefeld ab, die Rücktaste im leeren Feld nimmt die letzte Marke zurück. Die Wörter in `liste`
     ##* gehören dem Programm (`SchlagwörterFreigeben`). `wahr`, wenn sich die Liste geändert hat.
+    ##* Die `beschriftung` ist nicht zu sehen; mit sichtbarer Beschriftung, Hilfe und Fehler steht es in einem `Formularfeld`.
     Schlagwortfeld || (*ego; beschriftung | Text; liste | *Liste[Textwirt]; stil | SchlagwortStil = {}) -> Bool
     {
         t | *Farbtafel = ego/Maße().
@@ -880,6 +884,7 @@ impl Wieland
     ##* Ein Feld für einen Einmalcode (OTP): eine Zelle je Stelle, getippt und mit Strg+V eingefügt, die Rücktaste löscht
     ##* die letzte Stelle, Entfernen den ganzen Code. `code` ist der Text des Programms. `vollständig` meldet, dass alle
     ##* Stellen da sind.
+    ##* Die `beschriftung` ist nicht zu sehen; mit sichtbarer Beschriftung, Hilfe und Fehler steht es in einem `Formularfeld`.
     Einmalcode || (*ego; beschriftung | Text; code | *Textwirt; stil | EinmalcodeStil = {}) -> EinmalcodeErgebnis
     {
         erg | EinmalcodeErgebnis = {}.
@@ -1046,6 +1051,7 @@ impl Wieland
     ##* enthalten (ohne auf Groß- und Kleinschreibung der ASCII-Buchstaben zu achten). Hoch und Runter bewegen die
     ##* Hervorhebung, Eingabetaste oder Klick übernehmen sie, Escape oder ein Klick daneben schließen. Der Text bleibt frei
     ##* bearbeitbar. `geändert` meldet jede Änderung, `bestätigt` die Eingabetaste.
+    ##* Die `beschriftung` ist nicht zu sehen; mit sichtbarer Beschriftung, Hilfe und Fehler steht es in einem `Formularfeld`.
     Kombifeld || (*ego; beschriftung | Text; optionen | []Text; text | *Textwirt; stil | KombiStil = {}) -> TextfeldErgebnis
     {
         t | *Farbtafel = ego/Maße().
@@ -1195,6 +1201,7 @@ impl Wieland
     ##* Das Feld zeigt die gewählten Namen, durch Komma getrennt; die Liste bleibt beim Wählen offen (Escape, Klick daneben
     ##* oder das Feld selbst schließen sie). Hoch und Runter bewegen die Hervorhebung, Eingabe- und Leertaste schalten sie.
     ##* `wahr`, wenn sich eine Wahl geändert hat.
+    ##* Die `beschriftung` ist nicht zu sehen; mit sichtbarer Beschriftung, Hilfe und Fehler steht es in einem `Formularfeld`.
     Mehrfachauswahl || (*ego; beschriftung | Text; optionen | []Text; gewählt | []Bool; stil | AuswahlStil = {}) -> Bool
     {
         erg | Bool = unwahr.

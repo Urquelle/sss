@@ -747,7 +747,7 @@ impl Wieland
         wenn darüber { ziel = 1,0. }
         a | D32 = Annäherung(ego; ego/KennungAus(id; »darüber«); ziel; DAUER_ZUSTAND).
         fläche | Farbe = FarbeMischen(MitAlpha(ego/Farbe(/FlächeGedämpft); 0,5 + 0,5 * h); ego/Farbe(/AkzentLeise); a).
-        rand | Farbe = FarbeMischen(ego/Farbe(/RahmenStark); ego/Farbe(/Akzent); Max(a; h * 0,6)).
+        rand | Farbe = FarbeMischen(ego/Feldrand(0,0); ego/Farbe(/Akzent); Max(a; h * 0,6)).
         rb | D32 = 1,5.
         wenn i/fokus_sichtbar
         {

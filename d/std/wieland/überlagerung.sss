@@ -164,16 +164,41 @@ MeldungsEintrag || schablone
 {
     text | Textwirt.
     art | Hinweisart.
+    ##* Die Beschriftung des Aktionsknopfs oder leer
+    aktion | Textwirt.
+    ##* Seit wann sie zu sehen ist
+    gezeigt | D64.
+    ##* Ab hier zählt `dauer`; rückt weiter, solange sie anhält
     start | D64.
+    ##* Unter 0: Sie bleibt, bis man sie schließt
     dauer | D32.
     nummer | N64.
     geschlossen | Bool.
+    ##* Zeiger oder Fokus lag im vorigen Einzelbild auf ihr
+    hält | Bool.
+    ##* Die Zeit ihres vorigen Einzelbilds
+    zuletzt | D64.
+}
+
+##* So lange steht eine Meldung: `dauer` in Sekunden, bei 0 nach der Länge des Texts (vier bis zehn Sekunden, mit Aktion
+##* mindestens acht). Fehler und alles unter 0 bleiben stehen (-1).
+MeldungsDauer || (länge | N64; art | Hinweisart; mit_aktion | Schaltstellung; dauer | D32) -> D32
+{
+    wenn dauer > 0,0 { ergo dauer. }
+    wenn dauer < 0,0 ∨ art == /Gefahr { ergo -1,0. }
+    erg | D32 = Begrenze(2,0 + D32(länge) * 0,06; 4,0; 10,0).
+    wenn mit_aktion == /An { erg = Max(erg; 8,0). }
+    ergo erg.
 }
 
 MeldungsZustand || schablone
 {
     einträge | Liste[MeldungsEintrag].
     zähler | N64.
+    ##* Die Meldung, deren Aktion im vorigen Einzelbild gewählt wurde (`AktionGewählt`)
+    gewählt | N64.
+    ##* Wer den Fokus hatte, bevor er in den Stapel kam; er bekommt ihn zurück, wenn die Meldung geht
+    fokus_vorher | Kennung.
 }
 
 ## So viele Meldungen stehen höchstens übereinander
@@ -186,6 +211,7 @@ MeldungenFreigeben || (z | *MeldungsZustand)
     {
         e | *MeldungsEintrag = &z/einträge[N64(j)].
         e/text/Freigeben().
+        e/aktion/Freigeben().
     }
     z/einträge/Freigeben().
 }
@@ -233,6 +259,7 @@ impl Wieland
     ##* Hervorhebung, Pos1 und Ende springen an den Rand, Bild auf und ab um acht Einträge, und Tippen führt zum nächsten
     ##* Eintrag mit diesem Anfang (auch bei geschlossener Liste, die sich dann öffnet). Escape oder ein Klick daneben schließt. `stand` ist die Nummer der Wahl ab 0. `wahr`, wenn sich die
     ##* Wahl geändert hat.
+    ##* Die `beschriftung` ist nicht zu sehen; mit sichtbarer Beschriftung, Hilfe und Fehler steht es in einem `Formularfeld`.
     Auswahlfeld || (*ego; beschriftung | Text; optionen | []Text; stand | *G32; stil | AuswahlStil = {}) -> Bool
     {
         erg | Bool = unwahr.
@@ -536,28 +563,73 @@ impl Wieland
         ergo /Etwas({ /ui = ego; /kennung = id; /offen = offen; /bindend = stil/bindend }).
     }
 
-    ##* Reiht eine Meldung in den Stapel ein (unten rechts); sie verschwindet nach `dauer` Sekunden oder mit ihrem Kreuz.
-    ##* Der Stapel wird mit jedem Einzelbild von selbst gebaut.
-    Meldung || (*ego; text | Text; art | Hinweisart = /Info; dauer | D32 = 4,0)
+    ##* Reiht eine Meldung in den Stapel ein (unten rechts); sie verschwindet nach `dauer` Sekunden oder mit ihrem Kreuz. Ohne
+    ##* `dauer` richtet sich das nach der Länge des Texts, und Fehler (`/Gefahr`) bleiben stehen, bis man sie schließt. Solange
+    ##* Zeiger oder Fokus auf ihr liegt, läuft die Zeit nicht. Der Stapel wird mit jedem Einzelbild von selbst gebaut.
+    Meldung || (*ego; text | Text; art | Hinweisart = /Info; dauer | D32 = 0,0)
     {
-        ego/vor_anordnung = /Etwas(BaueMeldungen).
+        ego/ReiheMeldungEin(text; »«; art; dauer).
+    }
+
+    ##* Eine Meldung mit einem Knopf, etwa »Rückgängig«. Liefert ihre Nummer für `AktionGewählt`; nie 0.
+    ##*
+    ##*     nr = ui/MeldungMitAktion(»Zeile gelöscht«; »Rückgängig«).
+    ##*     wenn ui/AktionGewählt(nr) { … }
+    MeldungMitAktion || (*ego; text | Text; aktion | Text; art | Hinweisart = /Info; dauer | D32 = 0,0) -> N64
+    {
+        ergo ego/ReiheMeldungEin(text; aktion; art; dauer).
+    }
+
+    ##* `wahr` in genau einem Einzelbild, nachdem der Knopf der Meldung `nr` gewählt wurde; bei 0 nie. In jedem Einzelbild
+    ##* fragen, solange die Aktion möglich sein soll.
+    AktionGewählt || (*ego; nr | N64) -> Bool
+    {
+        wenn nr == 0 { ergo unwahr. }
+        ergo ego/MeldungsStapel()/gewählt == nr.
+    }
+
+    MeldungsStapel || (*ego) -> *MeldungsZustand
+    {
         z; neu |= ZustandNeu(ego; MeldungsZustand; MeldungsKennung(); /Etwas(MeldungenFreigeben)).
         wenn neu { z/einträge = Liste[MeldungsEintrag]/Neu(ego/Wirt()). }
+        ergo z.
+    }
+
+    ReiheMeldungEin || (*ego; text | Text; aktion | Text; art | Hinweisart; dauer | D32) -> N64
+    {
+        ego/vor_anordnung = /Etwas(BaueMeldungen).
+        z | *MeldungsZustand = ego/MeldungsStapel().
         e | MeldungsEintrag = {}.
         e/text = Textwirt/Neu(ego/Wirt()).
         e/text/AnhängenText(text).
+        e/aktion = Textwirt/Neu(ego/Wirt()).
+        e/aktion/AnhängenText(aktion).
         e/art = art.
+        e/gezeigt = ego/zeit.
         e/start = ego/zeit.
-        e/dauer = dauer.
+        e/zuletzt = ego/zeit.
+        e/dauer = MeldungsDauer(text/länge; art; Schaltstellung/Von(aktion/länge > 0); dauer).
         z/zähler += 1.
         e/nummer = z/zähler.
         wenn z/einträge/länge >= MELDUNGEN_MAX
         {
-            a | *MeldungsEintrag = &z/einträge[0].
+            ## die älteste geht, die von selbst abliefe; stehen nur Fehler da, der älteste
+            weg | N64 = 0.
+            für i | 0..z/einträge/länge
+            {
+                wenn z/einträge[N64(i)]/dauer > 0,0
+                {
+                    weg = N64(i).
+                    raus.
+                }
+            }
+            a | *MeldungsEintrag = &z/einträge[weg].
             a/text/Freigeben().
-            z/einträge/Entfernen(0).
+            a/aktion/Freigeben().
+            z/einträge/Entfernen(weg).
         }
         z/einträge/Anhängen(e).
+        ergo e/nummer.
     }
 
     ##* Mehrere Tabs nebeneinander mit einer Marke, die zur neuen Wahl gleitet. Den Inhalt des gewählten Tabs baut das
@@ -693,24 +765,65 @@ impl Wieland
     }
 }
 
+##* Die Kennung eines Teils der Meldung `nummer`: »meldung«, »aktion« oder »schließen«
+MeldungsTeil || (nummer | N64; teil | Text) -> Kennung
+{
+    ergo KennungVonText(teil; nummer).
+}
+
+##* Sekunden, bis die Meldung geht; `GROSS`, wenn sie bleibt
+RestDauer || (ui | *Wieland; e | *MeldungsEintrag) -> D32
+{
+    wenn e/dauer < 0,0 { ergo GROSS. }
+    ergo e/dauer - D32(ui/zeit - e/start).
+}
+
+##* Einer der Knöpfe der Meldung hat den Fokus
+MeldungFokussiert || (ui | *Wieland; nummer | N64) -> Bool
+{
+    ergo ui/HatFokus(MeldungsTeil(nummer; »aktion«)) ∨ ui/HatFokus(MeldungsTeil(nummer; »schließen«)).
+}
+
+##* Der Zeiger liegt auf der Meldung, oder einer ihrer Knöpfe hat den Fokus
+MeldungHält || (ui | *Wieland; nummer | N64) -> Bool
+{
+    wenn MeldungFokussiert(ui; nummer) { ergo wahr. }
+    weiche ui/Vorbild(MeldungsTeil(nummer; »meldung«))
+    {
+        /Etwas(r) => { ergo r/Enthält(ui/MausX(); ui/MausY()). }
+        /Nichts => { ergo unwahr. }
+    }
+    unerreichbar.
+}
+
 ##* Baut den Meldungsstapel; läuft vor der Anordnung jedes Einzelbilds, sobald es eine Meldung gab
 BaueMeldungen || (ui | *Wieland)
 {
-    z; neu |= ZustandNeu(ui; MeldungsZustand; MeldungsKennung(); /Etwas(MeldungenFreigeben)).
-    wenn neu { z/einträge = Liste[MeldungsEintrag]/Neu(ui/Wirt()). }
-    ## Abgelaufene und geschlossene Meldungen gehen
+    z | *MeldungsZustand = ui/MeldungsStapel().
+    z/gewählt = 0.
+    ## Abgelaufene und geschlossene Meldungen gehen; unter dem Zeiger und mit dem Fokus steht die Zeit still
     j | N64 = 0.
+    im_stapel | Bool = unwahr.
     solange j < z/einträge/länge
     {
         e | *MeldungsEintrag = &z/einträge[j].
-        ablauf | D32 = e/dauer - D32(ui/zeit - e/start).
-        wenn e/geschlossen ∨ ablauf <= 0,0
+        fokussiert | Bool = MeldungFokussiert(ui; e/nummer).
+        wenn fokussiert { im_stapel = wahr. }
+        wenn e/hält { e/start += ui/zeit - e/zuletzt. }
+        e/zuletzt = ui/zeit.
+        e/hält = MeldungHält(ui; e/nummer).
+        ## danach bleibt noch Zeit, sie wiederzufinden
+        wenn e/hält ∧ RestDauer(ui; e) < 1,0 { e/start = ui/zeit - D64(Max(e/dauer - 1,0; 0,0)). }
+        wenn e/geschlossen ∨ (RestDauer(ui; e) <= 0,0 ∧ ¬e/hält)
         {
+            wenn fokussiert ∧ ui/InFokusreihe(z/fokus_vorher) { ui/FordereFokus(z/fokus_vorher). }
             e/text/Freigeben().
+            e/aktion/Freigeben().
             z/einträge/Entfernen(j).
         }
         sonst { j += 1. }
     }
+    wenn ¬im_stapel { z/fokus_vorher = ui/fokus. }
     wenn z/einträge/länge == 0 { ergo. }
     t | *Farbtafel = &ui/palette/aktuell.
     ## unten rechts: der Ankerpunkt liegt in der Ecke, die Platzierung klappt die Ebene nach innen
@@ -724,8 +837,10 @@ BaueMeldungen || (ui | *Wieland)
         für j2 | 0..z/einträge/länge
         {
             e | *MeldungsEintrag = &z/einträge[N64(j2)].
-            ablauf | D32 = e/dauer - D32(ui/zeit - e/start).
-            wenn ablauf < nächste { nächste = ablauf. }
+            ablauf | D32 = RestDauer(ui; e).
+            wenn e/hält { ablauf = GROSS. }
+            ## zum Ausblenden wach sein
+            wenn ablauf < GROSS { nächste = Min(nächste; Max(ablauf - 0,3; 0,0)). }
             token | FarbToken = /Hinweis.
             symbol | SymbolArt = /Info.
             weiche e/art
@@ -737,11 +852,12 @@ BaueMeldungen || (ui | *Wieland)
             }
             farbe | Farbe = ui/Farbe(token).
             ## Ein- und Ausblenden an den Rändern der Lebenszeit
-            alpha | D32 = Begrenze(D32(ui/zeit - e/start) : 0,2; 0,0; 1,0).
+            alpha | D32 = Begrenze(D32(ui/zeit - e/gezeigt) : 0,2; 0,0; 1,0).
             wenn ablauf < 0,3 { alpha = Min(alpha; Max(ablauf : 0,3; 0,0)). }
             wenn alpha < 1,0 { ui/Animiert(). }
             m | Kastenstil = {
                 /art = /Zeile; /breite = /Füllen; /quer = /Mitte; /innenabstand = 12,0; /abstand = 10,0;
+                /kennung = MeldungsTeil(e/nummer; »meldung«); /interaktiv = wahr;
                 /dekor = {
                     /füllung = MitAlpha(ui/Farbe(/FlächeErhöht); alpha); /rand_farbe = MitAlpha(ui/Farbe(/RahmenLeise); alpha);
                     /rand_breite = 1,0; /radius = t/radius_feld; /erhebung = /Schwebend
@@ -752,11 +868,25 @@ BaueMeldungen || (ui | *Wieland)
                 ui/Symbolblatt(symbol; 18,0; MitAlpha(farbe; alpha)).
                 ui/Textblatt(e/text/AlsText(); { /größe = t/text_körper; /umbruch = wahr }; MitAlpha(ui/Farbe(/Vordergrund); alpha);
                              { /breite = /Füllen }).
-                kid | Kennung = KennungVonText(»schließen«; e/nummer).
+                wenn e/aktion/länge > 0
+                {
+                    aid | Kennung = MeldungsTeil(e/nummer; »aktion«).
+                    wenn ui/KnopfKern(aid; e/aktion/AlsText(); { /größe = /Klein })/geklickt
+                    {
+                        z/gewählt = e/nummer.
+                        e/geschlossen = wahr.
+                        ui/Animiert().
+                    }
+                }
+                kid | Kennung = MeldungsTeil(e/nummer; »schließen«).
                 ki | Interaktion = ui/KnopfKern(kid; »«; { /art = /Geist; /größe = /Klein; /symbol = /Etwas(/Kreuz) };
                                                 { /nur_symbol = wahr }).
                 ui/MeldeZugang(kid; /Knopf; »Schließen«).
-                wenn ki/geklickt { e/geschlossen = wahr. }
+                wenn ki/geklickt
+                {
+                    e/geschlossen = wahr.
+                    ui/Animiert().
+                }
             }
         }
     }

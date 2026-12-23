@@ -1,0 +1,140 @@
+## Beispielprogramm: std/wieland — ein Formular, das Eingaben prüft, ohne Fenster bedient
+## Aufruf: e/sss d/beispiel_wieland_formular.sss
+##
+## `Formularfeld` zeigt Beschriftung, Pflichtstern und Hilfe oder Fehler; das Element darin bekommt Namen, Beschreibung und
+## roten Rand von selbst. Die Eingabetaste schickt ab (`KnopfStil/standard`). Beim Absenden prüft das Programm und setzt den
+## Fokus auf das erste falsche Feld. Danach nimmt »Rückgängig« in der Meldung die Anmeldung zurück.
+
+#import "std/wieland.sss".
+#import "std/grafik/software.sss".
+#import "std/fenster.sss".
+#import "std/speicher.sss".
+#import "std/ea.sss".
+#import "std/text.sss".
+
+Anmeldung || schablone
+{
+    name, email | Textwirt.
+    personen | D64 = 1,0.
+    ##* Erst nach dem ersten Absenden stehen Fehler da, danach folgen sie jeder Änderung
+    geprüft | Bool.
+    angemeldet | Bool.
+    meldung | N64.
+}
+
+NameFehler || (a | *Anmeldung) -> Text
+{
+    wenn a/name/länge == 0 { ergo »Wie heißt du?«. }
+    ergo »«.
+}
+EmailFehler || (a | *Anmeldung) -> Text
+{
+    wenn a/email/länge == 0 { ergo »Ohne Adresse kommt keine Bestätigung an«. }
+    wenn ¬a/email/AlsText()/Enthält(»@«) { ergo »Es fehlt das @, etwa name@beispiel.de«. }
+    ergo »«.
+}
+
+Bauen || (ui | *Wieland; a | *Anmeldung)
+{
+    name_fehler | Text = »«.
+    email_fehler | Text = »«.
+    für 0..3
+    {
+        mit ui/Einzelbild(420,0; 420,0; 1,0; 0,05)
+        {
+            wenn a/geprüft
+            {
+                name_fehler = NameFehler(a).
+                email_fehler = EmailFehler(a).
+            }
+            mit ui/Spalte({ /breite = /Füllen; /innenabstand = 16,0; /abstand = ABSTAND_FELDER })
+            {
+                mit ui/Formularfeld(»Name«; { /pflicht = wahr; /fehler = name_fehler }) { ui/Textfeld(»name«; &a/name). }
+                mit ui/Formularfeld(»E-Mail«; { /pflicht = wahr; /hilfe = »Dorthin geht die Bestätigung«; /fehler = email_fehler })
+                {
+                    ui/Textfeld(»email«; &a/email; { /platzhalter = »name@beispiel.de« }).
+                }
+                mit ui/Formularfeld(»Personen«) { ui/Zahlenfeld(»personen«; &a/personen; { /klein = 1,0; /groß = 9,0 }). }
+                wenn ui/Knopf(»Anmelden«; { /art = /Primär; /standard = wahr })
+                {
+                    a/geprüft = wahr.
+                    wenn NameFehler(a)/länge > 0 { ui/FordereFokus(ui/Kennung(»name«)). }
+                    sonst wenn EmailFehler(a)/länge > 0 { ui/FordereFokus(ui/Kennung(»email«)). }
+                    sonst
+                    {
+                        a/angemeldet = wahr.
+                        a/meldung = ui/MeldungMitAktion(»Du bist angemeldet«; »Rückgängig«; /Erfolg).
+                    }
+                }
+            }
+            wenn ui/AktionGewählt(a/meldung) { a/angemeldet = unwahr. }
+        }
+    }
+}
+
+Drücke || (ui | *Wieland; a | *Anmeldung; taste | Taste)
+{
+    ui/TasteGedrückt({ /taste = taste }).
+    Bauen(ui; a).
+}
+Tippe || (ui | *Wieland; a | *Anmeldung; text | Text)
+{
+    für i | 0..text/länge { ui/TextEingabe(Zeichen(text/daten[N64(i)])). }
+    Bauen(ui; a).
+}
+
+##* Sagt, was ein Hilfsmittel vom Element mit dem Fokus erfährt
+Zeige || (ui | *Wieland; a | *Anmeldung; was | Text)
+{
+    weiche ui/HoleZugang(ui/fokus)
+    {
+        /Etwas(z) => { AusgabeZeile(»{}: {}, ›{}‹; angemeldet {}«; was; z/name; z/beschreibung; a/angemeldet). }
+        /Nichts => { AusgabeZeile(»{}: kein Fokus; angemeldet {}«; was; a/angemeldet). }
+    }
+}
+
+Ausführen || () -> G32
+{
+    ## Ohne Haldenwirt (so läuft das Beispiel auch in WebAssembly): eine feste Arena für alles
+    speicher | [917504]N8.
+    arena | Arenawirt = Arenawirt/Neu(speicher).
+    mit umgebung/speicherwirt = &arena
+    {
+        einheit | Softwaregrafikeinheit = Softwaregrafikeinheit/Neu().
+        final einheit/Freigeben().
+        satz; f |= Schriftsatz/Neu(&einheit).
+        wenn f/IstNio() { ergo 1. }
+        final satz/Freigeben().
+        satz/seitengröße = 64.
+        ui; g |= Wieland/Neu().
+        wenn g/IstNio() { ergo 2. }
+        final ui/Freigeben().
+        ui/SetzeSchriften(&satz).
+        ui/palette/SetzeReduzierteBewegung(wahr).
+        ui/zugang_an = wahr.
+
+        a | Anmeldung = { /name = Textwirt/Neu(); /email = Textwirt/Neu() }.
+        final a/name/Freigeben().
+        final a/email/Freigeben().
+
+        Bauen(&ui; &a).
+        Drücke(&ui; &a; /Tabulator).
+        Zeige(&ui; &a; »Tab«).
+        Drücke(&ui; &a; /Eingabe).
+        Zeige(&ui; &a; »Leer abgeschickt«).
+        Tippe(&ui; &a; »Ada«).
+        Drücke(&ui; &a; /Eingabe).
+        Zeige(&ui; &a; »Mit Namen abgeschickt«).
+        Tippe(&ui; &a; »ada«).
+        Zeige(&ui; &a; »Beim Tippen«).
+        Tippe(&ui; &a; »@beispiel.de«).
+        Zeige(&ui; &a; »Berichtigt«).
+        Drücke(&ui; &a; /Eingabe).
+        Zeige(&ui; &a; »Abgeschickt«).
+        ui/FordereFokus(MeldungsTeil(a/meldung; »aktion«)).
+        Bauen(&ui; &a).
+        Drücke(&ui; &a; /Eingabe).
+        Zeige(&ui; &a; »Rückgängig«).
+    }
+    ergo 0.
+}

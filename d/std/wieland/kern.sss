@@ -335,6 +335,20 @@ Zugangsangabe || schablone
     kennung | Kennung.
     rolle | Zugangsrolle.
     name | Text.
+    ##* Was im Formularfeld darunter steht: der Fehler, sonst die Hilfe
+    beschreibung | Text.
+    ##* Das Formularfeld nennt einen Fehler
+    fehlerhaft | Bool.
+    pflicht | Bool.
+}
+
+##* Das offene Formularfeld: Das erste Eingabeelement darin übernimmt Namen, Beschreibung und roten Rand (`Formularfeld`)
+Formularkontext || schablone
+{
+    offen, fehlerhaft, pflicht | Bool.
+    name, beschreibung | Text.
+    ##* Das Element, zu dem das Formularfeld gehört, sobald es sich gemeldet hat
+    ziel | Kennung.
 }
 
 ##* Was die Schale nach einem Einzelbild tun soll
@@ -689,6 +703,7 @@ Wieland || schablone
     ##* Sammelt Namen und Rollen (`zugang`), solange ein Hilfsmittel oder eine Prüfung zuhört
     zugang_an | Bool.
     zugang | Liste[Zugangsangabe].
+    formular | Formularkontext.
     ##* Läuft in jedem `BeendeEinzelbild` vor der Anordnung; die Meldungen hängen sich hier ein, damit ihr Stapel von
     ##* selbst gebaut wird (siehe `Meldung` in `überlagerung.sss`)
     vor_anordnung | Option[(*Wieland)].
@@ -1073,6 +1088,7 @@ impl Wieland
         ego/oberste_schicht_vorher = ego/oberste_schicht.
         ego/oberste_schicht = 0.
         ego/zugang/länge = 0.
+        ego/formular = {}.
         ego/kurzinfo/neu = 0.
         ego/kurzinfo/rang = /Keiner.
         ego/escape_gedrückt = unwahr.
@@ -2291,11 +2307,23 @@ impl Wieland
     ##* Name und `/Unbekannt` lassen stehen, was schon da ist.
     MeldeZugang || (*ego; kennung | Kennung; rolle | Zugangsrolle; name | Text)
     {
+        f | *Formularkontext = &ego/formular.
+        wenn f/offen ∧ f/ziel == 0 { f/ziel = kennung. }
         wenn ¬ego/zugang_an { ergo. }
         b | Beschriftung = Beschriftung/Von(name).
         anzeige | Text = b/anzeige.
         ## `»##saat«` zeigt nichts an und heißt trotzdem so
         wenn anzeige/länge == 0 ∧ name/länge > 2 { anzeige = name/Teiltext(2; name/länge). }
+        im_formular | Bool = f/offen ∧ f/ziel == kennung.
+        wenn im_formular ∧ f/name/länge > 0
+        {
+            ## was seinen Namen selbst zeigt, behält ihn
+            weiche rolle
+            {
+                /Knopf ∨ /Umschaltknopf ∨ /Kontrollkästchen ∨ /Schalter ∨ /Auswahlpunkt ∨ /Option ∨ /Reiter ∨ /Verweis => {}
+                sonst => { anzeige = f/name. }
+            }
+        }
         für i | 0..ego/zugang/länge
         {
             z | *Zugangsangabe = &ego/zugang[N64(i)].
@@ -2306,7 +2334,14 @@ impl Wieland
                 ergo.
             }
         }
-        ego/zugang/Anhängen({ /kennung = kennung; /rolle = rolle; /name = ego/KopiereText(anzeige) }).
+        neu | Zugangsangabe = { /kennung = kennung; /rolle = rolle; /name = ego/KopiereText(anzeige) }.
+        wenn im_formular
+        {
+            neu/beschreibung = f/beschreibung.
+            neu/fehlerhaft = f/fehlerhaft.
+            neu/pflicht = f/pflicht.
+        }
+        ego/zugang/Anhängen(neu).
     }
 
     ##* Name und Rolle des Elements in diesem Einzelbild; `/Nichts`, wenn es nichts gemeldet hat oder niemand zuhört

@@ -342,6 +342,20 @@ mit ui/TextfeldKern(»Link##url«; &url; { /vorsatz = »https://« }; &erg)
 }
 ```
 
+The label of a `Textfeld`, `Auswahlfeld`, `Schieberegler` or picker is only its id and is not drawn. `Formularfeld` draws one:
+the label on top, your control in the block, and the hint or the error below. The first control inside takes the label as
+its accessible name, the text below as its description and, with an error, a red border. A click on the label focuses it.
+The program decides when to check and what to say. Put several fields in a column with `/abstand = ABSTAND_FELDER` (16) and
+groups of them with `ABSTAND_FELDGRUPPEN` (24). `d/beispiel_wieland_formular.sss` checks a form and focuses the first
+wrong field.
+
+```sss fragment
+mit ui/Formularfeld(»Email«; { /pflicht = wahr; /hilfe = »We send the receipt there«; /fehler = fehler })
+{
+    ui/Textfeld(»email«; &email; { /platzhalter = »name@example.com« }).
+}
+```
+
 Overlays float above the main tree in their own layers, get input first and stay inside the view. `Auswahlfeld`
 opens a list under the field (`Hoch`, `Runter`, `Pos1`, `Ende`, `Eingabe`, `Escape`, or a click); typing jumps to the
 next option that starts with it. `Kurzinfo(ui/Kennung(…); text)` shows a tip when the pointer rests on its target for half
@@ -354,8 +368,10 @@ topmost layer: first an open list, then the dialog.
 A button with `/standard = wahr` is the default button of its layer: `Eingabe` in a single-line field of the same dialog
 triggers it in the next frame. A field whose `bestätigt` you handle yourself keeps the key with `/eigene_eingabe = wahr`.
 See `d/beispiel_wieland_hauptknopf.sss`.
-`Meldung(text; art; dauer)` queues a toast at the bottom right; the stack builds itself every frame and expires with
-time. `Register` shows tabs with a marker that glides to the new choice.
+`Meldung(text; art; dauer)` queues a toast at the bottom right; the stack builds itself every frame. Without `dauer` a
+toast stays four to ten seconds depending on its length, and `/Gefahr` stays until it is closed. The clock stops while
+the pointer or the focus is on it. `nr = ui/MeldungMitAktion(»Row deleted«; »Undo«)` adds a button, and
+`ui/AktionGewählt(nr)` is `wahr` in one frame after it was chosen. `Register` shows tabs with a marker that glides to the new choice.
 
 ```sss fragment
 mit d |= ui/Dialog(»Delete?##dlg«; &offen)

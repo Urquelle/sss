@@ -1089,6 +1089,22 @@ stdlib_prüfer_wieland_bedienung_hauptknopf_prüfen(SPF_schöpfer_t* schöpfer, 
 }
 
 Prüfung_Ergebnis
+stdlib_prüfer_wieland_bedienung_formular_prüfen(SPF_schöpfer_t* schöpfer, Stdlib_Prüfer* prüfer)
+{
+    (void)schöpfer;
+    (void)prüfer;
+    return qs_stdlib_programm_prüfen("t/stdlib/wieland_bedienung_formular.sss");
+}
+
+Prüfung_Ergebnis
+stdlib_prüfer_wieland_bedienung_meldungen_prüfen(SPF_schöpfer_t* schöpfer, Stdlib_Prüfer* prüfer)
+{
+    (void)schöpfer;
+    (void)prüfer;
+    return qs_stdlib_programm_prüfen("t/stdlib/wieland_bedienung_meldungen.sss");
+}
+
+Prüfung_Ergebnis
 stdlib_prüfer_wieland_bedienung_offen_prüfen(SPF_schöpfer_t* schöpfer, Stdlib_Prüfer* prüfer)
 {
     (void)schöpfer;
@@ -1558,6 +1574,8 @@ stdlib_prüfer_alle_prüfungen_ausführen(SPF_schöpfer_t* schöpfer, Stdlib_Pr�
     stdlib_prüfer_mit_anspruch_ausführen(schöpfer, prüfer, bis_text("std/wieland: Blättern mit Tastatur, Rad und Bahn, der Fokus bleibt in der Sicht"), stdlib_prüfer_wieland_bedienung_blättern_prüfen, ausgabe, QS_ANSPRUCH_GROẞ);
     stdlib_prüfer_mit_anspruch_ausführen(schöpfer, prüfer, bis_text("std/wieland: Fokusgruppen, Register, Auswahlliste, Kurzinfo, Griffe, Namen"), stdlib_prüfer_wieland_bedienung_tastatur_prüfen, ausgabe, QS_ANSPRUCH_GROẞ);
     stdlib_prüfer_mit_anspruch_ausführen(schöpfer, prüfer, bis_text("std/wieland: Die Eingabetaste löst den Hauptknopf der Schicht aus"), stdlib_prüfer_wieland_bedienung_hauptknopf_prüfen, ausgabe, QS_ANSPRUCH_GROẞ);
+    stdlib_prüfer_mit_anspruch_ausführen(schöpfer, prüfer, bis_text("std/wieland: Formularfeld mit allen Arten von Eingaben"), stdlib_prüfer_wieland_bedienung_formular_prüfen, ausgabe, QS_ANSPRUCH_GROẞ);
+    stdlib_prüfer_mit_anspruch_ausführen(schöpfer, prüfer, bis_text("std/wieland: Meldungen mit Aktion und ihre Dauer"), stdlib_prüfer_wieland_bedienung_meldungen_prüfen, ausgabe, QS_ANSPRUCH_GROẞ);
     stdlib_prüfer_mit_anspruch_ausführen(schöpfer, prüfer, bis_text("std/wieland: Bekannte Mängel der Bedienung"), stdlib_prüfer_wieland_bedienung_offen_prüfen, ausgabe, QS_ANSPRUCH_GROẞ);
     stdlib_prüfer_mit_anspruch_ausführen(schöpfer, prüfer, bis_text("std/wieland: Das Mausrad hat genau einen Empfänger"), stdlib_prüfer_wieland_mausrad_prüfen, ausgabe, QS_ANSPRUCH_GROẞ);
     stdlib_prüfer_mit_anspruch_ausführen(schöpfer, prüfer, bis_text("std/wieland: Der Textvorrat ändert kein Ergebnis"), stdlib_prüfer_wieland_textvorrat_prüfen, ausgabe, QS_ANSPRUCH_GROẞ);

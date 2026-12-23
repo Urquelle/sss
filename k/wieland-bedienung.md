@@ -239,7 +239,11 @@ Zugangsknoten || schablone
 
 Der Baum ist plattformfrei und entsteht nur, wenn ihn jemand liest. Er nützt auch ohne Bildschirmleser: Prüfungen finden Elemente über Rolle und Namen statt über Kennungen.
 
-**Formularfeld:** Es umschließt ein beliebiges Eingabeelement. Das innere Element bekommt den Namen, bei Fehlern den roten Rand und die Beschreibung, ohne neue Parameter.
+**Formularfeld:** *Umgesetzt mit `sss-h38z.9`.* Es umschließt ein beliebiges Eingabeelement. Das innere Element bekommt den Namen, bei Fehlern den roten Rand und die Beschreibung, ohne neue Parameter.
+
+- Dazu gehört das erste Element, das sich mit `MeldeZugang` meldet. Was seinen Namen selbst zeigt (`Kontrollkästchen`, `Segmentauswahl`), behält ihn.
+- Mit Fokus zeigt das Feld den Fokusring statt des roten Rands; der Fehler steht weiter darunter.
+- Ein Klick auf die Beschriftung setzt den Fokus in das Element.
 
 ```sss
 FormularfeldStil || schablone
@@ -257,14 +261,14 @@ mit ui/Formularfeld(»E-Mail«; { /pflicht = wahr; /hilfe = »Dorthin geht die R
 }
 ```
 
-Abstände: 6 Punkte innerhalb des Felds, 16 zwischen Feldern, 24 zwischen Gruppen. Das behebt R3. Eine Fehlermeldung ersetzt den Hilfetext am selben Platz, damit nichts springt.
+Abstände: 6 Punkte innerhalb des Felds, 16 zwischen Feldern (`ABSTAND_FELDER`), 24 zwischen Gruppen (`ABSTAND_FELDGRUPPEN`). Das behebt R3. Eine Fehlermeldung ersetzt den Hilfetext am selben Platz, damit nichts springt.
 
-**Kurzinfo:** `Symbolknopf` zeigt seinen Namen von selbst. Kurzinfos erscheinen auch bei Tastaturfokus, bleiben stehen, solange der Zeiger auf ihnen liegt, und schließen mit Escape. *Umgesetzt mit `sss-h38z.8`:* Es steht höchstens eine im Bild, der Zeiger geht dem Fokus vor. Rolle und Name meldet jede Komponente mit `MeldeZugang`, gesammelt wird nur bei `zugang_an`; `eltern`, `wert` und `beschreibung` fehlen noch.
+**Kurzinfo:** `Symbolknopf` zeigt seinen Namen von selbst. Kurzinfos erscheinen auch bei Tastaturfokus, bleiben stehen, solange der Zeiger auf ihnen liegt, und schließen mit Escape. *Umgesetzt mit `sss-h38z.8`:* Es steht höchstens eine im Bild, der Zeiger geht dem Fokus vor. Rolle und Name meldet jede Komponente mit `MeldeZugang`, gesammelt wird nur bei `zugang_an`; `beschreibung`, `pflicht` und `fehlerhaft` kommen aus dem Formularfeld; `eltern`, `wert` und `rahmen` fehlen noch.
 
-**Meldung:** Sie hält an, solange Zeiger oder Fokus auf ihr liegt. Der Standard für `dauer` wird 0: nach der Textlänge, und Fehler bleiben stehen, bis man sie schließt. Eine Aktion wie »Rückgängig« bekommt eine eigene Form:
+**Meldung:** *Umgesetzt mit `sss-h38z.9`.* Sie hält an, solange Zeiger oder Fokus auf ihr liegt; danach bleibt sie noch mindestens eine Sekunde. Der Standard für `dauer` ist 0: nach der Textlänge (vier bis zehn Sekunden, mit Aktion mindestens acht), und Fehler bleiben stehen, bis man sie schließt. Im vollen Stapel weichen Fehler zuletzt. Geht eine Meldung mit dem Fokus, bekommt ihn zurück, wer ihn vorher hatte. Eine Aktion wie »Rückgängig« bekommt eine eigene Form:
 
 ```sss
-MeldungMitAktion || (*ego; text | Text; aktion | Text; art | Hinweisart = /Info; dauer | D32 = 0,0) -> N32
+MeldungMitAktion || (*ego; text | Text; aktion | Text; art | Hinweisart = /Info; dauer | D32 = 0,0) -> N64
 
 nr = ui/MeldungMitAktion(»Zeile gelöscht«; »Rückgängig«).
 wenn ui/AktionGewählt(nr) { … }
@@ -330,7 +334,7 @@ Umfang: **klein** = wenige Stellen, **mittel** = eine Datei oder ein Baustein, *
 | **1 Falsche Wirkung** | Schichten (6.2), geordnete Eingaben (6.3), doppelte Kennungen (6.4), `Schließwunsch` | F1–F7, E2, E3, E6 | groß | Escape schließt immer genau die oberste Schicht; »Speichern« ist in jedem Fenster ab 360 × 300 erreichbar |
 | **2 Lesbarkeit** | Maßnahmen aus 6.7 | L1–L8 | mittel | alle Paare in 2 × 8 Farbtafeln erfüllen den Richtwert; kein Ziel unter 24 Punkten; kein abgeschnittener Text in der Galerie |
 | **3 Tastatur** | Fokusgruppen, Folgen, Blättern (6.5), Tippsuche, Kurzinfo bei Fokus | E4, E5, E7–E9, R1, R5, R6 | mittel | jede Galerieseite ist ohne Maus bedienbar und der Fokus nie außerhalb der Sicht |
-| **4 Formulare und Rückmeldung** | `Formularfeld`, `MeldungMitAktion`, Beispiel mit Prüfung der Eingaben | R2–R4, A5 | mittel | ein Formular mit Fehlern braucht keinen eigenen Zeichencode |
+| **4 Formulare und Rückmeldung** (umgesetzt, `sss-h38z.9`) | `Formularfeld`, `MeldungMitAktion`, Beispiel mit Prüfung der Eingaben | R2–R4, A5 | mittel | ein Formular mit Fehlern braucht keinen eigenen Zeichencode |
 | **5 Anpassen** | Palettenvorgabe, Dichte, Schriftfaktor, Systemwerte, Sprachtafel, Fensterwerte | R7, A1–A3, A6 | groß | die Galerie läuft auf Englisch, mit eigener Farbe und bei Schriftfaktor 1,5 |
 | **6 Hilfsmittel** | Zugangsbaum, UI Automation, Eingabemethoden | E1, E10 | groß | ein Bildschirmleser liest und bedient das Beispiel »Aufgaben« |
 

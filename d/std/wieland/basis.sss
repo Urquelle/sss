@@ -80,6 +80,63 @@ KnopfStil || schablone
     standard | Bool.
 }
 
+##* Beschreibung eines Formularfelds
+FormularfeldStil || schablone
+{
+    ##* Erklärt vorab, was erwartet wird; steht unter dem Feld
+    hilfe | Text.
+    ##* Was falsch ist und wie es richtig geht; steht anstelle der Hilfe. Leer heißt gültig.
+    fehler | Text.
+    ##* Zeigt einen Stern hinter der Beschriftung; prüfen muss das Programm
+    pflicht | Bool.
+    ##* Standard: füllt die Breite
+    breite | Maß.
+}
+
+##* Abstände in einem Formular, als `/abstand` der Spalte: Was zusammengehört, steht enger als das Nächste. Innerhalb eines
+##* Formularfelds sind es sechs Punkte.
+ABSTAND_FELDER || 16,0.
+ABSTAND_FELDGRUPPEN || 24,0.
+
+##* Ein offenes Formularfeld; `Beende` setzt Hilfe oder Fehler darunter
+FormularfeldRahmen || schablone
+{
+    ui | *Wieland.
+    ##* Der Kontext darum, meist keiner
+    vorher | Formularkontext.
+    ##* Ein Klick auf die Beschriftung gibt dem Element darin den Fokus
+    geklickt | Bool.
+}
+
+impl MitRahmen für FormularfeldRahmen
+{
+    Beende || (*ego)
+    {
+        ui | *Wieland = ego/ui.
+        f | Formularkontext = ui/formular.
+        ui/formular = ego/vorher.
+        wenn ego/geklickt ∧ f/ziel != 0 ∧ ui/InFokusreihe(f/ziel)
+        {
+            ui/FordereFokus(f/ziel).
+            ui/Animiert().
+        }
+        wenn f/beschreibung/länge > 0
+        {
+            s | Textstil = { /größe = ui/Maße()/text_sm; /umbruch = wahr }.
+            wenn f/fehlerhaft
+            {
+                mit ui/Zeile({ /breite = /Füllen; /abstand = 6,0; /quer = /Anfang })
+                {
+                    ui/Symbolblatt(/KreisWarnung; 14,0; ui/Farbe(/Gefahr)).
+                    ui/Textblatt(f/beschreibung; s; ui/Farbe(/Gefahr); { /breite = /Füllen }).
+                }
+            }
+            sonst { ui/Textblatt(f/beschreibung; s; ui/Farbe(/TextSekundär); { /breite = /Füllen }). }
+        }
+        ui/anordnung/Schließe().
+    }
+}
+
 ##* Die Art eines Hinweises: Hinweiskasten
 Hinweisart || variante(N8)
 {
@@ -502,10 +559,43 @@ impl Wieland
         }
     }
 
+    ##* Ein Feld im Formular: die Beschriftung darüber, das Eingabeelement im Block, darunter die Hilfe oder der Fehler. Das
+    ##* erste Element darin gehört dazu, ohne eigene Angaben: Es bekommt den Namen, bei einem Fehler den roten Rand (mit
+    ##* Fokus den Fokusring) und den Fokus bei einem Klick auf die Beschriftung. Der Fehler ersetzt die Hilfe am selben
+    ##* Platz, damit nichts springt. Mehrere Felder stehen in einer Spalte mit `/abstand = ABSTAND_FELDER`.
+    ##*
+    ##*     mit ui/Formularfeld(»E-Mail«; { /pflicht = wahr; /hilfe = »Dorthin geht die Rechnung«; /fehler = fehler })
+    ##*     {
+    ##*         ui/Textfeld(»email«; &email).
+    ##*     }
+    Formularfeld || (*ego; beschriftung | Text; stil | FormularfeldStil = {}) -> FormularfeldRahmen
+    {
+        t | *Farbtafel = ego/Maße().
+        b | Beschriftung = Beschriftung/Von(beschriftung).
+        id | Kennung = ego/KennungAus(ego/Kennung(beschriftung); »formularfeld«).
+        k | Kastenstil = { /art = /Spalte; /breite = stil/breite; /abstand = 6,0; /quer = /Anfang }.
+        wenn MaßArt(k/breite) == 0 { k/breite = /Füllen. }
+        ego/anordnung/Öffne(k).
+        mit ego/Zeile({ /abstand = 4,0; /kennung = id; /interaktiv = wahr })
+        {
+            ego/Textblatt(b/anzeige; { /rolle = /Mittel; /größe = t/text_körper; /umbruch = wahr }; ego/Farbe(/Vordergrund)).
+            wenn stil/pflicht { ego/Textblatt(»*«; { /rolle = /Mittel; /größe = t/text_körper }; ego/Farbe(/Gefahr)). }
+        }
+        erg | FormularfeldRahmen = { /ui = ego; /vorher = ego/formular; /geklickt = ego/Interagiere(id)/geklickt }.
+        beschreibung | Text = stil/fehler.
+        wenn beschreibung/länge == 0 { beschreibung = stil/hilfe. }
+        ego/formular = {
+            /offen = wahr; /fehlerhaft = stil/fehler/länge > 0; /pflicht = stil/pflicht;
+            /name = ego/KopiereText(b/anzeige); /beschreibung = ego/KopiereText(beschreibung)
+        }.
+        ergo erg.
+    }
+
     ##* Der Rand eines Felds, kräftiger als der eines Knopfs: So ist es als Eingabe zu erkennen. `schweben` (0..1) dunkelt
-    ##* ihn nach.
+    ##* ihn nach. In einem Formularfeld mit Fehler ist er rot.
     Feldrand || (*ego; schweben | D32) -> Farbe
     {
+        wenn ego/formular/offen ∧ ego/formular/fehlerhaft { ergo ego/Farbe(/Gefahr). }
         ergo FarbeMischen(ego/Farbe(/RahmenStark); ego/Farbe(/TextGedämpft); schweben).
     }
 

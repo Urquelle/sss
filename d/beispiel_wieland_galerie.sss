@@ -48,6 +48,7 @@ Galerie || schablone
     richtung | G32.
 
     ## Eingaben
+    email | Textwirt.
     notiz | Textwirt.
     menge | D64.
     betrag | G64.
@@ -87,6 +88,8 @@ Galerie || schablone
     aktion | Textwirt.
     filter, nur_offene, schublade, palette, erweitert | Bool.
     akkordeon, tour | G32.
+    ## die Meldung, deren Aktion noch gilt
+    meldung | N64.
 
     ## Abzeichen
     ungelesen | N64 = 97.
@@ -186,6 +189,7 @@ impl Galerie
     Neu || () -> Galerie
     {
         g | Galerie = { /b_paare = Schlüsselwerte/Neu() }.
+        g/email = Textwirt/Neu().
         g/notiz = Textwirt/Neu().
         g/schlagwörter = Liste[Textwirt]/Neu().
         g/code = Textwirt/Neu().
@@ -324,6 +328,7 @@ impl Galerie
 
     Freigeben || (*ego)
     {
+        ego/email/Freigeben().
         ego/notiz/Freigeben().
         ego/dg_meldung/Freigeben().
         ego/w_muster/Freigeben().
@@ -380,34 +385,40 @@ DatumsStil || (g | *Galerie) -> DatumStil
 
 EingabenSeite || (ui | *Wieland; g | *Galerie)
 {
-    Titel(ui; »Notiz«).
-    ui/Textbereich(»Notiz##notiz«; &g/notiz; { /zeilen = 4; /platzhalter = »Mehrere Zeilen sind möglich«; /max_länge = 500 }).
-    ui/Nebentext(TextFormat(ui; »{} Bytes«; g/notiz/AlsText()/länge)).
-
-    Titel(ui; »Menge«).
-    ui/Zahlenfeld(»Menge##menge«; &g/menge; {
-        /breite = /Punkt(200,0); /klein = 0,0; /groß = 100,0; /schritt = 0,5; /nachkomma = 1; /einheit = »kg«;
-        /symbol = /Etwas(/Paket)
-    }).
-    ui/Nebentext(TextFormat(ui; »Wert: {}«; g/menge)).
-
-    Titel(ui; »Preis«).
-    ui/Währungsfeld(»Preis##betrag«; &g/betrag; { /breite = /Punkt(200,0); /mit_stufen = wahr; /schritt = 1,0 }).
-    ui/Nebentext(TextFormat(ui; »{} Cent«; g/betrag)).
-
-    Titel(ui; »Schlagwörter«).
-    ui/Schlagwortfeld(»Schlagwörter##wörter«; &g/schlagwörter; { /breite = /Punkt(360,0); /platzhalter = »Wort, Eingabetaste«; /max_anzahl = 6 }).
-    ui/Nebentext(TextFormat(ui; »{} Schlagwörter«; g/schlagwörter/länge)).
-
-    Titel(ui; »Einmalcode«).
-    code | EinmalcodeErgebnis = ui/Einmalcode(»Code##code«; &g/code; { /stellen = 6; /gruppe = 3 }).
-    wenn code/vollständig
+    mit ui/Spalte({ /breite = /Füllen; /max_breite = 460,0; /abstand = ABSTAND_FELDER })
     {
-        ui/Nebentext(TextFormat(ui; »Code vollständig: {}«; g/code/AlsText())).
-    }
-    sonst
-    {
-        ui/Nebentext(»Sechs Ziffern; ein eingefügter Code füllt alle Stellen.«).
+        ## der Fehler steht da, sobald etwas Falsches im Feld ist, und verschwindet mit der Berichtigung
+        fehler | Text = »«.
+        wenn g/email/länge > 0 ∧ ¬g/email/AlsText()/Enthält(»@«) { fehler = »Es fehlt das @, etwa name@beispiel.de«. }
+        mit ui/Formularfeld(»E-Mail«; { /pflicht = wahr; /hilfe = »Dorthin geht die Bestätigung«; /fehler = fehler })
+        {
+            ui/Textfeld(»email##email«; &g/email; { /platzhalter = »name@beispiel.de«; /symbol = /Etwas(/Post) }).
+        }
+        mit ui/Formularfeld(»Notiz«; { /hilfe = TextFormat(ui; »{} von 500 Bytes«; g/notiz/AlsText()/länge) })
+        {
+            ui/Textbereich(»Notiz##notiz«; &g/notiz; { /zeilen = 4; /platzhalter = »Mehrere Zeilen sind möglich«; /max_länge = 500 }).
+        }
+        mit ui/Formularfeld(»Menge«; { /hilfe = TextFormat(ui; »Wert: {}«; g/menge) })
+        {
+            ui/Zahlenfeld(»Menge##menge«; &g/menge; {
+                /breite = /Punkt(200,0); /klein = 0,0; /groß = 100,0; /schritt = 0,5; /nachkomma = 1; /einheit = »kg«;
+                /symbol = /Etwas(/Paket)
+            }).
+        }
+        mit ui/Formularfeld(»Preis«; { /hilfe = TextFormat(ui; »{} Cent«; g/betrag) })
+        {
+            ui/Währungsfeld(»Preis##betrag«; &g/betrag; { /breite = /Punkt(200,0); /mit_stufen = wahr; /schritt = 1,0 }).
+        }
+        mit ui/Formularfeld(»Schlagwörter«; { /hilfe = TextFormat(ui; »{} von 6 Schlagwörtern«; g/schlagwörter/länge) })
+        {
+            ui/Schlagwortfeld(»Schlagwörter##wörter«; &g/schlagwörter; { /breite = /Punkt(360,0); /platzhalter = »Wort, Eingabetaste«; /max_anzahl = 6 }).
+        }
+        hilfe | Text = »Sechs Ziffern; ein eingefügter Code füllt alle Stellen.«.
+        wenn g/code/länge == 6 { hilfe = TextFormat(ui; »Code vollständig: {}«; g/code/AlsText()). }
+        mit ui/Formularfeld(»Einmalcode«; { /hilfe = hilfe })
+        {
+            ui/Einmalcode(»Code##code«; &g/code; { /stellen = 6; /gruppe = 3 }).
+        }
     }
 }
 
@@ -848,6 +859,14 @@ EinblendungenSeite || (ui | *Wieland; g | *Galerie)
         wenn ui/Knopf(»Tour«; { /art = /Geist; /symbol = /Etwas(/Kompass) }) { g/tour = 0. }
     }
     ui/Nebentext(TextFormat(ui; »Zuletzt: {}«; g/aktion/AlsText())).
+
+    Titel(ui; »Meldungen: bleiben unter dem Zeiger stehen, Fehler bis zum Schließen«).
+    mit ui/Zeile({ /abstand = 8,0; /quer = /Mitte })
+    {
+        wenn ui/Knopf(»Mit Aktion«) { g/meldung = ui/MeldungMitAktion(»Zeile gelöscht«; »Rückgängig«). Melde(&g/aktion; »Gelöscht«). }
+        wenn ui/Knopf(»Mit Fehler«) { ui/Meldung(»Die Datei ist schreibgeschützt«; /Gefahr). }
+    }
+    wenn ui/AktionGewählt(g/meldung) { Melde(&g/aktion; »Rückgängig gemacht«). }
 
     Titel(ui; »Kontextmenü«).
     mit ui/Karte({ /kennung = ui/Kennung(»karte«); /interaktiv = wahr; /breite = /Punkt(360,0); /abstand = 4,0 })

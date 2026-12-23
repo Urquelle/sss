@@ -1,0 +1,148 @@
+## Prüfprogramm (t/stdlib_prüfungen.c): std/wieland, Meldungen (sss-h38z.9)
+## Meldungen halten an, solange Zeiger oder Fokus auf ihnen liegt, Fehler bleiben stehen, eine Aktion kommt genau einmal
+## an. Ohne Fenster.
+
+#import "std/wieland.sss".
+#import "std/grafik/software.sss".
+#import "std/prüf.sss".
+#import "std/kern.sss".
+#import "std/fenster.sss".
+#import "std/mathe/rechteck.sss".
+#import "std/text.sss".
+
+BREITE || 700,0.
+HÖHE   || 500,0.
+
+Fläche || (ui | *Wieland; id | Kennung) -> Rechteck
+{
+    weiche ui/Vorbild(id)
+    {
+        /Etwas(r) => { ergo r. }
+        /Nichts => { ergo {}. }
+    }
+    unerreichbar.
+}
+KlickAuf || (ui | *Wieland; r | Rechteck)
+{
+    x | D32 = r/x + r/breite * 0,5.
+    y | D32 = r/y + r/höhe * 0,5.
+    ui/MausTaste(/Links; /Gedrückt; x; y).
+    ui/MausTaste(/Links; /Losgelassen; x; y).
+}
+Drücke || (ui | *Wieland; t | Taste) { ui/TasteGedrückt({ /taste = t }). }
+
+M || schablone { nr | N64. gewählt, klicks | G32. }
+
+MeldeBild || (ui | *Wieland; m | *M; delta | D32 = 0,05)
+{
+    mit ui/Einzelbild(BREITE; HÖHE; 1,0; delta)
+    {
+        mit ui/Spalte({ /innenabstand = 10,0 }) { wenn ui/Knopf(»Etwas«) { m/klicks += 1. } }
+        wenn ui/AktionGewählt(m/nr) { m/gewählt += 1. }
+    }
+}
+Lasse || (ui | *Wieland; m | *M; sekunden | D32)
+{
+    rest | D32 = sekunden.
+    solange rest > 0,0
+    {
+        MeldeBild(ui; m; Min(rest; 0,5)).
+        rest -= 0,5.
+    }
+}
+Zahl || (ui | *Wieland) -> N64 { ergo ui/MeldungsStapel()/einträge/länge. }
+
+Meldungen || (ui | *Wieland)
+{
+    m | M = {}.
+    MeldeBild(ui; &m).
+    ## die Dauer folgt der Länge, Fehler bleiben
+    PrüfeWahr(MeldungsDauer(10; /Info; /Aus; 0,0) == 4,0 ∧ MeldungsDauer(500; /Erfolg; /Aus; 0,0) == 10,0; »vier bis zehn Sekunden«).
+    PrüfeWahr(MeldungsDauer(10; /Info; /An; 0,0) == 8,0; »mit Aktion mindestens acht«).
+    PrüfeWahr(MeldungsDauer(10; /Gefahr; /Aus; 0,0) < 0,0 ∧ MeldungsDauer(10; /Gefahr; /Aus; 2,0) == 2,0; »Fehler bleiben«).
+    ui/Meldung(»Kurz«).
+    ui/Meldung(»Fehler«; /Gefahr).
+    Lasse(ui; &m; 3,5).
+    PrüfeWahr(Zahl(ui) == 2; »nach dreieinhalb Sekunden stehen beide«).
+    Lasse(ui; &m; 1,0).
+    PrüfeWahr(Zahl(ui) == 1; »die kurze ist weg«).
+    Lasse(ui; &m; 20,0).
+    PrüfeWahr(Zahl(ui) == 1; »der Fehler steht auch nach zwanzig Sekunden«).
+    PrüfeWahr(ui/wünsche/weck_in < 0,0; »und weckt niemanden«).
+    kreuz | Kennung = MeldungsTeil(2; »schließen«).
+    KlickAuf(ui; Fläche(ui; kreuz)).
+    MeldeBild(ui; &m).
+    PrüfeWahr(ui/wünsche/weck_in == 0,0; »das Schließen fordert das nächste Einzelbild an«).
+    MeldeBild(ui; &m).
+    PrüfeWahr(Zahl(ui) == 0; »das Kreuz schließt ihn«).
+
+    ## unter dem Zeiger steht die Zeit still
+    ui/MausBewegt(5,0; 5,0).
+    ui/Meldung(»Lies mich in Ruhe«; /Info; 2,0).
+    Lasse(ui; &m; 1,5).
+    r | Rechteck = Fläche(ui; MeldungsTeil(3; »meldung«)).
+    PrüfeWahr(r/breite > 100,0; »die Meldung ist zu sehen«).
+    ui/MausBewegt(r/x + 20,0; r/y + r/höhe * 0,5).
+    Lasse(ui; &m; 10,0).
+    PrüfeWahr(Zahl(ui) == 1; »unter dem Zeiger bleibt sie«).
+    PrüfeWahr(ui/wünsche/weck_in < 0,0; »und braucht keine Einzelbilder«).
+    ui/MausBewegt(5,0; 5,0).
+    Lasse(ui; &m; 0,75).
+    PrüfeWahr(Zahl(ui) == 1; »danach bleibt ihr noch Zeit«).
+    Lasse(ui; &m; 1,0).
+    PrüfeWahr(Zahl(ui) == 0; »dann geht sie«).
+
+    ## die Aktion, mit der Maus
+    m/nr = ui/MeldungMitAktion(»Zeile gelöscht«; »Rückgängig«).
+    PrüfeWahr(m/nr == 4; »die Nummer«).
+    Lasse(ui; &m; 0,5).
+    PrüfeWahr(m/gewählt == 0; »noch nichts gewählt«).
+    KlickAuf(ui; Fläche(ui; MeldungsTeil(m/nr; »aktion«))).
+    Lasse(ui; &m; 1,0).
+    PrüfeWahr(m/gewählt == 1 ∧ Zahl(ui) == 0; »die Aktion kommt genau einmal an und schließt die Meldung«).
+    ui/MausBewegt(5,0; 5,0).
+
+    ## die Aktion, mit der Tastatur: Der Fokus hält die Meldung an
+    m/nr = ui/MeldungMitAktion(»Zeile gelöscht«; »Rückgängig«).
+    Lasse(ui; &m; 0,5).
+    ui/FordereFokus(ui/Kennung(»Etwas«)).
+    MeldeBild(ui; &m).
+    Drücke(ui; /Tabulator).
+    MeldeBild(ui; &m).
+    PrüfeWahr(ui/fokus == MeldungsTeil(m/nr; »aktion«); »Tab führt zur Aktion«).
+    Lasse(ui; &m; 10,0).
+    PrüfeWahr(Zahl(ui) == 1; »mit dem Fokus bleibt sie«).
+    Drücke(ui; /Eingabe).
+    Lasse(ui; &m; 1,0).
+    PrüfeWahr(m/gewählt == 2 ∧ Zahl(ui) == 0; »die Eingabetaste wählt sie«).
+    PrüfeWahr(ui/fokus == ui/Kennung(»Etwas«); »danach steht der Fokus wieder, wo er war«).
+    ## 0 ist nie gewählt
+    PrüfeWahr(¬ui/AktionGewählt(0); »die Nummer 0«).
+
+    ## der Stapel ist voll: Fehler verdrängt erst ein weiterer Fehler
+    ui/Meldung(»Fehler«; /Gefahr).
+    für 0..6 { ui/Meldung(»Nebenbei«). }
+    MeldeBild(ui; &m).
+    PrüfeWahr(Zahl(ui) == MELDUNGEN_MAX ∧ ui/MeldungsStapel()/einträge[0]/art == /Gefahr; »der Fehler bleibt im vollen Stapel«).
+}
+
+Lauf || (satz | *Schriftsatz; prüfung | (*Wieland))
+{
+    ui; g |= Wieland/Neu().
+    PrüfeWahr(g == /KeinFehler; »Kern«).
+    final ui/Freigeben().
+    ui/SetzeSchriften(satz).
+    ui/palette/SetzeReduzierteBewegung(wahr).
+    prüfung(&ui).
+}
+Ausführen || () -> G32
+{
+    einheit | Softwaregrafikeinheit = Softwaregrafikeinheit/Neu().
+    final einheit/Freigeben().
+    satz; f |= Schriftsatz/Neu(&einheit).
+    PrüfeWahr(f == /KeinFehler; »Schriften«).
+    final satz/Freigeben().
+    Lauf(&satz; Meldungen).
+    #ausgabe 1618
+    ergo 0.
+}

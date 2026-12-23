@@ -53,7 +53,7 @@ Alles || (ui | *Wieland; w | *Wahl)
             ui/Ladekreis().
             ui/Hinweiskasten(/Info; »Titel«; »Text«).
             wenn ui/Knopf(»Dialog##d«) { w/offen = wahr. }
-            wenn ui/Knopf(»Meldung##m«) { ui/Meldung(»Hallo«). }
+            wenn ui/Knopf(»Meldung##m«) { ui/Meldung(»Hallo«). ui/MeldungMitAktion(»Zeile gelöscht«; »Rückgängig«). }
             ui/Textbereich(»Notiz##nt«; &w/notiz; { /zeilen = 2 }).
             ui/Zahlenfeld(»Zahl##zf«; &w/zahl; { /nachkomma = 1 }).
             ui/Währungsfeld(»Preis##wf«; &w/cent).
