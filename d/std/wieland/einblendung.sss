@@ -50,7 +50,7 @@ impl Wieland
             /Etwas(r) => { a = r. }
             /Nichts => { ergo /Nichts. }
         }
-        wenn ego/NimmTaste(/Escape)
+        wenn ego/NimmEscape(id)
         {
             *offen = unwahr.
             ego/FordereFokus(anker).
@@ -83,6 +83,7 @@ impl Wieland
             }
         }.
         wenn stil/breite > 0,0 { k/breite = /Punkt(stil/breite). }
+        ego/MeldeSchicht(id; /Auswahl).
         ego/anordnung/Öffne(k).
         ergo /Etwas({ /ui = ego }).
     }
@@ -116,8 +117,6 @@ SchubladenStil || schablone
 SchubladenZustand || schablone
 {
     war_offen | Bool.
-    ##* Wer den Fokus vor dem Öffnen hatte; er bekommt ihn beim Schließen zurück
-    fokus_vorher | Kennung.
 }
 
 ##* Eine sichtbare Schublade; `Beende` schließt ihren Blätterbereich und ihren Kasten
@@ -149,22 +148,10 @@ impl Wieland
         z | *SchubladenZustand = Zustand(ego; SchubladenZustand; ego/KennungAus(id; »schublade«)).
         wenn *offen ∧ ¬stil/bindend ∧ z/war_offen
         {
-            wenn ego/NimmTaste(/Escape) ∨ ego/schleier_klick { *offen = unwahr. }
+            wenn ego/SchichtSchließt(id) { *offen = unwahr. }
         }
-        wenn *offen ∧ ¬z/war_offen
-        {
-            z/war_offen = wahr.
-            z/fokus_vorher = ego/fokus.
-        }
-        sonst wenn ¬*offen ∧ z/war_offen
-        {
-            z/war_offen = unwahr.
-            wenn z/fokus_vorher != 0
-            {
-                ego/fokus = z/fokus_vorher.
-                ego/fokus_gefordert = wahr.
-            }
-        }
+        z/war_offen = *offen.
+        wenn *offen { ego/MeldeSchicht(id; /Modal). }
         ziel_a | D32 = 0,0.
         wenn *offen { ziel_a = 1,0. }
         a | D32 = Annäherung(ego; ego/KennungAus(id; »fahrt«); ziel_a; DAUER_ÖFFNEN).
@@ -585,7 +572,8 @@ impl Wieland
         id | Kennung = ego/Kennung(beschriftung).
         erg | TourErgebnis = /Keins.
         ## Tasten
-        wenn ego/NimmTaste(/Escape) { erg = /Abgebrochen. }
+        ego/MeldeSchicht(id; /Auswahl).
+        wenn ego/NimmEscape(id) { erg = /Abgebrochen. }
         sonst wenn ego/NimmTaste(ego/Pfeil(/Rechts)) ∨ ego/NimmTaste(/Eingabe) { erg = /Weiter. }
         sonst wenn ego/NimmTaste(ego/Pfeil(/Links)) ∧ *schritt > 0 { erg = /Zurück. }
         s | *TourSchritt = &schritte[N64(*schritt)].

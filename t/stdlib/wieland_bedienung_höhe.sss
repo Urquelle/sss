@@ -1,0 +1,117 @@
+## Prüfprogramm (t/stdlib_prüfungen.c): std/wieland, lange Listen und hohe Dialoge (sss-h38z.2)
+## Eine Liste oder ein Dialog wird nie höher als das Fenster: der Inhalt blättert, die Hervorhebung bleibt zu sehen, und die
+## Knöpfe in `Fuß` stehen fest. Ohne Fenster.
+
+#import "std/wieland.sss".
+#import "std/grafik/software.sss".
+#import "std/prüf.sss".
+#import "std/fenster.sss".
+#import "std/mathe/rechteck.sss".
+#import "std/sammlung/liste.sss".
+#import "std/text.sss".
+
+Fläche || (ui | *Wieland; id | Kennung) -> Rechteck
+{
+    weiche ui/Vorbild(id)
+    {
+        /Etwas(r) => { ergo r. }
+        /Nichts => { ergo {}. }
+    }
+    unerreichbar.
+}
+KlickAuf || (ui | *Wieland; r | Rechteck)
+{
+    x | D32 = r/x + r/breite * 0,5.
+    y | D32 = r/y + r/höhe * 0,5.
+    ui/MausTaste(/Links; /Gedrückt; x; y).
+    ui/MausTaste(/Links; /Losgelassen; x; y).
+}
+Drücke || (ui | *Wieland; t | Taste; strg | Bool = unwahr; umschalt | Bool = unwahr; alt | Bool = unwahr)
+{
+    ui/TasteGedrückt({ /taste = t; /strg = strg; /umschalt = umschalt; /alt = alt }).
+}
+
+HÖHE || 200,0.
+
+ListeBild || (ui | *Wieland; wahl | *G32; male | G32 = 1)
+{
+    optionen | [12]Text = { »A«; »B«; »C«; »D«; »E«; »F«; »G«; »H«; »I«; »J«; »K«; »Z« }.
+    für 0..male
+    {
+        mit ui/Einzelbild(300,0; HÖHE; 1,0; 0,05)
+        {
+            mit ui/Spalte({ /quer = /Anfang }) { ui/Auswahlfeld(»viele«; optionen; wahl). }
+        }
+    }
+}
+ListePrüfen || (ui | *Wieland)
+{
+    wahl | G32 = 0.
+    ListeBild(ui; &wahl; 2).
+    id | Kennung = ui/Kennung(»viele«).
+    menü | Kennung = ui/KennungAus(id; »menü«).
+    KlickAuf(ui; Fläche(ui; id)).
+    ListeBild(ui; &wahl; 3).
+    m | Rechteck = Fläche(ui; menü).
+    PrüfeWahr(m/höhe > 100,0 ∧ m/y >= 0,0 ∧ m/y + m/höhe <= HÖHE; »Liste passt ins Fenster«).
+    b | *Blätterzustand = Zustand(ui; Blätterzustand; menü).
+    PrüfeWahr(b/y == 0,0 ∧ b/max > 0,0; »Liste blättert«).
+    ## elfmal nach unten: die letzte Zeile ist hervorgehoben und zu sehen
+    für 0..11 { Drücke(ui; /Runter). ListeBild(ui; &wahl). }
+    ListeBild(ui; &wahl).
+    z | *AuswahlZustand = Zustand(ui; AuswahlZustand; id).
+    PrüfeWahr(z/markiert == 11 ∧ b/y >= b/max - 1,0; »letzte Zeile zu sehen«).
+    Drücke(ui; /Eingabe).
+    ListeBild(ui; &wahl).
+    PrüfeWahr(wahl == 11 ∧ ¬z/offen; »letzte Zeile gewählt«).
+}
+
+DialogBild || (ui | *Wieland; offen | *Bool; gespeichert | *G32; male | G32 = 1)
+{
+    für 0..male
+    {
+        mit ui/Einzelbild(300,0; HÖHE; 1,0; 0,05)
+        {
+            mit d |= ui/Dialog(»V##v«; offen; { /breite = 200,0 })
+            {
+                ui/Abstand(500,0).
+                mit d/Fuß() { wenn ui/Knopf(»S«) { *gespeichert += 1. } }
+            }
+        }
+    }
+}
+DialogPrüfen || (ui | *Wieland)
+{
+    offen | Bool = wahr.
+    gespeichert | G32 = 0.
+    DialogBild(ui; &offen; &gespeichert; 3).
+    r | Rechteck = Fläche(ui; ui/Kennung(»V##v«)).
+    k | Rechteck = Fläche(ui; ui/Kennung(»S«)).
+    PrüfeWahr(r/y >= 0,0 ∧ r/y + r/höhe <= HÖHE; »Dialog passt ins Fenster«).
+    PrüfeWahr(k/höhe > 0,0 ∧ k/y > r/y ∧ k/y + k/höhe <= r/y + r/höhe; »Fuß zu sehen«).
+    KlickAuf(ui; k).
+    DialogBild(ui; &offen; &gespeichert).
+    PrüfeWahr(gespeichert == 1; »Knopf im Fuß wirkt«).
+}
+
+Lauf || (satz | *Schriftsatz; prüfung | (*Wieland))
+{
+    ui; g |= Wieland/Neu().
+    PrüfeWahr(g == /KeinFehler; »Kern«).
+    final ui/Freigeben().
+    ui/SetzeSchriften(satz).
+    ui/palette/SetzeReduzierteBewegung(wahr).
+    prüfung(&ui).
+}
+Ausführen || () -> G32
+{
+    einheit | Softwaregrafikeinheit = Softwaregrafikeinheit/Neu().
+    final einheit/Freigeben().
+    satz; f |= Schriftsatz/Neu(&einheit).
+    PrüfeWahr(f == /KeinFehler; »Schriften«).
+    final satz/Freigeben().
+    Lauf(&satz; ListePrüfen).
+    Lauf(&satz; DialogPrüfen).
+    #ausgabe 1618
+    ergo 0.
+}

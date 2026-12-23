@@ -1,0 +1,156 @@
+## Prüfprogramm (t/stdlib_prüfungen.c): std/wieland, bekannte Mängel der Bedienung, die noch niemand behoben hat (sss-h38z.1)
+## Jede Zeile nennt das Soll (`k/wieland-bedienung.md`) und die Aufgabe, die es herstellt. Trifft das Soll zu, scheitert das
+## Programm: dann die Zeile hier streichen und als gewöhnliche Prüfung aufnehmen. Ohne Fenster.
+
+#import "std/wieland.sss".
+#import "std/grafik/software.sss".
+#import "std/prüf.sss".
+#import "std/fenster.sss".
+#import "std/mathe/rechteck.sss".
+#import "std/sammlung/liste.sss".
+#import "std/text.sss".
+
+##* Das Soll gilt noch nicht. Gilt es, ist der Mangel behoben und diese Zeile überholt.
+NochOffen || (soll | Bool; name | Text)
+{
+    PrüfeWahr(¬soll; name).
+}
+
+Fläche || (ui | *Wieland; id | Kennung) -> Rechteck
+{
+    weiche ui/Vorbild(id)
+    {
+        /Etwas(r) => { ergo r. }
+        /Nichts => { ergo {}. }
+    }
+    unerreichbar.
+}
+KlickAuf || (ui | *Wieland; r | Rechteck)
+{
+    x | D32 = r/x + r/breite * 0,5.
+    y | D32 = r/y + r/höhe * 0,5.
+    ui/MausTaste(/Links; /Gedrückt; x; y).
+    ui/MausTaste(/Links; /Losgelassen; x; y).
+}
+Drücke || (ui | *Wieland; t | Taste; strg | Bool = unwahr; umschalt | Bool = unwahr; alt | Bool = unwahr)
+{
+    ui/TasteGedrückt({ /taste = t; /strg = strg; /umschalt = umschalt; /alt = alt }).
+}
+
+BlätterBild || (ui | *Wieland)
+{
+    mit ui/Einzelbild(100,0; 100,0; 1,0; 0,016)
+    {
+        mit ui/Blätterbereich(ui/Kennung(»bereich«); { /breite = /Füllen; /höhe = /Füllen; /quer = /Anfang })
+        {
+            für i | 0..5 { mit ui/Kennungsbereich(TextFormat(ui; »{}«; i)) { ui/Symbolknopf(»x«; /Archiv). } }
+            ui/Abstand(300,0).
+        }
+    }
+}
+BlätternPrüfen || (ui | *Wieland)
+{
+    BlätterBild(ui).
+    BlätterBild(ui).
+    für 0..5 { Drücke(ui; /Tabulator). BlätterBild(ui). }
+    BlätterBild(ui).
+    r | Rechteck = Fläche(ui; ui/fokus).
+    NochOffen(r/y >= 0,0 ∧ r/y + r/höhe <= 100,0; »Tab bringt den Fokus in die Sicht (sss-h38z.8)«).
+    z | *Blätterzustand = Zustand(ui; Blätterzustand; ui/Kennung(»bereich«)).
+    PrüfeWahr(z/max > 0,0 ∧ z/y == 0,0; »Bereich blättert«).
+    Drücke(ui; /BildAb).
+    BlätterBild(ui).
+    BlätterBild(ui).
+    NochOffen(z/y > 0,0; »Bild ab blättert (sss-h38z.8)«).
+}
+
+DoppelBild || (ui | *Wieland; delta | D32) -> Bool
+{
+    doppelt | Bool = unwahr.
+    mit ui/Einzelbild(100,0; 60,0; 1,0; delta)
+    {
+        mit ui/Spalte({ /quer = /Anfang }) { doppelt = ui/KnopfKern(ui/Kennung(»dk«); »D«; {})/doppelt. }
+    }
+    ergo doppelt.
+}
+DoppelPrüfen || (ui | *Wieland)
+{
+    DoppelBild(ui; 0,05).
+    KlickAuf(ui; Fläche(ui; ui/Kennung(»dk«))).
+    DoppelBild(ui; 0,01).
+    KlickAuf(ui; Fläche(ui; ui/Kennung(»dk«))).
+    doppelt | Bool = DoppelBild(ui; 0,45).
+    NochOffen(doppelt; »Doppelklick mit 450 ms Abstand (sss-h38z.8)«).
+}
+
+InfoBild || (ui | *Wieland)
+{
+    mit ui/Einzelbild(200,0; 100,0; 1,0; 0,4)
+    {
+        mit ui/Spalte({ /quer = /Anfang })
+        {
+            ui/Symbolknopf(»A«; /Archiv).
+            ui/Kurzinfo(ui/Kennung(»A«); »A«).
+        }
+    }
+}
+InfoPrüfen || (ui | *Wieland)
+{
+    InfoBild(ui).
+    InfoBild(ui).
+    Drücke(ui; /Tabulator).
+    für 0..4 { InfoBild(ui). }
+    PrüfeWahr(ui/fokus == ui/Kennung(»A«); »Fokus auf dem Symbolknopf«).
+    NochOffen(ui/anordnung/wurzeln/länge > 1; »Kurzinfo erscheint auch beim Tastaturfokus (sss-h38z.9)«).
+}
+
+GruppenBild || (ui | *Wieland; wahl | *G32; k | *Bool)
+{
+    mit ui/Einzelbild(200,0; 150,0; 1,0; 0,05)
+    {
+        mit ui/Spalte({ /quer = /Anfang })
+        {
+            ui/Auswahlpunkt(»R«; wahl; 0).
+            ui/Auswahlpunkt(»S«; wahl; 1).
+            ui/Kontrollkästchen(»K«; k).
+        }
+    }
+}
+GruppenPrüfen || (ui | *Wieland)
+{
+    wahl | G32 = 0.
+    k | Bool = unwahr.
+    GruppenBild(ui; &wahl; &k).
+    GruppenBild(ui; &wahl; &k).
+    NochOffen(ui/fokus_reihe_vorher/länge == 2; »eine Gruppe von Auswahlpunkten ist ein Tab-Halt (sss-h38z.8)«).
+    ui/FordereFokus(ui/Kennung(»R«)).
+    GruppenBild(ui; &wahl; &k).
+    Drücke(ui; /Runter).
+    GruppenBild(ui; &wahl; &k).
+    NochOffen(wahl == 1; »Pfeiltasten wechseln in der Gruppe (sss-h38z.8)«).
+    NochOffen(Fläche(ui; ui/Kennung(»K«))/höhe >= 24,0; »Klickziel des Kästchens mindestens 24 Punkte (sss-h38z.7)«).
+}
+
+Lauf || (satz | *Schriftsatz; prüfung | (*Wieland))
+{
+    ui; g |= Wieland/Neu().
+    PrüfeWahr(g == /KeinFehler; »Kern«).
+    final ui/Freigeben().
+    ui/SetzeSchriften(satz).
+    ui/palette/SetzeReduzierteBewegung(wahr).
+    prüfung(&ui).
+}
+Ausführen || () -> G32
+{
+    einheit | Softwaregrafikeinheit = Softwaregrafikeinheit/Neu().
+    final einheit/Freigeben().
+    satz; f |= Schriftsatz/Neu(&einheit).
+    PrüfeWahr(f == /KeinFehler; »Schriften«).
+    final satz/Freigeben().
+    Lauf(&satz; BlätternPrüfen).
+    Lauf(&satz; DoppelPrüfen).
+    Lauf(&satz; InfoPrüfen).
+    Lauf(&satz; GruppenPrüfen).
+    #ausgabe 1618
+    ergo 0.
+}

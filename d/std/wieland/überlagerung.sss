@@ -55,6 +55,9 @@ AuswahlZustand || schablone
     maus_x, maus_y | D32.
 }
 
+## So hoch wird eine Liste unter einem Feld höchstens, in Punkten; längere blättern
+LISTE_HÖHE_MAX || 300,0.
+
 ##* Beschreibung eines Dialogs
 DialogStil || schablone
 {
@@ -68,13 +71,47 @@ DialogStil || schablone
 DialogRahmen || schablone
 {
     ui | *Wieland.
+    kennung | Kennung.
+    offen | *Bool.
+    bindend | Bool.
+    ##* `Fuß` hat den blätternden Inhalt schon geschlossen
+    mit_fuß | Bool.
 }
+
+impl DialogRahmen
+{
+    ##* Die Fußzeile mit den Knöpfen, rechts ausgerichtet: Sie bleibt stehen, wenn der Inhalt darüber blättert. Kommt nach
+    ##* dem Inhalt: `mit d |= ui/Dialog(…; &offen) { …  mit d/Fuß() { ui/Knopf(»Speichern«). } }`
+    Fuß || (*ego; stil | Kastenstil = {}) -> Kastenrahmen
+    {
+        wenn ¬ego/mit_fuß { ego/ui/anordnung/Schließe(). }
+        ego/mit_fuß = wahr.
+        k | Kastenstil = stil.
+        k/art = /Zeile.
+        k/haupt = /Ende.
+        k/quer = /Mitte.
+        k/breite = /Füllen.
+        wenn k/abstand <= 0,0 { k/abstand = 8,0. }
+        k/innen/ende += DIALOG_LEISTE.
+        ergo ego/ui/Kasten(k).
+    }
+}
+
+## So viel vom Innenabstand rechts gehört der Blätterleiste des Dialogs
+DIALOG_LEISTE || 12,0.
 
 impl MitRahmen für DialogRahmen
 {
     Beende || (*ego)
     {
+        wenn ¬ego/mit_fuß { ego/ui/anordnung/Schließe(). }
         ego/ui/anordnung/Schließe().
+        ## erst jetzt: der Inhalt kommt zuerst an Escape
+        wenn ¬ego/bindend ∧ *ego/offen ∧ ego/ui/SchichtSchließt(ego/kennung)
+        {
+            *ego/offen = unwahr.
+            ego/ui/Animiert().
+        }
     }
 }
 
@@ -145,7 +182,10 @@ impl Wieland
         z | *AuswahlZustand = Zustand(ego; AuswahlZustand; id).
         anzahl | G32 = G32(optionen/länge).
         aktiv | Bool = ¬stil/deaktiviert.
+        wenn ego/WarWeg(id) { z/offen = unwahr. }
         i | Interaktion = ego/Bediene(id; { /deaktiviert = ¬aktiv }).
+        vorher | G32 = z/markiert.
+        geöffnet | Bool = ¬z/offen.
         wenn aktiv ∧ z/offen
         {
             wenn i/geklickt
@@ -160,7 +200,7 @@ impl Wieland
             }
             sonst
             {
-                wenn ego/NimmTaste(/Escape)
+                wenn ego/NimmEscape(menü)
                 {
                     z/offen = unwahr.
                     ego/FordereFokus(id).
@@ -249,10 +289,12 @@ impl Wieland
                 /Etwas(a) =>
                 {
                     zeile | D32 = t/höhe_klein.
+                    ego/MeldeSchicht(menü; /Auswahl).
                     m | Kastenstil = {
                         /art = /Spalte; /ebene = /Schwebend; /platz = /Unten; /anker = a; /anker_abstand = 4,0;
                         /breite = /Punkt(Max(a/breite; 120,0)); /innenabstand = 4,0; /modal = wahr; /interaktiv = wahr;
-                        /kennung = menü;
+                        /kennung = menü; /blättern = wahr; /max_höhe = Min(LISTE_HÖHE_MAX; ego/höhe - 16,0);
+                        /blättern_y = ego/ListeBlättern(menü; z/markiert; zeile; geöffnet ∨ vorher != z/markiert);
                         /dekor = {
                             /füllung = ego/Farbe(/FlächeErhöht); /rand_farbe = ego/Farbe(/RahmenLeise); /rand_breite = 1,0;
                             /radius = t/radius_feld; /erhebung = /Schwebend
@@ -303,6 +345,21 @@ impl Wieland
         ergo erg.
     }
 
+    ##* Der Versatz einer blätternden Liste aus gleich hohen Zeilen unter einem Feld. Hat die Tastatur die Hervorhebung
+    ##* bewegt (oder ist die Liste neu), blättert sie gerade so weit, dass die Zeile `markiert` zu sehen ist.
+    ListeBlättern || (*ego; menü | Kennung; markiert | G32; zeile | D32; folgen | Bool) -> D32
+    {
+        s | *Blätterzustand = Zustand(ego; Blätterzustand; menü).
+        wenn folgen ∧ markiert >= 0
+        {
+            sicht | D32 = Min(LISTE_HÖHE_MAX; ego/höhe - 16,0) - 8,0.
+            oben | D32 = D32(markiert) * zeile.
+            wenn oben < s/y { s/y = oben. }
+            sonst wenn oben + zeile > s/y + sicht { s/y = oben + zeile - sicht. }
+        }
+        ergo s/y.
+    }
+
     ##* Eine Kurzinfo für das Ziel `ziel` (dessen Kennung, etwa `ui/Kennung(»Löschen«)`): erscheint, wenn der Zeiger eine halbe
     ##* Sekunde darüber verweilt, und blendet sanft ein. Wird nach dem Ziel im selben Einzelbild aufgerufen.
     Kurzinfo || (*ego; ziel | Kennung; text | Text)
@@ -349,6 +406,8 @@ impl Wieland
 
     ##* Ein Dialog, solange `offen` wahr ist: Schleier über dem Rest, der Dialog in der Mitte, modal (er fängt den Fokus
     ##* und alle Eingaben). Escape, ein Klick daneben und das Kreuz setzen `offen` auf unwahr, außer bei `bindend`.
+    ##* Der Fokus geht beim Öffnen an den ersten Halt im Dialog und beim Schließen zurück an den, der ihn vorher hatte. Zu
+    ##* hoher Inhalt blättert; Knöpfe in `d/Fuß()` bleiben dabei stehen.
     ##* Der Titel ist die Beschriftung bis `##`. `mit d |= ui/Dialog(…; &offen) { … }`
     Dialog || (*ego; beschriftung | Text; offen | *Bool; stil | DialogStil = {}) -> Option[DialogRahmen]
     {
@@ -359,11 +418,7 @@ impl Wieland
         wenn *offen { ziel_a = 1,0. }
         a | D32 = Annäherung(ego; ego/KennungAus(id; »alpha«); ziel_a; DAUER_ÖFFNEN).
         wenn ¬*offen { ergo /Nichts. }
-        wenn ¬stil/bindend
-        {
-            wenn ego/NimmTaste(/Escape) { *offen = unwahr. ergo /Nichts. }
-            wenn ego/schleier_klick { *offen = unwahr. ergo /Nichts. }
-        }
+        ego/MeldeSchicht(id; /Modal).
         ## der Schleier
         ego/Blatt({
             /ebene = /Schwebend; /platz = /Punkt; /breite = /Punkt(ego/breite); /höhe = /Punkt(ego/höhe);
@@ -374,7 +429,9 @@ impl Wieland
         breite = Min(breite; Max(ego/breite - 32,0; 120,0)).
         k | Kastenstil = {
             /art = /Spalte; /ebene = /Schwebend; /platz = /Mitte; /breite = /Punkt(breite);
-            /innenabstand = 20,0; /abstand = 12,0; /modal = wahr; /interaktiv = wahr; /kennung = id;
+            /max_höhe = Max(ego/höhe - 32,0; 120,0);
+            /innen = { /anfang = 20,0; /ende = 20,0 - DIALOG_LEISTE; /oben = 20,0; /unten = 20,0 };
+            /abstand = 12,0; /modal = wahr; /interaktiv = wahr; /kennung = id;
             /dekor = {
                 /füllung = ego/Farbe(/Fläche); /rand_farbe = ego/Farbe(/RahmenLeise); /rand_breite = 1,0;
                 /radius = t/radius_fläche; /erhebung = /Schwebend
@@ -382,7 +439,7 @@ impl Wieland
         }.
         ego/anordnung/Öffne(k).
         ## Kopf: Titel und Kreuz
-        mit ego/Zeile({ /breite = /Füllen; /quer = /Mitte })
+        mit ego/Zeile({ /breite = /Füllen; /quer = /Mitte; /innen = { /ende = DIALOG_LEISTE } })
         {
             ego/Textblatt(b/anzeige; { /rolle = /Anzeige; /größe = t/überschrift[2]; /ellipsis = wahr };
                           ego/Farbe(/Vordergrund); { /breite = /Füllen }).
@@ -394,7 +451,13 @@ impl Wieland
                 wenn ki/geklickt { *offen = unwahr. }
             }
         }
-        ergo /Etwas({ /ui = ego }).
+        ## der Inhalt blättert, wenn er höher ist als das Fenster; Kopf und Fuß bleiben stehen
+        inhalt | Kennung = ego/KennungAus(id; »inhalt«).
+        ego/anordnung/Öffne({
+            /art = /Spalte; /breite = /Füllen; /abstand = 12,0; /innen = { /ende = DIALOG_LEISTE };
+            /blättern = wahr; /kennung = inhalt; /blättern_y = Zustand(ego; Blätterzustand; inhalt)/y
+        }).
+        ergo /Etwas({ /ui = ego; /kennung = id; /offen = offen; /bindend = stil/bindend }).
     }
 
     ##* Reiht eine Meldung in den Stapel ein (unten rechts); sie verschwindet nach `dauer` Sekunden oder mit ihrem Kreuz.

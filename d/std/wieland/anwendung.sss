@@ -62,6 +62,9 @@ Anwendungsstil || schablone
     ##* `/Hell` oder `/Dunkel` stellt es fest ein; `/Nichts` folgt dem Farbschema des Systems
     modus     | Option[Farbmodus].
     akzent    | Akzent.
+    ##* `wahr`: Will der Benutzer das Fenster schließen, bleibt es offen, und das Programm entscheidet
+    ##* (`WielandAnwendung/Schließwunsch`), etwa nach der Rückfrage »Änderungen speichern?«
+    mit_schließwunsch | Bool.
 }
 
 ## Alles, was die Anwendung hält; liegt fest im Speicher, `WielandAnwendung` ist nur der Verweis darauf
@@ -100,6 +103,8 @@ AnwendungsZustand || schablone
     eile        | Bool.
     minimiert   | Bool.
     ende        | Bool.
+    ## Das Programm entscheidet über das Schließen, und in diesem Einzelbild steht ein Wunsch an
+    mit_schließwunsch, schließwunsch | Bool.
     ## Sekunden bis zum nächsten nötigen Einzelbild nach dem letzten (0 Animation, negativ nichts)
     weck        | D32.
     fehler      | Fehler.
@@ -222,6 +227,7 @@ impl AnwendungsZustand
         ego/bewegung = Fenster/ReduzierteBewegung().
         ego/ui/palette/SetzeReduzierteBewegung(ego/bewegung).
 
+        ego/mit_schließwunsch = stil/mit_schließwunsch.
         ego/uhr = Uhr/Starten().
         ego/erstes = wahr.
         ego/weck = -1,0.
@@ -302,6 +308,14 @@ impl AnwendungsZustand
             /AblageÜber { /x = x; /y = y } => { ego/ui/AblageÜber(D32(x); D32(y)). }
             /AblageVerlassen => { ego/ui/AblageVerlassen(). }
             /Abgelegt(a) => { ego/Ablegen(a). }
+            /Schließen =>
+            {
+                wenn ego/mit_schließwunsch
+                {
+                    ego/fenster/OffenHalten().
+                    ego/schließwunsch = wahr.
+                }
+            }
             sonst => { ego/ui/Ereignis(*e). }
         }
     }
@@ -329,7 +343,12 @@ impl AnwendungsZustand
         ego/eile = unwahr.
         solange wahr
         {
-            wenn ¬ego/fenster/IstOffen() { ergo. }
+            wenn ¬ego/fenster/IstOffen()
+            {
+                ## der Wunsch zu schließen kann schon in der Schlange stehen; `Behandle` hält das Fenster dann offen
+                wenn ego/mit_schließwunsch { solange ego/fenster/NächstesEreignis(&e) { ego/Behandle(&e). } }
+                ergo.
+            }
             ## Minimiert gibt es nichts zu zeichnen: schlafen, bis sich die Größe ändert
             wartezeit | D32 = -1,0.
             wenn ¬ego/minimiert
@@ -357,7 +376,7 @@ impl AnwendungsZustand
                 ego/Behandle(&e).
                 solange ego/fenster/NächstesEreignis(&e) { ego/Behandle(&e). }
             }
-            wenn ego/minimiert ∧ ego/fenster/IstOffen() { weiter. }
+            wenn ego/minimiert ∧ ¬ego/schließwunsch ∧ ego/fenster/IstOffen() { weiter. }
             ergo.
         }
     }
@@ -473,6 +492,7 @@ impl AnwendungsZustand
     {
         wenn ego/ui/läuft { ego/Abschließen(). }
         wenn ego/ende { ergo unwahr. }
+        ego/schließwunsch = unwahr.
         ego/Warte().
         wenn ego/ende ∨ ¬ego/fenster/IstOffen() { ergo unwahr. }
         delta | D32 = D32(ego/uhr/Neustarten()/AlsSekunden()).
@@ -575,6 +595,20 @@ impl WielandAnwendung
         {
             /Etwas(z) => { ergo z/fehler. }
             /Nichts   => { ergo /KeinFehler. }
+        }
+        unerreichbar.
+    }
+
+    ##* `wahr` in dem Einzelbild, in dem der Benutzer das Fenster schließen will (Kreuz oder Alt+F4). Nur mit
+    ##* `Anwendungsstil/mit_schließwunsch`: Das Fenster bleibt dann offen, bis das Programm `Beenden` ruft.
+    ##*
+    ##*     wenn app/Schließwunsch() { wenn geändert { frage_offen = wahr. } sonst { app/Beenden(). } }
+    Schließwunsch || (*ego) -> Bool
+    {
+        weiche ego/zustand
+        {
+            /Etwas(z) => { ergo z/schließwunsch. }
+            /Nichts   => { ergo unwahr. }
         }
         unerreichbar.
     }

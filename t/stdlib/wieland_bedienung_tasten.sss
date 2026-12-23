@@ -1,0 +1,169 @@
+## Prüfprogramm (t/stdlib_prüfungen.c): std/wieland, Reihenfolge der Eingaben, AltGr, Rückgängig und doppelte Kennungen
+## (sss-h38z.3, sss-h38z.4). Ohne Fenster.
+
+#import "std/wieland.sss".
+#import "std/grafik/software.sss".
+#import "std/prüf.sss".
+#import "std/fenster.sss".
+#import "std/mathe/rechteck.sss".
+#import "std/sammlung/liste.sss".
+#import "std/text.sss".
+
+Fläche || (ui | *Wieland; id | Kennung) -> Rechteck
+{
+    weiche ui/Vorbild(id)
+    {
+        /Etwas(r) => { ergo r. }
+        /Nichts => { ergo {}. }
+    }
+    unerreichbar.
+}
+KlickAuf || (ui | *Wieland; r | Rechteck)
+{
+    x | D32 = r/x + r/breite * 0,5.
+    y | D32 = r/y + r/höhe * 0,5.
+    ui/MausTaste(/Links; /Gedrückt; x; y).
+    ui/MausTaste(/Links; /Losgelassen; x; y).
+}
+Drücke || (ui | *Wieland; t | Taste; strg | Bool = unwahr; umschalt | Bool = unwahr; alt | Bool = unwahr)
+{
+    ui/TasteGedrückt({ /taste = t; /strg = strg; /umschalt = umschalt; /alt = alt }).
+}
+
+TextBild || (ui | *Wieland; t | *Textwirt; delta | D32 = 0,05)
+{
+    mit ui/Einzelbild(200,0; 60,0; 1,0; delta)
+    {
+        mit ui/Spalte({ /quer = /Dehnen }) { ui/Textfeld(»text«; t). }
+    }
+}
+
+ReihenfolgePrüfen || (ui | *Wieland)
+{
+    t | Textwirt = Textwirt/Neu().
+    final t/Freigeben().
+    TextBild(ui; &t).
+    KlickAuf(ui; Fläche(ui; ui/Kennung(»text«))).
+    TextBild(ui; &t).
+    ## »a«, Pfeil links, »b« vor einem Einzelbild: die Taste wartet auf das nächste
+    ui/TextEingabe(97).
+    Drücke(ui; /Links).
+    ui/TextEingabe(98).
+    TextBild(ui; &t).
+    PrüfeWahr(t/AlsText() == »a« ∧ ui/animiert; »Taste wartet auf das nächste Einzelbild«).
+    TextBild(ui; &t).
+    PrüfeWahr(t/AlsText() == »ba«; »Zeichen, Pfeil links, Zeichen«).
+    ## getippt wie vom Fenster gemeldet, Taste und Zeichen im Wechsel: alles in einem Einzelbild
+    Drücke(ui; /Ende).
+    Drücke(ui; /C).
+    ui/TextEingabe(99).
+    Drücke(ui; /D).
+    ui/TextEingabe(100).
+    TextBild(ui; &t).
+    PrüfeWahr(t/AlsText() == »bacd«; »Tasten mit ihren Zeichen«).
+    ## AltGr meldet Windows als Strg+Alt: das ist kein Strg+A
+    Drücke(ui; /A; wahr; unwahr; wahr).
+    ui/TextEingabe(261).
+    TextBild(ui; &t).
+    PrüfeWahr(t/AlsText() == »bacdą« ∧ ¬ui/eingabe/strg ∧ ¬ui/eingabe/alt; »AltGr tippt«).
+    ## Strg+Alt ohne Zeichen auch nicht
+    Drücke(ui; /X; wahr; unwahr; wahr).
+    TextBild(ui; &t).
+    PrüfeWahr(t/länge == 6; »Strg+Alt ist kein Strg«).
+    ## beim Verlassen des Fensters gilt kein Umschalter mehr als gehalten
+    Drücke(ui; /Strg; wahr).
+    ui/FensterFokus(unwahr).
+    PrüfeWahr(¬ui/eingabe/strg; »Fokusverlust löst Strg«).
+    ui/FensterFokus(wahr).
+}
+
+##* Eine Pause und ein neues Wort beginnen einen neuen Schritt: Rückgängig nimmt nur das letzte Stück
+RückgängigPrüfen || (ui | *Wieland)
+{
+    t | Textwirt = Textwirt/Neu().
+    final t/Freigeben().
+    TextBild(ui; &t).
+    KlickAuf(ui; Fläche(ui; ui/Kennung(»text«))).
+    TextBild(ui; &t).
+    ui/TextEingabe(97).
+    TextBild(ui; &t).
+    ui/TextEingabe(98).
+    TextBild(ui; &t).
+    TextBild(ui; &t; 1,5).
+    ui/TextEingabe(99).
+    TextBild(ui; &t).
+    PrüfeWahr(t/AlsText() == »abc«; »drei Zeichen getippt«).
+    Drücke(ui; /Z; wahr).
+    TextBild(ui; &t).
+    PrüfeWahr(t/AlsText() == »ab«; »Rückgängig bis zur Pause«).
+    Drücke(ui; /Z; wahr).
+    TextBild(ui; &t).
+    PrüfeWahr(t/länge == 0; »Rückgängig bis zum Anfang«).
+    ## ohne Pause zählt jedes Wort
+    ui/TextEingabe(97).
+    TextBild(ui; &t).
+    ui/TextEingabe(32).
+    TextBild(ui; &t).
+    ui/TextEingabe(98).
+    TextBild(ui; &t).
+    Drücke(ui; /Z; wahr).
+    TextBild(ui; &t).
+    PrüfeWahr(t/AlsText() == »a «; »Rückgängig je Wort«).
+}
+
+GleichBild || (ui | *Wieland; a | *G32; b | *G32; male | G32 = 1)
+{
+    für 0..male
+    {
+        mit ui/Einzelbild(200,0; 120,0; 1,0; 0,05)
+        {
+            mit ui/Spalte({ /quer = /Anfang; /abstand = 8,0; /innenabstand = 8,0 })
+            {
+                wenn ui/Knopf(»L«) { *a += 1. }
+                wenn ui/Knopf(»L«) { *b += 1. }
+            }
+        }
+    }
+}
+
+##* Tragen zwei Knöpfe dieselbe Kennung, wirkt ein Klick nur auf den getroffenen
+GleichPrüfen || (ui | *Wieland)
+{
+    a, b | G32.
+    GleichBild(ui; &a; &b; 3).
+    PrüfeWahr(ui/doppelte/länge == 1 ∧ ui/fokus_reihe_vorher/länge == 1; »doppelte Kennung erkannt«).
+    ui/MausTaste(/Links; /Gedrückt; 20,0; 20,0).
+    ui/MausTaste(/Links; /Losgelassen; 20,0; 20,0).
+    GleichBild(ui; &a; &b).
+    PrüfeWahr(a == 1 ∧ b == 0; »Klick auf den ersten«).
+    ## Vorbild nennt den zuletzt gebauten, also den zweiten
+    KlickAuf(ui; Fläche(ui; ui/Kennung(»L«))).
+    GleichBild(ui; &a; &b).
+    PrüfeWahr(a == 1 ∧ b == 1; »Klick auf den zweiten«).
+    Drücke(ui; /Eingabe).
+    GleichBild(ui; &a; &b).
+    PrüfeWahr(a == 1 ∧ b == 2; »Eingabetaste gilt dem geklickten«).
+}
+
+Lauf || (satz | *Schriftsatz; prüfung | (*Wieland))
+{
+    ui; g |= Wieland/Neu().
+    PrüfeWahr(g == /KeinFehler; »Kern«).
+    final ui/Freigeben().
+    ui/SetzeSchriften(satz).
+    ui/palette/SetzeReduzierteBewegung(wahr).
+    prüfung(&ui).
+}
+Ausführen || () -> G32
+{
+    einheit | Softwaregrafikeinheit = Softwaregrafikeinheit/Neu().
+    final einheit/Freigeben().
+    satz; f |= Schriftsatz/Neu(&einheit).
+    PrüfeWahr(f == /KeinFehler; »Schriften«).
+    final satz/Freigeben().
+    Lauf(&satz; ReihenfolgePrüfen).
+    Lauf(&satz; RückgängigPrüfen).
+    Lauf(&satz; GleichPrüfen).
+    #ausgabe 1618
+    ergo 0.
+}

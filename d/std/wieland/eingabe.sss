@@ -558,7 +558,7 @@ impl Wieland
             *; rad |= ego/NimmRad(id).
             z/blätter_stelle = Begrenze(z/blätter_stelle - rad * RAD_SCHRITT; 0,0; z/blätter_max).
         }
-        druck | Bool = aktiv ∧ ego/eingabe/drücke_links > 0 ∧ ego/schwebt == id.
+        druck | Bool = aktiv ∧ ego/eingabe/drücke_links > 0 ∧ i/schwebt.
         wenn druck ∨ (aktiv ∧ i/gedrückt)
         {
             p | N64 = ego/TextbereichStelle(z; inhalt; &ts; tid).
@@ -1041,6 +1041,7 @@ impl Wieland
         id | Kennung = ego/Kennung(beschriftung).
         menü | Kennung = ego/KennungAus(id; »menü«).
         z | *KombiZustand = Zustand(ego; KombiZustand; ego/KennungAus(id; »kombi«)).
+        wenn ego/WarWeg(id) { z/offen = unwahr. }
         aktiv | Bool = ¬stil/deaktiviert.
         r | TextfeldErgebnis = ego/Textfeld(beschriftung; text; {
             /größe = stil/größe; /breite = stil/breite; /platzhalter = stil/platzhalter; /symbol = stil/symbol;
@@ -1070,9 +1071,10 @@ impl Wieland
             z/maus_y = ego/MausY().
         }
         gewählt | G32 = -1.
+        vorher | G32 = z/markiert.
         wenn z/offen
         {
-            wenn ego/NimmTaste(/Escape) { z/offen = unwahr. }
+            wenn ego/NimmEscape(menü) { z/offen = unwahr. }
             wenn ego/NimmTaste(/Runter) ∧ z/markiert + 1 < anzahl { z/markiert += 1. }
             wenn ego/NimmTaste(/Hoch) ∧ z/markiert > 0 { z/markiert -= 1. }
             wenn r/bestätigt ∧ z/markiert >= 0 ∧ z/markiert < anzahl { gewählt = z/markiert. }
@@ -1101,9 +1103,12 @@ impl Wieland
                 /Etwas(a) =>
                 {
                     zeile | D32 = t/höhe_klein.
+                    ego/MeldeSchicht(menü; /Auswahl).
                     m | Kastenstil = {
                         /art = /Spalte; /ebene = /Schwebend; /platz = /Unten; /anker = a; /anker_abstand = 4,0;
                         /breite = /Punkt(Max(a/breite; 120,0)); /innenabstand = 4,0; /interaktiv = wahr; /kennung = menü;
+                        /blättern = wahr; /max_höhe = Min(LISTE_HÖHE_MAX; ego/höhe - 16,0);
+                        /blättern_y = ego/ListeBlättern(menü; z/markiert; zeile; r/geändert ∨ vorher != z/markiert);
                         /dekor = {
                             /füllung = ego/Farbe(/FlächeErhöht); /rand_farbe = ego/Farbe(/RahmenLeise); /rand_breite = 1,0;
                             /radius = t/radius_feld; /erhebung = /Schwebend
@@ -1184,14 +1189,17 @@ impl Wieland
         z | *AuswahlZustand = Zustand(ego; AuswahlZustand; id).
         anzahl | G32 = G32(optionen/länge).
         aktiv | Bool = ¬stil/deaktiviert.
+        wenn ego/WarWeg(id) { z/offen = unwahr. }
         i | Interaktion = {}.
         wenn aktiv { i = ego/Interagiere(id). }
+        vorher | G32 = z/markiert.
+        geöffnet | Bool = ¬z/offen.
         wenn aktiv ∧ z/offen
         {
             wenn i/geklickt { z/offen = unwahr. }
             sonst
             {
-                wenn ego/NimmTaste(/Escape)
+                wenn ego/NimmEscape(menü)
                 {
                     z/offen = unwahr.
                     ego/FordereFokus(id).
@@ -1288,10 +1296,12 @@ impl Wieland
                 /Etwas(a) =>
                 {
                     zeile | D32 = t/höhe_klein.
+                    ego/MeldeSchicht(menü; /Auswahl).
                     m | Kastenstil = {
                         /art = /Spalte; /ebene = /Schwebend; /platz = /Unten; /anker = a; /anker_abstand = 4,0;
                         /breite = /Punkt(Max(a/breite; 160,0)); /innenabstand = 4,0; /modal = wahr; /interaktiv = wahr;
-                        /kennung = menü;
+                        /kennung = menü; /blättern = wahr; /max_höhe = Min(LISTE_HÖHE_MAX; ego/höhe - 16,0);
+                        /blättern_y = ego/ListeBlättern(menü; z/markiert; zeile; geöffnet ∨ vorher != z/markiert);
                         /dekor = {
                             /füllung = ego/Farbe(/FlächeErhöht); /rand_farbe = ego/Farbe(/RahmenLeise); /rand_breite = 1,0;
                             /radius = t/radius_feld; /erhebung = /Schwebend

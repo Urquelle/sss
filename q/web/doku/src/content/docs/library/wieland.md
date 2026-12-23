@@ -64,6 +64,9 @@ An id (`Kennung`, a 64-bit hash) comes from a key and the active id stack. `»La
 builds the id from the whole text; `»Label###key«` builds it only from `»###key«`, so the label may change
 without losing focus or state. `mit ui/Kennungsbereich(»row 3«) { … }` pushes an id scope.
 
+Two controls with the same id in one frame are a mistake. A click then reaches only the one under the pointer. In the
+modes `debug` and `sicher` both get a red outline, and the program reports the two places once on standard error.
+
 `Zustand(&ui; T; id)` returns zeroed memory of type `T` that lives as long as you keep asking for it each frame
 (about 300 frames of silence collect it). Asking one id with two types stops the program with a clear message.
 `ZustandMitFreigabe` also runs a release routine when the state is collected or `ui/Freigeben()` runs.
@@ -299,7 +302,7 @@ mit ui/Spalte({ /innenabstand = 16,0; /abstand = 8,0 })
 
 `Textfeld` edits an `Textwirt` of yours: cursor and selection with mouse and keys, word jumps with `Strg`, `Strg+A`,
 `C`, `X`, `V` and `Strg+Z`, `Y` for undo and redo, a password mode and a length limit. It returns a
-`TextfeldErgebnis` (`geändert`, `bestätigt`). Pasting takes two frames: the first asks for the clipboard
+`TextfeldErgebnis` (`geändert`, `bestätigt`). Undo starts a new step at each word and after a second without typing. Pasting takes two frames: the first asks for the clipboard
 (`ui/wünsche/zwischenablage_lesen`), the host answers with `ui/ZwischenablageText(…)`, and the next frame inserts it.
 A `symbol` (`Option[SymbolArt]`) sits at the start inside the field in a muted color, `vorsatz` and `nachsatz` put
 muted text before and after the value (`https://`, `kg`). `TextfeldKern` is the same field with its frame left open:
@@ -318,6 +321,9 @@ Overlays float above the main tree in their own layers, get input first and stay
 opens a list under the field (`Hoch`, `Runter`, `Eingabe`, `Escape`, or a click). `Kurzinfo(ui/Kennung(…); text)` shows
 a tip when the pointer rests on its target for half a second. `Dialog` is a conditional `mit` frame: it is
 modal with a veil, traps the focus and closes with `Escape`, a click beside it or its cross unless it is `bindend`.
+The first control in it gets the focus (`ui/FordereFokus` in the block picks another), and closing gives the focus back
+to where it was. Long content scrolls, while buttons in `mit d/Fuß() { … }` stay in place. `Escape` always closes only the
+topmost layer: first an open list, then the dialog.
 `Meldung(text; art; dauer)` queues a toast at the bottom right; the stack builds itself every frame and expires with
 time. `Register` shows tabs with a marker that glides to the new choice.
 
@@ -325,9 +331,16 @@ time. `Register` shows tabs with a marker that glides to the new choice.
 mit d |= ui/Dialog(»Delete?##dlg«; &offen)
 {
     ui/Text(»This cannot be undone.«).
-    wenn ui/Knopf(»Delete##d«; { /art = /Gefahr }) { offen = unwahr. ui/Meldung(»Deleted«; /Erfolg). }
+    mit d/Fuß()
+    {
+        wenn ui/Knopf(»Delete##d«; { /art = /Gefahr }) { offen = unwahr. ui/Meldung(»Deleted«; /Erfolg). }
+    }
 }
 ```
+
+A floating component of your own joins the same order: call `ui/MeldeSchicht(id; /Modal)` or `/Auswahl` in every frame in
+which it is open, before its content, and close it when `ui/SchichtSchließt(id)` is `wahr`. The runnable example
+`d/beispiel_wieland_schichten.sss` operates a dialog with the keyboard only.
 
 ## Extended inputs and pickers
 
@@ -756,11 +769,12 @@ start and again when the window regains focus (`/modus = /Etwas(/Dunkel)` in the
 
 | Method | Meaning |
 |---|---|
-| `Neu(stil)` | Opens the window and sets everything up. `Anwendungsstil`: `titel`, `breite`, `höhe`, `sichtbar`, `software`, `modus`, `akzent`. On Windows a visible window draws on the graphics card (D3D12) and falls back to the CPU; an invisible one (`sichtbar = unwahr`) always draws on the CPU |
+| `Neu(stil)` | Opens the window and sets everything up. `Anwendungsstil`: `titel`, `breite`, `höhe`, `sichtbar`, `software`, `modus`, `akzent`, `mit_schließwunsch`. On Windows a visible window draws on the graphics card (D3D12) and falls back to the CPU; an invisible one (`sichtbar = unwahr`) always draws on the CPU |
 | `NächstesEinzelbild()` | Finishes, draws and shows the open frame, sleeps, begins the next. `unwahr` when the user closes the window, after `Beenden` or after `Freigeben` |
 | `Ui()`, `Fenster()` | The core to build in and the window (title, size, clipboard) |
 | `Grafikart()` | `/D3D12`, `/Software`, or `/Keine` after `Freigeben` |
 | `LetzterFehler()` | The latest error of drawing, showing or resizing; the application keeps running |
+| `Schließwunsch()` | With `/mit_schließwunsch = wahr` the window stays open when the user wants to close it, and this is `wahr` in that one frame. Ask about unsaved changes, then call `Beenden` |
 | `Beenden()`, `Freigeben()` | Stop after the current frame; release core, graphics and window (a second call does nothing) |
 
 The runnable examples are `d/beispiel_wieland_hallo.sss` (title, switch, button and a click counter in a window) and

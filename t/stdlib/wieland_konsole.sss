@@ -40,9 +40,13 @@ TerminalPrüfen || (ui | *Wieland)
     ui/TextEingabe(108).   ## 'l'
     ui/TextEingabe(115).   ## 's'
     ui/TasteGedrückt({ /taste = /Eingabe }).
-    mit ui/Einzelbild(440,0; 220,0; 1,0; 0,016)
+    ## erst der Text, im nächsten Einzelbild die Taste danach
+    für 0..2
     {
-        erg = ui/TerminalAnsicht(»term«; &tp; { /höhe = /Punkt(180,0) }).
+        mit ui/Einzelbild(440,0; 220,0; 1,0; 0,016)
+        {
+            erg = ui/TerminalAnsicht(»term«; &tp; { /höhe = /Punkt(180,0) }).
+        }
     }
     hat_ls | Bool = unwahr.
     weiche erg/befehl

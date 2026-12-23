@@ -1086,12 +1086,12 @@ impl Wieland
                     }
                     /A =>
                     {
-                        wenn e/strg { z/ed/anker = 0. z/ed/cursor = s/länge. z/ed/art = 0. }
+                        wenn e/strg ∧ ¬e/alt { z/ed/anker = 0. z/ed/cursor = s/länge. z/ed/art = 0. }
                         sonst { verbraucht = unwahr. }
                     }
                     /C =>
                     {
-                        wenn e/strg
+                        wenn e/strg ∧ ¬e/alt
                         {
                             wenn von != bis { ego/SchreibeZwischenablage(s/Teiltext(von; bis)). }
                         }
@@ -1099,7 +1099,7 @@ impl Wieland
                     }
                     /X =>
                     {
-                        wenn e/strg
+                        wenn e/strg ∧ ¬e/alt
                         {
                             wenn von != bis
                             {
@@ -1115,7 +1115,7 @@ impl Wieland
                     }
                     /V =>
                     {
-                        wenn e/strg ∧ ¬stil/schreibgeschützt
+                        wenn e/strg ∧ ¬e/alt ∧ ¬stil/schreibgeschützt
                         {
                             ego/FordereZwischenablage().
                             z/ed/einfügen_erwartet = wahr.
@@ -1125,7 +1125,7 @@ impl Wieland
                     }
                     /Z =>
                     {
-                        wenn e/strg ∧ ¬stil/schreibgeschützt
+                        wenn e/strg ∧ ¬e/alt ∧ ¬stil/schreibgeschützt
                         {
                             wenn e/umschalt
                             {
@@ -1140,7 +1140,7 @@ impl Wieland
                     }
                     /Y =>
                     {
-                        wenn e/strg ∧ ¬stil/schreibgeschützt
+                        wenn e/strg ∧ ¬e/alt ∧ ¬stil/schreibgeschützt
                         {
                             wenn ego/TextfeldWechsle(&z/ed; text; &z/ed/wiederholen; &z/ed/rückgängig) { erg/geändert = wahr. zeige_cursor = wahr. }
                         }

@@ -1,0 +1,181 @@
+## Prüfprogramm (t/stdlib_prüfungen.c): std/wieland, Escape und Fokus bei offenen Schichten (sss-h38z.2)
+## Escape schließt immer genau die oberste Schicht. Ein Dialog bekommt beim Öffnen den Fokus, hält ihn in sich und gibt ihn
+## beim Schließen dem zurück, der ihn hatte; hinter ihm löst die Tastatur nichts aus. Ohne Fenster.
+
+#import "std/wieland.sss".
+#import "std/grafik/software.sss".
+#import "std/prüf.sss".
+#import "std/fenster.sss".
+#import "std/mathe/rechteck.sss".
+#import "std/sammlung/liste.sss".
+#import "std/text.sss".
+
+Fläche || (ui | *Wieland; id | Kennung) -> Rechteck
+{
+    weiche ui/Vorbild(id)
+    {
+        /Etwas(r) => { ergo r. }
+        /Nichts => { ergo {}. }
+    }
+    unerreichbar.
+}
+KlickAuf || (ui | *Wieland; r | Rechteck)
+{
+    x | D32 = r/x + r/breite * 0,5.
+    y | D32 = r/y + r/höhe * 0,5.
+    ui/MausTaste(/Links; /Gedrückt; x; y).
+    ui/MausTaste(/Links; /Losgelassen; x; y).
+}
+Drücke || (ui | *Wieland; t | Taste; strg | Bool = unwahr; umschalt | Bool = unwahr; alt | Bool = unwahr)
+{
+    ui/TasteGedrückt({ /taste = t; /strg = strg; /umschalt = umschalt; /alt = alt }).
+}
+
+D || schablone { a, b | Bool. wahl, knopf, öffner | G32. }
+
+DialogBild || (ui | *Wieland; d | *D; male | G32 = 1)
+{
+    optionen | [2]Text = { »E«; »Z« }.
+    für 0..male
+    {
+        mit ui/Einzelbild(400,0; 300,0; 1,0; 0,05)
+        {
+            mit ui/Spalte({ /quer = /Anfang })
+            {
+                wenn ui/Knopf(»Ö«) { d/a = wahr. d/öffner += 1. }
+                mit ui/Dialog(»A##a«; &d/a)
+                {
+                    ui/Auswahlfeld(»feld«; optionen; &d/wahl).
+                    wenn ui/Knopf(»Ok«) { d/knopf += 1. }
+                }
+                mit ui/Dialog(»I##b«; &d/b) {}
+            }
+        }
+    }
+}
+
+ListenZustand || (ui | *Wieland) -> *AuswahlZustand
+{
+    ergo Zustand(ui; AuswahlZustand; ui/Kennung(»feld«)).
+}
+
+##* Die offene Liste im Dialog liegt über ihm: das erste Escape schließt sie, das zweite den Dialog
+ListePrüfen || (ui | *Wieland)
+{
+    d | D = { /a = wahr }.
+    DialogBild(ui; &d; 2).
+    KlickAuf(ui; Fläche(ui; ui/Kennung(»feld«))).
+    DialogBild(ui; &d; 2).
+    PrüfeWahr(ListenZustand(ui)/offen; »Liste offen«).
+    Drücke(ui; /Escape).
+    DialogBild(ui; &d; 2).
+    PrüfeWahr(d/a ∧ ¬ListenZustand(ui)/offen; »Escape schließt nur die Liste«).
+    ## schließt das Programm den Dialog mit offener Liste, steht sie beim nächsten Mal nicht wieder da
+    KlickAuf(ui; Fläche(ui; ui/Kennung(»feld«))).
+    DialogBild(ui; &d; 2).
+    PrüfeWahr(ListenZustand(ui)/offen; »Liste wieder offen«).
+    d/a = unwahr.
+    DialogBild(ui; &d; 2).
+    d/a = wahr.
+    DialogBild(ui; &d; 2).
+    PrüfeWahr(¬ListenZustand(ui)/offen; »Liste nach neuem Öffnen zu«).
+}
+
+##* Von zwei Dialogen schließt Escape den inneren
+ZweiPrüfen || (ui | *Wieland)
+{
+    d | D = { /a = wahr; /b = wahr }.
+    DialogBild(ui; &d; 2).
+    Drücke(ui; /Escape).
+    DialogBild(ui; &d; 2).
+    PrüfeWahr(d/a ∧ ¬d/b; »Escape schließt den inneren Dialog«).
+    Drücke(ui; /Escape).
+    DialogBild(ui; &d; 2).
+    PrüfeWahr(¬d/a; »dann den äußeren«).
+}
+
+FokusPrüfen || (ui | *Wieland)
+{
+    d | D = {}.
+    öffner | Kennung = ui/Kennung(»Ö«).
+    DialogBild(ui; &d; 2).
+    Drücke(ui; /Tabulator).
+    DialogBild(ui; &d).
+    PrüfeWahr(ui/fokus == öffner; »Tab zum Öffner«).
+    Drücke(ui; /Eingabe).
+    DialogBild(ui; &d; 3).
+    ## der erste Halt nach dem Kreuz, und Tab bleibt im Dialog
+    PrüfeWahr(d/a ∧ ui/fokus == ui/Kennung(»feld«); »Fokus im Dialog«).
+    für 0..4
+    {
+        Drücke(ui; /Tabulator).
+        DialogBild(ui; &d).
+        PrüfeWahr(ui/fokus != öffner ∧ ui/fokus != 0; »Tab bleibt im Dialog«).
+    }
+    ui/FordereFokus(ui/Kennung(»Ok«)).
+    DialogBild(ui; &d).
+    Drücke(ui; /Eingabe).
+    DialogBild(ui; &d).
+    PrüfeWahr(d/knopf == 1 ∧ d/öffner == 1; »Eingabetaste wirkt im Dialog«).
+    Drücke(ui; /Escape).
+    DialogBild(ui; &d; 2).
+    PrüfeWahr(¬d/a ∧ ui/fokus == öffner; »Fokus zurück beim Öffner«).
+}
+
+##* Ein bindender Dialog ohne einen Halt: Der Knopf dahinter bekommt keine Taste, und Escape schließt nicht
+BindendBild || (ui | *Wieland; d | *D; male | G32 = 1)
+{
+    für 0..male
+    {
+        mit ui/Einzelbild(400,0; 300,0; 1,0; 0,05)
+        {
+            mit ui/Spalte({ /quer = /Anfang })
+            {
+                wenn ui/Knopf(»Ö«) { d/a = wahr. d/öffner += 1. }
+                mit ui/Dialog(»A##a«; &d/a; { /bindend = wahr }) {}
+            }
+        }
+    }
+}
+BindendPrüfen || (ui | *Wieland)
+{
+    d | D = {}.
+    BindendBild(ui; &d; 2).
+    Drücke(ui; /Tabulator).
+    BindendBild(ui; &d).
+    Drücke(ui; /Eingabe).
+    BindendBild(ui; &d; 2).
+    PrüfeWahr(d/a ∧ d/öffner == 1; »bindender Dialog offen«).
+    für 0..2
+    {
+        Drücke(ui; /Eingabe).
+        BindendBild(ui; &d).
+    }
+    Drücke(ui; /Escape).
+    BindendBild(ui; &d; 2).
+    PrüfeWahr(d/a ∧ d/öffner == 1; »nichts dahinter ausgelöst«).
+}
+
+Lauf || (satz | *Schriftsatz; prüfung | (*Wieland))
+{
+    ui; g |= Wieland/Neu().
+    PrüfeWahr(g == /KeinFehler; »Kern«).
+    final ui/Freigeben().
+    ui/SetzeSchriften(satz).
+    ui/palette/SetzeReduzierteBewegung(wahr).
+    prüfung(&ui).
+}
+Ausführen || () -> G32
+{
+    einheit | Softwaregrafikeinheit = Softwaregrafikeinheit/Neu().
+    final einheit/Freigeben().
+    satz; f |= Schriftsatz/Neu(&einheit).
+    PrüfeWahr(f == /KeinFehler; »Schriften«).
+    final satz/Freigeben().
+    Lauf(&satz; ListePrüfen).
+    Lauf(&satz; ZweiPrüfen).
+    Lauf(&satz; FokusPrüfen).
+    Lauf(&satz; BindendPrüfen).
+    #ausgabe 1618
+    ergo 0.
+}

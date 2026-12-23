@@ -151,6 +151,21 @@ RechteckEintrag || schablone
 {
     rechteck | Rechteck.
     sichtbar | Rechteck.
+    ##* Das Einzelbild des letzten Aufbaus und wie viele bedienbare Knoten die Kennung darin trugen: zusammen 8 Bytes, denn
+    ##* von diesen Einträgen gibt es viele. `BildNr` läuft nach gut zwei Jahren über; Abstände rechnen darum mit `-%`.
+    zuletzt, bedienbar | N32.
+}
+
+##* Eine Kennung, die im vorigen Einzelbild mehrere bedienbare Elemente trugen. Damit nie zwei auf einen Klick reagieren,
+##* zählt der Kern die Fragen (`Interagiere`) und ordnet sie den Elementen in der Reihenfolge des Aufbaus zu.
+Doppelkennung || schablone
+{
+    kennung | Kennung.
+    ##* Elemente mit dieser Kennung im vorigen Einzelbild
+    anzahl | N32.
+    ##* Fragen in diesem und im vorigen Einzelbild
+    fragen, fragen_vorher | N32.
+    ##* Das Einzelbild, in dem sie zuletzt doppelt war
     zuletzt | N64.
 }
 
@@ -177,6 +192,12 @@ Eingabe || schablone
     umschalt, strg, alt, halte_leertaste | Bool.
     tasten | Liste[Tastenereignis].
     zeichen | Liste[Zeichen].
+    ##* Je Zeichen: wie viele Tastendrücke vor ihm kamen
+    zeichen_nach | Liste[N32].
+    ##* Was auf das nächste Einzelbild wartet, damit die Reihenfolge stimmt (`TeileEingabe`)
+    tasten_später | Liste[Tastenereignis].
+    zeichen_später | Liste[Zeichen].
+    zeichen_nach_später | Liste[N32].
     fenster_fokus | Bool.
 }
 
@@ -196,6 +217,27 @@ Treffer || schablone
     schicht | N32.
     ##* `blätterbereich`: senkrecht, waagerecht oder beides (der `Blätterzustand` sagt, wo es Platz gibt)
     interaktiv, fokussierbar, blätterbereich, modal | Bool.
+}
+
+##* Was eine schwebende Schicht mit dem Fokus tut (`MeldeSchicht`)
+Schichtart || variante(N8)
+{
+    ##* Dialog, Schublade, Befehlspalette: hält den Fokus in sich und gibt ihn beim Schließen zurück
+    Modal.
+    ##* Liste, Menü, Aufklappfenster: der Fokus bleibt, wo er ist
+    Auswahl.
+}
+
+##* Eine offene modale Schicht, solange sie sich in jedem Einzelbild meldet
+Schichteintrag || schablone
+{
+    kennung | Kennung.
+    ##* Wer den Fokus vor dem Öffnen hatte
+    öffner | Kennung.
+    ##* Das Einzelbild, in dem sie sich zuletzt gemeldet hat
+    zuletzt | N64.
+    ##* Der Fokus war schon einmal in der Schicht
+    geführt | Bool.
 }
 
 ##* Was die Schale nach einem Einzelbild tun soll
@@ -448,6 +490,18 @@ Wieland || schablone
     ##* `FordereFokus` lief in diesem Einzelbild: der Fokus bleibt bis zum nächsten, auch wenn das Ziel unter einer modalen
     ##* Ebene liegt, die in diesem Einzelbild noch stand (ein Menü, das sich gerade schloss)
     fokus_gefordert | Bool.
+    ##* Der Fokus nach der Eingabeverarbeitung, also bevor eine Komponente ihn versetzt
+    fokus_anfang | Kennung.
+    ##* Kennungen, die mehrere bedienbare Elemente tragen, und welches davon jeweils gemeint ist (0: das erste)
+    doppelte | Liste[Doppelkennung].
+    schwebt_nr, aktiv_nr, klick_nr, fokus_nr | N32.
+    ##* Die schon gemeldeten doppelten Kennungen
+    gemeldet | Liste[Kennung].
+    ##* Die offenen modalen Schichten von unten nach oben
+    schichten | Liste[Schichteintrag].
+    ##* Die zuletzt gemeldete, also oberste schwebende Schicht dieses und des vorigen Einzelbilds (0: keine)
+    oberste_schicht, oberste_schicht_vorher | Kennung.
+    oberste_art | Schichtart.
     halte_links | Bool.
     ## Druckpunkt und Zeit des letzten Klicks für Ziehen und Doppelklick
     druck_x, druck_y | D32.
@@ -487,8 +541,15 @@ impl Wieland
         erg/treffer_vorher = Liste[Treffer]/Neu(wirt).
         erg/fokus_reihe = Liste[Kennung]/Neu(wirt).
         erg/fokus_reihe_vorher = Liste[Kennung]/Neu(wirt).
+        erg/schichten = Liste[Schichteintrag]/Neu(wirt).
+        erg/doppelte = Liste[Doppelkennung]/Neu(wirt).
+        erg/gemeldet = Liste[Kennung]/Neu(wirt).
         erg/eingabe/tasten = Liste[Tastenereignis]/Neu(wirt).
         erg/eingabe/zeichen = Liste[Zeichen]/Neu(wirt).
+        erg/eingabe/zeichen_nach = Liste[N32]/Neu(wirt).
+        erg/eingabe/tasten_später = Liste[Tastenereignis]/Neu(wirt).
+        erg/eingabe/zeichen_später = Liste[Zeichen]/Neu(wirt).
+        erg/eingabe/zeichen_nach_später = Liste[N32]/Neu(wirt).
         erg/ablage = Liste[Textwirt]/Neu(wirt).
         erg/zwischenablage_aus = Textwirt/Neu(wirt).
         erg/zwischenablage_ein = Textwirt/Neu(wirt).
@@ -529,8 +590,15 @@ impl Wieland
         ego/treffer_vorher/Freigeben().
         ego/fokus_reihe/Freigeben().
         ego/fokus_reihe_vorher/Freigeben().
+        ego/schichten/Freigeben().
+        ego/doppelte/Freigeben().
+        ego/gemeldet/Freigeben().
         ego/eingabe/tasten/Freigeben().
         ego/eingabe/zeichen/Freigeben().
+        ego/eingabe/zeichen_nach/Freigeben().
+        ego/eingabe/tasten_später/Freigeben().
+        ego/eingabe/zeichen_später/Freigeben().
+        ego/eingabe/zeichen_nach_später/Freigeben().
         ego/AblageLeeren().
         ego/ablage/Freigeben().
         ego/zwischenablage_aus/Freigeben().
@@ -660,9 +728,24 @@ impl Wieland
         wenn e/taste == /Leertaste { ego/eingabe/halte_leertaste = unwahr. }
     }
 
+    ##* Ein getipptes Zeichen. Kam es aus einer Taste mit Strg und Alt zugleich, war das AltGr (Windows meldet es so):
+    ##* Die Taste gilt dann als einfache Taste, sonst hielte jede Komponente AltGr+A (»ą«) für Strg+A.
     TextEingabe || (*ego; z | Zeichen)
     {
-        ego/eingabe/zeichen/Anhängen(z).
+        ein | *Eingabe = &ego/eingabe.
+        wenn z >= 32 ∧ ein/tasten/länge > 0
+        {
+            t | *Tastenereignis = &ein/tasten[ein/tasten/länge - 1].
+            wenn t/strg ∧ t/alt
+            {
+                t/strg = unwahr.
+                t/alt = unwahr.
+                ein/strg = unwahr.
+                ein/alt = unwahr.
+            }
+        }
+        ein/zeichen/Anhängen(z).
+        ein/zeichen_nach/Anhängen(N32(ein/tasten/länge)).
     }
 
     FensterFokus || (*ego; hat | Bool)
@@ -674,6 +757,10 @@ impl Wieland
             ego/eingabe/halte_rechts = unwahr.
             ego/eingabe/halte_mitte = unwahr.
             ego/eingabe/halte_leertaste = unwahr.
+            ## losgelassen wird anderswo, etwa bei Alt+Tab
+            ego/eingabe/umschalt = unwahr.
+            ego/eingabe/strg = unwahr.
+            ego/eingabe/alt = unwahr.
         }
     }
 
@@ -801,7 +888,11 @@ impl Wieland
         ego/wünsche/weck_in = -1,0.
         ego/zwischenablage_aus/Leeren().
         wenn ego/palette/Schritt(delta) { ego/animiert = wahr. }
+        ego/oberste_schicht_vorher = ego/oberste_schicht.
+        ego/oberste_schicht = 0.
+        ego/TeileEingabe().
         ego/VerarbeiteEingabe().
+        ego/fokus_anfang = ego/fokus.
     }
 
     ##* Schließt das Einzelbild: ordnet alles an, sammelt Treffer- und Fokusliste für das nächste, räumt
@@ -817,8 +908,10 @@ impl Wieland
         }
         ego/anordnung/Berechne().
         ego/Male().
+        ego/MaleDoppelte().
         ego/SammleTreffer().
         ego/SammleRechteck().
+        ego/RäumeDoppelte().
         ego/Räume().
         ## Einzelbild-Eingaben leeren
         ego/eingabe/drücke_links = 0.
@@ -831,6 +924,8 @@ impl Wieland
         ego/eingabe/rad_y = 0,0.
         ego/eingabe/tasten/länge = 0.
         ego/eingabe/zeichen/länge = 0.
+        ego/eingabe/zeichen_nach/länge = 0.
+        ego/HoleSpätere().
         ego/zwischenablage_ein/Leeren().
         ego/AblageLeeren().
         ego/tab_fänger_vorher = ego/tab_fänger.
@@ -986,6 +1081,68 @@ impl Wieland
         ergo unwahr.
     }
 
+    ##* Diese Taste ändert nichts an der Bedeutung des Texts davor: ein Umschalter, eine unbekannte oder eine, die selbst
+    ##* ein Zeichen tippt
+    TasteTippt || (*ego; nr | N64) -> Bool
+    {
+        ein | *Eingabe = &ego/eingabe.
+        e | *Tastenereignis = &ein/tasten[nr].
+        weiche e/taste
+        {
+            /Unbekannt ∨ /Umschalt ∨ /Strg ∨ /Alt ∨ /Feststell => { ergo wahr. }
+            ## diese tippen nie, auch wenn gleich danach ein Zeichen ohne eigene Taste kommt (Eingabemethode)
+            /Links ∨ /Rechts ∨ /Hoch ∨ /Runter ∨ /Pos1 ∨ /Ende ∨ /BildAuf ∨ /BildAb ∨ /Rücktaste ∨ /Entfernen ∨ /Eingabe
+                ∨ /Tabulator ∨ /Escape => { ergo unwahr. }
+            sonst => {}
+        }
+        wenn e/strg ∧ ¬e/alt { ergo unwahr. }
+        für j | 0..ein/zeichen_nach/länge
+        {
+            c | Zeichen = ein/zeichen[N64(j)].
+            wenn c >= 32 ∧ c != 127 ∧ N64(ein/zeichen_nach[N64(j)]) == nr + 1 { ergo wahr. }
+        }
+        ergo unwahr.
+    }
+
+    ##* Tasten und Zeichen liegen in zwei Listen, und die Komponenten werten erst die Tasten aus, dann die Zeichen. Kommt
+    ##* nach einem Zeichen noch eine Taste, die etwas bewirkt (»a«, Pfeil links, »b«), wartet sie samt allem danach auf das
+    ##* nächste Einzelbild. So gilt für jede Komponente die Reihenfolge, in der getippt wurde.
+    TeileEingabe || (*ego)
+    {
+        ein | *Eingabe = &ego/eingabe.
+        wenn ein/tasten/länge == 0 ∨ ein/zeichen/länge == 0 ∨ ein/zeichen_nach/länge != ein/zeichen/länge { ergo. }
+        schnitt | N64 = N64(ein/zeichen_nach[0]).
+        solange schnitt < ein/tasten/länge ∧ ego/TasteTippt(schnitt) { schnitt += 1. }
+        wenn schnitt >= ein/tasten/länge { ergo. }
+        für j | schnitt..ein/tasten/länge { ein/tasten_später/Anhängen(ein/tasten[N64(j)]). }
+        ein/tasten/länge = schnitt.
+        bleiben | N64 = ein/zeichen/länge.
+        solange bleiben > 0 ∧ N64(ein/zeichen_nach[bleiben - 1]) > schnitt { bleiben -= 1. }
+        für j | bleiben..ein/zeichen/länge
+        {
+            ein/zeichen_später/Anhängen(ein/zeichen[N64(j)]).
+            ein/zeichen_nach_später/Anhängen(ein/zeichen_nach[N64(j)] - N32(schnitt)).
+        }
+        ein/zeichen/länge = bleiben.
+        ein/zeichen_nach/länge = bleiben.
+        ego/Animiert().
+    }
+
+    ##* Reicht die zurückgestellten Eingaben für das nächste Einzelbild nach
+    HoleSpätere || (*ego)
+    {
+        ein | *Eingabe = &ego/eingabe.
+        für j | 0..ein/tasten_später/länge { ein/tasten/Anhängen(ein/tasten_später[N64(j)]). }
+        für j | 0..ein/zeichen_später/länge
+        {
+            ein/zeichen/Anhängen(ein/zeichen_später[N64(j)]).
+            ein/zeichen_nach/Anhängen(ein/zeichen_nach_später[N64(j)]).
+        }
+        ein/tasten_später/länge = 0.
+        ein/zeichen_später/länge = 0.
+        ein/zeichen_nach_später/länge = 0.
+    }
+
     ##* Wertet die Eingaben mit der Trefferliste des vorigen Einzelbilds aus: Hover, Klicks, Fokus, Mausrad
     VerarbeiteEingabe || (*ego)
     {
@@ -1016,7 +1173,11 @@ impl Wieland
                 wenn t/interaktiv ∧ t/sichtbar/Enthält(ein/x; ein/y)
                 {
                     ## eine Blätterleiste derselben oder einer höheren Schicht liegt über den Zeilen ihres Bereichs
-                    wenn ¬ego/ZeigerAufLeiste(t/schicht) { ego/schwebt = t/kennung. }
+                    wenn ¬ego/ZeigerAufLeiste(t/schicht)
+                    {
+                        ego/schwebt = t/kennung.
+                        ego/schwebt_nr = ego/ElementNummer(i).
+                    }
                     raus.
                 }
             }
@@ -1026,6 +1187,7 @@ impl Wieland
         wenn ein/drücke_links > 0
         {
             ego/aktiv = ego/schwebt.
+            ego/aktiv_nr = ego/schwebt_nr.
             ego/druck_x = ein/x.
             ego/druck_y = ein/y.
             ego/zieht = unwahr.
@@ -1040,6 +1202,7 @@ impl Wieland
                 }
             }
             ego/fokus = neuer_fokus.
+            ego/fokus_nr = ego/schwebt_nr.
             wenn ego/modale_schicht != KEIN ∧ ein/zeiger_da
             {
                 innerhalb | Bool = unwahr.
@@ -1062,10 +1225,10 @@ impl Wieland
         ## Loslassen: Klick, wenn der Zeiger noch über dem gedrückten Eintrag ist
         wenn ein/lösen_links > 0
         {
-            wenn ego/aktiv != 0 ∧ ego/aktiv == ego/schwebt
+            wenn ego/aktiv != 0 ∧ ego/aktiv == ego/schwebt ∧ ego/aktiv_nr == ego/schwebt_nr
             {
                 ego/klick = ego/aktiv.
-                wenn ego/letzter_klick == ego/aktiv ∧ ego/zeit - ego/letzter_klick_zeit <= D64(DOPPELKLICK_ZEIT)
+                wenn ego/letzter_klick == ego/aktiv ∧ ego/klick_nr == ego/aktiv_nr ∧ ego/zeit - ego/letzter_klick_zeit <= D64(DOPPELKLICK_ZEIT)
                 {
                     ego/doppelklick = ego/aktiv.
                     ego/letzter_klick = 0.
@@ -1075,6 +1238,7 @@ impl Wieland
                     ego/letzter_klick = ego/aktiv.
                     ego/letzter_klick_zeit = ego/zeit.
                 }
+                ego/klick_nr = ego/aktiv_nr.
             }
             ego/aktiv = 0.
             ego/zieht = unwahr.
@@ -1113,6 +1277,7 @@ impl Wieland
                     wenn stelle >= n { stelle = 0. } sonst { stelle = (stelle + 1) % n. }
                 }
                 ego/fokus = ego/fokus_reihe_vorher[stelle].
+                ego/fokus_nr = 0.
                 ego/fokus_sichtbar = wahr.
                 t/taste = /Unbekannt.
             }
@@ -1236,7 +1401,13 @@ impl Wieland
             t | *Treffer = &ego/treffer[N64(i)].
             wenn t/fokussierbar ∧ (modal == KEIN ∨ t/schicht >= modal)
             {
-                ego/fokus_reihe/Anhängen(t/kennung).
+                ## eine doppelte Kennung ist nur ein Halt, sonst käme Umschalt+Tab an ihr nicht vorbei
+                schon | Bool = unwahr.
+                wenn ego/IstDoppelt(t/kennung)
+                {
+                    für j | 0..ego/fokus_reihe/länge { wenn ego/fokus_reihe[N64(j)] == t/kennung { schon = wahr. } }
+                }
+                wenn ¬schon { ego/fokus_reihe/Anhängen(t/kennung). }
             }
         }
         ## für das nächste Einzelbild: tauschen
@@ -1248,17 +1419,107 @@ impl Wieland
         ego/fokus_reihe_vorher = ego/fokus_reihe.
         ego/fokus_reihe = tausch2.
         ego/fokus_reihe/länge = 0.
-        ## ein verschwundener Fokus fällt weg
-        wenn ego/fokus != 0
-        {
-            da | Bool = unwahr.
-            für i | 0..ego/fokus_reihe_vorher/länge
-            {
-                wenn ego/fokus_reihe_vorher[N64(i)] == ego/fokus { da = wahr. }
-            }
-            wenn ¬da ∧ ¬ego/fokus_gefordert ∧ ego/fokus_reihe_vorher/länge > 0 { ego/fokus = 0. }
-        }
+        ego/FühreFokus().
         ego/fokus_gefordert = unwahr.
+    }
+
+    ##* Die Kennung steht in der neuen Fokusreihe
+    InFokusreihe || (*ego; kennung | Kennung) -> Bool
+    {
+        für i | 0..ego/fokus_reihe_vorher/länge
+        {
+            wenn ego/fokus_reihe_vorher[N64(i)] == kennung { ergo wahr. }
+        }
+        ergo unwahr.
+    }
+
+    ##* Hält den Fokus dort, wo er hingehört: Eine geschlossene modale Schicht gibt ihn ihrem Öffner zurück, eine neue
+    ##* bekommt ihn, und hinter der obersten bleibt er nie. Ein verschwundener Fokus fällt weg.
+    FühreFokus || (*ego)
+    {
+        ## geschlossene Schichten, von oben nach unten; der unterste Öffner, den es noch gibt, gewinnt
+        zurück | Kennung = 0.
+        i | N64 = ego/schichten/länge.
+        solange i > 0
+        {
+            i -= 1.
+            s | Schichteintrag = ego/schichten[i].
+            wenn s/zuletzt == ego/einzelbild { weiter. }
+            wenn ego/InFokusreihe(s/öffner) { zurück = s/öffner. }
+            ego/schichten/Entfernen(i).
+        }
+        da | Bool = ego/fokus != 0 ∧ ego/InFokusreihe(ego/fokus).
+        wenn ¬da ∧ ¬ego/fokus_gefordert ∧ zurück != 0
+        {
+            ego/fokus = zurück.
+            da = wahr.
+        }
+        wenn ego/oberste_schicht != 0 ∧ ego/oberste_art == /Modal ∧ ego/schichten/länge > 0
+        {
+            s | *Schichteintrag = &ego/schichten[ego/schichten/länge - 1].
+            wenn da { s/geführt = wahr. }
+            sonst wenn ¬ego/fokus_gefordert ∧ (¬s/geführt ∨ ego/fokus != 0)
+            {
+                ## ein Menü gibt den Fokus erst nach dem Öffnen des Dialogs zurück: dann ist sein Auslöser der Öffner
+                wenn s/öffner == 0 { s/öffner = ego/fokus. }
+                s/geführt = wahr.
+                ego/fokus = 0.
+                kreuz | Kennung = ego/KennungAus(s/kennung; »schließen«).
+                für j | 0..ego/fokus_reihe_vorher/länge
+                {
+                    halt | Kennung = ego/fokus_reihe_vorher[N64(j)].
+                    wenn ego/fokus == 0 ∨ ego/fokus == kreuz { ego/fokus = halt. }
+                }
+            }
+            ergo.
+        }
+        wenn ¬da ∧ ¬ego/fokus_gefordert ∧ ego/fokus_reihe_vorher/länge > 0 { ego/fokus = 0. }
+    }
+
+    ##* Meldet eine schwebende Schicht, in jedem Einzelbild, in dem sie offen ist, bevor ihr Inhalt entsteht. Die zuletzt
+    ##* gemeldete ist die oberste; nur sie schließt bei Escape (`SchichtSchließt`). Eine `/Modal`-Schicht bekommt beim
+    ##* Öffnen den Fokus (der erste Halt nach dem Kreuz `KennungAus(kennung; »schließen«)`, sofern kein `FordereFokus`
+    ##* einen anderen nennt) und gibt ihn beim Schließen zurück.
+    MeldeSchicht || (*ego; kennung | Kennung; art | Schichtart)
+    {
+        ego/oberste_schicht = kennung.
+        ego/oberste_art = art.
+        wenn art != /Modal { ergo. }
+        für i | 0..ego/schichten/länge
+        {
+            s | *Schichteintrag = &ego/schichten[N64(i)].
+            wenn s/kennung == kennung
+            {
+                s/zuletzt = ego/einzelbild.
+                ergo.
+            }
+        }
+        ego/schichten/Anhängen({ /kennung = kennung; /öffner = ego/fokus_anfang; /zuletzt = ego/einzelbild }).
+    }
+
+    ##* Escape galt der Schicht `kennung`: Sie war im vorigen Einzelbild die oberste
+    NimmEscape || (*ego; kennung | Kennung) -> Bool
+    {
+        ergo ego/oberste_schicht_vorher == kennung ∧ ego/NimmTaste(/Escape).
+    }
+
+    ##* Escape oder ein Klick neben die modale Fläche galt der Schicht `kennung`. Ruft ihr Rahmen das erst am Ende seines
+    ##* Blocks, kommt ihr Inhalt zuerst an die Taste (etwa ein Feld, das Escape zum Abbrechen braucht).
+    SchichtSchließt || (*ego; kennung | Kennung) -> Bool
+    {
+        wenn ego/oberste_schicht_vorher != kennung { ergo unwahr. }
+        ergo ego/NimmTaste(/Escape) ∨ ego/schleier_klick.
+    }
+
+    ##* `wahr`, wenn die Komponente `kennung` im vorigen Einzelbild nicht gebaut wurde, obwohl es sie schon gab, etwa weil
+    ##* ihr Dialog zu war. Wer eine offene Liste im Zustand hält, schließt sie dann, sonst stünde sie gleich wieder da.
+    WarWeg || (*ego; kennung | Kennung) -> Bool
+    {
+        weiche ego/rechtecke/Hole(kennung)
+        {
+            /Etwas(e) => { ergo ego/BildNr() -% e/zuletzt > 1. }
+            /Nichts => { ergo unwahr. }
+        }
     }
 
     SammleKnoten || (*ego; i | N32)
@@ -1286,6 +1547,141 @@ impl Wieland
         }
     }
 
+    ## -----------------------------------------------------------------------
+    ## Doppelte Kennungen
+    ## -----------------------------------------------------------------------
+
+    ##* Der Eintrag der doppelten Kennung oder die Länge der Liste
+    DoppelStelle || (*ego; kennung | Kennung) -> N64
+    {
+        für i | 0..ego/doppelte/länge
+        {
+            wenn ego/doppelte[N64(i)]/kennung == kennung { ergo N64(i). }
+        }
+        ergo ego/doppelte/länge.
+    }
+
+    ##* Im vorigen Einzelbild trugen mehrere bedienbare Elemente diese Kennung
+    IstDoppelt || (*ego; kennung | Kennung) -> Bool
+    {
+        ergo ego/doppelte/länge > 0 ∧ ego/DoppelStelle(kennung) < ego/doppelte/länge.
+    }
+
+    ##* Das wievielte Element mit seiner Kennung der Treffer `nr` ist (0: das erste oder einzige)
+    ElementNummer || (*ego; nr | N64) -> N32
+    {
+        erg | N32 = 0.
+        kennung | Kennung = ego/treffer_vorher[nr]/kennung.
+        wenn ¬ego/IstDoppelt(kennung) { ergo erg. }
+        für i | 0..nr
+        {
+            t | *Treffer = &ego/treffer_vorher[N64(i)].
+            wenn t/kennung == kennung ∧ (t/interaktiv ∨ t/fokussierbar) { erg += 1. }
+        }
+        ergo erg.
+    }
+
+    ##* Nimmt bei einer doppelten Kennung allen Elementen die Eingabe, die sie nicht meint. Lässt sich die Frage keinem
+    ##* Element zuordnen, bekommt sie keines: lieber keine Wirkung als die falsche.
+    NurGemeintes || (*ego; kennung | Kennung; erg | *Interaktion)
+    {
+        stelle | N64 = ego/DoppelStelle(kennung).
+        wenn stelle >= ego/doppelte/länge { ergo. }
+        d | *Doppelkennung = &ego/doppelte[stelle].
+        frage | N32 = d/fragen.
+        d/fragen += 1.
+        wenn d/fragen_vorher == 0 ∨ d/fragen_vorher % d/anzahl != 0
+        {
+            *erg = {}.
+            ergo.
+        }
+        nr | N32 = frage : (d/fragen_vorher : d/anzahl).
+        wenn nr != ego/schwebt_nr
+        {
+            erg/schwebt = unwahr.
+            erg/rechts_geklickt = unwahr.
+            erg/mittel_geklickt = unwahr.
+        }
+        wenn nr != ego/aktiv_nr
+        {
+            erg/gedrückt = unwahr.
+            erg/ziehen = unwahr.
+        }
+        wenn nr != ego/klick_nr
+        {
+            erg/geklickt = unwahr.
+            erg/doppelt = unwahr.
+        }
+        wenn nr != ego/fokus_nr
+        {
+            erg/fokussiert = unwahr.
+            erg/fokus_sichtbar = unwahr.
+        }
+    }
+
+    ##* Beginnt die Zählung für das nächste Einzelbild und vergisst, was nicht mehr doppelt ist
+    RäumeDoppelte || (*ego)
+    {
+        i | N64 = ego/doppelte/länge.
+        solange i > 0
+        {
+            i -= 1.
+            d | *Doppelkennung = &ego/doppelte[i].
+            wenn d/zuletzt != ego/einzelbild
+            {
+                ego/doppelte/Entfernen(i).
+                weiter.
+            }
+            d/fragen_vorher = d/fragen.
+            d/fragen = 0.
+        }
+    }
+
+    ##* Das `anzahl`-te bedienbare Element mit derselben Kennung in diesem Einzelbild
+    MerkeDoppelt || (*ego; kennung | Kennung; anzahl | N32; erstes | Rechteck; zweites | Rechteck)
+    {
+        stelle | N64 = ego/DoppelStelle(kennung).
+        wenn stelle >= ego/doppelte/länge { ego/doppelte/Anhängen({ /kennung = kennung }). }
+        d | *Doppelkennung = &ego/doppelte[stelle].
+        d/anzahl = anzahl.
+        d/zuletzt = ego/einzelbild.
+        #wenn SICHERHEITSMODUS == /Debug ∨ SICHERHEITSMODUS == /Sicher
+        {
+            für i | 0..ego/gemeldet/länge
+            {
+                wenn ego/gemeldet[N64(i)] == kennung { ergo. }
+            }
+            ego/gemeldet/Anhängen(kennung).
+            zeile | Text = TextFormat(ego; »Wieland: Zwei bedienbare Elemente tragen dieselbe Kennung, bei ({}; {}) und ({}; {}).\n«;
+                                      G32(erstes/x); G32(erstes/y); G32(zweites/x); G32(zweites/y)).
+            aus | StandardFehler.
+            aus/SchreibeRoh(Textbytes(zeile)).
+            aus/SchreibeRoh(Textbytes(»  Abhilfe: die Beschriftung mit ## unterscheiden, etwa Löschen##zeile3, oder ui/Kennungsbereich(…) um jede Zeile.\n«)).
+        }
+    }
+
+    ##* Umrandet doppelte Kennungen rot, damit sie beim Entwickeln auffallen
+    MaleDoppelte || (*ego)
+    {
+        #wenn SICHERHEITSMODUS == /Debug ∨ SICHERHEITSMODUS == /Sicher
+        {
+            wenn ego/doppelte/länge == 0 { ergo. }
+            dekor | Dekor = { /rand_farbe = ego/palette/Farbe(/Gefahr); /rand_breite = 2,0; /radius = 4,0 }.
+            für i | 0..ego/anordnung/knoten/länge
+            {
+                k | *Knoten = &ego/anordnung/knoten[N64(i)].
+                wenn k/stil/kennung == 0 ∨ ¬(k/stil/interaktiv ∨ k/stil/fokussierbar) { weiter. }
+                wenn ego/IstDoppelt(k/stil/kennung) { ego/zeichner/MaleDekor(k/rechteck; &dekor; &ego/palette/aktuell). }
+            }
+        }
+    }
+
+    ##* Die Nummer des Einzelbilds in 32 Bit, für die Rechtecke
+    BildNr || (*ego) -> N32
+    {
+        ergo N32(ego/einzelbild % 4294967296).
+    }
+
     ##* Merkt die Rechtecke aller Knoten mit Kennung für das nächste Einzelbild und führt den Blätterzustand nach
     SammleRechteck || (*ego)
     {
@@ -1295,9 +1691,15 @@ impl Wieland
             k | *Knoten = &a/knoten[N64(i)].
             wenn k/stil/kennung == 0 { weiter. }
             e | *RechteckEintrag = &ego/rechtecke[k/stil/kennung].
+            wenn e/zuletzt != ego/BildNr() { e/bedienbar = 0. }
+            wenn k/stil/interaktiv ∨ k/stil/fokussierbar
+            {
+                e/bedienbar += 1.
+                wenn e/bedienbar > 1 { ego/MerkeDoppelt(k/stil/kennung; e/bedienbar; e/rechteck; k/rechteck). }
+            }
             e/rechteck = k/rechteck.
             e/sichtbar = k/sichtbar.
-            e/zuletzt = ego/einzelbild.
+            e/zuletzt = ego/BildNr().
             wenn k/stil/blättern ∨ k/stil/blättern_quer
             {
                 s | *Blätterzustand = Zustand(ego; Blätterzustand; k/stil/kennung).
@@ -1323,7 +1725,7 @@ impl Wieland
         ego/gc_liste/länge = 0.
         für paar | ego/rechtecke
         {
-            wenn ego/einzelbild - paar/wert/zuletzt > GC_RECHTECKE { ego/gc_liste/Anhängen(paar/schlüssel). }
+            wenn ego/BildNr() -% paar/wert/zuletzt > GC_RECHTECKE { ego/gc_liste/Anhängen(paar/schlüssel). }
         }
         für i | 0..ego/gc_liste/länge
         {
@@ -1375,6 +1777,7 @@ impl Wieland
             erg/zieh_dx = ego/eingabe/x - ego/druck_x.
             erg/zieh_dy = ego/eingabe/y - ego/druck_y.
         }
+        wenn ego/doppelte/länge > 0 { ego/NurGemeintes(kennung; &erg). }
         ergo erg.
     }
 
@@ -1385,6 +1788,7 @@ impl Wieland
 
     FordereFokus || (*ego; kennung | Kennung)
     {
+        wenn ego/fokus != kennung { ego/fokus_nr = 0. }
         ego/fokus = kennung.
         ego/fokus_sichtbar = wahr.
         ego/fokus_gefordert = wahr.

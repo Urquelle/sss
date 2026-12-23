@@ -1,0 +1,111 @@
+## Beispielprogramm: std/wieland — Dialog, Liste und Tastatur ohne Fenster bedienen
+## Aufruf: e/sss d/beispiel_wieland_schichten.sss
+##
+## Ein Dialog mit einem Auswahlfeld und Knöpfen in der Fußzeile. Das Programm bedient ihn nur mit der Tastatur und gibt aus,
+## wo der Fokus steht und was offen ist: Der Dialog bekommt den Fokus, Escape schließt erst die Liste und dann den Dialog,
+## und danach steht der Fokus wieder auf dem Knopf, der ihn geöffnet hat.
+
+#import "std/wieland.sss".
+#import "std/grafik/software.sss".
+#import "std/fenster.sss".
+#import "std/speicher.sss".
+#import "std/ea.sss".
+#import "std/text.sss".
+
+Einstellungen || schablone
+{
+    offen | Bool.
+    sprache | G32.
+    gespeichert | G32.
+}
+
+Bauen || (ui | *Wieland; e | *Einstellungen)
+{
+    sprachen | [3]Text = { »Deutsch«; »Polnisch«; »Türkisch« }.
+    ## Zwei Einzelbilder: was das erste auslöst, zeigt das zweite
+    für 0..2
+    {
+        mit ui/Einzelbild(400,0; 240,0; 1,0; 0,05)
+        {
+            mit ui/Spalte({ /quer = /Anfang; /innenabstand = 12,0 })
+            {
+                wenn ui/Knopf(»Einstellungen«) { e/offen = wahr. }
+            }
+            mit d |= ui/Dialog(»Einstellungen##dialog«; &e/offen; { /breite = 260,0 })
+            {
+                ui/Auswahlfeld(»Sprache«; sprachen; &e/sprache).
+                ## bleibt stehen, auch wenn der Inhalt darüber blättert
+                mit d/Fuß()
+                {
+                    wenn ui/Knopf(»Speichern«; { /art = /Primär })
+                    {
+                        e/gespeichert += 1.
+                        e/offen = unwahr.
+                    }
+                }
+            }
+        }
+    }
+}
+
+Drücke || (ui | *Wieland; e | *Einstellungen; taste | Taste)
+{
+    ui/TasteGedrückt({ /taste = taste }).
+    Bauen(ui; e).
+}
+
+Zeige || (ui | *Wieland; e | *Einstellungen; was | Text)
+{
+    fokus | Text = »niemand«.
+    wenn ui/fokus == ui/Kennung(»Einstellungen«) { fokus = »Knopf Einstellungen«. }
+    wenn ui/fokus == ui/Kennung(»Sprache«) { fokus = »Auswahlfeld Sprache«. }
+    wenn ui/fokus == ui/Kennung(»Speichern«) { fokus = »Knopf Speichern«. }
+    liste | *AuswahlZustand = Zustand(ui; AuswahlZustand; ui/Kennung(»Sprache«)).
+    AusgabeZeile(»{}: Dialog offen {}, Liste offen {}, Fokus {}«; was; e/offen; liste/offen; fokus).
+}
+
+Ausführen || () -> G32
+{
+    ## Ohne Haldenwirt (so läuft das Beispiel auch in WebAssembly): eine feste Arena für alles
+    speicher | [917504]N8.
+    arena | Arenawirt = Arenawirt/Neu(speicher).
+    mit umgebung/speicherwirt = &arena
+    {
+        einheit | Softwaregrafikeinheit = Softwaregrafikeinheit/Neu().
+        final einheit/Freigeben().
+        satz; f |= Schriftsatz/Neu(&einheit).
+        wenn f/IstNio() { ergo 1. }
+        final satz/Freigeben().
+        satz/seitengröße = 64.
+        ui; g |= Wieland/Neu().
+        wenn g/IstNio() { ergo 2. }
+        final ui/Freigeben().
+        ui/SetzeSchriften(&satz).
+        ui/palette/SetzeReduzierteBewegung(wahr).
+
+        e | Einstellungen = {}.
+        Bauen(&ui; &e).
+        Drücke(&ui; &e; /Tabulator).
+        Zeige(&ui; &e; »Tab«).
+        Drücke(&ui; &e; /Eingabe).
+        Zeige(&ui; &e; »Eingabe öffnet den Dialog«).
+        Drücke(&ui; &e; /Eingabe).
+        Zeige(&ui; &e; »Eingabe öffnet die Liste«).
+        Drücke(&ui; &e; /Escape).
+        Zeige(&ui; &e; »Escape schließt nur die Liste«).
+        Drücke(&ui; &e; /Escape).
+        Zeige(&ui; &e; »Escape schließt den Dialog«).
+
+        ## noch einmal, diesmal bis zum Speichern
+        Drücke(&ui; &e; /Eingabe).
+        Drücke(&ui; &e; /Eingabe).
+        Drücke(&ui; &e; /Runter).
+        Drücke(&ui; &e; /Eingabe).
+        Drücke(&ui; &e; /Tabulator).
+        Zeige(&ui; &e; »Sprache gewählt, dann Tab«).
+        Drücke(&ui; &e; /Eingabe).
+        Zeige(&ui; &e; »Gespeichert«).
+        AusgabeZeile(»Sprache {}, {} mal gespeichert«; e/sprache; e/gespeichert).
+    }
+    ergo 0.
+}

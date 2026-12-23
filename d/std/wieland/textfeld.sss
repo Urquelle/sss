@@ -116,6 +116,9 @@ TextfeldZustand || schablone
 ##* So viele Rückgängig-Schritte bleiben erhalten
 RÜCKGÄNGIG_MAX || 100.
 
+##* Nach so vielen Sekunden ohne Eingabe beginnt ein neuer Rückgängig-Schritt
+RÜCKGÄNGIG_PAUSE || 1,0.
+
 ##* So lange wartet ein Einfügen auf die Zwischenablage, in Sekunden
 EINFÜGEN_WARTEZEIT || 2,0.
 
@@ -319,7 +322,8 @@ impl Wieland
         liste/Anhängen(s).
     }
 
-    ##* Ersetzt die Bytes `von` bis `bis` durch `neu`; `art` fasst gleiche Änderungen zu einem Rückgängig-Schritt zusammen.
+    ##* Ersetzt die Bytes `von` bis `bis` durch `neu`; `art` fasst gleiche Änderungen zu einem Rückgängig-Schritt zusammen,
+    ##* bis der Cursor springt, ein neues Wort beginnt oder eine Pause kommt (`RÜCKGÄNGIG_PAUSE`).
     ##* `wahr`, wenn sich etwas geändert hat.
     TextfeldErsetze || (*ego; z | *TextfeldZustand; text | *Textwirt; von | N64; bis | N64; neu | Text; art | N32;
                         max | N64) -> Bool
@@ -327,7 +331,11 @@ impl Wieland
         alt | Text = text/AlsText().
         wenn von == bis ∧ neu/länge == 0 { ergo unwahr. }
         wenn max > 0 ∧ alt/länge - (bis - von) + neu/länge > max { ergo unwahr. }
-        wenn art == 3 ∨ art != z/art { ego/TextfeldMerke(z; text; &z/rückgängig). }
+        pause | Bool = ego/zeit - z/änderung > D64(RÜCKGÄNGIG_PAUSE).
+        ## getippt beginnt nach einem Leerraum ein neues Wort
+        wort | Bool = art == 1 ∧ von > 0 ∧ neu/länge > 0.
+        wenn wort { wort = alt/daten[von - 1] <= 32 ∧ neu/daten[0] > 32. }
+        wenn art == 3 ∨ art != z/art ∨ pause ∨ wort { ego/TextfeldMerke(z; text; &z/rückgängig). }
         z/art = art.
         tw | Textwirt = Textwirt/Neu(&ego/arena).
         tw/AnhängenText(alt/Teiltext(0; von)).
@@ -492,7 +500,7 @@ impl Wieland
                     }
                     /A =>
                     {
-                        wenn e/strg
+                        wenn e/strg ∧ ¬e/alt
                         {
                             z/anker = 0.
                             z/cursor = inhalt/länge.
@@ -502,7 +510,7 @@ impl Wieland
                     }
                     /C =>
                     {
-                        wenn e/strg
+                        wenn e/strg ∧ ¬e/alt
                         {
                             wenn von != bis ∧ ¬art/passwort { ego/SchreibeZwischenablage(inhalt/Teiltext(von; bis)). }
                         }
@@ -510,7 +518,7 @@ impl Wieland
                     }
                     /X =>
                     {
-                        wenn e/strg
+                        wenn e/strg ∧ ¬e/alt
                         {
                             wenn von != bis ∧ ¬art/passwort
                             {
@@ -522,7 +530,7 @@ impl Wieland
                     }
                     /V =>
                     {
-                        wenn e/strg
+                        wenn e/strg ∧ ¬e/alt
                         {
                             ego/FordereZwischenablage().
                             z/einfügen_erwartet = wahr.
@@ -532,7 +540,7 @@ impl Wieland
                     }
                     /Z =>
                     {
-                        wenn e/strg
+                        wenn e/strg ∧ ¬e/alt
                         {
                             wenn e/umschalt
                             {
@@ -547,7 +555,7 @@ impl Wieland
                     }
                     /Y =>
                     {
-                        wenn e/strg
+                        wenn e/strg ∧ ¬e/alt
                         {
                             wenn ego/TextfeldWechsle(z; text; &z/wiederholen; &z/rückgängig) { erg/geändert = wahr. }
                         }
@@ -651,7 +659,7 @@ impl Wieland
         }
         sonst { anzeige = ego/KopiereText(inhalt). }
         wenn aktiv ∧ i/schwebt { ego/SetzeZeiger(/Text). }
-        druck | Bool = aktiv ∧ ego/eingabe/drücke_links > 0 ∧ ego/schwebt == id.
+        druck | Bool = aktiv ∧ ego/eingabe/drücke_links > 0 ∧ i/schwebt.
         wenn druck ∨ (aktiv ∧ i/gedrückt)
         {
             p | N64 = ego/TextfeldStelle(z; anzeige; inhalt; &ts; tid; stil/passwort).

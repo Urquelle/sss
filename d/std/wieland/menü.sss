@@ -68,6 +68,8 @@ MenüZustand || schablone
     ##* Ein offenes Menü hält den Fokus: wer ihn vorher hatte, bekommt ihn nach dem Schließen zurück
     fokus_vorher | Kennung.
     war_offen | Bool.
+    ##* Das Einzelbild, in dem das offene Menü zuletzt gebaut wurde
+    bild | N64.
 }
 
 ##* Ein offenes Menü; seine Einträge sind Methoden (`m/Eintrag`, `m/Trenner`, `m/Abschnitt`). `Beende` schließt den Kasten.
@@ -250,6 +252,7 @@ impl Wieland
         wenn art == /Tastatur { z/markiert = ego/MenüNächster(z; -1; 1). }
         z/maus_x = ego/MausX().
         z/maus_y = ego/MausY().
+        z/bild = ego/einzelbild.
         ego/fokus = 0.
     }
 
@@ -270,12 +273,15 @@ impl Wieland
     MenüKasten || (*ego; z | *MenüZustand; ort | MenüOrt) -> Option[MenüRahmen]
     {
         menü | Kennung = ort/kennung.
+        ## ein Menü, das zwischendurch nicht gebaut wurde (sein Dialog war zu), ist geschlossen
+        wenn z/bild + 1 < ego/einzelbild { z/offen = unwahr. }
+        z/bild = ego/einzelbild.
         wenn ¬z/offen
         {
             z/wahl = -1.
             ergo /Nichts.
         }
-        wenn ego/NimmTaste(/Escape)
+        wenn ego/NimmEscape(menü)
         {
             z/offen = unwahr.
             ergo /Nichts.
@@ -320,11 +326,13 @@ impl Wieland
         k | Kastenstil = {
             /art = /Spalte; /ebene = /Schwebend; /platz = ort/platz; /anker = ort/anker; /anker_abstand = 4,0;
             /min_breite = b; /innenabstand = 4,0; /modal = ort/modal; /interaktiv = wahr; /kennung = menü;
+            /blättern = wahr; /blättern_y = Zustand(ego; Blätterzustand; menü)/y; /max_höhe = Max(ego/höhe - 16,0; 80,0);
             /dekor = {
                 /füllung = ego/Farbe(/FlächeErhöht); /rand_farbe = ego/Farbe(/RahmenLeise); /rand_breite = 1,0;
                 /radius = t/radius_feld; /erhebung = /Schwebend
             }
         }.
+        ego/MeldeSchicht(menü; /Auswahl).
         ego/anordnung/Öffne(k).
         z/nummer = 0.
         ergo /Etwas({ /ui = ego; /zustand = z; /kennung = menü }).
@@ -740,13 +748,14 @@ impl Wieland
         hoch | Bool = ego/NimmTaste(/Hoch).
         runter | Bool = ego/NimmTaste(/Runter).
         ausführen | Bool = ego/NimmTaste(/Eingabe).
-        wenn ego/NimmTaste(/Escape) ∨ (¬geöffnet ∧ ego/schleier_klick)
+        wenn ego/SchichtSchließt(id)
         {
             *offen = unwahr.
             z/war_offen = unwahr.
             wenn z/fokus_vorher != 0 { ego/FordereFokus(z/fokus_vorher). }
             ergo -1.
         }
+        ego/MeldeSchicht(id; /Modal).
         ## der Schleier
         ego/Blatt({
             /ebene = /Schwebend; /platz = /Punkt; /breite = /Punkt(ego/breite); /höhe = /Punkt(ego/höhe);

@@ -272,6 +272,31 @@ SchließenPrüfen || ()
     Glatt(&zweite).
 }
 
+##* Mit `mit_schließwunsch` bleibt das Fenster offen, und das Programm erfährt den Wunsch in genau einem Einzelbild
+SchließwunschPrüfen || ()
+{
+    app; f |= WielandAnwendung/Neu({ /breite = BREITE; /höhe = HÖHE; /sichtbar = unwahr; /mit_schließwunsch = wahr }).
+    annahme(f == /KeinFehler).
+    final app/Freigeben().
+    z | *FensterZustand = Fz(&app).
+    Nächstes(&app).
+    wunsch | Bool = app/Schließwunsch().
+    annahme(¬wunsch).
+    ## wie WM_CLOSE: das Fenster gilt als geschlossen, und das Ereignis meldet es
+    z/offen = unwahr.
+    FensterMelde(z; /Schließen).
+    Nächstes(&app).
+    wunsch = app/Schließwunsch().
+    annahme(wunsch ∧ z/offen).
+    app/Ui()/WeckeNach(0,001).
+    Nächstes(&app).
+    wunsch = app/Schließwunsch().
+    annahme(¬wunsch).
+    ## Zerstört das System das Fenster, ist ohne Ereignis Schluss
+    z/offen = unwahr.
+    Ende(&app).
+}
+
 ##* Ohne Angabe zeichnet die Anwendung auf der Grafikkarte, wenn es sie gibt, sonst auf dem Rechner. Ein unsichtbares Fenster
 ##* zeigt nichts an und bleibt immer beim Rechner: auf einem Windows-Runner ohne Grafikkarte beendete die Schwapp-Kette
 ##* beim Freigeben sonst den Prozess (Exit-Code 2173, `Release` in `ZerstöreOberfläche`)
@@ -334,6 +359,7 @@ Ausführen || () -> G32
     EingabenPrüfen().
     PalettePrüfen().
     SchließenPrüfen().
+    SchließwunschPrüfen().
     AutoPrüfen().
     AnwendungLeckPrüfen().
     #ausgabe 1618

@@ -1,0 +1,102 @@
+## Prüfprogramm (t/stdlib_prüfungen.c): std/wieland, Kontraste aller Paletten nach WCAG 2.2 (sss-h38z.1)
+## Schrift braucht 4,5 : 1 (1.4.3), Umrisse und Zustände von Steuerelementen 3 : 1 (1.4.11), je in Hell und Dunkel und mit
+## allen Akzenten. Was heute darunter liegt, steht mit seinem Wert als bekannte Abweichung da: Schlechter darf es nicht
+## werden, und wird es gut, scheitert die Zeile und gehört gestrichen (sss-h38z.7).
+
+#import "std/wieland.sss".
+#import "std/prüf.sss".
+#import "std/grafik/bild.sss".
+
+##* Mischt eine durchscheinende Farbe in sRGB auf den Grund, wie der Zeichner es tut
+Auf || (f | Farbe; grund | Farbe) -> Farbe
+{
+    a | D32 = D32(f/a) : 255,0.
+    ergo {
+        /r = N8(D32(f/r) * a + D32(grund/r) * (1,0 - a)); /g = N8(D32(f/g) * a + D32(grund/g) * (1,0 - a));
+        /b = N8(D32(f/b) * a + D32(grund/b) * (1,0 - a)); /a = 255
+    }.
+}
+
+##* Der Kontrast erreicht `soll`; mit `bekannt` > 0 tut er es noch nicht, ist aber mindestens so gut
+Paar || (vorne | Farbe; grund | Farbe; soll | D32; name | Text; bekannt | D32 = 0,0)
+{
+    k | D32 = Kontrast(Auf(vorne; grund); grund).
+    wenn bekannt == 0,0 { PrüfeWahr(k >= soll; name). }
+    sonst { PrüfeWahr(k < soll ∧ k >= bekannt; name). }
+}
+
+SCHRIFT || 4,5.
+UMRISS || 3,0.
+
+##* Was nicht vom Akzent abhängt
+GrundPrüfen || (modus | Farbmodus)
+{
+    p | Farbtafel = BaueFarbtafel(modus; Akzent/Neutral).
+    hell | Bool = modus == /Hell.
+    h | Farbe = p/Farbe(/Hintergrund).
+    Paar(p/Farbe(/Vordergrund); h; SCHRIFT; »Text auf Hintergrund«).
+    Paar(p/Farbe(/TextSekundär); h; SCHRIFT; »TextSekundär auf Hintergrund«).
+    Paar(p/Farbe(/TextGedämpft); p/Farbe(/Fläche); SCHRIFT; »TextGedämpft auf Fläche«).
+    Paar(p/Farbe(/RahmenStark); h; UMRISS; »RahmenStark auf Hintergrund«).
+    Paar(p/Farbe(/Erfolg); h; SCHRIFT; »Erfolg auf Hintergrund«).
+    Paar(p/Farbe(/Warnung); h; SCHRIFT; »Warnung auf Hintergrund«).
+    Paar(p/Farbe(/Gefahr); h; SCHRIFT; »Gefahr auf Hintergrund«).
+    warnung | Farbe = Auf(MitAlpha(p/Farbe(/Warnung); 0,14); h).
+    gefahr | Farbe = Auf(MitAlpha(p/Farbe(/Gefahr); 0,14); h).
+    wenn hell
+    {
+        Paar(p/Farbe(/TextGedämpft); p/Farbe(/FlächeGedämpft); SCHRIFT; »TextGedämpft auf FlächeGedämpft, hell«; 4,27).
+        Paar(p/Farbe(/Rahmen); h; UMRISS; »Rahmen der Felder, hell«; 1,27).
+        Paar(p/Farbe(/SteuerBahn); h; UMRISS; »Bahn des Schalters, hell«; 1,36).
+        Paar(p/Farbe(/Warnung); warnung; SCHRIFT; »Abzeichen Warnung, hell«; 4,09).
+        Paar(p/Farbe(/Gefahr); gefahr; SCHRIFT; »Abzeichen Gefahr, hell«; 4,25).
+        Paar(Hex(16777215); p/Farbe(/Gefahr); SCHRIFT; »Schrift auf dem Knopf Gefahr, hell«).
+    }
+    sonst
+    {
+        Paar(p/Farbe(/TextGedämpft); p/Farbe(/FlächeGedämpft); SCHRIFT; »TextGedämpft auf FlächeGedämpft, dunkel«).
+        Paar(p/Farbe(/Rahmen); h; UMRISS; »Rahmen der Felder, dunkel«; 1,31).
+        Paar(p/Farbe(/SteuerBahn); h; UMRISS; »Bahn des Schalters, dunkel«; 1,52).
+        Paar(p/Farbe(/Warnung); warnung; SCHRIFT; »Abzeichen Warnung, dunkel«).
+        Paar(p/Farbe(/Gefahr); gefahr; SCHRIFT; »Abzeichen Gefahr, dunkel«).
+        Paar(Hex(16777215); p/Farbe(/Gefahr); SCHRIFT; »Schrift auf dem Knopf Gefahr, dunkel«; 2,85).
+    }
+}
+
+##* Was der Akzent färbt; die bekannten Werte in der Reihenfolge der Prüfungen (0: erfüllt)
+AkzentPrüfen || (modus | Farbmodus; akzent | Akzent; name | Text; bekannt | [5]D32)
+{
+    p | Farbtafel = BaueFarbtafel(modus; akzent).
+    h | Farbe = p/Farbe(/Hintergrund).
+    Paar(p/Farbe(/AkzentVordergrund); p/Farbe(/Akzent); SCHRIFT; name).
+    Paar(p/Farbe(/Akzent); h; SCHRIFT; name; bekannt[0]).
+    Paar(p/Farbe(/Akzent); Auf(p/Farbe(/AkzentLeise); h); SCHRIFT; name; bekannt[1]).
+    Paar(p/Farbe(/SteuerAktiv); h; UMRISS; name; bekannt[2]).
+    Paar(p/Farbe(/Fokusring); h; UMRISS; name; bekannt[3]).
+    Paar(p/Farbe(/Fokusring); p/Farbe(/Akzent); UMRISS; name; bekannt[4]).
+}
+
+Ausführen || () -> G32
+{
+    GrundPrüfen(/Hell).
+    GrundPrüfen(/Dunkel).
+    ##                                                     Text   leise  aktiv  Ring   Ring auf Primär
+    AkzentPrüfen(/Hell; Akzent/Neutral;   »Neutral, hell«;   { 0,0;  0,0;  0,0;  0,0;  2,54 }).
+    AkzentPrüfen(/Hell; Akzent/Violett;   »Violett, hell«;   { 0,0;  4,22; 0,0;  2,21; 2,28 }).
+    AkzentPrüfen(/Hell; Akzent/Blau;      »Blau, hell«;      { 0,0;  4,36; 0,0;  2,23; 2,33 }).
+    AkzentPrüfen(/Hell; Akzent/Grün;      »Grün, hell«;      { 0,0;  3,89; 0,0;  2,15; 2,14 }).
+    AkzentPrüfen(/Hell; Akzent/Bernstein; »Bernstein, hell«; { 1,93; 1,73; 2,15; 1,41; 1,36 }).
+    AkzentPrüfen(/Hell; Akzent/Orange;    »Orange, hell«;    { 0,0;  3,86; 0,0;  2,14; 2,14 }).
+    AkzentPrüfen(/Hell; Akzent/Koralle;   »Koralle, hell«;   { 0,0;  3,81; 0,0;  2,15; 2,15 }).
+    AkzentPrüfen(/Hell; Akzent/Rosa;      »Rosa, hell«;      { 0,0;  3,75; 0,0;  2,15; 2,13 }).
+    AkzentPrüfen(/Dunkel; Akzent/Neutral;   »Neutral, dunkel«;   { 0,0; 0,0; 0,0; 0,0; 1,26 }).
+    AkzentPrüfen(/Dunkel; Akzent/Violett;   »Violett, dunkel«;   { 0,0; 0,0; 0,0; 0,0; 2,05 }).
+    AkzentPrüfen(/Dunkel; Akzent/Blau;      »Blau, dunkel«;      { 0,0; 0,0; 0,0; 0,0; 2,09 }).
+    AkzentPrüfen(/Dunkel; Akzent/Grün;      »Grün, dunkel«;      { 0,0; 0,0; 0,0; 0,0; 2,28 }).
+    AkzentPrüfen(/Dunkel; Akzent/Bernstein; »Bernstein, dunkel«; { 0,0; 0,0; 0,0; 0,0; 2,34 }).
+    AkzentPrüfen(/Dunkel; Akzent/Orange;    »Orange, dunkel«;    { 0,0; 0,0; 0,0; 0,0; 2,25 }).
+    AkzentPrüfen(/Dunkel; Akzent/Koralle;   »Koralle, dunkel«;   { 0,0; 0,0; 0,0; 0,0; 2,18 }).
+    AkzentPrüfen(/Dunkel; Akzent/Rosa;      »Rosa, dunkel«;      { 0,0; 0,0; 0,0; 0,0; 2,17 }).
+    #ausgabe 1618
+    ergo 0.
+}

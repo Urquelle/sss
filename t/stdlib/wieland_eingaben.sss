@@ -291,12 +291,14 @@ TextbereichPrüfen || (ui | *Wieland)
     annahme(z/anker == 0 ∧ z/cursor == 5).
     ## lange Texte brechen um und blättern mit dem Cursor
     Drücke(ui; /Entfernen).
-    für j | 0..8
+    für j | 0..5
     {
         Tippe(ui; »zeile«).
         Drücke(ui; /Eingabe).
+        NotizBild(ui; &n).
     }
     NotizBild(ui; &n).
+    annahme(Ist(&n/text; »zeile\nzeile\nzeile\nzeile\nzeile\n«)).
     NotizBild(ui; &n).
     annahme(z/blätter_stelle > 0,0).
     ## Strg+Pos1 geht an den Anfang des Texts, der Bereich blättert zurück
@@ -374,13 +376,17 @@ SchlagwortPrüfen || (ui | *Wieland)
     MarkenBild(ui; &m).
     annahme(m/liste/länge == 1 ∧ MarkenText(&m; 0) == »rot« ∧ m/geändert).
     ## die Eingabetaste ebenfalls, Leerraum an den Enden fällt weg
+    ## (die Taste kam nach dem Text und wirkt deshalb erst im nächsten Einzelbild)
     Tippe(ui; » blau «).
     Drücke(ui; /Eingabe).
+    MarkenBild(ui; &m).
+    annahme(ui/animiert ∧ m/liste/länge == 1).
     MarkenBild(ui; &m).
     annahme(m/liste/länge == 2 ∧ MarkenText(&m; 1) == »blau«).
     ## doppelte und leere Wörter kommen nicht hinein
     Tippe(ui; »rot,,«).
     Drücke(ui; /Eingabe).
+    MarkenBild(ui; &m).
     MarkenBild(ui; &m).
     annahme(m/liste/länge == 2).
     ## mehrere Wörter in einem Zug

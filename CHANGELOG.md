@@ -23,7 +23,11 @@ Das Format orientiert sich an [Keep a Changelog](https://keepachangelog.com/de/1
 - **`std/mathe.sss`: Vektoren mal Zahl (`sss-71y`):** `Vek2`, `Vek3`, `Vek4`, `Mat4` und `Quat` lassen sich mit einer `D32` von beiden Seiten malnehmen und durch sie teilen (`2 * v`, `v * 0,5`, `v : 2`, `v *= 3`), auch in Shadern. Neu ist `Mat4/Skaliere(faktor)` für alle Elemente.
 - **`BytesAlsText` (`sss-cnp9`, `std/ea.sss`):** Das Gegenstück zu `Textbytes` macht aus `[]N8` ohne Kopie einen `Text`. `BytesAlsText(b[a..c])` schneidet einen Teil heraus und prüft in `debug` und `sicher` die Grenzen, anders als `{ /daten = b/daten + a; /länge = c - a }`. Die Standardbibliothek und Wieland schneiden damit Text aus ihren Puffern. Beispiel `d/beispiel_text_laufzeit.sss`.
 
+- **Wieland: Schließwunsch der Anwendung (`sss-h38z.5`):** Mit `Anwendungsstil/mit_schließwunsch` bleibt das Fenster offen, wenn der Benutzer es schließen will. `app/Schließwunsch()` meldet das in einem Einzelbild, etwa für die Rückfrage »Änderungen speichern?«; `app/Beenden()` schließt.
+- **Wieland: Fußzeile im Dialog (`sss-h38z.2`):** Knöpfe in `mit d/Fuß() { … }` bleiben stehen, wenn der Inhalt darüber blättert. Eigene schwebende Komponenten ordnen sich mit `MeldeSchicht` und `SchichtSchließt` ein. Beispiel `d/beispiel_wieland_schichten.sss`.
+
 ### Geändert
+- **Wieland: Tasten nach einem Zeichen wirken im nächsten Einzelbild (`sss-h38z.3`).** Wer Text und danach etwa die Eingabetaste in ein Einzelbild einspeist, sieht die Wirkung der Taste erst im folgenden; `Animiert` fordert es an. So gilt immer die Reihenfolge, in der getippt wurde.
 - **Wieland: kleine Maler sind jetzt Closures über `MalerAus` (`sss-ifs8`).** Das Bild ändert sich nicht.
   - Weggefallen sind die Schablonen `BildInhalt`, `LadekreisInhalt`, `TippInhalt`, `AntwortLinie`, `FaltLinie`, `PlanLinie`, `AnteilMaler`, `RegisterInhalt`, `SeitenleistenInhalt`, `UnbestimmtInhalt`, `LeistenlinieInhalt`, `StrichelRing`, `KnotenKopfMaler`, `RingInhalt`, `PegelInhalt`, `WürfelMaler` und `KästchenInhalt`. Wer eine davon selbst benutzt hat, schreibt den Maler mit `MalerAus`.
 - **Schnellere native Programme (`sss-56x`, x86-64-Backend):** Rechenlastige Schleifen laufen nativ meist 1,5- bis 3-mal so schnell, Programme mit vielen kleinen Aufrufen etwa 10 %. Der erzeugte Code ist kleiner (`beispiel_wieland_galerie`: 38 %), das Übersetzen dauert gleich lang.
@@ -42,6 +46,12 @@ Das Format orientiert sich an [Keep a Changelog](https://keepachangelog.com/de/1
   - Beispiel `d/beispiel_reservierte_namen.sss`.
 
 ### Behoben
+- **Wieland: Dialoge, Listen und Menüs (`sss-h38z.2`):**
+  - Escape schließt nur die oberste Schicht. Bisher schloss es bei offener Liste den Dialog und bei zwei Dialogen den äußeren.
+  - Dialog, Schublade und Befehlspalette bekommen beim Öffnen den Fokus und geben ihn beim Schließen zurück. Die Tastatur löst nichts mehr hinter ihnen aus, auch wenn ein Dialog keinen Halt hat.
+  - Lange Listen, Menüs und Dialoge blättern, statt über das Fenster hinauszuragen. Eine offene Liste steht nach dem Schließen ihres Dialogs nicht wieder da.
+- **Wieland: Eingaben (`sss-h38z.3`):** Zeichen und Tasten desselben Einzelbilds bleiben in ihrer Reihenfolge. AltGr+A (polnisch »ą«) wählt nicht mehr alles aus. Rückgängig geht wortweise zurück, auch nach einer Pause von einer Sekunde, statt alles auf einmal zu nehmen. Nach Alt+Tab gilt kein Umschalter mehr als gehalten.
+- **Wieland: doppelte Kennungen (`sss-h38z.4`):** Tragen zwei Knöpfe dieselbe Kennung, reagiert nur der angeklickte, nicht beide. In `debug` und `sicher` sind sie rot umrandet, und das Programm meldet einmal beide Stellen mit Abhilfe.
 - **Lange Ausdrücke (`sss-da9`):** Operatoren hintereinander (`a + a + …`, `x == 1 ∨ x == 2 ∨ …`) zählen nicht mehr zur Verschachtelungstiefe. Bisher war nach 64 Schluss, jetzt sind bis zu 1000 Operatoren je Ausdruck erlaubt. Darüber meldet der Ersteller »Zu viele Operatoren in einem Ausdruck« (E0001); mehrere Zehntausend ließen ihn vorher abstürzen.
   - Generische Routinen dürfen einander in doppelt so langen Ketten ausprägen, denn die Prüfung braucht je Ebene viel weniger Stapel.
   - Beispiel `d/beispiel_lange_ausdruecke.sss`.

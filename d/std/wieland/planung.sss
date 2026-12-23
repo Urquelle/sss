@@ -1718,9 +1718,11 @@ impl Wieland
         ## Schwebendes Überlauf-Menü `+N weitere`
         wenn z/mehr_offen
         {
-            wenn ego/NimmTaste(/Escape) ∨ ego/schleier_klick { z/mehr_offen = unwahr. }
+            mehr | Kennung = ego/KennungAus(id; »mehr-kasten«).
+            wenn ego/SchichtSchließt(mehr) { z/mehr_offen = unwahr. }
             sonst
             {
+                ego/MeldeSchicht(mehr; /Auswahl).
                 mit ego/Schwebend({
                     /platz = /Unten;
                     /anker = z/mehr_anker;

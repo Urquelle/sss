@@ -318,6 +318,7 @@ impl Wieland
     WählerMenü || (*ego; anker | Rechteck; menü | Kennung; breite | D32) -> Kastenstil
     {
         t | *Farbtafel = ego/Maße().
+        ego/MeldeSchicht(menü; /Auswahl).
         ergo {
             /art = /Spalte; /ebene = /Schwebend; /platz = /Unten; /anker = anker; /anker_abstand = 4,0;
             /breite = /Punkt(breite); /innenabstand = 12,0; /abstand = 8,0; /modal = wahr; /interaktiv = wahr; /kennung = menü;
@@ -331,7 +332,8 @@ impl Wieland
     ##* Escape und ein Klick außerhalb von Menü und Feld schließen ein offenes Menü; `wahr`, wenn es sich geschlossen hat
     WählerSchließt || (*ego; id | Kennung; menü | Kennung) -> Bool
     {
-        wenn ego/NimmTaste(/Escape)
+        wenn ego/WarWeg(id) { ergo wahr. }
+        wenn ego/NimmEscape(menü)
         {
             ego/FordereFokus(id).
             ergo wahr.
