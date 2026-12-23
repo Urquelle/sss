@@ -1,0 +1,56 @@
+## Prüfprogramm (t/stdlib_prüfungen.c): std/datei und std/zeit — Laufwerke und Ortszeit (sss-nlc.23)
+
+#import "std/datei.sss".
+#import "std/zeit.sss".
+#import "std/kern.sss".
+#import "std/prüf.sss".
+
+##* Eine Einhängetabelle wie unter Linux, auf jeder Plattform gelesen
+TabellePrüfen || ()
+{
+    l | Laufwerksliste = {}.
+    final l/Freigeben().
+    f | Fehler = l/AusEinhängetabelle(»/dev/sda1 / ext4 rw 0 0\nproc /proc proc rw 0 0\n/dev/sdb1 /run/media/ada/Mein\\040Stift vfat rw 0 0\nnas:/daten /mnt/nas nfs4 rw 0 0\ntmpfs /mnt tmpfs rw 0 0«).
+    PrüfeWahr(f == /KeinFehler).
+    PrüfeGleich(l/Anzahl(); 2; »nur was der Benutzer eingehängt hat«).
+    stift | Laufwerk = l/Laufwerk(0).
+    PrüfeWahr(stift/pfad == »/run/media/ada/Mein Stift« ∧ stift/name == »Mein Stift« ∧ stift/art == /Wechsel; »Leerzeichen«).
+    nas | Laufwerk = l/Laufwerk(1).
+    PrüfeWahr(nas/pfad == »/mnt/nas« ∧ nas/name == »nas« ∧ nas/art == /Netz; »Netz«).
+}
+
+##* Die echten Laufwerke: mindestens eines ist fest und lässt sich lesen
+LaufwerkePrüfen || ()
+{
+    l; f |= Verzeichnis/Laufwerke().
+    final l/Freigeben().
+    PrüfeWahr(f == /KeinFehler).
+    lesbar | Bool = unwahr.
+    für i | 0..l/Anzahl()
+    {
+        w | Laufwerk = l/Laufwerk(i).
+        wenn w/art == /Fest ∧ Datei/Existiert(w/pfad) { lesbar = wahr. }
+    }
+    PrüfeWahr(lesbar; »ein festes Laufwerk«).
+}
+
+##* Der Versatz ist ein Vielfaches von 15 Minuten und höchstens 14 Stunden groß
+OrtszeitPrüfen || ()
+{
+    monate | [2]G64 = { 1768478400; 1784116800 }.
+    für i | 0..2
+    {
+        z | Zeitpunkt = Zeitpunkt/AusUnixSekunden(monate[i]).
+        v | G64 = z/Ortsversatz().
+        PrüfeWahr(v % 900 == 0 ∧ v >= -14 * 3600 ∧ v <= 14 * 3600; »Ortsversatz«).
+    }
+}
+
+Ausführen || () -> G32
+{
+    TabellePrüfen().
+    LaufwerkePrüfen().
+    OrtszeitPrüfen().
+    #ausgabe 1618
+    ergo 0.
+}

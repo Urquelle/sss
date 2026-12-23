@@ -78,6 +78,15 @@ Ausführen || () -> G32
     jetzt | Zeitpunkt = Zeitpunkt/Jetzt().
     AusgabeZeile(»Uhr läuft vorwärts: {}, nach 2025: {}«; dauer/nanos >= 0; jetzt/UnixSekunden() > 1735689600).
 
+    ## Datum/AusUnixSekunden rechnet in Weltzeit; mit dem Ortsversatz wird daraus die Zeit am Ort
+    AusgabeZeile(»Ortsversatz unter einem Tag: {}«; jetzt/Ortsversatz() > -86400 ∧ jetzt/Ortsversatz() < 86400).
+
+    ## Alle Laufwerke: unter Windows die Buchstaben, sonst die Wurzel und was eingehängt ist
+    laufwerke; lauf_fehler |= Verzeichnis/Laufwerke().
+    final laufwerke/Freigeben().
+    wenn lauf_fehler/IstNio() { ergo 1. }
+    AusgabeZeile(»Mindestens ein Laufwerk: {}«; laufwerke/Anzahl() > 0).
+
     ## 8. Einen Prozess ohne Shell starten und auf seinen Rückgabewert warten
     befehl | [3]Text.
     #wenn BETRIEBSSYSTEM == /Windows

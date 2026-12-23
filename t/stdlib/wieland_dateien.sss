@@ -86,6 +86,7 @@ NamenPrüfen || (ui | *Wieland)
     Soll(GrößeText(ui; 12 * 1024 * 1024) == »12 MB«).
     Soll(ZeitText(ui; 1700000000) == »14.11.2023 22:13«).
     Soll(ZeitText(ui; 0) == »–«).
+    Soll(ZeitText(ui; 1700000000; 3600) == »14.11.2023 23:13«).
     Soll(LiegtImPfad(»C:/Users/ada/Desktop«; »c:/users/ada/«)).
     Soll(¬LiegtImPfad(»C:/Users/adam«; »C:/Users/ada«)).
     Soll(LiegtImPfad(»/home«; »/«)).

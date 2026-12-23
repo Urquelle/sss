@@ -36,7 +36,45 @@
         FindFirstFileW       || (muster | [*]N16; daten | *DateiSuchdaten) -> N64.
         FindNextFileW        || (kennung | N64; daten | *DateiSuchdaten) -> G32.
         FindClose            || (kennung | N64) -> G32.
+        GetLogicalDrives     || () -> N32.
+        GetDriveTypeW        || (wurzel | [*]N16) -> N32.
+        GetVolumeInformationW || (wurzel | [*]N16; name | Option[[*]N16]; platz | N32; nummer | Option[*N32]; längste | Option[*N32];
+                                  merkmale | Option[*N32]; system | Option[[*]N16]; system_platz | N32) -> G32.
         GetLastError         || () -> N32.
+    }
+
+    DateiOsLaufwerke || (ziel | *Laufwerksliste) -> Fehler
+    {
+        da |= DateiOs/GetLogicalDrives().
+        wenn da == 0 { ergo OsFehler(). }
+        bit | N32 = 1.
+        für nr | 0..26
+        {
+            vorhanden | Bool = (da : bit) % 2 == 1.
+            bit = bit * 2.
+            wenn ¬vorhanden { weiter. }
+            wurzel | [4]N16 = { N16(65 + nr); 58; 92; 0 }.
+            art |= DateiOs/GetDriveTypeW(wurzel/daten).
+            wenn art < 2 { weiter. }
+            name | Textwirt = {}.
+            final name/Freigeben().
+            ## nur Datenträger im Rechner nach dem Namen fragen: andere können lange warten oder leer sein
+            wenn art == 3 ∨ art == 6
+            {
+                weit | [261]N16 = {}.
+                wenn DateiOs/GetVolumeInformationW(wurzel/daten; /Etwas(weit/daten); 261; /Nichts; /Nichts; /Nichts; /Nichts; 0) != 0
+                {
+                    OsVonWeit(weit/daten; OsWeitLänge(weit/daten); &name) oder_ergo.
+                }
+            }
+            wo | Laufwerksart = /Fest.
+            wenn art == 2 { wo = /Wechsel. }
+            wenn art == 4 { wo = /Netz. }
+            wenn art == 5 { wo = /Optisch. }
+            pfad | [3]N8 = { N8(65 + nr); 58; 47 }.
+            ziel/Hinzufügen({ /daten = pfad/daten; /länge = 3 }; name/AlsText(); wo) oder_ergo.
+        }
+        ergo /KeinFehler.
     }
 
     ## INVALID_HANDLE_VALUE
@@ -220,6 +258,17 @@
 }
 sonst
 {
+    ## Die Wurzel und was unter /media, /run/media oder /mnt eingehängt ist; ohne /proc (Browser) nur die Wurzel
+    DateiOsLaufwerke || (ziel | *Laufwerksliste) -> Fehler
+    {
+        ziel/Hinzufügen(»/«; »«; /Fest) oder_ergo.
+        tabelle; status |= Datei/LeseAlles(»/proc/self/mounts«).
+        wenn status/IstNio() { ergo /KeinFehler. }
+        final tabelle/Freigeben().
+        bytes | []N8 = tabelle/Sicht().
+        ergo ziel/AusEinhängetabelle({ /daten = bytes/daten; /länge = bytes/länge }).
+    }
+
     ## struct stat auf x86-64-Linux
     DateiStat || schablone
     {

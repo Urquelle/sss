@@ -1,5 +1,7 @@
 ## Standardmodul: Uhren des Betriebssystems (Unterbau von »std/zeit.sss«)
 
+#import "std/kern.sss".
+
 #wenn BETRIEBSSYSTEM == /Windows
 {
     ZeitOs || fremd »kernel32«
@@ -52,4 +54,60 @@ sonst #wenn BETRIEBSSYSTEM == /Linux ∨ BETRIEBSSYSTEM == /Web
 sonst
 {
     #fehler »std/zeit.sss: Plattform nicht unterstützt«
+}
+
+## Abstand der Ortszeit zur Weltzeit in Sekunden, Sommerzeit eingerechnet; 0, wenn das System ihn nicht nennt
+#wenn BETRIEBSSYSTEM == /Windows
+{
+    ZeitOsZone || fremd »kernel32«
+    {
+        FileTimeToSystemTime           || (ticks | *G64; ziel | *[8]N16) -> G32.
+        SystemTimeToTzSpecificLocalTime || (zone | Option[*N8]; welt | *[8]N16; ort | *[8]N16) -> G32.
+        SystemTimeToFileTime           || (zeit | *[8]N16; ziel | *G64) -> G32.
+    }
+
+    ZeitOsOrtsversatz || (sekunden | G64) -> G64
+    {
+        welt | [8]N16 = {}.
+        ort | [8]N16 = {}.
+        ticks | G64 = (sekunden + 11644473600) * 10000000.
+        ziel | G64 = 0.
+        wenn ZeitOsZone/FileTimeToSystemTime(&ticks; &welt) == 0 { ergo 0. }
+        wenn ZeitOsZone/SystemTimeToTzSpecificLocalTime(/Nichts; &welt; &ort) == 0 { ergo 0. }
+        wenn ZeitOsZone/SystemTimeToFileTime(&ort; &ziel) == 0 { ergo 0. }
+        ergo (ziel - ticks) : 10000000.
+    }
+}
+sonst #wenn BETRIEBSSYSTEM == /Linux
+{
+    ## struct tm auf x86-64-Linux
+    ZeitKalender || schablone
+    {
+        teile   | [9]G32.
+        füllung | G32.
+        versatz | G64.
+        zone    | N64.
+    }
+
+    ZeitOsZone || fremd »c«
+    {
+        localtime_r || (zeit | *G64; ziel | *ZeitKalender) -> Option[*ZeitKalender].
+    }
+
+    ZeitOsOrtsversatz || (sekunden | G64) -> G64
+    {
+        zeit | G64 = sekunden.
+        k | ZeitKalender = {}.
+        weiche ZeitOsZone/localtime_r(&zeit; &k)
+        {
+            /Etwas(*) => { ergo k/versatz. }
+            /Nichts   => { ergo 0. }
+        }
+        unerreichbar.
+    }
+}
+sonst
+{
+    ## Der Browser nennt der VM keine Zeitzone
+    ZeitOsOrtsversatz || (sekunden | G64) -> G64 { ergo 0. }
 }

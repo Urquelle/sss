@@ -18,6 +18,7 @@
 
 #import "std/datei.sss".
 #import "std/datum.sss".
+#import "std/zeit.sss".
 #import "std/pfad.sss".
 #import "std/system.sss".
 #lade "wähler.sss"
@@ -512,7 +513,7 @@ DateibrowserStil || schablone
     nur_ordner | Bool.
     ##* Auch Namen mit Punkt am Anfang zeigen
     versteckte | Bool.
-    ##* Die Orte links; leer: Persönlicher Ordner, Schreibtisch, Dokumente, Downloads und die Wurzel
+    ##* Die Orte links; leer: Persönlicher Ordner, Schreibtisch, Dokumente, Downloads und die Laufwerke
     orte | []Ort.
     ##* Ohne die Orte
     ohne_orte | Bool.
@@ -622,11 +623,13 @@ GrößeText || (ui | *Wieland; bytes | N64) -> Text
     ergo TextFormat(ui; »{},{} {}«; zehntel : 10; zehntel % 10; einheiten[stufe]).
 }
 
-##* Eine Zeit in Sekunden seit 1970 als »17.12.2026 14:03« (UTC)
-ZeitText || (ui | *Wieland; sekunden | G64) -> Text
+##* Eine Zeit in Sekunden seit 1970 als »17.12.2026 14:03«; `versatz` ist der Abstand der Ortszeit zur Weltzeit in
+##* Sekunden (`Zeitpunkt/Ortsversatz`)
+ZeitText || (ui | *Wieland; sekunden | G64; versatz | G64 = 0) -> Text
 {
     wenn sekunden <= 0 { ergo »–«. }
-    ergo TextFormat(ui; »{} {}«; Datum/AusUnixSekunden(sekunden); Uhrzeit/AusUnixSekunden(sekunden)).
+    ort | G64 = sekunden + versatz.
+    ergo TextFormat(ui; »{} {}«; Datum/AusUnixSekunden(ort); Uhrzeit/AusUnixSekunden(ort)).
 }
 
 impl Wieland
@@ -640,6 +643,8 @@ impl Wieland
         z/geladen/Leeren().
         z/geladen/AnhängenText(pfad).
         z/gelesen = wahr.
+        ## ein inzwischen eingestecktes Laufwerk soll beim Neulesen erscheinen
+        wenn z/neu_lesen { z/orte_gelesen = unwahr. }
         z/neu_lesen = unwahr.
         z/ordnung_gültig = unwahr.
     }
@@ -696,7 +701,8 @@ impl Wieland
         z/ordnung_gültig = wahr.
     }
 
-    ##* Bestimmt die Standardorte einmal: Persönlicher Ordner, Schreibtisch, Dokumente, Downloads und die Wurzel
+    ##* Bestimmt die Standardorte (einmal und beim Neulesen): Persönlicher Ordner, Schreibtisch, Dokumente, Downloads
+    ##* und die Laufwerke
     DateibrowserOrte || (*ego; z | *DateibrowserZustand)
     {
         wenn z/orte_gelesen { ergo. }
@@ -715,46 +721,62 @@ impl Wieland
                 }
             }
         }
+        laufwerke; * |= Verzeichnis/Laufwerke().
+        final laufwerke/Freigeben().
         ## erst alle Texte, dann die Orte (der Textwirt kann beim Anhängen wandern)
-        namen | [5]Text = { »Persönlicher Ordner«; »Schreibtisch«; »Dokumente«; »Downloads«; »Dateisystem« }.
-        unter | [5]Text = { »«; »/Desktop«; »/Documents«; »/Downloads«; »« }.
-        symbole | [5]SymbolArt = {}.
+        namen | [4]Text = { »Persönlicher Ordner«; »Schreibtisch«; »Dokumente«; »Downloads« }.
+        unter | [4]Text = { »«; »/Desktop«; »/Documents«; »/Downloads« }.
+        symbole | [4]SymbolArt = {}.
         symbole[0] = /Haus.
         symbole[1] = /Bildschirm.
         symbole[2] = /Textdatei.
         symbole[3] = /Herunterladen.
-        symbole[4] = /Datenbank.
-        von | [5]N64 = {}.
-        bis | [5]N64 = {}.
-        da | [5]Bool = {}.
-        für i | 0..5
+        z/orte_text/Leeren().
+        z/orte/Leeren().
+        n | N64 = 4 + laufwerke/Anzahl().
+        ## je Ort der Anfang des Namens, der des Pfads und das Ende
+        grenzen | []N64 = BildFeld(ego; N64; n * 3).
+        für i | 0..n
         {
-            von[N64(i)] = z/orte_text/länge.
+            grenzen[i * 3] = z/orte_text/länge.
+            grenzen[i * 3 + 1] = z/orte_text/länge.
+            grenzen[i * 3 + 2] = z/orte_text/länge.
             wenn i < 4
             {
                 wenn heim/länge == 0 { weiter. }
                 z/orte_text/AnhängenText(heim/AlsText()).
-                z/orte_text/AnhängenText(unter[N64(i)]).
+                z/orte_text/AnhängenText(unter[i]).
+                pfad | Text = z/orte_text/AlsText()/Teiltext(grenzen[i * 3]; z/orte_text/länge).
+                wenn Datei/Existiert(pfad) { grenzen[i * 3 + 2] = z/orte_text/länge. }
             }
             sonst
             {
-                ## die Wurzel: das Systemlaufwerk unter Windows, sonst »/«
-                weiche Umgebungsvariable(»SystemDrive«)
-                {
-                    /Etwas(w) => { z/orte_text/AnhängenText(w/AlsText()). z/orte_text/AnhängenText(»/«). w/Freigeben(). }
-                    /Nichts => { z/orte_text/AnhängenText(»/«). }
-                }
+                l | Laufwerk = laufwerke/Laufwerk(i - 4).
+                ohne | Text = l/pfad.
+                wenn ohne/länge > 1 ∧ PfadTrenner(ohne/daten[ohne/länge - 1]) { ohne = ohne/Teiltext(0; ohne/länge - 1). }
+                wenn l/pfad == »/« { z/orte_text/AnhängenText(»Dateisystem«). }
+                ## »Daten (D:)«, ohne Namen »D:«; unter Linux ist der Name schon das Ende des Pfads
+                sonst wenn l/name/länge == 0 { z/orte_text/AnhängenText(ohne). }
+                sonst wenn ohne/länge == 2 { z/orte_text/FormatiereIn(»{} ({})«; l/name; ohne). }
+                sonst { z/orte_text/AnhängenText(l/name). }
+                grenzen[i * 3 + 1] = z/orte_text/länge.
+                z/orte_text/AnhängenText(l/pfad).
+                grenzen[i * 3 + 2] = z/orte_text/länge.
             }
-            bis[N64(i)] = z/orte_text/länge.
-            pfad | Text = z/orte_text/AlsText()/Teiltext(von[N64(i)]; bis[N64(i)]).
-            da[N64(i)] = Datei/Existiert(pfad).
         }
-        z/orte = Liste[Ort]/Neu(ego/Wirt()).
-        für i | 0..5
+        alles | Text = z/orte_text/AlsText().
+        für i | 0..n
         {
-            wenn ¬da[N64(i)] { weiter. }
-            pfad | Text = z/orte_text/AlsText()/Teiltext(von[N64(i)]; bis[N64(i)]).
-            z/orte/Anhängen({ /name = namen[N64(i)]; /pfad = pfad; /symbol = /Etwas(symbole[N64(i)]) }).
+            pfad | Text = alles/Teiltext(grenzen[i * 3 + 1]; grenzen[i * 3 + 2]).
+            wenn pfad/länge == 0 { weiter. }
+            wenn i < 4
+            {
+                z/orte/Anhängen({ /name = namen[i]; /pfad = pfad; /symbol = /Etwas(symbole[i]) }).
+                weiter.
+            }
+            symbol | SymbolArt = /Datenbank.
+            wenn laufwerke/Laufwerk(i - 4)/art == /Netz { symbol = /Server. }
+            z/orte/Anhängen({ /name = alles/Teiltext(grenzen[i * 3]; grenzen[i * 3 + 1]); /pfad = pfad; /symbol = /Etwas(symbol) }).
         }
     }
 
@@ -980,7 +1002,8 @@ impl Wieland
                                 ego/Textblatt(z/inhalt/Name(stelle); { /größe = t/text_körper; /ellipsis = wahr };
                                               ego/Farbe(/Vordergrund); { /breite = /Füllen }).
                             }
-                            r/ZellText(ZeitText(ego; e/geändert)).
+                            zeit | Zeitpunkt = Zeitpunkt/AusUnixSekunden(e/geändert).
+                            r/ZellText(ZeitText(ego; e/geändert; zeit/Ortsversatz())).
                             wenn ordner { r/ZellText(»«). }
                             sonst { r/ZellText(GrößeText(ego; e/größe)). }
                         }

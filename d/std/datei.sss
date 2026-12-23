@@ -10,6 +10,7 @@
 #import "std/kern.sss".
 #import "std/ea.sss".
 #import "std/sammlung/liste.sss".
+#import "std/text.sss".
 
 ##* Wie eine Datei geöffnet wird
 Zugriffsart || variante(N8)
@@ -309,5 +310,131 @@ impl Verzeichnis
         neu | Verzeichnisinhalt = {}.
         status | Fehler = DateiOsSucheÖffnen(pfad; &neu/suche).
         ergo neu; status.
+    }
+
+    ##* Alle Laufwerke des Rechners: unter Windows die Laufwerksbuchstaben, sonst die Wurzel und was unter `/media`,
+    ##* `/run/media` oder `/mnt` eingehängt ist. Die Liste gehört dem Aufrufer.
+    Laufwerke || () -> (laufwerke | Laufwerksliste = {}; fehler | Fehler = /KeinFehler)
+    {
+        neu | Laufwerksliste = {}.
+        status | Fehler = DateiOsLaufwerke(&neu).
+        ergo neu; status.
+    }
+}
+
+## ---------------------------------------------------------------------------
+## Laufwerke
+## ---------------------------------------------------------------------------
+
+Laufwerksart || variante(N8)
+{
+    Fest.       ##* im Rechner
+    Wechsel.    ##* Stift, Karte, äußere Platte
+    Netz.
+    Optisch.
+}
+
+##* Ein Laufwerk aus `Laufwerksliste/Laufwerk`; die Texte gelten, solange die Liste lebt
+Laufwerk || schablone
+{
+    pfad | Text.          ##* endet unter Windows mit `/`: »C:/«
+    name | Text.          ##* Name des Datenträgers; leer, wenn er keinen nennt
+    art  | Laufwerksart.
+}
+
+## Wo die Texte eines Laufwerks in `Laufwerksliste/text` stehen
+Laufwerksstelle || schablone
+{
+    pfad, name, ende | N64.
+    art | Laufwerksart.
+}
+
+##* Laufwerke mitsamt ihren Texten; `final laufwerke/Freigeben().`
+Laufwerksliste || schablone
+{
+    text | Textwirt.
+    stellen | Liste[Laufwerksstelle].
+}
+
+impl Laufwerksliste
+{
+    Anzahl || (*ego) -> N64 { ergo ego/stellen/länge. }
+
+    Laufwerk || (*ego; nr | N64) -> Laufwerk
+    {
+        s | *Laufwerksstelle = &ego/stellen[nr].
+        alles | Text = ego/text/AlsText().
+        ergo { /pfad = alles/Teiltext(s/pfad; s/name); /name = alles/Teiltext(s/name; s/ende); /art = s/art }.
+    }
+
+    Hinzufügen || (*ego; pfad | Text; name | Text; art | Laufwerksart) -> Fehler
+    {
+        s | Laufwerksstelle = { /pfad = ego/text/länge; /art = art }.
+        ego/text/VersucheAnhängenText(pfad) oder_ergo.
+        s/name = ego/text/länge.
+        ego/text/VersucheAnhängenText(name) oder_ergo.
+        s/ende = ego/text/länge.
+        ergo ego/stellen/VersucheAnhängen(s).
+    }
+
+    ##* Trägt aus einer Tabelle wie `/proc/self/mounts` ein, was der Benutzer eingehängt hat
+    AusEinhängetabelle || (*ego; tabelle | Text) -> Fehler
+    {
+        ort | Textwirt = {}.
+        final ort/Freigeben().
+        i | N64 = 0.
+        solange i < tabelle/länge
+        {
+            ## die Zeile: Gerät, Ort, Art und mehr, getrennt durch Leerzeichen
+            spalte | N64 = 0.
+            ort/Leeren().
+            im_netz | Bool = unwahr.
+            art_ab | N64 = i.
+            solange i < tabelle/länge ∧ tabelle/daten[i] != 10
+            {
+                b | N8 = tabelle/daten[i].
+                i += 1.
+                wenn b == 32
+                {
+                    wenn spalte == 2
+                    {
+                        art | Text = tabelle/Teiltext(art_ab; i - 1).
+                        im_netz = art/StartetMit(»nfs«) ∨ art == »cifs« ∨ art == »smb3« ∨ art == »fuse.sshfs«.
+                    }
+                    spalte += 1.
+                    art_ab = i.
+                    weiter.
+                }
+                wenn spalte != 1 { weiter. }
+                ## Leerzeichen, Tabulator, Zeilenende und `\` stehen als `\` mit drei Oktalziffern
+                wenn b == 92 ∧ i + 3 <= tabelle/länge
+                {
+                    code | N32 = 0.
+                    für k | 0..3 { code = code * 8 + N32(tabelle/daten[i + N64(k)]) % 8. }
+                    b = N8(code % 256).
+                    i += 3.
+                }
+                ein | [1]N8 = { b }.
+                ort/VersucheAnhängenBytes(ein) oder_ergo.
+            }
+            i += 1.
+            pfad | Text = ort/AlsText().
+            wenn ¬(pfad/StartetMit(»/media/«) ∨ pfad/StartetMit(»/run/media/«) ∨ pfad/StartetMit(»/mnt/«)) { weiter. }
+            ab | N64 = pfad/länge.
+            solange pfad/daten[ab - 1] != 47 { ab -= 1. }
+            wo | Laufwerksart = /Wechsel.
+            wenn im_netz { wo = /Netz. }
+            ego/Hinzufügen(pfad; pfad/Teiltext(ab; pfad/länge); wo) oder_ergo.
+        }
+        ergo /KeinFehler.
+    }
+}
+
+impl MitFreigabe für Laufwerksliste
+{
+    Freigeben || (*ego)
+    {
+        ego/text/Freigeben().
+        ego/stellen/Freigeben().
     }
 }

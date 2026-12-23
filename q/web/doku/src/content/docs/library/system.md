@@ -44,6 +44,7 @@ Ausführen || () -> G32
 | `datei/Schließen()`, `datei/Freigeben()` | close; closing twice is harmless |
 | `Datei/LeseAlles(pfad)` | the whole content as `Liste[N8]`, owned by the caller |
 | `Datei/SchreibeAlles(pfad; daten)` | replace the content with a `[]N8` |
+| `Verzeichnis/Laufwerke()` | `Laufwerksliste` to release: `Anzahl()` and `Laufwerk(nr)` with `pfad`, `name`, `art` (`Fest`, `Wechsel`, `Netz`, `Optisch`). Windows: drive letters; Linux: `/` and mounts below `/media`, `/run/media`, `/mnt` |
 | `Datei/Info(pfad)` | `Dateiinfo`: `größe`, `art` (`Datei`, `Verzeichnis`, `Sonstiges`), `geändert` (`Zeitpunkt`) |
 | `Datei/Existiert(pfad)` | `Bool` |
 | `Datei/Löschen(pfad)`, `Datei/Umbenennen(von; nach)` | renaming replaces an existing file |

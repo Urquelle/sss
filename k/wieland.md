@@ -456,7 +456,7 @@ Komponenten für viele Daten in drei Dateien, nach dem Vorbild von CUI (Virtual 
 
 - Code-Editor, Gantt-Diagramm und Kerzendiagramm werten das seitliche Mausrad selbst aus und blättern dabei noch verkehrt herum (`sss-nlc.44`); Umschalt+Rad stimmt.
 - Knoten lassen sich nur mit der Maus ziehen; für die Tastatur baut das Programm Einträge ins Kontextmenü.
-- Der Dateibrowser zeigt Orte aus Umgebungsvariablen (Persönlicher Ordner, Schreibtisch, Dokumente, Downloads, Systemlaufwerk bzw. `/`), keine weiteren Laufwerke; Zeiten sind UTC.
+- Der Dateibrowser zeigt links die Orte aus Umgebungsvariablen (Persönlicher Ordner, Schreibtisch, Dokumente, Downloads) und die Laufwerke aus `Verzeichnis/Laufwerke` (`sss-nlc.23`); »Neu lesen« liest auch sie neu. Den Namen nennt Windows nur für Datenträger im Rechner, weil die Frage bei Netz- und leeren Laufwerken lange dauern kann. Zeiten sind Ortszeit (`Zeitpunkt/Ortsversatz`), im Browser UTC.
 - `D32`-Punkte: ab einigen Millionen Zeilen werden die Zeilenlagen ungenau.
 
 ---
