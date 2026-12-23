@@ -23,6 +23,7 @@
 #import "std/text.sss".
 #import "std/mathe.sss".
 #import "std/bidi.sss".
+#import "std/akzente.sss".
 #import "std/mathe/rechteck.sss".
 #lade "zeichnen.sss"
 #lade "anordnung.sss"
@@ -1153,6 +1154,14 @@ impl Zeichenlauf
                     länge = fl.
                 }
             }
+        }
+        ## ein zerlegter Akzent (`e` und U+0301, so stehen Dateinamen von macOS) geht im Buchstaben auf: gesetzt wird genau
+        ## wie mit dem ganzen Zeichen, auch wenn keine Schrift es kennt; sonst passten Spalten und Cursor nicht dazu
+        wenn i + länge < text/länge ∧ IstAkzentbyte(text/daten[i + länge])
+        {
+            mz; ml |= MitAkzenten(text; i + länge; z).
+            z = mz.
+            länge += ml.
         }
         s | N64 = 0.
         g | N32 = 0.

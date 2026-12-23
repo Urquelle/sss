@@ -232,16 +232,20 @@ IstTrenner || (b | N8) -> Bool
     ergo IstLeerraum(b).
 }
 
-##* Der Anfang des Zeichens vor `pos`
+##* Der Anfang des Zeichens vor `pos`; ein zerlegter Akzent gehört dazu
 ZeichenDavor || (text | Text; pos | N64) -> N64
 {
-    ergo text/ZeichenDavor(pos).
+    p | N64 = text/ZeichenDavor(pos).
+    solange p > 0 ∧ IstAngesetzt(text; p) { p = text/ZeichenDavor(p). }
+    ergo p.
 }
 
-##* Das Ende des Zeichens ab `pos`
+##* Das Ende des Zeichens ab `pos`; ein zerlegter Akzent gehört dazu
 ZeichenDanach || (text | Text; pos | N64) -> N64
 {
-    ergo text/ZeichenDanach(pos).
+    p | N64 = text/ZeichenDanach(pos).
+    solange p < text/länge ∧ IstAngesetzt(text; p) { p = text/ZeichenDanach(p). }
+    ergo p.
 }
 
 ##* Wie viele Zeichen vor dem Byte `pos` stehen

@@ -27,6 +27,7 @@ for every one of them.
 | `std/sammlung/algorithmen.sss` | `Algorithmen \|\| #import` | sorting and searching on views | [Collections](../collections/) |
 | `std/text.sss` | `#import` | `Textwirt`, searching/splitting/UTF-8 navigation on `Text`, ASCII case-insensitive & hex helpers, parsing numbers | [Text](../text/) |
 | `std/bidi.sss` | `#import` | `Bidi`: bidirectional text (UAX #9), mirrored characters, Arabic letter forms | [Text](../text/#mixed-writing-directions) |
+| `std/akzente.sss` | `#import` | joins a letter and a separate accent into one character | [Text](../text/#decomposed-accents) |
 | `std/diff.sss` | `Diff \|\| #import` | GUI-free Myers O(ND) line & word diff (`DiffBerechnen`, `DiffWörter`, `DiffBlock`, `DiffSpanne`, `DiffStatistik`) | |
 | `std/syntax.sss` | `Syntax \|\| #import` | GUI-free syntax tokenizer (`SyntaxArt`, `SyntaxToken`, `SyntaxSprache`, `SyntaxZerlegen`, `SyntaxBlockStand`) for 10 languages | |
 | `std/regex.sss` | `Regex \|\| #import` | GUI-free regular expressions on UTF-8 (`RegulärerAusdruck`, `Suche`, `Gruppe`): classes, named groups, greedy and lazy repeats, a step limit instead of runaway backtracking; no lookahead, no backreferences | |

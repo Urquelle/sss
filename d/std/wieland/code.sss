@@ -106,7 +106,7 @@ ZeichneCodezeile || (z | *Zeichner; satz | *Schriftsatz; sprache | SyntaxSprache
             z/TextMittig(satz; stück; { /x = cx; /y = y; /breite = w + 4,0; /höhe = höhe }; &ts; farbe).
         }
         cx += w.
-        spalte += N32(stück/ZeichenZahl()).
+        für j | 0..stück/länge { wenn ¬IstFolgebyte(stück/daten[j]) ∧ ¬IstAngesetzt(stück; N64(j)) { spalte += 1. } }
     }
     ergo cx.
 }

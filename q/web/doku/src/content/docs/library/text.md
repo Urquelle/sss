@@ -134,3 +134,27 @@ range of characters, so break lines first and order each one on its own.
 | `IstMarke`, `IstUnsichtbar` | Combining marks; characters without width |
 
 The runnable example is `d/beispiel_bidi.sss`. Wieland uses this for all its text.
+
+## Decomposed accents
+
+Unicode writes »é« either as one character (U+00E9) or as »e« followed by the accent U+0301. File names from macOS use
+the second form, and many fonts lack the separate accent. `std/akzente.sss` finds the single character:
+
+```sss
+#import "std/akzente.sss".
+
+Ausführen || () -> G32
+{
+    wenn Zusammengesetzt(101; 769) != 233 { ergo 1. }
+    ergo 0.
+}
+```
+
+| Name | Result |
+|---|---|
+| `Zusammengesetzt(buchstabe; akzent)` | The single character for a letter and an accent, 0 if there is none |
+| `MitAkzenten(text; i; buchstabe)` | The letter joined with the accents from byte `i` on, and how many bytes they take |
+| `IstAngesetzt(text; i)` | Whether an accent at byte `i` is part of the character before it |
+
+It covers the accents U+0300 to U+036F and never changes the text. It does not reorder accents, so this is not full NFC
+normalization. Wieland uses it to draw text and to move the cursor. The runnable example is `d/beispiel_akzente.sss`.

@@ -135,6 +135,11 @@ Alle dynamischen Sammlungen nutzen verzögert gebundene `Option[*dyn Speicherwir
 - **Einzelne Fragen:** `HatRnl(text)` (schnelle Vorprüfung), `Textrichtung(text)`, `Spiegelzeichen(zeichen)`, `IstMarke`, `IstUnsichtbar`, `Buchstabenform(text; i) -> (zeichen; länge)` für arabische Buchstaben.
 - **Daten:** `d/std/daten/bidi.bin` erzeugt `s/bidi_tafeln.mjs` aus der Unicode-Zeichendatenbank (Lizenz `LICENSE-Unicode.txt`).
 
+### 4.4 `std/akzente.sss`
+
+- **Zerlegte Akzente:** `Zusammengesetzt(buchstabe; akzent)`, `MitAkzenten(text; i; buchstabe) -> (zeichen; länge)` und `IstAngesetzt(text; i)` für U+0300 bis U+036F. Der Text bleibt unverändert; Akzente in ungewöhnlicher Reihenfolge ordnet das Modul nicht um (keine volle NFC).
+- **Daten:** `d/std/daten/akzente.bin` erzeugt `s/akzente_tafel.mjs` aus der Normalisierung von Node (Unicode-Daten, Lizenz `LICENSE-Unicode.txt`).
+
 ---
 
 ## 5. Ausbaustufe 3 — E/A, Dateisystem, Zeit & System

@@ -1,0 +1,42 @@
+## Beispielprogramm: std/akzente — »é« aus zwei Zeichen
+## Aufruf: e/sss d/beispiel_akzente.sss
+##
+## macOS zerlegt Dateinamen: Aus »é« wird »e« mit dem Akzent U+0301 dahinter. Der Text ist länger, zu sehen ist dasselbe.
+## Das Programm geht so einen Namen durch und fasst zusammen, was zusammengehört. Wieland setzt damit seinen Text; auch der
+## Cursor hält nicht zwischen Buchstabe und Akzent.
+
+#import "std/akzente.sss".
+#import "std/ea.sss".
+#import "std/speicher.sss".
+#import "std/text.sss".
+
+Ausführen || () -> G32
+{
+    ## Ohne Haldenwirt (so läuft das Beispiel auch in WebAssembly): eine feste Arena für alles
+    speicher | [4096]N8.
+    arena | Arenawirt = Arenawirt/Neu(speicher).
+    mit umgebung/speicherwirt = &arena
+    {
+        name | Textwirt = Textwirt/Neu().
+        final name/Freigeben().
+        name/AnhängenText(»Cafe«).
+        name/AnhängenZeichen(769).
+        name/AnhängenText(»x«).
+        name/AnhängenZeichen(769).
+
+        text | Text = name/AlsText().
+        AusgabeZeile(»{} Bytes, {} Zeichen«; text/länge; text/ZeichenZahl()).
+        i | N64 = 0.
+        solange i < text/länge
+        {
+            ende | N64 = text/ZeichenDanach(i).
+            z; n |= MitAkzenten(text; ende; ErstesZeichen(text; i; ende)).
+            wenn n > 0 { AusgabeZeile(»Byte {}: aus zwei wird U+{}«; i; z). }
+            sonst { AusgabeZeile(»Byte {}: {}«; i; z). }
+            i = ende + n.
+        }
+        ## Ein x mit Akut gibt es als ein Zeichen nicht, darum bleibt der Akzent allein
+        AusgabeZeile(»angesetzt: {} und {}«; IstAngesetzt(text; 4); IstAngesetzt(text; 7)).
+    }
+    ergo 0.
+}

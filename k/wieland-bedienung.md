@@ -80,7 +80,7 @@ Spalte **CUI**: »besser« heißt, die Vorlage löst es bereits; »gleich« hei�
 | E7 | **Register laufen aus dem Bild.** Es gibt weder Blättern noch Überlaufmenü | Galerie bei 640 Punkten: 6 von 14 Tabs fehlen, auch der gewählte | `überlagerung.sss:427` | – |
 | E8 | **Symbolknöpfe ohne sichtbaren Namen.** Laut Kommentar dient die Beschriftung als Kurzinfo, gezeigt wird sie nicht | 1,6 s Zeiger darauf: keine Kurzinfo | `basis.sss:616` | – |
 | E9 | **Kurzinfos nur für die Maus** | 1,6 s Tastaturfokus: keine Kurzinfo | `überlagerung.sss:308` | gleich |
-| E10 | **Eingabemethoden (Chinesisch, Japanisch, Koreanisch) nicht angebunden** (unter Windows behoben mit `sss-h38z.11.3`), ebenso Stift und Berührung | *(Code)* | `fenster_system.sss` | teilweise besser |
+| E10 | **Eingabemethoden (Chinesisch, Japanisch, Koreanisch) nicht angebunden** (unter Windows behoben mit `sss-h38z.11.3`), ebenso Stift und Berührung (offen: `sss-7qyr`) | *(Code)* | `fenster_system.sss` | teilweise besser |
 
 ### 4.3 Lesbarkeit und Erkennbarkeit
 
@@ -362,7 +362,7 @@ Umfang: **klein** = wenige Stellen, **mittel** = eine Datei oder ein Baustein, *
 | **3 Tastatur** | Fokusgruppen, Folgen, Blättern (6.5), Tippsuche, Kurzinfo bei Fokus | E4, E5, E7–E9, R1, R5, R6 | mittel | jede Galerieseite ist ohne Maus bedienbar und der Fokus nie außerhalb der Sicht |
 | **4 Formulare und Rückmeldung** (umgesetzt, `sss-h38z.9`) | `Formularfeld`, `MeldungMitAktion`, Beispiel mit Prüfung der Eingaben | R2–R4, A5 | mittel | ein Formular mit Fehlern braucht keinen eigenen Zeichencode |
 | **5 Anpassen** | Palettenvorgabe, Dichte, Schriftfaktor, Systemwerte, Sprachtafel, Fensterwerte | R7, A1–A3, A6 | groß | die Galerie läuft auf Englisch, mit eigener Farbe und bei Schriftfaktor 1,5 |
-| **6 Hilfsmittel** | Zugangsbaum, UI Automation, Eingabemethoden | E1, E10 | groß | ein Bildschirmleser liest und bedient das Beispiel »Aufgaben« |
+| **6 Hilfsmittel** | Zugangsbaum, UI Automation, Eingabemethoden | E1, E10 | groß | ein Bildschirmleser liest und bedient das Beispiel »Aufgaben« (bisher nur mit eigenem Client geprüft, Abnahme: `sss-b444`) |
 
 **Reihenfolge:** Stufe 0 und 1 zuerst, weil dort Eingaben verloren gehen. Stufe 2 ist unabhängig und bringt am schnellsten sichtbaren Nutzen. Stufe 3 braucht die Schichten aus Stufe 1.
 

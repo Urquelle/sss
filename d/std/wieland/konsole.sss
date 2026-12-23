@@ -586,7 +586,7 @@ impl Maler für TerminalInhalt
                         cx | D32 = rx.
                         solange k < j
                         {
-                            e | N64 = ZeichenDanach(zt; k).
+                            e | N64 = zt/ZeichenDanach(k).
                             wenn e - k == 3 ∧ zt/daten[k] == 226 ∧ zt/daten[k + 1] == 150 ∧ zt/daten[k + 2] >= 128 ∧ zt/daten[k + 2] <= 147
                             {
                                 TmBlockZeichen(zeichner; N32(zt/daten[k + 2] - 128); { /x = cx; /y = ry; /breite = ego/cw; /höhe = ego/lh }; fg).
@@ -644,7 +644,7 @@ TmKopiereZeile || (p | *TerminalPuffer; li | N32; c0 | N32; c1 | N32; ziel | *Te
             solange j < zt/länge ∧ ¬(j > i + 1 ∧ zt/daten[j] >= 64 ∧ zt/daten[j] <= 126) { j += 1. }
             i = j + 1. weiter.
         }
-        e | N64 = ZeichenDanach(zt; i).
+        e | N64 = zt/ZeichenDanach(i).
         wenn col >= c0 ∧ col < c1 { ziel/AnhängenText(zt/Teiltext(i; e)). }
         col += 1.
         i = e.

@@ -1,0 +1,139 @@
+## Prüfungen: std/akzente.sss, und wie Wieland zerlegte Akzente setzt (sss-h38z.18)
+
+#import "std/akzente.sss".
+#import "std/wieland.sss".
+#import "std/prüf.sss".
+#import "std/grafik/bild.sss".
+#import "std/grafik/software.sss".
+#import "std/kern.sss".
+#import "std/text.sss".
+
+## `muster` mit zerlegten Akzenten: `'` wird U+0301, `^` wird U+0302, `.` wird U+0323,
+## `~` wird U+0342 (griechisch, das zweite mögliche erste Byte)
+Folge || (ziel | *Textwirt; muster | Text) -> Text
+{
+    ziel/Leeren().
+    für c | muster/Zeichen()
+    {
+        z | Zeichen = c.
+        wenn c == 39 { z = 769. }
+        wenn c == 94 { z = 770. }
+        wenn c == 46 { z = 803. }
+        wenn c == 126 { z = 834. }
+        ziel/AnhängenZeichen(z).
+    }
+    ergo ziel/AlsText().
+}
+
+Tafel || ()
+{
+    PrüfeWahr(Zusammengesetzt(101; 769) == 233; »é«).
+    PrüfeWahr(Zusammengesetzt(65; 776) == 196; »Ä«).
+    PrüfeWahr(Zusammengesetzt(97; 768) == 224; »à«).
+    PrüfeWahr(Zusammengesetzt(1080; 774) == 1081; »й«).
+    PrüfeWahr(Zusammengesetzt(7841; 770) == 7853; »ậ«).
+    PrüfeWahr(Zusammengesetzt(120; 769) == 0; »x mit Akut gibt es nicht«).
+    PrüfeWahr(Zusammengesetzt(101; 65) == 0; »kein Akzent«).
+    PrüfeWahr(Zusammengesetzt(1114111; 769) == 0; »zu groß«).
+    ## jedes Paar der Tafel findet sich wieder, das erste und das letzte auch
+    n | N64 = AKZENT_DATEN/länge : 6.
+    PrüfeWahr(n == 825; »Umfang«).
+    alle | Bool = wahr.
+    für i | N64(0)..n
+    {
+        wenn Zusammengesetzt(AkzentZahl(i * 6 + 2); AkzentZahl(i * 6)) != AkzentZahl(i * 6 + 4) { alle = unwahr. }
+    }
+    PrüfeWahr(alle; »alle Paare«).
+}
+
+Stellen || ()
+{
+    w | Textwirt = {}.
+    final w/Freigeben().
+    ## a, e mit Akut, a mit Punkt darunter und Dach, x mit Akut
+    t | Text = Folge(&w; »ae'a.^x'«).
+    PrüfeWahr(t/länge == 12; »Bytes«).
+    PrüfeWahr(¬IstAngesetzt(t; 1) ∧ IstAngesetzt(t; 2); »e«).
+    PrüfeWahr(IstAngesetzt(t; 5) ∧ IstAngesetzt(t; 7); »beide Akzente am a«).
+    PrüfeWahr(¬IstAngesetzt(t; 10); »am x bleibt er allein«).
+    PrüfeWahr(¬IstAngesetzt(t; 12) ∧ ¬IstAngesetzt(t; 3); »Ende und Mitte eines Zeichens«).
+    PrüfeWahr(AkzentAb(»x«; 0) == 0 ∧ AkzentAb(»x«; 5) == 0; »außerhalb«).
+    ## Cursorschritte im Textfeld: ein Schritt je sichtbarem Zeichen
+    PrüfeWahr(ZeichenDanach(t; 0) == 1 ∧ ZeichenDanach(t; 1) == 4 ∧ ZeichenDanach(t; 4) == 9 ∧ ZeichenDanach(t; 9) == 10; »vorwärts«).
+    PrüfeWahr(ZeichenDavor(t; 12) == 10 ∧ ZeichenDavor(t; 10) == 9 ∧ ZeichenDavor(t; 9) == 4 ∧ ZeichenDavor(t; 4) == 1; »rückwärts«).
+    PrüfeWahr(EdSpalte(t; 0; 12; 4) == 5; »Spalten im Code-Editor«).
+    griechisch | Text = Folge(&w; »α~«).
+    gz; gl |= MitAkzenten(griechisch; 2; 945).
+    PrüfeWahr(gz == 8118 ∧ gl == 2 ∧ IstAngesetzt(griechisch; 2); »ᾶ«).
+    ## Ein Akzent ganz am Anfang hat nichts, woran er sitzt
+    allein | Text = Folge(&w; »'e«).
+    PrüfeWahr(¬IstAngesetzt(allein; 0); »ohne Buchstaben«).
+}
+
+Setzen || (satz | *Schriftsatz)
+{
+    a | Textwirt = {}.
+    final a/Freigeben().
+    stile | [2]Textstil = { { /größe = 16,0 }; { /rolle = /Festbreite; /größe = 16,0 } }.
+    für i | 0..2
+    {
+        stil | *Textstil = &stile[N64(i)].
+        zerlegt | Text = Folge(&a; »Re'sume' a.^!«).
+        ganz | Text = »Résumé ậ!«.
+        br1; h1 |= satz/Maß(zerlegt; stil; 2,0).
+        br2; h2 |= satz/Maß(ganz; stil; 2,0).
+        PrüfeNahe(br1; br2; »gleich breit«; 0,001).
+        PrüfeNahe(h1; h2; »gleich hoch«; 0,001).
+        lauf | Zeichenlauf = satz/Lauf(stil/rolle; 32,0).
+        st | Zeichenschritt = lauf/Schritt(zerlegt; 1).
+        PrüfeWahr(st/zeichen == 233 ∧ st/länge == 3; »ein Schritt für é«).
+        ## der Klick hinter das é trifft hinter den Akzent
+        x; *; * |= satz/StelleVonZeichen(zerlegt; stil; 2,0; 0,0; 4).
+        PrüfeWahr(satz/ZeichenAnStelle(zerlegt; stil; 2,0; 0,0; x; 0,0) == 4; »Klick«).
+        ## was es nicht zusammengesetzt gibt, bleibt zu sehen
+        st = lauf/Schritt(Folge(&a; »x'«); 0).
+        PrüfeWahr(st/zeichen == 120 ∧ st/länge == 1; »x allein«).
+        ## neben Hebräisch geht der Text einen anderen Weg
+        g1; * |= satz/Maß(Folge(&a; »א e'!«); stil; 2,0).
+        g2; * |= satz/Maß(»א é!«; stil; 2,0).
+        PrüfeNahe(g1; g2; »neben Hebräisch«; 0,001).
+    }
+}
+
+## Im Code zählt ein zerlegter Buchstabe eine Spalte: für die Breite der Zeile und für den Tabulator dahinter
+Code || (satz | *Schriftsatz)
+{
+    w | Textwirt = {}.
+    final w/Freigeben().
+    zerlegt | Text = Folge(&w; »ne'e'\tx«).
+    ui; f |= Wieland/Neu().
+    PrüfeWahr(f == /KeinFehler; »Wieland«).
+    final ui/Freigeben().
+    *; zeilen; spalten |= EdZeilenIndex(&ui; zerlegt).
+    PrüfeWahr(zeilen == 1 ∧ spalten == 8; »Breite der Zeile«).
+    z | Zeichner = {}.
+    z/liste = Zeichenliste/Neu().
+    final z/Freigeben().
+    farben | [32]Farbe = {}.
+    block | Bool = unwahr.
+    ende1 | D32 = ZeichneCodezeile(&z; satz; /Keine; zerlegt; &block; 0,0; 0,0; 20,0; 14,0; 1,0; farben; 1000,0).
+    ende2 | D32 = ZeichneCodezeile(&z; satz; /Keine; »néé\tx«; &block; 0,0; 0,0; 20,0; 14,0; 1,0; farben; 1000,0).
+    PrüfeNahe(ende1; ende2; »Tabulator«; 0,001).
+    ende1 = ZeichneCodezeile(&z; satz; /C; zerlegt; &block; 0,0; 0,0; 20,0; 14,0; 1,0; farben; 1000,0).
+    PrüfeNahe(ende1; ende2; »Tabulator in C«; 0,001).
+}
+
+Ausführen || () -> G32
+{
+    Tafel().
+    Stellen().
+    einheit | Softwaregrafikeinheit = Softwaregrafikeinheit/Neu().
+    final einheit/Freigeben().
+    satz; f |= Schriftsatz/Neu(&einheit).
+    PrüfeWahr(f == /KeinFehler; »Schriften«).
+    final satz/Freigeben().
+    Setzen(&satz).
+    Code(&satz).
+    #ausgabe 1618
+    ergo 0.
+}
