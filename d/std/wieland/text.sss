@@ -4,8 +4,9 @@
 ##
 ## Baut auf `std/grafik/schrift.sss` (`Schrift`, `Schriftatlas`) auf und hängt an einer `Grafikeinheit`, die
 ## die Atlasseiten der Glyphen hält. Fünf Schriften sind eingebettet (`Fließtext`, `Mittel`, `Anzeige`,
-## `Festbreite`, `Symbole`) und dazu eine monochrome Emoji-Schrift als Ersatzschrift; eine Rolle lässt sich ersetzen (`SetzeSchriftRolle`), und Ersatzschriften
-## decken Zeichen ab, die die Rollenschrift nicht kennt.
+## `Festbreite`, `Symbole`), dazu als Ersatzschriften eine monochrome Emoji-Schrift und eine kleine eigene mit ∧ und ∨.
+## Eine Rolle lässt sich ersetzen (`SetzeSchriftRolle`), und Ersatzschriften decken Zeichen ab, die die Rollenschrift nicht
+## kennt. Ein Zeichen, das keine Schrift kennt, erscheint als Kästchen.
 ##
 ##     satz; f |= Schriftsatz/Neu(&einheit).
 ##     final satz/Freigeben().
@@ -39,6 +40,9 @@ SCHRIFT_GEIST_MONO   || #einbetten »std/wieland/daten/GeistMono-Regular.ttf«.
 SCHRIFT_LUCIDE       || #einbetten »std/wieland/daten/Lucide-CUI.ttf«.
 ## Monochrome Emojis (Noto Emoji, auf die 120 Zeichen des Emojiwählers beschnitten); dient als Ersatzschrift
 SCHRIFT_EMOJI        || #einbetten »std/wieland/daten/NotoEmoji-CUI.ttf«.
+## Eigene Formen für ∧ und ∨, die alle Rollenschriften nicht kennen, und das Kästchen für unbekannte Zeichen
+## (`s/zeichenschrift.py`); die zweite Ersatzschrift
+SCHRIFT_ZEICHEN      || #einbetten »std/wieland/daten/Zeichen-SSS.ttf«.
 
 ## ---------------------------------------------------------------------------
 ## Rollen und Stil
@@ -145,6 +149,13 @@ Zeichenplatz || schablone
     rnl     | Bool.
 }
 
+##* Ein Leerzeichen mit fester oder eigener Breite (Unicode Zs)
+IstLeerzeichen || (z | N32) -> Bool
+{
+    wenn z < 5760 { ergo z == 32 ∨ z == 160. }
+    ergo z == 5760 ∨ (z >= 8192 ∧ z <= 8202) ∨ z == 8239 ∨ z == 8287 ∨ z == 12288.
+}
+
 ##* Liest das Zeichen ab Byte `i`; ungültiges UTF-8 wird zum Ersatzzeichen mit der Länge eines Bytes
 Dekodiere || (text | Text; i | N64) -> (zeichen | N32; länge | N64)
 {
@@ -204,6 +215,8 @@ Schriftsatz || schablone
     rollen     | [5]N64.
     ##* Schriften, die Zeichen abdecken, die die Rollenschrift nicht hat (in dieser Reihenfolge)
     ersatz     | Liste[N64].
+    ##* Die Schrift, deren Form für unbekannte Zeichen das Kästchen ist
+    kästchen   | N64.
     atlanten   | Liste[SatzAtlas].
     ##* Arbeitsspeicher, den sich alle Atlanten fürs Rastern teilen (ein Block statt einem je Atlas)
     arbeit     | Flexarenawirt.
@@ -237,7 +250,7 @@ Zeichenlauf || schablone
 
 impl Schriftsatz
 {
-    ##* Lädt die fünf eingebetteten Schriften und trägt die eingebettete Emoji-Schrift als erste Ersatzschrift ein.
+    ##* Lädt die fünf eingebetteten Schriften und trägt die Emoji-Schrift und die für ∧ und ∨ als Ersatzschriften ein.
     ##* `einheit` muss länger leben als der Satz.
     ##* Fehler: `KeinSpeicher`, `UngültigesFormat`
     Neu || (einheit | *dyn Grafikeinheit; wirt | *dyn Speicherwirt = umgebung/speicherwirt) -> (Ego; Fehler)
@@ -265,6 +278,9 @@ impl Schriftsatz
         }
         ef | Fehler = erg/FügeErsatzschriftHinzu(SCHRIFT_EMOJI).
         wenn ef/IstNio() { erg/Freigeben(). ergo erg; ef. }
+        zf | Fehler = erg/FügeErsatzschriftHinzu(SCHRIFT_ZEICHEN).
+        wenn zf/IstNio() { erg/Freigeben(). ergo erg; zf. }
+        erg/kästchen = erg/schriften/länge - 1.
         ergo erg; /KeinFehler.
     }
 
@@ -359,7 +375,8 @@ impl Schriftsatz
         ergo p.
     }
 
-    ##* Die Schrift, die für `zeichen` in dieser Rolle gilt: die Rollenschrift oder die erste Ersatzschrift, die es kennt
+    ##* Die Schrift, die für `zeichen` in dieser Rolle gilt: die Rollenschrift oder die erste Ersatzschrift, die es kennt.
+    ##* Kennt es keine, ist es die mit dem Kästchen; ein Leerraum oder Steuerzeichen bleibt bei der Rollenschrift.
     Auflösen || (*ego; rolle | Schriftrolle; zeichen | N32) -> N64
     {
         basis | N64 = ego/rollen[RollenStelle(rolle)].
@@ -370,7 +387,8 @@ impl Schriftsatz
             s | N64 = ego/ersatz[i].
             wenn ego/schriften[s]/HatZeichen(zeichen) { ergo s. }
         }
-        ergo basis.
+        wenn zeichen < 32 ∨ (zeichen >= 127 ∧ zeichen < 160) ∨ IstLeerzeichen(zeichen) ∨ IstUnsichtbar(zeichen) { ergo basis. }
+        ergo ego/kästchen.
     }
 
     ##* Der Atlas der Schrift an der Stelle `schrift` bei dieser Pixelhöhe; legt ihn bei Bedarf an
@@ -1180,7 +1198,10 @@ impl Zeichenlauf
     Miss || (*ego; z | N32) -> (schrift | N64; glyphe | N32; vorschub | D32)
     {
         s | N64 = ego/satz/Auflösen(ego/rolle; z).
-        g | N32 = ego/satz/schriften[s]/Glyphe(z).
+        ## ein Leerraum, den die Schrift nicht kennt (etwa der schmale vor Einheiten), ist so breit wie ein Leerzeichen
+        gz | N32 = z.
+        wenn IstLeerzeichen(z) ∧ ¬ego/satz/schriften[s]/HatZeichen(z) { gz = 32. }
+        g | N32 = ego/satz/schriften[s]/Glyphe(gz).
         ## Steuerzeichen der Schreibrichtung nehmen keinen Platz ein
         wenn IstUnsichtbar(z) { ergo s; g; 0,0. }
         ergo s; g; ego/satz/schriften[s]/Glyphenmetrik(g; ego/pixelhöhe)/vorschub.

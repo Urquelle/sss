@@ -117,11 +117,13 @@ Einheitlich || (z | N32) -> N32
     ergo z.
 }
 
-##* Steuerzeichen der Schreibrichtung und der Verbindung: Sie wirken, sind aber nicht zu sehen
+##* Steuerzeichen der Schreibrichtung und der Verbindung, Wahl der Darstellung (nach einem Emoji) und die bedingte
+##* Trennstelle: Sie wirken, sind aber nicht zu sehen
 IstUnsichtbar || (z | N32) -> Bool
 {
-    wenn z < 1564 { ergo unwahr. }
-    ergo z == 1564 ∨ (z >= 8203 ∧ z <= 8207) ∨ (z >= 8234 ∧ z <= 8238) ∨ (z >= 8288 ∧ z <= 8297) ∨ z == 65279.
+    wenn z < 1564 { ergo z == 173. }
+    ergo z == 1564 ∨ (z >= 8203 ∧ z <= 8207) ∨ (z >= 8234 ∧ z <= 8238) ∨ (z >= 8288 ∧ z <= 8297) ∨ (z >= 65024 ∧ z <= 65039)
+         ∨ z == 65279.
 }
 
 ##* Ein Zeichen, das auf dem vorigen sitzt (Vokalzeichen, Akzente)

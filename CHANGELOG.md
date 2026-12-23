@@ -91,6 +91,7 @@ Das Format orientiert sich an [Keep a Changelog](https://keepachangelog.com/de/1
   - Beispiel `d/beispiel_reservierte_namen.sss`.
 
 ### Behoben
+- **Wieland: fehlende Zeichen (`sss-h38z.17`):** `∧` und `∨` waren in jeder Schrift eine Lücke, also auch in SSS-Quelltext im Codeeditor. Jetzt haben sie eigene Formen. Ein Zeichen, das keine Schrift kennt, erscheint als Kästchen statt als Lücke; schmale Leerzeichen und Darstellungswähler nicht.
 - **Wieland: Tastenbelegung und Prüfübersicht in schmalen Fenstern (`sss-h38z.12`):** Die Tastenbelegung behielt ihre Breite, wenn das Fenster schmaler wurde, und schob die Seite nach rechts hinaus; jetzt schrumpft sie mit. Die Kopfzeile der Prüfübersicht bricht um.
 - **Wieland: Hauptknopf in Bernstein (`sss-h38z.10`):** Unter dem Zeiger war die Schrift im hellen Modus kaum zu lesen (3,5 : 1); jetzt sind es mehr als 4,5 : 1.
 - **`weiche` als Arm einer `weiche` (`sss-g623`, `q/spf/syntax.c`):** `h | N32 = weiche a { /Etwas(x) => weiche b { … }. … }.` lieferte still 0, weil der innere Teil als Anweisung galt. Er ist jetzt ein Wert, auch über mehrere Stufen und mit `wert` in Blöcken.

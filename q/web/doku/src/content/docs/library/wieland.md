@@ -278,7 +278,8 @@ The runnable example `d/beispiel_wieland_kacheln.sss` prints the number of paint
 
 `Schriftsatz/Neu(&einheit)` loads the five embedded fonts (Inter Regular and Medium, Geist Medium, Geist Mono, and
 the Lucide icons; sizes about 184 KiB with their licenses) and a sixth, monochrome emoji font (Noto Emoji, cut down
-to the 120 emojis of the picker, about 63 KiB) as the first fallback font. A `Textstil` picks the role (`Fließtext`, `Mittel`,
+to the 120 emojis of the picker, about 63 KiB) as the first fallback font. A tiny seventh font draws `∧` and `∨`, which the others lack. A character that
+no font knows shows as a box, so missing text is visible. A `Textstil` picks the role (`Fließtext`, `Mittel`,
 `Anzeige`, `Festbreite`, `Symbole`), the size in points, line spacing, alignment, word wrap, `…` on overflow and
 a line limit. `SetzeSchriftRolle` swaps a role's font and `FügeErsatzschriftHinzu` adds a fallback font for
 characters the role font lacks.

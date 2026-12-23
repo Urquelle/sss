@@ -1,0 +1,36 @@
+## Welche Zeichen Wieland zeichnen kann (std/wieland/text.sss)
+##
+##     e/sss d/beispiel_wieland_schriftzeichen.sss
+##
+## Ohne Fenster: Das Programm misst Texte. Fehlt ein Zeichen der gewählten Schrift, springt eine Ersatzschrift ein; so sind
+## auch »∧« und »∨« zu lesen. Kennt es keine, steht dort ein Kästchen: Der Text behält seinen Platz und man sieht, dass
+## etwas fehlt.
+
+#import "std/wieland.sss".
+#import "std/grafik/software.sss".
+#import "std/ea.sss".
+#import "std/kern.sss".
+
+Zeige || (satz | *Schriftsatz; was | Text; text | Text)
+{
+    stil | Textstil = { /größe = 20,0 }.
+    breite; * |= satz/Maß(text; &stil; 1,0).
+    AusgabeZeile(»{:<22} {:>6.1} Punkte breit«; was; breite).
+}
+
+Ausführen || () -> G32
+{
+    einheit | Softwaregrafikeinheit = Softwaregrafikeinheit/Neu().
+    final einheit/Freigeben().
+    satz; f |= Schriftsatz/Neu(&einheit).
+    wenn f/IstNio() { ergo 1. }
+    final satz/Freigeben().
+    Zeige(&satz; »a und b«; »a ∧ b«).
+    Zeige(&satz; »a oder b«; »a ∨ b«).
+    Zeige(&satz; »unbekanntes Zeichen«; »a 中 b«).
+    Zeige(&satz; »zwei davon«; »a 中文 b«).
+    ## zwischen a und b steht das unsichtbare weiche Trennzeichen U+00AD
+    Zeige(&satz; »weiches Trennzeichen«; »a­b«).
+    Zeige(&satz; »ohne«; »ab«).
+    ergo 0.
+}

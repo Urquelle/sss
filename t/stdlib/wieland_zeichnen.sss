@@ -637,17 +637,37 @@ SchriftenPrüfen || ()
     annahme(f == /KeinFehler).
     final satz/Freigeben().
     satz/seitengröße = 64.
-    annahme(satz/schriften/länge == 6).
+    annahme(satz/schriften/länge == 7).
     annahme(SYMBOL_ANZAHL > 100).
 
     ## Die eingebettete Emoji-Schrift ist die erste Ersatzschrift: Rollenschriften kennen kein Emoji, sie schon
-    annahme(satz/ersatz/länge == 1).
+    annahme(satz/ersatz/länge == 2).
     annahme(satz/Auflösen(/Mittel; 128512) == 5).
     annahme(satz/Auflösen(/Fließtext; 128175) == 5).
     annahme(satz/Auflösen(/Mittel; 65) == satz/rollen[1]).
     emoji | Textstil = { /rolle = /Mittel; /größe = 20,0 }.
     emoji_breite; * |= satz/Maß(»😀«; &emoji; 1,0).
     annahme(emoji_breite > 8,0).
+
+    ## ∧ und ∨ kommen aus der eigenen Ersatzschrift und sind so breit wie jedes Zeichen der Festbreite (sss-h38z.17)
+    logik | [2]N32 = { 8743; 8744 }.
+    für c | logik
+    {
+        annahme(satz/Auflösen(/Fließtext; c) == 6 ∧ satz/Auflösen(/Festbreite; c) == 6 ∧ satz/schriften[6]/HatZeichen(c)).
+    }
+    mono | Textstil = { /rolle = /Festbreite; /größe = 100,0 }.
+    und_breite; * |= satz/Maß(»a ∧ b ∨ c«; &mono; 1,0).
+    annahme(Abs(und_breite - 540,0) < 0,01).
+    ## ein Zeichen, das keine Schrift kennt (ᛗ), wird zum Kästchen; Leerraum und Unsichtbares nicht
+    annahme(satz/Auflösen(/Mittel; 5847) == satz/kästchen ∧ satz/schriften[satz/kästchen]/Glyphe(5847) == 0).
+    unbekannt; * |= satz/Maß(»ᛗ«; &mono; 1,0).
+    annahme(Abs(unbekannt - 60,0) < 0,01).
+    annahme(satz/Auflösen(/Mittel; 8239) == satz/rollen[1] ∧ satz/Auflösen(/Mittel; 65039) == satz/rollen[1] ∧ satz/Auflösen(/Mittel; 13) == satz/rollen[1]).
+    satz2 | Textstil = { /größe = 100,0 }.
+    leer; * |= satz/Maß(»a b«; &satz2; 1,0).
+    ## zwischen a und b steht hier U+202F, das schmale geschützte Leerzeichen
+    schmal; * |= satz/Maß(»a b«; &satz2; 1,0).
+    annahme(Abs(leer - schmal) < 0,01).
 
     ## Größen messen das Geviert (sss-h38z.6): 100 Punkte Geist Mono sind je Zeichen 60 breit, Inter ist 121 hoch,
     ## und `zeilenabstand` ist ein Vielfaches der Größe
@@ -679,7 +699,7 @@ SchriftenPrüfen || ()
     nach; * |= satz/Maß(»iiiiii«; &stil; 1,0).
     nach2; * |= satz/Maß(»WWWWWW«; &stil; 1,0).
     annahme(nach2 > nach + 5,0).
-    annahme(satz/schriften/länge == 7).
+    annahme(satz/schriften/länge == 8).
 
     ## Schrott ist keine Schrift
     müll | [16]N8 = {}.
@@ -693,7 +713,7 @@ SchriftenPrüfen || ()
     annahme(f3 == /KeinFehler).
     nachher; * |= satz/Maß(»A«; &lucide; 1,0).
     annahme(nachher > 4,0).
-    annahme(satz/Auflösen(/Symbole; 65) == 7).
+    annahme(satz/Auflösen(/Symbole; 65) == 8).
     annahme(satz/Auflösen(/Symbole; SymbolZeichen(/Plus)) == 4).
 }
 
