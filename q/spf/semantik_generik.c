@@ -1258,6 +1258,8 @@ sem_impl_eintrag_vorbereiten(
 
     // Orphan-Rule-Pruefung fuer Vertrags-impls:
     // Wenn der Vertrag aus einem fremden Modul stammt UND der Zieltyp intrinsisch (eingebaut) oder fremd ist -> Fehler!
+    // Ein eigener Typ als Typargument genügt auch (`MultiplizierbarMit[Vek] für D64`): nur dieses Modul und die des
+    // Vertrags und des Zieltyps könnten dasselbe `impl` schreiben, und die kennen `Vek` nicht (sss-71y)
     if (impl->vertrag_typ != NULL && impl->modul_quelle.größe > 0)
     {
         BIS_text_t v_datei = (impl->vertrag_typ->deklaration != NULL)
@@ -1266,11 +1268,19 @@ sem_impl_eintrag_vorbereiten(
             ? impl->ziel_typ->deklaration->spanne.von.quelldatei : bis_text("");
         w32 vertrag_lokal = (v_datei.größe == 0 || bis_text_ist_gleich(v_datei, impl->modul_quelle));
         w32 typ_lokal = (t_datei.größe > 0 && bis_text_ist_gleich(t_datei, impl->modul_quelle));
-        if (!vertrag_lokal && !typ_lokal)
+        w32 argument_lokal = false;
+        for (g32 i = 0; i < bis_feld_anzahl(impl->vertrag_typ->generik_typ_args) && !argument_lokal; ++i)
+        {
+            SEM_datentyp_t* arg = *(SEM_datentyp_t**)bis_feld_zgr_element(impl->vertrag_typ->generik_typ_args, i);
+            argument_lokal = arg != NULL && arg->deklaration != NULL &&
+                bis_text_ist_gleich(arg->deklaration->spanne.von.quelldatei, impl->modul_quelle);
+        }
+        if (!vertrag_lokal && !typ_lokal && !argument_lokal)
         {
             spf_diagnostik_melden_fehler_vertrag(
                 speicher, semantik->diagnostik, dekl->spanne,
-                bis_text("Orphan-Regel verletzt: Weder Vertrag noch Zieltyp gehören zum aktuellen Modul."));
+                bis_text("Orphan-Regel verletzt: Weder Vertrag noch Zieltyp noch ein Typargument des Vertrags "
+                         "gehören zum aktuellen Modul."));
         }
     }
 
@@ -1913,11 +1923,54 @@ sem_generik_bindungs_zone_erstellen(
     return z;
 }
 
+// `Paar[T]` aus `impl[T] MultiplizierbarMit[Paar[T]] für D64`. NULL, wenn das `impl` einen anderen Vertrag betrifft
+// oder schon über seinen generischen Zieltyp ausgeprägt wird
+static SYN_knoten_t*
+sem_impl_typargument_spez(SEM_t* semantik, SYN_knoten_t* dekl, SEM_zone_t* zone, const char* vertrag_name)
+{
+    SYN_knoten_t* vspez = dekl->deklaration->impl.vertrag_spez;
+    SYN_knoten_t* zspez = dekl->deklaration->impl.ziel_spez;
+    if (!Spezifizierung_Gültig(vspez) || !Spezifizierung_Gültig(zspez))
+    {
+        return NULL;
+    }
+    BIS_feld_t argumente = {0};
+    if (vspez->art == AST_KNOTEN_SPEZIFIZIERUNG_BEZEICHNER)
+    {
+        argumente = vspez->spezifizierung->bezeichner.typ_argumente;
+    }
+    else if (vspez->art == AST_KNOTEN_SPEZIFIZIERUNG_ASSOZIIERT)
+    {
+        argumente = vspez->spezifizierung->assoziiert.typ_argumente;
+    }
+    if (bis_feld_anzahl(argumente) < 1)
+    {
+        return NULL;
+    }
+    SEM_symbol_t* vertrag = sem_spezifizierung_symbol_suchen(semantik, zone, vspez);
+    if (vertrag == NULL || !bis_text_ist_gleich(vertrag->name, bis_text((char*)vertrag_name)))
+    {
+        return NULL;
+    }
+    w32 ziel_benannt = zspez->art == AST_KNOTEN_SPEZIFIZIERUNG_BEZEICHNER ||
+        zspez->art == AST_KNOTEN_SPEZIFIZIERUNG_ASSOZIIERT;
+    SEM_symbol_t* ziel = ziel_benannt ? sem_spezifizierung_symbol_suchen(semantik, zone, zspez) : NULL;
+    if (ziel != NULL && ziel->datentyp != NULL && ziel->datentyp->ist_generisch_vorlage)
+    {
+        return NULL;
+    }
+    return bis_feld_zgr_element(argumente, 0);
+}
+
+// Prägt die generischen `impl` für `ziel_typ` aus. Mit `argument_von` stattdessen die des Vertrags dieses Namens, die
+// `ziel_typ` als erstes Typargument nennen und nicht selbst für einen generischen Typ gelten:
+// `impl[T] MultiplizierbarMit[Paar[T]] für D64` (sss-71y)
 static void
-sem_impl_für_typ_instanziieren(
+sem_impl_instanziieren(
     BIS_speicher_t* speicher,
     SEM_t* semantik,
-    SEM_datentyp_t* ziel_typ)
+    SEM_datentyp_t* ziel_typ,
+    const char* argument_von)
 {
     if (semantik == NULL || ziel_typ == NULL || ziel_typ->generik_vorlage == NULL)
     {
@@ -1935,14 +1988,18 @@ sem_impl_für_typ_instanziieren(
         SEM_impl_eintrag_t* vorlage_imp = bis_sf_element(&semantik->impls, i);
         if (!vorlage_imp->ist_generisch_vorlage || vorlage_imp->deklaration == NULL) continue;
 
+        SEM_zone_t* imp_zone = vorlage_imp->modul_zone != NULL ? vorlage_imp->modul_zone : semantik->global;
         SYN_knoten_t* zspez = vorlage_imp->deklaration->deklaration->impl.ziel_spez;
+        if (argument_von != NULL)
+        {
+            zspez = sem_impl_typargument_spez(semantik, vorlage_imp->deklaration, imp_zone, argument_von);
+        }
         if (zspez == NULL ||
             (zspez->art != AST_KNOTEN_SPEZIFIZIERUNG_BEZEICHNER &&
              zspez->art != AST_KNOTEN_SPEZIFIZIERUNG_ASSOZIIERT))
         {
             continue;
         }
-        SEM_zone_t* imp_zone = vorlage_imp->modul_zone != NULL ? vorlage_imp->modul_zone : semantik->global;
         SEM_symbol_t* z_sym = sem_spezifizierung_symbol_suchen(semantik, imp_zone, zspez);
         if (z_sym != NULL && z_sym->art == SYM_DATENTYP && z_sym->datentyp != NULL)
         {
@@ -1969,7 +2026,17 @@ sem_impl_für_typ_instanziieren(
         for (n64 k = 0; k < bis_sf_anzahl(&semantik->impls) && vorhanden == NULL; ++k)
         {
             SEM_impl_eintrag_t* da = bis_sf_element(&semantik->impls, k);
-            vorhanden = da->vorlage == vorlage_imp->deklaration && da->ziel_typ == ziel_typ && !da->verworfen ? da : NULL;
+            if (da->vorlage != vorlage_imp->deklaration || da->verworfen)
+            {
+                continue;
+            }
+            SEM_datentyp_t* da_typ = da->ziel_typ;
+            if (argument_von != NULL)
+            {
+                da_typ = da->vertrag_typ != NULL && bis_feld_anzahl(da->vertrag_typ->generik_typ_args) > 0
+                    ? *(SEM_datentyp_t**)bis_feld_zgr_element(da->vertrag_typ->generik_typ_args, 0) : NULL;
+            }
+            vorhanden = da_typ == ziel_typ ? da : NULL;
         }
         if (vorhanden != NULL)
         {
@@ -2048,7 +2115,7 @@ sem_impl_für_typ_instanziieren(
         memset(neu, 0, sizeof(SEM_impl_eintrag_t));
         neu->deklaration = k_impl_dekl;
         neu->vorlage = orig;
-        neu->ziel_typ = ziel_typ;
+        neu->ziel_typ = argument_von == NULL ? ziel_typ : NULL; // sonst aus dem Kopf des `impl`
         neu->ist_generisch_vorlage = false;
         neu->verworfen = sem_enthält_vorläufige_closure(ziel_typ, 0);
         neu->modul_quelle = vorlage_imp->modul_quelle;
@@ -2094,6 +2161,12 @@ sem_impl_für_typ_instanziieren(
 }
 
 // Die vorgemerkten Rümpfe prüfen; dabei dürfen weitere Ausprägungen entstehen
+static void
+sem_impl_für_typ_instanziieren(BIS_speicher_t* speicher, SEM_t* semantik, SEM_datentyp_t* ziel_typ)
+{
+    sem_impl_instanziieren(speicher, semantik, ziel_typ, NULL);
+}
+
 static void
 sem_impl_ausstehende_analysieren(BIS_speicher_t* speicher, SEM_t* semantik)
 {

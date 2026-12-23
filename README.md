@@ -359,7 +359,7 @@ GrößerG64    || #prägen Größer(T = G64).    ## (a | G64; b | G64) -> G64
 Zeige || (b | *dyn Bewertbar) -> G32 { ergo b/Punkte(). }
 ```
 
-**Überladung (`k/overloading.md`):** Routinen und Methoden gleichen Namens unterscheiden sich in Anzahl oder Typ der Parameter; der Aufruf wählt die, die genau passt (Literale ohne Typ nehmen den Parametertyp an, mehrere gleich gute Treffer sind ein Fehler). Operatoren bleiben Verträge, mit einem Typparameter auch für einen anderen Typ rechts; `a += b` ist `a = a + b`:
+**Überladung (`k/overloading.md`):** Routinen und Methoden gleichen Namens unterscheiden sich in Anzahl oder Typ der Parameter; der Aufruf wählt die, die genau passt (Literale ohne Typ nehmen den Parametertyp an, mehrere gleich gute Treffer sind ein Fehler). Operatoren bleiben Verträge, mit einem Typparameter auch für einen anderen Typ rechts oder eine Zahl links; `a += b` ist `a = a + b`:
 
 ```sss
 Zeige || (x | G32) -> G32 { ergo x + 1. }
@@ -371,6 +371,11 @@ impl MultiplizierbarMit[D64] für Vek    ## vek * 2,0
 {
     Ausgabe | typ = Vek.
     MultipliziereMit || (*ego; faktor | D64) -> Vek { ergo { /x = ego/x * faktor; /y = ego/y * faktor }. }
+}
+impl MultiplizierbarMit[Vek] für D64    ## 2,0 * vek
+{
+    Ausgabe | typ = Vek.
+    MultipliziereMit || (*ego; v | Vek) -> Vek { ergo v * *ego. }
 }
 ```
 
@@ -1115,6 +1120,7 @@ Alle Kernfeatures lassen sich direkt mit dem Ersteller ausführen:
 | [`d/beispiel_closures.sss`](d/beispiel_closures.sss) | Closures: Lambdas mit `mit (n; &m; name = …)` für Verträge, dynamisch, statisch & als Wert | `e/sss d/beispiel_closures.sss` |
 | [`d/beispiel_datum.sss`](d/beispiel_datum.sss) | `std/datum.sss`: Tage vergleichen, Tage/Monate/Jahre addieren, vergangene Zeit, Unixzeit | `e/sss d/beispiel_datum.sss` |
 | [`d/beispiel_ueberladung.sss`](d/beispiel_ueberladung.sss) | Funktions- und Methodenüberladung, Operatoren mit anderem Typ rechts, `+=` | `e/sss d/beispiel_ueberladung.sss` |
+| [`d/beispiel_skalar_links.sss`](d/beispiel_skalar_links.sss) | Zahl links vom Operator: `2,0 * vek`, eigene und generische Typen, `std/mathe.sss` | `e/sss d/beispiel_skalar_links.sss` |
 | [`d/beispiel_erstellungszeit_werte.sss`](d/beispiel_erstellungszeit_werte.sss) | Tabellen, Schablonen, Varianten & `Option` aus `#!` | `e/sss d/beispiel_erstellungszeit_werte.sss` |
 | [`d/beispiel_einbetten.sss`](d/beispiel_einbetten.sss) | `#einbetten`: rohe Binärdaten (`[]N8`), Deduplizierung, `#!` & Wieland-Schriften | `e/sss d/beispiel_einbetten.sss` |
 | [`d/beispiel_reservierte_namen.sss`](d/beispiel_reservierte_namen.sss) | Reservierte Wörter als Namen mit `@` | `e/sss d/beispiel_reservierte_namen.sss` |

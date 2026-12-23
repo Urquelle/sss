@@ -116,10 +116,11 @@ impl Gleich für Vektor
 ### 3.3 Extending Built-In / Foreign Types & Coherence
 
 - **Local extension methods (inherent `impl` on built-in or foreign types):** Allowed (e.g. `impl G32 { ... }`, `impl Text { ... }`), with **lexical/module-scoped visibility** — methods are visible only within the defining module or modules that explicitly import them. This prevents silent global collisions across packages.
-- **Contract implementations (Orphan Rule):** For `impl Vertrag für Typ`, either `Vertrag` or `Typ` must be defined in the current package/module boundary (Rust's orphan rule). Thus:
+- **Contract implementations (Orphan Rule):** For `impl Vertrag für Typ`, either `Vertrag`, `Typ` or a type argument of `Vertrag` must be defined in the current package/module boundary (Rust's orphan rule). Thus:
   - Implementing your own `vertrag` for a built-in type (`impl MeinFormat für G32`) is always allowed.
   - Implementing a foreign `vertrag` for your own type (`impl Anzeige für Vektor`) is always allowed.
-  - Implementing a foreign `vertrag` for a foreign/built-in type is rejected to keep package composition conflict-free.
+  - Implementing a foreign generic `vertrag` with your own type as its argument is allowed for any type (`impl MultiplizierbarMit[Vektor] für D64`, see `k/overloading.md` 3.4).
+  - Implementing any other foreign `vertrag` for a foreign/built-in type is rejected to keep package composition conflict-free.
 
 ---
 

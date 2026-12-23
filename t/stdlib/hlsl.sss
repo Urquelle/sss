@@ -61,6 +61,9 @@ impl Shader für Alles
         a | Vek3 = { /x = 1; /y = 2; /z = 3 }.
         b | Vek3 = a + ego/licht/richtung + Vek3/X.
         c | Vek3 = b * a - a.
+        ## Skalar links und rechts (sss-71y); `n2` ist eine Ganzzahl, der Parameter D32
+        n2 | G32 = 2.
+        c += 2,0 * b + b * 0,5 - n2 * b : 4 + ego/licht/stärke * a.
         eps | D32 = D32/EPSILON.
         wenn eps > 0 ∧ ego/zahl < N32/MAX { c/x += eps. }
         für i | N64(0)..GRENZE

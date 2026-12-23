@@ -87,7 +87,7 @@ Aus einer Routine eine neue machen, in der genannte Parameter feststehen: `Fünf
 _Avoid_: backen, binden, Currying, partielle Anwendung
 
 **Überladung** (`k/overloading.md`):
-Routinen und Methoden (eines `impl` ohne Vertrag) gleichen Namens im selben Bereich, die sich in Anzahl oder Typ der Parameter unterscheiden. Der Aufruf wählt die Überladung, die genau passt (Literale ohne Typ nehmen den Parametertyp an, passen aber als `G32` bzw. `D64` am besten); mehrere gleich gute Treffer sind ein Fehler. Operatoren bleiben Verträge: `Addierbar`, `Negierbar`, `Gleich` … für gleiche Typen, `MultiplizierbarMit[R]`, `GleichMit[R]` … mit einem anderen Typ rechts (Wert, Ergebnistyp `Ausgabe`); `a += b` ist `a = a + b`. Nicht überladbar: `fremd`, `#export`, generische (`?T`) und Vertrags-`impl`-Methoden.
+Routinen und Methoden (eines `impl` ohne Vertrag) gleichen Namens im selben Bereich, die sich in Anzahl oder Typ der Parameter unterscheiden. Der Aufruf wählt die Überladung, die genau passt (Literale ohne Typ nehmen den Parametertyp an, passen aber als `G32` bzw. `D64` am besten); mehrere gleich gute Treffer sind ein Fehler. Operatoren bleiben Verträge: `Addierbar`, `Negierbar`, `Gleich` … für gleiche Typen, `MultiplizierbarMit[R]`, `GleichMit[R]` … mit einem anderen Typ rechts (Wert, Ergebnistyp `Ausgabe`), auch für einen eingebauten Typ links (`impl MultiplizierbarMit[Vek] für D64`, im Modul von `Vek`); `a += b` ist `a = a + b`. Nicht überladbar: `fremd`, `#export`, generische (`?T`) und Vertrags-`impl`-Methoden.
 _Avoid_: `operator`-Syntax, Mehrfachdefinition, Ad-hoc-Polymorphie
 
 **Routinenwert**:

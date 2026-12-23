@@ -272,6 +272,7 @@ Negierbar || vertrag
 
 ## Operatoren mit einem anderen Typ rechts (`vek * 2,0`): der Typparameter `R` ist der Typ des rechten Operanden,
 ## `Ausgabe` der des Ergebnisses. Je Rechtstyp ein eigenes `impl`; der rechte Operand wird als Wert übergeben.
+## Für `2,0 * vek` gilt das `impl` dem eingebauten Typ: `impl MultiplizierbarMit[Vek] für D64`, im Modul von `Vek`.
 
 ##* `+` mit einem anderen Typ rechts
 AddierbarMit[R] || vertrag

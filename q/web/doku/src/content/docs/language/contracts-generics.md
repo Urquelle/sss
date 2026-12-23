@@ -188,9 +188,36 @@ Probe || (a | Vek; b | Vek) -> D64
 }
 ```
 
-The type on the **left** decides: `2,0 * vek` has no counterpart, since an `impl` for a built-in
-type would break the orphan rule. Operators on generic parameters (`T | Addierbar`) use the
-contracts for the same type only.
+The type on the **left** owns the `impl`. For `2,0 * vek` that is the number type, and the `impl` stands
+in the module of `Vek`:
+
+```sss
+#import "std/kern.sss".
+
+Vek || schablone
+{
+    x, y | D64.
+}
+
+impl MultiplizierbarMit[Vek] für D64
+{
+    Ausgabe | typ = Vek.
+    MultipliziereMit || (*ego; v | Vek) -> Vek { ergo { /x = *ego * v/x; /y = *ego * v/y }. }
+}
+
+Probe || (v | Vek) -> Vek
+{
+    ergo 2 * v.
+}
+```
+
+A number without a type of its own adapts, and a narrower one such as `G32` is converted if nothing is
+lost. A generic type works the same way: `impl[T] MultiplizierbarMit[Paar[T]] für T`.
+
+An `impl` of a contract is allowed where the contract, the target type or a type argument of the contract
+is declared (the orphan rule). `impl MultiplizierbarMit[Text] für D64` in your own file is therefore an error.
+
+Operators on generic parameters (`T | Addierbar`) use the contracts for the same type only.
 
 ## Generics
 

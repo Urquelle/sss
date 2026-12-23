@@ -634,6 +634,85 @@ sem_operator_kompositum_typ(BIS_speicher_t* speicher, SEM_t* semantik, SEM_daten
     return erg;
 }
 
+static void
+sem_operator_eintragen(
+    SEM_t* semantik, SYN_knoten_t* knoten, const SEM_impl_methode_t* methode, w32 negieren, g32 vgl_op)
+{
+    SYN_ausdruck_t* ausdruck = knoten->ausdruck;
+    ausdruck->binär.operator_methode = methode->symbol;
+    ausdruck->binär.operator_methode_name = methode->ir_name;
+    ausdruck->binär.operator_negieren = negieren;
+    ausdruck->binär.operator_vergleich_op = vgl_op;
+    knoten->datentyp = (vgl_op != 0 || ausdruck->binär.op == AST_AUSDRUCK_BINÄR_GLEICH ||
+                        ausdruck->binär.op == AST_AUSDRUCK_BINÄR_UNGLEICH)
+        ? semantik->typen.bool_typ
+        : methode->symbol->datentyp->routine.rückgabe;
+}
+
+// `2,0 * vek`: der eingebaute Typ links hat keine eigenen Verträge, also entscheidet der rechte Operand. Gesucht ist
+// `…Mit[R] für L` mit R = Typ rechts; L darf der Typ links sein oder einer, zu dem er passt (sss-71y).
+// Rückgabe wie bei sem_operator_gemischt_versuchen.
+static g32
+sem_operator_eingebaut_links_versuchen(
+    BIS_speicher_t* speicher, SEM_t* semantik, SYN_knoten_t* knoten, SEM_operator_verträge_t v)
+{
+    SYN_knoten_t* links = knoten->ausdruck->binär.links;
+    SEM_datentyp_t* rechts_typ = knoten->ausdruck->binär.rechts->datentyp;
+    sem_impl_instanziieren(speicher, semantik, rechts_typ, v.vertrag_mit);
+    SEM_impl_eintrag_t* treffer = NULL;
+    SEM_impl_methode_t* methode = NULL;
+    g32 bester = 0; // 3: derselbe Typ, 2: verlustfrei, 1: nur mit Verlust (gemeldet)
+    for (n64 i = 0; i < bis_sf_anzahl(&semantik->impls) && bester < 3; ++i)
+    {
+        SEM_impl_eintrag_t* imp = bis_sf_element(&semantik->impls, i);
+        if (imp->ist_generisch_vorlage || imp->verworfen || !Datentyp_Gültig(imp->ziel_typ) || imp->vertrag_typ == NULL)
+        {
+            continue;
+        }
+        SEM_datentyp_t* vt = imp->vertrag_typ;
+        if (vt->generik_vorlage == NULL || vt->generik_vorlage->symbol == NULL ||
+            bis_feld_anzahl(vt->generik_typ_args) < 1 ||
+            !bis_text_ist_gleich(vt->generik_vorlage->symbol->name, bis_text((char*)v.vertrag_mit)) ||
+            !sem_datentyp_ist_gleich_nominal(*(SEM_datentyp_t**)bis_feld_zgr_element(vt->generik_typ_args, 0), rechts_typ))
+        {
+            continue;
+        }
+        g32 rang = sem_datentyp_ist_gleich_nominal(imp->ziel_typ, links->datentyp) ? 3
+            : sem_datentypen_kompatibel(imp->ziel_typ, links->datentyp, false) ? 2
+            : sem_datentypen_kompatibel(imp->ziel_typ, links->datentyp, true) ? 1 : 0;
+        if (rang <= bester)
+        {
+            continue;
+        }
+        SEM_impl_methode_t* m = sem_impl_methode_in_eintrag_suchen(imp, bis_text((char*)v.methode_mit));
+        if (m != NULL && m->symbol != NULL && m->symbol->datentyp != NULL &&
+            bis_feld_anzahl(m->symbol->datentyp->routine.parameter) == 2)
+        {
+            bester = rang;
+            treffer = imp;
+            methode = m;
+        }
+    }
+    if (treffer == NULL)
+    {
+        return 0;
+    }
+    // Eine Zahl ohne eigenen Typ passt sich dem Zieltyp an
+    if ((links->datentyp->merkmale & SPF_DATENTYP_MERKMAL_UNTYPISIERT) != 0)
+    {
+        sem_ausdruck_analysieren(speicher, semantik, links, treffer->ziel_typ);
+    }
+    if (Datentyp_Gültig(links->datentyp) && !sem_datentypen_kompatibel(treffer->ziel_typ, links->datentyp, false))
+    {
+        spf_diagnostik_melden_fehler_datentypen_inkompatibel(
+            speicher, semantik->diagnostik, links->spanne, treffer->ziel_typ, links->datentyp);
+        knoten->datentyp = semantik->typen.ungültig;
+        return 2;
+    }
+    sem_operator_eintragen(semantik, knoten, methode, v.negieren, v.vergleich_op);
+    return 1;
+}
+
 // Sucht `mv_name[R]` (R = Typ des rechten Operanden) für den linken Typ und verdrahtet den Operator.
 // 0: kein passendes `impl`; 1: übernommen; 2: gefunden, aber der rechte Operand passt nicht (gemeldet).
 static g32
@@ -664,14 +743,7 @@ sem_operator_gemischt_versuchen(
         knoten->datentyp = semantik->typen.ungültig;
         return 2;
     }
-    ausdruck->binär.operator_methode = g_m->symbol;
-    ausdruck->binär.operator_methode_name = g_m->ir_name;
-    ausdruck->binär.operator_negieren = negieren;
-    ausdruck->binär.operator_vergleich_op = vgl_op;
-    knoten->datentyp = (vgl_op != 0 || ausdruck->binär.op == AST_AUSDRUCK_BINÄR_GLEICH ||
-                        ausdruck->binär.op == AST_AUSDRUCK_BINÄR_UNGLEICH)
-        ? semantik->typen.bool_typ
-        : g_m->symbol->datentyp->routine.rückgabe;
+    sem_operator_eintragen(semantik, knoten, g_m, negieren, vgl_op);
     return 1;
 }
 

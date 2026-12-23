@@ -6,6 +6,16 @@ Das Format orientiert sich an [Keep a Changelog](https://keepachangelog.com/de/1
 
 ## [Unveröffentlicht]
 
+### Hinzugefügt
+- **Operatoren mit einem eingebauten Typ links (`sss-71y`, `k/overloading.md` 3.4):** `2,0 * vek` geht über `impl MultiplizierbarMit[Vek] für D64`, ebenso die übrigen Rechen- und Vergleichsoperatoren. Eine Zahl ohne eigenen Typ passt sich an, eine schmalere (`G32` an `D64`) wird umgewandelt. Generisch: `impl[T] MultiplizierbarMit[Paar[T]] für T`.
+  - Die Orphan-Regel lässt dafür ein `impl` auch zu, wenn ein Typargument des Vertrags aus dem eigenen Modul stammt.
+  - Fehlt das `impl`, nennt E0041 es, statt »Arithmetischen Operanden erwartet« zu melden.
+  - Beispiel `d/beispiel_skalar_links.sss`.
+- **`std/mathe.sss`: Vektoren mal Zahl (`sss-71y`):** `Vek2`, `Vek3`, `Vek4`, `Mat4` und `Quat` lassen sich mit einer `D32` von beiden Seiten malnehmen und durch sie teilen (`2 * v`, `v * 0,5`, `v : 2`, `v *= 3`), auch in Shadern. Neu ist `Mat4/Skaliere(faktor)` für alle Elemente.
+
+### Behoben
+- **Vergleich mit einer Variante aus einem Aufruf (`sss-71y`):** `x == Farbe()` mit `impl Gleich` für eine Variante ohne Nutzdaten übergab den Wert statt seiner Adresse und brach mit einem ungültigen Speicherzugriff ab.
+
 ## [0.58.0] - 2026-12-23
 
 ### Hinzugefügt

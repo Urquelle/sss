@@ -1,7 +1,7 @@
 # Concept: Function and operator overloading
 
 **Status:** Designed (2026-12-15) and implemented
-**Related Issues:** `sss-59j`
+**Related Issues:** `sss-59j`, `sss-71y` (built-in type on the left)
 **Extends:** `k/contracts-impl-generics.md` section 2.2 (operator overloading through contracts)
 
 ---
@@ -101,9 +101,36 @@ short forms (`/Name`) work inside. The plain contracts take `*Ego`; any other ty
 (`sem_zusammengesetzte_zuweisung_umschreiben`). The target is evaluated twice and must therefore
 be a name, field, index or `*pointer` made of such parts; anything else is an error.
 
-### 3.4 Limits
+### 3.4 A built-in type on the left (`sss-71y`)
 
-- The **left** operand's type decides. `2,0 * vek` would need an `impl` on a built-in type for a
-  foreign contract, which the orphan rule forbids.
+```
+impl MultiplizierbarMit[Vek] für D64 { … }       ## 2,0 * vek
+impl[T] MultiplizierbarMit[Paar[T]] für T { … }  ## 2,0 * paar, 2 * paar
+```
+
+**Orphan rule.** `impl Vertrag[A] für Typ` is allowed when the contract, the target **or a type argument
+of the contract** is declared in the module. Only the argument itself counts, not a type built from it
+(`[]Vek`, `Option[Vek]`). Two modules cannot write the same `impl`: it names `Vek`, which the modules of
+the contract and of the target type do not know.
+
+**Lookup** (`sem_operator_eingebaut_links_versuchen`). It runs when the left type is not a `schablone`,
+`vereinigung`, `variante`, pointer or generic parameter and the right one is a `schablone`, `vereinigung`
+or `variante`. Among the `impl …Mit[R] für L` with `R` equal to the right type the best `L` wins: the left
+type itself, then one it converts to without loss (`G32` → `D32`), in the order of declaration. An `L` that
+fits only with loss is reported (E0016) instead of »no impl«. A number without a type of its own adapts to
+`L`. If nothing fits, E0041 names the missing `impl`.
+
+**Generic `impl`.** They are normally instantiated by their target type. Here the target is `D64` or `T`, so
+the first type argument of the contract gives the parameters (`sem_impl_instanziieren` with `argument_von`).
+
+**Code generation.** The method takes `*ego`, a scalar such as `2,0` has no address: the value goes into a
+slot of its own, converted to `L` (`senker_operand_senken`; in shaders `hlsl_argument_ort`).
+
+`std/mathe.sss` implements `vek * d32`, `d32 * vek` and `vek : d32` for `Vek2`, `Vek3`, `Vek4`, `Mat4` and `Quat`.
+
+### 3.5 Limits
+
+- A literal `{ … }` takes its type only from the left operand, so `2,0 * { /x = 1 }` is an error.
+- `zahl *= vek` stays built-in arithmetic and is an error.
 - Generic parameters (`T | Addierbar`) can use the contracts for the same type only.
 - `∧`, `∨`, `¬`, the bit operators and `[]` (`MitIndex`) are unchanged.

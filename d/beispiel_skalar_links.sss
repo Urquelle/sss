@@ -1,0 +1,69 @@
+## Beispielprogramm: Operatoren mit einem eingebauten Typ links (sss-71y)
+## Aufruf: e/sss d/beispiel_skalar_links.sss
+## Nativ:  e/sss --backend x64 -o e/skalar_links.exe d/beispiel_skalar_links.sss
+##
+## `vek * 2,0` ist ein `impl MultiplizierbarMit[D32] für Vek3`, `2,0 * vek` ein `impl MultiplizierbarMit[Vek3] für D32`.
+## Das zweite gehört ins Modul des Vektors: ein eigener Typ als Typargument genügt der Orphan-Regel.
+## Die Vektoren, Matrizen und Quaternionen aus `std/mathe.sss` bringen beides mit.
+
+#import "std/ea.sss".
+#import "std/kern.sss".
+Mathe || #import "std/mathe.sss".
+
+## --- Eigener Typ ----------------------------------------------------------
+
+Geld || schablone { cent | G64. }
+
+impl MultiplizierbarMit[Geld] für G64
+{
+    Ausgabe | typ = Geld.
+    MultipliziereMit || (*ego; betrag | Geld) -> Geld { ergo { /cent = *ego * betrag/cent }. }
+}
+
+## `100 > preis` vergleicht mit ganzen Euro
+impl OrdnungMit[Geld] für G64
+{
+    VergleicheMit || (*ego; betrag | Geld) -> G32
+    {
+        euro_cent | G64 = *ego * 100.
+        wenn euro_cent < betrag/cent { ergo -1. }
+        wenn euro_cent > betrag/cent { ergo 1. }
+        ergo 0.
+    }
+}
+
+## --- Generisch: ein `impl` für jeden Zahltyp ------------------------------
+
+Paar[T] || schablone { a, b | T. }
+
+impl[T] MultiplizierbarMit[Paar[T]] für T
+{
+    Ausgabe | typ = Paar[T].
+    MultipliziereMit || (*ego; paar | Paar[T]) -> Paar[T] { ergo { /a = *ego * paar/a; /b = *ego * paar/b }. }
+}
+
+Ausführen || ()
+{
+    preis | Geld = { /cent = 1250 }.
+    summe |= 3 * preis.
+    AusgabeZeile(»3 * 12,50 = {} Cent, unter 100 Euro: {}«; summe/cent; 100 > summe).
+
+    ganz | Paar[G32] = { /a = 1; /b = 2 }.
+    komma | Paar[D64] = { /a = 0,5; /b = 1,5 }.
+    g |= 10 * ganz.
+    k |= 2,0 * komma.
+    AusgabeZeile(»10 * (1; 2) = ({}; {}), 2 * (0,5; 1,5) = ({}; {})«; g/a; g/b; k/a; k/b).
+
+    ## Bahn eines Wurfs: ort = start + t * tempo + 0,5 * t * t * fall
+    start | Mathe/Vek3 = { /y = 1 }.
+    tempo | Mathe/Vek3 = { /x = 4; /y = 10 }.
+    fall | Mathe/Vek3 = { /y = -10 }.
+    für i | 0..=4
+    {
+        t | D32 = D32(i) : 2.
+        ort |= start + t * tempo + 0,5 * t * t * fall.
+        AusgabeZeile(»t = {}: x = {}, y = {}«; t; ort/x; ort/y).
+    }
+    mitte |= (start + tempo) : 2.
+    AusgabeZeile(»Mitte: ({}; {})«; mitte/x; mitte/y).
+}

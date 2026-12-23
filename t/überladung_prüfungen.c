@@ -30,8 +30,16 @@ static const char qs_überladung_programm[] =
     "    Schiebe || (*ego; dx | G32; dy | G32) { ego/x += dx. ego/y += dy. }\n"
     "    Schiebe || (*ego; d | D64) { ego/x += G32(d) * 100. }\n"
     "}\n"
+    // ein eigener Vertrag darf `ego` als Wert nehmen: die Ganzzahl links wird trotzdem D64 (sss-71y)
+    "MultiplizierbarMit[R] || vertrag { Ausgabe | typ. MultipliziereMit || (ego; andere | R) -> Ego/Ausgabe. }\n"
+    "Maß || schablone { x | D64. }\n"
+    "impl MultiplizierbarMit[Maß] für D64\n"
+    "{ Ausgabe | typ = Maß. MultipliziereMit || (ego; m | Maß) -> Maß { ergo { /x = ego * m/x }. } }\n"
     "Ausführen || () -> G32\n"
     "{\n"
+    "  drei | G32 = 3.\n"
+    "  maß | Maß = { /x = 1,5 }.\n"
+    "  annahme((drei * maß)/x == 4,5 ∧ (2 * maß)/x == 3,0).\n"
     "  annahme(Zeige(1) == 2).\n"
     "  annahme(Zeige(1,5) == 3,0).\n"
     "  annahme(Zeige(»hallo«) == 5).\n"
@@ -91,8 +99,47 @@ static const char qs_überladung_operator_programm[] =
     "    wenn s/richtung == /Zurück { um = -um. }\n"
     "    ergo { /a = ego/a - um; /b = ego/b - um }.\n"
     "  } }\n"
+    // ein eingebauter Typ links: das eigene Typargument macht das impl zulässig (sss-71y)
+    "impl MultiplizierbarMit[Vek] für D64\n"
+    "{ Ausgabe | typ = Vek. MultipliziereMit || (*ego; v | Vek) -> Vek { ergo v * *ego. } }\n"
+    "impl SubtrahierbarMit[Vek] für D64\n"
+    "{ Ausgabe | typ = Vek. SubtrahiereMit || (*ego; v | Vek) -> Vek { ergo Vek/Neu(*ego - v/x; *ego - v/y). } }\n"
+    "impl GleichMit[Vek] für D64\n"
+    "{ IstGleichMit || (*ego; v | Vek) -> Bool { ergo v == *ego. } }\n"
+    "impl OrdnungMit[Vek] für G32\n"
+    "{ VergleicheMit || (*ego; v | Vek) -> G32 { ergo *ego - G32(v/x). } }\n"
+    "impl AddierbarMit[Vek] für Text\n"
+    "{ Ausgabe | typ = G64. AddiereMit || (*ego; v | Vek) -> G64 { ergo G64(ego/länge) + G64(v/y). } }\n"
+    "Kiste[T] || schablone { x | T. }\n"
+    "impl[T] MultiplizierbarMit[Kiste[T]] für T\n"
+    "{ Ausgabe | typ = Kiste[T]. MultipliziereMit || (*ego; k | Kiste[T]) -> Kiste[T] { ergo { /x = *ego * k/x }. } }\n"
+    "impl[T] SubtrahierbarMit[Kiste[T]] für Text\n"
+    "{ Ausgabe | typ = G64. SubtrahiereMit || (*ego; k | Kiste[T]) -> G64 { ergo G64(ego/länge) - G64(k/x). } }\n"
+    "impl Gleich für Richtung\n"
+    "{ IstGleich || (*ego; r | *Richtung) -> Bool { ergo G32(*ego) == G32(*r). } }\n"
+    "Zurück || () -> Richtung { ergo /Zurück. }\n"
+    "Drei || () -> G32 { ergo 3. }\n"
+    "Links || ()\n"
+    "{\n"
+    "  a | Vek = Vek/Neu(1,0; 2,0).\n"
+    "  schmal | D32 = 0,5.\n"
+    "  annahme((2,5 * a)/x == 2,5 ∧ (2,5 * a)/y == 5,0).\n"
+    "  annahme((2 * a)/y == 4,0 ∧ (Drei() * a)/x == 3,0 ∧ (schmal * a)/y == 1,0).\n"
+    "  annahme(((1 + 0,5) * a)/x == 1,5 ∧ (-2,0 * a)/y == -4,0 ∧ (2,0 * 2,0 * a)/x == 4,0).\n"
+    "  annahme((1 - a)/y == -1,0).\n"
+    "  annahme(2,0 == Vek/Neu(2,0; 2,0) ∧ 1,0 != a).\n"
+    "  annahme(2 > a ∧ 1 >= a ∧ 1 <= a ∧ ¬(1 < a)).\n"
+    "  annahme(»abc« + a == 5).\n"
+    "  k | Kiste[D64] = { /x = 1,5 }.\n"
+    "  g | Kiste[G32] = { /x = 2 }.\n"
+    "  annahme((2,0 * k)/x == 3,0 ∧ (4 * g)/x == 8 ∧ »abc« - g == 1).\n"
+    // eine Variante ohne Nutzdaten hat als Ergebnis eines Aufrufs keine Adresse
+    "  r | Richtung = /Vor.\n"
+    "  annahme(Zurück() == Zurück() ∧ r != Zurück() ∧ Zurück() != r).\n"
+    "}\n"
     "Ausführen || () -> G32\n"
     "{\n"
+    "  Links().\n"
     "  a | Vek = Vek/Neu(1,0; 2,0).\n"
     "  b | Vek = a + a.\n"
     "  annahme(b/x == 2,0 ∧ b/y == 4,0).\n"
@@ -260,6 +307,19 @@ Prüfung_Ergebnis
         { "V || schablone { x | D64. }\nG || () { a | V = { /x = 1,0 }. b |= -a. }", "Arithmetischen Operanden" },
         { "V || schablone { x | D64. }\nG || () { a | V = { /x = 1,0 }. a += a. }", "fehlt ein 'impl' auf 'V'" },
         { "V || schablone { x | D64. }\nI || () -> N64 { ergo 0. }\nG || () { v | [1]V = undefiniert. v[I()] *= 2,0. }", "zweimal" },
+        // eingebauter Typ links (sss-71y)
+        { "V || schablone { x | D64. }\nG || (a | V) { b |= 2,0 * a. }", "'impl MultiplizierbarMit[V] für D32'" },
+        { "#import \"std/kern.sss\".\nV || schablone { x | D64. }\nimpl MultiplizierbarMit[V] für G32\n"
+          "{ Ausgabe | typ = V. MultipliziereMit || (*ego; v | V) -> V { ergo v. } }\n"
+          "G || (a | V) { b |= 1,5 * a. }", "nicht kompatibel" },
+        { "#import \"std/kern.sss\".\nV || schablone { x | D64. }\nimpl MultiplizierbarMit[V] für N8\n"
+          "{ Ausgabe | typ = V. MultipliziereMit || (*ego; v | V) -> V { ergo v. } }\n"
+          "G || (a | V) { b |= 300 * a. }", "passt nicht in den Zieltyp" },
+        // ohne eigenes Typargument bleibt das impl verboten
+        { "#import \"std/kern.sss\".\nimpl MultiplizierbarMit[Text] für D64\n"
+          "{ Ausgabe | typ = D64. MultipliziereMit || (*ego; v | Text) -> D64 { ergo *ego. } }", "Orphan-Regel verletzt" },
+        { "#import \"std/kern.sss\".\nimpl MultiplizierbarMit[Option[G32]] für D64\n"
+          "{ Ausgabe | typ = D64. MultipliziereMit || (*ego; v | Option[G32]) -> D64 { ergo *ego. } }", "Orphan-Regel verletzt" },
         // ein anderer Typ rechts ist kein `*Ego` (sss-aml)
         { "#import \"std/kern.sss\".\nV || schablone { x | D64. }\nW || schablone { x | D64. }\n"
           "impl Gleich für V { IstGleich || (*ego; v | *V) -> Bool { ergo ego/x == v/x. } }\n"

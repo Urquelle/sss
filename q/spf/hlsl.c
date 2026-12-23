@@ -820,7 +820,11 @@ hlsl_argument_ort(HLSL_t* h, SYN_knoten_t* arg, SEM_datentyp_t* basis)
     {
         a = hlsl_ohne_klammern(a->ausdruck->unär.ausdruck);
     }
-    const char* ort = hlsl_ort(h, a);
+    // `anzahl * vek` mit `impl … für D32`: die Ganzzahl braucht erst den Typ des Parameters
+    w32 andere_zahl = basis != NULL && a->datentyp != NULL && a->datentyp->art != SPF_DATENTYP_ART_ZEIGER &&
+        (basis->art == SPF_DATENTYP_ART_GANZE_ZAHL || basis->art == SPF_DATENTYP_ART_DEZIMAL_ZAHL) &&
+        (a->datentyp->art != basis->art || a->datentyp->größe != basis->größe);
+    const char* ort = andere_zahl ? NULL : hlsl_ort(h, a);
     if (ort != NULL)
     {
         return ort;

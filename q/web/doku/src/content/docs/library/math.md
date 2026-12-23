@@ -67,7 +67,8 @@ Ausführen || () -> G32
 
 `Vek2`, `Vek3`, `Vek4`, `Mat4` and `Quat` compute in `D32`. All five support `+`, `-`, `*`, `==`
 and `!=`; `*` is component-wise for vectors, the matrix product for `Mat4` and the Hamilton product
-for `Quat`. Coordinates are right-handed and depth runs from 0 to 1. `Mat4` stores its columns one
+for `Quat`. All five can be multiplied by a `D32` on either side and divided by one: `2 * v`, `v * 0,5`,
+`v : 2`, `v *= 3`. Coordinates are right-handed and depth runs from 0 to 1. `Mat4` stores its columns one
 after the other (`m/werte[column * 4 + row]`), and in `a * b` the matrix `b` applies first.
 
 ```sss
@@ -93,7 +94,7 @@ Ausführen || () -> G32
 | Type | Methods |
 |---|---|
 | `Vek2`, `Vek3`, `Vek4` | constants `NULL`, `EINS`, `X`, `Y` (plus `Z` on `Vek3`/`Vek4`, `W` on `Vek4`); methods `Plus`, `Minus`, `Mal`, `Skaliere`, `Punkt`, `Länge`, `Normalisiert`, `Mischen`; `Abstand` (`Vek2`, `Vek3`), `Kreuz` and `AlsVek4` (`Vek3`), `Xyz` (`Vek4`) |
-| `Mat4` | `Identität`, `Verschiebung`, `Skalierung`, `DrehungX/Y/Z`, `Perspektive`, `PerspektiveLinks`, `Orthogonal`, `BlickAuf`; `MalVek4`, `MalPunkt`, `MalRichtung`, `Projiziere`, `Transponiert`, `Invertiert` (`Option[Mat4]`) |
+| `Mat4` | `Identität`, `Skaliere` (every element), `Verschiebung`, `Skalierung`, `DrehungX/Y/Z`, `Perspektive`, `PerspektiveLinks`, `Orthogonal`, `BlickAuf`; `MalVek4`, `MalPunkt`, `MalRichtung`, `Projiziere`, `Transponiert`, `Invertiert` (`Option[Mat4]`) |
 | `Quat` | `Identität`, `AusAchse(achse; winkel)`, `Drehe(v)`, `AlsMat4`, `Konjugiert`, `Normalisiert`, `Punkt`, `Kugelmische(ziel; anteil)` |
 
 ## Random numbers

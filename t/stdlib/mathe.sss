@@ -115,6 +115,30 @@ VektorenPrüfen || ()
     PrüfeWahr(Vek4/NULL/w == 0 ∧ Vek4/W/w == 1 ∧ Vek4/EINS/w == 1; »Vek4-Konstanten«).
 }
 
+## `…Mit[D32]`: die Zahl darf rechts und links stehen (sss-71y)
+SkalierenPrüfen || ()
+{
+    f | D32 = 2.
+    n | G32 = 2.
+    v2 | Vek2 = { /x = 1; /y = 2 }.
+    PrüfeWahr(v2 * f == { /x = 2; /y = 4 } ∧ f * v2 == v2 * f ∧ v2 : f == { /x = 0,5; /y = 1 }; »Vek2 mit D32«).
+    v3 | Vek3 = { /x = 1; /y = 2; /z = 3 }.
+    PrüfeWahr(v3 * 2,0 == { /x = 2; /y = 4; /z = 6 } ∧ 2,0 * v3 == v3 * 2,0; »Vek3 mit Literal«).
+    PrüfeWahr(2 * v3 == v3 + v3 ∧ n * v3 == v3 * n ∧ -1 * v3 == Vek3/NULL - v3; »Vek3 mit Ganzzahl«).
+    PrüfeWahr(v3 : 2 == 0,5 * v3 ∧ (1 + 0,5) * v3 == v3 + v3 : 2; »Vek3 geteilt«).
+    v4 | Vek4 = v3/AlsVek4(4).
+    PrüfeWahr(f * v4 == v4 + v4 ∧ v4 * f == v4 + v4 ∧ (v4 : f)/w == 2; »Vek4 mit D32«).
+    q | Quat = { /x = 1; /y = 2; /z = 3; /w = 4 }.
+    PrüfeWahr(f * q == q + q ∧ q * f == q + q ∧ (q : f)/w == 2; »Quat mit D32«).
+    m | Mat4 = Mat4/Identität().
+    PrüfeWahr(f * m == m + m ∧ m * f == m + m ∧ (m : f)/werte[15] == 0,5; »Mat4 mit D32«).
+    v3 *= 3.
+    v3 := 2.
+    PrüfeWahr(v3 == { /x = 1,5; /y = 3; /z = 4,5 }; »*= und :=«).
+    fest |= #! 2,0 * Vek3/EINS.
+    PrüfeWahr(fest == Vek3/EINS + Vek3/EINS; »#! mit Vektor«).
+}
+
 NaheVek || (v | Vek3; x | D64; y | D64; z | D64; name | Text)
 {
     PrüfeNahe(D64(v/x); x; name; 0,00001).
@@ -227,6 +251,7 @@ Ausführen || () -> G32
     GrenzenPrüfen().
     RechteckePrüfen().
     VektorenPrüfen().
+    SkalierenPrüfen().
     MatrizenPrüfen().
     QuaternionenPrüfen().
     #ausgabe 1618

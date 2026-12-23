@@ -138,6 +138,21 @@ impl Vek2
 impl Addierbar für Vek2 { Addiere || (*ego; andere | *Vek2) -> Vek2 { ergo ego/Plus(*andere). } }
 impl Subtrahierbar für Vek2 { Subtrahiere || (*ego; andere | *Vek2) -> Vek2 { ergo ego/Minus(*andere). } }
 impl Multiplizierbar für Vek2 { Multipliziere || (*ego; andere | *Vek2) -> Vek2 { ergo ego/Mal(*andere). } }
+impl MultiplizierbarMit[D32] für Vek2
+{
+    Ausgabe | typ = Vek2.
+    MultipliziereMit || (*ego; faktor | D32) -> Vek2 { ergo ego/Skaliere(faktor). }
+}
+impl MultiplizierbarMit[Vek2] für D32
+{
+    Ausgabe | typ = Vek2.
+    MultipliziereMit || (*ego; andere | Vek2) -> Vek2 { ergo andere/Skaliere(*ego). }
+}
+impl DividierbarMit[D32] für Vek2
+{
+    Ausgabe | typ = Vek2.
+    DividiereMit || (*ego; teiler | D32) -> Vek2 { ergo { /x = ego/x : teiler; /y = ego/y : teiler }. }
+}
 impl Gleich für Vek2
 {
     IstGleich || (*ego; andere | *Vek2) -> Bool { ergo ego/x == andere/x ∧ ego/y == andere/y. }
@@ -223,6 +238,21 @@ impl Vek3
 impl Addierbar für Vek3 { Addiere || (*ego; andere | *Vek3) -> Vek3 { ergo ego/Plus(*andere). } }
 impl Subtrahierbar für Vek3 { Subtrahiere || (*ego; andere | *Vek3) -> Vek3 { ergo ego/Minus(*andere). } }
 impl Multiplizierbar für Vek3 { Multipliziere || (*ego; andere | *Vek3) -> Vek3 { ergo ego/Mal(*andere). } }
+impl MultiplizierbarMit[D32] für Vek3
+{
+    Ausgabe | typ = Vek3.
+    MultipliziereMit || (*ego; faktor | D32) -> Vek3 { ergo ego/Skaliere(faktor). }
+}
+impl MultiplizierbarMit[Vek3] für D32
+{
+    Ausgabe | typ = Vek3.
+    MultipliziereMit || (*ego; andere | Vek3) -> Vek3 { ergo andere/Skaliere(*ego). }
+}
+impl DividierbarMit[D32] für Vek3
+{
+    Ausgabe | typ = Vek3.
+    DividiereMit || (*ego; teiler | D32) -> Vek3 { ergo { /x = ego/x : teiler; /y = ego/y : teiler; /z = ego/z : teiler }. }
+}
 impl Gleich für Vek3
 {
     IstGleich || (*ego; andere | *Vek3) -> Bool { ergo ego/x == andere/x ∧ ego/y == andere/y ∧ ego/z == andere/z. }
@@ -296,6 +326,21 @@ impl Vek4
 impl Addierbar für Vek4 { Addiere || (*ego; andere | *Vek4) -> Vek4 { ergo ego/Plus(*andere). } }
 impl Subtrahierbar für Vek4 { Subtrahiere || (*ego; andere | *Vek4) -> Vek4 { ergo ego/Minus(*andere). } }
 impl Multiplizierbar für Vek4 { Multipliziere || (*ego; andere | *Vek4) -> Vek4 { ergo ego/Mal(*andere). } }
+impl MultiplizierbarMit[D32] für Vek4
+{
+    Ausgabe | typ = Vek4.
+    MultipliziereMit || (*ego; faktor | D32) -> Vek4 { ergo ego/Skaliere(faktor). }
+}
+impl MultiplizierbarMit[Vek4] für D32
+{
+    Ausgabe | typ = Vek4.
+    MultipliziereMit || (*ego; andere | Vek4) -> Vek4 { ergo andere/Skaliere(*ego). }
+}
+impl DividierbarMit[D32] für Vek4
+{
+    Ausgabe | typ = Vek4.
+    DividiereMit || (*ego; teiler | D32) -> Vek4 { ergo { /x = ego/x : teiler; /y = ego/y : teiler; /z = ego/z : teiler; /w = ego/w : teiler }. }
+}
 impl Gleich für Vek4
 {
     IstGleich || (*ego; andere | *Vek4) -> Bool
@@ -315,6 +360,14 @@ impl Mat4
         r | Mat4 = {}.
         r/werte[0] = 1. r/werte[5] = 1. r/werte[10] = 1. r/werte[15] = 1.
         ergo r.
+    }
+
+    ##* Jedes Element mal `faktor`; eine Matrix, die Punkte vergrößert, ist `Skalierung`
+    Skaliere || (*ego; faktor | D32) -> Mat4
+    {
+        erg | Mat4 = {}.
+        für i | 0..16 { erg/werte[i] = ego/werte[i] * faktor. }
+        ergo erg.
     }
 
     ##* Matrixprodukt `ego · andere`: auf einen Vektor wirkt zuerst `andere`
@@ -530,6 +583,26 @@ impl Mat4
 impl Addierbar für Mat4 { Addiere || (*ego; andere | *Mat4) -> Mat4 { ergo ego/Plus(*andere). } }
 impl Subtrahierbar für Mat4 { Subtrahiere || (*ego; andere | *Mat4) -> Mat4 { ergo ego/Minus(*andere). } }
 impl Multiplizierbar für Mat4 { Multipliziere || (*ego; andere | *Mat4) -> Mat4 { ergo ego/Mal(*andere). } }
+impl MultiplizierbarMit[D32] für Mat4
+{
+    Ausgabe | typ = Mat4.
+    MultipliziereMit || (*ego; faktor | D32) -> Mat4 { ergo ego/Skaliere(faktor). }
+}
+impl MultiplizierbarMit[Mat4] für D32
+{
+    Ausgabe | typ = Mat4.
+    MultipliziereMit || (*ego; andere | Mat4) -> Mat4 { ergo andere/Skaliere(*ego). }
+}
+impl DividierbarMit[D32] für Mat4
+{
+    Ausgabe | typ = Mat4.
+    DividiereMit || (*ego; teiler | D32) -> Mat4
+    {
+        erg | Mat4 = {}.
+        für i | 0..16 { erg/werte[i] = ego/werte[i] : teiler. }
+        ergo erg.
+    }
+}
 impl Gleich für Mat4
 {
     IstGleich || (*ego; andere | *Mat4) -> Bool
@@ -660,6 +733,21 @@ impl Quat
 impl Addierbar für Quat { Addiere || (*ego; andere | *Quat) -> Quat { ergo ego/Plus(*andere). } }
 impl Subtrahierbar für Quat { Subtrahiere || (*ego; andere | *Quat) -> Quat { ergo ego/Minus(*andere). } }
 impl Multiplizierbar für Quat { Multipliziere || (*ego; andere | *Quat) -> Quat { ergo ego/Mal(*andere). } }
+impl MultiplizierbarMit[D32] für Quat
+{
+    Ausgabe | typ = Quat.
+    MultipliziereMit || (*ego; faktor | D32) -> Quat { ergo ego/Skaliere(faktor). }
+}
+impl MultiplizierbarMit[Quat] für D32
+{
+    Ausgabe | typ = Quat.
+    MultipliziereMit || (*ego; andere | Quat) -> Quat { ergo andere/Skaliere(*ego). }
+}
+impl DividierbarMit[D32] für Quat
+{
+    Ausgabe | typ = Quat.
+    DividiereMit || (*ego; teiler | D32) -> Quat { ergo { /x = ego/x : teiler; /y = ego/y : teiler; /z = ego/z : teiler; /w = ego/w : teiler }. }
+}
 impl Gleich für Quat
 {
     IstGleich || (*ego; andere | *Quat) -> Bool

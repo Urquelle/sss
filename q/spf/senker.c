@@ -1590,6 +1590,29 @@ senker_wert_in_slot_schreiben(SPF_senker_t* s, g32 slot, g32 wert, SEM_datentyp_
     }
 }
 
+// Operand eines überladenen Operators für den Parameter `param`. Nimmt der einen Zeiger, bekommt ein Skalar
+// (`2,0 * vek`, eine Variante ohne Nutzdaten) einen eigenen Platz: er hat oft keine Adresse und vielleicht einen
+// engeren Typ als das Ziel des Zeigers
+static g32
+senker_operand_senken(SPF_senker_t* s, SYN_knoten_t* k, SEM_datentyp_t* param)
+{
+    if (param == NULL || param->art != SPF_DATENTYP_ART_ZEIGER || k->datentyp == NULL ||
+        k->datentyp->art == SPF_DATENTYP_ART_ZEIGER)
+    {
+        return senker_ausdruck_senken(s, k);
+    }
+    if (senker_ist_aggregat(k->datentyp))
+    {
+        g32 adresse = senker_lwert_adresse(s, k);
+        return adresse != SPF_IR_WERT_UNGÜLTIG ? adresse : senker_ausdruck_senken(s, k);
+    }
+    SEM_datentyp_t* ziel = param->zeiger.basis;
+    g32 wert = senker_ausdruck_mit_zieltyp_senken(s, k, ziel);
+    g32 platz = senker_emit_alloka(s, senker_datentyp_größe(ziel));
+    senker_wert_in_slot_schreiben(s, platz, wert, ziel);
+    return platz;
+}
+
 static void
 senker_muster_prüfen(
     SPF_senker_t* s,
@@ -3690,16 +3713,14 @@ senker_ausdruck_an_stelle_senken(SPF_senker_t* s, SYN_knoten_t* knoten)
                     SEM_datentyp_t* p1 = (op_sym->datentyp != NULL && bis_feld_anzahl(op_sym->datentyp->routine.parameter) >= 2)
                         ? *(SEM_datentyp_t**)bis_feld_zgr_element(op_sym->datentyp->routine.parameter, 1) : NULL;
 
-                    g32 lval = (p0 != NULL && p0->art == SPF_DATENTYP_ART_ZEIGER && lk->datentyp != NULL && lk->datentyp->art != SPF_DATENTYP_ART_ZEIGER)
-                        ? senker_lwert_adresse(s, lk) : senker_ausdruck_senken(s, lk);
-                    if (lval == SPF_IR_WERT_UNGÜLTIG) lval = senker_ausdruck_senken(s, lk);
-
-                    g32 rval = (p1 != NULL && p1->art == SPF_DATENTYP_ART_ZEIGER && rk->datentyp != NULL && rk->datentyp->art != SPF_DATENTYP_ART_ZEIGER)
-                        ? senker_lwert_adresse(s, rk)
-                        : ((p1 != NULL && p1->art != SPF_DATENTYP_ART_ZEIGER)
-                            ? senker_ausdruck_mit_zieltyp_senken(s, rk, p1) // `…Mit[R]`: R als Wert
-                            : senker_ausdruck_senken(s, rk));
-                    if (rval == SPF_IR_WERT_UNGÜLTIG) rval = senker_ausdruck_senken(s, rk);
+                    g32 lval = senker_operand_senken(s, lk, p0);
+                    if (p0 != NULL && p0->art != SPF_DATENTYP_ART_ZEIGER && bis_sf_anzahl(&zr->parameter_typen) > 0)
+                    {
+                        lval = senker_wert_anpassen(s, lval, bis_sf_wert(&zr->parameter_typen, 0));
+                    }
+                    g32 rval = (p1 != NULL && p1->art != SPF_DATENTYP_ART_ZEIGER)
+                        ? senker_ausdruck_mit_zieltyp_senken(s, rk, p1) // `…Mit[R]`: R als Wert
+                        : senker_operand_senken(s, rk, p1);
                     if (p1 != NULL && p1->art != SPF_DATENTYP_ART_ZEIGER && bis_sf_anzahl(&zr->parameter_typen) > 1)
                     {
                         rval = senker_wert_anpassen(s, rval, bis_sf_wert(&zr->parameter_typen, 1));

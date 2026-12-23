@@ -7215,6 +7215,35 @@ sem_ausdruck_analysieren_kern(
                 }
             }
 
+            // `2,0 * vek`: ein eingebauter Typ links, ein eigener rechts
+            else if (links->datentyp->art != SPF_DATENTYP_ART_ZEIGER &&
+                     (rechts->datentyp->art == SPF_DATENTYP_ART_SCHABLONE ||
+                      rechts->datentyp->art == SPF_DATENTYP_ART_VEREINIGUNG ||
+                      rechts->datentyp->art == SPF_DATENTYP_ART_VARIANTE))
+            {
+                SEM_operator_verträge_t v = sem_operator_verträge(ausdruck->binär.op);
+                if (v.vertrag_mit != NULL)
+                {
+                    if (sem_operator_eingebaut_links_versuchen(speicher, semantik, knoten, v) != 0)
+                    {
+                        break;
+                    }
+                    if (rechts->datentyp->art != SPF_DATENTYP_ART_VARIANTE)
+                    {
+                        BIS_text_t text = sem_texte_verbinden(speicher, bis_text("Für den Operator fehlt ein 'impl "),
+                            bis_text((char*)v.vertrag_mit));
+                        text = sem_texte_verbinden(speicher, text, bis_text("["));
+                        text = sem_texte_verbinden(speicher, text, sem_typ_kurzname(speicher, rechts->datentyp));
+                        text = sem_texte_verbinden(speicher, text, bis_text("] für "));
+                        text = sem_texte_verbinden(speicher, text, sem_typ_kurzname(speicher, links->datentyp));
+                        text = sem_texte_verbinden(speicher, text, bis_text("'."));
+                        spf_diagnostik_melden_fehler_generik(speicher, semantik->diagnostik, knoten->spanne, text);
+                        knoten->datentyp = semantik->typen.ungültig;
+                        break;
+                    }
+                }
+            }
+
             // Zeigerarithmetik: nur auf Mehrfach-Zeigern [*]T erlaubt, auf Einzel-Zeigern *T verboten
             if ((ausdruck->binär.op == AST_AUSDRUCK_BINÄR_ADDITION ||
                  ausdruck->binär.op == AST_AUSDRUCK_BINÄR_SUBTRAKTION) &&
