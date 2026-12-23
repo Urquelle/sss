@@ -137,6 +137,18 @@ TextfeldInhalt || schablone
     z | *TextfeldZustand.
     fokus, blinkt_an | Bool.
     farbe, platz_farbe, auswahl, strich | Farbe.
+    ##* Bytes in `anzeige`, die eine Eingabemethode gerade entstehen lässt; sie sind unterstrichen
+    entsteht_von, entsteht_bis | N64.
+    ##* Dorthin meldet das Feld mit dem Fokus seinen Cursor
+    lage | *Rechteck.
+}
+
+##* Ein Text samt dem, was eine Eingabemethode darin gerade entstehen lässt (`Wieland/MitEntstehendem`)
+Entstehung || schablone
+{
+    anzeige | Text.
+    ##* Der entstehende Teil und der Cursor, in Bytes von `anzeige`
+    von, bis, cursor | N64.
 }
 
 ##* Wie weit rechts vom Rand des Felds der Text beginnt: Von rechts nach links steht er rechts, solange er passt
@@ -189,7 +201,15 @@ impl Maler für TextfeldInhalt
                 ## die Fläche ist so breit wie der Text, dann beginnt er in jeder Richtung bei `links`
                 zeichner/Text(ego/satz; ego/anzeige; { /x = links; /y = oben; /breite = gesamt; /höhe = lh };
                               &ego/stil; ego/farbe).
+                wenn ego/entsteht_bis > ego/entsteht_von
+                {
+                    für stück | ego/satz/Auswahlstücke(ego/anzeige; &ego/stil; ego/skalierung; 0,0; ego/entsteht_von; ego/entsteht_bis)
+                    {
+                        zeichner/RundRechteck({ /x = links + stück/x; /y = oben + lh - 1,0; /breite = stück/breite; /höhe = 1,0 }; 0,0; ego/farbe).
+                    }
+                }
             }
+            wenn ego/fokus { *ego/lage = { /x = links + cx; /y = oben; /breite = 1,5; /höhe = lh }. }
             wenn ego/fokus ∧ ego/blinkt_an
             {
                 zeichner/RundRechteck({ /x = links + cx; /y = oben; /breite = 1,5; /höhe = lh }; 0,75; ego/strich).
@@ -424,6 +444,32 @@ impl Wieland
         von | N64 = Min(z/cursor; z/anker).
         bis | N64 = Max(z/cursor; z/anker).
         wenn ego/TextfeldErsetze(z; text; von; bis; rein/AlsText(); 3; art/max) { erg/geändert = wahr. }
+    }
+
+    ##* Hat das Feld `id` den Fokus verloren oder bekommt es einen Klick, während eine Eingabemethode Text entstehen lässt,
+    ##* dann bleibt er stehen, wie er ist. Vor der Behandlung der Maus rufen.
+    HalteEntstehendes || (*ego; id | Kennung; z | *TextfeldZustand; text | *Textwirt; art | Textbearbeitung; erg | *TextfeldErgebnis; schwebt | Bool)
+    {
+        e | *Eingabe = &ego/eingabe.
+        wenn e/entsteht/länge == 0 ∨ e/entsteht_für != id { ergo. }
+        wenn ego/fokus == id ∧ ¬(schwebt ∧ e/drücke_links > 0) { ergo. }
+        ego/TextfeldFügeEin(z; text; e/entsteht/AlsText(); art; erg).
+        e/entsteht/Leeren().
+        ego/wünsche/entstehendes_verwerfen = wahr.
+    }
+
+    ##* `inhalt` mit dem entstehenden Text an der Stelle der Auswahl; `/Nichts`, wenn im Feld `id` keiner entsteht
+    MitEntstehendem || (*ego; id | Kennung; z | *TextfeldZustand; inhalt | Text) -> Option[Entstehung]
+    {
+        e | *Eingabe = &ego/eingabe.
+        wenn e/entsteht/länge == 0 ∨ e/entsteht_für != id ∨ ego/fokus != id { ergo /Nichts. }
+        von | N64 = Min(z/cursor; z/anker).
+        bis | N64 = Max(z/cursor; z/anker).
+        neu | Textwirt = Textwirt/Neu(&ego/arena).
+        neu/AnhängenText(inhalt/Teiltext(0; von)).
+        neu/AnhängenText(e/entsteht/AlsText()).
+        neu/AnhängenText(inhalt/Teiltext(bis; inhalt/länge)).
+        ergo /Etwas({ /anzeige = neu/AlsText(); /von = von; /bis = von + e/entsteht/länge; /cursor = von + e/entsteht_cursor }).
     }
 
     ##* Die gemeinsame Bearbeitung eines Textfelds: ein angeforderter Text aus der Zwischenablage, Tasten und getippte
@@ -711,6 +757,8 @@ impl Wieland
         ts | Textstil = ego/MitRichtung({ /größe = SteuerSchrift(stil/größe; t) }).
 
         ## Zeigen und Mausauswahl
+        art | Textbearbeitung = { /passwort = stil/passwort; /max = stil/max_länge; /filter = stil/filter }.
+        wenn aktiv { ego/HalteEntstehendes(id; z; text; art; erg; i/schwebt). }
         inhalt | Text = text/AlsText().
         wenn aktiv ∧ i/schwebt { ego/SetzeZeiger(/Text). }
         druck | Bool = aktiv ∧ ego/eingabe/drücke_links > 0 ∧ i/schwebt.
@@ -733,8 +781,10 @@ impl Wieland
         ## Zwischenablage, Tasten und getippte Zeichen
         weiter_an | Kennung = id.
         wenn stil/eigene_eingabe { weiter_an = 0. }
-        ego/TextfeldBearbeite(z; text; { /aktiv = aktiv ∧ i/fokussiert; /weiter = weiter_an; /passwort = stil/passwort; /max = stil/max_länge; /filter = stil/filter;
-                                         /rnl = Schriftsatz/LäuftRnl(text/AlsText(); &ts) }; erg).
+        art/aktiv = aktiv ∧ i/fokussiert.
+        art/weiter = weiter_an.
+        art/rnl = Schriftsatz/LäuftRnl(text/AlsText(); &ts).
+        ego/TextfeldBearbeite(z; text; art; erg).
 
         ## Aufbau: ein Rahmen mit dem Textblatt darin. Die Anzeige entsteht erst hier, nach den Tasten: sonst zeigte das
         ## Einzelbild noch den alten Text, bis das nächste Ereignis kommt.
@@ -755,6 +805,26 @@ impl Wieland
         wenn phase < 0,0 { phase = 0,0. }
         phase = phase - Boden(phase : 1,06) * 1,06.
         an | Bool = phase < 0,53.
+        ## Eine Eingabemethode schreibt im Feld, nur nicht in ein Passwort
+        entsteht_von | N64 = 0.
+        entsteht_bis | N64 = 0.
+        wenn fokus ∧ ¬stil/passwort
+        {
+            ego/SchreibtText(/ImFeld).
+            weiche ego/MitEntstehendem(id; z; inhalt)
+            {
+                /Etwas(e) =>
+                {
+                    anzeige = e/anzeige.
+                    entsteht_von = e/von.
+                    entsteht_bis = e/bis.
+                    ca = e/cursor.
+                    aa = e/cursor.
+                    an = wahr.
+                }
+                /Nichts => {}
+            }
+        }
         wenn fokus
         {
             wenn an { ego/WeckeNach(0,53 - phase). } sonst { ego/WeckeNach(1,06 - phase). }
@@ -786,7 +856,8 @@ impl Wieland
         maler_daten | *TextfeldInhalt = Bilddaten(ego; TextfeldInhalt; {
             /satz = ego/Schriften(); /anzeige = anzeige; /platzhalter = ego/KopiereText(stil/platzhalter); /stil = ts;
             /skalierung = ego/skalierung; /cursor = ca; /anker = aa; /z = z; /fokus = fokus; /blinkt_an = an;
-            /farbe = schrift; /platz_farbe = platz; /auswahl = MitAlpha(ego/Farbe(/Akzent); 0,3); /strich = ego/Farbe(/AkzentText)
+            /farbe = schrift; /platz_farbe = platz; /auswahl = MitAlpha(ego/Farbe(/Akzent); 0,3); /strich = ego/Farbe(/AkzentText);
+            /entsteht_von = entsteht_von; /entsteht_bis = entsteht_bis; /lage = &ego/wünsche/eingabelage
         }).
         maler | *dyn Maler = maler_daten.
         ego/MeldeZugang(id; /Textfeld; beschriftung).

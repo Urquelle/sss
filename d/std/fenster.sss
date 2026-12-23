@@ -163,6 +163,10 @@ Ereignis || variante
     ##* Neuer Faktor von `Skalierung()`, etwa weil das Fenster auf einen Bildschirm mit anderer
     ##* Skalierung gezogen wurde; `GrößeGeändert` folgt gegebenenfalls getrennt
     SkalierungGeändert | D32.
+    ##* Der Text, den eine Eingabemethode (Chinesisch, Japanisch, Koreanisch) gerade entstehen lässt, ist neu:
+    ##* `Fenster/EntstehenderText`. Er ist noch nicht eingegeben; fertige Zeichen kommen als `TextEingabe`. Nur mit
+    ##* `SetzeEingabemethode(/ImFeld; …)`, nur unter Windows.
+    TextEntsteht.
     ##* Dateien schweben bei (`x`; `y`) über der Fläche und sind noch nicht losgelassen. Das melden X11 und der
     ##* Browser; Windows sagt erst beim Loslassen etwas (`Abgelegt`).
     AblageÜber      | { x | G32. y | G32. }.
@@ -182,6 +186,20 @@ Oberflächenkennung || variante
     ##* Nummer des Fensters beim Wirt des Browsers
     Web   | { fenster | N64. }.
 }
+
+##* Wo der Text einer Eingabemethode entsteht (`Fenster/SetzeEingabemethode`)
+Eingabemethode || variante(N8)
+{
+    ##* Im eigenen kleinen Fenster des Systems; so beginnt jedes Fenster
+    System.
+    ##* Das Programm zeigt ihn selbst (`TextEntsteht`)
+    ImFeld.
+    ##* Gar nicht: Jede Taste kommt sofort an. Richtig, solange kein Text gefragt ist, und für Passwörter.
+    Ohne.
+}
+
+##* Der Platz des Cursors in Pixeln der Fensterfläche; daneben legt das System seine Vorschläge
+Eingabelage || schablone { x, y, breite, höhe | G32. }
 
 ##* Wer für ein Fenster Fragen von Bildschirmlesern beantwortet (`Fenster/SetzeZugang`)
 Zugangsanbieter || vertrag
@@ -217,6 +235,10 @@ FensterZustand || schablone
     symbol      | Option[[*]N8].  ## Windows: HICON, gehört dem Fenster
     mindest_breite, mindest_höhe | N64.  ## 0: ohne Grenze
     zugang      | Option[*dyn Zugangsanbieter].
+    eingabemethode | Eingabemethode.
+    eingabelage | Eingabelage.
+    entsteht    | Textwirt.       ## Text der Eingabemethode, noch nicht eingegeben
+    entsteht_cursor | N64.        ## Byte darin
 }
 
 ##* Ein Fenster; `f/Freigeben()` schließt es. Eine Kopie meint dasselbe Fenster.
@@ -254,6 +276,7 @@ impl Fenster
                 z/ablage = Liste[N8]/Neu(wirt).
                 z/bild = Liste[Farbe]/Neu(wirt).
                 z/skaliert = Liste[N32]/Neu(wirt).
+                z/entsteht = Textwirt/Neu(wirt).
                 z/offen = wahr.
                 z/sichtbar = sichtbarkeit == /Sichtbar.
                 geöffnet | Fehler = FensterOsÖffnen(z; titel; breite; höhe; sichtbarkeit).
@@ -418,6 +441,47 @@ impl Fenster
         {
             /Nichts   => {}
             /Etwas(z) => { FensterMelde(z; /Keines). }
+        }
+    }
+
+    ##* Wo der Text einer Eingabemethode entsteht und wo der Cursor steht; beides gilt, bis es jemand ändert. Nur unter
+    ##* Windows; X11 zeigt entstehenden Text im Fenster der Eingabemethode.
+    SetzeEingabemethode || (*ego; art | Eingabemethode; lage | Eingabelage)
+    {
+        weiche ego/zustand
+        {
+            /Nichts   => {}
+            /Etwas(z) =>
+            {
+                alt | Eingabemethode = z/eingabemethode.
+                l | Eingabelage = z/eingabelage.
+                z/eingabemethode = art.
+                z/eingabelage = lage.
+                wenn art != alt { FensterOsEingabemethode(z). }
+                wenn art != /Ohne ∧ (art != alt ∨ l/x != lage/x ∨ l/y != lage/y ∨ l/breite != lage/breite ∨ l/höhe != lage/höhe) { FensterOsEingabelage(z). }
+            }
+        }
+    }
+
+    ##* Was eine Eingabemethode gerade entstehen lässt, und das Byte darin, vor dem ihr Cursor steht. Gilt bis zum nächsten
+    ##* Abholen von Ereignissen.
+    EntstehenderText || (*ego) -> (text | Text; cursor | N64)
+    {
+        weiche ego/zustand
+        {
+            /Nichts   => { ergo »«; 0. }
+            /Etwas(z) => { ergo z/entsteht/AlsText(); z/entsteht_cursor. }
+        }
+        ergo »«; 0.
+    }
+
+    ##* Verwirft den entstehenden Text, etwa weil sein Feld verschwunden ist
+    VerwerfeEntstehenden || (*ego)
+    {
+        weiche ego/zustand
+        {
+            /Nichts   => {}
+            /Etwas(z) => { FensterOsEingabeVerwerfen(z). }
         }
     }
 
@@ -661,6 +725,7 @@ impl MitFreigabe für Fenster
                 z/ablage/Freigeben().
                 z/bild/Freigeben().
                 z/skaliert/Freigeben().
+                z/entsteht/Freigeben().
                 weiche z/wirt
                 {
                     /Nichts      => {}

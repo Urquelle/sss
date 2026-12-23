@@ -777,6 +777,14 @@ stdlib_prüfer_wieland_bildschirmleser_prüfen(SPF_schöpfer_t* schöpfer, Stdli
 }
 
 Prüfung_Ergebnis
+stdlib_prüfer_wieland_eingabemethode_prüfen(SPF_schöpfer_t* schöpfer, Stdlib_Prüfer* prüfer)
+{
+    (void)schöpfer;
+    (void)prüfer;
+    return qs_stdlib_programm_prüfen("t/stdlib/wieland_eingabemethode.sss");
+}
+
+Prüfung_Ergebnis
 stdlib_prüfer_wieland_palette_prüfen(SPF_schöpfer_t* schöpfer, Stdlib_Prüfer* prüfer)
 {
     (void)schöpfer;
@@ -1594,6 +1602,7 @@ stdlib_prüfer_alle_prüfungen_ausführen(SPF_schöpfer_t* schöpfer, Stdlib_Pr�
     stdlib_prüfer_mit_anspruch_ausführen(schöpfer, prüfer, bis_text("std/wieland: Zugangsbaum"), stdlib_prüfer_wieland_zugang_prüfen, ausgabe, QS_ANSPRUCH_GROẞ);
     stdlib_prüfer_mit_anspruch_ausführen(schöpfer, prüfer, bis_text("std/wieland: Bedienen über den Zugangsbaum"), stdlib_prüfer_wieland_zugang_wuensche_prüfen, ausgabe, QS_ANSPRUCH_GROẞ);
     stdlib_prüfer_mit_anspruch_ausführen(schöpfer, prüfer, bis_text("std/wieland: Bildschirmleser"), stdlib_prüfer_wieland_bildschirmleser_prüfen, ausgabe, QS_ANSPRUCH_GROẞ);
+    stdlib_prüfer_mit_anspruch_ausführen(schöpfer, prüfer, bis_text("std/wieland: Eingabemethoden"), stdlib_prüfer_wieland_eingabemethode_prüfen, ausgabe, QS_ANSPRUCH_GROẞ);
     stdlib_prüfer_mit_anspruch_ausführen(schöpfer, prüfer, bis_text("std/wieland: Befehlspalette (unscharfe Suche, Tastatur, Fokus)"), stdlib_prüfer_wieland_palette_prüfen, ausgabe, QS_ANSPRUCH_GROẞ);
     stdlib_prüfer_mit_anspruch_ausführen(schöpfer, prüfer, bis_text("std/wieland: Seitenleiste, Brotkrumen, Werkzeug- und Statusleiste, Dokumentregister"), stdlib_prüfer_wieland_navigation_prüfen, ausgabe, QS_ANSPRUCH_GROẞ);
     stdlib_prüfer_mit_anspruch_ausführen(schöpfer, prüfer, bis_text("std/wieland: Aufklappfenster und Schublade"), stdlib_prüfer_wieland_einblendung_prüfen, ausgabe, QS_ANSPRUCH_GROẞ);

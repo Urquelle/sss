@@ -1,0 +1,311 @@
+## Prüfungen: Wieland und Fenster — Eingabemethoden (sss-h38z.11.3)
+##
+## Spielt nach, was eine Eingabemethode meldet. Eine echte braucht ein Tastaturlayout und eine Sitzung am Bildschirm.
+
+#import "std/wieland.sss".
+#import "std/prüf.sss".
+#import "std/grafik/software.sss".
+#import "std/kern.sss".
+#import "std/text.sss".
+#import "std/fenster.sss".
+#import "std/system_gemeinsam.sss".
+#import "std/sammlung/liste.sss".
+#import "std/mathe/rechteck.sss".
+
+D || schablone
+{
+    name, lang, geheim, zahl | Textwirt.
+    ohne_name, gesperrt | Bool.
+}
+
+Bild || (ui | *Wieland; d | *D) -> *Wünsche
+{
+    ui/BeginneEinzelbild(400,0; 500,0; 2,0; 0,016).
+    mit ui/Spalte({ /innenabstand = 16,0; /abstand = 8,0; /breite = /Füllen })
+    {
+        wenn ¬d/ohne_name { ui/Textfeld(»Name«; &d/name; { /deaktiviert = d/gesperrt }). }
+        ui/Textbereich(»Lang«; &d/lang).
+        ui/Textfeld(»Geheim«; &d/geheim; { /passwort = wahr }).
+        ui/Textfeld(»Zahl«; &d/zahl; { /filter = /Ziffern }).
+        ui/Knopf(»Fertig«).
+    }
+    ergo ui/BeendeEinzelbild().
+}
+
+## Bringt den Fokus auf das Element und baut, bis er sitzt
+Hin || (ui | *Wieland; d | *D; rolle | Zugangsrolle; name | Text) -> *Wünsche
+{
+    weiche ui/FindeZugang(rolle; name)
+    {
+        /Etwas(k) => { ui/FordereFokus(k/kennung). }
+        /Nichts => { PrüfeWahr(unwahr; name). }
+    }
+    Bild(ui; d).
+    ergo Bild(ui; d).
+}
+
+## Rechts in der Mitte des Elements, in Pixeln (Skalierung 2)
+Mitte || (ui | *Wieland; rolle | Zugangsrolle; name | Text) -> (x | D32; y | D32)
+{
+    weiche ui/FindeZugang(rolle; name)
+    {
+        /Etwas(k) => { r | Rechteck = k/rahmen. ergo (r/x + r/breite - 6,0) * 2,0; (r/y + r/höhe * 0,5) * 2,0. }
+        /Nichts => { PrüfeWahr(unwahr; name). ergo 0,0; 0,0. }
+    }
+}
+
+Klick || (ui | *Wieland; d | *D; rolle | Zugangsrolle; name | Text) -> *Wünsche
+{
+    x; y |= Mitte(ui; rolle; name).
+    ui/MausBewegt(x; y).
+    Bild(ui; d).
+    ui/MausTaste(/Links; /Gedrückt; x; y).
+    w | *Wünsche = Bild(ui; d).
+    ergo w.
+}
+
+Loslassen || (ui | *Wieland; d | *D; rolle | Zugangsrolle; name | Text)
+{
+    x; y |= Mitte(ui; rolle; name).
+    ui/MausTaste(/Links; /Losgelassen; x; y).
+    Bild(ui; d).
+}
+
+Felder || (satz | *Schriftsatz)
+{
+    ui; g |= Wieland/Neu().
+    PrüfeWahr(g == /KeinFehler; »Kern«).
+    final ui/Freigeben().
+    ui/SetzeSchriften(satz).
+    ui/palette/SetzeReduzierteBewegung(wahr).
+    ui/zugang_an = wahr.
+    d | D = {}.
+    d/name = Textwirt/Neu().
+    d/lang = Textwirt/Neu().
+    d/geheim = Textwirt/Neu().
+    d/zahl = Textwirt/Neu().
+    final { d/name/Freigeben(). d/lang/Freigeben(). d/geheim/Freigeben(). d/zahl/Freigeben(). }
+    d/name/AnhängenText(»ab«).
+    d/lang/AnhängenText(»eins\nzwei«).
+
+    ## Ohne Textfeld im Fokus ist sie aus, in Feldern schreibt sie im Feld, in Passwörtern gar nicht
+    w | *Wünsche = Bild(&ui; &d).
+    PrüfeWahr(w/eingabemethode == /Ohne; »ohne Fokus aus«).
+    w = Hin(&ui; &d; /Knopf; »Fertig«).
+    PrüfeWahr(w/eingabemethode == /Ohne; »am Knopf aus«).
+    w = Hin(&ui; &d; /Textfeld; »Geheim«).
+    PrüfeWahr(w/eingabemethode == /Ohne; »im Passwort aus«).
+    w = Hin(&ui; &d; /Textfeld; »Name«).
+    PrüfeWahr(w/eingabemethode == /ImFeld; »im Feld an«).
+    PrüfeWahr(w/eingabelage/höhe > 5,0 ∧ w/eingabelage/y > 10,0; »Lage«).
+    vorher | D32 = w/eingabelage/x.
+
+    ## Es entsteht: Das Feld zeigt es, der Inhalt bleibt
+    ui/TextEntsteht(»にほん«; 3).
+    w = Bild(&ui; &d).
+    PrüfeWahr(d/name/AlsText() == »ab«; »noch nicht eingegeben«).
+    PrüfeWahr(¬w/entstehendes_verwerfen; »läuft weiter«).
+    eins | D32 = w/eingabelage/x.
+    PrüfeWahr(eins > vorher + 3,0; »Cursor im entstehenden Text«).
+    ui/TextEntsteht(»にほん«; 9).
+    w = Bild(&ui; &d).
+    PrüfeWahr(w/eingabelage/x > eins + 6,0; »Cursor rückt weiter«).
+    ## fertig: Das Ende des Entstehens und die Zeichen
+    ui/TextEntsteht(»«; 0).
+    ui/Ereignis(/TextEingabe(26085)).
+    ui/Ereignis(/TextEingabe(26412)).
+    w = Bild(&ui; &d).
+    PrüfeWahr(d/name/AlsText() == »ab日本«; »eingegeben«).
+    PrüfeWahr(¬w/entstehendes_verwerfen; »nichts zu verwerfen«).
+
+    ## Der Fokus geht: Was entstand, bleibt im alten Feld und kommt nicht ins neue
+    ui/TextEntsteht(»かな«; 6).
+    Bild(&ui; &d).
+    w = Hin(&ui; &d; /Textfeld; »Lang«).
+    PrüfeWahr(d/name/AlsText() == »ab日本かな«; »bleibt im alten Feld«).
+    PrüfeWahr(d/lang/AlsText() == »eins\nzwei«; »nicht im neuen«).
+
+    ## Textbereich, mehrere Zeilen
+    PrüfeWahr(w/eingabemethode == /ImFeld; »Bereich an«).
+    zeile | D32 = w/eingabelage/y.
+    ui/TextEntsteht(»x«; 1).
+    w = Bild(&ui; &d).
+    PrüfeNahe(w/eingabelage/y; zeile; »selbe Zeile«; 0,6).
+    PrüfeWahr(d/lang/AlsText() == »eins\nzwei«; »Bereich unverändert«).
+    ## Ein Klick ins selbe Feld hält es fest, wo es steht, und verwirft es nur bei der Eingabemethode
+    w = Klick(&ui; &d; /Textfeld; »Lang«).
+    PrüfeWahr(w/entstehendes_verwerfen; »Klick beendet das Entstehen«).
+    PrüfeWahr(d/lang/AlsText() == »eins\nzweix«; »Klick behält den Text«).
+    Loslassen(&ui; &d; /Textfeld; »Lang«).
+    PrüfeWahr(d/lang/AlsText() == »eins\nzweix«; »nur einmal«).
+
+    ## Ein Klick in ein anderes Feld
+    ui/TextEntsteht(»y«; 1).
+    Bild(&ui; &d).
+    w = Klick(&ui; &d; /Textfeld; »Name«).
+    PrüfeWahr(w/entstehendes_verwerfen; »anderes Feld beendet«).
+    Loslassen(&ui; &d; /Textfeld; »Name«).
+    PrüfeWahr(d/lang/länge == »eins\nzweixy«/länge ∧ d/name/AlsText() == »ab日本かな«; »im richtigen Feld«).
+
+    ## Die Auswahl weicht erst dem fertigen Text
+    Hin(&ui; &d; /Textfeld; »Name«).
+    ui/Ereignis(/TasteGedrückt({ /taste = /A; /strg = wahr })).
+    Bild(&ui; &d).
+    ui/Ereignis(/TasteLosgelassen({ /taste = /A })).
+    ui/TextEntsteht(»z«; 1).
+    Bild(&ui; &d).
+    PrüfeWahr(d/name/AlsText() == »ab日本かな«; »Auswahl steht noch«).
+    ui/TextEntsteht(»«; 0).
+    ui/Ereignis(/TextEingabe(122)).
+    Bild(&ui; &d).
+    PrüfeWahr(d/name/AlsText() == »z«; »Auswahl ersetzt«).
+
+    ## Ein Feld nimmt auch so nur, was es annehmen darf
+    Hin(&ui; &d; /Textfeld; »Zahl«).
+    ui/TextEntsteht(»1あ2«; 5).
+    Bild(&ui; &d).
+    Hin(&ui; &d; /Knopf; »Fertig«).
+    PrüfeWahr(d/zahl/AlsText() == »12«; »Ziffernfeld«).
+
+    ## Das Feld verschwindet
+    Hin(&ui; &d; /Textfeld; »Name«).
+    ui/TextEntsteht(»weg«; 3).
+    Bild(&ui; &d).
+    d/ohne_name = wahr.
+    verworfen | Bool = unwahr.
+    für i | 0..3
+    {
+        w = Bild(&ui; &d).
+        wenn w/entstehendes_verwerfen { verworfen = wahr. }
+    }
+    PrüfeWahr(verworfen; »ohne Feld verworfen«).
+    PrüfeWahr(d/name/AlsText() == »z«; »nichts kam an«).
+    PrüfeWahr(ui/eingabe/entsteht/länge == 0; »nichts bleibt übrig«).
+}
+
+#wenn BETRIEBSSYSTEM == /Windows
+{
+    Prüfer || fremd »user32«
+    {
+        SendMessageW || (hwnd | [*]N8; nachricht | N32; wparam | N64; lparam | G64) -> G64.
+    }
+
+    Fensterschicht || ()
+    {
+        f; o |= Fenster/Öffnen(»Prüfung«; 200; 100; /Unsichtbar).
+        PrüfeWahr(o == /KeinFehler; »Fenster«).
+        final f/Freigeben().
+        e | Ereignis = {}.
+        solange f/NächstesEreignis(&e) {}
+        weiche f/zustand
+        {
+            /Etwas(z) =>
+            {
+                weit | Liste[N16] = {}.
+                final weit/Freigeben().
+                PrüfeWahr(¬OsWeit(»a😀b«; &weit)/IstNio(); »UTF-16«).
+                w | []N16 = weit/Sicht()[0..4].
+                ## der Cursor steht nie mitten im Ersatzpaar
+                FensterEntsteht(z; w; 2).
+                text; cursor |= f/EntstehenderText().
+                PrüfeWahr(text == »a😀b« ∧ cursor == 1; »Text und Cursor«).
+                FensterEntsteht(z; w; 3).
+                text2; cursor2 |= f/EntstehenderText().
+                PrüfeWahr(text2 == »a😀b« ∧ cursor2 == 5; »Cursor in Bytes«).
+                FensterEntsteht(z; w; 0 - 1).
+                *; cursor3 |= f/EntstehenderText().
+                PrüfeWahr(cursor3 == 0; »ohne Angabe vorn«).
+                FensterFertig(z; w).
+                FensterEntsteht(z; {}; 0).
+                FensterEntsteht(z; {}; 0).
+                neu | N32 = 0.
+                zeichen | []N32 = {}.
+                summe | N64 = 0.
+                solange f/NächstesEreignis(&e)
+                {
+                    weiche e
+                    {
+                        /TextEntsteht => { neu += 1. }
+                        /TextEingabe(c) => { summe = summe * 2 + N64(c). }
+                        sonst => {}
+                    }
+                }
+                PrüfeWahr(neu == 4; »nur Neues gemeldet«).
+                PrüfeWahr(summe == (97 * 2 + 128512) * 2 + 98; »fertige Zeichen in Folge«).
+            }
+            /Nichts => { PrüfeWahr(unwahr; »Zustand«). }
+        }
+        ## Die Nachrichten selbst, ohne Eingabemethode dahinter: Es passiert nichts, und es stürzt nichts ab
+        weiche f/Oberfläche()
+        {
+            /Win32 { /hwnd = hwnd; .. } =>
+            {
+                arten | [3]Eingabemethode = { Eingabemethode/System; Eingabemethode/ImFeld; Eingabemethode/Ohne }.
+                für a | 0..3
+                {
+                    f/SetzeEingabemethode(arten[N64(a)]; { /x = 10; /y = 20; /breite = 2; /höhe = 16 }).
+                    Prüfer/SendMessageW(hwnd; 641; 1; 3221225487).
+                    Prüfer/SendMessageW(hwnd; 641; 1; 0 - 1073741809).
+                    Prüfer/SendMessageW(hwnd; 269; 0; 0).
+                    Prüfer/SendMessageW(hwnd; 271; 0; 2056).
+                    Prüfer/SendMessageW(hwnd; 270; 0; 0).
+                }
+                f/VerwerfeEntstehenden().
+            }
+            sonst => { PrüfeWahr(unwahr; »Win32«). }
+        }
+        solange f/NächstesEreignis(&e) { PrüfeWahr(e != /TextEntsteht; »nichts entstand«). }
+    }
+
+    ## Vom Fenster über die Anwendung ins Feld und zurück
+    Anwendung || ()
+    {
+        app; f |= WielandAnwendung/Neu({ /titel = »Prüfung«; /breite = 300; /höhe = 200; /sichtbar = unwahr; /software = wahr }).
+        PrüfeWahr(f == /KeinFehler; »Anwendung«).
+        final app/Freigeben().
+        ui | *Wieland = app/Ui().
+        name | Textwirt = Textwirt/Neu().
+        final name/Freigeben().
+        z | *AnwendungsZustand = weiche app/zustand { /Etwas(x) => x. /Nichts => { unerreichbar. } }.
+        fz | *FensterZustand = weiche z/fenster/zustand { /Etwas(x) => x. /Nichts => { unerreichbar. } }.
+        PrüfeWahr(fz/eingabemethode == /System; »so beginnt ein Fenster«).
+        weit | Liste[N16] = {}.
+        final weit/Freigeben().
+        PrüfeWahr(¬OsWeit(»かな«; &weit)/IstNio(); »UTF-16«).
+        für i | 0..7
+        {
+            ui/WeckeNach(0,0).
+            wenn ¬app/NächstesEinzelbild() { PrüfeWahr(unwahr; »offen«). }
+            mit ui/Spalte({ /innenabstand = 16,0; /breite = /Füllen }) { ui/Textfeld(»Name«; &name). ui/Knopf(»Weiter«). }
+            ui/WeckeNach(0,01).
+            wenn i == 1 { PrüfeWahr(fz/eingabemethode == /Ohne; »ohne Fokus aus«). ui/FordereFokus(ui/Kennung(»Name«)). }
+            wenn i == 4
+            {
+                PrüfeWahr(fz/eingabemethode == /ImFeld; »im Feld an«).
+                PrüfeWahr(fz/eingabelage/x > 10 ∧ fz/eingabelage/höhe > 5; »Lage in Pixeln«).
+                FensterEntsteht(fz; weit/Sicht()[0..2]; 2).
+            }
+            wenn i == 5 { PrüfeWahr(ui/eingabe/entsteht/AlsText() == »かな« ∧ ui/eingabe/entsteht_cursor == 6; »kommt an«). }
+        }
+        PrüfeWahr(name/länge == 0; »nicht eingegeben«).
+    }
+}
+sonst
+{
+    Fensterschicht || () {}
+    Anwendung || () {}
+}
+
+Ausführen || () -> G32
+{
+    einheit | Softwaregrafikeinheit = Softwaregrafikeinheit/Neu().
+    final einheit/Freigeben().
+    satz; f |= Schriftsatz/Neu(&einheit).
+    PrüfeWahr(f == /KeinFehler; »Schriften«).
+    final satz/Freigeben().
+    Felder(&satz).
+    Fensterschicht().
+    Anwendung().
+    #ausgabe 1618
+    ergo 0.
+}

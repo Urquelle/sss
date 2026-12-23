@@ -297,6 +297,9 @@ FensterOsFarbschema || () -> Farbschema
     ergo /Unbekannt.
 }
 
+FensterOsEingabemethode || (z | *FensterZustand) {}
+FensterOsEingabelage || (z | *FensterZustand) {}
+FensterOsEingabeVerwerfen || (z | *FensterZustand) {}
 FensterOsReduzierteBewegung || () -> Bool { ergo BrowserOs/reduzierte_bewegung() != 0. }
 
 FensterOsSystemwerte || () -> Systemwerte

@@ -307,6 +307,8 @@ CodeeditorInhalt || schablone
     marken | []Textmarke.
     platzhalter | Text.
     fokus, blinkt_an | Bool.
+    ##* Dorthin meldet der Editor mit dem Fokus seinen Cursor, für Eingabemethoden
+    lage | *Rechteck.
     größe, lh, cw, randspalte, sy, sx, max_sy, max_sx, skalierung | D32.
     farben | [SYNTAX_ANZAHL]Farbe.
     marken_farben | [13]Farbe.
@@ -452,12 +454,13 @@ impl Maler für CodeeditorInhalt
                 }
 
                 ## Blinkender Cursor
-                wenn ego/fokus ∧ ego/blinkt_an ∧ ego/cursor_zeile >= ego/erste ∧ ego/cursor_zeile < ego/erste + ego/anzahl
+                wenn ego/fokus ∧ ego/cursor_zeile >= ego/erste ∧ ego/cursor_zeile < ego/erste + ego/anzahl
                 {
                     cy | D32 = rechteck/y + 6,0 + D32(ego/cursor_zeile) * ego/lh - ego/sy.
                     cx | D32 = x0 + D32(ego/cursor_spalte) * ego/cw.
-                    zeichner/RundRechteck({ /x = cx - 0,75; /y = cy + 2,0; /breite = 1,5; /höhe = ego/lh - 4,0 };
-                                          0,75; ego/strich).
+                    strich | Rechteck = { /x = cx - 0,75; /y = cy + 2,0; /breite = 1,5; /höhe = ego/lh - 4,0 }.
+                    *ego/lage = strich.
+                    wenn ego/blinkt_an { zeichner/RundRechteck(strich; 0,75; ego/strich). }
                 }
             }
 
@@ -932,6 +935,7 @@ impl Wieland
             seite_zeilen | N32 = N32(Max(Boden(sicht_h : lh) - 1,0; 1,0)).
 
             ego/FangeTippen().
+            wenn ¬stil/schreibgeschützt { ego/SchreibtText(). }
             für j | 0..ego/eingabe/tasten/länge
             {
                 e | *Tastenereignis = &ego/eingabe/tasten[j].
@@ -1426,6 +1430,7 @@ impl Wieland
                 /cursor = z/ed/cursor; /anker = z/ed/anker; /cursor_zeile = cz; /cursor_spalte = cs;
                 /kl_zeile = kl_zeile; /kl_spalte = kl_spalte; /suche = suche_anzeige; /marken = marken_kopie;
                 /platzhalter = ego/KopiereText(stil/platzhalter); /fokus = fokus; /blinkt_an = an;
+                /lage = &ego/wünsche/eingabelage;
                 /größe = größe; /lh = lh; /cw = cw; /randspalte = randspalte; /sy = z/sy; /sx = z/sx;
                 /max_sy = max_sy; /max_sx = max_sx; /skalierung = ego/skalierung; /farben = SyntaxFarben(ego);
                 /marken_farben = mf;

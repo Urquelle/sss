@@ -23,6 +23,12 @@ Das Format orientiert sich an [Keep a Changelog](https://keepachangelog.com/de/1
 - **`std/mathe.sss`: Vektoren mal Zahl (`sss-71y`):** `Vek2`, `Vek3`, `Vek4`, `Mat4` und `Quat` lassen sich mit einer `D32` von beiden Seiten malnehmen und durch sie teilen (`2 * v`, `v * 0,5`, `v : 2`, `v *= 3`), auch in Shadern. Neu ist `Mat4/Skaliere(faktor)` für alle Elemente.
 - **`BytesAlsText` (`sss-cnp9`, `std/ea.sss`):** Das Gegenstück zu `Textbytes` macht aus `[]N8` ohne Kopie einen `Text`. `BytesAlsText(b[a..c])` schneidet einen Teil heraus und prüft in `debug` und `sicher` die Grenzen, anders als `{ /daten = b/daten + a; /länge = c - a }`. Die Standardbibliothek und Wieland schneiden damit Text aus ihren Puffern. Beispiel `d/beispiel_text_laufzeit.sss`.
 
+- **Wieland: Eingabemethoden unter Windows (`sss-h38z.11.3`):** Chinesisch, Japanisch und Koreanisch entstehen direkt im `Textfeld` und im `Textbereich`: unterstrichen am Cursor, die Vorschläge daneben. Im Code-Editor steht das Schreibfenster von Windows am Cursor.
+  - Liegt der Fokus nicht in einem Textfeld oder in einem Passwortfeld, ist die Eingabemethode aus und verschluckt keine Kürzel mehr. Eigene Komponenten, die getippten Text lesen, rufen dafür `ui/SchreibtText`.
+  - Wechselt der Fokus, bleibt der entstehende Text im alten Feld stehen.
+  - `Fenster/SetzeEingabemethode`, `EntstehenderText` und `VerwerfeEntstehenden`, das Ereignis `TextEntsteht`. Ohne Wieland ändert sich nichts.
+  - Die eingebetteten Schriften enthalten diese Zeichen nicht; dafür `FügeErsatzschriftHinzu`.
+  - Beispiel `d/beispiel_wieland_eingabemethode.sss`.
 - **Wieland: Bildschirmleser unter Windows (`sss-h38z.11.2`):** `WielandAnwendung` reicht den `Zugangsbaum` an UI Automation weiter. Hilfsmittel lesen und bedienen damit jedes Wieland-Programm, ohne dass es etwas dafür tut; bis eines fragt, kostet es nichts.
   - Fokuswechsel, neue Werte, Umbauten und `ui/ansagen` werden gemeldet. Für eine eigene Schleife gibt es `Zugangsbrücke`.
   - `Fenster/SetzeZugang` nimmt einen `Zugangsanbieter` für WM_GETOBJECT, `Fenster/Wecke` beendet ein Warten auf Ereignisse.

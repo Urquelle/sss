@@ -1,0 +1,77 @@
+## Beispielprogramm: std/wieland — Text aus einer Eingabemethode, ohne Fenster nachgespielt
+## Aufruf: e/sss d/beispiel_wieland_eingabemethode.sss
+##
+## Wer Japanisch, Chinesisch oder Koreanisch schreibt, tippt Laute, und eine Eingabemethode macht daraus Zeichen. Bis man
+## sie bestätigt, entsteht der Text nur: Das Feld zeigt ihn unterstrichen an seinem Cursor, eingegeben ist er noch nicht.
+## `WielandAnwendung` erledigt das unter Windows von selbst. Hier spielt das Programm die Eingabemethode und schreibt auf,
+## was die Schale davon mitbekommt: `Wünsche/eingabemethode` (ob sie an sein soll) und `eingabelage` (wohin ihre Vorschläge
+## gehören).
+
+#import "std/wieland.sss".
+#import "std/grafik/software.sss".
+#import "std/speicher.sss".
+#import "std/fenster.sss".
+#import "std/ea.sss".
+#import "std/kern.sss".
+#import "std/text.sss".
+
+Einzelbild || (ui | *Wieland; ort | *Textwirt; schritt | Text)
+{
+    ui/BeginneEinzelbild(240,0; 120,0; 1,0; 0,016).
+    mit ui/Spalte({ /innenabstand = 12,0; /abstand = 8,0; /breite = /Füllen })
+    {
+        ui/Textfeld(»Ort«; ort).
+        ui/Knopf(»Weiter«).
+    }
+    w | *Wünsche = ui/BeendeEinzelbild().
+    art | Text = »aus«.
+    wenn w/eingabemethode == /ImFeld { art = »an«. }
+    AusgabeZeile(»{}: Eingabemethode {}, Inhalt [{}], entsteht [{}]«; schritt; art; ort/AlsText(); ui/eingabe/entsteht/AlsText()).
+}
+
+Ausführen || () -> G32
+{
+    ## Ohne Haldenwirt (so läuft das Beispiel auch in WebAssembly): eine feste Arena für alles
+    speicher | [917504]N8.
+    arena | Arenawirt = Arenawirt/Neu(speicher).
+    mit umgebung/speicherwirt = &arena
+    {
+        einheit | Softwaregrafikeinheit = Softwaregrafikeinheit/Neu().
+        final einheit/Freigeben().
+        satz; f |= Schriftsatz/Neu(&einheit).
+        wenn f/IstNio() { ergo 1. }
+        final satz/Freigeben().
+        satz/seitengröße = 64.
+        ui; g |= Wieland/Neu().
+        wenn g/IstNio() { ergo 2. }
+        final ui/Freigeben().
+        ui/SetzeSchriften(&satz).
+        ort | Textwirt = Textwirt/Neu().
+        final ort/Freigeben().
+
+        Einzelbild(&ui; &ort; »Beginn«).
+        ui/TasteGedrückt({ /taste = /Tabulator }).
+        Einzelbild(&ui; &ort; »Im Feld«).
+
+        ## Laute, dann die gewandelten Zeichen; die Zahl ist das Byte des Cursors
+        ui/TextEntsteht(»と«; 3).
+        Einzelbild(&ui; &ort; »Getippt«).
+        ui/TextEntsteht(»とうきょう«; 15).
+        Einzelbild(&ui; &ort; »Getippt«).
+        ui/TextEntsteht(»東京«; 6).
+        Einzelbild(&ui; &ort; »Gewandelt«).
+
+        ## Bestätigt: Nun kommen die Zeichen wie von der Tastatur
+        ui/TextEntsteht(»«; 0).
+        ui/TextEingabe(26481).
+        ui/TextEingabe(20140).
+        Einzelbild(&ui; &ort; »Bestätigt«).
+
+        ## Wer mittendrin weitergeht, verliert nichts
+        ui/TextEntsteht(»えき«; 6).
+        Einzelbild(&ui; &ort; »Getippt«).
+        ui/TasteGedrückt({ /taste = /Tabulator }).
+        Einzelbild(&ui; &ort; »Am Knopf«).
+    }
+    ergo 0.
+}

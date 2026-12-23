@@ -143,6 +143,27 @@ values and `SageAn` are announced on their own.
 
 `d/beispiel_wieland_bildschirmleser.sss` is a small window to try with Narrator (Windows + Ctrl + Enter).
 
+### Input methods
+
+On Windows, `Textfeld` and `Textbereich` show Chinese, Japanese and Korean text while it is being composed: underlined at
+the cursor, with the candidate window next to it. The text of the field changes only when the user confirms. If the focus
+moves on, the field keeps what was composed so far. The code editor uses the small composition window of Windows.
+
+Outside of text fields and in password fields the input method is off, so it cannot swallow shortcuts. Your own component
+that reads typed text (`ui/eingabe/zeichen`) calls `ui/SchreibtText()` in each frame in which it has the focus.
+
+The embedded fonts do not contain these characters. Add one that does, once after the start; the bytes must stay alive as
+long as the window:
+
+```sss fragment
+schrift; f |= Datei/LeseAlles(»C:/Windows/Fonts/msgothic.ttc«).
+wenn ¬f/IstNio() { ui/Schriften()/FügeErsatzschriftHinzu(schrift/Sicht()). }
+```
+
+With your own loop, pass `Wünsche/eingabemethode` and `eingabelage` to `Fenster/SetzeEingabemethode` after each frame, and
+hand `Fenster/EntstehenderText` to `ui/TextEntsteht` when the event `/TextEntsteht` arrives.
+`d/beispiel_wieland_eingabemethode.sss` plays an input method without a window.
+
 ## Layout
 
 The `Anordnung` is a small, predictable subset of flexbox and grid on a tree of boxes: `Spalte`, `Zeile` (with

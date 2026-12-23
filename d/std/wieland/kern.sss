@@ -201,6 +201,11 @@ Eingabe || schablone
     zeichen_später | Liste[Zeichen].
     zeichen_nach_später | Liste[N32].
     fenster_fokus | Bool.
+    ##* Was eine Eingabemethode gerade entstehen lässt, das Byte ihres Cursors darin und das Element, das dabei den Fokus
+    ##* hatte (`TextEntsteht`)
+    entsteht | Textwirt.
+    entsteht_cursor | N64.
+    entsteht_für | Kennung.
 }
 
 ##* Eine Tastenkombination (`NimmKürzel`, `Kürzelrekorder`): `{ /taste = /K; /strg = wahr }`
@@ -551,6 +556,13 @@ Wünsche || schablone
     zwischenablage_schreiben | Bool.
     ##* Ein Textfeld möchte die Zwischenablage lesen; die Schale antwortet mit `ZwischenablageText`
     zwischenablage_lesen | Bool.
+    ##* Wo der Text einer Eingabemethode entstehen soll (`Fenster/SetzeEingabemethode`): `/Ohne`, wenn der Fokus nirgends
+    ##* liegt, wo man schreibt (`SchreibtText`)
+    eingabemethode | Eingabemethode = /Ohne.
+    ##* Der Cursor in Punkten; daneben gehören die Vorschläge der Eingabemethode
+    eingabelage | Rechteck.
+    ##* Was entsteht, gehört in kein Feld mehr (`Fenster/VerwerfeEntstehenden`)
+    entstehendes_verwerfen | Bool.
     ##* Sekunden bis zum nächsten nötigen Einzelbild: 0 sofort (läuft eine Animation), negativ gar nicht
     ##* (die Schale schläft bis zum nächsten Ereignis)
     weck_in | D32.
@@ -953,6 +965,7 @@ impl Wieland
         erg/gemeldet = Liste[Kennung]/Neu(wirt).
         erg/eingabe/tasten = Liste[Tastenereignis]/Neu(wirt).
         erg/eingabe/zeichen = Liste[Zeichen]/Neu(wirt).
+        erg/eingabe/entsteht = Textwirt/Neu(wirt).
         erg/eingabe/zeichen_nach = Liste[N32]/Neu(wirt).
         erg/eingabe/tasten_später = Liste[Tastenereignis]/Neu(wirt).
         erg/eingabe/zeichen_später = Liste[Zeichen]/Neu(wirt).
@@ -1012,6 +1025,7 @@ impl Wieland
         ego/gemeldet/Freigeben().
         ego/eingabe/tasten/Freigeben().
         ego/eingabe/zeichen/Freigeben().
+        ego/eingabe/entsteht/Freigeben().
         ego/eingabe/zeichen_nach/Freigeben().
         ego/eingabe/tasten_später/Freigeben().
         ego/eingabe/zeichen_später/Freigeben().
@@ -1180,6 +1194,25 @@ impl Wieland
         }
         ein/zeichen/Anhängen(z).
         ein/zeichen_nach/Anhängen(N32(ein/tasten/länge)).
+    }
+
+    ##* Eine Eingabemethode zeigt `text`, der noch nicht eingegeben ist; `cursor` ist ein Byte darin, leerer Text beendet es.
+    ##* Das Textfeld mit dem Fokus zeigt ihn an seinem Cursor. `WielandAnwendung` ruft das bei `TextEntsteht`.
+    TextEntsteht || (*ego; text | Text; cursor | N64)
+    {
+        e | *Eingabe = &ego/eingabe.
+        wenn e/entsteht/länge == 0 { e/entsteht_für = ego/fokus. }
+        e/entsteht/Leeren().
+        e/entsteht/AnhängenText(text).
+        e/entsteht_cursor = Min(cursor; text/länge).
+    }
+
+    ##* Meldet, dass die Komponente mit dem Fokus in diesem Einzelbild getippten Text liest. Ohne das ist die Eingabemethode
+    ##* aus. `lage` ist der Cursor in Punkten, sonst gilt das Element mit dem Fokus. Textfelder rufen es selbst.
+    SchreibtText || (*ego; art | Eingabemethode = /System; lage | Rechteck = {})
+    {
+        ego/wünsche/eingabemethode = art.
+        ego/wünsche/eingabelage = lage.
     }
 
     FensterFokus || (*ego; hat | Bool)
@@ -1368,6 +1401,7 @@ impl Wieland
         ego/BaueKurzinfo().
         ego/anordnung/Berechne().
         ego/Male().
+        ego/BeendeEntstehen().
         ego/MaleDoppelte().
         ego/SammleTreffer().
         ego/SammleRechteck().
@@ -1403,6 +1437,26 @@ impl Wieland
         sonst wenn ego/weck >= 0,0 { ego/wünsche/weck_in = ego/weck. }
         ego/läuft = unwahr.
         ergo &ego/wünsche.
+    }
+
+    ## Die Lage für die Eingabemethode, wenn niemand sie genauer weiß, und Text ohne Feld
+    BeendeEntstehen || (*ego)
+    {
+        w | *Wünsche = &ego/wünsche.
+        wenn w/eingabemethode != /Ohne ∧ w/eingabelage/höhe <= 0,0
+        {
+            weiche ego/Vorbild(ego/fokus)
+            {
+                /Etwas(r) => { w/eingabelage = r. }
+                /Nichts => {}
+            }
+        }
+        e | *Eingabe = &ego/eingabe.
+        wenn e/entsteht/länge > 0 ∧ e/entsteht_für != ego/fokus
+        {
+            e/entsteht/Leeren().
+            w/entstehendes_verwerfen = wahr.
+        }
     }
 
     ##* Wie weit eine Raste des Mausrads blättert, wenn `sicht` zu sehen ist: so viele Zeilen der Höhe `zeile`, wie im

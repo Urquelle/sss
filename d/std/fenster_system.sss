@@ -183,6 +183,21 @@ FensterTaste || (code | N64) -> Taste
 
     FensterPunkt || schablone { x, y | G32. }
 
+    ## COMPOSITIONFORM und CANDIDATEFORM
+    FensterSchreibform || schablone { stil | N32. punkt | FensterPunkt. fläche | FensterRechteck. }
+    FensterVorschlagsform || schablone { nummer, stil | N32. punkt | FensterPunkt. fläche | FensterRechteck. }
+
+    FensterIme || fremd »imm32«
+    {
+        ImmGetContext            || (hwnd | [*]N8) -> Option[[*]N8].
+        ImmReleaseContext        || (hwnd | [*]N8; kontext | [*]N8) -> G32.
+        ImmAssociateContextEx    || (hwnd | [*]N8; kontext | Option[[*]N8]; merkmale | N32) -> G32.
+        ImmGetCompositionStringW || (kontext | [*]N8; art | N32; puffer | Option[[*]N16]; bytes | N32) -> G32.
+        ImmSetCompositionWindow  || (kontext | [*]N8; form | *FensterSchreibform) -> G32.
+        ImmSetCandidateWindow    || (kontext | [*]N8; form | *FensterVorschlagsform) -> G32.
+        ImmNotifyIME             || (kontext | [*]N8; aktion | N32; stelle | N32; angabe | N32) -> G32.
+    }
+
     FensterMalangaben || schablone   ## PAINTSTRUCT, hier nur durchgereicht
     {
         hdc  | Option[[*]N8].
@@ -962,6 +977,131 @@ FensterTaste || (code | N64) -> Taste
         FensterMelde(z; /TextEingabe(zeichen)).
     }
 
+    ## ---------------------------------------------------------------------------
+    ## Eingabemethoden
+    ## ---------------------------------------------------------------------------
+
+    FensterOsEingabemethode || (z | *FensterZustand)
+    {
+        weiche z/kennung
+        {
+            /Win32 { /hwnd = hwnd; .. } =>
+            {
+                merkmale | N32 = 16.   ## IACE_DEFAULT: der Kontext, mit dem das Fenster begann
+                wenn z/eingabemethode == /Ohne { merkmale = 0. }
+                FensterIme/ImmAssociateContextEx(hwnd; /Nichts; merkmale).
+            }
+            sonst => {}
+        }
+    }
+
+    ## Das Schreibfenster des Systems beginnt am Cursor, die Vorschläge verdecken seine Zeile nicht
+    FensterOsEingabelage || (z | *FensterZustand)
+    {
+        weiche z/kennung
+        {
+            /Win32 { /hwnd = hwnd; .. } =>
+            {
+                weiche FensterIme/ImmGetContext(hwnd)
+                {
+                    /Etwas(kontext) =>
+                    {
+                        l | Eingabelage = z/eingabelage.
+                        fläche | FensterRechteck = { /links = l/x; /oben = l/y; /rechts = l/x + l/breite; /unten = l/y + l/höhe }.
+                        ## CFS_POINT und CFS_EXCLUDE
+                        s | FensterSchreibform = { /stil = 2; /punkt = { /x = l/x; /y = l/y } }.
+                        v | FensterVorschlagsform = { /stil = 128; /punkt = { /x = l/x; /y = l/y + l/höhe }; /fläche = fläche }.
+                        FensterIme/ImmSetCompositionWindow(kontext; &s).
+                        FensterIme/ImmSetCandidateWindow(kontext; &v).
+                        FensterIme/ImmReleaseContext(hwnd; kontext).
+                    }
+                    /Nichts => {}
+                }
+            }
+            sonst => {}
+        }
+    }
+
+    FensterOsEingabeVerwerfen || (z | *FensterZustand)
+    {
+        weiche z/kennung
+        {
+            /Win32 { /hwnd = hwnd; .. } =>
+            {
+                weiche FensterIme/ImmGetContext(hwnd)
+                {
+                    /Etwas(kontext) =>
+                    {
+                        ## NI_COMPOSITIONSTR, CPS_CANCEL
+                        FensterIme/ImmNotifyIME(kontext; 21; 4; 0).
+                        FensterIme/ImmReleaseContext(hwnd; kontext).
+                    }
+                    /Nichts => {}
+                }
+            }
+            sonst => {}
+        }
+    }
+
+    ## Einen Text der Eingabemethode in UTF-16 (`GCS_…`)
+    FensterImeLies || (kontext | [*]N8; art | N32; ziel | *Liste[N16]) -> Bool
+    {
+        ziel/länge = 0.
+        bytes | G32 = FensterIme/ImmGetCompositionStringW(kontext; art; /Nichts; 0).
+        wenn bytes < 0 { ergo unwahr. }
+        für i | 0..bytes : 2 { wenn ziel/VersucheAnhängen(0)/IstNio() { ergo unwahr. } }
+        wenn bytes < 2 { ergo wahr. }
+        b | []N16 = ziel/Sicht().
+        ergo FensterIme/ImmGetCompositionStringW(kontext; art; /Etwas(b/daten); N32(bytes)) == bytes.
+    }
+
+    ## WM_IME_COMPOSITION: erst, was fertig ist, dann, was noch entsteht
+    FensterImeText || (z | *FensterZustand; hwnd | [*]N8; was | N64)
+    {
+        weiche FensterIme/ImmGetContext(hwnd)
+        {
+            /Etwas(kontext) =>
+            {
+                weit | Liste[N16] = {}.
+                final weit/Freigeben().
+                ## GCS_RESULTSTR
+                wenn (was : 2048) % 2 == 1 ∧ FensterImeLies(kontext; 2048; &weit) { FensterFertig(z; weit/Sicht()). }
+                ## GCS_COMPSTR; ohne sie ist nichts mehr im Entstehen
+                weit/länge = 0.
+                cursor | G32 = 0.
+                wenn (was : 8) % 2 == 1 ∧ FensterImeLies(kontext; 8; &weit)
+                {
+                    ## GCS_CURSORPOS, in Einheiten von UTF-16
+                    cursor = FensterIme/ImmGetCompositionStringW(kontext; 128; /Nichts; 0).
+                }
+                FensterEntsteht(z; weit/Sicht(); cursor).
+                FensterIme/ImmReleaseContext(hwnd; kontext).
+            }
+            /Nichts => {}
+        }
+    }
+
+    ## Eine Eingabemethode hat `weit` fertig: Zeichen wie von der Tastatur
+    FensterFertig || (z | *FensterZustand; weit | []N16)
+    {
+        z/ersatz = 0.
+        für i | 0..weit/länge { FensterZeichen(z; N64(weit[N64(i)])). }
+    }
+
+    ## Eine Eingabemethode zeigt `weit`; `cursor` zählt Einheiten von UTF-16. Meldet nur, was neu ist.
+    FensterEntsteht || (z | *FensterZustand; weit | []N16; cursor | G32)
+    {
+        wenn weit/länge == 0 ∧ z/entsteht/länge == 0 { ergo. }
+        z/entsteht/Leeren().
+        davor | N64 = N64(Begrenze(cursor; 0; G32(weit/länge))).
+        ## nicht mitten in ein Ersatzpaar
+        wenn davor > 0 ∧ davor < weit/länge ∧ weit[davor] >= 56320 ∧ weit[davor] < 57344 { davor -= 1. }
+        OsVonWeit(weit/daten; davor; &z/entsteht).
+        z/entsteht_cursor = z/entsteht/länge.
+        wenn davor < weit/länge { OsVonWeit(weit/daten + davor; weit/länge - davor; &z/entsteht). }
+        FensterMelde(z; /TextEntsteht).
+    }
+
     ## Liefert `unwahr`, wenn die Standardprozedur die Nachricht bearbeiten soll
     FensterBearbeite || (z | *FensterZustand; hwnd | [*]N8; nachricht | N32; wparam | N64; lparam | G64) -> (fertig | Bool; ergebnis | G64)
     {
@@ -1062,6 +1202,32 @@ FensterTaste || (code | N64) -> Taste
             260 => { FensterMelde(z; /TasteGedrückt(FensterTastendruck(wparam; lparam))). }
             261 => { FensterMelde(z; /TasteLosgelassen(FensterTastendruck(wparam; lparam))). }
             258 => { FensterZeichen(z; wparam). ergo wahr; 0. }   ## WM_CHAR
+            641 =>   ## WM_IME_SETCONTEXT: ohne das Schreibfenster des Systems (ISC_SHOWUICOMPOSITIONWINDOW)
+            {
+                wenn z/eingabemethode == /ImFeld
+                {
+                    zeigen | G64 = lparam.
+                    wenn zeigen < 0 { zeigen += 4294967296. }
+                    wenn zeigen >= 2147483648 { zeigen -= 2147483648. }
+                    ergo wahr; FensterOs/DefWindowProcW(hwnd; nachricht; wparam; zeigen).
+                }
+            }
+            269 =>   ## WM_IME_STARTCOMPOSITION
+            {
+                FensterOsEingabelage(z).
+                wenn z/eingabemethode == /ImFeld { ergo wahr; 0. }
+            }
+            271 =>   ## WM_IME_COMPOSITION; ohne Standardprozedur, sonst kämen fertige Zeichen doppelt
+            {
+                wenn z/eingabemethode == /ImFeld
+                {
+                    teile | G64 = lparam % 4294967296.
+                    wenn teile < 0 { teile += 4294967296. }
+                    FensterImeText(z; hwnd; N64(teile)).
+                    ergo wahr; 0.
+                }
+            }
+            270 => { FensterEntsteht(z; {}; 0). }   ## WM_IME_ENDCOMPOSITION
             262 => { wenn wparam != 32 { ergo wahr; 0. } }        ## WM_SYSCHAR: kein Warnton
             274 =>                                                ## WM_SYSCOMMAND
             {
@@ -1243,6 +1409,9 @@ sonst
     FensterOsZwischenablageLesen || (z | *FensterZustand; ziel | *Textwirt) -> Fehler { ergo /NichtUnterstützt. }
     FensterOsZwischenablageSchreiben || (z | *FensterZustand; text | Text) -> Fehler { ergo /NichtUnterstützt. }
     FensterOsFarbschema || () -> Farbschema { ergo /Unbekannt. }
+    FensterOsEingabemethode || (z | *FensterZustand) {}
+    FensterOsEingabelage || (z | *FensterZustand) {}
+    FensterOsEingabeVerwerfen || (z | *FensterZustand) {}
     FensterOsReduzierteBewegung || () -> Bool { ergo unwahr. }
     FensterOsSystemwerte || () -> Systemwerte { ergo {}. }
     FensterOsSetzeTitel || (z | *FensterZustand; titel | Text) -> Fehler { ergo /NichtUnterstützt. }

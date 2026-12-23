@@ -78,6 +78,10 @@ TextbereichInhalt || schablone
     fokus, blinkt_an | Bool.
     farbe, platz_farbe, auswahl, strich, leiste | Farbe.
     hervorhebungen | []Texthervorhebung.
+    ##* Bytes in `anzeige`, die eine Eingabemethode gerade entstehen lässt; sie sind unterstrichen
+    entsteht_von, entsteht_bis | N64.
+    ##* Dorthin meldet der Bereich mit dem Fokus seinen Cursor
+    lage | *Rechteck.
 }
 
 ##* Ob eine hinterlegte Zeilenschaltung zu sehen ist
@@ -97,9 +101,19 @@ Zeilenrand || variante(N8)
 impl TextbereichInhalt
 {
     ##* Hinterlegt den Text von Byte `von` bis vor `bis` über alle seine Zeilen; `/Zeigen` macht auch
-    ##* eine mitgewählte Zeilenschaltung sichtbar
-    Hinterlege || (*ego; z | *Zeichner; r | *Rechteck; lh | D32; sc | D32; von | N64; bis | N64; farbe | Farbe; umbruch | Umbruchmarke)
+    ##* eine mitgewählte Zeilenschaltung sichtbar. Mit `strich` nur ein so dicker Strich unter dem Text.
+    Hinterlege || (*ego; z | *Zeichner; r | *Rechteck; lh | D32; sc | D32; von | N64; bis | N64; farbe | Farbe; umbruch | Umbruchmarke;
+                   strich | D32 = 0,0)
     {
+        ab | D32 = 0,0.
+        hoch | D32 = lh.
+        rund | D32 = 2,0.
+        wenn strich > 0,0
+        {
+            ab = lh - strich.
+            hoch = strich.
+            rund = 0,0.
+        }
         umbruch_zeigen | Bool = umbruch == /Zeigen.
         *; *; * |= ego/satz/StelleVonZeichen(ego/anzeige; &ego/stil; ego/skalierung; r/breite; 0).
         n | N64 = ego/satz/zeilen/länge.
@@ -115,13 +129,13 @@ impl TextbereichInhalt
             {
                 für stück | ego/satz/Auswahlstücke(ego/anzeige; &ego/stil; ego/skalierung; r/breite; a; b)
                 {
-                    z/RundRechteck({ /x = r/x + stück/x; /y = r/y + oben; /breite = stück/breite; /höhe = lh }; 2,0; farbe).
+                    z/RundRechteck({ /x = r/x + stück/x; /y = r/y + oben + ab; /breite = stück/breite; /höhe = hoch }; rund; farbe).
                 }
                 wenn umbruch_zeigen ∧ bis > l/bis ∧ von <= l/bis
                 {
                     xe; *; * |= ego/satz/StelleVonZeichen(ego/anzeige; &ego/stil; ego/skalierung; r/breite; b).
                     wenn Schriftsatz/LäuftRnl(ego/anzeige; &ego/stil) { xe -= 4,0. }
-                    z/RundRechteck({ /x = r/x + xe; /y = r/y + oben; /breite = 4,0; /höhe = lh }; 2,0; farbe).
+                    z/RundRechteck({ /x = r/x + xe; /y = r/y + oben + ab; /breite = 4,0; /höhe = hoch }; rund; farbe).
                 }
                 weiter.
             }
@@ -129,7 +143,7 @@ impl TextbereichInhalt
             x1; *; * |= ego/satz/StelleVonZeichen(ego/anzeige; &ego/stil; ego/skalierung; r/breite; b).
             ## eine mitgewählte Zeilenschaltung zeigt ein kleines Stück Auswahl über das Ende hinaus
             wenn umbruch_zeigen ∧ bis > l/bis ∧ von <= l/bis { x1 += 4,0. }
-            z/RundRechteck({ /x = r/x + x0; /y = r/y + oben; /breite = x1 - x0; /höhe = lh }; 2,0; farbe).
+            z/RundRechteck({ /x = r/x + x0; /y = r/y + oben + ab; /breite = x1 - x0; /höhe = hoch }; rund; farbe).
         }
     }
 }
@@ -177,7 +191,12 @@ impl Maler für TextbereichInhalt
                 }
                 zeichner/Text(ego/satz; ego/anzeige; { /x = rechteck/x; /y = rechteck/y - sc; /breite = breite; /höhe = gesamt };
                               &ego/stil; ego/farbe).
+                wenn ego/entsteht_bis > ego/entsteht_von
+                {
+                    ego/Hinterlege(zeichner; &rechteck; lh; sc; ego/entsteht_von; ego/entsteht_bis; ego/farbe; /Verbergen; 1,0).
+                }
             }
+            wenn ego/fokus { *ego/lage = { /x = rechteck/x + cx; /y = rechteck/y + cy - sc; /breite = 1,5; /höhe = ch }. }
             wenn ego/fokus ∧ ego/blinkt_an
             {
                 zeichner/RundRechteck({ /x = rechteck/x + cx; /y = rechteck/y + cy - sc; /breite = 1,5; /höhe = ch };
@@ -561,6 +580,7 @@ impl Wieland
             /Etwas(r) => { breite = r/breite. }
             /Nichts => {}
         }
+        wenn aktiv { ego/HalteEntstehendes(id; z; text; { /mehrzeilig = wahr; /max = stil/max_länge }; &erg; i/schwebt). }
         inhalt | Text = text/AlsText().
         wenn aktiv ∧ i/schwebt { ego/SetzeZeiger(/Text). }
         ## das Mausrad blättert (das Zeichnen hält das Ergebnis im Bereich)
@@ -595,13 +615,41 @@ impl Wieland
         }
         ## Aufbau
         inhalt = text/AlsText().
-        wenn stil/höchstzeilen > zeilen
-        {
-            *; voll |= ego/Schriften()/Maß(inhalt; &ts; ego/skalierung; breite).
-            zeilen = Begrenze(N32(Runde(voll : lh)); zeilen; stil/höchstzeilen).
-        }
         wenn z/cursor > inhalt/länge { z/cursor = inhalt/länge. }
         wenn z/anker > inhalt/länge { z/anker = inhalt/länge. }
+        anzeige | Text = ego/KopiereText(inhalt).
+        marken | []Texthervorhebung = KopiereFeld(ego; stil/hervorhebungen).
+        e | Entstehung = { /cursor = z/cursor }.
+        anker | N64 = z/anker.
+        entsteht | Bool = unwahr.
+        wenn fokus
+        {
+            ego/SchreibtText(/ImFeld).
+            weiche ego/MitEntstehendem(id; z; inhalt)
+            {
+                /Etwas(neu_e) =>
+                {
+                    e = neu_e.
+                    entsteht = wahr.
+                    anzeige = e/anzeige.
+                    ## was hinter der Stelle liegt, rückt mit
+                    ende | N64 = Max(z/cursor; z/anker).
+                    für j | 0..marken/länge
+                    {
+                        m | *Texthervorhebung = &marken[N64(j)].
+                        wenn m/von >= ende { m/von = m/von - ende + e/bis. }
+                        wenn m/bis >= ende { m/bis = m/bis - ende + e/bis. }
+                    }
+                    anker = e/cursor.
+                }
+                /Nichts => {}
+            }
+        }
+        wenn stil/höchstzeilen > zeilen
+        {
+            *; voll |= ego/Schriften()/Maß(anzeige; &ts; ego/skalierung; breite).
+            zeilen = Begrenze(N32(Runde(voll : lh)); zeilen; stil/höchstzeilen).
+        }
         phase | D32 = D32(ego/zeit - z/änderung).
         wenn phase < 0,0 { phase = 0,0. }
         phase = phase - Boden(phase : 1,06) * 1,06.
@@ -628,11 +676,11 @@ impl Wieland
             rand = MitAlpha(rand; 0,5).
         }
         daten | *TextbereichInhalt = Bilddaten(ego; TextbereichInhalt; {
-            /satz = ego/Schriften(); /anzeige = ego/KopiereText(inhalt); /platzhalter = ego/KopiereText(stil/platzhalter);
-            /stil = ts; /skalierung = ego/skalierung; /cursor = z/cursor; /anker = z/anker; /z = z; /fokus = fokus;
-            /blinkt_an = an; /farbe = schrift; /platz_farbe = platz; /auswahl = MitAlpha(ego/Farbe(/Akzent); 0,3);
+            /satz = ego/Schriften(); /anzeige = anzeige; /platzhalter = ego/KopiereText(stil/platzhalter);
+            /stil = ts; /skalierung = ego/skalierung; /cursor = e/cursor; /anker = anker; /z = z; /fokus = fokus;
+            /blinkt_an = an ∨ entsteht; /entsteht_von = e/von; /entsteht_bis = e/bis; /lage = &ego/wünsche/eingabelage; /farbe = schrift; /platz_farbe = platz; /auswahl = MitAlpha(ego/Farbe(/Akzent); 0,3);
             /strich = ego/Farbe(/AkzentText); /leiste = MitAlpha(ego/Farbe(/TextGedämpft); 0,5);
-            /hervorhebungen = KopiereFeld(ego; stil/hervorhebungen)
+            /hervorhebungen = marken
         }).
         maler | *dyn Maler = daten.
         ego/MeldeZugang(id; /Textfeld; beschriftung).

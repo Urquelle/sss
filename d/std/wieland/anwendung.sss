@@ -357,6 +357,11 @@ impl AnwendungsZustand
             /AblageÜber { /x = x; /y = y } => { ego/ui/AblageÜber(D32(x); D32(y)). }
             /AblageVerlassen => { ego/ui/AblageVerlassen(). }
             /Abgelegt(a) => { ego/Ablegen(a). }
+            /TextEntsteht =>
+            {
+                text; cursor |= ego/fenster/EntstehenderText().
+                ego/ui/TextEntsteht(text; cursor).
+            }
             /Schließen =>
             {
                 wenn ego/mit_schließwunsch
@@ -439,6 +444,10 @@ impl AnwendungsZustand
             ego/zeiger = w/zeiger.
             ego/fenster/SetzeZeiger(w/zeiger).
         }
+        s | D32 = ego/ui/skalierung.
+        l | Rechteck = w/eingabelage.
+        ego/fenster/SetzeEingabemethode(w/eingabemethode; { /x = G32(l/x * s); /y = G32(l/y * s); /breite = G32(l/breite * s); /höhe = G32(l/höhe * s) }).
+        wenn w/entstehendes_verwerfen { ego/fenster/VerwerfeEntstehenden(). }
         wenn w/zwischenablage_schreiben
         {
             status | Fehler = ego/fenster/ZwischenablageSchreiben(ego/ui/ZwischenablageAus()).

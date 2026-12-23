@@ -80,7 +80,7 @@ Spalte **CUI**: »besser« heißt, die Vorlage löst es bereits; »gleich« hei�
 | E7 | **Register laufen aus dem Bild.** Es gibt weder Blättern noch Überlaufmenü | Galerie bei 640 Punkten: 6 von 14 Tabs fehlen, auch der gewählte | `überlagerung.sss:427` | – |
 | E8 | **Symbolknöpfe ohne sichtbaren Namen.** Laut Kommentar dient die Beschriftung als Kurzinfo, gezeigt wird sie nicht | 1,6 s Zeiger darauf: keine Kurzinfo | `basis.sss:616` | – |
 | E9 | **Kurzinfos nur für die Maus** | 1,6 s Tastaturfokus: keine Kurzinfo | `überlagerung.sss:308` | gleich |
-| E10 | **Eingabemethoden (Chinesisch, Japanisch, Koreanisch) nicht angebunden,** ebenso Stift und Berührung | *(Code)* | `fenster_system.sss` | teilweise besser |
+| E10 | **Eingabemethoden (Chinesisch, Japanisch, Koreanisch) nicht angebunden** (unter Windows behoben mit `sss-h38z.11.3`), ebenso Stift und Berührung | *(Code)* | `fenster_system.sss` | teilweise besser |
 
 ### 4.3 Lesbarkeit und Erkennbarkeit
 
@@ -341,6 +341,12 @@ Unter Windows meldet ein Anbieter für UI Automation den Baum aus 6.6, unter Lin
 - **Erste Meldung:** Wer eben erst zuhört, bekommt keine Meldung über den Bau, den er ohnehin liest. Fällt eine in die Anmeldung eines .NET-Clients, wartet dieser 2 bis 14 Sekunden. Mit einem Anbieter aus Microsofts eigener Bibliothek ist es genauso.
 - **Zuklappen:** Eine offene Liste liegt als modale Schicht über ihrem Feld. `Collapse` schickt deshalb Escape und keinen Klick.
 - **Geprüft** mit einem Client in einem anderen Prozess an einem unsichtbaren Fenster: Baum, Muster, Wert-, Umschalt- und Baumeldungen. Fokusmeldungen gibt Windows für ein unsichtbares Fenster nicht weiter; ob die Sprachausgabe »Aufgaben« flüssig vorliest, muss ein Mensch hören.
+
+**Eingabemethoden:** *Umgesetzt mit `sss-h38z.11.3`* für Windows (WM_IME_*).
+
+- **Wo Text entsteht:** `/ImFeld` in `Textfeld` und `Textbereich`, `/System` (Schreibfenster von Windows am Cursor) im Code-Editor und in eigenen Komponenten mit `SchreibtText`, sonst `/Ohne`. Das gilt auch für Passwörter und den Einmalcode.
+- **Fokuswechsel:** Das alte Feld behält den entstehenden Text, und die Eingabemethode verwirft ihn. Bestätigte sie ihn stattdessen, kämen die Zeichen erst nach dem Wechsel an, also im neuen Feld.
+- **Geprüft** ist alles ab dem Text, den Windows liefert. Der Abruf selbst (`ImmGetCompositionStringW`) braucht ein echtes Eingabeschema und ist nur übersetzt.
 
 ---
 

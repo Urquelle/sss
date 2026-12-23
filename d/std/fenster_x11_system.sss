@@ -1820,6 +1820,11 @@ FensterOsFarbschema || () -> Farbschema
     ergo schema.
 }
 
+## Die Eingabemethode zeigt entstehenden Text im eigenen Fenster (`XIMPreeditNothing`)
+FensterOsEingabemethode || (z | *FensterZustand) {}
+FensterOsEingabelage || (z | *FensterZustand) {}
+FensterOsEingabeVerwerfen || (z | *FensterZustand) {}
+
 ## X11 kennt keine Einstellung dafür
 FensterOsReduzierteBewegung || () -> Bool
 {
