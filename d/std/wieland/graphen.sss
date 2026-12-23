@@ -274,6 +274,7 @@ impl Wieland
     ##* Autor und Kennung weg. Nur sichtbare Zeilen entstehen.
     Commitgraph || (*ego; beschriftung | Text; commits | []Commit; gewählt | *G32; stil | CommitgraphStil = {}) -> ListenErgebnis
     {
+        zh | D32 = ego/Maße()/Zeilenhöhe(COMMIT_ZEILE).
         id | Kennung = ego/Kennung(beschriftung).
         liste | Kennung = ego/KennungAus(id; »zeilen«).
         i | Interaktion = ego/Interagiere(id).
@@ -289,10 +290,10 @@ impl Wieland
             /Nichts => {}
         }
         höhe | D32 = stil/höhe.
-        wenn höhe <= 0,0 { höhe = COMMIT_ZEILE * D32(Begrenze(n; 1; 12)). }
+        wenn höhe <= 0,0 { höhe = zh * D32(Begrenze(n; 1; 12)). }
         wenn i/fokussiert
         {
-            wenn NimmListenwahl(ego; gewählt; n; G32(höhe : COMMIT_ZEILE)) { ego/ZeileZeigen(liste; N64(*gewählt); COMMIT_ZEILE). }
+            wenn NimmListenwahl(ego; gewählt; n; G32(höhe : zh)) { ego/ZeileZeigen(liste; N64(*gewählt); zh). }
             wenn *gewählt >= 0 ∧ ego/NimmTaste(/Eingabe) { erg/geöffnet = *gewählt. }
             wenn *gewählt >= 0 ∧ ego/NimmTaste(/Escape) { *gewählt = -1. }
         }
@@ -312,7 +313,7 @@ impl Wieland
                 mit ego/Zeile({ /breite = /Füllen; /höhe = /Punkt(höhe); /haupt = /Mitte; /quer = /Mitte }) { ego/Nebentext(»Keine Commits«). }
                 ergo erg.
             }
-            erste; letzte |= ego/VirtuellerAusschnitt(liste; n; COMMIT_ZEILE).
+            erste; letzte |= ego/VirtuellerAusschnitt(liste; n; zh).
             ## die Spuren entstehen von oben her, also auch durch die Zeilen über dem Ausschnitt
             spuren | Commitspuren = {}.
             zeilen | []Commitzeile = BildFeld(ego; Commitzeile; letzte - erste).
@@ -324,9 +325,9 @@ impl Wieland
             graph_b | D32 = 20,0 + D32(Max(spuren/breite; 1) - 1) * COMMIT_SPUR.
             mit ego/Blätterbereich(liste; { /breite = /Füllen; /höhe = /Punkt(höhe) })
             {
-                wenn erste > 0 { ego/Abstandhalter(D32(erste) * COMMIT_ZEILE). }
+                wenn erste > 0 { ego/Abstandhalter(D32(erste) * zh). }
                 für k | erste..letzte { ego/CommitZeileBauen(id; KennungNr(liste; k); k; &commits[k]; &zeilen[k - erste]; graph_b; eng; gewählt; &erg). }
-                wenn letzte < n { ego/Abstandhalter(D32(n - letzte) * COMMIT_ZEILE). }
+                wenn letzte < n { ego/Abstandhalter(D32(n - letzte) * zh). }
             }
         }
         erg/gewählt_neu = *gewählt != vorher.
@@ -336,6 +337,7 @@ impl Wieland
     CommitZeileBauen || (*ego; feld | Kennung; id | Kennung; nr | N64; c | *Commit; zeile | *Commitzeile; graph_b | D32; eng | Bool; gewählt | *G32;
                          erg | *ListenErgebnis)
     {
+        zh | D32 = ego/Maße()/Zeilenhöhe(COMMIT_ZEILE).
         t | *Farbtafel = ego/Maße().
         i | Interaktion = ego/Interagiere(id).
         wenn i/geklickt
@@ -348,7 +350,7 @@ impl Wieland
         wenn i/schwebt { erg/schwebt = G32(nr). }
         dran | Bool = *gewählt == G32(nr).
         mit ego/Zeile({
-            /kennung = id; /interaktiv = wahr; /breite = /Füllen; /höhe = /Punkt(COMMIT_ZEILE); /quer = /Mitte; /abstand = 8,0; /innen = { /ende = 10,0 };
+            /kennung = id; /interaktiv = wahr; /breite = /Füllen; /höhe = /Punkt(zh); /quer = /Mitte; /abstand = 8,0; /innen = { /ende = 10,0 };
             /dekor = { /füllung = Zeilenfüllung(ego; id; i/schwebt; dran); /radius = t/radius_steuerung - 2,0 }
         })
         {
@@ -1104,7 +1106,7 @@ impl Wieland
                     /dekor = { /füllung = ego/Farbe(/Fläche); /rand_farbe = ego/Farbe(/Rahmen); /rand_breite = 1,0; /radius = t/radius_feld }
                 })
                 {
-                    mit ego/Zeile({ /breite = /Füllen; /höhe = /Punkt(32,0); /quer = /Mitte; /abstand = 8,0; /innen = { /anfang = 8,0; /ende = 8,0 } })
+                    mit ego/Zeile({ /breite = /Füllen; /höhe = /Punkt(ego/Maße()/Zeilenhöhe(32,0)); /quer = /Mitte; /abstand = 8,0; /innen = { /anfang = 8,0; /ende = 8,0 } })
                     {
                         ego/Standzeichen(stand).
                         ego/Textblatt(stufen[s]; { /rolle = /Mittel; /größe = t/text_körper; /ellipsis = wahr }; ego/Farbe(/Vordergrund); { /breite = /Füllen }).
@@ -1131,7 +1133,7 @@ impl Wieland
         wenn i/fokus_sichtbar { rand = ego/Farbe(/Fokusring). }
         ego/MeldeZugang(id; /Zeile; a/name).
         mit ego/Zeile({
-            /kennung = id; /interaktiv = wahr; /fokussierbar = wahr; /breite = /Füllen; /höhe = /Punkt(30,0); /quer = /Mitte; /abstand = 8,0;
+            /kennung = id; /interaktiv = wahr; /fokussierbar = wahr; /breite = /Füllen; /höhe = /Punkt(ego/Maße()/Zeilenhöhe(30,0)); /quer = /Mitte; /abstand = 8,0;
             /innen = { /anfang = 8,0; /ende = 8,0 };
             /dekor = { /füllung = Zeilenfüllung(ego; id; i/schwebt; gewählt); /radius = t/radius_steuerung; /rand_farbe = rand; /rand_breite = 2,0 }
         })

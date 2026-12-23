@@ -23,6 +23,12 @@ Das Format orientiert sich an [Keep a Changelog](https://keepachangelog.com/de/1
 - **`std/mathe.sss`: Vektoren mal Zahl (`sss-71y`):** `Vek2`, `Vek3`, `Vek4`, `Mat4` und `Quat` lassen sich mit einer `D32` von beiden Seiten malnehmen und durch sie teilen (`2 * v`, `v * 0,5`, `v : 2`, `v *= 3`), auch in Shadern. Neu ist `Mat4/Skaliere(faktor)` für alle Elemente.
 - **`BytesAlsText` (`sss-cnp9`, `std/ea.sss`):** Das Gegenstück zu `Textbytes` macht aus `[]N8` ohne Kopie einen `Text`. `BytesAlsText(b[a..c])` schneidet einen Teil heraus und prüft in `debug` und `sicher` die Grenzen, anders als `{ /daten = b/daten + a; /länge = c - a }`. Die Standardbibliothek und Wieland schneiden damit Text aus ihren Puffern. Beispiel `d/beispiel_text_laufzeit.sss`.
 
+- **Wieland: Hausfarbe, Dichte und Schriftfaktor (`sss-h38z.10`):** Eine `Palettenvorgabe` (`Anwendungsstil/vorgabe`, `ui/palette/SetzeVorgabe`) bleibt beim Wechsel von Modus und Akzent gültig.
+  - `akzentfarbe` ersetzt die acht Akzente; Schrift darauf, Tönung, Schalter und Fokus werden daraus errechnet und halten die Kontraste nach WCAG 2.2.
+  - `dichte = /Kompakt` macht Zeilen und Steuerelemente niedriger und Schrift einen Punkt kleiner. Eigene Komponenten fragen `ui/Maße()/Zeilenhöhe(…)` und `Schriftgröße(…)`.
+  - `schriftfaktor` vergrößert die Oberfläche samt Schrift; ohne Angabe gilt der Textfaktor des Systems.
+  - `anpassen` ändert einzelne Token. Beispiel `d/beispiel_wieland_hausfarbe.sss`, zum Ausprobieren die Einstellungen der Galerie.
+- **Wieland: hoher Kontrast (`sss-h38z.10`):** Ist er im System eingeschaltet, hat Schrift mindestens 7 : 1 und jeder Rand 3 : 1 (`palette/SetzeKontrast(/Hoch)`).
 - **`Fenster/Systemwerte()` (`sss-h38z.10`, `std/fenster.sss`):** Doppelklickzeit, Radzeilen, Textfaktor und hoher Kontrast, wie der Benutzer sie eingestellt hat. Wieland nutzt Doppelklickzeit und Radzeilen: Ein Doppelklick mit 450 ms zählt jetzt (vorher höchstens 400 ms), und das Mausrad blättert so weit, wie im System eingestellt.
 - **Fenster: Titel, Symbol, Mindestgröße und Vollbild (`sss-h38z.10`):** `SetzeTitel`, `SetzeSymbol`, `SetzeMindestgröße`, `SetzeVollbild` und `IstVollbild` unter Windows, X11 und im Browser; `Anwendungsstil` nimmt `mindest_breite`, `mindest_höhe`, `symbol` und `vollbild`. Beispiel `d/beispiel_fenster_werte.sss`.
 - **Wieland: Formularfeld (`sss-h38z.9`):** `mit ui/Formularfeld(»E-Mail«; { /pflicht = wahr; /hilfe = …; /fehler = … }) { ui/Textfeld(…). }` zeigt die Beschriftung über dem Feld und Hilfe oder Fehler darunter. Das Element darin bekommt Namen, Beschreibung und bei einem Fehler den roten Rand von selbst; ein Klick auf die Beschriftung setzt den Fokus hinein. `ABSTAND_FELDER` und `ABSTAND_FELDGRUPPEN` sind die Abstände für ein Formular. Beispiel `d/beispiel_wieland_formular.sss`.
@@ -71,6 +77,7 @@ Das Format orientiert sich an [Keep a Changelog](https://keepachangelog.com/de/1
   - Beispiel `d/beispiel_reservierte_namen.sss`.
 
 ### Behoben
+- **Wieland: Hauptknopf in Bernstein (`sss-h38z.10`):** Unter dem Zeiger war die Schrift im hellen Modus kaum zu lesen (3,5 : 1); jetzt sind es mehr als 4,5 : 1.
 - **`weiche` als Arm einer `weiche` (`sss-g623`, `q/spf/syntax.c`):** `h | N32 = weiche a { /Etwas(x) => weiche b { … }. … }.` lieferte still 0, weil der innere Teil als Anweisung galt. Er ist jetzt ein Wert, auch über mehrere Stufen und mit `wert` in Blöcken.
 - **Wieland: Zahlenfeld (`sss-h38z.14`):** Kommen eine Pfeiltaste und die Eingabetaste im selben Einzelbild, geht der Schritt nicht mehr verloren.
 - **Wieland: Zeichenfehler (`sss-h38z.7`):** Volle Sterne einer `Bewertung` sind gefüllt und nicht nur anders gefärbt. Der Kopf von `Tabelle` und `Datenraster` folgt den runden Ecken. Die Linie der `Seitenleiste` liegt auch von rechts nach links zum Inhalt hin. Die Bahn der `Segmentauswahl` ist so breit wie ihre Segmente. Der Zeiger des `Drehregler`s ist im dunklen Modus zu sehen.

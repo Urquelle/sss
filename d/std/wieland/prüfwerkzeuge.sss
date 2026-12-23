@@ -143,6 +143,7 @@ impl Wieland
     ##* öffnet. Nur sichtbare Zeilen entstehen.
     Prüfübersicht || (*ego; beschriftung | Text; posten | []Prüfposten; gewählt | *G32; stil | PrüfübersichtStil = {}) -> PrüfübersichtErgebnis
     {
+        zh | D32 = ego/Maße()/Zeilenhöhe(PRÜF_ZEILE).
         id | Kennung = ego/Kennung(beschriftung).
         liste | Kennung = ego/KennungAus(id; »zeilen«).
         t | *Farbtafel = ego/Maße().
@@ -223,7 +224,7 @@ impl Wieland
         fi | Interaktion = ego/Interagiere(fid).
         wenn fi/fokussiert
         {
-            ego/PrüfTasten(z; posten; knoten; zeilen/Sicht(); stelle; liste; G32(höhe : PRÜF_ZEILE); gewählt).
+            ego/PrüfTasten(z; posten; knoten; zeilen/Sicht(); stelle; liste; G32(höhe : zh); gewählt).
             wenn *gewählt >= 0 ∧ ego/NimmTaste(/Eingabe) { erg/geöffnet = *gewählt. }
         }
 
@@ -264,16 +265,16 @@ impl Wieland
                 }
                 sonst
                 {
-                    erste; letzte |= ego/VirtuellerAusschnitt(liste; zeilen/länge; PRÜF_ZEILE).
+                    erste; letzte |= ego/VirtuellerAusschnitt(liste; zeilen/länge; zh).
                     mit ego/Blätterbereich(liste; { /breite = /Füllen; /höhe = /Punkt(höhe) })
                     {
-                        wenn erste > 0 { ego/Abstandhalter(D32(erste) * PRÜF_ZEILE). }
+                        wenn erste > 0 { ego/Abstandhalter(D32(erste) * zh). }
                         für k | erste..letzte
                         {
                             ze | *Prüfzeile = &zeilen[k].
                             wenn ze/zeile < 0 { ego/PrüfpostenZeile(fid; liste; z; posten; knoten; ze/posten; gefiltert; gewählt; &erg). weiter. }
                             mit ego/Zeile({
-                                /breite = /Füllen; /höhe = /Punkt(PRÜF_ZEILE); /quer = /Mitte;
+                                /breite = /Füllen; /höhe = /Punkt(zh); /quer = /Mitte;
                                 /innen = { /anfang = 50,0 + D32(posten[ze/posten]/tiefe) * 16,0; /ende = 10,0 };
                                 /dekor = { /füllung = MitAlpha(ego/Farbe(/Gefahr); 0,07) }
                             })
@@ -281,7 +282,7 @@ impl Wieland
                                 ego/Textblatt(ze/text; { /rolle = /Festbreite; /größe = t/text_xs; /ellipsis = wahr }; ego/Farbe(/Gefahr); { /breite = /Füllen }).
                             }
                         }
-                        wenn letzte < zeilen/länge { ego/Abstandhalter(D32(zeilen/länge - letzte) * PRÜF_ZEILE). }
+                        wenn letzte < zeilen/länge { ego/Abstandhalter(D32(zeilen/länge - letzte) * zh). }
                     }
                 }
             }
@@ -307,7 +308,7 @@ impl Wieland
         wenn i/fokus_sichtbar { rand = ego/Farbe(/Fokusring). }
         ego/MeldeZugang(id; /Umschaltknopf; name).
         mit ego/Zeile({
-            /kennung = id; /interaktiv = wahr; /fokussierbar = wahr; /höhe = /Punkt(26,0); /quer = /Mitte; /abstand = 5,0;
+            /kennung = id; /interaktiv = wahr; /fokussierbar = wahr; /höhe = /Punkt(ego/Maße()/Zeilenhöhe(26,0)); /quer = /Mitte; /abstand = 5,0;
             /innen = { /anfang = 7,0; /ende = 8,0 };
             /dekor = { /füllung = fläche; /radius = t/radius_steuerung; /rand_farbe = rand; /rand_breite = 2,0 }
         })
@@ -321,6 +322,7 @@ impl Wieland
     PrüfpostenZeile || (*ego; feld | Kennung; basis | Kennung; z | *PrüfübersichtZustand; posten | []Prüfposten; knoten | []Prüfknoten; nr | N64;
                         gefiltert | Bool; gewählt | *G32; erg | *PrüfübersichtErgebnis)
     {
+        zh | D32 = ego/Maße()/Zeilenhöhe(PRÜF_ZEILE).
         t | *Farbtafel = ego/Maße().
         p | *Prüfposten = &posten[nr].
         k | *Prüfknoten = &knoten[nr].
@@ -344,7 +346,7 @@ impl Wieland
         }
         schwebt | Bool = i/schwebt ∨ si/schwebt.
         mit ego/Zeile({
-            /kennung = id; /interaktiv = wahr; /breite = /Füllen; /höhe = /Punkt(PRÜF_ZEILE); /quer = /Mitte; /abstand = 7,0;
+            /kennung = id; /interaktiv = wahr; /breite = /Füllen; /höhe = /Punkt(zh); /quer = /Mitte; /abstand = 7,0;
             /innen = { /anfang = 8,0 + D32(p/tiefe) * 16,0; /ende = 10,0 };
             /dekor = { /füllung = Zeilenfüllung(ego; id; schwebt; *gewählt == G32(nr)) }
         })
@@ -374,6 +376,7 @@ impl Wieland
     PrüfTasten || (*ego; z | *PrüfübersichtZustand; posten | []Prüfposten; knoten | []Prüfknoten; zeilen | []Prüfzeile; stelle | N64; liste | Kennung;
                    seite | G32; gewählt | *G32)
     {
+        zh | D32 = ego/Maße()/Zeilenhöhe(PRÜF_ZEILE).
         wenn zeilen/länge == 0 { ergo. }
         k | G32 = G32(stelle) - 1.
         wenn k >= 0
@@ -400,7 +403,7 @@ impl Wieland
             ziel | N64 = N64(k).
             wenn k >= G32(stelle) { solange ziel + 1 < zeilen/länge ∧ zeilen[ziel]/zeile >= 0 { ziel += 1. } }
             *gewählt = G32(zeilen[ziel]/posten).
-            ego/ZeileZeigen(liste; ziel; PRÜF_ZEILE).
+            ego/ZeileZeigen(liste; ziel; zh).
         }
     }
 }
@@ -563,13 +566,14 @@ impl Wieland
     Trefferliste || (*ego; r | *Regex/RegulärerAusdruck; inhalt | Text; treffer | []Regextreffer; gruppen | []Regex/Regexgruppe)
     {
         t | *Farbtafel = ego/Maße().
-        höhe | D32 = Min(D32(treffer/länge); 6,0) * 26,0.
-        mit v |= ego/VirtuelleListe(»treffer«; treffer/länge; 26,0; { /höhe = /Punkt(höhe) })
+        zh | D32 = t/Zeilenhöhe(26,0).
+        höhe | D32 = Min(D32(treffer/länge); 6,0) * zh.
+        mit v |= ego/VirtuelleListe(»treffer«; treffer/länge; zh; { /höhe = /Punkt(höhe) })
         {
             für k | v/erste..v/letzte
             {
                 m | Regextreffer = treffer[k].
-                mit ego/Zeile({ /breite = /Füllen; /höhe = /Punkt(26,0); /quer = /Mitte; /abstand = 8,0; /beschneiden = wahr })
+                mit ego/Zeile({ /breite = /Füllen; /höhe = /Punkt(zh); /quer = /Mitte; /abstand = 8,0; /beschneiden = wahr })
                 {
                     ego/SpaltenText(TextFormat(ego; »{}«; k + 1); 26,0; /TextGedämpft; { /ausrichtung = /Ende; /größe = t/text_xs }).
                     ego/SpaltenText(TextFormat(ego; »{}–{}«; m/von; m/bis); 64,0; /TextGedämpft; { /größe = t/text_xs }).

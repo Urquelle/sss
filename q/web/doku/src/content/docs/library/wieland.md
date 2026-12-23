@@ -142,6 +142,26 @@ focus ring with `/dekor = { /ring = i/Ring() }`: two points outside the box afte
 parent would clip it. `ZIEL_MIN` (24 points) is the smallest size of a click target. The runnable example
 `d/beispiel_wieland_fokusring.sss` builds such a component.
 
+**Your own look.** A `Palettenvorgabe` changes the palette and stays in force when the mode or accent changes. Pass it as
+`/vorgabe` in the `Anwendungsstil`, or set it at any time; setting the same one again costs nothing:
+
+```sss fragment
+ui/palette/SetzeVorgabe({ /akzentfarbe = /Etwas(Farbe/Rgb(0; 94; 184)); /dichte = /Kompakt }).
+```
+
+| Field | Meaning |
+|---|---|
+| `akzentfarbe` | Your brand color instead of one of the eight accents. The text on it, the soft tint and the colors of switches and focus ring are computed from it and keep the contrasts above; in dark mode it is lightened if needed |
+| `dichte` | `/Bequem` or `/Kompakt`: lower rows and controls, text one point smaller; click targets keep 24 points |
+| `schriftfaktor` | Enlarges the interface with all its text, `0,5` to `3`. `0` follows the text size of the system (`Fenster/Systemwerte()`) |
+| `anpassen` | A routine `(tafel \| *Farbtafel; modus \| Farbmodus)` that changes single tokens of the finished palette. Its contrasts are up to you |
+
+The font factor scales everything, not only letters, so nothing gets cut off; a window then holds fewer points. If the user
+has turned on high contrast in the system, the palette gives text at least 7:1 and every border 3:1
+(`palette/SetzeKontrast(/Hoch)`; the application does it for you). In your own components, use `ui/Maße()` for sizes:
+`text_sm`, `höhe_mittel`, `Zeilenhöhe(34,0)` for a row and `Schriftgröße(11,5)` for a size between the steps all follow the
+density. `d/beispiel_wieland_hausfarbe.sss` prints what a brand color turns into.
+
 `ui/wünsche` holds the wishes for the host after a frame: `weck_in` is the time until the next frame is needed (0 while
 something animates, negative when the host may sleep until the next event).
 
@@ -815,7 +835,7 @@ double-click time and wheel lines apply at start and again when the window regai
 
 | Method | Meaning |
 |---|---|
-| `Neu(stil)` | Opens the window and sets everything up. `Anwendungsstil`: `titel`, `breite`, `höhe`, `sichtbar`, `software`, `modus`, `akzent`, `mit_schließwunsch`, `mindest_breite` and `mindest_höhe` (in points), `symbol`, `vollbild`. On Windows a visible window draws on the graphics card (D3D12) and falls back to the CPU; an invisible one (`sichtbar = unwahr`) always draws on the CPU |
+| `Neu(stil)` | Opens the window and sets everything up. `Anwendungsstil`: `titel`, `breite`, `höhe`, `sichtbar`, `software`, `modus`, `akzent`, `vorgabe`, `mit_schließwunsch`, `mindest_breite` and `mindest_höhe` (in points), `symbol`, `vollbild`. On Windows a visible window draws on the graphics card (D3D12) and falls back to the CPU; an invisible one (`sichtbar = unwahr`) always draws on the CPU |
 | `NächstesEinzelbild()` | Finishes, draws and shows the open frame, sleeps, begins the next. `unwahr` when the user closes the window, after `Beenden` or after `Freigeben` |
 | `Ui()`, `Fenster()` | The core to build in and the window: `app/Fenster()/SetzeTitel(»letter.txt«)`, `SetzeVollbild`, size, clipboard |
 | `Grafikart()` | `/D3D12`, `/Software`, or `/Keine` after `Freigeben` |

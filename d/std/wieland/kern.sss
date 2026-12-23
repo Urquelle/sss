@@ -640,7 +640,10 @@ Wieland || schablone
     einzelbild | N64.
     delta | D32.
     breite, höhe | D32.
+    ##* Pixel je Punkt: der DPI-Faktor des Fensters mal `Schriftfaktor()`
     skalierung | D32.
+    ## der DPI-Faktor allein
+    dpi | D32.
     läuft | Bool.
     animiert | Bool.
     weck | D32.
@@ -749,6 +752,7 @@ impl Wieland
         erg/zeichner/stapel = Liste[Schnittbereich]/Neu(wirt).
         erg/zeichner/stapel_leer = Liste[Bool]/Neu(wirt).
         erg/skalierung = 1,0.
+        erg/dpi = 1,0.
         erg/modale_schicht = KEIN.
         erg/wünsche/weck_in = -1,0.
         ergo erg; /KeinFehler.
@@ -964,7 +968,22 @@ impl Wieland
     ##* Neuer Faktor der Skalierung (DPI)
     SetzeSkalierung || (*ego; skalierung | D32)
     {
-        wenn skalierung > 0,0 { ego/skalierung = skalierung. }
+        wenn skalierung > 0,0 { ego/dpi = skalierung. }
+        neu | D32 = ego/dpi * ego/Schriftfaktor().
+        wenn neu == ego/skalierung { ergo. }
+        ## der Zeiger steht weiter auf demselben Pixel, auch wenn die Maus sich nicht bewegt
+        ego/eingabe/x = ego/eingabe/x * ego/skalierung : neu.
+        ego/eingabe/y = ego/eingabe/y * ego/skalierung : neu.
+        ego/skalierung = neu.
+    }
+
+    ##* Um wie viel die Oberfläche samt Schrift vergrößert ist: `schriftfaktor` der Palettenvorgabe, sonst der Textfaktor
+    ##* des Systems. Alles wächst mit, damit größere Schrift nirgends abgeschnitten wird
+    Schriftfaktor || (*ego) -> D32
+    {
+        erg | D32 = ego/palette/vorgabe/schriftfaktor.
+        wenn erg <= 0,0 { erg = ego/system/textfaktor. }
+        ergo Begrenze(erg; 0,5; 3,0).
     }
 
     ##* Leitet ein Ereignis des Fensters weiter. Größe und Skalierung kommen mit `BeginneEinzelbild`.
@@ -1068,7 +1087,7 @@ impl Wieland
     {
         wenn ego/läuft { Panik(»Wieland: BeginneEinzelbild ohne BeendeEinzelbild«). }
         ego/läuft = wahr.
-        wenn skalierung > 0,0 { ego/skalierung = skalierung. }
+        ego/SetzeSkalierung(skalierung).
         ego/delta = delta.
         ego/zeit += D64(delta).
         ego/einzelbild += 1.

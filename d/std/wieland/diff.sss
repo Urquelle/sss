@@ -516,7 +516,7 @@ impl Wieland
         }
 
         größe | D32 = stil/schriftgröße.
-        wenn größe <= 0,0 { größe = 13,0. }
+        wenn größe <= 0,0 { größe = t/text_körper. }
         lh | D32 = Boden(größe * 1,55 + 0,5).
         sk | *Schriftsatz = ego/Schriften().
         ts | Textstil = { /rolle = /Festbreite; /größe = größe }.
@@ -625,7 +625,7 @@ impl Wieland
         {
             ## Kopfzeile mit Statistik und Block-Navigation
             mit ego/Kasten({
-                /art = /Zeile; /quer = /Mitte; /breite = /Füllen; /höhe = /Punkt(36,0);
+                /art = /Zeile; /quer = /Mitte; /breite = /Füllen; /höhe = /Punkt(ego/Maße()/Zeilenhöhe(36,0));
                 /innen = { /anfang = 12,0; /ende = 8,0 }; /abstand = 8,0;
                 /dekor = { /füllung = ego/Farbe(/Fläche); /radius = t/radius_steuerung; /rundung = /Oben }
             })
@@ -1211,7 +1211,7 @@ impl Wieland
         id | Kennung = ego/Kennung(beschriftung).
         erg | MarkdownErgebnis = {}.
         größe | D32 = stil/schriftgröße.
-        wenn größe <= 0,0 { größe = 13,0. }
+        wenn größe <= 0,0 { größe = ego/Maße()/text_körper. }
         abstand | D32 = 10,0.
         lh_f | D32 = 1,55.
         wenn stil/kompakt { abstand = 6,0. lh_f = 1,45. }

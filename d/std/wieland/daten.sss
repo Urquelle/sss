@@ -322,8 +322,8 @@ impl TabellenRahmen
 
     ZeilenHöhe || (*ego) -> D32
     {
-        wenn ego/kompakt { ergo 32,0. }
-        ergo 40,0.
+        wenn ego/kompakt { ergo ego/ui/Maße()/Zeilenhöhe(32,0). }
+        ergo ego/ui/Maße()/Zeilenhöhe(40,0).
     }
 
     ##* Beginnt eine Zeile und öffnet sie mit `kennung`, Füllung und Rand
@@ -504,7 +504,7 @@ impl Wieland
         kopf_radius | D32 = 0,0.
         wenn ¬stil/schlicht { kopf_radius = t/radius_feld - 1,0. }
         kopf | Kastenstil = {
-            /art = /Zeile; /quer = /Dehnen; /breite = /Füllen; /höhe = /Punkt(34,0);
+            /art = /Zeile; /quer = /Dehnen; /breite = /Füllen; /höhe = /Punkt(ego/Maße()/Zeilenhöhe(34,0));
             /kennung = ego/KennungAus(körper; »köpfe«); /gruppe = /Waagerecht;
             /dekor = { /füllung = ego/Farbe(/FlächeGedämpft); /radius = kopf_radius; /rundung = /Oben }
         }.
@@ -856,7 +856,7 @@ impl Wieland
         z; neu |= ZustandNeu(ego; DatenrasterZustand; id; /Etwas(DatenrasterFreigeben)).
         wenn neu { z/puffer = Textwirt/Neu(ego/Wirt()). }
         zh | D32 = stil/zeilenhöhe.
-        wenn zh <= 0,0 { zh = 32,0. }
+        wenn zh <= 0,0 { zh = ego/Maße()/Zeilenhöhe(32,0). }
         auswahl | []Bool = stil/auswahl.
         wenn auswahl/länge > anzahl { auswahl/länge = anzahl. }
         kästchen | Bool = auswahl/länge > 0 ∧ ¬stil/ohne_kästchen.
@@ -1205,7 +1205,7 @@ impl Wieland
         ## der Kopf liegt an den runden Ecken des Rahmens an
         kopf_radius | D32 = t/radius_feld - 1,0.
         kopf | Kastenstil = {
-            /art = /Zeile; /quer = /Dehnen; /breite = /Füllen; /höhe = /Punkt(34,0); /beschneiden = wahr;
+            /art = /Zeile; /quer = /Dehnen; /breite = /Füllen; /höhe = /Punkt(ego/Maße()/Zeilenhöhe(34,0)); /beschneiden = wahr;
             /kennung = ego/KennungAus(r/körper; »köpfe«); /gruppe = /Waagerecht;
             /dekor = { /füllung = ego/Farbe(/FlächeGedämpft); /radius = kopf_radius; /rundung = /Oben }
         }.

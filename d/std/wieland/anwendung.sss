@@ -62,6 +62,8 @@ Anwendungsstil || schablone
     ##* `/Hell` oder `/Dunkel` stellt es fest ein; `/Nichts` folgt dem Farbschema des Systems
     modus     | Option[Farbmodus].
     akzent    | Akzent.
+    ##* Hausfarbe, Dichte, Schriftfaktor und eigene Token; später mit `ui/palette/SetzeVorgabe`
+    vorgabe   | Palettenvorgabe.
     ##* `wahr`: Will der Benutzer das Fenster schließen, bleibt es offen, und das Programm entscheidet
     ##* (`WielandAnwendung/Schließwunsch`), etwa nach der Rückfrage »Änderungen speichern?«
     mit_schließwunsch | Bool.
@@ -104,8 +106,9 @@ AnwendungsZustand || schablone
     ## Größe der Oberfläche in Pixeln und Skalierung, wie die Ereignisse des Fensters sie zuletzt meldeten
     px_breite, px_höhe | N64.
     skalierung  | D32.
-    ## Kleinste Größe des Fensters in Punkten
+    ## Kleinste Größe des Fensters in Punkten, und der Schriftfaktor, mit dem sie zuletzt galt
     mindest_breite, mindest_höhe | N64.
+    schriftfaktor | D32.
     ## Zustand der Schleife
     erstes      | Bool.
     eile        | Bool.
@@ -116,6 +119,13 @@ AnwendungsZustand || schablone
     ## Sekunden bis zum nächsten nötigen Einzelbild nach dem letzten (0 Animation, negativ nichts)
     weck        | D32.
     fehler      | Fehler.
+}
+
+##* Der hohe Kontrast des Systems als Stufe der Palette
+KontrastVon || (system | *Systemwerte) -> Kontraststufe
+{
+    wenn system/hoher_kontrast { ergo /Hoch. }
+    ergo /Normal.
 }
 
 ##* Das Erscheinungsbild des Systems als Modus der Palette
@@ -231,10 +241,10 @@ impl AnwendungsZustand
             /Etwas(m) => { modus = m. }
             /Nichts => {}
         }
-        ego/ui/palette = Palette/Neu(modus; stil/akzent).
+        ego/ui/system = Fenster/Systemwerte().
+        ego/ui/palette = Palette/Neu(modus; stil/akzent; stil/vorgabe; KontrastVon(&ego/ui/system)).
         ego/bewegung = Fenster/ReduzierteBewegung().
         ego/ui/palette/SetzeReduzierteBewegung(ego/bewegung).
-        ego/ui/system = Fenster/Systemwerte().
 
         ego/mit_schließwunsch = stil/mit_schließwunsch.
         ego/uhr = Uhr/Starten().
@@ -262,8 +272,10 @@ impl AnwendungsZustand
     ## Die kleinste Größe des Fensters in Pixeln folgt der Skalierung
     Begrenzen || (*ego)
     {
+        ego/schriftfaktor = ego/ui/Schriftfaktor().
         wenn ego/mindest_breite == 0 ∧ ego/mindest_höhe == 0 { ergo. }
-        ego/fenster/SetzeMindestgröße(N64(D32(ego/mindest_breite) * ego/skalierung); N64(D32(ego/mindest_höhe) * ego/skalierung)).
+        faktor | D32 = ego/skalierung * ego/schriftfaktor.
+        ego/fenster/SetzeMindestgröße(N64(D32(ego/mindest_breite) * faktor); N64(D32(ego/mindest_höhe) * faktor)).
     }
 
     ## Gibt alles zurück, auch nach einem Fehler in `Einrichten`
@@ -302,6 +314,7 @@ impl AnwendungsZustand
             ego/ui/palette/SetzeReduzierteBewegung(bewegung).
         }
         ego/ui/system = Fenster/Systemwerte().
+        ego/ui/palette/SetzeKontrast(KontrastVon(&ego/ui/system)).
     }
 
     ## Das Fenster hat eine neue Größe; minimiert ist sie 0 mal 0 und es wird nichts gezeichnet
@@ -524,6 +537,7 @@ impl AnwendungsZustand
         wenn ego/ende ∨ ¬ego/fenster/IstOffen() { ergo unwahr. }
         delta | D32 = D32(ego/uhr/Neustarten()/AlsSekunden()).
         wenn ego/erstes { delta = 0,0. }
+        wenn ego/schriftfaktor != ego/ui/Schriftfaktor() { ego/Begrenzen(). }
         ego/ui/BeginneEinzelbild(D32(ego/px_breite); D32(ego/px_höhe); ego/skalierung; delta).
         ergo wahr.
     }

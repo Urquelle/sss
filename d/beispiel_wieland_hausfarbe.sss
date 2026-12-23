@@ -1,0 +1,49 @@
+## Hausfarbe, Dichte, Schriftfaktor und eigene Token für Wieland (std/wieland, `Palettenvorgabe`)
+##
+##     e/sss d/beispiel_wieland_hausfarbe.sss
+##
+## Ohne Fenster: Das Programm setzt eine Hausfarbe und schreibt auf, was Wieland daraus macht. In einer Anwendung geht
+## dasselbe mit `Anwendungsstil/vorgabe` oder später mit `ui/palette/SetzeVorgabe`.
+
+#import "std/wieland.sss".
+#import "std/grafik/bild.sss".
+#import "std/ea.sss".
+#import "std/kern.sss".
+
+##* Läuft bei jedem Wechsel von Modus oder Akzent über die fertige Farbtafel
+KräftigerRahmen || (tafel | *Farbtafel; modus | Farbmodus)
+{
+    wenn modus == /Hell { tafel/Setze(/Rahmen; Grau(0,80)). }
+}
+
+Zeige || (p | *Palette; name | Text)
+{
+    ## auf einmal ans Ende der Überblendung
+    p/Schritt(1,0).
+    a | Farbe = p/Farbe(/Akzent).
+    AusgabeZeile(»{}: Akzent {} {} {}, Schrift darauf {:.1} : 1, Schrift in der Farbe {:.1} : 1«; name; a/r; a/g; a/b;
+                 Kontrast(p/Farbe(/AkzentVordergrund); a); Kontrast(p/Farbe(/AkzentText); p/Farbe(/FlächeGedämpft))).
+}
+
+Ausführen || () -> G32
+{
+    p | Palette = Palette/Neu(/Hell; /Blau).
+    Zeige(&p; »Akzent Blau«).
+
+    vorgabe | Palettenvorgabe = { /akzentfarbe = /Etwas(Farbe/Rgb(255; 204; 0)); /anpassen = /Etwas(KräftigerRahmen) }.
+    p/SetzeVorgabe(vorgabe).
+    Zeige(&p; »Hausfarbe Gelb«).
+    ## Die Vorgabe bleibt beim Wechsel des Modus gültig; im Dunkeln wird sie bei Bedarf aufgehellt
+    p/SetzeModus(/Dunkel).
+    Zeige(&p; »im Dunkeln«).
+    ## So sieht es ein Benutzer, der im System hohen Kontrast eingestellt hat
+    p/SetzeKontrast(/Hoch).
+    Zeige(&p; »hoher Kontrast«).
+
+    t | *Farbtafel = &p/aktuell.
+    AusgabeZeile(»bequem: Knopf {}, Text {}, Zeile {}«; t/höhe_mittel; t/text_körper; t/Zeilenhöhe(34,0)).
+    vorgabe/dichte = /Kompakt.
+    p/SetzeVorgabe(vorgabe).
+    AusgabeZeile(»kompakt: Knopf {}, Text {}, Zeile {}«; t/höhe_mittel; t/text_körper; t/Zeilenhöhe(34,0)).
+    ergo 0.
+}

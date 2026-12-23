@@ -318,7 +318,7 @@ AkzentHell || (a | Akzent) -> AkzentWerte
         /Violett   => AW(7817215; 5581006; 16777215; 7817215; 16777215; 33).
         /Blau      => AW(353007; 478647; 16777215; 353007; 16777215; 31).
         /Grün      => AW(34379; 27702; 16777215; 34379; 16777215; 33).
-        /Bernstein => AW(15969568; 10248960; 2103565; 15573274; 2759683; 41).
+        /Bernstein => AW(15969568; 14259216; 2103565; 15573274; 2759683; 41).
         /Orange    => AW(12735232; 10763520; 16777215; 12735232; 16777215; 33).
         /Koralle   => AW(13713466; 11610406; 16777215; 13713466; 16777215; 36).
         /Rosa      => AW(13775494; 11671662; 16777215; 13775494; 16777215; 36).
@@ -366,6 +366,8 @@ Farbtafel || schablone
     ##* Überschriften Stufe 1 bis 4
     überschrift | [4]D32.
 
+    dichte | Dichte.
+
     schatten_ruhend    | Schatten.
     schatten_erhöht    | Schatten.
     schatten_schwebend | Schatten.
@@ -373,6 +375,38 @@ Farbtafel || schablone
 
 ##* Das 4-pt-Raster: Vielfache von 4 Punkten
 RASTER_PUNKT || 4,0.
+
+##* Wie eng die Oberfläche steht: `/Kompakt` hat niedrigere Zeilen und Steuerelemente und Schrift, die einen Punkt
+##* kleiner ist. Klickziele bleiben mindestens 24 Punkte hoch.
+Dichte || variante(N8)
+{
+    Bequem.
+    Kompakt.
+}
+
+##* Wie stark sich Schrift, Ränder und Zustände abheben: `/Normal` erfüllt WCAG AA, `/Hoch` (hoher Kontrast im System)
+##* gibt Schrift mindestens 7 : 1 und jedem Rand mindestens 3 : 1
+Kontraststufe || variante(N8)
+{
+    Normal.
+    Hoch.
+}
+
+##* Was ein Programm an der Palette ändert. Die Vorgabe bleibt über `SetzeModus` und `SetzeAkzent` hinweg gültig.
+##*
+##*     ui/palette/SetzeVorgabe({ /akzentfarbe = /Etwas(Farbe/Rgb(0; 94; 184)); /dichte = /Kompakt })
+Palettenvorgabe || schablone
+{
+    ##* Hausfarbe statt eines der acht Akzente. Die Schrift darauf, die leise Tönung und die Farben für Schalter und
+    ##* Fokus werden daraus errechnet; im dunklen Modus wird sie so weit nötig aufgehellt
+    akzentfarbe | Option[Farbe].
+    dichte | Dichte.
+    ##* Vergrößert die Oberfläche samt aller Schrift (0: Einstellung des Systems). Erlaubt sind 0,5 bis 3
+    schriftfaktor | D32.
+    ##* Ändert die fertige Farbtafel, etwa einzelne Token: `Anpassen || (tafel | *Farbtafel; modus | Farbmodus) { … }`.
+    ##* Läuft bei jedem Wechsel von Modus, Akzent oder Kontrast; für die Kontraste ist dann das Programm zuständig
+    anpassen | Option[(*Farbtafel; Farbmodus)].
+}
 
 impl Farbtafel
 {
@@ -384,6 +418,20 @@ impl Farbtafel
     Setze || (*ego; token | FarbToken; farbe | Farbe)
     {
         ego/farben[N64(token)] = farbe.
+    }
+
+    ##* Höhe einer Listenzeile oder Leiste, die bequem `punkte` hoch ist; kompakt nie unter 24, dem kleinsten Klickziel
+    Zeilenhöhe || (*ego; punkte | D32) -> D32
+    {
+        wenn ego/dichte == /Bequem { ergo punkte. }
+        ergo Max(Boden(punkte * 0,85 + 0,5); Min(punkte; 24,0)).
+    }
+
+    ##* Schriftgröße neben den Stufen `text_xs` bis `text_groß`; kompakt einen Punkt kleiner, aber nicht unter 9
+    Schriftgröße || (*ego; punkte | D32) -> D32
+    {
+        wenn ego/dichte == /Bequem { ergo punkte. }
+        ergo Max(punkte - 1,0; Min(punkte; 9,0)).
     }
 
     ##* Schatten einer Erhebungsstufe
@@ -421,9 +469,75 @@ SchattenEbene || (dy | D32; unschärfe | D32; ausbreitung | D32; deckkraft | D32
     ergo erg.
 }
 
-##* Baut die Farbtafel für einen Modus und einen Akzent
-BaueFarbtafel || (modus | Farbmodus; akzent | Akzent) -> Farbtafel
+##* Weiß oder fast Schwarz, je nachdem, was auf `grund` mindestens `verhältnis` erreicht; Weiß hat Vorrang
+SchriftAuf || (grund | Farbe; verhältnis | D32) -> Farbe
 {
+    weiß | Farbe = Grau(1,0).
+    wenn Kontrast(weiß; grund) >= verhältnis { ergo weiß. }
+    dunkel | Farbe = Grau(0,18).
+    wenn Kontrast(dunkel; grund) >= verhältnis { ergo dunkel. }
+    schwarz | Farbe = Grau(0,0).
+    wenn Kontrast(schwarz; grund) >= Kontrast(weiß; grund) { ergo schwarz. }
+    ergo weiß.
+}
+
+##* Unter dieser Buntheit gilt eine Hausfarbe als Grau und hat keinen brauchbaren Farbton
+BUNT_MIN || 0,03.
+
+##* Setzt die Token des Akzents nach der Hausfarbe `farbe`
+SetzeHausfarbe || (p | *Farbtafel; farbe | Farbe; modus | Farbmodus)
+{
+    haus | Farbe = farbe.
+    haus/a = 255.
+    lab | Oklab = ZuOklab(haus).
+    leise | D32 = 0,13.
+    wenn modus == /Dunkel
+    {
+        ## wie bei den acht Akzenten: im Dunkeln hell genug für Schrift und Flächen
+        lab/l = Max(lab/l; 0,70).
+        leise = 0,20.
+    }
+    akzent | Farbe = haus.
+    wenn modus == /Dunkel { akzent = AusOklab(lab; 1,0). }
+    vorne | Farbe = SchriftAuf(akzent; 4,5).
+    ## beim Darüberfahren weg von der Schrift, damit sie lesbar bleibt
+    wenn Leuchtdichte(vorne) > Leuchtdichte(akzent) { lab/l = Max(lab/l - 0,06; 0,0). }
+    sonst { lab/l = Min(lab/l + 0,06; 1,0). }
+    p/Setze(/Akzent; akzent).
+    p/Setze(/AkzentStark; AusOklab(lab; 1,0)).
+    p/Setze(/AkzentLeise; MitAlpha(haus; leise)).
+    p/Setze(/AkzentVordergrund; vorne).
+    p/Setze(/SteuerAktiv; haus).
+}
+
+##* Hebt Schrift, Ränder und Töne für hohen Kontrast an
+HebeKontrast || (p | *Farbtafel; modus | Farbmodus)
+{
+    p/Setze(/Vordergrund; Grau(0,0)).
+    wenn modus == /Dunkel { p/Setze(/Vordergrund; Grau(1,0)). }
+    grund | Farbe = p/Farbe(/FlächeGedämpft).
+    p/Setze(/TextSekundär; Lesbar(p/Farbe(/TextSekundär); grund; 8,5)).
+    p/Setze(/TextGedämpft; Lesbar(p/Farbe(/TextGedämpft); grund; 7,0)).
+    p/Setze(/RahmenStark; Lesbar(p/Farbe(/RahmenStark); grund; 4,5)).
+    p/Setze(/Rahmen; Lesbar(p/Farbe(/Rahmen); grund; 3,5)).
+    p/Setze(/RahmenLeise; Lesbar(p/Farbe(/RahmenLeise); grund; 3,0)).
+    töne | [4]FarbToken = { FarbToken/Erfolg; FarbToken/Warnung; FarbToken/Gefahr; FarbToken/Hinweis }.
+    für ton | töne
+    {
+        f | Farbe = p/Farbe(ton).
+        p/Setze(ton; Lesbar(f; Überlagert(MitAlpha(f; 0,14); grund); 7,5)).
+    }
+}
+
+##* Baut die Farbtafel für einen Modus und einen Akzent, mit der Vorgabe des Programms und der Kontraststufe des Systems
+BaueFarbtafel || (modus | Farbmodus; akzent | Akzent; vorgabe | Palettenvorgabe = {}; kontrast | Kontraststufe = /Normal)
+    -> Farbtafel
+{
+    schrift_soll | D32 = 4,5.
+    umriss_soll | D32 = 3,0.
+    schweben | D32 = 0,05.
+    gedrückt | D32 = 0,075.
+    wenn kontrast == /Hoch { schrift_soll = 7,0. umriss_soll = 4,5. schweben = 0,10. gedrückt = 0,16. }
     p | Farbtafel = {}.
     dunkel | Bool = weiche modus { /Dunkel => wahr. /Hell => unwahr. }.
 
@@ -484,13 +598,28 @@ BaueFarbtafel || (modus | Farbmodus; akzent | Akzent) -> Farbtafel
     p/Setze(/Warnung; bernstein).
     p/Setze(/Gefahr; gefahr).
     p/Setze(/Hinweis; sky).
-    p/Setze(/Schweben; MitAlpha(p/Farbe(/Vordergrund); 0,05)).
-    p/Setze(/Aktiv; MitAlpha(p/Farbe(/Vordergrund); 0,075)).
+    wenn kontrast == /Hoch { HebeKontrast(&p; modus). }
+    p/Setze(/Schweben; MitAlpha(p/Farbe(/Vordergrund); schweben)).
+    p/Setze(/Aktiv; MitAlpha(p/Farbe(/Vordergrund); gedrückt)).
 
-    ## Akzent; neutral ist ein Grau
+    ## Akzent; neutral ist ein Grau, und eine graue Hausfarbe zählt hier wie neutral
     hintergrund | Farbe = p/Farbe(/Hintergrund).
     reihe_farbton | D32 = 250,0.
-    wenn akzent == /Neutral
+    bunt | Bool = akzent != /Neutral.
+    eigene | Bool = unwahr.
+    weiche vorgabe/akzentfarbe
+    {
+        /Etwas(f) =>
+        {
+            eigene = wahr.
+            SetzeHausfarbe(&p; f; modus).
+            lab | Oklab = ZuOklab(f).
+            bunt = Wurzel(lab/a * lab/a + lab/b * lab/b) >= BUNT_MIN.
+            reihe_farbton = Atan2(lab/b; lab/a) * 180,0 : PI.
+        }
+        /Nichts => {}
+    }
+    wenn ¬eigene ∧ akzent == /Neutral
     {
         mitte | D32 = 0,33.
         stark | D32 = 0,24.
@@ -501,7 +630,7 @@ BaueFarbtafel || (modus | Farbmodus; akzent | Akzent) -> Farbtafel
         p/Setze(/AkzentLeise; Oklch(mitte; 0,0; 0,0; leise_deckkraft)).
         p/Setze(/AkzentVordergrund; hintergrund).
     }
-    sonst
+    sonst wenn ¬eigene
     {
         w | AkzentWerte = AkzentHell(akzent).
         wenn dunkel { w = AkzentDunkel(akzent). }
@@ -518,14 +647,22 @@ BaueFarbtafel || (modus | Farbmodus; akzent | Akzent) -> Farbtafel
     }
     ## was sich abheben muss, wird gegen die ungünstigste Fläche gemessen: die gedämpfte
     gedämpft | Farbe = p/Farbe(/FlächeGedämpft).
-    p/Setze(/AkzentText; Lesbar(p/Farbe(/Akzent); Überlagert(p/Farbe(/AkzentLeise); gedämpft); 4,5)).
-    p/Setze(/SteuerAktiv; Lesbar(p/Farbe(/SteuerAktiv); gedämpft; 3,0)).
+    ## die Schrift in der Akzentfarbe steht auf der Fläche und auf ihrer Tönung, die auch dunkler als die Fläche sein kann
+    p/Setze(/AkzentText; Lesbar(p/Farbe(/Akzent); Überlagert(p/Farbe(/AkzentLeise); gedämpft); schrift_soll)).
+    p/Setze(/AkzentText; Lesbar(p/Farbe(/AkzentText); gedämpft; schrift_soll)).
+    p/Setze(/SteuerAktiv; Lesbar(p/Farbe(/SteuerAktiv); gedämpft; umriss_soll)).
+    wenn eigene
+    {
+        p/Setze(/SteuerZeichen; SchriftAuf(p/Farbe(/SteuerAktiv); 3,0)).
+        p/Setze(/SteuerKnopfAktiv; p/Farbe(/SteuerZeichen)).
+    }
     ## neutral ist der Fokus blau: Ein Grau wäre vom Rand eines Felds kaum zu unterscheiden
     p/Setze(/Fokusring; p/Farbe(/SteuerAktiv)).
-    wenn akzent == /Neutral
+    wenn ¬bunt
     {
         p/Setze(/Fokusring; Oklch(0,55; 0,15; 250,0)).
         wenn dunkel { p/Setze(/Fokusring; Oklch(0,73; 0,15; 250,0)). }
+        p/Setze(/Fokusring; Lesbar(p/Farbe(/Fokusring); gedämpft; umriss_soll)).
     }
 
     ## Datenreihen: gleiche Helligkeit und Buntheit, nur der Farbton unterscheidet; so gedreht, dass die
@@ -534,7 +671,7 @@ BaueFarbtafel || (modus | Farbmodus; akzent | Akzent) -> Farbtafel
     reihen_dunkel | [6]N32 = { 7581681; 15176556; 5948057; 10723569; 13738575; 14781621 }.
     töne | [6]D32 = { 252,0; 45,0; 163,0; 285,0; 77,0; 350,0 }.
     erste | N64 = 0.
-    wenn akzent != /Neutral
+    wenn bunt
     {
         bester | D32 = 1000000,0.
         für i | 0..6
@@ -570,6 +707,26 @@ BaueFarbtafel || (modus | Farbmodus; akzent | Akzent) -> Farbtafel
     p/überschrift[1] = 28,0.
     p/überschrift[2] = 22,0.
     p/überschrift[3] = 17,0.
+    wenn vorgabe/dichte == /Kompakt
+    {
+        p/dichte = /Kompakt.
+        p/höhe_klein = 26,0.
+        p/höhe_mittel = 30,0.
+        p/höhe_groß = 38,0.
+        p/text_xs = 10,0.
+        p/text_sm = 11,0.
+        p/text_körper = 12,0.
+        p/text_groß = 14,0.
+        p/überschrift[0] = 30,0.
+        p/überschrift[1] = 24,0.
+        p/überschrift[2] = 19,0.
+        p/überschrift[3] = 15,0.
+    }
+    weiche vorgabe/anpassen
+    {
+        /Etwas(f) => { f(&p; modus). }
+        /Nichts => {}
+    }
     ergo p.
 }
 
@@ -760,12 +917,32 @@ impl Feder
 ## Palette: Modus, Akzent, Überblendung und reduzierte Bewegung
 ## ---------------------------------------------------------------------------
 
+GleicheVorgabe || (a | *Palettenvorgabe; b | *Palettenvorgabe) -> Bool
+{
+    wenn a/dichte != b/dichte ∨ a/schriftfaktor != b/schriftfaktor { ergo unwahr. }
+    farbe | Bool = weiche a/akzentfarbe
+    {
+        /Etwas(x) => weiche b/akzentfarbe { /Etwas(y) => x/r == y/r ∧ x/g == y/g ∧ x/b == y/b. /Nichts => unwahr. }.
+        /Nichts   => b/akzentfarbe == /Nichts.
+    }.
+    anpassen | Bool = weiche a/anpassen
+    {
+        /Etwas(f) => weiche b/anpassen { /Etwas(g) => f == g. /Nichts => unwahr. }.
+        /Nichts   => b/anpassen == /Nichts.
+    }.
+    ergo farbe ∧ anpassen.
+}
+
 ##* Das aktuelle Erscheinungsbild. `aktuell` ist das, was gezeichnet wird; beim Wechsel von Modus oder
 ##* Akzent blendet es in `DAUER_PALETTE` von `von` nach `ziel` über.
 Palette || schablone
 {
     modus    | Farbmodus.
     akzent   | Akzent.
+    ##* Was das Programm geändert haben will (`SetzeVorgabe`)
+    vorgabe  | Palettenvorgabe.
+    ##* `/Hoch`, wenn der Benutzer im System hohen Kontrast eingestellt hat (`SetzeKontrast`)
+    kontrast | Kontraststufe.
     von      | Farbtafel.
     ziel     | Farbtafel.
     aktuell  | Farbtafel.
@@ -776,12 +953,15 @@ Palette || schablone
 
 impl Palette
 {
-    Neu || (modus | Farbmodus = /Hell; akzent | Akzent = /Neutral) -> Ego
+    Neu || (modus | Farbmodus = /Hell; akzent | Akzent = /Neutral; vorgabe | Palettenvorgabe = {};
+            kontrast | Kontraststufe = /Normal) -> Ego
     {
         erg | Ego = {}.
         erg/modus = modus.
         erg/akzent = akzent.
-        erg/ziel = BaueFarbtafel(modus; akzent).
+        erg/vorgabe = vorgabe.
+        erg/kontrast = kontrast.
+        erg/ziel = BaueFarbtafel(modus; akzent; vorgabe; kontrast).
         erg/von = erg/ziel.
         erg/aktuell = erg/ziel.
         erg/zeit = DAUER_PALETTE.
@@ -793,20 +973,42 @@ impl Palette
         ergo ego/aktuell/farben[N64(token)].
     }
 
+    ## Baut die Farbtafel neu und beginnt den Übergang. Nur Farben blenden über: Halbe Schriftgrößen würden den Satz in
+    ## jedem Einzelbild neu umbrechen
+    Erneuere || (*ego)
+    {
+        ego/von = ego/aktuell.
+        ego/ziel = BaueFarbtafel(ego/modus; ego/akzent; ego/vorgabe; ego/kontrast).
+        ego/aktuell = ego/ziel.
+        ego/zeit = DAUER_PALETTE.
+        wenn ego/reduzierte_bewegung { ergo. }
+        ego/aktuell/farben = ego/von/farben.
+        ego/zeit = 0,0.
+    }
+
     ##* Beginnt einen Übergang zur Farbtafel von `modus` und `akzent`
     Wähle || (*ego; modus | Farbmodus; akzent | Akzent)
     {
         wenn modus == ego/modus ∧ akzent == ego/akzent { ergo. }
         ego/modus = modus.
         ego/akzent = akzent.
-        ego/von = ego/aktuell.
-        ego/ziel = BaueFarbtafel(modus; akzent).
-        ego/zeit = 0,0.
-        wenn ego/reduzierte_bewegung
-        {
-            ego/aktuell = ego/ziel.
-            ego/zeit = DAUER_PALETTE.
-        }
+        ego/Erneuere().
+    }
+
+    ##* Hausfarbe, Dichte, Schriftfaktor und eigene Token. Gilt, bis eine andere Vorgabe kommt; `{}` nimmt alles zurück.
+    ##* Dieselbe Vorgabe noch einmal zu setzen, kostet nichts.
+    SetzeVorgabe || (*ego; vorgabe | Palettenvorgabe)
+    {
+        wenn GleicheVorgabe(&vorgabe; &ego/vorgabe) { ergo. }
+        ego/vorgabe = vorgabe.
+        ego/Erneuere().
+    }
+
+    SetzeKontrast || (*ego; kontrast | Kontraststufe)
+    {
+        wenn kontrast == ego/kontrast { ergo. }
+        ego/kontrast = kontrast.
+        ego/Erneuere().
     }
 
     SetzeModus || (*ego; modus | Farbmodus)

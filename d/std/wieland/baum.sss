@@ -683,7 +683,7 @@ impl Wieland
         zeilen | Liste[BaumZeilenEintrag] = ego/BaumZeilen(knoten; wurzel; &laden).
         anzahl | N64 = zeilen/länge.
         zh | D32 = stil/zeilenhöhe.
-        wenn zh <= 0,0 { zh = 30,0. }
+        wenn zh <= 0,0 { zh = ego/Maße()/Zeilenhöhe(30,0). }
         zug | Baumzug = {}.
         wenn stil/ziehbar { zug = ego/BaumZiehen(z; id; knoten; wurzel; zeilen/Sicht(); zh; stil/regel). }
         sonst { z/zieht = unwahr. }

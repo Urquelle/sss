@@ -105,6 +105,7 @@ impl Wieland
     ##* Doppelklick und Eingabe öffnen. Nur sichtbare Zeilen entstehen.
     Problemliste || (*ego; beschriftung | Text; probleme | []Problem; gewählt | *G32; stil | ProblemlistenStil = {}) -> ProblemlistenErgebnis
     {
+        zh | D32 = ego/Maße()/Zeilenhöhe(PROBLEM_ZEILE).
         id | Kennung = ego/Kennung(beschriftung).
         fid | Kennung = ego/KennungAus(id; »feld«).
         liste | Kennung = ego/KennungAus(id; »zeilen«).
@@ -170,7 +171,7 @@ impl Wieland
         fi | Interaktion = ego/Interagiere(fid).
         wenn fi/fokussiert
         {
-            FaltTasten(ego; z; zeilen/Sicht(); liste; PROBLEM_ZEILE; G32(höhe : PROBLEM_ZEILE); gewählt).
+            FaltTasten(ego; z; zeilen/Sicht(); liste; zh; G32(höhe : zh); gewählt).
             wenn *gewählt >= 0 ∧ ego/NimmTaste(/Eingabe) { erg/geöffnet = *gewählt. }
         }
         eng | Bool = ego/IstEng(fid; 520,0).
@@ -201,17 +202,17 @@ impl Wieland
                 }
                 sonst
                 {
-                    erste; letzte |= ego/VirtuellerAusschnitt(liste; zeilen/länge; PROBLEM_ZEILE).
+                    erste; letzte |= ego/VirtuellerAusschnitt(liste; zeilen/länge; zh).
                     mit ego/Blätterbereich(liste; { /breite = /Füllen; /höhe = /Punkt(höhe) })
                     {
-                        wenn erste > 0 { ego/Abstandhalter(D32(erste) * PROBLEM_ZEILE). }
+                        wenn erste > 0 { ego/Abstandhalter(D32(erste) * zh). }
                         für k | erste..letzte
                         {
                             ze | *Faltzeile = &zeilen[k].
                             wenn ze/nr < 0 { ego/ProblemKopf(fid; liste; z; ze; gewählt). weiter. }
                             wenn ego/Problemzeile(fid; liste; z; ze; &probleme[N64(ze/nr)]; eng; gewählt) { erg/geöffnet = ze/nr. }
                         }
-                        wenn letzte < zeilen/länge { ego/Abstandhalter(D32(zeilen/länge - letzte) * PROBLEM_ZEILE). }
+                        wenn letzte < zeilen/länge { ego/Abstandhalter(D32(zeilen/länge - letzte) * zh). }
                     }
                 }
             }
@@ -222,12 +223,13 @@ impl Wieland
 
     ProblemKopf || (*ego; feld | Kennung; basis | Kennung; z | *Faltzustand; ze | *Faltzeile; gewählt | *G32)
     {
+        zh | D32 = ego/Maße()/Zeilenhöhe(PROBLEM_ZEILE).
         t | *Farbtafel = ego/Maße().
         id | Kennung = KennungNr(basis; ze/schlüssel).
         i | Interaktion = ego/BedieneFaltzeile(feld; id; z; ze; gewählt).
         ordner; name |= PfadZerlegen(ze/text).
         mit ego/Zeile({
-            /kennung = id; /interaktiv = wahr; /breite = /Füllen; /höhe = /Punkt(PROBLEM_ZEILE); /quer = /Mitte; /abstand = 6,0; /innen = { /anfang = 8,0; /ende = 10,0 };
+            /kennung = id; /interaktiv = wahr; /breite = /Füllen; /höhe = /Punkt(zh); /quer = /Mitte; /abstand = 6,0; /innen = { /anfang = 8,0; /ende = 10,0 };
             /dekor = { /füllung = Zeilenfüllung(ego; id; i/schwebt; z/IstGewählt(ze; *gewählt)) }
         })
         {
@@ -240,12 +242,13 @@ impl Wieland
 
     Problemzeile || (*ego; feld | Kennung; basis | Kennung; z | *Faltzustand; ze | *Faltzeile; p | *Problem; eng | Bool; gewählt | *G32) -> Bool
     {
+        zh | D32 = ego/Maße()/Zeilenhöhe(PROBLEM_ZEILE).
         t | *Farbtafel = ego/Maße().
         id | Kennung = KennungNr(basis; ze/schlüssel).
         i | Interaktion = ego/BedieneFaltzeile(feld; id; z; ze; gewählt).
         symbol; farbe |= ProblemZeichen(p/art).
         mit ego/Zeile({
-            /kennung = id; /interaktiv = wahr; /breite = /Füllen; /höhe = /Punkt(PROBLEM_ZEILE); /quer = /Mitte; /abstand = 8,0; /innen = { /anfang = 27,0; /ende = 10,0 };
+            /kennung = id; /interaktiv = wahr; /breite = /Füllen; /höhe = /Punkt(zh); /quer = /Mitte; /abstand = 8,0; /innen = { /anfang = 27,0; /ende = 10,0 };
             /dekor = { /füllung = Zeilenfüllung(ego; id; i/schwebt; *gewählt == ze/nr) }
         })
         {
@@ -469,7 +472,7 @@ impl Wieland
         rand | Farbe = {}.
         wenn i/fokus_sichtbar { rand = ego/Farbe(/Fokusring). }
         ergo ego/Zeile({
-            /kennung = id; /interaktiv = wahr; /fokussierbar = wahr; /breite = /Füllen; /höhe = /Punkt(32,0); /quer = /Mitte; /abstand = 8,0;
+            /kennung = id; /interaktiv = wahr; /fokussierbar = wahr; /breite = /Füllen; /höhe = /Punkt(ego/Maße()/Zeilenhöhe(32,0)); /quer = /Mitte; /abstand = 8,0;
             /innen = { /anfang = 12,0 + einzug; /ende = 14,0 };
             /dekor = { /füllung = Zeilenfüllung(ego; id; i/schwebt); /rand_farbe = rand; /rand_breite = 2,0 }
         }).
@@ -698,6 +701,7 @@ impl Wieland
     ##* Eingabe öffnen. In schmalen Fenstern bleibt nur die Spalte der Zeilen.
     Abdeckung || (*ego; beschriftung | Text; dateien | []Dateiabdeckung; gewählt | *G32; stil | AbdeckungStil = {}) -> AbdeckungErgebnis
     {
+        zh | D32 = ego/Maße()/Zeilenhöhe(ABDECKUNG_ZEILE).
         id | Kennung = ego/Kennung(beschriftung).
         fid | Kennung = ego/KennungAus(id; »feld«).
         liste | Kennung = ego/KennungAus(id; »zeilen«).
@@ -717,7 +721,7 @@ impl Wieland
         fi | Interaktion = ego/Interagiere(fid).
         wenn fi/fokussiert
         {
-            FaltTasten(ego; z; zeilen/Sicht(); liste; ABDECKUNG_ZEILE; G32(höhe : ABDECKUNG_ZEILE); gewählt).
+            FaltTasten(ego; z; zeilen/Sicht(); liste; zh; G32(höhe : zh); gewählt).
             wenn *gewählt >= 0 ∧ ego/NimmTaste(/Eingabe) { erg/geöffnet = *gewählt. }
         }
         spalten | N64 = 3.
@@ -732,7 +736,7 @@ impl Wieland
                     ego/Textfeld(»Dateien filtern«; &z/suche; { /eigene_eingabe = wahr; /größe = /Klein; /platzhalter = »Dateien filtern«; /symbol = /Etwas(/Suche) }).
                 }
                 mit ego/Zeile({
-                    /breite = /Füllen; /höhe = /Punkt(30,0); /quer = /Mitte; /abstand = 12,0; /innen = { /anfang = 10,0; /ende = 14,0 };
+                    /breite = /Füllen; /höhe = /Punkt(ego/Maße()/Zeilenhöhe(30,0)); /quer = /Mitte; /abstand = 12,0; /innen = { /anfang = 10,0; /ende = 14,0 };
                     /dekor = { /füllung = ego/Farbe(/FlächeGedämpft) }
                 })
                 {
@@ -750,16 +754,16 @@ impl Wieland
                 }
                 sonst
                 {
-                    erste; letzte |= ego/VirtuellerAusschnitt(liste; zeilen/länge; ABDECKUNG_ZEILE).
+                    erste; letzte |= ego/VirtuellerAusschnitt(liste; zeilen/länge; zh).
                     mit ego/Blätterbereich(liste; { /breite = /Füllen; /höhe = /Punkt(höhe) })
                     {
-                        wenn erste > 0 { ego/Abstandhalter(D32(erste) * ABDECKUNG_ZEILE). }
+                        wenn erste > 0 { ego/Abstandhalter(D32(erste) * zh). }
                         für k | erste..letzte
                         {
                             ze | *Faltzeile = &zeilen[k].
                             wenn ego/Abdeckungszeile(fid; liste; z; ze; &knoten[ze/anzahl]; spalten; &stil; gewählt) { erg/geöffnet = ze/nr. }
                         }
-                        wenn letzte < zeilen/länge { ego/Abstandhalter(D32(zeilen/länge - letzte) * ABDECKUNG_ZEILE). }
+                        wenn letzte < zeilen/länge { ego/Abstandhalter(D32(zeilen/länge - letzte) * zh). }
                     }
                 }
             }
@@ -801,11 +805,12 @@ impl Wieland
     Abdeckungszeile || (*ego; feld | Kennung; basis | Kennung; z | *Faltzustand; ze | *Faltzeile; k | *AbdeckungKnoten; spalten | N64; stil | *AbdeckungStil;
                         gewählt | *G32) -> Bool
     {
+        zh | D32 = ego/Maße()/Zeilenhöhe(ABDECKUNG_ZEILE).
         t | *Farbtafel = ego/Maße().
         id | Kennung = KennungNr(basis; ze/schlüssel).
         i | Interaktion = ego/BedieneFaltzeile(feld; id; z; ze; gewählt).
         mit ego/Zeile({
-            /kennung = id; /interaktiv = wahr; /breite = /Füllen; /höhe = /Punkt(ABDECKUNG_ZEILE); /quer = /Mitte; /abstand = 12,0; /innen = { /anfang = 10,0; /ende = 14,0 };
+            /kennung = id; /interaktiv = wahr; /breite = /Füllen; /höhe = /Punkt(zh); /quer = /Mitte; /abstand = 12,0; /innen = { /anfang = 10,0; /ende = 14,0 };
             /dekor = { /füllung = Zeilenfüllung(ego; id; i/schwebt; z/IstGewählt(ze; *gewählt)) }
         })
         {

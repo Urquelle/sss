@@ -46,6 +46,10 @@ Galerie || schablone
     seite | G32.
     modus | G32.
     richtung | G32.
+    ## Einstellungen: Hausfarbe, Dichte und Schriftfaktor (`Palettenvorgabe`)
+    mit_hausfarbe | Bool.
+    hausfarbe | Farbe.
+    dichte, schriftgröße | G32.
 
     ## Eingaben
     email | Textwirt.
@@ -200,6 +204,7 @@ impl Galerie
         g/betrag = 1999.
         g/obst[1] = wahr.
         g/farbe = Farbe/Rgb(40; 120; 220).
+        g/hausfarbe = Farbe/Rgb(0; 94; 184).
         g/zeit = { /stunde = 9; /minute = 30 }.
         g/pegel = 0,5.
         g/lautstärke = 35,0.
@@ -543,6 +548,27 @@ EinstellungenSeite || (ui | *Wieland; g | *Galerie)
     {
         wenn g/richtung == 1 { ui/SetzeRichtung(/Rnl). } sonst { ui/SetzeRichtung(/Lnr). }
     }
+    dichten | [2]Text = { »Bequem«; »Kompakt« }.
+    ui/Segmentauswahl(»Dichte##dichte«; dichten; &g/dichte).
+    größen | [4]Text = { »System«; »100 %«; »125 %«; »150 %« }.
+    ui/Segmentauswahl(»Schriftgröße##schriftgröße«; größen; &g/schriftgröße).
+    mit ui/Zeile({ /abstand = 12,0; /quer = /Mitte })
+    {
+        ui/Schalter(»Hausfarbe statt Akzent##hausfarbe«; &g/mit_hausfarbe).
+        wenn g/mit_hausfarbe { ui/Farbwähler(»Hausfarbe##hausfarbe_wahl«; &g/hausfarbe; { /breite = /Punkt(120,0) }). }
+    }
+    mit ui/Zeile({ /abstand = 8,0; /quer = /Mitte })
+    {
+        ui/Knopf(»Hauptknopf##probe«; { /art = /Primär }).
+        ui/Knopf(»Zweitknopf##probe2«).
+        ui/Abzeichen(»Abzeichen«; /Akzent).
+        ui/Text(»Schrift in der Akzentfarbe«; {}; /AkzentText).
+    }
+    faktoren | [4]D32 = { 0,0; 1,0; 1,25; 1,5 }.
+    vorgabe | Palettenvorgabe = { /schriftfaktor = faktoren[N64(g/schriftgröße)] }.
+    wenn g/dichte == 1 { vorgabe/dichte = /Kompakt. }
+    wenn g/mit_hausfarbe { vorgabe/akzentfarbe = /Etwas(g/hausfarbe). }
+    ui/palette/SetzeVorgabe(vorgabe).
     ui/Hinweiskasten(/Info; »Alles bleibt erhalten«; »Die Werte der anderen Register gehen beim Wechsel nicht verloren.«).
 }
 

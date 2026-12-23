@@ -551,6 +551,7 @@ impl Wieland
     ##* Pfad, Methode und Beschreibung; Hoch und Runter wandern, Links und Rechts klappen, Eingabe probiert aus.
     Schnittstellenliste || (*ego; beschriftung | Text; endpunkte | []Endpunkt; gewählt | *G32; stil | SchnittstellenStil = {}) -> SchnittstellenErgebnis
     {
+        zh | D32 = ego/Maße()/Zeilenhöhe(ENDPUNKT_ZEILE).
         id | Kennung = ego/Kennung(beschriftung).
         fid | Kennung = ego/KennungAus(id; »feld«).
         liste | Kennung = ego/KennungAus(id; »zeilen«).
@@ -607,7 +608,7 @@ impl Wieland
         fi | Interaktion = ego/Interagiere(fid).
         wenn fi/fokussiert
         {
-            FaltTasten(ego; z; zeilen/Sicht(); liste; ENDPUNKT_ZEILE; G32(höhe : ENDPUNKT_ZEILE); gewählt).
+            FaltTasten(ego; z; zeilen/Sicht(); liste; zh; G32(höhe : zh); gewählt).
             wenn *gewählt >= 0 ∧ ego/NimmTaste(/Eingabe) { erg/ausprobieren = *gewählt. }
         }
         eng | Bool = ego/IstEng(fid; 560,0).
@@ -627,10 +628,10 @@ impl Wieland
                 }
                 sonst
                 {
-                    erste; letzte |= ego/VirtuellerAusschnitt(liste; zeilen/länge; ENDPUNKT_ZEILE).
+                    erste; letzte |= ego/VirtuellerAusschnitt(liste; zeilen/länge; zh).
                     mit ego/Blätterbereich(liste; { /breite = /Füllen; /höhe = /Punkt(höhe) })
                     {
-                        wenn erste > 0 { ego/Abstandhalter(D32(erste) * ENDPUNKT_ZEILE). }
+                        wenn erste > 0 { ego/Abstandhalter(D32(erste) * zh). }
                         für k | erste..letzte
                         {
                             ze | *Faltzeile = &zeilen[k].
@@ -639,7 +640,7 @@ impl Wieland
                             wenn ze/teil < 0 { ego/Endpunktzeile(fid; liste; z; ze; e; eng; gewählt). weiter. }
                             wenn ego/Endpunktteil(ze; e; eng) { erg/ausprobieren = ze/nr. }
                         }
-                        wenn letzte < zeilen/länge { ego/Abstandhalter(D32(zeilen/länge - letzte) * ENDPUNKT_ZEILE). }
+                        wenn letzte < zeilen/länge { ego/Abstandhalter(D32(zeilen/länge - letzte) * zh). }
                     }
                 }
             }
@@ -650,11 +651,12 @@ impl Wieland
 
     Endpunktgruppe || (*ego; feld | Kennung; basis | Kennung; z | *Faltzustand; ze | *Faltzeile; gewählt | *G32)
     {
+        zh | D32 = ego/Maße()/Zeilenhöhe(ENDPUNKT_ZEILE).
         t | *Farbtafel = ego/Maße().
         id | Kennung = KennungNr(basis; ze/schlüssel).
         i | Interaktion = ego/BedieneFaltzeile(feld; id; z; ze; gewählt).
         mit ego/Zeile({
-            /kennung = id; /interaktiv = wahr; /breite = /Füllen; /höhe = /Punkt(ENDPUNKT_ZEILE); /quer = /Mitte; /abstand = 6,0; /innen = { /anfang = 10,0; /ende = 14,0 };
+            /kennung = id; /interaktiv = wahr; /breite = /Füllen; /höhe = /Punkt(zh); /quer = /Mitte; /abstand = 6,0; /innen = { /anfang = 10,0; /ende = 14,0 };
             /dekor = { /füllung = Zeilenfüllung(ego; id; i/schwebt; z/IstGewählt(ze; *gewählt)) }
         })
         {
@@ -666,11 +668,12 @@ impl Wieland
 
     Endpunktzeile || (*ego; feld | Kennung; basis | Kennung; z | *Faltzustand; ze | *Faltzeile; e | *Endpunkt; eng | Bool; gewählt | *G32)
     {
+        zh | D32 = ego/Maße()/Zeilenhöhe(ENDPUNKT_ZEILE).
         t | *Farbtafel = ego/Maße().
         id | Kennung = KennungNr(basis; ze/schlüssel).
         i | Interaktion = ego/BedieneFaltzeile(feld; id; z; ze; gewählt).
         mit ego/Zeile({
-            /kennung = id; /interaktiv = wahr; /breite = /Füllen; /höhe = /Punkt(ENDPUNKT_ZEILE); /quer = /Mitte; /abstand = 10,0; /innen = { /anfang = 14,0; /ende = 14,0 };
+            /kennung = id; /interaktiv = wahr; /breite = /Füllen; /höhe = /Punkt(zh); /quer = /Mitte; /abstand = 10,0; /innen = { /anfang = 14,0; /ende = 14,0 };
             /beschneiden = wahr; /dekor = { /füllung = Zeilenfüllung(ego; id; i/schwebt; *gewählt == ze/nr) }
         })
         {
@@ -720,12 +723,13 @@ impl Wieland
     ## Eine Einzelheit eines offenen Endpunkts: ein Parameter oder zuletzt der Knopf
     Endpunktteil || (*ego; ze | *Faltzeile; e | *Endpunkt; eng | Bool) -> Bool
     {
+        zh | D32 = ego/Maße()/Zeilenhöhe(ENDPUNKT_ZEILE).
         t | *Farbtafel = ego/Maße().
         erg | Bool = unwahr.
         mit ego/Kennungsbereich(TextFormat(ego; »e{}«; ze/nr))
         {
             mit ego/Zeile({
-                /breite = /Füllen; /höhe = /Punkt(ENDPUNKT_ZEILE); /quer = /Mitte; /abstand = 10,0; /innen = { /anfang = 86,0; /ende = 14,0 }; /beschneiden = wahr;
+                /breite = /Füllen; /höhe = /Punkt(zh); /quer = /Mitte; /abstand = 10,0; /innen = { /anfang = 86,0; /ende = 14,0 }; /beschneiden = wahr;
                 /dekor = { /füllung = ego/Farbe(/FlächeGedämpft) }
             })
             {
@@ -806,6 +810,7 @@ impl Wieland
     ##* Liste. Das Feld sucht in Schlüssel und Beschreibung.
     Funktionsschalter || (*ego; beschriftung | Text; umgebungen | []Text; funktionen | []Funktion; stil | FunktionsschalterStil = {}) -> FunktionsschalterErgebnis
     {
+        zh | D32 = ego/Maße()/Zeilenhöhe(FUNKTION_ZEILE).
         id | Kennung = ego/Kennung(beschriftung).
         liste | Kennung = ego/KennungAus(id; »zeilen«).
         t | *Farbtafel = ego/Maße().
@@ -850,7 +855,7 @@ impl Wieland
                 ego/Trennlinie().
                 wenn gezeigt/länge == 0
                 {
-                    wenn funktionen/länge == 0 { ego/LeereListe(FUNKTION_ZEILE * 2,0; »Keine Funktionen«). } sonst { ego/LeereListe(FUNKTION_ZEILE * 2,0; »Nichts passt zur Suche«). }
+                    wenn funktionen/länge == 0 { ego/LeereListe(zh * 2,0; »Keine Funktionen«). } sonst { ego/LeereListe(zh * 2,0; »Nichts passt zur Suche«). }
                 }
                 sonst
                 {
@@ -859,7 +864,7 @@ impl Wieland
                     b | Kastenstil = { /art = /Spalte; /breite = /Füllen }.
                     wenn stil/höhe > 0,0
                     {
-                        erste; letzte = ego/VirtuellerAusschnitt(liste; gezeigt/länge; FUNKTION_ZEILE).
+                        erste; letzte = ego/VirtuellerAusschnitt(liste; gezeigt/länge; zh).
                         b/höhe = /Punkt(stil/höhe).
                         b/blättern = wahr.
                         b/kennung = liste.
@@ -867,9 +872,9 @@ impl Wieland
                     }
                     mit ego/Kasten(b)
                     {
-                        wenn erste > 0 { ego/Abstandhalter(D32(erste) * FUNKTION_ZEILE). }
+                        wenn erste > 0 { ego/Abstandhalter(D32(erste) * zh). }
                         für j | erste..letzte { ego/Funktionszeile(gezeigt[j]; &funktionen[gezeigt[j]]; j; von; bis; a; &stil; &erg). }
-                        wenn letzte < gezeigt/länge { ego/Abstandhalter(D32(gezeigt/länge - letzte) * FUNKTION_ZEILE). }
+                        wenn letzte < gezeigt/länge { ego/Abstandhalter(D32(gezeigt/länge - letzte) * zh). }
                     }
                 }
             }
@@ -880,10 +885,11 @@ impl Wieland
     Funktionszeile || (*ego; nr | N64; f | *Funktion; zeile | N64; von | N64; bis | N64; a | *AnteilZustand; stil | *FunktionsschalterStil;
                        erg | *FunktionsschalterErgebnis)
     {
+        zh | D32 = ego/Maße()/Zeilenhöhe(FUNKTION_ZEILE).
         t | *Farbtafel = ego/Maße().
         mit ego/Kennungsbereich(f/schlüssel)
         {
-            mit ego/Zeile({ /breite = /Füllen; /höhe = /Punkt(FUNKTION_ZEILE); /quer = /Mitte; /innen = { /anfang = 14,0; /ende = 14,0 } })
+            mit ego/Zeile({ /breite = /Füllen; /höhe = /Punkt(zh); /quer = /Mitte; /innen = { /anfang = 14,0; /ende = 14,0 } })
             {
                 mit ego/Spalte({ /breite = /Füllen; /abstand = 3,0; /innen = { /ende = 14,0 } })
                 {

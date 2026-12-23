@@ -1,6 +1,6 @@
-## Prüfprogramm (t/stdlib_prüfungen.c): std/wieland, Kontraste aller Paletten nach WCAG 2.2 (sss-h38z.1)
-## Schrift braucht 4,5 : 1 (1.4.3), Umrisse und Zustände von Steuerelementen 3 : 1 (1.4.11), je in Hell und Dunkel und mit
-## allen Akzenten.
+## Prüfprogramm (t/stdlib_prüfungen.c): std/wieland, Kontraste aller Paletten nach WCAG 2.2 (sss-h38z.1, sss-h38z.10)
+## Schrift braucht 4,5 : 1 (1.4.3), Umrisse und Zustände von Steuerelementen 3 : 1 (1.4.11), je in Hell und Dunkel, mit
+## allen Akzenten und mit Hausfarben. Bei hohem Kontrast braucht Schrift 7 : 1 (1.4.6).
 
 #import "std/wieland.sss".
 #import "std/prüf.sss".
@@ -14,6 +14,20 @@ Paar || (vorne | Farbe; grund | Farbe; soll | D32; name | Text)
 
 SCHRIFT || 4,5.
 UMRISS || 3,0.
+
+##* Bei hohem Kontrast: Schrift 7 : 1 und auch leise Ränder 3 : 1
+HochPrüfen || (p | *Farbtafel; fläche | FarbToken)
+{
+    g | Farbe = p/Farbe(fläche).
+    schrift | [8]FarbToken = {
+        FarbToken/Vordergrund; FarbToken/TextSekundär; FarbToken/TextGedämpft; FarbToken/AkzentText;
+        FarbToken/Erfolg; FarbToken/Warnung; FarbToken/Gefahr; FarbToken/Hinweis
+    }.
+    für token | schrift { Paar(p/Farbe(token); g; 7,0; »Schrift bei hohem Kontrast«). }
+    ränder | [3]FarbToken = { FarbToken/Rahmen; FarbToken/RahmenLeise; FarbToken/RahmenStark }.
+    für token | ränder { Paar(p/Farbe(token); g; UMRISS; »Rand bei hohem Kontrast«). }
+    PrüfeWahr(Kontrast(p/Farbe(/TextSekundär); g) >= Kontrast(p/Farbe(/TextGedämpft); g); »die Stufen bleiben geordnet«).
+}
 
 ##* Schrift, Zeichen und Umrisse auf einer der Flächen, auf denen Komponenten stehen
 FlächePrüfen || (p | *Farbtafel; fläche | FarbToken)
@@ -35,18 +49,36 @@ FlächePrüfen || (p | *Farbtafel; fläche | FarbToken)
     }
 }
 
-Prüfen || (modus | Farbmodus; akzent | Akzent)
+Prüfen || (modus | Farbmodus; akzent | Akzent; vorgabe | Palettenvorgabe; stufe | Kontraststufe)
 {
-    p | Farbtafel = BaueFarbtafel(modus; akzent).
+    p | Farbtafel = BaueFarbtafel(modus; akzent; vorgabe; stufe).
+    wenn stufe == /Hoch
+    {
+        HochPrüfen(&p; /Hintergrund).
+        HochPrüfen(&p; /Fläche).
+        HochPrüfen(&p; /FlächeErhöht).
+        HochPrüfen(&p; /FlächeGedämpft).
+    }
     FlächePrüfen(&p; /Hintergrund).
     FlächePrüfen(&p; /Fläche).
     FlächePrüfen(&p; /FlächeErhöht).
     FlächePrüfen(&p; /FlächeGedämpft).
     Paar(p/Farbe(/AkzentVordergrund); p/Farbe(/Akzent); SCHRIFT; »Schrift auf dem Hauptknopf«).
+    Paar(p/Farbe(/AkzentVordergrund); p/Farbe(/AkzentStark); SCHRIFT; »Schrift auf dem Hauptknopf unter dem Zeiger«).
     Paar(p/Farbe(/GefahrVordergrund); p/Farbe(/Gefahr); SCHRIFT; »Schrift auf dem Knopf Gefahr«).
     Paar(p/Farbe(/SteuerZeichen); p/Farbe(/SteuerAktiv); UMRISS; »Haken im Kästchen«).
     Paar(p/Farbe(/SteuerKnopfAktiv); p/Farbe(/SteuerAktiv); UMRISS; »Knopf des Schalters, an«).
     Paar(p/Farbe(/SteuerKnopf); p/Farbe(/RahmenStark); UMRISS; »Knopf des Schalters, aus«).
+}
+
+BeideModi || (akzent | Akzent; vorgabe | Palettenvorgabe)
+{
+    stufen | [2]Kontraststufe = { Kontraststufe/Normal; Kontraststufe/Hoch }.
+    für stufe | stufen
+    {
+        Prüfen(/Hell; akzent; vorgabe; stufe).
+        Prüfen(/Dunkel; akzent; vorgabe; stufe).
+    }
 }
 
 Ausführen || () -> G32
@@ -56,8 +88,19 @@ Ausführen || () -> G32
     }.
     für a | akzente
     {
-        Prüfen(/Hell; a).
-        Prüfen(/Dunkel; a).
+        BeideModi(a; {}).
+    }
+    ## Hausfarben, auch schwierige: sehr hell, sehr dunkel, grau, grell und solche, auf denen Weiß knapp nicht reicht
+    hausfarben | [12]N32 = {
+        24248; 16776960; 0; 16777215; 8421504; 16711680; 65280; 255; 16761035; 3342387; 7763574; 15132390
+    }.
+    für zahl | hausfarben { BeideModi(/Neutral; { /akzentfarbe = /Etwas(Hex(zahl)) }). }
+    für r | 0..4
+    {
+        für g | 0..4
+        {
+            für b | 0..4 { BeideModi(/Blau; { /akzentfarbe = /Etwas(Hex(N32(r * 85 * 65536 + g * 85 * 256 + b * 85))) }). }
+        }
     }
     #ausgabe 1618
     ergo 0.

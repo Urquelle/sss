@@ -914,6 +914,7 @@ DockÜberlagerungMaler || schablone
     titel | Text.
     satz | *Schriftsatz.
     skalierung | D32.
+    größe | D32.
     text_farbe | Farbe.
 }
 
@@ -966,7 +967,7 @@ impl Maler für DockÜberlagerungMaler
         gr | Rechteck = ego/geist_r.
         z/Schatten(gr; 8,0; 6,0; { /r = 0; /g = 0; /b = 0; /a = 55 }).
         z/RundRechteck(gr; 8,0; ego/fläche; 1,5; ego/akzent).
-        ts | Textstil = { /rolle = /Mittel; /größe = 12,0; /ellipsis = wahr }.
+        ts | Textstil = { /rolle = /Mittel; /größe = ego/größe; /ellipsis = wahr }.
         z/TextMittig(ego/satz; ego/titel; { /x = gr/x + 10,0; /y = gr/y; /breite = Max(gr/breite - 20,0; 0,0); /höhe = gr/höhe }; &ts; ego/text_farbe).
     }
 }
@@ -1221,7 +1222,7 @@ DockBaueLeistenUndTrenner || (ui | *Wieland; basis | Kennung; z | *DockZustand)
                         /Etwas(sym) => { ui/Symbolblatt(sym; 13,0; text_f). }
                         /Nichts => {}
                     }
-                    ui/Textblatt(f/anzeige/AlsText(); { /rolle = /Mittel; /größe = 12,0; /ellipsis = wahr }; text_f).
+                    ui/Textblatt(f/anzeige/AlsText(); { /rolle = /Mittel; /größe = ui/Maße()/text_sm; /ellipsis = wahr }; text_f).
                     ui/Abzeichenblatt(f/abzeichen).
                     wenn f/schließbar
                     {
@@ -1254,7 +1255,7 @@ DockBaueLeistenUndTrenner || (ui | *Wieland; basis | Kennung; z | *DockZustand)
             /geist_r = { /x = ui/MausX() + 10,0; /y = ui/MausY() + 10,0; /breite = 124,0; /höhe = 28,0 };
             /titel = ui/KopiereText(z/felder[N64(z/zieh_feld)]/anzeige/AlsText());
             /satz = ui/Schriften();
-            /skalierung = ui/skalierung;
+            /skalierung = ui/skalierung; /größe = ui/Maße()/text_sm;
             /text_farbe = ui/palette/Farbe(/Vordergrund)
         }).
         mdyn | *dyn Maler = m.

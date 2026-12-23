@@ -311,8 +311,16 @@ Palettenvorgabe || schablone
     dichte | Dichte.
     ##* Faktor auf alle Schriftgrößen (0: Einstellung des Systems)
     schriftfaktor | D32.
+    ##* Ändert einzelne Token der fertigen Farbtafel
+    anpassen | Option[(*Farbtafel; Farbmodus)].
 }
 ```
+
+*Palettenvorgabe, Dichte, Schriftfaktor und hoher Kontrast umgesetzt mit `sss-h38z.10`* (`Anwendungsstil/vorgabe`, `ui/palette/SetzeVorgabe`). Abweichungen und Ergänzungen:
+
+- Der Schriftfaktor vergrößert die ganze Oberfläche, nicht nur die Schrift. Viele Höhen und Breiten sind fest; größere Schrift allein würde darin abgeschnitten.
+- `anpassen` ist neu und löst den zweiten Teil von A1: Eigene Token überleben den Wechsel von Modus und Akzent.
+- Bei hohem Kontrast im System hat Schrift mindestens 7 : 1 und jeder Rand 3 : 1. `t/stdlib/wieland_bedienung_kontrast.sss` prüft alle Akzente und 76 Hausfarben in beiden Modi und Kontraststufen.
 
 - **System:** `Fenster/Systemwerte()` liefert Doppelklickzeit, Radzeilen, Textfaktor und hohen Kontrast. Die App-Schale reicht sie weiter. (*Umgesetzt mit `sss-h38z.10`: Der Kern hält sie in `ui/system`; Doppelklick und Mausrad richten sich danach.*)
 - **Sprache:** Eine `Sprachtafel` enthält alle eingebauten Texte, Zahlenform und Wochenbeginn. Deutsch ist der Standard, Englisch liegt bei.

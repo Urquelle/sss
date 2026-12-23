@@ -457,7 +457,7 @@ impl Wieland
         ## reicht der Platz nicht für alles, bleibt Raum für »Mehr«
         wenn z/gesamt > z/verfügbar { z/verfügbar -= MEHR_BREITE. }
         k | Kastenstil = {
-            /art = /Zeile; /quer = /Mitte; /breite = /Füllen; /höhe = /Punkt(40,0); /beschneiden = wahr;
+            /art = /Zeile; /quer = /Mitte; /breite = /Füllen; /höhe = /Punkt(ego/Maße()/Zeilenhöhe(40,0)); /beschneiden = wahr;
             /innen = { /anfang = 4,0; /ende = 4,0 }; /abstand = 2,0; /kennung = id; /gruppe = /Waagerecht; /maler = ego/Leistenlinie(/Unten; { /anfang = 4,0; /ende = 4,0 })
         }.
         weiche stil/form
@@ -663,7 +663,7 @@ impl Wieland
     {
         id | Kennung = ego/Kennung(beschriftung).
         k | Kastenstil = {
-            /art = /Zeile; /quer = /Mitte; /breite = /Füllen; /höhe = /Punkt(26,0); /beschneiden = wahr;
+            /art = /Zeile; /quer = /Mitte; /breite = /Füllen; /höhe = /Punkt(ego/Maße()/Zeilenhöhe(26,0)); /beschneiden = wahr;
             /innen = { /anfang = 8,0; /ende = 8,0 }; /abstand = 12,0; /kennung = id; /maler = ego/Leistenlinie(/Oben; { /anfang = 8,0; /ende = 8,0 })
         }.
         ego/anordnung/Öffne(k).
@@ -902,7 +902,7 @@ impl Wieland
         }).
         maler | *dyn Maler = inhalt.
         k | Kastenstil = {
-            /art = /Zeile; /quer = /Ende; /breite = /Füllen; /höhe = /Punkt(36,0); /abstand = 2,0; /beschneiden = wahr;
+            /art = /Zeile; /quer = /Ende; /breite = /Füllen; /höhe = /Punkt(ego/Maße()/Zeilenhöhe(36,0)); /abstand = 2,0; /beschneiden = wahr;
             /innen = { /anfang = 4,0; /ende = 4,0 }; /kennung = id; /maler = /Etwas(maler)
         }.
         mit ego/Kasten(k)
@@ -990,7 +990,7 @@ impl Wieland
                     }
                     ego/MeldeZugang(tid; /Reiter; b/anzeige).
                     s | Kastenstil = {
-                        /art = /Zeile; /quer = /Mitte; /höhe = /Punkt(32,0); /max_breite = 220,0; /abstand = 6,0;
+                        /art = /Zeile; /quer = /Mitte; /höhe = /Punkt(ego/Maße()/Zeilenhöhe(32,0)); /max_breite = 220,0; /abstand = 6,0;
                         /innen = { /anfang = 10,0; /ende = 6,0 };
                         /kennung = tid; /interaktiv = wahr; /fokussierbar = gewählt;
                         ## unten berührt die Lasche das Dokument

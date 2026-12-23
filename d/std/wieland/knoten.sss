@@ -534,11 +534,11 @@ impl KnotenRahmen
             wenn ¬ist_ausgang
             {
                 stelle = ui/Blatt(punkt).
-                ui/Textblatt(beschriftung; { /rolle = /Fließtext; /größe = 12,0; /ellipsis = wahr }; ui/palette/Farbe(/Vordergrund); { /breite = /Füllen }).
+                ui/Textblatt(beschriftung; { /rolle = /Fließtext; /größe = ui/Maße()/text_sm; /ellipsis = wahr }; ui/palette/Farbe(/Vordergrund); { /breite = /Füllen }).
             }
             sonst
             {
-                ui/Textblatt(beschriftung; { /rolle = /Fließtext; /größe = 12,0; /ausrichtung = /Rechts; /ellipsis = wahr }; ui/palette/Farbe(/Vordergrund); { /breite = /Füllen }).
+                ui/Textblatt(beschriftung; { /rolle = /Fließtext; /größe = ui/Maße()/text_sm; /ausrichtung = /Rechts; /ellipsis = wahr }; ui/palette/Farbe(/Vordergrund); { /breite = /Füllen }).
                 stelle = ui/Blatt(punkt).
             }
         }
@@ -696,7 +696,7 @@ impl KnoteneditorRahmen
         })
         {
             ## Der Abstand liegt am Titel: ein Maler bekommt nur die Fläche innerhalb des Innenabstands
-            ui/Textblatt(titel; { /rolle = /Mittel; /größe = 12,0; /ellipsis = wahr }; ui/palette/Farbe(/Vordergrund); {
+            ui/Textblatt(titel; { /rolle = /Mittel; /größe = ui/Maße()/text_sm; /ellipsis = wahr }; ui/palette/Farbe(/Vordergrund); {
                 /breite = /Füllen; /außen = { /anfang = 12,0; /ende = 12,0; /oben = 8,0; /unten = 8,0 }
             }).
         }

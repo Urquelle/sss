@@ -233,14 +233,14 @@ impl Maler für KurvenMaler
         }
 
         ## Achsenbeschriftungen
-        ts_achse | Textstil = { /rolle = /Festbreite; /größe = 10,0; /ausrichtung = /Rechts }.
+        ts_achse | Textstil = { /rolle = /Festbreite; /größe = t/Schriftgröße(10,0); /ausrichtung = /Rechts }.
         wenn ego/y_label/länge > 0
         {
             z/Text(ego/satz; ego/y_label; { /x = r/x + 2,0; /y = p/y; /breite = KURVE_RAND_L - 6,0; /höhe = 14,0 }; &ts_achse; t/Farbe(/TextGedämpft)).
         }
         wenn ego/x_label/länge > 0
         {
-            ts_x | Textstil = { /rolle = /Festbreite; /größe = 10,0; /ausrichtung = /Ende }.
+            ts_x | Textstil = { /rolle = /Festbreite; /größe = t/Schriftgröße(10,0); /ausrichtung = /Ende }.
             z/Text(ego/satz; ego/x_label; { /x = p/x; /y = p/y + p/höhe + 5,0; /breite = p/breite; /höhe = 14,0 }; &ts_x; t/Farbe(/TextGedämpft)).
         }
 
@@ -522,7 +522,7 @@ impl Maler für ZeitleistenMaler
         z/Linie(r/x; zeit_y; r/x + r/breite; zeit_y; 1,0; t/Farbe(/Rahmen); /Gerade).
         z/Linie(zeit_x; r/y; zeit_x; r/y + r/höhe; 1,0; t/Farbe(/Rahmen); /Gerade).
 
-        ts_kopf | Textstil = { /rolle = /Mittel; /größe = 11,5; /ellipsis = wahr }.
+        ts_kopf | Textstil = { /rolle = /Mittel; /größe = t/Schriftgröße(11,5); /ellipsis = wahr }.
         z/TextMittig(ego/satz; »Spuren«; { /x = r/x + 10,0; /y = r/y; /breite = lb - 16,0; /höhe = ZEIT_KOPF_H }; &ts_kopf; t/Farbe(/TextSekundär)).
 
         ## Zeitlineal und Markierungen
@@ -534,7 +534,7 @@ impl Maler für ZeitleistenMaler
             sonst wenn spanne > 5,0 { schritt = 1,0. }
             sonst wenn spanne < 2,0 { schritt = 0,25. }
             erster | D32 = Boden(ego/sicht_anfang : schritt) * schritt.
-            ts_lin | Textstil = { /rolle = /Festbreite; /größe = 10,0 }.
+            ts_lin | Textstil = { /rolle = /Festbreite; /größe = t/Schriftgröße(10,0) }.
             tt | D32 = erster.
             schutz | G32 = 0.
             solange tt <= ego/sicht_ende + schritt ∧ schutz < 64
@@ -605,8 +605,8 @@ impl Maler für ZeitleistenMaler
         }
 
         ## Spuren (links Namen/Schalter, rechts Clips und Schlüsselpunkte)
-        ts_spur | Textstil = { /rolle = /Mittel; /größe = 12,0; /ellipsis = wahr }.
-        ts_clip | Textstil = { /rolle = /Mittel; /größe = 11,0; /ellipsis = wahr }.
+        ts_spur | Textstil = { /rolle = /Mittel; /größe = t/text_sm; /ellipsis = wahr }.
+        ts_clip | Textstil = { /rolle = /Mittel; /größe = t/text_xs; /ellipsis = wahr }.
         für zeile | 0..ego/sichtbar/länge
         {
             si | N64 = N64(ego/sichtbar[zeile]).
@@ -1012,7 +1012,7 @@ impl Wieland
                             erg/geändert = wahr.
                         }
                         info | Text = TextFormat(ego; »X {:.2}  Y {:.2}«; schlüssel[gi]/x; schlüssel[gi]/y).
-                        ego/Textblatt(info; { /rolle = /Festbreite; /größe = 11,5 }; ego/palette/Farbe(/TextSekundär)).
+                        ego/Textblatt(info; { /rolle = /Festbreite; /größe = ego/Maße()/Schriftgröße(11,5) }; ego/palette/Farbe(/TextSekundär)).
                         wenn n > 2
                         {
                             wenn ego/Knopf(»Entfernen##kentf«; { /art = /Gefahr; /größe = /Klein }) { entferne_wunsch = wahr. }

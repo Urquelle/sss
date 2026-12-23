@@ -972,7 +972,7 @@ impl Wieland
                     ## Tippen springt zum nächsten passenden Namen
                     namen | *dyn Namensquelle = (nr | N64) -> Text mit (z) { ergo z/inhalt/Name(z/ordnung[nr]). }.
                     mit r |= ego/Datenraster(raster_text; spalten; anzahl; {
-                        /zeilenhöhe = 30,0; /auswahl = auswahl_liste/Sicht(); /ohne_kästchen = wahr;
+                        /zeilenhöhe = ego/Maße()/Zeilenhöhe(30,0); /auswahl = auswahl_liste/Sicht(); /ohne_kästchen = wahr;
                         /sortierung = /Etwas(&z/sortierung); /namen = /Etwas(namen)
                     })
                     {

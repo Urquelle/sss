@@ -357,13 +357,13 @@ impl KanbanRahmen
                 punkt_f | Farbe = ui/palette/Farbe(FarbtonToken(stil/farbe)).
                 ui/Blatt({ /breite = /Punkt(8,0); /höhe = /Punkt(8,0); /dekor = { /füllung = punkt_f; /radius = 4,0 } }).
             }
-            ui/Textblatt(name; { /rolle = /Mittel; /größe = 13,0; /ellipsis = wahr }; ui/palette/Farbe(/Vordergrund); { /breite = /Füllen }).
+            ui/Textblatt(name; { /rolle = /Mittel; /größe = ui/Maße()/text_körper; /ellipsis = wahr }; ui/palette/Farbe(/Vordergrund); { /breite = /Füllen }).
             zähler_f | Farbe = ui/palette/Farbe(/TextGedämpft).
             über | Bool = stil/grenze > 0 ∧ anzahl > stil/grenze.
             wenn über { zähler_f = ui/palette/Farbe(/Gefahr). }
             ztext | Text = TextFormat(ui; »{}«; anzahl).
             wenn stil/grenze > 0 { ztext = TextFormat(ui; »{}/{}«; anzahl; stil/grenze). }
-            ui/Textblatt(ztext; { /rolle = /Festbreite; /größe = 11,5 }; zähler_f).
+            ui/Textblatt(ztext; { /rolle = /Festbreite; /größe = ui/Maße()/Schriftgröße(11,5) }; zähler_f).
             wenn stil/hinzufügen
             {
                 pid | Kennung = KennungNr(ui/KennungAus(ego/basis; »plus«); N64(nr)).
@@ -631,7 +631,7 @@ impl Maler für WochenMaler
         stunde_h | D32 = raster_h : D32(stunden).
 
         ## Kopfband mit den 7 Wochentagen
-        ts_kopf | Textstil = { /rolle = /Mittel; /größe = 12,0; /ausrichtung = /Mitte }.
+        ts_kopf | Textstil = { /rolle = /Mittel; /größe = t/text_sm; /ausrichtung = /Mitte }.
         für d | 0..7
         {
             dx | D32 = raster_x + D32(d) * tag_b.
@@ -661,7 +661,7 @@ impl Maler für WochenMaler
         z/Linie(raster_x; r/y; raster_x; r/y + r/höhe; 1,0; t/Farbe(/RahmenLeise); /Gerade).
 
         ## Stunden-Linien und Beschriftung
-        ts_zeit | Textstil = { /rolle = /Festbreite; /größe = 10,5; /ausrichtung = /Rechts }.
+        ts_zeit | Textstil = { /rolle = /Festbreite; /größe = t/Schriftgröße(10,5); /ausrichtung = /Rechts }.
         für s | 0..=N64(stunden)
         {
             y | D32 = raster_y + D32(s) * stunde_h.
@@ -681,8 +681,8 @@ impl Maler für WochenMaler
         ## Termine im beschnittenen Raster
         mit z/Beschneide({ /x = raster_x; /y = raster_y; /breite = raster_b; /höhe = raster_h })
         {
-            ts_titel | Textstil = { /rolle = /Mittel; /größe = 11,5; /ellipsis = wahr }.
-            ts_ort | Textstil = { /rolle = /Fließtext; /größe = 10,5; /ellipsis = wahr }.
+            ts_titel | Textstil = { /rolle = /Mittel; /größe = t/Schriftgröße(11,5); /ellipsis = wahr }.
+            ts_ort | Textstil = { /rolle = /Fließtext; /größe = t/Schriftgröße(10,5); /ellipsis = wahr }.
             n | N64 = ego/termine/länge.
             wenn n > ego/spuren/länge { n = ego/spuren/länge. }
             für i | 0..n
@@ -895,12 +895,12 @@ impl Maler für GanttMaler
         z/Linie(r/x; zeit_y; r/x + r/breite; zeit_y; 1,0; t/Farbe(/Rahmen); /Gerade).
         z/Linie(zeit_x; r/y; zeit_x; r/y + r/höhe; 1,0; t/Farbe(/Rahmen); /Gerade).
 
-        ts_kopf | Textstil = { /rolle = /Mittel; /größe = 12,0; /ellipsis = wahr }.
+        ts_kopf | Textstil = { /rolle = /Mittel; /größe = t/text_sm; /ellipsis = wahr }.
         z/TextMittig(ego/satz; »Aufgabe«; { /x = r/x + 12,0; /y = r/y; /breite = lb - 20,0; /höhe = GANTT_KOPF_H }; &ts_kopf; t/Farbe(/TextSekundär)).
 
         ## Aufgabenliste links
-        ts_name | Textstil = { /rolle = /Mittel; /größe = 12,0; /ellipsis = wahr }.
-        ts_sub  | Textstil = { /rolle = /Fließtext; /größe = 10,5; /ellipsis = wahr }.
+        ts_name | Textstil = { /rolle = /Mittel; /größe = t/text_sm; /ellipsis = wahr }.
+        ts_sub  | Textstil = { /rolle = /Fließtext; /größe = t/Schriftgröße(10,5); /ellipsis = wahr }.
         mit z/Beschneide({ /x = r/x; /y = zeit_y; /breite = lb; /höhe = zeit_h })
         {
             für i | 0..ego/aufgaben/länge
@@ -927,8 +927,8 @@ impl Maler für GanttMaler
         }
 
         ## Zeitachse rechts (Kopf + Raster + Abhängigkeiten + Balken + Heute-Linie)
-        ts_tag | Textstil = { /rolle = /Festbreite; /größe = 10,5; /ausrichtung = /Mitte }.
-        ts_monat | Textstil = { /rolle = /Mittel; /größe = 11,0 }.
+        ts_tag | Textstil = { /rolle = /Festbreite; /größe = t/Schriftgröße(10,5); /ausrichtung = /Mitte }.
+        ts_monat | Textstil = { /rolle = /Mittel; /größe = t/text_xs }.
         mit z/Beschneide({ /x = zeit_x; /y = r/y; /breite = zeit_b; /höhe = r/höhe })
         {
             ## Tage, Wochenenden und Monatsköpfe
@@ -1009,7 +1009,7 @@ impl Maler für GanttMaler
             }
 
             ## Balken und Meilensteine
-            ts_bar | Textstil = { /rolle = /Mittel; /größe = 11,0; /ellipsis = wahr }.
+            ts_bar | Textstil = { /rolle = /Mittel; /größe = t/text_xs; /ellipsis = wahr }.
             für i | 0..ego/aufgaben/länge
             {
                 a | GanttAufgabe = ego/aufgaben[i].
@@ -1468,7 +1468,7 @@ impl Wieland
             mit ego/Zeile({ /breite = /Füllen; /abstand = 6,0; /quer = /Mitte })
             {
                 titel | Text = TextFormat(ego; »{} {}«; MonatsName(monat/monat); monat/jahr).
-                ego/Textblatt(titel; { /rolle = /Anzeige; /größe = 16,0 }; ego/palette/Farbe(/Vordergrund); { /breite = /Füllen }).
+                ego/Textblatt(titel; { /rolle = /Anzeige; /größe = ego/Maße()/Schriftgröße(16,0) }; ego/palette/Farbe(/Vordergrund); { /breite = /Füllen }).
                 wenn stil/heute/Gültig()
                 {
                     wenn ego/Knopf(»Heute##mh«; { /größe = /Klein })
@@ -1495,7 +1495,7 @@ impl Wieland
                 für c | 0..7
                 {
                     wt | G32 = (erster_wt + G32(c)) % 7.
-                    ego/Textblatt(WochentagKurz(wt); { /rolle = /Mittel; /größe = 11,5; /ausrichtung = /Mitte }; ego/palette/Farbe(/TextGedämpft); { /breite = /Füllen }).
+                    ego/Textblatt(WochentagKurz(wt); { /rolle = /Mittel; /größe = ego/Maße()/Schriftgröße(11,5); /ausrichtung = /Mitte }; ego/palette/Farbe(/TextGedämpft); { /breite = /Füllen }).
                 }
             }
 
@@ -1563,7 +1563,7 @@ impl Wieland
                                 tf | Farbe = ego/palette/Farbe(/Vordergrund).
                                 wenn ¬im_monat { tf = ego/palette/Farbe(/TextGedämpft). }
                                 wenn ist_heute { tf = ego/palette/Farbe(/AkzentText). }
-                                ego/Textblatt(TextFormat(ego; »{}«; dt/tag); { /rolle = /Mittel; /größe = 11,5 }; tf).
+                                ego/Textblatt(TextFormat(ego; »{}«; dt/tag); { /rolle = /Mittel; /größe = ego/Maße()/Schriftgröße(11,5) }; tf).
 
                                 ## Termine dieses Tages sammeln (mehrtägige zuerst, dann zeitgesteuerte nach Stunde)
                                 treffer | [16]G32 = {}.
@@ -1651,7 +1651,7 @@ impl Wieland
                                                 /dekor = { /füllung = bg; /radius = 4,0 }
                                             })
                                             {
-                                                ego/Textblatt(ev/titel; { /rolle = /Mittel; /größe = 10,5; /ellipsis = wahr }; ego/palette/Farbe(/Vordergrund); { /breite = /Füllen }).
+                                                ego/Textblatt(ev/titel; { /rolle = /Mittel; /größe = ego/Maße()/Schriftgröße(10,5); /ellipsis = wahr }; ego/palette/Farbe(/Vordergrund); { /breite = /Füllen }).
                                             }
                                         }
                                         sonst
@@ -1668,7 +1668,7 @@ impl Wieland
                                                 st | G32 = G32(Boden(ev/stunde)).
                                                 mi | G32 = G32(Boden((ev/stunde - D32(st)) * 60,0 + 0,5)).
                                                 zeile | Text = TextFormat(ego; »{:02}:{:02} {}«; st; mi; ev/titel).
-                                                ego/Textblatt(zeile; { /rolle = /Fließtext; /größe = 10,5; /ellipsis = wahr }; ego/palette/Farbe(/Vordergrund); { /breite = /Füllen }).
+                                                ego/Textblatt(zeile; { /rolle = /Fließtext; /größe = ego/Maße()/Schriftgröße(10,5); /ellipsis = wahr }; ego/palette/Farbe(/Vordergrund); { /breite = /Füllen }).
                                             }
                                         }
                                     }
@@ -1687,7 +1687,7 @@ impl Wieland
                                                 /Nichts => {}
                                             }
                                         }
-                                        ego/Textblatt(TextFormat(ego; »+{} weitere«; überlauf); { /rolle = /Mittel; /größe = 10,5 }; ego/palette/Farbe(/AkzentText); { /kennung = mid; /interaktiv = wahr }).
+                                        ego/Textblatt(TextFormat(ego; »+{} weitere«; überlauf); { /rolle = /Mittel; /größe = ego/Maße()/Schriftgröße(10,5) }; ego/palette/Farbe(/AkzentText); { /kennung = mid; /interaktiv = wahr }).
                                     }
                                 }
                             }
@@ -1700,7 +1700,7 @@ impl Wieland
             wenn schmal
             {
                 ego/Trennlinie().
-                ego/Textblatt(TextFormat(ego; »{}«; z/gewählt); { /rolle = /Mittel; /größe = 12,0 }; ego/palette/Farbe(/TextSekundär)).
+                ego/Textblatt(TextFormat(ego; »{}«; z/gewählt); { /rolle = /Mittel; /größe = ego/Maße()/text_sm }; ego/palette/Farbe(/TextSekundär)).
                 für ti | 0..termine/länge
                 {
                     ev | Monatstermin = termine[ti].
@@ -1713,7 +1713,7 @@ impl Wieland
                     mit ego/Zeile({ /breite = /Füllen; /abstand = 6,0; /quer = /Mitte; /innenabstand = 4,0; /kennung = eid; /interaktiv = wahr })
                     {
                         ego/Blatt({ /breite = /Punkt(8,0); /höhe = /Punkt(8,0); /dekor = { /füllung = ak; /radius = 4,0 } }).
-                        ego/Textblatt(ev/titel; { /rolle = /Mittel; /größe = 12,0; /ellipsis = wahr }; ego/palette/Farbe(/Vordergrund); { /breite = /Füllen }).
+                        ego/Textblatt(ev/titel; { /rolle = /Mittel; /größe = ego/Maße()/text_sm; /ellipsis = wahr }; ego/palette/Farbe(/Vordergrund); { /breite = /Füllen }).
                     }
                 }
             }
@@ -1738,7 +1738,7 @@ impl Wieland
                     /dekor = { /füllung = ego/palette/Farbe(/FlächeErhöht); /rand_farbe = ego/palette/Farbe(/Rahmen); /rand_breite = 1,0; /radius = 10,0; /erhebung = /Schwebend }
                 })
                 {
-                    ego/Textblatt(TextFormat(ego; »{}«; z/mehr_tag); { /rolle = /Mittel; /größe = 12,0 }; ego/palette/Farbe(/TextSekundär)).
+                    ego/Textblatt(TextFormat(ego; »{}«; z/mehr_tag); { /rolle = /Mittel; /größe = ego/Maße()/text_sm }; ego/palette/Farbe(/TextSekundär)).
                     für ti | 0..termine/länge
                     {
                         ev | Monatstermin = termine[ti].
@@ -1751,7 +1751,7 @@ impl Wieland
                         mit ego/Zeile({ /breite = /Füllen; /abstand = 6,0; /quer = /Mitte; /innenabstand = 4,0; /kennung = eid; /interaktiv = wahr })
                         {
                             ego/Blatt({ /breite = /Punkt(7,0); /höhe = /Punkt(7,0); /dekor = { /füllung = ak; /radius = 3,5 } }).
-                            ego/Textblatt(ev/titel; { /rolle = /Mittel; /größe = 12,0; /ellipsis = wahr }; ego/palette/Farbe(/Vordergrund); { /breite = /Füllen }).
+                            ego/Textblatt(ev/titel; { /rolle = /Mittel; /größe = ego/Maße()/text_sm; /ellipsis = wahr }; ego/palette/Farbe(/Vordergrund); { /breite = /Füllen }).
                         }
                     }
                 }

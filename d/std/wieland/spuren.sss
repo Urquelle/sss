@@ -1344,6 +1344,7 @@ impl Wieland
     ##* Wahl auf. Schmale Fenster lassen Methode, Art und Größe weg. Nur sichtbare Zeilen entstehen.
     Netzwasserfall || (*ego; beschriftung | Text; anfragen | []Netzanfrage; gewählt | *G32; stil | WasserfallStil = {}) -> WasserfallErgebnis
     {
+        zh | D32 = ego/Maße()/Zeilenhöhe(NETZ_ZEILE).
         id | Kennung = ego/Kennung(beschriftung).
         liste | Kennung = ego/KennungAus(id; »zeilen«).
         i | Interaktion = ego/Interagiere(id).
@@ -1378,10 +1379,10 @@ impl Wieland
         }).
 
         höhe | D32 = stil/höhe.
-        wenn höhe <= 0,0 { höhe = NETZ_ZEILE * D32(Begrenze(n; 1; 12)). }
+        wenn höhe <= 0,0 { höhe = zh * D32(Begrenze(n; 1; 12)). }
         wenn i/fokussiert
         {
-            wenn NimmListenwahl(ego; gewählt; n; G32(höhe : NETZ_ZEILE)) { ego/ZeileZeigen(liste; N64(*gewählt); NETZ_ZEILE). }
+            wenn NimmListenwahl(ego; gewählt; n; G32(höhe : zh)) { ego/ZeileZeigen(liste; N64(*gewählt); zh). }
             wenn *gewählt >= 0 ∧ ego/NimmTaste(/Eingabe) { erg/geöffnet = *gewählt. }
             wenn *gewählt >= 0 ∧ ego/NimmTaste(/Escape) { *gewählt = -1. }
         }
@@ -1397,9 +1398,9 @@ impl Wieland
             /dekor = { /füllung = ego/Farbe(/Fläche); /rand_farbe = rand; /rand_breite = rb; /radius = t/radius_feld }
         })
         {
-            zeile | Kastenstil = { /breite = /Füllen; /höhe = /Punkt(NETZ_ZEILE); /quer = /Mitte; /abstand = 8,0; /innen = { /anfang = 10,0 } }.
+            zeile | Kastenstil = { /breite = /Füllen; /höhe = /Punkt(zh); /quer = /Mitte; /abstand = 8,0; /innen = { /anfang = 10,0 } }.
             kopf | Kastenstil = zeile.
-            kopf/höhe = /Punkt(28,0).
+            kopf/höhe = /Punkt(t/Zeilenhöhe(28,0)).
             kopf/dekor = { /füllung = ego/Farbe(/FlächeGedämpft); /radius = t/radius_feld - 1,0; /rundung = /Oben }.
             fett | Textstil = { /rolle = /Mittel; /größe = t/text_xs }.
             mit ego/Zeile(kopf)
@@ -1424,12 +1425,12 @@ impl Wieland
             }
             sonst
             {
-                erste; letzte |= ego/VirtuellerAusschnitt(liste; n; NETZ_ZEILE).
+                erste; letzte |= ego/VirtuellerAusschnitt(liste; n; zh).
                 mit ego/Blätterbereich(liste; { /breite = /Füllen; /höhe = /Punkt(höhe) })
                 {
-                    wenn erste > 0 { ego/Abstandhalter(D32(erste) * NETZ_ZEILE). }
+                    wenn erste > 0 { ego/Abstandhalter(D32(erste) * zh). }
                     für k | erste..letzte { ego/NetzZeile(id; KennungNr(liste; k); k; &anfragen[k]; skala; name_b; eng; gewählt; &erg). }
-                    wenn letzte < n { ego/Abstandhalter(D32(n - letzte) * NETZ_ZEILE). }
+                    wenn letzte < n { ego/Abstandhalter(D32(n - letzte) * zh). }
                 }
             }
             ego/Trennlinie().
@@ -1464,6 +1465,7 @@ impl Wieland
     NetzZeile || (*ego; feld | Kennung; id | Kennung; nr | N64; q | *Netzanfrage; skala | *WasserfallSkala; name_b | D32; eng | Bool; gewählt | *G32;
                   erg | *WasserfallErgebnis)
     {
+        zh | D32 = ego/Maße()/Zeilenhöhe(NETZ_ZEILE).
         t | *Farbtafel = ego/Maße().
         i | Interaktion = ego/Interagiere(id).
         wenn i/geklickt
@@ -1478,7 +1480,7 @@ impl Wieland
         neben | FarbToken = /TextSekundär.
         wenn schlecht { farbe = /Gefahr. neben = /Gefahr. }
         mit ego/Zeile({
-            /kennung = id; /interaktiv = wahr; /breite = /Füllen; /höhe = /Punkt(NETZ_ZEILE); /quer = /Mitte; /abstand = 8,0; /innen = { /anfang = 10,0 };
+            /kennung = id; /interaktiv = wahr; /breite = /Füllen; /höhe = /Punkt(zh); /quer = /Mitte; /abstand = 8,0; /innen = { /anfang = 10,0 };
             /dekor = { /füllung = Zeilenfüllung(ego; id; i/schwebt; *gewählt == G32(nr)) }
         })
         {

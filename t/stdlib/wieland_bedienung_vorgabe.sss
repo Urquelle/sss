@@ -1,0 +1,148 @@
+## Prüfprogramm (t/stdlib_prüfungen.c): std/wieland, Hausfarbe, Dichte, Schriftfaktor und eigene Token (sss-h38z.10)
+## Ohne Fenster.
+
+#import "std/wieland.sss".
+#import "std/grafik/software.sss".
+#import "std/prüf.sss".
+#import "std/fenster.sss".
+#import "std/grafik/bild.sss".
+#import "std/mathe/rechteck.sss".
+#import "std/sammlung/liste.sss".
+#import "std/text.sss".
+
+Gleichfarbig || (a | Farbe; b | Farbe) -> Bool
+{
+    ergo a/r == b/r ∧ a/g == b/g ∧ a/b == b/b ∧ a/a == b/a.
+}
+
+Fläche || (ui | *Wieland; id | Kennung) -> Rechteck
+{
+    weiche ui/Vorbild(id)
+    {
+        /Etwas(r) => { ergo r. }
+        /Nichts => { ergo {}. }
+    }
+    unerreichbar.
+}
+
+HAUS || 24248.
+LILA || 7340144.
+
+EigeneToken || (tafel | *Farbtafel; modus | Farbmodus)
+{
+    tafel/Setze(/Rahmen; Hex(LILA)).
+    wenn modus == /Dunkel { tafel/Setze(/Rahmen; Hex(HAUS)). }
+}
+
+##* Die Vorgabe überlebt den Wechsel von Modus und Akzent, und Maße gelten sofort, während Farben überblenden
+PalettePrüfen || ()
+{
+    p | Palette = Palette/Neu().
+    vorher | Farbe = p/Farbe(/Akzent).
+    p/SetzeVorgabe({ /akzentfarbe = /Etwas(Hex(HAUS)); /dichte = /Kompakt; /anpassen = /Etwas(EigeneToken) }).
+    PrüfeWahr(p/IstÜbergang() ∧ Gleichfarbig(p/Farbe(/Akzent); vorher); »Farben blenden über«).
+    PrüfeWahr(p/aktuell/höhe_mittel == 30,0 ∧ p/aktuell/text_körper == 12,0; »Maße gelten sofort«).
+    p/Schritt(1,0).
+    PrüfeWahr(Gleichfarbig(p/Farbe(/Akzent); Hex(HAUS)); »im Hellen die Hausfarbe selbst«).
+    PrüfeWahr(Gleichfarbig(p/Farbe(/Rahmen); Hex(LILA)); »eigenes Token«).
+
+    p/SetzeAkzent(/Rosa).
+    p/Schritt(1,0).
+    PrüfeWahr(Gleichfarbig(p/Farbe(/Akzent); Hex(HAUS)); »die Hausfarbe geht vor«).
+    p/SetzeModus(/Dunkel).
+    p/Schritt(1,0).
+    PrüfeWahr(Leuchtdichte(p/Farbe(/Akzent)) > Leuchtdichte(Hex(HAUS)); »im Dunkeln heller«).
+    PrüfeWahr(Gleichfarbig(p/Farbe(/Rahmen); Hex(HAUS)); »eigenes Token je Modus«).
+    PrüfeWahr(p/aktuell/höhe_mittel == 30,0; »die Dichte bleibt«).
+
+    ## dieselbe Vorgabe noch einmal beginnt keinen Übergang
+    p/SetzeVorgabe({ /akzentfarbe = /Etwas(Hex(HAUS)); /dichte = /Kompakt; /anpassen = /Etwas(EigeneToken) }).
+    PrüfeWahr(¬p/IstÜbergang(); »unverändert«).
+    p/SetzeVorgabe({}).
+    p/Schritt(1,0).
+    rosa | Farbtafel = BaueFarbtafel(/Dunkel; /Rosa).
+    PrüfeWahr(Gleichfarbig(p/Farbe(/Akzent); rosa/Farbe(/Akzent)); »zurück zum Akzent«).
+    PrüfeWahr(Gleichfarbig(p/Farbe(/Rahmen); rosa/Farbe(/Rahmen)) ∧ p/aktuell/höhe_mittel == 36,0; »alles zurückgenommen«).
+
+    p/SetzeReduzierteBewegung(wahr).
+    p/SetzeKontrast(/Hoch).
+    PrüfeWahr(¬p/IstÜbergang(); »reduzierte Bewegung springt«).
+    PrüfeWahr(Kontrast(p/Farbe(/TextGedämpft); p/Farbe(/FlächeGedämpft)) >= 7,0; »hoher Kontrast«).
+}
+
+DichtePrüfen || ()
+{
+    t | Farbtafel = BaueFarbtafel(/Hell; /Neutral).
+    PrüfeWahr(t/Zeilenhöhe(34,0) == 34,0 ∧ t/Schriftgröße(12,0) == 12,0; »bequem bleibt alles«).
+    t = BaueFarbtafel(/Hell; /Neutral; { /dichte = /Kompakt }).
+    PrüfeWahr(t/Zeilenhöhe(34,0) == 29,0; »kompakt«).
+    PrüfeWahr(t/Zeilenhöhe(26,0) == 24,0; »nie unter dem kleinsten Klickziel«).
+    PrüfeWahr(t/Zeilenhöhe(20,0) == 20,0; »was schon niedriger ist, bleibt«).
+    PrüfeWahr(t/Schriftgröße(12,0) == 11,0 ∧ t/Schriftgröße(9,5) == 9,0 ∧ t/Schriftgröße(8,0) == 8,0; »Schrift«).
+}
+
+KnopfBild || (ui | *Wieland; dpi | D32) -> Interaktion
+{
+    erg | Interaktion = {}.
+    mit ui/Einzelbild(400,0; 300,0; dpi; 0,016)
+    {
+        mit ui/Spalte({ /quer = /Anfang })
+        {
+            ui/Abstand(20,0).
+            erg = ui/KnopfKern(ui/Kennung(»k«); »Speichern«; {}).
+        }
+    }
+    ergo erg.
+}
+
+##* Alles wächst mit dem Schriftfaktor; der Zeiger trifft weiter dieselbe Stelle
+FaktorPrüfen || (ui | *Wieland)
+{
+    id | Kennung = ui/Kennung(»k«).
+    KnopfBild(ui; 1,0).
+    eins | Rechteck = Fläche(ui; id).
+    PrüfeWahr(ui/breite == 400,0; »ohne Faktor«).
+
+    ui/palette/SetzeVorgabe({ /schriftfaktor = 1,5 }).
+    KnopfBild(ui; 2,0).
+    PrüfeNahe(ui/skalierung; 3,0; »Faktor mal DPI«).
+    PrüfeNahe(ui/breite; 400,0 : 3,0; »weniger Punkte im Fenster«; 0,01).
+    groß | Rechteck = Fläche(ui; id).
+    PrüfeNahe(groß/höhe; eins/höhe; »in Punkten gleich hoch«).
+
+    ## der Knopf liegt in Pixeln bei 60..; ohne Bewegung der Maus bleibt sie nach dem Wechsel auf demselben Pixel
+    ui/MausBewegt(30,0; (groß/y + 5,0) * 3,0).
+    i | Interaktion = KnopfBild(ui; 2,0).
+    PrüfeWahr(i/schwebt; »getroffen«).
+    ui/palette/SetzeVorgabe({ /schriftfaktor = 1,0 }).
+    KnopfBild(ui; 2,0).
+    PrüfeNahe(ui/MausY() * ui/skalierung; (groß/y + 5,0) * 3,0; »derselbe Pixel«; 0,01).
+
+    ## ohne Angabe gilt der Textfaktor des Systems, in vernünftigen Grenzen
+    ui/palette/SetzeVorgabe({}).
+    ui/system/textfaktor = 1,25.
+    KnopfBild(ui; 1,0).
+    PrüfeNahe(ui/skalierung; 1,25; »Einstellung des Systems«).
+    ui/system/textfaktor = 50,0.
+    KnopfBild(ui; 1,0).
+    PrüfeNahe(ui/skalierung; 3,0; »begrenzt«).
+    ui/system/textfaktor = 1,0.
+}
+
+Ausführen || () -> G32
+{
+    PalettePrüfen().
+    DichtePrüfen().
+    einheit | Softwaregrafikeinheit = Softwaregrafikeinheit/Neu().
+    final einheit/Freigeben().
+    schriften; s |= Schriftsatz/Neu(&einheit).
+    PrüfeWahr(s/IstIo()).
+    final schriften/Freigeben().
+    ui; w |= Wieland/Neu().
+    PrüfeWahr(w/IstIo()).
+    final ui/Freigeben().
+    ui/SetzeSchriften(&schriften).
+    FaktorPrüfen(&ui).
+    #ausgabe 1618
+    ergo 0.
+}

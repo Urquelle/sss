@@ -234,7 +234,7 @@ impl Wieland
         id | Kennung = ego/Kennung(beschriftung).
         z | *CodeblockZustand = Zustand(ego; CodeblockZustand; id).
         größe | D32 = stil/schriftgröße.
-        wenn größe <= 0,0 { größe = 13,0. }
+        wenn größe <= 0,0 { größe = t/text_körper. }
         lh | D32 = größe * 1,6.
         ts | Textstil = { /rolle = /Festbreite; /größe = größe }.
         sk | *Schriftsatz = ego/Schriften().
@@ -284,7 +284,7 @@ impl Wieland
             wenn hat_kopf
             {
                 mit ego/Kasten({
-                    /art = /Zeile; /quer = /Mitte; /breite = /Füllen; /höhe = /Punkt(38,0);
+                    /art = /Zeile; /quer = /Mitte; /breite = /Füllen; /höhe = /Punkt(ego/Maße()/Zeilenhöhe(38,0));
                     /innen = { /anfang = 14,0; /ende = 8,0 }; /abstand = 8,0;
                     /dekor = { /füllung = ego/Farbe(/Fläche); /radius = t/radius_steuerung; /rundung = /Oben }
                 })
@@ -823,7 +823,7 @@ impl Wieland
         h | D32 = ego/Schweben(zid; i/schwebt).
         fläche | Farbe = MitAlpha(ego/Farbe(/Schweben); h).
         wenn gewählt { fläche = ego/Farbe(/Aktiv). }
-        ts | Textstil = { /rolle = /Festbreite; /größe = 13,0 }.
+        ts | Textstil = { /rolle = /Festbreite; /größe = ego/Maße()/text_körper }.
         einzug | D32 = 8,0 + 16,0 * D32(nd/tiefe).
 
         mit ego/Kasten({

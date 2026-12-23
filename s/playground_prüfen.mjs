@@ -305,15 +305,17 @@ for (const modus of ['debug', 'schnell']) {
         JSON.stringify(l.nachrichten));
 }
 
-// Eine Wieland-Anwendung von Anfang bis Ende; ihr Ergebnis ist die Zahl der Klicks auf den Knopf bei (90; 160)
+// Eine Wieland-Anwendung von Anfang bis Ende; ihr Ergebnis ist die Zahl der Klicks auf den Knopf bei (90; 160).
+// Die Seite meldet Textfaktor 1,5, und die Oberfläche wächst mit
 const wieland = readFileSync(join(wurzel, 'd', 'beispiel_wieland_hallo.sss'), 'utf8').replaceAll('\r\n', '\n').replace(/ergo 0\.\n\}\n$/, 'ergo klicks.\n}\n');
-const w = await mitSeite(wieland, { breite: 420, höhe: 300, skalierung: 1 }, 1, async (ereignis, { nächstesBild }) => {
-    ereignis(EREIGNIS.BEWEGT, 90, 160);
+const w = await mitSeite(wieland, { breite: 630, höhe: 450, skalierung: 1 }, 1, async (ereignis, { nächstesBild }) => {
+    const [x, y] = [90 * 1.5, 160 * 1.5];
+    ereignis(EREIGNIS.BEWEGT, x, y);
     await nächstesBild();
     for (let i = 0; i < 3; i += 1) {
         const bild = nächstesBild();
-        ereignis(EREIGNIS.KNOPF, 0, 1, 90, 160);
-        ereignis(EREIGNIS.KNOPF, 0, 0, 90, 160);
+        ereignis(EREIGNIS.KNOPF, 0, 1, x, y);
+        ereignis(EREIGNIS.KNOPF, 0, 0, x, y);
         await bild;
     }
     ereignis(EREIGNIS.SCHLIESSEN);

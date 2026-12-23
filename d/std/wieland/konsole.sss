@@ -672,7 +672,7 @@ impl Wieland
 
         erg | TerminalErgebnis = {}.
         größe | D32 = stil/schriftgröße.
-        wenn größe <= 0,0 { größe = 13,0. }
+        wenn größe <= 0,0 { größe = t/text_körper. }
         lh | D32 = Boden(größe * 1,45 + 0,5).
         sk | *Schriftsatz = ego/Schriften().
         ts | Textstil = { /rolle = /Festbreite; /größe = größe }.
@@ -843,7 +843,7 @@ impl Wieland
             {
                 ego/Blatt({ /breite = /Füllen; /höhe = /Punkt(1,0); /dekor = { /füllung = ego/Farbe(/RahmenLeise) } }).
                 mit ego/Kasten({
-                    /art = /Zeile; /quer = /Mitte; /breite = /Füllen; /höhe = /Punkt(34,0);
+                    /art = /Zeile; /quer = /Mitte; /breite = /Füllen; /höhe = /Punkt(ego/Maße()/Zeilenhöhe(34,0));
                     /innen = { /anfang = 10,0; /ende = 10,0 }
                 })
                 {
@@ -1253,7 +1253,7 @@ impl Wieland
 
         erg | ProtokollKonsoleErgebnis = { /gewählte_zeile = -1 }.
         größe | D32 = stil/schriftgröße.
-        wenn größe <= 0,0 { größe = 12,0. }
+        wenn größe <= 0,0 { größe = t/text_sm. }
         lh | D32 = Boden(größe * 1,75 + 0,5).
         sk | *Schriftsatz = ego/Schriften().
         ts | Textstil = { /rolle = /Festbreite; /größe = größe }.
@@ -1710,7 +1710,7 @@ impl Maler für HexInhalt
         ts | Textstil = { /rolle = /Festbreite; /größe = ego/größe }.
         wenn ego/leer
         {
-            leer_ts | Textstil = { /größe = 13,0; /ausrichtung = /Mitte }.
+            leer_ts | Textstil = { /größe = ego/größe; /ausrichtung = /Mitte }.
             zeichner/TextMittig(ego/satz; »Keine Daten«; rechteck; &leer_ts; ego/gedämpft).
             ergo.
         }
@@ -1901,7 +1901,7 @@ impl Wieland
         erg | HexErgebnis = { /schwebt = -1 }.
 
         fsize | D32 = stil/schriftgröße.
-        wenn fsize <= 0,0 { fsize = 12,0. }
+        wenn fsize <= 0,0 { fsize = ego/Maße()/text_sm. }
         lh | D32 = Boden(fsize * 1,7 + 0,5).
         sk | *Schriftsatz = ego/Schriften().
         ts | Textstil = { /rolle = /Festbreite; /größe = fsize }.

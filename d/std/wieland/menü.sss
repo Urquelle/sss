@@ -629,7 +629,7 @@ impl Wieland
             wenn ego/eingabe/drücke_links > 0 { z/tastatur = unwahr. }
         }
         k | Kastenstil = {
-            /art = /Zeile; /quer = /Mitte; /breite = /Füllen; /höhe = /Punkt(32,0);
+            /art = /Zeile; /quer = /Mitte; /breite = /Füllen; /höhe = /Punkt(ego/Maße()/Zeilenhöhe(32,0));
             /innen = { /anfang = 4,0; /ende = 4,0 }; /abstand = 2,0; /kennung = id; /maler = ego/Leistenlinie(/Unten; { /anfang = 4,0; /ende = 4,0 })
         }.
         ego/anordnung/Öffne(k).
@@ -689,7 +689,7 @@ impl MenüleistenRahmen
             rb = 2,0.
         }
         k | Kastenstil = {
-            /art = /Zeile; /quer = /Mitte; /höhe = /Punkt(26,0); /innen = { /anfang = 10,0; /ende = 10,0 };
+            /art = /Zeile; /quer = /Mitte; /höhe = /Punkt(t/Zeilenhöhe(26,0)); /innen = { /anfang = 10,0; /ende = 10,0 };
             /kennung = id; /interaktiv = wahr;
             /dekor = { /füllung = füllung; /rand_farbe = rand; /rand_breite = rb; /radius = t/radius_steuerung - 4,0 }
         }.
@@ -726,6 +726,7 @@ impl Wieland
     ##* gewählten Befehls in `befehle` im Einzelbild der Wahl, sonst -1; die Wahl schließt die Palette.
     Befehlspalette || (*ego; beschriftung | Text; offen | *Bool; befehle | []Befehl; stil | BefehlspalettenStil = {}) -> G32
     {
+        zh | D32 = ego/Maße()/Zeilenhöhe(GRUPPE_HÖHE).
         t | *Farbtafel = ego/Maße().
         id | Kennung = ego/Kennung(beschriftung).
         z; z_neu |= ZustandNeu(ego; BefehlspalettenZustand; ego/KennungAus(id; »palette«); /Etwas(BefehlspaletteFreigeben)).
@@ -833,7 +834,7 @@ impl Wieland
                 für n | 0..treffer/länge
                 {
                     bf | *Befehl = &befehle[treffer[N64(n)]].
-                    wenn gruppen ∧ bf/gruppe/länge > 0 ∧ (n == 0 ∨ bf/gruppe != vorige) { inhalt_h += GRUPPE_HÖHE. }
+                    wenn gruppen ∧ bf/gruppe/länge > 0 ∧ (n == 0 ∨ bf/gruppe != vorige) { inhalt_h += zh. }
                     vorige = bf/gruppe.
                     inhalt_h += zeile.
                 }
@@ -859,7 +860,7 @@ impl Wieland
                             {
                                 ego/Textblatt(bf/gruppe; { /rolle = /Mittel; /größe = t/text_xs; /ellipsis = wahr };
                                               ego/Farbe(/TextGedämpft);
-                                              { /höhe = /Punkt(GRUPPE_HÖHE); /innen = { /anfang = 10,0; /oben = 8,0 } }).
+                                              { /höhe = /Punkt(zh); /innen = { /anfang = 10,0; /oben = 8,0 } }).
                             }
                             vorige = bf/gruppe.
                             b | Beschriftung = Beschriftung/Von(bf/titel).
