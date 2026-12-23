@@ -843,7 +843,7 @@ sonst           { Melde || () { } }
 Eine Bedingung mit Typ- oder Wertparameter wird je Ausprägung entschieden. Sie darf Typen vergleichen (`T == G32`, `T != Text`), Verträge prüfen (`T | Gleich`) und wie andere Bedingungen Routinen aufrufen (etwa `Selbst/HatFeld(T; »id«)`). Eine solche Routine wird erst je Ausprägung geprüft; `#lade` und `#import` sind in diesen Zweigen verboten.
 
 ```sss
-Beschreibe || (wert | ?T) -> Text
+Beschreibe || (inhalt | ?T) -> Text
 {
     #wenn T == G32 { ergo »Ganzzahl«. }
     sonst { ergo »etwas anderes«. }
@@ -913,7 +913,7 @@ Ausführen || () -> G32
 - Auf jeden Faden genau einmal warten, oder ihn mit `Parallel/Loslösen(&faden)` allein weiterlaufen lassen. Losgelöste Fäden werden am Ende des Programms abgebrochen.
 - Datenrennen verhindert der Ersteller nicht; `sss --datenrennen programm.sss` findet sie in der VM und nennt beide Stellen.
 - `Parallel/Sperre`, `Parallel/LeseSchreibSperre`, `Parallel/Bedingung` und `Parallel/Semaphor` sind genullt sofort benutzbar.
-- `Parallel/Kanal[T]` reicht Werte zwischen Fäden weiter (`Senden`, `Empfangen`, `Schließen`, `für wert | kanal`).
+- `Parallel/Kanal[T]` reicht Werte zwischen Fäden weiter (`Senden`, `Empfangen`, `Schließen`, `für nachricht | kanal`).
 - `Parallel/Sperrwirt` macht einen beliebigen Speicherwirt fadensicher.
 - Aufrufe mit Wirkung nie in `annahme(…)` schreiben: in `--modus schnell` und `klein` entfällt der ganze Ausdruck. Der Ersteller warnt, wenn der Aufgerufene einen Zeiger oder eine Sicht bekommt.
 
@@ -1124,7 +1124,7 @@ Alle Kernfeatures lassen sich direkt mit dem Ersteller ausführen:
 | [`d/beispiel_skalar_links.sss`](d/beispiel_skalar_links.sss) | Zahl links vom Operator: `2,0 * vek`, eigene und generische Typen, `std/mathe.sss` | `e/sss d/beispiel_skalar_links.sss` |
 | [`d/beispiel_erstellungszeit_werte.sss`](d/beispiel_erstellungszeit_werte.sss) | Tabellen, Schablonen, Varianten & `Option` aus `#!` | `e/sss d/beispiel_erstellungszeit_werte.sss` |
 | [`d/beispiel_einbetten.sss`](d/beispiel_einbetten.sss) | `#einbetten`: rohe Binärdaten (`[]N8`), Deduplizierung, `#!` & Wieland-Schriften | `e/sss d/beispiel_einbetten.sss` |
-| [`d/beispiel_reservierte_namen.sss`](d/beispiel_reservierte_namen.sss) | Reservierte Wörter als Namen mit `@` | `e/sss d/beispiel_reservierte_namen.sss` |
+| [`d/beispiel_reservierte_namen.sss`](d/beispiel_reservierte_namen.sss) | Schlüsselwörter als Namen: frei nur mit `@`, hinter `/` immer | `e/sss d/beispiel_reservierte_namen.sss` |
 | [`d/beispiel_mit.sss`](d/beispiel_mit.sss) | `mit` als Anweisung, vor Parametern, für Module & mit Auswahlliste | `e/sss d/beispiel_mit.sss` |
 | [`d/beispiel_mit_block.sss`](d/beispiel_mit_block.sss) | `mit`-Blöcke mit Vertrag `MitRahmen` (`Option[T]`, LIFO, `ergo`, Generik & `#!`) | `e/sss d/beispiel_mit_block.sss` |
 | [`d/beispiel_einbettung.sss`](d/beispiel_einbettung.sss) | Einbettung mit `mit`: geerbte Felder & Methoden, Zeigerumwandlung, flache Initialisierung | `e/sss d/beispiel_einbettung.sss` |

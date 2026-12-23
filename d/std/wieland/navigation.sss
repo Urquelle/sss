@@ -590,14 +590,14 @@ impl WerkzeugleistenRahmen
         ergo ego/Werkzeug(beschriftung; symbol; /Aus; stil).
     }
 
-    ##* Ein Knopf, der `wert` umschaltet und gedrückt aussieht, solange er an ist; `wahr`, wenn er umgeschaltet wurde
-    Umschalter || (*ego; beschriftung | Text; symbol | SymbolArt; wert | *Bool; stil | WerkzeugStil = {}) -> Bool
+    ##* Ein Knopf, der `stand` umschaltet und gedrückt aussieht, solange er an ist; `wahr`, wenn er umgeschaltet wurde
+    Umschalter || (*ego; beschriftung | Text; symbol | SymbolArt; stand | *Bool; stil | WerkzeugStil = {}) -> Bool
     {
         stellung | Schaltstellung = /Aus.
-        wenn *wert { stellung = /An. }
+        wenn *stand { stellung = /An. }
         wenn ego/Werkzeug(beschriftung; symbol; stellung; stil)
         {
-            *wert = ¬*wert.
+            *stand = ¬*stand.
             ergo wahr.
         }
         ergo unwahr.

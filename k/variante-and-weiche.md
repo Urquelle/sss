@@ -192,7 +192,9 @@ solange /Etwas(eintrag) = nächste(&it)
 To allow any language keyword (such as `wert`, `variante`, `weiche`, `sonst`) to be used as an ordinary identifier without collision, SSS supports C#-style escaped identifiers at the lexer level:
 
 - Syntax: `@<identifier>` with no whitespace between `@` and the identifier (e.g. `@wert`, `@sonst`).
-- `wahr`, `unwahr`, `nichts` and `undefiniert` can never be declared as plain names; without `@` the word always means the literal.
+- A name that stands on its own (variable, constant, parameter, routine, type, type parameter, loop variable, pattern binding, import name) can never be a plain keyword (E0049, `sss-696`); otherwise the position would decide what the word means (`wert/x = 5.` reads as the statement `wert`). `ego` is allowed as a parameter.
+- Fields, methods and variant cases always follow `/` and may carry any word without `@` (`s/wert`, `v/weiter()`, `/typ`).
+- Words that are keywords only after `#` (`ausgabe`, `lade`, …) are ordinary names.
 - The lexer produces an ordinary `SPF_GLIED_BEZEICHNER` token carrying the underlying identifier text (`"wert"`) flagged as escaped so keyword recognition is bypassed.
 - Because whole-value pattern bindings use `als` rather than `@`, `@` has no syntactic collision inside patterns.
 

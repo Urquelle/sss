@@ -32,7 +32,7 @@ CFehlerkennung || () -> CGanz
 }
 
 ##* Setzt die Fehlerkennung des aufrufenden Fadens, z. B. auf 0 vor einem Aufruf, der sie nur im Fehlerfall setzt
-CFehlerkennungSetzen || (wert | CGanz)
+CFehlerkennungSetzen || (kennung | CGanz)
 {
-    *CFehlerBereich/Kennung() = wert.
+    *CFehlerBereich/Kennung() = kennung.
 }

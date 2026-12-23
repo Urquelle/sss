@@ -41,6 +41,9 @@ static void spf_syn_bedingt_flachlegen(
     BIS_Feld(SYN_knoten_t*)* ziel,
     w32 dateiebene);
 
+static w32 spf_syn_ist_mehrfach_bindung(SPF_syntax_t* syntax);
+static SYN_knoten_t* spf_syn_name_hinter_pisa_einlesen(BIS_speicher_t* speicher, SPF_syntax_t* syntax);
+
 #include <assert.h>
 
 static w32
@@ -188,21 +191,64 @@ spf_syn_ist_mehrfach_bindung(SPF_syntax_t* syntax)
     return false;
 }
 
-// 'wahr', 'unwahr', 'nichts' und 'undefiniert' stehen für sich selbst; als Name geht nur die Form mit '@'
+// Ein Schlüsselwort ohne '@'? Wörter, die nur hinter '#' eines sind (»ausgabe«, »lade«), zählen nicht.
+static w32
+spf_syn_ist_reserviert(const SPF_glied_t* g)
+{
+    if (g == NULL || g->art != SPF_GLIED_BEZEICHNER || g->ist_eskapiert)
+    {
+        return false;
+    }
+#define X(NAME, WORT, KATEGORIE, DIREKTIVE) \
+    if ((KATEGORIE) != SPF_WORT_NUR_DIREKTIVE && bis_text_ist_gleich(g->text, bis_text(WORT))) return true;
+    SPF_SCHLÜSSELWÖRTER(X)
+#undef X
+    return false;
+}
+
+// Beginnt hier eine Deklaration oder Bindung, deren erster Name ein Schlüsselwort ist (`wert | G32`,
+// `raus; b |= F()`)? Keine Anweisung mit Schlüsselwort geht so weiter.
+static w32
+spf_syn_ist_reservierte_deklaration(SPF_syntax_t* syntax)
+{
+    return spf_syn_ist_reserviert(spf_syn_glied(syntax, 0)) &&
+           (spf_syn_ist_deklarations_anfang(syntax) ||
+            ((spf_syn_ist(syntax, SPF_GLIED_STRICHPUNKT, 1) || spf_syn_ist(syntax, SPF_GLIED_ZUWEISUNG, 1)) &&
+             spf_syn_ist_mehrfach_bindung(syntax)));
+}
+
+// `wert = 5` oder `wert += 5`? `ego` und `umgebung` sind Werte und bleiben der Semantik überlassen.
+static w32
+spf_syn_ist_reservierte_zuweisung(SPF_syntax_t* syntax)
+{
+    SPF_glied_t* g = spf_syn_glied(syntax, 1);
+    return spf_syn_ist_reserviert(spf_syn_glied(syntax, 0)) &&
+           !spf_syn_ist_schlüsselwort(syntax, SCHLÜSSELWORT_EGO, 0) &&
+           !spf_syn_ist_schlüsselwort(syntax, SCHLÜSSELWORT_UMGEBUNG, 0) &&
+           g->art >= SPF_GLIED_ZUWEISUNG && g->art <= SPF_GLIED_ZUWEISUNG_DOPPELPUNKT;
+}
+
+// `fremd`-Block am Anfang; `fremd | G32` ist dagegen ein (reservierter) Name
+static w32
+spf_syn_ist_fremd_block(SPF_syntax_t* syntax)
+{
+    return spf_syn_ist_schlüsselwort(syntax, SCHLÜSSELWORT_FREMD, 0) && !spf_syn_ist_reservierte_deklaration(syntax);
+}
+
+// Ein Name, der frei im Quelltext steht (Variable, Konstante, Parameter, Routine, Typ, Bindung, Import), darf
+// kein Schlüsselwort sein, sonst entscheidet die Stelle, was gemeint ist. Mit '@' geht jedes Wort. Namen, die
+// immer hinter '/' stehen (Felder, Methoden, Fälle), sind eindeutig und werden nicht geprüft.
 static void
 spf_syn_name_prüfen(BIS_speicher_t* speicher, SPF_syntax_t* syntax, const SPF_glied_t* name)
 {
-    if (name == NULL || name->ist_eskapiert ||
-        !(bis_text_ist_gleich(name->text, bis_text(SCHLÜSSELWORT_WAHR)) ||
-          bis_text_ist_gleich(name->text, bis_text(SCHLÜSSELWORT_UNWAHR)) ||
-          bis_text_ist_gleich(name->text, bis_text(SCHLÜSSELWORT_NICHTS)) ||
-          bis_text_ist_gleich(name->text, bis_text(SCHLÜSSELWORT_UNDEFINIERT))))
+    if (!spf_syn_ist_reserviert(name))
     {
         return;
     }
 
-    char meldung[160];
-    snprintf(meldung, sizeof(meldung), "'%.*s' ist reserviert und kann kein Name sein (als Name nur '@%.*s').",
+    char meldung[200];
+    snprintf(meldung, sizeof(meldung),
+        "'%.*s' ist reserviert: als Name hier nur '@%.*s', ohne '@' nur als Feld, Methode oder Fall hinter '/'.",
         (int)name->text.größe, name->text.daten, (int)name->text.größe, name->text.daten);
     char* kopie = (char*)speicher->Anfordern(speicher, (g64)strlen(meldung) + 1);
     strcpy(kopie, meldung);
@@ -399,6 +445,7 @@ spf_syn_generik_parameter_einlesen(BIS_speicher_t* speicher, SPF_syntax_t* synta
         {
             break;
         }
+        spf_syn_name_prüfen(speicher, syntax, name_g);
 
         SPF_spanne_t ende = name_g->spanne;
         w32 ist_konst = false;
@@ -485,6 +532,7 @@ spf_syn_markierung_anlegen(
             return NULL;
         }
     }
+    spf_syn_name_prüfen(speicher, syntax, name);
     SYN_generik_param_t* gp = syn_generik_param(
         speicher, spanne, name->text, ist_konst, NULL, bis_feld_zgr(speicher, sizeof(SYN_knoten_t)), NULL);
     // Das Feld hält eine Kopie; weitere Angaben gehören dorthin
@@ -677,7 +725,10 @@ spf_syn_ist_typ_als_klammer(SPF_syntax_t* syntax)
             tiefe -= 1;
             if (tiefe == 0) return false;
         }
-        else if (tiefe == 1 && spf_syn_ist_schlüsselwort(syntax, SCHLÜSSELWORT_ALS, k))
+        else if (tiefe == 1 && k > 1 && spf_syn_ist_schlüsselwort(syntax, SCHLÜSSELWORT_ALS, k) &&
+                 !spf_syn_ist(syntax, SPF_GLIED_PISA, k - 1) &&         // `s/als`
+                 !spf_syn_ist(syntax, SPF_GLIED_STRICHPUNKT, k - 1) &&  // `(a | T; als | T)`
+                 !spf_syn_ist(syntax, SPF_GLIED_KOMMA, k - 1))
         {
             return true;
         }
@@ -1002,6 +1053,7 @@ spf_syntax(SPF_schöpfer_t* schöpfer, BIS_text_t quelle, BIS_Feld(SPF_glied_t*)
     erg->auflösung = NULL;
     erg->nachlesen = false;
     erg->deklaration_als_anweisung = false;
+    erg->deklaration_als_mitglied = false;
     erg->in_bedingung = 0;
     erg->fremd_bibliothek = bis_text("");
     erg->fremd_bereich = NULL;
@@ -1324,6 +1376,7 @@ spf_syn_fremd_block_einlesen(
     SPF_glied_t* bereich_name = NULL;
     if (spf_syn_ist_fremd_bereich(syntax))
     {
+        spf_syn_name_prüfen(speicher, syntax, spf_syn_glied(syntax, 0));
         bereich_name = spf_syn_weiter(syntax, 3); // Name '|' '|'
     }
 
@@ -1593,6 +1646,14 @@ spf_syn_impl_mitglied(
     return true;
 }
 
+// `mit name | Typ`, als Feld oder Parameter
+static w32
+spf_syn_ist_einbettung(SPF_syntax_t* syntax)
+{
+    return spf_syn_ist_schlüsselwort(syntax, SCHLÜSSELWORT_MIT, 0) && !spf_syn_ist(syntax, SPF_GLIED_BALKEN, 1) &&
+           !spf_syn_ist(syntax, SPF_GLIED_KOMMA, 1);
+}
+
 // Ein Feld einer `schablone` oder `vereinigung`; `unwahr` am Ende der Liste
 static w32
 spf_syn_schablone_mitglied(
@@ -1600,8 +1661,8 @@ spf_syn_schablone_mitglied(
     BIS_Feld(SYN_marke_t*) marken, w32 ist_vereinigung)
 {
     g32 anfang_index = syntax->glied_index;
-    // `mit basis | Basis.` bettet eine Schablone oder Vereinigung ein
-    SPF_glied_t* mit_wort = spf_syn_ist_schlüsselwort(syntax, SCHLÜSSELWORT_MIT, 0)
+    // `mit basis | Basis.` bettet eine Schablone oder Vereinigung ein; `mit | G32.` ist ein Feld namens »mit«
+    SPF_glied_t* mit_wort = spf_syn_ist_einbettung(syntax)
         ? spf_syn_weiter(syntax, 1)
         : NULL;
     g32 meldungen = bis_feld_anzahl(syntax->diagnostik.meldungen);
@@ -1644,6 +1705,7 @@ spf_syn_feld_mitglied(
     }
     g32 vorher = syntax->glied_index;
     g32 meldungen = bis_feld_anzahl(syntax->diagnostik.meldungen);
+    syntax->deklaration_als_mitglied = true;
     SYN_knoten_t* feld = spf_syn_deklaration_einlesen(speicher, syntax, true);
     if (feld == NULL || feld->art == AST_KNOTEN_DEKLARATION_UNGÜLTIG)
     {
@@ -1775,6 +1837,10 @@ spf_syn_fremd_mitglied(
     &&  spf_syn_ist(syntax, SPF_GLIED_RKLAMMER_AUF, 3))
     {
         SPF_glied_t* name = spf_syn_weiter(syntax, 3);
+        if (bereich == NULL) // im Bereich heißt sie `Bereich/Name`
+        {
+            spf_syn_name_prüfen(speicher, syntax, name);
+        }
         SYN_knoten_t* routine = spf_syn_basis_ausdruck_einlesen(speicher, syntax);
         if (routine->art == AST_KNOTEN_AUSDRUCK_ROUTINE &&
             (routine->ausdruck->routine.rumpf == NULL ||
@@ -1875,7 +1941,7 @@ spf_syn_starten(SPF_syntax_t* syntax, g32 index)
             break;
         }
 
-        if (spf_syn_ist_schlüsselwort(syntax, SCHLÜSSELWORT_FREMD, 0) || spf_syn_ist_fremd_bereich(syntax)
+        if (spf_syn_ist_fremd_block(syntax) || spf_syn_ist_fremd_bereich(syntax)
         ||  spf_syn_ist_direktive(syntax, SCHLÜSSELWORT_WENN) || spf_syn_ist_direktive(syntax, SCHLÜSSELWORT_FEHLER)
         ||  spf_syn_ist_parameter_direktive(syntax) || spf_syn_ist_direktive(syntax, SCHLÜSSELWORT_ANNAHME)
         ||  spf_syn_ist_direktive(syntax, SCHLÜSSELWORT_LOKAL))
@@ -2289,7 +2355,7 @@ spf_syn_anweisung_einlesen_kern(BIS_speicher_t* speicher, SPF_syntax_t* syntax)
         (spf_syn_ist(syntax, SPF_GLIED_GKLAMMER_ZU, 0) || spf_syn_dateiende(syntax) ||
          spf_syn_ist_direktive(syntax, SCHLÜSSELWORT_WENN) || spf_syn_ist_direktive(syntax, SCHLÜSSELWORT_FEHLER) ||
          spf_syn_ist_direktive(syntax, SCHLÜSSELWORT_ANNAHME) ||
-         spf_syn_ist_schlüsselwort(syntax, SCHLÜSSELWORT_FREMD, 0) || spf_syn_ist_fremd_bereich(syntax)))
+         spf_syn_ist_fremd_block(syntax) || spf_syn_ist_fremd_bereich(syntax)))
     {
         spf_syn_marken_verboten(speicher, syntax, marken);
         return syn_anweisung_ungültig(speicher, spf_syn_glied(syntax, 0)->spanne);
@@ -2307,6 +2373,24 @@ spf_syn_anweisung_einlesen_kern(BIS_speicher_t* speicher, SPF_syntax_t* syntax)
     {
         anweisung = spf_syn_markierung_anweisung_einlesen(speicher, syntax);
         spf_syn_erwarte(speicher, syntax, SPF_GLIED_PUNKT);
+    }
+
+    else if (spf_syn_ist_reservierte_deklaration(syntax))
+    {
+        // Einlesen wie mit einem erlaubten Namen: das meldet ihn verständlich und ohne Folgefehler
+        anweisung = spf_syn_ist_mehrfach_bindung(syntax)
+            ? spf_syn_mehrfach_bindung_einlesen(speicher, syntax)
+            : spf_syn_deklaration_anweisung_einlesen(speicher, syntax);
+    }
+
+    else if (spf_syn_ist_reservierte_zuweisung(syntax))
+    {
+        // `wert = 5.`: mit '@' wäre es eine Zuweisung
+        spf_syn_name_prüfen(speicher, syntax, aktuelles_glied);
+        spf_syn_weiter(syntax, 2);
+        spf_syn_ausdruck_einlesen(speicher, syntax);
+        spf_syn_erwarte(speicher, syntax, SPF_GLIED_PUNKT);
+        anweisung = syn_anweisung_ungültig(speicher, aktuelles_glied->spanne);
     }
 
     else if (spf_syn_ist_schlüsselwort(syntax, SCHLÜSSELWORT_WENN, 0))
@@ -2389,7 +2473,7 @@ spf_syn_anweisung_einlesen_kern(BIS_speicher_t* speicher, SPF_syntax_t* syntax)
         anweisung = spf_syn_mit_anweisung_einlesen(speicher, syntax);
     }
 
-    else if (spf_syn_ist_schlüsselwort(syntax, SCHLÜSSELWORT_FREMD, 0) || spf_syn_ist_fremd_bereich(syntax))
+    else if (spf_syn_ist_fremd_block(syntax) || spf_syn_ist_fremd_bereich(syntax))
     {
         spf_diagnostik_melden_fehler_fremd(speicher, &syntax->diagnostik, aktuelles_glied->spanne,
             bis_text("fremd-Blöcke sind nur auf Dateiebene erlaubt."));
@@ -2553,6 +2637,7 @@ spf_syn_anweisung_einlesen_kern(BIS_speicher_t* speicher, SPF_syntax_t* syntax)
         &&       bis_text_ist_gleich(nächstes_glied->text, bis_text(SCHLÜSSELWORT_UMGEBUNG)))
         {
             SPF_glied_t* raute = spf_syn_weiter(syntax, 2); // '#' 'umgebung'
+            syntax->deklaration_als_mitglied = true; // `umgebung/name`
             SYN_knoten_t* var_dekl = spf_syn_deklaration_einlesen(speicher, syntax, true);
             if (var_dekl != NULL && var_dekl->art == AST_KNOTEN_DEKLARATION_VARIABLE)
             {
@@ -3457,6 +3542,7 @@ static SYN_knoten_t*
 spf_syn_mitglied_einlesen(BIS_speicher_t* speicher, SPF_syntax_t* syntax, w32 mit_abschluss)
 {
     syntax->export_sperre += 1;
+    syntax->deklaration_als_mitglied = true;
     SYN_knoten_t* erg = spf_syn_deklaration_einlesen(speicher, syntax, mit_abschluss);
     syntax->export_sperre -= 1;
     return erg;
@@ -3470,6 +3556,8 @@ spf_syn_deklaration_einlesen(BIS_speicher_t* speicher, SPF_syntax_t* syntax, w32
     // Nur eine Deklaration als Anweisung kann eine Konstante sein (kein Mitglied, kein Parameter)
     w32 ist_anweisung = syntax->deklaration_als_anweisung;
     syntax->deklaration_als_anweisung = false;
+    w32 ist_mitglied = syntax->deklaration_als_mitglied;
+    syntax->deklaration_als_mitglied = false;
     BIS_Feld(Syn_Ausdruck) namen = bis_feld_zgr(speicher, sizeof(Syn_Ausdruck));
     BIS_Feld(SYN_generik_param_t*) gparams = bis_feld_zgr(speicher, sizeof(SYN_generik_param_t));
 
@@ -3509,10 +3597,16 @@ spf_syn_deklaration_einlesen(BIS_speicher_t* speicher, SPF_syntax_t* syntax, w32
         return syn_deklaration_ungültig(speicher, anfang->spanne);
     }
     // Erst jetzt steht fest, dass es eine Deklaration ist
-    for (g32 i = 0; i < anzahl_namen; ++i)
+    for (g32 i = 0; !ist_mitglied && i < anzahl_namen; ++i)
     {
         SYN_knoten_t* name = bis_feld_zgr_element(namen, i);
+        // `ego` benennt auch den Empfänger mit ausdrücklichem Typ: `(ego | *Datei)`
+        if (!mit_abschluss && bis_text_ist_gleich(name->ausdruck->bezeichner.wert, bis_text(SCHLÜSSELWORT_EGO)))
+        {
+            continue;
+        }
         SPF_glied_t glied = {
+            .art = SPF_GLIED_BEZEICHNER,
             .spanne = name->spanne,
             .text = name->ausdruck->bezeichner.wert,
             .ist_eskapiert = name->ausdruck->bezeichner.ist_eskapiert,
@@ -4199,7 +4293,7 @@ spf_syn_postfix_ausdruck_einlesen(BIS_speicher_t* speicher, SPF_syntax_t* syntax
         else if (t->art == SPF_GLIED_PISA)
         {
             spf_syn_weiter(syntax, 1);
-            SYN_knoten_t* feld = spf_syn_basis_ausdruck_einlesen(speicher, syntax);
+            SYN_knoten_t* feld = spf_syn_name_hinter_pisa_einlesen(speicher, syntax);
             if (feld->art != AST_KNOTEN_AUSDRUCK_BEZEICHNER)
             {
                 spf_diagnostik_melden_fehler_bezeichner_erwartet(speicher, &syntax->diagnostik, feld->spanne);
@@ -4254,6 +4348,7 @@ spf_syn_einfang_einlesen(BIS_speicher_t* speicher, SPF_syntax_t* syntax)
         g32 vorher_index = syntax->glied_index;
         if (spf_syn_ist(syntax, SPF_GLIED_BEZEICHNER, 0) && spf_syn_ist(syntax, SPF_GLIED_ZUWEISUNG, 1))
         {
+            spf_syn_name_prüfen(speicher, syntax, spf_syn_glied(syntax, 0));
             name = spf_syn_weiter(syntax, 2)->text;
         }
         SYN_knoten_t* ausdruck = spf_syn_ausdruck_einlesen(speicher, syntax);
@@ -4415,7 +4510,7 @@ spf_syn_routine_kern(BIS_speicher_t* speicher, SPF_syntax_t* syntax, SPF_glied_t
             }
             else
             {
-                SPF_glied_t* mit_wort = spf_syn_ist_schlüsselwort(syntax, SCHLÜSSELWORT_MIT, 0)
+                SPF_glied_t* mit_wort = spf_syn_ist_einbettung(syntax)
                     ? spf_syn_weiter(syntax, 1)
                     : NULL;
                 SYN_knoten_t* param = spf_syn_deklaration_einlesen(speicher, syntax, false);
@@ -4700,6 +4795,18 @@ spf_syn_routine_versuchen(BIS_speicher_t* speicher, SPF_syntax_t* syntax, SPF_gl
     return erg;
 }
 
+// Hinter '/' ist jedes Wort ein Name, auch ein Schlüsselwort: `s/wert`, `v/weiche()`, `{ /mit = 3 }`
+static SYN_knoten_t*
+spf_syn_name_hinter_pisa_einlesen(BIS_speicher_t* speicher, SPF_syntax_t* syntax)
+{
+    if (!spf_syn_ist_reserviert(spf_syn_glied(syntax, 0)))
+    {
+        return spf_syn_basis_ausdruck_einlesen(speicher, syntax);
+    }
+    SPF_glied_t* name = spf_syn_weiter(syntax, 1);
+    return syn_ausdruck_bezeichner(speicher, name->spanne, name->text);
+}
+
 static SYN_knoten_t*
 spf_syn_kompositum_ausdruck_einlesen(BIS_speicher_t* speicher, SPF_syntax_t* syntax)
 {
@@ -4718,7 +4825,7 @@ spf_syn_kompositum_ausdruck_einlesen(BIS_speicher_t* speicher, SPF_syntax_t* syn
             {
                 ist_benamt = true;
 
-                SYN_knoten_t* a = spf_syn_basis_ausdruck_einlesen(speicher, syntax);
+                SYN_knoten_t* a = spf_syn_name_hinter_pisa_einlesen(speicher, syntax);
                 spf_syn_erwarte(speicher, syntax, SPF_GLIED_ZUWEISUNG);
 
                 g32 wert_anfang = syntax->glied_index;

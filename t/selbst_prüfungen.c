@@ -131,7 +131,7 @@ static const char qs_selbst_beliebig[] =
     "{ wenn Selbst/IstDahinter(Kiste[G32]; d) { ergo Selbst/DahinterAls(Kiste[G32]; d)/wert. } ergo -1. }\n"
     "Setze || (?T | typ; d | *dyn Zeigbar; w | T) { wenn Selbst/IstDahinter(T; d) { *Selbst/DahinterAls(T; d) = w. } }\n"
     "Schreibe || (w | Selbst/Beliebig) { p | *G32 = Selbst/Als(G32; w). *p = *p + 100. }\n"
-    "Generisch || (wert | ?T) -> Text { lokal | T = wert. w | Selbst/Beliebig = &lokal. ergo w/typ/name. }\n"
+    "Generisch || (inhalt | ?T) -> Text { lokal | T = inhalt. w | Selbst/Beliebig = &lokal. ergo w/typ/name. }\n"
     "Anzahl || () -> N64 { p | Paar[G32]. ergo Selbst/Länge(&p). }\n"
     "FELDER || #! Anzahl().\n"
     "Ausführen || () -> G32\n"

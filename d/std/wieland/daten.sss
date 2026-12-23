@@ -87,20 +87,20 @@ ErsteRichtung || (absteigend_zuerst | Bool) -> Sortierrichtung
     ergo /Aufsteigend.
 }
 
-##* Ob `wert` (0 bis 63) durch eine Filtermaske kommt: eine leere Maske lässt alles durch
-FilterPasst || (maske | N64; wert | N64) -> Bool
+##* Ob `stelle` (0 bis 63) durch eine Filtermaske kommt: eine leere Maske lässt alles durch
+FilterPasst || (maske | N64; stelle | N64) -> Bool
 {
     wenn maske == 0 { ergo wahr. }
-    wenn wert >= 64 { ergo unwahr. }
-    ergo (maske |> wert) % 2 == 1.
+    wenn stelle >= 64 { ergo unwahr. }
+    ergo (maske |> stelle) % 2 == 1.
 }
 
-##* Schaltet das Bit `wert` (0 bis 63) einer Maske um
-BitUmschalten || (maske | N64; wert | N64) -> N64
+##* Schaltet das Bit `stelle` (0 bis 63) einer Maske um
+BitUmschalten || (maske | N64; stelle | N64) -> N64
 {
-    wenn wert >= 64 { ergo maske. }
-    wenn (maske |> wert) % 2 == 1 { ergo maske - (1 <| wert). }
-    ergo maske + (1 <| wert).
+    wenn stelle >= 64 { ergo maske. }
+    wenn (maske |> stelle) % 2 == 1 { ergo maske - (1 <| stelle). }
+    ergo maske + (1 <| stelle).
 }
 
 ##* Malt ein kleines Kästchen mit Haken (Auswahlspalte des Datenrasters); ohne eigene Kennung

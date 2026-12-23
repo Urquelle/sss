@@ -387,15 +387,15 @@ impl Streuer
         }
     }
 
-    SchreibeN64 || (*ego; wert | N64)
+    SchreibeN64 || (*ego; zahl | N64)
     {
-        ego/zustand = (ego/zustand +% wert) *% 1099511628211.
+        ego/zustand = (ego/zustand +% zahl) *% 1099511628211.
         ego/zustand = ego/zustand +% (ego/zustand : 2147483648).
     }
 
-    SchreibeG64 || (*ego; wert | G64)
+    SchreibeG64 || (*ego; zahl | G64)
     {
-        ego/SchreibeN64(N64(wert)).
+        ego/SchreibeN64(N64(zahl)).
     }
 
     SchreibeText || (*ego; t | Text)
@@ -593,14 +593,14 @@ Max || (a | ?T; b | T) -> T
     ergo b.
 }
 
-##* Begrenzt `wert` auf den Bereich [unter; ober]. Liegt `ober` unter `unter`, gilt `unter`.
-Begrenze || (wert | ?T; unter | T; ober | T) -> T
+##* Begrenzt `zahl` auf den Bereich [unter; ober]. Liegt `ober` unter `unter`, gilt `unter`.
+Begrenze || (zahl | ?T; unter | T; ober | T) -> T
 {
-    wenn wert < unter { ergo unter. }
-    wenn wert > ober
+    wenn zahl < unter { ergo unter. }
+    wenn zahl > ober
     {
         wenn ober < unter { ergo unter. }
         ergo ober.
     }
-    ergo wert.
+    ergo zahl.
 }

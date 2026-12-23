@@ -1659,12 +1659,14 @@ wb_asb_fragment_parsen(
             {
                 SPF_glied_t* g0 = spf_syn_glied(syntax, 0);
                 if (g0 != NULL && g0->art == SPF_GLIED_BEZEICHNER && !g0->ist_eskapiert &&
-                    bis_text_ist_gleich(g0->text, bis_text("mit")))
+                    bis_text_ist_gleich(g0->text, bis_text("mit")) &&
+                    !spf_syn_ist(syntax, SPF_GLIED_BALKEN, 1) && !spf_syn_ist(syntax, SPF_GLIED_KOMMA, 1))
                 {
                     spf_syn_weiter(syntax, 1);
                     ist_eingebettet = true;
                 }
             }
+            syntax->deklaration_als_mitglied = kontext == WB_KONTEXT_FELD || kontext == WB_KONTEXT_IMPL_MITGLIED;
             SYN_knoten_t* k = spf_syn_deklaration_einlesen(sp, syntax, mit_abschluss);
             if (syntax->glied_index == vorher || k == NULL || k->art == AST_KNOTEN_DEKLARATION_UNGÜLTIG)
             {

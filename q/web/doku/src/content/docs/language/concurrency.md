@@ -88,7 +88,7 @@ Ausführen || () -> G32
     annahme(fehler2 == /KeinFehler).
 
     summe | N64.
-    für wert | kanal { summe += wert. }    ## ends when the channel is closed and empty
+    für zahl | kanal { summe += zahl. }    ## ends when the channel is closed and empty
     annahme(summe == 6).
 
     Parallel/Warten(&faden).

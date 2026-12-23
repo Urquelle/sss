@@ -53,11 +53,11 @@ GanzePotenz || (exponent | N32; basis | D64 = 10,0) -> D64
     ergo erg.
 }
 
-##* `wert`, kaufmännisch auf `stellen` Nachkommastellen gerundet
-Gerundet || (wert | D64; stellen | N32) -> D64
+##* `zahl`, kaufmännisch auf `stellen` Nachkommastellen gerundet
+Gerundet || (zahl | D64; stellen | N32) -> D64
 {
     p | D64 = GanzePotenz(stellen).
-    ergo Runde(wert * p) : p.
+    ergo Runde(zahl * p) : p.
 }
 
 ## ---------------------------------------------------------------------------

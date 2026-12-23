@@ -14,7 +14,7 @@ fremd C
     WurzelKurz || (x | D32) -> D32 = »sqrtf«.
     Betrag     || (x | CGanz) -> CGanz = »abs«.
     LangBetrag || (x | CLang) -> CLang = »labs«.
-    Fülle      || (ziel | [*]N8; wert | CGanz; anzahl | CGröße) -> [*]N8 = »memset«.
+    Fülle      || (ziel | [*]N8; byte | CGanz; anzahl | CGröße) -> [*]N8 = »memset«.
     Suche      || (zeichen | [*]N8; z | CGanz) -> Option[[*]N8] = »strchr«.
     Wandle     || (zeichen | [*]N8; ende | Option[*[*]N8]; basis | CGanz) -> CLang = »strtol«.
 }

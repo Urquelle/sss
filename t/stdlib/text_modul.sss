@@ -191,22 +191,22 @@ WirtPrüfen || ()
     annahme(fehler == /KeinSpeicher ∧ b/AlsText() == »passt«).
 }
 
-G64Prüfen || (t | Text; wert | G64; fehler | Fehler)
+G64Prüfen || (t | Text; zahl | G64; fehler | Fehler)
 {
     g; f |= LeseG64(t).
-    annahme(g == wert ∧ f == fehler).
+    annahme(g == zahl ∧ f == fehler).
 }
 
-N64Prüfen || (t | Text; wert | N64; fehler | Fehler)
+N64Prüfen || (t | Text; zahl | N64; fehler | Fehler)
 {
     n; f |= LeseN64(t).
-    annahme(n == wert ∧ f == fehler).
+    annahme(n == zahl ∧ f == fehler).
 }
 
-D64Prüfen || (t | Text; wert | D64; fehler | Fehler)
+D64Prüfen || (t | Text; zahl | D64; fehler | Fehler)
 {
     d; f |= LeseD64(t).
-    annahme(d == wert ∧ f == fehler).
+    annahme(d == zahl ∧ f == fehler).
 }
 
 LesenPrüfen || ()

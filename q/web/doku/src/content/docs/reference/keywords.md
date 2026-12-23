@@ -70,4 +70,16 @@ sidebar:
 | `#marke` | names attached to a declaration, field, entry or parameter, read through [`Selbst/Info`](../../language/introspection/#marks-marke). Not a jump label (see [labels](../../language/basics/#labels-and-sprung)) |
 | `#eingebaut` | marks a routine without a body as implemented by the compiler, after the signature (`Laden \|\| (ziel \| *?T) -> T #eingebaut.`). Accepted only in the bundled `std` modules; elsewhere it is an error |
 
-A keyword can serve as a name when prefixed with `@`, for example `@wert`.
+## Keywords as names
+
+A name that stands on its own (variable, constant, parameter, routine, type, type parameter, loop variable, pattern
+binding, import name) cannot be a keyword; the compiler reports E0049. Prefixed with `@`, any word works:
+
+```sss fehler
+wert  | G32 = 5.      ## error E0049
+@wert | G32 = 5.      ## a variable
+```
+
+Fields, methods, and variant cases always follow a `/`, so they may carry any word without `@`: `m/wert`, `v/weiter()`,
+`/typ`. `ego` is also allowed as a parameter, for a receiver with an explicit type (`(ego | *Datei)`). Words that are
+keywords only after `#`, such as `ausgabe` or `lade`, are ordinary names.

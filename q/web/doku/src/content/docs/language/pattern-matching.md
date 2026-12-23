@@ -7,7 +7,7 @@ sidebar:
 
 `weiche` is checked for exhaustiveness at compile time and works as a statement or an expression.
 It supports `wenn` guards, alternatives with `∨`, `als` bindings, integer ranges (`..`, `..=`) and
-block results through `wert`. A reserved word can be used as a name by prefixing it with `@`.
+block results through `wert`. A keyword can be [used as a name](../../reference/keywords/#keywords-as-names) by prefixing it with `@`.
 
 ```sss
 Form || variante

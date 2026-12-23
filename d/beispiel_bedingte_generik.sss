@@ -45,7 +45,7 @@ fremd System
 }
 
 ## Je Ausprägung entschieden: jeder Zweig muss nur für seinen Typ gültig sein
-Beschreibe || (wert | ?T) -> Text
+Beschreibe || (inhalt | ?T) -> Text
 {
     #wenn T == G32 ∨ T == G64 { ergo »Ganzzahl«. }
     sonst #wenn T == Text { ergo »Text«. }
@@ -57,9 +57,9 @@ Messbar || vertrag { Maß || (*ego) -> G32. }
 Strecke || schablone { meter | G32. }
 impl Messbar für Strecke { Maß || (*ego) -> G32 { ergo ego/meter. } }
 
-MaßOderNull || (wert | *?T) -> G32
+MaßOderNull || (inhalt | *?T) -> G32
 {
-    #wenn T | Messbar { ergo wert/Maß(). }
+    #wenn T | Messbar { ergo inhalt/Maß(). }
     sonst { ergo 0. }
 }
 

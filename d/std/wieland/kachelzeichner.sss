@@ -185,9 +185,9 @@ KachelStreue || (h | N64; v | N64) -> N64
 }
 
 ## Gerundet durch 255 geteilt, für 0..65025
-KachelTeile255 || (wert | N32) -> N32
+KachelTeile255 || (zahl | N32) -> N32
 {
-    t | N32 = wert + 127.
+    t | N32 = zahl + 127.
     ergo (t + 1 + (t |> 8)) |> 8.
 }
 

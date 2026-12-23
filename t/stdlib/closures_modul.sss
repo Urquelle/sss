@@ -13,7 +13,7 @@ Formel || vertrag
 
 Hilfe || () -> G32 { ergo 1000. }
 
-Prüfer[T] || vertrag { Passt || (*ego; wert | *T) -> Bool. }
+Prüfer[T] || vertrag { Passt || (*ego; element | *T) -> Bool. }
 
 Zähle || (sicht | []?T; f | *?F | Prüfer[T]) -> G32
 {
@@ -34,5 +34,5 @@ Verschoben || (um | G32; x | G32) -> G32
 
 Größere || (sicht | []?T | Ordnung; grenze | T) -> G32
 {
-    ergo Zähle(sicht; (wert | *T) mit (grenze) { ergo wert/Vergleiche(&grenze) > 0. }).
+    ergo Zähle(sicht; (element | *T) mit (grenze) { ergo element/Vergleiche(&grenze) > 0. }).
 }

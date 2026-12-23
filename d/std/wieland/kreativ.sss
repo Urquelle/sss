@@ -287,13 +287,13 @@ impl Wieland
 {
     ##* Ein Regler, dessen Bahn zeigt, was er einstellt: Farbton, Farbtemperatur, Deckkraft oder ein eigener Verlauf. Der
     ##* Knauf trägt die Farbe unter ihm, `erg/farbe` nennt sie. Tasten wie beim Schieberegler: Pfeile, Pos1, Ende.
-    Verlaufsregler || (*ego; beschriftung | Text; wert | *D32; klein | D32; groß | D32; stil | VerlaufsreglerStil = {}) -> ReglerErgebnis
+    Verlaufsregler || (*ego; beschriftung | Text; stand | *D32; klein | D32; groß | D32; stil | VerlaufsreglerStil = {}) -> ReglerErgebnis
     {
         id | Kennung = ego/Kennung(beschriftung).
         erg | ReglerErgebnis = {}.
         i | Interaktion = ego/Bediene(id; { /deaktiviert = stil/deaktiviert }).
         spanne | D32 = groß - klein.
-        neu | D32 = Begrenze(*wert; klein; groß).
+        neu | D32 = Begrenze(*stand; klein; groß).
         wenn spanne > 0,0 ∧ ¬stil/deaktiviert
         {
             weiche ego/BahnAnteil(id; &i; REGLER_KNAUF)
@@ -316,7 +316,7 @@ impl Wieland
             wenn stil/schritt > 0,0 { neu = klein + Runde((neu - klein) : stil/schritt) * stil/schritt. }
             neu = Begrenze(neu; klein; groß).
         }
-        wenn neu != *wert { *wert = neu. erg/geändert = wahr. }
+        wenn neu != *stand { *stand = neu. erg/geändert = wahr. }
         inhalt | VerlaufsreglerInhalt = {
             /bahn = stil/bahn; /verlauf = KopiereFeld(ego; stil/verlauf); /farbe = stil/farbe; /klein = klein; /groß = groß;
             /ring = ego/Farbe(/Fokusring); /grund = ego/Farbe(/FlächeGedämpft); /fokus = i/fokus_sichtbar; /deaktiviert = stil/deaktiviert
@@ -420,13 +420,13 @@ impl Wieland
 {
     ##* Wenige feste Stufen, jede ein Punkt auf der Bahn; der Knauf rastet ein und gleitet dazwischen. Pfeiltasten gehen eine
     ##* Stufe weiter, Pos1 und Ende an die Enden.
-    Stufenregler || (*ego; beschriftung | Text; wert | *G32; klein | G32; groß | G32; stil | StufenreglerStil = {}) -> ReglerErgebnis
+    Stufenregler || (*ego; beschriftung | Text; stand | *G32; klein | G32; groß | G32; stil | StufenreglerStil = {}) -> ReglerErgebnis
     {
         id | Kennung = ego/Kennung(beschriftung).
         erg | ReglerErgebnis = {}.
         i | Interaktion = ego/Bediene(id; { /deaktiviert = stil/deaktiviert }).
         letzte | G32 = Max(groß; klein).
-        neu | G32 = Begrenze(*wert; klein; letzte).
+        neu | G32 = Begrenze(*stand; klein; letzte).
         wenn ¬stil/deaktiviert
         {
             weiche ego/BahnAnteil(id; &i; REGLER_KNAUF)
@@ -445,7 +445,7 @@ impl Wieland
             }
             neu = Begrenze(neu; klein; letzte).
         }
-        wenn neu != *wert { *wert = neu. erg/geändert = wahr. }
+        wenn neu != *stand { *stand = neu. erg/geändert = wahr. }
         nr | N64 = N64(neu - klein).
         anzeige | Text = stil/anzeige.
         wenn anzeige/länge == 0 ∧ nr < stil/namen/länge { anzeige = stil/namen[nr]. }
@@ -664,7 +664,7 @@ impl Wieland
 {
     ##* Seitenverhältnisse als Umrisse in ihren eigenen Proportionen. Rechts im Kopf steht die Bildgröße. Links und Rechts
     ##* wechseln die Wahl. `wahr`, wenn sie sich geändert hat.
-    Seitenverhältniswähler || (*ego; beschriftung | Text; wert | *G32; stil | SeitenverhältnisStil = {}) -> Bool
+    Seitenverhältniswähler || (*ego; beschriftung | Text; stand | *G32; stil | SeitenverhältnisStil = {}) -> Bool
     {
         id | Kennung = ego/Kennung(beschriftung).
         übliche | [6]Seitenverhältnis = {
@@ -675,7 +675,7 @@ impl Wieland
         wenn alle/länge == 0 { alle = übliche. }
         n | G32 = G32(alle/länge).
         wenn stil/mit_eigenem { n += 1. }
-        neu | G32 = Begrenze(*wert; 0; n - 1).
+        neu | G32 = Begrenze(*stand; 0; n - 1).
         kurz | N32 = stil/kurze_seite.
         wenn kurz == 0 { kurz = 1080. }
         anzeige | Text = stil/anzeige.
@@ -684,7 +684,7 @@ impl Wieland
             b; h |= Bildgröße(alle[N64(neu)]; kurz).
             anzeige = TextFormat(ego; »{} × {}«; b; h).
         }
-        alt | G32 = *wert.
+        alt | G32 = *stand.
         mit ego/Reglerkasten(beschriftung; anzeige; stil/form)
         {
             mit ego/Zeile({ /breite = /Füllen; /umbruch = wahr; /abstand = 4,0 })
@@ -693,11 +693,11 @@ impl Wieland
                 {
                     v | Seitenverhältnis = { /name = »Eigenes« }.
                     wenn N64(k) < alle/länge { v = alle[N64(k)]. }
-                    wenn ego/Verhältniszelle(id; k; n; v; neu == k) { *wert = k. ego/Animiert(). }
+                    wenn ego/Verhältniszelle(id; k; n; v; neu == k) { *stand = k. ego/Animiert(). }
                 }
             }
         }
-        ergo *wert != alt.
+        ergo *stand != alt.
     }
 
     ## Eine Wahlmöglichkeit; `wahr`, wenn sie gewählt werden soll. Mit den Pfeiltasten geht der Fokus zur Nachbarin mit.
@@ -1074,7 +1074,7 @@ impl Wieland
 {
     ##* Eine Auswahl aus wenigen Möglichkeiten mit einem Knopf daneben, der zu ihr gehört: »Stil: frei | Vorlage« und
     ##* »Vorlage laden«. `aktion` trägt Symbol und Namen des Knopfs, der Name erscheint als Kurzinfo.
-    OptionsfeldMitAktion || (*ego; beschriftung | Text; optionen | []Text; wert | *G32; aktion | Reglerwerkzeug; stil | OptionsfeldStil = {}) -> OptionsfeldErgebnis
+    OptionsfeldMitAktion || (*ego; beschriftung | Text; optionen | []Text; stand | *G32; aktion | Reglerwerkzeug; stil | OptionsfeldStil = {}) -> OptionsfeldErgebnis
     {
         id | Kennung = ego/Kennung(beschriftung).
         erg | OptionsfeldErgebnis = {}.
@@ -1084,7 +1084,7 @@ impl Wieland
             {
                 mit ego/Zeile({ /breite = /Füllen; /quer = /Mitte; /abstand = 8,0; /haupt = /Verteilen })
                 {
-                    erg/geändert = ego/Segmentauswahl(»optionen«; optionen; wert; { /deaktiviert = stil/deaktiviert }).
+                    erg/geändert = ego/Segmentauswahl(»optionen«; optionen; stand; { /deaktiviert = stil/deaktiviert }).
                     erg/aktion = ego/WerkzeugKnopf(id; /Etwas(aktion); stil/deaktiviert).
                 }
             }

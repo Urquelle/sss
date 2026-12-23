@@ -29,6 +29,7 @@ struct SPF_syntax_t
     w32 hat_parameter;   // die Datei hat schon ein `#parameter`
     w32 hat_programmparameter;
     w32 deklaration_als_anweisung; // die nächste Deklaration darf eine Konstante sein
+    w32 deklaration_als_mitglied;  // die nächste Deklaration ist ein Feld oder eine Methode: ihr Name steht hinter '/'
     g32 in_bedingung;              // > 0 in der Bedingung von `#wenn`: `T | Vertrag` ist ein Operator
     w32 in_import_argumenten;      // die nächste Werteliste gehört zu `#import`: ihre Werte können Typen sein
     BIS_text_t fremd_bibliothek;   // des `fremd`-Blocks, der gerade gelesen wird

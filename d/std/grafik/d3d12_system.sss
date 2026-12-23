@@ -515,9 +515,9 @@
         übersetze    | DxÜbersetze.
     }
 
-    DxDa || (wert | Option[?T]) -> Bool
+    DxDa || (möglich | Option[?T]) -> Bool
     {
-        weiche wert
+        weiche möglich
         {
             /Etwas(*) => { ergo wahr. }
             /Nichts => {}
@@ -526,9 +526,9 @@
     }
 
     ## Nur nach `DxDa`
-    DxWert || (wert | Option[?T]) -> T
+    DxWert || (möglich | Option[?T]) -> T
     {
-        weiche wert
+        weiche möglich
         {
             /Etwas(w) => { ergo w. }
             /Nichts => {}

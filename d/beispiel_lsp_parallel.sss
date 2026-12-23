@@ -38,13 +38,13 @@ ReihenSumme || (grenze | G32) -> G32
     ergo summe.
 }
 
-PrüfStatus || (wert | G32) -> Status
+PrüfStatus || (zahl | G32) -> Status
 {
-    wenn wert > 0
+    wenn zahl > 0
     {
         ergo Status/Bereit.
     }
-    ergo Status/Fehler(wert).
+    ergo Status/Fehler(zahl).
 }
 
 #! ReihenSumme(5).

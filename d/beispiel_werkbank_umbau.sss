@@ -107,9 +107,9 @@ AufrufePrüfen || (z | *Zustand; knoten | Ersteller/Knotenkennung)
                         {
                             weiche knoten/Typ()
                             {
-                                /Etwas(typ) =>
+                                /Etwas(t) =>
                                 {
-                                    AusgabeZeile(»Aufruf '{}' -> Typ {}«; bezug/name; typ/name).
+                                    AusgabeZeile(»Aufruf '{}' -> Typ {}«; bezug/name; t/name).
                                     z/geprüfte_aufrufe += 1.
                                 }
                                 /Nichts => { }
@@ -184,9 +184,9 @@ Rechner || schablone { faktor | G32. }
 
 impl Rechner
 {
-    Skaliere || (*ego; wert | G32) -> G32
+    Skaliere || (*ego; zahl | G32) -> G32
     {
-        ergo wert * ego/faktor.
+        ergo zahl * ego/faktor.
     }
 }
 

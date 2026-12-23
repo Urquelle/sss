@@ -19,15 +19,15 @@
 ## ---------------------------------------------------------------------------
 
 ##* Die Zahl mit `n` Nachkommastellen (höchstens 6), in der Einzelbild-Arena
-ZahlText || (ui | *Wieland; wert | D64; n | N32) -> Text
+ZahlText || (ui | *Wieland; zahl | D64; n | N32) -> Text
 {
-    wenn n == 0 { ergo TextFormat(ui; »{:.0}«; wert). }
-    wenn n == 1 { ergo TextFormat(ui; »{:.1}«; wert). }
-    wenn n == 2 { ergo TextFormat(ui; »{:.2}«; wert). }
-    wenn n == 3 { ergo TextFormat(ui; »{:.3}«; wert). }
-    wenn n == 4 { ergo TextFormat(ui; »{:.4}«; wert). }
-    wenn n == 5 { ergo TextFormat(ui; »{:.5}«; wert). }
-    ergo TextFormat(ui; »{:.6}«; wert).
+    wenn n == 0 { ergo TextFormat(ui; »{:.0}«; zahl). }
+    wenn n == 1 { ergo TextFormat(ui; »{:.1}«; zahl). }
+    wenn n == 2 { ergo TextFormat(ui; »{:.2}«; zahl). }
+    wenn n == 3 { ergo TextFormat(ui; »{:.3}«; zahl). }
+    wenn n == 4 { ergo TextFormat(ui; »{:.4}«; zahl). }
+    wenn n == 5 { ergo TextFormat(ui; »{:.5}«; zahl). }
+    ergo TextFormat(ui; »{:.6}«; zahl).
 }
 
 ## ---------------------------------------------------------------------------
@@ -279,7 +279,7 @@ impl Wieland
     ##* Der gemeinsame Kern von Zahlen- und Währungsfeld: ein Textfeld mit Zahlenfilter und, wenn gewollt, den Knöpfen
     ##* zum Erhöhen und Verringern rechts im Feld. `feld` beschreibt das Textfeld (Breite, Größe, Symbol, Einheit als
     ##* `nachsatz`); den Filter setzt der Kern. `wahr`, wenn sich der Wert geändert hat.
-    ZahlenKern || (*ego; beschriftung | Text; wert | *D64; klein | D64; groß | D64; schritt | D64; nachkomma | N32;
+    ZahlenKern || (*ego; beschriftung | Text; stand | *D64; klein | D64; groß | D64; schritt | D64; nachkomma | N32;
                    feld | TextfeldStil; stufen | Bool) -> Bool
     {
         deaktiviert | Bool = feld/deaktiviert.
@@ -293,22 +293,22 @@ impl Wieland
         fokus | Bool = ego/HatFokus(id).
         erg | Bool = unwahr.
         ## von außen geändert, erstes Einzelbild oder Fokus verloren: der Text zeigt den Wert, schön gesetzt
-        wenn neu ∨ z/zuletzt != *wert ∨ (z/hatte_fokus ∧ ¬fokus)
+        wenn neu ∨ z/zuletzt != *stand ∨ (z/hatte_fokus ∧ ¬fokus)
         {
             z/text/Leeren().
-            z/text/AnhängenText(ZahlText(ego; *wert; n)).
-            z/zuletzt = *wert.
+            z/text/AnhängenText(ZahlText(ego; *stand; n)).
+            z/zuletzt = *stand.
         }
         z/hatte_fokus = fokus.
         ## Pfeiltasten
         schr | D64 = s.
         wenn ego/eingabe/umschalt { schr = s * 10,0. }
-        neu_wert | D64 = *wert.
+        neu_wert | D64 = *stand.
         neu_text | Bool = unwahr.
         wenn fokus ∧ ¬deaktiviert
         {
-            wenn ego/NimmTaste(/Hoch) { neu_wert = *wert + schr. neu_text = wahr. }
-            wenn ego/NimmTaste(/Runter) { neu_wert = *wert - schr. neu_text = wahr. }
+            wenn ego/NimmTaste(/Hoch) { neu_wert = *stand + schr. neu_text = wahr. }
+            wenn ego/NimmTaste(/Runter) { neu_wert = *stand - schr. neu_text = wahr. }
         }
         ## das Feld
         filter | Texteingabe = /Dezimal.
@@ -325,8 +325,8 @@ impl Wieland
             {
                 mit ego/Kennungsbereich(beschriftung)
                 {
-                    wenn ego/Feldknopf(»weniger«; /Minus; { /deaktiviert = deaktiviert ∨ *wert <= klein }) { knopf = -1. }
-                    wenn ego/Feldknopf(»mehr«; /Plus; { /deaktiviert = deaktiviert ∨ *wert >= groß }) { knopf = 1. }
+                    wenn ego/Feldknopf(»weniger«; /Minus; { /deaktiviert = deaktiviert ∨ *stand <= klein }) { knopf = -1. }
+                    wenn ego/Feldknopf(»mehr«; /Plus; { /deaktiviert = deaktiviert ∨ *stand >= groß }) { knopf = 1. }
                 }
             }
         }
@@ -344,35 +344,35 @@ impl Wieland
         ## ein Knopf gilt vor dem Getippten
         wenn knopf != 0
         {
-            neu_wert = *wert + D64(knopf) * schr.
+            neu_wert = *stand + D64(knopf) * schr.
             neu_text = wahr.
         }
         neu_wert = Gerundet(Begrenze(neu_wert; klein; groß); n).
-        wenn neu_wert != *wert
+        wenn neu_wert != *stand
         {
-            *wert = neu_wert.
+            *stand = neu_wert.
             erg = wahr.
         }
-        z/zuletzt = *wert.
+        z/zuletzt = *stand.
         ## Knöpfe, Pfeiltasten und die Eingabetaste setzen den Text neu; beim Tippen bleibt er stehen
         wenn neu_text
         {
             z/text/Leeren().
-            z/text/AnhängenText(ZahlText(ego; *wert; n)).
+            z/text/AnhängenText(ZahlText(ego; *stand; n)).
         }
         ergo erg.
     }
 
-    ##* Ein Feld für eine Zahl: Textfeld mit Zahlenfilter, Pfeiltasten und Knöpfen zum Erhöhen und Verringern. `wert` wird
+    ##* Ein Feld für eine Zahl: Textfeld mit Zahlenfilter, Pfeiltasten und Knöpfen zum Erhöhen und Verringern. `stand` wird
     ##* auf `nachkomma` Stellen gerundet und in `klein` bis `groß` gehalten, sobald der Text eine gültige Zahl ist; beim
     ##* Verlassen des Felds zeigt es den gesetzten Wert. `wahr`, wenn sich der Wert geändert hat.
-    Zahlenfeld || (*ego; beschriftung | Text; wert | *D64; stil | ZahlenStil = {}) -> Bool
+    Zahlenfeld || (*ego; beschriftung | Text; stand | *D64; stil | ZahlenStil = {}) -> Bool
     {
         feld | TextfeldStil = {
             /breite = stil/breite; /größe = stil/größe; /platzhalter = stil/platzhalter; /symbol = stil/symbol;
             /nachsatz = stil/einheit; /deaktiviert = stil/deaktiviert; /abzeichen = stil/abzeichen
         }.
-        ergo ego/ZahlenKern(beschriftung; wert; stil/klein; stil/groß; stil/schritt; stil/nachkomma; feld;
+        ergo ego/ZahlenKern(beschriftung; stand; stil/klein; stil/groß; stil/schritt; stil/nachkomma; feld;
                             ¬stil/ohne_stufen).
     }
 

@@ -292,8 +292,8 @@ WerkbankZerstören        || (kennung | G64) #eingebaut.
 WerkbankDatei            || (kennung | G64; pfad | Text) #eingebaut.
 WerkbankQuelltext        || (kennung | G64; name | Text; inhalt | Text) #eingebaut.
 WerkbankSpeiseEin        || (kennung | G64; name | Text; quelltext | Text) #eingebaut.
-WerkbankText             || (kennung | G64; feld | G32; wert | Text) #eingebaut.
-WerkbankZahl             || (kennung | G64; feld | G32; wert | G64) #eingebaut.
+WerkbankText             || (kennung | G64; feld | G32; inhalt | Text) #eingebaut.
+WerkbankZahl             || (kennung | G64; feld | G32; zahl | G64) #eingebaut.
 WerkbankBauen            || (kennung | G64; fülle | (*Ereignis; G64); platz | *Ereignis) -> Bool #eingebaut.
 WerkbankEreignisZahl     || (kennung | G64; feld | G32) -> G64 #eingebaut.
 WerkbankEreignisText     || (kennung | G64; feld | G32) -> Text #eingebaut.
@@ -674,9 +674,9 @@ Werkbank || schablone
     einstellungen | Einstellungen.
 }
 
-WerkbankWahr || (wert | Bool) -> G64
+WerkbankWahr || (aussage | Bool) -> G64
 {
-    wenn wert { ergo 1. }
+    wenn aussage { ergo 1. }
     ergo 0.
 }
 

@@ -194,7 +194,7 @@ Zeige || (feld | []G32)
     summe | G32 = 0.
     für i | 0..3 { summe += i. }          ## 0, 1, 2: `a..b` stops before `b`
     für i | 0..=3 { summe += i. }         ## 0, 1, 2, 3: `a..=b` includes `b`
-    für wert | feld { summe += wert. }    ## each element of a `[N]T` or `[]T`
+    für zahl | feld { summe += zahl. }    ## each element of a `[N]T` or `[]T`
     für feld { summe += es. }             ## without a name
     #ausgabe summe
 }

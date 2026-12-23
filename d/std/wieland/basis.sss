@@ -654,15 +654,15 @@ impl Wieland
         ergo i/geklickt.
     }
 
-    ##* Ein Knopf, der `wert` umschaltet; `wahr`, wenn er gerade umgeschaltet wurde
-    Umschaltknopf || (*ego; beschriftung | Text; wert | *Bool; stil | KnopfStil = {}) -> Bool
+    ##* Ein Knopf, der `stand` umschaltet; `wahr`, wenn er gerade umgeschaltet wurde
+    Umschaltknopf || (*ego; beschriftung | Text; stand | *Bool; stil | KnopfStil = {}) -> Bool
     {
         b | Beschriftung = Beschriftung/Von(beschriftung).
-        an | Bool = *wert.
+        an | Bool = *stand.
         i | Interaktion = ego/KnopfKern(ego/Kennung(beschriftung); b/anzeige; stil; { /an = an }).
         wenn i/geklickt
         {
-            *wert = ¬an.
+            *stand = ¬an.
             ergo wahr.
         }
         ergo unwahr.

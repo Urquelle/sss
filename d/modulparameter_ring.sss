@@ -21,7 +21,7 @@ Ring || schablone
 
 impl Ring
 {
-    Schiebe || (*ego; wert | G32) -> Bool
+    Schiebe || (*ego; element | G32) -> Bool
     {
         wenn ego/länge == PLÄTZE
         {
@@ -33,7 +33,7 @@ impl Ring
                 ego/länge -= 1.
             }
         }
-        ego/werte[(ego/anfang + ego/länge) % PLÄTZE] = wert.
+        ego/werte[(ego/anfang + ego/länge) % PLÄTZE] = element.
         ego/länge += 1.
         ergo wahr.
     }

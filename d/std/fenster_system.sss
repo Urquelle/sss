@@ -246,7 +246,7 @@ FensterTaste || (code | N64) -> Taste
 
     FensterRegister || fremd »advapi32«
     {
-        RegGetValueW || (schlüssel | N64; unter | [*]N16; wert | [*]N16; merkmale | N32; art | Option[*N32];
+        RegGetValueW || (schlüssel | N64; unter | [*]N16; eintrag | [*]N16; merkmale | N32; art | Option[*N32];
                          daten | *N32; größe | *N32) -> G32.
     }
 
@@ -717,9 +717,9 @@ FensterTaste || (code | N64) -> Taste
     ## ---------------------------------------------------------------------------
 
     ## Die 32 unteren Bits als zwei Zahlen mit Vorzeichen (x, y der Maus)
-    FensterHälften || (wert | G64) -> (unten | G32; oben | G32)
+    FensterHälften || (zahl | G64) -> (unten | G32; oben | G32)
     {
-        v | G64 = wert % 4294967296.
+        v | G64 = zahl % 4294967296.
         wenn v < 0 { v += 4294967296. }
         unten | G64 = v % 65536.
         oben | G64 = v : 65536.
@@ -929,10 +929,10 @@ FensterTaste || (code | N64) -> Taste
     }
 
     ## WM_DROPFILES bringt die Ablage (HDROP) als Zahl
-    FensterAusZahl || (wert | N64) -> Option[[*]N8]
+    FensterAusZahl || (zahl | N64) -> Option[[*]N8]
     {
         kennung | Option[[*]N8] = /Nichts.
-        quelle | N64 = wert.
+        quelle | N64 = zahl.
         FensterMalKontext/RtlMoveMemory(&kennung; &quelle; 8).
         ergo kennung.
     }
@@ -971,10 +971,10 @@ FensterTaste || (code | N64) -> Taste
         FensterMelde(z; /Abgelegt({ /x = punkt/x; /y = punkt/y; /anzahl = gemeldet; /versatz = versatz })).
     }
 
-    FensterMaleInKontext || (z | *FensterZustand; hwnd | [*]N8; wert | N64)
+    FensterMaleInKontext || (z | *FensterZustand; hwnd | [*]N8; zahl | N64)
     {
         dc | Option[[*]N8] = /Nichts.
-        quelle | N64 = wert.
+        quelle | N64 = zahl.
         FensterMalKontext/RtlMoveMemory(&dc; &quelle; 8).
         weiche dc
         {

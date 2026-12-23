@@ -34,7 +34,7 @@ Ausführen || () -> G32
 | `Abs`, `Boden`, `Decke`, `Runde` | absolute value, floor, ceiling, round half away from zero |
 | `Mische(a; b; anteil)` | `a + (b - a) * anteil` |
 | `GanzePotenz(exponent; basis = 10)` | power with a whole exponent (`N32`) by multiplication, in `D64`; powers of ten are exact up to 10^22 |
-| `Gerundet(wert; stellen)` | `wert` rounded to `stellen` decimal places, in `D64` |
+| `Gerundet(zahl; stellen)` | `zahl` rounded to `stellen` decimal places, in `D64` |
 | `Min(a; b)`, `Max(a; b)`, `Begrenze(wert; unter; ober)` | smaller and larger value, value kept in a range |
 | `PI`, `TAU`, `E` | constants |
 

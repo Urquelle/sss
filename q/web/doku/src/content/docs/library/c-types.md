@@ -29,7 +29,7 @@ function (`_errno` on Windows, `__errno_location` on Linux), and it belongs to t
 `std/c.sss` wraps this:
 
 - `CFehlerkennung()` reads the error code of the calling thread.
-- `CFehlerkennungSetzen(wert)` sets it.
+- `CFehlerkennungSetzen(kennung)` sets it.
 - The namespace `CFehler` holds the values that are the same on both platforms: `CFehler/ENOENT` (2),
   `CFehler/EINVAL` (22), `CFehler/EDOM` (33) and `CFehler/ERANGE` (34). Other values differ by platform
   and belong in your own library.

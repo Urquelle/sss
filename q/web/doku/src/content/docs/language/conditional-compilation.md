@@ -91,7 +91,7 @@ Ausführen || () -> G32
 ```
 
 ```sss
-Beschreibe || (wert | ?T) -> Text
+Beschreibe || (inhalt | ?T) -> Text
 {
     #wenn T == G32 ∨ T == G64 { ergo »Ganzzahl«. }
     sonst #wenn T == Text { ergo »Text«. }

@@ -16,8 +16,8 @@ Zwischenspeicher[W | Speicherwirt] || schablone
 
 impl[W | Speicherwirt] Zwischenspeicher[W]
 {
-    ##* Fordert `anzahl` Bytes an und setzt sie auf `wert`
-    Fülle || (*ego; anzahl | N64; wert | N8)
+    ##* Fordert `anzahl` Bytes an und setzt sie auf `byte`
+    Fülle || (*ego; anzahl | N64; byte | N8)
     {
         weiche ego/wirt/Anfordern(anzahl; 1)
         {
@@ -25,7 +25,7 @@ impl[W | Speicherwirt] Zwischenspeicher[W]
             /Etwas(roh) =>
             {
                 ego/bytes = { /daten = roh; /länge = anzahl }.
-                SpeicherSetzen(roh; wert; anzahl).
+                SpeicherSetzen(roh; byte; anzahl).
             }
         }
     }

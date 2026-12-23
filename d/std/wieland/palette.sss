@@ -587,13 +587,13 @@ Auslaufen || (t | D32) -> D32
 
 impl Übergang
 {
-    ##* Beginnt mit `wert`, ohne zu laufen
-    Neu || (wert | D32) -> Ego
+    ##* Beginnt mit `anfang`, ohne zu laufen
+    Neu || (anfang | D32) -> Ego
     {
         erg | Ego = {}.
-        erg/wert = wert.
-        erg/von = wert.
-        erg/ziel = wert.
+        erg/wert = anfang.
+        erg/von = anfang.
+        erg/ziel = anfang.
         erg/gestartet = wahr.
         ergo erg.
     }
@@ -659,27 +659,27 @@ FEDER_RUHE || 0,001.
 
 impl Feder
 {
-    Neu || (wert | D32) -> Ego
+    Neu || (anfang | D32) -> Ego
     {
         erg | Ego = {}.
-        erg/wert = wert.
-        erg/ziel = wert.
+        erg/wert = anfang.
+        erg/ziel = anfang.
         ergo erg.
     }
 
     ##* Weicher Anstieg ohne Überschwingen
-    Sanft || (wert | D32) -> Ego
+    Sanft || (anfang | D32) -> Ego
     {
-        erg | Ego = Ego/Neu(wert).
+        erg | Ego = Ego/Neu(anfang).
         erg/steifigkeit = 180,0.
         erg/dämpfung = 26,8.
         ergo erg.
     }
 
     ##* Straffer Anstieg mit leichtem Überschwingen
-    Federnd || (wert | D32) -> Ego
+    Federnd || (anfang | D32) -> Ego
     {
-        erg | Ego = Ego/Neu(wert).
+        erg | Ego = Ego/Neu(anfang).
         erg/steifigkeit = 300,0.
         erg/dämpfung = 22,0.
         ergo erg.

@@ -55,9 +55,9 @@ Nachkommastellen || (v | D64; max | N32) -> N32
 }
 
 ##* Die Zahl mit `n` Nachkommastellen und Punkten zwischen den Tausendern (»12.345,60«), nie »-0«
-GruppenText || (ui | *Wieland; wert | D64; n | N32) -> Text
+GruppenText || (ui | *Wieland; zahl | D64; n | N32) -> Text
 {
-    v | D64 = Gerundet(wert; n).
+    v | D64 = Gerundet(zahl; n).
     t | Text = ZahlText(ui; Abs(v); n).
     ziffern | N64 = 0.
     solange ziffern < t/länge ∧ t/daten[ziffern] >= 48 ∧ t/daten[ziffern] <= 57 { ziffern += 1. }
@@ -77,10 +77,10 @@ GruppenText || (ui | *Wieland; wert | D64; n | N32) -> Text
 }
 
 ##* Die Zahl mit `n` Nachkommastellen, nach Tausendern gruppiert oder nicht, so wie `form` es will
-StellenText || (ui | *Wieland; wert | D64; n | N32; form | Zahlform) -> Text
+StellenText || (ui | *Wieland; zahl | D64; n | N32; form | Zahlform) -> Text
 {
-    wenn ¬form/ohne_punkte { ergo GruppenText(ui; wert; n). }
-    v | D64 = Gerundet(wert; n).
+    wenn ¬form/ohne_punkte { ergo GruppenText(ui; zahl; n). }
+    v | D64 = Gerundet(zahl; n).
     wenn v < 0,0 { ergo TextFormat(ui; »-{}«; ZahlText(ui; 0,0 - v; n)). }
     ergo ZahlText(ui; Abs(v); n).
 }
@@ -94,18 +94,18 @@ Größeneinheit || (betrag | D64) -> (teiler | D64; einheit | Text)
     ergo 1,0; »«.
 }
 
-##* `wert` in der Form `form`, in der Einzelbild-Arena
-WertText || (ui | *Wieland; wert | D64; form | Zahlform) -> Text
+##* `zahl` in der Form `form`, in der Einzelbild-Arena
+WertText || (ui | *Wieland; zahl | D64; form | Zahlform) -> Text
 {
     kern | Text = »«.
-    wenn form/nachkomma >= 0 { kern = StellenText(ui; wert; N32(form/nachkomma); form). }
+    wenn form/nachkomma >= 0 { kern = StellenText(ui; zahl; N32(form/nachkomma); form). }
     sonst
     {
-        betrag | D64 = Abs(wert).
+        betrag | D64 = Abs(zahl).
         teiler; einheit |= Größeneinheit(betrag).
         max | N32 = 1.
         wenn betrag < 10,0 { max = 2. }
-        geteilt | D64 = Gerundet(wert : teiler; max).
+        geteilt | D64 = Gerundet(zahl : teiler; max).
         kern = StellenText(ui; geteilt; Nachkommastellen(geteilt; max); form).
         wenn einheit/länge > 0 { kern = TextFormat(ui; »{}{}«; kern; einheit). }
     }
@@ -136,10 +136,10 @@ Skala || schablone
 
 impl Skala
 {
-    ##* Wo `wert` zwischen `lo` (0) und `hi` (1) liegt
-    Lage || (*ego; wert | D64) -> D32
+    ##* Wo `zahl` zwischen `lo` (0) und `hi` (1) liegt
+    Lage || (*ego; zahl | D64) -> D32
     {
-        ergo D32((wert - ego/lo) : (ego/hi - ego/lo)).
+        ergo D32((zahl - ego/lo) : (ego/hi - ego/lo)).
     }
 
     ##* Der Wert am Strich `k`
@@ -150,15 +150,15 @@ impl Skala
         ergo v.
     }
 
-    ##* Die Beschriftung für `wert`. Ohne feste Nachkommastellen haben alle Striche dieselbe Einheit und so viele
+    ##* Die Beschriftung für `betrag`. Ohne feste Nachkommastellen haben alle Striche dieselbe Einheit und so viele
     ##* Stellen, wie der Schritt braucht.
-    Beschriften || (*ego; ui | *Wieland; wert | D64; form | Zahlform) -> Text
+    Beschriften || (*ego; ui | *Wieland; betrag | D64; form | Zahlform) -> Text
     {
-        wenn form/nachkomma >= 0 { ergo WertText(ui; wert; form). }
+        wenn form/nachkomma >= 0 { ergo WertText(ui; betrag; form). }
         teiler; einheit |= Größeneinheit(Max(Abs(ego/lo); Abs(ego/hi))).
-        zahl | Text = StellenText(ui; wert : teiler; Nachkommastellen(ego/schritt : teiler; 6); form).
+        zahl | Text = StellenText(ui; betrag : teiler; Nachkommastellen(ego/schritt : teiler; 6); form).
         endung | Text = einheit.
-        wenn wert == 0,0 { zahl = »0«. endung = »«. }
+        wenn betrag == 0,0 { zahl = »0«. endung = »«. }
         ergo TextFormat(ui; »{}{}{}{}«; form/vor; zahl; endung; form/nach).
     }
 }
@@ -1719,13 +1719,13 @@ impl Wieland
 
     ##* Ein Wert zwischen `klein` und `groß` als große Zahl auf einem Bogen, Segmentring oder Ring; die Beschriftung steht
     ##* darunter. Ändert sich der Wert, läuft die Anzeige sanft nach.
-    Messanzeige || (*ego; beschriftung | Text; wert | D32; klein | D32; groß | D32; stil | MessStil = {})
+    Messanzeige || (*ego; beschriftung | Text; zahl | D32; klein | D32; groß | D32; stil | MessStil = {})
     {
         id | Kennung = ego/Kennung(beschriftung).
         ende | D32 = groß.
         wenn ¬(ende > klein) { ende = klein + 1,0. }
         anteil | D32 = 0,0.
-        wenn IstWert(wert) { anteil = Begrenze((wert - klein) : (ende - klein); 0,0; 1,0). }
+        wenn IstWert(zahl) { anteil = Begrenze((zahl - klein) : (ende - klein); 0,0; 1,0). }
         ## der erste Auftritt läuft von null los
         ü; neu |= ZustandNeu(ego; Übergang; ego/KennungAus(id; »wert«)).
         wenn neu { *ü = Übergang/Neu(0,0). }
@@ -1751,7 +1751,7 @@ impl Wieland
         plakette | Text = »«.
         für k | 0..bereiche/länge
         {
-            wenn wert <= bereiche[k]/bis ∨ k == bereiche/länge - 1
+            wenn zahl <= bereiche[k]/bis ∨ k == bereiche/länge - 1
             {
                 farbe = TonFarbe(ego; bereiche[k]/farbe; k).
                 wenn art == /Segmente { plakette = ego/KopiereText(bereiche[k]/name). }
@@ -1761,7 +1761,7 @@ impl Wieland
         wenn stil/farbe != /Standard { farbe = TonFarbe(ego; stil/farbe; 0). }
         form | Zahlform = KopiereForm(ego; stil/form).
         anzeige | Text = »–«.
-        wenn IstWert(wert) { anzeige = WertText(ego; D64(wert); form). }
+        wenn IstWert(zahl) { anzeige = WertText(ego; D64(zahl); form). }
         teile | Beschriftung = Beschriftung/Von(beschriftung).
         name | Text = ego/KopiereText(teile/anzeige).
         enden | Bool = art == /Bogen ∧ ¬stil/ohne_enden.

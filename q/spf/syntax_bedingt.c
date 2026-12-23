@@ -370,6 +370,7 @@ spf_syn_parameter_einlesen(BIS_speicher_t* speicher, SPF_syntax_t* syntax, w32 p
         spf_syn_parameter_melden(speicher, syntax, name->spanne, "Ein Modulparameter hat die Form 'Name | Typ = Standard'.");
         return NULL;
     }
+    spf_syn_name_prüfen(speicher, syntax, name);
     spf_syn_weiter(syntax, 2);
     if (programmweit && spf_syn_ist_schlüsselwort(syntax, SCHLÜSSELWORT_TYP, 0))
     {
@@ -607,7 +608,7 @@ spf_syn_element_einlesen(
         }
         return;
     }
-    if (dateiebene && (spf_syn_ist_schlüsselwort(syntax, SCHLÜSSELWORT_FREMD, 0) || spf_syn_ist_fremd_bereich(syntax)))
+    if (dateiebene && (spf_syn_ist_fremd_block(syntax) || spf_syn_ist_fremd_bereich(syntax)))
     {
         g32 vorher_anzahl = bis_feld_anzahl(*liste);
         spf_syn_fremd_block_einlesen(speicher, syntax, liste);

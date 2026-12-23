@@ -86,7 +86,7 @@ Zentrales Grundmodul für Grundtypen, Fehler, Standardverträge und Basis-Hilfen
   - `MitFreigabe` (`Freigeben || (*ego).`)
   - `MitIndex[S]` (`Element | typ.`, `Index || (*ego; schlüssel | S) -> *Ego/Element.`)
   - `MitKlon` (`Klone || (*ego) -> Ego.`)
-  - `Streuer` (schneller FNV-1a-/Wyhash-Zustand: `SchreibeBytes(*ego; daten | []N8)`, `SchreibeN64(*ego; wert | N64)`, `Ergebnis(*ego) -> N64`) & `MitStreuung` (`Streue || (*ego; streuer | *Streuer).`)
+  - `Streuer` (schneller FNV-1a-/Wyhash-Zustand: `SchreibeBytes(*ego; daten | []N8)`, `SchreibeN64(*ego; zahl | N64)`, `Ergebnis(*ego) -> N64`) & `MitStreuung` (`Streue || (*ego; streuer | *Streuer).`)
   - `Iterator` (`Element | typ.`, `Nächstes || (*ego) -> Option[Ego/Element].`)
   - `MitIteration` (`Iter | typ | Iterator.`, `Iterator || (*ego) -> Ego/Iter.`)
   - `Aus[Q]` (`Wandle || (quelle | Q) -> Ego.`)

@@ -1127,18 +1127,18 @@ lsp_prüfer_umbenennen_prüfen(SPF_schöpfer_t* schöpfer, LSP_Prüfer* prüfer)
     UMBENENNEN(lokal, "zähler | G32 = 1", 0, "summe");
     ERWARTE("summe", "umbenennen_lokal.sss:3 ", "umbenennen_lokal.sss:4? ", "umbenennen_lokal.sss:5 ");
 
-    // Namen, die zugleich Schlüsselwörter sind, lassen sich umbenennen; die Anweisung selbst nicht
+    // Ein Feld darf wie ein Schlüsselwort heißen und lässt sich umbenennen; die Anweisung selbst nicht (sss-696)
     const char* wort = "file:///virt/umbenennen_wort.sss";
     qs_lsp_dokument_öffnen(&sp, &server, wort, bis_text(
-        "A || (wert | G32) -> G32 { ergo wert. }\nImpl || schablone { x | G32. }\n"
-        "impl Impl { B || (*ego) -> G32 { ergo ego/x. } }\n"));
+        "A || (k | Impl) -> G32 { ergo k/wert. }\nImpl || schablone { wert | G32. }\n"
+        "impl Impl { B || (*ego) -> G32 { ergo ego/wert. } }\n"));
     roh = qs_lsp_an_stelle(&sp, &server, "prepareRename", wort, "wert |", 0, NULL);
     TEST_ANNAHME(qs_text_enthält(roh, "\"placeholder\":\"wert\""), "»wert« als Name ist umbenennbar");
     UMBENENNEN(wort, "wert |", 0, "zahl");
-    ERWARTE("zahl", "umbenennen_wort.sss:1 ", "umbenennen_wort.sss:1 ");
-    roh = qs_lsp_an_stelle(&sp, &server, "prepareRename", wort, "ergo wert", 0, NULL);
+    ERWARTE("zahl", "umbenennen_wort.sss:1 ", "umbenennen_wort.sss:2 ", "umbenennen_wort.sss:3 ");
+    roh = qs_lsp_an_stelle(&sp, &server, "prepareRename", wort, "ergo k", 0, NULL);
     ABGELEHNT("Schlüsselwörter");
-    roh = qs_lsp_an_stelle(&sp, &server, "prepareRename", wort, "ego/x", 0, NULL);
+    roh = qs_lsp_an_stelle(&sp, &server, "prepareRename", wort, "ego/wert", 0, NULL);
     ABGELEHNT("Schlüsselwörter");
 
     // Überladungen sind eine Routine: Umbenennen trifft alle Deklarationen und Aufrufe (sss-59j)
@@ -1241,7 +1241,8 @@ lsp_prüfer_hervorhebung_prüfen(SPF_schöpfer_t* schöpfer, LSP_Prüfer* prüfe
         "    wenn f == /Rot { werk += 1. }\n"
         "    ergo werk.\n"
         "}\n"
-        "Nimm || (wert | G32) -> G32 { ergo wert. }\n";
+        "Kasten || schablone { wert | G32. }\n"
+        "Nimm || (k | Kasten) -> G32 { ergo k/wert. }\n";
     qs_lsp_dokument_öffnen(&sp, &server, "file:///virt/farben.sss", bis_text((char*)quelle));
 
     antwort = qs_lsp_senden(&sp, &server,
@@ -1285,8 +1286,8 @@ lsp_prüfer_hervorhebung_prüfen(SPF_schöpfer_t* schöpfer, LSP_Prüfer* prüfe
         "[11:9+1 parameter 0]", "[11:15+3 enumMember 0]",
         // »werk« ist eine Variable
         "[10:19+4 variable 0]", "[12:9+4 variable 0]",
-        // »wert« ist auch ein Schlüsselwort, hier aber ein Parameter
-        "[14:9+4 parameter 1]", "[14:35+4 parameter 0]",
+        // »wert« ist auch ein Schlüsselwort, hier aber ein Feld
+        "[14:22+4 property 1]", "[15:37+4 property 0]",
     };
     for (g32 i = 0; i < (g32)(sizeof(soll) / sizeof(soll[0])); ++i)
     {

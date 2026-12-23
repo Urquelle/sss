@@ -35,7 +35,7 @@ ProgrammArgumente || (ziel | [*]N8; platz | N64) -> N64 #eingebaut.
         GetEnvironmentVariableW || (name | [*]N16; ziel | Option[[*]N16]; platz | N32) -> N32.
         GetCurrentDirectoryW    || (platz | N32; ziel | Option[[*]N16]) -> N32.
         CreateProcessW          || (programm | Option[[*]N16]; zeile | [*]N16; prozessschutz | Option[*N8];
-                                    fadenschutz | Option[*N8]; erben | G32; merkmale | N32; umgebung | Option[*N8];
+                                    fadenschutz | Option[*N8]; erben | G32; merkmale | N32; umgebungsblock | Option[*N8];
                                     verzeichnis | Option[[*]N16]; start | *SystemStartdaten; prozess | *SystemProzessdaten) -> G32.
         WaitForSingleObject     || (kennung | N64; millisekunden | N32) -> N32.
         GetExitCodeProcess      || (kennung | N64; code | *N32) -> G32.
@@ -205,7 +205,7 @@ sonst
         exit         || (code | G32).
         fflush       || (strom | Option[*N8]) -> G32.
         posix_spawnp || (nummer | *G32; programm | [*]N8; aktionen | Option[*N8]; merkmale | Option[*N8];
-                         argumente | [*][*]N8; umgebung | [*][*]N8) -> G32.
+                         argumente | [*][*]N8; umgebungsblock | [*][*]N8) -> G32.
         waitpid      || (nummer | G32; zustand | *G32; merkmale | G32) -> G32.
     }
 

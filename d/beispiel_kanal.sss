@@ -102,7 +102,7 @@ Ausführen || () -> G32
     annahme(¬vorher). ## der erste Wert liegt noch darin
     weiche klein/VersucheEmpfangen()
     {
-        /Etwas(wert) => { annahme(wert == 7). }
+        /Etwas(empfangen) => { annahme(empfangen == 7). }
         /Nichts      => { annahme(unwahr). }
     }
     nachher |= klein/IstErschöpft().

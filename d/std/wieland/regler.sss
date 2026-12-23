@@ -263,7 +263,7 @@ impl Wieland
     ##* Ein Drehregler (Knob) von `klein` bis `groß`: Ziehen nach oben oder rechts erhöht, nach unten oder links verringert
     ##* (mit Umschalt feiner), das Mausrad und die Pfeiltasten ändern in Schritten, Pos1 und Ende gehen an die Enden, ein
     ##* Doppelklick setzt den Standardwert. `wahr`, wenn sich der Wert geändert hat.
-    Drehregler || (*ego; beschriftung | Text; wert | *D32; klein | D32; groß | D32; stil | DrehreglerStil = {}) -> Bool
+    Drehregler || (*ego; beschriftung | Text; stand | *D32; klein | D32; groß | D32; stil | DrehreglerStil = {}) -> Bool
     {
         t | *Farbtafel = ego/Maße().
         id | Kennung = ego/Kennung(beschriftung).
@@ -274,7 +274,7 @@ impl Wieland
         wenn aktiv ∧ (i/schwebt ∨ i/gedrückt) { ego/SetzeZeiger(/Hand). }
         g | D32 = stil/größe.
         wenn g <= 0,0 { g = 64,0. }
-        alt | D32 = Begrenze(*wert; klein; groß).
+        alt | D32 = Begrenze(*stand; klein; groß).
         neu | D32 = alt.
         spanne | D32 = groß - klein.
         wenn spanne > 0,0 ∧ aktiv
@@ -342,9 +342,9 @@ impl Wieland
                 ego/Textblatt(text; { /rolle = /Mittel; /größe = t/text_sm; /ausrichtung = /Mitte }; ego/Farbe(/TextSekundär)).
             }
         }
-        wenn neu != *wert
+        wenn neu != *stand
         {
-            *wert = neu.
+            *stand = neu.
             ergo wahr.
         }
         ergo unwahr.
@@ -357,7 +357,7 @@ impl Wieland
     ##* Ein Fader: senkrechter Schieber von `klein` (unten) bis `groß` (oben) mit einem Griff wie im Mischpult. Ziehen mit
     ##* der Maus, Hoch und Runter (ein Zwanzigstel oder ein Schritt), Bild auf und ab (ein Zehntel), Pos1 und Ende, das
     ##* Mausrad. `wahr`, wenn sich der Wert geändert hat.
-    Fader || (*ego; beschriftung | Text; wert | *D32; klein | D32; groß | D32; stil | FaderStil = {}) -> Bool
+    Fader || (*ego; beschriftung | Text; stand | *D32; klein | D32; groß | D32; stil | FaderStil = {}) -> Bool
     {
         t | *Farbtafel = ego/Maße().
         id | Kennung = ego/Kennung(beschriftung).
@@ -367,7 +367,7 @@ impl Wieland
         wenn aktiv ∧ (i/schwebt ∨ i/gedrückt) { ego/SetzeZeiger(/Hand). }
         h | D32 = stil/höhe.
         wenn h <= 0,0 { h = 160,0. }
-        alt | D32 = Begrenze(*wert; klein; groß).
+        alt | D32 = Begrenze(*stand; klein; groß).
         neu | D32 = alt.
         spanne | D32 = groß - klein.
         wenn spanne > 0,0 ∧ aktiv
@@ -434,9 +434,9 @@ impl Wieland
                 ego/Textblatt(text; { /rolle = /Mittel; /größe = t/text_sm; /ausrichtung = /Mitte }; ego/Farbe(/TextSekundär)).
             }
         }
-        wenn neu != *wert
+        wenn neu != *stand
         {
-            *wert = neu.
+            *stand = neu.
             ergo wahr.
         }
         ergo unwahr.
@@ -449,7 +449,7 @@ impl Wieland
     ##* Eine Bewertung mit Sternen von 0 bis `max` (Standard 5); mit `halbe` auch halbe Sterne. Beim Darüberfahren zeigt sie
     ##* die Wahl vorab; ein Klick auf die schon gewählte Zahl nimmt die Bewertung zurück. Pfeiltasten ändern um einen
     ##* (halben) Stern. `wahr`, wenn sich der Wert geändert hat.
-    Bewertung || (*ego; beschriftung | Text; wert | *D32; stil | BewertungStil = {}) -> Bool
+    Bewertung || (*ego; beschriftung | Text; stand | *D32; stil | BewertungStil = {}) -> Bool
     {
         id | Kennung = ego/Kennung(beschriftung).
         anzahl | N32 = stil/max.
@@ -462,7 +462,7 @@ impl Wieland
         schritt | D32 = 1,0.
         wenn stil/halbe { schritt = 0,5. }
         höchst | D32 = D32(anzahl).
-        neu | D32 = Begrenze(*wert; 0,0; höchst).
+        neu | D32 = Begrenze(*stand; 0,0; höchst).
         ## der Stern unter dem Zeiger
         vorab | D32 = -1,0.
         wenn aktiv ∧ i/schwebt
@@ -537,9 +537,9 @@ impl Wieland
                 }
             }
         }
-        wenn neu != *wert
+        wenn neu != *stand
         {
-            *wert = neu.
+            *stand = neu.
             ergo wahr.
         }
         ergo unwahr.

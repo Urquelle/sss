@@ -70,7 +70,7 @@ static const char qs_fremd_c_quelle[] =
     "  qs_i32 || () -> G32.  qs_u32 || () -> N32.  qs_f32 || (x | D32) -> D32.\n" \
     "  SatzFüllen || (s | *Satz) = »qs_satz_fuellen«.\n" \
     "  SatzGröße || () -> G32 = »qs_satz_groesse«.\n" \
-    "  Öffnen || (aus | *Option[*Kennung]; wert | G32) -> G32 = »qs_oeffnen«.\n" \
+    "  Öffnen || (aus | *Option[*Kennung]; zahl | G32) -> G32 = »qs_oeffnen«.\n" \
     "  qs_lesen || (g | *Kennung) -> G32.\n" \
     "  qs_summe || (k | *Knoten) -> G32.\n" \
     "  qs_farbe || (f | Farbe) -> G32.\n" \

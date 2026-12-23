@@ -6,9 +6,9 @@
 ## Addieren läuft bei Überlauf um.
 
 Laden        || (ziel | *?T) -> T #eingebaut.
-Speichern    || (ziel | *?T; wert | T) #eingebaut.
-Addieren     || (ziel | *?T; wert | T) -> T #eingebaut.   ##* liefert den alten Wert
-Tauschen     || (ziel | *?T; wert | T) -> T #eingebaut.   ##* liefert den alten Wert
+Speichern    || (ziel | *?T; neu | T) #eingebaut.
+Addieren     || (ziel | *?T; zuwachs | T) -> T #eingebaut.   ##* liefert den alten Wert
+Tauschen     || (ziel | *?T; neu | T) -> T #eingebaut.   ##* liefert den alten Wert
 
 ##* Schreibt `neu`, wenn der Wert gleich `erwartet` ist; liefert in jedem Fall den alten Wert
 TauschenWenn || (ziel | *?T; erwartet | T; neu | T) -> T #eingebaut.

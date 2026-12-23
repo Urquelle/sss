@@ -16,8 +16,8 @@ SpeicherAtomar || #import "std/atomar.sss".
 SpeicherKopieren    || (ziel | [*]N8; quelle | [*]N8; anzahl | N64) #eingebaut.
 ##* Verschiebt `anzahl` Bytes von `quelle` nach `ziel` (überlappungssicher)
 SpeicherVerschieben || (ziel | [*]N8; quelle | [*]N8; anzahl | N64) #eingebaut.
-##* Füllt `anzahl` Bytes ab `ziel` mit dem Bytewert `wert`
-SpeicherSetzen      || (ziel | [*]N8; wert | N8; anzahl | N64) #eingebaut.
+##* Füllt `anzahl` Bytes ab `ziel` mit dem Bytewert `byte`
+SpeicherSetzen      || (ziel | [*]N8; byte | N8; anzahl | N64) #eingebaut.
 ##* Vergleicht `anzahl` Bytes lexikografisch: -1, 0 oder 1
 SpeicherVergleichen || (a | [*]N8; b | [*]N8; anzahl | N64) -> G32 #eingebaut.
 
@@ -53,18 +53,18 @@ Prüfergebnis || variante(N8)
 ## Hilfsroutinen (Bytes & typisiert)
 ## ---------------------------------------------------------------------------
 
-Ausrichten || (wert | N64; ausrichtung | N64) -> N64
+Ausrichten || (zahl | N64; ausrichtung | N64) -> N64
 {
     wenn ausrichtung <= 1
     {
-        ergo wert.
+        ergo zahl.
     }
-    rest | N64 = wert % ausrichtung.
+    rest | N64 = zahl % ausrichtung.
     wenn rest == 0
     {
-        ergo wert.
+        ergo zahl.
     }
-    ergo wert + (ausrichtung - rest).
+    ergo zahl + (ausrichtung - rest).
 }
 
 KopiereBytes || (ziel | [*]N8; quelle | [*]N8; anzahl | N64)

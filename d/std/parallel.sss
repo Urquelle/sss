@@ -245,7 +245,7 @@ impl Semaphor
 ##* jeder Wert kommt genau einmal an. Anlegen mit `Kanal[T]/Neu`, freigeben mit `Freigeben`.
 ##* Nach dem ersten Benutzen darf er weder kopiert noch verschoben werden.
 ##*
-##*     für wert | kanal { … }   ## endet, wenn der Kanal geschlossen und leer ist
+##*     für nachricht | kanal { … }   ## endet, wenn der Kanal geschlossen und leer ist
 Kanal[T] || schablone
 {
     sperre      | Sperre.
@@ -286,9 +286,9 @@ impl[T] Kanal[T]
     }
 
     ## Nur unter der Sperre und mit freiem Platz
-    Ablegen || (*ego; wert | T)
+    Ablegen || (*ego; element | T)
     {
-        ego/puffer[(ego/anfang + ego/belegt) % ego/puffer/länge] = wert.
+        ego/puffer[(ego/anfang + ego/belegt) % ego/puffer/länge] = element.
         ego/belegt += 1.
         ego/gefüllt/Wecken().
     }
@@ -305,7 +305,7 @@ impl[T] Kanal[T]
 
     ##* Sendet einen Wert; wartet, solange der Kanal voll ist. `unwahr`: Der Kanal ist geschlossen, der Wert
     ##* wurde nicht gesendet.
-    Senden || (*ego; wert | T) -> Bool
+    Senden || (*ego; element | T) -> Bool
     {
         annahme(ego/puffer/länge > 0).
         ego/sperre/Sperren().
@@ -316,21 +316,21 @@ impl[T] Kanal[T]
         erg | Bool = ¬ego/geschlossen.
         wenn erg
         {
-            ego/Ablegen(wert).
+            ego/Ablegen(element).
         }
         ego/sperre/Entsperren().
         ergo erg.
     }
 
     ##* Sendet, ohne zu warten; `unwahr`: Der Kanal ist voll oder geschlossen.
-    VersucheSenden || (*ego; wert | T) -> Bool
+    VersucheSenden || (*ego; element | T) -> Bool
     {
         annahme(ego/puffer/länge > 0).
         ego/sperre/Sperren().
         erg | Bool = ego/belegt < ego/puffer/länge ∧ ¬ego/geschlossen.
         wenn erg
         {
-            ego/Ablegen(wert).
+            ego/Ablegen(element).
         }
         ego/sperre/Entsperren().
         ergo erg.

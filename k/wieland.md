@@ -170,7 +170,7 @@ Ein Einzelbild folgt exakt dem deterministischen Immediate-Mode-Zyklus. Als lexi
 - **Typsicherer persistenter Zustand:** Die generischen Helfer sind freie Routinen in `std/wieland/kern.sss` (analog zu `Anfordern(T; wirt)` in `std/speicher.sss`):
   - `Zustand(ui | *Wieland; ?T | typ; id | Kennung) -> *T`: liefert null-initialisierten Speicher für `T`, prüft per `*Selbst/Symbol` (`Selbst/Info(T)`) auf ID-Kollisionen verschiedener Typen (klare Panik im Debug/Sicher-Modus).
   - `ZustandMitFreigabe(ui | *Wieland; ?T | typ; id | Kennung; freigeben | (*T)) -> *T`: ruft `freigeben` automatisch bei GC oder `Wieland/Freigeben()` auf.
-  - `Bilddaten(ui | *Wieland; ?T | typ; wert | T) -> *T`: legt Pro-Frame-Daten (z. B. für `Maler`) allokationsfrei in der Frame-Arena ab.
+  - `Bilddaten(ui | *Wieland; ?T | typ; inhalt | T) -> *T`: legt Pro-Frame-Daten (z. B. für `Maler`) allokationsfrei in der Frame-Arena ab.
 - **Fehlerverhalten:**
   - Einmalige Einrichtung (`Wieland/Neu`, `WielandAnwendung/Neu`, `SchriftLaden`, `WielandGrafikzeichner/Neu`) liefert `(wert; fehler | Fehler)` für `oder_ergo`.
   - Aufrufe im Einzelbild (`Knopf`, `Spalte`, `Text`, …) liefern direkt ihr Interaktionsergebnis und paniken nur bei echtem Speichermangel (`KeinSpeicher`), analog zu `Liste`/`Tabelle` ([stdlib.md](stdlib.md#L25)).

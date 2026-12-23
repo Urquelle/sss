@@ -17,6 +17,13 @@ Das Format orientiert sich an [Keep a Changelog](https://keepachangelog.com/de/1
   - Beispiel `d/beispiel_skalar_links.sss`.
 - **`std/mathe.sss`: Vektoren mal Zahl (`sss-71y`):** `Vek2`, `Vek3`, `Vek4`, `Mat4` und `Quat` lassen sich mit einer `D32` von beiden Seiten malnehmen und durch sie teilen (`2 * v`, `v * 0,5`, `v : 2`, `v *= 3`), auch in Shadern. Neu ist `Mat4/Skaliere(faktor)` für alle Elemente.
 
+### Geändert
+- **Schlüsselwörter als Namen (`sss-696`), bestehende Programme müssen angepasst werden:** Ein frei stehender Name (Variable, Konstante, Parameter, Routine, Typ, Typparameter, Laufvariable, Musterbindung, Importname) darf kein Schlüsselwort mehr sein. Bisher hing es vom Wort und von der Stelle ab: Ein Parameter `wert` ging, `wert/x = 5.` scheiterte dann mit einem irreführenden Fehler.
+  - E0049 nennt überall die Form mit `@`: `@wert | G32 = 5.`. Am häufigsten betroffen sind Parameter und Laufvariablen namens `wert`; meist ist ein anderer Name besser. `ego` bleibt als Parameter erlaubt.
+  - Felder, Methoden und Fälle hinter `/` dürfen jetzt jedes Wort tragen, auch `mit`, `als`, `weiche`, `wahr` und `nichts`: `s/mit`, `m/weiche()`, `/als`.
+  - Die Parameter der Standardbibliothek heißen entsprechend anders (`Anhängen(element)`, `Begrenze(zahl; …)`, `Schalter(beschriftung; stand)`). Aufrufe ändern sich nicht; nur `#prägen` nennt Parameter beim Namen.
+  - Beispiel `d/beispiel_reservierte_namen.sss`.
+
 ### Behoben
 - **Vergleich mit einer Variante aus einem Aufruf (`sss-71y`):** `x == Farbe()` mit `impl Gleich` für eine Variante ohne Nutzdaten übergab den Wert statt seiner Adresse und brach mit einem ungültigen Speicherzugriff ab.
 

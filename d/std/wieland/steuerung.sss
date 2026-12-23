@@ -112,15 +112,15 @@ impl Wieland
         ergo /Nichts.
     }
 
-    ##* Ein Kästchen mit Beschriftung, das `wert` umschaltet; `wahr`, wenn es gerade umgeschaltet wurde
-    Kontrollkästchen || (*ego; beschriftung | Text; wert | *Bool; stil | Steuerstil = {}) -> Bool
+    ##* Ein Kästchen mit Beschriftung, das `stand` umschaltet; `wahr`, wenn es gerade umgeschaltet wurde
+    Kontrollkästchen || (*ego; beschriftung | Text; stand | *Bool; stil | Steuerstil = {}) -> Bool
     {
         t | *Farbtafel = ego/Maße().
         b | Beschriftung = Beschriftung/Von(beschriftung).
         id | Kennung = ego/Kennung(beschriftung).
         i | Interaktion = ego/Bediene(id; stil).
         h | D32 = ego/Schweben(id; i/schwebt).
-        an | Bool = *wert.
+        an | Bool = *stand.
         ziel | D32 = 0,0.
         wenn an { ziel = 1,0. }
         a | D32 = Annäherung(ego; ego/KennungAus(id; »an«); ziel; DAUER_ZUSTAND).
@@ -160,21 +160,21 @@ impl Wieland
         }
         wenn i/geklickt
         {
-            *wert = ¬an.
+            *stand = ¬an.
             ergo wahr.
         }
         ergo unwahr.
     }
 
-    ##* Ein Schalter mit Beschriftung, der `wert` umlegt; `wahr`, wenn er gerade umgelegt wurde
-    Schalter || (*ego; beschriftung | Text; wert | *Bool; stil | Steuerstil = {}) -> Bool
+    ##* Ein Schalter mit Beschriftung, der `stand` umlegt; `wahr`, wenn er gerade umgelegt wurde
+    Schalter || (*ego; beschriftung | Text; stand | *Bool; stil | Steuerstil = {}) -> Bool
     {
         t | *Farbtafel = ego/Maße().
         b | Beschriftung = Beschriftung/Von(beschriftung).
         id | Kennung = ego/Kennung(beschriftung).
         i | Interaktion = ego/Bediene(id; stil).
         h | D32 = ego/Schweben(id; i/schwebt).
-        an | Bool = *wert.
+        an | Bool = *stand.
         ziel | D32 = 0,0.
         wenn an { ziel = 1,0. }
         a | D32 = Annäherung(ego; ego/KennungAus(id; »an«); ziel; DAUER_ZUSTAND).
@@ -217,22 +217,22 @@ impl Wieland
         }
         wenn i/geklickt
         {
-            *wert = ¬an.
+            *stand = ¬an.
             ergo wahr.
         }
         ergo unwahr.
     }
 
-    ##* Ein Auswahlpunkt einer Gruppe: `wert` zeigt auf die Auswahl der Gruppe, `dieser` ist der Wert dieses Punkts;
+    ##* Ein Auswahlpunkt einer Gruppe: `stand` zeigt auf die Auswahl der Gruppe, `dieser` ist der Wert dieses Punkts;
     ##* `wahr`, wenn er gerade gewählt wurde
-    Auswahlpunkt || (*ego; beschriftung | Text; wert | *G32; dieser | G32; stil | Steuerstil = {}) -> Bool
+    Auswahlpunkt || (*ego; beschriftung | Text; stand | *G32; dieser | G32; stil | Steuerstil = {}) -> Bool
     {
         t | *Farbtafel = ego/Maße().
         b | Beschriftung = Beschriftung/Von(beschriftung).
         id | Kennung = ego/Kennung(beschriftung).
         i | Interaktion = ego/Bediene(id; stil).
         h | D32 = ego/Schweben(id; i/schwebt).
-        gewählt | Bool = *wert == dieser.
+        gewählt | Bool = *stand == dieser.
         ziel | D32 = 0,0.
         wenn gewählt { ziel = 1,0. }
         a | D32 = Annäherung(ego; ego/KennungAus(id; »an«); ziel; DAUER_ZUSTAND).
@@ -275,7 +275,7 @@ impl Wieland
         }
         wenn i/geklickt ∧ ¬gewählt
         {
-            *wert = dieser.
+            *stand = dieser.
             ergo wahr.
         }
         ergo unwahr.
@@ -284,12 +284,12 @@ impl Wieland
     ##* Ein waagerechter Schieberegler von `klein` bis `groß`; `schritt` rastet auf Vielfache ein (0: stufenlos).
     ##* Ziehen mit der Maus, Pfeiltasten (ein Zwanzigstel oder ein Schritt), Pos1 und Ende. `wahr`, wenn sich der Wert
     ##* geändert hat. `beschriftung` ist der Name für Kennung und Kurzinfo.
-    Schieberegler || (*ego; beschriftung | Text; wert | *D32; klein | D32; groß | D32; schritt | D32 = 0,0;
+    Schieberegler || (*ego; beschriftung | Text; stand | *D32; klein | D32; groß | D32; schritt | D32 = 0,0;
                       stil | Steuerstil = {}) -> Bool
     {
         id | Kennung = ego/Kennung(beschriftung).
         i | Interaktion = ego/Bediene(id; stil).
-        alt | D32 = Begrenze(*wert; klein; groß).
+        alt | D32 = Begrenze(*stand; klein; groß).
         neu | D32 = alt.
         spanne | D32 = groß - klein.
         wenn spanne > 0,0
@@ -347,22 +347,22 @@ impl Wieland
             /breite = /Füllen; /höhe = /Punkt(20,0); /min_breite = 80,0;
             /kennung = id; /interaktiv = ¬stil/deaktiviert; /fokussierbar = ¬stil/deaktiviert; /maler = /Etwas(maler)
         }).
-        wenn neu != *wert
+        wenn neu != *stand
         {
-            *wert = neu.
+            *stand = neu.
             ergo wahr.
         }
         ergo unwahr.
     }
 
-    ##* Mehrere nebeneinanderliegende Möglichkeiten, von denen eine gewählt ist (`wert` ist ihre Nummer ab 0). Die
+    ##* Mehrere nebeneinanderliegende Möglichkeiten, von denen eine gewählt ist (`stand` ist ihre Nummer ab 0). Die
     ##* Hervorhebung gleitet zur neuen Wahl. `wahr`, wenn sich die Wahl geändert hat.
-    Segmentauswahl || (*ego; beschriftung | Text; optionen | []Text; wert | *G32; stil | SegmentStil = {}) -> Bool
+    Segmentauswahl || (*ego; beschriftung | Text; optionen | []Text; stand | *G32; stil | SegmentStil = {}) -> Bool
     {
         t | *Farbtafel = ego/Maße().
         deaktiviert | Bool = stil/deaktiviert.
         basis | Kennung = ego/Kennung(beschriftung).
-        neu | G32 = *wert.
+        neu | G32 = *stand.
         anzahl | G32 = G32(optionen/länge).
         wenn neu >= anzahl { neu = anzahl - 1. }
         wenn neu < 0 { neu = 0. }
@@ -374,7 +374,7 @@ impl Wieland
             gleiter | GleiterInhalt = {}.
             wenn anzahl > 0
             {
-                weiche ego/Relativ(ego/Kennung(optionen[N64(*wert)]); basis)
+                weiche ego/Relativ(ego/Kennung(optionen[N64(*stand)]); basis)
                 {
                     /Etwas(r) =>
                     {
@@ -412,7 +412,7 @@ impl Wieland
                     i | Interaktion = ego/Bediene(id; { /deaktiviert = stil/deaktiviert }).
                     h | D32 = ego/Schweben(id; i/schwebt).
                     wahl | D32 = 0,0.
-                    wenn nr == *wert { wahl = 1,0. }
+                    wenn nr == *stand { wahl = 1,0. }
                     schrift | Farbe = FarbeMischen(FarbeMischen(ego/Farbe(/TextSekundär); ego/Farbe(/Vordergrund); h); ego/Farbe(/Vordergrund); wahl).
                     wenn deaktiviert { schrift = MitAlpha(schrift; 0,5). }
                     rb | D32 = 0,0.
@@ -456,9 +456,9 @@ impl Wieland
                 }
             }
         }
-        wenn neu != *wert
+        wenn neu != *stand
         {
-            *wert = neu.
+            *stand = neu.
             ergo wahr.
         }
         ergo unwahr.

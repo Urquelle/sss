@@ -43,7 +43,7 @@ Selbsttest || () -> N64
 ÜberKapazität || (n | N64) -> Bool { ergo KAPAZITÄT > n. }
 
 ## Abhängiges `#wenn`, das eine Routine dieses Moduls aufruft
-Beschreibe || (wert | ?T) -> Text
+Beschreibe || (inhalt | ?T) -> Text
 {
     #wenn T == G32 ∧ ÜberKapazität(10) { ergo »viel«. }
     sonst { ergo »wenig«. }

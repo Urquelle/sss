@@ -1,24 +1,50 @@
-## Beispielprogramm: reservierte Wörter als Namen
+## Beispielprogramm: Schlüsselwörter als Namen
 ## Aufruf: e/sss d/beispiel_reservierte_namen.sss
 ##
-## 'wahr', 'unwahr', 'nichts' und 'undefiniert' stehen immer für sich selbst.
-## Wer eines davon als Namen braucht, schreibt '@' davor:
-##     nichts  | G32 = 5.     ## Fehler
-##     @nichts | G32 = 5.     ## eigene Variable
+## Ein Name, der frei steht (Variable, Konstante, Parameter, Routine, Typ, Bindung), darf kein Schlüsselwort
+## sein. Mit '@' davor geht jedes Wort:
+##     wert  | G32 = 5.     ## Fehler E0049
+##     @wert | G32 = 5.     ## eigene Variable
+##
+## Felder, Methoden und Fälle stehen immer hinter '/' und sind damit eindeutig: sie dürfen jedes Wort tragen.
 
-Antwort || schablone
+Messung || schablone
 {
-    @wahr   | G32.
-    @unwahr | G32.
+    wert | G32.
+    typ  | Art.
+}
+
+Art || variante { Weiter. Final. weiche. }
+
+impl Messung
+{
+    raus || (*ego) -> G32 { ergo ego/wert * 10. }
+}
+
+## Parameter stehen frei, also mit '@' (oder besser mit einem anderen Namen)
+Setze || (m | *Messung; @wert | G32)
+{
+    m/wert = @wert.
 }
 
 Ausführen || () -> G32
 {
-    a | Antwort = { /@wahr = 3; /@unwahr = 1 }.
-    @nichts | G32 = a/@wahr + a/@unwahr.
+    m | Messung = { /wert = 3; /typ = /weiche }.
+    Setze(&m; 4).
+    annahme(m/wert == 4 ∧ m/typ == /weiche).
+    annahme(m/raus() == 40).
 
-    annahme(@nichts == 4).
-    annahme(wahr ∧ ¬unwahr).
+    ## Ohne '@' bleibt das Wort, was es ist: hier das Ergebnis eines Blocks
+    @wert | G32 = weiche m/typ
+    {
+        /weiche => { doppelt |= m/wert * 2. wert doppelt. }
+        sonst => 0.
+    }.
+    annahme(@wert == 8).
+
+    ## Auch 'wahr', 'unwahr', 'nichts' und 'undefiniert' stehen ohne '@' immer für sich selbst
+    @nichts | G32 = @wert : 2.
+    annahme(@nichts == 4 ∧ wahr ∧ ¬unwahr).
 
     #ausgabe @nichts
     ergo 0.

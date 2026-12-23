@@ -104,14 +104,14 @@ HexWert || (b | N8) -> Option[N8]
     ergo /Nichts.
 }
 
-##* Schreibt die unteren `stellen` Hexadezimalziffern (Großbuchstaben) von `wert` ohne Allokation in `puffer`
-FormatiereHex || (puffer | []N8; wert | N64; stellen | N64) -> Text
+##* Schreibt die unteren `stellen` Hexadezimalziffern (Großbuchstaben) von `zahl` ohne Allokation in `puffer`
+FormatiereHex || (puffer | []N8; zahl | N64; stellen | N64) -> Text
 {
     n | N64 = stellen.
     wenn n > puffer/länge { n = puffer/länge. }
     wenn n == 0 { ergo »«. }
     hx | Text = »0123456789ABCDEF«.
-    v | N64 = wert.
+    v | N64 = zahl.
     i | N64 = n.
     solange i > 0
     {

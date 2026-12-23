@@ -545,12 +545,12 @@ impl Wieland
     }
 
     ## Ein kleiner Umschalter mit Zeichen statt Symbol
-    Regexschalterknopf || (*ego; zeichen | Text; name | Text; wert | *Bool) -> Bool
+    Regexschalterknopf || (*ego; zeichen | Text; name | Text; stand | *Bool) -> Bool
     {
         kid | Kennung = ego/Kennung(name).
-        i | Interaktion = ego/KnopfKern(kid; zeichen; {}; { /an = *wert }).
+        i | Interaktion = ego/KnopfKern(kid; zeichen; {}; { /an = *stand }).
         ego/Kurzinfo(kid; name).
-        wenn i/geklickt { *wert = ¬*wert. }
+        wenn i/geklickt { *stand = ¬*stand. }
         ergo i/geklickt.
     }
 

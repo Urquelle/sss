@@ -194,11 +194,11 @@ RasterSchneide || (von | []Vertexausgabe; anzahl | N64; nach | []Vertexausgabe;
 }
 
 ## Kanal 0..1 als Byte; auch eine Nicht-Zahl wird 0
-RasterByte || (wert | D32) -> N8
+RasterByte || (zahl | D32) -> N8
 {
-    wenn ¬(wert > 0) { ergo 0. }
-    wenn wert >= 1 { ergo 255. }
-    ergo N8(wert * 255 + 0,5).
+    wenn ¬(zahl > 0) { ergo 0. }
+    wenn zahl >= 1 { ergo 255. }
+    ergo N8(zahl * 255 + 0,5).
 }
 
 ## `neu + alt * rest : 255` (gerundet), höchstens 255

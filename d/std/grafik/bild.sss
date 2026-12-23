@@ -96,16 +96,16 @@ BildLies32 || (d | []N8; stelle | N64) -> N32
     ergo BildLies16(d; stelle) + BildLies16(d; stelle + 2) * 65536.
 }
 
-BildSchreibe16 || (s | *Schreiber; wert | N32) -> Fehler
+BildSchreibe16 || (s | *Schreiber; zahl | N32) -> Fehler
 {
-    s/SchreibeByte(N8(wert % 256)) oder_ergo.
-    ergo s/SchreibeByte(N8((wert : 256) % 256)).
+    s/SchreibeByte(N8(zahl % 256)) oder_ergo.
+    ergo s/SchreibeByte(N8((zahl : 256) % 256)).
 }
 
-BildSchreibe32 || (s | *Schreiber; wert | N32) -> Fehler
+BildSchreibe32 || (s | *Schreiber; zahl | N32) -> Fehler
 {
-    BildSchreibe16(s; wert % 65536) oder_ergo.
-    ergo BildSchreibe16(s; wert : 65536).
+    BildSchreibe16(s; zahl % 65536) oder_ergo.
+    ergo BildSchreibe16(s; zahl : 65536).
 }
 
 ## Zeilenlänge im BMP: auf vier Bytes aufgefüllt

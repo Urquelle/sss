@@ -87,7 +87,7 @@ For 32- and 64-bit integers (`G32`, `N32`, `G64`, `N64`). All operations are **s
 - A routine the Ersteller implements itself is declared without a body and marked `#eingebaut`:
 
 ```sss
-Addieren || (ziel | *?T; wert | T) -> T #eingebaut.
+Addieren || (ziel | *?T; zuwachs | T) -> T #eingebaut.
 ```
 
 - `#eingebaut` is allowed only in modules shipped with the Ersteller.
@@ -176,7 +176,7 @@ Addieren || (ziel | *?T; wert | T) -> T #eingebaut.
 - Pass values from any number of threads to any number of others, in sending order; each value arrives exactly once.
 - `Neu(plätze; wirt)` takes the buffer from an allocator, at least one slot (0 yields `/UngültigeGröße`). `Freigeben` returns it.
 - `Senden` waits while the channel is full and returns `unwahr` once it is closed. `Empfangen` returns `Option[T]`, `/Nichts` meaning closed and empty. `VersucheSenden` and `VersucheEmpfangen` do not wait.
-- `Schließen` wakes everyone; what is already inside can still be received. `für wert | kanal { … }` runs until then.
+- `Schließen` wakes everyone; what is already inside can still be received. `für nachricht | kanal { … }` runs until then.
 - After first use a channel must not be copied or moved.
 
 ## 10. Thread-safe Allocator (`Parallel/Sperrwirt`, `sss-qi3`)

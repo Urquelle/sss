@@ -19,5 +19,6 @@ Namen_Prüfer namen_prüfer(void);
 void namen_prüfer_alle_prüfungen_ausführen(SPF_schöpfer_t* schöpfer, Namen_Prüfer* prüfer, FILE* ausgabe);
 
 Prüfung_Ergebnis namen_prüfer_reserviert_prüfen(SPF_schöpfer_t* schöpfer, Namen_Prüfer* prüfer);
+Prüfung_Ergebnis namen_prüfer_schlüsselwörter_prüfen(SPF_schöpfer_t* schöpfer, Namen_Prüfer* prüfer);
 
 #endif

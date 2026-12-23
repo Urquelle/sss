@@ -99,18 +99,18 @@ impl[T] Liste[T]
         SammlungPrüfe(ego/VersucheReserviere(anzahl)).
     }
 
-    VersucheAnhängen || (*ego; wert | T) -> Fehler
+    VersucheAnhängen || (*ego; element | T) -> Fehler
     {
         ego/VersucheReserviere(ego/länge + 1) oder_ergo.
         block | []T = ego/Block().
-        block[ego/länge] = wert.
+        block[ego/länge] = element.
         ego/länge += 1.
         ergo /KeinFehler.
     }
 
-    Anhängen || (*ego; wert | T)
+    Anhängen || (*ego; element | T)
     {
-        SammlungPrüfe(ego/VersucheAnhängen(wert)).
+        SammlungPrüfe(ego/VersucheAnhängen(element)).
     }
 
     ##* Hängt alle `werte` an; sie dürfen aus der Liste selbst stammen
@@ -143,8 +143,8 @@ impl[T] Liste[T]
         SammlungPrüfe(ego/VersucheAnhängenAlle(werte)).
     }
 
-    ##* Fügt `wert` vor Stelle `stelle` ein (`stelle == länge` hängt an)
-    VersucheEinfügen || (*ego; stelle | N64; wert | T) -> Fehler
+    ##* Fügt `element` vor Stelle `stelle` ein (`stelle == länge` hängt an)
+    VersucheEinfügen || (*ego; stelle | N64; element | T) -> Fehler
     {
         wenn stelle > ego/länge { ergo /UngültigePosition. }
         ego/VersucheReserviere(ego/länge + 1) oder_ergo.
@@ -153,14 +153,14 @@ impl[T] Liste[T]
         {
             ElementeVerschieben(block/daten + stelle + 1; block/daten + stelle; ego/länge - stelle).
         }
-        block[stelle] = wert.
+        block[stelle] = element.
         ego/länge += 1.
         ergo /KeinFehler.
     }
 
-    Einfügen || (*ego; stelle | N64; wert | T)
+    Einfügen || (*ego; stelle | N64; element | T)
     {
-        fehler | Fehler = ego/VersucheEinfügen(stelle; wert).
+        fehler | Fehler = ego/VersucheEinfügen(stelle; element).
         weiche fehler
         {
             /UngültigePosition => { Panik(»Liste: Stelle hinter dem Ende«). }

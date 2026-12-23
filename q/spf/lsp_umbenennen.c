@@ -56,7 +56,7 @@ lsp_ist_schlüsselwort(BIS_text_t wort)
     return false;
 }
 
-// Manche Schlüsselwörter sind auch als Name erlaubt (`wert`, `typ`): entscheidend ist dann, ob an
+// Schlüsselwörter sind auch als Feld (`s/wert`) und mit '@' als Name erlaubt: entscheidend ist dann, ob an
 // der Stelle ein deklarierter Name steht. `ego` und `Ego` gibt die Sprache vor.
 static w32
 lsp_name_ist_vorgegeben(const SPF_lsp_dokument_t* dok, BIS_text_t name, g32 von)

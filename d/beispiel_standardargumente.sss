@@ -10,7 +10,7 @@ Ausführen || () -> G32
 {
     ## Gleichnamige Variablen des Aufrufers ändern die Standardwerte nicht
     SCHRITT  | G32 = 1.
-    umgebung | G32 = 3.
+    @umgebung | G32 = 3.
 
     annahme(Modul/Erhöhe(1) == 101).
     annahme(Modul/Erhöhe(1; SCHRITT) == 2).
@@ -29,7 +29,7 @@ Ausführen || () -> G32
     annahme(Modul/Vervielfache(5) == 10).
     mit umgebung/faktor = 3 { annahme(Modul/Vervielfache(5) == 15). }
 
-    annahme(umgebung == 3).
+    annahme(@umgebung == 3).
     #ausgabe »Standardargumente: ok«
     ergo 0.
 }

@@ -32,8 +32,9 @@ Beurteile || (q | *Quadrat) -> Urteil
     ergo /Klein.
 }
 
-## »wert« ist auch ein Schlüsselwort; als Parameter wird es wie jeder andere Parameter gefärbt
-Doppelt || (wert | G32) -> G32 { ergo wert * 2. }
+## »wert« ist auch ein Schlüsselwort; als Feld wird es wie jedes andere Feld gefärbt
+Messung || schablone { wert | G32. }
+Doppelt || (m | Messung) -> G32 { ergo m/wert * 2. }
 
 Ausführen || () -> G32
 {
@@ -41,7 +42,7 @@ Ausführen || () -> G32
     weiche Beurteile(&q)
     {
         /Klein => #ausgabe »klein«.
-        /Groß  => #ausgabe Doppelt(q/seite).
+        /Groß  => #ausgabe Doppelt({ /wert = q/seite }).
     }
     ergo 0.
 }

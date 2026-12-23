@@ -92,10 +92,10 @@ WärmePrüfen || (ui | *Wieland)
     Bild(ui; /Wärme).
 }
 
-StreuBild || (ui | *Wieland; wert | D32) -> StreuErgebnis
+StreuBild || (ui | *Wieland; zahl | D32) -> StreuErgebnis
 {
     a | [2]Streupunkt = { { /x = 60; /y = 10 }; { /x = 5; /y = 5 } }.
-    b | [2]Streupunkt = { { /x = 30; /y = wert }; { /x = LÜCKE; /y = 1 } }.
+    b | [2]Streupunkt = { { /x = 30; /y = zahl }; { /x = LÜCKE; /y = 1 } }.
     reihen | [2]Streureihe = { { /punkte = a }; { /punkte = b } }.
     erg | StreuErgebnis = {}.
     mit ui/Einzelbild(300,0; 200,0; 1,0; 0,016) { erg = ui/Streudiagramm(»streu«; reihen; { /höhe = 90; /ohne_legende = wahr }). }
