@@ -10,6 +10,10 @@
 #include "spf/schöpfer.h"
 
 #define SPF_SYNTAX_MAX_TIEFE 48
+// So viele zweistellige Operatoren dürfen ineinander stecken; `a + b + c` hängt links ineinander, also auch so
+// viele hintereinander. Die Semantik läuft solche Ketten in einer Schleife ab, spätere Schritte (Senker, Klonen,
+// Annahmen) steigen je Operator eine Ebene ab.
+#define SPF_SYNTAX_MAX_OPERATOREN 1000
 
 typedef struct SPF_syntax_t SPF_syntax_t;
 
@@ -22,6 +26,8 @@ struct SPF_syntax_t
     g32 glied_index;
     g32 rekursion_tiefe;
     w32 tiefe_fehler_gemeldet;
+    g32 operator_tiefe; // tiefste Schachtelung zweistelliger Operatoren in den zuletzt gelesenen Teilausdrücken
+    w32 operator_fehler_gemeldet;
     g32 bedingt_tiefe;   // > 0 in einem Zweig von `#wenn`
     // Übersetzungseinheit: Liste aller `#wenn` und Konstanten; geladene Dateien teilen sie sich
     struct SPF_auflösung_t* auflösung;

@@ -207,6 +207,14 @@ stdlib_prüfer_generik_impl_tiefe_prüfen(SPF_schöpfer_t* schöpfer, Stdlib_Pr�
     return qs_stdlib_programm_prüfen("t/stdlib/generik_impl_tiefe.sss");
 }
 
+Prüfung_Ergebnis
+stdlib_prüfer_lange_ausdrücke_prüfen(SPF_schöpfer_t* schöpfer, Stdlib_Prüfer* prüfer)
+{
+    (void)schöpfer;
+    (void)prüfer;
+    return qs_stdlib_programm_prüfen("t/stdlib/lange_ausdruecke.sss");
+}
+
 // Unter Windows ein unsichtbares Fenster, unter Linux eines, wenn ein X-Server antwortet (sonst »NichtUnterstützt«)
 Prüfung_Ergebnis
 stdlib_prüfer_fenster_prüfen(SPF_schöpfer_t* schöpfer, Stdlib_Prüfer* prüfer)
@@ -1405,6 +1413,7 @@ stdlib_prüfer_alle_prüfungen_ausführen(SPF_schöpfer_t* schöpfer, Stdlib_Pr�
     stdlib_prüfer_prüfung_ausführen(schöpfer, prüfer, bis_text("Module: Anweisungen auf Dateiebene (sss-aaxh)"), stdlib_prüfer_modulanweisungen_prüfen, ausgabe);
     stdlib_prüfer_prüfung_ausführen(schöpfer, prüfer, bis_text("Globale Variablen nach Abhängigkeit (sss-0npp)"), stdlib_prüfer_globale_reihenfolge_prüfen, ausgabe);
     stdlib_prüfer_prüfung_ausführen(schöpfer, prüfer, bis_text("impl-Rümpfe in tiefer Verschachtelung"), stdlib_prüfer_generik_impl_tiefe_prüfen, ausgabe);
+    stdlib_prüfer_prüfung_ausführen(schöpfer, prüfer, bis_text("Lange Operatorketten (sss-da9)"), stdlib_prüfer_lange_ausdrücke_prüfen, ausgabe);
     stdlib_prüfer_mit_anspruch_ausführen(schöpfer, prüfer, bis_text("std/fenster"), stdlib_prüfer_fenster_prüfen, ausgabe, QS_ANSPRUCH_BILDSCHIRM);
     stdlib_prüfer_prüfung_ausführen(schöpfer, prüfer, bis_text("std/mathe: Skalare, Vektoren, Matrizen, Quaternionen"), stdlib_prüfer_mathe_prüfen, ausgabe);
     stdlib_prüfer_prüfung_ausführen(schöpfer, prüfer, bis_text("std/zufall: xoshiro256++, Bereiche, Mischen"), stdlib_prüfer_zufall_prüfen, ausgabe);

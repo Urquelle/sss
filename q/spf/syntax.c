@@ -1054,6 +1054,8 @@ spf_syntax(SPF_schöpfer_t* schöpfer, BIS_text_t quelle, BIS_Feld(SPF_glied_t*)
     erg->glied_index = 0;
     erg->rekursion_tiefe = 0;
     erg->tiefe_fehler_gemeldet = false;
+    erg->operator_tiefe = 0;
+    erg->operator_fehler_gemeldet = false;
     erg->bedingt_tiefe = 0;
     erg->hat_parameter = false;
     erg->hat_programmparameter = false;
@@ -4150,9 +4152,30 @@ spf_syn_index_einlesen(BIS_speicher_t* speicher, SPF_syntax_t* syntax)
     return erg;
 }
 
+static void
+spf_syn_operatoren_melden(BIS_speicher_t* speicher, SPF_syntax_t* syntax, SPF_spanne_t spanne)
+{
+    if (syntax->operator_fehler_gemeldet)
+    {
+        return;
+    }
+    syntax->operator_fehler_gemeldet = true;
+    char text[160];
+    snprintf(text, sizeof(text),
+        "Zu viele Operatoren in einem Ausdruck (höchstens %d; in Zwischenschritte aufteilen).",
+        SPF_SYNTAX_MAX_OPERATOREN);
+    char* kopie = speicher->Anfordern(speicher, (g64)strlen(text) + 1);
+    memcpy(kopie, text, strlen(text) + 1);
+    spf_diagnostik_melden_fehler(speicher, &syntax->diagnostik, spanne,
+        spf_fehler(speicher, bis_text(kopie), SPF_FEHLER_KENNUNG_UNGÜLTIGER_AUSDRUCK));
+}
+
 static SYN_knoten_t*
 spf_syn_pratt_ausdruck_einlesen_kern(BIS_speicher_t* speicher, SPF_syntax_t* syntax, g32 min_bindung)
 {
+    // Jeder Teilausdruck hebt `operator_tiefe` auf seine eigene Tiefe an
+    g32 tiefe_daneben = syntax->operator_tiefe;
+    syntax->operator_tiefe = 0;
     SYN_knoten_t* links = NULL;
     SPF_glied_t* aktuell = spf_syn_glied(syntax, 0);
 
@@ -4178,6 +4201,7 @@ spf_syn_pratt_ausdruck_einlesen_kern(BIS_speicher_t* speicher, SPF_syntax_t* syn
         links = spf_syn_postfix_ausdruck_einlesen(speicher, syntax);
     }
 
+    g32 tiefe = syntax->operator_tiefe;
     for (;;)
     {
         SPF_glied_t* op = spf_syn_glied(syntax, 0);
@@ -4193,6 +4217,7 @@ spf_syn_pratt_ausdruck_einlesen_kern(BIS_speicher_t* speicher, SPF_syntax_t* syn
         }
 
         spf_syn_weiter(syntax, 1);
+        syntax->operator_tiefe = 0;
 
         if (op->art == SPF_GLIED_PUNKT_PUNKT || op->art == SPF_GLIED_PUNKT_PUNKT_GLEICH)
         {
@@ -4200,6 +4225,7 @@ spf_syn_pratt_ausdruck_einlesen_kern(BIS_speicher_t* speicher, SPF_syntax_t* syn
             SPF_spanne_t spanne = spf_spanne_bereich(links->spanne, max->spanne);
             links = syn_ausdruck_reihe(speicher, spanne, links, max);
             links->ausdruck->reihe.inklusiv = (op->art == SPF_GLIED_PUNKT_PUNKT_GLEICH);
+            tiefe = syntax->operator_tiefe > tiefe ? syntax->operator_tiefe : tiefe;
         }
         else
         {
@@ -4209,6 +4235,14 @@ spf_syn_pratt_ausdruck_einlesen_kern(BIS_speicher_t* speicher, SPF_syntax_t* syn
                 && (op->art == SPF_GLIED_GLEICH || op->art == SPF_GLIED_UNGLEICH) && spf_syn_ist_nur_typ(syntax)
                     ? spf_syn_argument_einlesen(speicher, syntax)
                     : spf_syn_pratt_ausdruck_einlesen(speicher, syntax, bindung + 1);
+            g32 neue_tiefe = 1 + (syntax->operator_tiefe > tiefe ? syntax->operator_tiefe : tiefe);
+            if (neue_tiefe > SPF_SYNTAX_MAX_OPERATOREN)
+            {
+                // Den Rest nur überlesen: tiefer darf der Baum nicht werden
+                spf_syn_operatoren_melden(speicher, syntax, op->spanne);
+                continue;
+            }
+            tiefe = neue_tiefe;
             SPF_spanne_t spanne = spf_spanne_bereich(links->spanne, rechts->spanne);
             links = syn_ausdruck_binär(
                 speicher,
@@ -4219,6 +4253,7 @@ spf_syn_pratt_ausdruck_einlesen_kern(BIS_speicher_t* speicher, SPF_syntax_t* syn
         }
     }
 
+    syntax->operator_tiefe = tiefe > tiefe_daneben ? tiefe : tiefe_daneben;
     return links;
 }
 

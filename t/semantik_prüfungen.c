@@ -2152,17 +2152,39 @@ Prüfung_Ergebnis
 semantik_prüfer_tiefengrenze_prüfen(SPF_schöpfer_t* schöpfer, Semantik_Prüfer* prüfer)
 {
     (void)prüfer;
-    static char quelle[1 << 16];
+    static char quelle[1 << 18];
 
-    // 1. Lange Ausdrücke: genau eine Meldung, früher falscher Code
+    // 1. Lange Ausdrücke: Operatoren hintereinander zählen nicht zur Tiefe (sss-da9)
     char* q = quelle + sprintf(quelle, "Ausführen || () -> G32 {\n    a | G32 = 1.\n    x | G32 = a");
-    q = semantik_prüfer_reihe(q, " + a", 100);
+    q = semantik_prüfer_reihe(q, " + a", SPF_SYNTAX_MAX_OPERATOREN);
     sprintf(q, ".\n    ergo x.\n}\n");
     SEM_t* sem1 = semantik_prüfer_semantik_ausführen(
         schöpfer, semantik_prüfer_asb_erstellen(schöpfer, bis_text(quelle)), true);
-    TEST_ANNAHME_GL_G32(1, spf_diagnostik_hat_meldung(*sem1->diagnostik, SPF_FEHLER_KENNUNG_UNGÜLTIGER_AUSDRUCK),
-        "Zu tiefer Ausdruck muss gemeldet werden");
-    TEST_ANNAHME_GL_G32(1, bis_feld_anzahl(sem1->diagnostik->meldungen), "Eine Meldung genügt");
+    TEST_ANNAHME_GL_G32(0, bis_feld_anzahl(sem1->diagnostik->meldungen), "Eine Operatorkette ist gültig");
+
+    // Darüber genau eine Meldung, auch wenn erst Klammern oder die Bindungskraft die Tiefe ergeben
+    static const char* const zu_viele[] = { " + a", " * a", " ∨ a == a" };
+    for (n64 i = 0; i < sizeof(zu_viele) / sizeof(zu_viele[0]); ++i)
+    {
+        q = quelle + sprintf(quelle, "Ausführen || () -> G32 {\n    a | G32 = 1.\n    x |= ");
+        q += sprintf(q, i == 2 ? "a == a" : "a");
+        q = semantik_prüfer_reihe(q, zu_viele[i], i == 1 ? 600 : 10000);
+        if (i == 1)
+        {
+            // links 600 tief, die Klammer rechts 500 und danach noch 600 Operatoren
+            q += sprintf(q, " + (a");
+            q = semantik_prüfer_reihe(q, " + a", 500);
+            q += sprintf(q, ")");
+            q = semantik_prüfer_reihe(q, " + a", 600);
+        }
+        sprintf(q, ".\n    ergo 0.\n}\n");
+        BIS_Feld(SPF_glied_t) glieder = semantik_prüfer_lex(schöpfer, bis_text(quelle));
+        SPF_syntax_t* syntax = spf_syntax(schöpfer, bis_text("test.txt"), glieder);
+        (void)spf_syn_starten(syntax, 0);
+        TEST_ANNAHME_GL_G32(1, spf_diagnostik_hat_meldung(syntax->diagnostik, SPF_FEHLER_KENNUNG_UNGÜLTIGER_AUSDRUCK),
+            "Zu viele Operatoren müssen gemeldet werden");
+        TEST_ANNAHME_GL_G32(1, bis_feld_anzahl(syntax->diagnostik.meldungen), "Eine Meldung genügt");
+    }
 
     // 2. `sonst wenn` verschachtelt nicht
     q = quelle + sprintf(quelle, "Ausführen || () -> G32 {\n    x | G32 = 7.\n    wenn x == 0 { ergo 0. }\n");
@@ -2174,22 +2196,22 @@ semantik_prüfer_tiefengrenze_prüfen(SPF_schöpfer_t* schöpfer, Semantik_Prüf
 
     // 3. Jede Ausprägung einer Routinenkette zählt ihre Tiefe für sich
     q = quelle;
-    for (int i = 0; i < 30; ++i)
+    for (int i = 0; i < 60; ++i)
     {
         q += sprintf(q, "F%d || (x | ?T) -> T { ergo F%d(x). }\n", i, i + 1);
     }
-    sprintf(q, "F30 || (x | ?T) -> T { ergo x. }\nAusführen || () -> G32 { ergo F0(G32(0)). }\n");
+    sprintf(q, "F60 || (x | ?T) -> T { ergo x. }\nAusführen || () -> G32 { ergo F0(G32(0)). }\n");
     SEM_t* sem3 = semantik_prüfer_semantik_ausführen(
         schöpfer, semantik_prüfer_asb_erstellen(schöpfer, bis_text(quelle)), true);
-    TEST_ANNAHME_GL_G32(0, bis_feld_anzahl(sem3->diagnostik->meldungen), "30 Ausprägungen nacheinander sind gültig");
+    TEST_ANNAHME_GL_G32(0, bis_feld_anzahl(sem3->diagnostik->meldungen), "60 Ausprägungen nacheinander sind gültig");
 
     // 4. Überlange Kette: eine verständliche Meldung
     q = quelle;
-    for (int i = 0; i < 200; ++i)
+    for (int i = 0; i < 2000; ++i)
     {
         q += sprintf(q, "F%d || (x | ?T) -> T { ergo F%d(x). }\n", i, i + 1);
     }
-    sprintf(q, "F200 || (x | ?T) -> T { ergo x. }\nAusführen || () -> G32 { ergo F0(G32(0)). }\n");
+    sprintf(q, "F2000 || (x | ?T) -> T { ergo x. }\nAusführen || () -> G32 { ergo F0(G32(0)). }\n");
     SEM_t* sem4 = semantik_prüfer_semantik_ausführen(
         schöpfer, semantik_prüfer_asb_erstellen(schöpfer, bis_text(quelle)), true);
     TEST_ANNAHME_GL_G32(1, spf_diagnostik_hat_meldung(*sem4->diagnostik, SPF_FEHLER_KENNUNG_GENERIK_FEHLER),

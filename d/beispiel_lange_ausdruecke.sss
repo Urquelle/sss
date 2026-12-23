@@ -1,0 +1,45 @@
+## Beispielprogramm: lange Ausdrücke mit bis zu 1000 Operatoren hintereinander
+## Aufruf: e/sss d/beispiel_lange_ausdruecke.sss
+##
+## `a + b + c` zählt nicht zur Verschachtelungstiefe. Das hilft vor allem erzeugtem Code.
+
+#import "std/ea.sss".
+
+## Primzahlen unter 400 als eine einzige Bedingung (77 Vergleiche)
+IstPrimzahl || (n | G32) -> Bool
+{
+    ergo
+        n == 2 ∨ n == 3 ∨ n == 5 ∨ n == 7 ∨ n == 11 ∨ n == 13 ∨ n == 17 ∨ n == 19 ∨ n == 23
+        ∨ n == 29 ∨ n == 31 ∨ n == 37 ∨ n == 41 ∨ n == 43 ∨ n == 47 ∨ n == 53 ∨ n == 59 ∨ n == 61
+        ∨ n == 67 ∨ n == 71 ∨ n == 73 ∨ n == 79 ∨ n == 83 ∨ n == 89 ∨ n == 97 ∨ n == 101 ∨ n == 103
+        ∨ n == 107 ∨ n == 109 ∨ n == 113 ∨ n == 127 ∨ n == 131 ∨ n == 137 ∨ n == 139 ∨ n == 149
+        ∨ n == 151 ∨ n == 157 ∨ n == 163 ∨ n == 167 ∨ n == 173 ∨ n == 179 ∨ n == 181 ∨ n == 191
+        ∨ n == 193 ∨ n == 197 ∨ n == 199 ∨ n == 211 ∨ n == 223 ∨ n == 227 ∨ n == 229 ∨ n == 233
+        ∨ n == 239 ∨ n == 241 ∨ n == 251 ∨ n == 257 ∨ n == 263 ∨ n == 269 ∨ n == 271 ∨ n == 277
+        ∨ n == 281 ∨ n == 283 ∨ n == 293 ∨ n == 307 ∨ n == 311 ∨ n == 313 ∨ n == 317 ∨ n == 331
+        ∨ n == 337 ∨ n == 347 ∨ n == 349 ∨ n == 353 ∨ n == 359 ∨ n == 367 ∨ n == 373 ∨ n == 379
+        ∨ n == 383 ∨ n == 389 ∨ n == 397.
+}
+
+## Eine Konstante aus 100 Summanden: 1 + 2 + … + 100
+SUMME ||
+        1 + 2 + 3 + 4 + 5 + 6 + 7 + 8 + 9 + 10 + 11 + 12 + 13 + 14 + 15 + 16 + 17 + 18 + 19 + 20
+        + 21 + 22 + 23 + 24 + 25 + 26 + 27 + 28 + 29 + 30 + 31 + 32 + 33 + 34 + 35 + 36 + 37 + 38
+        + 39 + 40 + 41 + 42 + 43 + 44 + 45 + 46 + 47 + 48 + 49 + 50 + 51 + 52 + 53 + 54 + 55 + 56
+        + 57 + 58 + 59 + 60 + 61 + 62 + 63 + 64 + 65 + 66 + 67 + 68 + 69 + 70 + 71 + 72 + 73 + 74
+        + 75 + 76 + 77 + 78 + 79 + 80 + 81 + 82 + 83 + 84 + 85 + 86 + 87 + 88 + 89 + 90 + 91 + 92
+        + 93 + 94 + 95 + 96 + 97 + 98 + 99 + 100.
+
+Ausführen || () -> G32
+{
+    anzahl | G32 = 0.
+    für n | 0..400
+    {
+        wenn IstPrimzahl(n) { anzahl += 1. }
+    }
+    AusgabeZeile(»Primzahlen unter 400: {}«; anzahl).
+    AusgabeZeile(»1 + 2 + … + 100 = {}«; SUMME).
+    annahme(anzahl == 78).
+    annahme(SUMME == 5050).
+    ergo 0.
+}

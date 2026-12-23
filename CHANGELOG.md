@@ -42,6 +42,9 @@ Das Format orientiert sich an [Keep a Changelog](https://keepachangelog.com/de/1
   - Beispiel `d/beispiel_reservierte_namen.sss`.
 
 ### Behoben
+- **Lange Ausdrücke (`sss-da9`):** Operatoren hintereinander (`a + a + …`, `x == 1 ∨ x == 2 ∨ …`) zählen nicht mehr zur Verschachtelungstiefe. Bisher war nach 64 Schluss, jetzt sind bis zu 1000 Operatoren je Ausdruck erlaubt. Darüber meldet der Ersteller »Zu viele Operatoren in einem Ausdruck« (E0001); mehrere Zehntausend ließen ihn vorher abstürzen.
+  - Generische Routinen dürfen einander in doppelt so langen Ketten ausprägen, denn die Prüfung braucht je Ebene viel weniger Stapel.
+  - Beispiel `d/beispiel_lange_ausdruecke.sss`.
 - **Vergleich mit einer Variante aus einem Aufruf (`sss-71y`):** `x == Farbe()` mit `impl Gleich` für eine Variante ohne Nutzdaten übergab den Wert statt seiner Adresse und brach mit einem ungültigen Speicherzugriff ab.
 - **Schmale Ganzzahlen (`sss-mymj`):** `<|` und `~` ließen bei `G8` bis `N32` Bits über der Breite des Typs stehen. Vergleiche, Divisionen und Umwandlungen rechneten damit weiter, und `--opt 0` lieferte etwas anderes als `--opt 2`. Dasselbe galt in der VM für `-x` und `x : -1` bei der kleinsten Zahl des Typs. VM, JIT und nativer Code kürzen jetzt jedes Zwischenergebnis auf seinen Typ. Beispiel `d/beispiel_schmale_ganzzahlen.sss`.
   - Hat in `1 <| n` nur die Weite einen Typ, rechnet die `1` im Typ des Gegenübers oder im erwarteten Typ, wenn der breiter ist: `(1 <| n) == g64`, `summe += (1 <| n) - 1`. Bisher blieb es dort bei `G32`, was nur die stehen gebliebenen Bits verdeckten.

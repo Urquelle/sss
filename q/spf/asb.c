@@ -1944,7 +1944,37 @@ syn_wobei_schranken_klonen(BIS_speicher_t* speicher, BIS_Feld(SYN_wobei_schranke
 }
 
 static SYN_knoten_t*
+syn_knoten_klonen_kern(BIS_speicher_t* speicher, SYN_knoten_t* knoten, w32 id_behalten);
+
+static SYN_knoten_t*
+syn_ausdruck_kopf_klonen(BIS_speicher_t* speicher, SYN_knoten_t* knoten, w32 id_behalten)
+{
+    SYN_knoten_t* k = syn_ausdruck(speicher, knoten->art, knoten->spanne);
+    if (id_behalten) { k->id = knoten->id; }
+    k->merkmale = 0;
+    k->fehler_gemeldet = knoten->fehler_gemeldet;
+    k->herkunft_zone = knoten->herkunft_zone;
+    return k;
+}
+
+// Operatorketten sind lang (SPF_SYNTAX_MAX_OPERATOREN): sie steigen hier ab, ohne den Rahmen der großen `weiche`
+static SYN_knoten_t*
 syn_knoten_klonen_intern(BIS_speicher_t* speicher, SYN_knoten_t* knoten, w32 id_behalten)
+{
+    if (knoten == NULL || knoten->kategorie != AST_KNOTEN_KATEGORIE_AUSDRUCK ||
+        knoten->art != AST_KNOTEN_AUSDRUCK_BINÄR)
+    {
+        return syn_knoten_klonen_kern(speicher, knoten, id_behalten);
+    }
+    SYN_knoten_t* k = syn_ausdruck_kopf_klonen(speicher, knoten, id_behalten);
+    k->ausdruck->binär.op = knoten->ausdruck->binär.op;
+    k->ausdruck->binär.links = syn_knoten_klonen_intern(speicher, knoten->ausdruck->binär.links, id_behalten);
+    k->ausdruck->binär.rechts = syn_knoten_klonen_intern(speicher, knoten->ausdruck->binär.rechts, id_behalten);
+    return k;
+}
+
+static SYN_knoten_t*
+syn_knoten_klonen_kern(BIS_speicher_t* speicher, SYN_knoten_t* knoten, w32 id_behalten)
 {
     if (knoten == NULL) return NULL;
 #define KLON_K(N) syn_knoten_klonen_intern(speicher, (N), id_behalten)
@@ -1954,11 +1984,7 @@ syn_knoten_klonen_intern(BIS_speicher_t* speicher, SYN_knoten_t* knoten, w32 id_
     {
         case AST_KNOTEN_KATEGORIE_AUSDRUCK:
         {
-            SYN_knoten_t* k = syn_ausdruck(speicher, knoten->art, knoten->spanne);
-            if (id_behalten) { k->id = knoten->id; }
-            k->merkmale = 0;
-            k->fehler_gemeldet = knoten->fehler_gemeldet;
-            k->herkunft_zone = knoten->herkunft_zone;
+            SYN_knoten_t* k = syn_ausdruck_kopf_klonen(speicher, knoten, id_behalten);
             SYN_ausdruck_t* q = knoten->ausdruck;
             SYN_ausdruck_t* z = k->ausdruck;
             switch (knoten->art)
@@ -1977,11 +2003,6 @@ syn_knoten_klonen_intern(BIS_speicher_t* speicher, SYN_knoten_t* knoten, w32 id_
                     break;
                 case AST_KNOTEN_AUSDRUCK_EINBETTEN:
                     z->einbetten = q->einbetten;
-                    break;
-                case AST_KNOTEN_AUSDRUCK_BINÄR:
-                    z->binär.op = q->binär.op;
-                    z->binär.links = KLON_K(q->binär.links);
-                    z->binär.rechts = KLON_K(q->binär.rechts);
                     break;
                 case AST_KNOTEN_AUSDRUCK_UNÄR:
                     z->unär.op = q->unär.op;

@@ -14,8 +14,8 @@
 
 #define SEM_MAX_TIEFE 64
 // Jeder Rumpf einer Ausprägung zählt seine Tiefe für sich; alle ineinander geprüften zusammen
-// bleiben darunter, damit der C-Stapel reicht (je Ebene eines Ausdrucks rund 40 KiB)
-#define SEM_MAX_GESAMTTIEFE 128
+// bleiben darunter, damit der C-Stapel reicht (gemessen ohne Optimierung: an der Grenze unter 3 von 8 MiB)
+#define SEM_MAX_GESAMTTIEFE 256
 // So viele `sonst wenn` hintereinander zählen nicht zur Tiefe
 #define SEM_MAX_SONST_WENN 200
 // So viele 'impl'-Rümpfe werden höchstens ineinander geprüft; weitere werden nachgeholt

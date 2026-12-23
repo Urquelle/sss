@@ -1144,6 +1144,7 @@ Alle Kernfeatures lassen sich direkt mit dem Ersteller ausführen:
 | [`d/beispiel_reservierte_namen.sss`](d/beispiel_reservierte_namen.sss) | Schlüsselwörter als Namen: frei nur mit `@`, hinter `/` immer | `e/sss d/beispiel_reservierte_namen.sss` |
 | [`d/beispiel_mit.sss`](d/beispiel_mit.sss) | `mit` als Anweisung, vor Parametern, für Module & mit Auswahlliste | `e/sss d/beispiel_mit.sss` |
 | [`d/beispiel_mit_typen.sss`](d/beispiel_mit_typen.sss) | `mit` auf Varianten: Fälle ohne `/`, auf Dateiebene, im Block & mit Auswahl | `e/sss d/beispiel_mit_typen.sss` |
+| [`d/beispiel_lange_ausdruecke.sss`](d/beispiel_lange_ausdruecke.sss) | Lange Ausdrücke: bis zu 1000 Operatoren hintereinander | `e/sss d/beispiel_lange_ausdruecke.sss` |
 | [`d/beispiel_mit_block.sss`](d/beispiel_mit_block.sss) | `mit`-Blöcke mit Vertrag `MitRahmen` (`Option[T]`, LIFO, `ergo`, Generik & `#!`) | `e/sss d/beispiel_mit_block.sss` |
 | [`d/beispiel_einbettung.sss`](d/beispiel_einbettung.sss) | Einbettung mit `mit`: geerbte Felder & Methoden, Zeigerumwandlung, flache Initialisierung | `e/sss d/beispiel_einbettung.sss` |
 | [`d/beispiel_einbettung_vertraege.sss`](d/beispiel_einbettung_vertraege.sss) | Einbettung: geerbte Verträge, assoziierte Konstanten & Funktionen, Felder in Mustern | `e/sss d/beispiel_einbettung_vertraege.sss` |
