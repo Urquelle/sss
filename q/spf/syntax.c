@@ -80,10 +80,15 @@ spf_syn_ist_muster_bedingung(SPF_syntax_t* syntax)
             if (g->art == SPF_GLIED_GKLAMMER_AUF)
             {
                 SPF_glied_t* nächste = spf_syn_glied(syntax, k + 1);
+                // `{ }` ist nur vor `=`, `∨` und `als` ein Muster, sonst der leere Rumpf: Ein `=` dahinter
+                // gehört dann schon zur nächsten Anweisung
+                w32 leeres_muster = nächste != NULL && nächste->art == SPF_GLIED_GKLAMMER_ZU &&
+                    (spf_syn_ist(syntax, SPF_GLIED_ZUWEISUNG, k + 2) || spf_syn_ist(syntax, SPF_GLIED_LODER, k + 2) ||
+                     spf_syn_ist_schlüsselwort(syntax, SCHLÜSSELWORT_ALS, k + 2));
                 if (nächste != NULL &&
                     (nächste->art == SPF_GLIED_PISA ||
                      nächste->art == SPF_GLIED_PUNKT_PUNKT ||
-                     nächste->art == SPF_GLIED_GKLAMMER_ZU))
+                     leeres_muster))
                 {
                     tiefe += 1;
                     continue;

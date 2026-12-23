@@ -1,0 +1,25 @@
+## Beispielprogramm: Leere Blöcke hinter einer Bedingung
+## `{ }` ist nur dann ein leeres Muster, wenn `=`, `∨` oder `als` darauf folgt; sonst ist es ein leerer Block.
+
+#import "std/ea.sss".
+
+Punkt || schablone { x | G32. y | G32. }
+
+Ausführen || () -> G32
+{
+    x | G32 = 5.
+    ## Noch nichts zu tun; die nächste Anweisung ist eine gewöhnliche Zuweisung
+    wenn (x == 5) { }
+    x = 6.
+
+    ## Die ganze Arbeit steckt in der Bedingung
+    solange Zähle(&x) < 10 { }
+    AusgabeZeile(»x = {}«; x).
+
+    ## Ein Muster in der Bedingung bleibt ein Muster
+    p | Punkt = { /x = 0; /y = x }.
+    wenn { /x = 0; /y = höhe } = p { AusgabeZeile(»auf der Achse, Höhe {}«; höhe). }
+    ergo 0.
+}
+
+Zähle || (x | *G32) -> G32 { *x += 1. ergo *x. }

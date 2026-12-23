@@ -1085,6 +1085,14 @@ syntax_prüfer_fehlende_glieder_prüfen(SPF_schöpfer_t* schöpfer, Syntax_Prüf
         "A || () { stufen | [2]G32. stufen[1] = 3. f(stufen[1] == 3). }",
         "Liste[T] || schablone { x | T. }",
         "V || variante { A. B | G32. C | { x | G32. } }",
+        // Ein leerer Block hinter einer Bedingung ist kein Muster, auch wenn die nächste Anweisung ein `=` hat
+        "A || () { wenn (x == 5) { } x = 6. }",
+        "A || () { wenn x == 5 { } x = 6. }",
+        "A || () { wenn (a) { } sonst { } x = 6. }",
+        "A || () { solange (F()) { } x = 6. }",
+        "A || () { wenn (a) { y = 1. } wenn (b) { } y |= 2. }",
+        "A || () { wenn { } = p { x = 1. } }",
+        "A || () { wenn { /x = 0 } = p { } x = 6. }",
     };
     for (g32 i = 0; i < (g32)(sizeof(gültig) / sizeof(gültig[0])); ++i)
     {
