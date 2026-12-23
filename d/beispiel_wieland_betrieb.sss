@@ -282,7 +282,7 @@ TastenSeite || (ui | *Wieland; w | *Betrieb)
     }.
     t | TastenbelegungErgebnis = ui/Tastenbelegung(»tasten«; bindungen).
     wenn t/taste != /Unbekannt { w/taste = t/taste. }
-    wenn w/taste != /Unbekannt { ui/Nebentext(TextFormat(ui; »Taste: {}«; TastenName(w/taste))). } sonst { ui/Nebentext(»Klick auf eine Taste«). }
+    wenn w/taste != /Unbekannt { ui/Nebentext(TextFormat(ui; »Taste: {}«; TastenName(ui; w/taste))). } sonst { ui/Nebentext(»Klick auf eine Taste«). }
 }
 
 AssistentSeite || (ui | *Wieland; w | *Betrieb)

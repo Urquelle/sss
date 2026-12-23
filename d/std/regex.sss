@@ -40,6 +40,55 @@ Regexausgang || variante(N8)
     Abgebrochen.
 }
 
+##* Warum ein Muster ungültig ist (`RegexmangelText`)
+Regexmangel || variante(N8)
+{
+    KlammerZu.
+    KlammerAuf.
+    ZuTief.
+    GrenzenVertauscht.
+    ZuVieleWiederholungen.
+    NichtsZuWiederholen.
+    ZuGroß.
+    ZweiHexziffern.
+    KeinRückverweis.
+    UnbekannteFluchtfolge.
+    KeinGruppenname.
+    GruppennameOffen.
+    GruppennameDoppelt.
+    KeineVorausschau.
+    ZuVieleGruppen.
+    BereichUngültig.
+    KlasseOffen.
+    FluchtAmEnde.
+}
+
+##* Der Mangel als deutscher Satz
+RegexmangelText || (mangel | Regexmangel) -> Text
+{
+    ergo weiche mangel
+    {
+        /KlammerZu => »Klammer zu ohne Klammer auf«.
+        /KlammerAuf => »Klammer auf ohne Klammer zu«.
+        /ZuTief => »Zu tief verschachtelt«.
+        /GrenzenVertauscht => »Die Grenzen in { } sind vertauscht«.
+        /ZuVieleWiederholungen => »Mehr als 1000 Wiederholungen«.
+        /NichtsZuWiederholen => »Wiederholung ohne etwas davor«.
+        /ZuGroß => »Das Muster ist zu groß«.
+        /ZweiHexziffern => »Hinter \\x stehen zwei Hexadezimalziffern«.
+        /KeinRückverweis => »Rückverweise gibt es nicht«.
+        /UnbekannteFluchtfolge => »Unbekannte Fluchtfolge«.
+        /KeinGruppenname => »Das ist kein Gruppenname«.
+        /GruppennameOffen => »Der Gruppenname endet mit >«.
+        /GruppennameDoppelt => »Diesen Gruppennamen gibt es schon«.
+        /KeineVorausschau => »Vorausschau gibt es nicht«.
+        /ZuVieleGruppen => »Mehr als 63 Gruppen«.
+        /BereichUngültig => »Der Bereich in [ ] ist ungültig«.
+        /KlasseOffen => »[ ohne ]«.
+        /FluchtAmEnde => »\\ am Ende des Musters«.
+    }.
+}
+
 ##* Wo eine Gruppe im Text steht
 Regexgruppe || schablone
 {
@@ -178,6 +227,8 @@ RegulärerAusdruck || schablone
     ##* Warum das Muster ungültig ist (leer: gültig) und an welchem Byte
     meldung | Text.
     meldung_stelle | N64.
+    ##* Derselbe Grund als Wert, etwa zum Übersetzen; gilt nur, wenn `meldung` nicht leer ist
+    mangel | Regexmangel.
 
     ## Übersetzen: Lesestelle, Tiefe, Zahl der Merkplätze für Schleifen
     lies | N64.
@@ -209,7 +260,7 @@ impl RegulärerAusdruck
         r/Sende(/Merke; 0).
         wenn r/Auswahl()
         {
-            wenn r/lies < r/muster/länge { r/Melde(»Klammer zu ohne Klammer auf«). }
+            wenn r/lies < r/muster/länge { r/Melde(/KlammerZu). }
         }
         r/Sende(/Merke; 1).
         r/Sende(/Treffer).
@@ -230,11 +281,12 @@ impl RegulärerAusdruck
     ## -----------------------------------------------------------------------
 
     ## Merkt den ersten Fehler; alle Leseroutinen geben danach `unwahr`
-    Melde || (*ego; meldung | Text) -> Bool
+    Melde || (*ego; mangel | Regexmangel) -> Bool
     {
         wenn ego/meldung/länge == 0
         {
-            ego/meldung = meldung.
+            ego/mangel = mangel.
+            ego/meldung = RegexmangelText(mangel).
             ego/meldung_stelle = ego/lies.
         }
         ergo unwahr.
@@ -269,7 +321,7 @@ impl RegulärerAusdruck
     Auswahl || (*ego) -> Bool
     {
         ego/tiefe += 1.
-        wenn ego/tiefe > REGEX_TIEFE_MAX { ergo ego/Melde(»Zu tief verschachtelt«). }
+        wenn ego/tiefe > REGEX_TIEFE_MAX { ergo ego/Melde(/ZuTief). }
         ab | N64 = ego/befehle/länge.
         wenn ¬ego/Folge() { ergo unwahr. }
         wenn ego/Nimm(124)
@@ -334,12 +386,12 @@ impl RegulärerAusdruck
                 ego/lies = start.
                 ergo wahr.
             }
-            wenn kleinste > größte { ergo ego/Melde(»Die Grenzen in { } sind vertauscht«). }
-            wenn kleinste > REGEX_WIEDERHOLUNG ∨ (größte != REGEX_OFFEN ∧ größte > REGEX_WIEDERHOLUNG) { ergo ego/Melde(»Mehr als 1000 Wiederholungen«). }
+            wenn kleinste > größte { ergo ego/Melde(/GrenzenVertauscht). }
+            wenn kleinste > REGEX_WIEDERHOLUNG ∨ (größte != REGEX_OFFEN ∧ größte > REGEX_WIEDERHOLUNG) { ergo ego/Melde(/ZuVieleWiederholungen). }
         }
         sonst { ergo wahr. }
         kurz | Bool = ego/Nimm(63).
-        wenn ego/Folgt(42) ∨ ego/Folgt(43) ∨ ego/Folgt(63) { ergo ego/Melde(»Wiederholung ohne etwas davor«). }
+        wenn ego/Folgt(42) ∨ ego/Folgt(43) ∨ ego/Folgt(63) { ergo ego/Melde(/NichtsZuWiederholen). }
 
         ## der Teil steht einmal da; alle Sprünge darin sind relativ, also lässt er sich kopieren
         ego/block/länge = 0.
@@ -348,7 +400,7 @@ impl RegulärerAusdruck
         ego/befehle/länge = ab.
         kopien | N64 = N64(kleinste) + 1.
         wenn größte != REGEX_OFFEN { kopien = N64(größte). }
-        wenn ab + kopien * (n + 1) + 4 > REGEX_BEFEHLE_MAX { ergo ego/Melde(»Das Muster ist zu groß«). }
+        wenn ab + kopien * (n + 1) + 4 > REGEX_BEFEHLE_MAX { ergo ego/Melde(/ZuGroß). }
         für 0..kleinste { ego/Kopiere(). }
         wenn größte == REGEX_OFFEN
         {
@@ -395,11 +447,11 @@ impl RegulärerAusdruck
             46 => { ego/Sende(/Beliebig). }
             94 => { ego/Sende(/Anfang). }
             36 => { ego/Sende(/Ende). }
-            42 ∨ 43 ∨ 63 => { ergo ego/Melde(»Wiederholung ohne etwas davor«). }
+            42 ∨ 43 ∨ 63 => { ergo ego/Melde(/NichtsZuWiederholen). }
             92 =>
             {
                 ego/lies += 1.
-                wenn ego/lies >= t/länge { ergo ego/Melde(»\\ am Ende des Musters«). }
+                wenn ego/lies >= t/länge { ergo ego/Melde(/FluchtAmEnde). }
                 b | N8 = t/daten[ego/lies].
                 wenn b == 98 { ego/Sende(/Wortgrenze). ego/lies += 1. ergo wahr. }
                 wenn b == 66 { ego/Sende(/KeineWortgrenze). ego/lies += 1. ergo wahr. }
@@ -489,11 +541,11 @@ impl RegulärerAusdruck
                 für nr | 1..3
                 {
                     k | N64 = N64(nr).
-                    wenn ego/lies + k >= t/länge { ergo ego/Melde(»Hinter \\x stehen zwei Hexadezimalziffern«). }
+                    wenn ego/lies + k >= t/länge { ergo ego/Melde(/ZweiHexziffern). }
                     weiche HexWert(t/daten[ego/lies + k])
                     {
                         /Etwas(h) => { c = c * 16 + N32(h). }
-                        /Nichts => { ergo ego/Melde(»Hinter \\x stehen zwei Hexadezimalziffern«). }
+                        /Nichts => { ergo ego/Melde(/ZweiHexziffern). }
                     }
                 }
                 *ziel = c.
@@ -502,8 +554,8 @@ impl RegulärerAusdruck
             sonst =>
             {
                 ## Buchstaben und Ziffern sind für Fluchtfolgen vorbehalten, damit ein Rückverweis nicht still etwas anderes meint
-                wenn z >= 49 ∧ z <= 57 { ergo ego/Melde(»Rückverweise gibt es nicht«). }
-                wenn z < 128 ∧ RegexWortzeichen(z) ∧ z != 95 { ergo ego/Melde(»Unbekannte Fluchtfolge«). }
+                wenn z >= 49 ∧ z <= 57 { ergo ego/Melde(/KeinRückverweis). }
+                wenn z < 128 ∧ RegexWortzeichen(z) ∧ z != 95 { ergo ego/Melde(/UnbekannteFluchtfolge). }
                 *ziel = z.
             }
         }
@@ -526,23 +578,23 @@ impl RegulärerAusdruck
                 solange ego/lies < t/länge ∧ t/daten[ego/lies] != 62
                 {
                     z; länge |= RegexLies(t; ego/lies).
-                    wenn ¬RegexWortzeichen(z) ∨ (ego/lies == von ∧ z >= 48 ∧ z <= 57) { ergo ego/Melde(»Das ist kein Gruppenname«). }
+                    wenn ¬RegexWortzeichen(z) ∨ (ego/lies == von ∧ z >= 48 ∧ z <= 57) { ergo ego/Melde(/KeinGruppenname). }
                     ego/lies += länge.
                 }
                 name | Text = t/Teiltext(von; ego/lies).
-                wenn name/länge == 0 ∨ ¬ego/Nimm(62) { ergo ego/Melde(»Der Gruppenname endet mit >«). }
-                für i | 0..ego/namen/länge { wenn ego/namen[i] == name { ergo ego/Melde(»Diesen Gruppennamen gibt es schon«). } }
+                wenn name/länge == 0 ∨ ¬ego/Nimm(62) { ergo ego/Melde(/GruppennameOffen). }
+                für i | 0..ego/namen/länge { wenn ego/namen[i] == name { ergo ego/Melde(/GruppennameDoppelt). } }
                 ego/namen/Anhängen(name).
                 gruppe = ego/namen/länge - 1.
             }
-            sonst wenn ¬ego/Nimm(58) { ergo ego/Melde(»Vorausschau gibt es nicht«). }
+            sonst wenn ¬ego/Nimm(58) { ergo ego/Melde(/KeineVorausschau). }
         }
         sonst
         {
             ego/namen/Anhängen(»«).
             gruppe = ego/namen/länge - 1.
         }
-        wenn ego/namen/länge > REGEX_GRUPPEN_MAX { ergo ego/Melde(»Mehr als 63 Gruppen«). }
+        wenn ego/namen/länge > REGEX_GRUPPEN_MAX { ergo ego/Melde(/ZuVieleGruppen). }
         wenn gruppe > 0
         {
             ego/gruppen = gruppe.
@@ -552,7 +604,7 @@ impl RegulärerAusdruck
         wenn ¬ego/Nimm(41)
         {
             ego/lies = auf.
-            ergo ego/Melde(»Klammer auf ohne Klammer zu«).
+            ergo ego/Melde(/KlammerAuf).
         }
         wenn gruppe > 0 { ego/Sende(/Merke; G32(gruppe * 2 + 1)). }
         ergo wahr.
@@ -572,7 +624,7 @@ impl RegulärerAusdruck
             wenn ego/lies >= t/länge
             {
                 ego/lies = auf.
-                ergo ego/Melde(»[ ohne ]«).
+                ergo ego/Melde(/KlasseOffen).
             }
             erstes = unwahr.
             a | N32 = 0.
@@ -585,7 +637,7 @@ impl RegulärerAusdruck
             {
                 ego/lies += 1.
                 wenn ¬ego/Klassenzeichen(&b; &kürzel) { ergo unwahr. }
-                wenn kürzel ∨ b < a { ergo ego/Melde(»Der Bereich in [ ] ist ungültig«). }
+                wenn kürzel ∨ b < a { ergo ego/Melde(/BereichUngültig). }
             }
             ego/bereiche/Anhängen({ /von = a; /bis = b }).
         }
@@ -601,7 +653,7 @@ impl RegulärerAusdruck
         t | Text = ego/muster/AlsText().
         wenn ego/Nimm(92)
         {
-            wenn ego/lies >= t/länge { ergo ego/Melde(»\\ am Ende des Musters«). }
+            wenn ego/lies >= t/länge { ergo ego/Melde(/FluchtAmEnde). }
             b | N8 = t/daten[ego/lies].
             wenn b == 98 { *ziel = 8. ego/lies += 1. ergo wahr. }
             wenn ego/Klassenkürzel(b) { *kürzel = wahr. ego/lies += 1. ergo wahr. }

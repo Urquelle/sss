@@ -791,7 +791,7 @@ impl Wieland
             mit ego/Kennungsbereich(beschriftung)
             {
                 platzhalter | Text = stil/platzhalter.
-                wenn platzhalter/länge == 0 { platzhalter = »Befehl suchen …«. }
+                wenn platzhalter/länge == 0 { platzhalter = ego/Sprache()/befehl_suchen. }
                 r | TextfeldErgebnis = ego/Textfeld(»##suche«; &z/suche; { /eigene_eingabe = wahr;
                     /platzhalter = platzhalter; /symbol = /Etwas(/Suche); /rahmenlos = wahr; /größe = /Groß
                 }).
@@ -842,7 +842,7 @@ impl Wieland
                 wenn anzahl == 0
                 {
                     leer | Text = stil/leer_text.
-                    wenn leer/länge == 0 { leer = »Keine Treffer«. }
+                    wenn leer/länge == 0 { leer = ego/Sprache()/keine_treffer. }
                     ego/Textblatt(leer; { /größe = t/text_körper; /ausrichtung = /Mitte }; ego/Farbe(/TextGedämpft);
                                   { /breite = /Füllen; /innen = { /oben = 14,0; /unten = 14,0 } }).
                 }

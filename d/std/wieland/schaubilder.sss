@@ -210,13 +210,13 @@ impl Maler für WärmeMaler
         bereich_x | D32 = r/x.
         wenn ego/zeilen_namen/länge == 0 { bereich_x = r/x + ego/rand_l. }
         bb | D32 = TextBreite(ui; bereich; /Fließtext; fs).
-        mehr | D32 = TextBreite(ui; »mehr«; /Fließtext; fs).
-        weniger | D32 = TextBreite(ui; »weniger«; /Fließtext; fs).
+        mehr | D32 = TextBreite(ui; ego/ui/Sprache()/stufe_mehr; /Fließtext; fs).
+        weniger | D32 = TextBreite(ui; ego/ui/Sprache()/stufe_weniger; /Fließtext; fs).
         skala_b | D32 = D32(WÄRME_STUFEN) * (ks + 4,0) - 4,0.
         frei | D32 = rechts - bereich_x - bb - 16,0.
         mit_worten | Bool = frei >= skala_b + mehr + weniger + 16,0.
         SchreibeAn(ui; z; bereich; bereich_x; ky + ks * 0,5; /Anfang; /Fließtext; fs; gedämpft).
-        wenn mit_worten { SchreibeAn(ui; z; »mehr«; rechts; ky + ks * 0,5; /Ende; /Fließtext; fs; gedämpft). rechts -= mehr + 8,0. }
+        wenn mit_worten { SchreibeAn(ui; z; ego/ui/Sprache()/stufe_mehr; rechts; ky + ks * 0,5; /Ende; /Fließtext; fs; gedämpft). rechts -= mehr + 8,0. }
         wenn frei >= skala_b
         {
             für s | 0..WÄRME_STUFEN
@@ -225,7 +225,7 @@ impl Maler für WärmeMaler
                 z/RundRechteck({ /x = x; /y = ky; /breite = ks; /höhe = ks }; Begrenze(ks * 0,18; 1,5; 5,0); stufen[N64(s)]).
             }
         }
-        wenn mit_worten { SchreibeAn(ui; z; »weniger«; rechts - skala_b - 8,0; ky + ks * 0,5; /Ende; /Fließtext; fs; gedämpft). }
+        wenn mit_worten { SchreibeAn(ui; z; ego/ui/Sprache()/stufe_weniger; rechts - skala_b - 8,0; ky + ks * 0,5; /Ende; /Fließtext; fs; gedämpft). }
     }
 }
 
@@ -606,7 +606,7 @@ impl Maler für TrichterMaler
             schritt | Text = »«.
             wenn k > 1
             {
-                schritt = TextFormat(ui; »{} der vorigen«; AnteilText(ui; D64(s/wert); D64(ego/stufen[k - 1]/wert))).
+                schritt = MusterText(ui; ego/ui/Sprache()/der_vorigen; AnteilText(ui; D64(s/wert); D64(ego/stufen[k - 1]/wert))).
                 wenn r/Rechts() - TextBreite(ui; schritt; /Fließtext; t/text_xs) < rechts + 6,0 { schritt = »«. }
             }
             hoch | D32 = 0,0.
@@ -1549,13 +1549,13 @@ impl Wieland
         {
             zeile | N64 = N64(stelle) : spalten.
             spalte | N64 = N64(stelle) % spalten.
-            zn | Text = TextFormat(ego; »Zeile {}«; zeile + 1).
+            zn | Text = MusterText(ego; ego/Sprache()/zeile_nummer; zeile + 1).
             wenn zeile < m/zeilen_namen/länge { zn = m/zeilen_namen[zeile]. }
             sn | Text = TextFormat(ego; »{}«; spalte + 1).
             wenn spalte < m/spalten_namen/länge { sn = m/spalten_namen[spalte]. }
             v | D32 = werte[N64(stelle)].
-            hinweis | [1]HinweisZeile = { { /name = »Wert«; /wert = »–« } }.
-            wenn IstWert(v) { hinweis[0] = { /name = »Wert«; /wert = WertText(ego; D64(v); m/form); /farbe = WärmeFarbe(ego; voll; WärmeStufe(m/Anteil(v))) }. }
+            hinweis | [1]HinweisZeile = { { /name = ego/Sprache()/wert; /wert = »–« } }.
+            wenn IstWert(v) { hinweis[0] = { /name = ego/Sprache()/wert; /wert = WertText(ego; D64(v); m/form); /farbe = WärmeFarbe(ego; voll; WärmeStufe(m/Anteil(v))) }. }
             DiagrammHinweis(ego; TextFormat(ego; »{} · {}«; zn; sn); hinweis; hx; hy).
         }
         ergo erg.
@@ -1636,8 +1636,8 @@ impl Wieland
             farbe | Farbe = {}.
             wenn k/farbe != /Standard { farbe = TonFarbe(ego; k/farbe; 0). }
             zeilen | [2]HinweisZeile = {
-                { /name = »Wert«; /wert = WertText(ego; D64(k/wert); m/form); /farbe = farbe };
-                { /name = »Anteil«; /wert = AnteilText(ego; D64(k/wert); summe) }
+                { /name = ego/Sprache()/wert; /wert = WertText(ego; D64(k/wert); m/form); /farbe = farbe };
+                { /name = ego/Sprache()/anteil; /wert = AnteilText(ego; D64(k/wert); summe) }
             }.
             DiagrammHinweis(ego; k/name; zeilen; hx; hy).
         }
@@ -1812,14 +1812,14 @@ impl Wieland
         {
             k | N64 = N64(stelle).
             zeilen | [3]HinweisZeile = {
-                { /name = »Anzahl«; /wert = WertText(ego; D64(stufen[k]/wert); m/form) };
-                { /name = »Von der ersten Stufe«; /wert = AnteilText(ego; D64(stufen[k]/wert); D64(stufen[0]/wert)) };
+                { /name = ego/Sprache()/anzahl; /wert = WertText(ego; D64(stufen[k]/wert); m/form) };
+                { /name = ego/Sprache()/von_erster_stufe; /wert = AnteilText(ego; D64(stufen[k]/wert); D64(stufen[0]/wert)) };
                 {}
             }.
             anzahl | N64 = 2.
             wenn k > 0
             {
-                zeilen[2] = { /name = »Von der Stufe davor«; /wert = AnteilText(ego; D64(stufen[k]/wert); D64(stufen[k - 1]/wert)) }.
+                zeilen[2] = { /name = ego/Sprache()/von_stufe_davor; /wert = AnteilText(ego; D64(stufen[k]/wert); D64(stufen[k - 1]/wert)) }.
                 anzahl = 3.
             }
             DiagrammHinweis(ego; stufen[k]/name; zeilen[0..anzahl]; hx; hy).
@@ -1906,8 +1906,8 @@ impl Wieland
             erg/schwebt_knoten = stelle.
             wenn treffer/geklickt >= 0 { erg/geklickter_knoten = stelle. }
             titel = p/knoten[i]/name.
-            wenn p/ein[i] > 0,0 { zeilen[anzahl] = { /name = »Hinein«; /wert = WertText(ego; D64(p/ein[i]); p/form) }. anzahl += 1. }
-            wenn p/aus[i] > 0,0 { zeilen[anzahl] = { /name = »Hinaus«; /wert = WertText(ego; D64(p/aus[i]); p/form) }. anzahl += 1. }
+            wenn p/ein[i] > 0,0 { zeilen[anzahl] = { /name = ego/Sprache()/hinein; /wert = WertText(ego; D64(p/ein[i]); p/form) }. anzahl += 1. }
+            wenn p/aus[i] > 0,0 { zeilen[anzahl] = { /name = ego/Sprache()/hinaus; /wert = WertText(ego; D64(p/aus[i]); p/form) }. anzahl += 1. }
         }
         sonst
         {
@@ -1916,8 +1916,8 @@ impl Wieland
             wenn treffer/geklickt >= 0 { erg/geklickter_fluss = p/herkunft[l]. }
             f | Sankeyfluss = p/flüsse[l].
             titel = TextFormat(ego; »{} → {}«; p/knoten[N64(f/von)]/name; p/knoten[N64(f/nach)]/name).
-            zeilen[0] = { /name = »Fluss«; /wert = WertText(ego; D64(f/wert); p/form); /farbe = p/farben[N64(f/nach)] }.
-            zeilen[1] = { /name = »Von der Quelle«; /wert = AnteilText(ego; D64(f/wert); D64(p/aus[N64(f/von)])) }.
+            zeilen[0] = { /name = ego/Sprache()/fluss; /wert = WertText(ego; D64(f/wert); p/form); /farbe = p/farben[N64(f/nach)] }.
+            zeilen[1] = { /name = ego/Sprache()/von_der_quelle; /wert = AnteilText(ego; D64(f/wert); D64(p/aus[N64(f/von)])) }.
             anzahl = 2.
         }
         DiagrammHinweis(ego; titel; zeilen[0..anzahl]; hx; hy).
@@ -2058,7 +2058,7 @@ impl Wieland
             zeilen | [3]HinweisZeile = {
                 { /name = xn; /wert = WertText(ego; D64(p/x); m/x_form); /farbe = farben[k] };
                 { /name = yn; /wert = WertText(ego; D64(p/y); m/y_form) };
-                { /name = »Größe«; /wert = WertText(ego; D64(p/größe); {}) }
+                { /name = ego/Sprache()/größe; /wert = WertText(ego; D64(p/größe); {}) }
             }.
             zz | N64 = 2.
             wenn größte > 0,0 { zz = 3. }
@@ -2297,15 +2297,15 @@ impl Wieland
         {
             i | N64 = N64(stelle).
             k | Kerze = kerzen[i].
-            titel | Text = TextFormat(ego; »Nr. {}«; i + 1).
+            titel | Text = MusterText(ego; ego/Sprache()/nummer; i + 1).
             wenn i < stil/beschriftungen/länge { titel = stil/beschriftungen[i]. }
             schluss | Farbe = fallend.
             wenn k/ende >= k/anfang { schluss = steigend. }
             zeilen | [6]HinweisZeile = {
-                { /name = »Anfang«; /wert = WertText(ego; D64(k/anfang); form) };
-                { /name = »Hoch«; /wert = WertText(ego; D64(k/hoch); form) };
-                { /name = »Tief«; /wert = WertText(ego; D64(k/tief); form) };
-                { /name = »Ende«; /wert = WertText(ego; D64(k/ende); form); /farbe = schluss };
+                { /name = ego/Sprache()/kurs_anfang; /wert = WertText(ego; D64(k/anfang); form) };
+                { /name = ego/Sprache()/kurs_hoch; /wert = WertText(ego; D64(k/hoch); form) };
+                { /name = ego/Sprache()/kurs_tief; /wert = WertText(ego; D64(k/tief); form) };
+                { /name = ego/Sprache()/kurs_ende; /wert = WertText(ego; D64(k/ende); form); /farbe = schluss };
                 {}; {}
             }.
             zz | N64 = 4.
@@ -2316,10 +2316,10 @@ impl Wieland
                 p | D64 = (D64(k/ende) - D64(davor)) : Abs(D64(davor)) * 100,0.
                 vor | Text = »«.
                 wenn p > 0,0 { vor = »+«. }
-                zeilen[zz] = { /name = »Änderung«; /wert = WertText(ego; p; { /vor = vor; /nach = » %«; /nachkomma = 2 }) }.
+                zeilen[zz] = { /name = ego/Sprache()/änderung; /wert = WertText(ego; p; { /vor = vor; /nach = MusterText(ego; ego/Sprache()/prozent; »«); /nachkomma = 2 }) }.
                 zz += 1.
             }
-            wenn mit_menge { zeilen[zz] = { /name = »Menge«; /wert = WertText(ego; D64(k/menge); {}) }. zz += 1. }
+            wenn mit_menge { zeilen[zz] = { /name = ego/Sprache()/menge; /wert = WertText(ego; D64(k/menge); {}) }. zz += 1. }
             hx | D32 = mx.
             hy | D32 = my.
             wenn z/tasten { hx = f/plot/x + m/faden_x. hy = f/kurs/y + f/kurs/höhe * 0,3. }

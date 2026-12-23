@@ -102,9 +102,9 @@ ZahlenPrüfen || (ui | *Wieland)
     feld | Rechteck = Fläche(ui; ui/Kennung(»Menge##m«)).
     annahme(Nahe(feld/höhe; 36,0; 0,01) ∧ Nahe(feld/breite; 200,0; 0,01)).
     mehr | Kennung = 0.
-    mit ui/Kennungsbereich(»Menge##m«) { mehr = ui/Kennung(»mehr«). }
+    mit ui/Kennungsbereich(»Menge##m«) { mehr = ui/Kennung(»###mehr«). }
     weniger | Kennung = 0.
-    mit ui/Kennungsbereich(»Menge##m«) { weniger = ui/Kennung(»weniger«). }
+    mit ui/Kennungsbereich(»Menge##m«) { weniger = ui/Kennung(»###weniger«). }
     fm | Rechteck = Fläche(ui; mehr).
     fw | Rechteck = Fläche(ui; weniger).
     annahme(fm/breite > 20,0 ∧ fw/x < fm/x).

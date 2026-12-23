@@ -1,0 +1,64 @@
+## Wieland auf Deutsch, Englisch und in einer eigenen Sprache (std/wieland, `Sprachtafel`)
+##
+##     e/sss d/beispiel_wieland_sprache.sss
+##
+## Ohne Fenster: Das Programm schreibt auf, was Komponenten in der jeweiligen Sprache zeigen. In einer Anwendung geht
+## dasselbe mit `Anwendungsstil/sprache` oder später mit `ui/SetzeSprache`.
+
+#import "std/wieland.sss".
+#import "std/datum.sss".
+#import "std/zeitplan.sss".
+#import "std/ea.sss".
+#import "std/kern.sss".
+#import "std/text.sss".
+
+Zeige || (ui | *Wieland)
+{
+    s | *Sprachtafel = ui/Sprache().
+    tag | Datum = { /jahr = 2026; /monat = 3; /tag = 5 }.
+    AusgabeZeile(»[{}] {} / {} / {}«; s/kürzel; s/schließen; s/abbrechen; MusterText(ui; s/von; 3; 7)).
+    AusgabeZeile(»     {}, {}, {} {}«; s/Wochentag(tag/Wochentag()); DatumText(ui; tag); s/Monat(tag/monat); tag/jahr).
+    AusgabeZeile(»     {} | {} | {}«; GruppenText(ui; 12345,6; 2); AnteilText(ui; 9,0; 200,0); WertText(ui; 1234567,0; {})).
+    AusgabeZeile(»     {}«; ui/KürzelText({ /taste = /Entfernen; /strg = wahr; /umschalt = wahr })).
+    ## was `Zeitplanwähler` unter seine Felder schreibt
+    weiche Zeitplan/Lies(»30 9 * * 1-5«)
+    {
+        /Etwas(plan) =>
+        {
+            t | Textwirt = Textwirt/Neu().
+            final t/Freigeben().
+            plan/BeschreibeIn(&t; s/zeitplan).
+            AusgabeZeile(»     {}«; t/AlsText()).
+        }
+        /Nichts => {}
+    }
+}
+
+Ausführen || () -> G32
+{
+    ui; f |= Wieland/Neu().
+    wenn f/IstNio() { ergo 1. }
+    final ui/Freigeben().
+    Zeige(&ui).
+
+    ui/SetzeSprache(&SPRACHTAFEL_ENGLISCH).
+    Zeige(&ui).
+
+    ## Eine eigene Sprache nennt nur, was sie übersetzt; alles andere bleibt hier englisch. Mit `= {}` bliebe es deutsch.
+    ## Die Tafel muss so lange leben wie `ui`.
+    französisch | Sprachtafel = SPRACHTAFEL_ENGLISCH.
+    französisch/kürzel = »fr«.
+    französisch/zahlform = /Etwas({ /dezimalzeichen = »,«; /tausendertrennzeichen = »« }).
+    französisch/tausenderzeichen = » «.
+    französisch/prozent = »{} %«.
+    französisch/datum = »{0:02}/{1:02}/{2:04}«.
+    französisch/schließen = »Fermer«.
+    französisch/abbrechen = »Annuler«.
+    französisch/von = »{} sur {}«.
+    französisch/monate[2] = »mars«.
+    französisch/wochentage = { »lun.«; »mar.«; »mer.«; »jeu.«; »ven.«; »sam.«; »dim.« }.
+    ui/SetzeSprache(&französisch).
+    Zeige(&ui).
+    ui/SetzeSprache(&SPRACHTAFEL_DEUTSCH).
+    ergo 0.
+}

@@ -235,10 +235,10 @@ impl Wieland
             {
                 wenn z/bearbeiten
                 {
-                    fid | Kennung = ego/Kennung(»text«).
+                    fid | Kennung = ego/Kennung(»###text«).
                     wenn z/neu { ego/FordereFokus(fid). }
                     abbrechen | Bool = ego/HatFokus(fid) ∧ ego/NimmTaste(/Escape).
-                    fe | TextfeldErgebnis = ego/Textfeld(»text«; &z/text; { /eigene_eingabe = wahr; /größe = /Klein; /rahmenlos = wahr }).
+                    fe | TextfeldErgebnis = ego/Textfeld(Beschriftet(ego; ego/Sprache()/ort_pfad; »#text«); &z/text; { /eigene_eingabe = wahr; /größe = /Klein; /rahmenlos = wahr }).
                     wenn z/neu
                     {
                         ## alles gewählt, damit Tippen den Pfad ersetzt
@@ -621,7 +621,7 @@ GrößeText || (ui | *Wieland; bytes | N64) -> Text
     }
     zehntel | N64 = (menge * 10 + 512) : 1024.
     wenn zehntel >= 100 { ergo TextFormat(ui; »{} {}«; zehntel : 10; einheiten[stufe]). }
-    ergo TextFormat(ui; »{},{} {}«; zehntel : 10; zehntel % 10; einheiten[stufe]).
+    ergo TextFormat(ui; »{}{}{} {}«; zehntel : 10; ui/Sprache()/Dezimalzeichen(); zehntel % 10; einheiten[stufe]).
 }
 
 ##* Eine Zeit in Sekunden seit 1970 als »17.12.2026 14:03«; `versatz` ist der Abstand der Ortszeit zur Weltzeit in
@@ -630,7 +630,7 @@ ZeitText || (ui | *Wieland; sekunden | G64; versatz | G64 = 0) -> Text
 {
     wenn sekunden <= 0 { ergo »–«. }
     ort | G64 = sekunden + versatz.
-    ergo TextFormat(ui; »{} {}«; Datum/AusUnixSekunden(ort); Uhrzeit/AusUnixSekunden(ort)).
+    ergo TextFormat(ui; »{} {}«; DatumText(ui; Datum/AusUnixSekunden(ort)); Uhrzeit/AusUnixSekunden(ort)).
 }
 
 impl Wieland
@@ -725,7 +725,7 @@ impl Wieland
         laufwerke; * |= Verzeichnis/Laufwerke().
         final laufwerke/Freigeben().
         ## erst alle Texte, dann die Orte (der Textwirt kann beim Anhängen wandern)
-        namen | [4]Text = { »Persönlicher Ordner«; »Schreibtisch«; »Dokumente«; »Downloads« }.
+        namen | [4]Text = { ego/Sprache()/persönlicher_ordner; ego/Sprache()/schreibtisch; ego/Sprache()/dokumente; ego/Sprache()/downloads }.
         unter | [4]Text = { »«; »/Desktop«; »/Documents«; »/Downloads« }.
         symbole | [4]SymbolArt = {}.
         symbole[0] = /Haus.
@@ -755,7 +755,7 @@ impl Wieland
                 l | Laufwerk = laufwerke/Laufwerk(i - 4).
                 ohne | Text = l/pfad.
                 wenn ohne/länge > 1 ∧ PfadTrenner(ohne/daten[ohne/länge - 1]) { ohne = ohne/Teiltext(0; ohne/länge - 1). }
-                wenn l/pfad == »/« { z/orte_text/AnhängenText(»Dateisystem«). }
+                wenn l/pfad == »/« { z/orte_text/AnhängenText(ego/Sprache()/dateisystem). }
                 ## »Daten (D:)«, ohne Namen »D:«; unter Linux ist der Name schon das Ende des Pfads
                 sonst wenn l/name/länge == 0 { z/orte_text/AnhängenText(ohne). }
                 sonst wenn ohne/länge == 2 { z/orte_text/FormatiereIn(»{} ({})«; l/name; ohne). }
@@ -892,27 +892,27 @@ impl Wieland
                 ## die Werkzeuge
                 mit ego/Zeile({ /breite = /Füllen; /quer = /Mitte; /abstand = 4,0 })
                 {
-                    wenn ego/Symbolknopf(»Zurück##zurück«; /PfeilLinks; { /art = /Geist; /größe = /Klein;
+                    wenn ego/Symbolknopf(Beschriftet(ego; ego/Sprache()/zurück; »zurück«); /PfeilLinks; { /art = /Geist; /größe = /Klein;
                                          /deaktiviert = z/zurück/länge == 0 })
                     {
                         ego/DateibrowserVerlauf(pfad; &z/zurück; &z/vor).
                     }
-                    wenn ego/Symbolknopf(»Vor##vor«; /PfeilRechts; { /art = /Geist; /größe = /Klein; /deaktiviert = z/vor/länge == 0 })
+                    wenn ego/Symbolknopf(Beschriftet(ego; ego/Sprache()/vor; »vor«); /PfeilRechts; { /art = /Geist; /größe = /Klein; /deaktiviert = z/vor/länge == 0 })
                     {
                         ego/DateibrowserVerlauf(pfad; &z/vor; &z/zurück).
                     }
                     eltern | Text = Pfad/Elternverzeichnis(pfad/AlsText()).
                     oben | Bool = eltern/länge == 0 ∨ eltern == pfad/AlsText().
-                    wenn ego/Symbolknopf(»Hinauf##hoch«; /PfeilOben; { /art = /Geist; /größe = /Klein; /deaktiviert = oben })
+                    wenn ego/Symbolknopf(Beschriftet(ego; ego/Sprache()/hinauf; »hoch«); /PfeilOben; { /art = /Geist; /größe = /Klein; /deaktiviert = oben })
                     {
                         hoch = wahr.
                     }
                     wenn ego/Pfadleiste(»pfad«; pfad) { ego/DateibrowserMerke(z; alter_pfad). }
-                    fe | TextfeldErgebnis = ego/Textfeld(»filter«; &z/suche; { /eigene_eingabe = wahr;
-                        /breite = /Punkt(150,0); /größe = /Klein; /platzhalter = »Filtern«; /symbol = /Etwas(/Filter)
+                    fe | TextfeldErgebnis = ego/Textfeld(Beschriftet(ego; ego/Sprache()/filtern; »#filter«); &z/suche; { /eigene_eingabe = wahr;
+                        /breite = /Punkt(150,0); /größe = /Klein; /platzhalter = ego/Sprache()/filtern; /symbol = /Etwas(/Filter)
                     }).
                     wenn fe/geändert { z/ordnung_gültig = unwahr. }
-                    wenn ego/Symbolknopf(»Neu lesen##neu«; /Aktualisieren; { /art = /Geist; /größe = /Klein }) { z/neu_lesen = wahr. }
+                    wenn ego/Symbolknopf(Beschriftet(ego; ego/Sprache()/neu_lesen; »neu«); /Aktualisieren; { /art = /Geist; /größe = /Klein }) { z/neu_lesen = wahr. }
                 }
                 wenn hoch
                 {
@@ -963,9 +963,9 @@ impl Wieland
                         wenn ziel/länge > 0 { ego/DateibrowserGehe(z; pfad; ziel). }
                     }
                     spalten | [3]Rasterspalte = {
-                        { /titel = »Name«; /breite = 260,0; /sortierbar = wahr };
-                        { /titel = »Geändert«; /breite = 140,0; /sortierbar = wahr; /absteigend_zuerst = wahr; /priorität = 2 };
-                        { /titel = »Größe«; /breite = 90,0; /ausrichtung = /Ende; /sortierbar = wahr; /absteigend_zuerst = wahr;
+                        { /titel = ego/Sprache()/name; /breite = 260,0; /sortierbar = wahr };
+                        { /titel = ego/Sprache()/geändert; /breite = 140,0; /sortierbar = wahr; /absteigend_zuerst = wahr; /priorität = 2 };
+                        { /titel = ego/Sprache()/größe; /breite = 90,0; /ausrichtung = /Ende; /sortierbar = wahr; /absteigend_zuerst = wahr;
                           /priorität = 1 }
                     }.
                     sortierung_vorher | Sortierung = z/sortierung.
@@ -978,9 +978,9 @@ impl Wieland
                     {
                         wenn anzahl == 0
                         {
-                            text | Text = »Dieser Ordner ist leer«.
-                            wenn z/fehler/IstNio() { text = »Dieser Ordner lässt sich nicht lesen«. }
-                            sonst wenn z/suche/länge > 0 { text = »Nichts passt zum Filter«. }
+                            text | Text = ego/Sprache()/ordner_leer.
+                            wenn z/fehler/IstNio() { text = ego/Sprache()/ordner_unlesbar. }
+                            sonst wenn z/suche/länge > 0 { text = ego/Sprache()/nichts_zum_filter. }
                             ego/Textblatt(text; { /größe = t/text_sm; /ausrichtung = /Mitte }; ego/Farbe(/TextGedämpft);
                                           { /breite = /Füllen; /innen = { /oben = 24,0 } }).
                         }
@@ -1070,7 +1070,7 @@ impl Wieland
         }
         mit ego/Blätterbereich(ego/Kennung(»orte«); { /breite = /Punkt(170,0); /höhe = /Füllen; /abstand = 2,0 })
         {
-            ego/Textblatt(»Orte«; { /rolle = /Mittel; /größe = t/text_xs }; ego/Farbe(/TextGedämpft);
+            ego/Textblatt(ego/Sprache()/orte; { /rolle = /Mittel; /größe = t/text_xs }; ego/Farbe(/TextGedämpft);
                           { /innen = { /anfang = 10,0; /oben = 4,0; /unten = 4,0 } }).
             mit ego/Kennungsbereich(»orte«)
             {
@@ -1226,35 +1226,35 @@ impl Wieland
             {
                 wenn stil/art == /Speichern
                 {
-                    ego/Textblatt(»Name«; { /größe = t/text_sm }; ego/Farbe(/TextSekundär)).
-                    fe | TextfeldErgebnis = ego/Textfeld(»Name##name«; &z/name; { /eigene_eingabe = wahr; /größe = /Klein; /platzhalter = »Dateiname« }).
+                    ego/Textblatt(ego/Sprache()/name; { /größe = t/text_sm }; ego/Farbe(/TextSekundär)).
+                    fe | TextfeldErgebnis = ego/Textfeld(Beschriftet(ego; ego/Sprache()/name; »name«); &z/name; { /eigene_eingabe = wahr; /größe = /Klein; /platzhalter = ego/Sprache()/dateiname }).
                     wenn fe/bestätigt ∧ z/name/länge > 0
                     {
                         fertig = TextFormat(ego; »{}{}{}«; ordner/AlsText(); Trenner(ordner/AlsText()); z/name/AlsText()).
                     }
                 }
                 sonst { ego/Dehner(). }
-                wenn ego/Knopf(»Abbrechen##abbrechen«; { /art = /Sekundär; /größe = /Klein }) { *offen = unwahr. }
+                wenn ego/Knopf(Beschriftet(ego; ego/Sprache()/abbrechen; »abbrechen«); { /art = /Sekundär; /größe = /Klein }) { *offen = unwahr. }
                 weiche stil/art
                 {
                     /Öffnen =>
                     {
                         aus | Bool = e/gewählt/länge == 0 ∨ e/gewählt_ordner.
-                        wenn ego/Knopf(»Öffnen##öffnen«; { /art = /Primär; /größe = /Klein; /deaktiviert = aus })
+                        wenn ego/Knopf(Beschriftet(ego; ego/Sprache()/öffnen; »öffnen«); { /art = /Primär; /größe = /Klein; /deaktiviert = aus })
                         {
                             fertig = e/gewählt.
                         }
                     }
                     /Speichern =>
                     {
-                        wenn ego/Knopf(»Speichern##speichern«; { /art = /Primär; /größe = /Klein; /deaktiviert = z/name/länge == 0 })
+                        wenn ego/Knopf(Beschriftet(ego; ego/Sprache()/speichern; »speichern«); { /art = /Primär; /größe = /Klein; /deaktiviert = z/name/länge == 0 })
                         {
                             fertig = TextFormat(ego; »{}{}{}«; ordner/AlsText(); Trenner(ordner/AlsText()); z/name/AlsText()).
                         }
                     }
                     /Ordner =>
                     {
-                        wenn ego/Knopf(»Wählen##wählen«; { /art = /Primär; /größe = /Klein })
+                        wenn ego/Knopf(Beschriftet(ego; ego/Sprache()/wählen; »wählen«); { /art = /Primär; /größe = /Klein })
                         {
                             fertig = ordner/AlsText().
                             wenn e/gewählt/länge > 0 ∧ e/gewählt_ordner { fertig = e/gewählt. }

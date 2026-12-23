@@ -820,7 +820,7 @@ impl BaumtabellenRahmen
                 mit ui/Zeile({ /quer = /Mitte; /abstand = 8,0; /innen = { /anfang = D32(ze/tiefe) * BAUM_EINZUG + 18,0 } })
                 {
                     ui/Ladekreis(14,0).
-                    ui/Textblatt(»Lädt …«; { /größe = t/text_sm }; ui/Farbe(/TextGedämpft)).
+                    ui/Textblatt(ego/ui/Sprache()/lädt; { /größe = t/text_sm }; ui/Farbe(/TextGedämpft)).
                 }
             }
         }

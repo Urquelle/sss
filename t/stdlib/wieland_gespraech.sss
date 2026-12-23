@@ -219,7 +219,7 @@ EingabePrüfen || (ui | *Wieland)
     PrüfeWahr(erg/abgeschickt; »der Knopf auch«).
     anhänge | [2]Text = { »a.txt«; »b.txt« }.
     EingabeBild(ui; &text; { /anhänge = anhänge }).
-    KlickAuf(ui; ui/KennungAus(ui/KennungAus(eid; »anhang1«); »entfernen«)).
+    KlickAuf(ui; ui/KennungAus(ui/KennungAus(eid; »anhang1«); »###entfernen«)).
     erg = EingabeBild(ui; &text; { /anhänge = anhänge }).
     PrüfeWahr(erg/entfernt == 1; »Anhang entfernen«).
     ui/TasteGedrückt({ /taste = /Escape }).

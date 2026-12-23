@@ -374,7 +374,7 @@ impl MitRahmen für WerkzeugleistenRahmen
         {
             mid | Kennung = ui/KennungAus(ego/kennung; »mehr«).
             i | Interaktion = ui/KnopfKern(mid; »«; { /art = /Geist; /größe = /Klein; /symbol = /Etwas(/Punkte) }; { /an = z/menü/offen; /nur_symbol = wahr }).
-            ui/Kurzinfo(mid; »Mehr«).
+            ui/Kurzinfo(mid; ego/ui/Sprache()/mehr).
             neu | Bool = unwahr.
             wenn ¬z/menü/offen
             {

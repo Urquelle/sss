@@ -127,7 +127,7 @@ KürzelPrüfen || (ui | *Wieland)
     Drücke(ui; /Rücktaste).
     ReglerBild(ui; &w).
     annahme(w/kürzel/taste == /Unbekannt ∧ w/k_geändert ∧ ¬z/aufnahme).
-    annahme(TastenName(/Eingabe) == »Eingabe« ∧ TastenName(/Ziffer7) == »7« ∧ TastenName(/BildAb) == »Bild ab«).
+    annahme(TastenName(ui; /Eingabe) == »Eingabe« ∧ TastenName(ui; /Ziffer7) == »7« ∧ TastenName(ui; /BildAb) == »Bild ab«).
 }
 
 AblagePrüfen || (ui | *Wieland)

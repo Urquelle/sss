@@ -32,9 +32,11 @@
 #lade "palette.sss"
 #lade "zeichnen.sss"
 #lade "text.sss"
+#lade "sprachtafel.sss"
 ## Eigener Name: Programme, die Wieland laden, sollen ihr `Selbst || #import …` behalten können
 WielandSelbst || #import "std/selbst.sss".
 #import "std/kern.sss".
+#import "std/datum.sss".
 #import "std/ea.sss".
 
 ## ---------------------------------------------------------------------------
@@ -565,7 +567,7 @@ impl TeilerRahmen
         gid | Kennung = ego/ui/KennungAus(ego/kennung; »griff«).
         stil | Kastenstil = { /kennung = gid; /interaktiv = wahr; /fokussierbar = wahr }.
         wenn ego/ui/HatFokus(gid) ∧ ego/ui/fokus_sichtbar { stil/dekor/ring = /Innen. }
-        ego/ui/MeldeZugang(gid; /Trenner; »Teiler«).
+        ego/ui/MeldeZugang(gid; /Trenner; ego/ui/Sprache()/teiler).
         wenn ego/senkrecht
         {
             stil/breite = /Füllen.
@@ -632,6 +634,8 @@ Wieland || schablone
     schriften | Option[*Schriftsatz].
     ##* Doppelklickzeit und Radzeilen, wie der Benutzer sie im System eingestellt hat; `WielandAnwendung` hält sie aktuell
     system | Systemwerte.
+    ##* Eigene Sprachtafel (`SetzeSprache`); ohne sie gilt Deutsch
+    sprachtafel | Option[*Sprachtafel].
     ##* Größe des Ziels in physischen Pixeln
     px_breite, px_höhe | D32.
 
@@ -839,6 +843,23 @@ impl Wieland
         erg | Textstil = stil.
         wenn erg/richtung == /Erben { erg/richtung = ego/anordnung/Schriftrichtung(). }
         ergo erg.
+    }
+
+    ##* Ab jetzt sprechen alle Komponenten die Sprache der Tafel: `ui/SetzeSprache(&SPRACHTAFEL_ENGLISCH)`. Die Tafel muss so
+    ##* lange leben wie die Oberfläche.
+    SetzeSprache || (*ego; tafel | *Sprachtafel)
+    {
+        ego/sprachtafel = /Etwas(tafel).
+    }
+
+    ##* Die geltende Sprachtafel: alle eingebauten Texte, Zahlen-, Datums- und Wochenform (`ui/Sprache()/schließen`)
+    Sprache || (*ego) -> *Sprachtafel
+    {
+        weiche ego/sprachtafel
+        {
+            /Etwas(tafel) => { ergo tafel. }
+            /Nichts => { ergo &SPRACHTAFEL_DEUTSCH. }
+        }
     }
 
     ##* Verbindet die Schriften (Text, Symbole, Messen); sie müssen länger leben als jedes Einzelbild, das sie nutzt
@@ -2789,7 +2810,7 @@ impl Wieland
         s/kennung = kennung.
         s/blättern_y = Zustand(ego; Blätterzustand; kennung)/y.
         wenn s/blättern_quer { s/blättern_x = Zustand(ego; Blätterzustand; kennung)/x. }
-        ego/MeldeZugang(kennung; /Bereich; »Inhalt«).
+        ego/MeldeZugang(kennung; /Bereich; ego/Sprache()/inhalt).
         ergo ego/Kasten(s).
     }
 
@@ -2803,7 +2824,7 @@ impl Wieland
         s/blättern_quer = wahr.
         s/kennung = kennung.
         s/blättern_x = Zustand(ego; Blätterzustand; kennung)/x.
-        ego/MeldeZugang(kennung; /Bereich; »Inhalt«).
+        ego/MeldeZugang(kennung; /Bereich; ego/Sprache()/inhalt).
         ergo ego/Kasten(s).
     }
 
@@ -3133,10 +3154,41 @@ MalerAus || (ui | *Wieland; maler | ?M | Maler) -> *dyn Maler
 ##* Formatierter Text in der Einzelbild-Arena: `TextFormat(&ui; »{} mal«; klicks)`
 TextFormat || (ui | *Wieland; format | Text; werte | ..*dyn Formatierbar) -> Text
 {
+    ergo SetzeTextEin(ui; format; werte).
+}
+
+##* Wie `TextFormat`, aber für ein Muster, das erst zur Laufzeit feststeht, etwa aus der Sprachtafel:
+##* `MusterText(ui; ui/Sprache()/von; 3; 7)` ergibt »3 von 7« oder »3 of 7«
+MusterText || (ui | *Wieland; muster | Textmuster; werte | ..*dyn Formatierbar) -> Text
+{
+    ergo SetzeTextEin(ui; muster; werte).
+}
+
+SetzeTextEin || (ui | *Wieland; muster | Text; werte | []*dyn Formatierbar) -> Text
+{
     tw | Textwirt = Textwirt/Neu(&ui/arena).
-    f |= tw/FormatiereIn(format; ..werte).
+    f | Fehler = /KeinFehler.
+    weiche ui/Sprache()/zahlform
+    {
+        /Etwas(form) => { mit umgebung/lokalisierung = form { f = SetzeWerteEin(&tw; muster; werte). } }
+        /Nichts => { f = SetzeWerteEin(&tw; muster; werte). }
+    }
     wenn f != /KeinFehler { Panik(»Wieland: Formattext nicht darstellbar«). }
     ergo tw/AlsText().
+}
+
+##* Eine Beschriftung samt Kennung hinter `##`: `Beschriftet(ui; ui/Sprache()/heute; »kopf«)` ergibt »Heute##kopf«. Beginnt
+##* `kennung` mit `#`, zählt nur sie, und das Element bleibt beim Wechsel der Sprache dasselbe.
+Beschriftet || (ui | *Wieland; anzeige | Text; kennung | Text) -> Text
+{
+    ergo TextFormat(ui; »{}##{}«; anzeige; kennung).
+}
+
+##* Ein Datum in der Form der Sprachtafel (»17.12.2026«, »2026-12-17«); ein ungültiges ergibt »–«
+DatumText || (ui | *Wieland; datum | Datum) -> Text
+{
+    wenn ¬datum/Gültig() { ergo »–«. }
+    ergo MusterText(ui; ui/Sprache()/datum; datum/tag; datum/monat; datum/jahr).
 }
 
 ##* Sanfte Annäherung eines Werts an `ziel` (Übergang mit fester Dauer); die Animation hält das Einzelbild wach

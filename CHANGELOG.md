@@ -28,6 +28,14 @@ Das Format orientiert sich an [Keep a Changelog](https://keepachangelog.com/de/1
   - `dichte = /Kompakt` macht Zeilen und Steuerelemente niedriger und Schrift einen Punkt kleiner. Eigene Komponenten fragen `ui/Maße()/Zeilenhöhe(…)` und `Schriftgröße(…)`.
   - `schriftfaktor` vergrößert die Oberfläche samt Schrift; ohne Angabe gilt der Textfaktor des Systems.
   - `anpassen` ändert einzelne Token. Beispiel `d/beispiel_wieland_hausfarbe.sss`, zum Ausprobieren die Einstellungen der Galerie.
+- **Wieland: Sprachtafel mit Deutsch und Englisch (`sss-h38z.10`):** Alle eingebauten Texte, Zahlen-, Datums- und Wochenform stehen in einer `Sprachtafel`. `ui/SetzeSprache(&SPRACHTAFEL_ENGLISCH)` oder `Anwendungsstil/sprache` wechselt sie, auch im laufenden Programm; Deutsch bleibt die Vorgabe.
+  - Eigene Komponenten nehmen `ui/Sprache()/schließen`, `MusterText(ui; ui/Sprache()/von; 3; 7)` und `DatumText(ui; tag)`. `TextFormat` schreibt Zahlen in der Form der Tafel, `ui/LeseZahl` liest sie so.
+  - Knöpfe mit bloßem Symbol (Kopieren, Vorheriger Treffer, Mehr) zeigen jetzt ordentliche Namen statt ihrer Kennung.
+  - **Geändert:** `TastenName`, `NetzphasenName`, `KategorieName`, `ParameterortText`, `AuftragsstandZeichen`, `VerfügbarkeitZeichen` und `Größeneinheit` nehmen `ui` als ersten Wert, `ProtokollStufeTag` die Tafel. `MonatskalenderStil/erster_wochentag` ist eine `Option`; ohne Angabe gilt die Tafel.
+  - **Geändert:** Innere Teile haben Kennungen, die beim Sprachwechsel gleich bleiben. Wer sie von außen anspricht, schreibt etwa `ui/Kennung(»###mehr«)` statt `»mehr«`, im Kalender `»###vorher_kal«` statt `»vorher##kal«`.
+  - Beispiel `d/beispiel_wieland_sprache.sss`.
+- **`SchreibeMuster` (`sss-h38z.10`, `std/ea.sss`):** wie `SchreibeFormatiert`, aber für Formattexte, die erst zur Laufzeit feststehen, etwa Übersetzungen. `{0}` und `{1}` stellen Werte um. Der Ersteller prüft solche Muster nicht.
+- **`std/zeitplan.sss`, `std/regex.sss` (`sss-h38z.10`):** `BeschreibeIn` nimmt `Zeitplanworte` für andere Sprachen. `RegulärerAusdruck/mangel` nennt den Grund eines ungültigen Musters als `Regexmangel`.
 - **Wieland: hoher Kontrast (`sss-h38z.10`):** Ist er im System eingeschaltet, hat Schrift mindestens 7 : 1 und jeder Rand 3 : 1 (`palette/SetzeKontrast(/Hoch)`).
 - **`Fenster/Systemwerte()` (`sss-h38z.10`, `std/fenster.sss`):** Doppelklickzeit, Radzeilen, Textfaktor und hoher Kontrast, wie der Benutzer sie eingestellt hat. Wieland nutzt Doppelklickzeit und Radzeilen: Ein Doppelklick mit 450 ms zählt jetzt (vorher höchstens 400 ms), und das Mausrad blättert so weit, wie im System eingestellt.
 - **Fenster: Titel, Symbol, Mindestgröße und Vollbild (`sss-h38z.10`):** `SetzeTitel`, `SetzeSymbol`, `SetzeMindestgröße`, `SetzeVollbild` und `IstVollbild` unter Windows, X11 und im Browser; `Anwendungsstil` nimmt `mindest_breite`, `mindest_höhe`, `symbol` und `vollbild`. Beispiel `d/beispiel_fenster_werte.sss`.

@@ -253,6 +253,8 @@ ZahlenZustand || schablone
     text | Textwirt.
     ##* Der Wert, den `text` zuletzt gezeigt oder eingestellt hat
     zuletzt | D64.
+    ##* Womit `text` den Bruchteil abtrennt; die Sprache kann im laufenden Programm wechseln
+    trenner | Zeichen.
     hatte_fokus | Bool.
 }
 
@@ -292,12 +294,14 @@ impl Wieland
         wenn s <= 0,0 { s = 1,0. }
         fokus | Bool = ego/HatFokus(id).
         erg | Bool = unwahr.
-        ## von außen geändert, erstes Einzelbild oder Fokus verloren: der Text zeigt den Wert, schön gesetzt
-        wenn neu ∨ z/zuletzt != *stand ∨ (z/hatte_fokus ∧ ¬fokus)
+        ## von außen geändert, andere Sprache, erstes Einzelbild oder Fokus verloren: der Text zeigt den Wert, schön gesetzt
+        trenner | Zeichen = ego/Dezimaltrenner().
+        wenn neu ∨ z/trenner != trenner ∨ z/zuletzt != *stand ∨ (z/hatte_fokus ∧ ¬fokus)
         {
             z/text/Leeren().
             z/text/AnhängenText(ZahlText(ego; *stand; n)).
             z/zuletzt = *stand.
+            z/trenner = trenner.
         }
         z/hatte_fokus = fokus.
         ## Pfeiltasten
@@ -325,14 +329,14 @@ impl Wieland
             {
                 mit ego/Kennungsbereich(beschriftung)
                 {
-                    wenn ego/Feldknopf(»weniger«; /Minus; { /deaktiviert = deaktiviert ∨ *stand <= klein }) { knopf = -1. }
-                    wenn ego/Feldknopf(»mehr«; /Plus; { /deaktiviert = deaktiviert ∨ *stand >= groß }) { knopf = 1. }
+                    wenn ego/Feldknopf(Beschriftet(ego; ego/Sprache()/weniger; »#weniger«); /Minus; { /deaktiviert = deaktiviert ∨ *stand <= klein }) { knopf = -1. }
+                    wenn ego/Feldknopf(Beschriftet(ego; ego/Sprache()/mehr; »#mehr«); /Plus; { /deaktiviert = deaktiviert ∨ *stand >= groß }) { knopf = 1. }
                 }
             }
         }
         wenn r/geändert
         {
-            v; f |= LeseD64(z/text/AlsText()).
+            v; f |= ego/LeseZahl(z/text/AlsText()).
             wenn f == /KeinFehler { neu_wert = v. }
         }
         wenn r/bestätigt
@@ -340,7 +344,7 @@ impl Wieland
             ## nach einer Pfeiltaste im selben Einzelbild steht im Text noch der alte Wert
             wenn ¬neu_text
             {
-                v; f |= LeseD64(z/text/AlsText()).
+                v; f |= ego/LeseZahl(z/text/AlsText()).
                 wenn f == /KeinFehler { neu_wert = v. }
             }
             neu_text = wahr.
@@ -731,7 +735,7 @@ impl Wieland
         entfernen | G64 = -1.
         mit ego/Kennungsbereich(beschriftung)
         {
-            fid | Kennung = ego/Kennung(»eingabe«).
+            fid | Kennung = ego/Kennung(»###eingabe«).
             fokus | Bool = aktiv ∧ ego/HatFokus(fid).
             wenn i/geklickt { ego/FordereFokus(fid). }
             ## die Rücktaste im leeren Feld nimmt die letzte Marke zurück
@@ -788,7 +792,7 @@ impl Wieland
                     wenn ki/geklickt { entfernen = G64(j). }
                 }
                 ## ohne Breite füllt das Feld den Rest der Zeile und rückt erst unter 120 Punkten in die nächste
-                r | TextfeldErgebnis = ego/Textfeld(»eingabe«; &z/eingabe; { /eigene_eingabe = wahr;
+                r | TextfeldErgebnis = ego/Textfeld(Beschriftet(ego; ego/Sprache()/hinzufügen; »#eingabe«); &z/eingabe; { /eigene_eingabe = wahr;
                     /größe = /Klein; /platzhalter = stil/platzhalter; /deaktiviert = ¬aktiv;
                     /rahmenlos = wahr
                 }).

@@ -331,7 +331,7 @@ impl Wieland
             {
                 /Farbton => { anzeige = TextFormat(ego; »{} °«; G32(Runde(neu))). }
                 /Farbtemperatur => { anzeige = TextFormat(ego; »{} K«; G32(Runde(neu))). }
-                /Deckkraft => { anzeige = TextFormat(ego; »{} %«; G32(Runde(inhalt/anteil * 100,0))). }
+                /Deckkraft => { anzeige = MusterText(ego; ego/Sprache()/prozent; G32(Runde(inhalt/anteil * 100,0))). }
                 /Eigene =>
                 {
                     stellen | N32 = 0.
@@ -549,7 +549,7 @@ impl Wieland
                 {
                     mid | Kennung = ego/KennungAus(id; »mischen«).
                     mi | Interaktion = ego/KnopfKern(mid; »«; { /art = /Geist; /größe = /Klein; /symbol = /Etwas(/Zufall) }; { /nur_symbol = wahr }).
-                    ego/Kurzinfo(mid; »Neu mischen«).
+                    ego/Kurzinfo(mid; ego/Sprache()/neu_mischen).
                     wenn mi/geklickt
                     {
                         erg/gemischt = wahr.
@@ -691,7 +691,7 @@ impl Wieland
             {
                 für k | 0..n
                 {
-                    v | Seitenverhältnis = { /name = »Eigenes« }.
+                    v | Seitenverhältnis = { /name = ego/Sprache()/eigenes }.
                     wenn N64(k) < alle/länge { v = alle[N64(k)]. }
                     wenn ego/Verhältniszelle(id; k; v; neu == k) { *stand = k. ego/Animiert(). }
                 }
@@ -872,10 +872,10 @@ impl Wieland
                     /ui = ego; /text = TextFormat(ego; »{}«; *saat); /zeit = zeit; /farbe = ego/Farbe(/Vordergrund)
                 }).
                 ego/Blatt({ /breite = /Füllen; /höhe = /Punkt(20,0); /maler = /Etwas(maler) }).
-                wort | Text = »zufällig«.
+                wort | Text = ego/Sprache()/zufällig.
                 symbol | SymbolArt = /SchlossOffen.
-                info | Text = »Festhalten«.
-                wenn *fest { wort = »fest«. symbol = /Schloss. info = »Freigeben«. }
+                info | Text = ego/Sprache()/festhalten.
+                wenn *fest { wort = ego/Sprache()/fest. symbol = /Schloss. info = ego/Sprache()/freigeben. }
                 ego/Textblatt(wort; { /größe = t/text_xs }; ego/Farbe(/TextGedämpft); { /außen = { /ende = 4,0 } }).
                 farbe | Farbe = ego/Farbe(/TextSekundär).
                 wenn *fest { farbe = MitAlpha(farbe; 0,4). }
@@ -893,14 +893,14 @@ impl Wieland
                 }).
                 wrand | Farbe = {}.
                 wenn wi/fokus_sichtbar { wrand = ego/Farbe(/Fokusring). }
-                ego/MeldeZugang(wid; /Knopf; »Würfeln«).
+                ego/MeldeZugang(wid; /Knopf; ego/Sprache()/würfeln).
                 mit ego/Zeile({
                     /kennung = wid; /interaktiv = ¬*fest; /fokussierbar = ¬*fest; /breite = /Punkt(28,0); /höhe = /Punkt(28,0); /haupt = /Mitte; /quer = /Mitte;
                     /dekor = {
                         /füllung = MitAlpha(ego/Farbe(/Schweben); ego/Schweben(wid; wi/schwebt)); /radius = 6,0; /rand_farbe = wrand; /rand_breite = 2,0
                     }
                 }) { ego/Blatt({ /breite = /Punkt(16,0); /höhe = /Punkt(16,0); /maler = /Etwas(würfel) }). }
-                ego/Kurzinfo(wid; »Würfeln«).
+                ego/Kurzinfo(wid; ego/Sprache()/würfeln).
                 si | Interaktion = ego/KnopfKern(sid; »«; { /art = /Geist; /größe = /Klein; /symbol = /Etwas(symbol) }; { /an = *fest; /nur_symbol = wahr }).
                 ego/Kurzinfo(sid; info).
                 wenn si/geklickt { *fest = ¬*fest. erg/geändert = wahr. ego/Animiert(). }
@@ -985,12 +985,12 @@ impl Maler für VerhältnisreglerMaler
         wenn a > 0,5
         {
             z/RundRechteck(links; Min(rund; a * 0,5); ego/farbe).
-            ego/Teil(z; links; ego/links; TextFormat(ui; »{} %«; prozent); SchriftAuf(ego/farbe)).
+            ego/Teil(z; links; ego/links; MusterText(ui; ego/ui/Sprache()/prozent; prozent); SchriftAuf(ego/farbe)).
         }
         wenn weg - a > 0,5
         {
             z/RundRechteck(rechts; Min(rund; (weg - a) * 0,5); ego/matt).
-            ego/Teil(z; rechts; ego/rechts; TextFormat(ui; »{} %«; 100 - prozent); ui/Farbe(/Vordergrund)).
+            ego/Teil(z; rechts; ego/rechts; MusterText(ui; ego/ui/Sprache()/prozent; 100 - prozent); ui/Farbe(/Vordergrund)).
         }
         g | Rechteck = { /x = r/x + a + VERHÄLTNIS_LÜCKE * 0,5 - 2,0; /y = r/y + r/höhe * 0,5 - 13,0; /breite = 4,0; /höhe = 26,0 }.
         z/RundRechteck(g; 2,0; ego/griff).

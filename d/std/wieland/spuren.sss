@@ -443,7 +443,7 @@ impl Maler für SpurenBild
         {
             wenn ego/leer
             {
-                SchreibeAn(ui; z; »Keine Aufzeichnung«; r/x + r/breite * 0,5; r/y + r/höhe * 0,5; /Mitte; /Fließtext; t/text_sm; ui/Farbe(/TextGedämpft)).
+                SchreibeAn(ui; z; ego/ui/Sprache()/keine_aufzeichnung; r/x + r/breite * 0,5; r/y + r/höhe * 0,5; /Mitte; /Fließtext; t/text_sm; ui/Farbe(/TextGedämpft)).
                 ergo.
             }
             achse | Rechteck = { /x = p/x; /y = p/y; /breite = p/breite; /höhe = r/Unten() - p/y }.
@@ -964,14 +964,14 @@ impl Wieland
             s | Messspanne = spannen[k].
             dauer | D64 = s/bis - s/von.
             hz | [3]HinweisZeile = {
-                { /name = »Dauer«; /wert = DauerText(ego; dauer) }; { /name = »Beginn«; /wert = DauerText(ego; s/von - lauf/von) };
-                { /name = »Anteil am Ausschnitt«; /wert = AnteilText(ego; dauer; sicht/bis - sicht/von) }
+                { /name = ego/Sprache()/dauer; /wert = DauerText(ego; dauer) }; { /name = ego/Sprache()/beginn; /wert = DauerText(ego; s/von - lauf/von) };
+                { /name = ego/Sprache()/anteil_ausschnitt; /wert = AnteilText(ego; dauer; sicht/bis - sicht/von) }
             }.
             eltern | G32 = MessspanneEltern(spannen; k).
             wenn eltern >= 0
             {
                 e | Messspanne = spannen[N64(eltern)].
-                hz[2] = { /name = TextFormat(ego; »Anteil an {}«; e/name); /wert = AnteilText(ego; dauer; e/bis - e/von) }.
+                hz[2] = { /name = MusterText(ego; ego/Sprache()/anteil_an; e/name); /wert = AnteilText(ego; dauer; e/bis - e/von) }.
             }
             DiagrammHinweis(ego; s/name; hz; mx; my).
         }
@@ -979,7 +979,7 @@ impl Wieland
         {
             v | Spurverbindung = stil/verbindungen[N64(erg/verbindung)].
             hz | [2]HinweisZeile = {
-                { /name = »nach«; /wert = spannen[v/nach]/name }; { /name = »Abstand«; /wert = DauerText(ego; spannen[v/nach]/von - spannen[v/von]/bis) }
+                { /name = ego/Sprache()/spanne_nach; /wert = spannen[v/nach]/name }; { /name = ego/Sprache()/abstand; /wert = DauerText(ego; spannen[v/nach]/von - spannen[v/von]/bis) }
             }.
             DiagrammHinweis(ego; spannen[v/von]/name; hz; mx; my).
         }
@@ -1243,9 +1243,9 @@ NetzphasenFarbe || (ui | *Wieland; phase | G32) -> Farbe
     ergo ui/Farbe(FarbtonToken(töne[phase]; /TextGedämpft)).
 }
 
-NetzphasenName || (phase | G32) -> Text
+NetzphasenName || (ui | *Wieland; phase | G32) -> Text
 {
-    namen | [6]Text = { »Schlange«; »Name«; »Verbindung«; »Verschlüsselung«; »Antwort«; »Empfang« }.
+    namen | [6]Text = { ui/Sprache()/schlange; ui/Sprache()/namensauflösung; ui/Sprache()/verbindung; ui/Sprache()/verschlüsselung; ui/Sprache()/antwort; ui/Sprache()/empfang }.
     ergo namen[phase].
 }
 
@@ -1405,15 +1405,15 @@ impl Wieland
             fett | Textstil = { /rolle = /Mittel; /größe = t/text_xs }.
             mit ego/Zeile(kopf)
             {
-                ego/SpaltenText(»Name«; name_b; /TextGedämpft; fett).
-                wenn ¬eng { ego/SpaltenText(»Methode«; 52,0; /TextGedämpft; fett). }
-                ego/SpaltenText(»Status«; 44,0; /TextGedämpft; fett).
+                ego/SpaltenText(ego/Sprache()/name; name_b; /TextGedämpft; fett).
+                wenn ¬eng { ego/SpaltenText(ego/Sprache()/methode; 52,0; /TextGedämpft; fett). }
+                ego/SpaltenText(ego/Sprache()/status; 44,0; /TextGedämpft; fett).
                 wenn ¬eng
                 {
-                    ego/SpaltenText(»Art«; 64,0; /TextGedämpft; fett).
+                    ego/SpaltenText(ego/Sprache()/art; 64,0; /TextGedämpft; fett).
                     rechts | Textstil = fett.
                     rechts/ausrichtung = /Ende.
-                    ego/SpaltenText(»Größe«; 60,0; /TextGedämpft; rechts).
+                    ego/SpaltenText(ego/Sprache()/größe; 60,0; /TextGedämpft; rechts).
                 }
                 lineal | *dyn Maler = Bilddaten(ego; WasserfallBalken; { /skala = skala }).
                 ego/Blatt({ /breite = /Füllen; /höhe = /Füllen; /maler = /Etwas(lineal) }).
@@ -1421,7 +1421,7 @@ impl Wieland
             ego/Trennlinie().
             wenn n == 0
             {
-                mit ego/Zeile({ /breite = /Füllen; /höhe = /Punkt(höhe); /haupt = /Mitte; /quer = /Mitte }) { ego/Nebentext(»Keine Anfragen«). }
+                mit ego/Zeile({ /breite = /Füllen; /höhe = /Punkt(höhe); /haupt = /Mitte; /quer = /Mitte }) { ego/Nebentext(ego/Sprache()/keine_anfragen). }
             }
             sonst
             {
@@ -1441,19 +1441,19 @@ impl Wieland
             })
             {
                 klein | Textstil = { /größe = t/text_xs }.
-                zahl | Text = TextFormat(ego; »{} Anfragen«; n).
-                wenn n == 1 { zahl = »1 Anfrage«. }
+                zahl | Text = MusterText(ego; ego/Sprache()/anfragen; n).
+                wenn n == 1 { zahl = ego/Sprache()/eine_anfrage. }
                 ego/Textblatt(zahl; klein; ego/Farbe(/TextSekundär)).
                 ego/Textblatt(GrößeText(ego; bytes); klein; ego/Farbe(/TextSekundär)).
-                ego/Textblatt(TextFormat(ego; »fertig nach {}«; DauerText(ego; fertig)); klein; ego/Farbe(/TextSekundär)).
-                wenn stil/gelesen > 0,0 { ego/Textblatt(TextFormat(ego; »gelesen {}«; DauerText(ego; stil/gelesen)); klein; ego/Farbe(/Hinweis)). }
-                wenn stil/geladen > 0,0 { ego/Textblatt(TextFormat(ego; »geladen {}«; DauerText(ego; stil/geladen)); klein; ego/Farbe(/Gefahr)). }
+                ego/Textblatt(MusterText(ego; ego/Sprache()/fertig_nach; DauerText(ego; fertig)); klein; ego/Farbe(/TextSekundär)).
+                wenn stil/gelesen > 0,0 { ego/Textblatt(MusterText(ego; ego/Sprache()/gelesen; DauerText(ego; stil/gelesen)); klein; ego/Farbe(/Hinweis)). }
+                wenn stil/geladen > 0,0 { ego/Textblatt(MusterText(ego; ego/Sprache()/geladen; DauerText(ego; stil/geladen)); klein; ego/Farbe(/Gefahr)). }
                 für ph | 1..6
                 {
                     mit ego/Zeile({ /quer = /Mitte; /abstand = 5,0 })
                     {
                         ego/Blatt({ /breite = /Punkt(8,0); /höhe = /Punkt(8,0); /dekor = { /füllung = NetzphasenFarbe(ego; ph); /radius = 2,0 } }).
-                        ego/Textblatt(NetzphasenName(ph); klein; ego/Farbe(/TextGedämpft)).
+                        ego/Textblatt(NetzphasenName(ego; ph); klein; ego/Farbe(/TextGedämpft)).
                     }
                 }
             }
@@ -1489,7 +1489,7 @@ impl Wieland
             methode | Text = q/methode.
             wenn methode/länge == 0 { methode = »GET«. }
             wenn ¬eng { ego/SpaltenText(methode; 52,0; neben; fest). }
-            wenn q/status == 0 { ego/SpaltenText(»läuft«; 44,0; /TextGedämpft). }
+            wenn q/status == 0 { ego/SpaltenText(ego/Sprache()/läuft; 44,0; /TextGedämpft). }
             sonst
             {
                 wenn q/status >= 300 ∧ ¬schlecht { neben = /TextGedämpft. }
@@ -1519,11 +1519,11 @@ impl Wieland
                     für ph | 0..6
                     {
                         wenn q/phasen[ph] <= 0,0 { weiter. }
-                        hz[zahl] = { /name = NetzphasenName(ph); /wert = DauerText(ego; q/phasen[ph]); /farbe = NetzphasenFarbe(ego; ph) }.
+                        hz[zahl] = { /name = NetzphasenName(ego; ph); /wert = DauerText(ego; q/phasen[ph]); /farbe = NetzphasenFarbe(ego; ph) }.
                         zahl += 1.
                     }
-                    hz[zahl] = { /name = »Zusammen«; /wert = DauerText(ego; q/Dauer()) }.
-                    hz[zahl + 1] = { /name = »Beginn«; /wert = DauerText(ego; q/beginn) }.
+                    hz[zahl] = { /name = ego/Sprache()/zusammen; /wert = DauerText(ego; q/Dauer()) }.
+                    hz[zahl + 1] = { /name = ego/Sprache()/beginn; /wert = DauerText(ego; q/beginn) }.
                     DiagrammHinweis(ego; AdressEnde(q/name); hz[0..zahl + 2]; ego/MausX(); ego/MausY()).
                 }
                 /Nichts => {}

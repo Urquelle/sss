@@ -50,6 +50,8 @@ Galerie || schablone
     mit_hausfarbe | Bool.
     hausfarbe | Farbe.
     dichte, schriftgröße | G32.
+    ##* 0 Deutsch, 1 Englisch
+    sprache | G32.
 
     ## Eingaben
     email | Textwirt.
@@ -547,6 +549,12 @@ EinstellungenSeite || (ui | *Wieland; g | *Galerie)
     wenn ui/Segmentauswahl(»Leserichtung##richtung«; richtungen; &g/richtung)
     {
         wenn g/richtung == 1 { ui/SetzeRichtung(/Rnl). } sonst { ui/SetzeRichtung(/Lnr). }
+    }
+    ## nur die eingebauten Texte, Zahlen und Daten wechseln; was die Galerie selbst schreibt, bleibt deutsch
+    sprachen | [2]Text = { »Deutsch«; »English« }.
+    wenn ui/Segmentauswahl(»Sprache##sprache«; sprachen; &g/sprache)
+    {
+        wenn g/sprache == 1 { ui/SetzeSprache(&SPRACHTAFEL_ENGLISCH). } sonst { ui/SetzeSprache(&SPRACHTAFEL_DEUTSCH). }
     }
     dichten | [2]Text = { »Bequem«; »Kompakt« }.
     ui/Segmentauswahl(»Dichte##dichte«; dichten; &g/dichte).

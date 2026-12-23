@@ -243,16 +243,16 @@ impl Wieland
             {
                 mit ego/Zeile({ /breite = /Füllen; /quer = /Mitte; /abstand = 6,0; /innenabstand = 6,0 })
                 {
-                    erg/alle_ausführen = ego/Knopf(»Alle ausführen«; { /größe = /Klein; /symbol = /Etwas(/Abspielen) }).
+                    erg/alle_ausführen = ego/Knopf(ego/Sprache()/alle_ausführen; { /größe = /Klein; /symbol = /Etwas(/Abspielen) }).
                     mit ego/Zeile({ /abstand = 6,0; /kennung = ego/KennungAus(id; »filter«); /gruppe = /Waagerecht })
                     {
-                        ego/Prüfzahl(1; erg/gescheitert; /Fehlgeschlagen; »Nur gescheiterte«; z).
-                        ego/Prüfzahl(2; erg/bestanden; /Bestanden; »Nur bestandene«; z).
-                        wenn erg/übersprungen > 0 ∨ z/filter == 3 { ego/Prüfzahl(3; erg/übersprungen; /Übersprungen; »Nur übersprungene«; z). }
+                        ego/Prüfzahl(1; erg/gescheitert; /Fehlgeschlagen; ego/Sprache()/nur_gescheiterte; z).
+                        ego/Prüfzahl(2; erg/bestanden; /Bestanden; ego/Sprache()/nur_bestandene; z).
+                        wenn erg/übersprungen > 0 ∨ z/filter == 3 { ego/Prüfzahl(3; erg/übersprungen; /Übersprungen; ego/Sprache()/nur_übersprungene; z). }
                     }
                     ego/Dehner().
-                    ego/Textfeld(»Suchen«; &z/suche; { /eigene_eingabe = wahr;
-                        /breite = /Punkt(170,0); /größe = /Klein; /platzhalter = »Suchen«; /symbol = /Etwas(/Suche)
+                    ego/Textfeld(ego/Sprache()/suchen; &z/suche; { /eigene_eingabe = wahr;
+                        /breite = /Punkt(170,0); /größe = /Klein; /platzhalter = ego/Sprache()/suchen; /symbol = /Etwas(/Suche)
                     }).
                 }
                 ego/Trennlinie().
@@ -260,7 +260,7 @@ impl Wieland
                 {
                     mit ego/Zeile({ /breite = /Füllen; /höhe = /Punkt(höhe); /haupt = /Mitte; /quer = /Mitte })
                     {
-                        wenn n == 0 { ego/Nebentext(»Keine Prüfungen«). } sonst { ego/Nebentext(»Nichts passt zum Filter«). }
+                        wenn n == 0 { ego/Nebentext(ego/Sprache()/keine_prüfungen). } sonst { ego/Nebentext(ego/Sprache()/nichts_zum_filter). }
                     }
                 }
                 sonst
@@ -471,10 +471,10 @@ impl Wieland
             {
                 mit ego/Zeile({ /breite = /Füllen; /quer = /Mitte; /abstand = 6,0 })
                 {
-                    wenn ego/Textfeld(»Muster«; muster; { /eigene_eingabe = wahr; /breite = /Füllen; /platzhalter = »Muster«; /vorsatz = »/«; /nachsatz = »/« })/geändert { erg/geändert = wahr. }
-                    wenn ego/Regexschalterknopf(»Aa«; »Groß- und Kleinbuchstaben gleich«; &schalter/ohne_groß) { erg/geändert = wahr. }
-                    wenn ego/Regexschalterknopf(»^$«; »^ und $ an jeder Zeile«; &schalter/mehrzeilig) { erg/geändert = wahr. }
-                    wenn ego/Regexschalterknopf(».«; »Punkt trifft den Zeilenumbruch«; &schalter/punkt_alles) { erg/geändert = wahr. }
+                    wenn ego/Textfeld(ego/Sprache()/muster; muster; { /eigene_eingabe = wahr; /breite = /Füllen; /platzhalter = ego/Sprache()/muster; /vorsatz = »/«; /nachsatz = »/« })/geändert { erg/geändert = wahr. }
+                    wenn ego/Regexschalterknopf(»Aa«; ego/Sprache()/muster_großschreibung; &schalter/ohne_groß) { erg/geändert = wahr. }
+                    wenn ego/Regexschalterknopf(»^$«; ego/Sprache()/muster_zeilen; &schalter/mehrzeilig) { erg/geändert = wahr. }
+                    wenn ego/Regexschalterknopf(».«; ego/Sprache()/muster_punkt; &schalter/punkt_alles) { erg/geändert = wahr. }
                 }
 
                 ## übersetzt wird nur, wenn sich Muster oder Schalter geändert haben
@@ -524,26 +524,27 @@ impl Wieland
                     wenn r/meldung/länge > 0
                     {
                         ego/Symbolblatt(/KreisWarnung; 14,0; ego/Farbe(/Gefahr)).
-                        ego/Textblatt(TextFormat(ego; »{} (Stelle {})«; r/meldung; r/meldung_stelle + 1); { /größe = t/text_sm }; ego/Farbe(/Gefahr)).
+                        ego/Textblatt(MusterText(ego; ego/Sprache()/muster_stelle; ego/Sprache()/regexmeldungen[N64(r/mangel)]; r/meldung_stelle + 1); { /größe = t/text_sm }; ego/Farbe(/Gefahr)).
                     }
                     sonst wenn abgebrochen
                     {
                         ego/Symbolblatt(/DreieckWarnung; 14,0; ego/Farbe(/Warnung)).
-                        ego/Textblatt(»Die Suche dauert zu lange: Das Muster verzweigt sich zu oft«; { /größe = t/text_sm }; ego/Farbe(/Warnung)).
+                        ego/Textblatt(ego/Sprache()/muster_zu_lange; { /größe = t/text_sm }; ego/Farbe(/Warnung)).
                     }
                     sonst
                     {
-                        zahl | Text = TextFormat(ego; »{} Treffer«; treffer/länge).
-                        wenn muster/länge == 0 { zahl = »Gib ein Muster ein«. }
-                        sonst wenn treffer/länge == 0 { zahl = »Kein Treffer«. }
-                        sonst wenn treffer/länge == REGEX_TREFFER_MAX { zahl = TextFormat(ego; »mindestens {} Treffer«; treffer/länge). }
+                        zahl | Text = MusterText(ego; ego/Sprache()/anzahl_treffer; treffer/länge).
+                        wenn treffer/länge == 1 { zahl = ego/Sprache()/ein_treffer. }
+                    wenn muster/länge == 0 { zahl = ego/Sprache()/muster_eingeben. }
+                        sonst wenn treffer/länge == 0 { zahl = ego/Sprache()/kein_treffer. }
+                        sonst wenn treffer/länge == REGEX_TREFFER_MAX { zahl = MusterText(ego; ego/Sprache()/mindestens_treffer; treffer/länge). }
                         ego/Textblatt(zahl; { /größe = t/text_sm }; ego/Farbe(/TextSekundär)).
                     }
                 }
                 zeilen | N32 = stil/zeilen.
                 wenn zeilen == 0 { zeilen = 6. }
-                wenn ego/Textbereich(»Prüftext«; text; {
-                    /zeilen = zeilen; /platzhalter = »Text zum Prüfen«; /festbreite = wahr; /hervorhebungen = farben/Sicht()
+                wenn ego/Textbereich(ego/Sprache()/prüftext; text; {
+                    /zeilen = zeilen; /platzhalter = ego/Sprache()/text_zum_prüfen; /festbreite = wahr; /hervorhebungen = farben/Sicht()
                 })/geändert { erg/geändert = wahr. ego/Animiert(). }
                 wenn erg/geändert { ego/Animiert(). }
                 wenn treffer/länge > 0 ∧ ¬erg/geändert { ego/Trefferliste(r; inhalt; treffer/Sicht(); gruppen/Sicht()). }
@@ -599,7 +600,7 @@ impl Wieland
         {
             wenn name/länge > 0 { ego/Textblatt(name; { /größe = t/text_xs }; ego/Farbe(/TextGedämpft)). }
             zeigen | Text = text.
-            wenn text/länge == 0 { zeigen = »leer«. }
+            wenn text/länge == 0 { zeigen = ego/Sprache()/leer. }
             ## Zeilenumbrüche hätten in der Zeile keinen Platz
             für q | 0..zeigen/länge { wenn zeigen/daten[q] == 10 ∨ zeigen/daten[q] == 13 { zeigen = zeigen[0..q]. raus. } }
             ego/Textblatt(zeigen; { /rolle = /Festbreite; /größe = t/text_xs; /ellipsis = wahr }; ego/Farbe(/Vordergrund); { /max_breite = 220,0 }).
@@ -660,22 +661,22 @@ Vergleichsnamen || (ui | *Wieland; art | Abfrageart) -> []Text
     {
         /Text =>
         {
-            n | [6]Text = { »ist«; »ist nicht«; »enthält«; »enthält nicht«; »beginnt mit«; »endet mit« }.
+            n | [6]Text = { ui/Sprache()/ist; ui/Sprache()/ist_nicht; ui/Sprache()/enthält; ui/Sprache()/enthält_nicht; ui/Sprache()/beginnt_mit; ui/Sprache()/endet_mit }.
             ergo KopiereFeld(ui; n[0..6]).
         }
         /Zahl =>
         {
-            n | [6]Text = { »gleich«; »ungleich«; »größer als«; »mindestens«; »kleiner als«; »höchstens« }.
+            n | [6]Text = { ui/Sprache()/gleich; ui/Sprache()/ungleich; ui/Sprache()/größer_als; ui/Sprache()/mindestens; ui/Sprache()/kleiner_als; ui/Sprache()/höchstens }.
             ergo KopiereFeld(ui; n[0..6]).
         }
         /Auswahl =>
         {
-            n | [2]Text = { »ist«; »ist nicht« }.
+            n | [2]Text = { ui/Sprache()/ist; ui/Sprache()/ist_nicht }.
             ergo KopiereFeld(ui; n[0..2]).
         }
         /WahrFalsch =>
         {
-            n | [2]Text = { »ist wahr«; »ist falsch« }.
+            n | [2]Text = { ui/Sprache()/ist_wahr; ui/Sprache()/ist_falsch }.
             ergo KopiereFeld(ui; n[0..2]).
         }
     }
@@ -878,7 +879,7 @@ AbfrageText || (ui | *Wieland; felder | []Abfragefeld; abfrage | *Abfrage; ab | 
         }
     }
     ende | N64 = abfrage/Ende(ab).
-    wenn ende == ab + 1 { ergo »alles«. }
+    wenn ende == ab + 1 { ergo ui/Sprache()/alles. }
     erg | Text = »«.
     c | N64 = ab + 1.
     solange c < ende
@@ -886,8 +887,8 @@ AbfrageText || (ui | *Wieland; felder | []Abfragefeld; abfrage | *Abfrage; ab | 
         teil | Text = AbfrageText(ui; felder; abfrage; c).
         wenn abfrage/knoten[c]/gruppe ∧ abfrage/Ende(c) > c + 2 { teil = TextFormat(ui; »({})«; teil). }
         wenn c == ab + 1 { erg = teil. }
-        sonst wenn k/eine { erg = TextFormat(ui; »{} oder {}«; erg; teil). }
-        sonst { erg = TextFormat(ui; »{} und {}«; erg; teil). }
+        sonst wenn k/eine { erg = MusterText(ui; ui/Sprache()/oder; erg; teil). }
+        sonst { erg = MusterText(ui; ui/Sprache()/und; erg; teil). }
         c = abfrage/Ende(c).
     }
     ergo erg.
@@ -965,26 +966,26 @@ impl Wieland
                 {
                     wahl | G32 = 0.
                     wenn k/eine { wahl = 1. }
-                    arten | [2]Text = { »Alle«; »Eine« }.
-                    wenn ego/Segmentauswahl(»verknüpfung«; arten; &wahl; { /deaktiviert = aus })
+                    arten | [2]Text = { ego/Sprache()/alle; ego/Sprache()/eine }.
+                    wenn ego/Segmentauswahl(Beschriftet(ego; ego/Sprache()/verknüpfung; »#verknüpfung«); arten; &wahl; { /deaktiviert = aus })
                     {
                         k/eine = wahl == 1.
                         auftrag/geändert = wahr.
                     }
-                    ego/Nebentext(»gilt«).
+                    ego/Nebentext(ego/Sprache()/gilt).
                     ego/Dehner().
-                    wenn ego/Knopf(»Regel«; { /art = /Geist; /größe = /Klein; /symbol = /Etwas(/Plus); /deaktiviert = aus }) { *auftrag = { /art = 1; /nr = nr }. }
+                    wenn ego/Knopf(ego/Sprache()/regel; { /art = /Geist; /größe = /Klein; /symbol = /Etwas(/Plus); /deaktiviert = aus }) { *auftrag = { /art = 1; /nr = nr }. }
                     wenn k/tiefe < tiefe
                     {
-                        wenn ego/Knopf(»Gruppe«; { /art = /Geist; /größe = /Klein; /symbol = /Etwas(/Plus); /deaktiviert = aus }) { *auftrag = { /art = 2; /nr = nr }. }
+                        wenn ego/Knopf(ego/Sprache()/gruppe; { /art = /Geist; /größe = /Klein; /symbol = /Etwas(/Plus); /deaktiviert = aus }) { *auftrag = { /art = 2; /nr = nr }. }
                     }
                     wenn nr > 0
                     {
-                        wenn ego/Symbolknopf(»Gruppe entfernen«; /Kreuz; { /art = /Geist; /größe = /Klein; /deaktiviert = aus }) { *auftrag = { /art = 3; /nr = nr }. }
+                        wenn ego/Symbolknopf(ego/Sprache()/gruppe_entfernen; /Kreuz; { /art = /Geist; /größe = /Klein; /deaktiviert = aus }) { *auftrag = { /art = 3; /nr = nr }. }
                     }
                 }
                 ende | N64 = abfrage/Ende(nr).
-                wenn ende == nr + 1 { ego/Nebentext(»Ohne Regel passt alles.«). }
+                wenn ende == nr + 1 { ego/Nebentext(ego/Sprache()/ohne_regel). }
                 c | N64 = nr + 1.
                 solange c < ende
                 {
@@ -1005,7 +1006,7 @@ impl Wieland
             mit ego/Zeile({ /breite = /Füllen; /quer = /Mitte; /abstand = 6,0 })
             {
                 alt | Abfrageart = felder[N64(k/feld)]/art.
-                wenn ego/Auswahlfeld(»feld«; namen; &k/feld; { /breite = /Anteil(3,0); /größe = /Klein; /deaktiviert = aus })
+                wenn ego/Auswahlfeld(Beschriftet(ego; ego/Sprache()/feld; »#feld«); namen; &k/feld; { /breite = /Anteil(3,0); /größe = /Klein; /deaktiviert = aus })
                 {
                     ## ein Wert anderer Art passt nicht mehr
                     wenn felder[N64(k/feld)]/art != alt ∨ alt == /Auswahl { k/vergleich = 0. k/vergleichswert/Leeren(). }
@@ -1013,7 +1014,7 @@ impl Wieland
                 }
                 f | *Abfragefeld = &felder[N64(k/feld)].
                 vergleiche | []Text = Vergleichsnamen(ego; f/art).
-                wenn ego/Auswahlfeld(»vergleich«; vergleiche; &k/vergleich; { /breite = /Anteil(3,0); /größe = /Klein; /deaktiviert = aus }) { auftrag/geändert = wahr. }
+                wenn ego/Auswahlfeld(Beschriftet(ego; ego/Sprache()/vergleich; »#vergleich«); vergleiche; &k/vergleich; { /breite = /Anteil(3,0); /größe = /Klein; /deaktiviert = aus }) { auftrag/geändert = wahr. }
                 weiche f/art
                 {
                     /WahrFalsch => { mit ego/Zeile({ /breite = /Anteil(4,0) }) {} }
@@ -1021,7 +1022,7 @@ impl Wieland
                     {
                         wahl | G32 = -1.
                         für i | 0..f/auswahl/länge { wenn f/auswahl[i] == k/vergleichswert/AlsText() { wahl = G32(i). } }
-                        wenn ego/Auswahlfeld(»wert«; f/auswahl; &wahl; { /breite = /Anteil(4,0); /größe = /Klein; /platzhalter = »Wählen«; /deaktiviert = aus })
+                        wenn ego/Auswahlfeld(Beschriftet(ego; ego/Sprache()/wert; »#wert«); f/auswahl; &wahl; { /breite = /Anteil(4,0); /größe = /Klein; /platzhalter = ego/Sprache()/wählen; /deaktiviert = aus })
                         {
                             k/vergleichswert/Leeren().
                             k/vergleichswert/AnhängenText(f/auswahl[N64(wahl)]).
@@ -1032,12 +1033,12 @@ impl Wieland
                     {
                         filter | Texteingabe = /Alles.
                         wenn f/art == /Zahl { filter = /Dezimal. }
-                        wenn ego/Textfeld(»wert«; &k/vergleichswert; { /eigene_eingabe = wahr;
-                            /breite = /Anteil(4,0); /größe = /Klein; /platzhalter = »Wert«; /filter = filter; /deaktiviert = aus
+                        wenn ego/Textfeld(Beschriftet(ego; ego/Sprache()/wert; »#wert«); &k/vergleichswert; { /eigene_eingabe = wahr;
+                            /breite = /Anteil(4,0); /größe = /Klein; /platzhalter = ego/Sprache()/wert; /filter = filter; /deaktiviert = aus
                         })/geändert { auftrag/geändert = wahr. }
                     }
                 }
-                wenn ego/Symbolknopf(»Regel entfernen«; /Kreuz; { /art = /Geist; /größe = /Klein; /deaktiviert = aus }) { *auftrag = { /art = 3; /nr = nr }. }
+                wenn ego/Symbolknopf(ego/Sprache()/regel_entfernen; /Kreuz; { /art = /Geist; /größe = /Klein; /deaktiviert = aus }) { *auftrag = { /art = 3; /nr = nr }. }
             }
         }
     }

@@ -660,7 +660,7 @@ impl Wieland
         t | *Farbtafel = ego/Maße().
         id | Kennung = ego/Kennung(beschriftung).
         vid | Kennung = ego/KennungAus(id; »ausgabe«).
-        eid | Kennung = ego/KennungAus(id; »eingabe«).
+        eid | Kennung = ego/KennungAus(id; »###eingabe«).
         z; neu |= ZustandNeu(ego; TerminalZustand; id; /Etwas(TerminalFreigeben)).
         wenn neu
         {
@@ -852,7 +852,7 @@ impl Wieland
                     ego/Textblatt(prompt; ts; ego/Farbe(/AkzentText)).
                     mit ego/Kennungsbereich(beschriftung)
                     {
-                        ef | TextfeldErgebnis = ego/Textfeld(»eingabe«; &z/eingabe; { /eigene_eingabe = wahr;
+                        ef | TextfeldErgebnis = ego/Textfeld(Beschriftet(ego; ego/Sprache()/eingabe; »#eingabe«); &z/eingabe; { /eigene_eingabe = wahr;
                             /größe = /Klein; /rahmenlos = wahr; /breite = /Füllen
                         }).
                         wenn ef/geändert { z/im_verlauf = unwahr. }
@@ -910,15 +910,15 @@ ProtokollStufe || variante(N8)
 
 PROTOKOLL_STUFEN || N64(ProtokollStufe/Fehler) + 1.
 
-ProtokollStufeTag || (s | ProtokollStufe) -> Text
+ProtokollStufeTag || (tafel | *Sprachtafel; s | ProtokollStufe) -> Text
 {
     ergo weiche s
     {
-        /Spur    => »spur «.
-        /Debug   => »debug«.
-        /Info    => »info «.
-        /Warnung => »warn «.
-        /Fehler  => »fehl «.
+        /Spur    => tafel/marke_spur.
+        /Debug   => tafel/marke_debug.
+        /Info    => tafel/marke_info.
+        /Warnung => tafel/marke_warn.
+        /Fehler  => tafel/marke_fehler.
     }.
 }
 
@@ -1137,6 +1137,7 @@ ProtokollAktualisiere || (z | *ProtokollZustand; p | *ProtokollPuffer)
 
 ProtokollInhalt || schablone
 {
+    worte | *Sprachtafel.
     satz | *Schriftsatz.
     puffer | *ProtokollPuffer.
     z | *ProtokollZustand.
@@ -1163,8 +1164,8 @@ impl Maler für ProtokollInhalt
         {
             wenn z/zeilen/länge == 0
             {
-                msg | Text = »Noch keine Protokollzeilen«.
-                wenn ego/puffer/anzahl > 0 { msg = »Keine Zeilen passen zum Filter«. }
+                msg | Text = ego/worte/keine_protokollzeilen.
+                wenn ego/puffer/anzahl > 0 { msg = ego/worte/keine_zeilen_zum_filter. }
                 leer_ts | Textstil = { /größe = ego/größe; /ausrichtung = /Mitte }.
                 zeichner/TextMittig(ego/satz; msg; rechteck; &leer_ts; ego/gedämpft).
                 ergo.
@@ -1196,7 +1197,7 @@ impl Maler für ProtokollInhalt
                     zeichner/TextMittig(ego/satz; zt; { /x = rechteck/x + ego/x_zeit; /y = y; /breite = 120,0; /höhe = ego/lh };
                                         &ts; ego/gedämpft).
                 }
-                zeichner/TextMittig(ego/satz; ProtokollStufeTag(zl/stufe);
+                zeichner/TextMittig(ego/satz; ProtokollStufeTag(ego/worte; zl/stufe);
                                     { /x = rechteck/x + ego/x_tag; /y = y; /breite = 60,0; /höhe = ego/lh };
                                     &ts; ego/tag_f[sn]).
                 tx | D32 = rechteck/x + ego/x_text.
@@ -1272,7 +1273,7 @@ impl Wieland
                 {
                     mit ego/Kennungsbereich(beschriftung)
                     {
-                        st_namen | [PROTOKOLL_STUFEN]Text = { »Spur«; »Debug«; »Info«; »Warn«; »Fehler« }.
+                        st_namen | [PROTOKOLL_STUFEN]Text = { ego/Sprache()/stufe_spur; ego/Sprache()/stufe_debug; ego/Sprache()/stufe_info; ego/Sprache()/stufe_warn; ego/Sprache()/fehler }.
                         für k | 0..PROTOKOLL_STUFEN
                         {
                             beschr | Text = st_namen[k].
@@ -1284,21 +1285,21 @@ impl Wieland
                         }
                         nachsatz | Text = »«.
                         wenn z/suche/länge > 0 { nachsatz = TextFormat(ego; »{}«; z/zeilen/länge). }
-                        ego/Textfeld(»suche«; &z/suche; { /eigene_eingabe = wahr;
-                            /größe = /Klein; /breite = /Füllen; /platzhalter = »Zeilen filtern…«;
+                        ego/Textfeld(Beschriftet(ego; ego/Sprache()/zeilen_filtern; »#suche«); &z/suche; { /eigene_eingabe = wahr;
+                            /größe = /Klein; /breite = /Füllen; /platzhalter = ego/Sprache()/zeilen_filtern;
                             /symbol = /Etwas(/Suche); /nachsatz = nachsatz
                         }).
-                        ego/Umschaltknopf(»Folgen###folgen«; &z/folgen; { /größe = /Klein; /symbol = /Etwas(/PfeilUnten) }).
+                        ego/Umschaltknopf(Beschriftet(ego; ego/Sprache()/folgen; »#folgen«); &z/folgen; { /größe = /Klein; /symbol = /Etwas(/PfeilUnten) }).
 
                         haken_an | Bool = z/kopiert_zeit > 0,0 ∧ ego/zeit - z/kopiert_zeit < 1,2.
                         wenn haken_an { ego/WeckeNach(D32(1,2 - (ego/zeit - z/kopiert_zeit)) + 0,02). }
                         ksym | SymbolArt = /Kopieren.
                         wenn haken_an { ksym = /Haken. }
-                        wenn ego/Symbolknopf(»kopieren«; ksym; { /größe = /Klein; /deaktiviert = z/zeilen/länge == 0 })
+                        wenn ego/Symbolknopf(Beschriftet(ego; ego/Sprache()/kopieren; »#kopieren«); ksym; { /größe = /Klein; /deaktiviert = z/zeilen/länge == 0 })
                         {
                             kopiere_jetzt = wahr.
                         }
-                        wenn ego/Symbolknopf(»leeren«; /Papierkorb; { /größe = /Klein; /deaktiviert = puffer/anzahl == 0 })
+                        wenn ego/Symbolknopf(Beschriftet(ego; ego/Sprache()/leeren; »#leeren«); /Papierkorb; { /größe = /Klein; /deaktiviert = puffer/anzahl == 0 })
                         {
                             puffer/Leeren().
                             z/hat_wahl = unwahr. z/hat_cursor = unwahr.
@@ -1427,7 +1428,7 @@ impl Wieland
                         tw/AnhängenText(ProtokollZeitText(tbuf; zl/zeit)).
                         tw/AnhängenText(» «).
                     }
-                    tw/AnhängenText(ProtokollStufeTag(zl/stufe)).
+                    tw/AnhängenText(ProtokollStufeTag(ego/Sprache(); zl/stufe)).
                     tw/AnhängenText(» «).
                     tw/AnhängenText(txt).
                 }
@@ -1460,7 +1461,7 @@ impl Wieland
                 MitAlpha(ego/Farbe(/Gefahr); 0,10)
             }.
             zeit_b; * |= sk/Maß(»00:00:00.000«; &ts; ego/skalierung).
-            tag_b; * |= sk/Maß(»debug«; &ts; ego/skalierung).
+            tag_b; * |= sk/Maß(ego/Sprache()/marke_debug; &ts; ego/skalierung).
             x_tag | D32 = 12,0.
             wenn stil/zeitstempel { x_tag = 12,0 + zeit_b + 12,0. }
             x_text | D32 = x_tag + tag_b + 12,0.
@@ -1468,6 +1469,7 @@ impl Wieland
             rand | Farbe = ego/Farbe(/Rahmen). rb | D32 = 1,0.
             wenn lr/fokussiert { rand = ego/Farbe(/Fokusring). rb = 2,0. }
             maler_daten | *ProtokollInhalt = Bilddaten(ego; ProtokollInhalt; {
+                /worte = ego/Sprache();
                 /satz = sk; /puffer = puffer; /z = z; /erste = erste; /anzahl = sicht_n;
                 /zeitstempel = stil/zeitstempel; /größe = größe; /lh = lh;
                 /x_zeit = 12,0; /x_tag = x_tag; /x_text = x_text; /sy = z/sy; /max_sy = max_sy;
@@ -1676,6 +1678,7 @@ HexMarke || schablone
 
 HexInhalt || schablone
 {
+    worte | *Sprachtafel.
     satz | *Schriftsatz.
     g | HexGeom.
     größe, lh, kopf_h, skalierung | D32.
@@ -1711,7 +1714,7 @@ impl Maler für HexInhalt
         wenn ego/leer
         {
             leer_ts | Textstil = { /größe = ego/größe; /ausrichtung = /Mitte }.
-            zeichner/TextMittig(ego/satz; »Keine Daten«; rechteck; &leer_ts; ego/gedämpft).
+            zeichner/TextMittig(ego/satz; ego/worte/keine_daten; rechteck; &leer_ts; ego/gedämpft).
             ergo.
         }
         buf | [24]N8 = {}.
@@ -2167,6 +2170,7 @@ impl Wieland
         wenn wahl/länge > 0 { wahl_hi = wahl/start + wahl/länge - 1. }
 
         maler_daten | *HexInhalt = Bilddaten(ego; HexInhalt; {
+            /worte = ego/Sprache();
             /satz = sk; /g = g; /größe = fsize; /lh = lh; /kopf_h = kopf_h; /skalierung = ego/skalierung;
             /pos = z/pos; /max_oben = max_oben; /sicht_zeilen = sicht_z;
             /gesamt_bytes = größe_b; /erste_zeile = erste; /zeilen_anzahl = n_zeilen;
@@ -2207,8 +2211,8 @@ impl Wieland
                 wenn rg/beschriftung/länge > 0 ∧ at >= rg/versatz ∧ at - rg/versatz < rg/länge
                 {
                     n_r | N64 = Min(rg/länge; größe_b - rg/versatz).
-                    tip | Text = TextFormat(ego; »{}, {} Bytes«; rg/beschriftung; n_r).
-                    wenn n_r == 1 { tip = TextFormat(ego; »{}, 1 Byte«; rg/beschriftung). }
+                    tip | Text = MusterText(ego; ego/Sprache()/anzahl_bytes; rg/beschriftung; n_r).
+                    wenn n_r == 1 { tip = MusterText(ego; ego/Sprache()/ein_byte; rg/beschriftung). }
                     ego/Kurzinfo(lid; tip).
                     raus.
                 }

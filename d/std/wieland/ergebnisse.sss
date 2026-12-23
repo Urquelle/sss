@@ -44,17 +44,17 @@ StatusStil || schablone
 }
 
 ##* Worte, Farbe und Zeichen eines Stands
-AuftragsstandZeichen || (stand | Auftragsstand) -> (name | Text; farbe | FarbToken; symbol | SymbolArt)
+AuftragsstandZeichen || (ui | *Wieland; stand | Auftragsstand) -> (name | Text; farbe | FarbToken; symbol | SymbolArt)
 {
     weiche stand
     {
-        /Ausstehend => { ergo »Ausstehend«; /TextSekundär; /Uhr. }
-        /InArbeit => { ergo »In Arbeit«; /Akzent; /Ladekreis. }
-        /Eingereicht => { ergo »Eingereicht«; /Hinweis; /Hochladen. }
-        /InPrüfung => { ergo »In Prüfung«; /Warnung; /Auge. }
-        /Erfolgreich => { ergo »Erfolgreich«; /Erfolg; /KreisHaken. }
-        /Fehlgeschlagen => { ergo »Fehlgeschlagen«; /Gefahr; /KreisKreuz. }
-        /Abgelaufen => { ergo »Abgelaufen«; /TextGedämpft; /KreisWarnung. }
+        /Ausstehend => { ergo ui/Sprache()/ausstehend; /TextSekundär; /Uhr. }
+        /InArbeit => { ergo ui/Sprache()/in_arbeit; /Akzent; /Ladekreis. }
+        /Eingereicht => { ergo ui/Sprache()/eingereicht; /Hinweis; /Hochladen. }
+        /InPrüfung => { ergo ui/Sprache()/in_prüfung; /Warnung; /Auge. }
+        /Erfolgreich => { ergo ui/Sprache()/erfolgreich; /Erfolg; /KreisHaken. }
+        /Fehlgeschlagen => { ergo ui/Sprache()/fehlgeschlagen; /Gefahr; /KreisKreuz. }
+        /Abgelaufen => { ergo ui/Sprache()/abgelaufen; /TextGedämpft; /KreisWarnung. }
         /Eigener => { ergo »«; /TextSekundär; /Kreis. }
     }
     unerreichbar.
@@ -69,7 +69,7 @@ impl Wieland
         t | *Farbtafel = ego/Maße().
         id | Kennung = ego/Kennung(beschriftung).
         i | Interaktion = ego/Bediene(id; { /deaktiviert = ¬stil/entfernbar }).
-        name; ton; symbol |= AuftragsstandZeichen(stand).
+        name; ton; symbol |= AuftragsstandZeichen(ego; stand).
         wenn stil/text/länge > 0 { name = stil/text. }
         wenn stand == /Eigener { ton = FarbtonToken(stil/farbe; /TextSekundär). }
         eigenes | Bool = unwahr.
@@ -224,7 +224,7 @@ impl Wieland
                 {
                     /Etwas(s) =>
                     {
-                        name; ton; * |= AuftragsstandZeichen(s).
+                        name; ton; * |= AuftragsstandZeichen(ego; s).
                         ## der Grund der Marke ist dunkel: die Farben heller, Grau und Akzent fast weiß
                         punkt | Farbe = FarbeMischen(ego/Farbe(ton); Hex(16777215); 0,35).
                         wenn ton == /TextSekundär ∨ ton == /TextGedämpft ∨ ton == /Akzent { punkt = Hex(14737632). }
@@ -320,9 +320,8 @@ impl Wieland
                 {
                     mit ego/Kennungsbereich(beschriftung)
                     {
-                        ego/Textblatt(TextFormat(ego; »{} ausgewählt«; z/anzahl); { /rolle = /Mittel; /größe = t/text_sm }; MitAlpha(ego/Farbe(/Vordergrund); a)).
-                        weg | Bool = ego/Symbolknopf(»Auswahl aufheben«; /Kreuz; { /art = /Geist; /größe = /Klein; /deaktiviert = ¬da }).
-                        ego/Kurzinfo(ego/Kennung(»Auswahl aufheben«); »Auswahl aufheben«).
+                        ego/Textblatt(MusterText(ego; ego/Sprache()/ausgewählt; z/anzahl); { /rolle = /Mittel; /größe = t/text_sm }; MitAlpha(ego/Farbe(/Vordergrund); a)).
+                        weg | Bool = ego/Symbolknopf(ego/Sprache()/auswahl_aufheben; /Kreuz; { /art = /Geist; /größe = /Klein; /deaktiviert = ¬da }).
                         ego/Blatt({ /breite = /Punkt(1,0); /höhe = /Punkt(20,0); /außen = { /anfang = 4,0; /ende = 4,0 }; /dekor = { /füllung = ego/Farbe(/Rahmen) } }).
                         für k | 0..aktionen/länge
                         {

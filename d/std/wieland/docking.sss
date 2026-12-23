@@ -1128,7 +1128,7 @@ DockBaueLeistenUndTrenner || (ui | *Wieland; basis | Kennung; z | *DockZustand)
         gid | Kennung = KennungNr(ui/KennungAus(basis; »trenner«); N64(i)).
         farbe | Farbe = ui/palette/Farbe(/RahmenLeise).
         gi | Interaktion = ui/Interagiere(gid).
-        ui/MeldeZugang(gid; /Trenner; »Trenner«).
+        ui/MeldeZugang(gid; /Trenner; ui/Sprache()/trenner).
         ## zu schmal für einen Ring: Der Fokus färbt den ganzen Griff
         wenn z/zieh_trenner == G32(i) ∨ gi/schwebt ∨ gi/fokus_sichtbar
         {

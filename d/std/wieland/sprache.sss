@@ -302,9 +302,9 @@ impl Wieland
             wenn *tempo < 1,25 { *tempo = 1,5. } sonst wenn *tempo < 1,75 { *tempo = 2,0. } sonst { *tempo = 1,0. }
         }
         text | Text = »1×«.
-        wenn *tempo > 1,25 { text = »1,5×«. }
+        wenn *tempo > 1,25 { text = TextFormat(ego; »{}×«; 1,5). }
         wenn *tempo > 1,75 { text = »2×«. }
-        ego/MeldeZugang(id; /Knopf; »Tempo«).
+        ego/MeldeZugang(id; /Knopf; ego/Sprache()/tempo).
         mit ego/Zeile({
             /kennung = id; /interaktiv = wahr; /fokussierbar = wahr; /breite = /Punkt(36,0); /höhe = /Punkt(ZIEL_MIN); /haupt = /Mitte; /quer = /Mitte;
             /dekor = {
@@ -312,7 +312,7 @@ impl Wieland
                 /ring = i/Ring()
             }
         }) { ego/Textblatt(text; { /rolle = /Mittel; /größe = t/text_xs }; ego/Farbe(/Vordergrund)). }
-        ego/Kurzinfo(id; »Tempo«).
+        ego/Kurzinfo(id; ego/Sprache()/tempo).
         ergo i/geklickt.
     }
 }
@@ -403,19 +403,19 @@ impl Wieland
         breite | Maß = stil/breite.
         wenn MaßArt(breite) == 0 { breite = /Füllen. }
         du | Text = stil/du.
-        wenn du/länge == 0 { du = »Du«. }
+        wenn du/länge == 0 { du = ego/Sprache()/du. }
         gegenüber | Text = stil/gegenüber.
-        wenn gegenüber/länge == 0 { gegenüber = »Assistent«. }
+        wenn gegenüber/länge == 0 { gegenüber = ego/Sprache()/assistent. }
         anzeige | Text = stil/anzeige.
         punkt | FarbToken = /TextGedämpft.
-        wort | Text = »Bereit«.
+        wort | Text = ego/Sprache()/bereit.
         weiche stand
         {
             /Bereit => {}
-            /Hört => { wort = »Hört zu«. punkt = /Erfolg. }
-            /Denkt => { wort = »Denkt nach«. punkt = /Warnung. }
-            /Spricht => { wort = »Spricht«. punkt = /Akzent. }
-            /Stumm => { wort = »Stumm«. punkt = /Gefahr. }
+            /Hört => { wort = ego/Sprache()/hört_zu. punkt = /Erfolg. }
+            /Denkt => { wort = ego/Sprache()/denkt_nach. punkt = /Warnung. }
+            /Spricht => { wort = ego/Sprache()/spricht. punkt = /Akzent. }
+            /Stumm => { wort = ego/Sprache()/stumm. punkt = /Gefahr. }
         }
         wenn anzeige/länge == 0 { anzeige = wort. }
         mit ego/Kennungsbereich(beschriftung)
@@ -458,15 +458,15 @@ impl Wieland
                     {
                         /Etwas(s) =>
                         {
-                            text | Text = »Stummschalten«.
+                            text | Text = ego/Sprache()/stummschalten.
                             symbol | SymbolArt = /Mikrofon.
-                            wenn *s { text = »Mikrofon einschalten«. symbol = /Stumm. }
+                            wenn *s { text = ego/Sprache()/mikrofon_einschalten. symbol = /Stumm. }
                             i | Interaktion = ego/KnopfKern(ego/Kennung(»stumm«); text; { /symbol = /Etwas(symbol) }; { /an = *s }).
                             wenn i/geklickt { *s = ¬*s. erg/stumm_geändert = wahr. ego/Animiert(). }
                         }
                         /Nichts => {}
                     }
-                    wenn ¬stil/ohne_ende { erg/beendet = ego/Knopf(»Beenden«; { /art = /Gefahr; /symbol = /Etwas(/Telefon) }). }
+                    wenn ¬stil/ohne_ende { erg/beendet = ego/Knopf(ego/Sprache()/beenden; { /art = /Gefahr; /symbol = /Etwas(/Telefon) }). }
                 }
             }
         }

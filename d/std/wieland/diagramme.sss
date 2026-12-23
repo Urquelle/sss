@@ -68,7 +68,7 @@ GruppenText || (ui | *Wieland; zahl | D64; n | N32) -> Text
     i | N64 = erste.
     solange i < ziffern
     {
-        wenn i > 0 { tw/AnhängenText(».«). }
+        wenn i > 0 { tw/AnhängenText(ui/Sprache()/tausenderzeichen). }
         tw/AnhängenText(t[i..i + 3]).
         i += 3.
     }
@@ -86,11 +86,11 @@ StellenText || (ui | *Wieland; zahl | D64; n | N32; form | Zahlform) -> Text
 }
 
 ##* Wodurch eine Zahl dieser Größe geteilt wird und was dann dahinter steht
-Größeneinheit || (betrag | D64) -> (teiler | D64; einheit | Text)
+Größeneinheit || (ui | *Wieland; betrag | D64) -> (teiler | D64; einheit | Text)
 {
-    wenn betrag >= 999950000,0 { ergo 1000000000,0; » Mrd.«. }
-    wenn betrag >= 999950,0 { ergo 1000000,0; » Mio.«. }
-    wenn betrag >= 10000,0 { ergo 1000,0; » Tsd.«. }
+    wenn betrag >= 999950000,0 { ergo 1000000000,0; ui/Sprache()/milliarde. }
+    wenn betrag >= 999950,0 { ergo 1000000,0; ui/Sprache()/million. }
+    wenn betrag >= 10000,0 { ergo 1000,0; ui/Sprache()/tausend. }
     ergo 1,0; »«.
 }
 
@@ -102,7 +102,7 @@ WertText || (ui | *Wieland; zahl | D64; form | Zahlform) -> Text
     sonst
     {
         betrag | D64 = Abs(zahl).
-        teiler; einheit |= Größeneinheit(betrag).
+        teiler; einheit |= Größeneinheit(ui; betrag).
         max | N32 = 1.
         wenn betrag < 10,0 { max = 2. }
         geteilt | D64 = Gerundet(zahl : teiler; max).
@@ -120,7 +120,7 @@ AnteilText || (ui | *Wieland; teil | D64; ganzes | D64) -> Text
     wenn ganzes > 0,0 { p = teil : ganzes * 100,0. }
     n | N32 = 0.
     wenn p < 10,0 { n = Nachkommastellen(Gerundet(p; 1); 1). }
-    ergo TextFormat(ui; »{} %«; GruppenText(ui; p; n)).
+    ergo MusterText(ui; ui/Sprache()/prozent; GruppenText(ui; p; n)).
 }
 
 ## ---------------------------------------------------------------------------
@@ -155,7 +155,7 @@ impl Skala
     Beschriften || (*ego; ui | *Wieland; betrag | D64; form | Zahlform) -> Text
     {
         wenn form/nachkomma >= 0 { ergo WertText(ui; betrag; form). }
-        teiler; einheit |= Größeneinheit(Max(Abs(ego/lo); Abs(ego/hi))).
+        teiler; einheit |= Größeneinheit(ui; Max(Abs(ego/lo); Abs(ego/hi))).
         zahl | Text = StellenText(ui; betrag : teiler; Nachkommastellen(ego/schritt : teiler; 6); form).
         endung | Text = einheit.
         wenn betrag == 0,0 { zahl = »0«. endung = »«. }
@@ -1229,7 +1229,7 @@ XyDiagramm || (ui | *Wieland; beschriftung | Text; reihen_ein | []Diagrammreihe;
     {
         titel | Text = »«.
         wenn N64(stelle) < texte/länge { titel = texte[N64(stelle)]. }
-        sonst { titel = TextFormat(ui; »Nr. {}«; stelle + 1). }
+        sonst { titel = MusterText(ui; ui/Sprache()/nummer; stelle + 1). }
         zeilen | []HinweisZeile = BildFeld(ui; HinweisZeile; nr).
         n | N64 = 0.
         für k | 0..nr
@@ -1647,7 +1647,7 @@ impl Wieland
 
         größe | D32 = stil/größe.
         wenn größe <= 0,0 { größe = 180,0. }
-        mitte | Text = »Gesamt«.
+        mitte | Text = ego/Sprache()/gesamt.
         wenn stil/mitte/länge > 0 { mitte = ego/KopiereText(stil/mitte). }
         m | *RingMaler = Bilddaten(ego; RingMaler; {
             /ui = ego; /posten = posten; /farben = farben; /summe = summe; /form = KopiereForm(ego; stil/form); /mitte = mitte;

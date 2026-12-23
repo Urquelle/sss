@@ -191,7 +191,7 @@ Ausführen || () -> G32
 | `Zeitplan/Lies(text)` | the schedule, or `/Nichts` if the text is not one |
 | `plan/Nächster(after; offset)` | the next run after `after` in Unix seconds; `offset` is local time minus UTC in seconds; `/Nichts` if there is none within eight years |
 | `plan/GiltAm(date)` | whether the schedule runs on that day |
-| `plan/BeschreibeIn(&writer)` | the schedule as a German sentence, »Mo–Fr um 09:30« |
+| `plan/BeschreibeIn(&writer)` | the schedule as a German sentence, »Mo–Fr um 09:30«; for other languages pass your own `Zeitplanworte` |
 
 If both day and weekday are given, one of them is enough, as in `cron`.
 

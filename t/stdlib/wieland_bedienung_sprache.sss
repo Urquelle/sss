@@ -1,0 +1,241 @@
+## Prüfprogramm (t/stdlib_prüfungen.c): std/wieland, Sprachtafel mit Deutsch und Englisch (sss-h38z.10.3)
+## Ohne Fenster.
+
+#import "std/wieland.sss".
+#import "std/grafik/software.sss".
+#import "std/prüf.sss".
+#import "std/datum.sss".
+#import "std/ea.sss".
+#import "std/fenster.sss".
+#import "std/mathe/rechteck.sss".
+#import "std/text.sss".
+#import "std/zeitplan.sss".
+#import "std/regex.sss".
+Selbst || #import "std/selbst.sss".
+
+Fläche || (ui | *Wieland; id | Kennung) -> Rechteck
+{
+    weiche ui/Vorbild(id)
+    {
+        /Etwas(r) => { ergo r. }
+        /Nichts => { ergo {}. }
+    }
+    unerreichbar.
+}
+
+Drücke || (ui | *Wieland; t | Taste) { ui/TasteGedrückt({ /taste = t }). }
+
+## ---------------------------------------------------------------------------
+## Die Tafeln selbst
+## ---------------------------------------------------------------------------
+
+##* Welche Werte ein Muster einsetzt, als Maske: `{}` zählt fort, `{1}` nennt die Stelle; `{{` ist keine
+Platzhalter || (text | Text) -> N32
+{
+    maske | N32 = 0.
+    fort | N32 = 0.
+    i | N64 = 0.
+    solange i + 1 < text/länge
+    {
+        wenn text/daten[i] != 123 { i += 1. weiter. }
+        b | N8 = text/daten[i + 1].
+        wenn b == 123 { i += 2. weiter. }
+        wenn b == 125 ∨ b == 58 { maske += 1 <| fort. fort += 1. }
+        wenn b >= 48 ∧ b <= 57 { maske += 1 <| N32(b - 48). }
+        i += 1.
+    }
+    ergo maske.
+}
+
+Textwert || (w | Selbst/Beliebig) -> Text { ergo *Selbst/Als(Text; w). }
+
+##* Dieselben Felder in beiden Tafeln: nichts ist leer, und jedes Muster setzt dieselben Werte ein. Der Ersteller prüft
+##* Muster aus einer Tafel nicht, deshalb steht die Prüfung hier. Liefert die Zahl der verglichenen Texte.
+Vergleiche || (a | Selbst/Beliebig; b | Selbst/Beliebig; name | Text) -> G32
+{
+    weiche a/typ/art
+    {
+        /Text =>
+        {
+            x | Text = Textwert(a).
+            y | Text = Textwert(b).
+            wenn x/länge == 0 ∨ y/länge == 0 ∨ Platzhalter(x) != Platzhalter(y) { AusgabeZeile(»{}: [{}] und [{}]«; name; x; y). }
+            PrüfeWahr(x/länge > 0 ∧ y/länge > 0 ∧ Platzhalter(x) == Platzhalter(y); »beide Sprachen passen zusammen«).
+            ergo 1.
+        }
+        /Schablone(felder) =>
+        {
+            erg | G32 = 0.
+            für i | 0..felder/länge { erg += Vergleiche(Selbst/Feld(a; N64(i)); Selbst/Feld(b; N64(i)); felder[N64(i)]/name). }
+            ergo erg.
+        }
+        /Feld { .. } =>
+        {
+            erg | G32 = 0.
+            für i | 0..Selbst/Länge(a) { erg += Vergleiche(Selbst/Element(a; N64(i)); Selbst/Element(b; N64(i)); name). }
+            ergo erg.
+        }
+        sonst => { ergo 0. }
+    }
+}
+
+TafelnPrüfen || ()
+{
+    PrüfeWahr(Platzhalter(»{} von {}«) == 3 ∧ Platzhalter(»{1} {0:02}«) == 3 ∧ Platzhalter(»{{ {} }}«) == 1 ∧ Platzhalter(»{ }«) == 0; »Zählung«).
+    PrüfeWahr(Vergleiche(&SPRACHTAFEL_DEUTSCH; &SPRACHTAFEL_ENGLISCH; »«) > 400; »alle Texte verglichen«).
+    ## die Meldungen der Tafel stehen in der Reihenfolge von `Regexmangel`
+    für n | 0..Selbst/AnzahlEinträge(Regexmangel)
+    {
+        mangel | Regexmangel = /KlammerZu.
+        Selbst/SetzeEintrag(&mangel; N64(n)).
+        PrüfeGleich(SPRACHTAFEL_DEUTSCH/regexmeldungen[N64(n)]; RegexmangelText(mangel); »Regexmangel«).
+    }
+}
+
+## ---------------------------------------------------------------------------
+## Zahlen, Daten, Tasten
+## ---------------------------------------------------------------------------
+
+FormenPrüfen || (ui | *Wieland)
+{
+    tag | Datum = { /jahr = 2026; /monat = 3; /tag = 5 }.
+    PrüfeGleich(DatumText(ui; tag); »05.03.2026«; »Datum«).
+    PrüfeGleich(GruppenText(ui; 12345,6; 2); »12.345,60«; »Gruppen«).
+    PrüfeGleich(WertText(ui; 1234567,0; {}); »1,2 Mio.«; »große Zahl«).
+    PrüfeGleich(AnteilText(ui; 9,0; 200,0); »4,5 %«; »Prozent«).
+    PrüfeGleich(GrößeText(ui; 3482); »3,4 KB«; »Bytes«).
+    PrüfeGleich(AlterText(ui; 7200); »vor 2 Std.«; »Alter«).
+    PrüfeGleich(ui/KürzelText({ /taste = /Entfernen; /strg = wahr; /umschalt = wahr }); »Strg+Umschalt+Entf«; »Kürzel«).
+
+    ui/SetzeSprache(&SPRACHTAFEL_ENGLISCH).
+    PrüfeGleich(DatumText(ui; tag); »2026-03-05«; »date«).
+    PrüfeGleich(DatumText(ui; {}); »–«; »no date«).
+    PrüfeGleich(GruppenText(ui; 12345,6; 2); »12,345.60«; »groups«).
+    PrüfeGleich(WertText(ui; 1234567,0; {}); »1.2M«; »large number«).
+    PrüfeGleich(AnteilText(ui; 9,0; 200,0); »4.5%«; »percent«).
+    PrüfeGleich(GrößeText(ui; 3482); »3.4 KB«; »bytes«).
+    PrüfeGleich(AlterText(ui; 7200); »2 h ago«; »age«).
+    PrüfeGleich(ui/KürzelText({ /taste = /Entfernen; /strg = wahr; /umschalt = wahr }); »Ctrl+Shift+Delete«; »shortcut«).
+    PrüfeGleich(MusterText(ui; »{1} of {0}«; 7; 1,5); »1.5 of 7«; »umgestellt«).
+    ## außerhalb der Oberfläche bleibt die Zahlenform des Programms
+    t | Textwirt = Textwirt/Neu().
+    final t/Freigeben().
+    t/FormatiereIn(»{}«; 1,5).
+    PrüfeGleich(t/AlsText(); »1,5«; »nur in der Oberfläche«).
+    weiche Zeitplan/Lies(»0 9 1 * *«)
+    {
+        /Etwas(plan) =>
+        {
+            t/Leeren().
+            plan/BeschreibeIn(&t; ui/Sprache()/zeitplan).
+            PrüfeGleich(t/AlsText(); »On day 1 of every month at 09:00«; »Zeitplan«).
+        }
+        /Nichts => { unerreichbar. }
+    }
+    ui/SetzeSprache(&SPRACHTAFEL_DEUTSCH).
+}
+
+## ---------------------------------------------------------------------------
+## Felder und Kalender
+## ---------------------------------------------------------------------------
+
+Werte || schablone
+{
+    menge | D64.
+    tag | Datum.
+}
+
+Bild || (ui | *Wieland; w | *Werte)
+{
+    mit ui/Einzelbild(400,0; 480,0; 1,0; 0,016)
+    {
+        mit ui/Spalte({ /quer = /Anfang; /innenabstand = 8,0; /abstand = 8,0 })
+        {
+            ui/Zahlenfeld(»Menge##m«; &w/menge; { /nachkomma = 1; /groß = 1000,0; /breite = /Punkt(160,0) }).
+            ui/Datumswähler(»Termin##t«; &w/tag; { /breite = /Punkt(200,0); /heute = w/tag }).
+        }
+    }
+}
+
+Tippe || (ui | *Wieland; w | *Werte; text | Text)
+{
+    ui/TasteGedrückt({ /taste = /A; /strg = wahr }).
+    Bild(ui; w).
+    für i | 0..text/länge { ui/TextEingabe(Zeichen(text/daten[N64(i)])). }
+    Bild(ui; w).
+}
+
+FelderPrüfen || (ui | *Wieland)
+{
+    w | Werte = { /menge = 2,5; /tag = { /jahr = 2026; /monat = 3; /tag = 5 } }.
+    Bild(ui; &w).
+    feld | Kennung = ui/Kennung(»Menge##m«).
+    zz | *ZahlenZustand = Zustand(ui; ZahlenZustand; ui/KennungAus(feld; »zahl«)).
+    PrüfeGleich(zz/text/AlsText(); »2,5«; »deutsch«).
+    ui/FordereFokus(feld).
+    Bild(ui; &w).
+
+    ## der Text im Feld wechselt mit, der Fokus bleibt
+    ui/SetzeSprache(&SPRACHTAFEL_ENGLISCH).
+    Bild(ui; &w).
+    PrüfeGleich(zz/text/AlsText(); »2.5«; »englisch«).
+    PrüfeWahr(ui/HatFokus(feld); »der Fokus bleibt«).
+    Tippe(ui; &w; »7.5«).
+    PrüfeWahr(w/menge == 7,5; »der Punkt trennt«).
+    ## das Komma trennt im Englischen Tausender; es fällt weg, statt den Wert zu verfälschen
+    Tippe(ui; &w; »1,000«).
+    PrüfeWahr(w/menge == 1000,0; »Tausenderkomma«).
+    zahl; f |= ui/LeseZahl(»3.25«).
+    PrüfeWahr(f == /KeinFehler ∧ zahl == 3,25; »LeseZahl«).
+    *; f2 |= ui/LeseZahl(»3,25«).
+    PrüfeWahr(f2 != /KeinFehler; »das andere Zeichen gilt nicht«).
+    ui/SetzeSprache(&SPRACHTAFEL_DEUTSCH).
+    Tippe(ui; &w; »4.5«).
+    PrüfeWahr(w/menge == 4,5; »im Deutschen wird der Punkt zum Komma«).
+}
+
+##* Mit Sonntag als erstem Tag steht der 1. März 2026, ein Sonntag, links vom Montag danach
+WochePrüfen || (ui | *Wieland)
+{
+    w | Werte = { /menge = 1,0; /tag = { /jahr = 2026; /monat = 3; /tag = 5 } }.
+    termin | Kennung = ui/Kennung(»Termin##t«).
+    Bild(ui; &w).
+    ui/FordereFokus(termin).
+    Bild(ui; &w).
+    Drücke(ui; /Eingabe).
+    für 0..3 { Bild(ui; &w). }
+    sonntag | Kennung = KalenderTagKennung(termin; { /jahr = 2026; /monat = 3; /tag = 8 }).
+    montag | Kennung = KalenderTagKennung(termin; { /jahr = 2026; /monat = 3; /tag = 9 }).
+    s | Rechteck = Fläche(ui; sonntag).
+    m | Rechteck = Fläche(ui; montag).
+    PrüfeWahr(s/breite > 0,0 ∧ s/x > m/x ∧ s/y < m/y; »Montag beginnt die Woche«).
+
+    eigene | Sprachtafel = SPRACHTAFEL_ENGLISCH.
+    eigene/wochenbeginn = 6.
+    ui/SetzeSprache(&eigene).
+    für 0..3 { Bild(ui; &w). }
+    s = Fläche(ui; sonntag).
+    m = Fläche(ui; montag).
+    PrüfeWahr(s/breite > 0,0 ∧ s/x < m/x ∧ s/y == m/y; »Sonntag beginnt die Woche«).
+    ## `eigene` lebt nur hier
+    ui/SetzeSprache(&SPRACHTAFEL_DEUTSCH).
+}
+
+Ausführen || () -> G32
+{
+    TafelnPrüfen().
+    einheit | Softwaregrafikeinheit = Softwaregrafikeinheit/Neu().
+    final einheit/Freigeben().
+    schriften; s |= Schriftsatz/Neu(&einheit).
+    PrüfeWahr(s/IstIo()).
+    final schriften/Freigeben().
+    ui; w |= Wieland/Neu().
+    PrüfeWahr(w/IstIo()).
+    final ui/Freigeben().
+    ui/SetzeSchriften(&schriften).
+    FormenPrüfen(&ui).
+    FelderPrüfen(&ui).
+    WochePrüfen(&ui).
+    #ausgabe 1618
+    ergo 0.
+}

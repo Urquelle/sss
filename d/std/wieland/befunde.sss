@@ -182,7 +182,7 @@ impl Wieland
             {
                 mit ego/Zeile({ /breite = /Füllen; /quer = /Mitte; /abstand = 4,0; /innenabstand = 6,0 })
                 {
-                    namen | [4]Text = { »Fehler«; »Warnungen«; »Hinweise«; »Tipps« }.
+                    namen | [4]Text = { ego/Sprache()/alle_fehler; ego/Sprache()/warnungen; ego/Sprache()/hinweise; ego/Sprache()/tipps }.
                     arten | [4]Problemart = { Problemart/Fehler; Problemart/Warnung; Problemart/Hinweis; Problemart/Tipp }.
                     für a | 0..4
                     {
@@ -193,12 +193,12 @@ impl Wieland
                         wenn ego/Zählknopf(namen[k]; symbol; farbe; zahlen[k]; stellung) { z/filter = BitUmschalten(z/filter; k). ego/Animiert(). }
                     }
                     ego/Dehner().
-                    ego/Textfeld(»Filtern«; &z/suche; { /eigene_eingabe = wahr; /breite = /Punkt(170,0); /größe = /Klein; /platzhalter = »Filtern«; /symbol = /Etwas(/Suche) }).
+                    ego/Textfeld(ego/Sprache()/filtern; &z/suche; { /eigene_eingabe = wahr; /breite = /Punkt(170,0); /größe = /Klein; /platzhalter = ego/Sprache()/filtern; /symbol = /Etwas(/Suche) }).
                 }
                 ego/Trennlinie().
                 wenn zeilen/länge == 0
                 {
-                    wenn n == 0 { ego/LeereListe(höhe; »Keine Probleme«). } sonst { ego/LeereListe(höhe; »Nichts passt zum Filter«). }
+                    wenn n == 0 { ego/LeereListe(höhe; ego/Sprache()/keine_probleme). } sonst { ego/LeereListe(höhe; ego/Sprache()/nichts_zum_filter). }
                 }
                 sonst
                 {
@@ -317,7 +317,7 @@ StapelspurText || (ui | *Wieland; titel | Text; meldung | Text; aufrufe | []Stap
     für i | 0..aufrufe/länge
     {
         a | *Stapelaufruf = &aufrufe[i].
-        tw/FormatiereIn(»\n    bei {} ({}«; a/routine; a/datei).
+        SchreibeMuster(&tw; ui/Sprache()/spur_aufruf; a/routine; a/datei).
         wenn a/zeile > 0 { tw/FormatiereIn(»:{}«; a/zeile). }
         wenn a/zeile > 0 ∧ a/spalte > 0 { tw/FormatiereIn(»:{}«; a/spalte). }
         tw/AnhängenText(»)«).
@@ -428,7 +428,7 @@ impl Wieland
                         ego/Textblatt(titel; { /rolle = /Mittel; /größe = t/text_körper; /umbruch = wahr }; ego/Farbe(/Gefahr); { /breite = /Füllen }).
                         wenn meldung/länge > 0 { ego/Textblatt(meldung; { /größe = t/text_sm; /umbruch = wahr }; ego/Farbe(/Vordergrund); { /breite = /Füllen }). }
                     }
-                    wenn ¬stil/ohne_kopieren { erg/kopiert = ego/Kopierknopf(»Spur kopieren«; StapelspurText(ego; titel; meldung; aufrufe)). }
+                    wenn ¬stil/ohne_kopieren { erg/kopiert = ego/Kopierknopf(ego/Sprache()/spur_kopieren; StapelspurText(ego; titel; meldung; aufrufe)). }
                 }
                 i | N64 = 0.
                 solange i < aufrufe/länge
@@ -449,13 +449,13 @@ impl Wieland
                         ki | Interaktion = ego/Bediene(kid).
                         wenn ki/geklickt { z/Umklappen(kid). ego/Animiert(). }
                         offen = z/IstOffen(kid; /Zu).
-                        ego/MeldeZugang(kid; /Zeile; »Fremde Aufrufe«).
+                        ego/MeldeZugang(kid; /Zeile; ego/Sprache()/fremde_aufrufe).
                         mit ego/AufrufKasten(kid; &ki; 0,0)
                         {
                             symbol | SymbolArt = /WinkelRechts.
                             wenn offen { symbol = /WinkelUnten. }
                             ego/Symbolblatt(symbol; 13,0; ego/Farbe(/TextGedämpft)).
-                            ego/Textblatt(TextFormat(ego; »{} Aufrufe in Bibliotheken«; e - i); { /größe = t/text_sm }; ego/Farbe(/TextGedämpft); { /breite = /Füllen }).
+                            ego/Textblatt(MusterText(ego; ego/Sprache()/aufrufe_bibliotheken; e - i); { /größe = t/text_sm }; ego/Farbe(/TextGedämpft); { /breite = /Füllen }).
                         }
                         wenn offen { für f | i..e { ego/Aufrufzeile(id; z; aufrufe; f; stil/sprache; { /eng = eng; /einzug = 14,0 }; &erg). } }
                     }
@@ -628,7 +628,7 @@ AbdeckungBauen || (ui | *Wieland; dateien | []Dateiabdeckung; suche | Text) -> L
 {
     erg | Liste[AbdeckungKnoten] = Liste[AbdeckungKnoten]/Neu(&ui/arena).
     stellen | Tabelle[N64; N64] = Tabelle[N64; N64]/Neu(&ui/arena).
-    erg/Anhängen({ /name = »Alle Dateien«; /schlüssel = KENNUNG_SAAT; /eltern = -1; /erstes = -1; /nächstes = -1; /datei = -1 }).
+    erg/Anhängen({ /name = ui/Sprache()/alle_dateien; /schlüssel = KENNUNG_SAAT; /eltern = -1; /erstes = -1; /nächstes = -1; /datei = -1 }).
     für d | 0..dateien/länge
     {
         pfad | Text = dateien[d]/pfad.
@@ -733,24 +733,24 @@ impl Wieland
             {
                 mit ego/Zeile({ /breite = /Füllen; /innenabstand = 6,0 })
                 {
-                    ego/Textfeld(»Dateien filtern«; &z/suche; { /eigene_eingabe = wahr; /größe = /Klein; /platzhalter = »Dateien filtern«; /symbol = /Etwas(/Suche) }).
+                    ego/Textfeld(ego/Sprache()/dateien_filtern; &z/suche; { /eigene_eingabe = wahr; /größe = /Klein; /platzhalter = ego/Sprache()/dateien_filtern; /symbol = /Etwas(/Suche) }).
                 }
                 mit ego/Zeile({
                     /breite = /Füllen; /höhe = /Punkt(ego/Maße()/Zeilenhöhe(30,0)); /quer = /Mitte; /abstand = 12,0; /innen = { /anfang = 10,0; /ende = 14,0 };
                     /dekor = { /füllung = ego/Farbe(/FlächeGedämpft) }
                 })
                 {
-                    ego/AbdeckungSpaltenkopf(z; 0; »Datei«; /Füllen).
-                    ego/AbdeckungSpaltenkopf(z; 1; »Zeilen«; /Punkt(150,0)).
+                    ego/AbdeckungSpaltenkopf(z; 0; ego/Sprache()/datei; /Füllen).
+                    ego/AbdeckungSpaltenkopf(z; 1; ego/Sprache()/zeilen; /Punkt(150,0)).
                     wenn spalten > 1
                     {
-                        ego/AbdeckungSpaltenkopf(z; 2; »Zweige«; /Punkt(70,0)).
-                        ego/AbdeckungSpaltenkopf(z; 3; »Routinen«; /Punkt(80,0)).
+                        ego/AbdeckungSpaltenkopf(z; 2; ego/Sprache()/zweige; /Punkt(70,0)).
+                        ego/AbdeckungSpaltenkopf(z; 3; ego/Sprache()/routinen; /Punkt(80,0)).
                     }
                 }
                 wenn zeilen/länge == 0
                 {
-                    wenn dateien/länge == 0 { ego/LeereListe(höhe; »Keine Dateien«). } sonst { ego/LeereListe(höhe; »Nichts passt zum Filter«). }
+                    wenn dateien/länge == 0 { ego/LeereListe(höhe; ego/Sprache()/keine_dateien). } sonst { ego/LeereListe(höhe; ego/Sprache()/nichts_zum_filter). }
                 }
                 sonst
                 {
@@ -850,7 +850,7 @@ impl Wieland
                 }
             }
         }
-        ego/Kurzinfo(id; TextFormat(ego; »{} von {} Zeilen«; k/zahlen[0]/getroffen; k/zahlen[0]/gesamt)).
+        ego/Kurzinfo(id; MusterText(ego; ego/Sprache()/von_zeilen; k/zahlen[0]/getroffen; k/zahlen[0]/gesamt)).
         ergo i/doppelt ∧ ze/nr >= 0.
     }
 }
@@ -891,15 +891,15 @@ HERKUNFT_ZEILE || 20,0.
 AlterText || (ui | *Wieland; sekunden | G64) -> Text
 {
     s | G64 = sekunden.
-    wenn s < 60 { ergo »gerade eben«. }
-    wenn s < 3600 { ergo TextFormat(ui; »vor {} Min.«; s : 60). }
-    wenn s < 86400 { ergo TextFormat(ui; »vor {} Std.«; s : 3600). }
+    wenn s < 60 { ergo ui/Sprache()/gerade_eben. }
+    wenn s < 3600 { ergo MusterText(ui; ui/Sprache()/vor_minuten; s : 60). }
+    wenn s < 86400 { ergo MusterText(ui; ui/Sprache()/vor_stunden; s : 3600). }
     tage | G64 = s : 86400.
-    wenn tage == 1 { ergo »gestern«. }
-    wenn tage < 14 { ergo TextFormat(ui; »vor {} Tagen«; tage). }
-    wenn tage < 60 { ergo TextFormat(ui; »vor {} Wochen«; tage : 7). }
-    wenn tage < 730 { ergo TextFormat(ui; »vor {} Monaten«; tage : 30). }
-    ergo TextFormat(ui; »vor {} Jahren«; tage : 365).
+    wenn tage == 1 { ergo ui/Sprache()/gestern_klein. }
+    wenn tage < 14 { ergo MusterText(ui; ui/Sprache()/vor_tagen_klein; tage). }
+    wenn tage < 60 { ergo MusterText(ui; ui/Sprache()/vor_wochen; tage : 7). }
+    wenn tage < 730 { ergo MusterText(ui; ui/Sprache()/vor_monaten; tage : 30). }
+    ergo MusterText(ui; ui/Sprache()/vor_jahren; tage : 365).
 }
 
 HerkunftMaler || schablone
@@ -1074,7 +1074,7 @@ impl Wieland
             nachricht | Text = h/nachricht.
             für zeile | h/nachricht/Zeilen() { nachricht = zeile. raus. }
             angaben | [2]HinweisZeile = {
-                { /name = h/autor; /wert = alter[N64(erg/schwebt)] }; { /name = »Stand«; /wert = h/kennung[0..Min(h/kennung/länge; 12)] }
+                { /name = h/autor; /wert = alter[N64(erg/schwebt)] }; { /name = ego/Sprache()/stand; /wert = h/kennung[0..Min(h/kennung/länge; 12)] }
             }.
             DiagrammHinweis(ego; nachricht; angaben; ego/MausX(); ego/MausY()).
         }

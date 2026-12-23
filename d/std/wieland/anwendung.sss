@@ -64,6 +64,8 @@ Anwendungsstil || schablone
     akzent    | Akzent.
     ##* Hausfarbe, Dichte, Schriftfaktor und eigene Token; später mit `ui/palette/SetzeVorgabe`
     vorgabe   | Palettenvorgabe.
+    ##* Sprache der eingebauten Texte (`/Nichts`: Deutsch); später mit `ui/SetzeSprache`
+    sprache   | Option[*Sprachtafel].
     ##* `wahr`: Will der Benutzer das Fenster schließen, bleibt es offen, und das Programm entscheidet
     ##* (`WielandAnwendung/Schließwunsch`), etwa nach der Rückfrage »Änderungen speichern?«
     mit_schließwunsch | Bool.
@@ -243,6 +245,7 @@ impl AnwendungsZustand
         }
         ego/ui/system = Fenster/Systemwerte().
         ego/ui/palette = Palette/Neu(modus; stil/akzent; stil/vorgabe; KontrastVon(&ego/ui/system)).
+        weiche stil/sprache { /Etwas(tafel) => { ego/ui/SetzeSprache(tafel). } /Nichts => {} }
         ego/bewegung = Fenster/ReduzierteBewegung().
         ego/ui/palette/SetzeReduzierteBewegung(ego/bewegung).
 

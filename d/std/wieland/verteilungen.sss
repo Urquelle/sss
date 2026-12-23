@@ -66,7 +66,7 @@ LegendenPosten || (ui | *Wieland; d | *DiagrammRahmen; k | N64; name | Text; zah
 PostenHinweis || (ui | *Wieland; p | *Diagrammposten; farbe | Farbe; summe | D64; form | Zahlform; x | D32; y | D32)
 {
     zeilen | [2]HinweisZeile = {
-        { /name = »Wert«; /wert = WertText(ui; D64(p/wert); form); /farbe = farbe }; { /name = »Anteil«; /wert = AnteilText(ui; D64(p/wert); summe) }
+        { /name = ui/Sprache()/wert; /wert = WertText(ui; D64(p/wert); form); /farbe = farbe }; { /name = ui/Sprache()/anteil; /wert = AnteilText(ui; D64(p/wert); summe) }
     }.
     DiagrammHinweis(ui; p/name; zeilen; x; y).
 }
@@ -509,11 +509,12 @@ impl Maler für KalenderwärmeMaler
         wenn an { an_tag = (ego/erster + N64(ego/gezeigt)) % 7. }
         für k | 0..7
         {
-            wenn k != 0 ∧ k != 2 ∧ k != 4 ∧ N64(k) != an_tag { weiter. }
+            wt | G32 = (G32(k) + ui/Sprache()/wochenbeginn) % 7.
+            wenn wt != 0 ∧ wt != 2 ∧ wt != 4 ∧ N64(k) != an_tag { weiter. }
             rolle | Schriftrolle = /Fließtext.
             farbe | Farbe = gedämpft.
             wenn N64(k) == an_tag { rolle = /Mittel. farbe = betont. }
-            SchreibeAn(ui; z; WochentagKurz(G32(k)); r/x; gy + D32(k) * schritt + ego/zelle * 0,5; /Anfang; rolle; fs; farbe).
+            SchreibeAn(ui; z; ui/Sprache()/Wochentag(wt); r/x; gy + D32(k) * schritt + ego/zelle * 0,5; /Anfang; rolle; fs; farbe).
         }
 
         erste; anzahl |= ego/Ausschnitt(r/breite).
@@ -528,7 +529,7 @@ impl Maler für KalenderwärmeMaler
             d | Datum = ego/start + { /tage = G32(tag1) }.
             wenn (w == 0 ∨ d/tag <= 7) ∧ x > letztes + 4,0 ∧ w + 1 < anzahl
             {
-                name | Text = MonatsName(d/monat).
+                name | Text = ui/Sprache()/Monat(d/monat).
                 name = name[0..name/ByteStelle(3)].
                 SchreibeAn(ui; z; name; x; r/y + 8,0; /Anfang; /Fließtext; fs; gedämpft).
                 letztes = x + TextBreite(ui; name; /Fließtext; fs).
@@ -557,11 +558,11 @@ impl Maler für KalenderwärmeMaler
         wenn ego/einheit/länge > 0 { summe = TextFormat(ui; »{} {}«; WertText(ui; ego/summe; ego/form); ego/einheit). }
         frei | D32 = rechts - gx - TextBreite(ui; summe; /Fließtext; fs) - 12,0.
         skala_b | D32 = D32(WÄRME_STUFEN) * (ks + 4,0) - 4,0.
-        mehr | D32 = TextBreite(ui; »mehr«; /Fließtext; fs).
-        weniger | D32 = TextBreite(ui; »weniger«; /Fließtext; fs).
+        mehr | D32 = TextBreite(ui; ego/ui/Sprache()/stufe_mehr; /Fließtext; fs).
+        weniger | D32 = TextBreite(ui; ego/ui/Sprache()/stufe_weniger; /Fließtext; fs).
         mit_worten | Bool = frei >= skala_b + mehr + weniger + 16,0.
         SchreibeAn(ui; z; summe; gx; ky + ks * 0,5; /Anfang; /Fließtext; fs; ui/Farbe(/TextSekundär)).
-        wenn mit_worten { SchreibeAn(ui; z; »mehr«; rechts; ky + ks * 0,5; /Ende; /Fließtext; fs; gedämpft). rechts -= mehr + 8,0. }
+        wenn mit_worten { SchreibeAn(ui; z; ego/ui/Sprache()/stufe_mehr; rechts; ky + ks * 0,5; /Ende; /Fließtext; fs; gedämpft). rechts -= mehr + 8,0. }
         wenn frei >= skala_b
         {
             für s | 0..WÄRME_STUFEN
@@ -569,7 +570,7 @@ impl Maler für KalenderwärmeMaler
                 z/RundRechteck({ /x = rechts - skala_b + D32(s) * (ks + 4,0); /y = ky; /breite = ks; /höhe = ks }; rund; stufen[N64(s)]).
             }
         }
-        wenn mit_worten { SchreibeAn(ui; z; »weniger«; rechts - skala_b - 8,0; ky + ks * 0,5; /Ende; /Fließtext; fs; gedämpft). }
+        wenn mit_worten { SchreibeAn(ui; z; ego/ui/Sprache()/stufe_weniger; rechts - skala_b - 8,0; ky + ks * 0,5; /Ende; /Fließtext; fs; gedämpft). }
     }
 }
 
@@ -1013,7 +1014,7 @@ impl Wieland
         wenn im_ring
         {
             k | N64 = N64(stelle).
-            zeilen | [1]HinweisZeile = { { /name = »Fortschritt«; /wert = AnteilText(ego; D64(ringe[k]/wert); 1,0); /farbe = farben[k] } }.
+            zeilen | [1]HinweisZeile = { { /name = ego/Sprache()/fortschritt; /wert = AnteilText(ego; D64(ringe[k]/wert); 1,0); /farbe = farben[k] } }.
             DiagrammHinweis(ego; ringe[k]/name; zeilen; hx; hy).
         }
         ergo erg.
@@ -1031,7 +1032,7 @@ impl Wieland
         wenn zelle >= 10,0 { spalt = 3,0. }
         voll | Farbe = ego/Farbe(FarbtonToken(stil/farbe)).
         m | *KalenderwärmeMaler = Bilddaten(ego; KalenderwärmeMaler; {
-            /ui = ego; /werte = KopiereFeld(ego; werte); /start = start; /erster = N64(start/Wochentag()); /zelle = zelle; /spalt = spalt;
+            /ui = ego; /werte = KopiereFeld(ego; werte); /start = start; /erster = N64((start/Wochentag() - ego/Sprache()/wochenbeginn + 7) % 7); /zelle = zelle; /spalt = spalt;
             /farbe = voll; /form = KopiereForm(ego; stil/form); /einheit = ego/KopiereText(stil/einheit); /auftritt = d/auftritt
         }).
         für k | 0..werte/länge
@@ -1070,14 +1071,14 @@ impl Wieland
         wenn stelle >= 0
         {
             tag | Datum = start + { /tage = stelle }.
-            name | Text = »Wert«.
+            name | Text = ego/Sprache()/wert.
             wenn m/einheit/länge > 0 { name = m/einheit. }
             zeilen | [1]HinweisZeile = { { /name = name; /wert = »–« } }.
             wenn IstWert(werte[N64(stelle)])
             {
                 zeilen[0] = { /name = name; /wert = WertText(ego; D64(werte[N64(stelle)]); m/form); /farbe = WärmeFarbe(ego; voll; m/Stufe(N64(stelle))) }.
             }
-            DiagrammHinweis(ego; TextFormat(ego; »{}, {}«; WochentagKurz(tag/Wochentag()); tag); zeilen; hx; hy).
+            DiagrammHinweis(ego; TextFormat(ego; »{}, {}«; ego/Sprache()/Wochentag(tag/Wochentag()); DatumText(ego; tag)); zeilen; hx; hy).
         }
         ergo erg.
     }
@@ -1149,7 +1150,7 @@ impl Wieland
         maler | *dyn Maler = m.
 
         anzeige | Text = WertText(ego; belegt; form).
-        wenn stil/gesamt > 0,0 { anzeige = TextFormat(ego; »{} von {}«; anzeige; WertText(ego; D64(stil/gesamt); form)). }
+        wenn stil/gesamt > 0,0 { anzeige = MusterText(ego; ego/Sprache()/von; anzeige; WertText(ego; D64(stil/gesamt); form)). }
         wenn erg/schwebt >= 0
         {
             e | Belegungsteil = teile[N64(erg/schwebt)].
@@ -1180,7 +1181,7 @@ impl Wieland
                     }
                     wenn D64(stil/gesamt) > belegt
                     {
-                        name | Text = »Frei«.
+                        name | Text = ego/Sprache()/frei.
                         wenn stil/frei/länge > 0 { name = stil/frei. }
                         BelegungLegende(ego; 0; name; WertText(ego; D64(stil/gesamt) - belegt; form); { /grund = bahn }).
                     }

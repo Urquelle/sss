@@ -372,7 +372,7 @@ impl TabellenRahmen
             wenn h > 0,0 { füllung = FarbeMischen(füllung; ui/Farbe(/Schweben); h). }
         }
         wenn stil/gewählt { füllung = ui/Farbe(/AkzentLeise). }
-        wenn ui/zugang_an ∧ aktiv { ui/MeldeZugang(id; /Zeile; TextFormat(ui; »Zeile {}«; ego/daten_nr)). }
+        wenn ui/zugang_an ∧ aktiv { ui/MeldeZugang(id; /Zeile; MusterText(ui; ego/ui/Sprache()/zeile_nummer; ego/daten_nr)). }
         ego/ÖffneZeile(id; aktiv; stil/gewählt; füllung; i).
         ego/winkel = unwahr.
         ergo i/geklickt.
@@ -409,7 +409,7 @@ impl TabellenRahmen
         }
         h | D32 = ui/Schweben(id; i/schwebt).
         füllung | Farbe = FarbeMischen(ui/Farbe(/FlächeGedämpft); ui/Farbe(/Schweben); h).
-        wenn ui/zugang_an ∧ aktiv { ui/MeldeZugang(id; /Zeile; TextFormat(ui; »Gruppe {}«; ego/gruppen_nr)). }
+        wenn ui/zugang_an ∧ aktiv { ui/MeldeZugang(id; /Zeile; MusterText(ui; ego/ui/Sprache()/gruppe_nummer; ego/gruppen_nr)). }
         ego/ÖffneZeile(id; aktiv; stil/gewählt; füllung; i).
         ## die Streifen beginnen nach jeder Gruppe neu
         ego/streifen = 0.
@@ -1521,7 +1521,7 @@ impl DatenrasterRahmen
         fid | Kennung = 0.
         mit ui/Kennungsbereich(»bearbeiten«)
         {
-            fid = ui/Kennung(»feld«).
+            fid = ui/Kennung(»###feld«).
         }
         wenn z/bearb_neu
         {
@@ -1540,7 +1540,7 @@ impl DatenrasterRahmen
         fe | TextfeldErgebnis = {}.
         mit ui/Kennungsbereich(»bearbeiten«)
         {
-            fe = ui/Textfeld(»feld«; &z/puffer; { /eigene_eingabe = wahr; /größe = /Klein; /rahmenlos = wahr }).
+            fe = ui/Textfeld(Beschriftet(ego/ui; ego/ui/Sprache()/wert; »#feld«); &z/puffer; { /eigene_eingabe = wahr; /größe = /Klein; /rahmenlos = wahr }).
         }
         fokus | Bool = ui/HatFokus(fid).
         fertig | Bool = fe/bestätigt ∨ (z/bearb_fokus ∧ ¬fokus).
@@ -1629,8 +1629,8 @@ impl Wieland
                 wenn ¬stil/ohne_suche
                 {
                     p | Text = stil/platzhalter.
-                    wenn p/länge == 0 { p = »Suchen …«. }
-                    fe | TextfeldErgebnis = ego/Textfeld(»suche«; suche; { /eigene_eingabe = wahr;
+                    wenn p/länge == 0 { p = ego/Sprache()/suchen. }
+                    fe | TextfeldErgebnis = ego/Textfeld(Beschriftet(ego; ego/Sprache()/suchen; »#suche«); suche; { /eigene_eingabe = wahr;
                         /breite = /Punkt(220,0); /größe = /Klein; /platzhalter = p; /symbol = /Etwas(/Suche)
                     }).
                     wenn fe/geändert { erg = wahr. }
@@ -1654,10 +1654,10 @@ impl Wieland
                             gewählt += 1.
                         }
                     }
-                    anzeige | Text = TextFormat(ego; »{}: alle«; feld/name).
+                    anzeige | Text = MusterText(ego; ego/Sprache()/filter_alle; feld/name).
                     wenn gewählt == 1 { anzeige = TextFormat(ego; »{}: {}«; feld/name; erster). }
                     wenn gewählt == 2 { anzeige = TextFormat(ego; »{}: {}, {}«; feld/name; erster; zweiter). }
-                    wenn gewählt > 2 { anzeige = TextFormat(ego; »{}: {} gewählt«; feld/name; gewählt). }
+                    wenn gewählt > 2 { anzeige = MusterText(ego; ego/Sprache()/filter_gewählt; feld/name; gewählt). }
                     marke | Text = TextFormat(ego; »{}###marke-{}«; anzeige; f).
                     mid | Kennung = ego/Kennung(marke).
                     mz | *MenüZustand = Zustand(ego; MenüZustand; ego/KennungAus(mid; »menü-zustand«)).
@@ -1684,7 +1684,7 @@ impl Wieland
                             }
                         }
                         m/Trenner().
-                        wenn m/Eintrag(»Filter entfernen##entfernen«; { /symbol = /Etwas(/Kreuz) })
+                        wenn m/Eintrag(Beschriftet(ego; ego/Sprache()/filter_entfernen; »entfernen«); { /symbol = /Etwas(/Kreuz) })
                         {
                             wenn masken[N64(f)] != 0 { erg = wahr. }
                             masken[N64(f)] = 0.
@@ -1705,7 +1705,7 @@ impl Wieland
                 }
                 wenn frei
                 {
-                    mit m |= ego/Menüknopf(»Filter##neu«; { /art = /Geist; /größe = /Klein; /symbol = /Etwas(/Filter) })
+                    mit m |= ego/Menüknopf(Beschriftet(ego; ego/Sprache()/filter; »neu«); { /art = /Geist; /größe = /Klein; /symbol = /Etwas(/Filter) })
                     {
                         für f | 0..n_felder
                         {
@@ -1728,7 +1728,7 @@ impl Wieland
                 }
                 wenn etwas
                 {
-                    wenn ego/Knopf(»Zurücksetzen##zurück«; { /art = /Geist; /größe = /Klein })
+                    wenn ego/Knopf(Beschriftet(ego; ego/Sprache()/zurücksetzen; »zurück«); { /art = /Geist; /größe = /Klein })
                     {
                         suche/Leeren().
                         für f | 0..n_felder { masken[N64(f)] = 0. }

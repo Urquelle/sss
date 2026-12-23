@@ -35,7 +35,7 @@ TerminalPrüfen || (ui | *Wieland)
     annahme(¬erg/unterbrochen).
 
     ## Eingabezeile fokussieren, Befehl "ls" tippen und absenden
-    eid | Kennung = ui/KennungAus(ui/Kennung(»term«); »eingabe«).
+    eid | Kennung = ui/KennungAus(ui/Kennung(»term«); »###eingabe«).
     ui/FordereFokus(eid).
     ui/TextEingabe(108).   ## 'l'
     ui/TextEingabe(115).   ## 's'
@@ -123,7 +123,7 @@ ProtokollPrüfen || (ui | *Wieland)
     annahme(zw_log/länge > 40).
 
     ## Leeren-Knopf klicken
-    leer_id | Kennung = ui/KennungAus(ui/Kennung(»log«); »leeren«).
+    leer_id | Kennung = ui/KennungAus(ui/Kennung(»log«); »###leeren«).
     weiche ui/Vorbild(leer_id)
     {
         /Etwas(r) =>

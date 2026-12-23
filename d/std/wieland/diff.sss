@@ -210,6 +210,7 @@ DiffBaueZeilen || (ui | *Wieland; z | *DiffZustand; nebeneinander | Bool; kontex
 
 DiffInhalt || schablone
 {
+    worte | *Sprachtafel.
     satz | *Schriftsatz.
     alt, neu | Text.
     z | *DiffZustand.
@@ -281,7 +282,7 @@ impl Maler für DiffInhalt
                     pos | N64 = 16.
                     solange wahr { pos -= 1. puf[pos] = N8(48 + n_s % 10). n_s = n_s : 10. wenn n_s == 0 { raus. } }
                     num_t | Text = BytesAlsText(puf[pos..16]).
-                    zeichner/TextMittig(ego/satz; »… unveränderte Zeilen einblenden …«;
+                    zeichner/TextMittig(ego/satz; ego/worte/zeilen_einblenden;
                                         { /x = rechteck/x + 12,0; /y = y; /breite = rechteck/breite - 24,0; /höhe = ego/lh };
                                         &ts; ego/num_c).
                     zeichner/TextMittig(ego/satz; num_t;
@@ -649,13 +650,13 @@ impl Wieland
                                   { /größe = t/text_xs }; ego/Farbe(/TextGedämpft)).
                     mit ego/Kennungsbereich(beschriftung)
                     {
-                        wenn ego/Symbolknopf(»vorher«; /WinkelOben; { /art = /Geist; /größe = /Klein })
+                        wenn ego/Symbolknopf(Beschriftet(ego; ego/Sprache()/vorherige_änderung; »#vorher«); /WinkelOben; { /art = /Geist; /größe = /Klein })
                         {
                             z/wunsch_block = z/aktuell - 1.
                             wenn z/wunsch_block < 0 { z/wunsch_block = G32(z/blöcke/länge) - 1. }
                             z/hat_wunsch = wahr.
                         }
-                        wenn ego/Symbolknopf(»nächster«; /WinkelUnten; { /art = /Geist; /größe = /Klein })
+                        wenn ego/Symbolknopf(Beschriftet(ego; ego/Sprache()/nächste_änderung; »#nächster«); /WinkelUnten; { /art = /Geist; /größe = /Klein })
                         {
                             z/wunsch_block = (z/aktuell + 1) % G32(z/blöcke/länge).
                             z/hat_wunsch = wahr.
@@ -670,6 +671,7 @@ impl Wieland
             wenn dunkel { entf_a = 0,16. hinzu_a = 0,15. wort_a = 0,34. }
 
             maler_daten | *DiffInhalt = Bilddaten(ego; DiffInhalt; {
+                /worte = ego/Sprache();
                 /satz = sk; /alt = ego/KopiereText(alt); /neu = ego/KopiereText(neu);
                 /z = z; /zeilen = zeilen; /erste = erste; /anzahl = sicht_n;
                 /nebeneinander = nebeneinander; /sprache = SyntaxSpracheAusName(stil/sprache);

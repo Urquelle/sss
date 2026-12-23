@@ -470,6 +470,7 @@ ZeitleisteSortiereSpur || (sp | *ZeitleistenSpur; aktueller | *G32)
 
 ZeitleistenMaler || schablone
 {
+    worte | *Sprachtafel.
     spuren | []ZeitleistenSpur.
     sichtbar | []G32.
     zeit | D32.
@@ -523,7 +524,7 @@ impl Maler für ZeitleistenMaler
         z/Linie(zeit_x; r/y; zeit_x; r/y + r/höhe; 1,0; t/Farbe(/Rahmen); /Gerade).
 
         ts_kopf | Textstil = { /rolle = /Mittel; /größe = t/Schriftgröße(11,5); /ellipsis = wahr }.
-        z/TextMittig(ego/satz; »Spuren«; { /x = r/x + 10,0; /y = r/y; /breite = lb - 16,0; /höhe = ZEIT_KOPF_H }; &ts_kopf; t/Farbe(/TextSekundär)).
+        z/TextMittig(ego/satz; ego/worte/spuren; { /x = r/x + 10,0; /y = r/y; /breite = lb - 16,0; /höhe = ZEIT_KOPF_H }; &ts_kopf; t/Farbe(/TextSekundär)).
 
         ## Zeitlineal und Markierungen
         mit z/Beschneide({ /x = zeit_x; /y = r/y; /breite = zeit_b; /höhe = r/höhe })
@@ -988,7 +989,7 @@ impl Wieland
             wenn z/gewählt >= 0 ∧ N64(z/gewählt) < n
             {
                 gi | N64 = N64(z/gewählt).
-                arten | [4]Text = { »Weich«; »Frei«; »Linear«; »Stufe« }.
+                arten | [4]Text = { ego/Sprache()/kurve_weich; ego/Sprache()/kurve_frei; ego/Sprache()/kurve_linear; ego/Sprache()/kurve_stufe }.
                 wahl | G32 = weiche schlüssel[gi]/art
                 {
                     /Weich  => 0.
@@ -1015,7 +1016,7 @@ impl Wieland
                         ego/Textblatt(info; { /rolle = /Festbreite; /größe = ego/Maße()/Schriftgröße(11,5) }; ego/palette/Farbe(/TextSekundär)).
                         wenn n > 2
                         {
-                            wenn ego/Knopf(»Entfernen##kentf«; { /art = /Gefahr; /größe = /Klein }) { entferne_wunsch = wahr. }
+                            wenn ego/Knopf(Beschriftet(ego; ego/Sprache()/entfernen; »kentf«); { /art = /Gefahr; /größe = /Klein }) { entferne_wunsch = wahr. }
                         }
                     }
                 }
@@ -1556,6 +1557,7 @@ impl Wieland
         }
 
         m | *ZeitleistenMaler = Bilddaten(ego; ZeitleistenMaler; {
+            /worte = ego/Sprache();
             /spuren = spuren;
             /sichtbar = sicht_feld;
             /zeit = *zeit;

@@ -323,7 +323,10 @@ Palettenvorgabe || schablone
 - Bei hohem Kontrast im System hat Schrift mindestens 7 : 1 und jeder Rand 3 : 1. `t/stdlib/wieland_bedienung_kontrast.sss` prüft alle Akzente und 76 Hausfarben in beiden Modi und Kontraststufen.
 
 - **System:** `Fenster/Systemwerte()` liefert Doppelklickzeit, Radzeilen, Textfaktor und hohen Kontrast. Die App-Schale reicht sie weiter. (*Umgesetzt mit `sss-h38z.10`: Der Kern hält sie in `ui/system`; Doppelklick und Mausrad richten sich danach.*)
-- **Sprache:** Eine `Sprachtafel` enthält alle eingebauten Texte, Zahlenform und Wochenbeginn. Deutsch ist der Standard, Englisch liegt bei.
+- **Sprache:** Eine `Sprachtafel` enthält alle eingebauten Texte, Zahlenform und Wochenbeginn. Deutsch ist der Standard, Englisch liegt bei. (*Umgesetzt mit `sss-h38z.10`* in `sprachtafel.sss`: `ui/SetzeSprache`, `ui/Sprache()`, `MusterText`, `DatumText`.)
+  - Englisch schreibt das Datum nach ISO 8601 und beginnt die Woche am Montag. So ist es in jedem englischsprachigen Land eindeutig; wer Sonntag will, kopiert die Tafel und ändert `wochenbeginn`.
+  - Der Ersteller prüft nur Formattexte, die als Literal dastehen. `t/stdlib/wieland_bedienung_sprache.sss` vergleicht deshalb über die Selbstwahrnehmung jedes Feld beider Tafeln: nichts leer, gleiche Platzhalter.
+  - Nicht übersetzt sind die Namen der HTTP-Antworten (sie sind überall englisch), die Lage der Tasten in `Tastenbelegung` (deutsche Tastatur) und Meldungen an den Entwickler.
 - **App-Schale:** `Schließwunsch` (*umgesetzt mit `sss-h38z.5`*: Mit `Anwendungsstil/mit_schließwunsch` bleibt das Fenster offen, bis das Programm `Beenden` ruft), dazu Titel, Symbol, Mindestgröße und Vollbild (*umgesetzt mit `sss-h38z.10`*: `SetzeTitel`, `SetzeSymbol`, `SetzeMindestgröße`, `SetzeVollbild` am `Fenster`, Vorgaben im `Anwendungsstil`).
 
 ### 6.9 Hilfsmittel und Eingabemethoden

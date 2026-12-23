@@ -157,23 +157,23 @@ impl Wieland
                             {
                                 an | Bool = ¬p/aus.
                                 wenn ego/Kontrollkästchen(»##an«; &an; { /deaktiviert = stil/nur_lesen }) { p/aus = ¬an. erg = wahr. }
-                                ego/MeldeZugang(ego/Kennung(»##an«); /Unbekannt; »Verwenden«).
+                                ego/MeldeZugang(ego/Kennung(»##an«); /Unbekannt; ego/Sprache()/verwenden).
                             }
                             wenn ego/PaarFelder(&p/schlüssel; &p/inhalt; { /geheim = p/geheim; /eng = eng }; &stil) { erg = wahr. }
                             wenn ¬stil/ohne_schloss
                             {
                                 symbol | SymbolArt = /SchlossOffen.
-                                name | Text = »Wert verbergen##schloss«.
+                                name | Text = Beschriftet(ego; ego/Sprache()/wert_verbergen; »schloss«).
                                 farbe | FarbToken = /TextGedämpft.
-                                wenn p/geheim { symbol = /Schloss. name = »Wert zeigen##schloss«. farbe = /TextSekundär. }
+                                wenn p/geheim { symbol = /Schloss. name = Beschriftet(ego; ego/Sprache()/wert_zeigen; »schloss«). farbe = /TextSekundär. }
                                 wenn ego/Kleinknopf(name; symbol; farbe) { p/geheim = ¬p/geheim. ego/Animiert(). }
                             }
-                            wenn ¬stil/nur_lesen ∧ ego/Kleinknopf(»Entfernen«; /Kreuz) { weg = G32(i). }
+                            wenn ¬stil/nur_lesen ∧ ego/Kleinknopf(ego/Sprache()/entfernen; /Kreuz) { weg = G32(i). }
                         }
                     }
                     mangel | Text = »«.
-                    wenn werte/IstDoppelt(i) { mangel = »Schlüssel doppelt verwendet«. }
-                    sonst wenn ¬p/aus ∧ p/schlüssel/AlsText()/Enthält(» «) { mangel = »Schlüssel enthält Leerzeichen«. }
+                    wenn werte/IstDoppelt(i) { mangel = ego/Sprache()/schlüssel_doppelt. }
+                    sonst wenn ¬p/aus ∧ p/schlüssel/AlsText()/Enthält(» «) { mangel = ego/Sprache()/schlüssel_leerzeichen. }
                     wenn mangel/länge > 0
                     {
                         mit ego/Zeile({ /quer = /Mitte; /abstand = 6,0; /innen = { /anfang = 32,0 } })
@@ -222,8 +222,8 @@ impl Wieland
         erg | Bool = unwahr.
         links | Text = stil/schlüssel_platzhalter.
         rechts | Text = stil/wert_platzhalter.
-        wenn links/länge == 0 { links = »Schlüssel«. }
-        wenn rechts/länge == 0 { rechts = »Wert«. }
+        wenn links/länge == 0 { links = ego/Sprache()/schlüssel. }
+        wenn rechts/länge == 0 { rechts = ego/Sprache()/wert. }
         k | Kastenstil = { /art = /Zeile; /breite = /Füllen; /abstand = 6,0 }.
         wenn lage/eng { k/art = /Spalte. }
         mit ego/Kasten(k)
@@ -231,8 +231,8 @@ impl Wieland
             oben | Maß = /Anteil(2,0).
             unten | Maß = /Anteil(3,0).
             wenn lage/eng { oben = /Füllen. unten = /Füllen. }
-            wenn ego/Textfeld(»schlüssel«; schlüssel; { /eigene_eingabe = wahr; /breite = oben; /größe = /Klein; /platzhalter = links; /deaktiviert = stil/nur_lesen })/geändert { erg = wahr. }
-            wenn ego/Textfeld(»wert«; inhalt; { /eigene_eingabe = wahr; /breite = unten; /größe = /Klein; /platzhalter = rechts; /passwort = lage/geheim; /deaktiviert = stil/nur_lesen })/geändert { erg = wahr. }
+            wenn ego/Textfeld(Beschriftet(ego; ego/Sprache()/schlüssel; »#schlüssel«); schlüssel; { /eigene_eingabe = wahr; /breite = oben; /größe = /Klein; /platzhalter = links; /deaktiviert = stil/nur_lesen })/geändert { erg = wahr. }
+            wenn ego/Textfeld(Beschriftet(ego; ego/Sprache()/wert; »#wert«); inhalt; { /eigene_eingabe = wahr; /breite = unten; /größe = /Klein; /platzhalter = rechts; /passwort = lage/geheim; /deaktiviert = stil/nur_lesen })/geändert { erg = wahr. }
         }
         ergo erg.
     }
@@ -427,20 +427,20 @@ impl Wieland
         {
             mit ego/Zeile({ /kennung = id; /breite = breite; /quer = /Mitte; /abstand = 8,0 })
             {
-                wenn ego/Auswahlfeld(»methode«; methoden; methode; { /breite = /Punkt(116,0) }) { erg/geändert = wahr. }
-                f | TextfeldErgebnis = ego/Textfeld(»adresse«; adresse; { /eigene_eingabe = wahr; /platzhalter = platzhalter }).
+                wenn ego/Auswahlfeld(Beschriftet(ego; ego/Sprache()/methode; »#methode«); methoden; methode; { /breite = /Punkt(116,0) }) { erg/geändert = wahr. }
+                f | TextfeldErgebnis = ego/Textfeld(Beschriftet(ego; ego/Sprache()/adresse; »#adresse«); adresse; { /eigene_eingabe = wahr; /platzhalter = platzhalter }).
                 wenn f/geändert { erg/geändert = wahr. }
                 wenn stil/lädt
                 {
                     k | KnopfStil = { /symbol = /Etwas(/Kreuz) }.
-                    wenn eng { erg/abbrechen = ego/Symbolknopf(»Abbrechen«; /Kreuz; k). } sonst { erg/abbrechen = ego/Knopf(»Abbrechen«; k). }
+                    wenn eng { erg/abbrechen = ego/Symbolknopf(ego/Sprache()/abbrechen; /Kreuz; k). } sonst { erg/abbrechen = ego/Knopf(ego/Sprache()/abbrechen; k). }
                 }
                 sonst
                 {
                     leer | Bool = adresse/AlsText()/Zuschneiden()/länge == 0.
                     k | KnopfStil = { /art = /Primär; /symbol = /Etwas(/Senden); /deaktiviert = leer }.
                     gedrückt | Bool = unwahr.
-                    wenn eng { gedrückt = ego/Symbolknopf(»Senden«; /Senden; k). } sonst { gedrückt = ego/Knopf(»Senden«; k). }
+                    wenn eng { gedrückt = ego/Symbolknopf(ego/Sprache()/senden; /Senden; k). } sonst { gedrückt = ego/Knopf(ego/Sprache()/senden; k). }
                     erg/senden = ¬leer ∧ (gedrückt ∨ f/bestätigt).
                 }
             }
@@ -454,7 +454,7 @@ impl Wieland
     {
         t | *Farbtafel = ego/Maße().
         art | Abzeichenart = /Gefahr.
-        text | Text = »Keine Antwort«.
+        text | Text = ego/Sprache()/keine_antwort.
         wenn status > 0
         {
             wenn status < 200 { art = /Neutral. }
@@ -533,14 +533,14 @@ SchnittstellenErgebnis || schablone
 
 ENDPUNKT_ZEILE || 34,0.
 
-ParameterortText || (ort | Parameterort) -> Text
+ParameterortText || (ui | *Wieland; ort | Parameterort) -> Text
 {
     ergo weiche ort
     {
-        /Pfad => »Pfad«.
-        /Abfrage => »Abfrage«.
-        /Kopf => »Kopf«.
-        /Inhalt => »Inhalt«.
+        /Pfad => ui/Sprache()/ort_pfad.
+        /Abfrage => ui/Sprache()/ort_abfrage.
+        /Kopf => ui/Sprache()/ort_kopf.
+        /Inhalt => ui/Sprache()/ort_inhalt.
     }.
 }
 
@@ -576,7 +576,7 @@ impl Wieland
             passt[i] = suche/länge == 0 ∨ e/pfad/Enthält(suche; v) ∨ e/methode/Enthält(suche; v) ∨ e/kurz/Enthält(suche; v).
             wenn ¬passt[i] { weiter. }
             name | Text = e/gruppe.
-            wenn name/länge == 0 { name = »Sonstige«. }
+            wenn name/länge == 0 { name = ego/Sprache()/sonstige. }
             schlüssel[i] = KennungVonText(name; KENNUNG_SAAT).
             weiche stellen/Hole(schlüssel[i])
             {
@@ -619,12 +619,12 @@ impl Wieland
             {
                 mit ego/Zeile({ /breite = /Füllen; /innenabstand = 6,0 })
                 {
-                    ego/Textfeld(»Endpunkte suchen«; &z/suche; { /eigene_eingabe = wahr; /größe = /Klein; /platzhalter = »Endpunkte suchen«; /symbol = /Etwas(/Suche) }).
+                    ego/Textfeld(ego/Sprache()/endpunkte_suchen; &z/suche; { /eigene_eingabe = wahr; /größe = /Klein; /platzhalter = ego/Sprache()/endpunkte_suchen; /symbol = /Etwas(/Suche) }).
                 }
                 ego/Trennlinie().
                 wenn zeilen/länge == 0
                 {
-                    wenn n == 0 { ego/LeereListe(höhe; »Keine Endpunkte«). } sonst { ego/LeereListe(höhe; »Nichts passt zur Suche«). }
+                    wenn n == 0 { ego/LeereListe(höhe; ego/Sprache()/keine_endpunkte). } sonst { ego/LeereListe(höhe; ego/Sprache()/nichts_zur_suche). }
                 }
                 sonst
                 {
@@ -684,7 +684,7 @@ impl Wieland
                 ego/Textblatt(e/methode; { /rolle = /Festbreite; /größe = t/text_xs }; ton).
             }
             ego/EndpunktPfad(e).
-            wenn e/veraltet { ego/Abzeichen(»veraltet«; /Warnung). }
+            wenn e/veraltet { ego/Abzeichen(ego/Sprache()/veraltet; /Warnung). }
             wenn eng { ego/Dehner(). }
             sonst { ego/Textblatt(e/kurz; { /größe = t/text_sm; /ellipsis = wahr; /max_zeilen = 1; /ausrichtung = /Ende }; ego/Farbe(/TextGedämpft); { /breite = /Füllen }). }
         }
@@ -735,16 +735,16 @@ impl Wieland
             {
                 wenn N64(ze/teil) == e/parameter/länge
                 {
-                    wenn e/parameter/länge == 0 { ego/Textblatt(»Keine Parameter«; { /größe = t/text_sm }; ego/Farbe(/TextGedämpft)). }
+                    wenn e/parameter/länge == 0 { ego/Textblatt(ego/Sprache()/keine_parameter; { /größe = t/text_sm }; ego/Farbe(/TextGedämpft)). }
                     ego/Dehner().
-                    erg = ego/Knopf(»Ausprobieren«; { /größe = /Klein; /symbol = /Etwas(/Abspielen) }).
+                    erg = ego/Knopf(ego/Sprache()/ausprobieren; { /größe = /Klein; /symbol = /Etwas(/Abspielen) }).
                 }
                 sonst
                 {
                     p | *Endpunktparameter = &e/parameter[N64(ze/teil)].
                     ego/Textblatt(p/name; { /rolle = /Festbreite; /größe = t/text_sm }; ego/Farbe(/Vordergrund)).
-                    wenn p/pflicht { ego/Abzeichen(»Pflicht«; /Gefahr). }
-                    ego/Textblatt(TextFormat(ego; »{} · {}«; p/typ; ParameterortText(p/ort)); { /größe = t/text_xs }; ego/Farbe(/TextGedämpft)).
+                    wenn p/pflicht { ego/Abzeichen(ego/Sprache()/pflicht; /Gefahr). }
+                    ego/Textblatt(TextFormat(ego; »{} · {}«; p/typ; ParameterortText(ego; p/ort)); { /größe = t/text_xs }; ego/Farbe(/TextGedämpft)).
                     wenn eng { ego/Dehner(). }
                     sonst { ego/Textblatt(p/beschreibung; { /größe = t/text_sm; /ellipsis = wahr; /max_zeilen = 1; /ausrichtung = /Ende }; ego/Farbe(/TextSekundär); { /breite = /Füllen }). }
                 }
@@ -841,8 +841,8 @@ impl Wieland
             {
                 mit ego/Zeile({ /breite = /Füllen; /quer = /Mitte; /abstand = 0,0; /innen = { /anfang = 8,0; /ende = 14,0; /oben = 8,0; /unten = 8,0 } })
                 {
-                    ego/Textfeld(»Funktionen suchen«; &z/suche; { /eigene_eingabe = wahr; /größe = /Klein; /platzhalter = »Funktionen suchen«; /symbol = /Etwas(/Suche) }).
-                    wenn eng { ego/Abstand(8,0). ego/Segmentauswahl(»umgebung«; umgebungen; &z/spalte). }
+                    ego/Textfeld(ego/Sprache()/funktionen_suchen; &z/suche; { /eigene_eingabe = wahr; /größe = /Klein; /platzhalter = ego/Sprache()/funktionen_suchen; /symbol = /Etwas(/Suche) }).
+                    wenn eng { ego/Abstand(8,0). ego/Segmentauswahl(Beschriftet(ego; ego/Sprache()/umgebung_wort; »#umgebung«); umgebungen; &z/spalte). }
                     sonst
                     {
                         ego/Abstand(14,0).
@@ -855,7 +855,7 @@ impl Wieland
                 ego/Trennlinie().
                 wenn gezeigt/länge == 0
                 {
-                    wenn funktionen/länge == 0 { ego/LeereListe(zh * 2,0; »Keine Funktionen«). } sonst { ego/LeereListe(zh * 2,0; »Nichts passt zur Suche«). }
+                    wenn funktionen/länge == 0 { ego/LeereListe(zh * 2,0; ego/Sprache()/keine_funktionen). } sonst { ego/LeereListe(zh * 2,0; ego/Sprache()/nichts_zur_suche). }
                 }
                 sonst
                 {
@@ -922,7 +922,7 @@ impl Wieland
     {
         erg | Bool = unwahr.
         kid | Kennung = ego/Kennung(TextFormat(ego; »anteil{}«; u)).
-        i | Interaktion = ego/KnopfKern(kid; TextFormat(ego; »{} %«; s/anteil); { /art = /Geist; /größe = /Klein; /deaktiviert = nur_lesen }; { /an = s/anteil < 100 }).
+        i | Interaktion = ego/KnopfKern(kid; MusterText(ego; ego/Sprache()/prozent; s/anteil); { /art = /Geist; /größe = /Klein; /deaktiviert = nur_lesen }; { /an = s/anteil < 100 }).
         dieser | Bool = a/funktion == nr ∧ a/umgebung == u.
         wenn i/geklickt
         {
@@ -938,18 +938,18 @@ impl Wieland
             {
                 mit ego/Zeile({ /breite = /Füllen; /quer = /Mitte })
                 {
-                    ego/Textblatt(»Anteil der Benutzer«; { /rolle = /Mittel; /größe = ego/Maße()/text_sm }; ego/Farbe(/Vordergrund); { /breite = /Füllen }).
-                    ego/Nebentext(TextFormat(ego; »{} %«; s/anteil)).
+                    ego/Textblatt(ego/Sprache()/anteil_benutzer; { /rolle = /Mittel; /größe = ego/Maße()/text_sm }; ego/Farbe(/Vordergrund); { /breite = /Füllen }).
+                    ego/Nebentext(MusterText(ego; ego/Sprache()/prozent; s/anteil)).
                 }
                 prozent | D32 = D32(s/anteil).
-                wenn ego/Schieberegler(»regler«; &prozent; 1,0; 100,0; 1,0) { s/anteil = G32(Runde(prozent)). erg = wahr. }
+                wenn ego/Schieberegler(Beschriftet(ego; ego/Sprache()/anteil_benutzer; »#regler«); &prozent; 1,0; 100,0; 1,0) { s/anteil = G32(Runde(prozent)). erg = wahr. }
                 mit ego/Zeile({ /breite = /Füllen; /abstand = 4,0 })
                 {
                     stufen | [5]G32 = { 1; 5; 25; 50; 100 }.
                     für j | 0..5
                     {
                         wahl | G32 = stufen[N64(j)].
-                        text | Text = TextFormat(ego; »{} %«; wahl).
+                        text | Text = MusterText(ego; ego/Sprache()/prozent; wahl).
                         ki | Interaktion = ego/Bediene(ego/Kennung(text)).
                         wenn ego/Stufenknopf(ego/Kennung(text); text; &ki; s/anteil == wahl) { s/anteil = wahl. erg = wahr. }
                     }

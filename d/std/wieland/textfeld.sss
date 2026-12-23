@@ -64,14 +64,14 @@ Texteingabe || variante(N8)
 }
 
 ##* Ob `filter` das Zeichen `c` annimmt
-Erlaubt || (filter | Texteingabe; c | Zeichen) -> Bool
+Erlaubt || (ui | *Wieland; filter | Texteingabe; c | Zeichen) -> Bool
 {
     weiche filter
     {
         /Alles => { ergo c >= 32 ∧ c != 127. }
         /Ziffern => { ergo c >= 48 ∧ c <= 57. }
         /Ganzzahl => { ergo (c >= 48 ∧ c <= 57) ∨ c == 45. }
-        /Dezimal => { ergo (c >= 48 ∧ c <= 57) ∨ c == 44 ∨ c == 45. }
+        /Dezimal => { ergo (c >= 48 ∧ c <= 57) ∨ c == ui/Dezimaltrenner() ∨ c == 45. }
     }
     unerreichbar.
 }
@@ -432,8 +432,8 @@ impl Wieland
                             ## ein Zeilenumbruch bleibt einer; aus Wagenrücklauf plus Zeilenvorschub wird einer
                             wenn b == 10 ∨ j + 1 >= zw/länge ∨ zw/daten[N64(j) + 1] != 10 { einzeilig/AnhängenText(»\n«). }
                         }
-                        sonst wenn b == 10 ∨ b == 13 ∨ b == 9 { wenn Erlaubt(art/filter; 32) { einzeilig/AnhängenText(» «). } }
-                        sonst wenn Erlaubt(art/filter; Zeichen(b)) { einzeilig/AnhängenText(zw/Teiltext(N64(j); N64(j) + 1)). }
+                        sonst wenn b == 10 ∨ b == 13 ∨ b == 9 { wenn Erlaubt(ego; art/filter; 32) { einzeilig/AnhängenText(» «). } }
+                        sonst wenn Erlaubt(ego; art/filter; Zeichen(b)) { einzeilig/AnhängenText(zw/Teiltext(N64(j); N64(j) + 1)). }
                     }
                     von | N64 = Min(z/cursor; z/anker).
                     bis | N64 = Max(z/cursor; z/anker).
@@ -597,8 +597,9 @@ impl Wieland
                 für j | 0..ego/eingabe/zeichen/länge
                 {
                     c | Zeichen = ego/eingabe/zeichen[N64(j)].
-                    wenn c == 46 ∧ art/filter == /Dezimal { c = 44. }
-                    wenn c >= 32 ∧ c != 127 ∧ Erlaubt(art/filter; c) { eingabe/AnhängenZeichen(c). }
+                    ## der Punkt des Nummernblocks
+                    wenn c == 46 ∧ art/filter == /Dezimal { c = ego/Dezimaltrenner(). }
+                    wenn c >= 32 ∧ c != 127 ∧ Erlaubt(ego; art/filter; c) { eingabe/AnhängenZeichen(c). }
                 }
                 wenn eingabe/länge > 0
                 {
@@ -623,6 +624,31 @@ impl Wieland
 
     ##* Ein kleiner Knopf mit Symbol im Rahmen eines Felds (Erhöhen, Verringern, Leeren): ohne Fläche, beim Darüberfahren
     ##* sichtbar. `beschriftung` ist der Name für die Kennung. `wahr`, wenn er in diesem Einzelbild ausgelöst wurde.
+    ##* Liest eine Dezimalzahl in der Zahlenform der Sprachtafel, wie sie ein Feld mit `/filter = /Dezimal` liefert: »1,5«
+    ##* oder, mit der englischen Tafel, »1.5«
+    LeseZahl || (*ego; text | Text) -> (wert | D64; fehler | Fehler)
+    {
+        trenner | Zeichen = ego/Dezimaltrenner().
+        wenn trenner == 44 { ergo LeseD64(text). }
+        ## `LeseD64` kennt nur das Komma
+        kopie | Textwirt = Textwirt/Neu(&ego/arena).
+        für i | 0..text/länge
+        {
+            b | N8 = text/daten[N64(i)].
+            wenn b == 44 { ergo 0,0; /UngültigesFormat. }
+            wenn Zeichen(b) == trenner { kopie/AnhängenText(»,«). } sonst { kopie/AnhängenText(text/Teiltext(N64(i); N64(i) + 1)). }
+        }
+        ergo LeseD64(kopie/AlsText()).
+    }
+
+    ## Was in Zahlenfeldern den Bruchteil abtrennt
+    Dezimaltrenner || (*ego) -> Zeichen
+    {
+        z | Text = ego/Sprache()/Dezimalzeichen().
+        wenn z/länge != 1 { ergo 44. }
+        ergo Zeichen(z/daten[0]).
+    }
+
     Feldknopf || (*ego; beschriftung | Text; symbol | SymbolArt; stil | Steuerstil = {}) -> Bool
     {
         kid | Kennung = ego/Kennung(beschriftung).

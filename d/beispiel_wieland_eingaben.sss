@@ -97,7 +97,7 @@ Ausführen || () -> G32
 
         ## Menge: das Plus erhöht um eins, Tippen ersetzt (mit Strg+A die Auswahl) und wird in 1 bis 99 gehalten
         plus | Kennung = 0.
-        mit ui/Kennungsbereich(»Menge##menge«) { plus = ui/Kennung(»mehr«). }
+        mit ui/Kennungsbereich(»Menge##menge«) { plus = ui/Kennung(»###mehr«). }
         Klick(&ui; plus).
         Bauen(&ui; &b).
         #ausgabe b/menge
@@ -112,7 +112,7 @@ Ausführen || () -> G32
         #ausgabe b/preis
 
         ## Schlagwörter: ein Komma schließt ein Wort ab
-        mit ui/Kennungsbereich(»Hinweise##hinweise«) { Klick(&ui; ui/Kennung(»eingabe«)). }
+        mit ui/Kennungsbereich(»Hinweise##hinweise«) { Klick(&ui; ui/Kennung(»###eingabe«)). }
         Bauen(&ui; &b).
         Tippe(&ui; »zerbrechlich,eilig,«).
         Bauen(&ui; &b).

@@ -19,6 +19,8 @@ Ausführen || (parameter | []Text)
   width, `.n`, and `x X o b`.
 - The format string has to be a literal; the number and kind of arguments are checked at compile
   time. The same applies to any routine where a `Text` stands directly before `..*dyn Formatierbar`.
+- `SchreibeMuster(ziel; muster; werte…)` takes a pattern known only at run time, such as a translation. It is not checked
+  at build time; a pattern that asks for more values than given stops the program.
 - Any `SchreiberQuelle` is a target (`ziel/Schreibe(...)`, `ziel/SchreibeZeile(...)` return an
   `Fehler`). `Ausgabe` and `AusgabeZeile` write to `umgebung/ausgabe`, by default the console.
 - For your own types, write `impl Formatierbar für T`.

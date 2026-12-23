@@ -132,9 +132,9 @@ impl Wieland
         {
             mit ego/Kasten(k)
             {
-                arten | [6]Text = { »Minuten«; »Stündlich«; »Täglich«; »Wöchentlich«; »Monatlich«; »Eigener« }.
-                wenn eng { wenn ego/Auswahlfeld(»art«; arten; &z/art; { /breite = /Füllen }) { erg/geändert = wahr. } }
-                sonst { wenn ego/Segmentauswahl(»art«; arten; &z/art) { erg/geändert = wahr. } }
+                arten | [6]Text = { ego/Sprache()/minuten; ego/Sprache()/stündlich; ego/Sprache()/täglich; ego/Sprache()/wöchentlich; ego/Sprache()/monatlich; ego/Sprache()/eigener }.
+                wenn eng { wenn ego/Auswahlfeld(Beschriftet(ego; ego/Sprache()/art; »#art«); arten; &z/art; { /breite = /Füllen }) { erg/geändert = wahr. } }
+                sonst { wenn ego/Segmentauswahl(Beschriftet(ego; ego/Sprache()/art; »#art«); arten; &z/art) { erg/geändert = wahr. } }
                 wenn ego/ZeitplanFelder(z; ausdruck) { erg/geändert = wahr. }
                 wenn erg/geändert { z/Schreibe(ausdruck). }
                 z/gelesen = KennungVonText(ausdruck/AlsText(); KENNUNG_SAAT).
@@ -145,14 +145,14 @@ impl Wieland
                     {
                         erg/gültig = wahr.
                         worte | Textwirt = Textwirt/Neu(&ego/arena).
-                        plan/BeschreibeIn(&worte).
+                        plan/BeschreibeIn(&worte; ego/Sprache()/zeitplan).
                         mit ego/Zeile({ /breite = /Füllen; /quer = /Mitte; /abstand = 10,0 })
                         {
                             ego/Symbolblatt(/Uhr; 15,0; ego/Farbe(/TextGedämpft)).
                             ego/Textblatt(worte/AlsText(); { /rolle = /Mittel; /größe = t/text_körper; /umbruch = wahr }; ego/Farbe(/Vordergrund); { /breite = /Füllen }).
                             ego/Textblatt(ausdruck/AlsText(); { /rolle = /Festbreite; /größe = t/text_sm }; ego/Farbe(/TextGedämpft)).
                         }
-                        wenn z/art == G32(Zeitplanart/Monatlich) ∧ z/tag > 28,5 { ego/Nebentext(TextFormat(ego; »Monate ohne einen {}. werden übersprungen.«; G32(Runde(z/tag)))). }
+                        wenn z/art == G32(Zeitplanart/Monatlich) ∧ z/tag > 28,5 { ego/Nebentext(MusterText(ego; ego/Sprache()/monate_ohne; G32(Runde(z/tag)))). }
                         wenn stil/jetzt != 0 { ego/NächsteLäufe(&plan; &stil). }
                     }
                     /Nichts =>
@@ -160,7 +160,7 @@ impl Wieland
                         mit ego/Zeile({ /quer = /Mitte; /abstand = 10,0 })
                         {
                             ego/Symbolblatt(/KreisWarnung; 15,0; ego/Farbe(/Gefahr)).
-                            ego/Textblatt(»Kein gültiger Zeitplan«; { /größe = t/text_körper }; ego/Farbe(/Gefahr)).
+                            ego/Textblatt(ego/Sprache()/kein_zeitplan; { /größe = t/text_körper }; ego/Farbe(/Gefahr)).
                         }
                     }
                 }
@@ -185,12 +185,12 @@ impl Wieland
                     {
                         nach = s.
                         tag | Datum = Datum/AusUnixSekunden(s + stil/versatz).
-                        ego/Textblatt(TextFormat(ego; »{}, {} {}«; WochentagKurz(tag/Wochentag()); tag; Uhrzeit/AusUnixSekunden(s + stil/versatz)); { /größe = t/text_sm };
+                        ego/Textblatt(TextFormat(ego; »{}, {} {}«; ego/Sprache()/Wochentag(tag/Wochentag()); DatumText(ego; tag); Uhrzeit/AusUnixSekunden(s + stil/versatz)); { /größe = t/text_sm };
                                       ego/Farbe(/TextSekundär)).
                     }
                     /Nichts =>
                     {
-                        wenn n == 0 { ego/Textblatt(»Läuft in den nächsten Jahren nie«; { /größe = t/text_sm }; ego/Farbe(/Warnung)). }
+                        wenn n == 0 { ego/Textblatt(ego/Sprache()/läuft_nie; { /größe = t/text_sm }; ego/Farbe(/Warnung)). }
                         raus.
                     }
                 }
@@ -211,24 +211,24 @@ impl Wieland
                 wahl | G32 = 0.
                 für i | 0..11
                 {
-                    texte[i] = TextFormat(ego; »{} Minuten«; schritte[i]).
+                    texte[i] = MusterText(ego; ego/Sprache()/anzahl_minuten; schritte[i]).
                     wenn schritte[i] == z/schritt { wahl = G32(i). }
                 }
-                texte[0] = »1 Minute«.
-                ego/Text(»Alle«).
-                wenn ego/Auswahlfeld(»schritt«; texte; &wahl; { /breite = /Punkt(140,0) }) { z/schritt = schritte[N64(wahl)]. erg = wahr. }
+                texte[0] = ego/Sprache()/eine_minute.
+                ego/Text(ego/Sprache()/alle_so_viele).
+                wenn ego/Auswahlfeld(Beschriftet(ego; ego/Sprache()/schritt; »#schritt«); texte; &wahl; { /breite = /Punkt(140,0) }) { z/schritt = schritte[N64(wahl)]. erg = wahr. }
             }
             sonst wenn z/art == G32(Zeitplanart/Stündlich)
             {
-                ego/Text(»Zur Minute«).
-                wenn ego/Zahlenfeld(»minute«; &z/minute; { /breite = /Punkt(120,0); /klein = 0,0; /groß = 59,0 }) { erg = wahr. }
+                ego/Text(ego/Sprache()/zur_minute).
+                wenn ego/Zahlenfeld(Beschriftet(ego; ego/Sprache()/minute; »#minute«); &z/minute; { /breite = /Punkt(120,0); /klein = 0,0; /groß = 59,0 }) { erg = wahr. }
             }
             sonst wenn z/art == G32(Zeitplanart/Eigene)
             {
                 mit ego/Spalte({ /breite = /Füllen; /abstand = 6,0 })
                 {
-                    wenn ego/Textfeld(»ausdruck«; ausdruck; { /eigene_eingabe = wahr; /platzhalter = »0 9 * * 1-5« })/geändert { erg = wahr. }
-                    ego/Nebentext(»Minute · Stunde · Tag · Monat · Wochentag«).
+                    wenn ego/Textfeld(Beschriftet(ego; ego/Sprache()/ausdruck; »#ausdruck«); ausdruck; { /eigene_eingabe = wahr; /platzhalter = »0 9 * * 1-5« })/geändert { erg = wahr. }
+                    ego/Nebentext(ego/Sprache()/zeitplanfelder).
                 }
             }
             sonst
@@ -236,11 +236,11 @@ impl Wieland
                 wenn z/art == G32(Zeitplanart/Wöchentlich) ∧ ego/Wochentagwahl(z/wochentage) { erg = wahr. }
                 wenn z/art == G32(Zeitplanart/Monatlich)
                 {
-                    ego/Text(»Am Tag«).
-                    wenn ego/Zahlenfeld(»tag«; &z/tag; { /breite = /Punkt(120,0); /klein = 1,0; /groß = 31,0 }) { erg = wahr. }
+                    ego/Text(ego/Sprache()/am_tag).
+                    wenn ego/Zahlenfeld(Beschriftet(ego; ego/Sprache()/tag; »#tag«); &z/tag; { /breite = /Punkt(120,0); /klein = 1,0; /groß = 31,0 }) { erg = wahr. }
                 }
-                ego/Text(»um«).
-                wenn ego/Zeitwähler(»zeit«; &z/zeit; { /breite = /Punkt(130,0); /minuten_schritt = 5 }) { erg = wahr. }
+                ego/Text(ego/Sprache()/um).
+                wenn ego/Zeitwähler(Beschriftet(ego; ego/Sprache()/zeit; »#zeit«); &z/zeit; { /breite = /Punkt(130,0); /minuten_schritt = 5 }) { erg = wahr. }
             }
         }
         ergo erg.
@@ -253,9 +253,10 @@ impl Wieland
         für i | 0..7 { wenn tage[i] { zahl += 1. } }
         mit ego/Zeile({ /abstand = 4,0; /kennung = ego/Kennung(»##wochentage«); /gruppe = /Waagerecht })
         {
-            für i | 0..7
+            für n | 0..7
             {
-                name | Text = WochentagKurz(G32(i)).
+                i | N64 = N64((G32(n) + ego/Sprache()/wochenbeginn) % 7).
+                name | Text = ego/Sprache()/Wochentag(G32(i)).
                 kid | Kennung = ego/Kennung(name).
                 an | Bool = tage[i].
                 ki | Interaktion = ego/Bediene(kid).
@@ -341,34 +342,34 @@ Tastaturtasten || (ui | *Wieland; umfang | Tastaturumfang) -> []Tastenkappe
         { /name = »3«; /taste = /Ziffer3; /breite = 1,0; /zeile = 1 }; { /name = »4«; /taste = /Ziffer4; /breite = 1,0; /zeile = 1 }; { /name = »5«; /taste = /Ziffer5; /breite = 1,0; /zeile = 1 };
         { /name = »6«; /taste = /Ziffer6; /breite = 1,0; /zeile = 1 }; { /name = »7«; /taste = /Ziffer7; /breite = 1,0; /zeile = 1 }; { /name = »8«; /taste = /Ziffer8; /breite = 1,0; /zeile = 1 };
         { /name = »9«; /taste = /Ziffer9; /breite = 1,0; /zeile = 1 }; { /name = »0«; /taste = /Ziffer0; /breite = 1,0; /zeile = 1 }; { /name = »ß«; /breite = 1,0; /zeile = 1 };
-        { /name = »´«; /breite = 1,0; /zeile = 1 }; { /name = »Rück«; /taste = /Rücktaste; /breite = 2,0; /zeile = 1 };
+        { /name = »´«; /breite = 1,0; /zeile = 1 }; { /name = ui/Sprache()/kappe_rück; /taste = /Rücktaste; /breite = 2,0; /zeile = 1 };
 
-        { /name = »Tab«; /taste = /Tabulator; /breite = 1,5; /zeile = 2 }; { /name = »Q«; /taste = /Q; /breite = 1,0; /zeile = 2 }; { /name = »W«; /taste = /W; /breite = 1,0; /zeile = 2 };
+        { /name = ui/Sprache()/taste_tabulator; /taste = /Tabulator; /breite = 1,5; /zeile = 2 }; { /name = »Q«; /taste = /Q; /breite = 1,0; /zeile = 2 }; { /name = »W«; /taste = /W; /breite = 1,0; /zeile = 2 };
         { /name = »E«; /taste = /E; /breite = 1,0; /zeile = 2 }; { /name = »R«; /taste = /R; /breite = 1,0; /zeile = 2 }; { /name = »T«; /taste = /T; /breite = 1,0; /zeile = 2 };
         { /name = »Z«; /taste = /Z; /breite = 1,0; /zeile = 2 }; { /name = »U«; /taste = /U; /breite = 1,0; /zeile = 2 }; { /name = »I«; /taste = /I; /breite = 1,0; /zeile = 2 };
         { /name = »O«; /taste = /O; /breite = 1,0; /zeile = 2 }; { /name = »P«; /taste = /P; /breite = 1,0; /zeile = 2 }; { /name = »Ü«; /breite = 1,0; /zeile = 2 }; { /name = »+«; /breite = 1,0; /zeile = 2 };
         { /name = »#«; /breite = 1,5; /zeile = 2 };
 
-        { /name = »Fest«; /taste = /Feststell; /breite = 1,75; /zeile = 3 }; { /name = »A«; /taste = /A; /breite = 1,0; /zeile = 3 }; { /name = »S«; /taste = /S; /breite = 1,0; /zeile = 3 };
+        { /name = ui/Sprache()/kappe_fest; /taste = /Feststell; /breite = 1,75; /zeile = 3 }; { /name = »A«; /taste = /A; /breite = 1,0; /zeile = 3 }; { /name = »S«; /taste = /S; /breite = 1,0; /zeile = 3 };
         { /name = »D«; /taste = /D; /breite = 1,0; /zeile = 3 }; { /name = »F«; /taste = /F; /breite = 1,0; /zeile = 3 }; { /name = »G«; /taste = /G; /breite = 1,0; /zeile = 3 };
         { /name = »H«; /taste = /H; /breite = 1,0; /zeile = 3 }; { /name = »J«; /taste = /J; /breite = 1,0; /zeile = 3 }; { /name = »K«; /taste = /K; /breite = 1,0; /zeile = 3 };
         { /name = »L«; /taste = /L; /breite = 1,0; /zeile = 3 }; { /name = »Ö«; /breite = 1,0; /zeile = 3 }; { /name = »Ä«; /breite = 1,0; /zeile = 3 };
-        { /name = »Eingabe«; /taste = /Eingabe; /breite = 2,25; /zeile = 3 };
+        { /name = ui/Sprache()/kappe_eingabe; /taste = /Eingabe; /breite = 2,25; /zeile = 3 };
 
-        { /name = »Umschalt«; /umschalter = 2; /breite = 1,25; /zeile = 4 }; { /name = »<«; /breite = 1,0; /zeile = 4 }; { /name = »Y«; /taste = /Y; /breite = 1,0; /zeile = 4 };
+        { /name = ui/Sprache()/taste_umschalt; /umschalter = 2; /breite = 1,25; /zeile = 4 }; { /name = »<«; /breite = 1,0; /zeile = 4 }; { /name = »Y«; /taste = /Y; /breite = 1,0; /zeile = 4 };
         { /name = »X«; /taste = /X; /breite = 1,0; /zeile = 4 }; { /name = »C«; /taste = /C; /breite = 1,0; /zeile = 4 }; { /name = »V«; /taste = /V; /breite = 1,0; /zeile = 4 };
         { /name = »B«; /taste = /B; /breite = 1,0; /zeile = 4 }; { /name = »N«; /taste = /N; /breite = 1,0; /zeile = 4 }; { /name = »M«; /taste = /M; /breite = 1,0; /zeile = 4 }
     }.
     rest | [12]Tastenkappe = {
-        { /name = »,«; /breite = 1,0; /zeile = 4 }; { /name = ».«; /breite = 1,0; /zeile = 4 }; { /name = »-«; /breite = 1,0; /zeile = 4 }; { /name = »Umschalt«; /umschalter = 2; /breite = 2,75; /zeile = 4 };
-        { /name = »Strg«; /umschalter = 1; /breite = 1,25; /zeile = 5 }; { /name = »Win«; /breite = 1,25; /zeile = 5 }; { /name = »Alt«; /umschalter = 4; /breite = 1,25; /zeile = 5 };
-        { /name = »Leertaste«; /taste = /Leertaste; /breite = 6,25; /zeile = 5 }; { /name = »AltGr«; /breite = 1,25; /zeile = 5 }; { /name = »Win«; /breite = 1,25; /zeile = 5 };
-        { /name = »Menü«; /breite = 1,25; /zeile = 5 }; { /name = »Strg«; /umschalter = 1; /breite = 1,25; /zeile = 5 }
+        { /name = »,«; /breite = 1,0; /zeile = 4 }; { /name = ».«; /breite = 1,0; /zeile = 4 }; { /name = »-«; /breite = 1,0; /zeile = 4 }; { /name = ui/Sprache()/taste_umschalt; /umschalter = 2; /breite = 2,75; /zeile = 4 };
+        { /name = ui/Sprache()/taste_strg; /umschalter = 1; /breite = 1,25; /zeile = 5 }; { /name = »Win«; /breite = 1,25; /zeile = 5 }; { /name = ui/Sprache()/taste_alt; /umschalter = 4; /breite = 1,25; /zeile = 5 };
+        { /name = ui/Sprache()/taste_leer; /taste = /Leertaste; /breite = 6,25; /zeile = 5 }; { /name = »AltGr«; /breite = 1,25; /zeile = 5 }; { /name = »Win«; /breite = 1,25; /zeile = 5 };
+        { /name = ui/Sprache()/kappe_menü; /breite = 1,25; /zeile = 5 }; { /name = ui/Sprache()/taste_strg; /umschalter = 1; /breite = 1,25; /zeile = 5 }
     }.
     ## neben dem Hauptblock; hier steht `x` schon fest
     block | [10]Tastenkappe = {
-        { /name = »Einfg«; /taste = /Einfügen; /x = 0,0; /zeile = 1 }; { /name = »Pos1«; /taste = /Pos1; /x = 1,0; /zeile = 1 }; { /name = »Bild↑«; /taste = /BildAuf; /x = 2,0; /zeile = 1 };
-        { /name = »Entf«; /taste = /Entfernen; /x = 0,0; /zeile = 2 }; { /name = »Ende«; /taste = /Ende; /x = 1,0; /zeile = 2 }; { /name = »Bild↓«; /taste = /BildAb; /x = 2,0; /zeile = 2 };
+        { /name = ui/Sprache()/kappe_einfügen; /taste = /Einfügen; /x = 0,0; /zeile = 1 }; { /name = ui/Sprache()/taste_anfang; /taste = /Pos1; /x = 1,0; /zeile = 1 }; { /name = ui/Sprache()/kappe_bild_auf; /taste = /BildAuf; /x = 2,0; /zeile = 1 };
+        { /name = ui/Sprache()/kappe_entfernen; /taste = /Entfernen; /x = 0,0; /zeile = 2 }; { /name = ui/Sprache()/taste_ende; /taste = /Ende; /x = 1,0; /zeile = 2 }; { /name = ui/Sprache()/kappe_bild_ab; /taste = /BildAb; /x = 2,0; /zeile = 2 };
         { /name = »↑«; /taste = /Hoch; /x = 1,0; /zeile = 4 }; { /name = »←«; /taste = /Links; /x = 0,0; /zeile = 5 }; { /name = »↓«; /taste = /Runter; /x = 1,0; /zeile = 5 };
         { /name = »→«; /taste = /Rechts; /x = 2,0; /zeile = 5 }
     }.
@@ -517,7 +518,7 @@ impl Wieland
                     optionen | [8]Text = {}.
                     n | N64 = 0.
                     wahl | G32 = 0.
-                    texte | [8]Text = { »Ohne«; »Strg«; »Umschalt«; »Strg+Umschalt«; »Alt«; »Strg+Alt«; »Umschalt+Alt«; »Alle drei« }.
+                    texte | [8]Text = { ego/Sprache()/ohne; ego/Sprache()/taste_strg; ego/Sprache()/taste_umschalt; ego/Sprache()/strg_umschalt; ego/Sprache()/taste_alt; ego/Sprache()/strg_alt; ego/Sprache()/umschalt_alt; ego/Sprache()/alle_drei }.
                     für m | 0..8
                     {
                         wenn m != 0 ∧ m != 1 ∧ m != 2 ∧ m != 4 ∧ zahlen[m] == 0 { weiter. }
@@ -527,13 +528,13 @@ impl Wieland
                         wenn zahlen[m] == 0 { optionen[n] = texte[m]. }
                         n += 1.
                     }
-                    wenn ego/Segmentauswahl(»umschalter«; optionen[0..n]; &wahl) { z/maske = masken[N64(wahl)]. ego/Animiert(). }
+                    wenn ego/Segmentauswahl(Beschriftet(ego; ego/Sprache()/umschalttasten; »#umschalter«); optionen[0..n]; &wahl) { z/maske = masken[N64(wahl)]. ego/Animiert(). }
                     wenn erg/konflikte > 0
                     {
                         mit ego/Zeile({ /quer = /Mitte; /abstand = 6,0 })
                         {
                             ego/Symbolblatt(/DreieckWarnung; 14,0; ego/Farbe(/Gefahr)).
-                            ego/Textblatt(TextFormat(ego; »{} mehrfach vergeben«; erg/konflikte); { /größe = ego/Maße()/text_sm }; ego/Farbe(/Gefahr)).
+                            ego/Textblatt(MusterText(ego; ego/Sprache()/mehrfach_vergeben; erg/konflikte); { /größe = ego/Maße()/text_sm }; ego/Farbe(/Gefahr)).
                         }
                     }
                 }
@@ -642,16 +643,16 @@ VerfügbarkeitErgebnis || schablone
 ##* Ein Anteil in Prozent mit zwei Stellen, abgerundet: 100 % steht nur da, wenn es stimmt
 VerfügbarkeitText || (ui | *Wieland; anteil | D64) -> Text
 {
-    wenn anteil >= 1,0 { ergo »100 %«. }
-    ergo TextFormat(ui; »{} %«; ZahlText(ui; Boden(anteil * 10000,0 + 0,0001) : 100,0; 2)).
+    wenn anteil >= 1,0 { ergo MusterText(ui; ui/Sprache()/prozent; »100«). }
+    ergo MusterText(ui; ui/Sprache()/prozent; ZahlText(ui; Boden(anteil * 10000,0 + 0,0001) : 100,0; 2)).
 }
 
-VerfügbarkeitZeichen || (anteil | D32; stil | *VerfügbarkeitStil) -> (name | Text; farbe | FarbToken)
+VerfügbarkeitZeichen || (ui | *Wieland; anteil | D32; stil | *VerfügbarkeitStil) -> (name | Text; farbe | FarbToken)
 {
-    wenn anteil < 0,0 { ergo »Keine Angaben«; /TextGedämpft. }
-    wenn anteil >= stil/gut { ergo »In Betrieb«; /Erfolg. }
-    wenn anteil >= stil/eingeschränkt { ergo »Eingeschränkt«; /Warnung. }
-    ergo »Ausgefallen«; /Gefahr.
+    wenn anteil < 0,0 { ergo ui/Sprache()/keine_angaben; /TextGedämpft. }
+    wenn anteil >= stil/gut { ergo ui/Sprache()/in_betrieb; /Erfolg. }
+    wenn anteil >= stil/eingeschränkt { ergo ui/Sprache()/eingeschränkt; /Warnung. }
+    ergo ui/Sprache()/ausgefallen; /Gefahr.
 }
 
 VerfügbarkeitMaler || schablone
@@ -711,7 +712,7 @@ impl Wieland
                 für k | 0..n
                 {
                     a | D32 = s/tage[ab + k].
-                    *; farbe |= VerfügbarkeitZeichen(a; &stil).
+                    *; farbe |= VerfügbarkeitZeichen(ego; a; &stil).
                     farben[k] = ego/Farbe(farbe).
                     wenn a < 0,0 { farben[k] = ego/Farbe(/SteuerBahn). weiter. }
                     summe += D64(a).
@@ -719,7 +720,7 @@ impl Wieland
                 }
                 letzter | D32 = -1,0.
                 wenn n > 0 { letzter = s/tage[s/tage/länge - 1]. }
-                name; ton |= VerfügbarkeitZeichen(letzter; &stil).
+                name; ton |= VerfügbarkeitZeichen(ego; letzter; &stil).
                 bid | Kennung = KennungNr(id; d).
                 bi | Interaktion = ego/Interagiere(bid).
                 unter | G32 = -1.
@@ -750,10 +751,10 @@ impl Wieland
                     erg/tag = G32(ab) + unter.
                     a | D32 = s/tage[ab + N64(unter)].
                     zurück | G64 = G64(n) - 1 - G64(unter).
-                    tag | Text = TextFormat(ego; »Vor {} Tagen«; zurück).
-                    wenn zurück == 0 { tag = »Heute«. } sonst wenn zurück == 1 { tag = »Gestern«. }
-                    wenn stil/heute/Gültig() { tag = TextFormat(ego; »{}«; stil/heute - { /tage = zurück }). }
-                    stand; farbe |= VerfügbarkeitZeichen(a; &stil).
+                    tag | Text = MusterText(ego; ego/Sprache()/vor_tagen; zurück).
+                    wenn zurück == 0 { tag = ego/Sprache()/heute. } sonst wenn zurück == 1 { tag = ego/Sprache()/gestern. }
+                    wenn stil/heute/Gültig() { tag = DatumText(ego; stil/heute - { /tage = zurück }). }
+                    stand; farbe |= VerfügbarkeitZeichen(ego; a; &stil).
                     zahl | Text = »«.
                     wenn a >= 0,0 { zahl = VerfügbarkeitText(ego; D64(a)). }
                     zeilen | [1]HinweisZeile = { { /name = stand; /wert = zahl; /farbe = ego/Farbe(farbe) } }.
@@ -764,8 +765,8 @@ impl Wieland
             {
                 mit ego/Zeile({ /breite = /Füllen; /haupt = /Verteilen })
                 {
-                    ego/Textblatt(TextFormat(ego; »Vor {} Tagen«; meiste - 1); { /größe = t/text_xs }; ego/Farbe(/TextGedämpft)).
-                    ego/Textblatt(»Heute«; { /größe = t/text_xs }; ego/Farbe(/TextGedämpft)).
+                    ego/Textblatt(MusterText(ego; ego/Sprache()/vor_tagen; meiste - 1); { /größe = t/text_xs }; ego/Farbe(/TextGedämpft)).
+                    ego/Textblatt(ego/Sprache()/heute; { /größe = t/text_xs }; ego/Farbe(/TextGedämpft)).
                 }
             }
         }
@@ -839,7 +840,7 @@ ZeitmarkeText || (ui | *Wieland; ort | G64; schritt | G64) -> Text
 {
     *; im_tag |= TeileUnixSekunden(ort).
     d | Datum = Datum/AusUnixSekunden(ort).
-    wenn schritt >= 86400 ∨ im_tag == 0 { ergo TextFormat(ui; »{:02}.{:02}.«; d/tag; d/monat). }
+    wenn schritt >= 86400 ∨ im_tag == 0 { ergo MusterText(ui; ui/Sprache()/datum_kurz; d/tag; d/monat). }
     wenn schritt < 60 { ergo TextFormat(ui; »{:02}:{:02}:{:02}«; im_tag : 3600; im_tag % 3600 : 60; im_tag % 60). }
     ergo TextFormat(ui; »{:02}:{:02}«; im_tag : 3600; im_tag % 3600 : 60).
 }

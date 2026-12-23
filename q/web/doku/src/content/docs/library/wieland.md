@@ -162,6 +162,33 @@ has turned on high contrast in the system, the palette gives text at least 7:1 a
 `text_sm`, `höhe_mittel`, `Zeilenhöhe(34,0)` for a row and `Schriftgröße(11,5)` for a size between the steps all follow the
 density. `d/beispiel_wieland_hausfarbe.sss` prints what a brand color turns into.
 
+**Language.** Every built-in text lives in a `Sprachtafel`, together with the form of numbers and dates and the first day
+of the week. German is the default, English comes with the library. Pass `/sprache = /Etwas(&SPRACHTAFEL_ENGLISCH)` in the
+`Anwendungsstil`, or switch at any time; focus and input stay where they are:
+
+```sss fragment
+ui/SetzeSprache(&SPRACHTAFEL_ENGLISCH).
+```
+
+For another language, make your own table. Fields you leave out stay German, or English if you start from a copy of that
+table. The table must live as long as the interface:
+
+```sss fragment
+meine | Sprachtafel = SPRACHTAFEL_ENGLISCH.
+meine/wochenbeginn = 6.               ## the week starts on Sunday
+meine/datum = »{1}/{0}/{2}«.          ## day is {0}, month {1}, year {2}
+```
+
+| Call | Meaning |
+|---|---|
+| `ui/Sprache()/schließen` | one built-in text, for your own components |
+| `MusterText(ui; ui/Sprache()/von; 3; 7)` | a pattern from the table with its values: »3 of 7«. Unlike `TextFormat`, the compiler cannot check it |
+| `DatumText(ui; date)` | »17.12.2026« or »2026-12-17« |
+| `TextFormat(ui; »{}«; 1,5)` | decimal numbers follow the table too: »1.5« |
+| `ui/LeseZahl(text)` | reads a number the way fields with `/filter = /Dezimal` write it |
+
+Texts you pass in yourself are yours to translate. `d/beispiel_wieland_sprache.sss` shows all three cases.
+
 `ui/wünsche` holds the wishes for the host after a frame: `weck_in` is the time until the next frame is needed (0 while
 something animates, negative when the host may sleep until the next event).
 

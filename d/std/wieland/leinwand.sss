@@ -419,15 +419,15 @@ impl Wieland
                 {
                     ks/breite = /Punkt(52,0).
                     pid | Kennung = ego/KennungAus(id; »prozent«).
-                    pi | Interaktion = ego/ReinblendKnopf(pid; TextFormat(ego; »{} %«; G32(Runde(reinblende * 100,0)))).
-                    ego/Kurzinfo(pid; »Auf 100 % setzen«).
+                    pi | Interaktion = ego/ReinblendKnopf(pid; MusterText(ego; ego/Sprache()/prozent; G32(Runde(reinblende * 100,0)))).
+                    ego/Kurzinfo(pid; ego/Sprache()/hundert_prozent).
                     wenn pi/geklickt { neu = 1,0. erg = wahr. }
                     weiter.
                 }
-                name | Text = »Vergrößern«.
+                name | Text = ego/Sprache()/vergrößern.
                 symbol | SymbolArt = /Plus.
                 richtung | G32 = 1.
-                wenn nr == 2 { name = »Verkleinern«. symbol = /Minus. richtung = -1. }
+                wenn nr == 2 { name = ego/Sprache()/verkleinern. symbol = /Minus. richtung = -1. }
                 kid | Kennung = ego/KennungAus(id; name).
                 ks/symbol = /Etwas(symbol).
                 ks/breite = /Passend.
@@ -440,7 +440,7 @@ impl Wieland
             {
                 eid | Kennung = ego/KennungAus(id; »einpassen«).
                 ei | Interaktion = ego/KnopfKern(eid; »«; { /art = /Geist; /größe = /Klein; /symbol = /Etwas(/Vergrößern) }; { /nur_symbol = wahr }).
-                ego/Kurzinfo(eid; »Einpassen«).
+                ego/Kurzinfo(eid; ego/Sprache()/einpassen).
                 wenn ei/geklickt
                 {
                     ansicht/PasseEin(stil/inhalt; fläche/breite; fläche/höhe).
@@ -802,8 +802,8 @@ impl Wieland
         z | *FormatleistenZustand = Zustand(ego; FormatleistenZustand; ego/KennungAus(id; »format«)).
         erg | FormatErgebnis = {}.
         eigene_stile | [4]Absatzstil = {
-            { /name = »Überschrift«; /größe = 32; /rolle = /Anzeige }; { /name = »Titel«; /größe = 24; /rolle = /Anzeige };
-            { /name = »Untertitel«; /größe = 18; /rolle = /Mittel }; { /name = »Text«; /größe = 14 }
+            { /name = ego/Sprache()/überschrift; /größe = 32; /rolle = /Anzeige }; { /name = ego/Sprache()/titel; /größe = 24; /rolle = /Anzeige };
+            { /name = ego/Sprache()/untertitel; /größe = 18; /rolle = /Mittel }; { /name = ego/Sprache()/text; /größe = 14 }
         }.
         stile | []Absatzstil = stil/absatzstile.
         wenn stile/länge == 0 { stile = eigene_stile. }
@@ -828,10 +828,10 @@ impl Wieland
         })
         {
             wenn ego/FarbTupfer(fid; format/farbe) { z/farbe_offen = ¬z/farbe_offen. }
-            ego/Kurzinfo(fid; »Textfarbe«).
+            ego/Kurzinfo(fid; ego/Sprache()/textfarbe).
             ego/LeistenTrenner().
             symbole | [3]SymbolArt = { SymbolArt/Fett; SymbolArt/Kursiv; SymbolArt/Unterstrichen }.
-            namen | [3]Text = { »Fett«; »Kursiv«; »Unterstrichen« }.
+            namen | [3]Text = { ego/Sprache()/fett; ego/Sprache()/kursiv; ego/Sprache()/unterstrichen }.
             schalter | [3]*Bool = { &format/fett; &format/kursiv; &format/unterstrichen }.
             für k | 0..3
             {
@@ -843,7 +843,7 @@ impl Wieland
                 wenn i/geklickt { *p = ¬*p. erg/geändert = wahr. }
             }
             ego/LeistenTrenner().
-            name | Text = »Text«.
+            name | Text = ego/Sprache()/text.
             wenn format/absatzstil >= 0 ∧ format/absatzstil < G32(stile/länge) { name = stile[N64(format/absatzstil)]/name. }
             ks/symbol = /Nichts.
             wenn ego/KnopfKern(sid; name; ks; { /an = z/stil_offen })/geklickt { z/stil_offen = ¬z/stil_offen. }
@@ -853,20 +853,20 @@ impl Wieland
                               { /innen = { /ende = 6,0 } }).
             }
             ego/LeistenTrenner().
-            wenn ego/MalKnopf(aid; z/lage_offen; »Ausrichtung«; format/lage; /Keine)/geklickt { z/lage_offen = ¬z/lage_offen. }
+            wenn ego/MalKnopf(aid; z/lage_offen; ego/Sprache()/ausrichtung; format/lage; /Keine)/geklickt { z/lage_offen = ¬z/lage_offen. }
             liste | Listenart = format/liste.
             wenn liste == /Keine { liste = /Punkte. }
-            wenn ego/MalKnopf(lid; z/liste_offen ∨ format/liste != /Keine; »Liste«; /Links; liste)/geklickt { z/liste_offen = ¬z/liste_offen. }
+            wenn ego/MalKnopf(lid; z/liste_offen ∨ format/liste != /Keine; ego/Sprache()/liste; /Links; liste)/geklickt { z/liste_offen = ¬z/liste_offen. }
             vid | Kennung = ego/KennungAus(id; »verweis«).
             ks/symbol = /Etwas(/Verknüpfung).
             erg/verweis = ego/KnopfKern(vid; »«; ks; { /an = format/verweis; /nur_symbol = wahr })/geklickt.
-            ego/Kurzinfo(vid; »Verweis«).
+            ego/Kurzinfo(vid; ego/Sprache()/verweis).
             wenn ¬stil/ohne_löschen
             {
                 ego/LeistenTrenner().
                 ks/symbol = /Etwas(/Papierkorb).
                 wenn ego/KnopfKern(did; »«; ks; { /an = z/löschen_offen; /nur_symbol = wahr })/geklickt { z/löschen_offen = ¬z/löschen_offen. }
-                ego/Kurzinfo(did; »Löschen«).
+                ego/Kurzinfo(did; ego/Sprache()/löschen).
             }
         }
 
@@ -902,7 +902,7 @@ impl Wieland
             }
         }
         lagen | [4]Absatzlage = { Absatzlage/Links; Absatzlage/Mitte; Absatzlage/Rechts; Absatzlage/Blocksatz }.
-        lagen_namen | [4]Text = { »Linksbündig«; »Zentriert«; »Rechtsbündig«; »Blocksatz« }.
+        lagen_namen | [4]Text = { ego/Sprache()/linksbündig; ego/Sprache()/zentriert; ego/Sprache()/rechtsbündig; ego/Sprache()/blocksatz }.
         mit ego/Aufklappfenster(aid; &z/lage_offen; { /innenabstand = 4,0 })
         {
             mit ego/Zeile({ /abstand = 2,0 })
@@ -919,7 +919,7 @@ impl Wieland
             }
         }
         listen | [3]Listenart = { Listenart/Punkte; Listenart/Nummern; Listenart/Aufgaben }.
-        listen_namen | [3]Text = { »Aufzählung«; »Nummerierung«; »Aufgabenliste« }.
+        listen_namen | [3]Text = { ego/Sprache()/aufzählung; ego/Sprache()/nummerierung; ego/Sprache()/aufgabenliste }.
         mit ego/Aufklappfenster(lid; &z/liste_offen; { /innenabstand = 4,0 })
         {
             mit ego/Zeile({ /abstand = 2,0 })
@@ -941,9 +941,9 @@ impl Wieland
             mit ego/Zeile({ /quer = /Mitte; /abstand = 10,0 })
             {
                 frage | Text = stil/löschfrage.
-                wenn frage/länge == 0 { frage = »Diesen Text löschen?«. }
+                wenn frage/länge == 0 { frage = ego/Sprache()/text_löschen. }
                 ego/Textblatt(frage; { /größe = t/text_sm }; ego/Farbe(/Vordergrund)).
-                wenn ego/KnopfKern(ego/KennungAus(did; »ja«); »Löschen«; { /art = /Gefahr; /größe = /Klein })/geklickt
+                wenn ego/KnopfKern(ego/KennungAus(did; »ja«); ego/Sprache()/löschen; { /art = /Gefahr; /größe = /Klein })/geklickt
                 {
                     erg/löschen = wahr.
                     z/löschen_offen = unwahr.
@@ -969,7 +969,7 @@ impl Wieland
         ring | Farbe = MitAlpha(ego/Farbe(/RahmenStark); ego/Schweben(id; i/schwebt)).
         wenn stellung == /An { ring = ego/Farbe(/Akzent). }
         wenn i/fokus_sichtbar { ring = ego/Farbe(/Fokusring). }
-        ego/MeldeZugang(id; /Umschaltknopf; »Farbe«).
+        ego/MeldeZugang(id; /Umschaltknopf; ego/Sprache()/farbe).
         mit ego/Zeile({
             /kennung = id; /interaktiv = wahr; /fokussierbar = wahr; /breite = /Punkt(t/höhe_klein - 4,0); /höhe = /Punkt(t/höhe_klein - 4,0);
             /haupt = /Mitte; /quer = /Mitte; /dekor = { /radius = t/höhe_klein; /rand_farbe = ring; /rand_breite = 1,5 }

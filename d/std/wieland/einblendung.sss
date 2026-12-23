@@ -219,7 +219,7 @@ impl Wieland
                     kid | Kennung = ego/KennungAus(id; »schließen«).
                     ki | Interaktion = ego/KnopfKern(kid; »«; { /art = /Geist; /größe = /Klein; /symbol = /Etwas(/Kreuz) };
                                                      { /nur_symbol = wahr }).
-                    ego/Kurzinfo(kid; »Schließen«).
+                    ego/Kurzinfo(kid; ego/Sprache()/schließen).
                     wenn ki/geklickt { *offen = unwahr. }
                 }
             }
@@ -648,12 +648,12 @@ impl Wieland
             {
                 mit ego/Zeile({ /breite = /Füllen; /quer = /Mitte })
                 {
-                    ego/Textblatt(TextFormat(ego; »{} von {}«; *schritt + 1; anzahl); { /größe = t/text_xs };
+                    ego/Textblatt(MusterText(ego; ego/Sprache()/von; *schritt + 1; anzahl); { /größe = t/text_xs };
                                   ego/Farbe(/TextGedämpft); { /breite = /Füllen }).
                     kid | Kennung = ego/Kennung(»##schließen«).
                     ki | Interaktion = ego/KnopfKern(kid; »«; { /art = /Geist; /größe = /Klein; /symbol = /Etwas(/Kreuz) };
                                                      { /nur_symbol = wahr }).
-                    ego/Kurzinfo(kid; »Schließen«).
+                    ego/Kurzinfo(kid; ego/Sprache()/schließen).
                     wenn ki/geklickt { erg = /Abgebrochen. }
                 }
                 ego/Textblatt(s/titel; { /rolle = /Mittel; /größe = t/text_groß; /umbruch = wahr }; ego/Farbe(/Vordergrund)).
@@ -672,10 +672,10 @@ impl Wieland
                     ego/Dehner().
                     wenn *schritt > 0
                     {
-                        wenn ego/Knopf(»Zurück###zurück«; { /art = /Geist; /größe = /Klein }) { erg = /Zurück. }
+                        wenn ego/Knopf(Beschriftet(ego; ego/Sprache()/zurück; »#zurück«); { /art = /Geist; /größe = /Klein }) { erg = /Zurück. }
                     }
-                    weiter_text | Text = »Weiter###weiter«.
-                    wenn letzter { weiter_text = »Fertig###weiter«. }
+                    weiter_text | Text = Beschriftet(ego; ego/Sprache()/nächster_schritt; »#weiter«).
+                    wenn letzter { weiter_text = Beschriftet(ego; ego/Sprache()/fertig; »#weiter«). }
                     wenn ego/Knopf(weiter_text; { /art = /Primär; /größe = /Klein }) { erg = /Weiter. }
                 }
             }

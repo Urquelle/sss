@@ -204,7 +204,7 @@ AblageErgebnis || schablone
 }
 
 ##* Der Name einer Taste für Anzeigen wie `Strg+Umschalt+K`
-TastenName || (t | Taste) -> Text
+TastenName || (ui | *Wieland; t | Taste) -> Text
 {
     weiche t
     {
@@ -258,7 +258,7 @@ TastenName || (t | Taste) -> Text
         /NumMinus => { ergo »Num -«. }
         /NumMal => { ergo »Num *«. }
         /NumGeteilt => { ergo »Num /«. }
-        /NumKomma => { ergo »Num ,«. }
+        /NumKomma => { ergo ui/Sprache()/taste_num_komma. }
         /F1 => { ergo »F1«. }
         /F2 => { ergo »F2«. }
         /F3 => { ergo »F3«. }
@@ -271,21 +271,21 @@ TastenName || (t | Taste) -> Text
         /F10 => { ergo »F10«. }
         /F11 => { ergo »F11«. }
         /F12 => { ergo »F12«. }
-        /Eingabe => { ergo »Eingabe«. }
-        /Escape => { ergo »Escape«. }
-        /Leertaste => { ergo »Leertaste«. }
-        /Tabulator => { ergo »Tab«. }
-        /Rücktaste => { ergo »Rücktaste«. }
-        /Einfügen => { ergo »Einfg«. }
-        /Entfernen => { ergo »Entf«. }
-        /Pos1 => { ergo »Pos1«. }
-        /Ende => { ergo »Ende«. }
-        /BildAuf => { ergo »Bild auf«. }
-        /BildAb => { ergo »Bild ab«. }
-        /Links => { ergo »Links«. }
-        /Rechts => { ergo »Rechts«. }
-        /Hoch => { ergo »Hoch«. }
-        /Runter => { ergo »Runter«. }
+        /Eingabe => { ergo ui/Sprache()/taste_eingabe. }
+        /Escape => { ergo ui/Sprache()/taste_escape. }
+        /Leertaste => { ergo ui/Sprache()/taste_leer. }
+        /Tabulator => { ergo ui/Sprache()/taste_tabulator. }
+        /Rücktaste => { ergo ui/Sprache()/taste_rück. }
+        /Einfügen => { ergo ui/Sprache()/taste_einfügen. }
+        /Entfernen => { ergo ui/Sprache()/taste_entfernen. }
+        /Pos1 => { ergo ui/Sprache()/taste_anfang. }
+        /Ende => { ergo ui/Sprache()/taste_ende. }
+        /BildAuf => { ergo ui/Sprache()/taste_bild_auf. }
+        /BildAb => { ergo ui/Sprache()/taste_bild_ab. }
+        /Links => { ergo ui/Sprache()/taste_links. }
+        /Rechts => { ergo ui/Sprache()/taste_rechts. }
+        /Hoch => { ergo ui/Sprache()/taste_hoch. }
+        /Runter => { ergo ui/Sprache()/taste_runter. }
         sonst => { ergo »?«. }
     }
     unerreichbar.
@@ -595,10 +595,10 @@ impl Wieland
     {
         wenn k/taste == /Unbekannt { ergo »«. }
         tw | Textwirt = Textwirt/Neu(&ego/arena).
-        wenn k/strg { tw/AnhängenText(»Strg+«). }
-        wenn k/umschalt { tw/AnhängenText(»Umschalt+«). }
-        wenn k/alt { tw/AnhängenText(»Alt+«). }
-        tw/AnhängenText(TastenName(k/taste)).
+        wenn k/strg { tw/AnhängenText(ego/Sprache()/taste_strg). tw/AnhängenText(»+«). }
+        wenn k/umschalt { tw/AnhängenText(ego/Sprache()/taste_umschalt). tw/AnhängenText(»+«). }
+        wenn k/alt { tw/AnhängenText(ego/Sprache()/taste_alt). tw/AnhängenText(»+«). }
+        tw/AnhängenText(TastenName(ego; k/taste)).
         ergo tw/AlsText().
     }
 
@@ -681,12 +681,12 @@ impl Wieland
         {
             wenn z/aufnahme
             {
-                ego/Textblatt(»Kombination drücken …«; { /rolle = /Mittel; /größe = t/text_körper }; ego/Farbe(/AkzentText)).
+                ego/Textblatt(ego/Sprache()/kombination_drücken; { /rolle = /Mittel; /größe = t/text_körper }; ego/Farbe(/AkzentText)).
             }
             sonst wenn kürzel/taste == /Unbekannt
             {
                 text | Text = stil/platzhalter.
-                wenn text/länge == 0 { text = »Kein Kürzel«. }
+                wenn text/länge == 0 { text = ego/Sprache()/kein_kürzel. }
                 ego/Textblatt(text; { /größe = t/text_körper }; MitAlpha(ego/Farbe(/TextGedämpft); 0,9)).
             }
             sonst
@@ -694,10 +694,10 @@ impl Wieland
                 für n | 0..4
                 {
                     name | Text = »«.
-                    wenn n == 0 ∧ kürzel/strg { name = »Strg«. }
-                    wenn n == 1 ∧ kürzel/umschalt { name = »Umschalt«. }
-                    wenn n == 2 ∧ kürzel/alt { name = »Alt«. }
-                    wenn n == 3 { name = TastenName(kürzel/taste). }
+                    wenn n == 0 ∧ kürzel/strg { name = ego/Sprache()/taste_strg. }
+                    wenn n == 1 ∧ kürzel/umschalt { name = ego/Sprache()/taste_umschalt. }
+                    wenn n == 2 ∧ kürzel/alt { name = ego/Sprache()/taste_alt. }
+                    wenn n == 3 { name = TastenName(ego; kürzel/taste). }
                     wenn name/länge > 0
                     {
                         kappe | Kastenstil = {
@@ -766,7 +766,7 @@ impl Wieland
         höhe | D32 = stil/höhe.
         wenn höhe <= 0,0 { höhe = 120,0. }
         hinweis | Text = stil/hinweis.
-        wenn hinweis/länge == 0 { hinweis = »Dateien hierher ziehen oder klicken«. }
+        wenn hinweis/länge == 0 { hinweis = ego/Sprache()/dateien_ablegen. }
         ego/MeldeZugang(id; /Knopf; beschriftung).
         k | Kastenstil = {
             /art = /Spalte; /haupt = /Mitte; /quer = /Mitte; /breite = stil/breite; /min_höhe = höhe; /abstand = 6,0;

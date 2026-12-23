@@ -121,7 +121,7 @@ MausPrüfen || (ui | *Wieland)
     monate | Rechteck = Fläche(ui; menü).
     annahme(Abs(monate/breite - tage/breite) < 0,01 ∧ Abs(monate/höhe - tage/höhe) < 0,01).
     ## die Pfeile blättern ein Jahr
-    Klicke(ui; &w; Kopf(ui; »vorher##kal«)).
+    Klicke(ui; &w; Kopf(ui; »###vorher_kal«)).
     annahme(z/jahr == 2025 ∧ z/monat == 12 ∧ z/ebene == /Monate).
     ## weiter zu den Jahren 2016 bis 2027, dort blättern die Pfeile zwölf Jahre
     Klicke(ui; &w; Kopf(ui; »titel##kal«)).
@@ -132,7 +132,7 @@ MausPrüfen || (ui | *Wieland)
     ## hier endet der Weg nach oben
     Klicke(ui; &w; Kopf(ui; »titel##kal«)).
     annahme(z/ebene == /Jahre ∧ z/offen).
-    Klicke(ui; &w; Kopf(ui; »vorher##kal«)).
+    Klicke(ui; &w; Kopf(ui; »###vorher_kal«)).
     annahme(z/jahr == 2013).
     Wähle(ui; &w; JahrZelle(ui; 2012)).
     annahme(z/ebene == /Monate ∧ z/jahr == 2012 ∧ ¬w/geändert).
@@ -232,7 +232,7 @@ GrenzenPrüfen || (ui | *Wieland)
     z/ebene = /Jahre.
     z/jahr = 5.
     z/markiert = { /jahr = 5; /monat = 3; /tag = 1 }.
-    Klicke(ui; &w; Kopf(ui; »vorher##kal«)).
+    Klicke(ui; &w; Kopf(ui; »###vorher_kal«)).
     annahme(z/jahr == 5 ∧ z/ebene == /Jahre).
     Drücke(ui; /Escape).
     TermineBild(ui; &w).

@@ -133,7 +133,7 @@ impl Wieland
             /Etwas(r) =>
             {
                 einheit | Text = stil/einheit.
-                wenn einheit/länge == 0 { einheit = »Token«. }
+                wenn einheit/länge == 0 { einheit = ego/Sprache()/token. }
                 mit ego/Kasten({
                     /art = /Spalte; /ebene = /Schwebend; /platz = /Oben; /anker = r; /anker_abstand = 6,0; /breite = /Punkt(260,0); /abstand = 8,0; /innenabstand = 12,0;
                     /dekor = {
@@ -143,8 +143,8 @@ impl Wieland
                 {
                     mit ego/Zeile({ /breite = /Füllen; /quer = /Mitte; /abstand = 8,0 })
                     {
-                        ego/Textblatt(»Kontext«; { /rolle = /Mittel; /größe = t/text_sm }; ego/Farbe(/Vordergrund); { /breite = /Füllen }).
-                        ego/Textblatt(TextFormat(ego; »{} von {} {}«; WertText(ego; D64(benutzt); {}); WertText(ego; D64(grenze); {}); einheit); { /größe = t/text_xs }; ego/Farbe(/TextGedämpft)).
+                        ego/Textblatt(ego/Sprache()/kontext; { /rolle = /Mittel; /größe = t/text_sm }; ego/Farbe(/Vordergrund); { /breite = /Füllen }).
+                        ego/Textblatt(MusterText(ego; ego/Sprache()/von_einheit; WertText(ego; D64(benutzt); {}); WertText(ego; D64(grenze); {}); einheit); { /größe = t/text_xs }; ego/Farbe(/TextGedämpft)).
                     }
                     ego/KontextTeile(benutzt; grenze; ton; stil/teile).
                     wenn stil/hinweis/länge > 0 { ego/Textblatt(stil/hinweis; { /größe = t/text_xs; /umbruch = wahr }; ego/Farbe(/TextGedämpft); { /breite = /Füllen }). }
@@ -238,7 +238,7 @@ impl Wieland
             wenn ego/NimmTaste(/Hoch) { z/markiert = Max(z/markiert - 1; 0). }
             wenn ego/NimmTaste(/Eingabe) { gewählt = z/markiert. }
         }
-        name | Text = »Modell«.
+        name | Text = ego/Sprache()/modell.
         symbol | SymbolArt = /Funken.
         wenn *wahl >= 0 ∧ *wahl < n
         {
@@ -367,8 +367,8 @@ impl Wieland
         {
             mit ego/Zeile({ /quer = /Mitte; /abstand = 2,0 })
             {
-                erg/kopiert = ego/Kopierknopf(»Kopieren«; text).
-                wenn ¬stil/ohne_wiederholen { erg/wiederholen = ego/Kleinknopf(»Neu versuchen«; /Aktualisieren). }
+                erg/kopiert = ego/Kopierknopf(ego/Sprache()/kopieren; text).
+                wenn ¬stil/ohne_wiederholen { erg/wiederholen = ego/Kleinknopf(ego/Sprache()/neu_versuchen; /Aktualisieren). }
                 weiche stil/wertung
                 {
                     /Etwas(w) =>
@@ -378,13 +378,13 @@ impl Wieland
                         wenn *w == /Gut { gut = /Akzent. }
                         wenn *w == /Schlecht { schlecht = /Akzent. }
                         neu | Wertung = *w.
-                        wenn ego/Kleinknopf(»Gute Antwort«; /DaumenHoch; gut) { neu = /Gut. wenn *w == /Gut { neu = /Keine. } }
-                        wenn ego/Kleinknopf(»Schlechte Antwort«; /DaumenRunter; schlecht) { neu = /Schlecht. wenn *w == /Schlecht { neu = /Keine. } }
+                        wenn ego/Kleinknopf(ego/Sprache()/gute_antwort; /DaumenHoch; gut) { neu = /Gut. wenn *w == /Gut { neu = /Keine. } }
+                        wenn ego/Kleinknopf(ego/Sprache()/schlechte_antwort; /DaumenRunter; schlecht) { neu = /Schlecht. wenn *w == /Schlecht { neu = /Keine. } }
                         wenn neu != *w { *w = neu. erg/gewertet = wahr. ego/Animiert(). }
                     }
                     /Nichts => {}
                 }
-                wenn ¬stil/ohne_teilen { erg/teilen = ego/Kleinknopf(»Teilen«; /Teilen). }
+                wenn ¬stil/ohne_teilen { erg/teilen = ego/Kleinknopf(ego/Sprache()/teilen; /Teilen). }
             }
         }
         ergo erg.
@@ -536,7 +536,7 @@ impl Wieland
                     wenn p/abwesend { ego/Blatt({ /breite = /Punkt(größe); /höhe = /Punkt(größe); /dekor = { /füllung = MitAlpha(ego/Farbe(/Fläche); 0,55); /radius = größe * 0,5 } }). }
                 }
                 name | Text = p/name.
-                wenn p/abwesend { name = TextFormat(ego; »{} (abwesend)«; p/name). }
+                wenn p/abwesend { name = MusterText(ego; ego/Sprache()/abwesend; p/name). }
                 ego/Kurzinfo(kid; name).
             }
             wenn anwesende/länge > n
@@ -568,7 +568,7 @@ impl Wieland
                     ego/Abstand(7,0).
                     ego/Textblatt(anwesende[N64(stil/sprecher)]/name; { /rolle = /Mittel; /größe = t/text_sm }; ego/Farbe(/Vordergrund)).
                 }
-                sonst { ego/Textblatt(TextFormat(ego; »{} dabei«; anwesende/länge); { /größe = t/text_sm }; ego/Farbe(/TextSekundär)). }
+                sonst { ego/Textblatt(MusterText(ego; ego/Sprache()/dabei; anwesende/länge); { /größe = t/text_sm }; ego/Farbe(/TextSekundär)). }
             }
         }
         ergo erg.

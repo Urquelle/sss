@@ -549,8 +549,8 @@ impl Wieland
                 kid | Kennung = ego/KennungAus(id; »schließen«).
                 ki | Interaktion = ego/KnopfKern(kid; »«; { /art = /Geist; /größe = /Klein; /symbol = /Etwas(/Kreuz) };
                                                  { /nur_symbol = wahr }).
-                ego/MeldeZugang(kid; /Knopf; »Schließen«).
-                ego/MeldeKurzinfo(kid; »Schließen«; ki).
+                ego/MeldeZugang(kid; /Knopf; ego/Sprache()/schließen).
+                ego/MeldeKurzinfo(kid; ego/Sprache()/schließen; ki).
                 wenn ki/geklickt { *offen = unwahr. }
             }
         }
@@ -881,7 +881,7 @@ BaueMeldungen || (ui | *Wieland)
                 kid | Kennung = MeldungsTeil(e/nummer; »schließen«).
                 ki | Interaktion = ui/KnopfKern(kid; »«; { /art = /Geist; /größe = /Klein; /symbol = /Etwas(/Kreuz) };
                                                 { /nur_symbol = wahr }).
-                ui/MeldeZugang(kid; /Knopf; »Schließen«).
+                ui/MeldeZugang(kid; /Knopf; ui/Sprache()/schließen).
                 wenn ki/geklickt
                 {
                     e/geschlossen = wahr.

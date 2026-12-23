@@ -634,7 +634,23 @@ LesePlatzhalter || (t | []N8; ab | N64; angabe | *Formatangabe) -> (nummer | N64
 
 SchreibeFormatiert || (ziel | *dyn SchreiberQuelle; format | Text; werte | ..*dyn Formatierbar) -> Fehler
 {
-    t | []N8 = Textbytes(format).
+    ergo SetzeWerteEin(ziel; format; werte).
+}
+
+##* Ein Formattext, der erst zur Laufzeit feststeht, etwa aus einer Übersetzung (`SchreibeMuster`)
+Textmuster || typ = Text.
+
+##* Wie `SchreibeFormatiert`, aber `muster` muss kein Textliteral sein: Es wird nicht zur Erstellungszeit geprüft. Verlangt
+##* es mehr Werte, als da sind, bricht das Programm ab; überzählige Werte bleiben weg. Mit `{0}` und `{1}` darf eine
+##* Übersetzung die Werte umstellen.
+SchreibeMuster || (ziel | *dyn SchreiberQuelle; muster | Textmuster; werte | ..*dyn Formatierbar) -> Fehler
+{
+    ergo SetzeWerteEin(ziel; muster; werte).
+}
+
+SetzeWerteEin || (ziel | *dyn SchreiberQuelle; muster | Text; werte | []*dyn Formatierbar) -> Fehler
+{
+    t | []N8 = Textbytes(muster).
     i | N64 = 0.
     anfang | N64 = 0.
     fortlaufend | N64 = 0.

@@ -1,0 +1,660 @@
+## Wieland: Sprachtafel — alle eingebauten Texte, dazu Zahlen-, Datums- und Wochenform (k/wieland-bedienung.md 6.8)
+##
+## Deutsch gilt von selbst, Englisch liegt bei:
+##
+##     ui/SetzeSprache(&SPRACHTAFEL_ENGLISCH).
+##
+## Eine eigene Sprache ist eine `Sprachtafel` des Programms; was sie nicht nennt, bleibt deutsch. Wer nur etwas ändern
+## will, kopiert eine Tafel:
+##
+##     meine | Sprachtafel = SPRACHTAFEL_ENGLISCH.
+##     meine/wochenbeginn = 6.                                ## die Woche beginnt am Sonntag
+##
+## Texte mit `{}` sind Muster für `MusterText`; `{0}` und `{1}` stellen ihre Werte um. Die Tafel muss so lange leben wie
+## die Oberfläche. Texte, die das Programm selbst hineingibt, übersetzt es selbst.
+
+#import "std/ea.sss".
+#import "std/kern.sss".
+#import "std/zeitplan.sss".
+
+Sprachtafel || schablone
+{
+    ##* Kürzel der Sprache (»de«, »en«)
+    kürzel | Text = »de«.
+    ##* Dezimal- und Tausendertrennzeichen der Texte aus `TextFormat`; `/Nichts` nimmt `umgebung/lokalisierung`
+    zahlform | Option[Lokalisierung].
+    ##* Zwischen den Tausendern großer Zahlen in Diagrammen und Kennzahlen
+    tausenderzeichen | Text = ».«.
+    ##* Muster für Tag `{0}`, Monat `{1}` und Jahr `{2}`
+    datum | Text = »{0:02}.{1:02}.{2:04}«.
+    ##* Muster für Tag `{0}` und Monat `{1}`
+    datum_kurz | Text = »{0:02}.{1:02}.«.
+    ##* Erster Tag der Woche: 0 Montag bis 6 Sonntag
+    wochenbeginn | G32 = 0.
+    monate | [12]Text = {
+        »Januar«; »Februar«; »März«; »April«; »Mai«; »Juni«; »Juli«; »August«; »September«; »Oktober«; »November«;
+        »Dezember«
+    }.
+    ##* Kurze Namen der Wochentage, ab Montag
+    wochentage | [7]Text = { »Mo«; »Di«; »Mi«; »Do«; »Fr«; »Sa«; »So« }.
+    ##* Womit ein Zeitplan beschrieben wird (`Zeitplan/BeschreibeIn`)
+    zeitplan | Zeitplanworte = {}.
+    ##* Meldungen zu ungültigen Suchmustern, in der Reihenfolge von `Regexmangel`
+    regexmeldungen | [18]Text = {
+        »Klammer zu ohne Klammer auf«; »Klammer auf ohne Klammer zu«; »Zu tief verschachtelt«;
+        »Die Grenzen in { } sind vertauscht«; »Mehr als 1000 Wiederholungen«; »Wiederholung ohne etwas davor«;
+        »Das Muster ist zu groß«; »Hinter \\x stehen zwei Hexadezimalziffern«; »Rückverweise gibt es nicht«;
+        »Unbekannte Fluchtfolge«; »Das ist kein Gruppenname«; »Der Gruppenname endet mit >«;
+        »Diesen Gruppennamen gibt es schon«; »Vorausschau gibt es nicht«; »Mehr als 63 Gruppen«;
+        »Der Bereich in [ ] ist ungültig«; »[ ohne ]«; »\\ am Ende des Musters«
+    }.
+
+    ## Allgemein
+    schließen | Text = »Schließen«.
+    abbrechen | Text = »Abbrechen«.
+    entfernen | Text = »Entfernen«.
+    löschen | Text = »Löschen«.
+    kopieren | Text = »Kopieren«.
+    leeren | Text = »Leeren«.
+    senden | Text = »Senden«.
+    öffnen | Text = »Öffnen«.
+    speichern | Text = »Speichern«.
+    wählen | Text = »Wählen«.
+    zurücksetzen | Text = »Zurücksetzen«.
+    zurück | Text = »Zurück«.
+    vor | Text = »Vor«.
+    nächster_schritt | Text = »Weiter«.
+    fertig | Text = »Fertig«.
+    mehr | Text = »Mehr«.
+    weniger | Text = »Weniger«.
+    suchen | Text = »Suchen …«.
+    filtern | Text = »Filtern«.
+    lädt | Text = »Lädt …«.
+    keine_treffer | Text = »Keine Treffer«.
+    nichts_zur_suche | Text = »Nichts passt zur Suche«.
+    nichts_zum_filter | Text = »Nichts passt zum Filter«.
+    keine_daten | Text = »Keine Daten«.
+    von | Text = »{} von {}«.
+    nummer | Text = »Nr. {}«.
+    zeile_nummer | Text = »Zeile {}«.
+    gruppe_nummer | Text = »Gruppe {}«.
+    name | Text = »Name«.
+    wert | Text = »Wert«.
+    schlüssel | Text = »Schlüssel«.
+    art | Text = »Art«.
+    größe | Text = »Größe«.
+    text | Text = »Text«.
+    anteil | Text = »Anteil«.
+    anzahl | Text = »Anzahl«.
+    gesamt | Text = »Gesamt«.
+    status | Text = »Status«.
+    datei | Text = »Datei«.
+    heute | Text = »Heute«.
+    stunde | Text = »Stunde«.
+    minute | Text = »Minute«.
+    inhalt | Text = »Inhalt«.
+    code | Text = »Code«.
+    trenner | Text = »Trenner«.
+    teiler | Text = »Teiler«.
+    eingabe | Text = »Eingabe«.
+
+    ## Zahlen
+    tausend | Text = » Tsd.«.
+    million | Text = » Mio.«.
+    milliarde | Text = » Mrd.«.
+    prozent | Text = »{} %«.
+    stufe_mehr | Text = »mehr«.
+    stufe_weniger | Text = »weniger«.
+
+    ## Wie lange etwas her ist
+    gerade_eben | Text = »gerade eben«.
+    vor_minuten | Text = »vor {} Min.«.
+    vor_stunden | Text = »vor {} Std.«.
+    gestern_klein | Text = »gestern«.
+    vor_tagen_klein | Text = »vor {} Tagen«.
+    vor_wochen | Text = »vor {} Wochen«.
+    vor_monaten | Text = »vor {} Monaten«.
+    vor_jahren | Text = »vor {} Jahren«.
+    gestern | Text = »Gestern«.
+    vor_tagen | Text = »Vor {} Tagen«.
+
+    ## Anfragen und Schnittstellen
+    verwenden | Text = »Verwenden«.
+    wert_zeigen | Text = »Wert zeigen«.
+    wert_verbergen | Text = »Wert verbergen«.
+    schlüssel_doppelt | Text = »Schlüssel doppelt verwendet«.
+    schlüssel_leerzeichen | Text = »Schlüssel enthält Leerzeichen«.
+    methode | Text = »Methode«.
+    adresse | Text = »Adresse«.
+    keine_antwort | Text = »Keine Antwort«.
+    ort_pfad | Text = »Pfad«.
+    ort_abfrage | Text = »Abfrage«.
+    ort_kopf | Text = »Kopf«.
+    ort_inhalt | Text = »Inhalt«.
+    sonstige | Text = »Sonstige«.
+    endpunkte_suchen | Text = »Endpunkte suchen«.
+    keine_endpunkte | Text = »Keine Endpunkte«.
+    keine_parameter | Text = »Keine Parameter«.
+    ausprobieren | Text = »Ausprobieren«.
+    pflicht | Text = »Pflicht«.
+    veraltet | Text = »veraltet«.
+    umgebung_wort | Text = »Umgebung«.
+    funktionen_suchen | Text = »Funktionen suchen«.
+    keine_funktionen | Text = »Keine Funktionen«.
+    anteil_benutzer | Text = »Anteil der Benutzer«.
+
+    ## Netz und Spuren
+    schlange | Text = »Schlange«.
+    namensauflösung | Text = »Name«.
+    verbindung | Text = »Verbindung«.
+    verschlüsselung | Text = »Verschlüsselung«.
+    antwort | Text = »Antwort«.
+    empfang | Text = »Empfang«.
+    keine_anfragen | Text = »Keine Anfragen«.
+    anfragen | Text = »{} Anfragen«.
+    eine_anfrage | Text = »1 Anfrage«.
+    fertig_nach | Text = »fertig nach {}«.
+    gelesen | Text = »gelesen {}«.
+    geladen | Text = »geladen {}«.
+    läuft | Text = »läuft«.
+    keine_aufzeichnung | Text = »Keine Aufzeichnung«.
+    dauer | Text = »Dauer«.
+    beginn | Text = »Beginn«.
+    anteil_ausschnitt | Text = »Anteil am Ausschnitt«.
+    anteil_an | Text = »Anteil an {}«.
+    spanne_nach | Text = »nach«.
+    abstand | Text = »Abstand«.
+    zusammen | Text = »Zusammen«.
+
+    ## Assistent und Gespräch
+    token | Text = »Token«.
+    kontext | Text = »Kontext«.
+    von_einheit | Text = »{} von {} {}«.
+    modell | Text = »Modell«.
+    neu_versuchen | Text = »Neu versuchen«.
+    gute_antwort | Text = »Gute Antwort«.
+    schlechte_antwort | Text = »Schlechte Antwort«.
+    teilen | Text = »Teilen«.
+    abwesend | Text = »{} (abwesend)«.
+    dabei | Text = »{} dabei«.
+    schreibt | Text = »{} schreibt«.
+    bearbeitet | Text = »{} · bearbeitet«.
+    gefällt_mir | Text = »Gefällt mir«.
+    antworten | Text = »Antworten«.
+    denkt_nach | Text = »Denkt nach«.
+    denkt_seit | Text = »Denkt seit {}«.
+    hat_nachgedacht | Text = »Hat nachgedacht«.
+    hat_so_lange_nachgedacht | Text = »Hat {} nachgedacht«.
+    ausgabe | Text = »Ausgabe«.
+    fehler | Text = »Fehler«.
+    plan | Text = »Plan«.
+    nachricht_schreiben | Text = »Nachricht schreiben«.
+    datei_anhängen | Text = »Datei anhängen«.
+    sprachnachricht | Text = »Sprachnachricht aufnehmen«.
+    anhalten | Text = »Anhalten«.
+    verwerfen | Text = »Verwerfen«.
+    tempo | Text = »Tempo«.
+    du | Text = »Du«.
+    assistent | Text = »Assistent«.
+    bereit | Text = »Bereit«.
+    hört_zu | Text = »Hört zu«.
+    spricht | Text = »Spricht«.
+    stumm | Text = »Stumm«.
+    stummschalten | Text = »Stummschalten«.
+    mikrofon_einschalten | Text = »Mikrofon einschalten«.
+    beenden | Text = »Beenden«.
+
+    ## Befunde, Abdeckung und Herkunft
+    alle_fehler | Text = »Fehler«.
+    warnungen | Text = »Warnungen«.
+    hinweise | Text = »Hinweise«.
+    tipps | Text = »Tipps«.
+    keine_probleme | Text = »Keine Probleme«.
+    spur_aufruf | Text = »\n    bei {} ({}«.
+    spur_kopieren | Text = »Spur kopieren«.
+    fremde_aufrufe | Text = »Fremde Aufrufe«.
+    aufrufe_bibliotheken | Text = »{} Aufrufe in Bibliotheken«.
+    alle_dateien | Text = »Alle Dateien«.
+    dateien_filtern | Text = »Dateien filtern«.
+    zeilen | Text = »Zeilen«.
+    zweige | Text = »Zweige«.
+    routinen | Text = »Routinen«.
+    keine_dateien | Text = »Keine Dateien«.
+    von_zeilen | Text = »{} von {} Zeilen«.
+    stand | Text = »Stand«.
+
+    ## Zeitplan, Tastatur und Verfügbarkeit
+    minuten | Text = »Minuten«.
+    stündlich | Text = »Stündlich«.
+    täglich | Text = »Täglich«.
+    wöchentlich | Text = »Wöchentlich«.
+    monatlich | Text = »Monatlich«.
+    eigener | Text = »Eigener«.
+    monate_ohne | Text = »Monate ohne einen {}. werden übersprungen.«.
+    kein_zeitplan | Text = »Kein gültiger Zeitplan«.
+    läuft_nie | Text = »Läuft in den nächsten Jahren nie«.
+    anzahl_minuten | Text = »{} Minuten«.
+    eine_minute | Text = »1 Minute«.
+    alle_so_viele | Text = »Alle«.
+    zur_minute | Text = »Zur Minute«.
+    zeitplanfelder | Text = »Minute · Stunde · Tag · Monat · Wochentag«.
+    am_tag | Text = »Am Tag«.
+    um | Text = »um«.
+    schritt | Text = »Schritt«.
+    ausdruck | Text = »Ausdruck«.
+    tag | Text = »Tag«.
+    zeit | Text = »Zeit«.
+    umschalttasten | Text = »Umschalttasten«.
+    ohne | Text = »Ohne«.
+    strg_umschalt | Text = »Strg+Umschalt«.
+    strg_alt | Text = »Strg+Alt«.
+    umschalt_alt | Text = »Umschalt+Alt«.
+    alle_drei | Text = »Alle drei«.
+    mehrfach_vergeben | Text = »{} mehrfach vergeben«.
+    keine_angaben | Text = »Keine Angaben«.
+    in_betrieb | Text = »In Betrieb«.
+    eingeschränkt | Text = »Eingeschränkt«.
+    ausgefallen | Text = »Ausgefallen«.
+
+    ## JSON
+    ein_schlüssel | Text = »{ 1 Schlüssel }«.
+    anzahl_schlüssel | Text = »{{ {} Schlüssel }}«.
+    ein_eintrag | Text = »[ 1 Eintrag ]«.
+    anzahl_einträge | Text = »[ {} Einträge ]«.
+    json_ungültig | Text = »Ungültiges JSON: {} (Zeile {}, Spalte {})«.
+    json_flucht_unvollständig | Text = »unvollständige Fluchtfolge«.
+    json_vier_ziffern | Text = »vier Hexadezimalziffern nach \\u erwartet«.
+    json_flucht_ungültig | Text = »ungültige Fluchtfolge«.
+    json_zeichenkette_erwartet | Text = »Zeichenkette erwartet«.
+    json_steuerzeichen | Text = »Steuerzeichen in Zeichenkette«.
+    json_zeichenkette_offen | Text = »unbeendete Zeichenkette«.
+    json_ziffer | Text = »Ziffer erwartet«.
+    json_führende_null | Text = »führende Null in Zahl«.
+    json_nachkommaziffer | Text = »Nachkommaziffer erwartet«.
+    json_exponent | Text = »Exponentenziffer erwartet«.
+    json_zu_viele | Text = »zu viele JSON-Knoten«.
+    json_zu_tief | Text = »zu tief verschachtelt«.
+    json_ende | Text = »unerwartetes Ende«.
+    json_doppelpunkt | Text = »':' erwartet«.
+    json_komma_klammer | Text = »',' oder '}' erwartet«.
+    json_komma_eckig | Text = »',' oder ']' erwartet«.
+    json_zeichen | Text = »unerwartetes Zeichen«.
+    json_text_danach | Text = »unerwarteter Text nach dem Wert«.
+
+    ## Editor und Vergleich
+    gehe_zu_zeile | Text = »Zeile …«.
+    vorheriger_treffer | Text = »Vorheriger Treffer«.
+    nächster_treffer | Text = »Nächster Treffer«.
+    vorherige_änderung | Text = »Vorherige Änderung«.
+    nächste_änderung | Text = »Nächste Änderung«.
+    zeilen_einblenden | Text = »… unveränderte Zeilen einblenden …«.
+
+    ## Dateien
+    persönlicher_ordner | Text = »Persönlicher Ordner«.
+    schreibtisch | Text = »Schreibtisch«.
+    dokumente | Text = »Dokumente«.
+    downloads | Text = »Downloads«.
+    dateisystem | Text = »Dateisystem«.
+    hinauf | Text = »Hinauf«.
+    neu_lesen | Text = »Neu lesen«.
+    geändert | Text = »Geändert«.
+    ordner_leer | Text = »Dieser Ordner ist leer«.
+    ordner_unlesbar | Text = »Dieser Ordner lässt sich nicht lesen«.
+    orte | Text = »Orte«.
+    dateiname | Text = »Dateiname«.
+
+    ## Daten und Filter
+    filter | Text = »Filter«.
+    filter_alle | Text = »{}: alle«.
+    filter_gewählt | Text = »{}: {} gewählt«.
+    filter_entfernen | Text = »Filter entfernen«.
+    hinzufügen | Text = »Hinzufügen«.
+
+    ## Ergebnisse
+    ausstehend | Text = »Ausstehend«.
+    in_arbeit | Text = »In Arbeit«.
+    eingereicht | Text = »Eingereicht«.
+    in_prüfung | Text = »In Prüfung«.
+    erfolgreich | Text = »Erfolgreich«.
+    fehlgeschlagen | Text = »Fehlgeschlagen«.
+    abgelaufen | Text = »Abgelaufen«.
+    ausgewählt | Text = »{} ausgewählt«.
+    auswahl_aufheben | Text = »Auswahl aufheben«.
+    keine_commits | Text = »Keine Commits«.
+
+    ## Protokoll und Rohdaten
+    stufe_spur | Text = »Spur«.
+    stufe_debug | Text = »Debug«.
+    stufe_info | Text = »Info«.
+    stufe_warn | Text = »Warn«.
+    marke_spur | Text = »spur «.
+    marke_debug | Text = »debug«.
+    marke_info | Text = »info «.
+    marke_warn | Text = »warn «.
+    marke_fehler | Text = »fehl «.
+    keine_protokollzeilen | Text = »Noch keine Protokollzeilen«.
+    keine_zeilen_zum_filter | Text = »Keine Zeilen passen zum Filter«.
+    zeilen_filtern | Text = »Zeilen filtern …«.
+    folgen | Text = »Folgen«.
+    anzahl_bytes | Text = »{}, {} Bytes«.
+    ein_byte | Text = »{}, 1 Byte«.
+
+    ## Kreativwerkzeuge
+    neu_mischen | Text = »Neu mischen«.
+    eigenes | Text = »Eigenes«.
+    festhalten | Text = »Festhalten«.
+    freigeben | Text = »Freigeben«.
+    fest | Text = »fest«.
+    zufällig | Text = »zufällig«.
+    würfeln | Text = »Würfeln«.
+    spuren | Text = »Spuren«.
+    kurve_weich | Text = »Weich«.
+    kurve_frei | Text = »Frei«.
+    kurve_linear | Text = »Linear«.
+    kurve_stufe | Text = »Stufe«.
+    hundert_prozent | Text = »Auf 100 % setzen«.
+    vergrößern | Text = »Vergrößern«.
+    verkleinern | Text = »Verkleinern«.
+    einpassen | Text = »Einpassen«.
+    überschrift | Text = »Überschrift«.
+    titel | Text = »Titel«.
+    untertitel | Text = »Untertitel«.
+    textfarbe | Text = »Textfarbe«.
+    farbe | Text = »Farbe«.
+    fett | Text = »Fett«.
+    kursiv | Text = »Kursiv«.
+    unterstrichen | Text = »Unterstrichen«.
+    ausrichtung | Text = »Ausrichtung«.
+    linksbündig | Text = »Linksbündig«.
+    zentriert | Text = »Zentriert«.
+    rechtsbündig | Text = »Rechtsbündig«.
+    blocksatz | Text = »Blocksatz«.
+    liste | Text = »Liste«.
+    aufzählung | Text = »Aufzählung«.
+    nummerierung | Text = »Nummerierung«.
+    aufgabenliste | Text = »Aufgabenliste«.
+    verweis | Text = »Verweis«.
+    text_löschen | Text = »Diesen Text löschen?«.
+    befehl_suchen | Text = »Befehl suchen …«.
+
+    ## Planung
+    karte | Text = »Karte«.
+    karten | Text = »Karten«.
+    aufgabe | Text = »Aufgabe«.
+    vorheriger_monat | Text = »Vorheriger Monat«.
+    nächster_monat | Text = »Nächster Monat«.
+    weitere | Text = »+{} weitere«.
+
+    ## Prüfungen, Suchmuster und Abfragen
+    alle_ausführen | Text = »Alle ausführen«.
+    nur_gescheiterte | Text = »Nur gescheiterte«.
+    nur_bestandene | Text = »Nur bestandene«.
+    nur_übersprungene | Text = »Nur übersprungene«.
+    keine_prüfungen | Text = »Keine Prüfungen«.
+    muster | Text = »Muster«.
+    muster_großschreibung | Text = »Groß- und Kleinbuchstaben gleich«.
+    muster_zeilen | Text = »^ und $ an jeder Zeile«.
+    muster_punkt | Text = »Punkt trifft den Zeilenumbruch«.
+    muster_stelle | Text = »{} (Stelle {})«.
+    muster_zu_lange | Text = »Die Suche dauert zu lange: Das Muster verzweigt sich zu oft«.
+    anzahl_treffer | Text = »{} Treffer«.
+    ein_treffer | Text = »1 Treffer«.
+    muster_eingeben | Text = »Gib ein Muster ein«.
+    kein_treffer | Text = »Kein Treffer«.
+    mindestens_treffer | Text = »mindestens {} Treffer«.
+    prüftext | Text = »Prüftext«.
+    text_zum_prüfen | Text = »Text zum Prüfen«.
+    alle | Text = »Alle«.
+    eine | Text = »Eine«.
+    gilt | Text = »gilt«.
+    regel | Text = »Regel«.
+    gruppe | Text = »Gruppe«.
+    gruppe_entfernen | Text = »Gruppe entfernen«.
+    regel_entfernen | Text = »Regel entfernen«.
+    ohne_regel | Text = »Ohne Regel passt alles.«.
+    verknüpfung | Text = »Verknüpfung«.
+    feld | Text = »Feld«.
+    vergleich | Text = »Vergleich«.
+    alles | Text = »alles«.
+    leer | Text = »leer«.
+    und | Text = »{} und {}«.
+    oder | Text = »{} oder {}«.
+    ist | Text = »ist«.
+    ist_nicht | Text = »ist nicht«.
+    enthält | Text = »enthält«.
+    enthält_nicht | Text = »enthält nicht«.
+    beginnt_mit | Text = »beginnt mit«.
+    endet_mit | Text = »endet mit«.
+    gleich | Text = »gleich«.
+    ungleich | Text = »ungleich«.
+    größer_als | Text = »größer als«.
+    mindestens | Text = »mindestens«.
+    kleiner_als | Text = »kleiner als«.
+    höchstens | Text = »höchstens«.
+    ist_wahr | Text = »ist wahr«.
+    ist_falsch | Text = »ist falsch«.
+
+    ## Schaubilder
+    der_vorigen | Text = »{} der vorigen«.
+    von_erster_stufe | Text = »Von der ersten Stufe«.
+    von_stufe_davor | Text = »Von der Stufe davor«.
+    hinein | Text = »Hinein«.
+    hinaus | Text = »Hinaus«.
+    fluss | Text = »Fluss«.
+    von_der_quelle | Text = »Von der Quelle«.
+    kurs_anfang | Text = »Anfang«.
+    kurs_hoch | Text = »Hoch«.
+    kurs_tief | Text = »Tief«.
+    kurs_ende | Text = »Ende«.
+    änderung | Text = »Änderung«.
+    menge | Text = »Menge«.
+    fortschritt | Text = »Fortschritt«.
+    frei | Text = »Frei«.
+
+    ## Bildzeichen
+    gesten | Text = »Gesten«.
+    natur | Text = »Natur«.
+    essen | Text = »Essen«.
+    gegenstände | Text = »Gegenstände«.
+    gesichter | Text = »Gesichter«.
+
+    ## Tasten
+    kappe_eingabe | Text = »Eingabe«.
+    kappe_einfügen | Text = »Einfg«.
+    kappe_entfernen | Text = »Entf«.
+    kappe_rück | Text = »Rück«.
+    kappe_fest | Text = »Fest«.
+    kappe_menü | Text = »Menü«.
+    kappe_bild_auf | Text = »Bild↑«.
+    kappe_bild_ab | Text = »Bild↓«.
+    taste_strg | Text = »Strg«.
+    taste_umschalt | Text = »Umschalt«.
+    taste_alt | Text = »Alt«.
+    taste_eingabe | Text = »Eingabe«.
+    taste_escape | Text = »Escape«.
+    taste_leer | Text = »Leertaste«.
+    taste_tabulator | Text = »Tab«.
+    taste_rück | Text = »Rücktaste«.
+    taste_einfügen | Text = »Einfg«.
+    taste_entfernen | Text = »Entf«.
+    taste_anfang | Text = »Pos1«.
+    taste_ende | Text = »Ende«.
+    taste_bild_auf | Text = »Bild auf«.
+    taste_bild_ab | Text = »Bild ab«.
+    taste_links | Text = »Links«.
+    taste_rechts | Text = »Rechts«.
+    taste_hoch | Text = »Hoch«.
+    taste_runter | Text = »Runter«.
+    taste_num_komma | Text = »Num ,«.
+    kombination_drücken | Text = »Kombination drücken …«.
+    kein_kürzel | Text = »Kein Kürzel«.
+    dateien_ablegen | Text = »Dateien hierher ziehen oder klicken«.
+}
+
+impl Sprachtafel
+{
+    ##* Der Name von Monat 1 bis 12, sonst leer
+    Monat || (*ego; monat | G32) -> Text
+    {
+        wenn monat < 1 ∨ monat > 12 { ergo »«. }
+        ergo ego/monate[N64(monat - 1)].
+    }
+
+    ##* Der kurze Name des Wochentags, 0 Montag bis 6 Sonntag, sonst leer
+    Wochentag || (*ego; wochentag | G32) -> Text
+    {
+        wenn wochentag < 0 ∨ wochentag > 6 { ergo »«. }
+        ergo ego/wochentage[N64(wochentag)].
+    }
+
+    ##* Womit Dezimalzahlen ihren Bruchteil abtrennen
+    Dezimalzeichen || (*ego) -> Text
+    {
+        weiche ego/zahlform
+        {
+            /Etwas(form) => { ergo form/dezimalzeichen. }
+            /Nichts => { ergo umgebung/lokalisierung/dezimalzeichen. }
+        }
+    }
+}
+
+##* Die Vorgabe
+SPRACHTAFEL_DEUTSCH | Sprachtafel = {}.
+
+##* Englisch mit Dezimalpunkt, Datum nach ISO 8601 (2026-12-17) und Montag als erstem Wochentag
+SPRACHTAFEL_ENGLISCH | Sprachtafel = {
+    /kürzel = »en«; /zahlform = /Etwas({ /dezimalzeichen = ».«; /tausendertrennzeichen = »« }); /tausenderzeichen = »,«;
+    /datum = »{2:04}-{1:02}-{0:02}«; /datum_kurz = »{1:02}-{0:02}«;
+    /monate = {
+        »January«; »February«; »March«; »April«; »May«; »June«; »July«; »August«; »September«; »October«; »November«;
+        »December«
+    };
+    /wochentage = { »Mon«; »Tue«; »Wed«; »Thu«; »Fri«; »Sat«; »Sun« };
+    /zeitplan = {
+        /jede_minute = »Every minute«; /alle_minuten = »Every {} minutes«; /stündlich = »Every hour at minute {}«;
+        /täglich = »Daily at {}«; /wöchentlich = » at {}«; /monatlich = »On day {} of every month at {}«; /uhrzeit = »At {}«;
+        /minute = »Minute «; /stunde = », hour «; /tag = », day «; /oder = » or «;
+        /monate = {
+            »January«; »February«; »March«; »April«; »May«; »June«; »July«; »August«; »September«; »October«;
+            »November«; »December«
+        };
+        /wochentage = { »Mon«; »Tue«; »Wed«; »Thu«; »Fri«; »Sat«; »Sun« }
+    };
+    /regexmeldungen = {
+        »Closing parenthesis without an opening one«; »Opening parenthesis without a closing one«;
+        »Nested too deeply«; »The limits in { } are swapped«; »More than 1000 repetitions«;
+        »Repetition without anything before it«; »The pattern is too large«; »\\x needs two hexadecimal digits«;
+        »Back references are not supported«; »Unknown escape sequence«; »This is not a group name«;
+        »The group name ends with >«; »This group name already exists«; »Lookahead is not supported«;
+        »More than 63 groups«; »The range in [ ] is invalid«; »[ without ]«; »\\ at the end of the pattern«
+    };
+    /schließen = »Close«; /abbrechen = »Cancel«; /entfernen = »Remove«; /löschen = »Delete«; /kopieren = »Copy«;
+    /leeren = »Clear«; /senden = »Send«; /öffnen = »Open«; /speichern = »Save«; /wählen = »Choose«;
+    /zurücksetzen = »Reset«; /zurück = »Back«; /vor = »Forward«; /nächster_schritt = »Next«; /fertig = »Done«;
+    /mehr = »More«; /weniger = »Less«; /suchen = »Search …«; /filtern = »Filter«; /lädt = »Loading …«;
+    /keine_treffer = »No results«; /nichts_zur_suche = »Nothing matches the search«;
+    /nichts_zum_filter = »Nothing matches the filter«; /keine_daten = »No data«; /von = »{} of {}«;
+    /nummer = »No. {}«; /zeile_nummer = »Row {}«; /gruppe_nummer = »Group {}«; /wert = »Value«; /schlüssel = »Key«;
+    /art = »Type«; /größe = »Size«; /anteil = »Share«; /anzahl = »Count«; /gesamt = »Total«; /datei = »File«;
+    /heute = »Today«; /stunde = »Hour«; /inhalt = »Content«; /trenner = »Splitter«; /teiler = »Splitter«;
+    /eingabe = »Input«; /tausend = »K«; /million = »M«; /milliarde = »B«; /prozent = »{}%«; /stufe_mehr = »more«;
+    /stufe_weniger = »less«; /gerade_eben = »just now«; /vor_minuten = »{} min ago«; /vor_stunden = »{} h ago«;
+    /gestern_klein = »yesterday«; /vor_tagen_klein = »{} days ago«; /vor_wochen = »{} weeks ago«;
+    /vor_monaten = »{} months ago«; /vor_jahren = »{} years ago«; /gestern = »Yesterday«; /vor_tagen = »{} days ago«;
+    /verwenden = »Use«; /wert_zeigen = »Show value«; /wert_verbergen = »Hide value«;
+    /schlüssel_doppelt = »Key used twice«; /schlüssel_leerzeichen = »Key contains spaces«; /methode = »Method«;
+    /adresse = »Address«; /keine_antwort = »No response«; /ort_pfad = »Path«; /ort_abfrage = »Query«;
+    /ort_kopf = »Header«; /ort_inhalt = »Body«; /sonstige = »Other«; /endpunkte_suchen = »Search endpoints«;
+    /keine_endpunkte = »No endpoints«; /keine_parameter = »No parameters«; /ausprobieren = »Try it«;
+    /pflicht = »Required«; /veraltet = »deprecated«; /umgebung_wort = »Environment«;
+    /funktionen_suchen = »Search features«; /keine_funktionen = »No features«; /anteil_benutzer = »Share of users«;
+    /schlange = »Queue«; /namensauflösung = »Name lookup«; /verbindung = »Connection«;
+    /verschlüsselung = »Encryption«; /antwort = »Response«; /empfang = »Download«; /keine_anfragen = »No requests«;
+    /anfragen = »{} requests«; /eine_anfrage = »1 request«; /fertig_nach = »finished after {}«;
+    /gelesen = »parsed {}«; /geladen = »loaded {}«; /läuft = »active«; /keine_aufzeichnung = »No recording«;
+    /dauer = »Duration«; /beginn = »Start«; /anteil_ausschnitt = »Share of the view«; /anteil_an = »Share of {}«;
+    /spanne_nach = »to«; /abstand = »Gap«; /zusammen = »Total«; /token = »tokens«; /kontext = »Context«;
+    /von_einheit = »{} of {} {}«; /modell = »Model«; /neu_versuchen = »Try again«; /gute_antwort = »Good response«;
+    /schlechte_antwort = »Bad response«; /teilen = »Share«; /abwesend = »{} (away)«; /dabei = »{} present«;
+    /schreibt = »{} is typing«; /bearbeitet = »{} · edited«; /gefällt_mir = »Like«; /antworten = »Reply«;
+    /denkt_nach = »Thinking«; /denkt_seit = »Thinking for {}«; /hat_nachgedacht = »Thought«;
+    /hat_so_lange_nachgedacht = »Thought for {}«; /ausgabe = »Output«; /fehler = »Error«;
+    /nachricht_schreiben = »Write a message«; /datei_anhängen = »Attach a file«;
+    /sprachnachricht = »Record a voice message«; /anhalten = »Stop«; /verwerfen = »Discard«; /tempo = »Speed«;
+    /du = »You«; /assistent = »Assistant«; /bereit = »Ready«; /hört_zu = »Listening«; /spricht = »Speaking«;
+    /stumm = »Muted«; /stummschalten = »Mute«; /mikrofon_einschalten = »Unmute«; /beenden = »End«;
+    /alle_fehler = »Errors«; /warnungen = »Warnings«; /hinweise = »Notes«; /tipps = »Hints«;
+    /keine_probleme = »No problems«; /spur_aufruf = »\n    at {} ({}«; /spur_kopieren = »Copy trace«;
+    /fremde_aufrufe = »External calls«; /aufrufe_bibliotheken = »{} calls in libraries«; /alle_dateien = »All files«;
+    /dateien_filtern = »Filter files«; /zeilen = »Lines«; /zweige = »Branches«; /routinen = »Functions«;
+    /keine_dateien = »No files«; /von_zeilen = »{} of {} lines«; /stand = »Revision«; /minuten = »Minutes«;
+    /stündlich = »Hourly«; /täglich = »Daily«; /wöchentlich = »Weekly«; /monatlich = »Monthly«; /eigener = »Custom«;
+    /monate_ohne = »Months without a day {} are skipped.«; /kein_zeitplan = »Not a valid schedule«;
+    /läuft_nie = »Does not run in the coming years«; /anzahl_minuten = »{} minutes«; /eine_minute = »1 minute«;
+    /alle_so_viele = »Every«; /zur_minute = »At minute«; /zeitplanfelder = »Minute · Hour · Day · Month · Weekday«;
+    /am_tag = »On day«; /um = »at«; /schritt = »Step«; /ausdruck = »Expression«; /tag = »Day«; /zeit = »Time«;
+    /umschalttasten = »Modifiers«; /ohne = »None«; /strg_umschalt = »Ctrl+Shift«; /strg_alt = »Ctrl+Alt«;
+    /umschalt_alt = »Shift+Alt«; /alle_drei = »All three«; /mehrfach_vergeben = »{} assigned more than once«;
+    /keine_angaben = »No data«; /in_betrieb = »Operational«; /eingeschränkt = »Degraded«; /ausgefallen = »Down«;
+    /ein_schlüssel = »{ 1 key }«; /anzahl_schlüssel = »{{ {} keys }}«; /ein_eintrag = »[ 1 entry ]«;
+    /anzahl_einträge = »[ {} entries ]«; /json_ungültig = »Invalid JSON: {} (line {}, column {})«;
+    /json_flucht_unvollständig = »incomplete escape sequence«;
+    /json_vier_ziffern = »four hexadecimal digits expected after \\u«;
+    /json_flucht_ungültig = »invalid escape sequence«; /json_zeichenkette_erwartet = »string expected«;
+    /json_steuerzeichen = »control character in string«; /json_zeichenkette_offen = »unterminated string«;
+    /json_ziffer = »digit expected«; /json_führende_null = »leading zero in number«;
+    /json_nachkommaziffer = »digit expected after the decimal point«;
+    /json_exponent = »digit expected in the exponent«; /json_zu_viele = »too many JSON nodes«;
+    /json_zu_tief = »nested too deeply«; /json_ende = »unexpected end«; /json_doppelpunkt = »':' expected«;
+    /json_komma_klammer = »',' or '}' expected«; /json_komma_eckig = »',' or ']' expected«;
+    /json_zeichen = »unexpected character«; /json_text_danach = »unexpected text after the value«;
+    /gehe_zu_zeile = »Line …«; /vorheriger_treffer = »Previous match«; /nächster_treffer = »Next match«;
+    /vorherige_änderung = »Previous change«; /nächste_änderung = »Next change«;
+    /zeilen_einblenden = »… show unchanged lines …«; /persönlicher_ordner = »Home«; /schreibtisch = »Desktop«;
+    /dokumente = »Documents«; /dateisystem = »File system«; /hinauf = »Up«; /neu_lesen = »Reload«;
+    /geändert = »Modified«; /ordner_leer = »This folder is empty«; /ordner_unlesbar = »This folder cannot be read«;
+    /orte = »Places«; /dateiname = »File name«; /filter_alle = »{}: all«; /filter_gewählt = »{}: {} selected«;
+    /filter_entfernen = »Remove filter«; /hinzufügen = »Add«; /ausstehend = »Pending«; /in_arbeit = »In progress«;
+    /eingereicht = »Submitted«; /in_prüfung = »In review«; /erfolgreich = »Succeeded«; /fehlgeschlagen = »Failed«;
+    /abgelaufen = »Expired«; /ausgewählt = »{} selected«; /auswahl_aufheben = »Clear selection«;
+    /keine_commits = »No commits«; /stufe_spur = »Trace«; /marke_spur = »trace«; /marke_fehler = »error«;
+    /keine_protokollzeilen = »No log lines yet«; /keine_zeilen_zum_filter = »No lines match the filter«;
+    /zeilen_filtern = »Filter lines …«; /folgen = »Follow«; /anzahl_bytes = »{}, {} bytes«; /ein_byte = »{}, 1 byte«;
+    /neu_mischen = »Shuffle«; /eigenes = »Custom«; /festhalten = »Lock«; /freigeben = »Unlock«; /fest = »fixed«;
+    /zufällig = »random«; /würfeln = »Randomize«; /spuren = »Tracks«; /kurve_weich = »Smooth«; /kurve_frei = »Free«;
+    /kurve_stufe = »Step«; /hundert_prozent = »Set to 100 %«; /vergrößern = »Zoom in«; /verkleinern = »Zoom out«;
+    /einpassen = »Fit«; /überschrift = »Heading«; /titel = »Title«; /untertitel = »Subtitle«;
+    /textfarbe = »Text color«; /farbe = »Color«; /fett = »Bold«; /kursiv = »Italic«; /unterstrichen = »Underline«;
+    /ausrichtung = »Alignment«; /linksbündig = »Align left«; /zentriert = »Center«; /rechtsbündig = »Align right«;
+    /blocksatz = »Justify«; /liste = »List«; /aufzählung = »Bulleted list«; /nummerierung = »Numbered list«;
+    /aufgabenliste = »Task list«; /verweis = »Link«; /text_löschen = »Delete this text?«;
+    /befehl_suchen = »Search commands …«; /karte = »Card«; /karten = »Cards«; /aufgabe = »Task«;
+    /vorheriger_monat = »Previous month«; /nächster_monat = »Next month«; /weitere = »+{} more«;
+    /alle_ausführen = »Run all«; /nur_gescheiterte = »Failed only«; /nur_bestandene = »Passed only«;
+    /nur_übersprungene = »Skipped only«; /keine_prüfungen = »No tests«; /muster = »Pattern«;
+    /muster_großschreibung = »Ignore case«; /muster_zeilen = »^ and $ at every line«;
+    /muster_punkt = »Dot matches line breaks«; /muster_stelle = »{} (position {})«;
+    /muster_zu_lange = »The search takes too long: the pattern branches too often«; /anzahl_treffer = »{} matches«;
+    /ein_treffer = »1 match«; /muster_eingeben = »Enter a pattern«; /kein_treffer = »No match«;
+    /mindestens_treffer = »at least {} matches«; /prüftext = »Test text«; /text_zum_prüfen = »Text to test«;
+    /alle = »All«; /eine = »Any«; /gilt = »must apply«; /regel = »Rule«; /gruppe = »Group«;
+    /gruppe_entfernen = »Remove group«; /regel_entfernen = »Remove rule«;
+    /ohne_regel = »Without a rule everything matches.«; /verknüpfung = »Combination«; /feld = »Field«;
+    /vergleich = »Comparison«; /alles = »everything«; /leer = »empty«; /und = »{} and {}«; /oder = »{} or {}«;
+    /ist = »is«; /ist_nicht = »is not«; /enthält = »contains«; /enthält_nicht = »does not contain«;
+    /beginnt_mit = »starts with«; /endet_mit = »ends with«; /gleich = »equals«; /ungleich = »does not equal«;
+    /größer_als = »greater than«; /mindestens = »at least«; /kleiner_als = »less than«; /höchstens = »at most«;
+    /ist_wahr = »is true«; /ist_falsch = »is false«; /der_vorigen = »{} of the previous«;
+    /von_erster_stufe = »Of the first stage«; /von_stufe_davor = »Of the stage before«; /hinein = »In«;
+    /hinaus = »Out«; /fluss = »Flow«; /von_der_quelle = »Of the source«; /kurs_anfang = »Open«; /kurs_hoch = »High«;
+    /kurs_tief = »Low«; /kurs_ende = »Close«; /änderung = »Change«; /menge = »Volume«; /fortschritt = »Progress«;
+    /frei = »Free«; /gesten = »Gestures«; /natur = »Nature«; /essen = »Food«; /gegenstände = »Objects«;
+    /gesichter = »Faces«; /kappe_eingabe = »Enter«; /kappe_einfügen = »Ins«; /kappe_entfernen = »Del«;
+    /kappe_rück = »Bksp«; /kappe_fest = »Caps«; /kappe_menü = »Menu«; /kappe_bild_auf = »PgUp«;
+    /kappe_bild_ab = »PgDn«; /taste_strg = »Ctrl«; /taste_umschalt = »Shift«; /taste_eingabe = »Enter«;
+    /taste_leer = »Space«; /taste_rück = »Backspace«; /taste_einfügen = »Insert«; /taste_entfernen = »Delete«;
+    /taste_anfang = »Home«; /taste_ende = »End«; /taste_bild_auf = »Page up«; /taste_bild_ab = »Page down«;
+    /taste_links = »Left«; /taste_rechts = »Right«; /taste_hoch = »Up«; /taste_runter = »Down«;
+    /taste_num_komma = »Num .«; /kombination_drücken = »Press a combination …«; /kein_kürzel = »No shortcut«;
+    /dateien_ablegen = »Drop files here or click«
+}.

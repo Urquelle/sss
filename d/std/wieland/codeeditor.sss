@@ -848,8 +848,8 @@ impl Wieland
         }
 
         ## Such-/Gehe-zu-Leiste öffnen (Strg+F / Strg+G)
-        suche_feld_id | Kennung = ego/KennungAus(id; »suche_feld«).
-        gehe_feld_id | Kennung = ego/KennungAus(id; »gehe_feld«).
+        suche_feld_id | Kennung = ego/KennungAus(id; »###suche_feld«).
+        gehe_feld_id | Kennung = ego/KennungAus(id; »###gehe_feld«).
         in_editor_oder_leiste | Bool = fokus ∨ ego/HatFokus(suche_feld_id) ∨ ego/HatFokus(gehe_feld_id).
         wenn in_editor_oder_leiste
         {
@@ -1319,8 +1319,8 @@ impl Wieland
                         wenn z/leiste == 1
                         {
                             wenn z/leiste_fokus { ego/FordereFokus(suche_feld_id). z/leiste_fokus = unwahr. }
-                            sf_erg | TextfeldErgebnis = ego/Textfeld(»suche_feld«; &z/suche; { /eigene_eingabe = wahr;
-                                /größe = /Klein; /breite = /Punkt(200,0); /platzhalter = »Suchen…«; /symbol = /Etwas(/Suche)
+                            sf_erg | TextfeldErgebnis = ego/Textfeld(Beschriftet(ego; ego/Sprache()/suchen; »#suche_feld«); &z/suche; { /eigene_eingabe = wahr;
+                                /größe = /Klein; /breite = /Punkt(200,0); /platzhalter = ego/Sprache()/suchen; /symbol = /Etwas(/Suche)
                             }).
                             wenn sf_erg/bestätigt
                             {
@@ -1336,12 +1336,12 @@ impl Wieland
                                     z/sy = Begrenze(D32(EdZeileVon(anfänge; zeilen; N64(tr))) * lh - sicht_h * 0,4; 0,0; max_sy).
                                 }
                             }
-                            wenn ego/Symbolknopf(»zurück«; /WinkelOben; { /art = /Geist; /größe = /Klein })
+                            wenn ego/Symbolknopf(Beschriftet(ego; ego/Sprache()/vorheriger_treffer; »#zurück«); /WinkelOben; { /art = /Geist; /größe = /Klein })
                             {
                                 tr | G64 = EdSuche(s_end; z/suche/AlsText(); Min(z/ed/cursor; z/ed/anker); -1).
                                 wenn tr >= 0 { z/ed/anker = N64(tr). z/ed/cursor = N64(tr) + z/suche/länge. }
                             }
-                            wenn ego/Symbolknopf(»weiter«; /WinkelUnten; { /art = /Geist; /größe = /Klein })
+                            wenn ego/Symbolknopf(Beschriftet(ego; ego/Sprache()/nächster_treffer; »#weiter«); /WinkelUnten; { /art = /Geist; /größe = /Klein })
                             {
                                 tr | G64 = EdSuche(s_end; z/suche/AlsText(); Max(z/ed/cursor; z/ed/anker); 1).
                                 wenn tr >= 0 { z/ed/anker = N64(tr). z/ed/cursor = N64(tr) + z/suche/länge. }
@@ -1355,8 +1355,8 @@ impl Wieland
                         sonst
                         {
                             wenn z/leiste_fokus { ego/FordereFokus(gehe_feld_id). z/leiste_fokus = unwahr. }
-                            gf_erg | TextfeldErgebnis = ego/Textfeld(»gehe_feld«; &z/gehe_zu; { /eigene_eingabe = wahr;
-                                /größe = /Klein; /breite = /Punkt(140,0); /platzhalter = »Zeile…«; /filter = /Ziffern
+                            gf_erg | TextfeldErgebnis = ego/Textfeld(Beschriftet(ego; ego/Sprache()/gehe_zu_zeile; »#gehe_feld«); &z/gehe_zu; { /eigene_eingabe = wahr;
+                                /größe = /Klein; /breite = /Punkt(140,0); /platzhalter = ego/Sprache()/gehe_zu_zeile; /filter = /Ziffern
                             }).
                             wenn gf_erg/bestätigt
                             {
@@ -1379,7 +1379,7 @@ impl Wieland
                             }
                         }
                         ego/Dehner().
-                        wenn ego/Symbolknopf(»schließen«; /Kreuz; { /art = /Geist; /größe = /Klein })
+                        wenn ego/Symbolknopf(Beschriftet(ego; ego/Sprache()/schließen; »#schließen«); /Kreuz; { /art = /Geist; /größe = /Klein })
                         {
                             z/leiste = 0.
                             ego/FordereFokus(lid).

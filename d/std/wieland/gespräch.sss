@@ -212,7 +212,7 @@ impl Wieland
                 /quer = /Mitte; /innen = { /anfang = 13,0; /ende = 13,0; /oben = 10,0; /unten = 10,0 };
                 /dekor = { /füllung = ego/Farbe(/FlächeGedämpft); /radius = 17,0 }
             }) { ego/Blatt({ /breite = /Punkt(25,0); /höhe = /Punkt(14,0); /maler = /Etwas(maler) }). }
-            ego/Textblatt(TextFormat(ego; »{} schreibt«; name); { /größe = ego/Maße()/text_xs }; ego/Farbe(/TextGedämpft)).
+            ego/Textblatt(MusterText(ego; ego/Sprache()/schreibt; name); { /größe = ego/Maße()/text_xs }; ego/Farbe(/TextGedämpft)).
         }
     }
 
@@ -245,7 +245,7 @@ impl Wieland
                         ego/Textblatt(autor; { /rolle = /Mittel; /größe = t/text_sm }; ego/Farbe(/Vordergrund)).
                         wenn stil/marke/länge > 0 { ego/Abzeichen(stil/marke; /Akzent). }
                         zeit | Text = stil/zeit.
-                        wenn stil/bearbeitet { zeit = TextFormat(ego; »{} · bearbeitet«; zeit). }
+                        wenn stil/bearbeitet { zeit = MusterText(ego; ego/Sprache()/bearbeitet; zeit). }
                         ego/Textblatt(zeit; { /größe = t/text_xs }; ego/Farbe(/TextGedämpft)).
                     }
                     ego/Textblatt(text; { /größe = t/text_körper; /umbruch = wahr }; ego/Farbe(/Vordergrund); { /breite = /Füllen }).
@@ -276,8 +276,8 @@ impl Wieland
                             }
                             ego/Animiert().
                         }
-                        ego/Kurzinfo(hid; »Gefällt mir«).
-                        erg/antworten = ego/Kommentarknopf(ego/Kennung(»antworten«); /Nichts; »Antworten«; /TextGedämpft).
+                        ego/Kurzinfo(hid; ego/Sprache()/gefällt_mir).
+                        erg/antworten = ego/Kommentarknopf(ego/Kennung(»antworten«); /Nichts; ego/Sprache()/antworten; /TextGedämpft).
                     }
                 }
             }
@@ -448,10 +448,10 @@ impl Wieland
         wenn titel/länge == 0
         {
             dauer | Text = DauerText(ego; D64(Runde(stil/sekunden))).
-            wenn stil/denkt ∧ stil/sekunden < 1,0 { titel = »Denkt nach«. }
-            sonst wenn stil/denkt { titel = TextFormat(ego; »Denkt seit {}«; dauer). }
-            sonst wenn stil/sekunden < 1,0 { titel = »Hat nachgedacht«. }
-            sonst { titel = TextFormat(ego; »Hat {} nachgedacht«; dauer). }
+            wenn stil/denkt ∧ stil/sekunden < 1,0 { titel = ego/Sprache()/denkt_nach. }
+            sonst wenn stil/denkt { titel = MusterText(ego; ego/Sprache()/denkt_seit; dauer). }
+            sonst wenn stil/sekunden < 1,0 { titel = ego/Sprache()/hat_nachgedacht. }
+            sonst { titel = MusterText(ego; ego/Sprache()/hat_so_lange_nachgedacht; dauer). }
         }
         rand | Farbe = {}.
         wenn i/fokus_sichtbar { rand = ego/Farbe(/Fokusring). }
@@ -518,9 +518,9 @@ impl Wieland
                 {
                     mit ego/Spalte({ /breite = /Füllen; /abstand = 10,0; /innen = { /anfang = 12,0; /ende = 12,0; /oben = 2,0; /unten = 12,0 } })
                     {
-                        wenn stil/eingabe/länge > 0 { ego/Werkzeuginhalt(»Eingabe«; stil/eingabe). }
-                        kopf | Text = »Ausgabe«.
-                        wenn stil/stand == /Fehlgeschlagen { kopf = »Fehler«. }
+                        wenn stil/eingabe/länge > 0 { ego/Werkzeuginhalt(ego/Sprache()/eingabe; stil/eingabe). }
+                        kopf | Text = ego/Sprache()/ausgabe.
+                        wenn stil/stand == /Fehlgeschlagen { kopf = ego/Sprache()/fehler. }
                         wenn stil/ausgabe/länge > 0 { ego/Werkzeuginhalt(kopf; stil/ausgabe). }
                     }
                 }
@@ -578,7 +578,7 @@ impl Wieland
         fertig | N64 = 0.
         für k | 0..schritte/länge { wenn schritte[k]/stand == /Bestanden ∨ schritte[k]/stand == /Übersprungen { fertig += 1. } }
         titel | Text = stil/titel.
-        wenn titel/länge == 0 { titel = »Plan«. }
+        wenn titel/länge == 0 { titel = ego/Sprache()/plan. }
         breite | Maß = stil/breite.
         wenn MaßArt(breite) == 0 { breite = /Füllen. }
         mit ego/Spalte({
@@ -590,7 +590,7 @@ impl Wieland
             {
                 ego/Symbolblatt(/Aufgabenliste; 15,0; ego/Farbe(/TextSekundär)).
                 ego/Textblatt(titel; { /rolle = /Mittel; /größe = t/text_körper; /ellipsis = wahr }; ego/Farbe(/Vordergrund); { /breite = /Füllen }).
-                ego/Textblatt(TextFormat(ego; »{} von {}«; fertig; schritte/länge); { /größe = t/text_xs }; ego/Farbe(/TextGedämpft)).
+                ego/Textblatt(MusterText(ego; ego/Sprache()/von; fertig; schritte/länge); { /größe = t/text_xs }; ego/Farbe(/TextGedämpft)).
             }
             anteil | D32 = 0,0.
             wenn schritte/länge > 0 { anteil = D32(fertig) : D32(schritte/länge). }
@@ -887,7 +887,7 @@ impl Wieland
                     }
                 }
                 platzhalter | Text = stil/platzhalter.
-                wenn platzhalter/länge == 0 { platzhalter = »Nachricht schreiben«. }
+                wenn platzhalter/länge == 0 { platzhalter = ego/Sprache()/nachricht_schreiben. }
                 bereit | Bool = text/AlsText()/Zuschneiden()/länge > 0 ∨ stil/anhänge/länge > 0.
                 mit ego/Zeile({ /breite = /Füllen; /innen = { /anfang = 4,0; /ende = 4,0 } })
                 {
@@ -902,25 +902,23 @@ impl Wieland
                     geist | KnopfStil = { /art = /Geist; /größe = /Klein }.
                     wenn ¬stil/ohne_anhängen
                     {
-                        erg/anhängen = ego/Symbolknopf(»anhängen«; /Büroklammer; geist).
-                        ego/Kurzinfo(ego/Kennung(»anhängen«); »Datei anhängen«).
+                        erg/anhängen = ego/Symbolknopf(Beschriftet(ego; ego/Sprache()/datei_anhängen; »#anhängen«); /Büroklammer; geist).
                     }
                     wenn stil/modelle/länge > 0
                     {
                         weiche stil/modell
                         {
-                            /Etwas(m) => { erg/modell_geändert = ego/Auswahlfeld(»modell«; stil/modelle; m; { /größe = /Klein; /breite = /Punkt(170,0) }). }
+                            /Etwas(m) => { erg/modell_geändert = ego/Auswahlfeld(Beschriftet(ego; ego/Sprache()/modell; »#modell«); stil/modelle; m; { /größe = /Klein; /breite = /Punkt(170,0) }). }
                             /Nichts => {}
                         }
                     }
                     ego/Dehner().
                     wenn stil/mikrofon
                     {
-                        erg/aufnehmen = ego/Symbolknopf(»aufnehmen«; /Mikrofon; geist).
-                        ego/Kurzinfo(ego/Kennung(»aufnehmen«); »Sprachnachricht aufnehmen«).
+                        erg/aufnehmen = ego/Symbolknopf(Beschriftet(ego; ego/Sprache()/sprachnachricht; »#aufnehmen«); /Mikrofon; geist).
                     }
-                    wenn stil/beschäftigt { erg/angehalten = ego/Rundknopf(»anhalten«; /Quadrat; »Anhalten«). }
-                    sonst wenn ego/Rundknopf(»senden«; /PfeilOben; »Senden«; { /deaktiviert = ¬bereit }) { erg/abgeschickt = wahr. ego/NimmFokus(feld). }
+                    wenn stil/beschäftigt { erg/angehalten = ego/Rundknopf(»anhalten«; /Quadrat; ego/Sprache()/anhalten). }
+                    sonst wenn ego/Rundknopf(»senden«; /PfeilOben; ego/Sprache()/senden; { /deaktiviert = ¬bereit }) { erg/abgeschickt = wahr. ego/NimmFokus(feld). }
                 }
             }
         }
@@ -963,7 +961,7 @@ impl Wieland
             {
                 ego/Symbolblatt(/Datei; 13,0; ego/Farbe(/TextGedämpft)).
                 ego/Textblatt(name; { /größe = t/text_sm; /ellipsis = wahr }; ego/Farbe(/Vordergrund); { /max_breite = 200,0 }).
-                erg = ego/Feldknopf(»entfernen«; /Kreuz).
+                erg = ego/Feldknopf(Beschriftet(ego; ego/Sprache()/entfernen; »#entfernen«); /Kreuz).
             }
         }
         ergo erg.
@@ -980,8 +978,8 @@ impl Wieland
             ego/Blatt({ /breite = /Punkt(9,0); /höhe = /Punkt(9,0); /dekor = { /füllung = MitAlpha(ego/Farbe(/Gefahr); deckung); /radius = 4,5 } }).
             ego/Textblatt(SpielzeitText(ego; sekunden); { /rolle = /Mittel; /größe = t/text_sm }; ego/Farbe(/Vordergrund); { /breite = /Punkt(36,0) }).
             ego/Sprachwelle(»aufnahme«; pegel; { /raster = 3,0 }).
-            erg/aufnahme_verworfen = ego/Knopf(»Verwerfen«; { /art = /Geist; /größe = /Klein }) ∨ ego/NimmTaste(/Escape).
-            erg/aufnahme_gesendet = ego/Rundknopf(»senden«; /PfeilOben; »Senden«).
+            erg/aufnahme_verworfen = ego/Knopf(ego/Sprache()/verwerfen; { /art = /Geist; /größe = /Klein }) ∨ ego/NimmTaste(/Escape).
+            erg/aufnahme_gesendet = ego/Rundknopf(»senden«; /PfeilOben; ego/Sprache()/senden).
         }
     }
 }

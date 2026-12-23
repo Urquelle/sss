@@ -17,6 +17,31 @@
 #import "std/text.sss".
 #import "std/kern.sss".
 
+##* Die Worte, mit denen `BeschreibeIn` einen Zeitplan beschreibt; die Vorgabe ist deutsch. Texte mit `{}` nehmen eine Zahl
+##* oder Uhrzeit auf, `/monatlich` erst den Tag und dann die Uhrzeit.
+Zeitplanworte || schablone
+{
+    jede_minute | Text = »Jede Minute«.
+    alle_minuten | Text = »Alle {} Minuten«.
+    stündlich | Text = »Jede Stunde zur Minute {}«.
+    täglich | Text = »Täglich um {}«.
+    ##* Steht hinter den Wochentagen
+    wöchentlich | Text = » um {}«.
+    monatlich | Text = »Am {}. jedes Monats um {}«.
+    ##* Die übrigen setzen einen eigenen Zeitplan zusammen
+    uhrzeit | Text = »Um {}«.
+    minute | Text = »Minute «.
+    stunde | Text = », Stunde «.
+    tag | Text = », Tag «.
+    oder | Text = » oder «.
+    monate | [12]Text = {
+        »Januar«; »Februar«; »März«; »April«; »Mai«; »Juni«; »Juli«; »August«; »September«; »Oktober«; »November«;
+        »Dezember«
+    }.
+    ##* Ab Montag
+    wochentage | [7]Text = { »Mo«; »Di«; »Mi«; »Do«; »Fr«; »Sa«; »So« }.
+}
+
 ##* Ein gelesener Zeitplan. In jeder Maske steht Bit `n` für die Zahl `n`; der Sonntag ist Wochentag 0.
 Zeitplan || schablone
 {
@@ -289,8 +314,9 @@ impl Zeitplan
         ergo /Eigene.
     }
 
-    ##* Hängt eine Beschreibung in Worten an: »Alle 5 Minuten«, »Mo–Fr um 09:00«, »Am 1. jedes Monats um 09:00«
-    BeschreibeIn || (*ego; ziel | *Textwirt)
+    ##* Hängt eine Beschreibung in Worten an: »Alle 5 Minuten«, »Mo–Fr um 09:00«, »Am 1. jedes Monats um 09:00«.
+    ##* `worte` gibt es in anderen Sprachen.
+    BeschreibeIn || (*ego; ziel | *Textwirt; worte | Zeitplanworte = {})
     {
         minute | G32 = MaskeEinziges(ego/minuten).
         zeit | Uhrzeit = { /stunde = MaskeEinziges(ego/stunden); /minute = minute }.
@@ -299,53 +325,49 @@ impl Zeitplan
             /Minuten =>
             {
                 s | G32 = ego/MinutenSchritt().
-                wenn s == 1 { ziel/AnhängenText(»Jede Minute«). } sonst { ziel/FormatiereIn(»Alle {} Minuten«; s). }
+                wenn s == 1 { ziel/AnhängenText(worte/jede_minute). } sonst { SchreibeMuster(ziel; worte/alle_minuten; s). }
             }
-            /Stündlich => { ziel/FormatiereIn(»Jede Stunde zur Minute {}«; minute). }
-            /Täglich => { ziel/FormatiereIn(»Täglich um {}«; zeit). }
+            /Stündlich => { SchreibeMuster(ziel; worte/stündlich; minute). }
+            /Täglich => { SchreibeMuster(ziel; worte/täglich; zeit). }
             /Wöchentlich =>
             {
-                ego/WochentageIn(ziel).
-                ziel/FormatiereIn(» um {}«; zeit).
+                ego/WochentageIn(ziel; &worte).
+                SchreibeMuster(ziel; worte/wöchentlich; zeit).
             }
-            /Monatlich => { ziel/FormatiereIn(»Am {}. jedes Monats um {}«; MaskeEinziges(ego/tage); zeit). }
+            /Monatlich => { SchreibeMuster(ziel; worte/monatlich; MaskeEinziges(ego/tage); zeit). }
             /Eigene =>
             {
-                wenn minute >= 0 ∧ zeit/stunde >= 0 { ziel/FormatiereIn(»Um {}«; zeit). }
+                wenn minute >= 0 ∧ zeit/stunde >= 0 { SchreibeMuster(ziel; worte/uhrzeit; zeit). }
                 sonst
                 {
                     schritt | G32 = ego/MinutenSchritt().
-                    wenn schritt == 1 { ziel/AnhängenText(»Jede Minute«). }
-                    sonst wenn schritt > 1 { ziel/FormatiereIn(»Alle {} Minuten«; schritt). }
-                    sonst { ziel/AnhängenText(»Minute «). MaskeAnhängen(ziel; ego/minuten; {}; 0). }
-                    wenn ego/stunden != ZEITPLAN_ALLE_STUNDEN { ziel/AnhängenText(», Stunde «). MaskeAnhängen(ziel; ego/stunden; {}; 0). }
+                    wenn schritt == 1 { ziel/AnhängenText(worte/jede_minute). }
+                    sonst wenn schritt > 1 { SchreibeMuster(ziel; worte/alle_minuten; schritt). }
+                    sonst { ziel/AnhängenText(worte/minute). MaskeAnhängen(ziel; ego/minuten; {}; 0). }
+                    wenn ego/stunden != ZEITPLAN_ALLE_STUNDEN { ziel/AnhängenText(worte/stunde). MaskeAnhängen(ziel; ego/stunden; {}; 0). }
                 }
                 tage | Bool = ego/tage != ZEITPLAN_ALLE_TAGE.
                 wochentage | Bool = ego/wochentage != ZEITPLAN_ALLE_WOCHENTAGE.
-                wenn tage { ziel/AnhängenText(», Tag «). MaskeAnhängen(ziel; ego/tage; {}; 0). }
+                wenn tage { ziel/AnhängenText(worte/tag). MaskeAnhängen(ziel; ego/tage; {}; 0). }
                 wenn wochentage
                 {
                     ## beide begrenzt: einer von beiden genügt, außer eines beginnt mit einem Stern
-                    wenn tage ∧ ¬ego/tag_frei ∧ ¬ego/wochentag_frei { ziel/AnhängenText(» oder «). } sonst { ziel/AnhängenText(», «). }
-                    ego/WochentageIn(ziel).
+                    wenn tage ∧ ¬ego/tag_frei ∧ ¬ego/wochentag_frei { ziel/AnhängenText(worte/oder). } sonst { ziel/AnhängenText(», «). }
+                    ego/WochentageIn(ziel; &worte).
                 }
                 wenn ego/monate != ZEITPLAN_ALLE_MONATE
                 {
-                    namen | [12]Text = {}.
-                    für i | 0..12 { namen[i] = MonatsName(G32(i) + 1). }
                     ziel/AnhängenText(», «).
-                    MaskeAnhängen(ziel; ego/monate; namen; 1).
+                    MaskeAnhängen(ziel; ego/monate; worte/monate; 1).
                 }
             }
         }
     }
 
     ## Die Wochentage ab Montag: »Mo–Fr«, »Sa, So«
-    WochentageIn || (*ego; ziel | *Textwirt)
+    WochentageIn || (*ego; ziel | *Textwirt; worte | *Zeitplanworte)
     {
         maske | N64 = ego/wochentage : 2 + ego/wochentage % 2 * 64.
-        namen | [7]Text = {}.
-        für i | 0..7 { namen[i] = WochentagKurz(G32(i)). }
-        MaskeAnhängen(ziel; maske; namen; 0).
+        MaskeAnhängen(ziel; maske; worte/wochentage; 0).
     }
 }

@@ -306,7 +306,7 @@ impl Wieland
                     wenn gezeigt_haken { kopier_sym = /Haken. }
                     mit ego/Kennungsbereich(beschriftung)
                     {
-                        wenn ego/Symbolknopf(»kopieren«; kopier_sym; { /art = /Geist; /größe = /Klein })
+                        wenn ego/Symbolknopf(Beschriftet(ego; ego/Sprache()/kopieren; »#kopieren«); kopier_sym; { /art = /Geist; /größe = /Klein })
                         {
                             ego/SchreibeZwischenablage(code).
                             z/kopiert_zeit = ego/zeit.
@@ -335,7 +335,7 @@ impl Wieland
             wenn stil/max_höhe > 0,0 ∧ inhalt_h > stil/max_höhe
             {
                 bid | Kennung = ego/KennungAus(id; »blättern«).
-                ego/MeldeZugang(bid; /Bereich; »Code«).
+                ego/MeldeZugang(bid; /Bereich; ego/Sprache()/code).
                 mit ego/Kasten({
                     /art = /Spalte; /breite = /Füllen; /höhe = /Punkt(stil/max_höhe);
                     /blättern = wahr; /kennung = bid
@@ -424,6 +424,8 @@ JsonAnsichtFreigeben || (z | *JsonAnsichtZustand)
 
 JsonBaumLeser || schablone
 {
+    ##* Woher die Fehlertexte kommen
+    worte | *Sprachtafel.
     s | Text.
     i | N64.
     knoten | []JsonKnoten.
@@ -456,7 +458,7 @@ impl JsonBaumLeser
     Flucht || (*ego) -> Bool
     {
         ego/i += 1.
-        wenn ego/i >= ego/s/länge { ergo ego/Scheitere(»unvollständige Fluchtfolge«). }
+        wenn ego/i >= ego/s/länge { ergo ego/Scheitere(ego/worte/json_flucht_unvollständig). }
         e | N8 = ego/s/daten[ego/i].
         ego/i += 1.
         wenn e == 34 ∨ e == 92 ∨ e == 47 ∨ e == 98 ∨ e == 102 ∨ e == 110 ∨ e == 114 ∨ e == 116 { ergo wahr. }
@@ -466,18 +468,18 @@ impl JsonBaumLeser
             {
                 wenn ego/i >= ego/s/länge ∨ ¬IstHexZiffer(ego/s/daten[ego/i])
                 {
-                    ergo ego/Scheitere(»vier Hexadezimalziffern nach \\u erwartet«).
+                    ergo ego/Scheitere(ego/worte/json_vier_ziffern).
                 }
                 ego/i += 1.
             }
             ergo wahr.
         }
-        ergo ego/Scheitere(»ungültige Fluchtfolge«).
+        ergo ego/Scheitere(ego/worte/json_flucht_ungültig).
     }
 
     Zeichenkette || (*ego; von | *G32; länge | *G32) -> Bool
     {
-        wenn ego/i >= ego/s/länge ∨ ego/s/daten[ego/i] != 34 { ergo ego/Scheitere(»Zeichenkette erwartet«). }
+        wenn ego/i >= ego/s/länge ∨ ego/s/daten[ego/i] != 34 { ergo ego/Scheitere(ego/worte/json_zeichenkette_erwartet). }
         ego/i += 1.
         st | N64 = ego/i.
         solange ego/i < ego/s/länge ∧ ego/s/daten[ego/i] != 34
@@ -489,11 +491,11 @@ impl JsonBaumLeser
             }
             sonst
             {
-                wenn b < 32 { ergo ego/Scheitere(»Steuerzeichen in Zeichenkette«). }
+                wenn b < 32 { ergo ego/Scheitere(ego/worte/json_steuerzeichen). }
                 ego/i += 1.
             }
         }
-        wenn ego/i >= ego/s/länge { ergo ego/Scheitere(»unbeendete Zeichenkette«). }
+        wenn ego/i >= ego/s/länge { ergo ego/Scheitere(ego/worte/json_zeichenkette_offen). }
         *von = G32(st).
         *länge = G32(ego/i - st).
         ego/i += 1.
@@ -505,14 +507,14 @@ impl JsonBaumLeser
         wenn ego/i < ego/s/länge ∧ ego/s/daten[ego/i] == 45 { ego/i += 1. }
         wenn ego/i >= ego/s/länge ∨ ego/s/daten[ego/i] < 48 ∨ ego/s/daten[ego/i] > 57
         {
-            ergo ego/Scheitere(»Ziffer erwartet«).
+            ergo ego/Scheitere(ego/worte/json_ziffer).
         }
         wenn ego/s/daten[ego/i] == 48
         {
             ego/i += 1.
             wenn ego/i < ego/s/länge ∧ ego/s/daten[ego/i] >= 48 ∧ ego/s/daten[ego/i] <= 57
             {
-                ergo ego/Scheitere(»führende Null in Zahl«).
+                ergo ego/Scheitere(ego/worte/json_führende_null).
             }
         }
         sonst
@@ -524,7 +526,7 @@ impl JsonBaumLeser
             ego/i += 1.
             wenn ego/i >= ego/s/länge ∨ ego/s/daten[ego/i] < 48 ∨ ego/s/daten[ego/i] > 57
             {
-                ergo ego/Scheitere(»Nachkommaziffer erwartet«).
+                ergo ego/Scheitere(ego/worte/json_nachkommaziffer).
             }
             solange ego/i < ego/s/länge ∧ ego/s/daten[ego/i] >= 48 ∧ ego/s/daten[ego/i] <= 57 { ego/i += 1. }
         }
@@ -534,7 +536,7 @@ impl JsonBaumLeser
             wenn ego/i < ego/s/länge ∧ (ego/s/daten[ego/i] == 43 ∨ ego/s/daten[ego/i] == 45) { ego/i += 1. }
             wenn ego/i >= ego/s/länge ∨ ego/s/daten[ego/i] < 48 ∨ ego/s/daten[ego/i] > 57
             {
-                ergo ego/Scheitere(»Exponentenziffer erwartet«).
+                ergo ego/Scheitere(ego/worte/json_exponent).
             }
             solange ego/i < ego/s/länge ∧ ego/s/daten[ego/i] >= 48 ∧ ego/s/daten[ego/i] <= 57 { ego/i += 1. }
         }
@@ -545,7 +547,7 @@ impl JsonBaumLeser
     {
         wenn N64(ego/anzahl) >= ego/knoten/länge
         {
-            ego/Scheitere(»zu viele JSON-Knoten«).
+            ego/Scheitere(ego/worte/json_zu_viele).
             ergo -1.
         }
         idx | G32 = G32(ego/anzahl).
@@ -570,9 +572,9 @@ impl JsonBaumLeser
 
     Wert || (*ego; eltern | G32; tiefe | N32; sv | G32; sl | G32) -> G32
     {
-        wenn tiefe > 64 { ego/Scheitere(»zu tief verschachtelt«). ergo -1. }
+        wenn tiefe > 64 { ego/Scheitere(ego/worte/json_zu_tief). ergo -1. }
         ego/Leerraum().
-        wenn ego/i >= ego/s/länge { ego/Scheitere(»unerwartetes Ende«). ergo -1. }
+        wenn ego/i >= ego/s/länge { ego/Scheitere(ego/worte/json_ende). ergo -1. }
         ich | G32 = ego/NeuerKnoten(eltern; tiefe; sv; sl).
         wenn ich < 0 { ergo -1. }
         b | N8 = ego/s/daten[ego/i].
@@ -608,7 +610,7 @@ impl JsonBaumLeser
                     ego/Leerraum().
                     wenn ego/i >= ego/s/länge ∨ ego/s/daten[ego/i] != 58
                     {
-                        ego/Scheitere(»':' erwartet«).
+                        ego/Scheitere(ego/worte/json_doppelpunkt).
                         ergo -1.
                     }
                     ego/i += 1.
@@ -622,8 +624,8 @@ impl JsonBaumLeser
                 ego/Leerraum().
                 wenn ego/i < ego/s/länge ∧ ego/s/daten[ego/i] == 44 { ego/i += 1. weiter. }
                 wenn ego/i < ego/s/länge ∧ ego/s/daten[ego/i] == schließ { ego/i += 1. raus. }
-                wenn obj { ego/Scheitere(»',' oder '}' erwartet«). }
-                sonst { ego/Scheitere(»',' oder ']' erwartet«). }
+                wenn obj { ego/Scheitere(ego/worte/json_komma_klammer). }
+                sonst { ego/Scheitere(ego/worte/json_komma_eckig). }
                 ergo -1.
             }
             ego/knoten[N64(ich)]/wert_länge = G32(ego/i - st).
@@ -647,7 +649,7 @@ impl JsonBaumLeser
         sonst wenn ego/WortPasst(»true«) { ego/knoten[N64(ich)]/art = /Wahrheit. }
         sonst wenn ego/WortPasst(»false«) { ego/knoten[N64(ich)]/art = /Wahrheit. }
         sonst wenn ego/WortPasst(»null«) { ego/knoten[N64(ich)]/art = /Null. }
-        sonst { ego/Scheitere(»unerwartetes Zeichen«). ergo -1. }
+        sonst { ego/Scheitere(ego/worte/json_zeichen). ergo -1. }
         ego/knoten[N64(ich)]/wert_von = G32(st).
         ego/knoten[N64(ich)]/wert_länge = G32(ego/i - st).
         ergo ich.
@@ -856,7 +858,7 @@ impl Wieland
                 /Objekt =>
                 {
                     wert_farbe = farben[N64(SyntaxArt/Zeichen)].
-                    wenn gefaltet { wert_text = TextFormat(ego; »{{ {} Schlüssel }}«; nd/anzahl). }
+                    wenn gefaltet { wert_text = MusterText(ego; ego/Sprache()/anzahl_schlüssel; nd/anzahl). wenn nd/anzahl == 1 { wert_text = ego/Sprache()/ein_schlüssel. } }
                     sonst { wert_text = »{«. }
                 }
                 /Feld =>
@@ -864,8 +866,8 @@ impl Wieland
                     wert_farbe = farben[N64(SyntaxArt/Zeichen)].
                     wenn gefaltet
                     {
-                        wenn nd/anzahl == 1 { wert_text = »[ 1 Eintrag ]«. }
-                        sonst { wert_text = TextFormat(ego; »[ {} Einträge ]«; nd/anzahl). }
+                        wenn nd/anzahl == 1 { wert_text = ego/Sprache()/ein_eintrag. }
+                        sonst { wert_text = MusterText(ego; ego/Sprache()/anzahl_einträge; nd/anzahl). }
                     }
                     sonst { wert_text = »[«. }
                 }
@@ -936,12 +938,12 @@ impl Wieland
         ## Knotenpuffer liegt in der Einzelbild-Arena (0 Heap-Allokation im stationären Einzelbild)
         knoten; * |= FeldAnfordern(JsonKnoten; max_k; &ego/arena).
 
-        leser | JsonBaumLeser = { /s = ego/KopiereText(json); /knoten = knoten }.
+        leser | JsonBaumLeser = { /worte = ego/Sprache(); /s = ego/KopiereText(json); /knoten = knoten }.
         wurzel | G32 = leser/Wert(-1; 0; 0; -1).
         wenn wurzel >= 0
         {
             leser/Leerraum().
-            wenn leser/i < leser/s/länge { leser/Scheitere(»unerwarteter Text nach dem Wert«). }
+            wenn leser/i < leser/s/länge { leser/Scheitere(ego/Sprache()/json_text_danach). }
         }
         ok | Bool = wurzel >= 0 ∧ leser/fehler/länge == 0.
 
@@ -1007,7 +1009,7 @@ impl Wieland
                     mit ego/Zeile({ /breite = /Füllen; /quer = /Mitte; /abstand = 8,0; /innenabstand = 6,0 })
                     {
                         ego/Symbolblatt(/KreisWarnung; 16,0; ego/Farbe(/Gefahr)).
-                        ego/Textblatt(TextFormat(ego; »Ungültiges JSON: {} (Zeile {}, Spalte {})«;
+                        ego/Textblatt(MusterText(ego; ego/Sprache()/json_ungültig;
                                                  leser/fehler; zeile; spalte);
                                       { /größe = t/text_sm; /umbruch = wahr }; ego/Farbe(/Gefahr); { /breite = /Füllen }).
                     }

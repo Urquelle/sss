@@ -276,7 +276,7 @@ impl KanbanSpaltenRahmen
             rb = 1,5.
         }
 
-        ego/ui/MeldeZugang(cid; /Bereich; »Karte«).
+        ego/ui/MeldeZugang(cid; /Bereich; ego/ui/Sprache()/karte).
         ui/anordnung/Öffne({
             /art = /Spalte;
             /breite = /Füllen;
@@ -378,7 +378,7 @@ impl KanbanRahmen
 
         ## Karten-Liste im Blätterbereich der Spalte
         bid | Kennung = KennungNr(ui/KennungAus(ego/basis; »scroll«); N64(nr)).
-        ui/MeldeZugang(bid; /Bereich; »Karten«).
+        ui/MeldeZugang(bid; /Bereich; ego/ui/Sprache()/karten).
         ui/anordnung/Öffne({
             /art = /Spalte;
             /breite = /Füllen;
@@ -553,6 +553,7 @@ WochenSpur || schablone
 
 WochenMaler || schablone
 {
+    worte | *Sprachtafel.
     montag | Datum.
     heute | Datum.
     start_stunde, end_stunde | G32.
@@ -641,7 +642,7 @@ impl Maler für WochenMaler
             {
                 z/Linie(dx; r/y; dx; r/y + r/höhe; 1,0; t/Farbe(/RahmenLeise); /Gerade).
             }
-            wt | Text = WochentagKurz(tag_d/Wochentag()).
+            wt | Text = ego/worte/Wochentag(tag_d/Wochentag()).
             z/Text(ego/satz; wt; { /x = dx; /y = r/y + 4,0; /breite = tag_b; /höhe = 16,0 }; &ts_kopf; t/Farbe(/TextGedämpft)).
             num_txt | Text = »«.
             puf | [4]N8 = {}.
@@ -738,7 +739,7 @@ MonatskalenderStil || schablone
     gewählt | Option[*Datum].
     heute | Datum.
     ##* Erster Spaltentag: 0 Montag (Standard) bis 6 Sonntag
-    erster_wochentag | G32.
+    erster_wochentag | Option[G32].
     zellhöhe | D32 = 96,0.
     breite | Maß.
     schlicht | Bool.
@@ -857,6 +858,7 @@ GanttBalkenRechteck || (a | GanttAufgabe; zeile | N64; zeit_x | D32; zeit_y | D3
 
 GanttMaler || schablone
 {
+    worte | *Sprachtafel.
     aufgaben | []GanttAufgabe.
     start | Datum.
     tage | G32.
@@ -896,7 +898,7 @@ impl Maler für GanttMaler
         z/Linie(zeit_x; r/y; zeit_x; r/y + r/höhe; 1,0; t/Farbe(/Rahmen); /Gerade).
 
         ts_kopf | Textstil = { /rolle = /Mittel; /größe = t/text_sm; /ellipsis = wahr }.
-        z/TextMittig(ego/satz; »Aufgabe«; { /x = r/x + 12,0; /y = r/y; /breite = lb - 20,0; /höhe = GANTT_KOPF_H }; &ts_kopf; t/Farbe(/TextSekundär)).
+        z/TextMittig(ego/satz; ego/worte/aufgabe; { /x = r/x + 12,0; /y = r/y; /breite = lb - 20,0; /höhe = GANTT_KOPF_H }; &ts_kopf; t/Farbe(/TextSekundär)).
 
         ## Aufgabenliste links
         ts_name | Textstil = { /rolle = /Mittel; /größe = t/text_sm; /ellipsis = wahr }.
@@ -953,7 +955,7 @@ impl Maler für GanttMaler
                 wenn dt/monat != letzter_monat
                 {
                     letzter_monat = dt/monat.
-                    z/Text(ego/satz; MonatsName(dt/monat); { /x = dx + 4,0; /y = r/y + 4,0; /breite = 90,0; /höhe = 15,0 }; &ts_monat; t/Farbe(/TextSekundär)).
+                    z/Text(ego/satz; ego/worte/Monat(dt/monat); { /x = dx + 4,0; /y = r/y + 4,0; /breite = 90,0; /höhe = 15,0 }; &ts_monat; t/Farbe(/TextSekundär)).
                 }
                 puf | [3]N8 = {}.
                 pl | N64 = 0.
@@ -1342,6 +1344,7 @@ impl Wieland
 
         ## Termine kopieren in die Einzelbild-Arena, falls das Programm sie nach dem Aufruf ändert
         m | *WochenMaler = Bilddaten(ego; WochenMaler; {
+            /worte = ego/Sprache();
             /montag = montag;
             /heute = stil/heute;
             /start_stunde = start_h;
@@ -1467,35 +1470,36 @@ impl Wieland
             ## Kopfzeile: Monatsname + Jahr, Heute, Zurück, Vor
             mit ego/Zeile({ /breite = /Füllen; /abstand = 6,0; /quer = /Mitte })
             {
-                titel | Text = TextFormat(ego; »{} {}«; MonatsName(monat/monat); monat/jahr).
+                titel | Text = TextFormat(ego; »{} {}«; ego/Sprache()/Monat(monat/monat); monat/jahr).
                 ego/Textblatt(titel; { /rolle = /Anzeige; /größe = ego/Maße()/Schriftgröße(16,0) }; ego/palette/Farbe(/Vordergrund); { /breite = /Füllen }).
                 wenn stil/heute/Gültig()
                 {
-                    wenn ego/Knopf(»Heute##mh«; { /größe = /Klein })
+                    wenn ego/Knopf(Beschriftet(ego; ego/Sprache()/heute; »mh«); { /größe = /Klein })
                     {
                         *monat = { /jahr = stil/heute/jahr; /monat = stil/heute/monat; /tag = 1 }.
                         z/gewählt = stil/heute.
                     }
                 }
-                wenn ego/Symbolknopf(»Vorheriger Monat##mv«; /WinkelLinks; { /größe = /Klein })
+                wenn ego/Symbolknopf(Beschriftet(ego; ego/Sprache()/vorheriger_monat; »mv«); /WinkelLinks; { /größe = /Klein })
                 {
                     *monat -= { /monate = 1 }.
                 }
-                wenn ego/Symbolknopf(»Nächster Monat##mn«; /WinkelRechts; { /größe = /Klein })
+                wenn ego/Symbolknopf(Beschriftet(ego; ego/Sprache()/nächster_monat; »mn«); /WinkelRechts; { /größe = /Klein })
                 {
                     *monat += { /monate = 1 }.
                 }
             }
 
             ## Wochentags-Köpfe
-            erster_wt | G32 = stil/erster_wochentag % 7.
+            erster_wt | G32 = ego/Sprache()/wochenbeginn.
+            weiche stil/erster_wochentag { /Etwas(w) => { erster_wt = w % 7. } /Nichts => {} }
             wenn erster_wt < 0 { erster_wt += 7. }
             mit ego/Raster({ /breite = /Füllen; /spalten = 7; /abstand = 4,0 })
             {
                 für c | 0..7
                 {
                     wt | G32 = (erster_wt + G32(c)) % 7.
-                    ego/Textblatt(WochentagKurz(wt); { /rolle = /Mittel; /größe = ego/Maße()/Schriftgröße(11,5); /ausrichtung = /Mitte }; ego/palette/Farbe(/TextGedämpft); { /breite = /Füllen }).
+                    ego/Textblatt(ego/Sprache()/Wochentag(wt); { /rolle = /Mittel; /größe = ego/Maße()/Schriftgröße(11,5); /ausrichtung = /Mitte }; ego/palette/Farbe(/TextGedämpft); { /breite = /Füllen }).
                 }
             }
 
@@ -1687,7 +1691,7 @@ impl Wieland
                                                 /Nichts => {}
                                             }
                                         }
-                                        ego/Textblatt(TextFormat(ego; »+{} weitere«; überlauf); { /rolle = /Mittel; /größe = ego/Maße()/Schriftgröße(10,5) }; ego/palette/Farbe(/AkzentText); { /kennung = mid; /interaktiv = wahr }).
+                                        ego/Textblatt(MusterText(ego; ego/Sprache()/weitere; überlauf); { /rolle = /Mittel; /größe = ego/Maße()/Schriftgröße(10,5) }; ego/palette/Farbe(/AkzentText); { /kennung = mid; /interaktiv = wahr }).
                                     }
                                 }
                             }
@@ -1969,6 +1973,7 @@ impl Wieland
         }
 
         m | *GanttMaler = Bilddaten(ego; GanttMaler; {
+            /worte = ego/Sprache();
             /aufgaben = aufgaben;
             /start = start;
             /tage = tage_n;
