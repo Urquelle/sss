@@ -71,6 +71,7 @@ Das Format orientiert sich an [Keep a Changelog](https://keepachangelog.com/de/1
   - Beispiel `d/beispiel_reservierte_namen.sss`.
 
 ### Behoben
+- **`weiche` als Arm einer `weiche` (`sss-g623`, `q/spf/syntax.c`):** `h | N32 = weiche a { /Etwas(x) => weiche b { … }. … }.` lieferte still 0, weil der innere Teil als Anweisung galt. Er ist jetzt ein Wert, auch über mehrere Stufen und mit `wert` in Blöcken.
 - **Wieland: Zahlenfeld (`sss-h38z.14`):** Kommen eine Pfeiltaste und die Eingabetaste im selben Einzelbild, geht der Schritt nicht mehr verloren.
 - **Wieland: Zeichenfehler (`sss-h38z.7`):** Volle Sterne einer `Bewertung` sind gefüllt und nicht nur anders gefärbt. Der Kopf von `Tabelle` und `Datenraster` folgt den runden Ecken. Die Linie der `Seitenleiste` liegt auch von rechts nach links zum Inhalt hin. Die Bahn der `Segmentauswahl` ist so breit wie ihre Segmente. Der Zeiger des `Drehregler`s ist im dunklen Modus zu sehen.
 - **Wieland: Textfeld zeigt Eingaben sofort (`sss-h38z.15`):** Das einzeilige Textfeld und alles, was darauf aufbaut (Zahlen-, Schlagwort- und Kombifeld), zeichnete nach einer Taste noch einmal den alten Text. Zu sehen war die Änderung erst beim Loslassen der Taste oder beim nächsten Blinken, am deutlichsten beim Löschen mit der Rücktaste.

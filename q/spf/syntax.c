@@ -3412,6 +3412,27 @@ spf_syn_weiche_ausdruck_einlesen(BIS_speicher_t* speicher, SPF_syntax_t* syntax)
         ausdruck, muster);
 }
 
+// Ein Arm `=> weiche …` ist in einem Ausdruck selbst ein Wert; eingelesen wurde er als Anweisung (sss-g623)
+static void
+spf_syn_weiche_arme_als_werte(BIS_speicher_t* speicher, BIS_Feld(SYN_muster_t*) muster)
+{
+    g32 anzahl = bis_feld_anzahl(muster);
+    for (g32 i = 0; i < anzahl; ++i)
+    {
+        SYN_muster_t* arm = bis_feld_zgr_element(muster, i);
+        SYN_knoten_t* anweisung = arm->anweisung;
+        if (anweisung == NULL || anweisung->art != AST_KNOTEN_ANWEISUNG_WEICHE)
+        {
+            continue;
+        }
+        BIS_Feld(SYN_muster_t*) innen = anweisung->anweisung->weiche.muster;
+        spf_syn_weiche_arme_als_werte(speicher, innen);
+        SYN_knoten_t* wert = syn_ausdruck_weiche(
+            speicher, anweisung->spanne, anweisung->anweisung->weiche.ausdruck, innen);
+        arm->anweisung = syn_anweisung_ausdruck(speicher, anweisung->spanne, wert);
+    }
+}
+
 SYN_knoten_t*
 spf_syn_weiche_anweisung_einlesen(BIS_speicher_t* speicher, SPF_syntax_t* syntax)
 {
@@ -4966,7 +4987,9 @@ spf_syn_bezeichner_ausdruck_einlesen(BIS_speicher_t* speicher, SPF_syntax_t* syn
 
     else if (spf_syn_ist_schlüsselwort(syntax, SCHLÜSSELWORT_WEICHE, 0))
     {
-        return spf_syn_weiche_ausdruck_einlesen(speicher, syntax);
+        SYN_knoten_t* weiche = spf_syn_weiche_ausdruck_einlesen(speicher, syntax);
+        spf_syn_weiche_arme_als_werte(speicher, weiche->ausdruck->weiche.muster);
+        return weiche;
     }
 
     else if (spf_syn_ist_schlüsselwort(syntax, SCHLÜSSELWORT_SCHABLONE, 0) &&

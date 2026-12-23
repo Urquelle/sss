@@ -1065,6 +1065,33 @@ ir_vm_prüfer_variante_tagged_union_und_weiche_ausdruck_prüfen(SPF_schöpfer_t*
     TEST_ANNAHME_GL_G32(1, e.vm_ergebnis.erfolgreich, "Variante/Weiche-Ausdruck Ausfuehrung fehlgeschlagen");
     TEST_ANNAHME_GL_G32(139, (g32)e.vm_ergebnis.rückgabe_ganz, "Variante/Weiche-Ausdruck Ergebnis muss 139 sein");
 
+    // Eine `weiche` als Arm einer `weiche` liefert ihren Wert, auch über mehrere Stufen; als Anweisung bleibt sie eine (sss-g623)
+    QS_e2e_ergebnis_t innen = qs_e2e_ausführen(schöpfer, "weiche_in_weiche.sss",
+        "Opt[T] || variante { Nichts. Etwas | T. }\n"
+        "Summe || (a | Opt[G32]; b | Opt[G32]) -> G32\n"
+        "{\n"
+        "    ergo weiche a { /Etwas(x) => weiche b { /Etwas(y) => x + y. /Nichts => x. }. /Nichts => 1000. }.\n"
+        "}\n"
+        "Tief || (x | G32) -> G32\n"
+        "{\n"
+        "    ergo weiche x { 1 => weiche x { 1 => weiche x { 1 => { wert 11. } sonst => 12. }. sonst => 13. }. sonst => 14. }.\n"
+        "}\n"
+        "Verlassen || (x | G32) -> G32\n"
+        "{\n"
+        "    h |= weiche x { 1 => weiche x { 1 => { ergo 100. } sonst => { ergo 200. } }. 2 => 7. sonst => 8. }.\n"
+        "    ergo h + 1.\n"
+        "}\n"
+        "Ausführen || () -> G32\n"
+        "{\n"
+        "    n | G32 = 0.\n"
+        "    weiche n { 0 => weiche n { 0 => { n += 2000. } sonst => { n += 1. } } sonst => { n += 5. } }\n"
+        "    ergo n + Summe(/Etwas(3); /Etwas(4)) + Summe(/Etwas(3); /Nichts) + Tief(1) + Tief(2) + Verlassen(1) + Verlassen(2).\n"
+        "}\n",
+        0);
+    TEST_ANNAHME_GL_G32(1, innen.kompilierung_ok, "weiche in weiche: Kompilierung fehlgeschlagen");
+    TEST_ANNAHME_GL_G32(1, innen.vm_ergebnis.erfolgreich, "weiche in weiche: Ausfuehrung fehlgeschlagen");
+    TEST_ANNAHME_GL_G32(2143, (g32)innen.vm_ergebnis.rückgabe_ganz, "weiche in weiche: Ergebnis muss 2143 sein");
+
     // Nutzdaten ohne Größe: der Konstruktor muss den Tag liefern, nicht eine Adresse (sss-7od)
     QS_e2e_ergebnis_t leer = qs_e2e_ausführen(schöpfer, "variante_einheit.sss",
         "Opt[T] || variante { Nichts. Etwas | T. }\n"

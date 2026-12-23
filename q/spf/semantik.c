@@ -4462,7 +4462,10 @@ sem_weiche_analysieren(
                 Syn_Ausdruck* arm_ausdr = arm_anw->anweisung->ausdruck.ausdruck;
                 SEM_datentyp_t* erw = ctx.erwarteter_typ != NULL ? ctx.erwarteter_typ : ctx.ermittelter_typ;
                 sem_ausdruck_analysieren(speicher, semantik, arm_ausdr, erw);
-                if (Datentyp_Gültig(arm_ausdr->datentyp))
+                // Eine innere `weiche`, deren Arme alle die Routine verlassen, hat keinen Wert und bestimmt keinen Typ
+                w32 ohne_wert = arm_ausdr->art == AST_KNOTEN_AUSDRUCK_WEICHE &&
+                    Datentyp_Gültig(arm_ausdr->datentyp) && arm_ausdr->datentyp->art == SPF_DATENTYP_ART_EINHEIT;
+                if (Datentyp_Gültig(arm_ausdr->datentyp) && !ohne_wert)
                 {
                     if (ctx.ermittelter_typ == NULL)
                     {
