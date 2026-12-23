@@ -11,6 +11,7 @@ Das Format orientiert sich an [Keep a Changelog](https://keepachangelog.com/de/1
   - `Richtext` ist das Modell dahinter und geht auch ohne Oberfläche, etwa um fremdes HTML aufzuräumen. Bilder und Tabellen kennt es nicht.
   - `std/syntax.sss` hebt HTML und XML hervor (`/Html`).
   - Beispiel `d/beispiel_wieland_richtext.sss`, Galerieseite »Gestalten«.
+- **Wieland: `Pegelanzeige`, `Kalenderblatt` und `Zeitraumkalender` (`sss-ot2a`):** Aussteuerung in dB mit Spitzen und Übersteuerungslicht (`pegel.sss`); Kalender, die offen in der Oberfläche stehen statt in einem Menü.
 - **Wieland: Ausbaustufe 9 mit rund 70 weiteren Komponenten (`sss-mhz4`):** Was CUI hatte und Wieland fehlte, in acht neuen Dateien unter `d/std/wieland/` (`k/wieland.md` 16).
   - `aktionen.sss`: `Teilknopf`, `Knopfgruppe`, `Umschaltgruppe`, `Bestätigungsknopf`, `Halteknopf`, `Statusknopf`, `Auswahlchip`, `Reaktionen`, `Schnellwahl`, `Wischzeile`, `Moduswahl`, `Benutzermenü`, `Tastenzeichen`.
   - `feineingaben.sss`: `Bereichsregler`, `Histogrammregler`, `Linealregler`, `Walzenwähler`, `Zifferblatt`, `Suchfeld`, `Direktbearbeitung`, `Ziehfeld`, `Passwortstärke`, `Unterschriftsfeld`, `Auswahlkarten`, `Seitenwahl`, `Schrittanzeige`, `Umordnungsliste`.

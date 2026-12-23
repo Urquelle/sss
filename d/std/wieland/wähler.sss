@@ -48,6 +48,17 @@ DatumStil || schablone
     klein, groß | Datum.
 }
 
+##* Beschreibung eines offen stehenden Kalenders (`Kalenderblatt`, `Zeitraumkalender`)
+KalenderblattStil || schablone
+{
+    ##* Der heutige Tag (das Modul kennt keine Uhr): er ist umrandet, und sein Monat ist zu sehen, solange nichts gewählt ist
+    heute | Datum.
+    ##* Frühester und spätester wählbarer Tag (`jahr` 0: ohne Grenze)
+    klein, groß | Datum.
+    ##* Zeigt daneben den folgenden Monat
+    zwei_monate | Bool.
+}
+
 ##* Was ein Kalender-Menü zeigt: die Tage eines Monats, die Monate eines Jahrs oder zwölf Jahre
 Kalenderebene || variante(N8)
 {
@@ -72,6 +83,41 @@ KalenderZustand || schablone
     ##* Die Tastatur hat den Kalender bedient: die Markierung ist zu sehen
     tastatur | Bool.
     maus_x, maus_y | D32.
+    ##* Offen stehender Kalender: Die Tasten gehören gerade jemand anderem
+    ohne_tasten | Bool.
+    ##* Offen stehender Kalender: der Tag, der zuletzt gewählt war; ändert er sich, ist sein Monat zu sehen
+    zuletzt | Datum.
+}
+
+impl KalenderZustand
+{
+    ## Was im Kalender eines Zeitraums hervorgehoben ist; solange das Ende fehlt, reicht er bis zum Zeiger
+    Zeitraum || (*ego; von | Datum; bis | Datum) -> (von | Datum; bis | Datum)
+    {
+        wenn ¬ego/wartet { ergo von; bis. }
+        wenn ¬ego/vorschau/Gültig() { ergo ego/anfang; ego/anfang. }
+        ergo ego/anfang; ego/vorschau.
+    }
+
+    ## Ein Klick auf `tag`: der erste setzt den Anfang, der zweite das Ende (ist es früher, tauschen beide)
+    SetzeEnde || (*ego; tag | Datum; von | *Datum; bis | *Datum) -> (fertig | Bool; geändert | Bool)
+    {
+        wenn ¬ego/wartet
+        {
+            ego/wartet = wahr.
+            ego/anfang = tag.
+            ego/vorschau = {}.
+            ergo unwahr; unwahr.
+        }
+        a | Datum = ego/anfang.
+        b | Datum = tag.
+        wenn b < a { a = tag. b = ego/anfang. }
+        neu | Bool = a != *von ∨ b != *bis.
+        *von = a.
+        *bis = b.
+        ego/wartet = unwahr.
+        ergo wahr; neu.
+    }
 }
 
 ##* Beschreibung eines Zeitwählers
@@ -577,7 +623,8 @@ impl Wieland
         }
         ## Ebenen: Strg+Hoch hinauf; Strg+Runter hinab wie die Eingabetaste, bei den Tagen ohne Wirkung
         eingabe | Bool = unwahr.
-        wenn ego/NimmKürzel({ /taste = /Hoch; /strg = wahr })
+        wenn z/ohne_tasten {}
+        sonst wenn ego/NimmKürzel({ /taste = /Hoch; /strg = wahr })
         {
             z/tastatur = wahr.
             wenn z/ebene == /Tage { ego/KalenderEbene(z; /Monate). }
@@ -592,7 +639,8 @@ impl Wieland
         sonst wenn z/ebene == /Jahre { spalten = 3. pfeil = 12. seite = 144. }
         schritt | G32 = 0.
         monate | G32 = 0.
-        wenn ego/NimmTaste(ego/Pfeil(/Links)) { schritt = -1. }
+        wenn z/ohne_tasten {}
+        sonst wenn ego/NimmTaste(ego/Pfeil(/Links)) { schritt = -1. }
         sonst wenn ego/NimmTaste(ego/Pfeil(/Rechts)) { schritt = 1. }
         sonst wenn ego/NimmTaste(/Hoch) { schritt = -spalten. }
         sonst wenn ego/NimmTaste(/Runter) { schritt = spalten. }
@@ -607,7 +655,7 @@ impl Wieland
             z/tastatur = wahr.
             z/vorschau = {}.
         }
-        sonst wenn ego/NimmTaste(/Eingabe) ∨ ego/NimmTaste(/Leertaste)
+        sonst wenn ¬z/ohne_tasten ∧ (ego/NimmTaste(/Eingabe) ∨ ego/NimmTaste(/Leertaste))
         {
             wenn z/ebene == /Tage
             {
@@ -795,33 +843,15 @@ impl Wieland
                     {
                         mit ego/Kennungsbereich(beschriftung)
                         {
-                            hv | Datum = *von.
-                            hb | Datum = *bis.
-                            wenn z/wartet
-                            {
-                                hv = z/anfang.
-                                hb = z/vorschau.
-                                wenn ¬hb/Gültig() { hb = z/anfang. }
-                            }
+                            hv; hb |= z/Zeitraum(*von; *bis).
                             klick; tag; über |= ego/Kalender(id; z; hv; hb; stil/heute; stil/klein; stil/groß).
                             wenn z/wartet { z/vorschau = über. }
                             wenn klick ∧ ¬(stil/klein/Gültig() ∧ tag < stil/klein) ∧ ¬(stil/groß/Gültig() ∧ tag > stil/groß)
                             {
-                                wenn ¬z/wartet
+                                fertig; neu |= z/SetzeEnde(tag; von; bis).
+                                erg = neu.
+                                wenn fertig
                                 {
-                                    z/wartet = wahr.
-                                    z/anfang = tag.
-                                    z/vorschau = {}.
-                                }
-                                sonst
-                                {
-                                    a1 | Datum = z/anfang.
-                                    a2 | Datum = tag.
-                                    wenn a2 < a1 { a1 = tag. a2 = z/anfang. }
-                                    wenn a1 != *von ∨ a2 != *bis { erg = wahr. }
-                                    *von = a1.
-                                    *bis = a2.
-                                    z/wartet = unwahr.
                                     z/offen = unwahr.
                                     ego/FordereFokus(id).
                                 }
@@ -833,6 +863,102 @@ impl Wieland
             }
         }
         ergo erg.
+    }
+
+    ## Ein offen stehender Kalender mit eigenem Fokus. `von` bis `bis` sind hervorgehoben. Liefert den gewählten Tag, wenn er
+    ## in den Grenzen liegt, und den unter dem Zeiger.
+    KalenderFläche || (*ego; id | Kennung; name | Text; z | *KalenderZustand; von | Datum; bis | Datum; stil | *KalenderblattStil) ->
+        (gewählt | Bool; tag | Datum; schwebt | Datum)
+    {
+        i | Interaktion = ego/Interagiere(id).
+        z/ohne_tasten = ¬i/fokussiert.
+        wenn z/ohne_tasten { z/tastatur = unwahr. }
+        wenn z/jahr == 0 { ego/KalenderÖffnen(z; von; stil/heute). z/zuletzt = von. }
+        ## ein neuer Tag, ob gewählt oder vom Programm gesetzt, holt seinen Monat her
+        wenn von != z/zuletzt ∧ von/Gültig()
+        {
+            z/zuletzt = von.
+            weit | G32 = (von/jahr - z/jahr) * 12 + von/monat - z/monat.
+            ## steht er schon im zweiten Monat, bleibt alles, wo es ist
+            wenn weit == 1 ∧ stil/zwei_monate { z/markiert = von. } sonst { ego/KalenderZeige(z; von). }
+        }
+        gewählt | Bool = unwahr.
+        tag | Datum = {}.
+        über | Datum = {}.
+        ego/MeldeZugang(id; /Bereich; name).
+        wenn z/tastatur { ego/MeldeWert(id; DatumText(ego; z/markiert)). }
+        sonst wenn von/Gültig() ∧ bis/Gültig() ∧ von != bis { ego/MeldeWert(id; TextFormat(ego; »{} – {}«; DatumText(ego; von); DatumText(ego; bis))). }
+        sonst wenn von/Gültig() { ego/MeldeWert(id; DatumText(ego; von)). }
+        mit ego/Zeile({
+            /abstand = 20,0; /quer = /Anfang; /kennung = id; /interaktiv = wahr; /fokussierbar = wahr;
+            /dekor = { /radius = ego/Maße()/radius_steuerung; /ring = i/Ring() }
+        })
+        {
+            mit ego/Spalte({ /abstand = 4,0; /breite = /Punkt(252,0) })
+            {
+                mit ego/Kennungsbereich(TextFormat(ego; »##kalender{}«; id))
+                {
+                    k; t; s |= ego/Kalender(id; z; von; bis; stil/heute; stil/klein; stil/groß).
+                    gewählt = k.
+                    tag = t.
+                    über = s.
+                }
+            }
+            wenn stil/zwei_monate
+            {
+                zid | Kennung = ego/KennungAus(id; »zweiter«).
+                y | *KalenderZustand = Zustand(ego; KalenderZustand; zid).
+                folgend | Datum = { /jahr = z/jahr; /monat = z/monat; /tag = 1 }.
+                folgend += { /monate = 1 }.
+                y/jahr = folgend/jahr.
+                y/monat = folgend/monat.
+                y/ohne_tasten = wahr.
+                mit ego/Spalte({ /abstand = 4,0; /breite = /Punkt(252,0) })
+                {
+                    mit ego/Kennungsbereich(TextFormat(ego; »##kalender{}«; zid))
+                    {
+                        k; t; s |= ego/Kalender(zid; y; von; bis; stil/heute; stil/klein; stil/groß).
+                        wenn k { gewählt = wahr. tag = t. }
+                        wenn s/Gültig() { über = s. }
+                    }
+                }
+                ## im zweiten geblättert: der erste geht mit
+                weit | G32 = (y/jahr - folgend/jahr) * 12 + y/monat - folgend/monat.
+                wenn weit != 0 { ego/KalenderBlättern(z; weit). }
+            }
+        }
+        wenn gewählt
+        {
+            ego/FordereFokus(id).
+            gewählt = ¬(stil/klein/Gültig() ∧ tag < stil/klein) ∧ ¬(stil/groß/Gültig() ∧ tag > stil/groß).
+        }
+        ergo gewählt; tag; über.
+    }
+
+    ##* Ein offen stehender Kalender für einen Tag, bedient wie der im `Datumswähler`. `wahr`, wenn sich der Tag geändert hat.
+    Kalenderblatt || (*ego; beschriftung | Text; datum | *Datum; stil | KalenderblattStil = {}) -> Bool
+    {
+        id | Kennung = ego/Kennung(beschriftung).
+        z | *KalenderZustand = Zustand(ego; KalenderZustand; ego/KennungAus(id; »kal«)).
+        gewählt; tag; * |= ego/KalenderFläche(id; beschriftung; z; *datum; *datum; &stil).
+        wenn ¬gewählt ∨ tag == *datum { ergo unwahr. }
+        *datum = tag.
+        ergo wahr.
+    }
+
+    ##* Ein offen stehender Kalender für einen Zeitraum, bedient wie der im `Zeitraumwähler`; mit `zwei_monate` stehen zwei
+    ##* Monate nebeneinander. Escape verwirft einen gesetzten Anfang. `wahr`, wenn sich der Zeitraum geändert hat.
+    Zeitraumkalender || (*ego; beschriftung | Text; von | *Datum; bis | *Datum; stil | KalenderblattStil = {}) -> Bool
+    {
+        id | Kennung = ego/Kennung(beschriftung).
+        z | *KalenderZustand = Zustand(ego; KalenderZustand; ego/KennungAus(id; »kal«)).
+        wenn z/wartet ∧ ego/HatFokus(id) { wenn ego/NimmTaste(/Escape) { z/wartet = unwahr. } }
+        hv; hb |= z/Zeitraum(*von; *bis).
+        gewählt; tag; über |= ego/KalenderFläche(id; beschriftung; z; hv; hb; &stil).
+        wenn z/wartet { z/vorschau = über. }
+        wenn ¬gewählt { ergo unwahr. }
+        *; neu |= z/SetzeEnde(tag; von; bis).
+        ergo neu.
     }
 
     ##* Ein Feld für eine Uhrzeit: zeigt `HH:MM` und öffnet ein Raster aus Stunden und Minuten. Der Klick auf eine Minute

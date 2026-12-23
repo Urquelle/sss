@@ -132,6 +132,7 @@ d/std/wieland/
   pinnwand.sss                  Ausbaustufe 9: Pinnwand mit Karten und Verbindungen
   richtext.sss                  Ausbaustufe 10: Richtext als Daten, HTML lesen und schreiben (ohne Oberfläche)
   richtexteditor.sss            Ausbaustufe 10: Richtext-Editor (WYSIWYG)
+  pegel.sss                     Ergänzung zu Ausbaustufe 9: Pegelanzeige in Dezibel
   anwendung.sss                 WielandAnwendung (Fenster + Grafikeinheit + Ereignis-/Weck-Schleife)
 ```
 
@@ -729,6 +730,8 @@ Rund 70 Komponenten in acht Familien-Dateien.
 | `Inspektor` | `inspektor.sss` | `mit i \|= ui/Inspektor(»…«) { mit i/Gruppe(»…«; &offen) { i/Zahl(…). } }` | Eigenschaften in klappbaren Gruppen: `Zahl`, `Vektor`, `Text`, `Auswahl`, `Farbe`, `Schalter`, `Feld`; am Namen ziehen ändert die Zahl |
 | `Verlaufseditor` | `inspektor.sss` | `ui/Verlaufseditor(»…«; &stellen; &gewählt) -> VerlaufseditorErgebnis` | Farbstellen setzen, ziehen, löschen, mit Deckkraft |
 | `Pinnwand` | `pinnwand.sss` | `mit p \|= ui/Pinnwand(»…«; &ansicht) { mit p/Karte(id; &ort; stil) { … } p/Verbindung(id; von; nach; stil). }` | Karten auf freier Fläche verschieben und verbinden. Neues und Gelöschtes meldet sie (`NeueVerbindung`, `GelöschteKarte`, …), das Programm ändert seine Daten |
+| `Pegelanzeige` | `pegel.sss` | `ui/Pegelanzeige(»…«; spitzen; { /skala = wahr }) -> Bool` | Bis zu acht Kanäle in dB mit Haltestrich; das Licht der Übersteuerung bleibt an, bis jemand es zurücksetzt (`wahr`) |
+| `Kalenderblatt`, `Zeitraumkalender` | `wähler.sss` | `ui/Kalenderblatt(»…«; &tag; stil) -> Bool`, `ui/Zeitraumkalender(»…«; &von; &bis; { /zwei_monate = wahr }) -> Bool` | Der Kalender der Datumswähler ohne Feld und Menü, auf Wunsch zwei Monate nebeneinander |
 
 ### Gemeinsame Bausteine
 

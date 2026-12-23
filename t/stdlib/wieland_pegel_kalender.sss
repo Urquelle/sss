@@ -1,0 +1,159 @@
+## Prüfprogramm (t/stdlib_prüfungen.c): std/wieland — Pegelanzeige und offen stehende Kalender (sss-ot2a), ohne Fenster
+
+#import "std/wieland.sss".
+#import "std/grafik/software.sss".
+#import "std/fenster.sss".
+#import "std/prüf.sss".
+#import "std/datum.sss".
+#import "std/mathe.sss".
+#import "std/mathe/rechteck.sss".
+
+Werte || schablone
+{
+    pegel | [2]D32.
+    stil | PegelanzeigeStil.
+    zurückgesetzt | N32.
+    tag, von, bis | Datum.
+    zwei | Bool.
+    geändert | N32.
+}
+
+PegelBild || (ui | *Wieland; w | *Werte; dt | D32)
+{
+    mit ui/Einzelbild(300,0; 240,0; 1,0; dt)
+    {
+        mit ui/Spalte({ /innenabstand = 10,0; /quer = /Anfang })
+        {
+            wenn ui/Pegelanzeige(»Summe«; w/pegel; w/stil) { w/zurückgesetzt += 1. }
+        }
+    }
+}
+
+Zustände || (ui | *Wieland) -> *PegelZustand { ergo Zustand(ui; PegelZustand; ui/Kennung(»Summe«)). }
+
+PegelPrüfen || (ui | *Wieland)
+{
+    w | Werte = { /pegel = { 0,5; 0,0 }; /stil = { /skala = wahr } }.
+    PegelBild(ui; &w; 0,1).
+    z | *PegelZustand = Zustände(ui).
+    ## halb so laut sind rund 6 dB weniger; Stille steht am unteren Rand
+    PrüfeNahe(D64(z/kanäle[0]/gezeigt); -6,0206; »Pegel«; 0,001).
+    PrüfeWahr(z/kanäle[1]/gezeigt == -60,0; »Stille«).
+    ## der Balken fällt um 20 dB je Sekunde, die Spitze bleibt erst stehen
+    w/pegel[0] = 0,0.
+    für 0..5 { PegelBild(ui; &w; 0,1). }
+    PrüfeNahe(D64(z/kanäle[0]/gezeigt); -16,0206; »fällt«; 0,001).
+    PrüfeNahe(D64(z/kanäle[0]/spitze); -6,0206; »Spitze hält«; 0,001).
+    für 0..12 { PegelBild(ui; &w; 0,1). }
+    PrüfeWahr(z/kanäle[0]/spitze < -7,0 ∧ z/kanäle[0]/spitze >= z/kanäle[0]/gezeigt; »Spitze fällt«).
+    PrüfeWahr(¬z/kanäle[0]/übersteuert ∧ w/zurückgesetzt == 0; »nicht übersteuert«).
+    ## übersteuert: das Licht bleibt an, bis jemand darauf klickt
+    w/pegel[1] = 1,2.
+    PegelBild(ui; &w; 0,1).
+    w/pegel[1] = 0,0.
+    PegelBild(ui; &w; 0,1).
+    PrüfeWahr(z/kanäle[1]/übersteuert ∧ z/kanäle[1]/spitze > 1,5; »übersteuert«).
+    weiche ui/Vorbild(ui/KennungAus(ui/Kennung(»Summe«); »licht«))
+    {
+        /Etwas(r) =>
+        {
+            ui/MausTaste(/Links; /Gedrückt; r/x + 5,0; r/y + 5,0).
+            PegelBild(ui; &w; 0,1).
+            ui/MausTaste(/Links; /Losgelassen; r/x + 5,0; r/y + 5,0).
+            PegelBild(ui; &w; 0,1).
+        }
+        /Nichts => { PrüfeWahr(unwahr; »Licht im Bild«). }
+    }
+    PrüfeWahr(¬z/kanäle[1]/übersteuert ∧ w/zurückgesetzt == 1; »zurückgesetzt«).
+    w/stil = { /waagerecht = wahr; /segmente = wahr }.
+    für 0..2 { PegelBild(ui; &w; 0,1). }
+    weiche ui/Vorbild(ui/Kennung(»Summe«)) { /Etwas(r) => { PrüfeWahr(r/breite == 160,0 ∧ r/höhe == 14,0; »waagerecht«). } /Nichts => { PrüfeWahr(unwahr; »Balken im Bild«). } }
+}
+
+KalenderBild || (ui | *Wieland; w | *Werte)
+{
+    stil | KalenderblattStil = { /heute = { /jahr = 2026; /monat = 12; /tag = 15 }; /klein = { /jahr = 2026; /monat = 12; /tag = 2 }; /zwei_monate = w/zwei }.
+    mit ui/Einzelbild(600,0; 320,0; 1,0; 0,016)
+    {
+        wenn w/zwei { wenn ui/Zeitraumkalender(»Urlaub«; &w/von; &w/bis; stil) { w/geändert += 1. } }
+        sonst wenn ui/Kalenderblatt(»Tag«; &w/tag; stil) { w/geändert += 1. }
+    }
+}
+
+KlickTag || (ui | *Wieland; w | *Werte; basis | Kennung; tag | Datum)
+{
+    weiche ui/Vorbild(KalenderTagKennung(basis; tag))
+    {
+        /Etwas(r) =>
+        {
+            ui/MausTaste(/Links; /Gedrückt; r/x + 9,0; r/y + 9,0).
+            KalenderBild(ui; w).
+            ui/MausTaste(/Links; /Losgelassen; r/x + 9,0; r/y + 9,0).
+            KalenderBild(ui; w).
+            KalenderBild(ui; w).
+        }
+        /Nichts => { PrüfeWahr(unwahr; »Tag im Bild«). }
+    }
+}
+
+Drücke || (ui | *Wieland; w | *Werte; taste | Taste)
+{
+    ui/TasteGedrückt({ /taste = taste }).
+    ui/TasteLosgelassen({ /taste = taste }).
+    KalenderBild(ui; w).
+}
+
+KalenderPrüfen || (ui | *Wieland)
+{
+    w | Werte = {}.
+    für 0..2 { KalenderBild(ui; &w). }
+    id | Kennung = ui/Kennung(»Tag«).
+    ## ohne Fokus gehören ihm keine Tasten
+    Drücke(ui; &w; /Eingabe).
+    PrüfeWahr(w/geändert == 0; »Tasten ohne Fokus«).
+    KlickTag(ui; &w; id; { /jahr = 2026; /monat = 12; /tag = 1 }).
+    PrüfeWahr(w/geändert == 0; »gesperrter Tag«).
+    KlickTag(ui; &w; id; { /jahr = 2026; /monat = 12; /tag = 31 }).
+    PrüfeWahr(w/geändert == 1 ∧ w/tag == { /jahr = 2026; /monat = 12; /tag = 31 }; »Klick wählt«).
+    ## jetzt hat er den Fokus: ein Tag weiter ist der nächste Monat
+    Drücke(ui; &w; /Rechts).
+    Drücke(ui; &w; /Eingabe).
+    PrüfeWahr(w/geändert == 2 ∧ w/tag == { /jahr = 2027; /monat = 1; /tag = 1 }; »Tastatur wählt«).
+    ## setzt das Programm einen Tag, ist sein Monat zu sehen
+    w/tag = { /jahr = 2027; /monat = 6; /tag = 9 }.
+    für 0..2 { KalenderBild(ui; &w). }
+    weiche ui/Vorbild(KalenderTagKennung(id; w/tag)) { /Etwas(r) => {} /Nichts => { PrüfeWahr(unwahr; »Monat folgt«). } }
+
+    ## Zeitraum über zwei Monate, rückwärts gewählt; der Ausschnitt bleibt dabei stehen
+    w = { /zwei = wahr }.
+    für 0..2 { KalenderBild(ui; &w). }
+    uid | Kennung = ui/Kennung(»Urlaub«).
+    KlickTag(ui; &w; ui/KennungAus(uid; »zweiter«); { /jahr = 2027; /monat = 1; /tag = 6 }).
+    PrüfeWahr(w/geändert == 0; »erst der Anfang«).
+    KlickTag(ui; &w; uid; { /jahr = 2026; /monat = 12; /tag = 20 }).
+    PrüfeWahr(w/geändert == 1 ∧ w/von == { /jahr = 2026; /monat = 12; /tag = 20 } ∧ w/bis == { /jahr = 2027; /monat = 1; /tag = 6 }; »Zeitraum«).
+    ## Escape verwirft einen neuen Anfang
+    KlickTag(ui; &w; uid; { /jahr = 2026; /monat = 12; /tag = 24 }).
+    Drücke(ui; &w; /Escape).
+    KlickTag(ui; &w; uid; { /jahr = 2026; /monat = 12; /tag = 26 }).
+    PrüfeWahr(w/geändert == 1 ∧ w/von == { /jahr = 2026; /monat = 12; /tag = 20 }; »noch der alte Zeitraum«).
+}
+
+Ausführen || () -> G32
+{
+    einheit | Softwaregrafikeinheit = Softwaregrafikeinheit/Neu().
+    final einheit/Freigeben().
+    satz; f |= Schriftsatz/Neu(&einheit).
+    wenn f/IstNio() { ergo 1. }
+    final satz/Freigeben().
+    satz/seitengröße = 64.
+    ober; g |= Wieland/Neu().
+    wenn g/IstNio() { ergo 2. }
+    final ober/Freigeben().
+    ober/SetzeSchriften(&satz).
+    ober/palette/SetzeReduzierteBewegung(wahr).
+    PegelPrüfen(&ober).
+    KalenderPrüfen(&ober).
+    #ausgabe 1618.
+    ergo 0.
+}

@@ -1,0 +1,259 @@
+## Standardmodul: Wieland — Pegelanzeige (k/wieland.md 16)
+##
+## Teil von `std/wieland.sss`. Einbinden mit:  #import "std/wieland.sss".
+##
+## `Pegelanzeige` zeigt die Aussteuerung von Tonkanälen in Dezibel, wie am Mischpult: Der Balken springt zum neuen Pegel und
+## fällt langsam zurück, ein Strich hält die Spitze, und ein Licht bleibt an, wenn ein Kanal übersteuert war.
+##
+##     spitzen | [2]D32 = { 0,4; 0,5 }.      ## die höchsten Beträge seit dem letzten Einzelbild, 1 ist 0 dB
+##     ui/Pegelanzeige(»Summe«; spitzen; { /skala = wahr }).
+
+#lade "kern.sss"
+#lade "basis.sss"
+#lade "diagramme.sss"
+#import "std/kern.sss".
+#import "std/mathe.sss".
+#import "std/fenster.sss".
+#import "std/mathe/rechteck.sss".
+
+##* So viele Kanäle zeigt eine `Pegelanzeige` höchstens
+PEGEL_KANÄLE || 8.
+
+##* Beschreibung einer Pegelanzeige
+PegelanzeigeStil || schablone
+{
+    ##* Der gezeigte Bereich in dB (beide 0: -60 bis 6)
+    klein, groß | D32.
+    ##* Länge der Balken (0: 160) und Dicke je Kanal (0: 6) in Punkten
+    länge, dicke | D32.
+    ##* Die Balken laufen von links nach rechts statt von unten nach oben
+    waagerecht | Bool.
+    ##* Mit Zahlen in dB; nur neben senkrechten Balken
+    skala | Bool.
+    ##* Einzelne Lichter statt eines durchgehenden Balkens
+    segmente | Bool.
+    ##* So viele Sekunden steht der Strich der Spitze (0: 1,5)
+    haltezeit | D32.
+    ##* So viele dB je Sekunde fällt der Balken (0: 20)
+    abfall | D32.
+}
+
+PegelKanal || schablone
+{
+    ##* Balken und Spitze in dB
+    gezeigt, spitze | D32.
+    alter | D32.
+    übersteuert | Bool.
+}
+
+PegelZustand || schablone
+{
+    kanäle | [PEGEL_KANÄLE]PegelKanal.
+    begonnen | Bool.
+}
+
+## Balken und Skala
+PegelInhalt || schablone
+{
+    ui | *Wieland.
+    kanäle | [PEGEL_KANÄLE]PegelKanal.
+    anzahl | N64.
+    klein, groß, dicke, links | D32.
+    waagerecht, skala, segmente | Bool.
+    bahn, schrift | Farbe.
+    ##* bis -18 dB, bis -6 dB und darüber
+    zonen | [3]Farbe.
+}
+
+impl PegelInhalt
+{
+    Farbe || (*ego; db | D32) -> Farbe
+    {
+        wenn db >= -6,0 { ergo ego/zonen[2]. }
+        wenn db >= -18,0 { ergo ego/zonen[1]. }
+        ergo ego/zonen[0].
+    }
+
+    ## Das Stück von `von` bis `bis` Punkten eines Balkens, gemessen vom leisen Ende
+    Stück || (*ego; r | Rechteck; kanal | N64; von | D32; bis | D32) -> Rechteck
+    {
+        quer | D32 = D32(kanal) * (ego/dicke + 2,0).
+        wenn ego/waagerecht { ergo { /x = r/x + von; /y = r/y + quer; /breite = bis - von; /höhe = ego/dicke }. }
+        ergo { /x = r/x + ego/links + quer; /y = r/y + r/höhe - bis; /breite = ego/dicke; /höhe = bis - von }.
+    }
+}
+
+impl Maler für PegelInhalt
+{
+    Male || (*ego; z | *Zeichner; r | Rechteck)
+    {
+        länge | D32 = r/höhe.
+        wenn ego/waagerecht { länge = r/breite. }
+        je_db | D32 = länge : (ego/groß - ego/klein).
+        grenzen | [4]D32 = { ego/klein; -18,0; -6,0; ego/groß }.
+        für k | N64(0)..ego/anzahl
+        {
+            c | *PegelKanal = &ego/kanäle[k].
+            wenn ego/segmente
+            {
+                n | N64 = N64(Max((länge + 1,0) : 4,0; 1,0)).
+                für s | N64(0)..n
+                {
+                    von | D32 = D32(s) * 4,0.
+                    db | D32 = ego/klein + (von + 1,5) : je_db.
+                    farbe | Farbe = ego/bahn.
+                    wenn db <= c/gezeigt ∨ (c/spitze > ego/klein ∧ Abs(db - c/spitze) * je_db <= 2,0) { farbe = ego/Farbe(db). }
+                    z/RundRechteck(ego/Stück(r; k; von; von + 3,0); 0,5; farbe).
+                }
+                weiter.
+            }
+            z/Rechteck(ego/Stück(r; k; 0,0; länge); ego/bahn).
+            für s | 0..3
+            {
+                a | D32 = Begrenze(grenzen[s]; ego/klein; ego/groß).
+                b | D32 = Min(Begrenze(grenzen[s + 1]; ego/klein; ego/groß); c/gezeigt).
+                wenn b > a { z/Rechteck(ego/Stück(r; k; (a - ego/klein) * je_db; (b - ego/klein) * je_db); ego/zonen[s]). }
+            }
+            wenn c/spitze > ego/klein
+            {
+                oben | D32 = Max((c/spitze - ego/klein) * je_db; 2,0).
+                z/Rechteck(ego/Stück(r; k; oben - 2,0; oben); ego/Farbe(c/spitze)).
+            }
+        }
+        wenn ¬ego/skala ∨ ego/waagerecht { ergo. }
+        marken | [9]D32 = { 6,0; 0,0; -6,0; -12,0; -18,0; -24,0; -36,0; -48,0; -60,0 }.
+        zuletzt | D32 = -100,0.
+        für k | 0..9
+        {
+            wenn marken[k] < ego/klein ∨ marken[k] > ego/groß { weiter. }
+            y | D32 = (ego/groß - marken[k]) * je_db.
+            wenn y - zuletzt < 12,0 { weiter. }
+            zuletzt = y.
+            SchreibeAn(ego/ui; z; TextFormat(ego/ui; »{}«; G32(marken[k])); r/x + ego/links - 7,0; r/y + y; /Rechts; /Fließtext; 10,0; ego/schrift).
+            z/Rechteck({ /x = r/x + ego/links - 4,0; /y = r/y + y - 0,5; /breite = 3,0; /höhe = 1,0 }; ego/schrift).
+        }
+    }
+}
+
+## Das Licht für die Übersteuerung, eins je Kanal
+PegelLicht || schablone
+{
+    kanäle | [PEGEL_KANÄLE]PegelKanal.
+    anzahl | N64.
+    dicke, links | D32.
+    waagerecht | Bool.
+    an, aus | Farbe.
+}
+
+impl Maler für PegelLicht
+{
+    Male || (*ego; z | *Zeichner; r | Rechteck)
+    {
+        für k | N64(0)..ego/anzahl
+        {
+            quer | D32 = D32(k) * (ego/dicke + 2,0).
+            q | Rechteck = { /x = r/x + ego/links + quer; /y = r/y + r/höhe - 4,0; /breite = ego/dicke; /höhe = 4,0 }.
+            wenn ego/waagerecht { q = { /x = r/x; /y = r/y + quer; /breite = 4,0; /höhe = ego/dicke }. }
+            farbe | Farbe = ego/aus.
+            wenn ego/kanäle[k]/übersteuert { farbe = ego/an. }
+            z/RundRechteck(q; 1,5; farbe).
+        }
+    }
+}
+
+impl Wieland
+{
+    ##* Die Aussteuerung von bis zu acht Kanälen in dB. `kanäle` sind die höchsten Beträge der Abtastwerte seit dem letzten
+    ##* Einzelbild, 1 entspricht 0 dB. Bis -18 dB ist der Balken grün, bis -6 dB gelb, darüber rot. War ein Wert 1 oder
+    ##* größer, bleibt das Licht am lauten Ende an, bis jemand darauf klickt oder dort die Eingabetaste drückt; dann liefert
+    ##* die Anzeige `wahr`.
+    Pegelanzeige || (*ego; beschriftung | Text; kanäle | []D32; stil | PegelanzeigeStil = {}) -> Bool
+    {
+        id | Kennung = ego/Kennung(beschriftung).
+        lid | Kennung = ego/KennungAus(id; »licht«).
+        z | *PegelZustand = Zustand(ego; PegelZustand; id).
+        klein | D32 = stil/klein.
+        groß | D32 = stil/groß.
+        wenn klein == 0,0 ∧ groß == 0,0 { klein = -60,0. groß = 6,0. }
+        wenn groß <= klein { groß = klein + 1,0. }
+        wenn ¬z/begonnen
+        {
+            z/begonnen = wahr.
+            für k | 0..PEGEL_KANÄLE { z/kanäle[k] = { /gezeigt = klein; /spitze = klein }. }
+        }
+        haltezeit | D32 = stil/haltezeit.
+        wenn haltezeit <= 0,0 { haltezeit = 1,5. }
+        abfall | D32 = stil/abfall.
+        wenn abfall <= 0,0 { abfall = 20,0. }
+        dt | D32 = Min(ego/delta; 0,1).
+        n | N64 = Min(kanäle/länge; N64(PEGEL_KANÄLE)).
+        an | Bool = unwahr.
+        lautester | D32 = klein.
+        für k | N64(0)..n
+        {
+            c | *PegelKanal = &z/kanäle[k].
+            db | D32 = klein.
+            wenn kanäle[k] > 0,0 { db = Begrenze(20,0 * Log10(kanäle[k]); klein; groß). }
+            wenn kanäle[k] >= 1,0 { c/übersteuert = wahr. }
+            c/gezeigt = Max(db; c/gezeigt - abfall * dt).
+            wenn db >= c/spitze { c/spitze = db. c/alter = 0,0. }
+            sonst
+            {
+                c/alter += dt.
+                wenn c/alter > haltezeit { c/spitze = Max(c/gezeigt; c/spitze - abfall * dt). }
+            }
+            wenn c/gezeigt > db + 0,01 ∨ c/spitze > c/gezeigt + 0,01 { ego/Animiert(). }
+            an = an ∨ c/übersteuert.
+            lautester = Max(lautester; c/gezeigt).
+        }
+        i | Interaktion = ego/Bediene(lid; { /deaktiviert = ¬an }).
+        erg | Bool = an ∧ i/geklickt.
+        wenn erg
+        {
+            für k | 0..PEGEL_KANÄLE { z/kanäle[k]/übersteuert = unwahr. }
+            an = unwahr.
+        }
+
+        dicke | D32 = stil/dicke.
+        wenn dicke <= 0,0 { dicke = 6,0. }
+        länge | D32 = stil/länge.
+        wenn länge <= 0,0 { länge = 160,0. }
+        links | D32 = 0,0.
+        wenn stil/skala ∧ ¬stil/waagerecht { links = 26,0. }
+        quer | D32 = links + D32(n) * (dicke + 2,0) - 2,0.
+        bahn | Farbe = ego/Farbe(/SteuerBahn).
+        balken | *dyn Maler = Bilddaten(ego; PegelInhalt; {
+            /ui = ego; /kanäle = z/kanäle; /anzahl = n; /klein = klein; /groß = groß; /dicke = dicke; /links = links; /waagerecht = stil/waagerecht;
+            /skala = stil/skala; /segmente = stil/segmente; /bahn = bahn; /schrift = ego/Farbe(/TextGedämpft);
+            /zonen = { ego/Farbe(/Erfolg); ego/Farbe(/Warnung); ego/Farbe(/Gefahr) }
+        }).
+        licht | *dyn Maler = Bilddaten(ego; PegelLicht; {
+            /kanäle = z/kanäle; /anzahl = n; /dicke = dicke; /links = links; /waagerecht = stil/waagerecht; /an = ego/Farbe(/Gefahr); /aus = bahn
+        }).
+        ego/MeldeZugang(id; /Fortschritt; beschriftung).
+        ego/MeldeZahl(id; { /ist = D64(lautester); /klein = D64(klein); /groß = D64(groß) }).
+        wenn an
+        {
+            ego/MeldeZugang(lid; /Knopf; ego/Sprache()/übersteuert).
+            ego/MeldeKurzinfo(lid; ego/Sprache()/übersteuert; i).
+        }
+        lb | Kastenstil = { /breite = /Punkt(quer); /höhe = /Punkt(10,0); /kennung = lid; /interaktiv = an; /fokussierbar = an; /maler = /Etwas(licht); /dekor = { /radius = 2,0; /ring = i/Ring() } }.
+        wenn stil/waagerecht
+        {
+            mit ego/Zeile({ /abstand = 3,0 })
+            {
+                ego/Blatt({ /breite = /Punkt(länge); /höhe = /Punkt(quer); /kennung = id; /maler = /Etwas(balken) }).
+                lb/breite = /Punkt(10,0).
+                lb/höhe = /Punkt(quer).
+                ego/Blatt(lb).
+            }
+            ergo erg.
+        }
+        mit ego/Spalte({ /abstand = 3,0; /quer = /Anfang })
+        {
+            ego/Blatt(lb).
+            ego/Blatt({ /breite = /Punkt(quer); /höhe = /Punkt(länge); /kennung = id; /maler = /Etwas(balken) }).
+        }
+        ergo erg.
+    }
+}

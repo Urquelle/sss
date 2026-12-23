@@ -722,6 +722,13 @@ AuswahlSeite || (ui | *Wieland; g | *Galerie)
         sonst { ui/Nebentext(TextFormat(ui; »{} bis {}«; DatumText(ui; g/von); DatumText(ui; g/bis))). }
     }
 
+    Titel(ui; g; »Kalenderblatt und Zeitraumkalender«).
+    mit ui/Zeile({ /breite = /Füllen; /abstand = 32,0; /quer = /Anfang; /umbruch = wahr })
+    {
+        ui/Kalenderblatt(»Termin##blatt«; &g/tag; { /heute = g/heute }).
+        ui/Zeitraumkalender(»Urlaub##blatt_z«; &g/von; &g/bis; { /heute = g/heute; /zwei_monate = wahr }).
+    }
+
     Titel(ui; g; »Zeitwähler«).
     mit ui/Zeile({ /abstand = 16,0; /quer = /Mitte })
     {
@@ -753,6 +760,16 @@ ReglerSeite || (ui | *Wieland; g | *Galerie)
         ui/Fader(»Lautstärke##laut«; &g/lautstärke; 0,0; 100,0; { /höhe = 120,0; /mit_wert = wahr; /einheit = »%« }).
     }
     ui/Nebentext(»Doppelklick auf den Drehregler setzt ihn auf die Mitte zurück; die Pfeiltasten verstellen beide.«).
+
+    ## der Drehregler steuert die Anzeige; ganz aufgedreht übersteuert der rechte Kanal
+    Titel(ui; g; »Pegelanzeige«).
+    spitzen | [2]D32 = { g/pegel * 0,7; g/pegel }.
+    mit ui/Zeile({ /abstand = 24,0; /quer = /Ende })
+    {
+        ui/Pegelanzeige(»Summe##pa1«; spitzen; { /skala = wahr }).
+        ui/Pegelanzeige(»Summe##pa2«; spitzen; { /segmente = wahr; /dicke = 10,0 }).
+        ui/Pegelanzeige(»Summe##pa3«; spitzen; { /waagerecht = wahr }).
+    }
 
     Titel(ui; g; »Eigenes Zeichnen (MalerAus)«).
     mit ui/Zeile({ /abstand = 16,0; /quer = /Mitte })
@@ -2370,7 +2387,7 @@ Komponente || schablone
     titel | Text.
 }
 
-KOMPONENTEN || 213.
+KOMPONENTEN || 216.
 VERZEICHNIS | [KOMPONENTEN]Komponente = {
     { /name = »Knopf«; /seite = /Zustände; /titel = »Knopf« };
     { /name = »Symbolknopf«; /seite = /Zustände; /titel = »Knopf« };
@@ -2396,6 +2413,9 @@ VERZEICHNIS | [KOMPONENTEN]Komponente = {
     { /name = »Mehrfachauswahl«; /seite = /Auswahl; /titel = »Mehrfachauswahl: Obst« };
     { /name = »Datumswähler«; /seite = /Auswahl; /titel = »Datumswähler: Termin« };
     { /name = »Zeitraumwähler«; /seite = /Auswahl; /titel = »Zeitraumwähler: Urlaub« };
+    { /name = »Kalenderblatt«; /seite = /Auswahl; /titel = »Kalenderblatt und Zeitraumkalender« };
+    { /name = »Zeitraumkalender«; /seite = /Auswahl; /titel = »Kalenderblatt und Zeitraumkalender« };
+    { /name = »Pegelanzeige«; /seite = /Regler; /titel = »Pegelanzeige« };
     { /name = »Zeitwähler«; /seite = /Auswahl; /titel = »Zeitwähler« };
     { /name = »Farbwähler«; /seite = /Auswahl; /titel = »Farbwähler« };
     { /name = »Emojiwähler«; /seite = /Auswahl; /titel = »Emojiwähler« };

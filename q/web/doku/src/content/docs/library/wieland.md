@@ -917,6 +917,8 @@ mit k |= ui/Karussell(»pages«; 3; &page) { für 0..3 { mit k/Folie() { … } }
 | `Wiedergabekarte`, `Reiterleiste`, `Symboldock`, `Schaltkachel` | Player card, tab bar, dock, toggle tile | The player only shows and reports |
 | `Inspektor`, `Verlaufseditor` | Property panel, gradient editor | Numbers, vectors, text, choices, colors and switches in folding groups |
 | `Pinnwand` | Pinboard | Cards to move and connect; `NeueVerbindung`, `GelöschteKarte` and others report changes |
+| `Pegelanzeige` | Level meter | Up to eight channels in dB with peak hold; the clip light stays on until clicked |
+| `Kalenderblatt`, `Zeitraumkalender` | Calendars in the page | The calendar of the date pickers without a field, for a range also two months side by side |
 
 The runnable example `d/beispiel_wieland_feineingaben.sss` drives a range slider, an edit-in-place title and a
 confirmation by keyboard without a window. The gallery shows the rest on its pages »Aktionen«, »Feineingaben«,
