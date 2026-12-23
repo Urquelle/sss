@@ -581,14 +581,14 @@ impl Wieland
         wenn z/offen != 0 ∧ n > 0
         {
             ## im offenen Menü: zum Nachbarn
-            wenn ego/NimmTaste(/Links)
+            wenn ego/NimmTaste(ego/Pfeil(/Links))
             {
                 z/offen -= 1.
                 wenn z/offen < 1 { z/offen = n. }
                 z/markiert = z/offen - 1.
                 ego/MenüÖffnen(&z/menü; /Tastatur).
             }
-            sonst wenn ego/NimmTaste(/Rechts)
+            sonst wenn ego/NimmTaste(ego/Pfeil(/Rechts))
             {
                 z/offen += 1.
                 wenn z/offen > n { z/offen = 1. }
@@ -598,12 +598,12 @@ impl Wieland
         }
         sonst wenn z/tastatur ∧ n > 0
         {
-            wenn ego/NimmTaste(/Links)
+            wenn ego/NimmTaste(ego/Pfeil(/Links))
             {
                 z/markiert -= 1.
                 wenn z/markiert < 0 { z/markiert = n - 1. }
             }
-            wenn ego/NimmTaste(/Rechts)
+            wenn ego/NimmTaste(ego/Pfeil(/Rechts))
             {
                 z/markiert += 1.
                 wenn z/markiert >= n { z/markiert = 0. }

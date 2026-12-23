@@ -129,6 +129,12 @@ Alle dynamischen Sammlungen nutzen verzögert gebundene `Option[*dyn Speicherwir
 - **Erzeugende Operationen (liefern `Textwirt` bzw. schreiben in `*Textwirt`):** `Ersetze`, `Verbinde`, `FormatiereText`, `FormatiereTemp` (nutzt `umgebung/temp_speicherwirt`).
 - **Zahl-Parsing:** `LeseG64`, `LeseN64`, `LeseD64`, `LeseBool` -> `(wert; fehler | Fehler)`.
 
+### 4.3 `std/bidi.sss`
+
+- **`Bidi`:** Unicode-Verfahren für gemischte Schreibrichtungen (UAX #9, Unicode 15.1). `Absatz(text; von; bis; richtung)` rechnet die Ebenen eines Absatzes aus, `Zeile(von; bis)` die Reihenfolge der Zeichen einer Zeile von links nach rechts (`ordnung`).
+- **Einzelne Fragen:** `HatRnl(text)` (schnelle Vorprüfung), `Textrichtung(text)`, `Spiegelzeichen(zeichen)`, `IstMarke`, `IstUnsichtbar`, `Buchstabenform(text; i) -> (zeichen; länge)` für arabische Buchstaben.
+- **Daten:** `d/std/daten/bidi.bin` erzeugt `s/bidi_tafeln.mjs` aus der Unicode-Zeichendatenbank (Lizenz `LICENSE-Unicode.txt`).
+
 ---
 
 ## 5. Ausbaustufe 3 — E/A, Dateisystem, Zeit & System

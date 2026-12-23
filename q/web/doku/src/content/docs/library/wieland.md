@@ -88,6 +88,26 @@ The `Anordnung` is a small, predictable subset of flexbox and grid on a tree of 
 `Verteilen`, `Umgeben`, `Gleichmäßig`). `Teiler` splits two panes with a draggable handle. `Schwebend` opens a
 floating layer at an anchor that flips to the other side and stays inside the view.
 
+### Right to left
+
+`ui/SetzeRichtung(/Rnl)` before the frame mirrors the whole interface: rows start on the right, `anfang` is right,
+text aligns right, arrows and chevrons point the other way, and the left arrow key moves forward. A single box takes
+`{ /richtung = /Rnl }` and passes it on to everything inside, including menus that open from it.
+
+| `richtung` | Effect |
+|---|---|
+| `/Erben` | As the box around it (default) |
+| `/Lnr`, `/Rnl` | Left to right, right to left |
+| `/Auto` | Boxes as around it, each text decides by its first letter with a direction |
+| `/RnlAuto` | Boxes right to left, each text decides |
+
+Text that mixes directions is ordered by the Unicode rules whatever the setting, and the cursor and selection in text
+fields follow. Charts, timelines, code and canvases stay left to right. The embedded fonts contain neither Hebrew nor
+Arabic; add a font that does with `satz/FügeErsatzschriftHinzu(daten)`.
+
+In your own components, ask for `ui/NimmTaste(ui/Pfeil(/Rechts))` to mean »forward«, and `ui/IstRnl()` before you
+compute with `MausX()`.
+
 ## Palette and motion
 
 `Palette` holds the colors of one mode (`Hell` or `Dunkel`) and one of eight accents, computed in OKLab and faded

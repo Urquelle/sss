@@ -131,6 +131,16 @@ TextfeldInhalt || schablone
     farbe, platz_farbe, auswahl, strich | Farbe.
 }
 
+##* Wie weit rechts vom Rand des Felds der Text beginnt: Von rechts nach links steht er rechts, solange er passt
+TextfeldEinzug || (anzeige | Text; stil | *Textstil; breite | D32; gesamt | D32) -> D32
+{
+    wenn gesamt + 2,0 > breite { ergo 0,0. }
+    rnl | Bool = Schriftsatz/LäuftRnl(anzeige; stil).
+    wenn stil/ausrichtung == /Ende { rnl = ¬rnl. }
+    wenn rnl { ergo breite - gesamt - 2,0. }
+    ergo 0,0.
+}
+
 impl Maler für TextfeldInhalt
 {
     Male || (*ego; zeichner | *Zeichner; rechteck | Rechteck)
@@ -149,6 +159,7 @@ impl Maler für TextfeldInhalt
         }
         ego/z/blätter_stelle = sc.
         oben | D32 = rechteck/y + (rechteck/höhe - lh) * 0,5.
+        links | D32 = rechteck/x - sc + TextfeldEinzug(ego/anzeige; &ego/stil; rechteck/breite; gesamt).
         mit zeichner/Beschneide(rechteck)
         {
             wenn ego/anzeige/länge == 0
@@ -160,18 +171,20 @@ impl Maler für TextfeldInhalt
             {
                 wenn ego/fokus ∧ ego/cursor != ego/anker
                 {
-                    ax; *; * |= ego/satz/StelleVonZeichen(ego/anzeige; &ego/stil; ego/skalierung; 0,0; ego/anker).
-                    von | D32 = Min(ax; cx).
-                    bis | D32 = Max(ax; cx).
-                    zeichner/RundRechteck({ /x = rechteck/x + von - sc; /y = oben; /breite = bis - von; /höhe = lh };
-                                          2,0; ego/auswahl).
+                    für stück | ego/satz/Auswahlstücke(ego/anzeige; &ego/stil; ego/skalierung; 0,0;
+                                                       Min(ego/cursor; ego/anker); Max(ego/cursor; ego/anker))
+                    {
+                        zeichner/RundRechteck({ /x = links + stück/x; /y = oben; /breite = stück/breite; /höhe = lh };
+                                              2,0; ego/auswahl).
+                    }
                 }
-                zeichner/Text(ego/satz; ego/anzeige; { /x = rechteck/x - sc; /y = oben; /breite = gesamt + 4,0; /höhe = lh };
+                ## die Fläche ist so breit wie der Text, dann beginnt er in jeder Richtung bei `links`
+                zeichner/Text(ego/satz; ego/anzeige; { /x = links; /y = oben; /breite = gesamt; /höhe = lh };
                               &ego/stil; ego/farbe).
             }
             wenn ego/fokus ∧ ego/blinkt_an
             {
-                zeichner/RundRechteck({ /x = rechteck/x + cx - sc; /y = oben; /breite = 1,5; /höhe = lh }; 0,75; ego/strich).
+                zeichner/RundRechteck({ /x = links + cx; /y = oben; /breite = 1,5; /höhe = lh }; 0,75; ego/strich).
             }
         }
     }
@@ -281,6 +294,8 @@ Textbearbeitung || schablone
     max        | N64.
     ##* Welche Zeichen hineindürfen
     filter     | Texteingabe.
+    ##* Der Text läuft von rechts nach links: die Pfeiltasten tauschen die Seite
+    rnl        | Bool.
 }
 
 impl Wieland
@@ -355,7 +370,9 @@ impl Wieland
         {
             /Etwas(r) =>
             {
-                x | D32 = ego/MausX() - r/x + z/blätter_stelle.
+                gesamt; * |= ego/Schriften()/Maß(anzeige; ts; ego/skalierung).
+                x | D32 = ego/MausX() - r/x + z/blätter_stelle
+                        - TextfeldEinzug(anzeige; ts; r/breite; gesamt).
                 idx | N64 = ego/Schriften()/ZeichenAnStelle(anzeige; ts; ego/skalierung; 0,0; x; 0,0).
                 wenn passwort { ergo ByteStelle(text; idx : 3). }
                 ergo idx.
@@ -409,6 +426,12 @@ impl Wieland
             {
                 e | *Tastenereignis = &ego/eingabe/tasten[N64(j)].
                 taste | Taste = e/taste.
+                ## in Text von rechts nach links führt Links zum Ende
+                wenn art/rnl
+                {
+                    wenn taste == /Links { taste = /Rechts. }
+                    sonst wenn taste == /Rechts { taste = /Links. }
+                }
                 verbraucht | Bool = wahr.
                 inhalt = text/AlsText().
                 von | N64 = Min(z/cursor; z/anker).
@@ -613,7 +636,7 @@ impl Wieland
         wenn aktiv { i = ego/Interagiere(id). }
         wenn z/cursor > text/länge { z/cursor = text/länge. }
         wenn z/anker > text/länge { z/anker = text/länge. }
-        ts | Textstil = { /größe = SteuerSchrift(stil/größe; t) }.
+        ts | Textstil = ego/MitRichtung({ /größe = SteuerSchrift(stil/größe; t) }).
 
         ## Zeigen und Mausauswahl. Die Anzeige ist der Text selbst oder Punkte für ein Passwort.
         inhalt | Text = text/AlsText().
@@ -644,7 +667,8 @@ impl Wieland
         }
 
         ## Zwischenablage, Tasten und getippte Zeichen
-        ego/TextfeldBearbeite(z; text; { /aktiv = aktiv ∧ i/fokussiert; /passwort = stil/passwort; /max = stil/max_länge; /filter = stil/filter }; erg).
+        ego/TextfeldBearbeite(z; text; { /aktiv = aktiv ∧ i/fokussiert; /passwort = stil/passwort; /max = stil/max_länge; /filter = stil/filter;
+                                         /rnl = Schriftsatz/LäuftRnl(text/AlsText(); &ts) }; erg).
         inhalt = text/AlsText().
 
         ## Aufbau: ein Rahmen mit dem Textblatt darin

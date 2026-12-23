@@ -102,7 +102,7 @@ FaltTasten || (ui | *Wieland; z | *Faltzustand; zeilen | []Faltzeile; liste | Ke
     wenn alt >= 0
     {
         ze | *Faltzeile = &zeilen[N64(alt)].
-        wenn ui/NimmTaste(/Links)
+        wenn ui/NimmTaste(ui/Pfeil(/Links))
         {
             wenn ze/faltbar ∧ ze/offen { z/Umklappen(ze/schlüssel). ui/Animiert(). }
             sonst
@@ -112,7 +112,7 @@ FaltTasten || (ui | *Wieland; z | *Faltzustand; zeilen | []Faltzeile; liste | Ke
                 wenn k >= 0 { stelle = k. }
             }
         }
-        wenn ui/NimmTaste(/Rechts) ∧ ze/faltbar
+        wenn ui/NimmTaste(ui/Pfeil(/Rechts)) ∧ ze/faltbar
         {
             wenn ¬ze/offen { z/Umklappen(ze/schlüssel). ui/Animiert(). } sonst { stelle = alt + 1. }
         }

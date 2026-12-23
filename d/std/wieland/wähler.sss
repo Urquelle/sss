@@ -591,8 +591,8 @@ impl Wieland
         sonst wenn z/ebene == /Jahre { spalten = 3. pfeil = 12. seite = 144. }
         schritt | G32 = 0.
         monate | G32 = 0.
-        wenn ego/NimmTaste(/Links) { schritt = -1. }
-        sonst wenn ego/NimmTaste(/Rechts) { schritt = 1. }
+        wenn ego/NimmTaste(ego/Pfeil(/Links)) { schritt = -1. }
+        sonst wenn ego/NimmTaste(ego/Pfeil(/Rechts)) { schritt = 1. }
         sonst wenn ego/NimmTaste(/Hoch) { schritt = -spalten. }
         sonst wenn ego/NimmTaste(/Runter) { schritt = spalten. }
         sonst wenn z/ebene == /Tage ∧ ego/NimmKürzel({ /taste = /BildAuf; /umschalt = wahr }) { monate = -12. }

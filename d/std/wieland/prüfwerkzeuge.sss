@@ -376,8 +376,8 @@ impl Wieland
             nr | N64 = zeilen[N64(k)]/posten.
             sammlung | Bool = knoten[nr]/ende > nr + 1.
             offen | Bool = ¬z/zu/Enthält(knoten[nr]/weg).
-            wenn ego/NimmTaste(/Rechts) ∧ sammlung ∧ ¬offen { z/zu/Entfernen(knoten[nr]/weg). ego/Animiert(). }
-            wenn ego/NimmTaste(/Links)
+            wenn ego/NimmTaste(ego/Pfeil(/Rechts)) ∧ sammlung ∧ ¬offen { z/zu/Entfernen(knoten[nr]/weg). ego/Animiert(). }
+            wenn ego/NimmTaste(ego/Pfeil(/Links))
             {
                 wenn sammlung ∧ offen { z/zu/Einfügen(knoten[nr]/weg). ego/Animiert(). }
                 sonst

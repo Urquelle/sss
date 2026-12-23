@@ -1,0 +1,51 @@
+## Beispielprogramm: Text mit gemischter Schreibrichtung (std/bidi.sss)
+## Aufruf: e/sss d/beispiel_bidi.sss
+## Nativ:  e/sss --backend x64 -o e/bidi.exe d/beispiel_bidi.sss
+##
+## Hebräisch und Arabisch laufen von rechts nach links, Zahlen und lateinische Wörter darin von links nach rechts. `Bidi`
+## rechnet nach dem Unicode-Verfahren (UAX #9) aus, welches Zeichen an welcher Stelle der Zeile steht. Die Ausgabe nennt
+## die Zeichen mit ihrer Nummer, denn eine Konsole ordnet sie womöglich noch einmal um.
+
+#import "std/bidi.sss".
+#import "std/ea.sss".
+#import "std/text.sss".
+#import "std/sammlung/liste.sss".
+
+##* Schreibt die Zeile so, wie sie von links nach rechts gezeichnet wird; geklammerte Zeichen laufen nach links
+Zeile || (b | *Bidi; text | Text)
+{
+    b/Absatz(text; 0; text/länge; /Auto).
+    b/Zeile(0; b/zeichen/länge).
+    zeile | Textwirt.
+    final zeile/Freigeben().
+    für nr | b/ordnung/Sicht()
+    {
+        i | N64 = N64(nr).
+        z | N32 = b/zeichen[i].
+        rückwärts | Bool = b/ebenen[i] % 2 == 1.
+        ## Klammern zeigen in einem Teil von rechts nach links zur anderen Seite
+        wenn rückwärts { z = Spiegelzeichen(z). }
+        wenn z < 128 { zeile/AnhängenZeichen(z). }
+        sonst { status |= zeile/Schreibe(»<{}>«; i). }
+    }
+    grund | Text = weiche Textrichtung(text) { /Rnl => »rechts«. sonst => »links«. }.
+    AusgabeZeile(»beginnt {}: {}«; grund; zeile).
+}
+
+Ausführen || () -> G32
+{
+    b | Bidi = Bidi/Neu().
+    final b/Freigeben().
+    Zeile(&b; »abc אבג def«).
+    Zeile(&b; »אבג (abc) 12«).
+    Zeile(&b; »nur links (1)«).
+
+    ## Arabische Buchstaben ändern ihre Form nach den Nachbarn: allein, am Anfang, in der Mitte, am Ende
+    wort | Text = »ببب«.
+    für i | 0..3
+    {
+        form; * |= Buchstabenform(wort; N64(i) * 2).
+        AusgabeZeile(»Beh an Stelle {}: U+{:X}«; i; form).
+    }
+    ergo 0.
+}

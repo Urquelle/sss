@@ -99,3 +99,38 @@ follows the content.
 the value, without surrounding spaces. `fehler` is `UngültigesFormat` or `UngültigeGröße`.
 `LeseD64` expects a decimal comma, as in source code (`-3,5`, `1,5e-3`), and no thousands
 separators. `LeseBool` accepts `wahr` and `unwahr`.
+
+## Mixed writing directions
+
+`std/bidi.sss` implements the Unicode bidirectional algorithm (UAX #9). Hebrew and Arabic run from right to left,
+numbers and Latin words inside them from left to right; `Bidi` tells which character stands where:
+
+```sss
+#import "std/bidi.sss".
+#import "std/sammlung/liste.sss".
+
+Ausführen || () -> G32
+{
+    b | Bidi = Bidi/Neu().
+    final b/Freigeben().
+    text | Text = »abc אבג def«.
+    b/Absatz(text; 0; text/länge; /Auto).
+    b/Zeile(0; b/zeichen/länge).
+    ## the character drawn fifth from the left is the last Hebrew one
+    wenn b/ordnung[N64(4)] != 6 { ergo 1. }
+    ergo 0.
+}
+```
+
+`Absatz` takes the base direction (`/Lnr`, `/Rnl`, or `/Auto` for the first letter with a direction). `Zeile` takes a
+range of characters, so break lines first and order each one on its own.
+
+| Name | Result |
+|---|---|
+| `HatRnl(text)` | Whether the text needs any of this |
+| `Textrichtung(text)` | `/Lnr` or `/Rnl`, from the first letter with a direction |
+| `Spiegelzeichen(zeichen)` | `(` for `)` and so on, for characters on odd levels |
+| `Buchstabenform(text; i)` | The form of the Arabic letter at byte `i`, by its neighbours, and how many bytes it covers |
+| `IstMarke`, `IstUnsichtbar` | Combining marks; characters without width |
+
+The runnable example is `d/beispiel_bidi.sss`. Wieland uses this for all its text.

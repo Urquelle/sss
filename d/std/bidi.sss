@@ -1,0 +1,908 @@
+## Standardmodul: BiDi — Text von rechts nach links und arabische Buchstabenformen
+##
+## Einbinden mit:  #import "std/bidi.sss".
+##
+## `Bidi` setzt den Unicode-Algorithmus für gemischte Schreibrichtungen um (UAX #9, Fassung 15.1): `Absatz` bestimmt für
+## jedes Zeichen die Ebene (gerade: links nach rechts, ungerade: rechts nach links), `Zeile` ordnet danach eine Zeile so,
+## wie sie von links nach rechts zu sehen ist. `Buchstabenform` wählt die Form eines arabischen Buchstabens nach seinen
+## Nachbarn (allein, Anfang, Mitte, Ende; Lam mit Alef wird eine Ligatur).
+##
+##     b | Bidi = Bidi/Neu().
+##     final b/Freigeben().
+##     b/Absatz(text; 0; text/länge; /Auto).
+##     b/Zeile(0; b/zeichen/länge).
+##     für nr | b/ordnung/Sicht() { Male(b/zeichen[N64(nr)]; b/ebenen[N64(nr)]). }
+##
+## Reiner Text von links nach rechts braucht das alles nicht: `HatRnl` sagt schnell, ob ein Text betroffen ist.
+
+#import "std/kern.sss".
+#import "std/speicher.sss".
+#import "std/sammlung/liste.sss".
+
+## Erzeugt von `s/bidi_tafeln.mjs`; dort steht der Aufbau
+BIDI_DATEN || #einbetten »std/daten/bidi.bin«.
+
+## ---------------------------------------------------------------------------
+## Tafeln
+## ---------------------------------------------------------------------------
+
+## Klassen in der Reihenfolge von `s/bidi_tafeln.mjs`
+#lokal
+{
+    K_L || N8(0). K_R || N8(1). K_AL || N8(2). K_EN || N8(3). K_ES || N8(4). K_ET || N8(5). K_AN || N8(6). K_CS || N8(7).
+    K_NSM || N8(8). K_BN || N8(9). K_B || N8(10). K_S || N8(11). K_WS || N8(12). K_ON || N8(13).
+    K_LRE || N8(14). K_RLE || N8(15). K_LRO || N8(16). K_RLO || N8(17). K_PDF || N8(18).
+    K_LRI || N8(19). K_RLI || N8(20). K_FSI || N8(21). K_PDI || N8(22).
+
+    ##* Größte ausdrückliche Ebene (BD2)
+    TIEFE_MAX || 125.
+    ##* So viele offene Klammern merkt sich N0
+    KLAMMERN_MAX || 63.
+    KEIN_PARTNER || 4294967295.
+}
+
+Lies16 || (ab | N64) -> N32
+{
+    ergo N32(BIDI_DATEN[ab]) + N32(BIDI_DATEN[ab + 1]) * 256.
+}
+
+Lies32 || (ab | N64) -> N32
+{
+    ergo Lies16(ab) + Lies16(ab + 2) * 65536.
+}
+
+## Der letzte Eintrag, dessen Zeichen höchstens `gesucht` ist: Einträge zu `breite` Bytes ab `ab`, `teiler` trennt das
+## Zeichen von den Bits darunter; `anzahl`, wenn es keinen gibt
+Suche || (ab | N64; anzahl | N64; breite | N64; teiler | N32; gesucht | N32) -> N64
+{
+    von | N64 = 0.
+    bis | N64 = anzahl.
+    solange von < bis
+    {
+        mitte | N64 = (von + bis) : 2.
+        wenn Lies32(ab + mitte * breite) : teiler <= gesucht { von = mitte + 1. } sonst { bis = mitte. }
+    }
+    wenn von == 0 { ergo anzahl. }
+    ergo von - 1.
+}
+
+BereicheAb  || () -> N64 { ergo 16. }
+SpiegelAb   || () -> N64 { ergo BereicheAb() + N64(Lies32(0)) * 4. }
+KlammernAb  || () -> N64 { ergo SpiegelAb() + N64(Lies32(4)) * 8. }
+FormenAb    || () -> N64 { ergo KlammernAb() + N64(Lies32(8)) * 8. }
+
+## Die Klasse eines Zeichens
+Klasse || (z | N32) -> N8
+{
+    wenn z < 128
+    {
+        wenn (z >= 65 ∧ z <= 90) ∨ (z >= 97 ∧ z <= 122) { ergo K_L. }
+        wenn z >= 48 ∧ z <= 57 { ergo K_EN. }
+        wenn z == 32 { ergo K_WS. }
+    }
+    ab | N64 = BereicheAb().
+    ergo N8(Lies32(ab + Suche(ab; N64(Lies32(0)); 4; 32; z) * 4) % 32).
+}
+
+##* Das Spiegelbild von `z`, das in Text von rechts nach links steht: aus `(` wird `)`. Andere Zeichen bleiben.
+Spiegelzeichen || (z | N32) -> N32
+{
+    wenn z < 40 { ergo z. }
+    anzahl | N64 = N64(Lies32(4)).
+    ab | N64 = SpiegelAb().
+    i | N64 = Suche(ab; anzahl; 8; 1; z).
+    wenn i < anzahl ∧ Lies32(ab + i * 8) == z { ergo Lies32(ab + i * 8 + 4). }
+    ergo z.
+}
+
+## Das Gegenstück einer Klammer (0: keine Klammer), in der Schreibweise, unter der gleichwertige Klammern zusammenfallen
+Klammer || (z | N32) -> (partner | N32 = 0; öffnet | Bool = unwahr)
+{
+    anzahl | N64 = N64(Lies32(8)).
+    ab | N64 = KlammernAb().
+    i | N64 = Suche(ab; anzahl; 8; 1; z).
+    wenn i < anzahl ∧ Lies32(ab + i * 8) == z
+    {
+        w | N32 = Lies32(ab + i * 8 + 4).
+        ergo Einheitlich(w : 2); w % 2 == 1.
+    }
+    ergo 0; unwahr.
+}
+
+## U+2329 und U+232A sind dieselben Klammern wie U+3008 und U+3009
+Einheitlich || (z | N32) -> N32
+{
+    wenn z == 9001 { ergo 12296. }
+    wenn z == 9002 { ergo 12297. }
+    ergo z.
+}
+
+##* Steuerzeichen der Schreibrichtung und der Verbindung: Sie wirken, sind aber nicht zu sehen
+IstUnsichtbar || (z | N32) -> Bool
+{
+    wenn z < 1564 { ergo unwahr. }
+    ergo z == 1564 ∨ (z >= 8203 ∧ z <= 8207) ∨ (z >= 8234 ∧ z <= 8238) ∨ (z >= 8288 ∧ z <= 8297) ∨ z == 65279.
+}
+
+##* Ein Zeichen, das auf dem vorigen sitzt (Vokalzeichen, Akzente)
+IstMarke || (z | N32) -> Bool
+{
+    wenn z < 768 { ergo unwahr. }
+    ergo Klasse(z) == K_NSM.
+}
+
+##* Ob `text` Zeichen enthält, die von rechts nach links laufen oder die Richtung steuern. Falsch heißt: Jedes Zeichen
+##* steht dort, wo es im Text steht. Schaut nur auf die ersten Bytes, ist also schnell und eher zu vorsichtig.
+HatRnl || (text | Text) -> Bool
+{
+    i | N64 = 0.
+    solange i < text/länge
+    {
+        b | N8 = text/daten[i].
+        ## U+0590 bis U+07FF beginnen mit D6 bis DF, U+0800 bis U+08FF mit E0 A0 bis E0 A3
+        wenn b >= 214
+        {
+            wenn b <= 223 { ergo wahr. }
+            zweites | N8 = 0.
+            wenn i + 1 < text/länge { zweites = text/daten[i + 1]. }
+            wenn b == 224 ∧ zweites < 164 { ergo wahr. }
+            ## Steuerzeichen U+200E bis U+2069, die Formen ab U+FB1D und die Schriften ab U+10800 und U+1E800
+            wenn b == 226 ∧ (zweites == 128 ∨ zweites == 129) ∧ i + 2 < text/länge
+            {
+                drittes | N8 = text/daten[i + 2].
+                wenn zweites == 128 ∧ (drittes == 143 ∨ drittes == 142 ∨ (drittes >= 170 ∧ drittes <= 174)) { ergo wahr. }
+                wenn zweites == 129 ∧ drittes >= 166 ∧ drittes <= 169 { ergo wahr. }
+            }
+            wenn b == 239 ∧ zweites >= 172 ∧ zweites <= 187 { ergo wahr. }
+            wenn b == 240 ∧ (zweites == 144 ∨ zweites == 158) { ergo wahr. }
+        }
+        i += 1.
+    }
+    ergo unwahr.
+}
+
+## Das Zeichen ab Byte `i` von gültigem UTF-8; ein einzelnes ungültiges Byte wird U+FFFD
+LiesZeichen || (text | Text; i | N64) -> (zeichen | N32; länge | N64)
+{
+    b | N32 = N32(text/daten[i]).
+    wenn b < 128 { ergo b; 1. }
+    n | N64 = 0.
+    z | N32 = 0.
+    wenn b >= 194 ∧ b < 224 { n = 2. z = b - 192. }
+    sonst wenn b >= 224 ∧ b < 240 { n = 3. z = b - 224. }
+    sonst wenn b >= 240 ∧ b < 245 { n = 4. z = b - 240. }
+    wenn n == 0 ∨ i + n > text/länge { ergo 65533; 1. }
+    für k | N64(1)..n
+    {
+        f | N32 = N32(text/daten[i + k]).
+        wenn f : 64 != 2 { ergo 65533; 1. }
+        z = z * 64 + f - 128.
+    }
+    ergo z; n.
+}
+
+## ---------------------------------------------------------------------------
+## Arabische Buchstabenformen
+## ---------------------------------------------------------------------------
+
+## Stelle des Eintrags in den Formen und seine Verbindungsart (0 keine, 1 nur zum vorigen, 2 beidseitig, 3 verbindend,
+## 4 durchsichtig, 5 nur zum nächsten)
+Verbindung || (z | N32) -> (eintrag | N64 = 0; art | N32 = 0)
+{
+    wenn z < 1536 { ergo 0; 0. }
+    anzahl | N64 = N64(Lies32(12)).
+    ab | N64 = FormenAb().
+    i | N64 = Suche(ab; anzahl; 12; 8; z).
+    wenn i < anzahl
+    {
+        w | N32 = Lies32(ab + i * 12).
+        wenn w : 8 == z { ergo ab + i * 12; w % 8. }
+    }
+    wenn IstMarke(z) { ergo 0; 4. }
+    ergo 0; 0.
+}
+
+##* Die Form des Buchstabens ab Byte `i` nach seinen Nachbarn, als Zeichen aus dem Bereich U+FB50 bis U+FEFF, das die
+##* Schrift kennen muss. Lam mit folgendem Alef liefert die Ligatur: `länge` umfasst dann beide. Alles andere kommt
+##* unverändert zurück.
+Buchstabenform || (text | Text; i | N64) -> (zeichen | N32; länge | N64)
+{
+    z; n |= LiesZeichen(text; i).
+    wenn z < 1536 ∨ z > 1791 { ergo z; n. }
+    eintrag; art |= Verbindung(z).
+    wenn eintrag == 0 ∨ art == 4 { ergo z; n. }
+    ## der Nachbar davor, über Vokalzeichen hinweg
+    davor | Bool = unwahr.
+    wenn art == 1 ∨ art == 2 ∨ art == 3
+    {
+        p | N64 = i.
+        solange p > 0
+        {
+            p -= 1.
+            solange p > 0 ∧ text/daten[p] >= 128 ∧ text/daten[p] < 192 { p -= 1. }
+            vz; * |= LiesZeichen(text; p).
+            *; va |= Verbindung(vz).
+            wenn va == 4 { weiter. }
+            davor = va == 2 ∨ va == 3 ∨ va == 5.
+            raus.
+        }
+    }
+    ## Lam (U+0644) mit Alef
+    wenn z == 1604 ∧ i + n < text/länge
+    {
+        az; an |= LiesZeichen(text; i + n).
+        ligatur | N32 = 0.
+        wenn az == 1570 { ligatur = 65269. }
+        sonst wenn az == 1571 { ligatur = 65271. }
+        sonst wenn az == 1573 { ligatur = 65273. }
+        sonst wenn az == 1575 { ligatur = 65275. }
+        wenn ligatur != 0
+        {
+            wenn davor { ligatur += 1. }
+            ergo ligatur; n + an.
+        }
+    }
+    danach | Bool = unwahr.
+    wenn art == 2 ∨ art == 3 ∨ art == 5
+    {
+        p | N64 = i + n.
+        solange p < text/länge
+        {
+            nz; nn |= LiesZeichen(text; p).
+            *; na |= Verbindung(nz).
+            wenn na == 4 { p += nn. weiter. }
+            danach = na == 1 ∨ na == 2 ∨ na == 3.
+            raus.
+        }
+    }
+    stelle | N64 = 4.
+    wenn davor ∧ danach { stelle = 10. }
+    sonst wenn davor { stelle = 6. }
+    sonst wenn danach { stelle = 8. }
+    form | N32 = Lies16(eintrag + stelle).
+    wenn form == 0 { ergo z; n. }
+    ergo form; n.
+}
+
+## ---------------------------------------------------------------------------
+## Der Algorithmus
+## ---------------------------------------------------------------------------
+
+##* Die Grundrichtung eines Absatzes
+Grundrichtung || variante(N8)
+{
+    ##* links nach rechts
+    Lnr.
+    ##* rechts nach links
+    Rnl.
+    ##* Das erste Zeichen mit eigener Richtung entscheidet, ohne eines links nach rechts
+    Auto.
+}
+
+##* `/Rnl`, wenn das erste Zeichen von `text` mit eigener Richtung von rechts nach links läuft, sonst `/Lnr`. Was in
+##* Isolaten steht (U+2066 bis U+2069), zählt nicht.
+Textrichtung || (text | Text) -> Grundrichtung
+{
+    tiefe | N64 = 0.
+    i | N64 = 0.
+    solange i < text/länge
+    {
+        z; n |= LiesZeichen(text; i).
+        i += n.
+        k | N8 = Klasse(z).
+        wenn IstIsolat(k) { tiefe += 1. }
+        sonst wenn k == K_PDI { wenn tiefe > 0 { tiefe -= 1. } }
+        sonst wenn tiefe == 0
+        {
+            wenn k == K_L { ergo /Lnr. }
+            wenn k == K_R ∨ k == K_AL { ergo /Rnl. }
+            wenn k == K_B { raus. }
+        }
+    }
+    ergo /Lnr.
+}
+
+##* Arbeitsspeicher und Ergebnis für einen Absatz; behält den Speicher für den nächsten
+Bidi || schablone
+{
+    ##* Die Zeichen des Absatzes, ihr erstes Byte im Text und ihre Ebene
+    zeichen | Liste[N32].
+    bytes   | Liste[N64].
+    ebenen  | Liste[N8].
+    ##* Die Ebene des Absatzes: 0 links nach rechts, 1 rechts nach links
+    grund   | N8.
+    ##* Ergebnis von `Zeile`: die Stellen der Zeichen in der Reihenfolge von links nach rechts
+    ordnung | Liste[N32].
+    ## ursprüngliche und aufgelöste Klassen, das Gegenstück jedes Isolats
+    ur, neu | Liste[N8].
+    partner | Liste[N32].
+    ## die Zeichen einer Folge von Läufen (BD13), Läufe und Klammerpaare
+    folge   | Liste[N32].
+    läufe   | Liste[N32].
+    paare   | Liste[N32].
+}
+
+## Was der Stapel aus X1 je Ebene behält
+Stapelplatz || schablone
+{
+    ebene   | N8.
+    ##* Klasse, die jedes Zeichen bekommt; `K_ON`: keine
+    ersetzt | N8.
+    isolat  | Bool.
+}
+
+Ungerade || (e | N8) -> Bool
+{
+    ergo e % 2 == 1.
+}
+
+## Die Klasse der Richtung einer Ebene
+Richtungsklasse || (e | N8) -> N8
+{
+    wenn Ungerade(e) { ergo K_R. }
+    ergo K_L.
+}
+
+IstIsolat || (k | N8) -> Bool
+{
+    ergo k == K_LRI ∨ k == K_RLI ∨ k == K_FSI.
+}
+
+## Von X9 entfernt: Einbettungen und Zeichen ohne Breite
+IstEntfernt || (k | N8) -> Bool
+{
+    ergo k == K_BN ∨ (k >= K_LRE ∧ k <= K_PDF).
+}
+
+## Neutral im Sinn von N1 und N2
+IstNeutral || (k | N8) -> Bool
+{
+    ergo k == K_B ∨ k == K_S ∨ k == K_WS ∨ k == K_ON ∨ k >= K_LRI.
+}
+
+impl Bidi
+{
+    Neu || (wirt | *dyn Speicherwirt = umgebung/speicherwirt) -> Ego
+    {
+        erg | Ego = {}.
+        erg/zeichen = Liste[N32]/Neu(wirt).
+        erg/bytes = Liste[N64]/Neu(wirt).
+        erg/ebenen = Liste[N8]/Neu(wirt).
+        erg/ordnung = Liste[N32]/Neu(wirt).
+        erg/ur = Liste[N8]/Neu(wirt).
+        erg/neu = Liste[N8]/Neu(wirt).
+        erg/partner = Liste[N32]/Neu(wirt).
+        erg/folge = Liste[N32]/Neu(wirt).
+        erg/läufe = Liste[N32]/Neu(wirt).
+        erg/paare = Liste[N32]/Neu(wirt).
+        ergo erg.
+    }
+
+    Freigeben || (*ego)
+    {
+        ego/zeichen/Freigeben().
+        ego/bytes/Freigeben().
+        ego/ebenen/Freigeben().
+        ego/ordnung/Freigeben().
+        ego/ur/Freigeben().
+        ego/neu/Freigeben().
+        ego/partner/Freigeben().
+        ego/folge/Freigeben().
+        ego/läufe/Freigeben().
+        ego/paare/Freigeben().
+    }
+
+    ##* Bestimmt die Ebenen der Bytes `von` bis `bis` von `text`: ein Absatz, ohne den Zeilenumbruch an seinem Ende
+    Absatz || (*ego; text | Text; von | N64; bis | N64; richtung | Grundrichtung)
+    {
+        ego/zeichen/länge = 0.
+        ego/bytes/länge = 0.
+        i | N64 = von.
+        solange i < bis
+        {
+            z; n |= LiesZeichen(text; i).
+            ego/zeichen/Anhängen(z).
+            ego/bytes/Anhängen(i).
+            i += n.
+        }
+        ego/Rechne(richtung).
+    }
+
+    ##* Wie `Absatz` für Zeichen, die schon in `zeichen` stehen
+    Rechne || (*ego; richtung | Grundrichtung)
+    {
+        n | N64 = ego/zeichen/länge.
+        ego/ur/länge = 0.
+        ego/neu/länge = 0.
+        ego/ebenen/länge = 0.
+        ego/partner/länge = 0.
+        für i | N64(0)..n
+        {
+            k | N8 = Klasse(ego/zeichen[i]).
+            ego/ur/Anhängen(k).
+            ego/neu/Anhängen(k).
+            ego/ebenen/Anhängen(0).
+            ego/partner/Anhängen(KEIN_PARTNER).
+        }
+        ego/Isolate().
+        ego/grund = weiche richtung
+        {
+            /Lnr => N8(0).
+            /Rnl => N8(1).
+            /Auto => ego/ErsteRichtung(0; n; 0).
+        }.
+        ego/Ausdrücklich().
+        ego/Folgen().
+        ## Entferntes (X9) nimmt die Ebene des Zeichens davor
+        letzte | N8 = ego/grund.
+        für i | N64(0)..n
+        {
+            wenn IstEntfernt(ego/ur[i])
+            {
+                ego/ebenen[i] = letzte.
+                weiter.
+            }
+            ## I1 und I2 erst jetzt: jede Folge braucht die ausdrücklichen Ebenen ihrer Nachbarn
+            k | N8 = ego/neu[i].
+            letzte = ego/ebenen[i].
+            wenn ego/ur[i] != K_B
+            {
+                wenn Ungerade(letzte) { wenn k != K_R { letzte += 1. } }
+                sonst wenn k == K_R { letzte += 1. }
+                sonst wenn k != K_L { letzte += 2. }
+            }
+            ego/ebenen[i] = letzte.
+        }
+    }
+
+    ## BD9: jedem Isolat sein PDI und umgekehrt
+    Isolate || (*ego)
+    {
+        ego/folge/länge = 0.
+        für i | N64(0)..ego/ur/länge
+        {
+            k | N8 = ego/ur[i].
+            wenn IstIsolat(k) { ego/folge/Anhängen(N32(i)). }
+            sonst wenn k == K_PDI ∧ ego/folge/länge > 0
+            {
+                auf | N64 = N64(ego/folge[ego/folge/länge - 1]).
+                ego/folge/länge -= 1.
+                ego/partner[auf] = N32(i).
+                ego/partner[i] = N32(auf).
+            }
+            sonst wenn k == K_B { ego/folge/länge = 0. }
+        }
+    }
+
+    ## P2 und P3: die Ebene nach dem ersten starken Zeichen, Isolate übersprungen; sonst `sonst_ebene`
+    ErsteRichtung || (*ego; von | N64; bis | N64; sonst_ebene | N8) -> N8
+    {
+        i | N64 = von.
+        solange i < bis
+        {
+            k | N8 = ego/ur[i].
+            wenn k == K_L { ergo 0. }
+            wenn k == K_R ∨ k == K_AL { ergo 1. }
+            wenn IstIsolat(k)
+            {
+                wenn ego/partner[i] == KEIN_PARTNER { ergo sonst_ebene. }
+                i = N64(ego/partner[i]).
+            }
+            i += 1.
+        }
+        ergo sonst_ebene.
+    }
+
+    ## X1 bis X8: Einbettungen, Ersetzungen und Isolate
+    Ausdrücklich || (*ego)
+    {
+        stapel | [127]Stapelplatz = {}.
+        stapel[0] = { /ebene = ego/grund; /ersetzt = K_ON }.
+        oben | N64 = 0.
+        über_isolate | N64 = 0.
+        über_einbettungen | N64 = 0.
+        gültige | N64 = 0.
+        für i | N64(0)..ego/ur/länge
+        {
+            k | N8 = ego/ur[i].
+            platz | Stapelplatz = stapel[oben].
+            wenn k == K_B
+            {
+                ego/ebenen[i] = ego/grund.
+                weiter.
+            }
+            wenn k == K_BN { weiter. }
+            wenn k == K_PDF
+            {
+                wenn über_isolate > 0 { weiter. }
+                wenn über_einbettungen > 0 { über_einbettungen -= 1. weiter. }
+                wenn ¬platz/isolat ∧ oben > 0 { oben -= 1. }
+                weiter.
+            }
+            wenn k == K_PDI
+            {
+                wenn über_isolate > 0 { über_isolate -= 1. }
+                sonst wenn gültige > 0
+                {
+                    über_einbettungen = 0.
+                    solange ¬stapel[oben]/isolat { oben -= 1. }
+                    oben -= 1.
+                    gültige -= 1.
+                }
+                platz = stapel[oben].
+                ego/ebenen[i] = platz/ebene.
+                wenn platz/ersetzt != K_ON { ego/neu[i] = platz/ersetzt. }
+                weiter.
+            }
+            isolat | Bool = IstIsolat(k).
+            wenn ¬isolat ∧ ¬(k >= K_LRE ∧ k <= K_RLO)
+            {
+                ego/ebenen[i] = platz/ebene.
+                wenn platz/ersetzt != K_ON { ego/neu[i] = platz/ersetzt. }
+                weiter.
+            }
+            wenn isolat
+            {
+                ego/ebenen[i] = platz/ebene.
+                wenn platz/ersetzt != K_ON { ego/neu[i] = platz/ersetzt. }
+            }
+            nach_links | Bool = k == K_RLE ∨ k == K_RLO ∨ k == K_RLI.
+            wenn k == K_FSI
+            {
+                ende | N64 = ego/ur/länge.
+                wenn ego/partner[i] != KEIN_PARTNER { ende = N64(ego/partner[i]). }
+                nach_links = ego/ErsteRichtung(i + 1; ende; 0) == 1.
+            }
+            ## die nächste ungerade oder gerade Ebene
+            e | N8 = platz/ebene + 1.
+            wenn Ungerade(e) != nach_links { e += 1. }
+            wenn e <= TIEFE_MAX ∧ über_isolate == 0 ∧ über_einbettungen == 0
+            {
+                ersetzt | N8 = K_ON.
+                wenn k == K_LRO { ersetzt = K_L. }
+                wenn k == K_RLO { ersetzt = K_R. }
+                oben += 1.
+                stapel[oben] = { /ebene = e; /ersetzt = ersetzt; /isolat = isolat }.
+                wenn isolat { gültige += 1. }
+            }
+            sonst wenn isolat { über_isolate += 1. }
+            sonst wenn über_isolate == 0 { über_einbettungen += 1. }
+        }
+    }
+
+    ## X10: Läufe gleicher Ebene, über Isolate hinweg zu Folgen verbunden; jede Folge wird für sich aufgelöst
+    Folgen || (*ego)
+    {
+        n | N64 = ego/ur/länge.
+        ## Anfang und Ende (ausschließlich) jedes Laufs, Entferntes zählt nicht
+        ego/läufe/länge = 0.
+        offen | Bool = unwahr.
+        ebene | N8 = 0.
+        für i | N64(0)..n
+        {
+            wenn IstEntfernt(ego/ur[i]) { weiter. }
+            wenn ¬offen ∨ ego/ebenen[i] != ebene
+            {
+                wenn offen { ego/läufe/Anhängen(N32(i)). }
+                ego/läufe/Anhängen(N32(i)).
+                ebene = ego/ebenen[i].
+                offen = wahr.
+            }
+        }
+        wenn offen { ego/läufe/Anhängen(N32(n)). }
+        für l | N64(0)..ego/läufe/länge : 2
+        {
+            anfang | N64 = N64(ego/läufe[l * 2]).
+            ## ein Lauf, der mit dem PDI eines Isolats beginnt, gehört zu dessen Folge
+            wenn ego/ur[anfang] == K_PDI ∧ ego/partner[anfang] != KEIN_PARTNER { weiter. }
+            ego/folge/länge = 0.
+            lauf | N64 = l.
+            solange wahr
+            {
+                letztes | N64 = anfang.
+                für i | N64(ego/läufe[lauf * 2])..N64(ego/läufe[lauf * 2 + 1])
+                {
+                    wenn IstEntfernt(ego/ur[i]) { weiter. }
+                    ego/folge/Anhängen(N32(i)).
+                    letztes = i.
+                }
+                wenn ¬IstIsolat(ego/ur[letztes]) ∨ ego/partner[letztes] == KEIN_PARTNER { raus. }
+                ziel | N32 = ego/partner[letztes].
+                lauf = ego/LaufAb(ziel; lauf).
+            }
+            ego/LöseFolge().
+        }
+    }
+
+    ## Der Lauf hinter `nach`, der mit dem Zeichen `ziel` beginnt
+    LaufAb || (*ego; ziel | N32; nach | N64) -> N64
+    {
+        von | N64 = nach + 1.
+        bis | N64 = ego/läufe/länge : 2.
+        solange von < bis
+        {
+            mitte | N64 = (von + bis) : 2.
+            wenn ego/läufe[mitte * 2] < ziel { von = mitte + 1. } sonst { bis = mitte. }
+        }
+        ergo von.
+    }
+
+    ## W1 bis W7 und N0 bis N2 für die Zeichen in `folge`
+    LöseFolge || (*ego)
+    {
+        m | N64 = ego/folge/länge.
+        erstes | N64 = N64(ego/folge[0]).
+        letztes | N64 = N64(ego/folge[m - 1]).
+        ebene | N8 = ego/ebenen[erstes].
+        ## Richtung am Anfang und am Ende der Folge
+        davor | N8 = ego/grund.
+        i | N64 = erstes.
+        solange i > 0
+        {
+            i -= 1.
+            wenn ¬IstEntfernt(ego/ur[i]) { davor = ego/ebenen[i]. raus. }
+        }
+        danach | N8 = ego/grund.
+        wenn ¬IstIsolat(ego/ur[letztes]) ∨ ego/partner[letztes] != KEIN_PARTNER
+        {
+            i = letztes + 1.
+            solange i < ego/ur/länge
+            {
+                wenn ¬IstEntfernt(ego/ur[i]) { danach = ego/ebenen[i]. raus. }
+                i += 1.
+            }
+        }
+        wenn davor < ebene { davor = ebene. }
+        wenn danach < ebene { danach = ebene. }
+        anfang | N8 = Richtungsklasse(davor).
+        ende | N8 = Richtungsklasse(danach).
+        eigene | N8 = Richtungsklasse(ebene).
+
+        ## W1: Marken nehmen die Klasse davor; W2: Zahlen nach arabischen Buchstaben; W3: AL wird R
+        vorige | N8 = anfang.
+        stark | N8 = anfang.
+        für j | N64(0)..m
+        {
+            s | N64 = N64(ego/folge[j]).
+            k | N8 = ego/neu[s].
+            wenn k == K_NSM
+            {
+                k = vorige.
+                wenn k >= K_LRI { k = K_ON. }
+            }
+            vorige = k.
+            wenn k == K_L ∨ k == K_R ∨ k == K_AL { stark = k. }
+            wenn k == K_EN ∧ stark == K_AL { k = K_AN. }
+            wenn k == K_AL { k = K_R. }
+            ego/neu[s] = k.
+        }
+        ## W4: ein Trenner zwischen zwei Zahlen derselben Art
+        vorige = K_ON.
+        für j | N64(0)..m
+        {
+            s | N64 = N64(ego/folge[j]).
+            k | N8 = ego/neu[s].
+            wenn (k == K_ES ∨ k == K_CS) ∧ j + 1 < m
+            {
+                nächste | N8 = ego/neu[N64(ego/folge[j + 1])].
+                wenn vorige == K_EN ∧ nächste == K_EN { k = K_EN. }
+                sonst wenn k == K_CS ∧ vorige == K_AN ∧ nächste == K_AN { k = K_AN. }
+                ego/neu[s] = k.
+            }
+            vorige = k.
+        }
+        ## W5: Währungen und Prozent an einer Zahl; W6: übrige Trenner werden neutral; W7: Zahlen nach L
+        j | N64 = 0.
+        stark = anfang.
+        solange j < m
+        {
+            s | N64 = N64(ego/folge[j]).
+            k | N8 = ego/neu[s].
+            wenn k == K_ET
+            {
+                e | N64 = j.
+                solange e < m ∧ ego/neu[N64(ego/folge[e])] == K_ET { e += 1. }
+                wird | N8 = K_ON.
+                wenn j > 0 ∧ ego/neu[N64(ego/folge[j - 1])] == K_EN { wird = K_EN. }
+                wenn e < m ∧ ego/neu[N64(ego/folge[e])] == K_EN { wird = K_EN. }
+                für x | j..e { ego/neu[N64(ego/folge[x])] = wird. }
+                j = e.
+                weiter.
+            }
+            wenn k == K_ES ∨ k == K_CS { ego/neu[s] = K_ON. }
+            j += 1.
+        }
+        für x | N64(0)..m
+        {
+            s | N64 = N64(ego/folge[x]).
+            k | N8 = ego/neu[s].
+            wenn k == K_L ∨ k == K_R { stark = k. }
+            wenn k == K_EN ∧ stark == K_L { ego/neu[s] = K_L. }
+        }
+        ego/Klammerpaare(eigene; anfang).
+        ## N1 und N2: Neutrales zwischen gleicher Richtung nimmt diese an, sonst die der Ebene
+        j = 0.
+        vorige = anfang.
+        solange j < m
+        {
+            k | N8 = ego/neu[N64(ego/folge[j])].
+            wenn ¬IstNeutral(k)
+            {
+                vorige = AlsRichtung(k).
+                j += 1.
+                weiter.
+            }
+            e | N64 = j.
+            solange e < m ∧ IstNeutral(ego/neu[N64(ego/folge[e])]) { e += 1. }
+            nächste | N8 = ende.
+            wenn e < m { nächste = AlsRichtung(ego/neu[N64(ego/folge[e])]). }
+            wird | N8 = eigene.
+            wenn vorige == nächste { wird = vorige. }
+            für x | j..e { ego/neu[N64(ego/folge[x])] = wird. }
+            j = e.
+        }
+    }
+
+    ## N0: Klammerpaare nehmen gemeinsam eine Richtung an
+    Klammerpaare || (*ego; eigene | N8; anfang | N8)
+    {
+        m | N64 = ego/folge/länge.
+        offene | [63]N32 = {}.
+        erwartet | [63]N32 = {}.
+        tiefe | N64 = 0.
+        ego/paare/länge = 0.
+        für j | N64(0)..m
+        {
+            s | N64 = N64(ego/folge[j]).
+            wenn ego/neu[s] != K_ON { weiter. }
+            z | N32 = ego/zeichen[s].
+            partner; öffnet |= Klammer(z).
+            wenn partner == 0 { weiter. }
+            wenn öffnet
+            {
+                wenn tiefe == KLAMMERN_MAX { raus. }
+                offene[tiefe] = N32(j).
+                erwartet[tiefe] = partner.
+                tiefe += 1.
+                weiter.
+            }
+            t | N64 = tiefe.
+            solange t > 0
+            {
+                t -= 1.
+                wenn erwartet[t] == Einheitlich(z)
+                {
+                    ego/paare/Anhängen(offene[t]).
+                    ego/paare/Anhängen(N32(j)).
+                    tiefe = t.
+                    raus.
+                }
+            }
+        }
+        anzahl | N64 = ego/paare/länge : 2.
+        ## nach der öffnenden Klammer ordnen; es sind wenige und sie stehen fast richtig
+        für a | N64(1)..Max(anzahl; 1)
+        {
+            b | N64 = a.
+            solange b > 0 ∧ ego/paare[b * 2 - 2] > ego/paare[b * 2]
+            {
+                auf | N32 = ego/paare[b * 2].
+                zu | N32 = ego/paare[b * 2 + 1].
+                ego/paare[b * 2] = ego/paare[b * 2 - 2].
+                ego/paare[b * 2 + 1] = ego/paare[b * 2 - 1].
+                ego/paare[b * 2 - 2] = auf.
+                ego/paare[b * 2 - 1] = zu.
+                b -= 1.
+            }
+        }
+        für p | N64(0)..anzahl
+        {
+            auf | N64 = N64(ego/paare[p * 2]).
+            zu | N64 = N64(ego/paare[p * 2 + 1]).
+            hat_eigene | Bool = unwahr.
+            hat_andere | Bool = unwahr.
+            für x | auf + 1..zu
+            {
+                k | N8 = ego/neu[N64(ego/folge[x])].
+                wenn IstNeutral(k) { weiter. }
+                wenn AlsRichtung(k) == eigene { hat_eigene = wahr. raus. }
+                hat_andere = wahr.
+            }
+            wird | N8 = eigene.
+            wenn ¬hat_eigene
+            {
+                wenn ¬hat_andere { weiter. }
+                ## der Zusammenhang davor entscheidet, ob die andere Richtung gilt
+                vorher | N8 = anfang.
+                x | N64 = auf.
+                solange x > 0
+                {
+                    x -= 1.
+                    k | N8 = ego/neu[N64(ego/folge[x])].
+                    wenn ¬IstNeutral(k) { vorher = AlsRichtung(k). raus. }
+                }
+                wird = vorher.
+            }
+            ego/SetzeKlammer(auf; wird).
+            ego/SetzeKlammer(zu; wird).
+        }
+    }
+
+    ## Setzt die Klasse einer Klammer und der Marken, die auf ihr sitzen
+    SetzeKlammer || (*ego; stelle | N64; klasse | N8)
+    {
+        ego/neu[N64(ego/folge[stelle])] = klasse.
+        x | N64 = stelle + 1.
+        solange x < ego/folge/länge ∧ ego/ur[N64(ego/folge[x])] == K_NSM
+        {
+            ego/neu[N64(ego/folge[x])] = klasse.
+            x += 1.
+        }
+    }
+
+    ##* Ordnet die Zeichen `von` bis `bis` (Stellen in `zeichen`) als eine Zeile: `ordnung` nennt sie danach von links
+    ##* nach rechts. Leerraum am Ende der Zeile bekommt die Ebene des Absatzes (L1). Unsichtbare Zeichen sind dabei.
+    Zeile || (*ego; von | N64; bis | N64)
+    {
+        ego/ordnung/länge = 0.
+        ## L1, von hinten: Leerraum am Ende und vor Tabulatoren
+        am_ende | Bool = wahr.
+        i | N64 = bis.
+        solange i > von
+        {
+            i -= 1.
+            k | N8 = ego/ur[i].
+            wenn k == K_B ∨ k == K_S
+            {
+                ego/ebenen[i] = ego/grund.
+                am_ende = wahr.
+                weiter.
+            }
+            wenn k == K_WS ∨ k >= K_LRI ∨ IstEntfernt(k)
+            {
+                wenn am_ende { ego/ebenen[i] = ego/grund. }
+            }
+            sonst { am_ende = unwahr. }
+        }
+        größte | N8 = 0.
+        kleinste | N8 = 255.
+        für x | von..bis
+        {
+            e | N8 = ego/ebenen[x].
+            wenn e > größte { größte = e. }
+            wenn Ungerade(e) ∧ e < kleinste { kleinste = e. }
+            ego/ordnung/Anhängen(N32(x)).
+        }
+        ## L2: von der höchsten Ebene bis zur kleinsten ungeraden jeden Lauf umdrehen
+        ebene | N8 = größte.
+        solange kleinste != 255 ∧ ebene >= kleinste
+        {
+            x | N64 = 0.
+            solange x < ego/ordnung/länge
+            {
+                wenn ego/ebenen[N64(ego/ordnung[x])] < ebene { x += 1. weiter. }
+                e | N64 = x.
+                solange e < ego/ordnung/länge ∧ ego/ebenen[N64(ego/ordnung[e])] >= ebene { e += 1. }
+                a | N64 = x.
+                b | N64 = e.
+                solange a + 1 < b
+                {
+                    b -= 1.
+                    t | N32 = ego/ordnung[a].
+                    ego/ordnung[a] = ego/ordnung[b].
+                    ego/ordnung[b] = t.
+                    a += 1.
+                }
+                x = e.
+            }
+            ebene -= 1.
+        }
+    }
+}
+
+## Zahlen zählen für Neutrales als R
+AlsRichtung || (k | N8) -> N8
+{
+    wenn k == K_L { ergo K_L. }
+    ergo K_R.
+}

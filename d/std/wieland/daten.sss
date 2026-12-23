@@ -400,12 +400,12 @@ impl TabellenRahmen
         }
         wenn i/fokussiert
         {
-            wenn ui/NimmKürzel({ /taste = /Rechts }) ∧ ¬*offen
+            wenn ui/NimmKürzel({ /taste = ui/Pfeil(/Rechts) }) ∧ ¬*offen
             {
                 *offen = wahr.
                 erg = wahr.
             }
-            wenn ui/NimmKürzel({ /taste = /Links }) ∧ *offen
+            wenn ui/NimmKürzel({ /taste = ui/Pfeil(/Links) }) ∧ *offen
             {
                 *offen = unwahr.
                 erg = wahr.
@@ -982,6 +982,7 @@ impl Wieland
                     /Etwas(zr) =>
                     {
                         x | D32 = ego/MausX() - zr/x.
+                        wenn ego/IstRnl() { x = zr/breite - x. }
                         wenn kästchen { x -= KÄSTCHEN_BREITE. }
                         für n | 0..n_spalten
                         {
@@ -1057,7 +1058,7 @@ impl Wieland
                         wenn ¬tk/strg ∧ qz/max_x > 0,0
                         {
                             weg | D32 = RAD_SCHRITT.
-                            wenn tk/taste == /Links { weg = -weg. }
+                            wenn tk/taste == ego/Pfeil(/Links) { weg = -weg. }
                             qz/x = Begrenze(qz/x + weg; 0,0; qz/max_x).
                             tk/taste = /Unbekannt.
                         }
@@ -1301,7 +1302,9 @@ impl Wieland
                         }
                         wenn gi/ziehen
                         {
-                            b = Max(z/zieh_breite + gi/zieh_dx; 40,0).
+                            weiter_weg | D32 = gi/zieh_dx.
+                            wenn ego/IstRnl() { weiter_weg = -weiter_weg. }
+                            b = Max(z/zieh_breite + weiter_weg; 40,0).
                             z/breiten[N64(n)] = b.
                             z/breiten_gesetzt[N64(n)] = wahr.
                         }

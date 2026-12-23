@@ -183,6 +183,16 @@ SymbolArt || variante(N8)
 SYMBOL_ANZAHL || 168.
 
 ##* Der Unicode-Codepunkt eines Symbols in der Symbolschrift
+##* Ob ein Symbol eine Leserichtung hat (Pfeile, Winkel, Seitenleiste …): In Text von rechts nach links steht es
+##* gespiegelt. Zeichen für Dinge und Geräte (Abspielen, Uhr) bleiben, wie sie sind.
+IstGerichtet || (art | SymbolArt) -> Bool
+{
+    ergo art == /WinkelLinks ∨ art == /WinkelRechts ∨ art == /DoppelwinkelLinks ∨ art == /DoppelwinkelRechts
+       ∨ art == /PfeilLinks ∨ art == /PfeilRechts ∨ art == /PfeilObenRechts ∨ art == /SeitenleisteLinks
+       ∨ art == /ExterneVerknüpfung ∨ art == /Abmelden ∨ art == /Anmelden ∨ art == /Senden ∨ art == /Rückgängig
+       ∨ art == /Wiederherstellen ∨ art == /Liste ∨ art == /Aufgabenliste ∨ art == /Linksbündig.
+}
+
 SymbolZeichen || (art | SymbolArt) -> N32
 {
     ergo weiche art

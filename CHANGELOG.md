@@ -17,6 +17,9 @@ Das Format orientiert sich an [Keep a Changelog](https://keepachangelog.com/de/1
   - Beispiel `d/beispiel_lokal.sss`.
 - **Dateien im Playground (`sss-nlc.42`):** Programme im WebAssembly-Modul haben ein Dateisystem im Speicher; `std/datei.sss` geht dort wie nativ. Dateien, die jemand auf ein Fenster zieht, landen darin und kommen als `/Abgelegt` an, samt `/AblageÜber` und `/AblageVerlassen`.
 - **Laufwerke und Ortszeit (`sss-nlc.23`, `std/datei.sss`, `std/zeit.sss`):** `Verzeichnis/Laufwerke()` nennt Pfad, Name und Art aller Laufwerke (Linux: Wurzel und Einhängepunkte unter `/media`, `/run/media`, `/mnt`). `Zeitpunkt/Ortsversatz()` ist der Abstand der Ortszeit zur Weltzeit samt Sommerzeit. Der Dateibrowser von Wieland zeigt damit alle Laufwerke und Änderungszeiten in Ortszeit.
+- **Von rechts nach links (`sss-nlc.18`, `std/bidi.sss`, Wieland):** `ui/SetzeRichtung(/Rnl)` spiegelt die ganze Oberfläche, `Kastenstil/richtung` einen Teil davon: Reihen, Innenabstände, Blätterleisten, Menüs, gerichtete Symbole, Schieberegler und Pfeiltasten.
+  - Text mit Hebräisch oder Arabisch wird nach dem Unicode-Verfahren (UAX #9) geordnet, arabische Buchstaben bekommen ihre Form nach den Nachbarn; Cursor, Klick und Auswahl in Textfeldern folgen. Hebräische und arabische Schriften sind nicht eingebettet (`FügeErsatzschriftHinzu`).
+  - `std/bidi.sss` geht auch ohne Wieland (`Bidi`, `Textrichtung`, `Buchstabenform`). Alle 91 707 Fälle aus `BidiCharacterTest.txt` (Unicode 15.1) stimmen. Beispiel `d/beispiel_bidi.sss`.
 - **Diagramme mit der Tastatur (`sss-nlc.33`, `diagramme.sss`, `schaubilder.sss`, `verteilungen.sss`):** Alle Diagramme bekommen mit Tab den Fokus. Pfeiltasten, Pos1 und Ende wählen eine Stelle, der Hinweis steht dort, Eingabe- und Leertaste melden sie als Klick, Escape hebt auf.
 
 ### Geändert

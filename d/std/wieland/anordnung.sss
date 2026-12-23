@@ -114,14 +114,29 @@ Querlage || variante(N8)
     Dehnen.
 }
 
+##* Schreib- und Leserichtung. An einem Kasten gilt sie für seine Kinder und alles darin: Mit `/Rnl` steht das erste
+##* Kind einer Zeile rechts, `anfang` ist rechts, und Text beginnt rechts.
 Richtung || variante(N8)
 {
+    ##* Wie der Kasten darum, ganz außen wie `Wieland/SetzeRichtung`
     Erben.
     ##* links nach rechts
     Lnr.
     ##* rechts nach links
     Rnl.
+    ##* Jeder Text entscheidet nach seinem ersten Zeichen mit eigener Richtung; die Kästen bleiben wie beim `/Erben`
     Auto.
+    ##* Kästen von rechts nach links, jeder Text entscheidet selbst
+    RnlAuto.
+}
+
+impl Richtung
+{
+    ##* Ob Kästen von rechts nach links laufen
+    IstRnl || (ego) -> Bool
+    {
+        ergo ego == /Rnl ∨ ego == /RnlAuto.
+    }
 }
 
 ##* Haupt-Baum oder schwebende Ebene (Kurzinfo, Auswahlmenü, Dialog, Meldung)
@@ -216,6 +231,7 @@ Inhaltsmesser || vertrag
 ##* Ein angeordneter Knoten. Eltern, Kinder und Geschwister sind Stellen in `Anordnung/knoten`.
 Knoten || schablone
 {
+    ##* `stil/richtung` ist aufgelöst, also nie `/Erben`
     stil | Kastenstil.
     eltern, erstes, letztes, nächstes | N32 = N32/MAX.
     kinder | N32.
@@ -265,6 +281,10 @@ Anordnung || schablone
     offen | Liste[N32].
     ##* Das Sichtfeld in Punkten
     sicht | Rechteck.
+    ##* Richtung der Wurzeln (`/Erben` und `/Auto` gelten für Kästen als `/Lnr`)
+    richtung | Richtung.
+    ##* Ein Kasten dieses Einzelbilds läuft von rechts nach links
+    hat_rnl | Bool.
 }
 
 impl Anordnung
@@ -291,6 +311,7 @@ impl Anordnung
         ego/knoten/länge = 0.
         ego/wurzeln/länge = 0.
         ego/offen/länge = 0.
+        ego/hat_rnl = unwahr.
         ego/sicht = sicht.
     }
 
@@ -312,6 +333,29 @@ impl Anordnung
         ergo ego/offen[ego/offen/länge - 1].
     }
 
+    ##* Die Richtung des offenen Kastens, aufgelöst
+    OffeneRichtung || (*ego) -> Richtung
+    {
+        o | N32 = ego/Oben().
+        wenn o != KEIN { ergo ego/knoten[N64(o)]/stil/richtung. }
+        wenn ego/richtung == /Erben { ergo /Lnr. }
+        ergo ego/richtung.
+    }
+
+    ##* Die Richtung für Texte, die jetzt entstehen: `/Lnr`, `/Rnl` oder `/Auto`
+    Schriftrichtung || (*ego) -> Richtung
+    {
+        erg | Richtung = ego/OffeneRichtung().
+        wenn erg == /RnlAuto { ergo /Auto. }
+        ergo erg.
+    }
+
+    ##* Ob Kinder des offenen Kastens von rechts nach links stehen
+    IstRnl || (*ego) -> Bool
+    {
+        ergo ego/OffeneRichtung()/IstRnl().
+    }
+
     Neuer || (*ego; stil | Kastenstil) -> N32
     {
         k | Knoten = {}.
@@ -328,6 +372,10 @@ impl Anordnung
             /ende = stil/außenabstand + stil/außen/ende;
             /unten = stil/außenabstand + stil/außen/unten
         }.
+        ## auch eine schwebende Ebene erbt von dem Kasten, in dem sie entsteht
+        wenn stil/richtung == /Erben { k/stil/richtung = ego/OffeneRichtung(). }
+        sonst wenn stil/richtung == /Auto ∧ ego/IstRnl() { k/stil/richtung = /RnlAuto. }
+        wenn k/stil/richtung/IstRnl() { ego/hat_rnl = wahr. }
         stelle | N32 = N32(ego/knoten/länge).
         wenn stil/ebene == /Schwebend
         {
@@ -1295,7 +1343,20 @@ PlatziereSchwebend || (a | *Anordnung; k | *Knoten)
         k/rechteck/y = y.
         ergo.
     }
-    weiche k/stil/platz
+    platz | Platzierung = k/stil/platz.
+    wenn k/stil/richtung/IstRnl()
+    {
+        ## am Ende des Ankers bündig, seitlich zur anderen Seite, vom Punkt aus nach links
+        weiche platz
+        {
+            /Unten ∨ /Oben => { x = an/x + an/breite - b. }
+            /Punkt => { x = an/x - b. wenn x < sv/x { x = an/x. } }
+            /Rechts => { platz = /Links. }
+            /Links => { platz = /Rechts. }
+            sonst => {}
+        }
+    }
+    weiche platz
     {
         /Unten =>
         {
@@ -1333,6 +1394,31 @@ PlatziereSchwebend || (a | *Anordnung; k | *Knoten)
     y = Begrenze(y; sv/y; sv/y + sv/höhe - h).
     k/rechteck/x = x.
     k/rechteck/y = y.
+}
+
+##* Spiegelt nach der Anordnung, die von links nach rechts rechnet: Ein Kasten mit `/Rnl` legt seine Kinder an der eigenen
+##* Mitte um. `dx` ist die Verschiebung, die der Kasten selbst schon bekommt. Innenabstände werden dabei physisch
+##* (`anfang` ist danach links).
+Spiegle || (a | *Anordnung; i | N32; dx | D32)
+{
+    k | *Knoten = a/Hole(i).
+    alt_x | D32 = k/rechteck/x.
+    k/rechteck/x += dx.
+    wenn k/stil/richtung/IstRnl()
+    {
+        rand | D32 = k/rand_innen/anfang.
+        k/rand_innen/anfang = k/rand_innen/ende.
+        k/rand_innen/ende = rand.
+    }
+    c | N32 = k/erstes.
+    solange c != KEIN
+    {
+        ch | *Knoten = a/Hole(c).
+        weg | D32 = dx.
+        wenn k/stil/richtung/IstRnl() { weg += 2,0 * (alt_x - ch/rechteck/x) + k/rechteck/breite - ch/rechteck/breite. }
+        Spiegle(a; c; weg).
+        c = a/Hole(c)/nächstes.
+    }
 }
 
 Beschneide || (a | *Anordnung; i | N32; klip | Rechteck)
@@ -1384,6 +1470,7 @@ impl Anordnung
             k/rechteck/y = ego/sicht/y.
             wenn schwebend { PlatziereSchwebend(ego; k). }
             LöseHöhen(ego; i).
+            wenn ego/hat_rnl { Spiegle(ego; i; 0,0). }
             Beschneide(ego; i; ego/sicht).
         }
     }

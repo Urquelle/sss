@@ -45,6 +45,7 @@ Galerie || schablone
     ## 9 Werkzeuge, 10 Gespräch, 11 Einstellungen
     seite | G32.
     modus | G32.
+    richtung | G32.
 
     ## Eingaben
     notiz | Textwirt.
@@ -510,6 +511,11 @@ EinstellungenSeite || (ui | *Wieland; g | *Galerie)
     wenn ui/Segmentauswahl(»Darstellung##modus«; modi; &g/modus; { /symbole = symbole })
     {
         wenn g/modus == 1 { ui/palette/SetzeModus(/Dunkel). } sonst { ui/palette/SetzeModus(/Hell). }
+    }
+    richtungen | [2]Text = { »Von links«; »Von rechts« }.
+    wenn ui/Segmentauswahl(»Leserichtung##richtung«; richtungen; &g/richtung)
+    {
+        wenn g/richtung == 1 { ui/SetzeRichtung(/Rnl). } sonst { ui/SetzeRichtung(/Lnr). }
     }
     ui/Hinweiskasten(/Info; »Alles bleibt erhalten«; »Die Werte der anderen Register gehen beim Wechsel nicht verloren.«).
 }

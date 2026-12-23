@@ -1405,8 +1405,8 @@ impl Wieland
         wenn ri/fokussiert
         {
             schritt | G32 = 0.
-            wenn ego/NimmTaste(/Links) { schritt = -1. }
-            sonst wenn ego/NimmTaste(/Rechts) { schritt = 1. }
+            wenn ego/NimmTaste(ego/Pfeil(/Links)) { schritt = -1. }
+            sonst wenn ego/NimmTaste(ego/Pfeil(/Rechts)) { schritt = 1. }
             sonst wenn ego/NimmTaste(/Hoch) { schritt = -7. }
             sonst wenn ego/NimmTaste(/Runter) { schritt = 7. }
             sonst wenn ego/NimmTaste(/BildAuf)

@@ -243,6 +243,8 @@ Blätterzustand || schablone
     daumen, daumen_x | Rechteck.
     ziehen, ziehen_x | Bool.
     zieh_versatz | D32.
+    ##* Der Bereich läuft von rechts nach links: Versatz 0 zeigt das rechte Ende
+    rnl | Bool.
 }
 
 ## Rastenweite des Mausrads in Punkten
@@ -252,12 +254,13 @@ ZIEH_SCHWELLE || 3,0.
 ## Zeit für einen Doppelklick in Sekunden
 DOPPELKLICK_ZEIT || 0,4.
 
-##* Die Leiste am rechten Rand der sichtbaren Fläche und ihr Daumen beim Versatz `y`, im Verhältnis von Sicht zu Inhalt;
+##* Die Leiste am Ende (rechts, mit `/Rnl` links) der sichtbaren Fläche und ihr Daumen beim Versatz `y`, im Verhältnis von Sicht zu Inhalt;
 ##* der Daumen ist leer, wenn es nichts zu blättern gibt
 LeisteSenkrecht || (k | *Knoten; y | D32) -> (leiste | Rechteck = {}; daumen | Rechteck = {})
 {
     v | Rechteck = k/sichtbar/Schnitt(Schnittfläche(k)).
     l | Rechteck = { /x = v/x + v/breite - LEISTE_BREITE; /y = v/y; /breite = LEISTE_BREITE; /höhe = v/höhe }.
+    wenn k/stil/richtung/IstRnl() { l/x = v/x. }
     wenn k/blättern_max <= 0,0 ∨ k/inhalt_h <= 0,0 { ergo l; {}. }
     sicht | D32 = Max(k/rechteck/höhe - k/rand_innen/oben - k/rand_innen/unten; 0,0).
     dh | D32 = Min(Max(v/höhe * sicht : k/inhalt_h; 24,0); v/höhe).
@@ -273,7 +276,9 @@ LeisteWaagerecht || (k | *Knoten; x | D32) -> (leiste | Rechteck = {}; daumen | 
     l | Rechteck = streifen/Schnitt(k/sichtbar).
     sicht | D32 = Max(k/rechteck/breite - k/rand_innen/anfang - k/rand_innen/ende; 0,0).
     db | D32 = Min(Max(l/breite * sicht : k/inhalt_b; 24,0); l/breite).
-    ergo l; { /x = l/x + (l/breite - db) * x : k/blättern_max_x; /y = l/y; /breite = db; /höhe = l/höhe }.
+    anteil | D32 = x : k/blättern_max_x.
+    wenn k/stil/richtung/IstRnl() { anteil = 1,0 - anteil. }
+    ergo l; { /x = l/x + (l/breite - db) * anteil; /y = l/y; /breite = db; /höhe = l/höhe }.
 }
 
 ## ---------------------------------------------------------------------------
@@ -533,6 +538,38 @@ impl Wieland
         ego/anordnung/Freigeben().
         ego/zeichner/Freigeben().
         ego/arena/Freigeben().
+    }
+
+    ##* Leserichtung der ganzen Oberfläche. `/Rnl` spiegelt alles: Zeilen beginnen rechts, Text steht rechts, gerichtete
+    ##* Symbole und die Pfeiltasten tauschen die Seite. Ein Teilbereich nimmt `Kastenstil/richtung`. Diagramme, Code und
+    ##* Leinwände bleiben, wie sie sind. Vor `BeginneEinzelbild` setzen.
+    SetzeRichtung || (*ego; richtung | Richtung)
+    {
+        ego/anordnung/richtung = richtung.
+    }
+
+    ##* Ob Kinder des offenen Kastens von rechts nach links stehen
+    IstRnl || (*ego) -> Bool
+    {
+        ergo ego/anordnung/IstRnl().
+    }
+
+    ##* Die Pfeiltaste, die hier zum Anfang (`/Links`) oder zum Ende (`/Rechts`) führt: im Kasten von rechts nach links die
+    ##* jeweils andere. `ui/NimmTaste(ui/Pfeil(/Rechts))` heißt: weiter in Leserichtung
+    Pfeil || (*ego; taste | Taste) -> Taste
+    {
+        wenn ¬ego/IstRnl() { ergo taste. }
+        wenn taste == /Links { ergo /Rechts. }
+        wenn taste == /Rechts { ergo /Links. }
+        ergo taste.
+    }
+
+    ##* `stil` mit der Richtung des offenen Kastens, wenn er selbst keine nennt
+    MitRichtung || (*ego; stil | Textstil) -> Textstil
+    {
+        erg | Textstil = stil.
+        wenn erg/richtung == /Erben { erg/richtung = ego/anordnung/Schriftrichtung(). }
+        ergo erg.
     }
 
     ##* Verbindet die Schriften (Text, Symbole, Messen); sie müssen länger leben als jedes Einzelbild, das sie nutzt
@@ -1103,7 +1140,9 @@ impl Wieland
             wenn achse == /Waagerecht ∧ s/max_x > 0,0
             {
                 ego/rad_ziel = t/kennung.
-                s/x = Begrenze(s/x + weg * RAD_SCHRITT; 0,0; s/max_x).
+                seitlich | D32 = weg.
+                wenn s/rnl { seitlich = -weg. }
+                s/x = Begrenze(s/x + seitlich * RAD_SCHRITT; 0,0; s/max_x).
                 ergo wahr.
             }
             wenn achse == /Senkrecht ∧ s/max > 0,0
@@ -1148,6 +1187,7 @@ impl Wieland
                 wenn s/ziehen_x ∧ spanne > 0,0
                 {
                     anteil | D32 = (ein/x - s/zieh_versatz - s/leiste_x/x) : spanne.
+                    wenn s/rnl { anteil = 1,0 - anteil. }
                     s/x = Begrenze(anteil * s/max_x; 0,0; s/max_x).
                 }
             }
@@ -1264,6 +1304,7 @@ impl Wieland
                 ## im nächsten Einzelbild; sonst der wirklich angewandte
                 wenn s/y == k/stil/blättern_y ∨ ¬k/stil/blättern { s/y = k/blättern_ist. }
                 wenn s/x == k/stil/blättern_x ∨ ¬k/stil/blättern_quer { s/x = k/blättern_ist_x. }
+                s/rnl = k/stil/richtung/IstRnl().
                 s/max = k/blättern_max.
                 s/max_x = k/blättern_max_x.
                 s/sicht_h = Max(k/rechteck/höhe - k/rand_innen/oben - k/rand_innen/unten; 0,0).
@@ -1422,8 +1463,11 @@ impl Wieland
                         sonst wenn k/y + k/höhe > b/y + b/höhe { s/y = s/y + (k/y + k/höhe - b/y - b/höhe). }
                         wenn s/max_x > 0,0
                         {
-                            wenn k/x < b/x { s/x = Max(s/x - (b/x - k/x); 0,0). }
-                            sonst wenn k/x + k/breite > b/x + b/breite { s/x = s/x + (k/x + k/breite - b/x - b/breite). }
+                            weg | D32 = 0,0.
+                            wenn k/x < b/x { weg = k/x - b/x. }
+                            sonst wenn k/x + k/breite > b/x + b/breite { weg = k/x + k/breite - b/x - b/breite. }
+                            wenn s/rnl { weg = -weg. }
+                            s/x = Max(s/x + weg; 0,0).
                         }
                     }
                     /Nichts => {}
@@ -1537,7 +1581,13 @@ impl Wieland
         k | *Knoten = ego/anordnung/Hole(i).
         r | Rechteck = k/rechteck.
         wenn r/breite <= 0,0 ∨ r/höhe <= 0,0 { ergo. }
-        z/MaleDekor(r; &k/stil/dekor; &ego/palette/aktuell).
+        dekor | Dekor = k/stil/dekor.
+        wenn k/stil/richtung/IstRnl()
+        {
+            wenn dekor/rundung == /Links { dekor/rundung = /Rechts. }
+            sonst wenn dekor/rundung == /Rechts { dekor/rundung = /Links. }
+        }
+        z/MaleDekor(r; &dekor; &ego/palette/aktuell).
         weiche k/stil/maler
         {
             /Etwas(m) =>
@@ -1593,7 +1643,7 @@ impl Wieland
     Textblatt || (*ego; text | Text; stil | Textstil; farbe | Farbe; kasten | Kastenstil = {}) -> N32
     {
         inhalt | *TextInhalt = Bilddaten(ego; TextInhalt; {
-            /satz = ego/Schriften(); /text = ego/KopiereText(text); /stil = stil;
+            /satz = ego/Schriften(); /text = ego/KopiereText(text); /stil = ego/MitRichtung(stil);
             /farbe = farbe; /skalierung = ego/skalierung
         }).
         messer | *dyn Inhaltsmesser = inhalt.
@@ -1606,8 +1656,10 @@ impl Wieland
     ##* Ein Symbolblatt der Seitenlänge `größe` (Punkte)
     Symbolblatt || (*ego; art | SymbolArt; größe | D32; farbe | Farbe; kasten | Kastenstil = {}) -> N32
     {
+        richtung | Richtung = /Lnr.
+        wenn ego/IstRnl() { richtung = /Rnl. }
         inhalt | *SymbolInhalt = Bilddaten(ego; SymbolInhalt; {
-            /satz = ego/Schriften(); /art = art; /größe = größe; /farbe = farbe
+            /satz = ego/Schriften(); /art = art; /größe = größe; /farbe = farbe; /richtung = richtung
         }).
         messer | *dyn Inhaltsmesser = inhalt.
         maler | *dyn Maler = inhalt.
@@ -1634,6 +1686,7 @@ impl Wieland
             {
                 gesamt | D32 = r/breite - ts/griff.
                 pos | D32 = ego/eingabe/x - r/x - ts/griff : 2,0.
+                wenn ego/IstRnl() { pos = r/x + r/breite - ego/eingabe/x - ts/griff : 2,0. }
                 wenn ts/senkrecht { gesamt = r/höhe - ts/griff. pos = ego/eingabe/y - r/y - ts/griff : 2,0. }
                 wenn gesamt > 0,0
                 {

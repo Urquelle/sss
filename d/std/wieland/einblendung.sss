@@ -583,8 +583,8 @@ impl Wieland
         erg | TourErgebnis = /Keins.
         ## Tasten
         wenn ego/NimmTaste(/Escape) { erg = /Abgebrochen. }
-        sonst wenn ego/NimmTaste(/Rechts) ∨ ego/NimmTaste(/Eingabe) { erg = /Weiter. }
-        sonst wenn ego/NimmTaste(/Links) ∧ *schritt > 0 { erg = /Zurück. }
+        sonst wenn ego/NimmTaste(ego/Pfeil(/Rechts)) ∨ ego/NimmTaste(/Eingabe) { erg = /Weiter. }
+        sonst wenn ego/NimmTaste(ego/Pfeil(/Links)) ∧ *schritt > 0 { erg = /Zurück. }
         s | *TourSchritt = &schritte[N64(*schritt)].
         rand | D32 = stil/rand.
         wenn rand <= 0,0 { rand = 6,0. }

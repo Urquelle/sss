@@ -577,8 +577,8 @@ impl Wieland
         wenn i/geklickt ∧ k < gesperrt/länge { gesperrt[k] = ¬gesperrt[k]. erg/geändert = wahr. ego/Animiert(). }
         wenn i/fokussiert
         {
-            wenn ego/NimmTaste(/Links) ∧ k > 0 { ego/FordereFokus(KennungNr(basis; k - 1)). }
-            sonst wenn ego/NimmTaste(/Rechts) ∧ k + 1 < n { ego/FordereFokus(KennungNr(basis; k + 1)). }
+            wenn ego/NimmTaste(ego/Pfeil(/Links)) ∧ k > 0 { ego/FordereFokus(KennungNr(basis; k - 1)). }
+            sonst wenn ego/NimmTaste(ego/Pfeil(/Rechts)) ∧ k + 1 < n { ego/FordereFokus(KennungNr(basis; k + 1)). }
         }
         h | D32 = ego/Schweben(id; i/schwebt ∨ i/fokus_sichtbar).
         fest | Bool = k < gesperrt/länge ∧ gesperrt[k].
@@ -709,8 +709,8 @@ impl Wieland
         erg | Bool = i/geklickt.
         wenn i/fokussiert
         {
-            wenn ego/NimmTaste(/Links) ∧ k > 0 { ego/FordereFokus(KennungNr(basis; N64(k - 1))). ego/Animiert(). }
-            sonst wenn ego/NimmTaste(/Rechts) ∧ k + 1 < n { ego/FordereFokus(KennungNr(basis; N64(k + 1))). ego/Animiert(). }
+            wenn ego/NimmTaste(ego/Pfeil(/Links)) ∧ k > 0 { ego/FordereFokus(KennungNr(basis; N64(k - 1))). ego/Animiert(). }
+            sonst wenn ego/NimmTaste(ego/Pfeil(/Rechts)) ∧ k + 1 < n { ego/FordereFokus(KennungNr(basis; N64(k + 1))). ego/Animiert(). }
             sonst wenn i/fokus_sichtbar ∧ ¬an { erg = wahr. }
         }
         strich | Farbe = FarbeMischen(ego/Farbe(/TextGedämpft); ego/Farbe(/Vordergrund); ego/Schweben(id; i/schwebt)).

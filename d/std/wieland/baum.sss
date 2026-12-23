@@ -122,8 +122,8 @@ impl Wieland
         wenn i/geklickt { *offen = ¬*offen. }
         wenn i/fokussiert
         {
-            wenn ¬*offen ∧ ego/NimmKürzel({ /taste = /Rechts }) { *offen = wahr. }
-            wenn *offen ∧ ego/NimmKürzel({ /taste = /Links }) { *offen = unwahr. }
+            wenn ¬*offen ∧ ego/NimmKürzel({ /taste = ego/Pfeil(/Rechts) }) { *offen = wahr. }
+            wenn *offen ∧ ego/NimmKürzel({ /taste = ego/Pfeil(/Links) }) { *offen = unwahr. }
         }
         wenn ¬*offen { ergo /Nichts. }
         ego/anordnung/Öffne({ /art = /Spalte; /breite = /Füllen; /innen = { /anfang = BAUM_EINZUG } }).
@@ -646,12 +646,12 @@ impl Wieland
         {
             c | G32 = z/cursor - 1.
             e | *Baumeintrag = &knoten[N64(c)].
-            wenn ego/NimmKürzel({ /taste = /Rechts })
+            wenn ego/NimmKürzel({ /taste = ego/Pfeil(/Rechts) })
             {
                 wenn IstOrdner(e) ∧ ¬e/offen { e/offen = wahr. }
                 sonst wenn e/offen ∧ e/erstes_kind >= 0 { z/cursor = e/erstes_kind + 1. }
             }
-            wenn ego/NimmKürzel({ /taste = /Links })
+            wenn ego/NimmKürzel({ /taste = ego/Pfeil(/Links) })
             {
                 wenn IstOrdner(e) ∧ e/offen { e/offen = unwahr. }
                 sonst wenn e/eltern >= 0 { z/cursor = e/eltern + 1. }

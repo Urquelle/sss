@@ -1,0 +1,246 @@
+## Prüfprogramm (t/stdlib_prüfungen.c): std/wieland — Oberfläche und Text von rechts nach links (sss-nlc.18), ohne Fenster.
+## Den eingebetteten Schriften fehlen hebräische Buchstaben; an ihrer Stelle steht das Ersatzzeichen, die Stellen stimmen trotzdem.
+
+#import "std/wieland.sss".
+#import "std/grafik/software.sss".
+#import "std/prüf.sss".
+#import "std/kern.sss".
+#import "std/mathe.sss".
+#import "std/fenster.sss".
+#import "std/text.sss".
+#import "std/mathe/rechteck.sss".
+
+Nahe || (a | D32; b | D32) -> Bool
+{
+    ergo Abs(a - b) < 0,02.
+}
+
+Lage || (ui | *Wieland; name | Text) -> Rechteck
+{
+    weiche ui/Vorbild(ui/Kennung(name))
+    {
+        /Etwas(r) => { ergo r. }
+        /Nichts => { PrüfeWahr(unwahr; name). ergo {}. }
+    }
+}
+
+Kiste || (ui | *Wieland; name | Text; breite | D32)
+{
+    ui/Blatt({ /kennung = ui/Kennung(name); /breite = /Punkt(breite); /höhe = /Punkt(10,0) }).
+}
+
+##* Kästen: Reihen, Ränder, Umbruch, verschachtelte Richtung, Blättern, schwebende Ebenen
+KästenPrüfen || (ui | *Wieland; richtung | Richtung)
+{
+    ui/SetzeRichtung(richtung).
+    für 0..2
+    {
+        mit ui/Einzelbild(200,0; 200,0; 1,0; 0,016)
+        {
+            mit ui/Spalte({ /breite = /Füllen; /quer = /Dehnen })
+            {
+                mit ui/Zeile({ /abstand = 5; /innen = { /anfang = 10 }; /kennung = ui/Kennung(»zeile«) })
+                {
+                    Kiste(ui; »a«; 20,0).
+                    Kiste(ui; »b«; 30,0).
+                    ## darin wieder von links nach rechts
+                    mit ui/Zeile({ /richtung = /Lnr; /kennung = ui/Kennung(»innen«) })
+                    {
+                        Kiste(ui; »c«; 7,0).
+                        Kiste(ui; »d«; 9,0).
+                    }
+                }
+                mit ui/Zeile({ /haupt = /Ende }) { Kiste(ui; »ende«; 40,0). }
+                mit ui/Raster({ /spalten = 2 }) { Kiste(ui; »r1«; 10,0). Kiste(ui; »r2«; 10,0). }
+                mit ui/BlätternQuer(ui/Kennung(»quer«); { /art = /Zeile; /höhe = /Punkt(30,0) })
+                {
+                    Kiste(ui; »q1«; 150,0).
+                    Kiste(ui; »q2«; 150,0).
+                }
+                mit ui/Schwebend({ /platz = /Unten; /anker = { /x = 50; /y = 100; /breite = 60; /höhe = 10 } })
+                {
+                    Kiste(ui; »menü«; 25,0).
+                }
+            }
+        }
+    }
+}
+
+##* Die Stelle `x` eines Kastens der Breite `b`, gespiegelt in 200 Punkten
+Gespiegelt || (x | D32; b | D32) -> D32
+{
+    ergo 200,0 - x - b.
+}
+
+RichtungPrüfen || (ui | *Wieland)
+{
+    KästenPrüfen(ui; /Lnr).
+    PrüfeWahr(Lage(ui; »a«)/x == 10 ∧ Lage(ui; »b«)/x == 35 ∧ Lage(ui; »c«)/x == 70 ∧ Lage(ui; »d«)/x == 77; »Lnr«).
+    PrüfeWahr(Lage(ui; »menü«)/x == 50; »Lnr, Ebene«).
+    r2 | Rechteck = Lage(ui; »r2«).
+    ende | Rechteck = Lage(ui; »ende«).
+
+    KästenPrüfen(ui; /Rnl).
+    PrüfeWahr(Lage(ui; »a«)/x == Gespiegelt(10,0; 20,0); »erstes Kind rechts, Rand am Anfang«).
+    PrüfeWahr(Lage(ui; »b«)/x == Gespiegelt(35,0; 30,0); »zweites links davon«).
+    PrüfeWahr(Lage(ui; »innen«)/x == Gespiegelt(70,0; 16,0); »Kasten mit eigener Richtung«).
+    PrüfeWahr(Lage(ui; »c«)/x == 114 ∧ Lage(ui; »d«)/x == 121; »darin von links nach rechts«).
+    PrüfeWahr(Lage(ui; »ende«)/x == Gespiegelt(ende/x; 40,0) ∧ Lage(ui; »ende«)/x == 0; »Ende ist links«).
+    PrüfeWahr(Lage(ui; »r2«)/x == Gespiegelt(r2/x; r2/breite); »Raster«).
+    PrüfeWahr(Lage(ui; »menü«)/x == 85; »Ebene, bündig mit dem rechten Ende des Ankers«).
+
+    ## seitlich geblättert: Versatz 0 zeigt den Anfang, der rechts ist
+    PrüfeWahr(Lage(ui; »q1«)/x == 50; »geblättert, Anfang«).
+    ui/BlätterZuX(ui/Kennung(»quer«); 100,0).
+    KästenPrüfen(ui; /Rnl).
+    PrüfeWahr(Lage(ui; »q1«)/x == 150 ∧ Lage(ui; »q2«)/x == 0; »geblättert, Ende«).
+    ## das Rad nach rechts führt zurück zum Anfang
+    ui/MausBewegt(100,0; 45,0).
+    KästenPrüfen(ui; /Rnl).
+    ui/MausRad(1,0; 0,0).
+    KästenPrüfen(ui; /Rnl).
+    PrüfeWahr(Lage(ui; »q1«)/x == 102; »Rad«).
+    ui/MausWeg().
+}
+
+##* `/Auto` lässt die Kästen, wie sie sind, und die Texte selbst entscheiden
+AutoPrüfen || (ui | *Wieland)
+{
+    für 0..2
+    {
+        mit ui/Einzelbild(200,0; 60,0; 1,0; 0,016)
+        {
+            mit ui/Zeile({ /breite = /Füllen; /richtung = /Rnl })
+            {
+                mit ui/Zeile({ /breite = /Punkt(100,0); /richtung = /Auto })
+                {
+                    PrüfeWahr(ui/IstRnl(); »Auto erbt die Kästen«).
+                    PrüfeWahr(ui/MitRichtung({})/richtung == /Auto; »Text entscheidet«).
+                    PrüfeWahr(ui/Pfeil(/Links) == /Rechts; »Pfeiltaste«).
+                    Kiste(ui; »auto«; 20,0).
+                }
+                mit ui/Zeile({ /richtung = /Lnr }) { PrüfeWahr(¬ui/IstRnl(); »zurück«). }
+            }
+            mit ui/Zeile({ /richtung = /Auto }) { PrüfeWahr(¬ui/IstRnl(); »Auto unter Lnr«). }
+        }
+    }
+    PrüfeWahr(Lage(ui; »auto«)/x == 180; »im gespiegelten Kasten rechts«).
+}
+
+##* Schieberegler und Pfeiltasten tauschen die Seite
+ReglerPrüfen || (ui | *Wieland)
+{
+    ui/SetzeRichtung(/Rnl).
+    v | D32 = 0,5.
+    für n | 0..5
+    {
+        wenn n == 1 { ui/TasteGedrückt({ /taste = /Tabulator }). }
+        wenn n == 2 { ui/TasteGedrückt({ /taste = /Links }). }
+        wenn n == 3
+        {
+            PrüfeWahr(Nahe(v; 0,55); »Links erhöht«).
+            ui/MausTaste(/Links; /Gedrückt; 27,0; 10,0).
+        }
+        wenn n == 4 { ui/MausTaste(/Links; /Losgelassen; 27,0; 10,0). }
+        mit ui/Einzelbild(218,0; 40,0; 1,0; 0,016)
+        {
+            mit ui/Spalte({ /breite = /Füllen; /quer = /Dehnen }) { ui/Schieberegler(»v«; &v; 0,0; 1,0). }
+        }
+        wenn n == 3 { PrüfeWahr(v > 0,85; »Klick links ist fast voll«). }
+    }
+}
+
+##* Reihenfolge, Cursor, Treffer und Auswahl in gemischtem Text
+TextPrüfen || (satz | *Schriftsatz)
+{
+    ## Festbreite: `ab אב cd`, die hebräischen Buchstaben stehen vertauscht
+    t | Text = »ab אב cd«.
+    lnr | Textstil = { /rolle = /Festbreite; /größe = 20 }.
+    a; * |= satz/Maß(»a«; &lnr; 1,0).
+    h1; * |= satz/Maß(»א«; &lnr; 1,0).
+    PrüfeWahr(a > 0,0 ∧ h1 > 0,0).
+    für i | N64(0)..=3
+    {
+        vorn; *; * |= satz/StelleVonZeichen(t; &lnr; 1,0; 0,0; i).
+        PrüfeWahr(Nahe(vorn; a * D32(i)); »vorn«).
+    }
+    ## nach dem ersten hebräischen Buchstaben (Byte 5) steht der Cursor links von ihm
+    x; *; * |= satz/StelleVonZeichen(t; &lnr; 1,0; 0,0; 5).
+    PrüfeWahr(Nahe(x; a * 3,0 + h1); »im hebräischen Teil«).
+    x; *; * = satz/StelleVonZeichen(t; &lnr; 1,0; 0,0; 7).
+    PrüfeWahr(Nahe(x; a * 3,0); »an dessen Ende«).
+    x; *; * = satz/StelleVonZeichen(t; &lnr; 1,0; 0,0; 10).
+    PrüfeWahr(Nahe(x; a * 6,0 + h1 * 2,0); »am Ende der Zeile«).
+    ## Treffer: links im hebräischen Teil ist dessen Ende
+    PrüfeGleich(satz/ZeichenAnStelle(t; &lnr; 1,0; 0,0; a * 3,0 + 1,0; 0,0); 7).
+    PrüfeGleich(satz/ZeichenAnStelle(t; &lnr; 1,0; 0,0; a * 3,0 + h1 * 2,0 - 1,0; 0,0); 3).
+    PrüfeGleich(satz/ZeichenAnStelle(t; &lnr; 1,0; 0,0; 1000,0; 0,0); 10).
+    ## `b א` gewählt: zwei Stücke, denn `א` steht rechts von `ב`
+    stücke | []Rechteck = satz/Auswahlstücke(t; &lnr; 1,0; 0,0; 1; 5).
+    PrüfeGleich(stücke/länge; 2).
+    PrüfeWahr(Nahe(stücke[0]/x; a) ∧ Nahe(stücke[0]/breite; a * 2,0); »erstes Stück«).
+    PrüfeWahr(Nahe(stücke[1]/x; a * 3,0 + h1) ∧ Nahe(stücke[1]/breite; h1); »zweites Stück«).
+    ## einfacher Text bleibt ein Stück
+    PrüfeGleich(satz/Auswahlstücke(»abcd«; &lnr; 1,0; 0,0; 1; 3)/länge; 1).
+
+    ## Grundrichtung: `ab` steht rechts, ein Satzzeichen am Ende links; `/Anfang` ist rechts
+    rnl | Textstil = { /rolle = /Festbreite; /größe = 20; /richtung = /Rnl }.
+    x; *; * = satz/StelleVonZeichen(»ab.«; &rnl; 1,0; 200,0; 0).
+    PrüfeWahr(Nahe(x; 200,0 - a * 2,0); »Anfang des Texts«).
+    x; *; * = satz/StelleVonZeichen(»ab.«; &rnl; 1,0; 200,0; 3).
+    PrüfeWahr(Nahe(x; 200,0 - a * 3,0); »der Punkt steht links«).
+    auto | Textstil = { /rolle = /Festbreite; /größe = 20; /richtung = /Auto }.
+    x; *; * = satz/StelleVonZeichen(»אב«; &auto; 1,0; 200,0; 0).
+    PrüfeWahr(Nahe(x; 200,0); »Auto, rechts«).
+    x; *; * = satz/StelleVonZeichen(»ab«; &auto; 1,0; 200,0; 0).
+    PrüfeWahr(Nahe(x; 0,0); »Auto, links«).
+    ## Steuerzeichen nehmen keinen Platz ein
+    rlm | [5]N8 = { 97; 226; 128; 143; 97 }.
+    mit_marke; * |= satz/Maß({ /daten = rlm/daten; /länge = 5 }; &lnr; 1,0).
+    PrüfeWahr(Nahe(mit_marke; a * 2,0); »RLM«).
+}
+
+##* Im Textfeld führt die linke Pfeiltaste zum Ende
+FeldPrüfen || (ui | *Wieland)
+{
+    ui/SetzeRichtung(/Rnl).
+    text | Textwirt = Textwirt/Neu().
+    final text/Freigeben().
+    text/AnhängenText(»אב«).
+    für n | 0..7
+    {
+        wenn n == 1 { ui/TasteGedrückt({ /taste = /Tabulator }). }
+        wenn n == 2 { ui/TasteGedrückt({ /taste = /Pos1 }). }
+        wenn n == 3 { ui/TasteGedrückt({ /taste = /Links }). }
+        wenn n == 4 { ui/TextEingabe(120). }
+        mit ui/Einzelbild(200,0; 60,0; 1,0; 0,016)
+        {
+            mit ui/Spalte({ /breite = /Füllen; /quer = /Dehnen }) { ui/Textfeld(»feld«; &text). }
+        }
+    }
+    PrüfeGleich(text/AlsText(); »אxב«).
+    ui/SetzeRichtung(/Lnr).
+}
+
+Ausführen || () -> G32
+{
+    einheit | Softwaregrafikeinheit = Softwaregrafikeinheit/Neu().
+    final einheit/Freigeben().
+    satz; f |= Schriftsatz/Neu(&einheit).
+    PrüfeWahr(f == /KeinFehler).
+    final satz/Freigeben().
+    satz/seitengröße = 64.
+    ui; g |= Wieland/Neu().
+    PrüfeWahr(g == /KeinFehler).
+    final ui/Freigeben().
+    ui/SetzeSchriften(&satz).
+    ui/palette/SetzeReduzierteBewegung(wahr).
+    ui/SetzeRichtung(/Lnr).
+    AutoPrüfen(&ui).
+    RichtungPrüfen(&ui).
+    ReglerPrüfen(&ui).
+    TextPrüfen(&satz).
+    FeldPrüfen(&ui).
+    #ausgabe 1618
+    ergo 0.
+}

@@ -20,6 +20,8 @@
 #import "std/sammlung/liste.sss".
 #import "std/text.sss".
 #import "std/mathe.sss".
+#import "std/bidi.sss".
+#import "std/mathe/rechteck.sss".
 #lade "zeichnen.sss"
 #lade "anordnung.sss"
 #lade "symbole.sss"
@@ -93,11 +95,17 @@ Textstil || schablone
     umbruch | Bool.
     ##* Was nicht passt, endet in `…`
     ellipsis | Bool.
+    ##* Grundrichtung jedes Absatzes: Sie ordnet gemischten Text und sagt, wo `/Anfang` ist. `/Auto` fragt das erste
+    ##* Zeichen mit eigener Richtung; `/Erben` gilt als `/Lnr`, wo kein Kasten eine Richtung vorgibt.
+    richtung | Richtung.
     ##* Höchstens so viele Zeilen (0: beliebig viele)
     max_zeilen | N32.
 }
 
 TEXT_GRÖSSE_STANDARD || 13,0.
+
+## Noch kein Absatz in `Schriftsatz/bidi`
+OHNE_ABSATZ || N64/MAX.
 
 ##* Eine Zeile des gesetzten Texts: Bytes `von` bis `bis` des Texts, ohne den Zeilenumbruch
 Textzeile || schablone
@@ -122,6 +130,18 @@ Zeichenschritt || schablone
     vorschub | D32.
     ##* Die Unterschneidung zum Vorgänger allein: um so viel sitzt das Zeichen weiter vorn oder hinten
     kern     | D32.
+}
+
+##* Ein Zeichen einer Zeile an der Stelle, an der es zu sehen ist (nur bei gemischter Schreibrichtung gebraucht)
+Zeichenplatz || schablone
+{
+    ##* Das erste Byte im Text; `schritt/länge` ist 0, wenn das Zeichen in der Ligatur davor steckt
+    von     | N64.
+    schritt | Zeichenschritt.
+    ##* Linke Kante in Pixeln ab dem Anfang der Zeile
+    x       | D32.
+    ##* Läuft von rechts nach links
+    rnl     | Bool.
 }
 
 ##* Liest das Zeichen ab Byte `i`; ungültiges UTF-8 wird zum Ersatzzeichen mit der Länge eines Bytes
@@ -188,6 +208,11 @@ Schriftsatz || schablone
     arbeit     | Flexarenawirt.
     ##* Arbeitsliste für den Umbruch
     zeilen     | Liste[Textzeile].
+    ##* Schreibrichtung des Absatzes und die Zeichen einer Zeile, nach `Setze`
+    bidi       | Bidi.
+    plätze     | Liste[Zeichenplatz].
+    ##* Ergebnis von `Auswahlstücke`
+    stücke     | Liste[Rechteck].
     ##* Kantenlänge neuer Atlasseiten in Pixeln (vor der ersten Glyphe änderbar; 256 fasst Latein bei 13 Punkten)
     seitengröße | N64.
     ##* Gemerkte Zeichen, Unterschneidungen und gelegte Texte
@@ -221,6 +246,9 @@ impl Schriftsatz
         erg/ersatz = Liste[N64]/Neu(wirt).
         erg/atlanten = Liste[SatzAtlas]/Neu(wirt).
         erg/zeilen = Liste[Textzeile]/Neu(wirt).
+        erg/bidi = Bidi/Neu(wirt).
+        erg/plätze = Liste[Zeichenplatz]/Neu(wirt).
+        erg/stücke = Liste[Rechteck]/Neu(wirt).
         erg/arbeit = Flexarenawirt/Neu(wirt; 8192).
         daten | [5][]N8 = {}.
         daten[0] = SCHRIFT_INTER_NORMAL.
@@ -308,6 +336,9 @@ impl Schriftsatz
         ego/schriften/Freigeben().
         ego/ersatz/Freigeben().
         ego/zeilen/Freigeben().
+        ego/bidi/Freigeben().
+        ego/plätze/Freigeben().
+        ego/stücke/Freigeben().
         ego/vorrat/Freigeben(ego/wirt).
     }
 
@@ -784,8 +815,14 @@ impl Schriftsatz
             wenn k >= n { k = n - 1. }
         }
         l | Textzeile = ego/zeilen[k].
+        wenn Schriftsatz/IstGemischt(text; stil)
+        {
+            absatz | N64 = OHNE_ABSATZ.
+            ego/Setze(text; stil; ph; &l; &absatz).
+            ergo ego/PlatzTreffer(&l; x * skalierung - ego/Zeilenanfang(stil; l/breite; breite * skalierung; ego/bidi/grund)).
+        }
         ## wo die Zeile beginnt
-        links | D32 = ego/Zeilenanfang(stil; l/breite; breite * skalierung).
+        links | D32 = ego/Zeilenanfang(stil; l/breite; breite * skalierung; 0).
         px | D32 = x * skalierung - links.
         i | N64 = l/von.
         w | D32 = 0,0.
@@ -820,25 +857,259 @@ impl Schriftsatz
         l | Textzeile = ego/zeilen[k].
         bis | N64 = index.
         wenn bis > l/bis { bis = l/bis. }
+        wenn Schriftsatz/IstGemischt(text; stil)
+        {
+            absatz | N64 = OHNE_ABSATZ.
+            ego/Setze(text; stil; ph; &l; &absatz).
+            px | D32 = ego/Zeilenanfang(stil; l/breite; breite * skalierung; ego/bidi/grund) + ego/PlatzStelle(bis).
+            ergo px : skalierung; lh * D32(k) : skalierung; lh : skalierung.
+        }
         w | D32 = ego/Spanne(text; l/von; bis; stil/rolle; ph).
-        links | D32 = ego/Zeilenanfang(stil; l/breite; breite * skalierung).
+        links | D32 = ego/Zeilenanfang(stil; l/breite; breite * skalierung; 0).
         ergo (links + w) : skalierung; lh * D32(k) : skalierung; lh : skalierung.
     }
 
-    ## Wo eine Zeile der Breite `zeile` in einer Fläche der Breite `fläche` (Pixel) beginnt
-    Zeilenanfang || (*ego; stil | *Textstil; zeile | D32; fläche | D32) -> D32
+    ## Wo eine Zeile der Breite `zeile` in einer Fläche der Breite `fläche` (Pixel) beginnt; `grund` ist die Ebene ihres
+    ## Absatzes (1: rechts nach links, der Anfang ist rechts und eine zu lange Zeile ragt links hinaus)
+    Zeilenanfang || (*ego; stil | *Textstil; zeile | D32; fläche | D32; grund | N8) -> D32
     {
         wenn ¬(fläche > 0,0) { ergo 0,0. }
         rest | D32 = fläche - zeile.
-        wenn rest < 0,0 { ergo 0,0. }
+        wenn rest < 0,0
+        {
+            wenn grund == 1 { ergo rest. }
+            ergo 0,0.
+        }
+        anfang | D32 = 0,0.
+        ende | D32 = rest.
+        wenn grund == 1
+        {
+            anfang = rest.
+            ende = 0,0.
+        }
         ergo weiche stil/ausrichtung
         {
-            /Anfang => 0,0.
+            /Anfang => anfang.
             /Links  => 0,0.
             /Mitte  => rest * 0,5.
-            /Ende   => rest.
+            /Ende   => ende.
             /Rechts => rest.
         }.
+    }
+
+    ## -----------------------------------------------------------------------
+    ## Gemischte Schreibrichtung
+    ## -----------------------------------------------------------------------
+
+    ## Ob die Zeichen von `text` anders stehen können, als sie im Text folgen
+    IstGemischt || (text | Text; stil | *Textstil) -> Bool
+    {
+        ergo stil/richtung == /Rnl ∨ HatRnl(text).
+    }
+
+    ##* Ob der erste Absatz von `text` in diesem Stil von rechts nach links läuft
+    LäuftRnl || (text | Text; stil | *Textstil) -> Bool
+    {
+        ergo weiche stil/richtung
+        {
+            /Rnl   => wahr.
+            /Lnr   => unwahr.
+            /Erben => unwahr.
+            /Auto ∨ /RnlAuto => Textrichtung(text) == /Rnl.
+        }.
+    }
+
+    ## Legt die Zeichen der Zeile `l` mit ihren Stellen in `ego/plätze` ab, in der Reihenfolge des Texts. `absatz` merkt
+    ## sich, für welchen Absatz `ego/bidi` gerade gilt (`OHNE_ABSATZ`: für keinen).
+    Setze || (*ego; text | Text; stil | *Textstil; ph | D32; l | *Textzeile; absatz | *N64)
+    {
+        anfang | N64 = l/von.
+        solange anfang > 0 ∧ text/daten[anfang - 1] != 10 { anfang -= 1. }
+        b | *Bidi = &ego/bidi.
+        wenn *absatz != anfang
+        {
+            grund | Grundrichtung = /Lnr.
+            wenn stil/richtung == /Rnl { grund = /Rnl. }
+            wenn stil/richtung == /Auto ∨ stil/richtung == /RnlAuto { grund = /Auto. }
+            b/Absatz(text; anfang; Schriftsatz/AbsatzEnde(text; anfang); grund).
+            *absatz = anfang.
+        }
+        ## die Zeichen der Zeile im Absatz
+        n | N64 = b/bytes/länge.
+        erstes | N64 = 0.
+        solange erstes < n ∧ b/bytes[erstes] < l/von { erstes += 1. }
+        letztes | N64 = erstes.
+        solange letztes < n ∧ b/bytes[letztes] < l/bis { letztes += 1. }
+        b/Zeile(erstes; letztes).
+        ego/plätze/länge = 0.
+        lauf | Zeichenlauf = ego/Lauf(stil/rolle; ph).
+        weiter_ab | N64 = l/von.
+        für c | erstes..letztes
+        {
+            p | Zeichenplatz = { /von = b/bytes[c]; /rnl = b/ebenen[c] % 2 == 1 }.
+            wenn p/von >= weiter_ab
+            {
+                p/schritt = lauf/Schritt(text; p/von).
+                weiter_ab = p/von + p/schritt/länge.
+                lauf/Nimm(&p/schritt).
+                wenn p/rnl
+                {
+                    z | N32 = Spiegelzeichen(p/schritt/zeichen).
+                    wenn z != p/schritt/zeichen
+                    {
+                        s; g; * |= lauf/Miss(z).
+                        p/schritt/schrift = s.
+                        p/schritt/glyphe = g.
+                    }
+                }
+            }
+            ego/plätze/Anhängen(p).
+        }
+        ## von links nach rechts aufreihen; mit `…` am Ende steht es in einem Absatz von rechts nach links ganz links
+        x | D32 = 0,0.
+        wenn l/ellipsis ∧ b/grund == 1
+        {
+            punkte | Text = »…«.
+            x = ego/Spanne(punkte; 0; punkte/länge; stil/rolle; ph).
+        }
+        für nr | b/ordnung/Sicht()
+        {
+            p | *Zeichenplatz = &ego/plätze[N64(nr) - erstes].
+            p/x = x.
+            x += p/schritt/vorschub.
+        }
+    }
+
+    ## Das Byte neben der Stelle `px` (Pixel ab dem Zeilenanfang) in den Plätzen aus `Setze`
+    PlatzTreffer || (*ego; l | *Textzeile; px | D32) -> N64
+    {
+        ## das Zeichen, das am nächsten liegt
+        nächster | N64 = N64/MAX.
+        abstand | D32 = 0,0.
+        für i | N64(0)..ego/plätze/länge
+        {
+            p | *Zeichenplatz = &ego/plätze[i].
+            b | D32 = p/schritt/vorschub.
+            wenn b <= 0,0 { weiter. }
+            d | D32 = Max(Max(p/x - px; px - p/x - b); 0,0).
+            wenn nächster == N64/MAX ∨ d < abstand
+            {
+                nächster = i.
+                abstand = d.
+            }
+        }
+        wenn nächster == N64/MAX { ergo l/von. }
+        p | *Zeichenplatz = &ego/plätze[nächster].
+        rechte_hälfte | Bool = px >= p/x + p/schritt/vorschub * 0,5.
+        wenn rechte_hälfte == p/rnl { ergo p/von. }
+        ergo p/von + p/schritt/länge.
+    }
+
+    ## Wo der Cursor vor dem Byte `index` steht: an der Kante des Zeichens davor, am Anfang der Zeile an der des ersten
+    PlatzStelle || (*ego; index | N64) -> D32
+    {
+        für i | N64(0)..ego/plätze/länge
+        {
+            p | *Zeichenplatz = &ego/plätze[i].
+            st | *Zeichenschritt = &p/schritt.
+            wenn st/länge == 0 ∨ st/vorschub <= 0,0 { weiter. }
+            wenn index > p/von + st/länge { weiter. }
+            ## der Anteil des Zeichens vor dem Cursor; in einer Ligatur steht er dazwischen
+            anteil | D32 = 0,0.
+            wenn index > p/von { anteil = D32(index - p/von) : D32(st/länge). }
+            sonst wenn i > 0 ∧ index == p/von { ergo ego/PlatzEnde(i). }
+            wenn p/rnl { anteil = 1,0 - anteil. }
+            ergo p/x + st/vorschub * anteil.
+        }
+        ergo ego/PlatzEnde(ego/plätze/länge).
+    }
+
+    ## Die hintere Kante des letzten Zeichens mit Breite vor dem Platz `vor`
+    PlatzEnde || (*ego; vor | N64) -> D32
+    {
+        i | N64 = vor.
+        solange i > 0
+        {
+            i -= 1.
+            p | *Zeichenplatz = &ego/plätze[i].
+            wenn p/schritt/vorschub <= 0,0 { weiter. }
+            wenn p/rnl { ergo p/x. }
+            ergo p/x + p/schritt/vorschub.
+        }
+        ## davor steht nichts mit Breite: die vordere Kante des ersten Zeichens
+        für k | vor..ego/plätze/länge
+        {
+            p | *Zeichenplatz = &ego/plätze[k].
+            wenn p/schritt/vorschub <= 0,0 { weiter. }
+            wenn p/rnl { ergo p/x + p/schritt/vorschub. }
+            ergo p/x.
+        }
+        ergo 0,0.
+    }
+
+    ##* Die Flächen hinter den Bytes `von` bis `bis` (logische Punkte, relativ zur oberen linken Ecke), Zeile für Zeile.
+    ##* Bei gemischter Schreibrichtung kann eine Auswahl in einer Zeile aus mehreren Stücken bestehen. Gilt bis zum
+    ##* nächsten Aufruf.
+    Auswahlstücke || (*ego; text | Text; stil | *Textstil; skalierung | D32; breite | D32; von | N64; bis | N64) -> []Rechteck
+    {
+        ph | D32 = Schriftsatz/Pixelhöhe(stil/größe; skalierung).
+        grenze | D32 = 0,0.
+        wenn stil/umbruch ∨ stil/ellipsis { grenze = breite * skalierung. }
+        ego/Lege(text; stil; ph; grenze).
+        lh | D32 = ego/Zeilenhöhe(stil; ph).
+        gemischt | Bool = Schriftsatz/IstGemischt(text; stil).
+        absatz | N64 = OHNE_ABSATZ.
+        ego/stücke/länge = 0.
+        für k | N64(0)..ego/zeilen/länge
+        {
+            l | Textzeile = ego/zeilen[k].
+            a | N64 = Max(l/von; von).
+            b | N64 = Min(l/bis; bis).
+            wenn a >= b { weiter. }
+            wenn ¬gemischt
+            {
+                links | D32 = ego/Zeilenanfang(stil; l/breite; breite * skalierung; 0) + ego/Spanne(text; l/von; a; stil/rolle; ph).
+                ego/stücke/Anhängen({
+                    /x = links : skalierung; /y = lh * D32(k) : skalierung;
+                    /breite = ego/Spanne(text; a; b; stil/rolle; ph) : skalierung; /höhe = lh : skalierung
+                }).
+                weiter.
+            }
+            ego/Setze(text; stil; ph; &l; &absatz).
+            links | D32 = ego/Zeilenanfang(stil; l/breite; breite * skalierung; ego/bidi/grund).
+            erstes | N64 = N64/MAX.
+            für nr | ego/bidi/ordnung/Sicht() { erstes = Min(erstes; N64(nr)). }
+            offen | Bool = unwahr.
+            für nr | ego/bidi/ordnung/Sicht()
+            {
+                p | *Zeichenplatz = &ego/plätze[N64(nr) - erstes].
+                w | D32 = p/schritt/vorschub.
+                wenn w <= 0,0 { weiter. }
+                drin | Bool = p/von < b ∧ p/von + p/schritt/länge > a.
+                wenn drin
+                {
+                    x | D32 = p/x.
+                    ## eine Ligatur kann halb gewählt sein
+                    vorn | D32 = D32(Max(a; p/von) - p/von) : D32(p/schritt/länge).
+                    hinten | D32 = D32(Min(b; p/von + p/schritt/länge) - p/von) : D32(p/schritt/länge).
+                    wenn p/rnl { x += w * (1,0 - hinten). } sonst { x += w * vorn. }
+                    w = w * (hinten - vorn).
+                    letztes | N64 = ego/stücke/länge.
+                    wenn offen ∧ Abs(ego/stücke[letztes - 1]/x + ego/stücke[letztes - 1]/breite - (links + x) : skalierung) < 0,01
+                    {
+                        ego/stücke[letztes - 1]/breite += w : skalierung.
+                    }
+                    sonst
+                    {
+                        ego/stücke/Anhängen({
+                            /x = (links + x) : skalierung; /y = lh * D32(k) : skalierung; /breite = w : skalierung; /höhe = lh : skalierung
+                        }).
+                    }
+                }
+                offen = drin.
+            }
+        }
+        ergo ego/stücke/Sicht().
     }
 }
 
@@ -854,6 +1125,16 @@ impl Zeichenlauf
             dz; dl |= Dekodiere(text; i).
             z = dz.
             länge = dl.
+            ## arabische Buchstaben ändern ihre Form nach den Nachbarn, wenn die Schrift diese Formen hat
+            wenn z >= 1536 ∧ z <= 1791
+            {
+                form; fl |= Buchstabenform(text; i).
+                wenn form != z ∧ ego/satz/schriften[ego/satz/Auflösen(ego/rolle; form)]/HatZeichen(form)
+                {
+                    z = form.
+                    länge = fl.
+                }
+            }
         }
         s | N64 = 0.
         g | N32 = 0.
@@ -900,6 +1181,8 @@ impl Zeichenlauf
     {
         s | N64 = ego/satz/Auflösen(ego/rolle; z).
         g | N32 = ego/satz/schriften[s]/Glyphe(z).
+        ## Steuerzeichen der Schreibrichtung nehmen keinen Platz ein
+        wenn IstUnsichtbar(z) { ergo s; g; 0,0. }
         ergo s; g; ego/satz/schriften[s]/Glyphenmetrik(g; ego/pixelhöhe)/vorschub.
     }
 
@@ -1015,18 +1298,27 @@ impl Zeichner
         halb | D32 = (lh - (m/oberlänge - m/unterlänge)) * 0,5.
         links | D32 = r/x * s.
         n | N64 = satz/zeilen/länge.
+        gemischt | Bool = Schriftsatz/IstGemischt(text; stil).
+        absatz | N64 = OHNE_ABSATZ.
         für k | 0..n
         {
             l | Textzeile = satz/zeilen[k].
             grundlinie | D32 = oben + lh * D32(k) + m/oberlänge + halb.
             wenn grundlinie - m/oberlänge > D32(ego/bereich/y + ego/bereich/höhe) { raus. }
-            stift | D32 = links + satz/Zeilenanfang(stil; l/breite; r/breite * s).
+            wenn gemischt
+            {
+                satz/Setze(text; stil; ph; &l; &absatz).
+                ego/ZeichnePlätze(satz; &l; stil; links + satz/Zeilenanfang(stil; l/breite; r/breite * s; satz/bidi/grund);
+                                  grundlinie; farbe; ph).
+                weiter.
+            }
+            stift | D32 = links + satz/Zeilenanfang(stil; l/breite; r/breite * s; 0).
             i | N64 = l/von.
             lauf | Zeichenlauf = satz/Lauf(stil/rolle; ph).
             solange i < l/bis
             {
                 st | Zeichenschritt = lauf/Schritt(text; i).
-                wenn st/zeichen != 32 ∧ st/zeichen != 9
+                wenn st/zeichen != 32 ∧ st/zeichen != 9 ∧ ¬IstUnsichtbar(st/zeichen)
                 {
                     ego/ZeichneZeichen(satz; &st; ph; stift + st/kern; grundlinie; farbe).
                 }
@@ -1043,9 +1335,60 @@ impl Zeichner
         }
     }
 
+    ## Zeichnet die Zeichen aus `Schriftsatz/Setze`; die Zeile beginnt bei `links` (Pixel)
+    ZeichnePlätze || (*ego; satz | *Schriftsatz; l | *Textzeile; stil | *Textstil; links | D32; grundlinie | D32; farbe | Farbe;
+                      ph | D32)
+    {
+        ## Mitte des Zeichens, auf dem die nächste Marke sitzt
+        mitte | D32 = 0,0.
+        für i | N64(0)..satz/plätze/länge
+        {
+            p | Zeichenplatz = satz/plätze[i].
+            st | *Zeichenschritt = &p/schritt.
+            wenn st/länge == 0 { weiter. }
+            wenn p/rnl ∧ st/vorschub <= 0,0 ∧ IstMarke(st/zeichen)
+            {
+                ego/ZeichneMarke(satz; st; ph; mitte; grundlinie; farbe).
+                weiter.
+            }
+            mitte = links + p/x + st/vorschub * 0,5.
+            wenn st/zeichen == 32 ∨ st/zeichen == 9 ∨ IstUnsichtbar(st/zeichen) { weiter. }
+            ## nach links laufend liegt der Abstand zum Vorgänger rechts vom Zeichen
+            stift | D32 = links + p/x.
+            wenn ¬p/rnl { stift += st/kern. }
+            ego/ZeichneZeichen(satz; st; ph; stift; grundlinie; farbe).
+        }
+        wenn l/ellipsis
+        {
+            punkte | Text = »…«.
+            lauf | Zeichenlauf = satz/Lauf(stil/rolle; ph).
+            st | Zeichenschritt = lauf/Schritt(punkte; 0).
+            stift | D32 = links.
+            wenn satz/bidi/grund != 1 { stift += l/breite - st/vorschub. }
+            ego/ZeichneZeichen(satz; &st; ph; stift; grundlinie; farbe).
+        }
+    }
+
+    ## Setzt eine Marke ohne eigene Breite (Vokalzeichen) mittig auf ihr Zeichen
+    ZeichneMarke || (*ego; satz | *Schriftsatz; st | *Zeichenschritt; ph | D32; mitte | D32; grundlinie | D32; farbe | Farbe)
+    {
+        af; f |= satz/Atlas(st/schrift; ph).
+        wenn f/IstNio() { ergo. }
+        weiche af
+        {
+            /Etwas(atlas) =>
+            {
+                g; gf |= atlas/HoleGlyphe(st/glyphe).
+                wenn gf/IstNio() { ergo. }
+                ego/ZeichneZeichen(satz; st; ph; mitte - D32(g/breite) * 0,5 - D32(g/versatz_x); grundlinie; farbe).
+            }
+            /Nichts => {}
+        }
+    }
+
     ##* Zeichnet das Symbol `art` mittig in ein Quadrat der Seitenlänge `größe` (Punkte) mit der Ecke oben links bei
-    ##* (`x`; `y`)
-    Symbol || (*ego; satz | *Schriftsatz; art | SymbolArt; x | D32; y | D32; größe | D32; farbe | Farbe)
+    ##* (`x`; `y`). Mit `/Rnl` stehen gerichtete Symbole (`IstGerichtet`) gespiegelt.
+    Symbol || (*ego; satz | *Schriftsatz; art | SymbolArt; x | D32; y | D32; größe | D32; farbe | Farbe; richtung | Richtung = /Lnr)
     {
         wenn ego/leer ∨ farbe/a == 0 ∨ ¬(größe > 0,0) { ergo. }
         s | D32 = ego/skalierung.
@@ -1069,8 +1412,16 @@ impl Zeichner
                 my | D32 = (y + größe * 0,5) * s.
                 x0 | D32 = Boden(mx - D32(g/breite) * 0,5 + 0,5).
                 y0 | D32 = Boden(my - D32(g/höhe) * 0,5 + 0,5).
+                u0 | D32 = D32(g/x) : sb.
+                u1 | D32 = D32(g/x + g/breite) : sb.
+                wenn richtung == /Rnl ∧ IstGerichtet(art)
+                {
+                    u | D32 = u0.
+                    u0 = u1.
+                    u1 = u.
+                }
                 ego/Glyphe(seite/textur; x0; y0; x0 + D32(g/breite); y0 + D32(g/höhe);
-                           D32(g/x) : sb; D32(g/y) : sh; D32(g/x + g/breite) : sb; D32(g/y + g/höhe) : sh; farbe).
+                           u0; D32(g/y) : sh; u1; D32(g/y + g/höhe) : sh; farbe).
             }
             /Nichts => {}
         }
@@ -1120,6 +1471,8 @@ SymbolInhalt || schablone
 {
     satz  | *Schriftsatz.
     art   | SymbolArt.
+    ##* `/Rnl` spiegelt gerichtete Symbole
+    richtung | Richtung.
     größe | D32.
     farbe | Farbe.
 }
@@ -1142,6 +1495,6 @@ impl Maler für SymbolInhalt
     Male || (*ego; zeichner | *Zeichner; rechteck | Rechteck)
     {
         zeichner/Symbol(ego/satz; ego/art; rechteck/x + (rechteck/breite - ego/größe) * 0,5;
-                        rechteck/y + (rechteck/höhe - ego/größe) * 0,5; ego/größe; ego/farbe).
+                        rechteck/y + (rechteck/höhe - ego/größe) * 0,5; ego/größe; ego/farbe; ego/richtung).
     }
 }

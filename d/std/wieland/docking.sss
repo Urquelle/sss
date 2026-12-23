@@ -806,7 +806,7 @@ DockLadeIn || (z | *DockZustand; text | Text; wirt | *dyn Speicherwirt) -> Bool
 ## Zielerkennung beim Ziehen eines Registers
 ## ---------------------------------------------------------------------------
 
-DockZielBestimmen || (z | *DockZustand; mx | D32; my | D32) -> (blatt | G32 = -1; ziel | DockZiel = /Keines; stelle | G32 = 0; vorschau | Rechteck = {})
+DockZielBestimmen || (z | *DockZustand; mx | D32; my | D32; richtung | Richtung = /Lnr) -> (blatt | G32 = -1; ziel | DockZiel = /Keines; stelle | G32 = 0; vorschau | Rechteck = {})
 {
     b | Rechteck = z/bereich.
     wenn ¬b/Enthält(mx; my) { ergo -1; /Keines; 0; {}. }
@@ -842,7 +842,9 @@ DockZielBestimmen || (z | *DockZustand; mx | D32; my | D32) -> (blatt | G32 = -1
         wenn my < r/y + DOCK_TAB_HÖHE
         {
             pos | G32 = G32(k/feld_anzahl).
+            rnl | Bool = richtung/IstRnl().
             marke_x | D32 = r/x + 4,0.
+            wenn rnl { marke_x = r/x + r/breite - 4,0. }
             für j | 0..N64(k/feld_anzahl)
             {
                 fi | G32 = k/felder[j].
@@ -850,13 +852,17 @@ DockZielBestimmen || (z | *DockZustand; mx | D32; my | D32) -> (blatt | G32 = -1
                 tr | Rechteck = z/felder[N64(fi)]/tab_rechteck.
                 wenn tr/breite > 0,0
                 {
-                    wenn mx < tr/x + tr/breite * 0,5
+                    davor | Bool = mx < tr/x + tr/breite * 0,5.
+                    wenn rnl { davor = mx > tr/x + tr/breite * 0,5. }
+                    wenn davor
                     {
                         pos = G32(j).
                         marke_x = tr/x.
+                        wenn rnl { marke_x = tr/x + tr/breite. }
                         raus.
                     }
                     marke_x = tr/x + tr/breite.
+                    wenn rnl { marke_x = tr/x. }
                 }
             }
             ergo G32(i); /Leiste; pos; { /x = marke_x - 1,5; /y = r/y + 3,0; /breite = 3,0; /höhe = DOCK_TAB_HÖHE - 6,0 }.
@@ -1293,7 +1299,9 @@ DockVerarbeiteEingabe || (ui | *Wieland; basis | Kennung; z | *DockZustand)
                     ges | D32 = k/rechteck/breite - DOCK_GRIFF.
                     wenn ges > 0,0
                     {
-                        k/anteil = Begrenze((ui/MausX() - k/rechteck/x - DOCK_GRIFF * 0,5) : ges; 0,05; 0,95).
+                        weit | D32 = ui/MausX() - k/rechteck/x.
+                        wenn ui/IstRnl() { weit = k/rechteck/breite - weit. }
+                        k/anteil = Begrenze((weit - DOCK_GRIFF * 0,5) : ges; 0,05; 0,95).
                     }
                 }
                 sonst
@@ -1386,21 +1394,21 @@ DockVerarbeiteEingabe || (ui | *Wieland; basis | Kennung; z | *DockZustand)
                     n += 1.
                 }
             }
-            wenn ui/NimmKürzel({ /taste = /Links; /umschalt = wahr }) ∧ cur > 0
+            wenn ui/NimmKürzel({ /taste = ui/Pfeil(/Links); /umschalt = wahr }) ∧ cur > 0
             {
                 DockAblegen(z; G32(i); f/blatt; /Leiste; cur - 1).
             }
-            sonst wenn ui/NimmKürzel({ /taste = /Rechts; /umschalt = wahr }) ∧ cur >= 0 ∧ cur + 1 < n
+            sonst wenn ui/NimmKürzel({ /taste = ui/Pfeil(/Rechts); /umschalt = wahr }) ∧ cur >= 0 ∧ cur + 1 < n
             {
                 DockAblegen(z; G32(i); f/blatt; /Leiste; cur + 2).
             }
-            sonst wenn ui/NimmTaste(/Links) ∧ cur > 0
+            sonst wenn ui/NimmTaste(ui/Pfeil(/Links)) ∧ cur > 0
             {
                 neu_f | G32 = offene[N64(cur - 1)].
                 bl/gewählt = neu_f.
                 ui/FordereFokus(KennungNr(ui/KennungAus(basis; »tab«); N64(neu_f))).
             }
-            sonst wenn ui/NimmTaste(/Rechts) ∧ cur >= 0 ∧ cur + 1 < n
+            sonst wenn ui/NimmTaste(ui/Pfeil(/Rechts)) ∧ cur >= 0 ∧ cur + 1 < n
             {
                 neu_f | G32 = offene[N64(cur + 1)].
                 bl/gewählt = neu_f.
@@ -1441,7 +1449,7 @@ DockVerarbeiteEingabe || (ui | *Wieland; basis | Kennung; z | *DockZustand)
             wenn ¬z/zieh_abgelöst ∧ (dx >= 6,0 ∨ dy >= 6,0) { z/zieh_abgelöst = wahr. }
             wenn z/zieh_abgelöst
             {
-                zb; zziel; zpos; zv |= DockZielBestimmen(z; ui/MausX(); ui/MausY()).
+                zb; zziel; zpos; zv |= DockZielBestimmen(z; ui/MausX(); ui/MausY(); ui/anordnung/OffeneRichtung()).
                 z/zieh_ziel_blatt = zb.
                 z/zieh_ziel = zziel.
                 z/zieh_stelle = zpos.
@@ -1452,7 +1460,16 @@ DockVerarbeiteEingabe || (ui | *Wieland; basis | Kennung; z | *DockZustand)
         {
             wenn z/zieh_abgelöst ∧ z/zieh_ziel != /Keines
             {
-                DockAblegen(z; z/zieh_feld; z/zieh_ziel_blatt; z/zieh_ziel; z/zieh_stelle).
+                ## der Zeiger meint die Seite, die er sieht, das Dock kennt nur Anfang (links) und Ende
+                ziel | DockZiel = z/zieh_ziel.
+                wenn ui/IstRnl()
+                {
+                    wenn ziel == /Links { ziel = /Rechts. }
+                    sonst wenn ziel == /Rechts { ziel = /Links. }
+                    sonst wenn ziel == /RandLinks { ziel = /RandRechts. }
+                    sonst wenn ziel == /RandRechts { ziel = /RandLinks. }
+                }
+                DockAblegen(z; z/zieh_feld; z/zieh_ziel_blatt; ziel; z/zieh_stelle).
             }
             z/zieh_feld = -1.
             z/zieh_abgelöst = unwahr.

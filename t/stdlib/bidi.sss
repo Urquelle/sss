@@ -1,0 +1,157 @@
+## Prüfprogramm (t/stdlib_prüfungen.c): std/bidi — Unicode-Algorithmus für gemischte Schreibrichtungen und arabische
+## Buchstabenformen (sss-nlc.18). Die Fälle in `bidi_faelle.txt` sind ein Auszug aus `BidiCharacterTest.txt` von Unicode 15.1:
+## Zeichen; Grundrichtung (2: automatisch); Ebene des Absatzes; Ebenen (x: entfernt); Reihenfolge von links nach rechts.
+
+#import "std/kern.sss".
+#import "std/bidi.sss".
+#import "std/prüf.sss".
+#import "std/text.sss".
+#import "std/sammlung/liste.sss".
+
+FÄLLE || #einbetten »bidi_faelle.txt«.
+
+Hex || (t | Text; i | *N64) -> N32
+{
+    z | N32 = 0.
+    solange *i < t/länge
+    {
+        c | N8 = t/daten[*i].
+        wenn c >= 48 ∧ c <= 57 { z = z * 16 + N32(c - 48). }
+        sonst wenn c >= 65 ∧ c <= 70 { z = z * 16 + N32(c - 55). }
+        sonst { raus. }
+        *i += 1.
+    }
+    ergo z.
+}
+
+Zahl || (t | Text; i | *N64) -> N32
+{
+    z | N32 = 0.
+    solange *i < t/länge ∧ t/daten[*i] >= 48 ∧ t/daten[*i] <= 57 { z = z * 10 + N32(t/daten[*i] - 48). *i += 1. }
+    ergo z.
+}
+
+##* Alle Fälle aus der Datei
+FällePrüfen || ()
+{
+    t | Text = { /daten = FÄLLE/daten; /länge = FÄLLE/länge }.
+    b | Bidi = Bidi/Neu().
+    final b/Freigeben().
+    i | N64 = 0.
+    gut | N64 = 0.
+    schlecht | N64 = 0.
+    zeile | N64 = 0.
+    solange i < t/länge
+    {
+        zeile += 1.
+        wenn t/daten[i] == 35 ∨ t/daten[i] == 10 ∨ t/daten[i] == 13
+        {
+            solange i < t/länge ∧ t/daten[i] != 10 { i += 1. }
+            i += 1.
+            weiter.
+        }
+        b/zeichen/länge = 0.
+        solange t/daten[i] != 59
+        {
+            b/zeichen/Anhängen(Hex(t; &i)).
+            wenn t/daten[i] == 32 { i += 1. }
+        }
+        i += 1.
+        r | N32 = Zahl(t; &i).
+        richtung | Grundrichtung = /Auto.
+        wenn r == 0 { richtung = /Lnr. }
+        wenn r == 1 { richtung = /Rnl. }
+        i += 1.
+        grund | N32 = Zahl(t; &i).
+        i += 1.
+        b/Rechne(richtung).
+        b/Zeile(0; b/zeichen/länge).
+        stimmt | Bool = N32(b/grund) == grund.
+        k | N64 = 0.
+        fort | [512]Bool = {}.
+        solange t/daten[i] != 59
+        {
+            wenn t/daten[i] == 120 { fort[k] = wahr. i += 1. }
+            sonst { e | N32 = Zahl(t; &i). wenn k < b/ebenen/länge ∧ N32(b/ebenen[k]) != e { stimmt = unwahr. } }
+            wenn t/daten[i] == 32 { i += 1. }
+            k += 1.
+        }
+        i += 1.
+        für nr | b/ordnung/Sicht()
+        {
+            wenn fort[N64(nr)] { weiter. }
+            soll | N32 = Zahl(t; &i).
+            wenn soll != nr { stimmt = unwahr. }
+            wenn t/daten[i] == 32 { i += 1. }
+        }
+        solange i < t/länge ∧ t/daten[i] != 10 { i += 1. }
+        i += 1.
+        wenn stimmt { gut += 1. } sonst { schlecht += 1. PrüfeWahr(unwahr; »Fall falsch«). }
+    }
+    PrüfeGleich(schlecht; 0).
+    PrüfeWahr(gut > 150).
+}
+
+##* Text statt Zeichenliste, Zeilen eines Absatzes und Spiegelzeichen
+TextPrüfen || ()
+{
+    PrüfeWahr(¬HatRnl(»Grüße … ja – 20 € 😀«)).
+    PrüfeWahr(HatRnl(»a א«) ∧ HatRnl(»مرحبا«) ).
+    ## Steuerzeichen als Bytes, sonst wären sie im Quelltext unsichtbar: RLM (U+200F) und RLO (U+202E)
+    rlm | [5]N8 = { 97; 226; 128; 143; 98 }.
+    rlo | [4]N8 = { 226; 128; 174; 97 }.
+    PrüfeWahr(HatRnl({ /daten = rlm/daten; /länge = 5 }) ∧ HatRnl({ /daten = rlo/daten; /länge = 4 })).
+    PrüfeWahr(Textrichtung(»1. שלום abc«) == /Rnl ∧ Textrichtung(»1. abc שלום«) == /Lnr ∧ Textrichtung(»12«) == /Lnr).
+    PrüfeGleich(Spiegelzeichen(40); 41).
+    PrüfeGleich(Spiegelzeichen(97); 97).
+    PrüfeWahr(IstMarke(1614) ∧ ¬IstMarke(1587)).
+
+    b | Bidi = Bidi/Neu().
+    final b/Freigeben().
+    ## »ab אב« in einem Absatz von rechts nach links: der hebräische Teil steht links
+    t | Text = »ab אב«.
+    b/Absatz(t; 0; t/länge; /Rnl).
+    b/Zeile(0; 5).
+    soll | [5]N32 = { 4; 3; 2; 0; 1 }.
+    für i | N64(0)..5 { PrüfeWahr(b/ordnung[i] == soll[i]). }
+    PrüfeGleich(b/bytes[4]; 5).
+    ## in einer eigenen Zeile steht das Leerzeichen am Ende, also ganz links
+    b/Zeile(0; 3).
+    PrüfeWahr(b/ordnung[0] == 2 ∧ b/ordnung[1] == 0).
+}
+
+FormPrüfen || (text | Text; i | N64; zeichen | N32; länge | N64)
+{
+    z; n |= Buchstabenform(text; i).
+    PrüfeGleich(z; zeichen).
+    PrüfeGleich(n; länge).
+}
+
+##* Arabische Buchstaben nach ihren Nachbarn
+FormenPrüfen || ()
+{
+    ## Beh allein, am Anfang, in der Mitte und am Ende
+    FormPrüfen(»ب«; 0; 65167; 2).
+    FormPrüfen(»ببب«; 0; 65169; 2).
+    FormPrüfen(»ببب«; 2; 65170; 2).
+    FormPrüfen(»ببب«; 4; 65168; 2).
+    ## Alef verbindet sich nicht nach links
+    FormPrüfen(»باب«; 2; 65166; 2).
+    FormPrüfen(»باب«; 4; 65167; 2).
+    ## Lam mit Alef, allein und nach Beh; ein Vokalzeichen dazwischen trennt nichts
+    FormPrüfen(»لا«; 0; 65275; 4).
+    FormPrüfen(»بلا«; 2; 65276; 4).
+    FormPrüfen(»بَب«; 0; 65169; 2).
+    FormPrüfen(»بَب«; 4; 65168; 2).
+    FormPrüfen(»بَب«; 2; 1614; 2).
+    FormPrüfen(»abc«; 1; 98; 1).
+}
+
+Ausführen || () -> G32
+{
+    FällePrüfen().
+    TextPrüfen().
+    FormenPrüfen().
+    #ausgabe 1618
+    ergo 0.
+}

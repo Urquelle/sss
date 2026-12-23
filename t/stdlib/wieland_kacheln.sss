@@ -52,6 +52,8 @@ Formen || (z | *Zeichner; satz | *Schriftsatz; textur | Texturkennung)
     stil | Textstil = { /rolle = /Mittel; /größe = 11,0 }.
     z/Text(satz; »Wieland«; { /x = 30; /y = 60; /breite = 60; /höhe = 14 }; &stil; F(20; 20; 30; 230)).
     z/Symbol(satz; /Stern; 92,0; 56,0; 14,0; F(220; 40; 40)).
+    ## gespiegelt: die Texturkoordinaten laufen rückwärts
+    z/Symbol(satz; /PfeilObenRechts; 92,0; 4,0; 14,0; F(30; 60; 220); /Rnl).
 }
 
 ##* Schräges, Verläufe und ein Schnittbereich

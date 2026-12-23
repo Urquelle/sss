@@ -11,6 +11,7 @@
 .vs/** -text
 
 *.ttf binary
+*.bin binary
 *.otf binary
 *.png binary
 *.jpeg binary

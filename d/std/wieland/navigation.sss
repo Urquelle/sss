@@ -942,7 +942,12 @@ impl Wieland
                         {
                             weiche ego/Vorbild(ego/Kennung(tabs[N64(j)]/titel))
                             {
-                                /Etwas(r) => { wenn mx > r/x + r/breite * 0,5 { ziel = G32(j) + 1. } }
+                                /Etwas(r) =>
+                                {
+                                    dahinter | Bool = mx > r/x + r/breite * 0,5.
+                                    wenn ego/IstRnl() { dahinter = mx < r/x + r/breite * 0,5. }
+                                    wenn dahinter { ziel = G32(j) + 1. }
+                                }
                                 /Nichts => {}
                             }
                         }
@@ -952,18 +957,18 @@ impl Wieland
                     wenn i/fokussiert
                     {
                         fokus_hier = wahr.
-                        wenn ¬stil/ohne_verschieben ∧ ego/NimmKürzel({ /taste = /Links; /umschalt = wahr }) ∧ nr > 0
+                        wenn ¬stil/ohne_verschieben ∧ ego/NimmKürzel({ /taste = ego/Pfeil(/Links); /umschalt = wahr }) ∧ nr > 0
                         {
                             erg/von = nr.
                             erg/nach = nr - 1.
                         }
-                        sonst wenn ¬stil/ohne_verschieben ∧ ego/NimmKürzel({ /taste = /Rechts; /umschalt = wahr }) ∧ nr + 1 < anzahl
+                        sonst wenn ¬stil/ohne_verschieben ∧ ego/NimmKürzel({ /taste = ego/Pfeil(/Rechts); /umschalt = wahr }) ∧ nr + 1 < anzahl
                         {
                             erg/von = nr.
                             erg/nach = nr + 1.
                         }
-                        sonst wenn ego/NimmKürzel({ /taste = /Links }) ∧ nr > 0 { neu = nr - 1. }
-                        sonst wenn ego/NimmKürzel({ /taste = /Rechts }) ∧ nr + 1 < anzahl { neu = nr + 1. }
+                        sonst wenn ego/NimmKürzel({ /taste = ego/Pfeil(/Links) }) ∧ nr > 0 { neu = nr - 1. }
+                        sonst wenn ego/NimmKürzel({ /taste = ego/Pfeil(/Rechts) }) ∧ nr + 1 < anzahl { neu = nr + 1. }
                         sonst wenn ego/NimmKürzel({ /taste = /Pos1 }) { neu = 0. }
                         sonst wenn ego/NimmKürzel({ /taste = /Ende }) { neu = anzahl - 1. }
                         sonst wenn ¬stil/ohne_schließen ∧ ego/NimmKürzel({ /taste = /Entfernen }) { erg/schließen = nr. }
@@ -1062,7 +1067,11 @@ impl Wieland
                         {
                             weiche ego/Vorbild(ego/Kennung(tabs[N64(z/ziel)]/titel))
                             {
-                                /Etwas(r) => { marke_x = r/x - leiste/x - 1,0. }
+                                /Etwas(r) =>
+                                {
+                                    marke_x = r/x - leiste/x - 1,0.
+                                    wenn ego/IstRnl() { marke_x = r/x + r/breite - leiste/x + 1,0. }
+                                }
                                 /Nichts => {}
                             }
                         }
@@ -1070,7 +1079,11 @@ impl Wieland
                         {
                             weiche ego/Vorbild(ego/Kennung(tabs[N64(anzahl - 1)]/titel))
                             {
-                                /Etwas(r) => { marke_x = r/x + r/breite - leiste/x + 1,0. }
+                                /Etwas(r) =>
+                                {
+                                    marke_x = r/x + r/breite - leiste/x + 1,0.
+                                    wenn ego/IstRnl() { marke_x = r/x - leiste/x - 1,0. }
+                                }
                                 /Nichts => {}
                             }
                         }

@@ -109,6 +109,20 @@ impl TextbereichInhalt
             a | N64 = Max(l/von; von).
             b | N64 = Min(l/bis; bis).
             wenn a > b ∨ (a == b ∧ ¬(umbruch_zeigen ∧ von <= l/bis ∧ bis > l/bis)) { weiter. }
+            wenn Schriftsatz/IstGemischt(ego/anzeige; &ego/stil)
+            {
+                für stück | ego/satz/Auswahlstücke(ego/anzeige; &ego/stil; ego/skalierung; r/breite; a; b)
+                {
+                    z/RundRechteck({ /x = r/x + stück/x; /y = r/y + oben; /breite = stück/breite; /höhe = lh }; 2,0; farbe).
+                }
+                wenn umbruch_zeigen ∧ bis > l/bis ∧ von <= l/bis
+                {
+                    xe; *; * |= ego/satz/StelleVonZeichen(ego/anzeige; &ego/stil; ego/skalierung; r/breite; b).
+                    wenn Schriftsatz/LäuftRnl(ego/anzeige; &ego/stil) { xe -= 4,0. }
+                    z/RundRechteck({ /x = r/x + xe; /y = r/y + oben; /breite = 4,0; /höhe = lh }; 2,0; farbe).
+                }
+                weiter.
+            }
             x0; *; * |= ego/satz/StelleVonZeichen(ego/anzeige; &ego/stil; ego/skalierung; r/breite; a).
             x1; *; * |= ego/satz/StelleVonZeichen(ego/anzeige; &ego/stil; ego/skalierung; r/breite; b).
             ## eine mitgewählte Zeilenschaltung zeigt ein kleines Stück Auswahl über das Ende hinaus
@@ -519,7 +533,7 @@ impl Wieland
         wenn aktiv { i = ego/Interagiere(id). }
         wenn z/cursor > text/länge { z/cursor = text/länge. }
         wenn z/anker > text/länge { z/anker = text/länge. }
-        ts | Textstil = { /größe = SteuerSchrift(/Mittel; t); /umbruch = wahr }.
+        ts | Textstil = ego/MitRichtung({ /größe = SteuerSchrift(/Mittel; t); /umbruch = wahr }).
         wenn stil/festbreite { ts/rolle = /Festbreite. ts/größe = t/text_sm. }
         zeilen | N32 = stil/zeilen.
         wenn zeilen == 0 { zeilen = 4. }
@@ -561,7 +575,8 @@ impl Wieland
         {
             wenn stil/eingabe_bestätigt ∧ ego/NimmKürzel({ /taste = /Eingabe }) { erg/bestätigt = wahr. }
             ego/TextbereichTasten(z; text; &ts; breite; G32(zeilen); stil/max_länge; &erg).
-            ego/TextfeldBearbeite(z; text; { /aktiv = aktiv ∧ fokus; /mehrzeilig = wahr; /max = stil/max_länge }; &erg).
+            ego/TextfeldBearbeite(z; text; { /aktiv = aktiv ∧ fokus; /mehrzeilig = wahr; /max = stil/max_länge;
+                                             /rnl = Schriftsatz/LäuftRnl(text/AlsText(); &ts) }; &erg).
         }
         ## Aufbau
         inhalt = text/AlsText().

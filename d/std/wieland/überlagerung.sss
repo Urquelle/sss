@@ -490,12 +490,12 @@ impl Wieland
                     wenn i/geklickt { neu = nr. }
                     wenn i/fokussiert
                     {
-                        wenn ego/NimmTaste(/Links) ∧ nr > 0
+                        wenn ego/NimmTaste(ego/Pfeil(/Links)) ∧ nr > 0
                         {
                             neu = nr - 1.
                             ego/FordereFokus(ego/Kennung(titel[N64(nr - 1)])).
                         }
-                        sonst wenn ego/NimmTaste(/Rechts) ∧ nr + 1 < anzahl
+                        sonst wenn ego/NimmTaste(ego/Pfeil(/Rechts)) ∧ nr + 1 < anzahl
                         {
                             neu = nr + 1.
                             ego/FordereFokus(ego/Kennung(titel[N64(nr + 1)])).

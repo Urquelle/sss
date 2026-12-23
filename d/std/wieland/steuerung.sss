@@ -24,6 +24,8 @@ SchiebereglerInhalt || schablone
     anteil | D32.
     spur, füllung, knopf, knopf_rand, ring | Farbe.
     fokus | Bool.
+    ##* Füllt von rechts
+    rnl | Bool.
 }
 
 impl Maler für SchiebereglerInhalt
@@ -36,8 +38,17 @@ impl Maler für SchiebereglerInhalt
         kx | D32 = x0 + (x1 - x0) * ego/anteil.
         zeichner/RundRechteck({ /x = rechteck/x + 2,0; /y = my - 2,0; /breite = rechteck/breite - 4,0; /höhe = 4,0 };
                               2,0; ego/spur).
-        zeichner/RundRechteck({ /x = rechteck/x + 2,0; /y = my - 2,0; /breite = kx - rechteck/x - 2,0; /höhe = 4,0 };
-                              2,0; ego/füllung).
+        wenn ego/rnl
+        {
+            kx = x1 - (x1 - x0) * ego/anteil.
+            zeichner/RundRechteck({ /x = kx; /y = my - 2,0; /breite = rechteck/x + rechteck/breite - 2,0 - kx; /höhe = 4,0 };
+                                  2,0; ego/füllung).
+        }
+        sonst
+        {
+            zeichner/RundRechteck({ /x = rechteck/x + 2,0; /y = my - 2,0; /breite = kx - rechteck/x - 2,0; /höhe = 4,0 };
+                                  2,0; ego/füllung).
+        }
         wenn ego/fokus { zeichner/Kreis(kx; my; 13,0; MitAlpha(ego/ring; 0,35)). }
         zeichner/Kreis(kx; my; 9,0; ego/knopf; 2,0; ego/knopf_rand).
     }
@@ -291,7 +302,9 @@ impl Wieland
                         bahn | D32 = r/breite - 18,0.
                         wenn bahn > 0,0
                         {
-                            neu = klein + spanne * Begrenze((ego/MausX() - r/x - 9,0) : bahn; 0,0; 1,0).
+                            stelle | D32 = Begrenze((ego/MausX() - r/x - 9,0) : bahn; 0,0; 1,0).
+                            wenn ego/IstRnl() { stelle = 1,0 - stelle. }
+                            neu = klein + spanne * stelle.
                         }
                     }
                     /Nichts => {}
@@ -302,9 +315,9 @@ impl Wieland
             {
                 s | D32 = schritt.
                 wenn s <= 0,0 { s = spanne : 20,0. }
-                wenn ego/NimmTaste(/Links) { neu = neu - s. }
+                wenn ego/NimmTaste(ego/Pfeil(/Links)) { neu = neu - s. }
                 wenn ego/NimmTaste(/Runter) { neu = neu - s. }
-                wenn ego/NimmTaste(/Rechts) { neu = neu + s. }
+                wenn ego/NimmTaste(ego/Pfeil(/Rechts)) { neu = neu + s. }
                 wenn ego/NimmTaste(/Hoch) { neu = neu + s. }
                 wenn ego/NimmTaste(/Pos1) { neu = klein. }
                 wenn ego/NimmTaste(/Ende) { neu = groß. }
@@ -325,7 +338,7 @@ impl Wieland
         }
         inhalt | *SchiebereglerInhalt = Bilddaten(ego; SchiebereglerInhalt; {
             /anteil = anteil; /spur = spur; /füllung = füllung; /knopf = knopf;
-            /knopf_rand = ego/Farbe(/SteuerAktiv); /ring = ego/Farbe(/Fokusring); /fokus = i/fokus_sichtbar
+            /knopf_rand = ego/Farbe(/SteuerAktiv); /ring = ego/Farbe(/Fokusring); /fokus = i/fokus_sichtbar; /rnl = ego/IstRnl()
         }).
         maler | *dyn Maler = inhalt.
         ego/Blatt({
@@ -426,12 +439,12 @@ impl Wieland
                     wenn i/geklickt { neu = nr. }
                     wenn i/fokussiert
                     {
-                        wenn ego/NimmTaste(/Links) ∧ nr > 0
+                        wenn ego/NimmTaste(ego/Pfeil(/Links)) ∧ nr > 0
                         {
                             neu = nr - 1.
                             ego/FordereFokus(ego/Kennung(optionen[N64(nr - 1)])).
                         }
-                        sonst wenn ego/NimmTaste(/Rechts) ∧ nr + 1 < anzahl
+                        sonst wenn ego/NimmTaste(ego/Pfeil(/Rechts)) ∧ nr + 1 < anzahl
                         {
                             neu = nr + 1.
                             ego/FordereFokus(ego/Kennung(optionen[N64(nr + 1)])).
