@@ -60,25 +60,6 @@ AuftragsstandZeichen || (stand | Auftragsstand) -> (name | Text; farbe | FarbTok
     unerreichbar.
 }
 
-##* Ein gestrichelter Ring, der sich dreht
-StrichelRing || schablone
-{
-    drehung | D32.
-    farbe | Farbe.
-}
-
-impl Maler für StrichelRing
-{
-    Male || (*ego; z | *Zeichner; r | Rechteck)
-    {
-        stück | D32 = D32(TAU) : 8,0.
-        für k | 0..8
-        {
-            z/Bogen(r/x + r/breite * 0,5; r/y + r/höhe * 0,5; r/breite * 0,5 - 1,5; 1,75; ego/drehung + D32(k) * stück; stück * 0,55; ego/farbe; /Gerade).
-        }
-    }
-}
-
 impl Wieland
 {
     ##* Der Stand eines Auftrags als getönte Marke mit Zeichen; `/InArbeit` dreht sich. `wahr`, wenn der Benutzer eine
@@ -119,7 +100,15 @@ impl Wieland
                     p | D64 = ego/zeit : 2,4.
                     drehung = D32(p - Boden(p)) * D32(TAU).
                 }
-                maler | *dyn Maler = Bilddaten(ego; StrichelRing; { /drehung = drehung; /farbe = farbe }).
+                ## ein gestrichelter Ring, der sich dreht
+                maler |= MalerAus(ego; (z | *Zeichner; r | Rechteck) mit (drehung; farbe)
+                {
+                    stück | D32 = D32(TAU) : 8,0.
+                    für k | 0..8
+                    {
+                        z/Bogen(r/x + r/breite * 0,5; r/y + r/höhe * 0,5; r/breite * 0,5 - 1,5; 1,75; drehung + D32(k) * stück; stück * 0,55; farbe; /Gerade).
+                    }
+                }).
                 ego/Blatt({ /breite = /Punkt(zeichen); /höhe = /Punkt(zeichen); /maler = /Etwas(maler) }).
             }
             sonst wenn stand != /Eigener ∨ eigenes { ego/Symbolblatt(symbol; zeichen; farbe). }

@@ -19,6 +19,8 @@ Das Format orientiert sich an [Keep a Changelog](https://keepachangelog.com/de/1
 - **`BytesAlsText` (`sss-cnp9`, `std/ea.sss`):** Das Gegenstück zu `Textbytes` macht aus `[]N8` ohne Kopie einen `Text`. `BytesAlsText(b[a..c])` schneidet einen Teil heraus und prüft in `debug` und `sicher` die Grenzen, anders als `{ /daten = b/daten + a; /länge = c - a }`. Die Standardbibliothek und Wieland schneiden damit Text aus ihren Puffern. Beispiel `d/beispiel_text_laufzeit.sss`.
 
 ### Geändert
+- **Wieland: kleine Maler sind jetzt Closures über `MalerAus` (`sss-ifs8`).** Das Bild ändert sich nicht.
+  - Weggefallen sind die Schablonen `BildInhalt`, `LadekreisInhalt`, `TippInhalt`, `AntwortLinie`, `FaltLinie`, `PlanLinie`, `AnteilMaler`, `RegisterInhalt`, `SeitenleistenInhalt`, `UnbestimmtInhalt`, `LeistenlinieInhalt`, `StrichelRing`, `KnotenKopfMaler`, `RingInhalt`, `PegelInhalt`, `WürfelMaler` und `KästchenInhalt`. Wer eine davon selbst benutzt hat, schreibt den Maler mit `MalerAus`.
 - **Schnellere native Programme (`sss-56x`, x86-64-Backend):** Rechenlastige Schleifen laufen nativ meist 1,5- bis 3-mal so schnell, Programme mit vielen kleinen Aufrufen etwa 10 %. Der erzeugte Code ist kleiner (`beispiel_wieland_galerie`: 38 %), das Übersetzen dauert gleich lang.
   - Eine Analyse vor der Registervergabe (`x64_auswahl.c`) legt fest, was der benutzende Befehl selbst erledigt: Konstanten, Adressen mit Abstand und Index, Vergleiche vor einem Sprung.
   - Kopien verschmelzen: Schleifenwerte, Parameter und Ergebnisse bleiben möglichst in einem Register. Was dennoch umziehen muss, wird als gleichzeitige Kopie ausgegeben.

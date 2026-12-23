@@ -187,41 +187,6 @@ SteuerSchrift || (g | Steuergröße; t | *Farbtafel) -> D32
 ## Maler für Bild, Ladekreis
 ## ---------------------------------------------------------------------------
 
-##* Eine Textur als Blatt
-BildInhalt || schablone
-{
-    textur | Texturkennung.
-    radius | D32.
-}
-
-impl Maler für BildInhalt
-{
-    Male || (*ego; zeichner | *Zeichner; rechteck | Rechteck)
-    {
-        zeichner/Bild(ego/textur; rechteck; ego/radius).
-    }
-}
-
-##* Der drehende Bogen eines Ladekreises
-LadekreisInhalt || schablone
-{
-    start | D32.
-    dicke | D32.
-    spur, farbe | Farbe.
-}
-
-impl Maler für LadekreisInhalt
-{
-    Male || (*ego; zeichner | *Zeichner; rechteck | Rechteck)
-    {
-        mx | D32 = rechteck/x + rechteck/breite * 0,5.
-        my | D32 = rechteck/y + rechteck/höhe * 0,5.
-        radius | D32 = Min(rechteck/breite; rechteck/höhe) * 0,5 - ego/dicke * 0,5.
-        zeichner/Bogen(mx; my; radius; ego/dicke; 0,0; D32(TAU); ego/spur; /Gerade).
-        zeichner/Bogen(mx; my; radius; ego/dicke; ego/start; 1,6; ego/farbe; /Rund).
-    }
-}
-
 ## ---------------------------------------------------------------------------
 ## Die Methoden
 ## ---------------------------------------------------------------------------
@@ -455,8 +420,7 @@ impl Wieland
     ##* Eine Textur (`Bild`) in der Größe `breite` mal `höhe`, mit abgerundeten Ecken
     Bildansicht || (*ego; textur | Texturkennung; breite | D32; höhe | D32; radius | D32 = 10,0)
     {
-        inhalt | *BildInhalt = Bilddaten(ego; BildInhalt; { /textur = textur; /radius = radius }).
-        maler | *dyn Maler = inhalt.
+        maler |= MalerAus(ego; (z | *Zeichner; r | Rechteck) mit (textur; radius) { z/Bild(textur; r; radius). }).
         ego/Blatt({ /breite = /Punkt(breite); /höhe = /Punkt(höhe); /maler = /Etwas(maler) }).
     }
 
@@ -485,11 +449,15 @@ impl Wieland
     Ladekreis || (*ego; größe | D32 = 24,0)
     {
         ego/Animiert().
-        inhalt | *LadekreisInhalt = Bilddaten(ego; LadekreisInhalt; {
-            /start = D32(ego/zeit * 4,0); /dicke = Max(größe * 0,125; 2,0);
-            /spur = ego/Farbe(/SteuerBahn); /farbe = ego/Farbe(/Akzent)
+        maler |= MalerAus(ego; (z | *Zeichner; r | Rechteck)
+            mit (start = D32(ego/zeit * 4,0); dicke = Max(größe * 0,125; 2,0); spur = ego/Farbe(/SteuerBahn); farbe = ego/Farbe(/Akzent))
+        {
+            mx | D32 = r/x + r/breite * 0,5.
+            my | D32 = r/y + r/höhe * 0,5.
+            radius | D32 = Min(r/breite; r/höhe) * 0,5 - dicke * 0,5.
+            z/Bogen(mx; my; radius; dicke; 0,0; D32(TAU); spur; /Gerade).
+            z/Bogen(mx; my; radius; dicke; start; 1,6; farbe; /Rund).
         }).
-        maler | *dyn Maler = inhalt.
         ego/Blatt({ /breite = /Punkt(größe); /höhe = /Punkt(größe); /maler = /Etwas(maler) }).
     }
 

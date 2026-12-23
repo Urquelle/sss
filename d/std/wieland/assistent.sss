@@ -36,27 +36,6 @@ KontextStil || schablone
     hinweis | Text.
 }
 
-##* Ein Ring, der sich füllt
-RingInhalt || schablone
-{
-    anteil | D32.
-    bahn, farbe | Farbe.
-}
-
-impl Maler für RingInhalt
-{
-    Male || (*ego; z | *Zeichner; r | Rechteck)
-    {
-        mx | D32 = r/x + r/breite * 0,5.
-        my | D32 = r/y + r/höhe * 0,5.
-        radius | D32 = Min(r/breite; r/höhe) * 0,5 - 1,5.
-        z/Bogen(mx; my; radius; 3,0; 0,0; D32(TAU); ego/bahn; /Gerade).
-        ende | Linienende = /Rund.
-        wenn ego/anteil >= 1,0 { ende = /Gerade. }
-        wenn ego/anteil > 0,0 { z/Bogen(mx; my; radius; 3,0; 0,0 - D32(TAU) * 0,25; D32(TAU) * Min(ego/anteil; 1,0); ego/farbe; ende). }
-    }
-}
-
 ##* Ein waagerechter Balken aus Teilen
 TeileBalken || schablone
 {
@@ -124,7 +103,18 @@ impl Wieland
         rand | Farbe = {}.
         wenn i/fokus_sichtbar { rand = ego/Farbe(/Fokusring). }
         prozent | Text = AnteilText(ego; D64(benutzt); D64(grenze)).
-        maler | *dyn Maler = Bilddaten(ego; RingInhalt; { /anteil = Annäherung(ego; ego/KennungAus(id; »anteil«); anteil; DAUER_ÖFFNEN); /bahn = ego/Farbe(/SteuerBahn); /farbe = ego/Farbe(ton) }).
+        ## ein Ring, der sich füllt
+        maler |= MalerAus(ego; (z | *Zeichner; r | Rechteck)
+            mit (anteil = Annäherung(ego; ego/KennungAus(id; »anteil«); anteil; DAUER_ÖFFNEN); bahn = ego/Farbe(/SteuerBahn); farbe = ego/Farbe(ton))
+        {
+            mx | D32 = r/x + r/breite * 0,5.
+            my | D32 = r/y + r/höhe * 0,5.
+            radius | D32 = Min(r/breite; r/höhe) * 0,5 - 1,5.
+            z/Bogen(mx; my; radius; 3,0; 0,0; D32(TAU); bahn; /Gerade).
+            ende | Linienende = /Rund.
+            wenn anteil >= 1,0 { ende = /Gerade. }
+            wenn anteil > 0,0 { z/Bogen(mx; my; radius; 3,0; 0,0 - D32(TAU) * 0,25; D32(TAU) * Min(anteil; 1,0); farbe; ende). }
+        }).
         mit ego/Zeile({
             /kennung = id; /interaktiv = wahr; /fokussierbar = wahr; /höhe = /Punkt(28,0); /quer = /Mitte; /abstand = 6,0; /innen = { /anfang = 7,0; /ende = 8,0 };
             /dekor = { /füllung = MitAlpha(ego/Farbe(/Schweben); ego/Schweben(id; i/schwebt)); /radius = 8,0; /rand_farbe = rand; /rand_breite = 2,0 }
@@ -486,28 +476,6 @@ AnwesenheitStil || schablone
     pegel | D32.
 }
 
-##* Drei Balken, die mit der Stimme gehen
-PegelInhalt || schablone
-{
-    pegel | D32.
-    zeit | D64.
-    farbe | Farbe.
-}
-
-impl Maler für PegelInhalt
-{
-    Male || (*ego; z | *Zeichner; r | Rechteck)
-    {
-        für k | 0..3
-        {
-            ## jeder Balken schwingt etwas anders, still sind alle Punkte
-            schwung | D32 = 0,7 + 0,3 * Sin(D32(ego/zeit * (7,0 + D64(k) * 2,3)) + D32(k)).
-            h | D32 = Max(r/höhe * Begrenze(ego/pegel; 0,0; 1,0) * schwung; 3,0).
-            z/RundRechteck({ /x = r/x + D32(k) * 5,0; /y = r/y + (r/höhe - h) * 0,5; /breite = 3,0; /höhe = h }; 1,5; ego/farbe).
-        }
-    }
-}
-
 impl Wieland
 {
     ##* Wer gerade mit dabei ist, mit Bild oder Anfangsbuchstaben in einem Ring seiner Farbe und dem Namen als Kurzinfo.
@@ -581,7 +549,17 @@ impl Wieland
                 wenn stil/sprecher >= 0 ∧ N64(stil/sprecher) < anwesende/länge
                 {
                     wenn ¬ego/palette/reduzierte_bewegung { ego/Animiert(). }
-                    maler | *dyn Maler = Bilddaten(ego; PegelInhalt; { /pegel = stil/pegel; /zeit = ego/zeit; /farbe = ego/Farbe(/Erfolg) }).
+                    ## drei Balken, die mit der Stimme gehen
+                    maler |= MalerAus(ego; (z | *Zeichner; r | Rechteck) mit (pegel = stil/pegel; zeit = ego/zeit; farbe = ego/Farbe(/Erfolg))
+                    {
+                        für k | 0..3
+                        {
+                            ## jeder Balken schwingt etwas anders, still sind alle Punkte
+                            schwung | D32 = 0,7 + 0,3 * Sin(D32(zeit * (7,0 + D64(k) * 2,3)) + D32(k)).
+                            h | D32 = Max(r/höhe * Begrenze(pegel; 0,0; 1,0) * schwung; 3,0).
+                            z/RundRechteck({ /x = r/x + D32(k) * 5,0; /y = r/y + (r/höhe - h) * 0,5; /breite = 3,0; /höhe = h }; 1,5; farbe).
+                        }
+                    }).
                     ego/Blatt({ /breite = /Punkt(13,0); /höhe = /Punkt(14,0); /maler = /Etwas(maler) }).
                     ego/Abstand(7,0).
                     ego/Textblatt(anwesende[N64(stil/sprecher)]/name; { /rolle = /Mittel; /größe = t/text_sm }; ego/Farbe(/Vordergrund)).

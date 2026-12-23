@@ -88,49 +88,6 @@ KommentarErgebnis || schablone
     antworten | Bool.
 }
 
-##* Drei Punkte, die nacheinander hüpfen
-TippInhalt || schablone
-{
-    zeit | D64.
-    ruhig | Bool.
-    farbe | Farbe.
-}
-
-impl Maler für TippInhalt
-{
-    Male || (*ego; z | *Zeichner; r | Rechteck)
-    {
-        für k | 0..3
-        {
-            hub | D32 = 0,0.
-            wenn ¬ego/ruhig
-            {
-                p | D64 = ego/zeit * 1,1 - D64(k) * 0,16.
-                p = p - Boden(p).
-                wenn p < 0,5 { hub = Sin(D32(p) * 2,0 * PI). }
-            }
-            z/Kreis(r/x + 3,5 + D32(k) * 9,0; r/y + r/höhe * 0,5 - hub * 3,5; 3,0; MitAlpha(ego/farbe; 0,55 + hub * 0,45)).
-        }
-    }
-}
-
-##* Die Linie, die eine Antwort mit ihrem Kommentar verbindet
-AntwortLinie || schablone
-{
-    farbe | Farbe.
-}
-
-impl Maler für AntwortLinie
-{
-    Male || (*ego; z | *Zeichner; r | Rechteck)
-    {
-        x | D32 = r/x + KOPFBILD_GRÖSSE * 0,5.
-        z/Linie(x; r/y - 14,0; x; r/y + 7,0; 1,5; ego/farbe).
-        z/Bogen(x + 8,0; r/y + 7,0; 8,0; 1,5; PI * 0,5; PI * 0,5; ego/farbe).
-        z/Linie(x + 8,0; r/y + 15,0; r/x + r/breite - 6,0; r/y + 15,0; 1,5; ego/farbe).
-    }
-}
-
 impl Wieland
 {
     ##* Das Bild einer Person als Kreis; ohne `bild` ihre Anfangsbuchstaben auf einer Farbe, die aus dem Namen folgt
@@ -233,7 +190,21 @@ impl Wieland
     {
         ruhig | Bool = ego/palette/reduzierte_bewegung.
         wenn ¬ruhig { ego/Animiert(). }
-        maler | *dyn Maler = Bilddaten(ego; TippInhalt; { /zeit = ego/zeit; /ruhig = ruhig; /farbe = ego/Farbe(/TextSekundär) }).
+        ## drei Punkte, die nacheinander hüpfen
+        maler |= MalerAus(ego; (z | *Zeichner; r | Rechteck) mit (zeit = ego/zeit; ruhig; farbe = ego/Farbe(/TextSekundär))
+        {
+            für k | 0..3
+            {
+                hub | D32 = 0,0.
+                wenn ¬ruhig
+                {
+                    p | D64 = zeit * 1,1 - D64(k) * 0,16.
+                    p = p - Boden(p).
+                    wenn p < 0,5 { hub = Sin(D32(p) * 2,0 * PI). }
+                }
+                z/Kreis(r/x + 3,5 + D32(k) * 9,0; r/y + r/höhe * 0,5 - hub * 3,5; 3,0; MitAlpha(farbe; 0,55 + hub * 0,45)).
+            }
+        }).
         mit ego/Zeile({ /breite = /Füllen; /quer = /Mitte; /abstand = 8,0; /außen = { /oben = 10,0 } })
         {
             ego/Kopfbild(name; KOPFBILD_GRÖSSE; bild).
@@ -256,7 +227,14 @@ impl Wieland
             {
                 wenn stil/tiefe > 0
                 {
-                    maler | *dyn Maler = Bilddaten(ego; AntwortLinie; { /farbe = ego/Farbe(/Rahmen) }).
+                    ## die Linie zum Kommentar, auf den geantwortet wird
+                    maler |= MalerAus(ego; (z | *Zeichner; r | Rechteck) mit (farbe = ego/Farbe(/Rahmen))
+                    {
+                        x | D32 = r/x + KOPFBILD_GRÖSSE * 0,5.
+                        z/Linie(x; r/y - 14,0; x; r/y + 7,0; 1,5; farbe).
+                        z/Bogen(x + 8,0; r/y + 7,0; 8,0; 1,5; PI * 0,5; PI * 0,5; farbe).
+                        z/Linie(x + 8,0; r/y + 15,0; r/x + r/breite - 6,0; r/y + 15,0; 1,5; farbe).
+                    }).
                     ego/Blatt({ /breite = /Punkt(30,0); /höhe = /Punkt(KOPFBILD_GRÖSSE); /maler = /Etwas(maler) }).
                 }
                 ego/Kopfbild(autor; KOPFBILD_GRÖSSE; stil/bild).
@@ -375,17 +353,6 @@ impl MitRahmen für FaltRahmen
     }
 }
 
-##* Die Linie links neben aufgeklapptem Inhalt
-FaltLinie || schablone
-{
-    farbe | Farbe.
-}
-
-impl Maler für FaltLinie
-{
-    Male || (*ego; z | *Zeichner; r | Rechteck) { z/RundRechteck({ /x = r/x - 12,0; /y = r/y; /breite = 2,0; /höhe = r/höhe }; 1,0; ego/farbe). }
-}
-
 ÜberlegungStil || schablone
 {
     ##* Er denkt noch: der Kopf schimmert, der Inhalt ist offen und klappt zu, sobald es endet
@@ -452,7 +419,11 @@ impl Wieland
         k | Kastenstil = { /art = /Spalte; /breite = /Füllen; /abstand = 8,0; /kennung = innen }.
         wenn einzug > 0,0
         {
-            maler | *dyn Maler = Bilddaten(ego; FaltLinie; { /farbe = ego/Farbe(/RahmenLeise) }).
+            ## die Linie links neben dem Inhalt
+            maler |= MalerAus(ego; (z | *Zeichner; r | Rechteck) mit (farbe = ego/Farbe(/RahmenLeise))
+            {
+                z/RundRechteck({ /x = r/x - 12,0; /y = r/y; /breite = 2,0; /höhe = r/höhe }; 1,0; farbe).
+            }).
             k/innen = { /anfang = einzug }.
             k/maler = /Etwas(maler).
         }
@@ -585,21 +556,6 @@ AgentenplanStil || schablone
     breite | Maß.
 }
 
-##* Die Verbindung von einem Schritt zum nächsten
-PlanLinie || schablone
-{
-    farbe | Farbe.
-}
-
-impl Maler für PlanLinie
-{
-    Male || (*ego; z | *Zeichner; r | Rechteck)
-    {
-        ## `r` ist die Zeile ohne ihren Innenabstand; das nächste Zeichen beginnt 12 Punkte darunter
-        wenn r/höhe > 10,0 { z/Linie(r/x + 8,0; r/y + 20,0; r/x + 8,0; r/y + r/höhe + 8,0; 1,5; ego/farbe). }
-    }
-}
-
 AgentenstatusStil || schablone
 {
     stand | Laufstand = /Läuft.
@@ -650,7 +606,12 @@ impl Wieland
                     }.
                     wenn k + 1 < schritte/länge
                     {
-                        maler | *dyn Maler = Bilddaten(ego; PlanLinie; { /farbe = ego/Farbe(/Rahmen) }).
+                        ## Die Verbindung zum nächsten Schritt. `r` ist die Zeile ohne ihren Innenabstand; das nächste Zeichen
+                        ## beginnt 12 Punkte darunter
+                        maler |= MalerAus(ego; (z | *Zeichner; r | Rechteck) mit (farbe = ego/Farbe(/Rahmen))
+                        {
+                            wenn r/höhe > 10,0 { z/Linie(r/x + 8,0; r/y + 20,0; r/x + 8,0; r/y + r/höhe + 8,0; 1,5; farbe). }
+                        }).
                         kasten/maler = /Etwas(maler).
                     }
                     mit ego/Kasten(kasten)

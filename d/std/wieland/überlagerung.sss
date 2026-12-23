@@ -109,23 +109,6 @@ MeldungsZustand || schablone
 ## So viele Meldungen stehen höchstens übereinander
 MELDUNGEN_MAX || 5.
 
-##* Die Anzeige unter den Tabs: eine feine Linie über die Breite und die gleitende Marke
-RegisterInhalt || schablone
-{
-    gleiter | GleiterInhalt.
-    spur | Farbe.
-}
-
-impl Maler für RegisterInhalt
-{
-    Male || (*ego; zeichner | *Zeichner; rechteck | Rechteck)
-    {
-        zeichner/Voll({ /x = rechteck/x; /y = rechteck/y + rechteck/höhe - 1,0; /breite = rechteck/breite; /höhe = 1,0 };
-                      ego/spur).
-        ego/gleiter/Male(zeichner; rechteck).
-    }
-}
-
 ##* Gibt die Meldungen eines Zustands zurück
 MeldungenFreigeben || (z | *MeldungsZustand)
 {
@@ -469,8 +452,12 @@ impl Wieland
             gleiter/füllung = ego/Farbe(/Akzent).
             gleiter/radius = 1,0.
             wenn stil/deaktiviert { gleiter/füllung = MitAlpha(gleiter/füllung; 0,5). }
-            inhalt | *RegisterInhalt = Bilddaten(ego; RegisterInhalt; { /gleiter = gleiter; /spur = ego/Farbe(/RahmenLeise) }).
-            maler | *dyn Maler = inhalt.
+            ## eine feine Linie über die Breite und die gleitende Marke
+            maler |= MalerAus(ego; (z | *Zeichner; r | Rechteck) mit (gleiter; spur = ego/Farbe(/RahmenLeise))
+            {
+                z/Voll({ /x = r/x; /y = r/y + r/höhe - 1,0; /breite = r/breite; /höhe = 1,0 }; spur).
+                gleiter/Male(z; r).
+            }).
             k | Kastenstil = {
                 /art = /Zeile; /breite = /Füllen; /abstand = 4,0; /kennung = basis; /maler = /Etwas(maler)
             }.

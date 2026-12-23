@@ -103,13 +103,6 @@ BitUmschalten || (maske | N64; stelle | N64) -> N64
     ergo maske + (1 <| stelle).
 }
 
-##* Malt ein kleines Kästchen mit Haken (Auswahlspalte des Datenrasters); ohne eigene Kennung
-KästchenInhalt || schablone
-{
-    stellung | Schaltstellung.
-    fläche, rand, zeichen | Farbe.
-}
-
 ## ---------------------------------------------------------------------------
 ## Virtuelle Liste
 ## ---------------------------------------------------------------------------
@@ -737,44 +730,25 @@ impl MitRahmen für DatenrasterRahmen
     }
 }
 
-impl KästchenInhalt
-{
-    Neu || (ui | *Wieland; stellung | Schaltstellung) -> KästchenInhalt
-    {
-        erg | KästchenInhalt = { /stellung = stellung; /fläche = ui/Farbe(/Fläche); /rand = ui/Farbe(/RahmenStark) }.
-        wenn stellung == /An
-        {
-            erg/fläche = ui/Farbe(/SteuerAktiv).
-            erg/rand = erg/fläche.
-            erg/zeichen = ui/Farbe(/SteuerZeichen).
-        }
-        ergo erg.
-    }
-}
-
-impl Maler für KästchenInhalt
-{
-    Male || (*ego; zeichner | *Zeichner; rechteck | Rechteck)
-    {
-        g | D32 = 16,0.
-        r | Rechteck = { /x = rechteck/x + (rechteck/breite - g) * 0,5; /y = rechteck/y + (rechteck/höhe - g) * 0,5;
-                         /breite = g; /höhe = g }.
-        zeichner/RundRechteck(r; 4,5; ego/fläche; 1,5; ego/rand).
-        wenn ego/stellung == /An
-        {
-            zeichner/Linie(r/x + 4,0; r/y + 8,5; r/x + 7,0; r/y + 11,5; 1,8; ego/zeichen).
-            zeichner/Linie(r/x + 7,0; r/y + 11,5; r/x + 12,0; r/y + 5,0; 1,8; ego/zeichen).
-        }
-    }
-}
-
 impl Wieland
 {
     ##* Ein Kästchen ohne eigene Kennung (die Fläche drumherum nimmt die Klicks)
     Kästchenblatt || (*ego; stellung | Schaltstellung)
     {
-        m | *KästchenInhalt = Bilddaten(ego; KästchenInhalt; KästchenInhalt/Neu(ego; stellung)).
-        maler | *dyn Maler = m.
+        an | Bool = stellung == /An.
+        fläche | Farbe = ego/Farbe(/Fläche).
+        rand | Farbe = ego/Farbe(/RahmenStark).
+        wenn an { fläche = ego/Farbe(/SteuerAktiv). rand = fläche. }
+        maler |= MalerAus(ego; (z | *Zeichner; f | Rechteck) mit (an; fläche; rand; zeichen = ego/Farbe(/SteuerZeichen))
+        {
+            r | Rechteck = { /x = f/x + (f/breite - 16,0) * 0,5; /y = f/y + (f/höhe - 16,0) * 0,5; /breite = 16,0; /höhe = 16,0 }.
+            z/RundRechteck(r; 4,5; fläche; 1,5; rand).
+            wenn an
+            {
+                z/Linie(r/x + 4,0; r/y + 8,5; r/x + 7,0; r/y + 11,5; 1,8; zeichen).
+                z/Linie(r/x + 7,0; r/y + 11,5; r/x + 12,0; r/y + 5,0; 1,8; zeichen).
+            }
+        }).
         ego/Blatt({ /breite = /Punkt(18,0); /höhe = /Punkt(18,0); /maler = /Etwas(maler) }).
     }
 

@@ -523,34 +523,20 @@ Randlage || variante(N8)
     Oben.
 }
 
-##* Malt eine feine Linie am unteren (oder oberen) Rand eines Kastens: Leisten haben keine eigene Fläche
-LeistenlinieInhalt || schablone
-{
-    farbe | Farbe.
-    lage | Randlage.
-    ##* Der Innenabstand des Kastens: ein Maler bekommt nur die Innenfläche, die Linie geht über die ganze Breite
-    innen | Ränder.
-}
-
-impl Maler für LeistenlinieInhalt
-{
-    Male || (*ego; zeichner | *Zeichner; rechteck | Rechteck)
-    {
-        r | Rechteck = Außenrechteck(rechteck; ego/innen).
-        y | D32 = r/y + r/höhe - 1,0.
-        wenn ego/lage == /Oben { y = r/y. }
-        zeichner/Voll({ /x = r/x; /y = y; /breite = r/breite; /höhe = 1,0 }; ego/farbe).
-    }
-}
-
 impl Wieland
 {
-    ##* Der Maler der Linie einer Leiste (in der Einzelbild-Arena)
+    ##* Der Maler der Linie einer Leiste (in der Einzelbild-Arena): Leisten haben keine eigene Fläche, nur eine feine Linie
+    ##* am unteren oder oberen Rand. `innen` ist der Innenabstand des Kastens. Ein Maler bekommt nur die Innenfläche, die
+    ##* Linie geht über die ganze Breite
     Leistenlinie || (*ego; lage | Randlage; innen | Ränder) -> Option[*dyn Maler]
     {
-        inhalt | *LeistenlinieInhalt = Bilddaten(ego; LeistenlinieInhalt; { /farbe = ego/Farbe(/RahmenLeise); /lage = lage; /innen = innen }).
-        maler | *dyn Maler = inhalt.
-        ergo /Etwas(maler).
+        ergo /Etwas(MalerAus(ego; (z | *Zeichner; fläche | Rechteck) mit (farbe = ego/Farbe(/RahmenLeise); lage; innen)
+        {
+            r | Rechteck = Außenrechteck(fläche; innen).
+            y | D32 = r/y + r/höhe - 1,0.
+            wenn lage == /Oben { y = r/y. }
+            z/Voll({ /x = r/x; /y = y; /breite = r/breite; /höhe = 1,0 }; farbe).
+        })).
     }
 
     ##* Die Zeile »Datei, Bearbeiten, Ansicht« einer Anwendung; die Menüs öffnet `l/Menü(titel)`. Ein Druck auf einen Titel

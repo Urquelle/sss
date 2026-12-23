@@ -445,27 +445,6 @@ impl Maler für KnotenVordergrundMaler
 ## Rahmen für Knoten-Inhalt, einzelnen Knoten und Knoten-Editor
 ## ---------------------------------------------------------------------------
 
-## Der Knotenkopf: malt innerhalb des Rahmens und mit dessen oberen Rundungen, so umschließt der Rahmen (auch der der
-## Auswahl) den ganzen Knoten; darunter eine Trennlinie
-KnotenKopfMaler || schablone
-{
-    füllung, linie | Farbe.
-    ## Rahmenbreite und Radius des Knotens
-    rand, radius | D32.
-}
-
-impl Maler für KnotenKopfMaler
-{
-    Male || (*ego; z | *Zeichner; r | Rechteck)
-    {
-        innen | D32 = Max(ego/radius - ego/rand; 0,0).
-        b | D32 = Max(r/breite - 2,0 * ego/rand; 0,0).
-        z/RundRechteckEcken({ /x = r/x + ego/rand; /y = r/y + ego/rand; /breite = b; /höhe = r/höhe - ego/rand };
-                            innen; innen; 0,0; 0,0; ego/füllung).
-        z/Rechteck({ /x = r/x + ego/rand; /y = r/y + r/höhe - 1,0; /breite = b; /höhe = 1,0 }; ego/linie).
-    }
-}
-
 ##* Eingebetteter Wieland-Inhalt innerhalb eines Knotens (`mit kn/Inhalt() { ... }`)
 KnotenInhaltRahmen || schablone
 {
@@ -699,14 +678,20 @@ impl KnoteneditorRahmen
             /dekor = { /füllung = ui/palette/Farbe(/Fläche); /rand_farbe = rand; /rand_breite = rb; /radius = KNOTEN_RADIUS; /erhebung = erh }
         }).
 
-        ## Knotenkopf
-        km | *KnotenKopfMaler = Bilddaten(ui; KnotenKopfMaler; {
-            /füllung = kopf_f; /linie = ui/palette/Farbe(/Rahmen); /rand = rb; /radius = KNOTEN_RADIUS
+        ## Der Knotenkopf malt innerhalb des Rahmens und mit dessen oberen Rundungen, so umschließt der Rahmen (auch der
+        ## der Auswahl) den ganzen Knoten; darunter eine Trennlinie
+        kopf_maler |= MalerAus(ui; (z | *Zeichner; r | Rechteck)
+            mit (füllung = kopf_f; linie = ui/palette/Farbe(/Rahmen); rand = rb)
+        {
+            innen | D32 = Max(KNOTEN_RADIUS - rand; 0,0).
+            b | D32 = Max(r/breite - 2,0 * rand; 0,0).
+            z/RundRechteckEcken({ /x = r/x + rand; /y = r/y + rand; /breite = b; /höhe = r/höhe - rand };
+                                innen; innen; 0,0; 0,0; füllung).
+            z/Rechteck({ /x = r/x + rand; /y = r/y + r/höhe - 1,0; /breite = b; /höhe = 1,0 }; linie).
         }).
-        kdyn | *dyn Maler = km.
         mit ui/Zeile({
             /breite = /Füllen;
-            /maler = /Etwas(kdyn)
+            /maler = /Etwas(kopf_maler)
         })
         {
             ## Der Abstand liegt am Titel: ein Maler bekommt nur die Fläche innerhalb des Innenabstands

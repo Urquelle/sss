@@ -1343,23 +1343,6 @@ impl Maler für RingMaler
     }
 }
 
-##* Der Balken unter einem Namen der Legende: der Anteil gegen den größten
-AnteilMaler || schablone
-{
-    anteil | D32.
-    bahn, farbe | Farbe.
-}
-
-impl Maler für AnteilMaler
-{
-    Male || (*ego; z | *Zeichner; r | Rechteck)
-    {
-        z/RundRechteck(r; r/höhe * 0,5; ego/bahn).
-        b | D32 = r/breite * Begrenze(ego/anteil; 0,0; 1,0).
-        wenn b > 0,5 { z/RundRechteck({ /x = r/x; /y = r/y; /breite = Max(b; r/höhe); /höhe = r/höhe }; r/höhe * 0,5; ego/farbe). }
-    }
-}
-
 ## ---------------------------------------------------------------------------
 ## 8. Funkenlinie
 ## ---------------------------------------------------------------------------
@@ -1686,8 +1669,14 @@ impl Wieland
                         wenn d/gezeigt >= 0 ∧ N64(d/gezeigt) != k { a = 1,0 - 0,45 * d/schweb. }
                         anteil | D32 = 0,0.
                         wenn größter > 0,0 { anteil = posten[k]/wert : größter * d/auftritt. }
-                        am | *AnteilMaler = Bilddaten(ego; AnteilMaler; { /anteil = anteil; /bahn = LeerFarbe(ego); /farbe = MitAlpha(farben[k]; a) }).
-                        balken | *dyn Maler = am.
+                        ## der Balken unter dem Namen: der Anteil gegen den größten
+                        balken |= MalerAus(ego; (z | *Zeichner; r | Rechteck)
+                            mit (anteil; bahn = LeerFarbe(ego); farbe = MitAlpha(farben[k]; a))
+                        {
+                            z/RundRechteck(r; r/höhe * 0,5; bahn).
+                            b | D32 = r/breite * Begrenze(anteil; 0,0; 1,0).
+                            wenn b > 0,5 { z/RundRechteck({ /x = r/x; /y = r/y; /breite = Max(b; r/höhe); /höhe = r/höhe }; r/höhe * 0,5; farbe). }
+                        }).
                         mit ego/Spalte({ /breite = /Füllen; /abstand = 6,0 })
                         {
                             mit ego/Zeile({ /breite = /Füllen; /abstand = 16,0; /haupt = /Verteilen })

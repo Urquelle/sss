@@ -807,27 +807,6 @@ impl Maler für SaatMaler
     }
 }
 
-##* Ein Würfel mit fünf Augen
-WürfelMaler || schablone
-{
-    farbe | Farbe.
-}
-
-impl Maler für WürfelMaler
-{
-    Male || (*ego; z | *Zeichner; r | Rechteck)
-    {
-        z/RundRechteck(r; 3,5; {}; 1,5; ego/farbe).
-        für k | 0..5
-        {
-            x | D32 = 0,5.
-            y | D32 = 0,5.
-            wenn k < 4 { x = 0,3 + D32(k % 2) * 0,4. y = 0,3 + D32(k : 2) * 0,4. }
-            z/Kreis(r/x + r/breite * x; r/y + r/höhe * y; 1,3; ego/farbe).
-        }
-    }
-}
-
 impl Wieland
 {
     ##* Die Saat eines Zufallslaufs: Der Würfel wirft eine neue, das Schloss hält sie fest (dann ruht der Würfel). Mit Fokus
@@ -903,7 +882,18 @@ impl Wieland
                 ego/Textblatt(wort; { /größe = t/text_xs }; ego/Farbe(/TextGedämpft); { /außen = { /ende = 4,0 } }).
                 farbe | Farbe = ego/Farbe(/TextSekundär).
                 wenn *fest { farbe = MitAlpha(farbe; 0,4). }
-                würfel | *dyn Maler = Bilddaten(ego; WürfelMaler; { /farbe = farbe }).
+                ## ein Würfel mit fünf Augen
+                würfel |= MalerAus(ego; (z | *Zeichner; r | Rechteck) mit (farbe)
+                {
+                    z/RundRechteck(r; 3,5; {}; 1,5; farbe).
+                    für k | 0..5
+                    {
+                        x | D32 = 0,5.
+                        y | D32 = 0,5.
+                        wenn k < 4 { x = 0,3 + D32(k % 2) * 0,4. y = 0,3 + D32(k : 2) * 0,4. }
+                        z/Kreis(r/x + r/breite * x; r/y + r/höhe * y; 1,3; farbe).
+                    }
+                }).
                 wrand | Farbe = {}.
                 wenn wi/fokus_sichtbar { wrand = ego/Farbe(/Fokusring). }
                 mit ego/Zeile({

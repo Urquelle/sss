@@ -100,35 +100,19 @@ impl Wieland
                 /Nichts => {}
             }
         }
-        inhalt | *SeitenleistenInhalt = Bilddaten(ego; SeitenleistenInhalt; {
-            /gleiter = gleiter; /linie = ego/Farbe(/RahmenLeise); /innen = Ränder/Gleich(8,0)
+        ## Linie rechts und die gleitende Hervorhebung; der Gleiter liegt relativ zum ganzen Kasten
+        maler |= MalerAus(ego; (z | *Zeichner; innen | Rechteck) mit (gleiter; linie = ego/Farbe(/RahmenLeise))
+        {
+            r | Rechteck = Außenrechteck(innen; Ränder/Gleich(8,0)).
+            z/Voll({ /x = r/x + r/breite - 1,0; /y = r/y; /breite = 1,0; /höhe = r/höhe }; linie).
+            wenn gleiter/höhe > 0,0 { gleiter/Male(z; r). }
         }).
-        maler | *dyn Maler = inhalt.
         k | Kastenstil = {
             /art = /Spalte; /breite = /Punkt(breite); /höhe = /Füllen; /innenabstand = 8,0; /abstand = 2,0;
             /kennung = id; /maler = /Etwas(maler)
         }.
         ego/anordnung/Öffne(k).
         ergo { /ui = ego; /zustand = z; /kennung = id; /schmal = stil/schmal }.
-    }
-}
-
-##* Die Fläche einer Seitenleiste: Linie rechts und die gleitende Hervorhebung
-SeitenleistenInhalt || schablone
-{
-    gleiter | GleiterInhalt.
-    linie | Farbe.
-    ##* Der Innenabstand der Leiste (der Gleiter liegt relativ zum ganzen Kasten)
-    innen | Ränder.
-}
-
-impl Maler für SeitenleistenInhalt
-{
-    Male || (*ego; zeichner | *Zeichner; rechteck | Rechteck)
-    {
-        r | Rechteck = Außenrechteck(rechteck; ego/innen).
-        zeichner/Voll({ /x = r/x + r/breite - 1,0; /y = r/y; /breite = 1,0; /höhe = r/höhe }; ego/linie).
-        wenn ego/gleiter/höhe > 0,0 { ego/gleiter/Male(zeichner; r). }
     }
 }
 
@@ -651,28 +635,6 @@ Fortschrittsart || variante(N8)
     Unbestimmt.
 }
 
-##* Der gleitende Abschnitt eines unbestimmten Fortschritts
-UnbestimmtInhalt || schablone
-{
-    phase | D32.
-    spur, farbe | Farbe.
-}
-
-impl Maler für UnbestimmtInhalt
-{
-    Male || (*ego; zeichner | *Zeichner; rechteck | Rechteck)
-    {
-        r | D32 = rechteck/höhe * 0,5.
-        zeichner/RundRechteck(rechteck; r; ego/spur).
-        b | D32 = rechteck/breite * 0,35.
-        x | D32 = rechteck/x - b + (rechteck/breite + b) * ego/phase.
-        mit zeichner/Beschneide(rechteck)
-        {
-            zeichner/RundRechteck({ /x = x; /y = rechteck/y; /breite = b; /höhe = rechteck/höhe }; r; ego/farbe).
-        }
-    }
-}
-
 ##* Eine offene Statusleiste; ihre Teile sind Methoden (`s/Text`, `s/Eintrag`, `s/Fortschritt`, `s/Dehner`)
 StatusleistenRahmen || schablone
 {
@@ -788,10 +750,16 @@ impl StatusleistenRahmen
                     phase = D32(ui/zeit : 1,4 - Boden(ui/zeit : 1,4)).
                     ui/Animiert().
                 }
-                inhalt | *UnbestimmtInhalt = Bilddaten(ui; UnbestimmtInhalt; {
-                    /phase = phase; /spur = ui/Farbe(/SteuerBahn); /farbe = ui/Farbe(/Akzent)
+                ## der gleitende Abschnitt
+                maler |= MalerAus(ui; (z | *Zeichner; r | Rechteck)
+                    mit (phase; spur = ui/Farbe(/SteuerBahn); farbe = ui/Farbe(/Akzent))
+                {
+                    radius | D32 = r/höhe * 0,5.
+                    z/RundRechteck(r; radius; spur).
+                    b | D32 = r/breite * 0,35.
+                    x | D32 = r/x - b + (r/breite + b) * phase.
+                    mit z/Beschneide(r) { z/RundRechteck({ /x = x; /y = r/y; /breite = b; /höhe = r/höhe }; radius; farbe). }
                 }).
-                maler | *dyn Maler = inhalt.
                 ui/Blatt({ /breite = /Punkt(64,0); /höhe = /Punkt(4,0); /maler = /Etwas(maler) }).
             }
             sonst
