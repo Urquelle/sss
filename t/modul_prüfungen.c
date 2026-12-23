@@ -117,7 +117,7 @@ modul_prüfer_alle_prüfungen_ausführen(SPF_schöpfer_t* schöpfer, Modul_Prüf
     modul_prüfer_ausführen(schöpfer, prüfer, bis_text("Modul #programmparameter: ein Wert im ganzen Programm (sss-by8.3)"), modul_prüfer_programmparameter_prüfen, ausgabe);
     modul_prüfer_ausführen(schöpfer, prüfer, bis_text("Modul #programmparameter: Fehlermeldungen (sss-by8.3)"), modul_prüfer_programmparameter_fehler_prüfen, ausgabe);
     modul_prüfer_ausführen(schöpfer, prüfer, bis_text("Modul #lokal: Zugriff von außen (sss-by8.4)"), modul_prüfer_lokaler_zugriff_prüfen, ausgabe);
-    modul_prüfer_ausführen(schöpfer, prüfer, bis_text("Modul #lokal #import, Vorgaben eines Vertrags, #lade der Bibliothek (sss-by8.8)"), modul_prüfer_lokaler_import_prüfen, ausgabe);
+    modul_prüfer_ausführen(schöpfer, prüfer, bis_text("Modul: Importe sind privat, Vorgaben eines Vertrags, #lade der Bibliothek (sss-by8.8, sss-by8.10)"), modul_prüfer_lokaler_import_prüfen, ausgabe);
     modul_prüfer_ausführen(schöpfer, prüfer, bis_text("Modul #lokal: Typen in sichtbaren Signaturen, falsche Stellen (sss-by8.4)"), modul_prüfer_lokale_typen_prüfen, ausgabe);
 }
 
@@ -439,7 +439,7 @@ modul_prüfer_generische_typen_aus_modulen_prüfen(SPF_schöpfer_t* schöpfer, M
         },
         {
             .pfad = "gen/wrapper.sss",
-            .inhalt = "G || #import »ring.sss«.\n",
+            .inhalt = "G || #import »ring.sss«.\nGib || () -> G/Ring[G32; 3] { ergo G/Mache(). }\n",
             .lese_anzahl = 0,
         },
         {
@@ -470,7 +470,7 @@ modul_prüfer_generische_typen_aus_modulen_prüfen(SPF_schöpfer_t* schöpfer, M
         "Ausführen || () -> G32\n"
         "{\n"
         "    r1 | G/Ring[G32; 3] = G/Mache().\n"
-        "    r2 | W/G/Ring[G32; G/GRÖSSE] = r1.\n"
+        "    r2 | G/Ring[G32; G/GRÖSSE] = r1. r2 = W/Gib().\n"
         "    r3 | G/Ring3[G32] = r2.\n"
         "    e  | G/Ring[G32; 3]/Element = r3/daten[0].\n"
         "    b  | G/Box = { /wert = e }.\n"
@@ -593,7 +593,7 @@ modul_prüfer_parameter_ausprägungen_prüfen(SPF_schöpfer_t* schöpfer, Modul_
         {
             // Dieselbe Ausprägung aus einer anderen Datei
             .pfad = "mp/zwei.sss",
-            .inhalt = "M || #import »m.sss« { /TIEFE = 8 }.\n",
+            .inhalt = "M || #import »m.sss« { /TIEFE = 8 }.\nGib || () -> M/P { ergo {}. }\n",
             .lese_anzahl = 0,
         },
     };
@@ -612,7 +612,7 @@ modul_prüfer_parameter_ausprägungen_prüfen(SPF_schöpfer_t* schöpfer, Modul_
         "Ausführen || () -> G32\n"
         "{\n"
         "    a | A/P = {}. d | D/P = a.\n"
-        "    b | B/P = {}. c | C/P = b. z | Z/M/P = b.\n"
+        "    b | B/P = {}. c | C/P = b. b = Z/Gib().\n"
         "    ergo 0.\n"
         "}\n",
         true,
@@ -737,7 +737,7 @@ modul_prüfer_typparameter_ausprägungen_prüfen(SPF_schöpfer_t* schöpfer, Mod
             .inhalt = "T || #import »t.sss«.\n#parameter (E | typ | T/Z = T/P; N | N64 = 2).\n"
                       "K || schablone { w | [N]E. }\n",
         },
-        { .pfad = "mt/zwei.sss", .inhalt = "T || #import »t.sss«.\nM || #import »m.sss« { /N = 2; /E = T/P }.\n" },
+        { .pfad = "mt/zwei.sss", .inhalt = "T || #import »t.sss«.\nM || #import »m.sss« { /N = 2; /E = T/P }.\nGib || () -> M/K { ergo {}. }\n" },
         { .pfad = "mt/g.sss", .inhalt = "#lade »m.sss«\nX || (k | K) -> N64 { ergo k/w/länge. }\n" },
     };
     SPF_schöpfer_t lokal = qs_modul_schöpfer_neu(schöpfer->pspeicher, dateien, 4);
@@ -753,8 +753,8 @@ modul_prüfer_typparameter_ausprägungen_prüfen(SPF_schöpfer_t* schöpfer, Mod
         "G || #import »g.sss«.\n"
         "P || schablone { x | G32. }\n"
         "Q || typ = P.\n"
-        "impl T/Z für P { W || (*ego) -> G32 { ergo D/T/Z/W(ego) - ego/x. } }\n"
-        "Ausführen || () -> G32 { c | C/K = {}. d | D/K = c. a | A/K = {}. z | Z/M/K = a. ergo 0. }\n",
+        "impl T/Z für P { W || (*ego) -> G32 { ergo T/Z/W(ego) - ego/x. } }\n"
+        "Ausführen || () -> G32 { c | C/K = {}. d | D/K = c. a | A/K = Z/Gib(). ergo 0. }\n",
         true,
         NULL);
     TEST_ANNAHME_GL_G32(0, bis_feld_anzahl(sem->diagnostik->meldungen), "Typen als Parameter müssen fehlerfrei sein");
@@ -869,7 +869,8 @@ modul_prüfer_typparameter_fehler_prüfen(SPF_schöpfer_t* schöpfer, Modul_Prü
     return prüfung_ergebnis_erfolg();
 }
 
-// Bringt ein `#import` ohne Namen eine Datei schon mit, zählt ihr `#lade` nicht noch einmal
+// Bringt ein `#import` ohne Namen eine Datei schon mit, zählt ihr `#lade` nicht noch einmal. Was das Modul seinerseits
+// importiert, bringt es nicht mit
 Prüfung_Ergebnis
 modul_prüfer_lade_und_import_prüfen(SPF_schöpfer_t* schöpfer, Modul_Prüfer* prüfer)
 {
@@ -881,7 +882,7 @@ modul_prüfer_lade_und_import_prüfen(SPF_schöpfer_t* schöpfer, Modul_Prüfer*
                     "Neu || () -> Ding { d | Ding = {}. ergo d. }\n#umgebung stufe | G32 = 7.\n" },
         { .pfad = "li/teil.sss", .inhalt = "ZUSATZ || 2.\nHilfe || (x | G32) -> G32 { ergo x + 1. }\n" },
         { .pfad = "li/b.sss", .inhalt = "#import »a.sss«.\nZeig || (d | Ding) -> G32 { x | Ding = d. ergo x/Erster() + Hilfe(1). }\n" },
-        { .pfad = "li/c.sss", .inhalt = "#import »b.sss«.\nWeiter || (d | Ding) -> G32 { ergo Zeig(d). }\n" },
+        { .pfad = "li/c.sss", .inhalt = "#import »a.sss«.\n#import »b.sss«.\nWeiter || (d | Ding) -> G32 { ergo Zeig(d). }\n" },
         { .pfad = "li/par.sss", .inhalt = "#parameter (TIEFE | N64 = 4).\nTief || () -> N64 { ergo TIEFE. }\n" },
         { .pfad = "li/modul.sss", .inhalt = "M || #import »teil.sss«.\n" },
     };
@@ -891,25 +892,30 @@ modul_prüfer_lade_und_import_prüfen(SPF_schöpfer_t* schöpfer, Modul_Prüfer*
         const char* rumpf;
         const char* fehler; // NULL: keine Meldung
     } fälle[] = {
-        { "#lade »a.sss«\n#import »b.sss«.", "ergo Zeig(Neu()) + umgebung/stufe.", NULL },
-        { "#import »b.sss«.\n#lade »a.sss«", "ergo Zeig(Neu()) + umgebung/stufe.", NULL },
+        { "#lade »a.sss«\n#import »a.sss«.\n#import »b.sss«.", "ergo Zeig(Neu()) + umgebung/stufe.", NULL },
+        { "#import »b.sss«.\n#import »a.sss«.\n#lade »a.sss«", "ergo Zeig(Neu()) + umgebung/stufe.", NULL },
         { "#lade »a.sss«\n#import »a.sss«.", "ergo Neu()/wert[0].", NULL },
         { "#lade »a.sss«\n#lade »b.sss«", "ergo Zeig(Neu()).", NULL },
-        { "#lade »a.sss«\n#import »c.sss«.", "ergo Weiter(Neu()).", NULL },
-        { "#lade »teil.sss«\n#import »c.sss«.", "ergo Hilfe(Weiter(Neu())).", NULL },
+        { "#lade »a.sss«\n#import »a.sss«.\n#import »c.sss«.", "ergo Weiter(Neu()).", NULL },
+        { "#lade »teil.sss«\n#import »a.sss«.\n#import »c.sss«.", "ergo Hilfe(Weiter(Neu())).", NULL },
         { "#lade »a.sss«\nB || #import »b.sss«.", "d | Ding = Neu(). ergo d/Erster().", NULL },
         // Bedingungen und Konstanten werden vor den Importen ausgewertet
-        { "#lade »a.sss«\n#import »b.sss«.\n#wenn FELDER == 5 { X || 1. }", "ergo X + Zeig(Neu()).", NULL },
-        { "#lade »a.sss«\n#import »b.sss«.\nX || FELDER * 2.", "f | [X]G32 = {}. ergo f[0].", NULL },
-        { "#wenn 1 == 1 { #lade »a.sss« }\n#import »b.sss«.", "ergo Zeig(Neu()).", NULL },
-        { "#lade »a.sss«\n#wenn FELDER == 5 { #import »b.sss«. }", "ergo Zeig(Neu()).", NULL },
-        // Derselbe Modulname für dasselbe Modul
+        { "#lade »a.sss«\n#import »a.sss«.\n#import »b.sss«.\n#wenn FELDER == 5 { X || 1. }", "ergo X + Zeig(Neu()).", NULL },
+        { "#lade »a.sss«\n#import »a.sss«.\n#import »b.sss«.\nX || FELDER * 2.", "f | [X]G32 = {}. ergo f[0].", NULL },
+        { "#wenn 1 == 1 { #lade »a.sss« }\n#import »a.sss«.\n#import »b.sss«.", "ergo Zeig(Neu()).", NULL },
+        { "#lade »a.sss«\n#wenn FELDER == 5 { #import »a.sss«. #import »b.sss«. }", "ergo Zeig(Neu()).", NULL },
+        // Was ein Modul importiert, stößt nirgends an: weder an ein #lade noch an einen eigenen Namen
+        { "#lade »teil.sss«\n#import »c.sss«.", "ergo Hilfe(1).", NULL },
+        { "#import »b.sss«.\nDing || schablone { x | G32. }", "d | Ding = { /x = 1 }. ergo d/x.", NULL },
         { "#import »modul.sss«.\nM || #import »teil.sss«.", "ergo M/Hilfe(1).", NULL },
+        { "#import »modul.sss«.\nM || #import »par.sss«.", "ergo G32(M/Tief()).", NULL },
+        // Derselbe Modulname für dasselbe Modul, aus zwei Dateien eines Moduls
+        { "#lade »modul.sss«\nM || #import »teil.sss«.", "ergo M/Hilfe(1).", NULL },
         { "#lade »par.sss«\n#import »par.sss«.", "ergo G32(Tief()).", NULL },
         // Weiterhin Fehler: ein eigener gleicher Name, andere Parameterwerte, ein anderes Modul gleichen Namens
         { "#lade »a.sss«\n#import »b.sss«.\nDing || schablone { x | G32. }", "ergo 0.", "'Ding' ist bereits vorhanden" },
         { "#lade »par.sss«\n#import »par.sss« { /TIEFE = 9 }.", "ergo 0.", "'Tief' ist bereits vorhanden" },
-        { "#import »modul.sss«.\nM || #import »par.sss«.", "ergo 0.", "'M' ist bereits vorhanden" },
+        { "#lade »modul.sss«\nM || #import »par.sss«.", "ergo 0.", "'M' ist bereits vorhanden" },
     };
     for (g32 i = 0; i < (g32)(sizeof(fälle) / sizeof(fälle[0])); ++i)
     {
@@ -1137,7 +1143,7 @@ modul_prüfer_lokaler_zugriff_prüfen(SPF_schöpfer_t* schöpfer, Modul_Prüfer*
         { .pfad = "lk/k.sss", .inhalt = "T || schablone { x | G32. }\n" },
         {
             .pfad = "lk/m.sss",
-            .inhalt = "#lokal K || #import »k.sss«.\n"
+            .inhalt = "K || #import »k.sss«.\n"
                       "#parameter (#lokal TIEFE | N64 = 2).\n"
                       "#lokal PUFFER || 4.\n"
                       "#lokal\n{\n"
@@ -1150,7 +1156,7 @@ modul_prüfer_lokaler_zugriff_prüfen(SPF_schöpfer_t* schöpfer, Modul_Prüfer*
         },
         // Mit `#lade` verbundene Dateien sind ein Modul
         { .pfad = "lk/l.sss", .inhalt = "#lade »m.sss«\nAuch || () -> G32 { ergo F(PUFFER). }\n" },
-        { .pfad = "lk/s.sss", .inhalt = "K || #import »k.sss«.\n#lokal K2 || #import »k.sss«.\n" },
+        { .pfad = "lk/s.sss", .inhalt = "K || #import »k.sss«.\nA || typ = K/T.\n" },
     };
     static const char benannt[] = "M || #import »m.sss«.";
     static const char unbenannt[] = "#import »m.sss«.";
@@ -1166,7 +1172,7 @@ modul_prüfer_lokaler_zugriff_prüfen(SPF_schöpfer_t* schöpfer, Modul_Prüfer*
         { "#lade »m.sss«", "h | Hilfs = {}. #ausgabe F(PUFFER) + g + h/x #ausgabe TIEFE k | K/T = {}.", 0 },
         { "L || #import »l.sss«.", "#ausgabe L/Auch()", 0 },
         { "#import »m.sss«.\nPUFFER || 1.\nF || () { }", "F(). #ausgabe PUFFER", 0 },
-        { "S || #import »s.sss«.", "k | S/K/T = {}.", 0 },
+        { "S || #import »s.sss«.", "k | S/A = {}.", 0 },
         { benannt, "#ausgabe M/PUFFER", 1 },
         { benannt, "#ausgabe M/TIEFE", 1 },
         { benannt, "#ausgabe M/F(1)", 1 },
@@ -1183,7 +1189,7 @@ modul_prüfer_lokaler_zugriff_prüfen(SPF_schöpfer_t* schöpfer, Modul_Prüfer*
         { unbenannt, "#ausgabe F(1)", 1 },
         { unbenannt, "h | *Hilfs.", 1 },
         { "L || #import »l.sss«.", "#ausgabe L/PUFFER", 1 },
-        { "S || #import »s.sss«.", "k | *S/K2/T.", 1 },
+        { "S || #import »s.sss«.", "k | *S/K/T.", 1 },
     };
     for (g32 i = 0; i < (g32)(sizeof(fälle) / sizeof(fälle[0])); ++i)
     {
@@ -1221,7 +1227,7 @@ modul_prüfer_lokale_typen_prüfen(SPF_schöpfer_t* schöpfer, Modul_Prüfer* pr
         { .pfad = "lk/k.sss", .inhalt = "Opt[T] || variante { Nichts. Etwas | T. }\nG || vertrag { Q || (*ego) -> G32. }\n" },
     };
     static const char kopf[] =
-        "#lokal K || #import »k.sss«.\n"
+        "K || #import »k.sss«.\n"
         "#lokal L || schablone { x | G32. }\n"
         "#lokal A || variante { Eins. Zwei. }\n"
         "#lokal V || vertrag { W || (*ego) -> G32. }\n"
@@ -1293,7 +1299,7 @@ modul_prüfer_lokale_typen_prüfen(SPF_schöpfer_t* schöpfer, Modul_Prüfer* pr
     return prüfung_ergebnis_erfolg();
 }
 
-// `#lokal #import "…"` reicht nichts weiter, und die Vorgabe eines Vertrags gilt mit den Namen seines Moduls
+// Ein Modul reicht nicht weiter, was es importiert, und die Vorgabe eines Vertrags gilt mit den Namen seines Moduls
 Prüfung_Ergebnis
 modul_prüfer_lokaler_import_prüfen(SPF_schöpfer_t* schöpfer, Modul_Prüfer* prüfer)
 {
@@ -1302,11 +1308,12 @@ modul_prüfer_lokaler_import_prüfen(SPF_schöpfer_t* schöpfer, Modul_Prüfer* 
         { .pfad = "lk/p.sss", .inhalt = "P || schablone { x | G32. }\n"
                                         "Q || (p | P) -> G32 { ergo p/x. }\n"
                                         "Q || (n | G32) -> G32 { ergo n. }\n" },
-        { .pfad = "lk/q.sss", .inhalt = "#lokal #import »p.sss«.\n"
+        { .pfad = "lk/q.sss", .inhalt = "#import »p.sss«.\n"
                                         "R || () -> P { ergo { /x = 3 }. }\n"
                                         "S || (p | P) -> G32 { ergo Q(p) + Q(1). }\n" },
-        { .pfad = "lk/r1.sss", .inhalt = "#lokal #import »p.sss«.\n#import »p.sss«.\n" },
-        { .pfad = "lk/r2.sss", .inhalt = "#import »p.sss«.\n#lokal #import »p.sss«.\n" },
+        { .pfad = "lk/r1.sss", .inhalt = "#import »p.sss«.\nP2 || typ = P.\nQ || (t | Text) -> G32 { ergo 10 + Q(1). }\n"
+                                         "Q || (a | G32; b | G32) -> G32 { ergo a + b. }\nQ1 || () -> G32 { ergo Q(2). }\n" },
+        { .pfad = "lk/r2.sss", .inhalt = "Pm || #import »p.sss«.\nR2 || () -> Pm/P { ergo { /x = 4 }. }\n" },
         { .pfad = "lk/v.sss", .inhalt = "#lokal HILF || 3.\n"
                                         "#lokal Hf || (n | G32) -> G32 { ergo n. }\n"
                                         "V || vertrag { A || (*ego) -> G32. B || (*ego) -> G32 { ergo Hf(HILF) + ego/A(). } }\n"
@@ -1328,8 +1335,24 @@ modul_prüfer_lokaler_import_prüfen(SPF_schöpfer_t* schöpfer, Modul_Prüfer* 
         { "#import »q.sss«.\n#import »p.sss«.", "p | P = R(). #ausgabe Q(p) + S(p)", 0 },
         { "#import »p.sss«.\n#import »q.sss«.", "p | P = R(). #ausgabe Q(p) + S(p)", 0 },
         { "#import »q.sss«.\nP || 3.\nQ || () -> G32 { ergo 1. }", "#ausgabe P + Q()", 0 },
-        { "#import »r1.sss«.", "p | P = {}. #ausgabe Q(p)", 0 }, // einmal sichtbar genügt
-        { "#import »r2.sss«.", "p | P = {}. #ausgabe Q(p)", 0 },
+        // Ein Alias ist ein eigener Name des Moduls
+        { "#import »r1.sss«.", "p | P2 = { /x = 1 }. #ausgabe p/x", 0 },
+        { "#import »r1.sss«.", "p | P.", 1 },
+        // Eigene Überladungen eines importierten Namens sieht der Importeur, die importierten nicht
+        { "#import »r1.sss«.", "#ausgabe Q(»a«) + Q(1; 2) + Q1()", 0 },
+        { "M || #import »r1.sss«.", "#ausgabe M/Q(»a«) + M/Q(1; 2)", 0 },
+        { "M || #import »r1.sss«.\nmit M.", "#ausgabe Q(»a«) + Q(1; 2)", 0 },
+        // Auch ein Import mit Namen gehört nur dem Modul
+        { "#import »r2.sss«.", "p |= R2(). #ausgabe p/x", 0 },
+        { "#import »r2.sss«.", "p | Pm/P.", 1 },
+        { "#import »r2.sss«.", "#ausgabe Pm/Q(1)", 1 },
+        { "M || #import »r2.sss«.", "p | M/Pm/P.", 1 },
+        { "M || #import »r2.sss«.", "#ausgabe M/Pm/Q(1)", 1 },
+        { "#import »r2.sss«.\nPm || 3.", "#ausgabe Pm", 0 },
+        // `#lokal` vor einem Import ist überflüssig und ein Fehler
+        { "#lokal #import »p.sss«.", "#ausgabe Q(1)", 1 },
+        { "#lokal M || #import »p.sss«.", "#ausgabe M/Q(1)", 1 },
+        { "#lokal { #import »p.sss«. X || 1. }", "#ausgabe Q(X)", 1 },
         // Was ein Modul für sich behält, bringt es nicht mit: das #lade zählt
         { "#import »q.sss«.\n#lade »p.sss«", "p | P = {}. #ausgabe Q(p)", 0 },
         { "#import »q.sss«.", "p | *P.", 1 },

@@ -23,15 +23,15 @@
 ## Animation verbraucht die Anwendung keine Rechenzeit, bei einer Animation läuft sie mit rund 60 Einzelbildern in der
 ## Sekunde. Ein DPI-Wechsel, die Größe und das Minimieren folgen den Ereignissen des Fensters.
 
-#lokal #import "std/fenster.sss".
-#lokal #import "std/zeit.sss".
-#lokal #import "std/grafik/einheit.sss".
-#lokal #import "std/grafik/software.sss".
-#lokal #import "std/grafik/d3d12.sss".
+#import "std/fenster.sss".
+#import "std/zeit.sss".
+#import "std/grafik/einheit.sss".
+#import "std/grafik/software.sss".
+#import "std/grafik/d3d12.sss".
 #lade "kern.sss"
 #lade "grafikzeichner.sss"
 #lade "kachelzeichner.sss"
-#lokal #import "std/kern.sss".
+#import "std/kern.sss".
 
 ## So lange darf ein Einzelbild bei laufender Animation höchstens dauern, in Sekunden (rund 60 je Sekunde)
 ANWENDUNG_TAKT || 0,016.

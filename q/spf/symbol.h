@@ -54,7 +54,7 @@ struct SEM_symbol_t
     w32 ist_parameter;
     w32 ist_umgebung;
     w32 ist_lokal; // `#lokal`: nur in seinem Modul sichtbar (semantik_lokal.c)
-    w32 ist_lokal_eingebunden; // dazu: stammt aus einem `#lokal #import "…"`, ist also anderswo sichtbar
+    w32 ist_lokal_eingebunden; // dazu: durch ein `#import` hierher gekommen, ist also anderswo sichtbar
     g32 format_rolle; // 1 = Formattext-Parameter, 2 = zugehörige Werte (`..*dyn Formatierbar`)
     w32 ist_mit_alias;              // durch »mit« sichtbar gemacht, wird nicht weitergereicht
     w32 ist_implizit;               // ohne Deklaration im Quelltext (`es` einer `für`-Schleife)
@@ -69,6 +69,9 @@ struct SEM_symbol_t
     w32 ist_überladen; // die Kette hat mindestens zwei Glieder: der IR-Name trägt die Parametertypen
 };
 
+// Das erste Glied einer Überladungskette, das nicht durch ein `#import` in die Zone kam: importierte stehen vor den
+// eigenen. NULL, wenn das Modul den Namen nur importiert
+SEM_symbol_t* spf_sem_symbol_eigenes(SEM_symbol_t* symbol);
 SEM_symbol_t* sem_symbol_ungültig(BIS_speicher_t* speicher, SPF_spanne_t spanne, g32 art);
 SEM_symbol_t  sem_symbol_datentyp(BIS_speicher_t* speicher, SPF_spanne_t spanne, g32 art, g32 status, BIS_text_t name, struct SEM_datentyp_t* datentyp);
 SEM_symbol_t* sem_symbol_zone(BIS_speicher_t* speicher, SPF_spanne_t spanne, g32 art, g32 status, BIS_text_t name, SEM_zone_t* zone);

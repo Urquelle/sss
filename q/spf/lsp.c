@@ -2185,7 +2185,7 @@ lsp_completion_behandeln(
                 g32 s_anz = bis_feld_anzahl(basis_sym->zone->symbole);
                 for (g32 i = 0; i < s_anz; ++i)
                 {
-                    SEM_symbol_t* ms = spf_sem_zone_symbol(basis_sym->zone, i);
+                    SEM_symbol_t* ms = spf_sem_symbol_eigenes(spf_sem_zone_symbol(basis_sym->zone, i));
                     if (ms != NULL && !ms->ist_lokal && lsp_präfix_passt(ms->name, präfix))
                     {
                         BIS_json_schreiber_t det;

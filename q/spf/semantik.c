@@ -1383,8 +1383,7 @@ static void
 sem_import_symbole_übernehmen(
     BIS_speicher_t* speicher,
     SEM_t* semantik,
-    SPF_modul_t* modul,
-    w32 lokal)
+    SPF_modul_t* modul)
 {
     if (modul == NULL || modul->zone == NULL)
     {
@@ -1395,7 +1394,11 @@ sem_import_symbole_übernehmen(
     g32 anzahl_symbole = bis_feld_anzahl(modul->zone->symbole);
     for (g32 i = 0; i < anzahl_symbole; ++i)
     {
-        SEM_symbol_t* symbol = bis_feld_zgr_element(modul->zone->symbole, i);
+        SEM_symbol_t* symbol = spf_sem_symbol_eigenes(bis_feld_zgr_element(modul->zone->symbole, i));
+        if (symbol == NULL || symbol->ist_lokal)
+        {
+            continue; // selbst importiert oder `#lokal`: das behält das Modul für sich
+        }
         if (symbol->ist_mit_alias)
         {
             continue; // per »mit« sichtbare Namen werden nicht an Importeure weitergereicht
@@ -1408,10 +1411,6 @@ sem_import_symbole_übernehmen(
         {
             continue; // jede Datei hat ihre eigene Sicht auf die eine `umgebung`
         }
-        if (symbol->ist_lokal)
-        {
-            continue;
-        }
         SEM_symbol_t* vorhanden = spf_sem_zone_symbol_suchen(semantik->zone, symbol->name, false);
         if (vorhanden != NULL)
         {
@@ -1422,12 +1421,6 @@ sem_import_symbole_übernehmen(
                  vorhanden->knoten == symbol->knoten);
             if (gleiches_symbol)
             {
-                if (!lokal)
-                {
-                    // Sichtbar, sobald eine Einbindung den Namen weitergibt
-                    vorhanden->ist_lokal = false;
-                    vorhanden->ist_lokal_eingebunden = false;
-                }
                 // Idempotent bei mehrfachem Import desselben gecachten Moduls (Diamant)
                 continue;
             }
@@ -1439,8 +1432,8 @@ sem_import_symbole_übernehmen(
         SEM_symbol_t* eigenes = sem_registrieren_symbol(speicher, semantik, semantik->zone, symbol->name, symbol);
         if (eigenes != NULL)
         {
-            eigenes->ist_lokal = lokal;
-            eigenes->ist_lokal_eingebunden = lokal;
+            eigenes->ist_lokal = true;
+            eigenes->ist_lokal_eingebunden = true;
         }
         if (eigenes != NULL && eigenes->ist_überladen)
         {
@@ -1450,8 +1443,8 @@ sem_import_symbole_übernehmen(
             {
                 SEM_symbol_t* kopie = speicher->Anfordern(speicher, sizeof(SEM_symbol_t));
                 *kopie = *s;
-                kopie->ist_lokal = lokal;
-                kopie->ist_lokal_eingebunden = lokal;
+                kopie->ist_lokal = true;
+                kopie->ist_lokal_eingebunden = true;
                 ende->überladung_nächste = kopie;
                 ende = kopie;
             }
@@ -1487,7 +1480,7 @@ sem_import_registrieren(SPF_schöpfer_t* schöpfer, SEM_t* semantik, SYN_knoten_
         SPF_modul_t* modul = spf_modul_importieren(
             schöpfer, semantik, anweisung->anweisung->import.dateiname, argumente, anweisung->spanne);
         sem_import_argumente_verweisen(semantik, modul, argumente);
-        sem_import_symbole_übernehmen(speicher, semantik, modul, anweisung->anweisung->import.ist_lokal);
+        sem_import_symbole_übernehmen(speicher, semantik, modul);
         sem_offener_import_merken(speicher, semantik, anweisung, modul);
         return;
     }
@@ -1513,13 +1506,13 @@ sem_import_registrieren(SPF_schöpfer_t* schöpfer, SEM_t* semantik, SYN_knoten_
 
     SEM_symbol_t* symbol = sem_symbol_zone(
         speicher, deklaration->spanne, SYM_MODUL, SYM_BEHANDELT, name, modul->zone);
-    symbol->ist_lokal = deklaration->deklaration->ist_lokal;
+    symbol->ist_lokal = true;
+    symbol->ist_lokal_eingebunden = true;
     deklaration->deklaration->symbol = symbol;
     SEM_symbol_t* vorhanden = spf_sem_zone_symbol_suchen(semantik->zone, name, false);
     if (vorhanden != NULL && sem_ist_selbes_modul(vorhanden, symbol))
     {
-        vorhanden->ist_lokal = vorhanden->ist_lokal && symbol->ist_lokal;
-        return; // ein Import ohne Namen hat denselben Modulnamen schon mitgebracht
+        return; // eine andere Datei des Moduls importiert dasselbe unter demselben Namen
     }
     if (!sem_registrieren_symbol(speicher, semantik, semantik->zone, symbol->name, symbol))
     {
@@ -9973,7 +9966,7 @@ void
 sem_import_verarbeiten(SPF_schöpfer_t* schöpfer, SEM_t* semantik, BIS_text_t dateiname)
 {
     SPF_modul_t* modul = spf_modul_importieren(schöpfer, semantik, dateiname, NULL, spf_spanne());
-    sem_import_symbole_übernehmen(schöpfer->pspeicher, semantik, modul, false);
+    sem_import_symbole_übernehmen(schöpfer->pspeicher, semantik, modul);
 }
 
 SEM_symbol_t*

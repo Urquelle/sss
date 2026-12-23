@@ -24,17 +24,18 @@
 ## Hinweis: der typsichere Zustand prüft den Typ über die Methodentabelle (`WielandSelbst/IstDahinter`), braucht also
 ## keine Metadaten zur Laufzeit und geht auch mit `--ohne-sw`.
 
-#lokal #import "std/sammlung.sss".
-#lokal #import "std/text.sss".
-#lokal #import "std/fenster.sss".
+#import "std/sammlung/liste.sss".
+#import "std/sammlung/tabelle.sss".
+#import "std/text.sss".
+#import "std/fenster.sss".
 #lade "anordnung.sss"
 #lade "palette.sss"
 #lade "zeichnen.sss"
 #lade "text.sss"
 ## Eigener Name: Programme, die Wieland laden, sollen ihr `Selbst || #import …` behalten können
-#lokal WielandSelbst || #import "std/selbst.sss".
-#lokal #import "std/kern.sss".
-#lokal #import "std/ea.sss".
+WielandSelbst || #import "std/selbst.sss".
+#import "std/kern.sss".
+#import "std/ea.sss".
 
 ## ---------------------------------------------------------------------------
 ## Kennungen: 64-Bit-Streuwert aus Schlüssel und Kennungsstapel

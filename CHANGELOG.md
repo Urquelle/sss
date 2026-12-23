@@ -15,9 +15,13 @@ Das Format orientiert sich an [Keep a Changelog](https://keepachangelog.com/de/1
   - Ein Zugriff von außen meldet E0059 mit der Stelle der Deklaration statt »Unbekannter Bezeichner«. Dasselbe gilt für einen lokalen Typ in einer sichtbaren Signatur, einem Feld oder einem Alias.
   - Der Language-Server schlägt lokale Namen hinter `Modul/` nicht mehr vor.
   - Beispiel `d/beispiel_lokal.sss`.
-- **`#lokal #import "datei.sss".` (`sss-by8.8`):** macht die Namen einer Datei nur im eigenen Modul sichtbar. Fehlt dem Importeur dadurch ein Name aus der Standardbibliothek, nennt die Meldung die passende `#import`-Zeile.
 
 ### Geändert
+- **Ein `#import` gilt nur im eigenen Modul (`sss-by8.10`), bestehende Programme müssen angepasst werden:** Importeure sehen nur, was ein Modul selbst deklariert. Bisher reichte ein `#import` ohne Namen alles weiter, und `M/Kern/Option` ging über den Importnamen eines fremden Moduls.
+  - Wer einen Namen braucht, importiert dessen Datei selbst. Fehlt er, nennt E0059 die passende `#import`-Zeile.
+  - Einen Mechanismus zum Weiterreichen gibt es nicht. `std/sammlung.sss` und `std/seiten.sss`, die nichts anderes taten, entfallen: `#import "std/sammlung/liste.sss".` (ebenso `tabelle`, `menge`, `ring`, `algorithmen`) und `#import "std/speicher.sss".`.
+  - `#lokal` vor `#import` ist überflüssig und ein Fehler.
+  - Überlädt ein Modul einen importierten Namen, sehen Importeure nur seine eigenen Fassungen.
 - **Die Standardbibliothek wird importiert (`sss-by8.8`, `k/stdlib.md` 1.1), bestehende Programme müssen angepasst werden:**
   - Alle Module binden einander per `#import` ein. Ein Typ wie `Fehler` oder `Rechteck` ist damit überall derselbe, auch wenn mehrere Module ihn benutzen.
   - `#lade "std/text.sss"` wird zu `#import "std/text.sss".`. Das alte `#lade` geht noch, erzeugt aber die Warnung E0060.

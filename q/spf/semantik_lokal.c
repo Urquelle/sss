@@ -32,16 +32,16 @@ sem_lokal_melden(
         spf_fehler_mit_schwere(speicher, text, SPF_FEHLER_KENNUNG_LOKALER_NAME, schwere));
 }
 
-// Das Symbol, das `Modul/name` von außen meint; NULL auch für lokale Namen
+// Das Symbol, das `Modul/name` von außen meint; NULL auch für lokale und für importierte Namen
 static SEM_symbol_t*
 sem_modul_symbol(SEM_zone_t* modul, BIS_text_t name)
 {
-    SEM_symbol_t* erg = spf_sem_zone_symbol_suchen(modul, name, false);
+    SEM_symbol_t* erg = spf_sem_symbol_eigenes(spf_sem_zone_symbol_suchen(modul, name, false));
     return erg != NULL && erg->ist_lokal ? NULL : erg;
 }
 
-// Die Datei, die ein Programm für den Namen importiert, den `quelle` mit `#lokal #import` hat: dieselbe wie das
-// Modul selbst. Die Datei der Deklaration kann ein per `#lade` eingebundener Teil sein
+// Die Datei, die ein Programm für den Namen importiert, den `quelle` selbst nur importiert hat: dieselbe wie dieses
+// Modul. Die Datei der Deklaration kann ein per `#lade` eingebundener Teil sein
 static BIS_text_t
 sem_lokal_herkunft(SEM_t* quelle, const SEM_symbol_t* symbol)
 {
@@ -81,10 +81,19 @@ sem_lokalen_namen_melden(
         return false;
     }
     sem_verweis(semantik, spanne, symbol);
+    if (symbol->ist_lokal_eingebunden && symbol->art == SYM_MODUL)
+    {
+        sem_lokal_melden(speicher, semantik, spanne, SPF_DIAGNOSTIK_SCHWERE_FEHLER,
+            "»%.*s« ist hier nicht sichtbar, das importierte Modul importiert den Namen nur für sich. "
+            "Abhilfe: dasselbe #import im eigenen Programm.%.*s", name, bis_text(""));
+        sem_lokal_melden(speicher, semantik, symbol->spanne, SPF_DIAGNOSTIK_SCHWERE_HINWEIS,
+            "Hier importiert das Modul »%.*s«.%.*s", name, bis_text(""));
+        return true;
+    }
     if (symbol->ist_lokal_eingebunden)
     {
         sem_lokal_melden(speicher, semantik, spanne, SPF_DIAGNOSTIK_SCHWERE_FEHLER,
-            "»%.*s« ist hier nicht sichtbar, das Modul bindet den Namen nur für sich ein (#lokal #import). "
+            "»%.*s« ist hier nicht sichtbar, das importierte Modul importiert den Namen nur für sich. "
             "Abhilfe: #import \"%.*s\".", name, sem_lokal_herkunft(quelle, symbol));
         sem_korrektur_name(speicher, semantik, semantik->zone, name, false);
         return true;

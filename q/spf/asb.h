@@ -989,7 +989,6 @@ struct SYN_anweisung_t
         {
             BIS_text_t dateiname;
             SYN_knoten_t* argumente; // wie beim Ausdruck
-            w32 ist_lokal; // `#lokal` davor: Das Modul reicht die Namen nicht an seine Importeure weiter
         } import;
 
         // FRAGE: wird das noch genutzt, oder ist das durch import ersetzt worden?

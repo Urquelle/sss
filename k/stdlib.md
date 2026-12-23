@@ -32,8 +32,8 @@
 `#import` erzeugt je Datei genau ein Modul, `#lade` dagegen in jeder Übersetzungseinheit eigene Typen. Zwei Module, die dieselbe Datei per `#lade` einbinden, haben deshalb unverträgliche Typen. Daraus folgen die Regeln:
 
 1. **Module importieren einander, keines lädt ein anderes.** `#lade` verbindet nur die Teile eines Moduls.
-2. **Abhängigkeiten bleiben im Modul:** `#lokal #import "std/kern.sss".`. Ein Programm importiert selbst, was es benutzt. So ändert eine neue Abhängigkeit in der Bibliothek nichts an den Namen eines Programms. Fehlt ein Name, nennt die Meldung (E0059) die Zeile dafür.
-3. **Weitergereicht wird nur mit Absicht:** `sammlung.sss` reicht die Dateien unter `sammlung/` weiter, `seiten.sss` reicht `speicher.sss` weiter.
+2. **Abhängigkeiten bleiben im Modul:** Ein `#import` gilt nur dort, wo es steht (`sss-by8.10`). Ein Programm importiert selbst, was es benutzt. So ändert eine neue Abhängigkeit in der Bibliothek nichts an den Namen eines Programms. Fehlt ein Name, nennt die Meldung (E0059) die Zeile dafür.
+3. **Weitergereicht wird nichts:** Deshalb gibt es auch keine Sammelmodule. Ein Programm importiert `std/sammlung/liste.sss`, nicht alle Sammlungen auf einmal.
 4. **Jedes Modul ist allein vollständig**, auf jeder Zielplattform.
 5. **`#lade "std/…"` in einem Programm ist eine Warnung** (E0060) mit der passenden `#import`-Zeile. Das Programm läuft weiter.
 
@@ -41,7 +41,7 @@
 
 | Form | Module |
 |---|---|
-| `#import "std/….sss".` | `kern`, `speicher`, `seiten`, `sammlung`, `text`, `ea`, `datei`, `pfad`, `zeit`, `datum`, `zeitplan`, `prüf`, `c`, `fenster`, `mathe/rechteck`, `grafik/*`, `wieland`, `ersteller_statistik` |
+| `#import "std/….sss".` | `kern`, `speicher`, `sammlung/*` (außer `algorithmen`), `text`, `ea`, `datei`, `pfad`, `zeit`, `datum`, `zeitplan`, `prüf`, `c`, `fenster`, `mathe/rechteck`, `grafik/*`, `wieland`, `ersteller_statistik` |
 | `Name \|\| #import "std/….sss".` | `Mathe` (`mathe`), `Json` (`json`), `Regex` (`regex`), `Z` (`zufall`), `Atomar` (`atomar`), `Selbst` (`selbst`), `Parallel` (`parallel`), `Algorithmen` (`sammlung/algorithmen`), `Diff` (`diff`), `Syntax` (`syntax`), `Ersteller` (`ersteller`), `System` (`system`) |
 
 Ein Name steht dort, wo ein Modul allgemeine Wörter belegt (`Sin`, `E`, `Laden`, `Ereignis`) oder ein abgegrenztes Fachgebiet ist. Grundbausteine und Oberflächen bleiben kurz.
@@ -112,7 +112,7 @@ Zentrales Grundmodul für Grundtypen, Fehler, Standardverträge und Basis-Hilfen
 
 ## 4. Ausbaustufe 2 — Sammlungen (`std/sammlung/`) & Text (`std/text.sss`)
 
-### 4.1 `std/sammlung/` (Sammelmodul `std/sammlung.sss`)
+### 4.1 `std/sammlung/`
 
 Alle dynamischen Sammlungen nutzen verzögert gebundene `Option[*dyn Speicherwirt]`, erfüllen `MitFreigabe` und `MitKlon` und bieten neben panikenden Standardmethoden `VersucheXxx`-Varianten:
 

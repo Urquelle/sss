@@ -170,7 +170,7 @@ Ein Modul mit festen Parameterwerten. Gleiche Werte ergeben dasselbe Modul, vers
 _Avoid_: Modulinstanz
 
 **#lokal** (`k/module-parameters.md`):
-Hält einen Namen der Dateiebene im Modul zurück; ohne `#lokal` ist jeder Name für Importeure sichtbar. Steht vor der Deklaration, vor einem Block `#lokal { … }` oder in einer Parameterliste. `#lokal #import "datei.sss".` bindet die Namen einer Datei ein, ohne sie weiterzureichen. Ein lokaler Typ darf in keiner sichtbaren Signatur stehen. Die Grenze ist das Modul, per `#lade` verbundene Dateien sehen den Namen weiterhin.
+Hält einen Namen der Dateiebene im Modul zurück; ohne `#lokal` ist jeder Name für Importeure sichtbar. Steht vor der Deklaration, vor einem Block `#lokal { … }` oder in einer Parameterliste. Vor `#import` steht es nicht: Was ein Modul importiert, sehen seine Importeure nie. Ein lokaler Typ darf in keiner sichtbaren Signatur stehen. Die Grenze ist das Modul, per `#lade` verbundene Dateien sehen den Namen weiterhin.
 _Avoid_: privat, intern, öffentlich
 
 **Protokollierer** / **Panik-Steuerung**:

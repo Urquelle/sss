@@ -501,6 +501,7 @@ static void
 spf_syn_lokal_vermerken(BIS_speicher_t* speicher, SPF_syntax_t* syntax, SYN_knoten_t* knoten)
 {
     const char* grund = "#lokal steht vor einer Deklaration mit Namen.";
+    const char* import_grund = "Ein #import gilt immer nur im eigenen Modul; #lokal davor ist überflüssig und entfällt.";
     switch (knoten->art)
     {
         case AST_KNOTEN_ANWEISUNG_BEDINGT:
@@ -525,6 +526,11 @@ spf_syn_lokal_vermerken(BIS_speicher_t* speicher, SPF_syntax_t* syntax, SYN_knot
             {
                 return;
             }
+            if (dekl->art == AST_KNOTEN_DEKLARATION_IMPORT)
+            {
+                grund = import_grund;
+                break;
+            }
             if (dekl->art != AST_KNOTEN_DEKLARATION_IMPL && dekl->art != AST_KNOTEN_DEKLARATION_UMGEBUNG_FELD)
             {
                 dekl->deklaration->ist_lokal = true;
@@ -535,8 +541,8 @@ spf_syn_lokal_vermerken(BIS_speicher_t* speicher, SPF_syntax_t* syntax, SYN_knot
                 : "Ein Feld der Umgebung gilt im ganzen Programm und kann nicht lokal sein.";
         } break;
         case AST_KNOTEN_ANWEISUNG_IMPORT:
-            knoten->anweisung->import.ist_lokal = true;
-            return;
+            grund = import_grund;
+            break;
         case AST_KNOTEN_ANWEISUNG_LADE:
             grund = "#lade kann nicht lokal sein; #lokal steht in der geladenen Datei vor den einzelnen Namen.";
             break;

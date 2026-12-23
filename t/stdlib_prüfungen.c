@@ -268,10 +268,10 @@ stdlib_prüfer_abbruch_prüfen(SPF_schöpfer_t* schöpfer, Stdlib_Prüfer* prüf
         { "Kern || #import \"std/kern.sss\".\n"
           "Ausführen || () -> G32 { t | Text = »selbst gebaut«. Kern/Panik(t). ergo 0. }\n",
           "selbst gebaut" },
-        { "#import \"std/sammlung.sss\".\n"
+        { "#import \"std/sammlung/liste.sss\".\n"
           "Ausführen || () -> G32 { l | Liste[G32]. l/Anhängen(1). w |= l/Entfernen(5). ergo w. }\n",
           "Stelle außerhalb der Liste" },
-        { "#import \"std/sammlung.sss\". #import \"std/speicher.sss\".\n"
+        { "#import \"std/sammlung/liste.sss\". #import \"std/speicher.sss\".\n"
           "Ausführen || () -> G32 { m | [32]N8. p | Pufferwirt = Pufferwirt/Neu(m).\n"
           "    l | Liste[G64] = Liste[G64]/Neu(&p). für i | 0..100 { l/Anhängen(G64(i)). } ergo 0. }\n",
           "kein Speicher" },
@@ -473,8 +473,8 @@ stdlib_prüfer_module_einzeln_prüfen(SPF_schöpfer_t* schöpfer, Stdlib_Prüfer
     (void)prüfer;
     static const char* const module[] = {
         "atomar", "c", "datei", "datum", "diff", "ea", "ersteller", "ersteller_statistik", "fenster", "json", "kern",
-        "mathe", "mathe/rechteck", "parallel", "pfad", "prüf", "regex", "sammlung", "sammlung/algorithmen",
-        "sammlung/gemeinsam", "sammlung/liste", "sammlung/menge", "sammlung/ring", "sammlung/tabelle", "seiten",
+        "mathe", "mathe/rechteck", "parallel", "pfad", "prüf", "regex", "sammlung/algorithmen",
+        "sammlung/gemeinsam", "sammlung/liste", "sammlung/menge", "sammlung/ring", "sammlung/tabelle",
         "selbst", "speicher", "syntax", "system", "system_gemeinsam", "text", "zeit", "zeitplan", "zufall",
         "grafik/bild", "grafik/d3d12", "grafik/einheit", "grafik/hlsl", "grafik/kennungsliste", "grafik/schrift",
         "grafik/software", "grafik/zeichner2d",

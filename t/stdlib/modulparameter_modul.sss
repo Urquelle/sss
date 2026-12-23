@@ -23,6 +23,7 @@ sonst { Art || () -> Text { ergo »klein«. } }
 
 #wenn STUFE == /Laut { Weiter || #import "modulparameter_weiter.sss" { /TIEFE = KAPAZITÄT + 1 }. }
 sonst { Weiter || #import "modulparameter_weiter.sss". }
+WeiterTiefe || () -> N64 { ergo Weiter/Tiefe(). }
 
 Messbar || vertrag { Maß || (*ego) -> N64. }
 

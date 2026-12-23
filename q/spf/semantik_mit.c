@@ -98,8 +98,8 @@ sem_mit_modul(SEM_mit_kontext_t* k, SEM_zone_t* zone)
     g32 anzahl = bis_feld_anzahl(zone->symbole);
     for (g32 i = 0; i < anzahl; ++i)
     {
-        SEM_symbol_t* symbol = bis_feld_zgr_element(zone->symbole, i);
-        if (symbol->ist_mit_alias || symbol->ist_umgebung || symbol->ist_lokal ||
+        SEM_symbol_t* symbol = spf_sem_symbol_eigenes(bis_feld_zgr_element(zone->symbole, i));
+        if (symbol == NULL || symbol->ist_mit_alias || symbol->ist_umgebung || symbol->ist_lokal ||
             bis_text_ist_gleich(symbol->name, bis_text("Umgebung")))
         {
             continue;

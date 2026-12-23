@@ -502,12 +502,12 @@ Ausführen || () -> G32
 }
 ```
 
-#### Sammlungen & Text (`std/sammlung.sss`, `std/text.sss`)
+#### Sammlungen & Text (`std/sammlung/`, `std/text.sss`)
 
 `Liste[T]`, `Tabelle[K; W]`, `Menge[T]` und `Ring[T]` sind genullt sofort benutzbar, halten den Speicherwirt ihrer ersten Anforderung fest und werden mit `Freigeben()` zurückgegeben. Ohne Speicher halten `Anhängen`, `Setze` & Co. in jedem Modus an; die `Versuche…`-Formen liefern stattdessen einen `Fehler`. `std/text.sss` bringt den besitzenden `Textwirt`, Suchen/Zuschneiden/Teilen auf `Text` ohne Kopie und das Lesen von Zahlen:
 
 ```sss
-#import "std/sammlung.sss".
+#import "std/sammlung/tabelle.sss".
 #import "std/text.sss".
 #import "std/ea.sss".
 
@@ -640,7 +640,6 @@ Ohne weitere Angabe sieht ein Importeur jeden Namen der Dateiebene. **`#lokal`**
 
 ```sss
 #lokal PUFFER || 4096.
-#lokal Kern   || #import "std/kern.sss".
 
 #lokal
 {
@@ -652,8 +651,8 @@ Ohne weitere Angabe sieht ein Importeur jeden Namen der Dateiebene. **`#lokal`**
 ```
 
 - Die Grenze ist das Modul: Mit `#lade` verbundene Dateien sehen den Namen, erst `#import` hält ihn zurück. Ein `#import` ohne Namen bringt ihn nicht mit, er stößt also beim Importeur nirgends an.
-- `#lokal #import "datei.sss".` macht die Namen einer Datei nur im eigenen Modul sichtbar und reicht sie nicht weiter. Kommt derselbe Name auch über ein sichtbares `#import`, gilt der sichtbare.
-- `#lokal` geht vor Konstanten, Typen, Verträgen, Routinen, globalen Variablen, `fremd`-Bereichen und `#import`, nicht vor Feldern, Methoden und `impl`. Die Überladungen eines Namens sind alle lokal oder alle sichtbar.
+- Ein `#import`, mit oder ohne Namen, gilt immer nur im eigenen Modul: Importeure sehen, was das Modul selbst deklariert, nicht, was es importiert. Weiterreichen lässt es sich nicht; wer einen Namen braucht, importiert dessen Datei selbst. Fehlt er, nennt die Meldung die `#import`-Zeile. `#lokal` vor `#import` ist ein Fehler.
+- `#lokal` geht vor Konstanten, Typen, Verträgen, Routinen, globalen Variablen, `fremd`-Bereichen, nicht vor `#import`, Feldern, Methoden und `impl`. Die Überladungen eines Namens sind alle lokal oder alle sichtbar.
 - Ein lokaler Typ darf nicht in Signaturen, Feldern und Aliassen vorkommen, die Importeure sehen.
 - Verstöße meldet E0059 und zeigt die lokale Deklaration.
 
@@ -1068,7 +1067,7 @@ Alle Kernfeatures lassen sich direkt mit dem Ersteller ausführen:
 | [`d/beispiel_datenrennen.sss`](d/beispiel_datenrennen.sss) | Datenrennen in der VM finden | `e/sss --datenrennen d/beispiel_datenrennen.sss` |
 | [`d/beispiel_atomar.sss`](d/beispiel_atomar.sss) | `Atomar`: atomare Operationen | `e/sss d/beispiel_atomar.sss` |
 | [`d/beispiel_stdlib_stufe1.sss`](d/beispiel_stdlib_stufe1.sss) | Standardbibliothek Stufe 1 (`std/kern.sss`, `Haldenwirt`, `MitIndex`, `Iterator`/`MitIteration`, `oder_ergo` mit `Aus`/`Option`) | `e/sss d/beispiel_stdlib_stufe1.sss` |
-| [`d/beispiel_sammlungen.sss`](d/beispiel_sammlungen.sss) | `Liste`, `Tabelle`, `Menge`, `Ring`, Sortieren und Suchen (`std/sammlung.sss`) | `e/sss d/beispiel_sammlungen.sss` |
+| [`d/beispiel_sammlungen.sss`](d/beispiel_sammlungen.sss) | `Liste`, `Tabelle`, `Menge`, `Ring`, Sortieren und Suchen (`std/sammlung/`) | `e/sss d/beispiel_sammlungen.sss` |
 | [`d/beispiel_textwirt.sss`](d/beispiel_textwirt.sss) | `Textwirt`, Teilen, Zuschneiden, Ersetzen, Zahlen lesen (`std/text.sss`) | `e/sss d/beispiel_textwirt.sss` |
 | [`d/beispiel_diff_syntax.sss`](d/beispiel_diff_syntax.sss) | Eigenständige `#import`-Module `std/syntax.sss` & `std/diff.sss`, `std/text.sss`-Helfer & direkte `variante` -> Ganzzahl-Umwandlung (`N64(art)`) | `e/sss d/beispiel_diff_syntax.sss` |
 | [`d/beispiel_ergo_weiterreichen.sss`](d/beispiel_ergo_weiterreichen.sss) | `ergo F().` reicht alle Werte eines Aufrufs weiter | `e/sss d/beispiel_ergo_weiterreichen.sss` |
@@ -1150,7 +1149,7 @@ Alle Kernfeatures lassen sich direkt mit dem Ersteller ausführen:
 | `b/sss.c` | Ausführbarer Einstiegspunkt (Unity-Build, inkl. `--backend x64`, `-o`, `-c`, `--bib`, `--dekl`, `--lsp`, `--syntax vim|json` & `--threads <N>`) |
 | `t/qs.c` | Vollständige Qualitätssicherung (426 Tests inkl. Standardbibliothek, `std/diff` & `std/syntax`, `std/wieland` Ausbaustufen 1–8, Werkbank, x86-64-Backend & VM-Parität, Nebenläufigkeit, paralleler Pipeline, JSON, LSP, SSA-Optimierung, Hook-/Ereignis-System, Fuzz-Corpus-Replay & 500 Mutationen, Unity-Build) |
 | `t/fuzz/` | LibFuzzer-Harness (`fuzz_pipeline.c`) & Seed-/Regression-Corpus (`t/fuzz/corpus/`) |
-| `d/std/` | Standardbibliothek (`kern.sss`, `speicher.sss`, `ea.sss`, `sammlung.sss`, `text.sss`, `diff.sss`, `syntax.sss`, `regex.sss`, `datei.sss`, `pfad.sss`, `zeit.sss`, `datum.sss`, `zeitplan.sss`, `system.sss`, `mathe.sss`, `zufall.sss`, `json.sss`, `prüf.sss`, `fenster.sss`, `grafik/` inkl. `bild.sss`, `einheit.sss`, `software.sss`, `d3d12.sss`, `hlsl.sss`, `zeichner2d.sss`, `schrift.sss`, `wieland/`, `parallel.sss`, `atomar.sss`, `selbst.sss`, `ersteller.sss`, `ersteller_statistik.sss`, `c.sss`) |
+| `d/std/` | Standardbibliothek (`kern.sss`, `speicher.sss`, `ea.sss`, `sammlung/`, `text.sss`, `diff.sss`, `syntax.sss`, `regex.sss`, `datei.sss`, `pfad.sss`, `zeit.sss`, `datum.sss`, `zeitplan.sss`, `system.sss`, `mathe.sss`, `zufall.sss`, `json.sss`, `prüf.sss`, `fenster.sss`, `grafik/` inkl. `bild.sss`, `einheit.sss`, `software.sss`, `d3d12.sss`, `hlsl.sss`, `zeichner2d.sss`, `schrift.sss`, `wieland/`, `parallel.sss`, `atomar.sss`, `selbst.sss`, `ersteller.sss`, `ersteller_statistik.sss`, `c.sss`) |
 
 ---
 

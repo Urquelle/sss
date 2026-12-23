@@ -5,11 +5,13 @@ sidebar:
   order: 5
 ---
 
-`std/sammlung.sss` loads all collections. Each one can also be loaded on its own from
-`std/sammlung/` (`liste.sss`, `tabelle.sss`, `menge.sss`, `ring.sss`, `algorithmen.sss`).
+Each collection is a module of its own in `std/sammlung/`: `liste.sss`, `tabelle.sss`, `menge.sss` and `ring.sss`.
+Sorting and searching are in `algorithmen.sss`. Import the ones you use.
 
 ```sss
-#import "std/sammlung.sss".
+#import "std/sammlung/liste.sss".
+#import "std/sammlung/tabelle.sss".
+#import "std/sammlung/algorithmen.sss".
 
 Ausführen || () -> G32
 {
@@ -57,7 +59,7 @@ kein Speicher`, in every mode. Where memory is limited, use the `Versuche…` fo
 `Fehler`:
 
 ```sss
-#import "std/sammlung.sss".
+#import "std/sammlung/liste.sss".
 #import "std/speicher.sss".
 
 Ausführen || () -> G32
@@ -95,7 +97,7 @@ The number of elements is the field `länge`.
 `MitStreuung`; numbers, `Bool` and `Text` have them already.
 
 ```sss
-#import "std/sammlung.sss".
+#import "std/sammlung/tabelle.sss".
 #import "std/kern.sss".
 
 Punkt || schablone { x | G32. y | G32. }

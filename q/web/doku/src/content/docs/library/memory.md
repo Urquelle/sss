@@ -99,7 +99,7 @@ and keeps only the biggest block, so a program that needs about the same amount 
 GUI, a request of a server) stops asking the base allocator after a few rounds. `Freigeben` returns all blocks.
 
 ```sss
-#import "std/sammlung.sss".
+#import "std/sammlung/liste.sss".
 #import "std/speicher.sss".
 
 Ausführen || () -> G32

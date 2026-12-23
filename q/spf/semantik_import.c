@@ -782,9 +782,9 @@ sem_typparameter_schranken_prüfen(BIS_speicher_t* speicher, SEM_t* semantik, SY
 
 // --- Dieselbe Datei per `#lade` und `#import` ---------------------------------------------------
 //
-// `#import "…"` ohne Namen macht alle Namen des Moduls sichtbar, auch die seiner Dateien und der Module, die es selbst
-// so importiert. Lädt das Programm eine dieser Dateien zusätzlich (`#lade "std/ea.sss"` neben `std/text.sss`), gäbe es
-// jede ihrer Deklarationen zweimal, als verschiedene Typen. Dann gilt das Modul, das `#lade` bringt nichts Neues.
+// `#import "…"` ohne Namen macht alle Namen des Moduls sichtbar, auch die der Dateien, die es selbst lädt. Lädt das
+// Programm eine dieser Dateien zusätzlich, gäbe es jede ihrer Deklarationen zweimal, als verschiedene Typen. Dann gilt
+// das Modul, das `#lade` bringt nichts Neues. Was das Modul seinerseits importiert, behält es für sich und zählt nicht.
 
 // Programmparameter ändern nichts am Modul: mit ihnen allein ist es dasselbe wie ohne Argumente
 static w32
@@ -817,7 +817,6 @@ sem_offener_import_merken(BIS_speicher_t* speicher, SEM_t* semantik, const SYN_k
     SEM_offener_import_t offen = {
         .knoten = knoten,
         .modul = modul,
-        .ist_lokal = knoten->anweisung->import.ist_lokal,
         .mit_argumenten = sem_import_hat_eigene_werte(knoten->anweisung->import.argumente),
     };
     bis_sf_hinzufügen(speicher, &semantik->offene_importe, offen);
@@ -894,31 +893,20 @@ sem_hat_geladene_dateien(const SEM_t* semantik)
 }
 
 static void
-sem_offene_dateien_sammeln(SEM_t* semantik, const SEM_t* quelle, BIS_tabelle_t* module, BIS_tabelle_t* dateien)
+sem_offene_dateien_sammeln(SEM_t* semantik, BIS_tabelle_t* dateien)
 {
     SPF_schöpfer_t* schöpfer = semantik->schöpfer;
     BIS_speicher_t* speicher = schöpfer->pspeicher;
-    for (n64 i = 0; i < bis_sf_anzahl(&quelle->offene_importe); ++i)
+    for (n64 i = 0; i < bis_sf_anzahl(&semantik->offene_importe); ++i)
     {
-        const SEM_offener_import_t* import = bis_sf_element(&quelle->offene_importe, i);
+        const SEM_offener_import_t* import = bis_sf_element(&semantik->offene_importe, i);
         SPF_modul_t* modul = import->modul;
-        if (modul == NULL || modul->semantik == NULL || modul->asb == NULL
-            || (import->ist_lokal && quelle != semantik)) // diese Namen behält das Modul für sich
+        if (modul == NULL || modul->semantik == NULL || modul->asb == NULL || import->mit_argumenten)
         {
             continue;
         }
-        // Dasselbe Modul kann mit Argumenten (die Dateien zählen nicht) und ohne importiert sein
-        BIS_text_t schlüssel = sem_adresse_als_text(speicher, modul);
-        const SEM_offener_import_t* gesehen = bis_tabelle_suchen(module, schlüssel);
-        if (gesehen != NULL && (!gesehen->mit_argumenten || import->mit_argumenten))
-        {
-            continue;
-        }
-        bis_tabelle_setzen(speicher, module, schlüssel, (void*)import);
-        sem_offene_dateien_sammeln(semantik, modul->semantik, module, dateien);
-
         const SPF_syntax_t* letzte = NULL;
-        for (g32 k = 0; !import->mit_argumenten && k < bis_feld_anzahl(modul->asb->anweisungen); ++k)
+        for (g32 k = 0; k < bis_feld_anzahl(modul->asb->anweisungen); ++k)
         {
             const SYN_knoten_t* anweisung = bis_feld_zgr_element(modul->asb->anweisungen, k);
             if (anweisung->herkunft != NULL && anweisung->herkunft != letzte)
@@ -946,11 +934,9 @@ sem_importierte_dateien_auslassen(SPF_schöpfer_t* schöpfer, SEM_t* semantik)
     {
         return;
     }
-    BIS_tabelle_t* module = bis_tabelle_erstellen(speicher);
-    bis_tabelle_init(speicher, module, 64);
     BIS_tabelle_t* dateien = bis_tabelle_erstellen(speicher);
     bis_tabelle_init(speicher, dateien, 64);
-    sem_offene_dateien_sammeln(semantik, semantik, module, dateien);
+    sem_offene_dateien_sammeln(semantik, dateien);
 
     BIS_text_t wurzel = spf_modul_pfad_kanonisieren(schöpfer, semantik->asb->dateiname);
     BIS_Feld(SYN_knoten_t*) alle = semantik->asb->anweisungen;

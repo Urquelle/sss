@@ -210,7 +210,6 @@ typedef struct SEM_offener_import_t
 {
     const SYN_knoten_t* knoten; // das `#import`
     struct SPF_modul_t* modul; // NULL: nicht geladen
-    w32 ist_lokal; // `#lokal #import "…"`: Importeure bekommen die Namen nicht
     w32 mit_argumenten; // `{ /Name = Wert }`: ein `#lade` derselben Datei hätte die Standardwerte
 } SEM_offener_import_t;
 

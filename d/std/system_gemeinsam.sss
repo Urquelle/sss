@@ -1,8 +1,8 @@
 ## Interne Hilfsdatei von Dateisystem und System: Texte für das Betriebssystem und dessen Fehler
 
-#lokal #import "std/kern.sss".
-#lokal #import "std/text.sss".
-#lokal #import "std/sammlung/liste.sss".
+#import "std/kern.sss".
+#import "std/text.sss".
+#import "std/sammlung/liste.sss".
 
 ##* Kopie mit abschließendem Nullbyte; ein Nullbyte mitten im Text ist `UngültigesArgument`,
 ##* sonst würde das Betriebssystem still einen kürzeren Namen sehen
@@ -81,7 +81,7 @@ OsText || (t | Text; ziel | *Liste[N8]) -> Fehler
 }
 sonst #wenn BETRIEBSSYSTEM == /Linux ∨ BETRIEBSSYSTEM == /Web
 {
-    #lokal #import "std/c.sss".
+    #import "std/c.sss".
 
     ##* Der Fehler aus einer errno-Kennung
     OsFehlerAus || (kennung | CGanz) -> Fehler

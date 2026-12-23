@@ -2,6 +2,7 @@
 
 #import "std/speicher.sss".
 T || #import "modultypen_typen.sss".
+Kern || #import "std/kern.sss".
 
 #parameter (Element | typ | T/Zahl = T/Punkt; FAKTOR | N64 = 1; Sammlung | typ = []N8).
 
@@ -10,7 +11,7 @@ BREITE || TypGröße(Element).
 vorrat | [BREITE]N8.
 #wenn TypGröße(Element) > 4 { ART || »breit«. } sonst { ART || »schmal«. }
 #wenn Element == T/Punkt { VORGABE || wahr. } sonst { VORGABE || unwahr. }
-#wenn Element | T/Kern/Ordnung ∧ T/Kern/Gleich { GEORDNET || wahr. } sonst { GEORDNET || unwahr. }
+#wenn Element | Kern/Ordnung ∧ Kern/Gleich { GEORDNET || wahr. } sonst { GEORDNET || unwahr. }
 
 ## Ein eigener Vertrag für den übergebenen Typ: je Ausprägung ein anderer
 Nennbar || vertrag { Name || (*ego) -> Text. }

@@ -12,7 +12,7 @@ compiler takes a `std/…` path from the library next to the `sss` program (a di
 `Name || #import "std/name.sss".`, and then as `Name/…`. The table shows the usual form for each module; both work
 for every one of them.
 
-- **Import what you use.** Modules import each other with `#lokal #import`, so `std/text.sss` does not bring along
+- **Import what you use.** An `#import` counts only for the module it stands in, so `std/text.sss` does not bring along
   `Option` from `std/kern.sss`. If a name is missing, the message says which `#import` adds it.
 - **Types are the same everywhere.** A `Fehler` from `std/datei.sss` is the `Fehler` from `std/kern.sss`, however many
   modules import it.
@@ -23,8 +23,8 @@ for every one of them.
 |---|---|---|---|
 | `std/kern.sss` | `#import` | `Option`, `Fehler`, `Vergleich`, `Streuer`, `MitRahmen`, the contracts for operators, indexing, iteration, hashing and allocators, `Tausche`, `Min`, `Max`, `Begrenze` | |
 | `std/speicher.sss` | `#import` | `Speicherwirt` (contract from `std/kern.sss`), `Haldenwirt`, `Pufferwirt`, `Arenawirt`, `Prüfwirt`, `Systemspeicherwirt`, allocation helpers | [Allocators](../memory/) |
-| `std/seiten.sss` | `#import` | re-exports `speicher.sss`, which holds `Systemspeicherwirt` | [Allocators](../memory/) |
-| `std/sammlung.sss` | `#import` | `Liste`, `Tabelle`, `Menge`, `Ring`, sorting and searching | [Collections](../collections/) |
+| `std/sammlung/liste.sss`, `tabelle.sss`, `menge.sss`, `ring.sss` | `#import` | `Liste`, `Tabelle`, `Menge`, `Ring`, one module each | [Collections](../collections/) |
+| `std/sammlung/algorithmen.sss` | `Algorithmen \|\| #import` | sorting and searching on views | [Collections](../collections/) |
 | `std/text.sss` | `#import` | `Textwirt`, searching/splitting/UTF-8 navigation on `Text`, ASCII case-insensitive & hex helpers, parsing numbers | [Text](../text/) |
 | `std/diff.sss` | `Diff \|\| #import` | GUI-free Myers O(ND) line & word diff (`DiffBerechnen`, `DiffWörter`, `DiffBlock`, `DiffSpanne`, `DiffStatistik`) | |
 | `std/syntax.sss` | `Syntax \|\| #import` | GUI-free syntax tokenizer (`SyntaxArt`, `SyntaxToken`, `SyntaxSprache`, `SyntaxZerlegen`, `SyntaxBlockStand`) for 10 languages | |

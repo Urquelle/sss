@@ -5,7 +5,7 @@
 ## Halte in der Zeile mit `AusgabeZeile` und sieh dir die Variablen an:
 ##
 ##   gdb -iex "add-auto-load-safe-path e" e/inspektion_werte
-##       (gdb) break beispiel_inspektion_werte.sss:60
+##       (gdb) break beispiel_inspektion_werte.sss:63
 ##       (gdb) run
 ##       (gdb) info locals
 ##   lldb -o "command script import d/std/inspektion/darstellung.py" e/inspektion_werte
@@ -15,7 +15,10 @@
 ## alle Fälle der Variante und die Plätze der Tabelle.
 
 #import "std/ea.sss".
-#import "std/sammlung.sss".
+#import "std/sammlung/liste.sss".
+#import "std/sammlung/tabelle.sss".
+#import "std/sammlung/menge.sss".
+#import "std/sammlung/ring.sss".
 #import "std/kern.sss".
 
 Lieferung || variante

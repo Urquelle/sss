@@ -9,8 +9,8 @@ B || #import "lokal_konto.sss" { /GRENZE = 50 }.
 #import "lokal_konto.sss".
 GEBÜHR || »keine«.
 
-## `std/ea.sss` bindet das Modul mit `#lokal #import` ein. Hier ist `AusgabeZeile` deshalb noch frei; wer das aus der
-## Bibliothek will, schreibt selbst `#import "std/ea.sss".`
+## Ein `#import` gilt nur im eigenen Modul: `std/ea.sss` kommt mit dem Konto nicht mit. `AusgabeZeile` ist hier deshalb
+## noch frei; wer das aus der Bibliothek will, schreibt selbst `#import "std/ea.sss".`
 AusgabeZeile || (zeile | Text) { #ausgabe zeile }
 
 Ausführen || () -> G32

@@ -17,9 +17,9 @@
 ## 0 ist der Faden, der den Bau führt). Mit `fäden > 1` kommen Ereignisse aus Arbeitsfäden gesammelt am Ende
 ## ihres Abschnitts, in fester Reihenfolge und mit der Zeit, zu der sie entstanden.
 
-#lokal #import "std/kern.sss".
-#lokal #import "std/zeit.sss".
-#lokal ErstellerSelbst || #import "std/selbst.sss".
+#import "std/kern.sss".
+#import "std/zeit.sss".
+ErstellerSelbst || #import "std/selbst.sss".
 
 Backend || variante { Vm. X64. }
 Zielplattform || variante { Rechner. Windows. Linux. Web. }

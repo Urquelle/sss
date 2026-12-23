@@ -4,6 +4,16 @@
 #include "spf/zone.h"
 
 SEM_symbol_t*
+spf_sem_symbol_eigenes(SEM_symbol_t* symbol)
+{
+    while (symbol != NULL && symbol->ist_lokal_eingebunden)
+    {
+        symbol = symbol->überladung_nächste;
+    }
+    return symbol;
+}
+
+SEM_symbol_t*
 sem_symbol_ungültig(BIS_speicher_t* speicher, SPF_spanne_t spanne, g32 art)
 {
     SEM_symbol_t* erg = speicher->Anfordern(speicher, sizeof(SEM_symbol_t));

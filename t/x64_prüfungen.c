@@ -776,7 +776,8 @@ x64_prüfer_darstellung_prüfen(SPF_schöpfer_t* schöpfer, X64_Prüfer* prüfer
     (void)prüfer;
     BIS_speicher_t sp = bis_speicher_arena(BIS_SPEICHER_MERKMAL_0);
     const char* quelle =
-        "#import \"std/sammlung.sss\".\n"
+        "#import \"std/sammlung/liste.sss\". #import \"std/sammlung/ring.sss\".\n"
+        "#import \"std/sammlung/tabelle.sss\". #import \"std/sammlung/menge.sss\".\n"
         "Ausführen || () -> G32 { l | Liste[G32]. r | Ring[G32]. t | Tabelle[G32; G32]. m | Menge[G32]. ergo 0. }\n";
     SPF_ir_modul_t* modul = qs_x64_text_zu_ir(&sp, schöpfer->bs, bis_text("d/darstellung_test.sss"),
         bis_text((char*)quelle), SPF_SICHERHEIT_DEBUG, SPF_OPT_STUFE_O0);

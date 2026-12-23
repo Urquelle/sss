@@ -54,10 +54,10 @@ Ausführen || () -> G32
     PrüfeWahr(Modul/ProbeDyn(32; &zähler) == 32 ∧ zähler/rufe == 33; »*dyn«).
     PrüfeWahr(Modul/ProbeDyn(8) == 8; »Standard des Moduls«).
 
-    ## Ein Wirt des Moduls auf der Schranke dieser Datei
+    ## Der Wirt, den auch das Modul importiert, auf der Schranke dieser Datei
     anderer_roh | [64]N8.
-    anderer | Modul/Pufferwirt = Modul/Pufferwirt/Neu(anderer_roh).
-    PrüfeWahr(Größer(&anderer) == 24; »Wirt des Moduls«).
+    anderer | Pufferwirt = Pufferwirt/Neu(anderer_roh).
+    PrüfeWahr(Größer(&anderer) == 24; »gemeinsamer Wirt«).
 
     ## Schranke an einer Schablone
     vorrat | Modul/Vorrat[Zähler] = {}.

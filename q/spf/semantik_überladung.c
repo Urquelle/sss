@@ -145,7 +145,7 @@ sem_überladungen_prüfen(BIS_speicher_t* speicher, SEM_t* semantik)
             {
                 break;
             }
-            if (s->ist_lokal != eigenes->ist_lokal)
+            if (!s->ist_lokal_eingebunden && s->ist_lokal != eigenes->ist_lokal)
             {
                 sem_lokal_melden(speicher, semantik, dekl->spanne, SPF_DIAGNOSTIK_SCHWERE_FEHLER,
                     "»%.*s« ist an einer Stelle #lokal und an einer anderen nicht: "

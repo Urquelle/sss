@@ -13,7 +13,7 @@ A module declares parameters; whoever `#import`s it may set them. The model foll
 ## liste.sss
 #parameter (KAPAZITÄT | N64 = 128; Element | typ | Kern/Gleich = G32).
 #programmparameter (PROTOKOLL | Bool = unwahr).
-#lokal Kern || #import "std/kern.sss".
+Kern || #import "std/kern.sss".
 
 ## main program
 Punkt || schablone { x | G32; y | G32. }
@@ -98,11 +98,10 @@ bank/SetzeProgrammparameter(»std/json.sss«; »PROTOKOLL«; »wahr«).
 
 ## 4. Local names (`#lokal`)
 
-Everything in a module stays visible to importers, as today. `#lokal` takes single names out.
+Everything a module declares is visible to importers. `#lokal` takes single names out. What a module imports is never visible to them, with or without a name (`sss-by8.10`).
 
 ```sss
 #lokal PUFFER || 4096.
-#lokal Kern   || #import "std/kern.sss".
 
 #lokal
 {
@@ -114,10 +113,10 @@ Everything in a module stays visible to importers, as today. `#lokal` takes sing
 ```
 
 - Stands in front of the declaration, or in front of a block that opens no scope (as with `#wenn`).
-- File level only: constants, types, contracts, routines, global variables, `fremd` areas, imports, parameters. Fields and methods cannot be local.
+- File level only: constants, types, contracts, routines, global variables, `fremd` areas, parameters. Fields and methods cannot be local.
 - **The boundary is the module, not the file.** All files joined by `#lade` see the name; only `#import` holds it back. The standard library is therefore imported; `#lade`ing one of its files from outside is a warning (E0060).
 - An `#import` without a name does not copy local names.
-- `#lokal #import "file".` uses the names of a file without passing them on (`sss-by8.8`). The standard library binds its dependencies this way (`k/stdlib.md`, section 1.1).
+- An `#import` belongs to the module it stands in. There is deliberately no way to pass names on: an importer that needs `Option` imports `std/kern.sss` itself. `#lokal` in front of an `#import` is an error. A type alias (`Fehler || typ = Kern/Fehler.`) is a declaration of the module and therefore visible.
 - Access from outside reports that the name is local in that module, with its declaration, not "unknown".
 - `#lokal` and `#export` may be combined: visible to C, not to importers.
 - Parameters are names like any other: readable from outside (`L/KAPAZITÄT`) and copied by an import without a name, unless they are `#lokal`. A local parameter can still be set; `#lokal` only blocks reading.
@@ -130,7 +129,7 @@ A type declared `#lokal` must not appear where an importer could get hold of it.
 - fields of a visible `schablone`, `vereinigung` or `variante`, also behind pointers;
 - targets of visible type aliases, and types of visible global variables.
 
-Only the type's own declaration counts. `-> Kern/Option[G32]` is fine even if the import name `Kern` is local. The price is that helper types in fields of a visible `schablone` cannot be hidden. Loosening this later breaks no code; tightening it would.
+Only the type's own declaration counts. `-> Kern/Option[G32]` is fine although importers do not see the import name `Kern`. The price is that helper types in fields of a visible `schablone` cannot be hidden. Loosening this later breaks no code; tightening it would.
 
 ---
 
@@ -176,11 +175,11 @@ Only the type's own declaration counts. `-> Kern/Option[G32]` is fine even if th
 - `ist_lokal` is a flag on declaration and symbol. Local names stay in the zone of their module, because bodies of generic declarations are checked by the importer and must still find them. Lookups for `Modul/Name` go through `sem_modul_symbol` (`q/spf/semantik_lokal.c`), which hides them.
 - The places that report an unknown name first ask whether it is local in the module, or in one of the modules imported without a name (`sem_lokalen_namen_melden`, E0059).
 - All overloads of a name are local or none. A mix is an error.
-- If the same module gets the same import name twice in one unit, once with and once without `#lokal`, the visible one wins.
+- Two files of a module may import the same file under the same name.
 - `impl` and fields of `#umgebung` cannot be local, neither can `#lade`. In front of a whole parameter list `#lokal` is an error; it stands before the single name.
 - Section 4.1 is checked on the type notations in the source, so the message points at the name and generic declarations need no instance. Where no notation exists (`x |= …`, `Name || …`), the determined type counts. A local alias is only another name: its target counts. Methods of a local type are not visible, whatever they use, and a visible type may implement a local contract.
-- A file that is `#lade`d and also imported without a name in the same unit counts as imported (section 2.2). Its local names are then not visible there. What a module binds with `#lokal #import` does not count: a `#lade` next to it takes effect.
-- `#lokal #import` copies the names marked as local. If a visible import brings the same name, the visible one wins, in any order. The message for a missing name states the `#import` line for library files.
+- A file that is `#lade`d and also imported without a name in the same unit counts as imported (section 2.2). Its local names are then not visible there. What a module imports itself does not count: a `#lade` next to it takes effect.
+- `#import` copies the names marked as local (`ist_lokal_eingebunden`). If a module overloads an imported name, the imported routines stand first in the chain and `spf_sem_symbol_eigenes` skips them, so importers see only the module's own. The message for a missing name states the `#import` line for library files.
 - Default methods of a contract are analysed in the scope of the contract's module, because they may use names the implementing module does not see.
 - A constant or condition is evaluated in a small program of its own. An `#import` without a name joins it only if a name is neither built in nor declared in the file, or if a method is called whose `impl` may come from a module (`bed_braucht_importe`, `q/spf/bedingt.c`). Otherwise every such constant would compile all imported modules again.
 

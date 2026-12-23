@@ -294,8 +294,8 @@ atomar_prüfer_annahme_warnung_prüfen(SPF_schöpfer_t* schöpfer, Atomar_Prüfe
 
     // Die mitgelieferten Module selbst warnen nicht
     TEST_ANNAHME_GL_G32(0, qs_annahme_warnungen(bs,
-        "#import \"std/seiten.sss\".\n#import \"std/speicher.sss\".\n#import \"std/ea.sss\".\n"
-        "#import \"std/text.sss\".\n#import \"std/sammlung.sss\".\n#import \"std/diff.sss\".\n#import \"std/syntax.sss\".\n"
+        "#import \"std/speicher.sss\".\n#import \"std/ea.sss\".\n"
+        "#import \"std/text.sss\".\n#import \"std/sammlung/liste.sss\".\n#import \"std/diff.sss\".\n#import \"std/syntax.sss\".\n"
         "P || #import \"std/parallel.sss\".\nA || #import \"std/atomar.sss\".\n"), "Standardbibliothek");
 
     return prüfung_ergebnis_erfolg();
