@@ -97,6 +97,9 @@ w32 bis_bs_datei_schreiben(BIS_betriebssystem_t* bs, BIS_text_t dateiname, BIS_t
 w32 bis_bs_datei_existiert(BIS_betriebssystem_t* bs, BIS_text_t dateiname);
 w32 bis_bs_datei_größe(BIS_text_t dateiname, g64* größe_erg);
 w32 bis_bs_datei_löschen(BIS_betriebssystem_t* bs, BIS_text_t dateiname);
+// Benennt in einem Schritt um und ersetzt `nach`, falls vorhanden. Unter Windows scheitert das, solange ein
+// anderer Prozess `nach` geöffnet hat
+w32 bis_bs_datei_umbenennen(const char* von, const char* nach);
 
 // Konsolen-Kapselung
 void bis_bs_konsole_init(BIS_betriebssystem_t* bs);
@@ -136,6 +139,11 @@ w32 bis_bs_vollständiger_pfad(const char* dateiname, char* ziel, g64 ziel_grö�
 w32 bis_bs_arbeitsverzeichnis(char* ziel, g64 ziel_größe);
 // Verzeichnis der laufenden ausführbaren Datei (UTF-8, ohne abschließenden Trenner)
 w32 bis_bs_programm_verzeichnis(char* ziel, g64 ziel_größe);
+// Pfad des Programms, das `bis_bs_prozess_ausführen` unter diesem Namen (unter Windows mit ».exe«) startet
+w32 bis_bs_programm_suchen(const char* name, char* ziel, g64 ziel_größe);
+// Verzeichnis des Benutzers für Dateien, die sich jederzeit neu erzeugen lassen; legt es an. `unwahr`, wenn es keins gibt.
+// Windows: %LOCALAPPDATA%/sss/zwischenspeicher, sonst $XDG_CACHE_HOME/sss oder ~/.cache/sss
+w32 bis_bs_zwischenspeicher_verzeichnis(char* ziel, g64 ziel_größe);
 
 // Ruft `besuchen` für jeden Eintrag eines Verzeichnisses auf (ohne ».« und »..«); unwahr, wenn es
 // sich nicht lesen lässt. Verknüpfte Verzeichnisse werden ausgelassen, damit kein Kreis entsteht.

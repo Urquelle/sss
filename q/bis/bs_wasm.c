@@ -60,6 +60,32 @@ bis_bs_programm_verzeichnis(char* ziel, g64 ziel_größe)
     return true;
 }
 
+// Ohne Prozesse gibt es keine Programme zu finden und nichts zwischenzuspeichern
+w32
+bis_bs_programm_suchen(const char* name, char* ziel, g64 ziel_größe)
+{
+    (void)name;
+    (void)ziel;
+    (void)ziel_größe;
+    return false;
+}
+
+w32
+bis_bs_zwischenspeicher_verzeichnis(char* ziel, g64 ziel_größe)
+{
+    (void)ziel;
+    (void)ziel_größe;
+    return false;
+}
+
+w32
+bis_bs_datei_umbenennen(const char* von, const char* nach)
+{
+    (void)von;
+    (void)nach;
+    return false;
+}
+
 void
 bis_bs_schlafen_ms(n32 millisekunden)
 {

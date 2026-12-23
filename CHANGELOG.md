@@ -32,6 +32,9 @@ Das Format orientiert sich an [Keep a Changelog](https://keepachangelog.com/de/1
   - Teilen durch Zweierpotenzen, `Wurzel` und das Kopieren kleiner Schablonen kommen ohne Division oder Aufruf der Laufzeit aus. Blöcke, die in einer Panik enden, stehen am Ende der Routine.
   - Mit `--inspektion` behält jede Anweisung ihren Code und jeder Wert seinen Ort.
   - Beispiel `d/beispiel_backend_optimierung.sss`.
+- **Schnelleres natives Bauen (`sss-bgm`):** Ein kleines Programm mit `--backend x64` zu bauen dauert unter Windows außerhalb der Entwicklerkonsole 0,1 s statt 1,9 s, unter Linux 0,03 s statt 0,2 s.
+  - `vcvars64.bat` wird nicht mehr aufgerufen: Clang findet Visual Studio und das Windows-SDK selbst.
+  - Die übersetzte C-Laufzeit liegt im Zwischenspeicher des Benutzers (`%LOCALAPPDATA%\sss\zwischenspeicher`, sonst `$XDG_CACHE_HOME/sss` oder `~/.cache/sss`) und wird nur neu übersetzt, wenn sich ihr Quelltext, die Schalter oder Clang ändern. Der Ordner lässt sich jederzeit löschen. Ist er nicht beschreibbar, wird die Laufzeit wie bisher jedes Mal mitübersetzt.
 - **Schlüsselwörter als Namen (`sss-696`), bestehende Programme müssen angepasst werden:** Ein frei stehender Name (Variable, Konstante, Parameter, Routine, Typ, Typparameter, Laufvariable, Musterbindung, Importname) darf kein Schlüsselwort mehr sein. Bisher hing es vom Wort und von der Stelle ab: Ein Parameter `wert` ging, `wert/x = 5.` scheiterte dann mit einem irreführenden Fehler.
   - E0049 nennt überall die Form mit `@`: `@wert | G32 = 5.`. Am häufigsten betroffen sind Parameter und Laufvariablen namens `wert`; meist ist ein anderer Name besser. `ego` bleibt als Parameter erlaubt.
   - Felder, Methoden und Fälle hinter `/` dürfen jetzt jedes Wort tragen, auch `mit`, `als`, `weiche`, `wahr` und `nichts`: `s/mit`, `m/weiche()`, `/als`.

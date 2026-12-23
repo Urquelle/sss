@@ -152,6 +152,73 @@ bis_bs_programm_verzeichnis(char* ziel, g64 ziel_größe)
     return true;
 }
 
+w32
+bis_bs_datei_umbenennen(const char* von, const char* nach)
+{
+    return von != NULL && nach != NULL && rename(von, nach) == 0;
+}
+
+w32
+bis_bs_programm_suchen(const char* name, char* ziel, g64 ziel_größe)
+{
+    if (name == NULL || name[0] == '\0' || ziel == NULL || ziel_größe <= 1)
+    {
+        return false;
+    }
+
+    w32 ist_pfad = strchr(name, '/') != NULL;
+    const char* rest = ist_pfad ? "" : getenv("PATH");
+    while (rest != NULL)
+    {
+        const char* ende = strchr(rest, ':');
+        int länge = ende != NULL ? (int)(ende - rest) : (int)strlen(rest);
+        // Ein leerer Eintrag in PATH meint das aktuelle Verzeichnis
+        int n = ist_pfad
+            ? snprintf(ziel, (size_t)ziel_größe, "%s", name)
+            : snprintf(ziel, (size_t)ziel_größe, "%.*s/%s", länge > 0 ? länge : 1, länge > 0 ? rest : ".", name);
+        struct stat st;
+        if (n > 0 && (g64)n < ziel_größe && stat(ziel, &st) == 0 && S_ISREG(st.st_mode) && access(ziel, X_OK) == 0)
+        {
+            return true;
+        }
+        rest = ende != NULL ? ende + 1 : NULL;
+    }
+    return false;
+}
+
+w32
+bis_bs_zwischenspeicher_verzeichnis(char* ziel, g64 ziel_größe)
+{
+    if (ziel == NULL || ziel_größe <= 1)
+    {
+        return false;
+    }
+
+    // Relative Pfade in XDG_CACHE_HOME sind laut XDG-Spezifikation zu ignorieren
+    const char* basis = getenv("XDG_CACHE_HOME");
+    const char* unterordner = "";
+    if (basis == NULL || basis[0] != '/')
+    {
+        basis = getenv("HOME");
+        unterordner = "/.cache";
+        if (basis == NULL || basis[0] != '/')
+        {
+            return false;
+        }
+    }
+
+    static const char* const ordner[] = { "", "/sss" };
+    for (size_t i = 0; i < sizeof(ordner) / sizeof(ordner[0]); ++i)
+    {
+        int n = snprintf(ziel, (size_t)ziel_größe, "%s%s%s", basis, unterordner, ordner[i]);
+        if (n <= 0 || (g64)n >= ziel_größe || (mkdir(ziel, 0700) != 0 && errno != EEXIST))
+        {
+            return false;
+        }
+    }
+    return true;
+}
+
 _Static_assert(sizeof(pthread_t) <= sizeof(((BIS_faden_t*)0)->roh), "BIS_faden_t roh zu klein");
 _Static_assert(sizeof(pthread_mutex_t) <= sizeof(((BIS_sperre_t*)0)->roh), "BIS_sperre_t roh zu klein");
 _Static_assert(sizeof(pthread_rwlock_t) <= sizeof(((BIS_rw_sperre_t*)0)->roh), "BIS_rw_sperre_t roh zu klein");

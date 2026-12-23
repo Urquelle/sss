@@ -13,6 +13,7 @@
 #include "spf/zone.h"
 
 #include <stdio.h>
+#include <stdlib.h>
 #include <string.h>
 
 X64_Prüfer
@@ -62,6 +63,7 @@ x64_prüfer_alle_prüfungen_ausführen(
     x64_prüfer_prüfung_ausführen(schöpfer, prüfer, bis_text("x64 Typkonstanten nativ vs. VM (-O0/-O2)"), x64_prüfer_typkonstanten_parität_prüfen, ausgabe);
     x64_prüfer_prüfung_ausführen(schöpfer, prüfer, bis_text("x64 Volle VM-Parität auf 12 Beispielprogrammen in d/"), x64_prüfer_alle_beispiele_parität_prüfen, ausgabe);
     x64_prüfer_prüfung_ausführen(schöpfer, prüfer, bis_text("x64 Eingebettete Laufzeit (ohne q/rt/sss_rt.c)"), x64_prüfer_eingebettete_laufzeit_prüfen, ausgabe);
+    x64_prüfer_prüfung_ausführen(schöpfer, prüfer, bis_text("x64 Übersetzte Laufzeit im Zwischenspeicher"), x64_prüfer_laufzeit_zwischenspeicher_prüfen, ausgabe);
     x64_prüfer_prüfung_ausführen(schöpfer, prüfer, bis_text("x64 Ordnung auf Texten wie in der VM"), x64_prüfer_text_ordnung_prüfen, ausgabe);
     x64_prüfer_prüfung_ausführen(schöpfer, prüfer, bis_text("x64 Ausgabe ohne Verzeichnisanteil & mit Umlaut"), x64_prüfer_ausgabe_ohne_verzeichnis_prüfen, ausgabe);
 }
@@ -226,6 +228,129 @@ x64_prüfer_eingebettete_laufzeit_prüfen(SPF_schöpfer_t* schöpfer, X64_Prüfe
     TEST_ANNAHME_GL_G32(1, exit_code, "Überlauf muss mit Rückgabewert 1 enden");
     TEST_ANNAHME(strstr(ausgabe_puffer, "{ /x = 42; /y = 2,5; /t = »a\\nb« }") != NULL, "Ausgabe der eingebetteten Laufzeit fehlt");
     TEST_ANNAHME(strstr(ausgabe_puffer, "Ganzzahl-Überlauf") != NULL, "Meldung mit Umlaut fehlt");
+
+    bis_speicher_arena_zerstören(&sp);
+    return prüfung_ergebnis_erfolg();
+}
+
+static g32 qs_x64_prozesse;
+
+static BIS_BETRIEBSSYSTEM_PROZESS_AUSFÜHREN(qs_x64_prozess_zählen)
+{
+    ++qs_x64_prozesse;
+    return bis_bs().ProzessAusführen(
+        argumente, anzahl, rückgabe_code_erg, ausgabe_puffer, ausgabe_größe, ausgabe_länge_erg);
+}
+
+static void
+qs_x64_laufzeit_löschen(const char* name, w32 ist_verzeichnis, void* kontext)
+{
+    if (!ist_verzeichnis && strncmp(name, "sss_rt_", 7) == 0)
+    {
+        char pfad[2048];
+        snprintf(pfad, sizeof(pfad), "%s/%s", (const char*)kontext, name);
+        BIS_betriebssystem_t bs = bis_bs();
+        bis_bs_datei_löschen(&bs, bis_text(pfad));
+    }
+}
+
+static void
+qs_x64_umgebung_setzen(const char* name, const char* inhalt)
+{
+#if defined(_WIN32) || defined(WIN32)
+    _putenv_s(name, inhalt);
+#else
+    setenv(name, inhalt, 1);
+#endif
+}
+
+// Clang läuft beim ersten Verknüpfen zweimal, danach nur noch zum Verknüpfen. Ohne nutzbaren
+// Zwischenspeicher übersetzt es die Laufzeit jedes Mal mit.
+Prüfung_Ergebnis
+x64_prüfer_laufzeit_zwischenspeicher_prüfen(SPF_schöpfer_t* schöpfer, X64_Prüfer* prüfer)
+{
+    (void)schöpfer;
+    (void)prüfer;
+    BIS_speicher_t sp = bis_speicher_arena(BIS_SPEICHER_MERKMAL_0);
+    BIS_betriebssystem_t bs = bis_bs();
+    bs.ProzessAusführen = qs_x64_prozess_zählen;
+
+    SPF_ir_modul_t* modul = qs_x64_text_zu_ir(
+        &sp, bs, bis_text("zwischenspeicher.sss"), bis_text("Ausführen || () { #ausgabe 7 }"),
+        SPF_SICHERHEIT_DEBUG, SPF_OPT_STUFE_O0);
+    TEST_ANNAHME(modul != NULL, "IR fehlt");
+    SPF_x64_artefakt_t* art = (SPF_x64_artefakt_t*)spf_x64_backend().Übersetzen(&sp, modul, spf_diagnostik(&sp));
+    TEST_ANNAHME(art != NULL, "Übersetzen fehlgeschlagen");
+
+#if defined(_WIN32) || defined(WIN32)
+    const char* variable = "LOCALAPPDATA";
+    const char* unterordner = "/e"; // die Umgebung nennt einen Ordner, den es schon gibt
+    const char* exe = "e/qs_x64_zwischenspeicher.exe";
+#else
+    const char* variable = "XDG_CACHE_HOME";
+    const char* unterordner = "/e/qs_x64_zwischenspeicher_ordner";
+    const char* exe = "e/qs_x64_zwischenspeicher";
+#endif
+    char vorher[2048] = {0};
+    w32 war_gesetzt = getenv(variable) != NULL;
+    snprintf(vorher, sizeof(vorher), "%s", war_gesetzt ? getenv(variable) : "");
+    char basis[2048];
+    TEST_ANNAHME(bis_bs_arbeitsverzeichnis(basis, 1024), "Arbeitsverzeichnis fehlt");
+    strcat(basis, unterordner);
+    qs_x64_umgebung_setzen(variable, basis);
+
+    char ordner[2048] = {0};
+    w32 hat_ordner = bis_bs_zwischenspeicher_verzeichnis(ordner, (g64)sizeof(ordner));
+    w32 im_projekt = hat_ordner && strncmp(ordner, basis, strlen(basis)) == 0;
+    if (im_projekt)
+    {
+        bis_bs_verzeichnis_auflisten(ordner, qs_x64_laufzeit_löschen, ordner);
+    }
+
+    // kalt, warm, dann ohne Zwischenspeicher
+    g32 prozesse[3] = {0};
+    w32 gelungen[3] = {0};
+    for (g32 i = 0; i < 3 && im_projekt; ++i)
+    {
+        if (i == 2)
+        {
+#if defined(_WIN32) || defined(WIN32)
+            qs_x64_umgebung_setzen(variable, "Q:/gibt/es/nicht");
+#else
+            qs_x64_umgebung_setzen(variable, "/proc/gibt/es/nicht");
+#endif
+        }
+        qs_x64_prozesse = 0;
+        w32 verknüpft = spf_x64_verknüpfen(&sp, &bs, art, bis_text((char*)exe), spf_diagnostik(&sp));
+        prozesse[i] = qs_x64_prozesse;
+
+        const char* args[] = { exe };
+        char ausgabe[256] = {0};
+        g32 code = -1;
+        gelungen[i] = verknüpft &&
+            bis_bs_prozess_ausführen(&bs, args, 1, &code, ausgabe, (g64)sizeof(ausgabe), NULL) &&
+            code == 0 && strstr(ausgabe, "7") != NULL;
+        bis_bs_datei_löschen(&bs, bis_text((char*)exe));
+    }
+
+#if !defined(_WIN32) && !defined(WIN32)
+    if (!war_gesetzt)
+    {
+        unsetenv(variable);
+    }
+    else
+#endif
+    {
+        qs_x64_umgebung_setzen(variable, vorher);
+    }
+
+    TEST_ANNAHME(im_projekt, "Zwischenspeicher muss der Umgebung folgen");
+    TEST_ANNAHME(gelungen[0], "Verknüpfen mit leerem Zwischenspeicher fehlgeschlagen");
+    TEST_ANNAHME_GL_G32(2, prozesse[0], "Beim ersten Mal wird die Laufzeit einzeln übersetzt");
+    TEST_ANNAHME(gelungen[1], "Verknüpfen mit gespeicherter Laufzeit fehlgeschlagen");
+    TEST_ANNAHME_GL_G32(1, prozesse[1], "Die gespeicherte Laufzeit darf nicht neu übersetzt werden");
+    TEST_ANNAHME(gelungen[2], "Verknüpfen ohne Zwischenspeicher fehlgeschlagen");
+    TEST_ANNAHME_GL_G32(1, prozesse[2], "Ohne Zwischenspeicher übersetzt und verknüpft ein Aufruf");
 
     bis_speicher_arena_zerstören(&sp);
     return prüfung_ergebnis_erfolg();
@@ -1231,8 +1356,8 @@ x64_prüfer_ausgabe_ohne_verzeichnis_prüfen(SPF_schöpfer_t* schöpfer, X64_Pr�
 #if defined(_WIN32) || defined(WIN32)
     const char* ziel = "qs_x64_über.exe";
     const char* start = ".\\qs_x64_über.exe";
-    // Ohne Entwicklerumgebung verknüpft das Backend über eine Stapeldatei; cmd.exe darf dabei
-    // nicht darauf angewiesen sein, im aktuellen Verzeichnis zu suchen
+    // Ohne Entwicklerumgebung muss Clang Visual Studio selbst finden, und nichts darf darauf angewiesen
+    // sein, dass Windows Programme im aktuellen Verzeichnis sucht
     char* lib_vorher = getenv("LIB") != NULL ? _strdup(getenv("LIB")) : NULL;
     w32 variable_war_gesetzt = getenv("NoDefaultCurrentDirectoryInExePath") != NULL;
     _putenv_s("LIB", "");

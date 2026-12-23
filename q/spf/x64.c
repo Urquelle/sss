@@ -5234,40 +5234,171 @@ static const char sss_rt_eingebettet[] =
     "int main(int argc, char** argv){ (void)argc; (void)argv; int64_t r = sss_einstieg(); sss_faden_abschluss(r); fflush(stdout); if(sss_a){ free(sss_a); sss_a=NULL; } if(sss_basis_umgebung){ free(sss_basis_umgebung); sss_basis_umgebung=NULL; } return (int)r; }\n"
     "#endif\n";
 
-#if defined(_WIN32) || defined(WIN32)
-static w32
-x64_win32_vcvars_suchen(BIS_betriebssystem_t* bs, char* ziel, g64 ziel_größe)
+// Schalter, mit denen Clang die Laufzeit übersetzt; `args` braucht Platz für SPF_X64_LAUFZEIT_SCHALTER Einträge
+#define SPF_X64_LAUFZEIT_SCHALTER 8
+static g32
+x64_laufzeit_schalter(const char** args, w32 als_bib, w32 mit_inspektion)
 {
-    static const char* basis_pfade[] = {
-        "C:/Program Files/Microsoft Visual Studio",
-        "C:/Program Files (x86)/Microsoft Visual Studio",
-    };
-    static const char* versionen[] = { "18", "2022", "2019" };
-    static const char* editionen[] = { "Community", "Professional", "Enterprise", "BuildTools", "Insiders", "Preview" };
-
-    for (size_t bi = 0; bi < sizeof(basis_pfade) / sizeof(basis_pfade[0]); ++bi)
+    g32 n = 0;
+    args[n++] = "-std=c17";
+    args[n++] = "-O2";
+    args[n++] = "-fexec-charset=utf-8";
+#if defined(_WIN32) || defined(WIN32)
+    args[n++] = "-D_CRT_SECURE_NO_WARNINGS";
+#else
+    args[n++] = "-pthread";
+#endif
+    if (mit_inspektion)
     {
-        for (size_t vi = 0; vi < sizeof(versionen) / sizeof(versionen[0]); ++vi)
+        args[n++] = "-g";
+    }
+    if (als_bib)
+    {
+        args[n++] = "-DSSS_RT_BIBLIOTHEK";
+#if !defined(_WIN32) && !defined(WIN32)
+        args[n++] = "-fPIC";
+        args[n++] = "-fvisibility=hidden";
+#endif
+    }
+    return n;
+}
+
+// FNV-1a über Länge und Inhalt, damit benachbarte Teile nicht ineinander übergehen
+static n64
+x64_streuwert(n64 streuwert, BIS_text_t teil)
+{
+    for (g32 i = 0; i < 4; ++i)
+    {
+        streuwert = (streuwert ^ (n8)((n32)teil.größe >> (8 * i))) * 1099511628211ULL;
+    }
+    for (g32 i = 0; i < teil.größe; ++i)
+    {
+        streuwert = (streuwert ^ (n8)teil.daten[i]) * 1099511628211ULL;
+    }
+    return streuwert;
+}
+
+// Pfad der übersetzten Laufzeit im Zwischenspeicher. Der Name hängt an allem, was die Objektdatei bestimmt:
+// Quelltext, Schalter, Clang und mit `-g` auch am Arbeitsverzeichnis, das in den Inspektionsdaten steht.
+static w32
+x64_laufzeit_objekt_pfad(
+    BIS_betriebssystem_t* bs,
+    w32 rt_eingebettet,
+    const char* const* schalter,
+    g32 schalter_anz,
+    w32 mit_inspektion,
+    char* ziel,
+    g64 ziel_größe)
+{
+    n64 streuwert = 14695981039346656037ULL;
+    if (rt_eingebettet)
+    {
+        streuwert = x64_streuwert(streuwert, (BIS_text_t){
+            .daten = (char*)sss_rt_eingebettet, .größe = (g32)(sizeof(sss_rt_eingebettet) - 1), .länge = 0 });
+    }
+    else
+    {
+        static const char* const quellen[] = { "q/rt/sss_rt.c", "q/rt/sss_128.h" };
+        for (size_t i = 0; i < sizeof(quellen) / sizeof(quellen[0]); ++i)
         {
-            for (size_t ei = 0; ei < sizeof(editionen) / sizeof(editionen[0]); ++ei)
+            BIS_datei_t datei = {0};
+            if (!bs->DateiEinlesen(bis_text((char*)quellen[i]), &datei))
             {
-                char kandidat[512];
-                snprintf(kandidat, sizeof(kandidat), "%s/%s/%s/VC/Auxiliary/Build/vcvars64.bat",
-                    basis_pfade[bi], versionen[vi], editionen[ei]);
-                if (bis_bs_datei_existiert(bs, bis_text(kandidat)))
-                {
-                    if ((g64)strlen(kandidat) + 1 <= ziel_größe)
-                    {
-                        strcpy(ziel, kandidat);
-                        return true;
-                    }
-                }
+                return false;
             }
+            streuwert = x64_streuwert(streuwert, datei.inhalt);
+            bis_bs_datei_freigeben(bs, &datei);
         }
     }
-    return false;
-}
+    for (g32 i = 0; i < schalter_anz; ++i)
+    {
+        streuwert = x64_streuwert(streuwert, bis_text((char*)schalter[i]));
+    }
+
+    // Eine andere Clang-Version erkennt man am Pfad oder an der Größe, ohne sie zu starten
+    char clang_pfad[1024];
+    g64 clang_größe = 0;
+    if (!bis_bs_programm_suchen("clang", clang_pfad, (g64)sizeof(clang_pfad)) ||
+        !bis_bs_datei_größe(bis_text(clang_pfad), &clang_größe))
+    {
+        return false;
+    }
+    streuwert = x64_streuwert(streuwert, bis_text(clang_pfad));
+    streuwert = x64_streuwert(streuwert, (BIS_text_t){
+        .daten = (char*)&clang_größe, .größe = (g32)sizeof(clang_größe), .länge = 0 });
+
+    char verzeichnis[1024];
+    if (mit_inspektion)
+    {
+        if (!bis_bs_arbeitsverzeichnis(verzeichnis, (g64)sizeof(verzeichnis)))
+        {
+            return false;
+        }
+        streuwert = x64_streuwert(streuwert, bis_text(verzeichnis));
+    }
+
+    if (!bis_bs_zwischenspeicher_verzeichnis(verzeichnis, (g64)sizeof(verzeichnis)))
+    {
+        return false;
+    }
+#if defined(_WIN32) || defined(WIN32)
+    const char* endung = "obj";
+#else
+    const char* endung = "o";
 #endif
+    int n = snprintf(ziel, (size_t)ziel_größe, "%s/sss_rt_%016llx.%s", verzeichnis, (unsigned long long)streuwert, endung);
+    return n > 0 && (g64)n < ziel_größe;
+}
+
+static w32
+x64_laufzeit_objekt_vorhanden(const char* objekt_pfad)
+{
+    g64 größe = 0;
+    return bis_bs_datei_größe(bis_text((char*)objekt_pfad), &größe) && größe > 0;
+}
+
+// Übersetzt die Laufzeit nach `objekt_pfad`. Gleichzeitige Prozesse sehen die Datei erst, wenn sie fertig ist.
+static w32
+x64_laufzeit_übersetzen(
+    BIS_betriebssystem_t* bs,
+    const char* quell_pfad,
+    const char* const* schalter,
+    g32 schalter_anz,
+    const char* ausgabe_pfad,
+    const char* objekt_pfad)
+{
+    // Je Ausgabedatei ein eigener Name: zwei Prozesse, die dieselbe Datei erzeugen, stören sich ohnehin
+    char verzeichnis[1024] = {0};
+    bis_bs_arbeitsverzeichnis(verzeichnis, (g64)sizeof(verzeichnis));
+    n64 kennung = x64_streuwert(14695981039346656037ULL, bis_text(verzeichnis));
+    kennung = x64_streuwert(kennung, bis_text((char*)ausgabe_pfad));
+    char entwurf[1100];
+    int länge = snprintf(entwurf, sizeof(entwurf), "%s.%016llx.sss_tmp", objekt_pfad, (unsigned long long)kennung);
+    if (länge <= 0 || länge >= (int)sizeof(entwurf))
+    {
+        return false;
+    }
+
+    const char* args[8 + SPF_X64_LAUFZEIT_SCHALTER];
+    g32 n = 0;
+    args[n++] = "clang";
+    for (g32 i = 0; i < schalter_anz; ++i) args[n++] = schalter[i];
+    args[n++] = "-c";
+    args[n++] = quell_pfad;
+    args[n++] = "-o";
+    args[n++] = entwurf;
+
+    char ausgabe[1024];
+    g32 exit_code = -1;
+    w32 fertig = bis_bs_prozess_ausführen(bs, args, n, &exit_code, ausgabe, (g64)sizeof(ausgabe), NULL) && exit_code == 0;
+    if (fertig && bis_bs_datei_umbenennen(entwurf, objekt_pfad))
+    {
+        return true;
+    }
+    bis_bs_datei_löschen(bs, bis_text(entwurf));
+    // War ein anderer Prozess schneller und verknüpft gerade damit, lässt sich seine Datei nicht ersetzen
+    return fertig && x64_laufzeit_objekt_vorhanden(objekt_pfad);
+}
 
 // Linker-Argument zu einer `#bibliothek`: erst neben der Quelldatei suchen, sonst dem Linker überlassen
 static BIS_text_t
@@ -5441,29 +5572,6 @@ x64_verknüpfen_kern(
         return false;
     }
 
-    // 2. C-Runtime-Quelltext bereitstellen (q/rt/sss_rt.c oder eingebetteter Fallback)
-    char rt_pfad[1024];
-    w32 rt_temporär = false;
-    if (bis_bs_datei_existiert(bs, bis_text("q/rt/sss_rt.c")))
-    {
-        snprintf(rt_pfad, sizeof(rt_pfad), "q/rt/sss_rt.c");
-    }
-    else
-    {
-        snprintf(rt_pfad, sizeof(rt_pfad), "%.*s.sss_tmp_rt.c", (int)ausgabe_pfad.größe, ausgabe_pfad.daten);
-        BIS_text_t rt_txt = {
-            .daten = (char*)sss_rt_eingebettet,
-            .größe = (g32)(sizeof(sss_rt_eingebettet) - 1),
-            .länge = 0,
-        };
-        if (!bis_bs_datei_schreiben(bs, bis_text(rt_pfad), rt_txt))
-        {
-            bis_bs_datei_löschen(bs, bis_text(obj_pfad));
-            return false;
-        }
-        rt_temporär = true;
-    }
-
     char ziel_cstr[1024];
     snprintf(ziel_cstr, sizeof(ziel_cstr), "%.*s", (int)ausgabe_pfad.größe, ausgabe_pfad.daten);
 
@@ -5485,13 +5593,12 @@ x64_verknüpfen_kern(
         if (!x64_def_datei_schreiben(speicher, bs, artefakt->modul, def_pfad))
         {
             bis_bs_datei_löschen(bs, bis_text(obj_pfad));
-            if (rt_temporär) bis_bs_datei_löschen(bs, bis_text(rt_pfad));
             return false;
         }
     }
 #endif
 
-    // Bibliotheken der `fremd`-Blöcke
+    // 2. Bibliotheken der `fremd`-Blöcke
     BIS_text_t bibliotheken[SPF_X64_MAX_BIBLIOTHEKEN];
     g32 bib_anz = 0;
     n64 deklariert = artefakt->modul != NULL ? bis_sf_anzahl(&artefakt->modul->bibliotheken) : 0;
@@ -5518,7 +5625,6 @@ x64_verknüpfen_kern(
                 spf_diagnostik_melden_fehler(speicher, diagnostik, (SPF_spanne_t){0}, f);
             }
             bis_bs_datei_löschen(bs, bis_text(obj_pfad));
-            if (rt_temporär) bis_bs_datei_löschen(bs, bis_text(rt_pfad));
 #if defined(_WIN32) || defined(WIN32)
             if (als_bib) bis_bs_datei_löschen(bs, bis_text(def_pfad));
 #endif
@@ -5526,8 +5632,49 @@ x64_verknüpfen_kern(
         }
     }
 
-    // 3. Verknüpfen über Clang + BIS ProzessAusführen
+    // 3. C-Laufzeit: übersetzt aus dem Zwischenspeicher, sonst als Quelltext (q/rt/sss_rt.c oder eingebettet)
     w32 mit_inspektion = artefakt->modul != NULL && artefakt->modul->inspektion; // unter Windows entsteht die PDB
+    const char* schalter[SPF_X64_LAUFZEIT_SCHALTER];
+    g32 schalter_anz = x64_laufzeit_schalter(schalter, als_bib, mit_inspektion);
+    w32 rt_eingebettet = !bis_bs_datei_existiert(bs, bis_text("q/rt/sss_rt.c"));
+    w32 rt_temporär = false;
+    char rt_quelle[1040] = "q/rt/sss_rt.c";
+    char rt_objekt[1080];
+    w32 hat_objekt_pfad = x64_laufzeit_objekt_pfad(
+        bs, rt_eingebettet, schalter, schalter_anz, mit_inspektion, rt_objekt, (g64)sizeof(rt_objekt));
+    w32 rt_übersetzt = hat_objekt_pfad && x64_laufzeit_objekt_vorhanden(rt_objekt);
+    if (!rt_übersetzt)
+    {
+        if (rt_eingebettet)
+        {
+            snprintf(rt_quelle, sizeof(rt_quelle), "%s.sss_tmp_rt.c", ziel_cstr);
+            BIS_text_t rt_txt = {
+                .daten = (char*)sss_rt_eingebettet,
+                .größe = (g32)(sizeof(sss_rt_eingebettet) - 1),
+                .länge = 0,
+            };
+            if (!bis_bs_datei_schreiben(bs, bis_text(rt_quelle), rt_txt))
+            {
+                bis_bs_datei_löschen(bs, bis_text(obj_pfad));
+#if defined(_WIN32) || defined(WIN32)
+                if (als_bib) bis_bs_datei_löschen(bs, bis_text(def_pfad));
+#endif
+                return false;
+            }
+            rt_temporär = true;
+        }
+        rt_übersetzt = hat_objekt_pfad &&
+            x64_laufzeit_übersetzen(bs, rt_quelle, schalter, schalter_anz, ziel_cstr, rt_objekt);
+    }
+
+    // 4. Verknüpfen über Clang + BIS ProzessAusführen
+    const char* args[24 + SPF_X64_LAUFZEIT_SCHALTER + SPF_X64_MAX_BIBLIOTHEKEN];
+    g32 n = 0;
+    args[n++] = "clang";
+    if (!rt_übersetzt)
+    {
+        for (g32 k = 0; k < schalter_anz; ++k) args[n++] = schalter[k];
+    }
     char linker_ausgabe[4096];
     linker_ausgabe[0] = '\0';
     g32 exit_code = -1;
@@ -5551,136 +5698,48 @@ x64_verknüpfen_kern(
             snprintf(natvis_arg, sizeof(natvis_arg), "-Wl,/NATVIS:%s", natvis_pfad);
         }
     }
-    char vcvars_pfad[512];
-    if (getenv("LIB") == NULL && x64_win32_vcvars_suchen(bs, vcvars_pfad, (g64)sizeof(vcvars_pfad)))
-    {
-        char bat_pfad[1040];
-        snprintf(bat_pfad, sizeof(bat_pfad), "%.*s.sss_tmp_link.cmd", (int)ausgabe_pfad.größe, ausgabe_pfad.daten);
-        char bib_text[8192];
-        size_t bib_len = 0;
-        bib_text[0] = '\0';
-        for (g32 k = 0; k < bib_anz && bib_len < sizeof(bib_text); ++k)
-        {
-            bib_len += (size_t)snprintf(bib_text + bib_len, sizeof(bib_text) - bib_len, " \"%.*s\"",
-                (int)bibliotheken[k].größe, bibliotheken[k].daten);
-        }
-        char dll_text[2200];
-        if (als_bib)
-        {
-            snprintf(dll_text, sizeof(dll_text), " -DSSS_RT_BIBLIOTHEK -shared \"-Wl,/DEF:%s\" \"-Wl,/IMPLIB:%s\"",
-                def_pfad, lib_pfad);
-        }
-        else
-        {
-            dll_text[0] = '\0';
-        }
-        char insp_text[1200] = {0};
-        if (mit_inspektion)
-        {
-            snprintf(insp_text, sizeof(insp_text), " -g -Wl,/DEBUG -Wl,/INCREMENTAL:NO%s%s%s",
-                natvis_arg[0] != '\0' ? " \"" : "", natvis_arg, natvis_arg[0] != '\0' ? "\"" : "");
-        }
-        char bat_inhalt[16384];
-        int bat_len = snprintf(bat_inhalt, sizeof(bat_inhalt),
-            "@echo off\r\n"
-            "chcp 65001 >nul\r\n" // Pfade in dieser Datei sind UTF-8
-            "call \"%s\" >nul 2>&1\r\n"
-            "clang.exe -std=c17 -O2%s -fexec-charset=utf-8 -D_CRT_SECURE_NO_WARNINGS%s \"%s\" \"%s\"%s -o \"%s\"\r\n",
-            vcvars_pfad, insp_text, dll_text, obj_pfad, rt_pfad, bib_text, ziel_cstr);
-        BIS_text_t bat_txt = { .daten = bat_inhalt, .größe = (g32)(bat_len > 0 ? bat_len : 0), .länge = 0 };
-        if (bis_bs_datei_schreiben(bs, bis_text(bat_pfad), bat_txt))
-        {
-            // INFO: cmd.exe liest '/' im Befehlsnamen als Schalter ("e/x.cmd" -> Befehl "e") und sucht
-            // einen Namen ohne Verzeichnis nicht zwingend im aktuellen (NoDefaultCurrentDirectoryInExePath)
-            w32 ohne_verzeichnis = strpbrk(bat_pfad, "/\\:") == NULL;
-            char bat_befehl[1050];
-            snprintf(bat_befehl, sizeof(bat_befehl), "%s%s", ohne_verzeichnis ? ".\\" : "", bat_pfad);
-            for (char* z = bat_befehl; *z != '\0'; ++z)
-            {
-                if (*z == '/')
-                {
-                    *z = '\\';
-                }
-            }
-
-            const char* args[] = { "cmd.exe", "/c", bat_befehl };
-            gestartet = bis_bs_prozess_ausführen(
-                bs, args, 3, &exit_code, linker_ausgabe, (g64)sizeof(linker_ausgabe), NULL);
-            bis_bs_datei_löschen(bs, bis_text(bat_pfad));
-        }
-    }
-    else
-    {
-        char def_arg[1060];
-        char lib_arg[1060];
-        const char* args[24 + SPF_X64_MAX_BIBLIOTHEKEN];
-        g32 n = 0;
-        args[n++] = "clang.exe";
-        args[n++] = "-std=c17";
-        args[n++] = "-O2";
-        args[n++] = "-fexec-charset=utf-8";
-        args[n++] = "-D_CRT_SECURE_NO_WARNINGS";
-        if (mit_inspektion)
-        {
-            args[n++] = "-g";
-            args[n++] = "-Wl,/DEBUG";
-            args[n++] = "-Wl,/INCREMENTAL:NO";
-            if (natvis_arg[0] != '\0')
-            {
-                args[n++] = natvis_arg;
-            }
-        }
-        if (als_bib)
-        {
-            snprintf(def_arg, sizeof(def_arg), "-Wl,/DEF:%s", def_pfad);
-            snprintf(lib_arg, sizeof(lib_arg), "-Wl,/IMPLIB:%s", lib_pfad);
-            args[n++] = "-DSSS_RT_BIBLIOTHEK";
-            args[n++] = "-shared";
-            args[n++] = def_arg;
-            args[n++] = lib_arg;
-        }
-        args[n++] = obj_pfad;
-        args[n++] = rt_pfad;
-        for (g32 k = 0; k < bib_anz; ++k) args[n++] = bibliotheken[k].daten;
-        args[n++] = "-o";
-        args[n++] = ziel_cstr;
-        gestartet = bis_bs_prozess_ausführen(
-            bs, args, n, &exit_code, linker_ausgabe, (g64)sizeof(linker_ausgabe), NULL);
-    }
-#else
-    const char* args[16 + SPF_X64_MAX_BIBLIOTHEKEN];
-    g32 n = 0;
-    args[n++] = "clang";
-    args[n++] = "-std=c17";
-    args[n++] = "-O2";
-    args[n++] = "-pthread";
+    // INFO: Clang findet Visual Studio und das Windows-SDK auch ohne Entwicklerumgebung (LIB) selbst;
+    //       vcvars64.bat vorher aufzurufen kostet 1,5 s und ändert nichts
+    char def_arg[1060];
+    char lib_arg[1060];
     if (mit_inspektion)
     {
-        args[n++] = "-g";
+        if (rt_übersetzt) args[n++] = "-g";
+        args[n++] = "-Wl,/DEBUG";
+        args[n++] = "-Wl,/INCREMENTAL:NO";
+        if (natvis_arg[0] != '\0')
+        {
+            args[n++] = natvis_arg;
+        }
     }
-    args[n++] = "-fexec-charset=utf-8";
     if (als_bib)
     {
-        args[n++] = "-DSSS_RT_BIBLIOTHEK";
+        snprintf(def_arg, sizeof(def_arg), "-Wl,/DEF:%s", def_pfad);
+        snprintf(lib_arg, sizeof(lib_arg), "-Wl,/IMPLIB:%s", lib_pfad);
         args[n++] = "-shared";
-        args[n++] = "-fPIC";
-        args[n++] = "-fvisibility=hidden";
+        args[n++] = def_arg;
+        args[n++] = lib_arg;
     }
+#else
+    if (rt_übersetzt) args[n++] = "-pthread";
+    if (als_bib) args[n++] = "-shared";
+#endif
     args[n++] = obj_pfad;
-    args[n++] = rt_pfad;
+    args[n++] = rt_übersetzt ? rt_objekt : rt_quelle;
     for (g32 k = 0; k < bib_anz; ++k) args[n++] = bibliotheken[k].daten;
+#if !defined(_WIN32) && !defined(WIN32)
     args[n++] = "-lm"; // die Laufzeit rechnet für std/mathe
+#endif
     args[n++] = "-o";
     args[n++] = ziel_cstr;
     gestartet = bis_bs_prozess_ausführen(
         bs, args, n, &exit_code, linker_ausgabe, (g64)sizeof(linker_ausgabe), NULL);
-#endif
 
-    // 4. Temporäre Dateien aufräumen
+    // 5. Temporäre Dateien aufräumen
     bis_bs_datei_löschen(bs, bis_text(obj_pfad));
     if (rt_temporär)
     {
-        bis_bs_datei_löschen(bs, bis_text(rt_pfad));
+        bis_bs_datei_löschen(bs, bis_text(rt_quelle));
     }
 #if defined(_WIN32) || defined(WIN32)
     if (als_bib)

@@ -122,6 +122,19 @@ bs_prüfer_datei_schreiben_lesen_und_freigeben_prüfen(
     TEST_ANNAHME_GL_G32(0, leer_datei.größe, "Leere Datei muss Größe 0 haben");
     bis_bs_datei_freigeben(bs, &leer_datei);
 
+    // Umbenennen ersetzt eine vorhandene Datei
+    const char* anderer_pfad = "e/qs_bs_prüf_umbenannt_äöüß.txt";
+    TEST_ANNAHME(bis_bs_datei_schreiben(bs, bis_text((char*)anderer_pfad), bis_text("alt")), "Schreiben fehlgeschlagen");
+    TEST_ANNAHME(bis_bs_datei_schreiben(bs, pfad, inhalt), "Schreiben fehlgeschlagen");
+    TEST_ANNAHME(bis_bs_datei_umbenennen(pfad.daten, anderer_pfad), "Umbenennen fehlgeschlagen");
+    TEST_ANNAHME(!bis_bs_datei_existiert(bs, pfad), "Umbenannte Datei darf unter dem alten Namen nicht existieren");
+    TEST_ANNAHME(!bis_bs_datei_umbenennen(pfad.daten, anderer_pfad), "Fehlende Datei darf sich nicht umbenennen lassen");
+    TEST_ANNAHME(bis_bs_datei_umbenennen(anderer_pfad, pfad.daten), "Zurückbenennen fehlgeschlagen");
+    BIS_datei_t umbenannt = {0};
+    TEST_ANNAHME(bs->DateiEinlesen(pfad, &umbenannt), "Einlesen der umbenannten Datei fehlgeschlagen");
+    TEST_ANNAHME(bis_text_ist_gleich(umbenannt.inhalt, inhalt), "Umbenannte Datei hat den falschen Inhalt");
+    bis_bs_datei_freigeben(bs, &umbenannt);
+
     // Loeschen & danach nicht mehr vorhanden
     TEST_ANNAHME(bis_bs_datei_löschen(bs, pfad), "bis_bs_datei_löschen fehlgeschlagen");
     TEST_ANNAHME(!bis_bs_datei_existiert(bs, pfad), "Gelöschte Datei darf nicht mehr existieren");
@@ -278,6 +291,11 @@ bs_prüfer_prozess_ausführen_prüfen(
 {
     (void)speicher;
     (void)prüfer;
+    char clang[1024];
+    TEST_ANNAHME(bis_bs_programm_suchen("clang", clang, (g64)sizeof(clang)), "clang muss sich über PATH finden lassen");
+    TEST_ANNAHME(bis_bs_datei_existiert(bs, bis_text(clang)), "Gefundenes Programm muss existieren");
+    TEST_ANNAHME(!bis_bs_programm_suchen("qs-gibt-es-nicht", clang, (g64)sizeof(clang)), "Unbekanntes Programm darf nicht gefunden werden");
+
     TEST_ANNAHME_IST_NICHT_NULL(bs->ProzessAusführen, "bs.ProzessAusführen darf nicht NULL sein");
 
     // Ungültige Argumente müssen sauber fehlschlagen

@@ -66,6 +66,11 @@ e/sss --backend x64 -c -o prog.o program.sss                 # object file for y
 e/sss --backend x64 --ziel linux -c -o prog.o program.sss    # cross object
 ```
 
+Linking needs `clang` in the `PATH`. On Windows, Clang finds Visual Studio and the Windows SDK by itself, so no
+developer prompt is needed. The compiled C runtime is kept in `%LOCALAPPDATA%\sss\zwischenspeicher` on Windows and in
+`$XDG_CACHE_HOME/sss` or `~/.cache/sss` elsewhere. It is rebuilt when the runtime, the options or Clang change, and
+you can delete the folder at any time.
+
 Both backends use the same IR, so a program behaves the same on either. Threads and foreign calls
 in the VM need the same permission; `--ohne-fremd` forbids both.
 

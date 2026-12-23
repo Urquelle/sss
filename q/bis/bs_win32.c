@@ -288,6 +288,23 @@ BIS_BETRIEBSSYSTEM_DATEI_LÖSCHEN(bis_betriebssystem_datei_löschen)
     return ok != 0;
 }
 
+w32
+bis_bs_datei_umbenennen(const char* von, const char* nach)
+{
+    if (von == NULL || nach == NULL)
+    {
+        return false;
+    }
+
+    WCHAR* von_weit = bis_win32_utf8_zu_weit(bis_text((char*)von));
+    WCHAR* nach_weit = bis_win32_utf8_zu_weit(bis_text((char*)nach));
+    BOOL ok = von_weit != NULL && nach_weit != NULL && MoveFileExW(von_weit, nach_weit, MOVEFILE_REPLACE_EXISTING);
+    bis_betriebssystem_speicher_freigeben(von_weit);
+    bis_betriebssystem_speicher_freigeben(nach_weit);
+
+    return ok != 0;
+}
+
 BIS_BETRIEBSSYSTEM_KONSOLE_INIT(bis_betriebssystem_konsole_init)
 {
     SetConsoleOutputCP(CP_UTF8);
@@ -488,6 +505,55 @@ bis_bs_programm_verzeichnis(char* ziel, g64 ziel_größe)
     }
     pfad_weit[n - 1] = L'\0';
 
+    return WideCharToMultiByte(CP_UTF8, 0, pfad_weit, -1, ziel, (int)ziel_größe, NULL, NULL) > 0;
+}
+
+w32
+bis_bs_programm_suchen(const char* name, char* ziel, g64 ziel_größe)
+{
+    if (name == NULL || name[0] == '\0' || ziel == NULL || ziel_größe <= 1)
+    {
+        return false;
+    }
+
+    WCHAR* name_weit = bis_win32_utf8_zu_weit(bis_text((char*)name));
+    if (name_weit == NULL)
+    {
+        return false;
+    }
+    WCHAR pfad_weit[4096];
+    DWORD n = SearchPathW(NULL, name_weit, L".exe", 4096, pfad_weit, NULL);
+    bis_betriebssystem_speicher_freigeben(name_weit);
+    if (n == 0 || n >= 4096)
+    {
+        return false;
+    }
+    return WideCharToMultiByte(CP_UTF8, 0, pfad_weit, -1, ziel, (int)ziel_größe, NULL, NULL) > 0;
+}
+
+w32
+bis_bs_zwischenspeicher_verzeichnis(char* ziel, g64 ziel_größe)
+{
+    if (ziel == NULL || ziel_größe <= 1)
+    {
+        return false;
+    }
+
+    static const WCHAR* const ordner[] = { L"\\sss", L"\\zwischenspeicher" };
+    WCHAR pfad_weit[4096];
+    DWORD n = GetEnvironmentVariableW(L"LOCALAPPDATA", pfad_weit, 4096);
+    if (n == 0 || n >= 4096 - 32)
+    {
+        return false;
+    }
+    for (size_t i = 0; i < sizeof(ordner) / sizeof(ordner[0]); ++i)
+    {
+        wcscat(pfad_weit, ordner[i]);
+        if (!CreateDirectoryW(pfad_weit, NULL) && GetLastError() != ERROR_ALREADY_EXISTS)
+        {
+            return false;
+        }
+    }
     return WideCharToMultiByte(CP_UTF8, 0, pfad_weit, -1, ziel, (int)ziel_größe, NULL, NULL) > 0;
 }
 

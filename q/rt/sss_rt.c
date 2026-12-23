@@ -3,7 +3,7 @@
 #if !defined(_WIN32) && !defined(WIN32)
 #define _DEFAULT_SOURCE // pthread und flockfile bei -std=c17
 #endif
-#include "sss_128.h"
+#include "sss_128.h" // weitere eigene Dateien auch in x64_laufzeit_objekt_pfad (q/spf/x64.c) eintragen
 #include <math.h>
 #include <stdint.h>
 #include <stdio.h>
