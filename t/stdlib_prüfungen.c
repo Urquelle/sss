@@ -544,6 +544,14 @@ stdlib_prüfer_lambdas_prüfen(SPF_schöpfer_t* schöpfer, Stdlib_Prüfer* prüf
 }
 
 Prüfung_Ergebnis
+stdlib_prüfer_generische_methoden_prüfen(SPF_schöpfer_t* schöpfer, Stdlib_Prüfer* prüfer)
+{
+    (void)schöpfer;
+    (void)prüfer;
+    return qs_stdlib_programm_prüfen("t/stdlib/generische_methoden.sss");
+}
+
+Prüfung_Ergebnis
 stdlib_prüfer_prägen_prüfen(SPF_schöpfer_t* schöpfer, Stdlib_Prüfer* prüfer)
 {
     (void)schöpfer;
@@ -1380,6 +1388,7 @@ stdlib_prüfer_alle_prüfungen_ausführen(SPF_schöpfer_t* schöpfer, Stdlib_Pr�
     stdlib_prüfer_prüfung_ausführen(schöpfer, prüfer, bis_text("Panik und Speichermangel in jedem Modus"), stdlib_prüfer_abbruch_prüfen, ausgabe);
     stdlib_prüfer_prüfung_ausführen(schöpfer, prüfer, bis_text("»ergo F().« reicht alle Werte weiter"), stdlib_prüfer_ergo_weiterreichen_prüfen, ausgabe);
     stdlib_prüfer_prüfung_ausführen(schöpfer, prüfer, bis_text("Generische Signaturen mit dem eigenen Typ"), stdlib_prüfer_generik_signatur_prüfen, ausgabe);
+    stdlib_prüfer_prüfung_ausführen(schöpfer, prüfer, bis_text("Generische Methoden: impl, Vertrag, Vorgabe, Module, Einbettung"), stdlib_prüfer_generische_methoden_prüfen, ausgabe);
     stdlib_prüfer_prüfung_ausführen(schöpfer, prüfer, bis_text("#prägen: Werte, Typen, Module, Überladung, Ausdrücke"), stdlib_prüfer_prägen_prüfen, ausgabe);
     stdlib_prüfer_prüfung_ausführen(schöpfer, prüfer, bis_text("Lambdas: Module, Generik, Überladung, Schleifen, #!"), stdlib_prüfer_lambdas_prüfen, ausgabe);
     stdlib_prüfer_prüfung_ausführen(schöpfer, prüfer, bis_text("Closures: Verträge, Module, Generik, Überladung, Rahmen"), stdlib_prüfer_closures_prüfen, ausgabe);

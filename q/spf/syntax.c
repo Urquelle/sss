@@ -581,14 +581,27 @@ spf_syn_routine_wobei_prüfen(BIS_speicher_t* speicher, SPF_syntax_t* syntax, BI
     }
 }
 
+// `block`: die Parameter `[T]` des `impl` oder `vertrag` rundherum
 static void
-spf_syn_methode_ohne_generik_prüfen(BIS_speicher_t* speicher, SPF_syntax_t* syntax, SYN_knoten_t* mitglied)
+spf_syn_methode_prüfen(BIS_speicher_t* speicher, SPF_syntax_t* syntax, SYN_knoten_t* mitglied)
 {
-    if (mitglied->art == AST_KNOTEN_DEKLARATION_ROUTINE &&
-        bis_feld_anzahl(mitglied->deklaration->generik_parameter) > 0)
+    BIS_feld_t* block = syntax->block_parameter;
+    if (mitglied->art == AST_KNOTEN_DEKLARATION_ROUTINE && block != NULL)
     {
-        spf_syn_generik_fehler(speicher, syntax, mitglied->spanne,
-            "Methoden mit eigenen generischen Parametern gibt es noch nicht.");
+        BIS_Feld(SYN_generik_param_t*) eigene = mitglied->deklaration->generik_parameter;
+        for (g32 i = 0; i < bis_feld_anzahl(eigene); ++i)
+        {
+            SYN_generik_param_t* gp = bis_feld_zgr_element(eigene, i);
+            for (g32 b = 0; b < bis_feld_anzahl(*block); ++b)
+            {
+                if (bis_text_ist_gleich(gp->name, ((SYN_generik_param_t*)bis_feld_zgr_element(*block, b))->name))
+                {
+                    spf_syn_generik_fehler(speicher, syntax, gp->spanne,
+                        "Diesen Namen legt schon die Liste [T] des Blocks fest: ohne '?' meint er deren Typ, "
+                        "ein eigener Parameter der Methode braucht einen anderen Namen.");
+                }
+            }
+        }
     }
     if (mitglied->art == AST_KNOTEN_DEKLARATION_ROUTINE && mitglied->deklaration->routine.ausdruck != NULL &&
         mitglied->deklaration->routine.ausdruck->ausdruck->routine.prägung_ziel != NULL)
@@ -855,7 +868,7 @@ spf_syn_vertrag_ausdruck_einlesen(BIS_speicher_t* speicher, SPF_syntax_t* syntax
 
         g32 meldungen = bis_feld_anzahl(syntax->diagnostik.meldungen);
         SYN_knoten_t* mitglied = spf_syn_mitglied_einlesen(speicher, syntax, true);
-        spf_syn_methode_ohne_generik_prüfen(speicher, syntax, mitglied);
+        spf_syn_methode_prüfen(speicher, syntax, mitglied);
         spf_syn_marken_anhängen(speicher, syntax, mitglied, marken);
         if (mitglied->art == AST_KNOTEN_DEKLARATION_ROUTINE)
         {
@@ -905,6 +918,8 @@ spf_syn_impl_anweisung_einlesen(BIS_speicher_t* speicher, SPF_syntax_t* syntax)
     BIS_Feld(SYN_knoten_t*) assoz_konst = bis_feld_zgr(speicher, sizeof(SYN_knoten_t));
 
     BIS_Feld(SYN_knoten_t*) mitglieder = bis_feld_zgr(speicher, sizeof(SYN_knoten_t));
+    BIS_feld_t* vorher_block = syntax->block_parameter;
+    syntax->block_parameter = &gparams;
     while (!spf_syn_ist(syntax, SPF_GLIED_GKLAMMER_ZU, 0) && !spf_syn_dateiende(syntax))
     {
         if (!spf_syn_listen_element(speicher, syntax, &mitglieder, SPF_LISTE_IMPL))
@@ -912,6 +927,7 @@ spf_syn_impl_anweisung_einlesen(BIS_speicher_t* speicher, SPF_syntax_t* syntax)
             break;
         }
     }
+    syntax->block_parameter = vorher_block;
 
     SPF_glied_t* zu = spf_syn_erwarte(speicher, syntax, SPF_GLIED_GKLAMMER_ZU);
     SPF_spanne_t ende = zu != NULL ? zu->spanne : spf_syn_glied(syntax, 0)->spanne;
@@ -1560,7 +1576,7 @@ spf_syn_impl_mitglied(
 
     g32 meldungen = bis_feld_anzahl(syntax->diagnostik.meldungen);
     SYN_knoten_t* mitglied = spf_syn_mitglied_einlesen(speicher, syntax, true);
-    spf_syn_methode_ohne_generik_prüfen(speicher, syntax, mitglied);
+    spf_syn_methode_prüfen(speicher, syntax, mitglied);
     if (mitglied->art == AST_KNOTEN_DEKLARATION_ROUTINE || mitglied->art == AST_KNOTEN_DEKLARATION_TYP_ALIAS
         || mitglied->art == AST_KNOTEN_DEKLARATION_VARIABLE)
     {
@@ -3644,7 +3660,10 @@ spf_syn_deklaration_einlesen(BIS_speicher_t* speicher, SPF_syntax_t* syntax, w32
         }
         else if (spf_syn_ist_schlüsselwort(syntax, SCHLÜSSELWORT_VERTRAG, 0))
         {
+            BIS_feld_t* vorher_block = syntax->block_parameter;
+            syntax->block_parameter = &gparams;
             SYN_knoten_t* ausdruck = spf_syn_vertrag_ausdruck_einlesen(speicher, syntax);
+            syntax->block_parameter = vorher_block;
             SPF_spanne_t spanne = spf_spanne_bereich(anfang->spanne, ausdruck->spanne);
             SYN_knoten_t* erg = syn_deklaration_vertrag(speicher, spanne, namen, ausdruck);
             erg->deklaration->generik_parameter = gparams;

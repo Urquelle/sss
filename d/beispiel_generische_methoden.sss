@@ -1,0 +1,67 @@
+## Beispielprogramm: Methoden mit eigenen `?`-Parametern (k/polymorphism.md 2.7)
+## Aufruf: e/sss d/beispiel_generische_methoden.sss
+## Nativ: e/sss --backend x64 -o e/beispiel_generische_methoden.exe d/beispiel_generische_methoden.sss
+##
+## `?` steht in einer Methode dort, wo es auch in einer freien Routine steht: an der einen Stelle, die
+## den Namen bestimmt. `ego` zählt nicht mit.
+
+Bericht || schablone { zeilen | G32. }
+
+Anzeige || vertrag { Breite || (*ego) -> G32. }
+Punkt || schablone { x | G32. y | G32. }
+impl Anzeige für Punkt { Breite || (*ego) -> G32 { ergo ego/x + ego/y. } }
+
+impl Bericht
+{
+    ## Der Typ kommt aus dem Argument, `| Anzeige` ist die Schranke
+    Schreibe || (*ego; was | *?T | Anzeige) -> G32
+    {
+        ego/zeilen += 1.
+        ergo was/Breite().
+    }
+    ## Ein Wert, der beim Erstellen feststeht: hier die Größe eines Feldes
+    Spalten || (*ego; ?n | G32) -> N64
+    {
+        breiten | [n]G32 = {}.
+        ergo breiten/länge.
+    }
+    ## Beliebig viele Argumente desselben Typs
+    Zähle || (*ego; werte | ..?T) -> N64 { ergo werte/länge. }
+}
+
+## In einem Vertrag: Jeder Speicher nimmt jeden Typ mit `Anzeige`
+Ziel || vertrag
+{
+    Nimm || (*ego; x | *?T | Anzeige) -> G32.
+    ## Vorgabe: gilt, wo das `impl` nichts Eigenes hat
+    Doppelt || (*ego; x | *?T | Anzeige) -> G32 { ergo ego/Nimm(x) * 2. }
+}
+impl Ziel für Bericht
+{
+    Nimm || (*ego; x | *?T | Anzeige) -> G32 { ergo ego/Schreibe(x). }
+}
+Fülle || (ziel | *?Z | Ziel; p | *Punkt) -> G32 { ergo ziel/Doppelt(p). }
+
+## Neben dem T des Typs steht ein eigenes U
+Kiste[T] || schablone { inhalt | T. }
+impl[T] Kiste[T]
+{
+    Mit || (*ego; anderes | ?U) -> (T; U) { ergo ego/inhalt; anderes. }
+}
+
+Ausführen || () -> G32
+{
+    b | Bericht = {}.
+    p | Punkt = { /x = 3; /y = 4 }.
+    #ausgabe b/Schreibe(&p)
+    #ausgabe b/Spalten(12)
+    #ausgabe b/Zähle(1,5; 2,5; 3,5)
+    #ausgabe Fülle(&b; &p)
+    #ausgabe b/zeilen
+
+    k | Kiste[G32] = { /inhalt = 7 }.
+    zahl; text |= k/Mit(»sieben«).
+    #ausgabe zahl
+    #ausgabe text
+    ergo 0.
+}

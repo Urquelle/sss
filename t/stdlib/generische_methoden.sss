@@ -1,0 +1,133 @@
+## Prüfprogramm (t/stdlib_prüfungen.c): Methoden mit eigenen `?`-Parametern (sss-eja)
+
+#import "std/prüf.sss".
+M || #import "generische_methoden_modul.sss".
+
+Anzeige || vertrag { Wert || (*ego) -> G32. }
+Punkt || schablone { x | G32. y | G32. }
+impl Anzeige für Punkt { Wert || (*ego) -> G32 { ergo ego/x + ego/y. } }
+Rechner || vertrag { Rechne || (*ego; x | G32) -> G32. }
+
+## Alle Formen von `?` in einem gewöhnlichen `impl`
+Zähler || schablone { faktor | G32. }
+impl Zähler
+{
+    Größer || (*ego; a | ?U; b | U) -> U { wenn a > b { ergo a. } ergo b. }
+    Mal || (*ego; ?n | G32) -> G32 { f | [n]G32 = {}. ergo ego/faktor * G32(f/länge). }
+    Größe || (*ego; ?T | typ; anzahl | N64) -> N64 { f | [3]T = {}. ergo anzahl * f/länge. }
+    Länge || (*ego; feld | *[?N]?T) -> N64 { ergo N. }
+    Doppelt || (*ego; a | *?T | Anzeige) -> G32 { ergo a/Wert() * ego/faktor. }
+    Anzahl || (*ego; werte | ..?T) -> N64 { ergo werte/länge. }
+    Wende || (*ego; f | *?F | Rechner; x | G32) -> G32 { ergo f/Rechne(x) + ego/faktor. }
+    Standard || (*ego; a | ?T; b | G32 = 40) -> G32 { ergo b + ego/faktor. }
+    Merke || (*ego; x | ?T) -> *Ego { ego/faktor += 1. ergo ego. }
+    ## Ohne `ego`
+    Aus || (x | ?T; n | G32) -> Ego { ergo { /faktor = n }. }
+    ## Ruft sich selbst und andere generische Methoden
+    Runter || (*ego; x | ?T; n | G32) -> G32 { wenn n <= 0 { ergo 0. } ergo ego/Runter(x; n - 1) + ego/Mal(2). }
+}
+
+## Vertrag: Pflicht, Vorgabe, Wert, Typ; die Namen dürfen im `impl` anders heißen
+Sammler || vertrag
+{
+    Nimm || (*ego; x | *?U | Anzeige) -> G32.
+    Zweimal || (*ego; x | *?U | Anzeige) -> G32 { ergo ego/Nimm(x) * 2. }
+    Mal || (*ego; ?n | G32) -> G32.
+    Stelle || (*ego; ?T | typ; x | T) -> T.
+}
+Korb || schablone { basis | G32. }
+impl Sammler für Korb
+{
+    Nimm || (*ego; x | *?W | Anzeige) -> G32 { ergo ego/basis + x/Wert(). }
+    Mal || (*ego; ?m | G32) -> G32 { ergo ego/basis * m. }
+    Stelle || (*ego; ?S | typ; x | S) -> S { ergo x. }
+}
+Nutze || (s | *?F | Sammler; p | *Punkt) -> G32 { ergo s/Zweimal(p) + s/Mal(5) + s/Stelle(G32; 1). }
+
+## Generischer Zieltyp: eigene Parameter neben denen des `impl`
+Kiste[T] || schablone { inhalt | T. }
+impl[T] Kiste[T]
+{
+    Paar || (*ego; b | ?U) -> (T; U) { ergo ego/inhalt; b. }
+    Packe || (*ego; b | ?U) -> Kiste[U] { ergo { /inhalt = b }. }
+}
+impl[T] Sammler für Kiste[T]
+{
+    Nimm || (*ego; x | *?U | Anzeige) -> G32 { ergo x/Wert() + 1. }
+    Mal || (*ego; ?n | G32) -> G32 { ergo n. }
+    Stelle || (*ego; ?S | typ; x | S) -> S { ergo x. }
+}
+
+## Zwei Verträge mit gleichnamiger Methode am selben Typ; Closure und `#wenn` hinter einer Schranke
+Eins || vertrag { M || (*ego; x | ?U) -> G32. }
+Zwei || vertrag { M || (*ego; x | ?U) -> G32. }
+impl Eins für Korb { M || (*ego; x | ?U) -> G32 { ergo 1. } }
+impl Zwei für Korb { M || (*ego; x | ?U) -> G32 { ergo 2. } }
+Wender || vertrag
+{
+    Wende || (*ego; f | *?F | Rechner; x | G32) -> G32.
+    Art || (*ego; ?T | typ) -> G32.
+}
+impl Wender für Korb
+{
+    Wende || (*ego; f | *?F | Rechner; x | G32) -> G32 { ergo f/Rechne(x) + ego/basis. }
+    Art || (*ego; ?T | typ) -> G32 { #wenn T == G32 { ergo 32. } sonst { ergo 1. } }
+}
+Wendet || (s | *?F | Wender; k | G32) -> G32
+{
+    ergo s/Wende((x | G32) mit (k) { ergo x * k. }; 5) + F/Art(s; G32) + s/Art(Bool).
+}
+
+## Eingebettet
+Kasten || schablone { mit z | Zähler. name | G32. }
+
+## Ein Vertrag aus einem Modul: die Vorgabe sieht dessen Namen
+impl M/Wandler für Korb { Wandle || (*ego; x | ?V; zusatz | G32) -> G32 { ergo ego/basis + zusatz. } }
+
+Ausführen || () -> G32
+{
+    z | Zähler = Zähler/Aus(wahr; 2).
+    p | Punkt = { /x = 3; /y = 4 }.
+    feld | [5]G32 = {}.
+    g | G64 = 5000000000.
+    PrüfeWahr(z/Größer(3; 9) == 9 ∧ z/Größer(g; G64(1)) == g; »Typ aus dem Argument«).
+    PrüfeWahr(z/Mal(21) == 42 ∧ z/Mal(4) == 8; »Wert«).
+    PrüfeWahr(z/Größe(Punkt; 2) == 6; »Typ als Argument«).
+    PrüfeWahr(z/Länge(&feld) == 5; »Feldlänge«).
+    PrüfeWahr(z/Doppelt(&p) == 14; »Schranke«).
+    PrüfeWahr(z/Anzahl(1; 2; 3) == 3; »Variadisch«).
+    PrüfeWahr(z/Standard(p) == 42 ∧ z/Standard(p; 1) == 3; »Standardwert«).
+    m |= 100.
+    PrüfeWahr(z/Wende((x | G32) mit (m) { ergo x + m. }; 5) == 107; »Closure«).
+    PrüfeWahr(z/Runter(p; 3) == 12; »Rekursion«).
+    z/Merke(1)/Merke(p). PrüfeWahr(z/faktor == 4; »Kette«).
+
+    k | Korb = { /basis = 10 }.
+    PrüfeWahr(k/Nimm(&p) == 17 ∧ k/Zweimal(&p) == 34; »Vertrag und Vorgabe«).
+    PrüfeWahr(Nutze(&k; &p) == 85; »Aufruf über die Schranke«).
+    PrüfeWahr(Sammler/Nimm(&k; &p) == 17 ∧ Sammler/Mal(&k; 3) == 30; »Vertrag/Methode«).
+    PrüfeWahr(Sammler/Stelle(&k; G64; g) == g; »Typ hinter dem Ego«).
+
+    PrüfeWahr(Eins/M(&k; 1) == 1 ∧ Zwei/M(&k; 1) == 2; »Gleichnamige Methoden zweier Verträge«).
+    PrüfeWahr(Wendet(&k; 3) == 58; »Closure und Typ über die Schranke«).
+
+    i | Kiste[G32] = { /inhalt = 7 }.
+    a; b |= i/Paar(G64(8)). PrüfeWahr(a == 7 ∧ b == G64(8); »impl[T]«).
+    q |= i/Packe(g). PrüfeWahr(q/inhalt == g; »Anderer Zieltyp«).
+    PrüfeWahr(Nutze(&i; &p) == 22; »impl[T] über die Schranke«).
+
+    ka | Kasten = {}. ka/z/faktor = 6.
+    PrüfeWahr(ka/Mal(7) == 42 ∧ ka/Größer(1; 2) == 2; »Eingebettet«).
+
+    w | M/Waage = M/Waage/Neu(5).
+    PrüfeWahr(w/Schwerer(1; 2) == 2 ∧ w/Mal(3) == 1015 ∧ w/Dazu(p) == 1005; »Modul«).
+    h | M/Hülle[G32] = M/Hülle[G32]/Neu(3).
+    c1; c2 |= h/Tausche(G64(4)). PrüfeWahr(c1 == G64(4) ∧ c2 == 3; »Modul impl[T]«).
+    PrüfeWahr(M/ImModul() == 43; »Dieselbe Ausprägung im Modul«).
+    PrüfeWahr(k/Wandle(p; 5) == 15 ∧ k/Beide(wahr) == 2011; »Vertrag aus dem Modul«).
+
+    #! PrüfeWahr(BeimErstellen() == 63; »Beim Erstellen«).
+    #ausgabe 1618
+    ergo 0.
+}
+BeimErstellen || () -> G32 { z | Zähler = { /faktor = 9 }. ergo z/Mal(7). }

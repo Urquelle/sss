@@ -707,6 +707,32 @@ lsp_prüfer_namensverzeichnis_prüfen(SPF_schöpfer_t* schöpfer, LSP_Prüfer* p
     }
     TEST_ANNAHME_GL_G32(0, qs_lsp_ohne_eintrag(cdok), "Closure: jeder Bezeichner braucht einen Eintrag");
 
+    // Methoden mit eigenen `?`-Parametern, im Vertrag neben denen des Blocks (sss-eja)
+    static const char* methoden =
+        "Anzeige || vertrag { Breite || (*ego) -> G32. }\n"
+        "Ziel[T] || vertrag { Nimm || (*ego; x | *?U | Anzeige; y | T; ?n | G32) -> U. }\n"
+        "Bericht || schablone { zeilen | G32. }\n"
+        "impl Ziel[G32] für Bericht {\n"
+        "    Nimm || (*ego; x | *?W | Anzeige; y | G32; ?n | G32) -> W { ego/zeilen += n + y. ergo *x. }\n"
+        "}\n";
+    SPF_lsp_dokument_t* mdok =
+        qs_lsp_dokument_öffnen(&sp, &server, "file:///virt/methoden.sss", bis_text((char*)methoden));
+    TEST_ANNAHME(mdok != NULL && mdok->verzeichnis != NULL, "Generische Methoden: Namensverzeichnis");
+    static const struct { const char* stelle; g32 vor; const char* ziel; g32 ziel_vor; } eigene[] = {
+        { "-> U.", 3, "?U", 0 }, { "y | T", 4, "[T]", 1 }, { "-> W {", 3, "?W", 0 }, { "+= n", 3, "?n | G32) -> W", 0 },
+        { "?U | Anzeige", 5, "Anzeige ||", 0 },
+    };
+    for (g32 i = 0; i < (g32)(sizeof(eigene) / sizeof(eigene[0])); ++i)
+    {
+        g32 ziel = qs_lsp_versatz(methoden, eigene[i].ziel, 0, eigene[i].ziel_vor);
+        const SPF_name_stelle_t* s = spf_verzeichnis_stelle_bei(
+            mdok->verzeichnis, mdok->quelle->name, qs_lsp_versatz(methoden, eigene[i].stelle, 0, eigene[i].vor));
+        // Die Spanne eines `?`-Parameters darf mit oder ohne das `?` beginnen
+        TEST_ANNAHME(s != NULL && (s->dekl_von == ziel || (methoden[ziel] == '?' && s->dekl_von == ziel + 1)),
+            (char*)eigene[i].stelle);
+    }
+    TEST_ANNAHME_GL_G32(0, qs_lsp_ohne_eintrag(mdok), "Generische Methoden: jeder Bezeichner braucht einen Eintrag");
+
     // Abdeckung an großen Dateien der Bibliothek
     static const char* const bibliothek[] = { "std/kern.sss", "std/ea.sss", "std/speicher.sss", "std/atomar.sss" };
     for (g32 i = 0; i < 4; ++i)

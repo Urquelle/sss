@@ -1,0 +1,33 @@
+## Modul für t/stdlib/generische_methoden.sss: Methoden mit eigenen `?`-Parametern über die Modulgrenze
+
+VERSATZ || 1000.
+Hilf || (x | G32) -> G32 { ergo x + VERSATZ. }
+
+Wandler || vertrag
+{
+    Wandle || (*ego; x | ?U; zusatz | G32) -> G32.
+    Beide || (*ego; x | ?U) -> G32 { ergo ego/Wandle(x; VERSATZ) + Hilf(1). }
+}
+
+Waage || schablone { grund | G32. }
+impl Waage
+{
+    Neu || (grund | G32) -> Waage { ergo { /grund = grund }. }
+    Schwerer || (*ego; a | ?U; b | U) -> U { wenn a > b { ergo a. } ergo b. }
+    Dazu || (*ego; x | ?U; zusatz | G32 = VERSATZ) -> G32 { ergo ego/grund + zusatz. }
+    Mal || (*ego; ?n | G32) -> G32 { ergo Hilf(ego/grund * n). }
+}
+
+Hülle[T] || schablone { inhalt | T. }
+impl[T] Hülle[T]
+{
+    Neu || (x | T) -> Hülle[T] { ergo { /inhalt = x }. }
+    Tausche || (*ego; b | ?U) -> (U; T) { ergo b; ego/inhalt. }
+}
+
+ImModul || () -> G32
+{
+    h | Hülle[G32] = Hülle[G32]/Neu(3).
+    a; b |= h/Tausche(G64(4)).
+    ergo G32(a) * 10 + b.
+}

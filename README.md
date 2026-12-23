@@ -1082,6 +1082,7 @@ Alle Kernfeatures lassen sich direkt mit dem Ersteller ausführen:
 | [`d/beispiel_diff_syntax.sss`](d/beispiel_diff_syntax.sss) | Eigenständige `#import`-Module `std/syntax.sss` & `std/diff.sss`, `std/text.sss`-Helfer & direkte `variante` -> Ganzzahl-Umwandlung (`N64(art)`) | `e/sss d/beispiel_diff_syntax.sss` |
 | [`d/beispiel_ergo_weiterreichen.sss`](d/beispiel_ergo_weiterreichen.sss) | `ergo F().` reicht alle Werte eines Aufrufs weiter | `e/sss d/beispiel_ergo_weiterreichen.sss` |
 | [`d/beispiel_generik_eigener_typ.sss`](d/beispiel_generik_eigener_typ.sss) | Methoden generischer Typen nennen ihren Typ in Signaturen (`-> Kiste[T]`, `-> Paar[B; A]`) | `e/sss d/beispiel_generik_eigener_typ.sss` |
+| [`d/beispiel_generische_methoden.sss`](d/beispiel_generische_methoden.sss) | Methoden mit eigenen `?`-Parametern in `impl`, `impl[T]` und Verträgen | `e/sss d/beispiel_generische_methoden.sss` |
 | [`d/beispiel_generik_verschachtelt.sss`](d/beispiel_generik_verschachtelt.sss) | Verschachtelte Generik hinter Zeigern (`*Stufe[Stufe[T]]`) | `e/sss d/beispiel_generik_verschachtelt.sss` |
 | [`d/beispiel_seitenwirt.sss`](d/beispiel_seitenwirt.sss) | `Systemspeicherwirt` mit `VirtualAlloc`/`mmap`, `Arenawirt` darauf | `e/sss d/beispiel_seitenwirt.sss` |
 | [`d/beispiel_standardwirt.sss`](d/beispiel_standardwirt.sss) | `umgebung/speicherwirt` ab Programmstart, in `{}` und in Fäden | `e/sss d/beispiel_standardwirt.sss` |

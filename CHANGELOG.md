@@ -7,6 +7,10 @@ Das Format orientiert sich an [Keep a Changelog](https://keepachangelog.com/de/1
 ## [Unveröffentlicht]
 
 ### Hinzugefügt
+- **Methoden mit eigenen `?`-Parametern (`sss-eja`, `k/polymorphism.md` 2.7):** Methoden in `impl`, `impl[T]` und `vertrag` dürfen Typen und Werte selbst bestimmen: `Nimm || (*ego; x | *?U | Anzeige) -> G32`, `?T | typ`, `?n | G32`, `*[?N]?T`, `..?T`. Das geht auch in Vorgaben, bei Aufrufen über eine Schranke, mit `Vertrag/Methode(&x; …)`, über `mit` und über Modulgrenzen, in der VM und nativ.
+  - Die Methode im `impl` muss dieselben `?`-Stellen haben wie die im Vertrag und darf keine engeren Schranken verlangen (E0040). Die Namen dürfen sich unterscheiden.
+  - `?T` in einem Block mit `[T]` ist ein Fehler (E0041), denn der Name gehört dem Block. Überladen lassen sich generische Methoden nicht, und ein Vertrag mit einer solchen Methode ist nicht objektsicher.
+  - Beispiel `d/beispiel_generische_methoden.sss`.
 - **Operatoren mit einem eingebauten Typ links (`sss-71y`, `k/overloading.md` 3.4):** `2,0 * vek` geht über `impl MultiplizierbarMit[Vek] für D64`, ebenso die übrigen Rechen- und Vergleichsoperatoren. Eine Zahl ohne eigenen Typ passt sich an, eine schmalere (`G32` an `D64`) wird umgewandelt. Generisch: `impl[T] MultiplizierbarMit[Paar[T]] für T`.
   - Die Orphan-Regel lässt dafür ein `impl` auch zu, wenn ein Typargument des Vertrags aus dem eigenen Modul stammt.
   - Fehlt das `impl`, nennt E0041 es, statt »Arithmetischen Operanden erwartet« zu melden.

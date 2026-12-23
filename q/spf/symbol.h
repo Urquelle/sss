@@ -67,6 +67,7 @@ struct SEM_symbol_t
     // (`überladung_nächste`); nur dieses ist im Namensindex eingetragen, die übrigen nur über die Kette erreichbar.
     struct SEM_symbol_t* überladung_nächste;
     w32 ist_überladen; // die Kette hat mindestens zwei Glieder: der IR-Name trägt die Parametertypen
+    struct SEM_impl_eintrag_t* methoden_impl; // Methode mit eigenen `?`-Parametern: ihr `impl` (`Ego` der Ausprägung)
 };
 
 // Das erste Glied einer Überladungskette, das nicht durch ein `#import` in die Zone kam: importierte stehen vor den

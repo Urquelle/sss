@@ -291,7 +291,51 @@ Anzahl || (werte | ..?T) -> N64 { ergo werte/länge. }
   `*G32`. For a routine type pass an alias (`Rechner || typ = (G32) -> G32.`).
 - A call without variable arguments cannot determine `T` of `..?T`; spread an empty typed sequence
   (`Anzahl(..leer)`).
-- Methods cannot declare their own generic parameters yet; they use those of their `impl` block.
+
+### Methods with their own parameters
+
+Methods use `?` the same way, next to the parameters of their block. `ego` is not an argument.
+
+```sss
+Anzeige || vertrag { Breite || (*ego) -> G32. }
+Punkt || schablone { x | G32. }
+impl Anzeige für Punkt { Breite || (*ego) -> G32 { ergo ego/x. } }
+
+## a contract whose method accepts every type with Anzeige
+Ziel || vertrag
+{
+    Nimm     || (*ego; x | *?T | Anzeige) -> G32.
+    Doppelt  || (*ego; x | *?T | Anzeige) -> G32 { ergo ego/Nimm(x) * 2. }
+}
+Bericht || schablone { zeilen | G32. }
+impl Ziel für Bericht
+{
+    Nimm || (*ego; x | *?T | Anzeige) -> G32 { ego/zeilen += 1. ergo x/Breite(). }
+}
+
+Kiste[T] || schablone { inhalt | T. }
+impl[T] Kiste[T]
+{
+    Mit || (*ego; anderes | ?U) -> (T; U) { ergo ego/inhalt; anderes. }
+}
+
+Ausführen || () -> G32
+{
+    b | Bericht = {}.
+    p | Punkt = { /x = 21 }.
+    #ausgabe b/Doppelt(&p)        ## 42
+    k | Kiste[G32] = { /inhalt = 7 }.
+    zahl; passt |= k/Mit(wahr).
+    #ausgabe zahl                 ## 7
+    ergo 0.
+}
+```
+
+- Inside `impl[T]` or `V[T] || vertrag`, `?T` is an error, because `T` already belongs to the block.
+- A method in `impl … für …` needs the same `?` places as the contract. The names may differ, and its
+  bounds may not demand more than the contract does.
+- A contract with such a method cannot be used as `*dyn`.
+- Generic methods cannot be overloaded.
 
 ## Baked arguments: `#prägen`
 

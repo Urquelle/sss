@@ -6050,6 +6050,7 @@ sem_routinenwert_typ(BIS_speicher_t* speicher, const SEM_datentyp_t* dt)
 
 #include "spf/semantik_lambda.c"
 #include "spf/semantik_prägung.c"
+#include "spf/semantik_methode.c"
 
 // Darf in `ziel` geschrieben werden? Meldet sonst, warum nicht.
 static void
@@ -7160,6 +7161,10 @@ sem_ausdruck_analysieren_kern(
                     {
                         op_m = sem_methode_für_typ_suchen(
                             speicher, semantik, links->datentyp, bis_text((char*)m_name), vsym->datentyp, &op_imp, NULL);
+                        if (op_m != NULL && sem_ist_generische_routine(op_m->deklaration))
+                        {
+                            op_m = NULL; // ein eigener Vertrag dieses Namens, kein Operator
+                        }
                     }
                     if (op_m == NULL)
                     {
@@ -7549,6 +7554,12 @@ sem_ausdruck_analysieren_kern(
                             return;
                         }
 
+                        if (sem_ist_generische_routine(gefunden_vm->deklaration))
+                        {
+                            knoten->datentyp = semantik->typen.ungültig; // `*dyn` dieses Vertrags ist schon gemeldet
+                            return;
+                        }
+
                         // Vertragsmethoden-Signatur mit Ego = vdt auflösen; ihre Typnamen gelten im Modul des Vertrags
                         SEM_zone_t* v_heimat = vdt->bindungs_zone != NULL ? vdt->bindungs_zone
                             : vdt->modul_zone != NULL ? vdt->modul_zone : semantik->global;
@@ -7648,6 +7659,18 @@ sem_ausdruck_analysieren_kern(
                         SEM_zone_t* gz = spf_sem_zone(speicher, bis_text("gp_call"), semantik->zone);
                         SEM_symbol_t es = sem_symbol_datentyp(speicher, knoten->spanne, SYM_DATENTYP, SYM_BEHANDELT, bis_text(SCHLÜSSELWORT_EGO_TYP), eb_ohne_zgr);
                         sem_registrieren_symbol(speicher, semantik, gz, es.name, &es);
+                        g32 versatz = 1;
+                        if (sem_ist_generische_routine(gefunden_vm->deklaration))
+                        {
+                            w32 über_typ = eb->symbol != NULL && eb->symbol->art == SYM_DATENTYP;
+                            versatz = gefunden_vm->ist_methode && !über_typ ? 1 : 0;
+                            gz = sem_vertrag_methode_binden(speicher, semantik, knoten, gefunden_vm, gz, versatz);
+                            if (gz == NULL)
+                            {
+                                knoten->datentyp = semantik->typen.ungültig;
+                                return;
+                            }
+                        }
                         SYN_knoten_t* sk = syn_knoten_klonen(speicher, gefunden_vm->deklaration);
                         BIS_Feld(SEM_datentyp_t*) vp = bis_feld_zgr(speicher, sizeof(SEM_datentyp_t*));
                         SEM_datentyp_t* mdt = sem_datentyp_routine(speicher, vp, NULL, sk);
@@ -7659,13 +7682,13 @@ sem_ausdruck_analysieren_kern(
                         sem_routine_signatur_vorbereiten(speicher, semantik, &ms, sk);
                         semantik->global = ges_g;
 
-                        sem_argumente_vorbereiten(speicher, gefunden_vm->deklaration, &ausdruck->aufruf.argumente, knoten->spanne, 1);
+                        sem_argumente_vorbereiten(speicher, gefunden_vm->deklaration, &ausdruck->aufruf.argumente, knoten->spanne, versatz);
                         g32 arg_anz = bis_feld_anzahl(ausdruck->aufruf.argumente);
                         for (g32 ai = 0; ai < arg_anz; ++ai)
                         {
                             SYN_knoten_t* arg = bis_feld_zgr_element(ausdruck->aufruf.argumente, ai);
-                            SEM_datentyp_t* pdt = (ai + 1 < bis_feld_anzahl(mdt->routine.parameter))
-                                ? *(SEM_datentyp_t**)bis_feld_zgr_element(mdt->routine.parameter, ai + 1)
+                            SEM_datentyp_t* pdt = (ai + versatz < bis_feld_anzahl(mdt->routine.parameter))
+                                ? *(SEM_datentyp_t**)bis_feld_zgr_element(mdt->routine.parameter, ai + versatz)
                                 : NULL;
                             sem_ausdruck_analysieren(speicher, semantik, arg, pdt);
                         }
@@ -7705,6 +7728,12 @@ sem_ausdruck_analysieren_kern(
                             spf_diagnostik_melden_fehler_vertrag(
                                 speicher, semantik->diagnostik, ef->spanne,
                                 bis_text("UFCS-Methode für diesen Typ und Vertrag nicht gefunden."));
+                            knoten->datentyp = semantik->typen.ungültig;
+                            return;
+                        }
+                        gef_m = sem_methode_ausprägen(speicher, semantik, knoten, gef_m, 0);
+                        if (gef_m == NULL)
+                        {
                             knoten->datentyp = semantik->typen.ungültig;
                             return;
                         }
@@ -7757,6 +7786,7 @@ sem_ausdruck_analysieren_kern(
                         if (gef_m != NULL && gef_m->symbol != NULL)
                         {
                             gef_m = sem_methode_überladung_wählen(speicher, semantik, knoten, gef_imp, gef_m, 0);
+                            gef_m = sem_methode_ausprägen(speicher, semantik, knoten, gef_m, 0);
                             if (gef_m == NULL)
                             {
                                 knoten->datentyp = semantik->typen.ungültig;
@@ -7815,6 +7845,7 @@ sem_ausdruck_analysieren_kern(
                         if (gef_m != NULL && gef_m->symbol != NULL && gef_m->ist_methode)
                         {
                             gef_m = sem_methode_überladung_wählen(speicher, semantik, knoten, gef_imp, gef_m, 1);
+                            gef_m = sem_methode_ausprägen(speicher, semantik, knoten, gef_m, 1);
                             if (gef_m == NULL)
                             {
                                 knoten->datentyp = semantik->typen.ungültig;
@@ -7921,150 +7952,15 @@ sem_ausdruck_analysieren_kern(
                 basis->datentyp->art == SPF_DATENTYP_ART_ROUTINE && basis->datentyp->ist_generisch_vorlage &&
                 basis->symbol->knoten != NULL)
             {
-                SYN_knoten_t* gdekl = basis->symbol->knoten;
-                SYN_knoten_t* grausdr = gdekl->deklaration->routine.ausdruck;
-                BIS_feld_t gparams = gdekl->deklaration->generik_parameter;
-                g32 gp_anz = bis_feld_anzahl(gparams);
-                BIS_feld_t rparams = grausdr->ausdruck->routine.parameter;
-                sem_generik_arten_klären(semantik, basis->symbol, gparams);
-                if (!sem_erstellungszeit_argumente_trennen(speicher, semantik, gparams, ausdruck, knoten->spanne))
+                SEM_generik_bindung_t bindung;
+                if (!sem_generik_aufruf_binden(speicher, semantik, knoten, basis->symbol, 0, &bindung))
                 {
                     knoten->datentyp = semantik->typen.ungültig;
                     return;
                 }
-                sem_argumente_vorbereiten(speicher, gdekl, &ausdruck->aufruf.argumente, knoten->spanne, 0);
-                g32 arg_anz = bis_feld_anzahl(ausdruck->aufruf.argumente);
-                if (arg_anz != bis_feld_anzahl(rparams))
-                {
-                    spf_diagnostik_melden_fehler_ungültiger_ausdruck(speicher, semantik->diagnostik, knoten->spanne, knoten);
-                    knoten->datentyp = semantik->typen.ungültig;
-                    return;
-                }
-
-                SEM_datentyp_t** geb_t = speicher->Anfordern(speicher, (g64)gp_anz * (g64)sizeof(SEM_datentyp_t*));
-                g64* geb_k = speicher->Anfordern(speicher, (g64)gp_anz * (g64)sizeof(g64));
-                w32* geb_mask = speicher->Anfordern(speicher, (g64)gp_anz * (g64)sizeof(w32));
-                w32* ist_k = speicher->Anfordern(speicher, (g64)gp_anz * (g64)sizeof(w32));
-                memset(geb_t, 0, (size_t)gp_anz * sizeof(SEM_datentyp_t*));
-                memset(geb_k, 0, (size_t)gp_anz * sizeof(g64));
-                memset(geb_mask, 0, (size_t)gp_anz * sizeof(w32));
-                g32 erstellungszeit = 0;
-                w32 argument_fehler = false;
-                w32 hat_closures = false;
-                for (g32 gi = 0; gi < gp_anz; ++gi)
-                {
-                    SYN_generik_param_t* gp = bis_feld_zgr_element(gparams, gi);
-                    ist_k[gi] = gp->ist_konst;
-                    if (gp->argument_position < 0)
-                    {
-                        continue;
-                    }
-                    SYN_knoten_t* arg = bis_feld_zgr_element(ausdruck->aufruf.erstellungszeit_argumente, erstellungszeit++);
-                    if (gp->ist_konst)
-                    {
-                        geb_mask[gi] = sem_generik_wert_argument(speicher, semantik, gp, arg, &geb_k[gi]);
-                    }
-                    else
-                    {
-                        geb_t[gi] = sem_generik_typ_argument(speicher, semantik, arg);
-                        geb_mask[gi] = Datentyp_Gültig(geb_t[gi]);
-                    }
-                    argument_fehler = argument_fehler || !geb_mask[gi];
-                }
-                if (argument_fehler)
-                {
-                    knoten->datentyp = semantik->typen.ungültig;
-                    return;
-                }
-
-                for (g32 ai = 0; ai < arg_anz; ++ai)
-                {
-                    SYN_knoten_t* arg = bis_feld_zgr_element(ausdruck->aufruf.argumente, ai);
-                    SYN_knoten_t* pdekl = bis_feld_zgr_element(rparams, ai);
-                    if (arg->art == AST_KNOTEN_AUSDRUCK_VARIADISCH && arg->ausdruck->variadisch.ist_gepackt &&
-                        syn_parameter_ist_variadisch(pdekl))
-                    {
-                        SYN_knoten_t* pspez = pdekl->deklaration->spezifizierung;
-                        SYN_knoten_t* espez = arg->ausdruck->variadisch.ist_spreizung
-                            ? pspez : pspez->spezifizierung->feld.basis;
-                        for (g32 ei = 0; sem_generik_hat_markierung(pspez) &&
-                             ei < bis_feld_anzahl(arg->ausdruck->variadisch.elemente); ++ei)
-                        {
-                            SYN_knoten_t* element = bis_feld_zgr_element(arg->ausdruck->variadisch.elemente, ei);
-                            sem_ausdruck_analysieren(speicher, semantik, element, NULL);
-                            sem_generik_unifizieren(espez, sem_typ_konkretisieren(semantik, element->datentyp),
-                                gparams, geb_t, geb_k, geb_mask);
-                        }
-                        continue;
-                    }
-                    // Nur Argumente an `?`-Stellen bestimmen etwas; die übrigen prüft später ihr Parametertyp
-                    if (!sem_generik_hat_markierung(pdekl->deklaration->spezifizierung))
-                    {
-                        continue;
-                    }
-                    w32 als_zeiger = false;
-                    if (sem_closure_schranken_stelle(arg, pdekl->deklaration->spezifizierung, gparams,
-                            &als_zeiger) >= 0)
-                    {
-                        hat_closures = true;
-                        continue;
-                    }
-                    sem_ausdruck_analysieren(speicher, semantik, arg, NULL);
-                    SEM_datentyp_t* konk = sem_typ_konkretisieren(semantik, arg->datentyp);
-                    sem_generik_unifizieren(pdekl->deklaration->spezifizierung, konk, gparams, geb_t, geb_k, geb_mask);
-                }
-                // Closures zuletzt: ihr Vertrag kann von den Typen der übrigen Argumente abhängen
-                for (g32 ai = 0; hat_closures && ai < arg_anz; ++ai)
-                {
-                    SYN_knoten_t* arg = bis_feld_zgr_element(ausdruck->aufruf.argumente, ai);
-                    SYN_knoten_t* pdekl = bis_feld_zgr_element(rparams, ai);
-                    w32 als_zeiger = false;
-                    g32 stelle = sem_closure_schranken_stelle(arg, pdekl->deklaration->spezifizierung, gparams,
-                        &als_zeiger);
-                    if (stelle < 0)
-                    {
-                        continue;
-                    }
-                    sem_closure_für_schranke(
-                        speicher, semantik, arg, basis->symbol, stelle, als_zeiger, geb_t, geb_k, geb_mask, ist_k);
-                    if (!Datentyp_Gültig(arg->datentyp))
-                    {
-                        knoten->datentyp = semantik->typen.ungültig; // gemeldet
-                        return;
-                    }
-                    sem_generik_unifizieren(
-                        pdekl->deklaration->spezifizierung, arg->datentyp, gparams, geb_t, geb_k, geb_mask);
-                }
-
-                w32 alle_gebunden = true;
-                for (g32 gi = 0; gi < gp_anz; ++gi)
-                {
-                    if (!geb_mask[gi])
-                    {
-                        SYN_generik_param_t* gp = bis_feld_zgr_element(gparams, gi);
-                        char buf[256];
-                        int n = snprintf(buf, sizeof(buf),
-                            "'%.*s' lässt sich nicht bestimmen: das Argument an der '?%.*s'-Stelle fehlt oder passt "
-                            "nicht (ohne variable Argumente hilft eine leere Folge: '..leer').",
-                            (int)gp->name.größe, gp->name.daten, (int)gp->name.größe, gp->name.daten);
-                        spf_diagnostik_melden_fehler_generik(
-                            speicher, semantik->diagnostik, knoten->spanne,
-                            sem_text_kopieren(speicher, buf, n > 0 ? (g64)n : 0));
-                        alle_gebunden = false;
-                    }
-                    else if (ist_k[gi])
-                    {
-                        geb_t[gi] = semantik->typen.n64;
-                    }
-                }
-                if (!alle_gebunden)
-                {
-                    knoten->datentyp = semantik->typen.ungültig;
-                    return;
-                }
-
                 SEM_monomorph_routine_t* mono = sem_generik_routine_instanziieren(
-                    speicher, semantik, basis->symbol, geb_t, geb_k, ist_k, gp_anz, knoten->spanne);
+                    speicher, semantik, basis->symbol, bindung.typen, bindung.konst, bindung.ist_konst,
+                    bindung.anzahl, knoten->spanne);
                 if (mono == NULL)
                 {
                     knoten->datentyp = semantik->typen.ungültig;

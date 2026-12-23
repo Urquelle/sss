@@ -462,6 +462,13 @@ sem_methode_überladung_eintragen(BIS_speicher_t* speicher, SEM_t* semantik, SEM
     {
         return;
     }
+    // Wie bei freien Routinen: eine generische wird nicht überladen
+    if (sem_ist_generische_routine(kopf->deklaration) || sem_ist_generische_routine(neu->deklaration))
+    {
+        spf_diagnostik_melden_fehler_bezeichner_bereits_vorhanden(
+            speicher, semantik->diagnostik, neu->deklaration->spanne, neu->name);
+        return;
+    }
     // Gleiche Parametertypen sind kein Überladen
     for (SEM_symbol_t* s = kopf->symbol; s != NULL; s = s->überladung_nächste)
     {

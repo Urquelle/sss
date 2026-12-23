@@ -93,6 +93,7 @@ polymorphie_prüfer_alle_prüfungen_ausführen(SPF_schöpfer_t* schöpfer, Polym
 {
     polymorphie_prüfer_prüfung_ausführen(schöpfer, prüfer, bis_text("?-Parameter in VM und nativ (-O0/-O2)"), polymorphie_prüfer_ausführung_prüfen, ausgabe);
     polymorphie_prüfer_prüfung_ausführen(schöpfer, prüfer, bis_text("?-Parameter: Diagnosen"), polymorphie_prüfer_fehler_prüfen, ausgabe);
+    polymorphie_prüfer_prüfung_ausführen(schöpfer, prüfer, bis_text("Generische Methoden: Diagnosen"), polymorphie_prüfer_methoden_fehler_prüfen, ausgabe);
     polymorphie_prüfer_prüfung_ausführen(schöpfer, prüfer, bis_text("#prägen: Diagnosen"), polymorphie_prüfer_prägen_fehler_prüfen, ausgabe);
     polymorphie_prüfer_prüfung_ausführen(schöpfer, prüfer, bis_text("Generische Typen aus Modulen: Modul/Typ[T] in VM und nativ"), polymorphie_prüfer_modul_generik_prüfen, ausgabe);
 }
@@ -181,7 +182,6 @@ polymorphie_prüfer_fehler_prüfen(SPF_schöpfer_t* schöpfer, Polymorphie_Prüf
         { "F || (a | ?T | G32) { }", "Eine Schranke ist ein vertrag" },
         { "Box[T] || schablone { i | T. }\nF || (b | *?B | Box) { }\nG || () { x | G32 = 1. F(&x). }", "keine Ausprägung" },
         { QS_A "F || (a | *?T | A) { }\nG || () { x | G32 = 1. F(&x). }", "Vertragsschranke" },
-        { "S || schablone { v | G32. }\nimpl S { F || (*ego; y | ?U) { } }", "Methoden mit eigenen generischen" },
         { "F || (a | ?T) { a/Zeige(). }", "keine Vertragsschranke" },
     };
     for (size_t i = 0; i < sizeof(fälle) / sizeof(fälle[0]); ++i)
@@ -196,6 +196,52 @@ polymorphie_prüfer_fehler_prüfen(SPF_schöpfer_t* schöpfer, Polymorphie_Prüf
 #undef QS_A
 
     bis_speicher_arena_zerstören(&sp);
+    return prüfung_ergebnis_erfolg();
+}
+
+// Methoden mit eigenen `?`-Parametern (sss-eja); die Ausführung prüft t/stdlib/generische_methoden.sss
+Prüfung_Ergebnis
+polymorphie_prüfer_methoden_fehler_prüfen(SPF_schöpfer_t* schöpfer, Polymorphie_Prüfer* prüfer)
+{
+    (void)schöpfer;
+    (void)prüfer;
+    BIS_betriebssystem_t bs = bis_bs();
+
+#define QS_S "A || vertrag { Zeige || (*ego). }\nS || schablone { v | G32. }\n"
+#define QS_K "K[T] || schablone { v | T. }\n"
+    static const char* const fälle[][2] = {
+        { QS_S "impl S { F || (*ego; y | ?U) { } F || (*ego; y | G32) { } }", "bereits vorhanden" },
+        { QS_S "impl S { F || (*ego; y | G32) { } F || (*ego; y | ?U) { } }", "bereits vorhanden" },
+        { QS_S "impl S { F || (*ego; y | *?U | A) { } }\nR || () { s | S = {}. s/F(&s). }", "Vertragsschranke" },
+        { QS_S "impl S { F || (*ego; ?n | G32) { } }\nR || (k | G32) { s | S = {}. s/F(k). }", "beim Erstellen feststehen" },
+        { QS_S "impl S { F || (*ego; ?T | typ) { } }\nR || () { s | S = {}. s/F(). }", "fehlt das Argument" },
+        { QS_S "impl S { F || (*ego; w | ..?T) { } }\nR || () { s | S = {}. s/F(). }", "lässt sich nicht bestimmen" },
+        { QS_S "impl S { F || (*ego; y | ?U; z | U) { } }\nR || () { s | S = {}. s/F(G64(1); wahr). }", "nicht kompatibel" },
+        { QS_S "impl S { F || (*ego; y | ?U) -> U { ergo y + 1. } }", "Arithmetischen Operanden" },
+        { QS_S "impl S { F || (*ego; y | *?U) { y/Zeige(). } }", "keine Vertragsschranke" },
+        { QS_K "impl[T] K[T] { F || (*ego; y | ?T) { } }", "legt schon die Liste [T] des Blocks fest" },
+        { "V[T] || vertrag { F || (*ego; y | ?T). }", "legt schon die Liste [T] des Blocks fest" },
+        { QS_S "V || vertrag { M || (*ego; y | ?U) -> U. }\nimpl V für S { M || (*ego; y | ?W) -> G32 { ergo 0. } }",
+            "stimmt nicht mit der Vertragssignatur" },
+        { QS_S "V || vertrag { M || (*ego; y | ?U). }\nimpl V für S { M || (*ego; y | G32) { } }",
+            "stimmt nicht mit der Vertragssignatur" },
+        { QS_S "V || vertrag { M || (*ego; y | G32). }\nimpl V für S { M || (*ego; y | ?U) { } }",
+            "stimmt nicht mit der Vertragssignatur" },
+        { QS_S "V || vertrag { M || (*ego; y | *?U). }\nimpl V für S { M || (*ego; y | *?W | A) { } }",
+            "verlangt von ihren '?'-Parametern mehr" },
+        { QS_S "V || vertrag { M || (*ego; y | ?U). }\nR || (x | *dyn V) { x/M(1). }", "nicht objektsicher" },
+        { QS_S "V || vertrag { M || (*ego; y | *?U | A). }\nR || (x | *?F | V; y | *S) { x/M(y). }", "Vertragsschranke" },
+    };
+    for (size_t i = 0; i < sizeof(fälle) / sizeof(fälle[0]); ++i)
+    {
+        if (!qs_fremd_meldet(bs, fälle[i][0], fälle[i][1]))
+        {
+            fprintf(stderr, "Fall %d: %s\n", (int)i, fälle[i][0]);
+            TEST_ANNAHME(false, "Diagnose fehlt oder ist falsch");
+        }
+    }
+#undef QS_S
+#undef QS_K
     return prüfung_ergebnis_erfolg();
 }
 

@@ -59,11 +59,22 @@ Potenz  || (x | D64; ?n | G32) -> D64         ## n is a creation-time value
 
 Generic bodies are still type-checked **at the definition** against their bounds (unlike Jai, which checks each instantiation). An unbounded `T` can only be copied and passed on. Instantiations stay monomorphized.
 
+### 2.7 Methods
+
+Methods in `impl`, `impl[T]` and `vertrag` mark their own parameters the same way: `Nimm || (*ego; x | *?U | Anzeige) -> U`. `ego` is not counted as an argument.
+
+- Inside a block with a list `[T]`, `?T` is an error: the name `T` belongs to the block. A parameter of the method needs another name.
+- The method of an `impl … für …` must match the contract: same number of `?` parameters, same kinds, same places. The names may differ. Its bounds may not demand more than those of the contract.
+- A call through a bound (`x | *?F | Vertrag`) binds the parameters against the signature of the contract. Default methods may be generic too.
+- A contract with such a method is not object-safe: there is no `*dyn` of it.
+- A generic method cannot be overloaded, and operators, `x[i]` and iteration never pick one.
+- The body is checked at the definition if the target type is concrete. In `impl[T]` it is checked per target type, like every method there.
+
 ---
 
 ## 3. Scope
 
-- `schablone`, `variante`, `vertrag`, `impl` and `typ` aliases keep `[…]` for now. Methods inside `impl[T]` take `T` from the block. Methods with generic parameters of their own did not exist before and are still a diagnostic.
+- `schablone`, `variante`, `vertrag`, `impl` and `typ` aliases keep `[…]` for now. Methods inside `impl[T]` take `T` from the block. Methods with parameters of their own are described in 2.7.
 - Fixing arguments from the outside (`#prägen`, Jai's `#bake_arguments`) is described in [baked-arguments.md](baked-arguments.md).
 - Later, separate work: `??x` (fixed if the argument is constant, otherwise an ordinary parameter) and `#modify` (own code that checks or changes `T`).
 

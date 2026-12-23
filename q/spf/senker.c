@@ -7528,6 +7528,7 @@ senker_impls_und_generiks_registrieren(SPF_senker_t* s)
         for (n64 m = 0; m < bis_sf_anzahl(&imp->methoden); ++m)
         {
             SEM_impl_methode_t* me = bis_sf_element(&imp->methoden, m);
+            if (me->symbol->datentyp->ist_generisch_vorlage) continue; // ihre Ausprägungen folgen in 2.
             senker_einzel_routine_registrieren(s, me->symbol, me->ir_name, me->symbol->datentyp, me->deklaration);
         }
     }

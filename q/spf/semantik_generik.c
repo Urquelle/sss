@@ -8,6 +8,13 @@ static SEM_datentyp_t* sem_generik_typ_instanziieren(
     BIS_Feld(SYN_knoten_t*) syn_args,
     SPF_spanne_t spanne);
 
+static w32 sem_ist_generische_routine(const SYN_knoten_t* dekl);
+static w32 sem_methode_als_vorlage(SEM_impl_eintrag_t* impl, SEM_symbol_t* symbol, SEM_zone_t* heimat);
+static void sem_methode_generisch_vergleichen(BIS_speicher_t* speicher, SEM_t* semantik,
+    const SEM_datentyp_vertrag_methode_t* vm, const SEM_impl_methode_t* methode, SEM_zone_t* vertrag_zone,
+    SEM_zone_t* impl_zone);
+static void sem_methode_definition_prüfen(
+    BIS_speicher_t* speicher, SEM_t* semantik, SEM_impl_eintrag_t* impl, const SEM_impl_methode_t* methode);
 static w32 sem_enthält_generik_param(const SEM_datentyp_t* dt, g32 tiefe);
 static w32 sem_hat_abhängiges_wenn(BIS_Feld(SYN_knoten_t*) liste);
 static void sem_bedingt_flachlegen(BIS_speicher_t* speicher, SEM_t* semantik, BIS_Feld(SYN_knoten_t*)* liste);
@@ -632,21 +639,21 @@ sem_spez_enthaelt_wert_ego(SYN_knoten_t* spez, w32 hinter_zeiger)
 }
 
 static void
-sem_verweise_vertrag(SEM_t* semantik, SYN_knoten_t* knoten)
+sem_verweise_vertrag(BIS_speicher_t* speicher, SEM_t* semantik, SYN_knoten_t* knoten)
 {
     if (semantik == NULL || semantik->verzeichnis == NULL || knoten == NULL || knoten->deklaration == NULL)
     {
         return;
     }
-    const BIS_feld_t* generik = &knoten->deklaration->generik_parameter;
-    for (g32 i = 0; i < bis_feld_anzahl(*generik); ++i)
+    const BIS_feld_t* block_generik = &knoten->deklaration->generik_parameter;
+    for (g32 i = 0; i < bis_feld_anzahl(*block_generik); ++i)
     {
-        SYN_generik_param_t* gp = bis_feld_zgr_element(*generik, i);
+        SYN_generik_param_t* gp = bis_feld_zgr_element(*block_generik, i);
         sem_verweis_auf(semantik, gp->name, gp->spanne, gp->spanne, SPF_NAME_TYPPARAMETER, NULL);
-        sem_verweise_typ(semantik, gp->konst_typ, generik, 0);
+        sem_verweise_typ(semantik, gp->konst_typ, block_generik, 0);
         for (g32 s = 0; s < bis_feld_anzahl(gp->schranken); ++s)
         {
-            sem_verweise_typ(semantik, bis_feld_zgr_element(gp->schranken, s), generik, 0);
+            sem_verweise_typ(semantik, bis_feld_zgr_element(gp->schranken, s), block_generik, 0);
         }
     }
     SYN_knoten_t* v_ausdr = knoten->deklaration->vertrag.ausdruck;
@@ -657,7 +664,7 @@ sem_verweise_vertrag(SEM_t* semantik, SYN_knoten_t* knoten)
     BIS_feld_t super_list = v_ausdr->ausdruck->vertrag.super_verträge;
     for (g32 i = 0; i < bis_feld_anzahl(super_list); ++i)
     {
-        sem_verweise_typ(semantik, bis_feld_zgr_element(super_list, i), generik, 0);
+        sem_verweise_typ(semantik, bis_feld_zgr_element(super_list, i), block_generik, 0);
     }
     BIS_feld_t at_list = v_ausdr->ausdruck->vertrag.assoziierte_typen;
     for (g32 i = 0; i < bis_feld_anzahl(at_list); ++i)
@@ -666,7 +673,7 @@ sem_verweise_vertrag(SEM_t* semantik, SYN_knoten_t* knoten)
         sem_verweis_auf(semantik, vt->name, vt->spanne, vt->spanne, SPF_NAME_TYP, NULL);
         for (g32 s = 0; s < bis_feld_anzahl(vt->schranken); ++s)
         {
-            sem_verweise_typ(semantik, bis_feld_zgr_element(vt->schranken, s), generik, 0);
+            sem_verweise_typ(semantik, bis_feld_zgr_element(vt->schranken, s), block_generik, 0);
         }
     }
     BIS_feld_t m_list = v_ausdr->ausdruck->vertrag.methoden;
@@ -681,6 +688,33 @@ sem_verweise_vertrag(SEM_t* semantik, SYN_knoten_t* knoten)
         }
         SYN_knoten_t* rausdr = m_dekl->deklaration->routine.ausdruck;
         if (rausdr == NULL) continue;
+        // Eigene `?`-Parameter der Methode gelten neben denen des Vertrags
+        BIS_feld_t eigene = m_dekl->deklaration->generik_parameter;
+        BIS_Feld(SYN_generik_param_t*) alle = bis_feld_zgr(speicher, sizeof(SYN_generik_param_t));
+        const BIS_feld_t* generik = block_generik;
+        if (bis_feld_anzahl(eigene) > 0)
+        {
+            for (g32 g = 0; g < bis_feld_anzahl(*block_generik); ++g)
+            {
+                bis_feld_zgr_hinzufügen(speicher, &alle, bis_feld_zgr_element(*block_generik, g));
+            }
+            for (g32 g = 0; g < bis_feld_anzahl(eigene); ++g)
+            {
+                bis_feld_zgr_hinzufügen(speicher, &alle, bis_feld_zgr_element(eigene, g));
+            }
+            generik = &alle;
+        }
+        for (g32 g = 0; g < bis_feld_anzahl(eigene); ++g)
+        {
+            SYN_generik_param_t* gp = bis_feld_zgr_element(eigene, g);
+            sem_verweis_auf(semantik, gp->name, gp->spanne, gp->spanne,
+                gp->ist_konst ? SPF_NAME_PARAMETER : SPF_NAME_TYPPARAMETER, NULL);
+            sem_verweise_typ(semantik, gp->konst_typ, generik, 0);
+            for (g32 s = 0; s < bis_feld_anzahl(gp->schranken); ++s)
+            {
+                sem_verweise_typ(semantik, bis_feld_zgr_element(gp->schranken, s), generik, 0);
+            }
+        }
         BIS_feld_t params = rausdr->ausdruck->routine.parameter;
         for (g32 p = 0; p < bis_feld_anzahl(params); ++p)
         {
@@ -722,7 +756,7 @@ sem_vertrag_analysieren(
         return;
     }
 
-    sem_verweise_vertrag(semantik, knoten);
+    sem_verweise_vertrag(speicher, semantik, knoten);
 
     SEM_datentyp_t* dt = symbol->datentyp;
     if (dt == NULL || dt->art != SPF_DATENTYP_ART_VERTRAG ||
@@ -1149,7 +1183,8 @@ sem_vertrag_methode_nach_name_suchen(
             }
         }
         SEM_impl_methode_t* m = sem_impl_methode_in_eintrag_suchen(imp, methode_name);
-        if (m == NULL) continue;
+        // Operatoren, Index, Iteration und dergleichen rufen nur Methoden mit fester Signatur
+        if (m == NULL || sem_ist_generische_routine(m->deklaration)) continue;
         if (exakt)
         {
             if (out_impl != NULL) *out_impl = imp;
@@ -1404,10 +1439,13 @@ sem_impl_eintrag_vorbereiten(
         }
 
         // Signatur mit impl_zone als Elternzone vorbereiten (damit Ego & Generik-Parameter sichtbar sind!)
-        SEM_zone_t* ges_global = semantik->global;
-        semantik->global = impl_zone;
-        sem_routine_signatur_vorbereiten(speicher, semantik, m_sym, m_dekl);
-        semantik->global = ges_global;
+        if (!sem_methode_als_vorlage(impl, m_sym, impl_zone))
+        {
+            SEM_zone_t* ges_global = semantik->global;
+            semantik->global = impl_zone;
+            sem_routine_signatur_vorbereiten(speicher, semantik, m_sym, m_dekl);
+            semantik->global = ges_global;
+        }
 
         SYN_knoten_t* rausdr = m_dekl->deklaration->routine.ausdruck;
         SEM_impl_methode_t me = {
@@ -1541,10 +1579,13 @@ sem_impl_eintrag_vorbereiten(
                     SYN_knoten_t* nk = bis_feld_zgr_element(klon->deklaration->namen, 0);
                     if (nk != NULL) nk->symbol = m_sym;
 
-                    SEM_zone_t* ges_global = semantik->global;
-                    semantik->global = vertrag_sig_zone;
-                    sem_routine_signatur_vorbereiten(speicher, semantik, m_sym, klon);
-                    semantik->global = ges_global;
+                    if (!sem_methode_als_vorlage(impl, m_sym, vertrag_sig_zone))
+                    {
+                        SEM_zone_t* ges_global = semantik->global;
+                        semantik->global = vertrag_sig_zone;
+                        sem_routine_signatur_vorbereiten(speicher, semantik, m_sym, klon);
+                        semantik->global = ges_global;
+                    }
 
                     SEM_impl_methode_t me = {
                         .name = vm->name,
@@ -1564,6 +1605,10 @@ sem_impl_eintrag_vorbereiten(
                         speicher, semantik->diagnostik, dekl->spanne,
                         bis_text("Pflicht-Methode des Vertrags fehlt in impl."));
                 }
+            }
+            else if (sem_ist_generische_routine(vm->deklaration) || sem_ist_generische_routine(gef_m->deklaration))
+            {
+                sem_methode_generisch_vergleichen(speicher, semantik, vm, gef_m, vertrag_sig_zone, impl_zone);
             }
             else
             {
@@ -1671,6 +1716,12 @@ sem_impl_eintrag_analysieren(
         m->ist_analysiert = true;
         // Der Rumpf einer Closure sieht die umgebende Routine, eine Vorgabe des Vertrags nur dessen Modul
         semantik->zone = impl->ist_closure || m->ist_vorgabe ? m->symbol->zone->über : impl_zone;
+        if (m->symbol->datentyp->ist_generisch_vorlage)
+        {
+            sem_methode_definition_prüfen(speicher, semantik, impl, m);
+            m->symbol->status = SYM_BEHANDELT;
+            continue;
+        }
         sem_routine_analysieren(speicher, semantik, m->symbol, m->deklaration);
         m->symbol->status = SYM_BEHANDELT;
     }
@@ -2688,6 +2739,8 @@ sem_generik_routine_instanziieren(
             ? semantik->in_definitionsprüfung > 0
             : sem_enthält_generik_param(typ_args[i], 0));
     }
+    SEM_impl_eintrag_t* impl = vorlage_sym->methoden_impl; // eine Methode sieht `Ego` ihres `impl`
+    offene_argumente = offene_argumente || (impl != NULL && sem_enthält_generik_param(impl->ziel_typ, 0));
     g32 vorher_prüfung = semantik->in_definitionsprüfung;
     w32 vorher_unentschieden = semantik->unentschieden;
     if (!offene_argumente)
@@ -2710,7 +2763,7 @@ sem_generik_routine_instanziieren(
     }
 
     SEM_monomorph_routine_t* eintrag = bis_sf_anfügen(speicher, &semantik->monomorph_routinen);
-    eintrag->verworfen = false;
+    eintrag->verworfen = impl != NULL && (impl->verworfen || sem_enthält_vorläufige_closure(impl->ziel_typ, 0));
     for (g32 i = 0; i < gp_anz; ++i)
     {
         eintrag->verworfen = eintrag->verworfen || sem_enthält_vorläufige_closure(typ_args[i], 0);
@@ -2724,6 +2777,13 @@ sem_generik_routine_instanziieren(
 
     SEM_zone_t* vorher_zone = semantik->zone;
     SEM_zone_t* vorher_global = semantik->global;
+    SEM_datentyp_t* vorher_ego = semantik->aktuelles_ego_typ;
+    SEM_impl_eintrag_t* vorher_impl = semantik->aktuelles_impl;
+    if (impl != NULL)
+    {
+        semantik->aktuelles_ego_typ = impl->ziel_typ;
+        semantik->aktuelles_impl = impl;
+    }
     semantik->zone = bzone;
     semantik->global = bzone;
     g32 vorher_tiefe = semantik->rekursion_tiefe;
@@ -2736,6 +2796,8 @@ sem_generik_routine_instanziieren(
     semantik->tiefe_darunter -= vorher_tiefe;
     r_sym->status = SYM_BEHANDELT;
     semantik->zone = vorher_zone;
+    semantik->aktuelles_ego_typ = vorher_ego;
+    semantik->aktuelles_impl = vorher_impl;
 
     if (semantik->unentschieden)
     {
@@ -3001,13 +3063,15 @@ sem_generik_unifizieren(
 }
 
 // Löst die Argumente für `?T | typ` und `?n | G32` aus der Argumentliste; je Aufrufknoten genau einmal.
-// Sie stehen danach in der Reihenfolge ihrer Generik-Parameter in `erstellungszeit_argumente`.
+// Sie stehen danach in der Reihenfolge ihrer Generik-Parameter in `erstellungszeit_argumente`. `davor`: Argumente,
+// die `argument_position` nicht zählt (1 für `ego` in `Vertrag/M(&x; …)`).
 static w32
 sem_erstellungszeit_argumente_trennen(
     BIS_speicher_t* speicher,
     SEM_t* semantik,
     BIS_Feld(SYN_generik_param_t*) gparams,
     SYN_ausdruck_t* ausdruck,
+    g32 davor,
     SPF_spanne_t spanne)
 {
     if (ausdruck->aufruf.argumente_getrennt)
@@ -3026,7 +3090,7 @@ sem_erstellungszeit_argumente_trennen(
             continue;
         }
         gebraucht = true;
-        if (gp->argument_position >= arg_anz)
+        if (gp->argument_position + davor >= arg_anz)
         {
             char buf[256];
             int n = snprintf(buf, sizeof(buf), "Für den Parameter '?%.*s' fehlt das Argument.",
@@ -3036,7 +3100,8 @@ sem_erstellungszeit_argumente_trennen(
             return false;
         }
         bis_feld_zgr_hinzufügen(
-            speicher, &erstellungszeit, bis_feld_zgr_element(ausdruck->aufruf.argumente, gp->argument_position));
+            speicher, &erstellungszeit,
+            bis_feld_zgr_element(ausdruck->aufruf.argumente, gp->argument_position + davor));
     }
     if (!gebraucht)
     {
@@ -3049,7 +3114,8 @@ sem_erstellungszeit_argumente_trennen(
         w32 herausgelöst = false;
         for (g32 i = 0; i < gp_anz && !herausgelöst; ++i)
         {
-            herausgelöst = ((SYN_generik_param_t*)bis_feld_zgr_element(gparams, i))->argument_position == a;
+            g32 position = ((SYN_generik_param_t*)bis_feld_zgr_element(gparams, i))->argument_position;
+            herausgelöst = position >= 0 && position + davor == a;
         }
         if (!herausgelöst)
         {

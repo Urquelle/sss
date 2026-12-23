@@ -38,6 +38,7 @@ struct SPF_syntax_t
     // Per `#lade` eingebundene Dateien der Übersetzungseinheit; geladene Dateien teilen sie sich
     BIS_tabelle_t* geladene;
     // `?`-Markierungen der Parameterliste, die gerade gelesen wird; sonst NULL (dort ist `?` ein Fehler)
+    BIS_feld_t* block_parameter; // `[T]` des `impl` oder `vertrag`, dessen Mitglieder gerade eingelesen werden
     BIS_feld_t* markierungen;
 };
 
