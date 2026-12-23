@@ -1815,6 +1815,15 @@ x64_ganz_rechnen(SPF_x64_routine_bau_t* rb, const SPF_ir_anweisung_t* ia, w32 pr
     x64_wert_speichern_gpr(rb, ia->ziel, z);
 }
 
+// RAX : -1 nach RAX bzw. den Rest nach RDX. Die kleinste G64-Zahl bricht um; der Befehl IDIV löste dabei einen Fehler
+// aus. Schmalere Typen teilen in 64 Bit und kennen ihn nicht
+static void
+x64_durch_minus_eins(SPF_x64_kodierer_t* kod, w32 ist_div)
+{
+    if (ist_div) spf_x64_neg_r64(kod, SPF_X64_RAX);
+    else         spf_x64_xor_r32_r32(kod, SPF_X64_RDX, SPF_X64_RDX);
+}
+
 static void
 x64_ganz_teilen(SPF_x64_routine_bau_t* rb, const SPF_ir_anweisung_t* ia)
 {
@@ -1880,10 +1889,26 @@ x64_ganz_teilen(SPF_x64_routine_bau_t* rb, const SPF_ir_anweisung_t* ia)
         spf_x64_cdq(kod);
         spf_x64_idiv_r32(kod, t);
     }
+    else if (konst && teiler == -1)
+    {
+        x64_durch_minus_eins(kod, ist_div);
+    }
     else
     {
+        w32 minus_eins_möglich = !konst && x64_typ_breite_bits(ia->typ) == 64;
+        g32 teilen = spf_x64_kod_marke_neu(kod);
+        g32 fertig = spf_x64_kod_marke_neu(kod);
+        if (minus_eins_möglich)
+        {
+            spf_x64_alu_ri32(kod, true, SPF_X64_ALU_CMP, t, -1);
+            spf_x64_jcc_marke(kod, SPF_X64_BED_NE, teilen);
+            x64_durch_minus_eins(kod, ist_div);
+            spf_x64_jmp_marke(kod, fertig);
+        }
+        spf_x64_kod_marke_setzen(kod, teilen);
         spf_x64_cqo(kod);
         spf_x64_idiv_r64(kod, t);
+        spf_x64_kod_marke_setzen(kod, fertig);
     }
     x64_ganzzahl_zuschneiden(kod, ia->typ, z, ist_div ? SPF_X64_RAX : SPF_X64_RDX);
     x64_wert_speichern_gpr(rb, ia->ziel, z);

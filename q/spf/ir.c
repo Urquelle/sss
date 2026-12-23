@@ -151,6 +151,17 @@ spf_ir_ganz_kürzen(g64 wert, SPF_ir_typ_e typ)
     }
 }
 
+g64
+spf_ir_ganz_teilen(g64 a, g64 b, w32 rest, SPF_ir_typ_e typ)
+{
+    if (b == -1)
+    {
+        // INT64_MIN / -1 löst im Prozessor einen Fehler aus
+        return rest ? 0 : spf_ir_ganz_kürzen((g64)(0 - (n64)a), typ);
+    }
+    return rest ? a % b : spf_ir_ganz_kürzen(a / b, typ);
+}
+
 w32
 spf_ir_typ_ist_128(SPF_ir_typ_e typ)
 {

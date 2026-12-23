@@ -14,7 +14,8 @@ sidebar:
 - **Two kinds of pointers.** `*T` is never null and allows neither arithmetic nor indexing.
   Only `[*]T` supports pointer arithmetic.
 - **Checked arithmetic.** `+`, `-` and `*` check for overflow in the modes `debug` and `sicher`.
-  Wrapping is explicit: `+%`, `-%`, `*%`.
+  Wrapping is explicit: `+%`, `-%`, `*%`. Dividing by zero is an error in every mode. The smallest
+  number of a type divided by -1 wraps around: `G64/MIN : -1` is `G64/MIN`, and `G64/MIN % -1` is 0.
 - **Assertions.** `annahme(condition).` and `unerreichbar.` are checked in `debug` and `sicher`
   and removed in `schnell` and `klein`.
 - **Panics.** A violated check ends the program with a message and exit code 1. A program can report

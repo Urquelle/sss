@@ -69,7 +69,7 @@ SSS provides four Zig-style compilation safety profiles:
 
 Runtime checks active in `Debug` & `ReleaseSicher`:
 1. **Slice & array bounds checks**, also for subviews `b[a..c]`.
-2. **Signed/unsigned integer overflow checks** — intentional modular wrapping uses explicit operators (`+%`, `-%`, `*%`).
+2. **Signed/unsigned integer overflow checks** — intentional modular wrapping uses explicit operators (`+%`, `-%`, `*%`). Not covered: the smallest number divided by -1 wraps in every width and mode (`:` gives the number itself, `%` gives 0).
 3. **Debug allocator (`PrüfWirt`)** detecting double-free, use-after-free, and leaks.
 4. **Assertions & reachability:** `annahme(bed)` and `unerreichbar`.
 

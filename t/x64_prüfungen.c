@@ -985,6 +985,8 @@ x64_prüfer_nativ_e2e_und_abi_prüfen(SPF_schöpfer_t* schöpfer, X64_Prüfer* p
         "    wenn n <= 1 { ergo n. }\n"
         "    ergo Fib(n - 1) + Fib(n - 2).\n"
         "}\n"
+        "Teile_64 || (a | G64; b | G64) -> G64 { ergo a : b. }\n"
+        "Rest_64 || (a | G64; b | G64) -> G64 { ergo a % b. }\n"
         "Ausführen || () -> G32\n"
         "{\n"
         "    #ausgabe SummeAcht(1; 2; 3; 4; 5; 6; 7; 8)\n"
@@ -992,6 +994,9 @@ x64_prüfer_nativ_e2e_und_abi_prüfen(SPF_schöpfer_t* schöpfer, X64_Prüfer* p
         "    #ausgabe Fib(10) + g_offset\n"
         "    u | N64 = 18446744073709551615.\n"
         "    annahme(u > 0 ∧ u == 18446744073709551615).\n"
+        "    klein | G64 = G64/MIN. minus | G64 = Fib(2) - 2.\n"
+        "    annahme(klein : minus == klein ∧ klein % minus == 0 ∧ klein : -1 == klein ∧ klein % -1 == 0).\n"
+        "    annahme(Teile_64(klein; -1) == klein ∧ Rest_64(klein; -1) == 0 ∧ Teile_64(-43; 5) == -8 ∧ Rest_64(-43; 5) == -3).\n"
         "    s1 | Text = »Äpfel«.\n"
         "    s2 | Text = »Äpfel«.\n"
         "    annahme(s1 == s2 ∧ s1 != »Birnen«).\n"
@@ -1131,6 +1136,7 @@ x64_prüfer_alle_beispiele_parität_prüfen(SPF_schöpfer_t* schöpfer, X64_Prü
         "d/beispiel_fuer_schleifen.sss",
         "d/beispiel_backend_optimierung.sss",
         "d/beispiel_schmale_ganzzahlen.sss",
+        "d/beispiel_teilen_umbruch.sss",
     };
 
 #if defined(_WIN32) || defined(WIN32)

@@ -327,6 +327,8 @@ g64 spf_ir_typ_byte_größe(SPF_ir_typ_e typ);
 // Bringt eine Ganzzahl in die Form, in der VM, JIT und x64 den Typ in 64 Bit halten: auf die Breite des
 // Typs gekürzt, dann mit Vorzeichen oder Nullen erweitert. Andere Typen bleiben, wie sie sind
 g64 spf_ir_ganz_kürzen(g64 wert, SPF_ir_typ_e typ);
+// a : b bzw. mit `rest` a % b für Typen mit Vorzeichen, b ≠ 0. Kleinste Zahl : -1 bricht um, der Rest ist 0
+g64 spf_ir_ganz_teilen(g64 a, g64 b, w32 rest, SPF_ir_typ_e typ);
 w32 spf_ir_typ_ist_128(SPF_ir_typ_e typ);
 w32 spf_ir_typ_ist_ganzzahl(SPF_ir_typ_e typ);
 w32 spf_ir_typ_ist_vorzeichenlos(SPF_ir_typ_e typ);

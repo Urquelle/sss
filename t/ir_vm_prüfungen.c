@@ -4432,6 +4432,24 @@ ir_vm_prüfer_jit_prüfen(SPF_schöpfer_t* schöpfer, IR_VM_Prüfer* prüfer)
             "    #ausgabe s.\n"
             "    ergo 0.\n"
             "}\n" },
+        // Kleinste Zahl : -1 bricht um, auch in G64, wo der Prozessor sonst einen Fehler auslöst (sss-ij1e)
+        { "jit_minus_eins.sss", true,
+            "Teile || (a | G64; b | G64) -> G64 { ergo a : b. }\n"
+            "Rest || (a | G64; b | G64) -> G64 { ergo a % b. }\n"
+            "Fest || (a | G64) -> G64 { ergo a : -1 +% a % -1. }\n"
+            "Ausführen || () -> G32\n"
+            "{\n"
+            "    s | G64 = 0.\n"
+            "    für i | 0..60\n"
+            "    {\n"
+            "        t | G64 = G64(i % 5) - 2.\n"
+            "        wenn t != 0 { s = s +% Teile(G64/MIN + G64(i); t) +% Rest(G64/MIN; t). }\n"
+            "        annahme(Teile(G64/MIN; -1) == G64/MIN ∧ Rest(G64/MIN; -1) == 0 ∧ Fest(G64/MIN) == G64/MIN).\n"
+            "        annahme(Teile(G64/MIN; 1) == G64/MIN ∧ Teile(G64(i); -1) == G64(-i) ∧ Rest(G64(i); -1) == 0).\n"
+            "    }\n"
+            "    #ausgabe s.\n"
+            "    ergo 0.\n"
+            "}\n" },
         { "jit_gleit.sss", true,
             "Ausführen || () -> G32\n"
             "{\n"

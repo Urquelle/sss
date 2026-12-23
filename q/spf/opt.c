@@ -1670,11 +1670,6 @@ spf_opt_routine_konstanten_falten(
                                  konst[a->op2].art == SPF_IR_OP_KONST_GANZ &&
                                  konst[a->op2].g != 0)
                         {
-                            if (!spf_ir_typ_ist_vorzeichenlos(a->typ) &&
-                                konst[a->op1].g == INT64_MIN && konst[a->op2].g == -1)
-                            {
-                                continue; // Kein UB bei INT64_MIN / -1
-                            }
                             g64 erg_g = 0;
                             if (spf_ir_typ_ist_vorzeichenlos(a->typ))
                             {
@@ -1683,8 +1678,8 @@ spf_opt_routine_konstanten_falten(
                             }
                             else
                             {
-                                g64 s1 = konst[a->op1].g, s2 = konst[a->op2].g;
-                                erg_g = spf_ir_ganz_kürzen(a->op == SPF_IR_OP_DIV ? (s1 / s2) : (s1 % s2), a->typ);
+                                erg_g = spf_ir_ganz_teilen(
+                                    konst[a->op1].g, konst[a->op2].g, a->op == SPF_IR_OP_MOD, a->typ);
                             }
                             a->op = SPF_IR_OP_KONST_GANZ;
                             a->op1 = SPF_IR_WERT_UNGÜLTIG;

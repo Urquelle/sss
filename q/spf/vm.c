@@ -2332,8 +2332,7 @@ vm_routine_ausführen_kern(
                         erg.fehler_text = bis_text("VM: Division durch Null");
                         goto ende;
                     }
-                    // Kleinste Zahl : -1 passt nicht in den Typ und bricht um
-                    regs[bef->ziel].g = spf_ir_ganz_kürzen(regs[bef->a].g / regs[bef->b].g, bef->typ);
+                    regs[bef->ziel].g = spf_ir_ganz_teilen(regs[bef->a].g, regs[bef->b].g, false, bef->typ);
                 }
                 break;
 
@@ -2368,7 +2367,7 @@ vm_routine_ausführen_kern(
                         erg.fehler_text = bis_text("VM: Modulo durch Null");
                         goto ende;
                     }
-                    regs[bef->ziel].g = regs[bef->a].g % regs[bef->b].g;
+                    regs[bef->ziel].g = spf_ir_ganz_teilen(regs[bef->a].g, regs[bef->b].g, true, bef->typ);
                 }
                 break;
 

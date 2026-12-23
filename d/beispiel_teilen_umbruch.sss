@@ -1,0 +1,41 @@
+## Beispielprogramm: Die kleinste Zahl durch -1
+## Ihr Gegenstück passt nicht in den Typ. `:` bricht dann um und liefert wieder die kleinste Zahl, `%` liefert 0.
+## Das gilt für jede Breite, in der VM wie nativ und auf jeder Optimierungsstufe:
+##   e\sss.exe --opt 0 d/beispiel_teilen_umbruch.sss
+##   e\sss.exe --backend x64 --modus schnell -o e/teilen.exe d/beispiel_teilen_umbruch.sss
+
+#import "std/ea.sss".
+
+Teile || (a | G64; b | G64) -> G64 { ergo a : b. }
+Rest || (a | G64; b | G64) -> G64 { ergo a % b. }
+Kehre_um || (a | G64) -> G64 { ergo a : -1. }
+Rest_fest || (a | G64) -> G64 { ergo a % -1. }
+Teile_32 || (a | G32; b | G32) -> G32 { ergo a : b. }
+
+## Wo der Umbruch stört, vorher fragen
+Teile_sicher || (a | G64; b | G64) -> (G64; Bool)
+{
+    wenn b == 0 ∨ (b == -1 ∧ a == G64/MIN) { ergo 0; unwahr. }
+    ergo a : b; wahr.
+}
+
+Ausführen || () -> G32
+{
+    kleinste | G64 = G64/MIN.
+    AusgabeZeile(»{} {}«; Teile(kleinste; -1); Rest(kleinste; -1)).
+    AusgabeZeile(»{} {}«; Kehre_um(kleinste); Rest_fest(kleinste)).
+    AusgabeZeile(»{} {} {}«; Teile(42; -1); Teile(-42; -1); Rest(42; -1)).
+    AusgabeZeile(»{} {}«; Teile(-43; 5); Rest(-43; 5)).
+    AusgabeZeile(»{}«; Teile_32(G32/MIN; -1)).
+    erg; geht |= Teile_sicher(kleinste; -1).
+    AusgabeZeile(»{} {}«; erg; geht).
+
+    kleinste := -1.
+    annahme(kleinste == G64/MIN).
+    kleinste %= -1.
+    annahme(kleinste == 0).
+    annahme(Teile(G64/MIN; -1) == G64/MIN ∧ Rest(G64/MIN; -1) == 0).
+    annahme(Kehre_um(G64/MIN) == G64/MIN ∧ Rest_fest(G64/MIN) == 0 ∧ Kehre_um(7) == -7).
+    annahme(#! Teile(G64/MIN; -1) == G64/MIN).
+    ergo 0.
+}
