@@ -174,7 +174,7 @@ Ausführen || () -> G32
     für i | 0..ui/treffer_vorher/länge
     {
         t | Treffer = ui/treffer_vorher[N64(i)].
-        wenn t/fokussierbar ∧ Abs(t/sichtbar/breite - 40,0) < 0,1 { r = t/sichtbar. }
+        wenn t/fokussierbar == /An ∧ Abs(t/sichtbar/breite - 40,0) < 0,1 { r = t/sichtbar. }
     }
     PrüfeWahr(r/breite > 0,0; »Regler im Knoten gefunden«).
     Beginne(&ui; &s; /KnotenMitRegler).

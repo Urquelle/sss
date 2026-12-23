@@ -216,8 +216,10 @@ impl Wieland
                               ego/Farbe(/Vordergrund); { /breite = /Füllen }).
                 wenn ¬stil/bindend
                 {
-                    ki | Interaktion = ego/KnopfKern(ego/KennungAus(id; »schließen«); »«;
-                                                     { /art = /Geist; /größe = /Klein; /symbol = /Etwas(/Kreuz) }; { /nur_symbol = wahr }).
+                    kid | Kennung = ego/KennungAus(id; »schließen«).
+                    ki | Interaktion = ego/KnopfKern(kid; »«; { /art = /Geist; /größe = /Klein; /symbol = /Etwas(/Kreuz) };
+                                                     { /nur_symbol = wahr }).
+                    ego/Kurzinfo(kid; »Schließen«).
                     wenn ki/geklickt { *offen = unwahr. }
                 }
             }
@@ -296,6 +298,7 @@ impl Wieland
             rand = ego/Farbe(/Fokusring).
             rb = 2,0.
         }
+        ego/MeldeZugang(id; /Knopf; b/anzeige).
         k | Kastenstil = {
             /art = /Zeile; /quer = /Mitte; /breite = /Füllen; /höhe = /Punkt(t/höhe_groß); /abstand = 8,0;
             /innen = { /anfang = 4,0; /ende = 4,0 };
@@ -647,8 +650,10 @@ impl Wieland
                 {
                     ego/Textblatt(TextFormat(ego; »{} von {}«; *schritt + 1; anzahl); { /größe = t/text_xs };
                                   ego/Farbe(/TextGedämpft); { /breite = /Füllen }).
-                    ki | Interaktion = ego/KnopfKern(ego/Kennung(»##schließen«); »«;
-                                                     { /art = /Geist; /größe = /Klein; /symbol = /Etwas(/Kreuz) }; { /nur_symbol = wahr }).
+                    kid | Kennung = ego/Kennung(»##schließen«).
+                    ki | Interaktion = ego/KnopfKern(kid; »«; { /art = /Geist; /größe = /Klein; /symbol = /Etwas(/Kreuz) };
+                                                     { /nur_symbol = wahr }).
+                    ego/Kurzinfo(kid; »Schließen«).
                     wenn ki/geklickt { erg = /Abgebrochen. }
                 }
                 ego/Textblatt(s/titel; { /rolle = /Mittel; /größe = t/text_groß; /umbruch = wahr }; ego/Farbe(/Vordergrund)).

@@ -1126,13 +1126,17 @@ DockBaueLeistenUndTrenner || (ui | *Wieland; basis | Kennung; z | *DockZustand)
         g | Rechteck = k/griff.
         gid | Kennung = KennungNr(ui/KennungAus(basis; »trenner«); N64(i)).
         farbe | Farbe = ui/palette/Farbe(/RahmenLeise).
-        wenn z/zieh_trenner == G32(i) ∨ ui/Interagiere(gid)/schwebt
+        gi | Interaktion = ui/Interagiere(gid).
+        ui/MeldeZugang(gid; /Trenner; »Trenner«).
+        ## zu schmal für einen Ring: Der Fokus färbt den ganzen Griff
+        wenn z/zieh_trenner == G32(i) ∨ gi/schwebt ∨ gi/fokus_sichtbar
         {
             farbe = ui/palette/Farbe(/Akzent).
         }
         ui/Blatt({
             /kennung = gid;
             /interaktiv = wahr;
+            /fokussierbar = wahr;
             /breite = /Punkt(g/breite);
             /höhe = /Punkt(g/höhe);
             /außen = { /anfang = g/x - z/bereich/x; /oben = g/y - z/bereich/y };
@@ -1200,6 +1204,7 @@ DockBaueLeistenUndTrenner || (ui | *Wieland; basis | Kennung; z | *DockZustand)
                 ## das Kreuz bringt seinen Abstand zum Rand mit
                 ende | D32 = 6,0.
                 wenn f/schließbar { ende = 1,0. }
+                ui/MeldeZugang(tid; /Reiter; f/anzeige/AlsText()).
                 mit ui/Zeile({
                     /kennung = tid;
                     /interaktiv = wahr;
@@ -1347,6 +1352,12 @@ DockVerarbeiteEingabe || (ui | *Wieland; basis | Kennung; z | *DockZustand)
             {
                 z/zieh_trenner = G32(i).
                 raus.
+            }
+            wenn gi/fokussiert
+            {
+                ges | D32 = k/rechteck/breite - DOCK_GRIFF.
+                wenn k/teilung != /Waagerecht { ges = k/rechteck/höhe - DOCK_GRIFF. }
+                wenn ges > 0,0 { k/anteil = Begrenze(k/anteil + ui/GriffTasten(k/teilung != /Waagerecht) : ges; 0,05; 0,95). }
             }
         }
     }

@@ -668,6 +668,7 @@ impl KnoteneditorRahmen
             kopf_f = FarbeMischen(ui/palette/Farbe(/Fläche); ui/palette/Farbe(FarbtonToken(stil/farbe)); 0,24).
         }
 
+        ego/ui/MeldeZugang(kid; /Bereich; titel).
         ui/anordnung/Öffne({
             /art = /Spalte;
             /breite = /Punkt(breite);
@@ -833,6 +834,8 @@ impl Wieland
         }
 
         ## 2. Schwenken mit mittlerer Maustaste oder Leertaste + Links
+        ## die gehaltene Leertaste verschiebt das Feld und blättert nicht
+        wenn im_feld { ego/FangeTippen(). }
         wenn im_feld ∧ (ego/eingabe/drücke_mitte > 0 ∨ (ego/eingabe/halte_leertaste ∧ ego/eingabe/drücke_links > 0))
         {
             z/zieh_modus = 3.
@@ -1185,6 +1188,7 @@ impl Wieland
         h | Maß = stil/höhe.
         wenn MaßArt(h) == 0 { h = /Punkt(420,0). }
 
+        ego/MeldeZugang(id; /Bereich; beschriftung).
         ego/anordnung/Öffne({
             /art = /Stapel;
             /breite = b;

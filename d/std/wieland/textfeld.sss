@@ -441,6 +441,7 @@ impl Wieland
         ## Tasten und Text
         wenn art/aktiv
         {
+            ego/FangeTippen().
             für j | 0..ego/eingabe/tasten/länge
             {
                 e | *Tastenereignis = &ego/eingabe/tasten[N64(j)].
@@ -734,6 +735,7 @@ impl Wieland
             /farbe = schrift; /platz_farbe = platz; /auswahl = MitAlpha(ego/Farbe(/Akzent); 0,3); /strich = ego/Farbe(/AkzentText)
         }).
         maler | *dyn Maler = maler_daten.
+        ego/MeldeZugang(id; /Textfeld; beschriftung).
         k | Kastenstil = {
             /art = /Zeile; /quer = /Mitte; /breite = stil/breite; /höhe = /Punkt(SteuerHöhe(stil/größe; t));
             /innen = { /anfang = 10,0; /ende = 10,0 }; /abstand = 6,0;

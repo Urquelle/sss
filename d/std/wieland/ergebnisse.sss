@@ -84,6 +84,7 @@ impl Wieland
         rand | Farbe = {}.
         dicke | D32 = 0,0.
         wenn i/fokus_sichtbar { rand = ego/Farbe(/Fokusring). dicke = 2,0. }
+        ego/MeldeZugang(id; /Knopf; beschriftung).
         mit ego/Zeile({
             /kennung = id; /interaktiv = stil/entfernbar; /fokussierbar = stil/entfernbar; /höhe = /Punkt(höhe); /quer = /Mitte; /abstand = 6,0;
             /innen = { /anfang = höhe * 0,3; /ende = höhe * 0,38 };
@@ -206,6 +207,7 @@ impl Wieland
             /bild = stil/bild; /uv = uv; /radius = t/radius_feld; /grund = ego/Farbe(/FlächeGedämpft); /rand = rand; /dicke = dicke; /schweb = ego/Schweben(id; i/schwebt);
             /verlauf = schrift ∧ ¬ohne_bild
         }).
+        ego/MeldeZugang(id; /Knopf; beschriftung).
         k | Kastenstil = {
             /art = /Stapel; /kennung = id; /interaktiv = wahr; /fokussierbar = wahr; /breite = stil/breite; /höhe = /Punkt(weit : verhältnis); /maler = /Etwas(maler)
         }.
@@ -345,6 +347,7 @@ impl Wieland
         wenn aktion/gefährlich { farbe = ego/Farbe(/Gefahr). schweb = MitAlpha(farbe; 0,12). }
         rand | Farbe = {}.
         wenn i/fokus_sichtbar { rand = ego/Farbe(/Fokusring). }
+        ego/MeldeZugang(id; /Knopf; aktion/name).
         mit ego/Zeile({
             /kennung = id; /interaktiv = aktiv; /fokussierbar = aktiv; /höhe = /Punkt(t/höhe_klein); /quer = /Mitte; /abstand = 6,0; /innen = { /anfang = 9,0; /ende = 10,0 };
             /dekor = { /füllung = MitAlpha(schweb; ego/Schweben(id; i/schwebt)); /radius = t/radius_steuerung - 2,0; /rand_farbe = rand; /rand_breite = 2,0 }

@@ -693,6 +693,15 @@ KategorieSymbol || (kategorie | G32) -> SymbolArt
     ergo /Lächeln.
 }
 
+KategorieName || (kategorie | G32) -> Text
+{
+    wenn kategorie == 1 { ergo »Gesten«. }
+    wenn kategorie == 2 { ergo »Natur«. }
+    wenn kategorie == 3 { ergo »Essen«. }
+    wenn kategorie == 4 { ergo »Gegenstände«. }
+    ergo »Gesichter«.
+}
+
 impl Wieland
 {
     ##* Ein Feld für einen Tag: zeigt `TT.MM.JJJJ` und öffnet einen Kalender. Pfeile oben bewegen den Monat, ein Klick auf
@@ -718,6 +727,7 @@ impl Wieland
         }
         anzeige | Text = stil/platzhalter.
         wenn datum/Gültig() { anzeige = TextFormat(ego; »{}«; *datum). }
+        ego/MeldeZugang(id; /Auswahlfeld; beschriftung).
         ego/WählerFeld(id; i; anzeige; { /symbol = /Kalender; /größe = stil/größe; /breite = stil/breite; /leer = ¬datum/Gültig(); /offen = z/offen; /deaktiviert = ¬aktiv }).
         wenn z/offen
         {
@@ -771,6 +781,7 @@ impl Wieland
         anzeige | Text = stil/platzhalter.
         leer | Bool = ¬von/Gültig() ∨ ¬bis/Gültig().
         wenn ¬leer { anzeige = TextFormat(ego; »{} – {}«; *von; *bis). }
+        ego/MeldeZugang(id; /Auswahlfeld; beschriftung).
         ego/WählerFeld(id; i; anzeige; { /symbol = /Kalender; /größe = stil/größe; /breite = stil/breite; /leer = leer; /offen = z/offen; /deaktiviert = ¬aktiv }).
         wenn z/offen
         {
@@ -865,6 +876,7 @@ impl Wieland
         anzeige | Text = stil/platzhalter.
         leer | Bool = zeit/stunde == 0 ∧ zeit/minute == 0 ∧ stil/platzhalter/länge > 0.
         wenn ¬leer { anzeige = TextFormat(ego; »{}«; neu). }
+        ego/MeldeZugang(id; /Auswahlfeld; beschriftung).
         ego/WählerFeld(id; i; anzeige; { /symbol = /Uhr; /größe = stil/größe; /breite = stil/breite; /leer = leer; /offen = z/offen; /deaktiviert = ¬aktiv }).
         wenn z/offen
         {
@@ -976,6 +988,7 @@ impl Wieland
             rand = MitAlpha(rand; 0,5).
             schrift = MitAlpha(schrift; 0,5).
         }
+        ego/MeldeZugang(id; /Auswahlfeld; beschriftung).
         k | Kastenstil = {
             /art = /Zeile; /quer = /Mitte; /breite = stil/breite; /höhe = /Punkt(SteuerHöhe(stil/größe; t));
             /innen = { /anfang = 10,0; /ende = 10,0 }; /abstand = 8,0;
@@ -1058,6 +1071,7 @@ impl Wieland
                                     wenn n == 6 { vf = HsvFarbe(0,0; 0,0; 0,95). }
                                     vid | Kennung = KennungVonText(»vorschlag«; id + N64(n)).
                                     vi | Interaktion = ego/Bediene(vid).
+                                    ego/MeldeZugang(vid; /Knopf; FarbeText(ego; vf)).
                                     vk | Kastenstil = {
                                         /art = /Zeile; /breite = /Punkt(24,0); /höhe = /Punkt(24,0); /kennung = vid;
                                         /interaktiv = wahr; /fokussierbar = wahr;
@@ -1128,6 +1142,7 @@ impl Wieland
             rand = MitAlpha(rand; 0,5).
             fläche = MitAlpha(fläche; 0,5).
         }
+        ego/MeldeZugang(id; /Auswahlfeld; beschriftung).
         k | Kastenstil = {
             /art = /Zeile; /haupt = /Mitte; /quer = /Mitte; /breite = /Punkt(höhe); /höhe = /Punkt(höhe);
             /kennung = id; /interaktiv = aktiv; /fokussierbar = aktiv;
@@ -1149,13 +1164,14 @@ impl Wieland
                     {
                         mit ego/Kennungsbereich(beschriftung)
                         {
-                            mit ego/Zeile({ /abstand = 4,0 })
+                            mit ego/Zeile({ /abstand = 4,0; /kennung = ego/KennungAus(id; »kategorien«); /gruppe = /Waagerecht })
                             {
                                 für n | 0..5
                                 {
                                     kid | Kennung = KennungVonText(»kategorie«; id + N64(n)).
                                     ki | Interaktion = ego/KnopfKern(kid; »«; { /art = /Geist; /größe = /Klein; /symbol = /Etwas(KategorieSymbol(G32(n))) };
                                                                       { /an = G32(n) == z/kategorie; /nur_symbol = wahr }).
+                                    ego/Kurzinfo(kid; KategorieName(G32(n))).
                                     wenn ki/geklickt { z/kategorie = G32(n). }
                                 }
                             }

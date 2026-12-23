@@ -291,6 +291,7 @@ impl Wieland
         i | Interaktion = ego/Bediene(id).
         rand | Farbe = {}.
         wenn i/fokus_sichtbar { rand = ego/Farbe(/Fokusring). }
+        ego/MeldeZugang(id; /Knopf; text).
         mit ego/Zeile({
             /kennung = id; /interaktiv = wahr; /fokussierbar = wahr; /höhe = /Punkt(24,0); /quer = /Mitte; /abstand = 5,0; /innen = { /anfang = 7,0; /ende = 7,0 };
             /dekor = { /füllung = MitAlpha(ego/Farbe(/Schweben); ego/Schweben(id; i/schwebt)); /radius = 7,0; /rand_farbe = rand; /rand_breite = 2,0 }
@@ -455,6 +456,7 @@ impl Wieland
         rand | Farbe = {}.
         wenn i/fokus_sichtbar { rand = ego/Farbe(/Fokusring). }
         farbe | Farbe = FarbeMischen(ego/Farbe(/TextGedämpft); ego/Farbe(/Vordergrund); ego/Schweben(id; i/schwebt)).
+        ego/MeldeZugang(id; /Knopf; titel).
         mit ego/Zeile({
             /kennung = id; /interaktiv = wahr; /fokussierbar = wahr; /höhe = /Punkt(26,0); /quer = /Mitte; /abstand = 7,0; /innen = { /ende = 6,0 };
             /dekor = { /radius = 6,0; /rand_farbe = rand; /rand_breite = 2,0 }
@@ -489,6 +491,7 @@ impl Wieland
             /breite = /Füllen; /beschneiden = wahr; /dekor = { /füllung = ego/Farbe(/Fläche); /rand_farbe = rand; /rand_breite = rb; /radius = t/radius_feld }
         })
         {
+            ego/MeldeZugang(id; /Knopf; name).
             mit ego/Zeile({
                 /kennung = id; /interaktiv = klappbar; /fokussierbar = klappbar; /breite = /Füllen; /höhe = /Punkt(36,0); /quer = /Mitte; /abstand = 8,0;
                 /innen = { /anfang = 12,0; /ende = 12,0 }; /dekor = { /füllung = MitAlpha(ego/Farbe(/Schweben); ego/Schweben(id; i/schwebt) * 0,7); /radius = t/radius_feld }
@@ -714,6 +717,7 @@ impl Wieland
                 rand | Farbe = FarbeMischen(ego/Farbe(/RahmenLeise); ego/Farbe(/RahmenStark); ego/Schweben(kid; i/schwebt)).
                 rb | D32 = 1,0.
                 wenn i/fokus_sichtbar { rand = ego/Farbe(/Fokusring). rb = 2,0. }
+                ego/MeldeZugang(kid; /Verweis; beschriftung).
                 mit ego/Spalte({
                     /kennung = kid; /interaktiv = wahr; /fokussierbar = wahr; /breite = /Punkt(200,0); /abstand = 6,0; /innenabstand = 10,0;
                     /dekor = { /füllung = ego/Farbe(/Fläche); /rand_farbe = rand; /rand_breite = rb; /radius = t/radius_feld }
@@ -752,6 +756,7 @@ impl Wieland
         id | Kennung = ego/Kennung(beschriftung).
         i | Interaktion = ego/Bediene(id).
         h | D32 = ego/Schweben(id; i/schwebt).
+        ego/MeldeZugang(id; /Verweis; beschriftung).
         mit ego/Zeile({
             /kennung = id; /interaktiv = wahr; /fokussierbar = wahr; /höhe = /Punkt(17,0); /min_breite = 17,0; /haupt = /Mitte; /quer = /Mitte;
             /innen = { /anfang = 5,0; /ende = 5,0 };
@@ -930,6 +935,7 @@ impl Wieland
         fläche | Farbe = FarbeMischen(ego/Farbe(/Akzent); ego/Farbe(/AkzentStark); ego/Schweben(id; i/schwebt)).
         schrift | Farbe = ego/Farbe(/AkzentVordergrund).
         wenn stil/deaktiviert { fläche = ego/Farbe(/SteuerBahn). schrift = ego/Farbe(/TextGedämpft). }
+        ego/MeldeZugang(id; /Knopf; name).
         mit ego/Zeile({
             /kennung = id; /interaktiv = ¬stil/deaktiviert; /fokussierbar = ¬stil/deaktiviert; /breite = /Punkt(30,0); /höhe = /Punkt(30,0); /haupt = /Mitte; /quer = /Mitte;
             /dekor = { /füllung = fläche; /radius = 15,0; /ring = i/Ring() }

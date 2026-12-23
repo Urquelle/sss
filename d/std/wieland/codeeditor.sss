@@ -931,6 +931,7 @@ impl Wieland
             wenn ¬z/tab_frei ∧ ¬stil/schreibgeschützt { ego/TabFangen(lid). }
             seite_zeilen | N32 = N32(Max(Boden(sicht_h : lh) - 1,0; 1,0)).
 
+            ego/FangeTippen().
             für j | 0..ego/eingabe/tasten/länge
             {
                 e | *Tastenereignis = &ego/eingabe/tasten[j].
@@ -1437,6 +1438,7 @@ impl Wieland
                 /linie = ego/Farbe(/Rahmen); /balken = MitAlpha(ego/Farbe(/RahmenStark); 0,5)
             }).
             maler | *dyn Maler = maler_daten.
+            ego/MeldeZugang(lid; /Bereich; beschriftung).
             ego/Blatt({
                 /breite = /Füllen; /höhe = /Füllen; /kennung = lid;
                 /interaktiv = wahr; /fokussierbar = wahr; /maler = /Etwas(maler)

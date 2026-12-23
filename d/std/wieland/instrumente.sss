@@ -735,6 +735,7 @@ impl Wieland
         wenn MaßArt(breite) == 0 { breite = /Füllen. }
         höhe | D32 = stil/höhe.
         wenn höhe <= 0,0 { höhe = 200,0. }
+        ego/MeldeZugang(id; /Bereich; beschriftung).
         ego/Blatt({
             /kennung = id; /interaktiv = wahr; /fokussierbar = wahr; /breite = breite; /höhe = /Punkt(höhe); /maler = /Etwas(maler)
         }).
@@ -902,6 +903,7 @@ impl Wieland
         wenn MaßArt(platz) == 0 { platz = /Füllen. }
         höhe | D32 = 54,0.
         wenn stil/ohne_achse { höhe = 36,0. }
+        ego/MeldeZugang(id; /Bereich; beschriftung).
         ego/Blatt({
             /kennung = id; /interaktiv = wahr; /fokussierbar = wahr; /breite = platz; /höhe = /Punkt(höhe); /maler = /Etwas(maler)
         }).

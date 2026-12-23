@@ -161,6 +161,44 @@ Platzierung || variante(N8)
     Fest.
 }
 
+##* Ob ein Blätterbereich seine Leiste zeigt
+Leistenart || variante(N8)
+{
+    Sichtbar.
+    ##* Ohne Leiste und ohne Streifen dafür: Wer das nimmt, zeigt anders, dass es weitergeht (`Register` mit zwei Winkeln)
+    Verborgen.
+}
+
+##* Die Stellung eines umschaltbaren Teils (statt eines Wahrheitswerts als Parameter)
+Schaltstellung || variante(N8)
+{
+    Aus.
+    An.
+}
+
+impl Schaltstellung
+{
+    ##* `/An`, wenn `an` gilt
+    Von || (an | Bool) -> Ego
+    {
+        wenn an { ergo /An. }
+        ergo /Aus.
+    }
+}
+
+##* Welche Pfeiltasten in einer Fokusgruppe von Element zu Element führen
+Laufrichtung || variante(N8)
+{
+    ##* Der Kasten ist keine Gruppe
+    Keine.
+    ##* Links und Rechts, von rechts nach links getauscht
+    Waagerecht.
+    ##* Hoch und Runter
+    Senkrecht.
+    ##* Alle vier, und hinter dem letzten geht es vorn weiter (Auswahlpunkte)
+    Beide.
+}
+
 ## Breite der Blätterleiste in Punkten; die waagerechte bekommt am unteren Rand einen eigenen Streifen dieser Höhe
 LEISTE_BREITE || 8,0.
 
@@ -208,6 +246,15 @@ Kastenstil || schablone
     ##* Nur bei `/Schwebend`: Fläche des Ankers, Platz, Abstand und ob nur diese Ebene Eingaben bekommt
     anker | Rechteck.
     platz | Platzierung.
+    ## Die nächsten drei füllen die Lücke hinter `platz` (ein Byte je variante(N8), ein Bool nähme vier); anderswo
+    ## vergrößerten sie jeden Knoten
+    ##* Ob ein Blätterbereich seine Leiste zeigt
+    leiste | Leistenart.
+    ##* Die fokussierbaren Kinder sind eine Fokusgruppe: ein einziger Halt für Tab, darin führen die Pfeiltasten. Braucht
+    ##* eine `kennung`; für Programme ist `Wieland/Fokusgruppe` bequemer.
+    gruppe | Laufrichtung.
+    ##* In einer Fokusgruppe das gewählte Element: Zu ihm führt Tab
+    gewählt | Schaltstellung.
     anker_abstand | D32.
     modal | Bool.
     kennung | Kennung.
@@ -524,7 +571,7 @@ InnenBreite || (k | *Knoten) -> D32
 Schnittfläche || (k | *Knoten) -> Rechteck
 {
     r | Rechteck = k/rechteck.
-    wenn k/blättern_max_x > 0,0 { r/höhe = Max(r/höhe - LEISTE_BREITE; 0,0). }
+    wenn k/blättern_max_x > 0,0 ∧ k/stil/leiste == /Sichtbar { r/höhe = Max(r/höhe - LEISTE_BREITE; 0,0). }
     ergo r.
 }
 
@@ -862,7 +909,7 @@ LöseBreiten || (a | *Anordnung; i | N32)
             k/blättern_max_x = Min(über; k/inhalt_b).
             k/blättern_ist_x = Begrenze(k/stil/blättern_x; 0,0; k/blättern_max_x).
             ## die Leiste liegt unter dem Inhalt, nicht darauf
-            k/rand_innen/unten += LEISTE_BREITE.
+            wenn k/stil/leiste == /Sichtbar { k/rand_innen/unten += LEISTE_BREITE. }
         }
     }
     innen | D32 = InnenBreite(k).

@@ -951,6 +951,7 @@ impl Wieland
         maler | *dyn Maler = bild.
         breite | Maß = stil/breite.
         wenn MaßArt(breite) == 0 { breite = /Füllen. }
+        ego/MeldeZugang(id; /Bereich; beschriftung).
         ego/Blatt({
             /kennung = id; /interaktiv = wahr; /fokussierbar = wahr; /breite = breite; /höhe = /Punkt(höhe); /maler = /Etwas(maler);
             /dekor = { /füllung = fläche; /rand_farbe = ego/Farbe(/Rahmen); /rand_breite = 1,0; /radius = ego/Maße()/radius_feld }
@@ -1390,6 +1391,7 @@ impl Wieland
         rand | Farbe = ego/Farbe(/Rahmen).
         rb | D32 = 1,0.
         wenn i/fokus_sichtbar { rand = ego/Farbe(/Fokusring). rb = 2,0. }
+        ego/MeldeZugang(id; /Bereich; beschriftung).
         mit ego/Spalte({
             /kennung = id; /interaktiv = wahr; /fokussierbar = wahr; /breite = breite; /beschneiden = wahr;
             /dekor = { /füllung = ego/Farbe(/Fläche); /rand_farbe = rand; /rand_breite = rb; /radius = t/radius_feld }

@@ -174,6 +174,7 @@ impl SeitenleistenRahmen
             rand = ui/Farbe(/Fokusring).
             rb = 2,0.
         }
+        ui/MeldeZugang(id; /Verweis; b/anzeige).
         k | Kastenstil = {
             /art = /Zeile; /quer = /Mitte; /höhe = /Punkt(t/höhe_klein + 2,0); /abstand = 10,0;
             /innen = { /anfang = 10,0; /ende = 10,0 };
@@ -253,6 +254,7 @@ impl Wieland
                         rand = ego/Farbe(/Fokusring).
                         rb = 2,0.
                     }
+                    ego/MeldeZugang(id; /Verweis; b/anzeige).
                     k | Kastenstil = {
                         /art = /Zeile; /quer = /Mitte; /min_höhe = ZIEL_MIN; /innen = { /anfang = 4,0; /ende = 4,0; /oben = 2,0; /unten = 2,0 };
                         /kennung = id; /interaktiv = wahr; /fokussierbar = wahr;
@@ -424,6 +426,7 @@ impl Wieland
     ##* Eine Zeile kleiner Knöpfe für die häufigsten Befehle, mit feiner Linie darunter. Passt sie nicht, wandern die
     ##* Teile vom Ende her in ein Menü »Mehr«; ein dort gewählter Teil meldet sich im nächsten Einzelbild (die Leiste kennt
     ##* ihre Breite aus dem vorigen). `mit w |= ui/Werkzeugleiste(»werkzeuge«) { … }`
+    ##* Für Tab ist die Leiste ein Halt; Links, Rechts, Pos1 und Ende führen darin von Knopf zu Knopf.
     ##* Als `/form = /Schwebend` ist sie eine schwebende Fläche, als `/Gruppiert` bekommt jede Gruppe ihren Rahmen.
     Werkzeugleiste || (*ego; beschriftung | Text; stil | WerkzeugleistenStil = {}) -> WerkzeugleistenRahmen
     {
@@ -455,7 +458,7 @@ impl Wieland
         wenn z/gesamt > z/verfügbar { z/verfügbar -= MEHR_BREITE. }
         k | Kastenstil = {
             /art = /Zeile; /quer = /Mitte; /breite = /Füllen; /höhe = /Punkt(40,0); /beschneiden = wahr;
-            /innen = { /anfang = 4,0; /ende = 4,0 }; /abstand = 2,0; /kennung = id; /maler = ego/Leistenlinie(/Unten; { /anfang = 4,0; /ende = 4,0 })
+            /innen = { /anfang = 4,0; /ende = 4,0 }; /abstand = 2,0; /kennung = id; /gruppe = /Waagerecht; /maler = ego/Leistenlinie(/Unten; { /anfang = 4,0; /ende = 4,0 })
         }.
         weiche stil/form
         {
@@ -715,6 +718,7 @@ impl StatusleistenRahmen
             rand = ui/Farbe(/Fokusring).
             rb = 2,0.
         }
+        ui/MeldeZugang(id; /Verweis; b/anzeige).
         k | Kastenstil = {
             /art = /Zeile; /quer = /Mitte; /höhe = /Punkt(ZIEL_MIN); /abstand = 5,0; /innen = { /anfang = 6,0; /ende = 6,0 };
             /kennung = id; /interaktiv = wahr; /fokussierbar = wahr;
@@ -984,6 +988,7 @@ impl Wieland
                         füllung = MitAlpha(füllung; 0,6).
                         schrift = MitAlpha(schrift; 0,6).
                     }
+                    ego/MeldeZugang(tid; /Reiter; b/anzeige).
                     s | Kastenstil = {
                         /art = /Zeile; /quer = /Mitte; /höhe = /Punkt(32,0); /max_breite = 220,0; /abstand = 6,0;
                         /innen = { /anfang = 10,0; /ende = 6,0 };

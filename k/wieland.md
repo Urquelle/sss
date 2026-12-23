@@ -206,6 +206,7 @@ Vorhersagbare Flexbox-/Raster-Untermenge (analog [CUI Layout](file:///C:/Entwick
 - **Kontraste:** Jede Farbtafel hält WCAG 2.2 ein, geprüft in `t/stdlib/wieland_bedienung_kontrast.sss`: Schrift 4,5 : 1, Feldrand (`RahmenStark`), Steuerelement und Fokusring 3 : 1, auch auf `FlächeGedämpft`. Akzentfarbene Schrift nimmt `AkzentText`, nie `Akzent`. Klickziele messen mindestens `ZIEL_MIN` (24 Punkte), der Fokusring kommt aus `Dekor/ring`.
 - **Modi & Akzente:** `Hell` und `Dunkel` sowie 8 abgestimmte Akzente (`Neutral`, `Violett`, `Blau`, `Grün`, `Bernstein`, `Orange`, `Koralle`, `Rosa`), berechnet und animiert (ca. 300 ms) in **OKLab / OKLCH**.
 - **Maße & Ebenen:** 4-pt-Raster, Steuerhöhen 30 / 36 / 44 pt, konzentrische Radien (`radius_steuerung = 10`, `radius_feld = 14`, `radius_fläche = 18`). Karten ruhen auf einem feinen Rahmen ohne Schatten; nur schwebende Ebenen werfen Schatten (3 Höhenstufen `Ruhend`, `Erhöht`, `Schwebend`).
+- **Tastatur:** Fokusgruppen (`Kastenstil/gruppe`, `Wieland/Fokusgruppe`) sind ein Halt für Tab, Blätterbereiche folgen dem Fokus, und was keine Komponente nimmt, blättert (`RestTasten`). Rolle und Name meldet jede Komponente mit `MeldeZugang`. Einzelheiten in `k/wieland-bedienung.md` 6.5 und 6.6.
 - **Bewegung:** Unterbrechbare Feder-Animationen (`Feder`) und Übergänge mit festen Dauer-Tokens (100 ms Fokus/Hover-Zeile, 140 ms Hover/Fokusring, 180 ms Zustand, 280–340 ms Öffnen, 160 ms Schließen). `ReduzierteBewegung` springt sofort zum Endzustand unter Beibehaltung klarer Rückmeldung.
 
 ---

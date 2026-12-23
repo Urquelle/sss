@@ -68,6 +68,8 @@ MenüZustand || schablone
     ##* Ein offenes Menü hält den Fokus: wer ihn vorher hatte, bekommt ihn nach dem Schließen zurück
     fokus_vorher | Kennung.
     war_offen | Bool.
+    ##* Die Tastatur hat die Hervorhebung bewegt: Das Menü blättert zu ihr
+    folgen | Bool.
     ##* Das Einzelbild, in dem das offene Menü zuletzt gebaut wurde
     bild | N64.
 }
@@ -286,6 +288,7 @@ impl Wieland
             z/offen = unwahr.
             ergo /Nichts.
         }
+        vorher | G32 = z/markiert.
         wenn ego/NimmTaste(/Runter) { z/markiert = ego/MenüNächster(z; z/markiert; 1). }
         wenn ego/NimmTaste(/Hoch)
         {
@@ -295,6 +298,7 @@ impl Wieland
         }
         wenn ego/NimmTaste(/Pos1) { z/markiert = ego/MenüNächster(z; -1; 1). }
         wenn ego/NimmTaste(/Ende) { z/markiert = ego/MenüNächster(z; z/anzahl; -1). }
+        z/folgen = z/markiert != vorher.
         z/wahl = -1.
         wenn ego/NimmTaste(/Eingabe) { z/wahl = z/markiert. }
         sonst wenn ego/NimmTaste(/Leertaste) { z/wahl = z/markiert. }
@@ -365,6 +369,8 @@ impl MenüRahmen
             ui/SetzeZeiger(/Hand).
             wenn ui/MausX() != z/maus_x ∨ ui/MausY() != z/maus_y { z/markiert = nr. }
         }
+        ## ein Menü, das blättert, folgt der Tastatur
+        wenn z/folgen ∧ z/markiert == nr { ui/MacheSichtbar(ego/kennung; rid). }
         füllung | Farbe = {}.
         wenn z/markiert == nr ∧ aktiv { füllung = ui/Farbe(/Schweben). }
         wenn ri/gedrückt { füllung = ui/Farbe(/Aktiv). }
@@ -446,6 +452,8 @@ impl Wieland
         ks | KnopfStil = { /art = stil/art; /größe = stil/größe; /symbol = stil/symbol; /deaktiviert = stil/deaktiviert;
                              /abzeichen = stil/abzeichen }.
         i | Interaktion = ego/KnopfKern(id; anzeige; ks; { /an = z/offen; /nur_symbol = stil/nur_symbol }).
+        ego/MeldeZugang(id; /Menüknopf; b/anzeige).
+        wenn stil/nur_symbol ∧ ¬z/offen ∧ b/anzeige/länge > 0 { ego/MeldeKurzinfo(id; b/anzeige; i). }
         neu | Bool = unwahr.
         wenn stil/deaktiviert { z/offen = unwahr. }
         sonst wenn ¬z/offen

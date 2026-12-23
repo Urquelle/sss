@@ -176,6 +176,7 @@ impl Wieland
         eng | Bool = ego/IstEng(fid; 520,0).
         mit ego/Kennungsbereich(beschriftung)
         {
+            ego/MeldeZugang(fid; /Bereich; beschriftung).
             mit ego/Listenkasten(fid; &fi; stil/breite)
             {
                 mit ego/Zeile({ /breite = /Füllen; /quer = /Mitte; /abstand = 4,0; /innenabstand = 6,0 })
@@ -445,6 +446,7 @@ impl Wieland
                         ki | Interaktion = ego/Bediene(kid).
                         wenn ki/geklickt { z/Umklappen(kid). ego/Animiert(). }
                         offen = z/IstOffen(kid; /Zu).
+                        ego/MeldeZugang(kid; /Zeile; »Fremde Aufrufe«).
                         mit ego/AufrufKasten(kid; &ki; 0,0)
                         {
                             symbol | SymbolArt = /WinkelRechts.
@@ -495,6 +497,7 @@ impl Wieland
         wenn lage/eng { *; ort = PfadZerlegen(a/datei). }
         wenn a/zeile > 0 { ort = TextFormat(ego; »{}:{}«; ort; a/zeile). }
         wenn a/zeile > 0 ∧ a/spalte > 0 { ort = TextFormat(ego; »{}:{}«; ort; a/spalte). }
+        ego/MeldeZugang(id; /Zeile; a/routine).
         mit ego/AufrufKasten(id; &i; lage/einzug)
         {
             wenn faltbar
@@ -721,6 +724,7 @@ impl Wieland
         wenn ego/IstEng(fid; 560,0) { spalten = 1. }
         mit ego/Kennungsbereich(beschriftung)
         {
+            ego/MeldeZugang(fid; /Bereich; beschriftung).
             mit ego/Listenkasten(fid; &fi; stil/breite)
             {
                 mit ego/Zeile({ /breite = /Füllen; /innenabstand = 6,0 })
@@ -778,6 +782,7 @@ impl Wieland
         wenn z/spalte == spalte { farbe = ego/Farbe(/Vordergrund). }
         rand | Farbe = {}.
         wenn i/fokus_sichtbar { rand = ego/Farbe(/Fokusring). }
+        ego/MeldeZugang(id; /Spaltenkopf; name).
         mit ego/Zeile({
             /kennung = id; /interaktiv = wahr; /fokussierbar = wahr; /breite = breite; /höhe = /Punkt(24,0); /quer = /Mitte; /abstand = 4,0; /innen = { /anfang = 4,0 };
             /dekor = { /rand_farbe = rand; /rand_breite = 2,0; /radius = 6,0 }

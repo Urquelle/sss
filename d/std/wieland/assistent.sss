@@ -115,6 +115,7 @@ impl Wieland
             wenn anteil >= 1,0 { ende = /Gerade. }
             wenn anteil > 0,0 { z/Bogen(mx; my; radius; 3,0; 0,0 - D32(TAU) * 0,25; D32(TAU) * Min(anteil; 1,0); farbe; ende). }
         }).
+        ego/MeldeZugang(id; /Knopf; beschriftung).
         mit ego/Zeile({
             /kennung = id; /interaktiv = wahr; /fokussierbar = wahr; /höhe = /Punkt(28,0); /quer = /Mitte; /abstand = 6,0; /innen = { /anfang = 7,0; /ende = 8,0 };
             /dekor = { /füllung = MitAlpha(ego/Farbe(/Schweben); ego/Schweben(id; i/schwebt)); /radius = 8,0; /rand_farbe = rand; /rand_breite = 2,0 }
@@ -264,6 +265,7 @@ impl Wieland
         schrift | Farbe = ego/Farbe(/Vordergrund).
         matt | Farbe = ego/Farbe(/TextGedämpft).
         wenn stil/deaktiviert { schrift = MitAlpha(schrift; 0,5). matt = MitAlpha(matt; 0,5). rand = MitAlpha(rand; 0,5). }
+        ego/MeldeZugang(id; /Auswahlfeld; beschriftung).
         mit ego/Zeile({
             /kennung = id; /interaktiv = ¬stil/deaktiviert; /fokussierbar = ¬stil/deaktiviert; /höhe = /Punkt(SteuerHöhe(stil/größe; t)); /quer = /Mitte; /abstand = 7,0;
             /innen = { /anfang = 10,0; /ende = 9,0 }; /dekor = { /füllung = fläche; /radius = t/radius_steuerung; /rand_farbe = rand; /rand_breite = dicke }
@@ -424,6 +426,7 @@ impl Wieland
                 rand | Farbe = FarbeMischen(ego/Farbe(/Rahmen); ego/Farbe(/RahmenStark); h).
                 dicke | D32 = 1,0.
                 wenn i/fokus_sichtbar { rand = ego/Farbe(/Fokusring). dicke = 2,0. }
+                ego/MeldeZugang(vid; /Knopf; v/titel).
                 mit ego/Zeile({
                     /kennung = vid; /interaktiv = wahr; /fokussierbar = wahr; /breite = /Füllen; /quer = /Anfang; /abstand = 10,0; /innenabstand = 14,0;
                     /dekor = { /füllung = FarbeMischen(ego/Farbe(/Fläche); ego/Farbe(/FlächeGedämpft); h); /radius = t/radius_feld; /rand_farbe = rand; /rand_breite = dicke }
@@ -522,6 +525,7 @@ impl Wieland
                 wenn ki/fokus_sichtbar { ring = ego/Farbe(/Fokusring). }
                 links | D32 = 0,0.
                 wenn k > 0 { links = rücken. }
+                ego/MeldeZugang(kid; /Knopf; beschriftung).
                 mit ego/Stapel({
                     /kennung = kid; /interaktiv = wahr; /fokussierbar = wahr; /breite = /Punkt(größe + 8,0); /höhe = /Punkt(größe + 8,0); /innenabstand = 4,0; /außen = { /anfang = links };
                     /dekor = { /füllung = ego/Farbe(/Fläche); /rand_farbe = ring; /rand_breite = 2,0; /radius = größe * 0,5 + 4,0 }

@@ -335,6 +335,7 @@ impl Wieland
             wenn stil/max_höhe > 0,0 ∧ inhalt_h > stil/max_höhe
             {
                 bid | Kennung = ego/KennungAus(id; »blättern«).
+                ego/MeldeZugang(bid; /Bereich; »Code«).
                 mit ego/Kasten({
                     /art = /Spalte; /breite = /Füllen; /höhe = /Punkt(stil/max_höhe);
                     /blättern = wahr; /kennung = bid

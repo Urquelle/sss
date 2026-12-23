@@ -13,6 +13,7 @@
 ##     ui/Schieberegler(»Lautstärke«; &lautstärke; 0,0; 100,0).
 
 #lade "basis.sss"
+#import "std/speicher.sss".
 
 ## ---------------------------------------------------------------------------
 ## Maler
@@ -85,6 +86,13 @@ SegmentStil || schablone
     deaktiviert | Bool.
 }
 
+##* Eine Kennung aus der Adresse: So erkennen sich Elemente, die denselben Wert ändern
+KennungVonZeiger || (zeiger | *G32) -> Kennung
+{
+    zelle | [1]*G32 = { zeiger }.
+    ergo KennungVonText(BytesAlsText(AlsBytes(zelle)); KENNUNG_SAAT).
+}
+
 ## ---------------------------------------------------------------------------
 ## Die Methoden
 ## ---------------------------------------------------------------------------
@@ -136,6 +144,7 @@ impl Wieland
             zeichen = MitAlpha(zeichen; 0,5).
             schrift = MitAlpha(schrift; 0,5).
         }
+        ego/MeldeZugang(id; /Kontrollkästchen; beschriftung).
         k | Kastenstil = {
             /art = /Zeile; /quer = /Mitte; /abstand = 8,0; /min_höhe = ZIEL_MIN;
             /kennung = id; /interaktiv = ¬stil/deaktiviert; /fokussierbar = ¬stil/deaktiviert
@@ -184,6 +193,7 @@ impl Wieland
             knopf = MitAlpha(knopf; 0,5).
             schrift = MitAlpha(schrift; 0,5).
         }
+        ego/MeldeZugang(id; /Schalter; beschriftung).
         k | Kastenstil = {
             /art = /Zeile; /quer = /Mitte; /abstand = 10,0; /min_höhe = ZIEL_MIN;
             /kennung = id; /interaktiv = ¬stil/deaktiviert; /fokussierbar = ¬stil/deaktiviert
@@ -212,13 +222,16 @@ impl Wieland
     }
 
     ##* Ein Auswahlpunkt einer Gruppe: `stand` zeigt auf die Auswahl der Gruppe, `dieser` ist der Wert dieses Punkts;
-    ##* `wahr`, wenn er gerade gewählt wurde
+    ##* `wahr`, wenn er gerade gewählt wurde. Alle Punkte mit demselben `stand` sind für Tab ein Halt; die Pfeiltasten
+    ##* wählen den nächsten.
     Auswahlpunkt || (*ego; beschriftung | Text; stand | *G32; dieser | G32; stil | Steuerstil = {}) -> Bool
     {
         t | *Farbtafel = ego/Maße().
         b | Beschriftung = Beschriftung/Von(beschriftung).
         id | Kennung = ego/Kennung(beschriftung).
         i | Interaktion = ego/Bediene(id; stil).
+        ego/MeldeGruppe(id; KennungVonZeiger(stand)).
+        ego/MeldeZugang(id; /Auswahlpunkt; beschriftung).
         h | D32 = ego/Schweben(id; i/schwebt).
         gewählt | Bool = *stand == dieser.
         ziel | D32 = 0,0.
@@ -238,7 +251,7 @@ impl Wieland
         }
         k | Kastenstil = {
             /art = /Zeile; /quer = /Mitte; /abstand = 8,0; /min_höhe = ZIEL_MIN;
-            /kennung = id; /interaktiv = ¬stil/deaktiviert; /fokussierbar = ¬stil/deaktiviert
+            /kennung = id; /interaktiv = ¬stil/deaktiviert; /fokussierbar = ¬stil/deaktiviert; /gewählt = Schaltstellung/Von(gewählt)
         }.
         mit ego/Kasten(k)
         {
@@ -255,7 +268,7 @@ impl Wieland
             }
             ego/Textblatt(b/anzeige; { /größe = t/text_körper }; schrift).
         }
-        wenn i/geklickt ∧ ¬gewählt
+        wenn (i/geklickt ∨ (ego/gruppen_schritt == id ∧ ¬stil/deaktiviert)) ∧ ¬gewählt
         {
             *stand = dieser.
             ergo wahr.
@@ -325,6 +338,7 @@ impl Wieland
             /knopf_rand = ego/Farbe(/SteuerAktiv); /ring = ego/Farbe(/Fokusring); /fokus = i/fokus_sichtbar; /rnl = ego/IstRnl()
         }).
         maler | *dyn Maler = inhalt.
+        ego/MeldeZugang(id; /Schieberegler; beschriftung).
         ego/Blatt({
             /breite = /Füllen; /höhe = /Punkt(ZIEL_MIN); /min_breite = 80,0;
             /kennung = id; /interaktiv = ¬stil/deaktiviert; /fokussierbar = ¬stil/deaktiviert; /maler = /Etwas(maler)
@@ -338,7 +352,8 @@ impl Wieland
     }
 
     ##* Mehrere nebeneinanderliegende Möglichkeiten, von denen eine gewählt ist (`stand` ist ihre Nummer ab 0). Die
-    ##* Hervorhebung gleitet zur neuen Wahl. `wahr`, wenn sich die Wahl geändert hat.
+    ##* Hervorhebung gleitet zur neuen Wahl. Für Tab ist sie ein Halt; Pfeiltasten, Pos1 und Ende wählen. `wahr`, wenn sich
+    ##* die Wahl geändert hat.
     Segmentauswahl || (*ego; beschriftung | Text; optionen | []Text; stand | *G32; stil | SegmentStil = {}) -> Bool
     {
         t | *Farbtafel = ego/Maße().
@@ -380,7 +395,7 @@ impl Wieland
             inhalt | *GleiterInhalt = Bilddaten(ego; GleiterInhalt; gleiter).
             maler | *dyn Maler = inhalt.
             k | Kastenstil = {
-                /art = /Zeile; /quer = /Mitte; /innenabstand = innen; /abstand = 2,0; /kennung = basis;
+                /art = /Zeile; /quer = /Mitte; /innenabstand = innen; /abstand = 2,0; /kennung = basis; /gruppe = /Waagerecht;
                 /dekor = { /füllung = MitAlpha(ego/Farbe(/Vordergrund); 0,08); /radius = t/radius_feld };
                 /maler = /Etwas(maler)
             }.
@@ -409,7 +424,7 @@ impl Wieland
                     s | Kastenstil = {
                         /art = /Zeile; /haupt = /Mitte; /quer = /Mitte; /höhe = /Punkt(t/höhe_mittel - 6,0); /abstand = 6,0;
                         /innen = { /anfang = 12,0; /ende = 12,0 };
-                        /kennung = id; /interaktiv = ¬deaktiviert; /fokussierbar = ¬deaktiviert;
+                        /kennung = id; /interaktiv = ¬deaktiviert; /fokussierbar = ¬deaktiviert; /gewählt = Schaltstellung/Von(nr == *stand);
                         /dekor = { /rand_farbe = rand; /rand_breite = rb; /radius = t/radius_steuerung - 2,0 }
                     }.
                     wenn b/anzeige/länge == 0
@@ -423,20 +438,9 @@ impl Wieland
                         wenn b/anzeige/länge > 0 { ego/Textblatt(b/anzeige; { /rolle = /Mittel; /größe = t/text_körper }; schrift). }
                         ego/Abzeichenblatt(AbzeichenAn(stil/abzeichen; N64(n)); { /deaktiviert = deaktiviert }).
                     }
-                    wenn i/geklickt { neu = nr. }
-                    wenn i/fokussiert
-                    {
-                        wenn ego/NimmTaste(ego/Pfeil(/Links)) ∧ nr > 0
-                        {
-                            neu = nr - 1.
-                            ego/FordereFokus(ego/Kennung(optionen[N64(nr - 1)])).
-                        }
-                        sonst wenn ego/NimmTaste(ego/Pfeil(/Rechts)) ∧ nr + 1 < anzahl
-                        {
-                            neu = nr + 1.
-                            ego/FordereFokus(ego/Kennung(optionen[N64(nr + 1)])).
-                        }
-                    }
+                    ego/MeldeZugang(id; /Option; b/anzeige).
+                    ## Pfeiltasten, Pos1 und Ende führen in der Gruppe, und die Wahl folgt dem Fokus
+                    wenn i/geklickt ∨ (ego/gruppen_schritt == id ∧ ¬deaktiviert) { neu = nr. }
                 }
             }
         }

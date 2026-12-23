@@ -274,7 +274,8 @@ SteuerungPrüfen || (ui | *Wieland)
     Steuerung(ui; &w).
     annahme(w/segment == 2 ∧ w/g_geändert).
     Drücke(ui; /Links).
-    Steuerung(ui; &w).
+    ## der Fokus wandert am Ende des Einzelbilds, die Wahl folgt im nächsten
+    für 0..2 { Steuerung(ui; &w). }
     annahme(w/segment == 1).
 }
 
@@ -733,12 +734,12 @@ RegisterPrüfen || (ui | *Wieland)
     f1 | *Feder = Zustand(ui; Feder; ui/KennungAus(basis; »x«)).
     z2 | Rechteck = Fläche(ui; zweiter).
     annahme(Nahe(f1/wert; z2/x - leiste/x; 1,0)).
-    ## Pfeiltasten wechseln den Tab
+    ## Pfeiltasten wechseln den Tab: erst der Fokus, im nächsten Einzelbild die Wahl
     Drücke(ui; /Rechts).
-    RegisterBild(ui; &w).
+    für 0..2 { RegisterBild(ui; &w). }
     annahme(w/tab == 2).
     Drücke(ui; /Links).
-    RegisterBild(ui; &w).
+    für 0..2 { RegisterBild(ui; &w). }
     annahme(w/tab == 1).
 }
 

@@ -1541,6 +1541,7 @@ impl Wieland
         messer | *dyn Inhaltsmesser = m.
         breite | Maß = stil/breite.
         wenn MaßArt(breite) == 0 ∧ stil/zelle <= 0,0 { breite = /Füllen. }
+        ego/MeldeZugang(id; /Bereich; beschriftung).
         ego/Blatt({
             /kennung = id; /interaktiv = wahr; /fokussierbar = wahr; /breite = breite; /dekor = DiagrammDekor(ego; &d/i); /maler = /Etwas(maler)
         }; /Etwas(messer)).
@@ -1624,6 +1625,7 @@ impl Wieland
         wenn MaßArt(breite) == 0 { breite = /Füllen. }
         höhe | D32 = stil/höhe.
         wenn höhe <= 0,0 { höhe = 300,0. }
+        ego/MeldeZugang(id; /Bereich; beschriftung).
         ego/Blatt({
             /kennung = id; /interaktiv = wahr; /fokussierbar = n > 0; /breite = breite; /höhe = /Punkt(höhe);
             /dekor = DiagrammDekor(ego; &d/i); /maler = /Etwas(maler)
@@ -1736,6 +1738,7 @@ impl Wieland
         maler | *dyn Maler = m.
         mit ego/Spalte({ /quer = /Mitte; /abstand = 8,0 })
         {
+            ego/MeldeZugang(id; /Bereich; beschriftung).
             ego/Blatt({
                 /kennung = id; /interaktiv = wahr; /fokussierbar = achsen_n > 0; /breite = /Punkt(größe + rand * 2,0);
                 /höhe = /Punkt(größe + NETZ_OBEN * 2,0); /dekor = DiagrammDekor(ego; &d/i); /maler = /Etwas(maler)
@@ -1800,6 +1803,7 @@ impl Wieland
         maler | *dyn Maler = m.
         breite | Maß = stil/breite.
         wenn MaßArt(breite) == 0 { breite = /Füllen. }
+        ego/MeldeZugang(id; /Bereich; beschriftung).
         ego/Blatt({
             /kennung = id; /interaktiv = wahr; /fokussierbar = n > 0; /breite = breite;
             /höhe = /Punkt(Max(D32(n) * schritt - TRICHTER_LÜCKE; 1,0)); /dekor = DiagrammDekor(ego; &d/i); /maler = /Etwas(maler)
@@ -1885,6 +1889,7 @@ impl Wieland
         wenn MaßArt(breite) == 0 { breite = /Füllen. }
         höhe | D32 = stil/höhe.
         wenn höhe <= 0,0 { höhe = 300,0. }
+        ego/MeldeZugang(id; /Bereich; beschriftung).
         ego/Blatt({
             /kennung = id; /interaktiv = wahr; /fokussierbar = n > 0; /breite = breite; /höhe = /Punkt(höhe);
             /dekor = DiagrammDekor(ego; &d/i); /maler = /Etwas(maler)
@@ -2036,6 +2041,7 @@ impl Wieland
         mit ego/Spalte({ /breite = breite; /abstand = 12,0 })
         {
             wenn nr > 1 ∧ ¬stil/ohne_legende { DiagrammLegende(ego; namen; farben; m/reihe; d/schweb). }
+            ego/MeldeZugang(id; /Bereich; beschriftung).
             ego/Blatt({
                 /kennung = id; /interaktiv = wahr; /fokussierbar = anzahl > 0; /breite = /Füllen; /höhe = /Punkt(höhe);
                 /dekor = DiagrammDekor(ego; &d/i); /maler = /Etwas(maler)
@@ -2282,6 +2288,7 @@ impl Wieland
         maler | *dyn Maler = m.
         breite | Maß = stil/breite.
         wenn MaßArt(breite) == 0 { breite = /Füllen. }
+        ego/MeldeZugang(id; /Bereich; beschriftung).
         ego/Blatt({
             /kennung = id; /interaktiv = wahr; /fokussierbar = wahr; /breite = breite; /höhe = /Punkt(höhe); /maler = /Etwas(maler)
         }).

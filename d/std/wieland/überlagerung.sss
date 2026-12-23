@@ -46,6 +46,36 @@ RegisterStil || schablone
     abzeichen | []Abzeichenangabe.
 }
 
+## Länge des getippten Worts in Bytes und die Pause, nach der ein neues beginnt, in Sekunden
+TIPP_MAX || 64.
+TIPP_ZEIT || 1,0.
+
+##* Was zuletzt getippt wurde, um in einer Liste zum nächsten Namen mit diesem Anfang zu springen
+Tippwort || schablone
+{
+    bytes | [64]N8.
+    länge | N64.
+    zeit | D64.
+    ##* Die Leertaste gehört gerade zum Wort (»New York«), sonst zur Liste
+    mit_leerzeichen | Bool.
+}
+
+impl Tippwort
+{
+    ##* Beginnt `name` mit dem getippten Wort (ohne Groß und Klein)?
+    Passt || (*ego; name | Text) -> Bool
+    {
+        wort | Text = BytesAlsText(ego/bytes[..ego/länge]).
+        ergo name/länge >= wort/länge ∧ name/Teiltext(0; wort/länge)/Enthält(wort; /GroßKleinschreibungIgnorieren).
+    }
+
+    ##* Mehr als ein Zeichen: Dann bleibt die Suche beim jetzigen Eintrag, solange er passt
+    IstWort || (*ego) -> Bool
+    {
+        ergo BytesAlsText(ego/bytes[..ego/länge])/ZeichenZahl() > 1.
+    }
+}
+
 AuswahlZustand || schablone
 {
     offen | Bool.
@@ -53,7 +83,21 @@ AuswahlZustand || schablone
     markiert | G32.
     ##* Wo der Zeiger im vorigen Einzelbild war: nur Bewegung hebt hervor, sonst gewinnt die Tastatur
     maus_x, maus_y | D32.
+    tippwort | Tippwort.
 }
+
+##* Was sich ein Register merkt, damit der gewählte Reiter zu sehen ist
+RegisterZustand || schablone
+{
+    ##* Die Wahl plus 1 und die Breite des Streifens, für die er zuletzt geblättert hat
+    gezeigt | G32.
+    breite | D32.
+    ##* Die Reiter passen nicht; an den Enden stehen Winkel
+    voll | Bool.
+}
+
+## So viel Platz nehmen die beiden Winkel eines Registers samt Abstand, in Punkten
+REGISTER_WINKEL || 56,0.
 
 ## So hoch wird eine Liste unter einem Feld höchstens, in Punkten; längere blättern
 LISTE_HÖHE_MAX || 300,0.
@@ -115,17 +159,6 @@ impl MitRahmen für DialogRahmen
     }
 }
 
-##* Der Zustand der Kurzinfo eines Ziels
-KurzinfoZustand || schablone
-{
-    ##* Seit wann der Zeiger verweilt
-    seit | D64.
-    verweilt | Bool.
-}
-
-## So lange muss der Zeiger verweilen, bis eine Kurzinfo erscheint, in Sekunden
-KURZINFO_VERZÖGERUNG || 0,5.
-
 ##* Eine Meldung im Stapel
 MeldungsEintrag || schablone
 {
@@ -169,9 +202,36 @@ MeldungsKennung || () -> Kennung
 
 impl Wieland
 {
+    ##* Hängt die getippten Zeichen dieses Einzelbilds an das Wort an und nimmt sie; `wahr`, wenn welche kamen
+    NimmTippwort || (*ego; w | *Tippwort) -> Bool
+    {
+        neu | Bool = unwahr.
+        wenn ego/zeit - w/zeit > D64(TIPP_ZEIT) { w/länge = 0. }
+        für i | 0..ego/eingabe/zeichen/länge
+        {
+            c | Zeichen = ego/eingabe/zeichen[N64(i)].
+            wenn c < 32 ∨ (c == 32 ∧ ¬w/mit_leerzeichen) { weiter. }
+            tw | Textwirt = Textwirt/Neu(&ego/arena).
+            tw/AnhängenZeichen(c).
+            t | Text = tw/AlsText().
+            wenn w/länge + t/länge <= TIPP_MAX
+            {
+                für j | 0..t/länge { w/bytes[w/länge + N64(j)] = t/daten[N64(j)]. }
+                w/länge += t/länge.
+            }
+            neu = wahr.
+        }
+        wenn ¬neu { ergo unwahr. }
+        ego/eingabe/zeichen/länge = 0.
+        ego/eingabe/zeichen_nach/länge = 0.
+        w/zeit = ego/zeit.
+        ergo wahr.
+    }
+
     ##* Ein Auswahlfeld: zeigt die gewählte Möglichkeit, öffnet beim Klick (oder Eingabe-, Leer- oder Runter-Taste bei
     ##* Fokus) eine Liste darunter. In der Liste wählen Klick oder Eingabetaste, Hoch und Runter bewegen die
-    ##* Hervorhebung, Escape oder ein Klick daneben schließt. `stand` ist die Nummer der Wahl ab 0. `wahr`, wenn sich die
+    ##* Hervorhebung, Pos1 und Ende springen an den Rand, Bild auf und ab um acht Einträge, und Tippen führt zum nächsten
+    ##* Eintrag mit diesem Anfang (auch bei geschlossener Liste, die sich dann öffnet). Escape oder ein Klick daneben schließt. `stand` ist die Nummer der Wahl ab 0. `wahr`, wenn sich die
     ##* Wahl geändert hat.
     Auswahlfeld || (*ego; beschriftung | Text; optionen | []Text; stand | *G32; stil | AuswahlStil = {}) -> Bool
     {
@@ -183,7 +243,11 @@ impl Wieland
         anzahl | G32 = G32(optionen/länge).
         aktiv | Bool = ¬stil/deaktiviert.
         wenn ego/WarWeg(id) { z/offen = unwahr. }
+        ## mitten im getippten Wort ist die Leertaste ein Zeichen und keine Wahl
+        z/tippwort/mit_leerzeichen = z/offen ∧ z/tippwort/länge > 0 ∧ ego/zeit - z/tippwort/zeit <= D64(TIPP_ZEIT).
+        wenn z/tippwort/mit_leerzeichen { ego/NimmTaste(/Leertaste). }
         i | Interaktion = ego/Bediene(id; { /deaktiviert = ¬aktiv }).
+        ego/MeldeZugang(id; /Auswahlfeld; Beschriftung/Von(beschriftung)/anzeige).
         vorher | G32 = z/markiert.
         geöffnet | Bool = ¬z/offen.
         wenn aktiv ∧ z/offen
@@ -207,6 +271,11 @@ impl Wieland
                 }
                 wenn ego/NimmTaste(/Runter) ∧ z/markiert + 1 < anzahl { z/markiert += 1. }
                 wenn ego/NimmTaste(/Hoch) ∧ z/markiert > 0 { z/markiert -= 1. }
+                wenn ego/NimmTaste(/BildAb) { z/markiert = Min(z/markiert + 8; anzahl - 1). }
+                wenn ego/NimmTaste(/BildAuf) { z/markiert = Max(z/markiert - 8; Min(0; anzahl - 1)). }
+                wenn ego/NimmTaste(/Pos1) ∧ anzahl > 0 { z/markiert = 0. }
+                wenn ego/NimmTaste(/Ende) { z/markiert = anzahl - 1. }
+                ego/AuswahlTippen(z; optionen).
                 wenn ego/eingabe/drücke_links > 0
                 {
                     innen | Bool = unwahr.
@@ -234,6 +303,16 @@ impl Wieland
                 z/markiert = *stand.
                 z/maus_x = ego/MausX().
                 z/maus_y = ego/MausY().
+            }
+            sonst wenn i/fokussiert
+            {
+                z/markiert = *stand.
+                wenn ego/AuswahlTippen(z; optionen)
+                {
+                    z/offen = wahr.
+                    z/maus_x = ego/MausX().
+                    z/maus_y = ego/MausY().
+                }
             }
         }
 
@@ -345,6 +424,26 @@ impl Wieland
         ergo erg.
     }
 
+    ##* Hebt die Möglichkeit hervor, deren Name mit dem Getippten beginnt; `wahr`, wenn getippt wurde
+    AuswahlTippen || (*ego; z | *AuswahlZustand; optionen | []Text) -> Bool
+    {
+        wenn ¬ego/NimmTippwort(&z/tippwort) ∨ optionen/länge == 0 { ergo unwahr. }
+        ## ein einzelnes Zeichen sucht hinter der Hervorhebung weiter, ein Wort ab ihr
+        start | N64 = N64(Max(z/markiert + 1; 0)).
+        wenn start > 0 ∧ z/tippwort/IstWort() { start -= 1. }
+        für j | 0..optionen/länge
+        {
+            n | N64 = (start + N64(j)) % optionen/länge.
+            b | Beschriftung = Beschriftung/Von(optionen[n]).
+            wenn z/tippwort/Passt(b/anzeige)
+            {
+                z/markiert = G32(n).
+                ergo wahr.
+            }
+        }
+        ergo wahr.
+    }
+
     ##* Der Versatz einer blätternden Liste aus gleich hohen Zeilen unter einem Feld. Hat die Tastatur die Hervorhebung
     ##* bewegt (oder ist die Liste neu), blättert sie gerade so weit, dass die Zeile `markiert` zu sehen ist.
     ListeBlättern || (*ego; menü | Kennung; markiert | G32; zeile | D32; folgen | Bool) -> D32
@@ -361,46 +460,20 @@ impl Wieland
     }
 
     ##* Eine Kurzinfo für das Ziel `ziel` (dessen Kennung, etwa `ui/Kennung(»Löschen«)`): erscheint, wenn der Zeiger eine halbe
-    ##* Sekunde darüber verweilt, und blendet sanft ein. Wird nach dem Ziel im selben Einzelbild aufgerufen.
+    ##* Sekunde darüber verweilt oder das Ziel so lange den Tastaturfokus hat. Sie bleibt, solange der Zeiger auf dem Ziel oder
+    ##* auf ihr selbst liegt; Escape und ein Klick schließen sie. Wird nach dem Ziel im selben Einzelbild aufgerufen und
+    ##* ersetzt den Namen, den ein `Symbolknopf` von selbst zeigt.
     Kurzinfo || (*ego; ziel | Kennung; text | Text)
     {
-        t | *Farbtafel = ego/Maße().
-        z | *KurzinfoZustand = Zustand(ego; KurzinfoZustand; ego/KennungAus(ziel; »kurzinfo«)).
-        i | Interaktion = ego/Interagiere(ziel).
-        zeigen | Bool = unwahr.
-        wenn i/schwebt
+        ego/MeldeKurzinfo(ziel; text; ego/Interagiere(ziel)).
+        ## wer keinen sichtbaren Namen hat, heißt wie seine Kurzinfo
+        wenn ego/zugang_an
         {
-            wenn ¬z/verweilt
+            weiche ego/HoleZugang(ziel)
             {
-                z/verweilt = wahr.
-                z/seit = ego/zeit.
+                /Etwas(z) => { wenn z/name/länge == 0 { ego/MeldeZugang(ziel; /Unbekannt; text). } }
+                /Nichts => { ego/MeldeZugang(ziel; /Knopf; text). }
             }
-            gewartet | D32 = D32(ego/zeit - z/seit).
-            wenn gewartet >= KURZINFO_VERZÖGERUNG { zeigen = wahr. }
-            sonst { ego/WeckeNach(KURZINFO_VERZÖGERUNG - gewartet). }
-        }
-        sonst { z/verweilt = unwahr. }
-        ziel_a | D32 = 0,0.
-        wenn zeigen { ziel_a = 1,0. }
-        a | D32 = Annäherung(ego; ego/KennungAus(ziel; »kurzinfo-alpha«); ziel_a; DAUER_ÖFFNEN).
-        wenn a <= 0,01 { ergo. }
-        weiche ego/Vorbild(ziel)
-        {
-            /Etwas(r) =>
-            {
-                k | Kastenstil = {
-                    /art = /Zeile; /ebene = /Schwebend; /platz = /Unten; /anker = r; /anker_abstand = 6,0;
-                    /innen = { /anfang = 8,0; /ende = 8,0; /oben = 4,0; /unten = 4,0 };
-                    /dekor = {
-                        /füllung = MitAlpha(ego/Farbe(/Vordergrund); a); /radius = 8,0; /erhebung = /Erhöht
-                    }
-                }.
-                mit ego/Kasten(k)
-                {
-                    ego/Textblatt(text; { /größe = t/text_sm }; MitAlpha(ego/Farbe(/Hintergrund); a)).
-                }
-            }
-            /Nichts => {}
         }
     }
 
@@ -419,6 +492,7 @@ impl Wieland
         a | D32 = Annäherung(ego; ego/KennungAus(id; »alpha«); ziel_a; DAUER_ÖFFNEN).
         wenn ¬*offen { ergo /Nichts. }
         ego/MeldeSchicht(id; /Modal).
+        ego/MeldeZugang(id; /Dialog; b/anzeige).
         ## der Schleier
         ego/Blatt({
             /ebene = /Schwebend; /platz = /Punkt; /breite = /Punkt(ego/breite); /höhe = /Punkt(ego/höhe);
@@ -448,6 +522,8 @@ impl Wieland
                 kid | Kennung = ego/KennungAus(id; »schließen«).
                 ki | Interaktion = ego/KnopfKern(kid; »«; { /art = /Geist; /größe = /Klein; /symbol = /Etwas(/Kreuz) };
                                                  { /nur_symbol = wahr }).
+                ego/MeldeZugang(kid; /Knopf; »Schließen«).
+                ego/MeldeKurzinfo(kid; »Schließen«; ki).
                 wenn ki/geklickt { *offen = unwahr. }
             }
         }
@@ -486,21 +562,37 @@ impl Wieland
 
     ##* Mehrere Tabs nebeneinander mit einer Marke, die zur neuen Wahl gleitet. Den Inhalt des gewählten Tabs baut das
     ##* Programm danach selbst (`wenn tab == 0 { … }`). `stand` ist die Nummer des Tabs ab 0. `wahr`, wenn sich die Wahl
-    ##* geändert hat.
+    ##* geändert hat. Für die Taste Tab ist das Register ein Halt; Pfeiltasten, Pos1 und Ende wählen. Passen nicht alle in die
+    ##* Breite, blättern sie seitlich (Winkel an den Enden, Umschalt+Mausrad); der gewählte ist nach jedem Wechsel zu sehen.
     Register || (*ego; beschriftung | Text; titel | []Text; stand | *G32; stil | RegisterStil = {}) -> Bool
     {
         t | *Farbtafel = ego/Maße().
         basis | Kennung = ego/Kennung(beschriftung).
+        streifen | Kennung = ego/KennungAus(basis; »streifen«).
+        reihe | Kennung = ego/KennungAus(basis; »reihe«).
         neu | G32 = *stand.
         anzahl | G32 = G32(titel/länge).
         wenn neu >= anzahl { neu = anzahl - 1. }
         wenn neu < 0 { neu = 0. }
+        z | *RegisterZustand = Zustand(ego; RegisterZustand; basis).
+        s | *Blätterzustand = Zustand(ego; Blätterzustand; streifen).
+        ## mit Winkeln ist der Streifen schmaler: Er bleibt voll, solange es ohne sie nicht reichte
+        platz | D32 = 0,0.
+        wenn z/voll { platz = REGISTER_WINKEL. }
+        z/voll = s/max_x > platz.
         mit ego/Kennungsbereich(beschriftung)
         {
             gleiter | GleiterInhalt = {}.
             wenn anzahl > 0
             {
-                weiche ego/Relativ(ego/Kennung(titel[N64(*stand)]); basis)
+                gewählt | Kennung = ego/Kennung(titel[N64(neu)]).
+                wenn s/sicht_b > 0,0 ∧ (z/gezeigt != neu + 1 ∨ z/breite != s/sicht_b)
+                {
+                    z/gezeigt = neu + 1.
+                    z/breite = s/sicht_b.
+                    ego/MacheSichtbar(streifen; gewählt).
+                }
+                weiche ego/Relativ(gewählt; reihe)
                 {
                     /Etwas(r) =>
                     {
@@ -515,63 +607,26 @@ impl Wieland
             gleiter/füllung = ego/Farbe(/Akzent).
             gleiter/radius = 1,0.
             wenn stil/deaktiviert { gleiter/füllung = MitAlpha(gleiter/füllung; 0,5). }
-            ## eine feine Linie über die Breite und die gleitende Marke
-            maler |= MalerAus(ego; (z | *Zeichner; r | Rechteck) mit (gleiter; spur = ego/Farbe(/RahmenLeise))
+            ## außen eine feine Linie über die Breite, innen die gleitende Marke: Sie blättert mit
+            linie |= MalerAus(ego; (zr | *Zeichner; r | Rechteck) mit (spur = ego/Farbe(/RahmenLeise))
             {
-                z/Voll({ /x = r/x; /y = r/y + r/höhe - 1,0; /breite = r/breite; /höhe = 1,0 }; spur).
-                gleiter/Male(z; r).
+                zr/Voll({ /x = r/x; /y = r/y + r/höhe - 1,0; /breite = r/breite; /höhe = 1,0 }; spur).
             }).
-            k | Kastenstil = {
-                /art = /Zeile; /breite = /Füllen; /abstand = 4,0; /kennung = basis; /maler = /Etwas(maler)
-            }.
-            mit ego/Kasten(k)
+            marke |= MalerAus(ego; (zr | *Zeichner; r | Rechteck) mit (gleiter) { gleiter/Male(zr; r). }).
+            mit ego/Kasten({ /art = /Zeile; /quer = /Mitte; /breite = /Füllen; /abstand = 4,0; /kennung = basis; /maler = /Etwas(linie) })
             {
-                für n | 0..titel/länge
+                wenn z/voll { ego/RegisterWinkel(s; /Links). }
+                mit ego/BlätternQuer(streifen; { /art = /Zeile; /breite = /Füllen; /leiste = /Verborgen })
                 {
-                    nr | G32 = G32(n).
-                    b | Beschriftung = Beschriftung/Von(titel[N64(n)]).
-                    id | Kennung = ego/Kennung(titel[N64(n)]).
-                    i | Interaktion = ego/Bediene(id; { /deaktiviert = stil/deaktiviert }).
-                    h | D32 = ego/Schweben(id; i/schwebt).
-                    wahl | D32 = 0,0.
-                    wenn nr == *stand { wahl = 1,0. }
-                    schrift | Farbe = FarbeMischen(FarbeMischen(ego/Farbe(/TextSekundär); ego/Farbe(/Vordergrund); h);
-                                                   ego/Farbe(/Vordergrund); wahl).
-                    wenn stil/deaktiviert { schrift = MitAlpha(schrift; 0,5). }
-                    rb | D32 = 0,0.
-                    rand | Farbe = {}.
-                    wenn i/fokus_sichtbar
+                    mit ego/Kasten({ /art = /Zeile; /abstand = 4,0; /kennung = reihe; /gruppe = /Waagerecht; /maler = /Etwas(marke) })
                     {
-                        rb = 2,0.
-                        rand = ego/Farbe(/Fokusring).
-                    }
-                    s | Kastenstil = {
-                        /art = /Zeile; /haupt = /Mitte; /quer = /Mitte; /höhe = /Punkt(t/höhe_mittel);
-                        /abstand = 6,0; /innen = { /anfang = 14,0; /ende = 14,0 };
-                        /kennung = id; /interaktiv = ¬stil/deaktiviert; /fokussierbar = ¬stil/deaktiviert;
-                        /dekor = { /rand_farbe = rand; /rand_breite = rb; /radius = t/radius_steuerung }
-                    }.
-                    mit ego/Kasten(s)
-                    {
-                        wenn N64(n) < stil/symbole/länge { ego/Symbolblatt(stil/symbole[N64(n)]; 16,0; schrift). }
-                        ego/Textblatt(b/anzeige; { /rolle = /Mittel; /größe = t/text_körper }; schrift).
-                        ego/Abzeichenblatt(AbzeichenAn(stil/abzeichen; N64(n)); { /deaktiviert = stil/deaktiviert }).
-                    }
-                    wenn i/geklickt { neu = nr. }
-                    wenn i/fokussiert
-                    {
-                        wenn ego/NimmTaste(ego/Pfeil(/Links)) ∧ nr > 0
+                        für n | 0..titel/länge
                         {
-                            neu = nr - 1.
-                            ego/FordereFokus(ego/Kennung(titel[N64(nr - 1)])).
-                        }
-                        sonst wenn ego/NimmTaste(ego/Pfeil(/Rechts)) ∧ nr + 1 < anzahl
-                        {
-                            neu = nr + 1.
-                            ego/FordereFokus(ego/Kennung(titel[N64(nr + 1)])).
+                            wenn ego/Reiter(titel[N64(n)]; G32(n); *stand; &stil) { neu = G32(n). }
                         }
                     }
                 }
+                wenn z/voll { ego/RegisterWinkel(s; /Rechts). }
             }
         }
         wenn neu != *stand
@@ -580,6 +635,61 @@ impl Wieland
             ergo wahr.
         }
         ergo unwahr.
+    }
+
+    ##* Ein Winkel am Anfang (`/Links`) oder Ende (`/Rechts`) eines vollen Registers: blättert eine Seite. Er nimmt keinen
+    ##* Fokus, die Tastatur kommt mit den Pfeiltasten an jeden Reiter.
+    RegisterWinkel || (*ego; s | *Blätterzustand; seite | Taste)
+    {
+        ist | D32 = s/x + s/rest_x.
+        weg | D32 = Seitenweg(s/sicht_b).
+        symbol | SymbolArt = /WinkelRechts.
+        name | Text = »##weiter«.
+        ende | Bool = ist >= s/max_x - 0,5.
+        wenn seite == /Links
+        {
+            weg = -weg.
+            symbol = /WinkelLinks.
+            name = »##zurück«.
+            ende = ist <= 0,5.
+        }
+        wenn ego/Feldknopf(name; symbol; { /deaktiviert = ende }) { ego/BlättereWeich(s; /Waagerecht; weg). }
+    }
+
+    ##* Ein Reiter des Registers; `wahr`, wenn er gerade gewählt wurde
+    Reiter || (*ego; titel | Text; nr | G32; stand | G32; stil | *RegisterStil) -> Bool
+    {
+        t | *Farbtafel = ego/Maße().
+        b | Beschriftung = Beschriftung/Von(titel).
+        id | Kennung = ego/Kennung(titel).
+        i | Interaktion = ego/Bediene(id; { /deaktiviert = stil/deaktiviert }).
+        ego/MeldeZugang(id; /Reiter; b/anzeige).
+        h | D32 = ego/Schweben(id; i/schwebt).
+        wahl | D32 = 0,0.
+        wenn nr == stand { wahl = 1,0. }
+        schrift | Farbe = FarbeMischen(FarbeMischen(ego/Farbe(/TextSekundär); ego/Farbe(/Vordergrund); h);
+                                       ego/Farbe(/Vordergrund); wahl).
+        wenn stil/deaktiviert { schrift = MitAlpha(schrift; 0,5). }
+        rb | D32 = 0,0.
+        rand | Farbe = {}.
+        wenn i/fokus_sichtbar
+        {
+            rb = 2,0.
+            rand = ego/Farbe(/Fokusring).
+        }
+        s | Kastenstil = {
+            /art = /Zeile; /haupt = /Mitte; /quer = /Mitte; /höhe = /Punkt(t/höhe_mittel);
+            /abstand = 6,0; /innen = { /anfang = 14,0; /ende = 14,0 };
+            /kennung = id; /interaktiv = ¬stil/deaktiviert; /fokussierbar = ¬stil/deaktiviert; /gewählt = Schaltstellung/Von(nr == stand);
+            /dekor = { /rand_farbe = rand; /rand_breite = rb; /radius = t/radius_steuerung }
+        }.
+        mit ego/Kasten(s)
+        {
+            wenn N64(nr) < stil/symbole/länge { ego/Symbolblatt(stil/symbole[N64(nr)]; 16,0; schrift). }
+            ego/Textblatt(b/anzeige; { /rolle = /Mittel; /größe = t/text_körper }; schrift).
+            ego/Abzeichenblatt(AbzeichenAn(stil/abzeichen; N64(nr)); { /deaktiviert = stil/deaktiviert }).
+        }
+        ergo i/geklickt ∨ (ego/gruppen_schritt == id ∧ ¬stil/deaktiviert).
     }
 }
 
@@ -645,6 +755,7 @@ BaueMeldungen || (ui | *Wieland)
                 kid | Kennung = KennungVonText(»schließen«; e/nummer).
                 ki | Interaktion = ui/KnopfKern(kid; »«; { /art = /Geist; /größe = /Klein; /symbol = /Etwas(/Kreuz) };
                                                 { /nur_symbol = wahr }).
+                ui/MeldeZugang(kid; /Knopf; »Schließen«).
                 wenn ki/geklickt { e/geschlossen = wahr. }
             }
         }

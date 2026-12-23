@@ -777,6 +777,7 @@ impl Wieland
         maler | *dyn Maler = m.
         mit ego/Zeile({ /umbruch = wahr; /abstand = 24,0; /quer = /Anfang })
         {
+            ego/MeldeZugang(id; /Bereich; beschriftung).
             ego/Blatt({
                 /kennung = id; /interaktiv = wahr; /fokussierbar = posten/länge > 0; /breite = /Punkt(D32(spalten) * (zelle + spalt) - spalt);
                 /höhe = /Punkt(D32(zeilen) * (zelle + spalt) - spalt); /dekor = DiagrammDekor(ego; &d/i); /maler = /Etwas(maler)
@@ -834,6 +835,7 @@ impl Wieland
         wenn höhe <= 0,0 { höhe = 10,0. }
         mit ego/Spalte({ /breite = breite; /abstand = 14,0 })
         {
+            ego/MeldeZugang(id; /Bereich; beschriftung).
             ego/Blatt({
                 /kennung = id; /interaktiv = wahr; /fokussierbar = posten/länge > 0; /breite = /Füllen; /höhe = /Punkt(höhe);
                 /dekor = DiagrammDekor(ego; &d/i); /maler = /Etwas(maler)
@@ -941,6 +943,7 @@ impl Wieland
         maler | *dyn Maler = m.
         breite | Maß = stil/breite.
         wenn MaßArt(breite) == 0 { breite = /Füllen. }
+        ego/MeldeZugang(id; /Bereich; beschriftung).
         ego/Blatt({
             /kennung = id; /interaktiv = wahr; /fokussierbar = sichtbar > 0; /breite = breite;
             /höhe = /Punkt(Max(D32(sichtbar) * schritt - BALKENLISTE_LÜCKE; 1,0)); /dekor = DiagrammDekor(ego; &i); /maler = /Etwas(maler)
@@ -994,6 +997,7 @@ impl Wieland
         maler | *dyn Maler = m.
         mit ego/Zeile({ /umbruch = wahr; /abstand = 28,0 })
         {
+            ego/MeldeZugang(id; /Bereich; beschriftung).
             ego/Blatt({
                 /kennung = id; /interaktiv = wahr; /fokussierbar = n > 0; /breite = /Punkt(größe); /höhe = /Punkt(größe);
                 /dekor = DiagrammDekor(ego; &d/i); /maler = /Etwas(maler)
@@ -1058,6 +1062,7 @@ impl Wieland
         m/gezeigt = d/gezeigt.
         maler | *dyn Maler = m.
         messer | *dyn Inhaltsmesser = m.
+        ego/MeldeZugang(id; /Bereich; beschriftung).
         ego/Blatt({
             /kennung = id; /interaktiv = wahr; /fokussierbar = werte/länge > 0; /selbst_quer = /Anfang;
             /dekor = DiagrammDekor(ego; &d/i); /maler = /Etwas(maler)
@@ -1162,6 +1167,7 @@ impl Wieland
                 ego/Textblatt(titel/anzeige; { /rolle = /Mittel; /größe = t/text_körper }; ego/Farbe(/Vordergrund)).
                 ego/Textblatt(anzeige; { /größe = t/text_körper }; ego/Farbe(/TextSekundär)).
             }
+            ego/MeldeZugang(id; /Bereich; beschriftung).
             ego/Blatt({ /kennung = id; /interaktiv = wahr; /fokussierbar = wahr; /breite = /Füllen; /höhe = /Punkt(höhe); /maler = /Etwas(maler) }).
             wenn ¬stil/ohne_legende
             {

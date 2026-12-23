@@ -301,6 +301,7 @@ impl Wieland
         rand | Farbe = ego/Farbe(/Rahmen).
         rb | D32 = 1,0.
         wenn i/fokus_sichtbar { rand = ego/Farbe(/Fokusring). rb = 2,0. }
+        ego/MeldeZugang(id; /Bereich; beschriftung).
         mit ego/Spalte({
             /kennung = id; /interaktiv = wahr; /fokussierbar = wahr; /breite = breite; /beschneiden = wahr; /innenabstand = 4,0;
             /dekor = { /füllung = ego/Farbe(/Fläche); /rand_farbe = rand; /rand_breite = rb; /radius = t/radius_feld }
@@ -1128,6 +1129,7 @@ impl Wieland
         wenn i/schwebt { erg/schwebt = G32(nr). }
         rand | Farbe = {}.
         wenn i/fokus_sichtbar { rand = ego/Farbe(/Fokusring). }
+        ego/MeldeZugang(id; /Zeile; a/name).
         mit ego/Zeile({
             /kennung = id; /interaktiv = wahr; /fokussierbar = wahr; /breite = /Füllen; /höhe = /Punkt(30,0); /quer = /Mitte; /abstand = 8,0;
             /innen = { /anfang = 8,0; /ende = 8,0 };

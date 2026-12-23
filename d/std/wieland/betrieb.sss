@@ -251,7 +251,7 @@ impl Wieland
         erg | Bool = unwahr.
         zahl | N64 = 0.
         für i | 0..7 { wenn tage[i] { zahl += 1. } }
-        mit ego/Zeile({ /abstand = 4,0 })
+        mit ego/Zeile({ /abstand = 4,0; /kennung = ego/Kennung(»##wochentage«); /gruppe = /Waagerecht })
         {
             für i | 0..7
             {
@@ -267,6 +267,7 @@ impl Wieland
                 dicke | D32 = 1,0.
                 wenn an { fläche = ego/Farbe(/SteuerAktiv). schrift = ego/Farbe(/SteuerZeichen). rand = fläche. }
                 wenn ki/fokus_sichtbar { rand = ego/Farbe(/Fokusring). dicke = 2,0. }
+                ego/MeldeZugang(kid; /Umschaltknopf; name).
                 mit ego/Zeile({
                     /kennung = kid; /interaktiv = wahr; /fokussierbar = wahr; /breite = /Punkt(34,0); /höhe = /Punkt(34,0); /haupt = /Mitte; /quer = /Mitte;
                     /dekor = { /füllung = fläche; /radius = 17,0; /rand_farbe = rand; /rand_breite = dicke }
@@ -1015,6 +1016,7 @@ impl Wieland
         maler | *dyn Maler = m.
         mit ego/Spalte({ /breite = breite; /abstand = 8,0 })
         {
+            ego/MeldeZugang(id; /Bereich; beschriftung).
             ego/Blatt({ /kennung = id; /interaktiv = wahr; /fokussierbar = wahr; /breite = /Füllen; /höhe = /Punkt(höhe); /maler = /Etwas(maler) }).
             wenn ¬stil/ohne_legende ∧ reihen/länge > 1 { DiagrammLegende(ego; namen; farben). }
         }

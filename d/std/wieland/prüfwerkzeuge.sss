@@ -234,6 +234,7 @@ impl Wieland
         wenn fi/fokus_sichtbar { rand = ego/Farbe(/Fokusring). rb = 2,0. }
         mit ego/Kennungsbereich(beschriftung)
         {
+            ego/MeldeZugang(fid; /Bereich; beschriftung).
             mit ego/Spalte({
                 /breite = breite; /kennung = fid; /interaktiv = wahr; /fokussierbar = wahr; /beschneiden = wahr;
                 /dekor = { /füllung = ego/Farbe(/Fläche); /rand_farbe = rand; /rand_breite = rb; /radius = t/radius_feld }
@@ -242,9 +243,12 @@ impl Wieland
                 mit ego/Zeile({ /breite = /Füllen; /quer = /Mitte; /abstand = 6,0; /innenabstand = 6,0 })
                 {
                     erg/alle_ausführen = ego/Knopf(»Alle ausführen«; { /größe = /Klein; /symbol = /Etwas(/Abspielen) }).
-                    ego/Prüfzahl(1; erg/gescheitert; /Fehlgeschlagen; »Nur gescheiterte«; z).
-                    ego/Prüfzahl(2; erg/bestanden; /Bestanden; »Nur bestandene«; z).
-                    wenn erg/übersprungen > 0 ∨ z/filter == 3 { ego/Prüfzahl(3; erg/übersprungen; /Übersprungen; »Nur übersprungene«; z). }
+                    mit ego/Zeile({ /abstand = 6,0; /kennung = ego/KennungAus(id; »filter«); /gruppe = /Waagerecht })
+                    {
+                        ego/Prüfzahl(1; erg/gescheitert; /Fehlgeschlagen; »Nur gescheiterte«; z).
+                        ego/Prüfzahl(2; erg/bestanden; /Bestanden; »Nur bestandene«; z).
+                        wenn erg/übersprungen > 0 ∨ z/filter == 3 { ego/Prüfzahl(3; erg/übersprungen; /Übersprungen; »Nur übersprungene«; z). }
+                    }
                     ego/Dehner().
                     ego/Textfeld(»Suchen«; &z/suche; {
                         /breite = /Punkt(170,0); /größe = /Klein; /platzhalter = »Suchen«; /symbol = /Etwas(/Suche)
@@ -301,6 +305,7 @@ impl Wieland
         wenn z/filter == filter { fläche = ego/Farbe(/AkzentLeise). }
         rand | Farbe = {}.
         wenn i/fokus_sichtbar { rand = ego/Farbe(/Fokusring). }
+        ego/MeldeZugang(id; /Umschaltknopf; name).
         mit ego/Zeile({
             /kennung = id; /interaktiv = wahr; /fokussierbar = wahr; /höhe = /Punkt(26,0); /quer = /Mitte; /abstand = 5,0;
             /innen = { /anfang = 7,0; /ende = 8,0 };

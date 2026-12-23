@@ -367,6 +367,7 @@ impl Wieland
         maler | *dyn Maler = inhalt.
         mit ego/Spalte({ /quer = /Mitte; /abstand = 2,0 })
         {
+            ego/MeldeZugang(id; /Schieberegler; beschriftung).
             ego/Blatt({
                 /breite = /Punkt(g); /höhe = /Punkt(g); /kennung = id; /interaktiv = aktiv; /fokussierbar = aktiv;
                 /maler = /Etwas(maler)
@@ -460,6 +461,7 @@ impl Wieland
         maler | *dyn Maler = inhalt.
         mit ego/Spalte({ /quer = /Mitte; /abstand = 2,0 })
         {
+            ego/MeldeZugang(id; /Schieberegler; beschriftung).
             ego/Blatt({
                 /breite = /Punkt(36,0); /höhe = /Punkt(h); /kennung = id; /interaktiv = aktiv; /fokussierbar = aktiv;
                 /maler = /Etwas(maler)
@@ -551,6 +553,7 @@ impl Wieland
             rb = 2,0.
             rand = ego/Farbe(/Fokusring).
         }
+        ego/MeldeZugang(id; /Schieberegler; beschriftung).
         k | Kastenstil = {
             /art = /Zeile; /abstand = 4,0; /innenabstand = 2,0; /kennung = id; /interaktiv = aktiv; /fokussierbar = aktiv;
             /dekor = { /rand_farbe = rand; /rand_breite = rb; /radius = 6,0 }
@@ -666,6 +669,7 @@ impl Wieland
             rand = MitAlpha(rand; 0,5).
             schrift = MitAlpha(schrift; 0,5).
         }
+        ego/MeldeZugang(id; /Bereich; beschriftung).
         k | Kastenstil = {
             /art = /Zeile; /quer = /Mitte; /breite = stil/breite; /höhe = /Punkt(SteuerHöhe(stil/größe; t));
             /innen = { /anfang = 8,0; /ende = 10,0 }; /abstand = 4,0;
@@ -763,6 +767,7 @@ impl Wieland
         wenn höhe <= 0,0 { höhe = 120,0. }
         hinweis | Text = stil/hinweis.
         wenn hinweis/länge == 0 { hinweis = »Dateien hierher ziehen oder klicken«. }
+        ego/MeldeZugang(id; /Knopf; beschriftung).
         k | Kastenstil = {
             /art = /Spalte; /haupt = /Mitte; /quer = /Mitte; /breite = stil/breite; /min_höhe = höhe; /abstand = 6,0;
             /innenabstand = 16,0; /kennung = id; /interaktiv = aktiv; /fokussierbar = aktiv;

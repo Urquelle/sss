@@ -216,7 +216,8 @@ Treffer || schablone
     sichtbar | Rechteck.
     schicht | N32.
     ##* `blätterbereich`: senkrecht, waagerecht oder beides (der `Blätterzustand` sagt, wo es Platz gibt)
-    interaktiv, fokussierbar, blätterbereich, modal | Bool.
+    ## vier Byte statt sechzehn: Ein `Bool` belegt vier
+    interaktiv, fokussierbar, blätterbereich, modal | Schaltstellung.
 }
 
 ##* Was eine schwebende Schicht mit dem Fokus tut (`MeldeSchicht`)
@@ -238,6 +239,102 @@ Schichteintrag || schablone
     zuletzt | N64.
     ##* Der Fokus war schon einmal in der Schicht
     geführt | Bool.
+}
+
+##* Ein Element einer Fokusgruppe in der Reihenfolge des Aufbaus
+Fokusglied || schablone
+{
+    ##* `gruppe` 0: Es liegt unter einer modalen Schicht und zählt nicht
+    kennung, gruppe | Kennung.
+    ##* Seine Stelle in der Trefferliste
+    treffer | N32.
+    lauf | Laufrichtung.
+    rnl, gewählt | Schaltstellung.
+    ##* Zu diesem Element der Gruppe führt Tab
+    halt | Schaltstellung.
+}
+
+##* Ein Element, das sich selbst einer Gruppe zuordnet, ohne dass ein Kasten sie umschließt (`MeldeGruppe`)
+Gruppenmeldung || schablone
+{
+    kennung, gruppe | Kennung.
+}
+
+##* Was `SammleKnoten` von den Kästen darum weiß
+Sammelstand || schablone
+{
+    gruppe | Kennung.
+    lauf | Laufrichtung.
+    ##* Ein Kasten darum bekommt selbst den Fokus
+    im_fokus | Bool.
+}
+
+##* Beschreibung einer Fokusgruppe
+FokusgruppeStil || schablone
+{
+    richtung | Laufrichtung = /Waagerecht.
+    kasten | Kastenstil.
+}
+
+##* Wie dringend eine Kurzinfo erscheinen will; es steht höchstens eine im Bild
+Kurzinforang || variante(N8)
+{
+    Keiner.
+    ##* Ihr Ziel hat den Tastaturfokus
+    Fokus.
+    ##* Der Zeiger ist vom Ziel auf die Kurzinfo selbst gewandert
+    Darauf.
+    ##* Der Zeiger ist über dem Ziel
+    Zeiger.
+}
+
+##* Die eine Kurzinfo: wer sie bestellt hat und seit wann
+KurzinfoStand || schablone
+{
+    ##* Das Ziel des vorigen Einzelbilds und seit wann es an der Reihe ist
+    ziel | Kennung.
+    seit | D64.
+    ##* Die Bestellung dieses Einzelbilds
+    neu | Kennung.
+    rang | Kurzinforang.
+    text | Text.
+    ##* Mit Escape oder einem Klick geschlossen: bleibt zu, bis Zeiger und Fokus das Ziel verlassen
+    zu | Kennung.
+    sichtbar | Bool.
+}
+
+##* Was ein bedienbares Element ist, für Hilfsmittel und Prüfungen (`MeldeZugang`)
+Zugangsrolle || variante(N8)
+{
+    Unbekannt.
+    Knopf.
+    Umschaltknopf.
+    Kontrollkästchen.
+    Schalter.
+    Auswahlpunkt.
+    Schieberegler.
+    ##* Eine Möglichkeit einer Segmentauswahl
+    Option.
+    Reiter.
+    Verweis.
+    Textfeld.
+    Auswahlfeld.
+    Menüknopf.
+    ##* Ein Element mit eigener Tastatur und vielen Teilen: Raster, Baum, Kalender, Diagramm, Editor
+    Bereich.
+    Zeile.
+    Spaltenkopf.
+    Trenner.
+    Gruppe.
+    Dialog.
+}
+
+##* Name und Rolle eines Elements in diesem Einzelbild
+Zugangsangabe || schablone
+{
+    kennung | Kennung.
+    rolle | Zugangsrolle.
+    name | Text.
 }
 
 ##* Was die Schale nach einem Einzelbild tun soll
@@ -295,22 +392,60 @@ Blätterzustand || schablone
     daumen, daumen_x | Rechteck.
     ziehen, ziehen_x | Bool.
     zieh_versatz | D32.
+    ##* Was vom weichen Blättern noch fehlt und wie lange es noch dauert (`BlättereWeich`)
+    rest_y, rest_x, rest_zeit | D32.
     ##* Der Bereich läuft von rechts nach links: Versatz 0 zeigt das rechte Ende
     rnl | Bool.
 }
 
 ## Rastenweite des Mausrads in Punkten
 RAD_SCHRITT || 48,0.
+## So lange läuft ein Schritt des Mausrads oder der Tastatur aus, in Sekunden
+DAUER_BLÄTTERN || 0,14.
+## Ein Einzelbild zählt beim weichen Blättern höchstens so lange: Das erste nach einer Pause bringt die ganze Pause mit
+BLÄTTERN_SCHRITT_MAX || 0,034.
+## So viel Rand bleibt um ein Element, dem ein Blätterbereich folgt, in Punkten
+FOKUS_RAND || 8,0.
+## So lange verweilen Zeiger oder Fokus, bis eine Kurzinfo erscheint, in Sekunden
+KURZINFO_VERZÖGERUNG || 0,5.
+## So weit schiebt eine Pfeiltaste einen Griff (Teiler, Spaltenbreite, Dock) in Punkten
+GRIFF_SCHRITT || 16,0.
 ## Pixel, ab denen ein gedrückter Zeiger zieht
 ZIEH_SCHWELLE || 3,0.
 ## Zeit für einen Doppelklick in Sekunden
 DOPPELKLICK_ZEIT || 0,4.
+
+## Der Abstand der Kurzinfo zu ihrem Ziel in Punkten und ihre Kennung
+KURZINFO_LÜCKE || 6,0.
+KURZINFO_KENNUNG || 7031998244212290561.
+
+##* Wie weit eine Seite blättert: ein Rest der alten bleibt zur Orientierung stehen
+Seitenweg || (sicht | D32) -> D32
+{
+    ergo Max(sicht - RAD_SCHRITT; sicht * 0,5).
+}
+
+##* Wie weit ein Bereich blättern muss, damit die Strecke `von` bis `von + länge` in seiner Sicht liegt, mit etwas Rand (0: gar
+##* nicht). Passt sie nicht ganz, zeigt er ihren Anfang, außer sie füllt die Sicht schon.
+SichtWeg || (von | D32; länge | D32; sicht_von | D32; sicht | D32) -> D32
+{
+    wenn länge >= sicht
+    {
+        wenn von <= sicht_von ∧ von + länge >= sicht_von + sicht { ergo 0,0. }
+        ergo von - sicht_von.
+    }
+    rand | D32 = Min(FOKUS_RAND; (sicht - länge) * 0,5).
+    wenn von - rand < sicht_von { ergo von - rand - sicht_von. }
+    wenn von + länge + rand > sicht_von + sicht { ergo von + länge + rand - sicht_von - sicht. }
+    ergo 0,0.
+}
 
 ##* Die Leiste am Ende (rechts, mit `/Rnl` links) der sichtbaren Fläche und ihr Daumen beim Versatz `y`, im Verhältnis von Sicht zu Inhalt;
 ##* der Daumen ist leer, wenn es nichts zu blättern gibt
 LeisteSenkrecht || (k | *Knoten; y | D32) -> (leiste | Rechteck = {}; daumen | Rechteck = {})
 {
     v | Rechteck = k/sichtbar/Schnitt(Schnittfläche(k)).
+    wenn k/stil/leiste == /Verborgen { ergo {}; {}. }
     l | Rechteck = { /x = v/x + v/breite - LEISTE_BREITE; /y = v/y; /breite = LEISTE_BREITE; /höhe = v/höhe }.
     wenn k/stil/richtung/IstRnl() { l/x = v/x. }
     wenn k/blättern_max <= 0,0 ∨ k/inhalt_h <= 0,0 { ergo l; {}. }
@@ -322,7 +457,7 @@ LeisteSenkrecht || (k | *Knoten; y | D32) -> (leiste | Rechteck = {}; daumen | R
 ##* Die Leiste im Streifen unter dem Inhalt und ihr Daumen beim Versatz `x`; beides leer, wenn der Inhalt passt
 LeisteWaagerecht || (k | *Knoten; x | D32) -> (leiste | Rechteck = {}; daumen | Rechteck = {})
 {
-    wenn k/blättern_max_x <= 0,0 ∨ k/inhalt_b <= 0,0 { ergo {}; {}. }
+    wenn k/blättern_max_x <= 0,0 ∨ k/inhalt_b <= 0,0 ∨ k/stil/leiste == /Verborgen { ergo {}; {}. }
     s | Rechteck = Schnittfläche(k).
     streifen | Rechteck = { /x = s/x; /y = s/y + s/höhe; /breite = s/breite; /höhe = LEISTE_BREITE }.
     l | Rechteck = streifen/Schnitt(k/sichtbar).
@@ -415,7 +550,10 @@ impl TeilerRahmen
         wenn ego/phase != 0 { Panik(»Wieland: Teiler/Nächster zweimal«). }
         ego/ui/anordnung/Schließe().
         ## der ziehbare Griff
-        stil | Kastenstil = { /kennung = ego/ui/KennungAus(ego/kennung; »griff«); /interaktiv = wahr }.
+        gid | Kennung = ego/ui/KennungAus(ego/kennung; »griff«).
+        stil | Kastenstil = { /kennung = gid; /interaktiv = wahr; /fokussierbar = wahr }.
+        wenn ego/ui/HatFokus(gid) ∧ ego/ui/fokus_sichtbar { stil/dekor/ring = /Innen. }
+        ego/ui/MeldeZugang(gid; /Trenner; »Teiler«).
         wenn ego/senkrecht
         {
             stil/breite = /Füllen.
@@ -528,6 +666,23 @@ Wieland || schablone
     tab_fänger, tab_fänger_vorher | Kennung.
     ##* Die innerste Komponente unter dem Zeiger, die das Mausrad selbst auswertet (`NimmRad`)
     rad_fänger, rad_fänger_vorher | Kennung.
+    ##* Die Elemente aller Fokusgruppen dieses und des vorigen Einzelbilds, geordnet wie die Trefferliste
+    glieder, glieder_vorher | Liste[Fokusglied].
+    gruppenmeldungen | Liste[Gruppenmeldung].
+    ##* Zu diesem Element ist der Fokus eben mit einer Pfeiltaste gewandert (gilt ein Einzelbild)
+    gruppen_schritt | Kennung.
+    ##* Der Fokus hat gewechselt: Am Ende des Einzelbilds blättern die Bereiche darum zu ihm
+    fokus_folgen | Bool.
+    ##* Leertaste und Pfeile gehören einer Komponente, die sie nicht als Taste nimmt (`FangeTippen`)
+    tippen_gefangen | Bool.
+    ##* Zählt beim Sammeln die fokussierbaren Elemente
+    fokus_zahl | N32.
+    ##* Escape kam in diesem Einzelbild, auch wenn es schon jemand genommen hat
+    escape_gedrückt | Bool.
+    kurzinfo | KurzinfoStand.
+    ##* Sammelt Namen und Rollen (`zugang`), solange ein Hilfsmittel oder eine Prüfung zuhört
+    zugang_an | Bool.
+    zugang | Liste[Zugangsangabe].
     ##* Läuft in jedem `BeendeEinzelbild` vor der Anordnung; die Meldungen hängen sich hier ein, damit ihr Stapel von
     ##* selbst gebaut wird (siehe `Meldung` in `überlagerung.sss`)
     vor_anordnung | Option[(*Wieland)].
@@ -552,6 +707,11 @@ impl Wieland
         erg/fokus_reihe = Liste[Kennung]/Neu(wirt).
         erg/fokus_reihe_vorher = Liste[Kennung]/Neu(wirt).
         erg/schichten = Liste[Schichteintrag]/Neu(wirt).
+        ## gleich mit Platz: Später könnte eine feste Arena voll sein
+        erg/glieder = Liste[Fokusglied]/MitKapazität(16; wirt).
+        erg/glieder_vorher = Liste[Fokusglied]/MitKapazität(16; wirt).
+        erg/gruppenmeldungen = Liste[Gruppenmeldung]/Neu(wirt).
+        erg/zugang = Liste[Zugangsangabe]/Neu(wirt).
         erg/doppelte = Liste[Doppelkennung]/Neu(wirt).
         erg/gemeldet = Liste[Kennung]/Neu(wirt).
         erg/eingabe/tasten = Liste[Tastenereignis]/Neu(wirt).
@@ -601,6 +761,10 @@ impl Wieland
         ego/fokus_reihe/Freigeben().
         ego/fokus_reihe_vorher/Freigeben().
         ego/schichten/Freigeben().
+        ego/glieder/Freigeben().
+        ego/glieder_vorher/Freigeben().
+        ego/gruppenmeldungen/Freigeben().
+        ego/zugang/Freigeben().
         ego/doppelte/Freigeben().
         ego/gemeldet/Freigeben().
         ego/eingabe/tasten/Freigeben().
@@ -900,6 +1064,11 @@ impl Wieland
         wenn ego/palette/Schritt(delta) { ego/animiert = wahr. }
         ego/oberste_schicht_vorher = ego/oberste_schicht.
         ego/oberste_schicht = 0.
+        ego/zugang/länge = 0.
+        ego/kurzinfo/neu = 0.
+        ego/kurzinfo/rang = /Keiner.
+        ego/escape_gedrückt = unwahr.
+        für i | 0..ego/eingabe/tasten/länge { wenn ego/eingabe/tasten[N64(i)]/taste == /Escape { ego/escape_gedrückt = wahr. } }
         ego/TeileEingabe().
         ego/VerarbeiteEingabe().
         ego/fokus_anfang = ego/fokus.
@@ -916,11 +1085,14 @@ impl Wieland
             /Etwas(f) => { f(ego). }
             /Nichts => {}
         }
+        ego/BaueKurzinfo().
         ego/anordnung/Berechne().
         ego/Male().
         ego/MaleDoppelte().
         ego/SammleTreffer().
         ego/SammleRechteck().
+        ego/RestTasten().
+        ego/FolgeFokus().
         ego/RäumeDoppelte().
         ego/Räume().
         ## Einzelbild-Eingaben leeren
@@ -1083,7 +1255,7 @@ impl Wieland
         für i | 0..ego/treffer_vorher/länge
         {
             t | *Treffer = &ego/treffer_vorher[N64(i)].
-            wenn ¬t/blätterbereich ∨ t/schicht < schicht { weiter. }
+            wenn t/blätterbereich == /Aus ∨ t/schicht < schicht { weiter. }
             s | *Blätterzustand = Zustand(ego; Blätterzustand; t/kennung).
             wenn s/max > 0,0 ∧ s/leiste/Enthält(ein/x; ein/y) { ergo wahr. }
             wenn s/max_x > 0,0 ∧ s/leiste_x/Enthält(ein/x; ein/y) { ergo wahr. }
@@ -1169,7 +1341,7 @@ impl Wieland
         für i | 0..ego/treffer_vorher/länge
         {
             t | *Treffer = &ego/treffer_vorher[N64(i)].
-            wenn t/modal { ego/modale_schicht = t/schicht. }
+            wenn t/modal == /An { ego/modale_schicht = t/schicht. }
         }
         ego/schwebt = 0.
         wenn ein/zeiger_da
@@ -1180,7 +1352,7 @@ impl Wieland
                 i -= 1.
                 t | *Treffer = &ego/treffer_vorher[i].
                 wenn ego/modale_schicht != KEIN ∧ t/schicht < ego/modale_schicht { raus. }
-                wenn t/interaktiv ∧ t/sichtbar/Enthält(ein/x; ein/y)
+                wenn t/interaktiv == /An ∧ t/sichtbar/Enthält(ein/x; ein/y)
                 {
                     ## eine Blätterleiste derselben oder einer höheren Schicht liegt über den Zeilen ihres Bereichs
                     wenn ¬ego/ZeigerAufLeiste(t/schicht)
@@ -1202,13 +1374,17 @@ impl Wieland
             ego/druck_y = ein/y.
             ego/zieht = unwahr.
             ego/fokus_sichtbar = unwahr.
+            ## ein Druck auf eine Leiste blättert nur
             neuer_fokus | Kennung = 0.
+            unten | N32 = 0.
+            wenn ego/modale_schicht != KEIN { unten = ego/modale_schicht. }
+            wenn ego/schwebt == 0 ∧ ein/zeiger_da ∧ ego/ZeigerAufLeiste(unten) { neuer_fokus = ego/fokus. }
             wenn ego/schwebt != 0
             {
                 für i | 0..ego/treffer_vorher/länge
                 {
                     t | *Treffer = &ego/treffer_vorher[N64(i)].
-                    wenn t/kennung == ego/schwebt ∧ t/fokussierbar { neuer_fokus = t/kennung. }
+                    wenn t/kennung == ego/schwebt ∧ t/fokussierbar == /An { neuer_fokus = t/kennung. }
                 }
             }
             ego/fokus = neuer_fokus.
@@ -1219,7 +1395,7 @@ impl Wieland
                 für i | 0..ego/treffer_vorher/länge
                 {
                     t | *Treffer = &ego/treffer_vorher[N64(i)].
-                    wenn t/modal ∧ t/sichtbar/Enthält(ein/x; ein/y) { innerhalb = wahr. }
+                    wenn t/modal == /An ∧ t/sichtbar/Enthält(ein/x; ein/y) { innerhalb = wahr. }
                 }
                 wenn ¬innerhalb { ego/schleier_klick = wahr. }
             }
@@ -1273,11 +1449,7 @@ impl Wieland
             wenn t/taste == /Tabulator ∧ ¬t/strg ∧ (ego/fokus == 0 ∨ ego/fokus != ego/tab_fänger_vorher) ∧ ego/fokus_reihe_vorher/länge > 0
             {
                 n | N64 = ego/fokus_reihe_vorher/länge.
-                stelle | N64 = n.
-                für j | 0..n
-                {
-                    wenn ego/fokus_reihe_vorher[N64(j)] == ego/fokus { stelle = N64(j). }
-                }
+                stelle | N64 = ego/Haltstelle(ego/fokus).
                 wenn t/umschalt
                 {
                     wenn stelle >= n ∨ stelle == 0 { stelle = n - 1. } sonst { stelle -= 1. }
@@ -1289,6 +1461,7 @@ impl Wieland
                 ego/fokus = ego/fokus_reihe_vorher[stelle].
                 ego/fokus_nr = 0.
                 ego/fokus_sichtbar = wahr.
+                ego/fokus_folgen = wahr.
                 t/taste = /Unbekannt.
             }
         }
@@ -1311,24 +1484,61 @@ impl Wieland
                 ego/rad_ziel = t/kennung.
                 ergo wahr.
             }
-            wenn ¬t/blätterbereich { weiter. }
+            wenn t/blätterbereich == /Aus { weiter. }
             s | *Blätterzustand = Zustand(ego; Blätterzustand; t/kennung).
             wenn achse == /Waagerecht ∧ s/max_x > 0,0
             {
                 ego/rad_ziel = t/kennung.
                 seitlich | D32 = weg.
                 wenn s/rnl { seitlich = -weg. }
-                s/x = Begrenze(s/x + seitlich * RAD_SCHRITT; 0,0; s/max_x).
+                ego/BlättereWeich(s; /Waagerecht; seitlich * RAD_SCHRITT).
                 ergo wahr.
             }
             wenn achse == /Senkrecht ∧ s/max > 0,0
             {
                 ego/rad_ziel = t/kennung.
-                s/y = Begrenze(s/y + weg * RAD_SCHRITT; 0,0; s/max).
+                ego/BlättereWeich(s; /Senkrecht; weg * RAD_SCHRITT).
                 ergo wahr.
             }
         }
         ergo unwahr.
+    }
+
+    ##* Blättert den Bereich um `weg` Punkte, in `DAUER_BLÄTTERN` auslaufend (bei reduzierter Bewegung sofort); weitere
+    ##* Schritte zählen dazu, ein Schritt zurück verwirft den Rest
+    BlättereWeich || (*ego; s | *Blätterzustand; achse | Kastenachse; weg | D32)
+    {
+        wenn achse == /Senkrecht
+        {
+            wenn s/rest_y * weg < 0,0 { s/rest_y = 0,0. }
+            s/rest_y = Begrenze(s/y + s/rest_y + weg; 0,0; s/max) - s/y.
+        }
+        sonst
+        {
+            wenn s/rest_x * weg < 0,0 { s/rest_x = 0,0. }
+            s/rest_x = Begrenze(s/x + s/rest_x + weg; 0,0; s/max_x) - s/x.
+        }
+        s/rest_zeit = DAUER_BLÄTTERN.
+        ego/Animiert().
+    }
+
+    ##* Führt das weiche Blättern ein Einzelbild weiter: erst schnell, dann auslaufend
+    BlätterSchritt || (*ego; s | *Blätterzustand)
+    {
+        wenn s/rest_y == 0,0 ∧ s/rest_x == 0,0 { ergo. }
+        schritt | D32 = Min(ego/delta; BLÄTTERN_SCHRITT_MAX).
+        teil | D32 = 1,0.
+        wenn ¬ego/palette/reduzierte_bewegung ∧ schritt < s/rest_zeit
+        {
+            offen | D32 = 1,0 - schritt : s/rest_zeit.
+            teil = 1,0 - offen * offen.
+        }
+        s/rest_zeit -= schritt.
+        s/y = Begrenze(s/y + s/rest_y * teil; 0,0; s/max).
+        s/x = Begrenze(s/x + s/rest_x * teil; 0,0; s/max_x).
+        s/rest_y = s/rest_y * (1,0 - teil).
+        s/rest_x = s/rest_x * (1,0 - teil).
+        wenn teil < 1,0 { ego/Animiert(). }
     }
 
     VerarbeiteBlättern || (*ego)
@@ -1344,19 +1554,29 @@ impl Wieland
             wenn quer ∨ ein/umschalt { da = ego/RadVerteilen(/Waagerecht; weg_x). }
             wenn ¬da ∧ ein/rad_y != 0,0 { ego/RadVerteilen(/Senkrecht; -ein/rad_y). }
         }
-        ## Leiste ziehen
+        ## Leiste ziehen, ein Druck in die Bahn springt eine Seite weiter
         für i | 0..ego/treffer_vorher/länge
         {
             t | *Treffer = &ego/treffer_vorher[N64(i)].
-            wenn ¬t/blätterbereich { weiter. }
+            wenn t/blätterbereich == /Aus { weiter. }
             s | *Blätterzustand = Zustand(ego; Blätterzustand; t/kennung).
+            druck | Bool = ein/drücke_links > 0 ∧ ein/zeiger_da ∧ ego/schwebt == 0
+                         ∧ (ego/modale_schicht == KEIN ∨ t/schicht >= ego/modale_schicht).
+            ego/BlätterSchritt(s).
             wenn s/max_x <= 0,0 { s/ziehen_x = unwahr. }
             sonst
             {
-                wenn ein/drücke_links > 0 ∧ ein/zeiger_da ∧ s/daumen_x/Enthält(ein/x; ein/y) ∧ ego/schwebt == 0
+                wenn druck ∧ s/daumen_x/Enthält(ein/x; ein/y)
                 {
                     s/ziehen_x = wahr.
                     s/zieh_versatz = ein/x - s/daumen_x/x.
+                    s/rest_x = 0,0.
+                }
+                sonst wenn druck ∧ s/leiste_x/Enthält(ein/x; ein/y)
+                {
+                    seite | D32 = Seitenweg(s/sicht_b).
+                    wenn (ein/x < s/daumen_x/x) != s/rnl { seite = -seite. }
+                    ego/BlättereWeich(s; /Waagerecht; seite).
                 }
                 wenn ¬ein/halte_links { s/ziehen_x = unwahr. }
                 spanne | D32 = s/leiste_x/breite - s/daumen_x/breite.
@@ -1368,10 +1588,17 @@ impl Wieland
                 }
             }
             wenn s/max <= 0,0 { s/ziehen = unwahr. weiter. }
-            wenn ein/drücke_links > 0 ∧ ein/zeiger_da ∧ s/daumen/Enthält(ein/x; ein/y) ∧ ego/schwebt == 0
+            wenn druck ∧ s/daumen/Enthält(ein/x; ein/y)
             {
                 s/ziehen = wahr.
                 s/zieh_versatz = ein/y - s/daumen/y.
+                s/rest_y = 0,0.
+            }
+            sonst wenn druck ∧ s/leiste/Enthält(ein/x; ein/y)
+            {
+                seite | D32 = Seitenweg(s/sicht_h).
+                wenn ein/y < s/daumen/y { seite = -seite. }
+                ego/BlättereWeich(s; /Senkrecht; seite).
             }
             wenn s/ziehen
             {
@@ -1394,22 +1621,29 @@ impl Wieland
     {
         ego/treffer/länge = 0.
         ego/fokus_reihe/länge = 0.
+        ego/glieder/länge = 0.
+        ego/fokus_zahl = 0.
         a | *Anordnung = &ego/anordnung.
         modal | N32 = KEIN.
         für r | 0..a/wurzeln/länge
         {
-            ego/SammleKnoten(a/wurzeln[N64(r)]).
+            ego/SammleKnoten(a/wurzeln[N64(r)]; {}).
         }
         ## die Fokusreihenfolge gilt nur für die oberste modale Schicht
         für i | 0..ego/treffer/länge
         {
             t | *Treffer = &ego/treffer[N64(i)].
-            wenn t/modal { modal = t/schicht. }
+            wenn t/modal == /An { modal = t/schicht. }
         }
+        ego/WähleHalte(modal).
+        g | N64 = 0.
         für i | 0..ego/treffer/länge
         {
             t | *Treffer = &ego/treffer[N64(i)].
-            wenn t/fokussierbar ∧ (modal == KEIN ∨ t/schicht >= modal)
+            ## von einer Fokusgruppe steht nur der Halt in der Reihe
+            solange g < ego/glieder/länge ∧ ego/glieder[g]/treffer < N32(i) { g += 1. }
+            wenn g < ego/glieder/länge ∧ ego/glieder[g]/treffer == N32(i) ∧ ego/glieder[g]/halt == /Aus { weiter. }
+            wenn t/fokussierbar == /An ∧ (modal == KEIN ∨ t/schicht >= modal)
             {
                 ## eine doppelte Kennung ist nur ein Halt, sonst käme Umschalt+Tab an ihr nicht vorbei
                 schon | Bool = unwahr.
@@ -1429,13 +1663,94 @@ impl Wieland
         ego/fokus_reihe_vorher = ego/fokus_reihe.
         ego/fokus_reihe = tausch2.
         ego/fokus_reihe/länge = 0.
+        tausch3 | Liste[Fokusglied] = ego/glieder_vorher.
+        ego/glieder_vorher = ego/glieder.
+        ego/glieder = tausch3.
+        ego/gruppenmeldungen/länge = 0.
         ego/FühreFokus().
         ego/fokus_gefordert = unwahr.
     }
 
-    ##* Die Kennung steht in der neuen Fokusreihe
+    ##* Bestimmt in jeder Fokusgruppe das eine Element, zu dem Tab führt: das mit dem Fokus, sonst das gewählte, sonst das
+    ##* zuletzt benutzte, sonst das erste. Was unter der modalen Schicht `modal` liegt, gehört zu keiner Gruppe mehr.
+    WähleHalte || (*ego; modal | N32)
+    {
+        n | N64 = ego/glieder/länge.
+        wenn modal != KEIN
+        {
+            für i | 0..n
+            {
+                g | *Fokusglied = &ego/glieder[N64(i)].
+                wenn ego/treffer[N64(g/treffer)]/schicht < modal { g/gruppe = 0. }
+            }
+        }
+        für i | 0..n
+        {
+            gruppe | Kennung = ego/glieder[N64(i)]/gruppe.
+            erstes | Bool = gruppe != 0.
+            für j | 0..i { wenn ego/glieder[N64(j)]/gruppe == gruppe { erstes = unwahr. raus. } }
+            wenn ¬erstes { weiter. }
+            zuletzt | Kennung = 0.
+            für j | 0..ego/glieder_vorher/länge
+            {
+                g | *Fokusglied = &ego/glieder_vorher[N64(j)].
+                wenn g/halt == /An ∧ g/gruppe == gruppe { zuletzt = g/kennung. raus. }
+            }
+            beste | N64 = N64(i).
+            höchster | N32 = 0.
+            für j | i..n
+            {
+                g | *Fokusglied = &ego/glieder[N64(j)].
+                wenn g/gruppe != gruppe { weiter. }
+                rang | N32 = 0.
+                wenn g/kennung == zuletzt { rang = 1. }
+                wenn g/gewählt == /An { rang = 2. }
+                wenn g/kennung == ego/fokus { rang = 3. }
+                wenn rang > höchster
+                {
+                    höchster = rang.
+                    beste = N64(j).
+                }
+            }
+            ego/glieder[beste]/halt = /An.
+        }
+    }
+
+    ##* Die Stelle der Kennung in der Fokusreihe des vorigen Einzelbilds, bei einem Element einer Gruppe die ihres Halts;
+    ##* die Länge der Reihe, wenn sie nicht darin steht
+    Haltstelle || (*ego; kennung | Kennung) -> N64
+    {
+        n | N64 = ego/fokus_reihe_vorher/länge.
+        halt | Kennung = kennung.
+        stelle | N64 = ego/Gliedstelle(kennung).
+        wenn stelle < ego/glieder_vorher/länge
+        {
+            gruppe | Kennung = ego/glieder_vorher[stelle]/gruppe.
+            für j | 0..ego/glieder_vorher/länge
+            {
+                g | *Fokusglied = &ego/glieder_vorher[N64(j)].
+                wenn g/halt == /An ∧ g/gruppe == gruppe { halt = g/kennung. }
+            }
+        }
+        für j | 0..n { wenn ego/fokus_reihe_vorher[N64(j)] == halt { ergo N64(j). } }
+        ergo n.
+    }
+
+    ##* Die Stelle der Kennung unter den Elementen der Fokusgruppen oder deren Anzahl
+    Gliedstelle || (*ego; kennung | Kennung) -> N64
+    {
+        für j | 0..ego/glieder_vorher/länge
+        {
+            g | *Fokusglied = &ego/glieder_vorher[N64(j)].
+            wenn g/kennung == kennung ∧ g/gruppe != 0 { ergo N64(j). }
+        }
+        ergo ego/glieder_vorher/länge.
+    }
+
+    ##* Die Kennung kann in der neuen Fokusreihe stehen, selbst oder als Element einer Gruppe
     InFokusreihe || (*ego; kennung | Kennung) -> Bool
     {
+        wenn ego/Gliedstelle(kennung) < ego/glieder_vorher/länge { ergo wahr. }
         für i | 0..ego/fokus_reihe_vorher/länge
         {
             wenn ego/fokus_reihe_vorher[N64(i)] == kennung { ergo wahr. }
@@ -1532,29 +1847,412 @@ impl Wieland
         }
     }
 
-    SammleKnoten || (*ego; i | N32)
+    SammleKnoten || (*ego; i | N32; stand | Sammelstand)
     {
         k | *Knoten = ego/anordnung/Hole(i).
         blätterbereich | Bool = k/stil/blättern ∨ k/stil/blättern_quer.
+        innen | Sammelstand = stand.
+        stelle | N64 = ego/treffer/länge.
         wenn k/stil/kennung != 0 ∧ (k/stil/interaktiv ∨ k/stil/fokussierbar ∨ blätterbereich ∨ k/stil/modal)
         {
             t | Treffer = {
                 /kennung = k/stil/kennung;
                 /sichtbar = k/sichtbar;
                 /schicht = k/schicht;
-                /interaktiv = k/stil/interaktiv;
-                /fokussierbar = k/stil/fokussierbar;
-                /blätterbereich = blätterbereich;
-                /modal = k/stil/modal
+                /interaktiv = Schaltstellung/Von(k/stil/interaktiv);
+                /fokussierbar = Schaltstellung/Von(k/stil/fokussierbar);
+                /blätterbereich = Schaltstellung/Von(blätterbereich);
+                /modal = Schaltstellung/Von(k/stil/modal)
             }.
             ego/treffer/Anhängen(t).
+            wenn k/stil/fokussierbar
+            {
+                ego/fokus_zahl += 1.
+                ego/SammleGlied(k; stand).
+                ## was in einem Element steckt (der Knopf in einer Tabellenzeile), bleibt ein eigener Halt
+                innen = { /im_fokus = wahr }.
+            }
         }
+        wenn k/stil/gruppe != /Keine ∧ k/stil/kennung != 0
+        {
+            innen/gruppe = k/stil/kennung.
+            innen/lauf = k/stil/gruppe.
+        }
+        zahl | N32 = ego/fokus_zahl.
         c | N32 = k/erstes.
         solange c != KEIN
         {
-            ego/SammleKnoten(c).
+            ego/SammleKnoten(c; innen).
             c = ego/anordnung/Hole(c)/nächstes.
         }
+        ## Ein Bereich, der blättert und nichts enthält, wohin Tab führt, ist selbst ein Halt: Sonst käme die Tastatur nicht
+        ## an seinen Inhalt. In schwebenden Schichten nicht, dort blättern die Tasten den einzigen Bereich auch so.
+        wenn blätterbereich ∧ k/stil/kennung != 0 ∧ ¬innen/im_fokus ∧ zahl == ego/fokus_zahl ∧ k/schicht == 0
+             ∧ (k/blättern_max > 0,5 ∨ k/blättern_max_x > 0,5)
+        {
+            ego/treffer[stelle]/fokussierbar = /An.
+            ego/fokus_zahl += 1.
+        }
+    }
+
+    ##* Ordnet ein fokussierbares Element seiner Gruppe zu, wenn es eine hat
+    SammleGlied || (*ego; k | *Knoten; stand | Sammelstand)
+    {
+        g | Fokusglied = {
+            /kennung = k/stil/kennung; /gruppe = stand/gruppe; /treffer = N32(ego/treffer/länge - 1); /lauf = stand/lauf;
+            /rnl = Schaltstellung/Von(k/stil/richtung/IstRnl()); /gewählt = k/stil/gewählt
+        }.
+        wenn g/gruppe == 0
+        {
+            für i | 0..ego/gruppenmeldungen/länge
+            {
+                m | *Gruppenmeldung = &ego/gruppenmeldungen[N64(i)].
+                wenn m/kennung == g/kennung
+                {
+                    g/gruppe = m/gruppe.
+                    g/lauf = /Beide.
+                }
+            }
+        }
+        wenn g/gruppe != 0 { ego/glieder/Anhängen(g). }
+    }
+
+    ## -----------------------------------------------------------------------
+    ## Tasten, die keine Komponente genommen hat, und der Weg zum Fokus
+    ## -----------------------------------------------------------------------
+
+    ##* Ordnet das Element `kennung` der Gruppe `gruppe` zu, ohne einen Kasten darum: Alle Pfeiltasten führen ringsum von
+    ##* einem zum anderen. Vor oder nach dem Element rufen, in jedem Einzelbild. `gruppen_schritt` nennt danach das
+    ##* Element, zu dem eine Pfeiltaste eben geführt hat.
+    MeldeGruppe || (*ego; kennung | Kennung; gruppe | Kennung)
+    {
+        ego/gruppenmeldungen/Anhängen({ /kennung = kennung; /gruppe = gruppe }).
+    }
+
+    ##* Meldet, dass Leertaste, Pfeile, Pos1 und Ende in diesem Einzelbild einer Komponente gehören, die getippten Text liest
+    ##* oder eine Taste gehalten sehen will: Sie blättern dann nicht.
+    FangeTippen || (*ego)
+    {
+        ego/tippen_gefangen = wahr.
+    }
+
+    ##* Verteilt am Ende des Einzelbilds, was keine Komponente genommen hat: Pfeiltasten, Pos1 und Ende wandern in der
+    ##* Fokusgruppe, sonst blättern sie wie Bild auf, Bild ab und die Leertaste den Bereich um den Fokus
+    RestTasten || (*ego)
+    {
+        ego/gruppen_schritt = 0.
+        für i | 0..ego/eingabe/tasten/länge
+        {
+            t | Tastenereignis = ego/eingabe/tasten[N64(i)].
+            wenn t/strg ∨ t/alt { weiter. }
+            wenn ¬t/umschalt ∧ ego/GruppenTaste(t/taste) { weiter. }
+            ego/BlätterTaste(t/taste; t/umschalt).
+        }
+        ego/tippen_gefangen = unwahr.
+    }
+
+    ##* Führt den Fokus in seiner Gruppe weiter; `wahr`, wenn die Taste der Gruppe gehört
+    GruppenTaste || (*ego; taste | Taste) -> Bool
+    {
+        n | N64 = ego/glieder_vorher/länge.
+        a | N64 = ego/Gliedstelle(ego/fokus).
+        wenn a >= n { ergo unwahr. }
+        von | Fokusglied = ego/glieder_vorher[a].
+        quer | Bool = von/lauf != /Senkrecht.
+        hoch | Bool = von/lauf != /Waagerecht.
+        vor | Bool = unwahr.
+        ringsum | Bool = von/lauf == /Beide.
+        ## ab hier suchen; Pos1 und Ende suchen ab einem Rand der Liste
+        i | N64 = a.
+        weiche taste
+        {
+            /Links => { wenn ¬quer { ergo unwahr. } vor = von/rnl == /An. }
+            /Rechts => { wenn ¬quer { ergo unwahr. } vor = von/rnl == /Aus. }
+            /Hoch => { wenn ¬hoch { ergo unwahr. } }
+            /Runter => { wenn ¬hoch { ergo unwahr. } vor = wahr. }
+            /Pos1 => { vor = wahr. i = n - 1. ringsum = wahr. }
+            /Ende => { i = 0. ringsum = wahr. }
+            sonst => { ergo unwahr. }
+        }
+        für 0..n
+        {
+            wenn vor
+            {
+                i += 1.
+                wenn i >= n { wenn ¬ringsum { ergo wahr. } i = 0. }
+            }
+            sonst
+            {
+                wenn i == 0 { wenn ¬ringsum { ergo wahr. } i = n. }
+                i -= 1.
+            }
+            wenn ego/glieder_vorher[i]/gruppe == von/gruppe { raus. }
+        }
+        ziel | Kennung = ego/glieder_vorher[i]/kennung.
+        wenn ziel == ego/fokus { ergo wahr. }
+        ego/fokus = ziel.
+        ego/fokus_nr = 0.
+        ego/fokus_sichtbar = wahr.
+        ego/fokus_folgen = wahr.
+        ego/gruppen_schritt = ziel.
+        ego/Animiert().
+        ergo wahr.
+    }
+
+    ##* Blättert mit einer Taste
+    BlätterTaste || (*ego; taste | Taste; umschalt | Bool)
+    {
+        achse | Kastenachse = /Senkrecht.
+        ##* -1 zurück, 1 weiter
+        seite | D32 = 0,0.
+        zeilen | D32 = 0,0.
+        ganz | D32 = 0,0.
+        weiche taste
+        {
+            /BildAb => { seite = 1,0. }
+            /BildAuf => { seite = -1,0. }
+            /Leertaste => { seite = 1,0. wenn umschalt { seite = -1,0. } }
+            /Runter => { zeilen = 1,0. }
+            /Hoch => { zeilen = -1,0. }
+            /Rechts => { zeilen = 1,0. achse = /Waagerecht. }
+            /Links => { zeilen = -1,0. achse = /Waagerecht. }
+            /Ende => { ganz = 1,0. }
+            /Pos1 => { ganz = -1,0. }
+            sonst => { ergo. }
+        }
+        bild | Bool = taste == /BildAb ∨ taste == /BildAuf.
+        wenn umschalt ∧ taste != /Leertaste { ergo. }
+        wenn ego/tippen_gefangen ∧ ¬bild { ergo. }
+        bereich | Kennung = ego/BlätterZiel(achse; seite + zeilen + ganz).
+        wenn bereich == 0 { ergo. }
+        s | *Blätterzustand = Zustand(ego; Blätterzustand; bereich).
+        weg | D32 = seite * Seitenweg(s/sicht_h) + zeilen * RAD_SCHRITT + ganz * s/max.
+        wenn achse == /Waagerecht ∧ s/rnl { weg = -weg. }
+        ego/BlättereWeich(s; achse; weg).
+    }
+
+    ##* Der Bereich hat in der Achse noch Platz in der Richtung `vorzeichen`
+    HatPlatz || (*ego; bereich | Kennung; achse | Kastenachse; vorzeichen | D32) -> Bool
+    {
+        s | *Blätterzustand = Zustand(ego; Blätterzustand; bereich).
+        ist | D32 = s/y + s/rest_y.
+        max | D32 = s/max.
+        weiter_vor | Bool = vorzeichen > 0,0.
+        wenn achse == /Waagerecht
+        {
+            ist = s/x + s/rest_x.
+            max = s/max_x.
+            wenn s/rnl { weiter_vor = ¬weiter_vor. }
+        }
+        wenn weiter_vor { ergo ist < max - 0,5. }
+        ergo ist > 0,5.
+    }
+
+    ##* Welcher Bereich eine Taste zum Blättern bekommt: der innerste um den Fokus, der in dieser Richtung noch Platz hat,
+    ##* sonst der unter dem Zeiger, sonst der größte der obersten Schicht (0: keiner)
+    BlätterZiel || (*ego; achse | Kastenachse; vorzeichen | D32) -> Kennung
+    {
+        i | N32 = ego/KnotenVon(ego/fokus).
+        solange i != KEIN
+        {
+            k | *Knoten = ego/anordnung/Hole(i).
+            wenn (k/stil/blättern ∨ k/stil/blättern_quer) ∧ k/stil/kennung != 0 ∧ ego/HatPlatz(k/stil/kennung; achse; vorzeichen)
+            {
+                ergo k/stil/kennung.
+            }
+            i = k/eltern.
+        }
+        unten | N32 = 0.
+        für j | 0..ego/treffer_vorher/länge
+        {
+            wenn ego/treffer_vorher[N64(j)]/modal == /An { unten = ego/treffer_vorher[N64(j)]/schicht. }
+        }
+        größter | Kennung = 0.
+        fläche | D32 = 0,0.
+        j | N64 = ego/treffer_vorher/länge.
+        solange j > 0
+        {
+            j -= 1.
+            t | *Treffer = &ego/treffer_vorher[j].
+            wenn t/blätterbereich == /Aus ∨ t/schicht < unten ∨ ¬ego/HatPlatz(t/kennung; achse; vorzeichen) { weiter. }
+            wenn ego/eingabe/zeiger_da ∧ t/sichtbar/Enthält(ego/eingabe/x; ego/eingabe/y) { ergo t/kennung. }
+            a | D32 = t/sichtbar/breite * t/sichtbar/höhe.
+            wenn a > fläche
+            {
+                fläche = a.
+                größter = t/kennung.
+            }
+        }
+        ergo größter.
+    }
+
+    ##* Der erste Knoten dieses Einzelbilds mit der Kennung oder `KEIN`
+    KnotenVon || (*ego; kennung | Kennung) -> N32
+    {
+        wenn kennung == 0 { ergo KEIN. }
+        für i | 0..ego/anordnung/knoten/länge
+        {
+            wenn ego/anordnung/knoten[N64(i)]/stil/kennung == kennung { ergo N32(i). }
+        }
+        ergo KEIN.
+    }
+
+    ##* Hat der Fokus über Tastatur oder Programm gewechselt, blättert jeder Bereich darum gerade so weit, dass er zu sehen
+    ##* ist, von innen nach außen (wirkt im nächsten Einzelbild)
+    FolgeFokus || (*ego)
+    {
+        wenn ¬ego/fokus_folgen { ergo. }
+        ego/fokus_folgen = unwahr.
+        i | N32 = ego/KnotenVon(ego/fokus).
+        wenn i == KEIN { ergo. }
+        r | Rechteck = ego/anordnung/Hole(i)/rechteck.
+        i = ego/anordnung/Hole(i)/eltern.
+        solange i != KEIN
+        {
+            k | *Knoten = ego/anordnung/Hole(i).
+            i = k/eltern.
+            wenn ¬(k/stil/blättern ∨ k/stil/blättern_quer) ∨ k/stil/kennung == 0 { weiter. }
+            s | *Blätterzustand = Zustand(ego; Blätterzustand; k/stil/kennung).
+            sicht | Rechteck = Schnittfläche(k).
+            wenn s/max > 0,0
+            {
+                ist | D32 = k/blättern_ist.
+                soll | D32 = Begrenze(ist + SichtWeg(r/y; r/höhe; sicht/y; sicht/höhe); 0,0; s/max).
+                wenn soll != ist
+                {
+                    s/y = soll.
+                    s/rest_y = 0,0.
+                    r/y -= soll - ist.
+                    ego/Animiert().
+                }
+            }
+            wenn s/max_x > 0,0
+            {
+                ist | D32 = k/blättern_ist_x.
+                weg | D32 = SichtWeg(r/x; r/breite; sicht/x; sicht/breite).
+                wenn s/rnl { weg = -weg. }
+                soll | D32 = Begrenze(ist + weg; 0,0; s/max_x).
+                wenn soll != ist
+                {
+                    s/x = soll.
+                    s/rest_x = 0,0.
+                    weg = soll - ist.
+                    wenn s/rnl { weg = -weg. }
+                    r/x -= weg.
+                    ego/Animiert().
+                }
+            }
+        }
+    }
+
+    ## -----------------------------------------------------------------------
+    ## Kurzinfo und Zugang
+    ## -----------------------------------------------------------------------
+
+    ##* Bestellt für das Ziel `ziel` eine Kurzinfo mit `text`; `da`: der Zeiger ist darüber oder es zeigt den Fokusring. Die
+    ##* letzte Bestellung desselben Ziels gilt. Komponenten rufen das mit ihrer `Interaktion`, Programme `Kurzinfo`.
+    MeldeKurzinfo || (*ego; ziel | Kennung; text | Text; i | Interaktion)
+    {
+        z | *KurzinfoStand = &ego/kurzinfo.
+        rang | Kurzinforang = /Keiner.
+        wenn i/fokus_sichtbar { rang = /Fokus. }
+        wenn z/sichtbar ∧ z/ziel == ziel ∧ ego/eingabe/zeiger_da
+        {
+            ## auch über die Lücke zwischen Ziel und Kurzinfo
+            weiche ego/Vorbild(KURZINFO_KENNUNG)
+            {
+                /Etwas(r) =>
+                {
+                    l | D32 = KURZINFO_LÜCKE.
+                    umkreis | Rechteck = { /x = r/x - l; /y = r/y - l; /breite = r/breite + l * 2,0; /höhe = r/höhe + l * 2,0 }.
+                    wenn umkreis/Enthält(ego/eingabe/x; ego/eingabe/y) { rang = /Darauf. }
+                }
+                /Nichts => {}
+            }
+        }
+        wenn i/schwebt { rang = /Zeiger. }
+        wenn rang == /Keiner
+        {
+            wenn z/zu == ziel { z/zu = 0. }
+            ergo.
+        }
+        wenn z/neu != 0 ∧ z/neu != ziel ∧ N8(z/rang) >= N8(rang) { ergo. }
+        z/neu = ziel.
+        z/rang = rang.
+        z/text = ego/KopiereText(text).
+    }
+
+    ##* Baut die bestellte Kurzinfo, sobald Zeiger oder Fokus lange genug verweilen. Escape und ein Klick schließen sie.
+    BaueKurzinfo || (*ego)
+    {
+        z | *KurzinfoStand = &ego/kurzinfo.
+        z/sichtbar = unwahr.
+        wenn z/neu != z/ziel { z/seit = ego/zeit. }
+        z/ziel = z/neu.
+        wenn z/ziel == 0 { ergo. }
+        wenn ego/escape_gedrückt ∨ ego/eingabe/drücke_links > 0 { z/zu = z/ziel. }
+        wenn z/zu == z/ziel { ergo. }
+        gewartet | D32 = D32(ego/zeit - z/seit).
+        wenn gewartet < KURZINFO_VERZÖGERUNG
+        {
+            ego/WeckeNach(KURZINFO_VERZÖGERUNG - gewartet).
+            ergo.
+        }
+        a | D32 = 1,0.
+        wenn ¬ego/palette/reduzierte_bewegung { a = Min((gewartet - KURZINFO_VERZÖGERUNG) : DAUER_ÖFFNEN; 1,0). }
+        wenn a < 1,0 { ego/Animiert(). }
+        weiche ego/Vorbild(z/ziel)
+        {
+            /Etwas(r) =>
+            {
+                z/sichtbar = wahr.
+                k | Kastenstil = {
+                    /art = /Zeile; /ebene = /Schwebend; /platz = /Unten; /anker = r; /anker_abstand = KURZINFO_LÜCKE; /kennung = KURZINFO_KENNUNG;
+                    /innen = { /anfang = 8,0; /ende = 8,0; /oben = 4,0; /unten = 4,0 };
+                    /dekor = {
+                        /füllung = MitAlpha(ego/palette/Farbe(/Vordergrund); a); /radius = 8,0; /erhebung = /Erhöht
+                    }
+                }.
+                mit ego/Kasten(k)
+                {
+                    ego/Textblatt(z/text; { /größe = ego/palette/aktuell/text_sm }; MitAlpha(ego/palette/Farbe(/Hintergrund); a)).
+                }
+            }
+            /Nichts => {}
+        }
+    }
+
+    ##* Sagt, was das Element `kennung` ist und wie es heißt. Kostet nichts, solange niemand zuhört (`zugang_an`); die Namen
+    ##* gelten bis zum nächsten `BeginneEinzelbild`. Ein zweiter Aufruf für dasselbe Element berichtigt den ersten; ein leerer
+    ##* Name und `/Unbekannt` lassen stehen, was schon da ist.
+    MeldeZugang || (*ego; kennung | Kennung; rolle | Zugangsrolle; name | Text)
+    {
+        wenn ¬ego/zugang_an { ergo. }
+        b | Beschriftung = Beschriftung/Von(name).
+        anzeige | Text = b/anzeige.
+        ## `»##saat«` zeigt nichts an und heißt trotzdem so
+        wenn anzeige/länge == 0 ∧ name/länge > 2 { anzeige = name/Teiltext(2; name/länge). }
+        für i | 0..ego/zugang/länge
+        {
+            z | *Zugangsangabe = &ego/zugang[N64(i)].
+            wenn z/kennung == kennung
+            {
+                wenn rolle != /Unbekannt { z/rolle = rolle. }
+                wenn anzeige/länge > 0 { z/name = ego/KopiereText(anzeige). }
+                ergo.
+            }
+        }
+        ego/zugang/Anhängen({ /kennung = kennung; /rolle = rolle; /name = ego/KopiereText(anzeige) }).
+    }
+
+    ##* Name und Rolle des Elements in diesem Einzelbild; `/Nichts`, wenn es nichts gemeldet hat oder niemand zuhört
+    HoleZugang || (*ego; kennung | Kennung) -> Option[Zugangsangabe]
+    {
+        für i | 0..ego/zugang/länge
+        {
+            wenn ego/zugang[N64(i)]/kennung == kennung { ergo /Etwas(ego/zugang[N64(i)]). }
+        }
+        ergo /Nichts.
     }
 
     ## -----------------------------------------------------------------------
@@ -1586,7 +2284,7 @@ impl Wieland
         für i | 0..nr
         {
             t | *Treffer = &ego/treffer_vorher[N64(i)].
-            wenn t/kennung == kennung ∧ (t/interaktiv ∨ t/fokussierbar) { erg += 1. }
+            wenn t/kennung == kennung ∧ (t/interaktiv == /An ∨ t/fokussierbar == /An) { erg += 1. }
         }
         ergo erg.
     }
@@ -1798,7 +2496,12 @@ impl Wieland
 
     FordereFokus || (*ego; kennung | Kennung)
     {
-        wenn ego/fokus != kennung { ego/fokus_nr = 0. }
+        wenn ego/fokus != kennung
+        {
+            ego/fokus_nr = 0.
+            ## was die Maus eben getroffen hat, bleibt unter ihr liegen
+            wenn ego/eingabe/drücke_links == 0 ∧ ego/eingabe/lösen_links == 0 { ego/fokus_folgen = wahr. }
+        }
         ego/fokus = kennung.
         ego/fokus_sichtbar = wahr.
         ego/fokus_gefordert = wahr.
@@ -1853,6 +2556,7 @@ impl Wieland
     {
         s | *Blätterzustand = Zustand(ego; Blätterzustand; kennung).
         s/y = Max(y; 0,0).
+        s/rest_y = 0,0.
     }
 
     ##* Setzt den waagerechten Versatz eines Blätterbereichs (`BlätternQuer`, `Kastenstil/blättern_quer`)
@@ -1860,6 +2564,7 @@ impl Wieland
     {
         s | *Blätterzustand = Zustand(ego; Blätterzustand; kennung).
         s/x = Max(x; 0,0).
+        s/rest_x = 0,0.
     }
 
     ##* Blättert gerade so weit, dass `kind` im Blätterbereich zu sehen ist (gegen die Rechtecke des vorigen Einzelbilds)
@@ -1874,6 +2579,8 @@ impl Wieland
                     /Etwas(k) =>
                     {
                         s | *Blätterzustand = Zustand(ego; Blätterzustand; bereich).
+                        s/rest_y = 0,0.
+                        s/rest_x = 0,0.
                         wenn k/y < b/y { s/y = Max(s/y - (b/y - k/y); 0,0). }
                         sonst wenn k/y + k/höhe > b/y + b/höhe { s/y = s/y + (k/y + k/höhe - b/y - b/höhe). }
                         wenn s/max_x > 0,0
@@ -1931,6 +2638,21 @@ impl Wieland
         ergo ego/Kasten(s).
     }
 
+    ##* Eine Gruppe zusammengehöriger Elemente (Werkzeuge, Karten einer Auswahl): für Tab ein einziger Halt, darin führen
+    ##* die Pfeiltasten der Richtung, Pos1 und Ende. Tab kehrt zum zuletzt benutzten Element zurück. Elemente, die eine
+    ##* Pfeiltaste selbst brauchen (ein Schieberegler), behalten sie. `mit ui/Fokusgruppe(»ausrichtung«) { … }`
+    Fokusgruppe || (*ego; beschriftung | Text; stil | FokusgruppeStil = {}) -> Kastenrahmen
+    {
+        s | Kastenstil = stil/kasten.
+        b | Beschriftung = Beschriftung/Von(beschriftung).
+        s/kennung = ego/Kennung(beschriftung).
+        s/gruppe = stil/richtung.
+        s/art = /Zeile.
+        wenn stil/richtung == /Senkrecht { s/art = /Spalte. }
+        ego/MeldeZugang(s/kennung; /Gruppe; b/anzeige).
+        ergo ego/Kasten(s).
+    }
+
     ##* Ein senkrechter Bereich mit Inhalt zum Durchblättern; er füllt den Restplatz,
     ##* solange keine Höhe gesetzt ist
     Blätterbereich || (*ego; kennung | Kennung; stil | Kastenstil = {}) -> Kastenrahmen
@@ -1941,6 +2663,7 @@ impl Wieland
         s/kennung = kennung.
         s/blättern_y = Zustand(ego; Blätterzustand; kennung)/y.
         wenn s/blättern_quer { s/blättern_x = Zustand(ego; Blätterzustand; kennung)/x. }
+        ego/MeldeZugang(kennung; /Bereich; »Inhalt«).
         ergo ego/Kasten(s).
     }
 
@@ -1954,6 +2677,7 @@ impl Wieland
         s/blättern_quer = wahr.
         s/kennung = kennung.
         s/blättern_x = Zustand(ego; Blätterzustand; kennung)/x.
+        ego/MeldeZugang(kennung; /Bereich; »Inhalt«).
         ergo ego/Kasten(s).
     }
 
@@ -2025,22 +2749,35 @@ impl Wieland
             c = ego/anordnung/Hole(c)/nächstes.
         }
         wenn beschnitten { z/PopSchnitt(). }
-        wenn k/blättern_max > 0,0 ∨ k/blättern_max_x > 0,0 { ego/MaleLeisten(k). }
+        wenn k/blättern_max > 0,0 ∨ k/blättern_max_x > 0,0
+        {
+            ego/MaleLeisten(k).
+            ## ein Bereich, der selbst ein Halt ist (`SammleKnoten`), zeigt den Fokus über seinem Inhalt
+            wenn ego/fokus_sichtbar ∧ k/stil/kennung == ego/fokus ∧ ¬k/stil/fokussierbar
+            {
+                ring | Dekor = { /radius = 4,0; /ring = /Innen }.
+                z/MaleRing(r; &ring; &ego/palette/aktuell).
+            }
+        }
     }
 
     ## Die Leisten des Blätterbereichs, rechts und unten: je ein schmaler Daumen, beim Ziehen kräftiger
     MaleLeisten || (*ego; k | *Knoten)
     {
         z | *Zeichner = &ego/zeichner.
-        breite | D32 = 4,0.
-        rand | D32 = (LEISTE_BREITE - breite) * 0,5.
         s | *Blätterzustand = Zustand(ego; Blätterzustand; k/stil/kennung).
+        zx | D32 = ego/eingabe/x.
+        zy | D32 = ego/eingabe/y.
         ruhig | Farbe = ego/palette/Farbe(/RahmenStark).
         gezogen | Farbe = ego/palette/Farbe(/TextGedämpft).
         leiste; daumen |= LeisteSenkrecht(k; k/blättern_ist).
         wenn daumen/höhe > 0,0
         {
             farbe | Farbe = ruhig.
+            breite | D32 = 4,0.
+            ## unter dem Zeiger breiter, damit sie leichter zu treffen ist
+            wenn s/ziehen ∨ (ego/eingabe/zeiger_da ∧ leiste/Enthält(zx; zy)) { breite = 7,0. }
+            rand | D32 = (LEISTE_BREITE - breite) * 0,5.
             wenn s/ziehen { farbe = gezogen. }
             z/RundRechteck({ /x = daumen/x + rand; /y = daumen/y; /breite = breite; /höhe = daumen/höhe }; breite * 0,5; farbe).
         }
@@ -2048,6 +2785,9 @@ impl Wieland
         wenn daumen/breite > 0,0
         {
             farbe | Farbe = ruhig.
+            breite | D32 = 4,0.
+            wenn s/ziehen_x ∨ (ego/eingabe/zeiger_da ∧ leiste/Enthält(zx; zy)) { breite = 7,0. }
+            rand | D32 = (LEISTE_BREITE - breite) * 0,5.
             wenn s/ziehen_x { farbe = gezogen. }
             z/RundRechteck({ /x = daumen/x; /y = daumen/y + rand; /breite = daumen/breite; /höhe = breite }; breite * 0,5; farbe).
         }
@@ -2083,7 +2823,23 @@ impl Wieland
         ergo ego/Blatt(k; /Etwas(messer)).
     }
 
-    ##* Ein Teiler mit ziehbarem Griff; der Anteil der ersten Fläche bleibt in `kennung` erhalten
+    ##* Wie weit die Tastatur einen Griff mit Fokus in diesem Einzelbild verschiebt, in Punkten: ein Schritt je Pfeiltaste,
+    ##* sehr weit mit Pos1 und Ende (der Aufrufer begrenzt). `senkrecht`: Hoch und Runter statt Links und Rechts.
+    GriffTasten || (*ego; senkrecht | Bool) -> D32
+    {
+        zurück | Taste = ego/Pfeil(/Links).
+        weiter_vor | Taste = ego/Pfeil(/Rechts).
+        wenn senkrecht { zurück = /Hoch. weiter_vor = /Runter. }
+        erg | D32 = 0,0.
+        solange ego/NimmTaste(zurück) { erg -= GRIFF_SCHRITT. }
+        solange ego/NimmTaste(weiter_vor) { erg += GRIFF_SCHRITT. }
+        wenn ego/NimmTaste(/Pos1) { erg = -GROSS. }
+        wenn ego/NimmTaste(/Ende) { erg = GROSS. }
+        ergo erg.
+    }
+
+    ##* Ein Teiler mit ziehbarem Griff, der auch den Fokus nimmt (Pfeiltasten, Pos1, Ende); der Anteil der ersten Fläche
+    ##* bleibt in `kennung` erhalten
     ##* `mit t |= ui/Teiler(kennung; { /senkrecht = wahr }) { … t/Nächster(). … }`
     Teiler || (*ego; kennung | Kennung; ts | TeilerStil = {}) -> TeilerRahmen
     {
@@ -2109,6 +2865,7 @@ impl Wieland
                     {
                         z/anteil = pos : gesamt.
                     }
+                    wenn i/fokussiert { z/anteil += ego/GriffTasten(ts/senkrecht) : gesamt. }
                     klein | D32 = ts/min_erster : gesamt.
                     groß | D32 = 1,0 - ts/min_zweiter : gesamt.
                     z/anteil = Begrenze(z/anteil; klein; Max(klein; groß)).

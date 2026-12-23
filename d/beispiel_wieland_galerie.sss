@@ -413,6 +413,14 @@ EingabenSeite || (ui | *Wieland; g | *Galerie)
 
 AuswahlSeite || (ui | *Wieland; g | *Galerie)
 {
+    Titel(ui; »Fokusgruppe: ein Halt für Tab, darin die Pfeiltasten«).
+    mit ui/Fokusgruppe(»Schrift##schrift«; { /kasten = { /abstand = 2,0 } })
+    {
+        ui/Symbolknopf(»Fett«; /Fett).
+        ui/Symbolknopf(»Kursiv«; /Kursiv).
+        ui/Symbolknopf(»Unterstrichen«; /Unterstrichen).
+    }
+
     städte | [5]Text = { »Berlin«; »Bern«; »Bonn«; »Hamburg«; »Wien« }.
     Titel(ui; »Kombifeld: Stadt«).
     ui/Kombifeld(»Stadt##stadt«; städte; &g/stadt; { /breite = /Punkt(240,0); /platzhalter = »Tippen oder wählen« }).

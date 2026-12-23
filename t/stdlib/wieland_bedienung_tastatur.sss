@@ -1,0 +1,337 @@
+## Prüfprogramm (t/stdlib_prüfungen.c): std/wieland, Fokusgruppen, Register, Auswahlliste, Kurzinfo, Griffe und Namen (sss-h38z.8)
+## Ohne Fenster.
+
+#import "std/wieland.sss".
+#import "std/grafik/software.sss".
+#import "std/prüf.sss".
+#import "std/fenster.sss".
+#import "std/mathe/rechteck.sss".
+#import "std/sammlung/liste.sss".
+#import "std/text.sss".
+
+Fläche || (ui | *Wieland; id | Kennung) -> Rechteck
+{
+    weiche ui/Vorbild(id)
+    {
+        /Etwas(r) => { ergo r. }
+        /Nichts => { ergo {}. }
+    }
+    unerreichbar.
+}
+KlickBei || (ui | *Wieland; x | D32; y | D32)
+{
+    ui/MausTaste(/Links; /Gedrückt; x; y).
+    ui/MausTaste(/Links; /Losgelassen; x; y).
+}
+KlickAuf || (ui | *Wieland; r | Rechteck)
+{
+    KlickBei(ui; r/x + r/breite * 0,5; r/y + r/höhe * 0,5).
+}
+Drücke || (ui | *Wieland; t | Taste; umschalt | Bool = unwahr)
+{
+    ui/TasteGedrückt({ /taste = t; /umschalt = umschalt }).
+}
+Nahe || (a | D32; b | D32; toleranz | D32 = 0,6) -> Bool
+{
+    ergo a - b < toleranz ∧ b - a < toleranz.
+}
+
+## ---------------------------------------------------------------------------
+## Fokusgruppen
+## ---------------------------------------------------------------------------
+
+GruppenBild || (ui | *Wieland; wahl | *G32; segment | *G32; k | *Bool)
+{
+    zeiten | [3]Text = { »Tag«; »Woche«; »Monat« }.
+    mit ui/Einzelbild(300,0; 200,0; 1,0; 0,05)
+    {
+        mit ui/Spalte({ /quer = /Anfang })
+        {
+            für i | 0..3 { ui/Auswahlpunkt(TextFormat(ui; »P{}«; i); wahl; i). }
+            ui/Segmentauswahl(»Zeit«; zeiten; segment).
+            mit ui/Fokusgruppe(»ausrichtung«)
+            {
+                ui/Symbolknopf(»A«; /Archiv).
+                ui/Symbolknopf(»B«; /Archiv; { /deaktiviert = wahr }).
+                ui/Symbolknopf(»C«; /Archiv).
+            }
+            ui/Kontrollkästchen(»K«; k).
+        }
+    }
+}
+Gruppen || (ui | *Wieland)
+{
+    wahl | G32 = 1.
+    segment | G32 = 0.
+    k | Bool = unwahr.
+    für 0..2 { GruppenBild(ui; &wahl; &segment; &k). }
+    PrüfeWahr(ui/fokus_reihe_vorher/länge == 4; »jede Gruppe ist ein Tab-Halt«).
+    ## Tab geht zum gewählten Punkt
+    Drücke(ui; /Tabulator).
+    GruppenBild(ui; &wahl; &segment; &k).
+    PrüfeWahr(ui/fokus == ui/Kennung(»P1«); »Tab führt zum gewählten Punkt«).
+    Drücke(ui; /Runter).
+    für 0..2 { GruppenBild(ui; &wahl; &segment; &k). }
+    PrüfeWahr(wahl == 2 ∧ ui/fokus == ui/Kennung(»P2«); »Pfeil wählt den nächsten«).
+    Drücke(ui; /Rechts).
+    für 0..2 { GruppenBild(ui; &wahl; &segment; &k). }
+    PrüfeWahr(wahl == 0; »hinter dem letzten geht es vorn weiter«).
+    Drücke(ui; /Hoch).
+    für 0..2 { GruppenBild(ui; &wahl; &segment; &k). }
+    PrüfeWahr(wahl == 2; »und zurück«).
+    ## Segmentauswahl
+    Drücke(ui; /Tabulator).
+    GruppenBild(ui; &wahl; &segment; &k).
+    Drücke(ui; /Ende).
+    für 0..2 { GruppenBild(ui; &wahl; &segment; &k). }
+    PrüfeWahr(segment == 2; »Ende wählt das letzte Segment«).
+    Drücke(ui; /Rechts).
+    für 0..2 { GruppenBild(ui; &wahl; &segment; &k). }
+    PrüfeWahr(segment == 2; »waagerecht ist am Ende Schluss«).
+    Drücke(ui; /Pos1).
+    für 0..2 { GruppenBild(ui; &wahl; &segment; &k). }
+    PrüfeWahr(segment == 0; »Pos1 wählt das erste«).
+    ## eigene Gruppe: Gesperrtes wird übersprungen, Tab kehrt zum zuletzt benutzten zurück
+    Drücke(ui; /Tabulator).
+    GruppenBild(ui; &wahl; &segment; &k).
+    PrüfeWahr(ui/fokus == ui/Kennung(»A«); »Tab in die Werkzeuge«).
+    Drücke(ui; /Rechts).
+    für 0..2 { GruppenBild(ui; &wahl; &segment; &k). }
+    PrüfeWahr(ui/fokus == ui/Kennung(»C«); »der gesperrte Knopf zählt nicht«).
+    Drücke(ui; /Tabulator).
+    für 0..2 { GruppenBild(ui; &wahl; &segment; &k). }
+    PrüfeWahr(ui/fokus == ui/Kennung(»K«); »Tab verlässt die Gruppe«).
+    Drücke(ui; /Tabulator; wahr).
+    für 0..2 { GruppenBild(ui; &wahl; &segment; &k). }
+    PrüfeWahr(ui/fokus == ui/Kennung(»C«); »zurück zum zuletzt benutzten«).
+}
+
+## ---------------------------------------------------------------------------
+## Register, das nicht passt
+## ---------------------------------------------------------------------------
+
+RegisterBild || (ui | *Wieland; breite | D32; tab | *G32)
+{
+    titel | [8]Text = { »Erster Reiter«; »Zweiter Reiter«; »Dritter Reiter«; »Vierter Reiter«; »Fünfter Reiter«; »Sechster Reiter«; »Siebter Reiter«; »Achter Reiter« }.
+    mit ui/Einzelbild(breite; 100,0; 1,0; 0,05)
+    {
+        mit ui/Spalte({ /breite = /Füllen }) { ui/Register(»reg«; titel; tab). }
+    }
+}
+ReiterSichtbar || (ui | *Wieland; titel | Text; breite | D32) -> Bool
+{
+    r | Rechteck = Fläche(ui; ui/KennungAus(ui/Kennung(»reg«); titel)).
+    ergo r/breite > 0,0 ∧ r/x >= 0,0 ∧ r/x + r/breite <= breite.
+}
+Registerbreite || (ui | *Wieland)
+{
+    tab | G32 = 0.
+    für 0..4 { RegisterBild(ui; 300,0; &tab). }
+    PrüfeWahr(ReiterSichtbar(ui; »Erster Reiter«; 300,0); »der gewählte Reiter ist zu sehen«).
+    PrüfeWahr(ui/fokus_reihe_vorher/länge == 1; »das Register ist ein Tab-Halt«).
+    Drücke(ui; /Tabulator).
+    RegisterBild(ui; 300,0; &tab).
+    für n | 1..8
+    {
+        Drücke(ui; /Rechts).
+        für 0..4 { RegisterBild(ui; 300,0; &tab). }
+        PrüfeWahr(tab == n; »Pfeil wählt den nächsten Reiter«).
+        r | Rechteck = Fläche(ui; ui/fokus).
+        PrüfeWahr(r/x >= 0,0 ∧ r/x + r/breite <= 300,0; »und er ist zu sehen«).
+    }
+    Drücke(ui; /Pos1).
+    für 0..4 { RegisterBild(ui; 300,0; &tab). }
+    PrüfeWahr(tab == 0 ∧ ReiterSichtbar(ui; »Erster Reiter«; 300,0); »Pos1«).
+    ## das Programm wählt
+    tab = 6.
+    für 0..4 { RegisterBild(ui; 300,0; &tab). }
+    PrüfeWahr(ReiterSichtbar(ui; »Siebter Reiter«; 300,0); »auch eine Wahl des Programms«).
+    ## mit genug Platz keine Winkel
+    für 0..4 { RegisterBild(ui; 1500,0; &tab). }
+    s | *Blätterzustand = Zustand(ui; Blätterzustand; ui/KennungAus(ui/Kennung(»reg«); »streifen«)).
+    PrüfeWahr(Nahe(s/sicht_b; 1500,0) ∧ s/max_x == 0,0; »keine Winkel, wenn alles passt«).
+}
+
+## ---------------------------------------------------------------------------
+## Auswahlliste: Tippsuche
+## ---------------------------------------------------------------------------
+
+ListenBild || (ui | *Wieland; wahl | *G32; delta | D32 = 0,02)
+{
+    städte | [6]Text = { »Aachen«; »Berlin«; »Bonn«; »New York«; »Newcastle«; »Zwickau« }.
+    mit ui/Einzelbild(300,0; 400,0; 1,0; delta)
+    {
+        mit ui/Spalte({ /quer = /Anfang }) { ui/Auswahlfeld(»Stadt«; städte; wahl). }
+    }
+}
+Auswahlliste || (ui | *Wieland)
+{
+    wahl | G32 = 0.
+    für 0..2 { ListenBild(ui; &wahl). }
+    ui/FordereFokus(ui/Kennung(»Stadt«)).
+    ListenBild(ui; &wahl).
+    ## Tippen öffnet; derselbe Buchstabe geht reihum
+    ui/TextEingabe(Zeichen(98)).
+    für 0..2 { ListenBild(ui; &wahl). }
+    Drücke(ui; /Eingabe).
+    für 0..2 { ListenBild(ui; &wahl). }
+    PrüfeWahr(wahl == 1; »b wählt Berlin«).
+    ListenBild(ui; &wahl; 1,5).
+    ui/TextEingabe(Zeichen(66)).
+    für 0..2 { ListenBild(ui; &wahl). }
+    Drücke(ui; /Eingabe).
+    für 0..2 { ListenBild(ui; &wahl). }
+    PrüfeWahr(wahl == 2; »noch einmal B wählt Bonn«).
+    ## die Leertaste gehört zum Wort
+    ListenBild(ui; &wahl; 1,5).
+    wort | [5]Zeichen = { Zeichen(110); Zeichen(101); Zeichen(119); Zeichen(32); Zeichen(121) }.
+    für i | 0..5
+    {
+        wenn wort[i] == 32 { Drücke(ui; /Leertaste). }
+        ui/TextEingabe(wort[i]).
+        ListenBild(ui; &wahl).
+    }
+    Drücke(ui; /Eingabe).
+    für 0..2 { ListenBild(ui; &wahl). }
+    PrüfeWahr(wahl == 3; »new y wählt New York«).
+    ## Pos1 und Ende
+    Drücke(ui; /Runter).
+    für 0..2 { ListenBild(ui; &wahl). }
+    Drücke(ui; /Ende).
+    ListenBild(ui; &wahl).
+    Drücke(ui; /Eingabe).
+    für 0..2 { ListenBild(ui; &wahl). }
+    PrüfeWahr(wahl == 5; »Ende«).
+    Drücke(ui; /Runter).
+    für 0..2 { ListenBild(ui; &wahl). }
+    Drücke(ui; /Pos1).
+    ListenBild(ui; &wahl).
+    Drücke(ui; /Eingabe).
+    für 0..2 { ListenBild(ui; &wahl). }
+    PrüfeWahr(wahl == 0; »Pos1«).
+}
+
+## ---------------------------------------------------------------------------
+## Kurzinfo: Name eines Symbolknopfs, auch für die Tastatur
+## ---------------------------------------------------------------------------
+
+InfoBild || (ui | *Wieland)
+{
+    mit ui/Einzelbild(200,0; 100,0; 1,0; 0,3)
+    {
+        mit ui/Spalte({ /quer = /Anfang; /abstand = 30,0 })
+        {
+            ui/Symbolknopf(»Archivieren##a«; /Archiv).
+            ui/Symbolknopf(»Löschen##b«; /Papierkorb).
+        }
+    }
+}
+Info || (ui | *Wieland)
+{
+    für 0..2 { InfoBild(ui). }
+    PrüfeWahr(ui/anordnung/wurzeln/länge == 1; »noch keine Kurzinfo«).
+    Drücke(ui; /Tabulator).
+    für 0..4 { InfoBild(ui). }
+    PrüfeWahr(ui/anordnung/wurzeln/länge == 2; »Kurzinfo beim Tastaturfokus«).
+    Drücke(ui; /Escape).
+    für 0..4 { InfoBild(ui). }
+    PrüfeWahr(ui/anordnung/wurzeln/länge == 1; »Escape schließt sie, und sie bleibt zu«).
+    Drücke(ui; /Tabulator).
+    für 0..4 { InfoBild(ui). }
+    PrüfeWahr(ui/anordnung/wurzeln/länge == 2 ∧ ui/kurzinfo/ziel == ui/Kennung(»Löschen##b«); »das nächste Ziel zeigt seine«).
+    ## der Zeiger geht vor, und er darf auf die Kurzinfo wandern
+    r | Rechteck = Fläche(ui; ui/Kennung(»Archivieren##a«)).
+    ui/MausBewegt(r/x + 10,0; r/y + 10,0).
+    für 0..4 { InfoBild(ui). }
+    PrüfeWahr(ui/kurzinfo/ziel == ui/Kennung(»Archivieren##a«) ∧ ui/kurzinfo/sichtbar; »der Zeiger geht vor«).
+    tip | Rechteck = Fläche(ui; KURZINFO_KENNUNG).
+    ui/MausBewegt(tip/x + 5,0; tip/y + 5,0).
+    für 0..4 { InfoBild(ui). }
+    PrüfeWahr(ui/kurzinfo/ziel == ui/Kennung(»Archivieren##a«) ∧ ui/kurzinfo/sichtbar; »auf der Kurzinfo bleibt sie stehen«).
+    ui/MausBewegt(190,0; 95,0).
+    für 0..4 { InfoBild(ui). }
+    PrüfeWahr(ui/kurzinfo/ziel == ui/Kennung(»Löschen##b«); »weg davon: wieder der Fokus«).
+}
+
+## ---------------------------------------------------------------------------
+## Griffe: Teiler und Spaltenbreite; Namen und Rollen
+## ---------------------------------------------------------------------------
+
+GriffBild || (ui | *Wieland)
+{
+    spalten | [2]Rasterspalte = { { /titel = »Name«; /breite = 100,0 }; { /titel = »Ort«; /breite = 100,0 } }.
+    mit ui/Einzelbild(406,0; 200,0; 1,0; 0,02)
+    {
+        mit ts |= ui/Teiler(ui/Kennung(»teiler«))
+        {
+            mit r |= ui/Datenraster(»Leute«; spalten; 0; { /höhe = /Punkt(100,0) }) {}
+            ts/Nächster().
+            ui/Knopf(»Weiter«).
+        }
+    }
+}
+Griffe || (ui | *Wieland)
+{
+    ui/zugang_an = wahr.
+    für 0..2 { GriffBild(ui). }
+    griff | Kennung = ui/KennungAus(ui/Kennung(»teiler«); »griff«).
+    vorher | D32 = Fläche(ui; griff)/x.
+    ui/FordereFokus(griff).
+    GriffBild(ui).
+    Drücke(ui; /Rechts).
+    für 0..2 { GriffBild(ui). }
+    PrüfeWahr(Nahe(Fläche(ui; griff)/x - vorher; 16,0); »eine Pfeiltaste schiebt den Teiler«).
+    Drücke(ui; /Pos1).
+    für 0..2 { GriffBild(ui). }
+    PrüfeWahr(Fläche(ui; griff)/x < vorher; »Pos1 schiebt ihn an den Rand«).
+    ## Spaltenbreite
+    kopf | Kennung = ui/KennungAus(ui/KennungAus(ui/Kennung(»Leute«); »körper«); »kopf0«).
+    PrüfeWahr(Nahe(Fläche(ui; kopf)/breite; 100,0); »Spaltenkopf«).
+    ui/FordereFokus(kopf).
+    GriffBild(ui).
+    Drücke(ui; /Rechts; wahr).
+    für 0..2 { GriffBild(ui). }
+    PrüfeWahr(Nahe(Fläche(ui; kopf)/breite; 116,0); »Umschalt+Rechts verbreitert die Spalte«).
+    Drücke(ui; /Links; wahr).
+    für 0..2 { GriffBild(ui). }
+    PrüfeWahr(Nahe(Fläche(ui; kopf)/breite; 100,0); »Umschalt+Links zurück«).
+    ## Rolle und Name
+    weiche ui/HoleZugang(kopf)
+    {
+        /Etwas(z) => { PrüfeWahr(z/rolle == /Spaltenkopf ∧ z/name == »Name«; »Rolle und Name des Spaltenkopfs«). }
+        /Nichts => { PrüfeWahr(unwahr; »der Spaltenkopf meldet sich«). }
+    }
+    für i | 0..ui/fokus_reihe_vorher/länge
+    {
+        weiche ui/HoleZugang(ui/fokus_reihe_vorher[N64(i)])
+        {
+            /Etwas(z) => { PrüfeWahr(z/name/länge > 0; »jeder Halt hat einen Namen«). }
+            /Nichts => { PrüfeWahr(unwahr; »jeder Halt meldet sich«). }
+        }
+    }
+}
+
+Lauf || (satz | *Schriftsatz; prüfung | (*Wieland))
+{
+    ui; g |= Wieland/Neu().
+    PrüfeWahr(g == /KeinFehler; »Kern«).
+    final ui/Freigeben().
+    ui/SetzeSchriften(satz).
+    ui/palette/SetzeReduzierteBewegung(wahr).
+    prüfung(&ui).
+}
+Ausführen || () -> G32
+{
+    einheit | Softwaregrafikeinheit = Softwaregrafikeinheit/Neu().
+    final einheit/Freigeben().
+    satz; f |= Schriftsatz/Neu(&einheit).
+    PrüfeWahr(f == /KeinFehler; »Schriften«).
+    final satz/Freigeben().
+    Lauf(&satz; Gruppen).
+    Lauf(&satz; Registerbreite).
+    Lauf(&satz; Auswahlliste).
+    Lauf(&satz; Info).
+    Lauf(&satz; Griffe).
+    #ausgabe 1618
+    ergo 0.
+}

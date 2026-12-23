@@ -1,0 +1,229 @@
+## Prüfprogramm (t/stdlib_prüfungen.c): std/wieland, Blättern mit der Tastatur, weich und in der Bahn der Leiste (sss-h38z.8)
+## Ohne Fenster.
+
+#import "std/wieland.sss".
+#import "std/grafik/software.sss".
+#import "std/prüf.sss".
+#import "std/fenster.sss".
+#import "std/mathe/rechteck.sss".
+#import "std/sammlung/liste.sss".
+#import "std/text.sss".
+
+Fläche || (ui | *Wieland; id | Kennung) -> Rechteck
+{
+    weiche ui/Vorbild(id)
+    {
+        /Etwas(r) => { ergo r. }
+        /Nichts => { ergo {}. }
+    }
+    unerreichbar.
+}
+KlickBei || (ui | *Wieland; x | D32; y | D32)
+{
+    ui/MausTaste(/Links; /Gedrückt; x; y).
+    ui/MausTaste(/Links; /Losgelassen; x; y).
+}
+KlickAuf || (ui | *Wieland; r | Rechteck)
+{
+    KlickBei(ui; r/x + r/breite * 0,5; r/y + r/höhe * 0,5).
+}
+Drücke || (ui | *Wieland; t | Taste; umschalt | Bool = unwahr)
+{
+    ui/TasteGedrückt({ /taste = t; /umschalt = umschalt }).
+}
+Nahe || (a | D32; b | D32; toleranz | D32 = 0,6) -> Bool
+{
+    ergo a - b < toleranz ∧ b - a < toleranz.
+}
+
+## ---------------------------------------------------------------------------
+## Ein Bereich, 100 hoch, fünf Knöpfe und viel Platz darunter
+## ---------------------------------------------------------------------------
+
+Bild || (ui | *Wieland)
+{
+    mit ui/Einzelbild(100,0; 100,0; 1,0; 0,016)
+    {
+        mit ui/Blätterbereich(ui/Kennung(»bereich«); { /breite = /Füllen; /höhe = /Füllen; /quer = /Anfang })
+        {
+            für i | 0..5 { mit ui/Kennungsbereich(TextFormat(ui; »{}«; i)) { ui/Symbolknopf(»x«; /Archiv). } }
+            ui/Blatt({ /breite = /Punkt(10,0); /höhe = /Punkt(300,0) }).
+        }
+    }
+}
+Stand || (ui | *Wieland) -> *Blätterzustand
+{
+    ergo Zustand(ui; Blätterzustand; ui/Kennung(»bereich«)).
+}
+
+FokusSichtbar || (ui | *Wieland)
+{
+    Bild(ui).
+    Bild(ui).
+    ## vorwärts durch alle, danach rückwärts: Der Fokus liegt jedes Mal ganz in der Sicht
+    für n | 0..11
+    {
+        Drücke(ui; /Tabulator; n >= 5).
+        Bild(ui).
+        Bild(ui).
+        r | Rechteck = Fläche(ui; ui/fokus).
+        PrüfeWahr(r/höhe > 0,0 ∧ r/y >= 0,0 ∧ r/y + r/höhe <= 100,0; »Tab bringt den Fokus in die Sicht«).
+    }
+    ## ein Klick lässt den Bereich stehen, auch auf ein angeschnittenes Element
+    ui/BlätterZu(ui/Kennung(»bereich«); 20,0).
+    Bild(ui).
+    KlickBei(ui; 10,0; 5,0).
+    Bild(ui).
+    Bild(ui).
+    PrüfeWahr(Nahe(Stand(ui)/y; 20,0); »ein Klick blättert nicht«).
+    PrüfeWahr(SichtWeg(0,0; 20,0; 0,0; 100,0) == -8,0 ∧ SichtWeg(40,0; 20,0; 0,0; 100,0) == 0,0; »Rand vor dem Element«).
+    PrüfeWahr(SichtWeg(-50,0; 200,0; 0,0; 100,0) == 0,0 ∧ SichtWeg(50,0; 200,0; 0,0; 100,0) == 50,0; »größer als die Sicht«).
+}
+
+Tasten || (ui | *Wieland)
+{
+    Bild(ui).
+    Bild(ui).
+    s | *Blätterzustand = Stand(ui).
+    PrüfeWahr(s/max > 200,0 ∧ s/y == 0,0; »Bereich blättert«).
+    ## ohne Fokus und ohne Zeiger
+    Drücke(ui; /BildAb).
+    Bild(ui). Bild(ui).
+    PrüfeWahr(Nahe(s/y; 52,0); »Bild ab: eine Seite weniger ein Rest«).
+    Drücke(ui; /BildAuf).
+    Bild(ui). Bild(ui).
+    PrüfeWahr(Nahe(s/y; 0,0); »Bild auf«).
+    Drücke(ui; /Runter).
+    Bild(ui). Bild(ui).
+    PrüfeWahr(Nahe(s/y; 48,0); »Pfeil runter«).
+    Drücke(ui; /Ende).
+    Bild(ui). Bild(ui).
+    PrüfeWahr(Nahe(s/y; s/max); »Ende«).
+    Drücke(ui; /Pos1).
+    Bild(ui). Bild(ui).
+    PrüfeWahr(Nahe(s/y; 0,0); »Pos1«).
+    Drücke(ui; /Leertaste).
+    Bild(ui). Bild(ui).
+    PrüfeWahr(Nahe(s/y; 52,0); »Leertaste«).
+    Drücke(ui; /Leertaste; wahr).
+    Bild(ui). Bild(ui).
+    PrüfeWahr(Nahe(s/y; 0,0); »Umschalt+Leertaste«).
+    ## auf einem Knopf löst die Leertaste aus und blättert nicht
+    Drücke(ui; /Tabulator).
+    Bild(ui).
+    vorher | D32 = s/y.
+    Drücke(ui; /Leertaste).
+    Bild(ui). Bild(ui).
+    PrüfeWahr(s/y == vorher; »die Leertaste gehört dem Knopf«).
+}
+
+Weich || (ui | *Wieland)
+{
+    ui/palette/SetzeReduzierteBewegung(unwahr).
+    Bild(ui).
+    Bild(ui).
+    s | *Blätterzustand = Stand(ui).
+    ui/MausBewegt(50,0; 90,0).
+    Bild(ui).
+    ui/MausRad(0,0; -1,0).
+    Bild(ui).
+    Bild(ui).
+    PrüfeWahr(s/y > 0,0 ∧ s/y < 47,0; »das Rad springt nicht«).
+    halb | D32 = s/y.
+    Bild(ui).
+    PrüfeWahr(s/y > halb; »es läuft weiter«).
+    für 0..15 { Bild(ui). }
+    PrüfeWahr(Nahe(s/y; 48,0) ∧ s/rest_y == 0,0; »und kommt genau eine Raste weiter an«).
+    ## Gegenrichtung verwirft den Rest
+    ui/MausRad(0,0; -1,0).
+    Bild(ui).
+    ui/MausRad(0,0; 1,0).
+    für 0..20 { Bild(ui). }
+    PrüfeWahr(s/y < 48,0; »zurück beginnt sofort«).
+    ui/BlätterZu(ui/Kennung(»bereich«); 10,0).
+    Bild(ui).
+    PrüfeWahr(Nahe(s/y; 10,0); »BlätterZu springt«).
+}
+
+Bahn || (ui | *Wieland)
+{
+    Bild(ui).
+    Bild(ui).
+    s | *Blätterzustand = Stand(ui).
+    Drücke(ui; /Tabulator).
+    Bild(ui). Bild(ui).
+    fokus | Kennung = ui/fokus.
+    PrüfeWahr(s/leiste/breite > 0,0 ∧ s/daumen/höhe < 60,0; »Leiste und Daumen«).
+    KlickBei(ui; s/leiste/x + 4,0; 96,0).
+    Bild(ui). Bild(ui).
+    PrüfeWahr(Nahe(s/y; 52,0) ∧ ¬s/ziehen; »ein Druck in die Bahn blättert eine Seite«).
+    PrüfeWahr(ui/fokus == fokus; »und lässt den Fokus stehen«).
+    KlickBei(ui; s/leiste/x + 4,0; 1,0).
+    Bild(ui). Bild(ui).
+    PrüfeWahr(Nahe(s/y; 0,0); »über dem Daumen zurück«).
+}
+
+## ---------------------------------------------------------------------------
+## Ein Bereich nur mit Text ist selbst ein Halt, ein Textfeld behält seine Tasten
+## ---------------------------------------------------------------------------
+
+TextBild || (ui | *Wieland; t | *Textwirt; mit_feld | Bool)
+{
+    mit ui/Einzelbild(200,0; 100,0; 1,0; 0,016)
+    {
+        mit ui/Blätterbereich(ui/Kennung(»bereich«); { /breite = /Füllen; /höhe = /Füllen })
+        {
+            wenn mit_feld { ui/Textfeld(»Name«; t). }
+            ui/Blatt({ /breite = /Punkt(10,0); /höhe = /Punkt(400,0) }).
+        }
+    }
+}
+NurText || (ui | *Wieland)
+{
+    t | Textwirt = Textwirt/Neu().
+    final t/Freigeben().
+    für 0..2 { TextBild(ui; &t; unwahr). }
+    s | *Blätterzustand = Stand(ui).
+    Drücke(ui; /Tabulator).
+    für 0..2 { TextBild(ui; &t; unwahr). }
+    PrüfeWahr(ui/fokus == ui/Kennung(»bereich«); »Tab erreicht einen Bereich ohne Bedienelemente«).
+    Drücke(ui; /Runter).
+    für 0..2 { TextBild(ui; &t; unwahr). }
+    PrüfeWahr(Nahe(s/y; 48,0); »und die Pfeile blättern ihn«).
+    ui/BlätterZu(ui/Kennung(»bereich«); 0,0).
+    für 0..2 { TextBild(ui; &t; wahr). }
+    ui/FordereFokus(ui/Kennung(»Name«)).
+    für 0..2 { TextBild(ui; &t; wahr). }
+    Drücke(ui; /Leertaste).
+    Drücke(ui; /Runter).
+    für 0..2 { TextBild(ui; &t; wahr). }
+    PrüfeWahr(s/y == 0,0; »im Textfeld blättern Leertaste und Pfeile nicht«).
+    Drücke(ui; /BildAb).
+    für 0..2 { TextBild(ui; &t; wahr). }
+    PrüfeWahr(s/y > 0,0; »Bild ab schon«).
+}
+
+Lauf || (satz | *Schriftsatz; prüfung | (*Wieland))
+{
+    ui; g |= Wieland/Neu().
+    PrüfeWahr(g == /KeinFehler; »Kern«).
+    final ui/Freigeben().
+    ui/SetzeSchriften(satz).
+    ui/palette/SetzeReduzierteBewegung(wahr).
+    prüfung(&ui).
+}
+Ausführen || () -> G32
+{
+    einheit | Softwaregrafikeinheit = Softwaregrafikeinheit/Neu().
+    final einheit/Freigeben().
+    satz; f |= Schriftsatz/Neu(&einheit).
+    PrüfeWahr(f == /KeinFehler; »Schriften«).
+    final satz/Freigeben().
+    Lauf(&satz; FokusSichtbar).
+    Lauf(&satz; Tasten).
+    Lauf(&satz; Weich).
+    Lauf(&satz; Bahn).
+    Lauf(&satz; NurText).
+    #ausgabe 1618
+    ergo 0.
+}

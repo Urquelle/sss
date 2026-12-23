@@ -974,6 +974,7 @@ impl Wieland
                 /skalierung = ego/skalierung
             }).
             mdyn | *dyn Maler = m.
+            ego/MeldeZugang(plot_id; /Bereich; beschriftung).
             ego/Blatt({
                 /kennung = plot_id;
                 /interaktiv = wahr;
@@ -1579,6 +1580,7 @@ impl Wieland
         wenn MaßArt(b) == 0 { b = /Füllen. }
         h | Maß = stil/höhe.
         wenn MaßArt(h) == 0 { h = /Punkt(Max(ZEIT_KOPF_H + D32(sicht_feld/länge) * ZEIT_SPUR_H + 8,0; 140,0)). }
+        ego/MeldeZugang(id; /Bereich; beschriftung).
         ego/Blatt({
             /kennung = id;
             /interaktiv = wahr;

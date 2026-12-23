@@ -83,6 +83,25 @@ first) and a draggable bar; `BlätterZu` and `MacheSichtbar` move it from code. 
 also scrolls sideways, and `BlätternQuer(id; stil)` is a box that scrolls sideways only: a sideways wheel, Shift+wheel,
 its bar, or `BlätterZuX` move it.
 
+The keyboard reaches everything:
+
+- **Focus groups.** `mit ui/Fokusgruppe(»tools«) { … }` makes the focusable boxes in it one stop for `Tab`; the arrow
+  keys, `Pos1` and `Ende` move inside, and `Tab` returns to the selected or last used element. `{ /richtung = /Senkrecht }`
+  uses up and down. `Segmentauswahl`, `Register`, `Werkzeugleiste`, table headers and `Auswahlpunkt`s that share one
+  value are groups already. In your own box set `/gruppe = /Waagerecht` and mark the chosen child with `/gewählt = /An`.
+- **The view follows.** When `Tab`, an arrow key or `FordereFokus` moves the focus, every scroll area around it scrolls
+  just far enough. A mouse click never scrolls.
+- **Leftover keys scroll.** `BildAuf`, `BildAb`, `Pos1`, `Ende`, `Leertaste` and the arrow keys that no component took
+  scroll the innermost area around the focus that still has room, else the one under the pointer. A component that reads
+  typed text calls `ui/FangeTippen()` to keep them. A scroll area without any control is a `Tab` stop itself.
+- **The bar.** A press beside the thumb scrolls one page. Wheel and keys glide for 0.14 s, or jump with reduced motion.
+- **Handles.** Dividers (`Teiler`, docking) take the focus and move with the arrow keys, `Pos1` and `Ende`.
+  `Umschalt+Links` and `Umschalt+Rechts` on a header of a `Datenraster` change the column width.
+
+Components report what they are: with `ui/zugang_an = wahr`, `ui/HoleZugang(id)` gives the role and name of a box in this
+frame. Your own component calls `ui/MeldeZugang(id; /Knopf; name)`. `d/beispiel_wieland_tastatur.sss` reads its own
+interface aloud this way. There is no connection to screen readers yet.
+
 ## Layout
 
 The `Anordnung` is a small, predictable subset of flexbox and grid on a tree of boxes: `Spalte`, `Zeile` (with
@@ -324,8 +343,10 @@ mit ui/TextfeldKern(»Link##url«; &url; { /vorsatz = »https://« }; &erg)
 ```
 
 Overlays float above the main tree in their own layers, get input first and stay inside the view. `Auswahlfeld`
-opens a list under the field (`Hoch`, `Runter`, `Eingabe`, `Escape`, or a click). `Kurzinfo(ui/Kennung(…); text)` shows
-a tip when the pointer rests on its target for half a second. `Dialog` is a conditional `mit` frame: it is
+opens a list under the field (`Hoch`, `Runter`, `Pos1`, `Ende`, `Eingabe`, `Escape`, or a click); typing jumps to the
+next option that starts with it. `Kurzinfo(ui/Kennung(…); text)` shows a tip when the pointer rests on its target for half
+a second or keyboard focus stays there that long. `Escape` or a click closes it. A `Symbolknopf` shows its name without it.
+A `Register` that is too narrow for its tabs scrolls sideways and keeps the chosen tab in view. `Dialog` is a conditional `mit` frame: it is
 modal with a veil, traps the focus and closes with `Escape`, a click beside it or its cross unless it is `bindend`.
 The first control in it gets the focus (`ui/FordereFokus` in the block picks another), and closing gives the focus back
 to where it was. Long content scrolls, while buttons in `mit d/Fuß() { … }` stay in place. `Escape` always closes only the

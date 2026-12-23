@@ -1218,6 +1218,7 @@ XyDiagramm || (ui | *Wieland; beschriftung | Text; reihen_ein | []Diagrammreihe;
     mit ui/Spalte({ /breite = breite; /abstand = 12,0 })
     {
         wenn nr > 1 ∧ ¬stil/ohne_legende { DiagrammLegende(ui; namen; farben). }
+        ui/MeldeZugang(id; /Bereich; beschriftung).
         ui/Blatt({
             /kennung = id; /interaktiv = wahr; /fokussierbar = stellen > 0; /breite = /Füllen; /höhe = /Punkt(höhe);
             /dekor = DiagrammDekor(ui; &d/i); /maler = /Etwas(maler)
@@ -1655,6 +1656,7 @@ impl Wieland
         maler | *dyn Maler = m.
         mit ego/Zeile({ /umbruch = wahr; /abstand = 24,0 })
         {
+            ego/MeldeZugang(id; /Bereich; beschriftung).
             ego/Blatt({
                 /kennung = id; /interaktiv = wahr; /fokussierbar = n > 0; /breite = /Punkt(größe); /höhe = /Punkt(größe);
                 /dekor = DiagrammDekor(ego; &d/i); /maler = /Etwas(maler)

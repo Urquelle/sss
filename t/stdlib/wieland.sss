@@ -606,6 +606,8 @@ BlätternPrüfen || ()
 {
     ui; fehler |= Wieland/Neu().
     final ui/Freigeben().
+    ## sonst liefe das Rad über mehrere Einzelbilder aus (t/stdlib/wieland_bedienung_blättern.sss)
+    ui/palette/SetzeReduzierteBewegung(wahr).
     bereich | Kennung = ui/Kennung(»liste«).
     zeilen | [10]Kennung.
     für i | 0..10 { zeilen[i] = ui/KennungAus(bereich; »zeile«) + N64(i). }

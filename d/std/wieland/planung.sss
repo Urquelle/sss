@@ -276,6 +276,7 @@ impl KanbanSpaltenRahmen
             rb = 1,5.
         }
 
+        ego/ui/MeldeZugang(cid; /Bereich; »Karte«).
         ui/anordnung/Öffne({
             /art = /Spalte;
             /breite = /Füllen;
@@ -377,6 +378,7 @@ impl KanbanRahmen
 
         ## Karten-Liste im Blätterbereich der Spalte
         bid | Kennung = KennungNr(ui/KennungAus(ego/basis; »scroll«); N64(nr)).
+        ui/MeldeZugang(bid; /Bereich; »Karten«).
         ui/anordnung/Öffne({
             /art = /Spalte;
             /breite = /Füllen;
@@ -1360,6 +1362,7 @@ impl Wieland
         wenn MaßArt(b) == 0 { b = /Füllen. }
         h | Maß = stil/höhe.
         wenn MaßArt(h) == 0 { h = /Punkt(440,0). }
+        ego/MeldeZugang(id; /Bereich; beschriftung).
         ego/Blatt({
             /kennung = id;
             /interaktiv = wahr;
@@ -1509,6 +1512,7 @@ impl Wieland
             zell_h | D32 = stil/zellhöhe.
             wenn schmal { zell_h = 44,0. }
 
+            ego/MeldeZugang(raster_id; /Bereich; beschriftung).
             mit ego/Spalte({ /breite = /Füllen; /abstand = 4,0; /kennung = raster_id; /interaktiv = wahr; /fokussierbar = wahr })
             {
                 für w | 0..N64(wochen)
@@ -1985,6 +1989,7 @@ impl Wieland
         wenn MaßArt(b) == 0 { b = /Füllen. }
         h | Maß = stil/höhe.
         wenn MaßArt(h) == 0 { h = /Punkt(Max(GANTT_KOPF_H + D32(aufgaben/länge) * GANTT_ZEILE_H + 8,0; 140,0)). }
+        ego/MeldeZugang(id; /Bereich; beschriftung).
         ego/Blatt({
             /kennung = id;
             /interaktiv = wahr;

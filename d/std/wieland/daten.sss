@@ -194,6 +194,7 @@ impl Wieland
                       -> VirtuelleListenRahmen
     {
         id | Kennung = ego/Kennung(beschriftung).
+        ego/MeldeZugang(id; /Bereich; beschriftung).
         erste; letzte |= ego/VirtuellerAusschnitt(id; anzahl; zeilenhöhe).
         breite | Maß = stil/breite.
         wenn breite == /Passend { breite = /Füllen. }
@@ -251,7 +252,8 @@ TabellenStil || schablone
     gestreift | Bool.
     ##* Niedrigere Zeilen (32 statt 40 Punkte)
     kompakt | Bool.
-    ##* Zeilen lassen sich anklicken und mit der Tastatur wählen (`Zeile` meldet es)
+    ##* Zeilen lassen sich anklicken und mit der Tastatur wählen (`Zeile` meldet es): Tab führt zur gewählten, Hoch und
+    ##* Runter von Zeile zu Zeile, Eingabe- oder Leertaste wählt
     wählbar | Bool.
     ##* Ohne eigene Fläche, Rahmen und Rundung (Kopfband, Linien und Fokusringe bleiben)
     schlicht | Bool.
@@ -325,7 +327,7 @@ impl TabellenRahmen
     }
 
     ##* Beginnt eine Zeile und öffnet sie mit `kennung`, Füllung und Rand
-    ÖffneZeile || (*ego; kennung | Kennung; aktiv | Bool; fokussierbar | Bool; füllung | Farbe; i | Interaktion)
+    ÖffneZeile || (*ego; kennung | Kennung; aktiv | Bool; gewählt | Bool; füllung | Farbe; i | Interaktion)
     {
         ui | *Wieland = ego/ui.
         ego/SchließeZeile().
@@ -342,7 +344,7 @@ impl TabellenRahmen
         }
         k | Kastenstil = {
             /art = /Zeile; /quer = /Dehnen; /breite = /Füllen; /min_höhe = ego/ZeilenHöhe();
-            /kennung = kennung; /interaktiv = aktiv; /fokussierbar = fokussierbar;
+            /kennung = kennung; /interaktiv = aktiv; /fokussierbar = aktiv; /gewählt = Schaltstellung/Von(gewählt);
             /dekor = { /füllung = füllung; /rand_farbe = rand; /rand_breite = rb; /radius = 4,0 }
         }.
         ui/anordnung/Öffne(k).
@@ -370,7 +372,8 @@ impl TabellenRahmen
             wenn h > 0,0 { füllung = FarbeMischen(füllung; ui/Farbe(/Schweben); h). }
         }
         wenn stil/gewählt { füllung = ui/Farbe(/AkzentLeise). }
-        ego/ÖffneZeile(id; aktiv; aktiv; füllung; i).
+        wenn ui/zugang_an ∧ aktiv { ui/MeldeZugang(id; /Zeile; TextFormat(ui; »Zeile {}«; ego/daten_nr)). }
+        ego/ÖffneZeile(id; aktiv; stil/gewählt; füllung; i).
         ego/winkel = unwahr.
         ergo i/geklickt.
     }
@@ -406,7 +409,8 @@ impl TabellenRahmen
         }
         h | D32 = ui/Schweben(id; i/schwebt).
         füllung | Farbe = FarbeMischen(ui/Farbe(/FlächeGedämpft); ui/Farbe(/Schweben); h).
-        ego/ÖffneZeile(id; aktiv; aktiv; füllung; i).
+        wenn ui/zugang_an ∧ aktiv { ui/MeldeZugang(id; /Zeile; TextFormat(ui; »Gruppe {}«; ego/gruppen_nr)). }
+        ego/ÖffneZeile(id; aktiv; stil/gewählt; füllung; i).
         ## die Streifen beginnen nach jeder Gruppe neu
         ego/streifen = 0.
         ego/winkel = wahr.
@@ -501,6 +505,7 @@ impl Wieland
         wenn ¬stil/schlicht { kopf_radius = t/radius_feld - 1,0. }
         kopf | Kastenstil = {
             /art = /Zeile; /quer = /Dehnen; /breite = /Füllen; /höhe = /Punkt(34,0);
+            /kennung = ego/KennungAus(körper; »köpfe«); /gruppe = /Waagerecht;
             /dekor = { /füllung = ego/Farbe(/FlächeGedämpft); /radius = kopf_radius; /rundung = /Oben }
         }.
         mit ego/Kasten(kopf)
@@ -545,6 +550,7 @@ impl Wieland
                     rb = 2,0.
                 }
                 schrift | Farbe = FarbeMischen(ego/Farbe(/TextSekundär); ego/Farbe(/Vordergrund); h).
+                ego/MeldeZugang(hid; /Spaltenkopf; sp/titel).
                 k | Kastenstil = {
                     /art = /Zeile; /quer = /Mitte; /breite = breite; /min_breite = kleinste; /haupt = LageVon(sp/ausrichtung); /abstand = 4,0;
                     /innen = { /anfang = 12,0; /ende = 12,0 }; /beschneiden = wahr;
@@ -563,19 +569,22 @@ impl Wieland
             }
         }
         ego/Blatt({ /breite = /Füllen; /höhe = /Punkt(1,0); /dekor = { /füllung = ego/Farbe(/RahmenLeise) } }).
-        ## der Körper
+        ## der Körper; wählbare Zeilen sind für Tab ein Halt
+        zeilengruppe | Laufrichtung = /Keine.
+        wenn stil/wählbar { zeilengruppe = /Senkrecht. }
         wenn stil/höhe != /Passend
         {
             erg/blättert = wahr.
+            ego/MeldeZugang(körper; /Bereich; beschriftung).
             ks | Kastenstil = {
-                /art = /Spalte; /breite = /Füllen; /höhe = /Füllen; /blättern = wahr; /kennung = körper;
+                /art = /Spalte; /breite = /Füllen; /höhe = /Füllen; /blättern = wahr; /kennung = körper; /gruppe = zeilengruppe;
                 /blättern_y = Zustand(ego; Blätterzustand; körper)/y
             }.
             ego/anordnung/Öffne(ks).
         }
         sonst
         {
-            ego/anordnung/Öffne({ /art = /Spalte; /breite = /Füllen }).
+            ego/anordnung/Öffne({ /art = /Spalte; /breite = /Füllen; /kennung = körper; /gruppe = zeilengruppe }).
         }
         ergo erg.
     }
@@ -634,11 +643,6 @@ DatenrasterStil || schablone
     namen | Option[*dyn Namensquelle].
 }
 
-## So viele Bytes merkt sich die Tippsuche
-TIPP_MAX || 64.
-## So lange gehört ein weiteres Zeichen zum selben Wort, in Sekunden
-TIPP_ZEIT || 1,0.
-
 DatenrasterZustand || schablone
 {
     breiten | [32]D32.
@@ -657,15 +661,10 @@ DatenrasterZustand || schablone
     bearb_fokus | Bool.
     bearb_neu | Bool.
     puffer | Textwirt.
-    ##* Was zuletzt getippt wurde und wann
-    tipp | [64]N8.
-    tipp_länge | N64.
-    tipp_zeit | D64.
+    tippwort | Tippwort.
     ##* Das Kontextmenü: das Einzelbild des letzten Aufrufs von `r/Kontextmenü` und die Zeile plus 1, für die es offen ist
     menü_bild | N64.
     menü_zeile | N64.
-    ##* Der Spaltenkopf, der zuletzt den sichtbaren Fokus hatte
-    kopf_fokus | Kennung.
 }
 
 DatenrasterFreigeben || (z | *DatenrasterZustand)
@@ -828,40 +827,20 @@ impl Wieland
     ##* Zeichen sucht hinter dem Cursor weiter, ein längeres Wort ab ihm. -1 ohne neue Zeichen oder ohne Treffer.
     TippSuche || (*ego; z | *DatenrasterZustand; anzahl | N64; quelle | *dyn Namensquelle) -> G64
     {
-        neu | Bool = unwahr.
-        wenn ego/zeit - z/tipp_zeit > D64(TIPP_ZEIT) { z/tipp_länge = 0. }
-        für i | 0..ego/eingabe/zeichen/länge
-        {
-            c | Zeichen = ego/eingabe/zeichen[N64(i)].
-            ## die Leertaste schaltet die Auswahl
-            wenn c <= 32 { weiter. }
-            tw | Textwirt = Textwirt/Neu(&ego/arena).
-            tw/AnhängenZeichen(c).
-            t | Text = tw/AlsText().
-            wenn z/tipp_länge + t/länge <= TIPP_MAX
-            {
-                für j | 0..t/länge { z/tipp[z/tipp_länge + N64(j)] = t/daten[N64(j)]. }
-                z/tipp_länge += t/länge.
-            }
-            neu = wahr.
-        }
-        wenn ¬neu ∨ anzahl == 0 { ergo -1. }
-        ego/eingabe/zeichen/länge = 0.
-        z/tipp_zeit = ego/zeit.
-        wort | Text = BytesAlsText(z/tipp[..z/tipp_länge]).
+        ## die Leertaste schaltet die Auswahl
+        wenn ¬ego/NimmTippwort(&z/tippwort) ∨ anzahl == 0 { ergo -1. }
         start | N64 = z/cursor.
-        wenn start > 0 ∧ wort/ZeichenZahl() > 1 { start -= 1. }
+        wenn start > 0 ∧ z/tippwort/IstWort() { start -= 1. }
         für j | 0..anzahl
         {
             r | N64 = (start + N64(j)) % anzahl.
-            name | Text = quelle/Name(r).
-            wenn name/länge >= wort/länge ∧ name/Teiltext(0; wort/länge)/Enthält(wort; /GroßKleinschreibungIgnorieren) { ergo G64(r). }
+            wenn z/tippwort/Passt(quelle/Name(r)) { ergo G64(r). }
         }
         ergo -1.
     }
 
     ##* Ein Raster für sehr viele Zeilen: nur die Zeilen im Blick entstehen (gleich hoch), der Kopf bleibt stehen. Die Kante
-    ##* eines Kopfs zieht die Breite der Spalte (Doppelklick: zurück), ein Klick auf einen sortierbaren Kopf ändert
+    ##* eines Kopfs zieht die Breite der Spalte (Doppelklick: zurück; auf dem Kopf Umschalt+Links und Umschalt+Rechts), ein Klick auf einen sortierbaren Kopf ändert
     ##* `sortierung`. Mit `auswahl` wählen Zeilen wie in einer Tabellenkalkulation: Klick, Umschalt+Klick für einen Bereich,
     ##* Strg+Klick schaltet um, Strg+A wählt alle, Escape keine; Hoch/Runter, Bild auf/ab, Pos1 und Ende bewegen den Cursor
     ##* (mit Umschalt den Bereich, mit Strg ohne zu wählen), die Leertaste schaltet die Zeile um. Eingabetaste oder
@@ -1189,6 +1168,7 @@ impl Wieland
         ego/BlätternQuer(quer; { /art = /Spalte; /breite = /Füllen; /höhe = /Füllen }).
         ego/RasterKopf(&erg; stil).
         ego/Blatt({ /breite = /Füllen; /höhe = /Punkt(1,0); /dekor = { /füllung = ego/Farbe(/RahmenLeise) } }).
+        ego/MeldeZugang(körper; /Bereich; beschriftung).
         ks | Kastenstil = {
             /art = /Spalte; /breite = /Füllen; /höhe = /Füllen; /blättern = wahr; /kennung = körper;
             /fokussierbar = wahr; /interaktiv = wahr;
@@ -1226,6 +1206,7 @@ impl Wieland
         kopf_radius | D32 = t/radius_feld - 1,0.
         kopf | Kastenstil = {
             /art = /Zeile; /quer = /Dehnen; /breite = /Füllen; /höhe = /Punkt(34,0); /beschneiden = wahr;
+            /kennung = ego/KennungAus(r/körper; »köpfe«); /gruppe = /Waagerecht;
             /dekor = { /füllung = ego/Farbe(/FlächeGedämpft); /radius = kopf_radius; /rundung = /Oben }
         }.
         mit ego/Kasten(kopf)
@@ -1287,6 +1268,20 @@ impl Wieland
                         }
                     }
                     sonst wenn z/zieh_spalte == G32(n) + 1 { z/zieh_spalte = 0. }
+                    ## mit der Tastatur: Umschalt und die Pfeiltasten auf dem Kopf
+                    wenn ego/HatFokus(hid)
+                    {
+                        schmaler | Bool = ego/NimmKürzel({ /taste = ego/Pfeil(/Links); /umschalt = wahr }).
+                        breiter | Bool = ego/NimmKürzel({ /taste = ego/Pfeil(/Rechts); /umschalt = wahr }).
+                        wenn schmaler ∨ breiter
+                        {
+                            wenn schmaler { b = Max(b - GRIFF_SCHRITT; 40,0). }
+                            sonst { b += GRIFF_SCHRITT. }
+                            z/breiten[N64(n)] = b.
+                            z/breiten_gesetzt[N64(n)] = wahr.
+                            ego/Animiert().
+                        }
+                    }
                 }
                 ## sortieren
                 sortierbar | Bool = sp/sortierbar.
@@ -1313,7 +1308,9 @@ impl Wieland
                     /Nichts => { sortierbar = unwahr. }
                 }
                 i | Interaktion = {}.
-                wenn sortierbar { i = ego/Interagiere(hid). }
+                halt | Bool = sortierbar ∨ ¬sp/feste_breite.
+                wenn halt { i = ego/Interagiere(hid). }
+                ego/MeldeZugang(hid; /Spaltenkopf; sp/titel).
                 h | D32 = 0,0.
                 wenn sortierbar { h = ego/Schweben(hid; i/schwebt). }
                 rand | Farbe = {}.
@@ -1322,18 +1319,11 @@ impl Wieland
                 {
                     rand = ego/Farbe(/Fokusring).
                     rb = 2,0.
-                    ## Tab kann auf einen Kopf außerhalb des Blicks führen
-                    wenn z/kopf_fokus != hid
-                    {
-                        z/kopf_fokus = hid.
-                        ego/SpalteZeigen(r; N64(n)).
-                    }
                 }
-                sonst wenn z/kopf_fokus == hid { z/kopf_fokus = 0. }
                 schrift | Farbe = FarbeMischen(ego/Farbe(/TextSekundär); ego/Farbe(/Vordergrund); h).
                 k | Kastenstil = {
                     /art = /Zeile; /quer = /Mitte; /breite = /Punkt(b); /abstand = 4,0;
-                    /innen = { /anfang = 10,0 }; /kennung = hid; /interaktiv = sortierbar; /fokussierbar = sortierbar;
+                    /innen = { /anfang = 10,0 }; /kennung = hid; /interaktiv = sortierbar; /fokussierbar = halt;
                     /dekor = { /füllung = MitAlpha(ego/Farbe(/Schweben); h); /rand_farbe = rand; /rand_breite = rb; /radius = 4,0 }
                 }.
                 mit ego/Kasten(k)

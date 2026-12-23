@@ -624,6 +624,7 @@ impl Wieland
             /hervorhebungen = KopiereFeld(ego; stil/hervorhebungen)
         }).
         maler | *dyn Maler = daten.
+        ego/MeldeZugang(id; /Textfeld; beschriftung).
         k | Kastenstil = {
             /art = /Zeile; /breite = stil/breite; /höhe = /Punkt(lh * D32(zeilen) + 16,0);
             /innen = { /anfang = 10,0; /ende = 10,0; /oben = 8,0; /unten = 8,0 };
@@ -948,6 +949,7 @@ impl Wieland
                     sonst => {}
                 }
             }
+            ego/FangeTippen().
             für j | 0..ego/eingabe/zeichen/länge
             {
                 ego/CodeAnhängen(code; ego/eingabe/zeichen[N64(j)]; stil; stellen).
@@ -959,6 +961,7 @@ impl Wieland
         ## die Zellen
         inhalt | Text = ego/KopiereText(code/AlsText()).
         rb | D32 = 1,0.
+        ego/MeldeZugang(id; /Textfeld; beschriftung).
         k | Kastenstil = { /art = /Zeile; /quer = /Mitte; /abstand = 8,0; /kennung = id; /interaktiv = aktiv; /fokussierbar = aktiv }.
         mit ego/Kasten(k)
         {
@@ -1274,6 +1277,7 @@ impl Wieland
             schrift = MitAlpha(schrift; 0,5).
             zeichen = MitAlpha(zeichen; 0,5).
         }
+        ego/MeldeZugang(id; /Auswahlfeld; beschriftung).
         k | Kastenstil = {
             /art = /Zeile; /quer = /Mitte; /breite = stil/breite; /höhe = /Punkt(SteuerHöhe(stil/größe; t));
             /innen = { /anfang = 12,0; /ende = 10,0 }; /abstand = 8,0;

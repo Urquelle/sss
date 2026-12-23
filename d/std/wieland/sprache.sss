@@ -196,6 +196,7 @@ impl Wieland
         maler | *dyn Maler = Bilddaten(ego; SprachwelleInhalt; inhalt).
         breite | Maß = stil/breite.
         wenn MaßArt(breite) == 0 { breite = /Füllen. }
+        ego/MeldeZugang(id; /Bereich; beschriftung).
         ego/Blatt({
             /breite = breite; /höhe = /Punkt(raster * 14,0); /kennung = id; /interaktiv = spielbar; /fokussierbar = spielbar; /maler = /Etwas(maler)
         }).
@@ -262,6 +263,7 @@ impl Wieland
                     wenn pi/geklickt { notiz/läuft = ¬notiz/läuft. erg/umgeschaltet = wahr. }
                     symbol | SymbolArt = /Abspielen.
                     wenn notiz/läuft { symbol = /Pause. }
+                    ego/MeldeZugang(pid; /Knopf; beschriftung).
                     mit ego/Zeile({
                         /kennung = pid; /interaktiv = wahr; /fokussierbar = wahr; /breite = /Punkt(32,0); /höhe = /Punkt(32,0); /haupt = /Mitte; /quer = /Mitte;
                         /dekor = {
@@ -302,6 +304,7 @@ impl Wieland
         text | Text = »1×«.
         wenn *tempo > 1,25 { text = »1,5×«. }
         wenn *tempo > 1,75 { text = »2×«. }
+        ego/MeldeZugang(id; /Knopf; »Tempo«).
         mit ego/Zeile({
             /kennung = id; /interaktiv = wahr; /fokussierbar = wahr; /breite = /Punkt(36,0); /höhe = /Punkt(ZIEL_MIN); /haupt = /Mitte; /quer = /Mitte;
             /dekor = {

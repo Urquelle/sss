@@ -346,6 +346,7 @@ impl Wieland
         {
             mit ego/Zeile({ /breite = /Füllen; /quer = /Mitte; /abstand = 8,0 })
             {
+                ego/MeldeZugang(id; /Schieberegler; beschriftung).
                 ego/Blatt({
                     /breite = /Füllen; /höhe = /Punkt(24,0); /min_breite = 80,0; /kennung = id; /interaktiv = ¬stil/deaktiviert;
                     /fokussierbar = ¬stil/deaktiviert; /maler = /Etwas(maler)
@@ -463,6 +464,7 @@ impl Wieland
         {
             mit ego/Zeile({ /breite = /Füllen; /quer = /Mitte; /abstand = 8,0 })
             {
+                ego/MeldeZugang(id; /Schieberegler; beschriftung).
                 ego/Blatt({
                     /breite = /Füllen; /höhe = /Punkt(24,0); /min_breite = 80,0; /kennung = id; /interaktiv = ¬stil/deaktiviert;
                     /fokussierbar = ¬stil/deaktiviert; /maler = /Etwas(maler)
@@ -539,7 +541,7 @@ impl Wieland
         {
             mit ego/Zeile({ /breite = /Füllen; /quer = /Mitte; /abstand = 8,0 })
             {
-                mit ego/Zeile({ /breite = /Füllen; /höhe = /Punkt(höhe) })
+                mit ego/Zeile({ /breite = /Füllen; /höhe = /Punkt(höhe); /kennung = ego/KennungAus(id; »farben«); /gruppe = /Waagerecht })
                 {
                     für k | 0..farben/länge { ego/Palettenfarbe(id; k; farben; gesperrt; höhe; &erg). }
                 }
@@ -575,11 +577,6 @@ impl Wieland
         id | Kennung = KennungNr(basis; k).
         i | Interaktion = ego/Bediene(id).
         wenn i/geklickt ∧ k < gesperrt/länge { gesperrt[k] = ¬gesperrt[k]. erg/geändert = wahr. ego/Animiert(). }
-        wenn i/fokussiert
-        {
-            wenn ego/NimmTaste(ego/Pfeil(/Links)) ∧ k > 0 { ego/FordereFokus(KennungNr(basis; k - 1)). }
-            sonst wenn ego/NimmTaste(ego/Pfeil(/Rechts)) ∧ k + 1 < n { ego/FordereFokus(KennungNr(basis; k + 1)). }
-        }
         h | D32 = ego/Schweben(id; i/schwebt ∨ i/fokus_sichtbar).
         fest | Bool = k < gesperrt/länge ∧ gesperrt[k].
         dekor | Dekor = { /füllung = farben[k]; /radius = t/radius_steuerung; /rundung = /Keine }.
@@ -588,6 +585,7 @@ impl Wieland
         wenn n == 1 { dekor/rundung = /Ringsum. }
         schrift | Farbe = SchriftAuf(farben[k]).
         wenn i/fokus_sichtbar { dekor/rand_farbe = schrift. dekor/rand_breite = 2,0. }
+        ego/MeldeZugang(id; /Knopf; FarbeText(ego; farben[k])).
         mit ego/Zeile({
             /kennung = id; /interaktiv = wahr; /fokussierbar = wahr; /breite = /Anteil(1,0 + h * 0,9); /höhe = /Punkt(höhe); /haupt = /Mitte;
             /quer = /Mitte; /abstand = 4,0; /beschneiden = wahr; /dekor = dekor
@@ -687,32 +685,29 @@ impl Wieland
         alt | G32 = *stand.
         mit ego/Reglerkasten(beschriftung; anzeige; stil/form)
         {
-            mit ego/Zeile({ /breite = /Füllen; /umbruch = wahr; /abstand = 4,0 })
+            mit ego/Zeile({
+                /breite = /Füllen; /umbruch = wahr; /abstand = 4,0; /kennung = ego/KennungAus(id; »zellen«); /gruppe = /Waagerecht
+            })
             {
                 für k | 0..n
                 {
                     v | Seitenverhältnis = { /name = »Eigenes« }.
                     wenn N64(k) < alle/länge { v = alle[N64(k)]. }
-                    wenn ego/Verhältniszelle(id; k; n; v; neu == k) { *stand = k. ego/Animiert(). }
+                    wenn ego/Verhältniszelle(id; k; v; neu == k) { *stand = k. ego/Animiert(). }
                 }
             }
         }
         ergo *stand != alt.
     }
 
-    ## Eine Wahlmöglichkeit; `wahr`, wenn sie gewählt werden soll. Mit den Pfeiltasten geht der Fokus zur Nachbarin mit.
-    Verhältniszelle || (*ego; basis | Kennung; k | G32; n | G32; v | Seitenverhältnis; an | Bool) -> Bool
+    ## Eine Wahlmöglichkeit; `wahr`, wenn sie gewählt werden soll.
+    Verhältniszelle || (*ego; basis | Kennung; k | G32; v | Seitenverhältnis; an | Bool) -> Bool
     {
         t | *Farbtafel = ego/Maße().
         id | Kennung = KennungNr(basis; N64(k)).
         i | Interaktion = ego/Bediene(id).
-        erg | Bool = i/geklickt.
-        wenn i/fokussiert
-        {
-            wenn ego/NimmTaste(ego/Pfeil(/Links)) ∧ k > 0 { ego/FordereFokus(KennungNr(basis; N64(k - 1))). ego/Animiert(). }
-            sonst wenn ego/NimmTaste(ego/Pfeil(/Rechts)) ∧ k + 1 < n { ego/FordereFokus(KennungNr(basis; N64(k + 1))). ego/Animiert(). }
-            sonst wenn i/fokus_sichtbar ∧ ¬an { erg = wahr. }
-        }
+        ## in der Gruppe folgt die Wahl den Pfeiltasten
+        erg | Bool = ¬an ∧ (i/geklickt ∨ ego/gruppen_schritt == id).
         strich | Farbe = FarbeMischen(ego/Farbe(/TextGedämpft); ego/Farbe(/Vordergrund); ego/Schweben(id; i/schwebt)).
         füllung | Farbe = {}.
         fläche | Farbe = MitAlpha(ego/Farbe(/Schweben); ego/Schweben(id; i/schwebt)).
@@ -726,8 +721,9 @@ impl Wieland
         m | *dyn Maler = Bilddaten(ego; VerhältnisMaler; maler).
         name | Text = v/name.
         wenn name/länge == 0 { name = TextFormat(ego; »{}:{}«; v/breite; v/höhe). }
+        ego/MeldeZugang(id; /Option; name).
         mit ego/Spalte({
-            /kennung = id; /interaktiv = wahr; /fokussierbar = wahr; /min_breite = 54,0; /quer = /Mitte; /abstand = 6,0; /innenabstand = 6,0;
+            /kennung = id; /interaktiv = wahr; /fokussierbar = wahr; /gewählt = Schaltstellung/Von(an); /min_breite = 54,0; /quer = /Mitte; /abstand = 6,0; /innenabstand = 6,0;
             /dekor = { /füllung = fläche; /radius = t/radius_steuerung; /rand_farbe = rand; /rand_breite = 2,0 }
         })
         {
@@ -848,6 +844,7 @@ impl Wieland
             rand | Farbe = ego/Farbe(/Rahmen).
             rb | D32 = 1,0.
             wenn i/fokus_sichtbar { rand = ego/Farbe(/Fokusring). rb = 2,0. }
+            ego/MeldeZugang(feld; /Textfeld; beschriftung).
             mit ego/Zeile({
                 /breite = /Füllen; /quer = /Mitte; /abstand = 4,0; /höhe = /Punkt(t/höhe_mittel); /innen = { /anfang = 12,0; /ende = 4,0 };
                 /kennung = feld; /interaktiv = wahr; /fokussierbar = wahr;
@@ -896,6 +893,7 @@ impl Wieland
                 }).
                 wrand | Farbe = {}.
                 wenn wi/fokus_sichtbar { wrand = ego/Farbe(/Fokusring). }
+                ego/MeldeZugang(wid; /Knopf; »Würfeln«).
                 mit ego/Zeile({
                     /kennung = wid; /interaktiv = ¬*fest; /fokussierbar = ¬*fest; /breite = /Punkt(28,0); /höhe = /Punkt(28,0); /haupt = /Mitte; /quer = /Mitte;
                     /dekor = {
@@ -1037,6 +1035,7 @@ impl Wieland
         }).
         mit ego/Reglerkasten(beschriftung; »«; stil/form)
         {
+            ego/MeldeZugang(id; /Schieberegler; beschriftung).
             ego/Blatt({ /kennung = id; /interaktiv = ¬stil/deaktiviert; /fokussierbar = ¬stil/deaktiviert; /breite = /Füllen; /höhe = /Punkt(52,0); /maler = /Etwas(maler) }).
         }
         ergo *anteil != vorher.

@@ -365,6 +365,7 @@ impl Wieland
                 rb = 2,0.
             }
             wenn i/geklickt { wahl = G64(nr). }
+            ego/MeldeZugang(sid; /Verweis; stufen[nr]/name).
             k | Kastenstil = {
                 /art = /Zeile; /quer = /Mitte; /höhe = /Punkt(t/höhe_klein - 8,0); /innen = { /anfang = 6,0; /ende = 6,0 };
                 /kennung = sid; /interaktiv = wahr; /fokussierbar = wahr;
@@ -1089,6 +1090,7 @@ impl Wieland
                         rand = ego/Farbe(/Fokusring).
                         rb = 2,0.
                     }
+                    ego/MeldeZugang(oid; /Verweis; o/name).
                     k | Kastenstil = {
                         /art = /Zeile; /quer = /Mitte; /breite = /Füllen; /höhe = /Punkt(t/höhe_klein - 2,0); /abstand = 8,0;
                         /innen = { /anfang = 10,0; /ende = 8,0 }; /kennung = oid; /interaktiv = wahr; /fokussierbar = wahr;

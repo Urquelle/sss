@@ -1,0 +1,83 @@
+
+## Beispielprogramm: std/wieland — bedienen ohne Maus: Fokusgruppe, Auswahlpunkte und Blättern, ohne Fenster
+## Aufruf: e/sss d/beispiel_wieland_tastatur.sss
+##
+## Drei Symbolknöpfe in einer `Fokusgruppe` und drei Auswahlpunkte sind für Tab je ein Halt; darin führen die Pfeiltasten.
+## Bereiche blättern von selbst zum Fokus, und was keine Komponente nimmt (Bild ab, Pos1, Ende), blättert. Mit `zugang_an`
+## nennt der Kern Rolle und Namen dessen, was gerade den Fokus hat: So liest das Programm hier seine eigene Oberfläche vor.
+
+#import "std/wieland.sss".
+#import "std/grafik/software.sss".
+#import "std/fenster.sss".
+#import "std/speicher.sss".
+#import "std/ea.sss".
+#import "std/text.sss".
+
+Bild || (ui | *Wieland; ausrichtung | *G32)
+{
+    ## Zwei Einzelbilder: was das erste auslöst, zeigt das zweite
+    für 0..2
+    {
+        mit ui/Einzelbild(220,0; 120,0; 1,0; 0,05)
+        {
+            mit ui/Blätterbereich(ui/Kennung(»seite«); { /breite = /Füllen; /höhe = /Füllen; /innenabstand = 8,0; /abstand = 8,0; /quer = /Anfang })
+            {
+                mit ui/Fokusgruppe(»Werkzeuge«; { /kasten = { /abstand = 2,0 } })
+                {
+                    ui/Symbolknopf(»Fett«; /Fett).
+                    ui/Symbolknopf(»Kursiv«; /Kursiv).
+                    ui/Symbolknopf(»Unterstrichen«; /Unterstrichen).
+                }
+                ui/Auswahlpunkt(»Links«; ausrichtung; 0).
+                ui/Auswahlpunkt(»Mitte«; ausrichtung; 1).
+                ui/Auswahlpunkt(»Rechts«; ausrichtung; 2).
+                ui/Knopf(»Speichern«).
+            }
+        }
+    }
+}
+
+Zeige || (ui | *Wieland; taste | Text; ausrichtung | G32)
+{
+    s | *Blätterzustand = Zustand(ui; Blätterzustand; ui/Kennung(»seite«)).
+    weiche ui/HoleZugang(ui/fokus)
+    {
+        /Etwas(z) => { AusgabeZeile(»{}: {}, Ausrichtung {}, geblättert {:.0}«; taste; z/name; ausrichtung; s/y). }
+        /Nichts => { AusgabeZeile(»{}: kein Fokus, geblättert {:.0}«; taste; s/y). }
+    }
+}
+
+Ausführen || () -> G32
+{
+    ## Ohne Haldenwirt (so läuft das Beispiel auch in WebAssembly): eine feste Arena für alles
+    speicher | [917504]N8.
+    arena | Arenawirt = Arenawirt/Neu(speicher).
+    mit umgebung/speicherwirt = &arena
+    {
+        einheit | Softwaregrafikeinheit = Softwaregrafikeinheit/Neu().
+        final einheit/Freigeben().
+        satz; f |= Schriftsatz/Neu(&einheit).
+        wenn f/IstNio() { ergo 1. }
+        final satz/Freigeben().
+        satz/seitengröße = 64.
+        ui; g |= Wieland/Neu().
+        wenn g/IstNio() { ergo 2. }
+        final ui/Freigeben().
+        ui/SetzeSchriften(&satz).
+        ## Blättern ohne Übergang, damit jede Zeile den Endstand zeigt
+        ui/palette/SetzeReduzierteBewegung(wahr).
+        ui/zugang_an = wahr.
+
+        ausrichtung | G32 = 0.
+        Bild(&ui; &ausrichtung).
+        tasten | [8]Taste = { Taste/Tabulator; Taste/Rechts; Taste/Tabulator; Taste/Runter; Taste/Runter; Taste/Tabulator; Taste/Pos1; Taste/BildAb }.
+        namen | [8]Text = { »Tab«; »Rechts«; »Tab«; »Runter«; »Runter«; »Tab«; »Pos1«; »Bild ab« }.
+        für i | 0..8
+        {
+            ui/TasteGedrückt({ /taste = tasten[i] }).
+            Bild(&ui; &ausrichtung).
+            Zeige(&ui; namen[i]; ausrichtung).
+        }
+    }
+    ergo 0.
+}

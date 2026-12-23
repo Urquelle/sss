@@ -214,6 +214,15 @@ Dazu im Kern:
 - **Übergang:** Das Mausrad läuft in 0,14 s aus, bei reduzierter Bewegung sofort.
 - **Register:** Zu viele Tabs blättern seitlich, der gewählte ist immer sichtbar.
 
+*Umgesetzt mit `sss-h38z.8`,* geprüft in `t/stdlib/wieland_bedienung_tastatur.sss` und `wieland_bedienung_blättern.sss`. Mit Tab durch alle 14 Galerieseiten (1000 × 700, ohne Fenster gemessen) lag der Fokus vorher 168-mal nicht ganz in der Sicht, jetzt nie. Festlegungen dabei:
+
+- `Laufrichtung` steht am Kasten (`Kastenstil/gruppe`), `gewählt` am Element. Tab führt zum Element mit dem Fokus, sonst zum gewählten, zum zuletzt benutzten oder zum ersten.
+- Auswahlpunkte haben keinen gemeinsamen Kasten. Sie gehören zusammen, wenn sie denselben `stand` ändern (`MeldeGruppe`); hinter dem letzten geht es vorn weiter.
+- Eine Pfeiltaste wandert erst am Ende des Einzelbilds, wenn keine Komponente sie genommen hat. Wer der Wahl folgt, liest im nächsten Einzelbild `gruppen_schritt`.
+- Ein Mausklick blättert nicht, auch nicht auf ein angeschnittenes Element.
+- Ein Blätterbereich ohne Bedienelemente ist selbst ein Halt.
+- Griffe von Teiler und Dock sind Halte mit Pfeiltasten; Spaltenbreiten ändern Umschalt+Links und Umschalt+Rechts auf dem Kopf.
+
 ### 6.6 Bedeutung als Daten (U5)
 
 Jede Komponente meldet dem Kern, was sie ist. Daraus entstehen Kurzinfo, Formularfeld und später die Anbindung an Bildschirmleser.
@@ -250,7 +259,7 @@ mit ui/Formularfeld(»E-Mail«; { /pflicht = wahr; /hilfe = »Dorthin geht die R
 
 Abstände: 6 Punkte innerhalb des Felds, 16 zwischen Feldern, 24 zwischen Gruppen. Das behebt R3. Eine Fehlermeldung ersetzt den Hilfetext am selben Platz, damit nichts springt.
 
-**Kurzinfo:** `Symbolknopf` zeigt seinen Namen von selbst. Kurzinfos erscheinen auch bei Tastaturfokus, bleiben stehen, solange der Zeiger auf ihnen liegt, und schließen mit Escape.
+**Kurzinfo:** `Symbolknopf` zeigt seinen Namen von selbst. Kurzinfos erscheinen auch bei Tastaturfokus, bleiben stehen, solange der Zeiger auf ihnen liegt, und schließen mit Escape. *Umgesetzt mit `sss-h38z.8`:* Es steht höchstens eine im Bild, der Zeiger geht dem Fokus vor. Rolle und Name meldet jede Komponente mit `MeldeZugang`, gesammelt wird nur bei `zugang_an`; `eltern`, `wert` und `beschreibung` fehlen noch.
 
 **Meldung:** Sie hält an, solange Zeiger oder Fokus auf ihr liegt. Der Standard für `dauer` wird 0: nach der Textlänge, und Fehler bleiben stehen, bis man sie schließt. Eine Aktion wie »Rückgängig« bekommt eine eigene Form:
 
@@ -283,7 +292,7 @@ wenn ui/AktionGewählt(nr) { … }
 
 - Bei Neutral ist der Fokusring blau statt `SteuerAktiv`: Ein dunkles Grau wäre neben dem Rand eines Felds kaum als Fokus zu erkennen.
 - Felder zeigen den Fokus weiter als kräftigen Rand. Listenzeilen und Kalendertage tragen den Ring innen, weil zwischen ihnen kein Platz ist.
-- Unter 24 Punkten bleiben Ziehgriffe (Teiler, Spaltenbreite) und Verweise im Fließtext. WCAG 2.2 nimmt nur Letztere aus. Für die Griffe fehlt noch ein Weg über die Tastatur (`sss-h38z.8`).
+- Unter 24 Punkten bleiben Ziehgriffe (Teiler, Spaltenbreite) und Verweise im Fließtext. WCAG 2.2 nimmt nur Letztere aus. Die Griffe lassen sich dafür mit der Tastatur bewegen (`sss-h38z.8`).
 
 ### 6.8 Anpassen
 

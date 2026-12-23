@@ -833,6 +833,7 @@ impl Wieland
                 /balken = MitAlpha(ego/Farbe(/RahmenStark); 0,55)
             }).
             maler | *dyn Maler = maler_daten.
+            ego/MeldeZugang(vid; /Bereich; beschriftung).
             ego/Blatt({
                 /breite = /Füllen; /höhe = /Füllen; /kennung = vid;
                 /interaktiv = wahr; /fokussierbar = stil/ohne_eingabe; /maler = /Etwas(maler)
@@ -1479,6 +1480,7 @@ impl Wieland
                 /strich = ego/Farbe(/AkzentText); /balken = MitAlpha(ego/Farbe(/RahmenStark); 0,5)
             }).
             maler | *dyn Maler = maler_daten.
+            ego/MeldeZugang(lid; /Bereich; beschriftung).
             ego/Blatt({
                 /breite = /Füllen; /höhe = /Füllen; /min_höhe = 80,0; /kennung = lid;
                 /interaktiv = wahr; /fokussierbar = wahr;
@@ -2186,6 +2188,7 @@ impl Wieland
 
         mit ego/Kasten(außen)
         {
+            ego/MeldeZugang(lid; /Bereich; beschriftung).
             ego/Blatt({
                 /breite = /Füllen; /höhe = /Füllen; /kennung = lid;
                 /interaktiv = wahr; /fokussierbar = wahr; /maler = /Etwas(maler)

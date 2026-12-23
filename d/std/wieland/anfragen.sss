@@ -157,6 +157,7 @@ impl Wieland
                             {
                                 an | Bool = ¬p/aus.
                                 wenn ego/Kontrollkästchen(»##an«; &an; { /deaktiviert = stil/nur_lesen }) { p/aus = ¬an. erg = wahr. }
+                                ego/MeldeZugang(ego/Kennung(»##an«); /Unbekannt; »Verwenden«).
                             }
                             wenn ego/PaarFelder(&p/schlüssel; &p/inhalt; { /geheim = p/geheim; /eng = eng }; &stil) { erg = wahr. }
                             wenn ¬stil/ohne_schloss
@@ -612,6 +613,7 @@ impl Wieland
         eng | Bool = ego/IstEng(fid; 560,0).
         mit ego/Kennungsbereich(beschriftung)
         {
+            ego/MeldeZugang(fid; /Bereich; beschriftung).
             mit ego/Listenkasten(fid; &fi; stil/breite)
             {
                 mit ego/Zeile({ /breite = /Füllen; /innenabstand = 6,0 })
@@ -898,7 +900,9 @@ impl Wieland
                         wenn u >= f/stellungen/länge { weiter. }
                         s | *Funktionsstellung = &f/stellungen[u].
                         geändert | Bool = unwahr.
-                        wenn ego/Schalter(TextFormat(ego; »##an{}«; u); &s/an; { /deaktiviert = stil/nur_lesen }) { geändert = wahr. }
+                        an | Text = TextFormat(ego; »##an{}«; u).
+                        wenn ego/Schalter(an; &s/an; { /deaktiviert = stil/nur_lesen }) { geändert = wahr. }
+                        wenn ego/zugang_an { ego/MeldeZugang(ego/Kennung(an); /Unbekannt; TextFormat(ego; »Umgebung {}«; u + 1)). }
                         wenn s/an ∧ ¬stil/ohne_anteil ∧ ego/Anteilknopf(nr; u; s; a; stil/nur_lesen) { geändert = wahr. }
                         wenn geändert { erg/funktion = G32(nr). erg/umgebung = G32(u). }
                     }
@@ -957,6 +961,7 @@ impl Wieland
         rand | Farbe = ego/Farbe(/RahmenLeise).
         dicke | D32 = 1,0.
         wenn i/fokus_sichtbar { rand = ego/Farbe(/Fokusring). dicke = 2,0. }
+        ego/MeldeZugang(id; /Knopf; text).
         mit ego/Zeile({
             /kennung = id; /interaktiv = wahr; /fokussierbar = wahr; /breite = /Füllen; /höhe = /Punkt(26,0); /haupt = /Mitte; /quer = /Mitte;
             /dekor = { /füllung = fläche; /radius = 8,0; /rand_farbe = rand; /rand_breite = dicke }

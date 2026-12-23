@@ -190,6 +190,7 @@ impl Wieland
         zeichen | Farbe = ego/Farbe(farbe).
         wenn farbe == /TextGedämpft { zeichen = FarbeMischen(zeichen; ego/Farbe(/Vordergrund); h). }
         wenn stil/deaktiviert { zeichen = MitAlpha(zeichen; 0,4). }
+        ego/MeldeZugang(id; /Knopf; name).
         mit ego/Zeile({
             /kennung = id; /interaktiv = ¬stil/deaktiviert; /fokussierbar = ¬stil/deaktiviert; /breite = /Punkt(28,0); /höhe = /Punkt(28,0); /haupt = /Mitte; /quer = /Mitte;
             /dekor = { /füllung = fläche; /radius = 8,0; /rand_farbe = rand; /rand_breite = 2,0 }
@@ -244,6 +245,7 @@ impl Wieland
         zeichen | Farbe = ego/Farbe(farbe).
         schrift | Farbe = ego/Farbe(/TextSekundär).
         wenn ¬an { zeichen = MitAlpha(zeichen; 0,45). schrift = ego/Farbe(/TextGedämpft). }
+        ego/MeldeZugang(id; /Umschaltknopf; name).
         mit ego/Zeile({
             /kennung = id; /interaktiv = wahr; /fokussierbar = wahr; /höhe = /Punkt(26,0); /quer = /Mitte; /abstand = 5,0;
             /innen = { /anfang = 7,0; /ende = 8,0 };

@@ -23,10 +23,18 @@ Das Format orientiert sich an [Keep a Changelog](https://keepachangelog.com/de/1
 - **`std/mathe.sss`: Vektoren mal Zahl (`sss-71y`):** `Vek2`, `Vek3`, `Vek4`, `Mat4` und `Quat` lassen sich mit einer `D32` von beiden Seiten malnehmen und durch sie teilen (`2 * v`, `v * 0,5`, `v : 2`, `v *= 3`), auch in Shadern. Neu ist `Mat4/Skaliere(faktor)` für alle Elemente.
 - **`BytesAlsText` (`sss-cnp9`, `std/ea.sss`):** Das Gegenstück zu `Textbytes` macht aus `[]N8` ohne Kopie einen `Text`. `BytesAlsText(b[a..c])` schneidet einen Teil heraus und prüft in `debug` und `sicher` die Grenzen, anders als `{ /daten = b/daten + a; /länge = c - a }`. Die Standardbibliothek und Wieland schneiden damit Text aus ihren Puffern. Beispiel `d/beispiel_text_laufzeit.sss`.
 
+- **Wieland: Fokusgruppen (`sss-h38z.8`):** `mit ui/Fokusgruppe(»werkzeuge«) { … }` macht mehrere Elemente zu einem Halt für Tab; darin führen Pfeiltasten, Pos1 und Ende. In eigenen Kästen geht das mit `/gruppe` und `/gewählt`. Beispiel `d/beispiel_wieland_tastatur.sss`.
+  - Komponenten melden Rolle und Namen: `ui/zugang_an = wahr`, dann `ui/HoleZugang(kennung)`; eigene rufen `ui/MeldeZugang`. Eine Anbindung an Bildschirmleser gibt es noch nicht.
 - **Wieland: Schließwunsch der Anwendung (`sss-h38z.5`):** Mit `Anwendungsstil/mit_schließwunsch` bleibt das Fenster offen, wenn der Benutzer es schließen will. `app/Schließwunsch()` meldet das in einem Einzelbild, etwa für die Rückfrage »Änderungen speichern?«; `app/Beenden()` schließt.
 - **Wieland: Fußzeile im Dialog (`sss-h38z.2`):** Knöpfe in `mit d/Fuß() { … }` bleiben stehen, wenn der Inhalt darüber blättert. Eigene schwebende Komponenten ordnen sich mit `MeldeSchicht` und `SchichtSchließt` ein. Beispiel `d/beispiel_wieland_schichten.sss`.
 
 ### Geändert
+- **Wieland: alles geht ohne Maus (`sss-h38z.8`).** Der Fokus liegt nach Tab immer in der Sicht, die Bereiche darum blättern mit.
+  - `Segmentauswahl`, `Register`, `Werkzeugleiste`, Tabellenköpfe, wählbare Tabellenzeilen und Auswahlpunkte mit demselben Wert sind je ein Halt für Tab. Pfeiltasten wechseln den Auswahlpunkt. Eine Pfeiltaste bewegt den Fokus sofort, die Wahl folgt im nächsten Einzelbild; `Animiert` fordert es an.
+  - Bild auf und ab, Pos1, Ende, Leertaste und Pfeile blättern, wenn keine Komponente sie nimmt. Ein Druck in die Bahn der Leiste blättert eine Seite. Das Mausrad läuft in 0,14 s aus, bei reduzierter Bewegung springt es wie bisher.
+  - Ein `Register` ohne genug Platz blättert seitlich, der gewählte Reiter bleibt zu sehen. `Auswahlfeld` kennt Tippsuche, Pos1, Ende und Bild auf/ab.
+  - Kurzinfos erscheinen auch bei Tastaturfokus, bleiben unter dem Zeiger stehen und schließen mit Escape. Ein `Symbolknopf` zeigt seinen Namen von selbst.
+  - Griffe an `Teiler` und Dock nehmen den Fokus und folgen den Pfeiltasten; Umschalt+Links und Umschalt+Rechts ändern im `Datenraster` die Spaltenbreite.
 - **Wieland: Kontraste, Fokusring und Klickziele nach WCAG 2.2 (`sss-h38z.7`).** In allen 16 Farbtafeln erreicht Schrift 4,5 : 1, ein Feldrand, ein Steuerelement und der Fokusring 3 : 1.
   - Der Fokusring von Knöpfen, Verweisen, Kästchen, Schaltern und Reglern steht mit zwei Punkten Abstand um das Element, statt auf dessen Rand zu liegen. Wo ihn ein Behälter beschneiden würde, liegt er innen. Eigene Komponenten setzen `/ring = i/Ring()` im `Dekor`, siehe `d/beispiel_wieland_fokusring.sss`.
   - Felder, Auswahlfelder und Wähler haben einen kräftigeren Rand (`/RahmenStark`) als Knöpfe. Ein ausgeschalteter Schalter ist dunkler.
