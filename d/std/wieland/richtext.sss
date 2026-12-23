@@ -1,0 +1,1730 @@
+## Standardmodul: Wieland — Richtext, das Modell des Richtext-Editors (k/wieland.md 16, Ausbaustufe 10)
+##
+## Teil von `std/wieland.sss`. Einbinden mit:  #import "std/wieland.sss".
+##
+## `Richtext` ist ein Text mit Absatzarten und Auszeichnungen, der HTML liest und schreibt. Er braucht keine Oberfläche;
+## die Komponente dazu ist `Richtexteditor` (richtexteditor.sss).
+##
+##     r | Richtext = Richtext/Neu().
+##     final r/Freigeben().
+##     r/LiesHtml(»<h1>Titel</h1><p>Ein <strong>fetter</strong> Satz.</p>«).
+##     r/SetzeSchnitt(0; 5; SCHNITT_KURSIV; /An).
+##     aus | Textwirt = Textwirt/Neu().
+##     r/SchreibeHtml(&aus).
+##
+## Der Text liegt am Stück: `\n` trennt zwei Absätze, `\r` ist ein Zeilenumbruch im Absatz (`<br>`). Eine Stelle ist ein
+## Byte in diesem Text.
+##
+## Gelesen wird nachsichtig: Kommentare, Skripte und Stile fallen weg, unbekannte Elemente verlieren ihre Hülle und
+## behalten ihren Text. Bilder, Tabellen und Formulare gibt es nicht; von einer Tabelle bleibt ihr Text. Geschrieben werden
+## nur die eigenen Elemente, Ereignisse und Adressen mit `javascript:` überstehen das Lesen also nicht.
+
+#lade "palette.sss"
+#lade "leinwand.sss"
+#import "std/kern.sss".
+#import "std/text.sss".
+#import "std/ea.sss".
+#import "std/speicher.sss".
+#import "std/grafik/bild.sss".
+#import "std/sammlung/liste.sss".
+
+## ---------------------------------------------------------------------------
+## 1. Das Modell
+## ---------------------------------------------------------------------------
+
+##* Was ein Absatz ist
+Richtextart || variante(N8)
+{
+    Absatz.
+    Überschrift1.
+    Überschrift2.
+    Überschrift3.
+    Überschrift4.
+    Überschrift5.
+    Überschrift6.
+    Punktliste.
+    Zahlenliste.
+    Zitat.
+    ##* Ein Block mit Quelltext in Festbreite, ohne Auszeichnungen
+    Quelltext.
+    ##* Eine Trennlinie; sie hat keinen Text
+    Trennlinie.
+}
+
+impl Richtextart
+{
+    ##* Ein Punkt einer Liste
+    IstListe || (*ego) -> Bool { ergo *ego == /Punktliste ∨ *ego == /Zahlenliste. }
+
+    ##* Die Stufe einer Überschrift, sonst 0
+    Stufe || (*ego) -> N32
+    {
+        ergo weiche *ego
+        {
+            /Überschrift1 => 1.
+            /Überschrift2 => 2.
+            /Überschrift3 => 3.
+            /Überschrift4 => 4.
+            /Überschrift5 => 5.
+            /Überschrift6 => 6.
+            sonst         => 0.
+        }.
+    }
+
+    ##* Die Überschrift der Stufe 1 bis 6
+    Überschrift || (stufe | N32) -> Richtextart
+    {
+        ergo weiche stufe
+        {
+            1    => Richtextart/Überschrift1.
+            2    => Richtextart/Überschrift2.
+            3    => Richtextart/Überschrift3.
+            4    => Richtextart/Überschrift4.
+            5    => Richtextart/Überschrift5.
+            sonst => Richtextart/Überschrift6.
+        }.
+    }
+}
+
+##* Die Schnitte einer Auszeichnung; sie lassen sich addieren
+SCHNITT_FETT           || 1.
+SCHNITT_KURSIV         || 2.
+SCHNITT_UNTERSTRICHEN  || 4.
+SCHNITT_DURCHGESTRICHEN || 8.
+SCHNITT_CODE           || 16.
+
+##* Wie ein Zeichen aussieht
+Auszeichnung || schablone
+{
+    ##* Summe der `SCHNITT_…`
+    schnitt | N8.
+    ##* Die Schriftfarbe aus der Palette
+    ton     | Farbton.
+    ##* Stelle des Verweises in `Richtext/verweise` plus 1; 0: keiner
+    verweis | N16.
+    ##* Eine feste Schriftfarbe statt `ton`, wenn sie nicht durchsichtig ist
+    farbe   | Farbe.
+}
+
+impl Auszeichnung
+{
+    Hat || (*ego; schnitt | N8) -> Bool { ergo (ego/schnitt : schnitt) % 2 == 1. }
+
+    Setze || (*ego; schnitt | N8; stellung | Schaltstellung)
+    {
+        an | Bool = stellung == /An.
+        wenn ego/Hat(schnitt) == an { ergo. }
+        wenn an { ego/schnitt += schnitt. } sonst { ego/schnitt -= schnitt. }
+    }
+
+    ##* Dieselbe Schriftfarbe
+    GleicheFarbe || (*ego; b | *Auszeichnung) -> Bool
+    {
+        ergo ego/ton == b/ton ∧ ego/farbe == b/farbe.
+    }
+
+    Gleicht || (*ego; b | *Auszeichnung) -> Bool
+    {
+        ergo ego/schnitt == b/schnitt ∧ ego/verweis == b/verweis ∧ ego/GleicheFarbe(b).
+    }
+}
+
+##* Was ein Absatz außer seinem Text hat
+Absatzangabe || schablone
+{
+    art  | Richtextart.
+    lage | Absatzlage.
+    ##* Wie tief ein Listenpunkt steckt, ab 0
+    tiefe | N8.
+}
+
+##* Tiefer lassen sich Listen nicht schachteln
+LISTENTIEFE_MAX || 8.
+
+##* Ein Absatz im Text: Bytes `von` bis `bis`, ohne das Trennzeichen
+Absatzstelle || schablone
+{
+    nr | N64.
+    von, bis | N64.
+}
+
+##* So viele Zeichen in Folge sehen gleich aus
+Auszeichnungslauf || schablone
+{
+    länge | N64.
+    marke | Auszeichnung.
+}
+
+##* Ein Text mit Absatzarten und Auszeichnungen, siehe oben
+Richtext || schablone
+{
+    bytes  | Liste[N8].
+    ##* Zu jedem Byte seine Auszeichnung
+    marken | Liste[Auszeichnung].
+    ##* Einer mehr als Trennzeichen im Text
+    absätze | Liste[Absatzangabe].
+    ##* Die Ziele der Verweise. Sie werden nur mehr, damit ältere Stände ihre Stellen behalten.
+    verweise | Liste[Textwirt].
+    ##* Ändert sich mit jeder Änderung
+    stand | N64.
+    wirt | *dyn Speicherwirt.
+}
+
+##* Ein gemerkter Stand (Rückgängig)
+Richtextstand || schablone
+{
+    bytes   | Liste[N8].
+    läufe   | Liste[Auszeichnungslauf].
+    absätze | Liste[Absatzangabe].
+    cursor, anker | N64.
+}
+
+impl Richtextstand
+{
+    Freigeben || (*ego)
+    {
+        ego/bytes/Freigeben().
+        ego/läufe/Freigeben().
+        ego/absätze/Freigeben().
+    }
+}
+
+## Tauscht die Elemente `von` bis `bis` der Liste gegen `neu`; `neu` darf nicht aus ihr selbst stammen
+RtTausche || (liste | *Liste[?T]; von | N64; bis | N64; neu | []T)
+{
+    alt | N64 = liste/länge.
+    länge | N64 = alt - (bis - von) + neu/länge.
+    liste/Reserviere(länge).
+    wenn länge > alt { liste/länge = länge. }
+    alle | []T = liste/Sicht().
+    wenn alle/länge > 0
+    {
+        ElementeVerschieben(alle/daten + von + neu/länge; alle/daten + bis; alt - bis).
+        ElementeVerschieben(alle/daten + von; neu/daten; neu/länge).
+    }
+    liste/länge = länge.
+}
+
+impl Richtext
+{
+    Neu || (wirt | *dyn Speicherwirt = umgebung/speicherwirt) -> Ego
+    {
+        erg | Richtext = {
+            /bytes = Liste[N8]/Neu(wirt); /marken = Liste[Auszeichnung]/Neu(wirt); /absätze = Liste[Absatzangabe]/Neu(wirt);
+            /verweise = Liste[Textwirt]/Neu(wirt); /wirt = wirt
+        }.
+        erg/absätze/Anhängen({}).
+        ergo erg.
+    }
+
+    Freigeben || (*ego)
+    {
+        für k | N64(0)..ego/verweise/länge { ego/verweise[k]/Freigeben(). }
+        ego/verweise/Freigeben().
+        ego/bytes/Freigeben().
+        ego/marken/Freigeben().
+        ego/absätze/Freigeben().
+    }
+
+    ##* Der ganze Text mit `\n` zwischen den Absätzen und `\r` für Zeilenumbrüche darin; gilt bis zur nächsten Änderung
+    AlsText || (*ego) -> Text { ergo BytesAlsText(ego/bytes/Sicht()). }
+
+    Länge || (*ego) -> N64 { ergo ego/bytes/länge. }
+
+    ##* Nur ein leerer gewöhnlicher Absatz
+    IstLeer || (*ego) -> Bool { ergo ego/bytes/länge == 0 ∧ ego/absätze[0]/art == /Absatz. }
+
+    ##* Verwirft Text und Absätze; die Verweise bleiben gemerkt
+    Leeren || (*ego)
+    {
+        ego/bytes/länge = 0.
+        ego/marken/länge = 0.
+        ego/absätze/länge = 0.
+        ego/absätze/Anhängen({}).
+        ego/stand += 1.
+    }
+
+    ##* Der Absatz, in dem die Stelle `pos` liegt
+    AbsatzBei || (*ego; pos | N64) -> Absatzstelle
+    {
+        t | Text = ego/AlsText().
+        erg | Absatzstelle = {}.
+        für k | N64(0)..Min(pos; t/länge)
+        {
+            wenn t/daten[k] == 10 { erg/nr += 1. erg/von = k + 1. }
+        }
+        erg/bis = erg/von.
+        solange erg/bis < t/länge ∧ t/daten[erg/bis] != 10 { erg/bis += 1. }
+        ergo erg.
+    }
+
+    ##* Der Absatz nach `a`; `unwahr`, wenn es keinen gibt
+    Weiter || (*ego; a | *Absatzstelle) -> Bool
+    {
+        t | Text = ego/AlsText().
+        wenn a/bis >= t/länge { ergo unwahr. }
+        a/nr += 1.
+        a/von = a/bis + 1.
+        a/bis = a/von.
+        solange a/bis < t/länge ∧ t/daten[a/bis] != 10 { a/bis += 1. }
+        ergo wahr.
+    }
+
+    ##* Die Angaben zum Absatz, in dem `pos` liegt
+    Angabe || (*ego; pos | N64) -> *Absatzangabe
+    {
+        a | Absatzstelle = ego/AbsatzBei(pos).
+        ergo &ego/absätze[a/nr].
+    }
+
+    ##* Das Ziel des Verweises einer Auszeichnung, sonst leer
+    Ziel || (*ego; m | *Auszeichnung) -> Text
+    {
+        wenn m/verweis == 0 ∨ N64(m/verweis) > ego/verweise/länge { ergo »«. }
+        ergo ego/verweise[N64(m/verweis) - 1]/AlsText().
+    }
+
+    ##* Merkt sich ein Ziel und liefert die Zahl für `Auszeichnung/verweis`; 0, wenn es leer ist
+    Verweis || (*ego; ziel | Text) -> N16
+    {
+        wenn ziel/länge == 0 { ergo 0. }
+        für k | N64(0)..ego/verweise/länge
+        {
+            wenn ego/verweise[k]/AlsText()/Gleich(ziel) { ergo N16(k + 1). }
+        }
+        wenn ego/verweise/länge >= 65534 { ergo 0. }
+        tw | Textwirt = Textwirt/Neu(ego/wirt).
+        tw/AnhängenText(ziel).
+        ego/verweise/Anhängen(tw).
+        ergo N16(ego/verweise/länge).
+    }
+
+    ## -----------------------------------------------------------------------
+    ## Ändern
+    ## -----------------------------------------------------------------------
+
+    ##* Löscht die Bytes `von` bis `bis`. Verschwindet ein Absatz ganz, bleiben die Angaben des letzten, sonst die des ersten.
+    Lösche || (*ego; von | N64; bis | N64)
+    {
+        wenn bis <= von { ergo. }
+        a | Absatzstelle = ego/AbsatzBei(von).
+        e | Absatzstelle = ego/AbsatzBei(bis).
+        wenn e/nr > a/nr
+        {
+            wenn von == a/von { ego/absätze[a/nr] = ego/absätze[e/nr]. }
+            weg | []Absatzangabe = {}.
+            RtTausche(&ego/absätze; a/nr + 1; e/nr + 1; weg).
+        }
+        keine | []N8 = {}.
+        ohne | []Auszeichnung = {}.
+        RtTausche(&ego/bytes; von; bis; keine).
+        RtTausche(&ego/marken; von; bis; ohne).
+        wenn ego/bytes/länge == 0 { ego/absätze[0] = {}. }
+        ego/stand += 1.
+    }
+
+    ##* Setzt `text` an die Stelle `pos`, ausgezeichnet wie `marke`, und liefert die Stelle dahinter. `\n` beginnt einen
+    ##* Absatz mit denselben Angaben, in einem Quelltext eine Zeile. An einer Trennlinie entsteht dahinter ein Absatz.
+    Einfügen || (*ego; pos | N64; text | Text; marke | Auszeichnung) -> N64
+    {
+        ab | N64 = pos.
+        a | Absatzstelle = ego/AbsatzBei(pos).
+        wenn ego/absätze[a/nr]/art == /Trennlinie { ab = ego/TeileAb(a/bis; {}). a = ego/AbsatzBei(ab). }
+        art | Richtextart = ego/absätze[a/nr]/art.
+        m | Auszeichnung = marke.
+        wenn art == /Quelltext { m = {}. }
+        neu | Liste[N8] = Liste[N8]/Neu(ego/wirt).
+        marken | Liste[Auszeichnung] = Liste[Auszeichnung]/Neu(ego/wirt).
+        absätze | Liste[Absatzangabe] = Liste[Absatzangabe]/Neu(ego/wirt).
+        final neu/Freigeben().
+        final marken/Freigeben().
+        final absätze/Freigeben().
+        für k | N64(0)..text/länge
+        {
+            b | N8 = text/daten[k].
+            wenn b == 13
+            {
+                ## `\r\n` ist ein Umbruch
+                wenn k + 1 < text/länge ∧ text/daten[k + 1] == 10 { weiter. }
+            }
+            sonst wenn b == 10 { wenn art == /Quelltext { b = 13. } }
+            sonst wenn b == 9 { wenn art != /Quelltext { b = 32. } }
+            sonst wenn b < 32 ∨ b == 127 { weiter. }
+            neu/Anhängen(b).
+            marken/Anhängen(m).
+            wenn b == 10 { absätze/Anhängen(ego/absätze[a/nr]). }
+        }
+        RtTausche(&ego/bytes; ab; ab; neu/Sicht()).
+        RtTausche(&ego/marken; ab; ab; marken/Sicht()).
+        RtTausche(&ego/absätze; a/nr + 1; a/nr + 1; absätze/Sicht()).
+        ego/stand += 1.
+        ergo ab + neu/länge.
+    }
+
+    ##* Teilt den Absatz bei `pos`; der zweite Teil bekommt die Angaben `neu`. Liefert seinen Anfang.
+    TeileAb || (*ego; pos | N64; neu | Absatzangabe) -> N64
+    {
+        a | Absatzstelle = ego/AbsatzBei(pos).
+        ego/bytes/Einfügen(pos; 10).
+        ego/marken/Einfügen(pos; {}).
+        ego/absätze/Einfügen(a/nr + 1; neu).
+        ego/stand += 1.
+        ergo pos + 1.
+    }
+
+    ##* Setzt einen anderen Richtext an die Stelle `pos` und liefert die Stelle dahinter
+    EinfügenRichtext || (*ego; pos | N64; r | *Richtext) -> N64
+    {
+        a | Absatzstelle = ego/AbsatzBei(pos).
+        wenn ego/absätze[a/nr]/art == /Quelltext { ergo ego/Einfügen(pos; r/AlsText(); {}). }
+        ab | N64 = pos.
+        wenn ego/absätze[a/nr]/art == /Trennlinie { ab = ego/TeileAb(a/bis; {}). a = ego/AbsatzBei(ab). }
+        marken | Liste[Auszeichnung] = Liste[Auszeichnung]/Neu(ego/wirt).
+        final marken/Freigeben().
+        letzter | N16 = 0.
+        übersetzt | N16 = 0.
+        für k | N64(0)..r/marken/länge
+        {
+            m | Auszeichnung = r/marken[k].
+            wenn m/verweis != 0
+            {
+                wenn m/verweis != letzter { letzter = m/verweis. übersetzt = ego/Verweis(r/Ziel(&m)). }
+                m/verweis = übersetzt.
+            }
+            marken/Anhängen(m).
+        }
+        wenn ab == a/von { ego/absätze[a/nr] = r/absätze[0]. }
+        RtTausche(&ego/bytes; ab; ab; r/bytes/Sicht()).
+        RtTausche(&ego/marken; ab; ab; marken/Sicht()).
+        RtTausche(&ego/absätze; a/nr + 1; a/nr + 1; r/absätze/Sicht()[1..]).
+        ego/stand += 1.
+        ergo ab + r/bytes/länge.
+    }
+
+    ##* Hängt die Bytes `von` bis `bis` als eigenen Richtext an den leeren `ziel`
+    Ausschnitt || (*ego; von | N64; bis | N64; ziel | *Richtext)
+    {
+        a | Absatzstelle = ego/AbsatzBei(von).
+        e | Absatzstelle = ego/AbsatzBei(bis).
+        ziel/Leeren().
+        ziel/absätze/länge = 0.
+        ziel/absätze/AnhängenAlle(ego/absätze/Sicht()[a/nr..e/nr + 1]).
+        ziel/bytes/AnhängenAlle(ego/bytes/Sicht()[von..bis]).
+        für k | von..bis
+        {
+            m | Auszeichnung = ego/marken[k].
+            wenn m/verweis != 0 { m/verweis = ziel/Verweis(ego/Ziel(&m)). }
+            ziel/marken/Anhängen(m).
+        }
+    }
+
+    ##* Ob alle Zeichen von `von` bis `bis` diesen Schnitt haben (Umbrüche und Quelltext zählen nicht); `unwahr` ohne Zeichen
+    HatSchnitt || (*ego; von | N64; bis | N64; schnitt | N8) -> Bool
+    {
+        gesehen | Bool = unwahr.
+        a | Absatzstelle = ego/AbsatzBei(von).
+        für k | von..Min(bis; ego/bytes/länge)
+        {
+            wenn ego/bytes[k] == 10 { a/nr += 1. weiter. }
+            wenn ego/bytes[k] == 13 ∨ ego/absätze[a/nr]/art == /Quelltext { weiter. }
+            wenn ¬ego/marken[k]/Hat(schnitt) { ergo unwahr. }
+            gesehen = wahr.
+        }
+        ergo gesehen.
+    }
+
+    ##* Schaltet einen Schnitt für die Bytes `von` bis `bis`; Quelltext bleibt, wie er ist
+    SetzeSchnitt || (*ego; von | N64; bis | N64; schnitt | N8; stellung | Schaltstellung)
+    {
+        a | Absatzstelle = ego/AbsatzBei(von).
+        für k | von..Min(bis; ego/bytes/länge)
+        {
+            wenn ego/bytes[k] == 10 { a/nr += 1. weiter. }
+            wenn ego/absätze[a/nr]/art != /Quelltext { ego/marken[k]/Setze(schnitt; stellung). }
+        }
+        ego/stand += 1.
+    }
+
+    ##* Färbt die Bytes `von` bis `bis`: mit `farbe`, wenn sie nicht durchsichtig ist, sonst mit `ton`
+    SetzeFarbe || (*ego; von | N64; bis | N64; ton | Farbton; farbe | Farbe = {})
+    {
+        a | Absatzstelle = ego/AbsatzBei(von).
+        für k | von..Min(bis; ego/bytes/länge)
+        {
+            wenn ego/bytes[k] == 10 { a/nr += 1. weiter. }
+            wenn ego/absätze[a/nr]/art == /Quelltext { weiter. }
+            ego/marken[k]/ton = ton.
+            ego/marken[k]/farbe = farbe.
+        }
+        ego/stand += 1.
+    }
+
+    ##* Macht die Bytes `von` bis `bis` zu einem Verweis auf `ziel`; ein leeres Ziel entfernt ihn
+    SetzeVerweis || (*ego; von | N64; bis | N64; ziel | Text)
+    {
+        nr | N16 = ego/Verweis(ziel).
+        a | Absatzstelle = ego/AbsatzBei(von).
+        für k | von..Min(bis; ego/bytes/länge)
+        {
+            wenn ego/bytes[k] == 10 { a/nr += 1. weiter. }
+            wenn ego/absätze[a/nr]/art != /Quelltext { ego/marken[k]/verweis = nr. }
+        }
+        ego/stand += 1.
+    }
+
+    ##* Die Grenzen des Verweises um `pos` in seinem Absatz; leer, wenn dort keiner ist
+    VerweisGrenzen || (*ego; pos | N64) -> (von | N64; bis | N64)
+    {
+        n | N64 = ego/bytes/länge.
+        i | N64 = pos.
+        wenn i >= n ∨ ego/marken[i]/verweis == 0
+        {
+            wenn i == 0 { ergo pos; pos. }
+            i -= 1.
+            wenn ego/marken[i]/verweis == 0 { ergo pos; pos. }
+        }
+        nr | N16 = ego/marken[i]/verweis.
+        a | N64 = i.
+        solange a > 0 ∧ ego/marken[a - 1]/verweis == nr ∧ ego/bytes[a - 1] != 10 { a -= 1. }
+        e | N64 = i + 1.
+        solange e < n ∧ ego/marken[e]/verweis == nr ∧ ego/bytes[e] != 10 { e += 1. }
+        ergo a; e.
+    }
+
+    ##* Ob alle Absätze von `von` bis `bis` diese Art haben; Trennlinien zählen nicht
+    HatArt || (*ego; von | N64; bis | N64; art | Richtextart) -> Bool
+    {
+        a | Absatzstelle = ego/AbsatzBei(von).
+        e | Absatzstelle = ego/AbsatzBei(bis).
+        gesehen | Bool = unwahr.
+        für k | a/nr..e/nr + 1
+        {
+            wenn ego/absätze[k]/art == /Trennlinie { weiter. }
+            wenn ego/absätze[k]/art != art { ergo unwahr. }
+            gesehen = wahr.
+        }
+        ergo gesehen.
+    }
+
+    ##* Gibt den Absätzen von `von` bis `bis` eine Art; Trennlinien bleiben. Mehrere Absätze werden zusammen ein Quelltext,
+    ##* und aus den Zeilen eines Quelltexts werden wieder Absätze. Die Stellen im Text verschieben sich dabei nicht.
+    SetzeArt || (*ego; von | N64; bis | N64; art | Richtextart)
+    {
+        a | Absatzstelle = ego/AbsatzBei(von).
+        e | Absatzstelle = ego/AbsatzBei(bis).
+        ego/stand += 1.
+        nr | N64 = a/nr.
+        k | N64 = a/von.
+        ende | N64 = e/bis.
+        solange wahr
+        {
+            alt | Richtextart = ego/absätze[nr]/art.
+            anfang | N64 = k.
+            wenn alt != /Trennlinie
+            {
+                ego/absätze[nr]/art = art.
+                wenn ¬art/IstListe() { ego/absätze[nr]/tiefe = 0. }
+                wenn art == /Quelltext { ego/absätze[nr]/lage = /Links. }
+            }
+            solange k < ende ∧ ego/bytes[k] != 10
+            {
+                wenn alt == /Quelltext ∧ art != /Quelltext ∧ ego/bytes[k] == 13
+                {
+                    ego/bytes[k] = 10.
+                    ego/absätze/Einfügen(nr + 1; ego/absätze[nr]).
+                    nr += 1.
+                }
+                sonst wenn art == /Quelltext ∧ alt != /Trennlinie { ego/marken[k] = {}. }
+                k += 1.
+            }
+            wenn k >= ende { raus. }
+            ## der nächste Absatz: im Quelltext wird er eine weitere Zeile
+            wenn art == /Quelltext ∧ alt != /Trennlinie ∧ ego/absätze[nr + 1]/art != /Trennlinie
+            {
+                ego/bytes[k] = 13.
+                ego/marken[k] = {}.
+                ego/absätze[nr + 1]/art = /Quelltext.
+                ego/absätze/Entfernen(nr).
+                ego/absätze[nr]/tiefe = 0.
+                ego/absätze[nr]/lage = /Links.
+            }
+            sonst { nr += 1. }
+            k += 1.
+            anfang = k.
+        }
+    }
+
+    ##* Richtet die Absätze von `von` bis `bis` aus
+    SetzeLage || (*ego; von | N64; bis | N64; lage | Absatzlage)
+    {
+        a | Absatzstelle = ego/AbsatzBei(von).
+        e | Absatzstelle = ego/AbsatzBei(bis).
+        für k | a/nr..e/nr + 1
+        {
+            wenn ego/absätze[k]/art != /Quelltext ∧ ego/absätze[k]/art != /Trennlinie { ego/absätze[k]/lage = lage. }
+        }
+        ego/stand += 1.
+    }
+
+    ##* Rückt die Listenpunkte von `von` bis `bis` um `schritt` (1 oder -1) ein, höchstens eine Stufe tiefer als der Punkt
+    ##* davor. `wahr`, wenn sich etwas geändert hat.
+    Rücke || (*ego; von | N64; bis | N64; schritt | G32) -> Bool
+    {
+        a | Absatzstelle = ego/AbsatzBei(von).
+        e | Absatzstelle = ego/AbsatzBei(bis).
+        erg | Bool = unwahr.
+        für k | a/nr..e/nr + 1
+        {
+            p | *Absatzangabe = &ego/absätze[k].
+            wenn ¬p/art/IstListe() { weiter. }
+            wenn schritt < 0 { wenn p/tiefe > 0 { p/tiefe -= 1. erg = wahr. } weiter. }
+            wenn k == 0 ∨ ¬ego/absätze[k - 1]/art/IstListe() ∨ p/tiefe > ego/absätze[k - 1]/tiefe { weiter. }
+            wenn p/tiefe + 1 < LISTENTIEFE_MAX { p/tiefe += 1. erg = wahr. }
+        }
+        wenn erg { ego/stand += 1. }
+        ergo erg.
+    }
+
+    ## -----------------------------------------------------------------------
+    ## Stände
+    ## -----------------------------------------------------------------------
+
+    ##* Merkt sich Text und Aussehen; der Aufrufer gibt den Stand frei
+    Merke || (*ego; cursor | N64; anker | N64) -> Richtextstand
+    {
+        s | Richtextstand = {
+            /bytes = Liste[N8]/Neu(ego/wirt); /läufe = Liste[Auszeichnungslauf]/Neu(ego/wirt); /absätze = Liste[Absatzangabe]/Neu(ego/wirt);
+            /cursor = cursor; /anker = anker
+        }.
+        s/bytes/AnhängenAlle(ego/bytes/Sicht()).
+        s/absätze/AnhängenAlle(ego/absätze/Sicht()).
+        i | N64 = 0.
+        solange i < ego/marken/länge
+        {
+            l | Auszeichnungslauf = { /marke = ego/marken[i] }.
+            solange i < ego/marken/länge ∧ l/marke/Gleicht(&ego/marken[i]) { i += 1. l/länge += 1. }
+            s/läufe/Anhängen(l).
+        }
+        ergo s.
+    }
+
+    ##* Kehrt zu einem gemerkten Stand zurück
+    Stelle || (*ego; s | *Richtextstand)
+    {
+        ego/bytes/länge = 0.
+        ego/marken/länge = 0.
+        ego/absätze/länge = 0.
+        ego/bytes/AnhängenAlle(s/bytes/Sicht()).
+        ego/absätze/AnhängenAlle(s/absätze/Sicht()).
+        ego/marken/Reserviere(s/bytes/länge).
+        für k | N64(0)..s/läufe/länge
+        {
+            l | Auszeichnungslauf = s/läufe[k].
+            für N64(0)..l/länge { ego/marken/Anhängen(l/marke). }
+        }
+        ego/stand += 1.
+    }
+
+    ##* Hängt den Text von `von` bis `bis` ohne Auszeichnungen an: Umbrüche als `\n`, geschützte Leerzeichen als Leerzeichen
+    Klartext || (*ego; von | N64; bis | N64; ziel | *Textwirt)
+    {
+        t | Text = ego/AlsText()[von..Min(bis; ego/bytes/länge)].
+        anfang | N64 = 0.
+        k | N64 = 0.
+        solange k < t/länge
+        {
+            schutz | Bool = t/daten[k] == 194 ∧ k + 1 < t/länge.
+            wenn schutz { schutz = t/daten[k + 1] == 160. }
+            wenn t/daten[k] != 13 ∧ ¬schutz { k += 1. weiter. }
+            ziel/AnhängenText(t[anfang..k]).
+            wenn schutz { ziel/AnhängenText(» «). k += 1. } sonst { ziel/AnhängenText(»\n«). }
+            k += 1.
+            anfang = k.
+        }
+        ziel/AnhängenText(t[anfang..]).
+    }
+
+    ##* Wörter und Zeichen; Trennzeichen zwischen Absätzen und Umbrüche zählen nicht
+    Zähle || (*ego) -> (wörter | N64; zeichen | N64)
+    {
+        t | Text = ego/AlsText().
+        w | N64 = 0.
+        z | N64 = 0.
+        im_wort | Bool = unwahr.
+        für k | N64(0)..t/länge
+        {
+            b | N8 = t/daten[k].
+            wenn b != 10 ∧ b != 13 ∧ (b < 128 ∨ b >= 192) { z += 1. }
+            wenn IstLeerraum(b) { im_wort = unwahr. }
+            sonst wenn ¬im_wort { im_wort = wahr. w += 1. }
+        }
+        ergo w; z.
+    }
+}
+
+## ---------------------------------------------------------------------------
+## 2. Verweisziele
+## ---------------------------------------------------------------------------
+
+## Das Schema vor dem Doppelpunkt einer Adresse, sonst leer
+RtSchema || (adresse | Text) -> Text
+{
+    für k | N64(0)..adresse/länge
+    {
+        b | N8 = adresse/daten[k].
+        wenn b == 58 { ergo adresse[0..k]. }
+        wenn b == 47 ∨ b == 63 ∨ b == 35 { ergo »«. }
+    }
+    ergo »«.
+}
+
+## Hängt `adresse` ohne Rand und Steuerzeichen an
+RtSäubere || (adresse | Text; ziel | *Textwirt)
+{
+    a | Text = adresse/Zuschneiden().
+    für k | N64(0)..a/länge { wenn a/daten[k] >= 32 ∧ a/daten[k] != 127 { ziel/AnhängenText(a[k..k + 1]). } }
+}
+
+##* Schreibt `adresse` bereinigt nach `ziel`: ohne Rand und Steuerzeichen. Eine Adresse, die ein Programm wäre (`javascript:`,
+##* `vbscript:`, `data:`), ergibt einen leeren Text.
+VerweisBereinigen || (adresse | Text; ziel | *Textwirt)
+{
+    ziel/Leeren().
+    RtSäubere(adresse; ziel).
+    s | Text = RtSchema(ziel/AlsText())/Zuschneiden().
+    v | Textvergleich = /GroßKleinschreibungIgnorieren.
+    wenn s/Gleich(»javascript«; v) ∨ s/Gleich(»vbscript«; v) ∨ s/Gleich(»data«; v) { ziel/Leeren(). }
+}
+
+##* Wie `VerweisBereinigen` für eine von Hand getippte Adresse: `beispiel.de` bekommt `https://`, `a@b.de` ein `mailto:`
+VerweisAusEingabe || (adresse | Text; ziel | *Textwirt)
+{
+    VerweisBereinigen(adresse; ziel).
+    a | Text = ziel/AlsText().
+    wenn a/länge == 0 ∨ RtSchema(a)/länge > 0 { ergo. }
+    b | N8 = a/daten[0].
+    wenn b == 47 ∨ b == 35 ∨ b == 63 ∨ b == 46 ∨ ¬a/Enthält(».«) { ergo. }
+    vorn | Text = »https://«.
+    wenn a/Enthält(»@«) ∧ ¬a/Enthält(»/«) { vorn = »mailto:«. }
+    ziel/Leeren().
+    ziel/AnhängenText(vorn).
+    RtSäubere(adresse; ziel).
+}
+
+## ---------------------------------------------------------------------------
+## 3. HTML lesen
+## ---------------------------------------------------------------------------
+
+## Der Wert zu `name` in Tafeln der Form `;name=wert;name=wert;`, sonst leer
+RtTafel || (tafeln | []Text; name | Text; vergleich | Textvergleich) -> Text
+{
+    wenn name/länge == 0 { ergo »«. }
+    für nr | N64(0)..tafeln/länge
+    {
+        tafel | Text = tafeln[nr].
+        i | N64 = 0.
+        solange i + 1 < tafel/länge
+        {
+            ## `i` steht auf einem Strichpunkt
+            a | N64 = i + 1.
+            g | N64 = a.
+            solange tafel/daten[g] != 61 { g += 1. }
+            e | N64 = g.
+            solange tafel/daten[e] != 59 { e += 1. }
+            wenn g - a == name/länge ∧ tafel[a..g]/Gleich(name; vergleich) { ergo tafel[g + 1..e]. }
+            i = e.
+        }
+    }
+    ergo »«.
+}
+
+## Eine Zahl zur Basis 10 oder 16; `unwahr`, wenn etwas anderes darin steht
+RtZahl || (t | Text; basis | N32) -> (zahl | N32; gültig | Bool)
+{
+    z | N32 = 0.
+    für k | N64(0)..t/länge
+    {
+        weiche HexWert(t/daten[k])
+        {
+            /Etwas(w) =>
+            {
+                wenn N32(w) >= basis ∨ z > 1114111 { ergo 0; unwahr. }
+                z = z * basis + N32(w).
+            }
+            /Nichts => { ergo 0; unwahr. }
+        }
+    }
+    ergo z; t/länge > 0.
+}
+
+## Das Zeichen hinter `&` an der Stelle `i` und wie viele Bytes es belegt; 0, wenn dort keins steht
+RtZeichenverweis || (html | Text; i | N64) -> (länge | N64; zeichen | N32)
+{
+    e | N64 = i + 1.
+    solange e < html/länge ∧ e < i + 12 ∧ html/daten[e] != 59
+    {
+        b | N8 = html/daten[e].
+        wenn b != 35 ∧ ¬((b >= 48 ∧ b <= 57) ∨ (b >= 65 ∧ b <= 90) ∨ (b >= 97 ∧ b <= 122)) { ergo 0; 0. }
+        e += 1.
+    }
+    wenn e >= html/länge ∨ e == i + 1 { ergo 0; 0. }
+    wenn html/daten[e] != 59 { ergo 0; 0. }
+    name | Text = html[i + 1..e].
+    wenn name/daten[0] == 35
+    {
+        ziffern | Text = name[1..].
+        basis | N32 = 10.
+        wenn ziffern/länge > 0 { wenn ziffern/daten[0] == 120 ∨ ziffern/daten[0] == 88 { ziffern = ziffern[1..]. basis = 16. } }
+        z; gültig |= RtZahl(ziffern; basis).
+        wenn ¬gültig { ergo 0; 0. }
+        wenn z == 0 { z = 65533. }
+        ergo e + 1 - i; z.
+    }
+    tafeln | [12]Text = {
+        »;amp=38;lt=60;gt=62;quot=34;nbsp=160;apos=39;auml=228;ouml=246;uuml=252;Auml=196;Ouml=214;«;
+        »;Uuml=220;szlig=223;euro=8364;ndash=8211;mdash=8212;hellip=8230;bdquo=8222;ldquo=8220;rdquo=8221;«;
+        »;sbquo=8218;lsquo=8216;rsquo=8217;laquo=171;raquo=187;lsaquo=8249;rsaquo=8250;copy=169;reg=174;«;
+        »;trade=8482;sect=167;para=182;deg=176;middot=183;bull=8226;times=215;divide=247;plusmn=177;«;
+        »;frac12=189;frac14=188;frac34=190;sup2=178;sup3=179;micro=181;pound=163;yen=165;cent=162;shy=173;«;
+        »;ensp=8194;emsp=8195;thinsp=8201;zwnj=8204;zwj=8205;larr=8592;uarr=8593;rarr=8594;darr=8595;«;
+        »;harr=8596;ne=8800;le=8804;ge=8805;infin=8734;minus=8722;agrave=224;aacute=225;acirc=226;«;
+        »;atilde=227;aring=229;aelig=230;ccedil=231;egrave=232;eacute=233;ecirc=234;euml=235;igrave=236;«;
+        »;iacute=237;icirc=238;iuml=239;ntilde=241;ograve=242;oacute=243;ocirc=244;otilde=245;oslash=248;«;
+        »;ugrave=249;uacute=250;ucirc=251;Agrave=192;Aacute=193;Acirc=194;Aring=197;AElig=198;Ccedil=199;«;
+        »;Egrave=200;Eacute=201;Ntilde=209;Oslash=216;iexcl=161;iquest=191;oelig=339;OElig=338;scaron=353;«;
+        »;Scaron=352;check=10003;«
+    }.
+    angabe | Text = RtTafel(tafeln[..]; name; /GroßKleinschreibungBeachten).
+    z; gültig |= RtZahl(angabe; 10).
+    wenn ¬gültig { ergo 0; 0. }
+    ergo e + 1 - i; z.
+}
+
+## Löst die Zeichenverweise in einem Attributwert auf
+RtEntschlüssele || (angabe | Text; ziel | *Textwirt)
+{
+    ziel/Leeren().
+    i | N64 = 0.
+    solange i < angabe/länge
+    {
+        wenn angabe/daten[i] == 38
+        {
+            n; z |= RtZeichenverweis(angabe; i).
+            wenn n > 0 { ziel/AnhängenZeichen(z). i += n. weiter. }
+        }
+        ziel/AnhängenText(angabe[i..i + 1]).
+        i += 1.
+    }
+}
+
+RtIstRaum || (b | N8) -> Bool { ergo b == 32 ∨ (b >= 9 ∧ b <= 13). }
+
+## Der rohe Wert des Attributs `name` aus dem Inneren eines Elements; leer, wenn es fehlt
+RtAttribut || (attribute | Text; name | Text) -> Text
+{
+    t | Text = attribute.
+    i | N64 = 0.
+    solange i < t/länge
+    {
+        solange i < t/länge ∧ (RtIstRaum(t/daten[i]) ∨ t/daten[i] == 47) { i += 1. }
+        a | N64 = i.
+        solange i < t/länge ∧ ¬RtIstRaum(t/daten[i]) ∧ t/daten[i] != 61 ∧ t/daten[i] != 47 { i += 1. }
+        n | Text = t[a..i].
+        solange i < t/länge ∧ RtIstRaum(t/daten[i]) { i += 1. }
+        angabe | Text = »«.
+        wenn i < t/länge ∧ t/daten[i] == 61
+        {
+            i += 1.
+            solange i < t/länge ∧ RtIstRaum(t/daten[i]) { i += 1. }
+            wenn i < t/länge ∧ (t/daten[i] == 34 ∨ t/daten[i] == 39)
+            {
+                q | N8 = t/daten[i].
+                i += 1.
+                a = i.
+                solange i < t/länge ∧ t/daten[i] != q { i += 1. }
+                angabe = t[a..i].
+                wenn i < t/länge { i += 1. }
+            }
+            sonst
+            {
+                a = i.
+                solange i < t/länge ∧ ¬RtIstRaum(t/daten[i]) { i += 1. }
+                angabe = t[a..i].
+            }
+        }
+        sonst wenn n/länge == 0 { i += 1. }
+        wenn n/länge > 0 ∧ n/Gleich(name; /GroßKleinschreibungIgnorieren) { ergo angabe. }
+    }
+    ergo »«.
+}
+
+## Der Wert einer Eigenschaft aus einem `style`; leer, wenn sie fehlt
+RtEigenschaft || (style | Text; name | Text) -> Text
+{
+    i | N64 = 0.
+    erg | Text = »«.
+    solange i < style/länge
+    {
+        e | N64 = i.
+        solange e < style/länge ∧ style/daten[e] != 59 { e += 1. }
+        d | N64 = i.
+        solange d < e ∧ style/daten[d] != 58 { d += 1. }
+        wenn d < e ∧ style[i..d]/Zuschneiden()/Gleich(name; /GroßKleinschreibungIgnorieren) { erg = style[d + 1..e]/Zuschneiden(). }
+        i = e + 1.
+    }
+    ergo erg.
+}
+
+##* Eine CSS-Farbe: `#rgb`, `#rrggbb`, `rgb(…)` oder einer der gängigen Namen. Durchsichtig, wenn sie sich nicht lesen lässt.
+FarbeAusCss || (t | Text) -> Farbe
+{
+    angabe | Text = t/Zuschneiden().
+    wenn angabe/länge == 0 { ergo {}. }
+    wenn angabe/daten[0] != 35
+    {
+        wenn angabe/länge > 5 ∧ angabe[0..3]/Gleich(»rgb«; /GroßKleinschreibungIgnorieren)
+        {
+            teile | [3]N32.
+            i | N64 = 3.
+            für k | 0..3
+            {
+                solange i < angabe/länge ∧ (angabe/daten[i] < 48 ∨ angabe/daten[i] > 57) { i += 1. }
+                wenn i >= angabe/länge { ergo {}. }
+                solange i < angabe/länge ∧ angabe/daten[i] >= 48 ∧ angabe/daten[i] <= 57
+                {
+                    teile[k] = Min(teile[k] * 10 + N32(angabe/daten[i] - 48); 255).
+                    i += 1.
+                }
+                ## Nachkommastellen zählen nicht
+                wenn i < angabe/länge ∧ angabe/daten[i] == 46
+                {
+                    i += 1.
+                    solange i < angabe/länge ∧ angabe/daten[i] >= 48 ∧ angabe/daten[i] <= 57 { i += 1. }
+                }
+            }
+            ergo Farbe/Rgb(N8(teile[0]); N8(teile[1]); N8(teile[2])).
+        }
+        tafeln | [5]Text = {
+            »;black=#000000;white=#ffffff;red=#ff0000;green=#008000;blue=#0000ff;yellow=#ffff00;«;
+            »;orange=#ffa500;purple=#800080;gray=#808080;grey=#808080;silver=#c0c0c0;maroon=#800000;«;
+            »;olive=#808000;lime=#00ff00;teal=#008080;navy=#000080;aqua=#00ffff;cyan=#00ffff;fuchsia=#ff00ff;«;
+            »;magenta=#ff00ff;brown=#a52a2a;pink=#ffc0cb;gold=#ffd700;crimson=#dc143c;tomato=#ff6347;«;
+            »;darkred=#8b0000;darkgreen=#006400;darkblue=#00008b;indigo=#4b0082;violet=#ee82ee;«
+        }.
+        angabe = RtTafel(tafeln[..]; angabe; /GroßKleinschreibungIgnorieren).
+        wenn angabe/länge == 0 { ergo {}. }
+    }
+    ziffern | Text = angabe[1..].
+    z; gültig |= RtZahlHex(ziffern).
+    wenn ¬gültig { ergo {}. }
+    wenn ziffern/länge == 3 { ergo Farbe/Rgb(N8((z : 256) * 17); N8((z : 16) % 16 * 17); N8(z % 16 * 17)). }
+    wenn ziffern/länge != 6 { ergo {}. }
+    ergo Farbe/Rgb(N8(z : 65536); N8((z : 256) % 256); N8(z % 256)).
+}
+
+## Bis zu sechs Hexadezimalziffern
+RtZahlHex || (t | Text) -> (zahl | N32; gültig | Bool)
+{
+    z | N32 = 0.
+    wenn t/länge == 0 ∨ t/länge > 6 { ergo 0; unwahr. }
+    für k | N64(0)..t/länge
+    {
+        weiche HexWert(t/daten[k])
+        {
+            /Etwas(w) => { z = z * 16 + N32(w). }
+            /Nichts => { ergo 0; unwahr. }
+        }
+    }
+    ergo z; wahr.
+}
+
+## Der Name eines Farbtons in `data-tone` und die Farbe, die ein Browser dafür zeigt; leer bei `/Standard`
+RtTonname || (ton | Farbton) -> (name | Text; farbe | Text)
+{
+    weiche ton
+    {
+        /Standard => { ergo »«; »«. }
+        /Akzent   => { ergo »accent«; »#2563eb«. }
+        /Erfolg   => { ergo »success«; »#15803d«. }
+        /Warnung  => { ergo »warning«; »#b45309«. }
+        /Gefahr   => { ergo »danger«; »#dc2626«. }
+        /Hinweis  => { ergo »info«; »#0369a1«. }
+        /Reihe1   => { ergo »series1«; »#2563eb«. }
+        /Reihe2   => { ergo »series2«; »#0f766e«. }
+        /Reihe3   => { ergo »series3«; »#b45309«. }
+        /Reihe4   => { ergo »series4«; »#7c3aed«. }
+        /Reihe5   => { ergo »series5«; »#be185d«. }
+        /Reihe6   => { ergo »series6«; »#4d7c0f«. }
+    }
+    unerreichbar.
+}
+
+RtTonAusName || (name | Text) -> Farbton
+{
+    wenn name/länge == 0 { ergo /Standard. }
+    töne | [11]Farbton = {
+        Farbton/Akzent; Farbton/Erfolg; Farbton/Warnung; Farbton/Gefahr; Farbton/Hinweis; Farbton/Reihe1; Farbton/Reihe2; Farbton/Reihe3;
+        Farbton/Reihe4; Farbton/Reihe5; Farbton/Reihe6
+    }.
+    für k | 0..11
+    {
+        n; * |= RtTonname(töne[k]).
+        wenn n/Gleich(name; /GroßKleinschreibungIgnorieren) { ergo töne[k]. }
+    }
+    ergo /Standard.
+}
+
+## Was ein Element bedeutet
+RtElement || variante(N8)
+{
+    Unbekannt.
+    Absatz.
+    Überschrift.
+    Punktliste.
+    Zahlenliste.
+    Eintrag.
+    Zitat.
+    Quelltext.
+    Linie.
+    Umbruch.
+    Zelle.
+    ##* Samt Inhalt überspringen
+    Stumm.
+    ##* Ab hier Auszeichnungen
+    Fett.
+    Kursiv.
+    Unterstrichen.
+    Durchgestrichen.
+    Code.
+    Verweis.
+    Spanne.
+}
+
+RtElementAus || (name | Text) -> RtElement
+{
+    tafeln | [6]Text = {
+        »;p=p;div=p;strong=b;b=b;em=i;i=i;u=u;ins=u;s=s;del=s;strike=s;code=c;kbd=c;samp=c;tt=c;a=a;«;
+        »;span=f;font=f;br=r;ul=l;ol=n;li=e;h1=h;h2=h;h3=h;h4=h;h5=h;h6=h;blockquote=q;pre=v;hr=t;dfn=i;«;
+        »;cite=i;var=i;section=p;article=p;header=p;footer=p;main=p;nav=p;aside=p;address=p;figure=p;«;
+        »;figcaption=p;dl=p;dt=p;dd=p;table=p;tr=p;caption=p;form=p;fieldset=p;legend=p;details=p;«;
+        »;summary=p;center=p;td=z;th=z;script=x;style=x;head=x;title=x;template=x;svg=x;math=x;iframe=x;«;
+        »;object=x;select=x;textarea=x;noscript=x;«
+    }.
+    angabe | Text = RtTafel(tafeln[..]; name; /GroßKleinschreibungIgnorieren).
+    wenn angabe/länge == 0 { ergo /Unbekannt. }
+    ergo weiche angabe/daten[0]
+    {
+        112   => RtElement/Absatz.
+        104   => RtElement/Überschrift.
+        108   => RtElement/Punktliste.
+        110   => RtElement/Zahlenliste.
+        101   => RtElement/Eintrag.
+        113   => RtElement/Zitat.
+        118   => RtElement/Quelltext.
+        116   => RtElement/Linie.
+        114   => RtElement/Umbruch.
+        122   => RtElement/Zelle.
+        120   => RtElement/Stumm.
+        98    => RtElement/Fett.
+        105   => RtElement/Kursiv.
+        117   => RtElement/Unterstrichen.
+        115   => RtElement/Durchgestrichen.
+        99    => RtElement/Code.
+        97    => RtElement/Verweis.
+        102   => RtElement/Spanne.
+        sonst => RtElement/Unbekannt.
+    }.
+}
+
+## Eine offene Auszeichnung und was vor ihr galt
+RtOffen || schablone
+{
+    element | RtElement.
+    vorher  | Auszeichnung.
+}
+
+RtLeser || schablone
+{
+    r | *Richtext.
+    marke | Auszeichnung.
+    stapel | Liste[RtOffen].
+    ##* Der letzte Absatz nimmt noch Text auf
+    offen | Bool.
+    ##* Es gibt schon einen Absatz aus dem HTML (vorher ist es der leere aus `Leeren`)
+    begonnen | Bool.
+    ##* Wo der letzte Absatz beginnt
+    anfang | N64.
+    ##* Die offenen Listen, von außen nach innen; wahr: nummeriert
+    listen | [LISTENTIEFE_MAX]Bool.
+    listen_zahl | N32.
+    zitate | N32.
+    quelltexte | N32.
+    ##* Der Zeilenumbruch gleich hinter `<pre>` zählt nicht
+    direkt | Bool.
+    puffer | Textwirt.
+}
+
+impl RtLeser
+{
+    AbsatzLeer || (*ego) -> Bool { ergo ego/r/bytes/länge == ego/anfang. }
+
+    ## Die Art eines Absatzes, der ohne eigenes Element beginnt
+    Umgebungsart || (*ego) -> Absatzangabe
+    {
+        wenn ego/quelltexte > 0 { ergo { /art = /Quelltext }. }
+        wenn ego/listen_zahl > 0
+        {
+            tiefe | N32 = Min(ego/listen_zahl; LISTENTIEFE_MAX) - 1.
+            wenn ego/listen[tiefe] { ergo { /art = /Zahlenliste; /tiefe = N8(tiefe) }. }
+            ergo { /art = /Punktliste; /tiefe = N8(tiefe) }.
+        }
+        wenn ego/zitate > 0 { ergo { /art = /Zitat }. }
+        ergo {}.
+    }
+
+    ## Schließt den offenen Absatz ab: ohne Leerraum und ohne den einen Umbruch am Ende, den auch ein Browser nicht zeigt
+    Schließe || (*ego)
+    {
+        wenn ¬ego/offen { ergo. }
+        ego/offen = unwahr.
+        r | *Richtext = ego/r.
+        wenn ego/quelltexte == 0
+        {
+            solange r/bytes/länge > ego/anfang ∧ r/bytes[r/bytes/länge - 1] == 32 { r/bytes/länge -= 1. }
+        }
+        wenn r/bytes/länge > ego/anfang ∧ r/bytes[r/bytes/länge - 1] == 13 { r/bytes/länge -= 1. }
+        r/marken/länge = r/bytes/länge.
+    }
+
+    ## Beginnt einen Absatz. Ein offener leerer (etwa aus einem `<div>` darum) wird dazu, statt übrig zu bleiben.
+    Beginne || (*ego; neu | Absatzangabe)
+    {
+        r | *Richtext = ego/r.
+        wenn ego/offen ∧ ego/AbsatzLeer()
+        {
+            p | *Absatzangabe = &r/absätze[r/absätze/länge - 1].
+            lage | Absatzlage = p/lage.
+            wenn neu/lage != /Links { lage = neu/lage. }
+            wenn p/art == /Absatz { *p = neu. }
+            p/lage = lage.
+            ergo.
+        }
+        ego/Schließe().
+        wenn ego/begonnen
+        {
+            r/bytes/Anhängen(10).
+            r/marken/Anhängen({}).
+            r/absätze/Anhängen(neu).
+        }
+        sonst { r/absätze[0] = neu. }
+        ego/begonnen = wahr.
+        ego/offen = wahr.
+        ego/anfang = r/bytes/länge.
+    }
+
+    ## Schließt einen Absatz mit Text; ein leerer aus einer Hülle darum bleibt für den nächsten offen
+    Trenne || (*ego)
+    {
+        wenn ¬ego/offen { ergo. }
+        wenn ego/AbsatzLeer() ∧ ego/r/absätze[ego/r/absätze/länge - 1]/art == /Absatz { ergo. }
+        ego/Schließe().
+    }
+
+    Byte || (*ego; b | N8)
+    {
+        ego/r/bytes/Anhängen(b).
+        wenn ego/quelltexte > 0 { ego/r/marken/Anhängen({}). } sonst { ego/r/marken/Anhängen(ego/marke). }
+    }
+
+    Leerraum || (*ego)
+    {
+        wenn ¬ego/offen ∨ ego/AbsatzLeer() { ergo. }
+        b | N8 = ego/r/bytes[ego/r/bytes/länge - 1].
+        wenn b != 32 ∧ b != 13 { ego/Byte(32). }
+    }
+
+    Umbruch || (*ego)
+    {
+        wenn ¬ego/offen { ego/Beginne(ego/Umgebungsart()). }
+        r | *Richtext = ego/r.
+        wenn ego/quelltexte == 0
+        {
+            solange r/bytes/länge > ego/anfang ∧ r/bytes[r/bytes/länge - 1] == 32 { r/bytes/länge -= 1. r/marken/länge -= 1. }
+        }
+        ego/Byte(13).
+    }
+
+    ## Ein Byte des Texts, der zu sehen ist
+    Sichtbar || (*ego; b | N8)
+    {
+        wenn ¬ego/offen { ego/Beginne(ego/Umgebungsart()). }
+        ego/Byte(b).
+    }
+
+    Fließtext || (*ego; t | Text)
+    {
+        i | N64 = 0.
+        solange i < t/länge
+        {
+            b | N8 = t/daten[i].
+            wenn ego/quelltexte > 0
+            {
+                wenn b == 10
+                {
+                    wenn ¬ego/direkt { ego/Umbruch(). }
+                    ego/direkt = unwahr.
+                    i += 1.
+                    weiter.
+                }
+                wenn b != 13 { ego/direkt = unwahr. }
+                wenn b < 32 ∧ b != 9 { i += 1. weiter. }
+            }
+            sonst wenn RtIstRaum(b) { ego/Leerraum(). i += 1. weiter. }
+            sonst wenn b < 32 { i += 1. weiter. }
+            wenn b == 38
+            {
+                n; z |= RtZeichenverweis(t; i).
+                wenn n > 0
+                {
+                    i += n.
+                    wenn z < 32
+                    {
+                        wenn ego/quelltexte > 0 ∧ z == 10 { ego/Umbruch(). } sonst { ego/Leerraum(). }
+                        weiter.
+                    }
+                    ego/puffer/Leeren().
+                    ego/puffer/AnhängenZeichen(z).
+                    für k | N64(0)..ego/puffer/länge { ego/Sichtbar(ego/puffer/AlsText()/daten[k]). }
+                    weiter.
+                }
+            }
+            ego/Sichtbar(b).
+            i += 1.
+        }
+    }
+
+    ## Die Ausrichtung aus `style` oder `align`
+    Lage || (attribute | Text) -> Absatzlage
+    {
+        w | Text = RtEigenschaft(RtAttribut(attribute; »style«); »text-align«).
+        wenn w/länge == 0 { w = RtAttribut(attribute; »align«). }
+        v | Textvergleich = /GroßKleinschreibungIgnorieren.
+        wenn w/Gleich(»center«; v) { ergo /Mitte. }
+        wenn w/Gleich(»right«; v) ∨ w/Gleich(»end«; v) { ergo /Rechts. }
+        wenn w/Gleich(»justify«; v) { ergo /Blocksatz. }
+        ergo /Links.
+    }
+
+    ## Was `style`, `data-tone` und `color` eines `<span>` oder `<font>` ändern
+    Spanne || (*ego; attribute | Text)
+    {
+        m | *Auszeichnung = &ego/marke.
+        v | Textvergleich = /GroßKleinschreibungIgnorieren.
+        style | Text = RtAttribut(attribute; »style«).
+        farbe | Farbe = FarbeAusCss(RtEigenschaft(style; »color«)).
+        wenn farbe/a == 0 { farbe = FarbeAusCss(RtAttribut(attribute; »color«)). }
+        wenn farbe/a != 0 { m/farbe = farbe. m/ton = /Standard. }
+        ton | Farbton = RtTonAusName(RtAttribut(attribute; »data-tone«)).
+        wenn ton != /Standard { m/ton = ton. m/farbe = {}. }
+        w | Text = RtEigenschaft(style; »font-weight«).
+        wenn w/länge > 0
+        {
+            z; zahl |= RtZahl(w; 10).
+            stellung | Schaltstellung = /Aus.
+            wenn w/Gleich(»bold«; v) ∨ w/Gleich(»bolder«; v) ∨ (zahl ∧ z >= 600) { stellung = /An. }
+            m/Setze(SCHNITT_FETT; stellung).
+        }
+        w = RtEigenschaft(style; »font-style«).
+        wenn w/länge > 0
+        {
+            stellung | Schaltstellung = /Aus.
+            wenn w/Gleich(»italic«; v) ∨ w/StartetMit(»oblique«; v) { stellung = /An. }
+            m/Setze(SCHNITT_KURSIV; stellung).
+        }
+        w = RtEigenschaft(style; »text-decoration«).
+        wenn w/länge == 0 { w = RtEigenschaft(style; »text-decoration-line«). }
+        wenn w/Enthält(»underline«; v) { m/Setze(SCHNITT_UNTERSTRICHEN; /An). }
+        wenn w/Enthält(»line-through«; v) { m/Setze(SCHNITT_DURCHGESTRICHEN; /An). }
+    }
+
+    Öffne || (*ego; name | Text; element | RtElement; attribute | Text)
+    {
+        weiche element
+        {
+            /Unbekannt ∨ /Stumm => {}
+            /Absatz =>
+            {
+                neu | Absatzangabe = ego/Umgebungsart().
+                neu/lage = RtLeser/Lage(attribute).
+                ego/Trenne().
+                ego/Beginne(neu).
+            }
+            /Überschrift =>
+            {
+                ego/Trenne().
+                ego/Beginne({ /art = Richtextart/Überschrift(N32(name/daten[1] - 48)); /lage = RtLeser/Lage(attribute) }).
+            }
+            /Punktliste ∨ /Zahlenliste =>
+            {
+                ego/Trenne().
+                wenn ego/listen_zahl < LISTENTIEFE_MAX { ego/listen[ego/listen_zahl] = element == /Zahlenliste. }
+                ego/listen_zahl += 1.
+            }
+            /Eintrag =>
+            {
+                ego/Trenne().
+                neu | Absatzangabe = ego/Umgebungsart().
+                wenn ¬neu/art/IstListe() { neu = { /art = /Punktliste }. }
+                neu/lage = RtLeser/Lage(attribute).
+                ego/Beginne(neu).
+            }
+            /Zitat => { ego/Trenne(). ego/zitate += 1. }
+            /Quelltext =>
+            {
+                ego/Trenne().
+                ego/quelltexte += 1.
+                ego/Beginne({ /art = /Quelltext }).
+                ego/direkt = wahr.
+            }
+            /Linie =>
+            {
+                ego/Trenne().
+                ego/Beginne({ /art = /Trennlinie }).
+                ego/offen = unwahr.
+            }
+            /Umbruch => { ego/Umbruch(). }
+            /Zelle => { ego/Leerraum(). }
+            sonst =>
+            {
+                ego/stapel/Anhängen({ /element = element; /vorher = ego/marke }).
+                m | *Auszeichnung = &ego/marke.
+                weiche element
+                {
+                    /Fett => { m/Setze(SCHNITT_FETT; /An). }
+                    /Kursiv => { m/Setze(SCHNITT_KURSIV; /An). }
+                    /Unterstrichen => { m/Setze(SCHNITT_UNTERSTRICHEN; /An). }
+                    /Durchgestrichen => { m/Setze(SCHNITT_DURCHGESTRICHEN; /An). }
+                    /Code => { m/Setze(SCHNITT_CODE; /An). }
+                    /Verweis =>
+                    {
+                        roh | Textwirt = Textwirt/Neu(ego/r/wirt).
+                        final roh/Freigeben().
+                        RtEntschlüssele(RtAttribut(attribute; »href«); &roh).
+                        VerweisBereinigen(roh/AlsText(); &ego/puffer).
+                        m/verweis = ego/r/Verweis(ego/puffer/AlsText()).
+                    }
+                    /Spanne => { ego/Spanne(attribute). }
+                    sonst => {}
+                }
+            }
+        }
+    }
+
+    Ende || (*ego; element | RtElement)
+    {
+        weiche element
+        {
+            /Unbekannt ∨ /Stumm ∨ /Linie ∨ /Zelle => {}
+            /Absatz ∨ /Überschrift ∨ /Eintrag => { ego/Schließe(). }
+            /Punktliste ∨ /Zahlenliste => { ego/Schließe(). wenn ego/listen_zahl > 0 { ego/listen_zahl -= 1. } }
+            /Zitat => { ego/Schließe(). wenn ego/zitate > 0 { ego/zitate -= 1. } }
+            /Quelltext => { ego/Schließe(). wenn ego/quelltexte > 0 { ego/quelltexte -= 1. } }
+            ## `</br>` liest auch ein Browser als Umbruch
+            /Umbruch => { ego/Umbruch(). }
+            sonst =>
+            {
+                ## bis zum passenden offenen Element; ein falsch verschachteltes dazwischen endet mit
+                k | N64 = ego/stapel/länge.
+                solange k > 0
+                {
+                    k -= 1.
+                    wenn ego/stapel[k]/element == element
+                    {
+                        ego/marke = ego/stapel[k]/vorher.
+                        ego/stapel/länge = k.
+                        raus.
+                    }
+                }
+            }
+        }
+    }
+
+    ## Das Ende von `</name` ab `i`, für Elemente, deren Inhalt nicht zählt
+    Überspringe || (html | Text; i | N64; name | Text) -> N64
+    {
+        k | N64 = i.
+        solange k + 2 + name/länge <= html/länge
+        {
+            wenn html/daten[k] == 60 ∧ html/daten[k + 1] == 47
+                ∧ html[k + 2..k + 2 + name/länge]/Gleich(name; /GroßKleinschreibungIgnorieren)
+            {
+                solange k < html/länge ∧ html/daten[k] != 62 { k += 1. }
+                ergo Min(k + 1; html/länge).
+            }
+            k += 1.
+        }
+        ergo html/länge.
+    }
+
+    Lies || (*ego; html | Text)
+    {
+        i | N64 = 0.
+        solange i < html/länge
+        {
+            wenn html/daten[i] != 60
+            {
+                a | N64 = i.
+                solange i < html/länge ∧ html/daten[i] != 60 { i += 1. }
+                ego/Fließtext(html[a..i]).
+                weiter.
+            }
+            ## Kommentar, `<!doctype>` und `<?…>`
+            wenn html[i..]/StartetMit(»<!--«)
+            {
+                i += 4.
+                solange i < html/länge ∧ ¬html[i..]/StartetMit(»-->«) { i += 1. }
+                i = Min(i + 3; html/länge).
+                weiter.
+            }
+            k | N64 = i + 1.
+            ende | Bool = unwahr.
+            wenn k < html/länge ∧ html/daten[k] == 47 { ende = wahr. k += 1. }
+            b | N8 = 0.
+            wenn k < html/länge { b = html/daten[k]. }
+            buchstabe | Bool = (b >= 97 ∧ b <= 122) ∨ (b >= 65 ∧ b <= 90).
+            wenn ¬buchstabe ∧ b != 33 ∧ b != 63
+            {
+                ## ein einzelnes `<` ist Text
+                ego/Sichtbar(60).
+                i += 1.
+                weiter.
+            }
+            n | N64 = k.
+            solange k < html/länge ∧ ¬RtIstRaum(html/daten[k]) ∧ html/daten[k] != 62 ∧ html/daten[k] != 47 { k += 1. }
+            name | Text = html[n..k].
+            a | N64 = k.
+            q | N8 = 0.
+            solange k < html/länge
+            {
+                c | N8 = html/daten[k].
+                wenn q != 0 { wenn c == q { q = 0. } }
+                sonst wenn c == 34 ∨ c == 39 { q = c. }
+                sonst wenn c == 62 { raus. }
+                k += 1.
+            }
+            attribute | Text = html[a..k].
+            i = Min(k + 1; html/länge).
+            wenn ¬buchstabe { weiter. }
+            element | RtElement = RtElementAus(name).
+            ego/direkt = unwahr.
+            wenn ende { ego/Ende(element). weiter. }
+            wenn element == /Stumm { i = RtLeser/Überspringe(html; i; name). weiter. }
+            ego/Öffne(name; element; attribute).
+        }
+        ego/Schließe().
+    }
+}
+
+## ---------------------------------------------------------------------------
+## 4. HTML schreiben
+## ---------------------------------------------------------------------------
+
+## Schreibt die Elemente um einen Absatz und verschachtelt Listen
+RtSchreiber || schablone
+{
+    r | *Richtext.
+    ziel | *Textwirt.
+    ##* Die offenen Listen; wahr: nummeriert
+    listen | [LISTENTIEFE_MAX]Bool.
+    listen_zahl | N32.
+    im_zitat | Bool.
+}
+
+impl RtSchreiber
+{
+    Ein || (*ego; t | Text) { ego/ziel/AnhängenText(t). }
+
+    Einrücken || (*ego; stufen | N32) { für 0..stufen { ego/Ein(»  «). } }
+
+    ListeZu || (*ego)
+    {
+        ego/listen_zahl -= 1.
+        ego/Einrücken(ego/listen_zahl * 2).
+        wenn ego/listen[ego/listen_zahl] { ego/Ein(»</ol>«). } sonst { ego/Ein(»</ul>«). }
+    }
+
+    ## Schließt Listen, bis noch `übrig` offen sind; der letzte Punkt darin bleibt offen
+    ListenBis || (*ego; übrig | N32)
+    {
+        solange ego/listen_zahl > übrig
+        {
+            ego/Ein(»</li>\n«).
+            ego/ListeZu().
+            wenn ego/listen_zahl > 0 { ego/Ein(»\n«). ego/Einrücken(ego/listen_zahl * 2 - 1). }
+        }
+    }
+
+    ListeAuf || (*ego; nummeriert | Bool)
+    {
+        wenn ego/listen_zahl > 0 { ego/Ein(»\n«). ego/Einrücken(ego/listen_zahl * 2). }
+        wenn nummeriert { ego/Ein(»<ol>\n«). } sonst { ego/Ein(»<ul>\n«). }
+        ego/listen[ego/listen_zahl] = nummeriert.
+        ego/listen_zahl += 1.
+        ego/Einrücken(ego/listen_zahl * 2 - 1).
+    }
+
+    ## Bringt die offenen Listen auf den Punkt, der jetzt kommt
+    Listenpunkt || (*ego; p | *Absatzangabe)
+    {
+        nummeriert | Bool = p/art == /Zahlenliste.
+        soll | N32 = Min(N32(p/tiefe) + 1; ego/listen_zahl + 1).
+        ego/ListenBis(soll).
+        wenn ego/listen_zahl == soll
+        {
+            wenn ego/listen[soll - 1] == nummeriert
+            {
+                ego/Ein(»</li>\n«).
+                ego/Einrücken(soll * 2 - 1).
+                ergo.
+            }
+            ego/ListenBis(soll - 1).
+            wenn soll == 1 { ego/Ein(»\n«). }
+        }
+        ego/ListeAuf(nummeriert).
+    }
+
+    ## `<name style="text-align: …">`
+    Auf || (*ego; name | Text; lage | Absatzlage)
+    {
+        ego/Ein(»<«).
+        ego/Ein(name).
+        weiche lage
+        {
+            /Links => {}
+            /Mitte => { ego/Ein(» style=\"text-align: center\"«). }
+            /Rechts => { ego/Ein(» style=\"text-align: right\"«). }
+            /Blocksatz => { ego/Ein(» style=\"text-align: justify\"«). }
+        }
+        ego/Ein(»>«).
+    }
+
+    Zu || (*ego; name | Text) { ego/Ein(»</«). ego/Ein(name). ego/Ein(»>«). }
+
+    ## Text für ein Attribut in Anführungszeichen
+    Attribut || (*ego; t | Text)
+    {
+        für k | N64(0)..t/länge
+        {
+            weiche t/daten[k]
+            {
+                34    => { ego/Ein(»&quot;«). }
+                38    => { ego/Ein(»&amp;«). }
+                60    => { ego/Ein(»&lt;«). }
+                62    => { ego/Ein(»&gt;«). }
+                sonst => { ego/Ein(t[k..k + 1]). }
+            }
+        }
+    }
+
+    ## Ob die Auszeichnung das Element der Ebene braucht: Verweis, Farbe, fett, kursiv, unterstrichen, durchgestrichen, Code
+    Braucht || (m | *Auszeichnung; ebene | N32) -> Bool
+    {
+        ergo weiche ebene
+        {
+            0     => m/verweis != 0.
+            1     => m/ton != /Standard ∨ m/farbe/a != 0.
+            2     => m/Hat(SCHNITT_FETT).
+            3     => m/Hat(SCHNITT_KURSIV).
+            4     => m/Hat(SCHNITT_UNTERSTRICHEN).
+            5     => m/Hat(SCHNITT_DURCHGESTRICHEN).
+            sonst => m/Hat(SCHNITT_CODE).
+        }.
+    }
+
+    Ebenenname || (ebene | N32) -> Text
+    {
+        ergo weiche ebene
+        {
+            0     => »a«.
+            1     => »span«.
+            2     => »strong«.
+            3     => »em«.
+            4     => »u«.
+            5     => »s«.
+            sonst => »code«.
+        }.
+    }
+
+    EbeneAuf || (*ego; m | *Auszeichnung; ebene | N32)
+    {
+        ego/Ein(»<«).
+        ego/Ein(RtSchreiber/Ebenenname(ebene)).
+        wenn ebene == 0
+        {
+            ego/Ein(» href=\"«).
+            ego/Attribut(ego/r/Ziel(m)).
+            ego/Ein(»\"«).
+        }
+        wenn ebene == 1
+        {
+            wenn m/farbe/a != 0
+            {
+                puffer | [16]N8.
+                angabe | N64 = N64(m/farbe/r) * 65536 + N64(m/farbe/g) * 256 + N64(m/farbe/b).
+                ego/Ein(» style=\"color: #«).
+                ego/Ein(FormatiereHex(puffer[..]; angabe; 6)).
+                ego/Ein(»\"«).
+            }
+            sonst
+            {
+                name; farbe |= RtTonname(m/ton).
+                ego/Ein(» data-tone=\"«).
+                ego/Ein(name).
+                ego/Ein(»\" style=\"color: «).
+                ego/Ein(farbe).
+                ego/Ein(»\"«).
+            }
+        }
+        ego/Ein(»>«).
+    }
+
+    ## Wechselt von einer Auszeichnung zur nächsten: schließt ab der ersten Ebene, die sich unterscheidet, und öffnet neu
+    Wechsle || (*ego; alt | *Auszeichnung; neu | *Auszeichnung)
+    {
+        ab | N32 = 0.
+        solange ab < 7
+        {
+            gleich | Bool = RtSchreiber/Braucht(alt; ab) == RtSchreiber/Braucht(neu; ab).
+            wenn ab == 0 { gleich = alt/verweis == neu/verweis. }
+            wenn ab == 1 { gleich = alt/GleicheFarbe(neu). }
+            wenn ¬gleich { raus. }
+            ab += 1.
+        }
+        für k | 0..7 - ab
+        {
+            ebene | N32 = 6 - k.
+            wenn RtSchreiber/Braucht(alt; ebene) { ego/Zu(RtSchreiber/Ebenenname(ebene)). }
+        }
+        für ebene | ab..7 { wenn RtSchreiber/Braucht(neu; ebene) { ego/EbeneAuf(neu; ebene). } }
+    }
+
+    ## Der Text eines Absatzes mit seinen Auszeichnungen
+    Inhalt || (*ego; von | N64; bis | N64; quelltext | Bool)
+    {
+        t | Text = ego/r/AlsText().
+        m | Auszeichnung = {}.
+        i | N64 = von.
+        solange i < bis
+        {
+            wenn ¬quelltext ∧ ¬m/Gleicht(&ego/r/marken[i])
+            {
+                neu | Auszeichnung = ego/r/marken[i].
+                ego/Wechsle(&m; &neu).
+                m = neu.
+            }
+            b | N8 = t/daten[i].
+            ## ein geschütztes Leerzeichen
+            wenn b == 194 ∧ i + 1 < bis
+            {
+                wenn t/daten[i + 1] == 160 { ego/Ein(»&nbsp;«). i += 2. weiter. }
+            }
+            weiche b
+            {
+                38 => { ego/Ein(»&amp;«). }
+                60 => { ego/Ein(»&lt;«). }
+                62 => { ego/Ein(»&gt;«). }
+                13 => { wenn quelltext { ego/Ein(»\n«). } sonst { ego/Ein(»<br>«). } }
+                32 =>
+                {
+                    ## Leerraum am Rand und mehrfacher ginge beim Lesen verloren
+                    schutz | Bool = i == von ∨ i + 1 == bis.
+                    wenn ¬schutz { schutz = t/daten[i - 1] == 32 ∨ t/daten[i - 1] == 13 ∨ t/daten[i + 1] == 13. }
+                    wenn schutz ∧ ¬quelltext { ego/Ein(»&nbsp;«). } sonst { ego/Ein(» «). }
+                }
+                sonst => { ego/Ein(t[i..i + 1]). }
+            }
+            i += 1.
+        }
+        leer | Auszeichnung = {}.
+        ego/Wechsle(&m; &leer).
+        ## den letzten Umbruch zeigt ein Browser nicht: ein leerer Absatz und eine leere letzte Zeile brauchen noch einen
+        zusatz | Bool = bis > von ∨ ¬quelltext.
+        wenn bis > von { zusatz = t/daten[bis - 1] == 13. }
+        wenn zusatz { wenn quelltext { ego/Ein(»\n«). } sonst { ego/Ein(»<br>«). } }
+    }
+
+    Schreibe || (*ego)
+    {
+        r | *Richtext = ego/r.
+        wenn r/IstLeer() { ergo. }
+        a | Absatzstelle = r/AbsatzBei(0).
+        solange wahr
+        {
+            p | *Absatzangabe = &r/absätze[a/nr].
+            wenn ego/listen_zahl > 0 ∧ ¬p/art/IstListe() { ego/ListenBis(0). }
+            wenn ego/im_zitat ∧ p/art != /Zitat { ego/Ein(»\n</blockquote>«). ego/im_zitat = unwahr. }
+            wenn a/nr > 0 ∧ ego/listen_zahl == 0 { ego/Ein(»\n«). }
+            weiche p/art
+            {
+                /Absatz => { ego/Auf(»p«; p/lage). ego/Inhalt(a/von; a/bis; unwahr). ego/Zu(»p«). }
+                /Punktliste ∨ /Zahlenliste =>
+                {
+                    ego/Listenpunkt(p).
+                    ego/Auf(»li«; p/lage).
+                    ego/Inhalt(a/von; a/bis; unwahr).
+                }
+                /Zitat =>
+                {
+                    wenn ¬ego/im_zitat { ego/Ein(»<blockquote>\n«). }
+                    ego/im_zitat = wahr.
+                    ego/Auf(»p«; p/lage).
+                    ego/Inhalt(a/von; a/bis; unwahr).
+                    ego/Zu(»p«).
+                }
+                /Quelltext => { ego/Ein(»<pre><code>«). ego/Inhalt(a/von; a/bis; wahr). ego/Ein(»</code></pre>«). }
+                /Trennlinie => { ego/Ein(»<hr>«). }
+                sonst =>
+                {
+                    ziffern | Text = »h1h2h3h4h5h6«.
+                    k | N64 = N64(p/art/Stufe() - 1) * 2.
+                    ego/Auf(ziffern[k..k + 2]; p/lage).
+                    ego/Inhalt(a/von; a/bis; unwahr).
+                    ego/Zu(ziffern[k..k + 2]).
+                }
+            }
+            wenn ¬r/Weiter(&a) { raus. }
+        }
+        ego/ListenBis(0).
+        wenn ego/im_zitat { ego/Ein(»\n</blockquote>«). }
+    }
+}
+
+impl Richtext
+{
+    ##* Ersetzt den Inhalt durch `html` (nachsichtig, siehe oben)
+    LiesHtml || (*ego; html | Text)
+    {
+        ego/Leeren().
+        l | RtLeser = { /r = ego; /stapel = Liste[RtOffen]/Neu(ego/wirt); /puffer = Textwirt/Neu(ego/wirt) }.
+        final l/stapel/Freigeben().
+        final l/puffer/Freigeben().
+        l/Lies(html).
+        ego/stand += 1.
+    }
+
+    ##* Hängt den Inhalt als HTML an `ziel`; ein leerer Richtext schreibt nichts
+    SchreibeHtml || (*ego; ziel | *Textwirt)
+    {
+        s | RtSchreiber = { /r = ego; /ziel = ziel }.
+        s/Schreibe().
+    }
+}
+
+##* Der Text aus `html` ohne Auszeichnungen, an `ziel` angehängt (für Vorschau und Suche)
+HtmlZuText || (html | Text; ziel | *Textwirt; wirt | *dyn Speicherwirt = umgebung/speicherwirt)
+{
+    r | Richtext = Richtext/Neu(wirt).
+    final r/Freigeben().
+    r/LiesHtml(html).
+    r/Klartext(0; r/Länge(); ziel).
+}

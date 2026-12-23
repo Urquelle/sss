@@ -713,6 +713,22 @@ stdlib_prüfer_wieland_pinnwand_prüfen(SPF_schöpfer_t* schöpfer, Stdlib_Prüf
 }
 
 Prüfung_Ergebnis
+stdlib_prüfer_wieland_richtext_prüfen(SPF_schöpfer_t* schöpfer, Stdlib_Prüfer* prüfer)
+{
+    (void)schöpfer;
+    (void)prüfer;
+    return qs_stdlib_programm_prüfen("t/stdlib/wieland_richtext.sss");
+}
+
+Prüfung_Ergebnis
+stdlib_prüfer_wieland_richtexteditor_prüfen(SPF_schöpfer_t* schöpfer, Stdlib_Prüfer* prüfer)
+{
+    (void)schöpfer;
+    (void)prüfer;
+    return qs_stdlib_programm_prüfen("t/stdlib/wieland_richtexteditor.sss");
+}
+
+Prüfung_Ergebnis
 stdlib_prüfer_wieland_zeichnen_prüfen(SPF_schöpfer_t* schöpfer, Stdlib_Prüfer* prüfer)
 {
     (void)schöpfer;
@@ -1658,6 +1674,8 @@ stdlib_prüfer_alle_prüfungen_ausführen(SPF_schöpfer_t* schöpfer, Stdlib_Pr�
     stdlib_prüfer_mit_anspruch_ausführen(schöpfer, prüfer, bis_text("std/wieland: Karussell, Kartenstapel, Bildvergleich, Bildbetrachter, Zuschnitt, Dock"), stdlib_prüfer_wieland_medien_prüfen, ausgabe, QS_ANSPRUCH_GROẞ);
     stdlib_prüfer_mit_anspruch_ausführen(schöpfer, prüfer, bis_text("std/wieland: Inspektor und Verlaufseditor"), stdlib_prüfer_wieland_inspektor_prüfen, ausgabe, QS_ANSPRUCH_GROẞ);
     stdlib_prüfer_mit_anspruch_ausführen(schöpfer, prüfer, bis_text("std/wieland: Pinnwand mit Karten und Verbindungen"), stdlib_prüfer_wieland_pinnwand_prüfen, ausgabe, QS_ANSPRUCH_GROẞ);
+    stdlib_prüfer_mit_anspruch_ausführen(schöpfer, prüfer, bis_text("std/wieland: Richtext lesen, ändern und als HTML schreiben"), stdlib_prüfer_wieland_richtext_prüfen, ausgabe, QS_ANSPRUCH_GROẞ);
+    stdlib_prüfer_mit_anspruch_ausführen(schöpfer, prüfer, bis_text("std/wieland: Richtext-Editor (Tastatur, Maus, Zwischenablage, Verweise, HTML-Ansicht)"), stdlib_prüfer_wieland_richtexteditor_prüfen, ausgabe, QS_ANSPRUCH_GROẞ);
     stdlib_prüfer_mit_anspruch_ausführen(schöpfer, prüfer, bis_text("std/wieland: Kachelzeichner (Bild wie der Shader, geänderte Kacheln, Speicher)"), stdlib_prüfer_wieland_kacheln_prüfen, ausgabe, QS_ANSPRUCH_GROẞ);
     stdlib_prüfer_mit_anspruch_ausführen(schöpfer, prüfer, bis_text("std/wieland: neben #import derselben Bibliotheksdateien (sss-zpmf)"), stdlib_prüfer_lade_und_import_prüfen, ausgabe, QS_ANSPRUCH_GROẞ);
     stdlib_prüfer_mit_anspruch_ausführen(schöpfer, prüfer, bis_text("std/wieland: Basis-Komponenten, Steuerelemente, Textfeld und Überlagerungen"), stdlib_prüfer_wieland_komponenten_prüfen, ausgabe, QS_ANSPRUCH_GROẞ);

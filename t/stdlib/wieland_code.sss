@@ -91,6 +91,20 @@ CodeblockPrüfen || (ui | *Wieland)
     annahme(zw == code).
 }
 
+##* Eingerückter Text in der Sprache »text« steht da, nicht nur sein Einzug
+EinzugPrüfen || (ui | *Wieland)
+{
+    ecken | [2]N64 = {}.
+    für k | 0..2
+    {
+        code | Text = »  «.
+        wenn k == 1 { code = »  abc«. }
+        mit ui/Einzelbild(420,0; 240,0; 1,0; 0,016) { ui/Codeblock(»einzug«; code; { /sprache = »text« }). }
+        ecken[k] = ui/Zeichenliste()/ecken/länge.
+    }
+    annahme(ecken[1] >= ecken[0] + 12).
+}
+
 JsonPrüfen || (ui | *Wieland)
 {
     json | Text = »{"name":"Ada\\u0021","items":[{"id":1},{"id":2}]}«.
@@ -274,6 +288,7 @@ Ausführen || () -> G32
     ui/SetzeSchriften(&satz).
     ui/palette/SetzeReduzierteBewegung(wahr).
 
+    EinzugPrüfen(&ui).
     CodeblockPrüfen(&ui).
     JsonPrüfen(&ui).
     CodeeditorPrüfen(&ui).

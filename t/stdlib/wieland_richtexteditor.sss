@@ -1,0 +1,276 @@
+## Prüfprogramm (t/stdlib_prüfungen.c): std/wieland, Ausbaustufe 10 — Richtext-Editor (sss-gx1r), ohne Fenster
+## Tippen, Auszeichnen, Absätze, Listen, Rückgängig, Zwischenablage, Maus, Verweise, Eingabemethode, HTML-Ansicht, Grenzen.
+
+#import "std/wieland.sss".
+#import "std/grafik/software.sss".
+#import "std/fenster.sss".
+#import "std/prüf.sss".
+#import "std/text.sss".
+#import "std/mathe/rechteck.sss".
+
+Werte || schablone
+{
+    html | Textwirt.
+    stil | RichtexteditorStil.
+    e | RichtexteditorErgebnis.
+    geändert, abgelehnt | N32.
+    verweis | Textwirt.
+}
+
+Bild || (ui | *Wieland; w | *Werte)
+{
+    mit ui/Einzelbild(400,0; 260,0; 1,0; 0,016)
+    {
+        w/e = ui/Richtexteditor(»text«; &w/html; w/stil).
+        wenn w/e/geändert { w/geändert += 1. }
+        wenn w/e/abgelehnt { w/abgelehnt += 1. }
+        wenn w/e/verweis/länge > 0 { w/verweis/Leeren(). w/verweis/AnhängenText(w/e/verweis). }
+    }
+}
+
+Drücke || (ui | *Wieland; w | *Werte; k | Tastenkürzel; mal | N32 = 1)
+{
+    für 0..mal
+    {
+        ui/TasteGedrückt({ /taste = k/taste; /strg = k/strg; /umschalt = k/umschalt; /alt = k/alt }).
+        ui/TasteLosgelassen({ /taste = k/taste }).
+    }
+    Bild(ui; w).
+}
+
+Tippe || (ui | *Wieland; w | *Werte; t | Text)
+{
+    für k | N64(0)..t/länge { ui/TextEingabe(Zeichen(t/daten[k])). }
+    Bild(ui; w).
+}
+
+##* Neuer Inhalt vom Programm, Cursor ans Ende
+Setze || (ui | *Wieland; w | *Werte; html | Text)
+{
+    w/html/Leeren().
+    w/html/AnhängenText(html).
+    Bild(ui; w).
+    Drücke(ui; w; { /taste = /Ende; /strg = wahr }).
+}
+
+Html || (w | *Werte; soll | Text) { PrüfeGleich(w/html/AlsText(); soll). }
+
+Klick || (ui | *Wieland; w | *Werte; x | D32; y | D32; mal | N32 = 1)
+{
+    für 0..mal
+    {
+        ui/MausTaste(/Links; /Gedrückt; x; y).
+        Bild(ui; w).
+        ui/MausTaste(/Links; /Losgelassen; x; y).
+        Bild(ui; w).
+    }
+}
+
+KlickAuf || (ui | *Wieland; w | *Werte; id | Kennung)
+{
+    weiche ui/Vorbild(id)
+    {
+        /Etwas(r) => { Klick(ui; w; r/x + r/breite * 0,5; r/y + r/höhe * 0,5). }
+        /Nichts => { PrüfeWahr(unwahr; »steht im Bild«). }
+    }
+}
+
+Schreiben || (ui | *Wieland; w | *Werte)
+{
+    ## Fett tippen, neue Zeile, Überschrift und zurück
+    Tippe(ui; w; »ab«).
+    Drücke(ui; w; { /taste = /B; /strg = wahr }).
+    Tippe(ui; w; »c«).
+    Html(w; »<p>ab<strong>c</strong></p>«).
+    ## der Wechsel der Schrift trennt die Schritte
+    Drücke(ui; w; { /taste = /Z; /strg = wahr }).
+    Html(w; »<p>ab</p>«).
+    Drücke(ui; w; { /taste = /Y; /strg = wahr }).
+    Html(w; »<p>ab<strong>c</strong></p>«).
+    Drücke(ui; w; { /taste = /B; /strg = wahr }).
+    Drücke(ui; w; { /taste = /Eingabe }).
+    Tippe(ui; w; »d«).
+    Drücke(ui; w; { /taste = /Eingabe; /umschalt = wahr }).
+    Tippe(ui; w; »e«).
+    Html(w; »<p>ab<strong>c</strong></p>\n<p>d<br>e</p>«).
+    PrüfeWahr(w/e/absätze == 2 ∧ w/e/zeichen == 5 ∧ w/e/fokussiert; »Zählung«).
+    ## Umschalt+Links wählt, der Schnitt gilt der Auswahl
+    Drücke(ui; w; { /taste = /Links; /umschalt = wahr }; 3).
+    Drücke(ui; w; { /taste = /I; /strg = wahr }).
+    Html(w; »<p>ab<strong>c</strong></p>\n<p><em>d<br>e</em></p>«).
+    ## Rückgängig und Wiederholen, dann ein Schritt, der nichts mehr findet
+    Drücke(ui; w; { /taste = /Z; /strg = wahr }).
+    Html(w; »<p>ab<strong>c</strong></p>\n<p>d<br>e</p>«).
+    Drücke(ui; w; { /taste = /Y; /strg = wahr }).
+    Html(w; »<p>ab<strong>c</strong></p>\n<p><em>d<br>e</em></p>«).
+    vorher | N32 = w/geändert.
+    Drücke(ui; w; { /taste = /Pos1; /strg = wahr }).
+    Drücke(ui; w; { /taste = /Rücktaste }).
+    PrüfeWahr(w/geändert == vorher; »am Anfang gibt es nichts zu löschen«).
+    ## Entf am Ende des Absatzes verbindet
+    Drücke(ui; w; { /taste = /Ende }).
+    Drücke(ui; w; { /taste = /Entfernen }).
+    Html(w; »<p>ab<strong>c</strong><em>d<br>e</em></p>«).
+}
+
+Absätze || (ui | *Wieland; w | *Werte)
+{
+    ## Liste: Tab rückt ein, eine leere Zeile führt Stufe um Stufe hinaus
+    Setze(ui; w; »<ul><li>a</li></ul>«).
+    Drücke(ui; w; { /taste = /Eingabe }).
+    Drücke(ui; w; { /taste = /Tabulator }).
+    Tippe(ui; w; »b«).
+    Html(w; »<ul>\n  <li>a\n    <ul>\n      <li>b</li>\n    </ul>\n  </li>\n</ul>«).
+    Drücke(ui; w; { /taste = /Eingabe }; 2).
+    Tippe(ui; w; »c«).
+    Html(w; »<ul>\n  <li>a\n    <ul>\n      <li>b</li>\n    </ul>\n  </li>\n  <li>c</li>\n</ul>«).
+    Drücke(ui; w; { /taste = /Eingabe }; 2).
+    Tippe(ui; w; »d«).
+    Html(w; »<ul>\n  <li>a\n    <ul>\n      <li>b</li>\n    </ul>\n  </li>\n  <li>c</li>\n</ul>\n<p>d</p>«).
+    ## nach einer Überschrift folgt Text
+    Setze(ui; w; »<h2>T</h2>«).
+    Drücke(ui; w; { /taste = /Eingabe }).
+    Tippe(ui; w; »x«).
+    Html(w; »<h2>T</h2>\n<p>x</p>«).
+    ## Quelltext behält den Einzug, die Eingabetaste in einer leeren Zeile führt hinaus
+    Setze(ui; w; »<pre><code>  a</code></pre>«).
+    Drücke(ui; w; { /taste = /Eingabe }).
+    Tippe(ui; w; »b«).
+    Html(w; »<pre><code>  a\n  b</code></pre>«).
+    Drücke(ui; w; { /taste = /Rücktaste }; 3).
+    Drücke(ui; w; { /taste = /Eingabe }).
+    Tippe(ui; w; »c«).
+    Html(w; »<pre><code>  a</code></pre>\n<p>c</p>«).
+    ## Rücktaste am Anfang nimmt erst die Art weg, dann den Absatz
+    Setze(ui; w; »<p>a</p><blockquote>b</blockquote>«).
+    Drücke(ui; w; { /taste = /Pos1 }).
+    Drücke(ui; w; { /taste = /Rücktaste }).
+    Html(w; »<p>a</p>\n<p>b</p>«).
+    Drücke(ui; w; { /taste = /Rücktaste }).
+    Html(w; »<p>ab</p>«).
+}
+
+Austausch || (ui | *Wieland; w | *Werte)
+{
+    ## Kopiert wird mit Auszeichnungen; ein anderer Text aus der Zwischenablage kommt ohne
+    Setze(ui; w; »<p>x<b>yz</b></p>«).
+    Drücke(ui; w; { /taste = /A; /strg = wahr }).
+    Drücke(ui; w; { /taste = /C; /strg = wahr }).
+    PrüfeGleich(ui/ZwischenablageAus(); »xyz«).
+    Drücke(ui; w; { /taste = /Ende; /strg = wahr }).
+    Drücke(ui; w; { /taste = /V; /strg = wahr }).
+    ui/ZwischenablageText(»xyz«).
+    Bild(ui; w).
+    Html(w; »<p>x<strong>yz</strong>x<strong>yz</strong></p>«).
+    Setze(ui; w; »<p>o</p>«).
+    Drücke(ui; w; { /taste = /V; /strg = wahr }).
+    ui/ZwischenablageText(»1\r\n<2>«).
+    Bild(ui; w).
+    Html(w; »<p>o1</p>\n<p>&lt;2&gt;</p>«).
+    ## was eine Eingabemethode zusammensetzt, steht erst nach der Bestätigung im HTML
+    Setze(ui; w; »<p>o</p>«).
+    ui/TextEntsteht(»ka«; 2).
+    Bild(ui; w).
+    Bild(ui; w).
+    Html(w; »<p>o</p>«).
+    ui/TextEntsteht(»«; 0).
+    Tippe(ui; w; »K«).
+    Html(w; »<p>oK</p>«).
+    ## zu lang: die Änderung unterbleibt
+    w/stil/max_länge = 10.
+    Tippe(ui; w; »1«).
+    PrüfeWahr(w/abgelehnt == 0; »gerade noch«).
+    Tippe(ui; w; »2«).
+    PrüfeWahr(w/abgelehnt == 1; »abgelehnt«).
+    Html(w; »<p>oK1</p>«).
+    w/stil/max_länge = 0.
+}
+
+Verweise || (ui | *Wieland; w | *Werte)
+{
+    ## Strg+K fragt nach der Adresse für das gewählte Wort
+    id | Kennung = ui/Kennung(»text«).
+    Setze(ui; w; »<p>siehe hier</p>«).
+    Drücke(ui; w; { /taste = /Links; /strg = wahr; /umschalt = wahr }).
+    Drücke(ui; w; { /taste = /K; /strg = wahr }).
+    für 0..3 { Bild(ui; w). }
+    Tippe(ui; w; »b.de«).
+    Drücke(ui; w; { /taste = /Eingabe }).
+    für 0..2 { Bild(ui; w). }
+    Html(w; »<p>siehe <a href=\"https://b.de\">hier</a></p>«).
+    PrüfeWahr(w/e/fokussiert; »der Text hat den Fokus wieder«).
+    ## dahinter getippt gehört nicht mehr dazu
+    Tippe(ui; w; »!«).
+    Html(w; »<p>siehe <a href=\"https://b.de\">hier</a>!</p>«).
+    ## beim Lesen meldet ein Klick das Ziel und ändert nichts
+    w/stil/schreibgeschützt = wahr.
+    für 0..2 { Bild(ui; w). }
+    weiche ui/Vorbild(ui/KennungAus(id; »text«))
+    {
+        /Etwas(r) => { Klick(ui; w; r/x + 72,0; r/y + 26,0). }
+        /Nichts => { PrüfeWahr(unwahr; »Text im Bild«). }
+    }
+    PrüfeGleich(w/verweis/AlsText(); »https://b.de«).
+    Tippe(ui; w; »?«).
+    Html(w; »<p>siehe <a href=\"https://b.de\">hier</a>!</p>«).
+    w/stil/schreibgeschützt = unwahr.
+}
+
+Bedienung || (ui | *Wieland; w | *Werte)
+{
+    id | Kennung = ui/Kennung(»text«).
+    ## Doppelklick wählt ein Wort, der Knopf macht es fett
+    Setze(ui; w; »<p>eins zwei</p><p>drei</p>«).
+    für 0..2 { Bild(ui; w). }
+    x | D32 = 0,0.
+    y | D32 = 0,0.
+    weiche ui/Vorbild(ui/KennungAus(id; »text«)) { /Etwas(r) => { x = r/x + 62,0. y = r/y + 26,0. } /Nichts => {} }
+    Klick(ui; w; x; y; 2).
+    KlickAuf(ui; w; ui/KennungAus(id; »fett«)).
+    Html(w; »<p>eins <strong>zwei</strong></p>\n<p>drei</p>«).
+    für 0..2 { Bild(ui; w). }
+    KlickAuf(ui; w; ui/KennungAus(id; »punkte«)).
+    Html(w; »<ul>\n  <li>eins <strong>zwei</strong></li>\n</ul>\n<p>drei</p>«).
+    ## drei Klicks wählen den Absatz
+    Setze(ui; w; »<p>eins zwei</p><p>drei</p>«).
+    Klick(ui; w; x; y; 3).
+    Drücke(ui; w; { /taste = /Rücktaste }).
+    Html(w; »<p><br></p>\n<p>drei</p>«).
+    ## die HTML-Ansicht und zurück
+    KlickAuf(ui; w; ui/KennungAus(id; »quelltext«)).
+    Bild(ui; w).
+    PrüfeWahr(w/e/quelltext; »HTML-Ansicht«).
+    KlickAuf(ui; w; ui/KennungAus(id; »quelltext«)).
+    PrüfeWahr(¬w/e/quelltext; »wieder der Text«).
+}
+
+Ausführen || () -> G32
+{
+    einheit | Softwaregrafikeinheit = Softwaregrafikeinheit/Neu().
+    final einheit/Freigeben().
+    satz; f |= Schriftsatz/Neu(&einheit).
+    wenn f/IstNio() { ergo 1. }
+    final satz/Freigeben().
+    satz/seitengröße = 64.
+    ober; g |= Wieland/Neu().
+    wenn g/IstNio() { ergo 2. }
+    final ober/Freigeben().
+    ober/SetzeSchriften(&satz).
+    ober/palette/SetzeReduzierteBewegung(wahr).
+    ui | *Wieland = &ober.
+    werte | Werte = { /html = Textwirt/Neu(); /verweis = Textwirt/Neu() }.
+    final werte/html/Freigeben().
+    final werte/verweis/Freigeben().
+    w | *Werte = &werte.
+    ## die Leiste kostet am meisten: nur zeigen, wo es um sie geht
+    w/stil = { /ohne_werkzeugleiste = wahr; /autofokus = wahr }.
+    für 0..3 { Bild(ui; w). }
+    Schreiben(ui; w).
+    Absätze(ui; w).
+    Austausch(ui; w).
+    Verweise(ui; w).
+    w/stil/ohne_werkzeugleiste = unwahr.
+    Bedienung(ui; w).
+    #ausgabe 1618.
+    ergo 0.
+}

@@ -719,7 +719,7 @@ hex_erg | HexErgebnis = ui/HexAnsicht(»hex«; bytes; /Etwas(&sel); { /bearbeitb
 
 | Component | What it is | Notes |
 |---|---|---|
-| `Codeblock` | Syntax-highlighted code box | Uses standalone `std/syntax.sss` (`SyntaxZerlegen`) + OKLCH `SyntaxFarben` for SSS, C/C++, JS/TS, Python, Rust, Go, Shell, SQL, JSON and plain text; header with language badge and copy button (check feedback), line numbers, line highlight range and optional scrolling (`max_höhe`) |
+| `Codeblock` | Syntax-highlighted code box | Uses standalone `std/syntax.sss` (`SyntaxZerlegen`) + OKLCH `SyntaxFarben` for SSS, C/C++, JS/TS, Python, Rust, Go, Shell, SQL, JSON, HTML/XML and plain text; header with language badge and copy button (check feedback), line numbers, line highlight range and optional scrolling (`max_höhe`) |
 | `Codeeditor` | Multi-line highlighted code editor | Built on `TextfeldZustand` primitives and the shared tokenizer; virtualized monospace grid, `Tab`/`Umschalt+Tab` indent via `TabFangen` (`Escape` releases Tab for focus), auto-indent after `{`/`[`/`(` or `:`, bracket matching, inline find (`Strg+F`, `F3`) and go-to-line (`Strg+G`), custom `Textmarke` highlights, `CodeeditorGeheZu`/`CodeeditorWähle`/`CodeeditorSuche` |
 | `DiffAnsicht` | Side-by-side or unified diff viewer | Uses standalone `std/diff.sss` (`DiffBerechnen` Myers O(ND) with step budget & `DiffWörter` word-level spans); cached until texts change, collapses unchanged stretches into clickable fold rows, auto-switches to unified below 560 pt, hunk navigation (`DiffGeheZu`, `N`/`P`/`F7`) |
 | `MarkdownAnsicht` | Native CommonMark/GFM renderer | Headings `#`..`######`, paragraphs with **bold**, *italic* (sheared glyphs), ~~strikethrough~~, `inline code`, clickable `[links](url)` and bare URLs (`geklickter_link`), blockquotes, bullet/numbered/task lists, horizontal rules, GFM tables and fenced code blocks via `Codeblock` |
@@ -921,6 +921,50 @@ mit k |= ui/Karussell(»pages«; 3; &page) { für 0..3 { mit k/Folie() { … } }
 The runnable example `d/beispiel_wieland_feineingaben.sss` drives a range slider, an edit-in-place title and a
 confirmation by keyboard without a window. The gallery shows the rest on its pages »Aktionen«, »Feineingaben«,
 »Aufklappen«, »Rückmeldung«, »Bewegung«, »Gestalten« and »Medien«.
+
+## Rich text editor
+
+`Richtexteditor` edits HTML the way it looks (WYSIWYG). The HTML belongs to your program: every change is in it within
+the same frame, and whatever you write into it shows up in the editor.
+
+```sss fragment
+e |= ui/Richtexteditor(»notes«; &html; { /höhe = /Füllen; /platzhalter = »Write something …« }).
+wenn e/geändert { Speichere(html/AlsText()). }
+```
+
+| Topic | What you get |
+|---|---|
+| Paragraphs | Text, headings, nested bullet and numbered lists, quotes, code blocks, rules, alignment |
+| Characters | Bold, italic, underline, strikethrough, code, colors, links |
+| Keys | Ctrl+B/I/U/E, Ctrl+Shift+X, Ctrl+K for a link, Ctrl+Z/Y, Shift+Enter for a line break, Tab to nest list items |
+| Links | Ctrl+click reports the address in `e/verweis`; with `schreibgeschützt` a plain click does. Opening it is up to you |
+| HTML view | A button switches to the source in a `Codeeditor`; `ohne_quelltext` hides it |
+| Limits | `max_länge` caps the HTML in bytes; a change beyond it is dropped and reported in `e/abgelehnt` |
+
+Scripts, event handlers and `javascript:` links are dropped when HTML is read. Images and tables are not supported, and
+the clipboard carries plain text only, so formatting survives copying between editors but not from a browser.
+
+`Richtext` is the model behind the editor and works without a user interface, for example to clean up HTML:
+
+```sss
+#import "std/wieland.sss".
+#import "std/text.sss".
+#import "std/ea.sss".
+
+Ausführen || () -> G32
+{
+    r | Richtext = Richtext/Neu().
+    final r/Freigeben().
+    r/LiesHtml(»<b>Milk<script>x()</script></b>«).
+    clean | Textwirt = Textwirt/Neu().
+    final clean/Freigeben().
+    r/SchreibeHtml(&clean).
+    AusgabeZeile(»{}«; clean/AlsText()).      ## <p><strong>Milk</strong></p>
+    ergo 0.
+}
+```
+
+The runnable example `d/beispiel_wieland_richtext.sss` types a note by keyboard and prints the HTML after every step.
 
 ## The app shell
 

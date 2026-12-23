@@ -3,7 +3,7 @@
 ## Einbinden mit:  Syntax || #import "std/syntax.sss".
 ##
 ## Zerlegt Quelltext zeilenweise und allokationsfrei in typisierte Byte-Spannen (`SyntaxToken`)
-## für SSS, C/C++, JavaScript/TypeScript, Python, Rust, Go, Shell, SQL, JSON und Klartext.
+## für SSS, C/C++, JavaScript/TypeScript, Python, Rust, Go, Shell, SQL, JSON, HTML/XML und Klartext.
 ## Mehrzeilige Blockkommentare werden über `*in_block` zwischen Zeilen weitergereicht.
 
 #import "std/text.sss".
@@ -49,6 +49,8 @@ SyntaxSprache || variante(N8)
     Shell.
     Sql.
     Json.
+    ##* HTML und XML
+    Html.
     Text.
 }
 
@@ -66,6 +68,7 @@ SyntaxSpracheAusName || (name | Text) -> SyntaxSprache
     wenn name/Gleich(»sh«; v) ∨ name/Gleich(»bash«; v) ∨ name/Gleich(»shell«; v) { ergo /Shell. }
     wenn name/Gleich(»sql«; v) { ergo /Sql. }
     wenn name/Gleich(»json«; v) { ergo /Json. }
+    wenn name/Gleich(»html«; v) ∨ name/Gleich(»htm«; v) ∨ name/Gleich(»xml«; v) ∨ name/Gleich(»svg«; v) { ergo /Html. }
     wenn name/Gleich(»text«; v) ∨ name/Gleich(»plain«; v) { ergo /Text. }
     ergo /Keine.
 }
@@ -273,6 +276,93 @@ SyntaxZeilenkommentar || (sprache | SyntaxSprache; s | Text; i | N64) -> Bool
     ergo unwahr.
 }
 
+## Das Ende des Kommentars `<!-- … -->`, der ab `i` offen ist; `zu`, wenn er in dieser Zeile endet
+SyntaxHtmlKommentar || (s | Text; i | N64) -> (ende | N64; zu | Bool)
+{
+    k | N64 = i.
+    solange k + 2 < s/länge
+    {
+        wenn s/daten[k] == 45 ∧ s/daten[k + 1] == 45 ∧ s/daten[k + 2] == 62 { ergo k + 3; wahr. }
+        k += 1.
+    }
+    ergo s/länge; unwahr.
+}
+
+SyntaxHtmlNamenszeichen || (b | N8) -> Bool
+{
+    ergo SyntaxIstWortZeichen(b) ∨ b == 45 ∨ b == 58 ∨ b == 46.
+}
+
+## Eine Zeile HTML: Elemente, Attribute, Werte, Zeichenverweise und Kommentare; alles andere ist Text. Ein Element, das über
+## das Zeilenende geht, gilt in der nächsten Zeile als Text.
+SyntaxZerlegeHtml || (s | Text; in_block | *Bool; aus | []SyntaxToken) -> N64
+{
+    n | N64 = s/länge.
+    anzahl | N64 = 0.
+    i | N64 = 0.
+    im_element | Bool = unwahr.
+    name_kommt | Bool = unwahr.
+    solange i < n ∧ anzahl < aus/länge
+    {
+        st | N64 = i.
+        b | N8 = s/daten[i].
+        art | SyntaxArt = /Text.
+        wenn *in_block ∨ s[i..]/StartetMit(»<!--«)
+        {
+            ende; zu |= SyntaxHtmlKommentar(s; i).
+            *in_block = ¬zu.
+            i = ende.
+            art = /Kommentar.
+        }
+        sonst wenn im_element
+        {
+            wenn b == 62 { i += 1. im_element = unwahr. art = /Zeichen. }
+            sonst wenn b == 34 ∨ b == 39
+            {
+                i += 1.
+                solange i < n ∧ s/daten[i] != b { i += 1. }
+                wenn i < n { i += 1. }
+                art = /Zeichenkette.
+            }
+            sonst wenn SyntaxHtmlNamenszeichen(b)
+            {
+                solange i < n ∧ SyntaxHtmlNamenszeichen(s/daten[i]) { i += 1. }
+                art = /Typ.
+                wenn name_kommt { art = /Schlüsselwort. }
+                name_kommt = unwahr.
+            }
+            sonst wenn b == 32 ∨ b == 9 { solange i < n ∧ (s/daten[i] == 32 ∨ s/daten[i] == 9) { i += 1. } }
+            sonst { i += 1. art = /Zeichen. }
+        }
+        sonst wenn b == 60
+        {
+            i += 1.
+            wenn i < n ∧ (s/daten[i] == 47 ∨ s/daten[i] == 33 ∨ s/daten[i] == 63) { i += 1. }
+            wenn i < n { im_element = SyntaxIstWortStart(s/daten[i]). }
+            name_kommt = im_element.
+            art = /Zeichen.
+        }
+        sonst wenn b == 38
+        {
+            k | N64 = i + 1.
+            solange k < n ∧ (SyntaxIstWortZeichen(s/daten[k]) ∨ s/daten[k] == 35) { k += 1. }
+            i += 1.
+            wenn k < n { wenn s/daten[k] == 59 { i = k + 1. art = /Konstante. } }
+        }
+        sonst { solange i < n ∧ s/daten[i] != 60 ∧ s/daten[i] != 38 { i += 1. } }
+        wenn anzahl + 1 == aus/länge ∧ i < n
+        {
+            ## mehr Stücke passen nicht: der Rest der Zeile steht als Text im letzten
+            *in_block = SyntaxBlockStand(/Html; s[i..]; *in_block).
+            i = n.
+            art = /Text.
+        }
+        aus[anzahl] = { /anfang = N32(st); /länge = N32(i - st); /art = art }.
+        anzahl += 1.
+    }
+    ergo anzahl.
+}
+
 ##* Zerlegt eine Zeile `s` in hervorgehobene Spannen `aus` (höchstens `aus/länge`). `*in_block` trägt einen offenen
 ##* Blockkommentar über Zeilengrenzen hinweg.
 SyntaxZerlegen || (sprache | SyntaxSprache; s | Text; in_block | *Bool; aus | []SyntaxToken) -> N64
@@ -290,6 +380,7 @@ SyntaxZerlegen || (sprache | SyntaxSprache; s | Text; in_block | *Bool; aus | []
         }
         ergo 0.
     }
+    wenn sprache == /Html { ergo SyntaxZerlegeHtml(s; in_block; aus). }
     block_ok | Bool = SyntaxHatBlockkommentar(sprache).
     backtick | Bool = SyntaxHatBacktick(sprache).
     ist_json | Bool = sprache == /Json.
@@ -471,6 +562,19 @@ SyntaxZerlegen || (sprache | SyntaxSprache; s | Text; in_block | *Bool; aus | []
 ##* Schnellscan für den Blockkommentar-Zustand nach einer Zeile (ohne Token-Ausgabe)
 SyntaxBlockStand || (sprache | SyntaxSprache; s | Text; in_block | Bool) -> Bool
 {
+    wenn sprache == /Html
+    {
+        offen | Bool = in_block.
+        k | N64 = 0.
+        solange k < s/länge
+        {
+            wenn ¬offen ∧ ¬s[k..]/StartetMit(»<!--«) { k += 1. weiter. }
+            ende; zu |= SyntaxHtmlKommentar(s; k).
+            offen = ¬zu.
+            k = ende.
+        }
+        ergo offen.
+    }
     wenn ¬SyntaxHatBlockkommentar(sprache) { ergo unwahr. }
     n | N64 = s/länge.
     in | Bool = in_block.

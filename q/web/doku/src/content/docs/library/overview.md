@@ -29,7 +29,7 @@ for every one of them.
 | `std/bidi.sss` | `#import` | `Bidi`: bidirectional text (UAX #9), mirrored characters, Arabic letter forms | [Text](../text/#mixed-writing-directions) |
 | `std/akzente.sss` | `#import` | joins a letter and a separate accent into one character | [Text](../text/#decomposed-accents) |
 | `std/diff.sss` | `Diff \|\| #import` | GUI-free Myers O(ND) line & word diff (`DiffBerechnen`, `DiffWörter`, `DiffBlock`, `DiffSpanne`, `DiffStatistik`) | |
-| `std/syntax.sss` | `Syntax \|\| #import` | GUI-free syntax tokenizer (`SyntaxArt`, `SyntaxToken`, `SyntaxSprache`, `SyntaxZerlegen`, `SyntaxBlockStand`) for 10 languages | |
+| `std/syntax.sss` | `Syntax \|\| #import` | GUI-free syntax tokenizer (`SyntaxArt`, `SyntaxToken`, `SyntaxSprache`, `SyntaxZerlegen`, `SyntaxBlockStand`) for 11 languages, HTML included | |
 | `std/regex.sss` | `Regex \|\| #import` | GUI-free regular expressions on UTF-8 (`RegulärerAusdruck`, `Suche`, `Gruppe`): classes, named groups, greedy and lazy repeats, a step limit instead of runaway backtracking; no lookahead, no backreferences | |
 | `std/mathe.sss` | `Mathe \|\| #import` | scalar functions, `Vek2`, `Vek3`, `Vek4`, `Mat4`, `Quat` | [Math and random numbers](../math/) |
 | `std/mathe/rechteck.sss` | `#import` | `Rechteck` | [Math and random numbers](../math/#rectangles) |

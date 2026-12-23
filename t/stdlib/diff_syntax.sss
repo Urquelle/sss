@@ -37,6 +37,23 @@ PrüfeSyntax || ()
     PrüfeWahr(n5 >= 3 ∧ toks[0]/art == /Routine; »JSON Schlüssel«).
 }
 
+##* Prüft die Stücke einer HTML-Zeile: Art und Text
+PrüfeHtml || ()
+{
+    toks | [16]Syntax/SyntaxToken = {}.
+    in_block | Bool = unwahr.
+    z | Text = »  <a href="x>y">A &amp; b</a><!-- zu«.
+    n | N64 = Syntax/SyntaxZerlegen(Syntax/SyntaxSpracheAusName(»html«); z; &in_block; toks).
+    PrüfeWahr(n == 15 ∧ in_block; »HTML-Zeile, Kommentar bleibt offen«).
+    PrüfeWahr(toks[1]/art == /Zeichen ∧ toks[2]/art == /Schlüsselwort ∧ toks[4]/art == /Typ ∧ toks[6]/art == /Zeichenkette; »Element«).
+    PrüfeWahr(toks[9]/art == /Konstante ∧ toks[10]/art == /Text ∧ toks[12]/art == /Schlüsselwort ∧ toks[14]/art == /Kommentar; »Inhalt«).
+    PrüfeWahr(Syntax/SyntaxBlockStand(/Html; z; unwahr) ∧ ¬Syntax/SyntaxBlockStand(/Html; »-->x«; wahr); »Kommentar über Zeilen«).
+    ## zu wenig Platz: das letzte Stück trägt den Rest
+    in_block = unwahr.
+    n = Syntax/SyntaxZerlegen(/Html; »<b>x</b>«; &in_block; toks[..2]).
+    PrüfeWahr(n == 2 ∧ toks[1]/anfang == 1 ∧ toks[1]/länge == 7; »Rest im letzten Stück«).
+}
+
 PrüfeDiff || ()
 {
     blöcke | Liste[Diff/DiffBlock] = Liste[Diff/DiffBlock]/Neu().
@@ -66,6 +83,7 @@ PrüfeDiff || ()
 Ausführen || () -> G32
 {
     PrüfeSyntax().
+    PrüfeHtml().
     PrüfeDiff().
     #ausgabe 1618
     ergo 0.

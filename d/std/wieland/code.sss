@@ -80,10 +80,12 @@ ZeichneCodezeile || (z | *Zeichner; satz | *Schriftsatz; sprache | SyntaxSprache
         wenn cx > max_x { raus. }
         tk | SyntaxToken = toks[k].
         stück | Text = zeile/Teiltext(N64(tk/anfang); N64(tk/anfang + tk/länge)).
-        ## Leerraum / Tabs direkt in Spalten vorrücken
+        ## Leerraum / Tabs am Anfang direkt in Spalten vorrücken; was dahinter steht, wird gezeichnet
         wenn tk/art == /Text ∧ stück/länge > 0 ∧ (stück/daten[0] == 32 ∨ stück/daten[0] == 9)
         {
-            für j | 0..stück/länge
+            leer | N64 = 0.
+            solange leer < stück/länge ∧ (stück/daten[leer] == 32 ∨ stück/daten[leer] == 9) { leer += 1. }
+            für j | N64(0)..leer
             {
                 wenn stück/daten[j] == 9
                 {
@@ -97,7 +99,8 @@ ZeichneCodezeile || (z | *Zeichner; satz | *Schriftsatz; sprache | SyntaxSprache
                     cx += cw.
                 }
             }
-            weiter.
+            wenn leer == stück/länge { weiter. }
+            stück = stück[leer..].
         }
         w; * |= satz/Maß(stück; &ts; skalierung).
         wenn cx + w >= x - cw

@@ -1,0 +1,82 @@
+## Beispielprogramm: std/wieland — Richtext-Editor (WYSIWYG) mit HTML, ohne Fenster bedient
+## Aufruf: e/sss d/beispiel_wieland_richtext.sss
+##
+## `Richtexteditor` zeigt HTML so, wie es aussieht, und schreibt jede Änderung sofort in den Text des Programms zurück. Das
+## Programm hier tippt eine kleine Notiz mit der Tastatur und gibt nach jedem Schritt das HTML aus. Danach liest es dasselbe
+## HTML mit `Richtext`, dem Modell dahinter, das keine Oberfläche braucht: so lässt sich fremdes HTML aufräumen.
+## Zum Ausprobieren mit Fenster: d/beispiel_wieland_galerie.sss, Seite »Gestalten«.
+
+#import "std/wieland.sss".
+#import "std/grafik/software.sss".
+#import "std/fenster.sss".
+#import "std/speicher.sss".
+#import "std/ea.sss".
+#import "std/text.sss".
+
+Bauen || (ui | *Wieland; html | *Textwirt)
+{
+    mit ui/Einzelbild(420,0; 260,0; 1,0; 0,05)
+    {
+        e |= ui/Richtexteditor(»Notiz«; html; { /höhe = /Füllen; /autofokus = wahr; /ohne_werkzeugleiste = wahr }).
+        wenn e/geändert { AusgabeZeile(»{} Absätze, {} Wörter:\n{}\n«; e/absätze; e/wörter; html/AlsText()). }
+    }
+}
+
+Tippe || (ui | *Wieland; html | *Textwirt; text | Text)
+{
+    für k | 0..text/länge { ui/TextEingabe(Zeichen(text/daten[k])). }
+    Bauen(ui; html).
+}
+
+Drücke || (ui | *Wieland; html | *Textwirt; k | Tastenkürzel)
+{
+    ui/TasteGedrückt({ /taste = k/taste; /strg = k/strg; /umschalt = k/umschalt }).
+    ui/TasteLosgelassen({ /taste = k/taste }).
+    Bauen(ui; html).
+}
+
+Ausführen || () -> G32
+{
+    ## Ohne Haldenwirt (so läuft das Beispiel auch in WebAssembly): eine feste Arena für alles
+    speicher | [917504]N8.
+    arena | Arenawirt = Arenawirt/Neu(speicher).
+    mit umgebung/speicherwirt = &arena
+    {
+        einheit | Softwaregrafikeinheit = Softwaregrafikeinheit/Neu().
+        final einheit/Freigeben().
+        satz; f |= Schriftsatz/Neu(&einheit).
+        wenn f/IstNio() { ergo 1. }
+        final satz/Freigeben().
+        satz/seitengröße = 64.
+        ui; g |= Wieland/Neu().
+        wenn g/IstNio() { ergo 2. }
+        final ui/Freigeben().
+        ui/SetzeSchriften(&satz).
+        ui/palette/SetzeReduzierteBewegung(wahr).
+
+        html | Textwirt = Textwirt/Neu().
+        final html/Freigeben().
+        html/AnhängenText(»<h2>Einkauf</h2>«).
+        für 0..3 { Bauen(&ui; &html). }
+
+        ## unter einer Überschrift geht es mit Text weiter; Strg+B schreibt fett
+        Drücke(&ui; &html; { /taste = /Ende; /strg = wahr }).
+        Drücke(&ui; &html; { /taste = /Eingabe }).
+        Drücke(&ui; &html; { /taste = /B; /strg = wahr }).
+        Tippe(&ui; &html; »Samstag«).
+        Drücke(&ui; &html; { /taste = /B; /strg = wahr }).
+        Tippe(&ui; &html; » & Sonntag«).
+        ## Rückgängig nimmt das zuletzt Getippte zurück
+        Drücke(&ui; &html; { /taste = /Z; /strg = wahr }).
+
+        ## fremdes HTML aufräumen: Skripte und Unbekanntes fallen weg, der Rest bekommt eine feste Form
+        r | Richtext = Richtext/Neu().
+        final r/Freigeben().
+        r/LiesHtml(»<div onclick='x()'><B>Milch<script>x()</script></B> und <i>Brot</div><ul><li>Käse<li>Obst</ul>«).
+        sauber | Textwirt = Textwirt/Neu().
+        final sauber/Freigeben().
+        r/SchreibeHtml(&sauber).
+        AusgabeZeile(»Aufgeräumt:\n{}«; sauber/AlsText()).
+    }
+    ergo 0.
+}

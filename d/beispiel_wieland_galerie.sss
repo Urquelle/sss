@@ -30,7 +30,7 @@
 ##   »Aufklappen«     Schwebekarte, Rückfrage, Kürztext, Klappkarte, Schleier, Inhaltsverzeichnis
 ##   »Rückmeldung«    Banner, Fortschritt, Lader, Countdown, Kennzahl, Einrichtungsliste, Zeitstrahl
 ##   »Bewegung«       Schreibmaschine, Textenthüllung, Wortwechsel, Rollzahl, Laufband, Lichtkarte, Auswahlring
-##   »Gestalten«      Inspektor, Verlaufseditor, Pinnwand
+##   »Gestalten«      Richtext-Editor (WYSIWYG mit HTML), Inspektor, Verlaufseditor, Pinnwand
 ##   »Medien«         Karussell, Kartenstapel, Bildvergleich, Bildbetrachter, Zuschnitt, Wiedergabekarte, Symboldock, Schaltkachel
 ## Über allem steht eine Menüleiste (F10 setzt die Tastatur darauf).
 ## Die Seite »Einstellungen« wechselt Farben, Sprache, Leserichtung, Dichte und Schriftgröße. Fenster gibt es unter Windows, unter Linux mit X11 und im Playground.
@@ -265,6 +265,7 @@ Neuheiten || schablone
     schnitt | Rechteck.
     funk, ruhe, dunkel | Bool.
     ## Gestalten
+    html | Textwirt.
     lage_offen, stoff_offen, beidseitig | Bool.
     ort, drehung | [3]D64.
     stoff | Textwirt.
@@ -309,6 +310,8 @@ impl Neuheiten
         n/spiel = { /titel = »Ebbe«; /interpret = »Marlow Allee«; /farbe = /Reihe2; /position = 76,0; /länge = 222,0 }.
         n/teilung = 0,5.
         n/funk = wahr.
+        n/html = Textwirt/Neu().
+        n/html/AnhängenText(»<h2>Reise nach Porto</h2><p>Der <strong>Ribeira</strong>-Bezirk liegt <em>direkt am Fluss</em>, der Rest ist <s>flach</s> steil. Mehr weiß die <a href=\"https://beispiel.de/porto\">Stadtseite</a>.</p><ul><li>Kamera<ul><li>Akku laden</li></ul></li><li>Regenjacke</li></ul><blockquote><p>Wer reist, kommt an.</p></blockquote><pre><code>flug --suche OPO</code></pre>«).
         n/lage_offen = wahr.
         n/stoff_offen = wahr.
         n/ort = { 1,25; 0,0; -3,5 }.
@@ -341,6 +344,7 @@ impl Neuheiten
         ego/suche/Freigeben().
         ego/passwort/Freigeben().
         ego/stoff/Freigeben().
+        ego/html/Freigeben().
         ego/verlauf/Freigeben().
         ego/karten/Freigeben().
         ego/linien/Freigeben().
@@ -2229,6 +2233,10 @@ MedienSeite || (ui | *Wieland; g | *Galerie)
 GestaltenSeite || (ui | *Wieland; g | *Galerie)
 {
     n | *Neuheiten = &g/n.
+    Titel(ui; g; »Richtext-Editor (WYSIWYG mit HTML)«).
+    e |= ui/Richtexteditor(»galerie_richtext«; &n/html; { /höhe = /Punkt(420,0); /platzhalter = »Schreib etwas …« }).
+    wenn e/verweis/länge > 0 { Melde(&n/meldung; e/verweis). }
+    ui/Nebentext(TextFormat(ui; »{} Absätze, {} Wörter, {} Zeichen«; e/absätze; e/wörter; e/zeichen)).
     mit Paar(ui)
     {
         mit Block(ui; 460,0)
@@ -2362,7 +2370,7 @@ Komponente || schablone
     titel | Text.
 }
 
-KOMPONENTEN || 212.
+KOMPONENTEN || 213.
 VERZEICHNIS | [KOMPONENTEN]Komponente = {
     { /name = »Knopf«; /seite = /Zustände; /titel = »Knopf« };
     { /name = »Symbolknopf«; /seite = /Zustände; /titel = »Knopf« };
@@ -2557,6 +2565,7 @@ VERZEICHNIS | [KOMPONENTEN]Komponente = {
     { /name = »Laufband«; /seite = /Bewegung; /titel = »Laufband« };
     { /name = »Lichtkarte«; /seite = /Bewegung; /titel = »Lichtkarte und Auswahlring« };
     { /name = »Auswahlring«; /seite = /Bewegung; /titel = »Lichtkarte und Auswahlring« };
+    { /name = »Richtexteditor«; /seite = /Gestalten; /titel = »Richtext-Editor (WYSIWYG mit HTML)« };
     { /name = »Inspektor«; /seite = /Gestalten; /titel = »Inspektor« };
     { /name = »Verlaufseditor«; /seite = /Gestalten; /titel = »Verlaufseditor« };
     { /name = »Pinnwand«; /seite = /Gestalten; /titel = »Pinnwand (Karten ziehen, am Griff verbinden, Doppelklick legt an)« };

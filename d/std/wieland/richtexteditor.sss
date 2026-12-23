@@ -1,0 +1,2019 @@
+## Standardmodul: Wieland — Richtext-Editor (k/wieland.md 16, Ausbaustufe 10)
+##
+## Teil von `std/wieland.sss`. Einbinden mit:  #import "std/wieland.sss".
+##
+## `Richtexteditor` zeigt HTML so, wie es aussieht, und lässt es so bearbeiten (WYSIWYG): Überschriften, Listen, Zitate,
+## Quelltext, Ausrichtung, fett, kursiv, unterstrichen, durchgestrichen, Farben und Verweise. Der HTML-Text gehört dem
+## Programm; jede Änderung steht sofort darin, und eine Änderung von außen zeigt der Editor im nächsten Einzelbild.
+##
+##     html | Textwirt = Textwirt/Neu().
+##     html/AnhängenText(»<h1>Notizen</h1><p>Ein <strong>fetter</strong> Anfang.</p>«).
+##     …
+##     e |= ui/Richtexteditor(»notizen«; &html; { /höhe = /Füllen; /platzhalter = »Schreib etwas …« }).
+##     wenn e/geändert { … }
+##
+## Strg+B, I, U, Strg+Umschalt+X und Strg+E schalten fett, kursiv, unterstrichen, durchgestrichen und Code, Strg+K setzt einen
+## Verweis, Umschalt+Eingabe bricht die Zeile im Absatz um. In Listen rückt Tab ein und Umschalt+Tab aus; Escape gibt die
+## Tabulatortaste für den Fokus frei. Strg+Klick auf einen Verweis meldet sein Ziel (`verweis`), beim Lesen genügt der Klick.
+##
+## Das Modell und was vom HTML übrig bleibt, steht in richtext.sss. Text von rechts nach links steht richtig innerhalb eines
+## gleich ausgezeichneten Stücks, die Stücke selbst folgen immer von links nach rechts.
+
+#lade "richtext.sss"
+#lade "kern.sss"
+#lade "basis.sss"
+#lade "menü.sss"
+#lade "einblendung.sss"
+#lade "eingabe.sss"
+#lade "textfeld.sss"
+#lade "codeeditor.sss"
+#lade "diagramme.sss"
+#lade "leinwand.sss"
+#lade "überlagerung.sss"
+#lade "text.sss"
+#import "std/kern.sss".
+#import "std/text.sss".
+#import "std/mathe.sss".
+#import "std/fenster.sss".
+#import "std/mathe/rechteck.sss".
+#import "std/grafik/bild.sss".
+#import "std/sammlung/liste.sss".
+
+## ---------------------------------------------------------------------------
+## 1. Beschreibung und Zustand
+## ---------------------------------------------------------------------------
+
+##* Beschreibung eines Richtext-Editors
+RichtexteditorStil || schablone
+{
+    ##* Standard: füllt die Breite
+    breite | Maß.
+    ##* Standard: 360 Punkte
+    höhe | Maß.
+    ##* Schriftgröße des Fließtexts in Punkten (0: 14); Überschriften richten sich danach
+    größe | D32.
+    ##* Steht gedämpft im leeren Editor
+    platzhalter | Text.
+    ##* Nur lesen: ohne Werkzeugleiste, Verweise reagieren auf einen einfachen Klick
+    schreibgeschützt | Bool.
+    ohne_werkzeugleiste | Bool.
+    ##* Ohne den Knopf für die HTML-Ansicht
+    ohne_quelltext | Bool.
+    ##* Beginnt mit der HTML-Ansicht
+    quelltext | Bool.
+    ##* Bekommt beim ersten Erscheinen den Fokus
+    autofokus | Bool.
+    ##* Höchstens so viele Bytes HTML (0: beliebig viele); was darüber hinausginge, wird abgelehnt
+    max_länge | N64.
+}
+
+##* Was im Richtext-Editor geschah
+RichtexteditorErgebnis || schablone
+{
+    ##* Der HTML-Text hat sich geändert
+    geändert | Bool.
+    ##* Eine Änderung hätte `max_länge` überschritten und wurde verworfen
+    abgelehnt | Bool.
+    ##* Der Text hat den Fokus
+    fokussiert | Bool.
+    ##* Die HTML-Ansicht ist zu sehen
+    quelltext | Bool.
+    absätze, wörter, zeichen | N64.
+    ##* Das Ziel eines eben angeklickten Verweises, sonst leer; öffnen muss es das Programm. Gilt für dieses Einzelbild.
+    verweis | Text.
+}
+
+## Ränder und Maße in Punkten
+RT_RAND_X    || 20,0.
+RT_RAND_Y    || 16,0.
+RT_EINZUG    || 24,0.
+RT_ZITAT     || 16,0.
+RT_CODE_X    || 12,0.
+RT_CODE_Y    || 10,0.
+RT_LINIE     || 20,0.
+RT_CODERAND  || 4,0.
+
+## Zeichen einer Zeile, die gleich aussehen
+RtStück || schablone
+{
+    von, bis | N64.
+    ##* Punkte ab dem linken Rand des Editors
+    x, breite | D32.
+    ##* Rand vor dem Text (Anfang einer Hervorhebung als Code)
+    vorn | D32.
+    rolle | Schriftrolle.
+    größe | D32.
+}
+
+RtZeile || schablone
+{
+    absatz | N64.
+    ##* Mit den Leerzeichen am Ende, ohne den Umbruch
+    von, bis | N64.
+    y, höhe | D32.
+    ##* Punkte unter `y`
+    grundlinie | D32.
+    ##* Wo der Cursor steht, wenn die Zeile leer ist
+    links | D32.
+    ##* Die Stücke der Zeile
+    erstes, anzahl | N64.
+    ##* Endet, weil die Breite nicht reichte
+    weich | Bool.
+}
+
+RtAbsatz || schablone
+{
+    art | Richtextart.
+    oben, unten | D32.
+    links, breite | D32.
+    ##* Bei nummerierten Punkten
+    nummer | N32.
+    tiefe | N8.
+    erste_zeile | N64.
+}
+
+##* Kopierter Richtext, für alle Editoren einer Oberfläche. Beim Einfügen gilt er, solange die Zwischenablage noch denselben
+##* Klartext enthält.
+RichtextAblage || schablone
+{
+    klartext | Textwirt.
+    inhalt | Richtext.
+}
+
+RichtextAblageFreigeben || (a | *RichtextAblage)
+{
+    a/klartext/Freigeben().
+    a/inhalt/Freigeben().
+}
+
+RichtexteditorZustand || schablone
+{
+    r | Richtext.
+    ##* Das HTML, zu dem `r` gehört
+    html | Textwirt.
+    gelesen | Bool.
+    cursor, anker | N64.
+    ##* Die Auszeichnung für das nächste getippte Zeichen, wenn eine gewählt wurde
+    marke | Auszeichnung.
+    hat_marke | Bool.
+    rückgängig, wiederholen | Liste[Richtextstand].
+    ##* Art der letzten Änderung (1 tippen, 2 löschen, 3 einzeln, 4 HTML-Ansicht), damit gleiche zusammenfallen
+    art | N32.
+    änderung | D64.
+    ##* Seit wann der Cursor blinkt
+    blinkt_seit | D64.
+    wunsch_x | D32 = -1,0.
+    ##* Zieh-Einheit: 0 keine, 1 Zeichen, 2 Wort, 3 Absatz
+    ziehen | N32.
+    zieh_a, zieh_b | N64.
+    klicks | N32.
+    klick_zeit | D64.
+    klick_x, klick_y | D32.
+    tab_frei | Bool.
+    einfügen_erwartet | Bool.
+    einfügen_seit | D64.
+    quelltext | Bool.
+    ##* Der Text einer Eingabemethode steht im Richtext und wird vor dem nächsten Einzelbild zurückgenommen
+    entwurf | Bool.
+    davor | Richtextstand.
+    entwurf_von, entwurf_bis | N64.
+    ##* Umbruch
+    zeilen | Liste[RtZeile].
+    stücke | Liste[RtStück].
+    absätze | Liste[RtAbsatz].
+    gelegt_stand | N64 = N64/MAX.
+    gelegt_breite, gelegt_größe, gelegt_skalierung | D32.
+    höhe | D32.
+    ##* Zählung
+    gezählt | N64 = N64/MAX.
+    wörter, zeichen | N64.
+    ##* Leiste
+    farbe_offen, lage_offen, verweis_offen, verweis_fokus | Bool.
+    verweis | Textwirt.
+    verweis_von, verweis_bis | N64.
+}
+
+RichtexteditorFreigeben || (z | *RichtexteditorZustand)
+{
+    für k | N64(0)..z/rückgängig/länge { z/rückgängig[k]/Freigeben(). }
+    für k | N64(0)..z/wiederholen/länge { z/wiederholen[k]/Freigeben(). }
+    z/rückgängig/Freigeben().
+    z/wiederholen/Freigeben().
+    wenn z/entwurf { z/davor/Freigeben(). }
+    z/r/Freigeben().
+    z/html/Freigeben().
+    z/verweis/Freigeben().
+    z/zeilen/Freigeben().
+    z/stücke/Freigeben().
+    z/absätze/Freigeben().
+}
+
+## ---------------------------------------------------------------------------
+## 2. Umbruch
+## ---------------------------------------------------------------------------
+
+## Womit gemessen wird
+RtMesser || schablone
+{
+    satz | *Schriftsatz.
+    skalierung | D32.
+    ##* Schriftgröße des Fließtexts
+    größe | D32.
+}
+
+impl RtMesser
+{
+    ##* Schriftgröße und Zeilenhöhe eines Absatzes
+    Größe || (*ego; art | Richtextart) -> (größe | D32; zeile | D32)
+    {
+        faktor | D32 = 1,0.
+        abstand | D32 = 1,55.
+        weiche art
+        {
+            /Überschrift1 => { faktor = 1,75. }
+            /Überschrift2 => { faktor = 1,40. }
+            /Überschrift3 => { faktor = 1,18. }
+            /Überschrift4 => { faktor = 1,06. }
+            /Überschrift6 => { faktor = 0,92. }
+            /Quelltext => { faktor = 0,90. abstand = 1,52. }
+            sonst => {}
+        }
+        wenn art/Stufe() > 0 { abstand = 1,32. }
+        g | D32 = ego/größe * faktor.
+        ergo g; Boden(g * abstand + 0,5).
+    }
+
+    ##* Die Schrift eines Zeichens
+    Stil || (*ego; art | Richtextart; m | *Auszeichnung) -> Textstil
+    {
+        g; * |= ego/Größe(art).
+        s | Textstil = { /größe = g }.
+        wenn art == /Quelltext { s/rolle = /Festbreite. ergo s. }
+        wenn art/Stufe() > 0 { s/rolle = /Anzeige. }
+        sonst wenn m/Hat(SCHNITT_FETT) { s/rolle = /Mittel. }
+        wenn m/Hat(SCHNITT_CODE) { s/rolle = /Festbreite. s/größe = g * 0,88. }
+        ergo s.
+    }
+}
+
+impl RichtexteditorZustand
+{
+    ## Der Rand vor und hinter einem Stück Code im Fließtext
+    Coderand || (*ego; art | Richtextart; von | N64; bis | N64; absatz | Absatzstelle) -> (vorn | D32; hinten | D32)
+    {
+        wenn art == /Quelltext ∨ ¬ego/r/marken[von]/Hat(SCHNITT_CODE) { ergo 0,0; 0,0. }
+        v | D32 = RT_CODERAND.
+        h | D32 = RT_CODERAND.
+        wenn von > absatz/von { wenn ego/r/marken[von - 1]/Hat(SCHNITT_CODE) ∧ ego/r/bytes[von - 1] != 13 { v = 0,0. } }
+        wenn bis < absatz/bis { wenn ego/r/marken[bis]/Hat(SCHNITT_CODE) ∧ ego/r/bytes[bis] != 13 { h = 0,0. } }
+        ergo v; h.
+    }
+
+    ## Das Ende der gleich ausgezeichneten Zeichen ab `von`
+    LaufEnde || (*ego; von | N64; bis | N64) -> N64
+    {
+        e | N64 = von + 1.
+        solange e < bis ∧ ego/r/marken[von]/Gleicht(&ego/r/marken[e]) { e += 1. }
+        ergo e.
+    }
+
+    ## Die Breite der Bytes `von` bis `bis` in Punkten
+    Breite || (*ego; m | *RtMesser; art | Richtextart; absatz | Absatzstelle; von | N64; bis | N64) -> D32
+    {
+        erg | D32 = 0,0.
+        i | N64 = von.
+        solange i < bis
+        {
+            e | N64 = ego/LaufEnde(i; bis).
+            s | Textstil = m/Stil(art; &ego/r/marken[i]).
+            v; h |= ego/Coderand(art; i; e; absatz).
+            erg += v + h + m/satz/Spanne(ego/r/AlsText(); i; e; s/rolle; Schriftsatz/Pixelhöhe(s/größe; m/skalierung)) : m/skalierung.
+            i = e.
+        }
+        ergo erg.
+    }
+
+    ## Legt eine Zeile mit ihren Stücken ab
+    LegeZeile || (*ego; m | *RtMesser; absatz | Absatzstelle; von | N64; bis | N64; weich | Bool)
+    {
+        nr | N64 = ego/absätze/länge - 1.
+        a | *RtAbsatz = &ego/absätze[nr].
+        angabe | Absatzangabe = ego/r/absätze[absatz/nr].
+        *; höhe |= m/Größe(a/art).
+        t | Text = ego/r/AlsText().
+        z | RtZeile = {
+            /absatz = nr; /von = von; /bis = bis; /y = ego/höhe; /höhe = höhe; /links = a/links; /erstes = ego/stücke/länge; /weich = weich
+        }.
+        ## die Grundlinie der Schrift des Absatzes gilt für alle Stücke
+        ohne | Auszeichnung = {}.
+        s | Textstil = m/Stil(a/art; &ohne).
+        metrik | Schriftmetrik = m/satz/Metrik(s/rolle; Schriftsatz/Pixelhöhe(s/größe; m/skalierung)).
+        z/grundlinie = (höhe * m/skalierung - (metrik/oberlänge - metrik/unterlänge)) * 0,5 : m/skalierung + metrik/oberlänge : m/skalierung.
+        ## bis hier zählt die Breite: Leerzeichen am Ende hängen über
+        ende | N64 = bis.
+        solange ende > von ∧ t/daten[ende - 1] == 32 { ende -= 1. }
+        block | Bool = weich ∧ angabe/lage == /Blocksatz.
+        lücken | N32 = 0.
+        wenn block
+        {
+            für k | von + 1..Max(ende; von + 1) { wenn t/daten[k - 1] == 32 ∧ t/daten[k] != 32 { lücken += 1. } }
+        }
+        x | D32 = 0,0.
+        breite | D32 = 0,0.
+        i | N64 = von.
+        solange i < bis
+        {
+            e | N64 = ego/LaufEnde(i; bis).
+            wenn i < ende ∧ e > ende { e = ende. }
+            wenn block
+            {
+                ## im Blocksatz ist jedes Wort ein Stück für sich
+                k | N64 = i + 1.
+                solange k < e ∧ ¬(t/daten[k - 1] == 32 ∧ t/daten[k] != 32) { k += 1. }
+                e = k.
+            }
+            st | Textstil = m/Stil(a/art; &ego/r/marken[i]).
+            v; h |= ego/Coderand(a/art; i; e; absatz).
+            ## umbrochener Code bekommt an beiden Zeilen einen Rand
+            wenn a/art != /Quelltext ∧ ego/r/marken[i]/Hat(SCHNITT_CODE)
+            {
+                wenn i == von { v = RT_CODERAND. }
+                wenn e == ende { h = RT_CODERAND. }
+                wenn i >= ende { v = 0,0. h = 0,0. }
+            }
+            w | D32 = m/satz/Spanne(t; i; e; st/rolle; Schriftsatz/Pixelhöhe(st/größe; m/skalierung)) : m/skalierung.
+            ego/stücke/Anhängen({ /von = i; /bis = e; /x = x; /breite = v + w + h; /vorn = v; /rolle = st/rolle; /größe = st/größe }).
+            x += v + w + h.
+            wenn e <= ende { breite = x. }
+            i = e.
+        }
+        z/anzahl = ego/stücke/länge - z/erstes.
+        rest | D32 = Max(a/breite - breite; 0,0).
+        versatz | D32 = 0,0.
+        wenn angabe/lage == /Mitte { versatz = rest * 0,5. }
+        wenn angabe/lage == /Rechts { versatz = rest. }
+        z/links += versatz.
+        dehnung | D32 = 0,0.
+        für k | z/erstes..ego/stücke/länge
+        {
+            st | *RtStück = &ego/stücke[k].
+            wenn lücken > 0 ∧ st/von > von ∧ st/von < ende { wenn t/daten[st/von - 1] == 32 ∧ t/daten[st/von] != 32 { dehnung += rest : D32(lücken). } }
+            st/x += a/links + versatz + dehnung.
+        }
+        ego/zeilen/Anhängen(z).
+        ego/höhe += höhe.
+    }
+
+    ## Bricht die Bytes `von` bis `bis` ohne Umbruch darin auf die Breite des Absatzes um
+    LegeStrecke || (*ego; m | *RtMesser; absatz | Absatzstelle; von | N64; bis | N64)
+    {
+        a | *RtAbsatz = &ego/absätze[ego/absätze/länge - 1].
+        art | Richtextart = a/art.
+        grenze | D32 = a/breite + 0,01.
+        t | Text = ego/r/AlsText().
+        anfang | N64 = von.
+        x | D32 = 0,0.
+        i | N64 = von.
+        solange i < bis
+        {
+            w | N64 = i.
+            solange w < bis ∧ t/daten[w] != 32 { w += 1. }
+            l | N64 = w.
+            solange l < bis ∧ t/daten[l] == 32 { l += 1. }
+            wort | D32 = ego/Breite(m; art; absatz; i; w).
+            wenn x + wort > grenze ∧ i > anfang
+            {
+                ego/LegeZeile(m; absatz; anfang; i; wahr).
+                anfang = i.
+                x = 0,0.
+            }
+            wenn wort > grenze
+            {
+                ## ein Wort, das allein nicht passt, bricht zwischen zwei Zeichen
+                k | N64 = i.
+                solange k < w
+                {
+                    n | N64 = Min(ZeichenDanach(t; k); w).
+                    b | D32 = ego/Breite(m; art; absatz; k; n).
+                    wenn x + b > grenze ∧ k > anfang
+                    {
+                        ego/LegeZeile(m; absatz; anfang; k; wahr).
+                        anfang = k.
+                        x = 0,0.
+                    }
+                    x += b.
+                    k = n.
+                }
+            }
+            sonst { x += wort. }
+            x += ego/Breite(m; art; absatz; w; l).
+            i = l.
+        }
+        ego/LegeZeile(m; absatz; anfang; bis; unwahr).
+    }
+
+    ## Bricht den ganzen Text für die Breite `breite` um, wenn sich seit dem letzten Mal etwas geändert hat
+    Lege || (*ego; m | *RtMesser; breite | D32)
+    {
+        r | *Richtext = &ego/r.
+        wenn ego/gelegt_stand == r/stand ∧ ego/gelegt_breite == breite ∧ ego/gelegt_größe == m/größe ∧ ego/gelegt_skalierung == m/skalierung { ergo. }
+        ego/gelegt_stand = r/stand.
+        ego/gelegt_breite = breite.
+        ego/gelegt_größe = m/größe.
+        ego/gelegt_skalierung = m/skalierung.
+        ego/zeilen/länge = 0.
+        ego/stücke/länge = 0.
+        ego/absätze/länge = 0.
+        ego/höhe = RT_RAND_Y.
+        nummern | [LISTENTIEFE_MAX]N32.
+        vorher | Richtextart = /Absatz.
+        a | Absatzstelle = r/AbsatzBei(0).
+        solange wahr
+        {
+            p | Absatzangabe = r/absätze[a/nr].
+            ## der Abstand zum Absatz davor
+            wenn a/nr > 0
+            {
+                ab | D32 = 8,0.
+                wenn p/art/Stufe() > 0 { ab = 16,0. }
+                sonst wenn vorher/Stufe() > 0 ∨ (p/art == /Zitat ∧ vorher == /Zitat) { ab = 6,0. }
+                sonst wenn p/art/IstListe() ∧ vorher/IstListe() { ab = 4,0. }
+                ego/höhe += ab.
+            }
+            links | D32 = RT_RAND_X.
+            rechts | D32 = RT_RAND_X.
+            nummer | N32 = 0.
+            tiefe | N64 = N64(p/tiefe).
+            wenn p/art/IstListe()
+            {
+                links += RT_EINZUG * D32(tiefe + 1).
+                ## eine Zählung endet, wo ein flacherer Punkt oder eine Liste mit Punkten dazwischensteht
+                für k | tiefe + 1..N64(LISTENTIEFE_MAX) { nummern[k] = 0. }
+                wenn p/art == /Zahlenliste { nummern[tiefe] += 1. nummer = nummern[tiefe]. } sonst { nummern[tiefe] = 0. }
+            }
+            sonst { nummern = {}. }
+            wenn p/art == /Zitat { links += RT_ZITAT. }
+            wenn p/art == /Quelltext { links += RT_CODE_X. rechts += RT_CODE_X. }
+            ego/absätze/Anhängen({
+                /art = p/art; /oben = ego/höhe; /links = links; /breite = Max(breite - links - rechts; 24,0); /nummer = nummer; /tiefe = p/tiefe;
+                /erste_zeile = ego/zeilen/länge
+            }).
+            wenn p/art == /Quelltext { ego/höhe += RT_CODE_Y. }
+            wenn p/art == /Trennlinie
+            {
+                ego/zeilen/Anhängen({ /absatz = a/nr; /von = a/von; /bis = a/von; /y = ego/höhe; /höhe = RT_LINIE; /links = links; /erstes = ego/stücke/länge }).
+                ego/höhe += RT_LINIE.
+            }
+            sonst
+            {
+                i | N64 = a/von.
+                solange wahr
+                {
+                    e | N64 = i.
+                    solange e < a/bis ∧ r/bytes[e] != 13 { e += 1. }
+                    ego/LegeStrecke(m; a; i; e).
+                    wenn e >= a/bis { raus. }
+                    i = e + 1.
+                }
+            }
+            wenn p/art == /Quelltext { ego/höhe += RT_CODE_Y. }
+            ego/absätze[ego/absätze/länge - 1]/unten = ego/höhe.
+            vorher = p/art.
+            wenn ¬r/Weiter(&a) { raus. }
+        }
+        ego/höhe += RT_RAND_Y.
+    }
+
+    ## Die Zeile, in der die Stelle `pos` steht; am Umbruch die zweite
+    ZeileBei || (*ego; pos | N64) -> N64
+    {
+        a | N64 = 0.
+        e | N64 = ego/zeilen/länge.
+        solange a + 1 < e
+        {
+            m | N64 = (a + e) : 2.
+            wenn ego/zeilen[m]/von <= pos { a = m. } sonst { e = m. }
+        }
+        ergo a.
+    }
+
+    ## Wo die Stelle `pos` in der Zeile steht (Punkte ab dem linken Rand)
+    XBei || (*ego; m | *RtMesser; zeile | N64; pos | N64) -> D32
+    {
+        z | *RtZeile = &ego/zeilen[zeile].
+        x | D32 = z/links.
+        für k | z/erstes..z/erstes + z/anzahl
+        {
+            st | *RtStück = &ego/stücke[k].
+            wenn pos < st/von { raus. }
+            wenn pos == st/von { x = st/x. raus. }
+            wenn pos >= st/bis { x = st/x + st/breite. weiter. }
+            s | Textstil = { /rolle = st/rolle; /größe = st/größe }.
+            weit; *; * |= m/satz/StelleVonZeichen(ego/r/AlsText()[st/von..st/bis]; &s; m/skalierung; 0,0; pos - st/von).
+            ergo st/x + st/vorn + weit.
+        }
+        ergo x.
+    }
+
+    ## Die Stelle in der Zeile, die `x` am nächsten liegt
+    StelleBeiX || (*ego; m | *RtMesser; zeile | N64; x | D32) -> N64
+    {
+        z | *RtZeile = &ego/zeilen[zeile].
+        wenn z/anzahl == 0 { ergo z/von. }
+        k | N64 = z/erstes.
+        solange k + 1 < z/erstes + z/anzahl ∧ ego/stücke[k + 1]/x <= x { k += 1. }
+        st | *RtStück = &ego/stücke[k].
+        t | Text = ego/r/AlsText().
+        pos | N64 = st/von.
+        wenn x >= st/x + st/breite { pos = st/bis. }
+        sonst wenn x > st/x
+        {
+            s | Textstil = { /rolle = st/rolle; /größe = st/größe }.
+            pos += Min(m/satz/ZeichenAnStelle(t[st/von..st/bis]; &s; m/skalierung; 0,0; x - st/x - st/vorn; 0,0); st/bis - st/von).
+        }
+        ## hinter dem letzten Zeichen einer umbrochenen Zeile stünde der Cursor schon in der nächsten
+        wenn z/weich ∧ pos >= z/bis { pos = ZeichenDavor(t; z/bis). }
+        ergo pos.
+    }
+
+    ## Die Stelle unter dem Punkt (`x`; `y`), gemessen ab der Ecke des Texts
+    StelleBei || (*ego; m | *RtMesser; x | D32; y | D32) -> N64
+    {
+        k | N64 = 0.
+        solange k + 1 < ego/zeilen/länge ∧ ego/zeilen[k]/y + ego/zeilen[k]/höhe <= y { k += 1. }
+        ergo ego/StelleBeiX(m; k; x).
+    }
+
+    ## Der Verweis unter dem Punkt (`x`; `y`): die Zahl aus `Auszeichnung/verweis`, 0 für keinen
+    VerweisBei || (*ego; x | D32; y | D32) -> N16
+    {
+        für k | N64(0)..ego/zeilen/länge
+        {
+            z | *RtZeile = &ego/zeilen[k].
+            wenn y < z/y ∨ y >= z/y + z/höhe { weiter. }
+            für j | z/erstes..z/erstes + z/anzahl
+            {
+                st | *RtStück = &ego/stücke[j].
+                wenn x >= st/x ∧ x < st/x + st/breite { ergo ego/r/marken[st/von]/verweis. }
+            }
+        }
+        ergo 0.
+    }
+
+    ## -----------------------------------------------------------------------
+    ## Bearbeiten
+    ## -----------------------------------------------------------------------
+
+    Von || (*ego) -> N64 { ergo Min(ego/cursor; ego/anker). }
+    Bis || (*ego) -> N64 { ergo Max(ego/cursor; ego/anker). }
+
+    ## Setzt den Cursor; `ziehend` lässt den Anker stehen
+    Gehe || (*ego; ziel | N64; ziehend | Bool)
+    {
+        ego/cursor = Min(ziel; ego/r/Länge()).
+        wenn ¬ziehend { ego/anker = ego/cursor. }
+        ego/hat_marke = unwahr.
+        ego/art = 0.
+    }
+
+    Begrenze || (*ego)
+    {
+        ego/cursor = Min(ego/cursor; ego/r/Länge()).
+        ego/anker = Min(ego/anker; ego/r/Länge()).
+    }
+
+    ## Wie ein jetzt getipptes Zeichen aussieht: wie das davor; hinter einem Verweis gehört es nicht mehr dazu
+    MarkeAmCursor || (*ego) -> Auszeichnung
+    {
+        wenn ego/hat_marke { ergo ego/marke. }
+        r | *Richtext = &ego/r.
+        von | N64 = ego/Von().
+        a | Absatzstelle = r/AbsatzBei(von).
+        m | Auszeichnung = {}.
+        wenn r/absätze[a/nr]/art == /Quelltext ∨ a/von == a/bis { ergo m. }
+        danach | N16 = 0.
+        wenn von < a/bis { danach = r/marken[von]/verweis. }
+        wenn von < a/bis ∧ (von == a/von ∨ ego/cursor != ego/anker) { m = r/marken[von]. wenn von == a/von { danach = 0. } }
+        sonst wenn von > a/von { m = r/marken[von - 1]. }
+        wenn m/verweis != danach { m/verweis = 0. }
+        ergo m.
+    }
+
+    ## Ob ein Schnitt für die Auswahl oder am Cursor gilt
+    HatSchnitt || (*ego; schnitt | N8) -> Bool
+    {
+        wenn ego/cursor != ego/anker { ergo ego/r/HatSchnitt(ego/Von(); ego/Bis(); schnitt). }
+        m | Auszeichnung = ego/MarkeAmCursor().
+        ergo m/Hat(schnitt).
+    }
+
+    ## Löscht die Auswahl; `wahr`, wenn eine da war
+    LöscheAuswahl || (*ego) -> Bool
+    {
+        von | N64 = ego/Von().
+        bis | N64 = ego/Bis().
+        wenn von == bis { ergo unwahr. }
+        ego/r/Lösche(von; bis).
+        ego/cursor = von.
+        ego/anker = von.
+        ergo wahr.
+    }
+
+    ## Ersetzt die Auswahl durch Text
+    Schreibe || (*ego; text | Text)
+    {
+        m | Auszeichnung = ego/MarkeAmCursor().
+        ego/LöscheAuswahl().
+        ego/cursor = ego/r/Einfügen(ego/cursor; text; m).
+        ego/anker = ego/cursor.
+    }
+
+    ## Eingabetaste
+    NeueZeile || (*ego; im_absatz | Bool)
+    {
+        ego/LöscheAuswahl().
+        r | *Richtext = &ego/r.
+        a | Absatzstelle = r/AbsatzBei(ego/cursor).
+        p | Absatzangabe = r/absätze[a/nr].
+        leer | Bool = a/von == a/bis.
+        wenn p/art == /Trennlinie { ego/cursor = r/TeileAb(a/bis; {}). }
+        sonst wenn p/art == /Quelltext ∧ ¬im_absatz ∧ leer { r/absätze[a/nr] = {}. r/stand += 1. }
+        sonst wenn p/art == /Quelltext
+        {
+            am_ende | Bool = ego/cursor == a/bis ∧ ¬im_absatz ∧ a/bis > a/von.
+            wenn am_ende { am_ende = r/bytes[a/bis - 1] == 13. }
+            wenn am_ende
+            {
+                ## eine leere Zeile am Ende führt aus dem Quelltext heraus
+                r/Lösche(a/bis - 1; a/bis).
+                ego/cursor = r/TeileAb(a/bis - 1; {}).
+            }
+            sonst
+            {
+                ## die neue Zeile beginnt mit dem Einzug der alten
+                anfang | N64 = ego/cursor.
+                solange anfang > a/von ∧ r/bytes[anfang - 1] != 13 { anfang -= 1. }
+                ende | N64 = anfang.
+                solange ende < ego/cursor ∧ (r/bytes[ende] == 32 ∨ r/bytes[ende] == 9) { ende += 1. }
+                neu | Textwirt = Textwirt/Neu(r/wirt).
+                final neu/Freigeben().
+                neu/AnhängenText(»\r«).
+                neu/AnhängenText(r/AlsText()[anfang..ende]).
+                ego/cursor = r/Einfügen(ego/cursor; neu/AlsText(); {}).
+            }
+        }
+        sonst wenn im_absatz { ego/cursor = r/Einfügen(ego/cursor; »\r«; ego/MarkeAmCursor()). }
+        sonst wenn leer ∧ p/art/IstListe() ∧ p/tiefe > 0 { r/Rücke(a/von; a/von; -1). }
+        sonst wenn leer ∧ p/art != /Absatz { r/absätze[a/nr] = {}. r/stand += 1. }
+        sonst
+        {
+            marke | Auszeichnung = ego/MarkeAmCursor().
+            unten | Absatzangabe = p.
+            oben | Absatzangabe = p.
+            wenn p/art/Stufe() > 0
+            {
+                ## unter einer Überschrift geht es mit Fließtext weiter, über ihr entsteht welcher
+                wenn ego/cursor == a/bis { unten/art = /Absatz. marke = {}. }
+                sonst wenn ego/cursor == a/von { oben/art = /Absatz. }
+            }
+            ego/cursor = r/TeileAb(ego/cursor; unten).
+            r/absätze[a/nr] = oben.
+            ## der neue Absatz schreibt weiter wie der alte
+            wenn ego/cursor == r/AbsatzBei(ego/cursor)/bis ∧ marke/schnitt != 0
+            {
+                marke/verweis = 0.
+                ego/marke = marke.
+                ego/hat_marke = wahr.
+            }
+        }
+        ego/anker = ego/cursor.
+    }
+
+    Rücktaste || (*ego; wort | Bool)
+    {
+        wenn ego/LöscheAuswahl() { ergo. }
+        r | *Richtext = &ego/r.
+        a | Absatzstelle = r/AbsatzBei(ego/cursor).
+        p | *Absatzangabe = &r/absätze[a/nr].
+        von | N64 = ego/cursor.
+        wenn ego/cursor > a/von
+        {
+            von = ZeichenDavor(r/AlsText(); ego/cursor).
+            wenn wort { von = WortDavor(r/AlsText(); ego/cursor). }
+            von = Max(von; a/von).
+        }
+        sonst wenn p/art/IstListe() ∧ p/tiefe > 0 { r/Rücke(a/von; a/von; -1). ergo. }
+        sonst wenn p/art == /Quelltext ∧ a/bis > a/von { ergo. }
+        sonst wenn p/art != /Absatz { p/art = /Absatz. p/tiefe = 0. r/stand += 1. ergo. }
+        sonst wenn a/nr == 0 { ergo. }
+        ## eine Trennlinie davor verschwindet ganz
+        sonst { von -= 1. }
+        r/Lösche(von; ego/cursor).
+        ego/cursor = von.
+        ego/anker = von.
+    }
+
+    Entfernen || (*ego; wort | Bool)
+    {
+        wenn ego/LöscheAuswahl() { ergo. }
+        r | *Richtext = &ego/r.
+        a | Absatzstelle = r/AbsatzBei(ego/cursor).
+        bis | N64 = ego/cursor + 1.
+        wenn ego/cursor < a/bis
+        {
+            bis = ZeichenDanach(r/AlsText(); ego/cursor).
+            wenn wort { bis = WortDanach(r/AlsText(); ego/cursor). }
+            bis = Min(bis; a/bis).
+        }
+        wenn bis > r/Länge() { ergo. }
+        r/Lösche(ego/cursor; bis).
+    }
+
+    SchalteSchnitt || (*ego; schnitt | N8)
+    {
+        wenn ego/cursor != ego/anker
+        {
+            ego/r/SetzeSchnitt(ego/Von(); ego/Bis(); schnitt; Schaltstellung/Von(¬ego/r/HatSchnitt(ego/Von(); ego/Bis(); schnitt))).
+            ergo.
+        }
+        wenn ego/r/Angabe(ego/cursor)/art == /Quelltext { ergo. }
+        m | Auszeichnung = ego/MarkeAmCursor().
+        m/Setze(schnitt; Schaltstellung/Von(¬m/Hat(schnitt))).
+        ego/marke = m.
+        ego/hat_marke = wahr.
+        ## was jetzt getippt wird, ist ein eigener Schritt für Rückgängig
+        ego/art = 0.
+    }
+
+    Färbe || (*ego; ton | Farbton)
+    {
+        wenn ego/cursor != ego/anker { ego/r/SetzeFarbe(ego/Von(); ego/Bis(); ton). ergo. }
+        wenn ego/r/Angabe(ego/cursor)/art == /Quelltext { ergo. }
+        m | Auszeichnung = ego/MarkeAmCursor().
+        m/ton = ton.
+        m/farbe = {}.
+        ego/marke = m.
+        ego/hat_marke = wahr.
+        ## was jetzt getippt wird, ist ein eigener Schritt für Rückgängig
+        ego/art = 0.
+    }
+
+    ## Listen, Zitat und Quelltext schalten beim zweiten Mal zurück
+    SchalteArt || (*ego; art | Richtextart)
+    {
+        neu | Richtextart = art.
+        wenn ego/r/HatArt(ego/Von(); ego/Bis(); art) { neu = /Absatz. }
+        ego/r/SetzeArt(ego/Von(); ego/Bis(); neu).
+        ego/hat_marke = unwahr.
+    }
+
+    ## Eine Trennlinie hinter dem Absatz des Cursors, danach ein Absatz zum Weiterschreiben
+    FügeLinieEin || (*ego)
+    {
+        ego/LöscheAuswahl().
+        r | *Richtext = &ego/r.
+        a | Absatzstelle = r/AbsatzBei(ego/cursor).
+        wenn a/von == a/bis ∧ r/absätze[a/nr]/art != /Trennlinie { r/absätze[a/nr] = { /art = /Trennlinie }. r/stand += 1. }
+        sonst { a/bis = r/TeileAb(a/bis; { /art = /Trennlinie }). }
+        wenn a/bis == r/Länge() { r/TeileAb(a/bis; {}). }
+        ego/cursor = a/bis + 1.
+        ego/anker = ego/cursor.
+    }
+
+    ## Macht aus der gemerkten Spanne einen Verweis; ohne Spanne steht die Adresse als Text da
+    SetzeVerweis || (*ego; ziel | Text)
+    {
+        r | *Richtext = &ego/r.
+        von | N64 = Min(ego/verweis_von; r/Länge()).
+        bis | N64 = Min(ego/verweis_bis; r/Länge()).
+        wenn von == bis ∧ ziel/länge > 0 ∧ r/Angabe(von)/art != /Quelltext { bis = r/Einfügen(von; ziel; {}). }
+        r/SetzeVerweis(von; bis; ziel).
+        ego/cursor = bis.
+        ego/anker = bis.
+        ego/hat_marke = unwahr.
+    }
+}
+
+## ---------------------------------------------------------------------------
+## 3. Malen
+## ---------------------------------------------------------------------------
+
+RichtextInhalt || schablone
+{
+    ui | *Wieland.
+    z | *RichtexteditorZustand.
+    m | RtMesser.
+    platzhalter | Text.
+    ##* Mindestens so hoch wie der sichtbare Bereich, damit auch ein Klick unter den Text trifft
+    min_höhe | D32.
+    fokus, blinkt_an, schreibgeschützt | Bool.
+    auswahl | Farbe.
+    grund | Farbe.
+}
+
+impl Inhaltsmesser für RichtextInhalt
+{
+    Breite || (*ego) -> (bevorzugt | D32 = 0,0; kleinste | D32 = 0,0) { ergo bevorzugt = 200,0; kleinste = 80,0. }
+
+    Höhe || (*ego; breite | D32) -> D32
+    {
+        ego/z/Lege(&ego/m; breite).
+        ergo Max(ego/z/höhe; ego/min_höhe).
+    }
+}
+
+impl RichtextInhalt
+{
+    Textfarbe || (*ego; m | *Auszeichnung) -> Farbe
+    {
+        wenn m/farbe/a != 0
+        {
+            ## was auf dieser Fläche nicht zu lesen wäre, bekommt die Textfarbe; das HTML behält die eigene
+            wenn Kontrast(m/farbe; ego/grund) < 2,5 { ergo ego/ui/Farbe(/Vordergrund). }
+            ergo m/farbe.
+        }
+        wenn m/verweis != 0 ∧ m/ton == /Standard { ergo ego/ui/Farbe(/AkzentText). }
+        ergo ego/ui/Farbe(FarbtonToken(m/ton; /Vordergrund)).
+    }
+
+    ## Punkte, Nummern, Balken und Flächen der Absätze
+    MaleAbsätze || (*ego; zeichner | *Zeichner; r | Rechteck)
+    {
+        z | *RichtexteditorZustand = ego/z.
+        s | D32 = ego/m/skalierung.
+        breite | D32 = r/breite - 2,0 * RT_RAND_X.
+        von | N64 = z/Von().
+        bis | N64 = z/Bis().
+        für k | N64(0)..z/absätze/länge
+        {
+            a | *RtAbsatz = &z/absätze[k].
+            oben | D32 = r/y + a/oben.
+            wenn ¬zeichner/Sichtbar(r/x * s; oben * s; (r/x + r/breite) * s; (r/y + a/unten + 8,0) * s) { weiter. }
+            zeile | *RtZeile = &z/zeilen[a/erste_zeile].
+            mitte | D32 = r/y + zeile/y + zeile/höhe * 0,5.
+            weiche a/art
+            {
+                /Quelltext =>
+                {
+                    zeichner/RundRechteck({ /x = r/x + RT_RAND_X; /y = oben; /breite = breite; /höhe = a/unten - a/oben }; 6,0; ego/ui/Farbe(/FlächeGedämpft);
+                                          1,0; ego/ui/Farbe(/RahmenLeise)).
+                }
+                /Zitat =>
+                {
+                    ## aufeinanderfolgende Zitate haben einen gemeinsamen Balken
+                    unten | D32 = r/y + a/unten.
+                    wenn k + 1 < z/absätze/länge { wenn z/absätze[k + 1]/art == /Zitat { unten = r/y + z/absätze[k + 1]/oben. } }
+                    zeichner/Rechteck({ /x = r/x + RT_RAND_X + 2,0; /y = oben; /breite = 3,0; /höhe = unten - oben }; ego/ui/Farbe(/RahmenStark)).
+                }
+                /Trennlinie =>
+                {
+                    wenn von != bis ∧ zeile/von >= von ∧ zeile/von < bis
+                    {
+                        zeichner/RundRechteck({ /x = r/x + RT_RAND_X; /y = oben + 2,0; /breite = breite; /höhe = RT_LINIE - 4,0 }; 3,0; ego/auswahl).
+                    }
+                    HaarWaagerecht(zeichner; r/x + RT_RAND_X; mitte; breite; ego/ui/Farbe(/Rahmen)).
+                }
+                /Punktliste =>
+                {
+                    x | D32 = r/x + a/links - 13,0.
+                    farbe | Farbe = ego/ui/Farbe(/TextSekundär).
+                    weiche a/tiefe % 3
+                    {
+                        0     => { zeichner/Kreis(x; mitte; 2,6; farbe). }
+                        1     => { zeichner/Kreis(x; mitte; 2,8; {}; 1,1; farbe). }
+                        sonst => { zeichner/Rechteck({ /x = x - 2,2; /y = mitte - 2,2; /breite = 4,4; /höhe = 4,4 }; farbe). }
+                    }
+                }
+                /Zahlenliste =>
+                {
+                    SchreibeAn(ego/ui; zeichner; TextFormat(ego/ui; »{}.«; a/nummer); r/x + a/links - 7,0; mitte; /Rechts; /Fließtext; ego/m/größe;
+                               ego/ui/Farbe(/TextSekundär)).
+                }
+                sonst => {}
+            }
+        }
+    }
+
+    ## Die Auswahl hinter einer Zeile
+    MaleAuswahl || (*ego; zeichner | *Zeichner; r | Rechteck; nr | N64)
+    {
+        z | *RichtexteditorZustand = ego/z.
+        zeile | *RtZeile = &z/zeilen[nr].
+        von | N64 = Max(z/Von(); zeile/von).
+        bis | N64 = Min(z/Bis(); zeile/bis).
+        ## sie reicht über das Ende der Zeile hinaus: ein kleines Stück mehr zeigt es
+        weiter_geht | Bool = z/Bis() > zeile/bis ∧ z/Von() <= zeile/bis ∧ nr + 1 < z/zeilen/länge.
+        wenn von >= bis ∧ ¬weiter_geht { ergo. }
+        rechts | D32 = zeile/links.
+        für k | zeile/erstes..zeile/erstes + zeile/anzahl
+        {
+            st | *RtStück = &z/stücke[k].
+            ende | D32 = st/x + st/breite.
+            wenn k + 1 < zeile/erstes + zeile/anzahl ∧ bis > st/bis { ende = z/stücke[k + 1]/x. }
+            rechts = st/x + st/breite.
+            a | N64 = Max(von; st/von).
+            b | N64 = Min(bis; st/bis).
+            wenn a >= b { weiter. }
+            wenn a == st/von ∧ b == st/bis
+            {
+                zeichner/Rechteck({ /x = r/x + st/x; /y = r/y + zeile/y; /breite = ende - st/x; /höhe = zeile/höhe }; ego/auswahl).
+                weiter.
+            }
+            s | Textstil = { /rolle = st/rolle; /größe = st/größe }.
+            für teil | ego/m/satz/Auswahlstücke(z/r/AlsText()[st/von..st/bis]; &s; ego/m/skalierung; 0,0; a - st/von; b - st/von)
+            {
+                zeichner/Rechteck({ /x = r/x + st/x + st/vorn + teil/x; /y = r/y + zeile/y; /breite = teil/breite; /höhe = zeile/höhe }; ego/auswahl).
+            }
+        }
+        wenn weiter_geht { zeichner/Rechteck({ /x = r/x + rechts; /y = r/y + zeile/y; /breite = 5,0; /höhe = zeile/höhe }; ego/auswahl). }
+    }
+
+    MaleStück || (*ego; zeichner | *Zeichner; r | Rechteck; zeile | *RtZeile; st | *RtStück)
+    {
+        z | *RichtexteditorZustand = ego/z.
+        s | D32 = ego/m/skalierung.
+        art | Richtextart = z/absätze[zeile/absatz]/art.
+        m | Auszeichnung = {}.
+        wenn art != /Quelltext { m = z/r/marken[st/von]. }
+        farbe | Farbe = ego/Textfarbe(&m).
+        x | D32 = r/x + st/x.
+        grund | D32 = r/y + zeile/y + zeile/grundlinie.
+        überhang | Bool = zeile/weich ∧ st/bis == zeile/bis ∧ z/r/bytes[st/von] == 32.
+        wenn m/Hat(SCHNITT_CODE) ∧ ¬überhang
+        {
+            h | D32 = st/größe * 1,48.
+            zeichner/RundRechteck({ /x = x; /y = r/y + zeile/y + (zeile/höhe - h) * 0,5; /breite = st/breite; /höhe = h }; 4,0; ego/ui/Farbe(/Aktiv)).
+        }
+        ts | Textstil = { /rolle = st/rolle; /größe = st/größe }.
+        ph | D32 = Schriftsatz/Pixelhöhe(st/größe; s).
+        metrik | Schriftmetrik = ego/m/satz/Metrik(st/rolle; ph).
+        lh | D32 = ego/m/satz/Zeilenhöhe(&ts; ph).
+        ## so hoch, dass die Grundlinie des Stücks auf der der Zeile liegt
+        oben | D32 = grund - (metrik/oberlänge + (lh - (metrik/oberlänge - metrik/unterlänge)) * 0,5) : s.
+        erste | N64 = zeichner/liste/ecken/länge.
+        zeichner/Text(ego/m/satz; z/r/AlsText()[st/von..st/bis]; { /x = x + st/vorn; /y = oben; /breite = st/breite + 4,0; /höhe = zeile/höhe }; &ts; farbe).
+        wenn m/Hat(SCHNITT_KURSIV)
+        {
+            ## die Schrift hat keinen kursiven Schnitt: die Ecken der Zeichen um die Grundlinie scheren
+            für k | erste..zeichner/liste/ecken/länge
+            {
+                e | *ZeichenEcke = &zeichner/liste/ecken[k].
+                e/x += 0,2 * (grund * s - e/y).
+            }
+        }
+        dicke | D32 = Max(st/größe : 13,0; 1,0).
+        wenn m/Hat(SCHNITT_DURCHGESTRICHEN)
+        {
+            zeichner/Rechteck({ /x = x; /y = grund - st/größe * 0,30; /breite = st/breite; /höhe = dicke }; farbe).
+        }
+        wenn m/Hat(SCHNITT_UNTERSTRICHEN) ∨ m/verweis != 0
+        {
+            strich | Farbe = farbe.
+            wenn ¬m/Hat(SCHNITT_UNTERSTRICHEN) { strich = MitAlpha(farbe; 0,6). }
+            zeichner/Rechteck({ /x = x; /y = grund + Max(st/größe * 0,14; 1,5); /breite = st/breite; /höhe = dicke }; strich).
+        }
+    }
+
+    MaleCursor || (*ego; zeichner | *Zeichner; r | Rechteck)
+    {
+        z | *RichtexteditorZustand = ego/z.
+        nr | N64 = z/ZeileBei(z/cursor).
+        zeile | *RtZeile = &z/zeilen[nr].
+        größe; * |= ego/m/Größe(z/absätze[zeile/absatz]/art).
+        h | D32 = Min(größe * 1,3; zeile/höhe).
+        x | D32 = r/x + z/XBei(&ego/m; nr; z/cursor).
+        lage | Rechteck = { /x = x - 0,75; /y = r/y + zeile/y + (zeile/höhe - h) * 0,5; /breite = 1,5; /höhe = h }.
+        ego/ui/wünsche/eingabelage = lage.
+        wenn ego/blinkt_an { zeichner/Rechteck(lage; ego/ui/Farbe(/AkzentText)). }
+    }
+}
+
+impl Maler für RichtextInhalt
+{
+    Male || (*ego; zeichner | *Zeichner; r | Rechteck)
+    {
+        z | *RichtexteditorZustand = ego/z.
+        s | D32 = ego/m/skalierung.
+        z/Lege(&ego/m; r/breite).
+        ego/MaleAbsätze(zeichner; r).
+        wenn z/r/IstLeer() ∧ ego/platzhalter/länge > 0
+        {
+            zeile | *RtZeile = &z/zeilen[0].
+            ts | Textstil = { /größe = ego/m/größe; /ellipsis = wahr }.
+            zeichner/TextMittig(ego/m/satz; ego/platzhalter; { /x = r/x + zeile/links; /y = r/y + zeile/y; /breite = r/breite - 2,0 * RT_RAND_X; /höhe = zeile/höhe };
+                                &ts; ego/ui/Farbe(/TextGedämpft)).
+        }
+        gewählt | Bool = z/cursor != z/anker.
+        für k | N64(0)..z/zeilen/länge
+        {
+            zeile | *RtZeile = &z/zeilen[k].
+            oben | D32 = r/y + zeile/y.
+            wenn ¬zeichner/Sichtbar(r/x * s; (oben - 4,0) * s; (r/x + r/breite) * s; (oben + zeile/höhe + 4,0) * s) { weiter. }
+            wenn gewählt { ego/MaleAuswahl(zeichner; r; k). }
+            für j | zeile/erstes..zeile/erstes + zeile/anzahl { ego/MaleStück(zeichner; r; zeile; &z/stücke[j]). }
+            wenn z/entwurf ∧ z/entwurf_von < zeile/bis ∧ z/entwurf_bis > zeile/von
+            {
+                ## was eine Eingabemethode gerade zusammensetzt, ist unterstrichen
+                x0 | D32 = z/XBei(&ego/m; k; Max(z/entwurf_von; zeile/von)).
+                x1 | D32 = z/XBei(&ego/m; k; Min(z/entwurf_bis; zeile/bis)).
+                zeichner/Rechteck({ /x = r/x + x0; /y = oben + zeile/grundlinie + 2,5; /breite = x1 - x0; /höhe = 1,5 }; ego/ui/Farbe(/AkzentText)).
+            }
+        }
+        wenn ego/fokus ∧ ¬gewählt ∧ ¬ego/schreibgeschützt { ego/MaleCursor(zeichner; r). }
+    }
+}
+
+## ---------------------------------------------------------------------------
+## 4. Änderungen am HTML
+## ---------------------------------------------------------------------------
+
+## Alles, was ein Einzelbild des Editors braucht
+RtSitzung || schablone
+{
+    ui | *Wieland.
+    z | *RichtexteditorZustand.
+    html | *Textwirt.
+    stil | RichtexteditorStil.
+    erg | RichtexteditorErgebnis.
+    id | Kennung.
+    ##* Die Fläche mit dem Text und der Blätterbereich darum
+    tid, bid | Kennung.
+    m | RtMesser.
+    ##* Der Stand vor der laufenden Änderung, wenn sie zurückgenommen werden könnte
+    davor | Richtextstand.
+    hat_davor, gemerkt | Bool.
+    zeige_cursor | Bool.
+}
+
+RtStändeLeeren || (l | *Liste[Richtextstand])
+{
+    für k | N64(0)..l/länge { l[k]/Freigeben(). }
+    l/länge = 0.
+}
+
+impl RtSitzung
+{
+    ## Vor einer Änderung: merkt den Stand für Rückgängig, wenn sie nicht zur vorigen gehört
+    Vor || (*ego; art | N32)
+    {
+        z | *RichtexteditorZustand = ego/z.
+        pause | Bool = ego/ui/zeit - z/änderung > D64(RÜCKGÄNGIG_PAUSE).
+        ego/gemerkt = art == 3 ∨ art != z/art ∨ pause.
+        wenn ego/gemerkt
+        {
+            wenn z/rückgängig/länge >= RÜCKGÄNGIG_MAX
+            {
+                alt | Richtextstand = z/rückgängig/Entfernen(0).
+                alt/Freigeben().
+            }
+            z/rückgängig/Anhängen(z/r/Merke(z/cursor; z/anker)).
+        }
+        ego/hat_davor = ego/stil/max_länge > 0.
+        wenn ego/hat_davor { ego/davor = z/r/Merke(z/cursor; z/anker). }
+        z/art = art.
+        z/änderung = ego/ui/zeit.
+    }
+
+    ## Nach einer Änderung: schreibt das HTML oder nimmt sie zurück, wenn es zu lang wäre
+    Nach || (*ego)
+    {
+        z | *RichtexteditorZustand = ego/z.
+        neu | Textwirt = Textwirt/Neu(&ego/ui/arena).
+        z/r/SchreibeHtml(&neu).
+        zu_lang | Bool = ego/stil/max_länge > 0 ∧ neu/länge > ego/stil/max_länge.
+        gleich | Bool = neu/AlsText()/Gleich(z/html/AlsText()).
+        wenn zu_lang
+        {
+            z/r/Stelle(&ego/davor).
+            z/cursor = ego/davor/cursor.
+            z/anker = ego/davor/anker.
+            ego/erg/abgelehnt = wahr.
+        }
+        wenn ego/hat_davor { ego/davor/Freigeben(). ego/hat_davor = unwahr. }
+        z/Begrenze().
+        z/blinkt_seit = ego/ui/zeit.
+        z/wunsch_x = -1,0.
+        ego/zeige_cursor = wahr.
+        wenn zu_lang ∨ gleich
+        {
+            ## nichts geschehen: kein Schritt für Rückgängig
+            wenn ego/gemerkt { alt | Richtextstand = z/rückgängig/Entfernen(z/rückgängig/länge - 1). alt/Freigeben(). z/art = 0. }
+            ergo.
+        }
+        RtStändeLeeren(&z/wiederholen).
+        ego/Übernimm(neu/AlsText()).
+    }
+
+    Übernimm || (*ego; neu | Text)
+    {
+        ego/html/Leeren().
+        ego/html/AnhängenText(neu).
+        ego/z/html/Leeren().
+        ego/z/html/AnhängenText(neu).
+        ego/erg/geändert = wahr.
+    }
+
+    ## Ein Schritt zurück (`von` ist die Rücknahmeliste) oder wieder vor
+    Schritt || (*ego; von | *Liste[Richtextstand]; nach | *Liste[Richtextstand])
+    {
+        z | *RichtexteditorZustand = ego/z.
+        wenn von/länge == 0 { ergo. }
+        nach/Anhängen(z/r/Merke(z/cursor; z/anker)).
+        s | Richtextstand = von/Entfernen(von/länge - 1).
+        z/r/Stelle(&s).
+        z/cursor = s/cursor.
+        z/anker = s/anker.
+        s/Freigeben().
+        z/Begrenze().
+        z/art = 0.
+        z/hat_marke = unwahr.
+        z/blinkt_seit = ego/ui/zeit.
+        ego/zeige_cursor = wahr.
+        neu | Textwirt = Textwirt/Neu(&ego/ui/arena).
+        z/r/SchreibeHtml(&neu).
+        ego/Übernimm(neu/AlsText()).
+    }
+
+    Rückgängig || (*ego) { ego/Schritt(&ego/z/rückgängig; &ego/z/wiederholen). }
+    Wiederholen || (*ego) { ego/Schritt(&ego/z/wiederholen; &ego/z/rückgängig). }
+
+    ## Schaltet einen Schnitt; ohne Auswahl gilt er erst für den nächsten Buchstaben
+    Schnitt || (*ego; schnitt | N8)
+    {
+        z | *RichtexteditorZustand = ego/z.
+        wenn z/cursor == z/anker { z/SchalteSchnitt(schnitt). ergo. }
+        ego/Vor(3).
+        z/SchalteSchnitt(schnitt).
+        ego/Nach().
+    }
+
+    ## Öffnet das Fenster für die Adresse, für die Auswahl oder den Verweis am Cursor
+    FrageVerweis || (*ego)
+    {
+        z | *RichtexteditorZustand = ego/z.
+        z/verweis_von = z/Von().
+        z/verweis_bis = z/Bis().
+        z/verweis/Leeren().
+        a; e |= z/r/VerweisGrenzen(z/verweis_von).
+        wenn e > a
+        {
+            z/verweis/AnhängenText(z/r/Ziel(&z/r/marken[a])).
+            wenn z/verweis_von == z/verweis_bis { z/verweis_von = a. z/verweis_bis = e. }
+        }
+        z/verweis_offen = wahr.
+        z/verweis_fokus = wahr.
+    }
+
+    ## Kopiert die Auswahl als Klartext in die Zwischenablage und mit Auszeichnungen in die eigene
+    Kopiere || (*ego) -> Bool
+    {
+        z | *RichtexteditorZustand = ego/z.
+        von | N64 = z/Von().
+        bis | N64 = z/Bis().
+        wenn von == bis { ergo unwahr. }
+        a | *RichtextAblage = ego/ui/Richtextablage().
+        a/klartext/Leeren().
+        z/r/Klartext(von; bis; &a/klartext).
+        z/r/Ausschnitt(von; bis; &a/inhalt).
+        ego/ui/SchreibeZwischenablage(a/klartext/AlsText()).
+        ergo wahr.
+    }
+
+    FügeEin || (*ego; text | Text)
+    {
+        z | *RichtexteditorZustand = ego/z.
+        a | *RichtextAblage = ego/ui/Richtextablage().
+        ego/Vor(3).
+        ## aus Windows kommen Zeilenenden als `\r\n` zurück
+        wenn RtGleicherText(text; a/klartext/AlsText())
+        {
+            z/LöscheAuswahl().
+            z/cursor = z/r/EinfügenRichtext(z/cursor; &a/inhalt).
+            z/anker = z/cursor.
+        }
+        sonst { z/Schreibe(text). }
+        z/hat_marke = unwahr.
+        ego/Nach().
+    }
+
+    ## -----------------------------------------------------------------------
+    ## Tasten
+    ## -----------------------------------------------------------------------
+
+    ## Eine Taste, die den Cursor bewegt; `unwahr`, wenn es keine ist
+    Bewege || (*ego; e | *Tastenereignis; seite | D32) -> Bool
+    {
+        z | *RichtexteditorZustand = ego/z.
+        t | Text = z/r/AlsText().
+        von | N64 = z/Von().
+        bis | N64 = z/Bis().
+        gewählt | Bool = von != bis ∧ ¬e/umschalt.
+        ziel | N64 = z/cursor.
+        zeilen | G32 = 0.
+        weit | D32 = 0,0.
+        weiche e/taste
+        {
+            /Links =>
+            {
+                ziel = ZeichenDavor(t; z/cursor).
+                wenn e/strg { ziel = WortDavor(t; z/cursor). } sonst wenn gewählt { ziel = von. }
+            }
+            /Rechts =>
+            {
+                ziel = ZeichenDanach(t; z/cursor).
+                wenn e/strg { ziel = WortDanach(t; z/cursor). } sonst wenn gewählt { ziel = bis. }
+            }
+            /Hoch => { zeilen = -1. }
+            /Runter => { zeilen = 1. }
+            /BildAuf => { weit = -seite. }
+            /BildAb => { weit = seite. }
+            /Pos1 =>
+            {
+                ziel = 0.
+                wenn ¬e/strg { ziel = z/zeilen[z/ZeileBei(z/cursor)]/von. }
+            }
+            /Ende =>
+            {
+                ziel = t/länge.
+                wenn ¬e/strg
+                {
+                    l | *RtZeile = &z/zeilen[z/ZeileBei(z/cursor)].
+                    ziel = l/bis.
+                    wenn l/weich { ziel = ZeichenDavor(t; ziel). }
+                }
+            }
+            sonst => { ergo unwahr. }
+        }
+        wenn zeilen != 0 ∨ weit != 0,0
+        {
+            nr | N64 = z/ZeileBei(z/cursor).
+            wenn z/wunsch_x < 0,0 { z/wunsch_x = z/XBei(&ego/m; nr; z/cursor). }
+            x | D32 = z/wunsch_x.
+            neu | N64 = nr.
+            wenn zeilen < 0 { wenn nr > 0 { neu = nr - 1. } sonst { ziel = 0. } }
+            sonst wenn zeilen > 0 { wenn nr + 1 < z/zeilen/länge { neu = nr + 1. } sonst { ziel = t/länge. } }
+            sonst
+            {
+                y | D32 = z/zeilen[nr]/y + weit.
+                wenn weit < 0,0 { solange neu > 0 ∧ z/zeilen[neu]/y > y { neu -= 1. } }
+                sonst { solange neu + 1 < z/zeilen/länge ∧ z/zeilen[neu]/y < y { neu += 1. } }
+            }
+            wenn neu != nr { ziel = z/StelleBeiX(&ego/m; neu; x). }
+            z/Gehe(ziel; e/umschalt).
+            z/wunsch_x = x.
+        }
+        sonst { z/Gehe(ziel; e/umschalt). z/wunsch_x = -1,0. }
+        z/blinkt_seit = ego/ui/zeit.
+        ego/zeige_cursor = wahr.
+        ergo wahr.
+    }
+
+    ## Eine Taste mit Strg; `unwahr`, wenn sie dem Editor nichts sagt
+    Kürzel || (*ego; e | *Tastenereignis) -> Bool
+    {
+        z | *RichtexteditorZustand = ego/z.
+        schreibt | Bool = ¬ego/stil/schreibgeschützt.
+        weiche e/taste
+        {
+            /A => { z/Gehe(z/r/Länge(); unwahr). z/anker = 0. }
+            /C => { ego/Kopiere(). }
+            /X =>
+            {
+                wenn ¬schreibt { ergo unwahr. }
+                wenn e/umschalt { ego/Schnitt(SCHNITT_DURCHGESTRICHEN). }
+                sonst wenn ego/Kopiere() { ego/Vor(3). z/LöscheAuswahl(). ego/Nach(). }
+            }
+            /V =>
+            {
+                wenn ¬schreibt { ergo unwahr. }
+                ego/ui/FordereZwischenablage().
+                z/einfügen_erwartet = wahr.
+                z/einfügen_seit = ego/ui/zeit.
+            }
+            /Z => { wenn ¬schreibt { ergo unwahr. } wenn e/umschalt { ego/Wiederholen(). } sonst { ego/Rückgängig(). } }
+            /Y => { wenn ¬schreibt { ergo unwahr. } ego/Wiederholen(). }
+            /B => { wenn ¬schreibt { ergo unwahr. } ego/Schnitt(SCHNITT_FETT). }
+            /I => { wenn ¬schreibt { ergo unwahr. } ego/Schnitt(SCHNITT_KURSIV). }
+            /U => { wenn ¬schreibt { ergo unwahr. } ego/Schnitt(SCHNITT_UNTERSTRICHEN). }
+            /E => { wenn ¬schreibt { ergo unwahr. } ego/Schnitt(SCHNITT_CODE). }
+            /K => { wenn ¬schreibt { ergo unwahr. } ego/FrageVerweis(). }
+            sonst => { ergo unwahr. }
+        }
+        ergo wahr.
+    }
+
+    ## Eine Taste, die den Text ändert; `unwahr`, wenn es keine ist
+    Schreibtaste || (*ego; e | *Tastenereignis) -> Bool
+    {
+        z | *RichtexteditorZustand = ego/z.
+        weiche e/taste
+        {
+            /Rücktaste => { ego/Vor(2). z/Rücktaste(e/strg). }
+            /Entfernen => { ego/Vor(2). z/Entfernen(e/strg). }
+            /Eingabe =>
+            {
+                wenn e/strg ∨ e/alt { ergo unwahr. }
+                ego/Vor(3).
+                z/NeueZeile(e/umschalt).
+            }
+            /Tabulator =>
+            {
+                art | Richtextart = z/r/Angabe(z/cursor)/art.
+                wenn e/strg ∨ z/tab_frei ∨ ¬(art/IstListe() ∨ art == /Quelltext) { ergo unwahr. }
+                ego/Vor(3).
+                wenn art == /Quelltext { wenn ¬e/umschalt { z/Schreibe(»    «). } }
+                sonst wenn e/umschalt { z/r/Rücke(z/Von(); z/Bis(); -1). }
+                sonst { z/r/Rücke(z/Von(); z/Bis(); 1). }
+            }
+            sonst => { ergo unwahr. }
+        }
+        ego/Nach().
+        ergo wahr.
+    }
+
+    Tasten || (*ego; seite | D32)
+    {
+        ui | *Wieland = ego/ui.
+        z | *RichtexteditorZustand = ego/z.
+        ui/FangeTippen().
+        für j | N64(0)..ui/eingabe/tasten/länge
+        {
+            e | *Tastenereignis = &ui/eingabe/tasten[j].
+            taste | Taste = e/taste.
+            wenn taste == /Unbekannt { weiter. }
+            ## nach einer Änderung in diesem Einzelbild stimmen die Zeilen sonst nicht mehr
+            z/Lege(&ego/m; z/gelegt_breite).
+            verbraucht | Bool = ego/Bewege(e; seite).
+            wenn ¬verbraucht ∧ e/strg ∧ ¬e/alt { verbraucht = ego/Kürzel(e). }
+            wenn ¬verbraucht ∧ ¬ego/stil/schreibgeschützt { verbraucht = ego/Schreibtaste(e). }
+            wenn taste == /Escape
+            {
+                ## erst die Auswahl aufheben, dann Tab freigeben
+                wenn z/cursor != z/anker { z/anker = z/cursor. verbraucht = wahr. } sonst { z/tab_frei = wahr. }
+            }
+            sonst wenn taste != /Tabulator { z/tab_frei = unwahr. }
+            wenn verbraucht { e/taste = /Unbekannt. }
+        }
+        wenn ego/stil/schreibgeschützt ∨ ui/eingabe/zeichen/länge == 0 { ergo. }
+        getippt | Textwirt = Textwirt/Neu(&ui/arena).
+        für j | N64(0)..ui/eingabe/zeichen/länge
+        {
+            c | Zeichen = ui/eingabe/zeichen[j].
+            wenn c >= 32 ∧ c != 127 { getippt/AnhängenZeichen(c). }
+        }
+        wenn getippt/länge == 0 { ergo. }
+        ego/Vor(1).
+        z/Schreibe(getippt/AlsText()).
+        ego/Nach().
+        z/tab_frei = unwahr.
+        z/hat_marke = unwahr.
+    }
+
+    ## -----------------------------------------------------------------------
+    ## Maus
+    ## -----------------------------------------------------------------------
+
+    ## Die Grenzen des Worts oder Absatzes um `pos`
+    Einheit || (*ego; pos | N64) -> (von | N64; bis | N64)
+    {
+        a | Absatzstelle = ego/z/r/AbsatzBei(pos).
+        wenn ego/z/ziehen == 3 { ergo a/von; a/bis. }
+        wenn a/von == a/bis { ergo pos; pos. }
+        von; bis |= WortGrenzen(ego/z/r/AlsText()[a/von..a/bis]; pos - a/von).
+        ergo a/von + von; a/von + bis.
+    }
+
+    Maus || (*ego; i | Interaktion; fläche | Rechteck)
+    {
+        ui | *Wieland = ego/ui.
+        z | *RichtexteditorZustand = ego/z.
+        x | D32 = ui/MausX() - fläche/x.
+        y | D32 = ui/MausY() - fläche/y.
+        druck | Bool = ui/eingabe/drücke_links > 0 ∧ i/schwebt.
+        wenn i/schwebt
+        {
+            ui/SetzeZeiger(/Text).
+            nr | N16 = z/VerweisBei(x; y).
+            wenn nr != 0 ∧ (ui/eingabe/strg ∨ ego/stil/schreibgeschützt)
+            {
+                marke | Auszeichnung = { /verweis = nr }.
+                ui/SetzeZeiger(/Hand).
+                ui/MeldeKurzinfo(ego/tid; ui/KopiereText(z/r/Ziel(&marke)); i).
+                wenn druck
+                {
+                    ego/erg/verweis = ui/KopiereText(z/r/Ziel(&marke)).
+                    ergo.
+                }
+            }
+        }
+        wenn druck
+        {
+            nah | Bool = Abs(ui/MausX() - z/klick_x) < 4,0 ∧ Abs(ui/MausY() - z/klick_y) < 4,0 ∧ ui/zeit - z/klick_zeit < 0,4.
+            wenn nah { z/klicks += 1. } sonst { z/klicks = 1. }
+            z/klick_zeit = ui/zeit.
+            z/klick_x = ui/MausX().
+            z/klick_y = ui/MausY().
+            z/tab_frei = unwahr.
+            pos | N64 = z/StelleBei(&ego/m; x; y).
+            z/ziehen = Min(z/klicks; 3).
+            z/Gehe(pos; ui/eingabe/umschalt ∧ z/ziehen == 1).
+            z/zieh_a = z/anker.
+            z/zieh_b = z/anker.
+            wenn z/ziehen > 1 { a; b |= ego/Einheit(pos). z/zieh_a = a. z/zieh_b = b. }
+        }
+        wenn ¬ui/eingabe/halte_links { wenn ¬druck { z/ziehen = 0. } }
+        wenn z/ziehen == 0 { ergo. }
+        pos | N64 = z/StelleBei(&ego/m; x; y).
+        wenn z/ziehen == 1 { z/cursor = pos. }
+        sonst
+        {
+            ## ganze Wörter oder Absätze, von der ersten Einheit aus in beide Richtungen
+            a; b |= ego/Einheit(pos).
+            wenn a < z/zieh_a { z/anker = z/zieh_b. z/cursor = a. } sonst { z/anker = z/zieh_a. z/cursor = Max(b; z/zieh_b). }
+        }
+        z/blinkt_seit = ui/zeit.
+        z/wunsch_x = -1,0.
+        ## über den Rand gezogen: mitblättern
+        weiche ui/Vorbild(ego/bid)
+        {
+            /Etwas(b) =>
+            {
+                weg | D32 = 0,0.
+                wenn ui/MausY() < b/y { weg = -10,0. }
+                sonst wenn ui/MausY() > b/y + b/höhe { weg = 10,0. }
+                wenn weg != 0,0 ∧ ¬druck
+                {
+                    ui/BlätterZu(ego/bid; Zustand(ui; Blätterzustand; ego/bid)/y + weg).
+                    ui/Animiert().
+                }
+            }
+            /Nichts => {}
+        }
+    }
+
+    ## Blättert so weit, dass der Cursor zu sehen ist
+    ZeigeCursor || (*ego)
+    {
+        z | *RichtexteditorZustand = ego/z.
+        s | *Blätterzustand = Zustand(ego/ui; Blätterzustand; ego/bid).
+        wenn s/sicht_h <= 0,0 { ergo. }
+        l | *RtZeile = &z/zeilen[z/ZeileBei(z/cursor)].
+        wenn l/y - 12,0 < s/y { ego/ui/BlätterZu(ego/bid; l/y - 12,0). }
+        sonst wenn l/y + l/höhe + 12,0 > s/y + s/sicht_h { ego/ui/BlätterZu(ego/bid; l/y + l/höhe + 12,0 - s/sicht_h). }
+    }
+}
+
+## Ob zwei Texte bis auf die Art ihrer Zeilenenden gleich sind; ein leerer gleicht keinem
+RtGleicherText || (a | Text; b | Text) -> Bool
+{
+    i | N64 = 0.
+    k | N64 = 0.
+    solange i < a/länge ∧ k < b/länge
+    {
+        wenn a/daten[i] == 13 { i += 1. weiter. }
+        wenn a/daten[i] != b/daten[k] { ergo unwahr. }
+        i += 1.
+        k += 1.
+    }
+    ergo b/länge > 0 ∧ i == a/länge ∧ k == b/länge.
+}
+
+## ---------------------------------------------------------------------------
+## 5. Werkzeugleiste
+## ---------------------------------------------------------------------------
+
+## Ein »S« mit einem Strich hindurch
+RtStrichMaler || schablone
+{
+    ui | *Wieland.
+    farbe | Farbe.
+}
+
+impl Maler für RtStrichMaler
+{
+    Male || (*ego; z | *Zeichner; r | Rechteck)
+    {
+        mitte | D32 = r/y + r/höhe * 0,5.
+        SchreibeAn(ego/ui; z; »S«; r/x + r/breite * 0,5; mitte; /Mitte; /Mittel; 13,5; ego/farbe).
+        z/Rechteck({ /x = r/x + r/breite * 0,5 - 6,0; /y = mitte - 0,7; /breite = 12,0; /höhe = 1,4 }; ego/farbe).
+    }
+}
+
+RtKnopfStil || schablone
+{
+    symbol | Option[SymbolArt].
+    an | Bool.
+    deaktiviert | Bool.
+    kürzel | Tastenkürzel.
+}
+
+impl RtSitzung
+{
+    ## Ein Knopf der Leiste mit Kurzinfo samt Kürzel
+    Knopf || (*ego; schlüssel | Text; name | Text; stil | RtKnopfStil) -> Bool
+    {
+        ui | *Wieland = ego/ui.
+        kid | Kennung = ui/KennungAus(ego/id; schlüssel).
+        i | Interaktion = ui/KnopfKern(kid; »«; { /art = /Geist; /größe = /Klein; /symbol = stil/symbol; /deaktiviert = stil/deaktiviert };
+                                       { /an = stil/an; /nur_symbol = wahr }).
+        ui/MeldeZugang(kid; /Umschaltknopf; name).
+        ui/MeldeStellung(kid; Zugangsstellung/Von(stil/an)).
+        info | Text = name.
+        k | Text = ui/KürzelText(stil/kürzel).
+        wenn k/länge > 0 { info = TextFormat(ui; »{} ({})«; name; k). }
+        ui/MeldeKurzinfo(kid; info; i).
+        ergo i/geklickt.
+    }
+
+    ## Ein Knopf, dessen Bild ein Maler zeichnet
+    Bildknopf || (*ego; schlüssel | Text; name | Text; stil | RtKnopfStil; bild | RtBild; lage | Absatzlage = /Links) -> Bool
+    {
+        ui | *Wieland = ego/ui.
+        t | *Farbtafel = ui/Maße().
+        kid | Kennung = ui/KennungAus(ego/id; schlüssel).
+        i | Interaktion = ui/Bediene(kid; { /deaktiviert = stil/deaktiviert }).
+        fläche | Farbe = MitAlpha(ui/Farbe(/Schweben); ui/Schweben(kid; i/schwebt)).
+        schrift | Farbe = ui/Farbe(/Vordergrund).
+        wenn stil/an { fläche = ui/Farbe(/AkzentLeise). schrift = ui/Farbe(/AkzentText). }
+        wenn stil/deaktiviert { schrift = MitAlpha(schrift; 0,5). fläche = MitAlpha(fläche; 0,5). }
+        maler | *dyn Maler = Bilddaten(ui; RtStrichMaler; { /ui = ui; /farbe = schrift }).
+        wenn bild == /Lage { maler = Bilddaten(ui; AbsatzMaler; { /ui = ui; /lage = lage; /farbe = schrift }). }
+        wenn bild == /Nummern { maler = Bilddaten(ui; AbsatzMaler; { /ui = ui; /liste = /Nummern; /farbe = schrift }). }
+        ui/MeldeZugang(kid; /Umschaltknopf; name).
+        ui/MeldeStellung(kid; Zugangsstellung/Von(stil/an)).
+        mit ui/Zeile({
+            /kennung = kid; /interaktiv = ¬stil/deaktiviert; /fokussierbar = ¬stil/deaktiviert; /breite = /Punkt(t/höhe_klein);
+            /höhe = /Punkt(t/höhe_klein); /haupt = /Mitte; /quer = /Mitte;
+            /dekor = { /füllung = fläche; /radius = t/radius_steuerung; /ring = i/Ring() }
+        })
+        {
+            ui/Blatt({ /breite = /Punkt(16,0); /höhe = /Punkt(16,0); /maler = /Etwas(maler) }).
+        }
+        info | Text = name.
+        k | Text = ui/KürzelText(stil/kürzel).
+        wenn k/länge > 0 { info = TextFormat(ui; »{} ({})«; name; k). }
+        ui/MeldeKurzinfo(kid; info; i).
+        ergo i/geklickt.
+    }
+
+    ## Das Menü der Absatzarten; der Knopf zeigt die am Cursor
+    Artmenü || (*ego; art | Richtextart; aus | Bool)
+    {
+        ui | *Wieland = ego/ui.
+        z | *RichtexteditorZustand = ego/z.
+        sp | *Sprachtafel = ui/Sprache().
+        arten | [6]Richtextart = {
+            Richtextart/Absatz; Richtextart/Überschrift1; Richtextart/Überschrift2; Richtextart/Überschrift3; Richtextart/Zitat; Richtextart/Quelltext
+        }.
+        namen | [6]Text = {
+            sp/text; TextFormat(ui; »{} 1«; sp/überschrift); TextFormat(ui; »{} 2«; sp/überschrift); TextFormat(ui; »{} 3«; sp/überschrift);
+            sp/zitat; sp/quelltextblock
+        }.
+        name | Text = sp/text.
+        für k | 0..6 { wenn arten[k] == art { name = namen[k]. } }
+        wenn art/Stufe() > 3 { name = TextFormat(ui; »{} {}«; sp/überschrift; art/Stufe()). }
+        wenn art/IstListe() { name = sp/liste. }
+        wenn art == /Trennlinie { name = sp/trennlinie. }
+        mit mm |= ui/Menüknopf(TextFormat(ui; »{}##art«; name); { /art = /Geist; /größe = /Klein; /deaktiviert = aus })
+        {
+            für k | 0..6
+            {
+                wenn mm/Eintrag(TextFormat(ui; »{}##art{}«; namen[k]; k); { /angehakt = arten[k] == art })
+                {
+                    ego/Vor(3).
+                    z/r/SetzeArt(z/Von(); z/Bis(); arten[k]).
+                    z/hat_marke = unwahr.
+                    ego/Nach().
+                    ui/FordereFokus(ego/tid).
+                }
+            }
+        }
+    }
+
+    ## Das kleine Fenster für die Adresse eines Verweises
+    Verweisfenster || (*ego; anker | Kennung)
+    {
+        ui | *Wieland = ego/ui.
+        z | *RichtexteditorZustand = ego/z.
+        fertig | Bool = unwahr.
+        mit ui/Aufklappfenster(anker; &z/verweis_offen; { /breite = 300,0 })
+        {
+            feld | Text = Beschriftet(ui; ui/Sprache()/verweis; »#adresse«).
+            wenn z/verweis_fokus { ui/FordereFokus(ui/Kennung(feld)). z/verweis_fokus = unwahr. }
+            f |= ui/Textfeld(feld; &z/verweis; { /größe = /Klein; /platzhalter = »https://«; /symbol = /Etwas(/Verknüpfung); /eigene_eingabe = wahr }).
+            mit ui/Zeile({ /breite = /Füllen; /haupt = /Ende; /abstand = 6,0 })
+            {
+                a; e |= z/r/VerweisGrenzen(z/verweis_von).
+                wenn e > a ∧ ui/Knopf(Beschriftet(ui; ui/Sprache()/entfernen; »#verweis«); { /art = /Geist; /größe = /Klein })
+                {
+                    z/verweis/Leeren().
+                    fertig = wahr.
+                }
+                wenn ui/Knopf(Beschriftet(ui; ui/Sprache()/anwenden; »#verweis«); { /art = /Primär; /größe = /Klein }) ∨ f/bestätigt { fertig = wahr. }
+            }
+        }
+        wenn ¬fertig { ergo. }
+        ziel | Textwirt = Textwirt/Neu(&ui/arena).
+        VerweisAusEingabe(z/verweis/AlsText(); &ziel).
+        ego/Vor(3).
+        z/SetzeVerweis(ziel/AlsText()).
+        ego/Nach().
+        z/verweis_offen = unwahr.
+        ui/FordereFokus(ego/tid).
+    }
+
+    Werkzeugleiste || (*ego)
+    {
+        ui | *Wieland = ego/ui.
+        z | *RichtexteditorZustand = ego/z.
+        sp | *Sprachtafel = ui/Sprache().
+        aus | Bool = z/quelltext.
+        angabe | Absatzangabe = *z/r/Angabe(z/cursor).
+        marke | Auszeichnung = z/MarkeAmCursor().
+        zurück | Bool = unwahr.
+        fid | Kennung = ui/KennungAus(ego/id; »farbe«).
+        aid | Kennung = ui/KennungAus(ego/id; »lage«).
+        vid | Kennung = ui/KennungAus(ego/id; »verweis«).
+        mit ui/Zeile({
+            /breite = /Füllen; /quer = /Mitte; /abstand = 6,0; /innen = { /anfang = 8,0; /ende = 8,0; /oben = 5,0; /unten = 5,0 }
+        })
+        {
+            mit ui/Fokusgruppe(Beschriftet(ui; sp/format; »#leiste«); { /kasten = { /breite = /Füllen; /umbruch = wahr; /quer = /Mitte; /abstand = 2,0 } })
+            {
+                ego/Artmenü(angabe/art; aus).
+                ui/LeistenTrenner().
+                wenn ego/Knopf(»fett«; sp/fett; { /symbol = /Etwas(/Fett); /an = z/HatSchnitt(SCHNITT_FETT); /deaktiviert = aus; /kürzel = { /taste = /B; /strg = wahr } })
+                {
+                    ego/Schnitt(SCHNITT_FETT).
+                    zurück = wahr.
+                }
+                wenn ego/Knopf(»kursiv«; sp/kursiv; { /symbol = /Etwas(/Kursiv); /an = z/HatSchnitt(SCHNITT_KURSIV); /deaktiviert = aus; /kürzel = { /taste = /I; /strg = wahr } })
+                {
+                    ego/Schnitt(SCHNITT_KURSIV).
+                    zurück = wahr.
+                }
+                wenn ego/Knopf(»unterstrichen«; sp/unterstrichen; { /symbol = /Etwas(/Unterstrichen); /an = z/HatSchnitt(SCHNITT_UNTERSTRICHEN); /deaktiviert = aus; /kürzel = { /taste = /U; /strg = wahr } })
+                {
+                    ego/Schnitt(SCHNITT_UNTERSTRICHEN).
+                    zurück = wahr.
+                }
+                wenn ego/Bildknopf(»durchgestrichen«; sp/durchgestrichen; { /an = z/HatSchnitt(SCHNITT_DURCHGESTRICHEN); /deaktiviert = aus; /kürzel = { /taste = /X; /strg = wahr; /umschalt = wahr } }; /Durchgestrichen)
+                {
+                    ego/Schnitt(SCHNITT_DURCHGESTRICHEN).
+                    zurück = wahr.
+                }
+                wenn ego/Knopf(»code«; sp/code; { /symbol = /Etwas(/Code); /an = z/HatSchnitt(SCHNITT_CODE); /deaktiviert = aus; /kürzel = { /taste = /E; /strg = wahr } })
+                {
+                    ego/Schnitt(SCHNITT_CODE).
+                    zurück = wahr.
+                }
+                ui/LeistenTrenner().
+                wenn ego/Knopf(»farbe«; sp/textfarbe; { /symbol = /Etwas(/Farbpalette); /an = z/farbe_offen ∨ marke/ton != /Standard ∨ marke/farbe/a != 0; /deaktiviert = aus })
+                {
+                    z/farbe_offen = ¬z/farbe_offen.
+                }
+                wenn ego/Knopf(»verweis«; sp/verweis; { /symbol = /Etwas(/Verknüpfung); /an = z/verweis_offen ∨ marke/verweis != 0; /deaktiviert = aus; /kürzel = { /taste = /K; /strg = wahr } })
+                {
+                    wenn z/verweis_offen { z/verweis_offen = unwahr. } sonst { ego/FrageVerweis(). }
+                }
+                ui/LeistenTrenner().
+                wenn ego/Knopf(»punkte«; sp/aufzählung; { /symbol = /Etwas(/Liste); /an = angabe/art == /Punktliste; /deaktiviert = aus })
+                {
+                    ego/Vor(3).
+                    z/SchalteArt(/Punktliste).
+                    ego/Nach().
+                    zurück = wahr.
+                }
+                wenn ego/Bildknopf(»nummern«; sp/nummerierung; { /an = angabe/art == /Zahlenliste; /deaktiviert = aus }; /Nummern)
+                {
+                    ego/Vor(3).
+                    z/SchalteArt(/Zahlenliste).
+                    ego/Nach().
+                    zurück = wahr.
+                }
+                wenn ego/Knopf(»linie«; sp/trennlinie; { /symbol = /Etwas(/Minus); /deaktiviert = aus })
+                {
+                    ego/Vor(3).
+                    z/FügeLinieEin().
+                    ego/Nach().
+                    zurück = wahr.
+                }
+                wenn ego/Bildknopf(»lage«; sp/ausrichtung; { /an = z/lage_offen ∨ angabe/lage != /Links; /deaktiviert = aus }; /Lage; angabe/lage)
+                {
+                    z/lage_offen = ¬z/lage_offen.
+                }
+                ui/LeistenTrenner().
+                wenn ego/Knopf(»zurück«; sp/rückgängig; { /symbol = /Etwas(/Rückgängig); /deaktiviert = aus ∨ z/rückgängig/länge == 0; /kürzel = { /taste = /Z; /strg = wahr } })
+                {
+                    ego/Rückgängig().
+                    zurück = wahr.
+                }
+                wenn ego/Knopf(»vor«; sp/wiederholen; { /symbol = /Etwas(/Wiederherstellen); /deaktiviert = aus ∨ z/wiederholen/länge == 0; /kürzel = { /taste = /Y; /strg = wahr } })
+                {
+                    ego/Wiederholen().
+                    zurück = wahr.
+                }
+            }
+            wenn ¬ego/stil/ohne_quelltext
+            {
+                kid | Kennung = ui/KennungAus(ego/id; »quelltext«).
+                symbol | SymbolArt = /Code.
+                name | Text = »HTML«.
+                info | Text = sp/html_bearbeiten.
+                wenn z/quelltext { symbol = /Auge. name = sp/vorschau. info = sp/text_bearbeiten. }
+                i | Interaktion = ui/KnopfKern(kid; name; { /art = /Geist; /größe = /Klein; /symbol = /Etwas(symbol) }).
+                ui/MeldeKurzinfo(kid; info; i).
+                wenn i/geklickt
+                {
+                    z/quelltext = ¬z/quelltext.
+                    z/art = 0.
+                    zurück = ¬z/quelltext.
+                }
+            }
+        }
+        ui/Blatt({ /breite = /Füllen; /höhe = /Punkt(1,0); /dekor = { /füllung = ui/Farbe(/RahmenLeise) } }).
+
+        farben | [8]Farbton = {
+            Farbton/Standard; Farbton/Gefahr; Farbton/Warnung; Farbton/Erfolg; Farbton/Hinweis; Farbton/Reihe2; Farbton/Reihe4; Farbton/Reihe5
+        }.
+        mit ui/Aufklappfenster(fid; &z/farbe_offen; { /innenabstand = 8,0 })
+        {
+            für zeile | N64(0)..2
+            {
+                mit ui/Zeile({ /abstand = 6,0 })
+                {
+                    für k | zeile * 4..zeile * 4 + 4
+                    {
+                        gewählt | Bool = marke/ton == farben[k] ∧ marke/farbe/a == 0.
+                        wenn ui/FarbTupfer(KennungNr(fid; k); farben[k]; Schaltstellung/Von(gewählt))
+                        {
+                            wenn z/cursor == z/anker { z/Färbe(farben[k]). }
+                            sonst { ego/Vor(3). z/Färbe(farben[k]). ego/Nach(). }
+                            z/farbe_offen = unwahr.
+                            zurück = wahr.
+                        }
+                    }
+                }
+            }
+        }
+        lagen | [4]Absatzlage = { Absatzlage/Links; Absatzlage/Mitte; Absatzlage/Rechts; Absatzlage/Blocksatz }.
+        namen | [4]Text = { sp/linksbündig; sp/zentriert; sp/rechtsbündig; sp/blocksatz }.
+        mit ui/Aufklappfenster(aid; &z/lage_offen; { /innenabstand = 4,0 })
+        {
+            mit ui/Zeile({ /abstand = 2,0 })
+            {
+                für k | 0..4
+                {
+                    wenn ego/Bildknopf(TextFormat(ui; »lage{}«; k); namen[k]; { /an = angabe/lage == lagen[k] }; /Lage; lagen[k])
+                    {
+                        ego/Vor(3).
+                        z/r/SetzeLage(z/Von(); z/Bis(); lagen[k]).
+                        ego/Nach().
+                        z/lage_offen = unwahr.
+                        zurück = wahr.
+                    }
+                }
+            }
+        }
+        ego/Verweisfenster(vid).
+        wenn zurück { ui/FordereFokus(ego/tid). }
+    }
+}
+
+RtBild || variante(N8)
+{
+    Durchgestrichen.
+    Nummern.
+    Lage.
+}
+
+## ---------------------------------------------------------------------------
+## 6. Der Editor
+## ---------------------------------------------------------------------------
+
+impl Wieland
+{
+    ## Die Ablage für kopierten Richtext, eine für alle Editoren
+    Richtextablage || (*ego) -> *RichtextAblage
+    {
+        a; neu |= ZustandNeu(ego; RichtextAblage; KennungVonText(»richtextablage«; 0); /Etwas(RichtextAblageFreigeben)).
+        wenn neu
+        {
+            a/klartext = Textwirt/Neu(ego/Wirt()).
+            a/inhalt = Richtext/Neu(ego/Wirt()).
+        }
+        ergo a.
+    }
+
+    ##* Ein Editor für formatierten Text, der HTML liest und schreibt (WYSIWYG). `html` gehört dem Programm: Jede Änderung
+    ##* steht im selben Einzelbild darin (`geändert`), und was das Programm hineinschreibt, zeigt der Editor. Erst die erste
+    ##* Änderung schreibt das HTML in der eigenen Form neu. `beschriftung` ist der Name für Kennung und Bildschirmleser.
+    Richtexteditor || (*ego; beschriftung | Text; html | *Textwirt; stil | RichtexteditorStil = {}) -> RichtexteditorErgebnis
+    {
+        t | *Farbtafel = ego/Maße().
+        b | Beschriftung = Beschriftung/Von(beschriftung).
+        id | Kennung = ego/Kennung(beschriftung).
+        z; neu |= ZustandNeu(ego; RichtexteditorZustand; id; /Etwas(RichtexteditorFreigeben)).
+        s | RtSitzung = {
+            /ui = ego; /z = z; /html = html; /stil = stil; /id = id; /tid = ego/KennungAus(id; »text«); /bid = ego/KennungAus(id; »bereich«);
+            /m = { /satz = ego/Schriften(); /skalierung = ego/skalierung; /größe = stil/größe }
+        }.
+        wenn s/m/größe <= 0,0 { s/m/größe = 14,0. }
+        wenn neu
+        {
+            w | *dyn Speicherwirt = ego/Wirt().
+            z/r = Richtext/Neu(w).
+            z/html = Textwirt/Neu(w).
+            z/verweis = Textwirt/Neu(w).
+            z/rückgängig = Liste[Richtextstand]/Neu(w).
+            z/wiederholen = Liste[Richtextstand]/Neu(w).
+            z/zeilen = Liste[RtZeile]/Neu(w).
+            z/stücke = Liste[RtStück]/Neu(w).
+            z/absätze = Liste[RtAbsatz]/Neu(w).
+            z/gelegt_stand = N64/MAX.
+            z/gezählt = N64/MAX.
+            z/wunsch_x = -1,0.
+            z/quelltext = stil/quelltext ∧ ¬stil/schreibgeschützt.
+            wenn stil/autofokus { ego/FordereFokus(s/tid). }
+        }
+        ## die Ablage bleibt, solange es einen Editor gibt
+        ego/Richtextablage().
+
+        ## was eine Eingabemethode zusammensetzt, stand nur zum Zeichnen im Text
+        wenn z/entwurf
+        {
+            z/r/Stelle(&z/davor).
+            z/cursor = z/davor/cursor.
+            z/anker = z/davor/anker.
+            z/davor/Freigeben().
+            z/entwurf = unwahr.
+        }
+        ## hat das Programm den Text geändert, beginnt ein neuer: ältere Schritte passen nicht mehr dazu
+        wenn ¬z/gelesen ∨ ¬html/AlsText()/Gleich(z/html/AlsText())
+        {
+            z/r/LiesHtml(html/AlsText()).
+            z/html/Leeren().
+            z/html/AnhängenText(html/AlsText()).
+            RtStändeLeeren(&z/rückgängig).
+            RtStändeLeeren(&z/wiederholen).
+            z/gelesen = wahr.
+            z/hat_marke = unwahr.
+            z/art = 0.
+            z/verweis_offen = unwahr.
+            z/Begrenze().
+        }
+
+        außen | Bool = ego/HatFokus(s/tid).
+        rand | Farbe = ego/Farbe(/Rahmen).
+        rand_breite | D32 = 1,0.
+        wenn außen { rand = ego/Farbe(/Fokusring). rand_breite = 2,0. }
+        k | Kastenstil = {
+            /art = /Spalte; /breite = stil/breite; /höhe = stil/höhe; /min_höhe = 96,0; /beschneiden = wahr; /kennung = id;
+            /dekor = { /füllung = ego/Farbe(/Fläche); /rand_farbe = rand; /rand_breite = rand_breite; /radius = t/radius_feld }
+        }.
+        wenn MaßArt(k/breite) == 0 { k/breite = /Füllen. k/min_breite = 200,0. }
+        wenn MaßArt(k/höhe) == 0 { k/höhe = /Punkt(360,0). }
+        ego/MeldeZugang(id; /Gruppe; b/anzeige).
+        mit ego/Kasten(k)
+        {
+            wenn ¬z/quelltext { ego/RichtextEingaben(&s). }
+            wenn ¬stil/ohne_werkzeugleiste ∧ ¬stil/schreibgeschützt { s/Werkzeugleiste(). }
+            sonst wenn ¬stil/schreibgeschützt { s/Verweisfenster(id). }
+            wenn z/quelltext { ego/RichtextQuelle(&s). } sonst { ego/RichtextFläche(&s; b/anzeige). }
+        }
+        wenn z/gezählt != z/r/stand ∧ ¬z/entwurf
+        {
+            w; n |= z/r/Zähle().
+            z/wörter = w.
+            z/zeichen = n.
+            z/gezählt = z/r/stand.
+        }
+        erg | RichtexteditorErgebnis = s/erg.
+        erg/fokussiert = außen.
+        erg/quelltext = z/quelltext.
+        erg/absätze = z/r/absätze/länge.
+        erg/wörter = z/wörter.
+        erg/zeichen = z/zeichen.
+        ergo erg.
+    }
+
+    ## Maus, Tasten, Eingabemethode und Zwischenablage
+    RichtextEingaben || (*ego; s | *RtSitzung)
+    {
+        z | *RichtexteditorZustand = s/z.
+        schreibt | Bool = ¬s/stil/schreibgeschützt.
+        i | Interaktion = ego/Interagiere(s/tid).
+        fläche | Rechteck = {}.
+        weiche ego/Vorbild(s/tid) { /Etwas(r) => { fläche = r. } /Nichts => { ergo. } }
+        z/Lege(&s/m; fläche/breite).
+        e | *Eingabe = &ego/eingabe.
+        ## verliert der Text den Fokus oder bekommt er einen Klick, bleibt stehen, was gerade entsteht
+        wenn schreibt ∧ e/entsteht/länge > 0 ∧ e/entsteht_für == s/tid ∧ (¬i/fokussiert ∨ (i/schwebt ∧ e/drücke_links > 0))
+        {
+            s/Vor(3).
+            z/Schreibe(e/entsteht/AlsText()).
+            s/Nach().
+            e/entsteht/Leeren().
+            ego/wünsche/entstehendes_verwerfen = wahr.
+            z/Lege(&s/m; fläche/breite).
+        }
+        s/Maus(i; fläche).
+        wenn ¬i/fokussiert { z/einfügen_erwartet = unwahr. ergo. }
+        ## ein angeforderter Text aus der Zwischenablage kommt an
+        wenn z/einfügen_erwartet
+        {
+            zw | Text = ego/ZwischenablageInhalt().
+            wenn ego/zeit - z/einfügen_seit > D64(EINFÜGEN_WARTEZEIT) { z/einfügen_erwartet = unwahr. }
+            sonst wenn zw/länge > 0
+            {
+                z/einfügen_erwartet = unwahr.
+                s/FügeEin(zw).
+            }
+        }
+        ## ein Hilfsmittel ersetzt den ganzen Text
+        wenn schreibt ∧ ego/wunsch_text_für == s/tid
+        {
+            ego/wunsch_text_für = 0.
+            s/Vor(3).
+            z/anker = 0.
+            z/cursor = z/r/Länge().
+            z/Schreibe(ego/wunsch_text/AlsText()).
+            s/Nach().
+        }
+        s/Tasten(Max(Zustand(ego; Blätterzustand; s/bid)/sicht_h - 40,0; 40,0)).
+        wenn schreibt
+        {
+            ego/SchreibtText(/System).
+            art | Richtextart = z/r/Angabe(z/cursor)/art.
+            wenn ¬z/tab_frei ∧ (art/IstListe() ∨ art == /Quelltext) { ego/TabFangen(s/tid). }
+        }
+    }
+
+    ## Der Text in seinem Blätterbereich
+    RichtextFläche || (*ego; s | *RtSitzung; name | Text)
+    {
+        z | *RichtexteditorZustand = s/z.
+        fokus | Bool = ego/HatFokus(s/tid).
+        e | *Eingabe = &ego/eingabe.
+        wenn fokus ∧ ¬s/stil/schreibgeschützt ∧ e/entsteht/länge > 0 ∧ e/entsteht_für == s/tid
+        {
+            z/davor = z/r/Merke(z/cursor; z/anker).
+            z/entwurf = wahr.
+            z/entwurf_von = z/Von().
+            stelle | N64 = z/entwurf_von + e/entsteht_cursor.
+            z/Schreibe(e/entsteht/AlsText()).
+            z/entwurf_bis = z/cursor.
+            z/cursor = Min(stelle; z/cursor).
+            z/anker = z/cursor.
+            s/zeige_cursor = wahr.
+        }
+        wenn z/gelegt_breite > 0,0
+        {
+            z/Lege(&s/m; z/gelegt_breite).
+            wenn s/zeige_cursor { s/ZeigeCursor(). }
+        }
+        phase | D32 = D32(ego/zeit - z/blinkt_seit).
+        wenn phase < 0,0 { phase = 0,0. }
+        phase = phase - Boden(phase : 1,06) * 1,06.
+        wenn fokus ∧ ¬s/stil/schreibgeschützt { wenn phase < 0,53 { ego/WeckeNach(0,53 - phase). } sonst { ego/WeckeNach(1,06 - phase). } }
+        deckung | D32 = 0,14.
+        wenn fokus { deckung = 0,3. }
+        inhalt | *RichtextInhalt = Bilddaten(ego; RichtextInhalt; {
+            /ui = ego; /z = z; /m = s/m; /platzhalter = ego/KopiereText(s/stil/platzhalter); /min_höhe = Zustand(ego; Blätterzustand; s/bid)/sicht_h;
+            /fokus = fokus; /blinkt_an = phase < 0,53 ∨ z/entwurf; /schreibgeschützt = s/stil/schreibgeschützt;
+            /auswahl = MitAlpha(ego/Farbe(/Akzent); deckung); /grund = ego/Farbe(/Fläche)
+        }).
+        maler | *dyn Maler = inhalt.
+        messer | *dyn Inhaltsmesser = inhalt.
+        ego/MeldeZugang(s/tid; /Textfeld; name).
+        wenn ego/zugang_an
+        {
+            klar | Textwirt = Textwirt/Neu(&ego/arena).
+            z/r/Klartext(0; z/r/Länge(); &klar).
+            ego/MeldeWert(s/tid; klar/AlsText()).
+        }
+        mit ego/Blätterbereich(s/bid; { /breite = /Füllen; /höhe = /Füllen })
+        {
+            ego/Blatt({ /breite = /Füllen; /kennung = s/tid; /interaktiv = wahr; /fokussierbar = wahr; /maler = /Etwas(maler) }; /Etwas(messer)).
+        }
+    }
+
+    ## Das HTML als Quelltext
+    RichtextQuelle || (*ego; s | *RtSitzung)
+    {
+        z | *RichtexteditorZustand = s/z.
+        c |= ego/Codeeditor(TextFormat(ego; »HTML##richtext{}«; s/id); s/html; {
+            /breite = /Füllen; /höhe = /Füllen; /sprache = »html«; /schreibgeschützt = s/stil/schreibgeschützt; /max_länge = s/stil/max_länge
+        }).
+        wenn ¬c/geändert { ergo. }
+        s/Vor(4).
+        wenn s/hat_davor { s/davor/Freigeben(). s/hat_davor = unwahr. }
+        RtStändeLeeren(&z/wiederholen).
+        z/r/LiesHtml(s/html/AlsText()).
+        z/html/Leeren().
+        z/html/AnhängenText(s/html/AlsText()).
+        z/hat_marke = unwahr.
+        z/Begrenze().
+        s/erg/geändert = wahr.
+    }
+}

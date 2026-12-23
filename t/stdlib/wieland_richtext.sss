@@ -1,0 +1,104 @@
+## Prüfprogramm (t/stdlib_prüfungen.c): std/wieland, Ausbaustufe 10 — Richtext, das Modell ohne Oberfläche (sss-gx1r)
+## HTML lesen und schreiben, Umwandeln der Absätze, Auszeichnungen, Ausschnitte, Stände und Verweisziele.
+
+#import "std/wieland.sss".
+#import "std/text.sss".
+#import "std/prüf.sss".
+
+##* Liest `html` und vergleicht, was geschrieben wird; das Geschriebene noch einmal gelesen ergibt dasselbe
+Hin || (r | *Richtext; html | Text; soll | Text)
+{
+    r/LiesHtml(html).
+    Ist(r; soll).
+    r/LiesHtml(soll).
+    Ist(r; soll).
+}
+
+Ist || (r | *Richtext; soll | Text)
+{
+    aus | Textwirt = Textwirt/Neu().
+    final aus/Freigeben().
+    r/SchreibeHtml(&aus).
+    PrüfeGleich(aus/AlsText(); soll).
+    PrüfeWahr(r/marken/länge == r/bytes/länge; »zu jedem Byte eine Auszeichnung«).
+}
+
+Verweisziel || (ein | Text; soll | Text)
+{
+    aus | Textwirt = Textwirt/Neu().
+    final aus/Freigeben().
+    VerweisAusEingabe(ein; &aus).
+    PrüfeGleich(aus/AlsText(); soll).
+}
+
+Ausführen || () -> G32
+{
+    richtext | Richtext = Richtext/Neu().
+    final richtext/Freigeben().
+    r | *Richtext = &richtext.
+
+    ## Auszeichnungen, Zeichenverweise und falsch geschlossene Elemente
+    Hin(r; »<!doctype html><!-- weg --><p>Ein <b>fetter <i>Satz</b> &amp; <u>mehr</u> &auml;&#8364;&nbsp;x</p>«;
+        »<p>Ein <strong>fetter <em>Satz</em></strong> &amp; <u>mehr</u> ä€&nbsp;x</p>«).
+    Hin(r; »<p> viel   Raum \n hier <br> neu <br></p>«; »<p>viel Raum hier<br>neu</p>«).
+    Hin(r; »<script>böse()</script><h2 onclick=\"x()\" align=center>Titel</h2>lose«; »<h2 style=\"text-align: center\">Titel</h2>\n<p>lose</p>«).
+    Hin(r; »<span data-tone=\"danger\">a</span><span style=\"color: rgb(255, 128, 0); font-weight: 700\">b</span>«;
+        »<p><span data-tone=\"danger\" style=\"color: #dc2626\">a</span><span style=\"color: #FF8000\"><strong>b</strong></span></p>«).
+    ## Listen, Zitate, Quelltext
+    Hin(r; »<ul><li>a<ol><li>b</ol><li>c</ul>«;
+        »<ul>\n  <li>a\n    <ol>\n      <li>b</li>\n    </ol>\n  </li>\n  <li>c</li>\n</ul>«).
+    Hin(r; »<blockquote>eins<p>zwei</blockquote><hr><pre><code>a &lt; b\n  c</code></pre>«;
+        »<blockquote>\n<p>eins</p>\n<p>zwei</p>\n</blockquote>\n<hr>\n<pre><code>a &lt; b\n  c</code></pre>«).
+    ## ein Verweis läuft über einen Schnitt hinweg; ein Programm als Adresse fällt weg
+    Hin(r; »<a href=\"https://x.de/?a=1&amp;b=2\">Ver<b>weis</b></a> <a href=\" java\nscript:x()\">nein</a>«;
+        »<p><a href=\"https://x.de/?a=1&amp;b=2\">Ver<strong>weis</strong></a> nein</p>«).
+    Hin(r; »«; »«).
+    Hin(r; »<p>a</p><p></p><p>b</p>«; »<p>a</p>\n<p><br></p>\n<p>b</p>«).
+    PrüfeWahr(FarbeAusCss(»#f80«)/g == 136 ∧ FarbeAusCss(»nichts«)/a == 0; »CSS-Farben«).
+
+    ## Klartext und Zählung
+    r/LiesHtml(»<h1>Über uns</h1><p>zwei&nbsp;x<br>y</p>«).
+    klar | Textwirt = Textwirt/Neu().
+    final klar/Freigeben().
+    r/Klartext(0; r/Länge(); &klar).
+    PrüfeGleich(klar/AlsText(); »Über uns\nzwei x\ny«).
+    w; n |= r/Zähle().
+    PrüfeWahr(w == 4 ∧ n == 15; »Wörter und Zeichen«).
+
+    ## Absätze werden ein Quelltext und wieder Absätze; die Stellen bleiben
+    r/LiesHtml(»<p>a <b>b</b></p><ul><li>c</li></ul><p>d</p>«).
+    r/SetzeArt(0; 5; /Quelltext).
+    Ist(r; »<pre><code>a b\nc</code></pre>\n<p>d</p>«).
+    r/SetzeArt(1; 1; /Punktliste).
+    Ist(r; »<ul>\n  <li>a b</li>\n  <li>c</li>\n</ul>\n<p>d</p>«).
+    PrüfeWahr(r/Rücke(4; 4; 1) ∧ ¬r/Rücke(4; 4; 1); »höchstens eine Stufe tiefer als davor«).
+    Ist(r; »<ul>\n  <li>a b\n    <ul>\n      <li>c</li>\n    </ul>\n  </li>\n</ul>\n<p>d</p>«).
+
+    ## Löschen über Absätze, Stand und Ausschnitt
+    r/LiesHtml(»<h1>Kopf</h1><p>Text <i>schräg</i></p>«).
+    davor | Richtextstand = r/Merke(0; 0).
+    final davor/Freigeben().
+    r/Lösche(2; 7).
+    Ist(r; »<h1>Koxt <em>schräg</em></h1>«).
+    r/Stelle(&davor).
+    Ist(r; »<h1>Kopf</h1>\n<p>Text <em>schräg</em></p>«).
+    ## verschwindet der erste Absatz ganz, bleibt die Art des zweiten
+    r/Lösche(0; 5).
+    Ist(r; »<p>Text <em>schräg</em></p>«).
+    r/Stelle(&davor).
+    teil | Richtext = Richtext/Neu().
+    final teil/Freigeben().
+    r/Ausschnitt(2; 14; &teil).
+    Ist(&teil; »<h1>pf</h1>\n<p>Text <em>schr</em></p>«).
+    r/LiesHtml(»<p>xy</p>«).
+    PrüfeWahr(r/EinfügenRichtext(1; &teil) == 13; »Stelle dahinter«).
+    Ist(r; »<p>xpf</p>\n<p>Text <em>schr</em>y</p>«).
+
+    ## Verweisziele, wie jemand sie tippt
+    Verweisziel(» beispiel.de «; »https://beispiel.de«).
+    Verweisziel(»a@b.de«; »mailto:a@b.de«).
+    Verweisziel(»#unten«; »#unten«).
+    Verweisziel(»JavaScript:x()«; »«).
+    #ausgabe 1618.
+    ergo 0.
+}

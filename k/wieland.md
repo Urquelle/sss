@@ -130,6 +130,8 @@ d/std/wieland/
   medien.sss                    Ausbaustufe 9: Karussell, Kartenstapel, Bildvergleich, Bildbetrachter, Zuschnitt, Wiedergabekarte, Symboldock
   inspektor.sss                 Ausbaustufe 9: Inspektor und Verlaufseditor
   pinnwand.sss                  Ausbaustufe 9: Pinnwand mit Karten und Verbindungen
+  richtext.sss                  Ausbaustufe 10: Richtext als Daten, HTML lesen und schreiben (ohne Oberfläche)
+  richtexteditor.sss            Ausbaustufe 10: Richtext-Editor (WYSIWYG)
   anwendung.sss                 WielandAnwendung (Fenster + Grafikeinheit + Ereignis-/Weck-Schleife)
 ```
 
@@ -748,6 +750,44 @@ Rund 70 Komponenten in acht Familien-Dateien.
 
 ---
 
+## 17. Ausbaustufe 10: Richtext-Editor mit HTML (`sss-gx1r`)
+
+```sss
+e |= ui/Richtexteditor(»notizen«; &html; { /höhe = /Füllen; /platzhalter = »Schreib etwas …« }).
+wenn e/geändert { … }
+```
+
+`html | Textwirt` gehört dem Programm. Jede Änderung steht im selben Einzelbild darin, und was das Programm hineinschreibt, zeigt der Editor. Bloßes Anzeigen ändert das HTML nicht; erst die erste Änderung schreibt es in der eigenen Form neu.
+
+| Teil | Datei | Inhalt |
+|---|---|---|
+| `Richtext` | `richtext.sss` | Text, Auszeichnungen und Absätze als Daten: `LiesHtml`, `SchreibeHtml`, `SetzeSchnitt`, `SetzeArt`, `SetzeVerweis`, `Ausschnitt`, `Klartext`, `Zähle`, … Braucht weder Oberfläche noch Schrift |
+| `Richtexteditor` | `richtexteditor.sss` | Umbruch, Malen, Tastatur, Maus, Werkzeugleiste und HTML-Ansicht |
+
+- **Absätze:** Text, Überschrift 1 bis 6 (im Menü 1 bis 3), Punkt- und Zahlenliste bis acht Stufen tief, Zitat, Quelltext, Trennlinie; linksbündig, zentriert, rechtsbündig oder Blocksatz.
+- **Zeichen:** fett, kursiv, unterstrichen, durchgestrichen, Code, Farbe, Verweis. Ein gewählter Farbton steht als `data-tone` im HTML und folgt dem Farbmodus; `style="color: …"` tragen andere Programme bei.
+- **Tasten:** Strg+B, I, U, E, Strg+Umschalt+X, Strg+K (Verweis), Strg+Z und Y, Umschalt+Eingabe (Umbruch im Absatz). In Listen rückt Tab ein und Umschalt+Tab aus, in Quelltext schreibt Tab vier Leerzeichen; nach Escape wechselt Tab wieder den Fokus.
+- **Verweise:** Strg+Klick meldet das Ziel in `e/verweis`, mit `schreibgeschützt` genügt der Klick. Öffnen muss es das Programm.
+- **Sicherheit:** Gelesen wird nur, was oben steht. Skripte, Ereignisse und Ziele wie `javascript:` fallen beim Lesen weg. Was das Programm selbst ungelesen weitergibt, ist davon nicht berührt.
+- **Kopieren:** Zwischen Editoren desselben `Wieland` bleiben die Auszeichnungen erhalten, in andere Programme geht Klartext.
+- **`max_länge`** begrenzt das HTML in Bytes; eine Änderung darüber hinaus unterbleibt und steht in `e/abgelehnt`.
+- **`std/syntax.sss`** kennt dafür `/Html` (`html`, `xml`, `svg`); `Codeblock`, `Codeeditor` und `DiffAnsicht` heben es auch sonst hervor.
+
+### Qualitätssicherung
+
+- `t/stdlib/wieland_richtext.sss` (Modell und HTML) und `t/stdlib/wieland_richtexteditor.sss` (Bedienung ohne Fenster).
+- `d/beispiel_wieland_richtext.sss` (ohne Fenster) und die Galerieseite »Gestalten«.
+
+### Grenzen
+
+- Bilder und Tabellen fallen beim Lesen weg, der Text aus Tabellen bleibt.
+- Die Zwischenablage von `std/fenster.sss` kennt nur Text: HTML aus dem Browser kommt ohne Auszeichnungen an.
+- Kursiv ist die schräg gestellte Grundschrift, denn Inter liegt nur aufrecht bei.
+- Schrift von rechts nach links steht innerhalb eines gleich ausgezeichneten Stücks richtig; die Stücke einer Zeile folgen immer von links nach rechts.
+- Jede Änderung schreibt das ganze HTML neu und bricht den ganzen Text neu um. Für Notizen, Nachrichten und Artikel reicht das, für ganze Bücher nicht.
+
+---
+
 ## 7. Roadmap der Ausbaustufen (Epic `sss-nlc`)
 
 Alle weiteren CUI-Komponentenfamilien und Infrastruktur-Ausbauten sind als eigenständige Tickets im Epic `sss-nlc` angelegt und bauen sauber auf Stufe 1 (`sss-nlc.8`) auf:
@@ -762,6 +802,7 @@ Alle weiteren CUI-Komponentenfamilien und Infrastruktur-Ausbauten sind als eigen
 | `sss-nlc.14` | **Ausbaustufe 7: Diagramme & Instrumente** (umgesetzt, siehe Abschnitt 13) | 12 Diagrammtypen (Linie, Balken, Donut, Sparkline, Gauge, Kerzen, Wärmekarte, Baumkarte, Netz, Trichter, Sankey, Streu) + Punktmatrix-Diagramm, Annotationen, Ereignisspur, Messwertanzeige, Punktmatrix-Anzeige. |
 | `sss-nlc.15` | **Ausbaustufe 8: Entwickler, Kreativ, Leinwand & KI** (umgesetzt, siehe Abschnitte 14 und 15) | Trace/Wasserfall/Flamegraph, Graphen, Pipeline, Test-Explorer, Regex-Tester, Abfragebauer; Kreativ-Steuerelemente; Custom-2D-Canvas + Werkzeugleisten; Chat/Kommentare/Eingabefeld/Agentenplan/Quellen/Sprache. |
 | `sss-mhz4` | **Ausbaustufe 9: Was CUI darüber hinaus hat** (umgesetzt bis auf die eigene Titelleiste `sss-mhz4.9`, siehe Abschnitt 16) | Weitere Knöpfe und Gruppen, Feineingaben, Aufklappbares, Bewegung, Rückmeldung, Medien, Inspektor, Verlaufseditor, Pinnwand. |
+| `sss-gx1r` | **Ausbaustufe 10: Richtext-Editor** (umgesetzt, siehe Abschnitt 17) | WYSIWYG-Editor, der HTML liest und schreibt; `Richtext` als Modell ohne Oberfläche. |
 | `sss-nlc.16` | **Infrastruktur: 2D-Kachel-Software-Renderer** (umgesetzt, siehe Abschnitt 5.4) | Schneller Dirty-Tile-CPU-Rasterizer direkt auf `Bild` für hohe Bildraten ohne GPU (Linux/WASM). |
 | `sss-nlc.17` | **Infrastruktur: Interaktiver WASM-Browser-Host** (umgesetzt, siehe Abschnitt 6.4) | HTML5-Canvas + Eingabe-/DPI-/Zwischenablage-Brücke im SSS-Playground (`q/web/playground/`). |
 | `sss-nlc.18` | **Infrastruktur: RTL & BiDi-Textformung** (umgesetzt, siehe Abschnitte 4.3 und 5.3) | Rechts-nach-Links-Spiegelung auf den logischen Achsen, gerichtete Symbole, Unicode-BiDi & arabische Buchstabenformen. |

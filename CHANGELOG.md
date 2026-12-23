@@ -7,6 +7,10 @@ Das Format orientiert sich an [Keep a Changelog](https://keepachangelog.com/de/1
 ## [Unveröffentlicht]
 
 ### Hinzugefügt
+- **Wieland: Richtext-Editor, der HTML liest und schreibt (`sss-gx1r`, `k/wieland.md` 17):** `ui/Richtexteditor(»…«; &html)` bearbeitet Text so, wie er aussieht (WYSIWYG): Überschriften, Listen, Zitate, Quelltext, Ausrichtung, Auszeichnungen, Farben und Verweise, mit Werkzeugleiste, Kürzeln, Rückgängig und einer HTML-Ansicht.
+  - `Richtext` ist das Modell dahinter und geht auch ohne Oberfläche, etwa um fremdes HTML aufzuräumen. Bilder und Tabellen kennt es nicht.
+  - `std/syntax.sss` hebt HTML und XML hervor (`/Html`).
+  - Beispiel `d/beispiel_wieland_richtext.sss`, Galerieseite »Gestalten«.
 - **Wieland: Ausbaustufe 9 mit rund 70 weiteren Komponenten (`sss-mhz4`):** Was CUI hatte und Wieland fehlte, in acht neuen Dateien unter `d/std/wieland/` (`k/wieland.md` 16).
   - `aktionen.sss`: `Teilknopf`, `Knopfgruppe`, `Umschaltgruppe`, `Bestätigungsknopf`, `Halteknopf`, `Statusknopf`, `Auswahlchip`, `Reaktionen`, `Schnellwahl`, `Wischzeile`, `Moduswahl`, `Benutzermenü`, `Tastenzeichen`.
   - `feineingaben.sss`: `Bereichsregler`, `Histogrammregler`, `Linealregler`, `Walzenwähler`, `Zifferblatt`, `Suchfeld`, `Direktbearbeitung`, `Ziehfeld`, `Passwortstärke`, `Unterschriftsfeld`, `Auswahlkarten`, `Seitenwahl`, `Schrittanzeige`, `Umordnungsliste`.
