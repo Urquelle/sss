@@ -1,0 +1,178 @@
+## Prüfprogramm (t/stdlib_prüfungen.c): std/wieland — Diagramme mit der Tastatur bedienen (sss-nlc.33)
+## Je Diagramm: Pfeile, Pos1 und Ende, Eingabe als Klick, Escape; der Zeiger übernimmt wieder; ohne Fenster.
+
+#import "std/wieland.sss".
+#import "std/grafik/software.sss".
+#import "std/prüf.sss".
+#import "std/datum.sss".
+#import "std/fenster.sss".
+#import "std/mathe/rechteck.sss".
+
+##* Welches Diagramm das Bild zeigt
+Art || variante(N8)
+{
+    Linien. Balken. Ring. Wärme. Baum. Netz. Trichter. Waffel. Teilung. Liste. Ringe. Kalender.
+}
+
+Bild || (ui | *Wieland; art | Art) -> DiagrammErgebnis
+{
+    a | [4]D32 = { 1; 4; 2; 3 }.
+    b | [4]D32 = { 2; 1; 3; 1 }.
+    reihen | [2]Diagrammreihe = { { /name = »a«; /werte = a }; { /name = »b«; /werte = b } }.
+    posten | [3]Diagrammposten = { { /name = »k«; /wert = 1 }; { /name = »g«; /wert = 5 }; { /name = »m«; /wert = 3 } }.
+    ringe | [2]Diagrammposten = { { /name = »x«; /wert = 0,5 }; { /name = »y«; /wert = 0,7 } }.
+    achsen | [4]Text = { »N«; »O«; »S«; »W« }.
+    tage | [20]D32 = {}.
+    für k | 0..20 { tage[k] = D32(k % 4). }
+    erg | DiagrammErgebnis = {}.
+    mit ui/Einzelbild(300,0; 200,0; 1,0; 0,016)
+    {
+        mit ui/Spalte({ /quer = /Anfang })
+        {
+            erg = weiche art
+            {
+                /Linien   => ui/Liniendiagramm(»d«; reihen; { /höhe = 80; /ohne_legende = wahr }).
+                /Balken   => ui/Balkendiagramm(»d«; reihen; { /höhe = 80; /ohne_legende = wahr }).
+                /Ring     => ui/Ringdiagramm(»d«; posten; { /größe = 90; /ohne_legende = wahr }).
+                /Wärme    => ui/Wärmekarte(»d«; tage[0..6]; 3; { /zelle = 20 }).
+                /Baum     => ui/Baumkarte(»d«; posten; { /höhe = 80 }).
+                /Netz     => ui/Netzdiagramm(»d«; reihen; achsen; { /größe = 80; /ohne_legende = wahr }).
+                /Trichter => ui/Trichterdiagramm(»d«; posten).
+                /Waffel   => ui/Waffeldiagramm(»d«; posten; { /zelle = 6; /ohne_legende = wahr }).
+                /Teilung  => ui/Teilungsbalken(»d«; posten; { /ohne_legende = wahr }).
+                /Liste    => ui/Balkenliste(»d«; posten).
+                /Ringe    => ui/Aktivitätsringe(»d«; ringe; { /größe = 90; /ohne_legende = wahr }).
+                /Kalender => ui/Kalenderwärmekarte(»d«; { /jahr = 2026; /monat = 1; /tag = 1 }; tage).
+            }.
+        }
+    }
+    ergo erg.
+}
+
+Druck || (ui | *Wieland; art | Art; taste | Taste) -> DiagrammErgebnis
+{
+    ui/TasteGedrückt({ /taste = taste }).
+    ergo Bild(ui; art).
+}
+
+##* Geht mit `/Rechts` von `erste` nach `zweite` (die Stellen im Ergebnis) und mit `/Ende` nach `letzte`
+WandernPrüfen || (ui | *Wieland; art | Art; name | Text; erste | G32; zweite | G32; letzte | G32)
+{
+    Bild(ui; art).
+    ui/TasteGedrückt({ /taste = /Tabulator }).
+    PrüfeGleich(Bild(ui; art)/schwebt; -1; name).
+    PrüfeGleich(Druck(ui; art; /Rechts)/schwebt; erste; name).
+    PrüfeGleich(Druck(ui; art; /Rechts)/schwebt; zweite; name).
+    erg | DiagrammErgebnis = Druck(ui; art; /Eingabe).
+    PrüfeGleich(erg/geklickt; zweite; name).
+    erg = Bild(ui; art).
+    PrüfeWahr(erg/schwebt == zweite ∧ erg/geklickt == -1; name).
+    PrüfeGleich(Druck(ui; art; /Ende)/schwebt; letzte; name).
+    PrüfeGleich(Druck(ui; art; /Pos1)/schwebt; erste; name).
+    PrüfeGleich(Druck(ui; art; /Links)/schwebt; erste; name).
+    PrüfeGleich(Druck(ui; art; /Escape)/schwebt; -1; name).
+    ## rückwärts hinein beginnt es hinten
+    PrüfeGleich(Druck(ui; art; /Links)/schwebt; letzte; name).
+    ui/FordereFokus(0).
+    PrüfeGleich(Bild(ui; art)/schwebt; -1; name).
+}
+
+##* Mit Hoch und Runter; und sobald der Zeiger sich bewegt, gilt er wieder
+WärmePrüfen || (ui | *Wieland)
+{
+    Bild(ui; /Wärme).
+    ui/FordereFokus(ui/Kennung(»d«)).
+    Druck(ui; /Wärme; /Rechts).
+    PrüfeGleich(Druck(ui; /Wärme; /Runter)/schwebt; 3; »eine Zeile tiefer«).
+    PrüfeGleich(Druck(ui; /Wärme; /Runter)/schwebt; 3; »unten ist Schluss«).
+    ui/MausBewegt(35,0; 10,0).
+    PrüfeGleich(Bild(ui; /Wärme)/schwebt; 1; »der Zeiger gilt wieder«).
+    ui/MausWeg().
+    ui/FordereFokus(0).
+    Bild(ui; /Wärme).
+}
+
+StreuBild || (ui | *Wieland; wert | D32) -> StreuErgebnis
+{
+    a | [2]Streupunkt = { { /x = 60; /y = 10 }; { /x = 5; /y = 5 } }.
+    b | [2]Streupunkt = { { /x = 30; /y = wert }; { /x = LÜCKE; /y = 1 } }.
+    reihen | [2]Streureihe = { { /punkte = a }; { /punkte = b } }.
+    erg | StreuErgebnis = {}.
+    mit ui/Einzelbild(300,0; 200,0; 1,0; 0,016) { erg = ui/Streudiagramm(»streu«; reihen; { /höhe = 90; /ohne_legende = wahr }). }
+    ergo erg.
+}
+
+##* Die Punkte kommen nach x geordnet, Lücken gibt es nicht
+StreuPrüfen || (ui | *Wieland)
+{
+    StreuBild(ui; 8,0).
+    ui/FordereFokus(ui/Kennung(»streu«)).
+    soll | [4][2]G32 = { { 0; 1 }; { 1; 0 }; { 0; 0 }; { 0; 0 } }.
+    für k | 0..4
+    {
+        ui/TasteGedrückt({ /taste = /Rechts }).
+        erg | StreuErgebnis = StreuBild(ui; 8,0).
+        PrüfeWahr(erg/schwebt_reihe == soll[k][0] ∧ erg/schwebt_punkt == soll[k][1]; »von links nach rechts«).
+    }
+    ui/TasteGedrückt({ /taste = /Leertaste }).
+    PrüfeGleich(StreuBild(ui; 8,0)/geklickte_reihe; 0; »Leertaste klickt«).
+    ui/FordereFokus(0).
+    StreuBild(ui; 8,0).
+}
+
+SankeyBild || (ui | *Wieland) -> SankeyErgebnis
+{
+    knoten | [3]Sankeyknoten = {}.
+    flüsse | [2]Sankeyfluss = { { /von = 0; /nach = 1; /wert = 3 }; { /von = 0; /nach = 2; /wert = 1 } }.
+    erg | SankeyErgebnis = {}.
+    mit ui/Einzelbild(300,0; 200,0; 1,0; 0,016) { erg = ui/Sankeydiagramm(»sankey«; knoten; flüsse; { /höhe = 90 }). }
+    ergo erg.
+}
+
+##* Erst die Knoten, dann die Flüsse
+SankeyPrüfen || (ui | *Wieland)
+{
+    SankeyBild(ui).
+    ui/FordereFokus(ui/Kennung(»sankey«)).
+    ui/TasteGedrückt({ /taste = /Pos1 }).
+    PrüfeGleich(SankeyBild(ui)/schwebt_knoten; 0; »erster Knoten«).
+    ui/TasteGedrückt({ /taste = /Ende }).
+    ui/TasteGedrückt({ /taste = /Eingabe }).
+    erg | SankeyErgebnis = SankeyBild(ui).
+    PrüfeWahr(erg/schwebt_fluss == 1 ∧ erg/geklickter_fluss == 1 ∧ erg/schwebt_knoten == -1; »letzter Fluss«).
+    ui/FordereFokus(0).
+    SankeyBild(ui).
+}
+
+Ausführen || () -> G32
+{
+    einheit | Softwaregrafikeinheit = Softwaregrafikeinheit/Neu().
+    final einheit/Freigeben().
+    satz; f |= Schriftsatz/Neu(&einheit).
+    PrüfeWahr(f == /KeinFehler).
+    final satz/Freigeben().
+    satz/seitengröße = 64.
+    ui; g |= Wieland/Neu().
+    PrüfeWahr(g == /KeinFehler).
+    final ui/Freigeben().
+    ui/SetzeSchriften(&satz).
+    ui/palette/SetzeReduzierteBewegung(wahr).
+
+    WandernPrüfen(&ui; /Linien; »Linien«; 0; 1; 3).
+    WandernPrüfen(&ui; /Balken; »Balken«; 0; 1; 3).
+    WandernPrüfen(&ui; /Ring; »Ring«; 0; 1; 2).
+    WandernPrüfen(&ui; /Wärme; »Wärmekarte«; 0; 1; 5).
+    WandernPrüfen(&ui; /Baum; »Baumkarte, die größte zuerst«; 1; 2; 0).
+    WandernPrüfen(&ui; /Netz; »Netz«; 0; 1; 3).
+    WandernPrüfen(&ui; /Trichter; »Trichter«; 0; 1; 2).
+    WandernPrüfen(&ui; /Waffel; »Waffel«; 0; 1; 2).
+    WandernPrüfen(&ui; /Teilung; »Teilungsbalken«; 0; 1; 2).
+    WandernPrüfen(&ui; /Liste; »Balkenliste, die größte zuerst«; 1; 2; 0).
+    WandernPrüfen(&ui; /Ringe; »Ringe«; 0; 1; 1).
+    WandernPrüfen(&ui; /Kalender; »Kalender, eine Woche weiter«; 0; 7; 19).
+    WärmePrüfen(&ui).
+    StreuPrüfen(&ui).
+    SankeyPrüfen(&ui).
+    #ausgabe 1618
+    ergo 0.
+}

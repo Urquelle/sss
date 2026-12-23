@@ -953,6 +953,14 @@ stdlib_prüfer_wieland_verteilungen_prüfen(SPF_schöpfer_t* schöpfer, Stdlib_P
 }
 
 Prüfung_Ergebnis
+stdlib_prüfer_wieland_diagramm_tasten_prüfen(SPF_schöpfer_t* schöpfer, Stdlib_Prüfer* prüfer)
+{
+    (void)schöpfer;
+    (void)prüfer;
+    return qs_stdlib_programm_prüfen("t/stdlib/wieland_diagramm_tasten.sss");
+}
+
+Prüfung_Ergebnis
 stdlib_prüfer_wieland_lecks_diagramme_prüfen(SPF_schöpfer_t* schöpfer, Stdlib_Prüfer* prüfer)
 {
     (void)schöpfer;
@@ -1404,6 +1412,7 @@ stdlib_prüfer_alle_prüfungen_ausführen(SPF_schöpfer_t* schöpfer, Stdlib_Pr�
     stdlib_prüfer_mit_anspruch_ausführen(schöpfer, prüfer, bis_text("std/wieland: Linien-, Balken- und Ringdiagramm, Messanzeige und Anmerkungen"), stdlib_prüfer_wieland_diagramme_prüfen, ausgabe, QS_ANSPRUCH_GROẞ);
     stdlib_prüfer_mit_anspruch_ausführen(schöpfer, prüfer, bis_text("std/wieland: Wärme- und Baumkarte, Netz, Trichter, Sankey, Streu und Kerzen"), stdlib_prüfer_wieland_schaubilder_prüfen, ausgabe, QS_ANSPRUCH_GROẞ);
     stdlib_prüfer_mit_anspruch_ausführen(schöpfer, prüfer, bis_text("std/wieland: Punktmatrix, Ereignisspur, Messwertanzeige und Punktschrift"), stdlib_prüfer_wieland_instrumente_prüfen, ausgabe, QS_ANSPRUCH_GROẞ);
+    stdlib_prüfer_mit_anspruch_ausführen(schöpfer, prüfer, bis_text("std/wieland: Diagramme mit der Tastatur"), stdlib_prüfer_wieland_diagramm_tasten_prüfen, ausgabe, QS_ANSPRUCH_GROẞ);
     stdlib_prüfer_mit_anspruch_ausführen(schöpfer, prüfer, bis_text("std/wieland: Waffel, Teilungs- und Belegungsbalken, Balkenliste, Ringe und Kalenderwärmekarte"), stdlib_prüfer_wieland_verteilungen_prüfen, ausgabe, QS_ANSPRUCH_GROẞ);
     stdlib_prüfer_mit_anspruch_ausführen(schöpfer, prüfer, bis_text("std/wieland: Speicherlecks und stationäres Einzelbild der Diagramme und Instrumente"), stdlib_prüfer_wieland_lecks_diagramme_prüfen, ausgabe, QS_ANSPRUCH_GROẞ);
     stdlib_prüfer_mit_anspruch_ausführen(schöpfer, prüfer, bis_text("std/wieland: Das Mausrad hat genau einen Empfänger"), stdlib_prüfer_wieland_mausrad_prüfen, ausgabe, QS_ANSPRUCH_GROẞ);

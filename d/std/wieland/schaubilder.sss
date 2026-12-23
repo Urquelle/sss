@@ -13,6 +13,7 @@
 ##     ui/Trichterdiagramm(»verkauf«; stufen).
 
 #lade "diagramme.sss"
+Algorithmen || #import "std/sammlung/algorithmen.sss".
 
 ## ---------------------------------------------------------------------------
 ## 1. Wärmekarte
@@ -1434,6 +1435,48 @@ KerzenFolge || (ui | *Wieland; ü | *Übergang; ziel | D32; sofort | Bool) -> D3
     ergo ü/wert.
 }
 
+##* Ein Punkt des Streudiagramms in der Reihenfolge der Tastatur
+StreuOrt || schablone
+{
+    x, y | D32.
+    ##* Reihe, Punkt darin und die laufende Nummer über alle Reihen
+    reihe, punkt | G32.
+    stelle | N64.
+}
+
+StreuVergleich || (a | *StreuOrt; b | *StreuOrt) -> G32
+{
+    wenn a/x < b/x { ergo -1. }
+    wenn a/x > b/x { ergo 1. }
+    wenn a/y < b/y { ergo -1. }
+    wenn a/y > b/y { ergo 1. }
+    wenn a/stelle < b/stelle { ergo -1. }
+    ergo 1.
+}
+
+##* Alle Punkte mit Werten, von links nach rechts
+StreuOrdnen || (ui | *Wieland; reihen | []Streureihe; anzahl | N64) -> []StreuOrt
+{
+    erg | []StreuOrt = BildFeld(ui; StreuOrt; anzahl).
+    n | N64 = 0.
+    stelle | N64 = 0.
+    für k | 0..reihen/länge
+    {
+        für i | 0..reihen[k]/punkte/länge
+        {
+            p | *Streupunkt = &reihen[k]/punkte[i].
+            wenn IstWert(p/x) ∧ IstWert(p/y)
+            {
+                erg[n] = { /x = p/x; /y = p/y; /reihe = G32(k); /punkt = G32(i); /stelle = stelle }.
+                n += 1.
+            }
+            stelle += 1.
+        }
+    }
+    Algorithmen/SortierenMit(erg[0..n]; StreuVergleich).
+    ergo erg[0..n].
+}
+
 impl Wieland
 {
     ##* Zeilen mal Spalten in fünf Farbstufen von leer bis voll (`werte[zeile * spalten + spalte]`). Darunter stehen der
@@ -1480,6 +1523,17 @@ impl Wieland
             i | D32 = Boden((ego/MausY() - d/vor/y) : (zelle + spalt)).
             wenn i >= 0,0 ∧ j >= 0,0 ∧ i < D32(zeilen) ∧ j < D32(spalten) { stelle = G32(N64(i) * spalten + N64(j)). }
         }
+        hx | D32 = ego/MausX().
+        hy | D32 = ego/MausY().
+        taste | G32 = DiagrammTasten(ego; id; &d/i; zeilen * spalten; 1; spalten).
+        wenn taste >= 0
+        {
+            stelle = taste.
+            zelle; spalt |= m/Zelle(d/vor/breite).
+            hx = d/vor/x + rand_l + (D32(N64(stelle) % spalten) + 0,5) * (zelle + spalt).
+            hy = d/vor/y + (D32(N64(stelle) : spalten) + 0,5) * (zelle + spalt).
+        }
+        sonst wenn stelle >= 0 { ego/SetzeZeiger(/Hand). }
         erg | DiagrammErgebnis = DiagrammSchweben(ego; &d; stelle; zeilen * spalten).
         m/schweb = d/schweb.
         m/gezeigt = d/gezeigt.
@@ -1487,10 +1541,11 @@ impl Wieland
         messer | *dyn Inhaltsmesser = m.
         breite | Maß = stil/breite.
         wenn MaßArt(breite) == 0 ∧ stil/zelle <= 0,0 { breite = /Füllen. }
-        ego/Blatt({ /kennung = id; /interaktiv = wahr; /breite = breite; /maler = /Etwas(maler) }; /Etwas(messer)).
+        ego/Blatt({
+            /kennung = id; /interaktiv = wahr; /fokussierbar = wahr; /breite = breite; /dekor = DiagrammDekor(ego; &d/i); /maler = /Etwas(maler)
+        }; /Etwas(messer)).
         wenn stelle >= 0
         {
-            ego/SetzeZeiger(/Hand).
             zeile | N64 = N64(stelle) : spalten.
             spalte | N64 = N64(stelle) % spalten.
             zn | Text = TextFormat(ego; »Zeile {}«; zeile + 1).
@@ -1500,7 +1555,7 @@ impl Wieland
             v | D32 = werte[N64(stelle)].
             hinweis | [1]HinweisZeile = { { /name = »Wert«; /wert = »–« } }.
             wenn IstWert(v) { hinweis[0] = { /name = »Wert«; /wert = WertText(ego; D64(v); m/form); /farbe = WärmeFarbe(ego; voll; WärmeStufe(m/Anteil(v))) }. }
-            DiagrammHinweis(ego; TextFormat(ego; »{} · {}«; zn; sn); hinweis; ego/MausX(); ego/MausY()).
+            DiagrammHinweis(ego; TextFormat(ego; »{} · {}«; zn; sn); hinweis; hx; hy).
         }
         ergo erg.
     }
@@ -1527,11 +1582,26 @@ impl Wieland
         für i | 0..n { sortiert[i] = posten[folge[i]]/wert. }
 
         stelle | G32 = -1.
-        wenn d/i/schwebt ∧ d/vor/breite > 0,0
+        hx | D32 = ego/MausX().
+        hy | D32 = ego/MausY().
+        ## die Tastatur geht von der größten Kachel zur kleinsten
+        taste | G32 = DiagrammTasten(ego; id; &d/i; n; 1; 1).
+        wenn (d/i/schwebt ∨ taste >= 0) ∧ d/vor/breite > 0,0
         {
             kacheln | []Rechteck = BildFeld(ego; Rechteck; n).
             KachelnLegen(sortiert; d/vor; kacheln).
-            für i | 0..n { wenn kacheln[i]/Enthält(ego/MausX(); ego/MausY()) { stelle = G32(folge[i]). } }
+            wenn taste >= 0
+            {
+                k | Rechteck = kacheln[N64(taste)].
+                stelle = G32(folge[N64(taste)]).
+                hx = k/x + k/breite * 0,5.
+                hy = k/y + k/höhe * 0,5.
+            }
+            sonst
+            {
+                für i | 0..n { wenn kacheln[i]/Enthält(hx; hy) { stelle = G32(folge[i]). } }
+                wenn stelle >= 0 { ego/SetzeZeiger(/Hand). }
+            }
         }
         erg | DiagrammErgebnis = DiagrammSchweben(ego; &d; stelle; n).
         gewählt | G32 = -1.
@@ -1554,10 +1624,12 @@ impl Wieland
         wenn MaßArt(breite) == 0 { breite = /Füllen. }
         höhe | D32 = stil/höhe.
         wenn höhe <= 0,0 { höhe = 300,0. }
-        ego/Blatt({ /kennung = id; /interaktiv = wahr; /breite = breite; /höhe = /Punkt(höhe); /maler = /Etwas(maler) }).
+        ego/Blatt({
+            /kennung = id; /interaktiv = wahr; /fokussierbar = n > 0; /breite = breite; /höhe = /Punkt(höhe);
+            /dekor = DiagrammDekor(ego; &d/i); /maler = /Etwas(maler)
+        }).
         wenn stelle >= 0
         {
-            ego/SetzeZeiger(/Hand).
             k | Diagrammposten = posten[N64(stelle)].
             farbe | Farbe = {}.
             wenn k/farbe != /Standard { farbe = TonFarbe(ego; k/farbe; 0). }
@@ -1565,7 +1637,7 @@ impl Wieland
                 { /name = »Wert«; /wert = WertText(ego; D64(k/wert); m/form); /farbe = farbe };
                 { /name = »Anteil«; /wert = AnteilText(ego; D64(k/wert); summe) }
             }.
-            DiagrammHinweis(ego; k/name; zeilen; ego/MausX(); ego/MausY()).
+            DiagrammHinweis(ego; k/name; zeilen; hx; hy).
         }
         ergo erg.
     }
@@ -1629,11 +1701,27 @@ impl Wieland
                 stelle = G32(N64(Runde(w : D32(TAU) * D32(n))) % n).
             }
         }
+        hx | D32 = ego/MausX().
+        hy | D32 = ego/MausY().
+        achsen_n | N64 = n.
+        wenn n < 3 { achsen_n = 0. }
+        taste | G32 = DiagrammTasten(ego; id; &d/i; achsen_n).
+        wenn taste >= 0 { stelle = taste. }
         erg | DiagrammErgebnis = DiagrammSchweben(ego; &d; stelle; n).
         m/schweb = d/schweb.
         m/gezeigt = d/gezeigt.
         z | *G32 = Zustand(ego; G32; ego/KennungAus(id; »reihe«)).
-        wenn stelle >= 0
+        wenn taste >= 0 ∧ nr > 0
+        {
+            ## Hoch und Runter wechseln die betonte Reihe
+            wenn ego/NimmTaste(/Runter) { *z += 1. }
+            wenn ego/NimmTaste(/Hoch) { *z -= 1. }
+            *z = Begrenze(*z; 0; G32(nr) - 1).
+            p | Vek2 = m/Punkt(mitte; N64(*z); N64(stelle); 1,0).
+            hx = p/x.
+            hy = p/y.
+        }
+        sonst wenn stelle >= 0
         {
             bester | D32 = 1000000000,0.
             für k | 0..nr
@@ -1649,8 +1737,8 @@ impl Wieland
         mit ego/Spalte({ /quer = /Mitte; /abstand = 8,0 })
         {
             ego/Blatt({
-                /kennung = id; /interaktiv = wahr; /breite = /Punkt(größe + rand * 2,0); /höhe = /Punkt(größe + NETZ_OBEN * 2,0);
-                /maler = /Etwas(maler)
+                /kennung = id; /interaktiv = wahr; /fokussierbar = achsen_n > 0; /breite = /Punkt(größe + rand * 2,0);
+                /höhe = /Punkt(größe + NETZ_OBEN * 2,0); /dekor = DiagrammDekor(ego; &d/i); /maler = /Etwas(maler)
             }).
             wenn nr > 1 ∧ ¬stil/ohne_legende
             {
@@ -1668,7 +1756,7 @@ impl Wieland
                 zeilen[anzahl] = { /name = namen[k]; /wert = WertText(ego; D64(v); m/form); /farbe = farben[k] }.
                 anzahl += 1.
             }
-            DiagrammHinweis(ego; achsen[N64(stelle)]; zeilen[0..anzahl]; ego/MausX(); ego/MausY()).
+            DiagrammHinweis(ego; achsen[N64(stelle)]; zeilen[0..anzahl]; hx; hy).
         }
         ergo erg.
     }
@@ -1695,6 +1783,15 @@ impl Wieland
             k | D32 = Boden((ego/MausY() - d/vor/y + TRICHTER_LÜCKE * 0,5) : schritt).
             wenn k >= 0,0 ∧ k < D32(n) { stelle = G32(k). }
         }
+        hx | D32 = ego/MausX().
+        hy | D32 = ego/MausY().
+        taste | G32 = DiagrammTasten(ego; id; &d/i; n; 1; 1).
+        wenn taste >= 0
+        {
+            stelle = taste.
+            hx = d/vor/x + rand_l + (d/vor/breite - rand_l) * 0,5.
+            hy = d/vor/y + D32(stelle) * schritt + TRICHTER_STUFE * 0,5.
+        }
         erg | DiagrammErgebnis = DiagrammSchweben(ego; &d; stelle; n).
         m | *TrichterMaler = Bilddaten(ego; TrichterMaler; {
             /ui = ego; /stufen = stufen; /größter = größter; /rand_l = rand_l; /form = KopiereForm(ego; stil/form);
@@ -1704,8 +1801,8 @@ impl Wieland
         breite | Maß = stil/breite.
         wenn MaßArt(breite) == 0 { breite = /Füllen. }
         ego/Blatt({
-            /kennung = id; /interaktiv = wahr; /breite = breite; /höhe = /Punkt(Max(D32(n) * schritt - TRICHTER_LÜCKE; 1,0));
-            /maler = /Etwas(maler)
+            /kennung = id; /interaktiv = wahr; /fokussierbar = n > 0; /breite = breite;
+            /höhe = /Punkt(Max(D32(n) * schritt - TRICHTER_LÜCKE; 1,0)); /dekor = DiagrammDekor(ego; &d/i); /maler = /Etwas(maler)
         }).
         wenn stelle >= 0
         {
@@ -1721,7 +1818,7 @@ impl Wieland
                 zeilen[2] = { /name = »Von der Stufe davor«; /wert = AnteilText(ego; D64(stufen[k]/wert); D64(stufen[k - 1]/wert)) }.
                 anzahl = 3.
             }
-            DiagrammHinweis(ego; stufen[k]/name; zeilen[0..anzahl]; ego/MausX(); ego/MausY()).
+            DiagrammHinweis(ego; stufen[k]/name; zeilen[0..anzahl]; hx; hy).
         }
         ergo erg.
     }
@@ -1759,6 +1856,27 @@ impl Wieland
                 }
             }
         }
+        hx | D32 = ego/MausX().
+        hy | D32 = ego/MausY().
+        taste | G32 = DiagrammTasten(ego; id; &d/i; n + p/flüsse/länge; 1; 1).
+        wenn taste >= 0
+        {
+            stelle = taste.
+            lage | SankeyLage = p/Lege(ego; d/vor).
+            wenn N64(stelle) < n
+            {
+                f | Rechteck = lage/felder[N64(stelle)].
+                hx = f/x + f/breite * 0,5.
+                hy = f/y + f/höhe * 0,5.
+            }
+            sonst
+            {
+                l | N64 = N64(stelle) - n.
+                hx = (lage/felder[N64(p/flüsse[l]/von)]/Rechts() + lage/felder[N64(p/flüsse[l]/nach)]/x) * 0,5.
+                hy = (lage/von_y[l] + lage/nach_y[l] + p/flüsse[l]/wert * lage/faktor) * 0,5.
+            }
+        }
+        sonst wenn stelle >= 0 { ego/SetzeZeiger(/Hand). }
         treffer | DiagrammErgebnis = DiagrammSchweben(ego; &d; stelle; n + p/flüsse/länge).
         m | *SankeyMaler = Bilddaten(ego; SankeyMaler; { /ui = ego; /plan = p; /auftritt = d/auftritt; /schweb = d/schweb; /knoten = -1; /fluss = -1 }).
         wenn d/gezeigt >= G32(n) { m/fluss = d/gezeigt - G32(n). } sonst { m/knoten = d/gezeigt. }
@@ -1767,11 +1885,13 @@ impl Wieland
         wenn MaßArt(breite) == 0 { breite = /Füllen. }
         höhe | D32 = stil/höhe.
         wenn höhe <= 0,0 { höhe = 300,0. }
-        ego/Blatt({ /kennung = id; /interaktiv = wahr; /breite = breite; /höhe = /Punkt(höhe); /maler = /Etwas(maler) }).
+        ego/Blatt({
+            /kennung = id; /interaktiv = wahr; /fokussierbar = n > 0; /breite = breite; /höhe = /Punkt(höhe);
+            /dekor = DiagrammDekor(ego; &d/i); /maler = /Etwas(maler)
+        }).
 
         erg | SankeyErgebnis = {}.
         wenn stelle < 0 { ergo erg. }
-        ego/SetzeZeiger(/Hand).
         zeilen | [2]HinweisZeile = {}.
         anzahl | N64 = 0.
         titel | Text = »«.
@@ -1795,7 +1915,7 @@ impl Wieland
             zeilen[1] = { /name = »Von der Quelle«; /wert = AnteilText(ego; D64(f/wert); D64(p/aus[N64(f/von)])) }.
             anzahl = 2.
         }
-        DiagrammHinweis(ego; titel; zeilen[0..anzahl]; ego/MausX(); ego/MausY()).
+        DiagrammHinweis(ego; titel; zeilen[0..anzahl]; hx; hy).
         ergo erg.
     }
 
@@ -1878,6 +1998,24 @@ impl Wieland
                 davor += reihen[k]/punkte/länge.
             }
         }
+        hx | D32 = ego/MausX().
+        hy | D32 = ego/MausY().
+        ## die Tastatur geht nach der x-Achse von links nach rechts; geordnet wird nur mit Fokus
+        orte | []StreuOrt = {}.
+        wenn d/i/fokussiert { orte = StreuOrdnen(ego; reihen; anzahl). }
+        taste | G32 = DiagrammTasten(ego; id; &d/i; orte/länge).
+        wenn taste >= 0
+        {
+            o | StreuOrt = orte[N64(taste)].
+            stelle = G32(o/stelle).
+            erg/schwebt_reihe = o/reihe.
+            erg/schwebt_punkt = o/punkt.
+            plot | Rechteck = m/Plot(&d/vor).
+            q | Vek2 = m/Ort(&plot; &reihen[N64(o/reihe)]/punkte[N64(o/punkt)]).
+            hx = q/x.
+            hy = q/y.
+        }
+        sonst wenn stelle >= 0 { ego/SetzeZeiger(/Hand). }
         treffer | DiagrammErgebnis = DiagrammSchweben(ego; &d; stelle; anzahl).
         wenn treffer/geklickt >= 0 { erg/geklickte_reihe = erg/schwebt_reihe. erg/geklickter_punkt = erg/schwebt_punkt. }
         m/schweb = d/schweb.
@@ -1898,11 +2036,13 @@ impl Wieland
         mit ego/Spalte({ /breite = breite; /abstand = 12,0 })
         {
             wenn nr > 1 ∧ ¬stil/ohne_legende { DiagrammLegende(ego; namen; farben; m/reihe; d/schweb). }
-            ego/Blatt({ /kennung = id; /interaktiv = wahr; /breite = /Füllen; /höhe = /Punkt(höhe); /maler = /Etwas(maler) }).
+            ego/Blatt({
+                /kennung = id; /interaktiv = wahr; /fokussierbar = anzahl > 0; /breite = /Füllen; /höhe = /Punkt(höhe);
+                /dekor = DiagrammDekor(ego; &d/i); /maler = /Etwas(maler)
+            }).
         }
         wenn stelle >= 0
         {
-            ego/SetzeZeiger(/Hand).
             k | N64 = N64(erg/schwebt_reihe).
             p | Streupunkt = reihen[k]/punkte[N64(erg/schwebt_punkt)].
             xn | Text = »x«.
@@ -1916,7 +2056,7 @@ impl Wieland
             }.
             zz | N64 = 2.
             wenn größte > 0,0 { zz = 3. }
-            DiagrammHinweis(ego; namen[k]; zeilen[0..zz]; ego/MausX(); ego/MausY()).
+            DiagrammHinweis(ego; namen[k]; zeilen[0..zz]; hx; hy).
         }
         ergo erg.
     }

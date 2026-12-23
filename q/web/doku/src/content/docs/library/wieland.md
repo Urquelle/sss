@@ -522,6 +522,9 @@ A chart copies what it draws into the frame arena, so series, labels and items c
 missing value: lines break there, bars and points are left out. Every chart shows a tooltip at the pointer and returns
 the index under it and the one that was clicked (-1 for none).
 
+`Tab` moves the focus to a chart. The arrow keys, `Pos1` and `Ende` then pick a position, the tooltip shows there,
+`Eingabe` and `Leertaste` report it as clicked and `Escape` lets go. As soon as the pointer moves, it takes over again.
+
 | Component | What it is | Notes |
 |---|---|---|
 | `Liniendiagramm` | Lines over shared positions | `fläche` fills, `gerastert` fills with dots that thin out downwards, `gestapelt` stacks, `geglättet` curves without overshoot; a hairline glides to the hovered position |
@@ -541,7 +544,7 @@ the index under it and the one that was clicked (-1 for none).
 | `Balkenliste` | Ranked bars | Rows belong to their name and slide to their new rank; `max_zeilen` shows the top ones |
 | `Aktivitätsringe` | Progress rings | 1 is a full turn, more keeps winding over the start |
 | `Kalenderwärmekarte` | One square per day | Weeks as columns; a narrow box shows the latest weeks |
-| `Belegungsbalken` | Usage bar for storage and quotas | Parts differ in color and dot density, so `graustufen` works too; arrow keys pick a part |
+| `Belegungsbalken` | Usage bar for storage and quotas | Parts differ in color and dot density, so `graustufen` works too |
 | `Punktmatrixdiagramm` | Values as a grid of lit dots | Pointer or arrow keys read a value, a click or `Eingabe` reports the place in x units |
 | `Ereignisspur` | Moments on a time axis | Click adds, drag moves, double-click or `Entfernen` removes; edits your array in place and keeps it sorted. Lines up with a dot-matrix chart of the same width |
 | `Messwertanzeige` | One figure as an instrument shows it | Label, value and unit on one baseline, a muted line below |

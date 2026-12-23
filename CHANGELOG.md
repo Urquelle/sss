@@ -15,6 +15,7 @@ Das Format orientiert sich an [Keep a Changelog](https://keepachangelog.com/de/1
   - Ein Zugriff von außen meldet E0059 mit der Stelle der Deklaration statt »Unbekannter Bezeichner«. Dasselbe gilt für einen lokalen Typ in einer sichtbaren Signatur, einem Feld oder einem Alias.
   - Der Language-Server schlägt lokale Namen hinter `Modul/` nicht mehr vor.
   - Beispiel `d/beispiel_lokal.sss`.
+- **Diagramme mit der Tastatur (`sss-nlc.33`, `diagramme.sss`, `schaubilder.sss`, `verteilungen.sss`):** Alle Diagramme bekommen mit Tab den Fokus. Pfeiltasten, Pos1 und Ende wählen eine Stelle, der Hinweis steht dort, Eingabe- und Leertaste melden sie als Klick, Escape hebt auf.
 
 ### Geändert
 - **Ein `#import` gilt nur im eigenen Modul (`sss-by8.10`), bestehende Programme müssen angepasst werden:** Importeure sehen nur, was ein Modul selbst deklariert. Bisher reichte ein `#import` ohne Namen alles weiter, und `M/Kern/Option` ging über den Importnamen eines fremden Moduls.

@@ -318,6 +318,69 @@ DiagrammSchweben || (ui | *Wieland; d | *DiagrammRahmen; stelle | G32; anzahl | 
     ergo erg.
 }
 
+##* Die Stelle, die jemand mit der Tastatur gewählt hat
+DiagrammCursor || schablone
+{
+    ##* Die Tastatur bestimmt die Stelle, bis der Zeiger sich bewegt, der Fokus geht oder Escape kommt
+    aktiv | Bool.
+    stelle | N64.
+    maus_x, maus_y | D32.
+    ##* Das Einzelbild des letzten Aufrufs: Nach einer Pause ohne Fokus beginnt der Cursor von vorn
+    bild | N64.
+}
+
+impl DiagrammCursor
+{
+    ##* Geht um `weg` Stellen weiter und bleibt an den Rändern stehen; der erste Schritt betritt das Diagramm vorn
+    ##* oder (rückwärts) hinten
+    Gehe || (*ego; weg | G64; anzahl | N64)
+    {
+        wenn ¬ego/aktiv
+        {
+            ego/aktiv = wahr.
+            ego/stelle = 0.
+            wenn weg < 0 { ego/stelle = anzahl - 1. }
+            ergo.
+        }
+        ziel | G64 = G64(ego/stelle) + weg.
+        wenn ziel >= 0 ∧ ziel < G64(anzahl) { ego/stelle = N64(ziel). }
+    }
+}
+
+##* Wandert mit der Tastatur über die `anzahl` Stellen eines fokussierten Diagramms und liefert die gewählte oder -1, wenn
+##* der Zeiger gilt. Links und Rechts gehen `quer` Stellen weit, Hoch und Runter `hoch` (0: die Tasten bleiben liegen),
+##* Pos1 und Ende springen, Escape hebt auf. Eingabe- und Leertaste gelten als Klick (`i/geklickt`).
+DiagrammTasten || (ui | *Wieland; id | Kennung; i | *Interaktion; anzahl | N64; quer | N64 = 1; hoch | N64 = 0) -> G32
+{
+    wenn ¬i/fokussiert ∨ anzahl == 0 { ergo -1. }
+    c | *DiagrammCursor = Zustand(ui; DiagrammCursor; ui/KennungAus(id; »cursor«)).
+    wenn c/bild + 1 != ui/einzelbild ∨ c/maus_x != ui/MausX() ∨ c/maus_y != ui/MausY() { c/aktiv = unwahr. }
+    c/bild = ui/einzelbild.
+    c/maus_x = ui/MausX().
+    c/maus_y = ui/MausY().
+    wenn c/stelle >= anzahl { c/stelle = anzahl - 1. }
+    wenn ui/NimmTaste(/Rechts) { c/Gehe(G64(quer); anzahl). }
+    wenn ui/NimmTaste(/Links) { c/Gehe(-G64(quer); anzahl). }
+    wenn hoch > 0
+    {
+        wenn ui/NimmTaste(/Runter) { c/Gehe(G64(hoch); anzahl). }
+        wenn ui/NimmTaste(/Hoch) { c/Gehe(-G64(hoch); anzahl). }
+    }
+    wenn ui/NimmTaste(/Pos1) { c/aktiv = wahr. c/stelle = 0. }
+    wenn ui/NimmTaste(/Ende) { c/aktiv = wahr. c/stelle = anzahl - 1. }
+    wenn ¬c/aktiv { ergo -1. }
+    wenn ui/NimmTaste(/Escape) { c/aktiv = unwahr. ergo -1. }
+    wenn ui/NimmTaste(/Eingabe) ∨ ui/NimmTaste(/Leertaste) { i/geklickt = wahr. }
+    ergo G32(c/stelle).
+}
+
+##* Der Fokusring um ein Diagramm, sichtbar nach Tastaturnavigation
+DiagrammDekor || (ui | *Wieland; i | *Interaktion) -> Dekor
+{
+    wenn ¬i/fokus_sichtbar { ergo {}. }
+    ergo { /rand_farbe = ui/Farbe(/Fokusring); /rand_breite = 2,0; /radius = 6,0 }.
+}
+
 ##* Die Farbe eines Farbtons; `/Standard` nimmt die Reihenfarbe Nummer `nr`
 TonFarbe || (ui | *Wieland; ton | Farbton; nr | N64) -> Farbe
 {
@@ -1102,6 +1165,18 @@ XyDiagramm || (ui | *Wieland; beschriftung | Text; reihen_ein | []Diagrammreihe;
         sonst { stelle = G32(Boden(rel * D32(stellen - 1) + 0,5)). }
         wenn stelle >= G32(stellen) { stelle = G32(stellen) - 1. }
     }
+    hx | D32 = ui/MausX().
+    hy | D32 = ui/MausY().
+    taste | G32 = DiagrammTasten(ui; id; &d/i; stellen).
+    wenn taste >= 0
+    {
+        stelle = taste.
+        rel | D32 = 0,5.
+        wenn art == /Balken { rel = (D32(stelle) + 0,5) : D32(stellen). }
+        sonst wenn stellen > 1 { rel = D32(stelle) : D32(stellen - 1). }
+        hx = plot/x + rel * plot/breite.
+        hy = plot/y + plot/höhe * 0,3.
+    }
     erg | DiagrammErgebnis = DiagrammSchweben(ui; &d; stelle; stellen).
 
     ## der Faden gleitet von Stelle zu Stelle; beim Hereinkommen steht er gleich richtig
@@ -1143,7 +1218,10 @@ XyDiagramm || (ui | *Wieland; beschriftung | Text; reihen_ein | []Diagrammreihe;
     mit ui/Spalte({ /breite = breite; /abstand = 12,0 })
     {
         wenn nr > 1 ∧ ¬stil/ohne_legende { DiagrammLegende(ui; namen; farben). }
-        ui/Blatt({ /kennung = id; /interaktiv = wahr; /breite = /Füllen; /höhe = /Punkt(höhe); /maler = /Etwas(maler) }).
+        ui/Blatt({
+            /kennung = id; /interaktiv = wahr; /fokussierbar = stellen > 0; /breite = /Füllen; /höhe = /Punkt(höhe);
+            /dekor = DiagrammDekor(ui; &d/i); /maler = /Etwas(maler)
+        }).
     }
 
     wenn stelle >= 0
@@ -1160,7 +1238,7 @@ XyDiagramm || (ui | *Wieland; beschriftung | Text; reihen_ein | []Diagrammreihe;
             zeilen[n] = { /name = namen[k]; /wert = WertText(ui; D64(v); form); /farbe = farben[k] }.
             n += 1.
         }
-        DiagrammHinweis(ui; titel; zeilen[0..n]; ui/MausX(); ui/MausY()).
+        DiagrammHinweis(ui; titel; zeilen[0..n]; hx; hy).
     }
     ergo erg.
 }
@@ -1577,8 +1655,11 @@ impl Wieland
                 }
             }
         }
+        ## der Wert steht in der Mitte des Rings, einen Hinweis am Segment braucht es nicht
+        taste | G32 = DiagrammTasten(ego; id; &d/i; n; 1; 1).
+        wenn taste >= 0 { stelle = taste. }
+        sonst wenn stelle >= 0 { ego/SetzeZeiger(/Hand). }
         erg | DiagrammErgebnis = DiagrammSchweben(ego; &d; stelle; n).
-        wenn stelle >= 0 { ego/SetzeZeiger(/Hand). }
 
         größe | D32 = stil/größe.
         wenn größe <= 0,0 { größe = 180,0. }
@@ -1591,7 +1672,10 @@ impl Wieland
         maler | *dyn Maler = m.
         mit ego/Zeile({ /umbruch = wahr; /abstand = 24,0 })
         {
-            ego/Blatt({ /kennung = id; /interaktiv = wahr; /breite = /Punkt(größe); /höhe = /Punkt(größe); /maler = /Etwas(maler) }).
+            ego/Blatt({
+                /kennung = id; /interaktiv = wahr; /fokussierbar = n > 0; /breite = /Punkt(größe); /höhe = /Punkt(größe);
+                /dekor = DiagrammDekor(ego; &d/i); /maler = /Etwas(maler)
+            }).
             wenn ¬stil/ohne_legende ∧ n > 0
             {
                 mit ego/Spalte({ /abstand = 12,0; /min_breite = 140,0 })

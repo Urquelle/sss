@@ -63,12 +63,12 @@ LegendenPosten || (ui | *Wieland; d | *DiagrammRahmen; k | N64; name | Text; zah
 }
 
 ## Der Hinweis zu einem Posten: Wert und Anteil
-PostenHinweis || (ui | *Wieland; p | *Diagrammposten; farbe | Farbe; summe | D64; form | Zahlform)
+PostenHinweis || (ui | *Wieland; p | *Diagrammposten; farbe | Farbe; summe | D64; form | Zahlform; x | D32; y | D32)
 {
     zeilen | [2]HinweisZeile = {
         { /name = »Wert«; /wert = WertText(ui; D64(p/wert); form); /farbe = farbe }; { /name = »Anteil«; /wert = AnteilText(ui; D64(p/wert); summe) }
     }.
-    DiagrammHinweis(ui; p/name; zeilen; ui/MausX(); ui/MausY()).
+    DiagrammHinweis(ui; p/name; zeilen; x; y).
 }
 
 ## Summe und Farben der Posten
@@ -744,6 +744,30 @@ impl Wieland
             q | D32 = Boden((ego/MausY() - d/vor/y) : (zelle + spalt)).
             wenn s >= 0,0 ∧ q >= 0,0 ∧ s < D32(spalten) ∧ q < D32(zeilen) { stelle = besitzer[N64(s) * zeilen + zeilen - 1 - N64(q)]. }
         }
+        hx | D32 = ego/MausX().
+        hy | D32 = ego/MausY().
+        taste | G32 = DiagrammTasten(ego; id; &d/i; posten/länge; 1; 1).
+        wenn taste >= 0
+        {
+            stelle = taste.
+            ## der Hinweis steht in der Mitte der Quadrate des Postens
+            sx | D32 = 0,0.
+            sy | D32 = 0,0.
+            treffer | D32 = 0,0.
+            für q | 0..besitzer/länge
+            {
+                wenn besitzer[q] != stelle { weiter. }
+                sx += D32(q : zeilen).
+                sy += D32(zeilen - 1 - q % zeilen).
+                treffer += 1,0.
+            }
+            wenn treffer > 0,0
+            {
+                hx = d/vor/x + (sx : treffer + 0,5) * (zelle + spalt).
+                hy = d/vor/y + (sy : treffer + 0,5) * (zelle + spalt).
+            }
+            sonst { hx = d/vor/x. hy = d/vor/y. }
+        }
         in_der_waffel | Bool = stelle >= 0.
         erg | DiagrammErgebnis = PostenSchweben(ego; &d; stelle; posten/länge).
         m | *WaffelMaler = Bilddaten(ego; WaffelMaler; {
@@ -754,8 +778,8 @@ impl Wieland
         mit ego/Zeile({ /umbruch = wahr; /abstand = 24,0; /quer = /Anfang })
         {
             ego/Blatt({
-                /kennung = id; /interaktiv = wahr; /breite = /Punkt(D32(spalten) * (zelle + spalt) - spalt);
-                /höhe = /Punkt(D32(zeilen) * (zelle + spalt) - spalt); /maler = /Etwas(maler)
+                /kennung = id; /interaktiv = wahr; /fokussierbar = posten/länge > 0; /breite = /Punkt(D32(spalten) * (zelle + spalt) - spalt);
+                /höhe = /Punkt(D32(zeilen) * (zelle + spalt) - spalt); /dekor = DiagrammDekor(ego; &d/i); /maler = /Etwas(maler)
             }).
             wenn ¬stil/ohne_legende ∧ posten/länge > 0
             {
@@ -765,7 +789,7 @@ impl Wieland
                 }
             }
         }
-        wenn in_der_waffel { PostenHinweis(ego; &posten[N64(stelle)]; farben[N64(stelle)]; summe; KopiereForm(ego; stil/form)). }
+        wenn in_der_waffel { PostenHinweis(ego; &posten[N64(stelle)]; farben[N64(stelle)]; summe; KopiereForm(ego; stil/form); hx; hy). }
         ergo erg.
     }
 
@@ -789,6 +813,16 @@ impl Wieland
                 wenn posten[k]/wert > 0,0 ∧ ego/MausX() >= x - 1,0 ∧ ego/MausX() < x + b + 1,0 { stelle = G32(k). }
             }
         }
+        hx | D32 = ego/MausX().
+        hy | D32 = ego/MausY().
+        taste | G32 = DiagrammTasten(ego; id; &d/i; posten/länge).
+        wenn taste >= 0
+        {
+            stelle = taste.
+            x; b |= m/Teil(&d/vor; N64(stelle); 1,0).
+            hx = x + b * 0,5.
+            hy = d/vor/y + d/vor/höhe * 0,5.
+        }
         im_balken | Bool = stelle >= 0.
         erg | DiagrammErgebnis = PostenSchweben(ego; &d; stelle; posten/länge).
         m/schweb = d/schweb.
@@ -800,7 +834,10 @@ impl Wieland
         wenn höhe <= 0,0 { höhe = 10,0. }
         mit ego/Spalte({ /breite = breite; /abstand = 14,0 })
         {
-            ego/Blatt({ /kennung = id; /interaktiv = wahr; /breite = /Füllen; /höhe = /Punkt(höhe); /maler = /Etwas(maler) }).
+            ego/Blatt({
+                /kennung = id; /interaktiv = wahr; /fokussierbar = posten/länge > 0; /breite = /Füllen; /höhe = /Punkt(höhe);
+                /dekor = DiagrammDekor(ego; &d/i); /maler = /Etwas(maler)
+            }).
             wenn ¬stil/ohne_legende ∧ posten/länge > 0
             {
                 mit ego/Zeile({ /breite = /Füllen; /umbruch = wahr; /abstand = 20,0 })
@@ -813,7 +850,7 @@ impl Wieland
                 }
             }
         }
-        wenn im_balken { PostenHinweis(ego; &posten[N64(stelle)]; farben[N64(stelle)]; summe; form). }
+        wenn im_balken { PostenHinweis(ego; &posten[N64(stelle)]; farben[N64(stelle)]; summe; form; hx; hy). }
         ergo erg.
     }
 
@@ -858,6 +895,13 @@ impl Wieland
             }
             /Nichts => {}
         }
+        taste | G32 = DiagrammTasten(ego; id; &i; sichtbar; 1; 1).
+        wenn taste >= 0
+        {
+            rang_an = N64(taste).
+            erg/schwebt = G32(folge[rang_an]).
+            wenn i/geklickt { erg/geklickt = erg/schwebt. }
+        }
 
         t | *Farbtafel = ego/Maße().
         m | *BalkenlisteMaler = Bilddaten(ego; BalkenlisteMaler; { /ui = ego; /zeilen = BildFeld(ego; BalkenlisteZeile; n) }).
@@ -898,8 +942,8 @@ impl Wieland
         breite | Maß = stil/breite.
         wenn MaßArt(breite) == 0 { breite = /Füllen. }
         ego/Blatt({
-            /kennung = id; /interaktiv = wahr; /breite = breite; /höhe = /Punkt(Max(D32(sichtbar) * schritt - BALKENLISTE_LÜCKE; 1,0));
-            /maler = /Etwas(maler)
+            /kennung = id; /interaktiv = wahr; /fokussierbar = sichtbar > 0; /breite = breite;
+            /höhe = /Punkt(Max(D32(sichtbar) * schritt - BALKENLISTE_LÜCKE; 1,0)); /dekor = DiagrammDekor(ego; &i); /maler = /Etwas(maler)
         }).
         ergo erg.
     }
@@ -931,6 +975,16 @@ impl Wieland
             abstand | D32 = Wurzel(dx * dx + dy * dy).
             für k | 0..n { wenn Abs(abstand - RingRadius(größe; dicke; k)) <= dicke * 0,5 + 1,5 { stelle = G32(k). } }
         }
+        hx | D32 = ego/MausX().
+        hy | D32 = ego/MausY().
+        ## von außen nach innen; der Hinweis steht am Anfang des Rings, also oben
+        taste | G32 = DiagrammTasten(ego; id; &d/i; n; 1; 1).
+        wenn taste >= 0
+        {
+            stelle = taste.
+            hx = d/vor/x + d/vor/breite * 0,5.
+            hy = d/vor/y + d/vor/höhe * 0,5 - RingRadius(größe; dicke; N64(stelle)).
+        }
         im_ring | Bool = stelle >= 0.
         erg | DiagrammErgebnis = PostenSchweben(ego; &d; stelle; n).
         m | *RingeMaler = Bilddaten(ego; RingeMaler; {
@@ -940,7 +994,10 @@ impl Wieland
         maler | *dyn Maler = m.
         mit ego/Zeile({ /umbruch = wahr; /abstand = 28,0 })
         {
-            ego/Blatt({ /kennung = id; /interaktiv = wahr; /breite = /Punkt(größe); /höhe = /Punkt(größe); /maler = /Etwas(maler) }).
+            ego/Blatt({
+                /kennung = id; /interaktiv = wahr; /fokussierbar = n > 0; /breite = /Punkt(größe); /höhe = /Punkt(größe);
+                /dekor = DiagrammDekor(ego; &d/i); /maler = /Etwas(maler)
+            }).
             wenn ¬stil/ohne_legende ∧ n > 0
             {
                 mit ego/Spalte({ /abstand = 10,0 })
@@ -953,7 +1010,7 @@ impl Wieland
         {
             k | N64 = N64(stelle).
             zeilen | [1]HinweisZeile = { { /name = »Fortschritt«; /wert = AnteilText(ego; D64(ringe[k]/wert); 1,0); /farbe = farben[k] } }.
-            DiagrammHinweis(ego; ringe[k]/name; zeilen; ego/MausX(); ego/MausY()).
+            DiagrammHinweis(ego; ringe[k]/name; zeilen; hx; hy).
         }
         ergo erg.
     }
@@ -981,15 +1038,32 @@ impl Wieland
         }
         stelle | G32 = -1.
         wenn d/i/schwebt ∧ d/vor/breite > 0,0 { stelle = m/Treffer(&d/vor; ego/MausX(); ego/MausY()). }
+        hx | D32 = ego/MausX().
+        hy | D32 = ego/MausY().
+        ## Hoch und Runter gehen einen Tag, Links und Rechts eine Woche; erreichbar sind nur gezeigte Wochen
+        erste_woche; * |= m/Ausschnitt(d/vor/breite).
+        versteckt | N64 = 0.
+        wenn erste_woche * 7 > m/erster { versteckt = Min(erste_woche * 7 - m/erster; werte/länge). }
+        taste | G32 = DiagrammTasten(ego; id; &d/i; werte/länge - versteckt; 7; 1).
+        wenn taste >= 0
+        {
+            stelle = taste + G32(versteckt).
+            feld | N64 = N64(stelle) + m/erster - erste_woche * 7.
+            hx = d/vor/x + KALENDER_LINKS + (D32(feld : 7) + 0,5) * (zelle + spalt).
+            hy = d/vor/y + KALENDER_OBEN + (D32(feld % 7) + 0,5) * (zelle + spalt).
+        }
+        sonst wenn stelle >= 0 { ego/SetzeZeiger(/Hand). }
         erg | DiagrammErgebnis = DiagrammSchweben(ego; &d; stelle; werte/länge).
         m/schweb = d/schweb.
         m/gezeigt = d/gezeigt.
         maler | *dyn Maler = m.
         messer | *dyn Inhaltsmesser = m.
-        ego/Blatt({ /kennung = id; /interaktiv = wahr; /selbst_quer = /Anfang; /maler = /Etwas(maler) }; /Etwas(messer)).
+        ego/Blatt({
+            /kennung = id; /interaktiv = wahr; /fokussierbar = werte/länge > 0; /selbst_quer = /Anfang;
+            /dekor = DiagrammDekor(ego; &d/i); /maler = /Etwas(maler)
+        }; /Etwas(messer)).
         wenn stelle >= 0
         {
-            ego/SetzeZeiger(/Hand).
             tag | Datum = start + { /tage = stelle }.
             name | Text = »Wert«.
             wenn m/einheit/länge > 0 { name = m/einheit. }
@@ -998,7 +1072,7 @@ impl Wieland
             {
                 zeilen[0] = { /name = name; /wert = WertText(ego; D64(werte[N64(stelle)]); m/form); /farbe = WärmeFarbe(ego; voll; m/Stufe(N64(stelle))) }.
             }
-            DiagrammHinweis(ego; TextFormat(ego; »{}, {}«; WochentagKurz(tag/Wochentag()); tag); zeilen; ego/MausX(); ego/MausY()).
+            DiagrammHinweis(ego; TextFormat(ego; »{}, {}«; WochentagKurz(tag/Wochentag()); tag); zeilen; hx; hy).
         }
         ergo erg.
     }
