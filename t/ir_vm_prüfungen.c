@@ -747,6 +747,15 @@ qs_e2e_modul_vfs_lesen(BIS_text_t dateiname, BIS_datei_t* erg)
         erg->größe = erg->inhalt.größe;
         return true;
     }
+    if (bis_text_ist_gleich(dateiname, bis_text("e2e/farben.sss")))
+    {
+        erg->name = dateiname;
+        erg->inhalt = bis_text(
+            "Farbe || variante { Rot. Grün. }\nimpl Farbe { STD | G32 = 42. }\n"
+            "mit Farbe.\nHeim || () -> Farbe { ergo Grün. }\n");
+        erg->größe = erg->inhalt.größe;
+        return true;
+    }
     if (bis_text_ist_gleich(dateiname, bis_text("e2e/weiter.sss")))
     {
         erg->name = dateiname;
@@ -2337,6 +2346,33 @@ ir_vm_prüfer_mit_felder_methoden_parameter_und_module_prüfen(SPF_schöpfer_t* 
     TEST_ANNAHME_GL_G32(1, e.vm_ergebnis.erfolgreich, "mit-E2E-Ausführung fehlgeschlagen");
     TEST_ANNAHME_GL_G32(147, (g32)e.vm_ergebnis.rückgabe_ganz, "mit-E2E muss 147 liefern");
 
+    // Typ aus einem Modul: Fälle in Standardwerten und Konstanten der Dateiebene, eine Ausprägung über ihren Alias
+    QS_e2e_ergebnis_t t = qs_e2e_ausführen(&lokal, "e2e/typen.sss",
+        "F || #import »farben.sss«.\n"
+        "mit F/Farbe.\n"
+        "ZAHL || STD + 1.\n"
+        "Wahl || variante { Ja. Nein. }\n"
+        "Kiste[T] || variante { Voll | T. Leer. }\n"
+        "Zahlkiste || typ = Kiste[G32].\n"
+        "IstGrün || (f | F/Farbe = Rot) -> Bool { ergo f == Grün. }\n"
+        "Ausführen || () -> G32 {\n"
+        "    annahme(¬IstGrün() ∧ IstGrün(Grün) ∧ IstGrün(F/Heim())).\n"
+        "    {\n"
+        "        mit Wahl/{Ja}.\n"
+        "        w | Wahl = Ja.\n"
+        "        Nein |= 3.\n"                      /* nicht ausgewählt, daher frei */
+        "        annahme(w == /Ja ∧ Nein == 3).\n"
+        "    }\n"
+        "    mit Zahlkiste.\n"
+        "    k | Zahlkiste = Voll(7).\n"
+        "    n | G32 = weiche k { /Voll(v) => v. /Leer => 0. }.\n"
+        "    ergo ZAHL + n.\n"                      /* 43 + 7 */
+        "}\n",
+        0);
+    TEST_ANNAHME_GL_G32(1, t.kompilierung_ok, "mit auf Typen: Kompilierung fehlgeschlagen");
+    TEST_ANNAHME_GL_G32(1, t.vm_ergebnis.erfolgreich, "mit auf Typen: Ausführung fehlgeschlagen");
+    TEST_ANNAHME_GL_G32(50, (g32)t.vm_ergebnis.rückgabe_ganz, "mit auf Typen muss 50 liefern");
+
     return prüfung_ergebnis_erfolg();
 }
 
@@ -2360,7 +2396,7 @@ ir_vm_prüfer_mit_fehlerfälle_prüfen(SPF_schöpfer_t* schöpfer, IR_VM_Prüfer
         "Ausführen || () { p | P. mit p/{z}. }",
         /* kein Modul und keine Schablone */
         "Ausführen || () { a |= 1. mit a. }",
-        /* Typname statt Wert */
+        /* Typ ohne Fälle, Konstanten und Funktionen */
         "Ausführen || () { mit P. }",
         /* Ausdruck statt Name oder Pfad */
         "H || () -> P { p | P. ergo p. } Ausführen || () { mit H(). }",
@@ -2368,12 +2404,14 @@ ir_vm_prüfer_mit_fehlerfälle_prüfen(SPF_schöpfer_t* schöpfer, IR_VM_Prüfer
         "Ausführen || () { p | P. { mit p. } x = 1. }",
         /* Wertparameter ist nur lesbar */
         "F || (mit p | P) { x = 1. } Ausführen || () { }",
-        /* auf Dateiebene nur Module */
+        /* auf Dateiebene nur Module und Typen */
         "g | P. mit g. Ausführen || () { }",
         /* Mehrfachbindung auf einen nur lesbaren Alias */
         "Z || () -> (G32; G32) { ergo 1; 2. } F || (mit p | P) { x; y = Z(). } Ausführen || () { }",
         /* per mit sichtbare Namen werden nicht weitergereicht */
         "#import »weiter.sss«. Ausführen || () { a |= Dreifach(1). }",
+        /* auch die Fälle eines Typs nicht */
+        "#import »farben.sss«. Ausführen || () { f | Farbe = Rot. }",
         /* abgebrochene Auswahl */
         "Ausführen || () { p | P. mit p/{",
     };
@@ -2460,8 +2498,8 @@ ir_vm_prüfer_einbettung_fehlerfälle_prüfen(SPF_schöpfer_t* schöpfer, IR_VM_
         "S || schablone { mit a | *A. } Ausführen || () { }",
         "S || schablone { mit a | G32. } Ausführen || () { }",
         /* Methode aus zwei Basen ohne eigene Methode */
-        "B || schablone { y | G32. } impl A { F || (*ego) { } } impl B { F || (*ego) { } } "
-        "S || schablone { mit a | A. mit b | B. } Ausführen || () { }",
+        ("B || schablone { y | G32. } impl A { F || (*ego) { } } impl B { F || (*ego) { } } "
+         "S || schablone { mit a | A. mit b | B. } Ausführen || () { }"),
         /* Feld kollidiert mit Methode der Basis */
         "impl A { F || (*ego) { } } S || schablone { F | G32. mit a | A. } Ausführen || () { }",
         /* Werte werden nicht umgewandelt */
@@ -2471,11 +2509,6 @@ ir_vm_prüfer_einbettung_fehlerfälle_prüfen(SPF_schöpfer_t* schöpfer, IR_VM_
         /* eingebettetes Feld doppelt initialisiert */
         "S || schablone { mit a | A. } Ausführen || () { v | A. s | S = { /a = v; /x = 1 }. }",
         "S || schablone { mit a | A. } Ausführen || () { s | S = { /a = { /x = 1 }; /x = 2 }. }",
-        /* Verträge der Basis gelten nicht automatisch */
-        "V || vertrag { F || (*ego). } impl V für A { F || (*ego) { } } S || schablone { mit a | A. } "
-        "G || (v | *dyn V) { } Ausführen || () { s | S. G(&s). }",
-        /* assoziierte Funktionen der Basis werden nicht vererbt */
-        "impl A { Neu || () -> G32 { ergo 1. } } S || schablone { mit a | A. } Ausführen || () { n |= S/Neu(). }",
     };
 
     for (g32 i = 0; i < (g32)(sizeof(fälle) / sizeof(fälle[0])); ++i)

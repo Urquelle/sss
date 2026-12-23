@@ -6329,8 +6329,9 @@ senker_hlsl_übersetzen(SPF_senker_t* s)
     for (n64 i = 0; i < imp_anz; ++i)
     {
         SEM_impl_eintrag_t* imp = bis_sf_element(&s->semantik->impls, i);
-        if (imp->ist_generisch_vorlage || imp->verworfen || imp->vertrag_typ == NULL || imp->ziel_typ == NULL ||
-            imp->vertrag_typ->symbol == NULL || imp->vertrag_typ->deklaration == NULL ||
+        // Ein geerbter Shader reicht Quelle und Uniforms gemeinsam von der Basis weiter
+        if (imp->ist_generisch_vorlage || imp->verworfen || imp->geerbt_feld.größe > 0 || imp->vertrag_typ == NULL ||
+            imp->ziel_typ == NULL || imp->vertrag_typ->symbol == NULL || imp->vertrag_typ->deklaration == NULL ||
             !bis_text_ist_gleich(imp->vertrag_typ->symbol->name, bis_text("Shader")) ||
             !spf_syn_pfad_ist_mitgeliefert(imp->vertrag_typ->deklaration->spanne.von.quelldatei))
         {

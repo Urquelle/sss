@@ -141,6 +141,35 @@ static void sem_closure_signatur_ergänzen(SEM_symbol_t* methode, const SEM_date
 static void sem_closure_signatur_melden(
     BIS_speicher_t* speicher, SEM_t* semantik, const SEM_impl_eintrag_t* impl,
     const SEM_datentyp_t* erwartet, const SEM_datentyp_t* vorhanden);
+// Welche Namen eines Typs `mit Farbe.` sichtbar macht (spf/semantik_mit.c)
+typedef enum
+{
+    SEM_MIT_ALLES,
+    SEM_MIT_NUR_FÄLLE,   // Dateiebene, vor den Signaturen
+    SEM_MIT_NACH_FÄLLEN, // Dateiebene, nachdem alle `impl` erfasst sind
+} SEM_mit_stufe_e;
+
+// In spf/semantik_einbettung.c, spf/semantik_erbe.c und spf/semantik_mit.c
+static g32 sem_einbettung_feld_anzahl(SEM_datentyp_t* datentyp);
+static SEM_datentyp_schablone_eigenschaft_t* sem_einbettung_feld(SEM_datentyp_t* datentyp, g32 index);
+static SEM_impl_eintrag_t* sem_vertrag_erben(SEM_t* semantik, SEM_datentyp_t* typ, SEM_datentyp_t* vertrag);
+static w32 sem_vertrag_nach_name_erben(
+    BIS_speicher_t* speicher, SEM_t* semantik, SEM_datentyp_t* typ, BIS_text_t name);
+static w32 sem_erbe_absehbar(
+    BIS_speicher_t* speicher, SEM_t* semantik, SEM_datentyp_t* typ, SEM_datentyp_t* vertrag);
+static w32 sem_erbe_hindernis_melden(
+    BIS_speicher_t* speicher, SEM_t* semantik, SPF_diagnostik_t* diagnostik, SPF_spanne_t spanne,
+    SEM_datentyp_t* typ, SEM_datentyp_t* vertrag);
+static void sem_erbe_methode_füllen(
+    BIS_speicher_t* speicher, SEM_t* semantik, const SEM_impl_eintrag_t* impl, SEM_zone_t* zone,
+    SYN_knoten_t* klon, const SEM_datentyp_vertrag_methode_t* vm);
+static void sem_erbe_muster_gruppieren(
+    BIS_speicher_t* speicher, SEM_t* semantik, SYN_muster_knoten_t* muster, SEM_datentyp_t* schablone);
+static SEM_datentyp_t* sem_assoziiert_besitzer(
+    BIS_speicher_t* speicher, SEM_t* semantik, SEM_datentyp_t* typ, BIS_text_t name, g32 tiefe,
+    w32* mehrere, SEM_datentyp_t** bei_ego);
+static w32 sem_mit_fall_im_muster_melden(
+    BIS_speicher_t* speicher, SEM_t* semantik, const SYN_muster_knoten_t* muster, const SEM_datentyp_t* datentyp);
 #include "spf/semantik_lokal.c"
 #include "spf/semantik_generik.c"
 #include "spf/semantik_bedingt.c"
@@ -1033,6 +1062,8 @@ sem_init(
 
 static void
 sem_globale_mit_registrieren(BIS_speicher_t* speicher, SEM_t* semantik);
+static void
+sem_globale_mit_typen_registrieren(BIS_speicher_t* speicher, SEM_t* semantik, SEM_mit_stufe_e stufe);
 static w32 sem_hat_typparameter(const SEM_t* semantik);
 static void sem_offener_import_merken(
     BIS_speicher_t* speicher, SEM_t* semantik, const SYN_knoten_t* knoten, SPF_modul_t* modul);
@@ -1248,10 +1279,13 @@ sem_starten(SPF_schöpfer_t* schöpfer, SEM_t* semantik, w32 mit_hauptmethode)
     sem_umgebung_typ_synthetisieren(schöpfer->pspeicher, semantik);
     // Pass 2a++: `Name || #prägen …` aus dem Ziel aufbauen
     sem_prägungen_aufbauen(schöpfer->pspeicher, semantik);
+    // Pass 2a+++: Fälle aus `mit Farbe.` auf Dateiebene; was am `impl` hängt, folgt nach den Signaturen
+    sem_globale_mit_typen_registrieren(schöpfer->pspeicher, semantik, SEM_MIT_NUR_FÄLLE);
     // Pass 2b: Routine-Signaturen & impl-Signaturen vor Ruempfen aufloesen
     sem_routine_signaturen_analysieren(schöpfer->pspeicher, semantik);
     sem_überladungen_prüfen(schöpfer->pspeicher, semantik);
     sem_alle_impls_vorbereiten(schöpfer->pspeicher, semantik);
+    sem_globale_mit_typen_registrieren(schöpfer->pspeicher, semantik, SEM_MIT_NACH_FÄLLEN);
     semantik->impl_vorbereitungen -= 1;
     if (semantik->impl_vorbereitungen == 0 && semantik->impl_ausstehend > 0)
     {
@@ -1305,7 +1339,8 @@ sem_impl_vorhanden(SEM_t* semantik, const SEM_impl_eintrag_t* imp)
     {
         const SEM_impl_eintrag_t* da = bis_sf_element(&semantik->impls, i);
         if (da->ziel_typ == imp->ziel_typ && (da->deklaration == imp->deklaration
-                || (da->vorlage != NULL && da->vorlage == imp->vorlage && !da->verworfen && !imp->verworfen)))
+                || (da->vorlage != NULL && da->vorlage == imp->vorlage && !da->verworfen && !imp->verworfen)
+                || (da->geerbt_feld.größe > 0 && imp->geerbt_feld.größe > 0 && da->vertrag_typ == imp->vertrag_typ)))
         {
             return true;
         }
@@ -3437,6 +3472,10 @@ sem_muster_knoten_analysieren_intern(
             SEM_datentyp_t* bind_dt = sem_typ_konkretisieren(semantik, datentyp);
             if (bind_dt == NULL) bind_dt = semantik->typen.ungültig;
             muster->datentyp = bind_dt;
+            if (sem_mit_fall_im_muster_melden(speicher, semantik, muster, bind_dt))
+            {
+                break;
+            }
 
             if (sammler != NULL)
             {
@@ -3689,6 +3728,7 @@ sem_muster_knoten_analysieren_intern(
             }
             sem_datentyp_abschließen(speicher, semantik, schablone->symbol, schablone, false);
             muster->datentyp = schablone;
+            sem_erbe_muster_gruppieren(speicher, semantik, muster, schablone);
 
             g32 f_anz = bis_feld_anzahl(muster->schablone.felder);
             g32 s_anz = bis_feld_anzahl(schablone->schablone.eigenschaften);
@@ -3711,7 +3751,10 @@ sem_muster_knoten_analysieren_intern(
                         speicher, semantik->diagnostik, mf->spanne, schablone->symbol, mf->name);
                     continue;
                 }
-                sem_verweis_glied(semantik, schablone, mf->name, mf->spanne);
+                if (!mf->muster->ist_einbettung) // sonst steht dort das geerbte Feld
+                {
+                    sem_verweis_glied(semantik, schablone, mf->name, mf->spanne);
+                }
                 sem_muster_knoten_analysieren_intern(speicher, semantik, mf->muster, gefunden->datentyp, sammler);
             }
             if (!muster->schablone.hat_rest && f_anz < s_anz)
@@ -5478,6 +5521,7 @@ sem_binär_ergebnis_typ(SEM_t* semantik, SEM_datentyp_t* links, SEM_datentyp_t* 
 }
 
 #include "spf/semantik_einbettung.c"
+#include "spf/semantik_erbe.c"
 #include "spf/semantik_überladung.c"
 #include "spf/semantik_mit.c"
 #include "spf/semantik_fremd.c"
@@ -7617,6 +7661,11 @@ sem_ausdruck_analysieren_kern(
 
                     // Methode (oder Routinenfeld) einer eingebetteten Schablone: Empfänger verlängern
                     eb = sem_einbettung_pfad(speicher, semantik, eb, mname, ef->spanne);
+                    if (!sem_assoziiert_umlenken(speicher, semantik, &eb, mname, ef->spanne))
+                    {
+                        knoten->datentyp = semantik->typen.ungültig;
+                        return;
+                    }
                     basis->ausdruck->eigenschaft.basis = eb;
 
                     // Fall A: Dynamischer Dispatch auf `*dyn Vertrag`: `d/Methode(...)`
@@ -8244,7 +8293,13 @@ sem_ausdruck_analysieren_kern(
                     }
                 }
 
-                // Assoziierte Konstante auf Typ: `Typ/MAX` oder `Ego/MAX`
+                // Assoziierte Konstante auf Typ: `Typ/MAX` oder `Ego/MAX`, auch die einer eingebetteten Schablone
+                if (!sem_assoziiert_umlenken(speicher, semantik, &basis, name, eigenschaft->spanne))
+                {
+                    knoten->datentyp = semantik->typen.ungültig;
+                    return;
+                }
+                ausdruck->eigenschaft.basis = basis;
                 if (basis->datentyp->generik_vorlage != NULL)
                 {
                     sem_impl_für_typ_instanziieren(speicher, semantik, basis->datentyp);
@@ -8421,6 +8476,16 @@ sem_ausdruck_analysieren_kern(
         {
             Syn_Ausdruck* basis = ausdruck->variante_konstrukt.basis;
             Syn_Ausdruck* komp = ausdruck->variante_konstrukt.kompositum;
+            sem_mit_umschreiben(speicher, semantik, basis); // `Rechteck { … }` nach `mit Form.`
+            if (basis != NULL && basis->art == AST_KNOTEN_AUSDRUCK_BEZEICHNER)
+            {
+                sem_ausdruck_analysieren(speicher, semantik, basis, NULL); // meldet einen unbekannten Namen
+                if (!Datentyp_Gültig(basis->datentyp))
+                {
+                    knoten->datentyp = semantik->typen.ungültig;
+                    return;
+                }
+            }
             SEM_datentyp_t* var_dt = NULL;
             BIS_text_t var_name = bis_text("");
 
@@ -9039,7 +9104,7 @@ sem_anweisung_analysieren_kern(
 
         case AST_KNOTEN_ANWEISUNG_MIT:
         {
-            sem_mit_analysieren(speicher, semantik, knoten, false);
+            sem_mit_analysieren(speicher, semantik, knoten, false, SEM_MIT_ALLES);
         } break;
 
         case AST_KNOTEN_ANWEISUNG_BLOCK:

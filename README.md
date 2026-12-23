@@ -682,11 +682,11 @@ Beispiel: [`d/beispiel_einbetten.sss`](d/beispiel_einbetten.sss). Einzelheiten: 
 
 ### 10. Namen sichtbar machen (`mit`)
 
-`mit` holt die Namen einer Schablone (Felder, Methoden, assoziierte Funktionen und Konstanten) oder eines Moduls in den aktuellen Gültigkeitsbereich. Die Namen sind Aliase, keine Kopien.
+`mit` holt die Namen einer Schablone (Felder, Methoden, assoziierte Funktionen und Konstanten), eines Moduls oder eines Typs in den aktuellen Gültigkeitsbereich. Die Namen sind Aliase, keine Kopien.
 
 ```sss
 M || #import »mathe.sss«
-mit M/{Verdopple}.                  ## auf Dateiebene nur Module
+mit M/{Verdopple}.                  ## auf Dateiebene nur Module und Typen
 
 Verschiebe || (mit p | *Punkt; um | G32)
 {
@@ -707,6 +707,18 @@ Ausführen || (parameter | []Text)
 - Jeder Namenskonflikt (lokal, global oder durch ein zweites `mit`) ist ein Fehler.
 - Unveränderliche Wertparameter bleiben schreibgeschützt.
 - Namen aus `mit` auf Dateiebene werden nicht an Importeure weitergereicht.
+
+Hinter `mit` kann auch ein Typ stehen, im Block und auf Dateiebene. Bei einer Variante werden ihre Fälle sichtbar, bei jedem Typ seine assoziierten Konstanten und Funktionen:
+
+```sss
+Farbe || variante { Rot. Grün. Blau. }
+mit Farbe.
+
+f | Farbe = Grün.                   ## statt /Grün
+```
+
+- Das gilt nur in Ausdrücken. Im Muster bindet ein bloßer Name eine Variable, dort bleibt es bei `/Grün`; `Grün => …` ist nach `mit Farbe.` ein Fehler mit Hinweis.
+- Eine generische Variante braucht einen Alias für die Ausprägung: `Zahlwahl || typ = Option[G32].`, dann `mit Zahlwahl.`
 
 #### `mit`-Blöcke (`MitRahmen`)
 
@@ -758,7 +770,12 @@ impl Spieler
 - Initialisierung flach (`{ /name = »A«; /punkte = 3 }`) oder über das Feld (`{ /basis = { /name = »A« } }`).
 - Mehrere Basen sind erlaubt; doppelte Namen und derselbe Basistyp zweimal sind Fehler.
 - Methodenaufrufe sind statisch: eine Methode der Basis ruft nie die der abgeleiteten Schablone auf.
-- Nicht vererbt werden Verträge der Basis sowie assoziierte Funktionen und Konstanten.
+- Verträge der Basis gelten auch für die abgeleitete Schablone: in Schranken, als `*dyn`, für Operatoren und `für`. Die Methoden bekommen die Basis: Ein geerbtes `Gleich` vergleicht nur deren Felder. Ein eigenes `impl` geht vor.
+  - Erfüllen mehrere Basen denselben Vertrag, gilt keiner davon; dann braucht es ein eigenes `impl`.
+  - Nicht geerbt wird ein Vertrag, der `Ego` außer als Empfänger oder Parameter `*Ego` nennt, etwa `Addierbar` oder `MitKlon` (`-> Ego`): Die Basis kann keinen Wert der abgeleiteten Schablone liefern.
+  - `Selbst` listet nur die Verträge, die am Typ selbst stehen.
+- Assoziierte Konstanten und Funktionen der Basis gehen über den abgeleiteten Typ: `Spieler/HÖCHSTENS`. Nennt eine Funktion `Ego` in der Signatur (`Neu || () -> Ego`), bleibt sie bei der Basis: `Entität/Neu()`.
+- Muster nennen geerbte Felder direkt: `{ /name = n; .. }`.
 
 ---
 
@@ -1126,8 +1143,10 @@ Alle Kernfeatures lassen sich direkt mit dem Ersteller ausführen:
 | [`d/beispiel_einbetten.sss`](d/beispiel_einbetten.sss) | `#einbetten`: rohe Binärdaten (`[]N8`), Deduplizierung, `#!` & Wieland-Schriften | `e/sss d/beispiel_einbetten.sss` |
 | [`d/beispiel_reservierte_namen.sss`](d/beispiel_reservierte_namen.sss) | Schlüsselwörter als Namen: frei nur mit `@`, hinter `/` immer | `e/sss d/beispiel_reservierte_namen.sss` |
 | [`d/beispiel_mit.sss`](d/beispiel_mit.sss) | `mit` als Anweisung, vor Parametern, für Module & mit Auswahlliste | `e/sss d/beispiel_mit.sss` |
+| [`d/beispiel_mit_typen.sss`](d/beispiel_mit_typen.sss) | `mit` auf Varianten: Fälle ohne `/`, auf Dateiebene, im Block & mit Auswahl | `e/sss d/beispiel_mit_typen.sss` |
 | [`d/beispiel_mit_block.sss`](d/beispiel_mit_block.sss) | `mit`-Blöcke mit Vertrag `MitRahmen` (`Option[T]`, LIFO, `ergo`, Generik & `#!`) | `e/sss d/beispiel_mit_block.sss` |
 | [`d/beispiel_einbettung.sss`](d/beispiel_einbettung.sss) | Einbettung mit `mit`: geerbte Felder & Methoden, Zeigerumwandlung, flache Initialisierung | `e/sss d/beispiel_einbettung.sss` |
+| [`d/beispiel_einbettung_vertraege.sss`](d/beispiel_einbettung_vertraege.sss) | Einbettung: geerbte Verträge, assoziierte Konstanten & Funktionen, Felder in Mustern | `e/sss d/beispiel_einbettung_vertraege.sss` |
 | [`d/beispiel_text_bytes.sss`](d/beispiel_text_bytes.sss) | UTF-8-Bytes eines Textes über `/länge` (Bytes) und `/daten` | `e/sss d/beispiel_text_bytes.sss` |
 | [`d/beispiel_text_laufzeit.sss`](d/beispiel_text_laufzeit.sss) | Texte zur Laufzeit aus Bytes erzeugen (`{ /daten; /länge }`, `BytesAlsText(b[a..c])`), Ausschnitte ohne Kopie | `e/sss d/beispiel_text_laufzeit.sss` |
 | [`d/beispiel_variante_weiche.sss`](d/beispiel_variante_weiche.sss) | `variante`, Tagged Unions, `weiche`-Ausdruck, Bereiche, `wert`, `@`-Escape | `e/sss d/beispiel_variante_weiche.sss` |

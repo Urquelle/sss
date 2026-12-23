@@ -57,6 +57,7 @@ struct SEM_symbol_t
     w32 ist_lokal_eingebunden; // dazu: durch ein `#import` hierher gekommen, ist also anderswo sichtbar
     g32 format_rolle; // 1 = Formattext-Parameter, 2 = zugehörige Werte (`..*dyn Formatierbar`)
     w32 ist_mit_alias;              // durch »mit« sichtbar gemacht, wird nicht weitergereicht
+    w32 ist_mit_fall;               // dazu: Fall einer `variante` aus `mit Farbe.`
     w32 ist_implizit;               // ohne Deklaration im Quelltext (`es` einer `für`-Schleife)
     w32 ist_laufelement;            // Element eines Feldes oder einer Sicht in einer `für`-Schleife
     w32 zeigt_unveränderlich;       // versteckter Zeiger eines »mit« auf einen unveränderlichen Wert

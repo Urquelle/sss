@@ -1416,7 +1416,7 @@ lsp_hat_mitglied(const SPF_lsp_dokument_t* dok, SEM_datentyp_t* datentyp, BIS_te
     for (n64 i = 0; i < bis_sf_anzahl(&dok->semantik->impls); ++i)
     {
         SEM_impl_eintrag_t* imp = bis_sf_element(&dok->semantik->impls, i);
-        if (imp == NULL || imp->ziel_typ != datentyp) continue;
+        if (imp == NULL || imp->ziel_typ != datentyp || imp->geerbt_feld.größe > 0) continue;
         for (n64 j = 0; j < bis_sf_anzahl(&imp->methoden); ++j)
         {
             SEM_impl_methode_t* m = bis_sf_element(&imp->methoden, j);
@@ -2275,8 +2275,8 @@ lsp_completion_behandeln(
                         for (n64 i = 0; i < imp_anz; ++i)
                         {
                             SEM_impl_eintrag_t* imp = bis_sf_element(&dok->semantik->impls, i);
-                            if (imp == NULL || imp->ziel_typ != dt) continue;
-                            if (k == 0 && basis_sym != NULL && basis_sym->art == SYM_DATENTYP)
+                            if (imp == NULL || imp->ziel_typ != dt || imp->geerbt_feld.größe > 0) continue;
+                            if (basis_sym != NULL && basis_sym->art == SYM_DATENTYP)
                             {
                                 n64 ak_anz = bis_sf_anzahl(&imp->assoziierte_konstanten);
                                 for (n64 j = 0; j < ak_anz; ++j)

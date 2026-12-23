@@ -2401,7 +2401,44 @@ lsp_prüfer_mit_block_prüfen(SPF_schöpfer_t* schöpfer, LSP_Prüfer* prüfer)
             "Referenzen auf 'teiler' müssen Deklaration und beide Verwendungen (3 Stellen) finden");
     }
 
-    // 2. Diagnose bei fehlendem MitRahmen im LSP
+    // 2. `mit Farbe.` und geerbte Felder im Muster: Verweise zeigen auf Fall und Feld, nicht auf Zwischenschritte
+    {
+        const char* uri = "file:///virt/mit_typ_lsp.sss";
+        static const char* q =
+            "Farbe || variante { Rot. Grün. }\n"
+            "A || schablone { x | G32. }\n"
+            "V || vertrag { F || (*ego) -> G32. }\n"
+            "impl V für A { F || (*ego) -> G32 { ergo ego/x. } }\n"
+            "S || schablone { mit a | A. }\n"
+            "mit Farbe.\n"
+            "G || (v | *dyn V) -> G32 { ergo v/F(). }\n"
+            "R || (s | *S; f | Farbe = Rot) -> G32 {\n"
+            "    g | Farbe = Rot.\n"
+            "    ergo G(s) + weiche *s { { /x = 1 } => 1. _ => 2. }.\n"
+            "}\n";
+        BIS_json_wert_t* dliste = qs_lsp_öffnen_diagnosen(&sp, &server, uri, q);
+        TEST_ANNAHME(dliste != NULL && dliste->art == BIS_JSON_FELD && bis_json_feld_anzahl(dliste) == 0,
+            "»mit Farbe.« darf keine LSP-Diagnosen erzeugen");
+        static const struct { g32 zeile, spalte, anzahl; const char* meldung; } stellen[] = {
+            { 0, 20, 3, "Fall 'Rot': Deklaration und zwei Verwendungen" },
+            { 1, 17, 3, "Feld 'x': Deklaration, Methode und Muster" },
+            { 2, 15, 3, "Methode 'F': Vertrag, impl und Aufruf" },
+            { 4, 21, 1, "Eingebettetes Feld 'a' steht nur in der Schablone" },
+        };
+        for (size_t i = 0; i < sizeof(stellen) / sizeof(stellen[0]); ++i)
+        {
+            char req[512];
+            snprintf(req, sizeof(req),
+                "{\"jsonrpc\":\"2.0\",\"id\":15,\"method\":\"textDocument/references\","
+                "\"params\":{\"textDocument\":{\"uri\":\"%s\"},\"position\":{\"line\":%d,\"character\":%d},"
+                "\"context\":{\"includeDeclaration\":true}}}", uri, stellen[i].zeile, stellen[i].spalte);
+            BIS_json_wert_t* liste = bis_json_objekt_feld(qs_lsp_senden(&sp, &server, req), "result");
+            g32 anzahl = liste != NULL && liste->art == BIS_JSON_FELD ? (g32)bis_json_feld_anzahl(liste) : -1;
+            TEST_ANNAHME_GL_G32(stellen[i].anzahl, anzahl, stellen[i].meldung);
+        }
+    }
+
+    // 3. Diagnose bei fehlendem MitRahmen im LSP
     {
         const char* uri = "file:///virt/mit_block_fehler_lsp.sss";
         static const char* q =

@@ -6,11 +6,11 @@ sidebar:
 ---
 
 `mit` ("with") makes the names of a struct (fields, methods, associated functions and constants)
-or of a module visible in the current scope. They are aliases, not copies.
+of a module or of a type visible in the current scope. They are aliases, not copies.
 
 ```sss fragment
 M || #import »mathe.sss«.
-mit M/{Verdopple}.                  ## at file level only for modules
+mit M/{Verdopple}.                  ## at file level only for modules and types
 
 Verschiebe || (mit p | *Punkt; um | G32)
 {
@@ -32,6 +32,32 @@ Ausführen || (parameter | []Text)
 - Any name clash (local, global or from a second `mit`) is an error.
 - Value parameters stay immutable.
 - File-level `mit` names are not passed on to importers.
+
+## Types
+
+A type may follow `mit` too, in a block or at file level. A variant exposes its cases, any type its
+associated constants and functions:
+
+```sss
+Farbe || variante { Rot. Grün. Blau. }
+mit Farbe.
+
+Rang || (farbe | Farbe) -> G32
+{
+    ergo weiche farbe { /Rot => 1. /Grün => 2. /Blau => 3. }.
+}
+
+Ausführen || () -> G32
+{
+    f | Farbe = Grün.               ## instead of /Grün
+    annahme(Rang(f) == 2 ∧ Rang(Blau) == 3).
+    ergo 0.
+}
+```
+
+- This applies to expressions only. In a pattern a bare name binds a variable, so keep writing `/Grün`;
+  `Grün => …` after `mit Farbe.` is an error that says so.
+- A generic variant needs an alias for the instance: `Zahlwahl || typ = Option[G32].`, then `mit Zahlwahl.`
 
 ## Embedding
 
@@ -59,7 +85,14 @@ impl Spieler
   (`{ /basis = { /name = »A« } }`).
 - Several bases are allowed; duplicate names and the same base twice are errors.
 - Method calls are static: a base method never calls into the embedding struct.
-- Contracts, associated functions and constants of the base are not inherited.
+- Contracts of the base also hold for the embedding struct: in bounds, as `*dyn`, for operators and `für`.
+  Their methods receive the base, so an inherited `Gleich` compares only its fields. Your own `impl` wins.
+  - If several bases satisfy the same contract, none is inherited; write your own `impl`.
+  - A contract that names `Ego` other than as the receiver or a `*Ego` parameter is not inherited, for example
+    `Addierbar` or `MitKlon` (`-> Ego`): the base cannot produce a value of the embedding struct.
+- Associated constants and functions of the base are reachable through the embedding type
+  (`Spieler/HÖCHSTENS`). A function that names `Ego` in its signature stays with the base: `Entität/Neu()`.
+- Patterns name inherited fields directly: `{ /name = n; .. }`.
 
 ## Scoped blocks (`MitRahmen`)
 

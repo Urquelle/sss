@@ -590,7 +590,8 @@ senker_selbst_methoden(SPF_senker_t* s, g32 adr, SEM_datentyp_t* symbol, BIS_tex
     for (n64 i = 0; i < bis_sf_anzahl(&quelle->impls); ++i)
     {
         SEM_impl_eintrag_t* imp = bis_sf_element(&quelle->impls, i);
-        if (imp->ist_generisch_vorlage || imp->verworfen || imp->ziel_typ == NULL ||
+        // Geerbte Verträge stehen bei der Basis; ob es hier einen Eintrag gibt, hinge davon ab, wer ihn brauchte
+        if (imp->ist_generisch_vorlage || imp->verworfen || imp->ziel_typ == NULL || imp->geerbt_feld.größe > 0 ||
             !bis_text_ist_gleich(schlüssel, senker_selbst_impl_schlüssel(s, imp, i)))
         {
             continue;

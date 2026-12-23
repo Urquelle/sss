@@ -37,6 +37,7 @@ Prüfung_Ergebnis x64_prüfer_d32_genauigkeit_prüfen(SPF_schöpfer_t* schöpfer
 Prüfung_Ergebnis x64_prüfer_debug_ausgabe_parität_prüfen(SPF_schöpfer_t* schöpfer, X64_Prüfer* prüfer);
 Prüfung_Ergebnis x64_prüfer_stdlib_stufe1_parität_prüfen(SPF_schöpfer_t* schöpfer, X64_Prüfer* prüfer);
 Prüfung_Ergebnis x64_prüfer_mit_block_parität_prüfen(SPF_schöpfer_t* schöpfer, X64_Prüfer* prüfer);
+Prüfung_Ergebnis x64_prüfer_einbettung_parität_prüfen(SPF_schöpfer_t* schöpfer, X64_Prüfer* prüfer);
 Prüfung_Ergebnis x64_prüfer_vereinigung_parität_prüfen(SPF_schöpfer_t* schöpfer, X64_Prüfer* prüfer);
 Prüfung_Ergebnis x64_prüfer_typkonstanten_parität_prüfen(SPF_schöpfer_t* schöpfer, X64_Prüfer* prüfer);
 

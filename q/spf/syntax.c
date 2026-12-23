@@ -4312,6 +4312,7 @@ spf_syn_postfix_ausdruck_einlesen(BIS_speicher_t* speicher, SPF_syntax_t* syntax
         }
         else if (t->art == SPF_GLIED_GKLAMMER_AUF &&
                  (links->art == AST_KNOTEN_AUSDRUCK_EIGENSCHAFT ||
+                  links->art == AST_KNOTEN_AUSDRUCK_BEZEICHNER || // `Rechteck { … }` nach `mit Form.`
                   links->art == AST_KNOTEN_AUSDRUCK_VARIANTE_KURZ) &&
                  spf_syn_ist(syntax, SPF_GLIED_PISA, 1) &&
                  spf_syn_ist(syntax, SPF_GLIED_BEZEICHNER, 2) &&

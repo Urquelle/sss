@@ -7,6 +7,11 @@ Das Format orientiert sich an [Keep a Changelog](https://keepachangelog.com/de/1
 ## [Unveröffentlicht]
 
 ### Hinzugefügt
+- **Einbettung: Verträge der Basis gelten mit (`sss-306`):** Nach `mit basis | Entität.` erfüllt `Spieler` jeden Vertrag, den `Entität` erfüllt: in Schranken, als `*dyn`, für Operatoren und `für`. Die Methoden bekommen die Basis, ein geerbtes `Gleich` vergleicht also nur deren Felder. Ein eigenes `impl` geht vor.
+  - Nicht geerbt wird ein Vertrag, der `Ego` als Wert oder Rückgabe nennt (`Addierbar`, `MitKlon`) oder den mehrere Basen erfüllen. Bei einer verletzten Schranke nennt die Meldung den Grund.
+  - Beispiel `d/beispiel_einbettung_vertraege.sss`.
+- **Einbettung: assoziierte Konstanten, Funktionen und Muster (`sss-4xn`):** `Spieler/HÖCHSTENS` findet die Konstante der Basis, ebenso assoziierte Funktionen. Nennt deren Signatur `Ego`, bleiben sie bei der Basis; die Meldung verweist dorthin. In `weiche` lassen sich geerbte Felder direkt nennen: `{ /name = n; .. }`.
+- **`mit` auf Typen (`sss-nuo`):** `mit Farbe.` macht die Fälle einer Variante ohne `/` sichtbar, bei jedem Typ auch assoziierte Konstanten und Funktionen, im Block und auf Dateiebene. In Mustern bleibt es bei `/Rot`; ein bloßes `Rot => …` ist nach `mit Farbe.` ein Fehler. Beispiel `d/beispiel_mit_typen.sss`.
 - **Methoden mit eigenen `?`-Parametern (`sss-eja`, `k/polymorphism.md` 2.7):** Methoden in `impl`, `impl[T]` und `vertrag` dürfen Typen und Werte selbst bestimmen: `Nimm || (*ego; x | *?U | Anzeige) -> G32`, `?T | typ`, `?n | G32`, `*[?N]?T`, `..?T`. Das geht auch in Vorgaben, bei Aufrufen über eine Schranke, mit `Vertrag/Methode(&x; …)`, über `mit` und über Modulgrenzen, in der VM und nativ.
   - Die Methode im `impl` muss dieselben `?`-Stellen haben wie die im Vertrag und darf keine engeren Schranken verlangen (E0040). Die Namen dürfen sich unterscheiden.
   - `?T` in einem Block mit `[T]` ist ein Fehler (E0041), denn der Name gehört dem Block. Überladen lassen sich generische Methoden nicht, und ein Vertrag mit einer solchen Methode ist nicht objektsicher.

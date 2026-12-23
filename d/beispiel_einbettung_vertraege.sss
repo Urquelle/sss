@@ -1,0 +1,93 @@
+## Beispielprogramm: Was eine Schablone über »mit basis | Basis.« außer Feldern und Methoden bekommt
+## Aufruf: e/sss d/beispiel_einbettung_vertraege.sss
+##
+## Jedes »impl Vertrag für Basis« gilt auch für die einbettende Schablone, ebenso assoziierte Konstanten und
+## Funktionen. Ein eigenes »impl« geht vor.
+
+#import "std/kern.sss".
+
+Benannt || vertrag
+{
+    Nummer || (*ego) -> G32.
+    Doppelt || (*ego) -> G32 { ergo ego/Nummer() * 2. }
+}
+
+Entität || schablone
+{
+    nummer | G32.
+}
+
+impl Entität
+{
+    HÖCHSTENS | G32 = 99.
+    IstGültig || (nummer | G32) -> Bool { ergo nummer <= Entität/HÖCHSTENS. }
+    ## Nennt »Ego«: bleibt bei der Entität, »Spieler/Neu(1)« ist ein Fehler
+    Neu || (nummer | G32) -> Ego { ergo { /nummer = nummer }. }
+}
+
+impl Benannt für Entität
+{
+    Nummer || (*ego) -> G32 { ergo ego/nummer. }
+}
+
+impl Gleich für Entität
+{
+    IstGleich || (*ego; andere | *Ego) -> Bool { ergo ego/nummer == andere/nummer. }
+}
+
+Spieler || schablone
+{
+    mit basis | Entität.
+    punkte | G32.
+}
+
+## Ein eigenes »impl« geht vor
+Gegner || schablone
+{
+    mit basis | Entität.
+    stärke | G32.
+}
+
+impl Benannt für Gegner
+{
+    Nummer || (*ego) -> G32 { ergo 1000 + ego/nummer. }
+}
+
+ÜberDyn || (b | *dyn Benannt) -> G32
+{
+    ergo b/Nummer().
+}
+
+ÜberSchranke || (b | *?T | Benannt) -> G32
+{
+    ergo b/Doppelt().
+}
+
+Ausführen || () -> G32
+{
+    s | Spieler = { /nummer = 7; /punkte = 100 }.
+    g | Gegner = { /nummer = 7; /stärke = 3 }.
+
+    annahme(ÜberDyn(&s) == 7 ∧ ÜberSchranke(&s) == 14).
+    annahme(ÜberDyn(&g) == 1007 ∧ ÜberSchranke(&g) == 2014).
+
+    ## Der geerbte Vergleich kennt nur die Basis: andere Punkte, trotzdem gleich
+    t | Spieler = { /nummer = 7; /punkte = 0 }.
+    annahme(s == t).
+
+    ## Assoziierte Konstanten und Funktionen der Basis
+    annahme(Spieler/HÖCHSTENS == 99 ∧ Spieler/IstGültig(7)).
+    e |= Entität/Neu(8).
+    annahme(e/nummer == 8).
+
+    ## Geerbte Felder in Mustern
+    wertung | G32 = weiche s
+    {
+        { /nummer = 0; .. } => 0.
+        { /nummer = n; /punkte = p } => n * p.
+    }.
+    annahme(wertung == 700).
+
+    #ausgabe wertung
+    ergo 0.
+}

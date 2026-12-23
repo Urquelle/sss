@@ -54,6 +54,8 @@ namen_prüfer_alle_prüfungen_ausführen(SPF_schöpfer_t* schöpfer, Namen_Prüf
     namen_prüfer_prüfung_ausführen(schöpfer, prüfer, bis_text("Reservierte Namen & '@'-Form"), namen_prüfer_reserviert_prüfen, ausgabe);
     namen_prüfer_prüfung_ausführen(schöpfer, prüfer, bis_text("Alle Schlüsselwörter: frei nur mit '@', hinter '/' immer"),
         namen_prüfer_schlüsselwörter_prüfen, ausgabe);
+    namen_prüfer_prüfung_ausführen(schöpfer, prüfer, bis_text("»mit« auf Typen & geerbte Verträge: Diagnosen"),
+        namen_prüfer_mit_diagnosen_prüfen, ausgabe);
 }
 
 Prüfung_Ergebnis
@@ -211,5 +213,64 @@ namen_prüfer_schlüsselwörter_prüfen(SPF_schöpfer_t* schöpfer, Namen_Prüfe
         "B || schablone { x | G32. }\nS || schablone { mit b | B. mit | G32. }\n"
         "R || (s | S) -> G32 { ergo s/x + s/mit. }", NULL), "Einbettung neben einem Feld »mit«");
     TEST_ANNAHME(qs_fremd_meldet(bs, "R || (s | G32; mit | G32) { }", "ist reserviert"), "Parameter »mit«");
+    return prüfung_ergebnis_erfolg();
+}
+
+Prüfung_Ergebnis
+namen_prüfer_mit_diagnosen_prüfen(SPF_schöpfer_t* schöpfer, Namen_Prüfer* prüfer)
+{
+    (void)schöpfer;
+    (void)prüfer;
+#define QS_FARBE "Farbe || variante { Rot. Grün. }\n"
+#define QS_AB "A || schablone { x | G32. }\nB || schablone { y | G32. }\n"
+    static const char* const fälle[][2] = {
+        // Ein bloßer Name im Muster bände eine Variable
+        { QS_FARBE "mit Farbe.\nR || (f | Farbe) -> G32 { ergo weiche f { Rot => 1. sonst => 2. }. }", "»/Rot«" },
+        { QS_FARBE "R || (f | Farbe) -> G32 { mit Farbe. ergo weiche f { Grün => 1. sonst => 2. }. }", "»/Grün«" },
+        // ohne »mit« bindet er wie bisher
+        { QS_FARBE "R || (f | Farbe) -> G32 { ergo weiche f { /Rot => 1. Rest => 2. }. }", NULL },
+        // `Name { /x = … }` ist nur nach »mit« ein Fall mit Feldern
+        { "R || () { a |= Unbekannt { /x = 1 }. }", "Unbekannter Bezeichner 'Unbekannt'" },
+        { "R || () { b |= 3. a |= b { /x = 1 }. }", "Ungültiger Varianten-Konstruktor" },
+        // Konflikte auf Dateiebene
+        { QS_FARBE "Ampel || variante { Rot. Gelb. }\nmit Farbe. mit Ampel.", "'Rot' ist bereits sichtbar" },
+        { QS_FARBE "Rot || 3.\nmit Farbe.", "'Rot' ist bereits sichtbar" },
+        { QS_FARBE "Rot || 3.\nmit Farbe/{Grün}.", NULL },
+        { QS_FARBE "mit Farbe/{Blau}.", "keinen Namen 'Blau'" },
+        { "O[T] || variante { E | T. N. }\nmit O.", "generisch" },
+        { "mit G32.", "als Typ eine Variante" },
+        { QS_AB "mit A.", "weder Fälle noch" },
+        { QS_AB "a | A.\nmit a.", "nur Module und Typen" },
+        // Assoziiertes der Basis
+        { QS_AB "impl A { N || () -> Ego { ergo { /x = 1 }. } }\nS || schablone { mit a | A. }\nR || () { s |= S/N(). }",
+          "gemeint ist »A/N«" },
+        { QS_AB "impl A { N || (z | *Ego) { } }\nS || schablone { mit a | A. }\nR || () { mit S. }", "weder Fälle noch" },
+        { QS_AB "impl A { M | G32 = 1. }\nimpl B { M | G32 = 2. }\nS || schablone { mit a | A. mit b | B. }\n"
+          "R || () -> G32 { ergo S/M. }", "mehreren eingebetteten" },
+        { QS_AB "impl A { M | G32 = 1. }\nimpl B { M | G32 = 2. }\nS || schablone { mit a | A. mit b | B. }\n"
+          "impl S { M | G32 = 3. }\nR || () -> G32 { ergo S/M. }", NULL },
+        // Verträge, die sich nicht erben lassen
+        { QS_AB "V || vertrag { K || (*ego) -> Ego. }\nimpl V für A { K || (*ego) -> Ego { ergo *ego. } }\n"
+          "S || schablone { mit a | A. }\nF || (v | *?T | V) { }\nR || () { s | S. F(&s). }", "nennt »Ego« nicht nur" },
+        { QS_AB "V || vertrag { K || (*ego). }\nimpl V für A { K || (*ego) { } }\nimpl V für B { K || (*ego) { } }\n"
+          "S || schablone { mit a | A. mit b | B. }\nimpl S { K || (*ego) { } }\nF || (v | *?T | V) { }\n"
+          "R || () { s | S. F(&s). }", "Mehrere eingebettete" },
+        // Muster: das eingebettete Feld als Ganzes und eines seiner Felder
+        { QS_AB "S || schablone { mit a | A. }\nR || (s | S) -> G32 { ergo weiche s { { /a; /x = 1 } => 1. _ => 2. }. }",
+          "schon als Ganzes" },
+        { QS_AB "S || schablone { mit a | A. z | G32. }\nR || (s | S) -> G32 { ergo weiche s { { /x = 1 } => 1. _ => 2. }. }",
+          "Nicht alle Felder" },
+    };
+#undef QS_FARBE
+#undef QS_AB
+    for (size_t i = 0; i < sizeof(fälle) / sizeof(fälle[0]); ++i)
+    {
+        w32 richtig = qs_fremd_meldet(bis_bs(), fälle[i][0], fälle[i][1]);
+        if (!richtig)
+        {
+            fprintf(stderr, "\n  erwartet »%s«:\n%s\n", fälle[i][1] != NULL ? fälle[i][1] : "keine Meldung", fälle[i][0]);
+        }
+        TEST_ANNAHME(richtig, "Falsche oder fehlende Meldung");
+    }
     return prüfung_ergebnis_erfolg();
 }

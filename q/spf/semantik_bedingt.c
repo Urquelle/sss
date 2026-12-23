@@ -572,12 +572,17 @@ sem_bedingt_auswerten(
                     sem_verweis_auf(semantik, mname, name->spanne, name->spanne, SPF_NAME_TYP, assoziiert);
                     return sem_bedingt_typ(semantik, assoziiert, erg);
                 }
-                // Assoziierte Konstante aus `impl`
+                // Assoziierte Konstante aus `impl`, auch dem einer eingebetteten Schablone
+                w32 mehrere = false;
+                SEM_datentyp_t* bei_ego = NULL;
+                SEM_datentyp_t* besitzer = sem_assoziiert_besitzer(
+                    speicher, semantik, b->datentyp, mname, 0, &mehrere, &bei_ego);
+                besitzer = besitzer != NULL ? besitzer : b->datentyp;
                 for (n64 ii = 0; ii < bis_sf_anzahl(&semantik->impls); ++ii)
                 {
                     SEM_impl_eintrag_t* imp = bis_sf_element(&semantik->impls, ii);
                     if (imp->ist_generisch_vorlage || imp->ziel_typ == NULL) continue;
-                    if (!sem_datentyp_ist_gleich_nominal(imp->ziel_typ, b->datentyp)) continue;
+                    if (!sem_datentyp_ist_gleich_nominal(imp->ziel_typ, besitzer)) continue;
                     for (n64 ki = 0; ki < bis_sf_anzahl(&imp->assoziierte_konstanten); ++ki)
                     {
                         SEM_impl_assoz_konst_t* ak = bis_sf_element(&imp->assoziierte_konstanten, ki);

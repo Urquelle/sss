@@ -350,10 +350,26 @@ sem_globale_mit_registrieren(BIS_speicher_t* speicher, SEM_t* semantik)
             warten = warten || (!import->fertig && (bis_text_ist_gleich(import->name, name)
                 || (import->name.größe == 0 && spf_sem_zone_symbol_suchen(semantik->global, name, true) == NULL)));
         }
-        if (!warten)
+        // Typen folgen in `sem_globale_mit_typen_registrieren`
+        if (!warten && sem_mit_typ_suchen(semantik, anweisung->anweisung->mit.ziel) == NULL)
         {
             anweisung->anweisung->mit.erledigt = true;
-            sem_mit_analysieren(speicher, semantik, anweisung, true);
+            sem_mit_analysieren(speicher, semantik, anweisung, true, SEM_MIT_ALLES);
+        }
+    }
+}
+
+// `mit Farbe.` auf Dateiebene, in zwei Durchgängen (SEM_mit_stufe_e)
+static void
+sem_globale_mit_typen_registrieren(BIS_speicher_t* speicher, SEM_t* semantik, SEM_mit_stufe_e stufe)
+{
+    for (g32 i = 0; i < bis_feld_anzahl(semantik->asb->anweisungen); ++i)
+    {
+        SYN_knoten_t* anweisung = bis_feld_zgr_element(semantik->asb->anweisungen, i);
+        if (anweisung->art == AST_KNOTEN_ANWEISUNG_MIT && !anweisung->anweisung->mit.erledigt)
+        {
+            anweisung->anweisung->mit.erledigt = stufe == SEM_MIT_NACH_FÄLLEN;
+            sem_mit_analysieren(speicher, semantik, anweisung, true, stufe);
         }
     }
 }
@@ -691,6 +707,10 @@ sem_schranke_melden(
     SEM_datentyp_t* typ, SEM_datentyp_t* vertrag, BIS_text_t sonst)
 {
     SEM_datentyp_t* anderer = sem_vertrag_aus_anderer_einbindung(semantik, typ, vertrag);
+    if (anderer == NULL && sem_erbe_hindernis_melden(speicher, semantik, diagnostik, spanne, typ, vertrag))
+    {
+        return;
+    }
     if (anderer == NULL)
     {
         spf_diagnostik_melden_fehler_generik(speicher, diagnostik, spanne, sonst);

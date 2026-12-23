@@ -590,7 +590,7 @@ wb_selbst_methoden_schreiben(wb_selbst_bauer_t* b, n8* host, BIS_text_t schlüss
     for (n64 i = 0; i < bis_sf_anzahl(&quelle->impls); ++i)
     {
         SEM_impl_eintrag_t* imp = bis_sf_element(&quelle->impls, i);
-        if (imp->ist_generisch_vorlage || imp->verworfen || imp->ziel_typ == NULL ||
+        if (imp->ist_generisch_vorlage || imp->verworfen || imp->ziel_typ == NULL || imp->geerbt_feld.größe > 0 ||
             !bis_text_ist_gleich(schlüssel, wb_selbst_typ_text(sp, sem_datentyp_voll(imp->ziel_typ), true, 0)))
         {
             continue;

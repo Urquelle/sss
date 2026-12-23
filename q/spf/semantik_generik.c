@@ -980,7 +980,7 @@ sem_typ_implementiert_vertrag(SEM_t* semantik, SEM_datentyp_t* typ, SEM_datentyp
         return false;
     }
 
-    if (sem_impl_suchen(semantik, typ, vertrag) != NULL)
+    if (sem_impl_suchen(semantik, typ, vertrag) != NULL || sem_vertrag_erben(semantik, typ, vertrag) != NULL)
     {
         return true;
     }
@@ -1071,6 +1071,10 @@ sem_methode_für_typ_suchen(
     if (vertrag_filter != NULL)
     {
         SEM_impl_eintrag_t* imp = sem_impl_suchen(semantik, typ, vertrag_filter);
+        if (imp == NULL)
+        {
+            imp = sem_vertrag_erben(semantik, typ, vertrag_filter);
+        }
         if (imp != NULL)
         {
             SEM_impl_methode_t* m = sem_impl_methode_in_eintrag_suchen(imp, name);
@@ -1107,6 +1111,8 @@ sem_methode_für_typ_suchen(
     {
         SEM_impl_eintrag_t* imp = bis_sf_element(&semantik->impls, i);
         if (imp->ist_generisch_vorlage || imp->vertrag_typ == NULL || imp->ziel_typ == NULL) continue;
+        // `d/M()` findet geerbte Methoden über `d/basis`; hier überdeckten sie die eigenen
+        if (imp->geerbt_feld.größe > 0) continue;
         if (sem_datentyp_ist_gleich_nominal(imp->ziel_typ, typ))
         {
             SEM_impl_methode_t* m = sem_impl_methode_in_eintrag_suchen(imp, name);
@@ -1198,6 +1204,12 @@ sem_vertrag_methode_nach_name_suchen(
             weich_imp = imp;
         }
     }
+    // Erbt der Typ den Vertrag erst jetzt, noch einmal von vorn
+    if (weich_treffer == NULL && sem_vertrag_nach_name_erben(speicher, semantik, typ, vertrag_name))
+    {
+        return sem_vertrag_methode_nach_name_suchen(
+            speicher, semantik, typ, vertrag_name, vertrag_typ_arg0, implizit_arg0, methode_name, out_impl);
+    }
     if (out_impl != NULL) *out_impl = weich_imp;
     return weich_treffer;
 }
@@ -1234,6 +1246,24 @@ sem_assoz_typ_suchen(SEM_t* semantik, SEM_datentyp_t* typ, SEM_datentyp_t* vertr
                 if (bis_text_ist_gleich(at->name, name)) return at->datentyp;
             }
         }
+    }
+
+    // Von genau einer Basis geerbt
+    SEM_datentyp_t* geerbt = NULL;
+    for (g32 i = 0; i < sem_einbettung_feld_anzahl(typ); ++i)
+    {
+        SEM_datentyp_schablone_eigenschaft_t* feld = sem_einbettung_feld(typ, i);
+        SEM_datentyp_t* t = feld->ist_eingebettet
+            ? sem_assoz_typ_suchen(semantik, feld->datentyp, vertrag, name) : NULL;
+        if (t != NULL && geerbt != NULL)
+        {
+            return NULL;
+        }
+        geerbt = t != NULL ? t : geerbt;
+    }
+    if (geerbt != NULL)
+    {
+        return geerbt;
     }
 
     // Im Teilprogramm eines abhängigen `#wenn` fehlt das `impl`; der gebundene Typ stammt aus dem Hauptprogramm
@@ -1560,10 +1590,14 @@ sem_impl_eintrag_vorbereiten(
             SEM_impl_methode_t* gef_m = sem_impl_methode_in_eintrag_suchen(impl, vm->name);
             if (gef_m == NULL)
             {
-                if (vm->hat_standard_rumpf)
+                if (vm->hat_standard_rumpf || impl->geerbt_feld.größe > 0)
                 {
                     // Default-Methode aus dem Vertrag fuer diesen Typ klonen & vorbereiten!
                     SYN_knoten_t* klon = syn_knoten_klonen(speicher, vm->deklaration);
+                    if (impl->geerbt_feld.größe > 0)
+                    {
+                        sem_erbe_methode_füllen(speicher, semantik, impl, vertrag_sig_zone, klon, vm);
+                    }
                     BIS_text_t ir_name = sem_methode_ir_name_bilden(speicher, impl->ziel_typ, impl->vertrag_typ, vm->name);
 
                     BIS_Feld(SEM_datentyp_t*) params = bis_feld_zgr(speicher, sizeof(SEM_datentyp_t*));
@@ -1689,6 +1723,11 @@ sem_impl_eintrag_analysieren(
         return;
     }
     impl->ist_analysiert = true;
+    SPF_verzeichnis_t* vorher_verzeichnis = semantik->verzeichnis;
+    if (impl->geerbt_feld.größe > 0)
+    {
+        semantik->verzeichnis = NULL; // steht nicht im Quelltext
+    }
     SEM_zone_t* basis_zone = extra_zone != NULL
         ? extra_zone
         : (impl->modul_zone != NULL ? impl->modul_zone : semantik->global);
@@ -1745,6 +1784,7 @@ sem_impl_eintrag_analysieren(
     semantik->impl_rumpf_tiefe -= 1;
     semantik->aktuelle_vorlage = vorher_vorlage;
     semantik->beschriftet_aufrufe = vorher_beschriftet;
+    semantik->verzeichnis = vorher_verzeichnis;
 
     if (semantik->impl_rumpf_tiefe == 0 && !semantik->impl_nachholen && semantik->impl_vorbereitungen == 0 &&
         semantik->impl_ausstehend > 0)
@@ -1856,7 +1896,7 @@ sem_schranke_erfüllt(BIS_speicher_t* speicher, SEM_t* semantik, SEM_datentyp_t*
         }
         imp->wird_gesucht = false;
     }
-    return erg;
+    return erg || (!semantik->impls_erfasst && sem_erbe_absehbar(speicher, semantik, typ, vertrag));
 }
 
 static void
@@ -3466,6 +3506,7 @@ sem_alle_impls_vorbereiten(BIS_speicher_t* speicher, SEM_t* semantik)
             sem_impl_eintrag_vorbereiten(speicher, semantik, imp, NULL);
         }
     }
+    semantik->impls_erfasst = true;
 }
 
 // Die `#annahme` des Vertrags für den Zieltyp eines `impl`. Gemeldet wird am `impl`: dort steht der Typ, der
@@ -3540,7 +3581,8 @@ sem_super_verträge_prüfen(BIS_speicher_t* speicher, SEM_t* semantik)
         for (g32 s = 0; s < bis_feld_anzahl(supers); ++s)
         {
             SEM_datentyp_t* sv = *(SEM_datentyp_t**)bis_feld_zgr_element(supers, s);
-            if (sem_impl_suchen(semantik, imp->ziel_typ, sv) != NULL)
+            if (sem_impl_suchen(semantik, imp->ziel_typ, sv) != NULL ||
+                sem_vertrag_erben(semantik, imp->ziel_typ, sv) != NULL)
             {
                 continue;
             }

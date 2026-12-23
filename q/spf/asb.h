@@ -274,6 +274,7 @@ struct SYN_muster_knoten_t
     SPF_spanne_t spanne;
     struct SEM_datentyp_t* datentyp;
     SEM_symbol_t* symbol;
+    w32 ist_einbettung; // Schablonen-Muster aus geerbten Feldern (semantik_erbe.c), steht so nicht im Quelltext
 
     union
     {

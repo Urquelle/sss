@@ -5,6 +5,10 @@
 // in `versteckt/name` umgeschrieben wird — Absenkung und Backends kennen dadurch kein »mit«.
 // Ausnahme `mit umgebung…`: dort wird in `ziel/name` umgeschrieben, damit jeder Zugriff die
 // gerade gültige Umgebung liest.
+//
+// Typen (`mit Farbe.`): sichtbar werden die Fälle einer Variante sowie assoziierte Konstanten und Funktionen. Der
+// Alias steht für `versteckt_typ/name`. Auf Dateiebene kommen die Fälle vor den Signaturen dazu, der Rest erst, wenn
+// alle `impl` erfasst sind.
 
 // Schreibt einen Bezeichner, der für einen »mit«-Alias steht, in `basis/name` um
 static void
@@ -115,15 +119,63 @@ sem_mit_modul(SEM_mit_kontext_t* k, SEM_zone_t* zone)
     }
 }
 
+// Methoden, assoziierte Funktionen und Konstanten aus den `impl` von `datentyp`. Ohne `wert_basis` (das Ziel ist ein
+// Typ) keine Methoden; `geerbt`: ohne Funktionen, die `Ego` nennen (semantik_erbe.c)
 static void
-sem_mit_eingebettete(SEM_mit_kontext_t* k, SEM_datentyp_t* datentyp, SYN_knoten_t* wert_basis, g32 tiefe)
+sem_mit_impl_glieder(
+    SEM_mit_kontext_t* k, SEM_datentyp_t* datentyp, SYN_knoten_t* wert_basis, SYN_knoten_t* typ_basis, w32 geerbt)
+{
+    BIS_speicher_t* speicher = k->speicher;
+    SEM_t* semantik = k->semantik;
+    SPF_spanne_t spanne = k->anweisung->spanne;
+    if (datentyp->generik_vorlage != NULL)
+    {
+        sem_impl_für_typ_instanziieren(speicher, semantik, datentyp);
+    }
+    for (n64 i = 0; i < bis_sf_anzahl(&semantik->impls); ++i)
+    {
+        SEM_impl_eintrag_t* impl = bis_sf_element(&semantik->impls, i);
+        if (impl->ist_generisch_vorlage || impl->ziel_typ == NULL || impl->geerbt_feld.größe > 0 ||
+            !sem_datentyp_ist_gleich_nominal(impl->ziel_typ, datentyp))
+        {
+            continue;
+        }
+
+        for (n64 m = 0; m < bis_sf_anzahl(&impl->methoden); ++m)
+        {
+            SEM_impl_methode_t* methode = bis_sf_element(&impl->methoden, m);
+            if (methode->symbol == NULL || (methode->ist_methode && wert_basis == NULL) ||
+                (geerbt && !methode->ist_methode && sem_signatur_nennt_ego(methode->deklaration, false)))
+            {
+                continue;
+            }
+            SEM_symbol_t alias = sem_symbol_datentyp(
+                speicher, spanne, SYM_ROUTINE, SYM_BEHANDELT, methode->name, methode->symbol->datentyp);
+            alias.mit_basis = methode->ist_methode ? wert_basis : typ_basis;
+            sem_mit_einführen(k, methode->name, alias);
+        }
+
+        for (n64 c = 0; typ_basis != NULL && c < bis_sf_anzahl(&impl->assoziierte_konstanten); ++c)
+        {
+            SEM_impl_assoz_konst_t* konstante = bis_sf_element(&impl->assoziierte_konstanten, c);
+            SEM_symbol_t alias = sem_symbol_datentyp(
+                speicher, spanne, SYM_KONSTANTE, SYM_BEHANDELT, konstante->name, konstante->datentyp);
+            alias.mit_basis = typ_basis;
+            sem_mit_einführen(k, konstante->name, alias);
+        }
+    }
+}
+
+// Die Namen der eingebetteten Schablonen: der Zugriff `basis/name` findet den vollen Pfad selbst
+static void
+sem_mit_eingebettete(
+    SEM_mit_kontext_t* k, SEM_datentyp_t* datentyp, SYN_knoten_t* wert_basis, SYN_knoten_t* typ_basis, g32 tiefe)
 {
     if (tiefe > SEM_EINBETTUNG_MAX_TIEFE)
     {
         return;
     }
 
-    SPF_spanne_t spanne = k->anweisung->spanne;
     for (g32 i = 0; i < sem_einbettung_feld_anzahl(datentyp); ++i)
     {
         SEM_datentyp_schablone_eigenschaft_t* eingebettet = sem_einbettung_feld(datentyp, i);
@@ -133,42 +185,82 @@ sem_mit_eingebettete(SEM_mit_kontext_t* k, SEM_datentyp_t* datentyp, SYN_knoten_
         }
         SEM_datentyp_t* basis = eingebettet->datentyp;
 
-        for (g32 f = 0; f < sem_einbettung_feld_anzahl(basis); ++f)
+        for (g32 f = 0; wert_basis != NULL && f < sem_einbettung_feld_anzahl(basis); ++f)
         {
             SEM_datentyp_schablone_eigenschaft_t* feld = sem_einbettung_feld(basis, f);
             SEM_symbol_t alias = sem_symbol_datentyp(
-                k->speicher, spanne, SYM_VARIABLE, SYM_BEHANDELT, feld->name, feld->datentyp);
+                k->speicher, k->anweisung->spanne, SYM_VARIABLE, SYM_BEHANDELT, feld->name, feld->datentyp);
             alias.mit_basis = wert_basis;
             sem_mit_einführen(k, feld->name, alias);
         }
+        sem_mit_impl_glieder(k, basis, wert_basis, typ_basis, true);
+        sem_mit_eingebettete(k, basis, wert_basis, typ_basis, tiefe + 1);
+    }
+}
 
-        if (basis->generik_vorlage != NULL)
-        {
-            sem_impl_für_typ_instanziieren(k->speicher, k->semantik, basis);
-        }
-        for (n64 p = 0; p < bis_sf_anzahl(&k->semantik->impls); ++p)
-        {
-            SEM_impl_eintrag_t* impl = bis_sf_element(&k->semantik->impls, p);
-            if (impl->ist_generisch_vorlage || impl->ziel_typ == NULL ||
-                !sem_datentyp_ist_gleich_nominal(impl->ziel_typ, basis))
-            {
-                continue;
-            }
-            for (n64 m = 0; m < bis_sf_anzahl(&impl->methoden); ++m)
-            {
-                SEM_impl_methode_t* methode = bis_sf_element(&impl->methoden, m);
-                if (methode->symbol == NULL || !methode->ist_methode)
-                {
-                    continue; // assoziierte Funktionen der Basis werden nicht vererbt
-                }
-                SEM_symbol_t alias = sem_symbol_datentyp(
-                    k->speicher, spanne, SYM_ROUTINE, SYM_BEHANDELT, methode->name, methode->symbol->datentyp);
-                alias.mit_basis = wert_basis;
-                sem_mit_einführen(k, methode->name, alias);
-            }
-        }
+static BIS_text_t
+sem_mit_versteckter_name(SEM_mit_kontext_t* k)
+{
+    SYN_anweisung_t* a = k->anweisung->anweisung;
+    if (a->mit.versteckter_name.größe == 0)
+    {
+        a->mit.versteckter_name = sem_markierung_neu(k->speicher, k->semantik, bis_text("$mit"));
+    }
+    return a->mit.versteckter_name;
+}
 
-        sem_mit_eingebettete(k, basis, wert_basis, tiefe + 1);
+// Verstecktes Typsymbol als Basis für Fälle, assoziierte Funktionen und Konstanten
+static SYN_knoten_t*
+sem_mit_typ_basis(SEM_mit_kontext_t* k, SEM_datentyp_t* datentyp)
+{
+    BIS_text_t versteckt = sem_mit_versteckter_name(k);
+    char puffer[64];
+    snprintf(puffer, sizeof(puffer), "%.*s_typ", (int)versteckt.größe, (const char*)versteckt.daten);
+    BIS_text_t typ_name = sem_mit_text(k->speicher, puffer);
+    if (spf_sem_zone_symbol_suchen(k->semantik->zone, typ_name, false) == NULL)
+    {
+        SEM_symbol_t typ_symbol = *datentyp->symbol;
+        typ_symbol.name = typ_name;
+        typ_symbol.datentyp = datentyp;
+        sem_registrieren_symbol(k->speicher, k->semantik, k->semantik->zone, typ_name, &typ_symbol);
+    }
+    return syn_ausdruck_bezeichner(k->speicher, k->anweisung->spanne, typ_name);
+}
+
+// `mit Farbe.`: die Fälle einer Variante und was assoziiert ist, auch von eingebetteten Schablonen
+static void
+sem_mit_typ(SEM_mit_kontext_t* k, SEM_datentyp_t* datentyp, SEM_mit_stufe_e stufe)
+{
+    sem_datentyp_abschließen(k->speicher, k->semantik, datentyp->symbol, datentyp, false);
+    SYN_knoten_t* typ_basis = sem_mit_typ_basis(k, datentyp);
+    g32 fälle = datentyp->art == SPF_DATENTYP_ART_VARIANTE ? bis_feld_anzahl(datentyp->variante.einträge) : 0;
+    for (g32 i = 0; i < fälle; ++i)
+    {
+        SEM_datentyp_variante_eintrag_t* fall = bis_feld_zgr_element(datentyp->variante.einträge, i);
+        if (stufe == SEM_MIT_NACH_FÄLLEN)
+        {
+            bis_tabelle_setzen(k->speicher, k->eingeführt, fall->name, k->anweisung);
+            continue;
+        }
+        SEM_symbol_t* symbol = datentyp->symbol->zone != NULL
+            ? spf_sem_zone_symbol_suchen(datentyp->symbol->zone, fall->name, false) : NULL;
+        SEM_symbol_t alias = symbol != NULL ? *symbol : sem_symbol_datentyp(
+            k->speicher, k->anweisung->spanne, SYM_KONSTANTE, SYM_BEHANDELT, fall->name, datentyp);
+        alias.mit_basis = typ_basis;
+        alias.ist_mit_fall = true;
+        sem_mit_einführen(k, fall->name, alias);
+    }
+    if (stufe == SEM_MIT_NUR_FÄLLE)
+    {
+        return;
+    }
+    sem_mit_impl_glieder(k, datentyp, NULL, typ_basis, false);
+    sem_mit_eingebettete(k, datentyp, NULL, typ_basis, 0);
+    if (k->eingeführt->anzahl == 0 && bis_feld_anzahl(k->anweisung->anweisung->mit.auswahl) == 0)
+    {
+        sem_mit_fehler(k->speicher, k->semantik, k->anweisung->anweisung->mit.ziel->spanne,
+            "mit: Der Typ '%.*s' hat weder Fälle noch assoziierte Konstanten oder Funktionen; "
+            "Felder und Methoden macht ein Wert sichtbar.", datentyp->symbol->name);
     }
 }
 
@@ -192,11 +284,7 @@ sem_mit_schablone(SEM_mit_kontext_t* k, SEM_datentyp_t* datentyp, w32 ist_zeiger
     SPF_spanne_t spanne = knoten->spanne;
     SYN_knoten_t* ziel = knoten->anweisung->mit.ziel;
 
-    if (knoten->anweisung->mit.versteckter_name.größe == 0)
-    {
-        knoten->anweisung->mit.versteckter_name = sem_markierung_neu(speicher, semantik, bis_text("$mit"));
-    }
-    BIS_text_t versteckt = knoten->anweisung->mit.versteckter_name;
+    BIS_text_t versteckt = sem_mit_versteckter_name(k);
 
     SYN_knoten_t* wert_basis = ziel;
     if (!sem_mit_liest_umgebung(ziel))
@@ -238,55 +326,9 @@ sem_mit_schablone(SEM_mit_kontext_t* k, SEM_datentyp_t* datentyp, w32 ist_zeiger
         return;
     }
 
-    // Verstecktes Typsymbol als Basis für assoziierte Funktionen und Konstanten
-    char puffer[64];
-    snprintf(puffer, sizeof(puffer), "%.*s_typ", (int)versteckt.größe, (const char*)versteckt.daten);
-    BIS_text_t typ_name = sem_mit_text(speicher, puffer);
-    SEM_symbol_t typ_symbol = *datentyp->symbol;
-    typ_symbol.name = typ_name;
-    typ_symbol.datentyp = datentyp;
-    sem_registrieren_symbol(speicher, semantik, semantik->zone, typ_name, &typ_symbol);
-    SYN_knoten_t* typ_basis = syn_ausdruck_bezeichner(speicher, spanne, typ_name);
-
-    // Methoden, assoziierte Funktionen und Konstanten
-    if (datentyp->generik_vorlage != NULL)
-    {
-        sem_impl_für_typ_instanziieren(speicher, semantik, datentyp);
-    }
-    for (n64 i = 0; i < bis_sf_anzahl(&semantik->impls); ++i)
-    {
-        SEM_impl_eintrag_t* impl = bis_sf_element(&semantik->impls, i);
-        if (impl->ist_generisch_vorlage || impl->ziel_typ == NULL ||
-            !sem_datentyp_ist_gleich_nominal(impl->ziel_typ, datentyp))
-        {
-            continue;
-        }
-
-        for (n64 m = 0; m < bis_sf_anzahl(&impl->methoden); ++m)
-        {
-            SEM_impl_methode_t* methode = bis_sf_element(&impl->methoden, m);
-            if (methode->symbol == NULL)
-            {
-                continue;
-            }
-            SEM_symbol_t alias = sem_symbol_datentyp(
-                speicher, spanne, SYM_ROUTINE, SYM_BEHANDELT, methode->name, methode->symbol->datentyp);
-            alias.mit_basis = methode->ist_methode ? wert_basis : typ_basis;
-            sem_mit_einführen(k, methode->name, alias);
-        }
-
-        for (n64 c = 0; c < bis_sf_anzahl(&impl->assoziierte_konstanten); ++c)
-        {
-            SEM_impl_assoz_konst_t* konstante = bis_sf_element(&impl->assoziierte_konstanten, c);
-            SEM_symbol_t alias = sem_symbol_datentyp(
-                speicher, spanne, SYM_KONSTANTE, SYM_BEHANDELT, konstante->name, konstante->datentyp);
-            alias.mit_basis = typ_basis;
-            sem_mit_einführen(k, konstante->name, alias);
-        }
-    }
-
-    // Eingebettete Schablonen: der Zugriff `versteckt/name` findet den vollen Pfad selbst
-    sem_mit_eingebettete(k, datentyp, wert_basis, 0);
+    SYN_knoten_t* typ_basis = sem_mit_typ_basis(k, datentyp);
+    sem_mit_impl_glieder(k, datentyp, wert_basis, typ_basis, false);
+    sem_mit_eingebettete(k, datentyp, wert_basis, typ_basis, 0);
 }
 
 // Ein Name der Auswahlliste meint ein Mitglied des Ziels: Modulname, Feld oder Methode
@@ -334,8 +376,31 @@ sem_mit_auswahl_verweisen(SEM_t* semantik, SYN_knoten_t* ziel, BIS_text_t name, 
     }
 }
 
+// Der Typ, den `Farbe` oder `Modul/Farbe` nennt, sonst NULL; schlägt nur nach
+static SEM_symbol_t*
+sem_mit_typ_suchen(SEM_t* semantik, const SYN_knoten_t* ziel)
+{
+    SEM_symbol_t* erg = NULL;
+    if (ziel != NULL && ziel->art == AST_KNOTEN_AUSDRUCK_BEZEICHNER)
+    {
+        erg = spf_sem_zone_symbol_suchen(semantik->zone, ziel->ausdruck->bezeichner.wert, true);
+    }
+    else if (ziel != NULL && ziel->art == AST_KNOTEN_AUSDRUCK_EIGENSCHAFT &&
+        ziel->ausdruck->eigenschaft.basis->art == AST_KNOTEN_AUSDRUCK_BEZEICHNER)
+    {
+        const SEM_symbol_t* modul = spf_sem_zone_symbol_suchen(
+            semantik->zone, ziel->ausdruck->eigenschaft.basis->ausdruck->bezeichner.wert, true);
+        if (modul != NULL && modul->art == SYM_MODUL && modul->zone != NULL)
+        {
+            erg = sem_modul_symbol(modul->zone, ziel->ausdruck->eigenschaft.eigenschaft->ausdruck->bezeichner.wert);
+        }
+    }
+    return erg != NULL && erg->art == SYM_DATENTYP ? erg : NULL;
+}
+
 static void
-sem_mit_analysieren(BIS_speicher_t* speicher, SEM_t* semantik, SYN_knoten_t* knoten, w32 auf_dateiebene)
+sem_mit_analysieren(
+    BIS_speicher_t* speicher, SEM_t* semantik, SYN_knoten_t* knoten, w32 auf_dateiebene, SEM_mit_stufe_e stufe)
 {
     SYN_knoten_t* ziel = knoten->anweisung->mit.ziel;
     if (ziel == NULL)
@@ -347,10 +412,10 @@ sem_mit_analysieren(BIS_speicher_t* speicher, SEM_t* semantik, SYN_knoten_t* kno
     if (auf_dateiebene && ziel->art == AST_KNOTEN_AUSDRUCK_BEZEICHNER)
     {
         SEM_symbol_t* s = spf_sem_zone_symbol_suchen(semantik->zone, ziel->ausdruck->bezeichner.wert, true);
-        if (s != NULL && s->art != SYM_MODUL)
+        if (s != NULL && s->art != SYM_MODUL && s->art != SYM_DATENTYP)
         {
             sem_mit_fehler(speicher, semantik, ziel->spanne,
-                "mit: Auf Dateiebene sind nur Module erlaubt, '%.*s' ist keines.", s->name);
+                "mit: Auf Dateiebene sind nur Module und Typen erlaubt, '%.*s' ist keines von beiden.", s->name);
             return;
         }
     }
@@ -384,18 +449,38 @@ sem_mit_analysieren(BIS_speicher_t* speicher, SEM_t* semantik, SYN_knoten_t* kno
         }
 
         w32 ist_typname = ziel->symbol != NULL && ziel->symbol->art == SYM_DATENTYP;
-        if (auf_dateiebene || ist_typname || datentyp == NULL ||
+        w32 hat_glieder = datentyp != NULL && datentyp->symbol != NULL && !ist_zeiger &&
+            (datentyp->art == SPF_DATENTYP_ART_VARIANTE || sem_einbettung_ist_verbund(datentyp));
+        if (ist_typname && hat_glieder && !datentyp->ist_generisch_vorlage)
+        {
+            sem_mit_typ(&k, datentyp, stufe);
+            if (stufe == SEM_MIT_NUR_FÄLLE)
+            {
+                return; // die Auswahl prüft der zweite Durchgang
+            }
+        }
+        else if (ist_typname)
+        {
+            spf_diagnostik_melden_fehler_mit(speicher, semantik->diagnostik, ziel->spanne,
+                bis_text(datentyp != NULL && datentyp->ist_generisch_vorlage
+                    ? "mit: Der Typ ist generisch; ein Name für eine Ausprägung hilft: 'OptG || typ = Option[G32].'"
+                    : "mit erwartet als Typ eine Variante, Schablone oder Vereinigung."));
+            return;
+        }
+        else if (auf_dateiebene || datentyp == NULL ||
             (datentyp->art != SPF_DATENTYP_ART_SCHABLONE && datentyp->art != SPF_DATENTYP_ART_VEREINIGUNG))
         {
             spf_diagnostik_melden_fehler_mit(
                 speicher, semantik->diagnostik, ziel->spanne,
                 bis_text(auf_dateiebene
-                    ? "mit: Auf Dateiebene sind nur Module erlaubt."
-                    : "mit erwartet ein Modul oder einen Wert bzw. Zeiger vom Typ einer Schablone oder Vereinigung."));
+                    ? "mit: Auf Dateiebene sind nur Module und Typen erlaubt."
+                    : "mit erwartet ein Modul, einen Typ oder einen Wert bzw. Zeiger vom Typ einer Schablone oder Vereinigung."));
             return;
         }
-
-        sem_mit_schablone(&k, datentyp, ist_zeiger);
+        else
+        {
+            sem_mit_schablone(&k, datentyp, ist_zeiger);
+        }
     }
 
     // Jeder ausgewählte Name muss existieren
@@ -419,6 +504,26 @@ sem_mit_analysieren(BIS_speicher_t* speicher, SEM_t* semantik, SYN_knoten_t* kno
             sem_mit_auswahl_verweisen(semantik, ziel, name, a->spanne);
         }
     }
+}
+
+// Nach `mit Farbe.` sieht `Rot => …` aus wie der Fall, bände aber eine Variable und passte auf alles
+static w32
+sem_mit_fall_im_muster_melden(
+    BIS_speicher_t* speicher, SEM_t* semantik, const SYN_muster_knoten_t* muster, const SEM_datentyp_t* datentyp)
+{
+    BIS_text_t name = muster->bindung.name;
+    const SEM_symbol_t* symbol = spf_sem_zone_symbol_suchen(semantik->zone, name, true);
+    if (symbol == NULL || !symbol->ist_mit_fall || datentyp->art != SPF_DATENTYP_ART_VARIANTE ||
+        sem_datentyp_variante_suchen((SEM_datentyp_t*)datentyp, name) < 0)
+    {
+        return false;
+    }
+    char text[512];
+    snprintf(text, sizeof(text),
+        "mit: Ein bloßer Name im Muster bindet eine Variable und passt auf alles; der Fall heißt hier »/%.*s«.",
+        (int)name.größe, (const char*)name.daten);
+    spf_diagnostik_melden_fehler_mit(speicher, semantik->diagnostik, muster->spanne, sem_mit_text(speicher, text));
+    return true;
 }
 
 // Prüft, ob ein Vertrag `name` heißt oder `name` als Obervertrag besitzt

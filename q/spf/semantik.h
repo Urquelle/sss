@@ -103,6 +103,7 @@ struct SEM_impl_eintrag_t
     w32 verworfen; // wie bei den Routinen-Ausprägungen
     w32 super_geprüft; // Super-Verträge und `#annahme` des Vertrags geprüft, auch bei aus Modulen übernommenen
     SEM_zone_t* vertrag_zone; // Modul des Vertrags, dazu `Ego` und dessen Typargumente
+    BIS_text_t geerbt_feld; // aus der Einbettung `mit geerbt_feld | Basis.` (semantik_erbe.c), sonst leer
     w32 ist_closure;  // namenlose Schablone eines Lambdas (semantik_closure.c)
     w32 nur_signatur; // die Rümpfe sind noch ungeprüft: ein Aufruf bricht ab (semantik_import.c)
     // Ausprägung, deren Rümpfe noch zu prüfen sind, weil sie beim Vorbereiten eines `impl` entstand
@@ -259,6 +260,7 @@ struct SEM_t
     BIS_tabelle_t* monomorph_impl_cache;
     g32 impl_vorbereitungen; // laufende `sem_impl_eintrag_vorbereiten`: solange keine Rümpfe prüfen
     g32 impl_ausstehend;     // Einträge mit `rumpf_ausstehend`
+    w32 impls_erfasst;       // alle `impl` der Dateiebene sind vorbereitet: ab jetzt lassen sich Verträge erben
     w32 generik_endlos;      // gemeldet; danach entstehen keine tiefen Ausprägungen mehr
     g32 layout_kette;        // ineinander laufende Abarbeitungen in sem_layout_beenden
     SEM_datentyp_t* umgebung_typ;

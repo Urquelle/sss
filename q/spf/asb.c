@@ -1828,6 +1828,7 @@ syn_muster_knoten_klonen(BIS_speicher_t* speicher, SYN_muster_knoten_t* m, w32 i
         } break;
         case SYN_MUSTER_SCHABLONE:
         {
+            k->ist_einbettung = m->ist_einbettung;
             k->schablone.typ_name = m->schablone.typ_name;
             k->schablone.hat_rest = m->schablone.hat_rest;
             k->schablone.felder = bis_feld_zgr(speicher, sizeof(SYN_muster_feld_t));

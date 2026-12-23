@@ -57,6 +57,7 @@ x64_prüfer_alle_prüfungen_ausführen(
     x64_prüfer_prüfung_ausführen(schöpfer, prüfer, bis_text("x64 #ausgabe: strukturierte Debug-Ausgabe VM vs. nativ (-O0/-O2)"), x64_prüfer_debug_ausgabe_parität_prüfen, ausgabe);
     x64_prüfer_prüfung_ausführen(schöpfer, prüfer, bis_text("x64 Stufe 1 & H1/H2/H3/H5 nativ vs. VM (-O0/-O2)"), x64_prüfer_stdlib_stufe1_parität_prüfen, ausgabe);
     x64_prüfer_prüfung_ausführen(schöpfer, prüfer, bis_text("x64 mit-Block (MitRahmen) nativ vs. VM (-O0/-O2)"), x64_prüfer_mit_block_parität_prüfen, ausgabe);
+    x64_prüfer_prüfung_ausführen(schöpfer, prüfer, bis_text("x64 Einbettung: geerbte Verträge, Assoziiertes, Muster & »mit Farbe.« nativ vs. VM (-O0/-O2)"), x64_prüfer_einbettung_parität_prüfen, ausgabe);
     x64_prüfer_prüfung_ausführen(schöpfer, prüfer, bis_text("x64 Vereinigungen nativ vs. VM (-O0/-O2)"), x64_prüfer_vereinigung_parität_prüfen, ausgabe);
     x64_prüfer_prüfung_ausführen(schöpfer, prüfer, bis_text("x64 Typkonstanten nativ vs. VM (-O0/-O2)"), x64_prüfer_typkonstanten_parität_prüfen, ausgabe);
     x64_prüfer_prüfung_ausführen(schöpfer, prüfer, bis_text("x64 Volle VM-Parität auf 12 Beispielprogrammen in d/"), x64_prüfer_alle_beispiele_parität_prüfen, ausgabe);
@@ -1766,6 +1767,134 @@ x64_prüfer_mit_block_parität_prüfen(SPF_schöpfer_t* schöpfer, X64_Prüfer* 
         TEST_ANNAHME_TXTGL(vm_str, nat_str, "mit-Block native Ausgabe muss exakt der VM entsprechen");
         TEST_ANNAHME_TXTGL("+1 +3 -4 F -1 +10 +20 -21 -10 +31 -31 +32 -32 D -50 G -60 \n", nat_str,
             "mit-Block erwartete LIFO-Ausgabe");
+    }
+
+    bis_speicher_arena_zerstören(&sp);
+    return prüfung_ergebnis_erfolg();
+}
+
+Prüfung_Ergebnis
+x64_prüfer_einbettung_parität_prüfen(SPF_schöpfer_t* schöpfer, X64_Prüfer* prüfer)
+{
+    (void)prüfer;
+    const char* quelle =
+        "#import \"std/kern.sss\".\n"
+        "EA || #import \"std/ea.sss\".\n"
+        "Benannt || vertrag { MAX | G32. Name || (*ego) -> G32. Doppelt || (*ego) -> G32 { ergo ego/Name() * 2. } }\n"
+        "Unter || vertrag | Benannt { Mehr || (*ego) -> G32 { ergo ego/Name() + 1. } }\n"
+        "Viel || vertrag\n"
+        "{\n"
+        "    F || (*ego; n | G32 = 7; rest | ..G32) -> (G32; G32).\n"
+        "    W || (ego) -> G32.\n"
+        "    Null || (*ego; ?T | typ) -> T.\n"
+        "}\n"
+        "Basis || schablone { x | G32. y | G32. }\n"
+        "impl Benannt für Basis\n"
+        "{\n"
+        "    MAX | G32 = 9.\n"
+        "    Name || (*ego) -> G32 { ergo ego/x. }\n"
+        "    Doppelt || (*ego) -> G32 { ergo ego/x * 100. }\n"
+        "}\n"
+        "impl Viel für Basis\n"
+        "{\n"
+        "    F || (*ego; n | G32 = 7; rest | ..G32) -> (G32; G32) { ergo ego/x + n; G32(rest/länge). }\n"
+        "    W || (ego) -> G32 { ergo ego/y. }\n"
+        "    Null || (*ego; ?T | typ) -> T { erg | T. ergo erg. }\n"
+        "}\n"
+        "impl Gleich für Basis { IstGleich || (*ego; andere | *Ego) -> Bool { ergo ego/x == andere/x. } }\n"
+        "impl MultiplizierbarMit[G32] für Basis { Ausgabe | typ = G32. MultipliziereMit || (*ego; n | G32) -> G32 { ergo ego/x * n. } }\n"
+        "impl Basis { STD | G32 = 5. Summe || (a | G32; b | G32) -> G32 { ergo a + b. } }\n"
+        "Mitte || schablone { w | G32. mit basis | Basis. }\n"
+        "Ab || schablone { mit mitte | Mitte. z | G32. }\n"
+        "impl Unter für Ab { }\n"
+        "Eigen || schablone { mit basis | Basis. z | G32. }\n"
+        "impl Benannt für Eigen { MAX | G32 = 1. Name || (*ego) -> G32 { ergo 1000 + ego/z. } }\n"
+        "Zeig || (b | *dyn Benannt) -> G32 { ergo b/Name() + b/Doppelt(). }\n"
+        "Schranke || (b | *?T | Benannt) -> G32 { ergo b/Name() + T/MAX. }\n"
+        "Viele || (v | *?T | Viel) { a; b |= v/F(2; 3; 4). c; d |= v/F(). EA/Ausgabe(»{} {} {} {} {} {}\\n«; a; b; c; d; v/W(); v/Null(G32)). }\n"
+        "Reihe || schablone { bis | G32. jetzt | G32. }\n"
+        "impl Iterator für Reihe\n"
+        "{\n"
+        "    Element | typ = G32.\n"
+        "    Nächstes || (*ego) -> Option[G32]\n"
+        "    {\n"
+        "        wenn ego/jetzt >= ego/bis { ergo /Nichts. }\n"
+        "        ego/jetzt = ego/jetzt + 1.\n"
+        "        ergo /Etwas(ego/jetzt).\n"
+        "    }\n"
+        "}\n"
+        "Benannte || schablone { mit reihe | Reihe. name | Text. }\n"
+        "Box[T] || schablone { w | T. }\n"
+        "Lesbar[T] || vertrag { Setze || (*ego; w | T) -> T. }\n"
+        "impl[T] Lesbar[T] für Box[T] { Setze || (*ego; w | T) -> T { ego/w = w. ergo ego/w. } }\n"
+        "Fach[T] || schablone { mit box | Box[T]. n | G32. }\n"
+        "Leg || (l | *dyn Lesbar[G32]) -> G32 { ergo l/Setze(11). }\n"
+        "Muster || (a | Ab) -> G32\n"
+        "{\n"
+        "    ergo weiche a { { /x = 2; .. } => 20. { /x; /w = 1; .. } => x * 7. _ => 0. }.\n"
+        "}\n"
+        "Farbe || variante { Rot. Grün. Kreis | G32. Rechteck | { b | G32. h | G32. }. }\n"
+        "impl Farbe { FEST | G32 = 42. Neu || (n | G32) -> Farbe { ergo Farbe/Kreis(n). } }\n"
+        "mit Farbe.\n"
+        "Zahl || (f | Farbe = Rot) -> G32\n"
+        "{\n"
+        "    ergo weiche f { /Rot => 1. /Grün => 2. /Kreis(r) => r. /Rechteck { /b = b; /h = h } => b * h. }.\n"
+        "}\n"
+        "Ausführen || () -> G32\n"
+        "{\n"
+        "    a | Ab = { /x = 3; /y = 5; /w = 1; /z = 4 }.\n"
+        "    e | Eigen = { /x = 3; /y = 5; /z = 4 }.\n"
+        "    EA/Ausgabe(»{} {} {} {}\\n«; Zeig(&a); Schranke(&a); Zeig(&e); Schranke(&e)).\n"
+        "    EA/Ausgabe(»{} {} {} {}\\n«; a/Doppelt(); a/Mehr(); Benannt/Name(&a); Ab/MAX + Ab/STD + Ab/Summe(1; 2)).\n"
+        "    Viele(&a).\n"
+        "    b |= a. b/z = 9.\n"
+        "    EA/Ausgabe(»{} {} {}\\n«; a == b; a != b; a * 14).\n"
+        "    r | Benannte = { /bis = 3; /name = »r« }.\n"
+        "    für i | r { EA/Ausgabe(»{} «; i). }\n"
+        "    f | Fach[G32] = { /w = 6; /n = 1 }.\n"
+        "    EA/Ausgabe(»{} {} {}\\n«; Leg(&f); f/w; Muster(a)).\n"
+        "    EA/Ausgabe(»{} {} {} {} {} {}\\n«; Zahl(); Zahl(Grün); Zahl(Kreis(5)); Zahl(Rechteck { /b = 3; /h = 4 }); FEST; Zahl(Neu(6))).\n"
+        "    ergo 0.\n"
+        "}\n";
+
+    BIS_speicher_t sp = bis_speicher_arena(BIS_SPEICHER_MERKMAL_0);
+    SPF_opt_stufe_e stufen[2] = { SPF_OPT_STUFE_O0, SPF_OPT_STUFE_O2 };
+    for (g32 si = 0; si < 2; ++si)
+    {
+        SPF_ir_modul_t* modul = qs_x64_text_zu_ir(
+            &sp, schöpfer->bs, bis_text("e2e_x64_einbettung.sss"), bis_text((char*)quelle),
+            SPF_SICHERHEIT_DEBUG, stufen[si]);
+        TEST_ANNAHME_IST_NICHT_NULL(modul, "Einbettung x64-IR fehlgeschlagen");
+
+        SPF_backend_t vm = spf_vm_backend();
+        void* vm_prog = vm.Übersetzen(&sp, modul, NULL);
+        TEST_ANNAHME_IST_NICHT_NULL(vm_prog, "Einbettung VM-Übersetzung fehlgeschlagen");
+        SPF_ausgabe_puffer_t vm_buf;
+        bis_sf_init(&vm_buf);
+        SPF_fremd_t* fremd = spf_fremd_erstellen(&sp);
+        SPF_backend_optionen_t opt = { .ausgabe = NULL, .ausgabe_puffer = &vm_buf, .fremd = fremd };
+        SPF_backend_ergebnis_t vm_erg = vm.Ausführen(&sp, vm_prog, bis_text("Ausführen"), opt);
+        spf_fremd_freigeben(fremd);
+        TEST_ANNAHME(vm_erg.erfolgreich, "Einbettung VM-Ausführung fehlgeschlagen");
+        char vm_str[512];
+        n64 vn = bis_sf_anzahl(&vm_buf);
+        for (n64 i = 0; i < vn && i < sizeof(vm_str) - 1; ++i) vm_str[i] = bis_sf_wert(&vm_buf, i);
+        vm_str[vn < sizeof(vm_str) ? vn : sizeof(vm_str) - 1] = '\0';
+
+        g32 nat_code = -1;
+        char nat_str[512];
+#if defined(_WIN32) || defined(WIN32)
+        const char* exe = "e/qs_x64_einbettung.exe";
+#else
+        const char* exe = "e/qs_x64_einbettung";
+#endif
+        TEST_ANNAHME(
+            qs_x64_nativ_bauen_und_ausführen(&sp, &schöpfer->bs, modul, exe, &nat_code, nat_str, (g64)sizeof(nat_str)),
+            "Einbettung natives Bauen/Ausführen fehlgeschlagen");
+        TEST_ANNAHME_GL_G32(0, nat_code, "Einbettung natives Executable muss 0 liefern");
+        TEST_ANNAHME_TXTGL(vm_str, nat_str, "Einbettung native Ausgabe muss exakt der VM entsprechen");
+        TEST_ANNAHME_TXTGL("303 12 3012 1005\n300 4 3 17\n5 2 10 0 5 0\nwahr unwahr 42\n1 2 3 11 11 21\n1 2 5 12 42 6\n", nat_str,
+            "Einbettung: falsche Ausgabe");
     }
 
     bis_speicher_arena_zerstören(&sp);

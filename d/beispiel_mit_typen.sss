@@ -1,0 +1,63 @@
+## Beispielprogramm: »mit« auf Varianten und anderen Typen
+## Aufruf: e/sss d/beispiel_mit_typen.sss
+
+Farbe || variante { Rot. Grün. Blau. }
+
+Form || variante
+{
+    Leer.
+    Kreis | G32.
+    Rechteck | { breite | G32. höhe | G32. }.
+}
+
+impl Farbe
+{
+    ANZAHL | G32 = 3.
+}
+
+## Auf Dateiebene: gilt in dieser Datei, Importeure sehen die Namen nicht
+mit Farbe.
+
+Vorrat || schablone { farbe | Farbe. menge | G32. }
+
+Rang || (farbe | Farbe = Rot) -> G32
+{
+    ergo weiche farbe
+    {
+        /Rot => 1.                  ## im Muster weiter mit »/«: ein bloßer Name bindet eine Variable
+        /Grün => 2.
+        /Blau => 3.
+    }.
+}
+
+Fläche || (form | Form) -> G32
+{
+    ergo weiche form
+    {
+        /Leer => 0.
+        /Kreis(radius) => 3 * radius * radius.
+        /Rechteck { /breite = b; /höhe = h } => b * h.
+    }.
+}
+
+Ausführen || () -> G32
+{
+    v | Vorrat = { /farbe = Grün; /menge = 5 }.
+    annahme(Rang() == 1 ∧ Rang(Blau) == ANZAHL).
+    wenn v/farbe == Grün { #ausgabe »grün« }
+
+    ## Im Block: gilt bis zum Blockende
+    {
+        mit Form.
+        annahme(Fläche(Leer) == 0 ∧ Fläche(Kreis(2)) == 12).
+        annahme(Fläche(Rechteck { /breite = 3; /höhe = 4 }) == 12).
+    }
+
+    ## Nur einzelne Fälle; »Kreis« bleibt frei
+    {
+        mit Form/{Leer}.
+        Kreis | G32 = 5.
+        annahme(Fläche(Leer) + Kreis == 5).
+    }
+    ergo 0.
+}

@@ -137,7 +137,7 @@ _Avoid_: res, return
 Erschöpfender Musterabgleich (Pattern Matching) als Ausdruck und Anweisung mit `sonst`, `*`-Wildcards, `∨`-OR-Mustern, `wenn`-Guards, `als`-Gesamtwert-Bindings, Bereichen (`..`, `..=`), Schablonen-/Varianten-Destrukturierung sowie `wenn`/`solange`-Kurzformen. Schlüsselwörter können per `@<name>` als Bezeichner genutzt werden.
 
 **mit**:
-Macht die Namen einer Schablone (Felder, Methoden, Konstanten) oder eines Moduls als Aliase im aktuellen Gültigkeitsbereich sichtbar: als Anweisung (`mit p.`, mit Auswahl `mit p/{x; y}.`), vor Parametern (`(mit p | *Punkt)`) und auf Dateiebene für Module. Namenskonflikte sind Fehler.
+Macht die Namen einer Schablone (Felder, Methoden, Konstanten), eines Moduls oder eines Typs (`mit Farbe.`: Fälle der Variante, assoziierte Konstanten und Funktionen) als Aliase im aktuellen Gültigkeitsbereich sichtbar: als Anweisung (`mit p.`, mit Auswahl `mit p/{x; y}.`), vor Parametern (`(mit p | *Punkt)`) und auf Dateiebene für Module und Typen. Namenskonflikte sind Fehler. In Mustern wirkt es nicht: dort bleibt es bei `/Rot`.
 _Avoid_: using, with
 
 **`mit`-Block (`MitRahmen`)** (`k/mit-block.md`):
@@ -149,7 +149,7 @@ Direktive `#einbetten »pfad«`, die zur Erstellungszeit eine unveränderliche S
 _Avoid_: include_bytes, embed
 
 **Einbettung** (`mit basis | Basis.` in einer Schablone):
-Felder und Instanzmethoden der Basis sind direkt erreichbar, `*Abgeleitet` gilt als `*Basis`, eigene Methoden überdecken statisch. Verträge, assoziierte Funktionen und Konstanten der Basis werden nicht vererbt.
+Felder und Instanzmethoden der Basis sind direkt erreichbar, `*Abgeleitet` gilt als `*Basis`, eigene Methoden überdecken statisch. Verträge der Basis gelten mit, außer sie nennen `Ego` anders als in `*Ego`-Parametern oder mehrere Basen erfüllen sie; assoziierte Konstanten und Funktionen ebenso, außer die Signatur nennt `Ego`. Ein eigenes `impl` geht vor.
 _Avoid_: Vererbung (als Sprachkonstrukt), Oberklasse, Unterklasse
 
 **#ausgabe**:

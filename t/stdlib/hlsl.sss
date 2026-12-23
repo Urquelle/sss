@@ -220,6 +220,9 @@ Prüfe || (shader | *dyn Shader; größe | N64)
     PrüfeQuelle(q).
 }
 
+## Erbt den Shader: Quelle und Uniforms kommen beide von `Alles`, auch wenn es nicht vorn liegt
+Verschoben || schablone { davor | Vek4. mit basis | Alles. }
+
 Ausführen || () -> G32
 {
     a | Alles = {}.
@@ -229,6 +232,11 @@ Ausführen || () -> G32
     f | Färben[2] = {}.
     f/farben[1] = { /x = 0,5 }.
     Prüfe(&f; 32).
+    v | Verschoben = {}.
+    Prüfe(&v; TypGröße(Alles)).
+    geerbt | *dyn Shader = &v.
+    eigen | *dyn Shader = &a.
+    annahme(geerbt/HlslQuelle() == eigen/HlslQuelle()).
     #ausgabe 1618
     ergo 0.
 }
