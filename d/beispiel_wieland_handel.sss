@@ -280,7 +280,7 @@ Beobachtungszeile || (ui | *Wieland; h | *Handelsplatz; nr | N64)
     wenn veränderung < 0,0 { farbton = /Gefahr. }
     mit ui/Kasten(k)
     {
-        mit ui/Spalte({ /breite = /Punkt(62,0); /abstand = 2,0 })
+        mit ui/Spalte({ /breite = /Punkt(96,0); /abstand = 2,0 })
         {
             mit ui/Zeile({ /abstand = 5,0; /quer = /Mitte })
             {
@@ -288,7 +288,7 @@ Beobachtungszeile || (ui | *Wieland; h | *Handelsplatz; nr | N64)
                 ## ein Punkt: davon liegt etwas im Depot
                 wenn p/bestand > 0 { ui/Abzeichenblatt({ /punkt = wahr; /art = /Akzent }). }
             }
-            ui/Textblatt(p/name; { /größe = 10,5; /ellipsis = wahr }; ui/Farbe(/TextGedämpft); { /breite = /Punkt(62,0) }).
+            ui/Textblatt(p/name; { /größe = 10,5; /ellipsis = wahr }; ui/Farbe(/TextGedämpft); { /breite = /Punkt(96,0) }).
         }
         funken | []D32 = BildFeld(ui; D32; FUNKEN).
         für j | N64(0)..FUNKEN { funken[j] = p/kerzen[p/kerzen/länge - FUNKEN + j]/ende. }
@@ -303,7 +303,7 @@ Beobachtungszeile || (ui | *Wieland; h | *Handelsplatz; nr | N64)
 
 Beobachtungsliste || (ui | *Wieland; h | *Handelsplatz)
 {
-    mit ui/Spalte({ /breite = /Punkt(258,0); /höhe = /Füllen; /innenabstand = 10,0; /abstand = 4,0; /quer = /Dehnen })
+    mit ui/Spalte({ /breite = /Punkt(292,0); /höhe = /Füllen; /innenabstand = 10,0; /abstand = 4,0; /quer = /Dehnen })
     {
         ui/Textblatt(»Beobachtungsliste«; { /rolle = /Mittel; /größe = 11,0 }; ui/Farbe(/TextGedämpft); { /innenabstand = 6,0 }).
         für nr | N64(0)..WERTE { Beobachtungszeile(ui; h; nr). }

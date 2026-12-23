@@ -265,7 +265,7 @@ wenn ui/AktionGewählt(nr) { … }
 
 | Maßnahme | Wirkung |
 |---|---|
-| Wieland rechnet Schrift nach dem Geviert (`SkalaEm`) | Angaben stimmen und passen zu CUI; Inter und Geist Mono stehen im richtigen Verhältnis |
+| Wieland rechnet Schrift nach dem Geviert (`Schriftbezug/Geviert`, *umgesetzt*) | Angaben stimmen und passen zu CUI; Inter und Geist Mono stehen im richtigen Verhältnis |
 | Felder, Auswahlfelder und Wähler bekommen `/RahmenStark`; Knöpfe behalten den leisen Rand | 3,03:1 hell, 3,31:1 dunkel; Felder und Knöpfe sind unterscheidbar |
 | Fokusring mit Abstand außerhalb des Elements, 2 Punkte breit, Farbe aus `SteuerAktiv` | gleicher Kontrast auf jeder Knopfart; Bernstein braucht dafür einen dunkleren Ton (heute 2,16) |
 | Eigenes Token `AkzentText`; `TextGedämpft`, Warnung und Gefahr etwas nachdunkeln; `GefahrVordergrund` statt festem Weiß | alle Paare aus 4.6 im Richtwert |
@@ -277,7 +277,7 @@ wenn ui/AktionGewählt(nr) { … }
 - Feste Breiten werden knapp. Der Platzhalter im Schlagwortfeld wird abgeschnitten (»Wort, Eingabeta«), in der Beobachtungsliste von »Handel« kürzen Namen früher.
 - Zeilen werden höher (16 statt 13 Punkte), es passt also etwas weniger auf eine Seite. Dagegen hilft die Dichte `/Kompakt` (6.8).
 
-Die Umstellung gehört nach `std/wieland/text.sss`. `Schrift/Skala` selbst bleibt, weil auch andere Module sie benutzen.
+*Umgesetzt mit `sss-h38z.6`.* `Schrift/bezug` sagt, was eine Größe misst: `/Höhe` (Standard, wie bisher) oder `/Geviert`; `Schriftsatz` stellt jede seiner Schriften auf `/Geviert`. So bleiben Messen, Rastern und Unterschneidung an einer Stelle, und andere Nutzer von `std/grafik/schrift` ändern sich nicht. `zeilenabstand` ist seitdem ein Vielfaches der Schriftgröße. Die knappen Breiten im Schlagwortfeld und in »Handel« sind behoben, ebenso die Ablagefläche und die Größe des Kalenders beim Wechsel der Ebene.
 
 ### 6.8 Anpassen
 

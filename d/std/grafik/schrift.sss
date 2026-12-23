@@ -195,6 +195,15 @@ SfCffInfo || schablone
     skala_y        | D32.
 }
 
+##* Was eine Größe in Pixeln bei einer Schrift misst
+Schriftbezug || variante(N8)
+{
+    ##* Die Höhe von der Oberlänge bis zur Unterlänge
+    Höhe.
+    ##* Das Geviert (em), wie in CSS und in Satzprogrammen: Verschiedene Schriften passen dann in der Größe zueinander
+    Geviert.
+}
+
 ##* Eine eingelesene TrueType- (.ttf) oder OpenType-Schriftart (.otf). `s/Freigeben()` gibt den Speicher zurück.
 Schrift || schablone
 {
@@ -203,6 +212,8 @@ Schrift || schablone
     gültig           | Bool.
     ist_cff          | Bool.
 
+    ##* Worauf sich `pixelhöhe` überall bezieht; vor dem ersten Rastern setzen
+    bezug            | Schriftbezug.
     einheiten_je_em  | N32.
     glyphen_anzahl   | N32.
     oberlänge        | G32.
@@ -877,12 +888,13 @@ impl Schrift
         ergo ego/einheiten_je_em.
     }
 
-    ##* Faktor von Schrifteinheiten nach Pixeln für `pixelhöhe` (Oberlänge bis Unterlänge)
+    ##* Faktor von Schrifteinheiten nach Pixeln für `pixelhöhe`, gemessen nach `bezug`: von der Oberlänge bis zur Unterlänge
+    ##* oder als Geviert
     Skala || (*ego; pixelhöhe | D32) -> D32
     {
         wenn ¬ego/gültig ∨ ¬(pixelhöhe > 0) { ergo 0. }
         spanne | G32 = ego/oberlänge - ego/unterlänge.
-        wenn spanne <= 0 { ergo pixelhöhe : D32(ego/einheiten_je_em). }
+        wenn spanne <= 0 ∨ ego/bezug == /Geviert { ergo pixelhöhe : D32(ego/einheiten_je_em). }
         ergo pixelhöhe : D32(spanne).
     }
 

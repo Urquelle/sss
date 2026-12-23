@@ -649,6 +649,16 @@ SchriftenPrüfen || ()
     emoji_breite; * |= satz/Maß(»😀«; &emoji; 1,0).
     annahme(emoji_breite > 8,0).
 
+    ## Größen messen das Geviert (sss-h38z.6): 100 Punkte Geist Mono sind je Zeichen 60 breit, Inter ist 121 hoch,
+    ## und `zeilenabstand` ist ein Vielfaches der Größe
+    fest | Textstil = { /rolle = /Festbreite; /größe = 100,0 }.
+    fest_breite; * |= satz/Maß(»mmmm«; &fest; 1,0).
+    annahme(Abs(fest_breite - 240,0) < 0,01).
+    fließ | Textstil = { /größe = 100,0 }.
+    annahme(satz/Zeilenhöhe(&fließ; 100,0) == 121,0).
+    fließ/zeilenabstand = 1,5.
+    annahme(satz/Zeilenhöhe(&fließ; 100,0) == 150,0).
+
     ## Buchstaben europäischer Sprachen kennt jede Textrolle selbst (sss-h38z.16)
     buchstaben | [14]N32 = { 7838; 223; 261; 322; 379; 345; 367; 337; 287; 305; 536; 539; 8804; 8800 }.   ## ẞßąłŻřůőğıȘț≤≠
     für c | buchstaben

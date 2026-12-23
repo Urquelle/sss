@@ -59,7 +59,7 @@ Reglerwerte || schablone
     dreh, fader, sterne, halbe | D32.
     kürzel | Tastenkürzel.
     d_geändert, f_geändert, s_geändert, h_geändert, k_geändert | Bool.
-    ablage | AblageErgebnis.
+    ablage, eng | AblageErgebnis.
 }
 
 ReglerBild || (ui | *Wieland; w | *Reglerwerte; skala | D32 = 1,0)
@@ -69,7 +69,8 @@ ReglerBild || (ui | *Wieland; w | *Reglerwerte; skala | D32 = 1,0)
         mit ui/Spalte({ /quer = /Anfang; /innenabstand = 8,0; /abstand = 8,0 })
         {
             w/k_geändert = ui/Kürzelrekorder(»Kürzel##k«; &w/kürzel; { /breite = /Punkt(240,0) }).
-            w/ablage = ui/Ablagefläche(»Ablage##a«; { /breite = /Punkt(300,0); /höhe = 60,0 }).
+            w/ablage = ui/Ablagefläche(»Ablage##a«; { /breite = /Punkt(300,0); /höhe = 100,0 }).
+            w/eng = ui/Ablagefläche(»Eng##e«; { /breite = /Punkt(300,0); /höhe = 40,0; /unterzeile = »Bilder« }).
         }
     }
 }
@@ -135,7 +136,10 @@ AblagePrüfen || (ui | *Wieland)
     ReglerBild(ui; &w).
     ReglerBild(ui; &w).
     fl | Rechteck = Fläche(ui; ui/Kennung(»Ablage##a«)).
-    annahme(Nahe(fl/breite; 300,0; 0,01) ∧ Nahe(fl/höhe; 60,0; 0,01)).
+    annahme(Nahe(fl/breite; 300,0; 0,01) ∧ Nahe(fl/höhe; 100,0; 0,01)).
+    ## braucht der Inhalt mehr als `höhe`, wächst die Fläche: Symbol 28, zwei Zeilen, zwei Abstände 6 und innen zweimal 16
+    eng | Rechteck = Fläche(ui; ui/Kennung(»Eng##e«)).
+    annahme(eng/höhe >= 28,0 + 2,0 * 14,0 + 12,0 + 32,0).
     annahme(¬w/ablage/abgelegt ∧ ¬w/ablage/geklickt).
     ## Dateien schweben darüber: die Fläche färbt sich
     ui/AblageÜber(fl/x + 10,0; fl/y + 10,0).

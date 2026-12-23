@@ -677,6 +677,12 @@ TtfPrüfen || ()
         k_ai | D32 = s/Unterschneidung(s/Glyphe(65); s/Glyphe(73); 20).
         PrüfeNahe(D64(k_ai); 0,0; »kein Kerning AI«; 0,01).
 
+        ## nach dem Geviert: 1000 Einheiten sind 40 Pixel, Oberlänge 800 also 32 und die Unterschneidung -4,8
+        s/bezug = /Geviert.
+        PrüfeNahe(D64(s/Skala(40)); 0,04; »Skala nach dem Geviert«; 0,0001).
+        PrüfeNahe(D64(s/Skala(40)); D64(s/SkalaEm(40)); »Skala wie SkalaEm«; 0,0001).
+        s/bezug = /Höhe.
+
         ## Textmaß mit Kerning und Zeilenumbruch
         b_av; h_av |= s/Textmaß(»AV«; 20).
         ## A=600, V=500, Kern=-120 -> 980 * 0,02 = 19,6

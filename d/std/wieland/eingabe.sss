@@ -778,8 +778,9 @@ impl Wieland
                     }
                     wenn ki/geklickt { entfernen = G64(j). }
                 }
+                ## ohne Breite füllt das Feld den Rest der Zeile und rückt erst unter 120 Punkten in die nächste
                 r | TextfeldErgebnis = ego/Textfeld(»eingabe«; &z/eingabe; {
-                    /größe = /Klein; /breite = /Punkt(110,0); /platzhalter = stil/platzhalter; /deaktiviert = ¬aktiv;
+                    /größe = /Klein; /platzhalter = stil/platzhalter; /deaktiviert = ¬aktiv;
                     /rahmenlos = wahr
                 }).
                 ## Komma und Eingabetaste schließen Wörter ab

@@ -148,7 +148,7 @@ AblageStil || schablone
 {
     ##* Standard: füllt die Breite
     breite | Maß.
-    ##* Höhe in Punkten (0: 120)
+    ##* Mindesthöhe in Punkten (0: 120); braucht der Inhalt mehr, wächst die Fläche
     höhe | D32.
     ##* Der Text in der Mitte (leer: »Dateien hierher ziehen oder klicken«)
     hinweis | Text.
@@ -726,7 +726,7 @@ impl Wieland
         hinweis | Text = stil/hinweis.
         wenn hinweis/länge == 0 { hinweis = »Dateien hierher ziehen oder klicken«. }
         k | Kastenstil = {
-            /art = /Spalte; /haupt = /Mitte; /quer = /Mitte; /breite = stil/breite; /höhe = /Punkt(höhe); /abstand = 6,0;
+            /art = /Spalte; /haupt = /Mitte; /quer = /Mitte; /breite = stil/breite; /min_höhe = höhe; /abstand = 6,0;
             /innenabstand = 16,0; /kennung = id; /interaktiv = aktiv; /fokussierbar = aktiv;
             /dekor = { /füllung = fläche; /rand_farbe = rand; /rand_breite = rb; /radius = t/radius_fläche }
         }.

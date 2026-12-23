@@ -27,6 +27,10 @@ Das Format orientiert sich an [Keep a Changelog](https://keepachangelog.com/de/1
 - **Wieland: Fußzeile im Dialog (`sss-h38z.2`):** Knöpfe in `mit d/Fuß() { … }` bleiben stehen, wenn der Inhalt darüber blättert. Eigene schwebende Komponenten ordnen sich mit `MeldeSchicht` und `SchichtSchließt` ein. Beispiel `d/beispiel_wieland_schichten.sss`.
 
 ### Geändert
+- **Wieland: Schriftgrößen messen das Geviert (em) wie in CSS (`sss-h38z.6`).** Bisher galt die Größe von der Oberlänge bis zur Unterlänge, 13 Punkte sahen deshalb wie 10 bis 11 aus. Text in Inter wird 21 % größer, in Geist Mono 30 %, Überschriften in Geist 14 %; Symbole bleiben gleich. Feste Breiten für Text sind durchzusehen.
+  - `Textstil/zeilenabstand` ist jetzt ein Vielfaches der Schriftgröße statt der Zeilenhöhe der Schrift, wie `line-height` in CSS.
+  - `Ablagefläche`: `höhe` ist eine Mindesthöhe, die Fläche wächst mit ihrem Inhalt. Das Eingabefeld im `Schlagwortfeld` füllt den Rest der Zeile statt fester 110 Punkte. Der Kalender behält auf jeder Ebene seine Größe, auch mit einer anderen Schrift.
+  - `std/grafik/schrift`: neues Feld `Schrift/bezug` (`Schriftbezug`: `/Höhe` wie bisher als Standard, `/Geviert`). Andere Programme ändern sich nicht.
 - **Wieland: Tasten nach einem Zeichen wirken im nächsten Einzelbild (`sss-h38z.3`).** Wer Text und danach etwa die Eingabetaste in ein Einzelbild einspeist, sieht die Wirkung der Taste erst im folgenden; `Animiert` fordert es an. So gilt immer die Reihenfolge, in der getippt wurde.
 - **Wieland: kleine Maler sind jetzt Closures über `MalerAus` (`sss-ifs8`).** Das Bild ändert sich nicht.
   - Weggefallen sind die Schablonen `BildInhalt`, `LadekreisInhalt`, `TippInhalt`, `AntwortLinie`, `FaltLinie`, `PlanLinie`, `AnteilMaler`, `RegisterInhalt`, `SeitenleistenInhalt`, `UnbestimmtInhalt`, `LeistenlinieInhalt`, `StrichelRing`, `KnotenKopfMaler`, `RingInhalt`, `PegelInhalt`, `WürfelMaler` und `KästchenInhalt`. Wer eine davon selbst benutzt hat, schreibt den Maler mit `MalerAus`.

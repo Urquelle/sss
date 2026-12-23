@@ -17,8 +17,10 @@ KALENDER_JAHR_ERSTES || 1.
 KALENDER_JAHR_LETZTES || 9999.
 ##* Höhe einer Zelle für Monat oder Jahr und Abstand der Reihen in Punkten: Die vier Reihen sind so hoch wie die Wochentage
 ##* und sechs Wochen, so behält das Menü auf jeder Ebene seine Größe
-KALENDER_ZELLHÖHE || 56,0.
-KALENDER_ZELLABSTAND || 9,0.
+KALENDER_ZELLHÖHE || 58,0.
+KALENDER_ZELLABSTAND || 7,0.
+##* Höhe der Zeile mit den Wochentagen, fest und damit unabhängig von Schrift und Skalierung
+KALENDER_WOCHENTAGE || 13,0.
 
 ##* Die Kennung der Zelle von `tag` in einem Kalender-Menü; `basis` ist die Kennung des Wählers
 KalenderTagKennung || (basis | Kennung; tag | Datum) -> Kennung
@@ -636,7 +638,7 @@ impl Wieland
             für w | 0..7
             {
                 ego/Textblatt(WochentagKurz(G32(w)); { /größe = t/text_xs; /ausrichtung = /Mitte };
-                              ego/Farbe(/TextGedämpft); { /breite = /Punkt(36,0) }).
+                              ego/Farbe(/TextGedämpft); { /breite = /Punkt(36,0); /höhe = /Punkt(KALENDER_WOCHENTAGE) }).
             }
         }
         ## die Tage

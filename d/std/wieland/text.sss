@@ -87,9 +87,9 @@ Textausrichtung || variante(N8)
 Textstil || schablone
 {
     rolle | Schriftrolle.
-    ##* Schriftgröße in Punkten; 0 oder weniger bedeutet 13
+    ##* Schriftgröße in Punkten, gemessen als Geviert (em) wie in CSS; 0 oder weniger bedeutet 13
     größe | D32.
-    ##* Faktor für den Zeilenabstand; 0 oder weniger nimmt den der Schrift
+    ##* Zeilenabstand als Vielfaches der Schriftgröße wie `line-height` in CSS; 0 oder weniger nimmt den der Schrift
     zeilenabstand | D32.
     ausrichtung | Textausrichtung.
     ##* Zeilen brechen an Wortgrenzen um, wenn die Breite nicht reicht
@@ -273,6 +273,7 @@ impl Schriftsatz
     {
         s; f |= Schrift/Lese(daten; ego/wirt).
         wenn f/IstNio() { ergo 0; f. }
+        s/bezug = /Geviert.
         z; * |= Anfordern(Schrift; ego/wirt).
         weiche z
         {
@@ -423,12 +424,12 @@ impl Schriftsatz
         ergo ego/schriften[ego/rollen[RollenStelle(rolle)]]/Metrik(pixelhöhe).
     }
 
-    ##* Höhe einer Zeile in Pixeln: die der Schrift mal `zeilenabstand` (0: so, wie die Schrift es will), ganzzahlig
+    ##* Höhe einer Zeile in Pixeln: die Schriftgröße mal `zeilenabstand` (0: so, wie die Schrift es will), ganzzahlig
     Zeilenhöhe || (*ego; stil | *Textstil; pixelhöhe | D32) -> D32
     {
         m | Schriftmetrik = ego/Metrik(stil/rolle; pixelhöhe).
         h | D32 = m/zeilenhöhe.
-        wenn stil/zeilenabstand > 0,0 { h = h * stil/zeilenabstand. }
+        wenn stil/zeilenabstand > 0,0 { h = pixelhöhe * stil/zeilenabstand. }
         h = Boden(h + 0,5).
         wenn h < 1,0 { h = 1,0. }
         ergo h.
