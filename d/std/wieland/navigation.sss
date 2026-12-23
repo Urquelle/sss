@@ -100,11 +100,13 @@ impl Wieland
                 /Nichts => {}
             }
         }
-        ## Linie rechts und die gleitende Hervorhebung; der Gleiter liegt relativ zum ganzen Kasten
-        maler |= MalerAus(ego; (z | *Zeichner; innen | Rechteck) mit (gleiter; linie = ego/Farbe(/RahmenLeise))
+        ## Linie am Ende (rechts, von rechts nach links links) und die gleitende Hervorhebung; der Gleiter liegt relativ zum ganzen Kasten
+        maler |= MalerAus(ego; (z | *Zeichner; innen | Rechteck) mit (gleiter; linie = ego/Farbe(/RahmenLeise); rnl = ego/IstRnl())
         {
             r | Rechteck = Außenrechteck(innen; Ränder/Gleich(8,0)).
-            z/Voll({ /x = r/x + r/breite - 1,0; /y = r/y; /breite = 1,0; /höhe = r/höhe }; linie).
+            x | D32 = r/x + r/breite - 1,0.
+            wenn rnl { x = r/x. }
+            z/Voll({ /x = x; /y = r/y; /breite = 1,0; /höhe = r/höhe }; linie).
             wenn gleiter/höhe > 0,0 { gleiter/Male(z; r). }
         }).
         k | Kastenstil = {
@@ -154,7 +156,7 @@ impl SeitenleistenRahmen
         wenn stil/gewählt
         {
             schrift = ui/Farbe(/Vordergrund).
-            zeichen = ui/Farbe(/Akzent).
+            zeichen = ui/Farbe(/AkzentText).
         }
         sonst wenn h > 0,0
         {
@@ -252,7 +254,7 @@ impl Wieland
                         rb = 2,0.
                     }
                     k | Kastenstil = {
-                        /art = /Zeile; /quer = /Mitte; /innen = { /anfang = 4,0; /ende = 4,0; /oben = 2,0; /unten = 2,0 };
+                        /art = /Zeile; /quer = /Mitte; /min_höhe = ZIEL_MIN; /innen = { /anfang = 4,0; /ende = 4,0; /oben = 2,0; /unten = 2,0 };
                         /kennung = id; /interaktiv = wahr; /fokussierbar = wahr;
                         /dekor = { /rand_farbe = rand; /rand_breite = rb; /radius = 6,0 }
                     }.
@@ -714,7 +716,7 @@ impl StatusleistenRahmen
             rb = 2,0.
         }
         k | Kastenstil = {
-            /art = /Zeile; /quer = /Mitte; /höhe = /Punkt(20,0); /abstand = 5,0; /innen = { /anfang = 6,0; /ende = 6,0 };
+            /art = /Zeile; /quer = /Mitte; /höhe = /Punkt(ZIEL_MIN); /abstand = 5,0; /innen = { /anfang = 6,0; /ende = 6,0 };
             /kennung = id; /interaktiv = wahr; /fokussierbar = wahr;
             /dekor = { /füllung = MitAlpha(ui/Farbe(/Schweben); h); /rand_farbe = rand; /rand_breite = rb; /radius = 5,0 }
         }.
@@ -1008,7 +1010,7 @@ impl Wieland
                             kreuz | Bool = gewählt ∨ i/schwebt ∨ ki/schwebt.
                             wenn tab/geändert ∧ ¬ki/schwebt { kreuz = unwahr. }
                             ck | Kastenstil = {
-                                /art = /Zeile; /haupt = /Mitte; /quer = /Mitte; /breite = /Punkt(18,0); /höhe = /Punkt(18,0);
+                                /art = /Zeile; /haupt = /Mitte; /quer = /Mitte; /breite = /Punkt(ZIEL_MIN); /höhe = /Punkt(ZIEL_MIN);
                                 /kennung = kid; /interaktiv = wahr;
                                 /dekor = { /füllung = MitAlpha(ego/Farbe(/Aktiv); kh); /radius = 5,0 }
                             }.

@@ -240,9 +240,9 @@ impl Wieland
         ## das Feld
         h | D32 = ego/Schweben(id; i/schwebt).
         fläche | Farbe = FarbeMischen(ego/Farbe(/Fläche); ego/Farbe(/FlächeGedämpft); h).
-        rand | Farbe = ego/Farbe(/Rahmen).
+        rand | Farbe = ego/Feldrand(h).
         rb | D32 = 1,0.
-        wenn z/offen { rand = ego/Farbe(/Akzent). }
+        wenn z/offen { rand = ego/Farbe(/AkzentText). }
         wenn i/fokus_sichtbar
         {
             rand = ego/Farbe(/Fokusring).
@@ -324,7 +324,7 @@ impl Wieland
                                     ego/Textblatt(b/anzeige; { /größe = t/text_körper; /ellipsis = wahr };
                                                   ego/Farbe(/Vordergrund); { /breite = /Füllen }).
                                     ego/Abzeichenblatt(AbzeichenAn(stil/abzeichen_optionen; N64(n))).
-                                    wenn nr == *stand { ego/Symbolblatt(/Haken; 14,0; ego/Farbe(/Akzent)). }
+                                    wenn nr == *stand { ego/Symbolblatt(/Haken; 14,0; ego/Farbe(/AkzentText)). }
                                 }
                                 wenn ri/geklickt
                                 {

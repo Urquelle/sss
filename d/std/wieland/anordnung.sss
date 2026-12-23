@@ -431,6 +431,16 @@ impl Anordnung
         ergo stelle.
     }
 
+    ##* Ob ein Kasten, der jetzt entsteht, ohne eigene Breite die Breite des offenen Kastens füllt: in einer Spalte oder
+    ##* einem Raster, das seine Kinder dehnt
+    Dehnt || (*ego) -> Bool
+    {
+        wenn ego/offen/länge == 0 { ergo unwahr. }
+        k | *Knoten = ego/Hole(ego/offen[ego/offen/länge - 1]).
+        wenn k/stil/art != /Spalte ∧ k/stil/art != /Raster { ergo unwahr. }
+        ergo k/stil/quer == /Standard ∨ k/stil/quer == /Dehnen.
+    }
+
     ##* Das Gewicht eines wachsenden Kinds
     Gewicht || (m | Maß) -> D32
     {

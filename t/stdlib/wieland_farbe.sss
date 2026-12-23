@@ -173,7 +173,7 @@ FarbePrüfen || (ui | *Wieland)
     annahme(w/farbe/r < 5 ∧ w/farbe/g < 5 ∧ w/farbe/b < 5 ∧ w/farbe/a == 255).
     ## das Band: ein Druck ganz links ist Rot (Farbton 0), weiter rechts ein anderer Farbton
     b | Rechteck = Fläche(ui; bid).
-    annahme(b/breite > 200,0 ∧ Nahe(b/höhe; 16,0; 0,01)).
+    annahme(b/breite > 200,0 ∧ Nahe(b/höhe; 24,0; 0,01)).
     ui/MausTaste(/Links; /Gedrückt; b/x + 1,0; b/y + 8,0).
     TermineBild(ui; &w).
     annahme(Abs(z/h) < 0,01).

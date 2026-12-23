@@ -915,13 +915,13 @@ impl BaumtabellenRahmen
             s | SymbolArt = /WinkelRechts.
             wenn e/offen { s = /WinkelUnten. }
             wk | Kastenstil = {
-                /art = /Zeile; /haupt = /Mitte; /quer = /Mitte; /breite = /Punkt(18,0); /höhe = /Punkt(18,0);
+                /art = /Zeile; /haupt = /Mitte; /quer = /Mitte; /breite = /Punkt(ZIEL_MIN); /höhe = /Punkt(ZIEL_MIN);
                 /kennung = wid; /interaktiv = wahr;
                 /dekor = { /füllung = MitAlpha(ui/Farbe(/Aktiv); ui/Schweben(wid; wi/schwebt)); /radius = 4,0 }
             }.
             mit ui/Kasten(wk) { ui/Symbolblatt(s; 13,0; ui/Farbe(/TextSekundär)). }
         }
-        sonst { ui/Abstand(18,0). }
+        sonst { ui/Abstand(ZIEL_MIN). }
         weiche symbol
         {
             /Etwas(s) => { ui/Symbolblatt(s; 15,0; ego/raster/Schriftfarbe(/TextSekundär)). }

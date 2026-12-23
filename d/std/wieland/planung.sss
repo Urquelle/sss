@@ -1558,7 +1558,7 @@ impl Wieland
                                 ## Tagnummer
                                 tf | Farbe = ego/palette/Farbe(/Vordergrund).
                                 wenn ¬im_monat { tf = ego/palette/Farbe(/TextGedämpft). }
-                                wenn ist_heute { tf = ego/palette/Farbe(/Akzent). }
+                                wenn ist_heute { tf = ego/palette/Farbe(/AkzentText). }
                                 ego/Textblatt(TextFormat(ego; »{}«; dt/tag); { /rolle = /Mittel; /größe = 11,5 }; tf).
 
                                 ## Termine dieses Tages sammeln (mehrtägige zuerst, dann zeitgesteuerte nach Stunde)
@@ -1683,7 +1683,7 @@ impl Wieland
                                                 /Nichts => {}
                                             }
                                         }
-                                        ego/Textblatt(TextFormat(ego; »+{} weitere«; überlauf); { /rolle = /Mittel; /größe = 10,5 }; ego/palette/Farbe(/Akzent); { /kennung = mid; /interaktiv = wahr }).
+                                        ego/Textblatt(TextFormat(ego; »+{} weitere«; überlauf); { /rolle = /Mittel; /größe = 10,5 }; ego/palette/Farbe(/AkzentText); { /kennung = mid; /interaktiv = wahr }).
                                     }
                                 }
                             }

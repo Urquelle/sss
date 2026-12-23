@@ -496,10 +496,12 @@ impl Wieland
         qs | Kastenstil = { /art = /Spalte; /breite = /Füllen }.
         wenn stil/höhe != /Passend { qs/höhe = /Füllen. }
         ego/BlätternQuer(ego/KennungAus(id; »quer«); qs).
-        ## der Kopf
+        ## der Kopf; er liegt an den runden Ecken des Rahmens an
+        kopf_radius | D32 = 0,0.
+        wenn ¬stil/schlicht { kopf_radius = t/radius_feld - 1,0. }
         kopf | Kastenstil = {
             /art = /Zeile; /quer = /Dehnen; /breite = /Füllen; /höhe = /Punkt(34,0);
-            /dekor = { /füllung = ego/Farbe(/FlächeGedämpft) }
+            /dekor = { /füllung = ego/Farbe(/FlächeGedämpft); /radius = kopf_radius; /rundung = /Oben }
         }.
         mit ego/Kasten(kopf)
         {
@@ -554,7 +556,7 @@ impl Wieland
                     ego/Textblatt(sp/titel; { /rolle = /Mittel; /größe = t/text_xs; /ellipsis = wahr }; schrift).
                     weiche pfeil
                     {
-                        /Etwas(p) => { ego/Symbolblatt(p; 12,0; ego/Farbe(/Akzent)). }
+                        /Etwas(p) => { ego/Symbolblatt(p; 12,0; ego/Farbe(/AkzentText)). }
                         /Nichts => {}
                     }
                 }
@@ -1220,9 +1222,11 @@ impl Wieland
     {
         t | *Farbtafel = ego/Maße().
         z | *DatenrasterZustand = r/zustand.
+        ## der Kopf liegt an den runden Ecken des Rahmens an
+        kopf_radius | D32 = t/radius_feld - 1,0.
         kopf | Kastenstil = {
             /art = /Zeile; /quer = /Dehnen; /breite = /Füllen; /höhe = /Punkt(34,0); /beschneiden = wahr;
-            /dekor = { /füllung = ego/Farbe(/FlächeGedämpft) }
+            /dekor = { /füllung = ego/Farbe(/FlächeGedämpft); /radius = kopf_radius; /rundung = /Oben }
         }.
         mit ego/Kasten(kopf)
         {
@@ -1340,7 +1344,7 @@ impl Wieland
                         ego/Textblatt(sp/titel; { /rolle = /Mittel; /größe = t/text_xs; /ellipsis = wahr }; schrift).
                         weiche pfeil
                         {
-                            /Etwas(p) => { ego/Symbolblatt(p; 12,0; ego/Farbe(/Akzent)). }
+                            /Etwas(p) => { ego/Symbolblatt(p; 12,0; ego/Farbe(/AkzentText)). }
                             /Nichts => {}
                         }
                     }

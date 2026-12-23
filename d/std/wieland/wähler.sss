@@ -283,9 +283,9 @@ impl Wieland
         t | *Farbtafel = ego/Maße().
         h | D32 = ego/Schweben(id; i/schwebt).
         fläche | Farbe = FarbeMischen(ego/Farbe(/Fläche); ego/Farbe(/FlächeGedämpft); h).
-        rand | Farbe = ego/Farbe(/Rahmen).
+        rand | Farbe = ego/Feldrand(h).
         rb | D32 = 1,0.
-        wenn stil/offen { rand = ego/Farbe(/Akzent). }
+        wenn stil/offen { rand = ego/Farbe(/AkzentText). }
         wenn i/fokus_sichtbar
         {
             rand = ego/Farbe(/Fokusring).
@@ -371,11 +371,11 @@ impl Wieland
         wenn stil/im_bereich
         {
             füllung = FarbeMischen(ego/Farbe(/AkzentLeise); ego/Farbe(/Schweben); h * 0,5).
-            schrift = ego/Farbe(/Akzent).
+            schrift = ego/Farbe(/AkzentText).
         }
         wenn stil/heute
         {
-            rand = ego/Farbe(/Akzent).
+            rand = ego/Farbe(/AkzentText).
             rb = 1,0.
         }
         wenn stil/ausgewählt
@@ -383,17 +383,14 @@ impl Wieland
             füllung = ego/Farbe(/Akzent).
             schrift = ego/Farbe(/AkzentVordergrund).
         }
-        wenn stil/markiert
-        {
-            rand = ego/Farbe(/Fokusring).
-            rb = 2,0.
-        }
+        ring | Fokusringart = /Keiner.
+        wenn stil/markiert { ring = /Innen. }
         wenn stil/gedämpft ∧ ¬stil/ausgewählt { schrift = MitAlpha(ego/Farbe(/TextGedämpft); 0,7). }
         wenn stil/gesperrt { schrift = MitAlpha(ego/Farbe(/TextGedämpft); 0,4). }
         k | Kastenstil = {
             /art = /Zeile; /haupt = /Mitte; /quer = /Mitte; /breite = /Punkt(stil/breite); /höhe = /Punkt(stil/höhe);
             /kennung = id; /interaktiv = ¬stil/gesperrt;
-            /dekor = { /füllung = füllung; /rand_farbe = rand; /rand_breite = rb; /radius = t/radius_steuerung - 2,0 }
+            /dekor = { /füllung = füllung; /rand_farbe = rand; /rand_breite = rb; /radius = t/radius_steuerung - 2,0; /ring = ring }
         }.
         mit ego/Kasten(k)
         {
@@ -964,9 +961,9 @@ impl Wieland
         ## das Feld: Farbfeld und Text
         h | D32 = ego/Schweben(id; i/schwebt).
         fläche | Farbe = FarbeMischen(ego/Farbe(/Fläche); ego/Farbe(/FlächeGedämpft); h).
-        rand | Farbe = ego/Farbe(/Rahmen).
+        rand | Farbe = ego/Feldrand(h).
         rb | D32 = 1,0.
-        wenn z/offen { rand = ego/Farbe(/Akzent). }
+        wenn z/offen { rand = ego/Farbe(/AkzentText). }
         wenn i/fokus_sichtbar
         {
             rand = ego/Farbe(/Fokusring).
@@ -1049,7 +1046,7 @@ impl Wieland
                             }).
                             bm | *dyn Maler = bd.
                             ego/Blatt({
-                                /breite = /Füllen; /höhe = /Punkt(16,0); /kennung = bid; /interaktiv = wahr; /maler = /Etwas(bm)
+                                /breite = /Füllen; /höhe = /Punkt(ZIEL_MIN); /kennung = bid; /interaktiv = wahr; /maler = /Etwas(bm)
                             }).
                             ## Vorschläge
                             mit ego/Zeile({ /abstand = 6,0 })
@@ -1061,17 +1058,10 @@ impl Wieland
                                     wenn n == 6 { vf = HsvFarbe(0,0; 0,0; 0,95). }
                                     vid | Kennung = KennungVonText(»vorschlag«; id + N64(n)).
                                     vi | Interaktion = ego/Bediene(vid).
-                                    rb2 | D32 = 1,0.
-                                    rf | Farbe = ego/Farbe(/Rahmen).
-                                    wenn vi/fokus_sichtbar
-                                    {
-                                        rb2 = 2,0.
-                                        rf = ego/Farbe(/Fokusring).
-                                    }
                                     vk | Kastenstil = {
                                         /art = /Zeile; /breite = /Punkt(24,0); /höhe = /Punkt(24,0); /kennung = vid;
                                         /interaktiv = wahr; /fokussierbar = wahr;
-                                        /dekor = { /füllung = vf; /rand_farbe = rf; /rand_breite = rb2; /radius = 12,0 }
+                                        /dekor = { /füllung = vf; /rand_farbe = ego/Farbe(/Rahmen); /rand_breite = 1,0; /radius = 12,0; /ring = vi/Ring() }
                                     }.
                                     mit ego/Kasten(vk) {}
                                     wenn vi/geklickt
@@ -1124,9 +1114,9 @@ impl Wieland
         gewählt | Text = ego/KopiereText(emoji/AlsText()).
         höhe | D32 = SteuerHöhe(stil/größe; t).
         h | D32 = ego/Schweben(id; i/schwebt).
-        rand | Farbe = ego/Farbe(/Rahmen).
+        rand | Farbe = ego/Feldrand(h).
         rb | D32 = 1,0.
-        wenn z/offen { rand = ego/Farbe(/Akzent). }
+        wenn z/offen { rand = ego/Farbe(/AkzentText). }
         wenn i/fokus_sichtbar
         {
             rand = ego/Farbe(/Fokusring).

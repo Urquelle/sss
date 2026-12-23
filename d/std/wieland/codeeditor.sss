@@ -1291,7 +1291,7 @@ impl Wieland
 
         ## Aufbau: Rahmen + optionale Such-/Gehe-zu-Leiste + Editor-Fläche
         dunkel | Bool = ego/palette/modus == /Dunkel.
-        rand | Farbe = ego/Farbe(/Rahmen).
+        rand | Farbe = ego/Feldrand(0,0).
         rb | D32 = 1,0.
         wenn fokus { rand = ego/Farbe(/Fokusring). rb = 2,0. }
         außen | Kastenstil = {
@@ -1433,7 +1433,7 @@ impl Wieland
                 /auswahl = MitAlpha(ego/Farbe(/Akzent); ausw_a);
                 /treffer_bg = MitAlpha(ego/Farbe(/Warnung); 0,25); /treffer_rand = ego/Farbe(/Warnung);
                 /kl_bg = MitAlpha(ego/Farbe(/Akzent); 0,18); /kl_rand = MitAlpha(ego/Farbe(/Akzent); 0,6);
-                /strich = ego/Farbe(/Akzent); /gedämpft = ego/Farbe(/TextGedämpft);
+                /strich = ego/Farbe(/AkzentText); /gedämpft = ego/Farbe(/TextGedämpft);
                 /linie = ego/Farbe(/Rahmen); /balken = MitAlpha(ego/Farbe(/RahmenStark); 0,5)
             }).
             maler | *dyn Maler = maler_daten.

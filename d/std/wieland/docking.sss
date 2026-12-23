@@ -1197,12 +1197,15 @@ DockBaueLeistenUndTrenner || (ui | *Wieland; basis | Kennung; z | *DockZustand)
                     füll = MitAlpha(füll; 0,4).
                     text_f = MitAlpha(text_f; 0,5).
                 }
+                ## das Kreuz bringt seinen Abstand zum Rand mit
+                ende | D32 = 6,0.
+                wenn f/schließbar { ende = 1,0. }
                 mit ui/Zeile({
                     /kennung = tid;
                     /interaktiv = wahr;
                     /fokussierbar = aktiv;
                     /höhe = /Füllen;
-                    /innen = { /anfang = 8,0; /ende = 6,0 };
+                    /innen = { /anfang = 8,0; /ende = ende };
                     /abstand = 5,0;
                     /quer = /Mitte;
                     /dekor = { /füllung = füll; /rand_farbe = rand; /rand_breite = rb; /radius = 6,0 }
@@ -1220,7 +1223,7 @@ DockBaueLeistenUndTrenner || (ui | *Wieland; basis | Kennung; z | *DockZustand)
                         xi | Interaktion = ui/Interagiere(xid).
                         xf | Farbe = ui/palette/Farbe(/TextGedämpft).
                         wenn xi/schwebt { xf = ui/palette/Farbe(/Vordergrund). ui/SetzeZeiger(/Hand). }
-                        ui/Symbolblatt(/Kreuz; 11,0; xf; { /kennung = xid; /interaktiv = wahr; /innenabstand = 2,0 }).
+                        ui/Symbolblatt(/Kreuz; 11,0; xf; { /kennung = xid; /interaktiv = wahr; /innenabstand = (ZIEL_MIN - 11,0) * 0,5 }).
                     }
                 }
             }

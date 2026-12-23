@@ -262,13 +262,11 @@ impl Wieland
                     wenn pi/geklickt { notiz/läuft = ¬notiz/läuft. erg/umgeschaltet = wahr. }
                     symbol | SymbolArt = /Abspielen.
                     wenn notiz/läuft { symbol = /Pause. }
-                    rand | Farbe = {}.
-                    wenn pi/fokus_sichtbar { rand = ego/Farbe(/Fokusring). }
                     mit ego/Zeile({
                         /kennung = pid; /interaktiv = wahr; /fokussierbar = wahr; /breite = /Punkt(32,0); /höhe = /Punkt(32,0); /haupt = /Mitte; /quer = /Mitte;
                         /dekor = {
                             /füllung = FarbeMischen(ego/Farbe(/Akzent); ego/Farbe(/AkzentStark); ego/Schweben(pid; pi/schwebt)); /radius = 16,0;
-                            /rand_farbe = rand; /rand_breite = 2,0
+                            /ring = pi/Ring()
                         }
                     }) { ego/Symbolblatt(symbol; 14,0; ego/Farbe(/AkzentVordergrund)). }
                     anteil | D32 = 0,0.
@@ -304,13 +302,11 @@ impl Wieland
         text | Text = »1×«.
         wenn *tempo > 1,25 { text = »1,5×«. }
         wenn *tempo > 1,75 { text = »2×«. }
-        rand | Farbe = {}.
-        wenn i/fokus_sichtbar { rand = ego/Farbe(/Fokusring). }
         mit ego/Zeile({
-            /kennung = id; /interaktiv = wahr; /fokussierbar = wahr; /breite = /Punkt(36,0); /höhe = /Punkt(22,0); /haupt = /Mitte; /quer = /Mitte;
+            /kennung = id; /interaktiv = wahr; /fokussierbar = wahr; /breite = /Punkt(36,0); /höhe = /Punkt(ZIEL_MIN); /haupt = /Mitte; /quer = /Mitte;
             /dekor = {
-                /füllung = FarbeMischen(ego/Farbe(/Schweben); ego/Farbe(/Aktiv); ego/Schweben(id; i/schwebt)); /radius = 11,0;
-                /rand_farbe = rand; /rand_breite = 2,0
+                /füllung = FarbeMischen(ego/Farbe(/Schweben); ego/Farbe(/Aktiv); ego/Schweben(id; i/schwebt)); /radius = ZIEL_MIN * 0,5;
+                /ring = i/Ring()
             }
         }) { ego/Textblatt(text; { /rolle = /Mittel; /größe = t/text_xs }; ego/Farbe(/Vordergrund)). }
         ego/Kurzinfo(id; »Tempo«).

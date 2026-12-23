@@ -49,7 +49,7 @@ impl Maler für SchiebereglerInhalt
             zeichner/RundRechteck({ /x = rechteck/x + 2,0; /y = my - 2,0; /breite = kx - rechteck/x - 2,0; /höhe = 4,0 };
                                   2,0; ego/füllung).
         }
-        wenn ego/fokus { zeichner/Kreis(kx; my; 13,0; MitAlpha(ego/ring; 0,35)). }
+        wenn ego/fokus { zeichner/Kreis(kx; my; 9,0 + RING_LÜCKE + RING_BREITE; {}; RING_BREITE; ego/ring). }
         zeichner/Kreis(kx; my; 9,0; ego/knopf; 2,0; ego/knopf_rand).
     }
 }
@@ -129,12 +129,6 @@ impl Wieland
                                     ego/Farbe(/SteuerAktiv); a).
         zeichen | Farbe = MitAlpha(ego/Farbe(/SteuerZeichen); a).
         schrift | Farbe = ego/Farbe(/Vordergrund).
-        rb | D32 = 1,5.
-        wenn i/fokus_sichtbar
-        {
-            rand = ego/Farbe(/Fokusring).
-            rb = 2,0.
-        }
         wenn stil/deaktiviert
         {
             fläche = MitAlpha(fläche; 0,5).
@@ -143,14 +137,14 @@ impl Wieland
             schrift = MitAlpha(schrift; 0,5).
         }
         k | Kastenstil = {
-            /art = /Zeile; /quer = /Mitte; /abstand = 8,0;
+            /art = /Zeile; /quer = /Mitte; /abstand = 8,0; /min_höhe = ZIEL_MIN;
             /kennung = id; /interaktiv = ¬stil/deaktiviert; /fokussierbar = ¬stil/deaktiviert
         }.
         mit ego/Kasten(k)
         {
             kk | Kastenstil = {
                 /art = /Zeile; /haupt = /Mitte; /quer = /Mitte; /breite = /Punkt(18,0); /höhe = /Punkt(18,0);
-                /dekor = { /füllung = fläche; /rand_farbe = rand; /rand_breite = rb; /radius = 5,0 }
+                /dekor = { /füllung = fläche; /rand_farbe = rand; /rand_breite = 1,5; /radius = 5,0; /ring = i/Ring() }
             }.
             mit ego/Kasten(kk)
             {
@@ -178,18 +172,12 @@ impl Wieland
         ziel | D32 = 0,0.
         wenn an { ziel = 1,0. }
         a | D32 = Annäherung(ego; ego/KennungAus(id; »an«); ziel; DAUER_ZUSTAND).
-        bahn | Farbe = FarbeMischen(FarbeMischen(ego/Farbe(/SteuerBahn); ego/Farbe(/SteuerBahnSchweben); h);
+        bahn | Farbe = FarbeMischen(FarbeMischen(ego/Farbe(/RahmenStark); ego/Farbe(/TextGedämpft); h);
                                     ego/Farbe(/SteuerAktiv); a).
+        ## ausgeschaltet so kräftig wie der Rand eines Kästchens: Bahn und Knopf heben sich mit 3 : 1 ab
         ## der Knopf trägt die Gegenfarbe der Bahn: eingeschaltet ist sie im dunklen Modus fast weiß
         knopf | Farbe = FarbeMischen(ego/Farbe(/SteuerKnopf); ego/Farbe(/SteuerKnopfAktiv); a).
         schrift | Farbe = ego/Farbe(/Vordergrund).
-        rand | Farbe = {}.
-        rb | D32 = 0,0.
-        wenn i/fokus_sichtbar
-        {
-            rand = ego/Farbe(/Fokusring).
-            rb = 2,0.
-        }
         wenn stil/deaktiviert
         {
             bahn = MitAlpha(bahn; 0,5).
@@ -197,14 +185,14 @@ impl Wieland
             schrift = MitAlpha(schrift; 0,5).
         }
         k | Kastenstil = {
-            /art = /Zeile; /quer = /Mitte; /abstand = 10,0;
+            /art = /Zeile; /quer = /Mitte; /abstand = 10,0; /min_höhe = ZIEL_MIN;
             /kennung = id; /interaktiv = ¬stil/deaktiviert; /fokussierbar = ¬stil/deaktiviert
         }.
         mit ego/Kasten(k)
         {
             kk | Kastenstil = {
                 /art = /Zeile; /quer = /Mitte; /breite = /Punkt(36,0); /höhe = /Punkt(20,0);
-                /dekor = { /füllung = bahn; /rand_farbe = rand; /rand_breite = rb; /radius = 10,0 }
+                /dekor = { /füllung = bahn; /radius = 10,0; /ring = i/Ring() }
             }.
             mit ego/Kasten(kk)
             {
@@ -241,12 +229,6 @@ impl Wieland
                                     ego/Farbe(/SteuerAktiv); a).
         punkt | Farbe = MitAlpha(ego/Farbe(/SteuerZeichen); a).
         schrift | Farbe = ego/Farbe(/Vordergrund).
-        rb | D32 = 1,5.
-        wenn i/fokus_sichtbar
-        {
-            rand = ego/Farbe(/Fokusring).
-            rb = 2,0.
-        }
         wenn stil/deaktiviert
         {
             fläche = MitAlpha(fläche; 0,5).
@@ -255,14 +237,14 @@ impl Wieland
             schrift = MitAlpha(schrift; 0,5).
         }
         k | Kastenstil = {
-            /art = /Zeile; /quer = /Mitte; /abstand = 8,0;
+            /art = /Zeile; /quer = /Mitte; /abstand = 8,0; /min_höhe = ZIEL_MIN;
             /kennung = id; /interaktiv = ¬stil/deaktiviert; /fokussierbar = ¬stil/deaktiviert
         }.
         mit ego/Kasten(k)
         {
             kk | Kastenstil = {
                 /art = /Zeile; /haupt = /Mitte; /quer = /Mitte; /breite = /Punkt(18,0); /höhe = /Punkt(18,0);
-                /dekor = { /füllung = fläche; /rand_farbe = rand; /rand_breite = rb; /radius = 9,0 }
+                /dekor = { /füllung = fläche; /rand_farbe = rand; /rand_breite = 1,5; /radius = 9,0; /ring = i/Ring() }
             }.
             mit ego/Kasten(kk)
             {
@@ -344,7 +326,7 @@ impl Wieland
         }).
         maler | *dyn Maler = inhalt.
         ego/Blatt({
-            /breite = /Füllen; /höhe = /Punkt(20,0); /min_breite = 80,0;
+            /breite = /Füllen; /höhe = /Punkt(ZIEL_MIN); /min_breite = 80,0;
             /kennung = id; /interaktiv = ¬stil/deaktiviert; /fokussierbar = ¬stil/deaktiviert; /maler = /Etwas(maler)
         }).
         wenn neu != *stand
@@ -402,6 +384,8 @@ impl Wieland
                 /dekor = { /füllung = MitAlpha(ego/Farbe(/Vordergrund); 0,08); /radius = t/radius_feld };
                 /maler = /Etwas(maler)
             }.
+            ## die Bahn ist so breit wie ihre Segmente, auch wo die Umgebung ihre Kinder dehnt
+            wenn ego/anordnung/Dehnt() { k/selbst_quer = /Anfang. }
             mit ego/Kasten(k)
             {
                 für n | 0..optionen/länge

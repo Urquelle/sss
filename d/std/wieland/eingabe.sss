@@ -602,7 +602,7 @@ impl Wieland
         schrift | Farbe = ego/Farbe(/Vordergrund).
         platz | Farbe = ego/Farbe(/TextGedämpft).
         fläche | Farbe = ego/Farbe(/Fläche).
-        rand | Farbe = FarbeMischen(ego/Farbe(/Rahmen); ego/Farbe(/RahmenStark); ego/Schweben(id; i/schwebt)).
+        rand | Farbe = ego/Feldrand(ego/Schweben(id; i/schwebt)).
         rb | D32 = 1,0.
         wenn fokus
         {
@@ -620,7 +620,7 @@ impl Wieland
             /satz = ego/Schriften(); /anzeige = ego/KopiereText(inhalt); /platzhalter = ego/KopiereText(stil/platzhalter);
             /stil = ts; /skalierung = ego/skalierung; /cursor = z/cursor; /anker = z/anker; /z = z; /fokus = fokus;
             /blinkt_an = an; /farbe = schrift; /platz_farbe = platz; /auswahl = MitAlpha(ego/Farbe(/Akzent); 0,3);
-            /strich = ego/Farbe(/Akzent); /leiste = MitAlpha(ego/Farbe(/TextGedämpft); 0,5);
+            /strich = ego/Farbe(/AkzentText); /leiste = MitAlpha(ego/Farbe(/TextGedämpft); 0,5);
             /hervorhebungen = KopiereFeld(ego; stil/hervorhebungen)
         }).
         maler | *dyn Maler = daten.
@@ -727,7 +727,7 @@ impl Wieland
             wenn i/geklickt { ego/FordereFokus(fid). }
             ## die Rücktaste im leeren Feld nimmt die letzte Marke zurück
             wenn fokus ∧ z/eingabe/länge == 0 ∧ liste/länge > 0 ∧ ego/NimmTaste(/Rücktaste) { entfernen = G64(liste/länge) - 1. }
-            rand | Farbe = FarbeMischen(ego/Farbe(/Rahmen); ego/Farbe(/RahmenStark); ego/Schweben(id; i/schwebt)).
+            rand | Farbe = ego/Feldrand(ego/Schweben(id; i/schwebt)).
             rb | D32 = 1,0.
             wenn fokus
             {
@@ -760,20 +760,20 @@ impl Wieland
                     ki | Interaktion = ego/Bediene(kid; { /deaktiviert = ¬aktiv }).
                     h | D32 = ego/Schweben(kid; ki/schwebt).
                     marke | Kastenstil = {
-                        /art = /Zeile; /quer = /Mitte; /abstand = 2,0; /innen = { /anfang = 8,0; /ende = 4,0; /oben = 2,0; /unten = 2,0 };
+                        /art = /Zeile; /quer = /Mitte; /abstand = 2,0; /innen = { /anfang = 8,0; /ende = 0,0 };
                         /dekor = { /füllung = ego/Farbe(/AkzentLeise); /radius = 8,0 }
                     }.
                     mit ego/Kasten(marke)
                     {
-                        ego/Textblatt(wort; { /rolle = /Mittel; /größe = t/text_sm }; ego/Farbe(/Akzent)).
+                        ego/Textblatt(wort; { /rolle = /Mittel; /größe = t/text_sm }; ego/Farbe(/AkzentText)).
                         kreuz | Kastenstil = {
-                            /art = /Zeile; /haupt = /Mitte; /quer = /Mitte; /breite = /Punkt(16,0); /höhe = /Punkt(16,0);
+                            /art = /Zeile; /haupt = /Mitte; /quer = /Mitte; /breite = /Punkt(ZIEL_MIN); /höhe = /Punkt(ZIEL_MIN);
                             /kennung = kid; /interaktiv = aktiv;
                             /dekor = { /füllung = MitAlpha(ego/Farbe(/Akzent); 0,18 * h); /radius = 8,0 }
                         }.
                         mit ego/Kasten(kreuz)
                         {
-                            ego/Symbolblatt(/Kreuz; 10,0; ego/Farbe(/Akzent)).
+                            ego/Symbolblatt(/Kreuz; 10,0; ego/Farbe(/AkzentText)).
                         }
                     }
                     wenn ki/geklickt { entfernen = G64(j). }
@@ -967,8 +967,7 @@ impl Wieland
                 nr | N64 = N64(j).
                 gefüllt | Bool = nr < inhalt/länge.
                 dran | Bool = fokus ∧ nr == inhalt/länge.
-                rand | Farbe = ego/Farbe(/Rahmen).
-                wenn gefüllt { rand = ego/Farbe(/RahmenStark). }
+                rand | Farbe = ego/Feldrand(0,0).
                 breite | D32 = 1,0.
                 wenn dran
                 {
@@ -1252,9 +1251,9 @@ impl Wieland
         }
         h | D32 = ego/Schweben(id; i/schwebt).
         fläche | Farbe = FarbeMischen(ego/Farbe(/Fläche); ego/Farbe(/FlächeGedämpft); h).
-        rand | Farbe = ego/Farbe(/Rahmen).
+        rand | Farbe = ego/Feldrand(h).
         rb | D32 = 1,0.
-        wenn z/offen { rand = ego/Farbe(/Akzent). }
+        wenn z/offen { rand = ego/Farbe(/AkzentText). }
         wenn i/fokus_sichtbar
         {
             rand = ego/Farbe(/Fokusring).

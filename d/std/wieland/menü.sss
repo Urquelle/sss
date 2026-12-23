@@ -397,7 +397,7 @@ impl MenüRahmen
             ui/Textblatt(b/anzeige; { /größe = t/text_körper; /ellipsis = wahr }; schrift; { /breite = /Füllen }).
             ui/Abzeichenblatt(stil/abzeichen; { /deaktiviert = ¬aktiv }).
             wenn stil/kürzel/länge > 0 { ui/Textblatt(stil/kürzel; { /größe = t/text_sm }; neben). }
-            wenn stil/angehakt { ui/Symbolblatt(/Haken; 14,0; ui/Farbe(/Akzent)). }
+            wenn stil/angehakt { ui/Symbolblatt(/Haken; 14,0; ui/Farbe(/AkzentText)). }
         }
         erg | Bool = aktiv ∧ (ri/geklickt ∨ z/wahl == nr).
         wenn erg

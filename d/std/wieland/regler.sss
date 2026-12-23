@@ -54,10 +54,11 @@ impl Maler für DrehreglerInhalt
     {
         mx | D32 = rechteck/x + rechteck/breite * 0,5.
         my | D32 = rechteck/y + rechteck/höhe * 0,5.
-        r | D32 = Min(rechteck/breite; rechteck/höhe) * 0,5 - 5,0.
+        ## außen bleibt Platz für den Fokusring mit seinem Abstand zur 5 Punkte dicken Bahn
+        r | D32 = Min(rechteck/breite; rechteck/höhe) * 0,5 - 2,5 - RING_LÜCKE - RING_BREITE.
         start | D32 = D32(TAU) * 0,375.
         länge | D32 = D32(TAU) * 0,75.
-        wenn ego/fokus { zeichner/Kreis(mx; my; r + 4,0; {}; 2,0; ego/ring). }
+        wenn ego/fokus { zeichner/Kreis(mx; my; r + 2,5 + RING_LÜCKE + RING_BREITE; {}; RING_BREITE; ego/ring). }
         zeichner/Bogen(mx; my; r; 5,0; start; länge; ego/spur; /Rund).
         wenn ego/anteil > 0,005 { zeichner/Bogen(mx; my; r; 5,0; start; länge * ego/anteil; ego/füllung; /Rund). }
         zeichner/Kreis(mx; my; r - 8,0; ego/knopf; 1,0; ego/knopf_rand).
@@ -103,10 +104,46 @@ impl Maler für FaderInhalt
         gr | Rechteck = { /x = mx - 14,0; /y = gy - 7,0; /breite = 28,0; /höhe = 14,0 }.
         wenn ego/fokus
         {
-            zeichner/RundRechteck({ /x = gr/x - 3,0; /y = gr/y - 3,0; /breite = 34,0; /höhe = 20,0 }; 7,0; MitAlpha(ego/ring; 0,35)).
+            zeichner/RundRechteck({ /x = gr/x - 4,0; /y = gr/y - 4,0; /breite = 36,0; /höhe = 22,0 }; 8,0; {}; RING_BREITE; ego/ring).
         }
         zeichner/RundRechteck(gr; 4,0; ego/griff; 1,0; ego/griff_rand).
         zeichner/RundRechteck({ /x = mx - 8,0; /y = gy - 0,75; /breite = 16,0; /höhe = 1,5 }; 0,75; ego/strich).
+    }
+}
+
+##* Ein voller Stern: der Umriss des Symbols und darin fünf Vierecke, deren ungeglättete Kanten unter dem Strich liegen.
+##* So unterscheiden sich volle und leere Sterne in der Form, nicht nur in der Farbe.
+SternInhalt || schablone
+{
+    satz | *Schriftsatz.
+    ##* Kantenlänge des Symbols; es beginnt links oben in der Fläche, auch wenn sie nur die halbe Breite zeigt
+    größe | D32.
+    farbe | Farbe.
+}
+
+impl Maler für SternInhalt
+{
+    Male || (*ego; zeichner | *Zeichner; rechteck | Rechteck)
+    {
+        ## Ecken des Symbols in Bruchteilen seiner Größe: außen und innen abwechselnd, ab der oberen Spitze
+        maß | D32 = ego/größe : 24,0.
+        mx | D32 = rechteck/x + ego/größe * 0,5.
+        my | D32 = rechteck/y + ego/größe * 0,5 + 0,9 * maß.
+        fünftel | D32 = D32(TAU) : 5,0.
+        für i | 0..5
+        {
+            w | D32 = fünftel * D32(i) - D32(TAU) * 0,25.
+            vor | D32 = w - fünftel * 0,5.
+            nach | D32 = w + fünftel * 0,5.
+            ecken | [4]Vek2 = {
+                { /x = mx; /y = my };
+                { /x = mx + Kos(vor) * 6,0 * maß; /y = my + Sin(vor) * 6,0 * maß };
+                { /x = mx + Kos(w) * 10,1 * maß; /y = my + Sin(w) * 10,1 * maß };
+                { /x = mx + Kos(nach) * 6,0 * maß; /y = my + Sin(nach) * 6,0 * maß }
+            }.
+            zeichner/FreiesViereck(ecken; { ego/farbe; ego/farbe; ego/farbe; ego/farbe }).
+        }
+        zeichner/Symbol(ego/satz; /Stern; rechteck/x; rechteck/y; ego/größe; ego/farbe).
     }
 }
 
@@ -325,7 +362,7 @@ impl Wieland
         }
         inhalt | *DrehreglerInhalt = Bilddaten(ego; DrehreglerInhalt; {
             /anteil = anteil; /spur = spur; /füllung = füllung; /knopf = knopf; /knopf_rand = ego/Farbe(/RahmenLeise);
-            /zeiger = ego/Farbe(/Vordergrund); /ring = ego/Farbe(/Fokusring); /fokus = i/fokus_sichtbar
+            /zeiger = Lesbar(ego/Farbe(/Vordergrund); ego/Farbe(/SteuerKnopf); 7,0); /ring = ego/Farbe(/Fokusring); /fokus = i/fokus_sichtbar
         }).
         maler | *dyn Maler = inhalt.
         mit ego/Spalte({ /quer = /Mitte; /abstand = 2,0 })
@@ -520,18 +557,19 @@ impl Wieland
         }.
         mit ego/Kasten(k)
         {
+            stern | *dyn Maler = Bilddaten(ego; SternInhalt; { /satz = ego/Schriften(); /größe = g; /farbe = an }).
             für s | 0..anzahl
             {
                 voll | D32 = Begrenze(zeigen - D32(s); 0,0; 1,0).
                 mit ego/Stapel({ /breite = /Punkt(g); /höhe = /Punkt(g) })
                 {
-                    ego/Symbolblatt(/Stern; g; aus).
-                    wenn voll >= 1,0 { ego/Symbolblatt(/Stern; g; an). }
+                    wenn voll < 1,0 { ego/Symbolblatt(/Stern; g; aus). }
+                    wenn voll >= 1,0 { ego/Blatt({ /breite = /Punkt(g); /höhe = /Punkt(g); /maler = /Etwas(stern) }). }
                     sonst wenn voll > 0,0
                     {
                         mit ego/Kasten({ /art = /Zeile; /breite = /Punkt(g * 0,5); /höhe = /Punkt(g); /beschneiden = wahr })
                         {
-                            ego/Symbolblatt(/Stern; g; an).
+                            ego/Blatt({ /breite = /Punkt(g); /höhe = /Punkt(g); /maler = /Etwas(stern) }).
                         }
                     }
                 }
@@ -609,7 +647,7 @@ impl Wieland
         }
         h | D32 = ego/Schweben(id; i/schwebt).
         fläche | Farbe = FarbeMischen(ego/Farbe(/Fläche); ego/Farbe(/FlächeGedämpft); h).
-        rand | Farbe = ego/Farbe(/Rahmen).
+        rand | Farbe = ego/Feldrand(h).
         rb | D32 = 1,0.
         wenn z/aufnahme
         {
@@ -639,7 +677,7 @@ impl Wieland
         {
             wenn z/aufnahme
             {
-                ego/Textblatt(»Kombination drücken …«; { /rolle = /Mittel; /größe = t/text_körper }; ego/Farbe(/Akzent)).
+                ego/Textblatt(»Kombination drücken …«; { /rolle = /Mittel; /größe = t/text_körper }; ego/Farbe(/AkzentText)).
             }
             sonst wenn kürzel/taste == /Unbekannt
             {

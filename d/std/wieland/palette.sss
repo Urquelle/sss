@@ -182,6 +182,18 @@ Lesbar || (vorne | Farbe; grund | Farbe; verhältnis | D32) -> Farbe
     ergo erg.
 }
 
+##* `vorne` mit seinem Alpha über den deckenden `grund` gelegt, in sRGB wie beim Zeichnen
+Überlagert || (vorne | Farbe; grund | Farbe) -> Farbe
+{
+    a | D32 = D32(vorne/a) : 255,0.
+    ergo {
+        /r = ZuByte((D32(vorne/r) * a + D32(grund/r) * (1,0 - a)) : 255,0);
+        /g = ZuByte((D32(vorne/g) * a + D32(grund/g) * (1,0 - a)) : 255,0);
+        /b = ZuByte((D32(vorne/b) * a + D32(grund/b) * (1,0 - a)) : 255,0);
+        /a = 255
+    }.
+}
+
 ## ---------------------------------------------------------------------------
 ## Modi, Akzente und semantische Tokens
 ## ---------------------------------------------------------------------------
@@ -219,14 +231,19 @@ FarbToken || variante(N8)
     TextGedämpft.
     Rahmen.
     RahmenLeise.
+    ##* Rand von Feldern und Steuerelementen: 3 : 1 auf jeder Fläche
     RahmenStark.
     Akzent.
     AkzentStark.
     AkzentLeise.
     AkzentVordergrund.
+    ##* Schrift und Zeichen in der Akzentfarbe, lesbar auf jeder Fläche und auf `AkzentLeise`
+    AkzentText.
     Erfolg.
     Warnung.
     Gefahr.
+    ##* Schrift auf einer Fläche in `Gefahr`
+    GefahrVordergrund.
     Hinweis.
     SteuerAktiv.
     SteuerZeichen.
@@ -315,9 +332,9 @@ AkzentDunkel || (a | Akzent) -> AkzentWerte
         /Neutral   => AW(0; 0; 0; 0; 0; 0).
         /Violett   => AW(10980351; 13088767; 1380395; 9070335; 16777215; 56).
         /Blau      => AW(7054335; 10799103; 726310; 3900150; 16777215; 56).
-        /Grün      => AW(5495974; 9695184; 1056790; 2076280; 16777215; 51).
+        /Grün      => AW(5495974; 9695184; 1056790; 2076280; 1056790; 51).
         /Bernstein => AW(16763746; 16769185; 2103565; 15246634; 2365443; 51).
-        /Orange    => AW(16756062; 16765088; 1512207; 15697722; 16777215; 51).
+        /Orange    => AW(16756062; 16765088; 1512207; 15697722; 1512207; 51).
         /Koralle   => AW(16749446; 16761274; 2167055; 15493728; 16777215; 51).
         /Rosa      => AW(16747461; 16761055; 2428699; 14964640; 16777215; 51).
     }.
@@ -410,16 +427,16 @@ BaueFarbtafel || (modus | Farbmodus; akzent | Akzent) -> Farbtafel
     p | Farbtafel = {}.
     dunkel | Bool = weiche modus { /Dunkel => wahr. /Hell => unwahr. }.
 
-    sky | Farbe = Oklch(0,51; 0,11; 240,0).
-    grün | Farbe = Oklch(0,50; 0,12; 162,0).
-    bernstein | Farbe = Oklch(0,55; 0,12; 68,0).
-    gefahr | Farbe = Oklch(0,55; 0,19; 27,0).
+    sky | Farbe = Oklch(0,495; 0,11; 240,0).
+    grün | Farbe = Oklch(0,48; 0,12; 162,0).
+    bernstein | Farbe = Oklch(0,505; 0,12; 68,0).
+    gefahr | Farbe = Oklch(0,52; 0,19; 27,0).
     wenn dunkel
     {
         sky = Oklch(0,79; 0,095; 236,0).
         grün = Oklch(0,79; 0,14; 162,0).
         bernstein = Oklch(0,83; 0,12; 78,0).
-        gefahr = Oklch(0,70; 0,16; 24,0).
+        gefahr = Oklch(0,715; 0,16; 24,0).
 
         p/Setze(/Hintergrund; Grau(0,18)).
         p/Setze(/Fläche; Grau(0,21)).
@@ -430,12 +447,13 @@ BaueFarbtafel || (modus | Farbmodus; akzent | Akzent) -> Farbtafel
         p/Setze(/TextGedämpft; Grau(0,64)).
         p/Setze(/Rahmen; Grau(0,29)).
         p/Setze(/RahmenLeise; Grau(0,25)).
-        p/Setze(/RahmenStark; Grau(0,515)).
+        p/Setze(/RahmenStark; Grau(0,545)).
         p/Setze(/SteuerAktiv; Grau(0,93)).
         p/Setze(/SteuerZeichen; Grau(0,19)).
         p/Setze(/SteuerBahn; Grau(0,33)).
         p/Setze(/SteuerBahnSchweben; Grau(0,37)).
         p/Setze(/SteuerKnopf; Grau(0,97)).
+        p/Setze(/GefahrVordergrund; Grau(0,18)).
         p/Setze(/SteuerKnopfAktiv; Grau(0,19)).
         p/Setze(/SteuerWahl; Grau(0,38)).
         p/Setze(/Schleier; { /r = 0; /g = 0; /b = 0; /a = 140 }).
@@ -448,15 +466,16 @@ BaueFarbtafel || (modus | Farbmodus; akzent | Akzent) -> Farbtafel
         p/Setze(/FlächeGedämpft; Grau(0,978)).
         p/Setze(/Vordergrund; Grau(0,15)).
         p/Setze(/TextSekundär; Grau(0,46)).
-        p/Setze(/TextGedämpft; Grau(0,565)).
+        p/Setze(/TextGedämpft; Grau(0,545)).
         p/Setze(/Rahmen; Grau(0,915)).
         p/Setze(/RahmenLeise; Grau(0,955)).
-        p/Setze(/RahmenStark; Grau(0,665)).
+        p/Setze(/RahmenStark; Grau(0,655)).
         p/Setze(/SteuerAktiv; Grau(0,23)).
         p/Setze(/SteuerZeichen; Grau(1,0)).
         p/Setze(/SteuerBahn; Grau(0,895)).
         p/Setze(/SteuerBahnSchweben; Grau(0,86)).
         p/Setze(/SteuerKnopf; Grau(1,0)).
+        p/Setze(/GefahrVordergrund; Grau(1,0)).
         p/Setze(/SteuerKnopfAktiv; Grau(1,0)).
         p/Setze(/SteuerWahl; Grau(1,0)).
         p/Setze(/Schleier; { /r = 10; /g = 10; /b = 12; /a = 82 }).
@@ -497,10 +516,17 @@ BaueFarbtafel || (modus | Farbmodus; akzent | Akzent) -> Farbtafel
         lab | Oklab = ZuOklab(p/Farbe(/Akzent)).
         reihe_farbton = Atan2(lab/b; lab/a) * 180,0 : PI.
     }
-    anteil | D32 = 0,45.
-    wenn dunkel { anteil = 0,35. }
-    p/Setze(/Fokusring; FarbeMischen(p/Farbe(/Akzent); hintergrund; anteil)).
-    wenn akzent == /Neutral { p/Setze(/Fokusring; Oklch(0,58; 0,15; 250,0; 0,9)). wenn dunkel { p/Setze(/Fokusring; Oklch(0,73; 0,15; 250,0; 0,9)). } }
+    ## was sich abheben muss, wird gegen die ungünstigste Fläche gemessen: die gedämpfte
+    gedämpft | Farbe = p/Farbe(/FlächeGedämpft).
+    p/Setze(/AkzentText; Lesbar(p/Farbe(/Akzent); Überlagert(p/Farbe(/AkzentLeise); gedämpft); 4,5)).
+    p/Setze(/SteuerAktiv; Lesbar(p/Farbe(/SteuerAktiv); gedämpft; 3,0)).
+    ## neutral ist der Fokus blau: Ein Grau wäre vom Rand eines Felds kaum zu unterscheiden
+    p/Setze(/Fokusring; p/Farbe(/SteuerAktiv)).
+    wenn akzent == /Neutral
+    {
+        p/Setze(/Fokusring; Oklch(0,55; 0,15; 250,0)).
+        wenn dunkel { p/Setze(/Fokusring; Oklch(0,73; 0,15; 250,0)). }
+    }
 
     ## Datenreihen: gleiche Helligkeit und Buntheit, nur der Farbton unterscheidet; so gedreht, dass die
     ## erste dem Akzent am nächsten liegt

@@ -165,6 +165,20 @@ EckenAus || (rundung | Rundung; radius | D32) -> (oben_links | D32 = 0,0; oben_r
     unerreichbar.
 }
 
+##* Wie der Tastaturfokus an einem Kasten zu sehen ist
+Fokusringart || variante(N8)
+{
+    Keiner.
+    ##* Mit `RING_LÜCKE` Abstand um den Kasten; wird er dort beschnitten, wie `/Innen`
+    Außen.
+    ##* Am Rand innen, mit einer Linie in der Farbe der Fläche davor: für Zellen ohne Platz dazwischen
+    Innen.
+}
+
+##* Dicke des Fokusrings und sein Abstand zum Kasten in Punkten
+RING_BREITE || 2,0.
+RING_LÜCKE || 2,0.
+
 ##* Das Aussehen einer Kasten, das der Zeichen-Durchgang vor dem Inhalt malt: Schatten der Erhebungsstufe,
 ##* gefüllte Fläche und Rahmen. Alles Null bedeutet: nichts zu malen.
 Dekor || schablone
@@ -180,6 +194,9 @@ Dekor || schablone
     rundung     | Rundung.
     ##* `Ruhend` wirft keinen Schatten
     erhebung    | Erhebung.
+    ##* Der Fokusring: Er hebt sich auch von einer kräftigen `füllung` ab (`/ring = i/Ring()`)
+    ## vor `gerastert`: dahinter vergrößerte er jeden Knoten um acht Bytes
+    ring        | Fokusringart.
     ##* Zeichnet ein Raster statt einer Fläche (Deckungsgrad 0..1 in `füllung/a`), siehe `Zeichner/Rasterung`
     gerastert   | Bool.
 }
@@ -742,6 +759,45 @@ impl Zeichner
 
     ##* Malt das `Dekor` einer Kasten: Schatten der Erhebung, Füllung und Rahmen
     MaleDekor || (*ego; r | Rechteck; d | *Dekor; tafel | *Farbtafel)
+    {
+        ego/MaleFläche(r; d; tafel).
+        wenn d/ring != /Keiner { ego/MaleRing(r; d; tafel). }
+    }
+
+    ##* Der Fokusring um `r`, siehe `Fokusringart`
+    MaleRing || (*ego; r | Rechteck; d | *Dekor; tafel | *Farbtafel)
+    {
+        farbe | Farbe = tafel/Farbe(/Fokusring).
+        weit | D32 = RING_LÜCKE + RING_BREITE.
+        außen | Rechteck = { /x = r/x - weit; /y = r/y - weit; /breite = r/breite + 2,0 * weit; /höhe = r/höhe + 2,0 * weit }.
+        wenn d/ring == /Außen ∧ ego/Unbeschnitten(außen)
+        {
+            ol; or; ur; ul |= EckenAus(d/rundung; d/radius + weit).
+            ego/RundRechteckEcken(außen; ol; or; ur; ul; {}; RING_BREITE; farbe).
+            ergo.
+        }
+        ol; or; ur; ul |= EckenAus(d/rundung; d/radius).
+        ego/RundRechteckEcken(r; ol; or; ur; ul; {}; RING_BREITE; farbe).
+        innen | Rechteck = {
+            /x = r/x + RING_BREITE; /y = r/y + RING_BREITE;
+            /breite = r/breite - 2,0 * RING_BREITE; /höhe = r/höhe - 2,0 * RING_BREITE
+        }.
+        wenn innen/breite <= 0,0 ∨ innen/höhe <= 0,0 { ergo. }
+        iol; ior; iur; iul |= EckenAus(d/rundung; Max(d/radius - RING_BREITE; 0,0)).
+        ego/RundRechteckEcken(innen; iol; ior; iur; iul; {}; 1,0; tafel/Farbe(/Fläche)).
+    }
+
+    ##* Ob der aktuelle Schnitt von `r` nichts wegnimmt
+    Unbeschnitten || (*ego; r | Rechteck) -> Bool
+    {
+        wenn ego/leer { ergo unwahr. }
+        s | D32 = ego/skalierung.
+        b | *Schnittbereich = &ego/bereich.
+        ergo r/x * s >= D32(b/x) - 0,5 ∧ r/y * s >= D32(b/y) - 0,5
+           ∧ (r/x + r/breite) * s <= D32(b/x + b/breite) + 0,5 ∧ (r/y + r/höhe) * s <= D32(b/y + b/höhe) + 0,5.
+    }
+
+    MaleFläche || (*ego; r | Rechteck; d | *Dekor; tafel | *Farbtafel)
     {
         wenn d/erhebung != /Ruhend
         {

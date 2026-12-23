@@ -276,7 +276,7 @@ impl Maler für VerlaufsreglerInhalt
         }
         mx | D32 = x0 + weg * ego/anteil.
         my | D32 = r/y + r/höhe * 0,5.
-        wenn ego/fokus { z/Kreis(mx; my; REGLER_KNAUF + 3,0; {}; 2,0; ego/ring). }
+        wenn ego/fokus { z/Kreis(mx; my; REGLER_KNAUF + RING_LÜCKE + RING_BREITE; {}; RING_BREITE; ego/ring). }
         z/Schatten({ /x = mx - 8,0; /y = my - 7,0; /breite = 16,0; /höhe = 16,0 }; 8,0; 2,5; MitAlpha(Hex(0); 0,35 * matt)).
         z/Kreis(mx; my; REGLER_KNAUF; Hex(16777215)).
         z/Kreis(mx; my; REGLER_KNAUF - 2,5; ÜberKaro(ego/FarbeBei(ego/anteil); /Hell)).
@@ -411,7 +411,7 @@ impl Maler für StufenreglerInhalt
                 z/Kreis(x0 + weg * D32(k) : letzte; my; 2,0; farbe).
             }
         }
-        wenn ego/fokus { z/Kreis(mx; my; REGLER_KNAUF + 3,0; {}; 2,0; ego/ring). }
+        wenn ego/fokus { z/Kreis(mx; my; REGLER_KNAUF + RING_LÜCKE + RING_BREITE; {}; RING_BREITE; ego/ring). }
         z/Kreis(mx; my; REGLER_KNAUF; ego/knauf; 1,5; ego/knauf_rand).
     }
 }

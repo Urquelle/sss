@@ -272,6 +272,16 @@ Interaktion || schablone
     zieh_dx, zieh_dy | D32.
 }
 
+impl Interaktion
+{
+    ##* Der Fokusring für `Dekor/ring`: nach Tastaturnavigation außen, sonst keiner
+    Ring || (*ego) -> Fokusringart
+    {
+        wenn ego/fokus_sichtbar { ergo /Außen. }
+        ergo /Keiner.
+    }
+}
+
 ##* Zustand eines Blätterbereichs: Versatz, Größe und Leiste des vorigen Einzelbilds, senkrecht und (mit `_x`) waagerecht
 Blätterzustand || schablone
 {

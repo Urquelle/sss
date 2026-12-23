@@ -773,7 +773,7 @@ impl Wieland
         i | Interaktion = ego/Bediene(id).
         fläche | Farbe = MitAlpha(ego/Farbe(/Schweben); ego/Schweben(id; i/schwebt)).
         schrift | Farbe = ego/Farbe(/Vordergrund).
-        wenn an { fläche = ego/Farbe(/AkzentLeise). schrift = ego/Farbe(/Akzent). }
+        wenn an { fläche = ego/Farbe(/AkzentLeise). schrift = ego/Farbe(/AkzentText). }
         rand | Farbe = {}.
         wenn i/fokus_sichtbar { rand = ego/Farbe(/Fokusring). }
         maler | *dyn Maler = Bilddaten(ego; AbsatzMaler; { /ui = ego; /lage = lage; /liste = liste; /farbe = schrift }).
@@ -988,7 +988,7 @@ impl Wieland
         {
             ego/Textblatt(s/name; { /rolle = s/rolle; /größe = Begrenze(s/größe * 0,7; t/text_sm; 22,0); /ellipsis = wahr }; ego/Farbe(/Vordergrund);
                           { /breite = /Füllen }).
-            wenn an { ego/Symbolblatt(/Haken; 14,0; ego/Farbe(/Akzent)). }
+            wenn an { ego/Symbolblatt(/Haken; 14,0; ego/Farbe(/AkzentText)). }
         }
         ergo i/geklickt.
     }

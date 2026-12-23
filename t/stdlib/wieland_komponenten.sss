@@ -221,9 +221,9 @@ SteuerungPrüfen || (ui | *Wieland)
     w | Werte = { /pegel = 20,0 }.
     Steuerung(ui; &w).
     Steuerung(ui; &w).
-    ## Kontrollkästchen: 18 Punkte großes Kästchen vor dem Text; ein Klick schaltet
+    ## Kontrollkästchen: 18 Punkte großes Kästchen vor dem Text, das Klickziel ist 24 hoch; ein Klick schaltet
     kk | Rechteck = Fläche(ui; ui/Kennung(»Fett«)).
-    annahme(kk/breite > 40,0 ∧ Nahe(kk/höhe; 18,0; 0,5)).
+    annahme(kk/breite > 40,0 ∧ Nahe(kk/höhe; 24,0; 0,5)).
     KlickAuf(ui; kk).
     Steuerung(ui; &w).
     annahme(w/kasten ∧ w/k_geändert).
@@ -253,7 +253,7 @@ SteuerungPrüfen || (ui | *Wieland)
     annahme(w/wahl == 0 ∧ ¬w/a_geändert).
     ## Schieberegler: Klick in die Mitte, dann ans Ende ziehen, Tasten
     sr | Rechteck = Fläche(ui; ui/Kennung(»Pegel«)).
-    annahme(sr/breite > 70,0 ∧ Nahe(sr/höhe; 20,0; 0,01)).
+    annahme(sr/breite > 70,0 ∧ Nahe(sr/höhe; 24,0; 0,01)).
     ui/MausTaste(/Links; /Gedrückt; sr/x + sr/breite * 0,5; sr/y + 10,0).
     Steuerung(ui; &w).
     annahme(Nahe(w/pegel; 50,0; 5,0)).
@@ -310,7 +310,7 @@ SchalterfarbenPrüfen || (ui | *Wieland)
         SchalterBild(ui; &an).
         bahn | Farbe = Füllfarbe(ui; 36,0; 20,0).
         knopf | Farbe = Füllfarbe(ui; 16,0; 16,0).
-        soll_bahn | Farbe = ui/palette/Farbe(/SteuerBahn).
+        soll_bahn | Farbe = ui/palette/Farbe(/RahmenStark).
         soll_knopf | Farbe = ui/palette/Farbe(/SteuerKnopf).
         annahme(bahn == soll_bahn ∧ knopf == soll_knopf).
         an = wahr.

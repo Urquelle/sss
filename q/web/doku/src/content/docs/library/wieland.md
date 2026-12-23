@@ -117,6 +117,12 @@ compute with `MausX()`.
 over 0,32 s when either changes. Components ask for `FarbToken`s, never raw colors. `Übergang` and `Feder` are
 interruptible animations; with reduced motion (`SetzeReduzierteBewegung`) they jump to the end state.
 
+All sixteen palettes meet WCAG 2.2: text reaches 4.5:1, field borders (`RahmenStark`), controls and the focus ring 3:1.
+Use `AkzentText` for text in the accent color and `GefahrVordergrund` for text on `Gefahr`. Your own components show the
+focus ring with `/dekor = { /ring = i/Ring() }`: two points outside the box after keyboard navigation, or inside where the
+parent would clip it. `ZIEL_MIN` (24 points) is the smallest size of a click target. The runnable example
+`d/beispiel_wieland_fokusring.sss` builds such a component.
+
 `ui/wünsche` holds the wishes for the host after a frame: `weck_in` is the time until the next frame is needed (0 while
 something animates, negative when the host may sleep until the next event).
 

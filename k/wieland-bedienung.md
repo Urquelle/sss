@@ -277,7 +277,13 @@ wenn ui/AktionGewählt(nr) { … }
 - Feste Breiten werden knapp. Der Platzhalter im Schlagwortfeld wird abgeschnitten (»Wort, Eingabeta«), in der Beobachtungsliste von »Handel« kürzen Namen früher.
 - Zeilen werden höher (16 statt 13 Punkte), es passt also etwas weniger auf eine Seite. Dagegen hilft die Dichte `/Kompakt` (6.8).
 
-*Umgesetzt mit `sss-h38z.6`.* `Schrift/bezug` sagt, was eine Größe misst: `/Höhe` (Standard, wie bisher) oder `/Geviert`; `Schriftsatz` stellt jede seiner Schriften auf `/Geviert`. So bleiben Messen, Rastern und Unterschneidung an einer Stelle, und andere Nutzer von `std/grafik/schrift` ändern sich nicht. `zeilenabstand` ist seitdem ein Vielfaches der Schriftgröße. Die knappen Breiten im Schlagwortfeld und in »Handel« sind behoben, ebenso die Ablagefläche und die Größe des Kalenders beim Wechsel der Ebene.
+*Schriftgröße umgesetzt mit `sss-h38z.6`.* `Schrift/bezug` sagt, was eine Größe misst: `/Höhe` (Standard, wie bisher) oder `/Geviert`; `Schriftsatz` stellt jede seiner Schriften auf `/Geviert`. So bleiben Messen, Rastern und Unterschneidung an einer Stelle, und andere Nutzer von `std/grafik/schrift` ändern sich nicht. `zeilenabstand` ist seitdem ein Vielfaches der Schriftgröße. Die knappen Breiten im Schlagwortfeld und in »Handel« sind behoben, ebenso die Ablagefläche und die Größe des Kalenders beim Wechsel der Ebene.
+
+*Übrige Maßnahmen umgesetzt mit `sss-h38z.7`.* Alle Paare aus 4.6 erreichen den Richtwert; `t/stdlib/wieland_bedienung_kontrast.sss` prüft sie in 2 × 8 Farbtafeln, `wieland_bedienung_ring.sss` Ring, Klickziele und Zeichenfehler. Abweichungen vom Konzept:
+
+- Bei Neutral ist der Fokusring blau statt `SteuerAktiv`: Ein dunkles Grau wäre neben dem Rand eines Felds kaum als Fokus zu erkennen.
+- Felder zeigen den Fokus weiter als kräftigen Rand. Listenzeilen und Kalendertage tragen den Ring innen, weil zwischen ihnen kein Platz ist.
+- Unter 24 Punkten bleiben Ziehgriffe (Teiler, Spaltenbreite) und Verweise im Fließtext. WCAG 2.2 nimmt nur Letztere aus. Für die Griffe fehlt noch ein Weg über die Tastatur (`sss-h38z.8`).
 
 ### 6.8 Anpassen
 

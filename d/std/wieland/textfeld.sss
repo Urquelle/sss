@@ -707,7 +707,7 @@ impl Wieland
         schrift | Farbe = ego/Farbe(/Vordergrund).
         platz | Farbe = ego/Farbe(/TextGedämpft).
         fläche | Farbe = ego/Farbe(/Fläche).
-        rand | Farbe = FarbeMischen(ego/Farbe(/Rahmen); ego/Farbe(/RahmenStark); ego/Schweben(id; i/schwebt)).
+        rand | Farbe = ego/Feldrand(ego/Schweben(id; i/schwebt)).
         rb | D32 = 1,0.
         wenn fokus
         {
@@ -731,7 +731,7 @@ impl Wieland
         maler_daten | *TextfeldInhalt = Bilddaten(ego; TextfeldInhalt; {
             /satz = ego/Schriften(); /anzeige = anzeige; /platzhalter = ego/KopiereText(stil/platzhalter); /stil = ts;
             /skalierung = ego/skalierung; /cursor = ca; /anker = aa; /z = z; /fokus = fokus; /blinkt_an = an;
-            /farbe = schrift; /platz_farbe = platz; /auswahl = MitAlpha(ego/Farbe(/Akzent); 0,3); /strich = ego/Farbe(/Akzent)
+            /farbe = schrift; /platz_farbe = platz; /auswahl = MitAlpha(ego/Farbe(/Akzent); 0,3); /strich = ego/Farbe(/AkzentText)
         }).
         maler | *dyn Maler = maler_daten.
         k | Kastenstil = {

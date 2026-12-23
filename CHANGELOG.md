@@ -27,6 +27,11 @@ Das Format orientiert sich an [Keep a Changelog](https://keepachangelog.com/de/1
 - **Wieland: Fußzeile im Dialog (`sss-h38z.2`):** Knöpfe in `mit d/Fuß() { … }` bleiben stehen, wenn der Inhalt darüber blättert. Eigene schwebende Komponenten ordnen sich mit `MeldeSchicht` und `SchichtSchließt` ein. Beispiel `d/beispiel_wieland_schichten.sss`.
 
 ### Geändert
+- **Wieland: Kontraste, Fokusring und Klickziele nach WCAG 2.2 (`sss-h38z.7`).** In allen 16 Farbtafeln erreicht Schrift 4,5 : 1, ein Feldrand, ein Steuerelement und der Fokusring 3 : 1.
+  - Der Fokusring von Knöpfen, Verweisen, Kästchen, Schaltern und Reglern steht mit zwei Punkten Abstand um das Element, statt auf dessen Rand zu liegen. Wo ihn ein Behälter beschneiden würde, liegt er innen. Eigene Komponenten setzen `/ring = i/Ring()` im `Dekor`, siehe `d/beispiel_wieland_fokusring.sss`.
+  - Felder, Auswahlfelder und Wähler haben einen kräftigeren Rand (`/RahmenStark`) als Knöpfe. Ein ausgeschalteter Schalter ist dunkler.
+  - Neue Tokens: `AkzentText` für Schrift in der Akzentfarbe (Verweise, eingeschaltete Umschaltknöpfe), `GefahrVordergrund` für Schrift auf `Gefahr`. `TextGedämpft`, `Erfolg`, `Warnung`, `Gefahr` und `Hinweis` sind im hellen Modus dunkler, `Gefahr` im dunklen etwas heller.
+  - Bedienelemente sind mindestens 24 Punkte hoch und breit (`ZIEL_MIN`): Kontrollkästchen, Schalter, Auswahlpunkt, Schieberegler, Brotkrumen und die Kreuze an Registern und Schlagwörtern. Die Zeichnung bleibt bei Kästchen, Schalter und Regler gleich groß, Zeilen damit werden bis zu 6 Punkte höher. Ausgenommen sind Ziehgriffe zwischen Flächen und Spalten sowie Verweise im Fließtext.
 - **Wieland: Schriftgrößen messen das Geviert (em) wie in CSS (`sss-h38z.6`).** Bisher galt die Größe von der Oberlänge bis zur Unterlänge, 13 Punkte sahen deshalb wie 10 bis 11 aus. Text in Inter wird 21 % größer, in Geist Mono 30 %, Überschriften in Geist 14 %; Symbole bleiben gleich. Feste Breiten für Text sind durchzusehen.
   - `Textstil/zeilenabstand` ist jetzt ein Vielfaches der Schriftgröße statt der Zeilenhöhe der Schrift, wie `line-height` in CSS.
   - `Ablagefläche`: `höhe` ist eine Mindesthöhe, die Fläche wächst mit ihrem Inhalt. Das Eingabefeld im `Schlagwortfeld` füllt den Rest der Zeile statt fester 110 Punkte. Der Kalender behält auf jeder Ebene seine Größe, auch mit einer anderen Schrift.
@@ -50,6 +55,7 @@ Das Format orientiert sich an [Keep a Changelog](https://keepachangelog.com/de/1
   - Beispiel `d/beispiel_reservierte_namen.sss`.
 
 ### Behoben
+- **Wieland: Zeichenfehler (`sss-h38z.7`):** Volle Sterne einer `Bewertung` sind gefüllt und nicht nur anders gefärbt. Der Kopf von `Tabelle` und `Datenraster` folgt den runden Ecken. Die Linie der `Seitenleiste` liegt auch von rechts nach links zum Inhalt hin. Die Bahn der `Segmentauswahl` ist so breit wie ihre Segmente. Der Zeiger des `Drehregler`s ist im dunklen Modus zu sehen.
 - **Wieland: Textfeld zeigt Eingaben sofort (`sss-h38z.15`):** Das einzeilige Textfeld und alles, was darauf aufbaut (Zahlen-, Schlagwort- und Kombifeld), zeichnete nach einer Taste noch einmal den alten Text. Zu sehen war die Änderung erst beim Loslassen der Taste oder beim nächsten Blinken, am deutlichsten beim Löschen mit der Rücktaste.
 - **Wieland: fehlende Buchstaben (`sss-h38z.16`):** `ẞ`, `Ș`, `ț`, `≤`, `≥` und `≠` erschienen als Lücke, in der Festbreitenschrift auch fast alle polnischen, tschechischen, ungarischen und türkischen Buchstaben. Die vier Textschriften sind neu aus den Originalen beschnitten; die bisherigen Zeichen sind unverändert, ein Programm wächst um 9 KiB.
 - **Wieland: Dialoge, Listen und Menüs (`sss-h38z.2`):**

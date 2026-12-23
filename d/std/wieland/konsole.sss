@@ -848,7 +848,7 @@ impl Wieland
                 {
                     prompt | Text = stil/eingabeaufforderung.
                     wenn prompt/länge == 0 { prompt = »$ «. }
-                    ego/Textblatt(prompt; ts; ego/Farbe(/Akzent)).
+                    ego/Textblatt(prompt; ts; ego/Farbe(/AkzentText)).
                     mit ego/Kennungsbereich(beschriftung)
                     {
                         ef | TextfeldErgebnis = ego/Textfeld(»eingabe«; &z/eingabe; {
@@ -1476,7 +1476,7 @@ impl Wieland
                 /auswahl = MitAlpha(ego/Farbe(/Akzent); 0,18);
                 /schweb = ego/Farbe(/Schweben);
                 /treffer = MitAlpha(ego/Farbe(/Akzent); 0,28);
-                /strich = ego/Farbe(/Akzent); /balken = MitAlpha(ego/Farbe(/RahmenStark); 0,5)
+                /strich = ego/Farbe(/AkzentText); /balken = MitAlpha(ego/Farbe(/RahmenStark); 0,5)
             }).
             maler | *dyn Maler = maler_daten.
             ego/Blatt({

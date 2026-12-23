@@ -1,0 +1,104 @@
+## Beispielprogramm: std/wieland — eine eigene Komponente mit Fokusring und lesbaren Farben, ohne Fenster
+## Aufruf: e/sss d/beispiel_wieland_fokusring.sss
+##
+## `Kachel` ist eine selbst gebaute Schaltfläche. `/ring = i/Ring()` zeigt den Fokus wie bei jedem Knopf von Wieland: nach der
+## Tabulatortaste, nicht nach einem Mausklick. `AkzentText` ist die Akzentfarbe, wie man sie als Schrift lesen kann. Das
+## Programm drückt Tab, klickt und misst die Kontraste nach WCAG 2.2 (Schrift 4,5; Umrisse 3).
+
+#import "std/wieland.sss".
+#import "std/grafik/software.sss".
+#import "std/grafik/bild.sss".
+#import "std/fenster.sss".
+#import "std/speicher.sss".
+#import "std/ea.sss".
+#import "std/text.sss".
+
+impl Wieland
+{
+    ##* Eine Kachel mit einer Zeile Schrift in der Akzentfarbe; `wahr` bei einem Klick
+    Kachel || (*ego; beschriftung | Text) -> Bool
+    {
+        id | Kennung = ego/Kennung(beschriftung).
+        i | Interaktion = ego/Bediene(id).
+        mit ego/Zeile({
+            /kennung = id; /interaktiv = wahr; /fokussierbar = wahr; /min_höhe = ZIEL_MIN; /quer = /Mitte; /innenabstand = 8,0;
+            /dekor = { /füllung = ego/Farbe(/AkzentLeise); /radius = 8,0; /ring = i/Ring() }
+        }) { ego/Textblatt(beschriftung; { /rolle = /Mittel; /größe = 13,0 }; ego/Farbe(/AkzentText)). }
+        ergo i/geklickt.
+    }
+}
+
+Bauen || (ui | *Wieland)
+{
+    ## Zwei Einzelbilder: was das erste auslöst, zeigt das zweite
+    für 0..2
+    {
+        mit ui/Einzelbild(300,0; 120,0; 1,0; 0,05)
+        {
+            mit ui/Zeile({ /innenabstand = 12,0; /abstand = 12,0 })
+            {
+                ui/Kachel(»Links«).
+                ui/Kachel(»Rechts«).
+            }
+        }
+    }
+}
+
+Zeige || (ui | *Wieland; was | Text)
+{
+    links | Bool = ui/fokus == ui/Kennung(»Links«).
+    rechts | Bool = ui/fokus == ui/Kennung(»Rechts«).
+    AusgabeZeile(»{}: Fokus links {}, rechts {}, Ring sichtbar {}«; was; links; rechts; ui/fokus_sichtbar).
+}
+
+Ausführen || () -> G32
+{
+    ## Ohne Haldenwirt (so läuft das Beispiel auch in WebAssembly): eine feste Arena für alles
+    speicher | [917504]N8.
+    arena | Arenawirt = Arenawirt/Neu(speicher).
+    mit umgebung/speicherwirt = &arena
+    {
+        einheit | Softwaregrafikeinheit = Softwaregrafikeinheit/Neu().
+        final einheit/Freigeben().
+        satz; f |= Schriftsatz/Neu(&einheit).
+        wenn f/IstNio() { ergo 1. }
+        final satz/Freigeben().
+        satz/seitengröße = 64.
+        ui; g |= Wieland/Neu().
+        wenn g/IstNio() { ergo 2. }
+        final ui/Freigeben().
+        ui/SetzeSchriften(&satz).
+
+        Bauen(&ui).
+        ui/TasteGedrückt({ /taste = /Tabulator }).
+        Bauen(&ui).
+        Zeige(&ui; »Tab«).
+        ui/TasteGedrückt({ /taste = /Tabulator }).
+        Bauen(&ui).
+        Zeige(&ui; »Tab«).
+        weiche ui/Vorbild(ui/Kennung(»Links«))
+        {
+            /Etwas(r) =>
+            {
+                ui/MausTaste(/Links; /Gedrückt; r/x + 4,0; r/y + 4,0).
+                ui/MausTaste(/Links; /Losgelassen; r/x + 4,0; r/y + 4,0).
+            }
+            /Nichts => { ergo 3. }
+        }
+        Bauen(&ui).
+        Zeige(&ui; »Klick«).
+
+        für m | 0..2
+        {
+            modus | Farbmodus = /Hell.
+            wenn m == 1 { modus = /Dunkel. }
+            tafel | Farbtafel = BaueFarbtafel(modus; /Bernstein).
+            grund | Farbe = tafel/Farbe(/Hintergrund).
+            kachel | Farbe = Überlagert(tafel/Farbe(/AkzentLeise); grund).
+            AusgabeZeile(»Bernstein {}: Akzent {:.1}, AkzentText {:.1}, Fokusring {:.1}«; m;
+                         Kontrast(tafel/Farbe(/Akzent); kachel); Kontrast(tafel/Farbe(/AkzentText); kachel);
+                         Kontrast(tafel/Farbe(/Fokusring); grund)).
+        }
+    }
+    ergo 0.
+}

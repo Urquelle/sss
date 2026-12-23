@@ -1,0 +1,196 @@
+## Prüfprogramm (t/stdlib_prüfungen.c): std/wieland, Fokusring, Klickziele und Zeichenfehler (sss-h38z.7)
+## Der Ring steht mit Abstand um den Kasten und weicht nach innen aus, wo er beschnitten würde. Kein Bedienelement ist kleiner
+## als 24 Punkte. Die Prüfungen lesen die Zeichenliste, ohne Fenster und ohne Pixel.
+
+#import "std/wieland.sss".
+#import "std/grafik/software.sss".
+#import "std/prüf.sss".
+#import "std/fenster.sss".
+#import "std/grafik/bild.sss".
+#import "std/mathe/rechteck.sss".
+#import "std/sammlung/liste.sss".
+#import "std/text.sss".
+
+Fläche || (ui | *Wieland; id | Kennung) -> Rechteck
+{
+    weiche ui/Vorbild(id)
+    {
+        /Etwas(r) => { ergo r. }
+        /Nichts => { ergo {}. }
+    }
+    unerreichbar.
+}
+
+Gleichfarbig || (a | Farbe; b | Farbe) -> Bool
+{
+    ergo a/r == b/r ∧ a/g == b/g ∧ a/b == b/b ∧ a/a == b/a.
+}
+
+##* Die Breite der ersten Form, die nur aus einem Rand in der Farbe des Fokusrings besteht (0: kein Ring)
+RingBreite || (ui | *Wieland) -> D32
+{
+    ring | Farbe = ui/Farbe(/Fokusring).
+    liste | *Zeichenliste = ui/Zeichenliste().
+    für i | 0..liste/ecken/länge
+    {
+        e | *ZeichenEcke = &liste/ecken[N64(i)].
+        wenn e/farbe/a == 0 ∧ e/rand > 0,0 ∧ Gleichfarbig(e/rand_farbe; ring) { ergo e/hb * 2,0. }
+    }
+    ergo 0,0.
+}
+
+##* Ob eine Ecke in der Farbe `farbe` waagerecht bei `x` und unterhalb von `y` liegt
+EckeBei || (ui | *Wieland; farbe | Farbe; x | D32; y | D32) -> Bool
+{
+    liste | *Zeichenliste = ui/Zeichenliste().
+    für i | 0..liste/ecken/länge
+    {
+        e | *ZeichenEcke = &liste/ecken[N64(i)].
+        wenn Gleichfarbig(e/farbe; farbe) ∧ e/x >= x - 0,6 ∧ e/x <= x + 0,6 ∧ e/y >= y { ergo wahr. }
+    }
+    ergo unwahr.
+}
+
+##* Kein sichtbares Bedienelement ist schmaler oder flacher als 24 Punkte
+ZielePrüfen || (ui | *Wieland)
+{
+    gefunden | N32 = 0.
+    für i | 0..ui/anordnung/knoten/länge
+    {
+        k | *Knoten = &ui/anordnung/knoten[N64(i)].
+        wenn ¬k/stil/interaktiv { weiter. }
+        gefunden += 1.
+        PrüfeWahr(k/rechteck/breite >= ZIEL_MIN ∧ k/rechteck/höhe >= ZIEL_MIN; »Klickziel mindestens 24 Punkte«).
+    }
+    PrüfeWahr(gefunden > 0; »Bedienelemente vorhanden«).
+}
+
+RingBild || (ui | *Wieland)
+{
+    mit ui/Einzelbild(300,0; 120,0; 1,0; 0,016)
+    {
+        mit ui/Spalte({ /breite = /Füllen; /quer = /Anfang; /innenabstand = 10,0; /abstand = 10,0 })
+        {
+            ui/Knopf(»Frei«; { /art = /Primär }).
+            mit ui/Zeile({ /beschneiden = wahr }) { ui/Knopf(»Eng«; { /art = /Primär }). }
+        }
+    }
+}
+
+RingPrüfen || (ui | *Wieland)
+{
+    RingBild(ui).
+    PrüfeWahr(RingBreite(ui) == 0,0; »ohne Fokus kein Ring«).
+    frei | Kennung = ui/Kennung(»Frei«).
+    eng | Kennung = ui/Kennung(»Eng«).
+    ui/fokus = frei.
+    ui/fokus_sichtbar = wahr.
+    RingBild(ui).
+    PrüfeNahe(D64(RingBreite(ui)); D64(Fläche(ui; frei)/breite + 2,0 * (RING_LÜCKE + RING_BREITE)); »Ring mit Abstand um den Knopf«; 0,01).
+    ui/fokus = eng.
+    ui/fokus_sichtbar = wahr.
+    RingBild(ui).
+    PrüfeNahe(D64(RingBreite(ui)); D64(Fläche(ui; eng)/breite); »beschnitten liegt der Ring innen«; 0,01).
+    ui/fokus_sichtbar = unwahr.
+    RingBild(ui).
+    PrüfeWahr(RingBreite(ui) == 0,0; »Fokus mit der Maus zeigt keinen Ring«).
+}
+
+Werte || schablone
+{
+    an | Bool.
+    wahl | G32.
+    pegel | D32.
+    segment | G32.
+}
+
+SteuerBild || (ui | *Wieland; w | *Werte)
+{
+    optionen | [2]Text = { »Tag«; »Jahr« }.
+    mit ui/Einzelbild(400,0; 240,0; 1,0; 0,016)
+    {
+        mit ui/Spalte({ /breite = /Füllen; /abstand = 4,0 })
+        {
+            ui/Kontrollkästchen(»K«; &w/an).
+            ui/Schalter(»S«; &w/an).
+            ui/Auswahlpunkt(»A«; &w/wahl; 0).
+            ui/Schieberegler(»R«; &w/pegel; 0,0; 1,0).
+            ui/Segmentauswahl(»G«; optionen; &w/segment).
+        }
+    }
+}
+
+SteuerungPrüfen || (ui | *Wieland)
+{
+    w | Werte = {}.
+    SteuerBild(ui; &w).
+    SteuerBild(ui; &w).
+    ZielePrüfen(ui).
+    ## die Bahn der Segmentauswahl endet hinter dem letzten Segment, obwohl die Spalte ihre Kinder dehnt
+    bahn | Rechteck = Fläche(ui; ui/Kennung(»G«)).
+    PrüfeWahr(bahn/breite > 60,0 ∧ bahn/breite < 200,0; »Segmentbahn so breit wie ihr Inhalt«).
+}
+
+LeistenBild || (ui | *Wieland)
+{
+    spalten | [1]Tabellenspalte = { { /titel = »Name« } }.
+    mit ui/Einzelbild(400,0; 200,0; 1,0; 0,016)
+    {
+        mit ui/Zeile({ /breite = /Füllen; /höhe = /Füllen; /quer = /Dehnen })
+        {
+            mit s |= ui/Seitenleiste(»nav«) { s/Eintrag(»Eingang«; {}). }
+            mit ui/Spalte({ /breite = /Füllen; /innenabstand = 10,0 })
+            {
+                mit t |= ui/Tabelle(»tabelle«; spalten) {}
+            }
+        }
+    }
+}
+
+LeistenPrüfen || (ui | *Wieland)
+{
+    linie | Farbe = ui/Farbe(/RahmenLeise).
+    LeistenBild(ui).
+    LeistenBild(ui).
+    leiste | Rechteck = Fläche(ui; ui/Kennung(»nav«)).
+    PrüfeWahr(EckeBei(ui; linie; leiste/x + leiste/breite; 190,0); »Trennlinie rechts der Seitenleiste«).
+    ## der Kopf der Tabelle ist oben so rund wie ihr Rahmen und unten gerade
+    kopf | Farbe = ui/Farbe(/FlächeGedämpft).
+    rund | Bool = unwahr.
+    liste | *Zeichenliste = ui/Zeichenliste().
+    für i | 0..liste/ecken/länge
+    {
+        e | *ZeichenEcke = &liste/ecken[N64(i)].
+        wenn Gleichfarbig(e/farbe; kopf) ∧ e/r_ol > 0,0 ∧ e/r_or > 0,0 ∧ e/r_ul == 0,0 ∧ e/r_ur == 0,0 { rund = wahr. }
+    }
+    PrüfeWahr(rund; »Tabellenkopf folgt den runden Ecken«).
+
+    ui/SetzeRichtung(/Rnl).
+    LeistenBild(ui).
+    LeistenBild(ui).
+    leiste = Fläche(ui; ui/Kennung(»nav«)).
+    PrüfeWahr(leiste/x > 100,0; »Seitenleiste von rechts nach links rechts«).
+    PrüfeWahr(EckeBei(ui; linie; leiste/x; 190,0); »Trennlinie links der Seitenleiste«).
+    PrüfeWahr(¬EckeBei(ui; linie; leiste/x + leiste/breite; 190,0); »keine Linie am Fensterrand«).
+    ui/SetzeRichtung(/Lnr).
+}
+
+Ausführen || () -> G32
+{
+    einheit | Softwaregrafikeinheit = Softwaregrafikeinheit/Neu().
+    final einheit/Freigeben().
+    satz; f |= Schriftsatz/Neu(&einheit).
+    wenn f/IstNio() { ergo 1. }
+    final satz/Freigeben().
+    satz/seitengröße = 64.
+    ui; g |= Wieland/Neu().
+    wenn g/IstNio() { ergo 2. }
+    final ui/Freigeben().
+    ui/SetzeSchriften(&satz).
+    ui/palette/SetzeReduzierteBewegung(wahr).
+    RingPrüfen(&ui).
+    SteuerungPrüfen(&ui).
+    LeistenPrüfen(&ui).
+    #ausgabe 1618
+    ergo 0.
+}
