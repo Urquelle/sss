@@ -1,0 +1,836 @@
+## Standardmodul: Wieland — Text und Flächen in Bewegung (k/wieland.md 16, Ausbaustufe 9)
+##
+## Teil von `std/wieland.sss`. Einbinden mit:  #import "std/wieland.sss".
+##
+## Text: `Schreibmaschine`, `Textenthüllung`, `Wortwechsel` und `Verlaufstext`. Zahlen: `Rollzahl` und `Zähler`. Dazu `Laufband`,
+## `Lichtkarte` (ein Schein folgt dem Zeiger) und `Auswahlring`. Bei reduzierter Bewegung zeigt alles gleich seinen Endstand.
+##
+##     fertig | Bool = ui/Schreibmaschine(»antwort«; text; { /cursor = wahr }).
+##     ui/Zähler(»umsatz«; umsatz; { /nachsatz = » €«; /größe = 32,0 }).
+
+#lade "kern.sss"
+#lade "basis.sss"
+#lade "diagramme.sss"
+#lade "leinwand.sss"
+#lade "textvorrat.sss"
+#import "std/kern.sss".
+#import "std/mathe.sss".
+#import "std/mathe/rechteck.sss".
+
+## ---------------------------------------------------------------------------
+## 1. Text, der entsteht
+## ---------------------------------------------------------------------------
+
+SchreibmaschinenStil || schablone
+{
+    ##* Zeichen je Sekunde (0: 45); hängt sie weit zurück, schreibt sie schneller
+    tempo | D32.
+    ##* Ein Strich hinter dem letzten Zeichen, solange sie schreibt
+    cursor | Bool.
+    ##* Schriftgröße in Punkten (0: Fließtext)
+    größe | D32.
+    rolle | Schriftrolle.
+    farbe | FarbToken = /Vordergrund.
+}
+
+Schreibzustand || schablone
+{
+    ##* So viele Zeichen sind zu sehen
+    stelle | D32.
+    ##* Länge und Streuwert des Texts vom vorigen Einzelbild
+    länge, streuwert | N64.
+}
+
+EnthüllungsStil || schablone
+{
+    ##* Sekunden von einem Wort zum nächsten (0: 0,05)
+    abstand | D32.
+    größe | D32.
+    rolle | Schriftrolle.
+    farbe | FarbToken = /Vordergrund.
+}
+
+Enthüllungszustand || schablone
+{
+    streuwert | N64.
+    seit | D64.
+}
+
+##* Malt umbrochenen Text bis zum Byte `bis`; der Rest bleibt frei, damit beim Schreiben keine Zeile springt
+SchreibInhalt || schablone
+{
+    ui | *Wieland.
+    text | Text.
+    bis | N64.
+    stil | Textstil.
+    farbe | Farbe.
+    cursor | Bool.
+}
+
+impl Maler für SchreibInhalt
+{
+    Male || (*ego; z | *Zeichner; r | Rechteck)
+    {
+        satz | *Schriftsatz = ego/ui/Schriften().
+        zeilen; höhe |= GesetzteZeilen(ego/ui; ego/text; &ego/stil; r/breite).
+        für k | 0..zeilen/länge
+        {
+            l | *Textzeile = &zeilen[k].
+            letzte | Bool = k + 1 == zeilen/länge ∨ ego/bis < zeilen[k + 1]/von.
+            y | D32 = r/y + D32(k) * höhe.
+            bis | N64 = Min(l/bis; ego/bis).
+            stück | Text = »«.
+            wenn bis > l/von { stück = ego/text[l/von..bis]. }
+            b; * |= satz/Maß(stück; &ego/stil; ego/ui/skalierung).
+            links | D32 = r/x.
+            wenn ego/stil/richtung == /Rnl { links = r/Rechts() - b. }
+            z/Text(satz; stück; { /x = links; /y = y; /breite = b + 1,0; /höhe = höhe }; &ego/stil; ego/farbe).
+            wenn letzte
+            {
+                wenn ego/cursor
+                {
+                    x | D32 = links + b + 1,0.
+                    wenn ego/stil/richtung == /Rnl { x = links - 3,0. }
+                    z/RundRechteck({ /x = x; /y = y + höhe * 0,15; /breite = 2,0; /höhe = höhe * 0,7 }; 1,0; ego/farbe).
+                }
+                ergo.
+            }
+        }
+    }
+}
+
+## Die Zeilen von `text` in der Breite `breite` und ihre Höhe, in Punkten
+GesetzteZeilen || (ui | *Wieland; text | Text; stil | *Textstil; breite | D32) -> (zeilen | []Textzeile; höhe | D32)
+{
+    satz | *Schriftsatz = ui/Schriften().
+    umbruch | Textstil = *stil.
+    umbruch/umbruch = wahr.
+    *; h |= satz/Maß(text; &umbruch; ui/skalierung; breite).
+    zeilen | []Textzeile = KopiereFeld(ui; satz/zeilen/Sicht()).
+    ergo zeilen; h : D32(Max(zeilen/länge; 1)).
+}
+
+##* Malt umbrochenen Text Wort für Wort: jedes steigt auf und wird sichtbar
+EnthüllungsInhalt || schablone
+{
+    ui | *Wieland.
+    text | Text.
+    stil | Textstil.
+    farbe | Farbe.
+    ##* Sekunden seit dem Anfang und von Wort zu Wort
+    zeit, abstand | D32.
+}
+
+impl Maler für EnthüllungsInhalt
+{
+    Male || (*ego; z | *Zeichner; r | Rechteck)
+    {
+        satz | *Schriftsatz = ego/ui/Schriften().
+        zeilen; höhe |= GesetzteZeilen(ego/ui; ego/text; &ego/stil; r/breite).
+        wort | N64 = 0.
+        für k | 0..zeilen/länge
+        {
+            l | *Textzeile = &zeilen[k].
+            i | N64 = l/von.
+            solange i < l/bis
+            {
+                anfang | N64 = i.
+                solange i < l/bis ∧ ego/text/daten[i] == 32 { i += 1. }
+                von | N64 = i.
+                solange i < l/bis ∧ ego/text/daten[i] != 32 { i += 1. }
+                wenn i == von { weiter. }
+                vor; * |= satz/Maß(ego/text[l/von..von]; &ego/stil; ego/ui/skalierung).
+                b; * |= satz/Maß(ego/text[von..i]; &ego/stil; ego/ui/skalierung).
+                a | D32 = Begrenze((ego/zeit - D32(wort) * ego/abstand) : 0,3; 0,0; 1,0).
+                a = 1,0 - (1,0 - a) * (1,0 - a).
+                x | D32 = r/x + vor.
+                wenn ego/stil/richtung == /Rnl { x = r/Rechts() - vor - b. }
+                z/Text(satz; ego/text[von..i]; { /x = x; /y = r/y + D32(k) * höhe + (1,0 - a) * 6,0; /breite = b + 1,0; /höhe = höhe }; &ego/stil; MitAlpha(ego/farbe; a)).
+                wort += 1.
+            }
+        }
+    }
+}
+
+## Wie viele Zeichen `text` hat und das Byte, an dem das `n`-te endet
+ZeichenEnde || (text | Text; n | N64) -> N64
+{
+    i | N64 = 0.
+    k | N64 = 0.
+    solange i < text/länge ∧ k < n
+    {
+        i += 1.
+        solange i < text/länge ∧ text/daten[i] >= 128 ∧ text/daten[i] < 192 { i += 1. }
+        k += 1.
+    }
+    ergo i.
+}
+
+impl Wieland
+{
+    ##* Schreibt `text` Zeichen für Zeichen. Der ganze Text ist von Anfang an gesetzt, deshalb springt keine Zeile um. Wächst er
+    ##* (Antwort eines Modells im Strom), schreibt sie dort weiter; jede andere Änderung beginnt von vorn. `wahr`, sobald alles
+    ##* zu sehen ist.
+    Schreibmaschine || (*ego; beschriftung | Text; text | Text; stil | SchreibmaschinenStil = {}) -> Bool
+    {
+        id | Kennung = ego/Kennung(beschriftung).
+        z | *Schreibzustand = Zustand(ego; Schreibzustand; ego/KennungAus(id; »schreiben«)).
+        wenn text/länge < z/länge ∨ TextStreuwert(text[0..Min(z/länge; text/länge)]; 1) != z/streuwert { z/stelle = 0,0. }
+        z/länge = text/länge.
+        z/streuwert = TextStreuwert(text; 1).
+        zeichen | D32 = 0,0.
+        für k | 0..text/länge { wenn text/daten[k] < 128 ∨ text/daten[k] >= 192 { zeichen += 1,0. } }
+        tempo | D32 = stil/tempo.
+        wenn tempo <= 0,0 { tempo = 45,0. }
+        ## der Rückstand ist nach spätestens zwei Sekunden aufgeholt
+        tempo = Max(tempo; (zeichen - z/stelle) * 0,5).
+        wenn ego/palette/reduzierte_bewegung { z/stelle = zeichen. }
+        sonst wenn z/stelle < zeichen { z/stelle = Min(z/stelle + tempo * ego/delta; zeichen). ego/Animiert(). }
+        fertig | Bool = z/stelle >= zeichen.
+        größe | D32 = stil/größe.
+        wenn größe <= 0,0 { größe = ego/Maße()/text_körper. }
+        ts | Textstil = ego/MitRichtung({ /rolle = stil/rolle; /größe = größe; /umbruch = wahr }).
+        kopie | Text = ego/KopiereText(text).
+        maler | *dyn Maler = Bilddaten(ego; SchreibInhalt; {
+            /ui = ego; /text = kopie; /bis = ZeichenEnde(kopie; N64(z/stelle)); /stil = ts; /farbe = ego/Farbe(stil/farbe); /cursor = stil/cursor ∧ ¬fertig
+        }).
+        ego/UnsichtbarerText(text; ts; maler).
+        ergo fertig.
+    }
+
+    ## Ein Textblatt, das nur Platz und Zugangstext gibt; gemalt wird es von `maler`
+    UnsichtbarerText || (*ego; text | Text; stil | Textstil; maler | *dyn Maler)
+    {
+        mit ego/Spalte({ /breite = /Füllen; /maler = /Etwas(maler) }) { ego/Textblatt(text; stil; {}; { /breite = /Füllen }). }
+    }
+
+    ##* Text, dessen Wörter nacheinander aufsteigen und sichtbar werden, sobald er sich ändert
+    Textenthüllung || (*ego; beschriftung | Text; text | Text; stil | EnthüllungsStil = {})
+    {
+        id | Kennung = ego/Kennung(beschriftung).
+        z | *Enthüllungszustand = Zustand(ego; Enthüllungszustand; ego/KennungAus(id; »enthüllen«)).
+        sw | N64 = TextStreuwert(text; 1).
+        wenn sw != z/streuwert { z/streuwert = sw. z/seit = ego/zeit. }
+        abstand | D32 = stil/abstand.
+        wenn abstand <= 0,0 { abstand = 0,05. }
+        wörter | N64 = 1.
+        für k | 0..text/länge { wenn text/daten[k] == 32 { wörter += 1. } }
+        zeit | D32 = D32(ego/zeit - z/seit).
+        wenn ego/palette/reduzierte_bewegung { zeit = 1000000,0. }
+        sonst wenn zeit < D32(wörter) * abstand + 0,3 { ego/Animiert(). }
+        größe | D32 = stil/größe.
+        wenn größe <= 0,0 { größe = ego/Maße()/text_körper. }
+        ts | Textstil = ego/MitRichtung({ /rolle = stil/rolle; /größe = größe; /umbruch = wahr }).
+        maler | *dyn Maler = Bilddaten(ego; EnthüllungsInhalt; {
+            /ui = ego; /text = ego/KopiereText(text); /stil = ts; /farbe = ego/Farbe(stil/farbe); /zeit = zeit; /abstand = abstand
+        }).
+        ego/UnsichtbarerText(text; ts; maler).
+    }
+}
+
+## ---------------------------------------------------------------------------
+## 2. Wortwechsel und Verlaufstext
+## ---------------------------------------------------------------------------
+
+WortwechselStil || schablone
+{
+    ##* So lange steht jedes Wort in Sekunden (0: 2,2)
+    dauer | D32.
+    größe | D32.
+    rolle | Schriftrolle.
+    farbe | FarbToken = /AkzentText.
+}
+
+Wortzustand || schablone
+{
+    seit | D64.
+    nr, vorher | N32.
+    bereit | Bool.
+}
+
+VerlaufstextStil || schablone
+{
+    größe | D32.
+    rolle | Schriftrolle = /Anzeige.
+    ##* Farben am Anfang und am Ende (Alpha 0: zwei Töne des Akzents)
+    von, bis | Farbe.
+    ##* Der Verlauf wandert langsam hin und her
+    bewegt | Bool.
+}
+
+impl Wieland
+{
+    ##* Zeigt die Wörter der Reihe nach an derselben Stelle: das neue rollt von unten herein, die Breite folgt ihm. Für einen
+    ##* Satz mit wechselndem Ende.
+    Wortwechsel || (*ego; beschriftung | Text; wörter | []Text; stil | WortwechselStil = {})
+    {
+        wenn wörter/länge == 0 { ergo. }
+        id | Kennung = ego/Kennung(beschriftung).
+        z | *Wortzustand = Zustand(ego; Wortzustand; ego/KennungAus(id; »wort«)).
+        wenn ¬z/bereit { z/bereit = wahr. z/seit = ego/zeit - 1,0. }
+        dauer | D32 = stil/dauer.
+        wenn dauer <= 0,0 { dauer = 2,2. }
+        n | N32 = N32(wörter/länge).
+        wenn z/nr >= n { z/nr = 0. }
+        wenn z/vorher >= n { z/vorher = 0. }
+        wenn n > 1 ∧ D32(ego/zeit - z/seit) >= dauer { z/vorher = z/nr. z/nr = (z/nr + 1) % n. z/seit = ego/zeit. }
+        lauf | D32 = Begrenze(D32(ego/zeit - z/seit) : 0,35; 0,0; 1,0).
+        wenn ego/palette/reduzierte_bewegung { lauf = 1,0. }
+        wenn lauf < 1,0 { ego/Animiert(). } sonst wenn n > 1 { ego/WeckeNach(dauer - D32(ego/zeit - z/seit)). }
+        lauf = 1,0 - (1,0 - lauf) * (1,0 - lauf) * (1,0 - lauf).
+        größe | D32 = stil/größe.
+        wenn größe <= 0,0 { größe = ego/Maße()/text_körper. }
+        ts | Textstil = { /rolle = stil/rolle; /größe = größe }.
+        wort | Text = wörter[N64(z/nr)].
+        b; h |= ego/Schriften()/Maß(wort; &ts; ego/skalierung).
+        breite | D32 = FederZu(ego; ego/KennungAus(id; »breite«); b).
+        maler |= MalerAus(ego; (z | *Zeichner; r | Rechteck) mit (
+            satz = ego/Schriften(); neu = ego/KopiereText(wort); alt = ego/KopiereText(wörter[N64(z/vorher)]); ts; lauf; farbe = ego/Farbe(stil/farbe))
+        {
+            stil | Textstil = ts.
+            mit z/Beschneide({ /x = r/x; /y = r/y; /breite = r/breite + 2,0; /höhe = r/höhe })
+            {
+                wenn lauf < 1,0
+                {
+                    z/Text(satz; alt; { /x = r/x; /y = r/y - r/höhe * lauf; /breite = 4000,0; /höhe = r/höhe }; &stil; MitAlpha(farbe; 1,0 - lauf)).
+                }
+                z/Text(satz; neu; { /x = r/x; /y = r/y + r/höhe * (1,0 - lauf); /breite = 4000,0; /höhe = r/höhe }; &stil; MitAlpha(farbe; lauf)).
+            }
+        }).
+        ego/MeldeText(ego/Blatt({ /breite = /Punkt(Max(breite; 0,0)); /höhe = /Punkt(h); /maler = /Etwas(maler) }); wort).
+    }
+
+    ## Gibt einem gemalten Blatt den Text, den ein Bildschirmleser vorliest
+    MeldeText || (*ego; stelle | N32; text | Text)
+    {
+        wenn ego/zugang_an ∧ text/länge > 0 { ego/zugangstexte/Anhängen({ /knoten = stelle; /text = ego/KopiereText(text) }). }
+    }
+
+    ##* Eine Zeile Text mit einem Farbverlauf über ihre Breite, für den einen Schriftzug einer Startseite; Überschriften und
+    ##* Zahlen lesen sich einfarbig besser.
+    Verlaufstext || (*ego; text | Text; stil | VerlaufstextStil = {})
+    {
+        größe | D32 = stil/größe.
+        wenn größe <= 0,0 { größe = 32,0. }
+        ts | Textstil = { /rolle = stil/rolle; /größe = größe }.
+        von | Farbe = stil/von.
+        bis | Farbe = stil/bis.
+        wenn von/a == 0 { von = ego/Farbe(/AkzentText). }
+        wenn bis/a == 0 { bis = FarbeMischen(ego/Farbe(/AkzentText); ego/Farbe(/Reihe5); 0,7). }
+        versatz | D32 = 0,0.
+        wenn stil/bewegt ∧ ¬ego/palette/reduzierte_bewegung { versatz = Sin(D32(ego/zeit - Boden(ego/zeit : TAU) * TAU)) * 0,35. ego/WeckeNach(0,033). }
+        maler |= MalerAus(ego; (z | *Zeichner; r | Rechteck) mit (satz = ego/Schriften(); kopie = ego/KopiereText(text); ts; von; bis; versatz)
+        {
+            stil | Textstil = ts.
+            ## schmale Streifen, jeder einfarbig: das Auge sieht einen Verlauf
+            n | N64 = N64(Begrenze(Decke(r/breite : 6,0); 1,0; 64,0)).
+            b | D32 = r/breite : D32(n).
+            für k | 0..n
+            {
+                t | D32 = Begrenze((D32(k) + 0,5) : D32(n) + versatz; 0,0; 1,0).
+                mit z/Beschneide({ /x = r/x + D32(k) * b; /y = r/y; /breite = b; /höhe = r/höhe }) { z/Text(satz; kopie; r; &stil; FarbeMischen(von; bis; t)). }
+            }
+        }).
+        b; h |= ego/Schriften()/Maß(text; &ts; ego/skalierung).
+        ego/MeldeText(ego/Blatt({ /breite = /Punkt(b); /höhe = /Punkt(h); /maler = /Etwas(maler) }); text).
+    }
+}
+
+## ---------------------------------------------------------------------------
+## 3. Zahlen
+## ---------------------------------------------------------------------------
+
+RollStil || schablone
+{
+    größe | D32.
+    rolle | Schriftrolle = /Mittel.
+    farbe | FarbToken = /Vordergrund.
+}
+
+ZählerStil || schablone
+{
+    nachkomma | N32.
+    ##* Steht fest vor und hinter der Zahl
+    vorsatz, nachsatz | Text.
+    ##* Schriftgröße in Punkten (0: 32)
+    größe | D32.
+    rolle | Schriftrolle = /Anzeige.
+    farbe | FarbToken = /Vordergrund.
+}
+
+## So lange Texte rollen; längere wechseln einfach
+ROLL_LÄNGE || 48.
+
+Rollzustand || schablone
+{
+    alt, neu | [48]N8.
+    alt_länge, neu_länge | N64.
+    seit | D64.
+    ##* Die Zahl ist gestiegen: Neues kommt von unten
+    hoch | Bool.
+}
+
+RollInhalt || schablone
+{
+    satz | *Schriftsatz.
+    alt, neu | Text.
+    stil | Textstil.
+    farbe | Farbe.
+    skalierung, ziffer, zeit | D32.
+    hoch | Bool.
+}
+
+impl Maler für RollInhalt
+{
+    Male || (*ego; z | *Zeichner; r | Rechteck)
+    {
+        ## vom Ende her, damit Einer auf Einern liegen
+        i | N64 = ego/neu/länge.
+        j | N64 = ego/alt/länge.
+        x | D32 = r/Rechts().
+        platz | D32 = 0,0.
+        mit z/Beschneide({ /x = r/x - 2,0; /y = r/y; /breite = r/breite + 4,0; /höhe = r/höhe })
+        {
+            solange i > 0
+            {
+                ende | N64 = i.
+                i -= 1.
+                solange i > 0 ∧ ego/neu/daten[i] >= 128 ∧ ego/neu/daten[i] < 192 { i -= 1. }
+                neu | Text = ego/neu[i..ende].
+                alt | Text = »«.
+                wenn j > 0
+                {
+                    alt_ende | N64 = j.
+                    j -= 1.
+                    solange j > 0 ∧ ego/alt/daten[j] >= 128 ∧ ego/alt/daten[j] < 192 { j -= 1. }
+                    alt = ego/alt[j..alt_ende].
+                }
+                b | D32 = ZeichenBreite(ego/satz; neu; &ego/stil; ego/skalierung; ego/ziffer).
+                x -= b.
+                ## jede Stelle beginnt einen Hauch nach der rechts von ihr
+                t | D32 = Begrenze((ego/zeit - platz * 0,03) : 0,35; 0,0; 1,0).
+                wenn alt == neu { t = 1,0. }
+                platz += 1,0.
+                t = 1,0 - (1,0 - t) * (1,0 - t) * (1,0 - t).
+                weg | D32 = r/höhe.
+                wenn ¬ego/hoch { weg = 0,0 - weg. }
+                feld | Rechteck = { /x = x - 10,0; /y = r/y + weg * (1,0 - t); /breite = b + 20,0; /höhe = r/höhe }.
+                z/TextMittig(ego/satz; neu; feld; &ego/stil; MitAlpha(ego/farbe; t)).
+                wenn t < 1,0 ∧ alt/länge > 0
+                {
+                    feld/y = r/y - weg * t.
+                    z/TextMittig(ego/satz; alt; feld; &ego/stil; MitAlpha(ego/farbe; 1,0 - t)).
+                }
+            }
+        }
+    }
+}
+
+## Ziffern sind alle gleich breit, damit beim Rollen nichts wackelt
+ZeichenBreite || (satz | *Schriftsatz; zeichen | Text; stil | *Textstil; skalierung | D32; ziffer | D32) -> D32
+{
+    wenn zeichen/länge == 1 ∧ zeichen/daten[0] >= 48 ∧ zeichen/daten[0] <= 57 { ergo ziffer. }
+    b; * |= satz/Maß(zeichen; stil; skalierung).
+    ergo b.
+}
+
+## Ob die Zahl in `neu` größer ist als die in `alt`: erst mehr Ziffern, dann der Vergleich von vorn
+ZahlSteigt || (alt | Text; neu | Text) -> Bool
+{
+    a | N64 = 0.
+    n | N64 = 0.
+    für k | 0..alt/länge { wenn alt/daten[k] >= 48 ∧ alt/daten[k] <= 57 { a += 1. } }
+    für k | 0..neu/länge { wenn neu/daten[k] >= 48 ∧ neu/daten[k] <= 57 { n += 1. } }
+    wenn a != n { ergo n > a. }
+    i | N64 = 0.
+    j | N64 = 0.
+    solange wahr
+    {
+        solange i < alt/länge ∧ (alt/daten[i] < 48 ∨ alt/daten[i] > 57) { i += 1. }
+        solange j < neu/länge ∧ (neu/daten[j] < 48 ∨ neu/daten[j] > 57) { j += 1. }
+        wenn i >= alt/länge ∨ j >= neu/länge { ergo wahr. }
+        wenn alt/daten[i] != neu/daten[j] { ergo neu/daten[j] > alt/daten[i]. }
+        i += 1.
+        j += 1.
+    }
+    ergo wahr.
+}
+
+impl Wieland
+{
+    ##* Eine fertig formatierte Zahl, deren geänderte Zeichen an ihren Platz rollen: von unten, wenn sie steigt, sonst von oben.
+    ##* Einheit und Währung bleiben stehen.
+    Rollzahl || (*ego; beschriftung | Text; text | Text; stil | RollStil = {})
+    {
+        id | Kennung = ego/Kennung(beschriftung).
+        z; frisch |= ZustandNeu(ego; Rollzustand; ego/KennungAus(id; »rollen«)).
+        n | N64 = text/länge.
+        wenn n <= ROLL_LÄNGE
+        {
+            vorher | Text = BytesAlsText(z/neu[0..z/neu_länge]).
+            wenn frisch ∨ vorher != text
+            {
+                wenn ¬frisch
+                {
+                    z/hoch = ZahlSteigt(vorher; text).
+                    z/alt = z/neu.
+                    z/alt_länge = z/neu_länge.
+                    z/seit = ego/zeit.
+                }
+                sonst { z/seit = ego/zeit - 10,0. }
+                für k | 0..n { z/neu[k] = text/daten[k]. }
+                z/neu_länge = n.
+            }
+        }
+        größe | D32 = stil/größe.
+        wenn größe <= 0,0 { größe = ego/Maße()/text_körper. }
+        ts | Textstil = { /rolle = stil/rolle; /größe = größe; /ausrichtung = /Mitte }.
+        satz | *Schriftsatz = ego/Schriften().
+        ziffer; höhe |= satz/Maß(»0«; &ts; ego/skalierung).
+        zeit | D32 = D32(ego/zeit - z/seit).
+        wenn ego/palette/reduzierte_bewegung ∨ n > ROLL_LÄNGE { zeit = 1000,0. }
+        breite | D32 = 0,0.
+        i | N64 = 0.
+        solange i < n
+        {
+            bis | N64 = i + 1.
+            solange bis < n ∧ text/daten[bis] >= 128 ∧ text/daten[bis] < 192 { bis += 1. }
+            breite += ZeichenBreite(satz; text[i..bis]; &ts; ego/skalierung; ziffer).
+            i = bis.
+        }
+        wenn zeit < 0,35 + D32(n) * 0,03 { ego/Animiert(). }
+        alt | Text = »«.
+        wenn n <= ROLL_LÄNGE ∧ zeit < 10,0 { alt = ego/KopiereText(BytesAlsText(z/alt[0..z/alt_länge])). }
+        maler | *dyn Maler = Bilddaten(ego; RollInhalt; {
+            /satz = satz; /alt = alt; /neu = ego/KopiereText(text); /stil = ts; /farbe = ego/Farbe(stil/farbe); /skalierung = ego/skalierung; /ziffer = ziffer;
+            /zeit = zeit; /hoch = z/hoch
+        }).
+        ego/MeldeText(ego/Blatt({ /breite = /Punkt(FederZu(ego; ego/KennungAus(id; »breite«); breite)); /höhe = /Punkt(höhe); /maler = /Etwas(maler) }); text).
+    }
+
+    ##* Eine Zahl, deren Ziffern beim Ändern rollen, nach Tausendern gruppiert; `vorsatz` und `nachsatz` stehen fest
+    Zähler || (*ego; beschriftung | Text; zahl | D64; stil | ZählerStil = {})
+    {
+        größe | D32 = stil/größe.
+        wenn größe <= 0,0 { größe = 32,0. }
+        ego/Rollzahl(beschriftung; TextFormat(ego; »{}{}{}«; stil/vorsatz; GruppenText(ego; zahl; stil/nachkomma); stil/nachsatz); {
+            /größe = größe; /rolle = stil/rolle; /farbe = stil/farbe
+        }).
+    }
+}
+
+## ---------------------------------------------------------------------------
+## 4. Laufband
+## ---------------------------------------------------------------------------
+
+##* Ein Eintrag im Laufband: Name, Wert und Änderung in Prozent
+Laufeintrag || schablone
+{
+    name, stand | Text.
+    ##* 0 zeigt keine Änderung
+    änderung | D32.
+    ##* Ein Rückgang ist gut (Zeiten, Fehler, Kosten)
+    weniger_ist_besser | Bool.
+}
+
+LaufbandStil || schablone
+{
+    ##* Punkte je Sekunde (0: 40)
+    tempo | D32.
+    ##* Die Farbe dahinter, in die es an den Rändern ausläuft
+    grund | FarbToken = /Fläche.
+}
+
+Laufzustand || schablone
+{
+    weg | D32.
+}
+
+LaufInhalt || schablone
+{
+    ui | *Wieland.
+    einträge | []Laufeintrag.
+    breiten | []D32.
+    weg, ganz | D32.
+    größe | D32.
+    grund | Farbe.
+}
+
+impl Maler für LaufInhalt
+{
+    Male || (*ego; z | *Zeichner; r | Rechteck)
+    {
+        ui | *Wieland = ego/ui.
+        satz | *Schriftsatz = ui/Schriften().
+        name | Textstil = { /größe = ego/größe }.
+        stand | Textstil = { /rolle = /Mittel; /größe = ego/größe }.
+        wenn ego/ganz <= 0,0 { ergo. }
+        mit z/Beschneide(r)
+        {
+            x | D32 = r/x - ego/weg.
+            solange x < r/Rechts()
+            {
+                für k | 0..ego/einträge/länge
+                {
+                    e | *Laufeintrag = &ego/einträge[k].
+                    wenn x + ego/breiten[k] >= r/x ∧ x < r/Rechts()
+                    {
+                        px | D32 = x.
+                        z/TextMittig(satz; e/name; { /x = px; /y = r/y; /breite = 1000,0; /höhe = r/höhe }; &name; ui/Farbe(/TextSekundär)).
+                        b; * |= satz/Maß(e/name; &name; ui/skalierung).
+                        px += b + 6,0.
+                        z/TextMittig(satz; e/stand; { /x = px; /y = r/y; /breite = 1000,0; /höhe = r/höhe }; &stand; ui/Farbe(/Vordergrund)).
+                        bs; * |= satz/Maß(e/stand; &stand; ui/skalierung).
+                        px += bs + 6,0.
+                        wenn e/änderung != 0,0
+                        {
+                            z/TextMittig(satz; ÄnderungsText(ui; e/änderung); { /x = px; /y = r/y; /breite = 1000,0; /höhe = r/höhe }; &stand; ui/Farbe(ÄnderungsToken(e/änderung; e/weniger_ist_besser))).
+                        }
+                    }
+                    x += ego/breiten[k].
+                }
+            }
+            ## an beiden Rändern ausblenden
+            klar | Farbe = MitAlpha(ego/grund; 0,0).
+            band | D32 = Min(40,0; r/breite * 0,25).
+            links | [4]Vek2 = { { /x = r/x; /y = r/y }; { /x = r/x + band; /y = r/y }; { /x = r/x + band; /y = r/Unten() }; { /x = r/x; /y = r/Unten() } }.
+            links_f | [4]Farbe = { ego/grund; klar; klar; ego/grund }.
+            z/FreiesViereck(links; links_f).
+            rechts | [4]Vek2 = { { /x = r/Rechts() - band; /y = r/y }; { /x = r/Rechts(); /y = r/y }; { /x = r/Rechts(); /y = r/Unten() }; { /x = r/Rechts() - band; /y = r/Unten() } }.
+            rechts_f | [4]Farbe = { klar; ego/grund; ego/grund; klar }.
+            z/FreiesViereck(rechts; rechts_f).
+        }
+    }
+}
+
+##* Eine Änderung in Prozent mit Pfeil: »↑ 8,1 %«
+ÄnderungsText || (ui | *Wieland; änderung | D32) -> Text
+{
+    pfeil | Text = »↑«.
+    wenn änderung < 0,0 { pfeil = »↓«. }
+    ergo TextFormat(ui; »{} {} %«; pfeil; ZahlText(ui; D64(Abs(änderung)); 1)).
+}
+
+##* Grün, wenn die Änderung gut ist, sonst rot
+ÄnderungsToken || (änderung | D32; weniger_ist_besser | Bool) -> FarbToken
+{
+    wenn änderung == 0,0 { ergo /TextGedämpft. }
+    wenn (änderung > 0,0) != weniger_ist_besser { ergo /Erfolg. }
+    ergo /Gefahr.
+}
+
+impl Wieland
+{
+    ##* Werte, die ohne Ende vorbeilaufen, etwa Kennzahlen am Rand; unter dem Zeiger halten sie an. Bei reduzierter Bewegung stehen sie.
+    Laufband || (*ego; beschriftung | Text; einträge | []Laufeintrag; stil | LaufbandStil = {})
+    {
+        t | *Farbtafel = ego/Maße().
+        id | Kennung = ego/Kennung(beschriftung).
+        z | *Laufzustand = Zustand(ego; Laufzustand; ego/KennungAus(id; »lauf«)).
+        satz | *Schriftsatz = ego/Schriften().
+        name | Textstil = { /größe = t/text_sm }.
+        stand | Textstil = { /rolle = /Mittel; /größe = t/text_sm }.
+        breiten | []D32 = BildFeld(ego; D32; einträge/länge).
+        kopie | []Laufeintrag = KopiereFeld(ego; einträge).
+        ganz | D32 = 0,0.
+        für k | 0..einträge/länge
+        {
+            e | *Laufeintrag = &kopie[k].
+            e/name = ego/KopiereText(e/name).
+            e/stand = ego/KopiereText(e/stand).
+            b; * |= satz/Maß(e/name; &name; ego/skalierung).
+            bs; * |= satz/Maß(e/stand; &stand; ego/skalierung).
+            breiten[k] = b + 6,0 + bs + 34,0.
+            wenn e/änderung != 0,0 { ba; * |= satz/Maß(ÄnderungsText(ego; e/änderung); &stand; ego/skalierung). breiten[k] += ba + 6,0. }
+            ganz += breiten[k].
+        }
+        i | Interaktion = ego/Interagiere(id).
+        tempo | D32 = stil/tempo.
+        wenn tempo <= 0,0 { tempo = 40,0. }
+        wenn ¬i/schwebt ∧ ¬ego/palette/reduzierte_bewegung ∧ ganz > 0,0
+        {
+            z/weg += tempo * ego/delta.
+            z/weg -= Boden(z/weg : ganz) * ganz.
+            ego/Animiert().
+        }
+        maler | *dyn Maler = Bilddaten(ego; LaufInhalt; {
+            /ui = ego; /einträge = kopie; /breiten = breiten; /weg = z/weg; /ganz = ganz; /größe = t/text_sm; /grund = ego/Farbe(stil/grund)
+        }).
+        ego/MeldeZugang(id; /Bereich; beschriftung).
+        ego/Blatt({ /breite = /Füllen; /höhe = /Punkt(t/Zeilenhöhe(32,0)); /kennung = id; /interaktiv = wahr; /maler = /Etwas(maler) }).
+    }
+}
+
+## ---------------------------------------------------------------------------
+## 5. Licht und Ringe
+## ---------------------------------------------------------------------------
+
+LichtkartenStil || schablone
+{
+    ##* Farbe des Scheins
+    farbe | FarbToken = /Akzent.
+    ##* Ein Licht läuft ständig um den Rand: für die eine Karte, auf der gerade etwas geschieht
+    strahl | Bool.
+    ##* Standard: füllt die Breite
+    breite | Maß.
+    ##* Innenabstand und Abstand der Kinder (0: 16 und 8)
+    innenabstand, abstand | D32.
+}
+
+##* Eine offene Lichtkarte; `Beende` schließt ihre beiden Kästen
+LichtkartenRahmen || schablone
+{
+    ui | *Wieland.
+}
+
+impl MitRahmen für LichtkartenRahmen
+{
+    Beende || (*ego)
+    {
+        ego/ui/anordnung/Schließe().
+        ego/ui/anordnung/Schließe().
+    }
+}
+
+AuswahlringStil || schablone
+{
+    farbe | Farbton.
+    ##* Steht auf einem Fähnchen an der Ecke, etwa wer es gewählt hat
+    name | Text.
+    ##* Rundung der Ecken in Punkten (0: wie ein Feld)
+    radius | D32.
+}
+
+##* Ein Ring um das, was im Block entsteht
+AuswahlringRahmen || schablone
+{
+    ui | *Wieland.
+    farbe | Farbe.
+    name | Text.
+    radius | D32.
+}
+
+impl MitRahmen für AuswahlringRahmen
+{
+    Beende || (*ego)
+    {
+        ui | *Wieland = ego/ui.
+        größe | D32 = ui/Maße()/text_xs.
+        maler |= MalerAus(ui; (z | *Zeichner; r | Rechteck) mit (satz = ui/Schriften(); skalierung = ui/skalierung; farbe = ego/farbe; name = ego/name; radius = ego/radius; größe; rnl = ui/IstRnl())
+        {
+            außen | Rechteck = { /x = r/x - 3,0; /y = r/y - 3,0; /breite = r/breite + 6,0; /höhe = r/höhe + 6,0 }.
+            z/RundRechteck(außen; radius + 3,0; {}; 2,0; farbe).
+            wenn name/länge == 0 { ergo. }
+            ts | Textstil = { /rolle = /Mittel; /größe = größe; /ausrichtung = /Mitte }.
+            b; h |= satz/Maß(name; &ts; skalierung).
+            fahne | Rechteck = { /x = außen/Rechts() - b - 12,0; /y = außen/y - h * 0,5 - 2,0; /breite = b + 12,0; /höhe = h + 4,0 }.
+            wenn rnl { fahne/x = außen/x. }
+            z/RundRechteck(fahne; 4,0; farbe).
+            z/TextMittig(satz; name; fahne; &ts; SchriftAuf(farbe)).
+        }).
+        ui/Blatt({ /breite = /Füllen; /höhe = /Füllen; /maler = /Etwas(maler) }).
+        ui/anordnung/Schließe().
+    }
+}
+
+## Der Punkt auf dem Umriss eines runden Rechtecks nach `s` Punkten im Uhrzeigersinn, ab der Ecke oben links
+Umrisspunkt || (r | *Rechteck; radius | D32; s | D32) -> (x | D32; y | D32)
+{
+    b | D32 = Max(r/breite - radius * 2,0; 0,0).
+    h | D32 = Max(r/höhe - radius * 2,0; 0,0).
+    bogen | D32 = radius * D32(TAU) * 0,25.
+    rest | D32 = s.
+    wenn rest < b { ergo r/x + radius + rest; r/y. }
+    rest -= b.
+    wenn rest < bogen { w | D32 = rest : Max(radius; 0,001). ergo r/Rechts() - radius + Sin(w) * radius; r/y + radius - Kos(w) * radius. }
+    rest -= bogen.
+    wenn rest < h { ergo r/Rechts(); r/y + radius + rest. }
+    rest -= h.
+    wenn rest < bogen { w | D32 = rest : Max(radius; 0,001). ergo r/Rechts() - radius + Kos(w) * radius; r/Unten() - radius + Sin(w) * radius. }
+    rest -= bogen.
+    wenn rest < b { ergo r/Rechts() - radius - rest; r/Unten(). }
+    rest -= b.
+    wenn rest < bogen { w | D32 = rest : Max(radius; 0,001). ergo r/x + radius - Sin(w) * radius; r/Unten() - radius + Kos(w) * radius. }
+    rest -= bogen.
+    wenn rest < h { ergo r/x; r/Unten() - radius - rest. }
+    rest -= h.
+    w | D32 = Min(rest; bogen) : Max(radius; 0,001).
+    ergo r/x + radius - Kos(w) * radius; r/y + radius - Sin(w) * radius.
+}
+
+impl Wieland
+{
+    ##* Eine Karte, auf der ein weicher Schein dem Zeiger folgt und den nahen Rand aufhellt; `mit ui/Lichtkarte(»neu«) { … }`
+    Lichtkarte || (*ego; beschriftung | Text; stil | LichtkartenStil = {}) -> LichtkartenRahmen
+    {
+        t | *Farbtafel = ego/Maße().
+        id | Kennung = ego/Kennung(beschriftung).
+        darauf | Bool = unwahr.
+        weiche ego/Vorbild(id) { /Etwas(r) => { darauf = ego/eingabe/zeiger_da ∧ r/Enthält(ego/MausX(); ego/MausY()). } /Nichts => {} }
+        schein | D32 = Annäherung(ego; ego/KennungAus(id; »schein«); D32(N32(darauf)); 0,25).
+        lauf | D32 = -1,0.
+        wenn stil/strahl
+        {
+            lauf = 0,1.
+            wenn ¬ego/palette/reduzierte_bewegung { lauf = D32(ego/zeit * 0,25 - Boden(ego/zeit * 0,25)). ego/Animiert(). }
+        }
+        maler |= MalerAus(ego; (z | *Zeichner; r | Rechteck) mit (
+            mx = ego/MausX(); my = ego/MausY(); schein; lauf; farbe = ego/Farbe(stil/farbe); radius = t/radius_fläche)
+        {
+            außen | Rechteck = { /x = r/x + 0,5; /y = r/y + 0,5; /breite = r/breite - 1,0; /höhe = r/höhe - 1,0 }.
+            wenn schein > 0,01
+            {
+                ## ein Hauch bis zum Rand, eingerückt, damit die runden Ecken frei bleiben
+                ein | D32 = radius * 0,3.
+                mit z/Beschneide({ /x = r/x + ein; /y = r/y + ein; /breite = r/breite - ein * 2,0; /höhe = r/höhe - ein * 2,0 })
+                {
+                    z/Schatten({ /x = mx - 30,0; /y = my - 30,0; /breite = 60,0; /höhe = 60,0 }; 30,0; 40,0; MitAlpha(farbe; 0,16 * schein)).
+                }
+            }
+            wenn schein <= 0,01 ∧ lauf < 0,0 { ergo. }
+            umfang | D32 = Max(außen/breite - radius * 2,0; 0,0) * 2,0 + Max(außen/höhe - radius * 2,0; 0,0) * 2,0 + radius * D32(TAU).
+            n | N64 = N64(Begrenze(umfang : 8,0; 8,0; 400,0)).
+            px; py |= Umrisspunkt(&außen; radius; 0,0).
+            für k | 1..=n
+            {
+                s | D32 = D32(k) : D32(n).
+                x; y |= Umrisspunkt(&außen; radius; umfang * s * 0,99999).
+                abstand | D32 = Wurzel((x - mx) * (x - mx) + (y - my) * (y - my)).
+                a | D32 = Begrenze(1,0 - abstand : 140,0; 0,0; 1,0) * schein.
+                wenn lauf >= 0,0
+                {
+                    ## der Strahl: ein Kopf mit einem Schweif von einem Viertel des Umfangs
+                    hinten | D32 = lauf - s.
+                    hinten -= Boden(hinten).
+                    a = Max(a; Begrenze(1,0 - hinten * 4,0; 0,0; 1,0)).
+                }
+                wenn a > 0,01 { z/Linie(px; py; x; y; 1,5; MitAlpha(farbe; a)). }
+                px = x.
+                py = y.
+            }
+        }).
+        breite | Maß = stil/breite.
+        wenn MaßArt(breite) == 0 { breite = /Füllen. }
+        innen | D32 = stil/innenabstand.
+        wenn innen <= 0,0 { innen = 16,0. }
+        abstand | D32 = stil/abstand.
+        wenn abstand <= 0,0 { abstand = 8,0. }
+        ego/anordnung/Öffne({
+            /art = /Stapel; /breite = breite; /kennung = id;
+            /dekor = { /füllung = ego/Farbe(/Fläche); /rand_farbe = ego/Farbe(/Rahmen); /rand_breite = 1,0; /radius = t/radius_fläche }
+        }).
+        ego/Blatt({ /breite = /Füllen; /höhe = /Füllen; /maler = /Etwas(maler) }).
+        ego/anordnung/Öffne({ /art = /Spalte; /breite = /Füllen; /innenabstand = innen; /abstand = abstand }).
+        ergo { /ui = ego }.
+    }
+
+    ##* Ein Ring um das, was im Block entsteht, in der Farbe einer Person oder eines Zustands, auf Wunsch mit Fähnchen:
+    ##* `mit ui/Auswahlring({ /farbe = /Reihe2; /name = »Paul« }) { ui/Knopf(»Titel«). }`
+    Auswahlring || (*ego; stil | AuswahlringStil = {}) -> AuswahlringRahmen
+    {
+        radius | D32 = stil/radius.
+        wenn radius <= 0,0 { radius = ego/Maße()/radius_feld. }
+        ego/anordnung/Öffne({ /art = /Stapel }).
+        ergo { /ui = ego; /farbe = ego/Farbe(FarbtonToken(stil/farbe)); /name = ego/KopiereText(stil/name); /radius = radius }.
+    }
+}

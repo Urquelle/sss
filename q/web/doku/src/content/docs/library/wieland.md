@@ -884,6 +884,44 @@ textures with `app/Einheit()`, the graphics unit of the app shell.
 The runnable example `d/beispiel_wieland_betrieb.sss` shows them on six pages, and `d/beispiel_wieland_galerie.sss`
 includes them on its »Betrieb« and »Assistent« pages.
 
+## Actions, fine inputs, feedback, media and editors
+
+The remaining families, from small buttons to a pinboard. As everywhere, a component reports what happened and your
+program changes its data.
+
+```sss fragment
+wenn ui/Knopf(»Delete«) { asking = wahr. }
+wenn ui/Rückfrage(ui/Kennung(»Delete«); &asking; »Delete this search?«; { /gefahr = wahr }) { delete(). }
+
+ui/Bereichsregler(»Price«; &from; &to; 0,0; 200,0; { /schritt = 10,0 }).
+mit k |= ui/Karussell(»pages«; 3; &page) { für 0..3 { mit k/Folie() { … } } }
+```
+
+| Component | What it is | Notes |
+|---|---|---|
+| `Teilknopf`, `Knopfgruppe`, `Umschaltgruppe` | Split button and groups | The split button returns 0 for the main action, the entry number from 1 on, otherwise -1 |
+| `Bestätigungsknopf`, `Halteknopf`, `Statusknopf` | Careful buttons | Click twice, hold down, or show idle/running/done/failed (`Vorgang`) |
+| `Auswahlchip`, `Reaktionen`, `Schnellwahl`, `Wischzeile` | Chips, reactions, speed dial, swipe row | A row pulled far enough triggers its first action; `Entf` works too |
+| `Moduswahl`, `Modusknopf`, `Benutzermenü`, `Tastenzeichen`, `Kürzelzeichen` | Theme, account, key caps | `mit m \|= ui/Benutzermenü(…) { m/Eintrag(…). }` |
+| `Bereichsregler`, `Histogrammregler`, `Linealregler` | Range and ruler sliders | Each handle is a stop of its own and never passes the other |
+| `Walzenwähler`, `Zifferblatt` | Wheel and clock face | The wheel can be endless; the clock goes from hours to minutes |
+| `Direktbearbeitung`, `Ziehfeld`, `Suchfeld`, `Passwortstärke`, `Unterschriftsfeld` | Text and number inputs | Edit in place, drag or type a number, sign with the mouse |
+| `Auswahlkarten`, `Seitenwahl`, `Schrittanzeige`, `Umordnungsliste` | Choice cards, pagination, stepper, reorder list | Reordering works by the handle and by keyboard |
+| `Schwebekarte`, `Rückfrage` | Hover card, confirmation at the button | Both hang on the id of their anchor |
+| `Kürztext`, `Klappkarte`, `Schleier`, `Inhaltsverzeichnis` | Show more, collapsible card, spoiler, table of contents | What the veil hides is hidden from screen readers too; `Sprungmarke` marks a heading |
+| `Schreibmaschine`, `Textenthüllung`, `Wortwechsel`, `Verlaufstext` | Text in motion | Wraps from the start as it will at the end |
+| `Rollzahl`, `Zähler`, `Laufband`, `Lichtkarte`, `Auswahlring` | Rolling numbers, ticker, spotlight card, presence ring | With reduced motion everything stands still at its final state |
+| `Lader`, `Statuskreis`, `Fortschritt`, `Fortschrittsring`, `Füllstand` | Loading and progress | Twelve loader shapes; `/Nichts` means progress of unknown length |
+| `Banner`, `Countdown`, `Kennzahl`, `Einrichtungsliste`, `Zeitstrahleintrag`, `Listeneintrag` | Messages and figures | The countdown takes the seconds left, since Wieland has no clock |
+| `Karussell`, `Kartenstapel`, `Bildvergleich`, `Bildbetrachter`, `Zuschnitt`, `Kopfbildwahl` | Pictures and cards | The crop is in pixels of the picture |
+| `Wiedergabekarte`, `Reiterleiste`, `Symboldock`, `Schaltkachel` | Player card, tab bar, dock, toggle tile | The player only shows and reports |
+| `Inspektor`, `Verlaufseditor` | Property panel, gradient editor | Numbers, vectors, text, choices, colors and switches in folding groups |
+| `Pinnwand` | Pinboard | Cards to move and connect; `NeueVerbindung`, `GelöschteKarte` and others report changes |
+
+The runnable example `d/beispiel_wieland_feineingaben.sss` drives a range slider, an edit-in-place title and a
+confirmation by keyboard without a window. The gallery shows the rest on its pages »Aktionen«, »Feineingaben«,
+»Aufklappen«, »Rückmeldung«, »Bewegung«, »Gestalten« and »Medien«.
+
 ## The app shell
 
 `WielandAnwendung` connects the core with a `Fenster` and a `Grafikeinheit` and runs the whole loop. On Windows it
@@ -958,7 +996,7 @@ put together; their data lives in memory:
 | `d/beispiel_wieland_git.sss` | A git client: staging, diffs, commits, branches, merging and the commit graph of an invented repository |
 | `d/beispiel_wieland_handel.sss` | A trading view: watch list, candlestick chart, order book, market and limit orders on simulated prices |
 
-`d/beispiel_wieland_galerie.sss` shows the components on 15 pages, each with the value it reports. Type a name into the
+`d/beispiel_wieland_galerie.sss` shows the components on 22 pages, each with the value it reports. Type a name into the
 search above the sidebar, or press Strg+K, to jump to a component; the page »Zustände« puts normal, empty, invalid,
 disabled and loading side by side. They open
 a window under Windows, Linux with X11 and in the playground; elsewhere they say so and end.

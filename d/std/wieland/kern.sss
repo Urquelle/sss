@@ -191,7 +191,7 @@ Eingabe || schablone
     ## Ereignisse im Einzelbild
     drücke_links, lösen_links, drücke_rechts, lösen_rechts, drücke_mitte, lösen_mitte | N32.
     rad_x, rad_y | D32.
-    umschalt, strg, alt, halte_leertaste | Bool.
+    umschalt, strg, alt, halte_leertaste, halte_eingabe | Bool.
     tasten | Liste[Tastenereignis].
     zeichen | Liste[Zeichen].
     ##* Je Zeichen: wie viele Tastendrücke vor ihm kamen
@@ -1165,6 +1165,7 @@ impl Wieland
         ego/eingabe/strg = e/strg.
         ego/eingabe/alt = e/alt.
         wenn e/taste == /Leertaste { ego/eingabe/halte_leertaste = wahr. }
+        wenn e/taste == /Eingabe { ego/eingabe/halte_eingabe = wahr. }
         ego/eingabe/tasten/Anhängen(e).
     }
 
@@ -1174,6 +1175,7 @@ impl Wieland
         ego/eingabe/strg = e/strg.
         ego/eingabe/alt = e/alt.
         wenn e/taste == /Leertaste { ego/eingabe/halte_leertaste = unwahr. }
+        wenn e/taste == /Eingabe { ego/eingabe/halte_eingabe = unwahr. }
     }
 
     ##* Ein getipptes Zeichen. Kam es aus einer Taste mit Strg und Alt zugleich, war das AltGr (Windows meldet es so):
@@ -1224,6 +1226,7 @@ impl Wieland
             ego/eingabe/halte_rechts = unwahr.
             ego/eingabe/halte_mitte = unwahr.
             ego/eingabe/halte_leertaste = unwahr.
+            ego/eingabe/halte_eingabe = unwahr.
             ## losgelassen wird anderswo, etwa bei Alt+Tab
             ego/eingabe/umschalt = unwahr.
             ego/eingabe/strg = unwahr.

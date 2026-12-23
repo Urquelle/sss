@@ -552,9 +552,11 @@ impl Wieland
         }
     }
 
-    ##* Anstelle eines leeren Inhalts: Symbol, Titel und ein erklärender Text, in der Mitte
-    Leerzustand || (*ego; symbol | SymbolArt; titel | Text; text | Text = »«)
+    ##* Anstelle eines leeren Inhalts: Symbol, Titel und ein erklärender Text, in der Mitte. Mit `aktion` steht darunter ein
+    ##* Knopf; `wahr`, wenn er gedrückt wurde.
+    Leerzustand || (*ego; symbol | SymbolArt; titel | Text; text | Text = »«; aktion | Text = »«) -> Bool
     {
+        erg | Bool = unwahr.
         t | *Farbtafel = ego/Maße().
         mit ego/Spalte({ /breite = /Füllen; /quer = /Mitte; /innenabstand = 24,0; /abstand = 8,0 })
         {
@@ -565,7 +567,13 @@ impl Wieland
             {
                 ego/Textblatt(text; { /größe = t/text_sm; /umbruch = wahr; /ausrichtung = /Mitte }; ego/Farbe(/TextSekundär)).
             }
+            wenn aktion/länge > 0
+            {
+                ego/Abstand(4,0).
+                erg = ego/Knopf(aktion; { /art = /Primär }).
+            }
         }
+        ergo erg.
     }
 
     ##* Ein Feld im Formular: die Beschriftung darüber, das Eingabeelement im Block, darunter die Hilfe oder der Fehler. Das

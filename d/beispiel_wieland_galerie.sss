@@ -1,4 +1,4 @@
-## Beispielprogramm: std/wieland — die Galerie der Ausbaustufen 2 bis 8
+## Beispielprogramm: std/wieland — die Galerie der Ausbaustufen 2 bis 9
 ## Aufruf: e/sss d/beispiel_wieland_galerie.sss
 ## Nativ:  e/sss --backend x64 -o e/beispiel_wieland_galerie.exe d/beispiel_wieland_galerie.sss
 ##
@@ -25,6 +25,13 @@
 ##                    Funktionsschalter, Verfügbarkeitsleiste, Zeithistogramm, Zeitplanwähler, Tastenbelegung
 ##   »Assistent«      Modellwähler, Kontextmesser, Vorschläge, Antwortaktionen, Anwesenheit, Ergebniskarte, Statusmarken,
 ##                    Auswahlleiste, Verhältnisregler, Optionsfeld mit Aktion
+##   »Aktionen«       Teil-, Bestätigungs-, Halte- und Statusknopf, Gruppen, Reaktionen, Benutzermenü, Wischzeile, Schnellwahl
+##   »Feineingaben«   Bereichs-, Histogramm- und Linealregler, Walzenwähler, Zifferblatt, Ziehfeld, Unterschrift, Umordnungsliste
+##   »Aufklappen«     Schwebekarte, Rückfrage, Kürztext, Klappkarte, Schleier, Inhaltsverzeichnis
+##   »Rückmeldung«    Banner, Fortschritt, Lader, Countdown, Kennzahl, Einrichtungsliste, Zeitstrahl
+##   »Bewegung«       Schreibmaschine, Textenthüllung, Wortwechsel, Rollzahl, Laufband, Lichtkarte, Auswahlring
+##   »Gestalten«      Inspektor, Verlaufseditor, Pinnwand
+##   »Medien«         Karussell, Kartenstapel, Bildvergleich, Bildbetrachter, Zuschnitt, Wiedergabekarte, Symboldock, Schaltkachel
 ## Über allem steht eine Menüleiste (F10 setzt die Tastatur darauf).
 ## Die Seite »Einstellungen« wechselt Farben, Sprache, Leserichtung, Dichte und Schriftgröße. Fenster gibt es unter Windows, unter Linux mit X11 und im Playground.
 
@@ -32,6 +39,7 @@
 Regex || #import "std/regex.sss".
 #import "std/datum.sss".
 #import "std/grafik/bild.sss".
+#import "std/grafik/einheit.sss".
 #import "std/kern.sss".
 Mathe || #import "std/mathe.sss".
 #import "std/sammlung/liste.sss".
@@ -202,6 +210,173 @@ Galerie || schablone
     a_wertung | Wertung.
     a_anteil | D32.
     a_gewählt | [3]Bool.
+
+    ## Ausbaustufe 9
+    n | Neuheiten.
+}
+
+##* Eine Karte auf der Pinnwand der Galerie
+Ideenkarte || schablone
+{
+    id | G32.
+    ort | Rechteck.
+    titel | Text.
+    farbe | Farbton.
+}
+
+Ideenlinie || schablone
+{
+    id, von, nach | G32.
+}
+
+##* Was sich die Seiten der Ausbaustufe 9 merken
+Neuheiten || schablone
+{
+    ## der letzte Knopf und was er tat
+    meldung | Textwirt.
+    ## Aktionen
+    schrift | [3]Bool.
+    stand | Vorgang.
+    seit | D64.
+    chip_a, chip_b | Bool.
+    reaktionen | [3]Reaktion.
+    ## Feineingaben
+    von, bis, unten, oben, größe | D32.
+    monat, karte, seite | G32.
+    wecker | Uhrzeit.
+    unterschrift | Unterschrift.
+    titel, suche, passwort | Textwirt.
+    deckkraft | D64.
+    ordnung | [4]N32.
+    ## Aufklappen
+    frage, klapp, gezeigt | Bool.
+    ## Rückmeldung
+    banner | Bool.
+    start | D64.
+    schritte | [3]Einrichtungsschritt.
+    ## Bewegung
+    runde | N32.
+    ## Medien; die beiden Bilder malt `Ausführen`
+    bilder | [2]Texturkennung.
+    folie, oberste, reiter | G32.
+    spiel | Wiedergabe.
+    teilung | D32.
+    bildstand | Bildstand.
+    schnitt | Rechteck.
+    funk, ruhe, dunkel | Bool.
+    ## Gestalten
+    lage_offen, stoff_offen, beidseitig | Bool.
+    ort, drehung | [3]D64.
+    stoff | Textwirt.
+    schatter, verlauf_wahl | G32.
+    grundfarbe | Farbe.
+    rauheit, leuchten | D64.
+    verlauf | Liste[Verlaufsstelle].
+    ansicht | KnotenAnsicht.
+    karten | Liste[Ideenkarte].
+    linien | Liste[Ideenlinie].
+    nummer | G32.
+}
+
+impl Neuheiten
+{
+    Neu || () -> Ego
+    {
+        n | Ego = {}.
+        n/meldung = Textwirt/Neu().
+        n/chip_a = wahr.
+        n/reaktionen = { { /symbol = /DaumenHoch; /name = »Gefällt mir«; /anzahl = 4 }; { /symbol = /Herz; /name = »Liebe ich«; /anzahl = 2; /aktiv = wahr }; { /symbol = /Rakete; /name = »Stark« } }.
+        n/von = 20,0.
+        n/bis = 60,0.
+        n/unten = 2,0.
+        n/oben = 6,0.
+        n/größe = 172,0.
+        n/monat = 2.
+        n/seite = 3.
+        n/wecker = { /stunde = 7; /minute = 30 }.
+        n/unterschrift = Unterschrift/Neu(umgebung/speicherwirt).
+        n/titel = Textwirt/Neu().
+        n/titel/AnhängenText(»Unbenannte Skizze«).
+        n/suche = Textwirt/Neu().
+        n/passwort = Textwirt/Neu().
+        n/deckkraft = 80,0.
+        für k | 0..4 { n/ordnung[k] = N32(k). }
+        n/banner = wahr.
+        n/schritte = {
+            { /titel = »Konto anlegen«; /erledigt = wahr }; { /titel = »Projekt verbinden«; /beschreibung = »Danach sind die Prüfungen in jedem Zweig zu sehen.«; /aktion = »Verbinden« };
+            { /titel = »Mitarbeitende einladen«; /beschreibung = »Eine Adresse genügt.«; /aktion = »Einladen« }
+        }.
+        n/spiel = { /titel = »Ebbe«; /interpret = »Marlow Allee«; /farbe = /Reihe2; /position = 76,0; /länge = 222,0 }.
+        n/teilung = 0,5.
+        n/funk = wahr.
+        n/lage_offen = wahr.
+        n/stoff_offen = wahr.
+        n/ort = { 1,25; 0,0; -3,5 }.
+        n/drehung = { 0,0; 90,0; 0,0 }.
+        n/stoff = Textwirt/Neu().
+        n/stoff/AnhängenText(»Messing«).
+        n/grundfarbe = Farbe/Rgb(200; 160; 60).
+        n/rauheit = 0,35.
+        n/verlauf = Liste[Verlaufsstelle]/Neu().
+        n/verlauf/Anhängen({ /stelle = 0,0; /farbe = Farbe/Rgb(255; 241; 193) }).
+        n/verlauf/Anhängen({ /stelle = 0,24; /farbe = Farbe/Rgb(255; 177; 74) }).
+        n/verlauf/Anhängen({ /stelle = 0,58; /farbe = Farbe/Rgb(226; 85; 43) }).
+        n/verlauf/Anhängen({ /stelle = 1,0; /farbe = { /r = 92; /g = 31; /b = 22; /a = 0 } }).
+        n/karten = Liste[Ideenkarte]/Neu().
+        n/karten/Anhängen({ /id = 1; /ort = { /x = 0,0; /y = 60,0; /breite = 150,0; /höhe = 60,0 }; /titel = »Neue Fassung«; /farbe = /Akzent }).
+        n/karten/Anhängen({ /id = 2; /ort = { /x = 260,0; /y = 0,0; /breite = 150,0; /höhe = 60,0 }; /titel = »Prüfungen«; /farbe = /Erfolg }).
+        n/karten/Anhängen({ /id = 3; /ort = { /x = 260,0; /y = 130,0; /breite = 150,0; /höhe = 60,0 }; /titel = »Handbuch«; /farbe = /Warnung }).
+        n/linien = Liste[Ideenlinie]/Neu().
+        n/linien/Anhängen({ /id = 1; /von = 1; /nach = 2 }).
+        n/linien/Anhängen({ /id = 2; /von = 1; /nach = 3 }).
+        n/nummer = 10.
+        ergo n.
+    }
+
+    Freigeben || (*ego)
+    {
+        ego/meldung/Freigeben().
+        ego/unterschrift/Freigeben().
+        ego/titel/Freigeben().
+        ego/suche/Freigeben().
+        ego/passwort/Freigeben().
+        ego/stoff/Freigeben().
+        ego/verlauf/Freigeben().
+        ego/karten/Freigeben().
+        ego/linien/Freigeben().
+    }
+}
+
+##* Zwei Bilder für Vergleich, Betrachter und Zuschnitt: dieselbe Landschaft bei Tag und am Abend
+BilderMalen || (g | *Galerie; einheit | *dyn Grafikeinheit)
+{
+    für nr | 0..2
+    {
+        t; f |= einheit/ErstelleTextur(/Rgba8; 320; 200).
+        wenn f/IstNio() { ergo. }
+        bild | Bild = Bild/Neu(320; 200).
+        final bild/Freigeben().
+        oben | Farbe = Farbe/Rgb(110; 170; 230).
+        unten | Farbe = Farbe/Rgb(225; 238; 250).
+        berg | Farbe = Farbe/Rgb(70; 120; 90).
+        wenn nr == 1 { oben = Farbe/Rgb(40; 30; 80). unten = Farbe/Rgb(240; 140; 90). berg = Farbe/Rgb(35; 40; 60). }
+        für y | 0..200
+        {
+            für x | 0..320
+            {
+                fx | D32 = D32(x).
+                p | Farbe = FarbeMischen(oben; unten; D32(y) : 200,0).
+                sx | D32 = fx - 230,0.
+                sy | D32 = D32(y) - 60,0.
+                wenn sx * sx + sy * sy < 400,0 { p = Farbe/Rgb(255; 230; 150). }
+                kamm | D32 = 130,0 + 22,0 * Mathe/Sin(fx * 0,021) + 10,0 * Mathe/Sin(fx * 0,067).
+                wenn D32(y) > kamm { p = FarbeMischen(berg; Farbe/Rgb(10; 20; 20); (D32(y) - kamm) : 140,0). }
+                bild/Setze(N64(x); N64(y); p).
+            }
+        }
+        einheit/SchreibeTextur(t; &bild).
+        g/n/bilder[nr] = t.
+    }
 }
 
 ## So viele Personen hat das Datenraster der Galerie
@@ -358,6 +533,7 @@ impl Galerie
         g/dg_zeiten[0] = 8,0.
         g/dg_zeiten[1] = 12,5.
         g/dg_anzahl = 2.
+        g/n = Neuheiten/Neu().
         kurs | D32 = 100,0.
         für i | 0..160
         {
@@ -412,6 +588,7 @@ impl Galerie
         ego/b_adresse/Freigeben().
         ego/b_plan/Freigeben().
         ego/b_meldung/Freigeben().
+        ego/n/Freigeben().
     }
 }
 
@@ -1709,6 +1886,411 @@ ZuständeSeite || (ui | *Wieland; g | *Galerie)
 }
 
 ## ---------------------------------------------------------------------------
+## Ausbaustufe 9
+## ---------------------------------------------------------------------------
+
+AktionenSeite || (ui | *Wieland; g | *Galerie)
+{
+    n | *Neuheiten = &g/n.
+    mit Block(ui; 760,0)
+    {
+        Titel(ui; g; »Teilknopf, Knopf- und Umschaltgruppe«).
+        einträge | [2]Text = { »Als Entwurf«; »Veröffentlichen« }.
+        schriften | [3]Text = { »Fett«; »Kursiv«; »Unterstrichen« }.
+        mit ui/Zeile({ /breite = /Füllen; /abstand = 12,0; /umbruch = wahr })
+        {
+            weiche ui/Teilknopf(»Speichern«; einträge; { /art = /Primär })
+            {
+                0 => { Melde(&n/meldung; »Gespeichert«). }
+                1 => { Melde(&n/meldung; »Als Entwurf gespeichert«). }
+                2 => { Melde(&n/meldung; »Veröffentlicht«). }
+                sonst => {}
+            }
+            mit k |= ui/Knopfgruppe(»galerie_gruppe«)
+            {
+                wenn k/Knopf(»Zurück«) { Melde(&n/meldung; »Zurück«). }
+                wenn k/Knopf(»Weiter«) { Melde(&n/meldung; »Weiter«). }
+            }
+            ui/Umschaltgruppe(»galerie_schrift«; schriften; n/schrift).
+        }
+        Titel(ui; g; »Bestätigungs-, Halte- und Statusknopf«).
+        mit ui/Zeile({ /breite = /Füllen; /abstand = 12,0; /umbruch = wahr })
+        {
+            wenn ui/Bestätigungsknopf(»Projekt löschen«; { /symbol = /Etwas(/Papierkorb) }) { Melde(&n/meldung; »Projekt gelöscht«). }
+            wenn ui/Halteknopf(»Alles zurücksetzen«) { Melde(&n/meldung; »Zurückgesetzt«). }
+            wenn ui/Statusknopf(»Senden«; n/stand) { n/stand = /Läuft. n/seit = ui/zeit. }
+            ## statt echter Arbeit: nach zwei Sekunden fertig
+            wenn n/stand == /Läuft
+            {
+                wenn ui/zeit - n/seit > 2,0 { n/stand = /Erfolg. n/seit = ui/zeit. Melde(&n/meldung; »Gesendet«). }
+                ui/Animiert().
+            }
+            sonst wenn n/stand == /Erfolg
+            {
+                wenn ui/zeit - n/seit > 3,0 { n/stand = /Ruhig. } sonst { ui/WeckeNach(3,1). }
+            }
+        }
+        Titel(ui; g; »Auswahlchip, Reaktionen, Tastenzeichen«).
+        mit ui/Zeile({ /breite = /Füllen; /abstand = 8,0; /umbruch = wahr; /quer = /Mitte })
+        {
+            ui/Auswahlchip(»Offen«; &n/chip_a).
+            ui/Auswahlchip(»Mir zugewiesen«; &n/chip_b).
+            ui/Tastenzeichen(»Strg Umschalt P«).
+            ui/Kürzelzeichen({ /taste = /K; /strg = wahr }).
+        }
+        ui/Reaktionen(»galerie_reaktionen«; n/reaktionen).
+        Titel(ui; g; »Moduswahl, Modusknopf und Benutzermenü«).
+        mit ui/Zeile({ /breite = /Füllen; /abstand = 12,0; /umbruch = wahr; /quer = /Mitte })
+        {
+            ui/Modusknopf().
+            mit m |= ui/Benutzermenü(»Mia Sand«; { /einzelheit = »mia@example.org«; /erreichbarkeit = /Da })
+            {
+                wenn m/Eintrag(»Profil«) { Melde(&n/meldung; »Profil«). }
+                wenn m/Eintrag(»Abmelden«) { Melde(&n/meldung; »Abmelden«). }
+            }
+        }
+        Titel(ui; g; »Wischzeile (zur Seite ziehen, Entf oder Umschalt+F10)«).
+        vorn | [1]Wischaktion = { { /symbol = /Haken; /name = »Archiv«; /farbe = /Erfolg } }.
+        hinten | [1]Wischaktion = { { /symbol = /Papierkorb; /name = »Löschen«; /farbe = /Gefahr } }.
+        wisch | Wischwahl = /Keine.
+        mit ui/Wischzeile(»galerie_wisch«; &wisch; vorn; hinten) { ui/Text(»Rechnung 4711 von Bo Lind«). }
+        weiche wisch
+        {
+            /Anfang(*) => { Melde(&n/meldung; »Archiviert«). }
+            /Ende(*) => { Melde(&n/meldung; »Gelöscht«). }
+            /Keine => {}
+        }
+        Titel(ui; g; »Schnellwahl«).
+        schnell | [2]Schnellaktion = { { /symbol = /Bild; /name = »Foto« }; { /symbol = /Datei; /name = »Notiz« } }.
+        weiche ui/Schnellwahl(»Neu«; schnell; { /platz = /Unten })
+        {
+            0 => { Melde(&n/meldung; »Neues Foto«). }
+            1 => { Melde(&n/meldung; »Neue Notiz«). }
+            sonst => {}
+        }
+        ui/Nebentext(TextFormat(ui; »Zuletzt: {}«; n/meldung/AlsText())).
+    }
+}
+
+FeineingabenSeite || (ui | *Wieland; g | *Galerie)
+{
+    n | *Neuheiten = &g/n.
+    klassen | [8]D32 = { 1,0; 3,0; 6,0; 9,0; 7,0; 4,0; 2,0; 1,0 }.
+    monate | [6]Text = { »Januar«; »Februar«; »März«; »April«; »Mai«; »Juni« }.
+    mit Paar(ui)
+    {
+        mit Block(ui; 460,0)
+        {
+            Titel(ui; g; »Bereichs-, Histogramm- und Linealregler«).
+            ui/Bereichsregler(»Preis«; &n/von; &n/bis; 0,0; 100,0; { /schritt = 5,0 }).
+            ui/Nebentext(TextFormat(ui; »{} bis {}«; G32(n/von); G32(n/bis))).
+            ui/Histogrammregler(»Menge«; klassen; &n/unten; &n/oben; 0,0; 8,0; { /schritt = 1,0; /einheit = »St.« }).
+            ui/Linealregler(»Größe«; &n/größe; 120,0; 220,0; { /einheit = »cm« }).
+            Titel(ui; g; »Walzenwähler und Zifferblatt«).
+            ui/Walzenwähler(»Monat«; monate; &n/monat; { /endlos = wahr }).
+            ui/Zifferblatt(»Wecker«; &n/wecker; { /größe = 220,0 }).
+            Titel(ui; g; »Unterschriftsfeld«).
+            ui/Unterschriftsfeld(»galerie_unterschrift«; &n/unterschrift).
+        }
+        mit Block(ui; 460,0)
+        {
+            Titel(ui; g; »Direktbearbeitung, Ziehfeld und Suchfeld«).
+            ui/Direktbearbeitung(»galerie_titel«; &n/titel).
+            ui/Ziehfeld(»Deckkraft«; &n/deckkraft; 0,0; 100,0; { /einheit = »%« }).
+            ui/Suchfeld(»galerie_suche«; &n/suche).
+            Titel(ui; g; »Passwortstärke«).
+            ui/Textfeld(»Passwort##galerie_passwort«; &n/passwort; { /passwort = wahr; /platzhalter = »Neues Passwort« }).
+            ui/Passwortstärke(n/passwort/AlsText()).
+            Titel(ui; g; »Auswahlkarten«).
+            karten | [3]Auswahlkarte = {
+                { /titel = »Auf diesem Rechner«; /beschreibung = »Niemand sonst sieht die Daten« }; { /titel = »Im Netz«; /beschreibung = »Von überall erreichbar« }; { /titel = »Beides«; /deaktiviert = wahr }
+            }.
+            ui/Auswahlkarten(»galerie_ort«; karten; &n/karte).
+            Titel(ui; g; »Schrittanzeige und Seitenwahl«).
+            ui/Schrittanzeige(»galerie_ablauf«; monate[0..4]; n/seite % 5).
+            ui/Seitenwahl(»galerie_seiten«; &n/seite; 20).
+            Titel(ui; g; »Umordnungsliste (am Griff ziehen)«).
+            mit l |= ui/Umordnungsliste(»galerie_ordnung«; n/ordnung)
+            {
+                für p | 0..n/ordnung/länge { mit l/Zeile(N64(p)) { ui/Text(monate[N64(n/ordnung[N64(p)])]). } }
+            }
+        }
+    }
+}
+
+AufklappenSeite || (ui | *Wieland; g | *Galerie)
+{
+    n | *Neuheiten = &g/n.
+    mit Block(ui; 760,0)
+    {
+        Titel(ui; g; »Schwebekarte und Rückfrage«).
+        mit ui/Zeile({ /abstand = 12,0 })
+        {
+            ui/Knopf(»@bo«; { /art = /Geist }).
+            mit ui/Schwebekarte(ui/Kennung(»@bo«)) { ui/KopfbildMitStand(»Bo Lind«; 40,0; /Nichts; /Da). ui/Text(»Bo Lind«). ui/Nebentext(»Entwirft Schalter, meist in Bonn«). }
+            wenn ui/Knopf(»Entfernen«) { n/frage = wahr. }
+            wenn ui/Rückfrage(ui/Kennung(»Entfernen«); &n/frage; »Aus der Liste entfernen?«; { /gefahr = wahr }) { Melde(&n/meldung; »Entfernt«). }
+        }
+        Titel(ui; g; »Kürztext«).
+        ui/Kürztext(»galerie_kurz«; »Ein langer Text zeigt zuerst nur seine ersten Zeilen und blendet dann aus. Wer mehr wissen will, klappt ihn auf; danach steht er ganz da und lässt sich wieder kürzen. So bleibt eine Seite mit vielen Texten übersichtlich, ohne dass etwas fehlt, und wer nur überfliegt, muss nicht an langen Absätzen vorbeiblättern.«; { /zeilen = 2 }).
+        Titel(ui; g; »Klappkarte und Schleier«).
+        mit ui/Klappkarte(»Abrechnung«; &n/klapp; { /beschreibung = »Tarif Pro, monatlich« }) { ui/Text(»Nächste Zahlung am 1. Januar.«). }
+        mit ui/Schleier(»galerie_schleier«; &n/gezeigt; { /text = »Wiederherstellungscode«; /umschaltbar = wahr }) { ui/Text(»7F3K-92QD-LM4T«). }
+        Titel(ui; g; »Inhaltsverzeichnis«).
+        einträge | [3]Inhaltseintrag = {
+            { /titel = »Einbau«; /ziel = ui/Kennung(»g_einbau«) }; { /titel = »Mit Skript«; /ziel = ui/Kennung(»g_skript«); /stufe = 1 }; { /titel = »Betrieb«; /ziel = ui/Kennung(»g_betrieb«) }
+        }.
+        mit ui/Zeile({ /breite = /Füllen; /abstand = 16,0; /quer = /Anfang })
+        {
+            mit ui/Spalte({ /breite = /Punkt(180,0) }) { ui/Inhaltsverzeichnis(»galerie_inhalt«; ui/Kennung(»g_text«); einträge). }
+            mit ui/Blätterbereich(ui/Kennung(»g_text«); { /breite = /Füllen; /höhe = /Punkt(180,0); /abstand = 8,0 })
+            {
+                für k | 0..3
+                {
+                    ui/Sprungmarke(einträge[k]/ziel).
+                    ui/Überschrift(einträge[k]/titel; 4).
+                    für 0..4 { ui/Text(»Der Abschnitt läuft weiter, damit es etwas zu blättern gibt.«). }
+                }
+            }
+        }
+    }
+}
+
+RückmeldungSeite || (ui | *Wieland; g | *Galerie)
+{
+    n | *Neuheiten = &g/n.
+    ## statt echter Arbeit läuft ein Anteil hin und her
+    anteil | D32 = 0,5 + 0,5 * D32(Mathe/Sin(ui/zeit * 0,4)).
+    ui/WeckeNach(0,1).
+    Titel(ui; g; »Banner«).
+    wenn ui/Banner(»Version 1.1 ist bereit.«; &n/banner; { /aktion = »Neu starten« }) { Melde(&n/meldung; »Neu gestartet«). }
+    wenn ¬n/banner { wenn ui/Knopf(»Banner zeigen«; { /größe = /Klein }) { n/banner = wahr. } }
+    mit Paar(ui)
+    {
+        mit Block(ui; 460,0)
+        {
+            Titel(ui; g; »Fortschritt, Ring und Füllstand«).
+            ui/Fortschritt(»Hochladen«; /Etwas(anteil)).
+            ui/Fortschritt(»Verbinden«; /Nichts).
+            ui/Füllstand(»Speicher«; 18,4; 20,0; { /einheit = »GB«; /nachkomma = 1 }).
+            mit ui/Zeile({ /abstand = 16,0; /quer = /Mitte })
+            {
+                ui/Fortschrittsring(»Ziel«; anteil).
+                ui/Statuskreis(»galerie_status«; n/stand).
+                ui/Nebentext(»Der kleine Kreis folgt dem Knopf ›Senden‹ auf der Seite ›Aktionen‹.«).
+            }
+            Titel(ui; g; »Lader«).
+            formen | [12]Laderform = {
+                Laderform/Punkte; Laderform/Balken; Laderform/Puls; Laderform/Umlauf; Laderform/Gitter; Laderform/Komet;
+                Laderform/Radar; Laderform/Wellen; Laderform/Hoch; Laderform/Runter; Laderform/Abtasten; Laderform/Füllen
+            }.
+            mit ui/Zeile({ /breite = /Füllen; /abstand = 18,0; /umbruch = wahr; /quer = /Mitte })
+            {
+                für k | 0..12 { ui/Lader({ /form = formen[k]; /größe = 32,0 }). }
+            }
+            Titel(ui; g; »Countdown«).
+            wenn n/start == 0,0 { n/start = ui/zeit. }
+            rest | D64 = 93784,0 - (ui/zeit - n/start).
+            ui/Countdown(»galerie_start«; rest).
+            ui/Countdown(»galerie_kurz«; rest; { /kompakt = wahr }).
+        }
+        mit Block(ui; 460,0)
+        {
+            Titel(ui; g; »Kennzahl«).
+            werte | [8]D32 = { 3,0; 4,0; 3,5; 5,0; 5,5; 5,0; 6,5; 7,0 }.
+            mit ui/Raster({ /breite = /Füllen; /spalten = 2; /abstand = 12,0 })
+            {
+                mit ui/Karte({ /breite = /Füllen }) { ui/Kennzahl(»Aufrufe«; »3.912«; { /änderung = 8,1; /verlauf = werte }). }
+                mit ui/Karte({ /breite = /Füllen }) { ui/Kennzahl(»Antwortzeit«; »182 ms«; { /änderung = -8,4; /weniger_ist_besser = wahr }). }
+            }
+            Titel(ui; g; »Einrichtungsliste«).
+            wahl | G32 = ui/Einrichtungsliste(»galerie_schritte«; n/schritte).
+            wenn wahl >= 0 { n/schritte[N64(wahl)]/erledigt = wahr. }
+            Titel(ui; g; »Zeitstrahl und Listeneintrag«).
+            mit ui/Spalte({ /breite = /Füllen })
+            {
+                ui/Zeitstrahleintrag(»Ausgeliefert«; { /zeit = »vor 2 min«; /symbol = /Etwas(/Rakete); /farbe = /Erfolg }).
+                ui/Zeitstrahleintrag(»Prüfungen bestanden«; { /zeit = »vor 9 min«; /beschreibung = »Alle 40 in 71 Sekunden«; /symbol = /Etwas(/Haken) }).
+                ui/Zeitstrahleintrag(»Bau gestartet«; { /zeit = »vor 12 min«; /letzter = wahr }).
+            }
+            wenn ui/Listeneintrag(»Benachrichtigungen«; { /beschreibung = »Banner und Töne«; /symbol = /Etwas(/Glocke); /nachsatz = »An«; /winkel = wahr }) { Melde(&n/meldung; »Benachrichtigungen«). }
+        }
+    }
+    ui/Nebentext(TextFormat(ui; »Zuletzt: {}«; n/meldung/AlsText())).
+}
+
+BewegungSeite || (ui | *Wieland; g | *Galerie)
+{
+    n | *Neuheiten = &g/n.
+    mit Block(ui; 760,0)
+    {
+        Titel(ui; g; »Schreibmaschine und Textenthüllung«).
+        sätze | [2]Text = { »Die Menge füllt sich nach und nach, wie eine Antwort, die gerade entsteht.«; »Ein anderer Text beginnt von vorn.« }.
+        ui/Schreibmaschine(»galerie_antwort«; sätze[N64(n/runde % 2)]; { /cursor = wahr }).
+        ui/Textenthüllung(»galerie_enthüllung«; sätze[N64(n/runde % 2)]).
+        Titel(ui; g; »Wortwechsel und Verlaufstext«).
+        wörter | [3]Text = { »schnell«; »ruhig«; »lesbar« }.
+        mit ui/Zeile({ /abstand = 6,0 }) { ui/Text(»Oberflächen, einfach«). ui/Wortwechsel(»galerie_wort«; wörter). }
+        ui/Verlaufstext(»Wieland«; { /größe = 32,0; /bewegt = wahr }).
+        Titel(ui; g; »Rollzahl und Zähler«).
+        mit ui/Zeile({ /abstand = 24,0; /quer = /Mitte })
+        {
+            ui/Rollzahl(»galerie_zahl«; TextFormat(ui; »{} €«; 98 + n/runde * 7); { /größe = 28,0 }).
+            ui/Zähler(»galerie_umsatz«; 12500,0 + D64(n/runde) * 830,0; { /nachsatz = » €« }).
+            wenn ui/Knopf(»Ändern«; { /größe = /Klein }) { n/runde += 1. }
+        }
+        Titel(ui; g; »Laufband«).
+        lauf | [4]Laufeintrag = {
+            { /name = »Bau«; /stand = »1.204«; /änderung = 12,0 }; { /name = »Dauer«; /stand = »182 ms«; /änderung = -8,4; /weniger_ist_besser = wahr };
+            { /name = »Fehler«; /stand = »3«; /änderung = -40,0; /weniger_ist_besser = wahr }; { /name = »Besuche«; /stand = »39.120«; /änderung = -2,1 }
+        }.
+        ui/Laufband(»galerie_band«; lauf).
+        Titel(ui; g; »Lichtkarte und Auswahlring«).
+        mit ui/Raster({ /breite = /Füllen; /min_spaltenbreite = 220,0; /abstand = 16,0 })
+        {
+            mit ui/Lichtkarte(»galerie_licht«) { ui/Text(»Der Schein folgt dem Zeiger.«). }
+            mit ui/Lichtkarte(»galerie_strahl«; { /strahl = wahr }) { ui/Text(»Hier geschieht gerade etwas.«). }
+            mit ui/Auswahlring({ /name = »Bo« }) { mit ui/Karte({ /breite = /Füllen }) { ui/Text(»Von Bo gewählt«). } }
+        }
+    }
+}
+
+MedienSeite || (ui | *Wieland; g | *Galerie)
+{
+    n | *Neuheiten = &g/n.
+    mit Paar(ui)
+    {
+        mit Block(ui; 460,0)
+        {
+            Titel(ui; g; »Karussell«).
+            mit k |= ui/Karussell(»galerie_karussell«; 3; &n/folie; { /höhe = 200,0; /umlauf = wahr })
+            {
+                für f | 0..3
+                {
+                    mit k/Folie({ /haupt = /Mitte; /quer = /Mitte; /dekor = { /füllung = ui/Farbe(/FlächeGedämpft); /radius = 12,0 } }) { ui/Überschrift(TextFormat(ui; »Folie {}«; f + 1); 3). }
+                }
+            }
+            Titel(ui; g; »Kartenstapel (zur Seite werfen)«).
+            fragen | [4]Text = { »Was gibt ein Zeiger zurück?«; »Wann läuft final?«; »Wozu dient eine Arena?«; »Was ist eine Sicht?« }.
+            wurf | Wurf = /Keiner.
+            mit s |= ui/Kartenstapel(»galerie_stapel«; 3; &wurf; { /breite = /Punkt(280,0); /höhe = 130,0 })
+            {
+                für k | 0..3 { mit s/Karte(k) { ui/Text(fragen[N64((n/oberste + s/Nr(k)) % 4)]). } }
+            }
+            wenn wurf != /Keiner { n/oberste += 1. }
+            Titel(ui; g; »Wiedergabekarte«).
+            e | WiedergabeErgebnis = ui/Wiedergabekarte(»galerie_spiel«; &n/spiel).
+            wenn e/voriger ∨ e/nächster { n/spiel/position = 0,0. }
+            wenn n/spiel/spielt
+            {
+                n/spiel/position += ui/delta.
+                wenn n/spiel/position >= n/spiel/länge { n/spiel/position = 0,0. n/spiel/spielt = unwahr. }
+                ui/WeckeNach(0,25).
+            }
+            Titel(ui; g; »Kopfbildwahl«).
+            wahl | AblageErgebnis = ui/Kopfbildwahl(»galerie_kopf«; »Mia Sand«).
+            wenn wahl/geklickt { Melde(&n/meldung; »Hier öffnete sich der Dateiwähler«). }
+        }
+        mit Block(ui; 460,0)
+        {
+            Titel(ui; g; »Bildvergleich«).
+            ui/Bildvergleich(»galerie_vergleich«; n/bilder[0]; n/bilder[1]; &n/teilung; { /höhe = 200,0; /verhältnis = 1,6 }).
+            Titel(ui; g; »Bildbetrachter«).
+            ui/Bildbetrachter(»galerie_foto«; n/bilder[0]; 320,0; 200,0; &n/bildstand; { /höhe = 240,0 }).
+            Titel(ui; g; »Zuschnitt«).
+            ui/Zuschnitt(»galerie_schnitt«; n/bilder[0]; 320,0; 200,0; &n/schnitt; { /höhe = 220,0; /rund = wahr }).
+        }
+    }
+    Titel(ui; g; »Schaltkachel, Symboldock und Reiterleiste«).
+    mit ui/Raster({ /breite = /Füllen; /max_breite = 760,0; /min_spaltenbreite = 170,0; /abstand = 12,0 })
+    {
+        ui/Schaltkachel(»Funknetz«; &n/funk; { /symbol = /Etwas(/Funknetz) }).
+        ui/Schaltkachel(»Nicht stören«; &n/ruhe; { /symbol = /Etwas(/Mond); /farbe = /Reihe3 }).
+        ui/Schaltkachel(»Dunkles Bild«; &n/dunkel; { /symbol = /Etwas(/Sonne); /breit = wahr; /farbe = /Warnung }).
+    }
+    mit ui/Spalte({ /breite = /Füllen; /max_breite = 760,0; /abstand = 12,0 })
+    {
+        mit d |= ui/Symboldock(»galerie_dock«)
+        {
+            wenn d/Symbol(/Ordner; »Dateien«; { /läuft = wahr }) { Melde(&n/meldung; »Dateien«). }
+            wenn d/Symbol(/Post; »Post«; { /farbe = /Hinweis; /anzahl = 3 }) { Melde(&n/meldung; »Post«). }
+            wenn d/Symbol(/Musik; »Musik«; { /farbe = /Gefahr }) { Melde(&n/meldung; »Musik«). }
+            d/Trenner().
+            wenn d/Symbol(/Papierkorb; »Papierkorb«; { /farbe = /Reihe4 }) { Melde(&n/meldung; »Papierkorb«). }
+        }
+        reiter | [4]Leistenreiter = {
+            { /symbol = /Haus; /name = »Start« }; { /symbol = /Suche; /name = »Suchen« }; { /symbol = /Glocke; /name = »Neues«; /anzahl = 12 }; { /symbol = /Benutzer; /name = »Profil« }
+        }.
+        ui/Reiterleiste(»galerie_reiter«; reiter; &n/reiter).
+    }
+    ui/Nebentext(TextFormat(ui; »Zuletzt: {}«; n/meldung/AlsText())).
+}
+
+GestaltenSeite || (ui | *Wieland; g | *Galerie)
+{
+    n | *Neuheiten = &g/n.
+    mit Paar(ui)
+    {
+        mit Block(ui; 460,0)
+        {
+            Titel(ui; g; »Inspektor«).
+            schatter | [3]Text = { »Standard«; »Flach«; »Glas« }.
+            mit i |= ui/Inspektor(»galerie_inspektor«)
+            {
+                mit i/Gruppe(»Lage«; &n/lage_offen)
+                {
+                    i/Vektor(»Ort«; n/ort; { /schritt = 0,05; /nachkomma = 2 }).
+                    i/Vektor(»Drehung«; n/drehung; { /nachkomma = 0 }).
+                }
+                mit i/Gruppe(»Stoff«; &n/stoff_offen)
+                {
+                    i/Text(»Name«; &n/stoff).
+                    i/Auswahl(»Schatter«; schatter; &n/schatter).
+                    i/Farbe(»Grundfarbe«; &n/grundfarbe).
+                    i/Zahl(»Rauheit«; &n/rauheit; { /groß = 1,0; /schritt = 0,01; /nachkomma = 2 }).
+                    i/Zahl(»Leuchten«; &n/leuchten; { /schritt = 0,1; /nachkomma = 1; /einheit = »cd« }).
+                    i/Schalter(»Beidseitig«; &n/beidseitig).
+                }
+            }
+        }
+        mit Block(ui; 460,0)
+        {
+            Titel(ui; g; »Verlaufseditor«).
+            ui/Verlaufseditor(»galerie_verlauf«; &n/verlauf; &n/verlauf_wahl).
+        }
+    }
+    Titel(ui; g; »Pinnwand (Karten ziehen, am Griff verbinden, Doppelklick legt an)«).
+    mit p |= ui/Pinnwand(»galerie_pinnwand«; &n/ansicht; { /höhe = /Punkt(420,0) })
+    {
+        id | G32 = 0.
+        nach | G32 = 0.
+        x | D32 = 0,0.
+        y | D32 = 0,0.
+        solange p/GelöschteKarte(&id) { für k | 0..n/karten/länge { wenn n/karten[k]/id == id { n/karten/Entfernen(k). raus. } } }
+        solange p/EntfernteVerbindung(&id) { für k | 0..n/linien/länge { wenn n/linien[k]/id == id { n/linien/Entfernen(k). raus. } } }
+        solange p/NeueVerbindung(&id; &nach) { n/linien/Anhängen({ /id = n/nummer; /von = id; /nach = nach }). n/nummer += 1. }
+        solange p/AbgelegteVerbindung(&id; &x; &y)
+        {
+            n/karten/Anhängen({ /id = n/nummer; /ort = { /x = x; /y = y - 30,0; /breite = 140,0; /höhe = 60,0 }; /titel = »Neue Idee« }).
+            n/linien/Anhängen({ /id = n/nummer + 1; /von = id; /nach = n/nummer }).
+            n/nummer += 2.
+        }
+        solange p/Aktiviert(&id; &x; &y)
+        {
+            wenn id >= 0 { weiter. }
+            n/karten/Anhängen({ /id = n/nummer; /ort = { /x = x - 70,0; /y = y - 30,0; /breite = 140,0; /höhe = 60,0 }; /titel = »Neue Idee« }).
+            n/nummer += 1.
+        }
+        für k | 0..n/karten/länge
+        {
+            karte | *Ideenkarte = &n/karten[k].
+            mit p/Karte(karte/id; &karte/ort; { /titel = karte/titel; /farbe = karte/farbe }) {}
+        }
+        für k | 0..n/linien/länge { p/Verbindung(n/linien[k]/id; n/linien[k]/von; n/linien[k]/nach; { /pfeil = wahr }). }
+    }
+}
+
+## ---------------------------------------------------------------------------
 ## Verzeichnis: Seitenleiste, Suche und Befehlspalette lesen dieselben Tafeln
 ## ---------------------------------------------------------------------------
 
@@ -1721,12 +2303,19 @@ Galerieseite || variante(N8)
     Regler.
     Navigation.
     Einblendungen.
+    Aktionen.
+    Feineingaben.
+    Aufklappen.
+    Rückmeldung.
+    Bewegung.
     Daten.
     Planung.
     Diagramme.
     Code.
     Werkzeuge.
     Betrieb.
+    Gestalten.
+    Medien.
     Gespräch.
     Assistent.
     Einstellungen.
@@ -1740,19 +2329,26 @@ Seitenangabe || schablone
     bauen | (*Wieland; *Galerie).
 }
 
-SEITEN | [15]Seitenangabe = {
+SEITEN | [22]Seitenangabe = {
     { /gruppe = »Grundlagen«; /name = »Zustände«; /symbol = /Raster; /bauen = ZuständeSeite };
     { /gruppe = »Grundlagen«; /name = »Eingaben«; /symbol = /Bearbeiten; /bauen = EingabenSeite };
     { /gruppe = »Grundlagen«; /name = »Auswahl«; /symbol = /KastenHaken; /bauen = AuswahlSeite };
     { /gruppe = »Grundlagen«; /name = »Regler«; /symbol = /Regler; /bauen = ReglerSeite };
     { /gruppe = »Grundlagen«; /name = »Navigation«; /symbol = /Kompass; /bauen = NavigationSeite };
     { /gruppe = »Grundlagen«; /name = »Einblendungen«; /symbol = /Ebenen; /bauen = EinblendungenSeite };
+    { /gruppe = »Bedienen und Melden«; /name = »Aktionen«; /symbol = /Blitz; /bauen = AktionenSeite };
+    { /gruppe = »Bedienen und Melden«; /name = »Feineingaben«; /symbol = /Regler; /bauen = FeineingabenSeite };
+    { /gruppe = »Bedienen und Melden«; /name = »Aufklappen«; /symbol = /WinkelUnten; /bauen = AufklappenSeite };
+    { /gruppe = »Bedienen und Melden«; /name = »Rückmeldung«; /symbol = /Glocke; /bauen = RückmeldungSeite };
+    { /gruppe = »Bedienen und Melden«; /name = »Bewegung«; /symbol = /Abspielen; /bauen = BewegungSeite };
     { /gruppe = »Daten und Zeit«; /name = »Daten«; /symbol = /Datenbank; /bauen = DatenSeite };
     { /gruppe = »Daten und Zeit«; /name = »Planung«; /symbol = /Kalender; /bauen = PlanungSeite };
     { /gruppe = »Daten und Zeit«; /name = »Diagramme«; /symbol = /Balkendiagramm; /bauen = DiagrammeSeite };
     { /gruppe = »Entwickeln«; /name = »Code«; /symbol = /Code; /bauen = CodeSeite };
     { /gruppe = »Entwickeln«; /name = »Werkzeuge«; /symbol = /TerminalKasten; /bauen = WerkzeugeSeite };
     { /gruppe = »Entwickeln«; /name = »Betrieb«; /symbol = /Server; /bauen = BetriebSeite };
+    { /gruppe = »Gestalten«; /name = »Gestalten«; /symbol = /Stift; /bauen = GestaltenSeite };
+    { /gruppe = »Gestalten«; /name = »Medien«; /symbol = /Bild; /bauen = MedienSeite };
     { /gruppe = »Austausch«; /name = »Gespräch«; /symbol = /Nachricht; /bauen = GesprächSeite };
     { /gruppe = »Austausch«; /name = »Assistent«; /symbol = /Funken; /bauen = AssistentSeite };
     { /gruppe = »Galerie«; /name = »Einstellungen«; /symbol = /Einstellungen; /bauen = EinstellungenSeite }
@@ -1766,7 +2362,7 @@ Komponente || schablone
     titel | Text.
 }
 
-KOMPONENTEN || 145.
+KOMPONENTEN || 212.
 VERZEICHNIS | [KOMPONENTEN]Komponente = {
     { /name = »Knopf«; /seite = /Zustände; /titel = »Knopf« };
     { /name = »Symbolknopf«; /seite = /Zustände; /titel = »Knopf« };
@@ -1907,6 +2503,73 @@ VERZEICHNIS | [KOMPONENTEN]Komponente = {
     { /name = »Statusmarke«; /seite = /Assistent; /titel = »Statusmarken« };
     { /name = »Verhältnisregler«; /seite = /Assistent; /titel = »Verhältnisregler, Optionsfeld mit Aktion« };
     { /name = »Optionsfeld mit Aktion«; /seite = /Assistent; /titel = »Verhältnisregler, Optionsfeld mit Aktion« };
+    { /name = »Teilknopf«; /seite = /Aktionen; /titel = »Teilknopf, Knopf- und Umschaltgruppe« };
+    { /name = »Knopfgruppe«; /seite = /Aktionen; /titel = »Teilknopf, Knopf- und Umschaltgruppe« };
+    { /name = »Umschaltgruppe«; /seite = /Aktionen; /titel = »Teilknopf, Knopf- und Umschaltgruppe« };
+    { /name = »Bestätigungsknopf«; /seite = /Aktionen; /titel = »Bestätigungs-, Halte- und Statusknopf« };
+    { /name = »Halteknopf«; /seite = /Aktionen; /titel = »Bestätigungs-, Halte- und Statusknopf« };
+    { /name = »Statusknopf«; /seite = /Aktionen; /titel = »Bestätigungs-, Halte- und Statusknopf« };
+    { /name = »Auswahlchip«; /seite = /Aktionen; /titel = »Auswahlchip, Reaktionen, Tastenzeichen« };
+    { /name = »Reaktionen«; /seite = /Aktionen; /titel = »Auswahlchip, Reaktionen, Tastenzeichen« };
+    { /name = »Tastenzeichen«; /seite = /Aktionen; /titel = »Auswahlchip, Reaktionen, Tastenzeichen« };
+    { /name = »Kürzelzeichen«; /seite = /Aktionen; /titel = »Auswahlchip, Reaktionen, Tastenzeichen« };
+    { /name = »Modusknopf«; /seite = /Aktionen; /titel = »Moduswahl, Modusknopf und Benutzermenü« };
+    { /name = »Benutzermenü«; /seite = /Aktionen; /titel = »Moduswahl, Modusknopf und Benutzermenü« };
+    { /name = »Wischzeile«; /seite = /Aktionen; /titel = »Wischzeile (zur Seite ziehen, Entf oder Umschalt+F10)« };
+    { /name = »Schnellwahl«; /seite = /Aktionen; /titel = »Schnellwahl« };
+    { /name = »Bereichsregler«; /seite = /Feineingaben; /titel = »Bereichs-, Histogramm- und Linealregler« };
+    { /name = »Histogrammregler«; /seite = /Feineingaben; /titel = »Bereichs-, Histogramm- und Linealregler« };
+    { /name = »Linealregler«; /seite = /Feineingaben; /titel = »Bereichs-, Histogramm- und Linealregler« };
+    { /name = »Walzenwähler«; /seite = /Feineingaben; /titel = »Walzenwähler und Zifferblatt« };
+    { /name = »Zifferblatt«; /seite = /Feineingaben; /titel = »Walzenwähler und Zifferblatt« };
+    { /name = »Unterschriftsfeld«; /seite = /Feineingaben; /titel = »Unterschriftsfeld« };
+    { /name = »Direktbearbeitung«; /seite = /Feineingaben; /titel = »Direktbearbeitung, Ziehfeld und Suchfeld« };
+    { /name = »Ziehfeld«; /seite = /Feineingaben; /titel = »Direktbearbeitung, Ziehfeld und Suchfeld« };
+    { /name = »Suchfeld«; /seite = /Feineingaben; /titel = »Direktbearbeitung, Ziehfeld und Suchfeld« };
+    { /name = »Passwortstärke«; /seite = /Feineingaben; /titel = »Passwortstärke« };
+    { /name = »Auswahlkarten«; /seite = /Feineingaben; /titel = »Auswahlkarten« };
+    { /name = »Schrittanzeige«; /seite = /Feineingaben; /titel = »Schrittanzeige und Seitenwahl« };
+    { /name = »Seitenwahl«; /seite = /Feineingaben; /titel = »Schrittanzeige und Seitenwahl« };
+    { /name = »Umordnungsliste«; /seite = /Feineingaben; /titel = »Umordnungsliste (am Griff ziehen)« };
+    { /name = »Schwebekarte«; /seite = /Aufklappen; /titel = »Schwebekarte und Rückfrage« };
+    { /name = »Rückfrage«; /seite = /Aufklappen; /titel = »Schwebekarte und Rückfrage« };
+    { /name = »Kürztext«; /seite = /Aufklappen; /titel = »Kürztext« };
+    { /name = »Klappkarte«; /seite = /Aufklappen; /titel = »Klappkarte und Schleier« };
+    { /name = »Schleier«; /seite = /Aufklappen; /titel = »Klappkarte und Schleier« };
+    { /name = »Inhaltsverzeichnis«; /seite = /Aufklappen; /titel = »Inhaltsverzeichnis« };
+    { /name = »Banner«; /seite = /Rückmeldung; /titel = »Banner« };
+    { /name = »Fortschritt«; /seite = /Rückmeldung; /titel = »Fortschritt, Ring und Füllstand« };
+    { /name = »Fortschrittsring«; /seite = /Rückmeldung; /titel = »Fortschritt, Ring und Füllstand« };
+    { /name = »Füllstand«; /seite = /Rückmeldung; /titel = »Fortschritt, Ring und Füllstand« };
+    { /name = »Statuskreis«; /seite = /Rückmeldung; /titel = »Fortschritt, Ring und Füllstand« };
+    { /name = »Lader«; /seite = /Rückmeldung; /titel = »Lader« };
+    { /name = »Countdown«; /seite = /Rückmeldung; /titel = »Countdown« };
+    { /name = »Kennzahl«; /seite = /Rückmeldung; /titel = »Kennzahl« };
+    { /name = »Einrichtungsliste«; /seite = /Rückmeldung; /titel = »Einrichtungsliste« };
+    { /name = »Zeitstrahleintrag«; /seite = /Rückmeldung; /titel = »Zeitstrahl und Listeneintrag« };
+    { /name = »Listeneintrag«; /seite = /Rückmeldung; /titel = »Zeitstrahl und Listeneintrag« };
+    { /name = »Schreibmaschine«; /seite = /Bewegung; /titel = »Schreibmaschine und Textenthüllung« };
+    { /name = »Textenthüllung«; /seite = /Bewegung; /titel = »Schreibmaschine und Textenthüllung« };
+    { /name = »Wortwechsel«; /seite = /Bewegung; /titel = »Wortwechsel und Verlaufstext« };
+    { /name = »Verlaufstext«; /seite = /Bewegung; /titel = »Wortwechsel und Verlaufstext« };
+    { /name = »Rollzahl«; /seite = /Bewegung; /titel = »Rollzahl und Zähler« };
+    { /name = »Zähler«; /seite = /Bewegung; /titel = »Rollzahl und Zähler« };
+    { /name = »Laufband«; /seite = /Bewegung; /titel = »Laufband« };
+    { /name = »Lichtkarte«; /seite = /Bewegung; /titel = »Lichtkarte und Auswahlring« };
+    { /name = »Auswahlring«; /seite = /Bewegung; /titel = »Lichtkarte und Auswahlring« };
+    { /name = »Inspektor«; /seite = /Gestalten; /titel = »Inspektor« };
+    { /name = »Verlaufseditor«; /seite = /Gestalten; /titel = »Verlaufseditor« };
+    { /name = »Pinnwand«; /seite = /Gestalten; /titel = »Pinnwand (Karten ziehen, am Griff verbinden, Doppelklick legt an)« };
+    { /name = »Karussell«; /seite = /Medien; /titel = »Karussell« };
+    { /name = »Kartenstapel«; /seite = /Medien; /titel = »Kartenstapel (zur Seite werfen)« };
+    { /name = »Wiedergabekarte«; /seite = /Medien; /titel = »Wiedergabekarte« };
+    { /name = »Kopfbildwahl«; /seite = /Medien; /titel = »Kopfbildwahl« };
+    { /name = »Bildvergleich«; /seite = /Medien; /titel = »Bildvergleich« };
+    { /name = »Bildbetrachter«; /seite = /Medien; /titel = »Bildbetrachter« };
+    { /name = »Zuschnitt«; /seite = /Medien; /titel = »Zuschnitt« };
+    { /name = »Schaltkachel«; /seite = /Medien; /titel = »Schaltkachel, Symboldock und Reiterleiste« };
+    { /name = »Symboldock«; /seite = /Medien; /titel = »Schaltkachel, Symboldock und Reiterleiste« };
+    { /name = »Reiterleiste«; /seite = /Medien; /titel = »Schaltkachel, Symboldock und Reiterleiste« };
     { /name = »Darstellung (hell, dunkel)«; /seite = /Einstellungen; /titel = »« };
     { /name = »Leserichtung«; /seite = /Einstellungen; /titel = »« };
     { /name = »Sprache«; /seite = /Einstellungen; /titel = »« };
@@ -2108,6 +2771,7 @@ Ausführen || () -> G32
 
     galerie | Galerie = Galerie/Neu().
     final galerie/Freigeben().
+    BilderMalen(&galerie; app/Einheit()).
     wenn ui/palette/modus == /Dunkel { galerie/modus = 1. }
 
     solange app/NächstesEinzelbild()

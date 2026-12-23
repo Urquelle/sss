@@ -657,6 +657,62 @@ stdlib_prüfer_wieland_prüfen(SPF_schöpfer_t* schöpfer, Stdlib_Prüfer* prüf
 }
 
 Prüfung_Ergebnis
+stdlib_prüfer_wieland_aktionen_prüfen(SPF_schöpfer_t* schöpfer, Stdlib_Prüfer* prüfer)
+{
+    (void)schöpfer;
+    (void)prüfer;
+    return qs_stdlib_programm_prüfen("t/stdlib/wieland_aktionen.sss");
+}
+
+Prüfung_Ergebnis
+stdlib_prüfer_wieland_feineingaben_prüfen(SPF_schöpfer_t* schöpfer, Stdlib_Prüfer* prüfer)
+{
+    (void)schöpfer;
+    (void)prüfer;
+    return qs_stdlib_programm_prüfen("t/stdlib/wieland_feineingaben.sss");
+}
+
+Prüfung_Ergebnis
+stdlib_prüfer_wieland_aufklappen_prüfen(SPF_schöpfer_t* schöpfer, Stdlib_Prüfer* prüfer)
+{
+    (void)schöpfer;
+    (void)prüfer;
+    return qs_stdlib_programm_prüfen("t/stdlib/wieland_aufklappen.sss");
+}
+
+Prüfung_Ergebnis
+stdlib_prüfer_wieland_rückmeldung_prüfen(SPF_schöpfer_t* schöpfer, Stdlib_Prüfer* prüfer)
+{
+    (void)schöpfer;
+    (void)prüfer;
+    return qs_stdlib_programm_prüfen("t/stdlib/wieland_rückmeldung.sss");
+}
+
+Prüfung_Ergebnis
+stdlib_prüfer_wieland_medien_prüfen(SPF_schöpfer_t* schöpfer, Stdlib_Prüfer* prüfer)
+{
+    (void)schöpfer;
+    (void)prüfer;
+    return qs_stdlib_programm_prüfen("t/stdlib/wieland_medien.sss");
+}
+
+Prüfung_Ergebnis
+stdlib_prüfer_wieland_inspektor_prüfen(SPF_schöpfer_t* schöpfer, Stdlib_Prüfer* prüfer)
+{
+    (void)schöpfer;
+    (void)prüfer;
+    return qs_stdlib_programm_prüfen("t/stdlib/wieland_inspektor.sss");
+}
+
+Prüfung_Ergebnis
+stdlib_prüfer_wieland_pinnwand_prüfen(SPF_schöpfer_t* schöpfer, Stdlib_Prüfer* prüfer)
+{
+    (void)schöpfer;
+    (void)prüfer;
+    return qs_stdlib_programm_prüfen("t/stdlib/wieland_pinnwand.sss");
+}
+
+Prüfung_Ergebnis
 stdlib_prüfer_wieland_zeichnen_prüfen(SPF_schöpfer_t* schöpfer, Stdlib_Prüfer* prüfer)
 {
     (void)schöpfer;
@@ -1595,6 +1651,13 @@ stdlib_prüfer_alle_prüfungen_ausführen(SPF_schöpfer_t* schöpfer, Stdlib_Pr�
     stdlib_prüfer_prüfung_ausführen(schöpfer, prüfer, bis_text("std/speicher: Flexarenawirt (Blöcke, Zurücksetzen, Basiswirt)"), stdlib_prüfer_flexarena_prüfen, ausgabe);
     stdlib_prüfer_mit_anspruch_ausführen(schöpfer, prüfer, bis_text("std/wieland: Kern, Zustand, Eingabe, Anordnung und Palette"), stdlib_prüfer_wieland_prüfen, ausgabe, QS_ANSPRUCH_GROẞ);
     stdlib_prüfer_mit_anspruch_ausführen(schöpfer, prüfer, bis_text("std/wieland: Zeichenliste, SDF-Shader (Software und D3D12), Text und Symbole"), stdlib_prüfer_wieland_zeichnen_prüfen, ausgabe, QS_ANSPRUCH_GROẞ);
+    stdlib_prüfer_mit_anspruch_ausführen(schöpfer, prüfer, bis_text("std/wieland: Teilknopf, Gruppen, Statusknopf, Wischzeile, Schnellwahl, Benutzermenü"), stdlib_prüfer_wieland_aktionen_prüfen, ausgabe, QS_ANSPRUCH_GROẞ);
+    stdlib_prüfer_mit_anspruch_ausführen(schöpfer, prüfer, bis_text("std/wieland: Bereichsregler, Walzenwähler, Zifferblatt, Ziehfeld, Unterschrift, Umordnungsliste"), stdlib_prüfer_wieland_feineingaben_prüfen, ausgabe, QS_ANSPRUCH_GROẞ);
+    stdlib_prüfer_mit_anspruch_ausführen(schöpfer, prüfer, bis_text("std/wieland: Schwebekarte, Rückfrage, Kürztext, Klappkarte, Schleier, Inhaltsverzeichnis"), stdlib_prüfer_wieland_aufklappen_prüfen, ausgabe, QS_ANSPRUCH_GROẞ);
+    stdlib_prüfer_mit_anspruch_ausführen(schöpfer, prüfer, bis_text("std/wieland: Lader, Fortschritt, Banner, Countdown, Kennzahl, Bewegung"), stdlib_prüfer_wieland_rückmeldung_prüfen, ausgabe, QS_ANSPRUCH_GROẞ);
+    stdlib_prüfer_mit_anspruch_ausführen(schöpfer, prüfer, bis_text("std/wieland: Karussell, Kartenstapel, Bildvergleich, Bildbetrachter, Zuschnitt, Dock"), stdlib_prüfer_wieland_medien_prüfen, ausgabe, QS_ANSPRUCH_GROẞ);
+    stdlib_prüfer_mit_anspruch_ausführen(schöpfer, prüfer, bis_text("std/wieland: Inspektor und Verlaufseditor"), stdlib_prüfer_wieland_inspektor_prüfen, ausgabe, QS_ANSPRUCH_GROẞ);
+    stdlib_prüfer_mit_anspruch_ausführen(schöpfer, prüfer, bis_text("std/wieland: Pinnwand mit Karten und Verbindungen"), stdlib_prüfer_wieland_pinnwand_prüfen, ausgabe, QS_ANSPRUCH_GROẞ);
     stdlib_prüfer_mit_anspruch_ausführen(schöpfer, prüfer, bis_text("std/wieland: Kachelzeichner (Bild wie der Shader, geänderte Kacheln, Speicher)"), stdlib_prüfer_wieland_kacheln_prüfen, ausgabe, QS_ANSPRUCH_GROẞ);
     stdlib_prüfer_mit_anspruch_ausführen(schöpfer, prüfer, bis_text("std/wieland: neben #import derselben Bibliotheksdateien (sss-zpmf)"), stdlib_prüfer_lade_und_import_prüfen, ausgabe, QS_ANSPRUCH_GROẞ);
     stdlib_prüfer_mit_anspruch_ausführen(schöpfer, prüfer, bis_text("std/wieland: Basis-Komponenten, Steuerelemente, Textfeld und Überlagerungen"), stdlib_prüfer_wieland_komponenten_prüfen, ausgabe, QS_ANSPRUCH_GROẞ);

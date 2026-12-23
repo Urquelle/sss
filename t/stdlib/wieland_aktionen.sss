@@ -1,0 +1,231 @@
+## Prüfprogramm (t/stdlib_prüfungen.c): std/wieland, Ausbaustufe 9 — Aktionen (sss-mhz4.1)
+## Teilknopf, Gruppen, Bestätigen und Halten mit Maus, Tasten und Zeit, Wischzeile, Schnellwahl und Benutzermenü; ohne Fenster.
+
+#import "std/wieland.sss".
+#import "std/grafik/software.sss".
+#import "std/fenster.sss".
+#import "std/prüf.sss".
+#import "std/mathe/rechteck.sss".
+
+Werte || schablone
+{
+    ## welcher Teil im Bild steht: 0 Knöpfe, 1 Halten und Stand, 2 der Rest
+    bühne | G32.
+    teil, reaktion, schnell | G32.
+    stände | [3]Bool.
+    gruppe, chip, bestätigt, gehalten, status, menü | N32.
+    an | Bool.
+    stand | Vorgang.
+    reaktionen | [2]Reaktion.
+    wisch | Wischwahl.
+    archiviert, gelöscht | N32.
+    modus | Modusvorliebe.
+}
+
+## Je Teil nur die Komponenten, um die es geht: so bleibt jedes Einzelbild billig
+Bild || (ui | *Wieland; w | *Werte; delta | D32 = 0,016)
+{
+    einträge | [2]Text = { »Entwurf«; »Veröffentlichen« }.
+    schriften | [3]Text = { »Fett«; »Kursiv«; »Unterstrichen« }.
+    vorn | [1]Wischaktion = { { /symbol = /Haken; /name = »Archiv«; /farbe = /Erfolg } }.
+    hinten | [1]Wischaktion = { { /symbol = /Papierkorb; /name = »Weg«; /farbe = /Gefahr } }.
+    schnell | [2]Schnellaktion = { { /symbol = /Bild; /name = »Foto« }; { /symbol = /Datei; /name = »Notiz« } }.
+    mit ui/Einzelbild(500,0; 600,0; 1,0; delta)
+    {
+        mit ui/Spalte({ /breite = /Füllen; /quer = /Anfang; /abstand = 6,0; /innenabstand = 10,0 })
+        {
+            wenn w/bühne == 0
+            {
+                teil | G32 = ui/Teilknopf(»Speichern«; einträge; { /art = /Primär }).
+                wenn teil >= 0 { w/teil = teil. }
+                wenn ui/Umschaltgruppe(»stil«; schriften; w/stände) { w/gruppe += 1. }
+                mit g |= ui/Knopfgruppe(»bearbeiten«)
+                {
+                    g/Knopf(»Links«).
+                    g/Symbolknopf(»Rechts«; /PfeilRechts).
+                }
+                wenn ui/Bestätigungsknopf(»Löschen«; { /symbol = /Etwas(/Papierkorb) }) { w/bestätigt += 1. }
+                ergo.
+            }
+            wenn w/bühne == 1
+            {
+                wenn ui/Halteknopf(»Halten«; { /dauer = 0,5 }) { w/gehalten += 1. }
+                wenn ui/Statusknopf(»Senden«; w/stand) { w/status += 1. }
+                ergo.
+            }
+            wenn ui/Auswahlchip(»Offen«; &w/an) { w/chip += 1. }
+            r | G32 = ui/Reaktionen(»reaktionen«; w/reaktionen).
+            wenn r >= 0 { w/reaktion = r. }
+            ui/Moduswahl(»modus«; &w/modus).
+            ui/Modusknopf().
+            ui/Tastenzeichen(»Strg Umschalt P«).
+            ui/Kürzelzeichen({ /taste = /K; /strg = wahr }).
+            mit m |= ui/Benutzermenü(»Maja Sand«; { /einzelheit = »maja@example.org«; /erreichbarkeit = /Da }) { wenn m/Eintrag(»Abmelden«) { w/menü += 1. } }
+            mit ui/Wischzeile(»mail«; &w/wisch; vorn; hinten)
+            {
+                ui/Text(»Eine Nachricht«).
+            }
+            weiche w/wisch { /Anfang(*) => { w/archiviert += 1. } /Ende(*) => { w/gelöscht += 1. } /Keine => {} }
+            s | G32 = ui/Schnellwahl(»Neu«; schnell; { /platz = /Unten }).
+            wenn s >= 0 { w/schnell = s. }
+        }
+    }
+}
+
+Platz || (ui | *Wieland; id | Kennung) -> Rechteck
+{
+    weiche ui/Vorbild(id) { /Etwas(r) => { ergo r. } /Nichts => { ergo {}. } }
+    unerreichbar.
+}
+
+Maus || (ui | *Wieland; w | *Werte; stand | Tastenstellung; x | D32; y | D32)
+{
+    ui/MausTaste(/Links; stand; x; y).
+    Bild(ui; w).
+}
+
+##* Klickt in die Mitte der Komponente aus dem vorigen Einzelbild
+KlickAuf || (ui | *Wieland; w | *Werte; id | Kennung)
+{
+    r | Rechteck = Platz(ui; id).
+    PrüfeWahr(r/breite > 0,0; »steht im Bild«).
+    ui/MausTaste(/Links; /Gedrückt; r/x + r/breite * 0,5; r/y + r/höhe * 0,5).
+    ui/MausTaste(/Links; /Losgelassen; r/x + r/breite * 0,5; r/y + r/höhe * 0,5).
+    Bild(ui; w).
+    Bild(ui; w).
+}
+
+DrückeTaste || (ui | *Wieland; w | *Werte; t | Taste)
+{
+    ui/TasteGedrückt({ /taste = t }).
+    ui/TasteLosgelassen({ /taste = t }).
+    Bild(ui; w).
+    Bild(ui; w).
+}
+
+KnöpfePrüfen || (ui | *Wieland; w | *Werte)
+{
+    KlickAuf(ui; w; ui/Kennung(»Speichern«)).
+    PrüfeWahr(w/teil == 0; »Hauptaktion«).
+    KlickAuf(ui; w; ui/KennungAus(ui/Kennung(»Speichern«); »###mehr«)).
+    DrückeTaste(ui; w; /Runter).
+    DrückeTaste(ui; w; /Runter).
+    DrückeTaste(ui; w; /Eingabe).
+    PrüfeWahr(w/teil == 2; »zweiter Eintrag des Menüs«).
+
+    KlickAuf(ui; w; ui/KennungAus(ui/Kennung(»stil«); »Kursiv«)).
+    PrüfeWahr(w/gruppe == 1 ∧ w/stände[1] ∧ ¬w/stände[0]; »Kursiv ist an«).
+
+    id | Kennung = ui/Kennung(»Löschen«).
+    KlickAuf(ui; w; id).
+    PrüfeWahr(w/bestätigt == 0; »der erste Klick macht nur scharf«).
+    KlickAuf(ui; w; id).
+    PrüfeWahr(w/bestätigt == 1; »der zweite löst aus«).
+    KlickAuf(ui; w; id).
+    Bild(ui; w; 3,5).
+    Bild(ui; w).
+    KlickAuf(ui; w; id).
+    PrüfeWahr(w/bestätigt == 1; »nach der Zeit wieder ruhig«).
+    DrückeTaste(ui; w; /Escape).
+    KlickAuf(ui; w; id).
+    PrüfeWahr(w/bestätigt == 1; »Escape entschärft«).
+    DrückeTaste(ui; w; /Escape).
+}
+
+HaltenPrüfen || (ui | *Wieland; w | *Werte)
+{
+    w/bühne = 1.
+    Bild(ui; w).
+    Bild(ui; w).
+    r | Rechteck = Platz(ui; ui/Kennung(»Halten«)).
+    Maus(ui; w; /Gedrückt; r/x + 5,0; r/y + 5,0).
+    für 0..10 { Bild(ui; w; 0,03). }
+    PrüfeWahr(w/gehalten == 0; »noch nicht lange genug«).
+    für 0..20 { Bild(ui; w; 0,03). }
+    PrüfeWahr(w/gehalten == 1; »einmal ausgelöst, nicht wieder«).
+    Maus(ui; w; /Losgelassen; r/x + 5,0; r/y + 5,0).
+    ui/TasteGedrückt({ /taste = /Leertaste }).
+    für 0..25 { Bild(ui; w; 0,03). }
+    ui/TasteLosgelassen({ /taste = /Leertaste }).
+    Bild(ui; w).
+    PrüfeWahr(w/gehalten == 2; »mit der Leertaste gehalten«).
+
+    KlickAuf(ui; w; ui/Kennung(»Senden«)).
+    PrüfeWahr(w/status == 1; »in Ruhe löst er aus«).
+    w/stand = /Läuft.
+    Bild(ui; w).
+    KlickAuf(ui; w; ui/Kennung(»Senden«)).
+    w/stand = /Erfolg.
+    Bild(ui; w).
+    KlickAuf(ui; w; ui/Kennung(»Senden«)).
+    PrüfeWahr(w/status == 1; »sonst nicht«).
+}
+
+RestPrüfen || (ui | *Wieland; w | *Werte)
+{
+    w/bühne = 2.
+    Bild(ui; w).
+    Bild(ui; w).
+    KlickAuf(ui; w; ui/Kennung(»Offen«)).
+    PrüfeWahr(w/an ∧ w/chip == 1; »Chip an«).
+    KlickAuf(ui; w; KennungNr(ui/Kennung(»reaktionen«); 1)).
+    PrüfeWahr(w/reaktion == 1 ∧ w/reaktionen[1]/aktiv ∧ w/reaktionen[1]/anzahl == 1; »mitgezählt«).
+    KlickAuf(ui; w; KennungNr(ui/Kennung(»reaktionen«); 0)).
+    PrüfeWahr(w/reaktionen[0]/anzahl == 2 ∧ ¬w/reaktionen[0]/aktiv; »zurückgenommen«).
+
+    KlickAuf(ui; w; ui/Kennung(»Maja Sand«)).
+    DrückeTaste(ui; w; /Runter).
+    DrückeTaste(ui; w; /Eingabe).
+    PrüfeWahr(w/menü == 1; »Eintrag des Benutzermenüs«).
+
+    mail | Kennung = ui/Kennung(»mail«).
+    r | Rechteck = Platz(ui; mail).
+    y | D32 = r/y + r/höhe * 0,5.
+    ## halb aufgezogen bleibt sie offen, ein Klick wählt die Aktion
+    Maus(ui; w; /Gedrückt; r/x + 200,0; y).
+    ui/MausBewegt(r/x + 150,0; y).
+    Bild(ui; w).
+    Maus(ui; w; /Losgelassen; r/x + 150,0; y).
+    PrüfeWahr(w/gelöscht == 0; »nur geöffnet«).
+    für 0..3 { Bild(ui; w). }
+    KlickAuf(ui; w; KennungNr(mail; 100)).
+    PrüfeWahr(w/gelöscht == 1; »Aktion am Ende«).
+    für 0..3 { Bild(ui; w). }
+    ## weit gezogen löst sie die erste gleich aus
+    Maus(ui; w; /Gedrückt; r/x + 20,0; y).
+    ui/MausBewegt(r/x + 400,0; y).
+    Bild(ui; w).
+    Maus(ui; w; /Losgelassen; r/x + 400,0; y).
+    PrüfeWahr(w/archiviert == 1; »durchgezogen«).
+    für 0..3 { Bild(ui; w). }
+    DrückeTaste(ui; w; /Entfernen).
+    PrüfeWahr(w/gelöscht == 2; »Entf auf der Zeile«).
+
+    KlickAuf(ui; w; ui/Kennung(»Neu«)).
+    KlickAuf(ui; w; KennungNr(ui/Kennung(»Neu«); 1)).
+    PrüfeWahr(w/schnell == 1; »Schnellwahl«).
+}
+
+Ausführen || () -> G32
+{
+    einheit | Softwaregrafikeinheit = Softwaregrafikeinheit/Neu().
+    final einheit/Freigeben().
+    satz; f |= Schriftsatz/Neu(&einheit).
+    wenn f/IstNio() { ergo 1. }
+    final satz/Freigeben().
+    satz/seitengröße = 64.
+    ui; g |= Wieland/Neu().
+    wenn g/IstNio() { ergo 2. }
+    final ui/Freigeben().
+    ui/SetzeSchriften(&satz).
+    ui/palette/SetzeReduzierteBewegung(wahr).
+    w | Werte = { /teil = -1; /reaktion = -1; /schnell = -1 }.
+    w/reaktionen = { { /symbol = /Herz; /name = »Gefällt mir«; /anzahl = 3; /aktiv = wahr }; { /symbol = /Stern; /name = »Stark« } }.
+    Bild(&ui; &w).
+    Bild(&ui; &w).
+    KnöpfePrüfen(&ui; &w).
+    HaltenPrüfen(&ui; &w).
+    RestPrüfen(&ui; &w).
+    #ausgabe 1618.
+    ergo 0.
+}

@@ -1,0 +1,249 @@
+## Prüfprogramm (t/stdlib_prüfungen.c): std/wieland, Ausbaustufe 9 — Bilder und Bedienfelder (sss-mhz4.5)
+## Karussell, Kartenstapel, Bildvergleich, Bildbetrachter, Zuschnitt, Wiedergabe, Reiterleiste, Symboldock und Schaltkachel; ohne Fenster.
+
+#import "std/wieland.sss".
+#import "std/grafik/einheit.sss".
+#import "std/grafik/software.sss".
+#import "std/fenster.sss".
+#import "std/prüf.sss".
+#import "std/mathe.sss".
+#import "std/mathe/rechteck.sss".
+
+Werte || schablone
+{
+    blatt, reiter, geklickt, gewählt | G32.
+    wurf, letzter | Wurf.
+    teilung | D32.
+    bild | Texturkennung.
+    stand | Bildstand.
+    schnitt | Rechteck.
+    spiel | Wiedergabe.
+    ereignis | WiedergabeErgebnis.
+    funk | Bool.
+    selbstlauf | D32.
+    teil | N32.
+}
+
+Bild || (ui | *Wieland; w | *Werte; delta | D32 = 0,016)
+{
+    leiste | [3]Leistenreiter = { { /symbol = /Haus; /name = »Start« }; { /symbol = /Glocke; /name = »Neues«; /anzahl = 12 }; { /symbol = /Stift; /name = »Schreiben« } }.
+    mit ui/Einzelbild(420,0; 900,0; 1,0; delta)
+    {
+        mit ui/Spalte({ /breite = /Füllen; /abstand = 8,0; /innenabstand = 10,0 })
+        {
+            wenn w/teil == 0
+            {
+                mit k |= ui/Karussell(»rundgang«; 4; &w/blatt; { /höhe = 120,0; /selbstlauf = w/selbstlauf })
+                {
+                    für n | 0..4 { mit k/Folie() { ui/Text(TextFormat(ui; »Folie {}«; n)). } }
+                }
+                mit s |= ui/Kartenstapel(»stapel«; 3; &w/wurf; { /höhe = 100,0 })
+                {
+                    für k | 0..3 { mit s/Karte(k) { ui/Text(TextFormat(ui; »Karte {}«; s/Nr(k))). } }
+                }
+                wenn w/wurf != /Keiner { w/letzter = w/wurf. }
+                ui/Bildvergleich(»vergleich«; w/bild; w/bild; &w/teilung; { /höhe = 120,0; /verhältnis = 1,5 }).
+                w/ereignis = ui/Wiedergabekarte(»spiel«; &w/spiel).
+                ergo.
+            }
+            wenn w/teil == 1
+            {
+                ui/Bildbetrachter(»foto«; w/bild; 1600,0; 1000,0; &w/stand; { /höhe = 250,0 }).
+                ui/Zuschnitt(»schnitt«; w/bild; 800,0; 600,0; &w/schnitt; { /höhe = 300,0; /verhältnis = 1,0; /rund = wahr }).
+                ergo.
+            }
+            ui/Reiterleiste(»unten«; leiste; &w/reiter).
+            mit d |= ui/Symboldock(»dock«)
+            {
+                wenn d/Symbol(/Glocke; »Post«; { /läuft = wahr; /anzahl = 120 }) { w/geklickt = 1. }
+                d/Trenner().
+                wenn d/Symbol(/Papierkorb; »Ablage«) { w/geklickt = 2. }
+            }
+            ui/Schaltkachel(»Funk«; &w/funk; { /symbol = /Etwas(/Glocke) }).
+            ui/Schaltkachel(»Flugmodus«; &w/funk; { /breit = wahr; /einzelheit = »Zuhause« }).
+            wahl | AblageErgebnis = ui/Kopfbildwahl(»kopf«; »Maja Okafor«).
+            wenn wahl/geklickt { w/gewählt += 1. }
+        }
+    }
+}
+
+Platz || (ui | *Wieland; id | Kennung) -> Rechteck
+{
+    weiche ui/Vorbild(id) { /Etwas(r) => { ergo r. } /Nichts => { ergo {}. } }
+    unerreichbar.
+}
+
+Maus || (ui | *Wieland; w | *Werte; stand | Tastenstellung; x | D32; y | D32)
+{
+    ui/MausTaste(/Links; stand; x; y).
+    Bild(ui; w).
+}
+
+##* Klickt in die Mitte der Komponente aus dem vorigen Einzelbild
+KlickAuf || (ui | *Wieland; w | *Werte; id | Kennung)
+{
+    r | Rechteck = Platz(ui; id).
+    PrüfeWahr(r/breite > 0,0; »steht im Bild«).
+    ui/MausTaste(/Links; /Gedrückt; r/x + r/breite * 0,5; r/y + r/höhe * 0,5).
+    ui/MausTaste(/Links; /Losgelassen; r/x + r/breite * 0,5; r/y + r/höhe * 0,5).
+    Bild(ui; w).
+    Bild(ui; w).
+}
+
+DrückeTaste || (ui | *Wieland; w | *Werte; t | Taste)
+{
+    ui/TasteGedrückt({ /taste = t }).
+    ui/TasteLosgelassen({ /taste = t }).
+    Bild(ui; w).
+    Bild(ui; w).
+}
+
+## Drückt bei (x, y), zieht um (dx, dy) und lässt los
+Ziehe || (ui | *Wieland; w | *Werte; x | D32; y | D32; dx | D32; dy | D32)
+{
+    ui/MausBewegt(x; y).
+    Bild(ui; w).
+    ui/MausTaste(/Links; /Gedrückt; ui/MausX(); ui/MausY()).
+    Bild(ui; w).
+    ui/MausBewegt(x + dx * 0,5; y + dy * 0,5).
+    Bild(ui; w).
+    ui/MausBewegt(x + dx; y + dy).
+    Bild(ui; w).
+    ui/MausTaste(/Links; /Losgelassen; ui/MausX(); ui/MausY()).
+    Bild(ui; w).
+}
+
+Ausführen || () -> G32
+{
+    einheit | Softwaregrafikeinheit = Softwaregrafikeinheit/Neu().
+    final einheit/Freigeben().
+    satz; f |= Schriftsatz/Neu(&einheit).
+    wenn f/IstNio() { ergo 1. }
+    final satz/Freigeben().
+    satz/seitengröße = 64.
+    ober; g |= Wieland/Neu().
+    wenn g/IstNio() { ergo 2. }
+    final ober/Freigeben().
+    ober/SetzeSchriften(&satz).
+    ober/palette/SetzeReduzierteBewegung(wahr).
+    ui | *Wieland = &ober.
+    werte | Werte = { /teilung = 0,5; /spiel = { /titel = »Ebbe«; /interpret = »Marlow«; /position = 76,0; /länge = 222,0 } }.
+    w | *Werte = &werte.
+    für 0..3 { Bild(ui; w). }
+
+    ## Karussell: Knöpfe, Punkte, Tasten, Ziehen
+    rundgang | Kennung = ui/Kennung(»rundgang«).
+    KlickAuf(ui; w; ui/KennungAus(rundgang; »###weiter«)).
+    PrüfeWahr(w/blatt == 1; »weiter«).
+    KlickAuf(ui; w; KennungNr(rundgang; 3)).
+    PrüfeWahr(w/blatt == 3; »Punkt«).
+    r | Rechteck = Platz(ui; rundgang).
+    Ziehe(ui; w; r/x + 50,0; r/y + 80,0; 200,0; 0,0).
+    PrüfeWahr(w/blatt == 2; »zurückgezogen«).
+    DrückeTaste(ui; w; /Pos1).
+    PrüfeWahr(w/blatt == 0; »Pos1«).
+    DrückeTaste(ui; w; /Links).
+    PrüfeWahr(w/blatt == 0; »ohne Umlauf bleibt sie stehen«).
+
+    ## Kartenstapel
+    r = Platz(ui; ui/Kennung(»stapel«)).
+    Ziehe(ui; w; r/x + 60,0; r/y + 50,0; 40,0; 0,0).
+    Bild(ui; w).
+    PrüfeWahr(w/letzter == /Keiner; »zu kurz«).
+    Ziehe(ui; w; r/x + 60,0; r/y + 50,0; -140,0; 0,0).
+    Bild(ui; w).
+    PrüfeWahr(w/letzter == /Links; »nach links geworfen«).
+    DrückeTaste(ui; w; /Rechts).
+    Bild(ui; w).
+    PrüfeWahr(w/letzter == /Rechts; »mit der Taste nach rechts«).
+
+    ## Bildvergleich
+    r = Platz(ui; ui/Kennung(»vergleich«)).
+    Ziehe(ui; w; r/x + r/breite * 0,5; r/y + 40,0; r/breite * 0,25; 0,0).
+    PrüfeWahr(Abs(w/teilung - 0,75) < 0,01; »Strich«).
+
+    ## Wiedergabe
+    spiel | Kennung = ui/Kennung(»spiel«).
+    KlickAuf(ui; w; ui/KennungAus(spiel; »###spielen«)).
+    PrüfeWahr(w/spiel/spielt; »spielt«).
+    r = Platz(ui; ui/KennungAus(spiel; »bahn«)).
+    ui/MausBewegt(r/x + r/breite * 0,5; r/y + 10,0).
+    ui/MausTaste(/Links; /Gedrückt; ui/MausX(); ui/MausY()).
+    Bild(ui; w).
+    PrüfeWahr(Abs(w/spiel/position - 111,0) < 1,0 ∧ w/ereignis/gesucht; »gesucht«).
+    ui/MausTaste(/Links; /Losgelassen; ui/MausX(); ui/MausY()).
+    ui/MausBewegt(1,0; 1,0).
+    Bild(ui; w).
+    PrüfeWahr(¬w/ereignis/gesucht; »nur einmal«).
+
+    ## von selbst weiter
+    ## der Fokus geht auf einen Punkt darunter: Auf den Folien selbst hielte er sie an
+    für 0..3 { DrückeTaste(ui; w; /Tabulator). }
+    w/selbstlauf = 2,0.
+    Bild(ui; w; 0,1).
+    für 0..12 { Bild(ui; w; 0,25). }
+    PrüfeWahr(w/blatt == 0; »bei reduzierter Bewegung kein Selbstlauf«).
+    ui/palette/SetzeReduzierteBewegung(unwahr).
+    Bild(ui; w; 0,1).
+    für 0..12 { Bild(ui; w; 0,25). }
+    PrüfeWahr(w/blatt == 1; »Selbstlauf«).
+    ui/palette/SetzeReduzierteBewegung(wahr).
+
+    ## Bildbetrachter: eingepasst, vergrößert, zurück
+    w/teil = 1.
+    Bild(ui; w).
+    Bild(ui; w).
+    PrüfeWahr(w/stand/zoom == 0,0; »eingepasst«).
+    r = Platz(ui; ui/Kennung(»foto«)).
+    KlickAuf(ui; w; ui/KennungAus(ui/Kennung(»foto«); »größer«)).
+    PrüfeWahr(Abs(w/stand/zoom - 0,3125) < 0,001 ∧ Abs(w/stand/x - 800,0) < 0,5; »um die Mitte vergrößert«).
+    Ziehe(ui; w; r/x + 100,0; r/y + 100,0; 25,0; 0,0).
+    PrüfeWahr(Abs(w/stand/x - 720,0) < 1,0; »verschoben«).
+    ## der Bildpunkt unter dem Zeiger bleibt stehen
+    unter | D32 = w/stand/x + (r/x + 100,0 - r/x - r/breite * 0,5) : w/stand/zoom.
+    ui/MausBewegt(r/x + 100,0; r/y + 100,0).
+    Bild(ui; w).
+    ui/MausRad(0,0; 2,0).
+    Bild(ui; w).
+    PrüfeWahr(w/stand/zoom > 0,4 ∧ Abs(w/stand/x + (100,0 - r/breite * 0,5) : w/stand/zoom - unter) < 1,0; »Rad um den Zeiger«).
+    KlickAuf(ui; w; ui/KennungAus(ui/Kennung(»foto«); »einpassen«)).
+    PrüfeWahr(w/stand/zoom == 0,0; »wieder eingepasst«).
+
+    ## Zuschnitt: Mitte, verschieben, Ecke
+    schnitt | Kennung = ui/Kennung(»schnitt«).
+    PrüfeWahr(w/schnitt/x == 100,0 ∧ w/schnitt/breite == 600,0 ∧ w/schnitt/höhe == 600,0; »größter in der Mitte«).
+    r = Platz(ui; schnitt).
+    platz; zoom |= Einpassung(r; 800,0; 600,0).
+    ## von der rechten unteren Ecke her halbieren
+    Ziehe(ui; w; platz/x + 700,0 * zoom; platz/y + 600,0 * zoom - 2,0; -300,0 * zoom; -300,0 * zoom).
+    PrüfeWahr(Abs(w/schnitt/breite - 300,0) < 3,0 ∧ w/schnitt/breite == w/schnitt/höhe ∧ Abs(w/schnitt/x - 100,0) < 0,1; »Ecke behält das Verhältnis«).
+    Ziehe(ui; w; platz/x + 250,0 * zoom; platz/y + 150,0 * zoom; 1000,0; 50,0 * zoom).
+    PrüfeWahr(Abs(w/schnitt/Rechts() - 800,0) < 0,1 ∧ Abs(w/schnitt/y - 50,0) < 1,0; »verschoben bis an den Rand«).
+    DrückeTaste(ui; w; /Links).
+    PrüfeWahr(Abs(w/schnitt/Rechts() - 799,0) < 0,1; »Pfeil«).
+
+    ## Reiterleiste, Dock, Kachel, Kopfbild
+    w/teil = 2.
+    Bild(ui; w).
+    Bild(ui; w).
+    KlickAuf(ui; w; KennungNr(ui/Kennung(»unten«); 1)).
+    PrüfeWahr(w/reiter == 1; »Reiter«).
+    DrückeTaste(ui; w; /Rechts).
+    Bild(ui; w).
+    PrüfeWahr(w/reiter == 2; »Reiter mit der Taste«).
+    dock | Kennung = ui/Kennung(»dock«).
+    KlickAuf(ui; w; ui/KennungAus(dock; »Ablage«)).
+    PrüfeWahr(w/geklickt == 2; »Symbol im Dock«).
+    ui/palette/SetzeReduzierteBewegung(unwahr).
+    ruhig | D32 = Platz(ui; ui/KennungAus(dock; »Post«))/breite.
+    r = Platz(ui; ui/KennungAus(dock; »Post«)).
+    ui/MausBewegt(r/x + r/breite * 0,5; r/y + r/höhe * 0,5).
+    für 0..12 { Bild(ui; w; 0,05). }
+    PrüfeWahr(Platz(ui; ui/KennungAus(dock; »Post«))/breite > ruhig * 1,3; »wächst unter dem Zeiger«).
+    KlickAuf(ui; w; ui/Kennung(»Funk«)).
+    PrüfeWahr(w/funk; »Schaltkachel«).
+    KlickAuf(ui; w; ui/Kennung(»kopf«)).
+    PrüfeWahr(w/gewählt == 1; »Kopfbild wählen«).
+    #ausgabe 1618.
+    ergo 0.
+}

@@ -1,0 +1,201 @@
+## Prüfprogramm (t/stdlib_prüfungen.c): std/wieland, Ausbaustufe 9 — Inspektor und Verlaufseditor (sss-mhz4.7), ohne Fenster
+
+#import "std/wieland.sss".
+#import "std/grafik/bild.sss".
+#import "std/grafik/software.sss".
+#import "std/fenster.sss".
+#import "std/prüf.sss".
+#import "std/text.sss".
+#import "std/mathe.sss".
+#import "std/mathe/rechteck.sss".
+#import "std/sammlung/liste.sss".
+
+Werte || schablone
+{
+    lage, stoff | Bool.
+    ort | [3]D64.
+    rauheit, leuchten | D64.
+    name | Textwirt.
+    farbe | Farbe.
+    schatter | G32.
+    beidseitig | Bool.
+    breite | D32 = 440,0.
+    geändert | N32.
+    verlauf | Liste[Verlaufsstelle].
+    gewählt | G32.
+    ergebnis | VerlaufseditorErgebnis.
+}
+
+Einzelschritt || (ui | *Wieland; w | *Werte; delta | D32 = 0,016)
+{
+    arten | [3]Text = { »Standard«; »Flach«; »Glas« }.
+    mit ui/Einzelbild(520,0; 700,0; 1,0; delta)
+    {
+        mit ui/Spalte({ /breite = /Punkt(w/breite); /abstand = 12,0; /innenabstand = 10,0 })
+        {
+            mit i |= ui/Inspektor(»teil«)
+            {
+                mit i/Gruppe(»Lage«; &w/lage)
+                {
+                    wenn i/Vektor(»Ort«; w/ort; { /schritt = 0,5; /nachkomma = 1 }) { w/geändert += 1. }
+                }
+                mit i/Gruppe(»Stoff«; &w/stoff)
+                {
+                    wenn i/Text(»Name«; &w/name) { w/geändert += 1. }
+                    wenn i/Auswahl(»Schatter«; arten; &w/schatter) { w/geändert += 1. }
+                    wenn i/Farbe(»Grundfarbe«; &w/farbe) { w/geändert += 1. }
+                    wenn i/Zahl(»Rauheit«; &w/rauheit; { /groß = 1,0; /schritt = 0,01; /nachkomma = 2 }) { w/geändert += 1. }
+                    i/Zahl(»Leuchten«; &w/leuchten; { /schritt = 0,1; /nachkomma = 1; /einheit = »cd« }).
+                    wenn i/Schalter(»Beidseitig«; &w/beidseitig) { w/geändert += 1. }
+                    mit i/Feld(»Vorschau«) { ui/Text(»eigenes«). }
+                }
+            }
+            w/ergebnis = ui/Verlaufseditor(»flamme«; &w/verlauf; &w/gewählt).
+        }
+    }
+}
+
+Platz || (ui | *Wieland; id | Kennung) -> Rechteck
+{
+    weiche ui/Vorbild(id) { /Etwas(r) => { ergo r. } /Nichts => { ergo {}. } }
+    unerreichbar.
+}
+
+Maus || (ui | *Wieland; w | *Werte; stand | Tastenstellung; x | D32; y | D32)
+{
+    ui/MausTaste(/Links; stand; x; y).
+    Einzelschritt(ui; w).
+}
+
+##* Klickt in die Mitte der Komponente aus dem vorigen Einzelbild
+KlickAuf || (ui | *Wieland; w | *Werte; id | Kennung)
+{
+    r | Rechteck = Platz(ui; id).
+    PrüfeWahr(r/breite > 0,0; »steht im Bild«).
+    ui/MausTaste(/Links; /Gedrückt; r/x + r/breite * 0,5; r/y + r/höhe * 0,5).
+    ui/MausTaste(/Links; /Losgelassen; r/x + r/breite * 0,5; r/y + r/höhe * 0,5).
+    Einzelschritt(ui; w).
+    Einzelschritt(ui; w).
+}
+
+DrückeTaste || (ui | *Wieland; w | *Werte; t | Taste)
+{
+    ui/TasteGedrückt({ /taste = t }).
+    ui/TasteLosgelassen({ /taste = t }).
+    Einzelschritt(ui; w).
+    Einzelschritt(ui; w).
+}
+
+Druck || (ui | *Wieland; w | *Werte; stand | Tastenstellung; x | D32; y | D32)
+{
+    ui/MausTaste(/Links; stand; x; y).
+    Einzelschritt(ui; w).
+}
+
+Ziehe || (ui | *Wieland; w | *Werte; r | Rechteck; dx | D32; dy | D32)
+{
+    x | D32 = r/x + r/breite * 0,5.
+    y | D32 = r/y + r/höhe * 0,5.
+    ui/MausBewegt(x; y).
+    Einzelschritt(ui; w).
+    Druck(ui; w; /Gedrückt; x; y).
+    ui/MausBewegt(x + dx * 0,5; y + dy * 0,5).
+    Einzelschritt(ui; w).
+    ui/MausBewegt(x + dx; y + dy).
+    Einzelschritt(ui; w).
+    Druck(ui; w; /Losgelassen; x + dx; y + dy).
+    Einzelschritt(ui; w).
+}
+
+Ausführen || () -> G32
+{
+    einheit | Softwaregrafikeinheit = Softwaregrafikeinheit/Neu().
+    final einheit/Freigeben().
+    satz; f |= Schriftsatz/Neu(&einheit).
+    wenn f/IstNio() { ergo 1. }
+    final satz/Freigeben().
+    satz/seitengröße = 64.
+    ober; g |= Wieland/Neu().
+    wenn g/IstNio() { ergo 2. }
+    final ober/Freigeben().
+    ober/SetzeSchriften(&satz).
+    ober/palette/SetzeReduzierteBewegung(wahr).
+    ui | *Wieland = &ober.
+    werte | Werte = { /lage = wahr; /stoff = wahr; /rauheit = 0,5; /farbe = { /r = 200; /g = 100; /b = 50; /a = 255 } }.
+    werte/name = Textwirt/Neu().
+    final werte/name/Freigeben().
+    werte/verlauf = Liste[Verlaufsstelle]/Neu().
+    final werte/verlauf/Freigeben().
+    werte/verlauf/Anhängen({ /stelle = 0,0; /farbe = { /r = 255; /a = 255 } }).
+    werte/verlauf/Anhängen({ /stelle = 0,5; /farbe = { /g = 255; /a = 255 } }).
+    werte/verlauf/Anhängen({ /stelle = 1,0; /farbe = { /b = 255; /a = 0 } }).
+    w | *Werte = &werte.
+    für 0..3 { Einzelschritt(ui; w). }
+
+    ## Zahl: am Namen ziehen, am Rand ist Schluss
+    Ziehe(ui; w; Platz(ui; ui/KennungAus(ui/Kennung(»Rauheit«); »name«)); 20,0; 0,0).
+    PrüfeWahr(Abs(w/rauheit - 0,7) < 0,0001 ∧ w/geändert > 0; »am Namen gezogen«).
+    Ziehe(ui; w; Platz(ui; ui/KennungAus(ui/Kennung(»Rauheit«); »name«)); 200,0; 0,0).
+    PrüfeWahr(w/rauheit == 1,0; »bis an die Grenze«).
+    Ziehe(ui; w; Platz(ui; ui/KennungAus(ui/Kennung(»Leuchten«); »name«)); -30,0; 0,0).
+    PrüfeWahr(Abs(w/leuchten + 3,0) < 0,0001; »ohne Grenze auch unter null«).
+
+    ## Vektor: jedes Feld für sich
+    Ziehe(ui; w; Platz(ui; ui/KennungAus(ui/Kennung(»Ort«); »##Y«)); 10,0; 0,0).
+    PrüfeWahr(w/ort[0] == 0,0 ∧ Abs(w/ort[1] - 5,0) < 0,0001 ∧ w/ort[2] == 0,0; »nur Y«).
+
+    KlickAuf(ui; w; ui/Kennung(»##Beidseitig«)).
+    PrüfeWahr(w/beidseitig; »Schalter«).
+
+    ## Spalte verschieben
+    teil | Kennung = ui/Kennung(»teil«).
+    zustand | *Inspektorzustand = Zustand(ui; Inspektorzustand; ui/KennungAus(teil; »inspektor«)).
+    davor | D32 = zustand/spalte.
+    Ziehe(ui; w; Platz(ui; ui/KennungAus(ui/Kennung(»Name«); »spalte«)); 42,0; 0,0).
+    PrüfeWahr(Abs(zustand/spalte - davor - 0,1) < 0,001; »Namensspalte«).
+
+    ## schmal: der Name steht über dem Feld
+    w/breite = 300,0.
+    Einzelschritt(ui; w).
+    Einzelschritt(ui; w).
+    PrüfeWahr(Platz(ui; ui/Kennung(»##Rauheit«))/breite > 270,0; »das Feld hat die ganze Breite«).
+    w/breite = 440,0.
+
+    ## Gruppe zuklappen, auch mit der Taste
+    KlickAuf(ui; w; ui/Kennung(»Lage«)).
+    PrüfeWahr(¬w/lage; »zu«).
+    DrückeTaste(ui; w; /Rechts).
+    PrüfeWahr(w/lage; »mit der Pfeiltaste auf«).
+    w/lage = unwahr.
+    w/stoff = unwahr.
+    Einzelschritt(ui; w).
+    Einzelschritt(ui; w).
+
+    ## Verlauf: Stelle über eine andere hinweg ziehen
+    flamme | Kennung = ui/Kennung(»flamme«).
+    bahn | Rechteck = Platz(ui; flamme).
+    Ziehe(ui; w; Platz(ui; KennungNr(flamme; 0)); bahn/breite * 0,75; 0,0).
+    PrüfeWahr(w/gewählt == 1 ∧ Abs(w/verlauf[1]/stelle - 0,75) < 0,001 ∧ w/verlauf[1]/farbe/r == 255 ∧ w/verlauf[0]/farbe/g == 255; »sortiert, die Wahl geht mit«).
+    ## Klick auf die Bahn fügt die Farbe hinzu, die dort steht
+    wo | D32 = bahn/x + bahn/breite * 0,625.
+    ui/MausBewegt(wo; bahn/y + 5,0).
+    Einzelschritt(ui; w).
+    Druck(ui; w; /Gedrückt; wo; bahn/y + 5,0).
+    PrüfeWahr(w/verlauf/länge == 4 ∧ w/ergebnis/hinzugefügt ∧ w/gewählt == 1; »hinzugefügt«).
+    soll | Farbe = FarbeMischen(w/verlauf[0]/farbe; w/verlauf[2]/farbe; 0,5).
+    PrüfeWahr(Abs(D32(w/verlauf[1]/farbe/r) - D32(soll/r)) < 3,0 ∧ Abs(D32(w/verlauf[1]/farbe/g) - D32(soll/g)) < 3,0; »mit der Farbe dort«).
+    Druck(ui; w; /Losgelassen; wo; bahn/y + 5,0).
+    PrüfeWahr(w/verlauf/länge == 4; »nur eine«).
+    ## weit weg gezogen verschwindet sie
+    Ziehe(ui; w; Platz(ui; KennungNr(flamme; 1)); 0,0; 150,0).
+    PrüfeWahr(w/verlauf/länge == 3; »weggezogen«).
+    KlickAuf(ui; w; KennungNr(flamme; 1)).
+    DrückeTaste(ui; w; /Links).
+    PrüfeWahr(Abs(w/verlauf[1]/stelle - 0,74) < 0,001; »ein Prozent nach links«).
+    DrückeTaste(ui; w; /Entfernen).
+    PrüfeWahr(w/verlauf/länge == 2; »entfernt«).
+    DrückeTaste(ui; w; /Entfernen).
+    PrüfeWahr(w/verlauf/länge == 2; »zwei bleiben«).
+    #ausgabe 1618.
+    ergo 0.
+}

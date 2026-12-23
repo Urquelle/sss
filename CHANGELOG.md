@@ -7,6 +7,12 @@ Das Format orientiert sich an [Keep a Changelog](https://keepachangelog.com/de/1
 ## [Unveröffentlicht]
 
 ### Hinzugefügt
+- **Wieland: Ausbaustufe 9 mit rund 70 weiteren Komponenten (`sss-mhz4`):** Was CUI hatte und Wieland fehlte, in acht neuen Dateien unter `d/std/wieland/` (`k/wieland.md` 16).
+  - `aktionen.sss`: `Teilknopf`, `Knopfgruppe`, `Umschaltgruppe`, `Bestätigungsknopf`, `Halteknopf`, `Statusknopf`, `Auswahlchip`, `Reaktionen`, `Schnellwahl`, `Wischzeile`, `Moduswahl`, `Benutzermenü`, `Tastenzeichen`.
+  - `feineingaben.sss`: `Bereichsregler`, `Histogrammregler`, `Linealregler`, `Walzenwähler`, `Zifferblatt`, `Suchfeld`, `Direktbearbeitung`, `Ziehfeld`, `Passwortstärke`, `Unterschriftsfeld`, `Auswahlkarten`, `Seitenwahl`, `Schrittanzeige`, `Umordnungsliste`.
+  - `aufklappen.sss`, `bewegung.sss`, `rückmeldung.sss`: `Schwebekarte`, `Rückfrage`, `Kürztext`, `Klappkarte`, `Schleier`, `Inhaltsverzeichnis`; `Schreibmaschine`, `Textenthüllung`, `Wortwechsel`, `Rollzahl`, `Zähler`, `Laufband`, `Lichtkarte`; `Lader`, `Fortschritt`, `Füllstand`, `Banner`, `Countdown`, `Kennzahl`, `Einrichtungsliste`, `Zeitstrahleintrag`.
+  - `medien.sss`, `inspektor.sss`, `pinnwand.sss`: `Karussell`, `Kartenstapel`, `Bildvergleich`, `Bildbetrachter`, `Zuschnitt`, `Wiedergabekarte`, `Symboldock`, `Reiterleiste`, `Schaltkachel`; `Inspektor`, `Verlaufseditor`; `Pinnwand`.
+  - `Leerzustand` nimmt eine `aktion` und liefert, ob ihr Knopf gedrückt wurde. Die Galerie hat sieben neue Seiten; Beispiel `d/beispiel_wieland_feineingaben.sss`.
 - **Einbettung: Verträge der Basis gelten mit (`sss-306`):** Nach `mit basis | Entität.` erfüllt `Spieler` jeden Vertrag, den `Entität` erfüllt: in Schranken, als `*dyn`, für Operatoren und `für`. Die Methoden bekommen die Basis, ein geerbtes `Gleich` vergleicht also nur deren Felder. Ein eigenes `impl` geht vor.
   - Nicht geerbt wird ein Vertrag, der `Ego` als Wert oder Rückgabe nennt (`Addierbar`, `MitKlon`) oder den mehrere Basen erfüllen. Bei einer verletzten Schranke nennt die Meldung den Grund.
   - Beispiel `d/beispiel_einbettung_vertraege.sss`.

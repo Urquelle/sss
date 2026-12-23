@@ -1,0 +1,192 @@
+## Prüfprogramm (t/stdlib_prüfungen.c): std/wieland, Ausbaustufe 9 — Rückmeldung und Bewegung (sss-mhz4.4, sss-mhz4.6)
+## Banner, Countdown, Einrichtungsliste, Statuskreis, Lader, Zahlen, Schreibmaschine, Wortwechsel und Laufband; ohne Fenster.
+
+#import "std/wieland.sss".
+#import "std/grafik/software.sss".
+#import "std/fenster.sss".
+#import "std/prüf.sss".
+#import "std/mathe/rechteck.sss".
+
+Werte || schablone
+{
+    banner, fertig, sichtbar, leer | Bool.
+    neu, schritt, eintrag, aktion | G32.
+    schritte | [2]Einrichtungsschritt.
+    stand | Vorgang.
+    text, zahl | Text.
+    rest | D64.
+    teil | N32.
+}
+
+Bild || (ui | *Wieland; w | *Werte; delta | D32 = 0,016)
+{
+    lauf | [2]Laufeintrag = { { /name = »Bau«; /stand = »1.204«; /änderung = 12,0 }; { /name = »Dauer«; /stand = »182 ms«; /änderung = -8,4; /weniger_ist_besser = wahr } }.
+    wörter | [2]Text = { »eins«; »zweiundzwanzig« }.
+    werte | [3]D32 = { 1,0; 3,0; 2,0 }.
+    mit ui/Einzelbild(500,0; 900,0; 1,0; delta)
+    {
+        mit ui/Spalte({ /breite = /Füllen; /abstand = 8,0; /innenabstand = 10,0; /quer = /Anfang })
+        {
+            wenn w/teil == 0
+            {
+                wenn ui/Banner(»Neu###banner«; &w/banner; { /aktion = »Zeigen« }) { w/neu += 1. }
+                ui/Countdown(»start«; w/rest).
+                ui/Countdown(»kompakt«; w/rest; { /kompakt = wahr; /ohne_tage = wahr }).
+                s | G32 = ui/Einrichtungsliste(»erste«; w/schritte).
+                wenn s >= 0 { w/schritt = s. }
+                w/sichtbar = ui/Statuskreis(»status«; w/stand).
+                wenn ui/Listeneintrag(»Konto«; { /beschreibung = »Name und Bild«; /winkel = wahr }) { w/eintrag += 1. }
+                wenn ui/Leerzustand(/Ordner; »Nichts da«; »Noch leer«; »Anlegen«) { w/aktion += 1. }
+                ergo.
+            }
+            wenn w/teil == 1
+            {
+                w/fertig = ui/Schreibmaschine(»antwort«; w/text; { /tempo = 100,0; /cursor = wahr }).
+                ui/Textenthüllung(»fertig«; »Zwei kurze Wörter«).
+                ui/Wortwechsel(»wort«; wörter; { /dauer = 1,0 }).
+                ui/Verlaufstext(»Wieland«; { /bewegt = wahr }).
+                ui/Rollzahl(»zahl«; w/zahl).
+                ui/Zähler(»umsatz«; 12345,0; { /nachsatz = » €« }).
+                ui/Laufband(»band«; lauf).
+                mit ui/Lichtkarte(»licht«; { /strahl = wahr }) { ui/Text(»Schein«). }
+                mit ui/Auswahlring({ /name = »Paul« }) { ui/Knopf(»Titel«). }
+                ergo.
+            }
+            ui/Lader({ /form = /Punkte }). ui/Lader({ /form = /Balken }). ui/Lader({ /form = /Puls }). ui/Lader({ /form = /Umlauf }).
+            ui/Lader({ /form = /Gitter }). ui/Lader({ /form = /Komet }). ui/Lader({ /form = /Radar }). ui/Lader({ /form = /Wellen }).
+            ui/Lader({ /form = /Hoch }). ui/Lader({ /form = /Runter }). ui/Lader({ /form = /Abtasten }). ui/Lader({ /form = /Füllen }).
+            ui/Fortschritt(»laden«; /Etwas(0,4)).
+            ui/Fortschritt(»unbekannt«; /Nichts).
+            ui/Fortschrittsring(»ring«; 0,72).
+            ui/Füllstand(»Speicher«; 18,4; 20,0; { /einheit = »GB«; /nachkomma = 1 }).
+            ui/Kennzahl(»Aufrufe«; »3.912«; { /änderung = 8,1; /verlauf = werte }).
+            ui/Zeitstrahleintrag(»Ausgeliefert«; { /zeit = »vor 2 min«; /symbol = /Etwas(/Rakete); /farbe = /Erfolg }).
+            ui/Zeitstrahleintrag(»Gebaut«; { /letzter = wahr }).
+        }
+    }
+}
+
+Platz || (ui | *Wieland; id | Kennung) -> Rechteck
+{
+    weiche ui/Vorbild(id) { /Etwas(r) => { ergo r. } /Nichts => { ergo {}. } }
+    unerreichbar.
+}
+
+Maus || (ui | *Wieland; w | *Werte; stand | Tastenstellung; x | D32; y | D32)
+{
+    ui/MausTaste(/Links; stand; x; y).
+    Bild(ui; w).
+}
+
+##* Klickt in die Mitte der Komponente aus dem vorigen Einzelbild
+KlickAuf || (ui | *Wieland; w | *Werte; id | Kennung)
+{
+    r | Rechteck = Platz(ui; id).
+    PrüfeWahr(r/breite > 0,0; »steht im Bild«).
+    ui/MausTaste(/Links; /Gedrückt; r/x + r/breite * 0,5; r/y + r/höhe * 0,5).
+    ui/MausTaste(/Links; /Losgelassen; r/x + r/breite * 0,5; r/y + r/höhe * 0,5).
+    Bild(ui; w).
+    Bild(ui; w).
+}
+
+DrückeTaste || (ui | *Wieland; w | *Werte; t | Taste)
+{
+    ui/TasteGedrückt({ /taste = t }).
+    ui/TasteLosgelassen({ /taste = t }).
+    Bild(ui; w).
+    Bild(ui; w).
+}
+
+Ausführen || () -> G32
+{
+    einheit | Softwaregrafikeinheit = Softwaregrafikeinheit/Neu().
+    final einheit/Freigeben().
+    satz; f |= Schriftsatz/Neu(&einheit).
+    wenn f/IstNio() { ergo 1. }
+    final satz/Freigeben().
+    satz/seitengröße = 64.
+    ober; g |= Wieland/Neu().
+    wenn g/IstNio() { ergo 2. }
+    final ober/Freigeben().
+    ober/SetzeSchriften(&satz).
+    ober/palette/SetzeReduzierteBewegung(wahr).
+    ui | *Wieland = &ober.
+    werte | Werte = { /banner = wahr; /schritt = -1; /rest = 90061,0; /zahl = »98 €« }.
+    werte/schritte = { { /titel = »Anlegen«; /aktion = »Los« }; { /titel = »Verbinden«; /beschreibung = »Mit dem Dienst«; /aktion = »Verbinde« } }.
+    w | *Werte = &werte.
+    Bild(ui; w).
+    Bild(ui; w).
+    Bild(ui; w).
+
+    ## Banner
+    banner | Kennung = ui/Kennung(»###banner«).
+    KlickAuf(ui; w; ui/KennungAus(banner; »Zeigen«)).
+    PrüfeWahr(w/neu == 1 ∧ w/banner; »Knopf im Banner«).
+    KlickAuf(ui; w; ui/KennungAus(banner; »###schließen«)).
+    PrüfeWahr(¬w/banner; »geschlossen«).
+
+    ## Einrichtungsliste: nur der erste offene Schritt hat einen Knopf
+    erste | Kennung = ui/Kennung(»erste«).
+    KlickAuf(ui; w; ui/KennungAus(ui/Kennung(»erste#0«); »Los«)).
+    PrüfeWahr(w/schritt == 0 ∧ ¬w/schritte[0]/erledigt; »der Knopf hakt nicht selbst ab«).
+    KlickAuf(ui; w; KennungNr(erste; 0)).
+    PrüfeWahr(w/schritte[0]/erledigt; »abgehakt«).
+    Bild(ui; w).
+    KlickAuf(ui; w; ui/KennungAus(ui/Kennung(»erste#1«); »Verbinde«)).
+    PrüfeWahr(w/schritt == 1; »der nächste ist offen«).
+
+    ## Statuskreis: nach dem Ende bleibt das Ergebnis kurz stehen
+    PrüfeWahr(¬w/sichtbar; »in Ruhe nichts«).
+    w/stand = /Läuft.
+    Bild(ui; w).
+    PrüfeWahr(w/sichtbar; »läuft«).
+    w/stand = /Erfolg.
+    Bild(ui; w).
+    Bild(ui; w; 1,0).
+    PrüfeWahr(w/sichtbar; »steht noch«).
+    Bild(ui; w; 1,0).
+    Bild(ui; w; 1,0).
+    PrüfeWahr(¬w/sichtbar; »und ist weg«).
+
+    KlickAuf(ui; w; ui/Kennung(»Konto«)).
+    KlickAuf(ui; w; ui/Kennung(»Anlegen«)).
+    PrüfeWahr(w/eintrag == 1 ∧ w/aktion == 1; »Listeneintrag und Leerzustand«).
+
+    PrüfeWahr(ZahlSteigt(»99 €«; »100 €«) ∧ ¬ZahlSteigt(»1.204«; »1.198«) ∧ ZahlSteigt(»a7«; »b8«); »steigt oder fällt«).
+    PrüfeWahr(ZeichenEnde(»aäb«; 2) == 3 ∧ ZeichenEnde(»aäb«; 9) == 4; »Zeichen, nicht Bytes«).
+    PrüfeWahr(ÄnderungsText(ui; -8,4) == »↓ 8,4 %« ∧ ÄnderungsToken(-8,4; wahr) == /Erfolg ∧ ÄnderungsToken(-8,4; unwahr) == /Gefahr; »Änderung«).
+
+    ## Schreibmaschine: mit Bewegung nach und nach, Angehängtes geht weiter, anderes beginnt neu
+    w/teil = 1.
+    ui/palette/SetzeReduzierteBewegung(unwahr).
+    w/text = »zwanzig Zeichen lang«.
+    Bild(ui; w; 0,1).
+    PrüfeWahr(¬w/fertig; »schreibt noch«).
+    für 0..4 { Bild(ui; w; 0,05). }
+    PrüfeWahr(w/fertig; »fertig«).
+    schreiben | *Schreibzustand = Zustand(ui; Schreibzustand; ui/KennungAus(ui/Kennung(»antwort«); »schreiben«)).
+    w/text = »zwanzig Zeichen lang und mehr dazu«.
+    Bild(ui; w; 0,01).
+    PrüfeWahr(¬w/fertig ∧ schreiben/stelle >= 20,0; »Angehängtes geht weiter«).
+    w/text = »etwas ganz anderes«.
+    Bild(ui; w; 0,01).
+    PrüfeWahr(schreiben/stelle <= 2,0; »anderes beginnt neu«).
+    w/zahl = »104 €«.
+    für 0..8 { Bild(ui; w; 0,3). }
+    wort | *Wortzustand = Zustand(ui; Wortzustand; ui/KennungAus(ui/Kennung(»wort«); »wort«)).
+    PrüfeWahr(wort/nr != wort/vorher; »das Wort hat gewechselt«).
+    weg | *Laufzustand = Zustand(ui; Laufzustand; ui/KennungAus(ui/Kennung(»band«); »lauf«)).
+    PrüfeWahr(weg/weg > 10,0; »das Band läuft«).
+    r | Rechteck = Platz(ui; ui/Kennung(»band«)).
+    ui/MausBewegt(r/x + 5,0; r/y + 5,0).
+    Bild(ui; w).
+    vorher | D32 = weg/weg.
+    Bild(ui; w; 0,2).
+    PrüfeWahr(weg/weg == vorher; »unter dem Zeiger steht es«).
+
+    ## alle Lader malen sich
+    w/teil = 2.
+    für 0..3 { Bild(ui; w; 0,1). }
+    #ausgabe 1618.
+    ergo 0.
+}

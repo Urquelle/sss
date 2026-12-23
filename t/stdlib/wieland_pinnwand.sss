@@ -1,0 +1,194 @@
+## Prüfprogramm (t/stdlib_prüfungen.c): std/wieland, Ausbaustufe 9 — Pinnwand (sss-mhz4.8), ohne Fenster
+## Wählen, Ziehen, Größe, Verbinden, Löschen, Auswahlrahmen und Tasten.
+
+#import "std/wieland.sss".
+#import "std/grafik/software.sss".
+#import "std/fenster.sss".
+#import "std/prüf.sss".
+#import "std/mathe.sss".
+#import "std/mathe/rechteck.sss".
+
+Werte || schablone
+{
+    ansicht | KnotenAnsicht = { /reinblende = 1,0 }.
+    orte | [3]Rechteck.
+    da | [3]Bool.
+    ##* Wer die zweite Verbindung (1 nach 2) hat
+    verbunden | Bool.
+    neu_von, neu_nach, gelöst, abgelegt, aktiviert | G32.
+    ab_x, ab_y | D32.
+    fang | D32.
+    schutz | Bool.
+}
+
+Bild || (ui | *Wieland; w | *Werte; delta | D32 = 0,016)
+{
+    mit ui/Einzelbild(600,0; 500,0; 1,0; delta)
+    {
+        mit p |= ui/Pinnwand(»plan«; &w/ansicht; { /höhe = /Punkt(500,0); /fang = w/fang; /schreibgeschützt = w/schutz })
+        {
+            id | G32 = 0.
+            nach | G32 = 0.
+            x | D32 = 0,0.
+            y | D32 = 0,0.
+            solange p/GelöschteKarte(&id) { w/da[N64(id)] = unwahr. }
+            solange p/EntfernteVerbindung(&id) { w/gelöst += 1. wenn id == 7 { w/verbunden = unwahr. } }
+            solange p/NeueVerbindung(&id; &nach) { w/neu_von = id. w/neu_nach = nach. w/verbunden = wahr. }
+            solange p/AbgelegteVerbindung(&id; &x; &y) { w/abgelegt = id. w/ab_x = x. w/ab_y = y. }
+            solange p/Aktiviert(&id; &x; &y) { w/aktiviert = id. }
+            für k | 0..3
+            {
+                wenn ¬w/da[k] { weiter. }
+                mit p/Karte(k; &w/orte[k]; { /titel = »Karte«; /farbe = /Akzent; /fest = k == 2 ∧ w/schutz }) { ui/Text(»Inhalt«). }
+            }
+            wenn w/da[0] ∧ w/da[1] { p/Verbindung(5; 0; 1; { /pfeil = wahr; /text = »führt zu« }). }
+            wenn w/verbunden ∧ w/da[2] { p/Verbindung(7; w/neu_von; w/neu_nach; { /weg = /Winkel }). }
+        }
+    }
+}
+
+Platz || (ui | *Wieland; id | Kennung) -> Rechteck
+{
+    weiche ui/Vorbild(id) { /Etwas(r) => { ergo r. } /Nichts => { ergo {}. } }
+    unerreichbar.
+}
+
+Maus || (ui | *Wieland; w | *Werte; stand | Tastenstellung; x | D32; y | D32)
+{
+    ui/MausTaste(/Links; stand; x; y).
+    Bild(ui; w).
+}
+
+##* Klickt in die Mitte der Komponente aus dem vorigen Einzelbild
+KlickAuf || (ui | *Wieland; w | *Werte; id | Kennung)
+{
+    r | Rechteck = Platz(ui; id).
+    PrüfeWahr(r/breite > 0,0; »steht im Bild«).
+    ui/MausTaste(/Links; /Gedrückt; r/x + r/breite * 0,5; r/y + r/höhe * 0,5).
+    ui/MausTaste(/Links; /Losgelassen; r/x + r/breite * 0,5; r/y + r/höhe * 0,5).
+    Bild(ui; w).
+    Bild(ui; w).
+}
+
+DrückeTaste || (ui | *Wieland; w | *Werte; t | Taste)
+{
+    ui/TasteGedrückt({ /taste = t }).
+    ui/TasteLosgelassen({ /taste = t }).
+    Bild(ui; w).
+    Bild(ui; w).
+}
+
+Ziehe || (ui | *Wieland; w | *Werte; x | D32; y | D32; dx | D32; dy | D32)
+{
+    ui/MausBewegt(x; y).
+    Bild(ui; w).
+    Bild(ui; w).
+    Maus(ui; w; /Gedrückt; x; y).
+    ui/MausBewegt(x + dx * 0,5; y + dy * 0,5).
+    Bild(ui; w).
+    ui/MausBewegt(x + dx; y + dy).
+    Bild(ui; w).
+    Maus(ui; w; /Losgelassen; x + dx; y + dy).
+    Bild(ui; w).
+}
+
+Nah || (a | D32; b | D32) -> Bool { ergo Abs(a - b) < 0,05. }
+
+Ausführen || () -> G32
+{
+    einheit | Softwaregrafikeinheit = Softwaregrafikeinheit/Neu().
+    final einheit/Freigeben().
+    satz; f |= Schriftsatz/Neu(&einheit).
+    wenn f/IstNio() { ergo 1. }
+    final satz/Freigeben().
+    satz/seitengröße = 64.
+    ober; g |= Wieland/Neu().
+    wenn g/IstNio() { ergo 2. }
+    final ober/Freigeben().
+    ober/SetzeSchriften(&satz).
+    ober/palette/SetzeReduzierteBewegung(wahr).
+    ui | *Wieland = &ober.
+    werte | Werte = {}.
+    w | *Werte = &werte.
+    w/orte = {
+        { /x = 50,0; /y = 50,0; /breite = 120,0; /höhe = 60,0 }; { /x = 300,0; /y = 50,0; /breite = 120,0; /höhe = 60,0 };
+        { /x = 300,0; /y = 250,0; /breite = 120,0; /höhe = 60,0 }
+    }.
+    für k | 0..3 { w/da[k] = wahr. }
+    für 0..3 { Bild(ui; w). }
+    plan | Kennung = ui/Kennung(»plan«).
+
+    ## Ein Klick wählt nur, ein Zug verschiebt; bei doppelter Reinblende halb so weit
+    KlickAuf(ui; w; KennungNr(plan; 0)).
+    z | *Pinnwandzustand = Zustand(ui; Pinnwandzustand; ui/KennungAus(plan; »pinnwand«)).
+    PrüfeWahr(z/IstGewählt(0) ∧ w/orte[0]/x == 50,0; »ein Klick bewegt nichts«).
+    Ziehe(ui; w; 110,0; 80,0; 30,0; 40,0).
+    PrüfeWahr(Nah(w/orte[0]/x; 80,0) ∧ Nah(w/orte[0]/y; 90,0) ∧ w/orte[1]/x == 300,0; »verschoben«).
+    w/ansicht/reinblende = 2,0.
+    Bild(ui; w).
+    Ziehe(ui; w; 260,0; 240,0; 20,0; 0,0).
+    PrüfeWahr(Nah(w/orte[0]/x; 90,0); »in Punkten der Fläche«).
+    w/ansicht/reinblende = 1,0.
+    Bild(ui; w).
+
+    ## Rand: rechts breiter, links bis zur kleinsten Breite, die rechte Kante bleibt
+    Ziehe(ui; w; 208,0; 120,0; 40,0; 0,0).
+    PrüfeWahr(Nah(w/orte[0]/breite; 160,0) ∧ Nah(w/orte[0]/x; 90,0); »breiter«).
+    Ziehe(ui; w; 92,0; 120,0; 140,0; 0,0).
+    PrüfeWahr(Nah(w/orte[0]/breite; 64,0) ∧ Nah(w/orte[0]/Rechts(); 250,0); »kleinste Breite«).
+
+    ## Vom unteren Griff der Karte 1 zur Karte 2
+    ui/MausBewegt(360,0; 80,0).
+    Bild(ui; w).
+    Bild(ui; w).
+    Ziehe(ui; w; 360,0; 122,0; 0,0; 150,0).
+    PrüfeWahr(w/verbunden ∧ w/neu_von == 1 ∧ w/neu_nach == 2; »verbunden«).
+    ## noch einmal: gibt es schon
+    w/neu_von = 1.
+    ui/MausBewegt(360,0; 80,0).
+    Bild(ui; w).
+    Ziehe(ui; w; 432,0; 80,0; 80,0; 100,0).
+    PrüfeWahr(w/abgelegt == 1 ∧ Nah(w/ab_x; 512,0) ∧ Nah(w/ab_y; 180,0); »auf der leeren Fläche abgelegt«).
+
+    ## Linie wählen und löschen
+    ui/MausBewegt(360,0; 180,0).
+    Bild(ui; w).
+    Maus(ui; w; /Gedrückt; 360,0; 180,0).
+    Maus(ui; w; /Losgelassen; 360,0; 180,0).
+    PrüfeWahr(z/linie == 7; »Linie getroffen«).
+    DrückeTaste(ui; w; /Entfernen).
+    PrüfeWahr(¬w/verbunden ∧ w/gelöst == 1 ∧ w/da[1] ∧ w/da[2]; »nur die Linie weg«).
+
+    ## Fläche verschieben
+    Ziehe(ui; w; 100,0; 400,0; 25,0; -10,0).
+    PrüfeWahr(Nah(w/ansicht/x; 25,0) ∧ Nah(w/ansicht/y; -10,0); »Fläche verschoben«).
+    w/ansicht/x = 0,0.
+    w/ansicht/y = 0,0.
+    Bild(ui; w).
+
+    ## Pfeiltasten bewegen die Auswahl, das Raster fängt beim Loslassen
+    KlickAuf(ui; w; KennungNr(plan; 2)).
+    DrückeTaste(ui; w; /Rechts).
+    PrüfeWahr(Nah(w/orte[2]/x; 310,0) ∧ w/orte[1]/x == 300,0; »Pfeil«).
+    DrückeTaste(ui; w; /Eingabe).
+    PrüfeWahr(w/aktiviert == 2; »Eingabe öffnet«).
+    w/fang = 50,0.
+    Bild(ui; w).
+    Ziehe(ui; w; 370,0; 280,0; 25,0; 0,0).
+    PrüfeWahr(w/orte[2]/x == 350,0 ∧ w/orte[2]/y == 250,0; »eingerastet«).
+
+    ## Alles löschen meldet Karten und Linien
+    ui/TasteGedrückt({ /taste = /A; /strg = wahr }).
+    ui/TasteLosgelassen({ /taste = /A; /strg = wahr }).
+    Bild(ui; w).
+    PrüfeWahr(z/gewählt/länge == 3; »alles gewählt«).
+    w/schutz = wahr.
+    DrückeTaste(ui; w; /Entfernen).
+    PrüfeWahr(w/da[0] ∧ w/da[1]; »schreibgeschützt«).
+    w/schutz = unwahr.
+    Bild(ui; w).
+    DrückeTaste(ui; w; /Entfernen).
+    PrüfeWahr(¬w/da[0] ∧ ¬w/da[1] ∧ ¬w/da[2] ∧ w/gelöst == 2; »alles gelöscht«).
+    #ausgabe 1618.
+    ergo 0.
+}

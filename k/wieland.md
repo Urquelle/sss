@@ -1,6 +1,6 @@
 # Konzept: Wieland — Sofortdarstellungs-GUI in reinem SSS (`std/wieland/`)
 
-**Status:** Konzipiert (abgestimmt via `/grill` am 2026-12-14); Stufe 1a (`sss-nlc.5`: Kern, Zustand, Eingabe, Anordnung, Palette) und Stufe 1b (`sss-nlc.6`: Zeichenliste, SDF-Shader, Text und Symbole) und Stufe 1c (`sss-nlc.7`: Basis-Komponenten) und Stufe 1d (`sss-nlc.8`: App-Schale, Headless-Tests, Beispiele) und Ausbaustufe 2 (`sss-nlc.9`: Erweiterte Eingaben und Wähler) und Ausbaustufe 3 (`sss-nlc.10`: Overlays und Navigation) und Ausbaustufe 4 (`sss-nlc.11`: Daten, Tabellen, Bäume und Virtualisierung) und Ausbaustufe 5 (`sss-nlc.12`: Docking und Planung) und Ausbaustufe 6 (`sss-nlc.13`: Code- und Text-Werkzeuge) und Ausbaustufe 7 (`sss-nlc.14`: Diagramme und Instrumente) und Ausbaustufe 8 (`sss-nlc.15`: Entwickler-, Kreativ-, Leinwand- und KI-Komponenten; Ergänzung `sss-nlc.36`: Befunde, Schnittstellen, Betrieb, Assistent und Ergebnisse) umgesetzt  
+**Status:** Konzipiert (abgestimmt via `/grill` am 2026-12-14); Stufe 1a (`sss-nlc.5`: Kern, Zustand, Eingabe, Anordnung, Palette) und Stufe 1b (`sss-nlc.6`: Zeichenliste, SDF-Shader, Text und Symbole) und Stufe 1c (`sss-nlc.7`: Basis-Komponenten) und Stufe 1d (`sss-nlc.8`: App-Schale, Headless-Tests, Beispiele) und Ausbaustufe 2 (`sss-nlc.9`: Erweiterte Eingaben und Wähler) und Ausbaustufe 3 (`sss-nlc.10`: Overlays und Navigation) und Ausbaustufe 4 (`sss-nlc.11`: Daten, Tabellen, Bäume und Virtualisierung) und Ausbaustufe 5 (`sss-nlc.12`: Docking und Planung) und Ausbaustufe 6 (`sss-nlc.13`: Code- und Text-Werkzeuge) und Ausbaustufe 7 (`sss-nlc.14`: Diagramme und Instrumente) und Ausbaustufe 8 (`sss-nlc.15`: Entwickler-, Kreativ-, Leinwand- und KI-Komponenten; Ergänzung `sss-nlc.36`: Befunde, Schnittstellen, Betrieb, Assistent und Ergebnisse) und Ausbaustufe 9 (`sss-mhz4`: was CUI darüber hinaus hat) umgesetzt  
 **Verknüpftes Epic:** `sss-nlc` (Vorbedingungen `sss-nlc.1`–`sss-nlc.4`, Stufe 1 `sss-nlc.5`–`sss-nlc.8`, Ausbaustufen & Infrastruktur `sss-nlc.9`–`sss-nlc.18`)  
 **Baut auf auf:** [mit-block.md](mit-block.md), [stdlib.md](stdlib.md), [allocator-and-io.md](allocator-and-io.md), [contracts-impl-generics.md](contracts-impl-generics.md), [introspection.md](introspection.md)
 
@@ -122,6 +122,14 @@ d/std/wieland/
   betrieb.sss                   Ergänzung: Zeitplanwähler, Tastenbelegung, Verfügbarkeitsleiste, Zeithistogramm
   assistent.sss                 Ergänzung: Kontextmesser, Modellwähler, Antwortaktionen, Vorschläge, Anwesenheit
   ergebnisse.sss                Ergänzung: Statusmarke, Ergebniskarte, Auswahlleiste
+  aktionen.sss                  Ausbaustufe 9: Teil-, Bestätigungs-, Halte- und Statusknopf, Gruppen, Reaktionen, Benutzermenü, Wischzeile
+  feineingaben.sss              Ausbaustufe 9: Bereichs-, Histogramm- und Linealregler, Walze, Zifferblatt, Ziehfeld, Unterschrift, Umordnen
+  aufklappen.sss                Ausbaustufe 9: Schwebekarte, Rückfrage, Kürztext, Klappkarte, Schleier, Inhaltsverzeichnis
+  bewegung.sss                  Ausbaustufe 9: Schreibmaschine, Textenthüllung, Wortwechsel, Rollzahl, Laufband, Lichtkarte
+  rückmeldung.sss               Ausbaustufe 9: Lader, Fortschritt, Füllstand, Banner, Countdown, Kennzahl, Einrichtungsliste, Zeitstrahl
+  medien.sss                    Ausbaustufe 9: Karussell, Kartenstapel, Bildvergleich, Bildbetrachter, Zuschnitt, Wiedergabekarte, Symboldock
+  inspektor.sss                 Ausbaustufe 9: Inspektor und Verlaufseditor
+  pinnwand.sss                  Ausbaustufe 9: Pinnwand mit Karten und Verbindungen
   anwendung.sss                 WielandAnwendung (Fenster + Grafikeinheit + Ereignis-/Weck-Schleife)
 ```
 
@@ -686,6 +694,60 @@ Sieben Familien-Dateien und das GUI-freie Standardmodul `std/regex.sss`.
 
 ---
 
+## 16. Ausbaustufe 9: Was CUI darüber hinaus hat (`sss-mhz4`)
+
+Rund 70 Komponenten in acht Familien-Dateien.
+
+| Komponenten | Datei | Aufruf | Verhalten |
+|---|---|---|---|
+| `Tastenzeichen`, `Kürzelzeichen` | `aktionen.sss` | `ui/Tastenzeichen(»Strg K«)`, `ui/Kürzelzeichen({ /taste = /K; /strg = wahr })` | Tasten als kleine Kappen, aus Text oder aus einem `Tastenkürzel` |
+| `Knopfgruppe`, `Umschaltgruppe`, `Teilknopf` | `aktionen.sss` | `mit g \|= ui/Knopfgruppe(»…«) { … }`, `ui/Umschaltgruppe(»…«; namen; stände) -> Bool`, `ui/Teilknopf(»…«; einträge) -> G32` | Knöpfe in einem Rahmen; mehrere Schalter nebeneinander; Hauptaktion (0) mit Menü der übrigen (ab 1), sonst -1 |
+| `Bestätigungsknopf`, `Halteknopf`, `Statusknopf` | `aktionen.sss` | `ui/Bestätigungsknopf(»…«) -> Bool`, `ui/Halteknopf(»…«; { /dauer = … }) -> Bool`, `ui/Statusknopf(»…«; stand) -> Bool` | Der erste Klick macht scharf, der zweite löst aus; gedrückt halten; `Vorgang` als Ruhe, Kreisel, Haken oder Fehler, auslösbar nur in Ruhe |
+| `Auswahlchip`, `Reaktionen` | `aktionen.sss` | `ui/Auswahlchip(»…«; &an) -> Bool`, `ui/Reaktionen(»…«; reaktionen) -> G32` | Filterchip mit Haken; Reaktionen zählen sich selbst mit |
+| `Schnellwahl`, `Wischzeile` | `aktionen.sss` | `ui/Schnellwahl(»…«; aktionen) -> G32`, `mit ui/Wischzeile(»…«; &wahl; anfang; ende) { … }` | Runder Knopf, der seine Aktionen auffächert; Zeile zum Aufziehen, weit gezogen löst sie die erste Aktion aus |
+| `Moduswahl`, `Modusknopf`, `Benutzermenü`, `KopfbildMitStand` | `aktionen.sss` | `ui/Moduswahl(»…«; &vorliebe) -> Bool`, `mit m \|= ui/Benutzermenü(»Name«; stil) { … }` | Hell, Dunkel oder wie das System; Konto als Knopf mit Menü |
+| `Bereichsregler`, `Histogrammregler`, `Linealregler` | `feineingaben.sss` | `ui/Bereichsregler(»…«; &von; &bis; klein; groß; stil) -> Bool` | Zwei Griffe, die sich nicht überholen; mit Verteilung darüber; Lineal unter fester Marke |
+| `Walzenwähler`, `Zifferblatt` | `feineingaben.sss` | `ui/Walzenwähler(»…«; optionen; &wahl; { /endlos = wahr }) -> Bool`, `ui/Zifferblatt(»…«; &uhrzeit) -> Bool` | Walze mit Schwung und Einrasten; Uhr mit Stunden- und Minutenblatt |
+| `Direktbearbeitung`, `Ziehfeld`, `Suchfeld`, `Passwortstärke` | `feineingaben.sss` | `ui/Direktbearbeitung(»…«; &text) -> Bool`, `ui/Ziehfeld(»…«; &zahl; klein; groß; stil) -> Bool` | Text, der zum Feld wird; Zahl zum Ziehen und Tippen (`OHNE_GRENZE`); Lupe und Löschen; Balken mit Hinweis |
+| `Unterschriftsfeld` | `feineingaben.sss` | `ui/Unterschriftsfeld(»…«; &unterschrift) -> Bool` | Striche als Punkte im Verhältnis zur Fläche, geglättet gezeichnet |
+| `Auswahlkarten`, `Seitenwahl`, `Schrittanzeige`, `Umordnungsliste` | `feineingaben.sss` | `mit l \|= ui/Umordnungsliste(»…«; ordnung) { mit l/Zeile(p) { … } }` | Optionen als Karten; Seiten mit Auslassung; Schritte eines Ablaufs; Zeilen am Griff oder mit der Tastatur umordnen |
+| `Schwebekarte`, `Rückfrage` | `aufklappen.sss` | `mit ui/Schwebekarte(anker) { … }`, `ui/Rückfrage(anker; &offen; »…?«; stil) -> Bool` | Karte beim Verweilen, in die der Zeiger hineinfahren kann; kleine Bestätigung am Knopf statt eines Dialogs |
+| `Kürztext`, `Klappkarte`, `Schleier` | `aufklappen.sss` | `ui/Kürztext(»…«; text; { /zeilen = 3 })`, `mit ui/Klappkarte(»…«; &offen) { … }`, `mit ui/Schleier(»…«; &gezeigt) { … }` | »Mehr anzeigen« nur, wenn etwas fehlt; Karte, die sich öffnet; Raster über Vertraulichem, verdeckt auch für Bildschirmleser |
+| `Inhaltsverzeichnis`, `Sprungmarke` | `aufklappen.sss` | `ui/Inhaltsverzeichnis(»…«; bereich; einträge) -> G32` | Folgt dem Blättern und springt zur `Sprungmarke` |
+| `Schreibmaschine`, `Textenthüllung`, `Wortwechsel`, `Verlaufstext` | `bewegung.sss` | `ui/Schreibmaschine(»…«; text) -> Bool` (`wahr`, wenn fertig) | Text, der entsteht; bricht von Anfang an so um wie am Ende. Verlauf über den Buchstaben |
+| `Rollzahl`, `Zähler`, `Laufband` | `bewegung.sss` | `ui/Rollzahl(»…«; text)`, `ui/Zähler(»…«; zahl; stil)`, `ui/Laufband(»…«; einträge)` | Ziffern rollen einzeln; Zahl läuft zum neuen Stand; Kurszettel, der unter dem Zeiger anhält |
+| `Lichtkarte`, `Auswahlring` | `bewegung.sss` | `mit ui/Lichtkarte(»…«; { /strahl = wahr }) { … }` | Schein unter dem Zeiger oder Strahl am Rand; Rahmen mit Namen um das, was jemand gewählt hat |
+| `Lader`, `Statuskreis` | `rückmeldung.sss` | `ui/Lader({ /form = /Punkte })` | Zwölf `Laderform`en; Kreis für einen `Vorgang` |
+| `Fortschritt`, `Fortschrittsring`, `Füllstand` | `rückmeldung.sss` | `ui/Fortschritt(»…«; /Etwas(0,4))`, `ui/Füllstand(»…«; menge; grenze; stil)` | `/Nichts` heißt unbestimmt; der Füllstand warnt vor der Grenze |
+| `Banner`, `Countdown`, `Kennzahl`, `Einrichtungsliste` | `rückmeldung.sss` | `ui/Banner(text; &sichtbar; { /aktion = »…« }) -> Bool`, `ui/Countdown(»…«; sekunden)` | Hinweis über die Breite; Restzeit; Zahl mit Änderung und Funkenlinie; erste Schritte mit Ring |
+| `Zeitstrahleintrag`, `Listeneintrag` | `rückmeldung.sss` | `ui/Listeneintrag(»…«; stil) -> Bool` | Ereignis an einem Strahl; Zeile mit Symbol, Nachsatz und Winkel |
+| `Karussell`, `Kartenstapel` | `medien.sss` | `mit k \|= ui/Karussell(»…«; anzahl; &blatt; stil) { mit k/Folie() { … } }` | Folien zum Ziehen, Umlauf und Selbstlauf; oberste Karte zur Seite werfen (`Wurf`) |
+| `Bildvergleich`, `Bildbetrachter`, `Zuschnitt`, `Kopfbildwahl` | `medien.sss` | `ui/Bildbetrachter(»…«; textur; breite; höhe; &stand; stil) -> Bool` | Vorher und nachher; Vergrößern um den Zeiger; Ausschnitt in Bildpunkten; Kopfbild mit Ablage |
+| `Wiedergabekarte`, `Reiterleiste`, `Symboldock`, `Schaltkachel` | `medien.sss` | `ui/Wiedergabekarte(»…«; &wiedergabe) -> WiedergabeErgebnis`, `mit d \|= ui/Symboldock(»…«) { … }` | Abspielen zeigt und meldet nur; Reiter für schmale Fenster; Symbole wachsen unter dem Zeiger; Schalter als Kachel |
+| `Inspektor` | `inspektor.sss` | `mit i \|= ui/Inspektor(»…«) { mit i/Gruppe(»…«; &offen) { i/Zahl(…). } }` | Eigenschaften in klappbaren Gruppen: `Zahl`, `Vektor`, `Text`, `Auswahl`, `Farbe`, `Schalter`, `Feld`; am Namen ziehen ändert die Zahl |
+| `Verlaufseditor` | `inspektor.sss` | `ui/Verlaufseditor(»…«; &stellen; &gewählt) -> VerlaufseditorErgebnis` | Farbstellen setzen, ziehen, löschen, mit Deckkraft |
+| `Pinnwand` | `pinnwand.sss` | `mit p \|= ui/Pinnwand(»…«; &ansicht) { mit p/Karte(id; &ort; stil) { … } p/Verbindung(id; von; nach; stil). }` | Karten auf freier Fläche verschieben und verbinden. Neues und Gelöschtes meldet sie (`NeueVerbindung`, `GelöschteKarte`, …), das Programm ändert seine Daten |
+
+### Gemeinsame Bausteine
+
+- **`Vorgang`** (`/Ruhig`, `/Läuft`, `/Erfolg`, `/Fehler`): derselbe Stand für `Statusknopf` und `Statuskreis`.
+- **`MitRahmen` wie überall:** Was Inhalt aufnimmt, steht in `mit`; schließbare Rahmen (`Klappkarte`, `Schwebekarte`, `Pinnwand/Karte`) sind ein `Option`, zugeklappt läuft der Block nicht.
+- **`Leerzustand`** hat eine `aktion` und liefert `wahr`, wenn ihr Knopf gedrückt wurde.
+- **Reduzierte Bewegung:** Text und Zahlen stehen sofort da, Selbstlauf und Laufband halten an.
+
+### Qualitätssicherung
+
+- `t/stdlib/wieland_aktionen.sss`, `wieland_feineingaben.sss`, `wieland_aufklappen.sss`, `wieland_rückmeldung.sss` (auch `bewegung.sss`), `wieland_medien.sss`, `wieland_inspektor.sss` und `wieland_pinnwand.sss`: Maus, Tasten und Zeit ohne Fenster.
+- `d/beispiel_wieland_feineingaben.sss` (ohne Fenster) und die Galerieseiten »Aktionen«, »Feineingaben«, »Aufklappen«, »Rückmeldung«, »Bewegung«, »Gestalten« und »Medien«.
+
+### Grenzen und Folgearbeit
+
+- Eine selbst gezeichnete Titelleiste fehlt (`sss-mhz4.9`): Sie braucht Unterstützung in `std/fenster.sss`.
+- `Wiedergabekarte` spielt nichts ab, `Kopfbildwahl` und `Zuschnitt` lesen und schreiben keine Dateien: Das macht das Programm.
+- `Countdown` bekommt die Restzeit in Sekunden, denn Wieland kennt keine Uhr.
+
+---
+
 ## 7. Roadmap der Ausbaustufen (Epic `sss-nlc`)
 
 Alle weiteren CUI-Komponentenfamilien und Infrastruktur-Ausbauten sind als eigenständige Tickets im Epic `sss-nlc` angelegt und bauen sauber auf Stufe 1 (`sss-nlc.8`) auf:
@@ -699,6 +761,7 @@ Alle weiteren CUI-Komponentenfamilien und Infrastruktur-Ausbauten sind als eigen
 | `sss-nlc.13` | **Ausbaustufe 6: Code- & Text-Werkzeuge** (umgesetzt, siehe Abschnitt 12) | Codeblock, Code-Editor, Diff-Ansicht, Markdown-Ansicht, JSON-Ansicht, Terminal, Log-Konsole, Hex-Ansicht. |
 | `sss-nlc.14` | **Ausbaustufe 7: Diagramme & Instrumente** (umgesetzt, siehe Abschnitt 13) | 12 Diagrammtypen (Linie, Balken, Donut, Sparkline, Gauge, Kerzen, Wärmekarte, Baumkarte, Netz, Trichter, Sankey, Streu) + Punktmatrix-Diagramm, Annotationen, Ereignisspur, Messwertanzeige, Punktmatrix-Anzeige. |
 | `sss-nlc.15` | **Ausbaustufe 8: Entwickler, Kreativ, Leinwand & KI** (umgesetzt, siehe Abschnitte 14 und 15) | Trace/Wasserfall/Flamegraph, Graphen, Pipeline, Test-Explorer, Regex-Tester, Abfragebauer; Kreativ-Steuerelemente; Custom-2D-Canvas + Werkzeugleisten; Chat/Kommentare/Eingabefeld/Agentenplan/Quellen/Sprache. |
+| `sss-mhz4` | **Ausbaustufe 9: Was CUI darüber hinaus hat** (umgesetzt bis auf die eigene Titelleiste `sss-mhz4.9`, siehe Abschnitt 16) | Weitere Knöpfe und Gruppen, Feineingaben, Aufklappbares, Bewegung, Rückmeldung, Medien, Inspektor, Verlaufseditor, Pinnwand. |
 | `sss-nlc.16` | **Infrastruktur: 2D-Kachel-Software-Renderer** (umgesetzt, siehe Abschnitt 5.4) | Schneller Dirty-Tile-CPU-Rasterizer direkt auf `Bild` für hohe Bildraten ohne GPU (Linux/WASM). |
 | `sss-nlc.17` | **Infrastruktur: Interaktiver WASM-Browser-Host** (umgesetzt, siehe Abschnitt 6.4) | HTML5-Canvas + Eingabe-/DPI-/Zwischenablage-Brücke im SSS-Playground (`q/web/playground/`). |
 | `sss-nlc.18` | **Infrastruktur: RTL & BiDi-Textformung** (umgesetzt, siehe Abschnitte 4.3 und 5.3) | Rechts-nach-Links-Spiegelung auf den logischen Achsen, gerichtete Symbole, Unicode-BiDi & arabische Buchstabenformen. |

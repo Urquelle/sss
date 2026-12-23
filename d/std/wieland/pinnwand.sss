@@ -1,0 +1,879 @@
+## Standardmodul: Wieland — Pinnwand (k/wieland.md 16, Ausbaustufe 9)
+##
+## Teil von `std/wieland.sss`. Einbinden mit:  #import "std/wieland.sss".
+##
+## Karten frei auf einer Fläche, die sich schieben und reinblenden lässt, mit Linien von Karte zu Karte: Gedankenkarten,
+## Tafeln, Entwürfe. Karten und Verbindungen gehören dem Programm (Nummer und Rechteck in Punkten der Fläche); die Pinnwand
+## verschiebt die Rechtecke und meldet, was gelöscht, verbunden oder geöffnet wurde. Die Meldungen zuerst abholen, dann bauen.
+##
+##     mit p |= ui/Pinnwand(»plan«; &ansicht; { /höhe = /Punkt(480,0) })
+##     {
+##         solange p/GelöschteKarte(&id) { Entferne(id). }
+##         solange p/EntfernteVerbindung(&id) { Löse(id). }
+##         solange p/NeueVerbindung(&von; &nach) { Verbinde(von; nach). }
+##         für k | 0..karten/länge { mit p/Karte(karten[k]/id; &karten[k]/rechteck; { /titel = karten[k]/titel }) {} }
+##         p/Verbindung(1; 10; 11; { /pfeil = wahr }).
+##     }
+
+#lade "leinwand.sss"
+#import "std/kern.sss".
+#import "std/fenster.sss".
+#import "std/mathe.sss".
+#import "std/mathe/rechteck.sss".
+#import "std/sammlung/liste.sss".
+
+## ---------------------------------------------------------------------------
+## 1. Typen
+## ---------------------------------------------------------------------------
+
+PinnwandStil || schablone
+{
+    ##* Standard: füllt die Breite
+    breite | Maß.
+    ##* Standard: 480 Punkte
+    höhe | Maß.
+    ##* Grenzen der Reinblende (0: 0,1 und 4)
+    kleinster, größter | D32.
+    ##* Bewegte Karten landen beim Loslassen auf diesem Raster in Punkten der Fläche (0: frei)
+    fang | D32.
+    ohne_raster | Bool.
+    ##* Nur ansehen und wählen: nichts wird bewegt, gelöscht oder verbunden
+    schreibgeschützt | Bool.
+}
+
+PinnkartenStil || schablone
+{
+    ##* Text der Karte; er wächst mit der Reinblende
+    titel | Text.
+    farbe | Farbton.
+    ##* Kann nicht bewegt, geändert oder gelöscht werden
+    fest | Bool.
+    ##* Kleinste Größe beim Ziehen am Rand (0: 64 und 32)
+    min_breite, min_höhe | D32.
+}
+
+##* Wie eine Verbindung läuft
+Verbindungsweg || variante(N8)
+{
+    ##* Weich zwischen den Seiten, die sich gegenüberliegen
+    Kurve.
+    Gerade.
+    ##* In rechten Winkeln
+    Winkel.
+}
+
+PinnverbindungStil || schablone
+{
+    weg | Verbindungsweg.
+    ##* Spitze an der zweiten Karte
+    pfeil | Bool.
+    ##* Text auf der Mitte der Linie
+    text | Text.
+    farbe | Farbton.
+    ##* Strichbreite in Punkten der Fläche (0: 1,5)
+    breite | D32.
+}
+
+PinnMerk || schablone
+{
+    id | G32.
+    r | Rechteck.
+    fest | Bool.
+    min_breite, min_höhe | D32.
+    farbe | Farbton.
+}
+
+LinienMerk || schablone
+{
+    id, von, nach | G32.
+    stil | PinnverbindungStil.
+}
+
+PinnEreignisart || variante(N8)
+{
+    Gelöscht.
+    Entfernt.
+    Verbunden.
+    Abgelegt.
+    Aktiviert.
+    Rechts.
+}
+
+PinnEreignis || schablone
+{
+    art | PinnEreignisart.
+    a, b | G32.
+    x, y | D32.
+}
+
+PinnZug || variante(N8)
+{
+    Keiner.
+    Karten.
+    Größe.
+    Verbinden.
+    Rahmen.
+}
+
+Pinnwandzustand || schablone
+{
+    karten, karten_vorher | Liste[PinnMerk].
+    linien, linien_vorher | Liste[LinienMerk].
+    gewählt | Liste[G32].
+    linie | G32 = -1.
+    ereignisse | Liste[PinnEreignis].
+    zug | PinnZug.
+    start_x, start_y | D32.
+    ##* Der Weg dieses Einzelbilds in Punkten der Fläche
+    dx, dy | D32.
+    ##* Größe ändern oder verbinden: diese Karte
+    karte | G32 = -1.
+    links, rechts, oben, unten | Bool.
+    ##* Verbinden: Karte unter dem Zeiger, die gemeint ist
+    ziel | G32 = -1.
+    schwebt | G32 = -1.
+    fokus | G32 = -1.
+    ##* Der Zug hat die Schwelle überschritten; beim Loslassen rastet er im `fang` ein
+    rasten_nötig | Bool.
+    rasten | Bool.
+    ##* Der Größenzug gilt noch für die Karten dieses Einzelbilds
+    zug_endet | Bool.
+    maus_x, maus_y | D32.
+}
+
+PinnwandFreigabe || (z | *Pinnwandzustand)
+{
+    z/karten/Freigeben().
+    z/karten_vorher/Freigeben().
+    z/linien/Freigeben().
+    z/linien_vorher/Freigeben().
+    z/gewählt/Freigeben().
+    z/ereignisse/Freigeben().
+}
+
+impl Pinnwandzustand
+{
+    IstGewählt || (*ego; id | G32) -> Bool
+    {
+        für k | 0..ego/gewählt/länge { wenn ego/gewählt[k] == id { ergo wahr. } }
+        ergo unwahr.
+    }
+
+    Wähle || (*ego; id | G32; dazu | Schaltstellung)
+    {
+        ego/linie = -1.
+        wenn dazu == /Aus { ego/gewählt/Leeren(). }
+        für k | 0..ego/gewählt/länge
+        {
+            wenn ego/gewählt[k] == id { ego/gewählt/Entfernen(k). ergo. }
+        }
+        ego/gewählt/Anhängen(id).
+    }
+
+    Finde || (*ego; karten | *Liste[PinnMerk]; id | G32) -> G32
+    {
+        für k | 0..karten/länge { wenn (*karten)[k]/id == id { ergo G32(k). } }
+        ergo -1.
+    }
+
+    ## Die oberste Karte an der Stelle, oder -1
+    Unter || (*ego; x | D32; y | D32) -> G32
+    {
+        k | N64 = ego/karten_vorher/länge.
+        solange k > 0
+        {
+            k -= 1.
+            wenn ego/karten_vorher[k]/r/Enthält(x; y) { ergo G32(k). }
+        }
+        ergo -1.
+    }
+
+    Melde || (*ego; art | PinnEreignisart; a | G32; b | G32 = -1; x | D32 = 0,0; y | D32 = 0,0)
+    {
+        ego/ereignisse/Anhängen({ /art = art; /a = a; /b = b; /x = x; /y = y }).
+    }
+
+    Nimm || (*ego; art | PinnEreignisart) -> Option[PinnEreignis]
+    {
+        für k | 0..ego/ereignisse/länge
+        {
+            wenn ego/ereignisse[k]/art == art { ergo /Etwas(ego/ereignisse/Entfernen(k)). }
+        }
+        ergo /Nichts.
+    }
+}
+
+## ---------------------------------------------------------------------------
+## 2. Linien
+## ---------------------------------------------------------------------------
+
+## Wo die Griffe zum Verbinden sitzen: links, rechts, oben, unten, `abstand` Punkte der Fläche außerhalb
+Griffstelle || (r | Rechteck; seite | G32; abstand | D32) -> Vek2
+{
+    mx | D32 = r/x + r/breite * 0,5.
+    my | D32 = r/y + r/höhe * 0,5.
+    weiche seite
+    {
+        0 => { ergo { /x = r/x - abstand; /y = my }. }
+        1 => { ergo { /x = r/Rechts() + abstand; /y = my }. }
+        2 => { ergo { /x = mx; /y = r/y - abstand }. }
+        sonst => { ergo { /x = mx; /y = r/Unten() + abstand }. }
+    }
+    unerreichbar.
+}
+
+## Von der Mitte eines Rechtecks Richtung (x, y): die Stelle auf seinem Rand
+RandStelle || (r | Rechteck; x | D32; y | D32) -> Vek2
+{
+    mx | D32 = r/x + r/breite * 0,5.
+    my | D32 = r/y + r/höhe * 0,5.
+    dx | D32 = x - mx.
+    dy | D32 = y - my.
+    t | D32 = 1,0.
+    wenn Abs(dx) > 0,001 { t = Min(t; r/breite * 0,5 : Abs(dx)). }
+    wenn Abs(dy) > 0,001 { t = Min(t; r/höhe * 0,5 : Abs(dy)). }
+    ergo { /x = mx + dx * t; /y = my + dy * t }.
+}
+
+## Der Weg von `a` nach `b` in Punkten der Fläche; ergibt, wie viele der Punkte gelten
+Linienweg || (a | Rechteck; b | Rechteck; weg | Verbindungsweg; punkte | *[17]Vek2) -> N64
+{
+    ax | D32 = a/x + a/breite * 0,5.
+    ay | D32 = a/y + a/höhe * 0,5.
+    bx | D32 = b/x + b/breite * 0,5.
+    by | D32 = b/y + b/höhe * 0,5.
+    wenn weg == /Gerade
+    {
+        (*punkte)[0] = RandStelle(a; bx; by).
+        (*punkte)[1] = RandStelle(b; ax; ay).
+        ergo 2.
+    }
+    ## die Seiten, die sich gegenüberliegen: entscheidend ist die größere Lücke
+    quer | Bool = Abs(bx - ax) - (a/breite + b/breite) * 0,5 >= Abs(by - ay) - (a/höhe + b/höhe) * 0,5.
+    von | Vek2 = {}.
+    nach | Vek2 = {}.
+    wenn quer
+    {
+        wenn bx >= ax { von = Griffstelle(a; 1; 0,0). nach = Griffstelle(b; 0; 0,0). } sonst { von = Griffstelle(a; 0; 0,0). nach = Griffstelle(b; 1; 0,0). }
+    }
+    sonst
+    {
+        wenn by >= ay { von = Griffstelle(a; 3; 0,0). nach = Griffstelle(b; 2; 0,0). } sonst { von = Griffstelle(a; 2; 0,0). nach = Griffstelle(b; 3; 0,0). }
+    }
+    hx | D32 = (von/x + nach/x) * 0,5.
+    hy | D32 = (von/y + nach/y) * 0,5.
+    c1 | Vek2 = { /x = hx; /y = von/y }.
+    c2 | Vek2 = { /x = hx; /y = nach/y }.
+    wenn ¬quer { c1 = { /x = von/x; /y = hy }. c2 = { /x = nach/x; /y = hy }. }
+    wenn weg == /Winkel
+    {
+        (*punkte)[0] = von.
+        (*punkte)[1] = c1.
+        (*punkte)[2] = c2.
+        (*punkte)[3] = nach.
+        ergo 4.
+    }
+    für k | 0..17
+    {
+        t | D32 = D32(k) : 16,0.
+        u | D32 = 1,0 - t.
+        w0 | D32 = u * u * u.
+        w1 | D32 = 3,0 * u * u * t.
+        w2 | D32 = 3,0 * u * t * t.
+        w3 | D32 = t * t * t.
+        (*punkte)[k] = { /x = von/x * w0 + c1/x * w1 + c2/x * w2 + nach/x * w3; /y = von/y * w0 + c1/y * w1 + c2/y * w2 + nach/y * w3 }.
+    }
+    ergo 17.
+}
+
+## Abstand der Stelle p von der Strecke a bis b
+StreckenAbstand || (a | Vek2; b | Vek2; px | D32; py | D32) -> D32
+{
+    dx | D32 = b/x - a/x.
+    dy | D32 = b/y - a/y.
+    l | D32 = dx * dx + dy * dy.
+    t | D32 = 0,0.
+    wenn l > 0,0 { t = Begrenze(((px - a/x) * dx + (py - a/y) * dy) : l; 0,0; 1,0). }
+    ex | D32 = a/x + dx * t - px.
+    ey | D32 = a/y + dy * t - py.
+    ergo Wurzel(ex * ex + ey * ey).
+}
+
+LinienMaler || schablone
+{
+    ui | *Wieland.
+    zustand | *Pinnwandzustand.
+}
+
+impl Leinwandmaler für LinienMaler
+{
+    Male || (*ego; stift | *Leinwandstift)
+    {
+        z | *Pinnwandzustand = ego/zustand.
+        ui | *Wieland = ego/ui.
+        für k | 0..z/linien/länge
+        {
+            l | *LinienMerk = &z/linien[k].
+            a | G32 = z/Finde(&z/karten; l/von).
+            b | G32 = z/Finde(&z/karten; l/nach).
+            wenn a < 0 ∨ b < 0 { weiter. }
+            punkte | [17]Vek2 = {}.
+            n | N64 = Linienweg(z/karten[N64(a)]/r; z/karten[N64(b)]/r; l/stil/weg; &punkte).
+            breite | D32 = l/stil/breite.
+            wenn breite <= 0,0 { breite = 1,5. }
+            farbe | Farbe = ui/Farbe(FarbtonToken(l/stil/farbe; /RahmenStark)).
+            wenn z/linie == l/id { farbe = ui/Farbe(/Akzent). breite += 1,0. }
+            stift/Linienzug(punkte[0..n]; breite; farbe).
+            wenn l/stil/pfeil
+            {
+                ## die Richtung kommt vom letzten Stück, das lang genug ist
+                e | Vek2 = punkte[n - 1].
+                v | Vek2 = punkte[n - 2].
+                dx | D32 = e/x - v/x.
+                dy | D32 = e/y - v/y.
+                l0 | D32 = Max(Wurzel(dx * dx + dy * dy); 0,001).
+                dx = dx : l0.
+                dy = dy : l0.
+                stift/Linie(e/x; e/y; e/x - dx * 9,0 - dy * 5,0; e/y - dy * 9,0 + dx * 5,0; breite; farbe).
+                stift/Linie(e/x; e/y; e/x - dx * 9,0 + dy * 5,0; e/y - dy * 9,0 - dx * 5,0; breite; farbe).
+            }
+            wenn l/stil/text/länge > 0
+            {
+                m | Vek2 = punkte[n : 2].
+                wenn n == 4 ∨ n == 2 { m = { /x = (punkte[n : 2 - 1]/x + punkte[n : 2]/x) * 0,5; /y = (punkte[n : 2 - 1]/y + punkte[n : 2]/y) * 0,5 }. }
+                ts | Textstil = { /größe = 12,0 }.
+                b0; * |= ui/Schriften()/Maß(l/stil/text; &ts; ui/skalierung).
+                stift/Rechteck({ /x = m/x - b0 * 0,5 - 7,0; /y = m/y - 10,0; /breite = b0 + 14,0; /höhe = 20,0 }; ui/Farbe(/Fläche); 10,0; 1,0; farbe).
+                stift/Text(l/stil/text; m/x; m/y; 12,0; ui/Farbe(/TextSekundär); /Mitte).
+            }
+        }
+    }
+}
+
+## Über den Karten: Griffe, die laufende Verbindung und der Auswahlrahmen
+PinnVordergrund || schablone
+{
+    ui | *Wieland.
+    zustand | *Pinnwandzustand.
+    griffe | Bool.
+}
+
+impl Leinwandmaler für PinnVordergrund
+{
+    Male || (*ego; stift | *Leinwandstift)
+    {
+        z | *Pinnwandzustand = ego/zustand.
+        akzent | Farbe = ego/ui/Farbe(/Akzent).
+        wenn z/zug == /Verbinden
+        {
+            k | G32 = z/Finde(&z/karten; z/karte).
+            wenn k < 0 { ergo. }
+            r | Rechteck = z/karten[N64(k)]/r.
+            von | Vek2 = RandStelle(r; z/maus_x; z/maus_y).
+            stift/Linie(von/x; von/y; z/maus_x; z/maus_y; stift/Fein(2,0); akzent).
+            stift/Kreis(z/maus_x; z/maus_y; stift/Fein(4,0); akzent).
+            zk | G32 = z/Finde(&z/karten; z/ziel).
+            wenn zk >= 0
+            {
+                zr | Rechteck = z/karten[N64(zk)]/r.
+                stift/Rechteck(zr; {}; 8,0; stift/Fein(2,0); akzent).
+            }
+            ergo.
+        }
+        wenn z/zug == /Rahmen
+        {
+            r | Rechteck = Zugrahmen(z).
+            stift/Rechteck(r; MitAlpha(akzent; 0,1); 0,0; stift/Fein(1,0); akzent).
+            ergo.
+        }
+        wenn ¬ego/griffe ∨ z/zug != /Keiner { ergo. }
+        k | G32 = z/Finde(&z/karten; z/schwebt).
+        wenn k < 0 { ergo. }
+        für s | 0..4
+        {
+            g | Vek2 = Griffstelle(z/karten[N64(k)]/r; s; stift/Fein(PINN_GRIFF)).
+            stift/Kreis(g/x; g/y; stift/Fein(5,0); ego/ui/Farbe(/Fläche)).
+            stift/Kreis(g/x; g/y; stift/Fein(3,5); akzent).
+        }
+    }
+}
+
+## So weit neben der Karte sitzen die Griffe, in Punkten des Fensters
+PINN_GRIFF || 12,0.
+
+Zugrahmen || (z | *Pinnwandzustand) -> Rechteck
+{
+    ergo {
+        /x = Min(z/start_x; z/maus_x); /y = Min(z/start_y; z/maus_y); /breite = Abs(z/maus_x - z/start_x); /höhe = Abs(z/maus_y - z/start_y)
+    }.
+}
+
+## ---------------------------------------------------------------------------
+## 3. Die Pinnwand
+## ---------------------------------------------------------------------------
+
+##* Eine offene Pinnwand: erst die Meldungen abholen, dann Karten und Verbindungen bauen
+PinnwandRahmen || schablone
+{
+    ui | *Wieland.
+    kennung | Kennung.
+    zustand | *Pinnwandzustand.
+    ansicht | KnotenAnsicht.
+    schreibgeschützt | Bool.
+    fang | D32.
+}
+
+impl PinnwandRahmen
+{
+    ##* Eine Karte wurde gelöscht; ihre Verbindungen meldet `EntfernteVerbindung`
+    GelöschteKarte || (*ego; id | *G32) -> Bool
+    {
+        weiche ego/zustand/Nimm(/Gelöscht) { /Etwas(e) => { *id = e/a. ergo wahr. } /Nichts => { ergo unwahr. } }
+        unerreichbar.
+    }
+
+    EntfernteVerbindung || (*ego; id | *G32) -> Bool
+    {
+        weiche ego/zustand/Nimm(/Entfernt) { /Etwas(e) => { *id = e/a. ergo wahr. } /Nichts => { ergo unwahr. } }
+        unerreichbar.
+    }
+
+    ##* Der Benutzer hat zwei Karten verbunden; eine zweite Linie zwischen denselben wird nicht gemeldet
+    NeueVerbindung || (*ego; von | *G32; nach | *G32) -> Bool
+    {
+        weiche ego/zustand/Nimm(/Verbunden) { /Etwas(e) => { *von = e/a. *nach = e/b. ergo wahr. } /Nichts => { ergo unwahr. } }
+        unerreichbar.
+    }
+
+    ##* Eine Verbindung endete auf der leeren Fläche: der Platz für eine neue Karte daran
+    AbgelegteVerbindung || (*ego; von | *G32; x | *D32; y | *D32) -> Bool
+    {
+        weiche ego/zustand/Nimm(/Abgelegt) { /Etwas(e) => { *von = e/a. *x = e/x. *y = e/y. ergo wahr. } /Nichts => { ergo unwahr. } }
+        unerreichbar.
+    }
+
+    ##* Doppelklick oder Eingabe auf einer Karte; `id` ist -1 bei einem Doppelklick auf die leere Fläche
+    Aktiviert || (*ego; id | *G32; x | *D32; y | *D32) -> Bool
+    {
+        weiche ego/zustand/Nimm(/Aktiviert) { /Etwas(e) => { *id = e/a. *x = e/x. *y = e/y. ergo wahr. } /Nichts => { ergo unwahr. } }
+        unerreichbar.
+    }
+
+    ##* Rechtsklick, für ein eigenes Kontextmenü; `id` ist -1 auf der leeren Fläche
+    Rechtsgeklickt || (*ego; id | *G32; x | *D32; y | *D32) -> Bool
+    {
+        weiche ego/zustand/Nimm(/Rechts) { /Etwas(e) => { *id = e/a. *x = e/x. *y = e/y. ergo wahr. } /Nichts => { ergo unwahr. } }
+        unerreichbar.
+    }
+
+    IstGewählt || (*ego; id | G32) -> Bool { ergo ego/zustand/IstGewählt(id). }
+
+    ##* Eine Karte bei `r` (Punkte der Fläche); die Pinnwand ändert `r`, wenn der Benutzer sie zieht. Der Block ist ihr Inhalt
+    ##* unter dem Titel und läuft nur, solange sie zu sehen ist. Er steht in Punkten des Fensters: Eigene Größen nimmt er mal `ansicht/reinblende`.
+    Karte || (*ego; id | G32; r | *Rechteck; stil | PinnkartenStil = {}) -> Option[Kastenrahmen]
+    {
+        ui | *Wieland = ego/ui.
+        z | *Pinnwandzustand = ego/zustand.
+        t | *Farbtafel = ui/Maße().
+        gewählt | Bool = z/IstGewählt(id).
+        kleinste_b | D32 = stil/min_breite.
+        wenn kleinste_b <= 0,0 { kleinste_b = 64,0. }
+        kleinste_h | D32 = stil/min_höhe.
+        wenn kleinste_h <= 0,0 { kleinste_h = 32,0. }
+        r/breite = Max(r/breite; kleinste_b).
+        r/höhe = Max(r/höhe; kleinste_h).
+        wenn ¬stil/fest ∧ ¬ego/schreibgeschützt
+        {
+            wenn z/zug == /Größe ∧ z/karte == id
+            {
+                wenn z/links { n | D32 = Max(r/breite - z/dx; kleinste_b). r/x += r/breite - n. r/breite = n. }
+                wenn z/rechts { r/breite = Max(r/breite + z/dx; kleinste_b). }
+                wenn z/oben { n | D32 = Max(r/höhe - z/dy; kleinste_h). r/y += r/höhe - n. r/höhe = n. }
+                wenn z/unten { r/höhe = Max(r/höhe + z/dy; kleinste_h). }
+            }
+            sonst wenn gewählt ∧ z/zug != /Größe { r/x += z/dx. r/y += z/dy. }
+            wenn z/rasten ∧ ego/fang > 0,0 ∧ (gewählt ∨ z/karte == id)
+            {
+                r/x = Runde(r/x : ego/fang) * ego/fang.
+                r/y = Runde(r/y : ego/fang) * ego/fang.
+            }
+        }
+        z/karten/Anhängen({ /id = id; /r = *r; /fest = stil/fest; /min_breite = kleinste_b; /min_höhe = kleinste_h; /farbe = stil/farbe }).
+        f | D32 = ego/ansicht/reinblende.
+        x | D32 = ego/ansicht/x + r/x * f.
+        y | D32 = ego/ansicht/y + r/y * f.
+        fläche | Rechteck = {}.
+        weiche ui/Vorbild(ego/kennung) { /Etwas(v) => { fläche = v. } /Nichts => { ergo /Nichts. } }
+        kid | Kennung = KennungNr(ego/kennung; N64(id)).
+        i | Interaktion = ui/Interagiere(kid).
+        ## außer Sicht: nur die Linien treffen sie noch (die mit dem Fokus bleibt, sonst verlöre sie ihn)
+        wenn ¬i/fokussiert ∧ (x > fläche/breite ∨ y > fläche/höhe ∨ x + r/breite * f < 0,0 ∨ y + r/höhe * f < 0,0) { ergo /Nichts. }
+        rand | Farbe = ui/Farbe(/Rahmen).
+        füllung | Farbe = ui/Farbe(/Fläche).
+        wenn stil/farbe != /Standard
+        {
+            ton | Farbe = ui/Farbe(FarbtonToken(stil/farbe)).
+            füllung = FarbeMischen(füllung; ton; 0,14).
+            rand = FarbeMischen(ui/Farbe(/Rahmen); ton; 0,5).
+        }
+        rand_breite | D32 = 1,0.
+        wenn gewählt { rand = ui/Farbe(/Akzent). rand_breite = 2,0. }
+        ui/MeldeZugang(kid; /Bereich; stil/titel).
+        ui/MeldeStellung(kid; Zugangsstellung/Von(gewählt)).
+        ui/anordnung/Öffne({
+            /art = /Spalte; /breite = /Punkt(r/breite * f); /höhe = /Punkt(r/höhe * f); /außen = { /anfang = x; /oben = y }; /innenabstand = 10,0 * f; /abstand = 6,0 * f; /beschneiden = wahr;
+            /kennung = kid; /interaktiv = wahr; /fokussierbar = wahr;
+            /dekor = { /füllung = füllung; /rand_farbe = rand; /rand_breite = rand_breite; /radius = 8,0 * f; /erhebung = /Erhöht; /ring = i/Ring() }
+        }).
+        wenn stil/titel/länge > 0
+        {
+            ui/Textblatt(stil/titel; { /rolle = /Mittel; /größe = Max(t/text_körper * f; 1,0); /umbruch = wahr }; ui/Farbe(/Vordergrund); { /breite = /Füllen }).
+        }
+        ergo /Etwas({ /ui = ui }).
+    }
+
+    ##* Eine Linie zwischen zwei Karten; `wahr`, solange sie gewählt ist
+    Verbindung || (*ego; id | G32; von | G32; nach | G32; stil | PinnverbindungStil = {}) -> Bool
+    {
+        s | PinnverbindungStil = stil.
+        wenn s/text/länge > 0 { s/text = ego/ui/KopiereText(s/text). }
+        ego/zustand/linien/Anhängen({ /id = id; /von = von; /nach = nach; /stil = s }).
+        ergo ego/zustand/linie == id.
+    }
+}
+
+impl MitRahmen für PinnwandRahmen
+{
+    Beende || (*ego)
+    {
+        ui | *Wieland = ego/ui.
+        z | *Pinnwandzustand = ego/zustand.
+        z/karten_vorher/Leeren().
+        z/karten_vorher/AnhängenAlle(z/karten/Sicht()).
+        z/linien_vorher/Leeren().
+        z/linien_vorher/AnhängenAlle(z/linien/Sicht()).
+        z/rasten = unwahr.
+        wenn z/zug_endet { z/zug = /Keiner. z/zug_endet = unwahr. }
+        vorn | *dyn Leinwandmaler = Bilddaten(ui; PinnVordergrund; { /ui = ui; /zustand = z; /griffe = ¬ego/schreibgeschützt }).
+        inhalt | *dyn Maler = Bilddaten(ui; LeinwandInhalt; { /ui = ui; /ansicht = ego/ansicht; /maler = vorn; /schlicht = wahr }).
+        ui/Blatt({ /breite = /Füllen; /höhe = /Füllen; /maler = /Etwas(inhalt) }).
+        ui/anordnung/Schließe().
+    }
+}
+
+impl Wieland
+{
+    ##* Karten auf einer freien Fläche mit Linien dazwischen. Rad blendet am Zeiger rein, Ziehen auf der leeren Fläche verschiebt
+    ##* sie, mit Umschalt zieht es einen Auswahlrahmen. Karten: ziehen (mit der ganzen Auswahl), an Rand und Ecken die Größe, von
+    ##* einem der vier Griffe eine Verbindung. Tasten: Pfeile (Umschalt: ein Punkt), Entf, Strg+A, Escape, F zeigt alles.
+    Pinnwand || (*ego; beschriftung | Text; ansicht | *KnotenAnsicht; stil | PinnwandStil = {}) -> PinnwandRahmen
+    {
+        id | Kennung = ego/Kennung(beschriftung).
+        z; frisch |= ZustandNeu(ego; Pinnwandzustand; ego/KennungAus(id; »pinnwand«); /Etwas(PinnwandFreigabe)).
+        wenn frisch
+        {
+            wirt | *dyn Speicherwirt = ego/Wirt().
+            *z = {
+                /karten = Liste[PinnMerk]/Neu(wirt); /karten_vorher = Liste[PinnMerk]/Neu(wirt); /linien = Liste[LinienMerk]/Neu(wirt); /linien_vorher = Liste[LinienMerk]/Neu(wirt);
+                /gewählt = Liste[G32]/Neu(wirt); /ereignisse = Liste[PinnEreignis]/Neu(wirt)
+            }.
+        }
+        z/ereignisse/Leeren().
+        z/dx = 0,0.
+        z/dy = 0,0.
+        r | Rechteck = {}.
+        da | Bool = unwahr.
+        weiche ego/Vorbild(id) { /Etwas(v) => { r = v. da = wahr. } /Nichts => { ego/Animiert(). } }
+        wenn da { ego/BedienePinnwand(id; z; ansicht; &r; &stil). }
+        z/karten/Leeren().
+        z/linien/Leeren().
+        sicht | KnotenAnsicht = *ansicht.
+        wenn sicht/reinblende <= 0,0 { sicht/reinblende = 1,0. }
+        breite | Maß = stil/breite.
+        höhe | Maß = stil/höhe.
+        wenn MaßArt(breite) == 0 { breite = /Füllen. }
+        wenn MaßArt(höhe) == 0 { höhe = /Punkt(480,0). }
+        linien | *dyn Leinwandmaler = Bilddaten(ego; LinienMaler; { /ui = ego; /zustand = z }).
+        raster | D32 = 24,0.
+        wenn stil/fang > 0,0 { raster = stil/fang. }
+        wenn stil/ohne_raster { raster = 0,0. }
+        i | Interaktion = ego/Interagiere(id).
+        inhalt | *dyn Maler = Bilddaten(ego; LeinwandInhalt; { /ui = ego; /ansicht = sicht; /maler = linien; /raster = raster; /fokus = i/fokus_sichtbar }).
+        ego/MeldeZugang(id; /Bereich; beschriftung).
+        ego/anordnung/Öffne({
+            /art = /Stapel; /breite = breite; /höhe = höhe; /beschneiden = wahr; /kennung = id; /interaktiv = wahr; /fokussierbar = wahr; /maler = /Etwas(inhalt); /richtung = /Lnr;
+            /dekor = { /füllung = ego/Farbe(/Fläche); /radius = ego/Maße()/radius_feld }
+        }).
+        ergo { /ui = ego; /kennung = id; /zustand = z; /ansicht = sicht; /schreibgeschützt = stil/schreibgeschützt; /fang = stil/fang }.
+    }
+
+    ## Zeiger und Tasten, gegen die Karten des vorigen Einzelbilds
+    BedienePinnwand || (*ego; id | Kennung; z | *Pinnwandzustand; ansicht | *KnotenAnsicht; r | *Rechteck; stil | *PinnwandStil)
+    {
+        ändern | Bool = ¬stil/schreibgeschützt.
+        inhalt | Rechteck = {}.
+        für k | 0..z/karten_vorher/länge
+        {
+            kr | Rechteck = z/karten_vorher[k]/r.
+            wenn k == 0 { inhalt = kr. weiter. }
+            x1 | D32 = Max(inhalt/Rechts(); kr/Rechts()).
+            y1 | D32 = Max(inhalt/Unten(); kr/Unten()).
+            inhalt/x = Min(inhalt/x; kr/x).
+            inhalt/y = Min(inhalt/y; kr/y).
+            inhalt/breite = x1 - inhalt/x.
+            inhalt/höhe = y1 - inhalt/y.
+        }
+        wenn ansicht/reinblende <= 0,0 { ansicht/PasseEin(inhalt; r/breite; r/höhe). }
+        i | Interaktion = ego/Interagiere(id).
+        ## das Rad gilt auch über den Karten, das Ziehen der Fläche nur neben ihnen
+        auf | Interaktion = i.
+        auf/schwebt = ego/schwebt != 0 ∧ r/Enthält(ego/MausX(); ego/MausY()).
+        zusatz | Bool = ego/eingabe/umschalt ∨ ego/eingabe/strg.
+        größter | D32 = stil/größter.
+        wenn größter <= 0,0 { größter = 4,0. }
+        ls | LeinwandStil = { /kleinster = stil/kleinster; /größter = größter; /inhalt = inhalt; /links_schiebt = z/zug == /Keiner ∧ ¬zusatz }.
+        BedieneAnsicht(ego; id; auf; ansicht; r; &ls).
+        f | D32 = ansicht/reinblende.
+        mx | D32 = (ego/MausX() - r/x - ansicht/x) : f.
+        my | D32 = (ego/MausY() - r/y - ansicht/y) : f.
+        davor_x | D32 = z/maus_x.
+        davor_y | D32 = z/maus_y.
+        z/maus_x = mx.
+        z/maus_y = my.
+
+        unter | G32 = z/Unter(mx; my).
+        unter_id | G32 = -1.
+        wenn unter >= 0 { unter_id = z/karten_vorher[N64(unter)]/id. }
+        ## der Griff, an dem der Zeiger steht: Er gehört zur Karte, über der er zuletzt war
+        griff | Bool = unwahr.
+        wenn ändern ∧ z/zug == /Keiner ∧ auf/schwebt
+        {
+            s | G32 = z/Finde(&z/karten_vorher; z/schwebt).
+            wenn s >= 0
+            {
+                für seite | 0..4
+                {
+                    g | Vek2 = Griffstelle(z/karten_vorher[N64(s)]/r; seite; PINN_GRIFF : f).
+                    wenn Abs(g/x - mx) * f <= 8,0 ∧ Abs(g/y - my) * f <= 8,0 { griff = wahr. }
+                }
+            }
+            wenn ¬griff
+            {
+                ## die Karte bleibt gemeint, solange der Zeiger auf dem Weg zu ihrem Griff ist
+                nah | Bool = unwahr.
+                wenn s >= 0
+                {
+                    k0 | Rechteck = z/karten_vorher[N64(s)]/r.
+                    w | D32 = (PINN_GRIFF + 8,0) : f.
+                    nah = mx > k0/x - w ∧ mx < k0/Rechts() + w ∧ my > k0/y - w ∧ my < k0/Unten() + w.
+                }
+                wenn unter_id >= 0 ∨ ¬nah { z/schwebt = unter_id. }
+            }
+            sonst { ego/SetzeZeiger(/Kreuz). }
+        }
+        ## der Rand der Karte unter dem Zeiger
+        karten_id | Kennung = 0.
+        kante | Bool = unwahr.
+        wenn unter >= 0
+        {
+            karten_id = KennungNr(id; N64(unter_id)).
+            m | *PinnMerk = &z/karten_vorher[N64(unter)].
+            wenn ändern ∧ ¬m/fest ∧ z/zug == /Keiner ∧ ego/schwebt == karten_id
+            {
+                nah | D32 = Min(6,0 : f; Min(m/r/breite; m/r/höhe) * 0,25).
+                z/links = mx - m/r/x < nah.
+                z/rechts = m/r/Rechts() - mx < nah.
+                z/oben = my - m/r/y < nah.
+                z/unten = m/r/Unten() - my < nah.
+                kante = z/links ∨ z/rechts ∨ z/oben ∨ z/unten.
+                wenn kante
+                {
+                    form | Zeigerform = /Senkrecht.
+                    wenn (z/links ∨ z/rechts) ∧ ¬z/oben ∧ ¬z/unten { form = /Waagerecht. }
+                    sonst wenn z/links ∨ z/rechts
+                    {
+                        form = /DiagonalSteigend.
+                        wenn z/links == z/oben { form = /DiagonalFallend. }
+                    }
+                    ego/SetzeZeiger(form).
+                }
+            }
+        }
+
+        ## drücken
+        wenn ego/eingabe/drücke_links > 0 ∧ auf/schwebt ∧ z/zug == /Keiner ∧ ¬ego/eingabe/halte_leertaste ∧ (ego/schwebt == id ∨ ego/schwebt == karten_id)
+        {
+            z/start_x = mx.
+            z/start_y = my.
+            davor_x = mx.
+            davor_y = my.
+            wenn griff { z/zug = /Verbinden. z/karte = z/schwebt. z/ziel = -1. }
+            sonst wenn unter >= 0
+            {
+                wenn zusatz { z/Wähle(unter_id; /An). } sonst wenn ¬z/IstGewählt(unter_id) { z/Wähle(unter_id; /Aus). }
+                z/linie = -1.
+                z/karte = unter_id.
+                z/zug = /Karten.
+                wenn kante { z/zug = /Größe. }
+            }
+            sonst
+            {
+                linie | G32 = z/LinieBei(mx; my; 7,0 : f).
+                wenn ¬zusatz { z/gewählt/Leeren(). }
+                z/linie = linie.
+                wenn zusatz ∧ linie < 0 { z/zug = /Rahmen. }
+            }
+        }
+        wenn i/doppelt ∧ unter < 0 { z/Melde(/Aktiviert; -1; -1; mx; my). }
+        wenn unter >= 0
+        {
+            ki | Interaktion = ego/Interagiere(karten_id).
+            wenn ki/doppelt { z/Melde(/Aktiviert; unter_id; -1; mx; my). }
+            wenn ki/rechts_geklickt
+            {
+                wenn ¬z/IstGewählt(unter_id) { z/Wähle(unter_id; /Aus). }
+                z/Melde(/Rechts; unter_id; -1; mx; my).
+            }
+        }
+        sonst wenn i/rechts_geklickt { z/Melde(/Rechts; -1; -1; mx; my). }
+
+        ## ziehen und loslassen
+        wenn z/zug != /Keiner
+        {
+            wenn z/zug == /Karten ∨ z/zug == /Größe
+            {
+                ## ein Klick bewegt nichts: erst ab drei Punkten zählt es als Zug
+                wenn z/karte >= 0 ∧ (Abs(mx - z/start_x) * f > 3,0 ∨ Abs(my - z/start_y) * f > 3,0 ∨ z/rasten_nötig)
+                {
+                    wenn ¬z/rasten_nötig { davor_x = z/start_x. davor_y = z/start_y. z/rasten_nötig = wahr. }
+                    wenn ändern { z/dx = mx - davor_x. z/dy = my - davor_y. }
+                }
+            }
+            sonst wenn z/zug == /Verbinden
+            {
+                z/ziel = -1.
+                wenn unter_id >= 0 ∧ unter_id != z/karte { z/ziel = unter_id. }
+                wenn ego/NimmTaste(/Escape) { z/zug = /Keiner. }
+            }
+            sonst wenn z/zug == /Rahmen
+            {
+                rahmen | Rechteck = Zugrahmen(z).
+                z/gewählt/Leeren().
+                für k | 0..z/karten_vorher/länge
+                {
+                    s | Rechteck = rahmen/Schnitt(z/karten_vorher[k]/r).
+                    wenn s/breite > 0,0 ∧ s/höhe > 0,0 { z/gewählt/Anhängen(z/karten_vorher[k]/id). }
+                }
+            }
+            wenn ¬ego/eingabe/halte_links
+            {
+                wenn z/zug == /Verbinden
+                {
+                    wenn z/ziel >= 0 { wenn ¬z/SindVerbunden(z/karte; z/ziel) { z/Melde(/Verbunden; z/karte; z/ziel). } }
+                    sonst wenn unter < 0 ∧ r/Enthält(ego/MausX(); ego/MausY()) { z/Melde(/Abgelegt; z/karte; -1; mx; my). }
+                }
+                z/rasten = z/rasten_nötig.
+                z/rasten_nötig = unwahr.
+                ## der letzte Weg gilt noch: `Karte` liest ihn in diesem Einzelbild
+                z/zug_endet = z/zug == /Größe.
+                wenn ¬z/zug_endet { z/zug = /Keiner. }
+            }
+            sonst { ego/Animiert(). }
+        }
+
+        ## Tasten: für die Fläche und für die Karte mit dem Fokus
+        fokus | G32 = -1.
+        für k | 0..z/karten_vorher/länge
+        {
+            wenn ego/HatFokus(KennungNr(id; N64(z/karten_vorher[k]/id))) { fokus = z/karten_vorher[k]/id. }
+        }
+        wenn fokus >= 0 ∧ fokus != z/fokus ∧ ¬z/IstGewählt(fokus) ∧ ego/eingabe/drücke_links == 0 { z/Wähle(fokus; /Aus). }
+        z/fokus = fokus.
+        wenn fokus < 0 ∧ ¬i/fokussiert { ergo. }
+        wenn fokus >= 0
+        {
+            weg | D32 = 10,0.
+            wenn stil/fang > 0,0 { weg = stil/fang. }
+            wenn ego/eingabe/umschalt { weg = 1,0. }
+            x | D32 = 0,0.
+            y | D32 = 0,0.
+            wenn ego/NimmTaste(/Links) { x = 0,0 - weg. }
+            wenn ego/NimmTaste(/Rechts) { x = weg. }
+            wenn ego/NimmTaste(/Hoch) { y = 0,0 - weg. }
+            wenn ego/NimmTaste(/Runter) { y = weg. }
+            wenn ändern { z/dx += x. z/dy += y. }
+            wenn ego/NimmTaste(/Eingabe)
+            {
+                k0 | Rechteck = z/karten_vorher[N64(z/Finde(&z/karten_vorher; fokus))]/r.
+                z/Melde(/Aktiviert; fokus; -1; k0/x + k0/breite * 0,5; k0/y + k0/höhe * 0,5).
+            }
+        }
+        wenn ego/NimmTaste(/F) ∨ ego/NimmTaste(/Pos1) { ansicht/PasseEin(inhalt; r/breite; r/höhe). ego/Animiert(). }
+        wenn ego/NimmKürzel({ /taste = /A; /strg = wahr })
+        {
+            z/gewählt/Leeren().
+            für k | 0..z/karten_vorher/länge { z/gewählt/Anhängen(z/karten_vorher[k]/id). }
+        }
+        wenn (z/gewählt/länge > 0 ∨ z/linie >= 0) ∧ ego/NimmTaste(/Escape) { z/gewählt/Leeren(). z/linie = -1. }
+        wenn ändern ∧ (ego/NimmTaste(/Entfernen) ∨ ego/NimmTaste(/Rücktaste)) { z/LöscheAuswahl(). ego/Animiert(). }
+    }
+}
+
+impl Pinnwandzustand
+{
+    LinieBei || (*ego; x | D32; y | D32; nah | D32) -> G32
+    {
+        erg | G32 = -1.
+        beste | D32 = nah.
+        für k | 0..ego/linien_vorher/länge
+        {
+            l | *LinienMerk = &ego/linien_vorher[k].
+            a | G32 = ego/Finde(&ego/karten_vorher; l/von).
+            b | G32 = ego/Finde(&ego/karten_vorher; l/nach).
+            wenn a < 0 ∨ b < 0 { weiter. }
+            punkte | [17]Vek2 = {}.
+            n | N64 = Linienweg(ego/karten_vorher[N64(a)]/r; ego/karten_vorher[N64(b)]/r; l/stil/weg; &punkte).
+            für j | 1..n
+            {
+                d | D32 = StreckenAbstand(punkte[j - 1]; punkte[j]; x; y).
+                wenn d < beste { beste = d. erg = l/id. }
+            }
+        }
+        ergo erg.
+    }
+
+    SindVerbunden || (*ego; a | G32; b | G32) -> Bool
+    {
+        für k | 0..ego/linien_vorher/länge
+        {
+            l | *LinienMerk = &ego/linien_vorher[k].
+            wenn (l/von == a ∧ l/nach == b) ∨ (l/von == b ∧ l/nach == a) { ergo wahr. }
+        }
+        ergo unwahr.
+    }
+
+    ## Meldet die gewählten Karten samt ihren Linien und die gewählte Linie; feste Karten bleiben gewählt
+    LöscheAuswahl || (*ego)
+    {
+        weg | Liste[G32] = Liste[G32]/Neu().
+        final weg/Freigeben().
+        für k | 0..ego/karten_vorher/länge
+        {
+            m | *PinnMerk = &ego/karten_vorher[k].
+            wenn ego/IstGewählt(m/id) ∧ ¬m/fest { weg/Anhängen(m/id). ego/Melde(/Gelöscht; m/id). }
+        }
+        für k | 0..ego/linien_vorher/länge
+        {
+            l | *LinienMerk = &ego/linien_vorher[k].
+            fort | Bool = l/id == ego/linie.
+            für j | 0..weg/länge { wenn l/von == weg[j] ∨ l/nach == weg[j] { fort = wahr. } }
+            wenn fort { ego/Melde(/Entfernt; l/id). }
+        }
+        für j | 0..weg/länge
+        {
+            für k | 0..ego/gewählt/länge { wenn ego/gewählt[k] == weg[j] { ego/gewählt/Entfernen(k). raus. } }
+        }
+        ego/linie = -1.
+        ego/schwebt = -1.
+    }
+}

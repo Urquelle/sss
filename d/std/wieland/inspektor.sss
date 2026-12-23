@@ -1,0 +1,609 @@
+## Standardmodul: Wieland — Inspektor und Verlaufseditor (k/wieland.md 16, Ausbaustufe 9)
+##
+## Teil von `std/wieland.sss`. Einbinden mit:  #import "std/wieland.sss".
+##
+## `Inspektor` ist eine Tafel benannter Eigenschaften in faltbaren Gruppen, jede mit dem Feld, das zu ihrer Art passt;
+## `Verlaufseditor` bearbeitet die Stellen eines Farbverlaufs (`VerlaufFarbe` liest ihn zur Laufzeit).
+##
+##     mit i |= ui/Inspektor(»eigenschaften«)
+##     {
+##         mit i/Gruppe(»Lage«; &lage_offen) { i/Vektor(»Ort«; ort; { /schritt = 0,05; /nachkomma = 2 }). }
+##         mit i/Gruppe(»Stoff«; &stoff_offen)
+##         {
+##             i/Text(»Name«; &name).
+##             wenn i/Zahl(»Rauheit«; &rauheit; { /klein = 0,0; /groß = 1,0; /schritt = 0,01; /nachkomma = 2 }) { Neu(). }
+##             i/Farbe(»Grundfarbe«; &farbe).
+##         }
+##     }
+
+#lade "feineingaben.sss"
+#lade "gespräch.sss"
+#lade "kreativ.sss"
+#lade "wähler.sss"
+#import "std/kern.sss".
+#import "std/fenster.sss".
+#import "std/mathe/rechteck.sss".
+#import "std/sammlung/liste.sss".
+
+## ---------------------------------------------------------------------------
+## 1. Der Inspektor
+## ---------------------------------------------------------------------------
+
+InspektorStil || schablone
+{
+    ##* Standard: füllt die Breite
+    breite | Maß.
+    ##* Anteil der Namensspalte (0: 0,38); der Benutzer verschiebt sie am Strich zwischen den Spalten
+    spalte | D32.
+}
+
+EigenschaftszahlStil || schablone
+{
+    ##* Der Bereich; sind beide 0, gibt es keinen
+    klein, groß | D64.
+    ##* Änderung je Punkt beim Ziehen und je Pfeiltaste (0: ein Hundertstel des Bereichs, ohne Bereich 1)
+    schritt | D64.
+    nachkomma | N32.
+    einheit | Text.
+    deaktiviert | Bool.
+}
+
+Inspektorzustand || schablone
+{
+    spalte, start | D32.
+    zieht | Bool.
+}
+
+## Unter dieser Breite stehen die Namen über ihren Feldern
+INSPEKTOR_SCHMAL || 380,0.
+
+Namenszug || schablone
+{
+    zieht | Bool.
+    letztes_x | D32.
+    genau | D64.
+}
+
+##* Ein offener Inspektor; seine Methoden bauen je eine Zeile und sagen, ob sich der Wert geändert hat
+InspektorRahmen || schablone
+{
+    ui | *Wieland.
+    zustand | *Inspektorzustand.
+    schmal | Bool.
+    breite | D32.
+}
+
+##* Eine Zeile des Inspektors; `Beende` schließt das Feld und die Zeile
+EigenschaftRahmen || schablone
+{
+    ui | *Wieland.
+}
+
+impl MitRahmen für EigenschaftRahmen
+{
+    Beende || (*ego)
+    {
+        ego/ui/anordnung/Schließe().
+        ego/ui/anordnung/Schließe().
+    }
+}
+
+impl MitRahmen für InspektorRahmen
+{
+    Beende || (*ego)
+    {
+        ego/ui/anordnung/Schließe().
+    }
+}
+
+impl InspektorRahmen
+{
+    ##* Eine faltbare Gruppe; der Block läuft nur, solange sie offen ist oder sich noch schließt
+    Gruppe || (*ego; beschriftung | Text; offen | *Bool) -> Option[FaltRahmen]
+    {
+        ui | *Wieland = ego/ui.
+        t | *Farbtafel = ui/Maße().
+        b | Beschriftung = Beschriftung/Von(beschriftung).
+        id | Kennung = ui/Kennung(beschriftung).
+        i | Interaktion = ui/Bediene(id).
+        wenn i/geklickt { *offen = ¬*offen. ui/Animiert(). }
+        wenn i/fokussiert
+        {
+            wenn ui/NimmTaste(ui/Pfeil(/Rechts)) { *offen = wahr. }
+            wenn ui/NimmTaste(ui/Pfeil(/Links)) { *offen = unwahr. }
+        }
+        stellung | Klappstellung = /Zu.
+        wenn *offen { stellung = /Offen. }
+        ui/MeldeZugang(id; /Knopf; b/anzeige).
+        ui/MeldeKlappe(id; Zugangsstellung/Von(*offen)).
+        winkel | SymbolArt = /WinkelRechts.
+        wenn *offen { winkel = /WinkelUnten. }
+        mit ui/Zeile({
+            /breite = /Füllen; /höhe = /Punkt(t/höhe_klein); /quer = /Mitte; /abstand = 6,0; /innen = { /anfang = 6,0; /ende = 6,0 }; /kennung = id; /interaktiv = wahr; /fokussierbar = wahr;
+            /dekor = { /füllung = FarbeMischen(ui/Farbe(/FlächeGedämpft); ui/Farbe(/Vordergrund); 0,05 * ui/Schweben(id; i/schwebt)); /radius = t/radius_steuerung; /ring = i/Ring() }
+        })
+        {
+            ui/Symbolblatt(winkel; 12,0; ui/Farbe(/TextGedämpft)).
+            ui/Textblatt(b/anzeige; { /rolle = /Mittel; /größe = t/text_sm; /ellipsis = wahr }; ui/Farbe(/Vordergrund); { /breite = /Füllen }).
+        }
+        ergo ui/Faltkörper(id; stellung).
+    }
+
+    ##* Eine Zeile mit Name und eigenem Inhalt: `mit i/Feld(»Vorschau«) { … }`. Für alles, was keine eigene Methode hat.
+    Feld || (*ego; name | Text) -> EigenschaftRahmen
+    {
+        ego/Öffne(name; 0; {}).
+        ergo { /ui = ego/ui }.
+    }
+
+    ## Öffnet Zeile und Feld; mit `zug` lässt sich am Namen ziehen
+    Öffne || (*ego; name | Text; zug | Kennung; i | Interaktion)
+    {
+        ui | *Wieland = ego/ui.
+        t | *Farbtafel = ui/Maße().
+        b | Beschriftung = Beschriftung/Von(name).
+        z | *Inspektorzustand = ego/zustand.
+        zeile | Kastenstil = { /art = /Zeile; /breite = /Füllen; /quer = /Mitte; /min_höhe = t/höhe_mittel }.
+        namensbreite | Maß = /Punkt(Runde(ego/breite * z/spalte)).
+        wenn ego/schmal { zeile/art = /Spalte. zeile/quer = /Dehnen. zeile/abstand = 3,0. zeile/min_höhe = 0,0. namensbreite = /Füllen. }
+        ui/anordnung/Öffne(zeile).
+        wenn i/schwebt ∨ i/ziehen { ui/SetzeZeiger(/Waagerecht). }
+        mit ui/Zeile({ /breite = namensbreite; /quer = /Mitte; /kennung = zug; /interaktiv = zug != 0; /beschneiden = wahr })
+        {
+            ui/Textblatt(b/anzeige; { /größe = t/text_sm; /ellipsis = wahr }; ui/Farbe(/TextSekundär); { /breite = /Füllen }).
+        }
+        wenn ¬ego/schmal
+        {
+            ## der Strich zwischen den Spalten: in jeder Zeile zu fassen
+            sid | Kennung = ui/KennungAus(ui/Kennung(name); »spalte«).
+            si | Interaktion = ui/Interagiere(sid).
+            wenn si/ziehen
+            {
+                wenn ¬z/zieht { z/zieht = wahr. z/start = z/spalte. }
+                weg | D32 = si/zieh_dx.
+                wenn ui/IstRnl() { weg = 0,0 - weg. }
+                z/spalte = Begrenze(z/start + weg : Max(ego/breite; 1,0); 0,2; 0,7).
+            }
+            sonst wenn ui/eingabe/lösen_links > 0 { z/zieht = unwahr. }
+            wenn si/schwebt ∨ si/ziehen { ui/SetzeZeiger(/Waagerecht). }
+            strich | Farbe = MitAlpha(ui/Farbe(/RahmenStark); ui/Schweben(sid; si/schwebt ∨ si/ziehen)).
+            mit ui/Zeile({ /breite = /Punkt(10,0); /höhe = /Punkt(t/höhe_mittel); /haupt = /Mitte; /quer = /Mitte; /kennung = sid; /interaktiv = wahr })
+            {
+                ui/Blatt({ /breite = /Punkt(2,0); /höhe = /Punkt(18,0); /dekor = { /füllung = strich; /radius = 1,0 } }).
+            }
+        }
+        ui/anordnung/Öffne({ /art = /Zeile; /breite = /Füllen; /quer = /Mitte; /abstand = 6,0 }).
+    }
+
+    ##* Eine Zahl: ziehen am Feld oder am Namen, klicken und tippen, Pfeiltasten; mit Umschalt zehnmal feiner
+    Zahl || (*ego; name | Text; stand | *D64; stil | EigenschaftszahlStil = {}) -> Bool
+    {
+        ui | *Wieland = ego/ui.
+        erg | Bool = unwahr.
+        klein; groß; schritt |= Zahlbereich(stil).
+        zug | Kennung = 0.
+        i | Interaktion = {}.
+        wenn ¬stil/deaktiviert
+        {
+            zug = ui/KennungAus(ui/Kennung(name); »name«).
+            i = ui/Interagiere(zug).
+            z | *Namenszug = Zustand(ui; Namenszug; ui/KennungAus(zug; »zug«)).
+            wenn i/ziehen
+            {
+                wenn ¬z/zieht { z/zieht = wahr. z/letztes_x = ui/MausX() - i/zieh_dx. z/genau = *stand. }
+                weg | D64 = D64(ui/MausX() - z/letztes_x) * schritt.
+                wenn ui/IstRnl() { weg = 0,0 - weg. }
+                wenn ui/eingabe/umschalt { weg = weg * 0,1. }
+                z/letztes_x = ui/MausX().
+                z/genau = Begrenze(z/genau + weg; klein; groß).
+                neu | D64 = Gerundet(z/genau; stil/nachkomma).
+                wenn neu != *stand { *stand = neu. erg = wahr. }
+            }
+            sonst { z/zieht = unwahr. }
+        }
+        ego/Öffne(name; zug; i).
+        wenn ui/Ziehfeld(Unsichtbar(ui; name); stand; klein; groß; { /schritt = schritt; /nachkomma = stil/nachkomma; /einheit = stil/einheit; /deaktiviert = stil/deaktiviert }) { erg = wahr. }
+        ego/Schließe().
+        ergo erg.
+    }
+
+    ##* Zwei bis vier Zahlen nebeneinander: X, Y, Z und W
+    Vektor || (*ego; name | Text; stände | []D64; stil | EigenschaftszahlStil = {}) -> Bool
+    {
+        ui | *Wieland = ego/ui.
+        t | *Farbtafel = ui/Maße().
+        erg | Bool = unwahr.
+        klein; groß; schritt |= Zahlbereich(stil).
+        achsen | [4]Text = { »X«; »Y«; »Z«; »W« }.
+        töne | [4]FarbToken = { FarbToken/Gefahr; FarbToken/Erfolg; FarbToken/AkzentText; FarbToken/Warnung }.
+        ego/Öffne(name; 0; {}).
+        mit ui/Kennungsbereich(name)
+        {
+            für k | 0..Min(stände/länge; 4)
+            {
+                mit ui/Zeile({ /breite = /Füllen; /quer = /Mitte; /abstand = 4,0 })
+                {
+                    ui/Textblatt(achsen[k]; { /rolle = /Mittel; /größe = t/text_xs }; ui/Farbe(töne[k])).
+                    wenn ui/Ziehfeld(TextFormat(ui; »##{}«; achsen[k]); &stände[k]; klein; groß; {
+                        /schritt = schritt; /nachkomma = stil/nachkomma; /einheit = stil/einheit; /min_breite = 44,0; /deaktiviert = stil/deaktiviert
+                    }) { erg = wahr. }
+                }
+            }
+        }
+        ego/Schließe().
+        ergo erg.
+    }
+
+    Text || (*ego; name | Text; text | *Textwirt; stil | TextfeldStil = {}) -> Bool
+    {
+        ego/Öffne(name; 0; {}).
+        erg | TextfeldErgebnis = ego/ui/Textfeld(Unsichtbar(ego/ui; name); text; stil).
+        ego/Schließe().
+        ergo erg/geändert.
+    }
+
+    Schalter || (*ego; name | Text; stand | *Bool; stil | Steuerstil = {}) -> Bool
+    {
+        ego/Öffne(name; 0; {}).
+        erg | Bool = ego/ui/Schalter(Unsichtbar(ego/ui; name); stand; stil).
+        ego/Schließe().
+        ergo erg.
+    }
+
+    Auswahl || (*ego; name | Text; optionen | []Text; stand | *G32; stil | AuswahlStil = {}) -> Bool
+    {
+        s | AuswahlStil = stil.
+        wenn MaßArt(s/breite) == 0 { s/breite = /Füllen. }
+        ego/Öffne(name; 0; {}).
+        erg | Bool = ego/ui/Auswahlfeld(Unsichtbar(ego/ui; name); optionen; stand; s).
+        ego/Schließe().
+        ergo erg.
+    }
+
+    Farbe || (*ego; name | Text; farbe | *Farbe; stil | FarbStil = {}) -> Bool
+    {
+        s | FarbStil = stil.
+        wenn MaßArt(s/breite) == 0 { s/breite = /Füllen. }
+        ego/Öffne(name; 0; {}).
+        erg | Bool = ego/ui/Farbwähler(Unsichtbar(ego/ui; name); farbe; s).
+        ego/Schließe().
+        ergo erg.
+    }
+
+    Schließe || (*ego)
+    {
+        ego/ui/anordnung/Schließe().
+        ego/ui/anordnung/Schließe().
+    }
+}
+
+## Der Name steht schon in der Zeile: Das Feld heißt nur im Zugangsbaum so
+Unsichtbar || (ui | *Wieland; name | Text) -> Text
+{
+    b | Beschriftung = Beschriftung/Von(name).
+    ergo TextFormat(ui; »##{}«; b/anzeige).
+}
+
+Zahlbereich || (stil | EigenschaftszahlStil) -> (klein | D64; groß | D64; schritt | D64)
+{
+    schritt | D64 = stil/schritt.
+    wenn stil/groß > stil/klein
+    {
+        wenn schritt <= 0,0 { schritt = (stil/groß - stil/klein) : 100,0. }
+        ergo stil/klein; stil/groß; schritt.
+    }
+    wenn schritt <= 0,0 { schritt = 1,0. }
+    ergo 0,0 - OHNE_GRENZE; OHNE_GRENZE; schritt.
+}
+
+impl Wieland
+{
+    ##* Eine Tafel benannter Eigenschaften, links der Name, rechts das Feld. Unter 380 Punkten Breite stehen die Namen darüber.
+    Inspektor || (*ego; beschriftung | Text; stil | InspektorStil = {}) -> InspektorRahmen
+    {
+        id | Kennung = ego/Kennung(beschriftung).
+        z; frisch |= ZustandNeu(ego; Inspektorzustand; ego/KennungAus(id; »inspektor«)).
+        wenn frisch
+        {
+            z/spalte = stil/spalte.
+            wenn z/spalte <= 0,0 { z/spalte = 0,38. }
+        }
+        breite | D32 = INSPEKTOR_SCHMAL.
+        weiche ego/Vorbild(id) { /Etwas(r) => { breite = r/breite. } /Nichts => { ego/Animiert(). } }
+        maß | Maß = stil/breite.
+        wenn MaßArt(maß) == 0 { maß = /Füllen. }
+        ego/MeldeZugang(id; /Bereich; beschriftung).
+        ego/anordnung/Öffne({ /art = /Spalte; /breite = maß; /abstand = 6,0; /kennung = id }).
+        ergo { /ui = ego; /zustand = z; /schmal = breite < INSPEKTOR_SCHMAL; /breite = breite }.
+    }
+}
+
+## ---------------------------------------------------------------------------
+## 2. Der Verlaufseditor
+## ---------------------------------------------------------------------------
+
+VerlaufseditorStil || schablone
+{
+    ##* Höhe der Bahn in Punkten (0: 28)
+    höhe | D32.
+    ##* Ohne die Felder für Farbe, Stelle und Deckkraft darunter
+    ohne_felder | Bool.
+}
+
+##* Was im Einzelbild am Verlauf geschah
+VerlaufseditorErgebnis || schablone
+{
+    geändert, hinzugefügt, entfernt | Bool.
+}
+
+Verlaufszustand || schablone
+{
+    ##* Die gezogene Stelle, oder -1
+    zieht | G32 = -1.
+    start | D32.
+    ##* Sie ist gerade weit genug weg, um beim Loslassen zu verschwinden
+    weg | Bool.
+}
+
+VerlaufInhalt || schablone
+{
+    verlauf | []Verlaufsstelle.
+    rand | Farbe.
+    grund | Farbe.
+}
+
+impl Maler für VerlaufInhalt
+{
+    Male || (*ego; z | *Zeichner; r | Rechteck)
+    {
+        n | G32 = Max(G32(r/breite : 3,0); 1).
+        b | D32 = r/breite : D32(n).
+        felder | G32 = Max(G32(Runde(r/höhe : 7,0)); 1).
+        fh | D32 = r/höhe : D32(felder).
+        für i | 0..n
+        {
+            f | Farbe = VerlaufFarbe(ego/verlauf; (D32(i) + 0,5) : D32(n)).
+            x | D32 = r/x + D32(i) * b.
+            ## ein Punkt Überlappung, sonst schimmert der Grund durch die Nähte
+            breite | D32 = b.
+            wenn i + 1 < n { breite += 1,0. }
+            wenn f/a == 255 { z/Rechteck({ /x = x; /y = r/y; /breite = breite; /höhe = r/höhe }; f). weiter. }
+            für k | 0..felder
+            {
+                feld | Karofeld = /Dunkel.
+                wenn (i : 2 + k) % 2 == 0 { feld = /Hell. }
+                z/Rechteck({ /x = x; /y = r/y + D32(k) * fh; /breite = breite; /höhe = fh }; ÜberKaro(f; feld)).
+            }
+        }
+        ## die Ecken deckt ein Rahmen in der Farbe des Grunds, darüber liegt der feine Rand
+        z/RundRechteck({ /x = r/x - 3,0; /y = r/y - 3,0; /breite = r/breite + 6,0; /höhe = r/höhe + 6,0 }; 9,0; {}; 3,0; ego/grund).
+        z/RundRechteck(r; 6,0; {}; 1,0; ego/rand).
+    }
+}
+
+## Bringt die Stelle `nr` an ihren Platz, damit die Stellen steigen; ergibt ihre neue Nummer
+Einsortiert || (verlauf | *Liste[Verlaufsstelle]; nr | N64) -> N64
+{
+    k | N64 = nr.
+    solange k > 0
+    {
+        wenn (*verlauf)[k - 1]/stelle <= (*verlauf)[k]/stelle { raus. }
+        h | Verlaufsstelle = (*verlauf)[k].
+        (*verlauf)[k] = (*verlauf)[k - 1].
+        (*verlauf)[k - 1] = h.
+        k -= 1.
+    }
+    solange k + 1 < verlauf/länge
+    {
+        wenn (*verlauf)[k + 1]/stelle >= (*verlauf)[k]/stelle { raus. }
+        h | Verlaufsstelle = (*verlauf)[k].
+        (*verlauf)[k] = (*verlauf)[k + 1].
+        (*verlauf)[k + 1] = h.
+        k += 1.
+    }
+    ergo k.
+}
+
+impl Wieland
+{
+    ##* Ein Farbverlauf mit seinen Stellen darunter: ziehen verschiebt eine Stelle, ein Klick auf die Bahn fügt eine mit der Farbe
+    ##* dort hinzu, weit wegziehen oder Entf entfernt sie (zwei bleiben immer), ein Doppelklick öffnet den Farbwähler. Mit
+    ##* Fokus schieben Links und Rechts um 1 %, mit Umschalt um 0,1 %. `verlauf` bleibt sortiert, `gewählt` ist die Nummer
+    ##* der gewählten Stelle.
+    Verlaufseditor || (*ego; beschriftung | Text; verlauf | *Liste[Verlaufsstelle]; gewählt | *G32; stil | VerlaufseditorStil = {}) -> VerlaufseditorErgebnis
+    {
+        erg | VerlaufseditorErgebnis = {}.
+        t | *Farbtafel = ego/Maße().
+        s | *Sprachtafel = ego/Sprache().
+        id | Kennung = ego/Kennung(beschriftung).
+        z; frisch |= ZustandNeu(ego; Verlaufszustand; ego/KennungAus(id; »verlauf«)).
+        wenn frisch { z/zieht = -1. }
+        höhe | D32 = stil/höhe.
+        wenn höhe <= 0,0 { höhe = 28,0. }
+        *gewählt = Max(Min(*gewählt; G32(verlauf/länge) - 1); 0).
+        bahn | Rechteck = {}.
+        weiche ego/Vorbild(id) { /Etwas(r) => { bahn = r. } /Nichts => { ego/Animiert(). } }
+        entferne | G32 = -1.
+        ## ein Druck auf die Bahn fügt eine Stelle hinzu und zieht sie gleich weiter
+        i | Interaktion = ego/Interagiere(id).
+        wenn i/schwebt { ego/SetzeZeiger(/Hand). }
+        wenn (i/gedrückt ∨ i/geklickt) ∧ ego/eingabe/drücke_links > 0 ∧ bahn/breite > 0,0
+        {
+            a | D32 = Begrenze((ego/MausX() - bahn/x) : bahn/breite; 0,0; 1,0).
+            verlauf/Anhängen({ /stelle = a; /farbe = VerlaufFarbe(verlauf/Sicht(); a) }).
+            *gewählt = G32(Einsortiert(verlauf; verlauf/länge - 1)).
+            z/zieht = *gewählt.
+            z/start = a.
+            z/weg = unwahr.
+            erg/hinzugefügt = wahr.
+            erg/geändert = wahr.
+        }
+        ## Ziehen: die Stelle folgt dem Zeiger, auch wenn sie an anderen vorbeizieht und ihre Nummer wechselt
+        zug | Kennung = 0.
+        für k | 0..verlauf/länge
+        {
+            kid | Kennung = KennungNr(id; k).
+            ki | Interaktion = ego/Interagiere(kid).
+            wenn (ki/gedrückt ∨ ki/geklickt) ∧ ego/eingabe/drücke_links > 0
+            {
+                *gewählt = G32(k).
+                z/zieht = G32(k).
+                z/start = (*verlauf)[k]/stelle.
+                z/weg = unwahr.
+            }
+            wenn (ki/doppelt ∨ (ki/fokussiert ∧ ego/NimmTaste(/Eingabe))) ∧ ¬stil/ohne_felder
+            {
+                *gewählt = G32(k).
+                z/zieht = -1.
+                fid | Kennung = ego/KennungAus(id; »###farbe«).
+                wähler | *FarbZustand = Zustand(ego; FarbZustand; ego/KennungAus(fid; »farbe«)).
+                wähler/offen = wahr.
+                ego/FordereFokus(fid).
+                ego/Animiert().
+            }
+            wenn ki/ziehen { zug = kid. }
+            wenn ki/fokussiert ∧ z/zieht < 0
+            {
+                *gewählt = G32(k).
+                weg | D32 = 0,01.
+                wenn ego/eingabe/umschalt { weg = 0,001. }
+                neu | D32 = (*verlauf)[k]/stelle.
+                wenn ego/NimmTaste(/Links) { neu -= weg. }
+                wenn ego/NimmTaste(/Rechts) { neu += weg. }
+                neu = Begrenze(neu; 0,0; 1,0).
+                wenn neu != (*verlauf)[k]/stelle
+                {
+                    (*verlauf)[k]/stelle = neu.
+                    n | N64 = Einsortiert(verlauf; k).
+                    wenn n != k { ego/FordereFokus(KennungNr(id; n)). }
+                    *gewählt = G32(n).
+                    erg/geändert = wahr.
+                    raus.
+                }
+                wenn ego/NimmTaste(/Entfernen) ∨ ego/NimmTaste(/Rücktaste) { entferne = G32(k). }
+            }
+        }
+        wenn i/ziehen { zug = id. }
+        wenn z/zieht >= 0 ∧ z/zieht < G32(verlauf/länge)
+        {
+            zi | Interaktion = ego/Interagiere(zug).
+            wenn zug != 0 ∧ zi/ziehen ∧ bahn/breite > 0,0
+            {
+                neu | D32 = Begrenze(z/start + zi/zieh_dx : bahn/breite; 0,0; 1,0).
+                z/weg = verlauf/länge > 2 ∧ (ego/MausY() < bahn/y - 36,0 ∨ ego/MausY() > bahn/Unten() + 60,0).
+                wenn neu != (*verlauf)[N64(z/zieht)]/stelle
+                {
+                    (*verlauf)[N64(z/zieht)]/stelle = neu.
+                    z/zieht = G32(Einsortiert(verlauf; N64(z/zieht))).
+                    *gewählt = z/zieht.
+                    erg/geändert = wahr.
+                }
+            }
+            wenn ego/eingabe/lösen_links > 0
+            {
+                wenn z/weg { entferne = z/zieht. } sonst { ego/FordereFokus(KennungNr(id; N64(z/zieht))). }
+                z/zieht = -1.
+                z/weg = unwahr.
+            }
+        }
+        wenn entferne >= 0 ∧ verlauf/länge > 2
+        {
+            verlauf/Entfernen(N64(entferne)).
+            *gewählt = Max(Min(entferne; G32(verlauf/länge) - 1); 0).
+            erg/entfernt = wahr.
+            erg/geändert = wahr.
+        }
+        ## die Bahn
+        ego/MeldeZugang(id; /Gruppe; beschriftung).
+        ego/anordnung/Öffne({ /art = /Spalte; /breite = /Füllen; /abstand = 0,0; /innen = { /anfang = 8,0; /ende = 8,0 }; /richtung = /Lnr }).
+        kopie | []Verlaufsstelle = KopiereFeld(ego; verlauf/Sicht()).
+        wenn z/weg ∧ z/zieht >= 0 { kopie = OhneStelle(ego; kopie; N64(z/zieht)). }
+        maler | *dyn Maler = Bilddaten(ego; VerlaufInhalt; { /verlauf = kopie; /rand = ego/Farbe(/Rahmen); /grund = ego/Farbe(/Fläche) }).
+        ego/Blatt({ /breite = /Füllen; /höhe = /Punkt(höhe); /kennung = id; /interaktiv = wahr; /maler = /Etwas(maler) }).
+        ## die Griffe: jeder ein eigener Halt
+        mit ego/Stapel({ /breite = /Füllen; /höhe = /Punkt(26,0) })
+        {
+            für k | 0..verlauf/länge
+            {
+                kid | Kennung = KennungNr(id; k).
+                ki | Interaktion = ego/Interagiere(kid).
+                st | Verlaufsstelle = (*verlauf)[k].
+                ist | Bool = G32(k) == *gewählt.
+                x | D32 = bahn/breite * st/stelle - 12,0.
+                ego/MeldeZugang(kid; /Schieberegler; MusterText(ego; s/farbstelle; k + 1)).
+                ego/MeldeZahl(kid; { /ist = D64(st/stelle) * 100,0; /groß = 100,0 }).
+                griff |= MalerAus(ego; (z | *Zeichner; r | Rechteck)
+                    mit (farbe = ÜberKaro(st/farbe; /Hell); ist; weg = z/weg ∧ G32(k) == z/zieht; akzent = ego/Farbe(/Akzent); knopf = ego/Farbe(/SteuerKnopf); rand = ego/Farbe(/RahmenStark); ring = ki/fokus_sichtbar; ringfarbe = ego/Farbe(/Fokusring))
+                {
+                    mx | D32 = r/x + r/breite * 0,5.
+                    my | D32 = r/y + 13,0.
+                    dicht | D32 = 1,0.
+                    wenn weg { dicht = 0,3. }
+                    außen | Farbe = rand.
+                    wenn ist { außen = akzent. }
+                    z/Linie(mx; r/y; mx; my; 1,5; MitAlpha(außen; dicht)).
+                    z/Kreis(mx; my; 9,0; MitAlpha(knopf; dicht); 1,5; MitAlpha(außen; dicht)).
+                    z/Kreis(mx; my; 5,5; MitAlpha(farbe; dicht); 1,0; MitAlpha(rand; dicht * 0,5)).
+                    wenn ring { z/Kreis(mx; my; 12,0; {}; 2,0; ringfarbe). }
+                }).
+                ego/Blatt({ /breite = /Punkt(24,0); /höhe = /Punkt(26,0); /außen = { /anfang = x }; /kennung = kid; /interaktiv = wahr; /fokussierbar = wahr; /maler = /Etwas(griff) }).
+            }
+        }
+        ego/anordnung/Schließe().
+        wenn stil/ohne_felder ∨ verlauf/länge == 0 { ergo erg. }
+        ## die Felder der gewählten Stelle
+        nr | N64 = N64(*gewählt).
+        st | *Verlaufsstelle = &(*verlauf)[nr].
+        mit ego/Kennungsbereich(beschriftung)
+        {
+            mit ego/Zeile({ /breite = /Füllen; /quer = /Mitte; /abstand = 8,0; /umbruch = wahr })
+            {
+                deckkraft | D64 = Runde(D64(st/farbe/a) * 100,0 : 255,0).
+                deckend | Farbe = MitAlpha(st/farbe; 1,0).
+                deckend/a = 255.
+                wenn ego/Farbwähler(Beschriftet(ego; s/farbe; »#farbe«); &deckend; { /breite = /Punkt(120,0) })
+                {
+                    st/farbe = { /r = deckend/r; /g = deckend/g; /b = deckend/b; /a = st/farbe/a }.
+                    erg/geändert = wahr.
+                }
+                ort | D64 = D64(st/stelle) * 100,0.
+                wenn ego/Ziehfeld(Beschriftet(ego; s/stelle; »#stelle«); &ort; 0,0; 100,0; { /nachkomma = 1; /schritt = 0,5; /einheit = »%«; /breite = /Punkt(130,0) })
+                {
+                    st/stelle = D32(ort : 100,0).
+                    erg/geändert = wahr.
+                }
+                wenn ego/Ziehfeld(Beschriftet(ego; s/deckkraft; »#deckkraft«); &deckkraft; 0,0; 100,0; { /schritt = 1,0; /einheit = »%«; /breite = /Punkt(150,0) })
+                {
+                    st/farbe/a = N8(Runde(deckkraft * 2,55)).
+                    erg/geändert = wahr.
+                }
+                wenn ego/Symbolknopf(Beschriftet(ego; s/stelle_entfernen; »#entfernen«); /Papierkorb; { /art = /Geist; /größe = /Klein; /deaktiviert = verlauf/länge <= 2 })
+                {
+                    verlauf/Entfernen(nr).
+                    *gewählt = Max(Min(*gewählt; G32(verlauf/länge) - 1); 0).
+                    erg/entfernt = wahr.
+                    erg/geändert = wahr.
+                    ego/Animiert().
+                    ergo erg.
+                }
+            }
+        }
+        ## die Stelle kann an anderen vorbeigeschoben worden sein
+        *gewählt = G32(Einsortiert(verlauf; nr)).
+        ergo erg.
+    }
+}
+
+OhneStelle || (ui | *Wieland; verlauf | []Verlaufsstelle; nr | N64) -> []Verlaufsstelle
+{
+    wenn verlauf/länge == 0 { ergo verlauf. }
+    erg | []Verlaufsstelle = BildFeld(ui; Verlaufsstelle; verlauf/länge - 1).
+    n | N64 = 0.
+    für k | 0..verlauf/länge
+    {
+        wenn k == nr { weiter. }
+        erg[n] = verlauf[k].
+        n += 1.
+    }
+    ergo erg.
+}

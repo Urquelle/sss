@@ -1,0 +1,108 @@
+## Beispielprogramm: std/wieland — Feineingaben und Rückfrage ohne Fenster bedienen
+## Aufruf: e/sss d/beispiel_wieland_feineingaben.sss
+##
+## Eine kleine Zimmersuche: ein `Bereichsregler` für den Preis, eine `Direktbearbeitung` für den Namen der Suche und ein
+## Knopf, dessen `Rückfrage` am Knopf selbst aufgeht statt in einem Dialog. Das Programm bedient alles mit der Tastatur und
+## gibt aus, was dabei herauskommt.
+
+#import "std/wieland.sss".
+#import "std/grafik/software.sss".
+#import "std/fenster.sss".
+#import "std/speicher.sss".
+#import "std/ea.sss".
+#import "std/text.sss".
+
+Suche || schablone
+{
+    von, bis | D32.
+    name | Textwirt.
+    frage | Bool.
+    gelöscht | G32.
+}
+
+Bauen || (ui | *Wieland; s | *Suche)
+{
+    ## Zwei Einzelbilder: was das erste auslöst, zeigt das zweite
+    für 0..2
+    {
+        mit ui/Einzelbild(360,0; 220,0; 1,0; 0,05)
+        {
+            mit ui/Spalte({ /quer = /Anfang; /innenabstand = 12,0; /abstand = 8,0 })
+            {
+                ui/Direktbearbeitung(»name«; &s/name).
+                ui/Bereichsregler(»Preis«; &s/von; &s/bis; 0,0; 200,0; { /schritt = 10,0 }).
+                wenn ui/Knopf(»Löschen«) { s/frage = wahr. }
+                wenn ui/Rückfrage(ui/Kennung(»Löschen«); &s/frage; »Diese Suche löschen?«; { /gefahr = wahr }) { s/gelöscht += 1. }
+            }
+        }
+    }
+}
+
+Drücke || (ui | *Wieland; s | *Suche; taste | Taste)
+{
+    ui/TasteGedrückt({ /taste = taste }).
+    ui/TasteLosgelassen({ /taste = taste }).
+    Bauen(ui; s).
+}
+
+Zeige || (s | *Suche; was | Text)
+{
+    AusgabeZeile(»{}: Name {}, {} bis {} €, Rückfrage offen {}, gelöscht {}«; was; s/name/AlsText(); G32(s/von); G32(s/bis); s/frage; s/gelöscht).
+}
+
+Ausführen || () -> G32
+{
+    ## Ohne Haldenwirt (so läuft das Beispiel auch in WebAssembly): eine feste Arena für alles
+    speicher | [917504]N8.
+    arena | Arenawirt = Arenawirt/Neu(speicher).
+    mit umgebung/speicherwirt = &arena
+    {
+        einheit | Softwaregrafikeinheit = Softwaregrafikeinheit/Neu().
+        final einheit/Freigeben().
+        satz; f |= Schriftsatz/Neu(&einheit).
+        wenn f/IstNio() { ergo 1. }
+        final satz/Freigeben().
+        satz/seitengröße = 64.
+        ui; g |= Wieland/Neu().
+        wenn g/IstNio() { ergo 2. }
+        final ui/Freigeben().
+        ui/SetzeSchriften(&satz).
+        ui/palette/SetzeReduzierteBewegung(wahr).
+
+        s | Suche = { /von = 40,0; /bis = 120,0; /name = Textwirt/Neu() }.
+        final s/name/Freigeben().
+        s/name/AnhängenText(»Zimmer«).
+        Bauen(&ui; &s).
+        Zeige(&s; »Anfang«).
+
+        ## Eingabe öffnet das Feld und wählt den Text, Eingabe übernimmt, Escape verwirft
+        ui/FordereFokus(ui/Kennung(»name«)).
+        Drücke(&ui; &s; /Eingabe).
+        neu | Text = »Bonn«.
+        für k | 0..neu/länge { ui/TextEingabe(Zeichen(neu/daten[k])). }
+        Drücke(&ui; &s; /Eingabe).
+        Zeige(&s; »Umbenannt«).
+        Drücke(&ui; &s; /Eingabe).
+        ui/TextEingabe(120).
+        Drücke(&ui; &s; /Escape).
+        Zeige(&s; »Escape verwirft«).
+
+        ## jeder Griff ist ein eigener Halt; Ende geht nur bis zum anderen Griff
+        ui/FordereFokus(KennungNr(ui/Kennung(»Preis«); 0)).
+        Drücke(&ui; &s; /Rechts).
+        Zeige(&s; »Unterer Griff, ein Schritt«).
+        Drücke(&ui; &s; /Ende).
+        Zeige(&s; »Unterer Griff, Ende«).
+
+        ## die Rückfrage nimmt den Fokus, Escape gibt ihn zurück
+        ui/FordereFokus(ui/Kennung(»Löschen«)).
+        Drücke(&ui; &s; /Eingabe).
+        Zeige(&s; »Löschen gedrückt«).
+        Drücke(&ui; &s; /Escape).
+        Zeige(&s; »Escape bricht ab«).
+        Drücke(&ui; &s; /Eingabe).
+        Drücke(&ui; &s; /Eingabe).
+        Zeige(&s; »Bestätigt«).
+    }
+    ergo 0.
+}

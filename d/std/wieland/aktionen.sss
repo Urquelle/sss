@@ -1,0 +1,1042 @@
+## Standardmodul: Wieland — Aktionen (k/wieland.md 16, Ausbaustufe 9)
+##
+## Teil von `std/wieland.sss`. Einbinden mit:  #import "std/wieland.sss".
+##
+## Knöpfe, die mehr können als auslösen: `Knopfgruppe`, `Umschaltgruppe`, `Teilknopf` (Hauptaktion mit Menü), `Bestätigungsknopf`
+## (zweiter Klick), `Halteknopf` (gedrückt halten), `Statusknopf` (zeigt den Verlauf der Arbeit), `Reaktionen`, `Schnellwahl`,
+## `Auswahlchip`, `Moduswahl` und `Modusknopf`, `Benutzermenü`, `Wischzeile` und die Tasten eines Kürzels als `Tastenzeichen`.
+##
+##     wenn ui/Bestätigungsknopf(»Projekt löschen«; { /symbol = /Etwas(/Papierkorb) }) { Löschen(). }
+##     einträge | [2]Text = { »Als Entwurf«; »Veröffentlichen« }.
+##     weiche ui/Teilknopf(»Speichern«; einträge)
+##     {
+##         0 => { Speichern(). }          ## der Hauptteil
+##         1 => { Entwurf(). }            ## Menüeintrag 0
+##         sonst => {}                    ## -1: nichts
+##     }
+
+#lade "gespräch.sss"
+#lade "menü.sss"
+#lade "navigation.sss"
+#import "std/kern.sss".
+#import "std/fenster.sss".
+
+## ---------------------------------------------------------------------------
+## 1. Tasten
+## ---------------------------------------------------------------------------
+
+impl Wieland
+{
+    ##* Tasten als kleine Kappen, getrennt durch Leerzeichen: `ui/Tastenzeichen(»Strg Umschalt P«)`. Für ein `Tastenkürzel` in
+    ##* der Sprache der Oberfläche nimmt `Kürzelzeichen` dieselbe Form.
+    Tastenzeichen || (*ego; tasten | Text)
+    {
+        ego/Kappen(tasten; 32).
+    }
+
+    ##* Das Tastenkürzel `kürzel` als Kappen
+    Kürzelzeichen || (*ego; kürzel | Tastenkürzel)
+    {
+        ego/Kappen(ego/KürzelText(kürzel); 43).
+    }
+
+    ## Eine Kappe je Stück zwischen zwei `trenner`; ein Trenner ganz am Ende ist selbst die Taste (»Strg++«)
+    Kappen || (*ego; tasten | Text; trenner | N8)
+    {
+        t | *Farbtafel = ego/Maße().
+        ## Tasten stehen in jeder Schreibrichtung in der Reihenfolge, in der man sie drückt
+        mit ego/Zeile({ /abstand = 3,0; /quer = /Mitte; /richtung = /Lnr })
+        {
+            von | N64 = 0.
+            solange von < tasten/länge
+            {
+                bis | N64 = von + 1.
+                solange bis < tasten/länge ∧ tasten/daten[bis] != trenner { bis += 1. }
+                mit ego/Zeile({
+                    /haupt = /Mitte; /quer = /Mitte; /min_breite = 20,0; /höhe = /Punkt(t/Zeilenhöhe(20,0)); /innen = { /anfang = 5,0; /ende = 5,0 };
+                    /dekor = { /füllung = ego/Farbe(/FlächeGedämpft); /rand_farbe = ego/Farbe(/Rahmen); /rand_breite = 1,0; /radius = 5,0 }
+                }) { ego/Textblatt(tasten/Teiltext(von; bis); { /rolle = /Mittel; /größe = t/text_xs }; ego/Farbe(/TextSekundär)). }
+                von = bis + 1.
+            }
+        }
+    }
+}
+
+## ---------------------------------------------------------------------------
+## 2. Verbundene Knöpfe
+## ---------------------------------------------------------------------------
+
+GruppenZustand || schablone
+{
+    nummer | N32.
+}
+
+##* Eine offene Knopfgruppe; ihre Knöpfe baut `g/Knopf(…)`
+KnopfgruppenRahmen || schablone
+{
+    ui | *Wieland.
+    zustand | *GruppenZustand.
+}
+
+impl MitRahmen für KnopfgruppenRahmen
+{
+    Beende || (*ego) { ego/ui/anordnung/Schließe(). }
+}
+
+impl KnopfgruppenRahmen
+{
+    ##* Ein Knopf der Gruppe, ohne eigenen Rand; sonst wie `ui/Knopf`
+    Knopf || (*ego; beschriftung | Text; stil | KnopfStil = {}) -> Bool
+    {
+        s | KnopfStil = stil.
+        wenn s/art == /Sekundär { s/art = /Geist. }
+        ego/Fuge().
+        ergo ego/ui/Knopf(beschriftung; s).
+    }
+
+    ##* Ein Knopf der Gruppe, der nur sein Symbol zeigt
+    Symbolknopf || (*ego; beschriftung | Text; symbol | SymbolArt; stil | KnopfStil = {}) -> Bool
+    {
+        s | KnopfStil = stil.
+        wenn s/art == /Sekundär { s/art = /Geist. }
+        ego/Fuge().
+        ergo ego/ui/Symbolknopf(beschriftung; symbol; s).
+    }
+
+    ## Die feine Linie vor jedem Knopf außer dem ersten
+    Fuge || (*ego)
+    {
+        wenn ego/zustand/nummer > 0 { ego/ui/Trennlinie(/Senkrecht). }
+        ego/zustand/nummer += 1.
+    }
+}
+
+UmschaltgruppenStil || schablone
+{
+    ##* Je Eintrag ein Symbol; sind es weniger, bleiben die letzten ohne
+    symbole | []SymbolArt.
+    ##* Nur die Symbole, die Namen stehen in der Kurzinfo
+    nur_symbole | Bool.
+    ##* Genau einer ist an, ein Klick auf einen anderen löst ihn ab
+    einzeln | Bool.
+    größe | Steuergröße.
+    deaktiviert | Bool.
+}
+
+impl Wieland
+{
+    ##* Knöpfe in einem gemeinsamen Rand: `mit g |= ui/Knopfgruppe(»datei«) { wenn g/Knopf(»Kopieren«) { … } }`. Für Tab sind sie
+    ##* ein Halt, die Pfeiltasten führen darin.
+    Knopfgruppe || (*ego; beschriftung | Text) -> KnopfgruppenRahmen
+    {
+        z | *GruppenZustand = Bilddaten(ego; GruppenZustand; {}).
+        ego/Gruppenkasten(beschriftung).
+        ergo { /ui = ego; /zustand = z }.
+    }
+
+    ## Öffnet den Rand um verbundene Knöpfe
+    Gruppenkasten || (*ego; beschriftung | Text)
+    {
+        k | Kastenstil = {
+            /art = /Zeile; /quer = /Mitte; /kennung = ego/Kennung(beschriftung); /gruppe = /Waagerecht;
+            /dekor = { /füllung = ego/Farbe(/Fläche); /rand_farbe = ego/Farbe(/Rahmen); /rand_breite = 1,0; /radius = ego/Maße()/radius_steuerung }
+        }.
+        wenn ego/anordnung/Dehnt() { k/selbst_quer = /Anfang. }
+        ego/anordnung/Öffne(k).
+    }
+
+    ##* Verbundene Umschaltknöpfe, je Name einer in `stände`, etwa Fett, Kursiv und Unterstrichen. Mit `einzeln` ist immer genau
+    ##* einer an; für eine Wahl als Nummer ist `Segmentauswahl` da. `wahr`, wenn sich ein Stand geändert hat.
+    Umschaltgruppe || (*ego; beschriftung | Text; namen | []Text; stände | []Bool; stil | UmschaltgruppenStil = {}) -> Bool
+    {
+        erg | Bool = unwahr.
+        ego/Gruppenkasten(beschriftung).
+        mit ego/Kennungsbereich(beschriftung)
+        {
+            für n | 0..Min(namen/länge; stände/länge)
+            {
+                wenn n > 0 { ego/Trennlinie(/Senkrecht). }
+                b | Beschriftung = Beschriftung/Von(namen[n]).
+                id | Kennung = ego/Kennung(namen[n]).
+                s | KnopfStil = { /art = /Geist; /größe = stil/größe; /deaktiviert = stil/deaktiviert }.
+                wenn n < stil/symbole/länge { s/symbol = /Etwas(stil/symbole[n]). }
+                ohne_text | Bool = stil/nur_symbole ∧ n < stil/symbole/länge.
+                anzeige | Text = b/anzeige.
+                wenn ohne_text { anzeige = »«. }
+                i | Interaktion = ego/KnopfKern(id; anzeige; s; { /an = stände[n]; /nur_symbol = ohne_text }).
+                ego/MeldeZugang(id; /Umschaltknopf; b/anzeige).
+                ego/MeldeStellung(id; Zugangsstellung/Von(stände[n])).
+                wenn ohne_text { ego/MeldeKurzinfo(id; b/anzeige; i). }
+                wenn ¬i/geklickt { weiter. }
+                wenn ¬stil/einzeln { stände[n] = ¬stände[n]. erg = wahr. }
+                sonst wenn ¬stände[n]
+                {
+                    für k | 0..stände/länge { stände[k] = k == n. }
+                    erg = wahr.
+                }
+                wenn erg { ego/Animiert(). }
+            }
+        }
+        ego/anordnung/Schließe().
+        ergo erg.
+    }
+}
+
+TeilknopfStil || schablone
+{
+    ##* Standard: `/Sekundär`; für die Hauptaktion `/Primär`
+    art | Knopfart.
+    größe | Steuergröße.
+    symbol | Option[SymbolArt].
+    ##* Je Menüeintrag ein Symbol; sind es weniger, bleiben die letzten ohne
+    symbole | []SymbolArt.
+    deaktiviert | Bool.
+}
+
+impl Wieland
+{
+    ##* Ein Knopf mit einer Hauptaktion und einem Winkel, der verwandte Aktionen in einem Menü zeigt. 0 heißt Hauptaktion, `1 + i`
+    ##* Eintrag `i`, sonst -1. Runter auf dem Winkel öffnet das Menü.
+    Teilknopf || (*ego; beschriftung | Text; einträge | []Text; stil | TeilknopfStil = {}) -> G32
+    {
+        erg | G32 = -1.
+        t | *Farbtafel = ego/Maße().
+        fuge | Farbe = ego/Farbe(/Rahmen).
+        füllung | Farbe = ego/Farbe(/Fläche).
+        rand | D32 = 1,0.
+        ## auf kräftigen Knöpfen trägt die Fläche beide Teile, die Fuge ist deren Schriftfarbe
+        wenn stil/art == /Primär { füllung = ego/Farbe(/Akzent). fuge = MitAlpha(ego/Farbe(/AkzentVordergrund); 0,35). rand = 0,0. }
+        wenn stil/art == /Gefahr { füllung = ego/Farbe(/Gefahr). fuge = MitAlpha(ego/Farbe(/GefahrVordergrund); 0,35). rand = 0,0. }
+        wenn stil/art == /Geist { füllung = {}. rand = 0,0. }
+        wenn stil/deaktiviert { füllung = MitAlpha(füllung; 0,0). fuge = MitAlpha(fuge; 0,5). }
+        art | Knopfart = stil/art.
+        wenn art == /Sekundär { art = /Geist. }
+        k | Kastenstil = {
+            /art = /Zeile; /quer = /Mitte;
+            /dekor = { /füllung = füllung; /rand_farbe = ego/Farbe(/Rahmen); /rand_breite = rand; /radius = t/radius_steuerung }
+        }.
+        wenn ego/anordnung/Dehnt() { k/selbst_quer = /Anfang. }
+        mit ego/Kasten(k)
+        {
+            wenn ego/Knopf(beschriftung; { /art = art; /größe = stil/größe; /symbol = stil/symbol; /deaktiviert = stil/deaktiviert }) { erg = 0. }
+            ego/Blatt({ /breite = /Punkt(1,0); /höhe = /Punkt(SteuerHöhe(stil/größe; t) - 12,0); /dekor = { /füllung = fuge } }).
+            mit ego/Kennungsbereich(beschriftung)
+            {
+                mit m |= ego/Menüknopf(Beschriftet(ego; ego/Sprache()/mehr; »#mehr«); {
+                    /art = art; /größe = stil/größe; /symbol = /Etwas(/WinkelUnten); /nur_symbol = wahr; /deaktiviert = stil/deaktiviert
+                })
+                {
+                    für n | 0..einträge/länge
+                    {
+                        s | MenüeintragStil = {}.
+                        wenn n < stil/symbole/länge { s/symbol = /Etwas(stil/symbole[n]). }
+                        wenn m/Eintrag(einträge[n]; s) { erg = G32(n) + 1. }
+                    }
+                }
+            }
+        }
+        ergo erg.
+    }
+}
+
+## ---------------------------------------------------------------------------
+## 3. Knöpfe mit Rückfrage und Verlauf
+## ---------------------------------------------------------------------------
+
+BestätigungsStil || schablone
+{
+    ##* Aussehen in Ruhe; scharf ist er immer in der Gefahrfarbe
+    art | Knopfart.
+    größe | Steuergröße.
+    symbol | Option[SymbolArt].
+    ##* Steht auf dem scharfen Knopf (leer: »Zum Bestätigen klicken«)
+    rückfrage | Text.
+    ##* So viele Sekunden bleibt er scharf (0: 3)
+    dauer | D32.
+    deaktiviert | Bool.
+}
+
+##* Bis wann ein Knopf auf die zweite Betätigung wartet
+Schärfe || schablone
+{
+    scharf | Bool.
+    seit | D64.
+}
+
+HalteStil || schablone
+{
+    ##* Standard: `/Gefahr`
+    art | Knopfart = /Gefahr.
+    größe | Steuergröße.
+    symbol | Option[SymbolArt].
+    ##* So viele Sekunden muss er gehalten werden (0: 1,2)
+    dauer | D32.
+    deaktiviert | Bool.
+}
+
+HalteZustand || schablone
+{
+    anteil | D32.
+    ##* Hat ausgelöst und wartet, bis er losgelassen wird
+    fertig | Bool.
+    ##* Die Taste, die ihn hält, ist unten
+    taste | Bool.
+}
+
+##* Wo eine Arbeit gerade steht: für `Statusknopf` und `Statuskreis`
+Vorgang || variante(N8)
+{
+    Ruhig.
+    Läuft.
+    Erfolg.
+    Fehler.
+}
+
+StatusknopfStil || schablone
+{
+    ##* Standard: `/Primär`
+    art | Knopfart = /Primär.
+    größe | Steuergröße.
+    symbol | Option[SymbolArt].
+    ##* Der Text, solange es läuft (leer: die Beschriftung mit »…«), nach Erfolg (leer: »Fertig«) und nach einem Fehler (leer: »Fehlgeschlagen«)
+    läuft, erfolg, fehler | Text.
+    deaktiviert | Bool.
+}
+
+impl Wieland
+{
+    ##* Ein Knopf für zerstörende Aktionen, der erst beim zweiten Mal auslöst. Der erste Klick macht ihn scharf: rot, mit einer
+    ##* ablaufenden Linie. Nach `dauer` Sekunden, bei Escape oder einem Klick daneben ist er wieder ruhig.
+    Bestätigungsknopf || (*ego; beschriftung | Text; stil | BestätigungsStil = {}) -> Bool
+    {
+        t | *Farbtafel = ego/Maße().
+        b | Beschriftung = Beschriftung/Von(beschriftung).
+        id | Kennung = ego/Kennung(beschriftung).
+        z | *Schärfe = Zustand(ego; Schärfe; ego/KennungAus(id; »schärfe«)).
+        dauer | D32 = stil/dauer.
+        wenn dauer <= 0,0 { dauer = 3,0. }
+        erg | Bool = unwahr.
+        rest | D32 = 0,0.
+        wenn z/scharf
+        {
+            rest = 1,0 - D32(ego/zeit - z/seit) : dauer.
+            i | Interaktion = ego/Interagiere(id).
+            daneben | Bool = ego/eingabe/drücke_links > 0 ∧ ¬i/schwebt.
+            wenn rest <= 0,0 ∨ stil/deaktiviert ∨ daneben { z/scharf = unwahr. }
+            sonst wenn i/fokussiert ∧ ego/NimmTaste(/Escape) { z/scharf = unwahr. }
+        }
+        k | KnopfStil = { /art = stil/art; /größe = stil/größe; /symbol = stil/symbol; /deaktiviert = stil/deaktiviert }.
+        text | Text = b/anzeige.
+        war_scharf | Bool = z/scharf.
+        wenn war_scharf
+        {
+            k/art = /Gefahr.
+            k/symbol = /Etwas(/DreieckWarnung).
+            text = stil/rückfrage.
+            wenn text/länge == 0 { text = ego/Sprache()/zum_bestätigen. }
+            ## ablaufen in 30 Schritten je Sekunde; bei reduzierter Bewegung nur das Ende
+            wenn ego/palette/reduzierte_bewegung { ego/WeckeNach(rest * dauer). } sonst { ego/WeckeNach(Min(rest * dauer; 0,033)). }
+        }
+        mit ego/Stapel({})
+        {
+            i | Interaktion = ego/KnopfKern(id; text; k).
+            wenn i/geklickt
+            {
+                ego/Animiert().
+                erg = war_scharf.
+                z/scharf = ¬war_scharf.
+                z/seit = ego/zeit.
+            }
+            wenn war_scharf ∧ ¬ego/palette/reduzierte_bewegung
+            {
+                ego/Ablauflinie(rest; ego/Farbe(/GefahrVordergrund); t/radius_steuerung).
+            }
+        }
+        ergo erg.
+    }
+
+    ## Eine Linie am unteren Rand, die von voller Breite auf null abläuft
+    Ablauflinie || (*ego; rest | D32; farbe | Farbe; rand | D32)
+    {
+        maler |= MalerAus(ego; (z | *Zeichner; r | Rechteck) mit (rest; farbe; rand)
+        {
+            z/RundRechteck({ /x = r/x + rand; /y = r/Unten() - 4,0; /breite = Max(r/breite - rand * 2,0; 0,0) * Begrenze(rest; 0,0; 1,0); /höhe = 2,0 }; 1,0; MitAlpha(farbe; 0,8)).
+        }).
+        ego/Blatt({ /breite = /Füllen; /höhe = /Füllen; /maler = /Etwas(maler) }).
+    }
+
+    ##* Ein Knopf, der erst auslöst, wenn er `dauer` Sekunden gedrückt bleibt (Maus, Eingabe- oder Leertaste): `wahr` in dem
+    ##* einen Einzelbild, in dem er voll ist. Wer früher loslässt, hat nichts ausgelöst.
+    Halteknopf || (*ego; beschriftung | Text; stil | HalteStil = {}) -> Bool
+    {
+        t | *Farbtafel = ego/Maße().
+        b | Beschriftung = Beschriftung/Von(beschriftung).
+        id | Kennung = ego/Kennung(beschriftung).
+        z | *HalteZustand = Zustand(ego; HalteZustand; ego/KennungAus(id; »halten«)).
+        dauer | D32 = stil/dauer.
+        wenn dauer <= 0,0 { dauer = 1,2. }
+        erg | Bool = unwahr.
+        mit ego/Stapel({})
+        {
+            i | Interaktion = ego/KnopfKern(id; b/anzeige; { /art = stil/art; /größe = stil/größe; /symbol = stil/symbol; /deaktiviert = stil/deaktiviert }).
+            ## eine Taste meldet KnopfKern als Klick; gehalten ist sie, bis sie losgelassen wird
+            wenn i/geklickt ∧ ego/eingabe/lösen_links == 0 { z/taste = wahr. }
+            wenn ¬i/fokussiert ∨ ¬ego/AktivierungGehalten() { z/taste = unwahr. }
+            hält | Bool = ¬stil/deaktiviert ∧ ((i/gedrückt ∧ i/schwebt) ∨ z/taste).
+            wenn ¬hält { z/fertig = unwahr. }
+            wenn hält ∧ ¬z/fertig
+            {
+                z/anteil += ego/delta : dauer.
+                ego/Animiert().
+                wenn z/anteil >= 1,0
+                {
+                    z/fertig = wahr.
+                    z/anteil = 0,0.
+                    erg = wahr.
+                }
+            }
+            sonst wenn z/anteil > 0,0
+            {
+                z/anteil -= ego/delta * 5,0.
+                wenn ego/palette/reduzierte_bewegung ∨ z/anteil < 0,0 { z/anteil = 0,0. }
+                ego/Animiert().
+            }
+            wenn z/anteil > 0,0
+            {
+                schrift | Farbe = ego/Farbe(/Vordergrund).
+                wenn stil/art == /Gefahr { schrift = ego/Farbe(/GefahrVordergrund). }
+                wenn stil/art == /Primär { schrift = ego/Farbe(/AkzentVordergrund). }
+                maler |= MalerAus(ego; (z | *Zeichner; r | Rechteck) mit (anteil = z/anteil; farbe = MitAlpha(schrift; 0,22); radius = t/radius_steuerung)
+                {
+                    mit z/Beschneide({ /x = r/x; /y = r/y; /breite = r/breite * anteil; /höhe = r/höhe }) { z/RundRechteck(r; radius; farbe). }
+                }).
+                ego/Blatt({ /breite = /Füllen; /höhe = /Füllen; /maler = /Etwas(maler) }).
+            }
+        }
+        ergo erg.
+    }
+
+    ## Ob Eingabe- oder Leertaste gerade unten ist
+    AktivierungGehalten || (*ego) -> Bool
+    {
+        ergo ego/eingabe/halte_eingabe ∨ ego/eingabe/halte_leertaste.
+    }
+
+    ##* Ein Knopf, der den Verlauf der Arbeit zeigt, die er begonnen hat: ruhig, laufend, dann Haken oder Fehler. Den `stand` hält das
+    ##* Programm. `wahr`, wenn er in Ruhe ausgelöst wurde; sonst nimmt er keine Klicks an.
+    Statusknopf || (*ego; beschriftung | Text; stand | Vorgang; stil | StatusknopfStil = {}) -> Bool
+    {
+        t | *Farbtafel = ego/Maße().
+        b | Beschriftung = Beschriftung/Von(beschriftung).
+        id | Kennung = ego/Kennung(beschriftung).
+        s | KnopfStil = { /art = stil/art; /größe = stil/größe; /symbol = stil/symbol; /deaktiviert = stil/deaktiviert }.
+        text | Text = b/anzeige.
+        weiche stand
+        {
+            /Ruhig => {}
+            /Läuft =>
+            {
+                text = stil/läuft.
+                wenn text/länge == 0 { text = TextFormat(ego; »{} …«; b/anzeige). }
+                s/symbol = /Nichts.
+            }
+            /Erfolg => { text = stil/erfolg. wenn text/länge == 0 { text = ego/Sprache()/fertig. } s/symbol = /Etwas(/Haken). }
+            /Fehler => { text = stil/fehler. wenn text/länge == 0 { text = ego/Sprache()/fehlgeschlagen. } s/symbol = /Etwas(/KreisWarnung). s/art = /Gefahr. }
+        }
+        ## die Breite gleitet mit: gemessen wird, was gleich darin steht
+        ts | Textstil = { /rolle = /Mittel; /größe = SteuerSchrift(stil/größe; t) }.
+        tb; * |= ego/Schriften()/Maß(text; &ts; ego/skalierung).
+        ziel | D32 = tb + 28,0.
+        mit_zeichen | Bool = stand == /Läuft ∨ s/symbol != /Nichts.
+        wenn mit_zeichen { ziel += 22,0. }
+        s/breite = /Punkt(FederZu(ego; ego/KennungAus(id; »breite«); Decke(ziel))).
+        erg | Bool = unwahr.
+        wenn stand == /Läuft
+        {
+            ## gleiches Aussehen wie der Knopf, aber mit einem Ladekreis in der Schriftfarbe
+            fläche | Farbe = ego/Farbe(/Fläche).
+            schrift | Farbe = ego/Farbe(/Vordergrund).
+            rand | D32 = 1,0.
+            wenn stil/art == /Primär { fläche = ego/Farbe(/Akzent). schrift = ego/Farbe(/AkzentVordergrund). rand = 0,0. }
+            wenn stil/art == /Gefahr { fläche = ego/Farbe(/Gefahr). schrift = ego/Farbe(/GefahrVordergrund). rand = 0,0. }
+            wenn stil/art == /Geist { fläche = {}. rand = 0,0. }
+            i | Interaktion = ego/Interagiere(id).
+            ego/MeldeZugang(id; /Knopf; text).
+            mit ego/Zeile({
+                /kennung = id; /interaktiv = wahr; /fokussierbar = wahr; /breite = s/breite; /höhe = /Punkt(SteuerHöhe(stil/größe; t)); /haupt = /Mitte; /quer = /Mitte;
+                /abstand = 6,0; /beschneiden = wahr;
+                /dekor = { /füllung = fläche; /rand_farbe = ego/Farbe(/Rahmen); /rand_breite = rand; /radius = t/radius_steuerung; /ring = i/Ring() }
+            })
+            {
+                ego/Kreisel(16,0; schrift).
+                ego/Textblatt(text; ts; schrift).
+            }
+        }
+        sonst
+        {
+            i | Interaktion = ego/KnopfKern(id; text; s).
+            erg = i/geklickt ∧ stand == /Ruhig.
+        }
+        wenn stand != /Ruhig { ego/MeldeWert(id; text). }
+        ergo erg.
+    }
+
+    ##* Ein `Ladekreis` in einer eigenen Farbe, etwa auf einem gefüllten Knopf; bei reduzierter Bewegung steht er still
+    Kreisel || (*ego; größe | D32; farbe | Farbe)
+    {
+        start | D32 = 0,0.
+        wenn ¬ego/palette/reduzierte_bewegung
+        {
+            ego/Animiert().
+            start = D32(ego/zeit * 5,0 - Boden(ego/zeit * 5,0 : TAU) * TAU).
+        }
+        maler |= MalerAus(ego; (z | *Zeichner; r | Rechteck) mit (start; farbe; dicke = Max(größe * 0,125; 1,5))
+        {
+            m | D32 = Min(r/breite; r/höhe) * 0,5 - dicke * 0,5.
+            z/Bogen(r/x + r/breite * 0,5; r/y + r/höhe * 0,5; m; dicke; 0,0; D32(TAU); MitAlpha(farbe; 0,25); /Gerade).
+            z/Bogen(r/x + r/breite * 0,5; r/y + r/höhe * 0,5; m; dicke; start; 1,6; farbe; /Rund).
+        }).
+        ego/Blatt({ /breite = /Punkt(größe); /höhe = /Punkt(größe); /maler = /Etwas(maler) }).
+    }
+}
+
+## ---------------------------------------------------------------------------
+## 4. Chip, Reaktionen und Schnellwahl
+## ---------------------------------------------------------------------------
+
+ChipStil || schablone
+{
+    symbol | Option[SymbolArt].
+    abzeichen | Abzeichenangabe.
+    deaktiviert | Bool.
+}
+
+##* Eine Reaktion unter einer Nachricht: Symbol, Anzahl und ob der Benutzer selbst dabei ist
+Reaktion || schablone
+{
+    symbol | SymbolArt.
+    ##* Name für die Kurzinfo und Hilfsmittel, etwa »Gefällt mir«
+    name | Text.
+    anzahl | N32.
+    aktiv | Bool.
+}
+
+##* Eine Aktion der Schnellwahl
+Schnellaktion || schablone
+{
+    symbol | SymbolArt.
+    ##* Steht neben dem runden Knopf
+    name | Text.
+}
+
+SchnellwahlStil || schablone
+{
+    symbol | SymbolArt = /Plus.
+    ##* Wohin die Aktionen aufgehen: `/Oben` (Standard) oder `/Unten`
+    platz | Platzierung = /Oben.
+    ##* Durchmesser des Knopfs in Punkten (0: 52)
+    größe | D32.
+}
+
+impl Wieland
+{
+    ##* Ein kleiner Umschalter für Filter und Schlagwörter; mehrere stehen in einer Zeile mit `/umbruch`. `wahr`, wenn er gerade
+    ##* umgeschaltet wurde.
+    Auswahlchip || (*ego; beschriftung | Text; stand | *Bool; stil | ChipStil = {}) -> Bool
+    {
+        t | *Farbtafel = ego/Maße().
+        b | Beschriftung = Beschriftung/Von(beschriftung).
+        id | Kennung = ego/Kennung(beschriftung).
+        i | Interaktion = ego/Bediene(id; { /deaktiviert = stil/deaktiviert }).
+        ## der Stand nach dem Klick, damit nichts ein Einzelbild nachhängt
+        erg | Bool = i/geklickt.
+        wenn erg { *stand = ¬*stand. ego/Animiert(). }
+        a | D32 = Annäherung(ego; ego/KennungAus(id; »an«); D32(N32(*stand)); DAUER_ZUSTAND).
+        fläche | Farbe = FarbeMischen(FarbeMischen(ego/Farbe(/Fläche); ego/Farbe(/FlächeGedämpft); ego/Schweben(id; i/schwebt)); ego/Farbe(/AkzentLeise); a).
+        rand | Farbe = FarbeMischen(ego/Farbe(/RahmenStark); ego/Farbe(/AkzentText); a).
+        schrift | Farbe = FarbeMischen(ego/Farbe(/Vordergrund); ego/Farbe(/AkzentText); a).
+        wenn stil/deaktiviert { fläche = MitAlpha(fläche; 0,5). rand = MitAlpha(rand; 0,5). schrift = MitAlpha(schrift; 0,5). }
+        ego/MeldeZugang(id; /Umschaltknopf; b/anzeige).
+        ego/MeldeStellung(id; Zugangsstellung/Von(*stand)).
+        höhe | D32 = t/Zeilenhöhe(28,0).
+        mit ego/Zeile({
+            /kennung = id; /interaktiv = ¬stil/deaktiviert; /fokussierbar = ¬stil/deaktiviert; /quer = /Mitte; /höhe = /Punkt(höhe); /abstand = 5,0;
+            /innen = { /anfang = 11,0; /ende = 11,0 };
+            /dekor = { /füllung = fläche; /rand_farbe = rand; /rand_breite = 1,0; /radius = höhe * 0,5; /ring = i/Ring() }
+        })
+        {
+            ## der Haken macht den Stand auch ohne Farbe kenntlich
+            wenn *stand { ego/Symbolblatt(/Haken; 13,0; schrift). }
+            sonst { weiche stil/symbol { /Etwas(s) => { ego/Symbolblatt(s; 13,0; schrift). } /Nichts => {} } }
+            ego/Textblatt(b/anzeige; { /rolle = /Mittel; /größe = t/text_sm }; schrift).
+            ego/Abzeichenblatt(stil/abzeichen; { /deaktiviert = stil/deaktiviert }).
+        }
+        ergo erg.
+    }
+
+    ##* Reaktionen mit Anzahl unter einer Nachricht. Ein Klick schaltet `aktiv` um und zählt mit. Liefert die Nummer der
+    ##* umgeschalteten Reaktion oder -1.
+    Reaktionen || (*ego; beschriftung | Text; reaktionen | []Reaktion) -> G32
+    {
+        erg | G32 = -1.
+        t | *Farbtafel = ego/Maße().
+        basis | Kennung = ego/Kennung(beschriftung).
+        höhe | D32 = t/Zeilenhöhe(28,0).
+        mit ego/Zeile({ /abstand = 6,0; /umbruch = wahr; /kennung = basis; /gruppe = /Waagerecht })
+        {
+            für k | 0..reaktionen/länge
+            {
+                r | *Reaktion = &reaktionen[k].
+                id | Kennung = KennungNr(basis; k).
+                i | Interaktion = ego/Bediene(id).
+                wenn i/geklickt
+                {
+                    r/aktiv = ¬r/aktiv.
+                    wenn r/aktiv { r/anzahl += 1. } sonst wenn r/anzahl > 0 { r/anzahl -= 1. }
+                    erg = G32(k).
+                    ego/Animiert().
+                }
+                schwebt | D32 = ego/Schweben(id; i/schwebt).
+                fläche | Farbe = FarbeMischen(ego/Farbe(/Fläche); ego/Farbe(/FlächeGedämpft); schwebt).
+                rand | Farbe = ego/Farbe(/Rahmen).
+                schrift | Farbe = ego/Farbe(/TextSekundär).
+                wenn r/aktiv { fläche = ego/Farbe(/AkzentLeise). rand = ego/Farbe(/AkzentText). schrift = rand. }
+                ego/MeldeZugang(id; /Umschaltknopf; r/name).
+                ego/MeldeStellung(id; Zugangsstellung/Von(r/aktiv)).
+                ego/MeldeWert(id; TextFormat(ego; »{}«; r/anzahl)).
+                ## das Symbol federt beim Umschalten kurz auf
+                federnd | D32 = FederZu(ego; ego/KennungAus(id; »sprung«); D32(N32(r/aktiv))).
+                größe | D32 = 14,0 + 6,0 * Max(federnd - D32(N32(r/aktiv)); 0,0).
+                mit ego/Zeile({
+                    /kennung = id; /interaktiv = wahr; /fokussierbar = wahr; /quer = /Mitte; /höhe = /Punkt(höhe); /abstand = 5,0; /innen = { /anfang = 9,0; /ende = 10,0 };
+                    /dekor = { /füllung = fläche; /rand_farbe = rand; /rand_breite = 1,0; /radius = höhe * 0,5; /ring = i/Ring() }
+                })
+                {
+                    ego/Symbolblatt(r/symbol; größe; schrift).
+                    ego/Textblatt(TextFormat(ego; »{}«; r/anzahl); { /rolle = /Mittel; /größe = t/text_sm }; schrift).
+                }
+                wenn r/name/länge > 0 { ego/MeldeKurzinfo(id; r/name; i). }
+            }
+        }
+        ergo erg.
+    }
+
+    ##* Ein runder Knopf, der wenige Aktionen auffächert. Escape oder ein Klick daneben klappt ihn wieder zu. Liefert die Nummer der
+    ##* gewählten Aktion oder -1. Er steht im Layout, wo er gebaut wird; schwebend sind nur die Aktionen.
+    Schnellwahl || (*ego; beschriftung | Text; aktionen | []Schnellaktion; stil | SchnellwahlStil = {}) -> G32
+    {
+        erg | G32 = -1.
+        t | *Farbtafel = ego/Maße().
+        b | Beschriftung = Beschriftung/Von(beschriftung).
+        id | Kennung = ego/Kennung(beschriftung).
+        fächer | Kennung = ego/KennungAus(id; »fächer«).
+        offen | *Bool = Zustand(ego; Bool; ego/KennungAus(id; »offen«)).
+        größe | D32 = stil/größe.
+        wenn größe <= 0,0 { größe = 52,0. }
+        i | Interaktion = ego/Bediene(id).
+        wenn i/geklickt { *offen = ¬*offen. ego/Animiert(). }
+        sonst wenn *offen
+        {
+            wenn ego/NimmEscape(fächer) { *offen = unwahr. ego/FordereFokus(id). }
+            sonst wenn ego/eingabe/drücke_links > 0 ∧ ¬i/schwebt
+            {
+                innen | Bool = unwahr.
+                weiche ego/Vorbild(fächer) { /Etwas(r) => { innen = r/Enthält(ego/MausX(); ego/MausY()). } /Nichts => {} }
+                wenn ¬innen { *offen = unwahr. }
+            }
+        }
+        ego/MeldeZugang(id; /Menüknopf; b/anzeige).
+        ego/MeldeKlappe(id; Zugangsstellung/Von(*offen)).
+        auf | D32 = Annäherung(ego; ego/KennungAus(id; »auf«); D32(N32(*offen)); DAUER_ÖFFNEN).
+        symbol | SymbolArt = stil/symbol.
+        wenn *offen { symbol = /Kreuz. }
+        mit ego/Zeile({
+            /kennung = id; /interaktiv = wahr; /fokussierbar = wahr; /breite = /Punkt(größe); /höhe = /Punkt(größe); /haupt = /Mitte; /quer = /Mitte;
+            /dekor = {
+                /füllung = FarbeMischen(ego/Farbe(/Akzent); ego/Farbe(/AkzentStark); ego/Schweben(id; i/schwebt)); /radius = größe * 0,5;
+                /erhebung = /Erhöht; /ring = i/Ring()
+            }
+        }) { ego/Symbolblatt(symbol; 22,0; ego/Farbe(/AkzentVordergrund)). }
+        wenn ¬*offen { ego/MeldeKurzinfo(id; b/anzeige; i). }
+        wenn auf <= 0,01 { ergo erg. }
+        anker | Rechteck = {}.
+        weiche ego/Vorbild(id) { /Etwas(r) => { anker = r. } /Nichts => { ergo erg. } }
+        wenn *offen { ego/MeldeSchicht(fächer; /Auswahl). }
+        mit ego/Kasten({
+            /art = /Spalte; /ebene = /Schwebend; /platz = stil/platz; /anker = anker; /anker_abstand = 10,0; /abstand = 8,0; /quer = /Ende;
+            /kennung = fächer; /interaktiv = wahr; /gruppe = /Senkrecht
+        })
+        {
+            für n | 0..aktionen/länge
+            {
+                ## nach oben steht die erste Aktion dem Knopf am nächsten
+                k | N64 = n.
+                wenn stil/platz == /Oben { k = aktionen/länge - 1 - n. }
+                aid | Kennung = KennungNr(id; k).
+                ai | Interaktion = ego/Bediene(aid; { /deaktiviert = ¬*offen }).
+                wenn ai/geklickt { erg = G32(k). *offen = unwahr. ego/FordereFokus(id). ego/Animiert(). }
+                ## gestaffelt: die nächste am Knopf zuerst
+                sicht | D32 = Begrenze(auf * (1,0 + 0,15 * D32(aktionen/länge)) - 0,15 * D32(k); 0,0; 1,0).
+                f | Farbe = FarbeMischen(ego/Farbe(/FlächeErhöht); ego/Farbe(/FlächeGedämpft); ego/Schweben(aid; ai/schwebt)).
+                ego/MeldeZugang(aid; /Menüeintrag; aktionen[k]/name).
+                mit ego/Zeile({
+                    /kennung = aid; /interaktiv = *offen; /fokussierbar = *offen; /quer = /Mitte; /höhe = /Punkt(t/höhe_mittel); /abstand = 8,0;
+                    /innen = { /anfang = 14,0; /ende = 14,0 };
+                    /dekor = {
+                        /füllung = MitAlpha(f; sicht); /rand_farbe = MitAlpha(ego/Farbe(/RahmenLeise); sicht); /rand_breite = 1,0; /radius = t/höhe_mittel * 0,5; /ring = ai/Ring()
+                    }
+                })
+                {
+                    ego/Symbolblatt(aktionen[k]/symbol; 16,0; MitAlpha(ego/Farbe(/Vordergrund); sicht)).
+                    wenn aktionen[k]/name/länge > 0
+                    {
+                        ego/Textblatt(aktionen[k]/name; { /rolle = /Mittel; /größe = t/text_körper }; MitAlpha(ego/Farbe(/Vordergrund); sicht)).
+                    }
+                }
+            }
+        }
+        ergo erg.
+    }
+}
+
+## ---------------------------------------------------------------------------
+## 5. Hell, dunkel, System
+## ---------------------------------------------------------------------------
+
+##* Was der Benutzer für das Aussehen gewählt hat
+Modusvorliebe || variante(N8)
+{
+    Hell.
+    Dunkel.
+    ##* Wie im System eingestellt
+    System.
+}
+
+ModuswahlStil || schablone
+{
+    ##* Nur hell und dunkel zur Wahl
+    ohne_system | Bool.
+    deaktiviert | Bool.
+}
+
+impl Wieland
+{
+    ##* Hell, dunkel oder wie das System; die Wahl gilt sofort für die Palette. `vorliebe` hält das Programm, etwa in seinen
+    ##* Einstellungen. `wahr`, wenn sie sich geändert hat.
+    Moduswahl || (*ego; beschriftung | Text; vorliebe | *Modusvorliebe; stil | ModuswahlStil = {}) -> Bool
+    {
+        s | *Sprachtafel = ego/Sprache().
+        namen | [3]Text = {
+            Beschriftet(ego; s/modus_hell; »#hell«); Beschriftet(ego; s/modus_dunkel; »#dunkel«); Beschriftet(ego; s/modus_system; »#system«)
+        }.
+        symbole | [3]SymbolArt = { SymbolArt/Sonne; SymbolArt/Mond; SymbolArt/Bildschirm }.
+        n | N64 = 3.
+        wenn stil/ohne_system { n = 2. }
+        stand | G32 = 0.
+        weiche *vorliebe { /Hell => {} /Dunkel => { stand = 1. } /System => { stand = G32(n) - 1. } }
+        wenn stil/ohne_system ∧ *vorliebe == /System { stand = G32(N32(ego/palette/modus == /Dunkel)). }
+        wenn ¬ego/Segmentauswahl(beschriftung; namen[0..n]; &stand; { /symbole = symbole[0..n]; /deaktiviert = stil/deaktiviert }) { ergo unwahr. }
+        weiche stand
+        {
+            0 => { *vorliebe = /Hell. ego/palette/SetzeModus(/Hell). }
+            1 => { *vorliebe = /Dunkel. ego/palette/SetzeModus(/Dunkel). }
+            sonst =>
+            {
+                *vorliebe = /System.
+                modus | Farbmodus = /Hell.
+                wenn Fenster/SystemFarbschema() == /Dunkel { modus = /Dunkel. }
+                ego/palette/SetzeModus(modus).
+            }
+        }
+        ego/Animiert().
+        ergo wahr.
+    }
+
+    ##* Ein Symbolknopf, der zwischen hell und dunkel wechselt; `wahr`, wenn er gerade gewechselt hat
+    Modusknopf || (*ego; stil | KnopfStil = { /art = /Geist }) -> Bool
+    {
+        dunkel | Bool = ego/palette/modus == /Dunkel.
+        symbol | SymbolArt = /Mond.
+        wenn dunkel { symbol = /Sonne. }
+        wenn ¬ego/Symbolknopf(Beschriftet(ego; ego/Sprache()/modus_wechseln; »#modusknopf«); symbol; stil) { ergo unwahr. }
+        wenn dunkel { ego/palette/SetzeModus(/Hell). } sonst { ego/palette/SetzeModus(/Dunkel). }
+        ego/Animiert().
+        ergo wahr.
+    }
+}
+
+## ---------------------------------------------------------------------------
+## 6. Benutzermenü
+## ---------------------------------------------------------------------------
+
+##* Ob jemand erreichbar ist
+Erreichbarkeit || variante(N8)
+{
+    ##* Kein Punkt
+    Unbekannt.
+    Da.
+    Abwesend.
+    Beschäftigt.
+    Fort.
+}
+
+BenutzermenüStil || schablone
+{
+    ##* Eine gedämpfte Zeile unter dem Namen, etwa die Adresse
+    einzelheit | Text.
+    bild | Option[Texturkennung].
+    erreichbarkeit | Erreichbarkeit.
+    ##* Nur das Bild, für Kopfzeilen; sonst füllt die Zeile die Breite (Seitenleiste)
+    kompakt | Bool.
+    ##* Wo das Menü steht (Standard: darunter)
+    platz | Platzierung.
+    ##* Mindestbreite des Menüs in Punkten (0: 248)
+    breite | D32.
+}
+
+impl Wieland
+{
+    ##* Bild, Name und eine Zeile dazu, die das Kontomenü öffnen; das Menü beginnt mit denselben Angaben.
+    ##* `mit m |= ui/Benutzermenü(»Maja Sand«; { /einzelheit = »maja@example.org« }) { wenn m/Eintrag(»Abmelden«) { … } }`
+    Benutzermenü || (*ego; name | Text; stil | BenutzermenüStil = {}) -> Option[MenüRahmen]
+    {
+        t | *Farbtafel = ego/Maße().
+        b | Beschriftung = Beschriftung/Von(name).
+        id | Kennung = ego/Kennung(name).
+        menü | Kennung = ego/KennungAus(id; »menü«).
+        z | *MenüZustand = Zustand(ego; MenüZustand; ego/KennungAus(id; »menü-zustand«)).
+        ego/MenüFokusZurück(z).
+        i | Interaktion = ego/Bediene(id).
+        fläche | Farbe = MitAlpha(ego/Farbe(/Schweben); ego/Schweben(id; i/schwebt ∨ z/offen)).
+        ego/MeldeZugang(id; /Menüknopf; b/anzeige).
+        ego/MeldeKlappe(id; Zugangsstellung/Von(z/offen)).
+        k | Kastenstil = {
+            /art = /Zeile; /quer = /Mitte; /abstand = 10,0; /kennung = id; /interaktiv = wahr; /fokussierbar = wahr;
+            /dekor = { /füllung = fläche; /radius = t/radius_steuerung; /ring = i/Ring() }
+        }.
+        wenn stil/kompakt { k/innenabstand = 2,0. k/dekor/radius = 18,0. }
+        sonst { k/breite = /Füllen. k/innen = { /anfang = 8,0; /ende = 8,0; /oben = 6,0; /unten = 6,0 }. }
+        mit ego/Kasten(k)
+        {
+            ego/KopfbildMitStand(b/anzeige; 32,0; stil/bild; stil/erreichbarkeit).
+            wenn ¬stil/kompakt
+            {
+                ego/NameMitZeile(b/anzeige; stil/einzelheit).
+                ego/Symbolblatt(/WinkelObenUnten; 14,0; ego/Farbe(/TextGedämpft)).
+            }
+        }
+        neu | Bool = unwahr.
+        wenn ¬z/offen
+        {
+            wenn i/geklickt { ego/MenüÖffnen(z; ego/Öffnung()). neu = wahr. }
+            sonst wenn i/fokussiert ∧ ego/NimmTaste(/Runter) { ego/MenüÖffnen(z; /Tastatur). neu = wahr. }
+        }
+        wenn ¬z/offen
+        {
+            wenn ¬ego/Erreichbar(id) { ergo /Nichts. }
+            ergo ego/StummesMenü(z; menü).
+        }
+        anker | Rechteck = {}.
+        weiche ego/Vorbild(id) { /Etwas(a) => { anker = a. } /Nichts => { ergo /Nichts. } }
+        breite | D32 = stil/breite.
+        wenn breite <= 0,0 { breite = 248,0. }
+        erg | Option[MenüRahmen] = ego/MenüKasten(z; { /kennung = menü; /anker = anker; /platz = stil/platz; /modal = wahr; /breite = breite; /neu = neu }).
+        wenn erg != /Nichts
+        {
+            mit ego/Zeile({ /breite = /Füllen; /quer = /Mitte; /abstand = 10,0; /innen = { /anfang = 8,0; /ende = 8,0; /oben = 8,0; /unten = 8,0 } })
+            {
+                ego/KopfbildMitStand(b/anzeige; 36,0; stil/bild; stil/erreichbarkeit).
+                ego/NameMitZeile(b/anzeige; stil/einzelheit).
+            }
+            ego/Trennlinie().
+        }
+        ergo erg.
+    }
+
+    ## Ein Name und darunter eine gedämpfte Zeile, beides gekürzt
+    NameMitZeile || (*ego; name | Text; zeile | Text)
+    {
+        t | *Farbtafel = ego/Maße().
+        mit ego/Spalte({ /breite = /Füllen })
+        {
+            ego/Textblatt(name; { /rolle = /Mittel; /größe = t/text_körper; /ellipsis = wahr }; ego/Farbe(/Vordergrund); { /breite = /Füllen }).
+            wenn zeile/länge > 0 { ego/Textblatt(zeile; { /größe = t/text_sm; /ellipsis = wahr }; ego/Farbe(/TextSekundär); { /breite = /Füllen }). }
+        }
+    }
+
+    ##* Ein `Kopfbild` mit einem Punkt am Rand, der sagt, ob jemand erreichbar ist
+    KopfbildMitStand || (*ego; name | Text; größe | D32; bild | Option[Texturkennung]; stand | Erreichbarkeit)
+    {
+        wenn stand == /Unbekannt { ego/Kopfbild(name; größe; bild). ergo. }
+        farbe | FarbToken = weiche stand { /Da => /Erfolg. /Abwesend => /Warnung. /Beschäftigt => /Gefahr. sonst => /TextGedämpft. }.
+        mit ego/Stapel({ /breite = /Punkt(größe); /höhe = /Punkt(größe) })
+        {
+            ego/Kopfbild(name; größe; bild).
+            punkt | D32 = Max(größe * 0,3; 8,0).
+            maler |= MalerAus(ego; (z | *Zeichner; r | Rechteck) mit (punkt; farbe = ego/Farbe(farbe); grund = ego/Farbe(/Fläche); rnl = ego/IstRnl())
+            {
+                x | D32 = r/Rechts() - punkt * 0,5.
+                wenn rnl { x = r/x + punkt * 0,5. }
+                z/Kreis(x; r/Unten() - punkt * 0,5; punkt * 0,5 + 1,5; grund).
+                z/Kreis(x; r/Unten() - punkt * 0,5; punkt * 0,5; farbe).
+            }).
+            ego/Blatt({ /breite = /Füllen; /höhe = /Füllen; /maler = /Etwas(maler) }).
+        }
+    }
+}
+
+## ---------------------------------------------------------------------------
+## 7. Wischzeile
+## ---------------------------------------------------------------------------
+
+##* Eine Aktion hinter einer Wischzeile
+Wischaktion || schablone
+{
+    symbol | SymbolArt.
+    name | Text.
+    farbe | Farbton.
+}
+
+##* Welche Aktion gewählt wurde: Seite und Nummer in ihrem Feld
+Wischwahl || variante
+{
+    Keine.
+    Anfang | N32.
+    Ende | N32.
+}
+
+WischZustand || schablone
+{
+    ##* Verschiebung in Punkten: positiv zeigt die Aktionen am Anfang, negativ die am Ende
+    lage | Feder.
+    start | D32.
+    zieht | Bool.
+    bereit | Bool.
+}
+
+## Breite einer Aktion hinter der Zeile, in Punkten
+WISCH_BREITE || 72,0.
+
+##* Eine offene Wischzeile; `Beende` schließt ihre beiden Kästen
+WischRahmen || schablone
+{
+    ui | *Wieland.
+}
+
+impl MitRahmen für WischRahmen
+{
+    Beende || (*ego)
+    {
+        ego/ui/anordnung/Schließe().
+        ego/ui/anordnung/Schließe().
+    }
+}
+
+impl Wieland
+{
+    ##* Eine Zeile, die sich zur Seite ziehen lässt und dahinter Aktionen zeigt, etwa Archivieren oder Löschen. Über die Hälfte
+    ##* der Aktionen gezogen bleibt sie offen, über 60 % der Zeile löst sie die erste aus. `wahl` meldet sie im Einzelbild der Wahl.
+    ##* Mit der Tastatur: Entf löst die erste am Ende aus, Umschalt+F10 zeigt die Aktionen.
+    ##*
+    ##*     ende | [1]Wischaktion = { { /symbol = /Papierkorb; /name = »Löschen«; /farbe = /Gefahr } }.
+    ##*     mit ui/Wischzeile(»mail-42«; &wahl; {}; ende) { ui/Text(betreff). }
+    Wischzeile || (*ego; beschriftung | Text; wahl | *Wischwahl; anfang | []Wischaktion; ende | []Wischaktion) -> WischRahmen
+    {
+        t | *Farbtafel = ego/Maße().
+        id | Kennung = ego/Kennung(beschriftung).
+        z | *WischZustand = Zustand(ego; WischZustand; ego/KennungAus(id; »wisch«)).
+        wenn ¬z/bereit { z/lage = Feder/Sanft(0,0). z/bereit = wahr. }
+        *wahl = /Keine.
+        i | Interaktion = ego/Interagiere(id).
+        breite | D32 = 0,0.
+        weiche ego/Vorbild(id) { /Etwas(r) => { breite = r/breite. } /Nichts => {} }
+        vorn | D32 = WISCH_BREITE * D32(anfang/länge).
+        hinten | D32 = WISCH_BREITE * D32(ende/länge).
+        ## von rechts nach links liegen die Aktionen am Anfang rechts
+        richtung | D32 = 1,0.
+        wenn ego/IstRnl() { richtung = -1,0. }
+        wenn i/ziehen ∧ (z/zieht ∨ Abs(i/zieh_dx) > Abs(i/zieh_dy))
+        {
+            wenn ¬z/zieht { z/start = z/lage/wert. z/zieht = wahr. }
+            l | D32 = z/start + i/zieh_dx * richtung.
+            wenn vorn == 0,0 { l = Min(l; 0,0). }
+            wenn hinten == 0,0 { l = Max(l; 0,0). }
+            z/lage = Feder/Sanft(l).
+        }
+        sonst wenn z/zieht
+        {
+            z/zieht = unwahr.
+            l | D32 = z/lage/wert.
+            wenn l > breite * 0,6 ∧ vorn > 0,0 { *wahl = /Anfang(0). z/lage/ziel = 0,0. }
+            sonst wenn l < breite * -0,6 ∧ hinten > 0,0 { *wahl = /Ende(0). z/lage/ziel = 0,0. }
+            sonst wenn l > vorn * 0,5 ∧ vorn > 0,0 { z/lage/ziel = vorn. }
+            sonst wenn l < hinten * -0,5 ∧ hinten > 0,0 { z/lage/ziel = 0,0 - hinten. }
+            sonst { z/lage/ziel = 0,0. }
+        }
+        sonst wenn z/lage/ziel != 0,0 ∧ ego/eingabe/drücke_links > 0
+        {
+            ## ein Druck auf die Zeile oder daneben schließt sie, einer auf eine Aktion nicht
+            auf_aktion | Bool = unwahr.
+            für k | 0..anfang/länge { ai | Interaktion = ego/Interagiere(KennungNr(id; k)). wenn ai/schwebt { auf_aktion = wahr. } }
+            für k | 0..ende/länge { ai | Interaktion = ego/Interagiere(KennungNr(id; 100 + k)). wenn ai/schwebt { auf_aktion = wahr. } }
+            wenn ¬auf_aktion { z/lage/ziel = 0,0. }
+        }
+        wenn i/fokussiert
+        {
+            wenn hinten > 0,0 ∧ ego/NimmTaste(/Entfernen) { *wahl = /Ende(0). }
+            sonst wenn ego/NimmKürzel({ /taste = /F10; /umschalt = wahr })
+            {
+                wenn z/lage/ziel != 0,0 { z/lage/ziel = 0,0. }
+                sonst wenn hinten > 0,0 { z/lage/ziel = 0,0 - hinten. }
+                sonst { z/lage/ziel = vorn. }
+            }
+        }
+        wenn ¬z/zieht ∧ z/lage/Schritt(ego/delta; ego/palette/Bewegung()) { ego/Animiert(). }
+        lage | D32 = z/lage/wert.
+        ego/anordnung/Öffne({ /art = /Stapel; /breite = /Füllen; /beschneiden = wahr }).
+        ## die Aktionen dahinter
+        wenn Abs(lage) > 0,5
+        {
+            seite | []Wischaktion = ende.
+            versatz | N64 = 100.
+            haupt | Hauptlage = /Ende.
+            wenn lage > 0,0 { seite = anfang. versatz = 0. haupt = /Anfang. }
+            mit ego/Zeile({ /breite = /Füllen; /höhe = /Füllen; /haupt = haupt })
+            {
+                für k | 0..seite/länge
+                {
+                    aid | Kennung = KennungNr(id; versatz + k).
+                    ai | Interaktion = ego/Bediene(aid).
+                    wenn ai/geklickt
+                    {
+                        wenn versatz == 0 { *wahl = /Anfang(N32(k)). } sonst { *wahl = /Ende(N32(k)). }
+                        z/lage/ziel = 0,0.
+                        ego/Animiert().
+                    }
+                    farbe | Farbe = ego/Farbe(FarbtonToken(seite[k]/farbe)).
+                    schrift | Farbe = SchriftAuf(farbe).
+                    ego/MeldeZugang(aid; /Knopf; seite[k]/name).
+                    stück | Kastenstil = {
+                        /art = /Spalte; /haupt = /Mitte; /quer = /Mitte; /abstand = 2,0; /breite = /Punkt(Abs(lage) : D32(seite/länge)); /höhe = /Füllen;
+                        /kennung = aid; /interaktiv = wahr; /fokussierbar = z/lage/ziel != 0,0; /beschneiden = wahr;
+                        /dekor = { /füllung = farbe; /rand_farbe = schrift }
+                    }.
+                    wenn ai/fokus_sichtbar { stück/dekor/rand_breite = 2,0. }
+                    mit ego/Kasten(stück)
+                    {
+                        ego/Symbolblatt(seite[k]/symbol; 16,0; schrift).
+                        ego/Textblatt(seite[k]/name; { /rolle = /Mittel; /größe = t/text_xs }; schrift).
+                    }
+                }
+            }
+        }
+        dekor | Dekor = { /füllung = ego/Farbe(/Fläche) }.
+        wenn i/fokus_sichtbar { dekor/rand_farbe = ego/Farbe(/Fokusring). dekor/rand_breite = 2,0. }
+        ego/MeldeZugang(id; /Zeile; »«).
+        ego/anordnung/Öffne({
+            /art = /Zeile; /quer = /Mitte; /breite = /Füllen; /min_höhe = t/höhe_groß; /abstand = 10,0; /innen = { /anfang = 12,0; /ende = 12,0; /oben = 8,0; /unten = 8,0 };
+            /außen = { /anfang = lage; /ende = 0,0 - lage }; /kennung = id; /interaktiv = wahr; /fokussierbar = wahr; /dekor = dekor
+        }).
+        ergo { /ui = ego }.
+    }
+}

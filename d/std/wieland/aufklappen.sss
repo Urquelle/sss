@@ -1,0 +1,537 @@
+## Standardmodul: Wieland — Aufklappen und Verhüllen (k/wieland.md 16, Ausbaustufe 9)
+##
+## Teil von `std/wieland.sss`. Einbinden mit:  #import "std/wieland.sss".
+##
+## Was erst auf Wunsch zu sehen ist: `Schwebekarte` (Vorschau beim Verweilen), `Rückfrage` (kleine Frage am Knopf), `Kürztext`
+## (langer Text mit »Mehr anzeigen«), `Klappkarte`, `Inhaltsverzeichnis` (folgt dem Lesen) und `Schleier` (verdeckt Vertrauliches).
+##
+##     wenn ui/Knopf(»Zweig löschen«) { frage = wahr. }
+##     wenn ui/Rückfrage(ui/Kennung(»Zweig löschen«); &frage; »Zweig wirklich löschen?«; { /gefahr = wahr }) { Löschen(). }
+
+#lade "einblendung.sss"
+#lade "gespräch.sss"
+#import "std/kern.sss".
+#import "std/mathe.sss".
+
+## ---------------------------------------------------------------------------
+## 1. Schwebekarte und Rückfrage
+## ---------------------------------------------------------------------------
+
+SchwebekartenStil || schablone
+{
+    ##* Breite in Punkten (0: 280)
+    breite | D32.
+    ##* Wo sie am Anker steht (Standard: darunter)
+    platz | Platzierung.
+    ##* So viele Sekunden muss der Zeiger ruhen (0: 0,45)
+    verzögerung | D32.
+}
+
+Schwebezustand || schablone
+{
+    offen | Bool.
+    ##* Seit wann der Zeiger da ist oder weg ist
+    seit | D64.
+    ##* Der Zeiger ist auf dem Anker oder der Karte
+    da | Bool.
+    ##* Weggedrückt: erst wieder, wenn Zeiger und Fokus einmal weg waren
+    zu | Bool.
+}
+
+## So lange bleibt eine Schwebekarte offen, wenn der Zeiger die Lücke zu ihr überquert
+SCHWEBE_FRIST || 0,2.
+
+RückfrageStil || schablone
+{
+    ##* Ein Satz unter der Frage
+    beschreibung | Text.
+    ##* Beschriftung der Knöpfe (leer: »Bestätigen« und »Abbrechen«)
+    ja, nein | Text.
+    ##* Der Knopf zum Bestätigen ist rot
+    gefahr | Bool.
+    platz | Platzierung.
+}
+
+Rückfragezustand || schablone
+{
+    war_offen | Bool.
+}
+
+impl Wieland
+{
+    ##* Eine Vorschau, die aufgeht, wenn der Zeiger auf `anker` ruht oder der Fokus dort sichtbar steht, und offen bleibt,
+    ##* solange der Zeiger auf Anker oder Karte ist. Ein Klick auf den Anker und Escape schließen sie. Der Block läuft nur,
+    ##* solange sie zu sehen ist; was darin steht, muss auch anders erreichbar sein.
+    ##* `mit ui/Schwebekarte(ui/Kennung(»@jonas«)) { ui/Kopfbild(»Jonas Berg«; 44,0). }`
+    Schwebekarte || (*ego; anker | Kennung; stil | SchwebekartenStil = {}) -> Option[Kastenrahmen]
+    {
+        id | Kennung = ego/KennungAus(anker; »schwebekarte«).
+        z | *Schwebezustand = Zustand(ego; Schwebezustand; ego/KennungAus(id; »zustand«)).
+        verzögerung | D32 = stil/verzögerung.
+        wenn verzögerung <= 0,0 { verzögerung = 0,45. }
+        i | Interaktion = ego/Interagiere(anker).
+        da | Bool = i/schwebt ∨ i/fokus_sichtbar.
+        wenn z/offen
+        {
+            weiche ego/Vorbild(id) { /Etwas(r) => { wenn ego/eingabe/zeiger_da ∧ r/Enthält(ego/MausX(); ego/MausY()) { da = wahr. } } /Nichts => {} }
+        }
+        wenn da != z/da { z/da = da. z/seit = ego/zeit. }
+        wenn ¬da { z/zu = unwahr. }
+        wenn i/geklickt ∨ i/gedrückt ∨ (z/offen ∧ ego/NimmEscape(id)) { z/offen = unwahr. z/zu = wahr. }
+        rest | D32 = -D32(ego/zeit - z/seit).
+        wenn da { rest += verzögerung. } sonst { rest += SCHWEBE_FRIST. }
+        wenn da != z/offen ∧ ¬(da ∧ z/zu)
+        {
+            wenn rest <= 0,0 { z/offen = da. ego/Animiert(). } sonst { ego/WeckeNach(rest). }
+        }
+        wenn ¬z/offen { ergo /Nichts. }
+        platz | Rechteck = {}.
+        weiche ego/Vorbild(anker) { /Etwas(r) => { platz = r. } /Nichts => { z/offen = unwahr. ergo /Nichts. } }
+        breite | D32 = stil/breite.
+        wenn breite <= 0,0 { breite = 280,0. }
+        ego/MeldeSchicht(id; /Auswahl).
+        ego/anordnung/Öffne({
+            /art = /Spalte; /ebene = /Schwebend; /platz = stil/platz; /anker = platz; /anker_abstand = 6,0; /breite = /Punkt(breite); /innenabstand = 14,0; /abstand = 8,0;
+            /interaktiv = wahr; /kennung = id;
+            /dekor = { /füllung = ego/Farbe(/FlächeErhöht); /rand_farbe = ego/Farbe(/RahmenLeise); /rand_breite = 1,0; /radius = ego/Maße()/radius_feld; /erhebung = /Schwebend }
+        }).
+        ergo /Etwas({ /ui = ego }).
+    }
+
+    ##* Eine kleine Frage am Knopf `anker`, der sie geöffnet hat, solange `offen` wahr ist. Der Fokus geht auf den Knopf zum
+    ##* Bestätigen; Abbrechen, Escape und ein Klick daneben schließen sie. `wahr` genau einmal, wenn bestätigt wurde. In jedem
+    ##* Einzelbild nach dem Knopf rufen, nicht in seinem `wenn`.
+    Rückfrage || (*ego; anker | Kennung; offen | *Bool; frage | Text; stil | RückfrageStil = {}) -> Bool
+    {
+        z | *Rückfragezustand = Zustand(ego; Rückfragezustand; ego/KennungAus(anker; »rückfrage«)).
+        neu | Bool = *offen ∧ ¬z/war_offen.
+        z/war_offen = *offen.
+        erg | Bool = unwahr.
+        t | *Farbtafel = ego/Maße().
+        ja_id | Kennung = ego/KennungAus(anker; »ja«).
+        nein_id | Kennung = ego/KennungAus(anker; »nein«).
+        mit ego/Aufklappfenster(anker; offen; { /breite = 290,0; /platz = stil/platz; /innenabstand = 14,0; /abstand = 6,0 })
+        {
+            ego/Textblatt(frage; { /rolle = /Mittel; /größe = t/text_körper; /umbruch = wahr }; ego/Farbe(/Vordergrund); { /breite = /Füllen }).
+            wenn stil/beschreibung/länge > 0
+            {
+                ego/Textblatt(stil/beschreibung; { /größe = t/text_sm; /umbruch = wahr }; ego/Farbe(/TextSekundär); { /breite = /Füllen }).
+            }
+            ja | Text = stil/ja.
+            wenn ja/länge == 0 { ja = ego/Sprache()/bestätigen. }
+            nein | Text = stil/nein.
+            wenn nein/länge == 0 { nein = ego/Sprache()/abbrechen. }
+            mit ego/Zeile({ /breite = /Füllen; /haupt = /Ende; /abstand = 8,0; /innen = { /oben = 6,0 } })
+            {
+                ni | Interaktion = ego/KnopfKern(nein_id; nein; { /größe = /Klein }).
+                ego/MeldeZugang(nein_id; /Knopf; nein).
+                art | Knopfart = /Primär.
+                wenn stil/gefahr { art = /Gefahr. }
+                ji | Interaktion = ego/KnopfKern(ja_id; ja; { /größe = /Klein; /art = art }).
+                ego/MeldeZugang(ja_id; /Knopf; ja).
+                wenn ji/geklickt { erg = wahr. }
+                wenn ni/geklickt ∨ ji/geklickt
+                {
+                    *offen = unwahr.
+                    z/war_offen = unwahr.
+                    ego/FordereFokus(anker).
+                    ego/Animiert().
+                }
+            }
+            wenn neu { ego/FordereFokus(ja_id). ego/SageAn(frage). }
+        }
+        ergo erg.
+    }
+}
+
+## ---------------------------------------------------------------------------
+## 2. Kürztext und Klappkarte
+## ---------------------------------------------------------------------------
+
+KürztextStil || schablone
+{
+    ##* So viele Zeilen sind zu sehen (0: 3)
+    zeilen | N32.
+    ##* Schriftgröße in Punkten (0: Fließtext)
+    größe | D32.
+    ##* Die Farbe hinter dem Text, in die er unten ausläuft
+    grund | FarbToken = /Fläche.
+}
+
+KlappkartenStil || schablone
+{
+    ##* Eine gedämpfte Zeile unter dem Titel
+    beschreibung | Text.
+    symbol | Option[SymbolArt].
+    abzeichen | Abzeichenangabe.
+    deaktiviert | Bool.
+}
+
+##* Der offene Inhalt einer Klappkarte
+KlappkartenRahmen || schablone
+{
+    ui | *Wieland.
+}
+
+impl MitRahmen für KlappkartenRahmen
+{
+    Beende || (*ego)
+    {
+        ## Inhalt, die zwei Kästen des Faltkörpers und die Karte
+        für 0..4 { ego/ui/anordnung/Schließe(). }
+    }
+}
+
+impl Wieland
+{
+    ##* Langer Text, auf ein paar Zeilen gekürzt, der unten ausläuft; »Mehr anzeigen« klappt ihn auf. Passt er, bleibt der Knopf weg.
+    Kürztext || (*ego; kennung | Text; text | Text; stil | KürztextStil = {})
+    {
+        t | *Farbtafel = ego/Maße().
+        id | Kennung = ego/Kennung(kennung).
+        kopf | Kennung = ego/KennungAus(id; »knopf«).
+        offen | *Bool = Zustand(ego; Bool; ego/KennungAus(id; »offen«)).
+        zeilen | N32 = stil/zeilen.
+        wenn zeilen == 0 { zeilen = 3. }
+        größe | D32 = stil/größe.
+        wenn größe <= 0,0 { größe = t/text_körper. }
+        ts | Textstil = { /größe = größe; /umbruch = wahr }.
+        breite | D32 = 0,0.
+        weiche ego/Vorbild(id) { /Etwas(r) => { breite = r/breite. } /Nichts => {} }
+        *; zeile |= ego/Schriften()/Maß(»Ag«; &ts; ego/skalierung).
+        voll | D32 = zeile * D32(zeilen).
+        kurz | D32 = voll.
+        wenn breite > 0,0
+        {
+            *; h |= ego/Schriften()/Maß(text; &ts; ego/skalierung; breite).
+            voll = h.
+            kurz = Min(kurz; h).
+        }
+        sonst { ego/Animiert(). }
+        ziel | D32 = kurz.
+        wenn *offen { ziel = voll. }
+        höhe | D32 = Begrenze(FederZu(ego; ego/KennungAus(id; »höhe«); ziel); 0,0; Max(voll; kurz)).
+        mit ego/Spalte({ /breite = /Füllen; /abstand = 4,0; /quer = /Anfang })
+        {
+            mit ego/Stapel({ /breite = /Füllen; /höhe = /Punkt(höhe); /beschneiden = wahr; /kennung = id })
+            {
+                ego/Textblatt(text; ts; ego/Farbe(/Vordergrund); { /breite = /Füllen }).
+                wenn höhe < voll - 0,5
+                {
+                    maler |= MalerAus(ego; (z | *Zeichner; r | Rechteck) mit (farbe = ego/Farbe(stil/grund); band = Min(zeile * 1,5; höhe))
+                    {
+                        oben | D32 = r/Unten() - band.
+                        ecken | [4]Vek2 = { { /x = r/x; /y = oben }; { /x = r/Rechts(); /y = oben }; { /x = r/Rechts(); /y = r/Unten() }; { /x = r/x; /y = r/Unten() } }.
+                        klar | Farbe = MitAlpha(farbe; 0,0).
+                        farben | [4]Farbe = { klar; klar; farbe; farbe }.
+                        z/FreiesViereck(ecken; farben).
+                    }).
+                    ego/Blatt({ /breite = /Füllen; /höhe = /Punkt(höhe); /maler = /Etwas(maler) }).
+                }
+            }
+            wenn voll > kurz + 0,5
+            {
+                wort | Text = ego/Sprache()/mehr_anzeigen.
+                wenn *offen { wort = ego/Sprache()/weniger_anzeigen. }
+                i | Interaktion = ego/Bediene(kopf).
+                ego/MeldeZugang(kopf; /Knopf; wort).
+                ego/MeldeKlappe(kopf; Zugangsstellung/Von(*offen)).
+                wenn i/geklickt { *offen = ¬*offen. ego/Animiert(). }
+                farbe | Farbe = FarbeMischen(ego/Farbe(/AkzentText); ego/Farbe(/Vordergrund); ego/Schweben(kopf; i/schwebt)).
+                mit ego/Zeile({ /kennung = kopf; /interaktiv = wahr; /fokussierbar = wahr; /quer = /Mitte; /min_höhe = ZIEL_MIN; /dekor = { /radius = 4,0; /ring = i/Ring() } })
+                {
+                    ego/Textblatt(wort; { /rolle = /Mittel; /größe = t/text_sm }; farbe).
+                }
+            }
+        }
+    }
+
+    ##* Eine Karte, die sich öffnet und Einzelheiten zeigt; `offen` gehört dem Programm. Der Block läuft, solange sie offen ist
+    ##* oder sich noch schließt.
+    ##* `mit ui/Klappkarte(»Abrechnung«; &offen; { /beschreibung = »Tarif Pro« }) { … }`
+    Klappkarte || (*ego; beschriftung | Text; offen | *Bool; stil | KlappkartenStil = {}) -> Option[KlappkartenRahmen]
+    {
+        t | *Farbtafel = ego/Maße().
+        b | Beschriftung = Beschriftung/Von(beschriftung).
+        id | Kennung = ego/Kennung(beschriftung).
+        i | Interaktion = ego/Bediene(id; { /deaktiviert = stil/deaktiviert }).
+        wenn i/geklickt { *offen = ¬*offen. ego/Animiert(). }
+        sicht | D32 = 1,0.
+        wenn stil/deaktiviert { sicht = 0,5. }
+        ego/anordnung/Öffne({
+            /art = /Spalte; /breite = /Füllen;
+            /dekor = { /füllung = ego/Farbe(/Fläche); /rand_farbe = ego/Farbe(/Rahmen); /rand_breite = 1,0; /radius = t/radius_fläche }
+        }).
+        ego/MeldeZugang(id; /Knopf; b/anzeige).
+        ego/MeldeKlappe(id; Zugangsstellung/Von(*offen)).
+        mit ego/Zeile({
+            /breite = /Füllen; /quer = /Mitte; /abstand = 12,0; /innenabstand = 14,0; /kennung = id; /interaktiv = ¬stil/deaktiviert; /fokussierbar = ¬stil/deaktiviert;
+            /dekor = { /füllung = MitAlpha(ego/Farbe(/Schweben); ego/Schweben(id; i/schwebt)); /radius = t/radius_fläche; /ring = i/Ring() }
+        })
+        {
+            weiche stil/symbol { /Etwas(s) => { ego/Symbolblatt(s; 18,0; MitAlpha(ego/Farbe(/TextSekundär); sicht)). } /Nichts => {} }
+            mit ego/Spalte({ /breite = /Füllen; /abstand = 2,0 })
+            {
+                ego/Textblatt(b/anzeige; { /rolle = /Mittel; /größe = t/text_körper; /ellipsis = wahr }; MitAlpha(ego/Farbe(/Vordergrund); sicht); { /breite = /Füllen }).
+                wenn stil/beschreibung/länge > 0
+                {
+                    ego/Textblatt(stil/beschreibung; { /größe = t/text_sm; /ellipsis = wahr }; MitAlpha(ego/Farbe(/TextSekundär); sicht); { /breite = /Füllen }).
+                }
+            }
+            ego/Abzeichenblatt(stil/abzeichen; { /deaktiviert = stil/deaktiviert }).
+            winkel | SymbolArt = /WinkelUnten.
+            wenn *offen { winkel = /WinkelOben. }
+            ego/Symbolblatt(winkel; 16,0; MitAlpha(ego/Farbe(/TextGedämpft); sicht)).
+        }
+        stellung | Klappstellung = /Zu.
+        wenn *offen { stellung = /Offen. }
+        wenn ego/Faltkörper(ego/KennungAus(id; »falten«); stellung) == /Nichts
+        {
+            ego/anordnung/Schließe().
+            ergo /Nichts.
+        }
+        ego/anordnung/Öffne({ /art = /Spalte; /breite = /Füllen; /abstand = 8,0; /innen = { /anfang = 14,0; /ende = 14,0; /unten = 14,0 } }).
+        ergo /Etwas({ /ui = ego }).
+    }
+}
+
+## ---------------------------------------------------------------------------
+## 3. Inhaltsverzeichnis
+## ---------------------------------------------------------------------------
+
+##* Ein Eintrag im Inhaltsverzeichnis: `ziel` ist die Kennung, mit der `ui/Sprungmarke` den Abschnitt markiert
+Inhaltseintrag || schablone
+{
+    titel | Text.
+    ziel | Kennung.
+    ##* Einrückung, 0 bis 4
+    stufe | N32.
+}
+
+Verzeichniszustand || schablone
+{
+    ##* Der angeklickte Eintrag und wohin er blättert: er gilt, bis der Leser selbst weiterblättert
+    geklickt | G32 = -1.
+    nach | D32.
+}
+
+impl Wieland
+{
+    ##* Eine unsichtbare Marke vor einem Abschnitt, zu der ein `Inhaltsverzeichnis` springt: `ui/Sprungmarke(ui/Kennung(»einbau«))`
+    Sprungmarke || (*ego; kennung | Kennung)
+    {
+        ego/Blatt({ /breite = /Punkt(1,0); /höhe = /Punkt(0,0); /kennung = kennung }).
+    }
+
+    ##* Die Abschnitte eines Blätterbereichs, die dem Lesen folgen: Der letzte, dessen `Sprungmarke` die oberen 30 % erreicht hat,
+    ##* ist hervorgehoben. Ein Klick blättert weich dorthin. Liefert die Nummer des aktuellen Abschnitts oder -1.
+    ##* `bereich` ist die Kennung des Blätterbereichs.
+    Inhaltsverzeichnis || (*ego; beschriftung | Text; bereich | Kennung; einträge | []Inhaltseintrag) -> G32
+    {
+        t | *Farbtafel = ego/Maße().
+        basis | Kennung = ego/Kennung(beschriftung).
+        z | *Verzeichniszustand = Zustand(ego; Verzeichniszustand; ego/KennungAus(basis; »verzeichnis«)).
+        s | *Blätterzustand = Zustand(ego; Blätterzustand; bereich).
+        aktuell | G32 = -1.
+        sicht | Rechteck = {}.
+        weiche ego/Vorbild(bereich) { /Etwas(r) => { sicht = r. } /Nichts => { ego/Animiert(). } }
+        für k | 0..einträge/länge
+        {
+            weiche ego/Vorbild(einträge[k]/ziel) { /Etwas(r) => { wenn r/y <= sicht/y + sicht/höhe * 0,3 ∨ k == 0 { aktuell = G32(k). } } /Nichts => {} }
+        }
+        ## ganz unten kommt der letzte Abschnitt sonst nie an die Reihe
+        wenn s/max > 0,0 ∧ s/y >= s/max - 1,0 { aktuell = G32(einträge/länge) - 1. }
+        wenn s/max <= 0,0 ∧ einträge/länge > 0 { aktuell = 0. }
+        wenn z/geklickt >= 0
+        {
+            wenn s/rest_y != 0,0 ∨ Abs(s/y - z/nach) < 1,0 { aktuell = z/geklickt. } sonst { z/geklickt = -1. }
+        }
+        marke | Rechteck = {}.
+        wenn aktuell >= 0
+        {
+            weiche ego/Relativ(KennungNr(basis; N64(aktuell)); basis)
+            {
+                /Etwas(r) => { marke = { /y = FederZu(ego; ego/KennungAus(basis; »y«); r/y); /höhe = FederZu(ego; ego/KennungAus(basis; »h«); r/höhe) }. }
+                /Nichts => { ego/Animiert(). }
+            }
+        }
+        maler |= MalerAus(ego; (z | *Zeichner; r | Rechteck) mit (marke; linie = ego/Farbe(/RahmenLeise); an = ego/Farbe(/AkzentText); rnl = ego/IstRnl())
+        {
+            x | D32 = r/x.
+            wenn rnl { x = r/Rechts() - 2,0. }
+            z/RundRechteck({ /x = x; /y = r/y; /breite = 2,0; /höhe = r/höhe }; 1,0; linie).
+            wenn marke/höhe > 0,0 { z/RundRechteck({ /x = x; /y = r/y + marke/y; /breite = 2,0; /höhe = marke/höhe }; 1,0; an). }
+        }).
+        ego/MeldeZugang(basis; /Gruppe; beschriftung).
+        mit ego/Spalte({ /breite = /Füllen; /kennung = basis; /gruppe = /Senkrecht; /maler = /Etwas(maler) })
+        {
+            für k | 0..einträge/länge
+            {
+                id | Kennung = KennungNr(basis; k).
+                dran | Bool = aktuell == G32(k).
+                i | Interaktion = ego/Bediene(id).
+                wenn i/geklickt
+                {
+                    weiche ego/Vorbild(einträge[k]/ziel)
+                    {
+                        /Etwas(r) =>
+                        {
+                            weg | D32 = r/y - sicht/y - 8,0 - s/rest_y.
+                            z/geklickt = G32(k).
+                            z/nach = Begrenze(s/y + r/y - sicht/y - 8,0; 0,0; s/max).
+                            ego/BlättereWeich(s; /Senkrecht; weg).
+                            aktuell = G32(k).
+                            ego/Animiert().
+                        }
+                        /Nichts => {}
+                    }
+                }
+                farbe | Farbe = FarbeMischen(ego/Farbe(/TextSekundär); ego/Farbe(/Vordergrund); ego/Schweben(id; i/schwebt)).
+                rolle | Schriftrolle = {}.
+                wenn dran { farbe = ego/Farbe(/AkzentText). rolle = /Mittel. }
+                ego/MeldeZugang(id; /Verweis; einträge[k]/titel).
+                ego/MeldeStellung(id; Zugangsstellung/Von(dran)).
+                mit ego/Zeile({
+                    /breite = /Füllen; /quer = /Mitte; /min_höhe = 28,0; /kennung = id; /interaktiv = wahr; /fokussierbar = wahr; /gewählt = Schaltstellung/Von(dran);
+                    /innen = { /anfang = 14,0 + 12,0 * D32(Min(einträge[k]/stufe; 4)); /ende = 8,0 }; /dekor = { /radius = 4,0; /ring = i/Ring() }
+                }) { ego/Textblatt(einträge[k]/titel; { /rolle = rolle; /größe = t/text_sm; /ellipsis = wahr }; farbe; { /breite = /Füllen }). }
+            }
+        }
+        ergo aktuell.
+    }
+}
+
+## ---------------------------------------------------------------------------
+## 4. Schleier
+## ---------------------------------------------------------------------------
+
+SchleierStil || schablone
+{
+    ##* Steht in der Mitte, etwa »Vertrauliches Bild«
+    text | Text.
+    ##* Kleiner darunter, etwa »Zum Zeigen klicken«
+    hinweis | Text.
+    ##* Ein Klick auf den gezeigten Inhalt verdeckt ihn wieder
+    umschaltbar | Bool.
+    ##* Rundung der Ecken in Punkten
+    radius | D32.
+    ##* Grundfarbe des Schleiers
+    farbe | FarbToken = /FlächeGedämpft.
+}
+
+##* Ein Schleier über dem, was im Block entsteht
+SchleierRahmen || schablone
+{
+    ui | *Wieland.
+    kennung | Kennung.
+    stil | SchleierStil.
+    ##* Wie dicht er ist, 0 bis 1
+    dichte | D32.
+    ##* Der erste Knoten des Inhalts und wie viele Zugangstexte davor stehen
+    erster, texte | N64.
+    ring | Farbe.
+}
+
+impl MitRahmen für SchleierRahmen
+{
+    Beende || (*ego)
+    {
+        ui | *Wieland = ego/ui.
+        wenn ego/dichte > 0,0
+        {
+            ## verdeckt nimmt der Inhalt weder Klicks noch Fokus, und ein Bildschirmleser liest ihn nicht vor
+            für k | ego/erster..ui/anordnung/knoten/länge
+            {
+                n | *Knoten = &ui/anordnung/knoten[k].
+                n/stil/interaktiv = unwahr.
+                n/stil/fokussierbar = unwahr.
+            }
+            ui/zugangstexte/länge = Min(ui/zugangstexte/länge; ego/texte).
+            zeit | D32 = 0,0.
+            wenn ¬ui/palette/reduzierte_bewegung
+            {
+                ## zwölf Schritte in der Sekunde reichen für das Flimmern
+                schritt | D64 = Boden(ui/zeit * 12,0).
+                zeit = D32((schritt - Boden(schritt : 49152,0) * 49152,0) : 12,0).
+                ui/WeckeNach(0,084).
+            }
+            grund | Farbe = ui/Farbe(ego/stil/farbe).
+            maler |= MalerAus(ui; (z | *Zeichner; r | Rechteck) mit (
+                dichte = ego/dichte; zeit; radius = ego/stil/radius; grund; punkte = FarbeMischen(grund; ui/Farbe(/Vordergrund); 0,22); ring = ego/ring)
+            {
+                z/RasterungEcken(r; radius; radius; radius; radius; dichte; grund; 2,0).
+                feld | D32 = Max(Max(r/breite; r/höhe) : 24,0; 16,0).
+                feld = Decke(feld : 16,0) * 16,0.
+                mit z/Beschneide(r)
+                {
+                    y | D32 = 0,0.
+                    solange y < r/höhe
+                    {
+                        x | D32 = 0,0.
+                        solange x < r/breite
+                        {
+                            ## langsam wandernde Wolken aus drei Wellen
+                            w | D32 = Sin(x * 0,031 + zeit * 0,9) + Sin(y * 0,043 - zeit * 0,7) + Sin((x + y) * 0,023 + zeit * 0,5).
+                            stufe | D32 = Begrenze(0,24 + w * 0,08; 0,02; 0,5) * dichte.
+                            z/RasterungEcken({ /x = r/x + x; /y = r/y + y; /breite = Min(feld; r/breite - x); /höhe = Min(feld; r/höhe - y) }; 0,0; 0,0; 0,0; 0,0; stufe; punkte; 2,0).
+                            x += feld.
+                        }
+                        y += feld.
+                    }
+                }
+                wenn ring/a > 0 { z/RundRechteck(r; radius; {}; 2,0; ring). }
+            }).
+            t | *Farbtafel = ui/Maße().
+            mit ui/Spalte({
+                /breite = /Füllen; /höhe = /Füllen; /haupt = /Mitte; /quer = /Mitte; /abstand = 2,0; /kennung = ego/kennung; /interaktiv = wahr; /fokussierbar = wahr;
+                /beschneiden = wahr; /maler = /Etwas(maler)
+            })
+            {
+                wenn ego/stil/text/länge > 0
+                {
+                    ui/Textblatt(ego/stil/text; { /rolle = /Mittel; /größe = t/text_sm }; MitAlpha(ui/Farbe(/Vordergrund); ego/dichte)).
+                }
+                wenn ego/stil/hinweis/länge > 0 { ui/Textblatt(ego/stil/hinweis; { /größe = t/text_xs }; MitAlpha(ui/Farbe(/TextSekundär); ego/dichte)). }
+            }
+        }
+        ui/anordnung/Schließe().
+    }
+}
+
+impl Wieland
+{
+    ##* Verdeckt, was im Block entsteht, mit einem flimmernden Raster und behält dessen Platz: ein Geheimnis, ein Bild, das
+    ##* Ende einer Geschichte. Ein Klick (oder die Eingabetaste) zeigt es und setzt `gezeigt`; das Programm darf den Wert auch
+    ##* selbst setzen. Verdeckt bekommt der Inhalt weder Klicks noch Fokus.
+    ##* `mit ui/Schleier(»schlüssel«; &gezeigt; { /umschaltbar = wahr }) { ui/Text(schlüssel). }`
+    Schleier || (*ego; beschriftung | Text; gezeigt | *Bool; stil | SchleierStil = {}) -> SchleierRahmen
+    {
+        id | Kennung = ego/Kennung(beschriftung).
+        i | Interaktion = ego/Bediene(id).
+        wenn i/geklickt ∧ (¬*gezeigt ∨ stil/umschaltbar) { *gezeigt = ¬*gezeigt. ego/Animiert(). }
+        dichte | D32 = Annäherung(ego; ego/KennungAus(id; »dichte«); D32(N32(¬*gezeigt)); 0,28).
+        name | Text = stil/text.
+        wenn name/länge == 0 { name = ego/Sprache()/verdeckt. }
+        ## so hoch, dass der Hinweis hineinpasst
+        k | Kastenstil = { /art = /Stapel; /min_höhe = ZIEL_MIN }.
+        wenn dichte > 0,0 ∨ stil/umschaltbar
+        {
+            ego/MeldeZugang(id; /Umschaltknopf; name).
+            ego/MeldeStellung(id; Zugangsstellung/Von(*gezeigt)).
+        }
+        ring | Farbe = {}.
+        wenn i/fokus_sichtbar { ring = ego/Farbe(/Fokusring). }
+        wenn dichte <= 0,0 ∧ stil/umschaltbar
+        {
+            ## der gezeigte Inhalt selbst nimmt den Klick, der ihn wieder verdeckt
+            k/kennung = id.
+            k/interaktiv = wahr.
+            k/fokussierbar = wahr.
+            k/dekor = { /radius = Max(stil/radius; 4,0); /ring = i/Ring() }.
+        }
+        ego/anordnung/Öffne(k).
+        ergo {
+            /ui = ego; /kennung = id; /stil = stil; /dichte = dichte; /erster = ego/anordnung/knoten/länge; /texte = ego/zugangstexte/länge; /ring = ring
+        }.
+    }
+}

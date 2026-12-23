@@ -1,0 +1,283 @@
+## Prüfprogramm (t/stdlib_prüfungen.c): std/wieland, Ausbaustufe 9 — Feineingaben (sss-mhz4.2)
+## Bereichs-, Lineal- und Histogrammregler, Walze, Zifferblatt, Direktbearbeitung, Ziehfeld, Suchfeld, Passwortstärke,
+## Unterschrift, Karten, Seiten, Schritte und Umordnen mit Maus und Tasten; ohne Fenster.
+
+#import "std/wieland.sss".
+#import "std/grafik/software.sss".
+#import "std/fenster.sss".
+#import "std/prüf.sss".
+#import "std/datum.sss".
+#import "std/text.sss".
+#import "std/mathe.sss".
+#import "std/mathe/rechteck.sss".
+
+Werte || schablone
+{
+    von, bis, unten, oben, höhe | D32.
+    monat, karte, seite | G32.
+    zeit | Uhrzeit.
+    titel, suche | Textwirt.
+    umbenannt | N32.
+    deckkraft | D64.
+    unterschrift | Unterschrift.
+    ordnung | [4]N32.
+    geordnet | N32.
+    teil | N32.
+}
+
+## Je Teil nur die Komponenten, um die es geht: so bleibt alles im Bild und schnell
+Bild || (ui | *Wieland; w | *Werte; delta | D32 = 0,016)
+{
+    klassen | [4]D32 = { 1,0; 4,0; 2,0; 0,0 }.
+    monate | [4]Text = { »Januar«; »Februar«; »März«; »April« }.
+    karten | [3]Auswahlkarte = { { /titel = »Hier«; /beschreibung = »Bleibt auf dem Rechner« }; { /titel = »Dort« }; { /titel = »Beides«; /deaktiviert = wahr } }.
+    mit ui/Einzelbild(500,0; 700,0; 1,0; delta)
+    {
+        mit ui/Spalte({ /breite = /Füllen; /abstand = 8,0; /innenabstand = 10,0 })
+        {
+            wenn w/teil == 0
+            {
+                ui/Bereichsregler(»Preis«; &w/von; &w/bis; 0,0; 100,0; { /schritt = 5,0 }).
+                ui/Histogrammregler(»Menge«; klassen; &w/unten; &w/oben; 0,0; 4,0; { /schritt = 1,0; /einheit = »St.« }).
+                ui/Linealregler(»Größe«; &w/höhe; 120,0; 220,0; { /einheit = »cm« }).
+                ui/Walzenwähler(»Monat«; monate; &w/monat; { /endlos = wahr }).
+                ui/Zifferblatt(»Wecker«; &w/zeit; { /größe = 200,0 }).
+                ergo.
+            }
+            wenn w/teil == 1
+            {
+                wenn ui/Direktbearbeitung(»titel«; &w/titel) { w/umbenannt += 1. }
+                ui/Ziehfeld(»Deckkraft«; &w/deckkraft; 0,0; 100,0; { /einheit = »%« }).
+                ui/Suchfeld(»suche«; &w/suche).
+                ui/Passwortstärke(»abc«).
+                ui/Unterschriftsfeld(»unterschrift«; &w/unterschrift).
+                ergo.
+            }
+            ui/Auswahlkarten(»ort«; karten; &w/karte).
+            ui/Seitenwahl(»seiten«; &w/seite; 20).
+            ui/Schrittanzeige(»ablauf«; monate; 1).
+            mit l |= ui/Umordnungsliste(»liste«; w/ordnung)
+            {
+                wenn l/geändert { w/geordnet += 1. }
+                für p | 0..w/ordnung/länge { mit l/Zeile(p) { ui/Text(monate[N64(w/ordnung[N64(p)])]). } }
+            }
+        }
+    }
+}
+
+Platz || (ui | *Wieland; id | Kennung) -> Rechteck
+{
+    weiche ui/Vorbild(id) { /Etwas(r) => { ergo r. } /Nichts => { ergo {}. } }
+    unerreichbar.
+}
+
+Maus || (ui | *Wieland; w | *Werte; stand | Tastenstellung; x | D32; y | D32)
+{
+    ui/MausTaste(/Links; stand; x; y).
+    Bild(ui; w).
+}
+
+##* Klickt in die Mitte der Komponente aus dem vorigen Einzelbild
+KlickAuf || (ui | *Wieland; w | *Werte; id | Kennung)
+{
+    r | Rechteck = Platz(ui; id).
+    PrüfeWahr(r/breite > 0,0; »steht im Bild«).
+    ui/MausTaste(/Links; /Gedrückt; r/x + r/breite * 0,5; r/y + r/höhe * 0,5).
+    ui/MausTaste(/Links; /Losgelassen; r/x + r/breite * 0,5; r/y + r/höhe * 0,5).
+    Bild(ui; w).
+    Bild(ui; w).
+}
+
+DrückeTaste || (ui | *Wieland; w | *Werte; t | Taste)
+{
+    ui/TasteGedrückt({ /taste = t }).
+    ui/TasteLosgelassen({ /taste = t }).
+    Bild(ui; w).
+    Bild(ui; w).
+}
+
+Ziehen || (ui | *Wieland; w | *Werte; x0 | D32; y0 | D32; x1 | D32; y1 | D32)
+{
+    Maus(ui; w; /Gedrückt; x0; y0).
+    ui/MausBewegt(x0 + (x1 - x0) * 0,5; y0 + (y1 - y0) * 0,5).
+    Bild(ui; w).
+    ui/MausBewegt(x1; y1).
+    Bild(ui; w).
+    Bild(ui; w).
+    Maus(ui; w; /Losgelassen; x1; y1).
+    Bild(ui; w).
+    Bild(ui; w).
+}
+
+Tippe || (ui | *Wieland; w | *Werte; text | Text)
+{
+    für k | 0..text/länge { ui/TextEingabe(Zeichen(text/daten[k])). }
+    Bild(ui; w).
+}
+
+ReglerPrüfen || (ui | *Wieland; w | *Werte)
+{
+    preis | Kennung = ui/Kennung(»Preis«).
+    r | Rechteck = Platz(ui; preis).
+    y | D32 = r/y + r/höhe * 0,5.
+    bahn | D32 = r/breite - 18,0.
+    Ziehen(ui; w; r/x + 9,0 + bahn * 0,2; y; r/x + 9,0 + bahn * 0,4; y).
+    PrüfeWahr(w/von == 40,0 ∧ w/bis == 60,0; »der untere Griff«).
+    Ziehen(ui; w; r/x + 9,0 + bahn * 0,4; y; r/x + 9,0 + bahn * 0,9; y).
+    PrüfeWahr(w/von == 60,0 ∧ w/bis == 60,0; »er kommt nicht am oberen vorbei«).
+    Ziehen(ui; w; r/x + 9,0 + bahn * 0,6; y; r/x + 9,0 + bahn * 0,8; y).
+    PrüfeWahr(w/von == 60,0 ∧ w/bis == 80,0; »aufeinander entscheidet die Richtung«).
+    ui/FordereFokus(KennungNr(preis; 0)).
+    DrückeTaste(ui; w; /Links).
+    PrüfeWahr(w/von == 55,0; »ein Schritt mit der Tastatur«).
+    DrückeTaste(ui; w; /Ende).
+    PrüfeWahr(w/von == 80,0; »Ende heißt bis zum anderen Griff«).
+
+    r = Platz(ui; ui/Kennung(»Größe«)).
+    Ziehen(ui; w; r/x + 200,0; r/y + 20,0; r/x + 160,0; r/y + 20,0).
+    PrüfeWahr(w/höhe >= 175,0 ∧ w/höhe == Runde(w/höhe); »das Lineal nach links gezogen ist mehr«).
+    ui/FordereFokus(ui/Kennung(»Größe«)).
+    DrückeTaste(ui; w; /Pos1).
+    PrüfeWahr(w/höhe == 120,0; »Anfang des Lineals«).
+
+    monat | Kennung = ui/Kennung(»Monat«).
+    ui/FordereFokus(monat).
+    DrückeTaste(ui; w; /Hoch).
+    PrüfeWahr(w/monat == 3; »endlos geht es hinten weiter«).
+    r = Platz(ui; monat).
+    ui/MausTaste(/Links; /Gedrückt; r/x + 20,0; r/y + r/höhe * 0,5 + 34,0).
+    ui/MausTaste(/Links; /Losgelassen; r/x + 20,0; r/y + r/höhe * 0,5 + 34,0).
+    Bild(ui; w).
+    PrüfeWahr(w/monat == 0; »Klick auf die nächste Zeile«).
+
+    r = Platz(ui; ui/KennungAus(ui/Kennung(»Wecker«); »blatt«)).
+    mx | D32 = r/x + r/breite * 0,5.
+    my | D32 = r/y + r/höhe * 0,5.
+    Maus(ui; w; /Gedrückt; mx + 80,0; my).
+    Maus(ui; w; /Losgelassen; mx + 80,0; my).
+    PrüfeWahr(w/zeit/stunde == 3 ∧ w/zeit/minute == 30; »außen rechts ist drei Uhr«).
+    Maus(ui; w; /Gedrückt; mx; my + 80,0 - 160,0).
+    Maus(ui; w; /Losgelassen; mx; my - 80,0).
+    PrüfeWahr(w/zeit/minute == 0; »danach die Minuten«).
+    KlickAuf(ui; w; KennungNr(ui/Kennung(»Wecker«); 0)).
+    Maus(ui; w; /Gedrückt; mx + 45,0; my).
+    Maus(ui; w; /Losgelassen; mx + 45,0; my).
+    PrüfeWahr(w/zeit/stunde == 15; »innen rechts ist 15 Uhr«).
+}
+
+SchreibenPrüfen || (ui | *Wieland; w | *Werte)
+{
+    w/teil = 1.
+    Bild(ui; w).
+    Bild(ui; w).
+    KlickAuf(ui; w; ui/Kennung(»titel«)).
+    Tippe(ui; w; »Neu«).
+    PrüfeWahr(w/umbenannt == 0 ∧ w/titel/AlsText() == »Neu«; »Tippen ersetzt den gewählten Text«).
+    DrückeTaste(ui; w; /Eingabe).
+    PrüfeWahr(w/umbenannt == 1; »einmal gemeldet«).
+    DrückeTaste(ui; w; /Eingabe).
+    Tippe(ui; w; »Falsch«).
+    DrückeTaste(ui; w; /Escape).
+    PrüfeWahr(w/umbenannt == 1 ∧ w/titel/AlsText() == »Neu«; »Escape stellt wieder her«).
+
+    feld | Kennung = ui/Kennung(»Deckkraft«).
+    r | Rechteck = Platz(ui; feld).
+    Ziehen(ui; w; r/x + 100,0; r/y + 10,0; r/x + 130,0; r/y + 10,0).
+    PrüfeWahr(w/deckkraft == 80,0; »30 Punkte sind 30 Schritte«).
+    KlickAuf(ui; w; feld).
+    Tippe(ui; w; »250«).
+    DrückeTaste(ui; w; /Eingabe).
+    PrüfeWahr(w/deckkraft == 100,0; »getippt und begrenzt«).
+    DrückeTaste(ui; w; /Runter).
+    PrüfeWahr(w/deckkraft == 99,0; »der Fokus ist zurück auf dem Feld«).
+
+    suche | Kennung = ui/Kennung(»suche«).
+    KlickAuf(ui; w; suche).
+    Tippe(ui; w; »abc«).
+    PrüfeWahr(w/suche/länge == 3; »gesucht«).
+    KlickAuf(ui; w; ui/KennungAus(suche; »###leeren«)).
+    PrüfeWahr(w/suche/länge == 0; »Knopf leert«).
+    Tippe(ui; w; »ab«).
+    DrückeTaste(ui; w; /Escape).
+    PrüfeWahr(w/suche/länge == 0; »Escape leert«).
+
+    PrüfeWahr(PasswortPunkte(»«) == 0 ∧ PasswortPunkte(»Ab1!«) == 1 ∧ PasswortPunkte(»äöüäöü«) == 1; »kurz bleibt schwach«).
+    PrüfeWahr(PasswortPunkte(»abcdefgh«) == 1 ∧ PasswortPunkte(»Abcdefg1«) == 3 ∧ PasswortPunkte(»Abcdefghijk1!«) == 4; »Punkte«).
+
+    u | Kennung = ui/Kennung(»unterschrift«).
+    r = Platz(ui; u).
+    Ziehen(ui; w; r/x + 50,0; r/y + 80,0; r/x + 150,0; r/y + 60,0).
+    PrüfeWahr(w/unterschrift/punkte/länge == 3 ∧ w/unterschrift/punkte[0]/beginn ∧ ¬w/unterschrift/punkte[2]/beginn; »ein Strich«).
+    KlickAuf(ui; w; ui/KennungAus(u; »###leeren«)).
+    PrüfeWahr(w/unterschrift/IstLeer(); »geleert«).
+}
+
+OrdnenPrüfen || (ui | *Wieland; w | *Werte)
+{
+    w/teil = 2.
+    Bild(ui; w).
+    Bild(ui; w).
+    ort | Kennung = ui/Kennung(»ort«).
+    KlickAuf(ui; w; KennungNr(ort; 2)).
+    PrüfeWahr(w/karte == 0; »gesperrte Karte«).
+    KlickAuf(ui; w; KennungNr(ort; 1)).
+    PrüfeWahr(w/karte == 1; »zweite Karte«).
+    DrückeTaste(ui; w; /Links).
+    PrüfeWahr(w/karte == 0; »Pfeiltaste wählt«).
+
+    seiten | Kennung = ui/Kennung(»seiten«).
+    KlickAuf(ui; w; KennungNr(seiten; 19)).
+    PrüfeWahr(w/seite == 19; »letzte Seite«).
+    KlickAuf(ui; w; ui/KennungAus(seiten; »###zurück«)).
+    PrüfeWahr(w/seite == 18; »eine zurück«).
+
+    liste | Kennung = ui/Kennung(»liste«).
+    r | Rechteck = Platz(ui; KennungNr(liste; 0)).
+    weit | D32 = Platz(ui; KennungNr(liste; 2))/y - r/y.
+    Ziehen(ui; w; r/x + 100,0; r/y + 10,0; r/x + 100,0; r/y + 10,0 + weit).
+    PrüfeWahr(w/geordnet == 1 ∧ w/ordnung[0] == 1 ∧ w/ordnung[1] == 2 ∧ w/ordnung[2] == 0 ∧ w/ordnung[3] == 3; »zwei Plätze nach unten«).
+    PrüfeWahr(Abs(Platz(ui; KennungNr(liste; 0))/y - r/y - weit) < 0,1; »und dort steht sie auch«).
+    ui/TasteGedrückt({ /taste = /Hoch; /alt = wahr }).
+    Bild(ui; w).
+    ui/TasteLosgelassen({ /taste = /Hoch }).
+    PrüfeWahr(w/geordnet == 2 ∧ w/ordnung[1] == 0 ∧ w/ordnung[2] == 2; »Alt+Hoch«).
+    ## Escape bricht das Ziehen ab
+    Bild(ui; w).
+    r = Platz(ui; KennungNr(liste; 1)).
+    Maus(ui; w; /Gedrückt; r/x + 100,0; r/y + 10,0).
+    ui/MausBewegt(r/x + 100,0; r/y + 120,0).
+    Bild(ui; w).
+    DrückeTaste(ui; w; /Escape).
+    Maus(ui; w; /Losgelassen; r/x + 100,0; r/y + 120,0).
+    PrüfeWahr(w/geordnet == 2 ∧ w/ordnung[0] == 1; »nichts geändert«).
+}
+
+Ausführen || () -> G32
+{
+    einheit | Softwaregrafikeinheit = Softwaregrafikeinheit/Neu().
+    final einheit/Freigeben().
+    satz; f |= Schriftsatz/Neu(&einheit).
+    wenn f/IstNio() { ergo 1. }
+    final satz/Freigeben().
+    satz/seitengröße = 64.
+    ui; g |= Wieland/Neu().
+    wenn g/IstNio() { ergo 2. }
+    final ui/Freigeben().
+    ui/SetzeSchriften(&satz).
+    ui/palette/SetzeReduzierteBewegung(wahr).
+    w | Werte = { /von = 20,0; /bis = 60,0; /oben = 4,0; /höhe = 170,0; /deckkraft = 50,0; /zeit = { /stunde = 7; /minute = 30 }; /ordnung = { 0; 1; 2; 3 } }.
+    w/titel = Textwirt/Neu(umgebung/speicherwirt).
+    w/titel/AnhängenText(»Alter Titel«).
+    w/suche = Textwirt/Neu(umgebung/speicherwirt).
+    w/unterschrift = Unterschrift/Neu(umgebung/speicherwirt).
+    final w/titel/Freigeben().
+    final w/suche/Freigeben().
+    final w/unterschrift/Freigeben().
+    Bild(&ui; &w).
+    Bild(&ui; &w).
+    ReglerPrüfen(&ui; &w).
+    SchreibenPrüfen(&ui; &w).
+    OrdnenPrüfen(&ui; &w).
+    #ausgabe 1618.
+    ergo 0.
+}

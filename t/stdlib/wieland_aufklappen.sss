@@ -1,0 +1,163 @@
+## Prüfprogramm (t/stdlib_prüfungen.c): std/wieland, Ausbaustufe 9 — Aufklappen (sss-mhz4.3)
+## Schwebekarte, Rückfrage, Kürztext, Klappkarte, Inhaltsverzeichnis und Schleier mit Maus und Tasten; ohne Fenster.
+
+#import "std/wieland.sss".
+#import "std/grafik/software.sss".
+#import "std/fenster.sss".
+#import "std/prüf.sss".
+#import "std/mathe/rechteck.sss".
+
+Werte || schablone
+{
+    karte, frage, offen, gezeigt | Bool.
+    bestätigt, innen, verdeckt_geklickt | N32.
+    abschnitt | G32.
+}
+
+Bild || (ui | *Wieland; w | *Werte; delta | D32 = 0,016)
+{
+    einträge | [3]Inhaltseintrag = {
+        { /titel = »Einbau«; /ziel = ui/Kennung(»einbau«) }; { /titel = »Mit Skript«; /ziel = ui/Kennung(»skript«); /stufe = 1 }; { /titel = »Ende«; /ziel = ui/Kennung(»ende«) }
+    }.
+    mit ui/Einzelbild(500,0; 700,0; 1,0; delta)
+    {
+        mit ui/Spalte({ /breite = /Füllen; /abstand = 8,0; /innenabstand = 10,0; /quer = /Anfang })
+        {
+            ui/Knopf(»@jonas«).
+            w/karte = unwahr.
+            mit ui/Schwebekarte(ui/Kennung(»@jonas«)) { w/karte = wahr. ui/Text(»Gestalterin«). }
+            wenn ui/Knopf(»Löschen«) { w/frage = wahr. }
+            wenn ui/Rückfrage(ui/Kennung(»Löschen«); &w/frage; »Wirklich?«; { /gefahr = wahr }) { w/bestätigt += 1. }
+            ui/Kürztext(»lang«; »Eins zwei drei vier fünf sechs sieben acht neun zehn elf zwölf dreizehn vierzehn fünfzehn sechzehn siebzehn achtzehn neunzehn zwanzig einundzwanzig zweiundzwanzig dreiundzwanzig«; { /zeilen = 1 }).
+            mit ui/Klappkarte(»Abrechnung«; &w/offen; { /beschreibung = »Tarif Pro« }) { ui/Text(»Einzelheiten«). }
+            mit ui/Schleier(»geheim«; &w/gezeigt; { /text = »Vertraulich«; /umschaltbar = wahr }) { wenn ui/Knopf(»Darunter«) { w/verdeckt_geklickt += 1. } }
+            w/abschnitt = ui/Inhaltsverzeichnis(»inhalt«; ui/Kennung(»text«); einträge).
+            mit ui/Blätterbereich(ui/Kennung(»text«); { /breite = /Füllen; /höhe = /Punkt(100,0) })
+            {
+                ui/Sprungmarke(ui/Kennung(»einbau«)).
+                ui/Blatt({ /höhe = /Punkt(150,0); /min_höhe = 150,0 }).
+                ui/Sprungmarke(ui/Kennung(»skript«)).
+                ui/Blatt({ /höhe = /Punkt(200,0); /min_höhe = 200,0 }).
+                ui/Sprungmarke(ui/Kennung(»ende«)).
+                ui/Blatt({ /höhe = /Punkt(60,0); /min_höhe = 60,0 }).
+            }
+        }
+    }
+}
+
+Platz || (ui | *Wieland; id | Kennung) -> Rechteck
+{
+    weiche ui/Vorbild(id) { /Etwas(r) => { ergo r. } /Nichts => { ergo {}. } }
+    unerreichbar.
+}
+
+Maus || (ui | *Wieland; w | *Werte; stand | Tastenstellung; x | D32; y | D32)
+{
+    ui/MausTaste(/Links; stand; x; y).
+    Bild(ui; w).
+}
+
+##* Klickt in die Mitte der Komponente aus dem vorigen Einzelbild
+KlickAuf || (ui | *Wieland; w | *Werte; id | Kennung)
+{
+    r | Rechteck = Platz(ui; id).
+    PrüfeWahr(r/breite > 0,0; »steht im Bild«).
+    ui/MausTaste(/Links; /Gedrückt; r/x + r/breite * 0,5; r/y + r/höhe * 0,5).
+    ui/MausTaste(/Links; /Losgelassen; r/x + r/breite * 0,5; r/y + r/höhe * 0,5).
+    Bild(ui; w).
+    Bild(ui; w).
+}
+
+DrückeTaste || (ui | *Wieland; w | *Werte; t | Taste)
+{
+    ui/TasteGedrückt({ /taste = t }).
+    ui/TasteLosgelassen({ /taste = t }).
+    Bild(ui; w).
+    Bild(ui; w).
+}
+
+Ausführen || () -> G32
+{
+    einheit | Softwaregrafikeinheit = Softwaregrafikeinheit/Neu().
+    final einheit/Freigeben().
+    satz; f |= Schriftsatz/Neu(&einheit).
+    wenn f/IstNio() { ergo 1. }
+    final satz/Freigeben().
+    satz/seitengröße = 64.
+    ober; g |= Wieland/Neu().
+    wenn g/IstNio() { ergo 2. }
+    final ober/Freigeben().
+    ober/SetzeSchriften(&satz).
+    ober/palette/SetzeReduzierteBewegung(wahr).
+    ui | *Wieland = &ober.
+    werte | Werte = {}.
+    w | *Werte = &werte.
+    Bild(ui; w).
+    Bild(ui; w).
+    Bild(ui; w).
+
+    ## Schwebekarte: erst nach der Verzögerung, und ein kurzer Weg zur Karte schließt sie nicht
+    r | Rechteck = Platz(ui; ui/Kennung(»@jonas«)).
+    ui/MausBewegt(r/x + 5,0; r/y + 5,0).
+    Bild(ui; w).
+    PrüfeWahr(¬w/karte; »noch nicht«).
+    für 0..4 { Bild(ui; w; 0,2). }
+    PrüfeWahr(w/karte; »offen nach dem Verweilen«).
+    Bild(ui; w).
+    k | Rechteck = Platz(ui; ui/KennungAus(ui/Kennung(»@jonas«); »schwebekarte«)).
+    PrüfeWahr(k/y >= r/Unten(); »steht darunter«).
+    ui/MausBewegt(k/x + 20,0; k/y + 10,0).
+    für 0..3 { Bild(ui; w; 0,2). }
+    PrüfeWahr(w/karte; »bleibt unter dem Zeiger offen«).
+    ui/MausBewegt(490,0; 690,0).
+    für 0..3 { Bild(ui; w; 0,2). }
+    PrüfeWahr(¬w/karte; »und schließt danach«).
+
+    ## Rückfrage: der Fokus steht auf dem Bestätigen
+    löschen | Kennung = ui/Kennung(»Löschen«).
+    KlickAuf(ui; w; löschen).
+    PrüfeWahr(w/frage ∧ ui/HatFokus(ui/KennungAus(löschen; »ja«)); »Fokus auf dem Bestätigen«).
+    DrückeTaste(ui; w; /Escape).
+    PrüfeWahr(¬w/frage ∧ w/bestätigt == 0 ∧ ui/HatFokus(löschen); »Escape verneint«).
+    DrückeTaste(ui; w; /Eingabe).
+    DrückeTaste(ui; w; /Eingabe).
+    PrüfeWahr(¬w/frage ∧ w/bestätigt == 1; »zweimal Eingabe bestätigt«).
+
+    ## Kürztext und Klappkarte
+    lang | Kennung = ui/Kennung(»lang«).
+    h | D32 = Platz(ui; lang)/höhe.
+    KlickAuf(ui; w; ui/KennungAus(lang; »knopf«)).
+    PrüfeWahr(Platz(ui; lang)/höhe > h * 1,9; »aufgeklappt«).
+    KlickAuf(ui; w; ui/KennungAus(lang; »knopf«)).
+    PrüfeWahr(Platz(ui; lang)/höhe == h; »und wieder zu«).
+    KlickAuf(ui; w; ui/Kennung(»Abrechnung«)).
+    PrüfeWahr(w/offen; »Karte offen«).
+
+    ## Schleier: verdeckt kommt nichts durch
+    KlickAuf(ui; w; ui/Kennung(»geheim«)).
+    PrüfeWahr(w/gezeigt ∧ w/verdeckt_geklickt == 0; »der erste Klick zeigt nur«).
+    KlickAuf(ui; w; ui/Kennung(»Darunter«)).
+    PrüfeWahr(w/gezeigt ∧ w/verdeckt_geklickt == 1; »gezeigt geht der Klick durch«).
+    w/gezeigt = unwahr.
+    Bild(ui; w).
+    Bild(ui; w).
+    ui/FordereFokus(ui/Kennung(»geheim«)).
+    DrückeTaste(ui; w; /Eingabe).
+    PrüfeWahr(w/gezeigt; »mit der Eingabetaste«).
+
+    ## Inhaltsverzeichnis: folgt dem Blättern und springt
+    text | Kennung = ui/Kennung(»text«).
+    PrüfeWahr(w/abschnitt == 0; »am Anfang«).
+    ui/BlätterZu(text; 160,0).
+    Bild(ui; w).
+    Bild(ui; w).
+    PrüfeWahr(w/abschnitt == 1; »folgt dem Lesen«).
+    KlickAuf(ui; w; KennungNr(ui/Kennung(»inhalt«); 2)).
+    für 0..10 { Bild(ui; w; 0,05). }
+    PrüfeWahr(w/abschnitt == 2; »Klick springt«).
+    KlickAuf(ui; w; KennungNr(ui/Kennung(»inhalt«); 0)).
+    für 0..10 { Bild(ui; w; 0,05). }
+    PrüfeWahr(w/abschnitt == 0 ∧ Zustand(ui; Blätterzustand; text)/y == 0,0; »und zurück«).
+    #ausgabe 1618.
+    ergo 0.
+}

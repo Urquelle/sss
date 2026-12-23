@@ -1,0 +1,1276 @@
+## Standardmodul: Wieland — Bilder und Bedienfelder (k/wieland.md 16, Ausbaustufe 9)
+##
+## Teil von `std/wieland.sss`. Einbinden mit:  #import "std/wieland.sss".
+##
+## Bilder: `Karussell`, `Kartenstapel`, `Bildvergleich`, `Bildbetrachter`, `Zuschnitt` und `Kopfbildwahl`. Bedienfelder wie auf
+## einem Telefon: `Wiedergabekarte`, `Reiterleiste`, `Symboldock` und `Schaltkachel`.
+##
+##     mit k |= ui/Karussell(»rundgang«; 4; &blatt)
+##     {
+##         für n | 0..4 { mit k/Folie() { Zeige(ui; n). } }
+##     }
+
+#lade "aktionen.sss"
+#lade "kreativ.sss"
+#lade "regler.sss"
+#lade "sprache.sss"
+#import "std/kern.sss".
+#import "std/fenster.sss".
+#import "std/mathe.sss".
+#import "std/mathe/rechteck.sss".
+
+## Der Grund unter weißer Schrift auf einem Bild: unabhängig von der Palette, weil das Bild darunter beliebig ist
+BildGrund || () -> Farbe { ergo { /a = 150 }. }
+
+## ---------------------------------------------------------------------------
+## 1. Karussell und Kartenstapel
+## ---------------------------------------------------------------------------
+
+KarussellStil || schablone
+{
+    ##* Höhe der Folien in Punkten (0: 220)
+    höhe | D32.
+    ##* Abstand zwischen den Folien (0: 12)
+    abstand | D32.
+    ##* Geht nach so vielen Sekunden von selbst weiter, außer unter dem Zeiger, mit Fokus und bei reduzierter Bewegung (0: nie)
+    selbstlauf | D32.
+    ##* Nach der letzten Folie kommt die erste
+    umlauf | Bool.
+}
+
+Karussellzustand || schablone
+{
+    lage | Feder.
+    start | D32.
+    weiter_um | D64.
+    rad | D32.
+    ## die Frist, für die `weiter_um` gilt
+    frist | D32.
+    bereit, zieht, rad_ruht | Bool.
+    zuletzt | G32.
+}
+
+##* Ein offenes Karussell; `Folie` öffnet die nächste Folie
+KarussellRahmen || schablone
+{
+    ui | *Wieland.
+    kennung | Kennung.
+    beschriftung | Text.
+    blatt | *G32.
+    anzahl, nr | G32.
+    umlauf | Bool.
+    lage, schritt | D32.
+}
+
+impl KarussellRahmen
+{
+    ##* Die nächste Folie als Spalte; alle `anzahl` Folien gehören in jedes Einzelbild
+    Folie || (*ego; stil | Kastenstil = {}) -> Kastenrahmen
+    {
+        k | Kastenstil = stil.
+        k/art = /Spalte.
+        k/breite = /Füllen.
+        k/höhe = /Füllen.
+        versatz | D32 = D32(ego/nr) * ego/schritt - ego/lage.
+        k/außen = { /anfang = versatz; /ende = 0,0 - versatz }.
+        ego/nr += 1.
+        ego/ui/anordnung/Öffne(k).
+        ergo { /ui = ego/ui }.
+    }
+
+    Gehe || (*ego; weg | G32)
+    {
+        n | G32 = *ego/blatt + weg.
+        wenn ego/umlauf ∧ ego/anzahl > 0 { n = (n + ego/anzahl) % ego/anzahl. }
+        *ego/blatt = Max(Min(n; ego/anzahl - 1); 0).
+        ego/ui/Animiert().
+    }
+}
+
+impl MitRahmen für KarussellRahmen
+{
+    Beende || (*ego)
+    {
+        ui | *Wieland = ego/ui.
+        s | *Sprachtafel = ui/Sprache().
+        ui/anordnung/Schließe().
+        mit ui/Kennungsbereich(ego/beschriftung)
+        {
+            mit ui/Zeile({ /breite = /Füllen; /haupt = /Mitte; /quer = /Mitte })
+            {
+                wenn ui/Symbolknopf(Beschriftet(ui; s/vorige_seite; »#zurück«); /WinkelLinks; { /art = /Geist; /größe = /Klein; /deaktiviert = ¬ego/umlauf ∧ *ego/blatt <= 0 }) { ego/Gehe(-1). }
+                für k | 0..ego/anzahl
+                {
+                    pid | Kennung = KennungNr(ego/kennung; N64(k)).
+                    i | Interaktion = ui/Bediene(pid).
+                    wenn i/geklickt { *ego/blatt = k. ui/Animiert(). }
+                    ist | Bool = k == *ego/blatt.
+                    a | D32 = FederZu(ui; ui/KennungAus(pid; »punkt«); D32(N32(ist))).
+                    ui/MeldeZugang(pid; /Reiter; MusterText(ui; s/seite_nr; k + 1)).
+                    ui/MeldeStellung(pid; Zugangsstellung/Von(ist)).
+                    mit ui/Zeile({
+                        /breite = /Punkt(ZIEL_MIN); /höhe = /Punkt(ZIEL_MIN); /haupt = /Mitte; /quer = /Mitte; /kennung = pid; /interaktiv = wahr; /fokussierbar = wahr;
+                        /dekor = { /radius = ZIEL_MIN * 0,5; /ring = i/Ring() }
+                    })
+                    {
+                        farbe | Farbe = FarbeMischen(FarbeMischen(ui/Farbe(/RahmenStark); ui/Farbe(/TextSekundär); ui/Schweben(pid; i/schwebt)); ui/Farbe(/Vordergrund); Begrenze(a; 0,0; 1,0)).
+                        ui/Blatt({ /breite = /Punkt(7,0 + 11,0 * Max(a; 0,0)); /höhe = /Punkt(7,0); /dekor = { /füllung = farbe; /radius = 3,5 } }).
+                    }
+                }
+                wenn ui/Symbolknopf(Beschriftet(ui; s/nächste_seite; »#weiter«); /WinkelRechts; { /art = /Geist; /größe = /Klein; /deaktiviert = ¬ego/umlauf ∧ *ego/blatt >= ego/anzahl - 1 }) { ego/Gehe(1). }
+            }
+        }
+        ui/anordnung/Schließe().
+    }
+}
+
+##* Wohin die oberste Karte eines Stapels geworfen wurde
+Wurf || variante(N8)
+{
+    Keiner.
+    Links.
+    Rechts.
+}
+
+KartenstapelStil || schablone
+{
+    ##* Standard: 240 Punkte
+    breite | Maß.
+    ##* Höhe einer Karte in Punkten (0: 200)
+    höhe | D32.
+}
+
+Stapelzustand || schablone
+{
+    lage | Feder.
+    start | D32.
+    bereit, zieht, fliegt | Bool.
+}
+
+##* Ein offener Kartenstapel. Gebaut wird von hinten nach vorn: `Karte(k)` öffnet die k-te Karte, und `Nr(k)` sagt, die
+##* wievielte von oben sie ist (0: die oberste).
+KartenstapelRahmen || schablone
+{
+    ui | *Wieland.
+    kennung | Kennung.
+    zustand | *Stapelzustand.
+    wurf | *Wurf.
+    anzahl | G32.
+    höhe, breite | D32.
+    ring | Fokusringart.
+}
+
+impl KartenstapelRahmen
+{
+    Nr || (*ego; k | G32) -> G32 { ergo ego/anzahl - 1 - k. }
+
+    Karte || (*ego; k | G32; stil | Kastenstil = {}) -> Kastenrahmen
+    {
+        ui | *Wieland = ego/ui.
+        t | *Farbtafel = ui/Maße().
+        nr | G32 = ego/Nr(k).
+        lage | D32 = ego/zustand/lage/wert.
+        ## während die oberste wegzieht, rücken die anderen nach
+        tiefe | D32 = D32(nr).
+        wenn nr > 0 ∧ ego/breite > 0,0 { tiefe -= Begrenze(Abs(lage) : ego/breite; 0,0; 1,0). }
+        s | Kastenstil = stil.
+        s/art = /Spalte.
+        s/breite = /Füllen.
+        s/höhe = /Punkt(ego/höhe).
+        s/beschneiden = wahr.
+        s/außen = { /anfang = 12,0 * tiefe; /ende = 12,0 * tiefe; /oben = 10,0 * tiefe }.
+        wenn nr == 0
+        {
+            s/außen = { /anfang = lage; /ende = 0,0 - lage; /oben = Abs(lage) * 0,06 }.
+            wenn ui/IstRnl() { s/außen = { /anfang = 0,0 - lage; /ende = lage; /oben = Abs(lage) * 0,06 }. }
+        }
+        wenn s/innenabstand <= 0,0 { s/innenabstand = 16,0. }
+        wenn s/abstand <= 0,0 { s/abstand = 8,0. }
+        wenn s/dekor/füllung/a == 0 { s/dekor/füllung = ui/Farbe(/FlächeErhöht). }
+        s/dekor/rand_farbe = ui/Farbe(/Rahmen).
+        s/dekor/rand_breite = 1,0.
+        s/dekor/radius = t/radius_fläche.
+        wenn nr == 0 { s/dekor/erhebung = /Schwebend. s/dekor/ring = ego/ring. }
+        ui/anordnung/Öffne(s).
+        ergo { /ui = ui }.
+    }
+}
+
+impl MitRahmen für KartenstapelRahmen
+{
+    Beende || (*ego)
+    {
+        ego/ui/anordnung/Schließe().
+        z | *Stapelzustand = ego/zustand.
+        ## erst nach dem Bauen: Bis das Programm die nächste Karte nach oben legt, ist die alte nicht noch einmal zu sehen
+        wenn z/fliegt ∧ Abs(z/lage/wert) >= Abs(z/lage/ziel) * 0,9
+        {
+            *ego/wurf = /Rechts.
+            wenn z/lage/ziel < 0,0 { *ego/wurf = /Links. }
+            z/lage = Feder/Sanft(0,0).
+            z/fliegt = unwahr.
+            ego/ui/Animiert().
+        }
+    }
+}
+
+impl Wieland
+{
+    ##* Folien nebeneinander, eine zur Zeit: ziehen, seitlich blättern, Knöpfe, Punkte oder Pfeiltasten. `blatt` ist die Stelle der
+    ##* sichtbaren Folie; setzt sie das Programm, gleitet das Karussell dorthin.
+    Karussell || (*ego; beschriftung | Text; anzahl | G32; blatt | *G32; stil | KarussellStil = {}) -> KarussellRahmen
+    {
+        t | *Farbtafel = ego/Maße().
+        id | Kennung = ego/Kennung(beschriftung).
+        z | *Karussellzustand = Zustand(ego; Karussellzustand; ego/KennungAus(id; »karussell«)).
+        *blatt = Max(Min(*blatt; anzahl - 1); 0).
+        höhe | D32 = stil/höhe.
+        wenn höhe <= 0,0 { höhe = 220,0. }
+        abstand | D32 = stil/abstand.
+        wenn abstand <= 0,0 { abstand = 12,0. }
+        breite | D32 = 0,0.
+        darin | Bool = unwahr.
+        weiche ego/Vorbild(id) { /Etwas(r) => { breite = r/breite. darin = ego/schwebt != 0 ∧ r/Enthält(ego/MausX(); ego/MausY()). } /Nichts => { ego/Animiert(). } }
+        schritt | D32 = breite + abstand.
+        rahmen | KarussellRahmen = { /ui = ego; /kennung = id; /beschriftung = ego/KopiereText(beschriftung); /blatt = blatt; /anzahl = anzahl; /umlauf = stil/umlauf }.
+        i | Interaktion = ego/Interagiere(id).
+        ## von rechts nach links liegt die nächste Folie links
+        richtung | D32 = 1,0.
+        wenn ego/IstRnl() { richtung = -1,0. }
+        wenn i/fokussiert
+        {
+            vor | Bool = ego/NimmTaste(/Rechts).
+            zurück | Bool = ego/NimmTaste(/Links).
+            wenn richtung < 0,0 { h | Bool = vor. vor = zurück. zurück = h. }
+            wenn vor { rahmen/Gehe(1). } sonst wenn zurück { rahmen/Gehe(-1). }
+            wenn ego/NimmTaste(/Pos1) { *blatt = 0. }
+            wenn ego/NimmTaste(/Ende) { *blatt = Max(anzahl - 1; 0). }
+        }
+        ## Seitliches Blättern: ein Wisch ist ein Schritt, bis das Rad wieder ruht
+        rx | D32 = ego/eingabe/rad_x.
+        wenn darin ∧ Abs(rx) > Abs(ego/eingabe/rad_y)
+        {
+            dx; * |= ego/NimmRad(id).
+            z/rad += dx * richtung.
+            wenn Abs(z/rad) > 0,5 ∧ ¬z/rad_ruht
+            {
+                wenn z/rad < 0,0 { rahmen/Gehe(1). } sonst { rahmen/Gehe(-1). }
+                z/rad_ruht = wahr.
+            }
+        }
+        sonst wenn rx == 0,0 { z/rad = 0,0. z/rad_ruht = unwahr. }
+        wenn ¬z/bereit { z/lage = Feder/Sanft(D32(*blatt)). z/bereit = wahr. z/zuletzt = *blatt. }
+        wenn i/ziehen ∧ breite > 0,0 ∧ (z/zieht ∨ Abs(i/zieh_dx) > Abs(i/zieh_dy))
+        {
+            wenn ¬z/zieht { z/start = z/lage/wert. z/zieht = wahr. }
+            l | D32 = z/start - i/zieh_dx * richtung : schritt.
+            ## über den Rand hinaus gibt sie nur zäh nach
+            größte | D32 = D32(Max(anzahl - 1; 0)).
+            wenn l < 0,0 { l = l * 0,3. }
+            wenn l > größte { l = größte + (l - größte) * 0,3. }
+            z/lage = Feder/Sanft(l).
+            ego/SetzeZeiger(/Hand).
+        }
+        sonst wenn z/zieht
+        {
+            z/zieht = unwahr.
+            weg | D32 = z/lage/wert - z/start.
+            n | G32 = G32(Runde(z/start)).
+            wenn weg > 0,2 { n += Max(G32(Runde(weg)); 1). } sonst wenn weg < -0,2 { n += Min(G32(Runde(weg)); -1). }
+            *blatt = Max(Min(n; anzahl - 1); 0).
+        }
+        ## Selbstlauf: jede andere Bewegung beginnt die Frist neu. Bei reduzierter Bewegung wechselt nur der Mensch die Folie
+        frist | D32 = stil/selbstlauf.
+        wenn ego/palette/reduzierte_bewegung { frist = 0,0. }
+        wenn frist > 0,0 ∧ anzahl > 1
+        {
+            wenn frist != z/frist ∨ *blatt != z/zuletzt ∨ darin ∨ i/fokussiert ∨ z/zieht { z/weiter_um = ego/zeit + D64(frist). }
+            sonst wenn ego/zeit >= z/weiter_um
+            {
+                *blatt = (*blatt + 1) % anzahl.
+                z/weiter_um = ego/zeit + D64(frist).
+            }
+            ego/WeckeNach(D32(z/weiter_um - ego/zeit)).
+        }
+        z/zuletzt = *blatt.
+        z/frist = frist.
+        wenn ¬z/zieht
+        {
+            z/lage/ziel = D32(*blatt).
+            wenn z/lage/Schritt(ego/delta; ego/palette/Bewegung()) { ego/Animiert(). }
+        }
+        ## ohne bekannte Breite (erstes Einzelbild) stehen die anderen weit außerhalb
+        wenn breite <= 0,0 { schritt = 10000,0. }
+        rahmen/schritt = schritt.
+        rahmen/lage = z/lage/wert * schritt.
+        ego/MeldeZugang(id; /Bereich; beschriftung).
+        ego/MeldeWert(id; MusterText(ego; ego/Sprache()/seite_nr; *blatt + 1)).
+        ego/anordnung/Öffne({ /art = /Spalte; /breite = /Füllen; /abstand = 8,0 }).
+        ego/anordnung/Öffne({
+            /art = /Stapel; /breite = /Füllen; /höhe = /Punkt(höhe); /beschneiden = wahr; /kennung = id; /interaktiv = wahr; /fokussierbar = wahr;
+            /dekor = { /radius = t/radius_fläche; /ring = i/Ring() }
+        }).
+        ergo rahmen.
+    }
+
+    ##* Ein Stapel Karten, dessen oberste sich zur Seite werfen lässt. `anzahl` Karten sind zugleich zu sehen (drei sind gut).
+    ##* `wurf` meldet nach dem Block, wohin sie flog; das Programm legt dann die nächste nach oben. Mit Fokus werfen Links und Rechts.
+    ##*
+    ##*     mit s |= ui/Kartenstapel(»stapel«; 3; &wurf)
+    ##*     {
+    ##*         für k | 0..3 { mit s/Karte(k) { Zeige(ui; karten[(oben + s/Nr(k)) % 8]). } }
+    ##*     }
+    ##*     wenn wurf != /Keiner { oben += 1. }
+    Kartenstapel || (*ego; beschriftung | Text; anzahl | G32; wurf | *Wurf; stil | KartenstapelStil = {}) -> KartenstapelRahmen
+    {
+        id | Kennung = ego/Kennung(beschriftung).
+        z | *Stapelzustand = Zustand(ego; Stapelzustand; ego/KennungAus(id; »stapel«)).
+        wenn ¬z/bereit { z/lage = Feder/Sanft(0,0). z/bereit = wahr. }
+        *wurf = /Keiner.
+        höhe | D32 = stil/höhe.
+        wenn höhe <= 0,0 { höhe = 200,0. }
+        breite | D32 = 240,0.
+        weiche ego/Vorbild(id) { /Etwas(r) => { breite = r/breite. } /Nichts => {} }
+        i | Interaktion = ego/Interagiere(id).
+        wenn anzahl > 0 ∧ ¬z/fliegt
+        {
+            wenn i/ziehen ∧ (z/zieht ∨ Abs(i/zieh_dx) > Abs(i/zieh_dy))
+            {
+                wenn ¬z/zieht { z/start = z/lage/wert. z/zieht = wahr. }
+                z/lage = Feder/Sanft(z/start + i/zieh_dx).
+            }
+            sonst wenn z/zieht
+            {
+                z/zieht = unwahr.
+                wenn Abs(z/lage/wert) > breite * 0,35
+                {
+                    z/fliegt = wahr.
+                    z/lage/ziel = breite * 1,4.
+                    wenn z/lage/wert < 0,0 { z/lage/ziel = breite * -1,4. }
+                }
+                sonst { z/lage/ziel = 0,0. }
+            }
+            sonst wenn i/fokussiert
+            {
+                wenn ego/NimmTaste(/Rechts) { z/fliegt = wahr. z/lage/ziel = breite * 1,4. }
+                sonst wenn ego/NimmTaste(/Links) { z/fliegt = wahr. z/lage/ziel = breite * -1,4. }
+            }
+        }
+        wenn ¬z/zieht ∧ z/lage/Schritt(ego/delta; ego/palette/Bewegung()) { ego/Animiert(). }
+        ego/MeldeZugang(id; /Bereich; beschriftung).
+        k | Kastenstil = {
+            /art = /Stapel; /breite = stil/breite; /höhe = /Punkt(höhe + 10,0 * D32(Max(anzahl - 1; 0))); /kennung = id; /interaktiv = wahr; /fokussierbar = wahr
+        }.
+        wenn MaßArt(k/breite) == 0 { k/breite = /Punkt(240,0). }
+        ego/anordnung/Öffne(k).
+        ergo { /ui = ego; /kennung = id; /zustand = z; /wurf = wurf; /anzahl = anzahl; /höhe = höhe; /breite = breite; /ring = i/Ring() }.
+    }
+}
+
+## ---------------------------------------------------------------------------
+## 2. Bilder ansehen und zuschneiden
+## ---------------------------------------------------------------------------
+
+BildvergleichStil || schablone
+{
+    ##* Höhe in Punkten (0: 240)
+    höhe | D32.
+    ##* Breite durch Höhe der Bilder: Sie füllen die Fläche und werden beschnitten, nie verzerrt (0: gestreckt)
+    verhältnis | D32.
+    ##* Beschriftungen in den Ecken (leer: »Vorher« und »Nachher«)
+    vorher, nachher | Text.
+}
+
+##* Welchen Teil eines Bilds der `Bildbetrachter` zeigt. Leer: eingepasst.
+Bildstand || schablone
+{
+    ##* Punkte je Bildpunkt; 0 passt das Bild ein
+    zoom | D32.
+    ##* Der Bildpunkt in der Mitte der Fläche
+    x, y | D32.
+}
+
+BildbetrachterStil || schablone
+{
+    ##* Höhe in Punkten (0: 360)
+    höhe | D32.
+    ##* Stärkste Vergrößerung (0: 16)
+    größter | D32.
+    ohne_leiste | Bool.
+}
+
+ZuschnittStil || schablone
+{
+    ##* Höhe in Punkten (0: 360)
+    höhe | D32.
+    ##* Breite durch Höhe, die der Ausschnitt behält (0: frei)
+    verhältnis | D32.
+    ##* Runde Maske für Kopfbilder; das Verhältnis ist dann 1
+    rund | Bool.
+    ##* Kleinste Seite in Bildpunkten (0: 16)
+    kleinste | D32.
+}
+
+Betrachterzustand || schablone
+{
+    bereit, zieht | Bool.
+    zoom, x, y | D32.
+    start_x, start_y | D32.
+}
+
+Zuschnittzustand || schablone
+{
+    zieht, links, rechts, oben, unten | Bool.
+    start | Rechteck.
+}
+
+## Der Teil eines Bilds, der eine Fläche ohne Verzerrung füllt (0 bis 1)
+FüllAusschnitt || (r | Rechteck; verhältnis | D32) -> Rechteck
+{
+    erg | Rechteck = { /breite = 1,0; /höhe = 1,0 }.
+    wenn verhältnis <= 0,0 ∨ r/breite <= 0,0 ∨ r/höhe <= 0,0 { ergo erg. }
+    f | D32 = r/breite : r/höhe.
+    wenn f > verhältnis { erg/höhe = verhältnis : f. erg/y = (1,0 - erg/höhe) * 0,5. }
+    sonst { erg/breite = f : verhältnis. erg/x = (1,0 - erg/breite) * 0,5. }
+    ergo erg.
+}
+
+## Wo ein Bild eingepasst in einer Fläche liegt und wie viele Punkte ein Bildpunkt dort hat
+Einpassung || (r | Rechteck; breite | D32; höhe | D32) -> (platz | Rechteck; zoom | D32)
+{
+    wenn breite <= 0,0 ∨ höhe <= 0,0 { ergo r; 1,0. }
+    zoom | D32 = Max(Min(r/breite : breite; r/höhe : höhe); 0,0001).
+    ergo { /x = r/x + (r/breite - breite * zoom) * 0,5; /y = r/y + (r/höhe - höhe * zoom) * 0,5; /breite = breite * zoom; /höhe = höhe * zoom }; zoom.
+}
+
+##* Der größte Ausschnitt in der Mitte eines Bilds mit diesem Verhältnis (0: das ganze Bild)
+MittlererAusschnitt || (breite | D32; höhe | D32; verhältnis | D32) -> Rechteck
+{
+    erg | Rechteck = { /breite = breite; /höhe = höhe }.
+    wenn verhältnis <= 0,0 ∨ höhe <= 0,0 { ergo erg. }
+    wenn breite : höhe > verhältnis { erg/breite = höhe * verhältnis. } sonst { erg/höhe = breite : verhältnis. }
+    erg/x = (breite - erg/breite) * 0,5.
+    erg/y = (höhe - erg/höhe) * 0,5.
+    ergo erg.
+}
+
+impl Wieland
+{
+    ##* Zwei Bilder übereinander, die ein verschiebbarer Strich teilt; `teilung` läuft von 0 bis 1. `wahr`, wenn er bewegt wurde.
+    Bildvergleich || (*ego; beschriftung | Text; vorher | Texturkennung; nachher | Texturkennung; teilung | *D32; stil | BildvergleichStil = {}) -> Bool
+    {
+        t | *Farbtafel = ego/Maße().
+        id | Kennung = ego/Kennung(beschriftung).
+        i | Interaktion = ego/Bediene(id).
+        davor | D32 = *teilung.
+        höhe | D32 = stil/höhe.
+        wenn höhe <= 0,0 { höhe = 240,0. }
+        weiche ego/BahnAnteil(id; &i; 0,0) { /Etwas(a) => { *teilung = a. } /Nichts => {} }
+        wenn i/fokussiert
+        {
+            wenn ego/NimmTaste(/Links) { *teilung = *teilung - 0,02. }
+            wenn ego/NimmTaste(/Rechts) { *teilung = *teilung + 0,02. }
+            wenn ego/NimmTaste(/Pos1) { *teilung = 0,0. }
+            wenn ego/NimmTaste(/Ende) { *teilung = 1,0. }
+        }
+        *teilung = Begrenze(*teilung; 0,0; 1,0).
+        wenn i/schwebt ∨ i/gedrückt { ego/SetzeZeiger(/Waagerecht). }
+        ego/MeldeZugang(id; /Schieberegler; beschriftung).
+        ego/MeldeZahl(id; { /ist = D64(*teilung) * 100,0; /groß = 100,0 }).
+        maler |= MalerAus(ego; (z | *Zeichner; r | Rechteck)
+            mit (vorher; nachher; anteil = *teilung; verhältnis = stil/verhältnis; radius = t/radius_fläche; satz = ego/Schriften(); ring = i/fokus_sichtbar; ringfarbe = ego/Farbe(/Fokusring))
+        {
+            uv | Rechteck = FüllAusschnitt(r; verhältnis).
+            z/Bild(nachher; r; radius; Farbe/WEISS; uv).
+            x | D32 = r/x + r/breite * anteil.
+            mit z/Beschneide({ /x = r/x; /y = r/y; /breite = x - r/x; /höhe = r/höhe }) { z/Bild(vorher; r; radius; Farbe/WEISS; uv). }
+            z/RundRechteck({ /x = x - 1,0; /y = r/y; /breite = 2,0; /höhe = r/höhe }; 0,0; Farbe/WEISS).
+            my | D32 = r/y + r/höhe * 0,5.
+            z/Schatten({ /x = x - 15,0; /y = my - 14,0; /breite = 30,0; /höhe = 30,0 }; 15,0; 4,0; MitAlpha(BildGrund(); 0,35)).
+            z/Kreis(x; my; 15,0; Farbe/WEISS).
+            wenn ring { z/Kreis(x; my; 18,0; {}; 2,0; ringfarbe). }
+            z/Symbol(satz; /WinkelLinks; x - 14,0; my - 7,0; 14,0; MitAlpha(BildGrund(); 1,0)).
+            z/Symbol(satz; /WinkelRechts; x; my - 7,0; 14,0; MitAlpha(BildGrund(); 1,0)).
+        }).
+        namen | [2]Text = { stil/vorher; stil/nachher }.
+        wenn namen[0]/länge == 0 { namen[0] = ego/Sprache()/vorher. }
+        wenn namen[1]/länge == 0 { namen[1] = ego/Sprache()/nachher. }
+        mit ego/Zeile({
+            /breite = /Füllen; /höhe = /Punkt(höhe); /quer = /Anfang; /kennung = id; /interaktiv = wahr; /fokussierbar = wahr; /richtung = /Lnr; /maler = /Etwas(maler)
+        })
+        {
+            für k | 0..2
+            {
+                wenn k == 1 { ego/Dehner(). }
+                mit ego/Zeile({ /außen = { /anfang = 10,0; /ende = 10,0; /oben = 10,0 }; /innen = { /anfang = 8,0; /ende = 8,0; /oben = 3,0; /unten = 3,0 }; /dekor = { /füllung = BildGrund(); /radius = 6,0 } })
+                {
+                    ego/Textblatt(namen[k]; { /rolle = /Mittel; /größe = t/text_xs }; Farbe/WEISS).
+                }
+            }
+        }
+        ergo *teilung != davor.
+    }
+
+    ##* Ein Bild von `breite` mal `höhe` Bildpunkten zum Vergrößern und Verschieben: Rad um den Zeiger, ziehen, Doppelklick wechselt
+    ##* zwischen eingepasst und 100 %. Mit Fokus: Plus, Minus, 0 (eingepasst), 1 (100 %) und die Pfeile. `wahr`, wenn sich `stand` änderte.
+    Bildbetrachter || (*ego; beschriftung | Text; textur | Texturkennung; breite | D32; höhe | D32; stand | *Bildstand; stil | BildbetrachterStil = {}) -> Bool
+    {
+        t | *Farbtafel = ego/Maße().
+        id | Kennung = ego/Kennung(beschriftung).
+        i | Interaktion = ego/Bediene(id).
+        z | *Betrachterzustand = Zustand(ego; Betrachterzustand; ego/KennungAus(id; »betrachter«)).
+        davor | Bildstand = *stand.
+        fläche | Rechteck = { /breite = 480,0; /höhe = 360,0 }.
+        wenn stil/höhe > 0,0 { fläche/höhe = stil/höhe. }
+        hoch | D32 = fläche/höhe.
+        weiche ego/Vorbild(id) { /Etwas(r) => { fläche = r. } /Nichts => { ego/Animiert(). } }
+        *; passend |= Einpassung(fläche; breite; höhe).
+        größter | D32 = stil/größter.
+        wenn größter <= 0,0 { größter = 16,0. }
+        größter = Max(größter; passend).
+        kleinster | D32 = Min(passend; 1,0).
+        zoom | D32 = stand/zoom.
+        x | D32 = stand/x.
+        y | D32 = stand/y.
+        wenn zoom <= 0,0 { zoom = passend. x = breite * 0,5. y = höhe * 0,5. }
+        neu | D32 = zoom.
+        ## der Punkt, der beim Vergrößern stehen bleibt, ab der Mitte der Fläche
+        fx | D32 = 0,0.
+        fy | D32 = 0,0.
+        einpassen | Bool = unwahr.
+        wenn i/schwebt
+        {
+            *; dy |= ego/NimmRad(id).
+            wenn dy != 0,0
+            {
+                neu = zoom * Exp(Begrenze(dy; -4,0; 4,0) * 0,18).
+                fx = ego/MausX() - fläche/x - fläche/breite * 0,5.
+                fy = ego/MausY() - fläche/y - fläche/höhe * 0,5.
+            }
+        }
+        wenn i/doppelt
+        {
+            wenn Abs(zoom - 1,0) < 0,001 ∨ stand/zoom > 0,0 { einpassen = wahr. }
+            sonst
+            {
+                neu = 1,0.
+                fx = ego/MausX() - fläche/x - fläche/breite * 0,5.
+                fy = ego/MausY() - fläche/y - fläche/höhe * 0,5.
+            }
+        }
+        wenn i/fokussiert
+        {
+            für j | 0..ego/eingabe/zeichen/länge
+            {
+                weiche ego/eingabe/zeichen[j]
+                {
+                    43 => { neu = zoom * 1,25. }   ## +
+                    45 => { neu = zoom : 1,25. }   ## -
+                    48 => { einpassen = wahr. }    ## 0
+                    49 => { neu = 1,0. }           ## 1
+                    sonst => {}
+                }
+            }
+            weg | D32 = 40,0 : zoom.
+            wenn ego/NimmTaste(/Links) { x -= weg. }
+            wenn ego/NimmTaste(/Rechts) { x += weg. }
+            wenn ego/NimmTaste(/Hoch) { y -= weg. }
+            wenn ego/NimmTaste(/Runter) { y += weg. }
+        }
+        wenn i/ziehen
+        {
+            wenn ¬z/zieht { z/zieht = wahr. z/start_x = x. z/start_y = y. }
+            x = z/start_x - i/zieh_dx : zoom.
+            y = z/start_y - i/zieh_dy : zoom.
+        }
+        sonst { z/zieht = unwahr. }
+        ## die Leiste in der Ecke, gebaut wird sie unten; ihre Klicks gelten schon hier
+        ids | [3]Kennung = { ego/KennungAus(id; »kleiner«); ego/KennungAus(id; »größer«); ego/KennungAus(id; »einpassen«) }.
+        wenn ¬stil/ohne_leiste
+        {
+            für k | 0..3
+            {
+                ki | Interaktion = ego/Interagiere(ids[k]).
+                wenn ki/geklickt { weiche k { 0 => { neu = zoom : 1,25. } 1 => { neu = zoom * 1,25. } sonst => { einpassen = wahr. } } }
+            }
+        }
+        neu = Begrenze(neu; kleinster; größter).
+        wenn neu != zoom
+        {
+            x += fx : zoom - fx : neu.
+            y += fy : zoom - fy : neu.
+            zoom = neu.
+        }
+        ## das Bild bleibt in der Fläche: kleiner als sie steht es in der Mitte, sonst reicht es bis an die Ränder
+        halb_x | D32 = fläche/breite * 0,5 : zoom.
+        halb_y | D32 = fläche/höhe * 0,5 : zoom.
+        wenn halb_x * 2,0 >= breite { x = breite * 0,5. } sonst { x = Begrenze(x; halb_x; breite - halb_x). }
+        wenn halb_y * 2,0 >= höhe { y = höhe * 0,5. } sonst { y = Begrenze(y; halb_y; höhe - halb_y). }
+        wenn einpassen ∨ (stand/zoom <= 0,0 ∧ Abs(zoom - passend) < passend * 0,0001)
+        {
+            *stand = {}.
+            zoom = passend.
+            x = breite * 0,5.
+            y = höhe * 0,5.
+        }
+        sonst { *stand = { /zoom = zoom; /x = x; /y = y }. }
+        ## weich nach, außer beim Ziehen
+        wenn ¬z/bereit ∨ z/zieht ∨ ego/palette/reduzierte_bewegung { z/zoom = zoom. z/x = x. z/y = y. z/bereit = wahr. }
+        sonst
+        {
+            a | D32 = 1,0 - Exp(0,0 - ego/delta * 18,0).
+            z/zoom += (zoom - z/zoom) * a.
+            z/x += (x - z/x) * a.
+            z/y += (y - z/y) * a.
+            wenn Abs(z/zoom - zoom) < zoom * 0,001 ∧ Abs(z/x - x) * zoom < 0,2 ∧ Abs(z/y - y) * zoom < 0,2 { z/zoom = zoom. z/x = x. z/y = y. } sonst { ego/Animiert(). }
+        }
+        maler |= MalerAus(ego; (z | *Zeichner; r | Rechteck) mit (textur; breite; höhe; zoom = z/zoom; x = z/x; y = z/y)
+        {
+            mit z/Beschneide(r)
+            {
+                z/Bild(textur; { /x = r/x + r/breite * 0,5 - x * zoom; /y = r/y + r/höhe * 0,5 - y * zoom; /breite = breite * zoom; /höhe = höhe * zoom }).
+            }
+        }).
+        ego/MeldeZugang(id; /Bereich; beschriftung).
+        prozent | Text = TextFormat(ego; »{} %«; G32(Runde(zoom * 100,0))).
+        ego/MeldeWert(id; prozent).
+        mit ego/Zeile({
+            /breite = /Füllen; /höhe = /Punkt(hoch); /haupt = /Ende; /quer = /Ende; /kennung = id; /interaktiv = wahr; /fokussierbar = wahr; /maler = /Etwas(maler);
+            /dekor = { /füllung = ego/Farbe(/FlächeGedämpft); /radius = t/radius_steuerung; /ring = i/Ring() }
+        })
+        {
+            wenn ¬stil/ohne_leiste
+            {
+                mit ego/Zeile({
+                    /quer = /Mitte; /abstand = 2,0; /innenabstand = 3,0; /außen = { /ende = 10,0; /unten = 10,0 };
+                    /dekor = { /füllung = ego/Farbe(/FlächeErhöht); /rand_farbe = ego/Farbe(/Rahmen); /rand_breite = 1,0; /radius = t/radius_feld; /erhebung = /Schwebend }
+                })
+                {
+                    s | *Sprachtafel = ego/Sprache().
+                    zeichen | [3]SymbolArt = { SymbolArt/Minus; SymbolArt/Plus; SymbolArt/Vergrößern }.
+                    texte | [3]Text = { s/verkleinern; s/vergrößern; s/einpassen }.
+                    für k | 0..3
+                    {
+                        wenn k == 1
+                        {
+                            mit ego/Zeile({ /breite = /Punkt(48,0); /haupt = /Mitte }) { ego/Textblatt(prozent; { /größe = t/text_xs }; ego/Farbe(/TextSekundär)). }
+                        }
+                        ki | Interaktion = ego/KnopfKern(ids[k]; »«; { /art = /Geist; /größe = /Klein; /symbol = /Etwas(zeichen[k]) }; { /nur_symbol = wahr }).
+                        ego/MeldeZugang(ids[k]; /Knopf; texte[k]).
+                        ego/MeldeKurzinfo(ids[k]; texte[k]; ki).
+                    }
+                }
+            }
+        }
+        ergo stand/zoom != davor/zoom ∨ stand/x != davor/x ∨ stand/y != davor/y.
+    }
+
+    ##* Ein Ausschnitt über einem Bild von `breite` mal `höhe` Bildpunkten: innen ziehen verschiebt ihn, Ecken und Kanten ändern seine
+    ##* Größe. Mit Fokus verschieben ihn die Pfeile (Umschalt: zehn Bildpunkte). `schnitt` steht in Bildpunkten; leer beginnt er als
+    ##* größter Ausschnitt in der Mitte. `wahr`, wenn er sich änderte.
+    Zuschnitt || (*ego; beschriftung | Text; textur | Texturkennung; breite | D32; höhe | D32; schnitt | *Rechteck; stil | ZuschnittStil = {}) -> Bool
+    {
+        t | *Farbtafel = ego/Maße().
+        id | Kennung = ego/Kennung(beschriftung).
+        i | Interaktion = ego/Bediene(id).
+        z | *Zuschnittzustand = Zustand(ego; Zuschnittzustand; ego/KennungAus(id; »zuschnitt«)).
+        davor | Rechteck = *schnitt.
+        verhältnis | D32 = stil/verhältnis.
+        wenn stil/rund { verhältnis = 1,0. }
+        kleinste | D32 = stil/kleinste.
+        wenn kleinste <= 0,0 { kleinste = 16,0. }
+        kleinste = Min(kleinste; Min(breite; höhe)).
+        wenn schnitt/breite <= 0,0 ∨ schnitt/höhe <= 0,0 { *schnitt = MittlererAusschnitt(breite; höhe; verhältnis). }
+        hoch | D32 = stil/höhe.
+        wenn hoch <= 0,0 { hoch = 360,0. }
+        c | Rechteck = *schnitt.
+        weiche ego/Vorbild(id)
+        {
+            /Etwas(r) =>
+            {
+                platz; zoom |= Einpassung(r; breite; höhe).
+                ## unter dem Zeiger: welche Kanten er anfasst
+                mx | D32 = ego/MausX().
+                my | D32 = ego/MausY().
+                wenn i/ziehen { mx -= i/zieh_dx. my -= i/zieh_dy. }
+                sx | D32 = platz/x + c/x * zoom.
+                sy | D32 = platz/y + c/y * zoom.
+                ex | D32 = sx + c/breite * zoom.
+                ey | D32 = sy + c/höhe * zoom.
+                wenn ¬z/zieht
+                {
+                    nah | D32 = 12,0.
+                    in_x | Bool = mx > sx - nah ∧ mx < ex + nah.
+                    in_y | Bool = my > sy - nah ∧ my < ey + nah.
+                    z/links = in_y ∧ Abs(mx - sx) < nah.
+                    z/rechts = in_y ∧ ¬z/links ∧ Abs(mx - ex) < nah.
+                    z/oben = in_x ∧ Abs(my - sy) < nah.
+                    z/unten = in_x ∧ ¬z/oben ∧ Abs(my - ey) < nah.
+                }
+                kante | Bool = z/links ∨ z/rechts ∨ z/oben ∨ z/unten.
+                innen | Bool = mx >= sx ∧ mx <= ex ∧ my >= sy ∧ my <= ey.
+                wenn i/ziehen ∧ (z/zieht ∨ kante ∨ innen)
+                {
+                    wenn ¬z/zieht { z/zieht = wahr. z/start = c. }
+                    c = VerschobenerSchnitt(z; i/zieh_dx : zoom; i/zieh_dy : zoom; breite; höhe; verhältnis; kleinste).
+                }
+                sonst wenn ¬i/ziehen { z/zieht = unwahr. }
+                wenn i/schwebt ∨ z/zieht
+                {
+                    wenn (z/links ∨ z/rechts) ∧ ¬z/oben ∧ ¬z/unten { ego/SetzeZeiger(/Waagerecht). }
+                    sonst wenn (z/oben ∨ z/unten) ∧ ¬z/links ∧ ¬z/rechts { ego/SetzeZeiger(/Senkrecht). }
+                    sonst wenn kante
+                    {
+                        form | Zeigerform = /DiagonalSteigend.
+                        wenn z/links == z/oben { form = /DiagonalFallend. }
+                        ego/SetzeZeiger(form).
+                    }
+                    sonst wenn innen { ego/SetzeZeiger(/Hand). }
+                }
+            }
+            /Nichts => { ego/Animiert(). }
+        }
+        wenn i/fokussiert
+        {
+            weg | D32 = 1,0.
+            wenn ego/eingabe/umschalt { weg = 10,0. }
+            wenn ego/NimmTaste(/Links) { c/x -= weg. }
+            wenn ego/NimmTaste(/Rechts) { c/x += weg. }
+            wenn ego/NimmTaste(/Hoch) { c/y -= weg. }
+            wenn ego/NimmTaste(/Runter) { c/y += weg. }
+        }
+        c/x = Begrenze(c/x; 0,0; Max(breite - c/breite; 0,0)).
+        c/y = Begrenze(c/y; 0,0; Max(höhe - c/höhe; 0,0)).
+        *schnitt = c.
+        maler |= MalerAus(ego; (z | *Zeichner; r | Rechteck)
+            mit (textur; breite; höhe; c; rund = stil/rund; zieht = z/zieht; dunkel = BildGrund(); rand = Farbe/WEISS; ringfarbe = ego/Farbe(/Fokusring); ring = i/fokus_sichtbar)
+        {
+            platz; zoom |= Einpassung(r; breite; höhe).
+            z/Bild(textur; platz).
+            s | Rechteck = { /x = platz/x + c/x * zoom; /y = platz/y + c/y * zoom; /breite = c/breite * zoom; /höhe = c/höhe * zoom }.
+            z/Rechteck(platz; dunkel).
+            uv | Rechteck = { /x = c/x : breite; /y = c/y : höhe; /breite = c/breite : breite; /höhe = c/höhe : höhe }.
+            radius | D32 = 0,0.
+            wenn rund { radius = s/breite * 0,5. }
+            z/Bild(textur; s; radius; Farbe/WEISS; uv).
+            farbe | Farbe = rand.
+            wenn ring { farbe = ringfarbe. }
+            wenn rund { z/RundRechteck(s; radius; {}; 1,5; rand). }
+            z/RundRechteck(s; 0,0; {}; 1,0; MitAlpha(farbe; 0,9)).
+            wenn zieht
+            {
+                für k | 1..3
+                {
+                    a | D32 = D32(k) : 3,0.
+                    z/Rechteck({ /x = s/x + s/breite * a; /y = s/y; /breite = 1,0; /höhe = s/höhe }; MitAlpha(rand; 0,5)).
+                    z/Rechteck({ /x = s/x; /y = s/y + s/höhe * a; /breite = s/breite; /höhe = 1,0 }; MitAlpha(rand; 0,5)).
+                }
+            }
+            ## Winkel an den Ecken
+            l | D32 = Min(18,0; Min(s/breite; s/höhe) * 0,4).
+            für k | 0..4
+            {
+                rx | D32 = 1,0.
+                ry | D32 = 1,0.
+                ax | D32 = s/x.
+                ay | D32 = s/y.
+                wenn k % 2 == 1 { rx = -1,0. ax = s/Rechts(). }
+                wenn k >= 2 { ry = -1,0. ay = s/Unten(). }
+                z/Linie(ax; ay; ax + rx * l; ay; 3,0; farbe).
+                z/Linie(ax; ay; ax; ay + ry * l; 3,0; farbe).
+            }
+        }).
+        ego/MeldeZugang(id; /Bereich; beschriftung).
+        ego/MeldeWert(id; TextFormat(ego; »{} × {}«; G32(Runde(c/breite)); G32(Runde(c/höhe)))).
+        ego/Blatt({
+            /breite = /Füllen; /höhe = /Punkt(hoch); /kennung = id; /interaktiv = wahr; /fokussierbar = wahr; /maler = /Etwas(maler); /beschneiden = wahr;
+            /dekor = { /füllung = ego/Farbe(/FlächeGedämpft); /radius = t/radius_steuerung }
+        }).
+        ergo c/x != davor/x ∨ c/y != davor/y ∨ c/breite != davor/breite ∨ c/höhe != davor/höhe.
+    }
+
+    ##* Ein Kopfbild, das sich ersetzen lässt: ein Klick (Dateiwähler öffnen) oder eine abgelegte Datei. Das Laden bleibt dem Programm.
+    Kopfbildwahl || (*ego; beschriftung | Text; name | Text; bild | Option[Texturkennung] = /Nichts; größe | D32 = 88,0) -> AblageErgebnis
+    {
+        erg | AblageErgebnis = {}.
+        id | Kennung = ego/Kennung(beschriftung).
+        i | Interaktion = ego/Bediene(id).
+        erg/geklickt = i/geklickt.
+        darüber | Bool = unwahr.
+        weiche ego/Vorbild(id)
+        {
+            /Etwas(r) =>
+            {
+                darüber = ego/ablage_über ∧ r/Enthält(ego/ablage_über_x; ego/ablage_über_y).
+                erg/abgelegt = ego/ablage_da ∧ r/Enthält(ego/ablage_x; ego/ablage_y).
+            }
+            /Nichts => {}
+        }
+        a | D32 = ego/Schweben(id; i/schwebt ∨ darüber ∨ i/fokus_sichtbar).
+        ego/MeldeZugang(id; /Knopf; MusterText(ego; ego/Sprache()/bild_wählen; name)).
+        mit ego/Stapel({
+            /breite = /Punkt(größe); /höhe = /Punkt(größe); /kennung = id; /interaktiv = wahr; /fokussierbar = wahr; /dekor = { /radius = größe * 0,5; /ring = i/Ring() }
+        })
+        {
+            ego/Kopfbild(name; größe; bild).
+            maler |= MalerAus(ego; (z | *Zeichner; r | Rechteck)
+                mit (satz = ego/Schriften(); a; darüber; akzent = ego/Farbe(/Akzent); grund = ego/Farbe(/Fläche); knopf = ego/Farbe(/FlächeErhöht); rand = ego/Farbe(/Rahmen); zeichen = ego/Farbe(/TextSekundär))
+            {
+                mx | D32 = r/x + r/breite * 0,5.
+                my | D32 = r/y + r/höhe * 0,5.
+                wenn a > 0,0
+                {
+                    z/Kreis(mx; my; r/breite * 0,5; MitAlpha(BildGrund(); a * 0,55)).
+                    g | D32 = r/breite * 0,3.
+                    z/Symbol(satz; /Kamera; mx - g * 0,5; my - g * 0,5; g; MitAlpha(Farbe/WEISS; a)).
+                }
+                wenn darüber { z/Kreis(mx; my; r/breite * 0,5; {}; 3,0; akzent). }
+                ## der Stift am Rand
+                k | D32 = Max(r/breite * 0,15; 9,0).
+                sx | D32 = mx + r/breite * 0,354.
+                sy | D32 = my + r/breite * 0,354.
+                z/Kreis(sx; sy; k + 2,0; grund).
+                z/Kreis(sx; sy; k; knopf; 1,0; rand).
+                z/Symbol(satz; /Stift; sx - k * 0,5; sy - k * 0,5; k; zeichen).
+            }).
+            ego/Blatt({ /breite = /Füllen; /höhe = /Füllen; /maler = /Etwas(maler) }).
+        }
+        ergo erg.
+    }
+}
+
+## Der Ausschnitt nach dem Ziehen um (dx, dy) Bildpunkte: ganz verschoben oder an den angefassten Kanten geändert
+VerschobenerSchnitt || (z | *Zuschnittzustand; dx | D32; dy | D32; breite | D32; höhe | D32; verhältnis | D32; kleinste | D32) -> Rechteck
+{
+    s | Rechteck = z/start.
+    wenn ¬(z/links ∨ z/rechts ∨ z/oben ∨ z/unten)
+    {
+        s/x = Begrenze(s/x + dx; 0,0; Max(breite - s/breite; 0,0)).
+        s/y = Begrenze(s/y + dy; 0,0; Max(höhe - s/höhe; 0,0)).
+        ergo s.
+    }
+    x0 | D32 = s/x.
+    y0 | D32 = s/y.
+    x1 | D32 = s/Rechts().
+    y1 | D32 = s/Unten().
+    wenn z/links { x0 = Begrenze(x0 + dx; 0,0; x1 - kleinste). }
+    wenn z/rechts { x1 = Begrenze(x1 + dx; x0 + kleinste; breite). }
+    wenn z/oben { y0 = Begrenze(y0 + dy; 0,0; y1 - kleinste). }
+    wenn z/unten { y1 = Begrenze(y1 + dy; y0 + kleinste; höhe). }
+    wenn verhältnis > 0,0
+    {
+        b | D32 = x1 - x0.
+        h | D32 = y1 - y0.
+        quer | Bool = z/links ∨ z/rechts.
+        hoch | Bool = z/oben ∨ z/unten.
+        ## an einer Ecke gibt die größere Seite den Ausschlag, an einer Kante die angefasste
+        wenn quer ∧ hoch { b = Max(b; h * verhältnis). } sonst wenn hoch { b = h * verhältnis. }
+        ## Platz bis zum Bildrand, von der festen Ecke oder Kante aus
+        platz_b | D32 = breite - s/x.
+        wenn z/links { platz_b = s/Rechts(). } sonst wenn ¬z/rechts { platz_b = Min(s/x + s/breite * 0,5; breite - s/x - s/breite * 0,5) * 2,0. }
+        platz_h | D32 = höhe - s/y.
+        wenn z/oben { platz_h = s/Unten(). } sonst wenn ¬z/unten { platz_h = Min(s/y + s/höhe * 0,5; höhe - s/y - s/höhe * 0,5) * 2,0. }
+        b = Max(b; Max(kleinste; kleinste * verhältnis)).
+        b = Min(b; Min(platz_b; platz_h * verhältnis)).
+        h = b : verhältnis.
+        wenn z/links { x0 = s/Rechts() - b. } sonst wenn z/rechts { x0 = s/x. } sonst { x0 = s/x + (s/breite - b) * 0,5. }
+        wenn z/oben { y0 = s/Unten() - h. } sonst wenn z/unten { y0 = s/y. } sonst { y0 = s/y + (s/höhe - h) * 0,5. }
+        x1 = x0 + b.
+        y1 = y0 + h.
+    }
+    ergo { /x = x0; /y = y0; /breite = x1 - x0; /höhe = y1 - y0 }.
+}
+
+## ---------------------------------------------------------------------------
+## 3. Wiedergabe
+## ---------------------------------------------------------------------------
+
+##* Was gerade spielt; das Programm führt `position` nach
+Wiedergabe || schablone
+{
+    titel, interpret | Text.
+    ##* Ohne Bild steht dort eine Kachel mit einer Note
+    bild | Option[Texturkennung].
+    farbe | Farbton.
+    ##* In Sekunden
+    position, länge | D32.
+    spielt | Bool.
+}
+
+WiedergabeStil || schablone
+{
+    ##* Standard: füllt die Breite
+    breite | Maß.
+    ##* Kleineres Bild, kein Knopf zum vorigen Titel
+    kompakt | Bool.
+}
+
+##* Was auf einer Wiedergabekarte geschah
+WiedergabeErgebnis || schablone
+{
+    ##* Abspielen oder Pause; `spielt` ist schon umgelegt
+    umgeschaltet | Bool.
+    voriger, nächster | Bool.
+    ##* `position` wurde verschoben
+    gesucht | Bool.
+}
+
+impl Wieland
+{
+    ##* Was gerade spielt: Bild, Titel, Bahn zum Suchen und Knöpfe. `spielt` und `position` schreibt sie bei Bedienung selbst.
+    Wiedergabekarte || (*ego; beschriftung | Text; w | *Wiedergabe; stil | WiedergabeStil = {}) -> WiedergabeErgebnis
+    {
+        erg | WiedergabeErgebnis = {}.
+        t | *Farbtafel = ego/Maße().
+        s | *Sprachtafel = ego/Sprache().
+        id | Kennung = ego/Kennung(beschriftung).
+        seite | D32 = 72,0.
+        polster | D32 = 14,0.
+        wenn stil/kompakt { seite = 48,0. polster = 10,0. }
+        ## die Bahn
+        bid | Kennung = ego/KennungAus(id; »bahn«).
+        i | Interaktion = ego/Bediene(bid; { /deaktiviert = w/länge <= 0,0 }).
+        ziel | D32 = w/position.
+        weiche ego/BahnAnteil(bid; &i; 0,0) { /Etwas(a) => { ziel = a * w/länge. } /Nichts => {} }
+        wenn i/fokussiert
+        {
+            wenn ego/NimmTaste(/Links) { ziel -= 5,0. }
+            wenn ego/NimmTaste(/Rechts) { ziel += 5,0. }
+            wenn ego/NimmTaste(/Pos1) { ziel = 0,0. }
+        }
+        ziel = Begrenze(ziel; 0,0; Max(w/länge; 0,0)).
+        wenn ziel != w/position ∧ (i/gedrückt ∨ i/geklickt ∨ i/fokussiert) { w/position = ziel. erg/gesucht = wahr. }
+        anteil | D32 = 0,0.
+        wenn w/länge > 0,0 { anteil = Begrenze(w/position : w/länge; 0,0; 1,0). }
+        auf | D32 = ego/Schweben(bid; i/schwebt ∨ i/gedrückt ∨ i/fokus_sichtbar).
+        k | Kastenstil = { /breite = stil/breite; /innenabstand = polster; /abstand = 10,0; /kennung = id }.
+        wenn MaßArt(k/breite) == 0 { k/breite = /Füllen. }
+        ego/MeldeZugang(id; /Gruppe; beschriftung).
+        mit ego/Karte(k)
+        {
+            mit ego/Zeile({ /breite = /Füllen; /quer = /Mitte; /abstand = 12,0 })
+            {
+                weiche w/bild
+                {
+                    /Etwas(b) => { ego/Bildansicht(b; seite; seite; t/radius_feld). }
+                    /Nichts =>
+                    {
+                        ton | Farbe = ego/Farbe(FarbtonToken(w/farbe; /Akzent)).
+                        mit ego/Zeile({ /breite = /Punkt(seite); /höhe = /Punkt(seite); /haupt = /Mitte; /quer = /Mitte; /dekor = { /füllung = ton; /radius = t/radius_feld } })
+                        {
+                            ego/Symbolblatt(/Musik; seite * 0,4; SchriftAuf(ton)).
+                        }
+                    }
+                }
+                mit ego/Spalte({ /breite = /Füllen; /abstand = 2,0 })
+                {
+                    ego/Textblatt(w/titel; { /rolle = /Mittel; /größe = t/text_groß; /ellipsis = wahr }; ego/Farbe(/Vordergrund); { /breite = /Füllen }).
+                    ego/Textblatt(w/interpret; { /größe = t/text_sm; /ellipsis = wahr }; ego/Farbe(/TextSekundär); { /breite = /Füllen }).
+                }
+                mit ego/Kennungsbereich(beschriftung)
+                {
+                    wenn ¬stil/kompakt
+                    {
+                        wenn ego/Symbolknopf(Beschriftet(ego; s/voriger_titel; »#voriger«); /DoppelwinkelLinks; { /art = /Geist }) { erg/voriger = wahr. }
+                    }
+                    symbol | SymbolArt = /Abspielen.
+                    name | Text = s/abspielen.
+                    wenn w/spielt { symbol = /Pause. name = s/pausieren. }
+                    wenn ego/Symbolknopf(Beschriftet(ego; name; »#spielen«); symbol; { /art = /Primär }) { w/spielt = ¬w/spielt. erg/umgeschaltet = wahr. }
+                    wenn ego/Symbolknopf(Beschriftet(ego; s/nächster_titel; »#nächster«); /DoppelwinkelRechts; { /art = /Geist }) { erg/nächster = wahr. }
+                }
+            }
+            maler |= MalerAus(ego; (z | *Zeichner; r | Rechteck)
+                mit (anteil; auf; bahn = ego/Farbe(/SteuerBahn); aktiv = ego/Farbe(/SteuerAktiv); knopf = ego/Farbe(/SteuerKnopf); rand = ego/Farbe(/Rahmen); ring = i/fokus_sichtbar; ringfarbe = ego/Farbe(/Fokusring))
+            {
+                h | D32 = 4,0 + 2,0 * auf.
+                y | D32 = r/y + r/höhe * 0,5.
+                x | D32 = r/x + r/breite * anteil.
+                z/RundRechteck({ /x = r/x; /y = y - h * 0,5; /breite = r/breite; /höhe = h }; h * 0,5; bahn).
+                wenn anteil > 0,0 { z/RundRechteck({ /x = r/x; /y = y - h * 0,5; /breite = Max(x - r/x; h); /höhe = h }; h * 0,5; aktiv). }
+                wenn auf > 0,0 { z/Kreis(x; y; 7,0 * auf; knopf; 1,0; rand). }
+                wenn ring { z/Kreis(x; y; 10,0; {}; 2,0; ringfarbe). }
+            }).
+            ego/MeldeZugang(bid; /Schieberegler; s/position).
+            ego/MeldeZahl(bid; { /ist = D64(w/position); /groß = D64(w/länge) }).
+            ego/MeldeWert(bid; SpielzeitText(ego; w/position)).
+            ego/Blatt({ /breite = /Füllen; /höhe = /Punkt(ZIEL_MIN); /kennung = bid; /interaktiv = wahr; /fokussierbar = w/länge > 0,0; /maler = /Etwas(maler) }).
+            mit ego/Zeile({ /breite = /Füllen; /außen = { /oben = -10,0 }; /richtung = /Lnr })
+            {
+                ego/Textblatt(SpielzeitText(ego; w/position); { /größe = t/text_xs }; ego/Farbe(/TextGedämpft)).
+                ego/Dehner().
+                ego/Textblatt(TextFormat(ego; »-{}«; SpielzeitText(ego; w/länge - w/position)); { /größe = t/text_xs }; ego/Farbe(/TextGedämpft)).
+            }
+        }
+        ergo erg.
+    }
+}
+
+## ---------------------------------------------------------------------------
+## 4. Reiterleiste, Symboldock und Schaltkachel
+## ---------------------------------------------------------------------------
+
+##* Ein Reiter der `Reiterleiste`
+Leistenreiter || schablone
+{
+    symbol | SymbolArt.
+    name | Text.
+    ##* Zahl am Symbol (0: keine; über 9 steht »9+«)
+    anzahl | N32.
+}
+
+ReiterleisteStil || schablone
+{
+    ##* Nur der gewählte Reiter zeigt seinen Namen
+    nur_gewählter_name | Bool.
+}
+
+SymboldockStil || schablone
+{
+    ##* Seite eines Symbols in Ruhe in Punkten (0: 46)
+    größe | D32.
+    ##* So viel größer wird das Symbol unter dem Zeiger (0: 1,55)
+    vergrößerung | D32.
+}
+
+DocksymbolStil || schablone
+{
+    farbe | Farbton = /Akzent.
+    ##* Ein Punkt darunter
+    läuft | Bool.
+    ##* Zahl an der Ecke (0: keine; über 99 steht »99+«)
+    anzahl | N32.
+}
+
+SchaltkachelStil || schablone
+{
+    symbol | Option[SymbolArt].
+    ##* Zeile unter dem Namen (leer: »An« oder »Aus«)
+    einzelheit | Text.
+    ##* Farbe des Zeichens, solange sie an ist
+    farbe | Farbton = /Akzent.
+    ##* Flach, mit dem Symbol neben dem Text
+    breit | Bool.
+}
+
+SymboldockRahmen || schablone
+{
+    ui | *Wieland.
+    kennung | Kennung.
+    größe, vergrößerung | D32.
+    ##* Zeiger über dem Dock
+    darüber | Bool.
+}
+
+impl SymboldockRahmen
+{
+    ##* Ein Symbol mit seinem Namen als Kurzinfo; `wahr`, wenn es geklickt wurde
+    Symbol || (*ego; symbol | SymbolArt; name | Text; stil | DocksymbolStil = {}) -> Bool
+    {
+        ui | *Wieland = ego/ui.
+        b | Beschriftung = Beschriftung/Von(name).
+        id | Kennung = ui/KennungAus(ego/kennung; name).
+        i | Interaktion = ui/Bediene(id).
+        ziel | D32 = 1,0.
+        wenn ego/darüber ∧ ¬ui/palette/reduzierte_bewegung
+        {
+            weiche ui/Vorbild(id)
+            {
+                /Etwas(r) =>
+                {
+                    weg | D32 = Abs(ui/MausX() - r/x - r/breite * 0,5) : (ego/größe * 2,6).
+                    wenn weg < 1,0 { ziel = 1,0 + (ego/vergrößerung - 1,0) * (0,5 + 0,5 * Kos(weg * D32(TAU) * 0,5)). }
+                }
+                /Nichts => {}
+            }
+        }
+        f | D32 = Annäherung(ui; ui/KennungAus(id; »größe«); ziel; 0,12).
+        g | D32 = Runde(ego/größe * f).
+        ton | Farbe = ui/Farbe(FarbtonToken(stil/farbe)).
+        ui/MeldeZugang(id; /Knopf; b/anzeige).
+        ui/MeldeKurzinfo(id; b/anzeige; i).
+        mit ui/Spalte({ /quer = /Mitte; /abstand = 3,0; /kennung = id; /interaktiv = wahr; /fokussierbar = wahr; /dekor = { /radius = g * 0,24; /ring = i/Ring() } })
+        {
+            zahl | Text = »«.
+            wenn stil/anzahl > 99 { zahl = »99+«. } sonst wenn stil/anzahl > 0 { zahl = TextFormat(ui; »{}«; stil/anzahl). }
+            maler |= MalerAus(ui; (z | *Zeichner; r | Rechteck)
+                mit (satz = ui/Schriften(); symbol; zahl; zeichen = SchriftAuf(ton); gefahr = ui/Farbe(/Gefahr); weiß = ui/Farbe(/GefahrVordergrund); schrift = ui/Maße()/text_xs)
+            {
+                g | D32 = r/breite * 0,52.
+                z/Symbol(satz; symbol; r/x + (r/breite - g) * 0,5; r/y + (r/höhe - g) * 0,5; g; zeichen).
+                MaleZahl(z; satz; zahl; r/Rechts() - 2,0; r/y + 2,0; schrift; gefahr; weiß).
+            }).
+            ui/Blatt({
+                /breite = /Punkt(g); /höhe = /Punkt(g); /maler = /Etwas(maler); /dekor = { /füllung = FarbeMischen(ton; ui/Farbe(/Vordergrund); 0,12 * D32(N32(i/gedrückt))); /radius = g * 0,24 }
+            }).
+            punkt | Farbe = {}.
+            wenn stil/läuft { punkt = ui/Farbe(/TextSekundär). }
+            ui/Blatt({ /breite = /Punkt(4,0); /höhe = /Punkt(4,0); /dekor = { /füllung = punkt; /radius = 2,0 } }).
+        }
+        ergo i/geklickt.
+    }
+
+    ##* Ein senkrechter Strich zwischen zwei Gruppen
+    Trenner || (*ego)
+    {
+        ego/ui/Blatt({ /breite = /Punkt(1,0); /höhe = /Punkt(ego/größe * 0,8); /außen = { /unten = ego/größe * 0,1 + 7,0; /anfang = 3,0; /ende = 3,0 }; /dekor = { /füllung = ego/ui/Farbe(/Rahmen) } }).
+    }
+}
+
+impl MitRahmen für SymboldockRahmen
+{
+    Beende || (*ego)
+    {
+        ego/ui/anordnung/Schließe().
+        ego/ui/anordnung/Schließe().
+    }
+}
+
+## Eine Zahl als kleine Pille, deren Mitte bei (x, y) liegt
+MaleZahl || (z | *Zeichner; satz | *Schriftsatz; zahl | Text; x | D32; y | D32; größe | D32; grund | Farbe; schrift | Farbe)
+{
+    wenn zahl/länge == 0 { ergo. }
+    h | D32 = größe + 5,0.
+    b | D32 = Max(größe * 0,6 * D32(zahl/länge) + 8,0; h).
+    r | Rechteck = { /x = x - b * 0,5; /y = y - h * 0,5; /breite = b; /höhe = h }.
+    z/RundRechteck(r; h * 0,5; grund).
+    stil | Textstil = { /rolle = /Mittel; /größe = größe - 1,0; /ausrichtung = /Mitte }.
+    z/TextMittig(satz; zahl; r; &stil; schrift).
+}
+
+impl Wieland
+{
+    ##* Reiter am unteren Rand für schmale Fenster; eine Pille gleitet zum gewählten. Mit Fokus wechseln Links und Rechts. `wahr`,
+    ##* wenn gewechselt wurde.
+    Reiterleiste || (*ego; beschriftung | Text; reiter | []Leistenreiter; wahl | *G32; stil | ReiterleisteStil = {}) -> Bool
+    {
+        t | *Farbtafel = ego/Maße().
+        id | Kennung = ego/Kennung(beschriftung).
+        davor | G32 = *wahl.
+        ego/MeldeZugang(id; /Gruppe; beschriftung).
+        ## die Pille gleitet zwischen den Plätzen des vorigen Einzelbilds
+        lage | D32 = FederZu(ego; ego/KennungAus(id; »pille«); D32(Max(*wahl; 0))).
+        maler |= MalerAus(ego; (z | *Zeichner; r | Rechteck) mit (lage; anzahl = reiter/länge; farbe = ego/Farbe(/AkzentLeise); rnl = ego/IstRnl(); zeigen = *wahl >= 0)
+        {
+            wenn anzahl == 0 ∨ ¬zeigen { ergo. }
+            b | D32 = r/breite : D32(anzahl).
+            x | D32 = r/x + b * lage.
+            wenn rnl { x = r/Rechts() - b * (lage + 1,0). }
+            pille | D32 = Min(b - 6,0; 64,0).
+            z/RundRechteck({ /x = x + (b - pille) * 0,5; /y = r/y + 6,0; /breite = pille; /höhe = 28,0 }; 14,0; farbe).
+        }).
+        mit ego/Zeile({
+            /breite = /Füllen; /höhe = /Punkt(60,0); /innen = { /anfang = 4,0; /ende = 4,0 }; /quer = /Dehnen; /kennung = id; /gruppe = /Waagerecht; /maler = /Etwas(maler);
+            /dekor = { /füllung = ego/Farbe(/Fläche); /rand_farbe = ego/Farbe(/RahmenLeise); /rand_breite = 1,0; /radius = t/radius_fläche }
+        })
+        {
+            für k | 0..reiter/länge
+            {
+                kid | Kennung = KennungNr(id; k).
+                i | Interaktion = ego/Bediene(kid).
+                ist | Bool = G32(k) == *wahl.
+                wenn i/geklickt ∨ ego/gruppen_schritt == kid { *wahl = G32(k). ego/Animiert(). }
+                a | D32 = Annäherung(ego; ego/KennungAus(kid; »an«); D32(N32(ist)); DAUER_ZUSTAND).
+                farbe | Farbe = FarbeMischen(FarbeMischen(ego/Farbe(/TextSekundär); ego/Farbe(/Vordergrund); ego/Schweben(kid; i/schwebt)); ego/Farbe(/AkzentText); a).
+                ego/MeldeZugang(kid; /Reiter; reiter[k]/name).
+                ego/MeldeStellung(kid; Zugangsstellung/Von(ist)).
+                mit ego/Spalte({
+                    /breite = /Füllen; /quer = /Mitte; /haupt = /Anfang; /innen = { /oben = 6,0 }; /abstand = 3,0; /kennung = kid; /interaktiv = wahr; /fokussierbar = wahr; /gewählt = Schaltstellung/Von(ist);
+                    /dekor = { /radius = t/radius_feld; /ring = i/Ring() }
+                })
+                {
+                    zahl | Text = »«.
+                    wenn reiter[k]/anzahl > 9 { zahl = »9+«. } sonst wenn reiter[k]/anzahl > 0 { zahl = TextFormat(ego; »{}«; reiter[k]/anzahl). }
+                    zeichen |= MalerAus(ego; (z | *Zeichner; r | Rechteck)
+                        mit (satz = ego/Schriften(); symbol = reiter[k]/symbol; zahl; farbe; gefahr = ego/Farbe(/Gefahr); weiß = ego/Farbe(/GefahrVordergrund); schrift = t/text_xs)
+                    {
+                        z/Symbol(satz; symbol; r/x + (r/breite - 20,0) * 0,5; r/y + 4,0; 20,0; farbe).
+                        MaleZahl(z; satz; zahl; r/x + r/breite * 0,5 + 12,0; r/y + 6,0; schrift; gefahr; weiß).
+                    }).
+                    ego/Blatt({ /breite = /Punkt(48,0); /höhe = /Punkt(28,0); /maler = /Etwas(zeichen) }).
+                    wenn ist ∨ ¬stil/nur_gewählter_name { ego/Textblatt(reiter[k]/name; { /rolle = /Mittel; /größe = t/text_xs; /ellipsis = wahr }; farbe). }
+                }
+            }
+        }
+        ergo *wahl != davor.
+    }
+
+    ##* Eine Reihe Programmsymbole, die unter dem Zeiger wachsen
+    ##*
+    ##*     mit d |= ui/Symboldock(»dock«)
+    ##*     {
+    ##*         wenn d/Symbol(/Brief; »Post«; { /läuft = wahr; /anzahl = 3 }) { ÖffnePost(). }
+    ##*     }
+    Symboldock || (*ego; beschriftung | Text; stil | SymboldockStil = {}) -> SymboldockRahmen
+    {
+        t | *Farbtafel = ego/Maße().
+        id | Kennung = ego/Kennung(beschriftung).
+        größe | D32 = stil/größe.
+        wenn größe <= 0,0 { größe = 46,0. }
+        größer | D32 = stil/vergrößerung.
+        wenn größer <= 0,0 { größer = 1,55. }
+        darüber | Bool = unwahr.
+        weiche ego/Vorbild(id) { /Etwas(r) => { darüber = ego/schwebt != 0 ∧ r/Enthält(ego/MausX(); ego/MausY()). } /Nichts => {} }
+        ego/MeldeZugang(id; /Gruppe; beschriftung).
+        ## der äußere Kasten hält den Platz für das größte Symbol frei
+        ego/anordnung/Öffne({ /art = /Zeile; /breite = /Füllen; /höhe = /Punkt(Decke(größe * größer) + 24,0); /haupt = /Mitte; /quer = /Ende }).
+        ego/anordnung/Öffne({
+            /art = /Zeile; /quer = /Ende; /abstand = 8,0; /innen = { /anfang = 10,0; /ende = 10,0; /oben = 8,0; /unten = 4,0 }; /kennung = id; /interaktiv = wahr; /gruppe = /Waagerecht;
+            /dekor = { /füllung = ego/Farbe(/FlächeErhöht); /rand_farbe = ego/Farbe(/Rahmen); /rand_breite = 1,0; /radius = größe * 0,24 + 8,0; /erhebung = /Schwebend }
+        }).
+        ergo { /ui = ego; /kennung = id; /größe = größe; /vergrößerung = größer; /darüber = darüber }.
+    }
+
+    ##* Ein großer Schalter für Schnelleinstellungen, meist in einem `Raster`; `wahr`, wenn er umgelegt wurde
+    Schaltkachel || (*ego; beschriftung | Text; stand | *Bool; stil | SchaltkachelStil = {}) -> Bool
+    {
+        t | *Farbtafel = ego/Maße().
+        b | Beschriftung = Beschriftung/Von(beschriftung).
+        id | Kennung = ego/Kennung(beschriftung).
+        i | Interaktion = ego/Bediene(id).
+        wenn i/geklickt { *stand = ¬*stand. ego/Animiert(). }
+        a | D32 = Annäherung(ego; ego/KennungAus(id; »an«); D32(N32(*stand)); DAUER_ZUSTAND).
+        ton | Farbe = ego/Farbe(FarbtonToken(stil/farbe)).
+        einzelheit | Text = stil/einzelheit.
+        wenn einzelheit/länge == 0
+        {
+            einzelheit = ego/Sprache()/aus.
+            wenn *stand { einzelheit = ego/Sprache()/an. }
+        }
+        ego/MeldeZugang(id; /Umschaltknopf; b/anzeige).
+        ego/MeldeStellung(id; Zugangsstellung/Von(*stand)).
+        ego/MeldeWert(id; einzelheit).
+        grund | Farbe = FarbeMischen(ego/Farbe(/FlächeGedämpft); ego/Farbe(/FlächeErhöht); a).
+        k | Kastenstil = {
+            /art = /Spalte; /breite = /Füllen; /min_höhe = 112,0; /innenabstand = 14,0; /abstand = 8,0; /haupt = /Verteilen; /kennung = id; /interaktiv = wahr; /fokussierbar = wahr;
+            /dekor = {
+                /füllung = FarbeMischen(grund; ego/Farbe(/Vordergrund); 0,04 * ego/Schweben(id; i/schwebt)); /rand_farbe = FarbeMischen(ego/Farbe(/RahmenLeise); ton; a * 0,5); /rand_breite = 1,0;
+                /radius = t/radius_fläche; /ring = i/Ring()
+            }
+        }.
+        wenn stil/breit { k/art = /Zeile. k/min_höhe = 64,0. k/quer = /Mitte. k/abstand = 12,0. k/haupt = /Anfang. }
+        kreis_quer | Querlage = /Anfang.
+        wenn stil/breit { kreis_quer = /Mitte. }
+        mit ego/Kasten(k)
+        {
+            kreis | Farbe = FarbeMischen(ego/Farbe(/SteuerBahn); ton; a).
+            weiche stil/symbol
+            {
+                /Etwas(s) =>
+                {
+                    mit ego/Zeile({ /breite = /Punkt(36,0); /höhe = /Punkt(36,0); /haupt = /Mitte; /quer = /Mitte; /selbst_quer = kreis_quer; /dekor = { /füllung = kreis; /radius = 18,0 } })
+                    {
+                        ego/Symbolblatt(s; 18,0; FarbeMischen(ego/Farbe(/TextSekundär); SchriftAuf(ton); a)).
+                    }
+                }
+                /Nichts => {}
+            }
+            mit ego/Spalte({ /breite = /Füllen; /abstand = 1,0 })
+            {
+                ego/Textblatt(b/anzeige; { /rolle = /Mittel; /größe = t/text_körper; /ellipsis = wahr }; ego/Farbe(/Vordergrund); { /breite = /Füllen }).
+                ego/Textblatt(einzelheit; { /größe = t/text_sm; /ellipsis = wahr }; ego/Farbe(/TextSekundär); { /breite = /Füllen }).
+            }
+        }
+        ergo i/geklickt.
+    }
+}
