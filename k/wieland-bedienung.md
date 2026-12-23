@@ -355,6 +355,8 @@ Umfang: **klein** = wenige Stellen, **mittel** = eine Datei oder ein Baustein, *
 
 **Nebenher:** Die Galerie bekommt eine Suche, eine Seitenleiste statt 14 Tabs und je Komponente alle Zustände nebeneinander (A7). Untermenüs und Kurzbuchstaben (R8) sind ein eigenes Vorhaben.
 
+*Die Galerie ist umgesetzt mit `sss-h38z.12`.* Seitenleiste, Suche und Befehlspalette lesen dasselbe Verzeichnis aus 145 Einträgen. Die Zustände stehen gesammelt auf einer eigenen Seite, für die Grundkomponenten; Zeiger, Fokus und Druck zeigt nur das Ausprobieren. Ab 480 Punkten Breite ragt nichts mehr rechts hinaus, auch nicht bei Schriftfaktor 1,5.
+
 ---
 
 ## 8. Entscheidungen

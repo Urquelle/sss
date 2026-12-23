@@ -624,7 +624,7 @@ ui/DockLaden(»main«; saved/AlsText()).
 | `Zeitleiste` | Dope sheet for keyframes and clips | Shares `Kurvenschlüssel` directly with `Kurveneditor` (`aktuelle_spur`/`aktueller_schlüssel`). Track groups, hide/lock toggles, zoomable ruler (`/Bilder`, `/Sekunden`, `/Zeitcode`), playhead, in/out range, box/multi-select keys, draggable/trimmable clips |
 | `Knoteneditor` | Zoomable node graph canvas | Pan (`Mitte` or `Leertaste`+drag), zoom around pointer (`+`/`-`/`0`/`F`), typed pins on the node's edge with series colors, cubic Bézier wires (snap, replace input, detach), embedded Wieland widgets via `kn/Inhalt()`, marquee selection, delete with attached wires, minimap |
 
-The runnable example `d/beispiel_wieland_planung.sss` demonstrates all seven components across five tabs, and `d/beispiel_wieland_galerie.sss` includes them on its »Planung« tab.
+The runnable example `d/beispiel_wieland_planung.sss` demonstrates all seven components across five tabs, and `d/beispiel_wieland_galerie.sss` includes them on its »Planung« page.
 
 ## Code and text tools
 
@@ -652,7 +652,7 @@ hex_erg | HexErgebnis = ui/HexAnsicht(»hex«; bytes; /Etwas(&sel); { /bearbeitb
 | `ProtokollKonsole` | Filterable log console | Backed by `ProtokollPuffer` (ring buffer, 5 `ProtokollStufe` levels with counts); toolbar with level toggles, search filter, follow mode, copy and clear, incremental filter index, virtualized rows and keyboard/mouse selection |
 | `HexAnsicht` | Virtual hex & ASCII inspector | Adaptive columns (16/8/4 bytes per row), colored `HexBereich` highlights with tooltips, `HexGeheZu`, mouse/keyboard selection, copy (`Strg+C` hex, `Strg+Umschalt+C` ASCII) and optional direct nibble editing (`0-9`/`A-F`) |
 
-The runnable example `d/beispiel_wieland_code.sss` demonstrates all eight components across five tabs, and `d/beispiel_wieland_galerie.sss` includes them on its »Code« tab.
+The runnable example `d/beispiel_wieland_code.sss` demonstrates all eight components across five tabs, and `d/beispiel_wieland_galerie.sss` includes them on its »Code« page.
 
 ## Charts and instruments
 
@@ -716,7 +716,7 @@ edges), and `SchöneSkala` finds round axis steps. A component that uses the whe
 the pointer, so the scroll area around it stays put.
 
 The runnable example `d/beispiel_wieland_diagramme.sss` shows all of them on five pages, and
-`d/beispiel_wieland_galerie.sss` includes them on its »Diagramme« tab.
+`d/beispiel_wieland_galerie.sss` includes them on its »Diagramme« page.
 
 ## Developer tools, canvas, creative controls and conversations
 
@@ -763,7 +763,7 @@ coordinates. The view is a `KnotenAnsicht` (`x`, `y`, `reinblende`), the same ty
 `Werkzeugleiste` now also floats (`/form = /Schwebend`) or splits into groups (`/form = /Gruppiert`).
 
 The runnable example `d/beispiel_wieland_werkstatt.sss` puts them to work on six pages, and
-`d/beispiel_wieland_galerie.sss` includes most of them on its »Werkzeuge« and »Gespräch« tabs.
+`d/beispiel_wieland_galerie.sss` includes most of them on its »Werkzeuge« and »Gespräch« pages.
 
 ## Diagnostics, APIs, operations, assistants and results
 
@@ -806,7 +806,7 @@ Wieland has no clock, so `jetzt` (Unix seconds) and `heute` come from your progr
 textures with `app/Einheit()`, the graphics unit of the app shell.
 
 The runnable example `d/beispiel_wieland_betrieb.sss` shows them on six pages, and `d/beispiel_wieland_galerie.sss`
-includes them on its »Betrieb« and »Assistent« tabs.
+includes them on its »Betrieb« and »Assistent« pages.
 
 ## The app shell
 
@@ -882,9 +882,9 @@ put together; their data lives in memory:
 | `d/beispiel_wieland_git.sss` | A git client: staging, diffs, commits, branches, merging and the commit graph of an invented repository |
 | `d/beispiel_wieland_handel.sss` | A trading view: watch list, candlestick chart, order book, market and limit orders on simulated prices |
 
-`d/beispiel_wieland_galerie.sss` shows the components of
-stage 2 in tabs (text area, number and currency fields, tags, one-time code, combo box, multi-select, date, range, time,
-colour and emoji pickers, knob, fader, rating, shortcut recorder, drop zone), each with the value it reports. They open
+`d/beispiel_wieland_galerie.sss` shows the components on 15 pages, each with the value it reports. Type a name into the
+search above the sidebar, or press Strg+K, to jump to a component; the page »Zustände« puts normal, empty, invalid,
+disabled and loading side by side. They open
 a window under Windows, Linux with X11 and in the playground; elsewhere they say so and end.
 
 The runnable example `d/beispiel_wieland_komponenten.sss` feeds a click, typed text and clicks into a small form

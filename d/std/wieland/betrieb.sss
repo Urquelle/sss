@@ -589,7 +589,8 @@ impl Wieland
                 }
                 m | *TastaturMaler = Bilddaten(ego; TastaturMaler; { /ui = ego; /tasten = bilder; /einheit = einheit }).
                 maler | *dyn Maler = m.
-                ego/Blatt({ /kennung = fläche; /interaktiv = wahr; /breite = /Punkt(spanne * einheit); /höhe = /Punkt(einheit * 6,25); /maler = /Etwas(maler) }).
+                ## höchstens so breit, nie mindestens: Sonst hielte die Tastatur ihre alte Breite fest, wenn das Fenster schmaler wird
+                ego/Blatt({ /kennung = fläche; /interaktiv = wahr; /breite = /Füllen; /max_breite = spanne * einheit; /höhe = /Punkt(einheit * 6,25); /maler = /Etwas(maler) }).
                 wenn unter >= 0
                 {
                     ta | *Tastenkappe = &tasten[N64(unter)].

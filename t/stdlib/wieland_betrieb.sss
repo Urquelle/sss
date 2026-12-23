@@ -117,6 +117,21 @@ TastenPrüfen || (ui | *Wieland; w | *Werte)
             PrüfeWahr(Abs(rechts - TASTATUR_BREITE) < 0,001; »Zeile geht bis zum Rand«).
         }
     }
+    ## wird das Fenster schmaler, schrumpfen die Tasten mit, statt rechts hinauszuragen
+    schmal | [1]Tastenbindung = { { /kürzel = { /taste = /S; /strg = wahr }; /aktion = »Speichern« } }.
+    breiten | [3]D32 = { 740,0; 420,0; 740,0 }.
+    für breite | breiten
+    {
+        für 0..3
+        {
+            mit ui/Einzelbild(breite; 420,0; 1,0; 0,016)
+            {
+                mit ui/Spalte({ /breite = /Füllen }) { ui/Tastenbelegung(»eng«; schmal). }
+            }
+        }
+        tasten | Rechteck = Platz(ui; ui/KennungAus(ui/Kennung(»eng«); »tastatur«)).
+        PrüfeWahr(tasten/breite > 300,0 ∧ tasten/breite <= breite; »die Tastatur passt ins Fenster«).
+    }
     für 0..2 { TastenBild(ui; w). }
     PrüfeWahr(w/tasten/konflikte == 1; »dreifach vergeben ist ein Konflikt«).
     r | Rechteck = Platz(ui; ui/KennungAus(ui/Kennung(»t«); »tastatur«)).

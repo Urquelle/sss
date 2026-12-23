@@ -34,6 +34,7 @@ Das Format orientiert sich an [Keep a Changelog](https://keepachangelog.com/de/1
   - **Geändert:** `TastenName`, `NetzphasenName`, `KategorieName`, `ParameterortText`, `AuftragsstandZeichen`, `VerfügbarkeitZeichen` und `Größeneinheit` nehmen `ui` als ersten Wert, `ProtokollStufeTag` die Tafel. `MonatskalenderStil/erster_wochentag` ist eine `Option`; ohne Angabe gilt die Tafel.
   - **Geändert:** Innere Teile haben Kennungen, die beim Sprachwechsel gleich bleiben. Wer sie von außen anspricht, schreibt etwa `ui/Kennung(»###mehr«)` statt `»mehr«`, im Kalender `»###vorher_kal«` statt `»vorher##kal«`.
   - Beispiel `d/beispiel_wieland_sprache.sss`.
+- **Wieland-Galerie: Suche, Seitenleiste und Zustände (`sss-h38z.12`):** Die Seiten stehen in einer Seitenleiste statt in 14 Registern. Die Suche darüber und die Befehlspalette (Strg+K) springen zu jeder Komponente. Die neue Seite »Zustände« zeigt Knöpfe, Felder und Behälter normal, leer, falsch, gesperrt und beim Laden. In schmalen Fenstern und bei großer Schrift ordnet sich alles neu.
 - **`SchreibeMuster` (`sss-h38z.10`, `std/ea.sss`):** wie `SchreibeFormatiert`, aber für Formattexte, die erst zur Laufzeit feststehen, etwa Übersetzungen. `{0}` und `{1}` stellen Werte um. Der Ersteller prüft solche Muster nicht.
 - **`std/zeitplan.sss`, `std/regex.sss` (`sss-h38z.10`):** `BeschreibeIn` nimmt `Zeitplanworte` für andere Sprachen. `RegulärerAusdruck/mangel` nennt den Grund eines ungültigen Musters als `Regexmangel`.
 - **Wieland: hoher Kontrast (`sss-h38z.10`):** Ist er im System eingeschaltet, hat Schrift mindestens 7 : 1 und jeder Rand 3 : 1 (`palette/SetzeKontrast(/Hoch)`).
@@ -85,6 +86,7 @@ Das Format orientiert sich an [Keep a Changelog](https://keepachangelog.com/de/1
   - Beispiel `d/beispiel_reservierte_namen.sss`.
 
 ### Behoben
+- **Wieland: Tastenbelegung und Prüfübersicht in schmalen Fenstern (`sss-h38z.12`):** Die Tastenbelegung behielt ihre Breite, wenn das Fenster schmaler wurde, und schob die Seite nach rechts hinaus; jetzt schrumpft sie mit. Die Kopfzeile der Prüfübersicht bricht um.
 - **Wieland: Hauptknopf in Bernstein (`sss-h38z.10`):** Unter dem Zeiger war die Schrift im hellen Modus kaum zu lesen (3,5 : 1); jetzt sind es mehr als 4,5 : 1.
 - **`weiche` als Arm einer `weiche` (`sss-g623`, `q/spf/syntax.c`):** `h | N32 = weiche a { /Etwas(x) => weiche b { … }. … }.` lieferte still 0, weil der innere Teil als Anweisung galt. Er ist jetzt ein Wert, auch über mehrere Stufen und mit `wert` in Blöcken.
 - **Wieland: Zahlenfeld (`sss-h38z.14`):** Kommen eine Pfeiltaste und die Eingabetaste im selben Einzelbild, geht der Schritt nicht mehr verloren.
