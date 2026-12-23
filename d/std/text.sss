@@ -119,7 +119,7 @@ FormatiereHex || (puffer | []N8; zahl | N64; stellen | N64) -> Text
         puffer[i] = hx/daten[v % 16].
         v = v : 16.
     }
-    ergo { /daten = puffer/daten; /länge = n }.
+    ergo BytesAlsText(puffer[..n]).
 }
 
 ##* Ob `b` ein UTF-8-Folgebyte (`0x80`..`0xBF`) ist

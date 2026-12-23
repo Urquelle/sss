@@ -118,6 +118,9 @@ bytes | [3]N8 = { 83; 83; 83 }.
 name | Text = { /daten = bytes/daten; /länge = 3 }.    ## »SSS«
 ```
 
+The compound does not check the length. For a part of a buffer use `BytesAlsText(b[a..c])` from
+`std/ea.sss`: the [range](#views-and-subviews) checks the bounds.
+
 ## Views and subviews
 
 A view `[]T` is a pair of `/daten` and `/länge` that points to elements stored elsewhere. An array

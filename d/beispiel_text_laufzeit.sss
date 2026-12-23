@@ -3,7 +3,9 @@
 ## Aufruf: e/sss d/beispiel_text_laufzeit.sss
 ## Nativ:  e/sss --backend x64 -o e/text_laufzeit.exe d/beispiel_text_laufzeit.sss
 
-## Die Bytes `von..bis` eines Textes, ohne Kopie
+#import "std/ea.sss".
+
+## Die Bytes `von..bis` eines Textes, ohne Kopie. `t[von..bis]` täte dasselbe und prüft die Grenzen
 Ausschnitt || (t | Text; von | N64; bis | N64) -> Text
 {
     ergo { /daten = t/daten + von; /länge = bis - von }.
@@ -37,6 +39,18 @@ Ausführen || () -> G32
     #ausgabe name                            ## »SSS«
     bytes[0] = 65.
     #ausgabe name                            ## »ASS«: derselbe Speicher
+
+    ## Ein Teil eines Puffers mit geprüften Grenzen: die Ziffern stehen hinten, ab `pos`
+    puffer | [16]N8 = {}.
+    pos | N64 = puffer/länge.
+    zahl | N32 = 2026.
+    solange zahl > 0
+    {
+        pos -= 1.
+        puffer[pos] = N8(48 + zahl % 10).
+        zahl = zahl : 10.
+    }
+    #ausgabe BytesAlsText(puffer[pos..])     ## »2026«
 
     ## Erstellungszeit und Laufzeit rechnen gleich
     mitte | Text = #! Ausschnitt(»abcdef«; 2; 4).

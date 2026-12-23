@@ -18,6 +18,7 @@
 
 #import "std/grafik/schrift.sss".
 #import "std/sammlung/liste.sss".
+#import "std/ea.sss".
 #import "std/text.sss".
 #import "std/mathe.sss".
 #import "std/bidi.sss".
@@ -531,8 +532,7 @@ impl Schriftsatz
         wenn stil/ellipsis { teile/schalter += 1. }
         ## ohne Umbruch und `…` hängt nichts von der Breite ab
         wenn (stil/umbruch ∨ stil/ellipsis) ∧ max_breite > 0,0 { teile/grenze = max_breite. }
-        bytes | []N8 = ObjektAlsBytes(&teile).
-        ergo TextStreuwert(text; TextStreuwert({ /daten = bytes/daten; /länge = bytes/länge }; 14695981039346656037)).
+        ergo TextStreuwert(text; TextStreuwert(BytesAlsText(ObjektAlsBytes(&teile)); 14695981039346656037)).
     }
 
     ## Legt gemerkte Zeilen in `ego/zeilen` ab
@@ -729,8 +729,7 @@ impl Schriftsatz
             {
                 ## Schriftgröße und Skalierung gehen einzeln ein: die kleinste Breite mit `…` hängt an der Größe
                 teile | Legeschlüssel = { /pixelhöhe = stil/größe; /grenze = skalierung }.
-                bytes | []N8 = ObjektAlsBytes(&teile).
-                schlüssel | N64 = TextStreuwert({ /daten = bytes/daten; /länge = bytes/länge };
+                schlüssel | N64 = TextStreuwert(BytesAlsText(ObjektAlsBytes(&teile));
                                                 Schriftsatz/Legewert(text; stil; ph; 0,0; 1)).
                 e | *BreitenEintrag = &t/breiten[schlüssel % t/breiten/länge].
                 wenn e/schlüssel != schlüssel

@@ -754,6 +754,7 @@ impl Wieland
         block; f |= AnfordernBytes(text/länge; &ego/arena).
         wenn f != /KeinFehler { Panik(»Wieland: kein Speicher für Einzelbild-Text«). }
         SpeicherKopieren(block/daten; text/daten; text/länge).
+        ## heißer Pfad, immer der ganze Block: ohne `BytesAlsText`, das hier messbar kostet
         ergo { /daten = block/daten; /länge = text/länge }.
     }
 

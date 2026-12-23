@@ -72,7 +72,7 @@
             wenn art == 4 { wo = /Netz. }
             wenn art == 5 { wo = /Optisch. }
             pfad | [3]N8 = { N8(65 + nr); 58; 47 }.
-            ziel/Hinzufügen({ /daten = pfad/daten; /länge = 3 }; name/AlsText(); wo) oder_ergo.
+            ziel/Hinzufügen(BytesAlsText(pfad); name/AlsText(); wo) oder_ergo.
         }
         ergo /KeinFehler.
     }

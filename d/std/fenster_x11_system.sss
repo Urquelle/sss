@@ -486,8 +486,7 @@ X11SchemaAusDatei || (basis | Text; rest | Text) -> Farbschema
     inhalt; status |= Datei/LeseAlles(pfad/AlsText()).
     final inhalt/Freigeben().
     wenn status/IstNio() { ergo /Unbekannt. }
-    roh | []N8 = inhalt/Sicht().
-    text | Text = { /daten = roh/daten; /länge = roh/länge }.
+    text | Text = BytesAlsText(inhalt/Sicht()).
     gefunden | Bool = unwahr.
     dunkel | Bool = unwahr.
     für zeile | text/Zeilen()
@@ -648,7 +647,7 @@ impl X11Sitzung
                 anzahl = ego/f/kontext_text(kontext; e; puffer/daten; 64; &zeichen; &status).
                 ## XLookupChars, XLookupBoth
                 wenn status != 2 ∧ status != 4 { ergo. }
-                text | Text = { /daten = puffer/daten; /länge = N64(anzahl) }.
+                text | Text = BytesAlsText(puffer[..N64(anzahl)]).
                 für c | text/Zeichen()
                 {
                     wenn c >= 32 ∧ c != 127 { FensterMelde(z; /TextEingabe(c)). }

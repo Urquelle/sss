@@ -565,7 +565,7 @@ DockBerechneLayout || (z | *DockZustand; kn | G32; r | Rechteck; tiefe | G32 = 0
 DockByte || (ziel | *Textwirt; b | N8)
 {
     p | [1]N8 = { b }.
-    ziel/AnhängenText({ /daten = p/daten; /länge = 1 }).
+    ziel/AnhängenText(BytesAlsText(p)).
 }
 
 DockSchreibeAnteil || (ziel | *Textwirt; anteil | D32)

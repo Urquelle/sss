@@ -308,7 +308,7 @@ Ausgeben || (bild | *Bild)
             idx | N64 = hell * 9 : 765.
             puffer[x] = skala_b[idx].
         }
-        zeile | Text = { /daten = puffer/daten; /länge = bild/breite }.
+        zeile | Text = BytesAlsText(puffer[..bild/breite]).
         AusgabeZeile(»{}«; zeile).
     }
 }

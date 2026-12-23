@@ -114,7 +114,7 @@ Ausgeben || (bild | *Bild)
             wenn reihe[x]/r > 0 { zeile[x] = 35. }
             wenn reihe[x]/g > 0 { zeile[x] = 111. }
         }
-        als_text | Text = { /daten = zeile/daten; /länge = bild/breite }.
+        als_text | Text = BytesAlsText(zeile[..bild/breite]).
         AusgabeZeile(»{}«; als_text).
     }
 }

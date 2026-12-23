@@ -21,6 +21,7 @@
 #import "std/sammlung/ring.sss".
 #import "std/system_gemeinsam.sss".
 #import "std/zeit.sss".
+#import "std/ea.sss".
 #import "std/kern.sss".
 #import "std/sammlung/liste.sss".
 #import "std/speicher.sss".
@@ -310,7 +311,7 @@ impl Fenster
                 ende | N64 = start.
                 solange ende < roh/länge ∧ roh[ende] != 0 { ende += 1. }
                 wenn start > ende ∨ ende > roh/länge { ergo »«. }
-                ergo { /daten = roh/daten + start; /länge = ende - start }.
+                ergo BytesAlsText(roh[start..ende]).
             }
         }
         ergo »«.

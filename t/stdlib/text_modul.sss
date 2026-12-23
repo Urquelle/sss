@@ -1,6 +1,7 @@
 ## Prüfprogramm (t/stdlib_prüfungen.c): std/text (sss-ng5.6)
 
 #import "std/text.sss".
+#import "std/ea.sss".
 #import "std/sammlung/liste.sss".
 #import "std/kern.sss".
 #import "std/speicher.sss".
@@ -120,10 +121,23 @@ TeilenPrüfen || ()
 
     ## Ungültiges UTF-8 ergibt Ersatzzeichen, ohne über das Ende zu lesen
     bytes | [3]N8 = { 195; 40; 226 }.
-    kaputt | Text = { /daten = bytes/daten; /länge = 3 }.
+    kaputt | Text = BytesAlsText(bytes).
     codes/Leeren().
     für c | kaputt/Zeichen() { codes/Anhängen(c). }
     annahme(codes/länge == 3 ∧ codes[0] == 65533 ∧ codes[1] == 40 ∧ codes[2] == 65533).
+}
+
+## Text aus Bytes: ganz, als Teil, leer und als Gegenstück zu Textbytes; alles ohne Kopie
+BytesPrüfen || ()
+{
+    b | [6]N8 = { 72; 97; 108; 108; 111; 33 }.
+    n | N64 = 5.
+    annahme(BytesAlsText(b) == »Hallo!« ∧ BytesAlsText(b[..n]) == »Hallo« ∧ BytesAlsText(b[1..n]) == »allo«).
+    annahme(BytesAlsText(b[n..]) == »!« ∧ BytesAlsText(b[6..]) == »« ∧ BytesAlsText(b[2..2])/länge == 0).
+    annahme(BytesAlsText(Textbytes(»grün«)) == »grün« ∧ BytesAlsText({}) == »«).
+    t | Text = BytesAlsText(b[..n]).
+    b[0] = 66.
+    annahme(t == »Ballo«).
 }
 
 WirtPrüfen || ()
@@ -243,6 +257,7 @@ Ausführen || () -> G32
 {
     SuchenPrüfen().
     TeilenPrüfen().
+    BytesPrüfen().
     WirtPrüfen().
     LesenPrüfen().
     #ausgabe 1618

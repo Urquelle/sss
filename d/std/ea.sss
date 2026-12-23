@@ -401,9 +401,17 @@ AusgabeZeile || (format | Text; werte | ..*dyn Formatierbar)
     fehler = SchreibeZeilenende(umgebung/ausgabe).
 }
 
+##* Die Bytes eines Textes, ohne Kopie
 Textbytes || (t | Text) -> []N8
 {
     ergo { /daten = t/daten; /länge = t/länge }.
+}
+
+##* Bytes (UTF-8, ungeprüft) als `Text`, ohne Kopie; er gilt so lange wie die Bytes. Einen Teil schneidet
+##* `BytesAlsText(b[von..bis])` heraus, mit Prüfung der Grenzen
+BytesAlsText || (bytes | []N8) -> Text
+{
+    ergo { /daten = bytes/daten; /länge = bytes/länge }.
 }
 
 SchreibeBytes || (ziel | *dyn SchreiberQuelle; daten | []N8) -> Fehler

@@ -16,6 +16,7 @@ Das Format orientiert sich an [Keep a Changelog](https://keepachangelog.com/de/1
   - Fehlt das `impl`, nennt E0041 es, statt »Arithmetischen Operanden erwartet« zu melden.
   - Beispiel `d/beispiel_skalar_links.sss`.
 - **`std/mathe.sss`: Vektoren mal Zahl (`sss-71y`):** `Vek2`, `Vek3`, `Vek4`, `Mat4` und `Quat` lassen sich mit einer `D32` von beiden Seiten malnehmen und durch sie teilen (`2 * v`, `v * 0,5`, `v : 2`, `v *= 3`), auch in Shadern. Neu ist `Mat4/Skaliere(faktor)` für alle Elemente.
+- **`BytesAlsText` (`sss-cnp9`, `std/ea.sss`):** Das Gegenstück zu `Textbytes` macht aus `[]N8` ohne Kopie einen `Text`. `BytesAlsText(b[a..c])` schneidet einen Teil heraus und prüft in `debug` und `sicher` die Grenzen, anders als `{ /daten = b/daten + a; /länge = c - a }`. Die Standardbibliothek und Wieland schneiden damit Text aus ihren Puffern. Beispiel `d/beispiel_text_laufzeit.sss`.
 
 ### Geändert
 - **Schlüsselwörter als Namen (`sss-696`), bestehende Programme müssen angepasst werden:** Ein frei stehender Name (Variable, Konstante, Parameter, Routine, Typ, Typparameter, Laufvariable, Musterbindung, Importname) darf kein Schlüsselwort mehr sein. Bisher hing es vom Wort und von der Stelle ab: Ein Parameter `wert` ging, `wert/x = 5.` scheiterte dann mit einem irreführenden Fehler.

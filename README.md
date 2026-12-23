@@ -1129,7 +1129,7 @@ Alle Kernfeatures lassen sich direkt mit dem Ersteller ausführen:
 | [`d/beispiel_mit_block.sss`](d/beispiel_mit_block.sss) | `mit`-Blöcke mit Vertrag `MitRahmen` (`Option[T]`, LIFO, `ergo`, Generik & `#!`) | `e/sss d/beispiel_mit_block.sss` |
 | [`d/beispiel_einbettung.sss`](d/beispiel_einbettung.sss) | Einbettung mit `mit`: geerbte Felder & Methoden, Zeigerumwandlung, flache Initialisierung | `e/sss d/beispiel_einbettung.sss` |
 | [`d/beispiel_text_bytes.sss`](d/beispiel_text_bytes.sss) | UTF-8-Bytes eines Textes über `/länge` (Bytes) und `/daten` | `e/sss d/beispiel_text_bytes.sss` |
-| [`d/beispiel_text_laufzeit.sss`](d/beispiel_text_laufzeit.sss) | Texte zur Laufzeit aus Bytes erzeugen (`{ /daten; /länge }`), Ausschnitte ohne Kopie | `e/sss d/beispiel_text_laufzeit.sss` |
+| [`d/beispiel_text_laufzeit.sss`](d/beispiel_text_laufzeit.sss) | Texte zur Laufzeit aus Bytes erzeugen (`{ /daten; /länge }`, `BytesAlsText(b[a..c])`), Ausschnitte ohne Kopie | `e/sss d/beispiel_text_laufzeit.sss` |
 | [`d/beispiel_variante_weiche.sss`](d/beispiel_variante_weiche.sss) | `variante`, Tagged Unions, `weiche`-Ausdruck, Bereiche, `wert`, `@`-Escape | `e/sss d/beispiel_variante_weiche.sss` |
 | [`d/beispiel_vereinigung.sss`](d/beispiel_vereinigung.sss) | `vereinigung`: Bit-Uminterpretation, `mit`-Einbettung, Generics, `#!`, `#ausgabe` & `Selbst/Info` | `e/sss d/beispiel_vereinigung.sss` |
 | [`d/beispiel_mehrfach_rueckgabe.sss`](d/beispiel_mehrfach_rueckgabe.sss) | Mehrfach-Rückgabewerte, benamtes `ergo`, `*`, `final` & `oder_ergo` | `e/sss d/beispiel_mehrfach_rueckgabe.sss` |

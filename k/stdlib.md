@@ -141,7 +141,7 @@ Alle dynamischen Sammlungen nutzen verzögert gebundene `Option[*dyn Speicherwir
 
 **Umgesetzt (`sss-ng5.7`).**
 
-- **`std/ea.sss` (Ausbau):** `StandardEingabe` (`LeserQuelle`), `StandardFehler` (`SchreiberQuelle`); Unterbau `ea_system.sss`. `LeseZeile(*Leser; *Textwirt) -> (gefunden | Bool; fehler | Fehler)` und `LeseAlles(*Leser; *Liste[N8]) -> Fehler` stehen in `std/text.sss`, damit `ea.sss` ohne `Textwirt` und `Liste` auskommt.
+- **`std/ea.sss` (Ausbau):** `StandardEingabe` (`LeserQuelle`), `StandardFehler` (`SchreiberQuelle`); Unterbau `ea_system.sss`. `LeseZeile(*Leser; *Textwirt) -> (gefunden | Bool; fehler | Fehler)` und `LeseAlles(*Leser; *Liste[N8]) -> Fehler` stehen in `std/text.sss`, damit `ea.sss` ohne `Textwirt` und `Liste` auskommt. `Textbytes(t) -> []N8` und `BytesAlsText(bytes) -> Text` wechseln ohne Kopie zwischen Text und Bytes; einen Teil schneidet `BytesAlsText(b[a..c])` mit geprüften Grenzen (`sss-cnp9`).
 - **`std/datei.sss` & `std/datei_system.sss`:** `Datei` (Win32-`HANDLE` / Linux-`fd`, erfüllt `LeserQuelle`, `SchreiberQuelle`, `Suchbar`, `MitFreigabe`) mit `Öffnen(pfad; Zugriffsart)`, `Erstellen`, `Schließen`, `LeseAlles`, `SchreibeAlles`, `Info` (`Dateiinfo`: Größe, `Dateiart`, Änderungszeit), `Existiert`, `Löschen`, `Umbenennen`; `Verzeichnis/Anlegen`, `Löschen`, `Einträge` (liefert `Verzeichnisinhalt` mit `MitIteration`, damit es nur eine Kennung gibt).
 - **`std/pfad.sss`:** `Pfad/Verbinde`, `Normalisiere`, `Dateiname`, `Stamm`, `Erweiterung`, `Elternverzeichnis`, `IstAbsolut` — reine Textverarbeitung, `/` und `\`.
 - **`std/zeit.sss` & `std/zeit_system.sss`:** `Dauer` (Nanosekunden als `G64`), monotone `Uhr`, UTC-`Zeitpunkt`.

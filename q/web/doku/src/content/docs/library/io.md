@@ -101,7 +101,9 @@ Ausführen || () -> G32
 - `SchreibeFormatiert(ziel; format; werte…)`, `SchreibeBytes(ziel; daten)` and
   `SchreibeZeilenende(ziel)` write to any `SchreiberQuelle`.
 - `Zeichenanzahl(daten)` counts UTF-8 characters (continuation bytes do not count).
-- `Textbytes(t)` is the bytes of a `Text` as a view.
+- `Textbytes(t)` is the bytes of a `Text` as a view. `BytesAlsText(bytes)` is the way back: a `Text`
+  on the same bytes, without a copy and without checking the UTF-8. `BytesAlsText(b[a..c])` takes a
+  part and checks the bounds.
 - `SchreibeFüllung`, `SchreibeWert`, `SchreibeZahl`, `SchreibeBetrag`, `SchreibeGanz`,
   `SchreibeDezimal`, `LegeZiffern`, `LeseZahl`, `LesePlatzhalter` and `IstAusrichtungszeichen` are
   the building blocks of the formatter. Use them when you implement `Formatierbar` yourself.

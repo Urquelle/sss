@@ -256,7 +256,7 @@ impl TerminalPuffer
     SchreibeSgr || (*ego; code | Text)
     {
         esc | [2]N8 = { 27; 91 }.
-        ego/Schreibe({ /daten = esc/daten; /länge = 2 }).
+        ego/Schreibe(BytesAlsText(esc)).
         ego/Schreibe(code).
         ego/Schreibe(»m«).
     }
@@ -535,7 +535,7 @@ impl Maler für TerminalInhalt
 
                 ## Text + ANSI-Farben
                 st | TmStil = {}.
-                zt | Text = { /daten = p/text/daten + N64(l/versatz); /länge = N64(l/länge) }.
+                zt | Text = BytesAlsText(p/text[N64(l/versatz)..N64(l/versatz) + N64(l/länge)]).
                 i | N64 = 0.
                 col | N32 = 0.
                 solange i < zt/länge
@@ -633,7 +633,7 @@ impl Maler für TerminalInhalt
 TmKopiereZeile || (p | *TerminalPuffer; li | N32; c0 | N32; c1 | N32; ziel | *Textwirt)
 {
     l | TerminalZeile = p/ZeileBei(li).
-    zt | Text = { /daten = p/text/daten + N64(l/versatz); /länge = N64(l/länge) }.
+    zt | Text = BytesAlsText(p/text[N64(l/versatz)..N64(l/versatz) + N64(l/länge)]).
     i | N64 = 0.
     col | N32 = 0.
     solange i < zt/länge
@@ -1012,7 +1012,7 @@ impl ProtokollPuffer
         wenn seq < älteste ∨ seq >= ego/gesamt { ergo unwahr; {}; »«. }
         idx | N64 = (N64(ego/erste) + (seq - älteste)) % ego/zeilen/länge.
         z | ProtokollZeile = ego/zeilen[idx].
-        t | Text = { /daten = ego/text/daten + N64(z/versatz); /länge = N64(z/länge) }.
+        t | Text = BytesAlsText(ego/text[N64(z/versatz)..N64(z/versatz) + N64(z/länge)]).
         ergo wahr; z; t.
     }
 }
@@ -1088,7 +1088,7 @@ ProtokollZeitText || (buf | []N8; t | D64) -> Text
     buf[3] = N8(48 + mm : 10). buf[4] = N8(48 + mm % 10). buf[5] = 58.
     buf[6] = N8(48 + ss : 10). buf[7] = N8(48 + ss % 10). buf[8] = 46.
     buf[9] = N8(48 + (mi : 100) % 10). buf[10] = N8(48 + (mi : 10) % 10). buf[11] = N8(48 + mi % 10).
-    ergo { /daten = buf/daten; /länge = 12 }.
+    ergo BytesAlsText(buf[..12]).
 }
 
 ProtokollAktualisiere || (z | *ProtokollZustand; p | *ProtokollPuffer)
@@ -1836,7 +1836,7 @@ impl Maler für HexInhalt
                     {
                         druckbar | Bool = c >= 32 ∧ c < 127.
                         wenn druckbar { buf[0] = c. } sonst { buf[0] = 46. }
-                        atxt | Text = { /daten = buf/daten; /länge = 1 }.
+                        atxt | Text = BytesAlsText(buf[..1]).
                         ac | Farbe = leise. wenn druckbar { ac = tc. }
                         zeichner/TextMittig(ego/satz; atxt;
                                             { /x = rechteck/x + ego/g/x_ascii + D32(i) * ego/g/cw; /y = y; /breite = ego/g/cw + 2,0; /höhe = ego/lh };

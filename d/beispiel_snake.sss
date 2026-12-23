@@ -363,8 +363,7 @@ Zahlzeile || (z | *Zeichner2D; schriften | *SpielSchriften; x | D32; y | D32; na
     schreiber | PufferSchreiber = PufferSchreiber/Neu(ziel).
     fehler | Fehler = schreiber/Schreibe(»{} {}«; name; zahl).
     wenn fehler/IstNio() { ergo. }
-    inhalt | []N8 = schreiber/Inhalt().
-    text | Text = { /daten = inhalt/daten; /länge = inhalt/länge }.
+    text | Text = BytesAlsText(schreiber/Inhalt()).
     anfang | D32 = x.
     wenn rechtsbündig
     {

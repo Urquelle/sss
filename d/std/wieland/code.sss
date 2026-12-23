@@ -202,7 +202,7 @@ impl Maler für CodeblockInhalt
                         v = v : 10.
                         wenn v == 0 { raus. }
                     }
-                    nt | Text = { /daten = num_buf/daten + pos; /länge = 16 - pos }.
+                    nt | Text = BytesAlsText(num_buf[pos..]).
                     nw; * |= ego/satz/Maß(nt; &ts; ego/skalierung).
                     zeichner/TextMittig(ego/satz; nt; {
                         /x = rechteck/x + ego/innen + ego/randspalte - 14,0 - nw; /y = y;

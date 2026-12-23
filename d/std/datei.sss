@@ -256,7 +256,7 @@ impl Iterator für Verzeichnisiterator
                 DateiOsSucheSchließen(&ego/inhalt/suche).
                 raus.
             }
-            name | Text = { /daten = ego/inhalt/suche/name/daten; /länge = länge }.
+            name | Text = BytesAlsText(ego/inhalt/suche/name[..länge]).
             wenn name == ».« ∨ name == »..« { weiter. }
             eintrag | Verzeichniseintrag = {}.
             eintrag/name = name.

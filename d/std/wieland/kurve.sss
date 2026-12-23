@@ -585,7 +585,7 @@ impl Maler für ZeitleistenMaler
                             pl = 5.
                         }
                     }
-                    ltxt | Text = { /daten = puf/daten; /länge = pl }.
+                    ltxt | Text = BytesAlsText(puf[..pl]).
                     z/Text(ego/satz; ltxt; { /x = tx + 3,0; /y = r/y + 4,0; /breite = 48,0; /höhe = 13,0 }; &ts_lin; t/Farbe(/TextGedämpft)).
                 }
                 tt += schritt.

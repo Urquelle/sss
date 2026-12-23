@@ -237,7 +237,7 @@ DiffZeichneNummer || (z | *Zeichner; satz | *Schriftsatz; nr | G32; x | D32; y |
         v = v : 10.
         wenn v == 0 { raus. }
     }
-    nt | Text = { /daten = buf/daten + pos; /länge = 16 - pos }.
+    nt | Text = BytesAlsText(buf[pos..]).
     nw; * |= satz/Maß(nt; ts; skalierung).
     z/TextMittig(satz; nt; { /x = x + b - nw - 6,0; /y = y; /breite = nw + 2,0; /höhe = h }; ts; farbe).
 }
@@ -280,7 +280,7 @@ impl Maler für DiffInhalt
                     n_s | N32 = rz/versteckt.
                     pos | N64 = 16.
                     solange wahr { pos -= 1. puf[pos] = N8(48 + n_s % 10). n_s = n_s : 10. wenn n_s == 0 { raus. } }
-                    num_t | Text = { /daten = puf/daten + pos; /länge = 16 - pos }.
+                    num_t | Text = BytesAlsText(puf[pos..16]).
                     zeichner/TextMittig(ego/satz; »… unveränderte Zeilen einblenden …«;
                                         { /x = rechteck/x + 12,0; /y = y; /breite = rechteck/breite - 24,0; /höhe = ego/lh };
                                         &ts; ego/num_c).

@@ -646,7 +646,7 @@ impl Maler für WochenMaler
             pl | N64 = 0.
             wenn tag_d/tag >= 10 { puf[0] = N8(48 + tag_d/tag : 10). puf[1] = N8(48 + tag_d/tag % 10). pl = 2. }
             sonst { puf[0] = N8(48 + tag_d/tag). pl = 1. }
-            num_txt = { /daten = puf/daten; /länge = pl }.
+            num_txt = BytesAlsText(puf[..pl]).
             tf | Farbe = t/Farbe(/Vordergrund).
             wenn ist_heute
             {
@@ -671,7 +671,7 @@ impl Maler für WochenMaler
             {
                 hh | G32 = ego/start_stunde + G32(s).
                 zb | [5]N8 = { N8(48 + (hh : 10) % 10); N8(48 + hh % 10); 58; 48; 48 }.
-                zt | Text = { /daten = zb/daten; /länge = 5 }.
+                zt | Text = BytesAlsText(zb).
                 z/Text(ego/satz; zt; { /x = r/x + 4,0; /y = y + 2,0; /breite = WOCHE_RAND_L - 10,0; /höhe = 14,0 }; &ts_zeit; t/Farbe(/TextGedämpft)).
             }
         }
@@ -957,7 +957,7 @@ impl Maler für GanttMaler
                 pl | N64 = 0.
                 wenn dt/tag >= 10 { puf[0] = N8(48 + dt/tag : 10). puf[1] = N8(48 + dt/tag % 10). pl = 2. }
                 sonst { puf[0] = N8(48 + dt/tag). pl = 1. }
-                num | Text = { /daten = puf/daten; /länge = pl }.
+                num | Text = BytesAlsText(puf[..pl]).
                 tf | Farbe = t/Farbe(/TextGedämpft).
                 wenn G32(d) == ego/heute
                 {

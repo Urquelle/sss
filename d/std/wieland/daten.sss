@@ -872,8 +872,7 @@ impl Wieland
         wenn ¬neu ∨ anzahl == 0 { ergo -1. }
         ego/eingabe/zeichen/länge = 0.
         z/tipp_zeit = ego/zeit.
-        bytes | []N8 = z/tipp.
-        wort | Text = { /daten = bytes/daten; /länge = z/tipp_länge }.
+        wort | Text = BytesAlsText(z/tipp[..z/tipp_länge]).
         start | N64 = z/cursor.
         wenn start > 0 ∧ wort/ZeichenZahl() > 1 { start -= 1. }
         für j | 0..anzahl

@@ -357,7 +357,7 @@ impl Maler für CodeeditorInhalt
                         v = v : 10.
                         wenn v == 0 { raus. }
                     }
-                    nt | Text = { /daten = num_buf/daten + pos; /länge = 16 - pos }.
+                    nt | Text = BytesAlsText(num_buf[pos..]).
                     nw; * |= ego/satz/Maß(nt; &ts; ego/skalierung).
                     nf | Farbe = ego/num_farbe.
                     wenn ego/fokus ∧ zn == ego/cursor_zeile { nf = ego/num_aktiv. }
