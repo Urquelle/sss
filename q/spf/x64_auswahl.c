@@ -1,0 +1,497 @@
+#include "spf/x64_auswahl.h"
+
+#include <string.h>
+
+static w32
+aw_gültig(const SPF_x64_auswahl_t* aw, g32 wert)
+{
+    return wert >= 0 && wert < aw->wert_anzahl;
+}
+
+static SPF_ir_typ_e
+aw_typ(const SPF_x64_auswahl_t* aw, g32 wert)
+{
+    return (n64)wert < bis_sf_anzahl(&aw->routine->wert_typen)
+        ? bis_sf_wert(&aw->routine->wert_typen, (n64)wert) : SPF_IR_TYP_G64;
+}
+
+static w32
+aw_vorzeichenlos(SPF_ir_typ_e typ)
+{
+    return spf_ir_typ_ist_vorzeichenlos(typ) || typ == SPF_IR_TYP_BOOL;
+}
+
+static w32
+aw_passt_in_32(g64 zahl)
+{
+    return zahl >= -2147483647LL - 1 && zahl <= 2147483647LL;
+}
+
+w32
+spf_x64_auswahl_kanonisch(const SPF_x64_auswahl_t* aw, g32 wert)
+{
+    if (!aw_gültig(aw, wert))
+    {
+        return false;
+    }
+    const SPF_ir_anweisung_t* ia = aw->herkunft[aw->wurzel[wert]];
+    if (ia == NULL)
+    {
+        return false;
+    }
+    switch (ia->op)
+    {
+        case SPF_IR_OP_LADEN:
+        case SPF_IR_OP_ADD:
+        case SPF_IR_OP_SUB:
+        case SPF_IR_OP_MUL:
+        case SPF_IR_OP_ADD_UMBRUCH:
+        case SPF_IR_OP_SUB_UMBRUCH:
+        case SPF_IR_OP_MUL_UMBRUCH:
+        case SPF_IR_OP_DIV:
+        case SPF_IR_OP_MOD:
+        case SPF_IR_OP_NEG:
+        case SPF_IR_OP_WANDELN:
+        case SPF_IR_OP_NICHT:
+        case SPF_IR_OP_GLEICH:
+        case SPF_IR_OP_UNGLEICH:
+        case SPF_IR_OP_KLEINER:
+        case SPF_IR_OP_KLEINER_GLEICH:
+        case SPF_IR_OP_GRÖSSER:
+        case SPF_IR_OP_GRÖSSER_GLEICH:
+            return true;
+        default:
+            return false;
+    }
+}
+
+// Ändert die Umwandlung nichts am Registerinhalt? Schmale Werte stehen erweitert in 64 Bit, D32 als double
+static w32
+aw_wandeln_ist_kopie(const SPF_x64_auswahl_t* aw, const SPF_ir_anweisung_t* ia)
+{
+    SPF_ir_typ_e von = (SPF_ir_typ_e)ia->ganz_wert;
+    SPF_ir_typ_e nach = ia->typ;
+    if (spf_ir_typ_ist_128(von) || spf_ir_typ_ist_128(nach) || spf_ir_typ_ist_128(aw_typ(aw, ia->op1)))
+    {
+        return false;
+    }
+    if (spf_ir_typ_ist_dezimal(von) || spf_ir_typ_ist_dezimal(nach))
+    {
+        return spf_ir_typ_ist_dezimal(von) && nach == SPF_IR_TYP_D64;
+    }
+    if (nach == SPF_IR_TYP_BOOL)
+    {
+        return false;
+    }
+    g64 breite_nach = spf_ir_typ_byte_größe(nach);
+    if (!spf_ir_typ_ist_ganzzahl(nach) || breite_nach == 8)
+    {
+        return true;
+    }
+    // Ein schmales Ziel schneidet ab; überflüssig ist das nur, wenn der Wert sicher passt
+    if (!spf_ir_typ_ist_ganzzahl(von) && von != SPF_IR_TYP_BOOL)
+    {
+        return false;
+    }
+    g64 breite_von = spf_ir_typ_byte_größe(von);
+    w32 passt = aw_vorzeichenlos(von)
+        ? (breite_von < breite_nach || (breite_von == breite_nach && aw_vorzeichenlos(nach)))
+        : (!aw_vorzeichenlos(nach) && breite_von <= breite_nach);
+    return passt && aw_typ(aw, ia->op1) == von && spf_x64_auswahl_kanonisch(aw, ia->op1);
+}
+
+// Ein Abstand, zu dem die Ausgabe noch die Stücke eines Verbunds (bis SPF_X64_NULLEN_DIREKT) addiert
+static w32
+aw_abstand_passt(g64 abstand)
+{
+    return aw_passt_in_32(abstand - 256) && aw_passt_in_32(abstand + 256);
+}
+
+static g32
+aw_wurzel_auflösen(SPF_x64_auswahl_t* aw, g32 wert)
+{
+    // SSA ist hier kreisfrei: Nur Blockparameter schließen Schleifen, und die sind selbst Wurzeln
+    const SPF_ir_anweisung_t* ia = aw->herkunft[wert];
+    if (aw->wurzel[wert] >= 0)
+    {
+        return aw->wurzel[wert];
+    }
+    g32 wurzel = wert;
+    if (ia != NULL && (ia->op == SPF_IR_OP_KOPIE || ia->op == SPF_IR_OP_WANDELN) && aw_gültig(aw, ia->op1))
+    {
+        g32 quelle = aw_wurzel_auflösen(aw, ia->op1);
+        w32 gleich = ia->op == SPF_IR_OP_KOPIE
+            ? spf_ir_typ_ist_128(aw_typ(aw, ia->op1)) == spf_ir_typ_ist_128(ia->typ) &&
+              spf_ir_typ_ist_dezimal(aw_typ(aw, ia->op1)) == spf_ir_typ_ist_dezimal(ia->typ)
+            : aw_wandeln_ist_kopie(aw, ia);
+        wurzel = gleich ? quelle : wert;
+    }
+    aw->wurzel[wert] = wurzel;
+    return wurzel;
+}
+
+static w32
+aw_ist_vergleich(SPF_ir_op_e op)
+{
+    return op >= SPF_IR_OP_GLEICH && op <= SPF_IR_OP_GRÖSSER_GLEICH;
+}
+
+static w32
+aw_ist_wirkungslos(SPF_ir_op_e op)
+{
+    switch (op)
+    {
+        case SPF_IR_OP_KONST_TEXT:
+        case SPF_IR_OP_KONST_GANZ:
+        case SPF_IR_OP_PARAMETER:
+        case SPF_IR_OP_WANDELN:
+        case SPF_IR_OP_NICHT:
+        case SPF_IR_OP_BIT_NICHT:
+        case SPF_IR_OP_BIT_UND:
+        case SPF_IR_OP_BIT_ODER:
+        case SPF_IR_OP_BIT_XOR:
+        case SPF_IR_OP_GLOBAL_ADRESSE:
+        case SPF_IR_OP_VTABLE_ADRESSE:
+        case SPF_IR_OP_ROUTINE_ADRESSE:
+        case SPF_IR_OP_ADRESSE_VERSATZ:
+        case SPF_IR_OP_ADRESSE_INDEX:
+        case SPF_IR_OP_UMGEBUNG_LADEN:
+            return true;
+        default:
+            return aw_ist_vergleich(op);
+    }
+}
+
+w32
+spf_x64_auswahl_konstante(const SPF_x64_auswahl_t* aw, g32 wert, g64* zahl)
+{
+    if (!aw_gültig(aw, wert) || aw->art[aw->wurzel[wert]] != SPF_X64_WERT_KONST_GANZ)
+    {
+        return false;
+    }
+    const SPF_ir_anweisung_t* ia = aw->herkunft[aw->wurzel[wert]];
+    *zahl = ia->op == SPF_IR_OP_KONST_BOOL ? (ia->ganz_wert != 0) : ia->op == SPF_IR_OP_KONST_NICHTS ? 0 : ia->ganz_wert;
+    return true;
+}
+
+// Fester Abstand einer Adressrechnung: ADRESSE_VERSATZ oder ADRESSE_INDEX mit konstantem Index
+static w32
+aw_fester_abstand(const SPF_x64_auswahl_t* aw, const SPF_ir_anweisung_t* ia, g64* abstand)
+{
+    if (ia->op == SPF_IR_OP_ADRESSE_VERSATZ)
+    {
+        *abstand = ia->ganz_wert;
+        return aw_passt_in_32(ia->ganz_wert);
+    }
+    g64 index = 0;
+    if (ia->op == SPF_IR_OP_ADRESSE_INDEX && spf_x64_auswahl_konstante(aw, ia->op2, &index) &&
+        aw_passt_in_32(index) && aw_passt_in_32(ia->ganz_wert) && aw_passt_in_32(index * ia->ganz_wert))
+    {
+        *abstand = index * ia->ganz_wert;
+        return true;
+    }
+    return false;
+}
+
+SPF_x64_adress_teile_t
+spf_x64_auswahl_adresse(const SPF_x64_auswahl_t* aw, g32 wert)
+{
+    SPF_x64_adress_teile_t t = { .basis = wert, .index = SPF_IR_WERT_UNGÜLTIG, .skala = 1, .disp = 0 };
+    while (aw_gültig(aw, t.basis) && aw->art[aw->wurzel[t.basis]] == SPF_X64_WERT_ADRESSE)
+    {
+        const SPF_ir_anweisung_t* ia = aw->herkunft[aw->wurzel[t.basis]];
+        g64 abstand = 0;
+        if (aw_fester_abstand(aw, ia, &abstand))
+        {
+            t.disp += (g32)abstand; // die Summe wurde beim Falten geprüft
+        }
+        else
+        {
+            t.index = ia->op2;
+            t.skala = (g32)ia->ganz_wert;
+        }
+        t.basis = ia->op1;
+    }
+    return t;
+}
+
+void
+spf_x64_auswahl_nutzung(const SPF_x64_auswahl_t* aw, g32 wert, SPF_x64_nutzung_fn melden, void* kontext)
+{
+    if (!aw_gültig(aw, wert))
+    {
+        return;
+    }
+    g32 wurzel = aw->wurzel[wert];
+    switch ((SPF_x64_wert_art_e)aw->art[wurzel])
+    {
+        case SPF_X64_WERT_KONST_GANZ:
+        case SPF_X64_WERT_KONST_DEZIMAL:
+            break;
+        case SPF_X64_WERT_ADRESSE:
+        {
+            SPF_x64_adress_teile_t t = spf_x64_auswahl_adresse(aw, wurzel);
+            spf_x64_auswahl_nutzung(aw, t.basis, melden, kontext);
+            spf_x64_auswahl_nutzung(aw, t.index, melden, kontext);
+        } break;
+        case SPF_X64_WERT_BEDINGUNG:
+            spf_x64_auswahl_nutzung(aw, aw->herkunft[wurzel]->op1, melden, kontext);
+            spf_x64_auswahl_nutzung(aw, aw->herkunft[wurzel]->op2, melden, kontext);
+            break;
+        default:
+            melden(kontext, wurzel);
+            break;
+    }
+}
+
+w32
+spf_x64_auswahl_entfällt(const SPF_x64_auswahl_t* aw, const SPF_ir_anweisung_t* ia)
+{
+    return aw_gültig(aw, ia->ziel) &&
+           (aw->wurzel[ia->ziel] != ia->ziel || aw->art[ia->ziel] != SPF_X64_WERT_EIGEN);
+}
+
+// Wie oft ein Wert auf welche Weise gelesen wird (je Wurzel)
+typedef struct AW_nutzung_t
+{
+    g32 adresse;          // als Adresse, ein Index ist erlaubt
+    g32 adresse_einfach;  // als Adresse ohne Index
+    g32 bedingung;        // am Sprung eines Blocks
+    g32 bedingung_block;
+    g32 disp_min;         // Abstände, die schon auf dem Weg zum Speicherbefehl liegen
+    g32 disp_max;
+} AW_nutzung_t;
+
+static void
+aw_zählen(SPF_x64_auswahl_t* aw, g32 wert)
+{
+    if (aw_gültig(aw, wert))
+    {
+        aw->nutzungen[aw->wurzel[wert]] += 1;
+    }
+}
+
+// Entscheidet am Ort der Berechnung; alle Benutzer sind dann schon gesehen, sonst passt die Anzahl nicht
+static void
+aw_falten(SPF_x64_auswahl_t* aw, AW_nutzung_t* nutz, const SPF_ir_anweisung_t* ia, g32 block, w32 direkt_vor_sprung)
+{
+    g32 v = ia->ziel;
+    AW_nutzung_t* n = &nutz[v];
+    g32 gesamt = aw->nutzungen[v];
+    if (gesamt == 0)
+    {
+        if (aw_ist_wirkungslos(ia->op) && !spf_ir_typ_ist_128(ia->typ))
+        {
+            aw->art[v] = SPF_X64_WERT_TOT;
+        }
+        return;
+    }
+
+    if (ia->op == SPF_IR_OP_ADRESSE_VERSATZ || ia->op == SPF_IR_OP_ADRESSE_INDEX)
+    {
+        if (n->adresse + n->adresse_einfach != gesamt || !aw_gültig(aw, ia->op1))
+        {
+            return;
+        }
+        AW_nutzung_t* basis = &nutz[aw->wurzel[ia->op1]];
+        g64 abstand = 0;
+        g32 mit_index = n->adresse;
+        g32 ohne_index = n->adresse_einfach;
+        if (aw_fester_abstand(aw, ia, &abstand))
+        {
+            if (!aw_abstand_passt(abstand + n->disp_min) || !aw_abstand_passt(abstand + n->disp_max))
+            {
+                return;
+            }
+        }
+        else
+        {
+            // Der Index lebt bis zum letzten Benutzer weiter, daher höchstens Lesen und Zurückschreiben
+            w32 skala = ia->ganz_wert == 1 || ia->ganz_wert == 2 || ia->ganz_wert == 4 || ia->ganz_wert == 8;
+            if (ohne_index > 0 || gesamt > 2 || !skala || ia->op != SPF_IR_OP_ADRESSE_INDEX)
+            {
+                return;
+            }
+            ohne_index = mit_index;
+            mit_index = 0;
+        }
+        aw->art[v] = SPF_X64_WERT_ADRESSE;
+        aw->nutzungen[aw->wurzel[ia->op1]] += gesamt - 1;
+        basis->adresse += mit_index;
+        basis->adresse_einfach += ohne_index;
+        g32 min = (g32)abstand + n->disp_min;
+        g32 max = (g32)abstand + n->disp_max;
+        basis->disp_min = min < basis->disp_min ? min : basis->disp_min;
+        basis->disp_max = max > basis->disp_max ? max : basis->disp_max;
+        return;
+    }
+
+    // Ein geladener Bool nur ohne Befehl dazwischen, der den Speicher ändern könnte
+    w32 geladen = ia->op == SPF_IR_OP_LADEN && ia->typ == SPF_IR_TYP_BOOL && direkt_vor_sprung;
+    if ((geladen || ia->op == SPF_IR_OP_NICHT || aw_ist_vergleich(ia->op)) && gesamt == 1 && n->bedingung == 1 &&
+        n->bedingung_block == block && !spf_ir_typ_ist_128(aw_typ(aw, ia->op1)))
+    {
+        aw->art[v] = SPF_X64_WERT_BEDINGUNG;
+        if (ia->op == SPF_IR_OP_NICHT && aw_gültig(aw, ia->op1))
+        {
+            nutz[aw->wurzel[ia->op1]].bedingung += 1;
+            nutz[aw->wurzel[ia->op1]].bedingung_block = block;
+        }
+    }
+}
+
+SPF_x64_auswahl_t*
+spf_x64_auswahl_berechnen(BIS_speicher_t* speicher, SPF_ir_modul_t* modul, SPF_ir_routine_t* routine, w32 falten)
+{
+    g32 anzahl = routine->nächste_wert_id > 0 ? routine->nächste_wert_id : 0;
+    SPF_x64_auswahl_t* aw = (SPF_x64_auswahl_t*)speicher->Anfordern(speicher, (g64)sizeof(SPF_x64_auswahl_t));
+    memset(aw, 0, sizeof(*aw));
+    aw->modul = modul;
+    aw->routine = routine;
+    aw->wert_anzahl = anzahl;
+    aw->falten = falten;
+    aw->parameter_direkt = true;
+    aw->herkunft = (SPF_ir_anweisung_t**)speicher->Anfordern(speicher, (g64)(anzahl + 1) * (g64)sizeof(*aw->herkunft));
+    aw->wurzel = (g32*)speicher->Anfordern(speicher, (g64)(anzahl + 1) * (g64)sizeof(g32));
+    aw->nutzungen = (g32*)speicher->Anfordern(speicher, (g64)(anzahl + 1) * (g64)sizeof(g32));
+    aw->art = (n8*)speicher->Anfordern(speicher, (g64)(anzahl + 1));
+    memset(aw->herkunft, 0, (size_t)(anzahl + 1) * sizeof(*aw->herkunft));
+    memset(aw->nutzungen, 0, (size_t)(anzahl + 1) * sizeof(g32));
+    memset(aw->art, 0, (size_t)(anzahl + 1));
+
+    n64 block_anz = bis_sf_anzahl(&routine->blöcke);
+    for (n64 bi = 0; bi < block_anz; ++bi)
+    {
+        SPF_ir_block_t* b = bis_sf_element(&routine->blöcke, bi);
+        for (n64 ai = 0; ai < bis_sf_anzahl(&b->anweisungen); ++ai)
+        {
+            SPF_ir_anweisung_t* ia = bis_sf_element(&b->anweisungen, ai);
+            if (aw_gültig(aw, ia->ziel))
+            {
+                aw->herkunft[ia->ziel] = ia;
+            }
+            aw->hat_alloka |= ia->op == SPF_IR_OP_ALLOKA;
+            aw->parameter_direkt &= ia->op != SPF_IR_OP_PARAMETER || bi == 0;
+        }
+    }
+    for (g32 v = 0; v < anzahl; ++v)
+    {
+        aw->wurzel[v] = falten ? -1 : v;
+    }
+    if (falten)
+    {
+        // In der Reihenfolge der Anweisungen sind die Quellen meist schon aufgelöst, die Rekursion bleibt flach
+        for (n64 bi = 0; bi < block_anz; ++bi)
+        {
+            SPF_ir_block_t* b = bis_sf_element(&routine->blöcke, bi);
+            for (n64 ai = 0; ai < bis_sf_anzahl(&b->anweisungen); ++ai)
+            {
+                g32 ziel = bis_sf_element(&b->anweisungen, ai)->ziel;
+                if (aw_gültig(aw, ziel))
+                {
+                    aw_wurzel_auflösen(aw, ziel);
+                }
+            }
+        }
+        for (g32 v = 0; v < anzahl; ++v)
+        {
+            aw_wurzel_auflösen(aw, v);
+        }
+    }
+
+    // Vorwärts: Konstanten erkennen und Nutzungen zählen
+    for (n64 bi = 0; bi < block_anz; ++bi)
+    {
+        SPF_ir_block_t* b = bis_sf_element(&routine->blöcke, bi);
+        for (n64 ai = 0; ai < bis_sf_anzahl(&b->anweisungen); ++ai)
+        {
+            const SPF_ir_anweisung_t* ia = bis_sf_element(&b->anweisungen, ai);
+            if (aw_gültig(aw, ia->ziel) && aw->wurzel[ia->ziel] != ia->ziel)
+            {
+                continue; // verschmolzene Kopie
+            }
+            if (falten && aw_gültig(aw, ia->ziel) && !spf_ir_typ_ist_128(aw_typ(aw, ia->ziel)))
+            {
+                w32 dezimal = spf_ir_typ_ist_dezimal(aw_typ(aw, ia->ziel));
+                if (!dezimal && (ia->op == SPF_IR_OP_KONST_GANZ || ia->op == SPF_IR_OP_KONST_BOOL ||
+                                 ia->op == SPF_IR_OP_KONST_NICHTS))
+                {
+                    aw->art[ia->ziel] = SPF_X64_WERT_KONST_GANZ;
+                }
+                else if (dezimal && ia->op == SPF_IR_OP_KONST_DEZIMAL)
+                {
+                    aw->art[ia->ziel] = SPF_X64_WERT_KONST_DEZIMAL;
+                }
+            }
+            aw_zählen(aw, ia->op1);
+            aw_zählen(aw, ia->op2);
+            for (g32 k = 0; k < ia->arg_anzahl; ++k)
+            {
+                aw_zählen(aw, bis_sf_wert(&routine->aufruf_argumente, (n64)(ia->arg_start + k)));
+            }
+            for (g32 k = 0; ia->op == SPF_IR_OP_VERZWEIGUNG && k < ia->sonst_arg_anzahl; ++k)
+            {
+                aw_zählen(aw, bis_sf_wert(&routine->aufruf_argumente, (n64)(ia->sonst_arg_start + k)));
+            }
+        }
+    }
+    if (!falten)
+    {
+        return aw;
+    }
+
+    // Rückwärts: Adressen und Bedingungen in ihre Benutzer falten
+    AW_nutzung_t* nutz = (AW_nutzung_t*)speicher->Anfordern(speicher, (g64)(anzahl + 1) * (g64)sizeof(AW_nutzung_t));
+    memset(nutz, 0, (size_t)(anzahl + 1) * sizeof(AW_nutzung_t));
+    for (n64 bi = block_anz; bi-- > 0;)
+    {
+        SPF_ir_block_t* b = bis_sf_element(&routine->blöcke, bi);
+        w32 direkt_vor_sprung = true;
+        for (n64 ai = bis_sf_anzahl(&b->anweisungen); ai-- > 0;)
+        {
+            const SPF_ir_anweisung_t* ia = bis_sf_element(&b->anweisungen, ai);
+            if (aw_gültig(aw, ia->ziel))
+            {
+                if (aw->wurzel[ia->ziel] != ia->ziel)
+                {
+                    continue;
+                }
+                if (aw->art[ia->ziel] == SPF_X64_WERT_EIGEN)
+                {
+                    aw_falten(aw, nutz, ia, (g32)bi, direkt_vor_sprung);
+                }
+            }
+            direkt_vor_sprung &= spf_ir_op_ist_terminator(ia->op) || spf_x64_auswahl_entfällt(aw, ia);
+            switch (ia->op)
+            {
+                case SPF_IR_OP_LADEN:
+                case SPF_IR_OP_SPEICHERN:
+                    if (aw_gültig(aw, ia->op1)) nutz[aw->wurzel[ia->op1]].adresse += 1;
+                    break;
+                case SPF_IR_OP_KOPIEREN:
+                    if (ia->ganz_wert <= SPF_X64_KOPIEREN_DIREKT)
+                    {
+                        if (aw_gültig(aw, ia->op1)) nutz[aw->wurzel[ia->op1]].adresse_einfach += 1;
+                        if (aw_gültig(aw, ia->op2)) nutz[aw->wurzel[ia->op2]].adresse_einfach += 1;
+                    }
+                    break;
+                case SPF_IR_OP_NULLEN:
+                    if (ia->ganz_wert <= SPF_X64_NULLEN_DIREKT && aw_gültig(aw, ia->op1))
+                    {
+                        nutz[aw->wurzel[ia->op1]].adresse_einfach += 1;
+                    }
+                    break;
+                case SPF_IR_OP_VERZWEIGUNG:
+                    if (aw_gültig(aw, ia->op1))
+                    {
+                        nutz[aw->wurzel[ia->op1]].bedingung += 1;
+                        nutz[aw->wurzel[ia->op1]].bedingung_block = (g32)bi;
+                    }
+                    break;
+                default:
+                    break;
+            }
+        }
+    }
+    return aw;
+}

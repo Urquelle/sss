@@ -44,6 +44,8 @@ x64_prüfer_alle_prüfungen_ausführen(
 {
     x64_prüfer_prüfung_ausführen(schöpfer, prüfer, bis_text("x64 Schleifen belegen Stapelspeicher nur einmal"), x64_prüfer_schleifen_speicher_prüfen, ausgabe);
     x64_prüfer_prüfung_ausführen(schöpfer, prüfer, bis_text("x64 Kodierer, REX-Regeln & Marken-Auflösung"), x64_prüfer_kodierer_und_marken_prüfen, ausgabe);
+    x64_prüfer_prüfung_ausführen(schöpfer, prüfer, bis_text("x64 Befehle mit Speicheroperanden"), x64_prüfer_speicheroperanden_prüfen, ausgabe);
+    x64_prüfer_prüfung_ausführen(schöpfer, prüfer, bis_text("x64 Auswahl: gefaltete Werte & verschmolzene Kopien"), x64_prüfer_auswahl_prüfen, ausgabe);
     x64_prüfer_prüfung_ausführen(schöpfer, prüfer, bis_text("x64 Linear-Scan-Registerallokation (Win64 & SysV, Spills, Calls)"), x64_prüfer_linear_scan_regalloc_prüfen, ausgabe);
     x64_prüfer_prüfung_ausführen(schöpfer, prüfer, bis_text("x64 COFF (.obj) & ELF64 (.o) Objektdatei-Struktur"), x64_prüfer_coff_und_elf64_objekt_prüfen, ausgabe);
     x64_prüfer_prüfung_ausführen(schöpfer, prüfer, bis_text("x64 Inspektionsdaten: Abwicklung, CodeView & DWARF"), x64_prüfer_inspektion_prüfen, ausgabe);
@@ -57,7 +59,7 @@ x64_prüfer_alle_prüfungen_ausführen(
     x64_prüfer_prüfung_ausführen(schöpfer, prüfer, bis_text("x64 mit-Block (MitRahmen) nativ vs. VM (-O0/-O2)"), x64_prüfer_mit_block_parität_prüfen, ausgabe);
     x64_prüfer_prüfung_ausführen(schöpfer, prüfer, bis_text("x64 Vereinigungen nativ vs. VM (-O0/-O2)"), x64_prüfer_vereinigung_parität_prüfen, ausgabe);
     x64_prüfer_prüfung_ausführen(schöpfer, prüfer, bis_text("x64 Typkonstanten nativ vs. VM (-O0/-O2)"), x64_prüfer_typkonstanten_parität_prüfen, ausgabe);
-    x64_prüfer_prüfung_ausführen(schöpfer, prüfer, bis_text("x64 Volle VM-Parität auf allen 11 Beispielprogrammen in d/"), x64_prüfer_alle_beispiele_parität_prüfen, ausgabe);
+    x64_prüfer_prüfung_ausführen(schöpfer, prüfer, bis_text("x64 Volle VM-Parität auf 12 Beispielprogrammen in d/"), x64_prüfer_alle_beispiele_parität_prüfen, ausgabe);
     x64_prüfer_prüfung_ausführen(schöpfer, prüfer, bis_text("x64 Eingebettete Laufzeit (ohne q/rt/sss_rt.c)"), x64_prüfer_eingebettete_laufzeit_prüfen, ausgabe);
     x64_prüfer_prüfung_ausführen(schöpfer, prüfer, bis_text("x64 Ordnung auf Texten wie in der VM"), x64_prüfer_text_ordnung_prüfen, ausgabe);
     x64_prüfer_prüfung_ausführen(schöpfer, prüfer, bis_text("x64 Ausgabe ohne Verzeichnisanteil & mit Umlaut"), x64_prüfer_ausgabe_ohne_verzeichnis_prüfen, ausgabe);
@@ -417,6 +419,157 @@ x64_prüfer_kodierer_und_marken_prüfen(SPF_schöpfer_t* schöpfer, X64_Prüfer*
     return prüfung_ergebnis_erfolg();
 }
 
+// Verglichen mit den Bytes, die Clang für denselben Assemblertext erzeugt
+Prüfung_Ergebnis
+x64_prüfer_speicheroperanden_prüfen(SPF_schöpfer_t* schöpfer, X64_Prüfer* prüfer)
+{
+    (void)prüfer;
+    (void)schöpfer;
+    BIS_speicher_t sp = bis_speicher_arena(BIS_SPEICHER_MERKMAL_0);
+    SPF_x64_kodierer_t* kod = spf_x64_kodierer_erstellen(&sp);
+    spf_x64_kodierer_init(&sp, kod);
+
+    SPF_x64_adresse_t r13 = { .basis = SPF_X64_R13, .index = SPF_X64_REG_KEIN, .skala = 1 };
+    SPF_x64_adresse_t r12 = { .basis = SPF_X64_R12, .index = SPF_X64_REG_KEIN, .skala = 1, .disp = 8 };
+    SPF_x64_adresse_t feld = { .basis = SPF_X64_RBX, .index = SPF_X64_R9, .skala = 4, .disp = -4 };
+    SPF_x64_adresse_t fern = { .basis = SPF_X64_RBP, .index = SPF_X64_RAX, .skala = 8, .disp = 1000 };
+    spf_x64_mem(kod, SPF_X64_MEM_LADEN_64, SPF_X64_RAX, r13);          // mov rax, [r13]
+    spf_x64_mem(kod, SPF_X64_MEM_LADEN_S32, SPF_X64_R8, feld);         // movsxd r8, dword [rbx+4*r9-4]
+    spf_x64_mem(kod, SPF_X64_MEM_LADEN_Z8, SPF_X64_RSI, r12);          // movzx esi, byte [r12+8]
+    spf_x64_mem(kod, SPF_X64_MEM_SPEICHERN_8, SPF_X64_RDI, r12);       // mov [r12+8], dil
+    spf_x64_mem(kod, SPF_X64_MEM_SPEICHERN_16, SPF_X64_R10, r13);      // mov [r13], r10w
+    spf_x64_mem(kod, SPF_X64_MEM_LEA, SPF_X64_R14, fern);              // lea r14, [rbp+8*rax+1000]
+    spf_x64_mem(kod, SPF_X64_MEM_MOVSD_LADEN, SPF_X64_XMM9, feld);     // movsd xmm9, [rbx+4*r9-4]
+    spf_x64_mem(kod, SPF_X64_MEM_MOVUPS_SPEICHERN, SPF_X64_XMM1, r12); // movups [r12+8], xmm1
+    spf_x64_mem_imm(kod, 16, feld, -2);                                // mov word [rbx+4*r9-4], -2
+    spf_x64_mem_imm(kod, 64, r13, 7);                                  // mov qword [r13], 7
+    spf_x64_cmp_mem8_null(kod, r12);                                   // cmp byte [r12+8], 0
+    spf_x64_alu_rm(kod, true, SPF_X64_ALU_CMP, SPF_X64_R11, SPF_X64_RBP, -16);  // cmp r11, [rbp-16]
+    spf_x64_alu_rr(kod, false, SPF_X64_ALU_ADD, SPF_X64_RBX, SPF_X64_R8);       // add ebx, r8d
+    spf_x64_imul_rri(kod, true, SPF_X64_RCX, SPF_X64_R12, 24);                  // imul rcx, r12, 24
+    spf_x64_cdq(kod);
+    spf_x64_idiv_r32(kod, SPF_X64_R9);
+    spf_x64_sse_xm(kod, SPF_X64_SSE_MULSD, SPF_X64_XMM8, SPF_X64_RBP, -200);    // mulsd xmm8, [rbp-200]
+    spf_x64_sse_xx(kod, SPF_X64_SSE_UCOMISD, SPF_X64_XMM0, SPF_X64_XMM12);
+    static const n8 erwartet[] = {
+        0x49, 0x8B, 0x45, 0x00,
+        0x4E, 0x63, 0x44, 0x8B, 0xFC,
+        0x41, 0x0F, 0xB6, 0x74, 0x24, 0x08,
+        0x41, 0x88, 0x7C, 0x24, 0x08,
+        0x66, 0x45, 0x89, 0x55, 0x00,
+        0x4C, 0x8D, 0xB4, 0xC5, 0xE8, 0x03, 0x00, 0x00,
+        0xF2, 0x46, 0x0F, 0x10, 0x4C, 0x8B, 0xFC,
+        0x41, 0x0F, 0x11, 0x4C, 0x24, 0x08,
+        0x66, 0x42, 0xC7, 0x44, 0x8B, 0xFC, 0xFE, 0xFF,
+        0x49, 0xC7, 0x45, 0x00, 0x07, 0x00, 0x00, 0x00,
+        0x41, 0x80, 0x7C, 0x24, 0x08, 0x00,
+        0x4C, 0x3B, 0x5D, 0xF0,
+        0x44, 0x01, 0xC3,
+        0x49, 0x6B, 0xCC, 0x18,
+        0x99,
+        0x41, 0xF7, 0xF9,
+        0xF2, 0x44, 0x0F, 0x59, 0x85, 0x38, 0xFF, 0xFF, 0xFF,
+        0x66, 0x41, 0x0F, 0x2E, 0xC4,
+    };
+    TEST_ANNAHME_GL_G32((g32)sizeof(erwartet), (g32)spf_x64_kod_position(kod), "Länge der Befehle");
+    for (n64 i = 0; i < sizeof(erwartet); ++i)
+    {
+        TEST_ANNAHME_GL_G32(erwartet[i], bis_sf_wert(&kod->bytes, i), "Bytes der Befehle");
+    }
+
+    bis_speicher_arena_zerstören(&sp);
+    return prüfung_ergebnis_erfolg();
+}
+
+// Zählt Anweisungen einer Art und wie viele davon keinen eigenen Code bekommen
+static void
+qs_x64_entfallene_zählen(
+    const SPF_x64_auswahl_t* aw, SPF_ir_routine_t* routine, SPF_ir_op_e op, g32* alle, g32* entfallen)
+{
+    *alle = 0;
+    *entfallen = 0;
+    for (n64 bi = 0; bi < bis_sf_anzahl(&routine->blöcke); ++bi)
+    {
+        SPF_ir_block_t* b = bis_sf_element(&routine->blöcke, bi);
+        for (n64 ai = 0; ai < bis_sf_anzahl(&b->anweisungen); ++ai)
+        {
+            const SPF_ir_anweisung_t* ia = bis_sf_element(&b->anweisungen, ai);
+            if (ia->op == op)
+            {
+                *alle += 1;
+                *entfallen += spf_x64_auswahl_entfällt(aw, ia) ? 1 : 0;
+            }
+        }
+    }
+}
+
+Prüfung_Ergebnis
+x64_prüfer_auswahl_prüfen(SPF_schöpfer_t* schöpfer, X64_Prüfer* prüfer)
+{
+    (void)prüfer;
+    BIS_speicher_t sp = bis_speicher_arena(BIS_SPEICHER_MERKMAL_0);
+    const char* quelle =
+        "Summe || (werte | []G32; n | G64) -> G64\n"
+        "{\n"
+        "    s | G64 = 0.\n"
+        "    i | G64 = 0.\n"
+        "    solange i < n { s = s + G64(werte[i]). i = i + 1. }\n"
+        "    ergo s.\n"
+        "}\n"
+        "Ausführen || () -> G32 { f | [3]G32 = { 1; 2; 3 }. ergo G32(Summe(f[..]; 3)). }\n";
+    SPF_ir_modul_t* modul = qs_x64_text_zu_ir(
+        &sp, schöpfer->bs, bis_text("auswahl_test.sss"), bis_text((char*)quelle),
+        SPF_SICHERHEIT_RELEASE_SCHNELL, SPF_OPT_STUFE_O2);
+    TEST_ANNAHME_IST_NICHT_NULL(modul, "IR-Modul für die Auswahl fehlgeschlagen");
+    SPF_ir_routine_t* r = spf_ir_routine_suchen(modul, bis_text("Summe"));
+    TEST_ANNAHME_IST_NICHT_NULL(r, "Routine Summe nicht gefunden");
+
+    static const SPF_ir_op_e gefaltet[] = {
+        SPF_IR_OP_KONST_GANZ, SPF_IR_OP_ADRESSE_INDEX, SPF_IR_OP_KLEINER,
+    };
+    const SPF_x64_auswahl_t* aw = spf_x64_auswahl_berechnen(&sp, modul, r, true);
+    const SPF_x64_auswahl_t* voll = spf_x64_auswahl_berechnen(&sp, modul, r, false);
+    for (n64 i = 0; i < sizeof(gefaltet) / sizeof(gefaltet[0]); ++i)
+    {
+        g32 alle = 0;
+        g32 entfallen = 0;
+        qs_x64_entfallene_zählen(aw, r, gefaltet[i], &alle, &entfallen);
+        TEST_ANNAHME(alle > 0, "Die Anweisung muss vorkommen");
+        TEST_ANNAHME_GL_G32(alle, entfallen, "Konstanten, Adressen und Vergleiche gehen im Benutzer auf");
+        qs_x64_entfallene_zählen(voll, r, gefaltet[i], &alle, &entfallen);
+        TEST_ANNAHME_GL_G32(0, entfallen, "Mit --inspektion behält jede Anweisung ihren Code");
+    }
+
+    // Jeder Blockparameter und sein Nachfolger aus der Schleife teilen sich ein Register
+    for (g32 z = 0; z < 2; ++z)
+    {
+        SPF_x64_regalloc_t* ra = spf_x64_regalloc_erstellen(&sp);
+        spf_x64_regalloc_berechnen(&sp, ra, r, aw, z == 0 ? SPF_X64_ZIEL_WIN64 : SPF_X64_ZIEL_SYSV);
+        g32 geprüft = 0;
+        for (n64 bi = 0; bi < bis_sf_anzahl(&r->blöcke); ++bi)
+        {
+            const SPF_ir_anweisung_t* ia = bis_sf_letztes(&bis_sf_element(&r->blöcke, bi)->anweisungen);
+            if (ia->op != SPF_IR_OP_SPRUNG || (n64)ia->block_dann > bi)
+            {
+                continue;
+            }
+            SPF_ir_block_t* kopf = bis_sf_element(&r->blöcke, (n64)ia->block_dann);
+            for (g32 k = 0; k < ia->arg_anzahl; ++k)
+            {
+                SPF_x64_wert_ort_t von = ra->orte[bis_sf_wert(&r->aufruf_argumente, (n64)(ia->arg_start + k))];
+                SPF_x64_wert_ort_t nach = ra->orte[bis_sf_wert(&kopf->parameter, (n64)k)];
+                TEST_ANNAHME_GL_G32((g32)nach.art, (g32)von.art, "Schleifenwert wechselt die Art des Orts");
+                TEST_ANNAHME_GL_G32(nach.reg, von.reg, "Schleifenwert braucht eine Kopie");
+                geprüft += 1;
+            }
+        }
+        TEST_ANNAHME(geprüft >= 2, "Die Schleife muss zwei Werte weitergeben");
+    }
+
+    bis_speicher_arena_zerstören(&sp);
+    return prüfung_ergebnis_erfolg();
+}
+
 Prüfung_Ergebnis
 x64_prüfer_linear_scan_regalloc_prüfen(SPF_schöpfer_t* schöpfer, X64_Prüfer* prüfer)
 {
@@ -448,7 +601,8 @@ x64_prüfer_linear_scan_regalloc_prüfen(SPF_schöpfer_t* schöpfer, X64_Prüfer
 
     // Win64: 6 Callee-Saved GPRs (RBX,RSI,RDI,R12..R14; R15 trägt die umgebung) & XMM6..XMM15 -> 12 Call-überlebende GPRs erzwingen Spills!
     SPF_x64_regalloc_t* ra_win = spf_x64_regalloc_erstellen(&sp);
-    spf_x64_regalloc_berechnen(&sp, ra_win, r_druck, SPF_X64_ZIEL_WIN64);
+    const SPF_x64_auswahl_t* aw = spf_x64_auswahl_berechnen(&sp, modul, r_druck, true);
+    spf_x64_regalloc_berechnen(&sp, ra_win, r_druck, aw, SPF_X64_ZIEL_WIN64);
     TEST_ANNAHME(ra_win->gpr_zugewiesen > 0, "Win64 Linear-Scan muss GPRs zuweisen");
     TEST_ANNAHME(ra_win->xmm_zugewiesen > 0, "Win64 Linear-Scan muss XMM-Register zuweisen");
     TEST_ANNAHME(ra_win->spill_anzahl > 0, "Win64 Linear-Scan muss bei >7 Call-überlebenden GPRs spillen");
@@ -457,7 +611,7 @@ x64_prüfer_linear_scan_regalloc_prüfen(SPF_schöpfer_t* schöpfer, X64_Prüfer
 
     // SysV: 4 Callee-Saved GPRs (RBX,R12..R14) & keine Callee-Saved XMMs (Call-überlebende Floats spillen!)
     SPF_x64_regalloc_t* ra_sysv = spf_x64_regalloc_erstellen(&sp);
-    spf_x64_regalloc_berechnen(&sp, ra_sysv, r_druck, SPF_X64_ZIEL_SYSV);
+    spf_x64_regalloc_berechnen(&sp, ra_sysv, r_druck, aw, SPF_X64_ZIEL_SYSV);
     TEST_ANNAHME(ra_sysv->gpr_zugewiesen > 0, "SysV Linear-Scan muss GPRs zuweisen");
     TEST_ANNAHME(ra_sysv->spill_anzahl >= ra_win->spill_anzahl, "SysV muss mindestens so viele Spills haben wie Win64");
     TEST_ANNAHME_GL_G32(0, (g32)ra_sysv->genutzte_callee_xmm_maske, "SysV hat keine Callee-Saved XMMs");
@@ -975,6 +1129,7 @@ x64_prüfer_alle_beispiele_parität_prüfen(SPF_schöpfer_t* schöpfer, X64_Prü
         "d/beispiel_lsp_parallel.sss",
         "d/beispiel_natives_backend.sss",
         "d/beispiel_fuer_schleifen.sss",
+        "d/beispiel_backend_optimierung.sss",
     };
 
 #if defined(_WIN32) || defined(WIN32)
@@ -1174,7 +1329,9 @@ x64_prüfer_nativ_128_bit_registerpaare_prüfen(SPF_schöpfer_t* schöpfer, X64_
         for (n64 ri = 0; ri < bis_sf_anzahl(&modul->routinen); ++ri)
         {
             SPF_x64_regalloc_t* ra = spf_x64_regalloc_erstellen(&sp);
-            spf_x64_regalloc_berechnen(&sp, ra, bis_sf_element(&modul->routinen, ri), SPF_X64_ZIEL_WIN64);
+            SPF_ir_routine_t* r = bis_sf_element(&modul->routinen, ri);
+            spf_x64_regalloc_berechnen(
+                &sp, ra, r, spf_x64_auswahl_berechnen(&sp, modul, r, true), SPF_X64_ZIEL_WIN64);
             for (g32 v = 0; v < ra->wert_anzahl; ++v)
             {
                 if (ra->orte[v].art == SPF_X64_ORT_PAAR) paare += 1;

@@ -4,6 +4,7 @@
 #include "bis/definitionen.h"
 #include "bis/speicher.h"
 #include "spf/ir.h"
+#include "spf/x64_auswahl.h"
 #include "spf/x64_kodierer.h"
 
 typedef enum SPF_x64_ort_art_e
@@ -13,6 +14,10 @@ typedef enum SPF_x64_ort_art_e
     SPF_X64_ORT_XMM       = 2,
     SPF_X64_ORT_STAPEL    = 3,
     SPF_X64_ORT_PAAR      = 4, // 128-Bit-Wert in zwei GPRs
+    SPF_X64_ORT_KONST     = 5, // Ganzzahlkonstante, steht im Befehl (x64_auswahl.h)
+    SPF_X64_ORT_DEZIMAL   = 6, // Kommakonstante in den Festdaten
+    SPF_X64_ORT_ADRESSE   = 7, // gefaltete Adresse, geht in den Lade- und Speicherbefehlen auf
+    SPF_X64_ORT_BEDINGUNG = 8, // Vergleich, den der Sprung am Blockende ausrechnet
 } SPF_x64_ort_art_e;
 
 typedef struct SPF_x64_wert_ort_t SPF_x64_wert_ort_t;
@@ -47,6 +52,10 @@ void spf_x64_regalloc_berechnen(
     BIS_speicher_t* speicher,
     SPF_x64_regalloc_t* ra,
     SPF_ir_routine_t* routine,
+    const SPF_x64_auswahl_t* aw,
     SPF_x64_ziel_e ziel);
+
+// n-tes Argumentregister der ABI für Ganzzahlen und Zeiger, sonst SPF_X64_REG_KEIN
+SPF_x64_reg_e spf_x64_abi_int_arg_reg(SPF_x64_ziel_e ziel, g32 idx);
 
 #endif

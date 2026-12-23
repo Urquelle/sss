@@ -213,6 +213,67 @@ void spf_x64_mov_mi32(SPF_x64_kodierer_t* kod, w32 breit, SPF_x64_reg_e basis, g
 void spf_x64_lea_rmi(
     SPF_x64_kodierer_t* kod, SPF_x64_reg_e dst, SPF_x64_reg_e basis, SPF_x64_reg_e index, g32 skala, g32 disp);
 
+// basis + index * skala + disp; ohne Index ist er SPF_X64_REG_KEIN
+typedef struct SPF_x64_adresse_t
+{
+    SPF_x64_reg_e basis;
+    SPF_x64_reg_e index; // nie RSP
+    g32 skala;           // 1, 2, 4 oder 8
+    g32 disp;
+} SPF_x64_adresse_t;
+
+// Befehle mit Speicheroperand; schmale Werte werden beim Laden auf 64 Bit erweitert (Z: Nullen, S: Vorzeichen)
+typedef enum SPF_x64_mem_e
+{
+    SPF_X64_MEM_LADEN_Z8,
+    SPF_X64_MEM_LADEN_S8,
+    SPF_X64_MEM_LADEN_Z16,
+    SPF_X64_MEM_LADEN_S16,
+    SPF_X64_MEM_LADEN_Z32,
+    SPF_X64_MEM_LADEN_S32,
+    SPF_X64_MEM_LADEN_64,
+    SPF_X64_MEM_SPEICHERN_8,
+    SPF_X64_MEM_SPEICHERN_16,
+    SPF_X64_MEM_SPEICHERN_32,
+    SPF_X64_MEM_SPEICHERN_64,
+    SPF_X64_MEM_LEA,
+    SPF_X64_MEM_MOVSS_LADEN, // ab hier ist das Register ein XMM
+    SPF_X64_MEM_MOVSS_SPEICHERN,
+    SPF_X64_MEM_MOVSD_LADEN,
+    SPF_X64_MEM_MOVSD_SPEICHERN,
+    SPF_X64_MEM_MOVUPS_LADEN,
+    SPF_X64_MEM_MOVUPS_SPEICHERN,
+    SPF_X64_MEM_ANZAHL,
+} SPF_x64_mem_e;
+void spf_x64_mem(SPF_x64_kodierer_t* kod, SPF_x64_mem_e befehl, g32 reg, SPF_x64_adresse_t adr);
+// Konstante speichern; bei 64 Bit wird `imm` mit Vorzeichen erweitert
+void spf_x64_mem_imm(SPF_x64_kodierer_t* kod, g32 breite_bits, SPF_x64_adresse_t adr, g32 imm);
+// Vergleicht das Byte an `adr` mit 0
+void spf_x64_cmp_mem8_null(SPF_x64_kodierer_t* kod, SPF_x64_adresse_t adr);
+
+// dst = dst op src; `breit`: 64 statt 32 Bit
+void spf_x64_alu_rr(SPF_x64_kodierer_t* kod, w32 breit, SPF_x64_alu_e op, SPF_x64_reg_e dst, SPF_x64_reg_e src);
+void spf_x64_alu_rm(
+    SPF_x64_kodierer_t* kod, w32 breit, SPF_x64_alu_e op, SPF_x64_reg_e dst, SPF_x64_reg_e basis, g32 disp);
+void spf_x64_imul_rri(SPF_x64_kodierer_t* kod, w32 breit, SPF_x64_reg_e dst, SPF_x64_reg_e src, g32 imm);
+void spf_x64_cdq(SPF_x64_kodierer_t* kod);
+void spf_x64_idiv_r32(SPF_x64_kodierer_t* kod, SPF_x64_reg_e divisor);
+
+// Skalare SSE2-Befehle in double: a = a op b, b in einem Register, im Speicher oder in den Festdaten.
+// Der Wert ist das Pflichtpräfix, gefolgt vom Befehlsbyte nach 0F
+typedef enum SPF_x64_sse_e
+{
+    SPF_X64_SSE_SQRTSD  = 0xF251,
+    SPF_X64_SSE_ADDSD   = 0xF258,
+    SPF_X64_SSE_MULSD   = 0xF259,
+    SPF_X64_SSE_SUBSD   = 0xF25C,
+    SPF_X64_SSE_DIVSD   = 0xF25E,
+    SPF_X64_SSE_UCOMISD = 0x662E,
+} SPF_x64_sse_e;
+void spf_x64_sse_xx(SPF_x64_kodierer_t* kod, SPF_x64_sse_e op, SPF_x64_xmm_e a, SPF_x64_xmm_e b);
+void spf_x64_sse_xm(SPF_x64_kodierer_t* kod, SPF_x64_sse_e op, SPF_x64_xmm_e a, SPF_x64_reg_e basis, g32 disp);
+void spf_x64_sse_x_rip_relok(SPF_x64_kodierer_t* kod, SPF_x64_sse_e op, SPF_x64_xmm_e a, BIS_text_t symbol, g64 addend);
+
 // Kontrollfluss & Aufrufe
 void spf_x64_jmp_marke(SPF_x64_kodierer_t* kod, g32 marke_id);
 void spf_x64_jcc_marke(SPF_x64_kodierer_t* kod, SPF_x64_bed_e bed, g32 marke_id);

@@ -34,6 +34,7 @@
 #include "spf/vm.c"
 #include "spf/x64_kodierer.c"
 #include "spf/vm_fremd.c"
+#include "spf/x64_auswahl.c"
 #include "spf/x64_regalloc.c"
 #include "spf/x64_objekt.c"
 #include "spf/x64.c"

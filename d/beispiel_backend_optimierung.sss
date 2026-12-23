@@ -1,0 +1,124 @@
+## Beispielprogramm: Stellen, an denen das x86-64-Backend Kopien spart und Befehle zusammenfasst.
+## VM und natives Programm müssen Zeile für Zeile dasselbe ausgeben:
+##   e\sss.exe d/beispiel_backend_optimierung.sss
+##   e\sss.exe --backend x64 --modus schnell -o e/optimierung.exe d/beispiel_backend_optimierung.sss
+
+#import "std/ea.sss".
+
+Punkt || schablone
+{
+    x | G64.
+    y | G64.
+    z | G64.
+}
+
+## Beide Werte wechseln in jedem Durchlauf den Platz: Die Kopien müssen gleichzeitig wirken
+Fibonacci || (n | G64) -> G64
+{
+    a | G64 = 0.
+    b | G64 = 1.
+    für i | 0..n
+    {
+        summe |= a +% b.
+        a = b.
+        b = summe.
+    }
+    ergo a.
+}
+
+Größter_Teiler || (a | G64; b | G64) -> G64
+{
+    x |= a.
+    y |= b.
+    solange y != 0
+    {
+        rest |= x % y.
+        x = y.
+        y = rest.
+    }
+    ergo x.
+}
+
+## Mehr Parameter als Register, gemischt mit Kommazahlen und in anderer Reihenfolge weitergereicht
+Mische || (a | G64; b | D64; c | G32; d | N8; e | G64; f | D64; g | N128; h | G64) -> G64
+{
+    ergo a * 2 + G64(b * 10,0) + G64(c) * 3 + G64(d) + e * 5 + G64(f) + G64(g) + h * 7.
+}
+Gedreht || (a | G64; b | D64; c | G32; d | N8; e | G64; f | D64; g | N128; h | G64) -> G64
+{
+    ergo Mische(h; f; c; d; a; b; g; e) - Mische(a; b; c; d; e; f; g; h).
+}
+
+## Teilen durch Zweierpotenzen rundet zur Null hin, auch bei negativen Zahlen
+Teile || (zahl | G32) -> (G32; G32; G32)
+{
+    ergo zahl : 8; zahl % 8; zahl : 2.
+}
+
+## Skalierter Zugriff samt Abstand landet in einem Befehl
+Glätte || (werte | []G32) -> G64
+{
+    summe | G64 = 0.
+    für i | 1..werte/länge - 1
+    {
+        summe += G64(werte[i - 1] + 2 * werte[i] + werte[i + 1]).
+    }
+    ergo summe.
+}
+
+## Der Vergleich gehört zum Sprung; mit NaN ist nur `!=` wahr
+Einordnen || (a | D64; b | D64) -> G32
+{
+    erg | G32 = 0.
+    wenn a < b { erg += 1. }
+    wenn a > b { erg += 2. }
+    wenn a == b { erg += 4. }
+    wenn a != b { erg += 8. }
+    wenn ¬(a <= b) { erg += 16. }
+    ergo erg.
+}
+
+## Kleine Schablonen werden ohne Aufruf kopiert
+Verschiebe || (p | Punkt; um | G64) -> Punkt
+{
+    q |= p.
+    q/x += um.
+    q/z = p/x.
+    ergo q.
+}
+
+Ausführen || () -> G32
+{
+    #ausgabe Fibonacci(50)
+    #ausgabe Größter_Teiler(1071; 462)
+    #ausgabe Gedreht(1; 2,5; 3; 4; 5; 6,0; 7; 8)
+
+    zahlen | [6]G32 = { -17; -8; -1; 0; 7; 17 }.
+    für zahl | zahlen
+    {
+        achtel; rest; hälfte |= Teile(zahl).
+        AusgabeZeile(»{} : 8 = {} Rest {}, : 2 = {}«; zahl; achtel; rest; hälfte).
+    }
+
+    werte | [6]G32 = { 3; 1; 4; 1; 5; 9 }.
+    #ausgabe Glätte(werte[..])
+
+    null | D64 = 0,0.
+    riesig | D64 = 10,0.
+    für _ | 0..9
+    {
+        riesig = riesig * riesig.
+    }
+    keine_zahl |= riesig * null.
+    #ausgabe Einordnen(1,0; 2,0)
+    #ausgabe Einordnen(2,0; 2,0)
+    #ausgabe Einordnen(keine_zahl; keine_zahl)
+
+    p | Punkt = { /x = 1; /y = 2; /z = 3 }.
+    für _ | 0..3
+    {
+        p = Verschiebe(p; 10).
+    }
+    #ausgabe p
+    ergo 0.
+}

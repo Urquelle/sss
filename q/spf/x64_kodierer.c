@@ -1214,3 +1214,191 @@ spf_x64_sqrtsd(SPF_x64_kodierer_t* kod, SPF_x64_xmm_e dst, SPF_x64_xmm_e src)
     x64_u8(kod, 0x51);
     x64_modrm_rr(kod, (g32)dst, (g32)src);
 }
+
+// --- Befehlsauswahl des Backends (x64.c) ---
+
+static void
+x64_modrm_adresse(SPF_x64_kodierer_t* kod, g32 reg, SPF_x64_adresse_t adr)
+{
+    if (adr.index == SPF_X64_REG_KEIN)
+    {
+        x64_modrm_mem(kod, reg, adr.basis, adr.disp);
+        return;
+    }
+    g32 potenz = adr.skala == 8 ? 3 : adr.skala == 4 ? 2 : adr.skala == 2 ? 1 : 0;
+    w32 ohne = adr.disp == 0 && ((g32)adr.basis & 7) != 5; // RBP / R13 brauchen disp8 = 0
+    w32 kurz = adr.disp >= -128 && adr.disp <= 127;
+    x64_u8(kod, (n8)((ohne ? 0x00 : kurz ? 0x40 : 0x80) | ((reg & 7) << 3) | 4));
+    x64_u8(kod, (n8)((potenz << 6) | (((g32)adr.index & 7) << 3) | ((g32)adr.basis & 7)));
+    if (ohne)
+    {
+        return;
+    }
+    if (kurz)
+    {
+        x64_u8(kod, (n8)(g8)adr.disp);
+    }
+    else
+    {
+        x64_u32(kod, (n32)adr.disp);
+    }
+}
+
+void
+spf_x64_mem(SPF_x64_kodierer_t* kod, SPF_x64_mem_e befehl, g32 reg, SPF_x64_adresse_t adr)
+{
+    static const struct { n8 präfix; n8 breit; n8 mit_0f; n8 op; } tafel[SPF_X64_MEM_ANZAHL] = {
+        [SPF_X64_MEM_LADEN_Z8]         = { 0x00, 0, 1, 0xB6 },
+        [SPF_X64_MEM_LADEN_S8]         = { 0x00, 1, 1, 0xBE },
+        [SPF_X64_MEM_LADEN_Z16]        = { 0x00, 0, 1, 0xB7 },
+        [SPF_X64_MEM_LADEN_S16]        = { 0x00, 1, 1, 0xBF },
+        [SPF_X64_MEM_LADEN_Z32]        = { 0x00, 0, 0, 0x8B },
+        [SPF_X64_MEM_LADEN_S32]        = { 0x00, 1, 0, 0x63 },
+        [SPF_X64_MEM_LADEN_64]         = { 0x00, 1, 0, 0x8B },
+        [SPF_X64_MEM_SPEICHERN_8]      = { 0x00, 0, 0, 0x88 },
+        [SPF_X64_MEM_SPEICHERN_16]     = { 0x66, 0, 0, 0x89 },
+        [SPF_X64_MEM_SPEICHERN_32]     = { 0x00, 0, 0, 0x89 },
+        [SPF_X64_MEM_SPEICHERN_64]     = { 0x00, 1, 0, 0x89 },
+        [SPF_X64_MEM_LEA]              = { 0x00, 1, 0, 0x8D },
+        [SPF_X64_MEM_MOVSS_LADEN]      = { 0xF3, 0, 1, 0x10 },
+        [SPF_X64_MEM_MOVSS_SPEICHERN]  = { 0xF3, 0, 1, 0x11 },
+        [SPF_X64_MEM_MOVSD_LADEN]      = { 0xF2, 0, 1, 0x10 },
+        [SPF_X64_MEM_MOVSD_SPEICHERN]  = { 0xF2, 0, 1, 0x11 },
+        [SPF_X64_MEM_MOVUPS_LADEN]     = { 0x00, 0, 1, 0x10 },
+        [SPF_X64_MEM_MOVUPS_SPEICHERN] = { 0x00, 0, 1, 0x11 },
+    };
+    if (tafel[befehl].präfix != 0)
+    {
+        x64_u8(kod, tafel[befehl].präfix);
+    }
+    g32 index = adr.index == SPF_X64_REG_KEIN ? 0 : (g32)adr.index;
+    // SPL, BPL, SIL und DIL gibt es nur mit REX
+    x64_rex(kod, tafel[befehl].breit, reg, index, (g32)adr.basis, befehl == SPF_X64_MEM_SPEICHERN_8 && reg >= 4);
+    if (tafel[befehl].mit_0f)
+    {
+        x64_u8(kod, 0x0F);
+    }
+    x64_u8(kod, tafel[befehl].op);
+    x64_modrm_adresse(kod, reg, adr);
+}
+
+void
+spf_x64_mem_imm(SPF_x64_kodierer_t* kod, g32 breite_bits, SPF_x64_adresse_t adr, g32 imm)
+{
+    if (breite_bits == 16)
+    {
+        x64_u8(kod, 0x66);
+    }
+    g32 index = adr.index == SPF_X64_REG_KEIN ? 0 : (g32)adr.index;
+    x64_rex(kod, breite_bits == 64, 0, index, (g32)adr.basis, false);
+    x64_u8(kod, breite_bits == 8 ? 0xC6 : 0xC7);
+    x64_modrm_adresse(kod, 0, adr);
+    if (breite_bits == 8)
+    {
+        x64_u8(kod, (n8)imm);
+    }
+    else if (breite_bits == 16)
+    {
+        x64_u8(kod, (n8)imm);
+        x64_u8(kod, (n8)((n32)imm >> 8));
+    }
+    else
+    {
+        x64_u32(kod, (n32)imm);
+    }
+}
+
+void
+spf_x64_cmp_mem8_null(SPF_x64_kodierer_t* kod, SPF_x64_adresse_t adr)
+{
+    x64_rex(kod, false, 0, adr.index == SPF_X64_REG_KEIN ? 0 : (g32)adr.index, (g32)adr.basis, false);
+    x64_u8(kod, 0x80);
+    x64_modrm_adresse(kod, (g32)SPF_X64_ALU_CMP, adr);
+    x64_u8(kod, 0);
+}
+
+void
+spf_x64_alu_rr(SPF_x64_kodierer_t* kod, w32 breit, SPF_x64_alu_e op, SPF_x64_reg_e dst, SPF_x64_reg_e src)
+{
+    x64_rex(kod, breit, (g32)src, 0, (g32)dst, false);
+    x64_u8(kod, (n8)((g32)op * 8 + 1));
+    x64_modrm_rr(kod, (g32)src, (g32)dst);
+}
+
+void
+spf_x64_alu_rm(
+    SPF_x64_kodierer_t* kod, w32 breit, SPF_x64_alu_e op, SPF_x64_reg_e dst, SPF_x64_reg_e basis, g32 disp)
+{
+    x64_rex(kod, breit, (g32)dst, 0, (g32)basis, false);
+    x64_u8(kod, (n8)((g32)op * 8 + 3));
+    x64_modrm_mem(kod, (g32)dst, basis, disp);
+}
+
+void
+spf_x64_imul_rri(SPF_x64_kodierer_t* kod, w32 breit, SPF_x64_reg_e dst, SPF_x64_reg_e src, g32 imm)
+{
+    w32 kurz = imm >= -128 && imm <= 127;
+    x64_rex(kod, breit, (g32)dst, 0, (g32)src, false);
+    x64_u8(kod, kurz ? 0x6B : 0x69);
+    x64_modrm_rr(kod, (g32)dst, (g32)src);
+    if (kurz)
+    {
+        x64_u8(kod, (n8)(g8)imm);
+    }
+    else
+    {
+        x64_u32(kod, (n32)imm);
+    }
+}
+
+void
+spf_x64_cdq(SPF_x64_kodierer_t* kod)
+{
+    x64_u8(kod, 0x99);
+}
+
+void
+spf_x64_idiv_r32(SPF_x64_kodierer_t* kod, SPF_x64_reg_e divisor)
+{
+    x64_rex(kod, false, 0, 0, (g32)divisor, false);
+    x64_u8(kod, 0xF7);
+    x64_modrm_rr(kod, 7, (g32)divisor);
+}
+
+static void
+x64_sse_kopf(SPF_x64_kodierer_t* kod, SPF_x64_sse_e op, g32 reg, g32 rm)
+{
+    x64_u8(kod, (n8)((n32)op >> 8));
+    x64_rex(kod, false, reg, 0, rm, false);
+    x64_u8(kod, 0x0F);
+    x64_u8(kod, (n8)((n32)op & 0xFFU));
+}
+
+void
+spf_x64_sse_xx(SPF_x64_kodierer_t* kod, SPF_x64_sse_e op, SPF_x64_xmm_e a, SPF_x64_xmm_e b)
+{
+    x64_sse_kopf(kod, op, (g32)a, (g32)b);
+    x64_modrm_rr(kod, (g32)a, (g32)b);
+}
+
+void
+spf_x64_sse_xm(SPF_x64_kodierer_t* kod, SPF_x64_sse_e op, SPF_x64_xmm_e a, SPF_x64_reg_e basis, g32 disp)
+{
+    x64_sse_kopf(kod, op, (g32)a, (g32)basis);
+    x64_modrm_mem(kod, (g32)a, basis, disp);
+}
+
+void
+spf_x64_sse_x_rip_relok(SPF_x64_kodierer_t* kod, SPF_x64_sse_e op, SPF_x64_xmm_e a, BIS_text_t symbol, g64 addend)
+{
+    x64_sse_kopf(kod, op, (g32)a, 0);
+    x64_u8(kod, (n8)((((g32)a & 7) << 3) | 5));
+    SPF_x64_relok_t rel = {
+        .versatz = spf_x64_kod_position(kod),
+        .art = SPF_X64_RELOK_DATA_REL32,
+        .symbol = symbol,
+        .addend = addend,
+    };
+    x64_u32(kod, 0);
+    bis_sf_hinzufügen(kod->speicher, &kod->reloks, rel);
+}

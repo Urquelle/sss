@@ -15,6 +15,12 @@ struct SPF_x64_intervall_t
     w32 breit;    // 128 Bit: braucht ein Registerpaar bzw. zwei Slots
     g32 reg_hoch;
     g32 spill_slot;
+    g32 berechnet;      // Punkt der Anweisung oder des Blockanfangs, der ihn liefert
+    w32 darf_erben;     // darf das Register eines Werts übernehmen, der im selben Befehl zuletzt gelesen wird
+    g32 wunsch_reg;     // Register der ABI, das eine Kopie spart, sonst -1
+    g32 partner[4];     // Werte, deren Register eine Kopie spart (Kopien-Verschmelzung), sonst -1
+    g32 vertreter;      // der Blockparameter, in dessen Lücke er liegt und dessen Ort er teilt, sonst er selbst
+    g32 nächster_gast;  // Liste der Werte, die sich einen Vertreter teilen, sonst -1
 };
 
 // 128-Bit-Operationen, die über die Laufzeit gehen
@@ -44,7 +50,7 @@ x64_128_ruft_auf(const SPF_ir_anweisung_t* ia)
 }
 
 static w32
-x64_anweisung_ruft_auf(SPF_ir_routine_t* routine, const SPF_ir_anweisung_t* ia)
+x64_anweisung_ruft_auf(const SPF_ir_anweisung_t* ia)
 {
     if (x64_128_ruft_auf(ia))
     {
@@ -56,12 +62,9 @@ x64_anweisung_ruft_auf(SPF_ir_routine_t* routine, const SPF_ir_anweisung_t* ia)
         case SPF_IR_OP_AUFRUF:
         case SPF_IR_OP_AUFRUF_INDIREKT:
         case SPF_IR_OP_ALLOKA:
-        case SPF_IR_OP_KOPIEREN:
-        case SPF_IR_OP_NULLEN:
         case SPF_IR_OP_SPEICHER_KOPIEREN:
         case SPF_IR_OP_SPEICHER_SETZEN:
         case SPF_IR_OP_SPEICHER_VERGLEICHEN:
-        case SPF_IR_OP_MATHE:
         case SPF_IR_OP_FADEN_STARTEN:
         case SPF_IR_OP_FADEN_WARTEN:
         case SPF_IR_OP_FADEN_LOSLÖSEN:
@@ -69,34 +72,38 @@ x64_anweisung_ruft_auf(SPF_ir_routine_t* routine, const SPF_ir_anweisung_t* ia)
         case SPF_IR_OP_PROTOKOLL_ZEILE:
         case SPF_IR_OP_WERKBANK:
         case SPF_IR_OP_AUSGABE:
-        case SPF_IR_OP_UMGEBUNG_LADEN:
-        case SPF_IR_OP_UMGEBUNG_SETZEN:
         case SPF_IR_OP_UMGEBUNG_MERKEN:
         case SPF_IR_OP_TEXT_VERGLEICHEN:
-        case SPF_IR_OP_ERGEBNIS:
         case SPF_IR_OP_PANIK:
             return true;
 
-        // Vergleiche auf Texten rufen die Laufzeit auf
-        case SPF_IR_OP_GLEICH:
-        case SPF_IR_OP_UNGLEICH:
-        case SPF_IR_OP_KLEINER:
-        case SPF_IR_OP_KLEINER_GLEICH:
-        case SPF_IR_OP_GRÖSSER:
-        case SPF_IR_OP_GRÖSSER_GLEICH:
-            if (ia->op1 >= 0 && (n64)ia->op1 < bis_sf_anzahl(&routine->wert_typen) &&
-                bis_sf_wert(&routine->wert_typen, (n64)ia->op1) == SPF_IR_TYP_TEXT)
-            {
-                return true;
-            }
-            return false;
-
+        case SPF_IR_OP_KOPIEREN:
+            return ia->ganz_wert > SPF_X64_KOPIEREN_DIREKT;
+        case SPF_IR_OP_NULLEN:
+            return ia->ganz_wert > SPF_X64_NULLEN_DIREKT;
+        case SPF_IR_OP_MATHE:
+            return ia->ganz_wert != SPF_MATHE_WURZEL;
+        case SPF_IR_OP_ERGEBNIS:
+            return ia->ganz_wert != 0; // das erste liegt im Rahmen
         case SPF_IR_OP_RÜCKGABE:
-            return ia->arg_anzahl > 1;
+            return ia->arg_anzahl > 0;
 
         default:
             return false;
     }
+}
+
+// Ob die Anweisung Operanden erst nach ihrem Aufruf liest; sonst reicht es, wenn sie bis dahin leben
+static w32
+x64_liest_nach_aufruf(const SPF_x64_auswahl_t* aw, const SPF_ir_anweisung_t* ia)
+{
+    if (ia->op == SPF_IR_OP_AUFRUF)
+    {
+        // Eine Schablone aus C kommt in Registern an und geht dann in den Puffer, das letzte Argument
+        const SPF_ir_routine_t* r = bis_sf_element(&aw->modul->routinen, (n64)ia->ganz_wert);
+        return r->ist_fremd && r->fremd_rückgabe_anzahl > 0;
+    }
+    return ia->op == SPF_IR_OP_RÜCKGABE; // die Werte gehen einzeln an die Laufzeit
 }
 
 static inline void
@@ -124,13 +131,115 @@ x64_intervall_erweitern(SPF_x64_intervall_t* iv, g32 punkt)
     }
 }
 
-static void
-x64_benutzung_markieren(n64* b_use, const n64* b_def, g32 wert_id, g32 wert_anz)
+typedef struct X64_nutzung_kontext_t
 {
-    if (wert_id >= 0 && wert_id < wert_anz && !x64_bit_testen(b_def, wert_id))
+    SPF_x64_intervall_t* intervalle;
+    n64* b_use;
+    const n64* b_def;
+    g32 punkt;
+} X64_nutzung_kontext_t;
+
+static void
+x64_benutzung_markieren(void* kontext, g32 wert_id)
+{
+    X64_nutzung_kontext_t* k = (X64_nutzung_kontext_t*)kontext;
+    if (!x64_bit_testen(k->b_def, wert_id))
     {
-        x64_bit_setzen(b_use, wert_id);
+        x64_bit_setzen(k->b_use, wert_id);
     }
+    x64_intervall_erweitern(&k->intervalle[wert_id], k->punkt);
+}
+
+static void
+x64_partner_eintragen(SPF_x64_intervall_t* iv, g32 partner)
+{
+    for (g32 i = 0; i < 4; ++i)
+    {
+        if (iv->partner[i] < 0 || iv->partner[i] == partner)
+        {
+            iv->partner[i] = partner;
+            return;
+        }
+    }
+}
+
+// Liegen `a` und `b` im selben Register, entfällt die Kopie zwischen ihnen
+static void
+x64_verschmelzen_wünschen(const SPF_x64_auswahl_t* aw, SPF_x64_intervall_t* intervalle, g32 a, g32 b)
+{
+    if (a < 0 || b < 0 || a >= aw->wert_anzahl || b >= aw->wert_anzahl)
+    {
+        return;
+    }
+    a = aw->wurzel[a];
+    b = aw->wurzel[b];
+    if (a != b && aw->art[a] == SPF_X64_WERT_EIGEN && aw->art[b] == SPF_X64_WERT_EIGEN &&
+        intervalle[a].ist_dezimal == intervalle[b].ist_dezimal && !intervalle[a].breit && !intervalle[b].breit)
+    {
+        x64_partner_eintragen(&intervalle[a], b);
+        x64_partner_eintragen(&intervalle[b], a);
+    }
+}
+
+static void
+x64_block_argumente_wünschen(
+    const SPF_x64_auswahl_t* aw, SPF_x64_intervall_t* intervalle, g32 block, g32 arg_start, g32 arg_anzahl)
+{
+    if (block < 0 || (n64)block >= bis_sf_anzahl(&aw->routine->blöcke))
+    {
+        return;
+    }
+    SPF_ir_block_t* b = bis_sf_element(&aw->routine->blöcke, (n64)block);
+    for (g32 k = 0; k < arg_anzahl && (n64)k < bis_sf_anzahl(&b->parameter); ++k)
+    {
+        x64_verschmelzen_wünschen(aw, intervalle, bis_sf_wert(&b->parameter, (n64)k),
+            bis_sf_wert(&aw->routine->aufruf_argumente, (n64)(arg_start + k)));
+    }
+}
+
+// Zweiadressbefehle rechnen im Register des ersten Operanden
+static w32
+x64_rechnet_im_ersten(SPF_ir_op_e op)
+{
+    switch (op)
+    {
+        case SPF_IR_OP_ADD:
+        case SPF_IR_OP_SUB:
+        case SPF_IR_OP_MUL:
+        case SPF_IR_OP_DIV:
+        case SPF_IR_OP_MOD:
+        case SPF_IR_OP_NEG:
+        case SPF_IR_OP_ADD_UMBRUCH:
+        case SPF_IR_OP_SUB_UMBRUCH:
+        case SPF_IR_OP_MUL_UMBRUCH:
+        case SPF_IR_OP_BIT_NICHT:
+        case SPF_IR_OP_BIT_UND:
+        case SPF_IR_OP_BIT_ODER:
+        case SPF_IR_OP_BIT_XOR:
+        case SPF_IR_OP_SCHIEBEN_LINKS:
+        case SPF_IR_OP_SCHIEBEN_RECHTS:
+        case SPF_IR_OP_WANDELN:
+        case SPF_IR_OP_KOPIE:
+        case SPF_IR_OP_ADRESSE_VERSATZ:
+        case SPF_IR_OP_ADRESSE_INDEX:
+            return true;
+        default:
+            return false;
+    }
+}
+
+SPF_x64_reg_e
+spf_x64_abi_int_arg_reg(SPF_x64_ziel_e ziel, g32 idx)
+{
+    if (ziel == SPF_X64_ZIEL_WIN64)
+    {
+        static const SPF_x64_reg_e regs[4] = { SPF_X64_RCX, SPF_X64_RDX, SPF_X64_R8, SPF_X64_R9 };
+        return (idx >= 0 && idx < 4) ? regs[idx] : SPF_X64_REG_KEIN;
+    }
+    static const SPF_x64_reg_e regs[6] = {
+        SPF_X64_RDI, SPF_X64_RSI, SPF_X64_RDX, SPF_X64_RCX, SPF_X64_R8, SPF_X64_R9
+    };
+    return (idx >= 0 && idx < 6) ? regs[idx] : SPF_X64_REG_KEIN;
 }
 
 static int
@@ -193,9 +302,201 @@ x64_aktiv_einfügen(SPF_x64_intervall_t** aktiv, g32* aktiv_anz, SPF_x64_interva
     *aktiv_anz += 1;
 }
 
+typedef struct X64_abi_zähler_t
+{
+    SPF_x64_ziel_e ziel;
+    g32 stelle;
+    g32 ganz;
+    g32 gleit;
+} X64_abi_zähler_t;
+
+// Register des nächsten Arguments nach der ABI, -1 auf dem Stapel und bei 128 Bit
+static g32
+x64_abi_nächstes(X64_abi_zähler_t* z, SPF_ir_typ_e typ)
+{
+    g32 teile = spf_ir_typ_ist_128(typ) ? 2 : 1;
+    w32 gleit = spf_ir_typ_ist_dezimal(typ);
+    w32 win = z->ziel == SPF_X64_ZIEL_WIN64;
+    g32 nr = win ? z->stelle : gleit ? z->gleit : z->ganz;
+    z->stelle += teile;
+    z->gleit += gleit ? 1 : 0;
+    z->ganz += gleit ? 0 : teile;
+    if (teile == 2)
+    {
+        return -1;
+    }
+    return !gleit ? (g32)spf_x64_abi_int_arg_reg(z->ziel, nr) : nr < (win ? 4 : 8) ? nr : -1;
+}
+
+typedef struct X64_leben_t
+{
+    g32 wörter; // je Block und Menge
+    const n64* def;
+    const n64* in;
+    const n64* out;
+} X64_leben_t;
+
+typedef struct X64_suche_t
+{
+    g32 gesucht;
+    w32 gefunden;
+} X64_suche_t;
+
+static void
+x64_benutzung_suchen(void* kontext, g32 wert_id)
+{
+    X64_suche_t* s = (X64_suche_t*)kontext;
+    s->gefunden |= wert_id == s->gesucht;
+}
+
+// Ob der Blockparameter `param` noch gebraucht wird, solange `wert` lebt
+static w32
+x64_stören_sich(
+    const SPF_x64_auswahl_t* aw, SPF_ir_routine_t* routine, const X64_leben_t* leben, g32 param, g32 wert)
+{
+    for (n64 bi = 0; bi < bis_sf_anzahl(&routine->blöcke); ++bi)
+    {
+        const n64* in = leben->in + bi * (n64)leben->wörter;
+        const n64* out = leben->out + bi * (n64)leben->wörter;
+        const n64* def = leben->def + bi * (n64)leben->wörter;
+        if (x64_bit_testen(in, wert) && (x64_bit_testen(in, param) || x64_bit_testen(def, param)))
+        {
+            return true;
+        }
+        if (!x64_bit_testen(def, wert))
+        {
+            continue;
+        }
+        if (x64_bit_testen(out, param))
+        {
+            return true;
+        }
+        // Im Block der Berechnung darf ihn kein späterer Befehl mehr lesen, auch nicht der Sprung
+        SPF_ir_block_t* b = bis_sf_element(&routine->blöcke, bi);
+        X64_suche_t suche = { .gesucht = param };
+        for (n64 ai = bis_sf_anzahl(&b->anweisungen); ai-- > 0 && !suche.gefunden;)
+        {
+            const SPF_ir_anweisung_t* ia = bis_sf_element(&b->anweisungen, ai);
+            if (ia->ziel == wert)
+            {
+                break;
+            }
+            if (spf_x64_auswahl_entfällt(aw, ia))
+            {
+                continue;
+            }
+            spf_x64_auswahl_nutzung(aw, ia->op1, x64_benutzung_suchen, &suche);
+            spf_x64_auswahl_nutzung(aw, ia->op2, x64_benutzung_suchen, &suche);
+            for (g32 k = 0; k < ia->arg_anzahl; ++k)
+            {
+                spf_x64_auswahl_nutzung(
+                    aw, bis_sf_wert(&routine->aufruf_argumente, (n64)(ia->arg_start + k)), x64_benutzung_suchen, &suche);
+            }
+            for (g32 k = 0; ia->op == SPF_IR_OP_VERZWEIGUNG && k < ia->sonst_arg_anzahl; ++k)
+            {
+                spf_x64_auswahl_nutzung(aw, bis_sf_wert(&routine->aufruf_argumente, (n64)(ia->sonst_arg_start + k)),
+                    x64_benutzung_suchen, &suche);
+            }
+        }
+        if (suche.gefunden)
+        {
+            return true;
+        }
+    }
+    return false;
+}
+
+static void
+x64_argumente_verschmelzen(
+    const SPF_x64_auswahl_t* aw, SPF_ir_routine_t* routine, SPF_x64_intervall_t* intervalle,
+    const X64_leben_t* leben, g32 ziel_block, g32 arg_start, g32 arg_anzahl)
+{
+    SPF_ir_block_t* kopf = bis_sf_element(&routine->blöcke, (n64)ziel_block);
+    for (g32 k = 0; k < arg_anzahl; ++k)
+    {
+        g32 param = bis_sf_wert(&kopf->parameter, (n64)k);
+        g32 wert = aw->wurzel[bis_sf_wert(&routine->aufruf_argumente, (n64)(arg_start + k))];
+        SPF_x64_intervall_t* p = &intervalle[param];
+        SPF_x64_intervall_t* w = &intervalle[wert];
+        // Ohne Überschneidung genügt der Wunsch nach demselben Register
+        if (aw->herkunft[wert] == NULL || w->vertreter != wert || w->breit || w->ist_dezimal != p->ist_dezimal ||
+            w->berechnet != w->start || w->start <= p->start || w->start >= p->ende)
+        {
+            continue;
+        }
+        w32 frei = true;
+        for (g32 g = p->nächster_gast; g >= 0 && frei; g = intervalle[g].nächster_gast)
+        {
+            frei = intervalle[g].ende < w->start || intervalle[g].start > w->ende;
+        }
+        if (!frei || x64_stören_sich(aw, routine, leben, param, wert))
+        {
+            continue;
+        }
+        w->vertreter = param;
+        w->nächster_gast = p->nächster_gast;
+        p->nächster_gast = wert;
+        x64_intervall_erweitern(p, w->ende);
+    }
+}
+
+// Ein Schleifenwert, der auch hinter der Schleife gebraucht wird, hat im Rumpf eine Lücke zwischen seinem
+// letzten Lesen und dem Sprung zurück. Dort liegt sein Nachfolger, und beide können sich den Ort teilen.
+// Das Intervall kennt keine Lücken, darum geschieht es vor der Vergabe
+static void
+x64_schleifenwerte_verschmelzen(
+    const SPF_x64_auswahl_t* aw, SPF_ir_routine_t* routine, SPF_x64_intervall_t* intervalle, const X64_leben_t* leben)
+{
+    for (n64 bi = 0; bi < bis_sf_anzahl(&routine->blöcke); ++bi)
+    {
+        SPF_ir_block_t* b = bis_sf_element(&routine->blöcke, bi);
+        if (bis_sf_anzahl(&b->anweisungen) == 0)
+        {
+            continue;
+        }
+        const SPF_ir_anweisung_t* ia = bis_sf_letztes(&b->anweisungen);
+        if (ia->op == SPF_IR_OP_SPRUNG || ia->op == SPF_IR_OP_VERZWEIGUNG)
+        {
+            x64_argumente_verschmelzen(
+                aw, routine, intervalle, leben, ia->block_dann, ia->arg_start, ia->arg_anzahl);
+        }
+        if (ia->op == SPF_IR_OP_VERZWEIGUNG)
+        {
+            x64_argumente_verschmelzen(
+                aw, routine, intervalle, leben, ia->block_sonst, ia->sonst_arg_start, ia->sonst_arg_anzahl);
+        }
+    }
+}
+
+// Freies Register, das eine Kopie spart, sonst -1
+static g32
+x64_wunsch_register(
+    const SPF_x64_intervall_t* alle, const SPF_x64_intervall_t* cur, const w32* belegt,
+    const g32* caller_regs, g32 caller_anzahl, const g32* callee_regs, g32 callee_anzahl)
+{
+    for (g32 i = -1; i < 4; ++i)
+    {
+        g32 reg = i < 0 ? cur->wunsch_reg : cur->partner[i] >= 0 ? alle[alle[cur->partner[i]].vertreter].reg : -1;
+        if (reg < 0 || reg >= 16 || belegt[reg])
+        {
+            continue;
+        }
+        for (g32 k = 0; !cur->überlebt_aufruf && k < caller_anzahl; ++k)
+        {
+            if (caller_regs[k] == reg) return reg;
+        }
+        for (g32 k = 0; k < callee_anzahl; ++k)
+        {
+            if (callee_regs[k] == reg) return reg;
+        }
+    }
+    return -1;
+}
+
 static void
 x64_linear_scan_klasse(
     BIS_speicher_t* speicher,
+    const SPF_x64_intervall_t* alle,
     SPF_x64_intervall_t** liste,
     g32 anzahl,
     const g32* caller_regs,
@@ -222,11 +523,11 @@ x64_linear_scan_klasse(
     {
         SPF_x64_intervall_t* cur = liste[i];
 
-        // 1. Abgelaufene Intervalle freigeben (ende < cur->start)
+        // 1. Abgelaufene Intervalle freigeben; was derselbe Befehl zuletzt liest, darf sein Ergebnis überschreiben
         g32 neu_anz = 0;
         for (g32 j = 0; j < aktiv_anz; ++j)
         {
-            if (aktiv[j]->ende < cur->start)
+            if (aktiv[j]->ende < cur->start || (cur->darf_erben && aktiv[j]->ende == cur->start))
             {
                 if (aktiv[j]->reg >= 0 && aktiv[j]->reg < 16)
                 {
@@ -273,8 +574,9 @@ x64_linear_scan_klasse(
         }
 
         // 2. Freies Register suchen (bei Aufruf-Überleben nur Callee-Saved)
-        g32 gewählt = -1;
-        if (!cur->überlebt_aufruf)
+        g32 gewählt = x64_wunsch_register(
+            alle, cur, belegt, caller_regs, caller_anzahl, callee_regs, callee_anzahl);
+        if (gewählt < 0 && !cur->überlebt_aufruf)
         {
             for (g32 k = 0; k < caller_anzahl; ++k)
             {
@@ -407,6 +709,7 @@ spf_x64_regalloc_berechnen(
     BIS_speicher_t* speicher,
     SPF_x64_regalloc_t* ra,
     SPF_ir_routine_t* routine,
+    const SPF_x64_auswahl_t* aw,
     SPF_x64_ziel_e ziel)
 {
     if (speicher == NULL || ra == NULL || routine == NULL)
@@ -452,6 +755,12 @@ spf_x64_regalloc_berechnen(
             .breit = spf_ir_typ_ist_128(t),
             .reg_hoch = -1,
             .spill_slot = -1,
+            .berechnet = -1,
+            .darf_erben = false,
+            .wunsch_reg = -1,
+            .partner = { -1, -1, -1, -1 },
+            .vertreter = v,
+            .nächster_gast = -1,
         };
     }
 
@@ -467,7 +776,9 @@ spf_x64_regalloc_berechnen(
     memset(live_in,  0, (size_t)(block_anz * (n64)wörter) * sizeof(n64));
     memset(live_out, 0, (size_t)(block_anz * (n64)wörter) * sizeof(n64));
 
-    BIS_SegmentFeld(g32) aufruf_punkte;
+    // Punkte mit Aufruf, aufsteigend; `lesen_danach` siehe x64_liest_nach_aufruf
+    typedef struct { g32 punkt; w32 lesen_danach; } X64_aufruf_punkt_t;
+    BIS_SegmentFeld(X64_aufruf_punkt_t) aufruf_punkte;
     bis_sf_init(&aufruf_punkte);
 
     // 1. Programmpunkte vergeben + lokale use/def-Mengen + direkte Intervallgrenzen sammeln
@@ -488,56 +799,48 @@ spf_x64_regalloc_berechnen(
             {
                 x64_bit_setzen(b_def, pid);
                 x64_intervall_erweitern(&intervalle[pid], punkt);
+                intervalle[pid].berechnet = punkt;
             }
         }
         punkt += 1;
+        if (bi == 0 && aw->hat_alloka)
+        {
+            // Der Kopf der Routine holt die Marke der Arena, nachdem die Parameter an ihrem Ort sind
+            bis_sf_hinzufügen(speicher, &aufruf_punkte, ((X64_aufruf_punkt_t){ .punkt = punkt }));
+            punkt += 1;
+        }
 
         n64 a_anz = bis_sf_anzahl(&b->anweisungen);
         for (n64 ai = 0; ai < a_anz; ++ai)
         {
             SPF_ir_anweisung_t* ia = bis_sf_element(&b->anweisungen, ai);
 
-            // Operanden (Benutzungen)
-            if (ia->op1 >= 0 && ia->op1 < wert_anz)
+            if (spf_x64_auswahl_entfällt(aw, ia))
             {
-                x64_benutzung_markieren(b_use, b_def, ia->op1, wert_anz);
-                x64_intervall_erweitern(&intervalle[ia->op1], punkt);
+                punkt += 1;
+                continue; // die Benutzer lesen die Operanden selbst
             }
-            if (ia->op2 >= 0 && ia->op2 < wert_anz)
+
+            // Operanden (Benutzungen); Argumentlisten haben Aufrufe, Sprünge und einige andere (atomar, Fäden)
+            X64_nutzung_kontext_t nutzung = { .intervalle = intervalle, .b_use = b_use, .b_def = b_def, .punkt = punkt };
+            spf_x64_auswahl_nutzung(aw, ia->op1, x64_benutzung_markieren, &nutzung);
+            spf_x64_auswahl_nutzung(aw, ia->op2, x64_benutzung_markieren, &nutzung);
+            for (g32 k = 0; k < ia->arg_anzahl; ++k)
             {
-                x64_benutzung_markieren(b_use, b_def, ia->op2, wert_anz);
-                x64_intervall_erweitern(&intervalle[ia->op2], punkt);
+                spf_x64_auswahl_nutzung(aw, bis_sf_wert(&routine->aufruf_argumente, (n64)(ia->arg_start + k)),
+                    x64_benutzung_markieren, &nutzung);
             }
-            // Argumentlisten haben Aufrufe, Sprünge und einige Operationen (atomar, Fäden)
-            if (ia->arg_anzahl > 0 || ia->sonst_arg_anzahl > 0)
+            for (g32 k = 0; ia->op == SPF_IR_OP_VERZWEIGUNG && k < ia->sonst_arg_anzahl; ++k)
             {
-                for (g32 k = 0; k < ia->arg_anzahl; ++k)
-                {
-                    g32 aid = bis_sf_wert(&routine->aufruf_argumente, (n64)(ia->arg_start + k));
-                    if (aid >= 0 && aid < wert_anz)
-                    {
-                        x64_benutzung_markieren(b_use, b_def, aid, wert_anz);
-                        x64_intervall_erweitern(&intervalle[aid], punkt);
-                    }
-                }
-                if (ia->op == SPF_IR_OP_VERZWEIGUNG)
-                {
-                    for (g32 k = 0; k < ia->sonst_arg_anzahl; ++k)
-                    {
-                        g32 aid = bis_sf_wert(&routine->aufruf_argumente, (n64)(ia->sonst_arg_start + k));
-                        if (aid >= 0 && aid < wert_anz)
-                        {
-                            x64_benutzung_markieren(b_use, b_def, aid, wert_anz);
-                            x64_intervall_erweitern(&intervalle[aid], punkt);
-                        }
-                    }
-                }
+                spf_x64_auswahl_nutzung(aw, bis_sf_wert(&routine->aufruf_argumente, (n64)(ia->sonst_arg_start + k)),
+                    x64_benutzung_markieren, &nutzung);
             }
 
             // Aufrufpunkt merken (alle Werte, die über diesen Punkt hinaus leben, kreuzen den Call)
-            if (x64_anweisung_ruft_auf(routine, ia))
+            if (x64_anweisung_ruft_auf(ia))
             {
-                bis_sf_hinzufügen(speicher, &aufruf_punkte, punkt);
+                bis_sf_hinzufügen(speicher, &aufruf_punkte, ((X64_aufruf_punkt_t){
+                    .punkt = punkt, .lesen_danach = x64_liest_nach_aufruf(aw, ia) }));
             }
 
             // Definition
@@ -545,6 +848,46 @@ spf_x64_regalloc_berechnen(
             {
                 x64_bit_setzen(b_def, ia->ziel);
                 x64_intervall_erweitern(&intervalle[ia->ziel], punkt);
+                intervalle[ia->ziel].berechnet = punkt;
+                if (ia->op == SPF_IR_OP_PARAMETER && aw->parameter_direkt)
+                {
+                    // Der Kopf der Routine verteilt alle Parameter auf einmal
+                    x64_intervall_erweitern(&intervalle[ia->ziel], 0);
+                    X64_abi_zähler_t zähler = { .ziel = ziel };
+                    for (g32 p = 0; p < (g32)ia->ganz_wert; ++p)
+                    {
+                        x64_abi_nächstes(&zähler, bis_sf_wert(&routine->parameter_typen, (n64)p));
+                    }
+                    intervalle[ia->ziel].wunsch_reg = x64_abi_nächstes(&zähler, ia->typ);
+                }
+            }
+
+            // Kopien-Verschmelzung: Blockparameter mit ihren Argumenten, Ergebnisse mit dem ersten Operanden
+            if (ia->op == SPF_IR_OP_SPRUNG || ia->op == SPF_IR_OP_VERZWEIGUNG)
+            {
+                x64_block_argumente_wünschen(aw, intervalle, ia->block_dann, ia->arg_start, ia->arg_anzahl);
+                if (ia->op == SPF_IR_OP_VERZWEIGUNG)
+                {
+                    x64_block_argumente_wünschen(
+                        aw, intervalle, ia->block_sonst, ia->sonst_arg_start, ia->sonst_arg_anzahl);
+                }
+            }
+            else if (ia->op == SPF_IR_OP_AUFRUF || ia->op == SPF_IR_OP_AUFRUF_INDIREKT)
+            {
+                X64_abi_zähler_t zähler = { .ziel = ziel };
+                for (g32 k = 0; k < ia->arg_anzahl; ++k)
+                {
+                    g32 arg = bis_sf_wert(&routine->aufruf_argumente, (n64)(ia->arg_start + k));
+                    if (arg >= 0 && arg < wert_anz)
+                    {
+                        g32 reg = x64_abi_nächstes(&zähler, bis_sf_wert(&routine->wert_typen, (n64)arg));
+                        intervalle[aw->wurzel[arg]].wunsch_reg = reg;
+                    }
+                }
+            }
+            else if (x64_rechnet_im_ersten(ia->op))
+            {
+                x64_verschmelzen_wünschen(aw, intervalle, ia->ziel, ia->op1);
             }
 
             punkt += 1;
@@ -598,19 +941,27 @@ spf_x64_regalloc_berechnen(
         }
     }
 
-    // 3. Intervalle um alle Blöcke erweitern, in denen ein Wert live_in oder live_out ist
+    // 3. Intervalle um die Blockgrenzen erweitern, über die ein Wert lebt
     for (n64 bi = 0; bi < block_anz; ++bi)
     {
         n64* in  = live_in  + bi * (n64)wörter;
         n64* out = live_out + bi * (n64)wörter;
         for (g32 v = 0; v < wert_anz; ++v)
         {
-            if (x64_bit_testen(in, v) || x64_bit_testen(out, v))
+            if (x64_bit_testen(in, v))
             {
                 x64_intervall_erweitern(&intervalle[v], block_start[bi]);
+            }
+            if (x64_bit_testen(out, v))
+            {
                 x64_intervall_erweitern(&intervalle[v], block_ende[bi]);
             }
         }
+    }
+    if (aw->falten)
+    {
+        X64_leben_t leben = { .wörter = wörter, .def = def_sets, .in = live_in, .out = live_out };
+        x64_schleifenwerte_verschmelzen(aw, routine, intervalle, &leben);
     }
 
     // 4. Prüfen, welche Intervalle einen Funktionsaufruf überleben
@@ -622,16 +973,27 @@ spf_x64_regalloc_berechnen(
             continue;
         }
         // Wert wird bei start definiert und bis ende genutzt:
-        // wenn ein Aufruf bei c stattfindet mit start < c <= ende (oder start == c? nein, Ziel wird NACH dem Call geschrieben!),
+        // wenn ein Aufruf bei c stattfindet mit start < c < ende (oder start == c? nein, Ziel wird NACH dem Call geschrieben!),
         // dann muss der Wert den Call überleben.
-        for (n64 ci = 0; ci < call_anz; ++ci)
+        // Wer nur als Operand bis zum Aufruf lebt, wird vorher gelesen und darf in einem flüchtigen Register liegen.
+        // Steht die Berechnung nicht am Anfang (Schleife vor ihrem Kopf), lebt er am ersten Punkt schon
+        w32 am_anfang = intervalle[v].berechnet == intervalle[v].start;
+        intervalle[v].darf_erben = am_anfang && aw->herkunft[v] != NULL;
+        g32 ab = am_anfang || intervalle[v].start == 0
+            ? intervalle[v].start : intervalle[v].start - 1;
+        n64 unten = 0;
+        n64 oben = call_anz;
+        while (unten < oben)
         {
-            g32 cp = bis_sf_wert(&aufruf_punkte, ci);
-            if (cp > intervalle[v].start && cp <= intervalle[v].ende)
-            {
-                intervalle[v].überlebt_aufruf = true;
-                break;
-            }
+            n64 mitte = (unten + oben) / 2;
+            if (bis_sf_element(&aufruf_punkte, mitte)->punkt > ab) oben = mitte;
+            else unten = mitte + 1;
+        }
+        if (unten < call_anz)
+        {
+            const X64_aufruf_punkt_t* cp = bis_sf_element(&aufruf_punkte, unten);
+            intervalle[v].überlebt_aufruf =
+                cp->punkt < intervalle[v].ende || (cp->punkt == intervalle[v].ende && cp->lesen_danach);
         }
     }
 
@@ -645,7 +1007,7 @@ spf_x64_regalloc_berechnen(
 
     for (g32 v = 0; v < wert_anz; ++v)
     {
-        if (intervalle[v].start < 0)
+        if (intervalle[v].start < 0 || intervalle[v].vertreter != v)
         {
             continue;
         }
@@ -680,12 +1042,12 @@ spf_x64_regalloc_berechnen(
             SPF_X64_XMM14, SPF_X64_XMM15
         };
         x64_linear_scan_klasse(
-            speicher, gpr_liste, gpr_anz,
+            speicher, intervalle, gpr_liste, gpr_anz,
             win64_gpr_caller, (g32)(sizeof(win64_gpr_caller) / sizeof(g32)),
             win64_gpr_callee, (g32)(sizeof(win64_gpr_callee) / sizeof(g32)),
             &spill_zähler);
         x64_linear_scan_klasse(
-            speicher, xmm_liste, xmm_anz,
+            speicher, intervalle, xmm_liste, xmm_anz,
             win64_xmm_caller, (g32)(sizeof(win64_xmm_caller) / sizeof(g32)),
             win64_xmm_callee, (g32)(sizeof(win64_xmm_callee) / sizeof(g32)),
             &spill_zähler);
@@ -705,12 +1067,12 @@ spf_x64_regalloc_berechnen(
             SPF_X64_XMM14, SPF_X64_XMM15
         };
         x64_linear_scan_klasse(
-            speicher, gpr_liste, gpr_anz,
+            speicher, intervalle, gpr_liste, gpr_anz,
             sysv_gpr_caller, (g32)(sizeof(sysv_gpr_caller) / sizeof(g32)),
             sysv_gpr_callee, (g32)(sizeof(sysv_gpr_callee) / sizeof(g32)),
             &spill_zähler);
         x64_linear_scan_klasse(
-            speicher, xmm_liste, xmm_anz,
+            speicher, intervalle, xmm_liste, xmm_anz,
             sysv_xmm_caller, (g32)(sizeof(sysv_xmm_caller) / sizeof(g32)),
             NULL, 0,
             &spill_zähler);
@@ -722,6 +1084,10 @@ spf_x64_regalloc_berechnen(
     {
         SPF_x64_intervall_t* iv = &intervalle[v];
         SPF_x64_wert_ort_t* ort = &ra->orte[v];
+        if (iv->vertreter != v)
+        {
+            continue;
+        }
         ort->ist_dezimal = iv->ist_dezimal;
         ort->start_punkt = iv->start;
         ort->ende_punkt = iv->ende;
@@ -731,6 +1097,14 @@ spf_x64_regalloc_berechnen(
         {
             ort->art = SPF_X64_ORT_UNBENUTZT;
             ort->reg = -1;
+            switch ((SPF_x64_wert_art_e)aw->art[v])
+            {
+                case SPF_X64_WERT_KONST_GANZ:    ort->art = SPF_X64_ORT_KONST; break;
+                case SPF_X64_WERT_KONST_DEZIMAL: ort->art = SPF_X64_ORT_DEZIMAL; break;
+                case SPF_X64_WERT_ADRESSE:       ort->art = SPF_X64_ORT_ADRESSE; break;
+                case SPF_X64_WERT_BEDINGUNG:     ort->art = SPF_X64_ORT_BEDINGUNG; break;
+                default: break;
+            }
         }
         else if (iv->breit && iv->reg >= 0)
         {
@@ -773,6 +1147,22 @@ spf_x64_regalloc_berechnen(
             ort->art = SPF_X64_ORT_STAPEL;
             ort->reg = -1;
             ort->stapel_versatz = (iv->spill_slot + 1) * 8;
+        }
+    }
+
+    // Verschmolzene Kopien liegen, wo ihr Vertreter oder ihre Wurzel liegt
+    for (g32 v = 0; v < wert_anz; ++v)
+    {
+        if (intervalle[v].vertreter != v)
+        {
+            ra->orte[v] = ra->orte[intervalle[v].vertreter];
+        }
+    }
+    for (g32 v = 0; v < wert_anz; ++v)
+    {
+        if (aw->wurzel[v] != v)
+        {
+            ra->orte[v] = ra->orte[aw->wurzel[v]];
         }
     }
 }

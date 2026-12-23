@@ -24,6 +24,14 @@ struct SPF_x64_daten_puffer_t
     BIS_SegmentFeld(SPF_x64_relok_t) reloks;
 };
 
+#define SPF_X64_LETZTE_DEZIMALE 64
+typedef struct SPF_x64_dezimal_t
+{
+    n64 bits;
+    n32 versatz; // in .rdata
+    w32 gültig;
+} SPF_x64_dezimal_t;
+
 typedef struct SPF_x64_modul_bau_t SPF_x64_modul_bau_t;
 struct SPF_x64_modul_bau_t
 {
@@ -45,6 +53,8 @@ struct SPF_x64_modul_bau_t
     n32 modul_info_relro_versatz;
     SPF_x64_statistik_t statistik;
     SPF_x64_inspektion_t insp;
+    SPF_x64_dezimal_t letzte_dezimale[SPF_X64_LETZTE_DEZIMALE];
+    g32 nächste_dezimale;
 };
 
 // Rechenfalle mit eigener Quellstelle (umgebung/panik_steuerung, --inspektion)
@@ -56,6 +66,10 @@ typedef struct SPF_x64_panik_stelle_t
     SPF_ir_ort_t ort;
 } SPF_x64_panik_stelle_t;
 
+// Statt eines Blocks in folgender_block
+#define SPF_X64_EPILOG_FOLGT (-1)
+#define SPF_X64_NICHTS_FOLGT (-2)
+
 typedef struct SPF_x64_routine_bau_t SPF_x64_routine_bau_t;
 struct SPF_x64_routine_bau_t
 {
@@ -63,11 +77,15 @@ struct SPF_x64_routine_bau_t
     SPF_x64_modul_bau_t* mb;
     SPF_ir_routine_t* routine;
     SPF_x64_regalloc_t* ra;
+    const SPF_x64_auswahl_t* aw;
+    g32 folgender_block; // wird gleich danach ausgegeben, ein Sprung dorthin entfällt
     g32* block_marken;
     g32 epilog_marke;
     g32 trap_überlauf_marke;
     g32 trap_div0_marke;
     g32 trap_mod0_marke;
+    g32 trap_nichts_marke;
+    w32 braucht_trap_nichts;
     w32 braucht_trap_überlauf;
     w32 braucht_trap_div0;
     w32 braucht_trap_mod0;
@@ -80,7 +98,6 @@ struct SPF_x64_routine_bau_t
     g32 xmm_save_basis;  // [rbp - xmm_save_basis - i*8]
     g32 param_basis;     // [rbp - param_basis - i*8]
     g32 spill_basis;     // [rbp - spill_basis - slot*8]
-    g32 par_basis;       // [rbp - par_basis - i*8]
     g32 marke_versatz;        // [rbp - marke_versatz]
     g32 umg_versatz;          // [rbp - umg_versatz]
     g32 ret_versatz;          // [rbp - ret_versatz]
@@ -141,10 +158,20 @@ x64_dp_u64(SPF_x64_daten_puffer_t* dp, n64 wert)
 static n32
 x64_rodata_d64_hinzufügen(SPF_x64_modul_bau_t* mb, d64 wert)
 {
-    n32 off = x64_dp_ausrichten(&mb->rodata, 8);
     n64 bits = 0;
     memcpy(&bits, &wert, sizeof(bits));
+    // Jede Benutzung einer Kommakonstante fragt neu; die letzten werden wiederverwendet
+    for (g32 i = 0; i < SPF_X64_LETZTE_DEZIMALE; ++i)
+    {
+        if (mb->letzte_dezimale[i].gültig && mb->letzte_dezimale[i].bits == bits)
+        {
+            return mb->letzte_dezimale[i].versatz;
+        }
+    }
+    n32 off = x64_dp_ausrichten(&mb->rodata, 8);
     x64_dp_u64(&mb->rodata, bits);
+    mb->letzte_dezimale[mb->nächste_dezimale] = (SPF_x64_dezimal_t){ .bits = bits, .versatz = off, .gültig = true };
+    mb->nächste_dezimale = (mb->nächste_dezimale + 1) % SPF_X64_LETZTE_DEZIMALE;
     return off;
 }
 
@@ -205,109 +232,328 @@ x64_param_position(SPF_ir_routine_t* routine, g32 index)
     return pos;
 }
 
+// Wo ein 8-Byte-Teil eines Werts steht
+typedef enum SPF_x64_platz_art_e
+{
+    SPF_X64_PLATZ_KEINER = 0, // gelesen: 0; geschrieben: nichts
+    SPF_X64_PLATZ_GPR,
+    SPF_X64_PLATZ_XMM,
+    SPF_X64_PLATZ_RAHMEN,     // [rbp + zahl]
+    SPF_X64_PLATZ_KONST,      // die Zahl selbst
+    SPF_X64_PLATZ_DEZIMAL,    // die Bits einer Kommakonstante
+    SPF_X64_PLATZ_ADRESSE,    // gefaltete Adresse des Werts `zahl`
+} SPF_x64_platz_art_e;
+
+typedef struct SPF_x64_platz_t
+{
+    SPF_x64_platz_art_e art;
+    g32 reg;
+    g64 zahl;
+} SPF_x64_platz_t;
+
+static SPF_x64_platz_t
+x64_platz_gpr(SPF_x64_reg_e reg)
+{
+    return (SPF_x64_platz_t){ .art = SPF_X64_PLATZ_GPR, .reg = (g32)reg };
+}
+
+static SPF_x64_platz_t
+x64_platz_xmm(SPF_x64_xmm_e reg)
+{
+    return (SPF_x64_platz_t){ .art = SPF_X64_PLATZ_XMM, .reg = (g32)reg };
+}
+
+static SPF_x64_platz_t
+x64_platz_rahmen(g32 disp)
+{
+    return (SPF_x64_platz_t){ .art = SPF_X64_PLATZ_RAHMEN, .zahl = disp };
+}
+
+// `teil` 1 ist die obere Hälfte eines 128-Bit-Werts
+static SPF_x64_platz_t
+x64_platz(const SPF_x64_routine_bau_t* rb, g32 wert_id, g32 teil)
+{
+    if (wert_id < 0 || wert_id >= rb->ra->wert_anzahl)
+    {
+        return (SPF_x64_platz_t){0};
+    }
+    const SPF_x64_wert_ort_t* ort = &rb->ra->orte[wert_id];
+    if (teil == 1 && !spf_ir_typ_ist_128(x64_wert_typ(rb->routine, wert_id)))
+    {
+        return (SPF_x64_platz_t){0};
+    }
+    switch (ort->art)
+    {
+        case SPF_X64_ORT_GPR:    return x64_platz_gpr((SPF_x64_reg_e)ort->reg);
+        case SPF_X64_ORT_PAAR:   return x64_platz_gpr((SPF_x64_reg_e)(teil == 1 ? ort->reg_hoch : ort->reg));
+        case SPF_X64_ORT_XMM:    return x64_platz_xmm((SPF_x64_xmm_e)ort->reg);
+        case SPF_X64_ORT_STAPEL: return x64_platz_rahmen(x64_spill_disp(rb, ort->stapel_versatz) + teil * 8);
+        case SPF_X64_ORT_ADRESSE:
+            return (SPF_x64_platz_t){ .art = SPF_X64_PLATZ_ADRESSE, .zahl = wert_id };
+        case SPF_X64_ORT_KONST:
+        {
+            SPF_x64_platz_t p = { .art = SPF_X64_PLATZ_KONST };
+            spf_x64_auswahl_konstante(rb->aw, wert_id, &p.zahl);
+            return p;
+        }
+        case SPF_X64_ORT_DEZIMAL:
+        {
+            const SPF_ir_anweisung_t* ia = rb->aw->herkunft[rb->aw->wurzel[wert_id]];
+            d64 wert = ia->typ == SPF_IR_TYP_D32 ? (d64)(d32)ia->dezimal_wert : ia->dezimal_wert;
+            SPF_x64_platz_t p = { .art = SPF_X64_PLATZ_DEZIMAL };
+            memcpy(&p.zahl, &wert, sizeof(wert));
+            return p;
+        }
+        default:
+            return (SPF_x64_platz_t){0};
+    }
+}
+
+static void
+x64_dezimal_laden(SPF_x64_modul_bau_t* mb, SPF_x64_xmm_e ziel, g64 bits)
+{
+    if (bits == 0)
+    {
+        spf_x64_xorpd(mb->kod, ziel, ziel);
+        return;
+    }
+    d64 wert = 0.0;
+    memcpy(&wert, &bits, sizeof(wert));
+    spf_x64_movsd_x_rip_relok(mb->kod, ziel, bis_text(".rdata"), (g64)x64_rodata_d64_hinzufügen(mb, wert));
+}
+
+static SPF_x64_adresse_t x64_adresse(
+    SPF_x64_routine_bau_t* rb, g32 wert_id, SPF_x64_reg_e hilf_basis, SPF_x64_reg_e hilf_index);
+
+// Eine Kopie von 8 Bytes. Zwischen zwei Plätzen im Speicher läuft sie über RAX
+static void
+x64_umzug(SPF_x64_routine_bau_t* rb, SPF_x64_platz_t ziel, SPF_x64_platz_t quelle)
+{
+    SPF_x64_kodierer_t* kod = rb->mb->kod;
+    if (ziel.art == SPF_X64_PLATZ_KEINER)
+    {
+        return;
+    }
+    if (ziel.art == SPF_X64_PLATZ_GPR)
+    {
+        SPF_x64_reg_e reg = (SPF_x64_reg_e)ziel.reg;
+        switch (quelle.art)
+        {
+            case SPF_X64_PLATZ_GPR:     spf_x64_mov_rr(kod, reg, (SPF_x64_reg_e)quelle.reg); break;
+            case SPF_X64_PLATZ_XMM:     spf_x64_movq_rx(kod, reg, (SPF_x64_xmm_e)quelle.reg); break;
+            case SPF_X64_PLATZ_RAHMEN:  spf_x64_mov_rm64(kod, reg, SPF_X64_RBP, (g32)quelle.zahl); break;
+            case SPF_X64_PLATZ_KONST:
+            case SPF_X64_PLATZ_DEZIMAL: spf_x64_mov_ri64(kod, reg, quelle.zahl); break;
+            case SPF_X64_PLATZ_ADRESSE:
+                spf_x64_mem(kod, SPF_X64_MEM_LEA, ziel.reg, x64_adresse(rb, (g32)quelle.zahl, SPF_X64_R10, SPF_X64_R11));
+                break;
+            default:                    spf_x64_xor_r32_r32(kod, reg, reg); break;
+        }
+        return;
+    }
+    if (ziel.art == SPF_X64_PLATZ_XMM)
+    {
+        SPF_x64_xmm_e reg = (SPF_x64_xmm_e)ziel.reg;
+        switch (quelle.art)
+        {
+            case SPF_X64_PLATZ_GPR:     spf_x64_movq_xr(kod, reg, (SPF_x64_reg_e)quelle.reg); break;
+            case SPF_X64_PLATZ_XMM:     spf_x64_movaps_xx(kod, reg, (SPF_x64_xmm_e)quelle.reg); break;
+            case SPF_X64_PLATZ_RAHMEN:  spf_x64_movsd_xm(kod, reg, SPF_X64_RBP, (g32)quelle.zahl); break;
+            case SPF_X64_PLATZ_KONST:
+            case SPF_X64_PLATZ_DEZIMAL: x64_dezimal_laden(rb->mb, reg, quelle.zahl); break;
+            default:                    spf_x64_xorpd(kod, reg, reg); break;
+        }
+        return;
+    }
+    // Ziel im Rahmen
+    if (quelle.art == SPF_X64_PLATZ_GPR)
+    {
+        spf_x64_mov_mr64(kod, SPF_X64_RBP, (g32)ziel.zahl, (SPF_x64_reg_e)quelle.reg);
+    }
+    else if (quelle.art == SPF_X64_PLATZ_XMM)
+    {
+        spf_x64_movsd_mx(kod, SPF_X64_RBP, (g32)ziel.zahl, (SPF_x64_xmm_e)quelle.reg);
+    }
+    else if (quelle.art == SPF_X64_PLATZ_KONST && quelle.zahl == (g64)(g32)quelle.zahl)
+    {
+        spf_x64_mov_mi32(kod, true, SPF_X64_RBP, (g32)ziel.zahl, (g32)quelle.zahl);
+    }
+    else
+    {
+        x64_umzug(rb, x64_platz_gpr(SPF_X64_RAX), quelle);
+        spf_x64_mov_mr64(kod, SPF_X64_RBP, (g32)ziel.zahl, SPF_X64_RAX);
+    }
+}
+
+typedef struct SPF_x64_umzug_t
+{
+    SPF_x64_platz_t ziel;
+    SPF_x64_platz_t quelle;
+} SPF_x64_umzug_t;
+
+typedef BIS_SegmentFeld(SPF_x64_umzug_t) SPF_x64_umzüge_t;
+
+static w32
+x64_platz_gleich(SPF_x64_platz_t a, SPF_x64_platz_t b)
+{
+    return a.art == b.art && a.reg == b.reg && a.zahl == b.zahl;
+}
+
+static void
+x64_umzug_merken(SPF_x64_routine_bau_t* rb, SPF_x64_umzüge_t* liste, SPF_x64_platz_t ziel, SPF_x64_platz_t quelle)
+{
+    if (ziel.art != SPF_X64_PLATZ_KEINER && !x64_platz_gleich(ziel, quelle))
+    {
+        SPF_x64_umzug_t u = { .ziel = ziel, .quelle = quelle };
+        bis_sf_hinzufügen(rb->mb->speicher, liste, u);
+    }
+}
+
+// Alle Kopien der Liste, als geschähen sie gleichzeitig. Jedes Ziel kommt nur einmal vor.
+// Benutzt RAX zwischen zwei Plätzen im Rahmen und R10, um einen Kreis zu öffnen
+static void
+x64_umzüge_ausgeben(SPF_x64_routine_bau_t* rb, SPF_x64_umzüge_t* liste)
+{
+    g64 offen = (g64)bis_sf_anzahl(liste);
+    while (offen > 0)
+    {
+        w32 fortschritt = false;
+        for (g64 i = 0; i < offen;)
+        {
+            SPF_x64_umzug_t u = bis_sf_wert(liste, (n64)i);
+            w32 frei = true;
+            for (g64 k = 0; k < offen && frei; ++k)
+            {
+                frei = k == i || !x64_platz_gleich(bis_sf_element(liste, (n64)k)->quelle, u.ziel);
+            }
+            if (!frei)
+            {
+                i += 1;
+                continue;
+            }
+            x64_umzug(rb, u.ziel, u.quelle);
+            // Reihenfolge behalten, damit die Ausgabe vorhersehbar bleibt
+            for (g64 k = i; k + 1 < offen; ++k)
+            {
+                *bis_sf_element(liste, (n64)k) = bis_sf_wert(liste, (n64)k + 1);
+            }
+            offen -= 1;
+            fortschritt = true;
+        }
+        if (!fortschritt)
+        {
+            // Nur noch Kreise: ein Ziel beiseitelegen, dann läuft dieser Kreis ganz durch
+            SPF_x64_platz_t ziel = bis_sf_element(liste, 0)->ziel;
+            SPF_x64_platz_t hilf = x64_platz_gpr(SPF_X64_R10);
+            x64_umzug(rb, hilf, ziel);
+            for (g64 k = 0; k < offen; ++k)
+            {
+                SPF_x64_umzug_t* u = bis_sf_element(liste, (n64)k);
+                if (x64_platz_gleich(u->quelle, ziel))
+                {
+                    u->quelle = hilf;
+                }
+            }
+        }
+    }
+}
+
 static void
 x64_wert_laden_gpr(SPF_x64_routine_bau_t* rb, g32 wert_id, SPF_x64_reg_e ziel_reg)
 {
-    SPF_x64_kodierer_t* kod = rb->mb->kod;
-    if (wert_id < 0 || wert_id >= rb->ra->wert_anzahl)
-    {
-        spf_x64_xor_r32_r32(kod, ziel_reg, ziel_reg);
-        return;
-    }
-    SPF_x64_wert_ort_t ort = rb->ra->orte[wert_id];
-    switch (ort.art)
-    {
-        case SPF_X64_ORT_GPR:
-        case SPF_X64_ORT_PAAR: // untere Hälfte
-            spf_x64_mov_rr(kod, ziel_reg, (SPF_x64_reg_e)ort.reg);
-            break;
-        case SPF_X64_ORT_STAPEL:
-            spf_x64_mov_rm64(kod, ziel_reg, SPF_X64_RBP, x64_spill_disp(rb, ort.stapel_versatz));
-            break;
-        case SPF_X64_ORT_XMM:
-            spf_x64_movq_rx(kod, ziel_reg, (SPF_x64_xmm_e)ort.reg);
-            break;
-        default:
-            spf_x64_xor_r32_r32(kod, ziel_reg, ziel_reg);
-            break;
-    }
+    x64_umzug(rb, x64_platz_gpr(ziel_reg), x64_platz(rb, wert_id, 0));
 }
 
 static void
 x64_wert_speichern_gpr(SPF_x64_routine_bau_t* rb, g32 wert_id, SPF_x64_reg_e quell_reg)
 {
-    SPF_x64_kodierer_t* kod = rb->mb->kod;
-    if (wert_id < 0 || wert_id >= rb->ra->wert_anzahl)
-    {
-        return;
-    }
-    SPF_x64_wert_ort_t ort = rb->ra->orte[wert_id];
-    switch (ort.art)
-    {
-        case SPF_X64_ORT_GPR:
-            spf_x64_mov_rr(kod, (SPF_x64_reg_e)ort.reg, quell_reg);
-            break;
-        case SPF_X64_ORT_STAPEL:
-            spf_x64_mov_mr64(kod, SPF_X64_RBP, x64_spill_disp(rb, ort.stapel_versatz), quell_reg);
-            break;
-        case SPF_X64_ORT_XMM:
-            spf_x64_movq_xr(kod, (SPF_x64_xmm_e)ort.reg, quell_reg);
-            break;
-        default:
-            break;
-    }
+    x64_umzug(rb, x64_platz(rb, wert_id, 0), x64_platz_gpr(quell_reg));
 }
 
 static void
 x64_wert_laden_xmm(SPF_x64_routine_bau_t* rb, g32 wert_id, SPF_x64_xmm_e ziel_xmm)
 {
-    SPF_x64_kodierer_t* kod = rb->mb->kod;
-    if (wert_id < 0 || wert_id >= rb->ra->wert_anzahl)
-    {
-        spf_x64_xorpd(kod, ziel_xmm, ziel_xmm);
-        return;
-    }
-    SPF_x64_wert_ort_t ort = rb->ra->orte[wert_id];
-    switch (ort.art)
-    {
-        case SPF_X64_ORT_XMM:
-            spf_x64_movsd_xx(kod, ziel_xmm, (SPF_x64_xmm_e)ort.reg);
-            break;
-        case SPF_X64_ORT_STAPEL:
-            spf_x64_movsd_xm(kod, ziel_xmm, SPF_X64_RBP, x64_spill_disp(rb, ort.stapel_versatz));
-            break;
-        case SPF_X64_ORT_GPR:
-            spf_x64_movq_xr(kod, ziel_xmm, (SPF_x64_reg_e)ort.reg);
-            break;
-        default:
-            spf_x64_xorpd(kod, ziel_xmm, ziel_xmm);
-            break;
-    }
+    x64_umzug(rb, x64_platz_xmm(ziel_xmm), x64_platz(rb, wert_id, 0));
 }
 
 static void
 x64_wert_speichern_xmm(SPF_x64_routine_bau_t* rb, g32 wert_id, SPF_x64_xmm_e quell_xmm)
 {
-    SPF_x64_kodierer_t* kod = rb->mb->kod;
-    if (wert_id < 0 || wert_id >= rb->ra->wert_anzahl)
+    x64_umzug(rb, x64_platz(rb, wert_id, 0), x64_platz_xmm(quell_xmm));
+}
+
+// Register, in dem der Wert schon steht; sonst wird er nach `hilf` geladen. Nur zum Lesen
+static SPF_x64_reg_e
+x64_quelle_gpr(SPF_x64_routine_bau_t* rb, g32 wert_id, SPF_x64_reg_e hilf)
+{
+    SPF_x64_platz_t p = x64_platz(rb, wert_id, 0);
+    if (p.art == SPF_X64_PLATZ_GPR)
     {
-        return;
+        return (SPF_x64_reg_e)p.reg;
     }
-    SPF_x64_wert_ort_t ort = rb->ra->orte[wert_id];
-    switch (ort.art)
+    x64_umzug(rb, x64_platz_gpr(hilf), p);
+    return hilf;
+}
+
+static SPF_x64_xmm_e
+x64_quelle_xmm(SPF_x64_routine_bau_t* rb, g32 wert_id, SPF_x64_xmm_e hilf)
+{
+    SPF_x64_platz_t p = x64_platz(rb, wert_id, 0);
+    if (p.art == SPF_X64_PLATZ_XMM)
     {
-        case SPF_X64_ORT_XMM:
-            spf_x64_movsd_xx(kod, (SPF_x64_xmm_e)ort.reg, quell_xmm);
-            break;
-        case SPF_X64_ORT_STAPEL:
-            spf_x64_movsd_mx(kod, SPF_X64_RBP, x64_spill_disp(rb, ort.stapel_versatz), quell_xmm);
-            break;
-        case SPF_X64_ORT_GPR:
-            spf_x64_movq_rx(kod, (SPF_x64_reg_e)ort.reg, quell_xmm);
-            break;
-        default:
-            break;
+        return (SPF_x64_xmm_e)p.reg;
     }
+    x64_umzug(rb, x64_platz_xmm(hilf), p);
+    return hilf;
+}
+
+// Register, in dem ein Ergebnis gleich entstehen kann; danach x64_wert_speichern_* aufrufen
+static SPF_x64_reg_e
+x64_ziel_gpr(const SPF_x64_routine_bau_t* rb, g32 wert_id, SPF_x64_reg_e hilf)
+{
+    SPF_x64_platz_t p = x64_platz(rb, wert_id, 0);
+    return p.art == SPF_X64_PLATZ_GPR ? (SPF_x64_reg_e)p.reg : hilf;
+}
+
+static SPF_x64_xmm_e
+x64_ziel_xmm(const SPF_x64_routine_bau_t* rb, g32 wert_id, SPF_x64_xmm_e hilf)
+{
+    SPF_x64_platz_t p = x64_platz(rb, wert_id, 0);
+    return p.art == SPF_X64_PLATZ_XMM ? (SPF_x64_xmm_e)p.reg : hilf;
+}
+
+// Konstante, die als vorzeichenerweiterter 32-Bit-Wert in einen Befehl passt
+static w32
+x64_konst_32(const SPF_x64_routine_bau_t* rb, g32 wert_id, g32* zahl)
+{
+    SPF_x64_platz_t p = x64_platz(rb, wert_id, 0);
+    if (p.art != SPF_X64_PLATZ_KONST || p.zahl != (g64)(g32)p.zahl)
+    {
+        return false;
+    }
+    *zahl = (g32)p.zahl;
+    return true;
+}
+
+// Adresse für einen Speicherbefehl; Teile ohne Register kommen in die Hilfsregister
+static SPF_x64_adresse_t
+x64_adresse(SPF_x64_routine_bau_t* rb, g32 wert_id, SPF_x64_reg_e hilf_basis, SPF_x64_reg_e hilf_index)
+{
+    SPF_x64_adress_teile_t t = spf_x64_auswahl_adresse(rb->aw, wert_id);
+    SPF_x64_adresse_t adr = { .index = SPF_X64_REG_KEIN, .skala = t.skala, .disp = t.disp };
+    adr.basis = x64_quelle_gpr(rb, t.basis, hilf_basis);
+    if (t.index != SPF_IR_WERT_UNGÜLTIG)
+    {
+        adr.index = x64_quelle_gpr(rb, t.index, hilf_index);
+    }
+    return adr;
+}
+
+static SPF_x64_adresse_t
+x64_adresse_plus(SPF_x64_adresse_t adr, g32 disp)
+{
+    adr.disp += disp;
+    return adr;
 }
 
 // Sprungziel einer Rechenfalle: an Stellen mit Ortsroutine eine eigene, sonst die gemeinsame der Routine
@@ -334,6 +580,11 @@ x64_falle(SPF_x64_routine_bau_t* rb, const SPF_ir_anweisung_t* ia, g32 grund)
     {
         rb->braucht_trap_div0 = true;
         return rb->trap_div0_marke;
+    }
+    if (grund == 5)
+    {
+        rb->braucht_trap_nichts = true;
+        return rb->trap_nichts_marke;
     }
     rb->braucht_trap_mod0 = true;
     return rb->trap_mod0_marke;
@@ -463,20 +714,6 @@ x64_ganzzahl_kanonisieren(SPF_x64_kodierer_t* kod, SPF_ir_typ_e typ, SPF_x64_reg
     }
 }
 
-static SPF_x64_reg_e
-x64_abi_int_arg_reg(SPF_x64_ziel_e ziel, g32 idx)
-{
-    if (ziel == SPF_X64_ZIEL_WIN64)
-    {
-        static const SPF_x64_reg_e regs[4] = { SPF_X64_RCX, SPF_X64_RDX, SPF_X64_R8, SPF_X64_R9 };
-        return (idx >= 0 && idx < 4) ? regs[idx] : SPF_X64_REG_KEIN;
-    }
-    static const SPF_x64_reg_e regs[6] = {
-        SPF_X64_RDI, SPF_X64_RSI, SPF_X64_RDX, SPF_X64_RCX, SPF_X64_R8, SPF_X64_R9
-    };
-    return (idx >= 0 && idx < 6) ? regs[idx] : SPF_X64_REG_KEIN;
-}
-
 static BIS_text_t x64_rückruf_symbol(SPF_x64_modul_bau_t* mb, g32 id);
 
 static void
@@ -488,7 +725,7 @@ x64_rt_aufruf_0(SPF_x64_kodierer_t* kod, const char* sym)
 static void
 x64_rt_aufruf_1_int(SPF_x64_kodierer_t* kod, SPF_x64_ziel_e ziel, const char* sym, SPF_x64_reg_e a0)
 {
-    SPF_x64_reg_e r0 = x64_abi_int_arg_reg(ziel, 0);
+    SPF_x64_reg_e r0 = spf_x64_abi_int_arg_reg(ziel, 0);
     spf_x64_mov_rr(kod, r0, a0);
     spf_x64_call_relok(kod, bis_text((char*)sym));
 }
@@ -496,7 +733,7 @@ x64_rt_aufruf_1_int(SPF_x64_kodierer_t* kod, SPF_x64_ziel_e ziel, const char* sy
 static void
 x64_rt_aufruf_1_imm(SPF_x64_kodierer_t* kod, SPF_x64_ziel_e ziel, const char* sym, g64 imm0)
 {
-    SPF_x64_reg_e r0 = x64_abi_int_arg_reg(ziel, 0);
+    SPF_x64_reg_e r0 = spf_x64_abi_int_arg_reg(ziel, 0);
     spf_x64_mov_ri64(kod, r0, imm0);
     spf_x64_call_relok(kod, bis_text((char*)sym));
 }
@@ -510,8 +747,8 @@ x64_rt_aufruf_2_int(
     SPF_x64_reg_e a1)
 {
     // Achtung bei Zielkonflikten: a0/a1 sind typischerweise RAX/RCX/R10 -> sicher über R10/R11 falls nötig
-    SPF_x64_reg_e r0 = x64_abi_int_arg_reg(ziel, 0);
-    SPF_x64_reg_e r1 = x64_abi_int_arg_reg(ziel, 1);
+    SPF_x64_reg_e r0 = spf_x64_abi_int_arg_reg(ziel, 0);
+    SPF_x64_reg_e r1 = spf_x64_abi_int_arg_reg(ziel, 1);
     if (a1 == r0)
     {
         spf_x64_mov_rr(kod, SPF_X64_R10, a1);
@@ -535,9 +772,9 @@ x64_rt_aufruf_3_int(
     SPF_x64_reg_e a1,
     g64 imm2)
 {
-    SPF_x64_reg_e r0 = x64_abi_int_arg_reg(ziel, 0);
-    SPF_x64_reg_e r1 = x64_abi_int_arg_reg(ziel, 1);
-    SPF_x64_reg_e r2 = x64_abi_int_arg_reg(ziel, 2);
+    SPF_x64_reg_e r0 = spf_x64_abi_int_arg_reg(ziel, 0);
+    SPF_x64_reg_e r1 = spf_x64_abi_int_arg_reg(ziel, 1);
+    SPF_x64_reg_e r2 = spf_x64_abi_int_arg_reg(ziel, 2);
     if (a1 == r0)
     {
         spf_x64_mov_rr(kod, SPF_X64_R10, a1);
@@ -667,14 +904,14 @@ x64_128_ergebnis_übernehmen(SPF_x64_routine_bau_t* rb, g32 wert_id)
     }
 }
 
-// Gerechnet wird in double; ein D32-Ergebnis in XMM0 wird auf float gerundet
+// Gerechnet wird in double; ein D32-Ergebnis wird auf float gerundet
 static void
-x64_d32_runden(SPF_x64_kodierer_t* kod, SPF_ir_typ_e typ)
+x64_d32_runden(SPF_x64_kodierer_t* kod, SPF_ir_typ_e typ, SPF_x64_xmm_e reg)
 {
     if (typ == SPF_IR_TYP_D32)
     {
-        spf_x64_cvtsd2ss(kod, SPF_X64_XMM0, SPF_X64_XMM0);
-        spf_x64_cvtss2sd(kod, SPF_X64_XMM0, SPF_X64_XMM0);
+        spf_x64_cvtsd2ss(kod, reg, reg);
+        spf_x64_cvtss2sd(kod, reg, reg);
     }
 }
 
@@ -697,10 +934,10 @@ x64_128_anweisung(SPF_x64_routine_bau_t* rb, const SPF_ir_anweisung_t* ia)
         if (spf_ir_typ_ist_dezimal(typ))
         {
             g32 d = x64_128_operand(rb, ia->op1, 0);
-            spf_x64_lea_rm(kod, x64_abi_int_arg_reg(ziel, 0), SPF_X64_RBP, d);
-            spf_x64_mov_ri64(kod, x64_abi_int_arg_reg(ziel, 1), von == SPF_IR_TYP_G128 ? 1 : 0);
+            spf_x64_lea_rm(kod, spf_x64_abi_int_arg_reg(ziel, 0), SPF_X64_RBP, d);
+            spf_x64_mov_ri64(kod, spf_x64_abi_int_arg_reg(ziel, 1), von == SPF_IR_TYP_G128 ? 1 : 0);
             x64_rt_aufruf_0(kod, "sss_rt_128_nach_d64");
-            x64_d32_runden(kod, typ);
+            x64_d32_runden(kod, typ, SPF_X64_XMM0);
             x64_wert_speichern_xmm(rb, ia->ziel, SPF_X64_XMM0);
             return true;
         }
@@ -736,6 +973,10 @@ x64_128_anweisung(SPF_x64_routine_bau_t* rb, const SPF_ir_anweisung_t* ia)
 
         case SPF_IR_OP_PARAMETER:
         {
+            if (rb->aw->parameter_direkt)
+            {
+                return true;
+            }
             g32 pos = x64_param_position(rb->routine, (g32)ia->ganz_wert);
             spf_x64_mov_rm64(kod, SPF_X64_RAX, SPF_X64_RBP, -(rb->param_basis + pos * 8));
             spf_x64_mov_rm64(kod, SPF_X64_RDX, SPF_X64_RBP, -(rb->param_basis + (pos + 1) * 8));
@@ -860,10 +1101,10 @@ x64_128_anweisung(SPF_x64_routine_bau_t* rb, const SPF_ir_anweisung_t* ia)
             g32 d1 = x64_128_operand(rb, ia->op1, 0);
             g32 d2 = x64_128_operand(rb, ia->op2, 1);
             g32 dz = x64_128_ergebnis_disp(rb, ia->ziel);
-            spf_x64_mov_ri64(kod, x64_abi_int_arg_reg(ziel, 0), art);
-            spf_x64_lea_rm(kod, x64_abi_int_arg_reg(ziel, 1), SPF_X64_RBP, dz);
-            spf_x64_lea_rm(kod, x64_abi_int_arg_reg(ziel, 2), SPF_X64_RBP, d1);
-            spf_x64_lea_rm(kod, x64_abi_int_arg_reg(ziel, 3), SPF_X64_RBP, d2);
+            spf_x64_mov_ri64(kod, spf_x64_abi_int_arg_reg(ziel, 0), art);
+            spf_x64_lea_rm(kod, spf_x64_abi_int_arg_reg(ziel, 1), SPF_X64_RBP, dz);
+            spf_x64_lea_rm(kod, spf_x64_abi_int_arg_reg(ziel, 2), SPF_X64_RBP, d1);
+            spf_x64_lea_rm(kod, spf_x64_abi_int_arg_reg(ziel, 3), SPF_X64_RBP, d2);
             if (ia->panik_routine > 0)
             {
                 x64_rt_aufruf_0(kod, "sss_rt_128_versuchen");
@@ -886,9 +1127,9 @@ x64_128_anweisung(SPF_x64_routine_bau_t* rb, const SPF_ir_anweisung_t* ia)
                 x64_wert_laden_xmm(rb, ia->op1, SPF_X64_XMM0);
                 spf_x64_movq_rx(kod, SPF_X64_RAX, SPF_X64_XMM0);
                 g32 dz = x64_128_ergebnis_disp(rb, ia->ziel);
-                spf_x64_mov_rr(kod, x64_abi_int_arg_reg(ziel, 0), SPF_X64_RAX);
-                spf_x64_lea_rm(kod, x64_abi_int_arg_reg(ziel, 1), SPF_X64_RBP, dz);
-                spf_x64_mov_ri64(kod, x64_abi_int_arg_reg(ziel, 2), vorzeichen ? 1 : 0);
+                spf_x64_mov_rr(kod, spf_x64_abi_int_arg_reg(ziel, 0), SPF_X64_RAX);
+                spf_x64_lea_rm(kod, spf_x64_abi_int_arg_reg(ziel, 1), SPF_X64_RBP, dz);
+                spf_x64_mov_ri64(kod, spf_x64_abi_int_arg_reg(ziel, 2), vorzeichen ? 1 : 0);
                 x64_rt_aufruf_0(kod, "sss_rt_128_von_d64");
                 x64_128_ergebnis_übernehmen(rb, ia->ziel);
                 return true;
@@ -914,18 +1155,22 @@ x64_128_anweisung(SPF_x64_routine_bau_t* rb, const SPF_ir_anweisung_t* ia)
         }
 
         case SPF_IR_OP_LADEN:
-            x64_wert_laden_gpr(rb, ia->op1, SPF_X64_RCX);
-            spf_x64_mov_rm64(kod, SPF_X64_RAX, SPF_X64_RCX, 0);
-            spf_x64_mov_rm64(kod, SPF_X64_RDX, SPF_X64_RCX, 8);
+        {
+            SPF_x64_adresse_t adr = x64_adresse(rb, ia->op1, SPF_X64_RCX, SPF_X64_R11);
+            spf_x64_mem(kod, SPF_X64_MEM_LADEN_64, SPF_X64_RAX, adr);
+            spf_x64_mem(kod, SPF_X64_MEM_LADEN_64, SPF_X64_RDX, x64_adresse_plus(adr, 8));
             x64_128_speichern(rb, ia->ziel, SPF_X64_RAX, SPF_X64_RDX);
             return true;
+        }
 
         case SPF_IR_OP_SPEICHERN:
-            x64_wert_laden_gpr(rb, ia->op1, SPF_X64_R11);
+        {
+            SPF_x64_adresse_t adr = x64_adresse(rb, ia->op1, SPF_X64_RCX, SPF_X64_R11);
             x64_128_laden(rb, ia->op2, SPF_X64_RAX, SPF_X64_RDX);
-            spf_x64_mov_mr64(kod, SPF_X64_R11, 0, SPF_X64_RAX);
-            spf_x64_mov_mr64(kod, SPF_X64_R11, 8, SPF_X64_RDX);
+            spf_x64_mem(kod, SPF_X64_MEM_SPEICHERN_64, SPF_X64_RAX, adr);
+            spf_x64_mem(kod, SPF_X64_MEM_SPEICHERN_64, SPF_X64_RDX, x64_adresse_plus(adr, 8));
             return true;
+        }
 
         case SPF_IR_OP_ERGEBNIS:
             if (ia->ganz_wert == 0)
@@ -952,8 +1197,8 @@ x64_128_anweisung(SPF_x64_routine_bau_t* rb, const SPF_ir_anweisung_t* ia)
                 return false;
             }
             g32 d = x64_128_operand(rb, ia->op1, 0);
-            spf_x64_lea_rm(kod, x64_abi_int_arg_reg(ziel, 0), SPF_X64_RBP, d);
-            spf_x64_mov_ri64(kod, x64_abi_int_arg_reg(ziel, 1), vorzeichen ? 1 : 0);
+            spf_x64_lea_rm(kod, spf_x64_abi_int_arg_reg(ziel, 0), SPF_X64_RBP, d);
+            spf_x64_mov_ri64(kod, spf_x64_abi_int_arg_reg(ziel, 1), vorzeichen ? 1 : 0);
             x64_rt_aufruf_0(kod, ia->ganz_wert == SYN_AUSGABE_TEIL ? "sss_rt_ausgabe_teil_128" : "sss_rt_ausgabe_128");
             return true;
         }
@@ -964,66 +1209,31 @@ x64_128_anweisung(SPF_x64_routine_bau_t* rb, const SPF_ir_anweisung_t* ia)
 }
 /* }}} */
 
+// Kopien auf dem Weg in einen Block: die Argumente des Sprungs in seine Parameter
 static void
-x64_parallel_kopien_ausgeben(
-    SPF_x64_routine_bau_t* rb,
-    g32 ziel_block_id,
-    g32 arg_start,
-    g32 arg_anzahl)
+x64_block_kopien_sammeln(
+    SPF_x64_routine_bau_t* rb, SPF_x64_umzüge_t* liste, g32 ziel_block_id, g32 arg_start, g32 arg_anzahl)
 {
-    if (arg_anzahl <= 0)
-    {
-        return;
-    }
-    SPF_x64_kodierer_t* kod = rb->mb->kod;
+    bis_sf_init(liste);
     SPF_ir_block_t* ziel_b = bis_sf_element(&rb->routine->blöcke, (n64)ziel_block_id);
-
-    // Phase 1: alle Quellen in temporäre Rahmen-Slots sichern (100% zyklenfrei!)
     for (g32 k = 0; k < arg_anzahl; ++k)
     {
         g32 quelle = bis_sf_wert(&rb->routine->aufruf_argumente, (n64)(arg_start + k));
-        SPF_ir_typ_e qt = x64_wert_typ(rb->routine, quelle);
-        g32 tmp_disp = -(rb->par_basis + k * 16 + 8);
-        if (spf_ir_typ_ist_128(qt))
+        g32 param = bis_sf_wert(&ziel_b->parameter, (n64)k);
+        g32 teile = spf_ir_typ_ist_128(x64_wert_typ(rb->routine, param)) ? 2 : 1;
+        for (g32 t = 0; t < teile; ++t)
         {
-            x64_128_laden(rb, quelle, SPF_X64_RAX, SPF_X64_RDX);
-            spf_x64_mov_mr64(kod, SPF_X64_RBP, tmp_disp, SPF_X64_RAX);
-            spf_x64_mov_mr64(kod, SPF_X64_RBP, tmp_disp + 8, SPF_X64_RDX);
-        }
-        else if (spf_ir_typ_ist_dezimal(qt))
-        {
-            x64_wert_laden_xmm(rb, quelle, SPF_X64_XMM0);
-            spf_x64_movsd_mx(kod, SPF_X64_RBP, tmp_disp, SPF_X64_XMM0);
-        }
-        else
-        {
-            x64_wert_laden_gpr(rb, quelle, SPF_X64_RAX);
-            spf_x64_mov_mr64(kod, SPF_X64_RBP, tmp_disp, SPF_X64_RAX);
+            x64_umzug_merken(rb, liste, x64_platz(rb, param, t), x64_platz(rb, quelle, t));
         }
     }
+}
 
-    // Phase 2: aus temporären Slots in die Ziel-Blockparameter schreiben
-    for (g32 k = 0; k < arg_anzahl; ++k)
+static void
+x64_zum_block(SPF_x64_routine_bau_t* rb, g32 block)
+{
+    if (block != rb->folgender_block)
     {
-        g32 param_id = bis_sf_wert(&ziel_b->parameter, (n64)k);
-        SPF_ir_typ_e pt = x64_wert_typ(rb->routine, param_id);
-        g32 tmp_disp = -(rb->par_basis + k * 16 + 8);
-        if (spf_ir_typ_ist_128(pt))
-        {
-            spf_x64_mov_rm64(kod, SPF_X64_RAX, SPF_X64_RBP, tmp_disp);
-            spf_x64_mov_rm64(kod, SPF_X64_RDX, SPF_X64_RBP, tmp_disp + 8);
-            x64_128_speichern(rb, param_id, SPF_X64_RAX, SPF_X64_RDX);
-        }
-        else if (spf_ir_typ_ist_dezimal(pt))
-        {
-            spf_x64_movsd_xm(kod, SPF_X64_XMM0, SPF_X64_RBP, tmp_disp);
-            x64_wert_speichern_xmm(rb, param_id, SPF_X64_XMM0);
-        }
-        else
-        {
-            spf_x64_mov_rm64(kod, SPF_X64_RAX, SPF_X64_RBP, tmp_disp);
-            x64_wert_speichern_gpr(rb, param_id, SPF_X64_RAX);
-        }
+        spf_x64_jmp_marke(rb->mb->kod, rb->block_marken[block]);
     }
 }
 
@@ -1052,6 +1262,7 @@ x64_aufruf_ausgeben(SPF_x64_routine_bau_t* rb, const SPF_ir_anweisung_t* ia)
     }
     w32 c_variadisch = fremd != NULL && fremd->ist_c_variadisch;
     g32 sysv_gleit_regs = 0; // SysV: Zahl der benutzten XMM-Register für `AL`
+    n32 d32_regs = 0;        // SysV: XMM-Register mit einem D32
 
     // Schablone in Registern als Ergebnis: Das letzte Argument ist der Puffer, es geht nicht an C
     g32 c_args = ia->arg_anzahl;
@@ -1077,6 +1288,16 @@ x64_aufruf_ausgeben(SPF_x64_routine_bau_t* rb, const SPF_ir_anweisung_t* ia)
         }
     }
 
+    // Was in Register kommt, wird gesammelt und auf einmal bewegt: Die Quellen können selbst in
+    // Argumentregistern liegen. Dazu gehört die Adresse eines indirekten Aufrufs
+    SPF_x64_umzüge_t umzüge;
+    bis_sf_init(&umzüge);
+    w32 indirekt = ia->op == SPF_IR_OP_AUFRUF_INDIREKT || (fremd != NULL && fremd->ist_c_zeiger);
+    if (indirekt)
+    {
+        x64_umzug_merken(rb, &umzüge, x64_platz_gpr(SPF_X64_R11), x64_platz(rb, ia->op1, 0));
+    }
+
     // 1. Stapelargumente zuerst ablegen (nutzt nur Scratch RAX / XMM0)
     if (ziel == SPF_X64_ZIEL_WIN64)
     {
@@ -1100,21 +1321,23 @@ x64_aufruf_ausgeben(SPF_x64_routine_bau_t* rb, const SPF_ir_anweisung_t* ia)
         // Registerargumente 0..3 (positional nach Win64-ABI)
         for (g32 k = 0; k < anzahl && k < 4; ++k)
         {
-            g32 aid = teil_wert[k];
-            SPF_ir_typ_e at = x64_wert_typ(r, aid);
+            w32 gleit = spf_ir_typ_ist_dezimal(x64_wert_typ(r, teil_wert[k]));
+            x64_umzug_merken(rb, &umzüge,
+                gleit ? x64_platz_xmm((SPF_x64_xmm_e)k) : x64_platz_gpr(spf_x64_abi_int_arg_reg(ziel, k)),
+                x64_platz(rb, teil_wert[k], teil_nr[k]));
+        }
+        x64_umzüge_ausgeben(rb, &umzüge);
+        for (g32 k = 0; k < anzahl && k < 4; ++k)
+        {
+            SPF_ir_typ_e at = x64_wert_typ(r, teil_wert[k]);
             if (spf_ir_typ_ist_dezimal(at))
             {
-                x64_wert_laden_xmm(rb, aid, (SPF_x64_xmm_e)k);
                 x64_fremd_arg_anpassen(kod, fremd, at, (SPF_x64_xmm_e)k);
                 if (c_variadisch)
                 {
                     // Win64: variable Argumente liest der Aufgerufene aus den Int-Registern; Fließkomma steht in beiden
-                    spf_x64_movq_rx(kod, x64_abi_int_arg_reg(ziel, k), (SPF_x64_xmm_e)k);
+                    spf_x64_movq_rx(kod, spf_x64_abi_int_arg_reg(ziel, k), (SPF_x64_xmm_e)k);
                 }
-            }
-            else
-            {
-                x64_teil_laden(rb, aid, teil_nr[k], x64_abi_int_arg_reg(ziel, k));
             }
         }
     }
@@ -1163,19 +1386,18 @@ x64_aufruf_ausgeben(SPF_x64_routine_bau_t* rb, const SPF_ir_anweisung_t* ia)
         flt_idx = 0;
         for (g32 k = 0; k < anzahl; ++k)
         {
-            g32 aid = teil_wert[k];
-            SPF_ir_typ_e at = x64_wert_typ(r, aid);
             if (fremd != NULL && (n64)k < bis_sf_anzahl(&fremd->parameter_stapel) &&
                 bis_sf_wert(&fremd->parameter_stapel, (n64)k) != 0)
             {
                 continue; // liegt schon auf dem Stapel
             }
-            if (spf_ir_typ_ist_dezimal(at))
+            SPF_x64_platz_t quelle = x64_platz(rb, teil_wert[k], teil_nr[k]);
+            if (spf_ir_typ_ist_dezimal(x64_wert_typ(r, teil_wert[k])))
             {
                 if (flt_idx < 8)
                 {
-                    x64_wert_laden_xmm(rb, aid, (SPF_x64_xmm_e)flt_idx);
-                    x64_fremd_arg_anpassen(kod, fremd, at, (SPF_x64_xmm_e)flt_idx);
+                    x64_umzug_merken(rb, &umzüge, x64_platz_xmm((SPF_x64_xmm_e)flt_idx), quelle);
+                    d32_regs |= x64_wert_typ(r, teil_wert[k]) == SPF_IR_TYP_D32 ? 1U << (n32)flt_idx : 0U;
                 }
                 flt_idx += 1;
             }
@@ -1183,9 +1405,17 @@ x64_aufruf_ausgeben(SPF_x64_routine_bau_t* rb, const SPF_ir_anweisung_t* ia)
             {
                 if (int_idx < 6)
                 {
-                    x64_teil_laden(rb, aid, teil_nr[k], x64_abi_int_arg_reg(ziel, int_idx));
+                    x64_umzug_merken(rb, &umzüge, x64_platz_gpr(spf_x64_abi_int_arg_reg(ziel, int_idx)), quelle);
                 }
                 int_idx += 1;
+            }
+        }
+        x64_umzüge_ausgeben(rb, &umzüge);
+        for (g32 k = 0; k < 8; ++k)
+        {
+            if ((d32_regs & (1U << (n32)k)) != 0)
+            {
+                x64_fremd_arg_anpassen(kod, fremd, SPF_IR_TYP_D32, (SPF_x64_xmm_e)k);
             }
         }
     }
@@ -1197,9 +1427,8 @@ x64_aufruf_ausgeben(SPF_x64_routine_bau_t* rb, const SPF_ir_anweisung_t* ia)
     }
 
     // 2. Direkter oder indirekter Aufruf; `fremd (…)` ruft die Adresse aus op1
-    if (ia->op == SPF_IR_OP_AUFRUF_INDIREKT || (fremd != NULL && fremd->ist_c_zeiger))
+    if (indirekt)
     {
-        x64_wert_laden_gpr(rb, ia->op1, SPF_X64_R11);
         spf_x64_call_r64(kod, SPF_X64_R11);
     }
     else
@@ -1278,6 +1507,31 @@ x64_aufruf_ausgeben(SPF_x64_routine_bau_t* rb, const SPF_ir_anweisung_t* ia)
     }
 }
 
+// Bringt `quelle` nach `ziel` und schneidet auf den schmalen Typ zu
+static void
+x64_ganzzahl_zuschneiden(SPF_x64_kodierer_t* kod, SPF_ir_typ_e typ, SPF_x64_reg_e ziel, SPF_x64_reg_e quelle)
+{
+    switch (typ)
+    {
+        case SPF_IR_TYP_G8:  spf_x64_movsx_r64_r8(kod, ziel, quelle); break;
+        case SPF_IR_TYP_G16: spf_x64_movsx_r64_r16(kod, ziel, quelle); break;
+        case SPF_IR_TYP_G32: spf_x64_movsxd_r64_r32(kod, ziel, quelle); break;
+        case SPF_IR_TYP_N8:  spf_x64_movzx_r64_r8(kod, ziel, quelle); break;
+        case SPF_IR_TYP_N16: spf_x64_movzx_r64_r16(kod, ziel, quelle); break;
+        case SPF_IR_TYP_N32: spf_x64_mov_r32_r32(kod, ziel, quelle); break;
+        default:             spf_x64_mov_rr(kod, ziel, quelle); break;
+    }
+}
+
+// Bedingung aus AL als Bool ans Ziel
+static void
+x64_bool_speichern(SPF_x64_routine_bau_t* rb, g32 wert_id)
+{
+    SPF_x64_reg_e z = x64_ziel_gpr(rb, wert_id, SPF_X64_RAX);
+    spf_x64_movzx_r64_r8(rb->mb->kod, z, SPF_X64_RAX);
+    x64_wert_speichern_gpr(rb, wert_id, z);
+}
+
 static void
 x64_wandeln_ausgeben(SPF_x64_routine_bau_t* rb, const SPF_ir_anweisung_t* ia)
 {
@@ -1287,10 +1541,10 @@ x64_wandeln_ausgeben(SPF_x64_routine_bau_t* rb, const SPF_ir_anweisung_t* ia)
 
     if (spf_ir_typ_ist_dezimal(nach))
     {
+        SPF_x64_xmm_e z = x64_ziel_xmm(rb, ia->ziel, SPF_X64_XMM0);
         if (spf_ir_typ_ist_dezimal(von))
         {
-            x64_wert_laden_xmm(rb, ia->op1, SPF_X64_XMM0);
-            x64_d32_runden(kod, nach);
+            x64_wert_laden_xmm(rb, ia->op1, z);
         }
         else if (von == SPF_IR_TYP_N64)
         {
@@ -1298,27 +1552,28 @@ x64_wandeln_ausgeben(SPF_x64_routine_bau_t* rb, const SPF_ir_anweisung_t* ia)
             x64_wert_laden_gpr(rb, ia->op1, SPF_X64_RAX);
             g32 m_hoch = spf_x64_kod_marke_neu(kod);
             g32 m_ende = spf_x64_kod_marke_neu(kod);
+            spf_x64_xorpd(kod, z, z);
             spf_x64_test_rr(kod, SPF_X64_RAX, SPF_X64_RAX);
             spf_x64_jcc_marke(kod, SPF_X64_BED_S, m_hoch);
-            spf_x64_cvtsi2sd_xr(kod, SPF_X64_XMM0, SPF_X64_RAX);
+            spf_x64_cvtsi2sd_xr(kod, z, SPF_X64_RAX);
             spf_x64_jmp_marke(kod, m_ende);
             spf_x64_kod_marke_setzen(kod, m_hoch);
             spf_x64_mov_rr(kod, SPF_X64_RCX, SPF_X64_RAX);
             spf_x64_shr_r64_imm8(kod, SPF_X64_RAX, 1);
             spf_x64_and_ri32(kod, SPF_X64_RCX, 1);
             spf_x64_or_rr(kod, SPF_X64_RAX, SPF_X64_RCX);
-            spf_x64_cvtsi2sd_xr(kod, SPF_X64_XMM0, SPF_X64_RAX);
-            spf_x64_addsd(kod, SPF_X64_XMM0, SPF_X64_XMM0);
+            spf_x64_cvtsi2sd_xr(kod, z, SPF_X64_RAX);
+            spf_x64_addsd(kod, z, z);
             spf_x64_kod_marke_setzen(kod, m_ende);
-            x64_d32_runden(kod, nach);
         }
         else
         {
-            x64_wert_laden_gpr(rb, ia->op1, SPF_X64_RAX);
-            spf_x64_cvtsi2sd_xr(kod, SPF_X64_XMM0, SPF_X64_RAX);
-            x64_d32_runden(kod, nach);
+            SPF_x64_reg_e q = x64_quelle_gpr(rb, ia->op1, SPF_X64_RAX);
+            spf_x64_xorpd(kod, z, z); // CVTSI2SD ließe sonst auf den alten Inhalt warten
+            spf_x64_cvtsi2sd_xr(kod, z, q);
         }
-        x64_wert_speichern_xmm(rb, ia->ziel, SPF_X64_XMM0);
+        x64_d32_runden(kod, nach, z);
+        x64_wert_speichern_xmm(rb, ia->ziel, z);
         return;
     }
 
@@ -1326,37 +1581,698 @@ x64_wandeln_ausgeben(SPF_x64_routine_bau_t* rb, const SPF_ir_anweisung_t* ia)
     {
         if (spf_ir_typ_ist_dezimal(von))
         {
-            x64_wert_laden_xmm(rb, ia->op1, SPF_X64_XMM0);
+            SPF_x64_xmm_e q = x64_quelle_xmm(rb, ia->op1, SPF_X64_XMM0);
             spf_x64_xorpd(kod, SPF_X64_XMM1, SPF_X64_XMM1);
-            spf_x64_ucomisd(kod, SPF_X64_XMM0, SPF_X64_XMM1);
+            spf_x64_ucomisd(kod, q, SPF_X64_XMM1);
             spf_x64_setcc_r8(kod, SPF_X64_BED_NE, SPF_X64_RAX);
             spf_x64_setcc_r8(kod, SPF_X64_BED_P, SPF_X64_RDX);
             spf_x64_or_rr(kod, SPF_X64_RAX, SPF_X64_RDX);
-            spf_x64_movzx_r64_r8(kod, SPF_X64_RAX, SPF_X64_RAX);
         }
         else
         {
-            x64_wert_laden_gpr(rb, ia->op1, SPF_X64_RAX);
-            spf_x64_test_rr(kod, SPF_X64_RAX, SPF_X64_RAX);
+            SPF_x64_reg_e q = x64_quelle_gpr(rb, ia->op1, SPF_X64_RAX);
+            spf_x64_test_rr(kod, q, q);
             spf_x64_setcc_r8(kod, SPF_X64_BED_NE, SPF_X64_RAX);
-            spf_x64_movzx_r64_r8(kod, SPF_X64_RAX, SPF_X64_RAX);
         }
-        x64_wert_speichern_gpr(rb, ia->ziel, SPF_X64_RAX);
+        x64_bool_speichern(rb, ia->ziel);
         return;
     }
 
     // Ziel ist Ganzzahl / Zeiger
+    SPF_x64_reg_e z = x64_ziel_gpr(rb, ia->ziel, SPF_X64_RAX);
+    SPF_x64_reg_e q = z;
     if (spf_ir_typ_ist_dezimal(von))
     {
-        x64_wert_laden_xmm(rb, ia->op1, SPF_X64_XMM0);
-        spf_x64_cvttsd2si_rx(kod, SPF_X64_RAX, SPF_X64_XMM0);
+        spf_x64_cvttsd2si_rx(kod, z, x64_quelle_xmm(rb, ia->op1, SPF_X64_XMM0));
     }
     else
     {
-        x64_wert_laden_gpr(rb, ia->op1, SPF_X64_RAX);
+        q = x64_quelle_gpr(rb, ia->op1, SPF_X64_RAX);
     }
-    x64_ganzzahl_kanonisieren(kod, nach, SPF_X64_RAX);
-    x64_wert_speichern_gpr(rb, ia->ziel, SPF_X64_RAX);
+    x64_ganzzahl_zuschneiden(kod, nach, z, q);
+    x64_wert_speichern_gpr(rb, ia->ziel, z);
+}
+
+// dst = dst op Wert, der Wert als Konstante, aus seinem Register oder aus dem Rahmen
+static void
+x64_alu_wert(SPF_x64_routine_bau_t* rb, w32 breit, SPF_x64_alu_e op, SPF_x64_reg_e dst, g32 wert_id)
+{
+    SPF_x64_kodierer_t* kod = rb->mb->kod;
+    SPF_x64_platz_t p = x64_platz(rb, wert_id, 0);
+    if (p.art == SPF_X64_PLATZ_KONST && (!breit || p.zahl == (g64)(g32)p.zahl))
+    {
+        spf_x64_alu_ri32(kod, breit, op, dst, (g32)(n32)(n64)p.zahl); // bei 32 Bit zählt nur die untere Hälfte
+    }
+    else if (p.art == SPF_X64_PLATZ_RAHMEN)
+    {
+        spf_x64_alu_rm(kod, breit, op, dst, SPF_X64_RBP, (g32)p.zahl);
+    }
+    else
+    {
+        spf_x64_alu_rr(kod, breit, op, dst, x64_quelle_gpr(rb, wert_id, SPF_X64_RCX));
+    }
+}
+
+static void
+x64_sse_wert(SPF_x64_routine_bau_t* rb, SPF_x64_sse_e op, SPF_x64_xmm_e a, g32 wert_id)
+{
+    SPF_x64_kodierer_t* kod = rb->mb->kod;
+    SPF_x64_platz_t p = x64_platz(rb, wert_id, 0);
+    if (p.art == SPF_X64_PLATZ_RAHMEN)
+    {
+        spf_x64_sse_xm(kod, op, a, SPF_X64_RBP, (g32)p.zahl);
+    }
+    else if (p.art == SPF_X64_PLATZ_DEZIMAL)
+    {
+        d64 wert = 0.0;
+        memcpy(&wert, &p.zahl, sizeof(wert));
+        spf_x64_sse_x_rip_relok(kod, op, a, bis_text(".rdata"), (g64)x64_rodata_d64_hinzufügen(rb->mb, wert));
+    }
+    else
+    {
+        spf_x64_sse_xx(kod, op, a, x64_quelle_xmm(rb, wert_id, SPF_X64_XMM1));
+    }
+}
+
+// Zweistellige Rechnung in double, das Ergebnis entsteht möglichst gleich am Ziel
+static void
+x64_sse_rechnen(SPF_x64_routine_bau_t* rb, const SPF_ir_anweisung_t* ia, SPF_x64_sse_e op)
+{
+    SPF_x64_xmm_e z = x64_ziel_xmm(rb, ia->ziel, SPF_X64_XMM0);
+    // Die Operanden werden nicht vertauscht: Bei zwei NaN entscheidet der erste
+    if (x64_platz_gleich(x64_platz(rb, ia->op2, 0), x64_platz_xmm(z)) &&
+        !x64_platz_gleich(x64_platz(rb, ia->op1, 0), x64_platz_xmm(z)))
+    {
+        z = SPF_X64_XMM0;
+    }
+    x64_wert_laden_xmm(rb, ia->op1, z);
+    x64_sse_wert(rb, op, z, ia->op2);
+    x64_d32_runden(rb->mb->kod, ia->typ, z);
+    x64_wert_speichern_xmm(rb, ia->ziel, z);
+}
+
+// k bei 2^k, sonst -1
+static g32
+x64_zweierpotenz(n64 zahl)
+{
+    if (zahl == 0 || (zahl & (zahl - 1)) != 0)
+    {
+        return -1;
+    }
+    g32 k = 0;
+    while ((zahl >> k) != 1)
+    {
+        k += 1;
+    }
+    return k;
+}
+
+// Rechnet dst = a op b für ADD, SUB, UND, ODER und XOR. Liefert das Register mit dem Ergebnis
+static SPF_x64_reg_e
+x64_alu_rechnen(SPF_x64_routine_bau_t* rb, const SPF_ir_anweisung_t* ia, SPF_x64_alu_e op, w32 breit)
+{
+    SPF_x64_reg_e z = x64_ziel_gpr(rb, ia->ziel, SPF_X64_RAX);
+    g32 a = ia->op1;
+    g32 b = ia->op2;
+    SPF_x64_platz_t pa = x64_platz(rb, a, 0);
+    SPF_x64_platz_t pb = x64_platz(rb, b, 0);
+    SPF_x64_platz_t pz = x64_platz_gpr(z);
+    w32 b_am_ziel = x64_platz_gleich(pb, pz) && !x64_platz_gleich(pa, pz);
+    if (op != SPF_X64_ALU_SUB && (b_am_ziel || pa.art == SPF_X64_PLATZ_KONST))
+    {
+        a = ia->op2;
+        b = ia->op1;
+        b_am_ziel = false;
+    }
+    if (b_am_ziel || x64_platz_gleich(x64_platz(rb, b, 0), pz))
+    {
+        // Das Laden von a überschriebe b, außer beide sind derselbe Wert
+        z = x64_platz_gleich(x64_platz(rb, a, 0), pz) ? z : SPF_X64_RAX;
+    }
+    x64_wert_laden_gpr(rb, a, z);
+    x64_alu_wert(rb, breit, op, z, b);
+    return z;
+}
+
+static void
+x64_ganz_rechnen(SPF_x64_routine_bau_t* rb, const SPF_ir_anweisung_t* ia, w32 prüfen)
+{
+    SPF_x64_kodierer_t* kod = rb->mb->kod;
+    w32 ist_add = (ia->op == SPF_IR_OP_ADD || ia->op == SPF_IR_OP_ADD_UMBRUCH);
+    w32 ist_sub = (ia->op == SPF_IR_OP_SUB || ia->op == SPF_IR_OP_SUB_UMBRUCH);
+    g32 breite = x64_typ_breite_bits(ia->typ);
+    w32 vorzeichenlos = spf_ir_typ_ist_vorzeichenlos(ia->typ);
+    prüfen = prüfen && spf_ir_typ_ist_ganzzahl(ia->typ);
+    SPF_x64_bed_e überlauf = vorzeichenlos ? SPF_X64_BED_B : SPF_X64_BED_O;
+    SPF_x64_reg_e z = x64_ziel_gpr(rb, ia->ziel, SPF_X64_RAX);
+
+    if (prüfen && (breite < 32 || (vorzeichenlos && !ist_add && !ist_sub)))
+    {
+        // Die Prozessorbits für den Überlauf gibt es nur in genau dieser Breite, bei MUL nur in RAX
+        x64_wert_laden_gpr(rb, ia->op1, SPF_X64_RAX);
+        x64_wert_laden_gpr(rb, ia->op2, SPF_X64_RCX);
+        if (ist_add)            spf_x64_add_rr_breite(kod, breite, SPF_X64_RAX, SPF_X64_RCX);
+        else if (ist_sub)       spf_x64_sub_rr_breite(kod, breite, SPF_X64_RAX, SPF_X64_RCX);
+        else if (vorzeichenlos) spf_x64_mul_rax_breite(kod, breite, SPF_X64_RCX);
+        else if (breite == 8)   spf_x64_imul_r8_rax(kod, SPF_X64_RCX);
+        else                    spf_x64_imul_rr_breite(kod, breite, SPF_X64_RAX, SPF_X64_RCX);
+        spf_x64_jcc_marke(kod, überlauf, x64_falle(rb, ia, 1));
+        x64_ganzzahl_zuschneiden(kod, ia->typ, z, SPF_X64_RAX);
+        x64_wert_speichern_gpr(rb, ia->ziel, z);
+        return;
+    }
+
+    w32 breit = breite == 64;
+    SPF_x64_reg_e erg = z;
+    if (ist_add || ist_sub)
+    {
+        // Ohne Prüfung rechnet LEA in drei Adressen und spart die Kopie
+        SPF_x64_platz_t pa = x64_platz(rb, ia->op1, 0);
+        SPF_x64_platz_t pb = x64_platz(rb, ia->op2, 0);
+        g32 zahl = 0;
+        w32 konst = x64_konst_32(rb, ia->op2, &zahl) && zahl != (-2147483647 - 1);
+        if (!prüfen && pa.art == SPF_X64_PLATZ_GPR && pa.reg != (g32)z &&
+            (konst || (ist_add && pb.art == SPF_X64_PLATZ_GPR && pb.reg != (g32)z)))
+        {
+            SPF_x64_adresse_t adr = { .basis = (SPF_x64_reg_e)pa.reg, .index = SPF_X64_REG_KEIN, .skala = 1 };
+            if (konst) adr.disp = ist_sub ? -zahl : zahl;
+            else       adr.index = (SPF_x64_reg_e)pb.reg;
+            spf_x64_mem(kod, SPF_X64_MEM_LEA, (g32)z, adr);
+            x64_ganzzahl_kanonisieren(kod, ia->typ, z);
+            x64_wert_speichern_gpr(rb, ia->ziel, z);
+            return;
+        }
+        erg = x64_alu_rechnen(rb, ia, ist_add ? SPF_X64_ALU_ADD : SPF_X64_ALU_SUB, breit);
+    }
+    else
+    {
+        g32 a = ia->op1;
+        g32 b = ia->op2;
+        if (x64_platz(rb, a, 0).art == SPF_X64_PLATZ_KONST)
+        {
+            a = ia->op2;
+            b = ia->op1;
+        }
+        g32 zahl = 0;
+        w32 konst = x64_konst_32(rb, b, &zahl);
+        g32 potenz = konst && zahl > 0 ? x64_zweierpotenz((n64)zahl) : -1;
+        if (konst && potenz >= 0 && !prüfen)
+        {
+            x64_wert_laden_gpr(rb, a, z);
+            if (potenz > 0) spf_x64_shl_r64_imm8(kod, z, (n8)potenz);
+            breit = true;
+        }
+        else if (konst)
+        {
+            spf_x64_imul_rri(kod, breit, z, x64_quelle_gpr(rb, a, SPF_X64_RAX), zahl);
+        }
+        else
+        {
+            if (x64_platz_gleich(x64_platz(rb, b, 0), x64_platz_gpr(z)))
+            {
+                g32 t = a;
+                a = b;
+                b = t;
+            }
+            SPF_x64_reg_e rb_reg = x64_quelle_gpr(rb, b, SPF_X64_RCX);
+            x64_wert_laden_gpr(rb, a, z);
+            spf_x64_imul_rr_breite(kod, breit ? 64 : 32, z, rb_reg);
+        }
+    }
+    if (prüfen)
+    {
+        spf_x64_jcc_marke(kod, überlauf, x64_falle(rb, ia, 1));
+    }
+    if (ia->typ == SPF_IR_TYP_N32 && !breit)
+    {
+        // Ein 32-Bit-Befehl hat die obere Hälfte schon geleert
+        spf_x64_mov_rr(kod, z, erg);
+    }
+    else
+    {
+        x64_ganzzahl_zuschneiden(kod, ia->typ, z, erg);
+    }
+    x64_wert_speichern_gpr(rb, ia->ziel, z);
+}
+
+static void
+x64_ganz_teilen(SPF_x64_routine_bau_t* rb, const SPF_ir_anweisung_t* ia)
+{
+    SPF_x64_kodierer_t* kod = rb->mb->kod;
+    w32 ist_div = ia->op == SPF_IR_OP_DIV;
+    w32 vorzeichenlos = spf_ir_typ_ist_vorzeichenlos(ia->typ);
+    SPF_x64_reg_e z = x64_ziel_gpr(rb, ia->ziel, SPF_X64_RAX);
+    g64 teiler = 0;
+    w32 konst = spf_x64_auswahl_konstante(rb->aw, ia->op2, &teiler) && teiler != 0;
+    g32 potenz = konst && teiler > 0 && teiler <= 0x40000000LL ? x64_zweierpotenz((n64)teiler) : -1;
+
+    if (potenz > 0 && vorzeichenlos)
+    {
+        x64_wert_laden_gpr(rb, ia->op1, z);
+        if (ist_div) spf_x64_shr_r64_imm8(kod, z, (n8)potenz);
+        else         spf_x64_and_ri32(kod, z, (g32)teiler - 1);
+        x64_ganzzahl_kanonisieren(kod, ia->typ, z);
+        x64_wert_speichern_gpr(rb, ia->ziel, z);
+        return;
+    }
+    if (potenz > 0)
+    {
+        // Geteilt wird zur Null hin: negative Zahlen vorher um 2^k - 1 anheben
+        x64_wert_laden_gpr(rb, ia->op1, SPF_X64_RAX);
+        spf_x64_mov_rr(kod, SPF_X64_RDX, SPF_X64_RAX);
+        if (potenz > 1) spf_x64_sar_r64_imm8(kod, SPF_X64_RDX, 63);
+        spf_x64_shr_r64_imm8(kod, SPF_X64_RDX, (n8)(64 - potenz));
+        spf_x64_alu_rr(kod, true, SPF_X64_ALU_ADD, SPF_X64_RAX, SPF_X64_RDX);
+        if (ist_div)
+        {
+            spf_x64_sar_r64_imm8(kod, SPF_X64_RAX, (n8)potenz);
+        }
+        else
+        {
+            spf_x64_and_ri32(kod, SPF_X64_RAX, (g32)teiler - 1);
+            spf_x64_alu_rr(kod, true, SPF_X64_ALU_SUB, SPF_X64_RAX, SPF_X64_RDX);
+        }
+        x64_ganzzahl_zuschneiden(kod, ia->typ, z, SPF_X64_RAX);
+        x64_wert_speichern_gpr(rb, ia->ziel, z);
+        return;
+    }
+
+    x64_wert_laden_gpr(rb, ia->op1, SPF_X64_RAX);
+    SPF_x64_reg_e t = x64_quelle_gpr(rb, ia->op2, SPF_X64_RCX);
+    if (!konst)
+    {
+        spf_x64_test_rr(kod, t, t);
+        spf_x64_jcc_marke(kod, SPF_X64_BED_E, x64_falle(rb, ia, ist_div ? 2 : 3));
+    }
+    // Eine 32-Bit-Division ist auf vielen Prozessoren deutlich schneller. Sie gilt nur, wenn beide Werte
+    // sicher in den Typ passen, und mit Vorzeichen nur ohne die Falle kleinste Zahl : -1
+    w32 schmal = x64_typ_breite_bits(ia->typ) <= 32 && spf_x64_auswahl_kanonisch(rb->aw, ia->op1) &&
+        (konst ? teiler == (vorzeichenlos ? (g64)(n32)teiler : (g64)(g32)teiler) && teiler != -1
+               : vorzeichenlos && spf_x64_auswahl_kanonisch(rb->aw, ia->op2));
+    if (vorzeichenlos)
+    {
+        spf_x64_xor_r32_r32(kod, SPF_X64_RDX, SPF_X64_RDX);
+        if (schmal) spf_x64_div_r32(kod, t);
+        else        spf_x64_div_r64(kod, t);
+    }
+    else if (schmal)
+    {
+        spf_x64_cdq(kod);
+        spf_x64_idiv_r32(kod, t);
+    }
+    else
+    {
+        spf_x64_cqo(kod);
+        spf_x64_idiv_r64(kod, t);
+    }
+    x64_ganzzahl_zuschneiden(kod, ia->typ, z, ist_div ? SPF_X64_RAX : SPF_X64_RDX);
+    x64_wert_speichern_gpr(rb, ia->ziel, z);
+}
+
+// Wann ein Vergleich nach seinem Befehl wahr ist. Bei D32/D64 zählt auf Gleichheit auch das Paritätsbit (NaN)
+typedef struct SPF_x64_urteil_t
+{
+    SPF_x64_bed_e bed;
+    w32 und_np;  // zusätzlich muss P = 0 sein
+    w32 oder_p;  // auch wahr, wenn P = 1 ist
+} SPF_x64_urteil_t;
+
+static SPF_x64_urteil_t
+x64_vergleichen(SPF_x64_routine_bau_t* rb, const SPF_ir_anweisung_t* ia)
+{
+    SPF_x64_kodierer_t* kod = rb->mb->kod;
+    if (ia->op == SPF_IR_OP_LADEN)
+    {
+        spf_x64_cmp_mem8_null(kod, x64_adresse(rb, ia->op1, SPF_X64_RCX, SPF_X64_R11));
+        return (SPF_x64_urteil_t){ .bed = SPF_X64_BED_NE };
+    }
+    SPF_ir_typ_e op_typ = x64_wert_typ(rb->routine, ia->op1);
+    if (spf_ir_typ_ist_dezimal(op_typ))
+    {
+        w32 tauschen = ia->op == SPF_IR_OP_KLEINER || ia->op == SPF_IR_OP_KLEINER_GLEICH;
+        SPF_x64_xmm_e a = x64_quelle_xmm(rb, tauschen ? ia->op2 : ia->op1, SPF_X64_XMM0);
+        x64_sse_wert(rb, SPF_X64_SSE_UCOMISD, a, tauschen ? ia->op1 : ia->op2);
+        switch (ia->op)
+        {
+            case SPF_IR_OP_GLEICH:   return (SPF_x64_urteil_t){ .bed = SPF_X64_BED_E, .und_np = true };
+            case SPF_IR_OP_UNGLEICH: return (SPF_x64_urteil_t){ .bed = SPF_X64_BED_NE, .oder_p = true };
+            case SPF_IR_OP_KLEINER:
+            case SPF_IR_OP_GRÖSSER:  return (SPF_x64_urteil_t){ .bed = SPF_X64_BED_A };
+            default:                 return (SPF_x64_urteil_t){ .bed = SPF_X64_BED_AE };
+        }
+    }
+    w32 vorzeichenlos = spf_ir_typ_ist_vorzeichenlos(op_typ) || op_typ == SPF_IR_TYP_ZEIGER;
+    SPF_x64_reg_e a = x64_quelle_gpr(rb, ia->op1, SPF_X64_RAX);
+    g32 zahl = -1;
+    if (x64_konst_32(rb, ia->op2, &zahl) && zahl == 0)
+    {
+        spf_x64_test_rr(kod, a, a); // setzt CF und OF auf 0 wie der Vergleich mit 0
+    }
+    else
+    {
+        x64_alu_wert(rb, true, SPF_X64_ALU_CMP, a, ia->op2);
+    }
+    switch (ia->op)
+    {
+        case SPF_IR_OP_UNGLEICH:       return (SPF_x64_urteil_t){ .bed = SPF_X64_BED_NE };
+        case SPF_IR_OP_KLEINER:        return (SPF_x64_urteil_t){ .bed = vorzeichenlos ? SPF_X64_BED_B  : SPF_X64_BED_L };
+        case SPF_IR_OP_KLEINER_GLEICH: return (SPF_x64_urteil_t){ .bed = vorzeichenlos ? SPF_X64_BED_BE : SPF_X64_BED_LE };
+        case SPF_IR_OP_GRÖSSER:        return (SPF_x64_urteil_t){ .bed = vorzeichenlos ? SPF_X64_BED_A  : SPF_X64_BED_G };
+        case SPF_IR_OP_GRÖSSER_GLEICH: return (SPF_x64_urteil_t){ .bed = vorzeichenlos ? SPF_X64_BED_AE : SPF_X64_BED_GE };
+        default:                       return (SPF_x64_urteil_t){ .bed = SPF_X64_BED_E };
+    }
+}
+
+// Die Bedingungen stehen paarweise nebeneinander, das unterste Bit kehrt sie um
+static SPF_x64_urteil_t
+x64_urteil_umkehren(SPF_x64_urteil_t u)
+{
+    return (SPF_x64_urteil_t){ .bed = (SPF_x64_bed_e)((n32)u.bed ^ 1U), .und_np = u.oder_p, .oder_p = u.und_np };
+}
+
+// Bedingung eines Sprungs; gefaltete Vergleiche werden erst hier ausgerechnet
+static SPF_x64_urteil_t
+x64_bedingung(SPF_x64_routine_bau_t* rb, g32 wert_id)
+{
+    w32 umkehren = false;
+    while (rb->ra->orte[wert_id].art == SPF_X64_ORT_BEDINGUNG)
+    {
+        const SPF_ir_anweisung_t* ia = rb->aw->herkunft[rb->aw->wurzel[wert_id]];
+        if (ia->op != SPF_IR_OP_NICHT)
+        {
+            SPF_x64_urteil_t u = x64_vergleichen(rb, ia);
+            return umkehren ? x64_urteil_umkehren(u) : u;
+        }
+        umkehren = !umkehren;
+        wert_id = ia->op1;
+    }
+    SPF_x64_reg_e r = x64_quelle_gpr(rb, wert_id, SPF_X64_RAX);
+    spf_x64_test_rr(rb->mb->kod, r, r);
+    return (SPF_x64_urteil_t){ .bed = umkehren ? SPF_X64_BED_E : SPF_X64_BED_NE };
+}
+
+// Springt nach `marke`, wenn das Urteil wahr ist
+static void
+x64_sprung_wenn(SPF_x64_routine_bau_t* rb, SPF_x64_urteil_t u, g32 marke)
+{
+    SPF_x64_kodierer_t* kod = rb->mb->kod;
+    if (u.oder_p)
+    {
+        spf_x64_jcc_marke(kod, SPF_X64_BED_P, marke);
+    }
+    if (u.und_np)
+    {
+        g32 weiter = spf_x64_kod_marke_neu(kod);
+        spf_x64_jcc_marke(kod, SPF_X64_BED_P, weiter);
+        spf_x64_jcc_marke(kod, u.bed, marke);
+        spf_x64_kod_marke_setzen(kod, weiter);
+        return;
+    }
+    spf_x64_jcc_marke(kod, u.bed, marke);
+}
+
+static void
+x64_verzweigung_ausgeben(SPF_x64_routine_bau_t* rb, const SPF_ir_anweisung_t* ia)
+{
+    SPF_x64_kodierer_t* kod = rb->mb->kod;
+    SPF_x64_umzüge_t dann;
+    SPF_x64_umzüge_t sonst;
+    x64_block_kopien_sammeln(rb, &dann, ia->block_dann, ia->arg_start, ia->arg_anzahl);
+    x64_block_kopien_sammeln(rb, &sonst, ia->block_sonst, ia->sonst_arg_start, ia->sonst_arg_anzahl);
+
+    g64 fest = 0;
+    if (spf_x64_auswahl_konstante(rb->aw, ia->op1, &fest))
+    {
+        x64_umzüge_ausgeben(rb, fest != 0 ? &dann : &sonst);
+        x64_zum_block(rb, fest != 0 ? ia->block_dann : ia->block_sonst);
+        return;
+    }
+
+    SPF_x64_urteil_t u = x64_bedingung(rb, ia->op1);
+    w32 dann_leer = bis_sf_anzahl(&dann) == 0;
+    w32 sonst_leer = bis_sf_anzahl(&sonst) == 0;
+    if (sonst_leer && (!dann_leer || ia->block_dann == rb->folgender_block))
+    {
+        x64_sprung_wenn(rb, x64_urteil_umkehren(u), rb->block_marken[ia->block_sonst]);
+        x64_umzüge_ausgeben(rb, &dann);
+        x64_zum_block(rb, ia->block_dann);
+    }
+    else if (dann_leer)
+    {
+        x64_sprung_wenn(rb, u, rb->block_marken[ia->block_dann]);
+        x64_umzüge_ausgeben(rb, &sonst);
+        x64_zum_block(rb, ia->block_sonst);
+    }
+    else
+    {
+        g32 m_sonst = spf_x64_kod_marke_neu(kod);
+        x64_sprung_wenn(rb, x64_urteil_umkehren(u), m_sonst);
+        x64_umzüge_ausgeben(rb, &dann);
+        spf_x64_jmp_marke(kod, rb->block_marken[ia->block_dann]);
+        spf_x64_kod_marke_setzen(kod, m_sonst);
+        x64_umzüge_ausgeben(rb, &sonst);
+        x64_zum_block(rb, ia->block_sonst);
+    }
+}
+
+// Zeiger, die nie `nichts` sind: eigener Speicher und Globale
+static w32
+x64_ist_nie_nichts(const SPF_x64_routine_bau_t* rb, g32 wert_id)
+{
+    SPF_x64_adress_teile_t t = spf_x64_auswahl_adresse(rb->aw, wert_id);
+    const SPF_ir_anweisung_t* ia = t.basis >= 0 && t.basis < rb->aw->wert_anzahl
+        ? rb->aw->herkunft[rb->aw->wurzel[t.basis]] : NULL;
+    return ia != NULL && (ia->op == SPF_IR_OP_ALLOKA || ia->op == SPF_IR_OP_GLOBAL_ADRESSE ||
+                          ia->op == SPF_IR_OP_KONST_TEXT || ia->op == SPF_IR_OP_VTABLE_ADRESSE);
+}
+
+// Wie sss_rt_kopieren und sss_rt_nullen: `nichts` meldet die Laufzeit, statt abzustürzen
+static void
+x64_auf_nichts_prüfen(SPF_x64_routine_bau_t* rb, const SPF_ir_anweisung_t* ia, g32 wert_id, SPF_x64_adresse_t adr)
+{
+    if (!x64_ist_nie_nichts(rb, wert_id) && adr.disp == 0)
+    {
+        spf_x64_test_rr(rb->mb->kod, adr.basis, adr.basis);
+        spf_x64_jcc_marke(rb->mb->kod, SPF_X64_BED_E, x64_falle(rb, ia, 5));
+    }
+}
+
+// Kleine Verbunde: erst alles laden, dann speichern, denn Ziel und Quelle dürfen sich überlappen
+static void
+x64_kopieren_direkt(SPF_x64_routine_bau_t* rb, const SPF_ir_anweisung_t* ia)
+{
+    SPF_x64_kodierer_t* kod = rb->mb->kod;
+    static const SPF_x64_mem_e laden[4] = {
+        SPF_X64_MEM_LADEN_64, SPF_X64_MEM_LADEN_Z32, SPF_X64_MEM_LADEN_Z16, SPF_X64_MEM_LADEN_Z8 };
+    static const SPF_x64_mem_e speichern[4] = {
+        SPF_X64_MEM_SPEICHERN_64, SPF_X64_MEM_SPEICHERN_32, SPF_X64_MEM_SPEICHERN_16, SPF_X64_MEM_SPEICHERN_8 };
+    static const SPF_x64_reg_e hilf[4] = { SPF_X64_RAX, SPF_X64_RCX, SPF_X64_RDX, SPF_X64_R10 };
+
+    // Adressen ohne Index (x64_auswahl.c); R11 und RAX tragen die Basis, wenn sie im Rahmen liegt
+    SPF_x64_adresse_t z = x64_adresse(rb, ia->op1, SPF_X64_R11, SPF_X64_R11);
+    SPF_x64_adresse_t q = x64_adresse(rb, ia->op2, SPF_X64_RAX, SPF_X64_RAX);
+    x64_auf_nichts_prüfen(rb, ia, ia->op1, z);
+    x64_auf_nichts_prüfen(rb, ia, ia->op2, q);
+
+    g32 rest = (g32)ia->ganz_wert;
+    g32 pos = 0;
+    struct { w32 xmm; g32 reg; g32 art; g32 pos; } stücke[8];
+    g32 anzahl = 0;
+    g32 xmm = 0;
+    for (; rest - pos >= 16 && xmm < 2; pos += 16, ++xmm)
+    {
+        stücke[anzahl].xmm = true;
+        stücke[anzahl].reg = xmm;
+        stücke[anzahl].art = 0;
+        stücke[anzahl++].pos = pos;
+    }
+    // Der Rest (höchstens 15 Bytes) braucht bis zu vier Register; RAX trägt vielleicht noch die Quelle
+    // und kommt darum zuletzt dran
+    g32 ganz = 1;
+    for (g32 art = 0; art < 4; ++art)
+    {
+        g32 größe = 8 >> art;
+        if (rest - pos >= größe)
+        {
+            stücke[anzahl].xmm = false;
+            stücke[anzahl].reg = (g32)hilf[ganz % 4];
+            stücke[anzahl].art = art;
+            stücke[anzahl++].pos = pos;
+            pos += größe;
+            ganz += 1;
+        }
+    }
+    for (g32 i = 0; i < anzahl; ++i)
+    {
+        spf_x64_mem(kod, stücke[i].xmm ? SPF_X64_MEM_MOVUPS_LADEN : laden[stücke[i].art],
+            stücke[i].reg, x64_adresse_plus(q, stücke[i].pos));
+    }
+    for (g32 i = 0; i < anzahl; ++i)
+    {
+        spf_x64_mem(kod, stücke[i].xmm ? SPF_X64_MEM_MOVUPS_SPEICHERN : speichern[stücke[i].art],
+            stücke[i].reg, x64_adresse_plus(z, stücke[i].pos));
+    }
+}
+
+static void
+x64_nullen_direkt(SPF_x64_routine_bau_t* rb, const SPF_ir_anweisung_t* ia)
+{
+    SPF_x64_kodierer_t* kod = rb->mb->kod;
+    SPF_x64_adresse_t z = x64_adresse(rb, ia->op1, SPF_X64_R11, SPF_X64_R11);
+    x64_auf_nichts_prüfen(rb, ia, ia->op1, z);
+    g32 rest = (g32)ia->ganz_wert;
+    g32 pos = 0;
+    if (rest >= 16)
+    {
+        spf_x64_xorpd(kod, SPF_X64_XMM0, SPF_X64_XMM0);
+        for (; rest - pos >= 16; pos += 16)
+        {
+            spf_x64_mem(kod, SPF_X64_MEM_MOVUPS_SPEICHERN, SPF_X64_XMM0, x64_adresse_plus(z, pos));
+        }
+    }
+    for (g32 größe = 8; größe > 0; größe >>= 1)
+    {
+        if (rest - pos >= größe)
+        {
+            spf_x64_mem_imm(kod, größe * 8, x64_adresse_plus(z, pos), 0);
+            pos += größe;
+        }
+    }
+}
+
+static void
+x64_laden_ausgeben(SPF_x64_routine_bau_t* rb, const SPF_ir_anweisung_t* ia)
+{
+    SPF_x64_kodierer_t* kod = rb->mb->kod;
+    SPF_x64_adresse_t adr = x64_adresse(rb, ia->op1, SPF_X64_RCX, SPF_X64_R11);
+    if (spf_ir_typ_ist_dezimal(ia->typ))
+    {
+        SPF_x64_xmm_e z = x64_ziel_xmm(rb, ia->ziel, SPF_X64_XMM0);
+        w32 schmal = ia->typ == SPF_IR_TYP_D32;
+        spf_x64_mem(kod, schmal ? SPF_X64_MEM_MOVSS_LADEN : SPF_X64_MEM_MOVSD_LADEN, (g32)z, adr);
+        if (schmal) spf_x64_cvtss2sd(kod, z, z);
+        x64_wert_speichern_xmm(rb, ia->ziel, z);
+        return;
+    }
+    if (ia->typ == SPF_IR_TYP_BOOL)
+    {
+        spf_x64_cmp_mem8_null(kod, adr);
+        spf_x64_setcc_r8(kod, SPF_X64_BED_NE, SPF_X64_RAX);
+        x64_bool_speichern(rb, ia->ziel);
+        return;
+    }
+    SPF_x64_reg_e z = x64_ziel_gpr(rb, ia->ziel, SPF_X64_RAX);
+    SPF_x64_mem_e befehl = SPF_X64_MEM_LADEN_64;
+    switch (ia->typ)
+    {
+        case SPF_IR_TYP_G8:  befehl = SPF_X64_MEM_LADEN_S8; break;
+        case SPF_IR_TYP_N8:  befehl = SPF_X64_MEM_LADEN_Z8; break;
+        case SPF_IR_TYP_G16: befehl = SPF_X64_MEM_LADEN_S16; break;
+        case SPF_IR_TYP_N16: befehl = SPF_X64_MEM_LADEN_Z16; break;
+        case SPF_IR_TYP_G32: befehl = SPF_X64_MEM_LADEN_S32; break;
+        case SPF_IR_TYP_N32: befehl = SPF_X64_MEM_LADEN_Z32; break;
+        default: break;
+    }
+    spf_x64_mem(kod, befehl, (g32)z, adr);
+    x64_wert_speichern_gpr(rb, ia->ziel, z);
+}
+
+static void
+x64_speichern_ausgeben(SPF_x64_routine_bau_t* rb, const SPF_ir_anweisung_t* ia)
+{
+    SPF_x64_kodierer_t* kod = rb->mb->kod;
+    SPF_x64_adresse_t adr = x64_adresse(rb, ia->op1, SPF_X64_RCX, SPF_X64_R11);
+    if (ia->typ == SPF_IR_TYP_D32)
+    {
+        spf_x64_cvtsd2ss(kod, SPF_X64_XMM0, x64_quelle_xmm(rb, ia->op2, SPF_X64_XMM0));
+        spf_x64_mem(kod, SPF_X64_MEM_MOVSS_SPEICHERN, SPF_X64_XMM0, adr);
+        return;
+    }
+    if (ia->typ == SPF_IR_TYP_D64)
+    {
+        spf_x64_mem(kod, SPF_X64_MEM_MOVSD_SPEICHERN, (g32)x64_quelle_xmm(rb, ia->op2, SPF_X64_XMM0), adr);
+        return;
+    }
+    g32 breite = x64_typ_breite_bits(ia->typ);
+    SPF_x64_platz_t wert = x64_platz(rb, ia->op2, 0);
+    if (wert.art == SPF_X64_PLATZ_KONST && (breite < 64 || wert.zahl == (g64)(g32)wert.zahl))
+    {
+        g32 zahl = ia->typ == SPF_IR_TYP_BOOL ? (wert.zahl != 0) : (g32)(n32)(n64)wert.zahl;
+        spf_x64_mem_imm(kod, breite, adr, zahl);
+        return;
+    }
+    SPF_x64_reg_e q = x64_quelle_gpr(rb, ia->op2, SPF_X64_RAX);
+    if (ia->typ == SPF_IR_TYP_BOOL && !spf_x64_auswahl_kanonisch(rb->aw, ia->op2))
+    {
+        spf_x64_test_rr(kod, q, q);
+        spf_x64_setcc_r8(kod, SPF_X64_BED_NE, SPF_X64_RAX);
+        q = SPF_X64_RAX;
+    }
+    spf_x64_mem(kod, breite == 8 ? SPF_X64_MEM_SPEICHERN_8 : breite == 16 ? SPF_X64_MEM_SPEICHERN_16
+        : breite == 32 ? SPF_X64_MEM_SPEICHERN_32 : SPF_X64_MEM_SPEICHERN_64, (g32)q, adr);
+}
+
+static void
+x64_adresse_ausgeben(SPF_x64_routine_bau_t* rb, const SPF_ir_anweisung_t* ia)
+{
+    SPF_x64_kodierer_t* kod = rb->mb->kod;
+    SPF_x64_reg_e z = x64_ziel_gpr(rb, ia->ziel, SPF_X64_RAX);
+    SPF_x64_adresse_t adr = { .index = SPF_X64_REG_KEIN, .skala = 1 };
+    adr.basis = x64_quelle_gpr(rb, ia->op1, SPF_X64_RAX);
+    g64 abstand = ia->ganz_wert;
+    if (ia->op == SPF_IR_OP_ADRESSE_INDEX)
+    {
+        g64 index = 0;
+        abstand = 0;
+        if (spf_x64_auswahl_konstante(rb->aw, ia->op2, &index))
+        {
+            abstand = (g64)((n64)index * (n64)ia->ganz_wert);
+        }
+        else if (ia->ganz_wert == 1 || ia->ganz_wert == 2 || ia->ganz_wert == 4 || ia->ganz_wert == 8)
+        {
+            adr.index = x64_quelle_gpr(rb, ia->op2, SPF_X64_RCX);
+            adr.skala = (g32)ia->ganz_wert;
+        }
+        else
+        {
+            adr.index = SPF_X64_RCX;
+            g32 potenz = ia->ganz_wert > 0 ? x64_zweierpotenz((n64)ia->ganz_wert) : -1;
+            if (potenz > 0)
+            {
+                x64_wert_laden_gpr(rb, ia->op2, SPF_X64_RCX);
+                spf_x64_shl_r64_imm8(kod, SPF_X64_RCX, (n8)potenz);
+            }
+            else if (ia->ganz_wert == (g64)(g32)ia->ganz_wert)
+            {
+                spf_x64_imul_rri(
+                    kod, true, SPF_X64_RCX, x64_quelle_gpr(rb, ia->op2, SPF_X64_RCX), (g32)ia->ganz_wert);
+            }
+            else
+            {
+                x64_wert_laden_gpr(rb, ia->op2, SPF_X64_RCX);
+                spf_x64_mov_ri64(kod, SPF_X64_RDX, ia->ganz_wert);
+                spf_x64_imul_rr_breite(kod, 64, SPF_X64_RCX, SPF_X64_RDX);
+            }
+        }
+    }
+    if (abstand == (g64)(g32)abstand)
+    {
+        adr.disp = (g32)abstand;
+    }
+    else
+    {
+        spf_x64_mov_ri64(kod, SPF_X64_RCX, abstand); // hier gibt es keinen Index
+        adr.index = SPF_X64_RCX;
+    }
+    if (adr.disp == 0 && adr.index == SPF_X64_REG_KEIN)
+    {
+        spf_x64_mov_rr(kod, z, adr.basis);
+    }
+    else
+    {
+        spf_x64_mem(kod, SPF_X64_MEM_LEA, (g32)z, adr);
+    }
+    x64_wert_speichern_gpr(rb, ia->ziel, z);
 }
 
 static void
@@ -1411,20 +2327,15 @@ x64_anweisung_ausgeben(SPF_x64_routine_bau_t* rb, const SPF_ir_anweisung_t* ia)
         } break;
 
         case SPF_IR_OP_KOPIE:
-            if (spf_ir_typ_ist_dezimal(ia->typ))
-            {
-                x64_wert_laden_xmm(rb, ia->op1, SPF_X64_XMM0);
-                x64_wert_speichern_xmm(rb, ia->ziel, SPF_X64_XMM0);
-            }
-            else
-            {
-                x64_wert_laden_gpr(rb, ia->op1, SPF_X64_RAX);
-                x64_wert_speichern_gpr(rb, ia->ziel, SPF_X64_RAX);
-            }
+            x64_umzug(rb, x64_platz(rb, ia->ziel, 0), x64_platz(rb, ia->op1, 0));
             break;
 
         case SPF_IR_OP_PARAMETER:
         {
+            if (rb->aw->parameter_direkt)
+            {
+                break; // steht seit dem Kopf der Routine an seinem Ort
+            }
             g32 p_idx = x64_param_position(rb->routine, (g32)ia->ganz_wert);
             g32 disp = -(rb->param_basis + p_idx * 8);
             if (spf_ir_typ_ist_dezimal(ia->typ))
@@ -1445,122 +2356,58 @@ x64_anweisung_ausgeben(SPF_x64_routine_bau_t* rb, const SPF_ir_anweisung_t* ia)
         case SPF_IR_OP_ADD_UMBRUCH:
         case SPF_IR_OP_SUB_UMBRUCH:
         case SPF_IR_OP_MUL_UMBRUCH:
-        {
-            w32 ist_add = (ia->op == SPF_IR_OP_ADD || ia->op == SPF_IR_OP_ADD_UMBRUCH);
-            w32 ist_sub = (ia->op == SPF_IR_OP_SUB || ia->op == SPF_IR_OP_SUB_UMBRUCH);
-            w32 prüfen = überlauf_prüfung &&
-                (ia->op == SPF_IR_OP_ADD || ia->op == SPF_IR_OP_SUB || ia->op == SPF_IR_OP_MUL);
-
             if (spf_ir_typ_ist_dezimal(ia->typ))
             {
-                x64_wert_laden_xmm(rb, ia->op1, SPF_X64_XMM0);
-                x64_wert_laden_xmm(rb, ia->op2, SPF_X64_XMM1);
-                if (ist_add)      spf_x64_addsd(kod, SPF_X64_XMM0, SPF_X64_XMM1);
-                else if (ist_sub) spf_x64_subsd(kod, SPF_X64_XMM0, SPF_X64_XMM1);
-                else              spf_x64_mulsd(kod, SPF_X64_XMM0, SPF_X64_XMM1);
-                x64_d32_runden(kod, ia->typ);
-                x64_wert_speichern_xmm(rb, ia->ziel, SPF_X64_XMM0);
+                x64_sse_rechnen(rb, ia,
+                    ia->op == SPF_IR_OP_ADD || ia->op == SPF_IR_OP_ADD_UMBRUCH ? SPF_X64_SSE_ADDSD
+                    : ia->op == SPF_IR_OP_SUB || ia->op == SPF_IR_OP_SUB_UMBRUCH ? SPF_X64_SSE_SUBSD
+                    : SPF_X64_SSE_MULSD);
             }
             else
             {
-                g32 breite = x64_typ_breite_bits(ia->typ);
-                w32 vorzeichenlos = spf_ir_typ_ist_vorzeichenlos(ia->typ);
-                x64_wert_laden_gpr(rb, ia->op1, SPF_X64_RAX);
-                x64_wert_laden_gpr(rb, ia->op2, SPF_X64_RCX);
-                if (ist_add)
-                {
-                    spf_x64_add_rr_breite(kod, breite, SPF_X64_RAX, SPF_X64_RCX);
-                }
-                else if (ist_sub)
-                {
-                    spf_x64_sub_rr_breite(kod, breite, SPF_X64_RAX, SPF_X64_RCX);
-                }
-                else
-                {
-                    if (vorzeichenlos)
-                    {
-                        spf_x64_mul_rax_breite(kod, breite, SPF_X64_RCX);
-                    }
-                    else if (breite == 8)
-                    {
-                        spf_x64_imul_r8_rax(kod, SPF_X64_RCX);
-                    }
-                    else
-                    {
-                        spf_x64_imul_rr_breite(kod, breite, SPF_X64_RAX, SPF_X64_RCX);
-                    }
-                }
-                if (prüfen && spf_ir_typ_ist_ganzzahl(ia->typ))
-                {
-                    spf_x64_jcc_marke(kod, vorzeichenlos ? SPF_X64_BED_B : SPF_X64_BED_O, x64_falle(rb, ia, 1));
-                }
-                x64_ganzzahl_kanonisieren(kod, ia->typ, SPF_X64_RAX);
-                x64_wert_speichern_gpr(rb, ia->ziel, SPF_X64_RAX);
+                x64_ganz_rechnen(rb, ia, überlauf_prüfung &&
+                    (ia->op == SPF_IR_OP_ADD || ia->op == SPF_IR_OP_SUB || ia->op == SPF_IR_OP_MUL));
             }
-        } break;
+            break;
 
         case SPF_IR_OP_DIV:
         case SPF_IR_OP_MOD:
-        {
             if (ia->op == SPF_IR_OP_DIV && spf_ir_typ_ist_dezimal(ia->typ))
             {
-                x64_wert_laden_xmm(rb, ia->op1, SPF_X64_XMM0);
-                x64_wert_laden_xmm(rb, ia->op2, SPF_X64_XMM1);
-                // Prüfung auf 0.0 (ohne NaN fälschlich als 0 zu werten)
-                spf_x64_xor_r32_r32(kod, SPF_X64_RAX, SPF_X64_RAX);
-                spf_x64_movq_rx(kod, SPF_X64_RDX, SPF_X64_XMM1);
-                // 0.0 und -0.0 haben Bits (rdx << 1) == 0!
-                spf_x64_add_rr_breite(kod, 64, SPF_X64_RDX, SPF_X64_RDX);
-                spf_x64_jcc_marke(kod, SPF_X64_BED_E, x64_falle(rb, ia, 2));
-                spf_x64_divsd(kod, SPF_X64_XMM0, SPF_X64_XMM1);
-                x64_d32_runden(kod, ia->typ);
-                x64_wert_speichern_xmm(rb, ia->ziel, SPF_X64_XMM0);
+                SPF_x64_platz_t teiler = x64_platz(rb, ia->op2, 0);
+                if (teiler.art != SPF_X64_PLATZ_DEZIMAL || (n64)teiler.zahl << 1 == 0)
+                {
+                    // Prüfung auf 0.0 (ohne NaN fälschlich als 0 zu werten):
+                    // 0.0 und -0.0 haben Bits (rdx << 1) == 0!
+                    x64_wert_laden_gpr(rb, ia->op2, SPF_X64_RDX);
+                    spf_x64_add_rr_breite(kod, 64, SPF_X64_RDX, SPF_X64_RDX);
+                    spf_x64_jcc_marke(kod, SPF_X64_BED_E, x64_falle(rb, ia, 2));
+                }
+                x64_sse_rechnen(rb, ia, SPF_X64_SSE_DIVSD);
             }
             else
             {
-                x64_wert_laden_gpr(rb, ia->op1, SPF_X64_RAX);
-                x64_wert_laden_gpr(rb, ia->op2, SPF_X64_RCX);
-                spf_x64_test_rr(kod, SPF_X64_RCX, SPF_X64_RCX);
-                if (ia->op == SPF_IR_OP_DIV)
-                {
-                    spf_x64_jcc_marke(kod, SPF_X64_BED_E, x64_falle(rb, ia, 2));
-                }
-                else
-                {
-                    spf_x64_jcc_marke(kod, SPF_X64_BED_E, x64_falle(rb, ia, 3));
-                }
-
-                if (spf_ir_typ_ist_vorzeichenlos(ia->typ))
-                {
-                    spf_x64_xor_r32_r32(kod, SPF_X64_RDX, SPF_X64_RDX);
-                    spf_x64_div_r64(kod, SPF_X64_RCX);
-                }
-                else
-                {
-                    spf_x64_cqo(kod);
-                    spf_x64_idiv_r64(kod, SPF_X64_RCX);
-                }
-                SPF_x64_reg_e erg_reg = (ia->op == SPF_IR_OP_DIV) ? SPF_X64_RAX : SPF_X64_RDX;
-                x64_ganzzahl_kanonisieren(kod, ia->typ, erg_reg);
-                x64_wert_speichern_gpr(rb, ia->ziel, erg_reg);
+                x64_ganz_teilen(rb, ia);
             }
-        } break;
+            break;
 
         case SPF_IR_OP_NEG:
             if (spf_ir_typ_ist_dezimal(ia->typ))
             {
-                x64_wert_laden_xmm(rb, ia->op1, SPF_X64_XMM0);
+                SPF_x64_xmm_e z = x64_ziel_xmm(rb, ia->ziel, SPF_X64_XMM0);
+                x64_wert_laden_xmm(rb, ia->op1, z);
                 spf_x64_mov_ri64(kod, SPF_X64_RAX, (g64)0x8000000000000000ULL);
                 spf_x64_movq_xr(kod, SPF_X64_XMM1, SPF_X64_RAX);
-                spf_x64_xorpd(kod, SPF_X64_XMM0, SPF_X64_XMM1);
-                x64_wert_speichern_xmm(rb, ia->ziel, SPF_X64_XMM0);
+                spf_x64_xorpd(kod, z, SPF_X64_XMM1);
+                x64_wert_speichern_xmm(rb, ia->ziel, z);
             }
             else
             {
-                x64_wert_laden_gpr(rb, ia->op1, SPF_X64_RAX);
-                spf_x64_neg_r64(kod, SPF_X64_RAX);
-                x64_ganzzahl_kanonisieren(kod, ia->typ, SPF_X64_RAX);
-                x64_wert_speichern_gpr(rb, ia->ziel, SPF_X64_RAX);
+                SPF_x64_reg_e z = x64_ziel_gpr(rb, ia->ziel, SPF_X64_RAX);
+                x64_wert_laden_gpr(rb, ia->op1, z);
+                spf_x64_neg_r64(kod, z);
+                x64_ganzzahl_kanonisieren(kod, ia->typ, z);
+                x64_wert_speichern_gpr(rb, ia->ziel, z);
             }
             break;
 
@@ -1571,124 +2418,66 @@ x64_anweisung_ausgeben(SPF_x64_routine_bau_t* rb, const SPF_ir_anweisung_t* ia)
         case SPF_IR_OP_GRÖSSER:
         case SPF_IR_OP_GRÖSSER_GLEICH:
         {
-            SPF_ir_typ_e op_typ = x64_wert_typ(rb->routine, ia->op1);
-            if (spf_ir_typ_ist_dezimal(op_typ))
+            SPF_x64_urteil_t u = x64_vergleichen(rb, ia);
+            spf_x64_setcc_r8(kod, u.bed, SPF_X64_RAX);
+            if (u.und_np || u.oder_p)
             {
-                x64_wert_laden_xmm(rb, ia->op1, SPF_X64_XMM0);
-                x64_wert_laden_xmm(rb, ia->op2, SPF_X64_XMM1);
-                if (ia->op == SPF_IR_OP_GLEICH)
-                {
-                    spf_x64_ucomisd(kod, SPF_X64_XMM0, SPF_X64_XMM1);
-                    spf_x64_setcc_r8(kod, SPF_X64_BED_E, SPF_X64_RAX);
-                    spf_x64_setcc_r8(kod, SPF_X64_BED_NP, SPF_X64_RDX);
-                    spf_x64_and_rr(kod, SPF_X64_RAX, SPF_X64_RDX);
-                }
-                else if (ia->op == SPF_IR_OP_UNGLEICH)
-                {
-                    spf_x64_ucomisd(kod, SPF_X64_XMM0, SPF_X64_XMM1);
-                    spf_x64_setcc_r8(kod, SPF_X64_BED_NE, SPF_X64_RAX);
-                    spf_x64_setcc_r8(kod, SPF_X64_BED_P, SPF_X64_RDX);
-                    spf_x64_or_rr(kod, SPF_X64_RAX, SPF_X64_RDX);
-                }
-                else if (ia->op == SPF_IR_OP_KLEINER)
-                {
-                    spf_x64_ucomisd(kod, SPF_X64_XMM1, SPF_X64_XMM0);
-                    spf_x64_setcc_r8(kod, SPF_X64_BED_A, SPF_X64_RAX);
-                }
-                else if (ia->op == SPF_IR_OP_KLEINER_GLEICH)
-                {
-                    spf_x64_ucomisd(kod, SPF_X64_XMM1, SPF_X64_XMM0);
-                    spf_x64_setcc_r8(kod, SPF_X64_BED_AE, SPF_X64_RAX);
-                }
-                else if (ia->op == SPF_IR_OP_GRÖSSER)
-                {
-                    spf_x64_ucomisd(kod, SPF_X64_XMM0, SPF_X64_XMM1);
-                    spf_x64_setcc_r8(kod, SPF_X64_BED_A, SPF_X64_RAX);
-                }
-                else
-                {
-                    spf_x64_ucomisd(kod, SPF_X64_XMM0, SPF_X64_XMM1);
-                    spf_x64_setcc_r8(kod, SPF_X64_BED_AE, SPF_X64_RAX);
-                }
-                spf_x64_movzx_r64_r8(kod, SPF_X64_RAX, SPF_X64_RAX);
-                x64_wert_speichern_gpr(rb, ia->ziel, SPF_X64_RAX);
+                spf_x64_setcc_r8(kod, u.und_np ? SPF_X64_BED_NP : SPF_X64_BED_P, SPF_X64_RDX);
+                spf_x64_alu_rr(kod, false, u.und_np ? SPF_X64_ALU_AND : SPF_X64_ALU_OR, SPF_X64_RAX, SPF_X64_RDX);
             }
-            else
-            {
-                w32 vorzeichenlos = spf_ir_typ_ist_vorzeichenlos(op_typ) || op_typ == SPF_IR_TYP_ZEIGER;
-                x64_wert_laden_gpr(rb, ia->op1, SPF_X64_RAX);
-                x64_wert_laden_gpr(rb, ia->op2, SPF_X64_RCX);
-                spf_x64_cmp_rr(kod, SPF_X64_RAX, SPF_X64_RCX);
-                SPF_x64_bed_e bed = SPF_X64_BED_E;
-                switch (ia->op)
-                {
-                    case SPF_IR_OP_GLEICH:         bed = SPF_X64_BED_E; break;
-                    case SPF_IR_OP_UNGLEICH:       bed = SPF_X64_BED_NE; break;
-                    case SPF_IR_OP_KLEINER:        bed = vorzeichenlos ? SPF_X64_BED_B  : SPF_X64_BED_L; break;
-                    case SPF_IR_OP_KLEINER_GLEICH: bed = vorzeichenlos ? SPF_X64_BED_BE : SPF_X64_BED_LE; break;
-                    case SPF_IR_OP_GRÖSSER:        bed = vorzeichenlos ? SPF_X64_BED_A  : SPF_X64_BED_G; break;
-                    case SPF_IR_OP_GRÖSSER_GLEICH: bed = vorzeichenlos ? SPF_X64_BED_AE : SPF_X64_BED_GE; break;
-                    default: break;
-                }
-                spf_x64_setcc_r8(kod, bed, SPF_X64_RAX);
-                spf_x64_movzx_r64_r8(kod, SPF_X64_RAX, SPF_X64_RAX);
-                x64_wert_speichern_gpr(rb, ia->ziel, SPF_X64_RAX);
-            }
+            x64_bool_speichern(rb, ia->ziel);
         } break;
 
         case SPF_IR_OP_NICHT:
-            x64_wert_laden_gpr(rb, ia->op1, SPF_X64_RAX);
-            spf_x64_test_rr(kod, SPF_X64_RAX, SPF_X64_RAX);
+        {
+            SPF_x64_reg_e q = x64_quelle_gpr(rb, ia->op1, SPF_X64_RAX);
+            spf_x64_test_rr(kod, q, q);
             spf_x64_setcc_r8(kod, SPF_X64_BED_E, SPF_X64_RAX);
-            spf_x64_movzx_r64_r8(kod, SPF_X64_RAX, SPF_X64_RAX);
-            x64_wert_speichern_gpr(rb, ia->ziel, SPF_X64_RAX);
-            break;
+            x64_bool_speichern(rb, ia->ziel);
+        } break;
 
         case SPF_IR_OP_BIT_NICHT:
-            x64_wert_laden_gpr(rb, ia->op1, SPF_X64_RAX);
-            spf_x64_not_r64(kod, SPF_X64_RAX);
-            x64_wert_speichern_gpr(rb, ia->ziel, SPF_X64_RAX);
-            break;
+        {
+            SPF_x64_reg_e z = x64_ziel_gpr(rb, ia->ziel, SPF_X64_RAX);
+            x64_wert_laden_gpr(rb, ia->op1, z);
+            spf_x64_not_r64(kod, z);
+            x64_wert_speichern_gpr(rb, ia->ziel, z);
+        } break;
 
         case SPF_IR_OP_BIT_UND:
-            x64_wert_laden_gpr(rb, ia->op1, SPF_X64_RAX);
-            x64_wert_laden_gpr(rb, ia->op2, SPF_X64_RCX);
-            spf_x64_and_rr(kod, SPF_X64_RAX, SPF_X64_RCX);
-            x64_wert_speichern_gpr(rb, ia->ziel, SPF_X64_RAX);
-            break;
-
         case SPF_IR_OP_BIT_ODER:
-            x64_wert_laden_gpr(rb, ia->op1, SPF_X64_RAX);
-            x64_wert_laden_gpr(rb, ia->op2, SPF_X64_RCX);
-            spf_x64_or_rr(kod, SPF_X64_RAX, SPF_X64_RCX);
-            x64_wert_speichern_gpr(rb, ia->ziel, SPF_X64_RAX);
-            break;
-
         case SPF_IR_OP_BIT_XOR:
-            x64_wert_laden_gpr(rb, ia->op1, SPF_X64_RAX);
-            x64_wert_laden_gpr(rb, ia->op2, SPF_X64_RCX);
-            spf_x64_xor_rr(kod, SPF_X64_RAX, SPF_X64_RCX);
-            x64_wert_speichern_gpr(rb, ia->ziel, SPF_X64_RAX);
+            x64_wert_speichern_gpr(rb, ia->ziel, x64_alu_rechnen(rb, ia,
+                ia->op == SPF_IR_OP_BIT_UND ? SPF_X64_ALU_AND
+                : ia->op == SPF_IR_OP_BIT_ODER ? SPF_X64_ALU_OR : SPF_X64_ALU_XOR, true));
             break;
 
         case SPF_IR_OP_SCHIEBEN_LINKS:
-            x64_wert_laden_gpr(rb, ia->op1, SPF_X64_RAX);
-            x64_wert_laden_gpr(rb, ia->op2, SPF_X64_RCX);
-            spf_x64_and_ri32(kod, SPF_X64_RCX, 63);
-            spf_x64_shl_r64_cl(kod, SPF_X64_RAX);
-            x64_wert_speichern_gpr(rb, ia->ziel, SPF_X64_RAX);
-            break;
-
         case SPF_IR_OP_SCHIEBEN_RECHTS:
-            x64_wert_laden_gpr(rb, ia->op1, SPF_X64_RAX);
-            x64_wert_laden_gpr(rb, ia->op2, SPF_X64_RCX);
-            spf_x64_and_ri32(kod, SPF_X64_RCX, 63);
-            if (spf_ir_typ_ist_vorzeichenlos(ia->typ))
-                spf_x64_shr_r64_cl(kod, SPF_X64_RAX);
+        {
+            // Der Prozessor nimmt die Weite selbst modulo 64
+            SPF_x64_reg_e z = x64_ziel_gpr(rb, ia->ziel, SPF_X64_RAX);
+            w32 links = ia->op == SPF_IR_OP_SCHIEBEN_LINKS;
+            w32 vorzeichenlos = spf_ir_typ_ist_vorzeichenlos(ia->typ);
+            g64 weite = 0;
+            if (spf_x64_auswahl_konstante(rb->aw, ia->op2, &weite))
+            {
+                n8 w = (n8)((n64)weite & 63U);
+                x64_wert_laden_gpr(rb, ia->op1, z);
+                if (links)              spf_x64_shl_r64_imm8(kod, z, w);
+                else if (vorzeichenlos) spf_x64_shr_r64_imm8(kod, z, w);
+                else                    spf_x64_sar_r64_imm8(kod, z, w);
+            }
             else
-                spf_x64_sar_r64_cl(kod, SPF_X64_RAX);
-            x64_wert_speichern_gpr(rb, ia->ziel, SPF_X64_RAX);
-            break;
+            {
+                x64_wert_laden_gpr(rb, ia->op2, SPF_X64_RCX);
+                x64_wert_laden_gpr(rb, ia->op1, z);
+                if (links)              spf_x64_shl_r64_cl(kod, z);
+                else if (vorzeichenlos) spf_x64_shr_r64_cl(kod, z);
+                else                    spf_x64_sar_r64_cl(kod, z);
+            }
+            x64_wert_speichern_gpr(rb, ia->ziel, z);
+        } break;
 
         case SPF_IR_OP_WANDELN:
             x64_wandeln_ausgeben(rb, ia);
@@ -1731,118 +2520,16 @@ x64_anweisung_ausgeben(SPF_x64_routine_bau_t* rb, const SPF_ir_anweisung_t* ia)
         } break;
 
         case SPF_IR_OP_ADRESSE_VERSATZ:
-            x64_wert_laden_gpr(rb, ia->op1, SPF_X64_RAX);
-            if (ia->ganz_wert >= -2147483648LL && ia->ganz_wert <= 2147483647LL)
-            {
-                spf_x64_add_ri32(kod, SPF_X64_RAX, (g32)ia->ganz_wert);
-            }
-            else
-            {
-                spf_x64_mov_ri64(kod, SPF_X64_RCX, ia->ganz_wert);
-                spf_x64_add_rr_breite(kod, 64, SPF_X64_RAX, SPF_X64_RCX);
-            }
-            x64_wert_speichern_gpr(rb, ia->ziel, SPF_X64_RAX);
-            break;
-
         case SPF_IR_OP_ADRESSE_INDEX:
-            x64_wert_laden_gpr(rb, ia->op1, SPF_X64_RAX);
-            x64_wert_laden_gpr(rb, ia->op2, SPF_X64_RCX);
-            spf_x64_mov_ri64(kod, SPF_X64_RDX, ia->ganz_wert);
-            spf_x64_imul_rr_breite(kod, 64, SPF_X64_RCX, SPF_X64_RDX);
-            spf_x64_add_rr_breite(kod, 64, SPF_X64_RAX, SPF_X64_RCX);
-            x64_wert_speichern_gpr(rb, ia->ziel, SPF_X64_RAX);
+            x64_adresse_ausgeben(rb, ia);
             break;
 
         case SPF_IR_OP_LADEN:
-            x64_wert_laden_gpr(rb, ia->op1, SPF_X64_RCX);
-            switch (ia->typ)
-            {
-                case SPF_IR_TYP_BOOL:
-                    spf_x64_movzx_rm8(kod, SPF_X64_RAX, SPF_X64_RCX, 0);
-                    spf_x64_test_rr(kod, SPF_X64_RAX, SPF_X64_RAX);
-                    spf_x64_setcc_r8(kod, SPF_X64_BED_NE, SPF_X64_RAX);
-                    spf_x64_movzx_r64_r8(kod, SPF_X64_RAX, SPF_X64_RAX);
-                    x64_wert_speichern_gpr(rb, ia->ziel, SPF_X64_RAX);
-                    break;
-                case SPF_IR_TYP_G8:
-                    spf_x64_movsx_rm8(kod, SPF_X64_RAX, SPF_X64_RCX, 0);
-                    x64_wert_speichern_gpr(rb, ia->ziel, SPF_X64_RAX);
-                    break;
-                case SPF_IR_TYP_N8:
-                    spf_x64_movzx_rm8(kod, SPF_X64_RAX, SPF_X64_RCX, 0);
-                    x64_wert_speichern_gpr(rb, ia->ziel, SPF_X64_RAX);
-                    break;
-                case SPF_IR_TYP_G16:
-                    spf_x64_movsx_rm16(kod, SPF_X64_RAX, SPF_X64_RCX, 0);
-                    x64_wert_speichern_gpr(rb, ia->ziel, SPF_X64_RAX);
-                    break;
-                case SPF_IR_TYP_N16:
-                    spf_x64_movzx_rm16(kod, SPF_X64_RAX, SPF_X64_RCX, 0);
-                    x64_wert_speichern_gpr(rb, ia->ziel, SPF_X64_RAX);
-                    break;
-                case SPF_IR_TYP_G32:
-                    spf_x64_movsxd_rm32(kod, SPF_X64_RAX, SPF_X64_RCX, 0);
-                    x64_wert_speichern_gpr(rb, ia->ziel, SPF_X64_RAX);
-                    break;
-                case SPF_IR_TYP_N32:
-                    spf_x64_mov_rm32_zext(kod, SPF_X64_RAX, SPF_X64_RCX, 0);
-                    x64_wert_speichern_gpr(rb, ia->ziel, SPF_X64_RAX);
-                    break;
-                case SPF_IR_TYP_D32:
-                    spf_x64_movss_xm(kod, SPF_X64_XMM0, SPF_X64_RCX, 0);
-                    spf_x64_cvtss2sd(kod, SPF_X64_XMM0, SPF_X64_XMM0);
-                    x64_wert_speichern_xmm(rb, ia->ziel, SPF_X64_XMM0);
-                    break;
-                case SPF_IR_TYP_D64:
-                    spf_x64_movsd_xm(kod, SPF_X64_XMM0, SPF_X64_RCX, 0);
-                    x64_wert_speichern_xmm(rb, ia->ziel, SPF_X64_XMM0);
-                    break;
-                default:
-                    spf_x64_mov_rm64(kod, SPF_X64_RAX, SPF_X64_RCX, 0);
-                    x64_wert_speichern_gpr(rb, ia->ziel, SPF_X64_RAX);
-                    break;
-            }
+            x64_laden_ausgeben(rb, ia);
             break;
 
         case SPF_IR_OP_SPEICHERN:
-            x64_wert_laden_gpr(rb, ia->op1, SPF_X64_RDX);
-            switch (ia->typ)
-            {
-                case SPF_IR_TYP_BOOL:
-                    x64_wert_laden_gpr(rb, ia->op2, SPF_X64_RAX);
-                    spf_x64_test_rr(kod, SPF_X64_RAX, SPF_X64_RAX);
-                    spf_x64_setcc_r8(kod, SPF_X64_BED_NE, SPF_X64_RAX);
-                    spf_x64_mov_mr8(kod, SPF_X64_RDX, 0, SPF_X64_RAX);
-                    break;
-                case SPF_IR_TYP_G8:
-                case SPF_IR_TYP_N8:
-                    x64_wert_laden_gpr(rb, ia->op2, SPF_X64_RAX);
-                    spf_x64_mov_mr8(kod, SPF_X64_RDX, 0, SPF_X64_RAX);
-                    break;
-                case SPF_IR_TYP_G16:
-                case SPF_IR_TYP_N16:
-                    x64_wert_laden_gpr(rb, ia->op2, SPF_X64_RAX);
-                    spf_x64_mov_mr16(kod, SPF_X64_RDX, 0, SPF_X64_RAX);
-                    break;
-                case SPF_IR_TYP_G32:
-                case SPF_IR_TYP_N32:
-                    x64_wert_laden_gpr(rb, ia->op2, SPF_X64_RAX);
-                    spf_x64_mov_mr32(kod, SPF_X64_RDX, 0, SPF_X64_RAX);
-                    break;
-                case SPF_IR_TYP_D32:
-                    x64_wert_laden_xmm(rb, ia->op2, SPF_X64_XMM0);
-                    spf_x64_cvtsd2ss(kod, SPF_X64_XMM0, SPF_X64_XMM0);
-                    spf_x64_movss_mx(kod, SPF_X64_RDX, 0, SPF_X64_XMM0);
-                    break;
-                case SPF_IR_TYP_D64:
-                    x64_wert_laden_xmm(rb, ia->op2, SPF_X64_XMM0);
-                    spf_x64_movsd_mx(kod, SPF_X64_RDX, 0, SPF_X64_XMM0);
-                    break;
-                default:
-                    x64_wert_laden_gpr(rb, ia->op2, SPF_X64_RAX);
-                    spf_x64_mov_mr64(kod, SPF_X64_RDX, 0, SPF_X64_RAX);
-                    break;
-            }
+            x64_speichern_ausgeben(rb, ia);
             break;
 
         // Ein gewöhnliches Laden ist auf x86-64 bereits sequentiell konsistent, weil jedes
@@ -1892,10 +2579,10 @@ x64_anweisung_ausgeben(SPF_x64_routine_bau_t* rb, const SPF_ir_anweisung_t* ia)
             spf_x64_push(kod, SPF_X64_RAX);
             x64_wert_laden_gpr(rb, bis_sf_wert(&rb->routine->aufruf_argumente, (n64)ia->arg_start), SPF_X64_RAX);
             spf_x64_push(kod, SPF_X64_RAX);
-            spf_x64_pop(kod, x64_abi_int_arg_reg(ziel, 2));
-            spf_x64_pop(kod, x64_abi_int_arg_reg(ziel, 1));
-            spf_x64_pop(kod, x64_abi_int_arg_reg(ziel, 0));
-            spf_x64_mov_rr(kod, x64_abi_int_arg_reg(ziel, 3), SPF_X64_UMGEBUNG);
+            spf_x64_pop(kod, spf_x64_abi_int_arg_reg(ziel, 2));
+            spf_x64_pop(kod, spf_x64_abi_int_arg_reg(ziel, 1));
+            spf_x64_pop(kod, spf_x64_abi_int_arg_reg(ziel, 0));
+            spf_x64_mov_rr(kod, spf_x64_abi_int_arg_reg(ziel, 3), SPF_X64_UMGEBUNG);
             spf_x64_call_relok(kod, bis_text("sss_rt_faden_starten"));
             x64_wert_speichern_gpr(rb, ia->ziel, SPF_X64_RAX);
             break;
@@ -1923,7 +2610,11 @@ x64_anweisung_ausgeben(SPF_x64_routine_bau_t* rb, const SPF_ir_anweisung_t* ia)
             break;
 
         case SPF_IR_OP_NULLEN:
-            if (ia->ganz_wert > 0)
+            if (ia->ganz_wert > 0 && ia->ganz_wert <= SPF_X64_NULLEN_DIREKT)
+            {
+                x64_nullen_direkt(rb, ia);
+            }
+            else if (ia->ganz_wert > 0)
             {
                 x64_wert_laden_gpr(rb, ia->op1, SPF_X64_RAX);
                 x64_rt_aufruf_3_int(kod, ziel, "sss_rt_nullen", SPF_X64_RAX, SPF_X64_RAX, ia->ganz_wert);
@@ -1931,7 +2622,11 @@ x64_anweisung_ausgeben(SPF_x64_routine_bau_t* rb, const SPF_ir_anweisung_t* ia)
             break;
 
         case SPF_IR_OP_KOPIEREN:
-            if (ia->ganz_wert > 0)
+            if (ia->ganz_wert > 0 && ia->ganz_wert <= SPF_X64_KOPIEREN_DIREKT)
+            {
+                x64_kopieren_direkt(rb, ia);
+            }
+            else if (ia->ganz_wert > 0)
             {
                 x64_wert_laden_gpr(rb, ia->op1, SPF_X64_RAX);
                 x64_wert_laden_gpr(rb, ia->op2, SPF_X64_R11);
@@ -1946,9 +2641,9 @@ x64_anweisung_ausgeben(SPF_x64_routine_bau_t* rb, const SPF_ir_anweisung_t* ia)
             spf_x64_push(kod, SPF_X64_RAX);
             x64_wert_laden_gpr(rb, bis_sf_wert(&rb->routine->aufruf_argumente, (n64)ia->arg_start), SPF_X64_RAX);
             spf_x64_push(kod, SPF_X64_RAX);
-            spf_x64_pop(kod, x64_abi_int_arg_reg(ziel, 2));
-            spf_x64_pop(kod, x64_abi_int_arg_reg(ziel, 1));
-            spf_x64_pop(kod, x64_abi_int_arg_reg(ziel, 0));
+            spf_x64_pop(kod, spf_x64_abi_int_arg_reg(ziel, 2));
+            spf_x64_pop(kod, spf_x64_abi_int_arg_reg(ziel, 1));
+            spf_x64_pop(kod, spf_x64_abi_int_arg_reg(ziel, 0));
             spf_x64_call_relok(kod, bis_text("sss_rt_kopieren"));
             break;
 
@@ -1959,9 +2654,9 @@ x64_anweisung_ausgeben(SPF_x64_routine_bau_t* rb, const SPF_ir_anweisung_t* ia)
             spf_x64_push(kod, SPF_X64_RAX);
             x64_wert_laden_gpr(rb, bis_sf_wert(&rb->routine->aufruf_argumente, (n64)ia->arg_start), SPF_X64_RAX);
             spf_x64_push(kod, SPF_X64_RAX);
-            spf_x64_pop(kod, x64_abi_int_arg_reg(ziel, 2));
-            spf_x64_pop(kod, x64_abi_int_arg_reg(ziel, 1));
-            spf_x64_pop(kod, x64_abi_int_arg_reg(ziel, 0));
+            spf_x64_pop(kod, spf_x64_abi_int_arg_reg(ziel, 2));
+            spf_x64_pop(kod, spf_x64_abi_int_arg_reg(ziel, 1));
+            spf_x64_pop(kod, spf_x64_abi_int_arg_reg(ziel, 0));
             spf_x64_call_relok(kod, bis_text("sss_rt_speicher_setzen"));
             break;
 
@@ -1993,13 +2688,22 @@ x64_anweisung_ausgeben(SPF_x64_routine_bau_t* rb, const SPF_ir_anweisung_t* ia)
                 "sss_rt_mathe_atan2",
                 "sss_rt_mathe_potenz",
             };
+            if (ia->ganz_wert == SPF_MATHE_WURZEL)
+            {
+                SPF_x64_xmm_e z = x64_ziel_xmm(rb, ia->ziel, SPF_X64_XMM0);
+                x64_wert_laden_xmm(rb, ia->op1, z);
+                spf_x64_sqrtsd(kod, z, z);
+                x64_d32_runden(kod, ia->typ, z);
+                x64_wert_speichern_xmm(rb, ia->ziel, z);
+                break;
+            }
             x64_wert_laden_xmm(rb, ia->op1, SPF_X64_XMM0);
             if (ia->op2 != SPF_IR_WERT_UNGÜLTIG)
             {
                 x64_wert_laden_xmm(rb, ia->op2, SPF_X64_XMM1);
             }
             x64_rt_aufruf_0(kod, symbole[ia->ganz_wert]);
-            x64_d32_runden(kod, ia->typ);
+            x64_d32_runden(kod, ia->typ, SPF_X64_XMM0);
             x64_wert_speichern_xmm(rb, ia->ziel, SPF_X64_XMM0);
             break;
         }
@@ -2011,9 +2715,9 @@ x64_anweisung_ausgeben(SPF_x64_routine_bau_t* rb, const SPF_ir_anweisung_t* ia)
             spf_x64_push(kod, SPF_X64_RAX);
             x64_wert_laden_gpr(rb, bis_sf_wert(&rb->routine->aufruf_argumente, (n64)ia->arg_start), SPF_X64_RAX);
             spf_x64_push(kod, SPF_X64_RAX);
-            spf_x64_pop(kod, x64_abi_int_arg_reg(ziel, 2));
-            spf_x64_pop(kod, x64_abi_int_arg_reg(ziel, 1));
-            spf_x64_pop(kod, x64_abi_int_arg_reg(ziel, 0));
+            spf_x64_pop(kod, spf_x64_abi_int_arg_reg(ziel, 2));
+            spf_x64_pop(kod, spf_x64_abi_int_arg_reg(ziel, 1));
+            spf_x64_pop(kod, spf_x64_abi_int_arg_reg(ziel, 0));
             spf_x64_call_relok(kod, bis_text("sss_rt_speicher_vergleichen"));
             x64_wert_speichern_gpr(rb, ia->ziel, SPF_X64_RAX);
             break;
@@ -2137,30 +2841,16 @@ x64_anweisung_ausgeben(SPF_x64_routine_bau_t* rb, const SPF_ir_anweisung_t* ia)
             break;
 
         case SPF_IR_OP_SPRUNG:
-            x64_parallel_kopien_ausgeben(rb, ia->block_dann, ia->arg_start, ia->arg_anzahl);
-            spf_x64_jmp_marke(kod, rb->block_marken[ia->block_dann]);
-            break;
+        {
+            SPF_x64_umzüge_t umzüge;
+            x64_block_kopien_sammeln(rb, &umzüge, ia->block_dann, ia->arg_start, ia->arg_anzahl);
+            x64_umzüge_ausgeben(rb, &umzüge);
+            x64_zum_block(rb, ia->block_dann);
+        } break;
 
         case SPF_IR_OP_VERZWEIGUNG:
-        {
-            x64_wert_laden_gpr(rb, ia->op1, SPF_X64_RAX);
-            spf_x64_test_rr(kod, SPF_X64_RAX, SPF_X64_RAX);
-            if (ia->arg_anzahl == 0 && ia->sonst_arg_anzahl == 0)
-            {
-                spf_x64_jcc_marke(kod, SPF_X64_BED_NE, rb->block_marken[ia->block_dann]);
-                spf_x64_jmp_marke(kod, rb->block_marken[ia->block_sonst]);
-            }
-            else
-            {
-                g32 m_sonst = spf_x64_kod_marke_neu(kod);
-                spf_x64_jcc_marke(kod, SPF_X64_BED_E, m_sonst);
-                x64_parallel_kopien_ausgeben(rb, ia->block_dann, ia->arg_start, ia->arg_anzahl);
-                spf_x64_jmp_marke(kod, rb->block_marken[ia->block_dann]);
-                spf_x64_kod_marke_setzen(kod, m_sonst);
-                x64_parallel_kopien_ausgeben(rb, ia->block_sonst, ia->sonst_arg_start, ia->sonst_arg_anzahl);
-                spf_x64_jmp_marke(kod, rb->block_marken[ia->block_sonst]);
-            }
-        } break;
+            x64_verzweigung_ausgeben(rb, ia);
+            break;
 
         case SPF_IR_OP_RÜCKGABE:
         {
@@ -2214,12 +2904,107 @@ x64_anweisung_ausgeben(SPF_x64_routine_bau_t* rb, const SPF_ir_anweisung_t* ia)
                 spf_x64_xor_r32_r32(kod, SPF_X64_RAX, SPF_X64_RAX);
                 spf_x64_xorpd(kod, SPF_X64_XMM0, SPF_X64_XMM0);
             }
-            spf_x64_jmp_marke(kod, rb->epilog_marke);
+            if (rb->folgender_block != SPF_X64_EPILOG_FOLGT)
+            {
+                spf_x64_jmp_marke(kod, rb->epilog_marke);
+            }
         } break;
 
         default:
             break;
     }
+}
+
+// Bringt die Parameter aus den Registern der ABI und vom Stapel des Aufrufers auf einmal an ihren Ort
+static void
+x64_parameter_verteilen(SPF_x64_routine_bau_t* rb, const SPF_ir_typ_e* param_teile, g32 param_anz)
+{
+    SPF_x64_platz_t* quellen = (SPF_x64_platz_t*)rb->mb->speicher->Anfordern(
+        rb->mb->speicher, (g64)(param_anz + 1) * (g64)sizeof(SPF_x64_platz_t));
+    w32 win = rb->mb->ziel == SPF_X64_ZIEL_WIN64;
+    g32 int_idx = 0;
+    g32 flt_idx = 0;
+    g32 stack_idx = 0;
+    for (g32 p = 0; p < param_anz; ++p)
+    {
+        w32 gleit = spf_ir_typ_ist_dezimal(param_teile[p]);
+        g32 nr = win ? p : gleit ? flt_idx++ : int_idx++;
+        if (nr < (win ? 4 : gleit ? 8 : 6))
+        {
+            quellen[p] = gleit
+                ? x64_platz_xmm((SPF_x64_xmm_e)nr) : x64_platz_gpr(spf_x64_abi_int_arg_reg(rb->mb->ziel, nr));
+        }
+        else
+        {
+            // über Rücksprungadresse und altem RBP, unter Win64 auch über dem Schattenbereich
+            quellen[p] = x64_platz_rahmen(win ? 48 + (p - 4) * 8 : 16 + stack_idx++ * 8);
+        }
+    }
+
+    SPF_x64_umzüge_t umzüge;
+    bis_sf_init(&umzüge);
+    if (bis_sf_anzahl(&rb->routine->blöcke) > 0)
+    {
+        SPF_ir_block_t* b = bis_sf_element(&rb->routine->blöcke, 0);
+        for (n64 ai = 0; ai < bis_sf_anzahl(&b->anweisungen); ++ai)
+        {
+            const SPF_ir_anweisung_t* ia = bis_sf_element(&b->anweisungen, ai);
+            if (ia->op != SPF_IR_OP_PARAMETER || spf_x64_auswahl_entfällt(rb->aw, ia))
+            {
+                continue;
+            }
+            g32 pos = x64_param_position(rb->routine, (g32)ia->ganz_wert);
+            g32 teile = spf_ir_typ_ist_128(ia->typ) ? 2 : 1;
+            for (g32 t = 0; t < teile && pos + t < param_anz; ++t)
+            {
+                x64_umzug_merken(rb, &umzüge, x64_platz(rb, ia->ziel, t), quellen[pos + t]);
+            }
+        }
+    }
+    x64_umzüge_ausgeben(rb, &umzüge);
+}
+
+static void
+x64_block_ausgeben(SPF_x64_routine_bau_t* rb, SPF_x64_insp_routine_t* insp, g32 block, g32 folgender)
+{
+    SPF_x64_modul_bau_t* mb = rb->mb;
+    SPF_x64_kodierer_t* kod = mb->kod;
+    rb->folgender_block = folgender;
+    spf_x64_kod_marke_setzen(kod, rb->block_marken[block]);
+    SPF_ir_block_t* b = bis_sf_element(&rb->routine->blöcke, (n64)block);
+    const SPF_ir_anweisung_t* schluss = bis_sf_letztes(&b->anweisungen);
+    for (n64 ai = 0; ai < bis_sf_anzahl(&b->anweisungen); ++ai)
+    {
+        SPF_ir_anweisung_t* ia = bis_sf_element(&b->anweisungen, ai);
+        if (spf_x64_auswahl_entfällt(rb->aw, ia))
+        {
+            continue;
+        }
+        if (mb->insp.voll && ia->op != SPF_IR_OP_ALLOKA && ia->op != SPF_IR_OP_PARAMETER &&
+            ia->op != SPF_IR_OP_SPRUNG &&
+            (schluss->op != SPF_IR_OP_RÜCKGABE || !x64_insp_zeile_wiederholt(mb, insp, ia->ort, schluss->ort)))
+        {
+            x64_insp_zeile(mb, insp, ia->ort);
+        }
+        x64_anweisung_ausgeben(rb, ia);
+        if (rb->merkplatz_anzahl > 0 && ia->ziel >= 0 && ia->ziel < rb->ra->wert_anzahl &&
+            rb->merkplätze[ia->ziel] > 0)
+        {
+            x64_wert_laden_gpr(rb, ia->ziel, SPF_X64_RAX);
+            spf_x64_mov_mr64(
+                kod, SPF_X64_RBP, -(rb->merk_basis + (rb->merkplätze[ia->ziel] - 1) * 8), SPF_X64_RAX);
+        }
+    }
+}
+
+// Blöcke, die in einer Panik enden, stehen hinter dem Epilog: Der übliche Weg läuft dann ohne Sprung durch.
+// Mit --inspektion bleibt die Reihenfolge des Quelltexts
+static w32
+x64_block_ist_kalt(const SPF_x64_routine_bau_t* rb, n64 block)
+{
+    SPF_ir_block_t* b = bis_sf_element(&rb->routine->blöcke, block);
+    return block > 0 && !rb->mb->insp.voll && bis_sf_anzahl(&b->anweisungen) > 0 &&
+           bis_sf_letztes(&b->anweisungen)->op == SPF_IR_OP_PANIK;
 }
 
 static w32
@@ -2239,7 +3024,8 @@ x64_routine_übersetzen(SPF_x64_modul_bau_t* mb, SPF_ir_routine_t* routine)
     bis_sf_hinzufügen(mb->speicher, &mb->symbole, sym);
 
     SPF_x64_regalloc_t* ra = spf_x64_regalloc_erstellen(mb->speicher);
-    spf_x64_regalloc_berechnen(mb->speicher, ra, routine, mb->ziel);
+    const SPF_x64_auswahl_t* aw = spf_x64_auswahl_berechnen(mb->speicher, mb->modul, routine, !mb->insp.voll);
+    spf_x64_regalloc_berechnen(mb->speicher, ra, routine, aw, mb->ziel);
     mb->statistik.gpr_zugewiesen += (n32)ra->gpr_zugewiesen;
     mb->statistik.xmm_zugewiesen += (n32)ra->xmm_zugewiesen;
     mb->statistik.spill_anzahl   += (n32)ra->spill_anzahl;
@@ -2248,6 +3034,7 @@ x64_routine_übersetzen(SPF_x64_modul_bau_t* mb, SPF_ir_routine_t* routine)
     rb.mb = mb;
     rb.routine = routine;
     rb.ra = ra;
+    rb.aw = aw;
     bis_sf_init(&rb.panik_stellen);
 
     SPF_x64_insp_routine_t* insp = x64_insp_beginnen(mb, sym.name, routine);
@@ -2273,7 +3060,6 @@ x64_routine_übersetzen(SPF_x64_modul_bau_t* mb, SPF_ir_routine_t* routine)
 
     // Routine scannen: max_call_args, max_par_args, ALLOKA, UMGEBUNG_SETZEN
     g32 max_call_args = 0;
-    g32 max_par_args = 0;
     n64 block_anz = bis_sf_anzahl(&routine->blöcke);
     for (n64 bi = 0; bi < block_anz; ++bi)
     {
@@ -2293,15 +3079,6 @@ x64_routine_übersetzen(SPF_x64_modul_bau_t* mb, SPF_ir_routine_t* routine)
                 ia->arg_anzahl * 2 > max_call_args)
             {
                 max_call_args = ia->arg_anzahl * 2; // 128-Bit-Argumente belegen zwei Plätze
-            }
-            if ((ia->op == SPF_IR_OP_SPRUNG || ia->op == SPF_IR_OP_VERZWEIGUNG) &&
-                ia->arg_anzahl > max_par_args)
-            {
-                max_par_args = ia->arg_anzahl;
-            }
-            if (ia->op == SPF_IR_OP_VERZWEIGUNG && ia->sonst_arg_anzahl > max_par_args)
-            {
-                max_par_args = ia->sonst_arg_anzahl;
             }
         }
     }
@@ -2350,13 +3127,10 @@ x64_routine_übersetzen(SPF_x64_modul_bau_t* mb, SPF_ir_routine_t* routine)
     cur += rb.gesicherte_xmm_anzahl * 8;
 
     rb.param_basis = cur + 8;
-    cur += param_anz * 8;
+    if (!aw->parameter_direkt) cur += param_anz * 8;
 
     rb.spill_basis = cur + 8;
     cur += ra->spill_anzahl * 8;
-
-    rb.par_basis = cur + 8;
-    cur += max_par_args * 16;
 
     rb.marke_versatz = cur + 8;
     if (rb.hat_alloka) cur += 8;
@@ -2407,6 +3181,7 @@ x64_routine_übersetzen(SPF_x64_modul_bau_t* mb, SPF_ir_routine_t* routine)
     rb.trap_überlauf_marke = spf_x64_kod_marke_neu(kod);
     rb.trap_div0_marke = spf_x64_kod_marke_neu(kod);
     rb.trap_mod0_marke = spf_x64_kod_marke_neu(kod);
+    rb.trap_nichts_marke = spf_x64_kod_marke_neu(kod);
 
     // === PROLOG ===
     x64_insp_zeile(mb, insp, routine->ort);
@@ -2445,8 +3220,12 @@ x64_routine_übersetzen(SPF_x64_modul_bau_t* mb, SPF_ir_routine_t* routine)
         spf_x64_movsd_mx(kod, SPF_X64_RBP, -(rb.xmm_save_basis + i * 8), rb.gesicherte_xmms[i]);
     }
 
-    // Eingehende ABI-Parameter sofort in den Rahmen sichern (vor jedem Helper-Aufruf!)
-    if (mb->ziel == SPF_X64_ZIEL_WIN64)
+    if (aw->parameter_direkt)
+    {
+        x64_parameter_verteilen(&rb, param_teile, param_anz);
+    }
+    // Sonst alle in den Rahmen sichern (vor jedem Helper-Aufruf!)
+    else if (mb->ziel == SPF_X64_ZIEL_WIN64)
     {
         for (g32 p = 0; p < param_anz; ++p)
         {
@@ -2460,7 +3239,7 @@ x64_routine_übersetzen(SPF_x64_modul_bau_t* mb, SPF_ir_routine_t* routine)
                 }
                 else
                 {
-                    spf_x64_mov_mr64(kod, SPF_X64_RBP, ziel_disp, x64_abi_int_arg_reg(mb->ziel, p));
+                    spf_x64_mov_mr64(kod, SPF_X64_RBP, ziel_disp, spf_x64_abi_int_arg_reg(mb->ziel, p));
                 }
             }
             else
@@ -2498,7 +3277,7 @@ x64_routine_übersetzen(SPF_x64_modul_bau_t* mb, SPF_ir_routine_t* routine)
             {
                 if (int_idx < 6)
                 {
-                    spf_x64_mov_mr64(kod, SPF_X64_RBP, ziel_disp, x64_abi_int_arg_reg(mb->ziel, int_idx));
+                    spf_x64_mov_mr64(kod, SPF_X64_RBP, ziel_disp, spf_x64_abi_int_arg_reg(mb->ziel, int_idx));
                 }
                 else
                 {
@@ -2532,29 +3311,36 @@ x64_routine_übersetzen(SPF_x64_modul_bau_t* mb, SPF_ir_routine_t* routine)
     insp->prolog_ende = spf_x64_kod_position(kod);
 
     // === BASISBLÖCKE ===
+    n8* fertig = (n8*)mb->speicher->Anfordern(mb->speicher, (g64)block_anz + 1);
     for (n64 bi = 0; bi < block_anz; ++bi)
     {
-        spf_x64_kod_marke_setzen(kod, rb.block_marken[bi]);
-        SPF_ir_block_t* b = bis_sf_element(&routine->blöcke, bi);
-        n64 a_anz = bis_sf_anzahl(&b->anweisungen);
-        for (n64 ai = 0; ai < a_anz; ++ai)
+        fertig[bi] = x64_block_ist_kalt(&rb, bi) ? 1 : 0;
+    }
+    n64 erster_offener = 0;
+    for (g32 block = block_anz > 0 ? 0 : SPF_X64_EPILOG_FOLGT; block >= 0;)
+    {
+        fertig[block] = 1;
+        while (erster_offener < block_anz && fertig[erster_offener])
         {
-            SPF_ir_anweisung_t* ia = bis_sf_element(&b->anweisungen, ai);
-            const SPF_ir_anweisung_t* schluss = bis_sf_letztes(&b->anweisungen);
-            if (mb->insp.voll && ia->op != SPF_IR_OP_ALLOKA && ia->op != SPF_IR_OP_PARAMETER &&
-                ia->op != SPF_IR_OP_SPRUNG &&
-                (schluss->op != SPF_IR_OP_RÜCKGABE || !x64_insp_zeile_wiederholt(mb, insp, ia->ort, schluss->ort)))
+            erster_offener += 1;
+        }
+        g32 folgender = erster_offener < block_anz ? (g32)erster_offener : SPF_X64_EPILOG_FOLGT;
+        if (!mb->insp.voll)
+        {
+            // Lieber dorthin, wohin der Block ohnehin springt: Dann fällt der Sprung weg
+            const SPF_ir_anweisung_t* schluss = bis_sf_letztes(&bis_sf_element(&routine->blöcke, block)->anweisungen);
+            if (schluss->op == SPF_IR_OP_VERZWEIGUNG && !fertig[schluss->block_sonst])
             {
-                x64_insp_zeile(mb, insp, ia->ort);
+                folgender = schluss->block_sonst;
             }
-            x64_anweisung_ausgeben(&rb, ia);
-            if (rb.merkplatz_anzahl > 0 && ia->ziel >= 0 && ia->ziel < ra->wert_anzahl && rb.merkplätze[ia->ziel] > 0)
+            if ((schluss->op == SPF_IR_OP_VERZWEIGUNG || schluss->op == SPF_IR_OP_SPRUNG) &&
+                !fertig[schluss->block_dann])
             {
-                x64_wert_laden_gpr(&rb, ia->ziel, SPF_X64_RAX);
-                spf_x64_mov_mr64(
-                    kod, SPF_X64_RBP, -(rb.merk_basis + (rb.merkplätze[ia->ziel] - 1) * 8), SPF_X64_RAX);
+                folgender = schluss->block_dann;
             }
         }
+        x64_block_ausgeben(&rb, insp, block, folgender);
+        block = folgender;
     }
 
     // === EPILOG ===
@@ -2608,6 +3394,15 @@ x64_routine_übersetzen(SPF_x64_modul_bau_t* mb, SPF_ir_routine_t* routine)
     spf_x64_ret(kod);
     insp->ret_ende = spf_x64_kod_position(kod);
 
+    // === KALTE BLÖCKE ===
+    for (n64 bi = 1; bi < block_anz; ++bi)
+    {
+        if (x64_block_ist_kalt(&rb, bi))
+        {
+            x64_block_ausgeben(&rb, insp, (g32)bi, SPF_X64_NICHTS_FOLGT);
+        }
+    }
+
     // === LAUFZEIT-FALLEN (kalt am Routinenende) ===
     if (rb.braucht_trap_überlauf)
     {
@@ -2618,6 +3413,11 @@ x64_routine_übersetzen(SPF_x64_modul_bau_t* mb, SPF_ir_routine_t* routine)
     {
         spf_x64_kod_marke_setzen(kod, rb.trap_div0_marke);
         x64_rt_aufruf_1_imm(kod, mb->ziel, "sss_rt_panik_grund", 2);
+    }
+    if (rb.braucht_trap_nichts)
+    {
+        spf_x64_kod_marke_setzen(kod, rb.trap_nichts_marke);
+        x64_rt_aufruf_1_imm(kod, mb->ziel, "sss_rt_panik_grund", 5);
     }
     if (rb.braucht_trap_mod0)
     {
@@ -2632,11 +3432,11 @@ x64_routine_übersetzen(SPF_x64_modul_bau_t* mb, SPF_ir_routine_t* routine)
         x64_insp_zeile(mb, insp, stelle->ort);
         if (stelle->grund == 0)
         {
-            spf_x64_mov_rr(kod, x64_abi_int_arg_reg(mb->ziel, 0), SPF_X64_RAX);
+            spf_x64_mov_rr(kod, spf_x64_abi_int_arg_reg(mb->ziel, 0), SPF_X64_RAX);
         }
         else
         {
-            spf_x64_mov_ri64(kod, x64_abi_int_arg_reg(mb->ziel, 0), stelle->grund);
+            spf_x64_mov_ri64(kod, spf_x64_abi_int_arg_reg(mb->ziel, 0), stelle->grund);
         }
         if (stelle->routine_id < 0)
         {
@@ -2726,10 +3526,10 @@ x64_einstieg_erzeugen(SPF_x64_modul_bau_t* mb, g32 haupt_id)
 
     // 1. sss_rt_init(umgebung_größe, sss_texte_daten, sss_texte_längen, sss_texte_anzahl)
     g64 umg_gr = mb->modul->umgebung_größe > 0 ? mb->modul->umgebung_größe : 64;
-    SPF_x64_reg_e a0 = x64_abi_int_arg_reg(ziel, 0);
-    SPF_x64_reg_e a1 = x64_abi_int_arg_reg(ziel, 1);
-    SPF_x64_reg_e a2 = x64_abi_int_arg_reg(ziel, 2);
-    SPF_x64_reg_e a3 = x64_abi_int_arg_reg(ziel, 3);
+    SPF_x64_reg_e a0 = spf_x64_abi_int_arg_reg(ziel, 0);
+    SPF_x64_reg_e a1 = spf_x64_abi_int_arg_reg(ziel, 1);
+    SPF_x64_reg_e a2 = spf_x64_abi_int_arg_reg(ziel, 2);
+    SPF_x64_reg_e a3 = spf_x64_abi_int_arg_reg(ziel, 3);
 
     spf_x64_mov_ri64(kod, a0, umg_gr);
     if (mb->texte_anzahl > 0)
@@ -2785,7 +3585,7 @@ x64_einstieg_erzeugen(SPF_x64_modul_bau_t* mb, g32 haupt_id)
             if (spf_ir_typ_ist_dezimal(pt))
                 spf_x64_movsd_xm(kod, (SPF_x64_xmm_e)p, SPF_X64_RBP, -((p + 1) * 8));
             else
-                spf_x64_mov_rm64(kod, x64_abi_int_arg_reg(ziel, p), SPF_X64_RBP, -((p + 1) * 8));
+                spf_x64_mov_rm64(kod, spf_x64_abi_int_arg_reg(ziel, p), SPF_X64_RBP, -((p + 1) * 8));
         }
     }
     else
@@ -2807,7 +3607,7 @@ x64_einstieg_erzeugen(SPF_x64_modul_bau_t* mb, g32 haupt_id)
             }
             else
             {
-                if (ii < 6) spf_x64_mov_rm64(kod, x64_abi_int_arg_reg(ziel, ii), SPF_X64_RBP, -((p + 1) * 8));
+                if (ii < 6) spf_x64_mov_rm64(kod, spf_x64_abi_int_arg_reg(ziel, ii), SPF_X64_RBP, -((p + 1) * 8));
                 else
                 {
                     spf_x64_mov_rm64(kod, SPF_X64_RAX, SPF_X64_RBP, -((p + 1) * 8));
@@ -2879,7 +3679,7 @@ x64_c_einstieg_erzeugen(SPF_x64_modul_bau_t* mb, g32 id, BIS_text_t symbol_name,
 
     for (g32 i = 0; i < int_max; ++i)
     {
-        spf_x64_mov_mr64(kod, SPF_X64_RSP, int_basis + 8 * i, x64_abi_int_arg_reg(ziel, i));
+        spf_x64_mov_mr64(kod, SPF_X64_RSP, int_basis + 8 * i, spf_x64_abi_int_arg_reg(ziel, i));
     }
     for (g32 i = 0; i < gleit_max; ++i)
     {
@@ -2888,7 +3688,7 @@ x64_c_einstieg_erzeugen(SPF_x64_modul_bau_t* mb, g32 id, BIS_text_t symbol_name,
 
     if (ist_export)
     {
-        spf_x64_lea_rip_relok(kod, x64_abi_int_arg_reg(ziel, 0), bis_text(".rdata$r"), (g64)mb->modul_info_relro_versatz);
+        spf_x64_lea_rip_relok(kod, spf_x64_abi_int_arg_reg(ziel, 0), bis_text(".rdata$r"), (g64)mb->modul_info_relro_versatz);
         spf_x64_call_relok(kod, bis_text("sss_rt_export_betreten"));
     }
     else
@@ -2923,7 +3723,7 @@ x64_c_einstieg_erzeugen(SPF_x64_modul_bau_t* mb, g32 id, BIS_text_t symbol_name,
             ganz_n += 1;
             if (reg < int_max)
             {
-                SPF_x64_reg_e r = x64_abi_int_arg_reg(ziel, reg);
+                SPF_x64_reg_e r = spf_x64_abi_int_arg_reg(ziel, reg);
                 w32 ist_nische = (n64)k < bis_sf_anzahl(&ziel_r->parameter_nische) &&
                     bis_sf_wert(&ziel_r->parameter_nische, (n64)k);
                 if (ist_nische)
@@ -2974,7 +3774,7 @@ x64_init_schale_erzeugen(SPF_x64_modul_bau_t* mb, g32 init_id)
     bis_sf_hinzufügen(mb->speicher, &mb->symbole, sym);
 
     SPF_x64_insp_routine_t* insp = x64_insp_schale_beginnen(mb, sym.name, 40);
-    spf_x64_mov_rr(kod, SPF_X64_UMGEBUNG, x64_abi_int_arg_reg(ziel, 0));
+    spf_x64_mov_rr(kod, SPF_X64_UMGEBUNG, spf_x64_abi_int_arg_reg(ziel, 0));
     spf_x64_call_relok(kod, mb->routine_symbole[init_id]);
     spf_x64_add_ri32(kod, SPF_X64_RSP, 40);
     spf_x64_pop(kod, SPF_X64_UMGEBUNG);
@@ -3020,9 +3820,9 @@ x64_faden_schale_erzeugen(SPF_x64_modul_bau_t* mb)
     bis_sf_hinzufügen(mb->speicher, &mb->symbole, sym);
 
     SPF_x64_insp_routine_t* insp = x64_insp_schale_beginnen(mb, sym.name, 40); // Ausrichtung auf 16 und Schattenraum (Win64)
-    spf_x64_mov_rr(kod, SPF_X64_UMGEBUNG, x64_abi_int_arg_reg(ziel, 2));
-    spf_x64_mov_rr(kod, SPF_X64_RAX, x64_abi_int_arg_reg(ziel, 0));
-    spf_x64_mov_rr(kod, x64_abi_int_arg_reg(ziel, 0), x64_abi_int_arg_reg(ziel, 1));
+    spf_x64_mov_rr(kod, SPF_X64_UMGEBUNG, spf_x64_abi_int_arg_reg(ziel, 2));
+    spf_x64_mov_rr(kod, SPF_X64_RAX, spf_x64_abi_int_arg_reg(ziel, 0));
+    spf_x64_mov_rr(kod, spf_x64_abi_int_arg_reg(ziel, 0), spf_x64_abi_int_arg_reg(ziel, 1));
     spf_x64_call_r64(kod, SPF_X64_RAX);
     spf_x64_add_ri32(kod, SPF_X64_RSP, 40);
     spf_x64_pop(kod, SPF_X64_UMGEBUNG);

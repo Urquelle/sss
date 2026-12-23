@@ -19,6 +19,12 @@ Das Format orientiert sich an [Keep a Changelog](https://keepachangelog.com/de/1
 - **`BytesAlsText` (`sss-cnp9`, `std/ea.sss`):** Das Gegenstück zu `Textbytes` macht aus `[]N8` ohne Kopie einen `Text`. `BytesAlsText(b[a..c])` schneidet einen Teil heraus und prüft in `debug` und `sicher` die Grenzen, anders als `{ /daten = b/daten + a; /länge = c - a }`. Die Standardbibliothek und Wieland schneiden damit Text aus ihren Puffern. Beispiel `d/beispiel_text_laufzeit.sss`.
 
 ### Geändert
+- **Schnellere native Programme (`sss-56x`, x86-64-Backend):** Rechenlastige Schleifen laufen nativ meist 1,5- bis 3-mal so schnell, Programme mit vielen kleinen Aufrufen etwa 10 %. Der erzeugte Code ist kleiner (`beispiel_wieland_galerie`: 38 %), das Übersetzen dauert gleich lang.
+  - Eine Analyse vor der Registervergabe (`x64_auswahl.c`) legt fest, was der benutzende Befehl selbst erledigt: Konstanten, Adressen mit Abstand und Index, Vergleiche vor einem Sprung.
+  - Kopien verschmelzen: Schleifenwerte, Parameter und Ergebnisse bleiben möglichst in einem Register. Was dennoch umziehen muss, wird als gleichzeitige Kopie ausgegeben.
+  - Teilen durch Zweierpotenzen, `Wurzel` und das Kopieren kleiner Schablonen kommen ohne Division oder Aufruf der Laufzeit aus. Blöcke, die in einer Panik enden, stehen am Ende der Routine.
+  - Mit `--inspektion` behält jede Anweisung ihren Code und jeder Wert seinen Ort.
+  - Beispiel `d/beispiel_backend_optimierung.sss`.
 - **Schlüsselwörter als Namen (`sss-696`), bestehende Programme müssen angepasst werden:** Ein frei stehender Name (Variable, Konstante, Parameter, Routine, Typ, Typparameter, Laufvariable, Musterbindung, Importname) darf kein Schlüsselwort mehr sein. Bisher hing es vom Wort und von der Stelle ab: Ein Parameter `wert` ging, `wert/x = 5.` scheiterte dann mit einem irreführenden Fehler.
   - E0049 nennt überall die Form mit `@`: `@wert | G32 = 5.`. Am häufigsten betroffen sind Parameter und Laufvariablen namens `wert`; meist ist ein anderer Name besser. `ego` bleibt als Parameter erlaubt.
   - Felder, Methoden und Fälle hinter `/` dürfen jetzt jedes Wort tragen, auch `mit`, `als`, `weiche`, `wahr` und `nichts`: `s/mit`, `m/weiche()`, `/als`.
