@@ -102,7 +102,7 @@ senker_block_abgeschlossen(SPF_senker_t* s)
 
 // Ort einer Quellstelle in der IR
 static SPF_ir_ort_t
-senker_ir_ort(SPF_senker_t* s, const SPF_zeichen_t* stelle)
+senker_ir_ort(SPF_senker_t* s, const SPF_stelle_t* stelle)
 {
     if (stelle->text.daten == NULL)
     {
@@ -129,10 +129,10 @@ senker_ort_setzen(SPF_senker_t* s, const SYN_knoten_t* knoten)
 static void
 senker_ort_ans_ende_setzen(SPF_senker_t* s, const SYN_knoten_t* knoten)
 {
-    if (knoten != NULL && knoten->spanne.bis.text.daten != NULL && knoten->spanne.bis.versatz > 0)
+    if (knoten != NULL && knoten->spanne.von.text.daten != NULL && knoten->spanne.bis.versatz > 0)
     {
-        s->ort = knoten->spanne.bis;
-        s->ort.versatz -= 1;
+        s->ort = knoten->spanne.von;
+        s->ort.versatz = knoten->spanne.bis.versatz - 1;
     }
 }
 
@@ -140,7 +140,7 @@ senker_ort_ans_ende_setzen(SPF_senker_t* s, const SYN_knoten_t* knoten)
 static void
 senker_routine_beginnen(SPF_senker_t* s, const SYN_knoten_t* dekl)
 {
-    s->ort = (SPF_zeichen_t){0};
+    s->ort = (SPF_stelle_t){0};
     senker_ort_setzen(s, dekl);
     s->aktuelle_routine->ort = senker_ir_ort(s, &s->ort);
 }
@@ -3399,7 +3399,7 @@ static g32 senker_ausdruck_an_stelle_senken(SPF_senker_t* s, SYN_knoten_t* knote
 static g32
 senker_ausdruck_senken(SPF_senker_t* s, SYN_knoten_t* knoten)
 {
-    SPF_zeichen_t außen = s->ort;
+    SPF_stelle_t außen = s->ort;
     senker_ort_setzen(s, knoten);
     g32 wert = senker_ausdruck_an_stelle_senken(s, knoten);
     s->ort = außen;
@@ -4900,7 +4900,7 @@ senker_anweisung_senken(SPF_senker_t* s, SYN_knoten_t* knoten)
     {
         return;
     }
-    SPF_zeichen_t außen = s->ort;
+    SPF_stelle_t außen = s->ort;
     senker_ort_setzen(s, knoten);
     senker_anweisung_an_stelle_senken(s, knoten);
     s->ort = außen;
@@ -6225,7 +6225,7 @@ senker_c_hüllen_senken(SPF_senker_t* s)
         SPF_ir_routine_t* r = bis_sf_element(&s->modul->routinen, (n64)h.routine_id);
         s->aktuelle_routine = r;
         s->aktueller_block = spf_ir_block_hinzufügen(s->speicher, r, bis_text("einstieg"))->id;
-        s->ort = (SPF_zeichen_t){0};
+        s->ort = (SPF_stelle_t){0};
 
         SPF_ir_anweisung_t p_anw = {
             .op = SPF_IR_OP_PARAMETER,
@@ -6842,7 +6842,7 @@ static void
 senker_eingebaut_senken(SPF_senker_t* s, SPF_ir_routine_t* r, g32 eingebaut)
 {
     // Der Rumpf hat keinen Quelltext: eine Panik darin nennt keinen Ort statt der Deklaration
-    s->ort = (SPF_zeichen_t){0};
+    s->ort = (SPF_stelle_t){0};
     if (eingebaut >= SYN_EINGEBAUT_WERKBANK_NEU && eingebaut < SYN_EINGEBAUT_WERKBANK_ABONNIERE)
     {
         if (s->aktuelle_routine_dt != NULL && s->aktuelle_routine_dt->routine.rückgabe != NULL &&
@@ -8294,7 +8294,7 @@ senker_ausgabe_helfer_rumpf_senken(SPF_senker_t* s, SPF_senker_ausgabe_helfer_t*
 
     SPF_ir_block_t* einstieg = spf_ir_block_hinzufügen(s->speicher, r, bis_text("einstieg"));
     s->aktueller_block = einstieg->id;
-    s->ort = (SPF_zeichen_t){0};
+    s->ort = (SPF_stelle_t){0};
 
     SPF_ir_typ_e p0_typ = bis_sf_wert(&r->parameter_typen, 0);
     SPF_ir_anweisung_t p0 = {
@@ -8997,7 +8997,7 @@ senker_datei_abschließen(SPF_senker_t* s, SEM_t* datei, SPF_ir_routine_t* init_
     s->aktuelle_routine = init_r;
     s->aktuelle_routine_dt = NULL;
     s->aktueller_block = *init_block_id;
-    s->ort = (SPF_zeichen_t){0};
+    s->ort = (SPF_stelle_t){0};
     bis_sf_leeren(&s->lokale_symbole);
     bis_sf_leeren(&s->schleifen);
     bis_sf_leeren(&s->final_stapel);
@@ -9110,7 +9110,7 @@ spf_senker_ausführen(SPF_senker_t* senker)
 
     senker->aktuelle_routine = init_r;
     senker->aktueller_block = init_block_id;
-    senker->ort = (SPF_zeichen_t){0};
+    senker->ort = (SPF_stelle_t){0};
 
     // __init sauber mit RÜCKGABE abschliessen
     if (!senker_block_abgeschlossen(senker))

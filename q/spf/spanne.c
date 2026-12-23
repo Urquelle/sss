@@ -12,10 +12,7 @@ spf_spanne()
 SPF_spanne_t
 spf_spanne_kopie(const SPF_spanne_t original)
 {
-    SPF_spanne_t erg = spf_spanne();
-
-    erg.von = original.von;
-    erg.bis = original.bis;
+    SPF_spanne_t erg = original;
 
     spf_spanne_länge_berechnen(&erg);
 
@@ -30,6 +27,12 @@ spf_spanne_bereich(SPF_spanne_t von, SPF_spanne_t bis)
     erg.von = von.von;
     erg.bis = bis.bis;
 
+    // Ein Ende in einer anderen Datei gäbe mit dem Anfang keinen Bereich
+    if (von.von.text.daten != bis.von.text.daten && von.von.text.daten != NULL)
+    {
+        erg.bis.versatz = von.von.versatz;
+    }
+
     spf_spanne_länge_berechnen(&erg);
 
     return erg;
@@ -40,22 +43,29 @@ spf_spanne_zeichen(SPF_zeichen_t von, SPF_zeichen_t bis)
 {
     SPF_spanne_t erg = spf_spanne();
 
-    erg.von = von;
-    erg.bis = bis;
+    erg.von.quelldatei = von.quelldatei;
+    erg.von.text = von.text;
+    erg.von.versatz = von.versatz;
+    erg.bis.versatz = bis.versatz;
 
     spf_spanne_länge_berechnen(&erg);
 
     return erg;
 }
 
+const char*
+spf_spanne_daten(SPF_spanne_t spanne)
+{
+    return spanne.von.text.daten != NULL ? spanne.von.text.daten + spanne.von.versatz : NULL;
+}
+
 BIS_text_t
 spf_spanne_text_kopieren(BIS_speicher_t *speicher, SPF_spanne_t spanne)
 {
-    BIS_text_t utf8_text = spanne.von.utf8;
     g32 text_länge = spanne.länge;
 
     char* text = speicher->Anfordern(speicher, text_länge + 1);
-    bis_speicher_kopieren(text, utf8_text.daten, text_länge);
+    bis_speicher_kopieren(text, (void*)spf_spanne_daten(spanne), text_länge);
     text[text_länge] = 0;
 
     BIS_text_t erg = {
@@ -76,31 +86,25 @@ spf_spanne_länge_berechnen(SPF_spanne_t *spanne)
         return;
     }
 
-    if (spanne->von.utf8.daten == NULL || spanne->bis.utf8.daten == NULL)
+    if (spanne->von.text.daten == NULL)
     {
         spanne->länge = 0;
         return;
     }
 
-    if (spanne->von.text.daten != NULL && spanne->von.text.daten == spanne->bis.text.daten)
+    g32 von = spanne->von.versatz;
+    g32 bis = spanne->bis.versatz;
+
+    if (von < 0)
     {
-        g32 von = spanne->von.versatz;
-        g32 bis = spanne->bis.versatz;
-
-        if (von < 0)
-        {
-            von = 0;
-        }
-        if (bis > (g32)spanne->von.text.größe)
-        {
-            bis = (g32)spanne->von.text.größe;
-        }
-
-        spanne->länge = bis > von ? (bis - von) : 0;
-        return;
+        von = 0;
+    }
+    if (bis > (g32)spanne->von.text.größe)
+    {
+        bis = (g32)spanne->von.text.größe;
     }
 
-    spanne->länge = 0;
+    spanne->länge = bis > von ? (bis - von) : 0;
 }
 
 int
@@ -119,8 +123,8 @@ spf_spanne_ausgeben(SPF_spanne_t spanne, FILE *ausgabe)
         return;
     }
 
-    if (spanne.länge > 0 && spanne.von.utf8.daten != NULL)
+    if (spanne.länge > 0 && spanne.von.text.daten != NULL)
     {
-        fprintf(ausgabe, "%.*s", spanne.länge, spanne.von.utf8.daten);
+        fprintf(ausgabe, "%.*s", spanne.länge, spf_spanne_daten(spanne));
     }
 }

@@ -5411,13 +5411,13 @@ spf_syn_spezifizierung_einlesen_kern(BIS_speicher_t* speicher, SPF_syntax_t* syn
         }
 
         SPF_glied_t* klammer_zu = spf_syn_erwarte(speicher, syntax, SPF_GLIED_RKLAMMER_ZU);
-        SPF_zeichen_t bis = klammer_zu != NULL ? klammer_zu->spanne.bis : spf_syn_glied(syntax, 0)->spanne.bis;
+        SPF_spanne_t bis = klammer_zu != NULL ? klammer_zu->spanne : spf_syn_glied(syntax, 0)->spanne;
 
         SYN_knoten_t* rückgabe = NULL;
         if (spf_syn_passt(syntax, SPF_GLIED_PFEIL))
         {
             rückgabe = spf_syn_spezifizierung_einlesen(speicher, syntax);
-            bis = rückgabe->spanne.bis;
+            bis = rückgabe->spanne;
         }
         else
         {
@@ -5426,7 +5426,7 @@ spf_syn_spezifizierung_einlesen_kern(BIS_speicher_t* speicher, SPF_syntax_t* syn
 
         SYN_knoten_t* erg = syn_spezifizierung_routine(
             speicher,
-            spf_spanne_bereich(klammer_auf->spanne, (SPF_spanne_t){ .bis = bis }),
+            spf_spanne_bereich(klammer_auf->spanne, bis),
             parameter,
             rückgabe);
 

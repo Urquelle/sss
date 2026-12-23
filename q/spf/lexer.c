@@ -135,8 +135,8 @@ spf_lexer_glied_einlesen(BIS_speicher_t* speicher, SPF_lexer_t* lexer, BIS_feld_
 
             SPF_spanne_t bez_spanne = spf_spanne_zeichen(bez_anfang, cur);
             SPF_spanne_t gesamt_spanne = spf_spanne_zeichen(anfang, cur);
-            BIS_text_t text = (lexer->intern != NULL && bez_spanne.von.utf8.daten != NULL && bez_spanne.länge > 0)
-                ? bis_intern_bereich(speicher, lexer->intern, bez_spanne.von.utf8.daten, bez_spanne.länge)
+            BIS_text_t text = (lexer->intern != NULL && spf_spanne_daten(bez_spanne) != NULL && bez_spanne.länge > 0)
+                ? bis_intern_bereich(speicher, lexer->intern, spf_spanne_daten(bez_spanne), bez_spanne.länge)
                 : spf_spanne_text_kopieren(speicher, bez_spanne);
 
             SPF_glied_t glied = spf_glied_mit_text(++lexer->nächste_glied_id, SPF_GLIED_BEZEICHNER, gesamt_spanne, text);
@@ -772,7 +772,7 @@ spf_lexer_größerals_einlesen(BIS_speicher_t* speicher, SPF_lexer_t* lexer, BIS
 static BIS_text_t
 spf_lexer_text_escapes_dekodieren(BIS_speicher_t* speicher, SPF_spanne_t spanne)
 {
-    if (spanne.länge <= 0 || spanne.von.utf8.daten == NULL)
+    if (spanne.länge <= 0 || spf_spanne_daten(spanne) == NULL)
     {
         char* leer = speicher->Anfordern(speicher, 1);
         if (leer != NULL)
@@ -788,7 +788,7 @@ spf_lexer_text_escapes_dekodieren(BIS_speicher_t* speicher, SPF_spanne_t spanne)
         return (BIS_text_t){ .daten = "", .größe = 0, .länge = 0 };
     }
 
-    const char* src = spanne.von.utf8.daten;
+    const char* src = spf_spanne_daten(spanne);
     g32 w = 0;
     for (g32 i = 0; i < spanne.länge; ++i)
     {
@@ -880,8 +880,8 @@ spf_lexer_bezeichner_einlesen(BIS_speicher_t* speicher, SPF_lexer_t* lexer, BIS_
     }
 
     SPF_spanne_t spanne = spf_spanne_zeichen(anfang, z);
-    BIS_text_t text = (lexer->intern != NULL && spanne.von.utf8.daten != NULL && spanne.länge > 0)
-        ? bis_intern_bereich(speicher, lexer->intern, spanne.von.utf8.daten, spanne.länge)
+    BIS_text_t text = (lexer->intern != NULL && spf_spanne_daten(spanne) != NULL && spanne.länge > 0)
+        ? bis_intern_bereich(speicher, lexer->intern, spf_spanne_daten(spanne), spanne.länge)
         : spf_spanne_text_kopieren(speicher, spanne);
 
     SPF_glied_t glied = spf_glied_mit_text(++lexer->nächste_glied_id, SPF_GLIED_BEZEICHNER, spanne, text);

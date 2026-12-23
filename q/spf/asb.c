@@ -169,12 +169,37 @@ syn_knoten(BIS_speicher_t* speicher, g32 art, g32 kategorie, SPF_spanne_t spanne
     return erg;
 }
 // ausdruck {{{
+// Bytes eines Ausdrucks dieser Art. Routine, Aufruf, Vertrag und Einbettung sind viel größer als der Rest, und ein
+// Programm mit Wieland hat fast eine Million Knoten. Alle übrigen Arten sind gleich groß, denn ein Knoten darf seine
+// Art an Ort und Stelle wechseln (semantik_mit.c). Einen Ausdruck darum nie als Ganzes kopieren (`*a = *b`)
+static g64
+syn_ausdruck_größe(g32 art)
+{
+#define SYN_BYTES(FALL) ((g64)sizeof(((SYN_ausdruck_t*)0)->FALL))
+    switch (art)
+    {
+        case AST_KNOTEN_AUSDRUCK_ROUTINE: return SYN_BYTES(routine);
+        case AST_KNOTEN_AUSDRUCK_AUFRUF: return SYN_BYTES(aufruf);
+        case AST_KNOTEN_AUSDRUCK_VERTRAG: return SYN_BYTES(vertrag);
+        case AST_KNOTEN_AUSDRUCK_EINBETTEN: return SYN_BYTES(einbetten);
+        default: return SYN_BYTES(binär);
+    }
+#undef SYN_BYTES
+}
+
 SYN_knoten_t*
 syn_ausdruck(BIS_speicher_t* speicher, g32 art, SPF_spanne_t spanne)
 {
     SYN_knoten_t* erg = syn_knoten(speicher, art, AST_KNOTEN_KATEGORIE_AUSDRUCK, spanne);
-    erg->ausdruck  = speicher->Anfordern(speicher, sizeof(SYN_ausdruck_t));
-    memset(erg->ausdruck, 0, sizeof(SYN_ausdruck_t));
+    g64 größe = syn_ausdruck_größe(art);
+#ifdef SSS_GIFT
+    // Prüfbau: wer einen Fall liest, den die Art nicht hat, bekommt Unsinn statt null
+    erg->ausdruck = speicher->Anfordern(speicher, sizeof(SYN_ausdruck_t));
+    memset(erg->ausdruck, 0xDD, sizeof(SYN_ausdruck_t));
+#else
+    erg->ausdruck = speicher->Anfordern(speicher, größe);
+#endif
+    memset(erg->ausdruck, 0, (size_t)größe);
     return erg;
 }
 

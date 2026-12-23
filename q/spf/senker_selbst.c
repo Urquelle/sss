@@ -1065,7 +1065,7 @@ senker_selbst_routine(SPF_senker_t* s, const char* name)
     s->aktuelle_routine = r;
     s->aktuelle_routine_dt = NULL;
     s->aktueller_block = b->id;
-    s->ort = (SPF_zeichen_t){0};
+    s->ort = (SPF_stelle_t){0};
     return r;
 }
 

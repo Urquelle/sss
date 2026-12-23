@@ -56,6 +56,7 @@ Das Format orientiert sich an [Keep a Changelog](https://keepachangelog.com/de/1
 - **Wieland misst Text nur einmal (`sss-nlc.20`, `textvorrat.sss`):** Ein Einzelbild mit 40 Textblättern braucht in der VM 3 statt 24 ms, ohne JIT 0,17 statt 2,1 s. Der Vorrat belegt 16 KiB je `Schriftsatz`; `satz/vorrat/plätze` ändert das.
 - **`Zeichner2D` auf dem Rechner (`sss-nlc.43`):** `beispiel_snake` zeichnet ein Einzelbild im Browser in 0,17 statt 2,9 s, mit denselben Pixeln.
 - **Der Ersteller braucht weniger Speicher (`sss-nlc.38`):** Ein leeres Programm mit `std/wieland.sss` belegt als WebAssembly 1122 statt 2768 MiB und ist in der halben Zeit geprüft. Jedes `#!` gibt seinen Speicher wieder frei, und leere Felder belegen keinen mehr.
+- **Syntaxbaum mit kleineren Knoten (`sss-nlc.45`):** Ein Ausdruck belegt nur noch, was seine Art braucht (meist 80 statt 456 Byte), eine Quellstelle 64 statt 184 Byte. Ein leeres Programm mit `std/wieland.sss` braucht damit 620 statt 1122 MiB als WebAssembly und nativ 756 statt 1148 MiB.
 
 ### Behoben
 - **Seitliches Mausrad (`sss-nlc.44`):** Code-Editor, Gantt, Kerzendiagramm und Zeitleiste liefen verkehrt herum.

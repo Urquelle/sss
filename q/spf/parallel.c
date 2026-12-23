@@ -55,14 +55,6 @@ spf_parallel_meldung_klonen(BIS_speicher_t* ziel, const SPF_meldung_t* quelle)
     {
         sp.von.text = spf_parallel_text_kopieren(ziel, sp.von.text);
     }
-    if (sp.bis.quelldatei.daten != NULL && sp.bis.quelldatei.größe > 0)
-    {
-        sp.bis.quelldatei = spf_parallel_text_kopieren(ziel, sp.bis.quelldatei);
-    }
-    if (sp.bis.text.daten != NULL && sp.bis.text.größe > 0)
-    {
-        sp.bis.text = spf_parallel_text_kopieren(ziel, sp.bis.text);
-    }
 
     BIS_text_t fehler_text = spf_parallel_text_kopieren(ziel, quelle->fehler->text);
     SPF_fehler_t* f = spf_fehler_mit_schwere(ziel, fehler_text, quelle->fehler->kennung, quelle->fehler->schwere);

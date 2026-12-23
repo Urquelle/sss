@@ -163,7 +163,7 @@ struct SPF_senker_t
     g32 panik_builtin;
     g32 panik_melden;
     g32 panik_grund_melden;
-    SPF_zeichen_t ort;          // Quellstelle des gerade gesenkten Ausdrucks
+    SPF_stelle_t ort;          // Quellstelle des gerade gesenkten Ausdrucks
     SPF_quelle_zeiger_t ort_zeiger; // Zwischenspeicher der Zeilensuche
     const char* ort_quelle_daten;   // zuletzt eingetragener Quelltext
     g32 ort_quelle;                 // und seine Nummer in modul->quellen
