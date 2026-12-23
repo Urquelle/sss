@@ -314,9 +314,9 @@ Palettenvorgabe || schablone
 }
 ```
 
-- **System:** `Fenster/Systemwerte()` liefert Doppelklickzeit, Radzeilen, Textfaktor und hohen Kontrast. Die App-Schale reicht sie weiter.
+- **System:** `Fenster/Systemwerte()` liefert Doppelklickzeit, Radzeilen, Textfaktor und hohen Kontrast. Die App-Schale reicht sie weiter. (*Umgesetzt mit `sss-h38z.10`: Der Kern hält sie in `ui/system`; Doppelklick und Mausrad richten sich danach.*)
 - **Sprache:** Eine `Sprachtafel` enthält alle eingebauten Texte, Zahlenform und Wochenbeginn. Deutsch ist der Standard, Englisch liegt bei.
-- **App-Schale:** `Schließwunsch` (*umgesetzt mit `sss-h38z.5`*: Mit `Anwendungsstil/mit_schließwunsch` bleibt das Fenster offen, bis das Programm `Beenden` ruft), dazu Titel, Symbol und Mindestgröße.
+- **App-Schale:** `Schließwunsch` (*umgesetzt mit `sss-h38z.5`*: Mit `Anwendungsstil/mit_schließwunsch` bleibt das Fenster offen, bis das Programm `Beenden` ruft), dazu Titel, Symbol, Mindestgröße und Vollbild (*umgesetzt mit `sss-h38z.10`*: `SetzeTitel`, `SetzeSymbol`, `SetzeMindestgröße`, `SetzeVollbild` am `Fenster`, Vorgaben im `Anwendungsstil`).
 
 ### 6.9 Hilfsmittel und Eingabemethoden
 

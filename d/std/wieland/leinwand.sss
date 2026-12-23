@@ -233,7 +233,7 @@ BedieneAnsicht || (ui | *Wieland; id | Kennung; i | Interaktion; a | *KnotenAnsi
         wenn quer != 0,0 ∨ (ui/eingabe/umschalt ∧ rad != 0,0)
         {
             wenn quer == 0,0 { quer = 0,0 - rad. }
-            a/x = a/x - quer * RAD_SCHRITT.
+            a/x = a/x - quer * ui/RadWeg(r/breite).
         }
         sonst wenn rad != 0,0
         {

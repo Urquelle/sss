@@ -1,0 +1,117 @@
+## Prüfprogramm (t/stdlib_prüfungen.c): std/wieland, was der Benutzer im System einstellt, gilt auch hier (sss-h38z.10):
+## Doppelklickzeit und Radzeilen. Ohne Fenster.
+
+#import "std/wieland.sss".
+#import "std/grafik/software.sss".
+#import "std/prüf.sss".
+#import "std/fenster.sss".
+#import "std/mathe/rechteck.sss".
+#import "std/sammlung/liste.sss".
+#import "std/text.sss".
+
+Fläche || (ui | *Wieland; id | Kennung) -> Rechteck
+{
+    weiche ui/Vorbild(id)
+    {
+        /Etwas(r) => { ergo r. }
+        /Nichts => { ergo {}. }
+    }
+    unerreichbar.
+}
+KlickAuf || (ui | *Wieland; r | Rechteck)
+{
+    x | D32 = r/x + r/breite * 0,5.
+    y | D32 = r/y + r/höhe * 0,5.
+    ui/MausTaste(/Links; /Gedrückt; x; y).
+    ui/MausTaste(/Links; /Losgelassen; x; y).
+}
+
+DoppelBild || (ui | *Wieland; delta | D32) -> Bool
+{
+    doppelt | Bool = unwahr.
+    mit ui/Einzelbild(100,0; 60,0; 1,0; delta)
+    {
+        mit ui/Spalte({ /quer = /Anfang }) { doppelt = ui/KnopfKern(ui/Kennung(»dk«); »D«; {})/doppelt. }
+    }
+    ergo doppelt.
+}
+##* Zwei Klicks im Abstand `pause`
+Doppelt || (ui | *Wieland; pause | D32) -> Bool
+{
+    ## lange genug her, dass kein Klick von vorhin mitzählt
+    DoppelBild(ui; 9,0).
+    KlickAuf(ui; Fläche(ui; ui/Kennung(»dk«))).
+    DoppelBild(ui; 0,01).
+    KlickAuf(ui; Fläche(ui; ui/Kennung(»dk«))).
+    ergo DoppelBild(ui; pause).
+}
+
+DoppelPrüfen || (ui | *Wieland)
+{
+    PrüfeWahr(Doppelt(ui; 0,45); »Vorgabe: 500 ms wie Windows«).
+    PrüfeWahr(¬Doppelt(ui; 0,55); »danach sind es zwei Klicks«).
+    ui/system/doppelklick = 0,9.
+    PrüfeWahr(Doppelt(ui; 0,85); »langsamer eingestellt«).
+    ui/system/doppelklick = 0,2.
+    PrüfeWahr(¬Doppelt(ui; 0,3); »schneller eingestellt«).
+}
+
+RadBild || (ui | *Wieland)
+{
+    mit ui/Einzelbild(100,0; 200,0; 1,0; 0,016)
+    {
+        mit ui/Blätterbereich(ui/Kennung(»b«); { /breite = /Füllen; /höhe = /Füllen })
+        {
+            ui/Blatt({ /breite = /Punkt(20,0); /höhe = /Punkt(2000,0) }).
+        }
+    }
+}
+
+##* Wie weit eine Raste zum Benutzer hin blättert
+Raste || (ui | *Wieland) -> D32
+{
+    b | *Blätterzustand = Zustand(ui; Blätterzustand; ui/Kennung(»b«)).
+    vorher | D32 = b/y.
+    ui/MausRad(0,0; -1,0).
+    RadBild(ui).
+    RadBild(ui).
+    ergo b/y - vorher.
+}
+
+RadPrüfen || (ui | *Wieland)
+{
+    RadBild(ui).
+    ui/MausBewegt(50,0; 100,0).
+    RadBild(ui).
+    PrüfeNahe(Raste(ui); 48,0; »drei Zeilen«; 0,01).
+    ui/system/radzeilen = 5,0.
+    PrüfeNahe(Raste(ui); 80,0; »fünf Zeilen«; 0,01).
+    ui/system/radzeilen = -1,0.
+    PrüfeNahe(Raste(ui); 184,0; »eine Seite, eine Zeile bleibt stehen«; 0,01).
+    ui/system/radzeilen = 100,0.
+    PrüfeNahe(Raste(ui); 200,0; »nie mehr, als zu sehen ist«; 0,01).
+    ui/system/radzeilen = 0,0.
+    PrüfeNahe(Raste(ui); 0,0; »abgeschaltet«; 0,01).
+}
+
+Lauf || (satz | *Schriftsatz; prüfung | (*Wieland))
+{
+    ui; g |= Wieland/Neu().
+    PrüfeWahr(g == /KeinFehler; »Kern«).
+    final ui/Freigeben().
+    ui/SetzeSchriften(satz).
+    ui/palette/SetzeReduzierteBewegung(wahr).
+    prüfung(&ui).
+}
+Ausführen || () -> G32
+{
+    einheit | Softwaregrafikeinheit = Softwaregrafikeinheit/Neu().
+    final einheit/Freigeben().
+    satz; f |= Schriftsatz/Neu(&einheit).
+    PrüfeWahr(f == /KeinFehler; »Schriften«).
+    final satz/Freigeben().
+    Lauf(&satz; DoppelPrüfen).
+    Lauf(&satz; RadPrüfen).
+    #ausgabe 1618
+    ergo 0.
+}

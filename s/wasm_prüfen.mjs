@@ -43,6 +43,7 @@ const andersAlsNativ = {
     dateisystem: /\n\nErgebnis: 1\n/, // Dateien lassen sich nicht anlegen
     fenster: ohneFenster,
     fenster_teil: ohneFenster,
+    fenster_werte: ohneFenster,
     snake: ohneFenster,
     wieland_agent: ohneFenster,
     wieland_aufgaben: ohneFenster,

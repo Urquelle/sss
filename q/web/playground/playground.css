@@ -160,6 +160,7 @@ button.problem.meldung-fehler, button.problem.meldung-warnung, button.problem.me
     font-size: 0.8rem;
 }
 .fenster > header span { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.fenster > header .fenstersymbol { width: 1rem; height: 1rem; }
 .fenster > header button { padding: 0 0.5rem; border-color: transparent; line-height: 1.5; }
 .fenster > header button:hover { border-color: var(--rand); }
 /* Kein Rand: die Größe der Fläche ist die des Fensters */

@@ -99,6 +99,11 @@ when nothing is pending.
 | `ZwischenablageSchreiben(text)` | put UTF-8 text on the clipboard; returns `Fehler` |
 | `Fenster/SystemFarbschema()` | `/Hell`, `/Dunkel` or `/Unbekannt`, no window needed |
 | `Fenster/ReduzierteBewegung()` | `wahr` if the user turned animations off, no window needed |
+| `Fenster/Systemwerte()` | what else the user has set up: `doppelklick`, `radzeilen`, `textfaktor`, `hoher_kontrast`; no window needed |
+| `SetzeTitel(titel)` | change the title; returns `Fehler` |
+| `SetzeSymbol(&bild)` | icon of the title bar and task bar, up to 256 by 256 pixels with alpha; returns `Fehler` |
+| `SetzeMindestgröße(breite; höhe)` | the user cannot make the client area smaller than this; 0 removes the limit |
+| `SetzeVollbild(an)`, `IstVollbild()` | fill the whole screen without a title bar, or go back to the old size and place |
 | `Zeige(&bild)` | show the image, stretched with nearest neighbour; returns `Fehler` |
 | `ZeigeTeil(&bild; { /x = 0; /y = 0; /breite = 64; /höhe = 64 })` | like `Zeige`, when only this part has changed since the last call: copies and draws nothing else. An image of another size counts as a whole |
 | `Oberfläche()` | the operating system handle (`Oberflächenkennung`) |
@@ -189,3 +194,19 @@ Windows; on X11 only GTK settings, `GTK_THEME` or `settings.ini`, otherwise `/Un
 `Fenster/ReduzierteBewegung()` is `wahr` if animations are off in Windows; on X11 it is always
 `unwahr`. In the browser both follow the media queries `prefers-color-scheme` and
 `prefers-reduced-motion`.
+
+`Fenster/Systemwerte()` returns the rest in one record. A field keeps the default of Windows if the system does not
+tell:
+
+| Field | Meaning | Source |
+|---|---|---|
+| `doppelklick` | seconds between the clicks of a double click (`0,5`) | Windows; on X11 the GTK setting |
+| `radzeilen` | lines per notch of the mouse wheel (`3,0`); negative means a whole page | Windows |
+| `textfaktor` | enlargement of text (`1,0` to `2,25`), separate from the screen scale | Windows, browser |
+| `hoher_kontrast` | the user needs strong contrasts | Windows, browser (`prefers-contrast`), GTK theme name |
+
+The user can change these while the program runs, so ask again when the window regains focus.
+
+**Full screen.** In the browser `SetzeVollbild(wahr)` only works shortly after user input, and Escape leaves it;
+`IstVollbild()` follows. The page decides how large the window is there, so `SetzeMindestgröße` has no effect.
+`d/beispiel_fenster_werte.sss` shows all of this.

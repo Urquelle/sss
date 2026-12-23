@@ -103,6 +103,20 @@ Farbschema || variante
     Dunkel.
 }
 
+##* Was der Benutzer im System eingestellt hat; `{}` sind die Vorgaben von Windows. Bei einer Vorgabe
+##* bleibt es auch, wenn das System eine Angabe nicht verrät.
+Systemwerte || schablone
+{
+    ##* So viele Sekunden dürfen zwischen den Klicks eines Doppelklicks liegen
+    doppelklick    | D32 = 0,5.
+    ##* So viele Zeilen blättert eine Raste des Mausrads; negativ: eine ganze Seite
+    radzeilen      | D32 = 3,0.
+    ##* Vergrößerung von Text (`1,0` bis `2,25`), unabhängig von der Skalierung des Bildschirms
+    textfaktor     | D32 = 1,0.
+    ##* Der Benutzer braucht starke Kontraste
+    hoher_kontrast | Bool.
+}
+
 ##* Gedrückter oder losgelassener Mausknopf an der Stelle des Zeigers
 Mausereignis || schablone
 {
@@ -190,6 +204,11 @@ FensterZustand || schablone
     ersatz      | N32.            ## erste Hälfte eines UTF-16-Ersatzpaars
     knöpfe      | N32.            ## gehaltene Mausknöpfe, ein Bit je Knopf
     offen       | Bool.
+    sichtbar    | Bool.
+    vollbild    | Bool.
+    lage        | [11]N32.        ## Windows: Stelle und Größe vor dem Vollbild (WINDOWPLACEMENT)
+    symbol      | Option[[*]N8].  ## Windows: HICON, gehört dem Fenster
+    mindest_breite, mindest_höhe | N64.  ## 0: ohne Grenze
 }
 
 ##* Ein Fenster; `f/Freigeben()` schließt es. Eine Kopie meint dasselbe Fenster.
@@ -228,6 +247,7 @@ impl Fenster
                 z/bild = Liste[Farbe]/Neu(wirt).
                 z/skaliert = Liste[N32]/Neu(wirt).
                 z/offen = wahr.
+                z/sichtbar = sichtbarkeit == /Sichtbar.
                 geöffnet | Fehler = FensterOsÖffnen(z; titel; breite; höhe; sichtbarkeit).
                 wenn geöffnet/IstNio()
                 {
@@ -433,6 +453,84 @@ impl Fenster
     ReduzierteBewegung || () -> Bool
     {
         ergo FensterOsReduzierteBewegung().
+    }
+
+    ##* Doppelklickzeit, Radzeilen, Textfaktor und hoher Kontrast, wie der Benutzer sie eingestellt hat. Sie können sich
+    ##* ändern, während das Programm läuft: am besten neu fragen, wenn das Fenster den Fokus bekommt.
+    ##* X11 kennt die Doppelklickzeit und den Kontrast aus den Einstellungen von GTK, der Browser Textfaktor und Kontrast.
+    Systemwerte || () -> Systemwerte
+    {
+        ergo FensterOsSystemwerte().
+    }
+
+    ##* Ändert den Titel. Fehler: `UngültigesArgument` (kein Fenster oder ein Nullbyte im Titel), `UngültigesFormat`,
+    ##* `KeinSpeicher`, `System`
+    SetzeTitel || (*ego; titel | Text) -> Fehler
+    {
+        weiche ego/zustand
+        {
+            /Nichts   => { ergo /UngültigesArgument. }
+            /Etwas(z) => { ergo FensterOsSetzeTitel(z; titel). }
+        }
+        ergo /UngültigesArgument.
+    }
+
+    ##* Setzt das Symbol in Titelleiste und Taskleiste; das System verkleinert es. Gut sind quadratische Bilder ab
+    ##* 32 Pixeln mit durchsichtigem Rand. Das Fenster behält eine Kopie.
+    ##* Fehler: `UngültigeGröße` (leer oder eine Seite über 256 Pixel), `UngültigesArgument` (kein Fenster),
+    ##* `KeinSpeicher`, `System`
+    SetzeSymbol || (*ego; bild | *Bild) -> Fehler
+    {
+        wenn bild/breite == 0 ∨ bild/höhe == 0 ∨ bild/breite > 256 ∨ bild/höhe > 256 { ergo /UngültigeGröße. }
+        weiche ego/zustand
+        {
+            /Nichts   => { ergo /UngültigesArgument. }
+            /Etwas(z) => { ergo FensterOsSetzeSymbol(z; bild). }
+        }
+        ergo /UngültigesArgument.
+    }
+
+    ##* Kleiner als `breite` mal `höhe` Pixel (die Fläche, ohne Rahmen) lässt sich das Fenster nicht ziehen; 0 hebt die
+    ##* Grenze auf. Ein schon kleineres Fenster behält seine Größe. Im Browser bestimmt die Seite, wie groß es ist.
+    SetzeMindestgröße || (*ego; breite | N64; höhe | N64)
+    {
+        weiche ego/zustand
+        {
+            /Nichts   => {}
+            /Etwas(z) =>
+            {
+                z/mindest_breite = Min(breite; BILD_SEITE_MAX).
+                z/mindest_höhe = Min(höhe; BILD_SEITE_MAX).
+                FensterOsMindestgröße(z).
+            }
+        }
+    }
+
+    ##* Lässt das Fenster den ganzen Bildschirm füllen, ohne Titelleiste, oder stellt die alte Größe wieder her.
+    ##* `GrößeGeändert` folgt. Im Browser geht es nur kurz nach einer Eingabe, und Escape beendet es.
+    SetzeVollbild || (*ego; an | Bool)
+    {
+        weiche ego/zustand
+        {
+            /Nichts   => {}
+            /Etwas(z) =>
+            {
+                wenn an == z/vollbild { ergo. }
+                z/vollbild = an.
+                FensterOsVollbild(z).
+            }
+        }
+    }
+
+    ##* Ob das Fenster den ganzen Bildschirm füllen soll (`SetzeVollbild`)
+    IstVollbild || (*ego) -> Bool
+    {
+        weiche ego/zustand
+        {
+            /Nichts   => { ergo unwahr. }
+            /Etwas(z) => { ergo z/vollbild. }
+        }
+        ergo unwahr.
     }
 
     ##* Größe der Fensterfläche in Pixeln

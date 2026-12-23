@@ -563,7 +563,7 @@ impl Wieland
         wenn aktiv ∧ i/schwebt ∧ z/blätter_max > 0,0
         {
             *; rad |= ego/NimmRad(id).
-            z/blätter_stelle = Begrenze(z/blätter_stelle - rad * RAD_SCHRITT; 0,0; z/blätter_max).
+            z/blätter_stelle = Begrenze(z/blätter_stelle - rad * ego/RadWeg(D32(zeilen) * lh; lh); 0,0; z/blätter_max).
         }
         druck | Bool = aktiv ∧ ego/eingabe/drücke_links > 0 ∧ i/schwebt.
         wenn druck ∨ (aktiv ∧ i/gedrückt)

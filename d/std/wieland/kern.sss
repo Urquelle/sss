@@ -412,7 +412,7 @@ Blätterzustand || schablone
     rnl | Bool.
 }
 
-## Rastenweite des Mausrads in Punkten
+## So weit blättert eine Raste des Mausrads in Punkten, wenn das System drei Zeilen vorgibt; auch der Schritt einer Pfeiltaste
 RAD_SCHRITT || 48,0.
 ## So lange läuft ein Schritt des Mausrads oder der Tastatur aus, in Sekunden
 DAUER_BLÄTTERN || 0,14.
@@ -426,8 +426,6 @@ KURZINFO_VERZÖGERUNG || 0,5.
 GRIFF_SCHRITT || 16,0.
 ## Pixel, ab denen ein gedrückter Zeiger zieht
 ZIEH_SCHWELLE || 3,0.
-## Zeit für einen Doppelklick in Sekunden
-DOPPELKLICK_ZEIT || 0,4.
 
 ## Der Abstand der Kurzinfo zu ihrem Ziel in Punkten und ihre Kennung
 KURZINFO_LÜCKE || 6,0.
@@ -632,6 +630,8 @@ Wieland || schablone
     zeichner | Zeichner.
     ##* Die Schriften; ohne sie gibt es keinen Text (`SetzeSchriften`)
     schriften | Option[*Schriftsatz].
+    ##* Doppelklickzeit und Radzeilen, wie der Benutzer sie im System eingestellt hat; `WielandAnwendung` hält sie aktuell
+    system | Systemwerte.
     ##* Größe des Ziels in physischen Pixeln
     px_breite, px_höhe | D32.
 
@@ -1146,6 +1146,14 @@ impl Wieland
         ergo &ego/wünsche.
     }
 
+    ##* Wie weit eine Raste des Mausrads blättert, wenn `sicht` zu sehen ist: so viele Zeilen der Höhe `zeile`, wie im
+    ##* System eingestellt, oder eine Seite. In Zeilen statt in Punkten rechnet, wer `zeile` 1 gibt.
+    RadWeg || (*ego; sicht | D32; zeile | D32 = 16,0) -> D32
+    {
+        wenn ego/system/radzeilen < 0,0 { ergo Max(sicht - zeile; sicht * 0,5). }
+        ergo Min(ego/system/radzeilen * zeile; Max(sicht; zeile)).
+    }
+
     ##* Eine laufende Animation oder ein Übergang braucht das nächste Einzelbild sofort
     Animiert || (*ego)
     {
@@ -1439,7 +1447,7 @@ impl Wieland
             wenn ego/aktiv != 0 ∧ ego/aktiv == ego/schwebt ∧ ego/aktiv_nr == ego/schwebt_nr
             {
                 ego/klick = ego/aktiv.
-                wenn ego/letzter_klick == ego/aktiv ∧ ego/klick_nr == ego/aktiv_nr ∧ ego/zeit - ego/letzter_klick_zeit <= D64(DOPPELKLICK_ZEIT)
+                wenn ego/letzter_klick == ego/aktiv ∧ ego/klick_nr == ego/aktiv_nr ∧ ego/zeit - ego/letzter_klick_zeit <= D64(ego/system/doppelklick)
                 {
                     ego/doppelklick = ego/aktiv.
                     ego/letzter_klick = 0.
@@ -1516,13 +1524,13 @@ impl Wieland
                 ego/rad_ziel = t/kennung.
                 seitlich | D32 = weg.
                 wenn s/rnl { seitlich = -weg. }
-                ego/BlättereWeich(s; /Waagerecht; seitlich * RAD_SCHRITT).
+                ego/BlättereWeich(s; /Waagerecht; seitlich * ego/RadWeg(s/sicht_b)).
                 ergo wahr.
             }
             wenn achse == /Senkrecht ∧ s/max > 0,0
             {
                 ego/rad_ziel = t/kennung.
-                ego/BlättereWeich(s; /Senkrecht; weg * RAD_SCHRITT).
+                ego/BlättereWeich(s; /Senkrecht; weg * ego/RadWeg(s/sicht_h)).
                 ergo wahr.
             }
         }

@@ -813,7 +813,7 @@ impl Wieland
                 sicht/bis = sicht/bis - weg.
                 z/fährt = unwahr.
             }
-            sonst wenn rad != 0,0 ∧ voll ∧ my >= p/y ∧ ¬ego/eingabe/strg { sicht/y = sicht/y - rad * RAD_SCHRITT. }
+            sonst wenn rad != 0,0 ∧ voll ∧ my >= p/y ∧ ¬ego/eingabe/strg { sicht/y = sicht/y - rad * ego/RadWeg(lauf/sicht_h). }
             sonst wenn rad != 0,0
             {
                 basis | D64 = 1,18.

@@ -51,6 +51,8 @@ PrüfeUriListe || ()
         ReleaseDC    || (hwnd | Option[[*]N8]; dc | [*]N8) -> G32.
         GetCursor    || () -> N64.
         LoadCursorW  || (programm | N64; kennung | N64) -> N64.
+        GetWindowTextW || (hwnd | [*]N8; puffer | [*]N16; platz | G32) -> G32.
+        IsWindowVisible || (hwnd | [*]N8) -> G32.
     }
 
     Zeichnung || fremd »gdi32«
@@ -316,6 +318,57 @@ PrüfeUriListe || ()
         Fenster/ReduzierteBewegung().
     }
 
+    ## Titel, Symbol, Mindestgröße, Vollbild und die Werte des Systems
+    PrüfeFensterwerte || (hwnd | [*]N8; f | *Fenster)
+    {
+        puffer | [64]N16 = {}.
+        PrüfeWahr(f/SetzeTitel(»Grüße – neu«)/IstIo()).
+        PrüfeGleich(Prüfer/GetWindowTextW(hwnd; puffer/daten; 64); 11).
+        PrüfeGleich(puffer[2]; 252).
+        PrüfeWahr(f/SetzeTitel(»a\0b«) == /UngültigesArgument).
+        PrüfeGleich(Prüfer/GetWindowTextW(hwnd; puffer/daten; 64); 11).
+
+        ## WM_GETICON: beide Größen sind gesetzt, ein zweites Symbol ersetzt das erste
+        b | Bild = Bild/Neu(33; 20).
+        final b/Freigeben().
+        b/Fülle(Farbe/Rgb(200; 20; 30)).
+        PrüfeWahr(f/SetzeSymbol(&b)/IstIo()).
+        erstes | G64 = Prüfer/SendMessageW(hwnd; 127; 1; 0).
+        PrüfeWahr(erstes != 0).
+        PrüfeWahr(f/SetzeSymbol(&b)/IstIo()).
+        PrüfeWahr(Prüfer/SendMessageW(hwnd; 127; 0; 0) != 0).
+        zu_groß | Bild = Bild/Neu(257; 1).
+        final zu_groß/Freigeben().
+        PrüfeWahr(f/SetzeSymbol(&zu_groß) == /UngültigeGröße).
+
+        ## Kleiner als die Mindestgröße geht nicht; ohne Grenze wieder
+        Prüfer/SetWindowPos(hwnd; /Nichts; 0; 0; 700; 600; 22).
+        f/SetzeMindestgröße(420; 310).
+        Prüfer/SetWindowPos(hwnd; /Nichts; 0; 0; 200; 150; 22).
+        breite; höhe |= f/Größe().
+        PrüfeGleich(breite; 420).
+        PrüfeGleich(höhe; 310).
+
+        ## Vollbild und zurück; das Fenster bleibt dabei unsichtbar
+        PrüfeWahr(¬f/IstVollbild()).
+        f/SetzeVollbild(wahr).
+        f/SetzeVollbild(wahr).
+        PrüfeWahr(f/IstVollbild()).
+        voll_breite; voll_höhe |= f/Größe().
+        PrüfeWahr(voll_breite >= 640 ∧ voll_höhe >= 480).
+        f/SetzeVollbild(unwahr).
+        PrüfeWahr(¬f/IstVollbild()).
+        breite; höhe = f/Größe().
+        PrüfeGleich(breite; 420).
+        PrüfeGleich(höhe; 310).
+        PrüfeGleich(Prüfer/IsWindowVisible(hwnd); 0).
+        f/SetzeMindestgröße(0; 0).
+        Prüfer/SetWindowPos(hwnd; /Nichts; 0; 0; 400; 300; 22).
+        breite; höhe = f/Größe().
+        PrüfeWahr(breite < 420 ∧ höhe < 310).
+        Leeren(f).
+    }
+
     ## Eine Ablage wie vom Explorer: DROPFILES (Stelle, Breitzeichen), die Pfade und am Ende ein leerer.
     ## Ein leerer `zweiter` fehlt, ein leerer `erster` ebenso.
     BaueAblage || (erster | Text; zweiter | Text; x | G32; y | G32) -> N64
@@ -489,6 +542,7 @@ PrüfeUriListe || ()
             {
                 PrüfeFenster(hwnd; &f).
                 PrüfeErweiterungen(hwnd; &f).
+                PrüfeFensterwerte(hwnd; &f).
                 PrüfeAblage(hwnd; &f).
                 PrüfeAnzeige(hwnd; &f).
             }
@@ -1202,6 +1256,74 @@ sonst #wenn BETRIEBSSYSTEM == /Linux
         schema | Farbschema = Fenster/SystemFarbschema().
         PrüfeWahr(schema == /Hell ∨ schema == /Dunkel ∨ schema == /Unbekannt).
         PrüfeWahr(¬Fenster/ReduzierteBewegung()).
+        PrüfeWahr(X11Enthält(»HighContrastInverse«; »highcontrast«)).
+        PrüfeWahr(¬X11Enthält(»Adwaita«; »highcontrast«)).
+    }
+
+    ## Eine Eigenschaft des Fensters zurücklesen: das Wort `stelle` (Format 32) oder das Byte (Format 8), 0 ohne
+    Eigenschaft || (z | *Ziel; s | *X11Sitzung; name | N64; stelle | N64) -> (zahl | N64 = 0; anzahl | N64 = 0)
+    {
+        art | N64 = 0.
+        format | G32 = 0.
+        anzahl | N64 = 0.
+        rest | N64 = 0.
+        daten | Option[[*]N8] = /Nichts.
+        s/f/eigenschaft_holen(s/anzeige; z/fenster; name; 0; 100000; 0; 0; &art; &format; &anzahl; &rest; &daten).
+        zahl | N64 = 0.
+        weiche daten
+        {
+            /Nichts   => {}
+            /Etwas(d) =>
+            {
+                wenn stelle < anzahl
+                {
+                    wenn format == 32
+                    {
+                        roh | []N8 = { /daten = d; /länge = anzahl * 8 }.
+                        zahl = LeseWert(N64; roh; stelle * 8).
+                    }
+                    sonst { zahl = N64(d[stelle]). }
+                }
+                s/f/befreie(d).
+            }
+        }
+        ergo zahl; anzahl.
+    }
+
+    ## Titel, Symbol, Mindestgröße und Vollbild stehen in den Eigenschaften des Fensters
+    PrüfeFensterwerte || (z | *Ziel; f | *Fenster; s | *X11Sitzung)
+    {
+        PrüfeWahr(f/SetzeTitel(»Grün«)/IstIo()).
+        ü; länge |= Eigenschaft(z; s; s/name_neu; 2).
+        PrüfeGleich(ü; 195).
+        PrüfeGleich(länge; 5).
+        PrüfeWahr(f/SetzeTitel(»a\0b«) == /UngültigesArgument).
+
+        b | Bild = Bild/Neu(3; 2).
+        final b/Freigeben().
+        b/Fülle(Farbe/Rgb(1; 2; 3)).
+        PrüfeWahr(f/SetzeSymbol(&b)/IstIo()).
+        breite; worte |= Eigenschaft(z; s; s/symbol; 0).
+        PrüfeGleich(breite; 3).
+        PrüfeGleich(worte; 8).
+        pixel; * |= Eigenschaft(z; s; s/symbol; 7).
+        ## Xlib erweitert das Vorzeichen der 32 Bit
+        PrüfeGleich(pixel % 4294967296; 4278256131).   ## 0xFF010203
+
+        f/SetzeMindestgröße(120; 80).
+        merkmale; * |= Eigenschaft(z; s; 40; 0).
+        kleinste; * |= Eigenschaft(z; s; 40; 6).
+        PrüfeGleich(merkmale; 16).
+        PrüfeGleich(kleinste; 80).
+        f/SetzeMindestgröße(0; 0).
+        merkmale; * = Eigenschaft(z; s; 40; 0).
+        PrüfeGleich(merkmale; 0).
+
+        ## Ohne Fensterverwalter geschieht nichts, außer dass das Fenster den Wunsch kennt
+        f/SetzeVollbild(wahr).
+        PrüfeWahr(f/IstVollbild()).
+        f/SetzeVollbild(unwahr).
+        PrüfeWahr(¬f/IstVollbild()).
     }
 
     PrüfeFenster || (z | *Ziel; f | *Fenster)
@@ -1247,6 +1369,7 @@ sonst #wenn BETRIEBSSYSTEM == /Linux
             /Nichts => { Panik(»keine Sitzung«). }
             /Etwas(s) =>
             {
+                PrüfeFensterwerte(z; f; s).
                 PrüfeAblageSchweben(z; f; s).
                 PrüfeAblageLegen(z; f; s).
             }
@@ -1395,6 +1518,14 @@ sonst
 Ausführen || () -> G32
 {
     PrüfeUriListe().
+    werte | Systemwerte = Fenster/Systemwerte().
+    PrüfeWahr(werte/doppelklick >= 0,05 ∧ werte/doppelklick <= 5,0).
+    PrüfeWahr(werte/textfaktor >= 1,0 ∧ werte/textfaktor <= 2,25).
+    PrüfeWahr(werte/radzeilen >= -1,0).
+    ohne | Fenster = {}.
+    PrüfeWahr(ohne/SetzeTitel(»x«) == /UngültigesArgument).
+    ohne/SetzeVollbild(wahr).
+    PrüfeWahr(¬ohne/IstVollbild()).
     Hauptteil().
     AusgabeZeile(»1618«).
     ergo 0.

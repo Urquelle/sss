@@ -796,7 +796,7 @@ impl Wieland
         }
 
         ## Druck: das nächste Ereignis nehmen oder eins setzen; der Doppelklick kommt mit dem Loslassen
-        wenn i/doppelt ∧ nächstes >= 0 ∧ ¬stil/ohne_entfernen ∧ ¬(z/hat_gesetzt ∧ ego/zeit - z/gesetzt_um < D64(DOPPELKLICK_ZEIT))
+        wenn i/doppelt ∧ nächstes >= 0 ∧ ¬stil/ohne_entfernen ∧ ¬(z/hat_gesetzt ∧ ego/zeit - z/gesetzt_um < D64(ego/system/doppelklick))
         {
             EreignisLöschen(zeiten; anzahl; N64(nächstes)).
             erg/entfernt = nächstes.

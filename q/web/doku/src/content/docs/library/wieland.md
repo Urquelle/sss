@@ -810,14 +810,14 @@ it, carries out the wishes of the core (pointer shape, writing and reading the c
 and then sleeps in `WarteAufEreignisBis` until an event arrives or the core needs the next frame: with nothing moving the
 application uses no processor time, and while something animates it runs at about 60 frames a second. A frame that
 equals the one on the screen is not rasterized again. Every window event goes into the core; a size change, minimizing
-and a change of the screen scale follow the events, and the system's color scheme and reduced-motion setting apply at
-start and again when the window regains focus (`/modus = /Etwas(/Dunkel)` in the `Anwendungsstil` fixes the mode).
+and a change of the screen scale follow the events, and the system's color scheme, reduced-motion setting,
+double-click time and wheel lines apply at start and again when the window regains focus (`/modus = /Etwas(/Dunkel)` in the `Anwendungsstil` fixes the mode).
 
 | Method | Meaning |
 |---|---|
-| `Neu(stil)` | Opens the window and sets everything up. `Anwendungsstil`: `titel`, `breite`, `höhe`, `sichtbar`, `software`, `modus`, `akzent`, `mit_schließwunsch`. On Windows a visible window draws on the graphics card (D3D12) and falls back to the CPU; an invisible one (`sichtbar = unwahr`) always draws on the CPU |
+| `Neu(stil)` | Opens the window and sets everything up. `Anwendungsstil`: `titel`, `breite`, `höhe`, `sichtbar`, `software`, `modus`, `akzent`, `mit_schließwunsch`, `mindest_breite` and `mindest_höhe` (in points), `symbol`, `vollbild`. On Windows a visible window draws on the graphics card (D3D12) and falls back to the CPU; an invisible one (`sichtbar = unwahr`) always draws on the CPU |
 | `NächstesEinzelbild()` | Finishes, draws and shows the open frame, sleeps, begins the next. `unwahr` when the user closes the window, after `Beenden` or after `Freigeben` |
-| `Ui()`, `Fenster()` | The core to build in and the window (title, size, clipboard) |
+| `Ui()`, `Fenster()` | The core to build in and the window: `app/Fenster()/SetzeTitel(»letter.txt«)`, `SetzeVollbild`, size, clipboard |
 | `Grafikart()` | `/D3D12`, `/Software`, or `/Keine` after `Freigeben` |
 | `LetzterFehler()` | The latest error of drawing, showing or resizing; the application keeps running |
 | `Schließwunsch()` | With `/mit_schließwunsch = wahr` the window stays open when the user wants to close it, and this is `wahr` in that one frame. Ask about unsaved changes, then call `Beenden` |

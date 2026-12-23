@@ -198,6 +198,13 @@ Ausführen || () -> G32
     breite; höhe |= f/Größe().
     AusgabeZeile(»offen {} {} {} {}«; breite; höhe; f/Skalierung(); Fenster/SystemFarbschema() == /Dunkel).
     f/SetzeZeiger(/Hand).
+    w | Systemwerte = Fenster/Systemwerte().
+    AusgabeZeile(»system {} {} {} {}«; w/doppelklick; w/radzeilen; w/textfaktor; w/hoher_kontrast).
+    AusgabeZeile(»titel {} {}«; f/SetzeTitel(»Neuer Titel ß«)/IstIo(); f/SetzeTitel(»a\\0b«)/IstIo()).
+    symbol | Bild = Bild/Neu(2; 1; Farbe/Rgb(7; 8; 9)).
+    final symbol/Freigeben().
+    AusgabeZeile(»symbol {}«; f/SetzeSymbol(&symbol)/IstIo()).
+    f/SetzeVollbild(wahr).
 
     e | Ereignis = {}.
     AusgabeZeile(»nichts {}«; f/WarteAufEreignisBis(&e; Dauer/AusMillisekunden(30))).
@@ -231,6 +238,8 @@ async function mitSeite(quelle, fläche, abBild, ablauf, optionen = []) {
     const später = (n) => setTimeout(() => wirt.empfange(n));
     const wirt = new FensterWirt({
         dunkel: true,
+        textfaktor: 1.5,
+        hoherKontrast: true,
         sende(n) {
             if (n.was !== 'bild') nachrichten.push(n);
             if (n.was === 'öffnen') später({ was: 'offen', fenster: n.fenster, ...fläche });
@@ -277,7 +286,7 @@ for (const modus of ['debug', 'schnell']) {
         await pause();
         ereignis(E.SCHLIESSEN);
     }, ['--modus', modus]);
-    const erwartet = ['offen 30 20 1,5 wahr', 'nichts unwahr', 'fokus wahr', 'bewegt 10 -10', 'knopf wahr wahr 10 -10',
+    const erwartet = ['offen 30 20 1,5 wahr', 'system 0,5 3 1,5 wahr', 'titel wahr unwahr', 'symbol wahr', 'nichts unwahr', 'fokus wahr', 'bewegt 10 -10', 'knopf wahr wahr 10 -10',
         'text 128578', 'rad 0 -1,5', 'taste wahr wahr unwahr', 'ablage wahr [vom Browser]', 'taste wahr wahr wahr',
         'ablage wahr [eins\nzwei]', 'taste unwahr wahr unwahr', 'geschrieben wahr', 'skalierung 2', 'größe 80 90',
         'darüber 3 4', 'abgelegt 5 6 2', '/ablage/1/Größe.txt wahr [Hallo ∧]', '/ablage/2/a_b wahr []', 'verlassen',
@@ -289,6 +298,9 @@ for (const modus of ['debug', 'schnell']) {
         && pixel.subarray(-4).join() === '1,2,3,255', JSON.stringify(l.bilder[0]));
     prüfe(`Nachrichten an die Seite (${modus})`, JSON.stringify(l.nachrichten) === JSON.stringify([
         { fenster: 1, was: 'öffnen', titel: 'Prüfung äß', breite: 40, höhe: 20 }, { fenster: 1, was: 'zeiger', form: 1 },
+        { fenster: 1, was: 'titel', titel: 'Neuer Titel ß' },
+        { fenster: 1, was: 'symbol', breite: 2, höhe: 1, pixel: Uint8ClampedArray.of(7, 8, 9, 255, 7, 8, 9, 255) },
+        { fenster: 1, was: 'vollbild', an: true },
         { was: 'ablage_lesen' }, { was: 'ablage_schreiben', text: 'Größe ∧ 🙂' }, { fenster: 1, was: 'schließen' }]),
         JSON.stringify(l.nachrichten));
 }

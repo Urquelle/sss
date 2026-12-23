@@ -65,6 +65,12 @@ Anwendungsstil || schablone
     ##* `wahr`: Will der Benutzer das Fenster schließen, bleibt es offen, und das Programm entscheidet
     ##* (`WielandAnwendung/Schließwunsch`), etwa nach der Rückfrage »Änderungen speichern?«
     mit_schließwunsch | Bool.
+    ##* Kleiner lässt sich das Fenster nicht ziehen (0: ohne Grenze); in Punkten wie die Oberfläche, nicht in Pixeln
+    mindest_breite, mindest_höhe | N64.
+    ##* Symbol in Titelleiste und Taskleiste (`Fenster/SetzeSymbol`); gebraucht wird es nur, bis `Neu` zurückkehrt
+    symbol    | Option[*Bild].
+    ##* `wahr` öffnet das Fenster im Vollbild (`Fenster/SetzeVollbild`)
+    vollbild  | Bool.
 }
 
 ## Alles, was die Anwendung hält; liegt fest im Speicher, `WielandAnwendung` ist nur der Verweis darauf
@@ -98,6 +104,8 @@ AnwendungsZustand || schablone
     ## Größe der Oberfläche in Pixeln und Skalierung, wie die Ereignisse des Fensters sie zuletzt meldeten
     px_breite, px_höhe | N64.
     skalierung  | D32.
+    ## Kleinste Größe des Fensters in Punkten
+    mindest_breite, mindest_höhe | N64.
     ## Zustand der Schleife
     erstes      | Bool.
     eile        | Bool.
@@ -226,6 +234,7 @@ impl AnwendungsZustand
         ego/ui/palette = Palette/Neu(modus; stil/akzent).
         ego/bewegung = Fenster/ReduzierteBewegung().
         ego/ui/palette/SetzeReduzierteBewegung(ego/bewegung).
+        ego/ui/system = Fenster/Systemwerte().
 
         ego/mit_schließwunsch = stil/mit_schließwunsch.
         ego/uhr = Uhr/Starten().
@@ -237,7 +246,24 @@ impl AnwendungsZustand
         ego/px_höhe = höhe.
         ego/minimiert = ego/px_breite == 0 ∨ ego/px_höhe == 0.
         ego/skalierung = ego/fenster/Skalierung().
+        ego/mindest_breite = stil/mindest_breite.
+        ego/mindest_höhe = stil/mindest_höhe.
+        ego/Begrenzen().
+        weiche stil/symbol
+        {
+            ## ohne Symbol geht es auch
+            /Etwas(b) => { ego/fenster/SetzeSymbol(b). }
+            /Nichts => {}
+        }
+        wenn stil/vollbild { ego/fenster/SetzeVollbild(wahr). }
         ergo /KeinFehler.
+    }
+
+    ## Die kleinste Größe des Fensters in Pixeln folgt der Skalierung
+    Begrenzen || (*ego)
+    {
+        wenn ego/mindest_breite == 0 ∧ ego/mindest_höhe == 0 { ergo. }
+        ego/fenster/SetzeMindestgröße(N64(D32(ego/mindest_breite) * ego/skalierung); N64(D32(ego/mindest_höhe) * ego/skalierung)).
     }
 
     ## Gibt alles zurück, auch nach einem Fehler in `Einrichten`
@@ -256,7 +282,7 @@ impl AnwendungsZustand
         wenn ego/hat_fenster { ego/fenster/Freigeben(). ego/hat_fenster = unwahr. }
     }
 
-    ## Das System hat vielleicht Farbschema oder Bewegung geändert (beim Zurückkehren zum Fenster)
+    ## Der Benutzer hat vielleicht etwas im System umgestellt (beim Zurückkehren zum Fenster)
     SystemPrüfen || (*ego)
     {
         schema | Farbschema = Fenster/SystemFarbschema().
@@ -275,6 +301,7 @@ impl AnwendungsZustand
             ego/bewegung = bewegung.
             ego/ui/palette/SetzeReduzierteBewegung(bewegung).
         }
+        ego/ui/system = Fenster/Systemwerte().
     }
 
     ## Das Fenster hat eine neue Größe; minimiert ist sie 0 mal 0 und es wird nichts gezeichnet
@@ -297,7 +324,7 @@ impl AnwendungsZustand
             /GrößeGeändert { /breite = b; /höhe = h } => { ego/NeueGröße(b; h). }
             /SkalierungGeändert(s) =>
             {
-                wenn s > 0,0 { ego/skalierung = s. }
+                wenn s > 0,0 { ego/skalierung = s. ego/Begrenzen(). }
                 ego/ui/Ereignis(*e).
             }
             /Fokus(da) =>
@@ -565,7 +592,8 @@ impl WielandAnwendung
         unerreichbar.
     }
 
-    ##* Das Fenster der Anwendung, etwa für Titel oder Größe
+    ##* Das Fenster der Anwendung, etwa für Titel, Vollbild oder Größe:
+    ##* `app/Fenster()/SetzeTitel(»Brief.txt – Editor«)`
     Fenster || (*ego) -> *Fenster
     {
         weiche ego/zustand

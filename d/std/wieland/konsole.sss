@@ -709,7 +709,7 @@ impl Wieland
                 *; rad |= ego/NimmRad(vid).
                 wenn rad != 0,0
                 {
-                    z/oben -= rad * 3,0.
+                    z/oben -= rad * ego/RadWeg(seite; 1,0).
                     z/folgen = z/oben >= max_oben - 0,5.
                 }
             }
@@ -1357,7 +1357,7 @@ impl Wieland
             wenn lr/schwebt ∧ max_sy > 0,0
             {
                 *; rad |= ego/NimmRad(lid).
-                z/sy = Begrenze(z/sy - rad * lh * 3,0; 0,0; max_sy).
+                z/sy = Begrenze(z/sy - rad * ego/RadWeg(sicht_h; lh); 0,0; max_sy).
                 wenn rad > 0,0 { z/folgen = unwahr. }
                 sonst wenn rad < 0,0 ∧ z/sy >= max_sy - 1,0 { z/folgen = wahr. }
             }
@@ -1984,7 +1984,7 @@ impl Wieland
         wenn lr/schwebt ∧ max_oben > 0,0
         {
             *; rad |= ego/NimmRad(lid).
-            z/pos = Begrenze(z/pos - D64(rad) * 3,0; 0,0; max_oben).
+            z/pos = Begrenze(z/pos - D64(rad * ego/RadWeg(D32(zeilen); 1,0)); 0,0; max_oben).
         }
 
         ## Programmatisches GeheZu

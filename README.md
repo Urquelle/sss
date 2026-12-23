@@ -1051,6 +1051,7 @@ Alle Kernfeatures lassen sich direkt mit dem Ersteller ausführen:
 | [`d/beispiel_beliebig.sss`](d/beispiel_beliebig.sss) | `Selbst/Beliebig` und `Selbst/Dahinter`: Werte beliebigen Typs | `e/sss d/beispiel_beliebig.sss` |
 | [`d/beispiel_fenster.sss`](d/beispiel_fenster.sss) | `std/fenster.sss`: Fenster zum Malen mit Maus und Tastatur (Windows, Linux mit X11, Playground) | `e/sss d/beispiel_fenster.sss` |
 | [`d/beispiel_fenster_teil.sss`](d/beispiel_fenster_teil.sss) | `std/fenster.sss`: `ZeigeTeil` zeigt nur den geänderten Bereich eines Bildes, mit Zeitvergleich | `e/sss d/beispiel_fenster_teil.sss` |
+| [`d/beispiel_fenster_werte.sss`](d/beispiel_fenster_werte.sss) | `std/fenster.sss`: Titel, Symbol, Mindestgröße, Vollbild und `Systemwerte` | `e/sss d/beispiel_fenster_werte.sss` |
 | [`d/beispiel_grafik.sss`](d/beispiel_grafik.sss) | `std/grafik`: Grafikeinheit mit Software-Rasterer, Ausgabe als Zeichen | `e/sss d/beispiel_grafik.sss` |
 | [`d/beispiel_zeichner2d.sss`](d/beispiel_zeichner2d.sss) | `std/grafik/zeichner2d`: Formen, Sprites und Schrift | `e/sss d/beispiel_zeichner2d.sss` |
 | [`d/beispiel_schrift.sss`](d/beispiel_schrift.sss) | `std/grafik/schrift`: TrueType (`.ttf`), OpenType (`.otf`), Rasterung & `Schriftatlas` über `Zeichner2D` | `e/sss d/beispiel_schrift.sss` |

@@ -17,6 +17,8 @@ class Seitenfenster {
     #nummer;
     #sende;
     #rahmen = document.createElement('section');
+    #name = document.createElement('span');
+    #symbol = null;
     #fläche = document.createElement('div');
     #leinwand = document.createElement('canvas');
     #eingabe = document.createElement('textarea');
@@ -34,22 +36,18 @@ class Seitenfenster {
         this.#nummer = nummer;
         this.#sende = sende;
         this.#rahmen.className = 'fenster';
-        this.#rahmen.setAttribute('aria-label', titel);
         const kopf = document.createElement('header');
-        const name = document.createElement('span');
-        name.textContent = titel;
-        const groß = this.#knopf('⛶', 'Full screen', () => {
-            this.#fläche.requestFullscreen?.().catch(() => {});
-            this.fokussieren();
-        });
+        const groß = this.#knopf('⛶', 'Full screen', () => this.vollbild(true));
+        this.#fläche.addEventListener('fullscreenchange', () =>
+            this.#melde(EREIGNIS.VOLLBILD, document.fullscreenElement === this.#fläche ? 1 : 0));
         const zu = this.#knopf('×', 'Close window', () => this.#melde(EREIGNIS.SCHLIESSEN));
-        kopf.append(name, groß, zu);
+        kopf.append(this.#name, groß, zu);
         this.#fläche.className = 'fensterflaeche';
         this.#leinwand.setAttribute('aria-hidden', 'true');
         // Die Tastatur geht an ein unsichtbares Textfeld: so kommen Tottasten, Eingabemethoden, Einfügen und die
         // Bildschirmtastatur an
         this.#eingabe.className = 'fenstereingabe';
-        this.#eingabe.setAttribute('aria-label', `${titel}: keyboard input`);
+        this.titel(titel);
         Object.assign(this.#eingabe, { autocomplete: 'off', autocapitalize: 'off', spellcheck: false });
         this.#fläche.append(this.#leinwand, this.#eingabe);
         this.#rahmen.append(kopf, this.#fläche);
@@ -92,6 +90,36 @@ class Seitenfenster {
 
     zeiger(form) {
         this.#fläche.style.cursor = ZEIGER[form] ?? 'default';
+    }
+
+    titel(titel) {
+        this.#name.textContent = titel;
+        this.#rahmen.setAttribute('aria-label', titel);
+        this.#eingabe.setAttribute('aria-label', `${titel}: keyboard input`);
+    }
+
+    symbol({ breite, höhe, pixel }) {
+        if (!this.#symbol) {
+            this.#symbol = document.createElement('canvas');
+            this.#symbol.className = 'fenstersymbol';
+            this.#symbol.setAttribute('aria-hidden', 'true');
+            this.#name.before(this.#symbol);
+        }
+        Object.assign(this.#symbol, { width: breite, height: höhe });
+        this.#symbol.getContext('2d').putImageData(new ImageData(pixel, breite, höhe), 0, 0);
+    }
+
+    // Ohne eine frische Eingabe lehnt der Browser ab; dann erfährt das Programm, dass es beim Fenster bleibt
+    vollbild(an) {
+        if (an) {
+            const abgelehnt = () => this.#melde(EREIGNIS.VOLLBILD, 0);
+            const wunsch = this.#fläche.requestFullscreen?.();
+            if (wunsch) wunsch.catch(abgelehnt);
+            else abgelehnt();
+        } else if (document.fullscreenElement === this.#fläche) {
+            document.exitFullscreen().catch(() => {});
+        }
+        this.fokussieren();
     }
 
     schließen() {
@@ -283,9 +311,24 @@ class Seitenfenster {
 
 const DUNKEL = matchMedia('(prefers-color-scheme: dark)');
 const WENIG_BEWEGUNG = matchMedia('(prefers-reduced-motion: reduce)');
+const HOHER_KONTRAST = matchMedia('(prefers-contrast: more)');
+const SCHRIFT = 16; // CSS-Pixel: die übliche Schriftgröße des Browsers, an der sich `textfaktor` misst
+
+// Die Schriftgröße aus den Einstellungen des Browsers; `medium` ist sie auch dann, wenn die Seite ihre eigene setzt
+function textfaktor() {
+    const probe = document.createElement('span');
+    probe.style.cssText = 'position: absolute; font-size: medium';
+    document.body.append(probe);
+    const größe = parseFloat(getComputedStyle(probe).fontSize);
+    probe.remove();
+    return größe > 0 ? größe / SCHRIFT : 1;
+}
 
 export function umgebung() {
-    return { dunkel: DUNKEL.matches, wenigBewegung: WENIG_BEWEGUNG.matches };
+    return {
+        dunkel: DUNKEL.matches, wenigBewegung: WENIG_BEWEGUNG.matches, textfaktor: textfaktor(),
+        hoherKontrast: HOHER_KONTRAST.matches,
+    };
 }
 
 // Alle Fenster des laufenden Programms in `behälter`. `sende` bringt eine Nachricht zum Wirt, `geöffnet` macht den
@@ -300,7 +343,7 @@ export class Fensterseite {
         this.#behälter = behälter;
         this.#sende = sende;
         this.#geöffnet = geöffnet;
-        for (const frage of [DUNKEL, WENIG_BEWEGUNG]) {
+        for (const frage of [DUNKEL, WENIG_BEWEGUNG, HOHER_KONTRAST]) {
             frage.addEventListener('change', () => this.#sende({ was: 'umgebung', ...umgebung() }));
         }
     }
@@ -329,6 +372,15 @@ export class Fensterseite {
                 break;
             case 'zeiger':
                 f?.zeiger(n.form);
+                break;
+            case 'titel':
+                f?.titel(n.titel);
+                break;
+            case 'symbol':
+                f?.symbol(n);
+                break;
+            case 'vollbild':
+                f?.vollbild(n.an);
                 break;
             case 'ablage_schreiben':
                 // Verbietet es der Browser, bleibt der Text wenigstens im Programm

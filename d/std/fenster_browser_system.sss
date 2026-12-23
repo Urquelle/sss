@@ -42,6 +42,12 @@ BrowserOs || fremd »browser«
     ##* 0 unbekannt, 1 hell, 2 dunkel
     farbschema               || () -> G32.
     reduzierte_bewegung      || () -> G32.
+    ##* In Tausendsteln
+    textfaktor               || () -> G32.
+    hoher_kontrast           || () -> G32.
+    fenster_titel            || (fenster | N64; titel | [*]N8; länge | N64).
+    fenster_symbol           || (fenster | N64; pixel | [*]Farbe; breite | N64; höhe | N64).
+    fenster_vollbild         || (fenster | N64; an | G32).
 }
 
 BrowserNummer || (z | *FensterZustand) -> N64
@@ -180,6 +186,7 @@ BrowserMelde || (z | *FensterZustand; w | *[8]G64)
         }
         12 => { FensterMelde(z; /AblageÜber { /x = G32((*w)[2]); /y = G32((*w)[3]) }). }
         13 => { FensterMelde(z; /AblageVerlassen). }
+        14 => { z/vollbild = (*w)[2] != 0. }
         sonst => {}
     }
 }
@@ -291,3 +298,36 @@ FensterOsFarbschema || () -> Farbschema
 }
 
 FensterOsReduzierteBewegung || () -> Bool { ergo BrowserOs/reduzierte_bewegung() != 0. }
+
+FensterOsSystemwerte || () -> Systemwerte
+{
+    erg | Systemwerte = {}.
+    erg/textfaktor = Begrenze(D32(BrowserOs/textfaktor()) : 1000,0; 1,0; 2,25).
+    erg/hoher_kontrast = BrowserOs/hoher_kontrast() != 0.
+    ergo erg.
+}
+
+FensterOsSetzeTitel || (z | *FensterZustand; titel | Text) -> Fehler
+{
+    name | Liste[N8] = {}.
+    final name/Freigeben().
+    OsText(titel; &name) oder_ergo.
+    BrowserOs/fenster_titel(BrowserNummer(z); titel/daten; titel/länge).
+    ergo /KeinFehler.
+}
+
+FensterOsSetzeSymbol || (z | *FensterZustand; bild | *Bild) -> Fehler
+{
+    pixel | []Farbe = bild/Pixel().
+    BrowserOs/fenster_symbol(BrowserNummer(z); pixel/daten; bild/breite; bild/höhe).
+    ergo /KeinFehler.
+}
+
+FensterOsMindestgröße || (z | *FensterZustand) {}
+
+FensterOsVollbild || (z | *FensterZustand)
+{
+    an | G32 = 0.
+    wenn z/vollbild { an = 1. }
+    BrowserOs/fenster_vollbild(BrowserNummer(z); an).
+}

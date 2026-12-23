@@ -557,7 +557,7 @@ impl Wieland
             wenn max_sy > 0,0
             {
                 *; rad |= ego/NimmRad(vid).
-                z/sy = Begrenze(z/sy - rad * lh * 3,0; 0,0; max_sy).
+                z/sy = Begrenze(z/sy - rad * ego/RadWeg(sicht_h; lh); 0,0; max_sy).
             }
         }
         wenn i/geklickt ∧ schweb_z >= 0

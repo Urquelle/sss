@@ -275,10 +275,15 @@ SchließenPrüfen || ()
 ##* Mit `mit_schließwunsch` bleibt das Fenster offen, und das Programm erfährt den Wunsch in genau einem Einzelbild
 SchließwunschPrüfen || ()
 {
-    app; f |= WielandAnwendung/Neu({ /breite = BREITE; /höhe = HÖHE; /sichtbar = unwahr; /mit_schließwunsch = wahr }).
+    app; f |= WielandAnwendung/Neu({ /breite = BREITE; /höhe = HÖHE; /sichtbar = unwahr; /mit_schließwunsch = wahr;
+                                     /mindest_breite = 90; /mindest_höhe = 60 }).
     annahme(f == /KeinFehler).
     final app/Freigeben().
     z | *FensterZustand = Fz(&app).
+    ## Die Mindestgröße ist in Punkten angegeben und folgt der Skalierung
+    annahme(z/mindest_breite == N64(90,0 * z/skalierung) ∧ z/mindest_höhe == N64(60,0 * z/skalierung)).
+    werte | Systemwerte = Fenster/Systemwerte().
+    annahme(app/Ui()/system/doppelklick == werte/doppelklick).
     Nächstes(&app).
     wunsch | Bool = app/Schließwunsch().
     annahme(¬wunsch).

@@ -5,11 +5,13 @@
 //
 // Zur Seite:  { was: 'öffnen', fenster, titel, breite, höhe } · { was: 'schließen', fenster }
 //             { was: 'bild', fenster, breite, höhe, pixel }   · { was: 'zeiger', fenster, form }
+//             { was: 'titel', fenster, titel } · { was: 'symbol', fenster, breite, höhe, pixel }
+//             { was: 'vollbild', fenster, an }
 //             { was: 'ablage_schreiben', text } · { was: 'ablage_lesen' }
 // Von dort:   { was: 'offen', fenster, breite, höhe, skalierung } · { was: 'gezeigt', fenster }
 //             { was: 'ereignis', fenster, werte: [EREIGNIS.…, …] }
 //             { was: 'eingefügt', text } · { was: 'ablage', text } (null: nicht lesbar)
-//             { was: 'umgebung', dunkel, wenigBewegung }
+//             { was: 'umgebung', dunkel, wenigBewegung, textfaktor, hoherKontrast }
 //             { was: 'abgelegt', fenster, x, y, dateien: [{ name, inhalt }] } (Uint8Array)
 
 // Arten der Ereignisse und ihre Zahlen, wie `BrowserMelde` sie liest
@@ -27,13 +29,15 @@ export const EREIGNIS = {
     ABGELEGT: 11, // x, y, Nummer der ersten Datei, Anzahl (macht der Wirt aus `abgelegt`)
     ABLAGE_ÜBER: 12, // x, y
     ABLAGE_VERLASSEN: 13,
+    VOLLBILD: 14, // an; das Programm bekommt dafür kein Ereignis
 };
 
 const FUNKTIONEN = new Set([
     'vorhanden', 'fenster_oeffnen', 'fenster_breite', 'fenster_hoehe', 'fenster_skalierung', 'fenster_schliessen',
     'fenster_zeigen', 'fenster_zeiger', 'abholen', 'warten', 'schlafen', 'ereignis', 'zwischenablage_lesen',
     'zwischenablage_holen', 'zwischenablage_schreiben', 'farbschema', 'reduzierte_bewegung', 'ortsversatz',
-    'ablage_name', 'ablage_groesse', 'ablage_holen',
+    'ablage_name', 'ablage_groesse', 'ablage_holen', 'textfaktor', 'hoher_kontrast', 'fenster_titel', 'fenster_symbol',
+    'fenster_vollbild',
 ]);
 
 const ABGABE_ABSTAND = 4; // ms: so lange darf ein Programm Ereignisse abfragen, ohne dass die Seite drankommt
@@ -44,6 +48,8 @@ export class FensterWirt {
     #sende;
     #dunkel;
     #wenigBewegung;
+    #textfaktor;
+    #hoherKontrast;
     #fenster = new Map(); // Nummer → { breite, höhe, skalierung, sichtbar, ausstehend, gezeigt }
     #nächstes = 1;
     #schlange = []; // { fenster, werte }
@@ -58,10 +64,12 @@ export class FensterWirt {
     #abgegeben = -Infinity;
 
     // Ohne `sende` gibt es keine Seite und damit kein Fenstersystem
-    constructor({ sende = null, dunkel = null, wenigBewegung = false } = {}) {
+    constructor({ sende = null, dunkel = null, wenigBewegung = false, textfaktor = 1, hoherKontrast = false } = {}) {
         this.#sende = sende;
         this.#dunkel = dunkel;
         this.#wenigBewegung = wenigBewegung;
+        this.#textfaktor = textfaktor;
+        this.#hoherKontrast = hoherKontrast;
     }
 
     kennt(name) {
@@ -134,6 +142,22 @@ export class FensterWirt {
                 return this.#dunkel === null ? 0 : this.#dunkel ? 2 : 1;
             case 'reduzierte_bewegung':
                 return this.#wenigBewegung ? 1 : 0;
+            case 'textfaktor':
+                return Math.round(this.#textfaktor * 1000);
+            case 'hoher_kontrast':
+                return this.#hoherKontrast ? 1 : 0;
+            case 'fenster_titel':
+                this.#anSeite(zahl(0), { was: 'titel', titel: new TextDecoder().decode(bytes(1, 2).slice()) });
+                return 0;
+            case 'fenster_symbol': {
+                const [breite, höhe] = [zahl(2), zahl(3)];
+                const pixel = new Uint8ClampedArray(speicher.buffer, zahl(1), breite * höhe * 4).slice();
+                this.#anSeite(zahl(0), { was: 'symbol', breite, höhe, pixel });
+                return 0;
+            }
+            case 'fenster_vollbild':
+                this.#anSeite(zahl(0), { was: 'vollbild', an: zahl(1) !== 0 });
+                return 0;
             default:
                 throw new Error(`»browser« hat keine Routine »${name}«`);
         }
@@ -180,6 +204,8 @@ export class FensterWirt {
             case 'umgebung':
                 this.#dunkel = n.dunkel;
                 this.#wenigBewegung = n.wenigBewegung;
+                this.#textfaktor = n.textfaktor ?? 1;
+                this.#hoherKontrast = n.hoherKontrast ?? false;
                 return;
             default:
         }

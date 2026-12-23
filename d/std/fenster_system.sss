@@ -244,6 +244,24 @@ FensterTaste || (code | N64) -> Taste
         SystemParametersInfoW         || (aktion | N32; zahl | N32; daten | *G32; merkmale | N32) -> G32.
     }
 
+    ## Dieselben Routinen mit anderen Signaturen und was Titel, Symbol und Vollbild brauchen
+    FensterRahmen || fremd »user32«
+    {
+        ## -16: GWL_STYLE
+        GetWindowLongPtrW        || (hwnd | [*]N8; stelle | G32) -> N64.
+        SetWindowLongPtrW        || (hwnd | [*]N8; stelle | G32; stil | N64) -> N64.
+        SetWindowTextW           || (hwnd | [*]N8; titel | [*]N16) -> G32.
+        SendMessageW             || (hwnd | [*]N8; nachricht | N32; wparam | N64; symbol | Option[[*]N8]) -> G64.
+        CreateIconFromResourceEx || (bits | [*]N8; bytes | N32; symbol | G32; fassung | N32; breite | G32; höhe | G32;
+                                     merkmale | N32) -> Option[[*]N8].
+        DestroyIcon              || (symbol | [*]N8) -> G32.
+        GetWindowPlacement       || (hwnd | [*]N8; lage | [*]N32) -> G32.
+        SetWindowPlacement       || (hwnd | [*]N8; lage | [*]N32) -> G32.
+        MonitorFromWindow        || (hwnd | [*]N8; merkmale | N32) -> Option[[*]N8].
+        GetMonitorInfoW          || (schirm | [*]N8; angaben | [*]G32) -> G32.
+        GetDoubleClickTime       || () -> N32.
+    }
+
     FensterRegister || fremd »advapi32«
     {
         RegGetValueW || (schlüssel | N64; unter | [*]N16; eintrag | [*]N16; merkmale | N32; art | Option[*N32];
@@ -397,6 +415,12 @@ FensterTaste || (code | N64) -> Taste
             /Nichts      => {}
             /Etwas(hwnd) => { FensterOs/DestroyWindow(hwnd). }
         }
+        weiche z/symbol
+        {
+            /Nichts    => {}
+            /Etwas(s) => { FensterRahmen/DestroyIcon(s). }
+        }
+        z/symbol = /Nichts.
         ## Erst danach aus der Liste: beim Zerstören kommen noch Nachrichten
         FensterAushängen(z).
     }
@@ -599,24 +623,183 @@ FensterTaste || (code | N64) -> Taste
         FensterOs/MsgWaitForMultipleObjects(0; /Nichts; 0; N32(ms); 1279).
     }
 
-    ## Die Einstellung »Hell« oder »Dunkel« für Anwendungen aus den persönlichen Einstellungen
-    FensterOsFarbschema || () -> Farbschema
+    ## Eine Zahl aus den persönlichen Einstellungen (HKEY_CURRENT_USER)
+    FensterOsEinstellung || (schlüssel | Text; name | Text) -> Option[N32]
     {
         unter | Liste[N16] = {}.
         final unter/Freigeben().
         eintrag | Liste[N16] = {}.
         final eintrag/Freigeben().
-        wenn OsWeit(»Software\\Microsoft\\Windows\\CurrentVersion\\Themes\\Personalize«; &unter)/IstNio() { ergo /Unbekannt. }
-        wenn OsWeit(»AppsUseLightTheme«; &eintrag)/IstNio() { ergo /Unbekannt. }
+        wenn OsWeit(schlüssel; &unter)/IstNio() ∨ OsWeit(name; &eintrag)/IstNio() { ergo /Nichts. }
         u | []N16 = unter/Sicht().
         w | []N16 = eintrag/Sicht().
-        daten | N32 = 1.
+        daten | N32 = 0.
         größe | N32 = 4.
-        ## HKEY_CURRENT_USER; RRF_RT_REG_DWORD
+        ## RRF_RT_REG_DWORD
         status | G32 = FensterRegister/RegGetValueW(2147483649; u/daten; w/daten; 16; /Nichts; &daten; &größe).
-        wenn status != 0 { ergo /Unbekannt. }
-        wenn daten == 0 { ergo /Dunkel. }
+        wenn status != 0 { ergo /Nichts. }
+        ergo /Etwas(daten).
+    }
+
+    ## Die Einstellung »Hell« oder »Dunkel« für Anwendungen
+    FensterOsFarbschema || () -> Farbschema
+    {
+        weiche FensterOsEinstellung(»Software\\Microsoft\\Windows\\CurrentVersion\\Themes\\Personalize«; »AppsUseLightTheme«)
+        {
+            /Nichts      => { ergo /Unbekannt. }
+            /Etwas(hell) => { wenn hell == 0 { ergo /Dunkel. } }
+        }
         ergo /Hell.
+    }
+
+    FensterOsSystemwerte || () -> Systemwerte
+    {
+        erg | Systemwerte = {}.
+        erg/doppelklick = D32(FensterRahmen/GetDoubleClickTime()) : 1000,0.
+        zeilen | G32 = 3.
+        ## SPI_GETWHEELSCROLLLINES; -1 (WHEEL_PAGESCROLL) heißt eine Seite
+        wenn FensterOs/SystemParametersInfoW(104; 0; &zeilen; 0) != 0 { erg/radzeilen = D32(zeilen). }
+        ## »Textgröße« der Barrierefreiheit in Prozent; fehlt, solange sie niemand geändert hat
+        weiche FensterOsEinstellung(»Software\\Microsoft\\Accessibility«; »TextScaleFactor«)
+        {
+            /Nichts         => {}
+            /Etwas(prozent) => { wenn prozent >= 100 ∧ prozent <= 225 { erg/textfaktor = D32(prozent) : 100,0. } }
+        }
+        ## SPI_GETHIGHCONTRAST: HIGHCONTRASTW ist 16 Bytes groß, HCF_HIGHCONTRASTON das unterste Bit des zweiten Worts
+        kontrast | [4]G32 = {}.
+        kontrast[0] = 16.
+        wenn FensterOs/SystemParametersInfoW(66; 16; &kontrast[0]; 0) != 0 { erg/hoher_kontrast = kontrast[1] % 2 != 0. }
+        ergo erg.
+    }
+
+    ## ---------------------------------------------------------------------------
+    ## Titel, Symbol, Mindestgröße und Vollbild
+    ## ---------------------------------------------------------------------------
+
+    FensterOsSetzeTitel || (z | *FensterZustand; titel | Text) -> Fehler
+    {
+        weiche FensterOsHwnd(z)
+        {
+            /Nichts      => { ergo /UngültigesArgument. }
+            /Etwas(hwnd) =>
+            {
+                weit | Liste[N16] = {}.
+                final weit/Freigeben().
+                OsWeit(titel; &weit) oder_ergo.
+                t | []N16 = weit/Sicht().
+                wenn FensterRahmen/SetWindowTextW(hwnd; t/daten) == 0 { ergo OsFehler(). }
+                ergo /KeinFehler.
+            }
+        }
+        ergo /UngültigesArgument.
+    }
+
+    ## Das Symbol als Bild einer Symboldatei: Kopf mit doppelter Höhe, Farben und Maske, beide mit der untersten Zeile zuerst
+    FensterOsSetzeSymbol || (z | *FensterZustand; bild | *Bild) -> Fehler
+    {
+        weiche FensterOsHwnd(z)
+        {
+            /Nichts      => { ergo /UngültigesArgument. }
+            /Etwas(hwnd) =>
+            {
+                kopf | FensterBildkopf = {}.
+                kopf/größe = 40.
+                kopf/breite = G32(bild/breite).
+                kopf/höhe = G32(bild/höhe * 2).
+                kopf/ebenen = 1.
+                kopf/bits = 32.
+                bytes | Liste[N8] = {}.
+                final bytes/Freigeben().
+                maskenzeile | N64 = (bild/breite + 31) : 32 * 4.
+                bytes/VersucheReserviere(40 + bild/höhe * (bild/breite * 4 + maskenzeile)) oder_ergo.
+                k | []N8 = ObjektAlsBytes(&kopf).
+                für i | 0..40 { bytes/Anhängen(k[i]). }
+                pixel | []Farbe = bild/Pixel().
+                y | N64 = bild/höhe.
+                solange y > 0
+                {
+                    y -= 1.
+                    für x | 0..bild/breite
+                    {
+                        f | Farbe = pixel[y * bild/breite + x].
+                        bytes/Anhängen(f/b).
+                        bytes/Anhängen(f/g).
+                        bytes/Anhängen(f/r).
+                        bytes/Anhängen(f/a).
+                    }
+                }
+                ## Die Maske zählt nicht, weil die Farben Alpha haben
+                für i | 0..bild/höhe * maskenzeile { bytes/Anhängen(0). }
+                roh | []N8 = bytes/Sicht().
+                weiche FensterRahmen/CreateIconFromResourceEx(roh/daten; N32(roh/länge); 1; 196608; G32(bild/breite); G32(bild/höhe); 0)
+                {
+                    /Nichts       => { ergo OsFehler(). }
+                    /Etwas(neues) =>
+                    {
+                        ## WM_SETICON: klein (Titelleiste) und groß (Taskleiste, Alt+Tab)
+                        FensterRahmen/SendMessageW(hwnd; 128; 0; /Etwas(neues)).
+                        FensterRahmen/SendMessageW(hwnd; 128; 1; /Etwas(neues)).
+                        weiche z/symbol
+                        {
+                            /Nichts      => {}
+                            /Etwas(alt) => { FensterRahmen/DestroyIcon(alt). }
+                        }
+                        z/symbol = /Etwas(neues).
+                    }
+                }
+                ergo /KeinFehler.
+            }
+        }
+        ergo /UngültigesArgument.
+    }
+
+    ## WM_GETMINMAXINFO fragt bei jeder Änderung der Größe danach
+    FensterOsMindestgröße || (z | *FensterZustand) {}
+
+    ## Schreibt die kleinste Größe samt Rahmen in MINMAXINFO/ptMinTrackSize
+    FensterMindestmaß || (z | *FensterZustand; hwnd | [*]N8; angaben | N64)
+    {
+        wenn (z/mindest_breite == 0 ∧ z/mindest_höhe == 0) ∨ z/vollbild { ergo. }
+        r | FensterRechteck = { /rechts = G32(z/mindest_breite); /unten = G32(z/mindest_höhe) }.
+        FensterOs/AdjustWindowRectExForDpi(&r; 13565952; 0; 0; FensterOs/GetDpiForWindow(hwnd)).
+        maß | FensterPunkt = { /x = r/rechts - r/links; /y = r/unten - r/oben }.
+        FensterZiel/RtlMoveMemory(angaben + 24; &maß; 8).
+    }
+
+    ## Ohne Titelleiste und Rahmen über den Bildschirm, auf dem das Fenster liegt; danach zurück an die alte Stelle
+    FensterOsVollbild || (z | *FensterZustand)
+    {
+        weiche FensterOsHwnd(z)
+        {
+            /Nichts      => {}
+            /Etwas(hwnd) =>
+            {
+                stil | N64 = FensterRahmen/GetWindowLongPtrW(hwnd; -16).
+                wenn z/vollbild
+                {
+                    schirm | [10]G32 = {}.
+                    schirm[0] = 40.
+                    ## MONITOR_DEFAULTTONEAREST
+                    weiche FensterRahmen/MonitorFromWindow(hwnd; 2)
+                    {
+                        /Nichts    => { z/vollbild = unwahr. ergo. }
+                        /Etwas(m) => { wenn FensterRahmen/GetMonitorInfoW(m; schirm/daten) == 0 { z/vollbild = unwahr. ergo. } }
+                    }
+                    z/lage[0] = 44.
+                    wenn FensterRahmen/GetWindowPlacement(hwnd; z/lage/daten) == 0 { z/vollbild = unwahr. ergo. }
+                    FensterRahmen/SetWindowLongPtrW(hwnd; -16; stil - 13565952).
+                    ## SWP_NOZORDER, SWP_NOACTIVATE, SWP_FRAMECHANGED, SWP_NOOWNERZORDER
+                    FensterOs/SetWindowPos(hwnd; /Nichts; schirm[1]; schirm[2]; schirm[3] - schirm[1]; schirm[4] - schirm[2]; 564).
+                    ergo.
+                }
+                FensterRahmen/SetWindowLongPtrW(hwnd; -16; stil + 13565952).
+                ## Ein unsichtbares Fenster bliebe sonst nicht unsichtbar (SW_HIDE)
+                wenn ¬z/sichtbar { z/lage[2] = 0. }
+                FensterRahmen/SetWindowPlacement(hwnd; z/lage/daten).
+                ## dazu SWP_NOMOVE, SWP_NOSIZE: nur der Rahmen ist neu
+                FensterOs/SetWindowPos(hwnd; /Nichts; 0; 0; 0; 0; 567).
+            }
+        }
     }
 
     FensterOsReduzierteBewegung || () -> Bool
@@ -817,6 +1000,7 @@ FensterTaste || (code | N64) -> Taste
                 FensterOs/EndPaint(hwnd; &angaben).
                 ergo wahr; 0.
             }
+            36 => { FensterMindestmaß(z; hwnd; N64(lparam)). ergo wahr; 0. }   ## WM_GETMINMAXINFO
             32 =>   ## WM_SETCURSOR: über der Fläche gilt die Form der Anwendung
             {
                 treffer; * |= FensterHälften(lparam).
@@ -926,6 +1110,12 @@ FensterTaste || (code | N64) -> Taste
     FensterAdresse || fremd »kernel32«
     {
         RtlMoveMemory || (ziel | *FensterRechteck; quelle | N64; bytes | N64).
+    }
+
+    ## Schreibt an eine Adresse, die eine Nachricht als Zahl bringt
+    FensterZiel || fremd »kernel32«
+    {
+        RtlMoveMemory || (ziel | N64; quelle | *FensterPunkt; bytes | N64).
     }
 
     ## WM_DROPFILES bringt die Ablage (HDROP) als Zahl
@@ -1042,4 +1232,9 @@ sonst
     FensterOsZwischenablageSchreiben || (z | *FensterZustand; text | Text) -> Fehler { ergo /NichtUnterstützt. }
     FensterOsFarbschema || () -> Farbschema { ergo /Unbekannt. }
     FensterOsReduzierteBewegung || () -> Bool { ergo unwahr. }
+    FensterOsSystemwerte || () -> Systemwerte { ergo {}. }
+    FensterOsSetzeTitel || (z | *FensterZustand; titel | Text) -> Fehler { ergo /NichtUnterstützt. }
+    FensterOsSetzeSymbol || (z | *FensterZustand; bild | *Bild) -> Fehler { ergo /NichtUnterstützt. }
+    FensterOsMindestgröße || (z | *FensterZustand) {}
+    FensterOsVollbild || (z | *FensterZustand) {}
 }

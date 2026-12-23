@@ -1,0 +1,53 @@
+## Titel, Symbol, Mindestgröße und Vollbild eines Fensters, dazu die Einstellungen des Benutzers (std/fenster.sss)
+##
+##     e/sss d/beispiel_fenster_werte.sss
+##
+## Das Fenster bleibt unsichtbar: Die Ausgabe zeigt, was das System sagt und wie groß die Fläche jeweils ist.
+
+#import "std/fenster.sss".
+#import "std/ea.sss".
+#import "std/grafik/bild.sss".
+#import "std/kern.sss".
+
+##* Ein orangefarbenes Quadrat mit durchsichtigem Rand
+Symbolbild || () -> Bild
+{
+    erg | Bild = Bild/Neu(32; 32; { /r = 0; /g = 0; /b = 0; /a = 0 }).
+    für y | 4..28
+    {
+        für x | 4..28 { erg/Setze(N64(x); N64(y); Farbe/Rgb(240; 140; 40)). }
+    }
+    ergo erg.
+}
+
+Ausführen || () -> G32
+{
+    w | Systemwerte = Fenster/Systemwerte().
+    AusgabeZeile(»Doppelklick bis {} s, {} Zeilen je Raste, Text mal {}, hoher Kontrast: {}«;
+                 w/doppelklick; w/radzeilen; w/textfaktor; w/hoher_kontrast).
+
+    fenster; f |= Fenster/Öffnen(»Unbenannt«; 640; 480; /Unsichtbar).
+    wenn f/IstNio()
+    {
+        #ausgabe »Kein Fenster auf diesem Ziel.«
+        ergo 0.
+    }
+    final fenster/Freigeben().
+
+    ## Der Titel folgt etwa der geöffneten Datei
+    wenn fenster/SetzeTitel(»Brief.txt – Editor«)/IstNio() { ergo 1. }
+    bild | Bild = Symbolbild().
+    final bild/Freigeben().
+    wenn fenster/SetzeSymbol(&bild)/IstNio() { ergo 1. }
+    fenster/SetzeMindestgröße(320; 200).
+
+    breite; höhe |= fenster/Größe().
+    AusgabeZeile(»Fenster: {} mal {}«; breite; höhe).
+    fenster/SetzeVollbild(wahr).
+    breite; höhe = fenster/Größe().
+    AusgabeZeile(»Vollbild ({}): {} mal {}«; fenster/IstVollbild(); breite; höhe).
+    fenster/SetzeVollbild(unwahr).
+    breite; höhe = fenster/Größe().
+    AusgabeZeile(»wieder: {} mal {}«; breite; höhe).
+    ergo 0.
+}
