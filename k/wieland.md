@@ -336,6 +336,11 @@ Baut direkt auf `std/grafik/schrift.sss` (`Schrift`, `Schriftatlas`) auf:
   - `d/beispiel_wieland_kacheln.sss`: Kachelzeichner ohne Fenster, gibt je Einzelbild die gemalten Kacheln aus (auch als WebAssembly).
   - `d/beispiel_wieland_galerie.sss`: Galerie aller Komponenten der Ausbaustufen 2 bis 4 in sechs Registern (Eingaben, Auswahl, Regler, Navigation, Einblendungen, Daten) plus Einstellungen, darüber eine Menüleiste, dazu Befehlspalette (Strg+K), Schublade und Tour; jede Komponente zeigt ihren gemeldeten Wert darunter (Windows, Linux mit X11).
   - `d/beispiel_wieland_aufgaben.sss`: Vollständige kleine Aufgaben-App (Textfeld, Filter-Segmentauswahl, Aufgabenliste im Blätterbereich, Kontrollkästchen, Lösch-Dialog, Meldungen, Register für Einstellungen mit Hell/Dunkel- & Akzent-Umschalter).
+- **Beispielanwendungen (`sss-nlc.47`):** ganze Programme, deren Daten im Speicher liegen. Jedes baut seine Oberfläche in einer Routine `Bauen(ui; &zustand)`, die auch ohne Fenster läuft.
+  - `d/beispiel_wieland_agent.sss`: Oberfläche eines Programmieragenten. Mehrere Sitzungen laufen gleichzeitig nach festen Drehbüchern (Überlegung, Werkzeugaufrufe, strömende Antworten); vor Änderungen und Befehlen fragt eine Karte nach. Plan, Diff und Terminal stehen rechts, Abzeichen zeigen, wo etwas wartet.
+  - `d/beispiel_wieland_post.sss`: E-Mail-Programm mit Ordnern, Suche, Filter, Tastatur (Hoch, Runter, Entf, Strg+N), Antworten, Weiterleiten und Entwürfen.
+  - `d/beispiel_wieland_git.sss`: Git-Client mit Vormerken, Diff, Commit (Strg+Enter), Commitgraph, Zweigen, Holen, Ziehen, Übertragen und Zusammenführen (spulen oder Commit mit zwei Eltern).
+  - `d/beispiel_wieland_handel.sss`: Handelsplatz mit Funkenlinien, Kerzendiagramm samt Durchschnitten, Orderbuch, Markt- und Limitaufträgen, Positionen und Verlauf.
 
 ### 6.4 Im Browser (`sss-nlc.17`)
 

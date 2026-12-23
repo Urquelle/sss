@@ -1,0 +1,790 @@
+## Beispielprogramm: std/wieland — ein Programm für Git
+## Aufruf: e/sss d/beispiel_wieland_git.sss
+## Nativ:  e/sss --backend x64 -o e/beispiel_wieland_git.exe d/beispiel_wieland_git.sss
+##
+## »Änderungen« zeigt die geänderten Dateien, vorgemerkt oder nicht, mit ihrem Unterschied daneben; darunter entsteht der
+## Commit (Strg+Enter). »Verlauf« zeigt den Commitgraphen mit den Dateien jedes Commits. Zweige lassen sich anlegen,
+## wechseln und zusammenführen, die Leiste oben holt, zieht und überträgt. Abzeichen zählen, was ansteht. Das
+## Projektarchiv ist erfunden und liegt im Speicher: Das Beispiel ruft kein Git auf und fasst keine Datei an.
+
+#import "std/wieland.sss".
+#import "std/diff.sss".
+#import "std/fenster.sss".
+#import "std/grafik/bild.sss".
+#import "std/kern.sss".
+#import "std/sammlung/liste.sss".
+#import "std/text.sss".
+
+## ---------------------------------------------------------------------------
+## Die Dateien des erfundenen Projekts
+## ---------------------------------------------------------------------------
+
+MESSUNG_1 || »#import "std/zeit.sss".
+
+##* Ein Messwert mit seinem Zeitpunkt
+Messung || schablone
+{
+    grad | D32.
+    zeit | D64.
+}
+
+Lies || (fühler | *Fühler) -> Messung
+{
+    ergo { /grad = fühler/Wert(); /zeit = Jetzt() }.
+}
+«.
+
+MESSUNG_2 || »#import "std/zeit.sss".
+
+##* Ein Messwert mit seinem Zeitpunkt
+Messung || schablone
+{
+    grad | D32.
+    feuchte | D32.
+    zeit | D64.
+}
+
+##* Mittelt mehrere Werte, damit ein Ausreißer nicht stört
+Lies || (fühler | *Fühler; anzahl | N32 = 5) -> Messung
+{
+    summe | D32 = 0,0.
+    für i | 0..anzahl { summe += fühler/Wert(). }
+    ergo { /grad = summe : D32(anzahl); /feuchte = fühler/Feuchte(); /zeit = Jetzt() }.
+}
+«.
+
+ANZEIGE_1 || »#import "std/wieland.sss".
+#import "messung.sss".
+
+Anzeige || (ui | *Wieland; m | *Messung)
+{
+    ui/Überschrift("Wetterstation"; 2).
+    ui/Text(TextFormat(ui; "{:.1} Grad"; m/grad)).
+}
+«.
+
+ANZEIGE_2 || »#import "std/wieland.sss".
+#import "messung.sss".
+
+Anzeige || (ui | *Wieland; m | *Messung)
+{
+    ui/Überschrift("Wetterstation"; 2).
+    mit ui/Zeile({ /abstand = 12,0 })
+    {
+        ui/Text(TextFormat(ui; "{:.1} Grad"; m/grad)).
+        ui/Text(TextFormat(ui; "{:.0} % Feuchte"; m/feuchte)).
+    }
+}
+«.
+
+WARNUNG || »#import "messung.sss".
+
+##* Ob vor Frost zu warnen ist
+IstFrost || (m | *Messung) -> Bool
+{
+    ergo m/grad < 2,0.
+}
+«.
+
+LIESMICH_1 || »# Wetterstation
+
+Liest einen Fühler und zeigt die Temperatur.
+«.
+
+LIESMICH_2 || »# Wetterstation
+
+Liest einen Fühler und zeigt Temperatur und Feuchte.
+
+- Warnt bei Frost
+- Mittelt fünf Werte je Messung
+«.
+
+SKRIPT || »#!/bin/sh
+# wird nicht mehr gebraucht
+cat /dev/fuehler0 >> werte.txt
+«.
+
+FÜHLER_1 || »Fühler || schablone
+{
+    anschluss | N32.
+}
+«.
+
+FÜHLER_2 || »Fühler || schablone
+{
+    anschluss | N32.
+    ##* So lange gilt ein Wert, bevor neu gelesen wird
+    ruhe | D32.
+}
+«.
+
+##* Eine Datei vorher und nachher; leer heißt: gab es nicht. Die Texte gehören dem Programm.
+Dateiänderung || schablone
+{
+    pfad, alt, neu | Text.
+    hinzugefügt, entfernt | N32.
+}
+
+##* Eine geänderte Datei im Arbeitsverzeichnis
+Arbeitsdatei || schablone
+{
+    änderung | Dateiänderung.
+    vorgemerkt | Bool.
+}
+
+##* Ein Commit; seine Nummer ist seine Stelle in der Liste, Eltern haben kleinere
+Stand || schablone
+{
+    nachricht | Textwirt.
+    autor, datum, marken | Text.
+    elter, zweiter_elter | G32.
+    änderungen | Liste[Dateiänderung].
+}
+
+Zweig || schablone
+{
+    name | Textwirt.
+    ##* Nummer seines letzten Commits
+    spitze | G32.
+    ##* Wo er auf dem Server steht, -1: dort gibt es ihn nicht
+    fern | G32.
+}
+
+Ansicht || variante(N8)
+{
+    Änderungen.
+    Verlauf.
+}
+
+Archiv || schablone
+{
+    stände | Liste[Stand].
+    zweige | Liste[Zweig].
+    aktuell | N64.
+    dateien | Liste[Arbeitsdatei].
+    ##* Der Server hat noch einen Commit, den `Hole` bringt
+    wartet_fern | Bool.
+
+    ## Oberfläche
+    ansicht | Ansicht.
+    datei | N64.
+    ##* Nummer des gewählten Commits und seine gewählte Datei
+    stand | G32.
+    stand_datei | N64.
+    nebeneinander | Bool.
+    betreff, einzelheiten, neuer_name | Textwirt.
+    fragt_zweig, fragt_verwerfen | Bool.
+}
+
+##* Zählt die Zeilen, damit die Liste sie zeigen kann
+NeueÄnderung || (pfad | Text; alt | Text; neu | Text) -> Dateiänderung
+{
+    blöcke | Liste[DiffBlock] = Liste[DiffBlock]/Neu().
+    final blöcke/Freigeben().
+    s | DiffStatistik = DiffBerechnen(alt; neu; &blöcke).
+    ergo { /pfad = pfad; /alt = alt; /neu = neu; /hinzugefügt = s/hinzugefügt; /entfernt = s/entfernt }.
+}
+
+impl Archiv
+{
+    Neu || () -> Archiv
+    {
+        a | Archiv = {
+            /stände = Liste[Stand]/Neu(); /zweige = Liste[Zweig]/Neu(); /dateien = Liste[Arbeitsdatei]/Neu(); /wartet_fern = wahr;
+            /betreff = Textwirt/Neu(); /einzelheiten = Textwirt/Neu(); /neuer_name = Textwirt/Neu()
+        }.
+        a/Lege(»Erster Stand«; »Mia«; »1. Dez.«; -1).
+        a/Ändere(»LIESMICH.md«; »«; LIESMICH_1).
+        a/Lege(»Fühler angeschlossen«; »Mia«; »2. Dez.«; 0).
+        a/Ändere(»quelle/fühler.sss«; »«; FÜHLER_1).
+        a/Ändere(»quelle/messung.sss«; »«; MESSUNG_1).
+        a/Lege(»Werte mit einem Skript sammeln«; »Bo«; »3. Dez.«; 1).
+        a/Ändere(»werkzeug/sammle.sh«; »«; SKRIPT).
+        a/Lege(»Frostwarnung begonnen«; »Kati«; »4. Dez.«; 1).
+        a/Ändere(»quelle/warnung.sss«; »«; WARNUNG).
+        a/Lege(»Anzeige im Fenster«; »Mia«; »4. Dez.«; 2).
+        a/Ändere(»quelle/anzeige.sss«; »«; ANZEIGE_1).
+        a/stände[4]/marken = »v0.1«.
+        a/Lege(»Fühler: Ruhezeit zwischen zwei Messungen«; »Bo«; »gestern«; 4).
+        a/Ändere(»quelle/fühler.sss«; FÜHLER_1; FÜHLER_2).
+
+        a/LegeZweig(»stamm«; 5; 4).
+        a/LegeZweig(»frostwarnung«; 3; 3).
+        a/dateien/Anhängen({ /änderung = NeueÄnderung(»quelle/messung.sss«; MESSUNG_1; MESSUNG_2); /vorgemerkt = wahr }).
+        a/dateien/Anhängen({ /änderung = NeueÄnderung(»quelle/anzeige.sss«; ANZEIGE_1; ANZEIGE_2); /vorgemerkt = wahr }).
+        a/dateien/Anhängen({ /änderung = NeueÄnderung(»LIESMICH.md«; LIESMICH_1; LIESMICH_2) }).
+        a/dateien/Anhängen({ /änderung = NeueÄnderung(»werkzeug/sammle.sh«; SKRIPT; »«) }).
+        a/betreff/AnhängenText(»Feuchte messen und anzeigen«).
+        a/stand = 5.
+        ergo a.
+    }
+
+    Freigeben || (*ego)
+    {
+        für i | 0..ego/stände/länge
+        {
+            ego/stände[N64(i)]/nachricht/Freigeben().
+            ego/stände[N64(i)]/änderungen/Freigeben().
+        }
+        für i | 0..ego/zweige/länge { ego/zweige[N64(i)]/name/Freigeben(). }
+        ego/stände/Freigeben().
+        ego/zweige/Freigeben().
+        ego/dateien/Freigeben().
+        ego/betreff/Freigeben().
+        ego/einzelheiten/Freigeben().
+        ego/neuer_name/Freigeben().
+    }
+
+    ##* Hängt einen Commit an und liefert seine Nummer
+    Lege || (*ego; nachricht | Text; autor | Text; datum | Text; elter | G32; zweiter_elter | G32 = -1) -> G32
+    {
+        s | Stand = {
+            /nachricht = Textwirt/Neu(); /autor = autor; /datum = datum; /elter = elter; /zweiter_elter = zweiter_elter;
+            /änderungen = Liste[Dateiänderung]/Neu()
+        }.
+        s/nachricht/AnhängenText(nachricht).
+        ego/stände/Anhängen(s).
+        ergo G32(ego/stände/länge) - 1.
+    }
+
+    ##* Fügt dem letzten Commit eine Datei hinzu
+    Ändere || (*ego; pfad | Text; alt | Text; neu | Text)
+    {
+        ego/stände[ego/stände/länge - 1]/änderungen/Anhängen(NeueÄnderung(pfad; alt; neu)).
+    }
+
+    LegeZweig || (*ego; name | Text; spitze | G32; fern | G32)
+    {
+        z | Zweig = { /name = Textwirt/Neu(); /spitze = spitze; /fern = fern }.
+        z/name/AnhängenText(name).
+        ego/zweige/Anhängen(z).
+    }
+
+    Vorgemerkte || (*ego) -> N64
+    {
+        erg | N64 = 0.
+        für i | 0..ego/dateien/länge { wenn ego/dateien[N64(i)]/vorgemerkt { erg += 1. } }
+        ergo erg.
+    }
+
+    ##* Macht aus den vorgemerkten Dateien einen Commit auf dem aktuellen Zweig
+    Schreibe || (*ego)
+    {
+        z | *Zweig = &ego/zweige[ego/aktuell].
+        wenn ego/einzelheiten/länge > 0
+        {
+            ego/betreff/AnhängenText(»\n\n«).
+            ego/betreff/AnhängenText(ego/einzelheiten/AlsText()).
+        }
+        nr | G32 = ego/Lege(ego/betreff/AlsText(); »Du«; »gerade eben«; z/spitze).
+        i | N64 = 0.
+        solange i < ego/dateien/länge
+        {
+            wenn ego/dateien[i]/vorgemerkt
+            {
+                ego/stände[N64(nr)]/änderungen/Anhängen(ego/dateien[i]/änderung).
+                ego/dateien/Entfernen(i).
+            }
+            sonst { i += 1. }
+        }
+        z/spitze = nr.
+        ego/Zeige(nr).
+        ego/datei = 0.
+        ego/betreff/Leeren().
+        ego/einzelheiten/Leeren().
+    }
+
+    ##* Führt den Commit `quelle` in den aktuellen Zweig zusammen: spulen, wenn er nur voraus ist, sonst ein Commit mit
+    ##* zwei Eltern. `unwahr`, wenn schon alles enthalten ist.
+    Vereine || (*ego; ui | *Wieland; quelle | G32; name | Text) -> Bool
+    {
+        z | *Zweig = &ego/zweige[ego/aktuell].
+        wenn Erreichbar(ui; ego; z/spitze)[N64(quelle)] { ergo unwahr. }
+        wenn Erreichbar(ui; ego; quelle)[N64(z/spitze)] { z/spitze = quelle. }
+        sonst { z/spitze = ego/Lege(TextFormat(ui; »{} zusammengeführt«; name); »Du«; »gerade eben«; z/spitze; quelle). }
+        ego/Zeige(z/spitze).
+        ergo wahr.
+    }
+
+    Zeige || (*ego; stand | G32)
+    {
+        ego/stand = stand.
+        ego/stand_datei = 0.
+    }
+}
+
+##* Welche Commits von `ab` aus zu erreichen sind (-1: keine)
+Erreichbar || (ui | *Wieland; a | *Archiv; ab | G32) -> []Bool
+{
+    erg | []Bool = BildFeld(ui; Bool; a/stände/länge).
+    für i | 0..erg/länge { erg[N64(i)] = G32(i) == ab. }
+    ## Eltern haben kleinere Nummern: ein Durchgang von oben genügt
+    für k | N64(0)..erg/länge
+    {
+        i | N64 = erg/länge - 1 - k.
+        wenn ¬erg[i] { weiter. }
+        s | *Stand = &a/stände[i].
+        wenn s/elter >= 0 { erg[N64(s/elter)] = wahr. }
+        wenn s/zweiter_elter >= 0 { erg[N64(s/zweiter_elter)] = wahr. }
+    }
+    ergo erg.
+}
+
+##* Wie viele Commits `von` hat, die `bis` fehlen
+Voraus || (ui | *Wieland; a | *Archiv; von | G32; bis | G32) -> N64
+{
+    hat | []Bool = Erreichbar(ui; a; von).
+    kennt | []Bool = Erreichbar(ui; a; bis).
+    erg | N64 = 0.
+    für i | N64(0)..hat/länge { wenn hat[i] ∧ ¬kennt[i] { erg += 1. } }
+    ergo erg.
+}
+
+##* Eine erfundene Prüfsumme aus der Nummer
+Prüfsumme || (ui | *Wieland; nummer | N64) -> Text
+{
+    ziffern | Text = »0123456789abcdef«.
+    t | Textwirt = Textwirt/Neu(&ui/arena).
+    x | N64 = (nummer + 7) * 2654435761 % 4294967296.
+    für i | 0..10
+    {
+        x = (x * 69069 + 12345) % 4294967296.
+        z | N64 = (x : 65536) % 16.
+        t/AnhängenText(ziffern/Teiltext(z; z + 1)).
+    }
+    ergo t/AlsText().
+}
+
+## ---------------------------------------------------------------------------
+## Dateilisten
+## ---------------------------------------------------------------------------
+
+##* Was eine Dateizeile meldet
+Dateizeilentat || variante(N8)
+{
+    Keine.
+    Gewählt.
+    Vormerken.
+    Verwerfen.
+}
+
+##* Eine Datei mit Art der Änderung, Pfad und Zeilenzahlen; `vorgemerkt` fehlt bei Dateien eines Commits
+Dateizeile || (ui | *Wieland; schlüssel | Text; d | *Dateiänderung; gewählt | Bool; vorgemerkt | Option[Bool] = /Nichts) -> Dateizeilentat
+{
+    tat | Dateizeilentat = /Keine.
+    id | Kennung = ui/Kennung(schlüssel).
+    i | Interaktion = ui/Bediene(id).
+    wenn i/geklickt { tat = /Gewählt. }
+    füllung | Farbe = MitAlpha(ui/Farbe(/Schweben); ui/Schweben(id; i/schwebt)).
+    wenn gewählt { füllung = ui/Farbe(/AkzentLeise). }
+    k | Kastenstil = {
+        /art = /Zeile; /quer = /Mitte; /breite = /Füllen; /höhe = /Punkt(32,0); /abstand = 8,0; /innen = { /anfang = 8,0; /ende = 4,0 };
+        /kennung = id; /interaktiv = wahr; /fokussierbar = wahr; /dekor = { /füllung = füllung; /radius = 6,0 }
+    }.
+    wenn i/fokus_sichtbar { k/dekor/rand_farbe = ui/Farbe(/Fokusring). k/dekor/rand_breite = 2,0. }
+    buchstabe | Text = »M«.
+    farbe | FarbToken = /Warnung.
+    wenn d/alt/länge == 0 { buchstabe = »A«. farbe = /Erfolg. }
+    wenn d/neu/länge == 0 { buchstabe = »D«. farbe = /Gefahr. }
+    mit ui/Kasten(k)
+    {
+        ui/Textblatt(buchstabe; { /rolle = /Festbreite; /größe = 12,0 }; ui/Farbe(farbe)).
+        ui/Textblatt(d/pfad; { /größe = 12,5; /ellipsis = wahr }; ui/Farbe(/Vordergrund); { /breite = /Füllen }).
+        wenn d/hinzugefügt > 0 { ui/Textblatt(TextFormat(ui; »+{}«; d/hinzugefügt); { /größe = 11,0 }; ui/Farbe(/Erfolg)). }
+        wenn d/entfernt > 0 { ui/Textblatt(TextFormat(ui; »-{}«; d/entfernt); { /größe = 11,0 }; ui/Farbe(/Gefahr)). }
+        weiche vorgemerkt
+        {
+            /Etwas(an) =>
+            {
+                knopf | KnopfStil = { /art = /Geist; /größe = /Klein }.
+                wenn an
+                {
+                    wenn ui/Symbolknopf(TextFormat(ui; »Nicht vormerken##ab{}«; d/pfad); /Minus; knopf) { tat = /Vormerken. }
+                }
+                sonst
+                {
+                    wenn ui/Symbolknopf(TextFormat(ui; »Verwerfen##weg{}«; d/pfad); /Rückgängig; knopf) { tat = /Verwerfen. }
+                    wenn ui/Symbolknopf(TextFormat(ui; »Vormerken##zu{}«; d/pfad); /Plus; knopf) { tat = /Vormerken. }
+                }
+            }
+            /Nichts => {}
+        }
+    }
+    ergo tat.
+}
+
+##* Die vorgemerkten oder die übrigen Dateien mit Kopfzeile
+Dateigruppe || (ui | *Wieland; a | *Archiv; titel | Text; vorgemerkt | Bool)
+{
+    anzahl | N64 = a/Vorgemerkte().
+    tun | Text = »Keine##keine«.
+    wenn ¬vorgemerkt
+    {
+        anzahl = a/dateien/länge - anzahl.
+        tun = »Alle##alle«.
+    }
+    mit ui/Zeile({ /breite = /Füllen; /höhe = /Punkt(32,0); /quer = /Mitte; /abstand = 8,0 })
+    {
+        ui/Textblatt(titel; { /rolle = /Mittel; /größe = 12,0 }; ui/Farbe(/TextSekundär)).
+        ui/Abzeichenblatt(ui/Anzahlabzeichen(anzahl)).
+        ui/Dehner().
+        wenn anzahl > 0
+        {
+            wenn ui/Knopf(tun; { /art = /Geist; /größe = /Klein })
+            {
+                für i | 0..a/dateien/länge { a/dateien[N64(i)]/vorgemerkt = ¬vorgemerkt. }
+            }
+        }
+    }
+    für i | N64(0)..a/dateien/länge
+    {
+        d | *Arbeitsdatei = &a/dateien[i].
+        wenn d/vorgemerkt != vorgemerkt { weiter. }
+        tat | Dateizeilentat = Dateizeile(ui; TextFormat(ui; »datei{}«; d/änderung/pfad); &d/änderung; a/datei == i; /Etwas(vorgemerkt)).
+        wenn tat != /Keine { a/datei = i. }
+        wenn tat == /Vormerken { d/vorgemerkt = ¬d/vorgemerkt. raus. }
+        wenn tat == /Verwerfen { a/fragt_verwerfen = wahr. }
+    }
+}
+
+##* Der Unterschied einer Datei mit Kopfzeile
+Unterschied || (ui | *Wieland; a | *Archiv; schlüssel | Text; d | *Dateiänderung)
+{
+    mit ui/Spalte({ /breite = /Füllen; /höhe = /Füllen; /abstand = 8,0; /innenabstand = 12,0; /quer = /Dehnen })
+    {
+        mit ui/Zeile({ /breite = /Füllen; /quer = /Mitte; /abstand = 10,0 })
+        {
+            ui/Symbol(/Code; 16,0; /TextSekundär).
+            ui/Textblatt(d/pfad; { /rolle = /Mittel; /größe = 13,0 }; ui/Farbe(/Vordergrund)).
+            ui/Dehner().
+            ui/Umschaltknopf(»Nebeneinander«; &a/nebeneinander; { /größe = /Klein }).
+        }
+        sprache | Text = »sss«.
+        wenn d/pfad/EndetMit(».md«) { sprache = »md«. }
+        wenn d/pfad/EndetMit(».sh«) { sprache = »sh«. }
+        modus | DiffModus = /Untereinander.
+        wenn a/nebeneinander { modus = /Nebeneinander. }
+        ui/DiffAnsicht(TextFormat(ui; »{}{}«; schlüssel; d/pfad); d/alt; d/neu; { /breite = /Füllen; /höhe = /Füllen; /modus = modus; /sprache = sprache }).
+    }
+}
+
+## ---------------------------------------------------------------------------
+## Änderungen
+## ---------------------------------------------------------------------------
+
+Commitformular || (ui | *Wieland; a | *Archiv)
+{
+    anzahl | N64 = a/Vorgemerkte().
+    ## 50 Zeichen passen überall in eine Zeile, ab 72 wird abgeschnitten
+    zeichen | N64 = 0.
+    für c | a/betreff/AlsText()/Zeichen() { zeichen += 1. }
+    marke | Abzeichenangabe = { /text = TextFormat(ui; »{}/50«; zeichen) }.
+    wenn zeichen > 50 { marke/art = /Warnung. }
+    wenn zeichen > 72 { marke/art = /Gefahr. }
+    ui/Textfeld(»Betreff##betreff«; &a/betreff; { /platzhalter = »Was ändert sich?«; /abzeichen = marke }).
+    ui/Textbereich(»Einzelheiten##einzelheiten«; &a/einzelheiten; { /zeilen = 4; /platzhalter = »Warum? (freiwillig)« }).
+    geht | Bool = anzahl > 0 ∧ zeichen > 0.
+    aufschrift | Text = TextFormat(ui; »Commit auf {}##commit«; a/zweige[a/aktuell]/name/AlsText()).
+    klick | Bool = ui/Knopf(aufschrift; {
+        /art = /Primär; /breite = /Füllen; /symbol = /Etwas(/Haken); /deaktiviert = ¬geht; /abzeichen = ui/Anzahlabzeichen(anzahl)
+    }).
+    wenn geht ∧ (klick ∨ ui/NimmKürzel({ /taste = /Eingabe; /strg = wahr }))
+    {
+        a/Schreibe().
+        ui/Meldung(TextFormat(ui; »Commit {}«; Prüfsumme(ui; N64(a/stand))/Teiltext(0; 7)); /Erfolg).
+    }
+}
+
+ÄnderungenSeite || (ui | *Wieland; a | *Archiv)
+{
+    mit ui/Zeile({ /breite = /Füllen; /höhe = /Füllen; /quer = /Dehnen })
+    {
+        mit ui/Spalte({ /breite = /Punkt(340,0); /höhe = /Füllen; /innenabstand = 12,0; /abstand = 10,0; /quer = /Dehnen })
+        {
+            mit ui/Blätterbereich(ui/Kennung(»dateien«); { /breite = /Füllen; /abstand = 1,0; /quer = /Dehnen })
+            {
+                Dateigruppe(ui; a; »Vorgemerkt«; wahr).
+                ui/Abstand(8,0).
+                Dateigruppe(ui; a; »Nicht vorgemerkt«; unwahr).
+            }
+            Commitformular(ui; a).
+        }
+        ui/Trennlinie(/Senkrecht).
+        wenn a/datei < a/dateien/länge { Unterschied(ui; a; »arbeit«; &a/dateien[a/datei]/änderung). }
+        sonst
+        {
+            mit ui/Spalte({ /breite = /Füllen; /höhe = /Füllen; /haupt = /Mitte; /quer = /Mitte })
+            {
+                wenn a/dateien/länge == 0 { ui/Leerzustand(/KreisHaken; »Alles festgehalten«; »Im Arbeitsverzeichnis hat sich nichts geändert.«). }
+                sonst { ui/Leerzustand(/Code; »Keine Datei gewählt«; »Links steht, was sich geändert hat.«). }
+            }
+        }
+    }
+}
+
+## ---------------------------------------------------------------------------
+## Verlauf
+## ---------------------------------------------------------------------------
+
+##* Alle Zweige (auch die des Servers), die auf diesen Commit zeigen
+Zweignamen || (ui | *Wieland; a | *Archiv; nummer | G32) -> Text
+{
+    t | Textwirt = Textwirt/Neu(&ui/arena).
+    für i | 0..a/zweige/länge
+    {
+        z | *Zweig = &a/zweige[N64(i)].
+        wenn z/spitze == nummer
+        {
+            wenn t/länge > 0 { t/AnhängenText(», «). }
+            t/AnhängenText(z/name/AlsText()).
+        }
+        wenn z/fern == nummer
+        {
+            wenn t/länge > 0 { t/AnhängenText(», «). }
+            t/AnhängenText(»origin/«).
+            t/AnhängenText(z/name/AlsText()).
+        }
+    }
+    ergo t/AlsText().
+}
+
+VerlaufSeite || (ui | *Wieland; a | *Archiv)
+{
+    ## der neueste zuerst: die Stelle in der Ansicht zählt von hinten
+    n | N64 = a/stände/länge.
+    commits | []Commit = BildFeld(ui; Commit; n).
+    für i | N64(0)..n
+    {
+        nummer | N64 = n - 1 - i.
+        s | *Stand = &a/stände[nummer].
+        c | Commit = {
+            /kennung = Prüfsumme(ui; nummer); /nachricht = s/nachricht/AlsText(); /autor = s/autor; /datum = s/datum;
+            /zweige = Zweignamen(ui; a; G32(nummer)); /marken = s/marken
+        }.
+        wenn s/elter >= 0 { c/elter = G32(n) - 1 - s/elter. }
+        wenn s/zweiter_elter >= 0 { c/zweiter_elter = G32(n) - 1 - s/zweiter_elter. }
+        commits[i] = c.
+    }
+    mit ui/Spalte({ /breite = /Füllen; /höhe = /Füllen; /quer = /Dehnen })
+    {
+        gewählt | G32 = G32(n) - 1 - a/stand.
+        e | ListenErgebnis = ui/Commitgraph(»verlauf«; commits; &gewählt; { /höhe = 330,0 }).
+        wenn e/gewählt_neu ∧ gewählt >= 0 { a/Zeige(G32(n) - 1 - gewählt). }
+        ui/Trennlinie().
+        s | *Stand = &a/stände[N64(a/stand)].
+        mit ui/Zeile({ /breite = /Füllen; /höhe = /Füllen; /quer = /Dehnen })
+        {
+            mit ui/Blätterbereich(ui/Kennung(»stand«); { /breite = /Punkt(340,0); /innenabstand = 14,0; /abstand = 8,0; /quer = /Dehnen })
+            {
+                ui/Text(s/nachricht/AlsText(); { /rolle = /Mittel; /größe = 14,0; /umbruch = wahr }).
+                mit ui/Zeile({ /breite = /Füllen; /abstand = 8,0; /quer = /Mitte })
+                {
+                    ui/Kopfbild(s/autor; 24,0).
+                    ui/Nebentext(TextFormat(ui; »{}, {}«; s/autor; s/datum)).
+                    ui/Dehner().
+                    ui/Textblatt(Prüfsumme(ui; N64(a/stand))/Teiltext(0; 7); { /rolle = /Festbreite; /größe = 11,5 }; ui/Farbe(/TextGedämpft)).
+                }
+                ui/Trennlinie().
+                wenn s/änderungen/länge == 0 { ui/Nebentext(»Führt nur zusammen, keine eigenen Änderungen.«). }
+                für i | N64(0)..s/änderungen/länge
+                {
+                    tat | Dateizeilentat = Dateizeile(ui; TextFormat(ui; »stand{}«; i); &s/änderungen[i]; a/stand_datei == i).
+                    wenn tat == /Gewählt { a/stand_datei = i. }
+                }
+            }
+            ui/Trennlinie(/Senkrecht).
+            wenn a/stand_datei < s/änderungen/länge
+            {
+                Unterschied(ui; a; TextFormat(ui; »stand{}«; a/stand); &s/änderungen[a/stand_datei]).
+            }
+        }
+    }
+}
+
+## ---------------------------------------------------------------------------
+## Leisten und Fenster
+## ---------------------------------------------------------------------------
+
+Leiste || (ui | *Wieland; a | *Archiv; voraus | N64; zurück | N64)
+{
+    z | *Zweig = &a/zweige[a/aktuell].
+    mit l |= ui/Werkzeugleiste(»git«)
+    {
+        wenn l/Knopf(»Holen«; /Aktualisieren; { /beschriftet = wahr })
+        {
+            wenn a/wartet_fern
+            {
+                ## auf dem Server hat inzwischen jemand weitergearbeitet
+                s | *Zweig = &a/zweige[0].
+                s/fern = a/Lege(»LIESMICH: Fühler genannt«; »Kati«; »vor 5 Minuten«; s/fern).
+                a/Ändere(»LIESMICH.md«; »# Wetterstation\n«; »# Wetterstation\n\nFühler: SHT31\n«).
+                a/wartet_fern = unwahr.
+                ui/Meldung(»1 neuer Commit auf origin/stamm«; /Info).
+            }
+            sonst { ui/Meldung(»Nichts Neues«; /Info). }
+        }
+        wenn l/Knopf(»Ziehen«; /Herunterladen; { /beschriftet = wahr; /deaktiviert = zurück == 0; /abzeichen = ui/Anzahlabzeichen(zurück; /Akzent) })
+        {
+            a/Vereine(ui; z/fern; »origin/stamm«).
+            ui/Meldung(»Auf dem Stand des Servers«; /Erfolg).
+        }
+        wenn l/Knopf(»Übertragen«; /Hochladen; { /beschriftet = wahr; /deaktiviert = voraus == 0; /abzeichen = ui/Anzahlabzeichen(voraus; /Akzent) })
+        {
+            wenn zurück > 0 { ui/Meldung(»Der Server ist weiter: erst ziehen«; /Warnung). }
+            sonst
+            {
+                z/fern = z/spitze.
+                ui/Meldung(TextFormat(ui; »{} übertragen«; z/name/AlsText()); /Erfolg).
+            }
+        }
+        l/Trenner().
+        wenn l/Knopf(»Neuer Zweig«; /Zweig; { /beschriftet = wahr }) { a/fragt_zweig = wahr. }
+        l/Dehner().
+    }
+}
+
+Seitenteil || (ui | *Wieland; a | *Archiv)
+{
+    mit s |= ui/Seitenleiste(»seite«; { /breite = 220,0 })
+    {
+        s/Abschnitt(»Arbeitsverzeichnis«).
+        wenn s/Eintrag(»Änderungen«; {
+            /symbol = /Etwas(/Bearbeiten); /gewählt = a/ansicht == /Änderungen; /abzeichen = ui/Anzahlabzeichen(a/dateien/länge; /Akzent)
+        }) { a/ansicht = /Änderungen. }
+        wenn s/Eintrag(»Verlauf«; { /symbol = /Etwas(/Verlauf); /gewählt = a/ansicht == /Verlauf }) { a/ansicht = /Verlauf. }
+
+        s/Abschnitt(»Zweige«).
+        für i | N64(0)..a/zweige/länge
+        {
+            z | *Zweig = &a/zweige[i].
+            name | Text = z/name/AlsText().
+            marke | Abzeichenangabe = {}.
+            wenn z/fern < 0 { marke = { /text = »neu«; /art = /Akzent }. }
+            sonst { marke = ui/Anzahlabzeichen(Voraus(ui; a; z/spitze; z/fern)). }
+            symbol | SymbolArt = /Zweig.
+            wenn i == a/aktuell { symbol = /Haken. }
+            id | Text = TextFormat(ui; »{}##zweig{}«; name; i).
+            wenn s/Eintrag(id; { /symbol = /Etwas(symbol); /gewählt = i == a/aktuell; /abzeichen = marke })
+            {
+                a/aktuell = i.
+                a/Zeige(z/spitze).
+            }
+        }
+        ui/Dehner().
+        ## alle anderen Zweige lassen sich in den aktuellen holen
+        mit_menü |= ui/Menüknopf(»Zusammenführen«; { /symbol = /Etwas(/Zweig) }).
+        weiche mit_menü
+        {
+            /Etwas(menü) =>
+            {
+                mit m |= menü
+                {
+                    für i | N64(0)..a/zweige/länge
+                    {
+                        wenn i == a/aktuell { weiter. }
+                        name | Text = a/zweige[i]/name/AlsText().
+                        wenn m/Eintrag(TextFormat(ui; »{} in {}##m{}«; name; a/zweige[a/aktuell]/name/AlsText(); i); { /symbol = /Etwas(/Zweig) })
+                        {
+                            wenn a/Vereine(ui; a/zweige[i]/spitze; name)
+                            {
+                                a/ansicht = /Verlauf.
+                                ui/Meldung(TextFormat(ui; »{} zusammengeführt«; name); /Erfolg).
+                            }
+                            sonst { ui/Meldung(»Schon enthalten«; /Info). }
+                        }
+                    }
+                }
+            }
+            /Nichts => {}
+        }
+    }
+}
+
+Fragen || (ui | *Wieland; a | *Archiv)
+{
+    mit d |= ui/Dialog(»Neuer Zweig##neuer_zweig«; &a/fragt_zweig)
+    {
+        name | Text = a/neuer_name/AlsText().
+        vorhanden | Bool = unwahr.
+        für i | 0..a/zweige/länge { wenn a/zweige[N64(i)]/name/AlsText() == name { vorhanden = wahr. } }
+        marke | Abzeichenangabe = {}.
+        wenn vorhanden { marke = { /text = »gibt es schon«; /art = /Gefahr }. }
+        wenn name/Enthält(» «) { marke = { /text = »ohne Leerzeichen«; /art = /Gefahr }. }
+        ui/Textfeld(»Name##zweigname«; &a/neuer_name; { /symbol = /Etwas(/Zweig); /platzhalter = »z. B. feuchte«; /abzeichen = marke }).
+        ui/Nebentext(TextFormat(ui; »Beginnt beim letzten Commit von {}.«; a/zweige[a/aktuell]/name/AlsText())).
+        mit ui/Zeile({ /breite = /Füllen; /haupt = /Ende; /abstand = 8,0 })
+        {
+            wenn ui/Knopf(»Abbrechen«) { a/fragt_zweig = unwahr. }
+            wenn ui/Knopf(»Anlegen«; { /art = /Primär; /deaktiviert = name/länge == 0 ∨ marke/IstGesetzt() })
+            {
+                a/LegeZweig(name; a/zweige[a/aktuell]/spitze; -1).
+                a/aktuell = a/zweige/länge - 1.
+                a/neuer_name/Leeren().
+                a/fragt_zweig = unwahr.
+            }
+        }
+    }
+    mit d |= ui/Dialog(»Änderungen verwerfen?##verwerfen«; &a/fragt_verwerfen)
+    {
+        wenn a/datei < a/dateien/länge
+        {
+            ui/Text(TextFormat(ui; »Die Änderungen an {} sind danach verloren.«; a/dateien[a/datei]/änderung/pfad); { /umbruch = wahr }).
+            mit ui/Zeile({ /breite = /Füllen; /haupt = /Ende; /abstand = 8,0 })
+            {
+                wenn ui/Knopf(»Behalten«) { a/fragt_verwerfen = unwahr. }
+                wenn ui/Knopf(»Verwerfen##ja«; { /art = /Gefahr })
+                {
+                    a/dateien/Entfernen(a/datei).
+                    a/fragt_verwerfen = unwahr.
+                }
+            }
+        }
+    }
+}
+
+Bauen || (ui | *Wieland; a | *Archiv)
+{
+    z | *Zweig = &a/zweige[a/aktuell].
+    voraus | N64 = Voraus(ui; a; z/spitze; z/fern).
+    zurück | N64 = Voraus(ui; a; z/fern; z/spitze).
+    mit ui/Zeile({ /breite = /Füllen; /höhe = /Füllen; /quer = /Dehnen; /dekor = { /füllung = ui/Farbe(/Hintergrund) } })
+    {
+        Seitenteil(ui; a).
+        mit ui/Spalte({ /breite = /Füllen; /höhe = /Füllen; /quer = /Dehnen })
+        {
+            Leiste(ui; a; voraus; zurück).
+            mit ui/Spalte({ /breite = /Füllen; /höhe = /Füllen; /quer = /Dehnen })
+            {
+                wenn a/ansicht == /Änderungen { ÄnderungenSeite(ui; a). } sonst { VerlaufSeite(ui; a). }
+            }
+            mit s |= ui/Statusleiste(»status«)
+            {
+                s/Text(a/zweige[a/aktuell]/name/AlsText(); { /symbol = /Etwas(/Zweig) }).
+                s/Text(TextFormat(ui; »{} voraus, {} zurück«; voraus; zurück)).
+                s/Dehner().
+                s/Text(TextFormat(ui; »{} Commits«; a/stände/länge)).
+            }
+        }
+    }
+    Fragen(ui; a).
+}
+
+Ausführen || () -> G32
+{
+    app; f |= WielandAnwendung/Neu({ /titel = »Wieland: Git«; /breite = 1320; /höhe = 840 }).
+    wenn f/IstNio()
+    {
+        #ausgabe »Kein Fenster auf diesem Ziel.«
+        ergo 0.
+    }
+    final app/Freigeben().
+    ui | *Wieland = app/Ui().
+    ui/palette/SetzeAkzent(/Blau).
+    archiv | Archiv = Archiv/Neu().
+    final archiv/Freigeben().
+    solange app/NächstesEinzelbild()
+    {
+        Bauen(ui; &archiv).
+    }
+    ergo 0.
+}

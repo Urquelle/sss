@@ -1,0 +1,605 @@
+## Beispielprogramm: std/wieland — ein E-Mail-Programm
+## Aufruf: e/sss d/beispiel_wieland_post.sss
+## Nativ:  e/sss --backend x64 -o e/beispiel_wieland_post.exe d/beispiel_wieland_post.sss
+##
+## Links die Ordner mit der Zahl der ungelesenen Nachrichten als Abzeichen, daneben die Liste mit Suche und Filter, rechts
+## die gewählte Nachricht. Hoch und Runter wandern durch die Liste, Entf löscht, Strg+N schreibt. Antworten, Weiterleiten,
+## Archivieren, Markieren und Entwürfe wirken auf die Nachrichten im Speicher; verschickt wird nichts. Alle Absender und
+## Nachrichten sind erfunden.
+
+#import "std/wieland.sss".
+#import "std/fenster.sss".
+#import "std/grafik/bild.sss".
+#import "std/kern.sss".
+#import "std/sammlung/liste.sss".
+#import "std/text.sss".
+
+##* Die Ordner in der Reihenfolge der Seitenleiste
+Ordner || variante(N8)
+{
+    Eingang.
+    Entwürfe.
+    Gesendet.
+    Archiv.
+    Papierkorb.
+}
+
+ORDNER || 5.
+
+OrdnerName || (o | Ordner) -> Text
+{
+    ergo weiche o
+    {
+        /Eingang => »Eingang«.
+        /Entwürfe => »Entwürfe«.
+        /Gesendet => »Gesendet«.
+        /Archiv => »Archiv«.
+        /Papierkorb => »Papierkorb«.
+    }.
+}
+
+OrdnerSymbol || (o | Ordner) -> SymbolArt
+{
+    ergo weiche o
+    {
+        /Eingang => /Eingang.
+        /Entwürfe => /Stift.
+        /Gesendet => /Senden.
+        /Archiv => /Archiv.
+        /Papierkorb => /Papierkorb.
+    }.
+}
+
+##* Eine Nachricht; ihre Texte gehören ihr
+Brief || schablone
+{
+    nummer | N64.
+    ordner | Ordner.
+    ##* Der Absender, in »Gesendet« und »Entwürfe« der Empfänger
+    name, adresse, betreff, text | Textwirt.
+    zeit | Text.
+    gelesen, markiert | Bool.
+    ##* Name und Größe eines Anhangs, leer: keiner
+    anhang, größe | Text.
+}
+
+##* Woraus `Postfach/Lege` einen Brief macht
+Vorlage || schablone
+{
+    ordner | Ordner.
+    name, adresse, betreff, text, zeit | Text.
+    gelesen, markiert | Bool.
+    anhang, größe | Text.
+}
+
+Postfach || schablone
+{
+    ##* Der neueste zuerst
+    briefe | Liste[Brief].
+    nächste | N64.
+    ordner | Ordner.
+    ##* Nummer des offenen Briefs (0: keiner)
+    offen | N64.
+    suche | Textwirt.
+    ##* 0 alle, 1 ungelesene, 2 markierte
+    filter | G32.
+    schmal | Bool.
+
+    ## Verfassen
+    schreibt | Bool.
+    an, betreff, text | Textwirt.
+    ##* Der Entwurf, der gerade bearbeitet wird (0: ein neuer Brief)
+    entwurf | N64.
+}
+
+impl Brief
+{
+    Freigeben || (*ego)
+    {
+        ego/name/Freigeben().
+        ego/adresse/Freigeben().
+        ego/betreff/Freigeben().
+        ego/text/Freigeben().
+    }
+}
+
+impl Postfach
+{
+    Neu || () -> Postfach
+    {
+        p | Postfach = {
+            /briefe = Liste[Brief]/Neu(); /suche = Textwirt/Neu(); /an = Textwirt/Neu(); /betreff = Textwirt/Neu(); /text = Textwirt/Neu()
+        }.
+        ## die älteste zuerst, denn `Lege` stellt vorn an
+        p/Lege({ /ordner = /Archiv; /name = »Hausverwaltung Lindenhof«; /adresse = »post@lindenhof.example«; /betreff = »Wartung der Heizung«;
+                 /text = »Guten Tag,\n\ndie Wartung ist abgeschlossen. Es waren keine Teile zu tauschen.\n\nMit freundlichen Grüßen\nIhre Hausverwaltung«;
+                 /zeit = »2. März«; /gelesen = wahr }).
+        p/Lege({ /ordner = /Gesendet; /name = »Mara Winter«; /adresse = »mara@example.org«; /betreff = »Fotos vom Wochenende«;
+                 /text = »Hallo Mara,\n\nhier sind die Fotos. Das dritte ist mein liebstes.\n\nBis bald!«; /zeit = »Mo«; /gelesen = wahr;
+                 /anhang = »see.zip«; /größe = »18 MB« }).
+        p/Lege({ /ordner = /Entwürfe; /name = »Stadtbücherei«; /adresse = »auskunft@buecherei.example«; /betreff = »Verlängerung«;
+                 /text = »Guten Tag,\n\nich möchte zwei Bücher verlängern:\n\n1. «; /zeit = »Di«; /gelesen = wahr }).
+        p/Lege({ /name = »Bahnverein Nord«; /adresse = »fahrplan@bahnverein.example«; /betreff = »Neuer Fahrplan ab Sonntag«;
+                 /text = »## Was sich ändert\n\n- Die Linie 4 fährt alle **15 Minuten**\n- Der Nachtbus hält auch am *Alten Markt*\n- Samstags beginnt der Betrieb eine Stunde früher\n\nDen ganzen Plan gibt es an jeder Haltestelle.«;
+                 /zeit = »Mi«; /gelesen = wahr }).
+        p/Lege({ /name = »Tarek Hollmann«; /adresse = »tarek@example.org«; /betreff = »Re: Klettern am Samstag?«;
+                 /text = »Bin dabei! Ich bringe das Seil mit, du die Karten?\n\n> Hast du am Samstag Zeit? Das Wetter soll halten.\n\nTreffpunkt 9 Uhr am Bahnhof.«;
+                 /zeit = »Gestern«; /gelesen = wahr; /markiert = wahr }).
+        p/Lege({ /name = »Druckerei Falk«; /adresse = »auftrag@falkdruck.example«; /betreff = »Ihre Druckfreigabe wird benötigt«;
+                 /text = »Guten Tag,\n\nder Korrekturabzug liegt bei. Bitte prüfen Sie vor allem:\n\n| Seite | Punkt |\n|---|---|\n| 3 | Beschnitt am linken Rand |\n| 8 | Farbe der Überschrift |\n\nOhne Freigabe bis **Freitag** verschiebt sich der Druck um eine Woche.«;
+                 /zeit = »08:12«; /markiert = wahr; /anhang = »abzug.pdf«; /größe = »2,4 MB« }).
+        p/Lege({ /name = »Mara Winter«; /adresse = »mara@example.org«; /betreff = »Rezept für das Brot«;
+                 /text = »Wie versprochen:\n\n1. 500 g Mehl, 350 g Wasser, 10 g Salz, wenig Hefe\n2. Über Nacht im Kühlschrank gehen lassen\n3. Bei 240 Grad im Topf backen, *erst mit Deckel*\n\nSag Bescheid, wie es geworden ist!«;
+                 /zeit = »09:40« }).
+        p/Lege({ /name = »Bauaufsicht«; /adresse = »melder@bau.example«; /betreff = »Nächtlicher Bau ist fehlgeschlagen«;
+                 /text = »Der Lauf **#1618** brach in der Prüfung ab:\n\n```\nerwartet: 42\nerhalten: 41\n```\n\nLetzte grüne Fassung: `b45fbb29`«;
+                 /zeit = »10:05«; /anhang = »lauf.log«; /größe = »14 KB« }).
+        p/Öffne(p/briefe[1]/nummer).
+        ergo p.
+    }
+
+    Freigeben || (*ego)
+    {
+        für i | 0..ego/briefe/länge { ego/briefe[N64(i)]/Freigeben(). }
+        ego/briefe/Freigeben().
+        ego/suche/Freigeben().
+        ego/an/Freigeben().
+        ego/betreff/Freigeben().
+        ego/text/Freigeben().
+    }
+
+    ##* Stellt einen Brief an den Anfang; liefert seine Nummer
+    Lege || (*ego; v | Vorlage) -> N64
+    {
+        ego/nächste += 1.
+        b | Brief = {
+            /nummer = ego/nächste; /ordner = v/ordner; /zeit = v/zeit; /gelesen = v/gelesen; /markiert = v/markiert;
+            /anhang = v/anhang; /größe = v/größe;
+            /name = Textwirt/Neu(); /adresse = Textwirt/Neu(); /betreff = Textwirt/Neu(); /text = Textwirt/Neu()
+        }.
+        b/name/AnhängenText(v/name).
+        b/adresse/AnhängenText(v/adresse).
+        b/betreff/AnhängenText(v/betreff).
+        b/text/AnhängenText(v/text).
+        ego/briefe/Einfügen(0; b).
+        ergo b/nummer.
+    }
+
+    ##* Die Stelle eines Briefs in der Liste oder -1
+    Stelle || (*ego; nummer | N64) -> G64
+    {
+        für i | N64(0)..ego/briefe/länge { wenn ego/briefe[i]/nummer == nummer { ergo G64(i). } }
+        ergo -1.
+    }
+
+    Öffne || (*ego; nummer | N64)
+    {
+        i | G64 = ego/Stelle(nummer).
+        wenn i < 0 { ergo. }
+        ego/offen = nummer.
+        ego/briefe[N64(i)]/gelesen = wahr.
+    }
+
+    Ungelesen || (*ego; o | Ordner) -> N64
+    {
+        erg | N64 = 0.
+        für i | 0..ego/briefe/länge { wenn ego/briefe[N64(i)]/ordner == o ∧ ¬ego/briefe[N64(i)]/gelesen { erg += 1. } }
+        ergo erg.
+    }
+
+    ##* Ob der Brief zu Ordner, Filter und Suche passt
+    Passt || (*ego; b | *Brief) -> Bool
+    {
+        wenn b/ordner != ego/ordner { ergo unwahr. }
+        ## der offene bleibt stehen, auch wenn er gerade gelesen wurde
+        wenn ego/filter == 1 ∧ b/gelesen ∧ b/nummer != ego/offen { ergo unwahr. }
+        wenn ego/filter == 2 ∧ ¬b/markiert { ergo unwahr. }
+        s | Text = ego/suche/AlsText().
+        ergo s/länge == 0 ∨ b/name/AlsText()/Enthält(s; /GroßKleinschreibungIgnorieren)
+           ∨ b/betreff/AlsText()/Enthält(s; /GroßKleinschreibungIgnorieren) ∨ b/text/AlsText()/Enthält(s; /GroßKleinschreibungIgnorieren).
+    }
+
+    ##* Legt den offenen Brief in einen anderen Ordner und öffnet den nächsten in der Liste
+    Verschiebe || (*ego; ziel | Ordner)
+    {
+        i | G64 = ego/Stelle(ego/offen).
+        wenn i < 0 { ergo. }
+        nächster | N64 = 0.
+        für j | N64(0)..ego/briefe/länge
+        {
+            wenn j == N64(i) ∨ ¬ego/Passt(&ego/briefe[j]) { weiter. }
+            nächster = ego/briefe[j]/nummer.
+            wenn j > N64(i) { raus. }
+        }
+        ego/briefe[N64(i)]/ordner = ziel.
+        ego/offen = 0.
+        ego/Öffne(nächster).
+    }
+
+    ##* Öffnet das Fenster zum Schreiben mit diesen Angaben
+    Verfasse || (*ego; an | Text; betreff | Text; text | Text; entwurf | N64 = 0)
+    {
+        ego/an/Leeren().
+        ego/an/AnhängenText(an).
+        ego/betreff/Leeren().
+        ego/betreff/AnhängenText(betreff).
+        ego/text/Leeren().
+        ego/text/AnhängenText(text).
+        ego/entwurf = entwurf.
+        ego/schreibt = wahr.
+    }
+
+    ##* Legt das Geschriebene in `ziel` ab; ein bearbeiteter Entwurf verschwindet dabei
+    Schließe || (*ego; ziel | Ordner)
+    {
+        i | G64 = ego/Stelle(ego/entwurf).
+        wenn i >= 0
+        {
+            ego/briefe[N64(i)]/Freigeben().
+            ego/briefe/Entfernen(N64(i)).
+        }
+        betreff | Text = ego/betreff/AlsText().
+        wenn betreff/länge == 0 { betreff = »(ohne Betreff)«. }
+        ego/Lege({ /ordner = ziel; /name = ego/an/AlsText(); /adresse = ego/an/AlsText(); /betreff = betreff;
+                   /text = ego/text/AlsText(); /zeit = »jetzt«; /gelesen = wahr }).
+        ego/schreibt = unwahr.
+    }
+}
+
+##* So streng, wie ein Beispiel es braucht: etwas vor und etwas mit Punkt hinter einem einzigen @
+IstAdresse || (t | Text) -> Bool
+{
+    weiche t/Finde(»@«)
+    {
+        /Etwas(i) =>
+        {
+            rest | Text = t/Teiltext(i + 1; t/länge).
+            ergo i > 0 ∧ rest/länge > 2 ∧ rest/Enthält(».«) ∧ ¬rest/Enthält(»@«) ∧ ¬t/Enthält(» «).
+        }
+        /Nichts => { ergo unwahr. }
+    }
+}
+
+## ---------------------------------------------------------------------------
+## Ordner
+## ---------------------------------------------------------------------------
+
+Ordnerleiste || (ui | *Wieland; p | *Postfach)
+{
+    mit s |= ui/Seitenleiste(»ordner«; { /breite = 210,0; /schmal = p/schmal })
+    {
+        ks | KnopfStil = { /art = /Primär; /symbol = /Etwas(/Bearbeiten); /breite = /Füllen }.
+        neu | Bool = unwahr.
+        wenn p/schmal { neu = ui/Symbolknopf(»Schreiben##neu«; /Bearbeiten; { /art = /Primär }). }
+        sonst { neu = ui/Knopf(»Schreiben##neu«; ks). }
+        wenn neu { p/Verfasse(»«; »«; »«). }
+        ui/Abstand(6,0).
+        ordner | [ORDNER]Ordner = { Ordner/Eingang; Ordner/Entwürfe; Ordner/Gesendet; Ordner/Archiv; Ordner/Papierkorb }.
+        für k | N64(0)..ORDNER
+        {
+            o | Ordner = ordner[k].
+            marke | Abzeichenangabe = ui/Anzahlabzeichen(p/Ungelesen(o); /Akzent).
+            wenn o == /Entwürfe
+            {
+                anzahl | N64 = 0.
+                für i | 0..p/briefe/länge { wenn p/briefe[N64(i)]/ordner == o { anzahl += 1. } }
+                marke = ui/Anzahlabzeichen(anzahl).
+            }
+            wenn s/Eintrag(OrdnerName(o); { /symbol = /Etwas(OrdnerSymbol(o)); /gewählt = p/ordner == o; /abzeichen = marke })
+            {
+                p/ordner = o.
+                p/offen = 0.
+            }
+        }
+        ui/Dehner().
+        falten | SymbolArt = /DoppelwinkelLinks.
+        wenn p/schmal { falten = /DoppelwinkelRechts. }
+        wenn ui/Symbolknopf(»Leiste schmal oder breit##falten«; falten; { /art = /Geist }) { p/schmal = ¬p/schmal. }
+    }
+}
+
+## ---------------------------------------------------------------------------
+## Liste
+## ---------------------------------------------------------------------------
+
+##* Der Anfang des Texts in einer Zeile, ohne die Zeichen von Markdown
+Vorschau || (ui | *Wieland; text | Text) -> Text
+{
+    t | Textwirt = Textwirt/Neu(&ui/arena).
+    leer | Bool = wahr.
+    für c | text/Zeichen()
+    {
+        wenn t/länge > 120 { raus. }
+        ## Umbrüche und Leerzeichen werden zu einem einzigen
+        wenn c == 32 ∨ c == 10
+        {
+            wenn ¬leer { t/AnhängenZeichen(32). }
+            leer = wahr.
+            weiter.
+        }
+        ## * # ` > |
+        wenn c == 42 ∨ c == 35 ∨ c == 96 ∨ c == 62 ∨ c == 124 { weiter. }
+        t/AnhängenZeichen(c).
+        leer = unwahr.
+    }
+    ergo t/AlsText().
+}
+
+Briefzeile || (ui | *Wieland; p | *Postfach; b | *Brief)
+{
+    id | Kennung = ui/Kennung(TextFormat(ui; »brief{}«; b/nummer)).
+    i | Interaktion = ui/Bediene(id).
+    gewählt | Bool = p/offen == b/nummer.
+    wenn i/geklickt
+    {
+        p/Öffne(b/nummer).
+        ## ein Entwurf geht gleich zum Bearbeiten auf
+        wenn b/ordner == /Entwürfe ∧ i/doppelt { p/Verfasse(b/adresse/AlsText(); b/betreff/AlsText(); b/text/AlsText(); b/nummer). }
+    }
+    füllung | Farbe = MitAlpha(ui/Farbe(/Schweben); ui/Schweben(id; i/schwebt)).
+    wenn gewählt { füllung = ui/Farbe(/AkzentLeise). }
+    k | Kastenstil = {
+        /art = /Zeile; /breite = /Füllen; /abstand = 10,0; /innenabstand = 10,0; /kennung = id; /interaktiv = wahr;
+        /fokussierbar = wahr; /dekor = { /füllung = füllung; /radius = 10,0 }
+    }.
+    wenn i/fokus_sichtbar { k/dekor/rand_farbe = ui/Farbe(/Fokusring). k/dekor/rand_breite = 2,0. }
+    rolle | Schriftrolle = /Fließtext.
+    wenn ¬b/gelesen { rolle = /Mittel. }
+    mit ui/Kasten(k)
+    {
+        ui/Kopfbild(b/name/AlsText(); 32,0).
+        mit ui/Spalte({ /breite = /Füllen; /abstand = 2,0; /quer = /Dehnen })
+        {
+            mit ui/Zeile({ /breite = /Füllen; /abstand = 6,0; /quer = /Mitte })
+            {
+                ui/Textblatt(b/name/AlsText(); { /rolle = rolle; /größe = 13,0; /ellipsis = wahr }; ui/Farbe(/Vordergrund); { /breite = /Füllen }).
+                wenn b/anhang/länge > 0 { ui/Symbol(/Büroklammer; 12,0; /TextGedämpft). }
+                wenn b/markiert { ui/Symbol(/Flagge; 12,0; /Warnung). }
+                ui/Textblatt(b/zeit; { /größe = 11,0 }; ui/Farbe(/TextGedämpft)).
+            }
+            mit ui/Zeile({ /breite = /Füllen; /abstand = 6,0; /quer = /Mitte })
+            {
+                ui/Textblatt(b/betreff/AlsText(); { /rolle = rolle; /größe = 12,0; /ellipsis = wahr }; ui/Farbe(/Vordergrund); { /breite = /Füllen }).
+                wenn ¬b/gelesen { ui/Abzeichenblatt({ /punkt = wahr; /art = /Akzent }). }
+            }
+            ui/Textblatt(Vorschau(ui; b/text/AlsText()); { /größe = 11,5; /ellipsis = wahr }; ui/Farbe(/TextGedämpft); { /breite = /Füllen }).
+        }
+    }
+    wenn gewählt ∧ i/fokussiert ∧ ui/NimmTaste(/Entfernen) { p/Verschiebe(/Papierkorb). }
+}
+
+Briefliste || (ui | *Wieland; p | *Postfach)
+{
+    ## erst zählen, was passt: die Zahl steht im Suchfeld, und die Pfeiltasten brauchen die Nachbarn
+    sicht | []N64 = BildFeld(ui; N64; p/briefe/länge).
+    anzahl | N64 = 0.
+    stelle | G64 = -1.
+    für i | N64(0)..p/briefe/länge
+    {
+        wenn ¬p/Passt(&p/briefe[i]) { weiter. }
+        wenn p/briefe[i]/nummer == p/offen { stelle = G64(anzahl). }
+        sicht[anzahl] = i.
+        anzahl += 1.
+    }
+    mit ui/Spalte({ /breite = /Punkt(350,0); /höhe = /Füllen; /innenabstand = 12,0; /abstand = 10,0; /quer = /Dehnen })
+    {
+        treffer | Abzeichenangabe = {}.
+        wenn p/suche/länge > 0
+        {
+            treffer = { /text = TextFormat(ui; »{} Treffer«; anzahl); /art = /Akzent }.
+            wenn anzahl == 0 { treffer/art = /Gefahr. }
+        }
+        ui/Textfeld(»Suche##suche«; &p/suche; { /symbol = /Etwas(/Suche); /platzhalter = »Name, Betreff oder Text«; /abzeichen = treffer }).
+        filter | [3]Text = { »Alle«; »Ungelesen«; »Markiert« }.
+        marken | [2]Abzeichenangabe = { {}; ui/Anzahlabzeichen(p/Ungelesen(p/ordner); /Akzent) }.
+        ui/Segmentauswahl(»Filter##filter«; filter; &p/filter; { /abzeichen = marken }).
+        mit ui/Blätterbereich(ui/Kennung(»briefe«); { /breite = /Füllen; /abstand = 2,0; /quer = /Dehnen })
+        {
+            wenn anzahl == 0 { ui/Leerzustand(/Eingang; »Nichts da«; »In diesem Ordner passt nichts zu Suche und Filter.«). }
+            für j | N64(0)..anzahl { Briefzeile(ui; p; &p/briefe[sicht[j]]). }
+        }
+        ## Pfeiltasten, solange kein Feld und kein Fenster sie braucht
+        wenn anzahl > 0 ∧ ¬p/schreibt
+        {
+            neu | G64 = stelle.
+            wenn ui/NimmTaste(/Runter) { neu = Min(stelle + 1; G64(anzahl) - 1). }
+            wenn ui/NimmTaste(/Hoch) { neu = Max(stelle - 1; 0). }
+            wenn neu != stelle
+            {
+                nummer | N64 = p/briefe[sicht[N64(neu)]]/nummer.
+                p/Öffne(nummer).
+                ziel | Kennung = ui/Kennung(TextFormat(ui; »brief{}«; nummer)).
+                ui/FordereFokus(ziel).
+                ui/MacheSichtbar(ui/Kennung(»briefe«); ziel).
+            }
+        }
+    }
+}
+
+## ---------------------------------------------------------------------------
+## Der offene Brief
+## ---------------------------------------------------------------------------
+
+##* Der Text mit `> ` vor jeder Zeile
+Zitat || (ui | *Wieland; b | *Brief) -> Text
+{
+    t | Textwirt = Textwirt/Neu(&ui/arena).
+    t/AnhängenText(»\n\n«).
+    status |= t/Schreibe(»{} schrieb:\n«; b/name/AlsText()).
+    für zeile | b/text/AlsText()/Zeilen()
+    {
+        t/AnhängenText(»> «).
+        t/AnhängenText(zeile).
+        t/AnhängenText(»\n«).
+    }
+    ergo t/AlsText().
+}
+
+##* `vor` davor, wenn der Betreff nicht schon so beginnt
+MitVorsatz || (ui | *Wieland; vor | Text; betreff | Text) -> Text
+{
+    wenn betreff/StartetMit(vor) { ergo betreff. }
+    ergo TextFormat(ui; »{} {}«; vor; betreff).
+}
+
+Briefleiste || (ui | *Wieland; p | *Postfach; b | *Brief)
+{
+    ## was der Knopf anstößt, geschieht nach der Leiste: `Verschiebe` öffnet schon den nächsten Brief
+    ziel | Option[Ordner] = /Nichts.
+    mit l |= ui/Werkzeugleiste(»brief«)
+    {
+        wenn b/ordner == /Entwürfe
+        {
+            wenn l/Knopf(»Bearbeiten«; /Stift; { /beschriftet = wahr })
+            {
+                p/Verfasse(b/adresse/AlsText(); b/betreff/AlsText(); b/text/AlsText(); b/nummer).
+            }
+        }
+        sonst
+        {
+            wenn l/Knopf(»Antworten«; /Rückgängig; { /beschriftet = wahr })
+            {
+                p/Verfasse(b/adresse/AlsText(); MitVorsatz(ui; »Re:«; b/betreff/AlsText()); Zitat(ui; b)).
+            }
+            wenn l/Knopf(»Weiterleiten«; /Wiederherstellen; { /beschriftet = wahr })
+            {
+                p/Verfasse(»«; MitVorsatz(ui; »Fw:«; b/betreff/AlsText()); Zitat(ui; b)).
+            }
+        }
+        l/Trenner().
+        l/Umschalter(»Markieren«; /Flagge; &b/markiert).
+        wenn l/Knopf(»Als ungelesen«; /Post) { b/gelesen = unwahr. }
+        l/Dehner().
+        wenn b/ordner != /Archiv { wenn l/Knopf(»Archivieren«; /Archiv) { ziel = /Etwas(/Archiv). } }
+        wenn b/ordner == /Archiv ∨ b/ordner == /Papierkorb { wenn l/Knopf(»In den Eingang«; /Eingang) { ziel = /Etwas(/Eingang). } }
+        wenn b/ordner != /Papierkorb { wenn l/Knopf(»Löschen«; /Papierkorb; { /kürzel = »Entf« }) { ziel = /Etwas(/Papierkorb). } }
+    }
+    weiche ziel
+    {
+        /Etwas(o) =>
+        {
+            p/Verschiebe(o).
+            ui/Meldung(TextFormat(ui; »Verschoben: {}«; OrdnerName(o)); /Info).
+        }
+        /Nichts => {}
+    }
+}
+
+Briefansicht || (ui | *Wieland; p | *Postfach)
+{
+    stelle | G64 = p/Stelle(p/offen).
+    mit ui/Spalte({ /breite = /Füllen; /höhe = /Füllen; /quer = /Dehnen; /dekor = { /füllung = ui/Farbe(/Fläche) } })
+    {
+        wenn stelle < 0
+        {
+            mit ui/Spalte({ /breite = /Füllen; /höhe = /Füllen; /haupt = /Mitte; /quer = /Mitte })
+            {
+                ui/Leerzustand(/Post; »Kein Brief gewählt«; »Wähle links einen aus oder schreibe mit Strg+N einen neuen.«).
+            }
+            ergo.
+        }
+        b | *Brief = &p/briefe[N64(stelle)].
+        nummer | N64 = b/nummer.
+        Briefleiste(ui; p; b).
+        ## ein Knopf hat ihn verschoben: nächstes Einzelbild
+        wenn p/offen != nummer { ui/Animiert(). ergo. }
+        mit ui/Blätterbereich(ui/Kennung(TextFormat(ui; »text{}«; nummer)); {
+            /breite = /Füllen; /innenabstand = 24,0; /abstand = 14,0; /quer = /Dehnen
+        })
+        {
+            ui/Überschrift(b/betreff/AlsText(); 2).
+            mit ui/Zeile({ /breite = /Füllen; /abstand = 12,0; /quer = /Mitte })
+            {
+                ui/Kopfbild(b/name/AlsText(); 40,0).
+                mit ui/Spalte({ /breite = /Füllen; /abstand = 2,0 })
+                {
+                    ui/Textblatt(b/name/AlsText(); { /rolle = /Mittel; /größe = 14,0 }; ui/Farbe(/Vordergrund)).
+                    ui/Nebentext(b/adresse/AlsText()).
+                }
+                wenn b/ordner == /Entwürfe { ui/Abzeichen(»Entwurf«; /Warnung). }
+                ui/Nebentext(b/zeit).
+            }
+            ui/Trennlinie().
+            ui/MarkdownAnsicht(»inhalt«; b/text/AlsText(); { /breite = /Füllen; /schriftgröße = 14,0 }).
+            wenn b/anhang/länge > 0
+            {
+                mit ui/Karte({ /art = /Zeile; /abstand = 10,0; /innenabstand = 10,0; /quer = /Mitte; /breite = /Punkt(300,0);
+                               /dekor = { /füllung = ui/Farbe(/FlächeGedämpft); /radius = 10,0 } })
+                {
+                    ui/Symbol(/Textdatei; 20,0; /TextSekundär).
+                    mit ui/Spalte({ /breite = /Füllen; /abstand = 1,0 }) { ui/Text(b/anhang). ui/Nebentext(b/größe). }
+                    wenn ui/Symbolknopf(»Herunterladen##anhang«; /Herunterladen; { /art = /Geist; /größe = /Klein })
+                    {
+                        ui/Meldung(»Im Beispiel gibt es keine echten Anhänge«; /Info).
+                    }
+                }
+            }
+        }
+    }
+}
+
+## ---------------------------------------------------------------------------
+## Schreiben
+## ---------------------------------------------------------------------------
+
+Schreibfenster || (ui | *Wieland; p | *Postfach)
+{
+    mit d |= ui/Dialog(»Neue Nachricht##schreiben«; &p/schreibt; { /breite = 620,0 })
+    {
+        an | Text = p/an/AlsText().
+        gültig | Bool = IstAdresse(an).
+        marke | Abzeichenangabe = {}.
+        wenn an/länge > 0 ∧ ¬gültig { marke = { /text = »keine Adresse«; /art = /Gefahr }. }
+        ui/Textfeld(»An##an«; &p/an; { /vorsatz = »An«; /platzhalter = »name@example.org«; /abzeichen = marke }).
+        ui/Textfeld(»Betreff##betreff«; &p/betreff; { /vorsatz = »Betreff« }).
+        ui/Textbereich(»Text##text«; &p/text; { /zeilen = 12; /platzhalter = »Markdown geht: **fett**, *kursiv*, - Listen« }).
+        mit ui/Zeile({ /breite = /Füllen; /abstand = 8,0; /quer = /Mitte })
+        {
+            ui/Nebentext(»Das Beispiel verschickt nichts, die Nachricht landet unter Gesendet.«).
+            ui/Dehner().
+            wenn ui/Knopf(»Als Entwurf##entwurf«)
+            {
+                p/Schließe(/Entwürfe).
+                ui/Meldung(»Entwurf gespeichert«; /Info).
+            }
+            wenn ui/Knopf(»Senden##senden«; { /art = /Primär; /symbol = /Etwas(/Senden); /deaktiviert = ¬gültig })
+            {
+                p/Schließe(/Gesendet).
+                ui/Meldung(»Gesendet«; /Erfolg).
+            }
+        }
+    }
+}
+
+Bauen || (ui | *Wieland; p | *Postfach)
+{
+    wenn ui/NimmKürzel({ /taste = /N; /strg = wahr }) ∧ ¬p/schreibt { p/Verfasse(»«; »«; »«). }
+    mit ui/Zeile({ /breite = /Füllen; /höhe = /Füllen; /quer = /Dehnen; /dekor = { /füllung = ui/Farbe(/Hintergrund) } })
+    {
+        Ordnerleiste(ui; p).
+        Briefliste(ui; p).
+        ui/Trennlinie(/Senkrecht).
+        Briefansicht(ui; p).
+    }
+    Schreibfenster(ui; p).
+}
+
+Ausführen || () -> G32
+{
+    app; f |= WielandAnwendung/Neu({ /titel = »Wieland: Post«; /breite = 1280; /höhe = 800 }).
+    wenn f/IstNio()
+    {
+        #ausgabe »Kein Fenster auf diesem Ziel.«
+        ergo 0.
+    }
+    final app/Freigeben().
+    ui | *Wieland = app/Ui().
+    ui/palette/SetzeAkzent(/Blau).
+    post | Postfach = Postfach/Neu().
+    final post/Freigeben().
+    solange app/NächstesEinzelbild()
+    {
+        Bauen(ui; &post).
+    }
+    ergo 0.
+}

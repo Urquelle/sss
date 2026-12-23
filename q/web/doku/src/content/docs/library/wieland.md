@@ -765,8 +765,17 @@ start and again when the window regains focus (`/modus = /Etwas(/Dunkel)` in the
 
 The runnable examples are `d/beispiel_wieland_hallo.sss` (title, switch, button and a click counter in a window) and
 `d/beispiel_wieland_aufgaben.sss` (a small task app: text field, filter, scroll area with checkboxes, a confirmation
-dialog, toasts, and a tab with light/dark and accent settings). 
+dialog, toasts, and a tab with light/dark and accent settings). Four complete applications show how larger programs are
+put together; their data lives in memory:
 
+| Example | What it is |
+|---|---|
+| `d/beispiel_wieland_agent.sss` | A coding agent harness: several sessions running at once, tool calls that ask for permission, plan, diffs and terminal. It follows fixed scripts, no model answers |
+| `d/beispiel_wieland_post.sss` | An e-mail client: folders with unread counts, search, flagging, archiving, replies and drafts |
+| `d/beispiel_wieland_git.sss` | A git client: staging, diffs, commits, branches, merging and the commit graph of an invented repository |
+| `d/beispiel_wieland_handel.sss` | A trading view: watch list, candlestick chart, order book, market and limit orders on simulated prices |
+
+`d/beispiel_wieland_galerie.sss` shows the components of
 stage 2 in tabs (text area, number and currency fields, tags, one-time code, combo box, multi-select, date, range, time,
 colour and emoji pickers, knob, fader, rating, shortcut recorder, drop zone), each with the value it reports. They open
 a window under Windows, Linux with X11 and in the playground; elsewhere they say so and end.

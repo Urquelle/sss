@@ -17,6 +17,7 @@ Das Format orientiert sich an [Keep a Changelog](https://keepachangelog.com/de/1
   - Beispiel `d/beispiel_lokal.sss`.
 - **Dateien im Playground (`sss-nlc.42`):** Programme im WebAssembly-Modul haben ein Dateisystem im Speicher; `std/datei.sss` geht dort wie nativ. Dateien, die jemand auf ein Fenster zieht, landen darin und kommen als `/Abgelegt` an, samt `/AblageÜber` und `/AblageVerlassen`.
 - **Laufwerke und Ortszeit (`sss-nlc.23`, `std/datei.sss`, `std/zeit.sss`):** `Verzeichnis/Laufwerke()` nennt Pfad, Name und Art aller Laufwerke (Linux: Wurzel und Einhängepunkte unter `/media`, `/run/media`, `/mnt`). `Zeitpunkt/Ortsversatz()` ist der Abstand der Ortszeit zur Weltzeit samt Sommerzeit. Der Dateibrowser von Wieland zeigt damit alle Laufwerke und Änderungszeiten in Ortszeit.
+- **Vier Beispielanwendungen mit Wieland (`sss-nlc.47`):** `d/beispiel_wieland_agent.sss` (Oberfläche eines Programmieragenten mit mehreren Sitzungen, Rückfragen, Plan, Änderungen und Terminal), `beispiel_wieland_post.sss` (E-Mail-Programm), `beispiel_wieland_git.sss` (Git-Client mit Vormerken, Commit, Zweigen und Commitgraph) und `beispiel_wieland_handel.sss` (Handelsplatz mit Kerzendiagramm, Orderbuch und Aufträgen). Alle sind bedienbar, ihre Daten sind erfunden und liegen im Speicher.
 - **Abzeichen an Komponenten (`sss-nlc.46`, Wieland):** Knöpfe, Text- und Zahlenfelder, Textbereich, Auswahlfeld und seine Möglichkeiten, Mehrfachauswahl, Register, Segmentauswahl, Dokumentregister, Dock, Menüs, Werkzeugleiste, Baum und Klappbereich nehmen im Stil ein `abzeichen` (`{ /text = »3«; /art = /Gefahr }` oder `{ /punkt = wahr }`). `ui/Anzahlabzeichen(n)` zeigt bei 0 nichts und ab 100 »99+«.
   - `Register` nimmt jetzt `RegisterStil` mit `symbole` und `abzeichen`, `Akkordeon` einen `KlappStil`.
   - **Anzupassen:** Der Eintrag der Seitenleiste nimmt `/abzeichen = { /text = »12« }` statt `/abzeichen = »12«`; in der schmalen Leiste steht es am Symbol.
@@ -46,6 +47,7 @@ Das Format orientiert sich an [Keep a Changelog](https://keepachangelog.com/de/1
 ### Behoben
 - **Vorgabemethoden eines Vertrags (`sss-by8.8`):** Benutzt eine Vorgabe einen Namen aus dem Modul des Vertrags, den das Modul mit dem `impl` nicht sieht, war das ein Fehler; bei gleichem Namen galt der falsche.
 - **`MarkdownAnsicht` (`sss-nlc.37`):** Lange Absätze zeigten nur ihre ersten Wörter; der Rest fehlte, obwohl der Platz dafür frei blieb.
+- **`MarkdownAnsicht` (`sss-nlc.47`):** Ziffern, Punkte und Kästchen von Listen sitzen auf der Höhe ihrer Zeile statt darüber.
 
 ## [0.57.0] - 2026-12-22
 

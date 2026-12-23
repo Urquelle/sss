@@ -1437,20 +1437,24 @@ impl Wieland
 
                             mit ego/Zeile({ /breite = /Füllen; /quer = /Anfang; /abstand = 6,0; /innen = { /anfang = einzug } })
                             {
-                                wenn aufgabe >= 0
+                                ## so hoch wie die erste Zeile des Absatzes daneben, sonst säße das Zeichen zu weit oben
+                                mit ego/Zeile({ /höhe = /Punkt(größe * lh_f); /quer = /Mitte })
                                 {
-                                    sym | SymbolArt = /Quadrat.
-                                    sf | Farbe = ego/Farbe(/TextGedämpft).
-                                    wenn aufgabe == 1 { sym = /KastenHaken. sf = ego/Farbe(/Erfolg). }
-                                    ego/Symbolblatt(sym; 14,0; sf).
-                                }
-                                sonst wenn num_hier
-                                {
-                                    ego/Textblatt(s/Teiltext(ja; ne_hier + 1); { /größe = größe }; ego/Farbe(/TextGedämpft)).
-                                }
-                                sonst
-                                {
-                                    ego/Textblatt(»•«; { /größe = größe }; ego/Farbe(/TextGedämpft)).
+                                    wenn aufgabe >= 0
+                                    {
+                                        sym | SymbolArt = /Quadrat.
+                                        sf | Farbe = ego/Farbe(/TextGedämpft).
+                                        wenn aufgabe == 1 { sym = /KastenHaken. sf = ego/Farbe(/Erfolg). }
+                                        ego/Symbolblatt(sym; 14,0; sf).
+                                    }
+                                    sonst wenn num_hier
+                                    {
+                                        ego/Textblatt(s/Teiltext(ja; ne_hier + 1); { /größe = größe }; ego/Farbe(/TextGedämpft)).
+                                    }
+                                    sonst
+                                    {
+                                        ego/Textblatt(»•«; { /größe = größe }; ego/Farbe(/TextGedämpft)).
+                                    }
                                 }
                                 ego/MdAbsatz(id; &seq; s/Teiltext(inh_a; je); größe;
                                              /Fließtext; /Mittel; lh_f; ego/Farbe(/Vordergrund); stil/strömend; &erg).

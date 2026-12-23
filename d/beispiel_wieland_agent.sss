@@ -1,0 +1,690 @@
+## Beispielprogramm: std/wieland — die Oberfläche eines Programmieragenten (Harness)
+## Aufruf: e/sss d/beispiel_wieland_agent.sss
+## Nativ:  e/sss --backend x64 -o e/beispiel_wieland_agent.exe d/beispiel_wieland_agent.sss
+##
+## Mehrere Sitzungen arbeiten gleichzeitig: Der Agent denkt nach, ruft Werkzeuge auf, ändert Dateien und führt Befehle aus.
+## Bevor er ändert oder ausführt, fragt er; wie oft, stellt der Kopf ein. Rechts stehen Plan, Änderungen und Terminal,
+## Abzeichen zeigen, wo etwas wartet. Strg+K öffnet die Befehle, Escape hält an.
+##
+## Es ist nur die Oberfläche: Jeder Lauf folgt einem festen Drehbuch, kein Modell antwortet, keine Datei ändert sich und
+## kein Befehl läuft.
+
+#import "std/wieland.sss".
+#import "std/fenster.sss".
+#import "std/kern.sss".
+#import "std/mathe.sss".
+#import "std/sammlung/liste.sss".
+#import "std/text.sss".
+
+## ---------------------------------------------------------------------------
+## Was der Agent tut
+## ---------------------------------------------------------------------------
+
+Schrittart || variante(N8)
+{
+    ##* Der Benutzer schreibt
+    Frage.
+    Denken.
+    Antwort.
+    Werkzeug.
+}
+
+##* Was ein Schritt darf, bevor jemand zustimmt
+Vorhaben || variante(N8)
+{
+    Lesen.
+    Ändern.
+    Ausführen.
+}
+
+##* Wie oft der Agent fragt (Auswahlfeld im Kopf)
+FRAGT_IMMER || 0.
+FRAGT_BEI_BEFEHLEN || 1.
+FRAGT_NIE || 2.
+
+Schritt || schablone
+{
+    art | Schrittart.
+    vorhaben | Vorhaben.
+    ##* Werkzeug und worauf es angewendet wird
+    name, ziel | Text.
+    ##* Gedanke, Nachricht oder Eingabe des Werkzeugs
+    text | Text.
+    ausgabe | Text.
+    dauer | D32.
+    ##* Zu welchem Punkt des Plans er gehört
+    punkt | G32 = -1.
+    scheitert | Bool.
+    ##* Bei `/Ändern`: die Datei vorher und nachher
+    alt, neu | Text.
+    ##* Wird beim Ablaufen gesetzt
+    stand | Laufstand.
+}
+
+Blatt || schablone
+{
+    pfad, alt, neu | Text.
+}
+
+Sitzung || schablone
+{
+    titel | Text.
+    schritte | Liste[Schritt].
+    plan | Liste[Text].
+    blätter | Liste[Blatt].
+    terminal | TerminalPuffer.
+    ##* Was der Benutzer geschrieben hat; die Schritte zeigen hinein
+    worte | Liste[Textwirt].
+    eingabe | Textwirt.
+    ##* Der laufende Schritt und seit wann er läuft (negativ: noch nicht begonnen)
+    stelle | N64.
+    seit | D64.
+    ##* Der laufende Schritt braucht eine Antwort oder hat sie schon
+    wartet, erlaubt | Bool.
+    ##* Zeichen im Gedächtnis des Modells
+    gelesen, geschrieben | N64.
+    ##* Fertig geworden, während eine andere Sitzung offen war
+    neu_fertig | Bool.
+    befehle_neu | N64.
+    blatt | G32.
+    drehbücher | N64.
+}
+
+MENGE_ALT || »Entferne || (*ego; k | K) -> Bool
+{
+    i | N64 = ego/Finde(k) oder_ergo unwahr.
+    ego/fächer[i]/zustand = /Grabstein.
+    ergo wahr.
+}
+«.
+
+MENGE_NEU || »Entferne || (*ego; k | K) -> Bool
+{
+    i | N64 = ego/Finde(k) oder_ergo unwahr.
+    ego/fächer[i]/zustand = /Grabstein.
+    ego/länge -= 1.
+    ego/gräber += 1.
+    ergo wahr.
+}
+«.
+
+PRÜFUNG_ALT || »#Prüfung("Menge: entfernen")
+{
+    m/Füge(7).
+    m/Entferne(7).
+    PrüfeUnwahr(m/Enthält(7); "weg").
+}
+«.
+
+PRÜFUNG_NEU || »#Prüfung("Menge: entfernen")
+{
+    m/Füge(7).
+    m/Entferne(7).
+    PrüfeUnwahr(m/Enthält(7); "weg").
+    PrüfeGleich(m/länge; 0; "Länge nach dem Entfernen").
+}
+«.
+
+impl Sitzung
+{
+    Neu || (titel | Text) -> Sitzung
+    {
+        ergo {
+            /titel = titel; /schritte = Liste[Schritt]/Neu(); /plan = Liste[Text]/Neu(); /blätter = Liste[Blatt]/Neu();
+            /terminal = TerminalPuffer/Neu(8192; 128); /worte = Liste[Textwirt]/Neu(); /eingabe = Textwirt/Neu(); /seit = -1,0;
+            /gelesen = 14200
+        }.
+    }
+
+    Freigeben || (*ego)
+    {
+        für i | 0..ego/worte/länge { ego/worte[N64(i)]/Freigeben(). }
+        ego/worte/Freigeben().
+        ego/schritte/Freigeben().
+        ego/plan/Freigeben().
+        ego/blätter/Freigeben().
+        ego/terminal/Freigeben().
+        ego/eingabe/Freigeben().
+    }
+
+    ##* Die Nachricht des Benutzers; sie wird kopiert
+    Frage || (*ego; text | Text)
+    {
+        w | Textwirt = Textwirt/Neu().
+        w/AnhängenText(text).
+        ego/worte/Anhängen(w).
+        ego/schritte/Anhängen({ /art = /Frage; /text = ego/worte[ego/worte/länge - 1]/AlsText() }).
+    }
+
+    ##* Drehbuch: einen Fehler suchen, beheben und prüfen
+    SpieleFehlersuche || (*ego)
+    {
+        ego/plan/Leeren().
+        ego/plan/Anhängen(»Fehler nachstellen«).
+        ego/plan/Anhängen(»Ursache finden«).
+        ego/plan/Anhängen(»Beheben«).
+        ego/plan/Anhängen(»Mit einer Prüfung absichern«).
+        ego/schritte/Anhängen({ /art = /Denken; /dauer = 1,8; /punkt = 0; /text = »Zuerst will ich den Fehler selbst sehen. Dann weiß ich, welche Prüfung am Ende grün sein muss.« }).
+        ego/schritte/Anhängen({ /art = /Werkzeug; /vorhaben = /Ausführen; /name = »Ausführen«; /ziel = »sss prüfe menge«; /text = »sss prüfe menge«;
+            /ausgabe = »Menge: einfügen ... gut\nMenge: entfernen ... FEHLER\n  Länge ist 1, erwartet 0\n11 von 12 bestanden«; /dauer = 1,6; /punkt = 0; /scheitert = wahr }).
+        ego/schritte/Anhängen({ /art = /Werkzeug; /name = »Suchen«; /ziel = »länge -= 1«; /text = »länge -= 1«; /ausgabe = »std/liste.sss:88\nstd/karte.sss:142«; /dauer = 0,8; /punkt = 1 }).
+        ego/schritte/Anhängen({ /art = /Werkzeug; /name = »Lesen«; /ziel = »std/menge.sss«; /text = »std/menge.sss, Zeilen 60 bis 90«; /ausgabe = MENGE_ALT; /dauer = 0,7; /punkt = 1 }).
+        ego/schritte/Anhängen({ /art = /Antwort; /punkt = 1; /text = »Gefunden: `Entferne` setzt den **Grabstein**, zählt die Länge aber nicht herunter. `liste.sss` und `karte.sss` tun das, nur die Menge nicht.« }).
+        ego/schritte/Anhängen({ /art = /Werkzeug; /vorhaben = /Ändern; /name = »Ändern«; /ziel = »std/menge.sss«; /text = »+    ego/länge -= 1.\n+    ego/gräber += 1.«;
+            /ausgabe = »2 Zeilen eingefügt«; /dauer = 0,6; /punkt = 2; /alt = MENGE_ALT; /neu = MENGE_NEU }).
+        ego/schritte/Anhängen({ /art = /Werkzeug; /vorhaben = /Ändern; /name = »Ändern«; /ziel = »t/menge.sss«; /text = »+    PrüfeGleich(m/länge; 0; "Länge nach dem Entfernen").«;
+            /ausgabe = »1 Zeile eingefügt«; /dauer = 0,6; /punkt = 3; /alt = PRÜFUNG_ALT; /neu = PRÜFUNG_NEU }).
+        ego/schritte/Anhängen({ /art = /Werkzeug; /vorhaben = /Ausführen; /name = »Ausführen«; /ziel = »sss prüfe menge«; /text = »sss prüfe menge«;
+            /ausgabe = »Menge: einfügen ... gut\nMenge: entfernen ... gut\n12 von 12 bestanden«; /dauer = 1,6; /punkt = 3 }).
+        ego/schritte/Anhängen({ /art = /Antwort; /punkt = 3; /text = »Behoben, alle **12 Prüfungen** bestehen.\n\n- `std/menge.sss`: `Entferne` zählt die Länge herunter und die Gräber hinauf\n- `t/menge.sss`: prüft jetzt auch die Länge\n\nSoll ich nachsehen, ob `Leeren` denselben Fehler hat?« }).
+    }
+
+    ##* Drehbuch: aufräumen; fragt früh
+    SpieleAufräumen || (*ego)
+    {
+        ego/plan/Leeren().
+        ego/plan/Anhängen(»Veraltete Seiten suchen«).
+        ego/plan/Anhängen(»Bauen und Verweise prüfen«).
+        ego/schritte/Anhängen({ /art = /Werkzeug; /name = »Suchen«; /ziel = »doku/«; /text = »doku/*.md«; /ausgabe = »42 Seiten, 3 ohne Verweis«; /dauer = 0,9; /punkt = 0 }).
+        ego/schritte/Anhängen({ /art = /Antwort; /punkt = 0; /text = »Drei Seiten erreicht kein Verweis. Bevor ich etwas anfasse, baue ich die Doku einmal.« }).
+        ego/schritte/Anhängen({ /art = /Werkzeug; /vorhaben = /Ausführen; /name = »Ausführen«; /ziel = »doku baue --prüfe«; /text = »doku baue --prüfe«;
+            /ausgabe = »42 Seiten gebaut\n0 fehlerhafte Verweise«; /dauer = 2,2; /punkt = 1 }).
+        ego/schritte/Anhängen({ /art = /Antwort; /punkt = 1; /text = »Der Bau ist sauber. Die drei Seiten sind `alt/start.md`, `alt/fenster.md` und `alt/zeit.md`. Soll ich sie löschen oder ins Archiv legen?« }).
+    }
+
+    ##* Drehbuch für alles, was nach dem ersten Auftrag kommt
+    SpieleWeiter || (*ego)
+    {
+        ego/schritte/Anhängen({ /art = /Denken; /dauer = 1,4; /text = »Hier endet das Drehbuch. Das sage ich besser offen.« }).
+        ego/schritte/Anhängen({ /art = /Antwort; /text = »Das ist ein Beispiel ohne Modell dahinter, weiter reicht mein *Drehbuch* nicht. In einer **neuen Sitzung** läuft es von vorn.« }).
+    }
+
+    Arbeitet || (*ego) -> Bool
+    {
+        ergo ego/stelle < ego/schritte/länge ∧ ¬ego/wartet.
+    }
+
+    ##* Nimmt eine Nachricht an und hängt das passende Drehbuch daran
+    Beauftrage || (*ego; text | Text)
+    {
+        ego/Frage(text).
+        wenn ego/drehbücher == 0
+        {
+            wenn ego/titel/länge == 0 { ego/titel = ego/worte[0]/AlsText(). }
+            ego/SpieleFehlersuche().
+        }
+        sonst { ego/SpieleWeiter(). }
+        ego/drehbücher += 1.
+        ego/seit = -1,0.
+    }
+
+    ##* Bricht den laufenden Schritt ab; was danach käme, entfällt
+    HalteAn || (*ego; stand | Laufstand; zeit | D64)
+    {
+        wenn ego/stelle >= ego/schritte/länge { ergo. }
+        s | *Schritt = &ego/schritte[ego/stelle].
+        s/stand = stand.
+        ## von einer angefangenen Antwort bleibt, was schon da steht
+        wenn s/art == /Antwort { s/text = s/text/Teiltext(0; Geschrieben(s/text; ego/seit; zeit)). }
+        ego/stelle += 1.
+        solange ego/schritte/länge > ego/stelle { ego/schritte/Entfernen(ego/schritte/länge - 1). }
+        ego/wartet = unwahr.
+        ego/erlaubt = unwahr.
+        ego/seit = -1,0.
+    }
+
+    ##* Antwort auf die Rückfrage
+    Entscheide || (*ego; ja | Entscheidung)
+    {
+        wenn ja == /Erlaubt
+        {
+            ego/erlaubt = wahr.
+            ego/wartet = unwahr.
+            ego/seit = -1,0.
+            ergo.
+        }
+        ego/HalteAn(/Übersprungen; ego/seit).
+        ego/schritte/Anhängen({ /art = /Antwort; /text = »Gut, das lasse ich. Was soll ich stattdessen tun?« }).
+    }
+
+    ##* Was ein fertiger Schritt hinterlässt
+    Beende || (*ego; s | *Schritt)
+    {
+        s/stand = /Bestanden.
+        wenn s/scheitert { s/stand = /Fehlgeschlagen. }
+        ego/gelesen += s/ausgabe/länge * 6.
+        ego/geschrieben += s/text/länge * 4.
+        wenn s/art != /Werkzeug { ergo. }
+        wenn s/vorhaben == /Ausführen
+        {
+            ego/terminal/SchreibeSgr(»1;34«).
+            ego/terminal/Schreibe(»$ «).
+            ego/terminal/SchreibeSgr(»0«).
+            ego/terminal/SchreibeZeile(s/text).
+            wenn s/scheitert { ego/terminal/SchreibeSgr(»31«). }
+            ego/terminal/SchreibeZeile(s/ausgabe).
+            ego/terminal/SchreibeSgr(»0«).
+            ego/befehle_neu += 1.
+        }
+        wenn s/vorhaben == /Ändern
+        {
+            für i | 0..ego/blätter/länge
+            {
+                b | *Blatt = &ego/blätter[N64(i)].
+                wenn b/pfad == s/ziel { b/neu = s/neu. ergo. }
+            }
+            ego/blätter/Anhängen({ /pfad = s/ziel; /alt = s/alt; /neu = s/neu }).
+        }
+    }
+
+    ##* Lässt das Drehbuch bis `zeit` laufen
+    Weiter || (*ego; zeit | D64; fragt | G32)
+    {
+        wenn ego/seit < 0,0 { ego/seit = zeit. }
+        solange ego/stelle < ego/schritte/länge
+        {
+            s | *Schritt = &ego/schritte[ego/stelle].
+            nötig | Bool = (s/vorhaben == /Ändern ∧ fragt == FRAGT_IMMER) ∨ (s/vorhaben == /Ausführen ∧ fragt != FRAGT_NIE).
+            wenn nötig ∧ ¬ego/erlaubt
+            {
+                ego/wartet = wahr.
+                ego/seit = zeit.
+                ergo.
+            }
+            ego/wartet = unwahr.
+            s/stand = /Läuft.
+            dauer | D64 = D64(s/dauer).
+            wenn s/art == /Antwort { dauer = D64(s/text/länge) : ZEICHEN_JE_SEKUNDE + 0,2. }
+            wenn zeit - ego/seit < dauer { ergo. }
+            ego/Beende(s).
+            ego/stelle += 1.
+            ego/seit += dauer.
+            ego/erlaubt = unwahr.
+            wenn ego/stelle == ego/schritte/länge { ego/neu_fertig = wahr. }
+        }
+    }
+}
+
+Entscheidung || variante(N8)
+{
+    Erlaubt.
+    Abgelehnt.
+}
+
+ZEICHEN_JE_SEKUNDE || 110,0.
+
+##* Wie viele Bytes eines Texts bis `zeit` dastehen; nie mitten in einem Zeichen
+Geschrieben || (text | Text; seit | D64; zeit | D64) -> N64
+{
+    bis | N64 = Min(N64(Max(zeit - seit; 0,0) * ZEICHEN_JE_SEKUNDE); text/länge).
+    solange bis < text/länge ∧ text/daten[bis] >= 128 ∧ text/daten[bis] < 192 { bis += 1. }
+    ergo bis.
+}
+
+Werkbank || schablone
+{
+    sitzungen | Liste[Sitzung].
+    offen | N64.
+    fragt, modell, rechts | G32.
+    dunkel, befehle | Bool.
+}
+
+impl Werkbank
+{
+    Neu || () -> Werkbank
+    {
+        w | Werkbank = { /sitzungen = Liste[Sitzung]/Neu() }.
+        w/sitzungen/Anhängen(Sitzung/Neu(»Prüfung der Menge schlägt fehl«)).
+        w/sitzungen[0]/Beauftrage(»`sss prüfe menge` schlägt fehl. Finde die Ursache und behebe sie.«).
+        w/sitzungen/Anhängen(Sitzung/Neu(»Doku aufräumen«)).
+        w/sitzungen[1]/Frage(»Welche Seiten der Doku sind veraltet?«).
+        w/sitzungen[1]/SpieleAufräumen().
+        w/sitzungen[1]/drehbücher = 1.
+        ergo w.
+    }
+
+    Freigeben || (*ego)
+    {
+        für i | 0..ego/sitzungen/länge { ego/sitzungen[N64(i)]/Freigeben(). }
+        ego/sitzungen/Freigeben().
+    }
+
+    NeueSitzung || (*ego)
+    {
+        ego/sitzungen/Anhängen(Sitzung/Neu(»«)).
+        ego/offen = ego/sitzungen/länge - 1.
+    }
+}
+
+## ---------------------------------------------------------------------------
+## Links: die Sitzungen
+## ---------------------------------------------------------------------------
+
+Sitzungsleiste || (ui | *Wieland; w | *Werkbank)
+{
+    mit s |= ui/Seitenleiste(»sitzungen«; { /breite = 250,0 })
+    {
+        wenn ui/Knopf(»Neue Sitzung«; { /breite = /Füllen; /symbol = /Etwas(/Bearbeiten) }) { w/NeueSitzung(). }
+        s/Abschnitt(»Sitzungen«).
+        für i | N64(0)..w/sitzungen/länge
+        {
+            x | *Sitzung = &w/sitzungen[i].
+            titel | Text = x/titel.
+            wenn titel/länge == 0 { titel = »Neue Sitzung«. }
+            marke | Abzeichenangabe = {}.
+            wenn x/wartet { marke = { /text = »fragt«; /art = /Warnung }. }
+            sonst wenn x/Arbeitet() { marke = { /punkt = wahr; /art = /Akzent }. }
+            sonst wenn x/neu_fertig { marke = { /punkt = wahr; /art = /Erfolg }. }
+            wenn s/Eintrag(TextFormat(ui; »{}##sitzung{}«; titel; i); { /symbol = /Etwas(/Nachricht); /gewählt = w/offen == i; /abzeichen = marke }) { w/offen = i. }
+        }
+        ui/Dehner().
+        wenn ui/Schalter(»Dunkel«; &w/dunkel)
+        {
+            wenn w/dunkel { ui/palette/SetzeModus(/Dunkel). } sonst { ui/palette/SetzeModus(/Hell). }
+        }
+        ui/Nebentext(»Strg+K: alle Befehle«).
+    }
+}
+
+## ---------------------------------------------------------------------------
+## Mitte: das Gespräch
+## ---------------------------------------------------------------------------
+
+Werkzeugsymbol || (s | *Schritt) -> SymbolArt
+{
+    wenn s/vorhaben == /Ausführen { ergo /Terminal. }
+    wenn s/vorhaben == /Ändern { ergo /Stift. }
+    wenn s/name == »Suchen« { ergo /Suche. }
+    ergo /Textdatei.
+}
+
+Verlauf || (ui | *Wieland; x | *Sitzung)
+{
+    für i | N64(0)..x/schritte/länge
+    {
+        ## was noch kommt, sieht man nicht; ein wartender Schritt steht in der Rückfrage
+        wenn i > x/stelle ∨ (i == x/stelle ∧ x/wartet) { raus. }
+        s | *Schritt = &x/schritte[i].
+        läuft | Bool = i == x/stelle.
+        seit | D32 = s/dauer.
+        wenn läuft { seit = D32(Max(ui/zeit - x/seit; 0,0)). }
+        weiche s/art
+        {
+            /Frage => { ui/Nachricht(TextFormat(ui; »s{}«; i); s/text; { /eigene = wahr; /markdown = wahr }). }
+            /Denken =>
+            {
+                mit ui/Überlegung(TextFormat(ui; »s{}«; i); { /denkt = läuft; /sekunden = seit }) { ui/Nebentext(s/text). }
+            }
+            /Antwort =>
+            {
+                text | Text = s/text.
+                wenn läuft { text = text/Teiltext(0; Geschrieben(text; x/seit; ui/zeit)). }
+                wenn text/länge > 0
+                {
+                    ui/Nachricht(TextFormat(ui; »s{}«; i); text; { /autor = »Agent«; /markdown = wahr; /strömend = läuft }).
+                    wenn ¬läuft { ui/Antwortaktionen(TextFormat(ui; »a{}«; i); text; { /ohne_wiederholen = wahr; /ohne_teilen = wahr }). }
+                }
+            }
+            /Werkzeug =>
+            {
+                ausgabe | Text = s/ausgabe.
+                wenn läuft { ausgabe = »«. }
+                wenn s/stand == /Übersprungen ∨ s/stand == /Abgebrochen
+                {
+                    ausgabe = »«.
+                    seit = 0,0.
+                }
+                ui/Werkzeugaufruf(TextFormat(ui; »s{}«; i); s/name; {
+                    /stand = s/stand; /symbol = Werkzeugsymbol(s); /einzelheit = s/ziel; /eingabe = s/text; /ausgabe = ausgabe; /sekunden = seit
+                }).
+            }
+        }
+    }
+}
+
+##* Die Karte über der Eingabe: Darf er das?
+Rückfrage || (ui | *Wieland; w | *Werkbank; x | *Sitzung)
+{
+    s | *Schritt = &x/schritte[x/stelle].
+    frage | Text = »Diesen Befehl ausführen?«.
+    immer | Text = »Nicht mehr fragen##immer«.
+    stufe | G32 = FRAGT_NIE.
+    wenn s/vorhaben == /Ändern
+    {
+        frage = TextFormat(ui; »{} ändern?«; s/ziel).
+        immer = »Alle Änderungen erlauben##immer«.
+        stufe = FRAGT_BEI_BEFEHLEN.
+    }
+    mit ui/Karte({ /breite = /Füllen; /innenabstand = 14,0; /abstand = 10,0; /quer = /Dehnen })
+    {
+        mit ui/Zeile({ /abstand = 8,0; /quer = /Mitte })
+        {
+            ui/Symbol(/Schild; 18,0; /Warnung).
+            ui/Textblatt(frage; { /rolle = /Mittel; /größe = 14,0 }; ui/Farbe(/Vordergrund)).
+        }
+        sprache | Text = »sh«.
+        wenn s/vorhaben == /Ändern { sprache = »diff«. }
+        ui/Codeblock(»vorschau«; s/text; { /breite = /Füllen; /sprache = sprache; /ohne_kopf = wahr }).
+        mit ui/Zeile({ /breite = /Füllen; /abstand = 8,0; /quer = /Mitte })
+        {
+            wenn ui/Knopf(»Erlauben«; { /art = /Primär; /symbol = /Etwas(/Haken) }) { x/Entscheide(/Erlaubt). }
+            wenn ui/Knopf(immer)
+            {
+                w/fragt = stufe.
+                x/Entscheide(/Erlaubt).
+            }
+            ui/Dehner().
+            wenn ui/Knopf(»Ablehnen«; { /art = /Geist }) { x/Entscheide(/Abgelehnt). }
+        }
+    }
+}
+
+Kopf || (ui | *Wieland; w | *Werkbank; x | *Sitzung)
+{
+    titel | Text = x/titel.
+    wenn titel/länge == 0 { titel = »Neue Sitzung«. }
+    mit ui/Zeile({ /breite = /Füllen; /quer = /Mitte; /abstand = 12,0; /innenabstand = 12,0 })
+    {
+        ui/Überschrift(titel; 4).
+        ## eine eigene Zeile hält die Pille auf der Mitte des Titels
+        mit ui/Zeile({ /quer = /Mitte })
+        {
+            wenn x/wartet { ui/Agentenstatus(»Wartet auf dich«; { /stand = /Wartet }). }
+            sonst wenn x/Arbeitet()
+            {
+                s | *Schritt = &x/schritte[x/stelle].
+                tut | Text = »Schreibt«.
+                wenn s/art == /Denken { tut = »Denkt nach«. }
+                wenn s/art == /Werkzeug { tut = s/name. }
+                ui/Agentenstatus(tut; { /sekunden = D32(Max(ui/zeit - x/seit; 0,0)) }).
+            }
+        }
+        ui/Dehner().
+        stufen | [3]Text = { »Immer fragen«; »Nur bei Befehlen fragen«; »Nie fragen« }.
+        ## die dritte Stufe soll auffallen
+        marke | Abzeichenangabe = {}.
+        wenn w/fragt == FRAGT_NIE { marke = { /punkt = wahr; /art = /Warnung }. }
+        ui/Auswahlfeld(»Freigabe##freigabe«; stufen; &w/fragt; { /breite = /Punkt(230,0); /abzeichen = marke }).
+    }
+}
+
+Gespräch || (ui | *Wieland; w | *Werkbank; x | *Sitzung)
+{
+    mit ui/Spalte({ /breite = /Füllen; /höhe = /Füllen; /quer = /Dehnen })
+    {
+        Kopf(ui; w; x).
+        ui/Trennlinie().
+        bereich | Kennung = ui/Kennung(TextFormat(ui; »verlauf{}«; w/offen)).
+        mit ui/Blätterbereich(bereich; { /breite = /Füllen; /innenabstand = 16,0; /quer = /Mitte })
+        {
+            mit ui/Spalte({ /breite = /Füllen; /max_breite = 720,0; /abstand = 8,0; /quer = /Dehnen })
+            {
+                wenn x/schritte/länge > 0 { Verlauf(ui; x). }
+                sonst
+                {
+                    ui/Abstand(80,0).
+                    ui/Leerzustand(/Funken; »Was steht an?«; »Beschreibe die Aufgabe oder fang mit einem Vorschlag an.«).
+                    ideen | [4]Vorschlag = {
+                        { /titel = »Fehler beheben«; /einzelheit = »Eine Prüfung schlägt fehl«; /symbol = /Etwas(/Käfer) };
+                        { /titel = »Code erklären«; /einzelheit = »Wie hängt das zusammen?«; /symbol = /Etwas(/Notizbuch) };
+                        { /titel = »Prüfung schreiben«; /einzelheit = »Für die letzte Änderung«; /symbol = /Etwas(/KreisHaken) };
+                        { /titel = »Schneller machen«; /einzelheit = »Erst messen, dann ändern«; /symbol = /Etwas(/Blitz) }
+                    }.
+                    idee | G32 = ui/Vorschläge(»ideen«; ideen).
+                    wenn idee >= 0 { x/Beauftrage(ideen[N64(idee)]/titel). }
+                }
+            }
+        }
+        ## mitlaufen, solange etwas geschieht und niemand weiter oben liest
+        lage | *Blätterzustand = Zustand(ui; Blätterzustand; bereich).
+        wenn (x/Arbeitet() ∨ x/wartet) ∧ lage/max - lage/y < 200,0 { ui/BlätterZu(bereich; 100000,0). }
+
+        mit ui/Spalte({ /breite = /Füllen; /innenabstand = 16,0; /quer = /Mitte })
+        {
+            mit ui/Spalte({ /breite = /Füllen; /max_breite = 720,0; /abstand = 10,0; /quer = /Dehnen })
+            {
+                wenn x/wartet { Rückfrage(ui; w; x). }
+                modelle | [3]Text = { »Gründlich«; »Ausgewogen«; »Schnell« }.
+                e | EingabezeileErgebnis = ui/Eingabezeile(TextFormat(ui; »eingabe{}«; w/offen); &x/eingabe; {
+                    /breite = /Füllen; /platzhalter = »Aufgabe oder Rückfrage«; /beschäftigt = x/Arbeitet(); /ohne_anhängen = wahr;
+                    /modelle = modelle; /modell = /Etwas(&w/modell)
+                }).
+                wenn e/abgeschickt ∧ ¬x/wartet
+                {
+                    x/Beauftrage(x/eingabe/AlsText()).
+                    x/eingabe/Leeren().
+                    ui/BlätterZu(bereich; 100000,0).
+                }
+                wenn e/angehalten { x/HalteAn(/Abgebrochen; ui/zeit). }
+                mit ui/Zeile({ /breite = /Füllen; /quer = /Mitte; /abstand = 8,0 })
+                {
+                    ui/Nebentext(»Nur ein Beispiel: Die Antworten stehen fest, es ändert sich keine Datei.«).
+                    ui/Dehner().
+                    teile | [4]Kontextteil = {
+                        { /name = »Anweisungen«; /anzahl = 6200 }; { /name = »Werkzeuge«; /anzahl = 8000 };
+                        { /name = »Dateien und Ausgaben«; /anzahl = x/gelesen - 14200 }; { /name = »Gespräch«; /anzahl = x/geschrieben }
+                    }.
+                    ui/Kontextmesser(»kontext«; x/gelesen + x/geschrieben; 32000; { /teile = teile }).
+                }
+            }
+        }
+    }
+}
+
+## ---------------------------------------------------------------------------
+## Rechts: Plan, Änderungen, Terminal
+## ---------------------------------------------------------------------------
+
+PlanSeite || (ui | *Wieland; x | *Sitzung)
+{
+    wenn x/plan/länge == 0
+    {
+        ui/Leerzustand(/Aufgabenliste; »Noch kein Plan«; »Er entsteht mit der ersten Aufgabe.«).
+        ergo.
+    }
+    punkte | []Planschritt = BildFeld(ui; Planschritt; x/plan/länge).
+    für k | N64(0)..x/plan/länge
+    {
+        ## fertig, wenn kein Schritt dieses Punkts mehr aussteht
+        stand | Laufstand = /Bestanden.
+        für i | x/stelle..x/schritte/länge { wenn x/schritte[i]/punkt == G32(k) { stand = /Wartet. } }
+        wenn x/stelle < x/schritte/länge ∧ x/schritte[x/stelle]/punkt == G32(k) { stand = /Läuft. }
+        ## angehalten oder abgelehnt: dieser Punkt blieb liegen, die folgenden kamen nie dran
+        begonnen | Bool = unwahr.
+        für i | N64(0)..x/schritte/länge
+        {
+            s | *Schritt = &x/schritte[i].
+            wenn s/punkt != G32(k) { weiter. }
+            begonnen = wahr.
+            wenn s/stand == /Abgebrochen ∨ s/stand == /Übersprungen { stand = /Abgebrochen. }
+        }
+        wenn ¬begonnen { stand = /Abgebrochen. }
+        punkte[k] = { /titel = x/plan[k]; /stand = stand }.
+    }
+    ui/Agentenplan(»plan«; punkte; { /breite = /Füllen }).
+}
+
+ÄnderungenSeite || (ui | *Wieland; x | *Sitzung)
+{
+    wenn x/blätter/länge == 0
+    {
+        ui/Leerzustand(/Datei; »Keine Änderungen«; »Geänderte Dateien erscheinen hier.«).
+        ergo.
+    }
+    namen | []Text = BildFeld(ui; Text; x/blätter/länge).
+    für i | N64(0)..namen/länge { namen[i] = x/blätter[i]/pfad. }
+    x/blatt = Min(x/blatt; G32(namen/länge) - 1).
+    ui/Segmentauswahl(»Datei##blatt«; namen; &x/blatt).
+    b | *Blatt = &x/blätter[N64(x/blatt)].
+    ui/DiffAnsicht(TextFormat(ui; »diff{}«; b/pfad); b/alt; b/neu; { /breite = /Füllen; /höhe = /Füllen; /modus = /Untereinander; /sprache = »sss« }).
+}
+
+Rechts || (ui | *Wieland; w | *Werkbank; x | *Sitzung)
+{
+    mit ui/Spalte({ /breite = /Punkt(420,0); /höhe = /Füllen; /innenabstand = 12,0; /abstand = 12,0; /quer = /Dehnen })
+    {
+        wenn w/rechts == 2 { x/befehle_neu = 0. }
+        titel | [3]Text = { »Plan«; »Änderungen«; »Terminal« }.
+        marken | [3]Abzeichenangabe = { {}; ui/Anzahlabzeichen(x/blätter/länge; /Erfolg); ui/Anzahlabzeichen(x/befehle_neu; /Akzent) }.
+        ui/Register(»rechts«; titel; &w/rechts; { /abzeichen = marken }).
+        wenn w/rechts == 0 { PlanSeite(ui; x). }
+        sonst wenn w/rechts == 1 { ÄnderungenSeite(ui; x). }
+        sonst { ui/TerminalAnsicht(TextFormat(ui; »terminal{}«; w/offen); &x/terminal; { /breite = /Füllen; /höhe = /Füllen; /ohne_eingabe = wahr }). }
+    }
+}
+
+Bauen || (ui | *Wieland; w | *Werkbank)
+{
+    ## alle Sitzungen laufen weiter, auch die verdeckten
+    für i | N64(0)..w/sitzungen/länge
+    {
+        s | *Sitzung = &w/sitzungen[i].
+        s/Weiter(ui/zeit; w/fragt).
+        wenn i == w/offen { s/neu_fertig = unwahr. }
+        wenn s/Arbeitet() { ui/WeckeNach(0,03). }
+    }
+    wenn ui/NimmKürzel({ /taste = /K; /strg = wahr }) { w/befehle = wahr. }
+
+    ## nach dieser Leiste: sie kann eine Sitzung anhängen, und die Liste zieht dabei um
+    mit ui/Zeile({ /breite = /Füllen; /höhe = /Füllen; /quer = /Dehnen; /dekor = { /füllung = ui/Farbe(/Hintergrund) } })
+    {
+        Sitzungsleiste(ui; w).
+        x | *Sitzung = &w/sitzungen[w/offen].
+        Gespräch(ui; w; x).
+        ui/Trennlinie(/Senkrecht).
+        Rechts(ui; w; x).
+        wenn ¬w/befehle ∧ x/Arbeitet() ∧ ui/NimmTaste(/Escape) { x/HalteAn(/Abgebrochen; ui/zeit). }
+    }
+
+    befehle | [5]Befehl = {
+        { /titel = »Neue Sitzung«; /symbol = /Etwas(/Bearbeiten); /gruppe = »Sitzung« };
+        { /titel = »Anhalten«; /symbol = /Etwas(/Pause); /gruppe = »Sitzung«; /kürzel = »Esc« };
+        { /titel = »Plan zeigen«; /symbol = /Etwas(/Aufgabenliste); /gruppe = »Ansicht« };
+        { /titel = »Änderungen zeigen«; /symbol = /Etwas(/Datei); /gruppe = »Ansicht« };
+        { /titel = »Terminal zeigen«; /symbol = /Etwas(/Terminal); /gruppe = »Ansicht« }
+    }.
+    wahl | G32 = ui/Befehlspalette(»befehle«; &w/befehle; befehle).
+    wenn wahl == 0 { w/NeueSitzung(). }
+    wenn wahl == 1 { w/sitzungen[w/offen]/HalteAn(/Abgebrochen; ui/zeit). }
+    wenn wahl >= 2 { w/rechts = wahl - 2. }
+}
+
+Ausführen || () -> G32
+{
+    app; f |= WielandAnwendung/Neu({ /titel = »Wieland: Agent«; /breite = 1440; /höhe = 900 }).
+    wenn f/IstNio()
+    {
+        #ausgabe »Kein Fenster auf diesem Ziel.«
+        ergo 0.
+    }
+    final app/Freigeben().
+    ui | *Wieland = app/Ui().
+    ui/palette/SetzeAkzent(/Violett).
+    bank | Werkbank = Werkbank/Neu().
+    final bank/Freigeben().
+    solange app/NächstesEinzelbild()
+    {
+        Bauen(ui; &bank).
+    }
+    ergo 0.
+}

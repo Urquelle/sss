@@ -1,0 +1,657 @@
+## Beispielprogramm: std/wieland — ein Handelsplatz mit Kursen, Orderbuch und Aufträgen
+## Aufruf: e/sss d/beispiel_wieland_handel.sss
+## Nativ:  e/sss --backend x64 -o e/beispiel_wieland_handel.exe d/beispiel_wieland_handel.sss
+##
+## Links die Beobachtungsliste mit Funkenlinien, in der Mitte das Kerzendiagramm (Mausrad blendet rein und raus, Ziehen
+## schiebt) mit zwei gleitenden Durchschnitten, darunter Positionen, offene Aufträge und Verlauf mit Abzeichen, rechts
+## Orderbuch und Auftragsformular. Marktaufträge gelten sofort, Limitaufträge warten, bis der Kurs sie erreicht.
+## Alle Werte und Kurse sind erfunden: ein Zufallsweg bewegt sie viermal in der Sekunde.
+
+#import "std/wieland.sss".
+#import "std/grafik/bild.sss".
+#import "std/kern.sss".
+#import "std/mathe.sss".
+#import "std/sammlung/liste.sss".
+#import "std/text.sss".
+Z || #import "std/zufall.sss".
+
+WERTE || 6.
+FUNKEN || 40.
+STUFEN || 9.
+## So viele Kursbewegungen fasst eine Kerze zusammen
+BEWEGUNGEN || 12.
+
+##* Ein handelbarer Wert mit seinem Kursverlauf
+Wertpapier || schablone
+{
+    kürzel, name | Text.
+    kerzen | Liste[Kerze].
+    ##* Schluss des Vortags: daran misst sich die Veränderung
+    gestern | D32.
+    ##* Wie stark er schwankt, als Anteil am Kurs je Bewegung
+    unruhe | D32.
+    bestand | G64.
+    ##* Gezahlter Durchschnittskurs des Bestands
+    einstand | D32.
+}
+
+Auftragsseite || variante(N8)
+{
+    Kaufen.
+    Verkaufen.
+}
+
+##* Ein Auftrag; `limit` 0 heißt: zum Marktpreis
+Auftrag || schablone
+{
+    nummer | N64.
+    papier | N64.
+    seite  | Auftragsseite.
+    stück  | G64.
+    limit  | D32.
+    ##* Zu welchem Kurs er ausgeführt wurde
+    kurs   | D32.
+}
+
+Handelsplatz || schablone
+{
+    papiere | [WERTE]Wertpapier.
+    gewählt | G32.
+    offen, erledigt | Liste[Auftrag].
+    zufall | Z/Zufall.
+    guthaben | D64.
+    nächster_takt | D64.
+    bewegung | N64.
+    nummer | N64.
+    ## Oberfläche
+    läuft, mit_mittel | Bool.
+    form | G32.
+    unten | G32.
+    seite, art | G32.
+    stück, limit | D64.
+    ##* Ausgeführte Limitaufträge, die der Benutzer noch nicht gesehen hat
+    ungesehen | N64.
+}
+
+impl Wertpapier
+{
+    Kurs || (*ego) -> D32
+    {
+        ergo ego/kerzen[ego/kerzen/länge - 1]/ende.
+    }
+
+    ##* Veränderung zum Vortag in Prozent
+    Veränderung || (*ego) -> D32
+    {
+        ergo (ego/Kurs() : ego/gestern - 1,0) * 100,0.
+    }
+
+    ##* Bewegt den Kurs; eine neue Kerze beginnt beim letzten
+    Bewege || (*ego; faktor | D32; menge | D32; neue_kerze | Bool)
+    {
+        kurs | D32 = Max(ego/Kurs() * faktor; 0,01).
+        wenn neue_kerze
+        {
+            alt | D32 = ego/Kurs().
+            ego/kerzen/Anhängen({ /anfang = alt; /hoch = Max(alt; kurs); /tief = Min(alt; kurs); /ende = kurs; /menge = menge }).
+            ergo.
+        }
+        k | *Kerze = &ego/kerzen[ego/kerzen/länge - 1].
+        k/ende = kurs.
+        k/hoch = Max(k/hoch; kurs).
+        k/tief = Min(k/tief; kurs).
+        k/menge += menge.
+    }
+}
+
+impl Handelsplatz
+{
+    Neu || () -> Handelsplatz
+    {
+        h | Handelsplatz = {
+            /zufall = Z/Zufall/AusSaat(2027); /guthaben = 25000,0; /läuft = wahr; /mit_mittel = wahr; /stück = 10,0;
+            /offen = Liste[Auftrag]/Neu(); /erledigt = Liste[Auftrag]/Neu()
+        }.
+        h/Lege(0; »NRD«; »Nordlicht Energie«; 84,2; 0,0030).
+        h/Lege(1; »QNT«; »Quantwerk«; 312,5; 0,0045).
+        h/Lege(2; »HFN«; »Hafen Logistik«; 41,8; 0,0020).
+        h/Lege(3; »BLT«; »Blautal Medizin«; 156,0; 0,0026).
+        h/Lege(4; »KRN«; »Kornfeld Agrar«; 23,4; 0,0018).
+        h/Lege(5; »SGL«; »Segel Reisen«; 67,9; 0,0038).
+        h/papiere[1]/bestand = 12.
+        h/papiere[1]/einstand = h/papiere[1]/Kurs() * 0,94.
+        h/papiere[4]/bestand = 200.
+        h/papiere[4]/einstand = h/papiere[4]/Kurs() * 1,03.
+        h/limit = D64(h/papiere[0]/Kurs()).
+        h/Beauftrage({ /papier = 0; /seite = /Kaufen; /stück = 25; /limit = h/papiere[0]/Kurs() * 0,97 }).
+        h/Beauftrage({ /papier = 1; /seite = /Verkaufen; /stück = 5; /limit = h/papiere[1]/Kurs() * 1,04 }).
+        ergo h.
+    }
+
+    Freigeben || (*ego)
+    {
+        für i | 0..WERTE { ego/papiere[i]/kerzen/Freigeben(). }
+        ego/offen/Freigeben().
+        ego/erledigt/Freigeben().
+    }
+
+    ##* Ein Wert mit 160 Kerzen Vergangenheit
+    Lege || (*ego; nr | N64; kürzel | Text; name | Text; kurs | D32; unruhe | D32)
+    {
+        p | *Wertpapier = &ego/papiere[nr].
+        *p = { /kürzel = kürzel; /name = name; /unruhe = unruhe; /kerzen = Liste[Kerze]/Neu() }.
+        p/kerzen/Anhängen({ /anfang = kurs; /hoch = kurs; /tief = kurs; /ende = kurs; /menge = 4000,0 }).
+        für i | 0..(160 * BEWEGUNGEN)
+        {
+            wenn i == 130 * BEWEGUNGEN { p/gestern = p/Kurs(). }
+            ego/Bewege(p; N64(i) % BEWEGUNGEN == 0).
+        }
+    }
+
+    Bewege || (*ego; p | *Wertpapier; neue_kerze | Bool)
+    {
+        schritt | D32 = D32(ego/zufall/BereichD64(-1,0; 1,02)) * p/unruhe.
+        menge | D32 = D32(ego/zufall/BereichD64(80,0; 900,0)).
+        p/Bewege(1,0 + schritt; menge; neue_kerze).
+    }
+
+    ##* Führt einen Auftrag zu `kurs` aus: Guthaben und Bestand ändern sich, er wandert in den Verlauf. `unwahr`, wenn Geld
+    ##* oder Bestand fehlen.
+    FühreAus || (*ego; a | Auftrag; kurs | D32) -> Bool
+    {
+        p | *Wertpapier = &ego/papiere[a/papier].
+        betrag | D64 = D64(kurs) * D64(a/stück).
+        wenn a/seite == /Kaufen
+        {
+            wenn betrag > ego/guthaben { ergo unwahr. }
+            summe | D32 = p/einstand * D32(p/bestand) + kurs * D32(a/stück).
+            p/bestand += a/stück.
+            p/einstand = summe : D32(p/bestand).
+            ego/guthaben -= betrag.
+        }
+        sonst
+        {
+            wenn a/stück > p/bestand { ergo unwahr. }
+            p/bestand -= a/stück.
+            ego/guthaben += betrag.
+        }
+        fertig | Auftrag = a.
+        fertig/kurs = kurs.
+        ego/erledigt/Anhängen(fertig).
+        ergo wahr.
+    }
+
+    ##* Nimmt einen Auftrag an; ein Marktauftrag gilt sofort
+    Beauftrage || (*ego; a | Auftrag) -> Bool
+    {
+        neu | Auftrag = a.
+        ego/nummer += 1.
+        neu/nummer = ego/nummer.
+        wenn neu/limit <= 0,0 { ergo ego/FühreAus(neu; ego/papiere[neu/papier]/Kurs()). }
+        ego/offen/Anhängen(neu).
+        ergo wahr.
+    }
+
+    ##* Alle Kurse einen Schritt weiter; erreichte Limitaufträge werden ausgeführt. Liefert, wie viele.
+    Takt || (*ego) -> N64
+    {
+        ego/bewegung += 1.
+        für i | 0..WERTE { ego/Bewege(&ego/papiere[i]; ego/bewegung % BEWEGUNGEN == 0). }
+        ausgeführt | N64 = 0.
+        j | N64 = 0.
+        solange j < ego/offen/länge
+        {
+            a | Auftrag = ego/offen[j].
+            kurs | D32 = ego/papiere[a/papier]/Kurs().
+            erreicht | Bool = kurs <= a/limit.
+            wenn a/seite == /Verkaufen { erreicht = kurs >= a/limit. }
+            wenn erreicht ∧ ego/FühreAus(a; kurs)
+            {
+                ego/offen/Entfernen(j).
+                ausgeführt += 1.
+            }
+            sonst { j += 1. }
+        }
+        ergo ausgeführt.
+    }
+
+    ##* Guthaben und der Wert aller Bestände
+    Vermögen || (*ego) -> D64
+    {
+        erg | D64 = ego/guthaben.
+        für i | 0..WERTE { erg += D64(ego/papiere[i]/Kurs()) * D64(ego/papiere[i]/bestand). }
+        ergo erg.
+    }
+
+    Wähle || (*ego; nr | N64)
+    {
+        ego/gewählt = G32(nr).
+        ego/limit = D64(ego/papiere[nr]/Kurs()).
+    }
+}
+
+## ---------------------------------------------------------------------------
+## Zahlen
+## ---------------------------------------------------------------------------
+
+Euro || (ui | *Wieland; wert_ein | D64) -> Text
+{
+    ergo WertText(ui; wert_ein; { /nach = » €«; /nachkomma = 2 }).
+}
+
+Prozent || (ui | *Wieland; wert_ein | D32) -> Text
+{
+    vor | Text = »«.
+    wenn wert_ein >= 0,0 { vor = »+«. }
+    ergo WertText(ui; D64(wert_ein); { /vor = vor; /nach = » %«; /nachkomma = 2 }).
+}
+
+##* Grün für Gewinn, Rot für Verlust
+Richtungsfarbe || (wert_ein | D32) -> FarbToken
+{
+    wenn wert_ein < 0,0 { ergo /Gefahr. }
+    ergo /Erfolg.
+}
+
+SeitenText || (s | Auftragsseite) -> Text
+{
+    ergo weiche s { /Kaufen => »Kauf«. /Verkaufen => »Verkauf«. }.
+}
+
+## ---------------------------------------------------------------------------
+## Links: die Beobachtungsliste
+## ---------------------------------------------------------------------------
+
+Beobachtungszeile || (ui | *Wieland; h | *Handelsplatz; nr | N64)
+{
+    p | *Wertpapier = &h/papiere[nr].
+    id | Kennung = ui/Kennung(p/kürzel).
+    i | Interaktion = ui/Bediene(id).
+    wenn i/geklickt { h/Wähle(nr). }
+    füllung | Farbe = MitAlpha(ui/Farbe(/Schweben); ui/Schweben(id; i/schwebt)).
+    wenn h/gewählt == G32(nr) { füllung = ui/Farbe(/AkzentLeise). }
+    k | Kastenstil = {
+        /art = /Zeile; /quer = /Mitte; /breite = /Füllen; /abstand = 8,0; /innenabstand = 8,0; /kennung = id;
+        /interaktiv = wahr; /fokussierbar = wahr; /dekor = { /füllung = füllung; /radius = 8,0 }
+    }.
+    wenn i/fokus_sichtbar { k/dekor/rand_farbe = ui/Farbe(/Fokusring). k/dekor/rand_breite = 2,0. }
+    veränderung | D32 = p/Veränderung().
+    farbton | Farbton = /Erfolg.
+    wenn veränderung < 0,0 { farbton = /Gefahr. }
+    mit ui/Kasten(k)
+    {
+        mit ui/Spalte({ /breite = /Punkt(62,0); /abstand = 2,0 })
+        {
+            mit ui/Zeile({ /abstand = 5,0; /quer = /Mitte })
+            {
+                ui/Textblatt(p/kürzel; { /rolle = /Mittel; /größe = 13,0 }; ui/Farbe(/Vordergrund)).
+                ## ein Punkt: davon liegt etwas im Depot
+                wenn p/bestand > 0 { ui/Abzeichenblatt({ /punkt = wahr; /art = /Akzent }). }
+            }
+            ui/Textblatt(p/name; { /größe = 10,5; /ellipsis = wahr }; ui/Farbe(/TextGedämpft); { /breite = /Punkt(62,0) }).
+        }
+        funken | []D32 = BildFeld(ui; D32; FUNKEN).
+        für j | N64(0)..FUNKEN { funken[j] = p/kerzen[p/kerzen/länge - FUNKEN + j]/ende. }
+        ui/Funkenlinie(funken; { /breite = /Füllen; /höhe = 28,0; /farbe = farbton }).
+        mit ui/Spalte({ /quer = /Ende; /abstand = 2,0; /breite = /Punkt(66,0) })
+        {
+            ui/Textblatt(TextFormat(ui; »{:.2}«; p/Kurs()); { /rolle = /Festbreite; /größe = 12,0 }; ui/Farbe(/Vordergrund)).
+            ui/Textblatt(Prozent(ui; veränderung); { /größe = 10,5 }; ui/Farbe(Richtungsfarbe(veränderung))).
+        }
+    }
+}
+
+Beobachtungsliste || (ui | *Wieland; h | *Handelsplatz)
+{
+    mit ui/Spalte({ /breite = /Punkt(258,0); /höhe = /Füllen; /innenabstand = 10,0; /abstand = 4,0; /quer = /Dehnen })
+    {
+        ui/Textblatt(»Beobachtungsliste«; { /rolle = /Mittel; /größe = 11,0 }; ui/Farbe(/TextGedämpft); { /innenabstand = 6,0 }).
+        für nr | N64(0)..WERTE { Beobachtungszeile(ui; h; nr). }
+        ui/Dehner().
+        mit ui/Karte({ /innenabstand = 12,0; /abstand = 6,0 })
+        {
+            ui/Nebentext(»Vermögen«).
+            ui/Überschrift(Euro(ui; h/Vermögen()); 3).
+            mit ui/Zeile({ /breite = /Füllen })
+            {
+                ui/Nebentext(»Guthaben«).
+                ui/Dehner().
+                ui/Nebentext(Euro(ui; h/guthaben)).
+            }
+            ## woraus es besteht
+            posten | []Diagrammposten = BildFeld(ui; Diagrammposten; WERTE + 1).
+            anzahl | N64 = 1.
+            posten[0] = { /name = »Guthaben«; /wert = D32(h/guthaben) }.
+            für i | N64(0)..WERTE
+            {
+                p | *Wertpapier = &h/papiere[i].
+                wenn p/bestand == 0 { weiter. }
+                posten[anzahl] = { /name = p/kürzel; /wert = p/Kurs() * D32(p/bestand) }.
+                anzahl += 1.
+            }
+            ui/Teilungsbalken(»verteilung«; posten[..anzahl]; { /ohne_legende = wahr }).
+        }
+    }
+}
+
+## ---------------------------------------------------------------------------
+## Mitte: Kurs und Tabellen
+## ---------------------------------------------------------------------------
+
+##* Der Durchschnitt der letzten `weite` Schlusskurse je Kerze
+Mittel || (ui | *Wieland; kerzen | []Kerze; weite | N64) -> []D32
+{
+    erg | []D32 = BildFeld(ui; D32; kerzen/länge).
+    summe | D32 = 0,0.
+    für i | 0..kerzen/länge
+    {
+        summe += kerzen[i]/ende.
+        wenn i >= weite { summe -= kerzen[i - weite]/ende. }
+        erg[i] = LÜCKE.
+        wenn i + 1 >= weite { erg[i] = summe : D32(weite). }
+    }
+    ergo erg.
+}
+
+Kurskopf || (ui | *Wieland; h | *Handelsplatz; p | *Wertpapier)
+{
+    veränderung | D32 = p/Veränderung().
+    art | Abzeichenart = /Erfolg.
+    wenn veränderung < 0,0 { art = /Gefahr. }
+    mit ui/Zeile({ /breite = /Füllen; /quer = /Mitte; /abstand = 10,0 })
+    {
+        ui/Überschrift(p/kürzel; 3).
+        ui/Nebentext(p/name).
+        ui/Überschrift(Euro(ui; D64(p/Kurs())); 3).
+        ui/Abzeichen(Prozent(ui; veränderung); art).
+        ui/Dehner().
+        formen | [2]Text = { »Kerzen«; »Striche« }.
+        ui/Segmentauswahl(»Darstellung##form«; formen; &h/form).
+        ui/Umschaltknopf(»Durchschnitte«; &h/mit_mittel; { /symbol = /Etwas(/Liniendiagramm) }).
+        zeichen | SymbolArt = /Abspielen.
+        wenn h/läuft { zeichen = /Pause. }
+        wenn ui/Symbolknopf(»Anhalten##läuft«; zeichen) { h/läuft = ¬h/läuft. }
+        ui/Kurzinfo(ui/Kennung(»Anhalten##läuft«); »Kurse anhalten oder weiterlaufen lassen«).
+    }
+}
+
+PositionenTabelle || (ui | *Wieland; h | *Handelsplatz)
+{
+    spalten | [6]Tabellenspalte = {
+        { /titel = »Wert«; /min_breite = 130,0 }; { /titel = »Stück«; /ausrichtung = /Ende }; { /titel = »Einstand«; /ausrichtung = /Ende };
+        { /titel = »Kurs«; /ausrichtung = /Ende }; { /titel = »Gewinn«; /ausrichtung = /Ende }; { /titel = »«; /breite = /Punkt(100,0) }
+    }.
+    mit t |= ui/Tabelle(»positionen«; spalten; { /kompakt = wahr; /höhe = /Füllen; /schlicht = wahr })
+    {
+        für i | N64(0)..WERTE
+        {
+            p | *Wertpapier = &h/papiere[i].
+            wenn p/bestand == 0 { weiter. }
+            gewinn | D32 = (p/Kurs() - p/einstand) * D32(p/bestand).
+            t/Zeile().
+            t/ZellText(p/name).
+            t/ZellText(TextFormat(ui; »{}«; p/bestand)).
+            t/ZellText(Euro(ui; D64(p/einstand))).
+            t/ZellText(Euro(ui; D64(p/Kurs()))).
+            t/Zelle().
+            ui/Textblatt(Euro(ui; D64(gewinn)); { /rolle = /Mittel; /größe = 13,0 }; ui/Farbe(Richtungsfarbe(gewinn))).
+            t/Zelle().
+            wenn ui/Knopf(TextFormat(ui; »Schließen##{}«; p/kürzel); { /größe = /Klein; /art = /Geist })
+            {
+                h/Beauftrage({ /papier = i; /seite = /Verkaufen; /stück = p/bestand }).
+                ui/Meldung(TextFormat(ui; »{} verkauft«; p/name); /Erfolg).
+            }
+        }
+    }
+}
+
+##* Offene Aufträge (mit Knopf zum Zurückziehen) oder der Verlauf, der neueste zuerst
+AuftragsTabelle || (ui | *Wieland; h | *Handelsplatz; liste | *Liste[Auftrag]; mit_knopf | Bool)
+{
+    wenn liste/länge == 0
+    {
+        ui/Leerzustand(/Aufgabenliste; »Keine Aufträge«; »Rechts lässt sich einer aufgeben.«).
+        ergo.
+    }
+    letzte | Text = »Ausgeführt zu«.
+    wenn mit_knopf { letzte = »«. }
+    spalten | [5]Tabellenspalte = {
+        { /titel = »Auftrag« }; { /titel = »Wert«; /min_breite = 130,0 }; { /titel = »Stück«; /ausrichtung = /Ende };
+        { /titel = »Limit«; /ausrichtung = /Ende }; { /titel = letzte; /breite = /Punkt(130,0); /ausrichtung = /Ende }
+    }.
+    weg | G64 = -1.
+    mit t |= ui/Tabelle(»aufträge«; spalten; { /kompakt = wahr; /höhe = /Füllen; /schlicht = wahr })
+    {
+        für j | N64(0)..liste/länge
+        {
+            nr | N64 = liste/länge - 1 - j.
+            a | *Auftrag = &liste[nr].
+            t/Zeile().
+            t/Zelle().
+            art | Abzeichenart = /Erfolg.
+            wenn a/seite == /Verkaufen { art = /Gefahr. }
+            ui/Abzeichen(SeitenText(a/seite); art).
+            t/ZellText(h/papiere[a/papier]/name).
+            t/ZellText(TextFormat(ui; »{}«; a/stück)).
+            wenn a/limit > 0,0 { t/ZellText(Euro(ui; D64(a/limit))). } sonst { t/ZellText(»Markt«). }
+            wenn mit_knopf
+            {
+                t/Zelle().
+                wenn ui/Knopf(TextFormat(ui; »Zurückziehen##{}«; a/nummer); { /größe = /Klein; /art = /Geist }) { weg = G64(nr). }
+            }
+            sonst { t/ZellText(Euro(ui; D64(a/kurs))). }
+        }
+    }
+    wenn weg >= 0 { liste/Entfernen(N64(weg)). }
+}
+
+Mitte || (ui | *Wieland; h | *Handelsplatz)
+{
+    p | *Wertpapier = &h/papiere[N64(h/gewählt)].
+    mit ui/Spalte({ /breite = /Füllen; /höhe = /Füllen; /innenabstand = 14,0; /abstand = 10,0; /quer = /Dehnen })
+    {
+        Kurskopf(ui; h; p).
+        kerzen | []Kerze = p/kerzen/Sicht().
+        linien | [2]Diagrammreihe = {}.
+        anzahl | N64 = 0.
+        wenn h/mit_mittel
+        {
+            linien[0] = { /name = »Mittel 10«; /werte = Mittel(ui; kerzen; 10); /farbe = /Reihe1 }.
+            linien[1] = { /name = »Mittel 40«; /werte = Mittel(ui; kerzen; 40); /farbe = /Reihe3 }.
+            anzahl = 2.
+        }
+        art | Kerzenart = /Kerze.
+        wenn h/form == 1 { art = /Strich. }
+        ## je Wert ein eigener Ausschnitt
+        ui/Kerzendiagramm(TextFormat(ui; »kurs{}«; h/gewählt); kerzen; { /höhe = 400,0; /art = art; /linien = linien[..anzahl] }).
+
+        positionen | N64 = 0.
+        für i | 0..WERTE { wenn h/papiere[i]/bestand > 0 { positionen += 1. } }
+        titel | [3]Text = { »Positionen«; »Offene Aufträge«; »Verlauf« }.
+        marken | [3]Abzeichenangabe = {
+            ui/Anzahlabzeichen(positionen); ui/Anzahlabzeichen(h/offen/länge; /Akzent); ui/Anzahlabzeichen(h/ungesehen; /Erfolg)
+        }.
+        ui/Register(»unten«; titel; &h/unten; { /abzeichen = marken }).
+        wenn h/unten == 2 { h/ungesehen = 0. }
+        mit ui/Spalte({ /breite = /Füllen; /höhe = /Füllen; /quer = /Dehnen })
+        {
+            wenn h/unten == 0 { PositionenTabelle(ui; h). }
+            sonst wenn h/unten == 1 { AuftragsTabelle(ui; h; &h/offen; wahr). }
+            sonst { AuftragsTabelle(ui; h; &h/erledigt; unwahr). }
+        }
+    }
+}
+
+## ---------------------------------------------------------------------------
+## Rechts: Orderbuch und Auftrag
+## ---------------------------------------------------------------------------
+
+##* Eine Stufe des Orderbuchs; der Balken dahinter zeigt, wie viel dort steht. Ein Klick übernimmt den Preis als Limit.
+Buchzeile || (ui | *Wieland; h | *Handelsplatz; schlüssel | N64; preis | D32; stück | N64; token | FarbToken)
+{
+    id | Kennung = ui/Kennung(TextFormat(ui; »buch{}«; schlüssel)).
+    i | Interaktion = ui/Bediene(id).
+    wenn i/geklickt
+    {
+        h/limit = D64(preis).
+        h/art = 1.
+    }
+    mit ui/Stapel({ /breite = /Füllen; /höhe = /Punkt(20,0); /kennung = id; /interaktiv = wahr })
+    {
+        mit ui/Zeile({ /breite = /Füllen; /höhe = /Füllen; /haupt = /Ende })
+        {
+            ui/Blatt({
+                /breite = /Prozent(Min(D32(stück) : 9,0; 100,0)); /höhe = /Füllen;
+                /dekor = { /füllung = MitAlpha(ui/Farbe(token); 0,12 + 0,1 * ui/Schweben(id; i/schwebt)); /radius = 3,0 }
+            }).
+        }
+        mit ui/Zeile({ /breite = /Füllen; /höhe = /Füllen; /quer = /Mitte; /innen = { /anfang = 6,0; /ende = 6,0 } })
+        {
+            ui/Textblatt(TextFormat(ui; »{:.2}«; preis); { /rolle = /Festbreite; /größe = 11,5 }; ui/Farbe(token)).
+            ui/Dehner().
+            ui/Textblatt(TextFormat(ui; »{}«; stück); { /rolle = /Festbreite; /größe = 11,5 }; ui/Farbe(/TextSekundär)).
+        }
+    }
+}
+
+Orderbuch || (ui | *Wieland; h | *Handelsplatz; p | *Wertpapier)
+{
+    kurs | D32 = p/Kurs().
+    stufe | D32 = Max(kurs * 0,0006; 0,01).
+    ## die Mengen hängen nur an Wert und Bewegung, damit sie zwischen zwei Bewegungen ruhig bleiben
+    menge | Z/Zufall = Z/Zufall/AusSaat(h/bewegung * 16 + N64(h/gewählt)).
+    briefe, gelder | [STUFEN]N64.
+    für k | 0..STUFEN
+    {
+        briefe[k] = 40 + menge/Unter(120 + N64(k) * 80).
+        gelder[k] = 40 + menge/Unter(120 + N64(k) * 80).
+    }
+    mit ui/Spalte({ /breite = /Füllen; /abstand = 1,0; /quer = /Dehnen })
+    {
+        für k | N64(0)..STUFEN
+        {
+            tiefe | N64 = STUFEN - 1 - k.
+            Buchzeile(ui; h; tiefe; kurs + stufe * D32(tiefe + 1); briefe[tiefe]; /Gefahr).
+        }
+        mit ui/Zeile({ /breite = /Füllen; /quer = /Mitte; /innen = { /anfang = 6,0; /ende = 6,0; /oben = 6,0; /unten = 6,0 } })
+        {
+            ui/Textblatt(Euro(ui; D64(kurs)); { /rolle = /Mittel; /größe = 15,0 }; ui/Farbe(/Vordergrund)).
+            ui/Dehner().
+            ui/Nebentext(TextFormat(ui; »Spanne {:.2}«; stufe * 2,0)).
+        }
+        für k | N64(0)..STUFEN { Buchzeile(ui; h; 100 + k; kurs - stufe * D32(k + 1); gelder[k]; /Erfolg). }
+    }
+}
+
+Auftragsformular || (ui | *Wieland; h | *Handelsplatz; p | *Wertpapier)
+{
+    seiten | [2]Text = { »Kaufen«; »Verkaufen« }.
+    ## beim Verkaufen steht dabei, wie viel da ist
+    marken | [2]Abzeichenangabe = { {}; ui/Anzahlabzeichen(N64(p/bestand); /Neutral; 999) }.
+    ui/Segmentauswahl(»Seite##seite«; seiten; &h/seite; { /abzeichen = marken }).
+    arten | [2]Text = { »Markt«; »Limit« }.
+    ui/Auswahlfeld(»Auftragsart##art«; arten; &h/art; { /breite = /Füllen }).
+    ui/Zahlenfeld(»Stück##stück«; &h/stück; { /klein = 1,0; /groß = 100000,0; /schritt = 5,0; /einheit = »Stück« }).
+    wenn h/art == 1 { ui/Zahlenfeld(»Limit##limit«; &h/limit; { /klein = 0,01; /schritt = 0,1; /nachkomma = 2; /einheit = »€« }). }
+
+    stück | G64 = G64(h/stück).
+    preis | D64 = D64(p/Kurs()).
+    limit | D32 = 0,0.
+    wenn h/art == 1
+    {
+        preis = h/limit.
+        limit = D32(h/limit).
+    }
+    betrag | D64 = preis * h/stück.
+    mit ui/Zeile({ /breite = /Füllen })
+    {
+        ui/Nebentext(»Ungefähr«).
+        ui/Dehner().
+        ui/Nebentext(Euro(ui; betrag)).
+    }
+    seite | Auftragsseite = /Kaufen.
+    grund | Text = »«.
+    ks | KnopfStil = { /art = /Primär; /breite = /Füllen; /größe = /Groß }.
+    wenn h/seite == 1
+    {
+        seite = /Verkaufen.
+        ks/art = /Gefahr.
+        wenn stück > p/bestand { grund = »So viel ist nicht im Depot.«. }
+    }
+    sonst wenn betrag > h/guthaben { grund = »Das Guthaben reicht nicht.«. }
+    ks/deaktiviert = grund/länge > 0.
+    aufschrift | Text = TextFormat(ui; »{} kaufen##auftrag«; p/kürzel).
+    wenn h/seite == 1 { aufschrift = TextFormat(ui; »{} verkaufen##auftrag«; p/kürzel). }
+    wenn ui/Knopf(aufschrift; ks)
+    {
+        angenommen | Bool = h/Beauftrage({ /papier = N64(h/gewählt); /seite = seite; /stück = stück; /limit = limit }).
+        wenn ¬angenommen { ui/Meldung(»Auftrag abgelehnt«; /Gefahr). }
+        sonst wenn limit > 0,0 { ui/Meldung(»Limitauftrag wartet«; /Info). }
+        sonst { ui/Meldung(TextFormat(ui; »{}: {} Stück zu {}«; SeitenText(seite); stück; Euro(ui; D64(p/Kurs()))); /Erfolg). }
+    }
+    wenn grund/länge > 0 { ui/Nebentext(grund). }
+}
+
+Rechts || (ui | *Wieland; h | *Handelsplatz)
+{
+    p | *Wertpapier = &h/papiere[N64(h/gewählt)].
+    mit ui/Blätterbereich(ui/Kennung(»rechts«); {
+        /breite = /Punkt(276,0); /innenabstand = 14,0; /abstand = 10,0; /quer = /Dehnen
+    })
+    {
+        ui/Überschrift(»Orderbuch«; 4).
+        Orderbuch(ui; h; p).
+        ui/Trennlinie().
+        ui/Überschrift(»Auftrag«; 4).
+        Auftragsformular(ui; h; p).
+    }
+}
+
+## ---------------------------------------------------------------------------
+## Ein Einzelbild
+## ---------------------------------------------------------------------------
+
+Bauen || (ui | *Wieland; h | *Handelsplatz)
+{
+    wenn h/läuft
+    {
+        wenn ui/zeit >= h/nächster_takt
+        {
+            h/nächster_takt = ui/zeit + 0,25.
+            neu | N64 = h/Takt().
+            wenn neu > 0
+            {
+                h/ungesehen += neu.
+                ui/Meldung(»Limitauftrag ausgeführt«; /Erfolg).
+            }
+        }
+        ui/WeckeNach(D32(h/nächster_takt - ui/zeit)).
+    }
+    mit ui/Zeile({ /breite = /Füllen; /höhe = /Füllen; /quer = /Dehnen; /dekor = { /füllung = ui/Farbe(/Hintergrund) } })
+    {
+        Beobachtungsliste(ui; h).
+        ui/Trennlinie(/Senkrecht).
+        Mitte(ui; h).
+        ui/Trennlinie(/Senkrecht).
+        Rechts(ui; h).
+    }
+}
+
+Ausführen || () -> G32
+{
+    app; f |= WielandAnwendung/Neu({ /titel = »Wieland: Handelsplatz«; /breite = 1440; /höhe = 900 }).
+    wenn f/IstNio()
+    {
+        #ausgabe »Kein Fenster auf diesem Ziel.«
+        ergo 0.
+    }
+    final app/Freigeben().
+    ui | *Wieland = app/Ui().
+    platz | Handelsplatz = Handelsplatz/Neu().
+    final platz/Freigeben().
+    solange app/NächstesEinzelbild()
+    {
+        Bauen(ui; &platz).
+    }
+    ergo 0.
+}
