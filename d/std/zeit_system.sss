@@ -108,6 +108,7 @@ sonst #wenn BETRIEBSSYSTEM == /Linux
 }
 sonst
 {
-    ## Der Browser nennt der VM keine Zeitzone
-    ZeitOsOrtsversatz || (sekunden | G64) -> G64 { ergo 0. }
+    ZeitOsZone || fremd »browser« { ortsversatz || (sekunden | G64) -> G64. }
+
+    ZeitOsOrtsversatz || (sekunden | G64) -> G64 { ergo ZeitOsZone/ortsversatz(sekunden). }
 }

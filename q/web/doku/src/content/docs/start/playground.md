@@ -29,5 +29,8 @@ no special browser headers.
 Programs are compiled for the target `/Web` (see [conditional compilation](../../language/conditional-compilation/)).
 The heap, the clock and windows work. A Wieland program takes a few seconds to compile before its window opens.
 
-Limits: threads and your own foreign (C) calls are not available, there are no files, processes or environment
+Files live in a file system in memory that starts empty and is gone when the program ends. Files dropped on a
+window are copied there.
+
+Limits: threads and your own foreign (C) calls are not available, there are no processes or environment
 variables, and the output of a run is capped at 200,000 bytes. Compiler messages are in German.

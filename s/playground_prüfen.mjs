@@ -141,6 +141,7 @@ const FENSTERPROGRAMM = `
 #import "std/text.sss".
 #import "std/ea.sss".
 #import "std/grafik/bild.sss".
+#import "std/datei.sss".
 
 Melde || (f | *Fenster; e | *Ereignis)
 {
@@ -170,6 +171,21 @@ Melde || (f | *Fenster; e | *Ereignis)
         /MausRad(r) => { AusgabeZeile(»rad {} {}«; r/dx; r/dy). }
         /Fokus(da) => { AusgabeZeile(»fokus {}«; da). }
         /SkalierungGeändert(s) => { AusgabeZeile(»skalierung {}«; s). }
+        /AblageÜber { /x = x; /y = y } => { AusgabeZeile(»darüber {} {}«; x; y). }
+        /AblageVerlassen => { AusgabeZeile(»verlassen«). }
+        /Abgelegt(a) =>
+        {
+            AusgabeZeile(»abgelegt {} {} {}«; a/x; a/y; a/anzahl).
+            für i | 0..a/anzahl
+            {
+                pfad | Text = f/AbgelegterPfad(a; i).
+                inhalt; gelesen |= Datei/LeseAlles(pfad).
+                final inhalt/Freigeben().
+                bytes | []N8 = inhalt/Sicht().
+                was | Text = { /daten = bytes/daten; /länge = bytes/länge }.
+                AusgabeZeile(»{} {} [{}]«; pfad; gelesen/IstIo(); was).
+            }
+        }
         sonst => {}
     }
 }
@@ -251,12 +267,21 @@ for (const modus of ['debug', 'schnell']) {
         ereignis(E.GRÖSSE, 80, 90);
         await pause();
         wirt.empfange({ was: 'ereignis', fenster: 99, werte: [E.FOKUS, 0] }); // kein solches Fenster
+        const datei = (name, inhalt) => ({ name, inhalt: new TextEncoder().encode(inhalt) });
+        ereignis(E.ABLAGE_ÜBER, 1, 2);
+        ereignis(E.ABLAGE_ÜBER, 3, 4);
+        wirt.empfange({ was: 'abgelegt', fenster: 1, x: 5, y: 6, dateien: [datei('Größe.txt', 'Hallo ∧'), datei('a/b', '')] });
+        await pause();
+        ereignis(E.ABLAGE_VERLASSEN);
+        wirt.empfange({ was: 'abgelegt', fenster: 1, x: 7, y: 8, dateien: [datei('Größe.txt', 'neu')] });
+        await pause();
         ereignis(E.SCHLIESSEN);
     }, ['--modus', modus]);
     const erwartet = ['offen 30 20 1,5 wahr', 'nichts unwahr', 'fokus wahr', 'bewegt 10 -10', 'knopf wahr wahr 10 -10',
         'text 128578', 'rad 0 -1,5', 'taste wahr wahr unwahr', 'ablage wahr [vom Browser]', 'taste wahr wahr wahr',
         'ablage wahr [eins\nzwei]', 'taste unwahr wahr unwahr', 'geschrieben wahr', 'skalierung 2', 'größe 80 90',
-        'schließen unwahr'].join('\n');
+        'darüber 3 4', 'abgelegt 5 6 2', '/ablage/1/Größe.txt wahr [Hallo ∧]', '/ablage/2/a_b wahr []', 'verlassen',
+        'abgelegt 7 8 1', '/ablage/3/Größe.txt wahr [neu]', 'schließen unwahr'].join('\n');
     prüfe(`Fenster (${modus})`, l.code === 0 && l.aus === `\n--- Ausführung ---\n${erwartet}\n\nErgebnis: 7\n` && l.fehler === '',
         `Code ${l.code}\n${l.aus}${l.fehler}`);
     const pixel = l.bilder[0]?.pixel;
@@ -282,6 +307,14 @@ const w = await mitSeite(wieland, { breite: 420, höhe: 300, skalierung: 1 }, 1,
     ereignis(EREIGNIS.SCHLIESSEN);
 });
 prüfe('Wieland-Anwendung', w.code === 0 && w.aus.endsWith('Ergebnis: 3\n') && w.bilder.length >= 5, w.aus + w.fehler);
+
+// Das Dateisystem im Speicher, und die Ortszeit kommt vom Browser
+const dateisystem = readFileSync(join(wurzel, 't', 'stdlib', 'web_dateien.sss'));
+const ds = await imPlayground(['main.sss'], { zusätzlich: [['/main.sss', dateisystem]] });
+prüfe('Dateisystem im Speicher', ds.code === 0 && ds.aus.includes('\n1618\n'), ds.aus + ds.fehler);
+const ortszeit = '#import "std/zeit.sss".\n#import "std/ea.sss".\nAusführen || () -> G32 { z | Zeitpunkt = Zeitpunkt/AusUnixSekunden(1784116800). AusgabeZeile(»versatz {}«; z/Ortsversatz()). ergo 0. }\n';
+const oz = await imPlayground(['main.sss'], { zusätzlich: [['/main.sss', new TextEncoder().encode(ortszeit)]] });
+prüfe('Ortszeit', oz.aus.includes(`versatz ${-new Date(1784116800000).getTimezoneOffset() * 60}\n`), oz.aus + oz.fehler);
 
 const tasten = [[{ key: 'a', code: 'KeyQ' }, 65], [{ key: 'ф', code: 'KeyA' }, 65], [{ key: '!', code: 'Digit1' }, 49], [{ key: '5', code: 'Numpad5' }, 101],
     [{ key: 'F12', code: 'F12' }, 123], [{ key: 'ArrowLeft', code: 'ArrowLeft' }, 37], [{ key: 'ß', code: 'Minus' }, 0]];

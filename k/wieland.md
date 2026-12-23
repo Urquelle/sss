@@ -282,7 +282,8 @@ Baut direkt auf `std/grafik/schrift.sss` (`Schrift`, `Schriftatlas`) auf:
 - **Auskunft:** `Geändert`, `Kachelzahl` und `Malbereich` (kleinstes Rechteck um das Gemalte).
 - **Messung** (1920 × 1080, 60 Karten mit Schatten und zusammen 32 400 Ecken, nativ mit `--modus schnell`, ein Faden, ein Entwicklungsrechner): Grafikzeichner auf der Softwaregrafikeinheit 3,7 s, Kachelzeichner alles neu 0,16 s, unverändert 6 ms, eine kleine Änderung 8 ms.
 - **Anzeige (`sss-nlc.40`):** `WielandAnwendung` reicht `Malbereich` an `Softwaregrafikeinheit/PräsentiereTeil` und damit an `Fenster/ZeigeTeil` weiter. Kopiert und ausgegeben wird nur dieses Rechteck; im Browser geht weiterhin das ganze Bild an die Seite.
-- **Grenzen:** ein Faden, nur die `Softwaregrafikeinheit`. Zwei kleine Änderungen in gegenüberliegenden Ecken ergeben ein Rechteck über die ganze Fläche.
+- **Fäden (`sss-nlc.41`):** Ab acht zu malenden Kacheln helfen Arbeiter aus `std/parallel` mit, höchstens so viele wie Prozessoren und zusammen acht. Sie starten beim ersten Bedarf und warten zwischen den Einzelbildern. Jeder nimmt sich die nächste freie Kachel (atomarer Zähler) und malt mit eigenem Zustand (`KachelPinsel`); `fäden = 1` schaltet sie ab, WebAssembly bleibt einfädig. Gemessen (1920 × 1080, 60 Karten mit Schatten von 14 Pixeln, `--modus schnell`): 344 ms mit einem, 88 ms mit vier, 46 ms mit acht Fäden.
+- **Grenzen:** nur die `Softwaregrafikeinheit`. Zwei kleine Änderungen in gegenüberliegenden Ecken ergeben ein Rechteck über die ganze Fläche.
 
 ---
 
@@ -366,7 +367,7 @@ Siebzehn weitere Komponenten in drei Dateien, alle als Methoden von `Wieland` na
 
 ### Grenzen und Folgearbeit
 
-- Dateien, die der Benutzer ablegt, kommen aus `std/fenster.sss` als `/Abgelegt` (Win32 `WM_DROPFILES`, X11 XDND, `sss-7a4`); `WielandAnwendung` reicht sie an `Ablegen` weiter. Das Schweben (`AblageÜber`, `AblageVerlassen`) meldet nur X11; unter Windows färbt sich die Fläche erst beim Ablegen.
+- Dateien, die der Benutzer ablegt, kommen aus `std/fenster.sss` als `/Abgelegt` (Win32 `WM_DROPFILES`, X11 XDND, `sss-7a4`); `WielandAnwendung` reicht sie an `Ablegen` weiter. Das Schweben (`AblageÜber`, `AblageVerlassen`) melden X11 und der Playground; unter Windows färbt sich die Fläche erst beim Ablegen.
 - Die fünf Rollenschriften enthalten keine Emojis. Dafür ist als sechste Schrift `NotoEmoji-CUI.ttf` eingebettet (monochrom, OFL, Noto Emoji bei Gewicht 400, beschnitten auf die 120 Emojis des Wählers, 63 KiB) und von `Schriftsatz/Neu` als erste Ersatzschrift eingetragen; sie ist keine Rolle. Emojis außerhalb dieser Auswahl brauchen weiter eine eigene Schrift über `FügeErsatzschriftHinzu`. Die Emojis erscheinen einfarbig in der Textfarbe.
 - Die Wähler mit Menü legen je Einzelbild gut hundert Kasten und rund 500 Ecken an. Alle fünf Menüs zusammen laufen in der festen Arena eines WebAssembly-Beispiels (896 KiB, `Arenawirt`), wenn die Atlasseiten der Schrift klein sind (`satz/seitengröße = 32`; `t/stdlib/wieland_datum.sss`, `SpeicherPrüfen`). Zwei Maßnahmen haben das möglich gemacht (`sss-vps`): Das Rastern einer neuen Glyphe nimmt seinen Arbeitsspeicher aus einer wiederverwendeten `Flexarenawirt` (`Schriftsatz/arbeit`, von allen Atlanten geteilt), statt je Glyphe etwa 4 KiB Müll in der Arena zu lassen, und die Einzelbild-Arena beginnt mit 16 KiB. Rest der Verschwendung: Listen und Tabellen verdoppeln sich, und eine Arena gibt die alten Blöcke nicht zurück (Zeichenliste und Knotenliste zusammen rund 100 KiB Verschnitt).
 - Kein Alphakanal im Farbwähler (er erhält ihn nur), keine Suche im Emojiwähler, kein Dreifachklick im Textbereich.
@@ -456,7 +457,7 @@ Komponenten für viele Daten in drei Dateien, nach dem Vorbild von CUI (Virtual 
 
 - Code-Editor, Gantt-Diagramm und Kerzendiagramm werten das seitliche Mausrad selbst aus und blättern dabei noch verkehrt herum (`sss-nlc.44`); Umschalt+Rad stimmt.
 - Knoten lassen sich nur mit der Maus ziehen; für die Tastatur baut das Programm Einträge ins Kontextmenü.
-- Der Dateibrowser zeigt links die Orte aus Umgebungsvariablen (Persönlicher Ordner, Schreibtisch, Dokumente, Downloads) und die Laufwerke aus `Verzeichnis/Laufwerke` (`sss-nlc.23`); »Neu lesen« liest auch sie neu. Den Namen nennt Windows nur für Datenträger im Rechner, weil die Frage bei Netz- und leeren Laufwerken lange dauern kann. Zeiten sind Ortszeit (`Zeitpunkt/Ortsversatz`), im Browser UTC.
+- Der Dateibrowser zeigt links die Orte aus Umgebungsvariablen (Persönlicher Ordner, Schreibtisch, Dokumente, Downloads) und die Laufwerke aus `Verzeichnis/Laufwerke` (`sss-nlc.23`); »Neu lesen« liest auch sie neu. Den Namen nennt Windows nur für Datenträger im Rechner, weil die Frage bei Netz- und leeren Laufwerken lange dauern kann. Zeiten sind Ortszeit (`Zeitpunkt/Ortsversatz`).
 - `D32`-Punkte: ab einigen Millionen Zeilen werden die Zeilenlagen ungenau.
 
 ---

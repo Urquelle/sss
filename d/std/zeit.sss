@@ -75,7 +75,7 @@ impl Zeitpunkt
 
     ##* Abstand der Ortszeit zur Weltzeit zu diesem Zeitpunkt in Sekunden, Sommerzeit eingerechnet (Mitteleuropa: 3600
     ##* oder 7200). `Datum/AusUnixSekunden(z/UnixSekunden() + z/Ortsversatz())` ist der Tag am Ort. 0, wenn das System
-    ##* keine Zeitzone nennt (WebAssembly).
+    ##* keine Zeitzone nennt.
     Ortsversatz || (*ego) -> G64 { ergo ZeitOsOrtsversatz(ego/UnixSekunden()). }
 
     ##* Zeit von `früher` bis hierher; negativ, wenn `früher` später liegt

@@ -186,6 +186,34 @@ class Seitenfenster {
             const tausendstel = (d) => Math.round((d / RASTE[e.deltaMode]) * 1000);
             this.#melde(EREIGNIS.RAD, tausendstel(e.deltaX), -tausendstel(e.deltaY), ...this.#ort(e));
         }, { passive: false });
+        this.#ablageAnschließen();
+    }
+
+    // Dateien, die jemand auf die Fläche zieht. Der Browser nennt keine Pfade, deshalb gehen die Inhalte zum Wirt.
+    #ablageAnschließen() {
+        const l = this.#leinwand;
+        const mitDateien = (e) => e.dataTransfer?.types.includes('Files');
+        l.addEventListener('dragover', (e) => {
+            if (!mitDateien(e)) return;
+            e.preventDefault(); // ohne das nähme die Fläche nichts an
+            e.dataTransfer.dropEffect = 'copy';
+            this.#melde(EREIGNIS.ABLAGE_ÜBER, ...this.#ort(e));
+        });
+        l.addEventListener('dragleave', (e) => {
+            if (mitDateien(e)) this.#melde(EREIGNIS.ABLAGE_VERLASSEN);
+        });
+        l.addEventListener('drop', async (e) => {
+            if (!mitDateien(e)) return;
+            e.preventDefault();
+            this.fokussieren();
+            const [x, y] = this.#ort(e);
+            // Ordner lassen sich so nicht lesen und fallen weg
+            const gelesen = await Promise.allSettled([...e.dataTransfer.files].map(async (d) =>
+                ({ name: d.name, inhalt: new Uint8Array(await d.arrayBuffer()) })));
+            const dateien = gelesen.filter((g) => g.status === 'fulfilled').map((g) => g.value);
+            if (dateien.length === 0) this.#melde(EREIGNIS.ABLAGE_VERLASSEN);
+            else this.#sende({ was: 'abgelegt', fenster: this.#nummer, x, y, dateien });
+        });
     }
 
     #taste(e, gedrückt) {

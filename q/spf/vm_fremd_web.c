@@ -21,11 +21,21 @@ __attribute__((import_module("sss_browser"), import_name("rufe"))) extern g32
 web_wirt_rufe(const char* name, g32 größe, const n64* argumente, g32 anzahl, n64* ergebnis);
 
 // Fehlerkennungen von Linux, denn die Standardbibliothek liest hier die von glibc
-#define WEB_ENOENT 2
-#define WEB_EIO    5
-#define WEB_ENOMEM 12
-#define WEB_EINVAL 22
-#define WEB_ENOSYS 38
+#define WEB_ENOENT       2
+#define WEB_EIO          5
+#define WEB_EBADF        9
+#define WEB_ENOMEM       12
+#define WEB_EEXIST       17
+#define WEB_ENOTDIR      20
+#define WEB_EISDIR       21
+#define WEB_EINVAL       22
+#define WEB_EMFILE       24
+#define WEB_EFBIG        27
+#define WEB_ENOSPC       28
+#define WEB_ESPIPE       29
+#define WEB_ENAMETOOLONG 36
+#define WEB_ENOSYS       38
+#define WEB_ENOTEMPTY    39
 
 // Das errno der Programme (»__errno_location«); es gibt nur einen Faden
 static g32 web_fehlerkennung = 0;
@@ -56,6 +66,10 @@ web_scheitern(n64* erg, g32 kennung)
     *erg = (n64)(g64)-1;
     return false;
 }
+
+// --- Dateien ---
+
+#include "spf/vm_dateien_web.c"
 
 // --- Halde und Seiten ---
 
@@ -156,6 +170,11 @@ web_usleep(const n64* a, n64* erg)
 static w32
 web_read(const n64* a, n64* erg)
 {
+    datei_web_offen_t* datei = datei_web_offen(a[0]);
+    if (datei != NULL)
+    {
+        return datei_web_read(datei, a, erg);
+    }
     ssize_t n = read((g32)a[0], web_zeiger(a[1]), a[2] <= INT32_MAX ? (size_t)a[2] : INT32_MAX);
     if (n < 0)
     {
@@ -168,6 +187,11 @@ web_read(const n64* a, n64* erg)
 static w32
 web_write(const n64* a, n64* erg)
 {
+    datei_web_offen_t* datei = datei_web_offen(a[0]);
+    if (datei != NULL)
+    {
+        return datei_web_write(datei, a, erg);
+    }
     ssize_t n = write((g32)a[0], web_zeiger(a[1]), a[2] <= INT32_MAX ? (size_t)a[2] : INT32_MAX);
     if (n < 0)
     {
@@ -225,7 +249,7 @@ web_getcwd(const n64* a, n64* erg)
     return false;
 }
 
-// --- Was es im Browser nicht gibt: Dateien, Umgebungsvariablen, Prozesse ---
+// --- Was es im Browser nicht gibt: Umgebungsvariablen, Prozesse ---
 
 static w32
 web_fehlt(const n64* a, n64* erg)
@@ -270,17 +294,17 @@ static web_symbol_t web_c[] = {
     WEB_SYMBOL("sysconf", web_sysconf),
     WEB_SYMBOL("getcwd", web_getcwd),
     WEB_SYMBOL("getenv", web_fehlt_null),
-    WEB_SYMBOL("open", web_fehlt),
-    WEB_SYMBOL("close", web_fehlt),
-    WEB_SYMBOL("lseek", web_fehlt),
-    WEB_SYMBOL("stat", web_fehlt),
-    WEB_SYMBOL("unlink", web_fehlt),
-    WEB_SYMBOL("rename", web_fehlt),
-    WEB_SYMBOL("mkdir", web_fehlt),
-    WEB_SYMBOL("rmdir", web_fehlt),
-    WEB_SYMBOL("opendir", web_fehlt_null),
-    WEB_SYMBOL("readdir", web_fehlt_null),
-    WEB_SYMBOL("closedir", web_fehlt),
+    WEB_SYMBOL("open", datei_web_open),
+    WEB_SYMBOL("close", datei_web_close),
+    WEB_SYMBOL("lseek", datei_web_lseek),
+    WEB_SYMBOL("stat", datei_web_stat),
+    WEB_SYMBOL("unlink", datei_web_unlink),
+    WEB_SYMBOL("rename", datei_web_rename),
+    WEB_SYMBOL("mkdir", datei_web_mkdir),
+    WEB_SYMBOL("rmdir", datei_web_rmdir),
+    WEB_SYMBOL("opendir", datei_web_opendir),
+    WEB_SYMBOL("readdir", datei_web_readdir),
+    WEB_SYMBOL("closedir", datei_web_closedir),
     WEB_SYMBOL("waitpid", web_fehlt),
     WEB_SYMBOL("posix_spawnp", web_fehlt_kennung),
 };

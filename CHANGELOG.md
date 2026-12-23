@@ -15,6 +15,7 @@ Das Format orientiert sich an [Keep a Changelog](https://keepachangelog.com/de/1
   - Ein Zugriff von außen meldet E0059 mit der Stelle der Deklaration statt »Unbekannter Bezeichner«. Dasselbe gilt für einen lokalen Typ in einer sichtbaren Signatur, einem Feld oder einem Alias.
   - Der Language-Server schlägt lokale Namen hinter `Modul/` nicht mehr vor.
   - Beispiel `d/beispiel_lokal.sss`.
+- **Dateien im Playground (`sss-nlc.42`):** Programme im WebAssembly-Modul haben ein Dateisystem im Speicher; `std/datei.sss` geht dort wie nativ. Dateien, die jemand auf ein Fenster zieht, landen darin und kommen als `/Abgelegt` an, samt `/AblageÜber` und `/AblageVerlassen`.
 - **Laufwerke und Ortszeit (`sss-nlc.23`, `std/datei.sss`, `std/zeit.sss`):** `Verzeichnis/Laufwerke()` nennt Pfad, Name und Art aller Laufwerke (Linux: Wurzel und Einhängepunkte unter `/media`, `/run/media`, `/mnt`). `Zeitpunkt/Ortsversatz()` ist der Abstand der Ortszeit zur Weltzeit samt Sommerzeit. Der Dateibrowser von Wieland zeigt damit alle Laufwerke und Änderungszeiten in Ortszeit.
 - **Diagramme mit der Tastatur (`sss-nlc.33`, `diagramme.sss`, `schaubilder.sss`, `verteilungen.sss`):** Alle Diagramme bekommen mit Tab den Fokus. Pfeiltasten, Pos1 und Ende wählen eine Stelle, der Hinweis steht dort, Eingabe- und Leertaste melden sie als Klick, Escape hebt auf.
 
@@ -32,6 +33,7 @@ Das Format orientiert sich an [Keep a Changelog](https://keepachangelog.com/de/1
   - Wieland gibt es nur noch als Ganzes (`std/wieland.sss`), nicht mehr als einzelne Dateien.
   - `PanikMelden`, `PanikGrundMelden`, `PanikEnde` und der `StandardProtokollierer` sind im Kern jetzt `#lokal`.
 - **Language-Server:** Der Schnellfix für einen unbekannten Namen ergänzt für die Bibliothek `#import "std/….sss".` statt `#lade`.
+- **`WielandKachelzeichner` malt mit mehreren Fäden (`sss-nlc.41`):** Viele geänderte Kacheln teilen sich bis zu acht Fäden; ein Vollbild entsteht damit rund siebenmal so schnell. `fäden = 1` schaltet das ab, im Browser bleibt es bei einem.
 - **`Nachricht` mit `markdown` (`sss-nlc.37`):** Die Blase ist so schmal wie ihr Text. `MarkdownAnsicht` und `Codeblock` kennen dafür ihre natürliche Breite und brechen ohne Verzug um.
 - **Konstanten werden schneller ausgewertet (`sss-by8.8`):** Eine Konstante wie `ANZAHL || N64(Art/Letzte) + 1` übersetzt die importierten Module nicht mehr noch einmal, wenn sie nichts daraus braucht. Ein Programm mit Wieland ist in 1,15 statt 1,28 s geprüft.
 

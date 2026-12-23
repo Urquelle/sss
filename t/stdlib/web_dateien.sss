@@ -1,0 +1,109 @@
+## Prüfprogramm (s/wasm_prüfen.mjs, s/playground_prüfen.mjs): std/datei im Dateisystem des WebAssembly-Moduls
+## (q/spf/vm_dateien_web.c). Es liegt im Speicher und beginnt leer, deshalb läuft das Programm nur dort.
+
+#import "std/datei.sss".
+#import "std/ea.sss".
+#import "std/kern.sss".
+#import "std/text.sss".
+#import "std/prüf.sss".
+
+Schreibe || (pfad | Text; text | Text) -> Fehler
+{
+    ergo Datei/SchreibeAlles(pfad; { /daten = text/daten; /länge = text/länge }).
+}
+
+IstInhalt || (pfad | Text; soll | Text) -> Bool
+{
+    inhalt; f |= Datei/LeseAlles(pfad).
+    wenn f/IstNio() { ergo unwahr. }
+    final inhalt/Freigeben().
+    bytes | []N8 = inhalt/Sicht().
+    ist | Text = { /daten = bytes/daten; /länge = bytes/länge }.
+    ergo ist == soll.
+}
+
+##* Wie viele Einträge der Ordner hat und wie viele davon Ordner sind
+Zähle || (pfad | Text) -> (alle | G32; ordner | G32)
+{
+    einträge; f |= Verzeichnis/Einträge(pfad).
+    wenn f/IstNio() { ergo -1; -1. }
+    final einträge/Freigeben().
+    alle | G32 = 0.
+    ordner | G32 = 0.
+    für e | einträge
+    {
+        alle += 1.
+        wenn e/art == /Verzeichnis { ordner += 1. }
+    }
+    ergo alle; ordner.
+}
+
+FehlerPrüfen || ()
+{
+    PrüfeWahr(Schreibe(»/fehlt/a.txt«; »x«) == /NichtGefunden; »Ordner fehlt«).
+    PrüfeWahr(Datei/Löschen(»/nichts«) == /NichtGefunden; »Datei fehlt«).
+    PrüfeWahr(Verzeichnis/Anlegen(»/o«) == /KeinFehler ∧ Verzeichnis/Anlegen(»/o/«) == /BereitsVorhanden; »zweimal angelegt«).
+    PrüfeWahr(Schreibe(»/o«; »x«)/IstNio(); »ein Ordner ist keine Datei«).
+    PrüfeWahr(Schreibe(»/o/a.txt«; »abc«) == /KeinFehler ∧ Schreibe(»/o/a.txt/b«; »x«)/IstNio(); »eine Datei ist kein Ordner«).
+    PrüfeWahr(Verzeichnis/Löschen(»/o«)/IstNio(); »nicht leer«).
+    PrüfeWahr(Datei/Umbenennen(»/o«; »/o/p«)/IstNio(); »Ordner in sich selbst«).
+}
+
+InhaltPrüfen || ()
+{
+    PrüfeWahr(IstInhalt(»o/./x/../a.txt«; »abc«); »bezogener Pfad«).
+    info; f |= Datei/Info(»/o/a.txt«).
+    PrüfeWahr(f == /KeinFehler ∧ info/größe == 3 ∧ info/art == /Datei ∧ info/geändert/UnixSekunden() > 1735689600; »Info«).
+    d; g |= Datei/Öffnen(»/o/a.txt«; /Anhängen).
+    PrüfeWahr(g == /KeinFehler).
+    mehr | [2]N8 = { 100; 101 }.
+    n; h |= d/SchreibeRoh(mehr).
+    PrüfeWahr(n == 2 ∧ h == /KeinFehler ∧ d/Schließen() == /KeinFehler).
+    PrüfeWahr(IstInhalt(»/o/a.txt«; »abcde«); »angehängt«).
+
+    ## springen, überschreiben, und lesen hinter dem Ende
+    e; k |= Datei/Öffnen(»/o/a.txt«; /LesenSchreiben).
+    PrüfeWahr(k == /KeinFehler).
+    stelle; l |= e/Springe(-2; /Ende).
+    PrüfeWahr(stelle == 3 ∧ l == /KeinFehler).
+    e/SchreibeRoh(mehr[..1]).
+    e/Springe(100; /Anfang).
+    puffer | [4]N8 = {}.
+    da; m |= e/LeseRoh(puffer).
+    PrüfeWahr(da == 0 ∧ m == /KeinFehler; »hinter dem Ende«).
+    e/Schließen().
+    PrüfeWahr(IstInhalt(»/o/a.txt«; »abcde«); »überschrieben«).
+}
+
+OrdnerPrüfen || ()
+{
+    Verzeichnis/Anlegen(»/o/u«).
+    Schreibe(»/o/u/tief.txt«; »t«).
+    alle; ordner |= Zähle(»/o«).
+    PrüfeWahr(alle == 2 ∧ ordner == 1; »nur die eigene Ebene«).
+    PrüfeWahr(Datei/Umbenennen(»/o«; »/neu«) == /KeinFehler ∧ IstInhalt(»/neu/u/tief.txt«; »t«) ∧ ¬Datei/Existiert(»/o«); »Ordner samt Inhalt«).
+    Schreibe(»/ziel.txt«; »alt«).
+    PrüfeWahr(Datei/Umbenennen(»/neu/a.txt«; »/ziel.txt«) == /KeinFehler ∧ IstInhalt(»/ziel.txt«; »abcde«); »Ziel ersetzt«).
+    ## eine gelöschte Datei bleibt lesbar, solange sie offen ist
+    d; * |= Datei/Öffnen(»/neu/u/tief.txt«).
+    PrüfeWahr(Datei/Löschen(»/neu/u/tief.txt«) == /KeinFehler ∧ Schreibe(»/neu/anders«; »zz«) == /KeinFehler).
+    puffer | [4]N8 = {}.
+    n; * |= d/LeseRoh(puffer).
+    PrüfeWahr(n == 1 ∧ puffer[0] == 116; »offen und gelöscht«).
+    d/Schließen().
+    PrüfeWahr(Verzeichnis/Löschen(»/neu/u«) == /KeinFehler; »leerer Ordner«).
+    laufwerke; f |= Verzeichnis/Laufwerke().
+    PrüfeWahr(f == /KeinFehler ∧ laufwerke/Anzahl() == 1; »nur die Wurzel«).
+    laufwerke/Freigeben().
+}
+
+Ausführen || () -> G32
+{
+    leer; * |= Zähle(»/«).
+    PrüfeGleich(leer; 0; »beginnt leer«).
+    FehlerPrüfen().
+    InhaltPrüfen().
+    OrdnerPrüfen().
+    AusgabeZeile(»1618«).
+    ergo 0.
+}

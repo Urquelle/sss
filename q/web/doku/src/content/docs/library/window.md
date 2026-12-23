@@ -31,7 +31,8 @@ continues later. What differs:
   `Ctrl+T`. `Escape` and then `Tab` leaves the window.
 - After `Ctrl+V` the pasted text is there. At other times the browser asks the user whether the page
   may read the clipboard; if not, the program gets the text it last wrote or pasted.
-- There are no dropped files.
+- The browser does not tell paths. A dropped file is copied to `/ablage/<number>/<name>` in the file system in
+  memory, where `Datei` reads it like any other; it stays there until the program ends.
 - A window cannot be opened, and nothing can wait, in `#!` and in the initial value of a global: there
   the program ends with a message.
 
@@ -124,7 +125,7 @@ means the same window, and only one of them may be freed.
 | `/MausRad(r)` | `dx`, `dy` in notches (`dy` > 0 away from the user), `x`, `y` |
 | `/Fokus(wahr)` | the window gained or lost the keyboard |
 | `/SkalierungGeändert(faktor)` | new value of `Skalierung()`, for example after moving the window to another monitor |
-| `/AblageÜber { x; y }` | files are being dragged over the window (X11 only) |
+| `/AblageÜber { x; y }` | files are being dragged over the window (X11 and the browser) |
 | `/AblageVerlassen` | the dragged files left the window without being dropped |
 | `/Abgelegt(a)` | files were dropped: `x`, `y` (position in the window) and `anzahl` paths |
 

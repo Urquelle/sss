@@ -401,7 +401,7 @@ UnbekanntTabelle || schablone
 
 The compiler built as WebAssembly cannot load libraries. `q/spf/vm_fremd_web.c` replaces `vm_fremd.c` there and knows two:
 
-- **`»c«`**: a fixed table of the functions the standard library needs for `/Web` (memory, clock, reading and writing, `usleep`). Files, processes and environment variables report "not found" or "not supported".
+- **`»c«`**: a fixed table of the functions the standard library needs for `/Web` (memory, clock, reading and writing, files, `usleep`). Files live in a file system in memory (`q/spf/vm_dateien_web.c`, `sss-nlc.42`): it starts empty, lasts as long as the program and does not show the files the compiler reads. Processes and environment variables report "not found" or "not supported".
 - **`»browser«`**: functions the host provides through the import module `sss_browser` (`kennt`, `rufe`, `unterbrechen`). In the playground this is `fenster_wirt.js`; the SSS side is `d/std/fenster_browser_system.sss`. Arguments and results are integers and pointers.
 
 A foreign routine that is reachable but missing is an error before the program starts, naming the routine. Callbacks and C function pointers are not available.

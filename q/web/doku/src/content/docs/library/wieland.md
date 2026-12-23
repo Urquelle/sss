@@ -304,7 +304,7 @@ changed it in this frame, the label is the id, and everything works with the key
 | `Fader` | `*D32` | A vertical slider with a handle |
 | `Bewertung` | `*D32` | Stars with a preview on hover, `halbe`, `schreibgeschützt`; the same star again clears it |
 | `Kürzelrekorder` | `*Tastenkürzel` | Records the next key combination; `Escape` cancels, `Rücktaste` clears |
-| `Ablagefläche` | none | A drop zone. The host reports files with `Wieland/Ablegen`; the paths live for one frame (`AbgelegtePfade`). `WielandAnwendung` does this for files dropped on its window; on Windows the zone only reacts when the files are dropped, on X11 also while they hover |
+| `Ablagefläche` | none | A drop zone. The host reports files with `Wieland/Ablegen`; the paths live for one frame (`AbgelegtePfade`). `WielandAnwendung` does this for files dropped on its window; on Windows the zone only reacts when the files are dropped, on X11 and in the browser also while they hover |
 
 ```sss fragment
 menge | D64 = 3,0.

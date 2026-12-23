@@ -197,7 +197,7 @@ X11: `libX11.so.6` wird zur Laufzeit geladen (`dlopen`), damit Bauen und Starten
 - `Zeige` wartet, bis das vorige Bild auf dem Schirm ist (höchstens ein Bild unterwegs).
 - Tasten kommen mit den Nummern von Windows, `FensterTaste` übersetzt sie gemeinsam. Text kommt über ein unsichtbares Textfeld (Tottasten, Eingabemethoden, Bildschirmtastatur).
 - Bei Strg+V folgt die Taste dem Text, damit `ZwischenablageLesen` ihn schon hat. Sonst fragt der Browser um Erlaubnis; ohne sie gilt der zuletzt geschriebene oder eingefügte Text.
-- Dateien ablegen fehlt.
+- Dateien ablegen (`sss-nlc.42`): Der Browser nennt keine Pfade, die Seite schickt Name und Inhalt. `BrowserAblegen` schreibt jede Datei nach `/ablage/<nummer>/<name>` in das Dateisystem des Moduls (`k/ffi.md` 5.8); dort bleibt sie bis zum Programmende. `/AblageÜber` und `/AblageVerlassen` gibt es auch hier, Ordner fallen weg.
 - Prüfung: `s/playground_prüfen.mjs` mit einer nachgestellten Seite.
 
 - **Teile zeigen (`sss-nlc.40`):** `ZeigeTeil(&bild; bereich)` ist die Zusage, dass sich außerhalb von `bereich` seit dem vorigen Zeigen nichts geändert hat. Kopiert und ausgegeben wird nur dieser Teil. Das ganze Bild geht hinaus, wenn es andere Maße hat als das vorige oder wenn es gestreckt auf dem Schirm steht (`FensterZustand/gestreckt`): ein gestreckter Teil träfe die Nachbarpixel nicht genau. Im Browser geht immer das ganze Bild an die Seite.

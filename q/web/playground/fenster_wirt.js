@@ -10,6 +10,7 @@
 //             { was: 'ereignis', fenster, werte: [EREIGNIS.…, …] }
 //             { was: 'eingefügt', text } · { was: 'ablage', text } (null: nicht lesbar)
 //             { was: 'umgebung', dunkel, wenigBewegung }
+//             { was: 'abgelegt', fenster, x, y, dateien: [{ name, inhalt }] } (Uint8Array)
 
 // Arten der Ereignisse und ihre Zahlen, wie `BrowserMelde` sie liest
 export const EREIGNIS = {
@@ -23,12 +24,16 @@ export const EREIGNIS = {
     RAD: 8, // dx, dy in Tausendsteln einer Raste, x, y
     FOKUS: 9, // bekommen
     SKALIERUNG: 10, // Tausendstel
+    ABGELEGT: 11, // x, y, Nummer der ersten Datei, Anzahl (macht der Wirt aus `abgelegt`)
+    ABLAGE_ÜBER: 12, // x, y
+    ABLAGE_VERLASSEN: 13,
 };
 
 const FUNKTIONEN = new Set([
     'vorhanden', 'fenster_oeffnen', 'fenster_breite', 'fenster_hoehe', 'fenster_skalierung', 'fenster_schliessen',
     'fenster_zeigen', 'fenster_zeiger', 'abholen', 'warten', 'schlafen', 'ereignis', 'zwischenablage_lesen',
-    'zwischenablage_holen', 'zwischenablage_schreiben', 'farbschema', 'reduzierte_bewegung',
+    'zwischenablage_holen', 'zwischenablage_schreiben', 'farbschema', 'reduzierte_bewegung', 'ortsversatz',
+    'ablage_name', 'ablage_groesse', 'ablage_holen',
 ]);
 
 const ABGABE_ABSTAND = 4; // ms: so lange darf ein Programm Ereignisse abfragen, ohne dass die Seite drankommt
@@ -48,6 +53,8 @@ export class FensterWirt {
     #ablage = null; // zuletzt gesehener Text
     #ablageZeit = -Infinity;
     #ablageBytes = new Uint8Array(0);
+    #abgelegt = new Map(); // Nummer → { name, inhalt } (Bytes), bis das Programm die Datei holt
+    #nächsteDatei = 1;
     #abgegeben = -Infinity;
 
     // Ohne `sende` gibt es keine Seite und damit kein Fenstersystem
@@ -108,6 +115,21 @@ export class FensterWirt {
                 this.#merken(new TextDecoder().decode(bytes(0, 1).slice()));
                 this.#sende?.({ was: 'ablage_schreiben', text: this.#ablage });
                 return 0;
+            case 'ortsversatz': // Sekunden seit 1970 → Abstand der Ortszeit zur Weltzeit in Sekunden
+                return Math.round(-new Date(zahl(0) * 1000).getTimezoneOffset() * 60) || 0;
+            case 'ablage_name': { // Datei, Ziel, Platz → Länge in Bytes; kopiert, was passt
+                const name = this.#abgelegt.get(zahl(0))?.name ?? new Uint8Array(0);
+                bytes(1, 2).set(name.subarray(0, zahl(2)));
+                return name.length;
+            }
+            case 'ablage_groesse':
+                return this.#abgelegt.get(zahl(0))?.inhalt.length ?? 0;
+            case 'ablage_holen': { // Datei, Ziel, Platz; danach vergisst der Wirt die Datei
+                const inhalt = this.#abgelegt.get(zahl(0))?.inhalt ?? new Uint8Array(0);
+                bytes(1, 2).set(inhalt.subarray(0, zahl(2)));
+                this.#abgelegt.delete(zahl(0));
+                return 0;
+            }
             case 'farbschema':
                 return this.#dunkel === null ? 0 : this.#dunkel ? 2 : 1;
             case 'reduzierte_bewegung':
@@ -130,6 +152,17 @@ export class FensterWirt {
             case 'ereignis':
                 if (f) this.#einreihen(n.fenster, n.werte, f);
                 return;
+            case 'abgelegt': {
+                if (!f) return;
+                const erste = this.#nächsteDatei;
+                for (const { name, inhalt } of n.dateien) {
+                    // Ein Schrägstrich oder Nullbyte gehört in keinen Dateinamen
+                    this.#abgelegt.set(this.#nächsteDatei, { name: new TextEncoder().encode(name.replace(/[/\0]/g, '_')), inhalt });
+                    this.#nächsteDatei += 1;
+                }
+                this.#einreihen(n.fenster, [EREIGNIS.ABGELEGT, n.x, n.y, erste, n.dateien.length], f);
+                return;
+            }
             case 'gezeigt':
                 if (!f) return;
                 f.ausstehend -= 1;
@@ -192,10 +225,10 @@ export class FensterWirt {
     #einreihen(fenster, werte, f) {
         if (werte[0] === EREIGNIS.GRÖSSE) [, f.breite, f.höhe] = werte;
         if (werte[0] === EREIGNIS.SKALIERUNG) f.skalierung = werte[1] / 1000;
-        // Von mehreren Bewegungen oder Größen hintereinander zählt nur die letzte
+        // Von mehreren Bewegungen, Größen oder Stellen beim Ziehen hintereinander zählt nur die letzte
         const letztes = this.#schlange.at(-1);
         if (letztes?.fenster === fenster && letztes.werte[0] === werte[0]
-            && (werte[0] === EREIGNIS.BEWEGT || werte[0] === EREIGNIS.GRÖSSE)) {
+            && [EREIGNIS.BEWEGT, EREIGNIS.GRÖSSE, EREIGNIS.ABLAGE_ÜBER].includes(werte[0])) {
             letztes.werte = werte;
         } else {
             this.#schlange.push({ fenster, werte });

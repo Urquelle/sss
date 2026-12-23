@@ -30,7 +30,8 @@ einfuhr.sss_browser = {
             const ms = Number(sicht.getBigInt64(argumenteAb >>> 0, true)) / 1e6;
             Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, ms);
         }
-        sicht.setBigInt64(ergebnisAb >>> 0, 0n, true);
+        const ergebnis = text(ab, länge) === 'ortsversatz' ? ohneSeite.rufe('ortsversatz', [sicht.getBigInt64(argumenteAb >>> 0, true)]) : 0;
+        sicht.setBigInt64(ergebnisAb >>> 0, BigInt(ergebnis), true);
         return 0;
     },
     unterbrechen() {

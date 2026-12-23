@@ -10,6 +10,7 @@
 #import "std/sammlung/liste.sss".
 #import "std/speicher.sss".
 #import "std/text.sss".
+#import "std/datei.sss".
 
 BrowserOs || fremd »browser«
 {
@@ -33,6 +34,11 @@ BrowserOs || fremd »browser«
     zwischenablage_lesen     || () -> G64.
     zwischenablage_holen     || (ziel | [*]N8; platz | N64).
     zwischenablage_schreiben || (text | [*]N8; länge | N64).
+    ##* Name einer abgelegten Datei: kopiert höchstens `platz` Bytes und liefert seine Länge
+    ablage_name              || (datei | G64; ziel | [*]N8; platz | N64) -> N64.
+    ablage_größe             || (datei | G64) -> N64 = »ablage_groesse«.
+    ##* Kopiert den Inhalt; danach kennt der Wirt die Datei nicht mehr
+    ablage_holen             || (datei | G64; ziel | [*]N8; platz | N64).
     ##* 0 unbekannt, 1 hell, 2 dunkel
     farbschema               || () -> G32.
     reduzierte_bewegung      || () -> G32.
@@ -101,6 +107,34 @@ BrowserKnopf || (nummer | G64) -> Mausknopf
     ergo /Links.
 }
 
+## Holt eine abgelegte Datei in das Dateisystem des Programms, nach `/ablage/<nummer>/<name>`, und hängt den Pfad mit
+## Nullbyte an `z/ablage`. Dort bleibt sie, bis das Programm endet oder sie löscht.
+BrowserAblegen || (z | *FensterZustand; nummer | G64) -> Fehler
+{
+    ## ein Byte mehr, damit auch eine leere Datei einen Block hat
+    block; voll |= FeldAnfordern(N8; BrowserOs/ablage_größe(nummer) + 1).
+    wenn voll/IstNio() { ergo voll. }
+    final FeldFreigeben(block).
+    name | [1024]N8 = {}.
+    länge |= BrowserOs/ablage_name(nummer; name/daten; 1024).
+    BrowserOs/ablage_holen(nummer; block/daten; block/länge - 1).
+    wenn länge == 0 ∨ länge > 1024 { ergo /UngültigesArgument. }
+
+    pfad | Textwirt = {}.
+    final pfad/Freigeben().
+    angelegt | Fehler = Verzeichnis/Anlegen(»/ablage«).
+    wenn angelegt/IstNio() ∧ angelegt != /BereitsVorhanden { ergo angelegt. }
+    pfad/FormatiereIn(»/ablage/{}«; nummer) oder_ergo.
+    Verzeichnis/Anlegen(pfad/AlsText()) oder_ergo.
+    pfad/VersucheAnhängenText(»/«) oder_ergo.
+    pfad/VersucheAnhängenBytes(name[..länge]) oder_ergo.
+    Datei/SchreibeAlles(pfad/AlsText(); block[..block/länge - 1]) oder_ergo.
+    pfad/VersucheAnhängenZeichen(0) oder_ergo.
+    alles | Text = pfad/AlsText().
+    bytes | []N8 = { /daten = alles/daten; /länge = alles/länge }.
+    ergo z/ablage/VersucheAnhängenAlle(bytes).
+}
+
 ## Meldet ein Ereignis der Seite: Fenster, Art und bis zu sechs Zahlen (die Arten stehen in `fenster_wirt.js`)
 BrowserMelde || (z | *FensterZustand; w | *[8]G64)
 {
@@ -133,6 +167,19 @@ BrowserMelde || (z | *FensterZustand; w | *[8]G64)
             z/skalierung = D32((*w)[2]) : 1000,0.
             FensterMelde(z; /SkalierungGeändert(z/skalierung)).
         }
+        11 =>
+        {
+            versatz | N64 = z/ablage/länge.
+            anzahl | N64 = 0.
+            für i | 0..(*w)[5]
+            {
+                wenn BrowserAblegen(z; (*w)[4] + i)/IstIo() { anzahl += 1. }
+            }
+            wenn anzahl == 0 { FensterMelde(z; /AblageVerlassen). ergo. }
+            FensterMelde(z; /Abgelegt({ /x = G32((*w)[2]); /y = G32((*w)[3]); /anzahl = anzahl; /versatz = versatz })).
+        }
+        12 => { FensterMelde(z; /AblageÜber { /x = G32((*w)[2]); /y = G32((*w)[3]) }). }
+        13 => { FensterMelde(z; /AblageVerlassen). }
         sonst => {}
     }
 }
