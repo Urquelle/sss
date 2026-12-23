@@ -184,7 +184,7 @@ WarWeg          || (*ego; kennung | Kennung) -> Bool   ## im vorigen Einzelbild 
 - **Modal ohne Fokushalt:** Dann hat niemand den Fokus. Das behebt F1.
 - **Verschwindet eine Schicht,** schließen sich ihre Kinder (`WarWeg`). Eine Liste kann nicht offen zurückbleiben.
 - **Höhe:** Listen werden höchstens 300 Punkte hoch und passen ins Fenster. Im Dialog blättert der Inhalt; der Titel und die Knöpfe in `DialogRahmen/Fuß` bleiben stehen.
-- **Eingabetaste (offen):** Der Hauptknopf soll auslösen, wenn der Fokus in einem einzeiligen Feld liegt. Das wird eine Wahl des Programms (`KnopfStil/standard`), denn bestehende Programme werten `bestätigt` selbst aus und liefen sonst doppelt.
+- **Eingabetaste** (*umgesetzt mit `sss-h38z.14`*)**:** Ein Knopf mit `KnopfStil/standard` löst aus, wenn die Eingabetaste in einem einzeiligen Feld derselben Schicht kommt. Das ist eine Wahl des Programms, denn bestehende Programme werten `bestätigt` selbst aus und liefen sonst doppelt. Er löst im Einzelbild danach aus: So sieht er auch den Wert eines Felds, das nach ihm entsteht. Ein Feld mit `eigene_eingabe` behält die Taste, ebenso die Suchfelder im Inneren der Komponenten. Eine gehaltene Taste zählt nicht, sonst schickte der Druck, der den Dialog öffnet, ihn gleich ab.
 
 ### 6.3 Eingaben als Folge (U2)
 

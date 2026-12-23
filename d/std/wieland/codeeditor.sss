@@ -1319,7 +1319,7 @@ impl Wieland
                         wenn z/leiste == 1
                         {
                             wenn z/leiste_fokus { ego/FordereFokus(suche_feld_id). z/leiste_fokus = unwahr. }
-                            sf_erg | TextfeldErgebnis = ego/Textfeld(»suche_feld«; &z/suche; {
+                            sf_erg | TextfeldErgebnis = ego/Textfeld(»suche_feld«; &z/suche; { /eigene_eingabe = wahr;
                                 /größe = /Klein; /breite = /Punkt(200,0); /platzhalter = »Suchen…«; /symbol = /Etwas(/Suche)
                             }).
                             wenn sf_erg/bestätigt
@@ -1355,7 +1355,7 @@ impl Wieland
                         sonst
                         {
                             wenn z/leiste_fokus { ego/FordereFokus(gehe_feld_id). z/leiste_fokus = unwahr. }
-                            gf_erg | TextfeldErgebnis = ego/Textfeld(»gehe_feld«; &z/gehe_zu; {
+                            gf_erg | TextfeldErgebnis = ego/Textfeld(»gehe_feld«; &z/gehe_zu; { /eigene_eingabe = wahr;
                                 /größe = /Klein; /breite = /Punkt(140,0); /platzhalter = »Zeile…«; /filter = /Ziffern
                             }).
                             wenn gf_erg/bestätigt

@@ -852,7 +852,7 @@ impl Wieland
                     ego/Textblatt(prompt; ts; ego/Farbe(/AkzentText)).
                     mit ego/Kennungsbereich(beschriftung)
                     {
-                        ef | TextfeldErgebnis = ego/Textfeld(»eingabe«; &z/eingabe; {
+                        ef | TextfeldErgebnis = ego/Textfeld(»eingabe«; &z/eingabe; { /eigene_eingabe = wahr;
                             /größe = /Klein; /rahmenlos = wahr; /breite = /Füllen
                         }).
                         wenn ef/geändert { z/im_verlauf = unwahr. }
@@ -1284,7 +1284,7 @@ impl Wieland
                         }
                         nachsatz | Text = »«.
                         wenn z/suche/länge > 0 { nachsatz = TextFormat(ego; »{}«; z/zeilen/länge). }
-                        ego/Textfeld(»suche«; &z/suche; {
+                        ego/Textfeld(»suche«; &z/suche; { /eigene_eingabe = wahr;
                             /größe = /Klein; /breite = /Füllen; /platzhalter = »Zeilen filtern…«;
                             /symbol = /Etwas(/Suche); /nachsatz = nachsatz
                         }).

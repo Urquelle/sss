@@ -74,6 +74,10 @@ KnopfStil || schablone
     breite | Maß.
     ##* Ein Abzeichen hinter der Beschriftung, bei einem Symbolknopf in der Ecke: `{ /text = »3«; /art = /Gefahr }`
     abzeichen | Abzeichenangabe.
+    ##* Der Hauptknopf: Die Eingabetaste löst ihn auch aus einem einzeiligen Feld derselben Schicht aus (Dialog, Schublade,
+    ##* Fenster), im Einzelbild nach der Taste. Felder mit `eigene_eingabe` behalten sie. Der erste je Schicht gilt; am Aussehen
+    ##* ändert sich nichts, dafür ist `/art = /Primär` da.
+    standard | Bool.
 }
 
 ##* Die Art eines Hinweises: Hinweiskasten
@@ -514,6 +518,11 @@ impl Wieland
     {
         t | *Farbtafel = ego/Maße().
         i | Interaktion = ego/Bediene(kennung; { /deaktiviert = stil/deaktiviert }).
+        wenn stil/standard ∧ ¬stil/deaktiviert
+        {
+            ego/MeldeHauptknopf(kennung).
+            wenn ego/hauptklick == kennung { i/geklickt = wahr. }
+        }
         rolle | Zugangsrolle = /Knopf.
         wenn zusatz/an { rolle = /Umschaltknopf. }
         ego/MeldeZugang(kennung; rolle; text).

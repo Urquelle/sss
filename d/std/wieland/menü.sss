@@ -791,7 +791,7 @@ impl Wieland
             {
                 platzhalter | Text = stil/platzhalter.
                 wenn platzhalter/länge == 0 { platzhalter = »Befehl suchen …«. }
-                r | TextfeldErgebnis = ego/Textfeld(»##suche«; &z/suche; {
+                r | TextfeldErgebnis = ego/Textfeld(»##suche«; &z/suche; { /eigene_eingabe = wahr;
                     /platzhalter = platzhalter; /symbol = /Etwas(/Suche); /rahmenlos = wahr; /größe = /Groß
                 }).
                 wenn geöffnet { ego/FordereFokus(ego/Kennung(»##suche«)). }

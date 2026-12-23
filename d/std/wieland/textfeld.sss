@@ -45,6 +45,9 @@ TextfeldStil || schablone
     nachsatz | Text.
     ##* Ein Abzeichen am Ende des Felds, etwa eine Anzahl (`{ /text = »3« }`) oder ein Punkt (`{ /punkt = wahr }`)
     abzeichen | Abzeichenangabe.
+    ##* Das Programm wertet die Eingabetaste selbst aus (`bestätigt`): Sie löst dann nicht auch noch den Hauptknopf der
+    ##* Schicht aus (`KnopfStil/standard`)
+    eigene_eingabe | Bool.
 }
 
 ##* Welche Zeichen ein Textfeld annimmt
@@ -295,6 +298,8 @@ Textbearbeitung || schablone
     passwort   | Bool.
     ##* Zeilenumbrüche bleiben beim Einfügen bestehen (sonst werden sie zu Leerzeichen)
     mehrzeilig | Bool.
+    ##* Dieses Feld gibt die Eingabetaste an den Hauptknopf seiner Schicht weiter (0: keins)
+    weiter | Kennung.
     ##* Höchstlänge in Bytes; 0: beliebig
     max        | N64.
     ##* Welche Zeichen hineindürfen
@@ -571,7 +576,12 @@ impl Wieland
                         }
                         sonst { verbraucht = unwahr. }
                     }
-                    /Eingabe => { erg/bestätigt = wahr. }
+                    /Eingabe =>
+                    {
+                        erg/bestätigt = wahr.
+                        ## eine gehaltene Taste zählt nicht: Sie hat vielleicht eben erst den Dialog geöffnet
+                        wenn art/weiter != 0 ∧ ¬e/strg ∧ ¬e/umschalt ∧ ¬e/alt ∧ ¬e/wiederholt { ego/BieteEingabe(art/weiter). }
+                    }
                     sonst => { verbraucht = unwahr. }
                 }
                 wenn verbraucht
@@ -679,7 +689,9 @@ impl Wieland
         }
 
         ## Zwischenablage, Tasten und getippte Zeichen
-        ego/TextfeldBearbeite(z; text; { /aktiv = aktiv ∧ i/fokussiert; /passwort = stil/passwort; /max = stil/max_länge; /filter = stil/filter;
+        weiter_an | Kennung = id.
+        wenn stil/eigene_eingabe { weiter_an = 0. }
+        ego/TextfeldBearbeite(z; text; { /aktiv = aktiv ∧ i/fokussiert; /weiter = weiter_an; /passwort = stil/passwort; /max = stil/max_länge; /filter = stil/filter;
                                          /rnl = Schriftsatz/LäuftRnl(text/AlsText(); &ts) }; erg).
 
         ## Aufbau: ein Rahmen mit dem Textblatt darin. Die Anzeige entsteht erst hier, nach den Tasten: sonst zeigte das

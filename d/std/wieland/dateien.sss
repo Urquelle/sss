@@ -238,7 +238,7 @@ impl Wieland
                     fid | Kennung = ego/Kennung(»text«).
                     wenn z/neu { ego/FordereFokus(fid). }
                     abbrechen | Bool = ego/HatFokus(fid) ∧ ego/NimmTaste(/Escape).
-                    fe | TextfeldErgebnis = ego/Textfeld(»text«; &z/text; { /größe = /Klein; /rahmenlos = wahr }).
+                    fe | TextfeldErgebnis = ego/Textfeld(»text«; &z/text; { /eigene_eingabe = wahr; /größe = /Klein; /rahmenlos = wahr }).
                     wenn z/neu
                     {
                         ## alles gewählt, damit Tippen den Pfad ersetzt
@@ -908,7 +908,7 @@ impl Wieland
                         hoch = wahr.
                     }
                     wenn ego/Pfadleiste(»pfad«; pfad) { ego/DateibrowserMerke(z; alter_pfad). }
-                    fe | TextfeldErgebnis = ego/Textfeld(»filter«; &z/suche; {
+                    fe | TextfeldErgebnis = ego/Textfeld(»filter«; &z/suche; { /eigene_eingabe = wahr;
                         /breite = /Punkt(150,0); /größe = /Klein; /platzhalter = »Filtern«; /symbol = /Etwas(/Filter)
                     }).
                     wenn fe/geändert { z/ordnung_gültig = unwahr. }
@@ -1227,7 +1227,7 @@ impl Wieland
                 wenn stil/art == /Speichern
                 {
                     ego/Textblatt(»Name«; { /größe = t/text_sm }; ego/Farbe(/TextSekundär)).
-                    fe | TextfeldErgebnis = ego/Textfeld(»Name##name«; &z/name; { /größe = /Klein; /platzhalter = »Dateiname« }).
+                    fe | TextfeldErgebnis = ego/Textfeld(»Name##name«; &z/name; { /eigene_eingabe = wahr; /größe = /Klein; /platzhalter = »Dateiname« }).
                     wenn fe/bestätigt ∧ z/name/länge > 0
                     {
                         fertig = TextFormat(ego; »{}{}{}«; ordner/AlsText(); Trenner(ordner/AlsText()); z/name/AlsText()).

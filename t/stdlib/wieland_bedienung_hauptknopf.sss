@@ -1,0 +1,212 @@
+## Prüfprogramm (t/stdlib_prüfungen.c): std/wieland, die Eingabetaste löst den Hauptknopf der Schicht aus (sss-h38z.14)
+## Nur mit `KnopfStil/standard`, nur aus einem einzeiligen Feld und genau einmal. Ohne Fenster.
+
+#import "std/wieland.sss".
+#import "std/grafik/software.sss".
+#import "std/prüf.sss".
+#import "std/fenster.sss".
+#import "std/sammlung/liste.sss".
+#import "std/text.sss".
+
+Drücke || (ui | *Wieland; t | Taste; umschalt | Bool = unwahr; wiederholt | Bool = unwahr)
+{
+    ui/TasteGedrückt({ /taste = t; /umschalt = umschalt; /wiederholt = wiederholt }).
+}
+
+##* Was die Oberfläche hält und wie oft welcher Knopf auslöste
+D || schablone
+{
+    name, stadt, notiz, code | Textwirt.
+    marken | Liste[Textwirt].
+    menge | D64.
+    offen | Bool.
+    ohne_dialog, eigene, gesperrt, oben | Bool.
+    öffner, seite, speichern, abbrechen | G32.
+    ##* Die Menge und der Name, die der Knopf beim Speichern sah
+    menge_dabei | D64.
+    name_dabei | N64.
+}
+Neu || () -> D
+{
+    ergo { /name = Textwirt/Neu(); /stadt = Textwirt/Neu(); /notiz = Textwirt/Neu(); /code = Textwirt/Neu(); /marken = Liste[Textwirt]/Neu() }.
+}
+Weg || (d | *D)
+{
+    d/name/Freigeben(). d/stadt/Freigeben(). d/notiz/Freigeben(). d/code/Freigeben().
+    für i | 0..d/marken/länge { d/marken[N64(i)]/Freigeben(). }
+    d/marken/Freigeben().
+}
+
+Speichern || (ui | *Wieland; d | *D)
+{
+    wenn ui/Knopf(»Speichern«; { /art = /Primär; /standard = wahr; /deaktiviert = d/gesperrt })
+    {
+        d/speichern += 1.
+        d/menge_dabei = d/menge.
+        d/name_dabei = d/name/länge.
+        d/offen = unwahr.
+    }
+}
+Felder || (ui | *Wieland; d | *D)
+{
+    städte | [3]Text = { »Berlin«; »Bonn«; »Wien« }.
+    wenn d/oben { Speichern(ui; d). }
+    ui/Textfeld(»Name«; &d/name; { /eigene_eingabe = d/eigene }).
+    ui/Zahlenfeld(»Menge«; &d/menge).
+    ui/Kombifeld(»Stadt«; städte; &d/stadt).
+    ui/Textbereich(»Notiz«; &d/notiz).
+    ui/Einmalcode(»Code«; &d/code).
+    ui/Schlagwortfeld(»Marken«; &d/marken).
+    wenn ui/Knopf(»Abbrechen«) { d/abbrechen += 1. }
+    wenn ¬d/oben { Speichern(ui; d). }
+}
+Bild || (ui | *Wieland; d | *D; male | G32 = 3)
+{
+    für 0..male
+    {
+        mit ui/Einzelbild(500,0; 700,0; 1,0; 0,05)
+        {
+            mit ui/Spalte({ /quer = /Anfang; /abstand = 4,0 })
+            {
+                wenn ui/Knopf(»Öffnen«) { d/offen = wahr. d/öffner += 1. }
+                wenn ui/Knopf(»Weiter«; { /standard = wahr }) { d/seite += 1. }
+                ui/Textfeld(»Suche«; &d/stadt).
+            }
+            wenn ¬d/ohne_dialog { mit ui/Dialog(»Neu##dlg«; &d/offen) { Felder(ui; d). } }
+        }
+    }
+}
+Auf || (ui | *Wieland; d | *D; feld | Text)
+{
+    d/offen = wahr.
+    Bild(ui; d; 2).
+    ui/FordereFokus(ui/Kennung(feld)).
+    Bild(ui; d; 2).
+}
+
+ImDialog || (ui | *Wieland)
+{
+    d | D = Neu().
+    final Weg(&d).
+    Bild(ui; &d).
+    ## mit der Tastatur öffnen, tippen und abschicken; Text und Taste kommen im selben Einzelbild
+    ui/FordereFokus(ui/Kennung(»Öffnen«)).
+    Bild(ui; &d).
+    Drücke(ui; /Eingabe).
+    Bild(ui; &d).
+    PrüfeWahr(d/offen ∧ ui/fokus == ui/Kennung(»Name«); »der Dialog steht offen, der Fokus im Feld«).
+    ui/TextEingabe(65).
+    ui/TextEingabe(66).
+    Drücke(ui; /Eingabe).
+    Bild(ui; &d; 6).
+    PrüfeWahr(d/speichern == 1 ∧ ¬d/offen ∧ d/name_dabei == 2; »die Eingabetaste speichert genau einmal, mit dem getippten Text«).
+    PrüfeWahr(d/öffner == 1 ∧ d/seite == 0 ∧ d/abbrechen == 0; »und löst sonst nichts aus«).
+    PrüfeWahr(ui/fokus == ui/Kennung(»Öffnen«); »der Fokus geht zurück«).
+    ## der Knopf entsteht vor dem Feld und sieht trotzdem den bestätigten Wert
+    d/oben = wahr.
+    Auf(ui; &d; »Menge«).
+    Drücke(ui; /Hoch).
+    Drücke(ui; /Eingabe).
+    Bild(ui; &d).
+    PrüfeWahr(d/speichern == 2 ∧ d/menge_dabei == d/menge ∧ d/menge > 0,0; »Zahlenfeld: der Wert ist übernommen«).
+    ## Einmalcode
+    Auf(ui; &d; »Code«).
+    Drücke(ui; /Eingabe).
+    Bild(ui; &d).
+    PrüfeWahr(d/speichern == 3; »Einmalcode gibt die Taste weiter«).
+}
+
+Nicht || (ui | *Wieland)
+{
+    d | D = Neu().
+    final Weg(&d).
+    Bild(ui; &d).
+    Auf(ui; &d; »Name«).
+    Drücke(ui; /Eingabe; unwahr; wahr).
+    Bild(ui; &d).
+    PrüfeWahr(d/speichern == 0; »eine gehaltene Taste zählt nicht«).
+    Drücke(ui; /Eingabe; wahr).
+    Bild(ui; &d).
+    PrüfeWahr(d/speichern == 0; »Umschalt+Eingabe auch nicht«).
+    d/eigene = wahr.
+    Bild(ui; &d; 1).
+    Drücke(ui; /Eingabe).
+    Bild(ui; &d).
+    PrüfeWahr(d/speichern == 0; »eigene_eingabe behält die Taste«).
+    d/eigene = unwahr.
+    d/gesperrt = wahr.
+    Bild(ui; &d; 1).
+    Drücke(ui; /Eingabe).
+    Bild(ui; &d).
+    PrüfeWahr(d/speichern == 0; »ein gesperrter Knopf löst nicht aus«).
+    d/gesperrt = unwahr.
+    ## andere Elemente brauchen die Taste selbst
+    ui/FordereFokus(ui/Kennung(»Abbrechen«)).
+    Bild(ui; &d; 1).
+    Drücke(ui; /Eingabe).
+    Bild(ui; &d).
+    PrüfeWahr(d/speichern == 0 ∧ d/abbrechen == 1; »ein Knopf mit Fokus geht vor«).
+    ui/FordereFokus(ui/Kennung(»Notiz«)).
+    Bild(ui; &d; 1).
+    Drücke(ui; /Eingabe).
+    Bild(ui; &d).
+    PrüfeWahr(d/speichern == 0 ∧ d/notiz/länge == 1; »im Textbereich ist sie ein Zeilenumbruch«).
+    ui/FordereFokus(ui/KennungAus(ui/Kennung(»Marken«); »eingabe«)).
+    Bild(ui; &d; 1).
+    ui/TextEingabe(97).
+    Drücke(ui; /Eingabe).
+    Bild(ui; &d).
+    PrüfeWahr(d/speichern == 0 ∧ d/marken/länge == 1; »im Schlagwortfeld schließt sie das Wort ab«).
+    ## das Kombifeld wählt zuerst, danach schickt es ab
+    ui/FordereFokus(ui/Kennung(»Stadt«)).
+    Bild(ui; &d; 1).
+    Drücke(ui; /Runter).
+    Bild(ui; &d; 2).
+    Drücke(ui; /Eingabe).
+    Bild(ui; &d).
+    PrüfeWahr(d/speichern == 0 ∧ d/stadt/länge == 6; »im Kombifeld wählt sie den Vorschlag«).
+    Drücke(ui; /Eingabe).
+    Bild(ui; &d).
+    PrüfeWahr(d/speichern == 1; »ohne offene Liste löst sie den Hauptknopf aus«).
+}
+
+Schichten || (ui | *Wieland)
+{
+    d | D = Neu().
+    final Weg(&d).
+    Bild(ui; &d).
+    ui/FordereFokus(ui/Kennung(»Suche«)).
+    Bild(ui; &d; 1).
+    Drücke(ui; /Eingabe).
+    Bild(ui; &d).
+    PrüfeWahr(d/seite == 1 ∧ d/speichern == 0; »auf der Seite gilt der Hauptknopf der Seite«).
+    ## ein Dialog ohne bedienbaren Hauptknopf reicht die Taste nicht nach hinten durch
+    d/gesperrt = wahr.
+    Auf(ui; &d; »Name«).
+    Drücke(ui; /Eingabe).
+    Bild(ui; &d).
+    PrüfeWahr(d/seite == 1 ∧ d/offen; »der Knopf hinter dem Dialog bleibt still«).
+}
+
+Lauf || (satz | *Schriftsatz; prüfung | (*Wieland))
+{
+    ui; g |= Wieland/Neu().
+    PrüfeWahr(g == /KeinFehler; »Kern«).
+    final ui/Freigeben().
+    ui/SetzeSchriften(satz).
+    ui/palette/SetzeReduzierteBewegung(wahr).
+    prüfung(&ui).
+}
+Ausführen || () -> G32
+{
+    einheit | Softwaregrafikeinheit = Softwaregrafikeinheit/Neu().
+    final einheit/Freigeben().
+    satz; f |= Schriftsatz/Neu(&einheit).
+    PrüfeWahr(f == /KeinFehler; »Schriften«).
+    final satz/Freigeben().
+    Lauf(&satz; ImDialog).
+    Lauf(&satz; Nicht).
+    Lauf(&satz; Schichten).
+    #ausgabe 1618
+    ergo 0.
+}

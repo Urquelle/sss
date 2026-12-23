@@ -1,0 +1,113 @@
+## Beispielprogramm: std/wieland — ein Dialog, den die Eingabetaste abschickt, ohne Fenster
+## Aufruf: e/sss d/beispiel_wieland_hauptknopf.sss
+##
+## `KnopfStil/standard` macht »Anlegen« zum Hauptknopf: Die Eingabetaste löst ihn aus jedem einzeiligen Feld des Dialogs aus.
+## Das Kombifeld wählt mit ihr zuerst den Vorschlag. Ein Feld mit `eigene_eingabe` behält sie, hier fügt es einen Gast hinzu.
+
+#import "std/wieland.sss".
+#import "std/grafik/software.sss".
+#import "std/fenster.sss".
+#import "std/speicher.sss".
+#import "std/ea.sss".
+#import "std/text.sss".
+
+Termin || schablone
+{
+    offen | Bool.
+    titel, ort, gast | Textwirt.
+    gäste, angelegt | G32.
+}
+
+Bauen || (ui | *Wieland; t | *Termin)
+{
+    orte | [3]Text = { »Berlin«; »Bonn«; »Wien« }.
+    ## Der Hauptknopf löst im Einzelbild nach der Taste aus; der Kern fordert es selbst an (`wünsche/weck_in`)
+    für 0..3
+    {
+        mit ui/Einzelbild(400,0; 300,0; 1,0; 0,05)
+        {
+            mit d |= ui/Dialog(»Neuer Termin##dialog«; &t/offen; { /breite = 280,0 })
+            {
+                ui/Textfeld(»Titel«; &t/titel; { /platzhalter = »Titel« }).
+                ui/Kombifeld(»Ort«; orte; &t/ort; { /platzhalter = »Ort« }).
+                gast | TextfeldErgebnis = ui/Textfeld(»Gast«; &t/gast; { /platzhalter = »Gast hinzufügen«; /eigene_eingabe = wahr }).
+                wenn gast/bestätigt ∧ t/gast/länge > 0
+                {
+                    t/gäste += 1.
+                    t/gast/Leeren().
+                }
+                mit d/Fuß()
+                {
+                    wenn ui/Knopf(»Abbrechen«) { t/offen = unwahr. }
+                    ## ohne Titel gesperrt: Dann tut auch die Eingabetaste nichts
+                    wenn ui/Knopf(»Anlegen«; { /art = /Primär; /standard = wahr; /deaktiviert = t/titel/länge == 0 })
+                    {
+                        t/angelegt += 1.
+                        t/offen = unwahr.
+                    }
+                }
+            }
+        }
+    }
+}
+
+Tippe || (ui | *Wieland; text | Text)
+{
+    für i | 0..text/länge { ui/TextEingabe(Zeichen(text/daten[N64(i)])). }
+}
+
+Drücke || (ui | *Wieland; t | *Termin; taste | Taste)
+{
+    ui/TasteGedrückt({ /taste = taste }).
+    Bauen(ui; t).
+}
+
+Zeige || (t | *Termin; was | Text)
+{
+    AusgabeZeile(»{}: offen {}, Titel ›{}‹, Ort ›{}‹, {} Gäste, {} angelegt«; was; t/offen; t/titel/AlsText(); t/ort/AlsText(); t/gäste;
+                 t/angelegt).
+}
+
+Ausführen || () -> G32
+{
+    ## Ohne Haldenwirt (so läuft das Beispiel auch in WebAssembly): eine feste Arena für alles
+    speicher | [917504]N8.
+    arena | Arenawirt = Arenawirt/Neu(speicher).
+    mit umgebung/speicherwirt = &arena
+    {
+        einheit | Softwaregrafikeinheit = Softwaregrafikeinheit/Neu().
+        final einheit/Freigeben().
+        satz; f |= Schriftsatz/Neu(&einheit).
+        wenn f/IstNio() { ergo 1. }
+        final satz/Freigeben().
+        satz/seitengröße = 64.
+        ui; g |= Wieland/Neu().
+        wenn g/IstNio() { ergo 2. }
+        final ui/Freigeben().
+        ui/SetzeSchriften(&satz).
+        ui/palette/SetzeReduzierteBewegung(wahr).
+
+        t | Termin = { /offen = wahr; /titel = Textwirt/Neu(); /ort = Textwirt/Neu(); /gast = Textwirt/Neu() }.
+        final t/titel/Freigeben().
+        final t/ort/Freigeben().
+        final t/gast/Freigeben().
+
+        Bauen(&ui; &t).
+        Drücke(&ui; &t; /Eingabe).
+        Zeige(&t; »Ohne Titel«).
+        Tippe(&ui; »Umzug«).
+        Drücke(&ui; &t; /Tabulator).
+        Drücke(&ui; &t; /Runter).
+        Drücke(&ui; &t; /Eingabe).
+        Zeige(&t; »Ort gewählt«).
+        Drücke(&ui; &t; /Tabulator).
+        Tippe(&ui; »Ada«).
+        Drücke(&ui; &t; /Eingabe).
+        Zeige(&t; »Gast bestätigt«).
+        ui/FordereFokus(ui/Kennung(»Ort«)).
+        Bauen(&ui; &t).
+        Drücke(&ui; &t; /Eingabe).
+        Zeige(&t; »Eingabe im Ort«).
+    }
+    ergo 0.
+}

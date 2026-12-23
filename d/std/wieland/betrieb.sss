@@ -227,7 +227,7 @@ impl Wieland
             {
                 mit ego/Spalte({ /breite = /Füllen; /abstand = 6,0 })
                 {
-                    wenn ego/Textfeld(»ausdruck«; ausdruck; { /platzhalter = »0 9 * * 1-5« })/geändert { erg = wahr. }
+                    wenn ego/Textfeld(»ausdruck«; ausdruck; { /eigene_eingabe = wahr; /platzhalter = »0 9 * * 1-5« })/geändert { erg = wahr. }
                     ego/Nebentext(»Minute · Stunde · Tag · Monat · Wochentag«).
                 }
             }

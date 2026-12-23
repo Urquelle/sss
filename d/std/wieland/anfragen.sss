@@ -231,8 +231,8 @@ impl Wieland
             oben | Maß = /Anteil(2,0).
             unten | Maß = /Anteil(3,0).
             wenn lage/eng { oben = /Füllen. unten = /Füllen. }
-            wenn ego/Textfeld(»schlüssel«; schlüssel; { /breite = oben; /größe = /Klein; /platzhalter = links; /deaktiviert = stil/nur_lesen })/geändert { erg = wahr. }
-            wenn ego/Textfeld(»wert«; inhalt; { /breite = unten; /größe = /Klein; /platzhalter = rechts; /passwort = lage/geheim; /deaktiviert = stil/nur_lesen })/geändert { erg = wahr. }
+            wenn ego/Textfeld(»schlüssel«; schlüssel; { /eigene_eingabe = wahr; /breite = oben; /größe = /Klein; /platzhalter = links; /deaktiviert = stil/nur_lesen })/geändert { erg = wahr. }
+            wenn ego/Textfeld(»wert«; inhalt; { /eigene_eingabe = wahr; /breite = unten; /größe = /Klein; /platzhalter = rechts; /passwort = lage/geheim; /deaktiviert = stil/nur_lesen })/geändert { erg = wahr. }
         }
         ergo erg.
     }
@@ -428,7 +428,7 @@ impl Wieland
             mit ego/Zeile({ /kennung = id; /breite = breite; /quer = /Mitte; /abstand = 8,0 })
             {
                 wenn ego/Auswahlfeld(»methode«; methoden; methode; { /breite = /Punkt(116,0) }) { erg/geändert = wahr. }
-                f | TextfeldErgebnis = ego/Textfeld(»adresse«; adresse; { /platzhalter = platzhalter }).
+                f | TextfeldErgebnis = ego/Textfeld(»adresse«; adresse; { /eigene_eingabe = wahr; /platzhalter = platzhalter }).
                 wenn f/geändert { erg/geändert = wahr. }
                 wenn stil/lädt
                 {
@@ -618,7 +618,7 @@ impl Wieland
             {
                 mit ego/Zeile({ /breite = /Füllen; /innenabstand = 6,0 })
                 {
-                    ego/Textfeld(»Endpunkte suchen«; &z/suche; { /größe = /Klein; /platzhalter = »Endpunkte suchen«; /symbol = /Etwas(/Suche) }).
+                    ego/Textfeld(»Endpunkte suchen«; &z/suche; { /eigene_eingabe = wahr; /größe = /Klein; /platzhalter = »Endpunkte suchen«; /symbol = /Etwas(/Suche) }).
                 }
                 ego/Trennlinie().
                 wenn zeilen/länge == 0
@@ -836,7 +836,7 @@ impl Wieland
             {
                 mit ego/Zeile({ /breite = /Füllen; /quer = /Mitte; /abstand = 0,0; /innen = { /anfang = 8,0; /ende = 14,0; /oben = 8,0; /unten = 8,0 } })
                 {
-                    ego/Textfeld(»Funktionen suchen«; &z/suche; { /größe = /Klein; /platzhalter = »Funktionen suchen«; /symbol = /Etwas(/Suche) }).
+                    ego/Textfeld(»Funktionen suchen«; &z/suche; { /eigene_eingabe = wahr; /größe = /Klein; /platzhalter = »Funktionen suchen«; /symbol = /Etwas(/Suche) }).
                     wenn eng { ego/Abstand(8,0). ego/Segmentauswahl(»umgebung«; umgebungen; &z/spalte). }
                     sonst
                     {

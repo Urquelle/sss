@@ -351,6 +351,9 @@ modal with a veil, traps the focus and closes with `Escape`, a click beside it o
 The first control in it gets the focus (`ui/FordereFokus` in the block picks another), and closing gives the focus back
 to where it was. Long content scrolls, while buttons in `mit d/Fuß() { … }` stay in place. `Escape` always closes only the
 topmost layer: first an open list, then the dialog.
+A button with `/standard = wahr` is the default button of its layer: `Eingabe` in a single-line field of the same dialog
+triggers it in the next frame. A field whose `bestätigt` you handle yourself keeps the key with `/eigene_eingabe = wahr`.
+See `d/beispiel_wieland_hauptknopf.sss`.
 `Meldung(text; art; dauer)` queues a toast at the bottom right; the stack builds itself every frame and expires with
 time. `Register` shows tabs with a marker that glides to the new choice.
 

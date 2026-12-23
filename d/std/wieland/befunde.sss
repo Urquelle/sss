@@ -192,7 +192,7 @@ impl Wieland
                         wenn ego/Zählknopf(namen[k]; symbol; farbe; zahlen[k]; stellung) { z/filter = BitUmschalten(z/filter; k). ego/Animiert(). }
                     }
                     ego/Dehner().
-                    ego/Textfeld(»Filtern«; &z/suche; { /breite = /Punkt(170,0); /größe = /Klein; /platzhalter = »Filtern«; /symbol = /Etwas(/Suche) }).
+                    ego/Textfeld(»Filtern«; &z/suche; { /eigene_eingabe = wahr; /breite = /Punkt(170,0); /größe = /Klein; /platzhalter = »Filtern«; /symbol = /Etwas(/Suche) }).
                 }
                 ego/Trennlinie().
                 wenn zeilen/länge == 0
@@ -729,7 +729,7 @@ impl Wieland
             {
                 mit ego/Zeile({ /breite = /Füllen; /innenabstand = 6,0 })
                 {
-                    ego/Textfeld(»Dateien filtern«; &z/suche; { /größe = /Klein; /platzhalter = »Dateien filtern«; /symbol = /Etwas(/Suche) }).
+                    ego/Textfeld(»Dateien filtern«; &z/suche; { /eigene_eingabe = wahr; /größe = /Klein; /platzhalter = »Dateien filtern«; /symbol = /Etwas(/Suche) }).
                 }
                 mit ego/Zeile({
                     /breite = /Füllen; /höhe = /Punkt(30,0); /quer = /Mitte; /abstand = 12,0; /innen = { /anfang = 10,0; /ende = 14,0 };

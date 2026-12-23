@@ -337,8 +337,12 @@ impl Wieland
         }
         wenn r/bestätigt
         {
-            v; f |= LeseD64(z/text/AlsText()).
-            wenn f == /KeinFehler { neu_wert = v. }
+            ## nach einer Pfeiltaste im selben Einzelbild steht im Text noch der alte Wert
+            wenn ¬neu_text
+            {
+                v; f |= LeseD64(z/text/AlsText()).
+                wenn f == /KeinFehler { neu_wert = v. }
+            }
             neu_text = wahr.
         }
         ## ein Knopf gilt vor dem Getippten
@@ -780,7 +784,7 @@ impl Wieland
                     wenn ki/geklickt { entfernen = G64(j). }
                 }
                 ## ohne Breite füllt das Feld den Rest der Zeile und rückt erst unter 120 Punkten in die nächste
-                r | TextfeldErgebnis = ego/Textfeld(»eingabe«; &z/eingabe; {
+                r | TextfeldErgebnis = ego/Textfeld(»eingabe«; &z/eingabe; { /eigene_eingabe = wahr;
                     /größe = /Klein; /platzhalter = stil/platzhalter; /deaktiviert = ¬aktiv;
                     /rahmenlos = wahr
                 }).
@@ -936,6 +940,8 @@ impl Wieland
                         code/Leeren().
                         e/taste = /Unbekannt.
                     }
+                    ## das Programm darf die Taste danach noch selbst nehmen
+                    /Eingabe => { wenn ¬e/strg ∧ ¬e/umschalt ∧ ¬e/alt ∧ ¬e/wiederholt { ego/BieteEingabe(id). } }
                     /V =>
                     {
                         wenn e/strg
@@ -1021,6 +1027,8 @@ KombiStil || schablone
     deaktiviert | Bool.
     ##* So viele Vorschläge stehen höchstens in der Liste (0: acht)
     max_zeilen | N32.
+    ##* Wie `TextfeldStil/eigene_eingabe`. Einen Vorschlag wählt die Eingabetaste immer, ohne den Hauptknopf auszulösen.
+    eigene_eingabe | Bool.
 }
 
 ##* Der Zustand eines Kombifelds
@@ -1048,7 +1056,7 @@ impl Wieland
         aktiv | Bool = ¬stil/deaktiviert.
         r | TextfeldErgebnis = ego/Textfeld(beschriftung; text; {
             /größe = stil/größe; /breite = stil/breite; /platzhalter = stil/platzhalter; /symbol = stil/symbol;
-            /deaktiviert = stil/deaktiviert
+            /deaktiviert = stil/deaktiviert; /eigene_eingabe = stil/eigene_eingabe
         }).
         fokus | Bool = aktiv ∧ ego/HatFokus(id).
         maximal | N64 = N64(stil/max_zeilen).
@@ -1080,7 +1088,11 @@ impl Wieland
             wenn ego/NimmEscape(menü) { z/offen = unwahr. }
             wenn ego/NimmTaste(/Runter) ∧ z/markiert + 1 < anzahl { z/markiert += 1. }
             wenn ego/NimmTaste(/Hoch) ∧ z/markiert > 0 { z/markiert -= 1. }
-            wenn r/bestätigt ∧ z/markiert >= 0 ∧ z/markiert < anzahl { gewählt = z/markiert. }
+            wenn r/bestätigt ∧ z/markiert >= 0 ∧ z/markiert < anzahl
+            {
+                gewählt = z/markiert.
+                ego/eingabe_von = 0.
+            }
             wenn ego/eingabe/drücke_links > 0
             {
                 innen | Bool = unwahr.

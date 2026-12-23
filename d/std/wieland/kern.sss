@@ -675,6 +675,12 @@ Wieland || schablone
     fokus_folgen | Bool.
     ##* Leertaste und Pfeile gehören einer Komponente, die sie nicht als Taste nimmt (`FangeTippen`)
     tippen_gefangen | Bool.
+    ##* Die Hauptknöpfe dieses Einzelbilds (`MeldeHauptknopf`)
+    hauptknöpfe | Liste[Kennung].
+    ##* Das einzeilige Feld, in dem eben die Eingabetaste kam und das sie weitergibt (`BieteEingabe`)
+    eingabe_von | Kennung.
+    ##* Diesen Hauptknopf löst die Eingabetaste des vorigen Einzelbilds aus
+    hauptklick | Kennung.
     ##* Zählt beim Sammeln die fokussierbaren Elemente
     fokus_zahl | N32.
     ##* Escape kam in diesem Einzelbild, auch wenn es schon jemand genommen hat
@@ -712,6 +718,7 @@ impl Wieland
         erg/glieder_vorher = Liste[Fokusglied]/MitKapazität(16; wirt).
         erg/gruppenmeldungen = Liste[Gruppenmeldung]/Neu(wirt).
         erg/zugang = Liste[Zugangsangabe]/Neu(wirt).
+        erg/hauptknöpfe = Liste[Kennung]/Neu(wirt).
         erg/doppelte = Liste[Doppelkennung]/Neu(wirt).
         erg/gemeldet = Liste[Kennung]/Neu(wirt).
         erg/eingabe/tasten = Liste[Tastenereignis]/Neu(wirt).
@@ -765,6 +772,7 @@ impl Wieland
         ego/glieder_vorher/Freigeben().
         ego/gruppenmeldungen/Freigeben().
         ego/zugang/Freigeben().
+        ego/hauptknöpfe/Freigeben().
         ego/doppelte/Freigeben().
         ego/gemeldet/Freigeben().
         ego/eingabe/tasten/Freigeben().
@@ -1092,6 +1100,7 @@ impl Wieland
         ego/SammleTreffer().
         ego/SammleRechteck().
         ego/RestTasten().
+        ego/WähleHauptknopf().
         ego/FolgeFokus().
         ego/RäumeDoppelte().
         ego/Räume().
@@ -1934,6 +1943,61 @@ impl Wieland
     FangeTippen || (*ego)
     {
         ego/tippen_gefangen = wahr.
+    }
+
+    ##* Meldet den Knopf, den die Eingabetaste aus einem einzeiligen Feld derselben Schicht auslöst (`KnopfStil/standard`), in
+    ##* jedem Einzelbild, in dem er bedienbar ist; der erste je Schicht gilt. Im Einzelbild nach der Taste steht er in
+    ##* `hauptklick`.
+    MeldeHauptknopf || (*ego; kennung | Kennung)
+    {
+        ego/hauptknöpfe/Anhängen(kennung).
+    }
+
+    ##* Das einzeilige Feld `kennung` braucht die Eingabetaste nicht und gibt sie an den Hauptknopf seiner Schicht weiter
+    BieteEingabe || (*ego; kennung | Kennung)
+    {
+        ego/eingabe_von = kennung.
+    }
+
+    ##* Sucht am Ende des Einzelbilds den Hauptknopf zu `eingabe_von`. Er löst erst im nächsten aus: Dann hat auch ein Feld
+    ##* seinen Wert übernommen, das nach dem Knopf entsteht.
+    WähleHauptknopf || (*ego)
+    {
+        ego/hauptklick = 0.
+        von | N32 = ego/SchichtVon(ego/eingabe_von).
+        ego/eingabe_von = 0.
+        ## hat das Feld in diesem Einzelbild einen Dialog geöffnet, bleibt die Taste ohne Wirkung
+        modal | N32 = 0.
+        für i | 0..ego/treffer_vorher/länge
+        {
+            t | *Treffer = &ego/treffer_vorher[N64(i)].
+            wenn t/modal == /An { modal = t/schicht. }
+        }
+        wenn von != KEIN ∧ von >= modal
+        {
+            für i | 0..ego/hauptknöpfe/länge
+            {
+                wenn ego/SchichtVon(ego/hauptknöpfe[N64(i)]) == von
+                {
+                    ego/hauptklick = ego/hauptknöpfe[N64(i)].
+                    ego/Animiert().
+                    raus.
+                }
+            }
+        }
+        ego/hauptknöpfe/länge = 0.
+    }
+
+    ##* Die Schicht des bedienbaren Elements im eben gebauten Einzelbild oder `KEIN`
+    SchichtVon || (*ego; kennung | Kennung) -> N32
+    {
+        wenn kennung == 0 { ergo KEIN. }
+        für i | 0..ego/treffer_vorher/länge
+        {
+            t | *Treffer = &ego/treffer_vorher[N64(i)].
+            wenn t/kennung == kennung { ergo t/schicht. }
+        }
+        ergo KEIN.
     }
 
     ##* Verteilt am Ende des Einzelbilds, was keine Komponente genommen hat: Pfeiltasten, Pos1 und Ende wandern in der

@@ -250,7 +250,7 @@ impl Wieland
                         wenn erg/übersprungen > 0 ∨ z/filter == 3 { ego/Prüfzahl(3; erg/übersprungen; /Übersprungen; »Nur übersprungene«; z). }
                     }
                     ego/Dehner().
-                    ego/Textfeld(»Suchen«; &z/suche; {
+                    ego/Textfeld(»Suchen«; &z/suche; { /eigene_eingabe = wahr;
                         /breite = /Punkt(170,0); /größe = /Klein; /platzhalter = »Suchen«; /symbol = /Etwas(/Suche)
                     }).
                 }
@@ -468,7 +468,7 @@ impl Wieland
             {
                 mit ego/Zeile({ /breite = /Füllen; /quer = /Mitte; /abstand = 6,0 })
                 {
-                    wenn ego/Textfeld(»Muster«; muster; { /breite = /Füllen; /platzhalter = »Muster«; /vorsatz = »/«; /nachsatz = »/« })/geändert { erg/geändert = wahr. }
+                    wenn ego/Textfeld(»Muster«; muster; { /eigene_eingabe = wahr; /breite = /Füllen; /platzhalter = »Muster«; /vorsatz = »/«; /nachsatz = »/« })/geändert { erg/geändert = wahr. }
                     wenn ego/Regexschalterknopf(»Aa«; »Groß- und Kleinbuchstaben gleich«; &schalter/ohne_groß) { erg/geändert = wahr. }
                     wenn ego/Regexschalterknopf(»^$«; »^ und $ an jeder Zeile«; &schalter/mehrzeilig) { erg/geändert = wahr. }
                     wenn ego/Regexschalterknopf(».«; »Punkt trifft den Zeilenumbruch«; &schalter/punkt_alles) { erg/geändert = wahr. }
@@ -1028,7 +1028,7 @@ impl Wieland
                     {
                         filter | Texteingabe = /Alles.
                         wenn f/art == /Zahl { filter = /Dezimal. }
-                        wenn ego/Textfeld(»wert«; &k/vergleichswert; {
+                        wenn ego/Textfeld(»wert«; &k/vergleichswert; { /eigene_eingabe = wahr;
                             /breite = /Anteil(4,0); /größe = /Klein; /platzhalter = »Wert«; /filter = filter; /deaktiviert = aus
                         })/geändert { auftrag/geändert = wahr. }
                     }

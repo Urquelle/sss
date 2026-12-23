@@ -1540,7 +1540,7 @@ impl DatenrasterRahmen
         fe | TextfeldErgebnis = {}.
         mit ui/Kennungsbereich(»bearbeiten«)
         {
-            fe = ui/Textfeld(»feld«; &z/puffer; { /größe = /Klein; /rahmenlos = wahr }).
+            fe = ui/Textfeld(»feld«; &z/puffer; { /eigene_eingabe = wahr; /größe = /Klein; /rahmenlos = wahr }).
         }
         fokus | Bool = ui/HatFokus(fid).
         fertig | Bool = fe/bestätigt ∨ (z/bearb_fokus ∧ ¬fokus).
@@ -1630,7 +1630,7 @@ impl Wieland
                 {
                     p | Text = stil/platzhalter.
                     wenn p/länge == 0 { p = »Suchen …«. }
-                    fe | TextfeldErgebnis = ego/Textfeld(»suche«; suche; {
+                    fe | TextfeldErgebnis = ego/Textfeld(»suche«; suche; { /eigene_eingabe = wahr;
                         /breite = /Punkt(220,0); /größe = /Klein; /platzhalter = p; /symbol = /Etwas(/Suche)
                     }).
                     wenn fe/geändert { erg = wahr. }
