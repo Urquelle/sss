@@ -1,0 +1,180 @@
+## Prüfungen: Wieland — Bedienen über den Zugangsbaum (std/wieland/zugang.sss, sss-h38z.11.1)
+
+#import "std/wieland.sss".
+#import "std/prüf.sss".
+#import "std/grafik/software.sss".
+#import "std/kern.sss".
+#import "std/text.sss".
+#import "std/fenster.sss".
+
+D || schablone
+{
+    name, wort | Textwirt.
+    an, ton, dialog, dauerhaft | Bool.
+    laut | D32 = 0,25.
+    farbe, seite | G32.
+    gelöscht, gespeichert, gemeldet | N32.
+    melden, gesperrt, ohne_regler | Bool.
+}
+
+Bild || (ui | *Wieland; d | *D)
+{
+    farben | [3]Text = { »Rot«; »Grün«; »Blau« }.
+    seiten | [2]Text = { »Woche«; »Monat« }.
+    mit ui/Einzelbild(800,0; 900,0; 1,0; 0,016)
+    {
+        mit ui/Spalte({ /innenabstand = 16,0; /abstand = 8,0; /breite = /Füllen })
+        {
+            ui/Überschrift(»Einstellungen«; 2).
+            ui/Text(»Gilt sofort.«).
+            mit ui/Formularfeld(»Anzeigename«; { /pflicht = wahr; /fehler = »Bitte ausfüllen« }) { ui/Textfeld(»##name«; &d/name). }
+            ui/Textfeld(»Kennwort«; &d/wort; { /passwort = wahr }).
+            ui/Kontrollkästchen(»Fett«; &d/an).
+            ui/Schalter(»Ton«; &d/ton; { /deaktiviert = d/gesperrt }).
+            wenn ¬d/ohne_regler { ui/Schieberegler(»Lautstärke«; &d/laut; 0,0; 1,0; 0,25; { /deaktiviert = d/gesperrt }). }
+            ui/Auswahlfeld(»Farbe«; farben[..]; &d/farbe).
+            ui/Segmentauswahl(»Zeitraum«; seiten[..]; &d/seite).
+            ui/Fortschrittsbalken(0,4).
+            wenn ui/Knopf(»Speichern«) { d/gespeichert += 1. }
+            wenn ui/Symbolknopf(»Löschen«; /Papierkorb) { d/dialog = wahr. }
+            weiche ui/Menüknopf(»Mehr«)
+            {
+                /Etwas(m) => { mit m { m/Eintrag(»Kopieren«; { /kürzel = { /taste = /C; /strg = wahr } }). m/Eintrag(»Gesperrt«; { /deaktiviert = wahr }). } }
+                /Nichts => {}
+            }
+        }
+        mit g |= ui/Dialog(»Wirklich löschen?«; &d/dialog)
+        {
+            ui/Text(»Das lässt sich nicht rückgängig machen.«).
+            wenn ui/Knopf(»Ja, löschen«)
+            {
+                d/gelöscht += 1.
+                d/dialog = unwahr.
+            }
+        }
+        wenn d/melden
+        {
+            d/melden = unwahr.
+            ui/Meldung(»Gespeichert«; /Erfolg).
+            ui/Meldung(»Kein Platz«; /Gefahr).
+        }
+    }
+}
+
+Finde || (ui | *Wieland; rolle | Zugangsrolle; name | Text) -> Zugangsknoten
+{
+    weiche ui/FindeZugang(rolle; name)
+    {
+        /Etwas(k) => { ergo k. }
+        /Nichts => { PrüfeWahr(unwahr; TextFormat(ui; »{} fehlt im Baum«; name)). }
+    }
+    ergo {}.
+}
+
+Wünsche_Prüfen || (ui | *Wieland; d | *D)
+{
+    ui/zugang_an = wahr.
+    für 0..2 { Bild(ui; d). }
+    ui/LöseAus(Finde(ui; /Knopf; »Speichern«)/kennung).
+    für 0..3 { Bild(ui; d). }
+    PrüfeWahr(d/gespeichert == 1; »LöseAus klickt genau einmal«).
+    PrüfeWahr(ui/Zugangsbaum()[ui/Zugangsfokus()]/name == »Speichern«; »und setzt den Fokus wie die Maus«).
+    ui/LöseAus(Finde(ui; /Kontrollkästchen; »Fett«)/kennung).
+    für 0..2 { Bild(ui; d). }
+    PrüfeWahr(d/an ∧ Finde(ui; /Kontrollkästchen; »Fett«)/stellung == /An; »Kästchen umgeschaltet«).
+    ## Regler: gerastet und begrenzt
+    ui/WünscheZahl(Finde(ui; /Schieberegler; »Lautstärke«)/kennung; 0,6).
+    Bild(ui; d).
+    PrüfeWahr(d/laut == 0,5; »die Zahl rastet ein«).
+    ui/WünscheZahl(Finde(ui; /Schieberegler; »Lautstärke«)/kennung; 7,0).
+    Bild(ui; d).
+    PrüfeWahr(d/laut == 1,0; »und bleibt in den Grenzen«).
+    d/gesperrt = wahr.
+    ui/WünscheZahl(Finde(ui; /Schieberegler; »Lautstärke«)/kennung; 0,0).
+    Bild(ui; d).
+    d/gesperrt = unwahr.
+    für 0..2 { Bild(ui; d). }
+    PrüfeWahr(d/laut == 1,0; »ein gesperrter Regler nimmt nichts, auch später nicht«).
+    ## ein Wunsch an ein Element, das es nicht mehr gibt, verfällt
+    regler | Kennung = Finde(ui; /Schieberegler; »Lautstärke«)/kennung.
+    d/ohne_regler = wahr.
+    ui/WünscheZahl(regler; 0,0).
+    Bild(ui; d).
+    d/ohne_regler = unwahr.
+    für 0..2 { Bild(ui; d). }
+    PrüfeWahr(d/laut == 1,0; »ein alter Wunsch wirkt nicht nach«).
+    ## Text: ersetzt alles, auch durch nichts
+    ui/WünscheText(Finde(ui; /Textfeld; »Anzeigename«)/kennung; »Grace\nHopper«).
+    für 0..2 { Bild(ui; d). }
+    PrüfeWahr(d/name/AlsText() == »Grace Hopper«; TextFormat(ui; »Text ersetzt: {}«; d/name/AlsText())).
+    ui/WünscheText(Finde(ui; /Textfeld; »Anzeigename«)/kennung; »«).
+    für 0..2 { Bild(ui; d). }
+    PrüfeWahr(d/name/länge == 0; »Text geleert«).
+    ## Unter einem Dialog wirkt nur, was in ihm liegt
+    unten | Kennung = Finde(ui; /Knopf; »Speichern«)/kennung.
+    ui/LöseAus(Finde(ui; /Knopf; »Löschen«)/kennung).
+    für 0..3 { Bild(ui; d). }
+    PrüfeWahr(d/dialog; »der Dialog ist offen«).
+    ui/LöseAus(unten).
+    für 0..2 { Bild(ui; d). }
+    PrüfeWahr(d/gespeichert == 1; »unter dem Dialog löst nichts aus«).
+    ja | Zugangsknoten = Finde(ui; /Knopf; »Ja, löschen«).
+    PrüfeWahr(ui/Zugangsbaum()[ja/eltern]/rolle == /Dialog ∧ ui/Zugangsbaum()[ja/eltern]/name == »Wirklich löschen?«; »der Knopf liegt im Dialog«).
+    ui/LöseAus(ja/kennung).
+    für 0..3 { Bild(ui; d). }
+    PrüfeWahr(d/gelöscht == 1 ∧ ¬d/dialog; »im Dialog schon«).
+}
+
+Listen || (ui | *Wieland; d | *D)
+{
+    ui/zugang_an = wahr.
+    für 0..2 { Bild(ui; d). }
+    ui/LöseAus(Finde(ui; /Auswahlfeld; »Farbe«)/kennung).
+    für 0..3 { Bild(ui; d). }
+    PrüfeWahr(Finde(ui; /Auswahlfeld; »Farbe«)/klappe == /An; »aufgeklappt«).
+    e | Zugangsknoten = Finde(ui; /Listeneintrag; »Blau«).
+    PrüfeWahr(ui/Zugangsbaum()[e/eltern]/rolle == /Liste; »die Einträge liegen in der Liste«).
+    PrüfeWahr(Finde(ui; /Listeneintrag; »Rot«)/stellung == /An; »gewählt«).
+    ui/TasteGedrückt({ /taste = /Runter }).
+    für 0..2 { Bild(ui; d). }
+    PrüfeWahr(ui/Zugangsbaum()[ui/Zugangsfokus()]/name == »Grün«; »die Hervorhebung ist der Fokus des Bildschirmlesers«).
+    ui/LöseAus(e/kennung).
+    für 0..3 { Bild(ui; d). }
+    PrüfeWahr(d/farbe == 2; »Eintrag gewählt«).
+    PrüfeWahr(Finde(ui; /Auswahlfeld; »Farbe«)/wert == »Blau«; »neuer Wert«).
+    ## Menü
+    ui/LöseAus(Finde(ui; /Menüknopf; »Mehr«)/kennung).
+    für 0..3 { Bild(ui; d). }
+    k | Zugangsknoten = Finde(ui; /Menüeintrag; »Kopieren«).
+    PrüfeWahr(ui/Zugangsbaum()[k/eltern]/rolle == /Menü ∧ k/beschreibung == »Strg+C«; TextFormat(ui; »Menüeintrag mit Kürzel: {}«; k/beschreibung)).
+    PrüfeWahr(Finde(ui; /Menüeintrag; »Gesperrt«)/gesperrt; »gesperrter Eintrag«).
+}
+
+Lauf || (satz | *Schriftsatz; prüfung | (*Wieland; *D))
+{
+    ui; g |= Wieland/Neu().
+    PrüfeWahr(g == /KeinFehler; »Kern«).
+    final ui/Freigeben().
+    ui/SetzeSchriften(satz).
+    ui/palette/SetzeReduzierteBewegung(wahr).
+    d | D = {}.
+    d/name = Textwirt/Neu().
+    d/wort = Textwirt/Neu().
+    final { d/name/Freigeben(). d/wort/Freigeben(). }
+    d/name/AnhängenText(»Ada«).
+    d/wort/AnhängenText(»geheim«).
+    prüfung(&ui; &d).
+}
+
+Ausführen || () -> G32
+{
+    einheit | Softwaregrafikeinheit = Softwaregrafikeinheit/Neu().
+    final einheit/Freigeben().
+    satz; f |= Schriftsatz/Neu(&einheit).
+    PrüfeWahr(f == /KeinFehler; »Schriften«).
+    final satz/Freigeben().
+    Lauf(&satz; Wünsche_Prüfen).
+    Lauf(&satz; Listen).
+    #ausgabe 1618
+    ergo 0.
+}

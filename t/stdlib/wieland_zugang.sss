@@ -1,0 +1,196 @@
+## Prüfungen: Wieland — Zugangsbaum (std/wieland/zugang.sss, sss-h38z.11.1)
+
+#import "std/wieland.sss".
+#import "std/prüf.sss".
+#import "std/grafik/software.sss".
+#import "std/kern.sss".
+#import "std/text.sss".
+#import "std/fenster.sss".
+
+D || schablone
+{
+    name, wort | Textwirt.
+    an, ton, dialog, dauerhaft | Bool.
+    laut | D32 = 0,25.
+    farbe, seite | G32.
+    gelöscht, gespeichert, gemeldet | N32.
+    melden, gesperrt, ohne_regler | Bool.
+}
+
+Bild || (ui | *Wieland; d | *D)
+{
+    farben | [3]Text = { »Rot«; »Grün«; »Blau« }.
+    seiten | [2]Text = { »Woche«; »Monat« }.
+    mit ui/Einzelbild(800,0; 900,0; 1,0; 0,016)
+    {
+        mit ui/Spalte({ /innenabstand = 16,0; /abstand = 8,0; /breite = /Füllen })
+        {
+            ui/Überschrift(»Einstellungen«; 2).
+            ui/Text(»Gilt sofort.«).
+            mit ui/Formularfeld(»Anzeigename«; { /pflicht = wahr; /fehler = »Bitte ausfüllen« }) { ui/Textfeld(»##name«; &d/name). }
+            ui/Textfeld(»Kennwort«; &d/wort; { /passwort = wahr }).
+            ui/Kontrollkästchen(»Fett«; &d/an).
+            ui/Schalter(»Ton«; &d/ton; { /deaktiviert = d/gesperrt }).
+            wenn ¬d/ohne_regler { ui/Schieberegler(»Lautstärke«; &d/laut; 0,0; 1,0; 0,25; { /deaktiviert = d/gesperrt }). }
+            ui/Auswahlfeld(»Farbe«; farben[..]; &d/farbe).
+            ui/Segmentauswahl(»Zeitraum«; seiten[..]; &d/seite).
+            ui/Fortschrittsbalken(0,4).
+            wenn ui/Knopf(»Speichern«) { d/gespeichert += 1. }
+            wenn ui/Symbolknopf(»Löschen«; /Papierkorb) { d/dialog = wahr. }
+            weiche ui/Menüknopf(»Mehr«)
+            {
+                /Etwas(m) => { mit m { m/Eintrag(»Kopieren«; { /kürzel = { /taste = /C; /strg = wahr } }). m/Eintrag(»Gesperrt«; { /deaktiviert = wahr }). } }
+                /Nichts => {}
+            }
+        }
+        mit g |= ui/Dialog(»Wirklich löschen?«; &d/dialog)
+        {
+            ui/Text(»Das lässt sich nicht rückgängig machen.«).
+            wenn ui/Knopf(»Ja, löschen«)
+            {
+                d/gelöscht += 1.
+                d/dialog = unwahr.
+            }
+        }
+        wenn d/melden
+        {
+            d/melden = unwahr.
+            ui/Meldung(»Gespeichert«; /Erfolg).
+            ui/Meldung(»Kein Platz«; /Gefahr).
+        }
+    }
+}
+
+Finde || (ui | *Wieland; rolle | Zugangsrolle; name | Text) -> Zugangsknoten
+{
+    weiche ui/FindeZugang(rolle; name)
+    {
+        /Etwas(k) => { ergo k. }
+        /Nichts => { PrüfeWahr(unwahr; TextFormat(ui; »{} fehlt im Baum«; name)). }
+    }
+    ergo {}.
+}
+
+Baum || (ui | *Wieland; d | *D)
+{
+    ## ohne Zuhörer bleibt er leer
+    Bild(ui; d).
+    PrüfeWahr(ui/Zugangsbaum()/länge == 0 ∧ ui/zugangstexte/länge == 0; »ohne zugang_an entsteht nichts«).
+    ui/zugang_an = wahr.
+    für 0..2 { Bild(ui; d). }
+    baum | []Zugangsknoten = ui/Zugangsbaum().
+    PrüfeWahr(baum[0]/rolle == /Fenster ∧ baum[0]/eltern == 0; »Stelle 0 ist das Fenster«).
+    für i | 1..baum/länge
+    {
+        k | Zugangsknoten = baum[N64(i)].
+        PrüfeWahr(k/eltern < N64(i); »Eltern stehen vor ihren Kindern«).
+        PrüfeWahr(¬baum[k/eltern]/rolle/IstBlatt(); TextFormat(ui; »{} liegt nicht in einem Blatt«; k/name)).
+        für j | 1..i { PrüfeWahr(baum[N64(j)]/kennung != k/kennung; TextFormat(ui; »{}: jede Kennung nur einmal«; k/name)). }
+    }
+    PrüfeWahr(Finde(ui; /Überschrift; »Einstellungen«)/stufe == 2; »Stufe der Überschrift«).
+    Finde(ui; /Text; »Gilt sofort.«).
+    n | Zugangsknoten = Finde(ui; /Textfeld; »Anzeigename«).
+    PrüfeWahr(n/pflicht ∧ n/fehlerhaft ∧ n/beschreibung == »Bitte ausfüllen« ∧ n/wert == »Ada«; »Textfeld im Formularfeld«).
+    PrüfeWahr(n/rahmen/breite > 100,0 ∧ n/rahmen/höhe >= 24,0 ∧ n/fokussierbar; »es hat einen Rahmen«).
+    PrüfeWahr(Finde(ui; /Textfeld; »Kennwort«)/wert/länge == 0; »ein Passwort steht nicht im Baum«).
+    PrüfeWahr(Finde(ui; /Textfeld; »Kennwort«)/geheim ∧ ¬n/geheim; »nur dass es eins ist«).
+    PrüfeWahr(Finde(ui; /Kontrollkästchen; »Fett«)/stellung == /Aus; »Kästchen aus«).
+    PrüfeWahr(Finde(ui; /Option; »Woche«)/stellung == /An ∧ Finde(ui; /Option; »Monat«)/stellung == /Aus; »Segmente«).
+    PrüfeWahr(Finde(ui; /Knopf; »Speichern«)/stellung == /Ohne; »ein Knopf hat keine Stellung«).
+    w | Zugangsknoten = Finde(ui; /Auswahlfeld; »Farbe«).
+    PrüfeWahr(w/wert == »Rot« ∧ w/klappe == /Aus; »die gezeigte Wahl ist der Wert«).
+    weiche Finde(ui; /Schieberegler; »Lautstärke«)/zahl
+    {
+        /Etwas(z) => { PrüfeWahr(z/ist == 0,25 ∧ z/klein == 0,0 ∧ z/groß == 1,0 ∧ z/schritt == 0,25; »Zahl des Reglers«). }
+        /Nichts => { PrüfeWahr(unwahr; »der Regler hat eine Zahl«). }
+    }
+    weiche Finde(ui; /Fortschritt; »«)/zahl
+    {
+        /Etwas(z) => { PrüfeNahe(z/ist; 40,0; »Fortschritt in Prozent«; 0,001). }
+        /Nichts => { PrüfeWahr(unwahr; »der Balken hat eine Zahl«). }
+    }
+    d/gesperrt = wahr.
+    Bild(ui; d).
+    PrüfeWahr(Finde(ui; /Schalter; »Ton«)/gesperrt ∧ ¬Finde(ui; /Knopf; »Speichern«)/gesperrt; »gesperrt«).
+    d/gesperrt = unwahr.
+}
+
+Ansagen || (ui | *Wieland; d | *D)
+{
+    ui/zugang_an = wahr.
+    für 0..2 { Bild(ui; d). }
+    PrüfeWahr(ui/ansagen/länge == 0; »nichts zu sagen«).
+    d/melden = wahr.
+    Bild(ui; d).
+    PrüfeWahr(ui/ansagen/länge == 2; »beide Meldungen«).
+    PrüfeWahr(ui/ansagen[0]/text == »Gespeichert« ∧ ui/ansagen[0]/art == /Beiläufig; »die erste beiläufig«).
+    PrüfeWahr(ui/ansagen[1]/text == »Kein Platz« ∧ ui/ansagen[1]/art == /Dringend; »der Fehler dringend«).
+    Bild(ui; d).
+    PrüfeWahr(ui/ansagen/länge == 0; »nur einmal«).
+}
+
+RasterBild || (ui | *Wieland)
+{
+    spalten | [2]Tabellenspalte = { { /titel = »Name« }; { /titel = »Alter« } }.
+    mit ui/Einzelbild(600,0; 400,0; 1,0; 0,016)
+    {
+        mit t |= ui/Tabelle(»Leute«; spalten[..]; { /höhe = /Punkt(200,0) })
+        {
+            t/Zeile().
+            t/Zelle(). ui/Text(»Ada«).
+            t/Zelle(). ui/Text(»36«).
+        }
+    }
+}
+
+Zeilen || (ui | *Wieland; d | *D)
+{
+    ui/zugang_an = wahr.
+    für 0..2 { RasterBild(ui). }
+    z | Zugangsknoten = Finde(ui; /Zeile; »Ada, 36«).
+    PrüfeWahr(z/kennung != 0; »eine Zeile heißt nach ihrem Inhalt«).
+}
+
+##* Zwei Elemente mit derselben Kennung sind ein Fehler des Programms; der Baum bleibt trotzdem eindeutig
+Doppelt || (ui | *Wieland; d | *D)
+{
+    ui/zugang_an = wahr.
+    für 0..2
+    {
+        mit ui/Einzelbild(600,0; 400,0; 1,0; 0,016) { mit ui/Spalte({}) { ui/Knopf(»Zweimal«). ui/Knopf(»Zweimal«). } }
+    }
+    zahl | N64 = 0.
+    für k | ui/Zugangsbaum() { wenn k/rolle == /Knopf { zahl += 1. } }
+    PrüfeWahr(zahl == 1; »eine doppelte Kennung steht einmal im Baum«).
+}
+
+Lauf || (satz | *Schriftsatz; prüfung | (*Wieland; *D))
+{
+    ui; g |= Wieland/Neu().
+    PrüfeWahr(g == /KeinFehler; »Kern«).
+    final ui/Freigeben().
+    ui/SetzeSchriften(satz).
+    ui/palette/SetzeReduzierteBewegung(wahr).
+    d | D = {}.
+    d/name = Textwirt/Neu().
+    d/wort = Textwirt/Neu().
+    final { d/name/Freigeben(). d/wort/Freigeben(). }
+    d/name/AnhängenText(»Ada«).
+    d/wort/AnhängenText(»geheim«).
+    prüfung(&ui; &d).
+}
+
+Ausführen || () -> G32
+{
+    einheit | Softwaregrafikeinheit = Softwaregrafikeinheit/Neu().
+    final einheit/Freigeben().
+    satz; f |= Schriftsatz/Neu(&einheit).
+    PrüfeWahr(f == /KeinFehler; »Schriften«).
+    final satz/Freigeben().
+    Lauf(&satz; Baum).
+    Lauf(&satz; Ansagen).
+    Lauf(&satz; Zeilen).
+    Lauf(&satz; Doppelt).
+    #ausgabe 1618
+    ergo 0.
+}

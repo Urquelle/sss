@@ -352,6 +352,8 @@ impl Wieland
         wenn s > 3 { s = 3. }
         t | *Farbtafel = ego/Maße().
         ego/Textblatt(text; { /rolle = /Anzeige; /größe = t/überschrift[s]; /umbruch = wahr }; ego/Farbe(/Vordergrund)).
+        n | N64 = ego/zugangstexte/länge.
+        wenn ego/zugang_an ∧ n > 0 ∧ text/länge > 0 { ego/zugangstexte[n - 1]/stufe = N32(s) + 1. }
     }
 
     ##* Ein erklärender Text in gedämpfter Farbe und kleiner Schrift
@@ -483,6 +485,13 @@ impl Wieland
             /dekor = { /füllung = ego/Farbe(/SteuerBahn); /radius = h * 0,5 }
         }.
         wenn MaßArt(k/breite) == 0 { k/breite = /Füllen. }
+        wenn ego/zugang_an
+        {
+            k/kennung = stil/kennung.
+            wenn k/kennung == 0 { k/kennung = KennungNr(KennungVonText(»fortschritt«; KENNUNG_SAAT); ego/anordnung/knoten/länge). }
+            ego/MeldeZugang(k/kennung; /Fortschritt; »«).
+            ego/MeldeZahl(k/kennung; { /ist = D64(Begrenze(anteil; 0,0; 1,0)) * 100,0; /groß = 100,0 }).
+        }
         mit ego/Kasten(k)
         {
             ego/Blatt({
@@ -724,6 +733,7 @@ impl Wieland
         an | Bool = *stand.
         i | Interaktion = ego/KnopfKern(ego/Kennung(beschriftung); b/anzeige; stil; { /an = an }).
         ego/MeldeZugang(ego/Kennung(beschriftung); /Umschaltknopf; b/anzeige).
+        ego/MeldeStellung(ego/Kennung(beschriftung); Zugangsstellung/Von(an)).
         wenn i/geklickt
         {
             *stand = ¬an.

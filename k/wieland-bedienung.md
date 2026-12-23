@@ -237,6 +237,8 @@ Zugangsknoten || schablone
 }
 ```
 
+*Umgesetzt mit `sss-h38z.11.1`* in `zugang.sss`: `Zugangsbaum` bildet ihn aus der Anordnung des letzten Einzelbilds. Texte stehen von selbst darin; Komponenten melden mit `MeldeZugang` Rolle und Namen und dazu Wert, Zahl, Stellung und Klappe. Bedient wird mit Wünschen (`LöseAus`, `WünscheZahl`, `WünscheText`), die den Weg der Eingaben gehen: Unter einem Dialog und auf Gesperrtem wirken sie nicht.
+
 Der Baum ist plattformfrei und entsteht nur, wenn ihn jemand liest. Er nützt auch ohne Bildschirmleser: Prüfungen finden Elemente über Rolle und Namen statt über Kennungen.
 
 **Formularfeld:** *Umgesetzt mit `sss-h38z.9`.* Es umschließt ein beliebiges Eingabeelement. Das innere Element bekommt den Namen, bei Fehlern den roten Rand und die Beschreibung, ohne neue Parameter.

@@ -412,11 +412,55 @@ Zugangsrolle || variante(N8)
     Menüknopf.
     ##* Ein Element mit eigener Tastatur und vielen Teilen: Raster, Baum, Kalender, Diagramm, Editor
     Bereich.
+    ##* Eine Zeile einer Tabelle; im Zugangsbaum heißt sie nach dem, was in ihr steht
     Zeile.
+    ##* Eine Zeile eines Baums
+    Baumeintrag.
     Spaltenkopf.
     Trenner.
     Gruppe.
     Dialog.
+    ##* Die schwebende Liste eines Menüs oder Auswahlfelds
+    Menü.
+    Menüeintrag.
+    Liste.
+    ##* Eine Möglichkeit in der `Liste` eines Auswahlfelds
+    Listeneintrag.
+    Fortschritt.
+    ##* Reiner Text; entsteht im `Zugangsbaum` von selbst
+    Text.
+    Überschrift.
+    ##* Die Wurzel des Zugangsbaums
+    Fenster.
+}
+
+##* Ob ein Element an, aus oder keins von beidem ist
+Zugangsstellung || variante(N8)
+{
+    ##* Es kennt keine Stellung
+    Ohne.
+    Aus.
+    An.
+    ##* Teils, teils: das Kästchen über einer halb gewählten Liste
+    Gemischt.
+}
+
+impl Zugangsstellung
+{
+    ##* `/An`, wenn `an` gilt, sonst `/Aus`
+    Von || (an | Bool) -> Ego
+    {
+        wenn an { ergo /An. }
+        ergo /Aus.
+    }
+}
+
+##* Eine Zahl mit Grenzen: Schieberegler, Drehregler, Fortschritt
+Zugangszahl || schablone
+{
+    ist, klein, groß | D64.
+    ##* Die kleinste sinnvolle Änderung; 0: stufenlos
+    schritt | D64.
 }
 
 ##* Name und Rolle eines Elements in diesem Einzelbild
@@ -430,6 +474,64 @@ Zugangsangabe || schablone
     ##* Das Formularfeld nennt einen Fehler
     fehlerhaft | Bool.
     pflicht | Bool.
+    ##* Ein Passwortfeld (`MeldeGeheim`)
+    geheim | Bool.
+    ##* Der Inhalt als Text (`MeldeWert`): das Geschriebene, die Wahl
+    wert | Text.
+    ##* Angekreuzt, eingeschaltet oder gewählt (`MeldeStellung`)
+    stellung | Zugangsstellung.
+    ##* Auf- oder zugeklappt (`MeldeKlappe`)
+    klappe | Zugangsstellung.
+    ##* Der Inhalt als Zahl (`MeldeZahl`)
+    zahl | Option[Zugangszahl].
+}
+
+##* Ein Text dieses Einzelbilds und der Kasten, in dem er steht; der Rohstoff für die Texte im `Zugangsbaum`
+Zugangstext || schablone
+{
+    knoten | N32.
+    ##* 0: gewöhnlicher Text, sonst die Stufe der Überschrift
+    stufe | N32.
+    text | Text.
+}
+
+##* Wie dringend eine `Ansage` ist
+Ansageart || variante(N8)
+{
+    ##* Wenn der Bildschirmleser mit dem Laufenden fertig ist
+    Beiläufig.
+    ##* Sofort, auch mitten im Satz: Fehler
+    Dringend.
+}
+
+##* Was ein Bildschirmleser vorlesen soll, ohne dass sich der Fokus bewegt
+Ansage || schablone
+{
+    text | Text.
+    art | Ansageart.
+}
+
+##* Ein Element im `Zugangsbaum`. Die Eltern stehen immer vor ihren Kindern; Stelle 0 ist das Fenster.
+Zugangsknoten || schablone
+{
+    ##* Bei Texten ohne eigene Kennung aus der Kennung der Eltern gebildet
+    kennung | Kennung.
+    ##* Stelle der Eltern im Feld; das Fenster ist sein eigenes Elternteil
+    eltern | N64.
+    rolle | Zugangsrolle.
+    name, wert, beschreibung | Text.
+    ##* In Punkten der Fensterfläche
+    rahmen | Rechteck.
+    ##* Der Teil, den kein Blätterbereich abschneidet; leer, wenn es gerade nicht zu sehen ist
+    sichtbar | Rechteck.
+    stellung, klappe | Zugangsstellung.
+    zahl | Option[Zugangszahl].
+    ##* Stufe einer `/Überschrift`
+    stufe | N32.
+    fokussierbar, fokussiert | Bool.
+    ##* Lässt sich gerade nicht bedienen
+    gesperrt | Bool.
+    fehlerhaft, pflicht, geheim | Bool.
 }
 
 ##* Das offene Formularfeld: Das erste Eingabeelement darin übernimmt Namen, Beschreibung und roten Rand (`Formularfeld`)
@@ -800,6 +902,18 @@ Wieland || schablone
     ##* Sammelt Namen und Rollen (`zugang`), solange ein Hilfsmittel oder eine Prüfung zuhört
     zugang_an | Bool.
     zugang | Liste[Zugangsangabe].
+    zugangstexte | Liste[Zugangstext].
+    ##* Was in diesem Einzelbild vorzulesen ist (`SageAn`); gilt bis zum nächsten `BeginneEinzelbild`
+    ansagen | Liste[Ansage].
+    ##* Das hervorgehobene Element einer Liste oder eines Menüs, während der Fokus auf dem Feld bleibt (`MeldeHervorgehoben`)
+    zugang_hervorgehoben | Kennung.
+    ##* Der Baum des Einzelbilds `zugangsbaum_bild`; er liegt in der Einzelbild-Arena
+    zugangsbaum | []Zugangsknoten.
+    zugangsbaum_bild | N64.
+    ##* Was ein Hilfsmittel wünscht; die Komponente holt es im nächsten Einzelbild ab (`LöseAus`, `WünscheZahl`, `WünscheText`)
+    wunsch_klick, wunsch_zahl_für, wunsch_text_für | Kennung.
+    wunsch_zahl | D64.
+    wunsch_text | Textwirt.
     formular | Formularkontext.
     ##* Läuft in jedem `BeendeEinzelbild` vor der Anordnung; die Meldungen hängen sich hier ein, damit ihr Stapel von
     ##* selbst gebaut wird (siehe `Meldung` in `überlagerung.sss`)
@@ -831,6 +945,9 @@ impl Wieland
         erg/glieder_vorher = Liste[Fokusglied]/MitKapazität(16; wirt).
         erg/gruppenmeldungen = Liste[Gruppenmeldung]/Neu(wirt).
         erg/zugang = Liste[Zugangsangabe]/Neu(wirt).
+        erg/zugangstexte = Liste[Zugangstext]/Neu(wirt).
+        erg/ansagen = Liste[Ansage]/Neu(wirt).
+        erg/wunsch_text = Textwirt/Neu(wirt).
         erg/hauptknöpfe = Liste[Kennung]/Neu(wirt).
         erg/doppelte = Liste[Doppelkennung]/Neu(wirt).
         erg/gemeldet = Liste[Kennung]/Neu(wirt).
@@ -887,6 +1004,9 @@ impl Wieland
         ego/glieder_vorher/Freigeben().
         ego/gruppenmeldungen/Freigeben().
         ego/zugang/Freigeben().
+        ego/zugangstexte/Freigeben().
+        ego/ansagen/Freigeben().
+        ego/wunsch_text/Freigeben().
         ego/hauptknöpfe/Freigeben().
         ego/doppelte/Freigeben().
         ego/gemeldet/Freigeben().
@@ -1220,6 +1340,10 @@ impl Wieland
         ego/oberste_schicht_vorher = ego/oberste_schicht.
         ego/oberste_schicht = 0.
         ego/zugang/länge = 0.
+        ego/zugangstexte/länge = 0.
+        ego/ansagen/länge = 0.
+        ego/zugang_hervorgehoben = 0.
+        ego/zugangsbaum = {}.
         ego/formular = {}.
         ego/kurzinfo/neu = 0.
         ego/kurzinfo/rang = /Keiner.
@@ -1265,6 +1389,9 @@ impl Wieland
         ego/eingabe/zeichen/länge = 0.
         ego/eingabe/zeichen_nach/länge = 0.
         ego/HoleSpätere().
+        ## wer den Wunsch bis hier nicht geholt hat, kennt ihn nicht
+        ego/wunsch_zahl_für = 0.
+        ego/wunsch_text_für = 0.
         ego/zwischenablage_ein/Leeren().
         ego/AblageLeeren().
         ego/tab_fänger_vorher = ego/tab_fänger.
@@ -1629,6 +1756,30 @@ impl Wieland
                 ego/fokus_folgen = wahr.
                 t/taste = /Unbekannt.
             }
+        }
+        ego/VerarbeiteWunschklick().
+    }
+
+    ##* Ein Klick, den ein Hilfsmittel auslöst (`LöseAus`). Er wirkt nur, wo auch die Maus hinkäme: nicht unter einer modalen
+    ##* Schicht und nicht auf Gesperrtes.
+    VerarbeiteWunschklick || (*ego)
+    {
+        ziel | Kennung = ego/wunsch_klick.
+        ego/wunsch_klick = 0.
+        wenn ziel == 0 ∨ ego/klick != 0 { ergo. }
+        für i | 0..ego/treffer_vorher/länge
+        {
+            t | *Treffer = &ego/treffer_vorher[N64(i)].
+            wenn t/kennung != ziel ∨ t/interaktiv != /An { weiter. }
+            wenn ego/modale_schicht != KEIN ∧ t/schicht < ego/modale_schicht { weiter. }
+            ego/klick = ziel.
+            wenn t/fokussierbar == /An
+            {
+                ego/fokus = ziel.
+                ego/fokus_nr = 0.
+                ego/fokus_sichtbar = wahr.
+            }
+            ergo.
         }
     }
 
@@ -2491,7 +2642,7 @@ impl Wieland
     MeldeZugang || (*ego; kennung | Kennung; rolle | Zugangsrolle; name | Text)
     {
         f | *Formularkontext = &ego/formular.
-        wenn f/offen ∧ f/ziel == 0 { f/ziel = kennung. }
+        wenn f/offen ∧ f/ziel == 0 ∧ rolle != /Fortschritt { f/ziel = kennung. }
         wenn ¬ego/zugang_an { ergo. }
         b | Beschriftung = Beschriftung/Von(name).
         anzeige | Text = b/anzeige.
@@ -2525,6 +2676,118 @@ impl Wieland
             neu/pflicht = f/pflicht.
         }
         ego/zugang/Anhängen(neu).
+    }
+
+    ##* Die Angabe zu `kennung`, die `MeldeZugang` in diesem Einzelbild angelegt hat; meist die letzte
+    Zugangsstelle || (*ego; kennung | Kennung) -> Option[*Zugangsangabe]
+    {
+        i | N64 = ego/zugang/länge.
+        solange i > 0
+        {
+            i -= 1.
+            wenn ego/zugang[i]/kennung == kennung { ergo /Etwas(&ego/zugang[i]). }
+        }
+        ergo /Nichts.
+    }
+
+    ##* Was in einem Feld steht oder gewählt ist. Wie die nächsten vier nach `MeldeZugang` aufrufen; ohne Zuhörer kosten sie nichts.
+    MeldeWert || (*ego; kennung | Kennung; text | Text)
+    {
+        wenn ¬ego/zugang_an { ergo. }
+        weiche ego/Zugangsstelle(kennung)
+        {
+            /Etwas(z) => { z/wert = ego/KopiereText(text). }
+            /Nichts => {}
+        }
+    }
+
+    ##* Der Inhalt ist geheim: Ein Bildschirmleser erfährt, dass es ein Passwortfeld ist, und sonst nichts
+    MeldeGeheim || (*ego; kennung | Kennung)
+    {
+        wenn ¬ego/zugang_an { ergo. }
+        weiche ego/Zugangsstelle(kennung)
+        {
+            /Etwas(z) => { z/geheim = wahr. }
+            /Nichts => {}
+        }
+    }
+
+    ##* Angekreuzt, eingeschaltet oder gewählt
+    MeldeStellung || (*ego; kennung | Kennung; stellung | Zugangsstellung)
+    {
+        wenn ¬ego/zugang_an { ergo. }
+        weiche ego/Zugangsstelle(kennung)
+        {
+            /Etwas(z) => { z/stellung = stellung. }
+            /Nichts => {}
+        }
+    }
+
+    ##* Auf- (`/An`) oder zugeklappt (`/Aus`)
+    MeldeKlappe || (*ego; kennung | Kennung; klappe | Zugangsstellung)
+    {
+        wenn ¬ego/zugang_an { ergo. }
+        weiche ego/Zugangsstelle(kennung)
+        {
+            /Etwas(z) => { z/klappe = klappe. }
+            /Nichts => {}
+        }
+    }
+
+    ##* Eine Zahl mit Grenzen
+    MeldeZahl || (*ego; kennung | Kennung; zahl | Zugangszahl)
+    {
+        wenn ¬ego/zugang_an { ergo. }
+        weiche ego/Zugangsstelle(kennung)
+        {
+            /Etwas(z) => { z/zahl = /Etwas(zahl). }
+            /Nichts => {}
+        }
+    }
+
+    ##* Dieses Element ist in einer offenen Liste oder einem Menü hervorgehoben. Der Fokus bleibt auf dem Feld, ein
+    ##* Bildschirmleser liest trotzdem den Eintrag.
+    MeldeHervorgehoben || (*ego; kennung | Kennung)
+    {
+        ego/zugang_hervorgehoben = kennung.
+    }
+
+    ##* Lässt einen Bildschirmleser `text` vorlesen, ohne dass sich der Fokus bewegt. Meldungen tun das von selbst.
+    SageAn || (*ego; text | Text; art | Ansageart = /Beiläufig)
+    {
+        wenn ¬ego/zugang_an ∨ text/länge == 0 { ergo. }
+        ego/ansagen/Anhängen({ /text = ego/KopiereText(text); /art = art }).
+    }
+
+    ##* Löst das Element im nächsten Einzelbild aus wie ein Klick
+    LöseAus || (*ego; kennung | Kennung)
+    {
+        ego/wunsch_klick = kennung.
+    }
+
+    ##* Stellt einen Regler im nächsten Einzelbild; er begrenzt und rastet die Zahl wie sonst auch
+    WünscheZahl || (*ego; kennung | Kennung; zahl | D64)
+    {
+        ego/wunsch_zahl_für = kennung.
+        ego/wunsch_zahl = zahl.
+    }
+
+    ##* Für Regler: die gewünschte Zahl, einmal
+    NimmZahl || (*ego; kennung | Kennung) -> Option[D64]
+    {
+        wenn kennung == 0 ∨ ego/wunsch_zahl_für != kennung { ergo /Nichts. }
+        ego/wunsch_zahl_für = 0.
+        ergo /Etwas(ego/wunsch_zahl).
+    }
+
+    ##* Ersetzt im nächsten Einzelbild den ganzen Text eines Textfelds; es bekommt den Fokus und nimmt nur, was man auch
+    ##* tippen könnte
+    WünscheText || (*ego; kennung | Kennung; text | Text)
+    {
+        ego/FordereFokus(kennung).
+        ego/wunsch_text_für = kennung.
+        ego/wunsch_text/Leeren().
+        ego/wunsch_text/AnhängenText(text).
     }
 
     ##* Name und Rolle des Elements in diesem Einzelbild; `/Nichts`, wenn es nichts gemeldet hat oder niemand zuhört
@@ -3099,7 +3362,9 @@ impl Wieland
         maler | *dyn Maler = inhalt.
         k | Kastenstil = kasten.
         k/maler = /Etwas(maler).
-        ergo ego/Blatt(k; /Etwas(messer)).
+        stelle | N32 = ego/Blatt(k; /Etwas(messer)).
+        wenn ego/zugang_an ∧ text/länge > 0 { ego/zugangstexte/Anhängen({ /knoten = stelle; /text = inhalt/text }). }
+        ergo stelle.
     }
 
     ##* Ein Symbolblatt der Seitenlänge `größe` (Punkte)

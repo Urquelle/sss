@@ -84,7 +84,13 @@ impl Wieland
             rand = ego/Farbe(/Fokusring).
             rb = 2,0.
         }
-        ego/MeldeZugang(id; /Zeile; text).
+        ego/MeldeZugang(id; /Baumeintrag; text).
+        ego/MeldeStellung(id; Zugangsstellung/Von(stil/gewählt)).
+        weiche winkel
+        {
+            /Etwas(offen) => { ego/MeldeKlappe(id; Zugangsstellung/Von(offen)). }
+            /Nichts => {}
+        }
         k | Kastenstil = {
             /art = /Zeile; /quer = /Mitte; /breite = /Füllen; /höhe = /Punkt(t/höhe_klein - 2,0); /abstand = 6,0;
             /innen = { /anfang = 4,0; /ende = 8,0 }; /kennung = id; /interaktiv = aktiv; /fokussierbar = aktiv;
@@ -811,6 +817,13 @@ impl BaumtabellenRahmen
             ego/raster/Zeile(ego/zeile).
             wenn ze/knoten >= 0
             {
+                wenn ui/zugang_an
+                {
+                    bid | Kennung = KennungNr(ego/raster/körper; ego/zeile).
+                    ui/MeldeZugang(bid; /Baumeintrag; »«).
+                    e | *Baumeintrag = &ego/knoten_feld[N64(ze/knoten)].
+                    wenn IstOrdner(e) { ui/MeldeKlappe(bid; Zugangsstellung/Von(e/offen)). }
+                }
                 ego/knoten = ze/knoten.
                 ergo wahr.
             }

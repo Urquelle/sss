@@ -257,6 +257,11 @@ impl Wieland
                 wenn ego/NimmTaste(/Pos1) { neu = klein. }
                 wenn ego/NimmTaste(/Ende) { neu = groß. }
             }
+            weiche ego/NimmZahl(id)
+            {
+                /Etwas(w) => { neu = D32(w). }
+                /Nichts => {}
+            }
             wenn stil/schritt > 0,0 { neu = klein + Runde((neu - klein) : stil/schritt) * stil/schritt. }
             neu = Begrenze(neu; klein; groß).
         }
@@ -280,6 +285,7 @@ impl Wieland
         mit ego/Spalte({ /quer = /Mitte; /abstand = 2,0 })
         {
             ego/MeldeZugang(id; /Schieberegler; beschriftung).
+            ego/MeldeZahl(id; { /ist = D64(neu); /klein = D64(klein); /groß = D64(groß); /schritt = D64(stil/schritt) }).
             ego/Blatt({
                 /breite = /Punkt(g); /höhe = /Punkt(g); /kennung = id; /interaktiv = aktiv; /fokussierbar = aktiv;
                 /maler = /Etwas(maler)
@@ -352,6 +358,11 @@ impl Wieland
                 wenn ego/NimmTaste(/Pos1) { neu = klein. }
                 wenn ego/NimmTaste(/Ende) { neu = groß. }
             }
+            weiche ego/NimmZahl(id)
+            {
+                /Etwas(w) => { neu = D32(w). }
+                /Nichts => {}
+            }
             wenn stil/schritt > 0,0 { neu = klein + Runde((neu - klein) : stil/schritt) * stil/schritt. }
             neu = Begrenze(neu; klein; groß).
         }
@@ -374,6 +385,7 @@ impl Wieland
         mit ego/Spalte({ /quer = /Mitte; /abstand = 2,0 })
         {
             ego/MeldeZugang(id; /Schieberegler; beschriftung).
+            ego/MeldeZahl(id; { /ist = D64(neu); /klein = D64(klein); /groß = D64(groß); /schritt = D64(stil/schritt) }).
             ego/Blatt({
                 /breite = /Punkt(36,0); /höhe = /Punkt(h); /kennung = id; /interaktiv = aktiv; /fokussierbar = aktiv;
                 /maler = /Etwas(maler)
@@ -449,6 +461,14 @@ impl Wieland
             wenn ego/NimmTaste(/Ende) { neu = höchst. }
             neu = Begrenze(neu; 0,0; höchst).
         }
+        wenn aktiv
+        {
+            weiche ego/NimmZahl(id)
+            {
+                /Etwas(w) => { neu = Begrenze(Runde(D32(w) : schritt) * schritt; 0,0; höchst). }
+                /Nichts => {}
+            }
+        }
         zeigen | D32 = neu.
         wenn vorab >= 0,0 { zeigen = vorab. }
         an | Farbe = ego/Farbe(/Warnung).
@@ -466,6 +486,7 @@ impl Wieland
             rand = ego/Farbe(/Fokusring).
         }
         ego/MeldeZugang(id; /Schieberegler; beschriftung).
+        ego/MeldeZahl(id; { /ist = D64(neu); /groß = D64(höchst); /schritt = D64(schritt) }).
         k | Kastenstil = {
             /art = /Zeile; /abstand = 4,0; /innenabstand = 2,0; /kennung = id; /interaktiv = aktiv; /fokussierbar = aktiv;
             /dekor = { /rand_farbe = rand; /rand_breite = rb; /radius = 6,0 }

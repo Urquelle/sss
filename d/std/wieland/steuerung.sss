@@ -144,6 +144,7 @@ impl Wieland
             schrift = MitAlpha(schrift; 0,5).
         }
         ego/MeldeZugang(id; /Kontrollkästchen; beschriftung).
+        ego/MeldeStellung(id; Zugangsstellung/Von(an)).
         k | Kastenstil = {
             /art = /Zeile; /quer = /Mitte; /abstand = 8,0; /min_höhe = ZIEL_MIN;
             /kennung = id; /interaktiv = ¬stil/deaktiviert; /fokussierbar = ¬stil/deaktiviert
@@ -193,6 +194,7 @@ impl Wieland
             schrift = MitAlpha(schrift; 0,5).
         }
         ego/MeldeZugang(id; /Schalter; beschriftung).
+        ego/MeldeStellung(id; Zugangsstellung/Von(*stand)).
         k | Kastenstil = {
             /art = /Zeile; /quer = /Mitte; /abstand = 10,0; /min_höhe = ZIEL_MIN;
             /kennung = id; /interaktiv = ¬stil/deaktiviert; /fokussierbar = ¬stil/deaktiviert
@@ -231,6 +233,7 @@ impl Wieland
         i | Interaktion = ego/Bediene(id; stil).
         ego/MeldeGruppe(id; KennungVonZeiger(stand)).
         ego/MeldeZugang(id; /Auswahlpunkt; beschriftung).
+        ego/MeldeStellung(id; Zugangsstellung/Von(*stand == dieser)).
         h | D32 = ego/Schweben(id; i/schwebt).
         gewählt | Bool = *stand == dieser.
         ziel | D32 = 0,0.
@@ -318,6 +321,11 @@ impl Wieland
                 wenn ego/NimmTaste(/Pos1) { neu = klein. }
                 wenn ego/NimmTaste(/Ende) { neu = groß. }
             }
+            weiche ego/NimmZahl(id)
+            {
+                /Etwas(w) => { wenn ¬stil/deaktiviert { neu = D32(w). } }
+                /Nichts => {}
+            }
             wenn schritt > 0,0 { neu = klein + Runde((neu - klein) : schritt) * schritt. }
             neu = Begrenze(neu; klein; groß).
         }
@@ -338,6 +346,7 @@ impl Wieland
         }).
         maler | *dyn Maler = inhalt.
         ego/MeldeZugang(id; /Schieberegler; beschriftung).
+        ego/MeldeZahl(id; { /ist = D64(neu); /klein = D64(klein); /groß = D64(groß); /schritt = D64(schritt) }).
         ego/Blatt({
             /breite = /Füllen; /höhe = /Punkt(ZIEL_MIN); /min_breite = 80,0;
             /kennung = id; /interaktiv = ¬stil/deaktiviert; /fokussierbar = ¬stil/deaktiviert; /maler = /Etwas(maler)
@@ -438,6 +447,7 @@ impl Wieland
                         ego/Abzeichenblatt(AbzeichenAn(stil/abzeichen; N64(n)); { /deaktiviert = deaktiviert }).
                     }
                     ego/MeldeZugang(id; /Option; b/anzeige).
+                    ego/MeldeStellung(id; Zugangsstellung/Von(nr == *stand)).
                     ## Pfeiltasten, Pos1 und Ende führen in der Gruppe, und die Wahl folgt dem Fokus
                     wenn i/geklickt ∨ (ego/gruppen_schritt == id ∧ ¬deaktiviert) { neu = nr. }
                 }

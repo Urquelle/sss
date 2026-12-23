@@ -174,6 +174,8 @@ MeldungsEintrag || schablone
     dauer | D32.
     nummer | N64.
     geschlossen | Bool.
+    ##* Der Bildschirmleser hat sie bekommen
+    angesagt | Bool.
     ##* Zeiger oder Fokus lag im vorigen Einzelbild auf ihr
     hält | Bool.
     ##* Die Zeit ihres vorigen Einzelbilds
@@ -275,6 +277,7 @@ impl Wieland
         wenn z/tippwort/mit_leerzeichen { ego/NimmTaste(/Leertaste). }
         i | Interaktion = ego/Bediene(id; { /deaktiviert = ¬aktiv }).
         ego/MeldeZugang(id; /Auswahlfeld; Beschriftung/Von(beschriftung)/anzeige).
+        ego/MeldeKlappe(id; Zugangsstellung/Von(z/offen)).
         vorher | G32 = z/markiert.
         geöffnet | Bool = ¬z/offen.
         wenn aktiv ∧ z/offen
@@ -406,6 +409,7 @@ impl Wieland
                             /radius = t/radius_feld; /erhebung = /Schwebend
                         }
                     }.
+                    ego/MeldeZugang(menü; /Liste; beschriftung).
                     mit ego/Kasten(m)
                     {
                         mit ego/Kennungsbereich(beschriftung)
@@ -432,6 +436,9 @@ impl Wieland
                                     ego/Abzeichenblatt(AbzeichenAn(stil/abzeichen_optionen; N64(n))).
                                     wenn nr == *stand { ego/Symbolblatt(/Haken; 14,0; ego/Farbe(/AkzentText)). }
                                 }
+                                ego/MeldeZugang(rid; /Listeneintrag; b/anzeige).
+                                ego/MeldeStellung(rid; Zugangsstellung/Von(nr == *stand)).
+                                wenn z/markiert == nr { ego/MeldeHervorgehoben(rid). }
                                 wenn ri/geklickt
                                 {
                                     wenn *stand != nr { *stand = nr. erg = wahr. }
@@ -736,6 +743,7 @@ impl Wieland
         id | Kennung = ego/Kennung(titel).
         i | Interaktion = ego/Bediene(id; { /deaktiviert = stil/deaktiviert }).
         ego/MeldeZugang(id; /Reiter; b/anzeige).
+        ego/MeldeStellung(id; Zugangsstellung/Von(nr == stand)).
         h | D32 = ego/Schweben(id; i/schwebt).
         wahl | D32 = 0,0.
         wenn nr == stand { wahl = 1,0. }
@@ -849,6 +857,13 @@ BaueMeldungen || (ui | *Wieland)
                 /Erfolg => { token = /Erfolg. symbol = /KreisHaken. }
                 /Warnung => { token = /Warnung. symbol = /DreieckWarnung. }
                 /Gefahr => { token = /Gefahr. symbol = /KreisKreuz. }
+            }
+            wenn ¬e/angesagt
+            {
+                e/angesagt = wahr.
+                ansageart | Ansageart = /Beiläufig.
+                wenn e/art == /Gefahr { ansageart = /Dringend. }
+                ui/SageAn(e/text/AlsText(); ansageart).
             }
             farbe | Farbe = ui/Farbe(token).
             ## Ein- und Ausblenden an den Rändern der Lebenszeit

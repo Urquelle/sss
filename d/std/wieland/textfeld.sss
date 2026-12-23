@@ -406,6 +406,26 @@ impl Wieland
         ergo z/cursor.
     }
 
+    ##* Ersetzt die Auswahl durch `neu`, soweit das Feld seine Zeichen annimmt
+    TextfeldFügeEin || (*ego; z | *TextfeldZustand; text | *Textwirt; neu | Text; art | Textbearbeitung; erg | *TextfeldErgebnis)
+    {
+        rein | Textwirt = Textwirt/Neu(&ego/arena).
+        für j | 0..neu/länge
+        {
+            b | N8 = neu/daten[N64(j)].
+            wenn art/mehrzeilig ∧ (b == 10 ∨ b == 13)
+            {
+                ## ein Zeilenumbruch bleibt einer; aus Wagenrücklauf plus Zeilenvorschub wird einer
+                wenn b == 10 ∨ j + 1 >= neu/länge ∨ neu/daten[N64(j) + 1] != 10 { rein/AnhängenText(»\n«). }
+            }
+            sonst wenn b == 10 ∨ b == 13 ∨ b == 9 { wenn Erlaubt(ego; art/filter; 32) { rein/AnhängenText(» «). } }
+            sonst wenn Erlaubt(ego; art/filter; Zeichen(b)) { rein/AnhängenText(neu/Teiltext(N64(j); N64(j) + 1)). }
+        }
+        von | N64 = Min(z/cursor; z/anker).
+        bis | N64 = Max(z/cursor; z/anker).
+        wenn ego/TextfeldErsetze(z; text; von; bis; rein/AlsText(); 3; art/max) { erg/geändert = wahr. }
+    }
+
     ##* Die gemeinsame Bearbeitung eines Textfelds: ein angeforderter Text aus der Zwischenablage, Tasten und getippte
     ##* Zeichen, nach den Regeln in `art`. Cursor und Auswahl liegen in `z`, das Ergebnis geht nach `erg`.
     TextfeldBearbeite || (*ego; z | *TextfeldZustand; text | *Textwirt; art | Textbearbeitung; erg | *TextfeldErgebnis)
@@ -423,24 +443,19 @@ impl Wieland
                 wenn zw/länge > 0
                 {
                     z/einfügen_erwartet = unwahr.
-                    einzeilig | Textwirt = Textwirt/Neu(&ego/arena).
-                    für j | 0..zw/länge
-                    {
-                        b | N8 = zw/daten[N64(j)].
-                        wenn art/mehrzeilig ∧ (b == 10 ∨ b == 13)
-                        {
-                            ## ein Zeilenumbruch bleibt einer; aus Wagenrücklauf plus Zeilenvorschub wird einer
-                            wenn b == 10 ∨ j + 1 >= zw/länge ∨ zw/daten[N64(j) + 1] != 10 { einzeilig/AnhängenText(»\n«). }
-                        }
-                        sonst wenn b == 10 ∨ b == 13 ∨ b == 9 { wenn Erlaubt(ego; art/filter; 32) { einzeilig/AnhängenText(» «). } }
-                        sonst wenn Erlaubt(ego; art/filter; Zeichen(b)) { einzeilig/AnhängenText(zw/Teiltext(N64(j); N64(j) + 1)). }
-                    }
-                    von | N64 = Min(z/cursor; z/anker).
-                    bis | N64 = Max(z/cursor; z/anker).
-                    wenn ego/TextfeldErsetze(z; text; von; bis; einzeilig/AlsText(); 3; art/max) { erg/geändert = wahr. }
+                    ego/TextfeldFügeEin(z; text; zw; art; erg).
                     inhalt = text/AlsText().
                 }
             }
+        }
+        ## Ein Hilfsmittel ersetzt den ganzen Text
+        wenn art/aktiv ∧ ego/wunsch_text_für != 0 ∧ ego/wunsch_text_für == ego/fokus
+        {
+            ego/wunsch_text_für = 0.
+            z/anker = 0.
+            z/cursor = inhalt/länge.
+            ego/TextfeldFügeEin(z; text; ego/wunsch_text/AlsText(); art; erg).
+            inhalt = text/AlsText().
         }
 
         ## Tasten und Text
@@ -775,6 +790,7 @@ impl Wieland
         }).
         maler | *dyn Maler = maler_daten.
         ego/MeldeZugang(id; /Textfeld; beschriftung).
+        wenn stil/passwort { ego/MeldeGeheim(id). } sonst { ego/MeldeWert(id; text/AlsText()). }
         k | Kastenstil = {
             /art = /Zeile; /quer = /Mitte; /breite = stil/breite; /höhe = /Punkt(SteuerHöhe(stil/größe; t));
             /innen = { /anfang = 10,0; /ende = 10,0 }; /abstand = 6,0;

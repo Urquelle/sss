@@ -1,0 +1,216 @@
+## Standardmodul: Wieland — Zugang für Hilfsmittel (k/wieland-bedienung.md 6.6)
+##
+## Teil von `std/wieland.sss`. Einbinden mit:  #import "std/wieland.sss".
+##
+## Was auf dem Schirm steht, als Daten: ein Baum aus Elementen mit Rolle, Name, Wert, Stellung und Rahmen. Bildschirmleser
+## lesen ihn über die Anbindung an das System, Prüfungen finden damit Elemente über Rolle und Namen statt über Kennungen.
+##
+## Der Baum entsteht erst, wenn ihn jemand liest, aus der Anordnung des letzten Einzelbilds. Vorher muss `zugang_an` gelten,
+## sonst haben die Komponenten nichts gemeldet. Texte stehen von selbst darin; Komponenten melden, was sie sind
+## (`MeldeZugang`), und was dazukommt: `MeldeWert`, `MeldeStellung`, `MeldeKlappe`, `MeldeZahl`.
+##
+##     ui/zugang_an = wahr.
+##     mit ui/Einzelbild(800,0; 600,0; 1,0; 0,016) { Oberfläche(&ui). }
+##     weiche ui/FindeZugang(/Knopf; »Speichern«)
+##     {
+##         /Etwas(k) => { ui/LöseAus(k/kennung). }      ## wirkt im nächsten Einzelbild wie ein Klick
+##         /Nichts => {}
+##     }
+
+#import "std/text.sss".
+#lade "kern.sss"
+
+## Länger wird der Name einer Zeile nicht, den der Baum aus ihren Texten bildet (Bytes)
+ZEILENNAME_MAX || 240.
+## Trennt die Kennungen der Texte von denen der Elemente
+ZUGANG_TEXTE || 6148914691236517205.
+
+impl Zugangsrolle
+{
+    ##* Ein Element ohne Kinder: Seine Texte gehen in Namen, Wert und Beschreibung auf
+    IstBlatt || (ego) -> Bool
+    {
+        weiche ego
+        {
+            /Knopf ∨ /Umschaltknopf ∨ /Kontrollkästchen ∨ /Schalter ∨ /Auswahlpunkt ∨ /Schieberegler ∨ /Option ∨ /Reiter ∨ /Verweis
+            ∨ /Textfeld ∨ /Auswahlfeld ∨ /Menüknopf ∨ /Spaltenkopf ∨ /Trenner ∨ /Menüeintrag ∨ /Listeneintrag ∨ /Fortschritt
+            ∨ /Text ∨ /Überschrift => { ergo wahr. }
+            sonst => { ergo unwahr. }
+        }
+    }
+
+    ##* Lässt sich bedienen; ist es gerade weder anzuklicken noch zu fokussieren, gilt es als gesperrt
+    IstBedienbar || (ego) -> Bool
+    {
+        weiche ego
+        {
+            /Fortschritt ∨ /Text ∨ /Überschrift ∨ /Trenner ∨ /Spaltenkopf => { ergo unwahr. }
+            sonst => { ergo ego/IstBlatt(). }
+        }
+    }
+}
+
+impl Wieland
+{
+    ## -----------------------------------------------------------------------
+    ## Lesen
+    ## -----------------------------------------------------------------------
+
+    ##* Alles, was das letzte Einzelbild zeigt, Eltern vor Kindern; Stelle 0 ist das Fenster. Gilt bis zum nächsten
+    ##* `BeginneEinzelbild`; nach `BeendeEinzelbild` aufrufen. Leer, solange `zugang_an` nicht gilt.
+    Zugangsbaum || (*ego) -> []Zugangsknoten
+    {
+        wenn ¬ego/zugang_an ∨ ego/läuft { ergo {}. }
+        wenn ego/zugangsbaum_bild != ego/einzelbild ∨ ego/zugangsbaum/länge == 0
+        {
+            ego/zugangsbaum = ego/BaueZugangsbaum().
+            ego/zugangsbaum_bild = ego/einzelbild.
+        }
+        ergo ego/zugangsbaum.
+    }
+
+    ##* Das erste Element mit dieser Rolle und diesem Namen
+    FindeZugang || (*ego; rolle | Zugangsrolle; name | Text) -> Option[Zugangsknoten]
+    {
+        baum | []Zugangsknoten = ego/Zugangsbaum().
+        für i | 0..baum/länge
+        {
+            wenn baum[N64(i)]/rolle == rolle ∧ baum[N64(i)]/name == name { ergo /Etwas(baum[N64(i)]). }
+        }
+        ergo /Nichts.
+    }
+
+    ##* Wo die Tastatur steht: der hervorgehobene Eintrag einer offenen Liste, sonst das Element mit dem Fokus; 0 ist das
+    ##* Fenster
+    Zugangsfokus || (*ego) -> N64
+    {
+        baum | []Zugangsknoten = ego/Zugangsbaum().
+        erg | N64 = 0.
+        für i | 0..baum/länge
+        {
+            wenn baum[N64(i)]/fokussiert { erg = N64(i). }
+        }
+        ergo erg.
+    }
+
+    BaueZugangsbaum || (*ego) -> []Zugangsknoten
+    {
+        a | *Anordnung = &ego/anordnung.
+        n | N64 = a/knoten/länge.
+        baum | []Zugangsknoten = BildFeld(ego; Zugangsknoten; n + 1).
+        baum[0] = { /rolle = /Fenster; /rahmen = a/sicht; /sichtbar = a/sicht }.
+        zahl | N64 = 1.
+        ## je Kasten die Stelle des Elements, zu dem er gehört
+        stelle_von | []N64 = BildFeld(ego; N64; n).
+        verbraucht | []Bool = BildFeld(ego; Bool; ego/zugang/länge).
+        ## je Element, wie viele Texte es schon hat: So behält ein Text seine Kennung, wenn sich anderswo etwas ändert
+        texte | []N64 = BildFeld(ego; N64; n + 1).
+        such_ab | N64 = 0.
+        nächster_text | N64 = 0.
+        hervorgehoben | N64 = 0.
+        fokus | N64 = 0.
+        für j | 0..n
+        {
+            i | N64 = N64(j).
+            k | *Knoten = &a/knoten[i].
+            eltern | N64 = 0.
+            wenn k/eltern != KEIN { eltern = stelle_von[N64(k/eltern)]. }
+            stelle_von[i] = eltern.
+            wenn k/stil/kennung != 0
+            {
+                m | N64 = ego/ZugangAb(k/stil/kennung; such_ab).
+                wenn m < ego/zugang/länge ∧ ¬verbraucht[m]
+                {
+                    verbraucht[m] = wahr.
+                    such_ab = m + 1.
+                    z | *Zugangsangabe = &ego/zugang[m].
+                    bedienbar | Bool = k/stil/interaktiv ∨ k/stil/fokussierbar.
+                    baum[zahl] = {
+                        /kennung = z/kennung; /eltern = eltern; /rolle = z/rolle; /name = z/name; /wert = z/wert;
+                        /beschreibung = z/beschreibung; /rahmen = k/rechteck; /sichtbar = k/sichtbar; /stellung = z/stellung;
+                        /klappe = z/klappe; /zahl = z/zahl; /fokussierbar = k/stil/fokussierbar;
+                        /gesperrt = ¬bedienbar ∧ z/rolle/IstBedienbar(); /fehlerhaft = z/fehlerhaft; /pflicht = z/pflicht;
+                        /geheim = z/geheim
+                    }.
+                    wenn z/kennung == ego/fokus { fokus = zahl. }
+                    wenn z/kennung == ego/zugang_hervorgehoben { hervorgehoben = zahl. }
+                    stelle_von[i] = zahl.
+                    zahl += 1.
+                }
+            }
+            wenn nächster_text < ego/zugangstexte/länge ∧ N64(ego/zugangstexte[nächster_text]/knoten) == i
+            {
+                t | Zugangstext = ego/zugangstexte[nächster_text].
+                nächster_text += 1.
+                wohin | *Zugangsknoten = &baum[stelle_von[i]].
+                wenn wohin/rolle/IstBlatt() { ego/NimmTextAuf(wohin; t/text). }
+                ## der Titel eines Dialogs oder Baumeintrags steht schon als sein Name da
+                sonst wenn t/text != wohin/name
+                {
+                    wenn wohin/rolle == /Zeile ∨ wohin/rolle == /Baumeintrag { ego/NimmTextAuf(wohin; t/text). }
+                    rolle | Zugangsrolle = /Text.
+                    wenn t/stufe > 0 { rolle = /Überschrift. }
+                    platz | N64 = texte[stelle_von[i]].
+                    texte[stelle_von[i]] = platz + 1.
+                    baum[zahl] = {
+                        /kennung = KennungNr(wohin/kennung +% ZUGANG_TEXTE; platz); /eltern = stelle_von[i]; /rolle = rolle;
+                        /name = t/text; /stufe = t/stufe; /rahmen = k/rechteck; /sichtbar = k/sichtbar
+                    }.
+                    zahl += 1.
+                }
+            }
+        }
+        wenn hervorgehoben != 0 { fokus = hervorgehoben. }
+        wenn fokus != 0 { baum[fokus]/fokussiert = wahr. }
+        ergo baum[0..zahl].
+    }
+
+    ##* Die Stelle der Angabe zu `kennung` oder die Länge der Liste. Angaben und Kästen entstehen fast in derselben Reihenfolge:
+    ##* Darum beginnt die Suche bei `ab`.
+    ZugangAb || (*ego; kennung | Kennung; ab | N64) -> N64
+    {
+        n | N64 = ego/zugang/länge.
+        für i | 0..n
+        {
+            m | N64 = ab + N64(i).
+            wenn m >= n { m -= n. }
+            wenn ego/zugang[m]/kennung == kennung { ergo m. }
+        }
+        ergo n.
+    }
+
+    ##* Ein Text in einem Element ohne Kinder: die gezeigte Wahl eines Felds ist sein Wert, alles andere beschreibt es. Eine
+    ##* Zeile heißt nach dem, was in ihr steht.
+    NimmTextAuf || (*ego; k | *Zugangsknoten; text | Text)
+    {
+        wenn text == k/name { ergo. }
+        weiche k/rolle
+        {
+            /Zeile =>
+            {
+                wenn k/wert/länge + text/länge > ZEILENNAME_MAX { ergo. }
+                k/wert = ego/Aneinander(k/wert; text).
+                k/name = k/wert.
+            }
+            /Auswahlfeld ∨ /Textfeld ∨ /Schieberegler ∨ /Fortschritt =>
+            {
+                wenn k/wert/länge == 0 { k/wert = text. }
+            }
+            sonst =>
+            {
+                wenn k/name/länge == 0 { k/name = text. }
+                sonst wenn text != k/beschreibung { k/beschreibung = ego/Aneinander(k/beschreibung; text). }
+            }
+        }
+    }
+
+    Aneinander || (*ego; vorn | Text; hinten | Text) -> Text
+    {
+        wenn vorn/länge == 0 { ergo hinten. }
+        erg | Textwirt = Textwirt/Neu(&ego/arena).
+        erg/AnhängenText(vorn).
+        erg/AnhängenText(», «).
+        erg/AnhängenText(hinten).
+        ergo erg/AlsText().
+    }
+}

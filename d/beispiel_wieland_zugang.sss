@@ -1,0 +1,123 @@
+## Eine Oberfläche als Daten lesen und bedienen (std/wieland, `Zugangsbaum`)
+##
+##     e/sss d/beispiel_wieland_zugang.sss
+##
+## Ohne Fenster: Das Programm schreibt auf, was ein Bildschirmleser von einem kleinen Formular erfährt, und füllt es dann
+## wie eine Prüfung aus. Elemente findet es über Rolle und Namen, nicht über Kennungen.
+
+#import "std/wieland.sss".
+#import "std/grafik/software.sss".
+#import "std/ea.sss".
+#import "std/kern.sss".
+#import "std/text.sss".
+
+Anmeldung || schablone
+{
+    name | Textwirt.
+    rundbrief | Bool.
+    tage | D32 = 7,0.
+    gesendet | Bool.
+}
+
+Bauen || (ui | *Wieland; a | *Anmeldung)
+{
+    mit ui/Einzelbild(400,0; 500,0; 1,0; 0,016)
+    {
+        mit ui/Spalte({ /innenabstand = 16,0; /abstand = 8,0; /breite = /Füllen })
+        {
+            ui/Überschrift(»Anmeldung«).
+            fehler | Text = »«.
+            wenn a/name/länge == 0 { fehler = »Bitte ausfüllen«. }
+            mit ui/Formularfeld(»Name«; { /pflicht = wahr; /fehler = fehler }) { ui/Textfeld(»##name«; &a/name). }
+            ui/Kontrollkästchen(»Rundbrief«; &a/rundbrief).
+            ui/Schieberegler(»Tage«; &a/tage; 1,0; 14,0; 1,0).
+            wenn ui/Knopf(»Senden«; { /deaktiviert = a/name/länge == 0 })
+            {
+                a/gesendet = wahr.
+                ui/Meldung(»Anmeldung gesendet«; /Erfolg).
+            }
+        }
+    }
+    für s | ui/ansagen { AusgabeZeile(»vorgelesen: {}«; s/text). }
+}
+
+RolleText || (r | Zugangsrolle) -> Text
+{
+    weiche r
+    {
+        /Fenster => { ergo »Fenster«. }
+        /Überschrift => { ergo »Überschrift«. }
+        /Text => { ergo »Text«. }
+        /Textfeld => { ergo »Textfeld«. }
+        /Kontrollkästchen => { ergo »Kontrollkästchen«. }
+        /Schieberegler => { ergo »Schieberegler«. }
+        /Knopf => { ergo »Knopf«. }
+        sonst => { ergo »anderes«. }
+    }
+}
+
+Vorlesen || (ui | *Wieland)
+{
+    für k | ui/Zugangsbaum()
+    {
+        AusgabeZeile(»  {}: {}{}{}{}{}«; RolleText(k/rolle); k/name; Wenn(k/pflicht; », Pflicht«); Wenn(k/gesperrt; », gesperrt«);
+                     Wenn(k/stellung == /An; », an«); Wenn(k/stellung == /Aus; », aus«)).
+        wenn k/wert/länge > 0 { AusgabeZeile(»      Inhalt: {}«; k/wert). }
+        wenn k/beschreibung/länge > 0 { AusgabeZeile(»      dazu: {}«; k/beschreibung). }
+        weiche k/zahl
+        {
+            /Etwas(z) => { AusgabeZeile(»      {} von {} bis {}«; z/ist; z/klein; z/groß). }
+            /Nichts => {}
+        }
+    }
+}
+
+Wenn || (gilt | Bool; text | Text) -> Text
+{
+    wenn gilt { ergo text. }
+    ergo »«.
+}
+
+##* Die Kennung zu Rolle und Name; 0, wenn es das Element nicht gibt
+Finde || (ui | *Wieland; rolle | Zugangsrolle; name | Text) -> Kennung
+{
+    weiche ui/FindeZugang(rolle; name)
+    {
+        /Etwas(k) => { ergo k/kennung. }
+        /Nichts => { ergo 0. }
+    }
+}
+
+Ausführen || () -> G32
+{
+    einheit | Softwaregrafikeinheit = Softwaregrafikeinheit/Neu().
+    final einheit/Freigeben().
+    satz; sf |= Schriftsatz/Neu(&einheit).
+    wenn sf/IstNio() { ergo 1. }
+    final satz/Freigeben().
+    ui; f |= Wieland/Neu().
+    wenn f/IstNio() { ergo 1. }
+    final ui/Freigeben().
+    ui/SetzeSchriften(&satz).
+    a | Anmeldung = {}.
+    a/name = Textwirt/Neu().
+    final a/name/Freigeben().
+
+    ui/zugang_an = wahr.
+    für 0..2 { Bauen(&ui; &a). }
+    AusgabeZeile(»Am Anfang:«).
+    Vorlesen(&ui).
+
+    ui/WünscheText(Finde(&ui; /Textfeld; »Name«); »Ada Lovelace«).
+    für 0..2 { Bauen(&ui; &a). }
+    ui/LöseAus(Finde(&ui; /Kontrollkästchen; »Rundbrief«)).
+    ui/WünscheZahl(Finde(&ui; /Schieberegler; »Tage«); 10,0).
+    für 0..2 { Bauen(&ui; &a). }
+    AusgabeZeile(»Ausgefüllt:«).
+    Vorlesen(&ui).
+
+    ui/LöseAus(Finde(&ui; /Knopf; »Senden«)).
+    für 0..2 { Bauen(&ui; &a). }
+    wenn a/gesendet { AusgabeZeile(»Gesendet für {}, {} Tage.«; a/name/AlsText(); a/tage). }
+    ergo 0.
+}

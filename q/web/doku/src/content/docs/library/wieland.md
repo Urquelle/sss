@@ -98,9 +98,33 @@ The keyboard reaches everything:
 - **Handles.** Dividers (`Teiler`, docking) take the focus and move with the arrow keys, `Pos1` and `Ende`.
   `Umschalt+Links` and `Umschalt+Rechts` on a header of a `Datenraster` change the column width.
 
-Components report what they are: with `ui/zugang_an = wahr`, `ui/HoleZugang(id)` gives the role and name of a box in this
-frame. Your own component calls `ui/MeldeZugang(id; /Knopf; name)`. `d/beispiel_wieland_tastatur.sss` reads its own
-interface aloud this way. There is no connection to screen readers yet.
+### The interface as data
+
+With `ui/zugang_an = wahr`, `ui/Zugangsbaum()` returns everything the last frame shows: a list of `Zugangsknoten` with
+role, name, value, state and frame, parents before children, the window first. It is built only when you ask for it and is
+valid until the next `BeginneEinzelbild`. Texts and headings appear by themselves.
+
+Find an element by role and name instead of by its identifier, and operate it. The wish takes effect in the next frame:
+
+```sss fragment
+weiche ui/FindeZugang(/Knopf; »Speichern«)
+{
+    /Etwas(k) => { ui/LöseAus(k/kennung). }
+    /Nichts => {}
+}
+```
+
+- `LöseAus` works like a click: not on disabled elements and not below a modal layer.
+- `WünscheZahl(id; zahl)` moves a slider, which still snaps and clamps the number.
+- `WünscheText(id; text)` focuses a text field and replaces its text, as far as the field accepts it.
+- `ui/ansagen` lists what a screen reader should say in this frame. Messages (`Meldung`) are in it once, those of kind
+  `/Gefahr` as `/Dringend`; your own go there with `ui/SageAn(text)`.
+
+Your own component calls `ui/MeldeZugang(id; /Knopf; name)` and, after it, whatever applies: `MeldeWert` (text),
+`MeldeZahl` (number with limits), `MeldeStellung` (on, off, mixed), `MeldeKlappe` (expanded or not). A list that keeps the
+focus on its field names the highlighted entry with `MeldeHervorgehoben`. A password field reports only that it is one (`MeldeGeheim`).
+
+`d/beispiel_wieland_zugang.sss` reads a form aloud and fills it in. There is no connection to screen readers yet.
 
 ## Layout
 

@@ -636,6 +636,7 @@ impl Wieland
         }).
         maler | *dyn Maler = daten.
         ego/MeldeZugang(id; /Textfeld; beschriftung).
+        ego/MeldeWert(id; inhalt).
         k | Kastenstil = {
             /art = /Zeile; /breite = stil/breite; /höhe = /Punkt(lh * D32(zeilen) + 16,0);
             /innen = { /anfang = 10,0; /ende = 10,0; /oben = 8,0; /unten = 8,0 };
@@ -977,6 +978,7 @@ impl Wieland
         inhalt | Text = ego/KopiereText(code/AlsText()).
         rb | D32 = 1,0.
         ego/MeldeZugang(id; /Textfeld; beschriftung).
+        ego/MeldeWert(id; inhalt).
         k | Kastenstil = { /art = /Zeile; /quer = /Mitte; /abstand = 8,0; /kennung = id; /interaktiv = aktiv; /fokussierbar = aktiv }.
         mit ego/Kasten(k)
         {
@@ -1139,6 +1141,7 @@ impl Wieland
                             /radius = t/radius_feld; /erhebung = /Schwebend
                         }
                     }.
+                    ego/MeldeZugang(menü; /Liste; beschriftung).
                     mit ego/Kasten(m)
                     {
                         mit ego/Kennungsbereich(beschriftung)
@@ -1164,6 +1167,8 @@ impl Wieland
                                     ego/Textblatt(b/anzeige; { /größe = t/text_körper; /ellipsis = wahr };
                                                   ego/Farbe(/Vordergrund); { /breite = /Füllen }).
                                 }
+                                ego/MeldeZugang(rid; /Listeneintrag; b/anzeige).
+                                wenn z/markiert == nr { ego/MeldeHervorgehoben(rid). }
                                 wenn ri/geklickt { gewählt = nr. }
                             }
                         }
@@ -1301,6 +1306,7 @@ impl Wieland
             zeichen = MitAlpha(zeichen; 0,5).
         }
         ego/MeldeZugang(id; /Auswahlfeld; beschriftung).
+        ego/MeldeKlappe(id; Zugangsstellung/Von(z/offen)).
         k | Kastenstil = {
             /art = /Zeile; /quer = /Mitte; /breite = stil/breite; /höhe = /Punkt(SteuerHöhe(stil/größe; t));
             /innen = { /anfang = 12,0; /ende = 10,0 }; /abstand = 8,0;
@@ -1334,6 +1340,7 @@ impl Wieland
                             /radius = t/radius_feld; /erhebung = /Schwebend
                         }
                     }.
+                    ego/MeldeZugang(menü; /Liste; beschriftung).
                     mit ego/Kasten(m)
                     {
                         mit ego/Kennungsbereich(beschriftung)
@@ -1376,6 +1383,9 @@ impl Wieland
                                                   ego/Farbe(/Vordergrund); { /breite = /Füllen }).
                                     ego/Abzeichenblatt(AbzeichenAn(stil/abzeichen_optionen; N64(n))).
                                 }
+                                ego/MeldeZugang(rid; /Listeneintrag; b/anzeige).
+                                ego/MeldeStellung(rid; Zugangsstellung/Von(an)).
+                                wenn z/markiert == nr { ego/MeldeHervorgehoben(rid). }
                                 wenn ri/geklickt ∧ N64(n) < gewählt/länge
                                 {
                                     gewählt[N64(n)] = ¬an.

@@ -23,6 +23,11 @@ Das Format orientiert sich an [Keep a Changelog](https://keepachangelog.com/de/1
 - **`std/mathe.sss`: Vektoren mal Zahl (`sss-71y`):** `Vek2`, `Vek3`, `Vek4`, `Mat4` und `Quat` lassen sich mit einer `D32` von beiden Seiten malnehmen und durch sie teilen (`2 * v`, `v * 0,5`, `v : 2`, `v *= 3`), auch in Shadern. Neu ist `Mat4/Skaliere(faktor)` für alle Elemente.
 - **`BytesAlsText` (`sss-cnp9`, `std/ea.sss`):** Das Gegenstück zu `Textbytes` macht aus `[]N8` ohne Kopie einen `Text`. `BytesAlsText(b[a..c])` schneidet einen Teil heraus und prüft in `debug` und `sicher` die Grenzen, anders als `{ /daten = b/daten + a; /länge = c - a }`. Die Standardbibliothek und Wieland schneiden damit Text aus ihren Puffern. Beispiel `d/beispiel_text_laufzeit.sss`.
 
+- **Wieland: Oberfläche als Daten (`sss-h38z.11.1`):** Mit `ui/zugang_an = wahr` liefert `ui/Zugangsbaum()` alles, was zu sehen ist, als Baum mit Rolle, Name, Wert, Stellung und Rahmen.
+  - `ui/FindeZugang(/Knopf; »Speichern«)` findet Elemente über Rolle und Namen; `LöseAus`, `WünscheZahl` und `WünscheText` bedienen sie im nächsten Einzelbild.
+  - Meldungen stehen zum Vorlesen in `ui/ansagen`, eigene Texte mit `ui/SageAn`.
+  - Eigene Komponenten melden mit `MeldeWert`, `MeldeZahl`, `MeldeStellung`, `MeldeKlappe` und `MeldeHervorgehoben`, was zu Rolle und Name dazukommt.
+  - Beispiel `d/beispiel_wieland_zugang.sss`. Eine Anbindung an Bildschirmleser gibt es noch nicht.
 - **Wieland: Hausfarbe, Dichte und Schriftfaktor (`sss-h38z.10`):** Eine `Palettenvorgabe` (`Anwendungsstil/vorgabe`, `ui/palette/SetzeVorgabe`) bleibt beim Wechsel von Modus und Akzent gültig.
   - `akzentfarbe` ersetzt die acht Akzente; Schrift darauf, Tönung, Schalter und Fokus werden daraus errechnet und halten die Kontraste nach WCAG 2.2.
   - `dichte = /Kompakt` macht Zeilen und Steuerelemente niedriger und Schrift einen Punkt kleiner. Eigene Komponenten fragen `ui/Maße()/Zeilenhöhe(…)` und `Schriftgröße(…)`.

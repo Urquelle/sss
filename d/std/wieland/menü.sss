@@ -478,6 +478,7 @@ impl Wieland
             }
         }.
         ego/MeldeSchicht(menü; /Auswahl).
+        ego/MeldeZugang(menü; /Menü; »«).
         ego/anordnung/Öffne(k).
         z/nummer = 0.
         ergo /Etwas({ /ui = ego; /zustand = z; /kennung = menü; /eltern = ort/eltern }).
@@ -681,6 +682,11 @@ impl MenüRahmen
             wenn stil/angehakt { ui/Symbolblatt(/Haken; 14,0; ui/Farbe(/AkzentText)). }
             wenn art == /Untermenü { ui/Symbolblatt(/WinkelRechts; 14,0; neben). }
         }
+        ui/MeldeZugang(rid; /Menüeintrag; b/anzeige).
+        wenn stil/angehakt { ui/MeldeStellung(rid; /An). }
+        wenn art == /Untermenü { ui/MeldeKlappe(rid; Zugangsstellung/Von(z/unter == rid)). }
+        ## im innersten offenen Menü führt die Tastatur; es baut als letztes auf
+        wenn z/markiert == nr { ui/MeldeHervorgehoben(rid). }
         ergo aktiv ∧ (ri/geklickt ∨ z/wahl == nr).
     }
 
@@ -725,6 +731,7 @@ impl Wieland
                              /abzeichen = stil/abzeichen }.
         i | Interaktion = ego/KnopfKern(id; anzeige; ks; { /an = z/offen; /nur_symbol = stil/nur_symbol }).
         ego/MeldeZugang(id; /Menüknopf; b/anzeige).
+        ego/MeldeKlappe(id; Zugangsstellung/Von(z/offen)).
         wenn stil/nur_symbol ∧ ¬z/offen ∧ b/anzeige/länge > 0 { ego/MeldeKurzinfo(id; b/anzeige; i). }
         neu | Bool = unwahr.
         wenn stil/deaktiviert { z/offen = unwahr. }
@@ -1026,7 +1033,26 @@ impl MenüleistenRahmen
                 neu = wahr.
             }
         }
+        ## die Maus wirkt schon beim Drücken; ein Klick ohne Maus kommt von einem Hilfsmittel (`LöseAus`)
+        wenn i/geklickt ∧ ui/eingabe/lösen_links == 0
+        {
+            wenn z/offen == nr + 1
+            {
+                z/offen = 0.
+                z/menü/offen = unwahr.
+            }
+            sonst
+            {
+                z/offen = nr + 1.
+                z/markiert = nr.
+                ui/MenüÖffnen(&z/menü; /Tastatur).
+                neu = wahr.
+            }
+        }
         offen | Bool = z/offen == nr + 1.
+        ui/MeldeZugang(id; /Menüeintrag; b/anzeige).
+        ui/MeldeKlappe(id; Zugangsstellung/Von(offen)).
+        wenn z/tastatur ∧ z/offen == 0 ∧ z/markiert == nr { ui/MeldeHervorgehoben(id). }
         h | D32 = ui/Schweben(id; i/schwebt).
         füllung | Farbe = MitAlpha(ui/Farbe(/Schweben); h).
         wenn offen { füllung = ui/Farbe(/Aktiv). }
@@ -1253,6 +1279,8 @@ impl Wieland
                                     ego/Textblatt(ego/KürzelText(bf/kürzel); { /größe = t/text_sm }; ego/Farbe(/TextGedämpft)).
                                 }
                             }
+                            ego/MeldeZugang(rid; /Listeneintrag; b/anzeige).
+                            wenn nr == z/markiert { ego/MeldeHervorgehoben(rid). }
                             wenn ri/geklickt { gewählt = G32(treffer[N64(n)]). }
                             wenn bewegt ∧ nr == z/markiert { ego/MacheSichtbar(liste_id; rid). }
                         }

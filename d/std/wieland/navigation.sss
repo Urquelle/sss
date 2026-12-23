@@ -774,7 +774,9 @@ impl StatusleistenRahmen
             }
             sonst
             {
-                ui/Fortschrittsbalken(anteil; { /breite = /Punkt(64,0); /höhe = 4,0; /kennung = ui/KennungAus(ego/kennung; »fortschritt«) }).
+                fid | Kennung = ui/KennungAus(ego/kennung; »fortschritt«).
+                ui/Fortschrittsbalken(anteil; { /breite = /Punkt(64,0); /höhe = 4,0; /kennung = fid }).
+                ui/MeldeZugang(fid; /Fortschritt; beschriftung).
             }
         }
     }
@@ -993,6 +995,7 @@ impl Wieland
                         schrift = MitAlpha(schrift; 0,6).
                     }
                     ego/MeldeZugang(tid; /Reiter; b/anzeige).
+                    ego/MeldeStellung(tid; Zugangsstellung/Von(gewählt)).
                     s | Kastenstil = {
                         /art = /Zeile; /quer = /Mitte; /höhe = /Punkt(ego/Maße()/Zeilenhöhe(32,0)); /max_breite = 220,0; /abstand = 6,0;
                         /innen = { /anfang = 10,0; /ende = 6,0 };

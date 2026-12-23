@@ -372,7 +372,11 @@ impl TabellenRahmen
             wenn h > 0,0 { füllung = FarbeMischen(füllung; ui/Farbe(/Schweben); h). }
         }
         wenn stil/gewählt { füllung = ui/Farbe(/AkzentLeise). }
-        wenn ui/zugang_an ∧ aktiv { ui/MeldeZugang(id; /Zeile; MusterText(ui; ego/ui/Sprache()/zeile_nummer; ego/daten_nr)). }
+        wenn ui/zugang_an
+        {
+            ui/MeldeZugang(id; /Zeile; MusterText(ui; ego/ui/Sprache()/zeile_nummer; ego/daten_nr)).
+            wenn aktiv { ui/MeldeStellung(id; Zugangsstellung/Von(stil/gewählt)). }
+        }
         ego/ÖffneZeile(id; aktiv; stil/gewählt; füllung; i).
         ego/winkel = unwahr.
         ergo i/geklickt.
@@ -1394,6 +1398,12 @@ impl DatenrasterRahmen
         wenn h > 0,0 { füllung = FarbeMischen(füllung; ui/Farbe(/Schweben); h). }
         gewählt | Bool = ego/Gewählt(nr).
         wenn gewählt { füllung = ui/Farbe(/AkzentLeise). }
+        wenn ui/zugang_an
+        {
+            ui/MeldeZugang(id; /Zeile; »«).
+            wenn ego/auswahl/länge > 0 { ui/MeldeStellung(id; Zugangsstellung/Von(gewählt)). }
+            wenn G64(nr) == ego/cursor ∧ ego/fokus { ui/MeldeHervorgehoben(id). }
+        }
         rand | Farbe = {}.
         rb | D32 = 0,0.
         wenn G64(nr) == ego/cursor ∧ ego/fokus

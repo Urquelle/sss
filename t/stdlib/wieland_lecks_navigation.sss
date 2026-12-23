@@ -1,7 +1,7 @@
 ## Prüfprogramm (t/stdlib_prüfungen.c): std/wieland, Ausbaustufe 3 (sss-nlc.10)
 ## Speicher: alle Komponenten der Ausbaustufe 3 unter dem Prüfwirt, mit offenen Menüs, Befehlspalette, Aufklappfenster,
 ## Schublade und Tour. Nach dem Anlaufen fordert ein stationäres Einzelbild nichts mehr an, und nach dem Freigeben ist
-## alles zurück (auch der Suchtext der Palette und die Liste »Mehr« der Werkzeugleiste).
+## alles zurück (auch der Suchtext der Palette, die Liste »Mehr« der Werkzeugleiste und der Zugangsbaum).
 
 #import "std/wieland.sss".
 #import "std/fenster.sss".
@@ -129,11 +129,15 @@ LeckPrüfen || ()
         ## danach Schublade und Tour (die Palette bleibt offen und modal darunter)
         w/schublade = wahr.
         w/schritt = 0.
-        für 0..3 Alles(&ui; &w).
+        ## und ein Bildschirmleser hört zu
+        ui/zugang_an = wahr.
+        ui/WünscheText(1; »ein Wunsch, der ins Leere geht«).
+        für 0..3 { Alles(&ui; &w). annahme(ui/Zugangsbaum()/länge > 20). }
         vorher | N64 = 0.
         für i | 0..5
         {
             Alles(&ui; &w).
+            ui/Zugangsbaum().
             wenn i == 2 { vorher = prüfwirt/gesamt_anforderungen. }
         }
         ## alles ist angelaufen: weitere Einzelbilder fordern nichts mehr an
