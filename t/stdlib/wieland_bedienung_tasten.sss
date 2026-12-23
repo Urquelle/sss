@@ -111,6 +111,25 @@ RückgängigPrüfen || (ui | *Wieland)
     PrüfeWahr(t/AlsText() == »a «; »Rückgängig je Wort«).
 }
 
+##* Das Einzelbild zeigt eine Eingabe sofort: Ein weiteres ohne Eingabe zeichnet nichts anderes (sss-h38z.15)
+SofortPrüfen || (ui | *Wieland)
+{
+    t | Textwirt = Textwirt/Neu().
+    final t/Freigeben().
+    t/AnhängenText(»ab«).
+    TextBild(ui; &t).
+    KlickAuf(ui; Fläche(ui; ui/Kennung(»text«))).
+    TextBild(ui; &t).
+    TextBild(ui; &t).
+    leer | N64 = ui/Zeichenliste()/ecken/länge.
+    ui/TextEingabe(99).
+    TextBild(ui; &t; 0,01).
+    PrüfeWahr(ui/Zeichenliste()/ecken/länge == leer + 4; »Buchstabe sofort zu sehen«).
+    Drücke(ui; /Rücktaste).
+    TextBild(ui; &t; 0,01).
+    PrüfeWahr(ui/Zeichenliste()/ecken/länge == leer; »Löschen sofort zu sehen«).
+}
+
 GleichBild || (ui | *Wieland; a | *G32; b | *G32; male | G32 = 1)
 {
     für 0..male
@@ -163,6 +182,7 @@ Ausführen || () -> G32
     final satz/Freigeben().
     Lauf(&satz; ReihenfolgePrüfen).
     Lauf(&satz; RückgängigPrüfen).
+    Lauf(&satz; SofortPrüfen).
     Lauf(&satz; GleichPrüfen).
     #ausgabe 1618
     ergo 0.

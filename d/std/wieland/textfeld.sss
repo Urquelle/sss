@@ -372,6 +372,15 @@ impl Wieland
         ergo wahr.
     }
 
+    ##* Was das Feld zeigt: eine Kopie des Texts oder je Zeichen eines Passworts einen Punkt
+    TextfeldAnzeige || (*ego; inhalt | Text; passwort | Bool) -> Text
+    {
+        wenn ¬passwort { ergo ego/KopiereText(inhalt). }
+        punkte | Textwirt = Textwirt/Neu(&ego/arena).
+        für j | 0..ZeichenZahl(inhalt; inhalt/länge) { punkte/AnhängenText(»•«). }
+        ergo punkte/AlsText().
+    }
+
     ##* Das Byte im Text, in das ein Klick bei der Zeigerstellung fällt
     TextfeldStelle || (*ego; z | *TextfeldZustand; anzeige | Text; text | Text; ts | *Textstil; tid | Kennung;
                        passwort | Bool) -> N64
@@ -648,21 +657,13 @@ impl Wieland
         wenn z/anker > text/länge { z/anker = text/länge. }
         ts | Textstil = ego/MitRichtung({ /größe = SteuerSchrift(stil/größe; t) }).
 
-        ## Zeigen und Mausauswahl. Die Anzeige ist der Text selbst oder Punkte für ein Passwort.
+        ## Zeigen und Mausauswahl
         inhalt | Text = text/AlsText().
-        anzeige | Text = inhalt.
-        wenn stil/passwort
-        {
-            punkte | Textwirt = Textwirt/Neu(&ego/arena).
-            für j | 0..ZeichenZahl(inhalt; inhalt/länge) { punkte/AnhängenText(»•«). }
-            anzeige = punkte/AlsText().
-        }
-        sonst { anzeige = ego/KopiereText(inhalt). }
         wenn aktiv ∧ i/schwebt { ego/SetzeZeiger(/Text). }
         druck | Bool = aktiv ∧ ego/eingabe/drücke_links > 0 ∧ i/schwebt.
         wenn druck ∨ (aktiv ∧ i/gedrückt)
         {
-            p | N64 = ego/TextfeldStelle(z; anzeige; inhalt; &ts; tid; stil/passwort).
+            p | N64 = ego/TextfeldStelle(z; ego/TextfeldAnzeige(inhalt; stil/passwort); inhalt; &ts; tid; stil/passwort).
             z/cursor = p.
             wenn druck ∧ ¬ego/eingabe/umschalt { z/anker = p. }
             z/art = 0.
@@ -679,10 +680,11 @@ impl Wieland
         ## Zwischenablage, Tasten und getippte Zeichen
         ego/TextfeldBearbeite(z; text; { /aktiv = aktiv ∧ i/fokussiert; /passwort = stil/passwort; /max = stil/max_länge; /filter = stil/filter;
                                          /rnl = Schriftsatz/LäuftRnl(text/AlsText(); &ts) }; erg).
-        inhalt = text/AlsText().
 
-        ## Aufbau: ein Rahmen mit dem Textblatt darin
+        ## Aufbau: ein Rahmen mit dem Textblatt darin. Die Anzeige entsteht erst hier, nach den Tasten: sonst zeigte das
+        ## Einzelbild noch den alten Text, bis das nächste Ereignis kommt.
         inhalt = text/AlsText().
+        anzeige | Text = ego/TextfeldAnzeige(inhalt; stil/passwort).
         wenn z/cursor > inhalt/länge { z/cursor = inhalt/länge. }
         wenn z/anker > inhalt/länge { z/anker = inhalt/länge. }
         fokus | Bool = aktiv ∧ i/fokussiert.

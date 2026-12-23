@@ -673,7 +673,7 @@ INTER_GRÖSSE || INTER_NORMAL/länge.
 
 Ausführen || () -> G32
 {
-    annahme(INTER_GRÖSSE == 42800).
+    annahme(INTER_GRÖSSE == 44008).
     ergo 0.
 }
 ```

@@ -46,6 +46,8 @@ Das Format orientiert sich an [Keep a Changelog](https://keepachangelog.com/de/1
   - Beispiel `d/beispiel_reservierte_namen.sss`.
 
 ### Behoben
+- **Wieland: Textfeld zeigt Eingaben sofort (`sss-h38z.15`):** Das einzeilige Textfeld und alles, was darauf aufbaut (Zahlen-, Schlagwort- und Kombifeld), zeichnete nach einer Taste noch einmal den alten Text. Zu sehen war die Änderung erst beim Loslassen der Taste oder beim nächsten Blinken, am deutlichsten beim Löschen mit der Rücktaste.
+- **Wieland: fehlende Buchstaben (`sss-h38z.16`):** `ẞ`, `Ș`, `ț`, `≤`, `≥` und `≠` erschienen als Lücke, in der Festbreitenschrift auch fast alle polnischen, tschechischen, ungarischen und türkischen Buchstaben. Die vier Textschriften sind neu aus den Originalen beschnitten; die bisherigen Zeichen sind unverändert, ein Programm wächst um 9 KiB.
 - **Wieland: Dialoge, Listen und Menüs (`sss-h38z.2`):**
   - Escape schließt nur die oberste Schicht. Bisher schloss es bei offener Liste den Dialog und bei zwei Dialogen den äußeren.
   - Dialog, Schublade und Befehlspalette bekommen beim Öffnen den Fokus und geben ihn beim Schließen zurück. Die Tastatur löst nichts mehr hinter ihnen aus, auch wenn ein Dialog keinen Halt hat.
