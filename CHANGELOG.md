@@ -6,6 +6,8 @@ Das Format orientiert sich an [Keep a Changelog](https://keepachangelog.com/de/1
 
 ## [Unveröffentlicht]
 
+## [0.59.0] - 2026-12-23
+
 ### Hinzugefügt
 - **Wieland: Richtext-Editor, der HTML liest und schreibt (`sss-gx1r`, `k/wieland.md` 17):** `ui/Richtexteditor(»…«; &html)` bearbeitet Text so, wie er aussieht (WYSIWYG): Überschriften, Listen, Zitate, Quelltext, Ausrichtung, Auszeichnungen, Farben und Verweise, mit Werkzeugleiste, Kürzeln, Rückgängig und einer HTML-Ansicht.
   - `Richtext` ist das Modell dahinter und geht auch ohne Oberfläche, etwa um fremdes HTML aufzuräumen. Bilder und Tabellen kennt es nicht.
