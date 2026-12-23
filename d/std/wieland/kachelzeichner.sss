@@ -11,22 +11,29 @@
 ##     status | Fehler = kz/Zeichne(&ui/zeichenliste; ziel; hintergrund; /Etwas(satz)).
 ##     wenn kz/Geändert() { … zeigen … }
 ##
-## Schnell ist er aus drei Gründen:
+## Schnell ist er aus vier Gründen:
 ##
 ## - Das Ziel zerfällt in Kacheln aus 64 × 64 Pixeln. Je Kachel entsteht ein Streuwert über alles, was sie berührt; nur
 ##   Kacheln, deren Streuwert sich seit dem letzten Aufruf geändert hat, werden neu gemalt.
 ## - In einer Kachel entfällt, was eine deckende Fläche darüber ganz verdeckt.
 ## - Jede Pixelzeile einer Form zerfällt in einen gleichfarbigen Lauf und die Ränder; nur die Ränder rechnen mit dem
 ##   Abstandsfeld.
+## - Viele Kacheln auf einmal malen mehrere Fäden (`fäden`); im Browser bleibt es bei einem.
 
 #import "std/grafik/software.sss".
 #lade "zeichnen.sss"
 #lade "text.sss"
 #lade "grafikzeichner.sss"
 #import "std/kern.sss".
+#import "std/speicher.sss".
+KachelAtomar || #import "std/atomar.sss".
 
 ##* Kantenlänge einer Kachel in Pixeln
 KACHEL_SEITE || 64.
+
+## Mehr Fäden malen nie zugleich, und unter so vielen Kacheln lohnt es nicht, sie zu wecken
+KACHEL_FÄDEN || 8.
+KACHEL_FÄDEN_AB || 8.
 
 ## Die Tabelle der Fehlerfunktion reicht von -KACHEL_ERF_ENDE bis KACHEL_ERF_ENDE; dahinter ist sie -1 oder 1. Der nächste
 ## Eintrag genügt: er liegt höchstens 0,0011 daneben, ein Viertel einer Farbstufe.
@@ -114,6 +121,30 @@ KachelForm || schablone
     befehl     | *KachelBefehl.
 }
 
+## Womit ein Faden malt; alles Übrige am Zeichner ist beim Malen nur zu lesen
+KachelPinsel || schablone
+{
+    zeichner  | *WielandKachelzeichner.
+    ##* Eine Zeile in `muster_farbe`: deckende Läufe werden daraus kopiert
+    muster    | [64]Farbe.
+    muster_farbe | Farbe.
+    ##* Der Verlauf eines Schattens je Spalte der Kachel, soweit schon gerechnet
+    verlauf    | [64]D32.
+    verlauf_da | [64]Bool.
+}
+
+## Was beim Malen eines Einzelbilds für alle Fäden gleich ist
+KachelAuftrag || schablone
+{
+    zeichner    | *WielandKachelzeichner.
+    liste       | *Zeichenliste.
+    pixel       | []Farbe.
+    breite, höhe | G64.
+    hintergrund | Farbe.
+    ##* Die nächste Kachel, die noch keiner genommen hat (atomar)
+    nächste     | N64.
+}
+
 ##* Zeichnet Zeichenlisten auf dem Rechner und malt dabei nur Kacheln neu, die sich geändert haben
 WielandKachelzeichner || schablone
 {
@@ -128,12 +159,10 @@ WielandKachelzeichner || schablone
     erf       | Liste[D32].
     ##* Bayer-Schwellen 0..1, zeilenweise
     bayer     | [64]D32.
-    ##* Eine Zeile in `muster_farbe`: deckende Läufe werden daraus kopiert
-    muster    | [64]Farbe.
-    muster_farbe | Farbe.
-    ##* Der Verlauf eines Schattens je Spalte der Kachel, soweit schon gerechnet
-    verlauf    | [64]D32.
-    verlauf_da | [64]Bool.
+    ##* Höchstens so viele Fäden malen zugleich: 1 nur der Aufrufer, 0 nach der Zahl der Prozessoren
+    fäden     | N64.
+    ##* Die Arbeiter, sobald sie das erste Mal gebraucht wurden
+    mannschaft | Option[*KachelMannschaft].
     spalten, zeilen | N64.
     ##* Das Ziel des vorigen Aufrufs und sein Stand danach; hat es seither jemand anders geändert, gilt nichts mehr
     ziel      | Texturkennung.
@@ -351,7 +380,7 @@ KachelZiel || schablone
     x0, y0, x1, y1 | G64.
 }
 
-impl WielandKachelzeichner
+impl KachelPinsel
 {
     ## Füllt `anzahl` Pixel (höchstens KACHEL_SEITE) ab `stelle` mit einer deckenden Farbe
     Fülle || (*ego; z | *KachelZiel; stelle | G64; anzahl | G64; farbe | Farbe)
@@ -395,10 +424,27 @@ impl WielandKachelzeichner
         für i | N64(stelle)..N64(stelle + anzahl) { KachelMischeBytes(&z/pixel[i]; r8; g8; b8; a8). }
     }
 
+    ## Malt die Kachel `nr` ganz: den Grund und alle ihre Formen in Zeichenreihenfolge
+    MaleKachel || (*ego; auftrag | *KachelAuftrag; nr | N64)
+    {
+        zeichner | *WielandKachelzeichner = ego/zeichner.
+        k | *KachelZustand = &zeichner/kacheln[nr].
+        z | KachelZiel = { /pixel = auftrag/pixel; /breite = auftrag/breite }.
+        KachelFläche(&z; nr; zeichner/spalten; auftrag/breite; auftrag/höhe).
+        wenn ¬k/verdeckt
+        {
+            für y | z/y0..z/y1 { ego/Fülle(&z; y * z/breite + z/x0; z/x1 - z/x0; auftrag/hintergrund). }
+        }
+        für v | k/anfang..k/anfang + k/anzahl
+        {
+            ego/MaleStück(&z; auftrag/liste; &zeichner/stücke[N64(zeichner/verweise[v])]).
+        }
+    }
+
     ## Malt eine Form in die Kachel `z`
     MaleStück || (*ego; z | *KachelZiel; liste | *Zeichenliste; s | *KachelStück)
     {
-        befehl | *KachelBefehl = &ego/befehle[s/befehl].
+        befehl | *KachelBefehl = &ego/zeichner/befehle[s/befehl].
         a | *ZeichenEcke = &liste/ecken[N64(liste/indizes[s/erster])].
         b | *ZeichenEcke = &liste/ecken[N64(liste/indizes[s/erster + 1])].
         c | *ZeichenEcke = &liste/ecken[N64(liste/indizes[s/erster + 2])].
@@ -469,7 +515,7 @@ impl WielandKachelzeichner
 
         ## Abgerundetes Rechteck: Zwischen den Rundungen läuft in jeder Zeile dieselbe Spanne in der Füllfarbe
         einzug | D32 = Max(a/rand; 0,0) + 0,5.
-        ab; ende |= WielandKachelzeichner/Mitte(f; f/wert[KACHEL_LX] + (D32(von_x) + 0,5 - links) * f/je_x[KACHEL_LX];
+        ab; ende |= KachelPinsel/Mitte(f; f/wert[KACHEL_LX] + (D32(von_x) + 0,5 - links) * f/je_x[KACHEL_LX];
                                                f/hb - einzug; von_x; bis_x).
         gerade_bis | D32 = f/hh - einzug - f/r_max.
         für y | von_y..bis_y
@@ -623,7 +669,7 @@ impl WielandKachelzeichner
             tiefe | D32 = Min(f/hh - ay; Max(rand; 0,0) + 0,5).
             einzug | D32 = Max(tiefe; 0,0).
             wenn ay > f/hh - f/r_max { einzug = Max(einzug; f/r_max). }
-            ab =; ende = WielandKachelzeichner/Mitte(f; lx; f/hb - einzug; von; bis).
+            ab =; ende = KachelPinsel/Mitte(f; lx; f/hb - einzug; von; bis).
         }
         zeile | G64 = y * z/breite.
         x | G64 = von.
@@ -710,9 +756,9 @@ impl WielandKachelzeichner
         }
 
         ## Weit genug innen ist die Fehlerfunktion an beiden Seiten 1; an breiten Formen auch immer an der fernen Seite
-        ab; ende |= WielandKachelzeichner/Mitte(f; lx; schmalste - 4,5 * sigma; von; bis).
+        ab; ende |= KachelPinsel/Mitte(f; lx; schmalste - 4,5 * sigma; von; bis).
         breit | Bool = schmalste * s >= 3,2.
-        erf | []D32 = ego/erf/Sicht().
+        erf | []D32 = ego/zeichner/erf/Sicht().
         zeile | G64 = y * z/breite.
         faktor | D32 = summe * f/fa * 255,0.
         ## Für die Zeilen an den Rundungen: die Kanten schon als Stellen der Tabelle
@@ -835,7 +881,7 @@ impl WielandKachelzeichner
         wenn ¬f/gerade ∨ ay > f/hh - einzug { ergo bis; bis. }
         grenze | D32 = f/hb - einzug.
         wenn ay > f/hh - einzug - f/r_max { grenze -= f/r_max. }
-        ab; ende |= WielandKachelzeichner/Mitte(f; lx; grenze; von; bis).
+        ab; ende |= KachelPinsel/Mitte(f; lx; grenze; von; bis).
         ergo ab; ende.
     }
 
@@ -856,7 +902,7 @@ impl WielandKachelzeichner
             ## Die Stelle im Muster; der Zuschlag hält sie auch links und oberhalb des Ursprungs positiv
             i | N64 = N64(Boden(u + n * f/je_x[KACHEL_U]) + 1048576,0).
             j | N64 = N64(Boden(v + n * f/je_x[KACHEL_V]) + 1048576,0).
-            schwelle | D32 = ego/bayer[(j - ((j |> 3) <| 3)) * 8 + (i - ((i |> 3) <| 3))].
+            schwelle | D32 = ego/zeichner/bayer[(j - ((j |> 3) <| 3)) * 8 + (i - ((i |> 3) <| 3))].
             wenn ¬(dichte + n * f/je_x[KACHEL_RAND] > schwelle) { weiter. }
             a | D32 = f/fa.
             wenn x < ab ∨ x >= ende
@@ -939,6 +985,134 @@ impl WielandKachelzeichner
 }
 
 ## ---------------------------------------------------------------------------
+## Mehrere Fäden
+## ---------------------------------------------------------------------------
+
+## Malt Kacheln, bis keine mehr übrig ist; jede nimmt genau ein Faden
+KachelnMalen || (auftrag | *KachelAuftrag)
+{
+    kacheln | []KachelZustand = auftrag/zeichner/kacheln/Sicht().
+    pinsel | KachelPinsel = { /zeichner = auftrag/zeichner }.
+    solange wahr
+    {
+        nr |= KachelAtomar/Addieren(&auftrag/nächste; 1).
+        wenn nr >= kacheln/länge { ergo. }
+        wenn kacheln[nr]/malen { pinsel/MaleKachel(auftrag; nr). }
+    }
+}
+
+#wenn BETRIEBSSYSTEM == /Web
+{
+    KachelMannschaft || schablone { }
+
+    ## Im Browser gibt es nur einen Faden
+    KachelnGemeinsamMalen || (auftrag | *KachelAuftrag) -> Bool { ergo unwahr. }
+
+    KachelMannschaftBeenden || (z | *WielandKachelzeichner) { }
+}
+sonst
+{
+    KachelParallel || #import "std/parallel.sss".
+
+    ## Die Aufgabe aller Arbeiter; `/Nichts` zwischen zwei Einzelbildern
+    KachelHelfer || schablone
+    {
+        auftrag | Option[*KachelAuftrag].
+    }
+
+    impl KachelParallel/Aufgabe für KachelHelfer
+    {
+        Erledige || (*ego)
+        {
+            weiche ego/auftrag
+            {
+                /Etwas(a) => { KachelnMalen(a). }
+                /Nichts   => {}
+            }
+        }
+    }
+
+    ## Die Arbeiter warten zwischen zwei Einzelbildern; der Pool darf nicht umziehen und liegt deshalb für sich
+    KachelMannschaft || schablone
+    {
+        pool   | KachelParallel/Pool.
+        fäden  | [7]KachelParallel/Faden.
+        helfer | KachelHelfer.
+        anzahl | N64.
+    }
+
+    ## Startet die Arbeiter beim ersten Mal; ohne Speicher oder Fäden malt der Aufrufer allein
+    KachelMannschaftHolen || (z | *WielandKachelzeichner) -> Option[*KachelMannschaft]
+    {
+        weiche z/mannschaft
+        {
+            /Etwas(m) => { ergo /Etwas(m). }
+            /Nichts   => {}
+        }
+        zugleich | N64 = z/fäden.
+        wenn zugleich == 0 { zugleich = N64(KachelParallel/ProzessorAnzahl()). }
+        zugleich = Min(zugleich; KACHEL_FÄDEN).
+        wenn zugleich <= 1 { ergo /Nichts. }
+        neu; status |= Anfordern(KachelMannschaft; z/wirt).
+        wenn status/IstNio() { ergo /Nichts. }
+        weiche neu
+        {
+            /Etwas(m) =>
+            {
+                *m = {}.
+                m/anzahl = zugleich - 1.
+                gestartet | Fehler = m/pool/Starten(m/fäden[..m/anzahl]).
+                wenn gestartet/IstNio()
+                {
+                    ## nicht noch einmal versuchen
+                    z/fäden = 1.
+                    Freigeben(m; z/wirt).
+                    ergo /Nichts.
+                }
+                z/mannschaft = /Etwas(m).
+                ergo /Etwas(m).
+            }
+            /Nichts => {}
+        }
+        ergo /Nichts.
+    }
+
+    ## Malt alle Kacheln mit den Arbeitern; `unwahr`, wenn es keine gibt (dann ist nichts gemalt)
+    KachelnGemeinsamMalen || (auftrag | *KachelAuftrag) -> Bool
+    {
+        z | *WielandKachelzeichner = auftrag/zeichner.
+        weiche KachelMannschaftHolen(z)
+        {
+            /Nichts   => { ergo unwahr. }
+            /Etwas(m) =>
+            {
+                m/helfer/auftrag = /Etwas(auftrag).
+                ## nicht mehr Helfer, als es Kacheln für sie gibt
+                für i | 0..Min(m/anzahl; z/gemalt - 1) { m/pool/Einreihen(&m/helfer). }
+                KachelnMalen(auftrag).
+                m/pool/Warten().
+                m/helfer/auftrag = /Nichts.
+            }
+        }
+        ergo wahr.
+    }
+
+    KachelMannschaftBeenden || (z | *WielandKachelzeichner)
+    {
+        weiche z/mannschaft
+        {
+            /Etwas(m) =>
+            {
+                m/pool/Beenden().
+                Freigeben(m; z/wirt).
+            }
+            /Nichts => {}
+        }
+        z/mannschaft = /Nichts.
+    }
+}
+
+## ---------------------------------------------------------------------------
 ## Kacheln vergleichen und verteilen
 ## ---------------------------------------------------------------------------
 
@@ -957,7 +1131,7 @@ impl WielandKachelzeichner
     ##* `einheit` hält Ziel und Texturen und muss länger leben als der Zeichner. Fehler: `KeinSpeicher`; dann ist nichts belegt
     Neu || (einheit | *Softwaregrafikeinheit; wirt | *dyn Speicherwirt = umgebung/speicherwirt) -> (Ego; Fehler)
     {
-        neu | Ego = { /einheit = einheit; /wirt = wirt }.
+        neu | Ego = { /einheit = einheit; /wirt = wirt; /mannschaft = /Nichts }.
         neu/kacheln = Liste[KachelZustand]/Neu(wirt).
         neu/stücke = Liste[KachelStück]/Neu(wirt).
         neu/befehle = Liste[KachelBefehl]/Neu(wirt).
@@ -1025,9 +1199,7 @@ impl WielandKachelzeichner
         ego/Sammeln(liste; ziel; breite; höhe) oder_ergo.
         ego/Verteilen(liste; breite; höhe; alles) oder_ergo.
 
-        z | KachelZiel = { /pixel = bild/Pixel(); /breite = breite }.
-        verweise | []N32 = ego/verweise/Sicht().
-        stücke | []KachelStück = ego/stücke/Sicht().
+        z | KachelZiel = {}.
         kacheln | []KachelZustand = ego/kacheln/Sicht().
         x0 | N64 = N64/MAX.
         y0 | N64 = N64/MAX.
@@ -1039,16 +1211,20 @@ impl WielandKachelzeichner
             k/alt = k/neu.
             wenn ¬k/malen { weiter. }
             KachelFläche(&z; i; ego/spalten; breite; höhe).
-            wenn ¬k/verdeckt
-            {
-                für y | z/y0..z/y1 { ego/Fülle(&z; y * breite + z/x0; z/x1 - z/x0; hintergrund). }
-            }
-            für v | k/anfang..k/anfang + k/anzahl { ego/MaleStück(&z; liste; &stücke[N64(verweise[v])]). }
             ego/gemalt += 1.
             wenn N64(z/x0) < x0 { x0 = N64(z/x0). }
             wenn N64(z/y0) < y0 { y0 = N64(z/y0). }
             wenn N64(z/x1) > x1 { x1 = N64(z/x1). }
             wenn N64(z/y1) > y1 { y1 = N64(z/y1). }
+        }
+        wenn ego/gemalt > 0
+        {
+            auftrag | KachelAuftrag = {
+                /zeichner = ego; /liste = liste; /pixel = bild/Pixel(); /breite = breite; /höhe = höhe; /hintergrund = hintergrund
+            }.
+            geholfen | Bool = unwahr.
+            wenn ego/gemalt >= KACHEL_FÄDEN_AB ∧ ego/fäden != 1 { geholfen = KachelnGemeinsamMalen(&auftrag). }
+            wenn ¬geholfen { KachelnMalen(&auftrag). }
         }
         ego/ziel_stand = einheit/TexturStand(ziel; 0; 0; bild/breite; bild/höhe).
         wenn ego/gemalt > 0
@@ -1301,6 +1477,7 @@ impl MitFreigabe für WielandKachelzeichner
         ego/befehle/Freigeben().
         ego/verweise/Freigeben().
         ego/erf/Freigeben().
+        KachelMannschaftBeenden(ego).
         ego/gültig = unwahr.
     }
 }

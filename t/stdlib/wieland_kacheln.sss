@@ -333,6 +333,56 @@ SpeicherPrüfen || ()
     annahme(befund == /InOrdnung).
 }
 
+##* Malt dieselben Listen mit einem und mit vier Fäden; `vier` darf auch mit weniger Kacheln und nach dem Verwerfen malen
+FädenPrüfen || ()
+{
+    prüfwirt | Prüfwirt = Prüfwirt/Neu(umgebung/speicherwirt).
+    mit umgebung/speicherwirt = &prüfwirt
+    {
+        einheit | Softwaregrafikeinheit = Softwaregrafikeinheit/Neu(&prüfwirt).
+        satz; f |= Schriftsatz/Neu(&einheit; &prüfwirt).
+        annahme(f == /KeinFehler).
+        eins; g |= WielandKachelzeichner/Neu(&einheit; &prüfwirt).
+        vier; h |= WielandKachelzeichner/Neu(&einheit; &prüfwirt).
+        annahme(g == /KeinFehler ∧ h == /KeinFehler).
+        eins/fäden = 1.
+        vier/fäden = 4.
+        za; i |= einheit/ErstelleTextur(/Rgba8; KBREITE; KHÖHE).
+        zb; k |= einheit/ErstelleTextur(/Rgba8; KBREITE; KHÖHE).
+        annahme(i == /KeinFehler ∧ k == /KeinFehler).
+        liste | Zeichner = {}.
+        liste/liste = Zeichenliste/Neu(&prüfwirt).
+        für bild | 0..2
+        {
+            liste/Beginne(D32(KBREITE); D32(KHÖHE); 1,0).
+            v | D32 = D32(bild) * 7,0.
+            liste/Schatten({ /x = 20 + v; /y = 20; /breite = 150; /höhe = 90 }; 12; 14; F(0; 0; 0; 120)).
+            liste/RundRechteck({ /x = 20 + v; /y = 20; /breite = 150; /höhe = 90 }; 12,0; F(250; 240; 230)).
+            für n | 0..6
+            {
+                liste/RundRechteck({ /x = D32(n) * 21 + v; /y = D32(n) * 15; /breite = 30; /höhe = 22 }; 6,0; F(N8(n * 20); 90; 200; 180)).
+            }
+            wenn bild == 1 { vier/Verwerfen(). }
+            a | Fehler = eins/Zeichne(&liste/liste; za; F(255; 255; 255)).
+            b | Fehler = vier/Zeichne(&liste/liste; zb; F(255; 255; 255)).
+            annahme(a == /KeinFehler ∧ b == /KeinFehler).
+            x | []Farbe = einheit/TexturBild(za)/Pixel().
+            y | []Farbe = einheit/TexturBild(zb)/Pixel().
+            annahme(SpeicherVergleichen(AlsBytes(x)/daten; AlsBytes(y)/daten; x/länge * 4) == 0).
+        }
+        geholfen | Bool = unwahr.
+        weiche vier/mannschaft { /Etwas(*) => { geholfen = wahr. } /Nichts => {} }
+        annahme(geholfen).
+        liste/Freigeben().
+        eins/Freigeben().
+        vier/Freigeben().
+        satz/Freigeben().
+        einheit/Freigeben().
+    }
+    befund | Prüfergebnis = prüfwirt/Prüfen().
+    annahme(befund == /InOrdnung).
+}
+
 Ausführen || () -> G32
 {
     VergleichPrüfen(unwahr; 1,0).
@@ -342,6 +392,7 @@ Ausführen || () -> G32
     VerdecktPrüfen().
     StandPrüfen().
     SpeicherPrüfen().
+    FädenPrüfen().
     #ausgabe 1618
     ergo 0.
 }
