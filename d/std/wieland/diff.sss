@@ -746,6 +746,10 @@ MdSeg || schablone
     stil | N8.
     link | G32.
     code_anfang | Bool.
+    ## Leerraum: am Zeilenanfang fällt er weg
+    leer | Bool.
+    ## Vom Umbruch: gehört zu keiner Zeile (weggefallener Leerraum, erzwungener Umbruch)
+    verborgen | Bool.
 }
 
 MdInline || schablone
@@ -913,11 +917,77 @@ MdAbsatzInhalt || schablone
     satz | *Schriftsatz.
     segmente | []MdSeg.
     n_seg | N64.
-    zeilen | N32.
     rolle_normal, rolle_fett | Schriftrolle.
     größe, mono_größe, lh, code_pad, skalierung | D32.
     fg, link_farbe, code_bg | Farbe.
     schweb_link | G32.
+}
+
+##* Verteilt die Segmente auf Zeilen von `breite` Punkten (setzt `x`, `zeile`, `verborgen`) und liefert die Zeilenzahl
+MdUmbrechen || (segmente | []MdSeg; breite | D32) -> N32
+{
+    ## Zwei Hundertstel Spiel: die natürliche Breite kommt gerundet aus der Anordnung zurück
+    grenze | D32 = breite + 0,02.
+    x | D32 = 0,0.
+    zeile | N32 = 0.
+    für k | 0..segmente/länge
+    {
+        sg | *MdSeg = &segmente[k].
+        sg/verborgen = unwahr.
+        wenn sg/stil == MD_BRUCH
+        {
+            sg/verborgen = wahr.
+            zeile += 1.
+            x = 0,0.
+            weiter.
+        }
+        wenn x > 0,0 ∧ x + sg/breite > grenze ∧ ¬sg/leer
+        {
+            zeile += 1.
+            x = 0,0.
+        }
+        wenn x == 0,0 ∧ sg/leer { sg/verborgen = wahr. weiter. }
+        sg/x = x.
+        sg/zeile = zeile.
+        x += sg/breite.
+    }
+    ergo zeile + 1.
+}
+
+impl Inhaltsmesser für MdAbsatzInhalt
+{
+    ##* Die längste Zeile ohne Umbruch an Wortgrenzen
+    Breite || (*ego) -> (bevorzugt | D32 = 0,0; kleinste | D32 = 0,0)
+    {
+        größte | D32 = 0,0.
+        x | D32 = 0,0.
+        für k | 0..ego/n_seg
+        {
+            sg | *MdSeg = &ego/segmente[k].
+            wenn sg/stil == MD_BRUCH { x = 0,0. weiter. }
+            wenn x == 0,0 ∧ sg/leer { weiter. }
+            x += sg/breite.
+            wenn ¬sg/leer { größte = Max(größte; x). }
+        }
+        ergo bevorzugt = größte; kleinste = Min(größte; ego/größe * 2,5).
+    }
+
+    Höhe || (*ego; breite | D32) -> D32
+    {
+        ergo D32(MdUmbrechen(ego/segmente[0..ego/n_seg]; breite)) * ego/lh.
+    }
+}
+
+##* Wünscht dem Behälter eine Breite, ohne selbst Platz zu brauchen
+MdBreitenwunsch || schablone
+{
+    breite | D32.
+}
+
+impl Inhaltsmesser für MdBreitenwunsch
+{
+    Breite || (*ego) -> (bevorzugt | D32 = 0,0; kleinste | D32 = 0,0) { ergo bevorzugt = ego/breite; kleinste = 0,0. }
+    Höhe   || (*ego; breite | D32) -> D32 { ergo 0,0. }
 }
 
 impl Maler für MdAbsatzInhalt
@@ -928,6 +998,7 @@ impl Maler für MdAbsatzInhalt
         für k | 0..ego/n_seg
         {
             sg | MdSeg = ego/segmente[k].
+            wenn sg/verborgen { weiter. }
             top | D32 = rechteck/y + D32(sg/zeile) * ego/lh.
             x | D32 = rechteck/x + sg/x.
             ist_code | Bool = (sg/stil : MD_CODE) % 2 == 1.
@@ -1024,7 +1095,7 @@ MdIstTabellenTrenner || (s | Text; a | N64; e | N64) -> Bool
 impl Wieland
 {
     ## Baut einen umbrochenen Inline-Absatz als einzelnen gemalten Knoten + Link-Treffer
-    MdAbsatz || (*ego; basis | Kennung; seq | *N32; text | Text; breite | D32; größe | D32;
+    MdAbsatz || (*ego; basis | Kennung; seq | *N32; text | Text; größe | D32;
                  rolle_normal | Schriftrolle; rolle_fett | Schriftrolle; lh_faktor | D32;
                  fg | Farbe; strömend | Bool; erg | *MarkdownErgebnis)
     {
@@ -1033,22 +1104,30 @@ impl Wieland
         mono_g | D32 = größe * 0,92.
         lh | D32 = größe * lh_faktor.
         pad | D32 = 4,0.
-        max_b | D32 = Max(breite; 80,0).
 
-        ## Wort-Umbruch über gemischte Stile in der Einzelbild-Arena
-        max_seg | N64 = in/n_läufe * 4 + 32.
+        ## Höchstens jedes Zeichen ein eigenes Segment; gezählt wird genau, damit auch lange Absätze ganz erscheinen
+        max_seg | N64 = 0.
+        für r | 0..in/n_läufe
+        {
+            lt | Text = in/läufe[r]/text.
+            wenn lt/länge == 0 { max_seg += 1. }
+            für j | 0..lt/länge
+            {
+                wenn j == 0 { max_seg += 1. weiter. }
+                wenn MdIstLeer(lt/daten[j]) != MdIstLeer(lt/daten[j - 1]) { max_seg += 1. }
+            }
+        }
         segs; * |= FeldAnfordern(MdSeg; max_seg; &ego/arena).
         ns | N64 = 0.
-        cx | D32 = 0,0.
-        zeile | N32 = 0.
 
+        ## Wortweise in Segmente gemischter Stile zerlegen; auf Zeilen verteilt sie `MdUmbrechen`
         für r | 0..in/n_läufe
         {
             lf | MdLauf = in/läufe[r].
             wenn lf/stil == MD_BRUCH
             {
-                zeile += 1.
-                cx = 0,0.
+                segs[ns] = { /stil = MD_BRUCH; /link = -1 }.
+                ns += 1.
                 weiter.
             }
             ist_code | Bool = (lf/stil : MD_CODE) % 2 == 1.
@@ -1057,47 +1136,25 @@ impl Wieland
             wenn ist_code { ts = { /rolle = /Festbreite; /größe = mono_g }. }
             sonst wenn ist_fett { ts/rolle = rolle_fett. }
 
-            ## Wortweise in Segmente aufteilen
             j | N64 = 0.
             tl | N64 = lf/text/länge.
             solange j < tl
             {
                 st | N64 = j.
-                wenn MdIstLeer(lf/text/daten[j])
-                {
-                    solange j < tl ∧ MdIstLeer(lf/text/daten[j]) { j += 1. }
-                }
-                sonst
-                {
-                    solange j < tl ∧ ¬MdIstLeer(lf/text/daten[j]) { j += 1. }
-                }
+                leer | Bool = MdIstLeer(lf/text/daten[j]).
+                solange j < tl ∧ MdIstLeer(lf/text/daten[j]) == leer { j += 1. }
                 wort | Text = lf/text/Teiltext(st; j).
                 w; * |= sk/Maß(wort; &ts; ego/skalierung).
-                extra | D32 = 0,0.
                 anf_code | Bool = ist_code ∧ st == 0.
-                wenn anf_code { extra += pad. }
-                wenn ist_code ∧ j == tl { extra += pad. }
-                ges_w | D32 = w + extra.
-
-                wenn cx > 0,0 ∧ cx + ges_w > max_b ∧ ¬MdIstLeer(wort/daten[0])
-                {
-                    zeile += 1.
-                    cx = 0,0.
-                }
-                wenn cx == 0,0 ∧ MdIstLeer(wort/daten[0]) ∧ ¬ist_code { weiter. }
-                wenn ns < max_seg
-                {
-                    segs[ns] = {
-                        /text = wort; /x = cx; /breite = ges_w; /zeile = zeile;
-                        /stil = lf/stil; /link = lf/link; /code_anfang = anf_code
-                    }.
-                    ns += 1.
-                }
-                cx += ges_w.
+                wenn anf_code { w += pad. }
+                wenn ist_code ∧ j == tl { w += pad. }
+                segs[ns] = {
+                    /text = wort; /breite = w; /stil = lf/stil; /link = lf/link; /code_anfang = anf_code;
+                    /leer = leer ∧ ¬ist_code
+                }.
+                ns += 1.
             }
         }
-        zeilen_n | N32 = zeile + 1.
-        höhe | D32 = D32(zeilen_n) * lh.
 
         *seq += 1.
         aid | Kennung = KennungNr(basis; N64(*seq) + 10000).
@@ -1109,12 +1166,14 @@ impl Wieland
             {
                 wenn i/schwebt ∨ i/geklickt
                 {
+                    ## getroffen wird, was im vorigen Einzelbild zu sehen war
+                    MdUmbrechen(segs[0..ns]; ar/breite).
                     lx | D32 = ego/MausX() - ar/x.
                     ly | D32 = ego/MausY() - ar/y.
                     für k | 0..ns
                     {
                         sg | MdSeg = segs[k].
-                        wenn sg/link < 0 { weiter. }
+                        wenn sg/link < 0 ∨ sg/verborgen { weiter. }
                         sy | D32 = D32(sg/zeile) * lh.
                         wenn lx >= sg/x ∧ lx <= sg/x + sg/breite ∧ ly >= sy ∧ ly <= sy + lh
                         {
@@ -1133,17 +1192,15 @@ impl Wieland
         }
 
         maler_daten | *MdAbsatzInhalt = Bilddaten(ego; MdAbsatzInhalt; {
-            /satz = sk; /segmente = segs; /n_seg = ns; /zeilen = zeilen_n;
+            /satz = sk; /segmente = segs; /n_seg = ns;
             /rolle_normal = rolle_normal; /rolle_fett = rolle_fett;
             /größe = größe; /mono_größe = mono_g; /lh = lh; /code_pad = pad;
             /skalierung = ego/skalierung; /fg = fg; /link_farbe = ego/Farbe(/Akzent);
             /code_bg = MitAlpha(ego/Farbe(/Vordergrund); 0,08); /schweb_link = schweb_link
         }).
         maler | *dyn Maler = maler_daten.
-        ego/Blatt({
-            /breite = /Füllen; /höhe = /Punkt(höhe); /kennung = aid;
-            /interaktiv = in/n_links > 0; /maler = /Etwas(maler)
-        }).
+        messer | *dyn Inhaltsmesser = maler_daten.
+        ego/Blatt({ /breite = /Füllen; /kennung = aid; /interaktiv = in/n_links > 0; /maler = /Etwas(maler) }; /Etwas(messer)).
     }
 
     ##* Rendert eine CommonMark-/GFM-Untermenge direkt als native Wieland-Knoten (Überschriften, Absätze,
@@ -1157,13 +1214,6 @@ impl Wieland
         abstand | D32 = 10,0.
         lh_f | D32 = 1,55.
         wenn stil/kompakt { abstand = 6,0. lh_f = 1,45. }
-
-        breite | D32 = 540,0.
-        weiche ego/Vorbild(id)
-        {
-            /Etwas(r) => { wenn r/breite > 40,0 { breite = r/breite. } }
-            /Nichts => {}
-        }
 
         s | Text = ego/KopiereText(markdown).
         seq | N32 = 0.
@@ -1228,7 +1278,7 @@ impl Wieland
                         wenn stufe == 1 { hg = größe * 1,85. }
                         sonst wenn stufe == 2 { hg = größe * 1,45. }
                         sonst wenn stufe == 3 { hg = größe * 1,22. }
-                        ego/MdAbsatz(id; &seq; s/Teiltext(ta; e); breite; hg; /Anzeige; /Anzeige; 1,3;
+                        ego/MdAbsatz(id; &seq; s/Teiltext(ta; e); hg; /Anzeige; /Anzeige; 1,3;
                                      ego/Farbe(/Vordergrund); stil/strömend; &erg).
                         wenn stufe <= 2
                         {
@@ -1271,7 +1321,7 @@ impl Wieland
                         }).
                         mit ego/Spalte({ /breite = /Füllen; /abstand = 4,0 })
                         {
-                            ego/MdAbsatz(id; &seq; zitat/AlsText(); breite - 16,0; größe; /Fließtext; /Mittel; lh_f;
+                            ego/MdAbsatz(id; &seq; zitat/AlsText(); größe; /Fließtext; /Mittel; lh_f;
                                          ego/Farbe(/TextSekundär); stil/strömend; &erg).
                         }
                     }
@@ -1293,6 +1343,9 @@ impl Wieland
                             ## Kopfzeile + Datenzeilen
                             zeile_j | N64 = i.
                             ist_kopf | Bool = wahr.
+                            ## die Spalten sind gleich breit: die breiteste Zelle bestimmt die natürliche Breite aller
+                            zelle_b | D32 = 0,0.
+                            zellen_n | N32 = 0.
                             solange zeile_j < n
                             {
                                 je; jn |= MdZeilenAnfang(s; zeile_j).
@@ -1307,6 +1360,7 @@ impl Wieland
                                 })
                                 {
                                     p | N64 = ja + 1.
+                                    in_zeile | N32 = 0.
                                     solange p < je
                                     {
                                         q | N64 = p.
@@ -1317,10 +1371,14 @@ impl Wieland
                                         solange ze > za ∧ MdIstLeer(s/daten[ze - 1]) { ze -= 1. }
                                         rolle | Schriftrolle = /Fließtext.
                                         wenn ist_kopf { rolle = /Mittel. }
-                                        ego/Textblatt(s/Teiltext(za; ze); { /rolle = rolle; /größe = größe * 0,95; /umbruch = wahr };
-                                                      ego/Farbe(/Vordergrund); { /breite = /Anteil(1,0) }).
+                                        zs | Textstil = { /rolle = rolle; /größe = größe * 0,95; /umbruch = wahr }.
+                                        zb; * |= ego/Schriften()/Breiten(s/Teiltext(za; ze); &zs; ego/skalierung).
+                                        zelle_b = Max(zelle_b; zb).
+                                        in_zeile += 1.
+                                        ego/Textblatt(s/Teiltext(za; ze); zs; ego/Farbe(/Vordergrund); { /breite = /Anteil(1,0) }).
                                         p = q + 1.
                                     }
+                                    zellen_n = Max(zellen_n; in_zeile).
                                 }
                                 wenn ist_kopf
                                 {
@@ -1334,6 +1392,11 @@ impl Wieland
                                 }
                             }
                             i = zeile_j.
+                            wunsch | *MdBreitenwunsch = Bilddaten(ego; MdBreitenwunsch; {
+                                /breite = (zelle_b + 8,0) * D32(zellen_n) + 13,0
+                            }).
+                            messer | *dyn Inhaltsmesser = wunsch.
+                            ego/Blatt({}; /Etwas(messer)).
                         }
                         weiter.
                     }
@@ -1389,7 +1452,7 @@ impl Wieland
                                 {
                                     ego/Textblatt(»•«; { /größe = größe }; ego/Farbe(/TextGedämpft)).
                                 }
-                                ego/MdAbsatz(id; &seq; s/Teiltext(inh_a; je); breite - einzug - 24,0; größe;
+                                ego/MdAbsatz(id; &seq; s/Teiltext(inh_a; je); größe;
                                              /Fließtext; /Mittel; lh_f; ego/Farbe(/Vordergrund); stil/strömend; &erg).
                             }
                             j = jn.
@@ -1417,7 +1480,7 @@ impl Wieland
                     abs/AnhängenText(s/Teiltext(ja; je)).
                     j = jn.
                 }
-                ego/MdAbsatz(id; &seq; abs/AlsText(); breite; größe; /Fließtext; /Mittel; lh_f;
+                ego/MdAbsatz(id; &seq; abs/AlsText(); größe; /Fließtext; /Mittel; lh_f;
                              ego/Farbe(/Vordergrund); stil/strömend; &erg).
                 i = j.
             }

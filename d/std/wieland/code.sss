@@ -152,6 +152,15 @@ CodeblockInhalt || schablone
     größe, zeilenhöhe, randspalte, innen, skalierung | D32.
     farben | [SYNTAX_ANZAHL]Farbe.
     nummer_farbe, hv_farbe | Farbe.
+    ##* Breite der längsten Zeile samt Rändern
+    breite | D32.
+}
+
+impl Inhaltsmesser für CodeblockInhalt
+{
+    ##* So breit wie die längste Zeile; schmaler schneidet der Block ab
+    Breite || (*ego) -> (bevorzugt | D32 = 0,0; kleinste | D32 = 0,0) { ergo bevorzugt = ego/breite; kleinste = 0,0. }
+    Höhe   || (*ego; breite | D32) -> D32 { ergo 0,0. }
 }
 
 impl Maler für CodeblockInhalt
@@ -230,16 +239,23 @@ impl Wieland
         ts | Textstil = { /rolle = /Festbreite; /größe = größe }.
         sk | *Schriftsatz = ego/Schriften().
 
-        ## Zeilen zählen
+        ## Zeilen zählen, dazu die Spalten der längsten (Tabulatoren zu 4, Folgebytes zählen nicht)
         zeilen | N32 = 1.
+        spalten | N32 = 0.
+        spalten_max | N32 = 0.
         i | N64 = 0.
         solange i < code/länge
         {
-            wenn code/daten[i] == 10 { zeilen += 1. }
+            b | N8 = code/daten[i].
+            wenn b == 10 { zeilen += 1. spalten = 0. }
+            sonst wenn b == 9 { spalten += 4 - spalten % 4. }
+            sonst wenn b != 13 ∧ (b < 128 ∨ b >= 192) { spalten += 1. }
+            spalten_max = Max(spalten_max; spalten).
             i += 1.
         }
         wenn code/länge > 0 ∧ code/daten[code/länge - 1] == 10 ∧ zeilen > 1 { zeilen -= 1. }
 
+        zeichen_b; * |= sk/Maß(»0«; &ts; ego/skalierung).
         innen | D32 = 14,0.
         randspalte | D32 = 0,0.
         wenn stil/zeilennummern
@@ -311,9 +327,11 @@ impl Wieland
                 /größe = größe; /zeilenhöhe = lh; /randspalte = randspalte; /innen = innen;
                 /skalierung = ego/skalierung; /farben = SyntaxFarben(ego);
                 /nummer_farbe = MitAlpha(ego/Farbe(/TextGedämpft); 0,7);
-                /hv_farbe = MitAlpha(ego/Farbe(/Akzent); hv_alpha)
+                /hv_farbe = MitAlpha(ego/Farbe(/Akzent); hv_alpha);
+                /breite = D32(spalten_max) * zeichen_b + randspalte + innen * 2,0
             }).
             maler | *dyn Maler = maler_daten.
+            messer | *dyn Inhaltsmesser = maler_daten.
             wenn stil/max_höhe > 0,0 ∧ inhalt_h > stil/max_höhe
             {
                 bid | Kennung = ego/KennungAus(id; »blättern«).
@@ -322,12 +340,12 @@ impl Wieland
                     /blättern = wahr; /kennung = bid
                 })
                 {
-                    ego/Blatt({ /breite = /Füllen; /höhe = /Punkt(inhalt_h); /maler = /Etwas(maler) }).
+                    ego/Blatt({ /breite = /Füllen; /höhe = /Punkt(inhalt_h); /maler = /Etwas(maler) }; /Etwas(messer)).
                 }
             }
             sonst
             {
-                ego/Blatt({ /breite = /Füllen; /höhe = /Punkt(inhalt_h); /maler = /Etwas(maler) }).
+                ego/Blatt({ /breite = /Füllen; /höhe = /Punkt(inhalt_h); /maler = /Etwas(maler) }; /Etwas(messer)).
             }
         }
         ergo kopiert_jetzt.

@@ -30,10 +30,12 @@ Das Format orientiert sich an [Keep a Changelog](https://keepachangelog.com/de/1
   - Wieland gibt es nur noch als Ganzes (`std/wieland.sss`), nicht mehr als einzelne Dateien.
   - `PanikMelden`, `PanikGrundMelden`, `PanikEnde` und der `StandardProtokollierer` sind im Kern jetzt `#lokal`.
 - **Language-Server:** Der Schnellfix für einen unbekannten Namen ergänzt für die Bibliothek `#import "std/….sss".` statt `#lade`.
+- **`Nachricht` mit `markdown` (`sss-nlc.37`):** Die Blase ist so schmal wie ihr Text. `MarkdownAnsicht` und `Codeblock` kennen dafür ihre natürliche Breite und brechen ohne Verzug um.
 - **Konstanten werden schneller ausgewertet (`sss-by8.8`):** Eine Konstante wie `ANZAHL || N64(Art/Letzte) + 1` übersetzt die importierten Module nicht mehr noch einmal, wenn sie nichts daraus braucht. Ein Programm mit Wieland ist in 1,15 statt 1,28 s geprüft.
 
 ### Behoben
 - **Vorgabemethoden eines Vertrags (`sss-by8.8`):** Benutzt eine Vorgabe einen Namen aus dem Modul des Vertrags, den das Modul mit dem `impl` nicht sieht, war das ein Fehler; bei gleichem Namen galt der falsche.
+- **`MarkdownAnsicht` (`sss-nlc.37`):** Lange Absätze zeigten nur ihre ersten Wörter; der Rest fehlte, obwohl der Platz dafür frei blieb.
 
 ## [0.57.0] - 2026-12-22
 

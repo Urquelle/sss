@@ -94,6 +94,33 @@ SprachePrüfen || (ui | *Wieland)
     ui/MausWeg().
 }
 
+##* Eine Blase mit Markdown ist so schmal wie ihr Text und höchstens drei Viertel der Zeile breit (sss-nlc.37)
+MarkdownBlasePrüfen || (ui | *Wieland)
+{
+    für 0..3
+    {
+        mit ui/Einzelbild(500,0; 500,0; 1,0; 0,016)
+        {
+            mit ui/Spalte({})
+            {
+                ui/Nachricht(»kurz«; »**Ja**, gern«; { /autor = »A«; /markdown = wahr }).
+                ui/Nachricht(»lang«; »eins zwei drei vier fünf sechs sieben acht neun zehn elf zwölf eins zwei drei vier fünf sechs sieben acht neun zehn elf zwölf«; {
+                    /autor = »A«; /markdown = wahr
+                }).
+                ui/Nachricht(»code«; »```\nx\n```«; { /autor = »A«; /markdown = wahr }).
+            }
+        }
+    }
+    namen | [3]Text = { »kurz«; »lang«; »code« }.
+    r | [3]Rechteck = {}.
+    für k | 0..3 { r[k] = Platz(ui; ui/KennungAus(ui/Kennung(namen[k]); »text«)). }
+    PrüfeWahr(r[0]/breite > 30,0 ∧ r[0]/breite < 120,0; »kurz ist schmal«).
+    PrüfeWahr(r[0]/höhe < 24,0; »und bleibt eine Zeile«).
+    PrüfeWahr(Nahe(r[1]/breite; 500,0 * 0,75 - 26,0); »lang nimmt drei Viertel«).
+    PrüfeWahr(r[1]/höhe > r[0]/höhe * 1,9; »und bricht um«).
+    PrüfeWahr(r[2]/breite < 120,0; »kurzer Code ist schmal«).
+}
+
 GesprächPrüfen || (ui | *Wieland)
 {
     zahl | N32 = 3.
@@ -217,6 +244,7 @@ Ausführen || () -> G32
 
     TextePrüfen(&ui).
     SprachePrüfen(&ui).
+    MarkdownBlasePrüfen(&ui).
     GesprächPrüfen(&ui).
     EingabePrüfen(&ui).
     #ausgabe 1618

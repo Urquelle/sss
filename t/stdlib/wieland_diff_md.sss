@@ -6,6 +6,7 @@
 #import "std/grafik/software.sss".
 #import "std/diff.sss".
 #import "std/sammlung/liste.sss".
+#import "std/text.sss".
 
 DiffAlgorithmusPrüfen || ()
 {
@@ -120,6 +121,19 @@ MarkdownPrüfen || (ui | *Wieland)
     {
         ui/MarkdownAnsicht(»md_stream«; »Offen **fett und `code«; { /strömend = wahr; /kompakt = wahr }).
     }
+
+    ## Ein langer Absatz erscheint ganz: doppelt so viele Wörter, doppelt so viele Ecken
+    zwanzig | Text = »a b c d e f g h i j k l m n o p q r s t «.
+    ecken | [2]N64 = {}.
+    für k | 0..2
+    {
+        absatz | Textwirt = Textwirt/Neu().
+        final absatz/Freigeben().
+        für 0..2 * (k + 1) { absatz/AnhängenText(zwanzig). }
+        mit ui/Einzelbild(300,0; 200,0; 1,0; 0,016) { ui/MarkdownAnsicht(»md_lang«; absatz/AlsText()). }
+        ecken[k] = ui/zeichner/liste/ecken/länge.
+    }
+    annahme(ecken[0] > 0 ∧ ecken[1] == ecken[0] * 2).
 }
 
 Ausführen || () -> G32
