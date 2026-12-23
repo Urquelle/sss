@@ -199,8 +199,10 @@ spf_syn_ist_reserviert(const SPF_glied_t* g)
     {
         return false;
     }
+    // Läuft an jedem Anweisungsanfang: erst die Länge, die beim Bau feststeht, dann der Text
 #define X(NAME, WORT, KATEGORIE, DIREKTIVE) \
-    if ((KATEGORIE) != SPF_WORT_NUR_DIREKTIVE && bis_text_ist_gleich(g->text, bis_text(WORT))) return true;
+    if ((KATEGORIE) != SPF_WORT_NUR_DIREKTIVE && g->text.größe == (g64)sizeof(WORT) - 1 && \
+        memcmp(g->text.daten, WORT, sizeof(WORT) - 1) == 0) return true;
     SPF_SCHLÜSSELWÖRTER(X)
 #undef X
     return false;

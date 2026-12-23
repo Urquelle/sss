@@ -1413,13 +1413,13 @@ werkbank_prüfer_programmparameter_prüfen(BIS_betriebssystem_t* bs)
         "M || #import »qs_wb_pp_modul.sss« { /WERT = 2 }.\n"
         "Ausführen || () -> G32 { #ausgabe M/WERT #ausgabe M/STUFE ergo M/WERT. }\n";
     static const char programm[] = QS_WB_KOPF
-        "Bauen || (name | Text; wert | Text) -> Bool\n"
+        "Bauen || (name | Text; eingabe | Text) -> Bool\n"
         "{\n"
         "  bank |= Werkbank/Neu(»pp«).\n"
         "  final bank/Zerstöre().\n"
         "  bank/einstellungen/arbeitsverzeichnis = »e«.\n"
         "  bank/FügeDateiHinzu(»qs_wb_pp_ziel.sss«).\n"
-        "  wenn wert/länge > 0 { bank/SetzeProgrammparameter(»qs_wb_pp_modul.sss«; name; wert). }\n"
+        "  wenn eingabe/länge > 0 { bank/SetzeProgrammparameter(»qs_wb_pp_modul.sss«; name; eingabe). }\n"
         "  ergo bank/Erstellen().\n"
         "}\n"
         "Ausführen || () -> G32\n"

@@ -9,7 +9,7 @@ import { existsSync, mkdirSync, renameSync, rmSync, writeFileSync } from 'node:f
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-export const PROGRAMM_STAND = 'cb7c356f81d14f979348cb1bffeaa6a11ad590f5';
+export const PROGRAMM_STAND = 'e0840a778fd615fa10c231b111e62568ad36a601';
 export const PROGRAMM = 't/stdlib/wieland_raster.sss';
 
 export const wurzel = fileURLToPath(new URL('../', import.meta.url));
