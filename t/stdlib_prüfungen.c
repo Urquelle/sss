@@ -801,6 +801,14 @@ stdlib_prüfer_wieland_richtung_prüfen(SPF_schöpfer_t* schöpfer, Stdlib_Prüf
 }
 
 Prüfung_Ergebnis
+stdlib_prüfer_wieland_abzeichen_prüfen(SPF_schöpfer_t* schöpfer, Stdlib_Prüfer* prüfer)
+{
+    (void)schöpfer;
+    (void)prüfer;
+    return qs_stdlib_programm_prüfen("t/stdlib/wieland_abzeichen.sss");
+}
+
+Prüfung_Ergebnis
 stdlib_prüfer_wieland_kacheln_prüfen(SPF_schöpfer_t* schöpfer, Stdlib_Prüfer* prüfer)
 {
     (void)schöpfer;
@@ -1441,6 +1449,7 @@ stdlib_prüfer_alle_prüfungen_ausführen(SPF_schöpfer_t* schöpfer, Stdlib_Pr�
     stdlib_prüfer_mit_anspruch_ausführen(schöpfer, prüfer, bis_text("std/wieland: Diagramme mit der Tastatur"), stdlib_prüfer_wieland_diagramm_tasten_prüfen, ausgabe, QS_ANSPRUCH_GROẞ);
     stdlib_prüfer_mit_anspruch_ausführen(schöpfer, prüfer, bis_text("std/wieland: Waffel, Teilungs- und Belegungsbalken, Balkenliste, Ringe und Kalenderwärmekarte"), stdlib_prüfer_wieland_verteilungen_prüfen, ausgabe, QS_ANSPRUCH_GROẞ);
     stdlib_prüfer_mit_anspruch_ausführen(schöpfer, prüfer, bis_text("std/wieland: Speicherlecks und stationäres Einzelbild der Diagramme und Instrumente"), stdlib_prüfer_wieland_lecks_diagramme_prüfen, ausgabe, QS_ANSPRUCH_GROẞ);
+    stdlib_prüfer_mit_anspruch_ausführen(schöpfer, prüfer, bis_text("std/wieland: Abzeichen an Knöpfen, Feldern, Reitern, Auswahl, Menüs und Leisten"), stdlib_prüfer_wieland_abzeichen_prüfen, ausgabe, QS_ANSPRUCH_GROẞ);
     stdlib_prüfer_mit_anspruch_ausführen(schöpfer, prüfer, bis_text("std/wieland: Oberfläche und Text von rechts nach links"), stdlib_prüfer_wieland_richtung_prüfen, ausgabe, QS_ANSPRUCH_GROẞ);
     stdlib_prüfer_mit_anspruch_ausführen(schöpfer, prüfer, bis_text("std/wieland: Das Mausrad hat genau einen Empfänger"), stdlib_prüfer_wieland_mausrad_prüfen, ausgabe, QS_ANSPRUCH_GROẞ);
     stdlib_prüfer_mit_anspruch_ausführen(schöpfer, prüfer, bis_text("std/wieland: Der Textvorrat ändert kein Ergebnis"), stdlib_prüfer_wieland_textvorrat_prüfen, ausgabe, QS_ANSPRUCH_GROẞ);

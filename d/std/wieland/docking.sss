@@ -72,6 +72,8 @@ DockStil || schablone
 DockfeldStil || schablone
 {
     symbol | Option[SymbolArt].
+    ##* Ein Abzeichen im Reiter hinter dem Titel (`{ /text = »3« }`)
+    abzeichen | Abzeichenangabe.
 }
 
 DockKnoten || schablone
@@ -95,6 +97,8 @@ DockFeldInfo || schablone
     schlüssel | Textwirt.
     anzeige | Textwirt.
     symbol | Option[SymbolArt].
+    ##* Der Text darin gilt nur in dem Einzelbild, in dem das Feld gemeldet wurde
+    abzeichen | Abzeichenangabe.
     blatt | G32 = -1.
     offen | Bool = wahr.
     aus_laden | Bool.
@@ -1013,6 +1017,8 @@ impl DockRahmen
         f/anzeige/Leeren().
         f/anzeige/AnhängenText(b/anzeige).
         f/symbol = stil/symbol.
+        f/abzeichen = stil/abzeichen.
+        f/abzeichen/text = ui/KopiereText(stil/abzeichen/text).
         f/gesehen = ui/einzelbild.
 
         ## Offen-Zustand abgleichen (Laden, Schließen-Wunsch oder Programm-Flag)
@@ -1208,6 +1214,7 @@ DockBaueLeistenUndTrenner || (ui | *Wieland; basis | Kennung; z | *DockZustand)
                         /Nichts => {}
                     }
                     ui/Textblatt(f/anzeige/AlsText(); { /rolle = /Mittel; /größe = 12,0; /ellipsis = wahr }; text_f).
+                    ui/Abzeichenblatt(f/abzeichen).
                     wenn f/schließbar
                     {
                         xi | Interaktion = ui/Interagiere(xid).

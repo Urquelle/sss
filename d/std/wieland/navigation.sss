@@ -39,8 +39,8 @@ SeitenleistenStil || schablone
 NavigationseintragStil || schablone
 {
     symbol | Option[SymbolArt].
-    ##* Ein kleiner Text rechts, etwa eine Anzahl
-    abzeichen | Text.
+    ##* Ein Abzeichen am Ende, etwa eine Anzahl (`{ /text = »12« }`); in der schmalen Leiste am Symbol
+    abzeichen | Abzeichenangabe.
     ##* Die gewählte Seite; das Programm hält die Wahl und gibt sie in jedem Einzelbild mit
     gewählt | Bool.
     deaktiviert | Bool.
@@ -194,12 +194,26 @@ impl SeitenleistenRahmen
             /kennung = id; /interaktiv = aktiv; /fokussierbar = aktiv;
             /dekor = { /füllung = füllung; /rand_farbe = rand; /rand_breite = rb; /radius = t/radius_steuerung - 2,0 }
         }.
-        wenn ego/schmal { k/haupt = /Mitte. }
+        wenn ego/schmal
+        {
+            k/haupt = /Mitte.
+            k/innen = {}.
+        }
         mit ui/Kasten(k)
         {
             weiche stil/symbol
             {
-                /Etwas(s) => { ui/Symbolblatt(s; 16,0; zeichen). }
+                /Etwas(s) =>
+                {
+                    wenn ego/schmal
+                    {
+                        mit ui/Kasten({ /art = /Zeile; /breite = /Punkt(32,0); /höhe = /Füllen })
+                        {
+                            ui/SymbolMitAbzeichen(s; 16,0; zeichen; stil/abzeichen; { /deaktiviert = ¬aktiv }).
+                        }
+                    }
+                    sonst { ui/Symbolblatt(s; 16,0; zeichen). }
+                }
                 /Nichts => {}
             }
             wenn ¬ego/schmal
@@ -208,10 +222,7 @@ impl SeitenleistenRahmen
                 wenn stil/gewählt { rolle = /Mittel. }
                 ui/Textblatt(b/anzeige; { /rolle = rolle; /größe = t/text_körper; /ellipsis = wahr }; schrift;
                              { /breite = /Füllen }).
-                wenn stil/abzeichen/länge > 0
-                {
-                    ui/Textblatt(stil/abzeichen; { /rolle = /Mittel; /größe = t/text_xs }; ui/Farbe(/TextGedämpft)).
-                }
+                ui/Abzeichenblatt(stil/abzeichen; { /deaktiviert = ¬aktiv }).
             }
         }
         wenn ego/schmal { ui/Kurzinfo(id; b/anzeige). }
@@ -287,6 +298,8 @@ WerkzeugStil || schablone
     ##* Das Tastenkürzel, als Hinweis in Kurzinfo und Menü
     kürzel | Text.
     deaktiviert | Bool.
+    ##* Ein Abzeichen am Symbol, mit Beschriftung dahinter
+    abzeichen | Abzeichenangabe.
 }
 
 ##* Was in das Menü »Mehr« wandert, weil es nicht in die Leiste passt
@@ -299,6 +312,7 @@ WerkzeugStil || schablone
     an | Bool.
     trenner | Bool.
     deaktiviert | Bool.
+    abzeichen | Abzeichenangabe.
 }
 
 ##* Wie eine Werkzeugleiste aussieht
@@ -403,7 +417,8 @@ impl MitRahmen für WerkzeugleistenRahmen
                         wenn j > 0 { m/Trenner(). }
                         weiter.
                     }
-                    s | MenüeintragStil = { /symbol = e/symbol; /kürzel = e/kürzel; /angehakt = e/an; /deaktiviert = e/deaktiviert }.
+                    s | MenüeintragStil = { /symbol = e/symbol; /kürzel = e/kürzel; /angehakt = e/an;
+                                            /deaktiviert = e/deaktiviert; /abzeichen = e/abzeichen }.
                     wenn m/Eintrag(e/anzeige; s)
                     {
                         z/gewählt = e/nummer + 1.
@@ -552,7 +567,8 @@ impl WerkzeugleistenRahmen
             ego/GruppeÖffnen().
             text | Text = »«.
             wenn stil/beschriftet { text = b/anzeige. }
-            ks | KnopfStil = { /art = /Geist; /größe = /Klein; /symbol = /Etwas(symbol); /deaktiviert = stil/deaktiviert }.
+            ks | KnopfStil = { /art = /Geist; /größe = /Klein; /symbol = /Etwas(symbol); /deaktiviert = stil/deaktiviert;
+                                 /abzeichen = stil/abzeichen }.
             i | Interaktion = ui/KnopfKern(id; text; ks; { /an = stellung == /An; /nur_symbol = ¬stil/beschriftet }).
             wenn ¬stil/beschriftet
             {
@@ -563,7 +579,7 @@ impl WerkzeugleistenRahmen
         }
         z/überlauf/Anhängen({
             /nummer = nr; /anzeige = b/anzeige; /kürzel = stil/kürzel; /symbol = /Etwas(symbol); /an = stellung == /An;
-            /deaktiviert = stil/deaktiviert
+            /deaktiviert = stil/deaktiviert; /abzeichen = stil/abzeichen
         }).
         ergo z/gewählt == nr + 1.
     }
@@ -804,6 +820,8 @@ DokumentTab || schablone
     symbol | Option[SymbolArt].
     ##* Ungespeicherte Änderungen: ein Punkt statt des Kreuzes, bis der Zeiger darüber ist
     geändert | Bool.
+    ##* Ein Abzeichen hinter dem Titel, etwa eine Zahl von Fehlern (`{ /text = »2«; /art = /Gefahr }`)
+    abzeichen | Abzeichenangabe.
 }
 
 ##* Beschreibung eines Dokumentregisters
@@ -1014,6 +1032,7 @@ impl Wieland
                             /Nichts => {}
                         }
                         ego/Textblatt(b/anzeige; { /größe = t/text_sm; /ellipsis = wahr }; schrift; { /breite = /Füllen }).
+                        ego/Abzeichenblatt(tab/abzeichen).
                         wenn ¬stil/ohne_schließen
                         {
                             ## Kreuz bei Schweben und Wahl, sonst ein Punkt für Ungespeichertes oder Platz

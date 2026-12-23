@@ -43,6 +43,8 @@ TextfeldStil || schablone
     vorsatz | Text.
     ##* Gedämpfter Text hinter dem Wert im Feld, etwa `kg` oder `€`
     nachsatz | Text.
+    ##* Ein Abzeichen am Ende des Felds, etwa eine Anzahl (`{ /text = »3« }`) oder ein Punkt (`{ /punkt = wahr }`)
+    abzeichen | Abzeichenangabe.
 }
 
 ##* Welche Zeichen ein Textfeld annimmt
@@ -751,6 +753,7 @@ impl Wieland
             /breite = /Füllen; /höhe = /Punkt(lh); /kennung = tid; /maler = /Etwas(maler)
         }).
         wenn stil/nachsatz/länge > 0 { ego/Textblatt(stil/nachsatz; ts; platz). }
+        ego/Abzeichenblatt(stil/abzeichen; { /deaktiviert = ¬aktiv }).
         ergo { /ui = ego }.
     }
 }

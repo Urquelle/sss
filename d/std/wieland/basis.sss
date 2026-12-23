@@ -89,6 +89,8 @@ KnopfStil || schablone
     deaktiviert | Bool.
     ##* Standard: so breit wie der Inhalt
     breite | Maß.
+    ##* Ein Abzeichen hinter der Beschriftung, bei einem Symbolknopf in der Ecke: `{ /text = »3«; /art = /Gefahr }`
+    abzeichen | Abzeichenangabe.
 }
 
 ##* Die Art eines Hinweises: Hinweiskasten
@@ -108,6 +110,45 @@ Abzeichenart || variante(N8)
     Erfolg.
     Warnung.
     Gefahr.
+}
+
+##* Ein Abzeichen an einer anderen Komponente (Knopf, Reiter, Textfeld, Auswahlfeld, Menüeintrag …): ein kurzer Text,
+##* meist eine Anzahl, oder ein farbiger Punkt ohne Text. `{}` zeigt nichts. Eine Anzahl macht `ui/Anzahlabzeichen(n)`.
+Abzeichenangabe || schablone
+{
+    text | Text.
+    art | Abzeichenart.
+    ##* Nur ein Punkt, der Text entfällt
+    punkt | Bool.
+}
+
+impl Abzeichenangabe
+{
+    ##* Ob etwas zu sehen ist
+    IstGesetzt || (ego) -> Bool
+    {
+        ergo ego/punkt ∨ ego/text/länge > 0.
+    }
+}
+
+##* Das Abzeichen an Stelle `n` einer Reihe; ist sie kürzer, keines
+AbzeichenAn || (reihe | []Abzeichenangabe; n | N64) -> Abzeichenangabe
+{
+    wenn n < reihe/länge { ergo reihe[n]. }
+    ergo {}.
+}
+
+##* Die Farbe einer Art
+AbzeichenToken || (art | Abzeichenart) -> FarbToken
+{
+    weiche art
+    {
+        /Neutral => { ergo /TextSekundär. }
+        /Akzent => { ergo /Akzent. }
+        /Erfolg => { ergo /Erfolg. }
+        /Warnung => { ergo /Warnung. }
+        /Gefahr => { ergo /Gefahr. }
+    }
 }
 
 ##* Beschreibung eines Fortschrittsbalkens
@@ -318,16 +359,7 @@ impl Wieland
     Abzeichen || (*ego; text | Text; art | Abzeichenart = /Neutral)
     {
         t | *Farbtafel = ego/Maße().
-        token | FarbToken = /TextSekundär.
-        weiche art
-        {
-            /Neutral => { token = /TextSekundär. }
-            /Akzent => { token = /Akzent. }
-            /Erfolg => { token = /Erfolg. }
-            /Warnung => { token = /Warnung. }
-            /Gefahr => { token = /Gefahr. }
-        }
-        farbe | Farbe = ego/Farbe(token).
+        farbe | Farbe = ego/Farbe(AbzeichenToken(art)).
         k | Kastenstil = {
             /art = /Zeile; /quer = /Mitte; /innen = { /anfang = 8,0; /ende = 8,0; /oben = 2,0; /unten = 2,0 };
             /dekor = { /füllung = MitAlpha(farbe; 0,14); /radius = 10,0 }
@@ -335,6 +367,88 @@ impl Wieland
         mit ego/Kasten(k)
         {
             ego/Textblatt(text; { /rolle = /Mittel; /größe = t/text_xs }; farbe).
+        }
+    }
+
+    ##* Ein Abzeichen mit einer Anzahl: bei 0 keines, über `größte` steht »99+«
+    Anzahlabzeichen || (*ego; anzahl | N64; art | Abzeichenart = /Neutral; größte | N64 = 99) -> Abzeichenangabe
+    {
+        wenn anzahl == 0 { ergo {}. }
+        wenn anzahl > größte { ergo { /text = TextFormat(ego; »{}+«; größte); /art = art }. }
+        ergo { /text = TextFormat(ego; »{}«; anzahl); /art = art }.
+    }
+
+    ##* Zeichnet das Abzeichen einer Komponente in ihre Zeile (nichts, wenn keines gesetzt ist); für eigene Komponenten.
+    ##* Sein Text richtet sich nach sich selbst, sonst stünde »99+« von rechts nach links als »+99« da.
+    Abzeichenblatt || (*ego; angabe | Abzeichenangabe; stil | Steuerstil = {})
+    {
+        wenn ¬angabe/IstGesetzt() { ergo. }
+        t | *Farbtafel = ego/Maße().
+        farbe | Farbe = ego/Farbe(AbzeichenToken(angabe/art)).
+        wenn stil/deaktiviert { farbe = MitAlpha(farbe; 0,5). }
+        wenn angabe/punkt
+        {
+            ego/Blatt({ /breite = /Punkt(8,0); /höhe = /Punkt(8,0); /dekor = { /füllung = farbe; /radius = 4,0 } }).
+            ergo.
+        }
+        k | Kastenstil = {
+            /art = /Zeile; /haupt = /Mitte; /quer = /Mitte; /höhe = /Punkt(18,0); /min_breite = 18,0;
+            /innen = { /anfang = 5,0; /ende = 5,0 };
+            /dekor = { /füllung = MitAlpha(farbe; 0,16); /radius = 9,0 }
+        }.
+        mit ego/Kasten(k) { ego/Textblatt(angabe/text; { /rolle = /Mittel; /größe = t/text_xs; /richtung = /Auto }; farbe). }
+    }
+
+    ##* Ein Abzeichen auf einer kräftig gefüllten Fläche: alles in `farbe`, der Schriftfarbe darauf
+    AbzeichenAufFläche || (*ego; angabe | Abzeichenangabe; farbe | Farbe)
+    {
+        wenn angabe/punkt
+        {
+            ego/Blatt({ /breite = /Punkt(8,0); /höhe = /Punkt(8,0); /dekor = { /füllung = farbe; /radius = 4,0 } }).
+            ergo.
+        }
+        k | Kastenstil = {
+            /art = /Zeile; /haupt = /Mitte; /quer = /Mitte; /höhe = /Punkt(18,0); /min_breite = 18,0;
+            /innen = { /anfang = 5,0; /ende = 5,0 }; /dekor = { /füllung = MitAlpha(farbe; 0,22); /radius = 9,0 }
+        }.
+        mit ego/Kasten(k) { ego/Textblatt(angabe/text; { /rolle = /Mittel; /größe = ego/Maße()/text_xs; /richtung = /Auto }; farbe). }
+    }
+
+    ##* Das Symbol eines quadratischen Knopfs mit dem Abzeichen in der oberen Ecke am Ende, in kräftiger Farbe
+    SymbolMitAbzeichen || (*ego; art | SymbolArt; größe | D32; farbe | Farbe; angabe | Abzeichenangabe; stil | Steuerstil = {})
+    {
+        wenn ¬angabe/IstGesetzt()
+        {
+            ego/Symbolblatt(art; größe; farbe).
+            ergo.
+        }
+        fläche | Farbe = ego/Farbe(AbzeichenToken(angabe/art)).
+        wenn stil/deaktiviert { fläche = MitAlpha(fläche; 0,5). }
+        mit ego/Kasten({ /art = /Stapel; /breite = /Füllen; /höhe = /Füllen })
+        {
+            mit ego/Kasten({ /art = /Zeile; /haupt = /Mitte; /quer = /Mitte; /breite = /Füllen; /höhe = /Füllen })
+            {
+                ego/Symbolblatt(art; größe; farbe).
+            }
+            mit ego/Kasten({ /art = /Zeile; /haupt = /Ende; /quer = /Anfang; /breite = /Füllen; /höhe = /Füllen; /innenabstand = 2,0 })
+            {
+                k | Kastenstil = {
+                    /art = /Zeile; /haupt = /Mitte; /quer = /Mitte; /höhe = /Punkt(14,0); /min_breite = 14,0;
+                    /innen = { /anfang = 3,0; /ende = 3,0 }; /dekor = { /füllung = fläche; /radius = 7,0 }
+                }.
+                wenn angabe/punkt
+                {
+                    k = { /breite = /Punkt(8,0); /höhe = /Punkt(8,0); /außen = { /oben = 2,0; /ende = 2,0 };
+                          /dekor = { /füllung = fläche; /radius = 4,0 } }.
+                }
+                mit ego/Kasten(k)
+                {
+                    wenn ¬angabe/punkt
+                    {
+                        ego/Textblatt(angabe/text; { /rolle = /Mittel; /größe = 9,5; /richtung = /Auto }; ego/Farbe(/Fläche)).
+                    }
+                }
+            }
         }
     }
 
@@ -499,12 +613,25 @@ impl Wieland
         {
             weiche stil/symbol
             {
-                /Etwas(s) => { ego/Symbolblatt(s; 16,0; schrift). }
+                /Etwas(s) =>
+                {
+                    wenn zusatz/nur_symbol
+                    {
+                        ego/SymbolMitAbzeichen(s; 16,0; schrift; stil/abzeichen; { /deaktiviert = stil/deaktiviert }).
+                    }
+                    sonst { ego/Symbolblatt(s; 16,0; schrift). }
+                }
                 /Nichts => {}
             }
             wenn text/länge > 0
             {
                 ego/Textblatt(text; { /rolle = /Mittel; /größe = SteuerSchrift(stil/größe; t) }; schrift).
+            }
+            wenn ¬zusatz/nur_symbol ∧ stil/abzeichen/IstGesetzt()
+            {
+                ## auf kräftigen Knöpfen in deren Schriftfarbe, sonst wäre es nicht zu lesen
+                wenn stil/art == /Primär ∨ stil/art == /Gefahr { ego/AbzeichenAufFläche(stil/abzeichen; schrift). }
+                sonst { ego/Abzeichenblatt(stil/abzeichen; { /deaktiviert = stil/deaktiviert }). }
             }
         }
         ergo i.

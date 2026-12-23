@@ -254,6 +254,34 @@ focus, `Eingabe` and `Leertaste` trigger, the focus ring shows after keyboard us
 Controls without a style of their own take `{ /deaktiviert = wahr }` as their last argument, and
 `ui/Trennlinie(/Senkrecht)` draws an upright line.
 
+### Badges
+
+Most components take an `Abzeichenangabe` in their style: a short text, usually a count, or a dot. An empty one shows
+nothing, so the same line works for zero unread messages:
+
+```sss fragment
+ui/Knopf(»Inbox«; { /abzeichen = ui/Anzahlabzeichen(unread; /Akzent) }).
+ui/Symbolknopf(»Alerts«; /Glocke; { /abzeichen = { /punkt = wahr; /art = /Gefahr } }).
+ui/Textfeld(»Name«; &name; { /abzeichen = { /text = »required«; /art = /Warnung } }).
+badges | [3]Abzeichenangabe = { { /text = »12« }; {}; { /punkt = wahr; /art = /Erfolg } }.
+ui/Register(»Folders«; folders; &folder; { /abzeichen = badges }).
+ui/Auswahlfeld(»Folder«; folders; &folder; { /abzeichen_optionen = badges }).
+```
+
+| Component | Field | Where |
+|---|---|---|
+| `Knopf`, `Umschaltknopf`, `Menüknopf`, `Werkzeugleiste` | `abzeichen` | behind the label; in the corner of an icon-only button |
+| `Textfeld`, `Zahlenfeld`, `Textbereich` | `abzeichen` | at the end of the field; in the top corner of a `Textbereich` |
+| `Auswahlfeld`, `Mehrfachauswahl` | `abzeichen`, `abzeichen_optionen` | in the field; per option in the list. Without its own, an `Auswahlfeld` shows the badge of the chosen option |
+| `Register`, `Segmentauswahl` | `abzeichen` (one per tab) | behind the title |
+| `Dokumentregister`, `Dockbereich` | `DokumentTab/abzeichen`, `DockfeldStil/abzeichen` | behind the tab title |
+| `Seitenleiste` | `abzeichen` | at the end; at the icon when the sidebar is narrow |
+| Menu entries, tree rows, `Klappbereich`, `Akkordeon` | `abzeichen` | at the end of the row |
+
+`art` is `/Neutral`, `/Akzent`, `/Erfolg`, `/Warnung` or `/Gefahr`. `ui/Anzahlabzeichen(n; art; größte)` shows nothing for
+0 and »99+« above `größte` (99). `Register` also takes `{ /symbole = symbols }`. In your own components,
+`ui/Abzeichenblatt(angabe)` draws one into the current row.
+
 ```sss fragment
 mit ui/Spalte({ /innenabstand = 16,0; /abstand = 8,0 })
 {
@@ -373,7 +401,7 @@ mit w |= ui/Werkzeugleiste(»tools«)
 mit s |= ui/Seitenleiste(»nav«)
 {
     s/Abschnitt(»Workspace«).
-    wenn s/Eintrag(»Inbox«; { /symbol = /Etwas(/Eingang); /abzeichen = »12«; /gewählt = seite == 0 }) { seite = 0. }
+    wenn s/Eintrag(»Inbox«; { /symbol = /Etwas(/Eingang); /abzeichen = { /text = »12« }; /gewählt = seite == 0 }) { seite = 0. }
 }
 wenn ui/NimmKürzel({ /taste = /K; /strg = wahr }) { palette = wahr. }
 wahl | G32 = ui/Befehlspalette(»commands«; &palette; befehle).

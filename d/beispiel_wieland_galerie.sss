@@ -88,6 +88,11 @@ Galerie || schablone
     filter, nur_offene, schublade, palette, erweitert | Bool.
     akkordeon, tour | G32.
 
+    ## Abzeichen
+    ungelesen | N64 = 97.
+    abz_reiter, abz_wahl | G32.
+    abz_text | Textwirt.
+
     ## Daten
     listen_wahl | G64.
     tabellen_sortierung, raster_sortierung | Sortierung.
@@ -221,6 +226,7 @@ impl Galerie
             g/personen/Anhängen(n).
         }
         g/suche = Textwirt/Neu().
+        g/abz_text = Textwirt/Neu().
         ## ein kleiner Baum: projekt (src: haupt.sss, fenster.sss), doku (lies.md)
         g/knoten[0] = { /eltern = -1; /erstes_kind = 1; /nächstes = 4; /offen = wahr }.
         g/knoten[1] = { /eltern = 0; /erstes_kind = 2; /nächstes = -1; /offen = wahr }.
@@ -337,6 +343,7 @@ impl Galerie
         ego/personen/Freigeben().
         ego/sicht/Freigeben().
         ego/suche/Freigeben().
+        ego/abz_text/Freigeben().
         ego/pfad_leiste/Freigeben().
         ego/ordner/Freigeben().
         ego/ziel/Freigeben().
@@ -573,7 +580,7 @@ NavigationSeite || (ui | *Wieland; g | *Galerie)
             mit s |= ui/Seitenleiste(»navigation«; { /breite = 180,0; /schmal = g/schmal })
             {
                 s/Abschnitt(»Arbeitsbereich«).
-                wenn s/Eintrag(»Eingang«; { /symbol = /Etwas(/Eingang); /abzeichen = »12«; /gewählt = g/nav == 0 }) { g/nav = 0. }
+                wenn s/Eintrag(»Eingang«; { /symbol = /Etwas(/Eingang); /abzeichen = { /text = »12« }; /gewählt = g/nav == 0 }) { g/nav = 0. }
                 wenn s/Eintrag(»Projekte«; { /symbol = /Etwas(/Ordner); /gewählt = g/nav == 1 }) { g/nav = 1. }
                 wenn s/Eintrag(»Archiv«; { /symbol = /Etwas(/Archiv); /gewählt = g/nav == 2 }) { g/nav = 2. }
                 wenn s/Eintrag(»Gesperrt«; { /symbol = /Etwas(/Schloss); /deaktiviert = wahr }) { g/nav = 3. }
@@ -595,6 +602,23 @@ NavigationSeite || (ui | *Wieland; g | *Galerie)
             wenn s/Eintrag(TextFormat(ui; »{} Dokumente###anzahl«; g/tabs/länge)) { Melde(&g/werkzeug; »Statusleiste angeklickt«). }
         }
     }
+
+    Titel(ui; »Abzeichen«).
+    neu | Abzeichenangabe = ui/Anzahlabzeichen(g/ungelesen; /Akzent).
+    mit ui/Zeile({ /abstand = 10,0; /quer = /Mitte })
+    {
+        wenn ui/Knopf(»Neue Nachricht##abz_neu«; { /art = /Primär; /abzeichen = neu }) { g/ungelesen += 1. }
+        wenn ui/Symbolknopf(»Gelesen##abz_gelesen«; /Glocke; { /abzeichen = ui/Anzahlabzeichen(g/ungelesen; /Gefahr) }) { g/ungelesen = 0. }
+        ui/Kurzinfo(ui/Kennung(»Gelesen##abz_gelesen«); »Alles gelesen«).
+        ui/Textfeld(»Suche##abz_suche«; &g/abz_text; {
+            /breite = /Punkt(260,0); /symbol = /Etwas(/Suche); /platzhalter = »Nachrichten durchsuchen«;
+            /abzeichen = { /text = »Beta« }
+        }).
+    }
+    fächer | [3]Text = { »Eingang##abz_1«; »Entwürfe##abz_2«; »Gesendet##abz_3« }.
+    marken | [3]Abzeichenangabe = { neu; { /text = »2« }; { /punkt = wahr; /art = /Erfolg } }.
+    ui/Register(»Fächer##abz_reg«; fächer; &g/abz_reiter; { /abzeichen = marken }).
+    ui/Auswahlfeld(»Fach##abz_wahl«; fächer; &g/abz_wahl; { /breite = /Punkt(260,0); /abzeichen_optionen = marken }).
 }
 
 ##* Die Komponenten der Ausbaustufe 4; die Höhen sind fest, weil die Seite selbst blättert

@@ -36,6 +36,8 @@ MenüeintragStil || schablone
     symbol | Option[SymbolArt].
     ##* Das Tastenkürzel als gedämpfter Hinweis rechts (nur zur Anzeige)
     kürzel | Text.
+    ##* Ein Abzeichen vor dem Kürzel (`{ /text = »neu«; /art = /Akzent }`)
+    abzeichen | Abzeichenangabe.
     ##* Ein Häkchen am Ende (umschaltbare Einträge)
     angehakt | Bool.
     ##* Zerstörende Aktion in der Gefahrfarbe
@@ -127,6 +129,8 @@ MenüknopfStil || schablone
     breite | D32.
     ##* Wo das Menü am Knopf steht (Standard: darunter)
     platz | Platzierung.
+    ##* Wie `KnopfStil/abzeichen`
+    abzeichen | Abzeichenangabe.
 }
 
 ##* Der Zustand einer Menüleiste: welches Menü offen ist und ob die Tastatur auf der Leiste steht
@@ -383,6 +387,7 @@ impl MenüRahmen
                 /Nichts => {}
             }
             ui/Textblatt(b/anzeige; { /größe = t/text_körper; /ellipsis = wahr }; schrift; { /breite = /Füllen }).
+            ui/Abzeichenblatt(stil/abzeichen; { /deaktiviert = ¬aktiv }).
             wenn stil/kürzel/länge > 0 { ui/Textblatt(stil/kürzel; { /größe = t/text_sm }; neben). }
             wenn stil/angehakt { ui/Symbolblatt(/Haken; 14,0; ui/Farbe(/Akzent)). }
         }
@@ -430,7 +435,8 @@ impl Wieland
         ego/MenüFokusZurück(z).
         anzeige | Text = b/anzeige.
         wenn stil/nur_symbol { anzeige = »«. }
-        ks | KnopfStil = { /art = stil/art; /größe = stil/größe; /symbol = stil/symbol; /deaktiviert = stil/deaktiviert }.
+        ks | KnopfStil = { /art = stil/art; /größe = stil/größe; /symbol = stil/symbol; /deaktiviert = stil/deaktiviert;
+                             /abzeichen = stil/abzeichen }.
         i | Interaktion = ego/KnopfKern(id; anzeige; ks; { /an = z/offen; /nur_symbol = stil/nur_symbol }).
         neu | Bool = unwahr.
         wenn stil/deaktiviert { z/offen = unwahr. }

@@ -160,7 +160,7 @@ Seitenleiste || (ui | *Wieland; n | *Notizen)
     mit s |= ui/Seitenleiste(»navigation«; { /breite = 220,0; /schmal = n/schmal })
     {
         s/Abschnitt(»Notizen«).
-        wenn s/Eintrag(»Alle«; { /symbol = /Etwas(/Notizbuch); /abzeichen = »24«; /gewählt = n/seite == 0 }) { n/seite = 0. }
+        wenn s/Eintrag(»Alle«; { /symbol = /Etwas(/Notizbuch); /abzeichen = { /text = »24« }; /gewählt = n/seite == 0 }) { n/seite = 0. }
         wenn s/Eintrag(»Favoriten«; { /symbol = /Etwas(/Stern); /gewählt = n/seite == 1 }) { n/seite = 1. }
         wenn s/Eintrag(»Archiv«; { /symbol = /Etwas(/Archiv); /gewählt = n/seite == 2 }) { n/seite = 2. }
         s/Abschnitt(»Konto«).

@@ -62,6 +62,8 @@ TextbereichStil || schablone
     höchstzeilen | N32.
     ##* Die Eingabetaste meldet `bestätigt`, statt die Zeile zu schalten; Umschalt+Eingabe schaltet sie
     eingabe_bestätigt | Bool.
+    ##* Ein Abzeichen in der oberen Ecke am Ende (`{ /text = »neu« }`); der Text lässt ihm Platz
+    abzeichen | Abzeichenangabe.
 }
 
 ##* Der Text eines Textbereichs als Blatt: Auswahl, umbrochener Text, Cursor und Leiste im Zeichen-Durchgang
@@ -219,6 +221,8 @@ ZahlenStil || schablone
     ##* Ohne die Knöpfe zum Erhöhen und Verringern (sie stehen rechts im Feld)
     ohne_stufen | Bool.
     deaktiviert | Bool.
+    ##* Ein Abzeichen hinter dem Wert, etwa eine Anzahl (`{ /text = »3« }`) oder ein Punkt (`{ /punkt = wahr }`)
+    abzeichen | Abzeichenangabe.
 }
 
 ##* Beschreibung eines Währungsfelds; der Betrag steht in der kleinsten Einheit (Cent)
@@ -366,7 +370,7 @@ impl Wieland
     {
         feld | TextfeldStil = {
             /breite = stil/breite; /größe = stil/größe; /platzhalter = stil/platzhalter; /symbol = stil/symbol;
-            /nachsatz = stil/einheit; /deaktiviert = stil/deaktiviert
+            /nachsatz = stil/einheit; /deaktiviert = stil/deaktiviert; /abzeichen = stil/abzeichen
         }.
         ergo ego/ZahlenKern(beschriftung; wert; stil/klein; stil/groß; stil/schritt; stil/nachkomma; feld;
                             ¬stil/ohne_stufen).
@@ -640,6 +644,13 @@ impl Wieland
         mit ego/Kasten(k)
         {
             ego/Blatt({ /breite = /Füllen; /höhe = /Füllen; /kennung = tid; /maler = /Etwas(maler) }).
+            wenn stil/abzeichen/IstGesetzt()
+            {
+                mit ego/Kasten({ /art = /Zeile; /selbst_quer = /Anfang; /innen = { /anfang = 6,0 } })
+                {
+                    ego/Abzeichenblatt(stil/abzeichen; { /deaktiviert = ¬aktiv }).
+                }
+            }
         }
         ergo erg.
     }
@@ -1266,6 +1277,7 @@ impl Wieland
         {
             ego/Textblatt(anzeige; { /rolle = /Mittel; /größe = SteuerSchrift(stil/größe; t); /ellipsis = wahr }; schrift;
                           { /breite = /Füllen }).
+            ego/Abzeichenblatt(stil/abzeichen; { /deaktiviert = ¬aktiv }).
             ego/Symbolblatt(/WinkelObenUnten; 16,0; zeichen).
         }
         ## die Liste, schwebend unter dem Feld
@@ -1325,6 +1337,7 @@ impl Wieland
                                     }
                                     ego/Textblatt(b/anzeige; { /größe = t/text_körper; /ellipsis = wahr };
                                                   ego/Farbe(/Vordergrund); { /breite = /Füllen }).
+                                    ego/Abzeichenblatt(AbzeichenAn(stil/abzeichen_optionen; N64(n))).
                                 }
                                 wenn ri/geklickt ∧ N64(n) < gewählt/länge
                                 {

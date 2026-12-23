@@ -1,0 +1,220 @@
+## Prüfprogramm (t/stdlib_prüfungen.c): std/wieland — Abzeichen an Knopf, Feldern, Reitern, Auswahl, Menü und Leisten
+## (sss-nlc.46), ohne Fenster.
+
+#import "std/wieland.sss".
+#import "std/grafik/software.sss".
+#import "std/prüf.sss".
+#import "std/kern.sss".
+#import "std/fenster.sss".
+#import "std/text.sss".
+#import "std/mathe/rechteck.sss".
+
+##* Welche Komponente das Bild zeigt
+Art || variante(N8)
+{
+    Knopf. Symbolknopf. Textfeld. Zahlenfeld. Textbereich. Register. Segmente. Auswahl. Mehrfach. Dokumente. Baum. Klapp.
+    Seitenleiste. Schmal. Werkzeug. Menüknopf. Dock.
+}
+
+##* Was die Komponenten bearbeiten
+Werte || schablone
+{
+    text | Textwirt.
+    zahl | D64.
+    wahl, reiter | G32.
+    viele | [2]Bool.
+    offen | Bool.
+    dock | DockZustand.
+}
+
+##* Je Komponente ein eigener Name, denn eine Kennung gehört zu einer Art von Zustand
+Name || (art | Art) -> Text
+{
+    namen | Text = »abcdefghijklmnopq«.
+    ergo namen/Teiltext(N64(art); N64(art) + 1).
+}
+
+##* Ein Bild mit einer Komponente; liefert, wie viele Kästen es hat
+Bild || (ui | *Wieland; art | Art; w | *Werte; a | Abzeichenangabe) -> (kästen | N64; geklickt | Bool)
+{
+    namen | [2]Text = { »Eins«; »Zwei« }.
+    reihe | [2]Abzeichenangabe = { {}; a }.
+    x | Text = Name(art).
+    geklickt | Bool = unwahr.
+    mit ui/Einzelbild(400,0; 300,0; 1,0; 0,016)
+    {
+        mit ui/Spalte({ /breite = /Füllen; /höhe = /Füllen; /quer = /Anfang })
+        {
+            weiche art
+            {
+                /Knopf => { geklickt = ui/Knopf(x; { /abzeichen = a }). }
+                /Symbolknopf => { geklickt = ui/Symbolknopf(x; /Glocke; { /abzeichen = a }). }
+                /Textfeld => { ui/Textfeld(x; &w/text; { /abzeichen = a }). }
+                /Zahlenfeld => { ui/Zahlenfeld(x; &w/zahl; { /abzeichen = a }). }
+                /Textbereich => { ui/Textbereich(x; &w/text; { /abzeichen = a }). }
+                /Register => { geklickt = ui/Register(x; namen; &w/reiter; { /abzeichen = reihe }). }
+                /Segmente => { geklickt = ui/Segmentauswahl(x; namen; &w/reiter; { /abzeichen = reihe }). }
+                /Auswahl => { geklickt = ui/Auswahlfeld(x; namen; &w/wahl; { /abzeichen_optionen = reihe }). }
+                /Mehrfach => { geklickt = ui/Mehrfachauswahl(x; namen; w/viele; { /abzeichen = a }). }
+                /Dokumente =>
+                {
+                    tabs | [1]DokumentTab = { { /titel = »Eins«; /abzeichen = a } }.
+                    ui/Dokumentregister(x; tabs; &w/reiter).
+                }
+                /Baum => { geklickt = ui/Baumblatt(x; { /abzeichen = a }). }
+                /Klapp => { mit ui/Klappbereich(x; &w/offen; { /abzeichen = a }) { ui/Text(»Inhalt«). } }
+                /Seitenleiste =>
+                {
+                    mit s |= ui/Seitenleiste(»s«) { geklickt = s/Eintrag(x; { /symbol = /Etwas(/Post); /abzeichen = a }). }
+                }
+                /Schmal =>
+                {
+                    mit s |= ui/Seitenleiste(»s«; { /schmal = wahr })
+                    {
+                        geklickt = s/Eintrag(x; { /symbol = /Etwas(/Post); /abzeichen = a }).
+                    }
+                }
+                /Werkzeug =>
+                {
+                    mit l |= ui/Werkzeugleiste(»l«) { geklickt = l/Knopf(x; /Post; { /abzeichen = a }). }
+                }
+                /Menüknopf =>
+                {
+                    mit m |= ui/Menüknopf(x; { /abzeichen = a }) { m/Eintrag(»Neu«; { /abzeichen = a }). }
+                }
+                /Dock =>
+                {
+                    mit d |= ui/Dockbereich(»d«) { mit d/Feld(x; { /abzeichen = a }) { ui/Text(»Inhalt«). } }
+                }
+            }
+        }
+    }
+    ergo ui/anordnung/knoten/länge; geklickt.
+}
+
+##* Jede Komponente zeigt mit Abzeichen mehr als ohne, und `{}` ändert nichts
+ZeigenPrüfen || (ui | *Wieland; art | Art; w | *Werte; name | Text; mehr_text | N64; mehr_punkt | N64)
+{
+    für 0..3 { Bild(ui; art; w; {}). }
+    ohne; * |= Bild(ui; art; w; {}).
+    text; * |= Bild(ui; art; w; { /text = »3«; /art = /Gefahr }).
+    punkt; * |= Bild(ui; art; w; { /punkt = wahr }).
+    danach; * |= Bild(ui; art; w; {}).
+    PrüfeGleich(text - ohne; mehr_text; name).
+    PrüfeGleich(punkt - ohne; mehr_punkt; name).
+    PrüfeGleich(danach; ohne; name).
+}
+
+Lage || (ui | *Wieland; art | Art) -> Rechteck
+{
+    weiche ui/Vorbild(ui/Kennung(Name(art)))
+    {
+        /Etwas(r) => { ergo r. }
+        /Nichts => { PrüfeWahr(unwahr; Name(art)). ergo {}. }
+    }
+}
+
+##* Ein Klick auf das Abzeichen löst die Komponente aus
+KlickPrüfen || (ui | *Wieland; art | Art; w | *Werte; name | Text)
+{
+    a | Abzeichenangabe = { /text = »3« }.
+    für 0..2 { Bild(ui; art; w; a). }
+    r | Rechteck = Lage(ui; art).
+    x | D32 = r/x + r/breite - 17,0.
+    y | D32 = r/y + r/höhe * 0,5.
+    ui/MausTaste(/Links; /Gedrückt; x; y).
+    Bild(ui; art; w; a).
+    ui/MausTaste(/Links; /Losgelassen; x; y).
+    *; getroffen |= Bild(ui; art; w; a).
+    PrüfeWahr(getroffen; name).
+    ui/MausWeg().
+}
+
+BreitePrüfen || (ui | *Wieland; w | *Werte)
+{
+    ## ein Knopf wird breiter, ein quadratischer bleibt quadratisch, ein Feld behält seine Breite
+    für 0..2 { Bild(ui; /Knopf; w; {}). }
+    schmal | D32 = Lage(ui; /Knopf)/breite.
+    für 0..2 { Bild(ui; /Knopf; w; { /text = »3« }). }
+    PrüfeNahe(D64(Lage(ui; /Knopf)/breite); D64(schmal + 24,0); »Knopf: Abstand 6 und Abzeichen 18«).
+    für 0..2 { Bild(ui; /Symbolknopf; w; { /text = »99+« }). }
+    r | Rechteck = Lage(ui; /Symbolknopf).
+    PrüfeNahe(D64(r/breite); D64(r/höhe); »Symbolknopf«).
+    für 0..2 { Bild(ui; /Textfeld; w; { /text = »Pflicht« }). }
+    PrüfeNahe(D64(Lage(ui; /Textfeld)/breite); 400,0; »Textfeld«).
+}
+
+AnzahlPrüfen || (ui | *Wieland)
+{
+    mit ui/Einzelbild(100,0; 100,0; 1,0; 0,016)
+    {
+        PrüfeWahr(¬ui/Anzahlabzeichen(0)/IstGesetzt(); »0«).
+        PrüfeGleich(ui/Anzahlabzeichen(7)/text; »7«).
+        PrüfeGleich(ui/Anzahlabzeichen(99)/text; »99«).
+        PrüfeGleich(ui/Anzahlabzeichen(100)/text; »99+«).
+        PrüfeGleich(ui/Anzahlabzeichen(12; /Akzent; 9)/text; »9+«).
+        PrüfeWahr(ui/Anzahlabzeichen(7; /Gefahr)/art == /Gefahr).
+        reihe | [2]Abzeichenangabe = { {}; { /punkt = wahr } }.
+        PrüfeWahr(¬AbzeichenAn(reihe; 0)/IstGesetzt() ∧ AbzeichenAn(reihe; 1)/IstGesetzt() ∧ ¬AbzeichenAn(reihe; 2)/IstGesetzt()).
+    }
+}
+
+Ausführen || () -> G32
+{
+    einheit | Softwaregrafikeinheit = Softwaregrafikeinheit/Neu().
+    final einheit/Freigeben().
+    satz; f |= Schriftsatz/Neu(&einheit).
+    PrüfeWahr(f == /KeinFehler).
+    final satz/Freigeben().
+    satz/seitengröße = 64.
+    ui; g |= Wieland/Neu().
+    PrüfeWahr(g == /KeinFehler).
+    final ui/Freigeben().
+    ui/SetzeSchriften(&satz).
+    ui/palette/SetzeReduzierteBewegung(wahr).
+    w | Werte = { /offen = wahr; /wahl = 1 }.
+    w/text = Textwirt/Neu().
+    final w/text/Freigeben().
+
+    ## Text: Kasten und Textblatt, Punkt: ein Blatt
+    ZeigenPrüfen(&ui; /Knopf; &w; »Knopf«; 2; 1).
+    ## in der Ecke: Stapel und zwei Lagen dazu
+    ZeigenPrüfen(&ui; /Symbolknopf; &w; »Symbolknopf«; 5; 4).
+    ZeigenPrüfen(&ui; /Textfeld; &w; »Textfeld«; 2; 1).
+    ZeigenPrüfen(&ui; /Zahlenfeld; &w; »Zahlenfeld«; 2; 1).
+    ZeigenPrüfen(&ui; /Textbereich; &w; »Textbereich«; 3; 2).
+    ZeigenPrüfen(&ui; /Register; &w; »Register«; 2; 1).
+    ZeigenPrüfen(&ui; /Segmente; &w; »Segmentauswahl«; 2; 1).
+    ZeigenPrüfen(&ui; /Auswahl; &w; »Auswahlfeld zeigt das der gewählten Möglichkeit«; 2; 1).
+    ZeigenPrüfen(&ui; /Mehrfach; &w; »Mehrfachauswahl«; 2; 1).
+    ZeigenPrüfen(&ui; /Dokumente; &w; »Dokumentregister«; 2; 1).
+    ZeigenPrüfen(&ui; /Baum; &w; »Baum«; 2; 1).
+    ZeigenPrüfen(&ui; /Klapp; &w; »Klappbereich«; 2; 1).
+    ZeigenPrüfen(&ui; /Seitenleiste; &w; »Seitenleiste«; 2; 1).
+    ZeigenPrüfen(&ui; /Schmal; &w; »schmale Seitenleiste«; 5; 4).
+    ZeigenPrüfen(&ui; /Werkzeug; &w; »Werkzeugleiste«; 5; 4).
+    ZeigenPrüfen(&ui; /Menüknopf; &w; »Menüknopf«; 2; 1).
+    ZeigenPrüfen(&ui; /Dock; &w; »Dock«; 2; 1).
+    ## mit einer anderen Wahl fehlt das Abzeichen im Feld
+    w/wahl = 0.
+    ZeigenPrüfen(&ui; /Auswahl; &w; »Auswahlfeld ohne«; 0; 0).
+
+    ## offenes Menü: ein Abzeichen am Knopf und eines am Eintrag
+    Bild(&ui; /Menüknopf; &w; {}).
+    r | Rechteck = Lage(&ui; /Menüknopf).
+    ui/MausTaste(/Links; /Gedrückt; r/x + 5,0; r/y + 5,0).
+    Bild(&ui; /Menüknopf; &w; {}).
+    ui/MausTaste(/Links; /Losgelassen; r/x + 5,0; r/y + 5,0).
+    ZeigenPrüfen(&ui; /Menüknopf; &w; »Menüeintrag«; 4; 2).
+    ui/TasteGedrückt({ /taste = /Escape }).
+    Bild(&ui; /Menüknopf; &w; {}).
+    ui/MausWeg().
+
+    KlickPrüfen(&ui; /Knopf; &w; »Klick auf das Abzeichen am Knopf«).
+    KlickPrüfen(&ui; /Symbolknopf; &w; »Klick am Symbolknopf«).
+    KlickPrüfen(&ui; /Baum; &w; »Klick im Baum«).
+    BreitePrüfen(&ui; &w).
+    AnzahlPrüfen(&ui).
+    #ausgabe 1618
+    ergo 0.
+}

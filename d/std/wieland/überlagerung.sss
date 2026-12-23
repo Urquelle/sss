@@ -30,6 +30,20 @@ AuswahlStil || schablone
     deaktiviert | Bool.
     ##* Wird gezeigt, solange keine Möglichkeit gewählt ist (Wert außerhalb von 0 bis Zahl - 1)
     platzhalter | Text.
+    ##* Ein Abzeichen im Feld vor dem Winkel (`{ /text = »3« }`); ohne eines zeigt das Auswahlfeld das der gewählten Möglichkeit
+    abzeichen | Abzeichenangabe.
+    ##* Je Möglichkeit ein Abzeichen in der Liste, in derselben Reihenfolge; sind es weniger, bleiben die letzten ohne
+    abzeichen_optionen | []Abzeichenangabe.
+}
+
+##* Beschreibung eines Registers
+RegisterStil || schablone
+{
+    deaktiviert | Bool.
+    ##* Je Reiter ein Symbol vor dem Titel; sind es weniger, bleiben die letzten ohne
+    symbole | []SymbolArt.
+    ##* Je Reiter ein Abzeichen hinter dem Titel: `{ {}; { /text = »3« }; { /punkt = wahr } }`
+    abzeichen | []Abzeichenangabe.
 }
 
 AuswahlZustand || schablone
@@ -238,6 +252,9 @@ impl Wieland
         {
             ego/Textblatt(anzeige; { /rolle = /Mittel; /größe = SteuerSchrift(stil/größe; t); /ellipsis = wahr }; schrift;
                           { /breite = /Füllen }).
+            angabe | Abzeichenangabe = stil/abzeichen.
+            wenn ¬angabe/IstGesetzt() ∧ *wert >= 0 { angabe = AbzeichenAn(stil/abzeichen_optionen; N64(*wert)). }
+            ego/Abzeichenblatt(angabe; { /deaktiviert = ¬aktiv }).
             ego/Symbolblatt(/WinkelObenUnten; 16,0; zeichen).
         }
 
@@ -281,6 +298,7 @@ impl Wieland
                                 {
                                     ego/Textblatt(b/anzeige; { /größe = t/text_körper; /ellipsis = wahr };
                                                   ego/Farbe(/Vordergrund); { /breite = /Füllen }).
+                                    ego/Abzeichenblatt(AbzeichenAn(stil/abzeichen_optionen; N64(n))).
                                     wenn nr == *wert { ego/Symbolblatt(/Haken; 14,0; ego/Farbe(/Akzent)). }
                                 }
                                 wenn ri/geklickt
@@ -423,7 +441,7 @@ impl Wieland
     ##* Mehrere Tabs nebeneinander mit einer Marke, die zur neuen Wahl gleitet. Den Inhalt des gewählten Tabs baut das
     ##* Programm danach selbst (`wenn tab == 0 { … }`). `wert` ist die Nummer des Tabs ab 0. `wahr`, wenn sich die Wahl
     ##* geändert hat.
-    Register || (*ego; beschriftung | Text; titel | []Text; wert | *G32; stil | Steuerstil = {}) -> Bool
+    Register || (*ego; beschriftung | Text; titel | []Text; wert | *G32; stil | RegisterStil = {}) -> Bool
     {
         t | *Farbtafel = ego/Maße().
         basis | Kennung = ego/Kennung(beschriftung).
@@ -463,7 +481,7 @@ impl Wieland
                     nr | G32 = G32(n).
                     b | Beschriftung = Beschriftung/Von(titel[N64(n)]).
                     id | Kennung = ego/Kennung(titel[N64(n)]).
-                    i | Interaktion = ego/Bediene(id; stil).
+                    i | Interaktion = ego/Bediene(id; { /deaktiviert = stil/deaktiviert }).
                     h | D32 = ego/Schweben(id; i/schwebt).
                     wahl | D32 = 0,0.
                     wenn nr == *wert { wahl = 1,0. }
@@ -479,13 +497,15 @@ impl Wieland
                     }
                     s | Kastenstil = {
                         /art = /Zeile; /haupt = /Mitte; /quer = /Mitte; /höhe = /Punkt(t/höhe_mittel);
-                        /innen = { /anfang = 14,0; /ende = 14,0 };
+                        /abstand = 6,0; /innen = { /anfang = 14,0; /ende = 14,0 };
                         /kennung = id; /interaktiv = ¬stil/deaktiviert; /fokussierbar = ¬stil/deaktiviert;
                         /dekor = { /rand_farbe = rand; /rand_breite = rb; /radius = t/radius_steuerung }
                     }.
                     mit ego/Kasten(s)
                     {
+                        wenn N64(n) < stil/symbole/länge { ego/Symbolblatt(stil/symbole[N64(n)]; 16,0; schrift). }
                         ego/Textblatt(b/anzeige; { /rolle = /Mittel; /größe = t/text_körper }; schrift).
+                        ego/Abzeichenblatt(AbzeichenAn(stil/abzeichen; N64(n)); { /deaktiviert = stil/deaktiviert }).
                     }
                     wenn i/geklickt { neu = nr. }
                     wenn i/fokussiert

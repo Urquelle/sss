@@ -80,6 +80,8 @@ SegmentStil || schablone
     ##* es weniger, bleiben die letzten ohne. Eine Möglichkeit ohne sichtbaren Text (»##hell«) zeigt nur ihr Symbol und
     ##* ist quadratisch.
     symbole | []SymbolArt.
+    ##* Je Möglichkeit ein Abzeichen dahinter: `{ {}; { /text = »3« } }`
+    abzeichen | []Abzeichenangabe.
     deaktiviert | Bool.
 }
 
@@ -435,6 +437,7 @@ impl Wieland
                     {
                         wenn n < stil/symbole/länge { ego/Symbolblatt(stil/symbole[n]; 16,0; schrift). }
                         wenn b/anzeige/länge > 0 { ego/Textblatt(b/anzeige; { /rolle = /Mittel; /größe = t/text_körper }; schrift). }
+                        ego/Abzeichenblatt(AbzeichenAn(stil/abzeichen; N64(n)); { /deaktiviert = deaktiviert }).
                     }
                     wenn i/geklickt { neu = nr. }
                     wenn i/fokussiert

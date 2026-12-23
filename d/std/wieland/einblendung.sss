@@ -267,6 +267,8 @@ Klappstellung || variante(N8)
 KlappStil || schablone
 {
     deaktiviert | Bool.
+    ##* Ein Abzeichen im Kopf vor dem Winkel (`{ /text = »3« }`)
+    abzeichen | Abzeichenangabe.
 }
 
 ##* Ein offener (oder sich gerade schließender) Klappbereich; `Beende` schließt seine Kästen und zieht die Trennlinie
@@ -317,6 +319,7 @@ impl Wieland
         mit ego/Kasten(k)
         {
             ego/Textblatt(b/anzeige; { /rolle = /Mittel; /größe = t/text_körper; /ellipsis = wahr }; schrift; { /breite = /Füllen }).
+            ego/Abzeichenblatt(stil/abzeichen; { /deaktiviert = ¬aktiv }).
             winkel | SymbolArt = /WinkelUnten.
             wenn offen { winkel = /WinkelOben. }
             ego/Symbolblatt(winkel; 16,0; ego/Farbe(/TextGedämpft)).
@@ -365,11 +368,11 @@ impl Wieland
     ##* Ein Abschnitt eines Akkordeons: höchstens einer ist offen. `offen` ist die Nummer des offenen Abschnitts (-1: keiner),
     ##* `dieser` die Nummer dieses Abschnitts; ein Klick auf den offenen schließt ihn.
     ##* `mit ui/Akkordeon(»Versand«; &offen; 0) { … }`
-    Akkordeon || (*ego; beschriftung | Text; offen | *G32; dieser | G32) -> Option[KlappRahmen]
+    Akkordeon || (*ego; beschriftung | Text; offen | *G32; dieser | G32; stil | KlappStil = {}) -> Option[KlappRahmen]
     {
         stellung | Klappstellung = /Zu.
         wenn *offen == dieser { stellung = /Offen. }
-        geklickt; rahmen |= ego/KlappKern(beschriftung; stellung; {}).
+        geklickt; rahmen |= ego/KlappKern(beschriftung; stellung; stil).
         wenn geklickt
         {
             wenn *offen == dieser { *offen = -1. } sonst { *offen = dieser. }

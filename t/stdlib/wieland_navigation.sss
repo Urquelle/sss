@@ -100,7 +100,7 @@ LeistenBild || (ui | *Wieland; w | *Leistenwerte)
                 mit s |= ui/Seitenleiste(»nav«; { /schmal = w/schmal })
                 {
                     s/Abschnitt(»Arbeitsbereich«).
-                    wenn s/Eintrag(»Eingang«; { /symbol = /Etwas(/Eingang); /abzeichen = »12«; /gewählt = w/seite == 0 }) { w/seite = 0. }
+                    wenn s/Eintrag(»Eingang«; { /symbol = /Etwas(/Eingang); /abzeichen = { /text = »12« }; /gewählt = w/seite == 0 }) { w/seite = 0. }
                     wenn s/Eintrag(»Projekte«; { /symbol = /Etwas(/Ordner); /gewählt = w/seite == 1 }) { w/seite = 1. }
                     wenn s/Eintrag(»Gesperrt«; { /symbol = /Etwas(/Schloss); /deaktiviert = wahr }) { w/seite = 2. }
                 }

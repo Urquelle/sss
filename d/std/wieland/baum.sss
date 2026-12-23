@@ -31,6 +31,8 @@ BaumStil || schablone
     ##* Die Wahl hält das Programm (`/gewählt = datei == 3`)
     gewählt | Bool.
     deaktiviert | Bool.
+    ##* Ein Abzeichen am Ende, etwa eine Anzahl (`{ /text = »3« }`) oder ein Punkt (`{ /punkt = wahr }`)
+    abzeichen | Abzeichenangabe.
 }
 
 ##* Die Kinder eines offenen Knotens: eingerückt und in seinem Kennungsbereich
@@ -105,6 +107,7 @@ impl Wieland
                 /Nichts => {}
             }
             ego/Textblatt(text; { /größe = t/text_körper; /ellipsis = wahr }; schrift; { /breite = /Füllen }).
+            ego/Abzeichenblatt(stil/abzeichen; { /deaktiviert = ¬aktiv }).
         }
         ergo i.
     }
