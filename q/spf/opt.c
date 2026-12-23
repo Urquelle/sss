@@ -1208,23 +1208,6 @@ opt_konst_ganz_rechnen(
     }
 }
 
-static g64
-opt_ganz_kuerzen(g64 wert, SPF_ir_typ_e typ)
-{
-    switch (typ)
-    {
-        case SPF_IR_TYP_G8:  return (g64)(g8)wert;
-        case SPF_IR_TYP_G16: return (g64)(g16)wert;
-        case SPF_IR_TYP_G32: return (g64)(g32)wert;
-        case SPF_IR_TYP_G64: return wert;
-        case SPF_IR_TYP_N8:  return (g64)(n64)(n8)(n64)wert;
-        case SPF_IR_TYP_N16: return (g64)(n64)(n16)(n64)wert;
-        case SPF_IR_TYP_N32: return (g64)(n64)(n32)(n64)wert;
-        case SPF_IR_TYP_N64: return wert;
-        default:             return wert;
-    }
-}
-
 w32
 spf_opt_routine_konstanten_falten(
     BIS_speicher_t* speicher,
@@ -1527,7 +1510,7 @@ spf_opt_routine_konstanten_falten(
                 else if (hat_k1 && a->op == SPF_IR_OP_BIT_NICHT && spf_ir_typ_ist_ganzzahl(a->typ) &&
                          konst[a->op1].art == SPF_IR_OP_KONST_GANZ)
                 {
-                    g64 erg_g = opt_ganz_kuerzen(~konst[a->op1].g, a->typ);
+                    g64 erg_g = spf_ir_ganz_kürzen(~konst[a->op1].g, a->typ);
                     a->op = SPF_IR_OP_KONST_GANZ;
                     a->op1 = SPF_IR_WERT_UNGÜLTIG;
                     a->ganz_wert = erg_g;
@@ -1614,7 +1597,7 @@ spf_opt_routine_konstanten_falten(
                         {
                             continue;
                         }
-                        g64 erg_g = opt_ganz_kuerzen(basis, nach);
+                        g64 erg_g = spf_ir_ganz_kürzen(basis, nach);
                         a->op = SPF_IR_OP_KONST_GANZ;
                         a->op1 = SPF_IR_WERT_UNGÜLTIG;
                         a->ganz_wert = erg_g;
@@ -1696,12 +1679,12 @@ spf_opt_routine_konstanten_falten(
                             if (spf_ir_typ_ist_vorzeichenlos(a->typ))
                             {
                                 n64 u1 = (n64)konst[a->op1].g, u2 = (n64)konst[a->op2].g;
-                                erg_g = opt_ganz_kuerzen((g64)(a->op == SPF_IR_OP_DIV ? (u1 / u2) : (u1 % u2)), a->typ);
+                                erg_g = spf_ir_ganz_kürzen((g64)(a->op == SPF_IR_OP_DIV ? (u1 / u2) : (u1 % u2)), a->typ);
                             }
                             else
                             {
                                 g64 s1 = konst[a->op1].g, s2 = konst[a->op2].g;
-                                erg_g = opt_ganz_kuerzen(a->op == SPF_IR_OP_DIV ? (s1 / s2) : (s1 % s2), a->typ);
+                                erg_g = spf_ir_ganz_kürzen(a->op == SPF_IR_OP_DIV ? (s1 / s2) : (s1 % s2), a->typ);
                             }
                             a->op = SPF_IR_OP_KONST_GANZ;
                             a->op1 = SPF_IR_WERT_UNGÜLTIG;
@@ -1723,15 +1706,15 @@ spf_opt_routine_konstanten_falten(
                         n64 u1 = (n64)konst[a->op1].g;
                         n64 u2 = (n64)konst[a->op2].g;
                         g64 erg_g = 0;
-                        if (a->op == SPF_IR_OP_BIT_UND) erg_g = opt_ganz_kuerzen((g64)(u1 & u2), a->typ);
-                        else if (a->op == SPF_IR_OP_BIT_ODER) erg_g = opt_ganz_kuerzen((g64)(u1 | u2), a->typ);
-                        else if (a->op == SPF_IR_OP_BIT_XOR) erg_g = opt_ganz_kuerzen((g64)(u1 ^ u2), a->typ);
-                        else if (a->op == SPF_IR_OP_SCHIEBEN_LINKS && u2 < 64) erg_g = opt_ganz_kuerzen((g64)(u1 << u2), a->typ);
+                        if (a->op == SPF_IR_OP_BIT_UND) erg_g = spf_ir_ganz_kürzen((g64)(u1 & u2), a->typ);
+                        else if (a->op == SPF_IR_OP_BIT_ODER) erg_g = spf_ir_ganz_kürzen((g64)(u1 | u2), a->typ);
+                        else if (a->op == SPF_IR_OP_BIT_XOR) erg_g = spf_ir_ganz_kürzen((g64)(u1 ^ u2), a->typ);
+                        else if (a->op == SPF_IR_OP_SCHIEBEN_LINKS && u2 < 64) erg_g = spf_ir_ganz_kürzen((g64)(u1 << u2), a->typ);
                         else if (a->op == SPF_IR_OP_SCHIEBEN_RECHTS && u2 < 64)
                         {
                             erg_g = spf_ir_typ_ist_vorzeichenlos(a->typ)
-                                ? opt_ganz_kuerzen((g64)(u1 >> u2), a->typ)
-                                : opt_ganz_kuerzen(konst[a->op1].g >> u2, a->typ);
+                                ? spf_ir_ganz_kürzen((g64)(u1 >> u2), a->typ)
+                                : spf_ir_ganz_kürzen(konst[a->op1].g >> u2, a->typ);
                         }
                         else
                         {

@@ -2441,6 +2441,7 @@ x64_anweisung_ausgeben(SPF_x64_routine_bau_t* rb, const SPF_ir_anweisung_t* ia)
             SPF_x64_reg_e z = x64_ziel_gpr(rb, ia->ziel, SPF_X64_RAX);
             x64_wert_laden_gpr(rb, ia->op1, z);
             spf_x64_not_r64(kod, z);
+            x64_ganzzahl_kanonisieren(kod, ia->typ, z);
             x64_wert_speichern_gpr(rb, ia->ziel, z);
         } break;
 
@@ -2476,6 +2477,7 @@ x64_anweisung_ausgeben(SPF_x64_routine_bau_t* rb, const SPF_ir_anweisung_t* ia)
                 else if (vorzeichenlos) spf_x64_shr_r64_cl(kod, z);
                 else                    spf_x64_sar_r64_cl(kod, z);
             }
+            if (links) x64_ganzzahl_kanonisieren(kod, ia->typ, z);
             x64_wert_speichern_gpr(rb, ia->ziel, z);
         } break;
 

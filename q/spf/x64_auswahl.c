@@ -27,12 +27,15 @@ aw_passt_in_32(g64 zahl)
     return zahl >= -2147483647LL - 1 && zahl <= 2147483647LL;
 }
 
-w32
-spf_x64_auswahl_kanonisch(const SPF_x64_auswahl_t* aw, g32 wert)
+// Bitbefehle hängen von ihren Operanden ab; ohne Grenze liefe die Suche in Ketten wie a & a exponentiell
+#define AW_KANONISCH_TIEFE 4
+
+static w32
+aw_kanonisch(const SPF_x64_auswahl_t* aw, g32 wert, g32 tiefe)
 {
-    if (!aw_gültig(aw, wert))
+    if (!aw_gültig(aw, wert) || !aw_gültig(aw, aw->wurzel[wert]))
     {
-        return false;
+        return false; // die Wurzel fehlt, solange die Analyse den Wert noch nicht erreicht hat
     }
     const SPF_ir_anweisung_t* ia = aw->herkunft[aw->wurzel[wert]];
     if (ia == NULL)
@@ -41,6 +44,7 @@ spf_x64_auswahl_kanonisch(const SPF_x64_auswahl_t* aw, g32 wert)
     }
     switch (ia->op)
     {
+        case SPF_IR_OP_KONST_BOOL:
         case SPF_IR_OP_LADEN:
         case SPF_IR_OP_ADD:
         case SPF_IR_OP_SUB:
@@ -60,9 +64,35 @@ spf_x64_auswahl_kanonisch(const SPF_x64_auswahl_t* aw, g32 wert)
         case SPF_IR_OP_GRÖSSER:
         case SPF_IR_OP_GRÖSSER_GLEICH:
             return true;
+        case SPF_IR_OP_KONST_GANZ:
+            return spf_ir_typ_ist_ganzzahl(ia->typ) && spf_ir_ganz_kürzen(ia->ganz_wert, ia->typ) == ia->ganz_wert;
+        case SPF_IR_OP_SCHIEBEN_LINKS:
+        case SPF_IR_OP_BIT_NICHT:
+            return spf_ir_typ_ist_ganzzahl(ia->typ); // die Ausgabe kürzt
+        case SPF_IR_OP_SCHIEBEN_RECHTS:
+            return tiefe > 0 && aw_typ(aw, ia->op1) == ia->typ && aw_kanonisch(aw, ia->op1, tiefe - 1);
+        case SPF_IR_OP_BIT_UND:
+        case SPF_IR_OP_BIT_ODER:
+        case SPF_IR_OP_BIT_XOR:
+        {
+            if (tiefe <= 0 || aw_typ(aw, ia->op1) != ia->typ || aw_typ(aw, ia->op2) != ia->typ)
+            {
+                return false;
+            }
+            w32 k1 = aw_kanonisch(aw, ia->op1, tiefe - 1);
+            // Ohne Vorzeichen löscht ein kanonischer Operand von »und« auch die hohen Bits des anderen
+            w32 einer_reicht = ia->op == SPF_IR_OP_BIT_UND && aw_vorzeichenlos(ia->typ);
+            return k1 == einer_reicht ? k1 : aw_kanonisch(aw, ia->op2, tiefe - 1);
+        }
         default:
             return false;
     }
+}
+
+w32
+spf_x64_auswahl_kanonisch(const SPF_x64_auswahl_t* aw, g32 wert)
+{
+    return aw_kanonisch(aw, wert, AW_KANONISCH_TIEFE);
 }
 
 // Ändert die Umwandlung nichts am Registerinhalt? Schmale Werte stehen erweitert in 64 Bit, D32 als double

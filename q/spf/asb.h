@@ -475,6 +475,7 @@ struct SYN_ausdruck_t
             w32 marke_vergleichen;
             w32 marke_links_fest; // der Eintrag ohne Nutzdaten steht links
             g64 marke_wert;
+            w32 weite_gibt_typ; // `1 <| n`: nur mangels eines anderen Typs rechnet die `1` in dem von n
         } binär;
 
         struct

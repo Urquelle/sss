@@ -134,6 +134,23 @@ spf_ir_typ_byte_größe(SPF_ir_typ_e typ)
     }
 }
 
+g64
+spf_ir_ganz_kürzen(g64 wert, SPF_ir_typ_e typ)
+{
+    switch (typ)
+    {
+        case SPF_IR_TYP_G8:  return (g64)(g8)wert;
+        case SPF_IR_TYP_G16: return (g64)(g16)wert;
+        case SPF_IR_TYP_G32: return (g64)(g32)wert;
+        case SPF_IR_TYP_G64: return wert;
+        case SPF_IR_TYP_N8:  return (g64)(n64)(n8)(n64)wert;
+        case SPF_IR_TYP_N16: return (g64)(n64)(n16)(n64)wert;
+        case SPF_IR_TYP_N32: return (g64)(n64)(n32)(n64)wert;
+        case SPF_IR_TYP_N64: return wert;
+        default:             return wert;
+    }
+}
+
 w32
 spf_ir_typ_ist_128(SPF_ir_typ_e typ)
 {

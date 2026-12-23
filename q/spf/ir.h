@@ -324,6 +324,9 @@ void spf_ir_modul_init(BIS_speicher_t* speicher, SPF_ir_modul_t* modul);
 
 SPF_ir_typ_e spf_ir_typ_von_datentyp(SEM_datentyp_t* dt);
 g64 spf_ir_typ_byte_größe(SPF_ir_typ_e typ);
+// Bringt eine Ganzzahl in die Form, in der VM, JIT und x64 den Typ in 64 Bit halten: auf die Breite des
+// Typs gekürzt, dann mit Vorzeichen oder Nullen erweitert. Andere Typen bleiben, wie sie sind
+g64 spf_ir_ganz_kürzen(g64 wert, SPF_ir_typ_e typ);
 w32 spf_ir_typ_ist_128(SPF_ir_typ_e typ);
 w32 spf_ir_typ_ist_ganzzahl(SPF_ir_typ_e typ);
 w32 spf_ir_typ_ist_vorzeichenlos(SPF_ir_typ_e typ);

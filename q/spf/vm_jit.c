@@ -2450,6 +2450,10 @@ jit_schieben(JIT_t* j, const SPF_vm_befehl_t* b)
         else if (vorzeichenlos) spf_x64_shr_r64_cl(&j->kod, ziel);
         else spf_x64_sar_r64_cl(&j->kod, ziel);
     }
+    if (links && jit_breite(b->typ) < 64)
+    {
+        jit_kürzen(j, b->typ, ziel, ziel);
+    }
     jit_fertig(j, b->ziel, ziel);
 }
 
@@ -2593,6 +2597,7 @@ jit_befehl(JIT_t* j, const SPF_vm_befehl_t* b)
                 SPF_x64_reg_e ziel = jit_ziel_reg(j, b->ziel, JIT_A);
                 jit_holen_nach(j, b->a, ziel);
                 spf_x64_neg_r64(&j->kod, ziel);
+                if (jit_breite(b->typ) < 64) jit_kürzen(j, b->typ, ziel, ziel);
                 jit_fertig(j, b->ziel, ziel);
             }
             break;
@@ -2618,6 +2623,7 @@ jit_befehl(JIT_t* j, const SPF_vm_befehl_t* b)
             SPF_x64_reg_e ziel = jit_ziel_reg(j, b->ziel, JIT_A);
             jit_holen_nach(j, b->a, ziel);
             spf_x64_not_r64(&j->kod, ziel);
+            if (jit_breite(b->typ) < 64) jit_kürzen(j, b->typ, ziel, ziel);
             jit_fertig(j, b->ziel, ziel);
         } break;
         case SPF_IR_OP_BIT_UND:

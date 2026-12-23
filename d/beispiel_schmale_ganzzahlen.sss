@@ -1,0 +1,69 @@
+## Beispielprogramm: Schieben, Invertieren und Umbruch schmaler Ganzzahlen
+## Jedes Zwischenergebnis passt in seinen Typ, in der VM wie nativ und auf jeder Optimierungsstufe:
+##   e\sss.exe --opt 0 d/beispiel_schmale_ganzzahlen.sss
+##   e\sss.exe --backend x64 --modus schnell -o e/schmal.exe d/beispiel_schmale_ganzzahlen.sss
+
+#import "std/ea.sss".
+
+## Was `<|` über die Breite des Typs hinausschiebt, fällt weg
+Oberes_Byte || (a | N16; weite | N16) -> N32
+{
+    ergo N32(a <| weite).
+}
+Ist_Gleich || (a | N16; weite | N16) -> Bool
+{
+    ergo (a <| weite) == N16(65280).
+}
+Geteilt || (a | N16; weite | N16) -> N16
+{
+    ergo (a <| weite) : 3.
+}
+Vorzeichen || (a | G8; weite | G8) -> G32
+{
+    ergo G32(a <| weite).
+}
+
+## Auch `~` bleibt im Typ: die Umkehrung eines N8 ist ein N8
+Umkehrung || (a | N8) -> N64
+{
+    ergo N64(~a).
+}
+Obere_Hälfte || (a | N32) -> N32
+{
+    ergo ~a |> 16.
+}
+
+## Die kleinste Zahl hat kein positives Gegenstück und bricht um
+Negiert || (a | G8) -> G32
+{
+    ergo G32(-a).
+}
+Durch || (a | G32; b | G32) -> G64
+{
+    ergo G64(a : b).
+}
+
+## FNV-1a-ähnlicher Streuwert auf N16, ganz im schmalen Typ gerechnet
+Streuwert || (bytes | []N8) -> N16
+{
+    erg | N16 = 40389.
+    für b | bytes
+    {
+        erg = (erg <| 5) +% (erg |> 3) +% N16(b).
+    }
+    ergo erg.
+}
+
+Ausführen || () -> G32
+{
+    AusgabeZeile(»{} {} {}«; Oberes_Byte(64767; 8); Ist_Gleich(64767; 8); Geteilt(64767; 8)).
+    AusgabeZeile(»{} {}«; Vorzeichen(127; 1); Vorzeichen(1; 7)).
+    AusgabeZeile(»{} {}«; Umkehrung(5); Obere_Hälfte(65535)).
+    AusgabeZeile(»{} {}«; Negiert(-128); Durch(-2147483648; -1)).
+    AusgabeZeile(»{}«; Streuwert(Textbytes(»schmale Ganzzahlen«))).
+    annahme(Oberes_Byte(64767; 8) == 65280 ∧ Ist_Gleich(64767; 8) ∧ Geteilt(64767; 8) == 21760).
+    annahme(Vorzeichen(127; 1) == -2 ∧ Vorzeichen(1; 7) == -128).
+    annahme(Umkehrung(5) == 250 ∧ Obere_Hälfte(65535) == 65535).
+    annahme(Negiert(-128) == -128 ∧ Durch(-2147483648; -1) == -2147483648).
+    ergo 0.
+}

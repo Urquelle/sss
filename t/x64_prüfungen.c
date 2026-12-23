@@ -1130,6 +1130,7 @@ x64_prüfer_alle_beispiele_parität_prüfen(SPF_schöpfer_t* schöpfer, X64_Prü
         "d/beispiel_natives_backend.sss",
         "d/beispiel_fuer_schleifen.sss",
         "d/beispiel_backend_optimierung.sss",
+        "d/beispiel_schmale_ganzzahlen.sss",
     };
 
 #if defined(_WIN32) || defined(WIN32)

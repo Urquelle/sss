@@ -58,7 +58,7 @@ SPF_x64_adress_teile_t spf_x64_auswahl_adresse(const SPF_x64_auswahl_t* aw, g32 
 w32 spf_x64_auswahl_konstante(const SPF_x64_auswahl_t* aw, g32 wert, g64* zahl);
 
 // Ob das 64-Bit-Register sicher die Vorzeichen- bzw. Nullerweiterung des schmalen Typs enthält.
-// Bitoperationen und Schieben lassen die oberen Bits stehen
+// Bitbefehle und Schieben nach rechts sind es nur, wenn ihre Operanden es sind
 w32 spf_x64_auswahl_kanonisch(const SPF_x64_auswahl_t* aw, g32 wert);
 
 // KOPIEREN und NULLEN bis zu dieser Größe werden ausgeschrieben statt die Laufzeit zu rufen

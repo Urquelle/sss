@@ -2332,7 +2332,8 @@ vm_routine_ausführen_kern(
                         erg.fehler_text = bis_text("VM: Division durch Null");
                         goto ende;
                     }
-                    regs[bef->ziel].g = regs[bef->a].g / regs[bef->b].g;
+                    // Kleinste Zahl : -1 passt nicht in den Typ und bricht um
+                    regs[bef->ziel].g = spf_ir_ganz_kürzen(regs[bef->a].g / regs[bef->b].g, bef->typ);
                 }
                 break;
 
@@ -2375,7 +2376,7 @@ vm_routine_ausführen_kern(
                 if (spf_ir_typ_ist_dezimal(bef->typ))
                     regs[bef->ziel].d = -regs[bef->a].d;
                 else
-                    regs[bef->ziel].g = (g64)(0 - regs[bef->a].n); // umbrechend, auch für die kleinste Zahl
+                    regs[bef->ziel].g = spf_ir_ganz_kürzen((g64)(0 - regs[bef->a].n), bef->typ); // umbrechend, auch für die kleinste Zahl
                 break;
 
             case SPF_IR_OP_GLEICH:
@@ -2447,7 +2448,7 @@ vm_routine_ausführen_kern(
                 break;
 
             case SPF_IR_OP_BIT_NICHT:
-                regs[bef->ziel].n = ~regs[bef->a].n;
+                regs[bef->ziel].g = spf_ir_ganz_kürzen(~regs[bef->a].g, bef->typ);
                 break;
 
             case SPF_IR_OP_BIT_UND:
@@ -2463,7 +2464,7 @@ vm_routine_ausführen_kern(
                 break;
 
             case SPF_IR_OP_SCHIEBEN_LINKS:
-                regs[bef->ziel].n = regs[bef->a].n << (regs[bef->b].n & 63ULL);
+                regs[bef->ziel].g = spf_ir_ganz_kürzen((g64)(regs[bef->a].n << (regs[bef->b].n & 63ULL)), bef->typ);
                 break;
 
             case SPF_IR_OP_SCHIEBEN_RECHTS:

@@ -5806,6 +5806,79 @@ sem_untypisiert_umtypen(
     knoten->datentyp = ziel;
 }
 
+// Ganzzahl, die von sich aus keinen Typ hat, auch wenn sie inzwischen den eines Gegenübers trägt. Mit `aus_weite` nur
+// Ausdrücke, die ihn ersatzweise von der Weite in `1 <| n` haben
+static w32
+sem_ist_zahl_ohne_eigenen_typ(const SYN_knoten_t* knoten, w32 aus_weite)
+{
+    if (knoten == NULL || knoten->ausdruck == NULL || !Datentyp_Gültig(knoten->datentyp) ||
+        knoten->datentyp->art != SPF_DATENTYP_ART_GANZE_ZAHL)
+    {
+        return false;
+    }
+    const SYN_ausdruck_t* a = knoten->ausdruck;
+    switch (knoten->art)
+    {
+        case AST_KNOTEN_AUSDRUCK_GANZZAHL: return !aus_weite;
+        case AST_KNOTEN_AUSDRUCK_BEZEICHNER:
+        case AST_KNOTEN_AUSDRUCK_EIGENSCHAFT:
+            return !aus_weite && knoten->symbol != NULL && knoten->symbol->hat_konst_wert &&
+                sem_ist_offene_ganzzahl(knoten->symbol->datentyp);
+        case AST_KNOTEN_AUSDRUCK_KLAMMER: return sem_ist_zahl_ohne_eigenen_typ(a->klammer.ausdruck, aus_weite);
+        case AST_KNOTEN_AUSDRUCK_UNÄR:
+            return a->unär.op == AST_AUSDRUCK_UNÄR_MINUS && sem_ist_zahl_ohne_eigenen_typ(a->unär.ausdruck, aus_weite);
+        case AST_KNOTEN_AUSDRUCK_BINÄR:
+        {
+            const SYN_knoten_t* links = a->binär.links;
+            const SYN_knoten_t* rechts = a->binär.rechts;
+            if (a->binär.op == AST_AUSDRUCK_BINÄR_BIT_VERSATZ_LINKS || a->binär.op == AST_AUSDRUCK_BINÄR_BIT_VERSATZ_RECHTS)
+            {
+                return a->binär.weite_gibt_typ || sem_ist_zahl_ohne_eigenen_typ(links, true) ||
+                    (!aus_weite && sem_ist_zahl_ohne_eigenen_typ(links, false) &&
+                        sem_ist_zahl_ohne_eigenen_typ(rechts, false));
+            }
+            return a->binär.operator_methode == NULL &&
+                sem_ist_zahl_ohne_eigenen_typ(links, false) && sem_ist_zahl_ohne_eigenen_typ(rechts, false) &&
+                (!aus_weite || sem_ist_zahl_ohne_eigenen_typ(links, true) || sem_ist_zahl_ohne_eigenen_typ(rechts, true));
+        }
+        default: return false;
+    }
+}
+
+// Rechnet in einem Ausdruck, der seinen Typ nur von der Weite hat, mit dem breiteren `ziel`
+static void
+sem_zahl_wieder_öffnen(SEM_t* semantik, SYN_knoten_t* knoten)
+{
+    SYN_ausdruck_t* a = knoten->ausdruck;
+    switch (knoten->art)
+    {
+        case AST_KNOTEN_AUSDRUCK_KLAMMER: sem_zahl_wieder_öffnen(semantik, a->klammer.ausdruck); break;
+        case AST_KNOTEN_AUSDRUCK_UNÄR: sem_zahl_wieder_öffnen(semantik, a->unär.ausdruck); break;
+        case AST_KNOTEN_AUSDRUCK_BINÄR:
+        {
+            sem_zahl_wieder_öffnen(semantik, a->binär.links);
+            if (a->binär.op != AST_AUSDRUCK_BINÄR_BIT_VERSATZ_LINKS && a->binär.op != AST_AUSDRUCK_BINÄR_BIT_VERSATZ_RECHTS)
+            {
+                sem_zahl_wieder_öffnen(semantik, a->binär.rechts);
+            }
+        } break;
+        default: break;
+    }
+    knoten->datentyp = semantik->typen.literal_ganzzahl;
+}
+
+static void
+sem_weite_verbreitern(BIS_speicher_t* speicher, SEM_t* semantik, SYN_knoten_t* knoten, SEM_datentyp_t* ziel)
+{
+    if (ziel != NULL && ziel->art == SPF_DATENTYP_ART_GANZE_ZAHL && sem_ist_feste_zahl(ziel) &&
+        Datentyp_Gültig(knoten->datentyp) && ziel->größe > knoten->datentyp->größe &&
+        sem_ist_zahl_ohne_eigenen_typ(knoten, true))
+    {
+        sem_zahl_wieder_öffnen(semantik, knoten);
+        sem_untypisiert_umtypen(speicher, semantik, knoten, ziel, true);
+    }
+}
+
 // Untypisierte Operanden rechnen im Typ des Gegenübers; sind beide offen, im erwarteten Typ
 static void
 sem_operanden_umtypen(BIS_speicher_t* speicher, SEM_t* semantik, SYN_knoten_t* knoten, SEM_datentyp_t* erwartet)
@@ -5826,8 +5899,10 @@ sem_operanden_umtypen(BIS_speicher_t* speicher, SEM_t* semantik, SYN_knoten_t* k
     SEM_datentyp_t* ziel = !vergleich && sem_ist_feste_zahl(erwartet) &&
         (!nur_ganzzahl || erwartet->art == SPF_DATENTYP_ART_GANZE_ZAHL) ? erwartet : NULL;
 
+    knoten->ausdruck->binär.weite_gibt_typ = false;
     if (schieben)
     {
+        sem_weite_verbreitern(speicher, semantik, links, ziel);
         // Die Verschiebeweite bestimmt den Typ des linken Werts nur, wenn er sonst keinen hat
         if (sem_ist_offene_ganzzahl(links->datentyp))
         {
@@ -5841,6 +5916,7 @@ sem_operanden_umtypen(BIS_speicher_t* speicher, SEM_t* semantik, SYN_knoten_t* k
             {
                 sem_untypisiert_umtypen(speicher, semantik, links,
                     weite->größe >= 4 ? weite : semantik->typen.g32, true);
+                knoten->ausdruck->binär.weite_gibt_typ = true;
             }
         }
         if (sem_ist_feste_zahl(links->datentyp))
@@ -5849,6 +5925,15 @@ sem_operanden_umtypen(BIS_speicher_t* speicher, SEM_t* semantik, SYN_knoten_t* k
         }
         return;
     }
+
+    // `(1 <| n) == g64`: Die Weite gibt der 1 nur dann einen Typ, wenn es sonst keiner tut
+    if (ziel != NULL && sem_ist_zahl_ohne_eigenen_typ(links, false) && sem_ist_zahl_ohne_eigenen_typ(rechts, false))
+    {
+        sem_weite_verbreitern(speicher, semantik, links, ziel);
+        sem_weite_verbreitern(speicher, semantik, rechts, ziel);
+    }
+    sem_weite_verbreitern(speicher, semantik, links, rechts->datentyp);
+    sem_weite_verbreitern(speicher, semantik, rechts, links->datentyp);
 
     if (sem_ist_feste_zahl(rechts->datentyp))
     {
