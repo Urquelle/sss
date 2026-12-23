@@ -984,6 +984,8 @@ sem_init(
     semantik->lambda_ohne_rückgabe = NULL;
     semantik->prägung_tiefe = 0;
     semantik->argumente_vorab = 0;
+    semantik->aktuelle_vorlage = NULL;
+    semantik->beschriftet_aufrufe = false;
     semantik->aktuelles_ego_typ = NULL;
     semantik->aktuelles_impl = NULL;
     bis_sf_init(&semantik->impls);
@@ -6136,6 +6138,7 @@ sem_routinenwert_typ(BIS_speicher_t* speicher, const SEM_datentyp_t* dt)
 #include "spf/semantik_lambda.c"
 #include "spf/semantik_prägung.c"
 #include "spf/semantik_methode.c"
+#include "spf/semantik_schranke.c"
 
 // Darf in `ziel` geschrieben werden? Meldet sonst, warum nicht.
 static void
@@ -7699,39 +7702,32 @@ sem_ausdruck_analysieren_kern(
                     SEM_datentyp_t* eb_ohne_zgr = (eb->datentyp->art == SPF_DATENTYP_ART_ZEIGER && eb->datentyp->zeiger.basis != NULL)
                         ? eb->datentyp->zeiger.basis
                         : eb->datentyp;
-                    if (eb_ohne_zgr != NULL && eb_ohne_zgr->art == SPF_DATENTYP_ART_GENERIK_PARAM)
+                    if (eb->art != AST_KNOTEN_AUSDRUCK_TYP_ALS &&
+                        eb_ohne_zgr != NULL && eb_ohne_zgr->art == SPF_DATENTYP_ART_GENERIK_PARAM)
                     {
-                        SEM_datentyp_vertrag_methode_t* gefunden_vm = NULL;
-                        for (g32 si = 0; si < bis_feld_anzahl(eb_ohne_zgr->generik_param.schranken) && gefunden_vm == NULL; ++si)
+                        SEM_datentyp_t* von = NULL;
+                        w32 mehrdeutig = false;
+                        w32 sicher = false;
+                        // Mit einem offenen Typ ausgeprägt gilt die Schranke der Vorlage, nicht die des eingesetzten Typs
+                        SEM_datentyp_t* schranke = sem_aufruf_schranke(
+                            speicher, semantik, knoten, eb_ohne_zgr, mname, &sicher);
+                        SEM_datentyp_vertrag_methode_t* gefunden_vm = schranke != NULL && sicher
+                            ? sem_vertrag_methode_mit_ober_suchen(schranke, mname, &von, 0)
+                            : sem_schranken_methode_suchen(
+                                eb_ohne_zgr->generik_param.schranken, mname, &von, &mehrdeutig);
+                        if (mehrdeutig && schranke != NULL)
                         {
-                            SEM_datentyp_t* sv = *(SEM_datentyp_t**)bis_feld_zgr_element(eb_ohne_zgr->generik_param.schranken, si);
-                            if (sv == NULL || sv->art != SPF_DATENTYP_ART_VERTRAG) continue;
-                            for (g32 mi = 0; mi < bis_feld_anzahl(sv->vertrag.methoden); ++mi)
-                            {
-                                SEM_datentyp_vertrag_methode_t* vm = bis_feld_zgr_element(sv->vertrag.methoden, mi);
-                                if (bis_text_ist_gleich(vm->name, mname))
-                                {
-                                    gefunden_vm = vm;
-                                    break;
-                                }
-                            }
-                            // Auch Super-Vertraege der Schranke durchsuchen
-                            for (g32 sup = 0; sup < bis_feld_anzahl(sv->vertrag.super_verträge) && gefunden_vm == NULL; ++sup)
-                            {
-                                SEM_datentyp_t* sup_v = *(SEM_datentyp_t**)bis_feld_zgr_element(sv->vertrag.super_verträge, sup);
-                                if (sup_v == NULL || sup_v->art != SPF_DATENTYP_ART_VERTRAG) continue;
-                                for (g32 mi = 0; mi < bis_feld_anzahl(sup_v->vertrag.methoden); ++mi)
-                                {
-                                    SEM_datentyp_vertrag_methode_t* vm = bis_feld_zgr_element(sup_v->vertrag.methoden, mi);
-                                    if (bis_text_ist_gleich(vm->name, mname))
-                                    {
-                                        gefunden_vm = vm;
-                                        break;
-                                    }
-                                }
-                            }
+                            gefunden_vm = sem_vertrag_methode_mit_ober_suchen(schranke, mname, &von, 0);
+                            mehrdeutig = false;
                         }
-
+                        if (mehrdeutig)
+                        {
+                            spf_diagnostik_melden_fehler_vertrag(
+                                speicher, semantik->diagnostik, ef->spanne,
+                                bis_text("Mehrdeutiger Methodenaufruf aus mehreren Verträgen: Bitte Vertrag/Methode(...) verwenden."));
+                            knoten->datentyp = semantik->typen.ungültig;
+                            return;
+                        }
                         if (gefunden_vm == NULL)
                         {
                             spf_diagnostik_melden_fehler_generik(
@@ -7740,47 +7736,10 @@ sem_ausdruck_analysieren_kern(
                             knoten->datentyp = semantik->typen.ungültig;
                             return;
                         }
-
-                        SEM_zone_t* gz = spf_sem_zone(speicher, bis_text("gp_call"), semantik->zone);
-                        SEM_symbol_t es = sem_symbol_datentyp(speicher, knoten->spanne, SYM_DATENTYP, SYM_BEHANDELT, bis_text(SCHLÜSSELWORT_EGO_TYP), eb_ohne_zgr);
-                        sem_registrieren_symbol(speicher, semantik, gz, es.name, &es);
-                        g32 versatz = 1;
-                        if (sem_ist_generische_routine(gefunden_vm->deklaration))
-                        {
-                            w32 über_typ = eb->symbol != NULL && eb->symbol->art == SYM_DATENTYP;
-                            versatz = gefunden_vm->ist_methode && !über_typ ? 1 : 0;
-                            gz = sem_vertrag_methode_binden(speicher, semantik, knoten, gefunden_vm, gz, versatz);
-                            if (gz == NULL)
-                            {
-                                knoten->datentyp = semantik->typen.ungültig;
-                                return;
-                            }
-                        }
-                        SYN_knoten_t* sk = syn_knoten_klonen(speicher, gefunden_vm->deklaration);
-                        BIS_Feld(SEM_datentyp_t*) vp = bis_feld_zgr(speicher, sizeof(SEM_datentyp_t*));
-                        SEM_datentyp_t* mdt = sem_datentyp_routine(speicher, vp, NULL, sk);
-                        mdt->status = SPF_DATENTYP_STATUS_UNBEHANDELT;
-                        SEM_symbol_t ms = sem_symbol_datentyp(speicher, sk->spanne, SYM_ROUTINE, SYM_UNBEHANDELT, mname, mdt);
-                        ms.zone = spf_sem_zone(speicher, mname, gz);
-                        SEM_zone_t* ges_g = semantik->global;
-                        semantik->global = gz;
-                        sem_routine_signatur_vorbereiten(speicher, semantik, &ms, sk);
-                        semantik->global = ges_g;
-
-                        sem_argumente_vorbereiten(speicher, gefunden_vm->deklaration, &ausdruck->aufruf.argumente, knoten->spanne, versatz);
-                        g32 arg_anz = bis_feld_anzahl(ausdruck->aufruf.argumente);
-                        for (g32 ai = 0; ai < arg_anz; ++ai)
-                        {
-                            SYN_knoten_t* arg = bis_feld_zgr_element(ausdruck->aufruf.argumente, ai);
-                            SEM_datentyp_t* pdt = (ai + versatz < bis_feld_anzahl(mdt->routine.parameter))
-                                ? *(SEM_datentyp_t**)bis_feld_zgr_element(mdt->routine.parameter, ai + versatz)
-                                : NULL;
-                            sem_ausdruck_analysieren(speicher, semantik, arg, pdt);
-                        }
-                        sem_verweis_auf(semantik, mname, ef->spanne, gefunden_vm->deklaration->spanne,
-                            SPF_NAME_METHODE, mdt);
-                        basis->datentyp = mdt;
-                        knoten->datentyp = mdt->routine.rückgabe != NULL ? mdt->routine.rückgabe : semantik->typen.einheit;
+                        w32 über_typ = eb->symbol != NULL && eb->symbol->art == SYM_DATENTYP;
+                        g32 versatz = sem_ist_generische_routine(gefunden_vm->deklaration) &&
+                            (!gefunden_vm->ist_methode || über_typ) ? 0 : 1;
+                        sem_vertrag_aufruf_analysieren(speicher, semantik, knoten, eb_ohne_zgr, gefunden_vm, versatz);
                         return;
                     }
 
@@ -7803,6 +7762,19 @@ sem_ausdruck_analysieren_kern(
                                 ziel_t = (arg0->datentyp->art == SPF_DATENTYP_ART_ZEIGER && arg0->datentyp->zeiger.basis != NULL)
                                     ? arg0->datentyp->zeiger.basis
                                     : arg0->datentyp;
+                            }
+                        }
+
+                        // Von einem offenen Typparameter ist nur bekannt, dass er den Vertrag seiner Schranke erfüllt
+                        if (ziel_t != NULL && ziel_t->art == SPF_DATENTYP_ART_GENERIK_PARAM &&
+                            sem_typ_implementiert_vertrag(semantik, ziel_t, vdt))
+                        {
+                            SEM_datentyp_t* von = NULL;
+                            SEM_datentyp_vertrag_methode_t* vm = sem_vertrag_methode_mit_ober_suchen(vdt, mname, &von, 0);
+                            if (vm != NULL && von == vdt)
+                            {
+                                sem_vertrag_aufruf_analysieren(speicher, semantik, knoten, ziel_t, vm, 0);
+                                return;
                             }
                         }
 
@@ -7859,7 +7831,8 @@ sem_ausdruck_analysieren_kern(
                     {
                         SEM_impl_eintrag_t* gef_imp = NULL;
                         w32 mehrdeutig = false;
-                        SEM_impl_methode_t* gef_m = sem_methode_für_typ_suchen(speicher, semantik, eb->datentyp, mname, NULL, &gef_imp, &mehrdeutig);
+                        SEM_impl_methode_t* gef_m = sem_methode_für_aufruf_suchen(
+                            speicher, semantik, knoten, eb->datentyp, mname, &gef_imp, &mehrdeutig);
                         if (mehrdeutig)
                         {
                             spf_diagnostik_melden_fehler_vertrag(
@@ -7918,7 +7891,8 @@ sem_ausdruck_analysieren_kern(
                             : eb->datentyp;
                         SEM_impl_eintrag_t* gef_imp = NULL;
                         w32 mehrdeutig = false;
-                        SEM_impl_methode_t* gef_m = sem_methode_für_typ_suchen(speicher, semantik, ziel_t, mname, NULL, &gef_imp, &mehrdeutig);
+                        SEM_impl_methode_t* gef_m = sem_methode_für_aufruf_suchen(
+                            speicher, semantik, knoten, ziel_t, mname, &gef_imp, &mehrdeutig);
                         if (mehrdeutig)
                         {
                             spf_diagnostik_melden_fehler_vertrag(

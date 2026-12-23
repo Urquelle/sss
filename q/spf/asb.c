@@ -2001,6 +2001,7 @@ syn_knoten_klonen_intern(BIS_speicher_t* speicher, SYN_knoten_t* knoten, w32 id_
                     z->aufruf.basis = KLON_K(q->aufruf.basis);
                     z->aufruf.argumente = KLON_F(q->aufruf.argumente);
                     z->aufruf.argumente_getrennt = q->aufruf.argumente_getrennt;
+                    z->aufruf.vorlage = id_behalten ? NULL : knoten; // die Kopie eines ganzen ASB überlebt ihn
                     if (q->aufruf.argumente_getrennt)
                     {
                         z->aufruf.erstellungszeit_argumente = KLON_F(q->aufruf.erstellungszeit_argumente);

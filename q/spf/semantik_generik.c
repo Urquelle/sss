@@ -45,6 +45,8 @@ static void sem_impl_eintrag_vorbereiten(
     SEM_zone_t* extra_zone);
 
 static void sem_impl_ausstehende_analysieren(BIS_speicher_t* speicher, SEM_t* semantik);
+static void sem_schranke_merken(
+    BIS_speicher_t* speicher, SEM_zone_t* zone, BIS_text_t name, SEM_datentyp_t* typ, SEM_datentyp_t* vertrag);
 static void sem_schranke_melden(
     BIS_speicher_t* speicher, SEM_t* semantik, SPF_diagnostik_t* diagnostik, SPF_spanne_t spanne,
     SEM_datentyp_t* typ, SEM_datentyp_t* vertrag, BIS_text_t sonst);
@@ -1525,6 +1527,7 @@ sem_impl_eintrag_vorbereiten(
         SEM_symbol_t v_ego_sym = sem_symbol_datentyp(
             speicher, dekl->spanne, SYM_DATENTYP, SYM_BEHANDELT, bis_text(SCHLÜSSELWORT_EGO_TYP), impl->ziel_typ);
         sem_registrieren_symbol(speicher, semantik, vertrag_sig_zone, v_ego_sym.name, &v_ego_sym);
+        sem_schranke_merken(speicher, vertrag_sig_zone, v_ego_sym.name, impl->ziel_typ, vdt);
         if (vdt->generik_vorlage != NULL && vdt->generik_vorlage->deklaration != NULL)
         {
             BIS_feld_t vgparams = vdt->generik_vorlage->deklaration->deklaration->generik_parameter;
@@ -1707,6 +1710,14 @@ sem_impl_eintrag_analysieren(
     semantik->rekursion_tiefe = 0;
     semantik->tiefe_darunter += vorher_tiefe;
     semantik->impl_rumpf_tiefe += 1;
+    // Der Rumpf einer Closure gehört zur umgebenden Routine
+    SEM_symbol_t* vorher_vorlage = semantik->aktuelle_vorlage;
+    w32 vorher_beschriftet = semantik->beschriftet_aufrufe;
+    if (!impl->ist_closure)
+    {
+        semantik->aktuelle_vorlage = NULL;
+        semantik->beschriftet_aufrufe = false;
+    }
 
     n64 anz = bis_sf_anzahl(&impl->methoden);
     for (n64 i = 0; i < anz; ++i)
@@ -1732,6 +1743,8 @@ sem_impl_eintrag_analysieren(
     semantik->rekursion_tiefe = vorher_tiefe;
     semantik->tiefe_darunter -= vorher_tiefe;
     semantik->impl_rumpf_tiefe -= 1;
+    semantik->aktuelle_vorlage = vorher_vorlage;
+    semantik->beschriftet_aufrufe = vorher_beschriftet;
 
     if (semantik->impl_rumpf_tiefe == 0 && !semantik->impl_nachholen && semantik->impl_vorbereitungen == 0 &&
         semantik->impl_ausstehend > 0)
@@ -1846,6 +1859,15 @@ sem_schranke_erfüllt(BIS_speicher_t* speicher, SEM_t* semantik, SEM_datentyp_t*
     return erg;
 }
 
+static void
+sem_schranke_merken(
+    BIS_speicher_t* speicher, SEM_zone_t* zone, BIS_text_t name, SEM_datentyp_t* typ, SEM_datentyp_t* vertrag)
+{
+    SEM_schranke_t neu = { .name = name, .typ = typ, .vertrag = vertrag };
+    bis_feld_zgr_hinzufügen(speicher, &zone->schranken, &neu);
+}
+
+// Prüft die Schranken und merkt sie in `bindungs_zone` für Aufrufe im Rumpf (semantik_schranke.c)
 static w32
 sem_generik_schranken_prüfen(
     BIS_speicher_t* speicher,
@@ -1894,6 +1916,7 @@ sem_generik_schranken_prüfen(
             SEM_datentyp_t* v_dt = sem_spezifizierung_analysieren(speicher, semantik, sc_spez);
             if (Datentyp_Gültig(v_dt) && v_dt->art == SPF_DATENTYP_ART_VERTRAG)
             {
+                sem_schranke_merken(speicher, bindungs_zone, gp->name, arg_dt, v_dt);
                 if (!sem_schranke_erfüllt(speicher, semantik, arg_dt, v_dt))
                 {
                     if (!still)
@@ -1920,6 +1943,11 @@ sem_generik_schranken_prüfen(
             SEM_datentyp_t* v_dt = sem_spezifizierung_analysieren(speicher, semantik, sc_spez);
             if (Datentyp_Gültig(v_dt) && v_dt->art == SPF_DATENTYP_ART_VERTRAG)
             {
+                if (ws->ziel_spez->art == AST_KNOTEN_SPEZIFIZIERUNG_BEZEICHNER)
+                {
+                    sem_schranke_merken(
+                        speicher, bindungs_zone, ws->ziel_spez->spezifizierung->bezeichner.name, ziel_dt, v_dt);
+                }
                 if (!sem_schranke_erfüllt(speicher, semantik, ziel_dt, v_dt))
                 {
                     if (!still)
@@ -2791,7 +2819,13 @@ sem_generik_routine_instanziieren(
     semantik->tiefe_darunter += vorher_tiefe;
     sem_routine_signatur_vorbereiten(speicher, semantik, r_sym, klon);
     semantik->global = vorher_global;
+    SEM_symbol_t* vorher_vorlage = semantik->aktuelle_vorlage;
+    w32 vorher_beschriftet = semantik->beschriftet_aufrufe;
+    semantik->aktuelle_vorlage = vorlage_sym;
+    semantik->beschriftet_aufrufe = false;
     sem_routine_analysieren(speicher, semantik, r_sym, klon);
+    semantik->aktuelle_vorlage = vorher_vorlage;
+    semantik->beschriftet_aufrufe = vorher_beschriftet;
     semantik->rekursion_tiefe = vorher_tiefe;
     semantik->tiefe_darunter -= vorher_tiefe;
     r_sym->status = SYM_BEHANDELT;
@@ -3404,7 +3438,11 @@ sem_generik_routine_definition_prüfen(
     semantik->global = def_zone;
     sem_routine_signatur_vorbereiten(speicher, semantik, &r_sym, klon);
     semantik->global = vorher_global;
+    w32 vorher_beschriftet = semantik->beschriftet_aufrufe;
+    semantik->beschriftet_aufrufe = true;
     sem_routine_analysieren(speicher, semantik, &r_sym, klon);
+    semantik->beschriftet_aufrufe = vorher_beschriftet;
+    dekl->deklaration->aufrufe_geklärt = true;
     semantik->zone = vorher_zone;
 
     // Hängt ein `#wenn` an den Parametern, wird die Routine nur je Ausprägung geprüft

@@ -533,6 +533,11 @@ struct SYN_ausdruck_t
             w32 ist_dyn_aufruf;
             g32 dyn_vtable_index;
             struct SEM_datentyp_t* dyn_vertrag_typ;
+            // Rumpf einer Vorlage (semantik_schranke.c): `vorlage` ist der Knoten, von dem dieser geklont ist. An ihm
+            // merkt sich die Definitionsprüfung den Typparameter des Empfängers (leer: ein fester Typ)
+            SYN_knoten_t* vorlage;
+            w32 empfänger_geklärt;
+            BIS_text_t empfänger_param;
         } aufruf;
 
         // Variadische Argumente: im Parser nur als `..folge`, in der Semantik gebündelt
@@ -770,6 +775,7 @@ struct SYN_deklaration_t
     SPF_spanne_t parameter_spanne; // Argument des Importeurs
     BIS_Feld(SYN_generik_param_t*) generik_parameter;
     BIS_Feld(SYN_wobei_schranke_t*) wobei_schranken;
+    w32 aufrufe_geklärt; // Vorlage: `empfänger_param` steht an allen Aufrufen des Rumpfes
 
     // Fremdschnittstelle: Routine aus einem `fremd`-Block bzw. `#bibliothek`
     w32 ist_fremd;

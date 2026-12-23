@@ -112,6 +112,7 @@ impl Gleich für Vektor
   - Instance method: `vec/Länge()` (with automatic referencing/dereferencing of the receiver as in Rust).
   - Associated (static) function: `Vektor/Neu(1,0; 2,0)`.
 - **Disambiguation (UFCS):** When multiple contracts in scope define a method with the same name on a type, callers disambiguate explicitly via `Vertrag/Methode(&x)` (e.g. `Anzeige/Schreibe(&v; ziel)`). Associated types disambiguate via `(Typ als Vertrag)/Element` (e.g. `(MeinIter als Iterator)/Element`).
+  - Calls on a bounded type parameter and on `ego` in a default method are not ambiguous: they mean the method of the bound or of the contract itself (`polymorphism.md` 2.4).
 
 ### 3.3 Extending Built-In / Foreign Types & Coherence
 

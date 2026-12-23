@@ -394,6 +394,21 @@ A bound stands behind the marked place: `x | *?T | Anzeige`, `a | ?T | Gleich �
 as bound requires `T` to be an instance of it. The body is checked where the routine is defined: an
 unbounded `T` can only be copied and passed on.
 
+A call through a bound always means the method of that contract, even if the actual type has its own
+method of the same name or one from another contract. If the bound names two contracts that both
+declare the method, put the contract in front:
+
+```sss fragment
+Zeige  || (x | *?T | Anzeige) { AusgabeZeile(x/Beschreibe()). }          ## the one from Anzeige
+Beides || (x | *?T | Anzeige ∧ Protokoll)
+{
+    AusgabeZeile(Anzeige/Beschreibe(x)).
+    AusgabeZeile(Protokoll/Beschreibe(x)).
+}
+```
+
+The full program is `d/beispiel_schranke_gleicher_name.sss`.
+
 `impl` blocks use `wobei` (`Type | Contract ∧ Contract`, several separated by `;`). On a routine
 `wobei` only bounds associated types, which have no marked place of their own.
 

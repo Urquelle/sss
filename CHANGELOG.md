@@ -36,6 +36,11 @@ Das Format orientiert sich an [Keep a Changelog](https://keepachangelog.com/de/1
 - **Schmale Ganzzahlen (`sss-mymj`):** `<|` und `~` ließen bei `G8` bis `N32` Bits über der Breite des Typs stehen. Vergleiche, Divisionen und Umwandlungen rechneten damit weiter, und `--opt 0` lieferte etwas anderes als `--opt 2`. Dasselbe galt in der VM für `-x` und `x : -1` bei der kleinsten Zahl des Typs. VM, JIT und nativer Code kürzen jetzt jedes Zwischenergebnis auf seinen Typ. Beispiel `d/beispiel_schmale_ganzzahlen.sss`.
   - Hat in `1 <| n` nur die Weite einen Typ, rechnet die `1` im Typ des Gegenübers oder im erwarteten Typ, wenn der breiter ist: `(1 <| n) == g64`, `summe += (1 <| n) - 1`. Bisher blieb es dort bei `G32`, was nur die stehen gebliebenen Bits verdeckten.
 - **Leerer Block hinter einer Bedingung (`sss-jczg`):** `wenn (x == 5) { } x = 6.` meldete E0022, weil `{ }` wegen des späteren `=` als Muster galt. Ein leeres Muster ist es nur noch, wenn `=`, `∨` oder `als` direkt folgt; das gilt auch für `solange`. Beispiel `d/beispiel_leerer_block.sss`.
+- **Methoden über eine Schranke (`sss-mi72`):** Mit `s | *?F | V1` meint `s/M()` jetzt immer die Methode von `V1`. Erfüllte der eingesetzte Typ einen zweiten Vertrag mit einer Methode `M`, meldete die Ausprägung bisher E0040.
+  - `V1/M(s)` geht auch im Rumpf einer generischen Routine. Das braucht es, wenn ein Parameter zwei Verträge mit gleichnamiger Methode verlangt; `s/M()` ist dort jetzt schon an der Definition mehrdeutig (E0040).
+  - Dasselbe gilt für `ego/M()` in einer Vorgabemethode: Gemeint ist die Methode ihres Vertrags.
+  - **Geändertes Verhalten:** Hat der eingesetzte Typ außerdem eine eigene Methode `M`, ruft `s/M()` über die Schranke nicht mehr diese, sondern die des Vertrags.
+  - Beispiel `d/beispiel_schranke_gleicher_name.sss`.
 
 ## [0.58.0] - 2026-12-23
 

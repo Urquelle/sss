@@ -209,6 +209,7 @@ polymorphie_prüfer_methoden_fehler_prüfen(SPF_schöpfer_t* schöpfer, Polymorp
 
 #define QS_S "A || vertrag { Zeige || (*ego). }\nS || schablone { v | G32. }\n"
 #define QS_K "K[T] || schablone { v | T. }\n"
+#define QS_Z QS_S "B || vertrag { Zeige || (*ego). }\nimpl A für S { Zeige || (*ego) { } }\nimpl B für S { Zeige || (*ego) { } }\n"
     static const char* const fälle[][2] = {
         { QS_S "impl S { F || (*ego; y | ?U) { } F || (*ego; y | G32) { } }", "bereits vorhanden" },
         { QS_S "impl S { F || (*ego; y | G32) { } F || (*ego; y | ?U) { } }", "bereits vorhanden" },
@@ -231,6 +232,11 @@ polymorphie_prüfer_methoden_fehler_prüfen(SPF_schöpfer_t* schöpfer, Polymorp
             "verlangt von ihren '?'-Parametern mehr" },
         { QS_S "V || vertrag { M || (*ego; y | ?U). }\nR || (x | *dyn V) { x/M(1). }", "nicht objektsicher" },
         { QS_S "V || vertrag { M || (*ego; y | *?U | A). }\nR || (x | *?F | V; y | *S) { x/M(y). }", "Vertragsschranke" },
+        // Gleichnamige Methoden zweier Verträge (sss-mi72); was gilt, prüft t/stdlib/schranken_methoden.sss
+        { QS_Z "R || (x | *?F | A ∧ B) { x/Zeige(). }", "Mehrdeutiger Methodenaufruf" },
+        { QS_Z "R || (x | *S) { x/Zeige(). }", "Mehrdeutiger Methodenaufruf" },
+        { QS_Z "R || (x | *?F | A) { s | S = {}. s/Zeige(). }\nQ || (x | *S) { R(x). }", "Mehrdeutiger Methodenaufruf" },
+        { QS_Z "R || (x | *?F | A) { B/Zeige(x). }", "nicht gefunden" },
     };
     for (size_t i = 0; i < sizeof(fälle) / sizeof(fälle[0]); ++i)
     {
@@ -242,6 +248,7 @@ polymorphie_prüfer_methoden_fehler_prüfen(SPF_schöpfer_t* schöpfer, Polymorp
     }
 #undef QS_S
 #undef QS_K
+#undef QS_Z
     return prüfung_ergebnis_erfolg();
 }
 

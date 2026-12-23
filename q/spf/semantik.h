@@ -246,6 +246,8 @@ struct SEM_t
     SEM_datentyp_t* aktuelle_routine_typ;
     SEM_datentyp_t* lambda_ohne_rückgabe; // Lambda ohne `->`, dessen Rückgabetyp niemand vorgibt
     g32 prägung_tiefe; // `#prägen`-Ausdrücke, deren Rümpfe gerade ineinander entstehen
+    SEM_symbol_t* aktuelle_vorlage; // die generische Routine, deren Ausprägung gerade geprüft wird
+    w32 beschriftet_aufrufe; // Definitionsprüfung im eigenen Rumpf der Vorlage (semantik_schranke.c)
     g32 argumente_vorab; // Argumente werden nur zur Auswahl einer Überladung typisiert, Meldungen verfallen
     SEM_datentyp_t* aktuelles_ego_typ;
     SEM_impl_eintrag_t* aktuelles_impl;

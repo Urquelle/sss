@@ -1,0 +1,37 @@
+## Beispielprogramm: Zwei Verträge mit gleichnamigen Methoden
+## Über eine Schranke meint `x/Beschreibe()` immer die Methode ihres Vertrags. Nur wo beide Verträge infrage kommen,
+## muss der Vertrag davor stehen.
+
+#import "std/ea.sss".
+
+Anzeige || vertrag { Beschreibe || (*ego) -> Text. }
+Protokoll || vertrag { Beschreibe || (*ego) -> Text. }
+
+Auftrag || schablone { nummer | G32. }
+impl Anzeige für Auftrag { Beschreibe || (*ego) -> Text { ergo »Ihr Auftrag«. } }
+impl Protokoll für Auftrag { Beschreibe || (*ego) -> Text { ergo »auftrag angelegt«. } }
+
+Zeige || (x | *?T | Anzeige) { AusgabeZeile(»Fenster: {}«; x/Beschreibe()). }
+Schreibe || (x | *?T | Protokoll) { AusgabeZeile(»Datei: {}«; x/Beschreibe()). }
+
+## Es zählt die Schranke des Parameters, auch wenn beide derselbe Typ sind
+Beides || (oben | *?A | Anzeige; unten | *?B | Protokoll)
+{
+    AusgabeZeile(»{} / {}«; oben/Beschreibe(); unten/Beschreibe()).
+}
+
+## Verlangt ein Parameter beide Verträge, nennt der Aufruf den gemeinten
+Alles || (x | *?T | Anzeige ∧ Protokoll)
+{
+    AusgabeZeile(»{} + {}«; Anzeige/Beschreibe(x); Protokoll/Beschreibe(x)).
+}
+
+Ausführen || () -> G32
+{
+    a | Auftrag = { /nummer = 7 }.
+    Zeige(&a).
+    Schreibe(&a).
+    Beides(&a; &a).
+    Alles(&a).
+    ergo 0.
+}

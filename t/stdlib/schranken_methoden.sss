@@ -1,0 +1,68 @@
+## Prüfprogramm (t/stdlib_prüfungen.c): Ein Aufruf über eine Schranke meint die Methode ihres Vertrags (sss-mi72)
+
+#import "std/prüf.sss".
+#import "schranken_methoden_modul.sss".
+
+V2 || vertrag { Neu || () -> G32. M || (*ego) -> G32. }
+V3 || vertrag | V1 { N || (*ego) -> G32. }
+Ruf || vertrag { Ruf || (*ego) -> G32. }
+
+S || schablone { x | G32. }
+impl V1 für S { Neu || () -> G32 { ergo 5. } M || (*ego) -> G32 { ergo ego/x + 1. } }
+impl V2 für S { Neu || () -> G32 { ergo 6. } M || (*ego) -> G32 { ergo ego/x + 2. } }
+impl V3 für S { N || (*ego) -> G32 { ergo ego/x + 3. } }
+
+## Eine eigene Methode desselben Namens, sogar mit anderer Signatur, geht nur ohne Schranke vor
+E || schablone { x | G32. }
+impl E { M || (*ego; y | G32) -> Bool { ergo ego/x > y. } }
+impl V1 für E { Neu || () -> G32 { ergo 7. } M || (*ego) -> G32 { ergo ego/x + 4. } }
+
+Über1 || (s | *?F | V1) -> G32 { ergo s/M(). }
+Über2 || (s | *?F | V2) -> G32 { ergo s/M(). }
+Wert1 || (s | ?F | V1) -> G32 { ergo s/M(). }
+Nenne1 || (s | *?F | V1) -> G32 { ergo V1/M(s). }
+Nenne2 || (s | *?F | V1 ∧ V2) -> G32 { ergo V1/M(s) * 100 + V2/M(s). }
+Fest1 || (s | *?F | V1) -> G32 { ergo F/Neu(). }
+Fest2 || (s | *?F | V2) -> G32 { ergo F/Neu(). }
+## Derselbe Typ für beide Parameter: Es zählt der Parameter, nicht der eingesetzte Typ
+Beide || (a | *?F | V1; b | *?G | V2) -> G32 { ergo a/M() * 100 + b/M(). }
+Ober || (s | *?F | V3) -> G32 { ergo s/M() * 100 + s/N(). }
+Doppelt_verlangt || (s | *?F | V1 ∧ V3) -> G32 { ergo s/M(). }
+Weiter1 || (s | *?F | V1) -> G32 { ergo Über1(s) * 100 + Nenne1(s). }
+Tief || (s | *?F | V2; n | G32) -> G32 { wenn n == 0 { ergo s/M(). } ergo Tief(s; n - 1). }
+Führe || (r | *?F | Ruf) -> G32 { ergo r/Ruf(). }
+Eingefangen || (s | *?F | V2) -> G32 { ergo Führe(() -> G32 mit (s) { ergo s/M(). }). }
+
+Box[T] || schablone { w | T. }
+Zeige || vertrag { Zeig || (*ego) -> G32. }
+impl[T] Zeige für Box[T] wobei T | V1 { Zeig || (*ego) -> G32 { ergo ego/w/M(). } }
+impl[T] Box[T] wobei T | V2 { Zwei || (*ego) -> G32 { ergo ego/w/M(). } }
+Inhalt || (b | *Box[?T | V1]) -> G32 { ergo b/w/M(). }
+
+Helfer || schablone { a | G32. }
+impl Helfer { Los || (*ego; s | *?F | V2) -> G32 { ergo s/M() + ego/a. } }
+
+Ausführen || () -> G32
+{
+    s | S = { /x = 10 }.
+    e | E = { /x = 10 }.
+    ## Die Vorlage `Später` steht erst hinter ihrem Aufruf
+    PrüfeWahr(Später(&s; &s) == 1112; »Vorlage hinter dem Aufruf«).
+    PrüfeWahr(Über1(&s) == 11 ∧ Über2(&s) == 12 ∧ Wert1(s) == 11; »Schranke wählt den Vertrag«).
+    PrüfeWahr(Nenne1(&s) == 11 ∧ Nenne2(&s) == 1112; »Vertrag/Methode im generischen Rumpf«).
+    PrüfeWahr(Fest1(&s) == 5 ∧ Fest2(&s) == 6; »Methode ohne ego«).
+    PrüfeWahr(Beide(&s; &s) == 1112; »Zwei Parameter, ein Typ«).
+    PrüfeWahr(Ober(&s) == 1113 ∧ Doppelt_verlangt(&s) == 11; »Obervertrag«).
+    PrüfeWahr(s/Verdoppelt() == 22; »Vorgabe des Vertrags«).
+    PrüfeWahr(Weiter1(&s) == 1111 ∧ Tief(&s; 3) == 12; »Weitergereicht«).
+    PrüfeWahr(Eingefangen(&s) == 12; »Closure im Rumpf«).
+    PrüfeWahr(ImModul(&s) == 11; »Vorlage aus einem Modul«).
+    PrüfeWahr(Über1(&e) == 14 ∧ e/M(3); »Eigene Methode gleichen Namens«).
+    b | Box[S] = { /w = s }.
+    PrüfeWahr(b/Zeig() == 11 ∧ b/Zwei() == 12 ∧ Inhalt(&b) == 11; »impl[T] und Box[?T | V]«).
+    h | Helfer = { /a = 100 }.
+    PrüfeWahr(h/Los(&s) == 112; »Generische Methode«).
+    #ausgabe 1618
+    ergo 0.
+}
+Später || (a | *?F | V1; b | *?G | V2) -> G32 { ergo a/M() * 100 + b/M(). }

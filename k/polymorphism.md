@@ -46,6 +46,7 @@ Potenz  || (x | D64; ?n | G32) -> D64         ## n is a creation-time value
 - A bound stands at the determining place: `x | *?T | Anzeige`, `a | ?T | Gleich ∧ Ordnung`, `?T | typ | Anzeige`.
 - A `vertrag` as bound requires an `impl`. A generic `schablone` as bound requires `T` to be an instance of it; this is checked at the call, and `T` stays opaque in the body (write `*Box[?T]` to reach fields).
 - There is no structural interface bound (Jai's `$T/interface`): contracts stay nominal.
+- `x/M()` on a bounded parameter always means the method of the contract in its bound, also after instantiation: neither an inherent method `M` of the actual type nor one from another contract takes its place. What counts is the parameter in the definition, not the actual type (`a | *?F | V1; b | *?G | V2` may both be `S`). If two bounds declare `M`, the call is ambiguous at the definition; `V1/M(x)` names the contract.
 - `wobei` on routines remains **only for bounds on associated types**, which have no determining place:
   `F || (a | *?T | Hat) wobei T/Element | Zeige`.
   A `wobei` on a type name itself (`wobei T | Anzeige`) is an error on routines; the bound belongs to the `?`. On `impl` blocks `wobei` is unchanged.

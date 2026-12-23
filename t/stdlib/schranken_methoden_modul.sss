@@ -1,0 +1,9 @@
+## Modul zu schranken_methoden.sss: kennt nur seinen eigenen Vertrag
+
+V1 || vertrag
+{
+    Neu || () -> G32.
+    M || (*ego) -> G32.
+    Verdoppelt || (*ego) -> G32 { ergo ego/M() * 2. }
+}
+ImModul || (s | *?F | V1) -> G32 { ergo s/M(). }
