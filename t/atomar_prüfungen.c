@@ -586,9 +586,11 @@ atomar_prüfer_loslösen_prüfen(SPF_schöpfer_t* schöpfer, Atomar_Prüfer* pr�
         // Was ein losgelöster Faden startet, gilt nicht als vergessen
         { QS_P "B || (x | *G32) { f; e |= P/Starten(Ewig; x). P/Schlafen(60000). }\n"
                "Ausführen || () -> G32 { f; e |= P/Starten(B; &g). P/Loslösen(&f). P/Schlafen(100). ergo 0. }\n", NULL },
-        // Viele losgelöste Fäden nacheinander
-        { QS_P "Ausführen || () -> G32 { für i | 0..200 { f; e |= P/Starten(A; &g). "
-               "annahme(e == Fehler/KeinFehler). P/Loslösen(&f). } ergo 0. }\n", NULL },
+        // Viele losgelöste Fäden nacheinander: in die VM passen nur 63 zugleich, der Platz beendeter wird
+        // also wiederverwendet. Unter Last enden sie später, dann gelingt der Start erst nach kurzem Warten.
+        { QS_P "Ausführen || () -> G32 { versuche | G32 = 0. für i | 0..200 { f; e |= P/Starten(A; &g). "
+               "solange e == Fehler/FadenFehler { versuche += 1. annahme(versuche < 1000). P/Schlafen(1). "
+               "f; e = P/Starten(A; &g). } P/Loslösen(&f). } ergo 0. }\n", NULL },
         { QS_P "Ausführen || () -> G32 { f; e |= P/Starten(A; &g). k |= f. P/Loslösen(&f). P/Warten(&k). ergo 0. }\n",
           "losgelösten Faden" },
         { QS_P "Ausführen || () -> G32 { f; e |= P/Starten(Ewig; &g). k |= f. P/Loslösen(&f). P/Loslösen(&k). ergo 0. }\n",
