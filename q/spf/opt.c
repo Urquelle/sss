@@ -334,7 +334,7 @@ struct OPT_mem2reg_kontext_t
     g32* ersatz;                // [wert_anz]
     g32* dom_kopf;              // [block_anz] Linked-List Kopf der Dom-Tree-Kinder
     g32* dom_nächstes;          // [block_anz] Linked-List Naechster Geschwisterblock
-    OPT_g32_feld_t* stapel;     // [prom_anz] SSA-Umbenennungsstapel
+    OPT_g32_feld_t* stapel;     // [prom_anz] SSA-Umbenennungsstapel; ganz unten liegt die 0 aus dem Einstieg
 };
 
 static void
@@ -397,7 +397,7 @@ opt_mem2reg_umbenennen(OPT_mem2reg_kontext_t* ktx, g32 b_id)
         }
     }
 
-    // 2. Anweisungen umbenennen und befoerderte ALLOKA / LADEN / SPEICHERN entfernen
+    // 2. Anweisungen umbenennen und befoerderte ALLOKA / LADEN / SPEICHERN / NULLEN entfernen
     BIS_SegmentFeld(SPF_ir_anweisung_t) neu_anw = {0};
     bis_sf_init(&neu_anw);
 
@@ -437,6 +437,16 @@ opt_mem2reg_umbenennen(OPT_mem2reg_kontext_t* ktx, g32 b_id)
         {
             g32 v = ktx->alloka_zu_var[a.op1];
             bis_sf_hinzufügen(ktx->speicher, &ktx->stapel[v], a.op2);
+            gepusht[v] += 1;
+            continue;
+        }
+
+        if (a.op == SPF_IR_OP_NULLEN && a.op1 >= 0 && a.op1 < ktx->wert_anz &&
+            ktx->alloka_zu_var[a.op1] >= 0)
+        {
+            g32 v = ktx->alloka_zu_var[a.op1];
+            g32 null_id = bis_sf_wert(&ktx->stapel[v], 0);
+            bis_sf_hinzufügen(ktx->speicher, &ktx->stapel[v], null_id);
             gepusht[v] += 1;
             continue;
         }
@@ -637,7 +647,7 @@ spf_opt_routine_mem2reg(BIS_speicher_t* speicher, SPF_ir_routine_t* r, SPF_opt_s
         }
     }
 
-    // Alle Verwendungen pruefen: jede andere Nutzung als op1 von LADEN/SPEICHERN disqualifiziert!
+    // Alle Verwendungen pruefen: jede andere Nutzung als op1 von LADEN/SPEICHERN/NULLEN disqualifiziert!
     for (g32 bi = 0; bi < block_anz; ++bi)
     {
         SPF_ir_block_t* b = bis_sf_element(&r->blöcke, (n64)bi);
@@ -697,6 +707,15 @@ spf_opt_routine_mem2reg(BIS_speicher_t* speicher, SPF_ir_routine_t* r, SPF_opt_s
                 if (a->op2 >= 0 && a->op2 < wert_anz)
                 {
                     ist_kandidat[a->op2] = 0;
+                }
+            }
+            else if (a->op == SPF_IR_OP_NULLEN)
+            {
+                // Den ganzen Platz zu nullen setzt die Variable auf 0, welchen Typ sie auch hat. So beginnt jede
+                // Runde einer Schleife mit ihren lokalen Variablen (senker.c)
+                if (a->op1 >= 0 && a->op1 < wert_anz && a->ganz_wert < alloka_größe[a->op1])
+                {
+                    ist_kandidat[a->op1] = 0;
                 }
             }
             else
@@ -851,31 +870,62 @@ spf_opt_routine_mem2reg(BIS_speicher_t* speicher, SPF_ir_routine_t* r, SPF_opt_s
         block_param_matrix[i] = SPF_IR_WERT_UNGÜLTIG;
     }
 
+    // Je Block und Variable: Der Block schreibt sie (1); ihr Wert am Anfang des Blocks wird noch gelesen (2).
+    // Nur dort lohnt ein Parameter, sonst reichten Schleifen Werte weiter, die niemand braucht
+    n8* zugriff = (n8*)speicher->Anfordern(speicher, (g64)block_anz * (g64)prom_anz);
+    for (g32 bi = 0; bi < block_anz; ++bi)
+    {
+        SPF_ir_block_t* b = bis_sf_element(&r->blöcke, (n64)bi);
+        n64 a_anz = bis_sf_anzahl(&b->anweisungen);
+        for (n64 ai = 0; ai < a_anz; ++ai)
+        {
+            const SPF_ir_anweisung_t* a = bis_sf_element(&b->anweisungen, ai);
+            w32 liest = a->op == SPF_IR_OP_LADEN;
+            if ((!liest && a->op != SPF_IR_OP_SPEICHERN && a->op != SPF_IR_OP_NULLEN) ||
+                a->op1 < 0 || a->op1 >= wert_anz || alloka_zu_var[a->op1] < 0)
+            {
+                continue;
+            }
+            n8* z = &zugriff[bi * prom_anz + alloka_zu_var[a->op1]];
+            *z |= !liest ? 1 : (*z & 1) == 0 ? 2 : 0;
+        }
+    }
+
     g32* arbeitsliste = (g32*)speicher->Anfordern(speicher, (g64)block_anz * (g64)sizeof(g32));
     n8* in_liste = (n8*)speicher->Anfordern(speicher, (g64)block_anz);
 
     for (g32 v = 0; v < prom_anz; ++v)
     {
-        memset(in_liste, 0, (size_t)block_anz);
+        // Rückwärts bis zu den Blöcken, die schreiben
         g32 al_anz = 0;
-
         for (g32 bi = 0; bi < block_anz; ++bi)
         {
-            SPF_ir_block_t* b = bis_sf_element(&r->blöcke, (n64)bi);
-            n64 a_anz = bis_sf_anzahl(&b->anweisungen);
-            for (n64 ai = 0; ai < a_anz; ++ai)
+            if ((zugriff[bi * prom_anz + v] & 2) != 0)
             {
-                SPF_ir_anweisung_t* a = bis_sf_element(&b->anweisungen, ai);
-                if (a->op == SPF_IR_OP_SPEICHERN && a->op1 >= 0 && a->op1 < wert_anz &&
-                    alloka_zu_var[a->op1] == v)
+                arbeitsliste[al_anz++] = bi;
+            }
+        }
+        while (al_anz > 0)
+        {
+            SPF_ir_block_t* b = bis_sf_element(&r->blöcke, (n64)arbeitsliste[--al_anz]);
+            for (n64 pi = 0; pi < bis_sf_anzahl(&b->vorgänger); ++pi)
+            {
+                g32 von = bis_sf_wert(&b->vorgänger, pi);
+                if (von >= 0 && von < block_anz && zugriff[von * prom_anz + v] == 0)
                 {
-                    if (!in_liste[bi])
-                    {
-                        in_liste[bi] = 1;
-                        arbeitsliste[al_anz++] = bi;
-                    }
-                    break;
+                    zugriff[von * prom_anz + v] = 2;
+                    arbeitsliste[al_anz++] = von;
                 }
+            }
+        }
+
+        memset(in_liste, 0, (size_t)block_anz);
+        for (g32 bi = 0; bi < block_anz; ++bi)
+        {
+            if ((zugriff[bi * prom_anz + v] & 1) != 0)
+            {
+                in_liste[bi] = 1;
+                arbeitsliste[al_anz++] = bi;
             }
         }
 
@@ -885,6 +935,7 @@ spf_opt_routine_mem2reg(BIS_speicher_t* speicher, SPF_ir_routine_t* r, SPF_opt_s
             for (g32 y = 1; y < block_anz; ++y)
             {
                 if (df_matrix[d * block_anz + y] &&
+                    (zugriff[y * prom_anz + v] & 2) != 0 &&
                     block_param_matrix[y * prom_anz + v] == SPF_IR_WERT_UNGÜLTIG)
                 {
                     g32 pid = spf_ir_block_parameter_hinzufügen(speicher, r, y, var_typen[v]);

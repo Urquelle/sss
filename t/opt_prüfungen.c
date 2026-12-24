@@ -40,6 +40,7 @@ opt_prüfer_alle_prüfungen_ausführen(
 {
     opt_prüfer_prüfung_ausführen(schöpfer, prüfer, bis_text("Opt Block-Parameter Verifier & Parallel-Kopie-Zyklus"), opt_prüfer_block_parameter_und_parallel_kopie_prüfen, ausgabe);
     opt_prüfer_prüfung_ausführen(schöpfer, prüfer, bis_text("Opt Mem2Reg Dominator-Baum, Schleifen & Adress-Schutz"), opt_prüfer_mem2reg_schleifen_und_adressen_prüfen, ausgabe);
+    opt_prüfer_prüfung_ausführen(schöpfer, prüfer, bis_text("Opt Mem2Reg lokale Variablen in Schleifen (NULLEN)"), opt_prüfer_mem2reg_nullen_prüfen, ausgabe);
     opt_prüfer_prüfung_ausführen(schöpfer, prüfer, bis_text("Opt Constant Folding, Zweig-Faltung & Sicherheits-Erhalt"), opt_prüfer_konstanten_falten_und_sicherheit_prüfen, ausgabe);
     opt_prüfer_prüfung_ausführen(schöpfer, prüfer, bis_text("Opt CFG-Vereinfachung & Dead Code Elimination"), opt_prüfer_cfg_und_dce_prüfen, ausgabe);
     opt_prüfer_prüfung_ausführen(schöpfer, prüfer, bis_text("Opt Funktions-Inlining (-O2 vs -Os & Mehrfach-Rückgabe)"), opt_prüfer_inlining_o2_os_und_mehrfach_prüfen, ausgabe);
@@ -277,6 +278,79 @@ opt_prüfer_mem2reg_schleifen_und_adressen_prüfen(SPF_schöpfer_t* basis_schöp
     TEST_ANNAHME(erg.erfolgreich, "Ausfuehrung nach Mem2Reg fehlgeschlagen");
     // 1 + 4 + 3 + 8 + 5 + 12 + 7 + 16 + 9 + 20 = 85; MitAdresse = 42; gesamt = 127
     TEST_ANNAHME_GL_G32(127, erg.rückgabe_ganz, "Ergebnis nach Mem2Reg muss exakt 127 sein");
+
+    bis_speicher_scratch_zerstören(&sp);
+    return prüfung_ergebnis_erfolg();
+}
+
+// Variablen im Rumpf einer Schleife nullt der Senker in jeder Runde; auch sie gehören in Register
+Prüfung_Ergebnis
+opt_prüfer_mem2reg_nullen_prüfen(SPF_schöpfer_t* basis_schöpfer, Opt_Prüfer* prüfer)
+{
+    (void)basis_schöpfer;
+    (void)prüfer;
+
+    BIS_speicher_t sp = bis_speicher_scratch_erstellen(KB(256));
+    SPF_schöpfer_t schöpfer = spf_schöpfer(&sp, &sp, bis_bs());
+
+    const char* quelltext =
+        "Innen || (n | G32) -> G32\n"
+        "{\n"
+        "    s | G32 = 0.\n"
+        "    für i | 0..n { für j | 0..n { k |= i * j. s += k. } }\n"
+        "    ergo s.\n"
+        "}\n"
+        "Bedingt || (n | G32) -> G32\n"
+        "{\n"
+        "    s | G32 = 0.\n"
+        "    für i | 0..n\n"
+        "    {\n"
+        "        x | G32 = {}.\n"
+        "        d | D32 = {}.\n"
+        "        wenn i % 2 == 0 { x = i. d = 0,5. }\n"
+        "        s += x + G32(d * 4,0).\n"
+        "    }\n"
+        "    ergo s.\n"
+        "}\n"
+        "Verbund || schablone { a | G32. b | G32. }\n"
+        "Teil || (n | G32) -> G32\n"
+        "{\n"
+        "    s | G32 = 0.\n"
+        "    für i | 0..n { v | Verbund = {}. v/a = i. s += v/a + v/b. }\n"
+        "    ergo s.\n"
+        "}\n"
+        "Ausführen || () -> G32 { ergo Innen(4) * 1000 + Bedingt(5) * 10 + Teil(4). }\n";
+
+    SPF_diagnostik_t* diag = NULL;
+    SPF_ir_modul_t* modul = qs_opt_quelle_zu_ir(&sp, &schöpfer, quelltext, SPF_SICHERHEIT_RELEASE_SCHNELL, &diag);
+    TEST_ANNAHME_IST_NICHT_NULL(modul, "IR-Generierung fehlgeschlagen");
+    SPF_ir_routine_t* innen = spf_ir_routine_suchen(modul, bis_text("Innen"));
+    SPF_ir_routine_t* bedingt = spf_ir_routine_suchen(modul, bis_text("Bedingt"));
+    TEST_ANNAHME(qs_opt_zähle_op(innen, SPF_IR_OP_NULLEN) >= 2, "Vorher nullt jede Runde j und k");
+
+    SPF_opt_statistik_t stat = {0};
+    TEST_ANNAHME(spf_opt_modul_ausführen(&sp, &schöpfer, modul, SPF_OPT_STUFE_O1, diag, &stat), "O1 fehlgeschlagen");
+    SPF_ir_routine_t* beide[2] = { innen, bedingt };
+    for (g32 i = 0; i < 2; ++i)
+    {
+        TEST_ANNAHME_GL_G32(0, qs_opt_zähle_op(beide[i], SPF_IR_OP_ALLOKA), "Einfache Variablen brauchen keinen Speicher");
+        TEST_ANNAHME_GL_G32(0, qs_opt_zähle_op(beide[i], SPF_IR_OP_NULLEN), "Nullen wird zum Wert 0");
+        TEST_ANNAHME_GL_G32(0, qs_opt_zähle_op(beide[i], SPF_IR_OP_LADEN), "Nichts mehr zu laden");
+    }
+
+    // Außen laufen s und i um, innen s und j; k überlebt keine Runde und darf nicht mitreisen
+    g32 meiste = 0;
+    for (n64 bi = 0; bi < bis_sf_anzahl(&innen->blöcke); ++bi)
+    {
+        g32 anzahl = (g32)bis_sf_anzahl(&bis_sf_element(&innen->blöcke, bi)->parameter);
+        meiste = anzahl > meiste ? anzahl : meiste;
+    }
+    TEST_ANNAHME_GL_G32(2, meiste, "Tote Variablen bekommen keinen Blockparameter");
+
+    SPF_backend_ergebnis_t erg = qs_opt_vm_ausführen(&sp, modul, diag);
+    TEST_ANNAHME(erg.erfolgreich, "Ausführung fehlgeschlagen");
+    // Innen: (0+1+2+3)² = 36; Bedingt: 0+2+4 und dreimal 2 = 12; Teil: 6
+    TEST_ANNAHME_GL_G32(36126, erg.rückgabe_ganz, "Jede Runde beginnt mit 0");
 
     bis_speicher_scratch_zerstören(&sp);
     return prüfung_ergebnis_erfolg();

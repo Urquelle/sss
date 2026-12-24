@@ -29,6 +29,7 @@ void opt_prüfer_alle_prüfungen_ausführen(
 
 Prüfung_Ergebnis opt_prüfer_block_parameter_und_parallel_kopie_prüfen(SPF_schöpfer_t* schöpfer, Opt_Prüfer* prüfer);
 Prüfung_Ergebnis opt_prüfer_mem2reg_schleifen_und_adressen_prüfen(SPF_schöpfer_t* schöpfer, Opt_Prüfer* prüfer);
+Prüfung_Ergebnis opt_prüfer_mem2reg_nullen_prüfen(SPF_schöpfer_t* schöpfer, Opt_Prüfer* prüfer);
 Prüfung_Ergebnis opt_prüfer_konstanten_falten_und_sicherheit_prüfen(SPF_schöpfer_t* schöpfer, Opt_Prüfer* prüfer);
 Prüfung_Ergebnis opt_prüfer_cfg_und_dce_prüfen(SPF_schöpfer_t* schöpfer, Opt_Prüfer* prüfer);
 Prüfung_Ergebnis opt_prüfer_inlining_o2_os_und_mehrfach_prüfen(SPF_schöpfer_t* schöpfer, Opt_Prüfer* prüfer);

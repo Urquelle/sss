@@ -1,0 +1,68 @@
+## Beispielprogramm: Variablen, die im Rumpf einer Schleife entstehen. Jede Runde beginnt mit einer neuen Variablen;
+## einfache Werte hält der Ersteller trotzdem im Register. VM und natives Programm geben dasselbe aus:
+##   e\sss.exe d/beispiel_schleifen_variablen.sss
+##   e\sss.exe --backend x64 --modus schnell -o e/schleifen.exe d/beispiel_schleifen_variablen.sss
+
+#import "std/ea.sss".
+
+## Der Zähler der inneren Schleife und `produkt` leben nur eine Runde lang
+Einmaleins || (n | G32) -> G64
+{
+    summe | G64 = 0.
+    für i | 1..n + 1
+    {
+        für j | 1..n + 1
+        {
+            produkt |= i * j.
+            summe += G64(produkt).
+        }
+    }
+    ergo summe.
+}
+
+## `gefunden` und `anteil` fallen in jeder Runde auf 0 zurück, auch wenn die Runde davor sie gesetzt hat
+Gerade || (n | G32) -> (G32; D32)
+{
+    anzahl | G32 = 0.
+    summe | D32 = 0,0.
+    für i | 0..n
+    {
+        gefunden | Bool = {}.
+        anteil | D32 = {}.
+        wenn i % 2 == 0
+        {
+            gefunden = wahr.
+            anteil = D32(i) * 0,5.
+        }
+        wenn gefunden { anzahl += 1. }
+        summe += anteil.
+    }
+    ergo anzahl; summe.
+}
+
+Sortiere || (werte | []G32) -> ()
+{
+    für i | 1..werte/länge
+    {
+        x |= werte[i].
+        j |= i.
+        solange j > 0 ∧ werte[j - 1] > x
+        {
+            werte[j] = werte[j - 1].
+            j -= 1.
+        }
+        werte[j] = x.
+    }
+}
+
+Ausführen || () -> G32
+{
+    #ausgabe Einmaleins(10)
+    anzahl; summe |= Gerade(7).
+    #ausgabe anzahl
+    #ausgabe summe
+    zahlen | [6]G32 = { 9; -3; 7; 0; 7; 1 }.
+    Sortiere(zahlen[..]).
+    #ausgabe zahlen
+    ergo 0.
+}

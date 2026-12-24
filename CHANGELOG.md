@@ -7,6 +7,7 @@ Das Format orientiert sich an [Keep a Changelog](https://keepachangelog.com/de/1
 ## [Unveröffentlicht]
 
 ### Geändert
+- **Schnellere Schleifen (`sss-iuga`):** Einfache Variablen, die im Rumpf einer Schleife entstehen, und die Zähler innerer Schleifen liegen jetzt in Registern statt im Speicher, in der VM wie nativ. Verschachtelte Schleifen laufen nativ bis zu 2,7-mal so schnell, eine Sortierschleife etwa 1,9-mal. Beispiel `d/beispiel_schleifen_variablen.sss`.
 - **Schnellere native Programme, zweiter Teil (`sss-0km5`, x86-64-Backend):** Rechnen mit `D32` läuft nativ gut doppelt so schnell, Routinen mit lokalen Schablonen, die ihre Adresse weitergeben, etwa 1,5-mal und Sortierschleifen etwa 1,2-mal. Reine Ganzzahlrechnung und Rekursion wie `Fibonacci` bleiben gleich schnell. Programme werden um etwa 8 KB kleiner.
   - Lokale Verbunde liegen bis 4 KiB je Routine in ihrem Rahmen statt in der Arena und werden nur genullt, wenn jemand die Nullen sehen könnte. Größere und solche in Schleifen kommen weiter aus der Arena. Der Systemstapel ist dafür größer: Unter Windows reicht tiefe Rekursion etwa doppelt so weit wie vorher, unter Linux mindestens so weit wie bisher.
   - `D32` steht als `float` im Register. Die Ergebnisse sind dieselben wie in der VM.
