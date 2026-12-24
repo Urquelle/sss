@@ -822,7 +822,16 @@ impl BaumtabellenRahmen
                     bid | Kennung = KennungNr(ego/raster/körper; ego/zeile).
                     ui/MeldeZugang(bid; /Baumeintrag; »«).
                     e | *Baumeintrag = &ego/knoten_feld[N64(ze/knoten)].
-                    wenn IstOrdner(e) { ui/MeldeKlappe(bid; Zugangsstellung/Von(e/offen)). }
+                    wenn IstOrdner(e)
+                    {
+                        ## ein Klick auf die Zeile wählt sie nur; die Kinder kommen wie beim Winkel im nächsten Einzelbild
+                        weiche ui/NimmKlappe(bid)
+                        {
+                            /Etwas(soll) => { e/offen = soll == /An. ui/Animiert(). }
+                            /Nichts => {}
+                        }
+                        ui/MeldeKlappe(bid; Zugangsstellung/Von(e/offen); /PerWunsch).
+                    }
                 }
                 ego/knoten = ze/knoten.
                 ergo wahr.

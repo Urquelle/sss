@@ -9,7 +9,7 @@
 ## Wie es arbeitet: Windows schickt dem Fenster WM_GETOBJECT und bekommt ein COM-Objekt für das Fenster. Von dort hangelt
 ## sich das Hilfsmittel durch den Baum und fragt nach Eigenschaften (Name, Rolle, Rahmen) und nach Mustern (Auslösen,
 ## Umschalten, Wert, …). Ein `UiaElement` ist ein solches Objekt; es merkt sich nur die Kennung und schlägt bei jeder Frage
-## im Baum des letzten Einzelbilds nach. Was ein Hilfsmittel auslöst, wird zu einem Wunsch (`LöseAus`, `WünscheZahl`,
+## im Baum des letzten Einzelbilds nach. Was ein Hilfsmittel auslöst, wird zu einem Wunsch (`LöseAus`, `WünscheKlappe`, `WünscheZahl`,
 ## `WünscheText`) und wirkt im nächsten Einzelbild.
 ##
 ## Fäden: SSS darf nur im Hauptfaden zurückgerufen werden. Darum meldet sich der Hauptfaden bei COM als eigenes Abteil an
@@ -1003,28 +1003,18 @@
         baum; i |= UiaFinde(f).
         wenn i >= baum/länge { ergo UIA_WEG. }
         wenn baum[i]/klappe == soll { ergo UIA_OK. }
-        ergo UiaLöseAus(f).
+        wenn baum[i]/gesperrt { ergo UIA_GESPERRT. }
+        weiche UiaBrücke(f)/ui
+        {
+            /Etwas(ui) => { ui/WünscheKlappe(f/kennung; soll). }
+            /Nichts => {}
+        }
+        UiaBrücke(f)/Wecke().
+        ergo UIA_OK.
     }
 
     UiaKlappeAuf || (f | *UiaFacette) -> G32 { ergo UiaKlappeZuStand(f; /An). }
-    UiaKlappeZu || (f | *UiaFacette) -> G32
-    {
-        baum; i |= UiaFinde(f).
-        wenn i >= baum/länge { ergo UIA_WEG. }
-        wenn baum[i]/klappe != /Aus ∧ (baum[i]/rolle == /Auswahlfeld ∨ baum[i]/rolle == /Menüknopf ∨ baum[i]/rolle == /Menüeintrag)
-        {
-            ## Die offene Liste liegt als eigene Schicht über dem Element, ein Klick käme nicht durch. Escape schließt sie
-            ## und wählt dabei nichts.
-            weiche UiaBrücke(f)/ui
-            {
-                /Etwas(ui) => { ui/Ereignis(/TasteGedrückt({ /taste = /Escape })). }
-                /Nichts => {}
-            }
-            UiaBrücke(f)/Wecke().
-            ergo UIA_OK.
-        }
-        ergo UiaKlappeZuStand(f; /Aus).
-    }
+    UiaKlappeZu || (f | *UiaFacette) -> G32 { ergo UiaKlappeZuStand(f; /Aus). }
     UiaKlappeStand || (f | *UiaFacette; ziel | *G32) -> G32
     {
         *ziel = 0.

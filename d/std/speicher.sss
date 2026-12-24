@@ -382,8 +382,9 @@ impl Arenawirt
 
     ZurückAuf || (*ego; marke | N64)
     {
-        annahme(marke <= ego/versatz).
-        ego/versatz = marke.
+        annahme(marke <= ego/puffer/länge).
+        ## Unter der Marke liegt der Versatz, wenn seither auch Älteres freigegeben wurde
+        wenn marke < ego/versatz { ego/versatz = marke. }
     }
 
     Zurücksetzen || (*ego)
@@ -438,7 +439,13 @@ impl Speicherwirt für Arenawirt
 
     Freigeben || (*ego; speicher | []N8; ausrichtung | N64)
     {
-        ## Arena gibt gesammelt über Zurücksetzen() oder ZurückAuf() frei
+        ## Nur die oberste Anforderung lässt sich einzeln zurücknehmen, alles andere geben Zurücksetzen() und
+        ## ZurückAuf() gesammelt frei
+        wenn speicher/länge > 0 ∧ speicher/länge <= ego/versatz
+             ∧ ego/puffer/daten + (ego/versatz - speicher/länge) == speicher/daten
+        {
+            ego/versatz -= speicher/länge.
+        }
     }
 }
 
@@ -626,7 +633,9 @@ impl Speicherwirt für Flexarenawirt
 
     Freigeben || (*ego; speicher | []N8; ausrichtung | N64)
     {
-        ## gesammelt mit `Zurücksetzen` oder `Freigeben` des Wirts
+        ## Einzeln nur die oberste Anforderung des aktuellen Blocks, sonst gesammelt mit `Zurücksetzen` oder
+        ## `Freigeben` des Wirts
+        ego/aktuell/Freigeben(speicher; ausrichtung).
     }
 }
 

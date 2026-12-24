@@ -1,5 +1,6 @@
 ## Prüfprogramm (t/stdlib_prüfungen.c): std/grafik/schrift — TTF, OTF, Rasterung & Schriftatlas
 
+#import "std/kern.sss".
 #import "std/grafik/software.sss".
 #import "std/grafik/d3d12.sss".
 #import "std/grafik/schrift.sss".
@@ -1027,6 +1028,47 @@ GrafikPrüfen || ()
     }
 }
 
+##* Eine feste Arena, die für die Glyphen nicht reicht: Der Atlas hört auf, solange die Reserve noch frei ist, und
+##* weitere Versuche kosten nichts mehr (sss-gvve)
+KnapperSpeicherPrüfen || ()
+{
+    ttf_daten | Liste[N8] = BaueTestTtf(unwahr). final ttf_daten/Freigeben().
+    speicher; fs |= FeldAnfordern(N8; 65536).
+    PrüfeFehler(fs; /KeinFehler).
+    final FeldFreigeben(speicher).
+    arena | Arenawirt = Arenawirt/Neu(speicher).
+    mit umgebung/speicherwirt = &arena
+    {
+        ttf; ft |= Schrift/Lese(ttf_daten/Sicht()). PrüfeFehler(ft; /KeinFehler).
+        soft | Softwaregrafikeinheit = Softwaregrafikeinheit/Neu().
+        ## Jede Größe braucht einen eigenen Atlas mit einer Seite von 24×24
+        letzter | Fehler = /KeinFehler.
+        gelungen | N32 = 0.
+        für i | N32(0)..40
+        {
+            atlas; fa |= Schriftatlas/Neu(&soft; &ttf; 12 + D32(i % 4); 24).
+            letzter = fa.
+            wenn fa/IstNio() { raus. }
+            *; letzter |= atlas/HoleZeichen(65).
+            wenn letzter/IstNio() { raus. }
+            gelungen += 1.
+        }
+        PrüfeWahr(gelungen > 0; »einige Atlanten passen in die Arena«).
+        PrüfeFehler(letzter; /KeinSpeicher; »danach ist Schluss«).
+        ## Ein Rest der Reserve darf in Listen der Grafikeinheit gegangen sein, mehr nicht
+        PrüfeWahr(speicher/länge - arena/Belegt() >= SCHRIFT_ATLAS_RESERVE : 2; »die Reserve bleibt für andere«).
+        belegt | N64 = arena/Belegt().
+        für i | 0..20
+        {
+            *; fa |= Schriftatlas/Neu(&soft; &ttf; 30; 64).
+            PrüfeFehler(fa; /KeinSpeicher; »kein Platz für eine Seite«).
+        }
+        PrüfeGleich(arena/Belegt(); belegt; »gescheiterte Versuche belegen nichts«).
+        liste | Liste[N8] = Liste[N8]/Neu(&arena).
+        PrüfeFehler(liste/VersucheReserviere(4096); /KeinFehler; »eine Liste wächst noch«).
+    }
+}
+
 Ausführen || () -> G32
 {
     prüfwirt | Prüfwirt = Prüfwirt/Neu(umgebung/speicherwirt).
@@ -1037,6 +1079,7 @@ Ausführen || () -> G32
         OtfPrüfen().
         FehlerfällePrüfen().
         GrafikPrüfen().
+        KnapperSpeicherPrüfen().
     }
     PrüfeWahr(¬prüfwirt/HatLeck(); »kein Speicherleck«).
     PrüfeGleich(prüfwirt/doppel_freigaben; 0; »keine doppelte Freigabe«).

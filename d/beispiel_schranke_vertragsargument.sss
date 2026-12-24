@@ -1,0 +1,53 @@
+## Schranke mit Vertragsargument: `?Q | Quelle[G32]` verlangt einen Typ, der genau G32 liefert.
+## Im Rumpf steht das `T` des Vertrags dann für G32, auch über einen Obervertrag.
+
+Quelle[T] || vertrag
+{
+    Lies || (*ego) -> T.
+    Lege || (*ego; neu | T) -> T.
+}
+
+##* Eine Quelle, die auch zählt; ihr `T` heißt hier anders
+Zählquelle[E] || vertrag | Quelle[E]
+{
+    Anzahl || (*ego) -> G32.
+}
+
+Kiste[T] || schablone { inhalt | T. abgelegt | G32. }
+
+impl[T] Quelle[T] für Kiste[T]
+{
+    Lies || (*ego) -> T { ergo ego/inhalt. }
+    ##* Legt `neu` hinein und liefert, was vorher darin lag
+    Lege || (*ego; neu | T) -> T
+    {
+        alt | T = ego/inhalt.
+        ego/inhalt = neu.
+        ego/abgelegt += 1.
+        ergo alt.
+    }
+}
+impl[T] Zählquelle[T] für Kiste[T] { Anzahl || (*ego) -> G32 { ergo ego/abgelegt. } }
+
+Verdopple || (q | *?Q | Quelle[G32]) -> G32
+{
+    q/Lege(q/Lies() * 2).
+    ergo q/Lies().
+}
+
+##* Zwei Schranken desselben Vertrags mit verschiedenen Argumenten
+Beschrifte || (zahl | *?Z | Zählquelle[G32]; name | *?N | Quelle[Text])
+{
+    #ausgabe name/Lies().
+    #ausgabe zahl/Lies().
+    #ausgabe zahl/Anzahl().
+}
+
+Ausführen || () -> G32
+{
+    zahl | Kiste[G32] = { /inhalt = 21 }.
+    name | Kiste[Text] = { /inhalt = »Antwort« }.
+    #ausgabe Verdopple(&zahl).      ## 42
+    Beschrifte(&zahl; &name).       ## Antwort, 42, 1
+    ergo 0.
+}

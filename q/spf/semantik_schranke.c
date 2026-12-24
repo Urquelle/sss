@@ -249,15 +249,15 @@ sem_methode_für_aufruf_suchen(
 }
 
 // Ein Aufruf, dessen Methode nur aus einem Vertrag bekannt ist, weil `ego_typ` ein offener Typparameter ist.
-// `versatz` zählt die Parameter ohne Argument: 1 hinter `x/M(…)`, 0 hinter `Vertrag/M(x; …)`
+// `vertrag` deklariert sie. `versatz` zählt die Parameter ohne Argument: 1 hinter `x/M(…)`, 0 hinter `Vertrag/M(x; …)`
 static void
 sem_vertrag_aufruf_analysieren(
     BIS_speicher_t* speicher, SEM_t* semantik, SYN_knoten_t* knoten, SEM_datentyp_t* ego_typ,
-    SEM_datentyp_vertrag_methode_t* vm, g32 versatz)
+    SEM_datentyp_t* vertrag, SEM_datentyp_vertrag_methode_t* vm, g32 versatz)
 {
     SYN_ausdruck_t* ausdruck = knoten->ausdruck;
     SYN_knoten_t* basis = ausdruck->aufruf.basis;
-    SEM_zone_t* gz = spf_sem_zone(speicher, bis_text("gp_call"), semantik->zone);
+    SEM_zone_t* gz = spf_sem_zone(speicher, bis_text("gp_call"), sem_vertrag_heimat(semantik, vertrag));
     SEM_symbol_t es = sem_symbol_datentyp(
         speicher, knoten->spanne, SYM_DATENTYP, SYM_BEHANDELT, bis_text(SCHLÜSSELWORT_EGO_TYP), ego_typ);
     sem_registrieren_symbol(speicher, semantik, gz, es.name, &es);

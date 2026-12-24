@@ -35,6 +35,8 @@
 
 SCHRIFT_ATLAS_MIN       || 16.
 SCHRIFT_ATLAS_MAX       || 16384.
+##* So viele Bytes lässt der Atlas seinem Wirt für andere übrig; darunter nimmt er keine neue Glyphe mehr auf
+SCHRIFT_ATLAS_RESERVE   || 16384.
 SCHRIFT_KOMPOSIT_TIEFE  || 16.
 SCHRIFT_CFF_AUFRUF_MAX  || 16.
 SCHRIFT_CFF_STAPEL_MAX  || 64.
@@ -2610,6 +2612,8 @@ AtlasSeite || schablone
 
 ##* Verwaltet gerasterte Glyphen einer `Schrift` bei fester `pixelhöhe` in Texturen einer `Grafikeinheit`.
 ##* Neue Seiten werden bei Bedarf automatisch angelegt, bestehende Texturkennungen bleiben gültig.
+##* Wird der Speicher knapp, meldet er `KeinSpeicher`, solange noch `SCHRIFT_ATLAS_RESERVE` Bytes frei sind: Eine
+##* fehlende Glyphe ist zu verschmerzen, eine Liste des Programms, die nicht mehr wachsen kann, nicht.
 ##* `einheit` und `schrift` müssen länger leben als der Atlas. `a/Freigeben()` gibt alles zurück.
 Schriftatlas || schablone
 {
@@ -2661,8 +2665,23 @@ impl Schriftatlas
         ergo erg; /KeinFehler.
     }
 
+    ## Ob der Wirt noch `anzahl` Bytes am Stück und die Reserve hat. Er bekommt den Block gleich zurück; so nehmen
+    ## auch die festen Arenen ihre oberste Anforderung wieder an
+    HatPlatz || (*ego; anzahl | N64) -> Bool
+    {
+        größe | N64 = anzahl + SCHRIFT_ATLAS_RESERVE.
+        weiche ego/wirt/Anfordern(größe; 8)
+        {
+            /Etwas(p) => { ego/wirt/Freigeben({ /daten = p; /länge = größe }; 8). ergo wahr. }
+            /Nichts   => { ergo unwahr. }
+        }
+    }
+
     NeueSeite || (*ego; breite | N64; höhe | N64) -> Fehler
     {
+        ## Seitenbild und Textur (bei der Softwaregrafikeinheit liegt sie meist im selben Wirt). Scheiterte erst die
+        ## Textur, bliebe das Bild in einer Arena liegen, und das bei jedem Versuch
+        wenn ¬ego/HatPlatz(breite * höhe * TypGröße(Farbe) * 2) { ergo /KeinSpeicher. }
         bild; bf |= Bild/VersucheNeu(breite; höhe; {}; ego/wirt).
         wenn bf/IstNio() { ergo bf. }
         textur; tf |= ego/einheit/ErstelleTextur(/Rgba8; breite; höhe).
@@ -2704,9 +2723,14 @@ impl Schriftatlas
             /Nichts   => {}
         }
 
+        wenn ¬ego/HatPlatz(0) { ergo {}; /KeinSpeicher. }
+        ## Der Eintrag zuerst: Scheiterte er am Ende, wäre der Platz auf der Seite vertan
+        ego/glyphen/VersucheReserviere(ego/glyphen/länge + 1) oder_ergo.
         arbeit | *Flexarenawirt = ego/Arbeitsspeicher().
         final arbeit/Zurücksetzen().
         gb; rf |= ego/schrift/RastereGlyphe(glyphe; ego/pixelhöhe; arbeit).
+        ## Ist der Arbeitsspeicher dabei in die Reserve gewachsen, gibt er sie wieder her
+        wenn ¬ego/HatPlatz(0) { arbeit/Freigeben(). ergo {}; /KeinSpeicher. }
         wenn rf/IstNio() { ergo {}; rf. }
         final gb/Freigeben().
 

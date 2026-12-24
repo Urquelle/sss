@@ -115,6 +115,7 @@ weiche ui/FindeZugang(/Knopf; »Speichern«)
 ```
 
 - `LöseAus` works like a click: not on disabled elements and not below a modal layer.
+- `WünscheKlappe(id; /An)` expands an element, `/Aus` collapses it. If it already is in that state, nothing happens.
 - `WünscheZahl(id; zahl)` moves a slider, which still snaps and clamps the number.
 - `WünscheText(id; text)` focuses a text field and replaces its text, as far as the field accepts it.
 - `ui/ansagen` lists what a screen reader should say in this frame. Messages (`Meldung`) are in it once, those of kind
@@ -122,7 +123,8 @@ weiche ui/FindeZugang(/Knopf; »Speichern«)
 
 Your own component calls `ui/MeldeZugang(id; /Knopf; name)` and, after it, whatever applies: `MeldeWert` (text),
 `MeldeZahl` (number with limits), `MeldeStellung` (on, off, mixed), `MeldeKlappe` (expanded or not). A list that keeps the
-focus on its field names the highlighted entry with `MeldeHervorgehoben`. A password field reports only that it is one (`MeldeGeheim`).
+focus on its field names the highlighted entry with `MeldeHervorgehoben`. If a click on your element does something other than expand it, for example
+select a row, report `MeldeKlappe(id; state; /PerWunsch)` and take the wish with `NimmKlappe(id)`. A password field reports only that it is one (`MeldeGeheim`).
 
 `d/beispiel_wieland_zugang.sss` reads a form aloud and fills it in.
 

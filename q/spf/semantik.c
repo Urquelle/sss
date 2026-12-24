@@ -7692,10 +7692,8 @@ sem_aufruf_analysieren(
                     return;
                 }
 
-                // Vertragsmethoden-Signatur mit Ego = vdt auflösen; ihre Typnamen gelten im Modul des Vertrags
-                SEM_zone_t* v_heimat = vdt->bindungs_zone != NULL ? vdt->bindungs_zone
-                    : vdt->modul_zone != NULL ? vdt->modul_zone : semantik->global;
-                SEM_zone_t* vz = spf_sem_zone(speicher, bis_text("dyn_call"), v_heimat);
+                // Vertragsmethoden-Signatur mit Ego = vdt auflösen
+                SEM_zone_t* vz = spf_sem_zone(speicher, bis_text("dyn_call"), sem_vertrag_heimat(semantik, vdt));
                 SEM_symbol_t es = sem_symbol_datentyp(speicher, knoten->spanne, SYM_DATENTYP, SYM_BEHANDELT, bis_text(SCHLÜSSELWORT_EGO_TYP), vdt);
                 sem_registrieren_symbol(speicher, semantik, vz, es.name, &es);
                 SYN_knoten_t* sk = syn_knoten_klonen(speicher, gefunden_vm->deklaration);
@@ -7783,7 +7781,7 @@ sem_aufruf_analysieren(
                 w32 über_typ = eb->symbol != NULL && eb->symbol->art == SYM_DATENTYP;
                 g32 versatz = sem_ist_generische_routine(gefunden_vm->deklaration) &&
                     (!gefunden_vm->ist_methode || über_typ) ? 0 : 1;
-                sem_vertrag_aufruf_analysieren(speicher, semantik, knoten, eb_ohne_zgr, gefunden_vm, versatz);
+                sem_vertrag_aufruf_analysieren(speicher, semantik, knoten, eb_ohne_zgr, von, gefunden_vm, versatz);
                 return;
             }
 
@@ -7817,7 +7815,7 @@ sem_aufruf_analysieren(
                     SEM_datentyp_vertrag_methode_t* vm = sem_vertrag_methode_mit_ober_suchen(vdt, mname, &von, 0);
                     if (vm != NULL && von == vdt)
                     {
-                        sem_vertrag_aufruf_analysieren(speicher, semantik, knoten, ziel_t, vm, 0);
+                        sem_vertrag_aufruf_analysieren(speicher, semantik, knoten, ziel_t, von, vm, 0);
                         return;
                     }
                 }
@@ -8268,7 +8266,8 @@ sem_eigenschaft_analysieren(
                     SYN_knoten_t* vnk = bis_feld_zgr_element(vk->deklaration->namen, 0);
                     if (bis_text_ist_gleich(SynAusdr_Text(vnk).wert, name))
                     {
-                        SEM_zone_t* z = spf_sem_zone(speicher, bis_text("vertrag_konst"), semantik->zone);
+                        SEM_zone_t* z = spf_sem_zone(
+                            speicher, bis_text("vertrag_konst"), sem_vertrag_heimat(semantik, vdt));
                         SEM_symbol_t ego_s = sem_symbol_datentyp(
                             speicher, eigenschaft->spanne, SYM_DATENTYP, SYM_BEHANDELT,
                             bis_text(SCHLÜSSELWORT_EGO_TYP), basis->datentyp);

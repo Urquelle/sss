@@ -142,6 +142,16 @@ Listen || (ui | *Wieland; d | *D)
     für 0..3 { Bild(ui; d). }
     PrüfeWahr(d/farbe == 2; »Eintrag gewählt«).
     PrüfeWahr(Finde(ui; /Auswahlfeld; »Farbe«)/wert == »Blau«; »neuer Wert«).
+    ## Klappen nennt das Ziel: Was schon so steht, bleibt, und Zuklappen wählt nichts
+    feld | Kennung = Finde(ui; /Auswahlfeld; »Farbe«)/kennung.
+    folge | [4]Zugangsstellung = { Zugangsstellung/Aus; Zugangsstellung/An; Zugangsstellung/An; Zugangsstellung/Aus }.
+    für soll | folge
+    {
+        ui/WünscheKlappe(feld; soll).
+        für 0..3 { Bild(ui; d). }
+        PrüfeWahr(Finde(ui; /Auswahlfeld; »Farbe«)/klappe == soll; »geklappt wie gewünscht«).
+    }
+    PrüfeWahr(d/farbe == 2; »Klappen lässt die Wahl«).
     ## Menü
     ui/LöseAus(Finde(ui; /Menüknopf; »Mehr«)/kennung).
     für 0..3 { Bild(ui; d). }

@@ -282,6 +282,29 @@ BaumtabellePrüfen || (ui | *Wieland)
     Drücke(ui; /Escape).
     BaumtabellenBild(ui; &d).
     Soll(¬d/knoten[0]/gewählt ∧ ¬d/knoten[7]/gewählt).
+    ## Ein Hilfsmittel klappt einen Ordner, ohne ihn zu wählen; ein Blatt und was schon so steht, bleibt (sss-yz2o)
+    ui/zugang_an = wahr.
+    BaumtabellenBild(ui; &d).
+    zeile | Kennung = KennungNr(körper; 3).
+    Soll(d/zeilen[3] == 1 ∧ d/knoten[1]/offen).
+    folge | [3]Zugangsstellung = { Zugangsstellung/An; Zugangsstellung/Aus; Zugangsstellung/Aus }.
+    für soll | folge
+    {
+        ui/WünscheKlappe(zeile; soll).
+        BaumtabellenBild(ui; &d).
+        Soll(d/knoten[1]/offen == (soll == /An)).
+        BaumtabellenBild(ui; &d).
+        Soll(¬d/knoten[1]/gewählt).
+    }
+    Soll(d/gezählt == 5).
+    ui/WünscheKlappe(KennungNr(körper; 2); /An).
+    BaumtabellenBild(ui; &d).
+    Soll(¬d/knoten[6]/offen ∧ ¬d/knoten[6]/gewählt).
+    ui/WünscheKlappe(zeile; /An).
+    BaumtabellenBild(ui; &d).
+    BaumtabellenBild(ui; &d).
+    Soll(d/knoten[1]/offen ∧ d/gezählt == 8).
+    ui/zugang_an = unwahr.
     ## `*` öffnet alle Geschwister
     d/knoten[1]/offen = unwahr.
     d/knoten[5]/offen = unwahr.

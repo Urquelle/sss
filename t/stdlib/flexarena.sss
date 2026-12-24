@@ -1,5 +1,6 @@
 ## Prüfprogramm (t/stdlib_prüfungen.c): std/speicher, Flexarenawirt
 
+#import "std/kern.sss".
 #import "std/sammlung/liste.sss".
 #import "std/speicher.sss".
 
@@ -112,9 +113,57 @@ SammlungPrüfen || ()
     annahme(prüf/Prüfen() == /InOrdnung).
 }
 
+Zeiger || (o | Option[[*]N8]) -> [*]N8
+{
+    ergo weiche o { /Etwas(z) => z. /Nichts => unerreichbar. }.
+}
+
+##* Die oberste Anforderung geht einzeln zurück, alles darunter bleibt liegen (sss-gvve)
+ObersteFreigebenPrüfen || ()
+{
+    puffer | [256]N8.
+    a | Arenawirt = Arenawirt/Neu(puffer).
+    unten | [*]N8 = Zeiger(a/Anfordern(32; 8)).
+    oben | [*]N8 = Zeiger(a/Anfordern(64; 8)).
+    ## nicht die oberste: nichts geschieht
+    a/Freigeben({ /daten = unten; /länge = 32 }; 8).
+    annahme(a/Belegt() == 96).
+    a/Freigeben({ /daten = oben; /länge = 64 }; 8).
+    annahme(a/Belegt() == 32).
+    ## ein zweites Mal schadet nicht, ein leeres Feld auch nicht
+    a/Freigeben({ /daten = oben; /länge = 64 }; 8).
+    a/Freigeben({}; 8).
+    annahme(a/Belegt() == 32).
+    nochmal | [*]N8 = Zeiger(a/Anfordern(64; 8)).
+    annahme(nochmal == oben).
+    ## eine Marke gilt auch noch, wenn danach Älteres freigegeben wurde
+    a/ZurückAuf(32).
+    m | N64 = a/Marke().
+    a/Freigeben({ /daten = unten; /länge = 32 }; 8).
+    annahme(a/Belegt() == 0 ∧ m == 32).
+    a/ZurückAuf(m).
+    annahme(a/Belegt() == 0).
+
+    prüf | Prüfwirt = Prüfwirt/Neu(umgebung/speicherwirt).
+    w | Flexarenawirt = Flexarenawirt/Neu(&prüf; 256).
+    erster | [*]N8 = Zeiger(w/Anfordern(100; 8)).
+    zweiter | [*]N8 = Zeiger(w/Anfordern(50; 8)).
+    Speicherwirt/Freigeben(&w; { /daten = zweiter; /länge = 50 }; 8).
+    wieder | [*]N8 = Zeiger(w/Anfordern(50; 8)).
+    annahme(wieder == zweiter).
+    ## liegt sie in einem älteren Block, bleibt sie bis zum Zurücksetzen
+    w/Anfordern(300; 8).
+    belegt | N64 = w/Belegt().
+    Speicherwirt/Freigeben(&w; { /daten = erster; /länge = 100 }; 8).
+    annahme(w/Belegt() == belegt ∧ w/blöcke == 2).
+    w/Freigeben().
+    annahme(prüf/Prüfen() == /InOrdnung).
+}
+
 Ausführen || () -> G32
 {
     WachsenPrüfen().
+    ObersteFreigebenPrüfen().
     StationärPrüfen().
     BasisMangelPrüfen().
     SammlungPrüfen().

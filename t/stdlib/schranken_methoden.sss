@@ -42,8 +42,40 @@ Inhalt || (b | *Box[?T | V1]) -> G32 { ergo b/w/M(). }
 Helfer || schablone { a | G32. }
 impl Helfer { Los || (*ego; s | *?F | V2) -> G32 { ergo s/M() + ego/a. } }
 
+## Ein Vertrag mit Argument: Seine Signaturen nennen `T`, gemeint ist das Argument der Schranke (sss-ycvk). Der
+## Typ `T` hier und ein Parameter dieses Namens dürfen nicht dazwischenkommen
+T || schablone { falsch | Text. }
+Lesbar[T] || vertrag { Lies || (*ego) -> T. Setze || (*ego; n | T) -> T. }
+Tiefer[X] || vertrag | Lesbar[X] { Boden || (*ego) -> X. }
+Wandler[T] || vertrag { Wandle || (*ego; a | ?U; f | (T; U) -> U) -> U. }
+Grenze[Q] || vertrag { GRENZE | Q. }
+impl[T] Lesbar[T] für Box[T]
+{
+    Lies || (*ego) -> T { ergo ego/w. }
+    Setze || (*ego; n | T) -> T { ego/w = n. ergo n. }
+}
+impl[T] Tiefer[T] für Box[T] { Boden || (*ego) -> T { ergo ego/w. } }
+impl[E] Wandler[E] für Box[E] { Wandle || (*ego; a | ?U; f | (E; U) -> U) -> U { ergo f(ego/w; a). } }
+impl Grenze[G32] für Box[G32] { GRENZE | G32 = 40. }
+impl Marker für Box[G32] { Setze_marke || (*ego; m | Marke) -> Marke { ergo { /n = m/n + ego/w }. } }
+
+LiesZahl || (l | *?U | Lesbar[G32]) -> G32 { ergo l/Lies() * 10 + l/Setze(5). }
+LiesGleichnamig || (l | *?T | Lesbar[G32]) -> G32 { ergo l/Lies(). }
+LiesGenannt || (l | *?U | Lesbar[G32]) -> G32 { ergo Lesbar[G32]/Lies(l). }
+LiesTiefer || (l | *?U | Tiefer[G32]) -> G32 { ergo l/Lies() * 10 + l/Boden(). }
+LiesBeide || (a | *?U | Lesbar[G32]; b | *?V | Lesbar[Text]) -> Text { x | G32 = a/Lies(). annahme(x == 5). ergo b/Lies(). }
+Gewandelt || (l | *?U | Wandler[G32]) -> G64 { z | G64 = 7. ergo l/Wandle(z; (a | G32; b | G64) -> G64 { ergo b + 4. }). }
+NenneGrenze || (l | ?U | Grenze[G32]) -> G32 { ergo U/GRENZE + 3. }
+FremdeMarke || (l | *?U | Marker) -> G32 { ergo l/Setze_marke({ /n = 3 })/n. }
+
 Ausführen || () -> G32
 {
+    z | Box[G32] = { /w = 4 }.
+    zt | Box[Text] = { /w = »hallo« }.
+    PrüfeWahr(LiesZahl(&z) == 45 ∧ LiesGleichnamig(&z) == 5 ∧ LiesGenannt(&z) == 5; »Vertrag mit Argument«).
+    PrüfeWahr(LiesTiefer(&z) == 55 ∧ LiesBeide(&z; &zt) == »hallo«; »Obervertrag und zwei Argumente«).
+    PrüfeWahr(Gewandelt(&z) == 11 ∧ NenneGrenze(z) == 43; »Generische Methode und Konstante«).
+    PrüfeWahr(FremdeMarke(&z) == 8; »Typname aus dem Modul des Vertrags«).
     s | S = { /x = 10 }.
     e | E = { /x = 10 }.
     ## Die Vorlage `Später` steht erst hinter ihrem Aufruf

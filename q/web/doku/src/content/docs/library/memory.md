@@ -150,8 +150,8 @@ multiple, `KopiereBytes(ziel; quelle; anzahl)` copies.
 |---|---|---|
 | `Haldenwirt` | | the heap of the operating system, thread-safe, the standard |
 | `Pufferwirt` | `Neu(puffer)`, `Zurücksetzen()`, `Belegt()` | serves from one fixed buffer; frees only the last block |
-| `Arenawirt` | `Neu(puffer)`, `Zurücksetzen()`, `Marke()`, `ZurückAuf(marke)`, `Belegt()` | bump allocation, everything is freed at once by `Zurücksetzen` or back to a mark |
-| `Flexarenawirt` | `Neu(basis; startgröße)`, `Zurücksetzen()`, `Freigeben()`, `Belegt()` | a flexible arena that takes a new block from its base allocator when the current one is full; `Zurücksetzen` keeps only the biggest block |
+| `Arenawirt` | `Neu(puffer)`, `Zurücksetzen()`, `Marke()`, `ZurückAuf(marke)`, `Belegt()` | bump allocation, everything is freed at once by `Zurücksetzen` or back to a mark; `Freigeben` takes back only the topmost block |
+| `Flexarenawirt` | `Neu(basis; startgröße)`, `Zurücksetzen()`, `Freigeben()`, `Belegt()` | a flexible arena that takes a new block from its base allocator when the current one is full; `Zurücksetzen` keeps only the biggest block; a single request is taken back only if it is the topmost of the current block |
 | `Prüfwirt` | `Neu(basis)`, `HatLeck()`, `Prüfen()` | wraps another allocator and detects leaks and double frees; counters are atomic |
 | `Systemspeicherwirt` | | whole pages from the operating system, thread-safe |
 

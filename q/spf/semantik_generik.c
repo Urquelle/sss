@@ -746,6 +746,14 @@ sem_verweise_vertrag(BIS_speicher_t* speicher, SEM_t* semantik, SYN_knoten_t* kn
     }
 }
 
+// Die Zone, in der die Typnamen in `vertrag` gelten: sein Modul, dazu seine gebundenen Parameter (`T` in `Lesbar[G32]`)
+static SEM_zone_t*
+sem_vertrag_heimat(SEM_t* semantik, const SEM_datentyp_t* vertrag)
+{
+    return vertrag->bindungs_zone != NULL ? vertrag->bindungs_zone
+        : vertrag->modul_zone != NULL ? vertrag->modul_zone : semantik->global;
+}
+
 void
 sem_vertrag_analysieren(
     BIS_speicher_t* speicher,
@@ -1518,39 +1526,6 @@ sem_impl_eintrag_vorbereiten(
             }
         }
 
-        // Pflicht-Konstanten des Vertrags pruefen
-        for (g32 a = 0; a < bis_feld_anzahl(vdt->vertrag.assoziierte_konstanten); ++a)
-        {
-            SYN_knoten_t* vk = bis_feld_zgr_element(vdt->vertrag.assoziierte_konstanten, a);
-            SYN_knoten_t* vnk = bis_feld_zgr_element(vk->deklaration->namen, 0);
-            BIS_text_t vname = SynAusdr_Text(vnk).wert;
-            SEM_impl_assoz_konst_t* gef_k = NULL;
-            for (n64 k = 0; k < bis_sf_anzahl(&impl->assoziierte_konstanten); ++k)
-            {
-                SEM_impl_assoz_konst_t* ik = bis_sf_element(&impl->assoziierte_konstanten, k);
-                if (bis_text_ist_gleich(ik->name, vname))
-                {
-                    gef_k = ik;
-                    break;
-                }
-            }
-            if (gef_k == NULL)
-            {
-                spf_diagnostik_melden_fehler_vertrag(
-                    speicher, semantik->diagnostik, dekl->spanne,
-                    bis_text("Fehlende assoziierte Konstante in impl Vertrag für Typ."));
-            }
-            else if (Datentyp_Gültig(gef_k->datentyp))
-            {
-                SEM_datentyp_t* erw_dt = sem_spezifizierung_analysieren(speicher, semantik, vk->deklaration->spezifizierung);
-                if (Datentyp_Gültig(erw_dt) && !sem_datentypen_kompatibel(erw_dt, gef_k->datentyp, false))
-                {
-                    spf_diagnostik_melden_fehler_datentypen_inkompatibel(
-                        speicher, semantik->diagnostik, gef_k->spanne, erw_dt, gef_k->datentyp);
-                }
-            }
-        }
-
         // Zone für Vertragssignaturen & Default-Methoden: sieht das Vertragsmodul, `Ego` und generische Vertragsparameter
         SEM_zone_t* vertrag_sig_basis = (vdt->modul_zone != NULL) ? vdt->modul_zone : impl_zone;
         SEM_zone_t* vertrag_sig_zone = spf_sem_zone(speicher, bis_text("vertrag_sig"), vertrag_sig_basis);
@@ -1583,6 +1558,42 @@ sem_impl_eintrag_vorbereiten(
         }
 
         impl->vertrag_zone = vertrag_sig_zone;
+
+        // Pflicht-Konstanten des Vertrags pruefen
+        for (g32 a = 0; a < bis_feld_anzahl(vdt->vertrag.assoziierte_konstanten); ++a)
+        {
+            SYN_knoten_t* vk = bis_feld_zgr_element(vdt->vertrag.assoziierte_konstanten, a);
+            SYN_knoten_t* vnk = bis_feld_zgr_element(vk->deklaration->namen, 0);
+            BIS_text_t vname = SynAusdr_Text(vnk).wert;
+            SEM_impl_assoz_konst_t* gef_k = NULL;
+            for (n64 k = 0; k < bis_sf_anzahl(&impl->assoziierte_konstanten); ++k)
+            {
+                SEM_impl_assoz_konst_t* ik = bis_sf_element(&impl->assoziierte_konstanten, k);
+                if (bis_text_ist_gleich(ik->name, vname))
+                {
+                    gef_k = ik;
+                    break;
+                }
+            }
+            if (gef_k == NULL)
+            {
+                spf_diagnostik_melden_fehler_vertrag(
+                    speicher, semantik->diagnostik, dekl->spanne,
+                    bis_text("Fehlende assoziierte Konstante in impl Vertrag für Typ."));
+            }
+            else if (Datentyp_Gültig(gef_k->datentyp))
+            {
+                semantik->zone = vertrag_sig_zone;
+                SEM_datentyp_t* erw_dt = sem_spezifizierung_analysieren(
+                    speicher, semantik, syn_knoten_klonen(speicher, vk->deklaration->spezifizierung));
+                semantik->zone = impl_zone;
+                if (Datentyp_Gültig(erw_dt) && !sem_datentypen_kompatibel(erw_dt, gef_k->datentyp, false))
+                {
+                    spf_diagnostik_melden_fehler_datentypen_inkompatibel(
+                        speicher, semantik->diagnostik, gef_k->spanne, erw_dt, gef_k->datentyp);
+                }
+            }
+        }
 
         for (g32 m = 0; m < bis_feld_anzahl(vdt->vertrag.methoden); ++m)
         {

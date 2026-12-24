@@ -460,6 +460,15 @@ impl Zugangsstellung
     }
 }
 
+##* Wie sich ein Element klappen lässt, wenn ein Hilfsmittel es wünscht (`MeldeKlappe`)
+Klappweg || variante(N8)
+{
+    ##* Ein Klick darauf klappt es um
+    PerKlick.
+    ##* Ein Klick tut etwas anderes (er wählt die Zeile); das Element holt den Wunsch mit `NimmKlappe` ab
+    PerWunsch.
+}
+
 ##* Eine Zahl mit Grenzen: Schieberegler, Drehregler, Fortschritt
 Zugangszahl || schablone
 {
@@ -487,6 +496,7 @@ Zugangsangabe || schablone
     stellung | Zugangsstellung.
     ##* Auf- oder zugeklappt (`MeldeKlappe`)
     klappe | Zugangsstellung.
+    klappweg | Klappweg.
     ##* Der Inhalt als Zahl (`MeldeZahl`)
     zahl | Option[Zugangszahl].
 }
@@ -957,8 +967,10 @@ Wieland || schablone
     ##* Der Baum des Einzelbilds `zugangsbaum_bild`; er liegt in der Einzelbild-Arena
     zugangsbaum | []Zugangsknoten.
     zugangsbaum_bild | N64.
-    ##* Was ein Hilfsmittel wünscht; die Komponente holt es im nächsten Einzelbild ab (`LöseAus`, `WünscheZahl`, `WünscheText`)
-    wunsch_klick, wunsch_zahl_für, wunsch_text_für | Kennung.
+    ##* Was ein Hilfsmittel wünscht; die Komponente holt es im nächsten Einzelbild ab (`LöseAus`, `WünscheKlappe`,
+    ##* `WünscheZahl`, `WünscheText`)
+    wunsch_klick, wunsch_klappe_für, wunsch_zahl_für, wunsch_text_für | Kennung.
+    wunsch_klappe | Zugangsstellung.
     wunsch_zahl | D64.
     wunsch_text | Textwirt.
     formular | Formularkontext.
@@ -1464,6 +1476,7 @@ impl Wieland
         ego/eingabe/zeichen_nach/länge = 0.
         ego/HoleSpätere().
         ## wer den Wunsch bis hier nicht geholt hat, kennt ihn nicht
+        ego/wunsch_klappe_für = 0.
         ego/wunsch_zahl_für = 0.
         ego/wunsch_text_für = 0.
         ego/zwischenablage_ein/Leeren().
@@ -1861,30 +1874,47 @@ impl Wieland
         }
         ## Danach noch ein Einzelbild: Erst das zeigt und meldet, was der Wunsch geändert hat. Auf Maus und Tasten folgt von
         ## selbst etwas (das Loslassen), auf einen Wunsch nicht.
-        wenn ego/wunsch_klick != 0 ∨ ego/wunsch_zahl_für != 0 ∨ ego/wunsch_text_für != 0 { ego/WeckeNach(0,0). }
+        wenn ego/wunsch_klick != 0 ∨ ego/wunsch_klappe_für != 0 ∨ ego/wunsch_zahl_für != 0 ∨ ego/wunsch_text_für != 0
+        {
+            ego/WeckeNach(0,0).
+        }
         ego/VerarbeiteWunschklick().
+        wenn ego/wunsch_klappe_für != 0 ∧ ego/WunschTreffer(ego/wunsch_klappe_für) == /Nichts { ego/wunsch_klappe_für = 0. }
     }
 
-    ##* Ein Klick, den ein Hilfsmittel auslöst (`LöseAus`). Er wirkt nur, wo auch die Maus hinkäme: nicht unter einer modalen
-    ##* Schicht und nicht auf Gesperrtes.
-    VerarbeiteWunschklick || (*ego)
+    ##* Die Fläche des Elements, an das ein Wunsch geht. Es bekommt ihn nur, wo auch die Maus hinkäme: nicht unter einer
+    ##* modalen Schicht und nicht auf Gesperrtem.
+    WunschTreffer || (*ego; ziel | Kennung) -> Option[*Treffer]
     {
-        ziel | Kennung = ego/wunsch_klick.
-        ego/wunsch_klick = 0.
-        wenn ziel == 0 ∨ ego/klick != 0 { ergo. }
         für i | 0..ego/treffer_vorher/länge
         {
             t | *Treffer = &ego/treffer_vorher[N64(i)].
             wenn t/kennung != ziel ∨ t/interaktiv != /An { weiter. }
             wenn ego/modale_schicht != KEIN ∧ t/schicht < ego/modale_schicht { weiter. }
-            ego/klick = ziel.
-            wenn t/fokussierbar == /An
+            ergo /Etwas(t).
+        }
+        ergo /Nichts.
+    }
+
+    ##* Ein Klick, den ein Hilfsmittel auslöst (`LöseAus`)
+    VerarbeiteWunschklick || (*ego)
+    {
+        ziel | Kennung = ego/wunsch_klick.
+        ego/wunsch_klick = 0.
+        wenn ziel == 0 ∨ ego/klick != 0 { ergo. }
+        weiche ego/WunschTreffer(ziel)
+        {
+            /Etwas(t) =>
             {
-                ego/fokus = ziel.
-                ego/fokus_nr = 0.
-                ego/fokus_sichtbar = wahr.
+                ego/klick = ziel.
+                wenn t/fokussierbar == /An
+                {
+                    ego/fokus = ziel.
+                    ego/fokus_nr = 0.
+                    ego/fokus_sichtbar = wahr.
+                }
             }
-            ergo.
+            /Nichts => {}
         }
     }
 
@@ -2828,13 +2858,14 @@ impl Wieland
         }
     }
 
-    ##* Auf- (`/An`) oder zugeklappt (`/Aus`)
-    MeldeKlappe || (*ego; kennung | Kennung; klappe | Zugangsstellung)
+    ##* Auf- (`/An`) oder zugeklappt (`/Aus`). Klappt ein Klick auf das Element es nicht um, sondern tut etwas anderes, gehört
+    ##* `/PerWunsch` dazu und im selben Einzelbild `NimmKlappe`.
+    MeldeKlappe || (*ego; kennung | Kennung; klappe | Zugangsstellung; weg | Klappweg = /PerKlick)
     {
         wenn ¬ego/zugang_an { ergo. }
         weiche ego/Zugangsstelle(kennung)
         {
-            /Etwas(z) => { z/klappe = klappe. }
+            /Etwas(z) => { z/klappe = klappe. z/klappweg = weg. }
             /Nichts => {}
         }
     }
@@ -2868,6 +2899,42 @@ impl Wieland
     LöseAus || (*ego; kennung | Kennung)
     {
         ego/wunsch_klick = kennung.
+    }
+
+    ##* Klappt das Element im nächsten Einzelbild auf (`/An`) oder zu (`/Aus`); steht es schon so, geschieht nichts. Es muss sich
+    ##* im letzten Einzelbild mit `MeldeKlappe` gemeldet haben.
+    WünscheKlappe || (*ego; kennung | Kennung; soll | Zugangsstellung)
+    {
+        weiche ego/Zugangsstelle(kennung)
+        {
+            /Etwas(z) =>
+            {
+                wenn z/klappe == /Ohne ∨ z/klappe == soll { ergo. }
+                ## Eine offene Liste liegt als eigene Schicht über dem Element, ein Klick käme nicht durch. Escape schließt sie
+                ## und wählt dabei nichts.
+                wenn soll == /Aus ∧ (z/rolle == /Auswahlfeld ∨ z/rolle == /Menüknopf ∨ z/rolle == /Menüeintrag)
+                {
+                    ego/TasteGedrückt({ /taste = /Escape }).
+                    ergo.
+                }
+                wenn z/klappweg == /PerKlick
+                {
+                    ego/LöseAus(kennung).
+                    ergo.
+                }
+                ego/wunsch_klappe_für = kennung.
+                ego/wunsch_klappe = soll.
+            }
+            /Nichts => {}
+        }
+    }
+
+    ##* Für Elemente, die sich `/PerWunsch` klappen lassen: die gewünschte Stellung, einmal
+    NimmKlappe || (*ego; kennung | Kennung) -> Option[Zugangsstellung]
+    {
+        wenn kennung == 0 ∨ ego/wunsch_klappe_für != kennung { ergo /Nichts. }
+        ego/wunsch_klappe_für = 0.
+        ergo /Etwas(ego/wunsch_klappe).
     }
 
     ##* Stellt einen Regler im nächsten Einzelbild; er begrenzt und rastet die Zahl wie sonst auch

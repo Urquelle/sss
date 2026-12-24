@@ -10,6 +10,12 @@ Das Format orientiert sich an [Keep a Changelog](https://keepachangelog.com/de/1
 - **Schnellerer Ersteller, halber Speicher (`sss-p9xa`):** Der Optimierer verschmilzt Blockketten jetzt in einem Durchgang und kopiert dabei keine Blöcke mehr; Symbole des Moduls findet der Senker über eine Streutabelle. Ein Programm mit Wieland braucht zum Übersetzen etwa halb so viel Zeit und Speicher wie vorher, der erzeugte Code ist gleich.
 - **CI in Minuten statt Stunden (`sss-p9xa`):** Die Testsuite läuft optimiert gebaut und auf mehrere Rechner verteilt. Neu dafür: `e/qs --teil 1/4` sowie `optimiert` und `nur-sss` für `s\c.bat` und `s/c.sh`, die Ersteller und Testsuite jetzt zugleich bauen. Release-Fassungen durchlaufen dieselben Prüfungen wie die CI.
 
+### Behoben
+- **Generik: Schranke mit Vertragsargument (`sss-ycvk`):** `M || (l | *?U | Lesbar[G32])` fand die Methode, kannte aber das `T` des Vertrags nicht (`E0026`, `E0041`) oder verwechselte es mit einem gleichnamigen Parameter der Routine (`E0016`). Typnamen in Methoden und Konstanten eines Vertrags gelten jetzt überall dort, wo der Vertrag steht, auch wenn er aus einem anderen Modul kommt. Beispiel `d/beispiel_schranke_vertragsargument.sss`.
+- **Schrift: Glyphen nehmen einer festen Arena nicht mehr die letzten Bytes (`sss-gvve`):** Fehlte Platz für eine neue Atlasseite, blieb bei jedem Versuch ein Stück Speicher liegen, bis eine Liste des Programms mit »Sammlung: kein Speicher« abbrach. `Schriftatlas` meldet jetzt `KeinSpeicher`, solange noch 16 KiB (`SCHRIFT_ATLAS_RESERVE`) frei sind; gescheiterte Versuche kosten nichts mehr.
+  - `Arenawirt` und `Flexarenawirt` nehmen mit `Freigeben` ihre oberste Anforderung zurück, wie es `Pufferwirt` schon tat.
+- **Wieland: Ordner in der `Baumtabelle` über Hilfsmittel klappen (`sss-yz2o`):** Auf- und Zuklappen über einen Bildschirmleser wählte nur die Zeile. Neu ist `WünscheKlappe(kennung; /An)`. Eigene Komponenten, bei denen ein Klick etwas anderes tut, melden `MeldeKlappe(…; /PerWunsch)` und holen den Wunsch mit `NimmKlappe` ab.
+
 ## [0.60.0] - 2026-12-24
 
 ### Hinzugefügt
