@@ -128,6 +128,9 @@ struct SPF_senker_t
 
     // Zuordnungen auf Modulebene (Routinen & Globale ueber alle Module hinweg)
     BIS_SegmentFeld(SPF_senker_symbol_eintrag_t) modul_symbole;
+    // Streutabelle über modul_symbole: 0 ist frei, sonst Nummer * 3 + SENKER_symbol_schlüssel_e + 1
+    g32* modul_symbol_index;
+    g32 modul_symbol_index_kapazität; // Zweierpotenz
     BIS_SegmentFeld(SPF_senker_ausgabe_helfer_t) ausgabe_helfer;
     BIS_SegmentFeld(SPF_senker_abschnitt_t) abschnitte;
     BIS_SegmentFeld(g32) abschnitt_globale; // Global-IDs

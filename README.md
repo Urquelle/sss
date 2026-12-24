@@ -71,6 +71,8 @@ Das Projekt nutzt einen schnellen Unity-Build (`b/sss.c` für den Ersteller, `t/
 s\c.bat                rem Erstellt e\sss.exe & e\qs.exe und führt alle Prüfungen aus
 s\c.bat asan           rem Zusätzlich mit AddressSanitizer & UBSan
 s\c.bat ohne-tests     rem Nur Ersteller & Testsuite kompilieren
+s\c.bat nur-sss        rem Nur den Ersteller kompilieren
+s\c.bat optimiert      rem Mit -O1: baut länger, prüft zwei- bis dreimal so schnell (so läuft die CI)
 ```
 
 ### Linux / macOS (Clang)
@@ -79,15 +81,18 @@ bash s/c.sh            # Erstellt e/sss & e/qs und führt alle Prüfungen aus
 bash s/c.sh asan       # Zusätzlich mit AddressSanitizer & UBSan
 bash s/c.sh fuzz       # LibFuzzer-Harness bauen & 10s-Smoke-Test auf t/fuzz/corpus ausführen
 bash s/c.sh ohne-tests # Nur kompilieren
+bash s/c.sh nur-sss    # Nur den Ersteller kompilieren
+bash s/c.sh optimiert  # Mit -O1: baut länger, prüft zwei- bis dreimal so schnell (so läuft die CI)
 ```
 
-Die Testsuite verteilt ihre Prüfungen auf eigene Prozesse, so viele, wie Kerne und freier Speicher zulassen (ein Wieland-Programm braucht mehrere GiB). Direkt aufgerufen, aus dem Wurzelverzeichnis und unter Windows am schnellsten in einer Visual-Studio-Umgebung:
+Die Testsuite verteilt ihre Prüfungen auf eigene Prozesse, so viele, wie Kerne und freier Speicher zulassen (ein Wieland-Programm braucht knapp 3 GiB). Direkt aufgerufen, aus dem Wurzelverzeichnis und unter Windows am schnellsten in einer Visual-Studio-Umgebung:
 
 ```bash
 e/qs --nur std/json    # nur Abschnitte oder Prüfungen, deren Name den Text enthält (mehrfach: --nur A --nur B)
 e/qs --gleichzeitig 2  # höchstens zwei Prozesse zugleich
 e/qs --nacheinander    # alles in einem Prozess, etwa für den Inspektor
 e/qs --zeiten          # zusätzlich die längsten Aufträge nennen
+e/qs --teil 1/4        # nur das erste Viertel; alle Teile zusammen sind die ganze Suite
 ```
 
 Linux lässt sich auch von Windows aus prüfen: `docker build -f Dockerfile.linux -t sss-linux .` und `docker run --rm sss-linux`.
@@ -1204,9 +1209,9 @@ Alle Kernfeatures lassen sich direkt mit dem Ersteller ausführen:
 ## CI/CD & Releases
 
 - **Erstellergeschwindigkeit** ([`s/messen.mjs`](s/messen.mjs)): `node s/messen.mjs --gegen @-` vergleicht den Ersteller der Arbeitskopie mit dem einer anderen jj-Revision, `--basis s/messen_basis.json` mit dem gespeicherten Richtwert; gemessen wird je Phase an einem festen Programm. `node s/profil.mjs` zeigt, welche C-Funktionen die Zeit brauchen (Windows, ohne Adminrechte).
-- **GitHub Actions CI** ([`.github/workflows/ci.yml`](.github/workflows/ci.yml)): Baut und prüft bei jedem Push und Pull Request auf **Windows** (`s\c.bat`, `s\c.bat asan`) und **Linux** (`bash s/c.sh`, `bash s/c.sh asan`) inklusive Ausführung aller Beispielprogramme in den Modi `Debug` und `ReleaseSchnell`. Ein eigener Auftrag baut das WebAssembly-Modul und vergleicht alle Beispiele mit der nativen Ausgabe (`s/wasm_prüfen.mjs`).
+- **GitHub Actions CI** ([`.github/workflows/ci.yml`](.github/workflows/ci.yml)): Baut und prüft bei jedem Push und Pull Request auf **Windows** und **Linux**. Die Testsuite läuft mit `optimiert` auf mehreren Rechnern zugleich: zwei Teile ohne, vier mit ASan/UBSan (`e/qs --teil`). Eigene Aufträge führen die Beispielprogramme in den Modi `Debug` und `ReleaseSchnell` und unter ASan aus und lassen den Fuzzer kurz laufen. Ein weiterer baut das WebAssembly-Modul und vergleicht alle Beispiele mit der nativen Ausgabe (`s/wasm_prüfen.mjs`).
 - **Tangled Spindle CI & Releases** ([`.tangled/workflows/ci.yml`](.tangled/workflows/ci.yml), [`.tangled/workflows/release.yml`](.tangled/workflows/release.yml)): Führt Build, Testsuite (Standard & ASan/UBSan) sowie alle Beispielprogramme über `nixery` aus. Bei einem Push auf ein `v*`-Tag (oder manuellem Start) baut `release.yml` das Linux-Archiv inkl. `SHA256SUMS.txt` und hängt es per ATProto (`org.tangled.repo.artifact`, über die Spindle-Secrets `RELEASE_HANDLE` und `RELEASE_APP_PASSWORD`) automatisch an das Tag auf Tangled an.
-- **Automatisierte Tag-Releases** ([`.github/workflows/release.yml`](.github/workflows/release.yml)): Ein Push auf ein Versions-Tag (`v*`, z. B. `v0.1.0`, oder `x.y.z`) baut und testet Windows- und Linux-Artefakte (`sss-<tag>-windows-x64.zip`, `sss-<tag>-linux-x64.tar.gz` inkl. `std/`, `README.md`, `CHANGELOG.md` und `SHA256SUMS.txt`), extrahiert die zugehörigen Release-Notizen aus [`CHANGELOG.md`](CHANGELOG.md) (inkl. Vergleichslink zum vorherigen Tag) und veröffentlicht automatisch das GitHub Release. Bei jeder neuen Funktionalität wird ein neues Versions-Tag angelegt.
+- **Automatisierte Tag-Releases** ([`.github/workflows/release.yml`](.github/workflows/release.yml)): Ein Push auf ein Versions-Tag (`v*`, z. B. `v0.1.0`, oder `x.y.z`) durchläuft dieselben Prüfungen wie die CI, baut Windows- und Linux-Artefakte (`sss-<tag>-windows-x64.zip`, `sss-<tag>-linux-x64.tar.gz` inkl. `std/`, `README.md`, `CHANGELOG.md` und `SHA256SUMS.txt`), extrahiert die zugehörigen Release-Notizen aus [`CHANGELOG.md`](CHANGELOG.md) (inkl. Vergleichslink zum vorherigen Tag) und veröffentlicht automatisch das GitHub Release. Bei jeder neuen Funktionalität wird ein neues Versions-Tag angelegt.
 
 ---
 

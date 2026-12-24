@@ -17,7 +17,7 @@ typedef enum QS_anspruch_e
 {
     QS_ANSPRUCH_NORMAL = 0,
     QS_ANSPRUCH_MITTEL = 1,     // um 1 GiB Speicher
-    QS_ANSPRUCH_GROẞ = 2,       // mehrere GiB Speicher
+    QS_ANSPRUCH_GROẞ = 2,       // um 3 GiB Speicher; mit MITTEL zusammen die Summe
     QS_ANSPRUCH_BILDSCHIRM = 4, // Fenster, Zwischenablage oder Grafikgerät: nie zwei zugleich
 } QS_anspruch_e;
 

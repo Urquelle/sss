@@ -26,8 +26,8 @@ steps:
   - name: "Erstellen & Prüfen (Standard, ASan/UBSan & Release-Binary)"
     command: |
       set -euo pipefail
-      bash s/c.sh
-      bash s/c.sh asan
+      bash s/c.sh optimiert
+      bash s/c.sh asan optimiert
       bash s/c.sh ohne-tests
 
   - name: "Linux-Release-Archiv & SHA-256-Prüfsumme erzeugen"

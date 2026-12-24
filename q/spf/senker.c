@@ -1017,38 +1017,120 @@ senker_lokal_suchen(SPF_senker_t* s, SEM_symbol_t* sym, BIS_text_t name)
     return NULL;
 }
 
+typedef enum SENKER_symbol_schlüssel_e
+{
+    SENKER_SYMBOL_ZEIGER,
+    SENKER_SYMBOL_KNOTEN, // Knoten und Name: in `a, b | G32.` teilen sich verschiedene Namen einen Knoten
+    SENKER_SYMBOL_NAME,
+} SENKER_symbol_schlüssel_e;
+
+static w32
+senker_symbol_schlüssel_hat(const SPF_senker_symbol_eintrag_t* e, SENKER_symbol_schlüssel_e art, const SEM_symbol_t* sym, BIS_text_t name)
+{
+    switch (art)
+    {
+        case SENKER_SYMBOL_ZEIGER: return e->symbol == sym;
+        case SENKER_SYMBOL_KNOTEN:
+            return e->symbol != NULL && e->symbol->knoten == sym->knoten && bis_text_ist_gleich(e->symbol->name, sym->name);
+        case SENKER_SYMBOL_NAME: return bis_text_ist_gleich(e->name, name);
+    }
+    return false;
+}
+
+static n64
+senker_symbol_schlüssel_hash(SENKER_symbol_schlüssel_e art, const SEM_symbol_t* sym, BIS_text_t name)
+{
+    n64 erg = 0;
+    switch (art)
+    {
+        case SENKER_SYMBOL_ZEIGER: erg = (n64)(uintptr_t)sym; break;
+        case SENKER_SYMBOL_KNOTEN: erg = (n64)(uintptr_t)sym->knoten ^ bis_tabelle_hash_text(sym->name); break;
+        case SENKER_SYMBOL_NAME: erg = bis_tabelle_hash_text(name); break;
+    }
+    // Zeiger enden auf Nullen: die hohen Bits einmischen
+    erg = (erg ^ (n64)art) * 0x9E3779B97F4A7C15ULL;
+    return erg ^ (erg >> 32);
+}
+
+// Platz im Index: der des Schlüssels oder der freie, an den er gehört
+static g32*
+senker_symbol_index_platz(SPF_senker_t* s, SENKER_symbol_schlüssel_e art, const SEM_symbol_t* sym, BIS_text_t name)
+{
+    n64 maske = (n64)s->modul_symbol_index_kapazität - 1;
+    for (n64 i = senker_symbol_schlüssel_hash(art, sym, name) & maske;; i = (i + 1) & maske)
+    {
+        g32* platz = &s->modul_symbol_index[i];
+        if (*platz == 0 || ((*platz - 1) % 3 == (g32)art &&
+            senker_symbol_schlüssel_hat(bis_sf_element(&s->modul_symbole, (*platz - 1) / 3), art, sym, name)))
+        {
+            return platz;
+        }
+    }
+}
+
+// Je Schlüssel gilt der früheste Eintrag
+static void
+senker_symbol_indizieren(SPF_senker_t* s, g32 nummer)
+{
+    const SPF_senker_symbol_eintrag_t* e = bis_sf_element(&s->modul_symbole, nummer);
+    for (g32 art = SENKER_SYMBOL_ZEIGER; art <= SENKER_SYMBOL_NAME; ++art)
+    {
+        w32 vorhanden = art == SENKER_SYMBOL_NAME ? e->name.daten != NULL && e->name.größe > 0
+            : e->symbol != NULL && (art == SENKER_SYMBOL_ZEIGER || e->symbol->knoten != NULL);
+        if (!vorhanden)
+        {
+            continue;
+        }
+        g32* platz = senker_symbol_index_platz(s, (SENKER_symbol_schlüssel_e)art, e->symbol, e->name);
+        if (*platz == 0)
+        {
+            *platz = nummer * 3 + art + 1;
+        }
+    }
+}
+
+static void
+senker_modul_symbol_hinzufügen(SPF_senker_t* s, SPF_senker_symbol_eintrag_t eintrag)
+{
+    bis_sf_hinzufügen(s->speicher, &s->modul_symbole, eintrag);
+    g32 anz = (g32)bis_sf_anzahl(&s->modul_symbole);
+    // Drei Schlüssel je Eintrag, höchstens drei Viertel belegt
+    if (anz * 4 > s->modul_symbol_index_kapazität)
+    {
+        s->modul_symbol_index_kapazität = s->modul_symbol_index_kapazität > 0 ? s->modul_symbol_index_kapazität * 2 : 1024;
+        g64 größe = (g64)s->modul_symbol_index_kapazität * (g64)sizeof(g32);
+        s->modul_symbol_index = s->speicher->Anfordern(s->speicher, größe);
+        memset(s->modul_symbol_index, 0, (size_t)größe);
+        for (g32 i = 0; i < anz - 1; ++i)
+        {
+            senker_symbol_indizieren(s, i);
+        }
+    }
+    senker_symbol_indizieren(s, anz - 1);
+}
+
 static SPF_senker_symbol_eintrag_t*
 senker_modul_symbol_suchen(SPF_senker_t* s, SEM_symbol_t* sym, BIS_text_t name)
 {
-    n64 anz = bis_sf_anzahl(&s->modul_symbole);
+    if (s->modul_symbol_index_kapazität == 0)
+    {
+        return NULL;
+    }
     if (sym != NULL)
     {
-        for (n64 i = 0; i < anz; ++i)
+        g32 zeiger = *senker_symbol_index_platz(s, SENKER_SYMBOL_ZEIGER, sym, name);
+        // Bei aus Modulen uebernommenen Symbol-Kopien auch knoten vergleichen
+        g32 knoten = sym->knoten != NULL ? *senker_symbol_index_platz(s, SENKER_SYMBOL_KNOTEN, sym, name) : 0;
+        g32 erster = zeiger == 0 || (knoten != 0 && knoten < zeiger) ? knoten : zeiger;
+        if (erster != 0)
         {
-            SPF_senker_symbol_eintrag_t* e = bis_sf_element(&s->modul_symbole, i);
-            if (e->symbol == sym)
-            {
-                return e;
-            }
-            // Bei aus Modulen uebernommenen Symbol-Kopien auch knoten vergleichen;
-            // in `a, b | G32.` teilen sich verschiedene Namen einen Knoten
-            if (sym->knoten != NULL && e->symbol != NULL && e->symbol->knoten == sym->knoten &&
-                bis_text_ist_gleich(e->symbol->name, sym->name))
-            {
-                return e;
-            }
+            return bis_sf_element(&s->modul_symbole, (erster - 1) / 3);
         }
     }
     if (name.daten != NULL && name.größe > 0)
     {
-        for (n64 i = 0; i < anz; ++i)
-        {
-            SPF_senker_symbol_eintrag_t* e = bis_sf_element(&s->modul_symbole, i);
-            if (bis_text_ist_gleich(e->name, name))
-            {
-                return e;
-            }
-        }
+        g32 platz = *senker_symbol_index_platz(s, SENKER_SYMBOL_NAME, NULL, name);
+        return platz != 0 ? bis_sf_element(&s->modul_symbole, (platz - 1) / 3) : NULL;
     }
     return NULL;
 }
@@ -7185,7 +7267,7 @@ senker_globale_registrieren(SPF_senker_t* s, SEM_symbol_t* sym, BIS_text_t name,
         .routine_id = SPF_IR_ROUTINE_UNGÜLTIG,
         .datentyp = dt,
     };
-    bis_sf_hinzufügen(s->speicher, &s->modul_symbole, eintrag);
+    senker_modul_symbol_hinzufügen(s, eintrag);
 }
 
 // `a; b |= F().` auf Dateiebene
@@ -7342,7 +7424,7 @@ senker_asb_deklarationen_registrieren(SPF_senker_t* s, SYN_asb_t* asb, BIS_text_
                 .routine_id = r->id,
                 .datentyp = r_dt,
             };
-            bis_sf_hinzufügen(s->speicher, &s->modul_symbole, eintrag);
+            senker_modul_symbol_hinzufügen(s, eintrag);
 
             if (bis_text_ist_gleich(SynAusdr_Text(name_knoten).wert, bis_text("StandardWirtAbschluss")) &&
                 spf_syn_pfad_ist_mitgeliefert(dekl->spanne.von.quelldatei))
@@ -7463,7 +7545,7 @@ senker_einzel_routine_registrieren(SPF_senker_t* s, SEM_symbol_t* sym, BIS_text_
         .routine_id = r->id,
         .datentyp = r_dt,
     };
-    bis_sf_hinzufügen(s->speicher, &s->modul_symbole, eintrag);
+    senker_modul_symbol_hinzufügen(s, eintrag);
     return r;
 }
 

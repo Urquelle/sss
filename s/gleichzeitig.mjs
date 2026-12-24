@@ -3,8 +3,10 @@ import { spawn } from 'node:child_process';
 import { availableParallelism, freemem } from 'node:os';
 
 // Höchstens die halbe Maschine und nur, was der freie Speicher trägt: ein Lauf belegt bis zu 2 GiB. Laufen zwei
-// Prüfskripte zugleich, teilen sie sich den Speicher mit SSS_GLEICHZEITIG=4.
-export const GLEICHZEITIG = Math.max(1, Math.min(Number(process.env.SSS_GLEICHZEITIG) || 8, Math.floor(availableParallelism() / 2), Math.floor(freemem() / 2 ** 31)));
+// Prüfskripte zugleich, teilen sie sich den Speicher mit SSS_GLEICHZEITIG=4. Die CI nimmt damit alle Kerne.
+export const GLEICHZEITIG = Math.max(1, Math.min(
+    Number(process.env.SSS_GLEICHZEITIG) || Math.min(8, Math.floor(availableParallelism() / 2)),
+    availableParallelism(), Math.floor(freemem() / 2 ** 31)));
 
 // Ruft `tu` für jedes Element, höchstens GLEICHZEITIG zugleich; liefert die Ergebnisse in der Reihenfolge der Liste
 export async function gleichzeitig(liste, tu) {

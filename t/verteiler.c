@@ -5,6 +5,7 @@
 //   qs --gleichzeitig <N>    höchstens N Aufträge nebeneinander
 //   qs --nacheinander        alles in diesem Prozess (für den Inspektor)
 //   qs --zeiten              zusätzlich die längsten Aufträge nennen
+//   qs --teil <i>/<n>        nur den i-ten von n Teilen (ab 1); alle Teile zusammen sind die ganze Suite
 //
 // Wie viele Aufträge zugleich laufen, begrenzen Kerne und freier Speicher; siehe `qs_auftrag_passt`.
 
@@ -16,9 +17,9 @@
 #define QS_MAX_ARBEITER 32
 #define QS_ZEITEN_ANZAHL 15
 
-// Belegter Speicher in der Spitze je Prozess, gemessen 2026-12-21 unter Windows (zugesagt ist ein Fünftel mehr):
-// Wieland-Programme bis 4,5 GiB, Routinenwerte 1,4 GiB, sonst bis 0,7 GiB
-#define QS_SPEICHER_GROẞ_MIB 4700
+// Belegter Speicher in der Spitze je Prozess, gemessen 2026-12-24 unter Windows (zugesagt ist ein Achtel mehr):
+// Wieland-Programme 2,7 GiB, Routinenwerte 1,4 GiB, sonst bis 0,7 GiB
+#define QS_SPEICHER_GROẞ_MIB 2800
 #define QS_SPEICHER_MITTEL_MIB 1500
 #define QS_SPEICHER_NORMAL_MIB 700
 
@@ -32,7 +33,6 @@ struct QS_auftrag_t
     int erwartet; // Anzahl der Prüfungen
     int anspruch;
     g64 speicher_mib;
-    int kerne;
 
     w32 begonnen;
     w32 fertig;
@@ -55,7 +55,6 @@ struct QS_verteiler_t
     BIS_sperre_t sperre;
     BIS_bedingung_t geändert;
     g64 speicher_frei_mib;
-    int kerne_frei;
     w32 bildschirm_belegt;
     int laufend;
 };
@@ -157,16 +156,16 @@ qs_prüfung_auflisten(void* kontext, const char* name, int nummer, int anspruch)
     a->nur_text = einzeln ? NULL : v->aktueller_text;
     a->erwartet = 1;
     a->anspruch = anspruch | qs_abschnitte[v->aktueller_abschnitt].anspruch;
-    a->speicher_mib = (a->anspruch & QS_ANSPRUCH_GROẞ) != 0 ? QS_SPEICHER_GROẞ_MIB
-        : (a->anspruch & QS_ANSPRUCH_MITTEL) != 0 ? QS_SPEICHER_MITTEL_MIB : QS_SPEICHER_NORMAL_MIB;
+    a->speicher_mib = ((a->anspruch & QS_ANSPRUCH_GROẞ) != 0 ? QS_SPEICHER_GROẞ_MIB : 0) +
+        ((a->anspruch & QS_ANSPRUCH_MITTEL) != 0 ? QS_SPEICHER_MITTEL_MIB : 0);
+    a->speicher_mib = a->speicher_mib > 0 ? a->speicher_mib : QS_SPEICHER_NORMAL_MIB;
 #if defined(BIS_HAT_ASAN)
-    a->speicher_mib += a->speicher_mib / 2;
+    a->speicher_mib += a->speicher_mib / 4;
 #endif
-    // Die Varianten eines Stdlib-Programms laufen in drei Fäden, mit Fenster nacheinander
-    a->kerne = einzeln && (a->anspruch & QS_ANSPRUCH_BILDSCHIRM) == 0 ? 3 : 1;
 }
 
-// Was schon läuft, hat seinen Anteil von Speicher und Kernen; allein darf jeder Auftrag laufen
+// Was schon läuft, hat seinen Anteil vom Speicher; allein darf jeder Auftrag laufen. Die Kerne begrenzt die Zahl
+// der Arbeiter: ein Stdlib-Programm hat zwar drei Fäden, belegt im Mittel aber nur 1,4 Kerne
 static w32
 qs_auftrag_passt(const QS_verteiler_t* v, const QS_auftrag_t* a)
 {
@@ -174,11 +173,12 @@ qs_auftrag_passt(const QS_verteiler_t* v, const QS_auftrag_t* a)
     {
         return false;
     }
-    return v->laufend == 0 || (a->speicher_mib <= v->speicher_frei_mib && a->kerne <= v->kerne_frei);
+    return v->laufend == 0 || a->speicher_mib <= v->speicher_frei_mib;
 }
 
 // Fensterprogramme bilden eine Kette und beginnen zuerst. Dann die großen: der Speicher ist der Engpass, der
 // Rest füllt die Lücken
+#define QS_RÄNGE 4
 static int
 qs_auftrag_rang(const QS_auftrag_t* a)
 {
@@ -289,7 +289,6 @@ qs_arbeiter(void* kontext)
         a->begonnen = true;
         v->laufend += 1;
         v->speicher_frei_mib -= a->speicher_mib;
-        v->kerne_frei -= a->kerne;
         v->bildschirm_belegt = v->bildschirm_belegt || bildschirm;
         bis_bs_sperre_entsperren(&v->sperre);
 
@@ -299,7 +298,6 @@ qs_arbeiter(void* kontext)
         a->fertig = true;
         v->laufend -= 1;
         v->speicher_frei_mib += a->speicher_mib;
-        v->kerne_frei += a->kerne;
         if (bildschirm)
         {
             v->bildschirm_belegt = false;
@@ -331,15 +329,15 @@ static int
 qs_aufträge_verteilen(QS_verteiler_t* v, int gleichzeitig, w32 mit_zeiten)
 {
     n64 anfang = bis_bs_zeit_ns(&v->bs);
-    v->kerne_frei = (int)bis_bs_cpu_kerne();
+    int kerne = (int)bis_bs_cpu_kerne();
     // Ein Fünftel bleibt für alles andere auf dem Rechner
     v->speicher_frei_mib = qs_freier_speicher_mib() * 4 / 5;
-    int arbeiter = gleichzeitig > 0 ? gleichzeitig : v->kerne_frei;
+    int arbeiter = gleichzeitig > 0 ? gleichzeitig : kerne;
     arbeiter = arbeiter > QS_MAX_ARBEITER ? QS_MAX_ARBEITER : arbeiter;
     arbeiter = arbeiter > v->anzahl ? v->anzahl : arbeiter;
     arbeiter = arbeiter < 1 ? 1 : arbeiter;
     fprintf(stdout, "%d Aufträge, höchstens %d zugleich, %d Kerne, %lld MiB Speicher\n",
-        v->anzahl, arbeiter, v->kerne_frei, (long long)v->speicher_frei_mib);
+        v->anzahl, arbeiter, kerne, (long long)v->speicher_frei_mib);
     fflush(stdout);
 
     bis_bs_sperre_init(&v->sperre);
@@ -398,10 +396,27 @@ qs_aufträge_verteilen(QS_verteiler_t* v, int gleichzeitig, w32 mit_zeiten)
     return erg;
 }
 
+// Teilt die Aufträge reihum auf, je Rang für sich: so bekommt jeder Teil gleich viele große
+static void
+qs_teil_behalten(QS_verteiler_t* v, int teil, int teile)
+{
+    int je_rang[QS_RÄNGE] = {0};
+    int anzahl = 0;
+    for (int i = 0; i < v->anzahl; ++i)
+    {
+        if (je_rang[qs_auftrag_rang(&v->aufträge[i])]++ % teile == teil - 1)
+        {
+            v->aufträge[anzahl++] = v->aufträge[i];
+        }
+    }
+    fprintf(stdout, "Teil %d von %d: %d von %d Aufträgen\n", teil, teile, anzahl, v->anzahl);
+    v->anzahl = anzahl;
+}
+
 static int
 qs_nutzung(void)
 {
-    fprintf(stderr, "Nutzung: qs [--nur <Text>]... [--gleichzeitig <N>] [--nacheinander] [--zeiten]\n");
+    fprintf(stderr, "Nutzung: qs [--nur <Text>]... [--teil <i>/<n>] [--gleichzeitig <N>] [--nacheinander] [--zeiten]\n");
     return 2;
 }
 
@@ -432,6 +447,8 @@ qs_verteiler_starten(int argc, char** argv)
     char nur_texte[1024] = {0};
     const char* nur = NULL;
     int gleichzeitig = 0;
+    int teil = 1;
+    int teile = 1;
     w32 nacheinander = false;
     w32 mit_zeiten = false;
     for (int i = 1; i < argc; ++i)
@@ -453,6 +470,11 @@ qs_verteiler_starten(int argc, char** argv)
         else if (strcmp(argv[i], "--gleichzeitig") == 0 && i + 1 < argc && atoi(argv[i + 1]) > 0)
         {
             gleichzeitig = atoi(argv[++i]);
+        }
+        else if (strcmp(argv[i], "--teil") == 0 && i + 1 < argc && sscanf(argv[i + 1], "%d/%d", &teil, &teile) == 2 &&
+            teil >= 1 && teil <= teile)
+        {
+            ++i;
         }
         else if (strcmp(argv[i], "--nacheinander") == 0)
         {
@@ -484,6 +506,10 @@ qs_verteiler_starten(int argc, char** argv)
     {
         fprintf(stderr, "Keine Prüfung enthält »%s«\n", nur != NULL ? nur : "");
         return 2;
+    }
+    if (teile > 1)
+    {
+        qs_teil_behalten(&v, teil, teile);
     }
 
     int erg = 0;

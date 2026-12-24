@@ -2,7 +2,9 @@
 setlocal enabledelayedexpansion
 
 rem * Build-Skript für SSS (C17 mit Clang, x64) *
-rem * Nutzung: s\c.bat [asan] [ohne-tests] *
+rem * Nutzung: s\c.bat [asan] [optimiert] [ohne-tests] [nur-sss] *
+rem *   optimiert  mit -O1: baut länger, prüft zwei- bis dreimal so schnell (für die CI) *
+rem *   nur-sss    nur den Ersteller bauen *
 
 for %%I in ("%~dp0..") do set "PP=%%~fI"
 set "E=%PP%\e"
@@ -10,9 +12,16 @@ set "CC=clang.exe"
 
 set "USE_ASAN=0"
 set "RUN_TESTS=1"
+set "BAU_QS=1"
+set "STUFE=-O0"
 for %%A in (%*) do (
     if /I "%%A"=="asan" set "USE_ASAN=1"
     if /I "%%A"=="ohne-tests" set "RUN_TESTS=0"
+    if /I "%%A"=="optimiert" set "STUFE=-O1"
+    if /I "%%A"=="nur-sss" (
+        set "BAU_QS=0"
+        set "RUN_TESTS=0"
+    )
 )
 
 if not defined INCLUDE (
@@ -46,7 +55,7 @@ if "%USE_ASAN%"=="1" (
     set "STAPEL=16777216"
 )
 
-set "CCFLAGS=-O0 -fexec-charset=utf-8 -DSSS_SYNTAX_ANALYSE -D_CRT_SECURE_NO_WARNINGS -std=c17 -g %SANFLAGS% -Werror -Wall -Wextra -Wl,/STACK:%STAPEL% -I"%PP%\q" -I"%PP%\t""
+set "CCFLAGS=%STUFE% -fexec-charset=utf-8 -DSSS_SYNTAX_ANALYSE -D_CRT_SECURE_NO_WARNINGS -std=c17 -g %SANFLAGS% -Werror -Wall -Wextra -Wl,/STACK:%STAPEL% -I"%PP%\q" -I"%PP%\t""
 
 if exist "%E%" rmdir /Q /S "%E%"
 mkdir "%E%"
@@ -59,17 +68,24 @@ if "%USE_ASAN%"=="1" (
     )
 )
 
-echo [SSS] Erstelle sss.exe (C17 / Clang)...
-"%CC%" %CCFLAGS% "%PP%\b\sss.c" -o "%E%\sss.exe"
+set "BAU_SSS="%CC%" %CCFLAGS% "%PP%\b\sss.c" -o "%E%\sss.exe""
+set "BAU_TESTS="%CC%" %CCFLAGS% "%PP%\t\qs.c" -o "%E%\qs.exe""
+
+rem * Beide zugleich: jedes ist eine einzige Übersetzungseinheit. Die Pipe wartet auf beide Seiten, meldet aber *
+rem * nur den Rückgabewert der rechten; ob die linke gelang, zeigt die Datei (e\ ist frisch geleert) *
+if "%BAU_QS%"=="1" (
+    echo [SSS] Erstelle sss.exe und qs.exe ^(C17 / Clang^)...
+    %BAU_SSS% | %BAU_TESTS%
+) else (
+    echo [SSS] Erstelle sss.exe ^(C17 / Clang^)...
+    %BAU_SSS%
+)
 if !errorlevel! neq 0 (
-    echo [SSS] Fehler beim Erstellen von sss.exe.
+    echo [SSS] Fehler beim Erstellen.
     exit /b 1
 )
-
-echo [SSS] Erstelle qs.exe (C17 / Clang)...
-"%CC%" %CCFLAGS% "%PP%\t\qs.c" -o "%E%\qs.exe"
-if !errorlevel! neq 0 (
-    echo [SSS] Fehler beim Erstellen von qs.exe.
+if not exist "%E%\sss.exe" (
+    echo [SSS] Fehler beim Erstellen von sss.exe.
     exit /b 1
 )
 

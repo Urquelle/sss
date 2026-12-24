@@ -10,84 +10,135 @@ on:
       - master
       - main
   workflow_dispatch:
+  workflow_call: # release.yml prüft damit vor dem Veröffentlichen
 
 concurrency:
   group: ci-${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: true
 
 jobs:
-  windows-clang:
-    name: Windows (Clang C17 + ASan/UBSan)
-    runs-on: windows-latest
+  # Die Testsuite, auf mehrere Rechner verteilt: alle Teile zusammen sind die ganze Suite (qs --teil)
+  suite:
+    name: Suite ${{ matrix.system }}, ${{ matrix.bau }} ${{ matrix.teil }}
+    runs-on: ${{ matrix.system }}-latest
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        system: [windows, ubuntu]
+        bau: [standard, asan]
+        teil: [1/4, 2/4, 3/4, 4/4]
+        exclude: # ohne ASan reichen zwei Teile
+          - { bau: standard, teil: 1/4 }
+          - { bau: standard, teil: 2/4 }
+          - { bau: standard, teil: 3/4 }
+          - { bau: standard, teil: 4/4 }
+        include:
+          - { system: windows, bau: standard, teil: 1/2 }
+          - { system: windows, bau: standard, teil: 2/2 }
+          - { system: ubuntu, bau: standard, teil: 1/2 }
+          - { system: ubuntu, bau: standard, teil: 2/2 }
     steps:
       - name: Quelltext auschecken
         uses: actions/checkout@v7
 
-      - name: Erstellen & Testsuite ausführen (Standard)
+      - name: Clang installieren
+        if: matrix.system == 'ubuntu'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y clang
+
+      - name: Erstellen
+        if: matrix.system == 'ubuntu'
+        run: bash s/c.sh optimiert ohne-tests ${{ matrix.bau }}
+
+      - name: Erstellen (Windows)
+        if: matrix.system == 'windows'
         shell: cmd
-        run: s\c.bat
+        run: s\c.bat optimiert ohne-tests ${{ matrix.bau }}
+
+      - name: Testsuite ausführen
+        shell: bash
+        run: e/qs --zeiten --teil ${{ matrix.teil }}
+
+  beispiele:
+    name: Beispiele ${{ matrix.system }}
+    runs-on: ${{ matrix.system }}-latest
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        system: [windows, ubuntu]
+    env:
+      BEISPIELE: >-
+        variante_weiche
+        mehrfach_rueckgabe
+        vertrag_impl_generiks
+        sicherheit_umgebung_ea
+        plattform_pfade
+        robustheit_verschachtelung
+        ereignisse_pipeline
+        ssa_optimierung
+        lsp_parallel
+        natives_backend
+    steps:
+      - name: Quelltext auschecken
+        uses: actions/checkout@v7
+
+      - name: Clang installieren
+        if: matrix.system == 'ubuntu'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y clang
+
+      - name: Erstellen
+        if: matrix.system == 'ubuntu'
+        run: bash s/c.sh optimiert nur-sss
+
+      - name: Erstellen (Windows)
+        if: matrix.system == 'windows'
+        shell: cmd
+        run: s\c.bat optimiert nur-sss
 
       - name: Codebeispiele der Dokumentation übersetzen
-        shell: pwsh
         run: node s/doku_beispiele.mjs
 
       - name: Beispielprogramme ausführen (Debug & ReleaseSchnell)
-        shell: pwsh
+        shell: bash
         run: |
-          $beispiele = @(
-            "d\beispiel_variante_weiche.sss",
-            "d\beispiel_mehrfach_rueckgabe.sss",
-            "d\beispiel_vertrag_impl_generiks.sss",
-            "d\beispiel_sicherheit_umgebung_ea.sss",
-            "d\beispiel_plattform_pfade.sss",
-            "d\beispiel_robustheit_verschachtelung.sss",
-            "d\beispiel_ereignisse_pipeline.sss",
-            "d\beispiel_ssa_optimierung.sss",
-            "d\beispiel_lsp_parallel.sss",
-            "d\beispiel_natives_backend.sss"
-          )
-          foreach ($datei in $beispiele) {
-            Write-Host "=== $datei (Debug) ==="
-            .\e\sss.exe $datei
-            if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-            Write-Host "=== $datei (ReleaseSchnell) ==="
-            .\e\sss.exe --modus schnell $datei
-            if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-          }
-          Write-Host "=== Natives x64-Backend (d\beispiel_natives_backend.sss) ==="
-          .\e\sss.exe --backend x64 --modus schnell -o e\ci_nativ.exe d\beispiel_natives_backend.sss
-          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-          .\e\ci_nativ.exe
-          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-          Remove-Item e\ci_nativ.exe -ErrorAction SilentlyContinue
+          for name in $BEISPIELE; do
+            echo "=== $name (Debug) ==="
+            e/sss "d/beispiel_$name.sss"
+            echo "=== $name (ReleaseSchnell) ==="
+            e/sss --modus schnell "d/beispiel_$name.sss"
+          done
+          echo "=== Natives x64-Backend ==="
+          e/sss --backend x64 --modus schnell -o e/ci_nativ.exe d/beispiel_natives_backend.sss
+          e/ci_nativ.exe
 
-      - name: Erstellen & Testsuite ausführen (ASan + UBSan)
+      - name: Erstellen (ASan + UBSan)
+        if: matrix.system == 'ubuntu'
+        run: bash s/c.sh asan optimiert nur-sss
+
+      - name: Erstellen (ASan + UBSan, Windows)
+        if: matrix.system == 'windows'
         shell: cmd
-        run: s\c.bat asan
+        run: s\c.bat asan optimiert nur-sss
 
       - name: Beispielprogramme unter ASan/UBSan ausführen
-        shell: pwsh
+        shell: bash
         run: |
-          foreach ($datei in @(
-            "d\beispiel_variante_weiche.sss",
-            "d\beispiel_mehrfach_rueckgabe.sss",
-            "d\beispiel_vertrag_impl_generiks.sss",
-            "d\beispiel_sicherheit_umgebung_ea.sss",
-            "d\beispiel_plattform_pfade.sss",
-            "d\beispiel_robustheit_verschachtelung.sss",
-            "d\beispiel_ereignisse_pipeline.sss",
-            "d\beispiel_ssa_optimierung.sss",
-            "d\beispiel_lsp_parallel.sss",
-            "d\beispiel_natives_backend.sss"
-          )) {
-            Write-Host "=== ASan: $datei ==="
-            .\e\sss.exe $datei
-            if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-          }
+          for name in $BEISPIELE; do
+            echo "=== ASan: $name ==="
+            e/sss "d/beispiel_$name.sss"
+          done
 
   wasm:
     name: WebAssembly (wasm32-wasi)
     runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      SSS_GLEICHZEITIG: 4
     steps:
       - name: Quelltext auschecken
         uses: actions/checkout@v7
@@ -103,7 +154,7 @@ jobs:
           version: 0.15.1
 
       - name: Nativen Ersteller erstellen
-        run: bash s/c.sh ohne-tests
+        run: bash s/c.sh optimiert nur-sss
 
       - name: Ersteller als WebAssembly erstellen
         run: bash s/wasm.sh
@@ -116,9 +167,10 @@ jobs:
           node s/playground.mjs
           node s/playground_prüfen.mjs
 
-  linux-clang:
-    name: Linux (Clang C17 + ASan/UBSan)
+  fuzz:
+    name: LibFuzzer
     runs-on: ubuntu-latest
+    timeout-minutes: 15
     steps:
       - name: Quelltext auschecken
         uses: actions/checkout@v7
@@ -127,55 +179,6 @@ jobs:
         run: |
           sudo apt-get update
           sudo apt-get install -y clang
-
-      - name: Erstellen & Testsuite ausführen (Standard)
-        run: bash s/c.sh
-
-      - name: Codebeispiele der Dokumentation übersetzen
-        run: node s/doku_beispiele.mjs
-
-      - name: Beispielprogramme ausführen (Debug & ReleaseSchnell)
-        run: |
-          for datei in \
-            d/beispiel_variante_weiche.sss \
-            d/beispiel_mehrfach_rueckgabe.sss \
-            d/beispiel_vertrag_impl_generiks.sss \
-            d/beispiel_sicherheit_umgebung_ea.sss \
-            d/beispiel_plattform_pfade.sss \
-            d/beispiel_robustheit_verschachtelung.sss \
-            d/beispiel_ereignisse_pipeline.sss \
-            d/beispiel_ssa_optimierung.sss \
-            d/beispiel_lsp_parallel.sss \
-            d/beispiel_natives_backend.sss; do
-            echo "=== $datei (Debug) ==="
-            ./e/sss "$datei"
-            echo "=== $datei (ReleaseSchnell) ==="
-            ./e/sss --modus schnell "$datei"
-          done
-          echo "=== Natives x64-Backend (d/beispiel_natives_backend.sss) ==="
-          ./e/sss --backend x64 --modus schnell -o e/ci_nativ d/beispiel_natives_backend.sss
-          ./e/ci_nativ
-          rm -f e/ci_nativ
-
-      - name: Erstellen & Testsuite ausführen (ASan + UBSan)
-        run: bash s/c.sh asan
-
-      - name: Beispielprogramme unter ASan/UBSan ausführen
-        run: |
-          for datei in \
-            d/beispiel_variante_weiche.sss \
-            d/beispiel_mehrfach_rueckgabe.sss \
-            d/beispiel_vertrag_impl_generiks.sss \
-            d/beispiel_sicherheit_umgebung_ea.sss \
-            d/beispiel_plattform_pfade.sss \
-            d/beispiel_robustheit_verschachtelung.sss \
-            d/beispiel_ereignisse_pipeline.sss \
-            d/beispiel_ssa_optimierung.sss \
-            d/beispiel_lsp_parallel.sss \
-            d/beispiel_natives_backend.sss; do
-            echo "=== ASan: $datei ==="
-            ./e/sss "$datei"
-          done
 
       - name: LibFuzzer Smoke-Test (10s auf t/fuzz/corpus)
         run: bash s/c.sh fuzz

@@ -109,13 +109,12 @@ opt_null_konstante(SPF_ir_typ_e typ, g32 ziel)
 
 // --- Pass: CFG-Vereinfachung (unerreichbare Bloecke entfernen & lineare Ketten verschmelzen) ---
 
+// Rückt an Ort und Stelle zusammen: ein Block belegt fast 1 KiB, eine Kopie bliebe bis zum Ende in der Arena
 static void
 opt_blöcke_kompaktieren(BIS_speicher_t* speicher, SPF_ir_routine_t* r, const n8* behalten)
 {
     n64 b_anz = bis_sf_anzahl(&r->blöcke);
     g32* alt_zu_neu = (g32*)speicher->Anfordern(speicher, (g64)(b_anz > 0 ? b_anz : 1) * (g64)sizeof(g32));
-    BIS_SegmentFeld(SPF_ir_block_t) neu_blöcke = {0};
-    bis_sf_init(&neu_blöcke);
 
     g32 neu_id = 0;
     for (n64 i = 0; i < b_anz; ++i)
@@ -123,9 +122,11 @@ opt_blöcke_kompaktieren(BIS_speicher_t* speicher, SPF_ir_routine_t* r, const n8
         if (behalten[i])
         {
             alt_zu_neu[i] = neu_id;
-            SPF_ir_block_t kopie = bis_sf_wert(&r->blöcke, i);
-            kopie.id = neu_id;
-            bis_sf_hinzufügen(speicher, &neu_blöcke, kopie);
+            if ((n64)neu_id != i)
+            {
+                bis_sf_wert(&r->blöcke, neu_id) = bis_sf_wert(&r->blöcke, i);
+            }
+            bis_sf_element(&r->blöcke, neu_id)->id = neu_id;
             neu_id += 1;
         }
         else
@@ -134,7 +135,10 @@ opt_blöcke_kompaktieren(BIS_speicher_t* speicher, SPF_ir_routine_t* r, const n8
         }
     }
 
-    r->blöcke.basis = neu_blöcke.basis;
+    while (bis_sf_anzahl(&r->blöcke) > (n64)neu_id)
+    {
+        bis_sf_entfernen_ende(&r->blöcke);
+    }
 
     n64 neu_anz = bis_sf_anzahl(&r->blöcke);
     for (n64 i = 0; i < neu_anz; ++i)
@@ -223,8 +227,9 @@ spf_opt_routine_cfg_vereinfachen(BIS_speicher_t* speicher, SPF_ir_routine_t* r, 
         }
     }
 
-    // 2. Triviale lineare Blockketten verschmelzen: A -> sprung B(args), B hat nur Vorgaenger A
-    for (;;)
+    // 2. Triviale lineare Blockketten verschmelzen: A -> sprung B(args), B hat nur Vorgaenger A.
+    // Alle in einem Durchgang: A übernimmt mit B dessen Nachfolger, deren Zahl der Vorgänger bleibt also gleich.
+    // Die Nummern in `vorgänger` veralten dabei; springt A nach B, ist dessen einziger Vorgänger aber immer A
     {
         n64 b_anz = bis_sf_anzahl(&r->blöcke);
         w32 runde_geändert = false;
@@ -234,33 +239,33 @@ spf_opt_routine_cfg_vereinfachen(BIS_speicher_t* speicher, SPF_ir_routine_t* r, 
             behalten[i] = 1;
         }
 
-        for (n64 i = 0; i < b_anz; ++i)
+        for (n64 i = 0; i < b_anz;)
         {
-            if (!behalten[i])
-            {
-                continue;
-            }
             SPF_ir_block_t* a = bis_sf_element(&r->blöcke, i);
             n64 a_anz = bis_sf_anzahl(&a->anweisungen);
-            if (a_anz == 0)
+            if (!behalten[i] || a_anz == 0)
             {
+                ++i;
                 continue;
             }
             SPF_ir_anweisung_t term = bis_sf_wert(&a->anweisungen, a_anz - 1);
             if (term.op != SPF_IR_OP_SPRUNG)
             {
+                ++i;
                 continue;
             }
 
             g32 b_id = term.block_dann;
             if (b_id <= 0 || (n64)b_id == i || (n64)b_id >= b_anz || !behalten[b_id])
             {
+                ++i;
                 continue;
             }
 
             SPF_ir_block_t* b = bis_sf_element(&r->blöcke, (n64)b_id);
-            if (bis_sf_anzahl(&b->vorgänger) != 1 || bis_sf_wert(&b->vorgänger, 0) != (g32)i)
+            if (bis_sf_anzahl(&b->vorgänger) != 1)
             {
+                ++i;
                 continue;
             }
 
@@ -299,14 +304,13 @@ spf_opt_routine_cfg_vereinfachen(BIS_speicher_t* speicher, SPF_ir_routine_t* r, 
             {
                 stat->blöcke_verschmolzen += 1;
             }
-            break; // Direkt kompaktieren fuer saubere CFG-Indizes
+            // Bei A bleiben: sein neues Ende kann wieder ein solcher Sprung sein
         }
 
-        if (!runde_geändert)
+        if (runde_geändert)
         {
-            break;
+            opt_blöcke_kompaktieren(speicher, r, behalten);
         }
-        opt_blöcke_kompaktieren(speicher, r, behalten);
     }
 
     return geändert;

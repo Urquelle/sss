@@ -92,11 +92,9 @@ bis_segment_feld_basis_init(BIS_segment_feld_basis_t* feld, n32 element_größe)
     feld->element_größe = element_größe;
 }
 
-void*
-bis_segment_feld_basis_anfügen(
-    BIS_speicher_t* speicher,
-    BIS_segment_feld_basis_t* feld,
-    n32 element_größe)
+// Platz für ein weiteres Element, noch mit altem Inhalt
+static void*
+bis_sf_platz_anfügen(BIS_speicher_t* speicher, BIS_segment_feld_basis_t* feld, n32 element_größe)
 {
     if (speicher == NULL || feld == NULL || element_größe == 0)
     {
@@ -124,10 +122,21 @@ bis_segment_feld_basis_anfügen(
     n64 lokaler_idx = 0;
     bis_sf_index_auflösen(feld->anzahl, &seg_idx, &lokaler_idx);
 
-    n8* ziel = (n8*)feld->segmente[seg_idx] + lokaler_idx * (n64)feld->element_größe;
-    memset(ziel, 0, feld->element_größe);
     feld->anzahl += 1;
+    return (n8*)feld->segmente[seg_idx] + lokaler_idx * (n64)feld->element_größe;
+}
 
+void*
+bis_segment_feld_basis_anfügen(
+    BIS_speicher_t* speicher,
+    BIS_segment_feld_basis_t* feld,
+    n32 element_größe)
+{
+    void* ziel = bis_sf_platz_anfügen(speicher, feld, element_größe);
+    if (ziel != NULL)
+    {
+        memset(ziel, 0, element_größe);
+    }
     return ziel;
 }
 
@@ -143,7 +152,7 @@ bis_segment_feld_basis_hinzufügen(
         return NULL;
     }
 
-    void* ziel = bis_segment_feld_basis_anfügen(speicher, feld, element_größe);
+    void* ziel = bis_sf_platz_anfügen(speicher, feld, element_größe);
     if (ziel == NULL)
     {
         return NULL;

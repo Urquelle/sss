@@ -12,7 +12,7 @@ dependencies:
 
 steps:
   - name: "Erstellen & Testsuite ausführen (Standard)"
-    command: "bash s/c.sh"
+    command: "bash s/c.sh optimiert"
 
   - name: "Beispielprogramme ausführen (Debug & ReleaseSchnell)"
     command: |
@@ -38,7 +38,7 @@ steps:
       rm -f e/ci_nativ
 
   - name: "Erstellen & Testsuite ausführen (ASan + UBSan)"
-    command: "bash s/c.sh asan"
+    command: "bash s/c.sh asan optimiert"
 
   - name: "Beispielprogramme unter ASan/UBSan ausführen"
     command: |

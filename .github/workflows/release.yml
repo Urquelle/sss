@@ -10,20 +10,16 @@ permissions:
   contents: write
 
 jobs:
+  pruefen:
+    name: Prüfen
+    uses: ./.github/workflows/ci.yml
+
   build-windows:
     name: Build Windows x64
     runs-on: windows-latest
     steps:
       - name: Quelltext auschecken
         uses: actions/checkout@v7
-
-      - name: Erstellen & Prüfen (Standard)
-        shell: cmd
-        run: s\c.bat
-
-      - name: Prüfen (ASan + UBSan)
-        shell: cmd
-        run: s\c.bat asan
 
       - name: Release-Binary erstellen
         shell: cmd
@@ -58,11 +54,8 @@ jobs:
           sudo apt-get update
           sudo apt-get install -y clang
 
-      - name: Erstellen & Prüfen (Standard + ASan/UBSan)
-        run: |
-          bash s/c.sh
-          bash s/c.sh asan
-          bash s/c.sh ohne-tests
+      - name: Release-Binary erstellen
+        run: bash s/c.sh ohne-tests
 
       - name: Linux-Archiv packen
         run: |
@@ -82,7 +75,7 @@ jobs:
 
   publish:
     name: GitHub Release mit CHANGELOG veröffentlichen
-    needs: [build-windows, build-linux]
+    needs: [pruefen, build-windows, build-linux]
     runs-on: ubuntu-latest
     steps:
       - name: Quelltext mit Historie auschecken

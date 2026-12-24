@@ -6,6 +6,10 @@ Das Format orientiert sich an [Keep a Changelog](https://keepachangelog.com/de/1
 
 ## [Unveröffentlicht]
 
+### Geändert
+- **Schnellerer Ersteller, halber Speicher (`sss-p9xa`):** Der Optimierer verschmilzt Blockketten jetzt in einem Durchgang und kopiert dabei keine Blöcke mehr; Symbole des Moduls findet der Senker über eine Streutabelle. Ein Programm mit Wieland braucht zum Übersetzen etwa halb so viel Zeit und Speicher wie vorher, der erzeugte Code ist gleich.
+- **CI in Minuten statt Stunden (`sss-p9xa`):** Die Testsuite läuft optimiert gebaut und auf mehrere Rechner verteilt. Neu dafür: `e/qs --teil 1/4` sowie `optimiert` und `nur-sss` für `s\c.bat` und `s/c.sh`, die Ersteller und Testsuite jetzt zugleich bauen. Release-Fassungen durchlaufen dieselben Prüfungen wie die CI.
+
 ## [0.60.0] - 2026-12-24
 
 ### Hinzugefügt
