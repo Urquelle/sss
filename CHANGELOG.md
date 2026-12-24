@@ -6,6 +6,8 @@ Das Format orientiert sich an [Keep a Changelog](https://keepachangelog.com/de/1
 
 ## [Unveröffentlicht]
 
+## [0.60.0] - 2026-12-24
+
 ### Hinzugefügt
 - **Wieland: eigene Titelleiste (`sss-mhz4.9`, `k/wieland.md` 16):** Mit `Anwendungsstil/eigene_titelleiste` zeichnet das Programm die oberste Zeile seines Fensters selbst: `mit ui/Titelleiste(»…«; { /titel = »Notizen« }) { … }` nimmt Suche, Knöpfe oder eine Menüleiste auf und hat am Ende die Fensterknöpfe. An der freien Fläche verschiebt man das Fenster. Nur unter Windows; X11 und Browser behalten die Leiste des Systems, dort fehlen nur die Fensterknöpfe.
   - Die Galerie hat jetzt eine eigene Titelleiste. Beispiel `d/beispiel_wieland_titelleiste.sss`.
@@ -14,6 +16,8 @@ Das Format orientiert sich an [Keep a Changelog](https://keepachangelog.com/de/1
 
 ### Behoben
 - **`std/fenster.sss`: Vollbild und maximierte Fenster (Windows):** Nach dem Vollbild war ein vorher maximiertes Fenster ringsum um die Rahmenbreite zu klein.
+- **Wieland: Wechsel von Modus, Akzent, Dichte oder Schriftgröße:** Das Fenster zeigte sie bei abgeschalteter Bewegung erst ganz, wenn das nächste Ereignis kam. Jetzt folgt das nächste Einzelbild sofort.
+- **Prüfungen unter Windows:** Die Prüfung der App-Schale wartete ohne Ende, wenn das System Animationen abschaltet. Daran hingen CI und Release von v0.59.0, darum gibt es zu dieser Fassung keine fertigen Programme.
 
 ## [0.59.0] - 2026-12-23
 
