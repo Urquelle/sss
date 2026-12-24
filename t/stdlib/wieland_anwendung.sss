@@ -280,26 +280,26 @@ SchließwunschPrüfen || ()
     annahme(f == /KeinFehler).
     final app/Freigeben().
     z | *FensterZustand = Fz(&app).
+    ## `Leer` weckt sich selbst; `Nächstes` allein schliefe ohne Ende, wenn das System Bewegung abschaltet
     ## Die Mindestgröße ist in Punkten angegeben und folgt der Skalierung
     faktor | D32 = z/skalierung * app/Ui()/Schriftfaktor().
     annahme(z/mindest_breite == N64(90,0 * faktor) ∧ z/mindest_höhe == N64(60,0 * faktor)).
     app/Ui()/palette/SetzeVorgabe({ /schriftfaktor = 2,0 }).
-    Nächstes(&app).
+    Leer(&app).
     annahme(z/mindest_breite == N64(180,0 * z/skalierung)).
     app/Ui()/palette/SetzeVorgabe({}).
     werte | Systemwerte = Fenster/Systemwerte().
     annahme(app/Ui()/system/doppelklick == werte/doppelklick).
-    Nächstes(&app).
+    Leer(&app).
     wunsch | Bool = app/Schließwunsch().
     annahme(¬wunsch).
     ## wie WM_CLOSE: das Fenster gilt als geschlossen, und das Ereignis meldet es
     z/offen = unwahr.
     FensterMelde(z; /Schließen).
-    Nächstes(&app).
+    Leer(&app).
     wunsch = app/Schließwunsch().
     annahme(wunsch ∧ z/offen).
-    app/Ui()/WeckeNach(0,001).
-    Nächstes(&app).
+    Leer(&app).
     wunsch = app/Schließwunsch().
     annahme(¬wunsch).
     ## Zerstört das System das Fenster, ist ohne Ereignis Schluss

@@ -1408,6 +1408,7 @@ impl Wieland
         ego/wünsche = {}.
         ego/wünsche/weck_in = -1,0.
         ego/zwischenablage_aus/Leeren().
+        ego/palette/gewechselt = unwahr.
         wenn ego/palette/Schritt(delta) { ego/animiert = wahr. }
         ego/oberste_schicht_vorher = ego/oberste_schicht.
         ego/oberste_schicht = 0.
@@ -1473,8 +1474,8 @@ impl Wieland
         ego/rad_fänger = 0.
         ego/titelleiste_vorher = ego/titelleiste.
         ego/titelleiste = {}.
-        ## Weckzeit
-        wenn ego/animiert { ego/wünsche/weck_in = 0,0. }
+        ## Weckzeit; nach einem Wechsel der Palette ist dieses Einzelbild noch halb in den alten Farben
+        wenn ego/animiert ∨ ego/palette/gewechselt { ego/wünsche/weck_in = 0,0. }
         sonst wenn ego/weck >= 0,0 { ego/wünsche/weck_in = ego/weck. }
         ego/läuft = unwahr.
         ergo &ego/wünsche.

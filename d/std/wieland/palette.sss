@@ -949,6 +949,8 @@ Palette || schablone
     zeit     | D32.
     ##* Die Bewegung der Oberfläche; wahr: Übergänge springen sofort zum Endzustand
     reduzierte_bewegung | Bool.
+    ##* Die Farbtafel hat gewechselt, seit das Einzelbild begann: Der Kern fordert dann gleich das nächste an
+    gewechselt | Bool.
 }
 
 impl Palette
@@ -977,6 +979,7 @@ impl Palette
     ## jedem Einzelbild neu umbrechen
     Erneuere || (*ego)
     {
+        ego/gewechselt = wahr.
         ego/von = ego/aktuell.
         ego/ziel = BaueFarbtafel(ego/modus; ego/akzent; ego/vorgabe; ego/kontrast).
         ego/aktuell = ego/ziel.

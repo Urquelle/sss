@@ -3,6 +3,7 @@
 
 #import "std/wieland.sss".
 #import "std/grafik/software.sss".
+#import "std/kern.sss".
 #import "std/prüf.sss".
 #import "std/fenster.sss".
 #import "std/grafik/bild.sss".
@@ -129,6 +130,38 @@ FaktorPrüfen || (ui | *Wieland)
     ui/system/textfaktor = 1,0.
 }
 
+##* Was vor einem Wechsel mitten im Einzelbild entstand, hat noch die alten Farben: das nächste kommt gleich, auch wenn
+##* Bewegung abgeschaltet ist und kein Übergang läuft
+WechselWecktPrüfen || (ui | *Wieland)
+{
+    für runde | 0..2
+    {
+        ui/palette/SetzeReduzierteBewegung(runde == 0).
+        ui/palette/SetzeModus(/Hell).
+        für i | 0..40 { WeckNach(ui; /Nichts). }
+        ruhe | D32 = WeckNach(ui; /Nichts).
+        PrüfeWahr(ruhe < 0,0; »ohne Wechsel schläft die Schale«).
+        gleich | D32 = WeckNach(ui; /Etwas(/Hell)).
+        PrüfeWahr(gleich < 0,0; »derselbe Modus ist kein Wechsel«).
+        wechsel | D32 = WeckNach(ui; /Etwas(/Dunkel)).
+        PrüfeWahr(wechsel == 0,0; »ein Wechsel weckt«).
+    }
+}
+
+##* Ein Einzelbild mit Text, das danach den Modus setzt; liefert, wann das nächste nötig ist
+WeckNach || (ui | *Wieland; modus | Option[Farbmodus]) -> D32
+{
+    ui/BeginneEinzelbild(400,0; 200,0; 1,0; 0,05).
+    ui/Text(»Text«).
+    weiche modus
+    {
+        /Etwas(m) => { ui/palette/SetzeModus(m). }
+        /Nichts => {}
+    }
+    w | *Wünsche = ui/BeendeEinzelbild().
+    ergo w/weck_in.
+}
+
 Ausführen || () -> G32
 {
     PalettePrüfen().
@@ -143,6 +176,7 @@ Ausführen || () -> G32
     final ui/Freigeben().
     ui/SetzeSchriften(&schriften).
     FaktorPrüfen(&ui).
+    WechselWecktPrüfen(&ui).
     #ausgabe 1618
     ergo 0.
 }
