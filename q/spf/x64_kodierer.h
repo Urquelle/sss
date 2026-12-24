@@ -101,7 +101,15 @@ struct SPF_x64_marke_fixup_t
 {
     n32 patch_versatz;
     g32 marke_id;
+    w32 kurz; // nur ein Byte Abstand
 };
+
+// Hinter einem verkürzten Sprung: Stelle im langen Code und wie viele Bytes bis dorthin wegfallen
+typedef struct SPF_x64_kürzung_t
+{
+    n32 ab;
+    n32 gespart;
+} SPF_x64_kürzung_t;
 
 typedef struct SPF_x64_kodierer_t SPF_x64_kodierer_t;
 struct SPF_x64_kodierer_t
@@ -111,6 +119,7 @@ struct SPF_x64_kodierer_t
     BIS_SegmentFeld(SPF_x64_relok_t) reloks;
     BIS_SegmentFeld(g32) marken_versätze;
     BIS_SegmentFeld(SPF_x64_marke_fixup_t) marken_fixups;
+    BIS_SegmentFeld(SPF_x64_kürzung_t) kürzungen; // der laufenden Routine
 };
 
 SPF_x64_ziel_e spf_x64_ziel_host(void);
@@ -125,6 +134,11 @@ void spf_x64_kod_marken_zurücksetzen(SPF_x64_kodierer_t* kod);
 g32 spf_x64_kod_marke_neu(SPF_x64_kodierer_t* kod);
 void spf_x64_kod_marke_setzen(SPF_x64_kodierer_t* kod, g32 marke_id);
 w32 spf_x64_kod_marken_auflösen(SPF_x64_kodierer_t* kod);
+// Vor spf_x64_kod_marken_auflösen: Sprünge zu Marken, die nah genug liegen, bekommen ihre kurze Form, und der
+// Code rückt zusammen. Marken und Relokationen ziehen mit; andere gemerkte Stellen übersetzt
+// spf_x64_kod_neue_stelle, bis die Marken zurückgesetzt werden. Im Code der Routine darf nichts ausgerichtet sein
+void spf_x64_kod_sprünge_kürzen(SPF_x64_kodierer_t* kod);
+n32 spf_x64_kod_neue_stelle(const SPF_x64_kodierer_t* kod, n32 alte);
 
 // Stapel & Rahmen
 void spf_x64_push(SPF_x64_kodierer_t* kod, SPF_x64_reg_e reg);
@@ -259,8 +273,8 @@ void spf_x64_imul_rri(SPF_x64_kodierer_t* kod, w32 breit, SPF_x64_reg_e dst, SPF
 void spf_x64_cdq(SPF_x64_kodierer_t* kod);
 void spf_x64_idiv_r32(SPF_x64_kodierer_t* kod, SPF_x64_reg_e divisor);
 
-// Skalare SSE2-Befehle in double: a = a op b, b in einem Register, im Speicher oder in den Festdaten.
-// Der Wert ist das Pflichtpräfix, gefolgt vom Befehlsbyte nach 0F
+// Skalare SSE2-Befehle: a = a op b, b in einem Register, im Speicher oder in den Festdaten. SD rechnet in
+// double, SS in float. Der Wert ist das Pflichtpräfix (0: keins), gefolgt vom Befehlsbyte nach 0F
 typedef enum SPF_x64_sse_e
 {
     SPF_X64_SSE_SQRTSD  = 0xF251,
@@ -269,6 +283,12 @@ typedef enum SPF_x64_sse_e
     SPF_X64_SSE_SUBSD   = 0xF25C,
     SPF_X64_SSE_DIVSD   = 0xF25E,
     SPF_X64_SSE_UCOMISD = 0x662E,
+    SPF_X64_SSE_SQRTSS  = 0xF351,
+    SPF_X64_SSE_ADDSS   = 0xF358,
+    SPF_X64_SSE_MULSS   = 0xF359,
+    SPF_X64_SSE_SUBSS   = 0xF35C,
+    SPF_X64_SSE_DIVSS   = 0xF35E,
+    SPF_X64_SSE_UCOMISS = 0x002E,
 } SPF_x64_sse_e;
 void spf_x64_sse_xx(SPF_x64_kodierer_t* kod, SPF_x64_sse_e op, SPF_x64_xmm_e a, SPF_x64_xmm_e b);
 void spf_x64_sse_xm(SPF_x64_kodierer_t* kod, SPF_x64_sse_e op, SPF_x64_xmm_e a, SPF_x64_reg_e basis, g32 disp);
@@ -309,5 +329,6 @@ void spf_x64_movups_xm(SPF_x64_kodierer_t* kod, SPF_x64_xmm_e dst, SPF_x64_reg_e
 void spf_x64_movups_mx(SPF_x64_kodierer_t* kod, SPF_x64_reg_e basis, g32 disp, SPF_x64_xmm_e src);
 void spf_x64_sqrtsd(SPF_x64_kodierer_t* kod, SPF_x64_xmm_e dst, SPF_x64_xmm_e src);
 void spf_x64_cvttsd2si_rx(SPF_x64_kodierer_t* kod, SPF_x64_reg_e dst, SPF_x64_xmm_e src);
+void spf_x64_cvttss2si_rx(SPF_x64_kodierer_t* kod, SPF_x64_reg_e dst, SPF_x64_xmm_e src);
 
 #endif

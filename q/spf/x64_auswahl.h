@@ -15,6 +15,7 @@ typedef enum SPF_x64_wert_art_e
     SPF_X64_WERT_KONST_DEZIMAL,  // wird aus den Festdaten gelesen
     SPF_X64_WERT_ADRESSE,        // geht in der Adresse der Lade- und Speicherbefehle auf
     SPF_X64_WERT_BEDINGUNG,      // Vergleich, ¬ oder geladener Bool, den der Sprung am Blockende selbst ausrechnet
+    SPF_X64_WERT_RAHMEN,         // feste Adresse im Rahmen: ALLOKA oder ein fester Abstand davon
     SPF_X64_WERT_TOT,            // niemand liest ihn, und die Berechnung hat keine Wirkung
 } SPF_x64_wert_art_e;
 
@@ -29,7 +30,11 @@ typedef struct SPF_x64_auswahl_t
     n8* art;                       // je Wurzel: SPF_x64_wert_art_e
     w32 falten;                    // wie beim Aufruf von spf_x64_auswahl_berechnen
     w32 parameter_direkt;          // alle PARAMETER stehen im ersten Block: sie kommen ohne Umweg an ihren Ort
-    w32 hat_alloka;
+    g32* alloka_versatz;           // je Wert: Platz einer ALLOKA im Rahmen, ab dem Anfang des Bereichs; -1: aus der Arena
+    n8* alloka_nullen;             // je Wert: Die ALLOKA muss nullen, weil jemand die Bytes vor dem ersten Schreiben sähe
+    g32 rahmen_bytes;              // Größe des Bereichs für ALLOKA im Rahmen
+    w32 hat_arena_alloka;          // mindestens eine kommt aus der Arena
+    n8* schleifentiefe;            // je Block
 } SPF_x64_auswahl_t;
 
 // Adresse aus Basis, Index und Abstand; index ist UNGÜLTIG, wenn es keinen gibt
@@ -62,6 +67,9 @@ w32 spf_x64_auswahl_konstante(const SPF_x64_auswahl_t* aw, g32 wert, g64* zahl);
 w32 spf_x64_auswahl_kanonisch(const SPF_x64_auswahl_t* aw, g32 wert);
 
 // KOPIEREN und NULLEN bis zu dieser Größe werden ausgeschrieben statt die Laufzeit zu rufen
+// So viel Platz für ALLOKA nimmt eine Routine höchstens in ihren Rahmen; der Rest kommt aus der Arena. Tiefe
+// Rekursion soll den Systemstapel nicht schneller füllen als bisher (Größe siehe x64_verknüpfen_kern)
+#define SPF_X64_RAHMEN_ALLOKA 4096
 #define SPF_X64_KOPIEREN_DIREKT 32
 #define SPF_X64_NULLEN_DIREKT   64
 

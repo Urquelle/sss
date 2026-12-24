@@ -1,0 +1,94 @@
+## Beispielprogramm: Wo das x86-64-Backend Werte hält. Lokale Verbunde liegen im Rahmen der Routine statt in der
+## Arena, D32 rechnet als float, und Werte in Schleifen behalten ihr Register.
+## VM und natives Programm müssen Zeile für Zeile dasselbe ausgeben:
+##   e\sss.exe d/beispiel_backend_register.sss
+##   e\sss.exe --backend x64 --modus schnell -o e/register.exe d/beispiel_backend_register.sss
+
+#import "std/ea.sss".
+
+Punkt || schablone
+{
+    x | G64.
+    y | G64.
+    z | G64.
+}
+
+## Der Aufruf über den Zeiger zwingt `p` in den Speicher; dafür genügt jetzt ein Platz im Rahmen
+Rücke || (p | *Punkt; um | G64) -> ()
+{
+    wenn um > 1000 { Rücke(p; um : 2). }
+    p/x += um.
+    p/z = p/x - p/y.
+}
+
+Weg || (n | G64) -> G64
+{
+    p | Punkt = { /x = n; /y = 2; /z = 3 }.
+    Rücke(&p; n).
+    q |= p.
+    Rücke(&q; p/z).
+    ergo q/x + p/z.
+}
+
+## Der Rest des Verbunds ist 0, auch wenn sein Platz im Rahmen vorher anders benutzt war
+Teilweise || (n | G64) -> Punkt
+{
+    p | Punkt = {}.
+    p/y = n.
+    ergo p.
+}
+
+## Jeder Schritt rundet auf einfache Genauigkeit, genau wie in der VM
+Reihe || (faktor | D32; schritte | G32) -> D32
+{
+    summe | D32 = 0,0.
+    glied | D32 = 1,0.
+    für _ | 0..schritte
+    {
+        summe += glied.
+        glied = glied * faktor : 1,1.
+    }
+    ergo summe.
+}
+
+## Zwölf Werte leben über die Schleife hinweg. Ausgelagert werden sie, nicht `s` und `i`
+Druck || (n | G64; p | G64) -> G64
+{
+    a |= p * 3.  b |= p * 5.  c |= p * 7.  d |= p * 9.
+    e |= p * 11. f |= p * 13. g |= p * 15. h |= p * 17.
+    k |= p * 19. l |= p * 21. m |= p * 23. o |= p * 25.
+    s | G64 = 0.
+    für i | 0..n
+    {
+        s = (s * 3 + G64(i)) % 8191.
+    }
+    ergo s - a - b - c - d - e - f - g - h - k - l - m - o.
+}
+
+## Schieben braucht RCX, Teilen RDX: Was daneben lebt, muss dort weg sein
+Gemischt || (a | G64; weite | G64; teiler | G64) -> G64
+{
+    links |= a <| weite.
+    rest |= links % teiler.
+    ergo links : teiler + rest * weite - a.
+}
+
+## Ein leeres Literal ist für jeden Typ die 0
+Leer || (?T | typ) -> T
+{
+    leer | T = {}.
+    ergo leer.
+}
+
+Ausführen || () -> G32
+{
+    #ausgabe Weg(5)
+    #ausgabe Weg(3000)
+    #ausgabe Teilweise(7)
+    #ausgabe Reihe(0,7; 20)
+    #ausgabe Druck(100; 2)
+    #ausgabe Gemischt(-1234; 9; 77)
+    #ausgabe Leer(G32)
+    #ausgabe Leer(D32)
+    ergo 0.
+}

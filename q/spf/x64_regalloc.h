@@ -16,7 +16,7 @@ typedef enum SPF_x64_ort_art_e
     SPF_X64_ORT_PAAR      = 4, // 128-Bit-Wert in zwei GPRs
     SPF_X64_ORT_KONST     = 5, // Ganzzahlkonstante, steht im Befehl (x64_auswahl.h)
     SPF_X64_ORT_DEZIMAL   = 6, // Kommakonstante in den Festdaten
-    SPF_X64_ORT_ADRESSE   = 7, // gefaltete Adresse, geht in den Lade- und Speicherbefehlen auf
+    SPF_X64_ORT_ADRESSE   = 7, // gefaltete Adresse (in Lade- und Speicherbefehlen) oder feste Adresse im Rahmen
     SPF_X64_ORT_BEDINGUNG = 8, // Vergleich, den der Sprung am Blockende ausrechnet
 } SPF_x64_ort_art_e;
 

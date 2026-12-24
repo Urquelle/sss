@@ -4166,7 +4166,10 @@ senker_ausdruck_nach_art_senken(SPF_senker_t* s, SYN_knoten_t* knoten)
             g64 größe = senker_datentyp_größe(knoten->datentyp);
             g32 adr = senker_emit_alloka(s, größe);
             senker_kompositum_in_ziel_senken(s, knoten, adr, knoten->datentyp);
-            return adr;
+            // `{}` für einen einfachen Typ, etwa in einer generischen Routine: der Wert selbst, nicht sein Platz
+            SPF_ir_typ_e einfach = spf_ir_typ_von_datentyp(knoten->datentyp);
+            return einfach == SPF_IR_TYP_EINHEIT || senker_ist_aggregat(knoten->datentyp)
+                ? adr : senker_emit_laden(s, adr, einfach);
         }
 
         case AST_KNOTEN_AUSDRUCK_VARIANTE_KURZ:

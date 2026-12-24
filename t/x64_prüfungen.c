@@ -45,9 +45,12 @@ x64_prüfer_alle_prüfungen_ausführen(
 {
     x64_prüfer_prüfung_ausführen(schöpfer, prüfer, bis_text("x64 Schleifen belegen Stapelspeicher nur einmal"), x64_prüfer_schleifen_speicher_prüfen, ausgabe);
     x64_prüfer_prüfung_ausführen(schöpfer, prüfer, bis_text("x64 Kodierer, REX-Regeln & Marken-Auflösung"), x64_prüfer_kodierer_und_marken_prüfen, ausgabe);
+    x64_prüfer_prüfung_ausführen(schöpfer, prüfer, bis_text("x64 Kurze Sprünge: Grenzen, Marken & Relokationen"), x64_prüfer_kurze_sprünge_prüfen, ausgabe);
     x64_prüfer_prüfung_ausführen(schöpfer, prüfer, bis_text("x64 Befehle mit Speicheroperanden"), x64_prüfer_speicheroperanden_prüfen, ausgabe);
     x64_prüfer_prüfung_ausführen(schöpfer, prüfer, bis_text("x64 Auswahl: gefaltete Werte & verschmolzene Kopien"), x64_prüfer_auswahl_prüfen, ausgabe);
+    x64_prüfer_prüfung_ausführen(schöpfer, prüfer, bis_text("x64 ALLOKA im Rahmen & Schleifentiefe"), x64_prüfer_rahmen_alloka_prüfen, ausgabe);
     x64_prüfer_prüfung_ausführen(schöpfer, prüfer, bis_text("x64 Linear-Scan-Registerallokation (Win64 & SysV, Spills, Calls)"), x64_prüfer_linear_scan_regalloc_prüfen, ausgabe);
+    x64_prüfer_prüfung_ausführen(schöpfer, prüfer, bis_text("x64 Auslagern nach Schleifentiefe, RCX & RDX für Werte"), x64_prüfer_auslagern_nach_tiefe_prüfen, ausgabe);
     x64_prüfer_prüfung_ausführen(schöpfer, prüfer, bis_text("x64 COFF (.obj) & ELF64 (.o) Objektdatei-Struktur"), x64_prüfer_coff_und_elf64_objekt_prüfen, ausgabe);
     x64_prüfer_prüfung_ausführen(schöpfer, prüfer, bis_text("x64 Inspektionsdaten: Abwicklung, CodeView & DWARF"), x64_prüfer_inspektion_prüfen, ausgabe);
     x64_prüfer_prüfung_ausführen(schöpfer, prüfer, bis_text("x64 Inspektionsdaten: Darstellung in gdb & lldb"), x64_prüfer_darstellung_prüfen, ausgabe);
@@ -55,6 +58,7 @@ x64_prüfer_alle_prüfungen_ausführen(
     x64_prüfer_prüfung_ausführen(schöpfer, prüfer, bis_text("x64 Laufzeit-Sicherheit nativ (Überlauf, Div0 & Umbruch)"), x64_prüfer_nativ_sicherheit_und_fallen_prüfen, ausgabe);
     x64_prüfer_prüfung_ausführen(schöpfer, prüfer, bis_text("x64 N128/G128 nativ: Registerpaare, Aufrufe & Falten (-O0/-O2)"), x64_prüfer_nativ_128_bit_registerpaare_prüfen, ausgabe);
     x64_prüfer_prüfung_ausführen(schöpfer, prüfer, bis_text("D32 rundet jedes Zwischenergebnis, VM und nativ (-O0/-O2)"), x64_prüfer_d32_genauigkeit_prüfen, ausgabe);
+    x64_prüfer_prüfung_ausführen(schöpfer, prüfer, bis_text("x64 RCX & RDX: Werte neben Befehlen mit festen Registern (-O0/-O2)"), x64_prüfer_feste_register_prüfen, ausgabe);
     x64_prüfer_prüfung_ausführen(schöpfer, prüfer, bis_text("x64 #ausgabe: strukturierte Debug-Ausgabe VM vs. nativ (-O0/-O2)"), x64_prüfer_debug_ausgabe_parität_prüfen, ausgabe);
     x64_prüfer_prüfung_ausführen(schöpfer, prüfer, bis_text("x64 Stufe 1 & H1/H2/H3/H5 nativ vs. VM (-O0/-O2)"), x64_prüfer_stdlib_stufe1_parität_prüfen, ausgabe);
     x64_prüfer_prüfung_ausführen(schöpfer, prüfer, bis_text("x64 mit-Block (MitRahmen) nativ vs. VM (-O0/-O2)"), x64_prüfer_mit_block_parität_prüfen, ausgabe);
@@ -545,6 +549,71 @@ x64_prüfer_kodierer_und_marken_prüfen(SPF_schöpfer_t* schöpfer, X64_Prüfer*
     return prüfung_ergebnis_erfolg();
 }
 
+// `abstand` Bytes zwischen den beiden Sprüngen und ihren Zielen: bis 127 vorwärts und -128 rückwärts reicht ein Byte
+static w32
+qs_x64_sprung_ist_kurz(BIS_speicher_t* sp, g32 abstand, w32 rückwärts)
+{
+    SPF_x64_kodierer_t* kod = spf_x64_kodierer_erstellen(sp);
+    spf_x64_kodierer_init(sp, kod);
+    g32 marke = spf_x64_kod_marke_neu(kod);
+    if (rückwärts) spf_x64_kod_marke_setzen(kod, marke);
+    else           spf_x64_jcc_marke(kod, SPF_X64_BED_E, marke);
+    for (g32 i = 0; i < abstand; ++i)
+    {
+        spf_x64_nop(kod);
+    }
+    if (rückwärts) spf_x64_jmp_marke(kod, marke);
+    else           spf_x64_kod_marke_setzen(kod, marke);
+    spf_x64_kod_sprünge_kürzen(kod);
+    if (!spf_x64_kod_marken_auflösen(kod) || spf_x64_kod_position(kod) != (n32)abstand + 2)
+    {
+        return false;
+    }
+    n64 kopf = rückwärts ? (n64)abstand : 0;
+    return bis_sf_wert(&kod->bytes, kopf) == (rückwärts ? 0xEB : 0x74) &&
+           (g8)bis_sf_wert(&kod->bytes, kopf + 1) == (rückwärts ? -(abstand + 2) : abstand);
+}
+
+Prüfung_Ergebnis
+x64_prüfer_kurze_sprünge_prüfen(SPF_schöpfer_t* schöpfer, X64_Prüfer* prüfer)
+{
+    (void)prüfer;
+    (void)schöpfer;
+    BIS_speicher_t sp = bis_speicher_arena(BIS_SPEICHER_MERKMAL_0);
+    TEST_ANNAHME(qs_x64_sprung_ist_kurz(&sp, 0, false), "Sprung auf den nächsten Befehl");
+    TEST_ANNAHME(qs_x64_sprung_ist_kurz(&sp, 127, false), "+127 passt in ein Byte");
+    TEST_ANNAHME(!qs_x64_sprung_ist_kurz(&sp, 128, false), "+128 passt nicht in ein Byte");
+    TEST_ANNAHME(qs_x64_sprung_ist_kurz(&sp, 126, true), "-128 passt in ein Byte");
+    TEST_ANNAHME(!qs_x64_sprung_ist_kurz(&sp, 127, true), "-129 passt nicht in ein Byte");
+
+    // Der äußere Sprung passt erst, wenn der innere kurz ist; dahinter rücken Aufruf und Stellen nach
+    SPF_x64_kodierer_t* kod = spf_x64_kodierer_erstellen(&sp);
+    spf_x64_kodierer_init(&sp, kod);
+    g32 ende = spf_x64_kod_marke_neu(kod);
+    spf_x64_jcc_marke(kod, SPF_X64_BED_NE, ende); // 6 Bytes, gekürzt 2
+    spf_x64_jmp_marke(kod, ende);                 // 5 Bytes, gekürzt 2
+    for (g32 i = 0; i < 120; ++i)
+    {
+        spf_x64_nop(kod);
+    }
+    spf_x64_call_relok(kod, bis_text("ziel")); // 5 Bytes
+    spf_x64_kod_marke_setzen(kod, ende);
+    spf_x64_ret(kod);
+    n32 alt = spf_x64_kod_position(kod);
+    n32 alt_relok = bis_sf_element(&kod->reloks, 0)->versatz;
+    spf_x64_kod_sprünge_kürzen(kod);
+    TEST_ANNAHME(spf_x64_kod_marken_auflösen(kod), "Marken nach dem Kürzen");
+    TEST_ANNAHME_GL_G32((g32)alt - 7, (g32)spf_x64_kod_position(kod), "Beide Sprünge müssen kurz werden");
+    TEST_ANNAHME_GL_G32((g32)alt_relok - 7, (g32)bis_sf_element(&kod->reloks, 0)->versatz, "Relokation rückt nach");
+    TEST_ANNAHME_GL_G32((g32)alt - 7, (g32)spf_x64_kod_neue_stelle(kod, alt), "Stelle hinter beiden Sprüngen");
+    TEST_ANNAHME_GL_G32(2, (g32)spf_x64_kod_neue_stelle(kod, 6), "Stelle zwischen den Sprüngen");
+    TEST_ANNAHME_GL_G32(127, bis_sf_wert(&kod->bytes, 1), "Weite des äußeren Sprungs");
+    TEST_ANNAHME_GL_G32(125, bis_sf_wert(&kod->bytes, 3), "Weite des inneren Sprungs");
+
+    bis_speicher_arena_zerstören(&sp);
+    return prüfung_ergebnis_erfolg();
+}
+
 // Verglichen mit den Bytes, die Clang für denselben Assemblertext erzeugt
 Prüfung_Ergebnis
 x64_prüfer_speicheroperanden_prüfen(SPF_schöpfer_t* schöpfer, X64_Prüfer* prüfer)
@@ -690,6 +759,125 @@ x64_prüfer_auswahl_prüfen(SPF_schöpfer_t* schöpfer, X64_Prüfer* prüfer)
             }
         }
         TEST_ANNAHME(geprüft >= 2, "Die Schleife muss zwei Werte weitergeben");
+    }
+
+    bis_speicher_arena_zerstören(&sp);
+    return prüfung_ergebnis_erfolg();
+}
+
+Prüfung_Ergebnis
+x64_prüfer_rahmen_alloka_prüfen(SPF_schöpfer_t* schöpfer, X64_Prüfer* prüfer)
+{
+    (void)prüfer;
+    BIS_speicher_t sp = bis_speicher_arena(BIS_SPEICHER_MERKMAL_0);
+    const char* quelle =
+        "Paar || schablone { a | G64. b | G64. }\n"
+        "Gross || schablone { a | [600]G64. }\n"
+        "Nimm || (p | *Paar) -> G64 { wenn p/a > 99 { p/a = 0. ergo Nimm(p). } ergo p/a + p/b. }\n"
+        "NimmGross || (p | *Gross) -> G64 { wenn p/a[1] > 99 { p/a[1] = 0. ergo NimmGross(p). } ergo p/a[0]. }\n"
+        "Voll || (n | G64) -> G64 { p | Paar = { /a = n; /b = 2 }. ergo Nimm(&p). }\n"
+        "Zu_groß || (n | G64) -> G64 { g | Gross. g/a[0] = n. ergo NimmGross(&g). }\n"
+        "Schleife || (n | G64) -> G64\n"
+        "{\n"
+        "    s | G64 = 0.\n"
+        "    für i | 0..3 { für j | 0..3 { p | Paar = { /a = n; /b = 2 }. s = s + Nimm(&p). } }\n"
+        "    ergo s.\n"
+        "}\n"
+        "Ausführen || () -> G32 { ergo G32(Voll(1) + Zu_groß(1) + Schleife(1)). }\n";
+    SPF_ir_modul_t* modul = qs_x64_text_zu_ir(
+        &sp, schöpfer->bs, bis_text("rahmen_test.sss"), bis_text((char*)quelle),
+        SPF_SICHERHEIT_RELEASE_SCHNELL, SPF_OPT_STUFE_O0);
+    TEST_ANNAHME_IST_NICHT_NULL(modul, "IR-Modul für ALLOKA im Rahmen fehlgeschlagen");
+
+    SPF_ir_routine_t* r = spf_ir_routine_suchen(modul, bis_text("Voll"));
+    TEST_ANNAHME_IST_NICHT_NULL(r, "Routine Voll nicht gefunden");
+    const SPF_x64_auswahl_t* aw = spf_x64_auswahl_berechnen(&sp, modul, r, true);
+    TEST_ANNAHME(!aw->hat_arena_alloka, "Kleine Verbunde brauchen keine Arena");
+    TEST_ANNAHME(aw->rahmen_bytes >= 16 && aw->rahmen_bytes % 8 == 0, "Platz im Rahmen");
+    g32 ohne_nullen = 0;
+    for (g32 v = 0; v < aw->wert_anzahl; ++v)
+    {
+        TEST_ANNAHME(aw->alloka_versatz[v] < 0 || aw->art[v] == SPF_X64_WERT_RAHMEN, "Die Adresse braucht kein Register");
+        ohne_nullen += aw->alloka_versatz[v] >= 0 && !aw->alloka_nullen[v] ? 1 : 0;
+    }
+    TEST_ANNAHME(ohne_nullen > 0, "Was sofort ganz beschrieben wird, muss niemand nullen");
+
+    r = spf_ir_routine_suchen(modul, bis_text("Zu_groß"));
+    TEST_ANNAHME_IST_NICHT_NULL(r, "Routine Zu_groß nicht gefunden");
+    aw = spf_x64_auswahl_berechnen(&sp, modul, r, true);
+    TEST_ANNAHME(aw->hat_arena_alloka, "Über SPF_X64_RAHMEN_ALLOKA bleibt die Arena");
+    TEST_ANNAHME(aw->rahmen_bytes <= SPF_X64_RAHMEN_ALLOKA, "Der Rahmen hält seine Grenze ein");
+
+    r = spf_ir_routine_suchen(modul, bis_text("Schleife"));
+    TEST_ANNAHME_IST_NICHT_NULL(r, "Routine Schleife nicht gefunden");
+    aw = spf_x64_auswahl_berechnen(&sp, modul, r, true);
+    g32 größte = 0;
+    for (n64 bi = 0; bi < bis_sf_anzahl(&r->blöcke); ++bi)
+    {
+        größte = aw->schleifentiefe[bi] > größte ? aw->schleifentiefe[bi] : größte;
+        SPF_ir_block_t* b = bis_sf_element(&r->blöcke, bi);
+        for (n64 ai = 0; ai < bis_sf_anzahl(&b->anweisungen); ++ai)
+        {
+            const SPF_ir_anweisung_t* ia = bis_sf_element(&b->anweisungen, ai);
+            TEST_ANNAHME(ia->op != SPF_IR_OP_ALLOKA || aw->schleifentiefe[bi] == 0 || aw->alloka_versatz[ia->ziel] < 0,
+                "In einer Schleife bekäme jede Runde denselben Platz");
+        }
+    }
+    TEST_ANNAHME_GL_G32(0, aw->schleifentiefe[0], "Der Einstieg steckt in keiner Schleife");
+    TEST_ANNAHME_GL_G32(2, größte, "Zwei verschachtelte Schleifen");
+
+    bis_speicher_arena_zerstören(&sp);
+    return prüfung_ergebnis_erfolg();
+}
+
+Prüfung_Ergebnis
+x64_prüfer_auslagern_nach_tiefe_prüfen(SPF_schöpfer_t* schöpfer, X64_Prüfer* prüfer)
+{
+    (void)prüfer;
+    BIS_speicher_t sp = bis_speicher_arena(BIS_SPEICHER_MERKMAL_0);
+    // Zwölf Werte leben über die Schleife hinweg, werden darin aber nicht gebraucht
+    const char* quelle =
+        "Druck || (n | G64; p | G64) -> G64\n"
+        "{\n"
+        "    a1 |= p *% 3. a2 |= p *% 5. a3 |= p *% 7. a4 |= p *% 9. a5 |= p *% 11. a6 |= p *% 13.\n"
+        "    b1 |= p *% 15. b2 |= p *% 17. b3 |= p *% 19. b4 |= p *% 21. b5 |= p *% 23. b6 |= p *% 25.\n"
+        "    s | G64 = 0.\n"
+        "    i | G64 = 0.\n"
+        "    solange i < n { s = s *% 3 +% i. i = i +% 1. }\n"
+        "    ergo s -% a1 -% a2 -% a3 -% a4 -% a5 -% a6 -% b1 -% b2 -% b3 -% b4 -% b5 -% b6.\n"
+        "}\n"
+        "Ausführen || () -> G32 { ergo G32(Druck(10; 2) % 100). }\n";
+    SPF_ir_modul_t* modul = qs_x64_text_zu_ir(
+        &sp, schöpfer->bs, bis_text("tiefe_test.sss"), bis_text((char*)quelle),
+        SPF_SICHERHEIT_RELEASE_SCHNELL, SPF_OPT_STUFE_O1);
+    TEST_ANNAHME_IST_NICHT_NULL(modul, "IR-Modul für das Auslagern fehlgeschlagen");
+    SPF_ir_routine_t* r = spf_ir_routine_suchen(modul, bis_text("Druck"));
+    TEST_ANNAHME_IST_NICHT_NULL(r, "Routine Druck nicht gefunden");
+    const SPF_x64_auswahl_t* aw = spf_x64_auswahl_berechnen(&sp, modul, r, true);
+    for (g32 z = 0; z < 2; ++z)
+    {
+        SPF_x64_regalloc_t* ra = spf_x64_regalloc_erstellen(&sp);
+        spf_x64_regalloc_berechnen(&sp, ra, r, aw, z == 0 ? SPF_X64_ZIEL_WIN64 : SPF_X64_ZIEL_SYSV);
+        TEST_ANNAHME(ra->spill_anzahl > 0, "Der Registerdruck muss zum Auslagern zwingen");
+        g32 in_schleifen = 0;
+        for (n64 bi = 0; bi < bis_sf_anzahl(&r->blöcke); ++bi)
+        {
+            SPF_ir_block_t* b = bis_sf_element(&r->blöcke, bi);
+            for (n64 k = 0; aw->schleifentiefe[bi] > 0 && k < bis_sf_anzahl(&b->parameter); ++k)
+            {
+                TEST_ANNAHME_GL_G32(SPF_X64_ORT_GPR, (g32)ra->orte[bis_sf_wert(&b->parameter, k)].art,
+                    "Schleifenwerte behalten ihr Register");
+                in_schleifen += 1;
+            }
+        }
+        TEST_ANNAHME(in_schleifen >= 2, "Die Schleife muss zwei Werte führen");
+        w32 neu_belegt = false;
+        for (g32 v = 0; v < ra->wert_anzahl; ++v)
+        {
+            neu_belegt |= ra->orte[v].art == SPF_X64_ORT_GPR &&
+                          (ra->orte[v].reg == SPF_X64_RCX || ra->orte[v].reg == SPF_X64_RDX);
+        }
+        TEST_ANNAHME(neu_belegt, "RCX und RDX tragen Werte, wenn kein Befehl sie braucht");
     }
 
     bis_speicher_arena_zerstören(&sp);
@@ -1580,6 +1768,84 @@ x64_prüfer_d32_genauigkeit_prüfen(SPF_schöpfer_t* schöpfer, X64_Prüfer* pr�
             qs_x64_nativ_bauen_und_ausführen(&sp, &schöpfer->bs, modul, exe, &nat_code, nat_str, (g64)sizeof(nat_str)),
             "Natives Bauen/Ausführen fehlgeschlagen");
         TEST_ANNAHME_GL_G32(42, nat_code, "Nativ rechnet D32 nicht in einfacher Genauigkeit");
+    }
+
+    bis_speicher_arena_zerstören(&sp);
+    return prüfung_ergebnis_erfolg();
+}
+
+// Werte leben neben Befehlen, die RCX oder RDX überschreiben (x64_überschreibt in x64_regalloc.c); dazu Verbunde
+// im Rahmen, die nur teilweise beschrieben werden, und `{}` für einen einfachen Typ
+Prüfung_Ergebnis
+x64_prüfer_feste_register_prüfen(SPF_schöpfer_t* schöpfer, X64_Prüfer* prüfer)
+{
+    (void)prüfer;
+    BIS_speicher_t sp = bis_speicher_arena(BIS_SPEICHER_MERKMAL_0);
+    const char* quelle =
+        "Verbund || schablone { a | G64. b | N32. c | N16. d | N8. }\n"
+        "Schiebe || (a | G64; w | G64; c | G64) -> G64 { x |= a <| w. y |= c |> w. ergo x +% y +% a *% c +% w. }\n"
+        "Teile || (a | G64; b | G64; c | G64) -> G64 { q |= a : b. r |= c % b. ergo q *% 1000 +% r +% a -% b -% c. }\n"
+        "Schmal || (a | N8; b | N8; c | N64; d | N64) -> G64 { x |= a * b. y |= c * d. ergo G64(x) +% G64(y) +% G64(a) +% G64(d). }\n"
+        "Breit || (a | G64; b | G64; c | G64) -> G64 { x |= G128(a) * G128(b) + G128(c). ergo G64(x % 1000003) +% a -% b +% c. }\n"
+        "Kopie || (a | G64; b | G64; c | G64) -> G64\n"
+        "{\n"
+        "    v | Verbund = { /a = a; /d = 9 }.\n"
+        "    w |= v.\n"
+        "    w/a = b.\n"
+        "    ergo v/a +% w/a *% 3 +% G64(w/b) +% G64(w/c) *% 7 +% G64(w/d) +% c.\n"
+        "}\n"
+        "Leer || (?T | typ) -> T { x | T = {}. ergo x. }\n"
+        "Einfach || (a | D32; b | D32; n | G64) -> G64\n"
+        "{\n"
+        "    s | D32 = a.\n"
+        "    für i | 0..4 { s = s * b + 0,1. wenn s > 100,0 { s = -s : 3,0. } }\n"
+        "    ergo G64(s * 1000,0) +% n.\n"
+        "}\n"
+        "Ausführen || () -> G32\n"
+        "{\n"
+        "    #ausgabe Schiebe(5; 7; -900).\n"
+        "    #ausgabe Teile(-1000; 7; 50).\n"
+        "    #ausgabe Schmal(12; 20; 5000000000; 3).\n"
+        "    #ausgabe Breit(-123456789012; 987654321; 5).\n"
+        "    #ausgabe Kopie(1; 2; 3).\n"
+        "    #ausgabe Leer(G32).\n"
+        "    #ausgabe Leer(D32).\n"
+        "    #ausgabe Einfach(3,3; 4,7; 1).\n"
+        "    ergo 0.\n"
+        "}\n";
+    SPF_opt_stufe_e stufen[2] = { SPF_OPT_STUFE_O0, SPF_OPT_STUFE_O2 };
+    for (g32 si = 0; si < 2; ++si)
+    {
+        SPF_ir_modul_t* modul = qs_x64_text_zu_ir(
+            &sp, schöpfer->bs, bis_text("e2e_feste_register.sss"), bis_text((char*)quelle),
+            SPF_SICHERHEIT_DEBUG, stufen[si]);
+        TEST_ANNAHME_IST_NICHT_NULL(modul, "IR fehlgeschlagen");
+        SPF_backend_t vm = spf_vm_backend();
+        void* vm_prog = vm.Übersetzen(&sp, modul, NULL);
+        TEST_ANNAHME_IST_NICHT_NULL(vm_prog, "VM-Übersetzung fehlgeschlagen");
+        SPF_ausgabe_puffer_t vm_buf;
+        bis_sf_init(&vm_buf);
+        SPF_backend_optionen_t opt = { .ausgabe = NULL, .ausgabe_puffer = &vm_buf };
+        SPF_backend_ergebnis_t vm_erg = vm.Ausführen(&sp, vm_prog, bis_text("Ausführen"), opt);
+        TEST_ANNAHME(vm_erg.erfolgreich, "VM-Ausführung fehlgeschlagen");
+        char vm_str[1024];
+        n64 vn = bis_sf_anzahl(&vm_buf);
+        for (n64 i = 0; i < vn && i < sizeof(vm_str) - 1; ++i) vm_str[i] = bis_sf_wert(&vm_buf, i);
+        vm_str[vn < sizeof(vm_str) ? vn : sizeof(vm_str) - 1] = '\0';
+
+        g32 nat_code = -1;
+        char nat_str[1024];
+#if defined(_WIN32) || defined(WIN32)
+        const char* exe = "e/qs_x64_feste_register.exe";
+#else
+        const char* exe = "e/qs_x64_feste_register";
+#endif
+        TEST_ANNAHME(
+            qs_x64_nativ_bauen_und_ausführen(&sp, &schöpfer->bs, modul, exe, &nat_code, nat_str, (g64)sizeof(nat_str)),
+            "Natives Bauen/Ausführen fehlgeschlagen");
+        TEST_ANNAHME_GL_G32(0, nat_code, "Natives Programm muss 0 liefern");
+        TEST_ANNAHME_TXTGL(vm_str, nat_str, "Nativ und VM müssen dasselbe ausgeben");
+        TEST_ANNAHME(strstr(nat_str, "\n0\n0,0\n") != NULL, "»{}« für einen einfachen Typ ist 0");
     }
 
     bis_speicher_arena_zerstören(&sp);

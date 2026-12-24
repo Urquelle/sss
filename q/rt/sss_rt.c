@@ -787,6 +787,7 @@ static SRWLOCK sss_faden_sperre = SRWLOCK_INIT;
 #define SSS_FADEN_ENTSPERREN() ReleaseSRWLockExclusive(&sss_faden_sperre)
 #else
 #include <pthread.h>
+#include <sys/resource.h>
 typedef pthread_t sss_faden_os_kennung_t;
 static pthread_mutex_t sss_faden_sperre = PTHREAD_MUTEX_INITIALIZER;
 #define SSS_FADEN_SPERREN()    pthread_mutex_lock(&sss_faden_sperre)
@@ -878,11 +879,12 @@ sss_faden_einstieg(void* argument)
 }
 #endif
 
-// Der Systemstapel nimmt Registerablagen und C-Aufrufe auf und braucht eine Untergrenze
+// Der Systemstapel nimmt die Rahmen mit den lokalen Verbunden auf, dazu C-Aufrufe
 static int
 sss_faden_erzeugen(sss_faden_t* faden, uint64_t größe)
 {
-    uint64_t system = größe < 256 * 1024 ? 256 * 1024 : größe;
+    uint64_t system = größe + (größe < 256 * 1024 ? 256 * 1024 : größe);
+    if (system > 0x7FFFFFFFu && größe <= 0x7FFFFFFFu) system = 0x7FFF0000u;
 #if defined(_WIN32) || defined(WIN32)
     if (system > 0x7FFFFFFFu) return 0;
     faden->os_kennung = _beginthreadex(NULL, (unsigned)system, sss_faden_einstieg, faden,
@@ -1336,11 +1338,28 @@ DllMain(HINSTANCE instanz, DWORD grund, LPVOID reserviert)
 #if !defined(SSS_RT_BIBLIOTHEK)
 extern int64_t sss_einstieg(void);
 
+// Lokale Verbunde liegen auf dem Systemstapel statt in der Arena. Unter Windows reserviert der Verknüpfer mehr
+// (x64_verknüpfen_kern); Linux lässt den Stapel des Hauptfadens bis zur weichen Grenze wachsen, auch zur Laufzeit
+static void
+sss_stapel_erweitern(void)
+{
+#if defined(__linux__)
+    struct rlimit grenze;
+    if (getrlimit(RLIMIT_STACK, &grenze) == 0 && grenze.rlim_cur != RLIM_INFINITY)
+    {
+        rlim_t neu = grenze.rlim_cur + 16 * 1024 * 1024;
+        grenze.rlim_cur = grenze.rlim_max != RLIM_INFINITY && neu > grenze.rlim_max ? grenze.rlim_max : neu;
+        setrlimit(RLIMIT_STACK, &grenze);
+    }
+#endif
+}
+
 int
 main(int argc, char** argv)
 {
     (void)argc;
     (void)argv;
+    sss_stapel_erweitern();
     int64_t erg = sss_einstieg();
     sss_faden_abschluss(erg);
     fflush(stdout);

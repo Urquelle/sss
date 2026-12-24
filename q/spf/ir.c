@@ -785,6 +785,87 @@ spf_ir_prüf_fehler(BIS_speicher_t* speicher, SPF_diagnostik_t* diagnostik, cons
     spf_diagnostik_melden_fehler(speicher, diagnostik, spf_spanne(), fehler);
 }
 
+// Ein D32 steht im x64-Backend anders im Register als ein D64. Wo ein Befehl eine Kommazahl erwartet, muss der
+// Operand darum genau diesen Typ haben; dazwischen steht immer WANDELN
+static w32
+ir_komma_passt(const SPF_ir_routine_t* r, g32 wert, SPF_ir_typ_e typ)
+{
+    if (wert < 0 || (n64)wert >= bis_sf_anzahl(&r->wert_typen))
+    {
+        return true;
+    }
+    SPF_ir_typ_e hat = bis_sf_wert(&r->wert_typen, (n64)wert);
+    return hat == typ || (hat != SPF_IR_TYP_D32 && typ != SPF_IR_TYP_D32);
+}
+
+static w32
+ir_kommazahlen_passen(const SPF_ir_modul_t* modul, const SPF_ir_routine_t* r, const SPF_ir_anweisung_t* a)
+{
+    if (!ir_komma_passt(r, a->ziel, a->typ) && !(a->op >= SPF_IR_OP_GLEICH && a->op <= SPF_IR_OP_GRÖSSER_GLEICH))
+    {
+        return false;
+    }
+    switch (a->op)
+    {
+        case SPF_IR_OP_ADD:
+        case SPF_IR_OP_SUB:
+        case SPF_IR_OP_MUL:
+        case SPF_IR_OP_DIV:
+        case SPF_IR_OP_ADD_UMBRUCH:
+        case SPF_IR_OP_SUB_UMBRUCH:
+        case SPF_IR_OP_MUL_UMBRUCH:
+        case SPF_IR_OP_MATHE:
+            return ir_komma_passt(r, a->op1, a->typ) && ir_komma_passt(r, a->op2, a->typ);
+        case SPF_IR_OP_NEG:
+        case SPF_IR_OP_KOPIE:
+        case SPF_IR_OP_AUSGABE:
+            return ir_komma_passt(r, a->op1, a->typ);
+        case SPF_IR_OP_WANDELN:
+            return ir_komma_passt(r, a->op1, (SPF_ir_typ_e)a->ganz_wert);
+        case SPF_IR_OP_SPEICHERN:
+            return ir_komma_passt(r, a->op2, a->typ);
+        case SPF_IR_OP_GLEICH:
+        case SPF_IR_OP_UNGLEICH:
+        case SPF_IR_OP_KLEINER:
+        case SPF_IR_OP_KLEINER_GLEICH:
+        case SPF_IR_OP_GRÖSSER:
+        case SPF_IR_OP_GRÖSSER_GLEICH:
+            return a->op1 < 0 || (n64)a->op1 >= bis_sf_anzahl(&r->wert_typen) ||
+                   ir_komma_passt(r, a->op2, bis_sf_wert(&r->wert_typen, (n64)a->op1));
+        case SPF_IR_OP_AUFRUF:
+        {
+            if (a->ganz_wert < 0 || (n64)a->ganz_wert >= bis_sf_anzahl(&modul->routinen))
+            {
+                return true;
+            }
+            const SPF_ir_routine_t* ziel = bis_sf_element(&modul->routinen, (n64)a->ganz_wert);
+            for (g32 k = 0; k < a->arg_anzahl && (n64)k < bis_sf_anzahl(&ziel->parameter_typen) &&
+                            (n64)(a->arg_start + k) < bis_sf_anzahl(&r->aufruf_argumente); ++k)
+            {
+                if (!ir_komma_passt(r, bis_sf_wert(&r->aufruf_argumente, (n64)(a->arg_start + k)),
+                        bis_sf_wert(&ziel->parameter_typen, (n64)k)))
+                {
+                    return false;
+                }
+            }
+            return a->ziel == SPF_IR_WERT_UNGÜLTIG || ir_komma_passt(r, a->ziel, ziel->rückgabe_typ);
+        }
+        case SPF_IR_OP_RÜCKGABE:
+            for (g32 k = 0; k < a->arg_anzahl && (n64)k < bis_sf_anzahl(&r->rückgabe_typen) &&
+                            (n64)(a->arg_start + k) < bis_sf_anzahl(&r->aufruf_argumente); ++k)
+            {
+                if (!ir_komma_passt(r, bis_sf_wert(&r->aufruf_argumente, (n64)(a->arg_start + k)),
+                        bis_sf_wert(&r->rückgabe_typen, (n64)k)))
+                {
+                    return false;
+                }
+            }
+            return a->arg_anzahl > 0 || ir_komma_passt(r, a->op1, r->rückgabe_typ);
+        default:
+            return true;
+    }
+}
+
 w32
 spf_ir_modul_prüfen(
     BIS_speicher_t* speicher,
@@ -908,6 +989,12 @@ spf_ir_modul_prüfen(
                 if (a->op2 != SPF_IR_WERT_UNGÜLTIG && (a->op2 < 0 || a->op2 >= wert_anzahl))
                 {
                     spf_ir_prüf_fehler(speicher, diagnostik, "IR-Verifier: Operand op2 außerhalb des gültigen Bereichs");
+                    ok = false;
+                }
+
+                if (!ir_kommazahlen_passen(modul, r, a))
+                {
+                    spf_ir_prüf_fehler(speicher, diagnostik, "IR-Verifier: D32 und D64 ohne WANDELN gemischt");
                     ok = false;
                 }
 

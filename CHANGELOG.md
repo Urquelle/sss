@@ -7,10 +7,17 @@ Das Format orientiert sich an [Keep a Changelog](https://keepachangelog.com/de/1
 ## [Unveröffentlicht]
 
 ### Geändert
+- **Schnellere native Programme, zweiter Teil (`sss-0km5`, x86-64-Backend):** Rechnen mit `D32` läuft nativ gut doppelt so schnell, Routinen mit lokalen Schablonen, die ihre Adresse weitergeben, etwa 1,5-mal und Sortierschleifen etwa 1,2-mal. Reine Ganzzahlrechnung und Rekursion wie `Fibonacci` bleiben gleich schnell. Programme werden um etwa 8 KB kleiner.
+  - Lokale Verbunde liegen bis 4 KiB je Routine in ihrem Rahmen statt in der Arena und werden nur genullt, wenn jemand die Nullen sehen könnte. Größere und solche in Schleifen kommen weiter aus der Arena. Der Systemstapel ist dafür größer: Unter Windows reicht tiefe Rekursion etwa doppelt so weit wie vorher, unter Linux mindestens so weit wie bisher.
+  - `D32` steht als `float` im Register. Die Ergebnisse sind dieselben wie in der VM.
+  - Ausgelagert wird, was selten gebraucht wird, nicht mehr, was am längsten lebt: Werte einer Schleife behalten ihr Register. `RCX` und `RDX` tragen jetzt auch Werte, Argumente entstehen darum oft gleich an ihrem Platz.
+  - Sprünge über kurze Strecken brauchen zwei Bytes statt fünf oder sechs.
+  - Beispiel `d/beispiel_backend_register.sss`.
 - **Schnellerer Ersteller, halber Speicher (`sss-p9xa`):** Der Optimierer verschmilzt Blockketten jetzt in einem Durchgang und kopiert dabei keine Blöcke mehr; Symbole des Moduls findet der Senker über eine Streutabelle. Ein Programm mit Wieland braucht zum Übersetzen etwa halb so viel Zeit und Speicher wie vorher, der erzeugte Code ist gleich.
 - **CI in Minuten statt Stunden (`sss-p9xa`):** Die Testsuite läuft optimiert gebaut und auf mehrere Rechner verteilt. Neu dafür: `e/qs --teil 1/4` sowie `optimiert` und `nur-sss` für `s\c.bat` und `s/c.sh`, die Ersteller und Testsuite jetzt zugleich bauen. Release-Fassungen durchlaufen dieselben Prüfungen wie die CI.
 
 ### Behoben
+- **`{}` für einfache Typen (`sss-0km5`):** `x | G32 = {}` und in generischen Routinen `x | T = {}` lieferten eine Speicheradresse statt 0, in der VM wie nativ. Der IR-Prüfer lehnt außerdem ab, wenn `D32` und `D64` ohne Umwandlung zusammentreffen.
 - **Generik: Schranke mit Vertragsargument (`sss-ycvk`):** `M || (l | *?U | Lesbar[G32])` fand die Methode, kannte aber das `T` des Vertrags nicht (`E0026`, `E0041`) oder verwechselte es mit einem gleichnamigen Parameter der Routine (`E0016`). Typnamen in Methoden und Konstanten eines Vertrags gelten jetzt überall dort, wo der Vertrag steht, auch wenn er aus einem anderen Modul kommt. Beispiel `d/beispiel_schranke_vertragsargument.sss`.
 - **Schrift: Glyphen nehmen einer festen Arena nicht mehr die letzten Bytes (`sss-gvve`):** Fehlte Platz für eine neue Atlasseite, blieb bei jedem Versuch ein Stück Speicher liegen, bis eine Liste des Programms mit »Sammlung: kein Speicher« abbrach. `Schriftatlas` meldet jetzt `KeinSpeicher`, solange noch 16 KiB (`SCHRIFT_ATLAS_RESERVE`) frei sind; gescheiterte Versuche kosten nichts mehr.
   - `Arenawirt` und `Flexarenawirt` nehmen mit `Freigeben` ihre oberste Anforderung zurück, wie es `Pufferwirt` schon tat.

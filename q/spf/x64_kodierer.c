@@ -109,6 +109,7 @@ spf_x64_kodierer_init(BIS_speicher_t* speicher, SPF_x64_kodierer_t* kod)
     bis_sf_init(&kod->reloks);
     bis_sf_init(&kod->marken_versätze);
     bis_sf_init(&kod->marken_fixups);
+    bis_sf_init(&kod->kürzungen);
 }
 
 n32
@@ -143,6 +144,7 @@ spf_x64_kod_marken_zurücksetzen(SPF_x64_kodierer_t* kod)
     }
     bis_sf_leeren(&kod->marken_versätze);
     bis_sf_leeren(&kod->marken_fixups);
+    bis_sf_leeren(&kod->kürzungen);
 }
 
 g32
@@ -184,6 +186,16 @@ spf_x64_kod_marken_auflösen(SPF_x64_kodierer_t* kod)
         {
             return false;
         }
+        if (f.kurz)
+        {
+            g32 rel8 = ziel - (g32)(f.patch_versatz + 1);
+            if (rel8 < -128 || rel8 > 127)
+            {
+                return false;
+            }
+            *bis_sf_element(&kod->bytes, (n64)f.patch_versatz) = (n8)(g8)rel8;
+            continue;
+        }
         g32 rel = ziel - (g32)(f.patch_versatz + 4);
         n32 u = (n32)rel;
         *bis_sf_element(&kod->bytes, (n64)f.patch_versatz + 0) = (n8)(u & 0xFFU);
@@ -192,6 +204,136 @@ spf_x64_kod_marken_auflösen(SPF_x64_kodierer_t* kod)
         *bis_sf_element(&kod->bytes, (n64)f.patch_versatz + 3) = (n8)((u >> 24) & 0xFFU);
     }
     return true;
+}
+
+// Letzte Kürzung mit `ab` <= stelle; davor fällt nichts weg
+n32
+spf_x64_kod_neue_stelle(const SPF_x64_kodierer_t* kod, n32 alte)
+{
+    n64 unten = 0;
+    n64 oben = bis_sf_anzahl(&kod->kürzungen);
+    while (unten < oben)
+    {
+        n64 mitte = (unten + oben) / 2;
+        if (bis_sf_element(&kod->kürzungen, mitte)->ab <= alte) unten = mitte + 1;
+        else oben = mitte;
+    }
+    return unten == 0 ? alte : alte - bis_sf_element(&kod->kürzungen, unten - 1)->gespart;
+}
+
+// Bytes vor dem Abstand eines Sprungs: 1 bei JMP (E9), 2 bei Jcc (0F 8x), 0 bei LEA
+static n32
+x64_sprung_kopf(const SPF_x64_kodierer_t* kod, n32 patch_versatz)
+{
+    n8 davor = bis_sf_wert(&kod->bytes, (n64)patch_versatz - 1);
+    return davor == 0xE9 ? 1 : (davor & 0xF0) == 0x80 ? 2 : 0;
+}
+
+void
+spf_x64_kod_sprünge_kürzen(SPF_x64_kodierer_t* kod)
+{
+    n64 anzahl = bis_sf_anzahl(&kod->marken_fixups);
+    bis_sf_leeren(&kod->kürzungen);
+
+    // Jeder verkürzte Sprung bringt andere näher an ihr Ziel, darum so oft, bis nichts mehr dazukommt.
+    // Die Einträge stehen in der Reihenfolge des Codes
+    for (w32 geändert = true; geändert;)
+    {
+        geändert = false;
+        for (n64 i = 0; i < anzahl; ++i)
+        {
+            SPF_x64_marke_fixup_t* f = bis_sf_element(&kod->marken_fixups, i);
+            n32 kopf = f->kurz ? 0 : x64_sprung_kopf(kod, f->patch_versatz);
+            g32 ziel = f->marke_id >= 0 && (n64)f->marke_id < bis_sf_anzahl(&kod->marken_versätze)
+                ? bis_sf_wert(&kod->marken_versätze, (n64)f->marke_id) : -1;
+            if (kopf == 0 || ziel < 0)
+            {
+                continue;
+            }
+            g32 von = (g32)spf_x64_kod_neue_stelle(kod, f->patch_versatz + 4);
+            g32 abstand = (g32)spf_x64_kod_neue_stelle(kod, (n32)ziel) - von;
+            // Nach hinten zählt der eigene Sprung mit: Er endet dann um seine Kürzung früher
+            if (abstand < 0) abstand += (g32)kopf + 2;
+            if (abstand >= -128 && abstand <= 127)
+            {
+                f->kurz = true;
+                geändert = true;
+            }
+        }
+        if (!geändert)
+        {
+            break;
+        }
+        n32 gespart = 0;
+        bis_sf_leeren(&kod->kürzungen);
+        for (n64 i = 0; i < anzahl; ++i)
+        {
+            const SPF_x64_marke_fixup_t* f = bis_sf_element(&kod->marken_fixups, i);
+            if (f->kurz)
+            {
+                gespart += x64_sprung_kopf(kod, f->patch_versatz) + 2; // 5 oder 6 Bytes werden 2
+                bis_sf_hinzufügen(kod->speicher, &kod->kürzungen,
+                    ((SPF_x64_kürzung_t){ .ab = f->patch_versatz + 4, .gespart = gespart }));
+            }
+        }
+    }
+    if (bis_sf_anzahl(&kod->kürzungen) == 0)
+    {
+        return;
+    }
+
+    n32 ende = spf_x64_kod_position(kod);
+    n32 erste = bis_sf_element(&kod->kürzungen, 0)->ab;
+    n32 schreiben = 0;
+    n32 lesen = 0;
+    for (n64 i = 0; i < anzahl; ++i)
+    {
+        SPF_x64_marke_fixup_t* f = bis_sf_element(&kod->marken_fixups, i);
+        n32 alt = f->patch_versatz;
+        if (!f->kurz)
+        {
+            f->patch_versatz = spf_x64_kod_neue_stelle(kod, alt);
+            continue;
+        }
+        n32 kopf = x64_sprung_kopf(kod, alt);
+        n8 befehl = kopf == 1 ? 0xEB : (n8)(0x70 | (bis_sf_wert(&kod->bytes, (n64)alt - 1) & 0x0F));
+        if (lesen == 0)
+        {
+            schreiben = alt - kopf;
+            lesen = schreiben;
+        }
+        for (; lesen < alt - kopf; ++lesen, ++schreiben)
+        {
+            *bis_sf_element(&kod->bytes, (n64)schreiben) = bis_sf_wert(&kod->bytes, (n64)lesen);
+        }
+        *bis_sf_element(&kod->bytes, (n64)schreiben) = befehl;
+        f->patch_versatz = schreiben + 1;
+        schreiben += 2;
+        lesen = alt + 4;
+    }
+    for (; lesen < ende; ++lesen, ++schreiben)
+    {
+        *bis_sf_element(&kod->bytes, (n64)schreiben) = bis_sf_wert(&kod->bytes, (n64)lesen);
+    }
+    for (; schreiben < ende; ++schreiben)
+    {
+        bis_sf_entfernen_ende(&kod->bytes);
+    }
+
+    for (n64 i = 0; i < bis_sf_anzahl(&kod->marken_versätze); ++i)
+    {
+        g32* m = bis_sf_element(&kod->marken_versätze, i);
+        *m = *m < 0 ? *m : (g32)spf_x64_kod_neue_stelle(kod, (n32)*m);
+    }
+    for (n64 i = bis_sf_anzahl(&kod->reloks); i-- > 0;)
+    {
+        SPF_x64_relok_t* r = bis_sf_element(&kod->reloks, i);
+        if (r->versatz < erste)
+        {
+            break; // ab hier frühere Stellen
+        }
+        r->versatz = spf_x64_kod_neue_stelle(kod, r->versatz);
+    }
 }
 
 void
@@ -1046,6 +1188,16 @@ spf_x64_cvttsd2si_rx(SPF_x64_kodierer_t* kod, SPF_x64_reg_e dst, SPF_x64_xmm_e s
     x64_modrm_rr(kod, (g32)dst, (g32)src);
 }
 
+void
+spf_x64_cvttss2si_rx(SPF_x64_kodierer_t* kod, SPF_x64_reg_e dst, SPF_x64_xmm_e src)
+{
+    x64_u8(kod, 0xF3);
+    x64_rex(kod, true, (g32)dst, 0, (g32)src, false);
+    x64_u8(kod, 0x0F);
+    x64_u8(kod, 0x2C);
+    x64_modrm_rr(kod, (g32)dst, (g32)src);
+}
+
 // --- Vom JIT der VM gebraucht (vm_jit.c) ---
 
 void
@@ -1368,7 +1520,10 @@ spf_x64_idiv_r32(SPF_x64_kodierer_t* kod, SPF_x64_reg_e divisor)
 static void
 x64_sse_kopf(SPF_x64_kodierer_t* kod, SPF_x64_sse_e op, g32 reg, g32 rm)
 {
-    x64_u8(kod, (n8)((n32)op >> 8));
+    if ((n32)op >> 8 != 0)
+    {
+        x64_u8(kod, (n8)((n32)op >> 8));
+    }
     x64_rex(kod, false, reg, 0, rm, false);
     x64_u8(kod, 0x0F);
     x64_u8(kod, (n8)((n32)op & 0xFFU));

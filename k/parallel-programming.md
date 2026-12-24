@@ -26,6 +26,7 @@ Parallel/Warten(&faden).
 - `Starten` takes a routine of type `(*T)` and exactly one `*T`. There is no return value; the thread writes results into its data.
 - The caller is responsible for the data living long enough.
 - Optional stack size in bytes, default **1 MiB** per thread. The main thread keeps 16 MiB.
+- Native programs keep small local values in the frame of their routine, up to 4 KiB per routine; only larger ones and those created in loops come from the arena. The system stack is therefore as large as the arena plus what it had before (`sss_faden_erzeugen`, `sss_stapel_erweitern`, linker option `/STACK`).
 - Result: `(faden; fehler | FadenFehler)`. The handle type is `Parallel/Faden`.
 
 ### 2.2 Lifecycle

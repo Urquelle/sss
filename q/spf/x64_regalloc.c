@@ -21,7 +21,13 @@ struct SPF_x64_intervall_t
     g32 partner[4];     // Werte, deren Register eine Kopie spart (Kopien-Verschmelzung), sonst -1
     g32 vertreter;      // der Blockparameter, in dessen Lücke er liegt und dessen Ort er teilt, sonst er selbst
     g32 nächster_gast;  // Liste der Werte, die sich einen Vertreter teilen, sonst -1
+    d32 gewicht;        // geschätzte Zugriffe je Aufruf der Routine; so viel kostet es, ihn auszulagern
+    n32 verboten;       // Maske der Register, die ein Befehl während seiner Lebenszeit überschreibt
 };
+
+// RCX und RDX tragen kurze Werte und Argumente, sind aber für manche Befehle fest vorgeschrieben
+#define X64_BIT_RCX (1U << SPF_X64_RCX)
+#define X64_BIT_RDX (1U << SPF_X64_RDX)
 
 // 128-Bit-Operationen, die über die Laufzeit gehen
 static w32
@@ -50,7 +56,7 @@ x64_128_ruft_auf(const SPF_ir_anweisung_t* ia)
 }
 
 static w32
-x64_anweisung_ruft_auf(const SPF_ir_anweisung_t* ia)
+x64_anweisung_ruft_auf(const SPF_x64_auswahl_t* aw, const SPF_ir_anweisung_t* ia)
 {
     if (x64_128_ruft_auf(ia))
     {
@@ -61,7 +67,6 @@ x64_anweisung_ruft_auf(const SPF_ir_anweisung_t* ia)
     {
         case SPF_IR_OP_AUFRUF:
         case SPF_IR_OP_AUFRUF_INDIREKT:
-        case SPF_IR_OP_ALLOKA:
         case SPF_IR_OP_SPEICHER_KOPIEREN:
         case SPF_IR_OP_SPEICHER_SETZEN:
         case SPF_IR_OP_SPEICHER_VERGLEICHEN:
@@ -77,6 +82,8 @@ x64_anweisung_ruft_auf(const SPF_ir_anweisung_t* ia)
         case SPF_IR_OP_PANIK:
             return true;
 
+        case SPF_IR_OP_ALLOKA:
+            return ia->ziel < 0 || ia->ziel >= aw->wert_anzahl || aw->alloka_versatz[ia->ziel] < 0;
         case SPF_IR_OP_KOPIEREN:
             return ia->ganz_wert > SPF_X64_KOPIEREN_DIREKT;
         case SPF_IR_OP_NULLEN:
@@ -90,6 +97,62 @@ x64_anweisung_ruft_auf(const SPF_ir_anweisung_t* ia)
 
         default:
             return false;
+    }
+}
+
+static w32
+x64_wert_ist_128(const SPF_x64_auswahl_t* aw, g32 wert)
+{
+    return wert >= 0 && (n64)wert < bis_sf_anzahl(&aw->routine->wert_typen) &&
+           spf_ir_typ_ist_128(bis_sf_wert(&aw->routine->wert_typen, (n64)wert));
+}
+
+// Welche von RCX und RDX der Code der Anweisung (x64.c) als Hilfsregister überschreibt. Werte, die dabei leben,
+// auch seine Operanden und sein Ergebnis, dürfen dort nicht stehen. Aufrufe gehören nicht dazu: Sie lesen ihre
+// Operanden vorher, und was sie überlebt, steht ohnehin in keinem flüchtigen Register. Alle übrigen Befehle
+// kommen mit RAX, R10 und R11 aus, die nie vergeben werden
+static n32
+x64_überschreibt(const SPF_x64_auswahl_t* aw, const SPF_ir_anweisung_t* ia)
+{
+    n32 beide = X64_BIT_RCX | X64_BIT_RDX;
+    if (ia->op == SPF_IR_OP_AUFRUF || ia->op == SPF_IR_OP_AUFRUF_INDIREKT || spf_ir_op_ist_terminator(ia->op))
+    {
+        return 0;
+    }
+    if (spf_ir_typ_ist_128(ia->typ) || x64_wert_ist_128(aw, ia->op1) || x64_wert_ist_128(aw, ia->op2) ||
+        x64_wert_ist_128(aw, ia->ziel))
+    {
+        return beide;
+    }
+    switch (ia->op)
+    {
+        case SPF_IR_OP_ADD:
+        case SPF_IR_OP_SUB:
+        case SPF_IR_OP_MUL:
+            // Prüfung auf Überlauf in der Breite des Typs
+            return spf_ir_typ_ist_ganzzahl(ia->typ) && (spf_ir_typ_byte_größe(ia->typ) < 4 ||
+                (ia->op == SPF_IR_OP_MUL && spf_ir_typ_ist_vorzeichenlos(ia->typ))) ? beide : 0;
+        case SPF_IR_OP_DIV:
+        case SPF_IR_OP_MOD:
+            return spf_ir_typ_ist_dezimal(ia->typ) ? 0 : X64_BIT_RDX;
+        case SPF_IR_OP_SCHIEBEN_LINKS:
+        case SPF_IR_OP_SCHIEBEN_RECHTS:
+        {
+            g64 weite = 0;
+            return spf_x64_auswahl_konstante(aw, ia->op2, &weite) ? 0 : X64_BIT_RCX;
+        }
+        case SPF_IR_OP_KOPIEREN:
+        {
+            // Hinter den 16-Byte-Stücken bleiben höchstens 15 Bytes, je gesetztes Bit ein Stück: R10, RCX, RDX, RAX
+            g32 stücke = 0;
+            for (g64 rest = ia->ganz_wert & 15; rest > 0; rest >>= 1)
+            {
+                stücke += (g32)(rest & 1);
+            }
+            return ia->ganz_wert > SPF_X64_KOPIEREN_DIREKT || stücke < 2 ? 0 : stücke == 2 ? X64_BIT_RCX : beide;
+        }
+        default:
+            return 0;
     }
 }
 
@@ -137,6 +200,7 @@ typedef struct X64_nutzung_kontext_t
     n64* b_use;
     const n64* b_def;
     g32 punkt;
+    d32 häufigkeit;
 } X64_nutzung_kontext_t;
 
 static void
@@ -148,6 +212,7 @@ x64_benutzung_markieren(void* kontext, g32 wert_id)
         x64_bit_setzen(k->b_use, wert_id);
     }
     x64_intervall_erweitern(&k->intervalle[wert_id], k->punkt);
+    k->intervalle[wert_id].gewicht += k->häufigkeit;
 }
 
 static void
@@ -436,6 +501,7 @@ x64_argumente_verschmelzen(
         w->vertreter = param;
         w->nächster_gast = p->nächster_gast;
         p->nächster_gast = wert;
+        p->gewicht += w->gewicht;
         x64_intervall_erweitern(p, w->ende);
     }
 }
@@ -477,7 +543,7 @@ x64_wunsch_register(
     for (g32 i = -1; i < 4; ++i)
     {
         g32 reg = i < 0 ? cur->wunsch_reg : cur->partner[i] >= 0 ? alle[alle[cur->partner[i]].vertreter].reg : -1;
-        if (reg < 0 || reg >= 16 || belegt[reg])
+        if (reg < 0 || reg >= 16 || belegt[reg] || (cur->verboten & (1U << (n32)reg)) != 0)
         {
             continue;
         }
@@ -552,7 +618,7 @@ x64_linear_scan_klasse(
             g32 gefunden = 0;
             for (g32 k = 0; !cur->überlebt_aufruf && k < caller_anzahl && gefunden < 2; ++k)
             {
-                if (!belegt[caller_regs[k]]) paar[gefunden++] = caller_regs[k];
+                if (!belegt[caller_regs[k]] && (cur->verboten & (1U << (n32)caller_regs[k])) == 0) paar[gefunden++] = caller_regs[k];
             }
             for (g32 k = 0; k < callee_anzahl && gefunden < 2; ++k)
             {
@@ -580,7 +646,7 @@ x64_linear_scan_klasse(
         {
             for (g32 k = 0; k < caller_anzahl; ++k)
             {
-                if (!belegt[caller_regs[k]])
+                if (!belegt[caller_regs[k]] && (cur->verboten & (1U << (n32)caller_regs[k])) == 0)
                 {
                     gewählt = caller_regs[k];
                     break;
@@ -615,33 +681,28 @@ x64_linear_scan_klasse(
         }
         else
         {
-            // 3. Spill-Heuristik nach Poletto & Sarkar:
-            // Wähle den letzten passenden aktiven Kandidaten mit größerem Ende
+            // 3. Auslagern, was am wenigsten kostet: den Wert mit den seltensten Zugriffen, bei gleichen den,
+            // der am längsten lebt (nach Poletto & Sarkar). `aktiv` ist nach dem Ende sortiert
             g32 opfer_idx = -1;
+            d32 kleinstes = cur->gewicht;
             for (g32 j = aktiv_anz - 1; j >= 0; --j)
             {
-                if (aktiv[j]->ende <= cur->ende)
+                w32 günstiger = aktiv[j]->gewicht < kleinstes ||
+                    (opfer_idx < 0 && aktiv[j]->gewicht == kleinstes && aktiv[j]->ende > cur->ende);
+                if (!günstiger || (cur->verboten & (1U << (n32)aktiv[j]->reg)) != 0)
                 {
-                    break;
+                    continue;
                 }
-                if (cur->überlebt_aufruf)
+                w32 geht = !cur->überlebt_aufruf;
+                for (g32 k = 0; !geht && k < callee_anzahl; ++k)
                 {
-                    w32 ist_cs = false;
-                    for (g32 k = 0; k < callee_anzahl; ++k)
-                    {
-                        if (callee_regs[k] == aktiv[j]->reg)
-                        {
-                            ist_cs = true;
-                            break;
-                        }
-                    }
-                    if (!ist_cs)
-                    {
-                        continue;
-                    }
+                    geht = callee_regs[k] == aktiv[j]->reg;
                 }
-                opfer_idx = j;
-                break;
+                if (geht)
+                {
+                    opfer_idx = j;
+                    kleinstes = aktiv[j]->gewicht;
+                }
             }
 
             if (opfer_idx >= 0)
@@ -761,6 +822,8 @@ spf_x64_regalloc_berechnen(
             .partner = { -1, -1, -1, -1 },
             .vertreter = v,
             .nächster_gast = -1,
+            .gewicht = 0.0f,
+            .verboten = spf_ir_typ_ist_128(t) ? X64_BIT_RCX | X64_BIT_RDX : 0, // dort rechnen die 128-Bit-Befehle
         };
     }
 
@@ -781,6 +844,12 @@ spf_x64_regalloc_berechnen(
     BIS_SegmentFeld(X64_aufruf_punkt_t) aufruf_punkte;
     bis_sf_init(&aufruf_punkte);
 
+    // Punkte, an denen ein Befehl RCX bzw. RDX überschreibt, aufsteigend
+    BIS_SegmentFeld(g32) rcx_punkte;
+    BIS_SegmentFeld(g32) rdx_punkte;
+    bis_sf_init(&rcx_punkte);
+    bis_sf_init(&rdx_punkte);
+
     // 1. Programmpunkte vergeben + lokale use/def-Mengen + direkte Intervallgrenzen sammeln
     g32 punkt = 0;
     for (n64 bi = 0; bi < block_anz; ++bi)
@@ -788,6 +857,17 @@ spf_x64_regalloc_berechnen(
         SPF_ir_block_t* b = bis_sf_element(&routine->blöcke, bi);
         n64* b_use = use_sets + bi * (n64)wörter;
         n64* b_def = def_sets + bi * (n64)wörter;
+
+        // Eine Schleife läuft geschätzt achtmal, ein Block mit Panik am Ende fast nie
+        d32 häufigkeit = 1.0f;
+        for (g32 s = 0; s < aw->schleifentiefe[bi] && s < 8; ++s)
+        {
+            häufigkeit *= 8.0f;
+        }
+        if (bis_sf_anzahl(&b->anweisungen) > 0 && bis_sf_letztes(&b->anweisungen)->op == SPF_IR_OP_PANIK)
+        {
+            häufigkeit = 1.0f / 64.0f;
+        }
 
         block_start[bi] = punkt;
         // Block-Parameter werden am Blockeingang definiert
@@ -800,10 +880,11 @@ spf_x64_regalloc_berechnen(
                 x64_bit_setzen(b_def, pid);
                 x64_intervall_erweitern(&intervalle[pid], punkt);
                 intervalle[pid].berechnet = punkt;
+                intervalle[pid].gewicht += häufigkeit;
             }
         }
         punkt += 1;
-        if (bi == 0 && aw->hat_alloka)
+        if (bi == 0 && aw->hat_arena_alloka)
         {
             // Der Kopf der Routine holt die Marke der Arena, nachdem die Parameter an ihrem Ort sind
             bis_sf_hinzufügen(speicher, &aufruf_punkte, ((X64_aufruf_punkt_t){ .punkt = punkt }));
@@ -822,7 +903,8 @@ spf_x64_regalloc_berechnen(
             }
 
             // Operanden (Benutzungen); Argumentlisten haben Aufrufe, Sprünge und einige andere (atomar, Fäden)
-            X64_nutzung_kontext_t nutzung = { .intervalle = intervalle, .b_use = b_use, .b_def = b_def, .punkt = punkt };
+            X64_nutzung_kontext_t nutzung = { .intervalle = intervalle, .b_use = b_use, .b_def = b_def, .punkt = punkt,
+                .häufigkeit = häufigkeit };
             spf_x64_auswahl_nutzung(aw, ia->op1, x64_benutzung_markieren, &nutzung);
             spf_x64_auswahl_nutzung(aw, ia->op2, x64_benutzung_markieren, &nutzung);
             for (g32 k = 0; k < ia->arg_anzahl; ++k)
@@ -837,11 +919,15 @@ spf_x64_regalloc_berechnen(
             }
 
             // Aufrufpunkt merken (alle Werte, die über diesen Punkt hinaus leben, kreuzen den Call)
-            if (x64_anweisung_ruft_auf(ia))
+            if (x64_anweisung_ruft_auf(aw, ia))
             {
                 bis_sf_hinzufügen(speicher, &aufruf_punkte, ((X64_aufruf_punkt_t){
                     .punkt = punkt, .lesen_danach = x64_liest_nach_aufruf(aw, ia) }));
             }
+
+            n32 überschrieben = x64_überschreibt(aw, ia);
+            if ((überschrieben & X64_BIT_RCX) != 0) bis_sf_hinzufügen(speicher, &rcx_punkte, punkt);
+            if ((überschrieben & X64_BIT_RDX) != 0) bis_sf_hinzufügen(speicher, &rdx_punkte, punkt);
 
             // Definition
             if (ia->ziel >= 0 && ia->ziel < wert_anz)
@@ -849,6 +935,7 @@ spf_x64_regalloc_berechnen(
                 x64_bit_setzen(b_def, ia->ziel);
                 x64_intervall_erweitern(&intervalle[ia->ziel], punkt);
                 intervalle[ia->ziel].berechnet = punkt;
+                intervalle[ia->ziel].gewicht += häufigkeit;
                 if (ia->op == SPF_IR_OP_PARAMETER && aw->parameter_direkt)
                 {
                     // Der Kopf der Routine verteilt alle Parameter auf einmal
@@ -995,6 +1082,27 @@ spf_x64_regalloc_berechnen(
             intervalle[v].überlebt_aufruf =
                 cp->punkt < intervalle[v].ende || (cp->punkt == intervalle[v].ende && cp->lesen_danach);
         }
+        if (!intervalle[v].ist_dezimal && !intervalle[v].überlebt_aufruf)
+        {
+            for (g32 k = 0; k < 2; ++k)
+            {
+                n64 punkte = k == 0 ? bis_sf_anzahl(&rcx_punkte) : bis_sf_anzahl(&rdx_punkte);
+                n64 links = 0;
+                n64 rechts = punkte;
+                while (links < rechts)
+                {
+                    n64 mitte = (links + rechts) / 2;
+                    g32 p = k == 0 ? bis_sf_wert(&rcx_punkte, mitte) : bis_sf_wert(&rdx_punkte, mitte);
+                    if (p >= intervalle[v].start) rechts = mitte;
+                    else links = mitte + 1;
+                }
+                if (links < punkte &&
+                    (k == 0 ? bis_sf_wert(&rcx_punkte, links) : bis_sf_wert(&rdx_punkte, links)) <= intervalle[v].ende)
+                {
+                    intervalle[v].verboten |= k == 0 ? X64_BIT_RCX : X64_BIT_RDX;
+                }
+            }
+        }
     }
 
     // 5. Intervalle in GPR- und XMM-Klassen aufteilen
@@ -1022,13 +1130,14 @@ spf_x64_regalloc_berechnen(
     }
 
     // 6. Linear-Scan pro Klasse ausführen
-    // Scratch-Register (NIE vergeben): GPR = RAX, RCX, RDX, R10, R11; XMM = XMM0, XMM1
+    // Hilfsregister (nie vergeben): GPR = RAX, R10, R11; XMM = XMM0, XMM1. RCX und RDX bekommt nur, wer keinem
+    // Befehl begegnet, der sie überschreibt (x64_überschreibt); darum stehen sie hinten
     // R15 ist reserviert: darin läuft die umgebung von Aufruf zu Aufruf mit
     g32 spill_zähler = 0;
 
     if (ziel == SPF_X64_ZIEL_WIN64)
     {
-        static const g32 win64_gpr_caller[] = { SPF_X64_R8, SPF_X64_R9 };
+        static const g32 win64_gpr_caller[] = { SPF_X64_R8, SPF_X64_R9, SPF_X64_RDX, SPF_X64_RCX };
         static const g32 win64_gpr_callee[] = {
             SPF_X64_RBX, SPF_X64_RSI, SPF_X64_RDI,
             SPF_X64_R12, SPF_X64_R13, SPF_X64_R14
@@ -1055,7 +1164,7 @@ spf_x64_regalloc_berechnen(
     else
     {
         static const g32 sysv_gpr_caller[] = {
-            SPF_X64_RDI, SPF_X64_RSI, SPF_X64_R8, SPF_X64_R9
+            SPF_X64_RDI, SPF_X64_RSI, SPF_X64_R8, SPF_X64_R9, SPF_X64_RCX, SPF_X64_RDX
         };
         static const g32 sysv_gpr_callee[] = {
             SPF_X64_RBX, SPF_X64_R12, SPF_X64_R13, SPF_X64_R14
@@ -1101,6 +1210,7 @@ spf_x64_regalloc_berechnen(
             {
                 case SPF_X64_WERT_KONST_GANZ:    ort->art = SPF_X64_ORT_KONST; break;
                 case SPF_X64_WERT_KONST_DEZIMAL: ort->art = SPF_X64_ORT_DEZIMAL; break;
+                case SPF_X64_WERT_RAHMEN:
                 case SPF_X64_WERT_ADRESSE:       ort->art = SPF_X64_ORT_ADRESSE; break;
                 case SPF_X64_WERT_BEDINGUNG:     ort->art = SPF_X64_ORT_BEDINGUNG; break;
                 default: break;

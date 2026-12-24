@@ -95,7 +95,7 @@ spf_x64_auswahl_kanonisch(const SPF_x64_auswahl_t* aw, g32 wert)
     return aw_kanonisch(aw, wert, AW_KANONISCH_TIEFE);
 }
 
-// Ändert die Umwandlung nichts am Registerinhalt? Schmale Werte stehen erweitert in 64 Bit, D32 als double
+// Ändert die Umwandlung nichts am Registerinhalt? Schmale Werte stehen erweitert in 64 Bit
 static w32
 aw_wandeln_ist_kopie(const SPF_x64_auswahl_t* aw, const SPF_ir_anweisung_t* ia)
 {
@@ -107,7 +107,7 @@ aw_wandeln_ist_kopie(const SPF_x64_auswahl_t* aw, const SPF_ir_anweisung_t* ia)
     }
     if (spf_ir_typ_ist_dezimal(von) || spf_ir_typ_ist_dezimal(nach))
     {
-        return spf_ir_typ_ist_dezimal(von) && nach == SPF_IR_TYP_D64;
+        return aw_typ(aw, ia->op1) == nach;
     }
     if (nach == SPF_IR_TYP_BOOL)
     {
@@ -130,11 +130,11 @@ aw_wandeln_ist_kopie(const SPF_x64_auswahl_t* aw, const SPF_ir_anweisung_t* ia)
     return passt && aw_typ(aw, ia->op1) == von && spf_x64_auswahl_kanonisch(aw, ia->op1);
 }
 
-// Ein Abstand, zu dem die Ausgabe noch die Stücke eines Verbunds (bis SPF_X64_NULLEN_DIREKT) addiert
+// Ein Abstand, zu dem die Ausgabe noch die Stücke eines Verbunds und den Platz im Rahmen addiert
 static w32
 aw_abstand_passt(g64 abstand)
 {
-    return aw_passt_in_32(abstand - 256) && aw_passt_in_32(abstand + 256);
+    return aw_passt_in_32(abstand - (1 << 28)) && aw_passt_in_32(abstand + (1 << 28));
 }
 
 static g32
@@ -152,7 +152,8 @@ aw_wurzel_auflösen(SPF_x64_auswahl_t* aw, g32 wert)
         g32 quelle = aw_wurzel_auflösen(aw, ia->op1);
         w32 gleich = ia->op == SPF_IR_OP_KOPIE
             ? spf_ir_typ_ist_128(aw_typ(aw, ia->op1)) == spf_ir_typ_ist_128(ia->typ) &&
-              spf_ir_typ_ist_dezimal(aw_typ(aw, ia->op1)) == spf_ir_typ_ist_dezimal(ia->typ)
+              spf_ir_typ_ist_dezimal(aw_typ(aw, ia->op1)) == spf_ir_typ_ist_dezimal(ia->typ) &&
+              (aw_typ(aw, ia->op1) == SPF_IR_TYP_D32) == (ia->typ == SPF_IR_TYP_D32)
             : aw_wandeln_ist_kopie(aw, ia);
         wurzel = gleich ? quelle : wert;
     }
@@ -227,9 +228,14 @@ SPF_x64_adress_teile_t
 spf_x64_auswahl_adresse(const SPF_x64_auswahl_t* aw, g32 wert)
 {
     SPF_x64_adress_teile_t t = { .basis = wert, .index = SPF_IR_WERT_UNGÜLTIG, .skala = 1, .disp = 0 };
-    while (aw_gültig(aw, t.basis) && aw->art[aw->wurzel[t.basis]] == SPF_X64_WERT_ADRESSE)
+    while (aw_gültig(aw, t.basis))
     {
+        n8 art = aw->art[aw->wurzel[t.basis]];
         const SPF_ir_anweisung_t* ia = aw->herkunft[aw->wurzel[t.basis]];
+        if (art != SPF_X64_WERT_ADRESSE && (art != SPF_X64_WERT_RAHMEN || ia->op == SPF_IR_OP_ALLOKA))
+        {
+            break;
+        }
         g64 abstand = 0;
         if (aw_fester_abstand(aw, ia, &abstand))
         {
@@ -257,6 +263,7 @@ spf_x64_auswahl_nutzung(const SPF_x64_auswahl_t* aw, g32 wert, SPF_x64_nutzung_f
     {
         case SPF_X64_WERT_KONST_GANZ:
         case SPF_X64_WERT_KONST_DEZIMAL:
+        case SPF_X64_WERT_RAHMEN:
             break;
         case SPF_X64_WERT_ADRESSE:
         {
@@ -325,11 +332,17 @@ aw_falten(SPF_x64_auswahl_t* aw, AW_nutzung_t* nutz, const SPF_ir_anweisung_t* i
         }
         AW_nutzung_t* basis = &nutz[aw->wurzel[ia->op1]];
         g64 abstand = 0;
+        // Liegt die Basis im Rahmen, steht ihr eigener Abstand schon fest
+        g64 vorab = aw->art[aw->wurzel[ia->op1]] == SPF_X64_WERT_RAHMEN ? spf_x64_auswahl_adresse(aw, ia->op1).disp : 0;
+        if (!aw_abstand_passt(vorab + n->disp_min) || !aw_abstand_passt(vorab + n->disp_max))
+        {
+            return;
+        }
         g32 mit_index = n->adresse;
         g32 ohne_index = n->adresse_einfach;
         if (aw_fester_abstand(aw, ia, &abstand))
         {
-            if (!aw_abstand_passt(abstand + n->disp_min) || !aw_abstand_passt(abstand + n->disp_max))
+            if (!aw_abstand_passt(vorab + abstand + n->disp_min) || !aw_abstand_passt(vorab + abstand + n->disp_max))
             {
                 return;
             }
@@ -370,6 +383,259 @@ aw_falten(SPF_x64_auswahl_t* aw, AW_nutzung_t* nutz, const SPF_ir_anweisung_t* i
     }
 }
 
+// Wie tief jeder Block in Schleifen steckt. Eine Tiefensuche findet die Rücksprünge; zu jedem gehört, was von
+// seinem Ausgang rückwärts erreichbar ist, ohne durch den Kopf zu gehen. Mehrere Rücksprünge zu einem Kopf
+// sind eine Schleife. Jeder Block auf irgendeinem Kreis kommt so auf mindestens 1
+static void
+aw_schleifen_messen(BIS_speicher_t* speicher, SPF_x64_auswahl_t* aw)
+{
+    n64 anzahl = bis_sf_anzahl(&aw->routine->blöcke);
+    aw->schleifentiefe = (n8*)speicher->Anfordern(speicher, (g64)anzahl + 1);
+    memset(aw->schleifentiefe, 0, (size_t)anzahl + 1);
+    if (anzahl < 2)
+    {
+        // Der einzige Block kann nur in sich selbst springen
+        for (n64 i = 0; anzahl == 1 && i < bis_sf_anzahl(&bis_sf_element(&aw->routine->blöcke, 0)->nachfolger); ++i)
+        {
+            aw->schleifentiefe[0] = 1;
+        }
+        return;
+    }
+
+    typedef struct { g32 ende; g32 kopf; } AW_rücksprung_t;
+    BIS_SegmentFeld(AW_rücksprung_t) rücksprünge;
+    bis_sf_init(&rücksprünge);
+    n8* zustand = (n8*)speicher->Anfordern(speicher, (g64)anzahl); // 0 neu, 1 auf dem Weg, 2 fertig
+    g32* weg = (g32*)speicher->Anfordern(speicher, (g64)anzahl * (g64)sizeof(g32));
+    g32* nächster = (g32*)speicher->Anfordern(speicher, (g64)anzahl * (g64)sizeof(g32));
+    memset(zustand, 0, (size_t)anzahl);
+    memset(nächster, 0, (size_t)anzahl * sizeof(g32));
+    n64 kanten = 0;
+    g32 tiefe = 1;
+    weg[0] = 0;
+    zustand[0] = 1;
+    while (tiefe > 0)
+    {
+        g32 b = weg[tiefe - 1];
+        const SPF_ir_block_t* block = bis_sf_element(&aw->routine->blöcke, (n64)b);
+        if ((n64)nächster[b] >= bis_sf_anzahl(&block->nachfolger))
+        {
+            zustand[b] = 2;
+            tiefe -= 1;
+            continue;
+        }
+        g32 nach = bis_sf_wert(&block->nachfolger, (n64)nächster[b]);
+        nächster[b] += 1;
+        if (nach < 0 || (n64)nach >= anzahl)
+        {
+            continue;
+        }
+        kanten += 1;
+        if (zustand[nach] == 1)
+        {
+            bis_sf_hinzufügen(speicher, &rücksprünge, ((AW_rücksprung_t){ .ende = b, .kopf = nach }));
+        }
+        else if (zustand[nach] == 0)
+        {
+            zustand[nach] = 1;
+            weg[tiefe++] = nach;
+        }
+    }
+    n64 rück_anzahl = bis_sf_anzahl(&rücksprünge);
+    if (rück_anzahl == 0)
+    {
+        return;
+    }
+
+    // Vorgänger hintereinander in einer Liste; `ab[b]` ist der Anfang derer von b
+    g32* ab = (g32*)speicher->Anfordern(speicher, ((g64)anzahl + 1) * (g64)sizeof(g32));
+    g32* von = (g32*)speicher->Anfordern(speicher, ((g64)kanten + 1) * (g64)sizeof(g32));
+    memset(ab, 0, ((size_t)anzahl + 1) * sizeof(g32));
+    for (g32 lauf = 0; lauf < 2; ++lauf)
+    {
+        for (n64 b = 0; b < anzahl; ++b)
+        {
+            const SPF_ir_block_t* block = bis_sf_element(&aw->routine->blöcke, b);
+            for (n64 k = 0; zustand[b] != 0 && k < bis_sf_anzahl(&block->nachfolger); ++k)
+            {
+                g32 nach = bis_sf_wert(&block->nachfolger, k);
+                if (nach < 0 || (n64)nach >= anzahl) continue;
+                if (lauf == 0) ab[nach] += 1;
+                else           von[--ab[nach]] = (g32)b;
+            }
+        }
+        for (n64 b = 1; lauf == 0 && b <= anzahl; ++b)
+        {
+            ab[b] += ab[b - 1]; // Ende der Liste; der zweite Lauf füllt von hinten
+        }
+    }
+
+    g32* gesehen = nächster; // Nummer der letzten Schleife + 1
+    memset(gesehen, 0, (size_t)anzahl * sizeof(g32));
+    for (n64 i = 0; i < rück_anzahl; ++i)
+    {
+        g32 kopf = bis_sf_element(&rücksprünge, i)->kopf;
+        g32 nummer = (g32)i + 1;
+        g32 offen = 0;
+        if (kopf < 0)
+        {
+            continue; // gehört zu einer früheren Schleife
+        }
+        gesehen[kopf] = nummer;
+        for (n64 k = i; k < rück_anzahl; ++k)
+        {
+            AW_rücksprung_t* rück = bis_sf_element(&rücksprünge, k);
+            if (rück->kopf != kopf) continue;
+            if (gesehen[rück->ende] != nummer)
+            {
+                gesehen[rück->ende] = nummer;
+                weg[offen++] = rück->ende;
+            }
+            rück->kopf = -1;
+        }
+        aw->schleifentiefe[kopf] += aw->schleifentiefe[kopf] < 255 ? 1 : 0;
+        while (offen > 0)
+        {
+            g32 b = weg[--offen];
+            aw->schleifentiefe[b] += aw->schleifentiefe[b] < 255 ? 1 : 0;
+            for (g32 k = ab[b]; k < ab[b + 1]; ++k)
+            {
+                if (gesehen[von[k]] != nummer)
+                {
+                    gesehen[von[k]] = nummer;
+                    weg[offen++] = von[k];
+                }
+            }
+        }
+    }
+}
+
+// Verteilt die ALLOKA auf Rahmen und Arena. In einer Schleife liefe sie mehrfach und bekäme jedes Mal neuen
+// Speicher; solche bleiben in der Arena
+static void
+aw_alloka_verteilen(BIS_speicher_t* speicher, SPF_x64_auswahl_t* aw)
+{
+    aw->alloka_versatz = (g32*)speicher->Anfordern(speicher, (g64)(aw->wert_anzahl + 1) * (g64)sizeof(g32));
+    aw->alloka_nullen = (n8*)speicher->Anfordern(speicher, (g64)aw->wert_anzahl + 1);
+    memset(aw->alloka_versatz, 0xFF, (size_t)(aw->wert_anzahl + 1) * sizeof(g32));
+    memset(aw->alloka_nullen, 1, (size_t)aw->wert_anzahl + 1);
+    for (n64 bi = 0; bi < bis_sf_anzahl(&aw->routine->blöcke); ++bi)
+    {
+        SPF_ir_block_t* b = bis_sf_element(&aw->routine->blöcke, bi);
+        for (n64 ai = 0; ai < bis_sf_anzahl(&b->anweisungen); ++ai)
+        {
+            const SPF_ir_anweisung_t* ia = bis_sf_element(&b->anweisungen, ai);
+            if (ia->op != SPF_IR_OP_ALLOKA)
+            {
+                continue;
+            }
+            g64 größe = ia->ganz_wert > 0 ? ia->ganz_wert : 8;
+            if (!aw_gültig(aw, ia->ziel) || aw->schleifentiefe[bi] > 0 ||
+                größe > SPF_X64_RAHMEN_ALLOKA - aw->rahmen_bytes)
+            {
+                aw->hat_arena_alloka = true;
+                continue;
+            }
+            aw->alloka_versatz[ia->ziel] = aw->rahmen_bytes;
+            aw->rahmen_bytes += ((g32)größe + 7) / 8 * 8;
+        }
+    }
+}
+
+typedef struct AW_schreibspur_t
+{
+    n64 bytes[SPF_X64_RAHMEN_ALLOKA / 64]; // schon beschriebene Bytes
+    g64 größe;
+    g64 offen;
+} AW_schreibspur_t;
+
+static void
+aw_spur_schreiben(AW_schreibspur_t* spur, g64 von, g64 anzahl)
+{
+    for (g64 i = von; i < von + anzahl && i < spur->größe; ++i)
+    {
+        n64 bit = 1ULL << ((n64)i & 63);
+        spur->offen -= i >= 0 && (spur->bytes[i >> 6] & bit) == 0 ? 1 : 0;
+        if (i >= 0) spur->bytes[i >> 6] |= bit;
+    }
+}
+
+// Ob ein Operand in den Platz von `alloka` zeigt; `versatz` ist dann sein fester Abstand oder -1
+static w32
+aw_zeigt_auf(const SPF_x64_auswahl_t* aw, g32 wert, g32 alloka, g64* versatz)
+{
+    *versatz = -1;
+    if (!aw_gültig(aw, wert))
+    {
+        return false;
+    }
+    SPF_x64_adress_teile_t t = spf_x64_auswahl_adresse(aw, wert);
+    if (!aw_gültig(aw, t.basis) || aw->wurzel[t.basis] != alloka)
+    {
+        return false;
+    }
+    *versatz = t.index == SPF_IR_WERT_UNGÜLTIG && t.disp >= 0 ? t.disp : -1;
+    return true;
+}
+
+// Muss die ALLOKA nullen? Nein, wenn der Rest ihres Blocks jedes Byte beschreibt, bevor die Adresse irgendwo
+// anders hingeht als in Schreibbefehle
+static w32
+aw_muss_nullen(const SPF_x64_auswahl_t* aw, const SPF_ir_block_t* b, n64 ai)
+{
+    const SPF_ir_anweisung_t* alloka = bis_sf_element(&b->anweisungen, ai);
+    g32 v = alloka->ziel;
+    AW_schreibspur_t spur;
+    spur.größe = alloka->ganz_wert > 0 ? alloka->ganz_wert : 8;
+    spur.offen = spur.größe;
+    memset(spur.bytes, 0, (size_t)((spur.größe + 63) / 64) * sizeof(n64));
+    n64 ende = bis_sf_anzahl(&b->anweisungen);
+    ende = ende - ai > 64 ? ai + 64 : ende; // weiter weg lohnt die Suche nicht
+    for (n64 i = ai + 1; i < ende && spur.offen > 0; ++i)
+    {
+        const SPF_ir_anweisung_t* ia = bis_sf_element(&b->anweisungen, i);
+        // Gefaltete Adressen zählen erst bei ihrem Benutzer; ein gefaltetes Laden vor dem Sprung liest dagegen wirklich
+        if (spf_x64_auswahl_entfällt(aw, ia) && aw->art[aw->wurzel[ia->ziel]] != SPF_X64_WERT_BEDINGUNG)
+        {
+            continue;
+        }
+        g64 ziel = -1;
+        g64 egal = -1;
+        w32 op1 = aw_zeigt_auf(aw, ia->op1, v, &ziel);
+        w32 op2 = aw_zeigt_auf(aw, ia->op2, v, &egal);
+        w32 schreibt = op1 && !op2 && ziel >= 0;
+        if (schreibt && ia->op == SPF_IR_OP_SPEICHERN)
+        {
+            aw_spur_schreiben(&spur, ziel, spf_ir_typ_byte_größe(ia->typ));
+            continue;
+        }
+        if (schreibt && (ia->op == SPF_IR_OP_KOPIEREN || ia->op == SPF_IR_OP_NULLEN))
+        {
+            aw_spur_schreiben(&spur, ziel, ia->ganz_wert);
+            continue;
+        }
+        if (op1 || op2)
+        {
+            return true;
+        }
+        for (g32 k = 0; k < ia->arg_anzahl; ++k)
+        {
+            if (aw_zeigt_auf(aw, bis_sf_wert(&aw->routine->aufruf_argumente, (n64)(ia->arg_start + k)), v, &egal))
+            {
+                return true;
+            }
+        }
+        for (g32 k = 0; ia->op == SPF_IR_OP_VERZWEIGUNG && k < ia->sonst_arg_anzahl; ++k)
+        {
+            if (aw_zeigt_auf(aw, bis_sf_wert(&aw->routine->aufruf_argumente, (n64)(ia->sonst_arg_start + k)), v, &egal))
+            {
+                return true;
+            }
+        }
+    }
+    return spur.offen > 0;
+}
+
 SPF_x64_auswahl_t*
 spf_x64_auswahl_berechnen(BIS_speicher_t* speicher, SPF_ir_modul_t* modul, SPF_ir_routine_t* routine, w32 falten)
 {
@@ -400,7 +666,6 @@ spf_x64_auswahl_berechnen(BIS_speicher_t* speicher, SPF_ir_modul_t* modul, SPF_i
             {
                 aw->herkunft[ia->ziel] = ia;
             }
-            aw->hat_alloka |= ia->op == SPF_IR_OP_ALLOKA;
             aw->parameter_direkt &= ia->op != SPF_IR_OP_PARAMETER || bi == 0;
         }
     }
@@ -429,7 +694,10 @@ spf_x64_auswahl_berechnen(BIS_speicher_t* speicher, SPF_ir_modul_t* modul, SPF_i
         }
     }
 
-    // Vorwärts: Konstanten erkennen und Nutzungen zählen
+    aw_schleifen_messen(speicher, aw);
+    aw_alloka_verteilen(speicher, aw);
+
+    // Vorwärts: Konstanten und feste Adressen im Rahmen erkennen und Nutzungen zählen
     for (n64 bi = 0; bi < block_anz; ++bi)
     {
         SPF_ir_block_t* b = bis_sf_element(&routine->blöcke, bi);
@@ -451,6 +719,20 @@ spf_x64_auswahl_berechnen(BIS_speicher_t* speicher, SPF_ir_modul_t* modul, SPF_i
                 else if (dezimal && ia->op == SPF_IR_OP_KONST_DEZIMAL)
                 {
                     aw->art[ia->ziel] = SPF_X64_WERT_KONST_DEZIMAL;
+                }
+                else if (ia->op == SPF_IR_OP_ALLOKA && aw->alloka_versatz[ia->ziel] >= 0)
+                {
+                    aw->art[ia->ziel] = SPF_X64_WERT_RAHMEN;
+                }
+                else if ((ia->op == SPF_IR_OP_ADRESSE_VERSATZ || ia->op == SPF_IR_OP_ADRESSE_INDEX) &&
+                         aw_gültig(aw, ia->op1) && aw->art[aw->wurzel[ia->op1]] == SPF_X64_WERT_RAHMEN)
+                {
+                    g64 abstand = 0;
+                    if (aw_fester_abstand(aw, ia, &abstand) &&
+                        aw_abstand_passt(spf_x64_auswahl_adresse(aw, ia->op1).disp + abstand))
+                    {
+                        aw->art[ia->ziel] = SPF_X64_WERT_RAHMEN;
+                    }
                 }
             }
             aw_zählen(aw, ia->op1);
@@ -520,6 +802,18 @@ spf_x64_auswahl_berechnen(BIS_speicher_t* speicher, SPF_ir_modul_t* modul, SPF_i
                     break;
                 default:
                     break;
+            }
+        }
+    }
+    for (n64 bi = 0; aw->rahmen_bytes > 0 && bi < block_anz; ++bi)
+    {
+        SPF_ir_block_t* b = bis_sf_element(&routine->blöcke, bi);
+        for (n64 ai = 0; ai < bis_sf_anzahl(&b->anweisungen); ++ai)
+        {
+            const SPF_ir_anweisung_t* ia = bis_sf_element(&b->anweisungen, ai);
+            if (ia->op == SPF_IR_OP_ALLOKA && aw_gültig(aw, ia->ziel) && aw->alloka_versatz[ia->ziel] >= 0)
+            {
+                aw->alloka_nullen[ia->ziel] = aw_muss_nullen(aw, b, ai) ? 1 : 0;
             }
         }
     }
