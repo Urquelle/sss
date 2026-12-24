@@ -60,6 +60,7 @@ const andersAlsNativ = {
     wieland_navigation: ohneFenster,
     wieland_planung: ohneFenster,
     wieland_post: ohneFenster,
+    wieland_titelleiste: ohneFenster,
     wieland_werkstatt: ohneFenster,
     wuerfel: ohneFenster,
 };

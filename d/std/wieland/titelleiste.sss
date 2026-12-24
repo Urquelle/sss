@@ -1,0 +1,238 @@
+## Standardmodul: Wieland — die eigene Titelleiste eines Fensters (k/wieland.md 16, Ausbaustufe 9)
+##
+## Teil von `std/wieland.sss`. Einbinden mit:  #import "std/wieland.sss".
+##
+## Mit `Anwendungsstil/eigene_titelleiste` zeichnet das Programm die oberste Zeile seines Fensters selbst: Symbol und Titel,
+## dann eigene Bedienelemente, am Ende die Fensterknöpfe. An der freien Fläche und am Titel fasst man das Fenster an, wie
+## an der Titelleiste des Systems.
+##
+##     app; f |= WielandAnwendung/Neu({ /titel = »Notizen«; /eigene_titelleiste = wahr }).
+##     …
+##     mit ui/Titelleiste(»titel«; { /symbol = /Etwas(/Notizbuch); /titel = »Notizen« })
+##     {
+##         ui/Suchfeld(»Suchen##suche«; &suche).
+##         ui/Dehner().
+##         wenn ui/Knopf(»Teilen«; { /größe = /Klein }) { … }
+##     }
+##
+## Wo das System die Titelleiste behält (X11, Browser, ohne `eigene_titelleiste`), ist es dieselbe Leiste ohne
+## Fensterknöpfe: Ein Aufbau passt für beides.
+
+#lade "kern.sss"
+#lade "menü.sss"
+#import "std/fenster.sss".
+#import "std/kern.sss".
+#import "std/mathe.sss".
+#import "std/mathe/rechteck.sss".
+
+## So breit wie die Knöpfe von Windows
+FENSTERKNOPF_BREITE || 46,0.
+
+##* Beschreibung einer Titelleiste
+TitelleistenStil || schablone
+{
+    ##* Vor dem Titel, in der Akzentfarbe
+    symbol | Option[SymbolArt].
+    ##* Name der Anwendung oder des Dokuments
+    titel | Text.
+    ##* Ohne die feine Linie darunter
+    ohne_linie | Bool.
+    ##* Ein Stück Titelleiste, etwa über einer Seitenleiste: Die Fensterknöpfe sind in einem anderen. Ein Fenster hat bis zu
+    ##* vier Stücke.
+    ohne_fensterknöpfe | Bool.
+}
+
+##* Eine offene Titelleiste
+TitelleistenRahmen || schablone
+{
+    ui | *Wieland.
+    kennung | Kennung.
+    mit_knöpfen | Bool.
+}
+
+## Das Zeichen eines Fensterknopfs, zehn Punkte groß, mit Linien genau auf Pixeln: Strich, Quadrat, zwei Quadrate, Kreuz
+MaleFensterzeichen || (z | *Zeichner; fläche | Rechteck; art | Fensteraktion; farbe | Farbe)
+{
+    skala | D32 = z/skalierung.
+    dicke | D32 = Max(1,0; Boden(skala)) : skala.
+    seite | D32 = Boden(10,0 * skala + 0,5) : skala.
+    x | D32 = Boden((fläche/x + (fläche/breite - seite) * 0,5) * skala + 0,5) : skala.
+    y | D32 = Boden((fläche/y + (fläche/höhe - seite) * 0,5) * skala + 0,5) : skala.
+    weiche art
+    {
+        /Minimieren =>
+        {
+            z/Voll({ /x = x; /y = Boden((y + seite * 0,5) * skala + 0,5) : skala; /breite = seite; /höhe = dicke }; farbe).
+        }
+        /Maximieren => { MaleQuadrat(z; x; y; seite; dicke; farbe). }
+        /Wiederherstellen =>
+        {
+            ## vom hinteren Quadrat sind oben und rechts die Kanten zu sehen
+            versatz | D32 = Boden(2,0 * skala + 0,5) : skala.
+            z/Voll({ /x = x + versatz; /y = y; /breite = seite - versatz; /höhe = dicke }; farbe).
+            z/Voll({ /x = x + seite - dicke; /y = y + dicke; /breite = dicke; /höhe = seite - versatz - dicke }; farbe).
+            MaleQuadrat(z; x; y + versatz; seite - versatz; dicke; farbe).
+        }
+        /Schließen =>
+        {
+            z/Linie(x; y; x + seite; y + seite; dicke; farbe).
+            z/Linie(x + seite; y; x; y + seite; dicke; farbe).
+        }
+        /Keine => {}
+    }
+}
+
+## Der Umriss eines Quadrats; die Ecken werden nur einmal gemalt
+MaleQuadrat || (z | *Zeichner; x | D32; y | D32; seite | D32; dicke | D32; farbe | Farbe)
+{
+    z/Voll({ /x = x; /y = y; /breite = seite; /höhe = dicke }; farbe).
+    z/Voll({ /x = x; /y = y + seite - dicke; /breite = seite; /höhe = dicke }; farbe).
+    z/Voll({ /x = x; /y = y + dicke; /breite = dicke; /höhe = seite - 2,0 * dicke }; farbe).
+    z/Voll({ /x = x + seite - dicke; /y = y + dicke; /breite = dicke; /höhe = seite - 2,0 * dicke }; farbe).
+}
+
+impl MitRahmen für TitelleistenRahmen
+{
+    Beende || (*ego)
+    {
+        ui | *Wieland = ego/ui.
+        ui/titelleiste/offen = unwahr.
+        ui/anordnung/Schließe().
+        ui/anordnung/Schließe().
+        wenn ego/mit_knöpfen
+        {
+            t | *Sprachtafel = ui/Sprache().
+            teile | *Titelleistenteile = &ui/titelleiste.
+            teile/minimieren = ui/Fensterknopf(ego/kennung; »minimieren«; /Minimieren; t/fenster_minimieren).
+            ## Derselbe Knopf in beiden Zuständen, damit das Schweben nicht springt
+            wenn ui/fensterstand/maximiert
+            {
+                teile/maximieren = ui/Fensterknopf(ego/kennung; »maximieren«; /Wiederherstellen; t/fenster_wiederherstellen).
+            }
+            sonst
+            {
+                teile/maximieren = ui/Fensterknopf(ego/kennung; »maximieren«; /Maximieren; t/fenster_maximieren).
+            }
+            teile/schließen = ui/Fensterknopf(ego/kennung; »schließen«; /Schließen; t/schließen).
+        }
+        ui/anordnung/Schließe().
+    }
+}
+
+impl Wieland
+{
+    ##* Die oberste Zeile eines Fensters: Symbol und Titel, dann der Block, am Ende die Fensterknöpfe. An der freien Fläche
+    ##* und am Titel lässt sich das Fenster verschieben, ein Doppelklick dort maximiert es. Fensterknöpfe gibt es nur, wenn
+    ##* das Programm die Titelleiste zeichnet (`Anwendungsstil/eigene_titelleiste`). Ist die Leiste schmal, wird der Block
+    ##* beschnitten, nie die Knöpfe. `mit ui/Titelleiste(»titel«; { /titel = »Notizen« }) { … }`
+    Titelleiste || (*ego; beschriftung | Text; stil | TitelleistenStil = {}) -> TitelleistenRahmen
+    {
+        id | Kennung = ego/Kennung(beschriftung).
+        t | *Farbtafel = ego/Maße().
+        eigene | Bool = ego/fensterstand/eigene_titelleiste.
+        teile | *Titelleistenteile = &ego/titelleiste.
+        wenn teile/anzahl < teile/leisten/länge
+        {
+            teile/leisten[teile/anzahl] = id.
+            teile/anzahl += 1.
+        }
+        k | Kastenstil = {
+            /art = /Zeile; /quer = /Dehnen; /breite = /Füllen; /höhe = /Punkt(t/Zeilenhöhe(40,0)); /beschneiden = wahr; /kennung = id
+        }.
+        wenn ¬stil/ohne_linie { k/maler = ego/Leistenlinie(/Unten; {}). }
+        ego/anordnung/Öffne(k).
+        ## Ein beschneidender Stapel darf schmaler werden als sein Inhalt; eine Zeile schöbe die Knöpfe aus dem Fenster
+        ausschnitt | Kastenstil = { /art = /Stapel; /breite = /Füllen; /höhe = /Füllen; /beschneiden = wahr }.
+        ego/anordnung/Öffne(ausschnitt).
+        innen | Kastenstil = {
+            /art = /Zeile; /quer = /Mitte; /breite = /Füllen; /höhe = /Füllen; /abstand = 6,0;
+            /innen = { /anfang = 8,0; /ende = 8,0 }
+        }.
+        ego/anordnung/Öffne(innen).
+
+        ## Im Hintergrund tritt die Leiste zurück, wie die des Systems
+        schrift | Farbe = ego/Farbe(/Vordergrund).
+        zeichen | Farbe = ego/Farbe(/AkzentText).
+        wenn eigene ∧ ¬ego/eingabe/fenster_fokus
+        {
+            schrift = ego/Farbe(/TextGedämpft).
+            zeichen = schrift.
+        }
+        weiche stil/symbol
+        {
+            /Etwas(s) => { ego/Symbolblatt(s; 16,0; zeichen). }
+            /Nichts => {}
+        }
+        wenn stil/titel/länge > 0
+        {
+            ego/Textblatt(stil/titel; { /rolle = /Mittel; /größe = t/text_körper; /ellipsis = wahr }; schrift; { /innen = { /ende = 6,0 } }).
+        }
+        teile/offen = wahr.
+        ergo { /ui = ego; /kennung = id; /mit_knöpfen = eigene ∧ ¬stil/ohne_fensterknöpfe }.
+    }
+
+    ##* Ein Fensterknopf, so hoch wie die Leiste. Kein Halt für Tab: Dafür hat das System eigene Tasten.
+    Fensterknopf || (*ego; leiste | Kennung; name | Text; art | Fensteraktion; ansage | Text) -> Kennung
+    {
+        id | Kennung = ego/KennungAus(leiste; name).
+        i | Interaktion = ego/Interagiere(id).
+        h | D32 = ego/Schweben(id; i/schwebt ∨ i/gedrückt).
+        schrift | Farbe = ego/Farbe(/Vordergrund).
+        wenn ¬ego/eingabe/fenster_fokus { schrift = ego/Farbe(/TextGedämpft). }
+        grund | Farbe = MitAlpha(ego/Farbe(/Schweben); h).
+        wenn i/gedrückt { grund = ego/Farbe(/Aktiv). }
+        wenn art == /Schließen
+        {
+            schrift = FarbeMischen(schrift; ego/Farbe(/GefahrVordergrund); h).
+            deckung | D32 = h.
+            wenn i/gedrückt { deckung = h * 0,8. }
+            grund = MitAlpha(ego/Farbe(/Gefahr); deckung).
+        }
+        ego/MeldeZugang(id; /Knopf; ansage).
+        maler |= MalerAus(ego; (z | *Zeichner; r | Rechteck) mit (art; schrift) { MaleFensterzeichen(z; r; art; schrift). }).
+        ego/Blatt({
+            /breite = /Punkt(FENSTERKNOPF_BREITE); /höhe = /Füllen; /kennung = id; /interaktiv = wahr;
+            /dekor = { /füllung = grund }; /maler = /Etwas(maler)
+        }).
+        wenn i/geklickt { ego/wünsche/fenster = art. }
+        ergo id.
+    }
+
+    ##* Was die Titelleiste des letzten Einzelbilds bei (`x`; `y`) hat, in Punkten. `/Inhalt` ist alles, was selbst
+    ##* Eingaben bekommt: Bedienelemente in der Leiste, ein Menü oder Dialog darüber, und jede Stelle, solange jemand etwas
+    ##* zieht. `WielandAnwendung` beantwortet damit, wo man das Fenster anfassen kann.
+    TitelstelleBei || (*ego; x | D32; y | D32) -> Titelstelle
+    {
+        teile | *Titelleistenteile = &ego/titelleiste_vorher.
+        wenn ego/aktiv != 0 { ergo /Inhalt. }
+        auf_leiste | Bool = unwahr.
+        für i | 0..teile/anzahl
+        {
+            weiche ego/Vorbild(teile/leisten[i])
+            {
+                /Etwas(r) => { wenn r/Enthält(x; y) { auf_leiste = wahr. } }
+                /Nichts => {}
+            }
+        }
+        wenn ¬auf_leiste { ergo /Inhalt. }
+        modal | N32 = KEIN.
+        für i | 0..ego/treffer_vorher/länge
+        {
+            t | *Treffer = &ego/treffer_vorher[N64(i)].
+            wenn t/modal == /An { modal = t/schicht. }
+        }
+        i | N64 = ego/treffer_vorher/länge.
+        solange i > 0
+        {
+            i -= 1.
+            t | *Treffer = &ego/treffer_vorher[i].
+            ## Ein Bereich, der nur blättert, kann auch die ganze Seite um die Leiste sein
+            wenn t/interaktiv == /Aus ∧ t/fokussierbar == /Aus ∧ t/modal == /Aus { weiter. }
+            wenn ¬t/sichtbar/Enthält(x; y) { weiter. }
+            ## Unter einem Dialog sind die Fensterknöpfe so gesperrt wie alles andere
+            wenn t/kennung == teile/maximieren ∧ (modal == KEIN ∨ t/schicht >= modal) { ergo /Maximieren. }
+            ergo /Inhalt.
+        }
+        ergo /Leiste.
+    }
+}

@@ -1839,3 +1839,10 @@ FensterOsKopieren || (ziel | [*]Farbe; quelle | [*]Farbe; bytes | N64)
     von_bytes | []N8 = AlsBytes(von).
     SpeicherKopieren(zu_bytes/daten; von_bytes/daten; bytes).
 }
+
+## Die Titelleiste gehört hier dem System (`Fenster/SetzeTitelleiste`)
+FensterOsTitelleiste || (z | *FensterZustand; anbieter | Option[*dyn Titelleistenanbieter]) -> Fehler { ergo /NichtUnterstützt. }
+FensterOsMinimieren || (z | *FensterZustand) {}
+FensterOsMaximieren || (z | *FensterZustand) {}
+FensterOsWiederherstellen || (z | *FensterZustand) {}
+FensterOsIstMaximiert || (z | *FensterZustand) -> Bool { ergo unwahr. }

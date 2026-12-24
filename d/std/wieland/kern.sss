@@ -563,9 +563,41 @@ Wünsche || schablone
     eingabelage | Rechteck.
     ##* Was entsteht, gehört in kein Feld mehr (`Fenster/VerwerfeEntstehenden`)
     entstehendes_verwerfen | Bool.
+    ##* Ein Knopf der Titelleiste wurde gedrückt
+    fenster | Fensteraktion.
     ##* Sekunden bis zum nächsten nötigen Einzelbild: 0 sofort (läuft eine Animation), negativ gar nicht
     ##* (die Schale schläft bis zum nächsten Ereignis)
     weck_in | D32.
+}
+
+##* Was die Knöpfe einer `Titelleiste` mit dem Fenster tun
+Fensteraktion || variante(N8)
+{
+    Keine.
+    Minimieren.
+    Maximieren.
+    Wiederherstellen.
+    Schließen.
+}
+
+##* Was die Schale über das Fenster weiß; `WielandAnwendung` hält es aktuell
+Fensterstand || schablone
+{
+    ##* Das Programm zeichnet die Titelleiste. Sonst tut es das System, und `Titelleiste` hat keine Fensterknöpfe.
+    eigene_titelleiste | Bool.
+    ##* Maximiert oder im Vollbild: Der mittlere Knopf stellt wieder her
+    maximiert | Bool.
+}
+
+##* Die Teile der Titelleiste eines Einzelbilds
+Titelleistenteile || schablone
+{
+    leisten | [4]Kennung.
+    anzahl  | N64.
+    ##* Die Fensterknöpfe (0: gibt es nicht); ein Klick darauf nimmt niemandem den Fokus
+    minimieren, maximieren, schließen | Kennung.
+    ##* Gerade entsteht der Inhalt der Leiste; eine Menüleiste darin ist nur so breit wie ihre Menüs und ohne Linie
+    offen   | Bool.
 }
 
 ##* Was eine Komponente über ihre Kennung erfährt
@@ -838,6 +870,9 @@ Wieland || schablone
     schriften | Option[*Schriftsatz].
     ##* Doppelklickzeit und Radzeilen, wie der Benutzer sie im System eingestellt hat; `WielandAnwendung` hält sie aktuell
     system | Systemwerte.
+    fensterstand | Fensterstand.
+    ##* Die Titelleiste dieses und des vorigen Einzelbilds (`Titelleiste`)
+    titelleiste, titelleiste_vorher | Titelleistenteile.
     ##* Eigene Sprachtafel (`SetzeSprache`); ohne sie gilt Deutsch
     sprachtafel | Option[*Sprachtafel].
     ##* Größe des Ziels in physischen Pixeln
@@ -1268,6 +1303,7 @@ impl Wieland
                 ego/MausTaste(m/knopf; stellung; D32(m/x); D32(m/y)).
             }
             /MausRad(r) => { ego/MausRad(r/dx; r/dy). }
+            /MausVerlassen => { ego/MausWeg(). }
             /TasteGedrückt(t) => { ego/TasteGedrückt(t). }
             /TasteLosgelassen(t) => { ego/TasteLosgelassen(t). }
             /TextEingabe(z) => { ego/TextEingabe(z). }
@@ -1435,6 +1471,8 @@ impl Wieland
         ego/tab_fänger = 0.
         ego/rad_fänger_vorher = ego/rad_fänger.
         ego/rad_fänger = 0.
+        ego/titelleiste_vorher = ego/titelleiste.
+        ego/titelleiste = {}.
         ## Weckzeit
         wenn ego/animiert { ego/wünsche/weck_in = 0,0. }
         sonst wenn ego/weck >= 0,0 { ego/wünsche/weck_in = ego/weck. }
@@ -1728,6 +1766,12 @@ impl Wieland
             unten | N32 = 0.
             wenn ego/modale_schicht != KEIN { unten = ego/modale_schicht. }
             wenn ego/schwebt == 0 ∧ ein/zeiger_da ∧ ego/ZeigerAufLeiste(unten) { neuer_fokus = ego/fokus. }
+            ## die Fensterknöpfe gehören zum Fenster, nicht zum Inhalt
+            titel | *Titelleistenteile = &ego/titelleiste_vorher.
+            wenn ego/schwebt != 0 ∧ (ego/schwebt == titel/minimieren ∨ ego/schwebt == titel/maximieren ∨ ego/schwebt == titel/schließen)
+            {
+                neuer_fokus = ego/fokus.
+            }
             wenn ego/schwebt != 0
             {
                 für i | 0..ego/treffer_vorher/länge

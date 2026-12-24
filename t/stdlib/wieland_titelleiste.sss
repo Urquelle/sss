@@ -1,0 +1,241 @@
+## Prüfprogramm (t/stdlib_prüfungen.c): std/wieland, Ausbaustufe 9 — eigene Titelleiste (sss-mhz4.9)
+## Erst der Kern ohne Fenster: Fensterknöpfe, Fokus und was die Leiste an einer Stelle hat. Dann die App-Schale auf einem
+## unsichtbaren Fenster; wo das System die Titelleiste behält (X11, WebAssembly), hat die Leiste keine Fensterknöpfe.
+
+#import "std/wieland.sss".
+#import "std/grafik/software.sss".
+#import "std/fenster.sss".
+#import "std/kern.sss".
+#import "std/prüf.sss".
+#import "std/mathe.sss".
+#import "std/mathe/rechteck.sss".
+#import "std/speicher.sss".
+#import "std/text.sss".
+
+Werte || schablone
+{
+    breite | D32 = 400,0.
+    klicks | G32.
+    dialog | Bool.
+    text | Textwirt.
+    ##* Was die Fensterknöpfe zuletzt wollten
+    aktion | Fensteraktion.
+}
+
+Bild || (ui | *Wieland; w | *Werte)
+{
+    ui/BeginneEinzelbild(w/breite; 300,0; 1,0; 0,016).
+    mit ui/Spalte({ /breite = /Füllen; /höhe = /Füllen })
+    {
+        mit ui/Titelleiste(»titel«; { /symbol = /Etwas(/Notizbuch); /titel = »Notizen« })
+        {
+            wenn ui/Knopf(»Neu##neu«; { /größe = /Klein; /breite = /Punkt(60,0) }) { w/klicks += 1. }
+        }
+        ui/Textfeld(»Text##text«; &w/text; { /breite = /Punkt(120,0) }).
+        mit d |= ui/Dialog(»Frage##frage«; &w/dialog) { ui/Text(»Wirklich?«). }
+    }
+    wünsche | *Wünsche = ui/BeendeEinzelbild().
+    wenn wünsche/fenster != /Keine { w/aktion = wünsche/fenster. }
+}
+
+Platz || (ui | *Wieland; id | Kennung) -> Rechteck
+{
+    weiche ui/Vorbild(id) { /Etwas(r) => { ergo r. } /Nichts => { ergo {}. } }
+    unerreichbar.
+}
+
+Knopfplatz || (ui | *Wieland; name | Text) -> Rechteck
+{
+    ergo Platz(ui; ui/KennungAus(ui/Kennung(»titel«); name)).
+}
+
+Bei || (ui | *Wieland; r | Rechteck) -> Titelstelle
+{
+    ergo ui/TitelstelleBei(r/x + r/breite * 0,5; r/y + r/höhe * 0,5).
+}
+
+Klick || (ui | *Wieland; w | *Werte; r | Rechteck)
+{
+    PrüfeWahr(r/breite > 0,0; »steht im Bild«).
+    x | D32 = r/x + r/breite * 0,5.
+    y | D32 = r/y + r/höhe * 0,5.
+    ui/MausTaste(/Links; /Gedrückt; x; y).
+    Bild(ui; w).
+    ## Während jemand drückt oder zieht, verschiebt sich das Fenster nirgends
+    PrüfeWahr(ui/aktiv == 0 ∨ ui/TitelstelleBei(90,0; 20,0) == /Inhalt).
+    ui/MausTaste(/Links; /Losgelassen; x; y).
+    Bild(ui; w).
+}
+
+KernPrüfen || (ui | *Wieland)
+{
+    w | Werte = {}.
+    final w/text/Freigeben().
+
+    ## Ohne eigene Titelleiste gibt es keine Fensterknöpfe
+    Bild(ui; &w).
+    Bild(ui; &w).
+    PrüfeWahr(Knopfplatz(ui; »schließen«)/breite == 0,0).
+    leiste | Rechteck = Platz(ui; ui/Kennung(»titel«)).
+    PrüfeWahr(leiste/y == 0,0 ∧ leiste/höhe == 40,0 ∧ leiste/breite == 400,0).
+
+    ui/fensterstand/eigene_titelleiste = wahr.
+    Bild(ui; &w).
+    klein | Rechteck = Knopfplatz(ui; »minimieren«).
+    groß | Rechteck = Knopfplatz(ui; »maximieren«).
+    zu | Rechteck = Knopfplatz(ui; »schließen«).
+    PrüfeWahr(zu/x + zu/breite == 400,0 ∧ zu/höhe == 40,0 ∧ zu/breite == FENSTERKNOPF_BREITE; »Schließen am Ende«).
+    PrüfeWahr(groß/x + groß/breite == zu/x ∧ klein/x + klein/breite == groß/x).
+
+    ## Wo man das Fenster anfassen kann
+    neu | Rechteck = Platz(ui; ui/Kennung(»Neu##neu«)).
+    PrüfeWahr(ui/TitelstelleBei(30,0; 20,0) == /Leiste; »auf dem Titel«).
+    PrüfeWahr(ui/TitelstelleBei(klein/x - 20,0; 20,0) == /Leiste; »auf der freien Fläche«).
+    PrüfeWahr(ui/TitelstelleBei(30,0; 60,0) == /Inhalt; »unter der Leiste«).
+    PrüfeWahr(Bei(ui; neu) == /Inhalt).
+    PrüfeWahr(Bei(ui; klein) == /Inhalt ∧ Bei(ui; zu) == /Inhalt).
+    PrüfeWahr(Bei(ui; groß) == /Maximieren).
+
+    ## Bedienelemente in der Leiste, dann die Fensterknöpfe; das Textfeld behält dabei den Fokus
+    Klick(ui; &w; neu).
+    PrüfeWahr(w/klicks == 1 ∧ w/aktion == /Keine).
+    text | Kennung = ui/Kennung(»Text##text«).
+    Klick(ui; &w; Platz(ui; text)).
+    PrüfeWahr(ui/fokus == text).
+    Klick(ui; &w; klein).
+    PrüfeWahr(w/aktion == /Minimieren ∧ ui/fokus == text; »Minimieren, Fokus bleibt«).
+    Klick(ui; &w; groß).
+    PrüfeWahr(w/aktion == /Maximieren).
+    ui/fensterstand/maximiert = wahr.
+    Klick(ui; &w; groß).
+    PrüfeWahr(w/aktion == /Wiederherstellen).
+    ui/fensterstand/maximiert = unwahr.
+    Klick(ui; &w; zu).
+    PrüfeWahr(w/aktion == /Schließen).
+    w/aktion = /Keine.
+
+    ## Ein Dialog sperrt die Knöpfe, aber das Fenster lässt sich noch verschieben
+    w/dialog = wahr.
+    Bild(ui; &w).
+    Bild(ui; &w).
+    PrüfeWahr(ui/TitelstelleBei(30,0; 20,0) == /Leiste; »Fenster unter dem Dialog verschieben«).
+    PrüfeWahr(Bei(ui; groß) == /Inhalt).
+    w/dialog = unwahr.
+    ## die Überblendung des Dialogs auslaufen lassen
+    für i | 0..40 { Bild(ui; &w). }
+
+    ## In einem schmalen Fenster wird der Inhalt beschnitten, nie die Knöpfe
+    w/breite = 190,0.
+    Bild(ui; &w).
+    Bild(ui; &w).
+    rand | Rechteck = Knopfplatz(ui; »schließen«).
+    links | Rechteck = Knopfplatz(ui; »minimieren«).
+    PrüfeWahr(rand/x + rand/breite == 190,0 ∧ links/breite == FENSTERKNOPF_BREITE; »schmal«).
+
+    ## Menüs in der Leiste nehmen nur ihren Platz ein; daneben fasst man das Fenster an
+    für i | 0..2
+    {
+        mit ui/Einzelbild(400,0; 100,0; 1,0; 0,016)
+        {
+            mit ui/Titelleiste(»titel«)
+            {
+                mit l |= ui/Menüleiste(»menüs«) { mit m |= l/Menü(»Datei«) { m/Eintrag(»Neu«). } }
+            }
+        }
+    }
+    menüs | Rechteck = Platz(ui; ui/Kennung(»menüs«)).
+    PrüfeWahr(menüs/breite > 20,0 ∧ menüs/breite < 100,0; »Menüleiste so breit wie ihre Menüs«).
+    PrüfeWahr(Bei(ui; menüs) == /Inhalt ∧ ui/TitelstelleBei(menüs/x + menüs/breite + 20,0; 20,0) == /Leiste).
+}
+
+Fz || (app | *WielandAnwendung) -> *FensterZustand
+{
+    weiche app/Fenster()/zustand
+    {
+        /Etwas(z) => { ergo z. }
+        /Nichts => { Panik(»Fenster erwartet«). }
+    }
+    unerreichbar.
+}
+
+AppBild || (app | *WielandAnwendung) -> Bool
+{
+    wenn ¬app/NächstesEinzelbild() { ergo unwahr. }
+    ui | *Wieland = app/Ui().
+    mit ui/Titelleiste(»titel«; { /ohne_linie = wahr }) {}
+    ui/WeckeNach(0,001).
+    ergo wahr.
+}
+
+##* Die App-Schale: Das Fenster fragt die Leiste, und ihr Kreuz schließt es
+AnwendungPrüfen || ()
+{
+    app; f |= WielandAnwendung/Neu({ /titel = »Prüfung«; /breite = 200; /höhe = 60; /sichtbar = unwahr; /eigene_titelleiste = wahr;
+                                     /modus = /Etwas(/Hell); /mit_schließwunsch = wahr }).
+    ## Ohne Fenstersystem ist hier nichts zu prüfen
+    wenn f == /NichtUnterstützt { ergo. }
+    PrüfeWahr(f/IstIo()).
+    final app/Freigeben().
+    ui | *Wieland = app/Ui().
+    ui/palette/SetzeReduzierteBewegung(wahr).
+    PrüfeWahr(AppBild(&app)).
+    PrüfeWahr(AppBild(&app)).
+    breite; höhe |= app/Fenster()/Größe().
+    PrüfeWahr(breite == 200 ∧ höhe == 60).
+    zu | Rechteck = Knopfplatz(ui; »schließen«).
+    wenn ¬app/Fenster()/HatEigeneTitelleiste()
+    {
+        PrüfeWahr(zu/breite == 0,0 ∧ ¬ui/fensterstand/eigene_titelleiste).
+        ergo.
+    }
+    PrüfeWahr(zu/breite > 0,0).
+    z | *FensterZustand = Fz(&app).
+    s | D32 = ui/skalierung.
+    x | G32 = G32((zu/x + zu/breite * 0,5) * s).
+    y | G32 = G32((zu/y + zu/höhe * 0,5) * s).
+    weiche z/titelleiste
+    {
+        /Etwas(a) =>
+        {
+            PrüfeWahr(a/TitelstelleBei(10; y) == /Leiste).
+            PrüfeWahr(a/TitelstelleBei(x; y) == /Inhalt).
+            PrüfeWahr(a/TitelstelleBei(G32(D32(x) - zu/breite * s); y) == /Maximieren).
+        }
+        /Nichts => { Panik(»Anbieter erwartet«). }
+    }
+    ## Der Zeiger kommt und geht
+    FensterMelde(z; /MausBewegt { /x = x; /y = y }).
+    PrüfeWahr(AppBild(&app)).
+    PrüfeWahr(ui/schwebt == ui/titelleiste_vorher/schließen).
+    FensterMelde(z; /MausVerlassen).
+    PrüfeWahr(AppBild(&app)).
+    PrüfeWahr(ui/schwebt == 0).
+
+    ## Das Kreuz meldet denselben Wunsch wie das des Systems
+    FensterMelde(z; /MausTaste({ /knopf = /Links; /gedrückt = wahr; /x = x; /y = y })).
+    FensterMelde(z; /MausTaste({ /knopf = /Links; /gedrückt = unwahr; /x = x; /y = y })).
+    PrüfeWahr(AppBild(&app)).
+    PrüfeWahr(¬app/Schließwunsch()).
+    PrüfeWahr(AppBild(&app)).
+    PrüfeWahr(app/Schließwunsch()).
+    app/Beenden().
+    PrüfeWahr(¬AppBild(&app)).
+}
+
+Ausführen || () -> G32
+{
+    einheit | Softwaregrafikeinheit = Softwaregrafikeinheit/Neu().
+    final einheit/Freigeben().
+    satz; fehler |= Schriftsatz/Neu(&einheit).
+    PrüfeWahr(fehler/IstIo()).
+    final satz/Freigeben().
+    ui; f |= Wieland/Neu().
+    PrüfeWahr(f/IstIo()).
+    final ui/Freigeben().
+    ui/SetzeSchriften(&satz).
+    ui/palette/SetzeReduzierteBewegung(wahr).
+    KernPrüfen(&ui).
+    AnwendungPrüfen().
+    #ausgabe 1618.
+    ergo 0.
+}

@@ -44,6 +44,13 @@ FensterMelde || (z | *FensterZustand; ereignis | Ereignis)
     z/ereignisse/SchiebeHinten(ereignis).
 }
 
+## Das Fenster soll zugehen: vom System (Kreuz, Alt+F4) oder vom Programm
+FensterSchließwunsch || (z | *FensterZustand)
+{
+    z/offen = unwahr.
+    FensterMelde(z; /Schließen).
+}
+
 ## Der Wert einer Hexziffer, sonst 255
 FensterHexWert || (c | N8) -> N32
 {
@@ -183,6 +190,23 @@ FensterTaste || (code | N64) -> Taste
 
     FensterPunkt || schablone { x, y | G32. }
 
+    FensterVerfolgung || schablone   ## TRACKMOUSEEVENT
+    {
+        größe, merkmale | N32.
+        fenster         | [*]N8.
+        verweilen       | N32.
+    }
+
+    FensterLeistenangabe || schablone   ## APPBARDATA
+    {
+        größe     | N32.
+        fenster   | Option[[*]N8].
+        nachricht | N32.
+        kante     | N32.
+        fläche    | FensterRechteck.
+        angabe    | G64.
+    }
+
     ## COMPOSITIONFORM und CANDIDATEFORM
     FensterSchreibform || schablone { stil | N32. punkt | FensterPunkt. fläche | FensterRechteck. }
     FensterVorschlagsform || schablone { nummer, stil | N32. punkt | FensterPunkt. fläche | FensterRechteck. }
@@ -275,6 +299,10 @@ FensterTaste || (code | N64) -> Taste
         MonitorFromWindow        || (hwnd | [*]N8; merkmale | N32) -> Option[[*]N8].
         GetMonitorInfoW          || (schirm | [*]N8; angaben | [*]G32) -> G32.
         GetDoubleClickTime       || () -> N32.
+        IsZoomed                 || (hwnd | [*]N8) -> G32.
+        GetSystemMetricsForDpi   || (nummer | G32; dpi | N32) -> G32.
+        TrackMouseEvent          || (angaben | *FensterVerfolgung) -> G32.
+        WindowFromPoint          || (punkt | FensterPunkt) -> Option[[*]N8].
     }
 
     FensterRegister || fremd »advapi32«
@@ -298,6 +326,7 @@ FensterTaste || (code | N64) -> Taste
         DragQueryFileW  || (ablage | [*]N8; nummer | N32; puffer | Option[[*]N16]; länge | N32) -> N32.
         DragQueryPoint  || (ablage | [*]N8; punkt | *FensterPunkt) -> G32.
         DragFinish      || (ablage | [*]N8).
+        SHAppBarMessage || (nachricht | N32; angaben | *FensterLeistenangabe) -> N64.
     }
 
     FensterKern || fremd »kernel32«
@@ -775,10 +804,254 @@ FensterTaste || (code | N64) -> Taste
     FensterMindestmaß || (z | *FensterZustand; hwnd | [*]N8; angaben | N64)
     {
         wenn (z/mindest_breite == 0 ∧ z/mindest_höhe == 0) ∨ z/vollbild { ergo. }
-        r | FensterRechteck = { /rechts = G32(z/mindest_breite); /unten = G32(z/mindest_höhe) }.
-        FensterOs/AdjustWindowRectExForDpi(&r; 13565952; 0; 0; FensterOs/GetDpiForWindow(hwnd)).
-        maß | FensterPunkt = { /x = r/rechts - r/links; /y = r/unten - r/oben }.
+        maß | FensterPunkt = FensterAußenmaß(z; hwnd; z/mindest_breite; z/mindest_höhe).
         FensterZiel/RtlMoveMemory(angaben + 24; &maß; 8).
+    }
+
+    ## Wie groß das Fenster samt Rahmen für eine Fläche von `breite` mal `höhe` ist
+    FensterAußenmaß || (z | *FensterZustand; hwnd | [*]N8; breite | N64; höhe | N64) -> FensterPunkt
+    {
+        r | FensterRechteck = { /rechts = G32(breite); /unten = G32(höhe) }.
+        FensterOs/AdjustWindowRectExForDpi(&r; 13565952; 0; 0; FensterOs/GetDpiForWindow(hwnd)).
+        ## Mit eigener Titelleiste beginnt die Fläche am oberen Rand des Fensters
+        weiche z/titelleiste { /Etwas(*) => { r/oben = 0. } /Nichts => {} }
+        ergo { /x = r/rechts - r/links; /y = r/unten - r/oben }.
+    }
+
+    ## ---------------------------------------------------------------------------
+    ## Eigene Titelleiste
+    ## ---------------------------------------------------------------------------
+
+    FensterOsTitelleiste || (z | *FensterZustand; anbieter | Option[*dyn Titelleistenanbieter]) -> Fehler
+    {
+        weiche FensterOsHwnd(z)
+        {
+            /Nichts      => { ergo /UngültigesArgument. }
+            /Etwas(hwnd) =>
+            {
+                breite | N64 = z/breite.
+                höhe | N64 = z/höhe.
+                z/titelleiste = anbieter.
+                z/auf_maximieren = unwahr.
+                ## SWP_NOMOVE, SWP_NOZORDER, SWP_NOACTIVATE, SWP_FRAMECHANGED: Das System fragt nach der Fläche (WM_NCCALCSIZE).
+                ## Maximiert, minimiert oder im Vollbild bleibt das Fenster, wie es ist (SWP_NOSIZE).
+                wenn z/vollbild ∨ breite == 0 ∨ höhe == 0 ∨ FensterRahmen/IsZoomed(hwnd) != 0
+                {
+                    FensterOs/SetWindowPos(hwnd; /Nichts; 0; 0; 0; 0; 55).
+                    ergo /KeinFehler.
+                }
+                maß | FensterPunkt = FensterAußenmaß(z; hwnd; breite; höhe).
+                FensterOs/SetWindowPos(hwnd; /Nichts; 0; 0; maß/x; maß/y; 54).
+                ergo /KeinFehler.
+            }
+        }
+        ergo /UngültigesArgument.
+    }
+
+    FensterZeigeAls || (z | *FensterZustand; wie | G32)
+    {
+        weiche FensterOsHwnd(z)
+        {
+            /Nichts      => {}
+            /Etwas(hwnd) => { FensterOs/ShowWindow(hwnd; wie). }
+        }
+    }
+
+    FensterOsMinimieren || (z | *FensterZustand) { FensterZeigeAls(z; 6). }         ## SW_MINIMIZE
+    FensterOsMaximieren || (z | *FensterZustand) { FensterZeigeAls(z; 3). }         ## SW_MAXIMIZE
+    FensterOsWiederherstellen || (z | *FensterZustand) { FensterZeigeAls(z; 9). }   ## SW_RESTORE
+
+    FensterOsIstMaximiert || (z | *FensterZustand) -> Bool
+    {
+        weiche FensterOsHwnd(z)
+        {
+            /Nichts      => { ergo unwahr. }
+            /Etwas(hwnd) => { ergo FensterRahmen/IsZoomed(hwnd) != 0. }
+        }
+        ergo unwahr.
+    }
+
+    ## Dicke des Rands zum Ziehen oben, wie sie das System neben seiner Titelleiste hat
+    FensterRandhöhe || (hwnd | [*]N8) -> G32
+    {
+        dpi | N32 = FensterOs/GetDpiForWindow(hwnd).
+        ## SM_CYSIZEFRAME, SM_CXPADDEDBORDER
+        ergo FensterRahmen/GetSystemMetricsForDpi(33; dpi) + FensterRahmen/GetSystemMetricsForDpi(92; dpi).
+    }
+
+    ## WM_NCCALCSIZE: Links, rechts und unten rechnet das System den Rahmen ab, oben bleibt alles Fläche
+    FensterFläche || (z | *FensterZustand; hwnd | [*]N8; wparam | N64; lparam | G64) -> G64
+    {
+        ## In beiden Fassungen der Nachricht steht das Rechteck am Anfang
+        stelle | N64 = N64(lparam).
+        r | FensterRechteck = {}.
+        FensterAdresse/RtlMoveMemory(&r; stelle; 16).
+        oben | G32 = r/oben.
+        ergebnis | G64 = FensterOs/DefWindowProcW(hwnd; 131; wparam; lparam).
+        ## Ohne Rahmen über den ganzen Bildschirm gibt es nichts abzurechnen
+        wenn z/vollbild { ergo ergebnis. }
+        FensterAdresse/RtlMoveMemory(&r; stelle; 16).
+        r/oben = oben.
+        wenn FensterRahmen/IsZoomed(hwnd) != 0
+        {
+            ## Maximiert ragt der Rand über den Bildschirm hinaus
+            r/oben += FensterRandhöhe(hwnd).
+            FensterLeistenPlatz(hwnd; &r).
+        }
+        FensterZielfläche/RtlMoveMemory(stelle; &r; 16).
+        ergo ergebnis.
+    }
+
+    ## Eine Taskleiste, die sich versteckt, kommt nur hervor, wenn ein maximiertes Fenster an ihrer Kante etwas frei lässt
+    FensterLeistenPlatz || (hwnd | [*]N8; r | *FensterRechteck)
+    {
+        ## MONITOR_DEFAULTTONEAREST
+        weiche FensterRahmen/MonitorFromWindow(hwnd; 2)
+        {
+            /Nichts   => {}
+            /Etwas(m) =>
+            {
+                schirm | [10]G32 = {}.
+                schirm[0] = 40.
+                wenn FensterRahmen/GetMonitorInfoW(m; schirm/daten) == 0 { ergo. }
+                für kante | 0..4   ## ABE_LEFT, ABE_TOP, ABE_RIGHT, ABE_BOTTOM
+                {
+                    a | FensterLeistenangabe = {
+                        /größe = 48; /kante = N32(kante);
+                        /fläche = { /links = schirm[1]; /oben = schirm[2]; /rechts = schirm[3]; /unten = schirm[4] }
+                    }.
+                    ## ABM_GETAUTOHIDEBAREX
+                    wenn FensterShell/SHAppBarMessage(11; &a) == 0 { weiter. }
+                    weiche kante
+                    {
+                        0 => { r/links += 2. }
+                        1 => { r/oben += 2. }
+                        2 => { r/rechts -= 2. }
+                        sonst => { r/unten -= 2. }
+                    }
+                }
+            }
+        }
+    }
+
+    ## Was die eigene Titelleiste an einer Stelle der Fläche hat
+    FensterTitelstelle || (z | *FensterZustand; x | G32; y | G32) -> Titelstelle
+    {
+        ## Im Vollbild lässt sich das Fenster nicht verschieben
+        wenn z/vollbild { ergo /Inhalt. }
+        weiche z/titelleiste
+        {
+            /Etwas(a) => { ergo a/TitelstelleBei(x; y). }
+            /Nichts   => { ergo /Inhalt. }
+        }
+        ergo /Inhalt.
+    }
+
+    ## Die Stelle einer Nachricht in Bildschirmkoordinaten, umgerechnet auf die Fensterfläche
+    FensterStelle || (hwnd | [*]N8; lparam | G64) -> FensterPunkt
+    {
+        x; y |= FensterHälften(lparam).
+        p | FensterPunkt = { /x = x; /y = y }.
+        FensterOs/ScreenToClient(hwnd; &p).
+        ergo p.
+    }
+
+    ## Bittet das System, einmal zu melden, wenn der Zeiger die Fläche (TME_LEAVE) oder den Knopf zum Maximieren (dazu
+    ## TME_NONCLIENT) verlässt. Ist er schon weg, kommt die Meldung gleich.
+    FensterVerfolge || (z | *FensterZustand; hwnd | [*]N8; merkmale | N32)
+    {
+        wenn z/verfolgt { ergo. }
+        a | FensterVerfolgung = { /größe = 24; /merkmale = merkmale; /fenster = hwnd }.
+        z/verfolgt = FensterRahmen/TrackMouseEvent(&a) != 0.
+    }
+
+    ## Was das Fenster bei `lparam` (Bildschirmkoordinaten) hat, wie bei WM_NCHITTEST
+    FensterTreffer || (z | *FensterZustand; hwnd | [*]N8; lparam | G64) -> G64
+    {
+        treffer | G64 = FensterOs/DefWindowProcW(hwnd; 132; 0; lparam).
+        weiche z/titelleiste { /Nichts => { ergo treffer. } /Etwas(*) => {} }
+        wenn treffer != 1 ∨ z/vollbild { ergo treffer. }   ## HTCLIENT
+        p | FensterPunkt = FensterStelle(hwnd; lparam).
+        ## Oben fehlt der Rand des Systems; HTTOP ändert dort die Höhe
+        wenn FensterRahmen/IsZoomed(hwnd) == 0
+            ∧ p/y < FensterRahmen/GetSystemMetricsForDpi(33; FensterOs/GetDpiForWindow(hwnd)) { ergo 12. }
+        weiche FensterTitelstelle(z; p/x; p/y)
+        {
+            /Leiste     => { ergo 2. }   ## HTCAPTION
+            /Maximieren => { ergo 9. }   ## HTMAXBUTTON
+            /Inhalt     => {}
+        }
+        ergo 1.
+    }
+
+    ## Der Zeiger steht jetzt über der Fläche oder dem Knopf zum Maximieren, nicht auf Rand oder Leiste
+    FensterZeigerDarüber || (z | *FensterZustand; hwnd | [*]N8) -> Bool
+    {
+        p | FensterPunkt = {}.
+        wenn FensterOs/GetCursorPos(&p) == 0 { ergo unwahr. }
+        weiche FensterRahmen/WindowFromPoint(p)
+        {
+            /Nichts   => { ergo unwahr. }
+            /Etwas(w) => { wenn w != hwnd { ergo unwahr. } }
+        }
+        ## Zwei Hälften ohne Vorzeichen; Bildschirme links oder über dem ersten haben negative Koordinaten
+        x | G64 = G64(p/x).
+        y | G64 = G64(p/y).
+        wenn x < 0 { x += 65536. }
+        wenn y < 0 { y += 65536. }
+        treffer | G64 = FensterTreffer(z; hwnd; y * 65536 + x).
+        ergo treffer == 1 ∨ treffer == 9.
+    }
+
+    ## WM_MOUSELEAVE und WM_NCMOUSELEAVE. Zwischen Fläche und Knopf zum Maximieren kommen sie auch; dann bleibt der Zeiger da.
+    FensterZeigerWeg || (z | *FensterZustand; hwnd | [*]N8)
+    {
+        z/verfolgt = unwahr.
+        wenn z/knöpfe != 0 ∨ FensterZeigerDarüber(z; hwnd) { ergo. }
+        z/auf_maximieren = unwahr.
+        FensterMelde(z; /MausVerlassen).
+    }
+
+    ## Die Nachrichten, die sich ohne Titelleiste des Systems ändern
+    FensterTitelleistenNachricht || (z | *FensterZustand; hwnd | [*]N8; nachricht | N32; wparam | N64; lparam | G64)
+        -> (fertig | Bool; ergebnis | G64)
+    {
+        weiche nachricht
+        {
+            131 => { ergo wahr; FensterFläche(z; hwnd; wparam; lparam). }   ## WM_NCCALCSIZE
+            132 => { ergo wahr; FensterTreffer(z; hwnd; lparam). }          ## WM_NCHITTEST
+            160 =>   ## WM_NCMOUSEMOVE
+            {
+                wenn wparam == 9
+                {
+                    z/auf_maximieren = wahr.
+                    FensterVerfolge(z; hwnd; 18).
+                    p | FensterPunkt = FensterStelle(hwnd; lparam).
+                    FensterMelde(z; /MausBewegt { /x = p/x; /y = p/y }).
+                    ergo wahr; 0.
+                }
+                ## Vom Knopf auf Leiste oder Rand meldet das System nichts
+                wenn z/auf_maximieren
+                {
+                    z/auf_maximieren = unwahr.
+                    FensterMelde(z; /MausVerlassen).
+                }
+            }
+            674 => { FensterZeigerWeg(z; hwnd). }   ## WM_NCMOUSELEAVE
+            161 ∨ 163 =>   ## WM_NCLBUTTONDOWN, WM_NCLBUTTONDBLCLK; das Loslassen kommt als WM_LBUTTONUP
+            {
+                wenn wparam == 9
+                {
+                    p | FensterPunkt = FensterStelle(hwnd; lparam).
+                    FensterKnopfBei(z; hwnd; /Links; 1; /Gedrückt; p/x; p/y).
+                    ergo wahr; 0.
+                }
+            }
+            ## WM_NCLBUTTONUP: sonst maximierte das System selbst
+            162 => { wenn wparam == 9 { ergo wahr; 0. } }
+            sonst => {}
+        }
+        ergo unwahr; 0.
     }
 
     ## Ohne Titelleiste und Rahmen über den Bildschirm, auf dem das Fenster liegt; danach zurück an die alte Stelle
@@ -807,6 +1080,8 @@ FensterTaste || (code | N64) -> Taste
                     FensterOs/SetWindowPos(hwnd; /Nichts; schirm[1]; schirm[2]; schirm[3] - schirm[1]; schirm[4] - schirm[2]; 564).
                     ergo.
                 }
+                ## Ein maximiertes Fenster gilt noch als maximiert und bekäme seine Größe sonst nicht neu (WS_MAXIMIZE)
+                wenn FensterRahmen/IsZoomed(hwnd) != 0 { stil -= 16777216. }
                 FensterRahmen/SetWindowLongPtrW(hwnd; -16; stil + 13565952).
                 ## Ein unsichtbares Fenster bliebe sonst nicht unsichtbar (SW_HIDE)
                 wenn ¬z/sichtbar { z/lage[2] = 0. }
@@ -943,6 +1218,11 @@ FensterTaste || (code | N64) -> Taste
     FensterKnopf || (z | *FensterZustand; hwnd | [*]N8; knopf | Mausknopf; bit | N32; stellung | Tastenstellung; lparam | G64)
     {
         x; y |= FensterHälften(lparam).
+        FensterKnopfBei(z; hwnd; knopf; bit; stellung; x; y).
+    }
+
+    FensterKnopfBei || (z | *FensterZustand; hwnd | [*]N8; knopf | Mausknopf; bit | N32; stellung | Tastenstellung; x | G32; y | G32)
+    {
         gedrückt | Bool = stellung == /Gedrückt.
         gehalten | Bool = (z/knöpfe : bit) % 2 == 1.
         wenn gedrückt
@@ -953,7 +1233,12 @@ FensterTaste || (code | N64) -> Taste
         sonst wenn gehalten
         {
             z/knöpfe -= bit.
-            wenn z/knöpfe == 0 { FensterOs/ReleaseCapture(). }
+            wenn z/knöpfe == 0
+            {
+                FensterOs/ReleaseCapture().
+                ## Verließ der Zeiger die Fläche mit gehaltenem Knopf, kommt die Meldung jetzt
+                FensterVerfolge(z; hwnd; 2).
+            }
         }
         FensterMelde(z; /MausTaste({ /knopf = knopf; /gedrückt = gedrückt; /x = x; /y = y })).
     }
@@ -1123,12 +1408,7 @@ FensterTaste || (code | N64) -> Taste
             7 => { FensterMelde(z; /Fokus(wahr)). ergo wahr; 0. }     ## WM_SETFOCUS
             8 => { FensterMelde(z; /Fokus(unwahr)). ergo wahr; 0. }   ## WM_KILLFOCUS
             2 => { z/offen = unwahr. ergo wahr; 0. }                  ## WM_DESTROY
-            16 =>   ## WM_CLOSE
-            {
-                z/offen = unwahr.
-                FensterMelde(z; /Schließen).
-                ergo wahr; 0.
-            }
+            16 => { FensterSchließwunsch(z). ergo wahr; 0. }          ## WM_CLOSE
             15 =>   ## WM_PAINT
             {
                 angaben | FensterMalangaben = {}.
@@ -1237,6 +1517,8 @@ FensterTaste || (code | N64) -> Taste
             512 =>   ## WM_MOUSEMOVE
             {
                 x; y |= FensterHälften(lparam).
+                z/auf_maximieren = unwahr.
+                FensterVerfolge(z; hwnd; 2).
                 FensterMelde(z; /MausBewegt { /x = x; /y = y }).
                 ergo wahr; 0.
             }
@@ -1259,6 +1541,7 @@ FensterTaste || (code | N64) -> Taste
                 ergo wahr; 1.
             }
             533 => { z/knöpfe = 0. }   ## WM_CAPTURECHANGED
+            675 => { FensterZeigerWeg(z; hwnd). ergo wahr; 0. }   ## WM_MOUSELEAVE
             522 => { rasten; x; y |= FensterRad(hwnd; wparam; lparam). FensterMelde(z; /MausRad({ /dy = rasten; /x = x; /y = y })). ergo wahr; 0. }
             526 => { rasten; x; y |= FensterRad(hwnd; wparam; lparam). FensterMelde(z; /MausRad({ /dx = rasten; /x = x; /y = y })). ergo wahr; 0. }
             sonst => {}
@@ -1269,10 +1552,7 @@ FensterTaste || (code | N64) -> Taste
     ## Drehung in Rasten und die Stelle in der Fensterfläche aus WM_MOUSEWHEEL und WM_MOUSEHWHEEL
     FensterRad || (hwnd | [*]N8; wparam | N64; lparam | G64) -> (rasten | D32; x | G32; y | G32)
     {
-        ## Die Stelle kommt in Bildschirmkoordinaten
-        x; y |= FensterHälften(lparam).
-        p | FensterPunkt = { /x = x; /y = y }.
-        FensterOs/ScreenToClient(hwnd; &p).
+        p | FensterPunkt = FensterStelle(hwnd; lparam).
         drehung | G64 = G64((wparam : 65536) % 65536).
         wenn drehung >= 32768 { drehung -= 65536. }
         ergo D32(drehung) : 120,0; p/x; p/y.
@@ -1294,6 +1574,11 @@ FensterTaste || (code | N64) -> Taste
     FensterZiel || fremd »kernel32«
     {
         RtlMoveMemory || (ziel | N64; quelle | *FensterPunkt; bytes | N64).
+    }
+
+    FensterZielfläche || fremd »kernel32«
+    {
+        RtlMoveMemory || (ziel | N64; quelle | *FensterRechteck; bytes | N64).
     }
 
     ## WM_DROPFILES bringt die Ablage (HDROP) als Zahl
@@ -1368,6 +1653,15 @@ FensterTaste || (code | N64) -> Taste
                         {
                             wenn h == hwnd
                             {
+                                weiche z/titelleiste
+                                {
+                                    /Etwas(*) =>
+                                    {
+                                        ja; antwort |= FensterTitelleistenNachricht(z; hwnd; nachricht; wparam; lparam).
+                                        wenn ja { ergo antwort. }
+                                    }
+                                    /Nichts => {}
+                                }
                                 fertig; ergebnis |= FensterBearbeite(z; hwnd; nachricht; wparam; lparam).
                                 wenn fertig { ergo ergebnis. }
                                 raus.
@@ -1418,4 +1712,9 @@ sonst
     FensterOsSetzeSymbol || (z | *FensterZustand; bild | *Bild) -> Fehler { ergo /NichtUnterstützt. }
     FensterOsMindestgröße || (z | *FensterZustand) {}
     FensterOsVollbild || (z | *FensterZustand) {}
+    FensterOsTitelleiste || (z | *FensterZustand; anbieter | Option[*dyn Titelleistenanbieter]) -> Fehler { ergo /NichtUnterstützt. }
+    FensterOsMinimieren || (z | *FensterZustand) {}
+    FensterOsMaximieren || (z | *FensterZustand) {}
+    FensterOsWiederherstellen || (z | *FensterZustand) {}
+    FensterOsIstMaximiert || (z | *FensterZustand) -> Bool { ergo unwahr. }
 }

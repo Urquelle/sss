@@ -334,3 +334,10 @@ FensterOsVollbild || (z | *FensterZustand)
     wenn z/vollbild { an = 1. }
     BrowserOs/fenster_vollbild(BrowserNummer(z); an).
 }
+
+## Die Titelleiste gehört hier dem System (`Fenster/SetzeTitelleiste`)
+FensterOsTitelleiste || (z | *FensterZustand; anbieter | Option[*dyn Titelleistenanbieter]) -> Fehler { ergo /NichtUnterstützt. }
+FensterOsMinimieren || (z | *FensterZustand) {}
+FensterOsMaximieren || (z | *FensterZustand) {}
+FensterOsWiederherstellen || (z | *FensterZustand) {}
+FensterOsIstMaximiert || (z | *FensterZustand) -> Bool { ergo unwahr. }

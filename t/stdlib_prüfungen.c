@@ -1289,6 +1289,14 @@ stdlib_prüfer_wieland_anwendung_prüfen(SPF_schöpfer_t* schöpfer, Stdlib_Prü
 }
 
 Prüfung_Ergebnis
+stdlib_prüfer_wieland_titelleiste_prüfen(SPF_schöpfer_t* schöpfer, Stdlib_Prüfer* prüfer)
+{
+    (void)schöpfer;
+    (void)prüfer;
+    return qs_stdlib_programm_nacheinander_prüfen("t/stdlib/wieland_titelleiste.sss");
+}
+
+Prüfung_Ergebnis
 stdlib_prüfer_wieland_anwendung_text_prüfen(SPF_schöpfer_t* schöpfer, Stdlib_Prüfer* prüfer)
 {
     (void)schöpfer;
@@ -1707,6 +1715,7 @@ stdlib_prüfer_alle_prüfungen_ausführen(SPF_schöpfer_t* schöpfer, Stdlib_Pr�
     stdlib_prüfer_mit_anspruch_ausführen(schöpfer, prüfer, bis_text("std/wieland: Aufklappfenster und Schublade"), stdlib_prüfer_wieland_einblendung_prüfen, ausgabe, QS_ANSPRUCH_GROẞ);
     stdlib_prüfer_mit_anspruch_ausführen(schöpfer, prüfer, bis_text("std/wieland: Klappbereich, Akkordeon, Skelett und Tour"), stdlib_prüfer_wieland_tour_prüfen, ausgabe, QS_ANSPRUCH_GROẞ);
     stdlib_prüfer_mit_anspruch_ausführen(schöpfer, prüfer, bis_text("std/wieland: App-Schale (Fenster, Grafik, Größe, Schlafen, Eingaben, Erscheinungsbild, Lecks)"), stdlib_prüfer_wieland_anwendung_prüfen, ausgabe, QS_ANSPRUCH_GROẞ | QS_ANSPRUCH_BILDSCHIRM);
+    stdlib_prüfer_mit_anspruch_ausführen(schöpfer, prüfer, bis_text("std/wieland: eigene Titelleiste (Fensterknöpfe, Anfassen, App-Schale)"), stdlib_prüfer_wieland_titelleiste_prüfen, ausgabe, QS_ANSPRUCH_GROẞ | QS_ANSPRUCH_BILDSCHIRM);
     stdlib_prüfer_mit_anspruch_ausführen(schöpfer, prüfer, bis_text("std/wieland: App-Schale mit Textfeld (Tippen, Zeigerform, Zwischenablage des Systems)"), stdlib_prüfer_wieland_anwendung_text_prüfen, ausgabe, QS_ANSPRUCH_GROẞ | QS_ANSPRUCH_BILDSCHIRM);
     stdlib_prüfer_mit_anspruch_ausführen(schöpfer, prüfer, bis_text("std/wieland: Speicherlecks und stationäres Einzelbild aller Komponenten"), stdlib_prüfer_wieland_lecks_prüfen, ausgabe, QS_ANSPRUCH_GROẞ);
     stdlib_prüfer_mit_anspruch_ausführen(schöpfer, prüfer, bis_text("std/wieland: Speicherlecks und stationäres Einzelbild der Menüs, Leisten und Einblendungen"), stdlib_prüfer_wieland_lecks_navigation_prüfen, ausgabe, QS_ANSPRUCH_GROẞ);

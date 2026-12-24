@@ -53,6 +53,10 @@ PrüfeUriListe || ()
         LoadCursorW  || (programm | N64; kennung | N64) -> N64.
         GetWindowTextW || (hwnd | [*]N8; puffer | [*]N16; platz | G32) -> G32.
         IsWindowVisible || (hwnd | [*]N8) -> G32.
+        GetWindowRect   || (hwnd | [*]N8; rechteck | *FensterRechteck) -> G32.
+        ClientToScreen  || (hwnd | [*]N8; punkt | *FensterPunkt) -> G32.
+        GetWindowLongPtrW || (hwnd | [*]N8; stelle | G32) -> N64.
+        SetWindowLongPtrW || (hwnd | [*]N8; stelle | G32; stil | N64) -> N64.
     }
 
     Zeichnung || fremd »gdi32«
@@ -154,6 +158,8 @@ PrüfeUriListe || ()
             /MausBewegt { /x = mx; /y = my } => { PrüfeGleich(mx; 5). PrüfeGleich(my; -3). }
             sonst => { Panik(»MausBewegt erwartet«). }
         }
+        ## Der echte Zeiger steht nie über dem unsichtbaren Fenster: Das System meldet gleich, dass er weg ist
+        PrüfeWahr(Nächstes(f) == /MausVerlassen).
         Prüfer/PostMessageW(hwnd; 516; 2; 589831).   ## x = 7, y = 9
         Prüfer/PostMessageW(hwnd; 517; 0; 589831).
         weiche Nächstes(f)
@@ -166,6 +172,7 @@ PrüfeUriListe || ()
             /MausTaste(m) => { PrüfeWahr(¬m/gedrückt). }
             sonst => { Panik(»MausTaste erwartet«). }
         }
+        PrüfeWahr(Nächstes(f) == /MausVerlassen).
         ## Rad: eine Raste zum Benutzer hin (-120)
         Prüfer/PostMessageW(hwnd; 522; 4287102976; 0).
         weiche Nächstes(f)
@@ -205,6 +212,153 @@ PrüfeUriListe || ()
         Prüfer/PostMessageW(hwnd; 16; 0; 0).
         e | Ereignis = {}.
         PrüfeWahr(f/WarteAufEreignis(&e)).
+    }
+
+    ##* Eine Titelleiste von 40 Pixeln Höhe mit einem Knopf zum Maximieren ab x = 150 und einem Bedienelement davor
+    Leiste || schablone { fragen | G32. }
+
+    impl Titelleistenanbieter für Leiste
+    {
+        TitelstelleBei || (*ego; x | G32; y | G32) -> Titelstelle
+        {
+            ego/fragen += 1.
+            wenn y >= 40 { ergo /Inhalt. }
+            wenn x >= 150 { ergo /Maximieren. }
+            wenn x >= 100 { ergo /Inhalt. }
+            ergo /Leiste.
+        }
+    }
+
+    ##* Bildschirmkoordinaten einer Stelle der Fläche als `lparam`
+    AlsStelle || (hwnd | [*]N8; x | G32; y | G32) -> G64
+    {
+        p | FensterPunkt = { /x = x; /y = y }.
+        Prüfer/ClientToScreen(hwnd; &p).
+        a | G64 = G64(p/x).
+        b | G64 = G64(p/y).
+        wenn a < 0 { a += 65536. }
+        wenn b < 0 { b += 65536. }
+        ergo b * 65536 + a.
+    }
+
+    TrefferBei || (hwnd | [*]N8; x | G32; y | G32) -> G64
+    {
+        ergo Prüfer/SendMessageW(hwnd; 132; 0; AlsStelle(hwnd; x; y)).
+    }
+
+    ##* Wie weit die Fläche unter dem oberen Rand des Fensters beginnt
+    ObererRand || (hwnd | [*]N8) -> G32
+    {
+        r | FensterRechteck = {}.
+        Prüfer/GetWindowRect(hwnd; &r).
+        p | FensterPunkt = {}.
+        Prüfer/ClientToScreen(hwnd; &p).
+        ergo p/y - r/oben.
+    }
+
+    ##* Eigene Titelleiste: Die Fläche reicht bis oben, der Anbieter sagt, wo man das Fenster anfasst
+    PrüfeTitelleiste || ()
+    {
+        ohne | Fenster = {}.
+        PrüfeWahr(ohne/SetzeTitelleiste(/Nichts) == /UngültigesArgument).
+        PrüfeWahr(¬ohne/HatEigeneTitelleiste() ∧ ¬ohne/IstMaximiert()).
+        ohne/Minimieren().
+        ohne/BitteSchließen().
+
+        f; fehler |= Fenster/Öffnen(»Titelleiste«; 300; 200; /Unsichtbar).
+        PrüfeWahr(fehler/IstIo()).
+        final f/Freigeben().
+        weiche f/Oberfläche()
+        {
+            /Win32 { /hwnd = hwnd; .. } =>
+            {
+                system | G32 = ObererRand(hwnd).
+                PrüfeWahr(system > 20).
+                PrüfeGleich(TrefferBei(hwnd; 20; 20); 1).
+                Leeren(&f).
+
+                leiste | Leiste = {}.
+                anbieter | *dyn Titelleistenanbieter = &leiste.
+                PrüfeWahr(f/SetzeTitelleiste(/Etwas(anbieter))/IstIo()).
+                PrüfeWahr(f/HatEigeneTitelleiste()).
+                PrüfeGleich(ObererRand(hwnd); 0).
+                breite; höhe |= f/Größe().
+                PrüfeGleich(breite; 300).
+                PrüfeGleich(höhe; 200).
+                keine; * |= Leeren(&f).
+                PrüfeGleich(keine; 0).
+
+                ## HTCAPTION, HTMAXBUTTON, HTCLIENT; der oberste Streifen ändert die Höhe (HTTOP), der untere Rand gehört dem System
+                PrüfeGleich(TrefferBei(hwnd; 20; 20); 2).
+                PrüfeGleich(TrefferBei(hwnd; 120; 20); 1).
+                PrüfeGleich(TrefferBei(hwnd; 160; 20); 9).
+                PrüfeGleich(TrefferBei(hwnd; 20; 100); 1).
+                PrüfeGleich(TrefferBei(hwnd; 160; 0); 12).
+                PrüfeGleich(TrefferBei(hwnd; 150; 202); 15).
+                PrüfeWahr(leiste/fragen > 0).
+
+                ## Über dem Knopf zum Maximieren kommen Bewegung und Klick wie über der Fläche
+                Prüfer/SendMessageW(hwnd; 160; 9; AlsStelle(hwnd; 160; 20)).
+                weiche Nächstes(&f)
+                {
+                    /MausBewegt { /x = x; /y = y } => { PrüfeGleich(x; 160). PrüfeGleich(y; 20). }
+                    sonst => { Panik(»MausBewegt erwartet«). }
+                }
+                Leeren(&f).
+                Prüfer/SendMessageW(hwnd; 161; 9; AlsStelle(hwnd; 161; 21)).
+                weiche Nächstes(&f)
+                {
+                    /MausTaste(m) => { PrüfeWahr(m/gedrückt ∧ m/knopf == /Links). PrüfeGleich(m/x; 161). PrüfeGleich(m/y; 21). }
+                    sonst => { Panik(»MausTaste erwartet«). }
+                }
+                Prüfer/SendMessageW(hwnd; 514; 0; 21 * 65536 + 161).
+                weiche Nächstes(&f)
+                {
+                    /MausTaste(m) => { PrüfeWahr(¬m/gedrückt). }
+                    sonst => { Panik(»MausTaste erwartet«). }
+                }
+                Leeren(&f).
+                ## Vom Knopf auf die Leiste: Der Zeiger ist weg
+                Prüfer/SendMessageW(hwnd; 160; 9; AlsStelle(hwnd; 160; 20)).
+                Prüfer/SendMessageW(hwnd; 160; 2; AlsStelle(hwnd; 20; 20)).
+                Nächstes(&f).
+                PrüfeWahr(Nächstes(&f) == /MausVerlassen).
+                Leeren(&f).
+
+                ## Maximiert (nur dem Stil nach, das Fenster bleibt unsichtbar) ragt der Rand oben über den Bildschirm
+                stil | N64 = Prüfer/GetWindowLongPtrW(hwnd; -16).
+                Prüfer/SetWindowLongPtrW(hwnd; -16; stil + 16777216).
+                PrüfeWahr(f/IstMaximiert()).
+                Prüfer/SetWindowPos(hwnd; /Nichts; 0; 0; 0; 0; 55).
+                PrüfeWahr(ObererRand(hwnd) >= 4 ∧ ObererRand(hwnd) < system).
+                PrüfeGleich(TrefferBei(hwnd; 160; 0); 9).
+                Prüfer/SetWindowLongPtrW(hwnd; -16; stil).
+                Prüfer/SetWindowPos(hwnd; /Nichts; 0; 0; 0; 0; 55).
+                PrüfeWahr(¬f/IstMaximiert()).
+                PrüfeGleich(ObererRand(hwnd); 0).
+
+                ## Ein unsichtbares Fenster bleibt unsichtbar
+                f/Maximieren().
+                f/Minimieren().
+                f/Wiederherstellen().
+                PrüfeGleich(Prüfer/IsWindowVisible(hwnd); 0).
+                Leeren(&f).
+
+                ## Der Wunsch zu schließen wie vom Kreuz des Systems
+                f/BitteSchließen().
+                PrüfeWahr(¬f/IstOffen()).
+                PrüfeWahr(Nächstes(&f) == /Schließen).
+                f/OffenHalten().
+
+                ## Zurück zur Titelleiste des Systems
+                PrüfeWahr(f/SetzeTitelleiste(/Nichts)/IstIo()).
+                PrüfeWahr(¬f/HatEigeneTitelleiste()).
+                PrüfeGleich(ObererRand(hwnd); system).
+                wieder; auch |= f/Größe().
+                PrüfeWahr(wieder == 300 ∧ auch == 200).
+            }
+            sonst => { Panik(»Win32 erwartet«). }
+        }
     }
 
     ## Skalierung, Zeiger, Zwischenablage, Warten mit Zeitlimit und Systemeinstellungen
@@ -548,6 +702,7 @@ PrüfeUriListe || ()
             }
             sonst => { Panik(»Win32-Kennung erwartet«). }
         }
+        PrüfeTitelleiste().
         ## Die Ereignisse gehören je einem Fenster
         anzahl; letztes |= Leeren(&zweites).
         PrüfeGleich(anzahl; 0).

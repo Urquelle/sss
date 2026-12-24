@@ -6,6 +6,15 @@ Das Format orientiert sich an [Keep a Changelog](https://keepachangelog.com/de/1
 
 ## [Unveröffentlicht]
 
+### Hinzugefügt
+- **Wieland: eigene Titelleiste (`sss-mhz4.9`, `k/wieland.md` 16):** Mit `Anwendungsstil/eigene_titelleiste` zeichnet das Programm die oberste Zeile seines Fensters selbst: `mit ui/Titelleiste(»…«; { /titel = »Notizen« }) { … }` nimmt Suche, Knöpfe oder eine Menüleiste auf und hat am Ende die Fensterknöpfe. An der freien Fläche verschiebt man das Fenster. Nur unter Windows; X11 und Browser behalten die Leiste des Systems, dort fehlen nur die Fensterknöpfe.
+  - Die Galerie hat jetzt eine eigene Titelleiste. Beispiel `d/beispiel_wieland_titelleiste.sss`.
+- **`std/fenster.sss`: Fenster ohne Titelleiste des Systems (`sss-mhz4.9`):** `SetzeTitelleiste(anbieter)` lässt das Programm die Titelleiste zeichnen (Windows). Dazu `Minimieren`, `Maximieren`, `Wiederherstellen`, `IstMaximiert` (Windows) und `BitteSchließen`.
+  - Neues Ereignis `/MausVerlassen` (Windows): Der Zeiger hat das Fenster verlassen. In Wieland bleibt damit nichts mehr hervorgehoben, wenn die Maus aus dem Fenster fährt.
+
+### Behoben
+- **`std/fenster.sss`: Vollbild und maximierte Fenster (Windows):** Nach dem Vollbild war ein vorher maximiertes Fenster ringsum um die Rahmenbreite zu klein.
+
 ## [0.59.0] - 2026-12-23
 
 ### Hinzugefügt

@@ -32,6 +32,7 @@
 #lade "bildschirmleser.sss"
 #lade "grafikzeichner.sss"
 #lade "kachelzeichner.sss"
+#lade "titelleiste.sss"
 #import "std/kern.sss".
 
 ## So lange darf ein Einzelbild bei laufender Animation höchstens dauern, in Sekunden (rund 60 je Sekunde)
@@ -76,6 +77,9 @@ Anwendungsstil || schablone
     symbol    | Option[*Bild].
     ##* `wahr` öffnet das Fenster im Vollbild (`Fenster/SetzeVollbild`)
     vollbild  | Bool.
+    ##* `wahr`: Die Titelleiste zeichnet das Programm mit `ui/Titelleiste(…)`, samt Fensterknöpfen. Nur unter Windows; sonst
+    ##* bleibt die des Systems, und `ui/Titelleiste` hat keine Fensterknöpfe.
+    eigene_titelleiste | Bool.
 }
 
 ## Alles, was die Anwendung hält; liegt fest im Speicher, `WielandAnwendung` ist nur der Verweis darauf
@@ -218,6 +222,13 @@ impl AnwendungsZustand
         wenn status/IstNio() { ergo status. }
         ego/fenster = f.
         ego/hat_fenster = wahr.
+        ## Gleich nach dem Öffnen, damit die des Systems nicht erst zu sehen ist
+        wenn stil/eigene_titelleiste
+        {
+            anbieter | *dyn Titelleistenanbieter = ego.
+            ## anderswo bleibt die Titelleiste beim System
+            ego/fenster/SetzeTitelleiste(/Etwas(anbieter)).
+        }
 
         ## Auf Windows zuerst die Grafikkarte, mit dem Rechner als Rückfall; ein unsichtbares Fenster bleibt beim Rechner
         gebaut | Fehler = /NichtUnterstützt.
@@ -332,7 +343,8 @@ impl AnwendungsZustand
         ego/px_breite = breite.
         ego/px_höhe = höhe.
         ego/minimiert = breite == 0 ∨ höhe == 0.
-        wenn ego/minimiert { ergo. }
+        ## Vom eigenen Knopf minimiert, stünde der Zeiger beim Wiederkommen noch darauf
+        wenn ego/minimiert { ego/ui/MausWeg(). ergo. }
         ego/schmutzig = wahr.
         status | Fehler = ego/Einheit()/GrößeSetzen(ego/oberfläche; breite; höhe).
         wenn status/IstNio() { ego/fehler = status. }
@@ -462,8 +474,27 @@ impl AnwendungsZustand
             ego/eile = wahr.
         }
         ego/weck = w/weck_in.
+        aktion | Fensteraktion = w/fenster.
         ego/Zeichne().
         ego/leser/NachEinzelbild().
+        ego/Fensterknopf(aktion).
+    }
+
+    ## Ein Knopf der eigenen Titelleiste
+    Fensterknopf || (*ego; aktion | Fensteraktion)
+    {
+        weiche aktion
+        {
+            /Keine => {}
+            /Minimieren => { ego/fenster/Minimieren(). }
+            /Maximieren => { ego/fenster/Maximieren(). }
+            /Wiederherstellen =>
+            {
+                wenn ego/fenster/IstVollbild() { ego/fenster/SetzeVollbild(unwahr). }
+                sonst { ego/fenster/Wiederherstellen(). }
+            }
+            /Schließen => { ego/fenster/BitteSchließen(). }
+        }
     }
 
     ## Ist das Einzelbild genau das, das schon auf dem Schirm steht? Dann gibt es nichts zu rastern.
@@ -557,8 +588,22 @@ impl AnwendungsZustand
         delta | D32 = D32(ego/uhr/Neustarten()/AlsSekunden()).
         wenn ego/erstes { delta = 0,0. }
         wenn ego/schriftfaktor != ego/ui/Schriftfaktor() { ego/Begrenzen(). }
+        ego/ui/fensterstand = {
+            /eigene_titelleiste = ego/fenster/HatEigeneTitelleiste();
+            /maximiert = ego/fenster/IstMaximiert() ∨ ego/fenster/IstVollbild()
+        }.
         ego/ui/BeginneEinzelbild(D32(ego/px_breite); D32(ego/px_höhe); ego/skalierung; delta).
         ergo wahr.
+    }
+}
+
+impl Titelleistenanbieter für AnwendungsZustand
+{
+    TitelstelleBei || (*ego; x | G32; y | G32) -> Titelstelle
+    {
+        ## Das Fenster fragt schon, bevor es den Kern gibt
+        wenn ¬ego/hat_ui ∨ ego/ui/skalierung <= 0,0 { ergo /Inhalt. }
+        ergo ego/ui/TitelstelleBei(D32(x) : ego/ui/skalierung; D32(y) : ego/ui/skalierung).
     }
 }
 

@@ -130,6 +130,7 @@ d/std/wieland/
   medien.sss                    Ausbaustufe 9: Karussell, Kartenstapel, Bildvergleich, Bildbetrachter, Zuschnitt, Wiedergabekarte, Symboldock
   inspektor.sss                 Ausbaustufe 9: Inspektor und Verlaufseditor
   pinnwand.sss                  Ausbaustufe 9: Pinnwand mit Karten und Verbindungen
+  titelleiste.sss               Ausbaustufe 9: Titelleiste mit Fensterknöpfen für Fenster ohne Systemleiste
   richtext.sss                  Ausbaustufe 10: Richtext als Daten, HTML lesen und schreiben (ohne Oberfläche)
   richtexteditor.sss            Ausbaustufe 10: Richtext-Editor (WYSIWYG)
   pegel.sss                     Ergänzung zu Ausbaustufe 9: Pegelanzeige in Dezibel
@@ -730,6 +731,7 @@ Rund 70 Komponenten in acht Familien-Dateien.
 | `Inspektor` | `inspektor.sss` | `mit i \|= ui/Inspektor(»…«) { mit i/Gruppe(»…«; &offen) { i/Zahl(…). } }` | Eigenschaften in klappbaren Gruppen: `Zahl`, `Vektor`, `Text`, `Auswahl`, `Farbe`, `Schalter`, `Feld`; am Namen ziehen ändert die Zahl |
 | `Verlaufseditor` | `inspektor.sss` | `ui/Verlaufseditor(»…«; &stellen; &gewählt) -> VerlaufseditorErgebnis` | Farbstellen setzen, ziehen, löschen, mit Deckkraft |
 | `Pinnwand` | `pinnwand.sss` | `mit p \|= ui/Pinnwand(»…«; &ansicht) { mit p/Karte(id; &ort; stil) { … } p/Verbindung(id; von; nach; stil). }` | Karten auf freier Fläche verschieben und verbinden. Neues und Gelöschtes meldet sie (`NeueVerbindung`, `GelöschteKarte`, …), das Programm ändert seine Daten |
+| `Titelleiste` | `titelleiste.sss` | `mit ui/Titelleiste(»…«; { /symbol = …; /titel = »…« }) { … }` | Oberste Zeile des Fensters mit eigenen Bedienelementen oder einer Menüleiste und den Fensterknöpfen (`Anwendungsstil/eigene_titelleiste`) |
 | `Pegelanzeige` | `pegel.sss` | `ui/Pegelanzeige(»…«; spitzen; { /skala = wahr }) -> Bool` | Bis zu acht Kanäle in dB mit Haltestrich; das Licht der Übersteuerung bleibt an, bis jemand es zurücksetzt (`wahr`) |
 | `Kalenderblatt`, `Zeitraumkalender` | `wähler.sss` | `ui/Kalenderblatt(»…«; &tag; stil) -> Bool`, `ui/Zeitraumkalender(»…«; &von; &bis; { /zwei_monate = wahr }) -> Bool` | Der Kalender der Datumswähler ohne Feld und Menü, auf Wunsch zwei Monate nebeneinander |
 
@@ -740,14 +742,22 @@ Rund 70 Komponenten in acht Familien-Dateien.
 - **`Leerzustand`** hat eine `aktion` und liefert `wahr`, wenn ihr Knopf gedrückt wurde.
 - **Reduzierte Bewegung:** Text und Zahlen stehen sofort da, Selbstlauf und Laufband halten an.
 
+### Eigene Titelleiste
+
+- **Ein Aufbau für alle Systeme:** Der Kern kennt nur `ui/fensterstand` (eigene Leiste, maximiert) und meldet `Wünsche/fenster` (`Fensteraktion`). `WielandAnwendung` füllt das eine und führt das andere aus. Wo das System die Leiste behält (X11, Browser), hat `Titelleiste` keine Fensterknöpfe.
+- **Anfassen:** `ui/TitelstelleBei(x; y)` prüft gegen Rechtecke und Trefferliste des vorigen Einzelbilds. Was Eingaben bekommt, ist `/Inhalt`, der Rest der Leiste `/Leiste`. Unter einem Dialog lässt sich das Fenster weiter verschieben, die Fensterknöpfe sind dann gesperrt.
+- **Mehrere Stücke:** Bis zu vier Leisten ergeben eine Titelleiste, etwa eine über der Seitenleiste mit `/ohne_fensterknöpfe = wahr`.
+- **Fensterknöpfe** nehmen niemandem den Fokus und sind kein Halt für Tab. Im Vollbild stellt der mittlere wieder her.
+
 ### Qualitätssicherung
 
 - `t/stdlib/wieland_aktionen.sss`, `wieland_feineingaben.sss`, `wieland_aufklappen.sss`, `wieland_rückmeldung.sss` (auch `bewegung.sss`), `wieland_medien.sss`, `wieland_inspektor.sss` und `wieland_pinnwand.sss`: Maus, Tasten und Zeit ohne Fenster.
+- `t/stdlib/wieland_titelleiste.sss`: Fensterknöpfe, Anfassen und Fokus ohne Fenster, dann die App-Schale auf einem unsichtbaren Fenster; `t/stdlib/fenster.sss`: Rahmen und Trefferprüfung mit den Nachrichten von Windows. Beispiel `d/beispiel_wieland_titelleiste.sss`.
 - `d/beispiel_wieland_feineingaben.sss` (ohne Fenster) und die Galerieseiten »Aktionen«, »Feineingaben«, »Aufklappen«, »Rückmeldung«, »Bewegung«, »Gestalten« und »Medien«.
 
 ### Grenzen und Folgearbeit
 
-- Eine selbst gezeichnete Titelleiste fehlt (`sss-mhz4.9`): Sie braucht Unterstützung in `std/fenster.sss`.
+- Eine eigene Titelleiste gibt es nur unter Windows; X11 bräuchte `_MOTIF_WM_HINTS` und `_NET_WM_MOVERESIZE`.
 - `Wiedergabekarte` spielt nichts ab, `Kopfbildwahl` und `Zuschnitt` lesen und schreiben keine Dateien: Das macht das Programm.
 - `Countdown` bekommt die Restzeit in Sekunden, denn Wieland kennt keine Uhr.
 
@@ -804,7 +814,7 @@ Alle weiteren CUI-Komponentenfamilien und Infrastruktur-Ausbauten sind als eigen
 | `sss-nlc.13` | **Ausbaustufe 6: Code- & Text-Werkzeuge** (umgesetzt, siehe Abschnitt 12) | Codeblock, Code-Editor, Diff-Ansicht, Markdown-Ansicht, JSON-Ansicht, Terminal, Log-Konsole, Hex-Ansicht. |
 | `sss-nlc.14` | **Ausbaustufe 7: Diagramme & Instrumente** (umgesetzt, siehe Abschnitt 13) | 12 Diagrammtypen (Linie, Balken, Donut, Sparkline, Gauge, Kerzen, Wärmekarte, Baumkarte, Netz, Trichter, Sankey, Streu) + Punktmatrix-Diagramm, Annotationen, Ereignisspur, Messwertanzeige, Punktmatrix-Anzeige. |
 | `sss-nlc.15` | **Ausbaustufe 8: Entwickler, Kreativ, Leinwand & KI** (umgesetzt, siehe Abschnitte 14 und 15) | Trace/Wasserfall/Flamegraph, Graphen, Pipeline, Test-Explorer, Regex-Tester, Abfragebauer; Kreativ-Steuerelemente; Custom-2D-Canvas + Werkzeugleisten; Chat/Kommentare/Eingabefeld/Agentenplan/Quellen/Sprache. |
-| `sss-mhz4` | **Ausbaustufe 9: Was CUI darüber hinaus hat** (umgesetzt bis auf die eigene Titelleiste `sss-mhz4.9`, siehe Abschnitt 16) | Weitere Knöpfe und Gruppen, Feineingaben, Aufklappbares, Bewegung, Rückmeldung, Medien, Inspektor, Verlaufseditor, Pinnwand. |
+| `sss-mhz4` | **Ausbaustufe 9: Was CUI darüber hinaus hat** (umgesetzt, siehe Abschnitt 16) | Weitere Knöpfe und Gruppen, Feineingaben, Aufklappbares, Bewegung, Rückmeldung, Medien, Inspektor, Verlaufseditor, Pinnwand, eigene Titelleiste. |
 | `sss-gx1r` | **Ausbaustufe 10: Richtext-Editor** (umgesetzt, siehe Abschnitt 17) | WYSIWYG-Editor, der HTML liest und schreibt; `Richtext` als Modell ohne Oberfläche. |
 | `sss-nlc.16` | **Infrastruktur: 2D-Kachel-Software-Renderer** (umgesetzt, siehe Abschnitt 5.4) | Schneller Dirty-Tile-CPU-Rasterizer direkt auf `Bild` für hohe Bildraten ohne GPU (Linux/WASM). |
 | `sss-nlc.17` | **Infrastruktur: Interaktiver WASM-Browser-Host** (umgesetzt, siehe Abschnitt 6.4) | HTML5-Canvas + Eingabe-/DPI-/Zwischenablage-Brücke im SSS-Playground (`q/web/playground/`). |

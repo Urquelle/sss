@@ -917,6 +917,7 @@ mit k |= ui/Karussell(»pages«; 3; &page) { für 0..3 { mit k/Folie() { … } }
 | `Wiedergabekarte`, `Reiterleiste`, `Symboldock`, `Schaltkachel` | Player card, tab bar, dock, toggle tile | The player only shows and reports |
 | `Inspektor`, `Verlaufseditor` | Property panel, gradient editor | Numbers, vectors, text, choices, colors and switches in folding groups |
 | `Pinnwand` | Pinboard | Cards to move and connect; `NeueVerbindung`, `GelöschteKarte` and others report changes |
+| `Titelleiste` | Title bar | The top row of a window that draws its own title bar, with window buttons; see `eigene_titelleiste` below |
 | `Pegelanzeige` | Level meter | Up to eight channels in dB with peak hold; the clip light stays on until clicked |
 | `Kalenderblatt`, `Zeitraumkalender` | Calendars in the page | The calendar of the date pickers without a field, for a range also two months side by side |
 
@@ -1022,13 +1023,30 @@ double-click time and wheel lines apply at start and again when the window regai
 
 | Method | Meaning |
 |---|---|
-| `Neu(stil)` | Opens the window and sets everything up. `Anwendungsstil`: `titel`, `breite`, `höhe`, `sichtbar`, `software`, `modus`, `akzent`, `vorgabe`, `mit_schließwunsch`, `mindest_breite` and `mindest_höhe` (in points), `symbol`, `vollbild`. On Windows a visible window draws on the graphics card (D3D12) and falls back to the CPU; an invisible one (`sichtbar = unwahr`) always draws on the CPU |
+| `Neu(stil)` | Opens the window and sets everything up. `Anwendungsstil`: `titel`, `breite`, `höhe`, `sichtbar`, `software`, `modus`, `akzent`, `vorgabe`, `mit_schließwunsch`, `mindest_breite` and `mindest_höhe` (in points), `symbol`, `vollbild`, `eigene_titelleiste`. On Windows a visible window draws on the graphics card (D3D12) and falls back to the CPU; an invisible one (`sichtbar = unwahr`) always draws on the CPU |
 | `NächstesEinzelbild()` | Finishes, draws and shows the open frame, sleeps, begins the next. `unwahr` when the user closes the window, after `Beenden` or after `Freigeben` |
 | `Ui()`, `Fenster()` | The core to build in and the window: `app/Fenster()/SetzeTitel(»letter.txt«)`, `SetzeVollbild`, size, clipboard |
 | `Grafikart()` | `/D3D12`, `/Software`, or `/Keine` after `Freigeben` |
 | `LetzterFehler()` | The latest error of drawing, showing or resizing; the application keeps running |
 | `Schließwunsch()` | With `/mit_schließwunsch = wahr` the window stays open when the user wants to close it, and this is `wahr` in that one frame. Ask about unsaved changes, then call `Beenden` |
 | `Beenden()`, `Freigeben()` | Stop after the current frame; release core, graphics and window (a second call does nothing) |
+
+**Your own title bar.** With `/eigene_titelleiste = wahr` the program draws the top row of the window with
+`ui/Titelleiste`: icon and title, then whatever you put in the block (a search field, buttons, a menu bar), and the
+window buttons at the end. The free space and the title move the window, and a double click there maximizes it.
+
+```sss fragment
+mit ui/Titelleiste(»title«; { /symbol = /Etwas(/Notizbuch); /titel = »Notes« })
+{
+    ui/Suchfeld(»Search##search«; &search; { /breite = /Punkt(240,0) }).
+    ui/Dehner().
+    wenn ui/Knopf(»Share«; { /größe = /Klein }) { … }
+}
+```
+
+This works on Windows. On X11 and in the browser the system keeps its title bar and `ui/Titelleiste` is the same row
+without window buttons, so one layout serves both. A sidebar can reach up into the title bar: put one bar with
+`/ohne_fensterknöpfe = wahr` above it and another above the content (`d/beispiel_wieland_titelleiste.sss`).
 
 The runnable examples are `d/beispiel_wieland_hallo.sss` (title, switch, button and a click counter in a window) and
 `d/beispiel_wieland_aufgaben.sss` (a small task app: text field, filter, scroll area with checkboxes, a confirmation

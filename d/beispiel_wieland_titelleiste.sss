@@ -1,0 +1,64 @@
+## Beispiel: Ein Fenster, das seine Titelleiste selbst zeichnet (`Anwendungsstil/eigene_titelleiste`)
+##
+## Die Titelleiste besteht aus zwei Stücken: eines über der Seitenleiste, eines über dem Inhalt mit Suche, Knopf und den
+## Fensterknöpfen. An beiden lässt sich das Fenster verschieben. Unter X11 und im Browser zeichnet das System die
+## Titelleiste; dann fehlen nur die Fensterknöpfe.
+##
+## Ausführen mit:  e/sss d/beispiel_wieland_titelleiste.sss
+
+#import "std/wieland.sss".
+#import "std/ea.sss".
+#import "std/kern.sss".
+#import "std/text.sss".
+
+seiten | [3]Text = { »Eingang«; »Entwürfe«; »Archiv« }.
+
+Ausführen || () -> G32
+{
+    app; f |= WielandAnwendung/Neu({
+        /titel = »Notizen«; /breite = 1100; /höhe = 700; /mindest_breite = 520; /mindest_höhe = 320; /eigene_titelleiste = wahr
+    }).
+    wenn f/IstNio()
+    {
+        #ausgabe »Kein Fenster auf diesem Ziel.«
+        ergo 0.
+    }
+    final app/Freigeben().
+    ui | *Wieland = app/Ui().
+
+    suche | Textwirt = {}.
+    final suche/Freigeben().
+    seite | N64 = 0.
+    neue | G32 = 0.
+
+    solange app/NächstesEinzelbild()
+    {
+        mit ui/Zeile({ /breite = /Füllen; /höhe = /Füllen; /quer = /Dehnen })
+        {
+            mit ui/Spalte({ /breite = /Punkt(220,0); /höhe = /Füllen; /dekor = { /füllung = ui/Farbe(/FlächeGedämpft) } })
+            {
+                mit ui/Titelleiste(»links«; { /symbol = /Etwas(/Notizbuch); /titel = »Notizen«; /ohne_linie = wahr; /ohne_fensterknöpfe = wahr }) {}
+                mit s |= ui/Seitenleiste(»seiten«; { /breite = 220,0 })
+                {
+                    für i | 0..3 { wenn s/Eintrag(seiten[i]; { /gewählt = seite == N64(i) }) { seite = N64(i). } }
+                }
+            }
+            mit ui/Spalte({ /breite = /Füllen; /höhe = /Füllen })
+            {
+                mit ui/Titelleiste(»rechts«; { /titel = seiten[seite] })
+                {
+                    ui/Suchfeld(»Suchen##suche«; &suche; { /breite = /Punkt(240,0) }).
+                    ui/Dehner().
+                    wenn ui/Knopf(»Neue Notiz«; { /größe = /Klein }) { neue += 1. }
+                }
+                mit ui/Spalte({ /innenabstand = 24,0; /abstand = 12,0 })
+                {
+                    ui/Überschrift(seiten[seite]; 2).
+                    ui/Text(»Zieh das Fenster an der freien Fläche der Titelleiste, ein Doppelklick dort maximiert es.«).
+                    ui/TextFormat(»Neue Notizen: {}«; neue).
+                }
+            }
+        }
+    }
+    ergo 0.
+}

@@ -104,6 +104,10 @@ when nothing is pending.
 | `SetzeSymbol(&bild)` | icon of the title bar and task bar, up to 256 by 256 pixels with alpha; returns `Fehler` |
 | `SetzeMindestgröße(breite; höhe)` | the user cannot make the client area smaller than this; 0 removes the limit |
 | `SetzeVollbild(an)`, `IstVollbild()` | fill the whole screen without a title bar, or go back to the old size and place |
+| `SetzeTitelleiste(anbieter)` | draw the title bar yourself (Windows), or `/Nichts` to give it back to the system; returns `Fehler` |
+| `HatEigeneTitelleiste()` | whether the program draws the title bar |
+| `Minimieren()`, `Maximieren()`, `Wiederherstellen()`, `IstMaximiert()` | what the system's window buttons do (Windows, visible windows only) |
+| `BitteSchließen()` | the same as the system's close button: reports `/Schließen` |
 | `Zeige(&bild)` | show the image, stretched with nearest neighbour; returns `Fehler` |
 | `ZeigeTeil(&bild; { /x = 0; /y = 0; /breite = 64; /höhe = 64 })` | like `Zeige`, when only this part has changed since the last call: copies and draws nothing else. An image of another size counts as a whole |
 | `Oberfläche()` | the operating system handle (`Oberflächenkennung`) |
@@ -128,6 +132,7 @@ means the same window, and only one of them may be freed.
 | `/MausBewegt { x; y }` | while a button is held also outside the window |
 | `/MausTaste(m)` | `knopf` (`Links`, `Mitte`, `Rechts`, `Zurück`, `Vor`), `gedrückt`, `x`, `y` |
 | `/MausRad(r)` | `dx`, `dy` in notches (`dy` > 0 away from the user), `x`, `y` |
+| `/MausVerlassen` | the pointer left the window, or is over a part of your own title bar that moves it (Windows) |
 | `/Fokus(wahr)` | the window gained or lost the keyboard |
 | `/SkalierungGeändert(faktor)` | new value of `Skalierung()`, for example after moving the window to another monitor |
 | `/AblageÜber { x; y }` | files are being dragged over the window (X11 and the browser) |
@@ -206,6 +211,30 @@ tell:
 | `hoher_kontrast` | the user needs strong contrasts | Windows, browser (`prefers-contrast`), GTK theme name |
 
 The user can change these while the program runs, so ask again when the window regains focus.
+
+**Your own title bar.** On Windows `SetzeTitelleiste` removes the system's title bar: the client area then reaches the
+top edge, while border, shadow and snapping stay. The window asks the program what is at a position:
+
+```sss fragment
+Leiste || schablone { }
+
+impl Titelleistenanbieter für Leiste
+{
+    TitelstelleBei || (*ego; x | G32; y | G32) -> Titelstelle
+    {
+        wenn y < 40 { ergo /Leiste. }        ## drag to move, double-click to maximize
+        ergo /Inhalt.                        ## ordinary content, also buttons in the bar
+    }
+}
+
+anbieter | *dyn Titelleistenanbieter = &leiste.
+f/SetzeTitelleiste(/Etwas(anbieter)).
+```
+
+`/Maximieren` marks your maximize button, where Windows 11 offers its snap layouts; clicks on it still arrive as
+`/MausTaste`. The provider must live until you set `/Nichts` or free the window. Elsewhere the call returns
+`NichtUnterstützt` and the system keeps the title bar. Wieland does all of this with
+[`ui/Titelleiste`](../wieland/).
 
 **Full screen.** In the browser `SetzeVollbild(wahr)` only works shortly after user input, and Escape leaves it;
 `IstVollbild()` follows. The page decides how large the window is there, so `SetzeMindestgröße` has no effect.

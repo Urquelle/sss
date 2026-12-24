@@ -158,6 +158,9 @@ Ereignis || variante
     MausBewegt      | { x | G32. y | G32. }.
     MausTaste       | Mausereignis.
     MausRad         | Radereignis.
+    ##* Der Zeiger hat die Fläche verlassen oder steht auf einer eigenen Titelleiste, an der man das Fenster zieht. Nur
+    ##* unter Windows; solange ein Knopf gehalten wird, kommt es erst nach dem Loslassen.
+    MausVerlassen.
     ##* `wahr`: Das Fenster bekommt die Tastatur
     Fokus           | Bool.
     ##* Neuer Faktor von `Skalierung()`, etwa weil das Fenster auf einen Bildschirm mit anderer
@@ -208,6 +211,26 @@ Zugangsanbieter || vertrag
     BeantworteZugang || (*ego; hwnd | [*]N8; wparam | N64; lparam | G64) -> Option[G64].
 }
 
+##* Was eine selbst gezeichnete Titelleiste an einer Stelle hat (`Titelleistenanbieter`)
+Titelstelle || variante(N8)
+{
+    ##* Gewöhnlicher Inhalt des Fensters, auch ein Knopf in der Titelleiste
+    Inhalt.
+    ##* Freie Fläche der Titelleiste: Ziehen verschiebt das Fenster, ein Doppelklick maximiert es, ein Rechtsklick öffnet
+    ##* sein Menü
+    Leiste.
+    ##* Der Knopf zum Maximieren; Windows 11 bietet dort seine Anordnungen an. Seine Klicks kommen als `MausTaste`.
+    Maximieren.
+}
+
+##* Wer die Titelleiste eines Fensters selbst zeichnet (`Fenster/SetzeTitelleiste`)
+Titelleistenanbieter || vertrag
+{
+    ##* Was bei (`x`; `y`) liegt, in Pixeln der Fensterfläche. Das System fragt bei jeder Bewegung der Maus, auch
+    ##* mitten in einem anderen Aufruf des Fensters.
+    TitelstelleBei || (*ego; x | G32; y | G32) -> Titelstelle.
+}
+
 ## Zustand eines Fensters; er liegt fest im Speicher, `Fenster` ist nur der Verweis darauf
 FensterZustand || schablone
 {
@@ -235,6 +258,9 @@ FensterZustand || schablone
     symbol      | Option[[*]N8].  ## Windows: HICON, gehört dem Fenster
     mindest_breite, mindest_höhe | N64.  ## 0: ohne Grenze
     zugang      | Option[*dyn Zugangsanbieter].
+    titelleiste | Option[*dyn Titelleistenanbieter].  ## `/Nichts`: das System zeichnet sie
+    verfolgt    | Bool.           ## Windows meldet, wenn der Zeiger die Fläche verlässt
+    auf_maximieren | Bool.        ## Der Zeiger steht auf `Titelstelle/Maximieren`
     eingabemethode | Eingabemethode.
     eingabelage | Eingabelage.
     entsteht    | Textwirt.       ## Text der Eingabemethode, noch nicht eingegeben
@@ -624,6 +650,85 @@ impl Fenster
             /Etwas(z) => { ergo z/vollbild. }
         }
         ergo unwahr.
+    }
+
+    ##* Nimmt dem Fenster die Titelleiste des Systems: Die Fläche reicht dann bis zum oberen Rand, und das Programm zeichnet
+    ##* dort eine eigene samt Knöpfen. `anbieter` sagt, wo man das Fenster anfassen kann; er muss leben, bis hier wieder
+    ##* `/Nichts` steht oder das Fenster freigegeben ist. Rand, Schatten und Andocken bleiben, die Fläche behält ihre
+    ##* Größe. Nur unter Windows.
+    ##* Fehler: `NichtUnterstützt` (die Titelleiste bleibt beim System), `UngültigesArgument` (kein Fenster)
+    SetzeTitelleiste || (*ego; anbieter | Option[*dyn Titelleistenanbieter]) -> Fehler
+    {
+        weiche ego/zustand
+        {
+            /Nichts   => { ergo /UngültigesArgument. }
+            /Etwas(z) => { ergo FensterOsTitelleiste(z; anbieter). }
+        }
+        ergo /UngültigesArgument.
+    }
+
+    ##* Ob das Programm die Titelleiste zeichnet (`SetzeTitelleiste`)
+    HatEigeneTitelleiste || (*ego) -> Bool
+    {
+        weiche ego/zustand
+        {
+            /Nichts   => { ergo unwahr. }
+            /Etwas(z) => { weiche z/titelleiste { /Etwas(*) => { ergo wahr. } /Nichts => { ergo unwahr. } } }
+        }
+        ergo unwahr.
+    }
+
+    ##* Legt das Fenster in die Taskleiste. `Minimieren`, `Maximieren` und `Wiederherstellen` wirken nur unter Windows und
+    ##* nur auf sichtbare Fenster; `GrößeGeändert` folgt.
+    Minimieren || (*ego)
+    {
+        weiche ego/zustand
+        {
+            /Nichts   => {}
+            /Etwas(z) => { wenn z/sichtbar { FensterOsMinimieren(z). } }
+        }
+    }
+
+    ##* Lässt das Fenster den Bildschirm bis auf die Taskleiste füllen
+    Maximieren || (*ego)
+    {
+        weiche ego/zustand
+        {
+            /Nichts   => {}
+            /Etwas(z) => { wenn z/sichtbar ∧ ¬z/vollbild { FensterOsMaximieren(z). } }
+        }
+    }
+
+    ##* Gibt einem maximierten oder minimierten Fenster seine vorige Größe zurück
+    Wiederherstellen || (*ego)
+    {
+        weiche ego/zustand
+        {
+            /Nichts   => {}
+            /Etwas(z) => { wenn z/sichtbar ∧ ¬z/vollbild { FensterOsWiederherstellen(z). } }
+        }
+    }
+
+    ##* Ob das Fenster maximiert ist; außer unter Windows immer `unwahr`
+    IstMaximiert || (*ego) -> Bool
+    {
+        weiche ego/zustand
+        {
+            /Nichts   => { ergo unwahr. }
+            /Etwas(z) => { ergo FensterOsIstMaximiert(z). }
+        }
+        ergo unwahr.
+    }
+
+    ##* Dasselbe wie der Schließen-Knopf des Systems: meldet `/Schließen`, und `IstOffen` ist `unwahr`, bis `OffenHalten` es
+    ##* zurücknimmt
+    BitteSchließen || (*ego)
+    {
+        weiche ego/zustand
+        {
+            /Nichts   => {}
+            /Etwas(z) => { FensterSchließwunsch(z). }
+        }
     }
 
     ##* Größe der Fensterfläche in Pixeln

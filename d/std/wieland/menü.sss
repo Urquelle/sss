@@ -904,6 +904,7 @@ impl Wieland
     ##* wechseln Links und Rechts zum Nachbarn. Alt und der Kurzbuchstabe eines Titels öffnen sein Menü, nach F10 auch der
     ##* Buchstabe allein: Es ist der erste Buchstabe von A bis Z im Titel, den kein Titel davor hat, und er ist
     ##* unterstrichen, solange Alt gehalten wird oder die Tastatur auf der Leiste steht. Die Menüs sind nicht modal.
+    ##* In einer `Titelleiste` ist sie nur so breit wie ihre Menüs, daneben bleibt Platz zum Anfassen.
     Menüleiste || (*ego; beschriftung | Text) -> MenüleistenRahmen
     {
         id | Kennung = ego/Kennung(beschriftung).
@@ -978,6 +979,11 @@ impl Wieland
             /art = /Zeile; /quer = /Mitte; /breite = /Füllen; /höhe = /Punkt(ego/Maße()/Zeilenhöhe(32,0));
             /innen = { /anfang = 4,0; /ende = 4,0 }; /abstand = 2,0; /kennung = id; /maler = ego/Leistenlinie(/Unten; { /anfang = 4,0; /ende = 4,0 })
         }.
+        wenn ego/titelleiste/offen
+        {
+            k/breite = /Passend.
+            k/maler = /Nichts.
+        }
         ego/anordnung/Öffne(k).
         ergo { /ui = ego; /zustand = z; /kennung = id }.
     }

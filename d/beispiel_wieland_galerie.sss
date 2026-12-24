@@ -32,7 +32,7 @@
 ##   »Bewegung«       Schreibmaschine, Textenthüllung, Wortwechsel, Rollzahl, Laufband, Lichtkarte, Auswahlring
 ##   »Gestalten«      Richtext-Editor (WYSIWYG mit HTML), Inspektor, Verlaufseditor, Pinnwand
 ##   »Medien«         Karussell, Kartenstapel, Bildvergleich, Bildbetrachter, Zuschnitt, Wiedergabekarte, Symboldock, Schaltkachel
-## Über allem steht eine Menüleiste (F10 setzt die Tastatur darauf).
+## Über allem steht eine Titelleiste mit Menüs (F10 setzt die Tastatur darauf).
 ## Die Seite »Einstellungen« wechselt Farben, Sprache, Leserichtung, Dichte und Schriftgröße. Fenster gibt es unter Windows, unter Linux mit X11 und im Playground.
 
 #import "std/wieland.sss".
@@ -872,6 +872,12 @@ Melde || (w | *Textwirt; text | Text)
 
 NavigationSeite || (ui | *Wieland; g | *Galerie)
 {
+    Titel(ui; g; »Titelleiste (die oberste Zeile dieses Fensters)«).
+    fenstertext | Text = »Dieses Fenster hat die Titelleiste des Systems; darum fehlen oben die Fensterknöpfe.«.
+    wenn ui/fensterstand/eigene_titelleiste { fenstertext = »Ziehen an der freien Fläche verschiebt das Fenster, ein Doppelklick maximiert es.«. }
+    wenn ui/fensterstand/maximiert { fenstertext = »Das Fenster ist maximiert; der mittlere Knopf stellt es wieder her.«. }
+    ui/Nebentext(fenstertext).
+
     Titel(ui; g; »Brotkrumen«).
     pfad | [4]Text = { »Start«; »Projekte«; »Wieland«; »Galerie« }.
     stufe | G32 = ui/Brotkrumen(»pfad«; pfad).
@@ -2387,7 +2393,7 @@ Komponente || schablone
     titel | Text.
 }
 
-KOMPONENTEN || 216.
+KOMPONENTEN || 217.
 VERZEICHNIS | [KOMPONENTEN]Komponente = {
     { /name = »Knopf«; /seite = /Zustände; /titel = »Knopf« };
     { /name = »Symbolknopf«; /seite = /Zustände; /titel = »Knopf« };
@@ -2425,6 +2431,7 @@ VERZEICHNIS | [KOMPONENTEN]Komponente = {
     { /name = »Bewertung«; /seite = /Regler; /titel = »Bewertung« };
     { /name = »Kürzelrekorder«; /seite = /Regler; /titel = »Kürzelrekorder« };
     { /name = »Ablagefläche«; /seite = /Regler; /titel = »Ablagefläche« };
+    { /name = »Titelleiste«; /seite = /Navigation; /titel = »Titelleiste (die oberste Zeile dieses Fensters)« };
     { /name = »Brotkrumen«; /seite = /Navigation; /titel = »Brotkrumen« };
     { /name = »Dokumentregister«; /seite = /Navigation; /titel = »Dokumentregister« };
     { /name = »Werkzeugleiste«; /seite = /Navigation; /titel = »Werkzeugleiste, Seitenleiste und Statusleiste« };
@@ -2741,32 +2748,36 @@ Bauen || (ui | *Wieland; g | *Galerie)
 {
     mit ui/Spalte({ /breite = /Füllen; /höhe = /Füllen; /quer = /Dehnen })
     {
-        mit l |= ui/Menüleiste(»hauptmenü«)
+        ## Unter Windows zeichnet die Galerie ihre Titelleiste selbst; anderswo ist es dieselbe Zeile ohne Fensterknöpfe
+        mit ui/Titelleiste(»titelleiste«; { /symbol = /Etwas(/Farbpalette); /titel = »Wieland« })
         {
-            mit m |= l/Menü(»Datei«)
+            mit l |= ui/Menüleiste(»hauptmenü«)
             {
-                wenn m/Eintrag(»Befehle …«; { /symbol = /Etwas(/Befehlstaste); /kürzel = { /taste = /K; /strg = wahr } }) { g/palette = wahr. }
-            }
-            mit m |= l/Menü(»Ansicht«)
-            {
-                ## je Gruppe ein Untermenü; gleiche Gruppen stehen in `SEITEN` hintereinander
-                für i | 0..SEITEN/länge
+                mit m |= l/Menü(»Datei«)
                 {
-                    gruppe | Text = SEITEN[N64(i)]/gruppe.
-                    wenn i > 0 ∧ SEITEN[N64(i) - 1]/gruppe == gruppe { weiter. }
-                    mit u |= m/Untermenü(gruppe)
+                    wenn m/Eintrag(»Befehle …«; { /symbol = /Etwas(/Befehlstaste); /kürzel = { /taste = /K; /strg = wahr } }) { g/palette = wahr. }
+                }
+                mit m |= l/Menü(»Ansicht«)
+                {
+                    ## je Gruppe ein Untermenü; gleiche Gruppen stehen in `SEITEN` hintereinander
+                    für i | 0..SEITEN/länge
                     {
-                        für j | i..SEITEN/länge
+                        gruppe | Text = SEITEN[N64(i)]/gruppe.
+                        wenn i > 0 ∧ SEITEN[N64(i) - 1]/gruppe == gruppe { weiter. }
+                        mit u |= m/Untermenü(gruppe)
                         {
-                            wenn SEITEN[N64(j)]/gruppe != gruppe { raus. }
-                            wenn u/Eintrag(SEITEN[N64(j)]/name; { /angehakt = g/seite == G32(j) }) { Schlage(ui; g; G32(j)). }
+                            für j | i..SEITEN/länge
+                            {
+                                wenn SEITEN[N64(j)]/gruppe != gruppe { raus. }
+                                wenn u/Eintrag(SEITEN[N64(j)]/name; { /angehakt = g/seite == G32(j) }) { Schlage(ui; g; G32(j)). }
+                            }
                         }
                     }
                 }
-            }
-            mit m |= l/Menü(»Hilfe«)
-            {
-                wenn m/Eintrag(»Tour starten«; { /symbol = /Etwas(/Kompass) }) { g/tour = 0. }
+                mit m |= l/Menü(»Hilfe«)
+                {
+                    wenn m/Eintrag(»Tour starten«; { /symbol = /Etwas(/Kompass) }) { g/tour = 0. }
+                }
             }
         }
         mit ui/Zeile({ /breite = /Füllen; /höhe = /Füllen; /quer = /Dehnen })
@@ -2789,7 +2800,8 @@ Bauen || (ui | *Wieland; g | *Galerie)
 
 Ausführen || () -> G32
 {
-    app; f |= WielandAnwendung/Neu({ /titel = »Wieland: Galerie«; /breite = 1920; /höhe = 1280; /mindest_breite = 480; /mindest_höhe = 360 }).
+    app; f |= WielandAnwendung/Neu({ /titel = »Wieland: Galerie«; /breite = 1920; /höhe = 1280; /mindest_breite = 480; /mindest_höhe = 360;
+                                     /eigene_titelleiste = wahr }).
     wenn f/IstNio()
     {
         #ausgabe »Kein Fenster auf diesem Ziel.«
