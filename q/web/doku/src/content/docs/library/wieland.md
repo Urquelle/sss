@@ -527,7 +527,7 @@ the call draws nothing. The runnable example `d/beispiel_wieland_grundkomponente
 
 ### For every component
 
-```sss
+```sss fragment
 mit ui/Sperrbereich({ /gesperrt = ¬logged_in }) { ui/Knopf(»Send«). }   ## disables everything inside
 mit ui/Auslösebereich(/BeimDrücken) { ui/Knopf(»Fire«). }               ## acts on press, not on release
 ui/Text(»1.024,50«; { /ziffern = /GleichBreit }).                       ## digits of equal width
