@@ -13,6 +13,7 @@
 #if defined(_WIN32) || defined(WIN32)
 #include <windows.h>
 #endif
+#include <cpuid.h>
 
 #define SSS_RT_ARENA_GRÖSSE (16ULL * 1024ULL * 1024ULL)
 
@@ -88,6 +89,29 @@ sss_rt_panik(int64_t text_id)
     }
     fflush(stderr);
     exit(1);
+}
+
+// Rechnet das Programm mit Bündeln, steht der Aufruf vor allem anderen (x64_einstieg_erzeugen in q/spf/x64.c):
+// Lieber eine klare Meldung als ein ungültiger Befehl mitten im Lauf
+void
+sss_rt_prozessor_pruefen(void)
+{
+    static int geprüft = 0; // zwei Fäden zugleich prüfen höchstens doppelt
+    if (geprüft)
+    {
+        return;
+    }
+    unsigned a = 0, b = 0, c = 0, d = 0;
+    // SSE3, SSSE3, SSE4.1, SSE4.2 und POPCNT, zusammen x86-64-v2
+    const unsigned nötig = 1U | 1U << 9 | 1U << 19 | 1U << 20 | 1U << 23;
+    if (!__get_cpuid(1, &a, &b, &c, &d) || (c & nötig) != nötig)
+    {
+        fflush(stdout);
+        fprintf(stderr, "Laufzeitfehler: Bündel brauchen einen Prozessor mit SSE4.2 (x86-64-v2)\n");
+        fflush(stderr);
+        exit(1);
+    }
+    geprüft = 1;
 }
 
 void

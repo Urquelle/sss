@@ -480,7 +480,7 @@ stdlib_prüfer_module_einzeln_prüfen(SPF_schöpfer_t* schöpfer, Stdlib_Prüfer
     (void)schöpfer;
     (void)prüfer;
     static const char* const module[] = {
-        "atomar", "c", "datei", "datum", "diff", "ea", "ersteller", "ersteller_statistik", "fenster", "json", "kern",
+        "atomar", "bündel", "c", "datei", "datum", "diff", "ea", "ersteller", "ersteller_statistik", "fenster", "json", "kern",
         "mathe", "mathe/rechteck", "parallel", "pfad", "prüf", "regex", "schreibtisch", "sammlung/algorithmen",
         "sammlung/gemeinsam", "sammlung/liste", "sammlung/menge", "sammlung/ring", "sammlung/tabelle",
         "selbst", "speicher", "syntax", "system", "system_gemeinsam", "text", "zeit", "zeitplan", "zlib", "zufall",
@@ -1497,6 +1497,14 @@ stdlib_prüfer_wieland_lecks_betrieb_prüfen(SPF_schöpfer_t* schöpfer, Stdlib_
     return qs_stdlib_programm_prüfen("t/stdlib/wieland_lecks_betrieb.sss");
 }
 
+Prüfung_Ergebnis
+stdlib_prüfer_bündel_prüfen(SPF_schöpfer_t* schöpfer, Stdlib_Prüfer* prüfer)
+{
+    (void)schöpfer;
+    (void)prüfer;
+    return qs_stdlib_programm_prüfen("t/stdlib/bündel.sss");
+}
+
 // Jedes Modul unter d/std/wieland verspricht im Kopf, dass man es allein laden kann (sss-nlc.39). Mit `std/wieland.sss`
 // fällt eine fehlende `#lade`-Zeile nicht auf, weil ein anderes Modul sie mitbringt.
 enum { QS_WIELAND_MODULE_MAX = 256, QS_WIELAND_MODULE_TEILE = 4 };
@@ -1852,6 +1860,7 @@ stdlib_prüfer_alle_prüfungen_ausführen(SPF_schöpfer_t* schöpfer, Stdlib_Pr�
     stdlib_prüfer_mit_anspruch_ausführen(schöpfer, prüfer, bis_text("std/wieland: Problemliste, Stapelspur, Abdeckung, Herkunft"), stdlib_prüfer_wieland_befunde_prüfen, ausgabe, QS_ANSPRUCH_GROẞ);
     stdlib_prüfer_mit_anspruch_ausführen(schöpfer, prüfer, bis_text("std/wieland: Schlüsselwerte, Anfrageleiste, Schnittstellen, Funktionsschalter"), stdlib_prüfer_wieland_anfragen_prüfen, ausgabe, QS_ANSPRUCH_GROẞ);
     stdlib_prüfer_mit_anspruch_ausführen(schöpfer, prüfer, bis_text("std/wieland: Zeitplanwähler, Tastenbelegung, Verfügbarkeit, Zeithistogramm"), stdlib_prüfer_wieland_betrieb_prüfen, ausgabe, QS_ANSPRUCH_GROẞ);
+    stdlib_prüfer_prüfung_ausführen(schöpfer, prüfer, bis_text("std/bündel: jede Rechnung jeder Bahnart gegen einzelne Zahlen"), stdlib_prüfer_bündel_prüfen, ausgabe);
     stdlib_prüfer_mit_anspruch_ausführen(schöpfer, prüfer, bis_text("std/wieland: Assistent, Ergebniskarte, Auswahlleiste, Verhältnisregler"), stdlib_prüfer_wieland_assistent_prüfen, ausgabe, QS_ANSPRUCH_GROẞ);
     stdlib_prüfer_mit_anspruch_ausführen(schöpfer, prüfer, bis_text("std/wieland: Speicherlecks von Befunden, Schnittstellen und Assistent"), stdlib_prüfer_wieland_lecks_befunde_prüfen, ausgabe, QS_ANSPRUCH_GROẞ);
     stdlib_prüfer_mit_anspruch_ausführen(schöpfer, prüfer, bis_text("std/wieland: Speicherlecks von Zeitplan, Tasten, Verfügbarkeit und Histogramm"), stdlib_prüfer_wieland_lecks_betrieb_prüfen, ausgabe, QS_ANSPRUCH_GROẞ);

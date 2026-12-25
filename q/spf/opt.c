@@ -78,6 +78,13 @@ opt_routine_alle_operanden_ersetzen(SPF_ir_routine_t* r, const g32* ersatz, g32 
     }
 }
 
+// Ein Wert von 16 Byte: 128-Bit-Zahl oder Bündel
+static w32
+opt_ist_breit(SPF_ir_typ_e typ)
+{
+    return spf_ir_typ_ist_128(typ) || spf_ir_typ_ist_bündel(typ);
+}
+
 static SPF_ir_anweisung_t
 opt_null_konstante(SPF_ir_typ_e typ, g32 ziel)
 {
@@ -102,6 +109,10 @@ opt_null_konstante(SPF_ir_typ_e typ, g32 ziel)
     else if (typ == SPF_IR_TYP_EINHEIT)
     {
         a.op = SPF_IR_OP_KONST_NICHTS;
+    }
+    else if (spf_ir_typ_ist_bündel(typ))
+    {
+        a.op = SPF_IR_OP_KONST_BÜNDEL;
     }
 
     return a;
@@ -661,7 +672,7 @@ spf_opt_routine_mem2reg(BIS_speicher_t* speicher, SPF_ir_routine_t* r, SPF_opt_s
                 if (a->op1 >= 0 && a->op1 < wert_anz && ist_kandidat[a->op1])
                 {
                     if (a->typ == SPF_IR_TYP_EINHEIT || spf_ir_typ_byte_größe(a->typ) > alloka_größe[a->op1] ||
-                        (alloka_größe[a->op1] == 16 && !spf_ir_typ_ist_128(a->typ))) // sonst Aggregate
+                        (alloka_größe[a->op1] == 16 && !opt_ist_breit(a->typ))) // sonst Aggregate
                     {
                         ist_kandidat[a->op1] = 0;
                     }
@@ -689,7 +700,7 @@ spf_opt_routine_mem2reg(BIS_speicher_t* speicher, SPF_ir_routine_t* r, SPF_opt_s
                         : a->typ;
                     if (styp == SPF_IR_TYP_EINHEIT || a->typ != styp ||
                         spf_ir_typ_byte_größe(styp) > alloka_größe[a->op1] ||
-                        (alloka_größe[a->op1] == 16 && !spf_ir_typ_ist_128(styp)))
+                        (alloka_größe[a->op1] == 16 && !opt_ist_breit(styp)))
                     {
                         ist_kandidat[a->op1] = 0;
                     }
@@ -1019,10 +1030,10 @@ typedef struct OPT_konst_wert_t OPT_konst_wert_t;
 struct OPT_konst_wert_t
 {
     n8 bekannt;
-    SPF_ir_op_e art; // KONST_GANZ, KONST_DEZIMAL, KONST_BOOL, KONST_TEXT, KONST_NICHTS
+    SPF_ir_op_e art; // KONST_GANZ, KONST_DEZIMAL, KONST_BOOL, KONST_TEXT, KONST_NICHTS, KONST_BÜNDEL
     SPF_ir_typ_e typ;
     g64 g;
-    g64 hoch; // obere Hälfte bei G128/N128
+    g64 hoch; // obere Hälfte bei G128/N128 und Bündeln
     d64 d;
 };
 
@@ -1159,6 +1170,124 @@ opt_128_falten(SPF_ir_anweisung_t* a, OPT_konst_wert_t* konst, g32 wert_anz, w32
     a->op2 = SPF_IR_WERT_UNGÜLTIG;
     a->ganz_wert = erg.g;
     a->ganz_hoch = erg.hoch;
+    return true;
+}
+
+// Anweisung mit einem Bündel als Ergebnis oder Operand. Falten lässt sich nur, was lauter Konstanten liest
+static w32
+opt_bündel_falten(
+    const SPF_ir_routine_t* r, SPF_ir_anweisung_t* a, OPT_konst_wert_t* konst, g32 wert_anz, w32 prüfe_überlauf)
+{
+    if (a->ziel < 0 || a->ziel >= wert_anz)
+    {
+        return false;
+    }
+    if (a->op == SPF_IR_OP_KONST_BÜNDEL)
+    {
+        konst[a->ziel] = (OPT_konst_wert_t){
+            .bekannt = 1, .art = a->op, .typ = a->typ, .g = a->ganz_wert, .hoch = a->ganz_hoch };
+        return false;
+    }
+
+    // op1, op2 und das Argument von WÄHLEN
+    g32 werte[3] = { a->op1, a->op2, SPF_IR_WERT_UNGÜLTIG };
+    switch (a->op)
+    {
+        case SPF_IR_OP_LADEN:
+        case SPF_IR_OP_SPEICHERN:
+        case SPF_IR_OP_PARAMETER:
+        case SPF_IR_OP_AUFRUF:
+        case SPF_IR_OP_AUFRUF_INDIREKT:
+        case SPF_IR_OP_RÜCKGABE:
+        case SPF_IR_OP_ERGEBNIS:
+        case SPF_IR_OP_MATHE:
+            return false;
+        case SPF_IR_OP_BÜNDEL_WÄHLEN:
+            werte[2] = bis_sf_wert(&r->aufruf_argumente, (n64)a->arg_start);
+            break;
+        default:
+            break;
+    }
+    SPF_ir_bündel_t b[3] = {{{0}}};
+    for (g32 i = 0; i < 3; ++i)
+    {
+        if (werte[i] == SPF_IR_WERT_UNGÜLTIG)
+        {
+            continue;
+        }
+        if (werte[i] < 0 || werte[i] >= wert_anz || !konst[werte[i]].bekannt)
+        {
+            return false;
+        }
+        b[i].teil[0] = (n64)konst[werte[i]].g;
+        b[i].teil[1] = (n64)konst[werte[i]].hoch;
+    }
+    SPF_ir_typ_e quelle = werte[0] >= 0 ? konst[werte[0]].typ : a->typ;
+    SPF_ir_typ_e bahn = spf_ir_typ_bahn(a->typ);
+
+    OPT_konst_wert_t erg = { .bekannt = 1, .art = SPF_IR_OP_KONST_BÜNDEL, .typ = a->typ };
+    if (a->op == SPF_IR_OP_BÜNDEL_BITS)
+    {
+        erg.art = SPF_IR_OP_KONST_GANZ;
+        erg.g = (g64)spf_ir_bündel_bits_auswerten(&b[0], quelle, a->ganz_wert);
+    }
+    else if (a->op == SPF_IR_OP_BÜNDEL_BAHN_LESEN)
+    {
+        w32 dezimal = spf_ir_typ_ist_dezimal(a->typ);
+        erg.art = dezimal ? SPF_IR_OP_KONST_DEZIMAL : SPF_IR_OP_KONST_GANZ;
+        erg.d = dezimal ? spf_ir_bündel_bahn_dezimal(&b[0], a->typ, (g32)a->ganz_wert) : 0.0;
+        erg.g = dezimal ? 0 : spf_ir_bündel_bahn_ganz(&b[0], a->typ, (g32)a->ganz_wert);
+        if (dezimal && erg.d != erg.d)
+        {
+            return false; // die Bits einer NaN überstehen den Weg über double nicht sicher
+        }
+    }
+    else
+    {
+        SPF_ir_bündel_t neu = b[0];
+        if (a->op == SPF_IR_OP_BÜNDEL_ALLE || a->op == SPF_IR_OP_BÜNDEL_BAHN_SETZEN)
+        {
+            const OPT_konst_wert_t* zahl = &konst[werte[a->op == SPF_IR_OP_BÜNDEL_ALLE ? 0 : 1]];
+            g32 ab = a->op == SPF_IR_OP_BÜNDEL_ALLE ? 0 : (g32)a->ganz_wert;
+            g32 bis = a->op == SPF_IR_OP_BÜNDEL_ALLE ? spf_ir_typ_bahnen(a->typ) : ab + 1;
+            for (g32 i = ab; i < bis; ++i)
+            {
+                if (spf_ir_typ_ist_dezimal(bahn))
+                {
+                    spf_ir_bündel_bahn_dezimal_setzen(&neu, bahn, i, zahl->d);
+                }
+                else
+                {
+                    spf_ir_bündel_bahn_ganz_setzen(&neu, bahn, i, zahl->g);
+                }
+            }
+        }
+        else
+        {
+            if (a->op == SPF_IR_OP_BÜNDEL_ORDNEN)
+            {
+                b[1] = (SPF_ir_bündel_t){ .teil = { (n64)a->ganz_wert, (n64)a->ganz_hoch } };
+            }
+            w32 schieben = a->op == SPF_IR_OP_SCHIEBEN_LINKS || a->op == SPF_IR_OP_SCHIEBEN_RECHTS;
+            if (!spf_ir_bündel_rechnen(a->op, a->typ, quelle, schieben ? (g64)b[1].teil[0] : a->ganz_wert,
+                    &b[0], &b[1], &b[2], &neu) && (prüfe_überlauf || a->op == SPF_IR_OP_DIV))
+            {
+                return false; // die Falle bleibt zur Laufzeit
+            }
+        }
+        erg.g = (g64)neu.teil[0];
+        erg.hoch = (g64)neu.teil[1];
+    }
+
+    konst[a->ziel] = erg;
+    a->op = erg.art;
+    a->op1 = SPF_IR_WERT_UNGÜLTIG;
+    a->op2 = SPF_IR_WERT_UNGÜLTIG;
+    a->arg_anzahl = 0;
+    a->ganz_wert = erg.g;
+    a->ganz_hoch = erg.hoch;
+    a->dezimal_wert = erg.d;
+    a->panik_routine = 0;
     return true;
 }
 
@@ -1376,6 +1505,17 @@ spf_opt_routine_konstanten_falten(
                     if (konst[a->op1].bekannt)
                     {
                         konst[a->ziel] = konst[a->op1];
+                    }
+                    continue;
+                }
+
+                if (spf_ir_typ_ist_bündel(a->typ) || a->op == SPF_IR_OP_BÜNDEL_BAHN_LESEN || a->op == SPF_IR_OP_BÜNDEL_BITS)
+                {
+                    if (opt_bündel_falten(r, a, konst, wert_anz, prüfe_überlauf))
+                    {
+                        runde_geändert = true;
+                        gesamt_geändert = true;
+                        if (stat != NULL) stat->konstanten_gefaltet += 1;
                     }
                     continue;
                 }
@@ -1906,13 +2046,21 @@ opt_anweisung_ist_rein(const SPF_ir_anweisung_t* a, w32 prüfe_überlauf)
         case SPF_IR_OP_ADRESSE_VERSATZ:
         case SPF_IR_OP_ADRESSE_INDEX:
         case SPF_IR_OP_UMGEBUNG_LADEN:
+        case SPF_IR_OP_KONST_BÜNDEL:
+        case SPF_IR_OP_BÜNDEL_ALLE:
+        case SPF_IR_OP_BÜNDEL_BAHN_LESEN:
+        case SPF_IR_OP_BÜNDEL_BAHN_SETZEN:
+        case SPF_IR_OP_BÜNDEL_WÄHLEN:
+        case SPF_IR_OP_BÜNDEL_BITS:
+        case SPF_IR_OP_BÜNDEL_ORDNEN:
+        case SPF_IR_OP_BÜNDEL_RECHNEN:
             return true;
 
         case SPF_IR_OP_ADD:
         case SPF_IR_OP_SUB:
         case SPF_IR_OP_MUL:
         case SPF_IR_OP_NEG:
-            return !prüfe_überlauf || spf_ir_typ_ist_dezimal(a->typ);
+            return !prüfe_überlauf || spf_ir_typ_ist_dezimal(spf_ir_typ_bahn(a->typ));
 
         default:
             return false;

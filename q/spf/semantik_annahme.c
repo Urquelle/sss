@@ -117,6 +117,7 @@ wk_trägt_zeiger(SEM_datentyp_t* typ, g32 tiefe)
         case SPF_DATENTYP_ART_AUFZÄHLUNG:
         case SPF_DATENTYP_ART_EINHEIT:
         case SPF_DATENTYP_ART_ROUTINE:
+        case SPF_DATENTYP_ART_BÜNDEL:
             return false;
         case SPF_DATENTYP_ART_FELD:
             return typ->feld.anzahl < 0 || wk_trägt_zeiger(typ->feld.basis, tiefe + 1);
@@ -1245,6 +1246,9 @@ wk_eingebaut(g32 eingebaut)
         case SYN_EINGEBAUT_SPEICHER_SETZEN:
         case SYN_EINGEBAUT_PROGRAMM_ARGUMENTE:
             return wk_parameter(0).ziel;
+        case SYN_EINGEBAUT_BÜNDEL_SPEICHERE:
+        case SYN_EINGEBAUT_BÜNDEL_SPEICHERE_TEIL:
+            return wk_parameter(1).ziel;
         case SYN_EINGEBAUT_LADEN:
         case SYN_EINGEBAUT_SPEICHER_VERGLEICHEN:
         case SYN_EINGEBAUT_PANIK: // beendet das Programm: wie ein Index außerhalb der Grenzen keine Wirkung
@@ -1265,7 +1269,8 @@ wk_eingebaut(g32 eingebaut)
     }
     // Rechnen und Umdeuten
     return (eingebaut >= SYN_EINGEBAUT_BIT_XODER && eingebaut <= SYN_EINGEBAUT_POTENZ) ||
-            (eingebaut >= SYN_EINGEBAUT_INFO && eingebaut <= SYN_EINGEBAUT_DAHINTER_ALS)
+            (eingebaut >= SYN_EINGEBAUT_INFO && eingebaut <= SYN_EINGEBAUT_DAHINTER_ALS) ||
+            eingebaut >= SYN_EINGEBAUT_BÜNDEL_ALLE
         ? 0
         : SEM_WK_GLOBAL;
 }

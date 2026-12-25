@@ -630,7 +630,7 @@ umbau_knoten_wirkt(const UMBAU_t* u, g32 i)
         {
             const UMBAU_typ_t* basis = umbau_typ(u, umbau_kern(&u->baum, i + 1));
             return basis == NULL || (basis->art != SPF_DATENTYP_ART_FELD && basis->art != SPF_DATENTYP_ART_ZEIGER &&
-                basis->art != SPF_DATENTYP_ART_TEXT);
+                basis->art != SPF_DATENTYP_ART_BÜNDEL && basis->art != SPF_DATENTYP_ART_TEXT);
         }
         default:
             return false;
@@ -1258,7 +1258,8 @@ umbau_herausziehen(LSP_korrekturen_t* k, UMBAU_t* u, g32 von, g32 bis)
     // Als Basis eines Feldzugriffs zählt der Ort, eine Kopie wäre etwas anderes
     g32 kante = umbau_knoten(b, schale)->kante;
     if ((kante == UMBAU_KANTE_BASIS || kante == UMBAU_KANTE_INDEX_BASIS) &&
-        (typ->art == SPF_DATENTYP_ART_SCHABLONE || typ->art == SPF_DATENTYP_ART_VEREINIGUNG || typ->art == SPF_DATENTYP_ART_FELD))
+        (typ->art == SPF_DATENTYP_ART_SCHABLONE || typ->art == SPF_DATENTYP_ART_VEREINIGUNG || typ->art == SPF_DATENTYP_ART_FELD ||
+            typ->art == SPF_DATENTYP_ART_BÜNDEL))
     {
         return;
     }

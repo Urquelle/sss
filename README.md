@@ -1107,6 +1107,7 @@ Alle Kernfeatures lassen sich direkt mit dem Ersteller ausführen:
 | [`d/beispiel_bild.sss`](d/beispiel_bild.sss) | `std/grafik/bild.sss`: Pixel, BMP und PPM | `e/sss d/beispiel_bild.sss` |
 | [`d/beispiel_bilddateien.sss`](d/beispiel_bilddateien.sss) | `std/grafik/bilddatei.sss`: PNG und JPEG lesen, eine Vorschau als PNG schreiben, kaputte Dateien erkennen | `e/sss d/beispiel_bilddateien.sss [bild.jpg]` |
 | [`d/beispiel_bilddrehung.sss`](d/beispiel_bilddrehung.sss) | `std/grafik/bilddatei.sss`: Fotos richtig herum laden (Exif), Bilder drehen und spiegeln | `e/sss d/beispiel_bilddrehung.sss` |
+| [`d/beispiel_buendel.sss`](d/beispiel_buendel.sss) | `std/bündel.sss`: mehrere Zahlen mit einem Befehl rechnen, vergleichen und auswählen (SIMD) | `e/sss d/beispiel_buendel.sss` |
 | [`d/beispiel_annahme_metadaten.sss`](d/beispiel_annahme_metadaten.sss) | `#annahme`: Verträge und Prüfungen auf Felder, Parameterzahl und Variablentypen beim Erstellen | `e/sss d/beispiel_annahme_metadaten.sss` |
 | [`d/beispiel_metadaten.sss`](d/beispiel_metadaten.sss) | Methoden, Verträge, Module und Fragen in abhängigen `#wenn` | `e/sss d/beispiel_metadaten.sss` |
 | [`d/beispiel_werkbank.sss`](d/beispiel_werkbank.sss) | Werkbank: Bauskript mit Abo, Diagnosen | `e/sss d/beispiel_werkbank.sss` |
@@ -1215,7 +1216,7 @@ Alle Kernfeatures lassen sich direkt mit dem Ersteller ausführen:
 | `b/sss.c` | Ausführbarer Einstiegspunkt (Unity-Build, inkl. `--backend x64`, `-o`, `-c`, `--bib`, `--dekl`, `--lsp`, `--syntax vim|json` & `--threads <N>`) |
 | `t/qs.c` | Vollständige Qualitätssicherung (436 Tests inkl. Standardbibliothek, `std/diff` & `std/syntax`, `std/wieland` Ausbaustufen 1–10, Werkbank, x86-64-Backend & VM-Parität, Nebenläufigkeit, paralleler Pipeline, JSON, LSP, SSA-Optimierung, Hook-/Ereignis-System, Fuzz-Corpus-Replay & 500 Mutationen, Unity-Build) |
 | `t/fuzz/` | LibFuzzer-Harness (`fuzz_pipeline.c`) & Seed-/Regression-Corpus (`t/fuzz/corpus/`) |
-| `d/std/` | Standardbibliothek (`kern.sss`, `speicher.sss`, `ea.sss`, `sammlung/`, `text.sss`, `bidi.sss`, `akzente.sss`, `diff.sss`, `syntax.sss`, `regex.sss`, `datei.sss`, `pfad.sss`, `zeit.sss`, `datum.sss`, `zeitplan.sss`, `system.sss`, `schreibtisch.sss`, `mathe.sss`, `zufall.sss`, `json.sss`, `prüf.sss`, `fenster.sss`, `grafik/` inkl. `bild.sss`, `einheit.sss`, `software.sss`, `d3d12.sss`, `hlsl.sss`, `zeichner2d.sss`, `schrift.sss`, `wieland/`, `parallel.sss`, `atomar.sss`, `selbst.sss`, `ersteller.sss`, `ersteller_statistik.sss`, `c.sss`) |
+| `d/std/` | Standardbibliothek (`kern.sss`, `speicher.sss`, `ea.sss`, `sammlung/`, `text.sss`, `bidi.sss`, `akzente.sss`, `diff.sss`, `syntax.sss`, `regex.sss`, `datei.sss`, `pfad.sss`, `zeit.sss`, `datum.sss`, `zeitplan.sss`, `system.sss`, `schreibtisch.sss`, `mathe.sss`, `bündel.sss`, `zufall.sss`, `json.sss`, `prüf.sss`, `fenster.sss`, `grafik/` inkl. `bild.sss`, `einheit.sss`, `software.sss`, `d3d12.sss`, `hlsl.sss`, `zeichner2d.sss`, `schrift.sss`, `wieland/`, `parallel.sss`, `atomar.sss`, `selbst.sss`, `ersteller.sss`, `ersteller_statistik.sss`, `c.sss`) |
 
 ---
 

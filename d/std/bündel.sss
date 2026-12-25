@@ -1,0 +1,188 @@
+## Standardmodul: Bündel — mehrere Zahlen in einem Register, ein Befehl für alle (SIMD, k/bündel.md)
+##
+## Einbinden mit:  #import "std/bündel.sss".
+##
+## Ein `Bündel[T; N]` füllt 16 Byte. Eine seiner Zahlen heißt Bahn. Operatoren gelten für jede Bahn:
+## `+ - *` und `-v` wie bei einzelnen Zahlen, `+% -% *%` umbrechend, `:` für D32 und D64, `<| |>` um dieselbe Weite.
+## Ein Vergleich liefert eine `Maske`, verknüpft mit `∧ ∨ ¬`. Eine Zahl neben einem Bündel gilt für alle Bahnen: `v * 2,0`.
+##
+## Dieselben Ergebnisse, Bit für Bit, in der VM, bei `#!`, im Browser und nativ. Native Programme mit Bündeln brauchen
+## einen Prozessor mit SSE4.2 (x86-64-v2, seit etwa 2009) und prüfen das beim Start.
+
+##* `N` Zahlen vom Typ `T` in einem Register, zusammen 16 Byte
+Bündel[T; N | N64] || schablone #eingebaut { }
+
+##* Ein Wahrheitswert je Bahn, das Ergebnis eines Vergleichs. `T` ist die vorzeichenlose Zahl der Bahnbreite:
+##* D32x4 und G32x4 teilen sich `Maske[N32; 4]`.
+Maske[T; N | N64] || schablone #eingebaut { }
+
+G8x16 || typ = Bündel[G8; 16].
+N8x16 || typ = Bündel[N8; 16].
+G16x8 || typ = Bündel[G16; 8].
+N16x8 || typ = Bündel[N16; 8].
+G32x4 || typ = Bündel[G32; 4].
+N32x4 || typ = Bündel[N32; 4].
+G64x2 || typ = Bündel[G64; 2].
+N64x2 || typ = Bündel[N64; 2].
+D32x4 || typ = Bündel[D32; 4].
+D64x2 || typ = Bündel[D64; 2].
+
+impl[T; N | N64] Bündel[T; N]
+{
+    BAHNEN | N64 = N.
+
+    ##* Dieselbe Zahl in jeder Bahn
+    Alle || (zahl | T) -> Ego #eingebaut.
+
+    ##* Die `BAHNEN` Zahlen ab `daten[ab]`; sie müssen alle in der Sicht liegen
+    Lade || (daten | []T; ab | N64 = 0) -> Ego #eingebaut.
+
+    ##* Wie `Lade`, am Ende der Sicht: Bahnen dahinter sind 0
+    LadeTeil || (daten | []T; ab | N64) -> Ego #eingebaut.
+
+    ##* Schreibt alle Bahnen nach `ziel[ab]`; sie müssen in die Sicht passen
+    Speichere || (ego; ziel | []T; ab | N64 = 0) #eingebaut.
+
+    ##* Schreibt nur die ersten `anzahl` Bahnen, höchstens alle
+    SpeichereTeil || (ego; ziel | []T; ab | N64; anzahl | N64) #eingebaut.
+
+    ##* Je Bahn die kleinere Zahl: `wenn a < b { a } sonst { b }`. Ist eine keine Zahl (NaN), gilt die zweite.
+    Min || (ego; andere | Ego) -> Ego #eingebaut.
+
+    ##* Je Bahn die größere Zahl: `wenn a > b { a } sonst { b }`. Ist eine keine Zahl (NaN), gilt die zweite.
+    Max || (ego; andere | Ego) -> Ego #eingebaut.
+
+    ##* Die Summe aller Bahnen. Zuerst kommt die obere Hälfte zur unteren: `(v[0] + v[2]) + (v[1] + v[3])`.
+    ##* Ganze Zahlen prüft sie wie `+` auf Überlauf.
+    Summe || (ego) -> T #eingebaut.
+
+    Kleinste || (ego) -> T #eingebaut.
+    Größte || (ego) -> T #eingebaut.
+
+    ##* Neue Reihenfolge: Bahn `i` bekommt die Bahn `muster[i]`. Das Muster steht als Literal da, `v/Ordne({ 3; 2; 1; 0 })`.
+    Ordne || (ego; muster | [N]N8) -> Ego #eingebaut.
+
+    ##* Abwechselnd aus den unteren Hälften: `a[0]; b[0]; a[1]; b[1]; …`
+    VerzahneUnten || (ego; andere | Ego) -> Ego #eingebaut.
+
+    ##* Abwechselnd aus den oberen Hälften
+    VerzahneOben || (ego; andere | Ego) -> Ego #eingebaut.
+
+    ##* Wandelt jede Bahn um wie `D32(x)` oder `G32(x)`; gleich viele Bahnen
+    Von || (quelle | Bündel[?U; N]) -> Ego #eingebaut.
+
+    ##* Dieselben 16 Byte als anderes Bündel; nimmt auch eine Maske
+    Umgedeutet || (quelle | ?Q) -> Ego #eingebaut.
+
+    #wenn T == D32 ∨ T == D64
+    {
+        ##* Je Bahn der Betrag
+        Abs || (ego) -> Ego #eingebaut.
+    }
+    sonst
+    {
+        Und || (ego; andere | Ego) -> Ego #eingebaut.
+        Oder || (ego; andere | Ego) -> Ego #eingebaut.
+        Xoder || (ego; andere | Ego) -> Ego #eingebaut.
+
+        ##* Dreht alle Bits um
+        Nicht || (ego) -> Ego #eingebaut.
+    }
+
+    #wenn T == G8 ∨ T == G16 ∨ T == G32 ∨ T == G64
+    {
+        ##* Je Bahn der Betrag. Der Betrag der kleinsten Zahl passt nicht und bleibt die kleinste Zahl.
+        Abs || (ego) -> Ego #eingebaut.
+    }
+
+    #wenn T == G8 ∨ T == N8 ∨ T == G16 ∨ T == N16
+    {
+        ##* Addiert und bleibt bei der größten oder kleinsten Zahl stehen, statt überzulaufen
+        AddiereGesättigt || (ego; andere | Ego) -> Ego #eingebaut.
+        SubtrahiereGesättigt || (ego; andere | Ego) -> Ego #eingebaut.
+
+        ##* `(a + b + 1) |> 1`, ohne dass die Summe überläuft
+        Mittel || (ego; andere | Ego) -> Ego #eingebaut.
+    }
+
+    #wenn T == G16 ∨ T == N16
+    {
+        ##* Die oberen 16 Bit des Produkts
+        MalHoch || (ego; andere | Ego) -> Ego #eingebaut.
+    }
+
+    #wenn T == G16
+    {
+        ##* Malnehmen und je zwei Nachbarn addieren: `a[0] * b[0] + a[1] * b[1]; …`, umbrechend
+        MalPaare || (ego; andere | Ego) -> Bündel[G32; 4] #eingebaut.
+    }
+
+    #wenn T == N8
+    {
+        ##* Schlägt jede Bahn in diesem Bündel nach: Bahn `i` bekommt `ego[stellen[i]]`, über 15 eine 0
+        Tafel || (ego; stellen | Ego) -> Ego #eingebaut.
+    }
+
+    ##* `ErweitereUnten` und `ErweitereOben` verdoppeln die Bahnbreite der unteren und der oberen Hälfte.
+    ##* `Verenge` macht aus zwei Bündeln wieder eins und bleibt dabei an den Grenzen von `T` stehen (D32 rundet).
+    #wenn T == G8
+    {
+        ErweitereUnten || (ego) -> Bündel[G16; 8] #eingebaut.
+        ErweitereOben || (ego) -> Bündel[G16; 8] #eingebaut.
+    }
+    sonst #wenn T == N8
+    {
+        ErweitereUnten || (ego) -> Bündel[N16; 8] #eingebaut.
+        ErweitereOben || (ego) -> Bündel[N16; 8] #eingebaut.
+    }
+    sonst #wenn T == G16
+    {
+        ErweitereUnten || (ego) -> Bündel[G32; 4] #eingebaut.
+        ErweitereOben || (ego) -> Bündel[G32; 4] #eingebaut.
+    }
+    sonst #wenn T == N16
+    {
+        ErweitereUnten || (ego) -> Bündel[N32; 4] #eingebaut.
+        ErweitereOben || (ego) -> Bündel[N32; 4] #eingebaut.
+    }
+    sonst #wenn T == G32
+    {
+        ErweitereUnten || (ego) -> Bündel[G64; 2] #eingebaut.
+        ErweitereOben || (ego) -> Bündel[G64; 2] #eingebaut.
+    }
+    sonst #wenn T == N32
+    {
+        ErweitereUnten || (ego) -> Bündel[N64; 2] #eingebaut.
+        ErweitereOben || (ego) -> Bündel[N64; 2] #eingebaut.
+    }
+    sonst #wenn T == D32
+    {
+        ErweitereUnten || (ego) -> Bündel[D64; 2] #eingebaut.
+        ErweitereOben || (ego) -> Bündel[D64; 2] #eingebaut.
+    }
+
+    #wenn T == G8 ∨ T == N8 ∨ T == G16 ∨ T == N16 ∨ T == G32 ∨ T == N32 ∨ T == D32
+    {
+        Verenge || (unten | Bündel[?U; ?M]; oben | Bündel[U; M]) -> Ego #eingebaut.
+    }
+}
+
+impl[T; N | N64] Maske[T; N]
+{
+    BAHNEN | N64 = N.
+
+    ##* Wo die Maske wahr ist, die Bahn aus `a`, sonst die aus `b`
+    Wähle || (ego; a | Bündel[?E; N]; b | Bündel[E; N]) -> Bündel[E; N] #eingebaut.
+
+    JedeWahr || (ego) -> Bool #eingebaut.
+    EineWahr || (ego) -> Bool #eingebaut.
+
+    ##* Wie viele Bahnen wahr sind
+    Anzahl || (ego) -> N64 #eingebaut.
+
+    ##* Die Nummer der ersten wahren Bahn, `BAHNEN`, wenn keine wahr ist
+    Erste || (ego) -> N64 #eingebaut.
+
+    ##* Bit `i` steht für Bahn `i`
+    Bits || (ego) -> N32 #eingebaut.
+}

@@ -2,7 +2,7 @@
 title: JSON
 description: Parse JSON into a JsonWert tree and write it to any SchreiberQuelle.
 sidebar:
-  order: 9
+  order: 10
 ---
 
 `Json || #import "std/json.sss".`. It builds on [collections](../collections/) and [text](../text/) and

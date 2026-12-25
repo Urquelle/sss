@@ -531,6 +531,18 @@ sem_datentyp_variante_suchen(SEM_datentyp_t* variante, BIS_text_t name)
 }
 
 w32
+sem_datentyp_ist_bündel(const SEM_datentyp_t* datentyp)
+{
+    return datentyp != NULL && datentyp->art == SPF_DATENTYP_ART_BÜNDEL && !datentyp->bündel.ist_maske;
+}
+
+w32
+sem_datentyp_ist_maske(const SEM_datentyp_t* datentyp)
+{
+    return datentyp != NULL && datentyp->art == SPF_DATENTYP_ART_BÜNDEL && datentyp->bündel.ist_maske;
+}
+
+w32
 sem_datentyp_ist_beliebig(const SEM_datentyp_t* datentyp)
 {
     return datentyp != NULL && datentyp->art == SPF_DATENTYP_ART_SCHABLONE && datentyp->deklaration != NULL &&
@@ -560,6 +572,10 @@ sem_datentypen_gleiche_darstellung(SEM_datentyp_t* ziel, SEM_datentyp_t* quelle)
                 // `[4]T` liegt an Ort und Stelle, `[]T` ist { daten; länge }
                 return ziel->feld.anzahl == quelle->feld.anzahl &&
                     sem_datentypen_gleiche_darstellung(ziel->feld.basis, quelle->feld.basis);
+            case SPF_DATENTYP_ART_BÜNDEL:
+                return ziel->bündel.anzahl == quelle->bündel.anzahl &&
+                    ziel->bündel.ist_maske == quelle->bündel.ist_maske &&
+                    sem_datentypen_gleiche_darstellung(ziel->bündel.basis, quelle->bündel.basis);
             case SPF_DATENTYP_ART_SCHABLONE:
                 // Ein anonymes Kompositum mit passenden Feldern kann anders angeordnet sein
                 return ziel == quelle || (ziel->symbol != NULL && ziel->symbol == quelle->symbol);
@@ -729,6 +745,13 @@ sem_datentypen_kompatibel(SEM_datentyp_t* ziel, SEM_datentyp_t* quelle, w32 impl
             }
 
             return sem_datentypen_gleiche_darstellung(ziel->feld.basis, quelle->feld.basis)
+                ? SPF_DATENTYP_KOMPATIBILITÄT_KOMPATIBEL
+                : SPF_DATENTYP_KOMPATIBILITÄT_INKOMPATIBEL;
+        }
+
+        case SPF_DATENTYP_ART_BÜNDEL:
+        {
+            return quelle->art == SPF_DATENTYP_ART_BÜNDEL && sem_datentypen_gleiche_darstellung(ziel, quelle)
                 ? SPF_DATENTYP_KOMPATIBILITÄT_KOMPATIBEL
                 : SPF_DATENTYP_KOMPATIBILITÄT_INKOMPATIBEL;
         }

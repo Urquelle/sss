@@ -12,7 +12,8 @@ struct SPF_x64_intervall_t
     w32 ist_dezimal;
     w32 überlebt_aufruf;
     g32 reg;
-    w32 breit;    // 128 Bit: braucht ein Registerpaar bzw. zwei Slots
+    w32 breit;    // 128-Bit-Zahl: braucht ein Registerpaar bzw. zwei Slots
+    w32 bündel;   // ganzes XMM-Register bzw. zwei Slots auf einer durch 16 teilbaren Adresse
     g32 reg_hoch;
     g32 spill_slot;
     g32 berechnet;      // Punkt der Anweisung oder des Blockanfangs, der ihn liefert
@@ -28,6 +29,12 @@ struct SPF_x64_intervall_t
 // RCX und RDX tragen kurze Werte und Argumente, sind aber für manche Befehle fest vorgeschrieben
 #define X64_BIT_RCX (1U << SPF_X64_RCX)
 #define X64_BIT_RDX (1U << SPF_X64_RDX)
+
+w32
+spf_x64_typ_in_xmm(SPF_ir_typ_e typ)
+{
+    return spf_ir_typ_ist_dezimal(typ) || spf_ir_typ_ist_bündel(typ);
+}
 
 // 128-Bit-Operationen, die über die Laufzeit gehen
 static w32
@@ -89,7 +96,7 @@ x64_anweisung_ruft_auf(const SPF_x64_auswahl_t* aw, const SPF_ir_anweisung_t* ia
         case SPF_IR_OP_NULLEN:
             return ia->ganz_wert > SPF_X64_NULLEN_DIREKT;
         case SPF_IR_OP_MATHE:
-            return ia->ganz_wert != SPF_MATHE_WURZEL;
+            return ia->ganz_wert != SPF_MATHE_WURZEL && !spf_ir_typ_ist_bündel(ia->typ);
         case SPF_IR_OP_ERGEBNIS:
             return ia->ganz_wert != 0; // das erste liegt im Rahmen
         case SPF_IR_OP_RÜCKGABE:
@@ -123,6 +130,10 @@ x64_überschreibt(const SPF_x64_auswahl_t* aw, const SPF_ir_anweisung_t* ia)
         x64_wert_ist_128(aw, ia->ziel))
     {
         return beide;
+    }
+    if (spf_ir_typ_ist_bündel(ia->typ))
+    {
+        return 0;
     }
     switch (ia->op)
     {
@@ -287,6 +298,9 @@ x64_rechnet_im_ersten(SPF_ir_op_e op)
         case SPF_IR_OP_KOPIE:
         case SPF_IR_OP_ADRESSE_VERSATZ:
         case SPF_IR_OP_ADRESSE_INDEX:
+        case SPF_IR_OP_BÜNDEL_BAHN_SETZEN:
+        case SPF_IR_OP_BÜNDEL_ORDNEN:
+        case SPF_IR_OP_BÜNDEL_RECHNEN:
             return true;
         default:
             return false;
@@ -350,8 +364,13 @@ x64_auslagern(SPF_x64_intervall_t* iv, g32* spill_zähler)
 {
     iv->reg = -1;
     iv->reg_hoch = -1;
-    iv->spill_slot = *spill_zähler + (iv->breit ? 1 : 0);
-    *spill_zähler += iv->breit ? 2 : 1;
+    if (iv->bündel && *spill_zähler % 2 != 0)
+    {
+        *spill_zähler += 1; // der Bereich beginnt ausgerichtet (x64_routine_übersetzen), jedes Paar soll es auch
+    }
+    w32 zwei = iv->breit || iv->bündel;
+    iv->spill_slot = *spill_zähler + (zwei ? 1 : 0);
+    *spill_zähler += zwei ? 2 : 1;
 }
 
 static void
@@ -380,7 +399,7 @@ static g32
 x64_abi_nächstes(X64_abi_zähler_t* z, SPF_ir_typ_e typ)
 {
     g32 teile = spf_ir_typ_ist_128(typ) ? 2 : 1;
-    w32 gleit = spf_ir_typ_ist_dezimal(typ);
+    w32 gleit = spf_x64_typ_in_xmm(typ);
     w32 win = z->ziel == SPF_X64_ZIEL_WIN64;
     g32 nr = win ? z->stelle : gleit ? z->gleit : z->ganz;
     z->stelle += teile;
@@ -484,7 +503,7 @@ x64_argumente_verschmelzen(
         SPF_x64_intervall_t* p = &intervalle[param];
         SPF_x64_intervall_t* w = &intervalle[wert];
         // Ohne Überschneidung genügt der Wunsch nach demselben Register
-        if (aw->herkunft[wert] == NULL || w->vertreter != wert || w->breit || w->ist_dezimal != p->ist_dezimal ||
+        if (aw->herkunft[wert] == NULL || w->vertreter != wert || w->breit || w->ist_dezimal != p->ist_dezimal || w->bündel != p->bündel ||
             w->berechnet != w->start || w->start <= p->start || w->start >= p->ende)
         {
             continue;
@@ -810,10 +829,11 @@ spf_x64_regalloc_berechnen(
             .wert_id = v,
             .start = -1,
             .ende = -1,
-            .ist_dezimal = spf_ir_typ_ist_dezimal(t),
+            .ist_dezimal = spf_x64_typ_in_xmm(t),
             .überlebt_aufruf = false,
             .reg = -1,
             .breit = spf_ir_typ_ist_128(t),
+            .bündel = spf_ir_typ_ist_bündel(t),
             .reg_hoch = -1,
             .spill_slot = -1,
             .berechnet = -1,
@@ -971,6 +991,12 @@ spf_x64_regalloc_berechnen(
                         intervalle[aw->wurzel[arg]].wunsch_reg = reg;
                     }
                 }
+            }
+            else if (ia->op == SPF_IR_OP_BÜNDEL_WÄHLEN)
+            {
+                // PBLENDVB überschreibt den Wert für »unwahr«
+                x64_verschmelzen_wünschen(
+                    aw, intervalle, ia->ziel, bis_sf_wert(&routine->aufruf_argumente, (n64)ia->arg_start));
             }
             else if (x64_rechnet_im_ersten(ia->op))
             {

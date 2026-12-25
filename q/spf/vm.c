@@ -30,6 +30,7 @@ union SPF_vm_wert_t
     n64 n;
     d64 d;
     sss_u128 q; // 128-Bit-Ganzzahlen; q.lo deckt sich mit g und n
+    SPF_ir_bündel_t b;
 };
 
 typedef struct SPF_vm_rahmen_t SPF_vm_rahmen_t;
@@ -241,6 +242,123 @@ vm_128_ausführen(
         case SSS_128_MODULO_NULL:   *fehler = "VM: Modulo durch Null"; return true;
         default:                    regs[ziel].q = erg; return true;
     }
+}
+
+// Zahl für ein Bündel, dessen Bahnen den Typ `bahn` haben
+static void
+vm_bahn_setzen(SPF_ir_bündel_t* b, SPF_ir_typ_e bahn, g32 i, SPF_vm_wert_t zahl)
+{
+    if (spf_ir_typ_ist_dezimal(bahn))
+    {
+        spf_ir_bündel_bahn_dezimal_setzen(b, bahn, i, zahl.d);
+        return;
+    }
+    spf_ir_bündel_bahn_ganz_setzen(b, bahn, i, zahl.g);
+}
+
+// Befehle mit einem Bündel als Ergebnis und Vergleiche von Bündeln (`quelle`: Typ der Operanden). false: der Befehl
+// rechnet nicht mit Bahnen, sondern bewegt nur den ganzen Wert
+static w32
+vm_bündel_ausführen(
+    const SPF_vm_programm_t* prog,
+    const SPF_vm_befehl_t* bef,
+    SPF_ir_typ_e quelle,
+    SPF_vm_wert_t* regs,
+    w32 prüfe_überlauf,
+    const char** fehler)
+{
+    SPF_ir_typ_e bahn = spf_ir_typ_bahn(bef->typ);
+    const SPF_ir_bündel_t leer = { .teil = { 0, 0 } };
+    const SPF_ir_bündel_t* a = bef->a >= 0 ? &regs[bef->a].b : &leer;
+    const SPF_ir_bündel_t* b = bef->b >= 0 ? &regs[bef->b].b : &leer;
+    const SPF_ir_bündel_t* c = &leer;
+    SPF_ir_bündel_t muster = { .teil = { (n64)bef->imm_ganz, (n64)bef->imm_hoch } };
+    g64 zahl = bef->imm_ganz;
+    switch (bef->op)
+    {
+        case SPF_IR_OP_KOPIE:
+        case SPF_IR_OP_PARAMETER:
+        case SPF_IR_OP_LADEN:
+        case SPF_IR_OP_SPEICHERN:
+        case SPF_IR_OP_AUFRUF:
+        case SPF_IR_OP_AUFRUF_INDIREKT:
+        case SPF_IR_OP_RÜCKGABE:
+        case SPF_IR_OP_ERGEBNIS:
+            return false;
+        case SPF_IR_OP_KONST_BÜNDEL:
+            regs[bef->ziel].b = muster;
+            return true;
+        case SPF_IR_OP_BÜNDEL_ALLE:
+        {
+            SPF_ir_bündel_t erg = leer;
+            for (g32 i = 0; i < spf_ir_typ_bahnen(bef->typ); ++i)
+            {
+                vm_bahn_setzen(&erg, bahn, i, regs[bef->a]);
+            }
+            regs[bef->ziel].b = erg;
+            return true;
+        }
+        case SPF_IR_OP_BÜNDEL_BAHN_SETZEN:
+        {
+            SPF_ir_bündel_t erg = *a;
+            vm_bahn_setzen(&erg, bahn, (g32)bef->imm_ganz, regs[bef->b]);
+            regs[bef->ziel].b = erg;
+            return true;
+        }
+        case SPF_IR_OP_BÜNDEL_ORDNEN:
+            b = &muster;
+            break;
+        case SPF_IR_OP_BÜNDEL_WÄHLEN:
+            c = &regs[bis_sf_wert(&prog->aufruf_argumente, (n64)bef->arg_start)].b;
+            break;
+        case SPF_IR_OP_SCHIEBEN_LINKS:
+        case SPF_IR_OP_SCHIEBEN_RECHTS:
+            zahl = regs[bef->b].g;
+            break;
+        case SPF_IR_OP_BÜNDEL_RECHNEN:
+            quelle = (SPF_ir_typ_e)bef->imm_hoch;
+            break;
+        case SPF_IR_OP_WANDELN:
+            quelle = (SPF_ir_typ_e)bef->imm_ganz;
+            break;
+        default:
+            break;
+    }
+    SPF_ir_bündel_t erg;
+    w32 gilt = spf_ir_bündel_rechnen(bef->op, bef->typ, quelle, zahl, a, b, c, &erg);
+    if (!gilt && bef->op == SPF_IR_OP_DIV)
+    {
+        *fehler = "VM: Division durch Null";
+        return true;
+    }
+    if (!gilt && prüfe_überlauf)
+    {
+        *fehler = "VM: Ganzzahl-Überlauf";
+        return true;
+    }
+    regs[bef->ziel].b = erg;
+    return true;
+}
+
+// Eine Bahn oder die Zusammenfassung einer Maske als einzelne Zahl
+static void
+vm_bündel_auslesen(const SPF_vm_befehl_t* bef, SPF_vm_wert_t* regs)
+{
+    SPF_ir_bündel_t b = regs[bef->a].b;
+    SPF_vm_wert_t erg = { .q = { 0, 0 } };
+    if (bef->op == SPF_IR_OP_BÜNDEL_BITS)
+    {
+        erg.n = spf_ir_bündel_bits_auswerten(&b, (SPF_ir_typ_e)bef->imm_hoch, bef->imm_ganz);
+    }
+    else if (spf_ir_typ_ist_dezimal(bef->typ))
+    {
+        erg.d = spf_ir_bündel_bahn_dezimal(&b, bef->typ, (g32)bef->imm_ganz);
+    }
+    else
+    {
+        erg.g = spf_ir_bündel_bahn_ganz(&b, bef->typ, (g32)bef->imm_ganz);
+    }
+    regs[bef->ziel] = erg;
 }
 
 static n64
@@ -506,7 +624,12 @@ vm_speicher_lesen(n8* mem, n64 mem_größe, const SPF_vm_bereiche_t* bereiche, n
             memcpy(&erg->d, p, 8);
             break;
         default:
-            return false;
+            if (!spf_ir_typ_ist_bündel(typ))
+            {
+                return false;
+            }
+            memcpy(&erg->b, p, 16);
+            break;
     }
     return true;
 }
@@ -574,7 +697,12 @@ vm_speicher_schreiben(n8* mem, n64 mem_größe, const SPF_vm_bereiche_t* bereich
             memcpy(p, &wert.d, 8);
             break;
         default:
-            return false;
+            if (!spf_ir_typ_ist_bündel(typ))
+            {
+                return false;
+            }
+            memcpy(p, &wert.b, 16);
+            break;
     }
     return true;
 }
@@ -1034,6 +1162,10 @@ vm_routine_übersetzen(BIS_speicher_t* speicher, SPF_vm_programm_t* prog, SPF_ir
                 {
                     bef.imm_ganz = (g64)SPF_IR_TYP_G64;
                 }
+            }
+            else if (ia->op == SPF_IR_OP_BÜNDEL_RECHNEN || ia->op == SPF_IR_OP_BÜNDEL_BITS)
+            {
+                bef.imm_hoch = (g64)bis_sf_wert(&ir_r->wert_typen, (n64)ia->op1);
             }
 
             vm_befehl_anfügen(speicher, prog, bef, ia->ort);
@@ -2287,13 +2419,15 @@ vm_routine_ausführen_kern(
                 rennen, vm_faden_kennung(faden), rahmen->pc - 1, mem, prüf_größe, bereiche, bef, regs, *sp_zgr);
         }
 
-        // 128-Bit-Rechnen (Vergleiche tragen den Operandentyp in imm_ganz)
+        // 128-Bit-Zahlen und Bündel (Vergleiche tragen den Operandentyp in imm_ganz)
         w32 ist_vergleich = bef->op >= SPF_IR_OP_GLEICH && bef->op <= SPF_IR_OP_GRÖSSER_GLEICH;
         SPF_ir_typ_e typ_128 = ist_vergleich ? (SPF_ir_typ_e)bef->imm_ganz : bef->typ;
-        if (spf_ir_typ_ist_128(typ_128))
+        if (typ_128 >= SPF_IR_TYP_G128)
         {
             const char* fehler = NULL;
-            w32 behandelt = vm_128_ausführen(bef->op, typ_128, regs, bef->ziel, bef->a, bef->b, überlauf_prüfung, &fehler);
+            w32 behandelt = spf_ir_typ_ist_bündel(typ_128)
+                ? vm_bündel_ausführen(prog, bef, typ_128, regs, überlauf_prüfung, &fehler)
+                : vm_128_ausführen(bef->op, typ_128, regs, bef->ziel, bef->a, bef->b, überlauf_prüfung, &fehler);
             if (fehler != NULL)
             {
                 if (bef->panik_routine > 0)
@@ -2336,6 +2470,11 @@ vm_routine_ausführen_kern(
 
             case SPF_IR_OP_KOPIE:
                 regs[bef->ziel] = regs[bef->a];
+                break;
+
+            case SPF_IR_OP_BÜNDEL_BAHN_LESEN:
+            case SPF_IR_OP_BÜNDEL_BITS:
+                vm_bündel_auslesen(bef, regs);
                 break;
 
             case SPF_IR_OP_PARAMETER:

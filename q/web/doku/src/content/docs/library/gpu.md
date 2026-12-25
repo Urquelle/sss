@@ -2,7 +2,7 @@
 title: Graphics unit
 description: Draw triangles with shaders written in SSS, using std/grafik and its software rasterizer.
 sidebar:
-  order: 12
+  order: 13
 ---
 
 `#import "std/grafik/software.sss".`. There are two modules:

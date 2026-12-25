@@ -66,6 +66,7 @@ and passed on. The same type gives the same pointer, so `==` compares types.
 | `/Zeiger` | `ziel`, `konstant`, `mehrfach` |
 | `/Feld` | `element`, `länge`, `konstant` |
 | `/Sicht` | `element`, `konstant` |
+| `/Bündel` | `element`, `länge`, `maske` (a `Maske` instead of a `Bündel`) |
 | `/Schablone` | `[]Feldangabe`: `name`, `typ`, `versatz`, `eingebettet`, `konstant`, `marken` |
 | `/Variante` | `[]Eintrag`: `name`, `kennzahl`, `felder`, `marken`, `setzbar`, `anfang` |
 | `/Routinentyp`, `/Routine` | `Signatur`: `parameter`, `ergebnisse`, `variadisch`, `fremd` |

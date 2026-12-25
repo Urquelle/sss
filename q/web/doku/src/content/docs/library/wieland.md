@@ -2,7 +2,7 @@
 title: Wieland
 description: The immediate-mode GUI with frames, ids, typed state, input, layout, a design palette, a draw list with an SDF shader, text and symbols, the basic and extended components, menus, navigation and overlays, and the app shell that runs it in a window.
 sidebar:
-  order: 14
+  order: 15
 ---
 
 `#import "std/wieland.sss".` gives you the platform-free core of **Wieland**, the immediate-mode GUI of the

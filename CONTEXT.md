@@ -54,6 +54,10 @@ _Avoid_: StringBuilder, Textpuffer
 `Liste`, `Tabelle`, `Menge` oder `Ring` aus `std/sammlung/`: besitzt ihren Speicherblock und hält ihren `Speicherwirt` fest.
 _Avoid_: Container, Collection
 
+**Bündel**:
+Mehrere Zahlen desselben Typs in einem Prozessorregister (`Bündel[D32; 4]`, kurz `D32x4`, aus `std/bündel.sss`); eine davon heißt **Bahn**. Ein Vergleich liefert eine **Maske** mit einem Wahrheitswert je Bahn.
+_Avoid_: Vektor (das sind `Vek2` bis `Vek4`), SIMD-Typ, Lane
+
 **EINHEIT**:
 Typ mit einem einzigen Wert (`nichts`). Wie `unit` in anderen Sprachen.
 _Avoid_: void

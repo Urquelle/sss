@@ -1,4 +1,5 @@
 #include "spf/diagnostik.h"
+#include "spf/datentyp.h"
 #include "spf/glied.h"
 #include "spf/quelle.h"
 #include "spf/symbol.h"
@@ -423,9 +424,16 @@ void
 spf_diagnostik_melden_fehler_datentypen_inkompatibel(BIS_speicher_t* speicher, SPF_diagnostik_t* diagnostik,
     SPF_spanne_t spanne, struct SEM_datentyp_t* dt1, struct SEM_datentyp_t* dt2)
 {
-    (void)dt1;
-    (void)dt2;
-    SPF_fehler_t* fehler = spf_fehler(speicher, bis_text("Datentypen sind nicht kompatibel."), SPF_FEHLER_KENNUNG_DATENTYPEN_INKOMPATIBEL);
+    BIS_text_t text = bis_text("Datentypen sind nicht kompatibel.");
+    if (dt1 != NULL && dt1->art == SPF_DATENTYP_ART_BOOL && sem_datentyp_ist_maske(dt2))
+    {
+        text = bis_text("Eine Maske ist kein Bool, sie hat einen Wahrheitswert je Bahn: »JedeWahr()« oder »EineWahr()« fragt sie ab.");
+    }
+    else if (dt2 != NULL && sem_datentyp_ist_bündel(dt1) && sem_datentyp_ist_arithmetisch(dt2))
+    {
+        text = bis_text("Eine Zahl verteilt sich nur in einem Operator auf alle Bahnen, sonst mit »Alle«: 'D32x4/Alle(2,5)'.");
+    }
+    SPF_fehler_t* fehler = spf_fehler(speicher, text, SPF_FEHLER_KENNUNG_DATENTYPEN_INKOMPATIBEL);
     spf_diagnostik_melden_fehler(speicher, diagnostik, spanne, fehler);
 }
 

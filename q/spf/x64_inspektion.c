@@ -386,6 +386,7 @@ insp_typ(INSP_bau_t* i, SEM_datentyp_t* dt)
         case SPF_DATENTYP_ART_ZEIGER:       art = dyn ? INSP_STRUKTUR : INSP_ZEIGER; break;
         case SPF_DATENTYP_ART_ROUTINE:      art = INSP_ZEIGER; break;
         case SPF_DATENTYP_ART_FELD:         art = dt->feld.anzahl >= 0 ? INSP_FELD : INSP_STRUKTUR; break;
+        case SPF_DATENTYP_ART_BÜNDEL:       art = INSP_FELD; break;
         case SPF_DATENTYP_ART_TEXT:
         case SPF_DATENTYP_ART_DYN:
         case SPF_DATENTYP_ART_SCHABLONE:    art = INSP_STRUKTUR; break;
@@ -465,6 +466,12 @@ insp_typ(INSP_bau_t* i, SEM_datentyp_t* dt)
             }
             insp_mitglied(i, typ, bis_text("daten"), insp_zeiger_auf(i, element), 0);
             insp_mitglied(i, typ, bis_text("länge"), i->n64, 8);
+        } break;
+        case SPF_DATENTYP_ART_BÜNDEL:
+        {
+            g32 element = insp_typ(i, dt->bündel.basis);
+            insp_t(i, typ)->ziel = element;
+            insp_t(i, typ)->anzahl = dt->bündel.anzahl;
         } break;
         case SPF_DATENTYP_ART_SCHABLONE:
         case SPF_DATENTYP_ART_VEREINIGUNG:

@@ -1,0 +1,548 @@
+## Prüfprogramm (t/stdlib_prüfungen.c, s/wasm_prüfen.mjs): std/bündel (k/bündel.md 7.1)
+##
+## Jede Bahn muss dasselbe ergeben wie dieselbe Rechnung mit einzelnen Zahlen. Die Randwerte laufen paarweise durch,
+## dazu kommen zufällige.
+
+#import "std/bündel.sss".
+#import "std/zufall.sss".
+#import "std/prüf.sss".
+#import "std/kern.sss".
+#import "std/mathe.sss".
+
+## Aus `a + b == BitXoder(a; b) + 2 * BitUnd(a; b)`, je Hälfte, damit nichts überläuft
+BitUnd || (a | N64; b | N64) -> N64
+{
+    a_oben | N64 = a |> 32.
+    b_oben | N64 = b |> 32.
+    a_unten | N64 = a -% (a_oben <| 32).
+    b_unten | N64 = b -% (b_oben <| 32).
+    oben | N64 = (a_oben + b_oben - BitXoder(a_oben; b_oben)) |> 1.
+    ergo (oben <| 32) +% ((a_unten + b_unten - BitXoder(a_unten; b_unten)) |> 1).
+}
+
+BitOder || (a | N64; b | N64) -> N64 { ergo BitXoder(a; b) +% BitUnd(a; b). }
+BitNicht || (a | N64) -> N64 { ergo N64/MAX - a. }
+
+RUNDEN | N64 = 60.
+
+## Die `nr`-te Zahl vom Typ `T`: erst die Randwerte, danach zufällige
+Zahl || (?T | typ; nr | N64; zufall | *Zufall) -> T
+{
+    #wenn T == D32 ∨ T == D64
+    {
+        null | T = 0,0.
+        unendlich | T = 100000000000000000000,0.
+        für i | 0..5 { unendlich = unendlich * unendlich. }
+        ränder | [18]T = { 0,0; -null; 1,0; -1,0; 0,5; -0,5; 1,5; -1,5; 2,5; -2,5; 0,49999997; 8388609,0; -8388607,5;
+            4503599627370497,0; unendlich; -unendlich; unendlich - unendlich; 0,000000000000000000000000000000000000011 }.
+        wenn nr < 18 { ergo ränder[nr]. }
+        ergo T(G64(zufall/Unter(4000000))  - 2000000) : 64,0.
+    }
+    sonst
+    {
+        ränder | [18]N64 = { 0; 1; 2; 15; 16; 127; 128; 255; 256; 32767; 32768; 65535; 2147483647; 2147483648; 4294967295;
+            9223372036854775807; 9223372036854775808; 18446744073709551615 }.
+        wenn nr < 18 { ergo T(ränder[nr]). }
+        ergo T(zufall/NächsteN64()).
+    }
+}
+
+Wahl || (bedingung | Bool; a | ?T; b | T) -> T
+{
+    wenn bedingung { ergo a. }
+    ergo b.
+}
+
+## Gleiche Bits; bei NaN genügt NaN
+Gleiche || (a | ?T; b | T) -> Bool
+{
+    #wenn T == D32
+    {
+        wenn a != a { ergo b != b. }
+        ergo G32x4/Umgedeutet(D32x4/Alle(a))[0] == G32x4/Umgedeutet(D32x4/Alle(b))[0].
+    }
+    sonst #wenn T == D64
+    {
+        wenn a != a { ergo b != b. }
+        ergo G64x2/Umgedeutet(D64x2/Alle(a))[0] == G64x2/Umgedeutet(D64x2/Alle(b))[0].
+    }
+    sonst { ergo a == b. }
+}
+
+Vergleiche || (ist | Bündel[?T; ?N]; soll | [N]T; name | Text)
+{
+    für i | 0..N
+    {
+        wenn ¬Gleiche(ist[i]; soll[i])
+        {
+            #ausgabe name
+            #ausgabe i
+            #ausgabe ist[i]
+            #ausgabe soll[i]
+            PrüfeWahr(unwahr; name).
+        }
+    }
+}
+
+VergleicheMaske || (ist | Maske[?T; ?N]; soll | [N]Bool; name | Text)
+{
+    anzahl | N64 = 0.
+    erste | N64 = N.
+    bits | N32 = 0.
+    für i | 0..N
+    {
+        wenn soll[i]
+        {
+            wenn erste == N { erste = i. }
+            anzahl += 1.
+            bits += N32(1) <| N32(i).
+        }
+    }
+    PrüfeWahr(ist/Bits() == bits; name).
+    PrüfeWahr(ist/Anzahl() == anzahl; name).
+    PrüfeWahr(ist/Erste() == erste; name).
+    PrüfeWahr(ist/JedeWahr() == (anzahl == N); name).
+    PrüfeWahr(ist/EineWahr() == (anzahl > 0); name).
+}
+
+VergleichePrüfen || (a | Bündel[?T; ?N]; b | Bündel[T; N])
+{
+    s | [N]Bool = {}.
+    für i | 0..N { s[i] = a[i] == b[i]. }
+    VergleicheMaske(a == b; s; »==«).
+    für i | 0..N { s[i] = a[i] != b[i]. }
+    VergleicheMaske(a != b; s; »!=«).
+    für i | 0..N { s[i] = a[i] <= b[i]. }
+    VergleicheMaske(a <= b; s; »<=«).
+    für i | 0..N { s[i] = a[i] > b[i]. }
+    VergleicheMaske(a > b; s; »>«).
+    für i | 0..N { s[i] = a[i] >= b[i]. }
+    VergleicheMaske(a >= b; s; »>=«).
+    für i | 0..N { s[i] = a[i] < b[i]. }
+    kleiner | = a < b.
+    VergleicheMaske(kleiner; s; »<«).
+
+    c | [N]T = {}.
+    für i | 0..N { c[i] = Wahl(s[i]; a[i]; b[i]). }
+    Vergleiche(kleiner/Wähle(a; b); c; »Wähle«).
+    Vergleiche(a/Min(b); c; »Min«).
+    für i | 0..N { c[i] = Wahl(a[i] > b[i]; a[i]; b[i]). }
+    Vergleiche(a/Max(b); c; »Max«).
+
+    gleich | = a == b.
+    für i | 0..N { s[i] = a[i] < b[i] ∨ a[i] == b[i]. }
+    VergleicheMaske(kleiner ∨ gleich; s; »∨«).
+    für i | 0..N { s[i] = a[i] <= b[i] ∧ a[i] >= b[i]. }
+    VergleicheMaske(a <= b ∧ a >= b; s; »∧«).
+    für i | 0..N { s[i] = ¬(a[i] < b[i]). }
+    VergleicheMaske(¬kleiner; s; »¬«).
+}
+
+OrdnungPrüfen || (a | Bündel[?T; ?N]; b | Bündel[T; N])
+{
+    c | [N]T = {}.
+    hälfte | N64 = N : 2.
+    für i | 0..hälfte { c[2 * i] = a[i]. c[2 * i + 1] = b[i]. }
+    Vergleiche(a/VerzahneUnten(b); c; »VerzahneUnten«).
+    für i | 0..hälfte { c[2 * i] = a[hälfte + i]. c[2 * i + 1] = b[hälfte + i]. }
+    Vergleiche(a/VerzahneOben(b); c; »VerzahneOben«).
+
+    #wenn N == 2 { umgekehrt | = a/Ordne({ 1; 0 }). }
+    sonst #wenn N == 4 { umgekehrt | = a/Ordne({ 3; 2; 1; 0 }). }
+    sonst #wenn N == 8 { umgekehrt | = a/Ordne({ 7; 6; 5; 4; 3; 2; 1; 0 }). }
+    sonst { umgekehrt | = a/Ordne({ 15; 14; 13; 12; 11; 10; 9; 8; 7; 6; 5; 4; 3; 2; 1; 0 }). }
+    für i | 0..N { c[i] = a[N - 1 - i]. }
+    Vergleiche(umgekehrt; c; »Ordne umgekehrt«).
+    #wenn N == 2 { eine | = a/Ordne({ 1; 1 }). }
+    sonst #wenn N == 4 { eine | = a/Ordne({ 1; 1; 1; 1 }). }
+    sonst #wenn N == 8 { eine | = a/Ordne({ 1; 1; 1; 1; 1; 1; 1; 1 }). }
+    sonst { eine | = a/Ordne({ 1; 1; 1; 1; 1; 1; 1; 1; 1; 1; 1; 1; 1; 1; 1; 1 }). }
+    Vergleiche(eine; Bündel[T; N]/Alle(a[1])/Zahlen(); »Ordne auf eine Bahn«).
+
+    ## Eine Bahn schreiben, mit fester und mit laufender Nummer
+    für i | 0..N
+    {
+        v | = a.
+        v[i] = b[i].
+        für k | 0..N { c[k] = Wahl(k == i; b[k]; a[k]). }
+        Vergleiche(v; c; »v[i] =«).
+    }
+    v | = a.
+    v[0] = b[1].
+    v[N - 1] = b[0].
+    c = a/Zahlen().
+    c[0] = b[1].
+    c[N - 1] = b[0].
+    Vergleiche(v; c; »v[0] =«).
+
+    ## Speicher, auch an ungeraden Stellen und am Ende
+    platz | [40]T = {}.
+    für ab | N64(0)..5
+    {
+        a/Speichere(platz; ab).
+        Vergleiche(Bündel[T; N]/Lade(platz; ab); a/Zahlen(); »Speichere und Lade«).
+        b/SpeichereTeil(platz; ab; hälfte).
+        für i | 0..N { c[i] = Wahl(i < hälfte; b[i]; a[i]). }
+        Vergleiche(Bündel[T; N]/Lade(platz; ab); c; »SpeichereTeil«).
+    }
+    für i | 0..N { platz[40 - N + i] = a[i]. }
+    für rest | 0..=N
+    {
+        für i | 0..N
+        {
+            c[i] = 0.
+            wenn i < rest { c[i] = a[N - rest + i]. }
+        }
+        Vergleiche(Bündel[T; N]/LadeTeil(platz; 40 - rest); c; »LadeTeil«).
+    }
+    b/SpeichereTeil(platz; 0; 1000).
+    Vergleiche(Bündel[T; N]/Lade(platz); b/Zahlen(); »SpeichereTeil, alle«).
+}
+
+GanzePrüfen || (a | Bündel[?T; ?N]; b | Bündel[T; N])
+{
+    c | [N]T = {}.
+    für i | 0..N { c[i] = a[i] +% b[i]. }
+    Vergleiche(a +% b; c; »+%«).
+    für i | 0..N { c[i] = a[i] -% b[i]. }
+    Vergleiche(a -% b; c; »-%«).
+    #wenn N == 4 ∨ N == 8
+    {
+        für i | 0..N { c[i] = a[i] *% b[i]. }
+        Vergleiche(a *% b; c; »*%«).
+    }
+    für i | 0..N { c[i] = T(BitUnd(N64(a[i]); N64(b[i]))). }
+    Vergleiche(a/Und(b); c; »Und«).
+    für i | 0..N { c[i] = T(BitOder(N64(a[i]); N64(b[i]))). }
+    Vergleiche(a/Oder(b); c; »Oder«).
+    für i | 0..N { c[i] = T(BitXoder(N64(a[i]); N64(b[i]))). }
+    Vergleiche(a/Xoder(b); c; »Xoder«).
+    für i | 0..N { c[i] = T(BitNicht(N64(a[i]))). }
+    Vergleiche(a/Nicht(); c; »Nicht«).
+
+    ## `+ - *` prüfen auf Überlauf: Was nicht passt, kommt hier nicht vor
+    kleinste | G128 = G128(T/MIN).
+    größte | G128 = G128(T/MAX).
+    summe | = b.
+    differenz | = b.
+    produkt | = b.
+    für i | 0..N
+    {
+        x | G128 = G128(a[i]).
+        y | G128 = G128(b[i]).
+        wenn x + y < kleinste ∨ x + y > größte { summe[i] = 0. }
+        wenn x - y < kleinste ∨ x - y > größte { differenz[i] = 0. }
+        #wenn N == 4 ∨ N == 8
+        {
+            wenn x * y < kleinste ∨ x * y > größte { produkt[i] = 1. }
+        }
+    }
+    für i | 0..N { c[i] = a[i] + summe[i]. }
+    Vergleiche(a + summe; c; »+«).
+    für i | 0..N { c[i] = a[i] - differenz[i]. }
+    Vergleiche(a - differenz; c; »-«).
+    #wenn N == 4 ∨ N == 8
+    {
+        für i | 0..N { c[i] = a[i] * produkt[i]. }
+        Vergleiche(a * produkt; c; »*«).
+    }
+
+    #wenn N < 16
+    {
+        ## Weiten zählen modulo 64, danach fällt heraus, was über die Bahn geht
+        weiten | [9]N64 = { 0; 1; 3; 7; 8; 15; 31; 33; 63 }.
+        für w | weiten
+        {
+            für i | 0..N { c[i] = Links(a[i]; w). }
+            Vergleiche(a <| w; c; »<|«).
+            für i | 0..N { c[i] = Rechts(a[i]; w). }
+            Vergleiche(a |> w; c; »|>«).
+        }
+        für i | 0..N { c[i] = Rechts(a[i]; 3). }
+        Vergleiche(a |> 3; c; »|> 3«).
+        für i | 0..N { c[i] = Links(a[i]; 5). }
+        Vergleiche(a <| 5; c; »<| 5«).
+    }
+
+    kleinste_bahn | T = a[0].
+    größte_bahn | T = a[0].
+    für i | 0..N
+    {
+        wenn a[i] < kleinste_bahn { kleinste_bahn = a[i]. }
+        wenn a[i] > größte_bahn { größte_bahn = a[i]. }
+    }
+    PrüfeWahr(a/Kleinste() == kleinste_bahn; »Kleinste«).
+    PrüfeWahr(a/Größte() == größte_bahn; »Größte«).
+
+    ## Klein genug für jede Zwischensumme
+    klein | = a.
+    laufend | T = 0.
+    für i | 0..N
+    {
+        klein[i] = Rechts(a[i]; 5).
+        laufend += klein[i].
+    }
+    PrüfeWahr(klein/Summe() == laufend; »Summe«).
+}
+
+VorzeichenPrüfen || (a | Bündel[?T; ?N])
+{
+    c | [N]T = {}.
+    für i | 0..N { c[i] = 0 -% a[i]. }
+    Vergleiche(-a; c; »-v«).
+    für i | 0..N { c[i] = Wahl(a[i] < 0; 0 -% a[i]; a[i]). }
+    Vergleiche(a/Abs(); c; »Abs«).
+}
+
+## Kürzt auf den Bereich von `T`
+Begrenzt || (?T | typ; zahl | G128) -> T
+{
+    #wenn T == D32 ∨ T == D64 { ergo T(zahl). }
+    sonst
+    {
+        wenn zahl < G128(T/MIN) { ergo T/MIN. }
+        wenn zahl > G128(T/MAX) { ergo T/MAX. }
+        ergo T(zahl).
+    }
+}
+
+## Eine Weite kürzt `<|` und `|>` nicht auf den Typ der Zahl
+Links || (zahl | ?T; weite | N64) -> T
+{
+    #wenn T == D32 ∨ T == D64 { ergo zahl. }
+    sonst { ergo T(N64(zahl) <| weite). }
+}
+
+Rechts || (zahl | ?T; weite | N64) -> T
+{
+    #wenn T == D32 ∨ T == D64 { ergo zahl. }
+    sonst #wenn T == G8 ∨ T == G16 ∨ T == G32 ∨ T == G64 { ergo T(G64(zahl) |> G64(weite)). }
+    sonst { ergo T(N64(zahl) |> weite). }
+}
+
+SchmalePrüfen || (a | Bündel[?T; ?N]; b | Bündel[T; N])
+{
+    c | [N]T = {}.
+    für i | 0..N { c[i] = Begrenzt(T; G128(a[i]) + G128(b[i])). }
+    Vergleiche(a/AddiereGesättigt(b); c; »AddiereGesättigt«).
+    für i | 0..N { c[i] = Begrenzt(T; G128(a[i]) - G128(b[i])). }
+    Vergleiche(a/SubtrahiereGesättigt(b); c; »SubtrahiereGesättigt«).
+    für i | 0..N { c[i] = T((G64(a[i]) + G64(b[i]) + 1) |> 1). }
+    Vergleiche(a/Mittel(b); c; »Mittel«).
+    #wenn N == 8
+    {
+        für i | 0..N { c[i] = T((G64(a[i]) * G64(b[i])) |> 16). }
+        Vergleiche(a/MalHoch(b); c; »MalHoch«).
+    }
+}
+
+## `W` ist doppelt so breit wie `T`, `M` halb so viele Bahnen
+BreitenPrüfen || (a | Bündel[?T; ?N]; muster | Bündel[?W; ?M]; b | Bündel[W; M])
+{
+    d | [M]W = {}.
+    für i | 0..M { d[i] = W(a[i]). }
+    Vergleiche(a/ErweitereUnten(); d; »ErweitereUnten«).
+    für i | 0..M { d[i] = W(a[M + i]). }
+    Vergleiche(a/ErweitereOben(); d; »ErweitereOben«).
+    c | [N]T = {}.
+    für i | 0..M
+    {
+        #wenn T == D32
+        {
+            c[i] = T(muster[i]).
+            c[M + i] = T(b[i]).
+        }
+        sonst
+        {
+            c[i] = Begrenzt(T; G128(muster[i])).
+            c[M + i] = Begrenzt(T; G128(b[i])).
+        }
+    }
+    Vergleiche(Bündel[T; N]/Verenge(muster; b); c; »Verenge«).
+}
+
+VonPrüfen || (?T | typ; quelle | Bündel[?U; ?N])
+{
+    c | [N]T = {}.
+    für i | 0..N { c[i] = T(quelle[i]). }
+    Vergleiche(Bündel[T; N]/Von(quelle); c; »Von«).
+}
+
+DezimalePrüfen || (a | Bündel[?T; ?N]; b | Bündel[T; N])
+{
+    c | [N]T = {}.
+    für i | 0..N { c[i] = a[i] + b[i]. }
+    Vergleiche(a + b; c; »+«).
+    für i | 0..N { c[i] = a[i] - b[i]. }
+    Vergleiche(a - b; c; »-«).
+    für i | 0..N { c[i] = a[i] * b[i]. }
+    Vergleiche(a * b; c; »*«).
+    ## Durch 0 teilen ist wie bei einzelnen Zahlen in jedem Modus ein Fehler
+    teiler | = (b == 0)/Wähle(Bündel[T; N]/Alle(3); b).
+    für i | 0..N { c[i] = a[i] : teiler[i]. }
+    Vergleiche(a : teiler; c; »:«).
+    für i | 0..N { c[i] = -a[i]. }
+    Vergleiche(-a; c; »-v«).
+    für i | 0..N { c[i] = Abs(a[i]). }
+    Vergleiche(a/Abs(); c; »Abs«).
+    Vergleiche(Abs(a); c; »Abs(v)«).
+    für i | 0..N { c[i] = Wurzel(a[i]). }
+    Vergleiche(Wurzel(a); c; »Wurzel«).
+    für i | 0..N { c[i] = Boden(a[i]). }
+    Vergleiche(Boden(a); c; »Boden«).
+    für i | 0..N { c[i] = Decke(a[i]). }
+    Vergleiche(Decke(a); c; »Decke«).
+    für i | 0..N { c[i] = Runde(a[i]). }
+    Vergleiche(Runde(a); c; »Runde«).
+
+    #wenn N == 4
+    {
+        PrüfeWahr(Gleiche(a/Summe(); (a[0] + a[2]) + (a[1] + a[3])); »Summe«).
+    }
+    sonst
+    {
+        PrüfeWahr(Gleiche(a/Summe(); a[0] + a[1]); »Summe«).
+    }
+}
+
+## Die Zahlen als Feld
+impl[T; N | N64] Bündel[T; N]
+{
+    Zahlen || (ego) -> [N]T
+    {
+        erg | [N]T = {}.
+        für i | 0..N { erg[i] = ego[i]. }
+        ergo erg.
+    }
+}
+
+## Jede Bahn ein anderer Randwert, nach allen Paaren zufällige Zahlen
+Ziehe || (muster | Bündel[?T; ?N]; ab | N64; schritt | N64; zufall | *Zufall) -> Bündel[T; N]
+{
+    erg | = muster.
+    für i | 0..N { erg[i] = Zahl(T; (ab + i * schritt) % 19; zufall). }
+    ergo erg.
+}
+
+GanzeTypPrüfen || (muster | Bündel[?T; ?N]; zufall | *Zufall)
+{
+    für runde | 0..RUNDEN
+    {
+        a | = Ziehe(muster; runde; 1; zufall).
+        b | = Ziehe(muster; runde : 3; 5; zufall).
+        VergleichePrüfen(a; b).
+        VergleichePrüfen(a; a).
+        GanzePrüfen(a; b).
+        wenn runde % 8 == 0 { OrdnungPrüfen(a; b). }
+        #wenn T == G8 ∨ T == G16 ∨ T == G32 ∨ T == G64 { VorzeichenPrüfen(a). }
+        #wenn N >= 8 { SchmalePrüfen(a; b). }
+    }
+}
+
+DezimalTypPrüfen || (muster | Bündel[?T; ?N]; zufall | *Zufall)
+{
+    für runde | 0..RUNDEN
+    {
+        a | = Ziehe(muster; runde; 1; zufall).
+        b | = Ziehe(muster; runde : 3; 5; zufall).
+        VergleichePrüfen(a; b).
+        VergleichePrüfen(a; a).
+        DezimalePrüfen(a; b).
+        wenn runde % 8 == 0 { OrdnungPrüfen(a; b). }
+    }
+}
+
+BreitePrüfen || (schmal | Bündel[?T; ?N]; breit | Bündel[?W; ?M]; zufall | *Zufall)
+{
+    für runde | 0..RUNDEN
+    {
+        BreitenPrüfen(Ziehe(schmal; runde; 1; zufall);
+            Ziehe(breit; runde; 1; zufall); Ziehe(breit; runde : 3; 5; zufall)).
+    }
+}
+
+UmwandlungPrüfen || (zufall | *Zufall)
+{
+    für runde | 0..RUNDEN
+    {
+        ganz | = Ziehe(G32x4/Alle(0); runde; 1; zufall).
+        VonPrüfen(D32; ganz).
+        VonPrüfen(N32; ganz).
+        VonPrüfen(D32; Ziehe(N32x4/Alle(0); runde; 1; zufall)).
+        VonPrüfen(D64; Ziehe(G64x2/Alle(0); runde; 1; zufall)).
+        VonPrüfen(D64; Ziehe(N64x2/Alle(0); runde; 1; zufall)).
+        VonPrüfen(G16; Ziehe(N16x8/Alle(0); runde; 1; zufall)).
+        komma | = Ziehe(D32x4/Alle(0); runde; 1; zufall).
+        VonPrüfen(G32; komma).
+        VonPrüfen(N32; komma).
+        doppelt | = Ziehe(D64x2/Alle(0); runde; 1; zufall).
+        VonPrüfen(G64; doppelt).
+        VonPrüfen(N64; doppelt).
+        PrüfeWahr((D32x4/Umgedeutet(ganz)/Bitweise() == ganz)/JedeWahr(); »Umgedeutet«).
+    }
+}
+
+Dreifach || (zahlen | N16x8) -> N16x8 { ergo zahlen *% 3. }
+
+## Was nur ein Bahntyp kann
+EinzelnePrüfen || (zufall | *Zufall)
+{
+    für runde | 0..RUNDEN
+    {
+        a | = Ziehe(G16x8/Alle(0); runde; 1; zufall).
+        b | = Ziehe(G16x8/Alle(0); runde : 3; 5; zufall).
+        paare | [4]G32 = {}.
+        für i | 0..4 { paare[i] = G32(a[2 * i]) * G32(b[2 * i]) +% G32(a[2 * i + 1]) * G32(b[2 * i + 1]). }
+        Vergleiche(a/MalPaare(b); paare; »MalPaare«).
+
+        tafel | = Ziehe(N8x16/Alle(0); runde; 1; zufall).
+        stellen | = Ziehe(N8x16/Alle(0); runde : 3; 5; zufall).
+        nachgeschlagen | [16]N8 = {}.
+        für i | 0..16 { wenn stellen[i] < 16 { nachgeschlagen[i] = tafel[N64(stellen[i])]. } }
+        Vergleiche(tafel/Tafel(stellen); nachgeschlagen; »Tafel«).
+    }
+
+    ## Eine Zahl neben einem Bündel, `+=` und eine einzelne Bahn
+    v | D32x4 = { 1; 2; 3; 4 }.
+    Vergleiche(v * 2,0; { 2; 4; 6; 8 }; »v * Zahl«).
+    Vergleiche(1 - v; { 0; -1; -2; -3 }; »Zahl - v«).
+    v += D32x4/Alle(0,5).
+    v[2] += 1.
+    v[0] *= 4.
+    Vergleiche(v; { 6; 2,5; 4,5; 4,5 }; »v[i] +=«).
+    leer | G64x2 = {}.
+    Vergleiche(leer; { 0; 0 }; »{}«).
+    fest |= #! Dreifach({ 1; 2; 3; 4; 5; 6; 7; 30000 }).
+    Vergleiche(fest; { 3; 6; 9; 12; 15; 18; 21; 24464 }; »#!«).
+}
+
+impl D32x4
+{
+    Bitweise || (ego) -> G32x4 { ergo G32x4/Umgedeutet(ego). }
+}
+
+Ausführen || () -> G32
+{
+    zufall | = Zufall/AusSaat(20261225).
+    GanzeTypPrüfen(G8x16/Alle(0); &zufall).
+    GanzeTypPrüfen(N8x16/Alle(0); &zufall).
+    GanzeTypPrüfen(G16x8/Alle(0); &zufall).
+    GanzeTypPrüfen(N16x8/Alle(0); &zufall).
+    GanzeTypPrüfen(G32x4/Alle(0); &zufall).
+    GanzeTypPrüfen(N32x4/Alle(0); &zufall).
+    GanzeTypPrüfen(G64x2/Alle(0); &zufall).
+    GanzeTypPrüfen(N64x2/Alle(0); &zufall).
+    DezimalTypPrüfen(D32x4/Alle(0); &zufall).
+    DezimalTypPrüfen(D64x2/Alle(0); &zufall).
+    BreitePrüfen(G8x16/Alle(0); G16x8/Alle(0); &zufall).
+    BreitePrüfen(N8x16/Alle(0); N16x8/Alle(0); &zufall).
+    BreitePrüfen(G16x8/Alle(0); G32x4/Alle(0); &zufall).
+    BreitePrüfen(N16x8/Alle(0); N32x4/Alle(0); &zufall).
+    BreitePrüfen(G32x4/Alle(0); G64x2/Alle(0); &zufall).
+    BreitePrüfen(N32x4/Alle(0); N64x2/Alle(0); &zufall).
+    BreitePrüfen(D32x4/Alle(0); D64x2/Alle(0); &zufall).
+    UmwandlungPrüfen(&zufall).
+    EinzelnePrüfen(&zufall).
+    #ausgabe 1618
+    ergo 0.
+}

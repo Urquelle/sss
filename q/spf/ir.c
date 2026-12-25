@@ -7,6 +7,8 @@
 #include <stdio.h>
 #include <string.h>
 
+#include "spf/ir_bündel.c"
+
 SPF_ir_modul_t*
 spf_ir_modul_erstellen(BIS_speicher_t* speicher)
 {
@@ -104,6 +106,9 @@ spf_ir_typ_von_datentyp(SEM_datentyp_t* dt)
         case SPF_DATENTYP_ART_ROUTINE:
             return SPF_IR_TYP_ZEIGER;
 
+        case SPF_DATENTYP_ART_BÜNDEL:
+            return spf_ir_typ_bündel_von(spf_ir_typ_von_datentyp(dt->bündel.basis));
+
         default:
             return SPF_IR_TYP_G64;
     }
@@ -130,7 +135,7 @@ spf_ir_typ_byte_größe(SPF_ir_typ_e typ)
         case SPF_IR_TYP_TEXT:    return 8;
         case SPF_IR_TYP_G128:
         case SPF_IR_TYP_N128:    return 16;
-        default:                 return 8;
+        default:                 return spf_ir_typ_ist_bündel(typ) ? 16 : 8;
     }
 }
 
@@ -289,6 +294,16 @@ spf_ir_typ_name(SPF_ir_typ_e typ)
         case SPF_IR_TYP_TEXT:    return "Text";
         case SPF_IR_TYP_G128:    return "g128";
         case SPF_IR_TYP_N128:    return "n128";
+        case SPF_IR_TYP_G8X16:   return "G8x16";
+        case SPF_IR_TYP_G16X8:   return "G16x8";
+        case SPF_IR_TYP_G32X4:   return "G32x4";
+        case SPF_IR_TYP_G64X2:   return "G64x2";
+        case SPF_IR_TYP_N8X16:   return "N8x16";
+        case SPF_IR_TYP_N16X8:   return "N16x8";
+        case SPF_IR_TYP_N32X4:   return "N32x4";
+        case SPF_IR_TYP_N64X2:   return "N64x2";
+        case SPF_IR_TYP_D32X4:   return "D32x4";
+        case SPF_IR_TYP_D64X2:   return "D64x2";
         default:                 return "?";
     }
 }
@@ -367,6 +382,14 @@ spf_ir_op_name(SPF_ir_op_e op)
         case SPF_IR_OP_RÜCKGABE:        return "ergo";
         case SPF_IR_OP_PANIK:           return "panik";
         case SPF_IR_OP_PROGRAMM_ARGUMENTE:  return "programm.argumente";
+        case SPF_IR_OP_KONST_BÜNDEL:       return "konst.bündel";
+        case SPF_IR_OP_BÜNDEL_ALLE:        return "bündel.alle";
+        case SPF_IR_OP_BÜNDEL_BAHN_LESEN:  return "bündel.lesen";
+        case SPF_IR_OP_BÜNDEL_BAHN_SETZEN: return "bündel.setzen";
+        case SPF_IR_OP_BÜNDEL_WÄHLEN:      return "bündel.wählen";
+        case SPF_IR_OP_BÜNDEL_BITS:        return "bündel.bits";
+        case SPF_IR_OP_BÜNDEL_ORDNEN:      return "bündel.ordnen";
+        case SPF_IR_OP_BÜNDEL_RECHNEN:     return "bündel.rechnen";
         default:                        return "ungültig";
     }
 }
@@ -786,7 +809,7 @@ spf_ir_prüf_fehler(BIS_speicher_t* speicher, SPF_diagnostik_t* diagnostik, cons
 }
 
 // Ein D32 steht im x64-Backend anders im Register als ein D64. Wo ein Befehl eine Kommazahl erwartet, muss der
-// Operand darum genau diesen Typ haben; dazwischen steht immer WANDELN
+// Operand darum genau diesen Typ haben; dazwischen steht immer WANDELN. Dasselbe gilt für die Form eines Bündels.
 static w32
 ir_komma_passt(const SPF_ir_routine_t* r, g32 wert, SPF_ir_typ_e typ)
 {
@@ -795,7 +818,8 @@ ir_komma_passt(const SPF_ir_routine_t* r, g32 wert, SPF_ir_typ_e typ)
         return true;
     }
     SPF_ir_typ_e hat = bis_sf_wert(&r->wert_typen, (n64)wert);
-    return hat == typ || (hat != SPF_IR_TYP_D32 && typ != SPF_IR_TYP_D32);
+    return hat == typ || (hat != SPF_IR_TYP_D32 && typ != SPF_IR_TYP_D32 &&
+        !spf_ir_typ_ist_bündel(hat) && !spf_ir_typ_ist_bündel(typ));
 }
 
 static w32
@@ -816,10 +840,25 @@ ir_kommazahlen_passen(const SPF_ir_modul_t* modul, const SPF_ir_routine_t* r, co
         case SPF_IR_OP_MUL_UMBRUCH:
         case SPF_IR_OP_MATHE:
             return ir_komma_passt(r, a->op1, a->typ) && ir_komma_passt(r, a->op2, a->typ);
+        case SPF_IR_OP_BIT_UND:
+        case SPF_IR_OP_BIT_ODER:
+        case SPF_IR_OP_BIT_XOR:
+            return ir_komma_passt(r, a->op1, a->typ) && ir_komma_passt(r, a->op2, a->typ);
         case SPF_IR_OP_NEG:
         case SPF_IR_OP_KOPIE:
         case SPF_IR_OP_AUSGABE:
+        case SPF_IR_OP_BIT_NICHT:
+        case SPF_IR_OP_SCHIEBEN_LINKS:
+        case SPF_IR_OP_SCHIEBEN_RECHTS:
+        case SPF_IR_OP_BÜNDEL_BAHN_SETZEN:
+        case SPF_IR_OP_BÜNDEL_ORDNEN:
             return ir_komma_passt(r, a->op1, a->typ);
+        case SPF_IR_OP_BÜNDEL_ALLE:
+            return ir_komma_passt(r, a->op1, spf_ir_typ_bahn(a->typ));
+        case SPF_IR_OP_BÜNDEL_WÄHLEN:
+            return a->arg_anzahl == 1 && ir_komma_passt(r, a->op1, spf_ir_typ_maske(a->typ)) &&
+                ir_komma_passt(r, a->op2, a->typ) &&
+                ir_komma_passt(r, bis_sf_wert(&r->aufruf_argumente, (n64)a->arg_start), a->typ);
         case SPF_IR_OP_WANDELN:
             return ir_komma_passt(r, a->op1, (SPF_ir_typ_e)a->ganz_wert);
         case SPF_IR_OP_SPEICHERN:
@@ -1000,7 +1039,11 @@ spf_ir_routinen_prüfen(BIS_speicher_t* speicher, SPF_ir_modul_t* modul, n64 ab,
 
                 if (!ir_kommazahlen_passen(modul, r, a))
                 {
-                    spf_ir_prüf_fehler(speicher, diagnostik, "IR-Verifier: D32 und D64 ohne WANDELN gemischt");
+                    char meldung[256];
+                    snprintf(meldung, sizeof(meldung),
+                        "IR-Verifier: D32, D64 oder Bündel ohne WANDELN gemischt (%s %s in »%.*s«)", spf_ir_op_name(a->op),
+                        spf_ir_typ_name(a->typ), (int)(r->name.größe < 120 ? r->name.größe : 120), r->name.daten);
+                    spf_ir_prüf_fehler(speicher, diagnostik, meldung);
                     ok = false;
                 }
 
@@ -1694,6 +1737,32 @@ spf_ir_modul_ausgeben(SPF_ir_modul_t* modul, FILE* ausgabe)
                         else if (a->op1 != SPF_IR_WERT_UNGÜLTIG)
                         {
                             fprintf(ausgabe, " %%v%d", a->op1);
+                        }
+                        break;
+                    case SPF_IR_OP_KONST_BÜNDEL:
+                        fprintf(ausgabe, " 0x%016llx%016llx",
+                            (unsigned long long)a->ganz_hoch, (unsigned long long)a->ganz_wert);
+                        break;
+                    case SPF_IR_OP_BÜNDEL_BAHN_LESEN:
+                    case SPF_IR_OP_BÜNDEL_BITS:
+                        fprintf(ausgabe, " %%v%d, %lld", a->op1, (long long)a->ganz_wert);
+                        break;
+                    case SPF_IR_OP_BÜNDEL_ORDNEN:
+                        fprintf(ausgabe, " %%v%d, 0x%016llx%016llx", a->op1,
+                            (unsigned long long)a->ganz_hoch, (unsigned long long)a->ganz_wert);
+                        break;
+                    case SPF_IR_OP_BÜNDEL_BAHN_SETZEN:
+                        fprintf(ausgabe, " %%v%d, %%v%d, %lld", a->op1, a->op2, (long long)a->ganz_wert);
+                        break;
+                    case SPF_IR_OP_BÜNDEL_WÄHLEN:
+                        fprintf(ausgabe, " %%v%d ? %%v%d : %%v%d", a->op1, a->op2,
+                            bis_sf_wert(&r->aufruf_argumente, (n64)a->arg_start));
+                        break;
+                    case SPF_IR_OP_BÜNDEL_RECHNEN:
+                        fprintf(ausgabe, " #%lld %%v%d", (long long)a->ganz_wert, a->op1);
+                        if (a->op2 != SPF_IR_WERT_UNGÜLTIG)
+                        {
+                            fprintf(ausgabe, ", %%v%d", a->op2);
                         }
                         break;
                     default:

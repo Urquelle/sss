@@ -63,6 +63,8 @@ aw_kanonisch(const SPF_x64_auswahl_t* aw, g32 wert, g32 tiefe)
         case SPF_IR_OP_KLEINER_GLEICH:
         case SPF_IR_OP_GRÖSSER:
         case SPF_IR_OP_GRÖSSER_GLEICH:
+        case SPF_IR_OP_BÜNDEL_BAHN_LESEN:
+        case SPF_IR_OP_BÜNDEL_BITS:
             return true;
         case SPF_IR_OP_KONST_GANZ:
             return spf_ir_typ_ist_ganzzahl(ia->typ) && spf_ir_ganz_kürzen(ia->ganz_wert, ia->typ) == ia->ganz_wert;
@@ -101,7 +103,8 @@ aw_wandeln_ist_kopie(const SPF_x64_auswahl_t* aw, const SPF_ir_anweisung_t* ia)
 {
     SPF_ir_typ_e von = (SPF_ir_typ_e)ia->ganz_wert;
     SPF_ir_typ_e nach = ia->typ;
-    if (spf_ir_typ_ist_128(von) || spf_ir_typ_ist_128(nach) || spf_ir_typ_ist_128(aw_typ(aw, ia->op1)))
+    if (spf_ir_typ_ist_128(von) || spf_ir_typ_ist_128(nach) || spf_ir_typ_ist_128(aw_typ(aw, ia->op1)) ||
+        spf_ir_typ_ist_bündel(nach))
     {
         return false;
     }
@@ -147,12 +150,18 @@ aw_wurzel_auflösen(SPF_x64_auswahl_t* aw, g32 wert)
         return aw->wurzel[wert];
     }
     g32 wurzel = wert;
-    if (ia != NULL && (ia->op == SPF_IR_OP_KOPIE || ia->op == SPF_IR_OP_WANDELN) && aw_gültig(aw, ia->op1))
+    w32 umdeuten = ia != NULL && ia->op == SPF_IR_OP_BÜNDEL_RECHNEN && ia->ganz_wert == SPF_BÜNDEL_UMDEUTEN;
+    if (umdeuten && aw_gültig(aw, ia->op1))
+    {
+        wurzel = aw_wurzel_auflösen(aw, ia->op1); // dieselben 16 Byte
+    }
+    else if (ia != NULL && (ia->op == SPF_IR_OP_KOPIE || ia->op == SPF_IR_OP_WANDELN) && aw_gültig(aw, ia->op1))
     {
         g32 quelle = aw_wurzel_auflösen(aw, ia->op1);
         w32 gleich = ia->op == SPF_IR_OP_KOPIE
             ? spf_ir_typ_ist_128(aw_typ(aw, ia->op1)) == spf_ir_typ_ist_128(ia->typ) &&
               spf_ir_typ_ist_dezimal(aw_typ(aw, ia->op1)) == spf_ir_typ_ist_dezimal(ia->typ) &&
+              spf_ir_typ_ist_bündel(aw_typ(aw, ia->op1)) == spf_ir_typ_ist_bündel(ia->typ) &&
               (aw_typ(aw, ia->op1) == SPF_IR_TYP_D32) == (ia->typ == SPF_IR_TYP_D32)
             : aw_wandeln_ist_kopie(aw, ia);
         wurzel = gleich ? quelle : wert;
@@ -187,6 +196,14 @@ aw_ist_wirkungslos(SPF_ir_op_e op)
         case SPF_IR_OP_ADRESSE_VERSATZ:
         case SPF_IR_OP_ADRESSE_INDEX:
         case SPF_IR_OP_UMGEBUNG_LADEN:
+        case SPF_IR_OP_KONST_BÜNDEL:
+        case SPF_IR_OP_BÜNDEL_ALLE:
+        case SPF_IR_OP_BÜNDEL_BAHN_LESEN:
+        case SPF_IR_OP_BÜNDEL_BAHN_SETZEN:
+        case SPF_IR_OP_BÜNDEL_WÄHLEN:
+        case SPF_IR_OP_BÜNDEL_BITS:
+        case SPF_IR_OP_BÜNDEL_ORDNEN:
+        case SPF_IR_OP_BÜNDEL_RECHNEN:
             return true;
         default:
             return aw_ist_vergleich(op);
@@ -979,7 +996,7 @@ spf_x64_auswahl_berechnen(BIS_speicher_t* speicher, SPF_ir_modul_t* modul, SPF_i
                 {
                     aw->art[ia->ziel] = SPF_X64_WERT_KONST_GANZ;
                 }
-                else if (dezimal && ia->op == SPF_IR_OP_KONST_DEZIMAL)
+                else if ((dezimal && ia->op == SPF_IR_OP_KONST_DEZIMAL) || ia->op == SPF_IR_OP_KONST_BÜNDEL)
                 {
                     aw->art[ia->ziel] = SPF_X64_WERT_KONST_DEZIMAL;
                 }

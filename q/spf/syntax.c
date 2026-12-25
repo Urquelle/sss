@@ -1328,6 +1328,40 @@ spf_syn_modulname(BIS_text_t pfad)
     return pfad;
 }
 
+// Steht dieser Quelltext in std/bündel? Dort heißen eingebaute Routinen wie andere anderswo (»Abs«)
+static w32
+spf_syn_ist_bündelmodul(SPF_syntax_t* syntax)
+{
+    static const char datei[] = "bündel.sss";
+    BIS_text_t pfad = syntax->quelle;
+    g64 länge = (g64)sizeof(datei) - 1;
+    return pfad.größe > länge && bis_bs_pfad_ist_trenner(pfad.daten[pfad.größe - länge - 1])
+        && memcmp(pfad.daten + pfad.größe - länge, datei, (size_t)länge) == 0
+        && spf_syn_ist_mitgeliefert(syntax);
+}
+
+// Die eingebauten Methoden aus std/bündel, sonst SYN_EINGEBAUT_KEINE
+static SYN_eingebaut_e
+spf_syn_bündelmethode(BIS_text_t name)
+{
+    static const char* const bekannt[] = {
+        "Alle", "Lade", "LadeTeil", "Speichere", "SpeichereTeil", "Min", "Max", "Abs", "Und", "Oder", "Xoder", "Nicht",
+        "AddiereGesättigt", "SubtrahiereGesättigt", "Mittel", "MalHoch", "MalPaare", "Summe", "Kleinste", "Größte",
+        "Wähle", "JedeWahr", "EineWahr", "Anzahl", "Erste", "Bits", "Ordne", "VerzahneUnten", "VerzahneOben", "Tafel",
+        "Von", "ErweitereUnten", "ErweitereOben", "Verenge", "Umgedeutet",
+    };
+    _Static_assert(sizeof(bekannt) / sizeof(bekannt[0]) ==
+        SYN_EINGEBAUT_BÜNDEL_UMGEDEUTET - SYN_EINGEBAUT_BÜNDEL_ALLE + 1, "Namen und SYN_eingebaut_e passen nicht");
+    for (g32 i = 0; i < (g32)(sizeof(bekannt) / sizeof(bekannt[0])); ++i)
+    {
+        if (bis_text_ist_gleich(name, bis_text((char*)bekannt[i])))
+        {
+            return (SYN_eingebaut_e)(SYN_EINGEBAUT_BÜNDEL_ALLE + i);
+        }
+    }
+    return SYN_EINGEBAUT_KEINE;
+}
+
 // `#eingebaut` hinter der Signatur einer Routine ohne Rumpf
 static void
 spf_syn_eingebaut_einlesen(
@@ -1360,7 +1394,12 @@ spf_syn_eingebaut_einlesen(
     else
     {
         Syn_Ausdruck* name = bis_feld_zgr_element(namen, 0);
-        for (g32 i = 0; i < (g32)(sizeof(bekannt) / sizeof(bekannt[0])); ++i)
+        w32 ist_bündel = name != NULL && spf_syn_ist_bündelmodul(syntax);
+        if (ist_bündel)
+        {
+            routine->ausdruck->routine.eingebaut = spf_syn_bündelmethode(name->ausdruck->bezeichner.wert);
+        }
+        for (g32 i = 0; !ist_bündel && i < (g32)(sizeof(bekannt) / sizeof(bekannt[0])); ++i)
         {
             if (name != NULL && bis_text_ist_gleich(name->ausdruck->bezeichner.wert, bis_text((char*)bekannt[i])))
             {
@@ -1378,9 +1417,13 @@ spf_syn_eingebaut_einlesen(
     }
 }
 
-// `schablone #eingebaut`: eine Schablone, die der Ersteller kennt; bisher nur `Beliebig`
+// `schablone #eingebaut`: `Beliebig` (dann liefert sie wahr) sowie `Bündel` und `Maske`
 static w32
-spf_syn_eingebaute_schablone_einlesen(BIS_speicher_t* speicher, SPF_syntax_t* syntax, BIS_Feld(Syn_Ausdruck) namen)
+spf_syn_eingebaute_schablone_einlesen(
+    BIS_speicher_t* speicher,
+    SPF_syntax_t* syntax,
+    BIS_Feld(Syn_Ausdruck) namen,
+    SYN_eingebaute_schablone_e* bündel_art)
 {
     SPF_glied_t* raute = spf_syn_weiter(syntax, 2);
     Syn_Ausdruck* name = bis_feld_zgr_element(namen, 0);
@@ -1388,6 +1431,12 @@ spf_syn_eingebaute_schablone_einlesen(BIS_speicher_t* speicher, SPF_syntax_t* sy
     if (!spf_syn_ist_mitgeliefert(syntax))
     {
         meldung = "#eingebaut ist nur in den mitgelieferten Modulen erlaubt.";
+    }
+    else if (name != NULL && spf_syn_ist_bündelmodul(syntax))
+    {
+        *bündel_art = bis_text_ist_gleich(name->ausdruck->bezeichner.wert, bis_text("Maske"))
+            ? SYN_SCHABLONE_MASKE : SYN_SCHABLONE_BÜNDEL;
+        return false;
     }
     else if (name == NULL || !bis_text_ist_gleich(name->ausdruck->bezeichner.wert, bis_text("Beliebig")))
     {
@@ -3860,8 +3909,9 @@ spf_syn_deklaration_einlesen(BIS_speicher_t* speicher, SPF_syntax_t* syntax, w32
             SPF_glied_t* schlüsselwort = spf_syn_weiter(syntax, 1);
             (void)schlüsselwort;
             BIS_Feld(SYN_wobei_schranke_t*) wobei = spf_syn_wobei_einlesen(speicher, syntax);
+            SYN_eingebaute_schablone_e bündel_art = SYN_SCHABLONE_GEWÖHNLICH;
             w32 ist_beliebig = spf_syn_ist_direktive(syntax, SCHLÜSSELWORT_EINGEBAUT)
-                && spf_syn_eingebaute_schablone_einlesen(speicher, syntax, namen);
+                && spf_syn_eingebaute_schablone_einlesen(speicher, syntax, namen, &bündel_art);
             spf_syn_erwarte(speicher, syntax, SPF_GLIED_GKLAMMER_AUF);
             BIS_Feld(Syn_Deklaration*) eigenschaften = bis_feld_zgr(speicher, sizeof(Syn_Deklaration));
 
@@ -3880,6 +3930,7 @@ spf_syn_deklaration_einlesen(BIS_speicher_t* speicher, SPF_syntax_t* syntax, w32
             erg->deklaration->generik_parameter = gparams;
             erg->deklaration->wobei_schranken = wobei;
             erg->deklaration->ist_beliebig = ist_beliebig;
+            erg->deklaration->bündel_art = bündel_art;
             if (spf_syn_hat_bedingt(erg->deklaration->schablone.eigenschaften))
             {
                 spf_syn_liste_abschließen(speicher, syntax, SPF_LISTE_SCHABLONE,

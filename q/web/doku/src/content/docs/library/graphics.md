@@ -2,7 +2,7 @@
 title: Images
 description: RGBA8 images in memory, reading PNG, JPEG, BMP and PPM, writing PNG, BMP and PPM.
 sidebar:
-  order: 10
+  order: 11
 ---
 
 `#import "std/grafik/bild.sss".`. A `Bild` is an RGBA8 pixel buffer. It works in every target,

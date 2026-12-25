@@ -456,6 +456,22 @@ inspektion_prüfer_werte_prüfen(SPF_schöpfer_t* schöpfer, Inspektion_Prüfer*
         "\"success\":false", NULL,
     };
     INSPEKTION_GESPRÄCH(drehbuch, erwartet);
+
+    // Bündel zeigen ihre Bahnen, Masken Wahrheitswerte
+    const char* bündel[] = {
+        INSPEKTION_START("d/beispiel_buendel.sss"), INSPEKTION_HALT("d/beispiel_buendel.sss", "{\"line\":53}"), "configurationDone",
+        "stackTrace {\"threadId\":1}", "scopes {\"frameId\":1}", "variables {\"variablesReference\":1}",
+        "variables {\"variablesReference\":3}",
+        "evaluate {\"expression\":\"b[1] + 2\"}", "evaluate {\"expression\":\"groß[3]\"}", "evaluate {\"expression\":\"b[4]\"}",
+        "disconnect", NULL,
+    };
+    const char* bündel_erwartet[] = {
+        "\"line\":53", "\"name\":\"b\"", "\"value\":\"{ 3,0; 5,0; 7,0; 9,0 }\"", "\"type\":\"Bündel[D32;4]\"",
+        "\"name\":\"groß\"", "\"value\":\"{ unwahr; unwahr; wahr; wahr }\"",
+        "\"name\":\"[2]\"", "\"value\":\"7,0\"",
+        "\"result\":\"7,0\"", "\"result\":\"wahr\"", "Der Index liegt außerhalb", NULL,
+    };
+    INSPEKTION_GESPRÄCH(bündel, bündel_erwartet);
     return prüfung_ergebnis_erfolg();
 }
 

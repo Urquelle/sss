@@ -70,6 +70,7 @@
 #include "routinenwert_prüfungen.c"
 #include "polymorphie_prüfungen.c"
 #include "überladung_prüfungen.c"
+#include "bündel_prüfungen.c"
 #include "selbst_prüfungen.c"
 #include "erstellungszeit_prüfungen.c"
 #include "stdlib_prüfungen.c"
@@ -122,6 +123,7 @@ QS_ABSCHNITT(Fremd_Prüfer, fremd_prüfer, &k->schöpfer)
 QS_ABSCHNITT(Routinenwert_Prüfer, routinenwert_prüfer, &k->schöpfer)
 QS_ABSCHNITT(Polymorphie_Prüfer, polymorphie_prüfer, &k->schöpfer)
 QS_ABSCHNITT(Überladung_Prüfer, überladung_prüfer, &k->schöpfer)
+QS_ABSCHNITT(Bündel_Prüfer, bündel_prüfer, &k->schöpfer)
 QS_ABSCHNITT(Selbst_Prüfer, selbst_prüfer, &k->schöpfer)
 QS_ABSCHNITT(Erstellungszeit_Prüfer, erstellungszeit_prüfer, &k->schöpfer)
 QS_ABSCHNITT(Stdlib_Prüfer, stdlib_prüfer, &k->schöpfer)
@@ -165,6 +167,7 @@ static const QS_abschnitt_t qs_abschnitte[] = {
     { "Routinenwert-Prüfungen", qs_abschnitt_routinenwert_prüfer, false, QS_ANSPRUCH_MITTEL },
     { "Prüfungen der ?-Parameter", qs_abschnitt_polymorphie_prüfer, false, QS_ANSPRUCH_NORMAL },
     { "Überladungs-Prüfungen", qs_abschnitt_überladung_prüfer, false, QS_ANSPRUCH_NORMAL },
+    { "Bündel-Prüfungen (SIMD)", qs_abschnitt_bündel_prüfer, false, QS_ANSPRUCH_NORMAL },
     { "Selbstwahrnehmung-Prüfungen", qs_abschnitt_selbst_prüfer, false, QS_ANSPRUCH_NORMAL },
     { "Erstellungszeit-Werte (#!) Prüfungen", qs_abschnitt_erstellungszeit_prüfer, false, QS_ANSPRUCH_NORMAL },
     { "Standardbibliothek-Prüfungen", qs_abschnitt_stdlib_prüfer, true, QS_ANSPRUCH_NORMAL },

@@ -28,6 +28,8 @@ static g32 senker_standardwert(SPF_senker_t* s, SEM_datentyp_t* dt, SPF_ir_typ_e
 static g32 senker_adresse_versetzen(SPF_senker_t* s, g32 adr, g64 versatz);
 static void senker_ausgabe_anweisung_senken(SPF_senker_t* s, SYN_knoten_t* ausdruck);
 static void senker_ausgabe_helfer_senken(SPF_senker_t* s);
+static g32 senker_bündel_alle(SPF_senker_t* s, g32 zahl, SPF_ir_typ_e typ);
+static g32 senker_bündel_konst(SPF_senker_t* s, SPF_ir_typ_e typ, SPF_ir_bündel_t b);
 
 static w32
 senker_ist_aggregat(SEM_datentyp_t* dt)
@@ -440,6 +442,11 @@ senker_wert_anpassen(SPF_senker_t* s, g32 wert_id, SPF_ir_typ_e ziel_typ)
         return wert_id;
     }
 
+    if (spf_ir_typ_ist_bündel(ziel_typ) && !spf_ir_typ_ist_bündel(quell_typ))
+    {
+        return senker_bündel_alle(s, wert_id, ziel_typ); // `v * 2,0`
+    }
+
     if (quell_typ == SPF_IR_TYP_D32 && ziel_typ == SPF_IR_TYP_D64 && !senker_block_abgeschlossen(s))
     {
         g32 literal = senker_literal_als_d64(s, wert_id);
@@ -686,7 +693,7 @@ senker_panik_stelle(SPF_senker_t* s, SPF_ir_anweisung_t* anw)
         case SPF_IR_OP_MUL:
         case SPF_IR_OP_NEG:
         {
-            if (senker_sicherheits_prüfungen_aktiv(s) && spf_ir_typ_ist_ganzzahl(anw->typ))
+            if (senker_sicherheits_prüfungen_aktiv(s) && spf_ir_typ_ist_ganzzahl(spf_ir_typ_bahn(anw->typ)))
             {
                 anw->panik_routine = senker_panik_ortsroutine(s) + 1;
             }
@@ -737,6 +744,10 @@ senker_nullwert(SPF_senker_t* s, SEM_datentyp_t* dt, SPF_ir_typ_e ir_typ)
     if (spf_ir_typ_ist_dezimal(ir_typ))
     {
         return senker_konst_dezimal(s, ir_typ, 0.0);
+    }
+    if (spf_ir_typ_ist_bündel(ir_typ))
+    {
+        return senker_bündel_konst(s, ir_typ, (SPF_ir_bündel_t){ .teil = { 0, 0 } });
     }
     if (ir_typ == SPF_IR_TYP_BOOL)
     {
@@ -1545,6 +1556,13 @@ senker_wert_in_slot_schreiben(SPF_senker_t* s, g32 slot, g32 wert, SEM_datentyp_
 static g32
 senker_konstanten_aufbauen(SPF_senker_t* s, SYN_knoten_t* knoten)
 {
+    if (knoten->datentyp != NULL && knoten->datentyp->art == SPF_DATENTYP_ART_BÜNDEL)
+    {
+        // Ein Bündel ist ein Wert, kein Platz
+        const SYN_konstante_t* k = &knoten->konstanten[0];
+        SPF_ir_bündel_t b = { .teil = { (n64)k->ganz, (n64)k->hoch } };
+        return senker_bündel_konst(s, (SPF_ir_typ_e)k->ir_typ, b);
+    }
     g32 ziel = senker_emit_alloka(s, senker_datentyp_größe(knoten->datentyp));
     for (g32 i = 0; i < knoten->konstanten_anzahl; ++i)
     {
@@ -1566,6 +1584,10 @@ senker_konstanten_aufbauen(SPF_senker_t* s, SYN_knoten_t* knoten)
         else if (spf_ir_typ_ist_128(typ))
         {
             wert = senker_konst_128(s, typ, k->ganz, k->hoch);
+        }
+        else if (spf_ir_typ_ist_bündel(typ))
+        {
+            wert = senker_bündel_konst(s, typ, (SPF_ir_bündel_t){ .teil = { (n64)k->ganz, (n64)k->hoch } });
         }
         else
         {
@@ -2417,6 +2439,10 @@ senker_lwert_adresse(SPF_senker_t* s, SYN_knoten_t* knoten)
         {
             SYN_knoten_t* basis = knoten->ausdruck->index.basis;
             SYN_knoten_t* idx_knoten = knoten->ausdruck->index.index;
+            if (sem_ist_bündelbahn(knoten))
+            {
+                return SPF_IR_WERT_UNGÜLTIG; // eine Bahn hat keine Adresse
+            }
 
             if (syn_ist_teilsicht(knoten))
             {
@@ -2983,6 +3009,8 @@ senker_für_senken(SPF_senker_t* s, SYN_anweisung_t* anw)
     senker_lokale_verlassen(s, vorher_symbole, anw->für.rumpf);
     s->aktueller_block = b_ende->id;
 }
+
+#include "spf/senker_bündel.c"
 
 static void
 senker_ausdruck_in_ziel_senken(SPF_senker_t* s, SYN_knoten_t* ausdruck, g32 adr, SEM_datentyp_t* dt)
@@ -3753,6 +3781,10 @@ senker_binär_rechnen(SPF_senker_t* s, SYN_knoten_t* knoten, g32 links, g32 rech
     SPF_ir_typ_e lt = senker_wert_typ(s, links);
     SPF_ir_typ_e rt = senker_wert_typ(s, rechts);
     SPF_ir_typ_e gemeinsamer_typ = lt;
+    if (spf_ir_typ_ist_bündel(lt) || spf_ir_typ_ist_bündel(rt))
+    {
+        return senker_bündel_binär(s, op_art, links, rechts);
+    }
 
     if (spf_ir_typ_ist_dezimal(lt) || spf_ir_typ_ist_dezimal(rt))
     {
@@ -3814,7 +3846,8 @@ senker_binär_senken(SPF_senker_t* s, SYN_knoten_t* knoten)
     {
         return senker_binär_methode_senken(s, knoten, methode);
     }
-    if (ausdruck->binär.op == AST_AUSDRUCK_BINÄR_LUND || ausdruck->binär.op == AST_AUSDRUCK_BINÄR_LODER)
+    if ((ausdruck->binär.op == AST_AUSDRUCK_BINÄR_LUND || ausdruck->binär.op == AST_AUSDRUCK_BINÄR_LODER) &&
+        !sem_datentyp_ist_maske(knoten->datentyp))
     {
         return senker_binär_logisch_senken(s, knoten);
     }
@@ -4069,6 +4102,10 @@ senker_ausdruck_nach_art_senken(SPF_senker_t* s, SYN_knoten_t* knoten)
                 };
                 return senker_emit(s, a, true);
             }
+            if (op_art == AST_AUSDRUCK_UNÄR_NEGIERUNG && spf_ir_typ_ist_bündel(t))
+            {
+                return senker_emit_binär(s, SPF_IR_OP_BIT_NICHT, t, operand, SPF_IR_WERT_UNGÜLTIG);
+            }
             if (op_art == AST_AUSDRUCK_UNÄR_NEGIERUNG)
             {
                 g32 b = senker_wert_anpassen(s, operand, SPF_IR_TYP_BOOL);
@@ -4168,6 +4205,10 @@ senker_ausdruck_nach_art_senken(SPF_senker_t* s, SYN_knoten_t* knoten)
 
         case AST_KNOTEN_AUSDRUCK_INDEX:
         {
+            if (sem_ist_bündelbahn(knoten))
+            {
+                return senker_bündel_index(s, knoten);
+            }
             g32 adr = senker_lwert_adresse(s, knoten);
             if (adr == SPF_IR_WERT_UNGÜLTIG)
             {
@@ -4178,6 +4219,10 @@ senker_ausdruck_nach_art_senken(SPF_senker_t* s, SYN_knoten_t* knoten)
 
         case AST_KNOTEN_AUSDRUCK_KOMPOSITUM:
         {
+            if (knoten->datentyp != NULL && knoten->datentyp->art == SPF_DATENTYP_ART_BÜNDEL)
+            {
+                return senker_bündel_literal(s, knoten);
+            }
             g64 größe = senker_datentyp_größe(knoten->datentyp);
             g32 adr = senker_emit_alloka(s, größe);
             senker_kompositum_in_ziel_senken(s, knoten, adr, knoten->datentyp);
@@ -4658,6 +4703,12 @@ senker_ausdruck_nach_art_senken(SPF_senker_t* s, SYN_knoten_t* knoten)
                     return senker_emit(s, rundung, true);
                 }
                 return senker_wert_anpassen(s, w, ziel_typ);
+            }
+
+            SYN_eingebaut_e bündel_methode = sem_bündel_methode(knoten);
+            if (bündel_methode != SYN_EINGEBAUT_KEINE)
+            {
+                return senker_bündel_aufruf_senken(s, knoten, bündel_methode);
             }
 
             SEM_symbol_t* ziel_sym = knoten->ausdruck->aufruf.aufgelöste_routine != NULL
@@ -5181,7 +5232,13 @@ senker_anweisung_an_stelle_senken(SPF_senker_t* s, SYN_knoten_t* knoten)
             SYN_knoten_t* rechts = anw->zuweisung.rechts;
             g32 op_art = anw->zuweisung.op != NULL ? anw->zuweisung.op->art : SPF_GLIED_ZUWEISUNG;
 
-            g32 ziel_adr = senker_lwert_adresse(s, links);
+            w32 ist_bahn = sem_ist_bündelbahn(links);
+            SPF_senker_bahn_t bahn = { .adresse = SPF_IR_WERT_UNGÜLTIG };
+            if (ist_bahn)
+            {
+                bahn = senker_bahn_ziel(s, links);
+            }
+            g32 ziel_adr = ist_bahn ? bahn.adresse : senker_lwert_adresse(s, links);
             if (ziel_adr == SPF_IR_WERT_UNGÜLTIG)
             {
                 break;
@@ -5218,7 +5275,9 @@ senker_anweisung_an_stelle_senken(SPF_senker_t* s, SYN_knoten_t* knoten)
 
             if (op_art != SPF_GLIED_ZUWEISUNG)
             {
-                g32 alt = senker_emit_laden(s, ziel_adr, ziel_typ);
+                g32 alt = ist_bahn
+                    ? senker_bahn_lesen(s, senker_emit_laden(s, ziel_adr, bahn.typ), &bahn)
+                    : senker_emit_laden(s, ziel_adr, ziel_typ);
                 g32 rhs = senker_wert_anpassen(s, rechts_wert, ziel_typ);
                 SPF_ir_op_e ir_op = SPF_IR_OP_ADD;
                 switch (op_art)
@@ -5239,6 +5298,11 @@ senker_anweisung_an_stelle_senken(SPF_senker_t* s, SYN_knoten_t* knoten)
                 rechts_wert = senker_emit(s, rechen, true);
             }
 
+            if (ist_bahn)
+            {
+                senker_bahn_schreiben(s, &bahn, rechts_wert);
+                break;
+            }
             senker_emit_speichern(s, ziel_adr, rechts_wert, ziel_typ);
         } break;
 
@@ -7061,6 +7125,13 @@ senker_eingebaut_senken(SPF_senker_t* s, SPF_ir_routine_t* r, g32 eingebaut)
         senker_emit_rückgabe(s, hat_wert ? ergebnis : SPF_IR_WERT_UNGÜLTIG);
         return;
     }
+    if (eingebaut >= SYN_EINGEBAUT_BÜNDEL_ALLE)
+    {
+        // Auch die Methoden der Bündel setzt der Aufruf um (senker_bündel.c)
+        senker_emit_rückgabe(s, r->rückgabe_typ == SPF_IR_TYP_EINHEIT
+            ? SPF_IR_WERT_UNGÜLTIG : senker_nullwert(s, NULL, r->rückgabe_typ));
+        return;
+    }
     // Die Routinen der Selbstwahrnehmung und »Abonniere« setzt der Aufruf um; ihr Rumpf läuft nie
     if (eingebaut >= SYN_EINGEBAUT_INFO)
     {
@@ -8156,6 +8227,9 @@ senker_ausgabe_typen_gleich(SEM_datentyp_t* a, SEM_datentyp_t* b)
         case SPF_DATENTYP_ART_FELD:
             return a->feld.anzahl == b->feld.anzahl &&
                    senker_ausgabe_typen_gleich(a->feld.basis, b->feld.basis);
+        case SPF_DATENTYP_ART_BÜNDEL:
+            return a->bündel.anzahl == b->bündel.anzahl && a->bündel.ist_maske == b->bündel.ist_maske &&
+                   senker_ausgabe_typen_gleich(a->bündel.basis, b->bündel.basis);
         case SPF_DATENTYP_ART_ZEIGER:
             return a->zeiger.ist_mehrfach == b->zeiger.ist_mehrfach &&
                    senker_ausgabe_typen_gleich(a->zeiger.basis, b->zeiger.basis);
@@ -8386,6 +8460,7 @@ senker_ausgabe_wert_teil(SPF_senker_t* s, g32 wert, SEM_datentyp_t* dt, g32 tief
         case SPF_DATENTYP_ART_SCHABLONE:
         case SPF_DATENTYP_ART_VEREINIGUNG:
         case SPF_DATENTYP_ART_FELD:
+        case SPF_DATENTYP_ART_BÜNDEL:
         case SPF_DATENTYP_ART_VARIANTE:
         {
             g32 rid = senker_ausgabe_helfer_id(s, dt);
@@ -8793,6 +8868,24 @@ senker_ausgabe_helfer_rumpf_senken(SPF_senker_t* s, SPF_senker_ausgabe_helfer_t*
         senker_emit_sprung(s, b_ende);
 
         s->aktueller_block = b_ende;
+    }
+    else if (dt->art == SPF_DATENTYP_ART_BÜNDEL)
+    {
+        // Wie ein Feld fester Größe; eine Maske zeigt Wahrheitswerte
+        for (g64 bahn = 0; bahn < dt->bündel.anzahl; ++bahn)
+        {
+            senker_ausgabe_roh_cstr(s, bahn == 0 ? "{ " : "; ");
+            g32 zahl = senker_bündel_lesen(s, wert, bahn);
+            SPF_ir_anweisung_t teil = {
+                .op = SPF_IR_OP_AUSGABE,
+                .typ = dt->bündel.ist_maske ? SPF_IR_TYP_BOOL : senker_wert_typ(s, zahl),
+                .op1 = zahl,
+                .op2 = SPF_IR_WERT_UNGÜLTIG,
+                .ganz_wert = SYN_AUSGABE_TEIL,
+            };
+            senker_emit(s, teil, false);
+        }
+        senker_ausgabe_roh_cstr(s, " }");
     }
     else if (dt->art == SPF_DATENTYP_ART_VARIANTE)
     {

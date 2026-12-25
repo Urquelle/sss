@@ -553,6 +553,19 @@ ins_kurz_schreiben(const SPF_vm_ebene_t* ebene, BIS_json_schreiber_t* z, SEM_dat
             }
             ins_elemente_schreiben(ebene, z, element, sicht ? roh[0] : adresse, sicht ? (g64)roh[1] : dt->feld.anzahl, tiefe);
         } break;
+        case SPF_DATENTYP_ART_BÜNDEL:
+            if (!dt->bündel.ist_maske)
+            {
+                ins_elemente_schreiben(ebene, z, sem_datentyp_voll(dt->bündel.basis), adresse, dt->bündel.anzahl, tiefe);
+                break;
+            }
+            for (g64 n = 0; n < dt->bündel.anzahl; ++n)
+            {
+                bis_json_schreiber_cstr(z, n == 0 ? "{ " : "; ");
+                bis_json_schreiber_cstr(z, ((const n8*)roh)[n * (16 / dt->bündel.anzahl)] != 0 ? "wahr" : "unwahr");
+            }
+            bis_json_schreiber_cstr(z, " }");
+            break;
         case SPF_DATENTYP_ART_VARIANTE:
             ins_variante_schreiben(ebene, z, dt, adresse, tiefe);
             break;
@@ -613,6 +626,10 @@ ins_elemente_anzahl(SEM_datentyp_t* dt, n64 adresse)
         }
         return ins_lesen(adresse, roh, 16) && (g64)roh[1] >= 0 ? (g64)roh[1] : 0;
     }
+    if (sem_datentyp_ist_bündel(dt))
+    {
+        return dt->bündel.anzahl;
+    }
     INS_sammlung_t s = ins_sammlung(dt, adresse);
     return s.art != INS_SAMMLUNG_KEINE ? s.länge : -1;
 }
@@ -637,6 +654,7 @@ ins_hat_kinder(SEM_datentyp_t* dt, n64 adresse)
             return basis != NULL && basis->größe > 0 && ins_lesen(adresse, &zeiger, 8) && zeiger != 0;
         }
         case SPF_DATENTYP_ART_FELD:
+        case SPF_DATENTYP_ART_BÜNDEL:
             return ins_elemente_anzahl(dt, adresse) > 0;
         case SPF_DATENTYP_ART_SCHABLONE:
         case SPF_DATENTYP_ART_VEREINIGUNG:

@@ -52,6 +52,7 @@ for every one of them.
 | `std/datum.sss` | `#import` | `Datum`, `Uhrzeit`, `Kalenderspanne`: compare, add and subtract days, months and years | [Files, time and system](../system/#dates) |
 | `std/zeitplan.sss` | `#import` | `Zeitplan`: read cron expressions, find the next run, describe the schedule | [Files, time and system](../system/#schedules) |
 | `std/system.sss` | `System \|\| #import` | `Argumente`, `Umgebungsvariable`, `Arbeitsverzeichnis`, `Beenden`, `ProzessStarten` | [Files, time and system](../system/) |
+| `std/bündel.sss` | `#import` | `Bündel[T; N]` and `Maske[T; N]`: several numbers per instruction, `D32x4`, `N8x16`, … | [Bundles (SIMD)](../bundles/) |
 | `std/atomar.sss` | `Atomar \|\| #import` | atomic `Laden`, `Speichern`, `Addieren`, `Tauschen`, `TauschenWenn`, `VergleichenTauschen` | [Threads and atomics](../../language/concurrency/) |
 | `std/parallel.sss` | `Parallel \|\| #import` | `Faden`, `Starten`, `Warten`, `Loslösen`, `Sperre`, `LeseSchreibSperre`, `Bedingung`, `Semaphor`, `Kanal[T]`, `Wähle`, `WähleBis`, `Sperrwirt`, `Pool`, `Aufgabe`, `Schlafen`, `ProzessorAnzahl` | [Threads and atomics](../../language/concurrency/) |
 | `std/selbst.sss` | `Selbst \|\| #import` | `Info`, `Symbol` and the metadata of types and routines, `Beliebig` for values of any type | [Introspection](../../language/introspection/) |

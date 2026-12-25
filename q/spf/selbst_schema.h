@@ -36,6 +36,7 @@ struct SPF_selbst_schema_t
     g64 tag_zeiger;
     g64 tag_feld;
     g64 tag_sicht;
+    g64 tag_bündel;
     g64 tag_schablone;
     g64 tag_vereinigung;
     g64 tag_variante;
@@ -54,6 +55,9 @@ struct SPF_selbst_schema_t
     g64 art_feld_element;
     g64 art_feld_länge;
     g64 art_sicht_element;
+    g64 art_bündel_element;
+    g64 art_bündel_länge;
+    g64 art_bündel_maske;
     g64 art_dyn_vertrag;
 
     // Selbst/Methode

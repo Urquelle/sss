@@ -1,0 +1,148 @@
+---
+title: Bundles (SIMD)
+description: Bündel and Maske compute several numbers with one processor instruction.
+sidebar:
+  order: 9
+---
+
+A `Bündel[T; N]` holds `N` numbers of type `T` in one 16-byte processor register. One of its numbers is
+called a lane (*Bahn*). An operator works on all lanes at once.
+
+```sss
+#import "std/bündel.sss".
+
+Summe || (zahlen | []D32) -> D32
+{
+    vier | D32x4 = {}.                     ## all lanes 0
+    i | N64 = 0.
+    solange i + D32x4/BAHNEN <= zahlen/länge
+    {
+        vier += D32x4/Lade(zahlen; i).
+        i += D32x4/BAHNEN.
+    }
+    erg | D32 = vier/Summe().
+    solange i < zahlen/länge { erg += zahlen[i]. i += 1. }
+    ergo erg.
+}
+
+Ausführen || () -> G32
+{
+    zahlen | [6]D32 = { 1; 2; 3; 4; 5; 6 }.
+    #ausgabe Summe(zahlen[0..6])           ## 21,0
+    ergo 0.
+}
+```
+
+The results are the same bit for bit in the VM, in `#!`, in the browser and in native programs.
+Native programs that use bundles need a processor with SSE4.2 (x86-64-v2, common since about 2009). They check
+this when they start and end with a message if it is missing. Speed matters only there: the VM computes
+lane by lane.
+
+## Types
+
+| Lanes | Signed | Unsigned | Decimal |
+|---|---|---|---|
+| 16 of 8 bits | `G8x16` | `N8x16` | |
+| 8 of 16 bits | `G16x8` | `N16x8` | |
+| 4 of 32 bits | `G32x4` | `N32x4` | `D32x4` |
+| 2 of 64 bits | `G64x2` | `N64x2` | `D64x2` |
+
+`D32x4` is short for `Bündel[D32; 4]`. A bundle is an ordinary value: variable, parameter, result, field or element of
+an array or a list.
+
+```sss fragment
+v | D32x4 = { 1; 2; 3; 4 }.       ## exactly one value per lane
+w | D32x4 = D32x4/Alle(2,5).      ## the same number in every lane
+x | D32 = v[2].                   ## read one lane
+v[2] = 7.                         ## write one lane
+```
+
+`&v` points to the whole bundle. `&v[2]` is an error, because a lane has no address.
+
+## Operators
+
+| Operator | Per lane |
+|---|---|
+| `+ - *` | as for single numbers: `debug` and `sicher` stop the program when an integer overflows |
+| `+% -% *%` | wrapping, integers only |
+| unary `-` | signed lanes. The smallest integer has no counterpart and stays as it is |
+| `:` | `D32` and `D64`. Division by zero stops the program, as for single numbers |
+| `<\| \|>` | shift all lanes by the same number of bits; 16, 32 and 64 bits |
+| `== != < <= > >=` | give a mask |
+
+- Next to a bundle, a single number counts for all lanes: `v * 2,0`, `255 - v`, `v < 0`. Elsewhere, for
+  example in an assignment, write `Alle`.
+- `*` does not exist for lanes of 8 and 64 bits, and integers have no `:` and `%`: the processor has no instruction
+  for them. The error message names a way around.
+- The overflow check costs time, most of all for `*`. In hot integer loops use `+%`, `-%` and `*%`.
+
+## Masks
+
+A comparison gives a `Maske` with one truth value per lane. There is no `wenn` per lane. Compute both values and select:
+
+```sss
+#import "std/bündel.sss".
+
+Ausführen || () -> G32
+{
+    v | D32x4 = { 3; -1; 5; -7 }.
+    negativ |= v < 0,0.
+    #ausgabe negativ                       ## { unwahr; wahr; unwahr; wahr }
+    #ausgabe negativ/Wähle(-v; v)          ## { 3,0; 1,0; 5,0; 7,0 }
+    wenn negativ/EineWahr() { #ausgabe negativ/Erste() }    ## 1
+    ergo 0.
+}
+```
+
+- `∧`, `∨` and `¬` combine masks. Both sides are always computed.
+- `JedeWahr()` and `EineWahr()` give a `Bool`, `Anzahl()` the number of true lanes, `Erste()` the first true lane (`BAHNEN` if there is none)
+  and `Bits()` one bit per lane.
+- `D32x4`, `G32x4` and `N32x4` share the type `Maske[N32; 4]`.
+
+## Methods
+
+| Group | Methods |
+|---|---|
+| Memory | `B/Lade(view; from = 0)`, `v/Speichere(view; from = 0)`: all lanes must lie inside the view. `B/LadeTeil(view; from)` fills missing lanes with 0, `v/SpeichereTeil(view; from; count)` writes only the first lanes |
+| Per lane | `Min`, `Max`, `Abs` (signed and decimal); integers also `Und`, `Oder`, `Xoder`, `Nicht` |
+| 8 and 16 bits | `AddiereGesättigt`, `SubtrahiereGesättigt` stop at the largest or smallest number; `Mittel` is `(a + b + 1) \|> 1` |
+| 16 bits | `MalHoch` (upper half of the product); `G16x8` also `MalPaare` (multiply and add neighbours, gives `G32x4`) |
+| Whole bundle | `Summe`, `Kleinste`, `Größte` |
+| Order | `Ordne({ 3; 2; 1; 0 })` with a literal, `VerzahneUnten`, `VerzahneOben`; `N8x16` also `Tafel(positions)` |
+| Convert | `B/Von(w)` converts each number, `B/Umgedeutet(w)` reads the same bits, `ErweitereUnten` and `ErweitereOben` double the lane width, `B/Verenge(lower; upper)` halves it and stops at the limits |
+
+`B` stands for a bundle type such as `N8x16`. `Wurzel`, `Abs`, `Boden`, `Decke`, `Runde` and `Mische` from
+[`std/mathe.sss`](../math/) also accept `D32x4` and `D64x2`.
+
+`Summe` on decimals first adds the upper half to the lower half: `(v[0] + v[2]) + (v[1] + v[3])`. The rounding can therefore
+differ from a loop from left to right. In `Min` and `Max` the second operand wins if one is not a number.
+
+## Example: blending pixels
+
+```sss
+#import "std/bündel.sss".
+
+## x : 255, rounded
+Durch255 || (x | N16x8) -> N16x8
+{
+    y | N16x8 = x +% 128.
+    ergo (y +% (y |> 8)) |> 8.
+}
+
+## Four premultiplied RGBA pixels over four others
+Über || (oben | N8x16; unten | N8x16) -> N8x16
+{
+    ## 255 - alpha in all four channels of each pixel
+    rest | N8x16 = oben/Ordne({ 3; 3; 3; 3; 7; 7; 7; 7; 11; 11; 11; 11; 15; 15; 15; 15 })/Nicht().
+    a | N16x8 = unten/ErweitereUnten() *% rest/ErweitereUnten().
+    b | N16x8 = unten/ErweitereOben() *% rest/ErweitereOben().
+    ergo oben/AddiereGesättigt(N8x16/Verenge(Durch255(a); Durch255(b))).
+}
+```
+
+## Limits
+
+- C routines take a bundle only through a pointer (`*D32x4`). In a header made with `--dekl` it is an array, `float (*v)[4]`.
+  A `Maske` cannot be passed to C.
+- [Shaders](../gpu/) have no bundles. Use `Vek2`, `Vek3` and `Vek4` there.
+- `Bündel` does not fulfil contracts such as `Gleich` or `Addierbar`, so it cannot be the key of a `Tabelle`.

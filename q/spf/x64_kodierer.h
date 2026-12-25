@@ -307,10 +307,157 @@ typedef enum SPF_x64_sse_e
     SPF_X64_SSE_SUBSS   = 0xF35C,
     SPF_X64_SSE_DIVSS   = 0xF35E,
     SPF_X64_SSE_UCOMISS = 0x002E,
+    SPF_X64_SSE_MOVUPS  = 0x0010, // lädt 16 Byte, egal wie ausgerichtet
 } SPF_x64_sse_e;
 void spf_x64_sse_xx(SPF_x64_kodierer_t* kod, SPF_x64_sse_e op, SPF_x64_xmm_e a, SPF_x64_xmm_e b);
 void spf_x64_sse_xm(SPF_x64_kodierer_t* kod, SPF_x64_sse_e op, SPF_x64_xmm_e a, SPF_x64_reg_e basis, g32 disp);
 void spf_x64_sse_x_rip_relok(SPF_x64_kodierer_t* kod, SPF_x64_sse_e op, SPF_x64_xmm_e a, BIS_text_t symbol, g64 addend);
+
+// Befehle auf alle 16 Byte eines XMM-Registers (Bündel) und was dafür zwischen XMM und GPR kopiert.
+// Pflichtpräfix (0: keins), Tafel (0: 0F, 1: 0F 38, 2: 0F 3A) und Befehlsbyte; SPF_X64_VEK_BREIT verlangt REX.W
+#define SPF_X64_VEK_BREIT 0x01000000U
+typedef enum SPF_x64_vek_e
+{
+    SPF_X64_VEK_ADDPS      = 0x000058,
+    SPF_X64_VEK_MULPS      = 0x000059,
+    SPF_X64_VEK_SUBPS      = 0x00005C,
+    SPF_X64_VEK_MINPS      = 0x00005D,
+    SPF_X64_VEK_DIVPS      = 0x00005E,
+    SPF_X64_VEK_MAXPS      = 0x00005F,
+    SPF_X64_VEK_SQRTPS     = 0x000051,
+    SPF_X64_VEK_CMPPS      = 0x0000C2, // imm: 0 gleich, 1 kleiner, 2 kleiner gleich, 4 ungleich oder NaN
+    SPF_X64_VEK_ADDPD      = 0x660058,
+    SPF_X64_VEK_MULPD      = 0x660059,
+    SPF_X64_VEK_SUBPD      = 0x66005C,
+    SPF_X64_VEK_MINPD      = 0x66005D,
+    SPF_X64_VEK_DIVPD      = 0x66005E,
+    SPF_X64_VEK_MAXPD      = 0x66005F,
+    SPF_X64_VEK_SQRTPD     = 0x660051,
+    SPF_X64_VEK_CMPPD      = 0x6600C2,
+    SPF_X64_VEK_ROUNDPS    = 0x660208, // imm: 9 ab, 10 auf, 11 zur Null
+    SPF_X64_VEK_ROUNDPD    = 0x660209,
+    SPF_X64_VEK_CVTDQ2PS   = 0x00005B,
+    SPF_X64_VEK_CVTTPS2DQ  = 0xF3005B,
+    SPF_X64_VEK_CVTPS2PD   = 0x00005A,
+    SPF_X64_VEK_CVTPD2PS   = 0x66005A,
+
+    SPF_X64_VEK_PADDB      = 0x6600FC,
+    SPF_X64_VEK_PADDW      = 0x6600FD,
+    SPF_X64_VEK_PADDD      = 0x6600FE,
+    SPF_X64_VEK_PADDQ      = 0x6600D4,
+    SPF_X64_VEK_PSUBB      = 0x6600F8,
+    SPF_X64_VEK_PSUBW      = 0x6600F9,
+    SPF_X64_VEK_PSUBD      = 0x6600FA,
+    SPF_X64_VEK_PSUBQ      = 0x6600FB,
+    SPF_X64_VEK_PADDSB     = 0x6600EC,
+    SPF_X64_VEK_PADDSW     = 0x6600ED,
+    SPF_X64_VEK_PADDUSB    = 0x6600DC,
+    SPF_X64_VEK_PADDUSW    = 0x6600DD,
+    SPF_X64_VEK_PSUBSB     = 0x6600E8,
+    SPF_X64_VEK_PSUBSW     = 0x6600E9,
+    SPF_X64_VEK_PSUBUSB    = 0x6600D8,
+    SPF_X64_VEK_PSUBUSW    = 0x6600D9,
+    SPF_X64_VEK_PMULLW     = 0x6600D5,
+    SPF_X64_VEK_PMULLD     = 0x660140,
+    SPF_X64_VEK_PMULHW     = 0x6600E5,
+    SPF_X64_VEK_PMULHUW    = 0x6600E4,
+    SPF_X64_VEK_PMULUDQ    = 0x6600F4,
+    SPF_X64_VEK_PMULDQ     = 0x660128,
+    SPF_X64_VEK_PMADDWD    = 0x6600F5,
+    SPF_X64_VEK_PAVGB      = 0x6600E0,
+    SPF_X64_VEK_PAVGW      = 0x6600E3,
+    SPF_X64_VEK_PABSB      = 0x66011C,
+    SPF_X64_VEK_PABSW      = 0x66011D,
+    SPF_X64_VEK_PABSD      = 0x66011E,
+    SPF_X64_VEK_PMINSB     = 0x660138,
+    SPF_X64_VEK_PMINSW     = 0x6600EA,
+    SPF_X64_VEK_PMINSD     = 0x660139,
+    SPF_X64_VEK_PMINUB     = 0x6600DA,
+    SPF_X64_VEK_PMINUW     = 0x66013A,
+    SPF_X64_VEK_PMINUD     = 0x66013B,
+    SPF_X64_VEK_PMAXSB     = 0x66013C,
+    SPF_X64_VEK_PMAXSW     = 0x6600EE,
+    SPF_X64_VEK_PMAXSD     = 0x66013D,
+    SPF_X64_VEK_PMAXUB     = 0x6600DE,
+    SPF_X64_VEK_PMAXUW     = 0x66013E,
+    SPF_X64_VEK_PMAXUD     = 0x66013F,
+
+    SPF_X64_VEK_PCMPEQB    = 0x660074,
+    SPF_X64_VEK_PCMPEQW    = 0x660075,
+    SPF_X64_VEK_PCMPEQD    = 0x660076,
+    SPF_X64_VEK_PCMPEQQ    = 0x660129,
+    SPF_X64_VEK_PCMPGTB    = 0x660064,
+    SPF_X64_VEK_PCMPGTW    = 0x660065,
+    SPF_X64_VEK_PCMPGTD    = 0x660066,
+    SPF_X64_VEK_PCMPGTQ    = 0x660137,
+    SPF_X64_VEK_PTEST      = 0x660117,
+    SPF_X64_VEK_PAND       = 0x6600DB,
+    SPF_X64_VEK_PANDN      = 0x6600DF, // a = ¬a ∧ b
+    SPF_X64_VEK_POR        = 0x6600EB,
+    SPF_X64_VEK_PXOR       = 0x6600EF,
+    SPF_X64_VEK_PBLENDVB   = 0x660110, // Maske in XMM0: wo das oberste Bit eines Bytes steht, gilt b
+    SPF_X64_VEK_BLENDVPD   = 0x660115,
+
+    SPF_X64_VEK_PSLLW      = 0x6600F1, // Weite in den unteren 64 Bit von b
+    SPF_X64_VEK_PSLLD      = 0x6600F2,
+    SPF_X64_VEK_PSLLQ      = 0x6600F3,
+    SPF_X64_VEK_PSRLW      = 0x6600D1,
+    SPF_X64_VEK_PSRLD      = 0x6600D2,
+    SPF_X64_VEK_PSRLQ      = 0x6600D3,
+    SPF_X64_VEK_PSRAW      = 0x6600E1,
+    SPF_X64_VEK_PSRAD      = 0x6600E2,
+    SPF_X64_VEK_SCHIEBEN_W = 0x660071, // Weite in imm; reg wählt: 2 rechts, 4 rechts mit Vorzeichen, 6 links
+    SPF_X64_VEK_SCHIEBEN_D = 0x660072,
+    SPF_X64_VEK_SCHIEBEN_Q = 0x660073, // auch 3 rechts und 7 links um Bytes, über alle 16 hinweg
+
+    SPF_X64_VEK_PSHUFB     = 0x660100,
+    SPF_X64_VEK_PSHUFD     = 0x660070,
+    SPF_X64_VEK_PSHUFLW    = 0xF20070,
+    SPF_X64_VEK_PUNPCKLBW  = 0x660060,
+    SPF_X64_VEK_PUNPCKLWD  = 0x660061,
+    SPF_X64_VEK_PUNPCKLDQ  = 0x660062,
+    SPF_X64_VEK_PUNPCKLQDQ = 0x66006C,
+    SPF_X64_VEK_PUNPCKHBW  = 0x660068,
+    SPF_X64_VEK_PUNPCKHWD  = 0x660069,
+    SPF_X64_VEK_PUNPCKHDQ  = 0x66006A,
+    SPF_X64_VEK_PUNPCKHQDQ = 0x66006D,
+    SPF_X64_VEK_PACKSSWB   = 0x660063,
+    SPF_X64_VEK_PACKUSWB   = 0x660067,
+    SPF_X64_VEK_PACKSSDW   = 0x66006B,
+    SPF_X64_VEK_PACKUSDW   = 0x66012B,
+    SPF_X64_VEK_PMOVSXBW   = 0x660120,
+    SPF_X64_VEK_PMOVSXWD   = 0x660123,
+    SPF_X64_VEK_PMOVSXDQ   = 0x660125,
+    SPF_X64_VEK_PMOVZXBW   = 0x660130,
+    SPF_X64_VEK_PMOVZXWD   = 0x660133,
+    SPF_X64_VEK_PMOVZXDQ   = 0x660135,
+    SPF_X64_VEK_INSERTPS   = 0x660221, // imm: Zielbahn << 4
+    SPF_X64_VEK_MOVSD      = 0xF20010, // nur die untere Hälfte
+
+    // reg ist das XMM, rm das GPR
+    SPF_X64_VEK_MOVD       = 0x66006E,
+    SPF_X64_VEK_PINSRB     = 0x660220,
+    SPF_X64_VEK_PINSRW     = 0x6600C4,
+    SPF_X64_VEK_PINSRD     = 0x660222,
+    SPF_X64_VEK_PINSRQ     = 0x660222 | SPF_X64_VEK_BREIT,
+    SPF_X64_VEK_PEXTRB     = 0x660214,
+    SPF_X64_VEK_PEXTRD     = 0x660216,
+    SPF_X64_VEK_PEXTRQ     = 0x660216 | SPF_X64_VEK_BREIT,
+    SPF_X64_VEK_MOVD_GPR   = 0x66007E,
+    // reg ist das GPR, rm das XMM
+    SPF_X64_VEK_PEXTRW     = 0x6600C5,
+    SPF_X64_VEK_PMOVMSKB   = 0x6600D7,
+    SPF_X64_VEK_MOVMSKPS   = 0x000050,
+    SPF_X64_VEK_MOVMSKPD   = 0x660050,
+    // beide GPR, 32 Bit
+    SPF_X64_VEK_POPCNT     = 0xF300B8,
+    SPF_X64_VEK_BSF        = 0x0000BC,
+} SPF_x64_vek_e;
+// `imm` -1: der Befehl hat keins. Ein Operand im Speicher muss auf 16 Byte ausgerichtet sein
+void spf_x64_vek_rr(SPF_x64_kodierer_t* kod, SPF_x64_vek_e op, g32 reg, g32 rm, g32 imm);
+void spf_x64_vek_rm(SPF_x64_kodierer_t* kod, SPF_x64_vek_e op, g32 reg, SPF_x64_reg_e basis, g32 disp, g32 imm);
+void spf_x64_vek_rip_relok(
+    SPF_x64_kodierer_t* kod, SPF_x64_vek_e op, g32 reg, BIS_text_t symbol, g64 addend, g32 imm);
 
 // Kontrollfluss & Aufrufe
 void spf_x64_jmp_marke(SPF_x64_kodierer_t* kod, g32 marke_id);

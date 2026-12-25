@@ -41,7 +41,7 @@
 
 | Form | Module |
 |---|---|
-| `#import "std/….sss".` | `kern`, `speicher`, `sammlung/*` (außer `algorithmen`), `text`, `ea`, `datei`, `pfad`, `zeit`, `datum`, `zeitplan`, `prüf`, `zlib`, `c`, `fenster`, `schreibtisch`, `mathe/rechteck`, `grafik/*`, `wieland`, `ersteller_statistik` |
+| `#import "std/….sss".` | `kern`, `speicher`, `sammlung/*` (außer `algorithmen`), `text`, `ea`, `datei`, `pfad`, `zeit`, `datum`, `zeitplan`, `prüf`, `zlib`, `bündel`, `c`, `fenster`, `schreibtisch`, `mathe/rechteck`, `grafik/*`, `wieland`, `ersteller_statistik` |
 | `Name \|\| #import "std/….sss".` | `Mathe` (`mathe`), `Json` (`json`), `Regex` (`regex`), `Z` (`zufall`), `Atomar` (`atomar`), `Selbst` (`selbst`), `Parallel` (`parallel`), `Algorithmen` (`sammlung/algorithmen`), `Diff` (`diff`), `Syntax` (`syntax`), `Ersteller` (`ersteller`), `System` (`system`) |
 
 Ein Name steht dort, wo ein Modul allgemeine Wörter belegt (`Sin`, `E`, `Laden`, `Ereignis`) oder ein abgegrenztes Fachgebiet ist. Grundbausteine und Oberflächen bleiben kurz.

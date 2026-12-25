@@ -2374,6 +2374,71 @@ sem_argument_im_layout(SEM_datentyp_t* dt, g32 tiefe)
     return false;
 }
 
+// `Bündel[T; N]` und `Maske[T; N]` (k/bündel.md 2): Element und Zahl der Bahnen müssen 16 Byte füllen
+static w32
+sem_bündel_argumente_prüfen(
+    BIS_speicher_t* speicher,
+    SEM_t* semantik,
+    SYN_eingebaute_schablone_e art,
+    SEM_datentyp_t* basis,
+    g64* anzahl,
+    SPF_spanne_t spanne)
+{
+    if (sem_enthält_generik_param(basis, 0))
+    {
+        return true;
+    }
+    basis = sem_datentyp_voll(basis);
+    w32 ganz = basis->art == SPF_DATENTYP_ART_GANZE_ZAHL && basis->größe <= 8;
+    w32 passt = art == SYN_SCHABLONE_MASKE
+        ? ganz && sem_datentyp_ist_vorzeichenlos(basis)
+        : ganz || basis->art == SPF_DATENTYP_ART_DEZIMAL_ZAHL;
+    if (!passt)
+    {
+        spf_diagnostik_melden_fehler_generik(speicher, semantik->diagnostik, spanne,
+            art == SYN_SCHABLONE_MASKE
+                ? bis_text("Eine Maske nennt die vorzeichenlose Zahl ihrer Bahnen: N8, N16, N32 oder N64.")
+                : bis_text("Ein Bündel hält Zahlen: G8, G16, G32, G64, N8, N16, N32, N64, D32 oder D64."));
+        return false;
+    }
+    g64 richtig = 16 / basis->größe;
+    if (*anzahl == richtig)
+    {
+        return true;
+    }
+    if (semantik->in_definitionsprüfung > 0)
+    {
+        *anzahl = richtig; // ein noch offenes `N` kann nur diesen Wert haben
+        return true;
+    }
+    char text[256];
+    snprintf(text, sizeof(text), "»%s[%.*s; %lld]« gibt es nicht: %.*s passt %lld-mal in die 16 Byte, also »%s[%.*s; %lld]«.",
+        art == SYN_SCHABLONE_MASKE ? "Maske" : "Bündel",
+        basis->symbol != NULL ? (int)basis->symbol->name.größe : 1, basis->symbol != NULL ? basis->symbol->name.daten : "T",
+        (long long)*anzahl,
+        basis->symbol != NULL ? (int)basis->symbol->name.größe : 1, basis->symbol != NULL ? basis->symbol->name.daten : "T",
+        (long long)richtig, art == SYN_SCHABLONE_MASKE ? "Maske" : "Bündel",
+        basis->symbol != NULL ? (int)basis->symbol->name.größe : 1, basis->symbol != NULL ? basis->symbol->name.daten : "T",
+        (long long)richtig);
+    char* kopie = speicher->Anfordern(speicher, (g64)strlen(text) + 1);
+    memcpy(kopie, text, strlen(text) + 1);
+    spf_diagnostik_melden_fehler_generik(speicher, semantik->diagnostik, spanne, bis_text(kopie));
+    return false;
+}
+
+// Die Methoden eines Bündels mit festen Argumenten hängen auch während einer Definitionsprüfung von nichts mehr ab
+static void
+sem_impl_für_bündel_instanziieren(BIS_speicher_t* speicher, SEM_t* semantik, SEM_datentyp_t* datentyp)
+{
+    g32 vorher = semantik->in_definitionsprüfung;
+    if (!sem_enthält_generik_param(datentyp->bündel.basis, 0))
+    {
+        semantik->in_definitionsprüfung = 0;
+    }
+    sem_impl_für_typ_instanziieren(speicher, semantik, datentyp);
+    semantik->in_definitionsprüfung = vorher;
+}
+
 // Layout (falls noch offen) und generische impl-Blöcke einer Ausprägung
 static void
 sem_instanz_fertigstellen(BIS_speicher_t* speicher, SEM_t* semantik, SEM_datentyp_t* datentyp)
@@ -2398,6 +2463,11 @@ sem_instanz_fertigstellen(BIS_speicher_t* speicher, SEM_t* semantik, SEM_datenty
     {
         return;
     }
+    if (datentyp->art == SPF_DATENTYP_ART_BÜNDEL)
+    {
+        sem_impl_für_bündel_instanziieren(speicher, semantik, datentyp);
+        return;
+    }
     // `variante W { F | Liste[W]. }`: die Signaturen aus `impl[T] Liste[T]` nehmen Werte von `W`
     // und warten deshalb, bis dessen Layout steht (sss-2vb)
     if (semantik->layout_tiefe > 0 && sem_argument_im_layout(datentyp, 0))
@@ -2406,6 +2476,191 @@ sem_instanz_fertigstellen(BIS_speicher_t* speicher, SEM_t* semantik, SEM_datenty
         return;
     }
     sem_impl_für_typ_instanziieren(speicher, semantik, datentyp);
+}
+
+// Prägt `vorlage_sym` mit schon ausgewerteten Argumenten aus. `hinter_zeiger`: braucht kein Layout,
+// `unter_zeiger`: direktes Ziel eines '*'
+static SEM_datentyp_t*
+sem_generik_typ_ausprägen(
+    BIS_speicher_t* speicher,
+    SEM_t* semantik,
+    SEM_symbol_t* vorlage_sym,
+    SEM_datentyp_t** typ_args,
+    g64* konst_args,
+    w32* ist_konst,
+    w32 hinter_zeiger,
+    w32 unter_zeiger,
+    SPF_spanne_t spanne)
+{
+    SYN_knoten_t* dekl = vorlage_sym->knoten;
+    BIS_feld_t gparams = dekl->deklaration->generik_parameter;
+    g32 gp_anz = bis_feld_anzahl(gparams);
+
+    // Mit offenen Parametern steht nicht fest, welche Zweige zur Vorlage gehören
+    if (sem_vorlage_hat_abhängiges_wenn(dekl))
+    {
+        for (g32 i = 0; i < gp_anz; ++i)
+        {
+            if (ist_konst[i] ? semantik->in_definitionsprüfung > 0 : sem_enthält_generik_param(typ_args[i], 0))
+            {
+                semantik->unentschieden = true;
+                return semantik->typen.ungültig;
+            }
+        }
+    }
+
+    SYN_eingebaute_schablone_e bündel_art = dekl->deklaration->bündel_art;
+    if (bündel_art != SYN_SCHABLONE_GEWÖHNLICH &&
+        (gp_anz != 2 || !sem_bündel_argumente_prüfen(
+            speicher, semantik, bündel_art, typ_args[0], &konst_args[1], spanne)))
+    {
+        return semantik->typen.ungültig;
+    }
+
+    BIS_text_t cache_schlüssel = sem_ausprägung_schlüssel(
+        speicher, vorlage_sym->datentyp, typ_args, konst_args, ist_konst, gp_anz);
+    SEM_datentyp_t* gecacht = (SEM_datentyp_t*)bis_tabelle_suchen(semantik->monomorph_typen_cache, cache_schlüssel);
+    if (gecacht != NULL)
+    {
+        // Zurückgestellt, jetzt aber als Wert gebraucht
+        if (!hinter_zeiger && gecacht->bindungs_zone != NULL && gecacht->status == SPF_DATENTYP_STATUS_UNBEHANDELT)
+        {
+            sem_datentyp_abschließen(speicher, semantik, gecacht->symbol, gecacht, false);
+        }
+        else if (gecacht->art == SPF_DATENTYP_ART_BÜNDEL)
+        {
+            sem_impl_für_bündel_instanziieren(speicher, semantik, gecacht);
+        }
+        else if (gecacht->status == SPF_DATENTYP_STATUS_BEHANDELT && gecacht->generik_vorlage != NULL)
+        {
+            sem_impl_für_typ_instanziieren(speicher, semantik, gecacht);
+        }
+        return gecacht;
+    }
+
+    BIS_text_t mname = sem_ausprägung_name_eindeutig(speicher, semantik, "name:",
+        sem_monomorph_name_bilden(speicher, vorlage_sym->name, typ_args, konst_args, ist_konst, gp_anz),
+        cache_schlüssel);
+
+    g32 tiefe = sem_argumente_schachtelung(vorlage_sym->datentyp, typ_args, ist_konst, gp_anz);
+    // Verschachtelt sich ein Typ nur hinter Zeigern (`*K[K[T]]`), ist das gültig: an der Grenze steht
+    // dort ein undurchsichtiger Platzhalter, den niemand auslegt. Verzweigen die Ketten (`*Z[Z[T]]`
+    // und `*Z[H[T]]`), greift vorher die Obergrenze aller Ausprägungen und meldet es
+    if (unter_zeiger && dekl->art != AST_KNOTEN_DEKLARATION_TYP_ALIAS && !semantik->generik_endlos &&
+        bis_sf_anzahl(&semantik->monomorph_typen) < SEM_MAX_AUSPRÄGUNGEN &&
+        sem_argumente_schachtelung(NULL, typ_args, ist_konst, gp_anz) >= SEM_MAX_GENERIK_SCHACHTELUNG)
+    {
+        SEM_datentyp_t* offen = sem_datentyp_schablone(speicher, dekl);
+        offen->ist_undurchsichtig = true;
+        offen->status = SPF_DATENTYP_STATUS_BEHANDELT;
+        offen->ist_abgeschlossen = true;
+        offen->monomorph_name = mname;
+        offen->grenz_vorlage = vorlage_sym->datentyp;
+        offen->grenz_tiefe = tiefe + 1;
+        offen->modul_zone = vorlage_sym->datentyp != NULL ? vorlage_sym->datentyp->modul_zone : NULL;
+        SEM_symbol_t* offen_sym = speicher->Anfordern(speicher, sizeof(SEM_symbol_t));
+        *offen_sym = sem_symbol_datentyp(speicher, dekl->spanne, SYM_DATENTYP, SYM_BEHANDELT, mname, offen);
+        offen_sym->knoten = dekl;
+        offen->symbol = offen_sym;
+        bis_tabelle_setzen(speicher, semantik->monomorph_typen_cache, cache_schlüssel, offen);
+        return offen;
+    }
+    if (!sem_ausprägung_erlaubt(speicher, semantik, vorlage_sym->name, tiefe, spanne))
+    {
+        return semantik->typen.ungültig;
+    }
+
+    // Bindungszone & Schranken pruefen (die Vorlage sieht die Namen ihres eigenen Moduls)
+    SEM_zone_t* aufrufer_global = semantik->global;
+    if (vorlage_sym->datentyp != NULL && vorlage_sym->datentyp->modul_zone != NULL)
+    {
+        semantik->global = vorlage_sym->datentyp->modul_zone;
+    }
+    SEM_zone_t* bzone = sem_generik_bindungs_zone_erstellen(
+        speicher, semantik, gparams, typ_args, konst_args, ist_konst, gp_anz);
+    semantik->global = aufrufer_global;
+    sem_generik_schranken_prüfen(
+        speicher, semantik, gparams, dekl->deklaration->wobei_schranken,
+        typ_args, ist_konst, gp_anz, bzone, spanne, false);
+
+    // Fall A: Generischer Typ-Alias `Ergebnis[T] || typ = Resultat[T; Fehler].`
+    if (dekl->art == AST_KNOTEN_DEKLARATION_TYP_ALIAS)
+    {
+        SEM_zone_t* vorher = semantik->zone;
+        semantik->zone = bzone;
+        SYN_knoten_t* ziel_klon = syn_knoten_klonen(speicher, dekl->deklaration->typ_alias.ziel);
+        semantik->hinter_zeiger = hinter_zeiger; // `*Alias[T]` braucht kein Layout
+        SEM_datentyp_t* erg = sem_spezifizierung_analysieren(speicher, semantik, ziel_klon);
+        semantik->zone = vorher;
+        if (Datentyp_Gültig(erg))
+        {
+            bis_tabelle_setzen(speicher, semantik->monomorph_typen_cache, cache_schlüssel, erg);
+            SEM_monomorph_typ_t eintrag = { .schlüssel = cache_schlüssel, .datentyp = erg };
+            bis_sf_hinzufügen(speicher, &semantik->monomorph_typen, eintrag);
+        }
+        return erg;
+    }
+
+    // Fall B: Generische Schablone, Variante oder Vertrag
+    SYN_knoten_t* klon = syn_knoten_klonen(speicher, dekl);
+    SEM_zone_t* vor_bedingt = semantik->zone;
+    semantik->zone = bzone;
+    sem_vorlage_flachlegen(speicher, semantik, klon);
+    semantik->zone = vor_bedingt;
+    SEM_datentyp_t* neu_dt = (dekl->art == AST_KNOTEN_DEKLARATION_SCHABLONE)
+        ? sem_datentyp_schablone(speicher, klon)
+        : (dekl->art == AST_KNOTEN_DEKLARATION_VEREINIGUNG
+            ? sem_datentyp_vereinigung(speicher, klon)
+            : (dekl->art == AST_KNOTEN_DEKLARATION_VERTRAG
+                ? sem_datentyp_vertrag(speicher, klon)
+                : sem_datentyp_variante(speicher, NULL, klon)));
+    neu_dt->generik_vorlage = vorlage_sym->datentyp;
+    neu_dt->modul_zone = vorlage_sym->datentyp != NULL ? vorlage_sym->datentyp->modul_zone : NULL;
+    neu_dt->monomorph_name = mname;
+    neu_dt->generik_typ_args = bis_feld_zgr(speicher, sizeof(SEM_datentyp_t*));
+    neu_dt->generik_konst_args = bis_feld_zgr(speicher, sizeof(g64));
+    for (g32 i = 0; i < gp_anz; ++i)
+    {
+        bis_feld_zgr_hinzufügen(speicher, &neu_dt->generik_typ_args, &typ_args[i]);
+        bis_feld_zgr_hinzufügen(speicher, &neu_dt->generik_konst_args, &konst_args[i]);
+    }
+
+    if (bündel_art != SYN_SCHABLONE_GEWÖHNLICH)
+    {
+        neu_dt->art = SPF_DATENTYP_ART_BÜNDEL;
+        neu_dt->bündel.basis = typ_args[0];
+        neu_dt->bündel.anzahl = konst_args[1];
+        neu_dt->bündel.ist_maske = bündel_art == SYN_SCHABLONE_MASKE;
+        neu_dt->größe = 16;
+        neu_dt->ausrichtung = 16;
+        neu_dt->status = SPF_DATENTYP_STATUS_BEHANDELT;
+        neu_dt->ist_abgeschlossen = true;
+    }
+
+    SEM_symbol_t* neu_sym = speicher->Anfordern(speicher, sizeof(SEM_symbol_t));
+    *neu_sym = sem_symbol_datentyp(speicher, dekl->spanne, SYM_DATENTYP, SYM_IN_BEHANDLUNG, mname, neu_dt);
+    neu_sym->knoten = klon;
+    neu_dt->symbol = neu_sym;
+    klon->symbol = neu_sym;
+    klon->datentyp = neu_dt;
+
+    // VOR Analyse cachen fuer rekursive generische Typen (z. B. Liste[T] { naechster | *Liste[T]. })
+    bis_tabelle_setzen(speicher, semantik->monomorph_typen_cache, cache_schlüssel, neu_dt);
+    SEM_monomorph_typ_t typ_eintrag = { .schlüssel = cache_schlüssel, .datentyp = neu_dt };
+    bis_sf_hinzufügen(speicher, &semantik->monomorph_typen, typ_eintrag);
+
+    neu_dt->bindungs_zone = bzone;
+    if (hinter_zeiger && semantik->layout_tiefe > 0 && neu_dt->art != SPF_DATENTYP_ART_VERTRAG &&
+        neu_dt->art != SPF_DATENTYP_ART_BÜNDEL)
+    {
+        sem_layout_aufschieben(speicher, semantik, neu_dt);
+    }
+    else
+    {
+        sem_instanz_fertigstellen(speicher, semantik, neu_dt);
+    }
+
+    return neu_dt;
 }
 
 static SEM_datentyp_t*
@@ -2421,14 +2676,13 @@ sem_generik_typ_instanziieren(
         return semantik->typen.ungültig;
     }
 
-    SYN_knoten_t* dekl = vorlage_sym->knoten;
-    BIS_feld_t gparams = dekl->deklaration->generik_parameter;
+    BIS_feld_t gparams = vorlage_sym->knoten->deklaration->generik_parameter;
     g32 gp_anz = bis_feld_anzahl(gparams);
     g32 arg_anz = bis_feld_anzahl(syn_args);
     // Hinter einem Zeiger warten auch die Typargumente nicht auf ihr Layout
     w32 hinter_zeiger = semantik->hinter_zeiger;
     semantik->hinter_zeiger = false;
-    w32 unter_zeiger = semantik->unter_zeiger; // direktes Ziel eines '*'
+    w32 unter_zeiger = semantik->unter_zeiger;
     semantik->unter_zeiger = false;
 
     if (arg_anz > gp_anz)
@@ -2555,146 +2809,8 @@ sem_generik_typ_instanziieren(
         semantik->zone = arg_vorher_zone;
     }
 
-    // Mit offenen Parametern steht nicht fest, welche Zweige zur Vorlage gehören
-    if (sem_vorlage_hat_abhängiges_wenn(dekl))
-    {
-        for (g32 i = 0; i < gp_anz; ++i)
-        {
-            if (ist_konst[i] ? semantik->in_definitionsprüfung > 0 : sem_enthält_generik_param(typ_args[i], 0))
-            {
-                semantik->unentschieden = true;
-                return semantik->typen.ungültig;
-            }
-        }
-    }
-
-    BIS_text_t cache_schlüssel = sem_ausprägung_schlüssel(
-        speicher, vorlage_sym->datentyp, typ_args, konst_args, ist_konst, gp_anz);
-    SEM_datentyp_t* gecacht = (SEM_datentyp_t*)bis_tabelle_suchen(semantik->monomorph_typen_cache, cache_schlüssel);
-    if (gecacht != NULL)
-    {
-        // Zurückgestellt, jetzt aber als Wert gebraucht
-        if (!hinter_zeiger && gecacht->bindungs_zone != NULL && gecacht->status == SPF_DATENTYP_STATUS_UNBEHANDELT)
-        {
-            sem_datentyp_abschließen(speicher, semantik, gecacht->symbol, gecacht, false);
-        }
-        else if (gecacht->status == SPF_DATENTYP_STATUS_BEHANDELT && gecacht->generik_vorlage != NULL)
-        {
-            sem_impl_für_typ_instanziieren(speicher, semantik, gecacht);
-        }
-        return gecacht;
-    }
-
-    BIS_text_t mname = sem_ausprägung_name_eindeutig(speicher, semantik, "name:",
-        sem_monomorph_name_bilden(speicher, vorlage_sym->name, typ_args, konst_args, ist_konst, gp_anz),
-        cache_schlüssel);
-
-    g32 tiefe = sem_argumente_schachtelung(vorlage_sym->datentyp, typ_args, ist_konst, gp_anz);
-    // Verschachtelt sich ein Typ nur hinter Zeigern (`*K[K[T]]`), ist das gültig: an der Grenze steht
-    // dort ein undurchsichtiger Platzhalter, den niemand auslegt. Verzweigen die Ketten (`*Z[Z[T]]`
-    // und `*Z[H[T]]`), greift vorher die Obergrenze aller Ausprägungen und meldet es
-    if (unter_zeiger && dekl->art != AST_KNOTEN_DEKLARATION_TYP_ALIAS && !semantik->generik_endlos &&
-        bis_sf_anzahl(&semantik->monomorph_typen) < SEM_MAX_AUSPRÄGUNGEN &&
-        sem_argumente_schachtelung(NULL, typ_args, ist_konst, gp_anz) >= SEM_MAX_GENERIK_SCHACHTELUNG)
-    {
-        SEM_datentyp_t* offen = sem_datentyp_schablone(speicher, dekl);
-        offen->ist_undurchsichtig = true;
-        offen->status = SPF_DATENTYP_STATUS_BEHANDELT;
-        offen->ist_abgeschlossen = true;
-        offen->monomorph_name = mname;
-        offen->grenz_vorlage = vorlage_sym->datentyp;
-        offen->grenz_tiefe = tiefe + 1;
-        offen->modul_zone = vorlage_sym->datentyp != NULL ? vorlage_sym->datentyp->modul_zone : NULL;
-        SEM_symbol_t* offen_sym = speicher->Anfordern(speicher, sizeof(SEM_symbol_t));
-        *offen_sym = sem_symbol_datentyp(speicher, dekl->spanne, SYM_DATENTYP, SYM_BEHANDELT, mname, offen);
-        offen_sym->knoten = dekl;
-        offen->symbol = offen_sym;
-        bis_tabelle_setzen(speicher, semantik->monomorph_typen_cache, cache_schlüssel, offen);
-        return offen;
-    }
-    if (!sem_ausprägung_erlaubt(speicher, semantik, vorlage_sym->name, tiefe, spanne))
-    {
-        return semantik->typen.ungültig;
-    }
-
-    // Bindungszone & Schranken pruefen (die Vorlage sieht die Namen ihres eigenen Moduls)
-    SEM_zone_t* aufrufer_global = semantik->global;
-    if (vorlage_sym->datentyp != NULL && vorlage_sym->datentyp->modul_zone != NULL)
-    {
-        semantik->global = vorlage_sym->datentyp->modul_zone;
-    }
-    SEM_zone_t* bzone = sem_generik_bindungs_zone_erstellen(
-        speicher, semantik, gparams, typ_args, konst_args, ist_konst, gp_anz);
-    semantik->global = aufrufer_global;
-    sem_generik_schranken_prüfen(
-        speicher, semantik, gparams, dekl->deklaration->wobei_schranken,
-        typ_args, ist_konst, gp_anz, bzone, spanne, false);
-
-    // Fall A: Generischer Typ-Alias `Ergebnis[T] || typ = Resultat[T; Fehler].`
-    if (dekl->art == AST_KNOTEN_DEKLARATION_TYP_ALIAS)
-    {
-        SEM_zone_t* vorher = semantik->zone;
-        semantik->zone = bzone;
-        SYN_knoten_t* ziel_klon = syn_knoten_klonen(speicher, dekl->deklaration->typ_alias.ziel);
-        semantik->hinter_zeiger = hinter_zeiger; // `*Alias[T]` braucht kein Layout
-        SEM_datentyp_t* erg = sem_spezifizierung_analysieren(speicher, semantik, ziel_klon);
-        semantik->zone = vorher;
-        if (Datentyp_Gültig(erg))
-        {
-            bis_tabelle_setzen(speicher, semantik->monomorph_typen_cache, cache_schlüssel, erg);
-            SEM_monomorph_typ_t eintrag = { .schlüssel = cache_schlüssel, .datentyp = erg };
-            bis_sf_hinzufügen(speicher, &semantik->monomorph_typen, eintrag);
-        }
-        return erg;
-    }
-
-    // Fall B: Generische Schablone, Variante oder Vertrag
-    SYN_knoten_t* klon = syn_knoten_klonen(speicher, dekl);
-    SEM_zone_t* vor_bedingt = semantik->zone;
-    semantik->zone = bzone;
-    sem_vorlage_flachlegen(speicher, semantik, klon);
-    semantik->zone = vor_bedingt;
-    SEM_datentyp_t* neu_dt = (dekl->art == AST_KNOTEN_DEKLARATION_SCHABLONE)
-        ? sem_datentyp_schablone(speicher, klon)
-        : (dekl->art == AST_KNOTEN_DEKLARATION_VEREINIGUNG
-            ? sem_datentyp_vereinigung(speicher, klon)
-            : (dekl->art == AST_KNOTEN_DEKLARATION_VERTRAG
-                ? sem_datentyp_vertrag(speicher, klon)
-                : sem_datentyp_variante(speicher, NULL, klon)));
-    neu_dt->generik_vorlage = vorlage_sym->datentyp;
-    neu_dt->modul_zone = vorlage_sym->datentyp != NULL ? vorlage_sym->datentyp->modul_zone : NULL;
-    neu_dt->monomorph_name = mname;
-    neu_dt->generik_typ_args = bis_feld_zgr(speicher, sizeof(SEM_datentyp_t*));
-    neu_dt->generik_konst_args = bis_feld_zgr(speicher, sizeof(g64));
-    for (g32 i = 0; i < gp_anz; ++i)
-    {
-        bis_feld_zgr_hinzufügen(speicher, &neu_dt->generik_typ_args, &typ_args[i]);
-        bis_feld_zgr_hinzufügen(speicher, &neu_dt->generik_konst_args, &konst_args[i]);
-    }
-
-    SEM_symbol_t* neu_sym = speicher->Anfordern(speicher, sizeof(SEM_symbol_t));
-    *neu_sym = sem_symbol_datentyp(speicher, dekl->spanne, SYM_DATENTYP, SYM_IN_BEHANDLUNG, mname, neu_dt);
-    neu_sym->knoten = klon;
-    neu_dt->symbol = neu_sym;
-    klon->symbol = neu_sym;
-    klon->datentyp = neu_dt;
-
-    // VOR Analyse cachen fuer rekursive generische Typen (z. B. Liste[T] { naechster | *Liste[T]. })
-    bis_tabelle_setzen(speicher, semantik->monomorph_typen_cache, cache_schlüssel, neu_dt);
-    SEM_monomorph_typ_t typ_eintrag = { .schlüssel = cache_schlüssel, .datentyp = neu_dt };
-    bis_sf_hinzufügen(speicher, &semantik->monomorph_typen, typ_eintrag);
-
-    neu_dt->bindungs_zone = bzone;
-    if (hinter_zeiger && semantik->layout_tiefe > 0 && neu_dt->art != SPF_DATENTYP_ART_VERTRAG)
-    {
-        sem_layout_aufschieben(speicher, semantik, neu_dt);
-    }
-    else
-    {
-        sem_instanz_fertigstellen(speicher, semantik, neu_dt);
-    }
-
-    return neu_dt;
+    return sem_generik_typ_ausprägen(
+        speicher, semantik, vorlage_sym, typ_args, konst_args, ist_konst, hinter_zeiger, unter_zeiger, spanne);
 }
 
 static SEM_monomorph_routine_t*
@@ -2796,7 +2912,19 @@ sem_generik_routine_instanziieren(
         routine_ausdruck->ausdruck->routine.eingebaut <= SYN_EINGEBAUT_POTENZ)
     {
         SEM_datentyp_t* t = typ_args[0];
-        if (t != NULL && t->art != SPF_DATENTYP_ART_GENERIK_PARAM && t->art != SPF_DATENTYP_ART_DEZIMAL_ZAHL)
+        g32 rechnung = routine_ausdruck->ausdruck->routine.eingebaut;
+        w32 auch_bündel = rechnung == SYN_EINGEBAUT_MISCHE || rechnung == SYN_EINGEBAUT_WURZEL ||
+            (rechnung >= SYN_EINGEBAUT_BODEN && rechnung <= SYN_EINGEBAUT_ABS);
+        if (sem_datentyp_ist_bündel(t) && Datentyp_Gültig(t->bündel.basis) &&
+            t->bündel.basis->art != SPF_DATENTYP_ART_GANZE_ZAHL)
+        {
+            if (!auch_bündel)
+            {
+                spf_diagnostik_melden_fehler_fremd(speicher, semantik->diagnostik, spanne,
+                    bis_text("Von den mathematischen Funktionen nehmen nur Wurzel, Abs, Boden, Decke, Runde und Mische Bündel."));
+            }
+        }
+        else if (t != NULL && t->art != SPF_DATENTYP_ART_GENERIK_PARAM && t->art != SPF_DATENTYP_ART_DEZIMAL_ZAHL)
         {
             spf_diagnostik_melden_fehler_fremd(speicher, semantik->diagnostik, spanne,
                 bis_text("Mathematische Funktionen gibt es nur für D32 und D64."));

@@ -436,11 +436,12 @@ ins_elemente_auflisten(INS_kinder_t* k, SEM_datentyp_t* dt, n64 adresse, g64 sta
     g64 länge = ins_elemente_anzahl(dt, adresse);
     g64 ende = anzahl > 0 && anzahl < INS_SEITE ? start + anzahl : start + INS_SEITE;
     ende = ende < länge ? ende : länge;
-    if (dt->art == SPF_DATENTYP_ART_FELD)
+    w32 ist_bündel = sem_datentyp_ist_bündel(dt);
+    if (dt->art == SPF_DATENTYP_ART_FELD || ist_bündel)
     {
-        SEM_datentyp_t* element = sem_datentyp_voll(dt->feld.basis);
+        SEM_datentyp_t* element = sem_datentyp_voll(ist_bündel ? dt->bündel.basis : dt->feld.basis);
         n64 daten = adresse;
-        if (dt->feld.anzahl < 0 && !ins_lesen(adresse, &daten, 8))
+        if (!ist_bündel && dt->feld.anzahl < 0 && !ins_lesen(adresse, &daten, 8))
         {
             return;
         }

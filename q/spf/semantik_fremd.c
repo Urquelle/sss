@@ -99,6 +99,12 @@ sem_fremd_ziel_prüfen(SEM_fremd_prüfung_t* p, SEM_datentyp_t* dt, w32 schreibb
             }
             return sem_fremd_ziel_prüfen(p, dt->feld.basis, schreibbar);
 
+        case SPF_DATENTYP_ART_BÜNDEL:
+            // Bahnen einer Maske, die weder ganz 0 noch ganz 1 sind, gibt es in SSS nicht
+            return dt->bündel.ist_maske
+                ? "Eine 'Maske' ist kein C-Typ; übergib ihre 'Bits()' oder ein Bündel."
+                : NULL;
+
         case SPF_DATENTYP_ART_VARIANTE:
             if (dt->variante.ist_nische)
             {
@@ -221,6 +227,32 @@ sem_fremd_plätze(SEM_datentyp_t* dt)
     return 1;
 }
 
+// Liegt in diesem Wert ein Bündel? Dann bräuchte die Wertübergabe eine eigene Einordnung (k/bündel.md 5)
+static w32
+sem_fremd_hat_bündel(SEM_datentyp_t* dt)
+{
+    dt = sem_datentyp_voll(dt);
+    while (dt != NULL && dt->art == SPF_DATENTYP_ART_FELD && dt->feld.anzahl >= 0)
+    {
+        dt = sem_datentyp_voll(dt->feld.basis);
+    }
+    if (dt == NULL || (dt->art != SPF_DATENTYP_ART_SCHABLONE && dt->art != SPF_DATENTYP_ART_VEREINIGUNG))
+    {
+        return dt != NULL && dt->art == SPF_DATENTYP_ART_BÜNDEL;
+    }
+    for (g32 i = 0; i < bis_feld_anzahl(dt->schablone.eigenschaften); ++i)
+    {
+        SEM_datentyp_schablone_eigenschaft_t* e = bis_feld_zgr_element(dt->schablone.eigenschaften, i);
+        if (sem_fremd_hat_bündel(e->datentyp))
+        {
+            return true;
+        }
+    }
+    return false;
+}
+
+#define SEM_FREMD_BÜNDEL "Bündel werden an C nur per Zeiger übergeben."
+
 // Parameter- oder Rückgabetyp einer fremden Routine (Wertübergabe)
 static const char*
 sem_fremd_wert_prüfen(SEM_fremd_prüfung_t* p, SEM_datentyp_t* dt, w32 ist_rückgabe)
@@ -277,6 +309,10 @@ sem_fremd_wert_prüfen(SEM_fremd_prüfung_t* p, SEM_datentyp_t* dt, w32 ist_rüc
                     ? "Eine leere Vereinigung ist kein C-Typ."
                     : "Eine leere Schablone ist kein C-Typ.";
             }
+            if (sem_fremd_hat_bündel(dt))
+            {
+                return SEM_FREMD_BÜNDEL;
+            }
             const char* grund = sem_fremd_ziel_prüfen(p, dt, false);
             if (grund == NULL && ist_rückgabe)
             {
@@ -287,6 +323,9 @@ sem_fremd_wert_prüfen(SEM_fremd_prüfung_t* p, SEM_datentyp_t* dt, w32 ist_rüc
 
         case SPF_DATENTYP_ART_FELD:
             return "Felder und Folgen werden an C nur per Zeiger übergeben.";
+
+        case SPF_DATENTYP_ART_BÜNDEL:
+            return SEM_FREMD_BÜNDEL;
 
         case SPF_DATENTYP_ART_ROUTINE:
             if (dt->routine.ist_c)

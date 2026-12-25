@@ -873,6 +873,13 @@ senker_selbst_füllen(SPF_senker_t* s, SPF_senker_selbst_t eintrag)
                 senker_selbst_ganz(s, daten, e->felder_schablone, "länge", dt->feld.anzahl);
             }
         } break;
+        case SPF_DATENTYP_ART_BÜNDEL:
+        {
+            g32 daten = senker_selbst_art(s, art_adr, art, "Bündel", &e);
+            senker_selbst_verweis(s, daten, e->felder_schablone, "element", dt->bündel.basis);
+            senker_selbst_ganz(s, daten, e->felder_schablone, "länge", dt->bündel.anzahl);
+            senker_selbst_bool(s, daten, e->felder_schablone, "maske", dt->bündel.ist_maske);
+        } break;
         case SPF_DATENTYP_ART_SCHABLONE:
         {
             g32 daten = senker_selbst_art(s, art_adr, art, "Schablone", &e);
@@ -1259,6 +1266,7 @@ senker_selbst_schema_erfassen(SPF_senker_t* s, SEM_datentyp_t* symbol_dt)
     sc->tag_zeiger = senker_selbst_schema_tag(art_dt, "Zeiger");
     sc->tag_feld = senker_selbst_schema_tag(art_dt, "Feld");
     sc->tag_sicht = senker_selbst_schema_tag(art_dt, "Sicht");
+    sc->tag_bündel = senker_selbst_schema_tag(art_dt, "Bündel");
     sc->tag_schablone = senker_selbst_schema_tag(art_dt, "Schablone");
     sc->tag_vereinigung = senker_selbst_schema_tag(art_dt, "Vereinigung");
     sc->tag_variante = senker_selbst_schema_tag(art_dt, "Variante");
@@ -1292,6 +1300,13 @@ senker_selbst_schema_erfassen(SPF_senker_t* s, SEM_datentyp_t* symbol_dt)
     if (e != NULL && e->felder_schablone != NULL)
     {
         sc->art_sicht_element = senker_schablone_feld_versatz(e->felder_schablone, bis_text("element"), NULL);
+    }
+    e = senker_selbst_schema_eintrag(art_dt, "Bündel");
+    if (e != NULL && e->felder_schablone != NULL)
+    {
+        sc->art_bündel_element = senker_schablone_feld_versatz(e->felder_schablone, bis_text("element"), NULL);
+        sc->art_bündel_länge = senker_schablone_feld_versatz(e->felder_schablone, bis_text("länge"), NULL);
+        sc->art_bündel_maske = senker_schablone_feld_versatz(e->felder_schablone, bis_text("maske"), NULL);
     }
     e = senker_selbst_schema_eintrag(art_dt, "Dyn");
     if (e != NULL && e->felder_schablone != NULL)

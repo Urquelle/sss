@@ -770,6 +770,7 @@ lsp_datentyp_formatieren(BIS_json_schreiber_t* buf, SEM_datentyp_t* dt, g32 tief
             break;
         case SPF_DATENTYP_ART_SCHABLONE:
         case SPF_DATENTYP_ART_VEREINIGUNG:
+        case SPF_DATENTYP_ART_BÜNDEL:
         case SPF_DATENTYP_ART_VARIANTE:
         case SPF_DATENTYP_ART_VERTRAG:
             if (dt->monomorph_name.daten != NULL && dt->monomorph_name.größe > 0)

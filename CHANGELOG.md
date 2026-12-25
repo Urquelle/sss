@@ -7,6 +7,12 @@ Das Format orientiert sich an [Keep a Changelog](https://keepachangelog.com/de/1
 ## [Unveröffentlicht]
 
 ### Hinzugefügt
+- **Bündel: mehrere Zahlen mit einem Befehl rechnen (`sss-6unh.1`, `k/bündel.md`):** `std/bündel.sss` bringt `Bündel[T; N]` mit 16 Byte, kurz `D32x4`, `N8x16` und so weiter. Beispiel `d/beispiel_buendel.sss`.
+  - **Rechnen wie mit einzelnen Zahlen:** `a * 2,0 + b` gilt für alle Bahnen, `+`, `-` und `*` prüfen auf Überlauf, `+%`, `-%` und `*%` brechen um. Dazu gesättigtes Rechnen, Umordnen, Verbreitern und Verengen.
+  - **Vergleiche liefern eine `Maske`:** `(a < b)/Wähle(x; y)` wählt je Bahn, `JedeWahr()` und `EineWahr()` machen daraus ein `Bool`.
+  - **Überall dasselbe Ergebnis,** Bit für Bit: in der VM, bei `#!`, im Browser und nativ. Schneller ist es nur nativ: Punktprodukt, Bytesuche und das Mischen von Pixeln laufen mit `--modus schnell` 5- bis 12-mal so schnell wie dieselbe Schleife mit einzelnen Zahlen.
+  - **Native Programme mit Bündeln brauchen SSE4.2** (x86-64-v2). Sie prüfen das beim Start; ohne Bündel ändert sich nichts.
+  - **Auch sonst bekannt:** `#ausgabe`, der Inspektor und `std/selbst.sss` (`Art/Bündel`) zeigen Bahnen. An C geht ein Bündel nur per Zeiger, `--dekl` schreibt es als Feld.
 - **Bilder drehen (`sss-dh7m`):** `bild/Drehe(/Rechts)` dreht ein Bild um 90°, 180° oder 270°, auf Wunsch gespiegelt (`Bilddrehung`). `Bild/LeseJpegDrehung(daten)` liest, wie ein Foto nach den Angaben der Kamera (Exif) zu drehen ist. Beispiel `d/beispiel_bilddrehung.sss`.
 
 ### Geändert

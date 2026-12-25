@@ -729,6 +729,16 @@ spf_comptime_ausführen(
             continue;
         }
 
+        if (spf_ir_typ_ist_bündel(erg.rückgabe_typ))
+        {
+            k->konstanten = (SYN_konstante_t*)speicher->Anfordern(speicher, (g64)sizeof(SYN_konstante_t));
+            k->konstanten[0] = (SYN_konstante_t){
+                .ir_typ = (g32)erg.rückgabe_typ, .ganz = erg.rückgabe_ganz, .hoch = erg.rückgabe_hoch };
+            k->konstanten_anzahl = 1;
+            k->ist_konstante_bekannt = true;
+            continue;
+        }
+
         // Ergebnis als konstanten BIS_wert_t im AST ablegen
         if (ist_text)
         {

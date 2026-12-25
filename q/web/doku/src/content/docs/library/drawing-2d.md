@@ -2,7 +2,7 @@
 title: Drawing in 2D
 description: Rectangles, circles, lines, sprites and text with std/grafik/zeichner2d.
 sidebar:
-  order: 13
+  order: 14
 ---
 
 `#import "std/grafik/zeichner2d.sss".` gives you `Zeichner2D`. It sits on top of a

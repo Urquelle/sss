@@ -1,0 +1,65 @@
+## Beispielprogramm: mehrere Zahlen mit einem Befehl rechnen (std/bündel.sss, k/bündel.md)
+## Ein Bündel hält 16 Byte in einem Register, eine seiner Zahlen heißt Bahn.
+##     e/sss d/beispiel_buendel.sss
+##     e/sss --backend x64 --modus schnell -o e/buendel.exe d/beispiel_buendel.sss
+
+#import "std/bündel.sss".
+
+## Vier Zahlen je Runde, der Rest einzeln
+Summe || (zahlen | []D32) -> D32
+{
+    vier | D32x4 = {}.
+    i | N64 = 0.
+    solange i + D32x4/BAHNEN <= zahlen/länge
+    {
+        vier += D32x4/Lade(zahlen; i).
+        i += D32x4/BAHNEN.
+    }
+    erg | D32 = vier/Summe().
+    solange i < zahlen/länge
+    {
+        erg += zahlen[i].
+        i += 1.
+    }
+    ergo erg.
+}
+
+## Wie oft kommt `gesucht` vor? Ein Vergleich liefert eine Maske, `Anzahl` zählt ihre wahren Bahnen
+Zähle || (daten | []N8; gesucht | N8) -> N64
+{
+    erg | N64 = 0.
+    für ab | N64(0)..daten/länge : 16
+    {
+        treffer | Maske[N8; 16] = N8x16/Lade(daten; ab * 16) == gesucht.
+        erg += treffer/Anzahl().
+    }
+    für ab | daten/länge - daten/länge % 16..daten/länge
+    {
+        wenn daten[ab] == gesucht { erg += 1. }
+    }
+    ergo erg.
+}
+
+Ausführen || () -> G32
+{
+    a | D32x4 = { 1; 2; 3; 4 }.
+    b |= a * 2,0 + 1,0.                    ## die einzelne Zahl gilt für alle Bahnen
+    #ausgabe b                             ## { 3,0; 5,0; 7,0; 9,0 }
+    #ausgabe b[2]                          ## 7,0
+
+    ## Statt `wenn` je Bahn: beide Werte rechnen und wählen
+    groß |= b > 5,0.
+    #ausgabe groß                          ## { unwahr; unwahr; wahr; wahr }
+    #ausgabe groß/Wähle(b; a)              ## { 1,0; 2,0; 7,0; 9,0 }
+
+    ## Farben mischen, ohne überzulaufen: bei 255 ist Schluss
+    farbe | N8x16 = { 250; 100; 30; 255; 250; 100; 30; 255; 250; 100; 30; 255; 250; 100; 30; 255 }.
+    heller |= farbe/AddiereGesättigt(N8x16/Alle(20)).
+    #ausgabe heller
+
+    zahlen | [10]D32 = { 1; 2; 3; 4; 5; 6; 7; 8; 9; 10 }.
+    #ausgabe Summe(zahlen[0..10])          ## 55,0
+    text | Text = »Bündel rechnen viele Zahlen auf einmal, eine Bahn neben der anderen.«.
+    #ausgabe Zähle(text/daten[0..text/länge]; 101)
+    ergo 0.
+}

@@ -5199,6 +5199,14 @@ sem_ist_lwert(SYN_knoten_t* knoten)
         return false;
     }
 
+    // Eine Bahn wird mit dem ganzen Bündel zurückgeschrieben: `F()[0] = 1.` hätte kein Ziel
+    if (knoten->art == AST_KNOTEN_AUSDRUCK_INDEX && knoten->ausdruck->index.basis != NULL &&
+        knoten->ausdruck->index.basis->datentyp != NULL &&
+        knoten->ausdruck->index.basis->datentyp->art == SPF_DATENTYP_ART_BÜNDEL)
+    {
+        return sem_ist_lwert(knoten->ausdruck->index.basis);
+    }
+
     if (knoten->art == AST_KNOTEN_AUSDRUCK_EIGENSCHAFT || knoten->art == AST_KNOTEN_AUSDRUCK_INDEX)
     {
         return true;
@@ -5294,8 +5302,10 @@ sem_ist_unveränderlich(SYN_knoten_t* knoten)
     {
         SYN_knoten_t* basis = knoten->ausdruck->index.basis;
         // Feste Felder [N]T liegen direkt im Besitzer; Sichten []T verweisen auf fremden Speicher
-        return basis != NULL && basis->datentyp != NULL && basis->datentyp->art == SPF_DATENTYP_ART_FELD &&
-            basis->datentyp->feld.anzahl >= 0 && sem_ist_unveränderlich(basis);
+        return basis != NULL && basis->datentyp != NULL &&
+            ((basis->datentyp->art == SPF_DATENTYP_ART_FELD && basis->datentyp->feld.anzahl >= 0) ||
+             basis->datentyp->art == SPF_DATENTYP_ART_BÜNDEL) &&
+            sem_ist_unveränderlich(basis);
     }
 
     if (knoten->art == AST_KNOTEN_AUSDRUCK_EIGENSCHAFT && knoten->ausdruck != NULL)
@@ -6423,6 +6433,7 @@ sem_zuweisungsziel_prüfen(BIS_speicher_t* speicher, SEM_t* semantik, SYN_knoten
 #include "spf/semantik_bindung.c"
 
 #include "spf/semantik_routinenwert.c"
+#include "spf/semantik_bündel.c"
 
 void
 sem_ausdruck_analysieren(
@@ -6975,6 +6986,12 @@ sem_index_analysieren(
         return;
     }
 
+    if (basis->datentyp != NULL && basis->datentyp->art == SPF_DATENTYP_ART_BÜNDEL)
+    {
+        sem_bündel_index_analysieren(speicher, semantik, knoten);
+        return;
+    }
+
     w32 basis_ist_eingebaut = Datentyp_Gültig(basis->datentyp) &&
         (basis->datentyp->art == SPF_DATENTYP_ART_FELD ||
          (basis->datentyp->art == SPF_DATENTYP_ART_ZEIGER && basis->datentyp->zeiger.ist_mehrfach));
@@ -7125,6 +7142,12 @@ sem_unär_analysieren(
         return;
     }
 
+    if (operand->datentyp->art == SPF_DATENTYP_ART_BÜNDEL && ausdruck->unär.op != AST_AUSDRUCK_UNÄR_ADRESSE)
+    {
+        sem_bündel_unär_typ_bestimmen(speicher, semantik, knoten);
+        return;
+    }
+
     switch (ausdruck->unär.op)
     {
         case AST_AUSDRUCK_UNÄR_MINUS:
@@ -7191,6 +7214,12 @@ sem_unär_analysieren(
                              "Variablen zuweisen oder »&b[a]« nehmen."));
                 knoten->datentyp = semantik->typen.ungültig;
             }
+            else if (sem_ist_bündelbahn(operand))
+            {
+                sem_bündel_melden(speicher, semantik, operand->spanne,
+                    "Eine Bahn hat keine Adresse, das Bündel steht in einem Register. '&v' zeigt auf das ganze Bündel.");
+                knoten->datentyp = semantik->typen.ungültig;
+            }
             else if (!sem_ist_adressierbar(semantik, operand) || sem_ist_text_eigenschaft(operand))
             {
                 spf_diagnostik_melden_fehler_ungültiger_ausdruck(
@@ -7242,6 +7271,13 @@ sem_binär_typ_bestimmen(
     SYN_ausdruck_t* ausdruck = knoten->ausdruck;
     Syn_Ausdruck* links = ausdruck->binär.links;
     Syn_Ausdruck* rechts = ausdruck->binär.rechts;
+
+    if ((links->datentyp != NULL && links->datentyp->art == SPF_DATENTYP_ART_BÜNDEL) ||
+        (rechts->datentyp != NULL && rechts->datentyp->art == SPF_DATENTYP_ART_BÜNDEL))
+    {
+        sem_bündel_binär_typ_bestimmen(speicher, semantik, knoten);
+        return;
+    }
 
     if (sem_ist_logisch(ausdruck->binär.op))
     {
@@ -9142,10 +9178,14 @@ sem_kompositum_analysieren(
                 ziel_dt->symbol != NULL ? ziel_dt->symbol->name : bis_text(""));
         }
     }
+    if (ziel_dt->art == SPF_DATENTYP_ART_BÜNDEL && !sem_bündel_literal_prüfen(speicher, semantik, knoten, ziel_dt))
+    {
+        return;
+    }
     BIS_tabelle_t* gesehene_felder = bis_tabelle_erstellen(speicher);
     bis_tabelle_init(speicher, gesehene_felder, 16);
 
-    if (sem_kompositum_zu_viele_elemente(speicher, semantik, knoten, ziel_dt) &&
+    if (ziel_dt->art != SPF_DATENTYP_ART_BÜNDEL && sem_kompositum_zu_viele_elemente(speicher, semantik, knoten, ziel_dt) &&
         ziel_dt->art != SPF_DATENTYP_ART_FELD)
     {
         // Ohne Feld dazu fehlt den überzähligen Werten der Typ: nur die passenden prüfen, keine Folgefehler
@@ -9235,6 +9275,10 @@ sem_kompositum_analysieren(
             else if (ziel_dt->art == SPF_DATENTYP_ART_FELD)
             {
                 erw_feld = ziel_dt->feld.basis;
+            }
+            else if (ziel_dt->art == SPF_DATENTYP_ART_BÜNDEL)
+            {
+                erw_feld = ziel_dt->bündel.basis;
             }
 
             if (sem_kompositum_feldwert_fehlt(speicher, semantik, e->ausdruck, ziel_dt, erw_feld))
@@ -9427,6 +9471,7 @@ sem_ausdruck_analysieren_kern(
         case AST_KNOTEN_AUSDRUCK_AUFRUF:
         {
             sem_aufruf_analysieren(speicher, semantik, knoten, erwarteter_datentyp);
+            sem_bündel_aufruf_prüfen(speicher, semantik, knoten);
         } break;
 
         case AST_KNOTEN_AUSDRUCK_EIGENSCHAFT:
@@ -10268,6 +10313,14 @@ sem_anweisung_analysieren_kern(
 
             sem_ausdruck_analysieren(speicher, semantik, links, NULL);
             SEM_datentyp_t* erwartet = NULL;
+
+            if (links->datentyp != NULL && links->datentyp->art == SPF_DATENTYP_ART_BÜNDEL &&
+                anweisung->zuweisung.op != NULL && anweisung->zuweisung.op->art != SPF_GLIED_ZUWEISUNG)
+            {
+                sem_zuweisungsziel_prüfen(speicher, semantik, links);
+                sem_bündel_rechenzuweisung_analysieren(speicher, semantik, knoten);
+                break;
+            }
 
             if (Datentyp_Gültig(links->datentyp) &&
                 (links->datentyp->art == SPF_DATENTYP_ART_SCHABLONE ||

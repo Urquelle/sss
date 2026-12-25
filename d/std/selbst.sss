@@ -33,6 +33,7 @@ Art || variante
     Zeiger      | { ziel | *Symbol. mehrfach | Bool. }.
     Feld        | { element | *Symbol. länge | N64. }.
     Sicht       | { element | *Symbol. }.
+    Bündel      | { element | *Symbol. länge | N64. maske | Bool. }.   ##* `Bündel[T; N]` und `Maske[T; N]`
     Schablone   | []Feldangabe.
     Vereinigung | []Feldangabe.
     Variante    | []Eintrag.
@@ -332,7 +333,7 @@ Länge || (beliebig | Beliebig) -> N64
     {
         /Schablone(felder) ∨ /Vereinigung(felder) => { ergo felder/länge. }
         /Variante(einträge) => { ergo einträge[AktiverEintrag(beliebig)]/felder/länge. }
-        /Feld { /länge; .. } => { ergo länge. }
+        /Feld { /länge; .. } ∨ /Bündel { /länge; .. } => { ergo länge. }
         /Sicht { .. } =>
         {
             kopf | *Sichtkopf = Umdeuten(Sichtkopf; beliebig/daten).
@@ -363,12 +364,12 @@ Feld || (beliebig | Beliebig; i | N64) -> Beliebig
     unerreichbar.
 }
 
-##* Das `i`-te Element eines Felds oder einer Sicht
+##* Das `i`-te Element eines Felds oder einer Sicht, die `i`-te Bahn eines Bündels
 Element || (beliebig | Beliebig; i | N64) -> Beliebig
 {
     weiche beliebig/typ/art
     {
-        /Feld { /element; /länge } =>
+        /Feld { /element; /länge } ∨ /Bündel { /element; /länge; .. } =>
         {
             annahme(i < länge).
             ergo

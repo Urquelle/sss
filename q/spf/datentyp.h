@@ -43,7 +43,8 @@ typedef enum SEM_datentyp_status_e
     X(SPF_DATENTYP_ART_VERTRAG, 12, "Vertrag")                                 \
     X(SPF_DATENTYP_ART_DYN, 13, "Dyn")                                         \
     X(SPF_DATENTYP_ART_GENERIK_PARAM, 14, "GenerikParam")                      \
-    X(SPF_DATENTYP_ART_VEREINIGUNG, 15, "Vereinigung")
+    X(SPF_DATENTYP_ART_VEREINIGUNG, 15, "Vereinigung")                         \
+    X(SPF_DATENTYP_ART_BÜNDEL, 16, "Bündel")
 typedef enum SEM_datentyp_art_e
 {
 #define X(N, W, ...) N = W,
@@ -108,6 +109,14 @@ struct SEM_datentyp_t
             SEM_datentyp_t* index;
             g64 anzahl; // -1 fuer dynamisches Slice []T
         } feld;
+
+        // `Bündel[T; N]` und `Maske[T; N]` (k/bündel.md): N Bahnen in einem Register, 16 Byte
+        struct
+        {
+            SEM_datentyp_t* basis;
+            g64 anzahl;
+            w32 ist_maske;
+        } bündel;
 
         struct
         {
@@ -236,6 +245,8 @@ SEM_datentyp_t* sem_datentyp_generik_param(BIS_speicher_t* speicher, BIS_text_t 
 SEM_datentyp_t* sem_datentyp_ungültig(BIS_speicher_t* speicher, SYN_spezifizierung_t* spezifizierung);
 w32 sem_datentyp_ist_dyn_zeiger(SEM_datentyp_t* datentyp);
 w32 sem_datentyp_ist_beliebig(const SEM_datentyp_t* datentyp); // `Selbst/Beliebig`
+w32 sem_datentyp_ist_bündel(const SEM_datentyp_t* datentyp); // `Bündel[T; N]`, keine Maske
+w32 sem_datentyp_ist_maske(const SEM_datentyp_t* datentyp);  // `Maske[T; N]`
 
 g64 sem_datentyp_ausrichten(g64 wert, g64 ausrichtung);
 w32 sem_datentyp_ist_arithmetisch(SEM_datentyp_t* datentyp);

@@ -162,7 +162,7 @@ typedef enum JIT_klasse_e
 {
     JIT_KLASSE_GANZ,
     JIT_KLASSE_GLEIT,
-    JIT_KLASSE_BREIT, // 128 Bit: immer im VM-Register
+    JIT_KLASSE_BREIT, // 128 Bit und Bündel: immer im VM-Register
 } JIT_klasse_e;
 
 typedef enum JIT_art_e
@@ -362,6 +362,7 @@ jit_gelesene(JIT_t* j, g32 p, jit_besuch_fn besuchen)
         case SPF_IR_OP_KONST_BOOL:
         case SPF_IR_OP_KONST_TEXT:
         case SPF_IR_OP_KONST_NICHTS:
+        case SPF_IR_OP_KONST_BÜNDEL:
         case SPF_IR_OP_PARAMETER:
         case SPF_IR_OP_ALLOKA:
         case SPF_IR_OP_GLOBAL_ADRESSE:
@@ -387,6 +388,10 @@ jit_gelesene(JIT_t* j, g32 p, jit_besuch_fn besuchen)
         case SPF_IR_OP_UMGEBUNG_SETZEN:
         case SPF_IR_OP_VERZWEIGUNG:
         case SPF_IR_OP_PANIK:
+        case SPF_IR_OP_BÜNDEL_ALLE:
+        case SPF_IR_OP_BÜNDEL_BAHN_LESEN:
+        case SPF_IR_OP_BÜNDEL_BITS:
+        case SPF_IR_OP_BÜNDEL_ORDNEN:
             zwei = false;
             break;
         case SPF_IR_OP_AUFRUF:
@@ -409,6 +414,7 @@ jit_gelesene(JIT_t* j, g32 p, jit_besuch_fn besuchen)
         case SPF_IR_OP_ATOMAR_TAUSCHEN_WENN:
         case SPF_IR_OP_FADEN_STARTEN:
         case SPF_IR_OP_WERKBANK:
+        case SPF_IR_OP_BÜNDEL_WÄHLEN:
             argumente = true;
             break;
         default:
@@ -460,17 +466,24 @@ jit_geschriebene_alle(JIT_t* j, g32 p, jit_besuch_fn besuchen)
     }
 }
 
+// 16 Byte breit: 128-Bit-Zahl oder Bündel
+static w32
+jit_ist_breit(SPF_ir_typ_e typ)
+{
+    return typ >= SPF_IR_TYP_G128;
+}
+
 static w32
 jit_ist_ganz_64(SPF_ir_typ_e typ)
 {
-    return !spf_ir_typ_ist_128(typ) && !spf_ir_typ_ist_dezimal(typ);
+    return !jit_ist_breit(typ) && !spf_ir_typ_ist_dezimal(typ);
 }
 
 static JIT_art_e
 jit_art(JIT_t* j, const SPF_vm_befehl_t* b, w32 parameter_erlaubt)
 {
     SPF_ir_typ_e typ = jit_ist_vergleich(b->op) ? (SPF_ir_typ_e)b->imm_ganz : b->typ;
-    w32 ist_128 = spf_ir_typ_ist_128(typ);
+    w32 breit = jit_ist_breit(typ);
     switch (b->op)
     {
         case SPF_IR_OP_KONST_GANZ:
@@ -525,15 +538,15 @@ jit_art(JIT_t* j, const SPF_vm_befehl_t* b, w32 parameter_erlaubt)
         case SPF_IR_OP_BIT_XOR:
         case SPF_IR_OP_SCHIEBEN_LINKS:
         case SPF_IR_OP_SCHIEBEN_RECHTS:
-            return ist_128 ? JIT_ART_HILFE : JIT_ART_NATIV;
+            return breit ? JIT_ART_HILFE : JIT_ART_NATIV;
         case SPF_IR_OP_MOD:
-            return ist_128 ? JIT_ART_HILFE : spf_ir_typ_ist_dezimal(typ) ? JIT_ART_AUSSTIEG : JIT_ART_NATIV;
+            return breit ? JIT_ART_HILFE : spf_ir_typ_ist_dezimal(typ) ? JIT_ART_AUSSTIEG : JIT_ART_NATIV;
         case SPF_IR_OP_WANDELN:
-            return ist_128 || spf_ir_typ_ist_128((SPF_ir_typ_e)b->imm_ganz) ? JIT_ART_HILFE : JIT_ART_NATIV;
+            return breit || jit_ist_breit((SPF_ir_typ_e)b->imm_ganz) ? JIT_ART_HILFE : JIT_ART_NATIV;
         case SPF_IR_OP_LADEN:
         case SPF_IR_OP_SPEICHERN:
             // Text und Einheit kann vm_speicher_lesen nicht: der Interpreter meldet das
-            return ist_128 ? JIT_ART_HILFE
+            return breit ? JIT_ART_HILFE
                 : typ == SPF_IR_TYP_EINHEIT || typ == SPF_IR_TYP_TEXT ? JIT_ART_AUSSTIEG : JIT_ART_NATIV;
 
         case SPF_IR_OP_NULLEN:
@@ -541,7 +554,16 @@ jit_art(JIT_t* j, const SPF_vm_befehl_t* b, w32 parameter_erlaubt)
         case SPF_IR_OP_KOPIEREN:
             return b->imm_ganz <= JIT_MAX_KOPIEREN ? JIT_ART_NATIV : JIT_ART_HILFE;
         case SPF_IR_OP_MATHE:
-            return b->imm_ganz == SPF_MATHE_WURZEL || b->imm_ganz == SPF_MATHE_ABS ? JIT_ART_NATIV : JIT_ART_HILFE;
+            return breit ? JIT_ART_HILFE
+                : b->imm_ganz == SPF_MATHE_WURZEL || b->imm_ganz == SPF_MATHE_ABS ? JIT_ART_NATIV : JIT_ART_HILFE;
+        case SPF_IR_OP_KONST_BÜNDEL:
+        case SPF_IR_OP_BÜNDEL_ALLE:
+        case SPF_IR_OP_BÜNDEL_BAHN_LESEN:
+        case SPF_IR_OP_BÜNDEL_BAHN_SETZEN:
+        case SPF_IR_OP_BÜNDEL_WÄHLEN:
+        case SPF_IR_OP_BÜNDEL_BITS:
+        case SPF_IR_OP_BÜNDEL_ORDNEN:
+        case SPF_IR_OP_BÜNDEL_RECHNEN:
         case SPF_IR_OP_SPEICHER_KOPIEREN:
         case SPF_IR_OP_SPEICHER_SETZEN:
         case SPF_IR_OP_SPEICHER_VERGLEICHEN:
@@ -810,7 +832,7 @@ jit_lebenszeiten(JIT_t* j)
         w->partner = -1;
         SPF_ir_typ_e typ = (n64)v < bis_sf_anzahl(&j->ir->wert_typen)
             ? bis_sf_wert(&j->ir->wert_typen, (n64)v) : SPF_IR_TYP_G128;
-        w->klasse = spf_ir_typ_ist_128(typ) ? JIT_KLASSE_BREIT
+        w->klasse = jit_ist_breit(typ) ? JIT_KLASSE_BREIT
             : spf_ir_typ_ist_dezimal(typ) ? JIT_KLASSE_GLEIT : JIT_KLASSE_GANZ;
     }
     for (g32 p = 0; p < j->n; ++p)
@@ -2207,8 +2229,17 @@ vm_jit_hilfe(SPF_vm_jit_zustand_t* z, const SPF_vm_befehl_t* bef, SPF_vm_wert_t*
     {
         return fehler == NULL;
     }
+    if (spf_ir_typ_ist_bündel(typ) &&
+        vm_bündel_ausführen(jit->prog, bef, typ, regs, jit->überlauf_prüfung, &fehler))
+    {
+        return fehler == NULL;
+    }
     switch (bef->op)
     {
+        case SPF_IR_OP_BÜNDEL_BAHN_LESEN:
+        case SPF_IR_OP_BÜNDEL_BITS:
+            vm_bündel_auslesen(bef, regs);
+            return 1;
         case SPF_IR_OP_WANDELN:
             regs[bef->ziel] = vm_wert_wandeln(regs[bef->a], (SPF_ir_typ_e)bef->imm_ganz, bef->typ);
             return 1;

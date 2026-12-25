@@ -55,6 +55,9 @@ void spf_x64_regalloc_berechnen(
     const SPF_x64_auswahl_t* aw,
     SPF_x64_ziel_e ziel);
 
+// Ob Werte des Typs in XMM-Registern stehen: Kommazahlen und Bündel
+w32 spf_x64_typ_in_xmm(SPF_ir_typ_e typ);
+
 // n-tes Argumentregister der ABI für Ganzzahlen und Zeiger, sonst SPF_X64_REG_KEIN
 SPF_x64_reg_e spf_x64_abi_int_arg_reg(SPF_x64_ziel_e ziel, g32 idx);
 

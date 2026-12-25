@@ -42,6 +42,18 @@ typedef enum SPF_ir_typ_e
     SPF_IR_TYP_TEXT,
     SPF_IR_TYP_G128,
     SPF_IR_TYP_N128,
+    // Bündel (k/bündel.md): je Bahntyp eine Form zu 16 Byte, in der Reihenfolge G8 bis D64. Eine Maske ist die
+    // vorzeichenlose Form, deren Bahnen ganz aus Einsen oder ganz aus Nullen bestehen.
+    SPF_IR_TYP_G8X16,
+    SPF_IR_TYP_G16X8,
+    SPF_IR_TYP_G32X4,
+    SPF_IR_TYP_G64X2,
+    SPF_IR_TYP_N8X16,
+    SPF_IR_TYP_N16X8,
+    SPF_IR_TYP_N32X4,
+    SPF_IR_TYP_N64X2,
+    SPF_IR_TYP_D32X4,
+    SPF_IR_TYP_D64X2,
 } SPF_ir_typ_e;
 
 typedef enum SPF_ir_op_e
@@ -140,7 +152,52 @@ typedef enum SPF_ir_op_e
     SPF_IR_OP_PANIK,
     SPF_IR_OP_PROGRAMM_ARGUMENTE,   // op1 = Ziel, op2 = Platz; liefert die Bytes der VM-Argumente, nativ 0
     SPF_IR_OP_PROTOKOLL_ZEILE,      // op1 = Stufe, op2 = Nachricht (Texte): Zeile auf die Fehlerausgabe
+
+    // Bündel. Rechnen, Vergleiche (Ergebnis: Maske), BIT_…, SCHIEBEN_… (op2 = eine Weite für alle Bahnen), LADEN,
+    // SPEICHERN, MATHE und WANDELN (nur G32X4 <-> D32X4) gelten mit einem Bündeltyp je Bahn. Hinzu kommen:
+    SPF_IR_OP_KONST_BÜNDEL,         // die 16 Byte in ganz_wert und ganz_hoch
+    SPF_IR_OP_BÜNDEL_ALLE,          // op1 = Zahl für jede Bahn
+    SPF_IR_OP_BÜNDEL_BAHN_LESEN,    // op1 = Bündel, ganz_wert = Bahn
+    SPF_IR_OP_BÜNDEL_BAHN_SETZEN,   // op1 = Bündel, op2 = Zahl, ganz_wert = Bahn
+    SPF_IR_OP_BÜNDEL_WÄHLEN,        // op1 = Maske, op2 = wo sie wahr ist, Argument 0 = wo nicht
+    SPF_IR_OP_BÜNDEL_BITS,          // op1 = Maske, ganz_wert = SPF_bündel_frage_e; N32 bzw. N64
+    SPF_IR_OP_BÜNDEL_ORDNEN,        // op1 = Bündel, ganz_wert/ganz_hoch = je Byte die Quellstelle, über 15 eine 0
+    SPF_IR_OP_BÜNDEL_RECHNEN,       // op1, op2 = Bündel, ganz_wert = SPF_bündel_rechnung_e
 } SPF_ir_op_e;
+
+// Was SPF_IR_OP_BÜNDEL_BITS über eine Maske sagt
+typedef enum SPF_bündel_frage_e
+{
+    SPF_BÜNDEL_BITS,   // Bit i = Bahn i
+    SPF_BÜNDEL_ANZAHL,
+    SPF_BÜNDEL_ERSTE,  // Zahl der Bahnen, wenn keine wahr ist
+} SPF_bündel_frage_e;
+
+// Rechnungen von SPF_IR_OP_BÜNDEL_RECHNEN; ab BETRAG einstellig
+typedef enum SPF_bündel_rechnung_e
+{
+    SPF_BÜNDEL_MIN,
+    SPF_BÜNDEL_MAX,
+    SPF_BÜNDEL_ADDIERE_GESÄTTIGT,
+    SPF_BÜNDEL_SUBTRAHIERE_GESÄTTIGT,
+    SPF_BÜNDEL_MITTEL,
+    SPF_BÜNDEL_MAL_HOCH,
+    SPF_BÜNDEL_MAL_PAARE,
+    SPF_BÜNDEL_VERZAHNEN_UNTEN,
+    SPF_BÜNDEL_VERZAHNEN_OBEN,
+    SPF_BÜNDEL_TAFEL,
+    SPF_BÜNDEL_VERENGEN,       // doppelt so breite Quellen
+    SPF_BÜNDEL_BETRAG,         // nur ganze Zahlen; sonst SPF_MATHE_ABS
+    SPF_BÜNDEL_ERWEITERN_UNTEN,
+    SPF_BÜNDEL_ERWEITERN_OBEN,
+    SPF_BÜNDEL_UMDEUTEN,       // dieselben Bits
+} SPF_bündel_rechnung_e;
+
+typedef union SPF_ir_bündel_t
+{
+    n64 teil[2];
+    n8 bytes[16];
+} SPF_ir_bündel_t;
 
 // Funktionen von SPF_IR_OP_MATHE; ab SPF_MATHE_ATAN2 zweistellig
 typedef enum SPF_mathe_e
@@ -335,6 +392,31 @@ w32 spf_ir_typ_ist_ganzzahl(SPF_ir_typ_e typ);
 w32 spf_ir_typ_ist_vorzeichenlos(SPF_ir_typ_e typ);
 w32 spf_ir_typ_ist_dezimal(SPF_ir_typ_e typ);
 w32 spf_ir_op_ist_terminator(SPF_ir_op_e op);
+
+w32 spf_ir_typ_ist_bündel(SPF_ir_typ_e typ);
+SPF_ir_typ_e spf_ir_typ_bahn(SPF_ir_typ_e typ);         // Zahlentyp einer Bahn; andere Typen bleiben
+SPF_ir_typ_e spf_ir_typ_bündel_von(SPF_ir_typ_e bahn);
+g32 spf_ir_typ_bahnen(SPF_ir_typ_e typ);
+SPF_ir_typ_e spf_ir_typ_maske(SPF_ir_typ_e typ);        // Typ eines Vergleichs zweier Bündel vom Typ `typ`
+// Bahnen als Ganzzahl (in der Form von spf_ir_ganz_kürzen) oder Kommazahl; `bahn` ist der Zahlentyp
+g64 spf_ir_bündel_bahn_ganz(const SPF_ir_bündel_t* b, SPF_ir_typ_e bahn, g32 i);
+void spf_ir_bündel_bahn_ganz_setzen(SPF_ir_bündel_t* b, SPF_ir_typ_e bahn, g32 i, g64 zahl);
+d64 spf_ir_bündel_bahn_dezimal(const SPF_ir_bündel_t* b, SPF_ir_typ_e bahn, g32 i);
+void spf_ir_bündel_bahn_dezimal_setzen(SPF_ir_bündel_t* b, SPF_ir_typ_e bahn, g32 i, d64 zahl);
+n32 spf_ir_bündel_bits(const SPF_ir_bündel_t* maske, SPF_ir_typ_e typ);
+n64 spf_ir_bündel_bits_auswerten(const SPF_ir_bündel_t* maske, SPF_ir_typ_e typ, g64 frage); // SPF_bündel_frage_e
+// Jede Operation, die aus Bündeln vom Typ `quelle` ein Bündel vom Typ `typ` macht. `zahl` ist die Weite beim Schieben,
+// sonst ganz_wert; das Muster von ORDNEN steht in `b`. false: ADD, SUB oder
+// MUL läuft über, DIV teilt durch 0
+w32 spf_ir_bündel_rechnen(
+    SPF_ir_op_e op,
+    SPF_ir_typ_e typ,
+    SPF_ir_typ_e quelle,
+    g64 zahl,
+    const SPF_ir_bündel_t* a,
+    const SPF_ir_bündel_t* b,
+    const SPF_ir_bündel_t* c,
+    SPF_ir_bündel_t* erg);
 // Zyklomatische Komplexität nach McCabe: Verzweigungen der erreichbaren Blöcke + 1
 g32 spf_ir_routine_komplexität(SPF_ir_routine_t* routine);
 g32 spf_ir_routine_befehle(SPF_ir_routine_t* routine);

@@ -2,7 +2,7 @@
 title: Windows
 description: Open windows, read input events and show an image with std/fenster.
 sidebar:
-  order: 11
+  order: 12
 ---
 
 `#import "std/fenster.sss".`. A `Fenster` is a window with its own event queue that can show a

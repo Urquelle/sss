@@ -510,7 +510,8 @@ c_dekl_deklarator_bauen(SPF_c_dekl_bauer_t* b, SEM_datentyp_t* dt, BIS_text_t in
     if (dt->art == SPF_DATENTYP_ART_ZEIGER)
     {
         SEM_datentyp_t* ziel = dt->zeiger.basis;
-        w32 ziel_ist_feld = Datentyp_Gültig(ziel) && ziel->art == SPF_DATENTYP_ART_FELD;
+        w32 ziel_ist_feld = Datentyp_Gültig(ziel) &&
+            (ziel->art == SPF_DATENTYP_ART_FELD || ziel->art == SPF_DATENTYP_ART_BÜNDEL);
 
         SPF_c_dekl_puffer_t neu = { .speicher = b->speicher };
         bis_sf_init(&neu.zeichen);
@@ -525,15 +526,17 @@ c_dekl_deklarator_bauen(SPF_c_dekl_bauer_t* b, SEM_datentyp_t* dt, BIS_text_t in
         return c_dekl_deklarator_bauen(b, ziel, c_dekl_puffer_abschließen(&neu));
     }
 
-    if (dt->art == SPF_DATENTYP_ART_FELD)
+    if (dt->art == SPF_DATENTYP_ART_FELD || dt->art == SPF_DATENTYP_ART_BÜNDEL)
     {
+        w32 ist_bündel = dt->art == SPF_DATENTYP_ART_BÜNDEL;
+        g64 anzahl = ist_bündel ? dt->bündel.anzahl : dt->feld.anzahl;
         SPF_c_dekl_puffer_t neu = { .speicher = b->speicher };
         bis_sf_init(&neu.zeichen);
         c_dekl_text(&neu, innen);
         c_dekl_zeichen(&neu, '[');
-        c_dekl_g64(&neu, dt->feld.anzahl > 0 ? dt->feld.anzahl : 1);
+        c_dekl_g64(&neu, anzahl > 0 ? anzahl : 1);
         c_dekl_zeichen(&neu, ']');
-        return c_dekl_deklarator_bauen(b, dt->feld.basis, c_dekl_puffer_abschließen(&neu));
+        return c_dekl_deklarator_bauen(b, ist_bündel ? dt->bündel.basis : dt->feld.basis, c_dekl_puffer_abschließen(&neu));
     }
 
     SPF_c_dekl_puffer_t p = { .speicher = b->speicher };
@@ -574,6 +577,17 @@ c_dekl_deklarator_bauen(SPF_c_dekl_bauer_t* b, SEM_datentyp_t* dt, BIS_text_t in
 
 // Topologische Ausgabe der struct-Definitionen (nur Wert-Abhängigkeiten: eingebettete Schablonen und Felder)
 static void c_dekl_schablone_ausgeben(SPF_c_dekl_bauer_t* b, SPF_c_dekl_typ_eintrag_t* eintrag);
+
+// Ein Bündel ist in C ein Feld, liegt aber auf 16 Byte ausgerichtet
+static w32
+c_dekl_ist_bündelfeld(SEM_datentyp_t* dt)
+{
+    while (Datentyp_Gültig(dt) && dt->art == SPF_DATENTYP_ART_FELD)
+    {
+        dt = dt->feld.basis;
+    }
+    return Datentyp_Gültig(dt) && dt->art == SPF_DATENTYP_ART_BÜNDEL;
+}
 
 static void
 c_dekl_wert_abhängigkeit_ausgeben(SPF_c_dekl_bauer_t* b, SEM_datentyp_t* dt)
@@ -623,7 +637,7 @@ c_dekl_schablone_ausgeben(SPF_c_dekl_bauer_t* b, SPF_c_dekl_typ_eintrag_t* eintr
         SEM_datentyp_schablone_eigenschaft_t* e = bis_feld_zgr_element(s->schablone.eigenschaften, i);
         BIS_text_t fname = c_dekl_bezeichner_bereinigen(b->speicher, e->name, "_feld");
         BIS_text_t dekl = c_dekl_deklarator_bauen(b, e->datentyp, fname);
-        c_dekl_cstr(&b->aus, "    ");
+        c_dekl_cstr(&b->aus, c_dekl_ist_bündelfeld(e->datentyp) ? "    SSS_BUENDEL " : "    ");
         c_dekl_text(&b->aus, dekl);
         c_dekl_cstr(&b->aus, ";\n");
     }
@@ -737,6 +751,21 @@ spf_c_dekl_erzeugen(
     c_dekl_cstr(&b.aus, "\n#define ");
     c_dekl_text(&b.aus, guard);
     c_dekl_cstr(&b.aus, "\n\n#include <stdint.h>\n\n#ifdef __cplusplus\nextern \"C\" {\n#endif\n\n");
+    w32 hat_bündel = false;
+    for (n64 i = 0; i < bis_sf_anzahl(&b.schablonen); ++i)
+    {
+        SPF_c_dekl_typ_eintrag_t* se = bis_sf_element(&b.schablonen, i);
+        for (g32 k = 0; k < bis_feld_anzahl(se->datentyp->schablone.eigenschaften); ++k)
+        {
+            SEM_datentyp_schablone_eigenschaft_t* e = bis_feld_zgr_element(se->datentyp->schablone.eigenschaften, k);
+            hat_bündel = hat_bündel || c_dekl_ist_bündelfeld(e->datentyp);
+        }
+    }
+    if (hat_bündel)
+    {
+        c_dekl_cstr(&b.aus, "#ifndef SSS_BUENDEL\n#ifdef __cplusplus\n#define SSS_BUENDEL alignas(16)\n#else\n"
+            "#define SSS_BUENDEL _Alignas(16)\n#endif\n#endif\n\n");
+    }
 
     // 3. Varianten-Typdefinitionen und Konstanten
     n64 var_anz = bis_sf_anzahl(&b.varianten);

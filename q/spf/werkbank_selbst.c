@@ -858,6 +858,12 @@ wb_selbst_typ(wb_selbst_bauer_t* b, SEM_datentyp_t* dt)
                 wb_selbst_n64(payload, sc->art_feld_länge, (n64)dt->feld.anzahl);
             }
             break;
+        case SPF_DATENTYP_ART_BÜNDEL:
+            wb_selbst_tag(art, 0, (SPF_ir_typ_e)sc->art_tag_typ, sc->tag_bündel);
+            wb_selbst_n64(payload, sc->art_bündel_element, wb_selbst_typ(b, dt->bündel.basis));
+            wb_selbst_n64(payload, sc->art_bündel_länge, (n64)dt->bündel.anzahl);
+            wb_selbst_bool(payload, sc->art_bündel_maske, dt->bündel.ist_maske);
+            break;
         case SPF_DATENTYP_ART_SCHABLONE:
             wb_selbst_tag(art, 0, (SPF_ir_typ_e)sc->art_tag_typ, sc->tag_schablone);
             wb_selbst_felder(b, payload, dt, 0);

@@ -1706,3 +1706,62 @@ spf_x64_sse_x_rip_relok(SPF_x64_kodierer_t* kod, SPF_x64_sse_e op, SPF_x64_xmm_e
     x64_u32(kod, 0);
     bis_sf_hinzufügen(kod->speicher, &kod->reloks, rel);
 }
+
+static void
+x64_vek_kopf(SPF_x64_kodierer_t* kod, SPF_x64_vek_e op, g32 reg, g32 rm)
+{
+    n8 präfix = (n8)((n32)op >> 16);
+    n32 tafel = ((n32)op >> 8) & 0xFFU;
+    if (präfix != 0)
+    {
+        x64_u8(kod, präfix);
+    }
+    x64_rex(kod, ((n32)op & SPF_X64_VEK_BREIT) != 0, reg, 0, rm, false);
+    x64_u8(kod, 0x0F);
+    if (tafel != 0)
+    {
+        x64_u8(kod, tafel == 1 ? 0x38 : 0x3A);
+    }
+    x64_u8(kod, (n8)((n32)op & 0xFFU));
+}
+
+static void
+x64_vek_ende(SPF_x64_kodierer_t* kod, g32 imm)
+{
+    if (imm >= 0)
+    {
+        x64_u8(kod, (n8)imm);
+    }
+}
+
+void
+spf_x64_vek_rr(SPF_x64_kodierer_t* kod, SPF_x64_vek_e op, g32 reg, g32 rm, g32 imm)
+{
+    x64_vek_kopf(kod, op, reg, rm);
+    x64_modrm_rr(kod, reg, rm);
+    x64_vek_ende(kod, imm);
+}
+
+void
+spf_x64_vek_rm(SPF_x64_kodierer_t* kod, SPF_x64_vek_e op, g32 reg, SPF_x64_reg_e basis, g32 disp, g32 imm)
+{
+    x64_vek_kopf(kod, op, reg, (g32)basis);
+    x64_modrm_mem(kod, reg, basis, disp);
+    x64_vek_ende(kod, imm);
+}
+
+void
+spf_x64_vek_rip_relok(SPF_x64_kodierer_t* kod, SPF_x64_vek_e op, g32 reg, BIS_text_t symbol, g64 addend, g32 imm)
+{
+    x64_vek_kopf(kod, op, reg, 0);
+    x64_u8(kod, (n8)(((reg & 7) << 3) | 5));
+    SPF_x64_relok_t rel = {
+        .versatz = spf_x64_kod_position(kod),
+        .art = SPF_X64_RELOK_DATA_REL32,
+        .symbol = symbol,
+        .addend = addend - (imm >= 0 ? 1 : 0), // der Abstand zählt ab dem Ende des Befehls
+    };
+    x64_u32(kod, 0);
+    bis_sf_hinzufügen(kod->speicher, &kod->reloks, rel);
+    x64_vek_ende(kod, imm);
+}

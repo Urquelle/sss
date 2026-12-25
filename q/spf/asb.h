@@ -530,6 +530,7 @@ struct SYN_ausdruck_t
             w32 ist_umdeuten; // `Umdeuten(T; adresse)` / `BytesAlsZeiger` / `BytesAlsMehrfach` / `ZeigerAlsBytes`
             g32 typ_abfrage;  // 1 = `TypGröße(T)`, 2 = `TypAusrichtung(T)` (Konstante in `info_datentyp`)
             w32 ist_abonniere; // `bank/Abonniere(…)` (spf/semantik_werkbank.c)
+            n8* bündel_muster; // `v/Ordne({ … })`: je Bahn die Nummer ihrer Quelle, 16 Byte (spf/semantik_bündel.c)
             w32 ist_methoden_aufruf;
             w32 auto_ref;
             w32 auto_deref;
@@ -756,6 +757,14 @@ struct SYN_spezifizierung_t
     };
 };
 
+// Schablonen aus std/bündel, die der Ersteller selbst umsetzt
+typedef enum SYN_eingebaute_schablone_e
+{
+    SYN_SCHABLONE_GEWÖHNLICH,
+    SYN_SCHABLONE_BÜNDEL,
+    SYN_SCHABLONE_MASKE,
+} SYN_eingebaute_schablone_e;
+
 struct SYN_deklaration_t
 {
     BIS_Feld(Syn_Ausdruck) namen;
@@ -767,6 +776,7 @@ struct SYN_deklaration_t
     BIS_Feld(SYN_marke_t*) marken; // `#marke` davor (k/introspection.md Abschnitt 6)
     w32 ist_lokal; // `#lokal` davor: Importeure des Moduls sehen den Namen nicht
     w32 ist_beliebig; // `schablone #eingebaut`: `Selbst/Beliebig`
+    SYN_eingebaute_schablone_e bündel_art; // `schablone #eingebaut` in std/bündel
     // Aus `#parameter (Name | Typ = Standard; Name | typ | Vertrag = Standard)`: eine Konstante, deren Typ
     // `spezifizierung` trägt, oder ein Typ-Alias
     w32 ist_parameter;
@@ -915,6 +925,42 @@ typedef enum SYN_eingebaut_e
     SYN_EINGEBAUT_WERKBANK_KNOTEN_VERSCHIEBE,
     SYN_EINGEBAUT_WERKBANK_PROGRAMMPARAMETER,
     SYN_EINGEBAUT_WERKBANK_ABONNIERE, // `bank/Abonniere(…)`: setzt der Senker am Aufruf um
+    // Nur in std/bündel (k/bündel.md): setzt der Senker am Aufruf um
+    SYN_EINGEBAUT_BÜNDEL_ALLE,
+    SYN_EINGEBAUT_BÜNDEL_LADE,
+    SYN_EINGEBAUT_BÜNDEL_LADE_TEIL,
+    SYN_EINGEBAUT_BÜNDEL_SPEICHERE,
+    SYN_EINGEBAUT_BÜNDEL_SPEICHERE_TEIL,
+    SYN_EINGEBAUT_BÜNDEL_MIN,
+    SYN_EINGEBAUT_BÜNDEL_MAX,
+    SYN_EINGEBAUT_BÜNDEL_BETRAG,
+    SYN_EINGEBAUT_BÜNDEL_UND,
+    SYN_EINGEBAUT_BÜNDEL_ODER,
+    SYN_EINGEBAUT_BÜNDEL_XODER,
+    SYN_EINGEBAUT_BÜNDEL_NICHT,
+    SYN_EINGEBAUT_BÜNDEL_ADDIERE_GESÄTTIGT,
+    SYN_EINGEBAUT_BÜNDEL_SUBTRAHIERE_GESÄTTIGT,
+    SYN_EINGEBAUT_BÜNDEL_MITTEL,
+    SYN_EINGEBAUT_BÜNDEL_MAL_HOCH,
+    SYN_EINGEBAUT_BÜNDEL_MAL_PAARE,
+    SYN_EINGEBAUT_BÜNDEL_SUMME,
+    SYN_EINGEBAUT_BÜNDEL_KLEINSTE,
+    SYN_EINGEBAUT_BÜNDEL_GRÖẞTE,
+    SYN_EINGEBAUT_BÜNDEL_WÄHLE,
+    SYN_EINGEBAUT_BÜNDEL_JEDE_WAHR,
+    SYN_EINGEBAUT_BÜNDEL_EINE_WAHR,
+    SYN_EINGEBAUT_BÜNDEL_ANZAHL,
+    SYN_EINGEBAUT_BÜNDEL_ERSTE,
+    SYN_EINGEBAUT_BÜNDEL_BITS,
+    SYN_EINGEBAUT_BÜNDEL_ORDNE,
+    SYN_EINGEBAUT_BÜNDEL_VERZAHNE_UNTEN,
+    SYN_EINGEBAUT_BÜNDEL_VERZAHNE_OBEN,
+    SYN_EINGEBAUT_BÜNDEL_TAFEL,
+    SYN_EINGEBAUT_BÜNDEL_VON,
+    SYN_EINGEBAUT_BÜNDEL_ERWEITERE_UNTEN,
+    SYN_EINGEBAUT_BÜNDEL_ERWEITERE_OBEN,
+    SYN_EINGEBAUT_BÜNDEL_VERENGE,
+    SYN_EINGEBAUT_BÜNDEL_UMGEDEUTET,
 } SYN_eingebaut_e;
 
 typedef enum SYN_prägung_e

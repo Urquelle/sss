@@ -350,6 +350,11 @@ ins_index_auswerten(INS_rechner_t* c, const SYN_knoten_t* k, INS_wert_t* erg)
             return ins_scheitern(c, "Dieser Wert ist nicht lesbar", (BIS_text_t){0}, "");
         }
     }
+    else if (dt->art == SPF_DATENTYP_ART_BÜNDEL)
+    {
+        element = sem_datentyp_voll(dt->bündel.basis);
+        länge = dt->bündel.anzahl;
+    }
     else if (dt->art == SPF_DATENTYP_ART_ZEIGER && dt->zeiger.ist_mehrfach)
     {
         element = sem_datentyp_voll(dt->zeiger.basis);
@@ -377,6 +382,14 @@ ins_index_auswerten(INS_rechner_t* c, const SYN_knoten_t* k, INS_wert_t* erg)
     erg->art = INS_WERT_STELLE;
     erg->datentyp = element;
     erg->adresse = daten + (n64)(stelle * element->größe);
+    if (sem_datentyp_ist_maske(dt))
+    {
+        // Eine Bahn ist als Zahl abgelegt, gilt aber als Wahrheitswert
+        g64 bahn = 0;
+        w32 lesbar = ins_zahl_lesen(erg->adresse, element->größe, true, &bahn);
+        *erg = (INS_wert_t){ .art = INS_WERT_BOOL, .ganz = bahn != 0 };
+        return lesbar || ins_scheitern(c, "Dieser Wert ist nicht lesbar", (BIS_text_t){0}, "");
+    }
     return true;
 }
 

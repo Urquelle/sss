@@ -350,6 +350,8 @@ hlsl_typ(HLSL_t* h, SEM_datentyp_t* dt, const SYN_knoten_t* ort)
             return hlsl_fehler(h, ort, "Ein Feld kann im Shader kein Ergebnis einer Routine sein.");
         case SPF_DATENTYP_ART_DYN:
             return hlsl_fehler(h, ort, "'*dyn' gibt es im Shader nicht.");
+        case SPF_DATENTYP_ART_BÜNDEL:
+            return hlsl_fehler(h, ort, "Bündel und Masken gibt es im Shader nicht; dort rechnen 'Vek2', 'Vek3' und 'Vek4'.");
         default:
             return hlsl_fehler(h, ort, "Diesen Typ gibt es im Shader nicht.");
     }

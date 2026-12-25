@@ -1,10 +1,10 @@
 # Concept: Bundles (`Bündel`, SIMD)
 
-**Status:** Designed, not implemented  
+**Status:** Stage 1 implemented (`sss-6unh.1`, 2026-12-25); stages 2 to 4 designed  
 **Related Issues:** `sss-520` (concept), `sss-6unh` (implementation, one issue per stage)  
 **Builds on:** [contracts-impl-generics.md](contracts-impl-generics.md), [overloading.md](overloading.md), [memory-safety-and-context.md](memory-safety-and-context.md), [stdlib.md](stdlib.md)
 
-**Decided by the user on 2026-12-25:** a built-in type with operators (not arithmetic on `[N]T`, not `#asm` blocks as in Jai); the name `Bündel`; x86-64-v2 as the minimum for programs that use it; AVX2 later and selectable per routine. Everything else below is a proposal that follows from these and from existing rules.
+**Decided by the user on 2026-12-25:** a built-in type with operators (not arithmetic on `[N]T`, not `#asm` blocks as in Jai); the name `Bündel`; x86-64-v2 as the minimum for programs that use it; AVX2 later and selectable per routine. Everything else follows from these and from existing rules.
 
 ---
 
@@ -84,14 +84,15 @@ A mask is **not** a `Bool`. `wenn a < b` with bundles is an error whose text off
 
 | Operator | Meaning per lane |
 |---|---|
-| `+ - *`, unary `-` | as for numbers: integers are checked for overflow in `Debug` and `Sicher`, `D32`/`D64` follow IEEE 754 |
+| `+ - *`, unary `-` | as for numbers: integers are checked for overflow in `Debug` and `Sicher`. Unary `-` wraps for the smallest integer |
 | `+% -% *%` | wrapping, integers only |
-| `:` | `D32`, `D64` only |
+| `:` | `D32`, `D64` only; a lane divided by zero stops the program, as for numbers |
 | `<\| \|>` | integers of 16, 32 and 64 bits, all lanes by the same number of bits |
 | `== != < <= > >=` | give a mask |
 | `∧ ∨ ¬` | on masks. **Both** sides are always evaluated |
 | `+=` and the like | as usual |
 
+- **What numbers do, lanes do.** Out-of-range `G32(x)` from a decimal gives the same bits in `G32x4/Von(v)`.
 - **`+` means the same as on numbers.** The check costs a few instructions (much more for `*`), which is why hot integer loops use `+%`.
 - In an operator, a number next to a bundle is spread over all lanes: `v * 2,0`, `255 - v`, `v < 0`. Literals adapt to the lane type. Nowhere else: assignments and arguments need `Alle`.
 - Not offered, with an error that names the alternative: integer `:` and `%` (no processor instruction), `*` on 8- and 64-bit lanes (widen first).
@@ -105,11 +106,11 @@ Names are given for the module; `B` stands for the bundle type.
 |---|---|
 | Create, memory | `B/Alle(x)`, `B/Lade(daten \| []T; ab = 0)`, `B/LadeTeil(daten; ab)`, `v/Speichere(ziel \| []T; ab = 0)`, `v/SpeichereTeil(ziel; ab; anzahl)` |
 | Lanes | `v/Min(w)`, `v/Max(w)`, `v/Abs()`, `v/Und(w)`, `v/Oder(w)`, `v/Xoder(w)`, `v/Nicht()` |
-| Fixed point | `v/AddiereGesättigt(w)`, `v/SubtrahiereGesättigt(w)`, `v/Mittel(w)` (8 and 16 bits), `v/MalHoch(w)` (16 bits), `v/MalPaare(w)` (`G16x8` → `G32x4`) |
+| Fixed point | `v/AddiereGesättigt(w)`, `v/SubtrahiereGesättigt(w)`, `v/Mittel(w)` (8 and 16 bits, signed and unsigned), `v/MalHoch(w)` (16 bits), `v/MalPaare(w)` (`G16x8` → `G32x4`) |
 | Whole bundle | `v/Summe()`, `v/Kleinste()`, `v/Größte()` |
 | Masks | `m/Wähle(a; b)`, `m/JedeWahr()`, `m/EineWahr()`, `m/Anzahl()`, `m/Erste()` (`N` if none), `m/Bits()` |
 | Order | `v/Ordne(muster)` (a literal; the pattern is part of the instruction), `v/VerzahneUnten(w)`, `v/VerzahneOben(w)`, `v/Tafel(stellen)` (`N8x16`, positions known only at run time; above 15 gives 0) |
-| Convert | `B/Von(w)` (same number of lanes, the rules of `D32(x)`, `G32(x)`), `v/ErweitereUnten()`, `v/ErweitereOben()`, `B/Verenge(unten; oben)` (saturating), `B/Umgedeutet(w)` (same bits) |
+| Convert | `B/Von(w)` (same number of lanes, the rules of `D32(x)`, `G32(x)`), `v/ErweitereUnten()`, `v/ErweitereOben()` (also `D32x4` → `D64x2`), `B/Verenge(unten; oben)` (saturating; `D64x2` → `D32x4` rounds), `B/Umgedeutet(w)` (same bits, also of a mask) |
 
 - `Mathe/Wurzel`, `Abs`, `Boden`, `Decke`, `Runde` and `Mische` accept `D32` and `D64` bundles.
 - `Lade` and `Speichere` check that all lanes lie inside the view, like `b[a..c]`. The `…Teil` forms handle the end of a loop; missing lanes load as 0.
@@ -156,8 +157,8 @@ The VM decides what is right; native code must match it bit for bit, as for all 
 - **IR types** are one per shape: `G8X16` … `D64X2`, in total ten. Existing operations (`ADD`, `MUL_UMBRUCH`, `KLEINER`, `LADEN`, `SPEICHERN`, `WANDELN`, `MATHE`, …) keep their meaning and apply per lane; the verifier can check shapes. Masks are integer shapes whose lanes are all ones or zero.
 - **New operations:** `BÜNDEL_ALLE`, `BÜNDEL_BAHN_LESEN`, `BÜNDEL_BAHN_SETZEN`, `BÜNDEL_WÄHLEN`, `BÜNDEL_BITS`, `BÜNDEL_ORDNEN` (pattern in `ganz_wert`/`ganz_hoch`), `BÜNDEL_TAFEL`, `BÜNDEL_ERWEITERN`, `BÜNDEL_VERENGEN`, `BÜNDEL_RECHNEN` (`Min`, `Max`, saturating and the other fixed-point operations by number, like `MATHE`) and `KONST_BÜNDEL` (its 16 bytes also fit `ganz_wert`/`ganz_hoch`).
 - **A bundle is a register value in the IR**, not the address of an aggregate as a `[N]T` is. Mem2Reg then works without change; folding needs the new operations.
-- Everything that lists types or purity needs an entry: `spf_ir_typ_byte_größe`, `wk_eingebaut` (assumptions), the race detector (16-byte accesses), `Selbst/Info` (new `Art/Bündel`), `#ausgabe` and formatting (like a fixed array), LSP, natvis and `darstellung.py`.
-- **Foreign code:** a bundle by value in a `fremd` or `#export` signature is an error at first; behind a pointer it is allowed, in `--dekl` as an array.
+- Everything that lists types or purity needs an entry: `spf_ir_typ_byte_größe`, `wk_eingebaut` (assumptions), the race detector (16-byte accesses), `Selbst/Info` (new `Art/Bündel`), `#ausgabe` (like a fixed array; a mask shows truth values), LSP and the inspector. Native debug information describes a bundle as an array, so natvis and `darstellung.py` need nothing. Like a fixed array, a bundle is not `Formatierbar`.
+- **Foreign code:** a bundle by value in a `fremd` or `#export` signature is an error at first; behind a pointer it is allowed, in `--dekl` as an array aligned to 16 bytes. A mask is never a C type: C could write lanes that are neither all ones nor zero.
 - **Generics:** routines over the number of lanes work today: `(x | Bündel[D32; ?N])`. Over the lane type (`?T`) only methods can be used, since `a + b` with a type parameter is an error for built-in numbers too (E0031). That is a separate topic.
 
 ---
@@ -210,6 +211,16 @@ wenn Prozessor/Kann(/V3) { MischeZeileBreit(ziel; quelle). } sonst { MischeZeile
 - Every operation on every lane type gives the same bits in the VM (O0, O2), natively (O0, O2) and in WebAssembly, tested with edge values (smallest, largest, `-0,0`, infinity, not a number) and random programs.
 - The three loops of section 1.1, written with `Bündel`, need natively at most 1.5 times the SSE2 column: 4.7 ms, 4.6 ms and 1.3 ms.
 - The speed of the Ersteller on programs without bundles does not change (`s/messen.mjs --gegen @-`).
+
+**Result (2026-12-25, same machine as 1.1, best of 15):**
+
+| Loop | Limit | `schnell` | `sicher` |
+|---|---|---|---|
+| Blend RGBA8 rows | 4.7 ms | 3.4 ms | 4.0 ms |
+| Dot product `D32` | 4.6 ms | 2.3 ms | 3.9 ms |
+| Find a byte | 1.3 ms | 0.99 ms | 1.34 ms |
+
+`Sicher` misses the third limit by about 3 %: `Lade` checks its bounds and reads the view again in every pass, as any index does. Same bits: `t/stdlib/bündel.sss` compares every operation with single numbers, and random programs agreed in all variants (700 on Windows, 150 on Linux, 150 in WebAssembly). The speed of the Ersteller showed no clear difference in any phase.
 
 ---
 
