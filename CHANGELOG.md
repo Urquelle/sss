@@ -6,6 +6,8 @@ Das Format orientiert sich an [Keep a Changelog](https://keepachangelog.com/de/1
 
 ## [Unveröffentlicht]
 
+## [0.62.0] - 2026-12-25
+
 ### Hinzugefügt
 - **Wieland: mehr Optionen für die Grundkomponenten (`sss-ntkx.1`):** Bestehende Aufrufe bleiben, wie sie sind. Beispiel `d/beispiel_wieland_grundkomponenten.sss`.
   - **Knopf:** `/lädt = wahr` zeigt einen Kreisel und nimmt weder Klick noch Taste, `/symbol_ende` setzt ein Symbol ans Ende, dazu die Arten `/Umriss` (nur ein Rahmen) und `/Verweis` (wie ein Link, in Knopfhöhe).
