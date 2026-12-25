@@ -1,0 +1,144 @@
+## Standardmodul: Was der Schreibtisch für ein Programm tut (k/stdlib.md 7.3.1)
+##
+## Einbinden mit:  #import "std/schreibtisch.sss".
+##
+## Dateien oder einen Ordner auswählen lassen und eine Adresse im Browser oder im Mailprogramm öffnen:
+##
+##     filter | [2]Dateifilter = {}.
+##     filter[0] = { /name = »Bilder«; /endungen = »png;jpg« }.
+##     filter[1] = { /name = »Alle Dateien«; /endungen = »*« }.
+##     auswahl | Dateiauswahl = Dateiauswahl/Neu().
+##     final auswahl/Freigeben().
+##     fehler |= Dateidialog({ /filter = filter[0..2] }; &auswahl; /Etwas(&fenster)).
+##     wenn auswahl/Anzahl() > 0 { Laden(auswahl/Pfad(0)). }
+##
+## Unter Windows sind es die Dialoge des Systems, unter Linux `zenity` oder `kdialog`, je nachdem, was da ist. Im Browser
+## gibt es keine Pfade: Dort zieht man Dateien aufs Fenster (`Abgelegt` in std/fenster).
+
+#import "std/kern.sss".
+#import "std/speicher.sss".
+#import "std/text.sss".
+#import "std/sammlung/liste.sss".
+#import "std/fenster.sss".
+#lade "schreibtisch_system.sss"
+
+##* Was ein `Dateidialog` auswählen lässt
+Dateidialogart || variante(N8)
+{
+    ##* Eine Datei, die es gibt
+    Öffnen.
+    ##* Eine oder mehrere Dateien, die es gibt
+    Mehrere.
+    ##* Einen Namen zum Speichern; gibt es die Datei schon, fragt der Dialog nach
+    Speichern.
+    ##* Einen Ordner
+    Ordner.
+}
+
+##* Eine Zeile der Dateitypen eines Dialogs
+Dateifilter || schablone
+{
+    ##* Der Name in der Liste, etwa »Bilder«
+    name     | Text.
+    ##* Endungen ohne Punkt, mit `;` getrennt: »png;jpg«. »*« nimmt alle Dateien
+    endungen | Text.
+}
+
+##* Wie ein `Dateidialog` aussieht
+Dateidialogstil || schablone
+{
+    art     | Dateidialogart.
+    ##* Leer: wie das System ihn nennt
+    titel   | Text.
+    ##* Leer: alle Dateien. Bei `/Ordner` ohne Bedeutung
+    filter  | []Dateifilter.
+    ##* Vorgeschlagener Dateiname, etwa »Unbenannt.txt«
+    name    | Text.
+    ##* Wo der Dialog beginnt; leer oder nicht vorhanden: wo das System meint
+    ordner  | Text.
+}
+
+##* Die ausgewählten Pfade
+Dateiauswahl || schablone
+{
+    ## Alle Pfade hintereinander und wo jeder endet
+    text  | Textwirt.
+    enden | Liste[N64].
+}
+
+impl Dateiauswahl
+{
+    Neu || (wirt | *dyn Speicherwirt = umgebung/speicherwirt) -> Ego
+    {
+        ergo { /text = Textwirt/Neu(wirt); /enden = Liste[N64]/Neu(wirt) }.
+    }
+
+    Freigeben || (*ego)
+    {
+        ego/text/Freigeben().
+        ego/enden/Freigeben().
+    }
+
+    Leeren || (*ego)
+    {
+        ego/text/Leeren().
+        ego/enden/Leeren().
+    }
+
+    ##* 0: Der Benutzer hat abgebrochen
+    Anzahl || (*ego) -> N64 { ergo ego/enden/länge. }
+
+    ##* Der Pfad `nr`; die Sicht gilt, bis sich die Auswahl ändert
+    Pfad || (*ego; nr | N64) -> Text
+    {
+        enden | []N64 = ego/enden/Sicht().
+        wenn nr >= enden/länge { ergo »«. }
+        anfang | N64 = 0.
+        wenn nr > 0 { anfang = enden[nr - 1]. }
+        ergo ego/text/AlsText()/Teiltext(anfang; enden[nr]).
+    }
+
+    ## Schließt den Pfad ab, der seit dem letzten Ende in `text` steht
+    Abschließen || (*ego) -> Fehler
+    {
+        ergo ego/enden/VersucheAnhängen(ego/text/AlsText()/länge).
+    }
+}
+
+##* Lässt den Benutzer Dateien oder einen Ordner auswählen und kehrt erst danach zurück; `ziel` hat dann die Pfade, nach
+##* einem Abbruch keinen. Mit `fenster` liegt der Dialog davor und sperrt es so lange. Unter Linux bleibt das Fenster
+##* solange stehen, wie es ist. Fehler: `NichtUnterstützt` (im Browser, oder weder `zenity` noch `kdialog`),
+##* `UngültigesArgument` bei einem Nullbyte in den Texten
+Dateidialog || (stil | Dateidialogstil; ziel | *Dateiauswahl; fenster | Option[*Fenster] = /Nichts) -> Fehler
+{
+    ziel/Leeren().
+    status | Fehler = SchreibtischOsDialog(&stil; ziel; fenster).
+    wenn status/IstNio() { ziel/Leeren(). }
+    ergo status.
+}
+
+##* Ob `ÖffneAdresse` die Adresse weitergibt: `https:`, `http:` und `mailto:` ohne Leer- und Steuerzeichen. Alles andere
+##* könnte Programme starten oder Dateien öffnen, wenn die Adresse aus fremden Daten kommt.
+IstUnbedenklich || (adresse | Text) -> Bool
+{
+    wenn adresse/länge > 2048 { ergo unwahr. }
+    für i | 0..adresse/länge
+    {
+        c | N8 = adresse/daten[i].
+        ## Leer- und Steuerzeichen, " < > \ ` und DEL kommen in Adressen nur verschlüsselt vor
+        wenn c <= 32 ∨ c == 34 ∨ c == 60 ∨ c == 62 ∨ c == 92 ∨ c == 96 ∨ c == 127 { ergo unwahr. }
+    }
+    wenn adresse/StartetMit(»mailto:«; /GroßKleinschreibungIgnorieren) { ergo adresse/länge > 7. }
+    rest | N64 = 0.
+    wenn adresse/StartetMit(»https://«; /GroßKleinschreibungIgnorieren) { rest = 8. }
+    sonst wenn adresse/StartetMit(»http://«; /GroßKleinschreibungIgnorieren) { rest = 7. }
+    ergo rest != 0 ∧ adresse/länge > rest ∧ adresse/daten[rest] != 47.
+}
+
+##* Öffnet die Adresse im Browser oder im Mailprogramm des Benutzers und wartet nicht darauf. Fehler: `UngültigesArgument`,
+##* wenn sie nicht unbedenklich ist (`IstUnbedenklich`), `NichtUnterstützt`, wenn es kein Programm dafür gibt
+ÖffneAdresse || (adresse | Text) -> Fehler
+{
+    wenn ¬IstUnbedenklich(adresse) { ergo /UngültigesArgument. }
+    ergo SchreibtischOsAdresse(adresse).
+}

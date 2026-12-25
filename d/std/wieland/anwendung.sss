@@ -80,6 +80,13 @@ Anwendungsstil || schablone
     ##* `wahr`: Die Titelleiste zeichnet das Programm mit `ui/Titelleiste(…)`, samt Fensterknöpfen. Nur unter Windows; sonst
     ##* bleibt die des Systems, und `ui/Titelleiste` hat keine Fensterknöpfe.
     eigene_titelleiste | Bool.
+    ##* Wo das Fenster zuletzt war (`app/Fenster()/Lage()`, vor `Freigeben` gemerkt); ihre Größe geht vor `breite` und `höhe`
+    lage      | Option[Fensterlage].
+    ##* `wahr`: Der Benutzer kann die Größe nicht ändern (`Fenster/SetzeFesteGröße`)
+    feste_größe | Bool.
+    ##* Ein Material von Windows 11 als Hintergrund des Fensters. Es liegt dort, wo das Programm nichts zeichnet, statt der
+    ##* Farbe `/Hintergrund`; wo es das nicht gibt oder der Rechner zeichnet, und bei hohem Kontrast, bleibt es bei der Farbe
+    material  | Fenstermaterial.
 }
 
 ## Alles, was die Anwendung hält; liegt fest im Speicher, `WielandAnwendung` ist nur der Verweis darauf
@@ -109,6 +116,8 @@ AnwendungsZustand || schablone
     ## `/Nichts`: dem System folgen
     fester_modus | Option[Farbmodus].
     schema      | Farbschema.
+    ## Modus, in dem das System die Titelleiste zeichnet
+    rahmenmodus | Farbmodus.
     bewegung    | Bool.
     zeiger      | Zeigerform.
     ## Größe der Oberfläche in Pixeln und Skalierung, wie die Ereignisse des Fensters sie zuletzt meldeten
@@ -140,6 +149,13 @@ KontrastVon || (system | *Systemwerte) -> Kontraststufe
 ModusVon || (schema | Farbschema) -> Farbmodus
 {
     wenn schema == /Dunkel { ergo /Dunkel. }
+    ergo /Hell.
+}
+
+## Und umgekehrt, für die Titelleiste des Systems
+SchemaVon || (modus | Farbmodus) -> Farbschema
+{
+    wenn modus == /Dunkel { ergo /Dunkel. }
     ergo /Hell.
 }
 
@@ -218,10 +234,11 @@ impl AnwendungsZustand
     {
         sichtbarkeit | Fenstersichtbarkeit = /Sichtbar.
         wenn ¬stil/sichtbar { sichtbarkeit = /Unsichtbar. }
-        f; status |= Fenster/Öffnen(stil/titel; stil/breite; stil/höhe; sichtbarkeit; ego/wirt).
+        f; status |= Fenster/Öffnen(stil/titel; stil/breite; stil/höhe; sichtbarkeit; stil/lage; ego/wirt).
         wenn status/IstNio() { ergo status. }
         ego/fenster = f.
         ego/hat_fenster = wahr.
+        wenn stil/feste_größe { ego/fenster/SetzeFesteGröße(wahr). }
         ## Gleich nach dem Öffnen, damit die des Systems nicht erst zu sehen ist
         wenn stil/eigene_titelleiste
         {
@@ -232,8 +249,17 @@ impl AnwendungsZustand
 
         ## Auf Windows zuerst die Grafikkarte, mit dem Rechner als Rückfall; ein unsichtbares Fenster bleibt beim Rechner
         gebaut | Fehler = /NichtUnterstützt.
-        wenn ¬stil/software ∧ stil/sichtbar { gebaut = ego/Aufbauen(/D3D12). }
-        wenn gebaut/IstNio() { gebaut = ego/Aufbauen(/Software). }
+        wenn ¬stil/software ∧ stil/sichtbar
+        {
+            ## Die Oberfläche fragt beim Aufbau nach dem Material; ohne eines ist der Hintergrund deckend
+            ego/fenster/SetzeMaterial(stil/material).
+            gebaut = ego/Aufbauen(/D3D12).
+        }
+        wenn gebaut/IstNio()
+        {
+            ego/fenster/SetzeMaterial(/Ohne).
+            gebaut = ego/Aufbauen(/Software).
+        }
         wenn gebaut/IstNio() { ergo gebaut. }
 
         u; g |= Wieland/Neu(ego/wirt).
@@ -262,6 +288,8 @@ impl AnwendungsZustand
         ego/ui/system = Fenster/Systemwerte().
         ego/ui/palette = Palette/Neu(modus; stil/akzent; stil/vorgabe; KontrastVon(&ego/ui/system)).
         weiche stil/sprache { /Etwas(tafel) => { ego/ui/SetzeSprache(tafel). } /Nichts => {} }
+        ego/rahmenmodus = modus.
+        ego/fenster/SetzeFarbschema(SchemaVon(modus)).
         ego/bewegung = Fenster/ReduzierteBewegung().
         ego/ui/palette/SetzeReduzierteBewegung(ego/bewegung).
 
@@ -497,11 +525,18 @@ impl AnwendungsZustand
         }
     }
 
+    ## Durchsichtig, wenn ein Material dahinter liegt; bei hohem Kontrast zählt nur die Farbe
+    Hintergrund || (*ego) -> Farbe
+    {
+        wenn ego/fenster/Material() != /Ohne ∧ ego/ui/palette/kontrast != /Hoch { ergo {}. }
+        ergo ego/ui/palette/Farbe(/Hintergrund).
+    }
+
     ## Ist das Einzelbild genau das, das schon auf dem Schirm steht? Dann gibt es nichts zu rastern.
     Unverändert || (*ego) -> Bool
     {
         wenn ego/schmutzig { ergo unwahr. }
-        h | Farbe = ego/ui/palette/Farbe(/Hintergrund).
+        h | Farbe = ego/Hintergrund().
         g | Farbe = ego/zuletzt_hintergrund.
         wenn h/r != g/r ∨ h/g != g/g ∨ h/b != g/b ∨ h/a != g/a { ergo unwahr. }
         neu | *Zeichenliste = ego/ui/Zeichenliste().
@@ -528,7 +563,7 @@ impl AnwendungsZustand
         ego/zuletzt/ecken/AnhängenAlle(neu/ecken/Sicht()).
         ego/zuletzt/indizes/AnhängenAlle(neu/indizes/Sicht()).
         ego/zuletzt/befehle/AnhängenAlle(neu/befehle/Sicht()).
-        ego/zuletzt_hintergrund = ego/ui/palette/Farbe(/Hintergrund).
+        ego/zuletzt_hintergrund = ego/Hintergrund().
         ego/schmutzig = unwahr.
     }
 
@@ -545,7 +580,7 @@ impl AnwendungsZustand
         einheit | *dyn Grafikeinheit = ego/Einheit().
         ziel | Texturkennung = einheit/AktuelleTextur(ego/oberfläche).
         einheit/EinzelbildBeginnen().
-        hintergrund | Farbe = ego/ui/palette/Farbe(/Hintergrund).
+        hintergrund | Farbe = ego/Hintergrund().
         gezeichnet | Fehler = ego/zeichner/Zeichne(ego/ui/Zeichenliste(); ziel; /Etwas(hintergrund); /Etwas(&ego/schriften)).
         einheit/EinzelbildBeenden().
         wenn gezeichnet/IstNio() { ego/fehler = gezeichnet. ergo. }
@@ -590,8 +625,15 @@ impl AnwendungsZustand
         wenn ego/schriftfaktor != ego/ui/Schriftfaktor() { ego/Begrenzen(). }
         ego/ui/fensterstand = {
             /eigene_titelleiste = ego/fenster/HatEigeneTitelleiste();
-            /maximiert = ego/fenster/IstMaximiert() ∨ ego/fenster/IstVollbild()
+            /maximiert = ego/fenster/IstMaximiert() ∨ ego/fenster/IstVollbild();
+            /feste_größe = ego/fenster/HatFesteGröße()
         }.
+        ## Das Programm kann den Modus jederzeit wechseln
+        wenn ego/ui/palette/modus != ego/rahmenmodus
+        {
+            ego/rahmenmodus = ego/ui/palette/modus.
+            ego/fenster/SetzeFarbschema(SchemaVon(ego/rahmenmodus)).
+        }
         ego/ui/BeginneEinzelbild(D32(ego/px_breite); D32(ego/px_höhe); ego/skalierung; delta).
         ergo wahr.
     }
@@ -670,7 +712,7 @@ impl WielandAnwendung
         unerreichbar.
     }
 
-    ##* Das Fenster der Anwendung, etwa für Titel, Vollbild oder Größe:
+    ##* Das Fenster der Anwendung, etwa für Titel, Vollbild, Größe oder die `Lage`, die sich ein Programm beim Schließen merkt:
     ##* `app/Fenster()/SetzeTitel(»Brief.txt – Editor«)`
     Fenster || (*ego) -> *Fenster
     {

@@ -1,5 +1,6 @@
-// std/grafik/d3d12_system.sss gegen die Kopfdateien des Windows-SDK: Größen der Strukturen, Plätze der
-// benutzten COM-Methoden und die Kennungen der Schnittstellen.
+// std/grafik/d3d12_system.sss und std/schreibtisch_system.sss gegen die Kopfdateien des Windows-SDK: Größen der
+// Strukturen, Plätze der benutzten COM-Methoden und die Kennungen der Schnittstellen. `## C: Name` nennt den Namen dort,
+// `## C++: Name` nimmt die folgenden Tabellen aus.
 
 // Die Helfer braucht nur Windows: anderswo gibt es die Kopfdateien nicht
 #if defined(_WIN32) || defined(WIN32)
@@ -39,7 +40,20 @@ qs_dx_wort(const char** z, char* wort, size_t platz)
     return n > 0;
 }
 
-// Liest die Datei und baut beide Programme; liefert die Zahl der geprüften Stellen
+// Der Anfang beider Programme
+static void
+qs_dx_beginnen(QS_dx_t* dx)
+{
+    qs_dx_dazu(dx->c,
+        "#define CINTERFACE\n#define COBJMACROS\n#define INITGUID\n#include <windows.h>\n#include <initguid.h>\n"
+        "#include <shobjidl.h>\n#include <d3d12.h>\n#include <d3d12sdklayers.h>\n#include <dxgi1_4.h>\n#include <stddef.h>\n#include <stdio.h>\n"
+        "static void g(const GUID* i) { printf(\"%%lu\\n%%u\\n%%u\\n\", (unsigned long)i->Data1, i->Data2, i->Data3);\n"
+        "  for (int k = 0; k < 8; ++k) printf(\"%%u\\n\", i->Data4[k]); }\n"
+        "int main(void) {\n");
+    qs_dx_dazu(dx->sss, "#import \"std/schreibtisch.sss\".\n#lade \"std/grafik/d3d12_system.sss\"\nAusführen || () -> G32\n{\n");
+}
+
+// Liest eine Datei und ergänzt beide Programme; liefert die Zahl der geprüften Stellen
 static g32
 qs_dx_lesen(BIS_speicher_t* sp, QS_dx_t* dx, BIS_text_t datei)
 {
@@ -47,17 +61,9 @@ qs_dx_lesen(BIS_speicher_t* sp, QS_dx_t* dx, BIS_text_t datei)
     memcpy(text, datei.daten, (size_t)datei.größe);
     text[datei.größe] = '\0';
 
-    qs_dx_dazu(dx->c,
-        "#define CINTERFACE\n#define COBJMACROS\n#define INITGUID\n#include <windows.h>\n#include <initguid.h>\n"
-        "#include <d3d12.h>\n#include <d3d12sdklayers.h>\n#include <dxgi1_4.h>\n#include <stddef.h>\n#include <stdio.h>\n"
-        "static void g(const GUID* i) { printf(\"%%lu\\n%%u\\n%%u\\n\", (unsigned long)i->Data1, i->Data2, i->Data3);\n"
-        "  for (int k = 0; k < 8; ++k) printf(\"%%u\\n\", i->Data4[k]); }\n"
-        "int main(void) {\n");
-    qs_dx_dazu(dx->sss, "#lade \"std/grafik/d3d12_system.sss\"\nAusführen || () -> G32\n{\n");
-
     g32 anzahl = 0;
     char c_name[96] = "";   // aus dem letzten `## C: …`
-    char tabelle[96] = "";  // Schnittstelle der nächsten `…Tabelle`
+    char tabelle[96] = "";  // Schnittstelle der nächsten `…Tabelle`, leer: nicht prüfen
     g32 platz = -1;         // >= 0: innerhalb einer Tabelle
     for (char* zeile = strtok(text, "\n"); zeile != NULL; zeile = strtok(NULL, "\n"))
     {
@@ -66,6 +72,11 @@ qs_dx_lesen(BIS_speicher_t* sp, QS_dx_t* dx, BIS_text_t datei)
         {
             const char* z = marke + 6;
             qs_dx_wort(&z, c_name, sizeof(c_name));
+        }
+        if (strstr(zeile, "## C++: ") != NULL)
+        {
+            c_name[0] = '\0';
+            tabelle[0] = '\0';
         }
         const char* z = zeile;
         char name[128];
@@ -84,6 +95,10 @@ qs_dx_lesen(BIS_speicher_t* sp, QS_dx_t* dx, BIS_text_t datei)
             if (strncmp(name, "lücke", strlen("lücke")) == 0 && lücke != NULL)
             {
                 platz += atoi(lücke + 3);
+                continue;
+            }
+            if (tabelle[0] == '\0')
+            {
                 continue;
             }
             qs_dx_dazu(dx->plätze, "  printf(\"%%u\\n\", (unsigned)(offsetof(%sVtbl, %s) / sizeof(void*)));\n", tabelle, name);
@@ -118,7 +133,13 @@ qs_dx_lesen(BIS_speicher_t* sp, QS_dx_t* dx, BIS_text_t datei)
         }
         c_name[0] = '\0';
     }
+    return anzahl;
+}
 
+// Die Kennungen und das Ende beider Programme
+static void
+qs_dx_beenden(QS_dx_t* dx)
+{
     static const char* const kennungen[][2] = {
         {"Debug", "ID3D12Debug"}, {"Gerät", "ID3D12Device"}, {"Meldungen", "ID3D12InfoQueue"},
         {"Schlange", "ID3D12CommandQueue"}, {"Vergeber", "ID3D12CommandAllocator"},
@@ -132,11 +153,9 @@ qs_dx_lesen(BIS_speicher_t* sp, QS_dx_t* dx, BIS_text_t datei)
         qs_dx_dazu(dx->sss,
             "    k%zu | DxGuid = DxKennung%s().\n    #ausgabe k%zu/a\n    #ausgabe k%zu/b\n    #ausgabe k%zu/c\n"
             "    für i%zu | 0..8 { #ausgabe k%zu/d[i%zu] }\n", i, kennungen[i][0], i, i, i, i, i, i);
-        anzahl += 1;
     }
     qs_dx_dazu(dx->c, "%s  return 0;\n}\n", dx->plätze);
     qs_dx_dazu(dx->sss, "    ergo 0.\n}\n");
-    return anzahl;
 }
 
 // Nur die Zeilen mit Zahlen, mit »\n« getrennt
@@ -168,10 +187,15 @@ stdlib_prüfer_d3d12_layout_prüfen(SPF_schöpfer_t* schöpfer, Stdlib_Prüfer* 
     BIS_betriebssystem_t bs = bis_bs();
     BIS_text_t datei = qs_stdlib_datei_lesen(&sp, "d/std/grafik/d3d12_system.sss");
     TEST_ANNAHME(datei.größe > 0, "d3d12_system.sss fehlt");
+    BIS_text_t dialoge = qs_stdlib_datei_lesen(&sp, "d/std/schreibtisch_system.sss");
+    TEST_ANNAHME(dialoge.größe > 0, "schreibtisch_system.sss fehlt");
 
     QS_dx_t* dx = sp.Anfordern(&sp, (g64)sizeof(QS_dx_t));
     memset(dx, 0, sizeof(QS_dx_t));
-    TEST_ANNAHME(qs_dx_lesen(&sp, dx, datei) > 60, "Zu wenige Stellen gefunden: die Datei wurde nicht verstanden");
+    qs_dx_beginnen(dx);
+    TEST_ANNAHME(qs_dx_lesen(&sp, dx, datei) > 50, "Zu wenige Stellen gefunden: die Datei wurde nicht verstanden");
+    TEST_ANNAHME(qs_dx_lesen(&sp, dx, dialoge) > 15, "Zu wenige Stellen in schreibtisch_system.sss");
+    qs_dx_beenden(dx);
 
     BIS_text_t c = {.daten = dx->c, .größe = (g32)strlen(dx->c)};
     BIS_text_t sss = {.daten = dx->sss, .größe = (g32)strlen(dx->sss)};
@@ -215,7 +239,7 @@ stdlib_prüfer_d3d12_layout_prüfen(SPF_schöpfer_t* schöpfer, Stdlib_Prüfer* 
         }
         fprintf(stderr, "\n  Abweichung in Zahl %d (e/qs_dx.c zeigt, was dort steht)\n", (int)zeile);
     }
-    TEST_ANNAHME(strcmp(c_zahlen, sss_zahlen) == 0, "d3d12_system.sss weicht von d3d12.h ab");
+    TEST_ANNAHME(strcmp(c_zahlen, sss_zahlen) == 0, "Die Schnittstellen weichen vom Windows-SDK ab");
 
     bis_bs_datei_löschen(&bs, bis_text("e/qs_dx.c"));
     bis_bs_datei_löschen(&bs, bis_text("e/qs_dx.sss"));

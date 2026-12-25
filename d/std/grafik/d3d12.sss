@@ -78,6 +78,67 @@ D3D12Stil || schablone
         fenster | *Fenster.
         textur  | Texturkennung.
         kette   | *DxKette.
+        ## Nur mit einem Material hinter dem Fenster
+        schicht | Option[D3dSchicht].
+    }
+
+    ## Womit DirectComposition eine Kette mit Deckkraft über das Fenster legt
+    D3dSchicht || schablone
+    {
+        aufbau | *DxAufbau.
+        ziel   | *DxAufbauziel.
+        bild   | *DxAufbaubild.
+    }
+
+    ## Legt `kette` über das Fenster; `/Nichts`, wenn das nicht geht, dann ist nichts davon übrig
+    D3dSchichtBauen || (hwnd | [*]N8; kette | *DxKette) -> Option[D3dSchicht]
+    {
+        modul | Option[*N8] = DxSystem/Lade(»dcomp.dll«/daten).
+        wenn ¬DxDa(modul) { ergo /Nichts. }
+        bauen | Option[DxAufbauBauen] = DxSystem/SucheAufbauBauen(DxWert(modul); »DCompositionCreateDevice«/daten).
+        wenn ¬DxDa(bauen) { ergo /Nichts. }
+        einstieg | DxAufbauBauen = DxWert(bauen).
+        kennung | DxGuid = DxKennungAufbau().
+        aufbau_neu | Option[*DxAufbau] = /Nichts.
+        wenn einstieg(/Nichts; &kennung; &aufbau_neu) < 0 ∨ ¬DxDa(aufbau_neu) { ergo /Nichts. }
+        aufbau | *DxAufbau = DxWert(aufbau_neu).
+        ziel | Option[*DxAufbauziel] = /Nichts.
+        bild | Option[*DxAufbaubild] = /Nichts.
+        ## Über dem, was sonst im Fenster gezeichnet ist
+        wenn aufbau/tabelle/CreateTargetForHwnd(aufbau; hwnd; 1; &ziel) >= 0 ∧ DxDa(ziel)
+        {
+            z | *DxAufbauziel = DxWert(ziel).
+            wenn aufbau/tabelle/CreateVisual(aufbau; &bild) >= 0 ∧ DxDa(bild)
+            {
+                b | *DxAufbaubild = DxWert(bild).
+                wenn b/tabelle/SetContent(b; /Etwas(kette)) >= 0 ∧ z/tabelle/SetRoot(z; bild) >= 0 ∧ aufbau/tabelle/Commit(aufbau) >= 0
+                {
+                    ergo /Etwas({ /aufbau = aufbau; /ziel = z; /bild = b }).
+                }
+                b/tabelle/Release(b).
+            }
+            z/tabelle/Release(z).
+        }
+        aufbau/tabelle/Release(aufbau).
+        ergo /Nichts.
+    }
+
+    ## Vor der Kette freigeben
+    D3dSchichtFreigeben || (schicht | Option[D3dSchicht])
+    {
+        weiche schicht
+        {
+            /Nichts   => {}
+            /Etwas(s) =>
+            {
+                s/ziel/tabelle/SetRoot(s/ziel; /Nichts).
+                s/bild/tabelle/SetContent(s/bild; /Nichts).
+                s/aufbau/tabelle/Commit(s/aufbau).
+                s/bild/tabelle/Release(s/bild).
+                s/ziel/tabelle/Release(s/ziel).
+                s/aufbau/tabelle/Release(s/aufbau).
+            }
+        }
     }
 
     D3dBindung || schablone
@@ -1289,7 +1350,26 @@ D3D12Stil || schablone
                                   /güte = 0; /verwendung = 32; /anzahl = 2; /strecken = 0; /tausch = 4; /alpha = 0;
                                   /merkmale = 0 }.
             kette | Option[*DxKette] = /Nichts.
-            ergebnis |= kern/fabrik/tabelle/CreateSwapChainForHwnd(kern/fabrik; kern/schlange; DxWert(hwnd); &art; /Nichts; /Nichts; &kette).
+            schicht | Option[D3dSchicht] = /Nichts.
+            wenn fenster/Material() != /Ohne
+            {
+                ## DXGI_ALPHA_MODE_PREMULTIPLIED: Das kann nur eine Kette, die DirectComposition zeigt
+                art/alpha = 1.
+                wenn kern/fabrik/tabelle/CreateSwapChainForComposition(kern/fabrik; kern/schlange; &art; /Nichts; &kette) >= 0
+                {
+                    schicht = D3dSchichtBauen(DxWert(hwnd); DxWert(kette)).
+                    wenn ¬DxDa(schicht)
+                    {
+                        DxWert(kette)/tabelle/Release(DxWert(kette)).
+                        kette = /Nichts.
+                    }
+                }
+                art/alpha = 0.
+                ## Ohne Durchsicht geht es auch; das Material sähe sonst niemand
+                wenn ¬DxDa(schicht) { fenster/SetzeMaterial(/Ohne). }
+            }
+            ergebnis | G32 = 0.
+            wenn ¬DxDa(kette) { ergebnis = kern/fabrik/tabelle/CreateSwapChainForHwnd(kern/fabrik; kern/schlange; DxWert(hwnd); &art; /Nichts; /Nichts; &kette). }
             wenn ergebnis < 0
             {
                 ego/VerwerfeTextur(textur).
@@ -1299,10 +1379,11 @@ D3D12Stil || schablone
             }
             ## Alt+Eingabe schaltet nicht am Programm vorbei auf Vollbild
             rest |= kern/fabrik/tabelle/MakeWindowAssociation(kern/fabrik; DxWert(hwnd); 2).
-            o | D3dOberfläche = { /fenster = fenster; /textur = textur; /kette = DxWert(kette) }.
+            o | D3dOberfläche = { /fenster = fenster; /textur = textur; /kette = DxWert(kette); /schicht = schicht }.
             k; g; gelegt |= ego/oberflächen/VersucheLege(o; ego/Wirt()).
             wenn gelegt/IstNio()
             {
+                D3dSchichtFreigeben(o/schicht).
                 weg |= o/kette/tabelle/Release(o/kette).
                 ego/VerwerfeTextur(textur).
                 ergo keine; gelegt.
@@ -1373,6 +1454,7 @@ D3D12Stil || schablone
             ego/Einzelbildprüfung().
             o | D3dOberfläche = ego/oberflächen/Entferne(oberfläche/kennung; oberfläche/generation).
             ego/Leerlaufen().
+            D3dSchichtFreigeben(o/schicht).
             rest |= o/kette/tabelle/Release(o/kette).
             ego/VerwerfeTextur(o/textur).
         }

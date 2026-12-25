@@ -122,7 +122,24 @@ FensterUriListe || (z | *FensterZustand; liste | []N8) -> N64
     ergo anzahl.
 }
 
-## Die Taste zu einer virtuellen Tastennummer von Windows; der Browser-Wirt meldet dieselben Nummern
+## Die Taste, die ohne Umschalt dieses Zeichen schreibt; so heißen die Satzzeichen auf jeder Tastaturbelegung richtig
+FensterSatzzeichen || (zeichen | N32) -> Taste
+{
+    weiche zeichen
+    {
+        44 => { ergo /Komma. } 46 => { ergo /Punkt. } 45 => { ergo /Minus. } 43 => { ergo /Plus. }
+        61 => { ergo /Gleichheitszeichen. } 59 => { ergo /Strichpunkt. } 39 => { ergo /Apostroph. }
+        35 => { ergo /Raute. } 60 => { ergo /Kleiner. } 47 => { ergo /Schrägstrich. } 92 => { ergo /Rückstrich. }
+        91 => { ergo /KlammerAuf. } 93 => { ergo /KlammerZu. }
+        180 => { ergo /Akut. } 96 => { ergo /Gravis. } 94 => { ergo /Zirkumflex. }
+        196 ∨ 228 => { ergo /Ä. } 214 ∨ 246 => { ergo /Ö. } 220 ∨ 252 => { ergo /Ü. } 223 ∨ 7838 => { ergo /Eszett. }
+        sonst => { ergo /Unbekannt. }
+    }
+    ergo /Unbekannt.
+}
+
+## Die Taste zu einer virtuellen Tastennummer von Windows; der Browser-Wirt meldet dieselben Nummern. Satzzeichen haben
+## keine feste: die Zahl dafür hängt von der Belegung ab (`FensterSatzzeichen`)
 FensterTaste || (code | N64) -> Taste
 {
     weiche code
@@ -264,6 +281,7 @@ FensterTaste || (code | N64) -> Taste
         TranslateMessage              || (nachricht | *FensterNachricht) -> G32.
         DispatchMessageW              || (nachricht | *FensterNachricht) -> G64.
         GetKeyState                   || (taste | G32) -> G16.
+        MapVirtualKeyW                || (taste | N32; art | N32) -> N32.
         SetCapture                    || (hwnd | [*]N8) -> Option[[*]N8].
         ReleaseCapture                || () -> G32.
         ScreenToClient                || (hwnd | [*]N8; punkt | *FensterPunkt) -> G32.
@@ -297,9 +315,11 @@ FensterTaste || (code | N64) -> Taste
         GetWindowPlacement       || (hwnd | [*]N8; lage | [*]N32) -> G32.
         SetWindowPlacement       || (hwnd | [*]N8; lage | [*]N32) -> G32.
         MonitorFromWindow        || (hwnd | [*]N8; merkmale | N32) -> Option[[*]N8].
+        MonitorFromRect          || (rechteck | *FensterRechteck; merkmale | N32) -> Option[[*]N8].
         GetMonitorInfoW          || (schirm | [*]N8; angaben | [*]G32) -> G32.
         GetDoubleClickTime       || () -> N32.
         IsZoomed                 || (hwnd | [*]N8) -> G32.
+        IsIconic                 || (hwnd | [*]N8) -> G32.
         GetSystemMetricsForDpi   || (nummer | G32; dpi | N32) -> G32.
         TrackMouseEvent          || (angaben | *FensterVerfolgung) -> G32.
         WindowFromPoint          || (punkt | FensterPunkt) -> Option[[*]N8].
@@ -412,7 +432,7 @@ FensterTaste || (code | N64) -> Taste
 
         programm; status |= FensterOsKlasse(n/daten).
         wenn status/IstNio() { ergo status. }
-        stil | N32 = 13565952.   ## WS_OVERLAPPEDWINDOW
+        stil | N32 = FensterStil(z).
         ## CW_USEDEFAULT als Stelle; die Größe folgt, sobald die Auflösung des Bildschirms feststeht
         vorgabe | G32 = G32/MIN.
         erzeugt | Option[[*]N8] = FensterOs/CreateWindowExW(0; n/daten; t/daten; stil; vorgabe; vorgabe;
@@ -434,10 +454,16 @@ FensterTaste || (code | N64) -> Taste
                 FensterOs/SetWindowLongPtrW(hwnd; -4; FensterProzedur).
                 FensterShell/DragAcceptFiles(hwnd; 1).
 
-                r | FensterRechteck = { /rechts = G32(breite); /unten = G32(höhe) }.
-                FensterOs/AdjustWindowRectExForDpi(&r; stil; 0; 0; FensterOs/GetDpiForWindow(hwnd)).
-                ## SWP_NOMOVE, SWP_NOZORDER, SWP_NOACTIVATE
-                FensterOs/SetWindowPos(hwnd; /Nichts; 0; 0; r/rechts - r/links; r/unten - r/oben; 22).
+                zeigen | G32 = 5.   ## SW_SHOW
+                weiche z/wunschlage
+                {
+                    /Nichts   => { FensterGibGröße(z; hwnd; breite; höhe). }
+                    /Etwas(l) =>
+                    {
+                        FensterStelleAuf(z; hwnd; &l).
+                        wenn l/maximiert { zeigen = 3. }   ## SW_SHOWMAXIMIZED
+                    }
+                }
 
                 fläche | FensterRechteck = {}.
                 FensterOs/GetClientRect(hwnd; &fläche).
@@ -445,7 +471,7 @@ FensterTaste || (code | N64) -> Taste
                 z/höhe = N64(fläche/unten).
                 z/skalierung = FensterOsSkalierung(z).
                 z/ereignisse/Leeren().
-                wenn sichtbarkeit == /Sichtbar { FensterOs/ShowWindow(hwnd; 5). }
+                wenn sichtbarkeit == /Sichtbar { FensterOs/ShowWindow(hwnd; zeigen). }
                 ergo /KeinFehler.
             }
         }
@@ -808,11 +834,207 @@ FensterTaste || (code | N64) -> Taste
         FensterZiel/RtlMoveMemory(angaben + 24; &maß; 8).
     }
 
+    FensterDwm || fremd »dwmapi«
+    {
+        DwmSetWindowAttribute        || (hwnd | [*]N8; eigenschaft | N32; zahl | *G32; bytes | N32) -> G32.
+        DwmExtendFrameIntoClientArea || (hwnd | [*]N8; ränder | *FensterRechteck) -> G32.
+    }
+
+    FensterOsFarbschema || (z | *FensterZustand; schema | Farbschema)
+    {
+        weiche FensterOsHwnd(z)
+        {
+            /Nichts      => {}
+            /Etwas(hwnd) =>
+            {
+                dunkel | G32 = 0.
+                wenn schema == /Dunkel { dunkel = 1. }
+                ## DWMWA_USE_IMMERSIVE_DARK_MODE; vor Windows 10 2004 war es 19
+                wenn FensterDwm/DwmSetWindowAttribute(hwnd; 20; &dunkel; 4) < 0 { FensterDwm/DwmSetWindowAttribute(hwnd; 19; &dunkel; 4). }
+            }
+        }
+    }
+
+    FensterOsMaterial || (z | *FensterZustand; material | Fenstermaterial) -> Fehler
+    {
+        weiche FensterOsHwnd(z)
+        {
+            /Nichts      => { ergo /NichtUnterstützt. }
+            /Etwas(hwnd) =>
+            {
+                ## DWMSBT_NONE, MAINWINDOW, TRANSIENTWINDOW, TABBEDWINDOW
+                art | G32 = 1.
+                rand | G32 = -1.
+                weiche material
+                {
+                    /Ohne         => { rand = 0. }
+                    /Mica         => { art = 2. }
+                    /MicaRegister => { art = 4. }
+                    /Acryl        => { art = 3. }
+                }
+                ## DWMWA_SYSTEMBACKDROP_TYPE, ab Windows 11 22H2
+                wenn FensterDwm/DwmSetWindowAttribute(hwnd; 38; &art; 4) < 0 { ergo /NichtUnterstützt. }
+                ## -1: Der Rahmen, hinter dem das Material liegt, reicht über die ganze Fläche
+                ränder | FensterRechteck = { /links = rand; /oben = rand; /rechts = rand; /unten = rand }.
+                wenn FensterDwm/DwmExtendFrameIntoClientArea(hwnd; &ränder) < 0
+                {
+                    ## Ohne Desktop gibt es keinen Aufbau der Fenster, und dann auch nichts zurückzunehmen
+                    wenn material == /Ohne { ergo /KeinFehler. }
+                    art = 1.
+                    FensterDwm/DwmSetWindowAttribute(hwnd; 38; &art; 4).
+                    ergo /NichtUnterstützt.
+                }
+                ergo /KeinFehler.
+            }
+        }
+        ergo /NichtUnterstützt.
+    }
+
+    ## WS_OVERLAPPEDWINDOW; bei fester Größe ohne WS_THICKFRAME und WS_MAXIMIZEBOX
+    FensterStil || (z | *FensterZustand) -> N32
+    {
+        wenn z/feste_größe { ergo 13238272. }
+        ergo 13565952.
+    }
+
+    ## So weit ragt der Rahmen links und oben über die Fläche hinaus
+    FensterRahmenmaß || (z | *FensterZustand; hwnd | [*]N8) -> FensterPunkt
+    {
+        r | FensterRechteck = {}.
+        FensterOs/AdjustWindowRectExForDpi(&r; FensterStil(z); 0; 0; FensterOs/GetDpiForWindow(hwnd)).
+        weiche z/titelleiste { /Etwas(*) => { r/oben = 0. } /Nichts => {} }
+        ergo { /x = 0 - r/links; /y = 0 - r/oben }.
+    }
+
+    FensterGibGröße || (z | *FensterZustand; hwnd | [*]N8; breite | N64; höhe | N64)
+    {
+        maß | FensterPunkt = FensterAußenmaß(z; hwnd; breite; höhe).
+        ## SWP_NOMOVE, SWP_NOZORDER, SWP_NOACTIVATE
+        FensterOs/SetWindowPos(hwnd; /Nichts; 0; 0; maß/x; maß/y; 22).
+    }
+
+    ## Stellt ein Fenster, das weder maximiert noch minimiert ist. Erst die Stelle: Auf einem Bildschirm mit anderer Skalierung
+    ## schlägt das System dabei eine Größe vor, danach gilt die gewünschte.
+    FensterStelleAuf || (z | *FensterZustand; hwnd | [*]N8; l | *Fensterlage)
+    {
+        wenn l/mit_ort
+        {
+            ## Zu sehen sein muss der obere Rand, an dem man das Fenster anfassen kann; MONITOR_DEFAULTTONULL
+            r | FensterRechteck = { /links = l/x; /oben = l/y; /rechts = l/x + G32(l/breite); /unten = l/y + 32 }.
+            weiche FensterRahmen/MonitorFromRect(&r; 0)
+            {
+                /Nichts   => {}
+                /Etwas(*) =>
+                {
+                    ## Der Rahmen hängt von der Skalierung ab, und die steht erst am Ziel fest: deshalb zweimal
+                    für 0..2
+                    {
+                        rahmen | FensterPunkt = FensterRahmenmaß(z; hwnd).
+                        ## SWP_NOSIZE, SWP_NOZORDER, SWP_NOACTIVATE
+                        FensterOs/SetWindowPos(hwnd; /Nichts; l/x - rahmen/x; l/y - rahmen/y; 0; 0; 21).
+                    }
+                }
+            }
+        }
+        breite; höhe |= l/GrößeBei(FensterOsSkalierung(z)).
+        FensterGibGröße(z; hwnd; breite; höhe).
+    }
+
+    FensterOsSetzeLage || (z | *FensterZustand; lage | Fensterlage)
+    {
+        weiche FensterOsHwnd(z)
+        {
+            /Nichts      => {}
+            /Etwas(hwnd) =>
+            {
+                l | Fensterlage = lage.
+                wenn z/sichtbar ∧ (FensterRahmen/IsZoomed(hwnd) != 0 ∨ FensterRahmen/IsIconic(hwnd) != 0) { FensterOs/ShowWindow(hwnd; 1). }   ## SW_SHOWNORMAL
+                FensterStelleAuf(z; hwnd; &l).
+                wenn l/maximiert ∧ z/sichtbar ∧ ¬z/feste_größe { FensterOs/ShowWindow(hwnd; 3). }
+            }
+        }
+    }
+
+    FensterOsLage || (z | *FensterZustand) -> Fensterlage
+    {
+        weiche FensterOsHwnd(z)
+        {
+            /Nichts      => { ergo {}. }
+            /Etwas(hwnd) =>
+            {
+                ## WINDOWPLACEMENT: Länge, Merkmale, showCmd, zwei Punkte, dann das Rechteck; im Vollbild das von vorher
+                p | [11]N32 = {}.
+                p[0] = 44.
+                wenn z/vollbild { p = z/lage. }
+                sonst wenn FensterRahmen/GetWindowPlacement(hwnd; p/daten) == 0 { ergo {}. }
+                r | FensterRechteck = { /links = FensterMitVorzeichen(p[7]); /oben = FensterMitVorzeichen(p[8]); /rechts = FensterMitVorzeichen(p[9]); /unten = FensterMitVorzeichen(p[10]) }.
+                ## Das Rechteck zählt ab der Arbeitsfläche des Bildschirms, nicht ab dem Schreibtisch
+                weiche FensterRahmen/MonitorFromRect(&r; 2)
+                {
+                    /Nichts   => {}
+                    /Etwas(m) =>
+                    {
+                        schirm | [10]G32 = {}.
+                        schirm[0] = 40.
+                        wenn FensterRahmen/GetMonitorInfoW(m; schirm/daten) != 0
+                        {
+                            dx | G32 = schirm[5] - schirm[1].
+                            dy | G32 = schirm[6] - schirm[2].
+                            r = { /links = r/links + dx; /oben = r/oben + dy; /rechts = r/rechts + dx; /unten = r/unten + dy }.
+                        }
+                    }
+                }
+                rahmen | FensterPunkt = FensterRahmenmaß(z; hwnd).
+                außen | FensterPunkt = FensterAußenmaß(z; hwnd; 0; 0).
+                maximiert | Bool = p[2] == 3 ∨ FensterRahmen/IsZoomed(hwnd) != 0.
+                ## WPF_RESTORETOMAXIMIZED
+                wenn FensterRahmen/IsIconic(hwnd) != 0 { maximiert = (p[1] : 2) % 2 == 1. }
+                ergo {
+                    /x = r/links + rahmen/x; /y = r/oben + rahmen/y; /mit_ort = wahr;
+                    /breite = N64(Max(r/rechts - r/links - außen/x; 0)); /höhe = N64(Max(r/unten - r/oben - außen/y; 0));
+                    /skalierung = FensterOsSkalierung(z); /maximiert = maximiert
+                }.
+            }
+        }
+        ergo {}.
+    }
+
+    FensterOsFesteGröße || (z | *FensterZustand)
+    {
+        ## Im Vollbild gibt es keinen Rahmen; danach bekommt das Fenster den neuen
+        wenn z/vollbild { ergo. }
+        weiche FensterOsHwnd(z)
+        {
+            /Nichts      => {}
+            /Etwas(hwnd) =>
+            {
+                breite | N64 = z/breite.
+                höhe | N64 = z/höhe.
+                ## Die beiden Bits sind entweder da oder nicht (327680)
+                stil | N64 = FensterRahmen/GetWindowLongPtrW(hwnd; -16).
+                wenn z/feste_größe { stil -= 327680. } sonst { stil += 327680. }
+                FensterRahmen/SetWindowLongPtrW(hwnd; -16; stil).
+                ## dazu SWP_FRAMECHANGED; minimiert bleibt die Größe
+                maß | FensterPunkt = FensterAußenmaß(z; hwnd; breite; höhe).
+                merkmale | N32 = 54.
+                wenn breite == 0 ∨ höhe == 0 { merkmale = 55. }
+                FensterOs/SetWindowPos(hwnd; /Nichts; 0; 0; maß/x; maß/y; merkmale).
+            }
+        }
+    }
+
+    ## Dieselben Bits als Zahl mit Vorzeichen
+    FensterMitVorzeichen || (zahl | N32) -> G32
+    {
+        wenn zahl < 2147483648 { ergo G32(zahl). }
+        ergo G32(G64(zahl) - 4294967296).
+    }
+
     ## Wie groß das Fenster samt Rahmen für eine Fläche von `breite` mal `höhe` ist
     FensterAußenmaß || (z | *FensterZustand; hwnd | [*]N8; breite | N64; höhe | N64) -> FensterPunkt
     {
         r | FensterRechteck = { /rechts = G32(breite); /unten = G32(höhe) }.
-        FensterOs/AdjustWindowRectExForDpi(&r; 13565952; 0; 0; FensterOs/GetDpiForWindow(hwnd)).
+        FensterOs/AdjustWindowRectExForDpi(&r; FensterStil(z); 0; 0; FensterOs/GetDpiForWindow(hwnd)).
         ## Mit eigener Titelleiste beginnt die Fläche am oberen Rand des Fensters
         weiche z/titelleiste { /Etwas(*) => { r/oben = 0. } /Nichts => {} }
         ergo { /x = r/rechts - r/links; /y = r/unten - r/oben }.
@@ -973,12 +1195,12 @@ FensterTaste || (code | N64) -> Taste
         wenn treffer != 1 ∨ z/vollbild { ergo treffer. }   ## HTCLIENT
         p | FensterPunkt = FensterStelle(hwnd; lparam).
         ## Oben fehlt der Rand des Systems; HTTOP ändert dort die Höhe
-        wenn FensterRahmen/IsZoomed(hwnd) == 0
+        wenn ¬z/feste_größe ∧ FensterRahmen/IsZoomed(hwnd) == 0
             ∧ p/y < FensterRahmen/GetSystemMetricsForDpi(33; FensterOs/GetDpiForWindow(hwnd)) { ergo 12. }
         weiche FensterTitelstelle(z; p/x; p/y)
         {
             /Leiste     => { ergo 2. }   ## HTCAPTION
-            /Maximieren => { ergo 9. }   ## HTMAXBUTTON
+            /Maximieren => { wenn ¬z/feste_größe { ergo 9. } }   ## HTMAXBUTTON
             /Inhalt     => {}
         }
         ergo 1.
@@ -1075,14 +1297,14 @@ FensterTaste || (code | N64) -> Taste
                     }
                     z/lage[0] = 44.
                     wenn FensterRahmen/GetWindowPlacement(hwnd; z/lage/daten) == 0 { z/vollbild = unwahr. ergo. }
-                    FensterRahmen/SetWindowLongPtrW(hwnd; -16; stil - 13565952).
+                    FensterRahmen/SetWindowLongPtrW(hwnd; -16; stil - N64(FensterStil(z))).
                     ## SWP_NOZORDER, SWP_NOACTIVATE, SWP_FRAMECHANGED, SWP_NOOWNERZORDER
                     FensterOs/SetWindowPos(hwnd; /Nichts; schirm[1]; schirm[2]; schirm[3] - schirm[1]; schirm[4] - schirm[2]; 564).
                     ergo.
                 }
                 ## Ein maximiertes Fenster gilt noch als maximiert und bekäme seine Größe sonst nicht neu (WS_MAXIMIZE)
                 wenn FensterRahmen/IsZoomed(hwnd) != 0 { stil -= 16777216. }
-                FensterRahmen/SetWindowLongPtrW(hwnd; -16; stil + 13565952).
+                FensterRahmen/SetWindowLongPtrW(hwnd; -16; stil + N64(FensterStil(z))).
                 ## Ein unsichtbares Fenster bliebe sonst nicht unsichtbar (SW_HIDE)
                 wenn ¬z/sichtbar { z/lage[2] = 0. }
                 FensterRahmen/SetWindowPlacement(hwnd; z/lage/daten).
@@ -1205,8 +1427,14 @@ FensterTaste || (code | N64) -> Taste
     {
         v | G64 = lparam % 4294967296.
         wenn v < 0 { v += 4294967296. }
+        taste | Taste = FensterTaste(wparam).
+        ## VK_OEM_1 bis VK_OEM_102: MAPVK_VK_TO_CHAR nennt das Zeichen ohne Umschalt, das oberste Bit steht für Tottasten
+        wenn taste == /Unbekannt ∧ wparam >= 186 ∧ wparam <= 226
+        {
+            taste = FensterSatzzeichen(FensterOs/MapVirtualKeyW(N32(wparam); 2) % 2147483648).
+        }
         ergo {
-            /taste = FensterTaste(wparam);
+            /taste = taste;
             /umschalt = FensterOs/GetKeyState(16) < 0;
             /strg = FensterOs/GetKeyState(17) < 0;
             /alt = FensterOs/GetKeyState(18) < 0;
@@ -1717,4 +1945,9 @@ sonst
     FensterOsMaximieren || (z | *FensterZustand) {}
     FensterOsWiederherstellen || (z | *FensterZustand) {}
     FensterOsIstMaximiert || (z | *FensterZustand) -> Bool { ergo unwahr. }
+    FensterOsFarbschema || (z | *FensterZustand; schema | Farbschema) {}
+    FensterOsMaterial || (z | *FensterZustand; material | Fenstermaterial) -> Fehler { ergo /NichtUnterstützt. }
+    FensterOsFesteGröße || (z | *FensterZustand) {}
+    FensterOsLage || (z | *FensterZustand) -> Fensterlage { ergo {}. }
+    FensterOsSetzeLage || (z | *FensterZustand; lage | Fensterlage) {}
 }

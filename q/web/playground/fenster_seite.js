@@ -27,6 +27,7 @@ class Seitenfenster {
     #skalierung = 1;
     #knöpfe = 0;
     #bild = null;
+    #belegung = new Map(); // Lage → Zeichen ohne Umschalt
     #tabFrei = false; // nach Escape verlässt Tab das Fenster, wie im Editor
     #einfügen = null; // Strg+V, das noch auf seinen Text wartet
     #beobachter = null;
@@ -245,13 +246,18 @@ class Seitenfenster {
     }
 
     #taste(e, gedrückt) {
-        const nummer = tastennummer(e);
+        // Was eine Taste ohne Umschalt schreibt, sagen manche Browser; sonst merkt es sich die Seite beim Tippen
+        if ([...e.key].length === 1 && !e.shiftKey && !e.altKey) this.#belegung.set(e.code, e.key);
+        const nummer = tastennummer(e, this.#belegung);
         this.#melde(gedrückt ? EREIGNIS.TASTE_GEDRÜCKT : EREIGNIS.TASTE_LOSGELASSEN, nummer, e.shiftKey ? 1 : 0,
             e.ctrlKey || e.metaKey ? 1 : 0, e.altKey ? 1 : 0, e.repeat ? 1 : 0);
     }
 
     #tastaturAnschließen() {
         const t = this.#eingabe;
+        navigator.keyboard?.getLayoutMap?.().then((karte) => {
+            for (const [lage, zeichen] of karte) this.#belegung.set(lage, zeichen);
+        }, () => {});
         const schreiben = () => {
             for (const zeichen of t.value) {
                 const nummer = zeichen.codePointAt(0);
@@ -382,6 +388,12 @@ export class Fensterseite {
             case 'vollbild':
                 f?.vollbild(n.an);
                 break;
+            case 'adresse': {
+                // Das Programm hat sie schon geprüft (std/schreibtisch); ein fremdes Programm muss das nicht getan haben
+                const ziel = URL.parse(n.adresse);
+                if (['https:', 'http:', 'mailto:'].includes(ziel?.protocol)) window.open(ziel.href, '_blank', 'noopener');
+                break;
+            }
             case 'ablage_schreiben':
                 // Verbietet es der Browser, bleibt der Text wenigstens im Programm
                 navigator.clipboard?.writeText(n.text).catch(() => {});

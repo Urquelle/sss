@@ -299,6 +299,26 @@ TastenName || (ui | *Wieland; t | Taste) -> Text
         /Rechts => { ergo ui/Sprache()/taste_rechts. }
         /Hoch => { ergo ui/Sprache()/taste_hoch. }
         /Runter => { ergo ui/Sprache()/taste_runter. }
+        /Komma => { ergo »,«. }
+        /Punkt => { ergo ».«. }
+        /Minus => { ergo »-«. }
+        /Plus => { ergo »+«. }
+        /Gleichheitszeichen => { ergo »=«. }
+        /Strichpunkt => { ergo »;«. }
+        /Apostroph => { ergo »'«. }
+        /Raute => { ergo »#«. }
+        /Kleiner => { ergo »<«. }
+        /Schrägstrich => { ergo »/«. }
+        /Rückstrich => { ergo »\\«. }
+        /KlammerAuf => { ergo »[«. }
+        /KlammerZu => { ergo »]«. }
+        /Akut => { ergo »´«. }
+        /Gravis => { ergo »`«. }
+        /Zirkumflex => { ergo »^«. }
+        /Ä => { ergo »Ä«. }
+        /Ö => { ergo »Ö«. }
+        /Ü => { ergo »Ü«. }
+        /Eszett => { ergo »ß«. }
         sonst => { ergo »?«. }
     }
     unerreichbar.
@@ -599,6 +619,8 @@ Fensterstand || schablone
     eigene_titelleiste | Bool.
     ##* Maximiert oder im Vollbild: Der mittlere Knopf stellt wieder her
     maximiert | Bool.
+    ##* Der Benutzer kann die Größe nicht ändern: Den Knopf zum Maximieren gibt es nicht
+    feste_größe | Bool.
 }
 
 ##* Die Teile der Titelleiste eines Einzelbilds

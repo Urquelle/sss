@@ -1049,13 +1049,18 @@ double-click time and wheel lines apply at start and again when the window regai
 
 | Method | Meaning |
 |---|---|
-| `Neu(stil)` | Opens the window and sets everything up. `Anwendungsstil`: `titel`, `breite`, `höhe`, `sichtbar`, `software`, `modus`, `akzent`, `vorgabe`, `mit_schließwunsch`, `mindest_breite` and `mindest_höhe` (in points), `symbol`, `vollbild`, `eigene_titelleiste`. On Windows a visible window draws on the graphics card (D3D12) and falls back to the CPU; an invisible one (`sichtbar = unwahr`) always draws on the CPU |
+| `Neu(stil)` | Opens the window and sets everything up. `Anwendungsstil`: `titel`, `breite`, `höhe`, `sichtbar`, `software`, `modus`, `akzent`, `vorgabe`, `mit_schließwunsch`, `mindest_breite` and `mindest_höhe` (in points), `symbol`, `vollbild`, `eigene_titelleiste`, `lage`, `feste_größe`, `material`. On Windows a visible window draws on the graphics card (D3D12) and falls back to the CPU; an invisible one (`sichtbar = unwahr`) always draws on the CPU |
 | `NächstesEinzelbild()` | Finishes, draws and shows the open frame, sleeps, begins the next. `unwahr` when the user closes the window, after `Beenden` or after `Freigeben` |
 | `Ui()`, `Fenster()` | The core to build in and the window: `app/Fenster()/SetzeTitel(»letter.txt«)`, `SetzeVollbild`, size, clipboard |
 | `Grafikart()` | `/D3D12`, `/Software`, or `/Keine` after `Freigeben` |
 | `LetzterFehler()` | The latest error of drawing, showing or resizing; the application keeps running |
 | `Schließwunsch()` | With `/mit_schließwunsch = wahr` the window stays open when the user wants to close it, and this is `wahr` in that one frame. Ask about unsaved changes, then call `Beenden` |
 | `Beenden()`, `Freigeben()` | Stop after the current frame; release core, graphics and window (a second call does nothing) |
+
+**Remembering the window.** Read `app/Fenster()/Lage()` before `Freigeben`, save it, and pass it as `/lage` next time; see
+[Windows](../window/#remembering-the-window). `/feste_größe = wahr` fixes the size, and `/material = /Mica` replaces the
+background colour with a Windows 11 material when the graphics card draws. The system's own dialogs are in
+`std/schreibtisch.sss`: `Dateidialog(stil; &auswahl; /Etwas(app/Fenster()))`.
 
 **Your own title bar.** With `/eigene_titelleiste = wahr` the program draws the top row of the window with
 `ui/Titelleiste`: icon and title, then whatever you put in the block (a search field, buttons, a menu bar), and the

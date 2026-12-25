@@ -433,7 +433,9 @@
         MakeWindowAssociation | fremd (*DxFabrik; [*]N8; N32) -> G32.
         lücke2 | [6]N64.
         CreateSwapChainForHwnd | fremd (*DxFabrik; *DxSchlange; [*]N8; *DxKettenArt; Option[*N8]; Option[*N8]; *Option[*DxKette]) -> G32.
-        lücke3 | [11]N64.
+        lücke3 | [8]N64.
+        CreateSwapChainForComposition | fremd (*DxFabrik; *DxSchlange; *DxKettenArt; Option[*N8]; *Option[*DxKette]) -> G32.
+        lücke4 | [2]N64.
         EnumWarpAdapter | fremd (*DxFabrik; *DxGuid; *Option[*DxAdapter]) -> G32.
     }
 
@@ -450,6 +452,34 @@
         ResizeBuffers | fremd (*DxKette; N32; N32; N32; G32; N32) -> G32.
         lücke3 | [22]N64.
         GetCurrentBackBufferIndex | fremd (*DxKette) -> N32.
+    }
+
+    ## Damit liegt eine Kette mit Deckkraft über dem Fenster. dcomp.h gibt es nur für C++, dort vergleicht sie keine Prüfung
+    ## C++: IDCompositionDevice, IDCompositionTarget, IDCompositionVisual
+    DxAufbau || schablone { tabelle | *DxAufbauTabelle. }
+    DxAufbauTabelle || schablone
+    {
+        lücke0 | [2]N64.
+        Release | fremd (*DxAufbau) -> N32.
+        Commit | fremd (*DxAufbau) -> G32.
+        lücke1 | [2]N64.
+        CreateTargetForHwnd | fremd (*DxAufbau; [*]N8; G32; *Option[*DxAufbauziel]) -> G32.
+        CreateVisual | fremd (*DxAufbau; *Option[*DxAufbaubild]) -> G32.
+    }
+    DxAufbauziel || schablone { tabelle | *DxAufbauzielTabelle. }
+    DxAufbauzielTabelle || schablone
+    {
+        lücke0 | [2]N64.
+        Release | fremd (*DxAufbauziel) -> N32.
+        SetRoot | fremd (*DxAufbauziel; Option[*DxAufbaubild]) -> G32.
+    }
+    DxAufbaubild || schablone { tabelle | *DxAufbaubildTabelle. }
+    DxAufbaubildTabelle || schablone
+    {
+        lücke0 | [2]N64.
+        Release | fremd (*DxAufbaubild) -> N32.
+        lücke1 | [12]N64.
+        SetContent | fremd (*DxAufbaubild; Option[*DxKette]) -> G32.
     }
 
     ## C: IDXGIAdapter
@@ -491,6 +521,7 @@
     DxGerätBauen    || typ = fremd (Option[*DxAdapter]; G32; *DxGuid; *Option[*DxGerät]) -> G32.
     DxPrüfschichtBauen || typ = fremd (*DxGuid; *Option[*DxDebug]) -> G32.
     DxFabrikBauen   || typ = fremd (N32; *DxGuid; *Option[*DxFabrik]) -> G32.
+    DxAufbauBauen   || typ = fremd (Option[*N8]; *DxGuid; *Option[*DxAufbau]) -> G32.
     DxÜbersetze     || typ = fremd ([*]N8; N64; Option[*N8]; Option[*N8]; Option[*N8]; [*]N8; [*]N8; N32; N32;
                                     *Option[*DxBlob]; *Option[*DxBlob]) -> G32.
 
@@ -500,6 +531,7 @@
         SucheGerätBauen       || (modul | *N8; name | [*]N8) -> Option[DxGerätBauen] = »GetProcAddress«.
         SuchePrüfschichtBauen || (modul | *N8; name | [*]N8) -> Option[DxPrüfschichtBauen] = »GetProcAddress«.
         SucheFabrikBauen      || (modul | *N8; name | [*]N8) -> Option[DxFabrikBauen] = »GetProcAddress«.
+        SucheAufbauBauen      || (modul | *N8; name | [*]N8) -> Option[DxAufbauBauen] = »GetProcAddress«.
         SucheÜbersetze        || (modul | *N8; name | [*]N8) -> Option[DxÜbersetze] = »GetProcAddress«.
         NeuesEreignis         || (schutz | Option[*N8]; selbst_zurück | G32; gesetzt | G32; name | Option[*N8]) -> Option[[*]N8] = »CreateEventA«.
         Warte                 || (kennung | [*]N8; frist | N32) -> N32 = »WaitForSingleObject«.
@@ -559,6 +591,12 @@
     {
         g | DxGuid = { /a = 876906679; /b = 26694; /c = 18251 }.
         g/d[0] = 185. g/d[1] = 137. g/d[2] = 240. g/d[3] = 39. g/d[4] = 68. g/d[5] = 130. g/d[6] = 69. g/d[7] = 224.
+        ergo g.
+    }
+    DxKennungAufbau || () -> DxGuid
+    {
+        g | DxGuid = { /a = 3279857978; /b = 59306; /c = 17677 }.
+        g/d[0] = 177. g/d[1] = 111. g/d[2] = 151. g/d[3] = 70. g/d[4] = 203. g/d[5] = 4. g/d[6] = 7. g/d[7] = 243.
         ergo g.
     }
     DxKennungGerät || () -> DxGuid

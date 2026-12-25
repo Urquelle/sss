@@ -127,6 +127,15 @@ KürzelPrüfen || (ui | *Wieland)
     Drücke(ui; /Rücktaste).
     ReglerBild(ui; &w).
     annahme(w/kürzel/taste == /Unbekannt ∧ w/k_geändert ∧ ¬z/aufnahme).
+    ## Satzzeichen gehen mit Strg, ihr Name ist das Zeichen
+    KlickAuf(ui; feld).
+    ReglerBild(ui; &w).
+    ReglerBild(ui; &w).
+    Drücke(ui; /Komma; wahr).
+    ReglerBild(ui; &w).
+    annahme(w/kürzel/taste == /Komma ∧ w/kürzel/strg).
+    mit ui/Einzelbild(BREITE; HÖHE; 1,0; 0,016) { annahme(ui/KürzelText(w/kürzel) == »Strg+,«). }
+    annahme(TastenName(ui; /KlammerAuf) == »[« ∧ TastenName(ui; /Rückstrich) == »\\« ∧ TastenName(ui; /Ü) == »Ü«).
     annahme(TastenName(ui; /Eingabe) == »Eingabe« ∧ TastenName(ui; /Ziffer7) == »7« ∧ TastenName(ui; /BildAb) == »Bild ab«).
 }
 

@@ -41,7 +41,7 @@
 
 | Form | Module |
 |---|---|
-| `#import "std/….sss".` | `kern`, `speicher`, `sammlung/*` (außer `algorithmen`), `text`, `ea`, `datei`, `pfad`, `zeit`, `datum`, `zeitplan`, `prüf`, `zlib`, `c`, `fenster`, `mathe/rechteck`, `grafik/*`, `wieland`, `ersteller_statistik` |
+| `#import "std/….sss".` | `kern`, `speicher`, `sammlung/*` (außer `algorithmen`), `text`, `ea`, `datei`, `pfad`, `zeit`, `datum`, `zeitplan`, `prüf`, `zlib`, `c`, `fenster`, `schreibtisch`, `mathe/rechteck`, `grafik/*`, `wieland`, `ersteller_statistik` |
 | `Name \|\| #import "std/….sss".` | `Mathe` (`mathe`), `Json` (`json`), `Regex` (`regex`), `Z` (`zufall`), `Atomar` (`atomar`), `Selbst` (`selbst`), `Parallel` (`parallel`), `Algorithmen` (`sammlung/algorithmen`), `Diff` (`diff`), `Syntax` (`syntax`), `Ersteller` (`ersteller`), `System` (`system`) |
 
 Ein Name steht dort, wo ein Modul allgemeine Wörter belegt (`Sin`, `E`, `Laden`, `Ereignis`) oder ein abgegrenztes Fachgebiet ist. Grundbausteine und Oberflächen bleiben kurz.
@@ -236,7 +236,24 @@ X11: `libX11.so.6` wird zur Laufzeit geladen (`dlopen`), damit Bauen und Starten
   - `Fenster/Systemwerte() -> Systemwerte` (`sss-h38z.10`): `doppelklick` in Sekunden, `radzeilen` (negativ: eine Seite), `textfaktor`, `hoher_kontrast`; was ein System nicht verrät, bleibt bei den Vorgaben von Windows. Win32: `GetDoubleClickTime`, `SPI_GETWHEELSCROLLLINES`, `TextScaleFactor` in der Registry, `SPI_GETHIGHCONTRAST`. X11: `gtk-double-click-time` und ein Themenname mit »HighContrast«.
   - `f/SetzeTitel(titel) -> Fehler`, `f/SetzeSymbol(&bild) -> Fehler` (bis 256 × 256), `f/SetzeMindestgröße(breite; höhe)`, `f/SetzeVollbild(an)`, `f/IstVollbild() -> Bool` (`sss-h38z.10`). Win32: `WM_SETICON`, `WM_GETMINMAXINFO`, Fenster ohne Rahmen über den nächsten Bildschirm. X11: `_NET_WM_NAME`, `_NET_WM_ICON`, `WM_NORMAL_HINTS`, `_NET_WM_STATE_FULLSCREEN`.
   - **Eigene Titelleiste (`sss-mhz4.9`, nur Win32):** `f/SetzeTitelleiste(anbieter | Option[*dyn Titelleistenanbieter]) -> Fehler`, sonst `NichtUnterstützt`. Der Anbieter beantwortet `TitelstelleBei(x; y)` mit `/Inhalt`, `/Leiste` oder `/Maximieren`. Der Fensterstil bleibt, darum bleiben Schatten, Rand und Andocken: `WM_NCCALCSIZE` gibt nur den oberen Rand der Fläche dazu, `WM_NCHITTEST` meldet `HTCAPTION`, `HTMAXBUTTON` (Anordnungen von Windows 11) und oben `HTTOP`. Klicks auf `/Maximieren` kommen als `MausTaste`. Maximiert bleiben an der Kante einer versteckten Taskleiste zwei Pixel frei, sonst käme sie nicht mehr hervor.
-  - `f/Minimieren()`, `f/Maximieren()`, `f/Wiederherstellen()`, `f/IstMaximiert() -> Bool` (nur Win32, nur sichtbare Fenster), `f/BitteSchließen()` (überall, wie das Kreuz des Systems).
+  - `f/Minimieren()`, `f/Maximieren()`, `f/Wiederherstellen()`, `f/IstMaximiert() -> Bool` (Win32 und X11, nur sichtbare Fenster), `f/BitteSchließen()` (überall, wie das Kreuz des Systems).
+  - **Lage, Material, Satzzeichen (`sss-ntkx.3`):** `f/Lage() -> Fensterlage`, `f/SetzeLage(lage)`, `f/SetzeOrt(x; y)`, `f/SetzeGröße(breite; höhe)`, `f/SetzeFesteGröße(an)`, `f/SetzeMaterial(material) -> Fehler`, `f/SetzeFarbschema(schema)`, dazu `lage` in `Öffnen`. Festlegungen:
+    - Die Stelle meint die Ecke der Fensterfläche, nicht des Rahmens, in Pixeln des Schreibtischs. `Lage` liefert im maximierten Zustand und im Vollbild, wohin das Fenster zurückkehrt. Breite und Höhe gelten für `lage/skalierung` und werden auf einem anderen Bildschirm umgerechnet.
+    - Liegt der obere Rand auf keinem Bildschirm, gilt nur die Größe (`MonitorFromRect`, X11: `XDisplayWidth`). `lage` steht in `Öffnen`, damit das Fenster nicht erst woanders erscheint.
+    - Win32 rechnet das Rechteck aus `GetWindowPlacement` von der Arbeitsfläche auf den Schreibtisch um. X11 setzt in `WM_NORMAL_HINTS` den Anker `StaticGravity` und merkt sich die Lage nach jedem Stapel Ereignisse, solange `_NET_WM_STATE` weder maximiert noch Vollbild meldet.
+    - Ein Material braucht eine Schwappkette mit Deckkraft. Die legt `D3D12Grafikeinheit/ErstelleOberfläche` über DirectComposition an, wenn das Fenster schon ein Material hat; geht das nicht, nimmt sie es zurück.
+    - Tasten heißen nach dem Zeichen ohne Umschalt. Eine deutsche Tastatur hat `/Ü` und keine `/KlammerAuf`; ein Kürzel wie Strg+[ braucht deshalb eine zweite Taste oder eine Umbelegung.
+
+    | | Windows | X11 | Browser |
+    |---|---|---|---|
+    | Lage lesen und setzen | ja | ja, der Fensterverwalter entscheidet | nur Größe lesen |
+    | feste Größe | ja | ja | die Seite bestimmt die Größe |
+    | maximieren, minimieren | ja | ja, mit EWMH | nein |
+    | Material | Windows 11 ab 22H2, mit D3D12 | nein | nein |
+    | Farbschema der Titelleiste | ja | nein | nein |
+    | Satzzeichen als Tasten | ja | ja | ja; bei gedrücktem Umschalt nach der gelernten Belegung |
+    | `Dateidialog` (7.3.1) | ja | `zenity` oder `kdialog` | nein, Dateien aufs Fenster ziehen |
+    | `ÖffneAdresse` (7.3.1) | ja | `xdg-open` | ja, neuer Tab |
   - Prüfung: `t/stdlib/fenster.sss` (Win32 mit `SendMessageW` für `WM_DPICHANGED`, das `PostMessage` das System verwirft; X11 gegen Xvfb, die Zwischenablage zusätzlich von Hand gegen `xclip`).
 - `Oberflächenkennung`:
   ```sss
@@ -248,6 +265,13 @@ X11: `libX11.so.6` wird zur Laufzeit geladen (`dlopen`), damit Bauen und Starten
       Web   | { fenster | N64. }.
   }
   ```
+
+### 7.3.1 Schreibtisch (`std/schreibtisch.sss`, `schreibtisch_system.sss`)
+
+**Umgesetzt (`sss-ntkx.3`).** Ein eigenes Modul, damit Programme mit Fenster die Dialoge nicht mitladen.
+- `Dateidialog(stil; &auswahl; fenster) -> Fehler` wartet, bis der Benutzer fertig ist. `Dateidialogstil`: `art` (`/Öffnen`, `/Mehrere`, `/Speichern`, `/Ordner`), `titel`, `filter` (`Dateifilter` mit `name` und `endungen` wie »png;jpg«), `name`, `ordner`. Ein Abbruch ist kein Fehler: `auswahl/Anzahl()` ist dann 0.
+- Win32: `IFileOpenDialog` und `IFileSaveDialog`. Alles außer `Show` steht in `SchreibtischBauen`, so prüft `t/stdlib/schreibtisch.sss` die Dialoge, ohne sie zu zeigen; `t/d3d12_layout.inc` vergleicht die Tabellen mit dem SDK. Linux: eine Befehlszeile für `zenity` oder `kdialog`, alle Texte in einfachen Anführungszeichen.
+- `ÖffneAdresse(adresse) -> Fehler` nimmt nur, was `IstUnbedenklich` durchlässt: `https:`, `http:` mit Rechner und `mailto:`, ohne Leer-, Steuer- und Anführungszeichen, höchstens 2048 Bytes. `file:` und Programmpfade starteten sonst über `ShellExecuteW` Programme.
 
 ### 7.4 `Grafikeinheit` (`std/grafik/einheit.sss`)
 

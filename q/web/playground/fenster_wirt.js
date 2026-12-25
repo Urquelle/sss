@@ -6,7 +6,7 @@
 // Zur Seite:  { was: 'öffnen', fenster, titel, breite, höhe } · { was: 'schließen', fenster }
 //             { was: 'bild', fenster, breite, höhe, pixel }   · { was: 'zeiger', fenster, form }
 //             { was: 'titel', fenster, titel } · { was: 'symbol', fenster, breite, höhe, pixel }
-//             { was: 'vollbild', fenster, an }
+//             { was: 'vollbild', fenster, an } · { was: 'adresse', adresse }
 //             { was: 'ablage_schreiben', text } · { was: 'ablage_lesen' }
 // Von dort:   { was: 'offen', fenster, breite, höhe, skalierung } · { was: 'gezeigt', fenster }
 //             { was: 'ereignis', fenster, werte: [EREIGNIS.…, …] }
@@ -37,7 +37,7 @@ const FUNKTIONEN = new Set([
     'fenster_zeigen', 'fenster_zeiger', 'abholen', 'warten', 'schlafen', 'ereignis', 'zwischenablage_lesen',
     'zwischenablage_holen', 'zwischenablage_schreiben', 'farbschema', 'reduzierte_bewegung', 'ortsversatz',
     'ablage_name', 'ablage_groesse', 'ablage_holen', 'textfaktor', 'hoher_kontrast', 'fenster_titel', 'fenster_symbol',
-    'fenster_vollbild',
+    'fenster_vollbild', 'adresse_oeffnen',
 ]);
 
 const ABGABE_ABSTAND = 4; // ms: so lange darf ein Programm Ereignisse abfragen, ohne dass die Seite drankommt
@@ -157,6 +157,9 @@ export class FensterWirt {
             }
             case 'fenster_vollbild':
                 this.#anSeite(zahl(0), { was: 'vollbild', an: zahl(1) !== 0 });
+                return 0;
+            case 'adresse_oeffnen':
+                this.#sende?.({ was: 'adresse', adresse: new TextDecoder().decode(bytes(0, 1).slice()) });
                 return 0;
             default:
                 throw new Error(`»browser« hat keine Routine »${name}«`);
@@ -321,8 +324,10 @@ const ZIFFERNBLOCK = {
 };
 
 // Die virtuelle Tastennummer von Windows zu einem Tastenereignis des Browsers, 0 für unbekannte Tasten. Buchstaben
-// folgen der Beschriftung (`key`), nur bei Schriften ohne lateinische Buchstaben der Lage (`code`).
-export function tastennummer({ key, code = '' }) {
+// folgen der Beschriftung (`key`), nur bei Schriften ohne lateinische Buchstaben der Lage (`code`). Satzzeichen und
+// Umlaute sind 65536 + das Zeichen, das die Taste ohne Umschalt schreibt; mit Umschalt oder AltGr weiß das nur
+// `belegung` (Lage → Zeichen, etwa aus `navigator.keyboard.getLayoutMap`).
+export function tastennummer({ key, code = '', shiftKey = false, altKey = false }, belegung = null) {
     if (ZIFFERNBLOCK[code]) return ZIFFERNBLOCK[code];
     if (/^Numpad\d$/.test(code) && /^\d$/.test(key)) return 96 + Number(key);
     if (code === 'NumpadDecimal' && /^[.,]$/.test(key)) return 110;
@@ -331,5 +336,7 @@ export function tastennummer({ key, code = '' }) {
     if (funktion && Number(funktion[1]) >= 1 && Number(funktion[1]) <= 12) return 111 + Number(funktion[1]);
     if (/^[a-z]$/i.test(key)) return key.toUpperCase().charCodeAt(0);
     const lage = /^(?:Digit|Key)([0-9A-Z])$/.exec(code);
-    return lage ? lage[1].charCodeAt(0) : 0;
+    if (lage) return lage[1].charCodeAt(0);
+    const schlicht = !shiftKey && !altKey && [...key].length === 1 ? key : belegung?.get(code);
+    return schlicht && [...schlicht].length === 1 && !code.startsWith('Numpad') ? 65536 + schlicht.codePointAt(0) : 0;
 }

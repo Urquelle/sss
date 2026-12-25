@@ -22,8 +22,18 @@ Das Format orientiert sich an [Keep a Changelog](https://keepachangelog.com/de/1
   - **Fremde Dateien:** Abgeschnittenes und Kaputtes ergibt einen Fehler und kein halbes Bild. Ein gefälschter Kopf mit riesigen Maßen belegt keinen Speicher.
   - **`std/zlib.sss`:** Packen, Entpacken, `Crc32` und `Adler32`, auch einzeln zu gebrauchen.
   - **Nicht dabei:** JPEG schreiben, die Drehung aus Exif, Farbprofile.
+- **Fenster und Tasten (`sss-ntkx.3`):** Beispiel `d/beispiel_schreibtisch.sss`, in der Galerie die Seite »Fenster«.
+  - **Lage merken:** `f/Lage()` liefert Stelle, Größe und ob das Fenster maximiert ist, auch aus dem Vollbild heraus. `Fenster/Öffnen(…; lage)`, `f/SetzeLage`, `SetzeOrt` und `SetzeGröße` stellen es wieder so; `AlsZeile` und `AusZeile` speichern es. Eine Stelle auf einem abgezogenen Bildschirm gilt nicht. Windows und X11.
+  - **Feste Größe:** `f/SetzeFesteGröße(wahr)`, in Wieland `Anwendungsstil/feste_größe`.
+  - **`std/schreibtisch.sss`:** `Dateidialog(stil; &auswahl; fenster)` zeigt den Dialog des Systems zum Öffnen, Speichern oder für einen Ordner (Windows, unter Linux über `zenity` oder `kdialog`). `ÖffneAdresse(adresse)` öffnet Browser oder Mailprogramm und nimmt nur `https`, `http` und `mailto`.
+  - **Materialien von Windows 11:** `f/SetzeMaterial(/Mica)`, `/MicaRegister` oder `/Acryl`, in Wieland `Anwendungsstil/material`. Nur mit D3D12.
+  - **Satzzeichen als Tasten:** `Taste` kennt `/Komma`, `/Punkt`, `/Minus`, `/Plus`, `/KlammerAuf`, `/Ü`, `/Eszett` und weitere, auf jedem System nach der Belegung. Kürzel wie Strg+, lassen sich damit belegen, aufnehmen und anzeigen.
+  - **X11:** `Maximieren`, `Minimieren`, `Wiederherstellen` und `IstMaximiert` wirken jetzt auch dort.
 
 ### Geändert
+- **Umlaute und Satzzeichen sind nicht mehr `/Unbekannt` (`sss-ntkx.3`):** `TasteGedrückt` nennt sie beim Namen. Wer `/Unbekannt` als »Umlaut« deutete, muss das anpassen.
+- **`Fenster/Öffnen`:** Vor `wirt` steht jetzt `lage`. Wer einen eigenen Speicherwirt übergibt, setzt `/Nichts` davor.
+- **Wieland:** Titelleiste und Rahmen des Systems folgen unter Windows dem hellen oder dunklen Modus der Palette.
 - **Verbunde zurückgeben geht nativ schneller (`sss-h3rr`, x86-64-Backend):** Schablonen, Varianten mit Nutzdaten, feste Felder und Texte bis 128 Bytes schreibt eine Routine gleich in den Platz des Aufrufers, auch über Routinenwerte und `*dyn`. Eine Schleife mit `Vek3`-Rechnung läuft etwa doppelt so schnell, kleine Schablonen und `Option` etwa 1,3-mal, `Mat4` etwa 1,2-mal. Größere Verbunde und mehrere Rückgaben gehen weiter über die Arena. Beispiel `d/beispiel_verbund_rueckgabe.sss`.
 
 ## [0.61.0] - 2026-12-25

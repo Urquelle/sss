@@ -523,6 +523,100 @@ PrüfeUriListe || ()
         Leeren(f).
     }
 
+    ##* Stelle und Größe lesen, setzen und beim Öffnen vorgeben; feste Größe
+    PrüfeLage || (hwnd | [*]N8; f | *Fenster)
+    {
+        faktor | D32 = f/Skalierung().
+        f/SetzeLage({ /x = 120; /y = 90; /mit_ort = wahr; /breite = 500; /höhe = 260; /skalierung = faktor }).
+        l | Fensterlage = f/Lage().
+        PrüfeWahr(l/x == 120 ∧ l/y == 90 ∧ l/mit_ort ∧ ¬l/maximiert; »Stelle«).
+        PrüfeWahr(l/breite == 500 ∧ l/höhe == 260 ∧ l/skalierung == faktor; »Größe«).
+        ecke | FensterPunkt = {}.
+        Prüfer/ClientToScreen(hwnd; &ecke).
+        PrüfeWahr(ecke/x == 120 ∧ ecke/y == 90; »die Stelle meint die Fläche«).
+        breite; höhe |= f/Größe().
+        PrüfeWahr(breite == 500 ∧ höhe == 260).
+
+        f/SetzeOrt(200; 150).
+        l = f/Lage().
+        PrüfeWahr(l/x == 200 ∧ l/y == 150 ∧ l/breite == 500 ∧ l/höhe == 260; »nur verschoben«).
+        f/SetzeGröße(440; 280).
+        l = f/Lage().
+        PrüfeWahr(l/x == 200 ∧ l/y == 150 ∧ l/breite == 440 ∧ l/höhe == 280; »nur Größe«).
+        ## Auf keinem Bildschirm: Die Stelle bleibt, die Größe gilt
+        f/SetzeLage({ /x = 500000; /y = 90; /mit_ort = wahr; /breite = 450; /höhe = 260 }).
+        l = f/Lage().
+        PrüfeWahr(l/x == 200 ∧ l/y == 150 ∧ l/breite == 450 ∧ l/höhe == 260; »abgezogener Bildschirm«).
+        ## Für doppelt so feine Bildschirme gemerkt
+        f/SetzeLage({ /breite = 900; /höhe = 520; /skalierung = faktor * 2,0 }).
+        l = f/Lage().
+        PrüfeWahr(l/breite == 450 ∧ l/höhe == 260; »umgerechnet«).
+        f/SetzeLage({}).
+        PrüfeWahr(f/Lage()/breite == 450; »leere Lage«).
+
+        ## Im Vollbild gilt die Lage von vorher
+        f/SetzeVollbild(wahr).
+        l = f/Lage().
+        PrüfeWahr(l/x == 200 ∧ l/y == 150 ∧ l/breite == 450 ∧ l/höhe == 260 ∧ ¬l/maximiert; »Lage im Vollbild«).
+        f/SetzeVollbild(unwahr).
+
+        ## WS_THICKFRAME und WS_MAXIMIZEBOX
+        PrüfeWahr(¬f/HatFesteGröße()).
+        f/SetzeFesteGröße(wahr).
+        PrüfeWahr(f/HatFesteGröße()).
+        stil | N64 = Prüfer/GetWindowLongPtrW(hwnd; -16).
+        PrüfeWahr((stil : 262144) % 2 == 0 ∧ (stil : 65536) % 2 == 0; »kein Rand zum Ziehen«).
+        l = f/Lage().
+        PrüfeWahr(l/breite == 450 ∧ l/höhe == 260; »feste Größe lässt die Größe«).
+        f/SetzeGröße(460; 270).
+        PrüfeWahr(f/Lage()/breite == 460; »das Programm darf«).
+        f/SetzeVollbild(wahr).
+        f/SetzeVollbild(unwahr).
+        PrüfeWahr(f/Lage()/breite == 460 ∧ f/Lage()/höhe == 270; »nach dem Vollbild«).
+        f/SetzeFesteGröße(unwahr).
+        stil = Prüfer/GetWindowLongPtrW(hwnd; -16).
+        PrüfeWahr((stil : 262144) % 2 == 1 ∧ (stil : 65536) % 2 == 1; »Rand zurück«).
+        PrüfeWahr(f/Lage()/breite == 460 ∧ f/Lage()/höhe == 270).
+        PrüfeGleich(Prüfer/IsWindowVisible(hwnd); 0).
+        Leeren(f).
+
+        ## Ein neues Fenster geht dort auf
+        gemerkt | Fensterlage = f/Lage().
+        neu; fehler |= Fenster/Öffnen(»Lage«; 200; 100; /Unsichtbar; /Etwas(gemerkt)).
+        PrüfeWahr(fehler/IstIo()).
+        final neu/Freigeben().
+        l = neu/Lage().
+        PrüfeWahr(l/x == gemerkt/x ∧ l/y == gemerkt/y ∧ l/breite == 460 ∧ l/höhe == 270; »mit Lage geöffnet«).
+        breite; höhe = neu/Größe().
+        PrüfeWahr(breite == 460 ∧ höhe == 270).
+    }
+
+    ## Satzzeichen heißen nach dem Zeichen der Belegung; Komma, Minus und Punkt liegen überall auf denselben Nummern
+    PrüfeSatzzeichen || (hwnd | [*]N8; f | *Fenster)
+    {
+        Leeren(f).
+        nummern | [3]N64 = {}.
+        nummern[0] = 188.
+        nummern[1] = 189.
+        nummern[2] = 190.
+        soll | [3]Taste = {}.
+        soll[0] = /Komma.
+        soll[1] = /Minus.
+        soll[2] = /Punkt.
+        für i | 0..3
+        {
+            Prüfer/PostMessageW(hwnd; 256; nummern[i]; 1).
+            weiche Nächstes(f)
+            {
+                /TasteGedrückt(t) => { PrüfeWahr(t/taste == soll[i]; »Satzzeichen«). }
+                sonst => { Panik(»TasteGedrückt erwartet«). }
+            }
+            Leeren(f).
+        }
+        PrüfeWahr(FensterSatzzeichen(91) == /KlammerAuf ∧ FensterSatzzeichen(252) == /Ü ∧ FensterSatzzeichen(220) == /Ü).
+        PrüfeWahr(FensterSatzzeichen(223) == /Eszett ∧ FensterSatzzeichen(35) == /Raute ∧ FensterSatzzeichen(8364) == /Unbekannt).
+    }
+
     ## Eine Ablage wie vom Explorer: DROPFILES (Stelle, Breitzeichen), die Pfade und am Ende ein leerer.
     ## Ein leerer `zweiter` fehlt, ein leerer `erster` ebenso.
     BaueAblage || (erster | Text; zweiter | Text; x | G32; y | G32) -> N64
@@ -697,6 +791,8 @@ PrüfeUriListe || ()
                 PrüfeFenster(hwnd; &f).
                 PrüfeErweiterungen(hwnd; &f).
                 PrüfeFensterwerte(hwnd; &f).
+                PrüfeLage(hwnd; &f).
+                PrüfeSatzzeichen(hwnd; &f).
                 PrüfeAblage(hwnd; &f).
                 PrüfeAnzeige(hwnd; &f).
             }
@@ -980,7 +1076,7 @@ sonst #wenn BETRIEBSSYSTEM == /Linux
         z/p/belege(z/anzeige; G32(frei); 2; &zwei[0]; 1).
         z/p/abwarten(z/anzeige; 0).
         Eingabe(z; 2; frei; 0; 0; 0).
-        ErwarteTaste(f; /Unbekannt; wahr).
+        ErwarteTaste(f; /Ä; wahr).
         ErwarteText(f; 228).
         zwei[0] = 16905728.     ## U+1F600 als XKeysym
         zwei[1] = 16905728.
@@ -997,7 +1093,7 @@ sonst #wenn BETRIEBSSYSTEM == /Linux
         z/p/belege(z/anzeige; G32(frei); 2; &zwei[0]; 1).
         z/p/abwarten(z/anzeige; 0).
         Eingabe(z; 2; frei; 0; 0; 0).
-        ErwarteTaste(f; /Unbekannt; wahr).
+        ErwarteTaste(f; /Akut; wahr).
         nach_tot; davon |= Leeren(f).
         PrüfeGleich(nach_tot; 0).
         TippeTaste(z; 2; 101; 0).
@@ -1468,17 +1564,75 @@ sonst #wenn BETRIEBSSYSTEM == /Linux
         f/SetzeMindestgröße(120; 80).
         merkmale; * |= Eigenschaft(z; s; 40; 0).
         kleinste; * |= Eigenschaft(z; s; 40; 6).
-        PrüfeGleich(merkmale; 16).
+        PrüfeGleich(merkmale; 512 + 16).
         PrüfeGleich(kleinste; 80).
         f/SetzeMindestgröße(0; 0).
         merkmale; * = Eigenschaft(z; s; 40; 0).
-        PrüfeGleich(merkmale; 0).
+        PrüfeGleich(merkmale; 512).
 
         ## Ohne Fensterverwalter geschieht nichts, außer dass das Fenster den Wunsch kennt
         f/SetzeVollbild(wahr).
         PrüfeWahr(f/IstVollbild()).
         f/SetzeVollbild(unwahr).
         PrüfeWahr(¬f/IstVollbild()).
+    }
+
+    ##* Stelle und Größe; ohne Fensterverwalter führt sie der Server selbst aus
+    PrüfeLage || (z | *Ziel; f | *Fenster; s | *X11Sitzung)
+    {
+        faktor | D32 = f/Skalierung().
+        f/SetzeLage({ /x = 60; /y = 40; /mit_ort = wahr; /breite = 320; /höhe = 210; /skalierung = faktor }).
+        z/p/abwarten(z/anzeige; 0).
+        Leeren(f).
+        l | Fensterlage = f/Lage().
+        PrüfeWahr(l/x == 60 ∧ l/y == 40 ∧ l/mit_ort ∧ l/breite == 320 ∧ l/höhe == 210 ∧ ¬l/maximiert; »Lage«).
+        breite; höhe |= f/Größe().
+        PrüfeWahr(breite == 320 ∧ höhe == 210).
+        f/SetzeOrt(500000; 0).
+        z/p/abwarten(z/anzeige; 0).
+        Leeren(f).
+        PrüfeWahr(f/Lage()/x == 60; »neben dem Schreibtisch«).
+
+        ## Den Zustand schreibt sonst der Fensterverwalter; die Lage von vorher bleibt gemerkt
+        worte | [2]N64 = {}.
+        worte[0] = s/stand_breit.
+        worte[1] = s/stand_hoch.
+        zustand | []N8 = ObjektAlsBytes(&worte).
+        s/f/eigenschaft(s/anzeige; z/fenster; s/stand; 4; 32; 0; zustand/daten; 1).
+        PrüfeWahr(¬f/IstMaximiert(); »nur in die Breite«).
+        s/f/eigenschaft(s/anzeige; z/fenster; s/stand; 4; 32; 0; zustand/daten; 2).
+        PrüfeWahr(f/IstMaximiert()).
+        z/p/größe_setzen(z/anzeige; z/fenster; 640; 480).
+        z/p/abwarten(z/anzeige; 0).
+        Leeren(f).
+        l = f/Lage().
+        PrüfeWahr(l/x == 60 ∧ l/breite == 320 ∧ l/höhe == 210 ∧ l/maximiert; »Lage unter dem Maximierten«).
+        s/f/eigenschaft(s/anzeige; z/fenster; s/stand; 4; 32; 0; zustand/daten; 0).
+
+        ## Kleinste gleich größte Größe
+        f/SetzeGröße(300; 200).
+        f/SetzeFesteGröße(wahr).
+        merkmale; * |= Eigenschaft(z; s; 40; 0).
+        PrüfeGleich(merkmale; 512 + 48).
+        größte; * |= Eigenschaft(z; s; 40; 7).
+        PrüfeGleich(größte; 300).
+        f/SetzeGröße(310; 200).
+        größte; * = Eigenschaft(z; s; 40; 7).
+        PrüfeGleich(größte; 310).
+        f/SetzeFesteGröße(unwahr).
+        merkmale; * = Eigenschaft(z; s; 40; 0).
+        PrüfeGleich(merkmale; 512).
+        z/p/abwarten(z/anzeige; 0).
+        Leeren(f).
+
+        neu; fehler |= Fenster/Öffnen(»Lage«; 200; 100; /Unsichtbar; /Etwas(f/Lage())).
+        PrüfeWahr(fehler/IstIo()).
+        l = neu/Lage().
+        PrüfeWahr(l/x == 60 ∧ l/y == 40 ∧ l/breite == 310 ∧ l/höhe == 200; »mit Lage geöffnet«).
+        neu/Freigeben().
+        z/p/größe_setzen(z/anzeige; z/fenster; 400; 300).
+        z/p/abwarten(z/anzeige; 0).
+        Leeren(f).
     }
 
     PrüfeFenster || (z | *Ziel; f | *Fenster)
@@ -1525,6 +1679,7 @@ sonst #wenn BETRIEBSSYSTEM == /Linux
             /Etwas(s) =>
             {
                 PrüfeFensterwerte(z; f; s).
+                PrüfeLage(z; f; s).
                 PrüfeAblageSchweben(z; f; s).
                 PrüfeAblageLegen(z; f; s).
             }
@@ -1670,9 +1825,48 @@ sonst
     }
 }
 
+IstLage || (zeile | Text) -> Bool
+{
+    weiche Fensterlage/AusZeile(zeile)
+    {
+        /Etwas(*) => { ergo wahr. }
+        /Nichts   => { ergo unwahr. }
+    }
+    ergo unwahr.
+}
+
+## Eine gemerkte Lage als Zeile
+PrüfeLagezeile || ()
+{
+    t | Textwirt = Textwirt/Neu().
+    final t/Freigeben().
+    l | Fensterlage = { /x = -1200; /y = 35; /mit_ort = wahr; /breite = 800; /höhe = 600; /skalierung = 1,5; /maximiert = wahr }.
+    PrüfeWahr(l/AlsZeile(&t)/IstIo()).
+    PrüfeGleich(t/AlsText(); »-1200 35 1 800 600 1500 1«).
+    weiche Fensterlage/AusZeile(t/AlsText())
+    {
+        /Nichts   => { Panik(»Lage erwartet«). }
+        /Etwas(g) =>
+        {
+            PrüfeWahr(g/x == -1200 ∧ g/y == 35 ∧ g/mit_ort ∧ g/breite == 800 ∧ g/höhe == 600 ∧ g/skalierung == 1,5 ∧ g/maximiert).
+        }
+    }
+    PrüfeWahr(IstLage(» 1 2 0 3 4 0 0\n«)).
+    falsche | [7]Text = {}.
+    falsche[0] = »«.
+    falsche[1] = »1 2 3«.
+    falsche[2] = »1 2 0 3 4 0 0 9«.
+    falsche[3] = »1 2 0 0 4 0 0«.
+    falsche[4] = »1 2 0 3 -4 0 0«.
+    falsche[5] = »99999999999999 2 0 3 4 0 0«.
+    falsche[6] = »1 2 0 3 vier 0 0«.
+    für i | 0..7 { PrüfeWahr(¬IstLage(falsche[i]); falsche[i]). }
+}
+
 Ausführen || () -> G32
 {
     PrüfeUriListe().
+    PrüfeLagezeile().
     werte | Systemwerte = Fenster/Systemwerte().
     PrüfeWahr(werte/doppelklick >= 0,05 ∧ werte/doppelklick <= 5,0).
     PrüfeWahr(werte/textfaktor >= 1,0 ∧ werte/textfaktor <= 2,25).
@@ -1681,6 +1875,11 @@ Ausführen || () -> G32
     PrüfeWahr(ohne/SetzeTitel(»x«) == /UngültigesArgument).
     ohne/SetzeVollbild(wahr).
     PrüfeWahr(¬ohne/IstVollbild()).
+    ohne/SetzeFarbschema(/Dunkel).
+    PrüfeWahr(ohne/SetzeMaterial(/Mica) == /UngültigesArgument ∧ ohne/Material() == /Ohne).
+    ohne/SetzeFesteGröße(wahr).
+    ohne/SetzeOrt(1; 2).
+    PrüfeWahr(¬ohne/HatFesteGröße() ∧ ohne/Lage()/breite == 0).
     Hauptteil().
     AusgabeZeile(»1618«).
     ergo 0.

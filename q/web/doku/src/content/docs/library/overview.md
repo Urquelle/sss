@@ -42,6 +42,7 @@ for every one of them.
 | `std/grafik/einheit.sss`, `std/grafik/software.sss` | `#import` | `Grafikeinheit`, `Shader`, `Softwaregrafikeinheit` | [Graphics unit](../gpu/) |
 | `std/grafik/zeichner2d.sss` | `#import` | `Zeichner2D`: shapes, sprites, text | [Drawing in 2D](../drawing-2d/) |
 | `std/wieland.sss` | `#import` | Wieland, the immediate-mode GUI: frame, ids and typed state, input and focus, layout, palette and motion (headless core) | [Wieland](../wieland/) |
+| `std/schreibtisch.sss` | `#import` | `Dateidialog`, `ÖffneAdresse`: the system's file dialogs and opening web addresses | [Windows](../window/#file-dialogs-and-addresses) |
 | `std/fenster.sss` | `#import` | `Fenster`, `Ereignis`, `Taste`, showing a `Bild` in a window (Windows, Linux with X11, browser) | [Windows](../window/) |
 | `std/prüf.sss` | `#import` | `PrüfeWahr`, `PrüfeGleich`, `PrüfeNahe`, `PrüfeFehler` for test programs | |
 | `std/ea.sss` | `#import` | `Schreiber`, `Leser`, `PufferSchreiber`, `PufferLeser`, `Konsole`, `StandardEingabe`, `StandardFehler`, `Ausgabe`, `AusgabeZeile`, formatting | [Input and output](../io/), [Formatting](../formatting/) |

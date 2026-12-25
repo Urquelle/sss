@@ -1,0 +1,60 @@
+## Beispielprogramm: std/schreibtisch.sss und die Lage eines Fensters — ohne ein Fenster zu öffnen
+## Aufruf: e/sss d/beispiel_schreibtisch.sss [adresse]
+## Nativ:  e/sss --backend x64 -o e/beispiel_schreibtisch.exe d/beispiel_schreibtisch.sss
+##
+## Zeigt, welche Adressen `ÖffneAdresse` annimmt, und wie sich ein Programm merkt, wo sein Fenster stand. Mit einer Adresse
+## dahinter öffnet es sie. Die Dialoge selbst zeigt die Galerie (`d/beispiel_wieland_galerie.sss`, Seite »Fenster«).
+
+#import "std/kern.sss".
+#import "std/ea.sss".
+#import "std/text.sss".
+#import "std/fenster.sss".
+#import "std/schreibtisch.sss".
+System || #import "std/system.sss".
+
+ADRESSEN | [6]Text = {
+    »https://example.org/suche?q=wieland«;
+    »mailto:post@example.org?subject=Hallo«;
+    »file:///etc/passwd«;
+    »C:\\Windows\\System32\\calc.exe«;
+    »javascript:alert(1)«;
+    »https://example.org/ein Leerzeichen«
+}.
+
+Ausführen || () -> G32
+{
+    argumente | []Text = System/Argumente().
+    wenn argumente/länge > 1
+    {
+        wenn ÖffneAdresse(argumente[1])/IstIo() { AusgabeZeile(»Geöffnet: {}«; argumente[1]). ergo 0. }
+        AusgabeZeile(»Nicht geöffnet: {}«; argumente[1]).
+        ergo 1.
+    }
+
+    für a | ADRESSEN
+    {
+        urteil | Text = »abgelehnt«.
+        wenn IstUnbedenklich(a) { urteil = »in Ordnung«. }
+        AusgabeZeile(»{}: {}«; urteil; a).
+    }
+
+    ## Beim Schließen: `lage = fenster/Lage()`, als Zeile in die Einstellungen
+    lage | Fensterlage = { /x = -1880; /y = 40; /mit_ort = wahr; /breite = 1200; /höhe = 800; /skalierung = 1,5; /maximiert = wahr }.
+    zeile | Textwirt = {}.
+    final zeile/Freigeben().
+    wenn lage/AlsZeile(&zeile)/IstNio() { ergo 1. }
+    AusgabeZeile(»gemerkt: {}«; zeile/AlsText()).
+
+    ## Beim nächsten Start: `Fenster/Öffnen(»Titel«; 960; 640; /Sichtbar; Fensterlage/AusZeile(zeile))`
+    weiche Fensterlage/AusZeile(zeile/AlsText())
+    {
+        /Nichts   => { AusgabeZeile(»keine Lage«). }
+        /Etwas(l) =>
+        {
+            ## Auf einem Bildschirm mit anderer Skalierung bleibt es gleich groß für das Auge
+            breite; höhe |= l/GrößeBei(1,0).
+            AusgabeZeile(»bei 100 %: {} × {} Pixel, maximiert: {}«; breite; höhe; l/maximiert).
+        }
+    }
+    ergo 0.
+}

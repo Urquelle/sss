@@ -28,7 +28,11 @@
 #import "std/text.sss".
 
 ##* Taste nach der Tastaturbelegung: `/Z` ist die mit Z beschriftete Taste. Welches Zeichen eine
-##* Taste schreibt, sagt nur `TextEingabe`; Umlaute und Satzzeichen sind hier `/Unbekannt`.
+##* Taste schreibt, sagt nur `TextEingabe`.
+##*
+##* Satzzeichen heißen nach dem Zeichen, das die Taste ohne Umschalt schreibt. Deshalb hat nicht jede Tastatur jede davon:
+##* Die amerikanische hat `/KlammerAuf` und `/Gleichheitszeichen`, die deutsche statt dessen `/Ü` und `/Akut`, und dort
+##* schreibt AltGr+8 die Klammer. Ein Kürzel wie Strg+[ braucht darum eine Ausweichtaste oder lässt sich vom Benutzer ändern.
 Taste || variante
 {
     Unbekannt.
@@ -41,6 +45,13 @@ Taste || variante
     Pos1. Ende. BildAuf. BildAb.
     Links. Rechts. Hoch. Runter.
     Umschalt. Strg. Alt. Feststell.
+    Komma. Punkt. Minus. Plus. Gleichheitszeichen. Strichpunkt. Apostroph. Raute. Kleiner.
+    Schrägstrich. Rückstrich.
+    ##* Die eckigen Klammern
+    KlammerAuf. KlammerZu.
+    ##* Die Akzente ´, ` und ^, auch als Tottasten
+    Akut. Gravis. Zirkumflex.
+    Ä. Ö. Ü. Eszett.
 }
 
 ##* Knopf der Maus
@@ -231,6 +242,90 @@ Titelleistenanbieter || vertrag
     TitelstelleBei || (*ego; x | G32; y | G32) -> Titelstelle.
 }
 
+##* Was hinter den durchsichtigen Stellen eines Fensters liegt (`Fenster/SetzeMaterial`)
+Fenstermaterial || variante(N8)
+{
+    ##* Nichts: Die Fläche ist deckend
+    Ohne.
+    ##* Das Hintergrundbild des Schreibtischs, stark verwischt und gefärbt; für Hauptfenster
+    Mica.
+    ##* Dasselbe, kräftiger gefärbt; für Fenster mit Registern in der Titelleiste
+    MicaRegister.
+    ##* Was gerade hinter dem Fenster liegt, verwischt; für kleine, kurzlebige Fenster
+    Acryl.
+}
+
+##* Wo ein Fenster steht, wenn es weder maximiert noch minimiert ist noch den Bildschirm füllt, und ob es maximiert ist:
+##* was ein Programm sich beim Schließen merkt (`Fenster/Lage`) und beim nächsten Öffnen wieder angibt. Zum Speichern
+##* gibt es `AlsZeile` und `AusZeile`.
+Fensterlage || schablone
+{
+    ##* Die obere linke Ecke der Fensterfläche auf dem Schreibtisch, in Pixeln; auf einem Bildschirm links vom ersten
+    ##* sind sie negativ
+    x, y          | G32.
+    ##* `unwahr`: Das System sucht den Platz aus (oder verrät ihn nicht)
+    mit_ort       | Bool.
+    ##* Größe der Fensterfläche in Pixeln
+    breite, höhe  | N64.
+    ##* Skalierung des Bildschirms, für die `breite` und `höhe` gelten; auf einem anderen wird umgerechnet. 0: nicht rechnen
+    skalierung    | D32.
+    maximiert     | Bool.
+}
+
+impl Fensterlage
+{
+    ##* Eine Zeile aus Zahlen, etwa für eine Einstellungsdatei; `AusZeile` liest sie
+    AlsZeile || (*ego; ziel | *Textwirt) -> Fehler
+    {
+        ort, voll | G32 = 0.
+        wenn ego/mit_ort { ort = 1. }
+        wenn ego/maximiert { voll = 1. }
+        ergo ziel/FormatiereIn(»{} {} {} {} {} {} {}«; ego/x; ego/y; ort; ego/breite; ego/höhe; G32(ego/skalierung * 1000,0 + 0,5); voll).
+    }
+
+    ##* Liest, was `AlsZeile` schrieb; `/Nichts`, wenn der Text etwas anderes ist oder die Größe keinen Sinn hat
+    AusZeile || (zeile | Text) -> Option[Ego]
+    {
+        zahlen | [7]G64 = {}.
+        nr, i | N64 = 0.
+        solange i < zeile/länge
+        {
+            c | N8 = zeile/daten[i].
+            wenn c == 32 ∨ c == 9 ∨ c == 10 ∨ c == 13 { i += 1. weiter. }
+            negativ | Bool = c == 45.
+            wenn negativ { i += 1. }
+            stellen | N64 = 0.
+            zahl | G64 = 0.
+            solange i < zeile/länge ∧ zeile/daten[i] >= 48 ∧ zeile/daten[i] <= 57
+            {
+                zahl = zahl * 10 + G64(zeile/daten[i]) - 48.
+                i += 1.
+                stellen += 1.
+                wenn stellen > 9 { ergo /Nichts. }
+            }
+            wenn stellen == 0 ∨ nr >= 7 { ergo /Nichts. }
+            wenn negativ { zahl = -zahl. }
+            zahlen[nr] = zahl.
+            nr += 1.
+        }
+        wenn nr != 7 { ergo /Nichts. }
+        seite | G64 = G64(BILD_SEITE_MAX).
+        wenn zahlen[3] < 1 ∨ zahlen[3] > seite ∨ zahlen[4] < 1 ∨ zahlen[4] > seite ∨ zahlen[5] < 0 ∨ zahlen[5] > 100000 { ergo /Nichts. }
+        ergo /Etwas({
+            /x = G32(zahlen[0]); /y = G32(zahlen[1]); /mit_ort = zahlen[2] == 1; /breite = N64(zahlen[3]); /höhe = N64(zahlen[4]);
+            /skalierung = D32(zahlen[5]) : 1000,0; /maximiert = zahlen[6] == 1
+        }).
+    }
+
+    ## Breite und Höhe für einen Bildschirm mit der Skalierung `faktor`
+    GrößeBei || (*ego; faktor | D32) -> (breite | N64; höhe | N64)
+    {
+        wenn ego/skalierung <= 0,0 ∨ faktor <= 0,0 ∨ ego/skalierung == faktor { ergo ego/breite; ego/höhe. }
+        verhältnis | D32 = faktor : ego/skalierung.
+        ergo Begrenze(N64(D32(ego/breite) * verhältnis + 0,5); 1; BILD_SEITE_MAX); Begrenze(N64(D32(ego/höhe) * verhältnis + 0,5); 1; BILD_SEITE_MAX).
+    }
+}
+
 ## Zustand eines Fensters; er liegt fest im Speicher, `Fenster` ist nur der Verweis darauf
 FensterZustand || schablone
 {
@@ -254,6 +349,11 @@ FensterZustand || schablone
     offen       | Bool.
     sichtbar    | Bool.
     vollbild    | Bool.
+    feste_größe | Bool.
+    material    | Fenstermaterial.
+    wunschlage  | Option[Fensterlage].  ## Womit das Fenster aufgehen soll
+    normal      | Fensterlage.    ## X11: zuletzt weder maximiert noch im Vollbild
+    neue_lage   | Bool.           ## X11: Größe oder Stelle hat sich geändert, `normal` noch nicht
     lage        | [11]N32.        ## Windows: Stelle und Größe vor dem Vollbild (WINDOWPLACEMENT)
     symbol      | Option[[*]N8].  ## Windows: HICON, gehört dem Fenster
     mindest_breite, mindest_höhe | N64.  ## 0: ohne Grenze
@@ -278,10 +378,11 @@ Fenster || schablone
 impl Fenster
 {
     ##* Öffnet ein Fenster mit einer Fläche von `breite` mal `höhe` Pixeln; `/Unsichtbar`
-    ##* zeigt es nicht, etwa für Prüfungen.
+    ##* zeigt es nicht, etwa für Prüfungen. Mit `lage` geht es dort auf, wo es zuletzt war (`Lage`); ihre Größe ersetzt dann
+    ##* `breite` und `höhe`. Liegt die Stelle auf keinem Bildschirm mehr, sucht das System eine aus.
     ##* Fehler: `UngültigeGröße`, `UngültigesArgument`, `KeinSpeicher`, `NichtUnterstützt`, `System`
     Öffnen || (titel | Text; breite | N64; höhe | N64; sichtbarkeit | Fenstersichtbarkeit = /Sichtbar;
-               wirt | *dyn Speicherwirt = umgebung/speicherwirt) -> (fenster | Ego = {}; fehler | Fehler = /KeinFehler)
+               lage | Option[Fensterlage] = /Nichts; wirt | *dyn Speicherwirt = umgebung/speicherwirt) -> (fenster | Ego = {}; fehler | Fehler = /KeinFehler)
     {
         wenn umgebung/thread_index != 0 { Panik(»Fenster: nur im Hauptfaden«). }
         leer | Ego = {}.
@@ -305,6 +406,11 @@ impl Fenster
                 z/entsteht = Textwirt/Neu(wirt).
                 z/offen = wahr.
                 z/sichtbar = sichtbarkeit == /Sichtbar.
+                weiche lage
+                {
+                    /Nichts   => {}
+                    /Etwas(l) => { wenn l/breite > 0 ∧ l/höhe > 0 ∧ l/breite <= BILD_SEITE_MAX ∧ l/höhe <= BILD_SEITE_MAX { z/wunschlage = lage. } }
+                }
                 geöffnet | Fehler = FensterOsÖffnen(z; titel; breite; höhe; sichtbarkeit).
                 wenn geöffnet/IstNio()
                 {
@@ -625,6 +731,127 @@ impl Fenster
         }
     }
 
+    ##* Färbt Titelleiste und Rahmen des Systems hell oder dunkel, passend zum Inhalt; `/Unbekannt` ist wie `/Hell`. Nur unter
+    ##* Windows; anderswo geschieht nichts.
+    SetzeFarbschema || (*ego; schema | Farbschema)
+    {
+        weiche ego/zustand { /Etwas(z) => { FensterOsFarbschema(z; schema). } /Nichts => {} }
+    }
+
+    ##* Legt ein Material von Windows 11 hinter das Fenster. Zu sehen ist es, wo das Gezeigte durchsichtig ist, und das geht
+    ##* nur mit einer `D3D12Grafikeinheit`, deren Oberfläche erst nach diesem Aufruf entsteht: Farben sind dort mit ihrer
+    ##* Deckkraft malgenommen. Hell oder dunkel folgt `SetzeFarbschema`. Ohne Fokus oder mit ausgeschalteten
+    ##* Transparenzeffekten nimmt Windows eine deckende Farbe. Fehler: `NichtUnterstützt` (älteres Windows, X11, Browser);
+    ##* dann bleibt alles, wie es war
+    SetzeMaterial || (*ego; material | Fenstermaterial) -> Fehler
+    {
+        weiche ego/zustand
+        {
+            /Nichts   => { ergo /UngültigesArgument. }
+            /Etwas(z) =>
+            {
+                wenn material == z/material { ergo /KeinFehler. }
+                status | Fehler = FensterOsMaterial(z; material).
+                wenn status/IstIo() { z/material = material. }
+                ergo status.
+            }
+        }
+        ergo /KeinFehler.
+    }
+
+    ##* Das Material hinter dem Fenster
+    Material || (*ego) -> Fenstermaterial
+    {
+        weiche ego/zustand
+        {
+            /Nichts   => { ergo /Ohne. }
+            /Etwas(z) => { ergo z/material. }
+        }
+        ergo /Ohne.
+    }
+
+    ##* `wahr`: Der Benutzer kann die Größe nicht ändern und das Fenster nicht maximieren; das Programm kann es weiter mit
+    ##* `SetzeGröße`. Ist es maximiert, bekommt es zuerst seine vorige Größe. Im Browser bestimmt die Seite, wie groß es ist.
+    SetzeFesteGröße || (*ego; an | Bool)
+    {
+        weiche ego/zustand
+        {
+            /Nichts   => {}
+            /Etwas(z) =>
+            {
+                wenn an == z/feste_größe { ergo. }
+                wenn an ∧ z/sichtbar ∧ ¬z/vollbild ∧ FensterOsIstMaximiert(z) { FensterOsWiederherstellen(z). }
+                z/feste_größe = an.
+                FensterOsFesteGröße(z).
+            }
+        }
+    }
+
+    ##* Ob nur das Programm die Größe ändern kann (`SetzeFesteGröße`)
+    HatFesteGröße || (*ego) -> Bool
+    {
+        weiche ego/zustand
+        {
+            /Nichts   => { ergo unwahr. }
+            /Etwas(z) => { ergo z/feste_größe. }
+        }
+        ergo unwahr.
+    }
+
+    ##* Wo das Fenster steht und wie groß es ist, auch solange es maximiert oder minimiert ist oder den Bildschirm füllt:
+    ##* dann die Lage, in die es zurückkehrt. Das merkt sich ein Programm beim Schließen und gibt es beim nächsten Mal
+    ##* `Öffnen` oder `SetzeLage`. Im Browser gibt es keine Stelle (`mit_ort`). Ohne Fenster ist alles 0.
+    Lage || (*ego) -> Fensterlage
+    {
+        weiche ego/zustand
+        {
+            /Nichts   => { ergo {}. }
+            /Etwas(z) => { ergo FensterOsLage(z). }
+        }
+        ergo {}.
+    }
+
+    ##* Stellt das Fenster, wie `lage` es sagt; `GrößeGeändert` folgt gegebenenfalls. Liegt die Stelle auf keinem
+    ##* Bildschirm, bleibt das Fenster, wo es ist, und nur die Größe gilt. Wirkt nicht im Vollbild. Unter X11 entscheidet der
+    ##* Fensterverwalter, und es dauert einen Moment; im Browser geschieht nichts.
+    SetzeLage || (*ego; lage | Fensterlage)
+    {
+        weiche ego/zustand
+        {
+            /Nichts   => {}
+            /Etwas(z) =>
+            {
+                wenn z/vollbild ∨ lage/breite == 0 ∨ lage/höhe == 0 ∨ lage/breite > BILD_SEITE_MAX ∨ lage/höhe > BILD_SEITE_MAX { ergo. }
+                FensterOsSetzeLage(z; lage).
+            }
+        }
+    }
+
+    ##* Verschiebt die obere linke Ecke der Fensterfläche nach (`x`; `y`) auf dem Schreibtisch, sonst wie `SetzeLage`. Ist
+    ##* das Fenster maximiert, bekommt es seine vorige Größe zurück.
+    SetzeOrt || (*ego; x | G32; y | G32)
+    {
+        l | Fensterlage = ego/Lage().
+        l/x = x.
+        l/y = y.
+        l/mit_ort = wahr.
+        l/maximiert = unwahr.
+        ego/SetzeLage(l).
+    }
+
+    ##* Gibt der Fensterfläche `breite` mal `höhe` Pixel, sonst wie `SetzeLage`. Ist das Fenster maximiert, bekommt es
+    ##* seine vorige Stelle zurück.
+    SetzeGröße || (*ego; breite | N64; höhe | N64)
+    {
+        l | Fensterlage = ego/Lage().
+        l/breite = breite.
+        l/höhe = höhe.
+        l/skalierung = 0,0.
+        l/mit_ort = l/maximiert ∧ l/mit_ort.
+        l/maximiert = unwahr.
+        ego/SetzeLage(l).
+    }
+
     ##* Lässt das Fenster den ganzen Bildschirm füllen, ohne Titelleiste, oder stellt die alte Größe wieder her.
     ##* `GrößeGeändert` folgt. Im Browser geht es nur kurz nach einer Eingabe, und Escape beendet es.
     SetzeVollbild || (*ego; an | Bool)
@@ -678,8 +905,8 @@ impl Fenster
         ergo unwahr.
     }
 
-    ##* Legt das Fenster in die Taskleiste. `Minimieren`, `Maximieren` und `Wiederherstellen` wirken nur unter Windows und
-    ##* nur auf sichtbare Fenster; `GrößeGeändert` folgt.
+    ##* Legt das Fenster in die Taskleiste. `Minimieren`, `Maximieren` und `Wiederherstellen` wirken nur auf sichtbare
+    ##* Fenster; `GrößeGeändert` folgt. Unter X11 bitten sie den Fensterverwalter, im Browser geschieht nichts.
     Minimieren || (*ego)
     {
         weiche ego/zustand
@@ -689,13 +916,13 @@ impl Fenster
         }
     }
 
-    ##* Lässt das Fenster den Bildschirm bis auf die Taskleiste füllen
+    ##* Lässt das Fenster den Bildschirm bis auf die Taskleiste füllen; nicht bei fester Größe
     Maximieren || (*ego)
     {
         weiche ego/zustand
         {
             /Nichts   => {}
-            /Etwas(z) => { wenn z/sichtbar ∧ ¬z/vollbild { FensterOsMaximieren(z). } }
+            /Etwas(z) => { wenn z/sichtbar ∧ ¬z/vollbild ∧ ¬z/feste_größe { FensterOsMaximieren(z). } }
         }
     }
 
@@ -709,7 +936,7 @@ impl Fenster
         }
     }
 
-    ##* Ob das Fenster maximiert ist; außer unter Windows immer `unwahr`
+    ##* Ob das Fenster maximiert ist; im Browser immer `unwahr`
     IstMaximiert || (*ego) -> Bool
     {
         weiche ego/zustand

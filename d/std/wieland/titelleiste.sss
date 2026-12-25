@@ -109,6 +109,7 @@ impl MitRahmen für TitelleistenRahmen
             {
                 teile/maximieren = ui/Fensterknopf(ego/kennung; »maximieren«; /Wiederherstellen; t/fenster_wiederherstellen).
             }
+            sonst wenn ui/fensterstand/feste_größe { teile/maximieren = 0. }
             sonst
             {
                 teile/maximieren = ui/Fensterknopf(ego/kennung; »maximieren«; /Maximieren; t/fenster_maximieren).

@@ -1,0 +1,627 @@
+## Interne Hilfsdatei des Schreibtischmoduls: Dialoge und Adressen je Betriebssystem
+
+#import "std/system_gemeinsam.sss".
+
+#wenn BETRIEBSSYSTEM == /Windows
+{
+    ## Die Schnittstellen der Dialoge aus ShObjIdl.h, nur mit den Methoden, die gebraucht werden
+    SchreibtischKennung || schablone ## C: GUID
+    {
+        a    | N32.
+        b, c | N16.
+        d    | [8]N8.
+    }
+
+    ## C: COMDLG_FILTERSPEC
+    SchreibtischTyp || schablone { name, muster | [*]N16. }
+
+    ## C: IShellItem
+    SchreibtischDing || schablone { tabelle | *SchreibtischDingTabelle. }
+    SchreibtischDingTabelle || schablone
+    {
+        lücke0 | [2]N64.
+        Release | fremd (*SchreibtischDing) -> N32.
+        lücke1 | [2]N64.
+        GetDisplayName | fremd (*SchreibtischDing; N32; *Option[[*]N16]) -> G32.
+    }
+
+    ## C: IShellItemArray
+    SchreibtischDinge || schablone { tabelle | *SchreibtischDingeTabelle. }
+    SchreibtischDingeTabelle || schablone
+    {
+        lücke0 | [2]N64.
+        Release | fremd (*SchreibtischDinge) -> N32.
+        lücke1 | [4]N64.
+        GetCount | fremd (*SchreibtischDinge; *N32) -> G32.
+        GetItemAt | fremd (*SchreibtischDinge; N32; *Option[*SchreibtischDing]) -> G32.
+    }
+
+    ## Bis `Close` dasselbe wie IFileSaveDialog
+    ## C: IFileOpenDialog
+    SchreibtischDialog || schablone { tabelle | *SchreibtischDialogTabelle. }
+    SchreibtischDialogTabelle || schablone
+    {
+        lücke0 | [2]N64.
+        Release | fremd (*SchreibtischDialog) -> N32.
+        Show | fremd (*SchreibtischDialog; Option[[*]N8]) -> G32.
+        SetFileTypes | fremd (*SchreibtischDialog; N32; [*]SchreibtischTyp) -> G32.
+        lücke1 | [4]N64.
+        SetOptions | fremd (*SchreibtischDialog; N32) -> G32.
+        GetOptions | fremd (*SchreibtischDialog; *N32) -> G32.
+        lücke2 | [1]N64.
+        SetFolder | fremd (*SchreibtischDialog; *SchreibtischDing) -> G32.
+        GetFolder | fremd (*SchreibtischDialog; *Option[*SchreibtischDing]) -> G32.
+        lücke3 | [1]N64.
+        SetFileName | fremd (*SchreibtischDialog; [*]N16) -> G32.
+        GetFileName | fremd (*SchreibtischDialog; *Option[[*]N16]) -> G32.
+        SetTitle | fremd (*SchreibtischDialog; [*]N16) -> G32.
+        lücke4 | [2]N64.
+        GetResult | fremd (*SchreibtischDialog; *Option[*SchreibtischDing]) -> G32.
+        lücke5 | [1]N64.
+        SetDefaultExtension | fremd (*SchreibtischDialog; [*]N16) -> G32.
+        lücke6 | [4]N64.
+        GetResults | fremd (*SchreibtischDialog; *Option[*SchreibtischDinge]) -> G32.
+    }
+
+    SchreibtischOle || fremd »ole32«
+    {
+        CoInitializeEx   || (leer | Option[[*]N8]; art | N32) -> G32.
+        CoUninitialize   || ().
+        CoCreateInstance || (klasse | *SchreibtischKennung; außen | Option[[*]N8]; ort | N32; art | *SchreibtischKennung;
+                             ziel | *Option[*SchreibtischDialog]) -> G32.
+        CoTaskMemFree    || (block | Option[[*]N16]).
+    }
+
+    SchreibtischSchale || fremd »shell32«
+    {
+        ShellExecuteW               || (hwnd | Option[[*]N8]; tat | [*]N16; datei | [*]N16; argumente | Option[[*]N16]; ordner | Option[[*]N16];
+                                        zeigen | G32) -> N64.
+        SHCreateItemFromParsingName || (pfad | [*]N16; bindung | Option[[*]N8]; art | *SchreibtischKennung; ziel | *Option[*SchreibtischDing]) -> G32.
+    }
+
+    ## Eine Kennung aus ihren Zahlen, wie sie in ShObjIdl.h stehen
+    SchreibtischKennungAus || (a | N32; b | N16; c | N16; d | N64) -> SchreibtischKennung
+    {
+        erg | SchreibtischKennung = { /a = a; /b = b; /c = c }.
+        rest | N64 = d.
+        für i | 0..8
+        {
+            erg/d[7 - i] = N8(rest % 256).
+            rest = rest : 256.
+        }
+        ergo erg.
+    }
+
+    ## `merkmale` mit dem Bit `bit`
+    SchreibtischMit || (merkmale | N32; bit | N32) -> N32
+    {
+        wenn (merkmale : bit) % 2 == 1 { ergo merkmale. }
+        ergo merkmale + bit.
+    }
+
+    ## Ein COM-Aufruf ohne Erfolg
+    SchreibtischNio || (ergebnis | G32) -> Fehler { ergo /System(G64(ergebnis)). }
+
+    ## Legt den Dialog an und stellt alles ein, zeigt ihn aber noch nicht. COM ist schon da
+    SchreibtischBauen || (stil | *Dateidialogstil) -> (dialog | Option[*SchreibtischDialog] = /Nichts; fehler | Fehler = /KeinFehler)
+    {
+        ohne | Option[*SchreibtischDialog] = /Nichts.
+        ## CLSID_FileOpenDialog und IID_IFileOpenDialog oder CLSID_FileSaveDialog und IID_IFileSaveDialog
+        klasse | SchreibtischKennung = SchreibtischKennungAus(3692845724; 59530; 19934; 11934927106483465975).
+        art | SchreibtischKennung = SchreibtischKennungAus(3581702792; 54445; 18280; 13691679087233522016).
+        wenn stil/art == /Speichern
+        {
+            klasse = SchreibtischKennungAus(3233080051; 47649; 18291; 10212531587212831627).
+            art = SchreibtischKennungAus(2226965795; 24542; 19675; 12584376105902635179).
+        }
+        neu | Option[*SchreibtischDialog] = /Nichts.
+        ## CLSCTX_INPROC_SERVER
+        status | G32 = SchreibtischOle/CoCreateInstance(&klasse; /Nichts; 1; &art; &neu).
+        wenn status < 0 { ergo ohne; SchreibtischNio(status). }
+        weiche neu
+        {
+            /Nichts   => { ergo ohne; /NichtUnterstützt. }
+            /Etwas(d) =>
+            {
+                fehler | Fehler = SchreibtischEinstellen(d; stil).
+                wenn fehler/IstNio()
+                {
+                    d/tabelle/Release(d).
+                    ergo ohne; fehler.
+                }
+            }
+        }
+        ergo neu; /KeinFehler.
+    }
+
+    SchreibtischEinstellen || (d | *SchreibtischDialog; stil | *Dateidialogstil) -> Fehler
+    {
+        merkmale | N32 = 0.
+        status | G32 = d/tabelle/GetOptions(d; &merkmale).
+        wenn status < 0 { ergo SchreibtischNio(status). }
+        ## FOS_NOCHANGEDIR, FOS_FORCEFILESYSTEM, FOS_PATHMUSTEXIST gelten immer. Die Vorgaben von Windows kommen dazu:
+        ## beim Öffnen FOS_FILEMUSTEXIST, beim Speichern FOS_OVERWRITEPROMPT und FOS_NOREADONLYRETURN
+        merkmale = SchreibtischMit(merkmale; 8).
+        merkmale = SchreibtischMit(merkmale; 64).
+        merkmale = SchreibtischMit(merkmale; 2048).
+        weiche stil/art
+        {
+            /Öffnen    => {}
+            /Mehrere   => { merkmale = SchreibtischMit(merkmale; 512). }   ## FOS_ALLOWMULTISELECT
+            /Speichern => {}
+            /Ordner    => { merkmale = SchreibtischMit(merkmale; 32). }    ## FOS_PICKFOLDERS
+        }
+        status = d/tabelle/SetOptions(d; merkmale).
+        wenn status < 0 { ergo SchreibtischNio(status). }
+
+        weit | Liste[N16] = {}.
+        final weit/Freigeben().
+        wenn stil/titel/länge > 0
+        {
+            OsWeit(stil/titel; &weit) oder_ergo.
+            d/tabelle/SetTitle(d; weit/Sicht()/daten).
+        }
+        wenn stil/name/länge > 0
+        {
+            OsWeit(stil/name; &weit) oder_ergo.
+            d/tabelle/SetFileName(d; weit/Sicht()/daten).
+        }
+        wenn stil/ordner/länge > 0
+        {
+            OsWeit(stil/ordner; &weit) oder_ergo.
+            ## Shell-Pfade kennen nur den Rückstrich
+            zeichen | []N16 = weit/Sicht().
+            für i | 0..zeichen/länge { wenn zeichen[i] == 47 { zeichen[i] = 92. } }
+            ## IID_IShellItem
+            art | SchreibtischKennung = SchreibtischKennungAus(1132621086; 59160; 17134; 13570931045825739774).
+            ding | Option[*SchreibtischDing] = /Nichts.
+            wenn SchreibtischSchale/SHCreateItemFromParsingName(zeichen/daten; /Nichts; &art; &ding) >= 0
+            {
+                weiche ding
+                {
+                    /Nichts   => {}
+                    /Etwas(o) => { d/tabelle/SetFolder(d; o). o/tabelle/Release(o). }
+                }
+            }
+        }
+        wenn stil/art == /Ordner ∨ stil/filter/länge == 0 { ergo /KeinFehler. }
+        ergo SchreibtischFiltern(d; stil).
+    }
+
+    ## Die Dateitypen und beim Speichern die Endung, die ein Name ohne Endung bekommt
+    SchreibtischFiltern || (d | *SchreibtischDialog; stil | *Dateidialogstil) -> Fehler
+    {
+        weit, alle | Liste[N16] = {}.
+        final weit/Freigeben().
+        final alle/Freigeben().
+        stellen | Liste[N64] = {}.
+        final stellen/Freigeben().
+        muster | Textwirt = {}.
+        final muster/Freigeben().
+        für i | 0..stil/filter/länge
+        {
+            f | Dateifilter = stil/filter[i].
+            für teil | 0..2
+            {
+                t | Text = f/name.
+                wenn teil == 1
+                {
+                    muster/Leeren().
+                    SchreibtischMuster(f/endungen; »;«; &muster) oder_ergo.
+                    t = muster/AlsText().
+                }
+                OsWeit(t; &weit) oder_ergo.
+                stellen/VersucheAnhängen(alle/länge) oder_ergo.
+                alle/VersucheAnhängenAlle(weit/Sicht()) oder_ergo.
+            }
+        }
+        ## Erst jetzt liegen die Texte fest
+        typen | Liste[SchreibtischTyp] = {}.
+        final typen/Freigeben().
+        zeichen | []N16 = alle/Sicht().
+        anfänge | []N64 = stellen/Sicht().
+        für i | 0..stil/filter/länge
+        {
+            name | []N16 = zeichen[anfänge[i * 2]..zeichen/länge].
+            wie | []N16 = zeichen[anfänge[i * 2 + 1]..zeichen/länge].
+            typen/VersucheAnhängen({ /name = name/daten; /muster = wie/daten }) oder_ergo.
+        }
+        status | G32 = d/tabelle/SetFileTypes(d; N32(typen/länge); typen/Sicht()/daten).
+        wenn status < 0 { ergo SchreibtischNio(status). }
+        endung | Text = SchreibtischErsteEndung(stil/filter[0]/endungen).
+        wenn stil/art == /Speichern ∧ endung/länge > 0
+        {
+            OsWeit(endung; &weit) oder_ergo.
+            d/tabelle/SetDefaultExtension(d; weit/Sicht()/daten).
+        }
+        ergo /KeinFehler.
+    }
+
+    ## Hängt den Pfad eines Dings an die Auswahl
+    SchreibtischPfad || (ding | *SchreibtischDing; ziel | *Dateiauswahl) -> Fehler
+    {
+        name | Option[[*]N16] = /Nichts.
+        ## SIGDN_FILESYSPATH
+        status | G32 = ding/tabelle/GetDisplayName(ding; 2147844096; &name).
+        wenn status < 0 { ergo SchreibtischNio(status). }
+        fehler | Fehler = /NichtGefunden.
+        weiche name
+        {
+            /Nichts   => {}
+            /Etwas(t) => { fehler = OsVonWeit(t; OsWeitLänge(t); &ziel/text). }
+        }
+        SchreibtischOle/CoTaskMemFree(name).
+        fehler oder_ergo.
+        ergo ziel/Abschließen().
+    }
+
+    SchreibtischErgebnis || (d | *SchreibtischDialog; art | Dateidialogart; ziel | *Dateiauswahl) -> Fehler
+    {
+        wenn art != /Mehrere
+        {
+            ding | Option[*SchreibtischDing] = /Nichts.
+            status | G32 = d/tabelle/GetResult(d; &ding).
+            wenn status < 0 { ergo SchreibtischNio(status). }
+            weiche ding
+            {
+                /Nichts   => { ergo /NichtGefunden. }
+                /Etwas(o) =>
+                {
+                    fehler | Fehler = SchreibtischPfad(o; ziel).
+                    o/tabelle/Release(o).
+                    ergo fehler.
+                }
+            }
+            ergo /KeinFehler.
+        }
+        dinge | Option[*SchreibtischDinge] = /Nichts.
+        status | G32 = d/tabelle/GetResults(d; &dinge).
+        wenn status < 0 { ergo SchreibtischNio(status). }
+        weiche dinge
+        {
+            /Nichts   => { ergo /NichtGefunden. }
+            /Etwas(l) =>
+            {
+                fehler | Fehler = /KeinFehler.
+                anzahl | N32 = 0.
+                l/tabelle/GetCount(l; &anzahl).
+                für i | N32(0)..anzahl
+                {
+                    ding | Option[*SchreibtischDing] = /Nichts.
+                    l/tabelle/GetItemAt(l; i; &ding).
+                    weiche ding
+                    {
+                        /Nichts   => {}
+                        /Etwas(o) =>
+                        {
+                            wenn fehler/IstIo() { fehler = SchreibtischPfad(o; ziel). }
+                            o/tabelle/Release(o).
+                        }
+                    }
+                }
+                l/tabelle/Release(l).
+                ergo fehler.
+            }
+        }
+        ergo /KeinFehler.
+    }
+
+    SchreibtischOsDialog || (stil | *Dateidialogstil; ziel | *Dateiauswahl; fenster | Option[*Fenster]) -> Fehler
+    {
+        besitzer | Option[[*]N8] = /Nichts.
+        weiche fenster
+        {
+            /Nichts   => {}
+            /Etwas(f) =>
+            {
+                weiche f/Oberfläche()
+                {
+                    /Win32 { /hwnd = hwnd; .. } => { besitzer = /Etwas(hwnd). }
+                    sonst => {}
+                }
+            }
+        }
+        ## COINIT_APARTMENTTHREADED, COINIT_DISABLE_OLE1DDE. Hat der Faden COM schon anders, gehen die Dialoge nicht
+        wenn SchreibtischOle/CoInitializeEx(/Nichts; 6) < 0 { ergo /NichtUnterstützt. }
+        final SchreibtischOle/CoUninitialize().
+        dialog; fehler |= SchreibtischBauen(stil).
+        wenn fehler/IstNio() { ergo fehler. }
+        weiche dialog
+        {
+            /Nichts   => { ergo /NichtUnterstützt. }
+            /Etwas(d) =>
+            {
+                status | G32 = d/tabelle/Show(d; besitzer).
+                ## HRESULT_FROM_WIN32(ERROR_CANCELLED)
+                wenn status == -2147023673 { fehler = /KeinFehler. }
+                sonst wenn status < 0 { fehler = SchreibtischNio(status). }
+                sonst { fehler = SchreibtischErgebnis(d; stil/art; ziel). }
+                d/tabelle/Release(d).
+            }
+        }
+        ergo fehler.
+    }
+
+    SchreibtischOsAdresse || (adresse | Text) -> Fehler
+    {
+        tat, ziel | Liste[N16] = {}.
+        final tat/Freigeben().
+        final ziel/Freigeben().
+        OsWeit(»open«; &tat) oder_ergo.
+        OsWeit(adresse; &ziel) oder_ergo.
+        ## SW_SHOWNORMAL; bis 32 sind es Fehlernummern
+        wenn SchreibtischSchale/ShellExecuteW(/Nichts; tat/Sicht()/daten; ziel/Sicht()/daten; /Nichts; /Nichts; 1) > 32 { ergo /KeinFehler. }
+        ergo /NichtUnterstützt.
+    }
+}
+sonst #wenn BETRIEBSSYSTEM == /Linux
+{
+    SchreibtischC || fremd »c«
+    {
+        popen  || (befehl | [*]N8; art | [*]N8) -> Option[[*]N8].
+        pclose || (strom | [*]N8) -> G32.
+        fread  || (ziel | [*]N8; größe | N64; anzahl | N64; strom | [*]N8) -> N64.
+    }
+
+    ## Führt eine Zeile der Shell aus und hängt ihre Ausgabe an; liefert den Rückgabewert, -1 ohne Shell
+    SchreibtischBefehl || (befehl | Text; ausgabe | *Textwirt) -> (code | G32; fehler | Fehler)
+    {
+        zeile, lesen | Liste[N8] = {}.
+        final zeile/Freigeben().
+        final lesen/Freigeben().
+        status | Fehler = OsText(befehl; &zeile).
+        wenn status/IstNio() { ergo -1; status. }
+        status = OsText(»r«; &lesen).
+        wenn status/IstNio() { ergo -1; status. }
+        weiche SchreibtischC/popen(zeile/Sicht()/daten; lesen/Sicht()/daten)
+        {
+            /Nichts   => { ergo -1; /NichtUnterstützt. }
+            /Etwas(s) =>
+            {
+                puffer | [512]N8 = {}.
+                solange wahr
+                {
+                    n | N64 = SchreibtischC/fread(puffer/daten; 1; 512; s).
+                    wenn n == 0 { raus. }
+                    wenn status/IstIo() { status = ausgabe/VersucheAnhängenText({ /daten = puffer/daten; /länge = n }). }
+                }
+                ende | G32 = SchreibtischC/pclose(s).
+                wenn ende % 128 != 0 { ergo -1; status. }
+                ergo (ende : 256) % 256; status.
+            }
+        }
+        ergo -1; status.
+    }
+
+    ## In einfache Anführungszeichen gefasst nimmt die Shell alles wörtlich, außer diesen selbst
+    SchreibtischZitat || (t | Text; ziel | *Textwirt) -> Fehler
+    {
+        ziel/VersucheAnhängenText(»'«) oder_ergo.
+        für i | 0..t/länge
+        {
+            wenn t/daten[i] == 39 { ziel/VersucheAnhängenText(»'\\''«) oder_ergo. }
+            sonst { ziel/VersucheAnhängenText(t/Teiltext(i; i + 1)) oder_ergo. }
+        }
+        ergo ziel/VersucheAnhängenText(»'«).
+    }
+
+    SchreibtischHat || (programm | Text) -> Bool
+    {
+        zeile, leer | Textwirt = {}.
+        final zeile/Freigeben().
+        final leer/Freigeben().
+        wenn zeile/FormatiereIn(»command -v {} >/dev/null 2>&1«; programm)/IstNio() { ergo unwahr. }
+        code; fehler |= SchreibtischBefehl(zeile/AlsText(); &leer).
+        ergo fehler/IstIo() ∧ code == 0.
+    }
+
+    ## Der Anfang der Auswahl: Ordner und vorgeschlagener Name zusammen
+    SchreibtischAnfang || (stil | *Dateidialogstil; ziel | *Textwirt) -> Fehler
+    {
+        ## Ein Name wie »-x« ist für die Programme sonst eine Angabe
+        wenn stil/ordner/länge > 0
+        {
+            wenn stil/ordner/daten[0] == 45 { ziel/VersucheAnhängenText(»./«) oder_ergo. }
+            ziel/VersucheAnhängenText(stil/ordner) oder_ergo.
+            wenn stil/ordner/daten[stil/ordner/länge - 1] != 47 { ziel/VersucheAnhängenText(»/«) oder_ergo. }
+        }
+        sonst wenn stil/name/länge > 0 ∧ stil/name/daten[0] == 45 { ziel/VersucheAnhängenText(»./«) oder_ergo. }
+        wenn stil/art == /Ordner { ergo /KeinFehler. }
+        ergo ziel/VersucheAnhängenText(stil/name).
+    }
+
+    ## Die Befehlszeile für `zenity`
+    SchreibtischZenity || (stil | *Dateidialogstil; ziel | *Textwirt) -> Fehler
+    {
+        ziel/VersucheAnhängenText(»zenity --file-selection«) oder_ergo.
+        weiche stil/art
+        {
+            /Öffnen    => {}
+            /Mehrere   => { ziel/VersucheAnhängenText(» --multiple --separator='\n'«) oder_ergo. }
+            /Speichern => { ziel/VersucheAnhängenText(» --save --confirm-overwrite«) oder_ergo. }
+            /Ordner    => { ziel/VersucheAnhängenText(» --directory«) oder_ergo. }
+        }
+        wenn stil/titel/länge > 0
+        {
+            ziel/VersucheAnhängenText(» --title=«) oder_ergo.
+            SchreibtischZitat(stil/titel; ziel) oder_ergo.
+        }
+        t | Textwirt = {}.
+        final t/Freigeben().
+        SchreibtischAnfang(stil; &t) oder_ergo.
+        wenn t/AlsText()/länge > 0
+        {
+            ziel/VersucheAnhängenText(» --filename=«) oder_ergo.
+            SchreibtischZitat(t/AlsText(); ziel) oder_ergo.
+        }
+        wenn stil/art == /Ordner { ergo ziel/VersucheAnhängenText(» 2>/dev/null«). }
+        für i | 0..stil/filter/länge
+        {
+            t/Leeren().
+            ## Der Strich trennt Namen und Muster
+            SchreibtischOhneStrich(stil/filter[i]/name; &t) oder_ergo.
+            t/VersucheAnhängenText(» | «) oder_ergo.
+            SchreibtischMuster(stil/filter[i]/endungen; » «; &t) oder_ergo.
+            ziel/VersucheAnhängenText(» --file-filter=«) oder_ergo.
+            SchreibtischZitat(t/AlsText(); ziel) oder_ergo.
+        }
+        ergo ziel/VersucheAnhängenText(» 2>/dev/null«).
+    }
+
+    ## Die Befehlszeile für `kdialog`
+    SchreibtischKdialog || (stil | *Dateidialogstil; ziel | *Textwirt) -> Fehler
+    {
+        ziel/VersucheAnhängenText(»kdialog«) oder_ergo.
+        wenn stil/titel/länge > 0
+        {
+            ziel/VersucheAnhängenText(» --title «) oder_ergo.
+            SchreibtischZitat(stil/titel; ziel) oder_ergo.
+        }
+        weiche stil/art
+        {
+            /Öffnen    => { ziel/VersucheAnhängenText(» --getopenfilename «) oder_ergo. }
+            /Mehrere   => { ziel/VersucheAnhängenText(» --multiple --separate-output --getopenfilename «) oder_ergo. }
+            /Speichern => { ziel/VersucheAnhängenText(» --getsavefilename «) oder_ergo. }
+            /Ordner    => { ziel/VersucheAnhängenText(» --getexistingdirectory «) oder_ergo. }
+        }
+        t | Textwirt = {}.
+        final t/Freigeben().
+        SchreibtischAnfang(stil; &t) oder_ergo.
+        wenn t/AlsText()/länge == 0 { t/VersucheAnhängenText(».«) oder_ergo. }
+        SchreibtischZitat(t/AlsText(); ziel) oder_ergo.
+        wenn stil/art != /Ordner ∧ stil/filter/länge > 0
+        {
+            t/Leeren().
+            für i | 0..stil/filter/länge
+            {
+                wenn i > 0 { t/VersucheAnhängenText(»\n«) oder_ergo. }
+                SchreibtischMuster(stil/filter[i]/endungen; » «; &t) oder_ergo.
+                t/VersucheAnhängenText(»|«) oder_ergo.
+                SchreibtischOhneStrich(stil/filter[i]/name; &t) oder_ergo.
+            }
+            ziel/VersucheAnhängenText(» «) oder_ergo.
+            SchreibtischZitat(t/AlsText(); ziel) oder_ergo.
+        }
+        ergo ziel/VersucheAnhängenText(» 2>/dev/null«).
+    }
+
+    SchreibtischOhneStrich || (t | Text; ziel | *Textwirt) -> Fehler
+    {
+        für i | 0..t/länge
+        {
+            c | N8 = t/daten[i].
+            wenn c == 124 ∨ c < 32 { ziel/VersucheAnhängenText(» «) oder_ergo. }
+            sonst { ziel/VersucheAnhängenText(t/Teiltext(i; i + 1)) oder_ergo. }
+        }
+        ergo /KeinFehler.
+    }
+
+    ## Eine Zeile je Pfad
+    SchreibtischZeilen || (ausgabe | Text; ziel | *Dateiauswahl) -> Fehler
+    {
+        anfang | N64 = 0.
+        für i | 0..=ausgabe/länge
+        {
+            wenn i < ausgabe/länge ∧ ausgabe/daten[i] != 10 { weiter. }
+            wenn i > anfang
+            {
+                ziel/text/VersucheAnhängenText(ausgabe/Teiltext(anfang; i)) oder_ergo.
+                ziel/Abschließen() oder_ergo.
+            }
+            anfang = i + 1.
+        }
+        ergo /KeinFehler.
+    }
+
+    SchreibtischOsDialog || (stil | *Dateidialogstil; ziel | *Dateiauswahl; fenster | Option[*Fenster]) -> Fehler
+    {
+        zeile, ausgabe | Textwirt = {}.
+        final zeile/Freigeben().
+        final ausgabe/Freigeben().
+        wenn SchreibtischHat(»zenity«) { SchreibtischZenity(stil; &zeile) oder_ergo. }
+        sonst wenn SchreibtischHat(»kdialog«) { SchreibtischKdialog(stil; &zeile) oder_ergo. }
+        sonst { ergo /NichtUnterstützt. }
+        code; fehler |= SchreibtischBefehl(zeile/AlsText(); &ausgabe).
+        wenn fehler/IstNio() { ergo fehler. }
+        ## 1: abgebrochen; alles andere ist schiefgegangen, etwa ohne Anzeige
+        wenn code == 1 { ergo /KeinFehler. }
+        wenn code != 0 { ergo /System(G64(code)). }
+        ergo SchreibtischZeilen(ausgabe/AlsText(); ziel).
+    }
+
+    SchreibtischOsAdresse || (adresse | Text) -> Fehler
+    {
+        wenn ¬SchreibtischHat(»xdg-open«) { ergo /NichtUnterstützt. }
+        zeile, leer | Textwirt = {}.
+        final zeile/Freigeben().
+        final leer/Freigeben().
+        zeile/VersucheAnhängenText(»xdg-open «) oder_ergo.
+        SchreibtischZitat(adresse; &zeile) oder_ergo.
+        ## Im Hintergrund: Manche Browser kehren erst zurück, wenn man sie schließt
+        zeile/VersucheAnhängenText(» >/dev/null 2>&1 &«) oder_ergo.
+        code; fehler |= SchreibtischBefehl(zeile/AlsText(); &leer).
+        fehler oder_ergo.
+        wenn code != 0 { ergo /System(G64(code)). }
+        ergo /KeinFehler.
+    }
+}
+sonst #wenn BETRIEBSSYSTEM == /Web
+{
+    SchreibtischSeite || fremd »browser«
+    {
+        vorhanden       || () -> G32.
+        ##* Öffnet die Adresse in einem neuen Tab
+        adresse_öffnen  || (adresse | [*]N8; länge | N64) = »adresse_oeffnen«.
+    }
+
+    ## Der Browser gibt Programmen keine Pfade
+    SchreibtischOsDialog || (stil | *Dateidialogstil; ziel | *Dateiauswahl; fenster | Option[*Fenster]) -> Fehler { ergo /NichtUnterstützt. }
+
+    SchreibtischOsAdresse || (adresse | Text) -> Fehler
+    {
+        wenn SchreibtischSeite/vorhanden() == 0 { ergo /NichtUnterstützt. }
+        SchreibtischSeite/adresse_öffnen(adresse/daten; adresse/länge).
+        ergo /KeinFehler.
+    }
+}
+sonst
+{
+    SchreibtischOsDialog || (stil | *Dateidialogstil; ziel | *Dateiauswahl; fenster | Option[*Fenster]) -> Fehler { ergo /NichtUnterstützt. }
+    SchreibtischOsAdresse || (adresse | Text) -> Fehler { ergo /NichtUnterstützt. }
+}
+
+## »png;jpg« wird zu `*.png;*.jpg`; `*` und leer nehmen alles
+SchreibtischMuster || (endungen | Text; trenner | Text; ziel | *Textwirt) -> Fehler
+{
+    anfang | N64 = 0.
+    erste | Bool = wahr.
+    für i | 0..=endungen/länge
+    {
+        wenn i < endungen/länge ∧ endungen/daten[i] != 59 { weiter. }
+        wenn i > anfang
+        {
+            endung | Text = endungen/Teiltext(anfang; i).
+            wenn ¬erste { ziel/VersucheAnhängenText(trenner) oder_ergo. }
+            erste = unwahr.
+            wenn endung == »*« { ziel/VersucheAnhängenText(»*«) oder_ergo. }
+            sonst
+            {
+                ziel/VersucheAnhängenText(»*.«) oder_ergo.
+                ziel/VersucheAnhängenText(endung) oder_ergo.
+            }
+        }
+        anfang = i + 1.
+    }
+    wenn erste { ergo ziel/VersucheAnhängenText(»*«). }
+    ergo /KeinFehler.
+}
+
+## »png« aus »png;jpg«; leer bei `*`
+SchreibtischErsteEndung || (endungen | Text) -> Text
+{
+    ende | N64 = 0.
+    solange ende < endungen/länge ∧ endungen/daten[ende] != 59 { ende += 1. }
+    erg | Text = endungen/Teiltext(0; ende).
+    wenn erg == »*« { ergo »«. }
+    ergo erg.
+}

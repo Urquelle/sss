@@ -1,0 +1,238 @@
+## Prüfprogramm für das Schreibtischmodul: alles bis auf das Zeigen der Dialoge und das Öffnen einer Adresse, denn
+## beides störte den Benutzer
+#import "std/prüf.sss".
+#import "std/ea.sss".
+#import "std/kern.sss".
+#import "std/text.sss".
+#import "std/sammlung/liste.sss".
+#import "std/schreibtisch.sss".
+#wenn BETRIEBSSYSTEM == /Windows { #import "std/system_gemeinsam.sss". }
+
+PrüfeAdressen || ()
+{
+    PrüfeWahr(IstUnbedenklich(»https://example.org«)).
+    PrüfeWahr(IstUnbedenklich(»HTTPS://example.org/a?b=1&c=%20#d«)).
+    PrüfeWahr(IstUnbedenklich(»http://bücher.example/ä«)).
+    PrüfeWahr(IstUnbedenklich(»mailto:jemand@example.org?subject=Hallo«)).
+
+    schlechte | [16]Text = {}.
+    schlechte[0] = »«.
+    schlechte[1] = »https:«.
+    schlechte[2] = »https://«.
+    schlechte[3] = »https:///etc/passwd«.
+    schlechte[4] = »file:///C:/Windows/System32/calc.exe«.
+    schlechte[5] = »C:\\Windows\\System32\\calc.exe«.
+    schlechte[6] = »ms-settings:privacy«.
+    schlechte[7] = »javascript:alert(1)«.
+    schlechte[8] = »https://example.org/a b«.
+    schlechte[9] = »https://example.org/\"x«.
+    schlechte[10] = »https://example.org\0x«.
+    schlechte[11] = »https://example.org\n«.
+    schlechte[12] = » https://example.org«.
+    schlechte[13] = »mailto:«.
+    schlechte[14] = »https://example.org\\x«.
+    schlechte[15] = »httpsx://example.org«.
+    für i | 0..16
+    {
+        PrüfeWahr(¬IstUnbedenklich(schlechte[i]); schlechte[i]).
+        PrüfeWahr(ÖffneAdresse(schlechte[i]) == /UngültigesArgument; schlechte[i]).
+    }
+    lang | Textwirt = {}.
+    final lang/Freigeben().
+    lang/AnhängenText(»https://«).
+    für 0..2041 { lang/AnhängenZeichen(97). }
+    PrüfeWahr(¬IstUnbedenklich(lang/AlsText()); »zu lang«).
+}
+
+PrüfeAuswahl || ()
+{
+    a | Dateiauswahl = Dateiauswahl/Neu().
+    final a/Freigeben().
+    PrüfeWahr(a/Anzahl() == 0 ∧ a/Pfad(0)/länge == 0).
+    a/text/AnhängenText(»/a/b«).
+    PrüfeWahr(a/Abschließen()/IstIo()).
+    a/text/AnhängenText(»/ä c«).
+    PrüfeWahr(a/Abschließen()/IstIo()).
+    PrüfeGleich(a/Anzahl(); 2).
+    PrüfeGleich(a/Pfad(0); »/a/b«).
+    PrüfeGleich(a/Pfad(1); »/ä c«).
+    a/Leeren().
+    PrüfeGleich(a/Anzahl(); 0).
+}
+
+PrüfeMuster || ()
+{
+    t | Textwirt = {}.
+    final t/Freigeben().
+    SchreibtischMuster(»png;jpg«; »;«; &t).
+    PrüfeGleich(t/AlsText(); »*.png;*.jpg«).
+    t/Leeren().
+    SchreibtischMuster(»;tar.gz;;*«; » «; &t).
+    PrüfeGleich(t/AlsText(); »*.tar.gz *«).
+    t/Leeren().
+    SchreibtischMuster(»«; » «; &t).
+    PrüfeGleich(t/AlsText(); »*«).
+    PrüfeGleich(SchreibtischErsteEndung(»png;jpg«); »png«).
+    PrüfeGleich(SchreibtischErsteEndung(»*«); »«).
+}
+
+#wenn BETRIEBSSYSTEM == /Windows
+{
+    Gebaut || (stil | Dateidialogstil) -> *SchreibtischDialog
+    {
+        s | Dateidialogstil = stil.
+        dialog; fehler |= SchreibtischBauen(&s).
+        PrüfeWahr(fehler/IstIo(); »Dialog bauen«).
+        weiche dialog
+        {
+            /Etwas(d) => { ergo d. }
+            /Nichts   => {}
+        }
+        Panik(»Dialog erwartet«).
+        unerreichbar.
+    }
+
+    Merkmale || (d | *SchreibtischDialog) -> N32
+    {
+        m | N32 = 0.
+        PrüfeWahr(d/tabelle/GetOptions(d; &m) >= 0).
+        ## FOS_NOCHANGEDIR, FOS_FORCEFILESYSTEM, FOS_PATHMUSTEXIST gelten immer
+        PrüfeWahr((m : 8) % 2 == 1 ∧ (m : 64) % 2 == 1 ∧ (m : 2048) % 2 == 1).
+        ergo m.
+    }
+
+    ## Der vorgeschlagene Name, wie der Dialog ihn zeigt
+    NameVon || (d | *SchreibtischDialog; ziel | *Textwirt)
+    {
+        ziel/Leeren().
+        name | Option[[*]N16] = /Nichts.
+        PrüfeWahr(d/tabelle/GetFileName(d; &name) >= 0).
+        weiche name
+        {
+            /Etwas(w) => { PrüfeWahr(OsVonWeit(w; OsWeitLänge(w); ziel)/IstIo()). }
+            /Nichts   => {}
+        }
+        SchreibtischOle/CoTaskMemFree(name).
+    }
+
+    PrüfeDialoge || ()
+    {
+        PrüfeWahr(SchreibtischOle/CoInitializeEx(/Nichts; 6) >= 0).
+        final SchreibtischOle/CoUninitialize().
+        filter | [2]Dateifilter = {}.
+        filter[0] = { /name = »Bilder«; /endungen = »png;jpg« }.
+        filter[1] = { /name = »Alle Dateien«; /endungen = »*« }.
+        t | Textwirt = {}.
+        final t/Freigeben().
+
+        d | *SchreibtischDialog = Gebaut({ /titel = »Bild öffnen«; /filter = filter[0..2] }).
+        m | N32 = Merkmale(d).
+        ## FOS_ALLOWMULTISELECT, FOS_PICKFOLDERS, FOS_FILEMUSTEXIST
+        PrüfeWahr((m : 512) % 2 == 0 ∧ (m : 32) % 2 == 0 ∧ (m : 4096) % 2 == 1; »Öffnen«).
+        PrüfeGleich(d/tabelle/Release(d); 0).
+
+        d = Gebaut({ /art = /Mehrere }).
+        PrüfeWahr((Merkmale(d) : 512) % 2 == 1; »Mehrere«).
+        PrüfeGleich(d/tabelle/Release(d); 0).
+
+        d = Gebaut({ /art = /Speichern; /name = »Grüße.png«; /filter = filter[0..2]; /ordner = »C:/Windows« }).
+        ## FOS_OVERWRITEPROMPT
+        PrüfeWahr((Merkmale(d) : 2) % 2 == 1; »Speichern«).
+        NameVon(d; &t).
+        PrüfeGleich(t/AlsText(); »Grüße.png«).
+        ordner | Option[*SchreibtischDing] = /Nichts.
+        PrüfeWahr(d/tabelle/GetFolder(d; &ordner) >= 0).
+        weiche ordner
+        {
+            /Nichts   => { Panik(»Ordner erwartet«). }
+            /Etwas(o) =>
+            {
+                a | Dateiauswahl = Dateiauswahl/Neu().
+                final a/Freigeben().
+                PrüfeWahr(SchreibtischPfad(o; &a)/IstIo()).
+                PrüfeWahr(a/Anzahl() == 1 ∧ a/Pfad(0)/Gleich(»C:\\Windows«; /GroßKleinschreibungIgnorieren); a/Pfad(0)).
+                o/tabelle/Release(o).
+            }
+        }
+        d/tabelle/Release(d).
+
+        ## Einen Ordner, den es nicht gibt, übergeht der Dialog
+        d = Gebaut({ /art = /Ordner; /ordner = »Z:/gibt/es/nicht« }).
+        PrüfeWahr((Merkmale(d) : 32) % 2 == 1; »Ordner«).
+        d/tabelle/Release(d).
+
+        falsch | Dateidialogstil = { /titel = »a\0b« }.
+        ohne; fehler |= SchreibtischBauen(&falsch).
+        PrüfeWahr(fehler == /UngültigesArgument).
+    }
+}
+sonst #wenn BETRIEBSSYSTEM == /Linux
+{
+    PrüfeZeile || (stil | Dateidialogstil; zenity | Text; kdialog | Text)
+    {
+        s | Dateidialogstil = stil.
+        t | Textwirt = {}.
+        final t/Freigeben().
+        PrüfeWahr(SchreibtischZenity(&s; &t)/IstIo()).
+        PrüfeGleich(t/AlsText(); zenity).
+        t/Leeren().
+        PrüfeWahr(SchreibtischKdialog(&s; &t)/IstIo()).
+        PrüfeGleich(t/AlsText(); kdialog).
+    }
+
+    PrüfeDialoge || ()
+    {
+        filter | [2]Dateifilter = {}.
+        filter[0] = { /name = »Bilder | Fotos«; /endungen = »png;jpg« }.
+        filter[1] = { /name = »Alle«; /endungen = »*« }.
+        PrüfeZeile({}; »zenity --file-selection 2>/dev/null«; »kdialog --getopenfilename '.' 2>/dev/null«).
+        PrüfeZeile({ /titel = »Peter's Bild«; /filter = filter[0..2]; /ordner = »/tmp« };
+            »zenity --file-selection --title='Peter'\\''s Bild' --filename='/tmp/' --file-filter='Bilder   Fotos | *.png *.jpg' --file-filter='Alle | *' 2>/dev/null«;
+            »kdialog --title 'Peter'\\''s Bild' --getopenfilename '/tmp/' '*.png *.jpg|Bilder   Fotos\n*|Alle' 2>/dev/null«).
+        PrüfeZeile({ /art = /Speichern; /name = »-x; rm $(y)« };
+            »zenity --file-selection --save --confirm-overwrite --filename='./-x; rm $(y)' 2>/dev/null«;
+            »kdialog --getsavefilename './-x; rm $(y)' 2>/dev/null«).
+        PrüfeZeile({ /art = /Mehrere }; »zenity --file-selection --multiple --separator='\n' 2>/dev/null«;
+            »kdialog --multiple --separate-output --getopenfilename '.' 2>/dev/null«).
+        PrüfeZeile({ /art = /Ordner; /name = »zählt nicht«; /ordner = »/a/« };
+            »zenity --file-selection --directory --filename='/a/' 2>/dev/null«; »kdialog --getexistingdirectory '/a/' 2>/dev/null«).
+
+        ## Die Shell gibt zurück, was in den Anführungszeichen stand
+        t, aus | Textwirt = {}.
+        final t/Freigeben().
+        final aus/Freigeben().
+        t/AnhängenText(»printf '%s\\n' «).
+        SchreibtischZitat(»/a/'b' $x `y`«; &t).
+        t/AnhängenText(» '/ä c'«).
+        code; fehler |= SchreibtischBefehl(t/AlsText(); &aus).
+        PrüfeWahr(code == 0 ∧ fehler/IstIo()).
+        a | Dateiauswahl = Dateiauswahl/Neu().
+        final a/Freigeben().
+        PrüfeWahr(SchreibtischZeilen(aus/AlsText(); &a)/IstIo()).
+        PrüfeGleich(a/Anzahl(); 2).
+        PrüfeGleich(a/Pfad(0); »/a/'b' $x `y`«).
+        PrüfeGleich(a/Pfad(1); »/ä c«).
+        code; fehler = SchreibtischBefehl(»exit 3«; &aus).
+        PrüfeWahr(code == 3 ∧ fehler/IstIo()).
+        PrüfeWahr(SchreibtischHat(»sh«) ∧ ¬SchreibtischHat(»gibtesnichtxyz«)).
+    }
+}
+sonst
+{
+    PrüfeDialoge || ()
+    {
+        a | Dateiauswahl = Dateiauswahl/Neu().
+        final a/Freigeben().
+        PrüfeWahr(Dateidialog({}; &a) == /NichtUnterstützt).
+    }
+}
+
+Ausführen || () -> G32
+{
+    PrüfeAdressen().
+    PrüfeAuswahl().
+    PrüfeMuster().
+    PrüfeDialoge().
+    #ausgabe 1618
+    ergo 0.
+}

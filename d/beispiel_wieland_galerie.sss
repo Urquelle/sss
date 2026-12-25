@@ -32,10 +32,13 @@
 ##   »Bewegung«       Schreibmaschine, Textenthüllung, Wortwechsel, Rollzahl, Laufband, Lichtkarte, Auswahlring
 ##   »Gestalten«      Richtext-Editor (WYSIWYG mit HTML), Inspektor, Verlaufseditor, Pinnwand
 ##   »Medien«         Karussell, Kartenstapel, Bildvergleich, Bildbetrachter, Zuschnitt, Wiedergabekarte, Symboldock, Schaltkachel
+##   »Fenster«        Dateidialog des Systems, Adressen öffnen, Lage und feste Größe des Fensters
 ## Über allem steht eine Titelleiste mit Menüs (F10 setzt die Tastatur darauf).
 ## Die Seite »Einstellungen« wechselt Farben, Sprache, Leserichtung, Dichte und Schriftgröße. Fenster gibt es unter Windows, unter Linux mit X11 und im Playground.
 
 #import "std/wieland.sss".
+#import "std/fenster.sss".
+#import "std/schreibtisch.sss".
 Regex || #import "std/regex.sss".
 #import "std/datum.sss".
 #import "std/grafik/bild.sss".
@@ -71,6 +74,14 @@ Galerie || schablone
     z_kein_tag, z_ein_tag | Datum.
     z_an, z_aus, z_hinweis | Bool.
     z_regler | D32.
+    ## Fenster: ohne eines (beim Zeichnen in ein Bild) sind die Knöpfe gesperrt
+    fenster | Option[*Fenster].
+    dateiwahl | Dateiauswahl.
+    auswahl_meldung | Textwirt.
+    adresse | Textwirt.
+    adresse_meldung | Text.
+    feste_größe | Bool.
+    gemerkt | Option[Fensterlage].
     modus | G32.
     richtung | G32.
     ## Einstellungen: Hausfarbe, Dichte und Schriftfaktor (`Palettenvorgabe`)
@@ -433,6 +444,10 @@ impl Galerie
         g/z_an = wahr.
         g/z_hinweis = wahr.
         g/z_regler = 40,0.
+        g/dateiwahl = Dateiauswahl/Neu().
+        g/auswahl_meldung = Textwirt/Neu().
+        g/adresse = Textwirt/Neu().
+        g/adresse/AnhängenText(»https://de.wikipedia.org/wiki/Christoph_Martin_Wieland«).
         g/email = Textwirt/Neu().
         g/notiz = Textwirt/Neu().
         g/schlagwörter = Liste[Textwirt]/Neu().
@@ -576,6 +591,9 @@ impl Galerie
     Freigeben || (*ego)
     {
         ego/finde/Freigeben().
+        ego/dateiwahl/Freigeben().
+        ego/auswahl_meldung/Freigeben().
+        ego/adresse/Freigeben().
         ego/z_leer/Freigeben().
         ego/z_name/Freigeben().
         ego/z_falsch/Freigeben().
@@ -883,6 +901,78 @@ EinstellungenSeite || (ui | *Wieland; g | *Galerie)
     wenn g/mit_hausfarbe { vorgabe/akzentfarbe = /Etwas(g/hausfarbe). }
     ui/palette/SetzeVorgabe(vorgabe).
     ui/Hinweiskasten(/Info; »Alles bleibt erhalten«; »Die Werte der anderen Seiten gehen beim Wechsel nicht verloren.«).
+}
+
+##* Fragt nach Dateien und merkt sich, was herauskam
+Auswählen || (g | *Galerie; art | Dateidialogart)
+{
+    filter | [2]Dateifilter = { { /name = »Bilder«; /endungen = »png;jpg;jpeg« }; { /name = »Alle Dateien«; /endungen = »*« } }.
+    stil | Dateidialogstil = { /art = art; /filter = filter[0..2] }.
+    wenn art == /Speichern { stil/name = »Unbenannt.png«. }
+    fehler |= Dateidialog(stil; &g/dateiwahl; g/fenster).
+    g/auswahl_meldung/Leeren().
+    wenn fehler/IstNio() { g/auswahl_meldung/AnhängenText(»Einen Dateidialog gibt es hier nicht.«). ergo. }
+    wenn g/dateiwahl/Anzahl() == 0 { g/auswahl_meldung/AnhängenText(»Abgebrochen«). ergo. }
+    für i | 0..g/dateiwahl/Anzahl()
+    {
+        wenn i > 0 { g/auswahl_meldung/AnhängenText(»\n«). }
+        g/auswahl_meldung/AnhängenText(g/dateiwahl/Pfad(i)).
+    }
+}
+
+FensterSeite || (ui | *Wieland; g | *Galerie)
+{
+    ohne | Bool = wahr.
+    weiche g/fenster { /Etwas(*) => { ohne = unwahr. } /Nichts => {} }
+
+    Titel(ui; g; »Dateidialog des Systems«).
+    mit ui/Zeile({ /abstand = 8,0 })
+    {
+        wenn ui/Knopf(»Öffnen …##system_öffnen«; { /deaktiviert = ohne }) { Auswählen(g; /Mehrere). }
+        wenn ui/Knopf(»Speichern …##system_speichern«; { /deaktiviert = ohne }) { Auswählen(g; /Speichern). }
+        wenn ui/Knopf(»Ordner …##system_ordner«; { /deaktiviert = ohne }) { Auswählen(g; /Ordner). }
+    }
+    meldung | Text = g/auswahl_meldung/AlsText().
+    wenn meldung/länge == 0 { meldung = »Noch nichts ausgewählt«. }
+    ui/Nebentext(meldung).
+
+    Titel(ui; g; »Adresse öffnen«).
+    mit ui/Zeile({ /abstand = 8,0; /quer = /Mitte })
+    {
+        ui/Textfeld(»Adresse##adresse«; &g/adresse; { /breite = /Punkt(420,0); /deaktiviert = ohne }).
+        wenn ui/Knopf(»Öffnen##adresse_öffnen«; { /deaktiviert = ohne ∨ ¬IstUnbedenklich(g/adresse/AlsText()) })
+        {
+            g/adresse_meldung = »Geöffnet«.
+            wenn ÖffneAdresse(g/adresse/AlsText())/IstNio() { g/adresse_meldung = »Es gibt kein Programm dafür.«. }
+        }
+    }
+    hinweis | Text = g/adresse_meldung.
+    wenn ¬IstUnbedenklich(g/adresse/AlsText()) { hinweis = »Nur https, http und mailto«. }
+    sonst wenn hinweis/länge == 0 { hinweis = »Der Browser des Systems zeigt sie.«. }
+    ui/Nebentext(hinweis).
+
+    Titel(ui; g; »Lage und Größe«).
+    lage | Fensterlage = {}.
+    weiche g/fenster
+    {
+        /Nichts   => {}
+        /Etwas(f) =>
+        {
+            lage = f/Lage().
+            wenn ui/Schalter(»Feste Größe##feste_größe«; &g/feste_größe) { f/SetzeFesteGröße(g/feste_größe). }
+            mit ui/Zeile({ /abstand = 8,0 })
+            {
+                wenn ui/Knopf(»Lage merken##lage_merken«) { g/gemerkt = /Etwas(lage). }
+                weiche g/gemerkt
+                {
+                    /Nichts   => { ui/Knopf(»Dorthin zurück##lage_zurück«; { /deaktiviert = wahr }). }
+                    /Etwas(l) => { wenn ui/Knopf(»Dorthin zurück##lage_zurück«) { f/SetzeLage(l). } }
+                }
+            }
+        }
+    }
+    wenn ohne { ui/Nebentext(»Hier gibt es kein Fenster.«). }
+    sonst { ui/Nebentext(TextFormat(ui; »Stelle {}; {}, Größe {} × {} Pixel«; lage/x; lage/y; lage/breite; lage/höhe)). }
 }
 
 ##* Setzt den Text, den eine Seite unter ihre Komponenten schreibt
@@ -2413,6 +2503,7 @@ Galerieseite || variante(N8)
     Medien.
     Gespräch.
     Assistent.
+    Fenster.
     Einstellungen.
 }
 
@@ -2424,7 +2515,7 @@ Seitenangabe || schablone
     bauen | (*Wieland; *Galerie).
 }
 
-SEITEN | [22]Seitenangabe = {
+SEITEN | [23]Seitenangabe = {
     { /gruppe = »Grundlagen«; /name = »Zustände«; /symbol = /Raster; /bauen = ZuständeSeite };
     { /gruppe = »Grundlagen«; /name = »Eingaben«; /symbol = /Bearbeiten; /bauen = EingabenSeite };
     { /gruppe = »Grundlagen«; /name = »Auswahl«; /symbol = /KastenHaken; /bauen = AuswahlSeite };
@@ -2446,6 +2537,7 @@ SEITEN | [22]Seitenangabe = {
     { /gruppe = »Gestalten«; /name = »Medien«; /symbol = /Bild; /bauen = MedienSeite };
     { /gruppe = »Austausch«; /name = »Gespräch«; /symbol = /Nachricht; /bauen = GesprächSeite };
     { /gruppe = »Austausch«; /name = »Assistent«; /symbol = /Funken; /bauen = AssistentSeite };
+    { /gruppe = »Galerie«; /name = »Fenster«; /symbol = /Bildschirm; /bauen = FensterSeite };
     { /gruppe = »Galerie«; /name = »Einstellungen«; /symbol = /Einstellungen; /bauen = EinstellungenSeite }
 }.
 
@@ -2457,7 +2549,7 @@ Komponente || schablone
     titel | Text.
 }
 
-KOMPONENTEN || 218.
+KOMPONENTEN || 221.
 VERZEICHNIS | [KOMPONENTEN]Komponente = {
     { /name = »Knopf«; /seite = /Zustände; /titel = »Knopf« };
     { /name = »Symbolknopf«; /seite = /Zustände; /titel = »Knopf« };
@@ -2672,6 +2764,9 @@ VERZEICHNIS | [KOMPONENTEN]Komponente = {
     { /name = »Symboldock«; /seite = /Medien; /titel = »Schaltkachel, Symboldock und Reiterleiste« };
     { /name = »Reiterleiste«; /seite = /Medien; /titel = »Schaltkachel, Symboldock und Reiterleiste« };
     { /name = »Darstellung (hell, dunkel)«; /seite = /Einstellungen; /titel = »« };
+    { /name = »Dateidialog des Systems«; /seite = /Fenster; /titel = »Dateidialog des Systems« };
+    { /name = »Adresse öffnen«; /seite = /Fenster; /titel = »Adresse öffnen« };
+    { /name = »Lage und Größe«; /seite = /Fenster; /titel = »Lage und Größe« };
     { /name = »Leserichtung«; /seite = /Einstellungen; /titel = »« };
     { /name = »Sprache«; /seite = /Einstellungen; /titel = »« };
     { /name = »Dichte«; /seite = /Einstellungen; /titel = »« };
@@ -2879,6 +2974,7 @@ Ausführen || () -> G32
     final galerie/Freigeben().
     BilderMalen(&galerie; app/Einheit()).
     FotoLaden(&galerie; app/Einheit()).
+    galerie/fenster = /Etwas(app/Fenster()).
     wenn ui/palette/modus == /Dunkel { galerie/modus = 1. }
 
     solange app/NächstesEinzelbild()

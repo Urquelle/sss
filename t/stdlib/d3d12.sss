@@ -422,11 +422,13 @@ Vergleiche || (name | Text; a | *Bild; b | *Bild)
 }
 
 ## Oberfläche an einem unsichtbaren Fenster: zeigen, Größe ändern, wieder zeigen
-PrüfeOberfläche || (einheit | *dyn Grafikeinheit)
+PrüfeOberfläche || (einheit | *dyn Grafikeinheit; material | Fenstermaterial = /Ohne)
 {
     fenster; f |= Fenster/Öffnen(»SSS«; 120; 80; /Unsichtbar).
     PrüfeFehler(f; /KeinFehler).
     final fenster/Freigeben().
+    ## Vor Windows 11 oder ohne Desktop gibt es keine Materialien
+    wenn fenster/SetzeMaterial(material)/IstNio() { ergo. }
     oberfläche; g |= einheit/ErstelleOberfläche(&fenster).
     ## In einer Sitzung ohne Desktop (Dienste) gibt es keine Swapchain
     weiche g

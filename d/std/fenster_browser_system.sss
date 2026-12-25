@@ -91,8 +91,12 @@ FensterOsSchließen || (z | *FensterZustand)
 
 BrowserTastendruck || (w | *[8]G64) -> Tastenereignis
 {
+    ## Ab 65536 ist es das Zeichen, das die Taste ohne Umschalt schreibt
+    nummer | N64 = N64((*w)[2]).
+    taste | Taste = FensterTaste(nummer).
+    wenn nummer >= 65536 { taste = FensterSatzzeichen(N32(nummer - 65536)). }
     ergo {
-        /taste = FensterTaste(N64((*w)[2]));
+        /taste = taste;
         /umschalt = (*w)[3] != 0;
         /strg = (*w)[4] != 0;
         /alt = (*w)[5] != 0;
@@ -341,3 +345,10 @@ FensterOsMinimieren || (z | *FensterZustand) {}
 FensterOsMaximieren || (z | *FensterZustand) {}
 FensterOsWiederherstellen || (z | *FensterZustand) {}
 FensterOsIstMaximiert || (z | *FensterZustand) -> Bool { ergo unwahr. }
+
+## Wo und wie groß die Fläche ist, bestimmt die Seite
+FensterOsFesteGröße || (z | *FensterZustand) {}
+FensterOsLage || (z | *FensterZustand) -> Fensterlage { ergo { /breite = z/breite; /höhe = z/höhe; /skalierung = z/skalierung }. }
+FensterOsFarbschema || (z | *FensterZustand; schema | Farbschema) {}
+FensterOsMaterial || (z | *FensterZustand; material | Fenstermaterial) -> Fehler { ergo /NichtUnterstützt. }
+FensterOsSetzeLage || (z | *FensterZustand; lage | Fensterlage) {}

@@ -110,6 +110,14 @@ KernPrüfen || (ui | *Wieland)
     Klick(ui; &w; groß).
     PrüfeWahr(w/aktion == /Wiederherstellen).
     ui/fensterstand/maximiert = unwahr.
+    ## Bei fester Größe fehlt der Knopf, und nichts meldet sich als `/Maximieren`
+    ui/fensterstand/feste_größe = wahr.
+    Bild(ui; &w).
+    Bild(ui; &w).
+    PrüfeWahr(ui/titelleiste/maximieren == 0 ∧ Bei(ui; groß) != /Maximieren; »feste Größe«).
+    ui/fensterstand/feste_größe = unwahr.
+    Bild(ui; &w).
+    Bild(ui; &w).
     Klick(ui; &w; zu).
     PrüfeWahr(w/aktion == /Schließen).
     w/aktion = /Keine.

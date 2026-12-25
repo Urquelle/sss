@@ -120,6 +120,11 @@ X11Funktionen || schablone
     sende             | fremd ([*]N8; N64; G32; G64; *X11Ereignis) -> G32.
     übersetze         | fremd ([*]N8; N64; N64; G32; G32; *G32; *G32; *N64) -> G32.
     befreie           | fremd ([*]N8) -> G32.
+    verschiebe        | fremd ([*]N8; N64; G32; G32) -> G32.
+    gib_größe         | fremd ([*]N8; N64; N32; N32) -> G32.
+    lege_ab           | fremd ([*]N8; N64; G32) -> G32.
+    breite_schirm     | fremd ([*]N8; G32) -> G32.
+    höhe_schirm       | fremd ([*]N8; G32) -> G32.
 }
 
 ## Ein Farbkanal im Pixel des Servers: `wert * höchst : 255`, an der Stelle `stelle`
@@ -185,6 +190,11 @@ X11Sitzung || schablone
     symbol            | N64.    ## _NET_WM_ICON
     stand             | N64.    ## _NET_WM_STATE
     stand_vollbild    | N64.    ## _NET_WM_STATE_FULLSCREEN
+    seit_vollbild     | Uhr.    ## Läuft, seit zuletzt ein Fenster das Vollbild verließ
+    stand_breit       | N64.    ## _NET_WM_STATE_MAXIMIZED_HORZ
+    stand_hoch        | N64.    ## _NET_WM_STATE_MAXIMIZED_VERT
+    stand_verborgen   | N64.    ## _NET_WM_STATE_HIDDEN
+    aktives           | N64.    ## _NET_ACTIVE_WINDOW
 }
 
 ## Was die plattformunabhängige Seite von einer offenen Verbindung braucht
@@ -204,6 +214,21 @@ X11Treiber || vertrag
     Symbol    || (*ego; z | *FensterZustand; bild | *Bild) -> Fehler.
     Mindestgröße || (*ego; z | *FensterZustand).
     Vollbild  || (*ego; z | *FensterZustand).
+    Stand     || (*ego; z | *FensterZustand) -> X11Stand.
+    Maximiere || (*ego; z | *FensterZustand; wie | X11Wunsch).
+    Minimiere || (*ego; z | *FensterZustand).
+    Hervorholen || (*ego; z | *FensterZustand).
+    Stelle    || (*ego; z | *FensterZustand; lage | *Fensterlage).
+    LagenMerken || (*ego).
+}
+
+## Was der Fensterverwalter über ein Fenster sagt (_NET_WM_STATE)
+X11Stand || schablone { maximiert, verborgen, vollbild | Bool. }
+
+X11Wunsch || variante(N8)
+{
+    Zurück.
+    Maximiert.
 }
 
 x11_wirt    | Systemspeicherwirt = {}.
@@ -276,7 +301,12 @@ X11Laden || (f | *X11Funktionen) -> Bool
                ∧ X11Binde(b; »XGetWindowProperty«; ObjektAlsBytes(&f/eigenschaft_holen))
                ∧ X11Binde(b; »XSendEvent«; ObjektAlsBytes(&f/sende))
                ∧ X11Binde(b; »XTranslateCoordinates«; ObjektAlsBytes(&f/übersetze))
-               ∧ X11Binde(b; »XFree«; ObjektAlsBytes(&f/befreie)).
+               ∧ X11Binde(b; »XFree«; ObjektAlsBytes(&f/befreie))
+               ∧ X11Binde(b; »XMoveWindow«; ObjektAlsBytes(&f/verschiebe))
+               ∧ X11Binde(b; »XResizeWindow«; ObjektAlsBytes(&f/gib_größe))
+               ∧ X11Binde(b; »XIconifyWindow«; ObjektAlsBytes(&f/lege_ab))
+               ∧ X11Binde(b; »XDisplayWidth«; ObjektAlsBytes(&f/breite_schirm))
+               ∧ X11Binde(b; »XDisplayHeight«; ObjektAlsBytes(&f/höhe_schirm)).
         }
     }
     ergo unwahr.
@@ -383,6 +413,10 @@ X11Verbinden || () -> Option[*X11Sitzung]
             s/symbol = X11Atom(s; »_NET_WM_ICON«).
             s/stand = X11Atom(s; »_NET_WM_STATE«).
             s/stand_vollbild = X11Atom(s; »_NET_WM_STATE_FULLSCREEN«).
+            s/stand_breit = X11Atom(s; »_NET_WM_STATE_MAXIMIZED_HORZ«).
+            s/stand_hoch = X11Atom(s; »_NET_WM_STATE_MAXIMIZED_VERT«).
+            s/stand_verborgen = X11Atom(s; »_NET_WM_STATE_HIDDEN«).
+            s/aktives = X11Atom(s; »_NET_ACTIVE_WINDOW«).
             s/wurzel = s/f/wurzel_fenster(s/anzeige; s/schirm).
             ## PropertyChangeMask: ändert sich RESOURCE_MANAGER, hat sich `Xft.dpi` womöglich geändert
             s/f/wähle_ereignisse(s/anzeige; s/wurzel; 4194304).
@@ -397,6 +431,13 @@ X11Verbinden || () -> Option[*X11Sitzung]
         }
     }
     ergo /Nichts.
+}
+
+## `long` von C: eine Zahl mit Vorzeichen in 64 Bit
+X11Lang || (zahl | G32) -> N64
+{
+    wenn zahl >= 0 { ergo N64(zahl). }
+    ergo N64/MAX - N64(-(zahl + 1)).
 }
 
 ## Schreibt eine Zahl bzw. ein Wort an den Versatz eines Ereignisses, das gesendet werden soll
@@ -655,7 +696,10 @@ X11Taste || (zeichen | N64) -> Taste
         65507 => { ergo /Strg. } 65508 => { ergo /Strg. }
         65513 => { ergo /Alt. } 65514 => { ergo /Alt. } 65027 => { ergo /Alt. }
         65509 => { ergo /Feststell. }
-        sonst => { ergo /Unbekannt. }
+        ## Tottasten: dead_grave, dead_acute, dead_circumflex
+        65104 => { ergo /Gravis. } 65105 => { ergo /Akut. } 65106 => { ergo /Zirkumflex. }
+        ## Zeichen aus Latin-1 stehen für sich selbst
+        sonst => { wenn zeichen < 256 { ergo FensterSatzzeichen(N32(zeichen)). } ergo /Unbekannt. }
     }
     ergo /Unbekannt.
 }
@@ -673,8 +717,8 @@ impl X11Sitzung
             wenn zweites >= 65450 ∧ zweites <= 65465 { zeichen = zweites. }
         }
         taste | Taste = X11Taste(zeichen).
-        ## Belegungen wie die französische haben die Ziffern erst mit Umschalt
-        wenn taste == /Unbekannt
+        ## Belegungen wie die französische haben die Ziffern erst mit Umschalt; dort steht ohne Umschalt ein Satzzeichen
+        wenn taste == /Unbekannt ∨ zeichen < 128
         {
             zweites | N64 = ego/f/taste_zeichen(e; 1).
             wenn zweites >= 48 ∧ zweites <= 57 { taste = X11Taste(zweites). }
@@ -1084,6 +1128,7 @@ impl X11Sitzung
                     }
                     22 =>   ## ConfigureNotify
                     {
+                        z/neue_lage = wahr.
                         b | N64 = N64(X11Zahl(e; 56)).
                         h | N64 = N64(X11Zahl(e; 60)).
                         wenn b != z/breite ∨ h != z/höhe
@@ -1387,6 +1432,7 @@ impl X11Treiber für X11Sitzung
     Abholen || (*ego)
     {
         ego/Sammle().
+        ego/LagenMerken().
     }
 
     WartenBis || (*ego; nanos | G64)
@@ -1445,17 +1491,39 @@ impl X11Treiber für X11Sitzung
         ergo /KeinFehler.
     }
 
-    ## WM_NORMAL_HINTS (XSizeHints, 18 Worte): das Bit 16 sagt, dass die kleinste Größe gilt
+    ## WM_NORMAL_HINTS (XSizeHints, 18 Worte). Die Bits: 1 Stelle gewünscht, 16 kleinste, 32 größte Größe, 512 Anker. Der
+    ## Anker 10 (StaticGravity) sagt, dass Stellen die Fläche meinen und nicht den Rahmen des Fensterverwalters.
     Mindestgröße || (*ego; z | *FensterZustand)
     {
         fenster | N64 = X11FensterNummer(z).
         wenn fenster == 0 { ergo. }
         worte | [18]N64 = {}.
+        worte[0] = 512.
+        worte[17] = 10.
         wenn z/mindest_breite != 0 ∨ z/mindest_höhe != 0
         {
-            worte[0] = 16.
+            worte[0] += 16.
             worte[5] = Max(z/mindest_breite; 1).
             worte[6] = Max(z/mindest_höhe; 1).
+        }
+        ## Im Vollbild ohne feste Größe: Fensterverwalter machen ein Fenster mit fester Größe nicht größer
+        wenn z/feste_größe ∧ ¬z/vollbild
+        {
+            worte[0] = 512 + 48.
+            worte[5] = Max(z/normal/breite; 1).
+            worte[6] = Max(z/normal/höhe; 1).
+            worte[7] = worte[5].
+            worte[8] = worte[6].
+        }
+        weiche z/wunschlage
+        {
+            /Nichts   => {}
+            /Etwas(*) =>
+            {
+                worte[0] += 1.
+                worte[1] = X11Lang(z/normal/x).
+                worte[2] = X11Lang(z/normal/y).
+            }
         }
         bytes | []N8 = ObjektAlsBytes(&worte).
         ## XA_WM_NORMAL_HINTS, XA_WM_SIZE_HINTS
@@ -1468,6 +1536,7 @@ impl X11Treiber für X11Sitzung
     {
         fenster | N64 = X11FensterNummer(z).
         wenn fenster == 0 { ergo. }
+        wenn z/feste_größe { ego/Mindestgröße(z). }
         wenn ¬z/sichtbar
         {
             wort | [1]N64 = {}.
@@ -1479,18 +1548,162 @@ impl X11Treiber für X11Sitzung
             ego/f/spüle(ego/anzeige).
             ergo.
         }
+        ## 1 setzt, 0 löscht
+        an | N64 = 0.
+        wenn z/vollbild
+        {
+            an = 1.
+            ## Manche Fensterverwalter nehmen den anderen Zustand solange weg
+            z/normal/maximiert = ego/Stand(z)/maximiert.
+        }
+        sonst { ego/seit_vollbild = Uhr/Starten(). }
+        ego/BitteVerwalter(fenster; ego/stand; an; ego/stand_vollbild; 0; 1).
+    }
+
+    ## Schickt dem Fensterverwalter über die Wurzel eine Bitte für `fenster`; die Quelle 1 ist eine gewöhnliche Anwendung
+    BitteVerwalter || (*ego; fenster | N64; art | N64; w0 | N64; w1 | N64; w2 | N64; quelle | N64)
+    {
         e | X11Ereignis = {}.
         X11SetzeZahl(&e; 0; 33).
         X11SetzeWort(&e; 32; fenster).
-        X11SetzeWort(&e; 40; ego/stand).
+        X11SetzeWort(&e; 40; art).
         X11SetzeZahl(&e; 48; 32).
-        ## 1 setzt, 0 löscht; die Quelle 1 ist eine gewöhnliche Anwendung
-        wenn z/vollbild { X11SetzeWort(&e; 56; 1). }
-        X11SetzeWort(&e; 64; ego/stand_vollbild).
-        X11SetzeWort(&e; 80; 1).
+        X11SetzeWort(&e; 56; w0).
+        X11SetzeWort(&e; 64; w1).
+        X11SetzeWort(&e; 72; w2).
+        X11SetzeWort(&e; 80; quelle).
         ## SubstructureRedirectMask, SubstructureNotifyMask
         ego/f/sende(ego/anzeige; ego/wurzel; 0; 1572864; &e).
         ego/f/spüle(ego/anzeige).
+    }
+
+    Stand || (*ego; z | *FensterZustand) -> X11Stand
+    {
+        erg | X11Stand = {}.
+        fenster | N64 = X11FensterNummer(z).
+        wenn fenster == 0 { ergo erg. }
+        art, anzahl, rest | N64 = 0.
+        format | G32 = 0.
+        daten | Option[[*]N8] = /Nichts.
+        ## XA_ATOM
+        status | G32 = ego/f/eigenschaft_holen(ego/anzeige; fenster; ego/stand; 0; 64; 0; 4; &art; &format; &anzahl; &rest; &daten).
+        weiche daten
+        {
+            /Nichts   => {}
+            /Etwas(d) =>
+            {
+                wenn status == 0 ∧ format == 32
+                {
+                    bytes | []N8 = { /daten = d; /länge = anzahl * 8 }.
+                    breit, hoch | Bool = unwahr.
+                    für i | 0..anzahl
+                    {
+                        a | N64 = LeseWert(N64; bytes; i * 8).
+                        wenn a == ego/stand_breit { breit = wahr. }
+                        wenn a == ego/stand_hoch { hoch = wahr. }
+                        wenn a == ego/stand_verborgen { erg/verborgen = wahr. }
+                        wenn a == ego/stand_vollbild { erg/vollbild = wahr. }
+                    }
+                    erg/maximiert = breit ∧ hoch.
+                }
+                ego/f/befreie(d).
+            }
+        }
+        ergo erg.
+    }
+
+    Maximiere || (*ego; z | *FensterZustand; wie | X11Wunsch)
+    {
+        fenster | N64 = X11FensterNummer(z).
+        wenn fenster == 0 { ergo. }
+        an | N64 = 0.
+        wenn wie == /Maximiert { an = 1. }
+        ego/BitteVerwalter(fenster; ego/stand; an; ego/stand_breit; ego/stand_hoch; 1).
+    }
+
+    Minimiere || (*ego; z | *FensterZustand)
+    {
+        fenster | N64 = X11FensterNummer(z).
+        wenn fenster == 0 { ergo. }
+        ego/f/lege_ab(ego/anzeige; fenster; ego/schirm).
+        ego/f/spüle(ego/anzeige).
+    }
+
+    ## Aus der Taskleiste zurück (ICCCM: zeigen macht wieder normal; EWMH: aktivieren holt nach vorn)
+    Hervorholen || (*ego; z | *FensterZustand)
+    {
+        fenster | N64 = X11FensterNummer(z).
+        wenn fenster == 0 { ergo. }
+        ego/f/zeige_fenster(ego/anzeige; fenster).
+        ego/BitteVerwalter(fenster; ego/aktives; 1; 0; 0; 0).
+    }
+
+    ## Ob der obere Rand einer Lage auf dem Schreibtisch liegt. Alle Bildschirme zusammen sind für X11 einer.
+    IstErreichbar || (*ego; l | *Fensterlage) -> Bool
+    {
+        ergo l/x + G32(l/breite) > 32 ∧ l/y > -32 ∧ l/x < ego/f/breite_schirm(ego/anzeige; ego/schirm) - 32
+             ∧ l/y < ego/f/höhe_schirm(ego/anzeige; ego/schirm) - 32.
+    }
+
+    Stelle || (*ego; z | *FensterZustand; lage | *Fensterlage)
+    {
+        fenster | N64 = X11FensterNummer(z).
+        wenn fenster == 0 { ergo. }
+        stand | X11Stand = ego/Stand(z).
+        wenn stand/verborgen { ego/Hervorholen(z). }
+        wenn stand/maximiert { ego/Maximiere(z; /Zurück). }
+        breite; höhe |= lage/GrößeBei(ego/skalierung).
+        ## Die Fläche kommt mit ConfigureNotify; bis dahin gilt schon, worum gebeten wurde
+        z/normal/breite = breite.
+        z/normal/höhe = höhe.
+        wenn z/feste_größe { ego/Mindestgröße(z). }
+        ego/f/gib_größe(ego/anzeige; fenster; N32(breite); N32(höhe)).
+        wenn lage/mit_ort ∧ ego/IstErreichbar(lage)
+        {
+            z/normal/x = lage/x.
+            z/normal/y = lage/y.
+            z/normal/mit_ort = wahr.
+            ego/f/verschiebe(ego/anzeige; fenster; lage/x; lage/y).
+        }
+        wenn lage/maximiert ∧ z/sichtbar ∧ ¬z/feste_größe { ego/Maximiere(z; /Maximiert). }
+        ego/f/spüle(ego/anzeige).
+    }
+
+    ## Merkt sich nach einem Stapel Ereignisse die Lage der Fenster, die weder maximiert noch im Vollbild sind. Erst danach,
+    ## weil der Fensterverwalter Größe und Zustand in beliebiger Reihenfolge meldet.
+    LagenMerken || (*ego)
+    {
+        lauf | Option[*FensterZustand] = fenster_erstes.
+        solange wahr
+        {
+            weiche lauf
+            {
+                /Nichts   => { raus. }
+                /Etwas(z) =>
+                {
+                    wenn z/neue_lage
+                    {
+                        z/neue_lage = unwahr.
+                        stand | X11Stand = ego/Stand(z).
+                        ## Maximiert ins Vollbild gegangen: Auf dem Rückweg ist das Fenster kurz weder noch, aber so groß wie
+                        ## der Bildschirm. Das ist nicht seine Lage.
+                        wenn stand/maximiert { wenn ¬z/vollbild ∧ ¬stand/vollbild { z/normal/maximiert = unwahr. } }
+                        sonst wenn ¬z/vollbild ∧ z/normal/maximiert ∧ ego/seit_vollbild/Vergangen()/AlsMillisekunden() < 500 { z/neue_lage = wahr. }
+                        sonst wenn ¬stand/vollbild ∧ ¬stand/verborgen
+                        {
+                            x, y | G32 = 0.
+                            kind | N64 = 0.
+                            ego/f/übersetze(ego/anzeige; X11FensterNummer(z); ego/wurzel; 0; 0; &x; &y; &kind).
+                            nachher | X11Stand = ego/Stand(z).
+                            ## Dazwischen kann der Benutzer maximiert haben, und Ereignisse können noch ausstehen: dann später
+                            wenn nachher/maximiert ∨ nachher/vollbild ∨ ego/f/anstehend(ego/anzeige) != 0 { z/neue_lage = wahr. }
+                            sonst { z/normal = { /x = x; /y = y; /mit_ort = wahr; /breite = z/breite; /höhe = z/höhe; /skalierung = ego/skalierung }. }
+                        }
+                    }
+                    lauf = z/nächstes.
+                }
+            }
+        }
     }
 
     ## `XPeekEvent` wartet, bis etwas ansteht, und lässt es in der Schlange
@@ -1606,7 +1819,28 @@ FensterOsÖffnen || (z | *FensterZustand; titel | Text; breite | N64; höhe | N6
             x11 = /Etwas(s).
             wurzel | N64 = s/f/wurzel_fenster(s/anzeige; s/schirm).
             schwarz | N64 = s/f/schwarz(s/anzeige; s/schirm).
-            fenster | N64 = s/f/erzeuge_fenster(s/anzeige; wurzel; 0; 0; N32(breite); N32(höhe); 0; schwarz; schwarz).
+            z/normal = { /breite = breite; /höhe = höhe; /skalierung = s/skalierung }.
+            voll | Bool = unwahr.
+            weiche z/wunschlage
+            {
+                /Nichts   => {}
+                /Etwas(l) =>
+                {
+                    b; h |= l/GrößeBei(s/skalierung).
+                    z/normal/breite = Min(b; N64(G16/MAX)).
+                    z/normal/höhe = Min(h; N64(G16/MAX)).
+                    voll = l/maximiert.
+                    ## Eine Stelle neben dem Schreibtisch sucht der Fensterverwalter neu aus
+                    wenn l/mit_ort ∧ s/IstErreichbar(&l)
+                    {
+                        z/normal/x = l/x.
+                        z/normal/y = l/y.
+                        z/normal/mit_ort = wahr.
+                    }
+                    sonst { z/wunschlage = /Nichts. }
+                }
+            }
+            fenster | N64 = s/f/erzeuge_fenster(s/anzeige; wurzel; z/normal/x; z/normal/y; N32(z/normal/breite); N32(z/normal/höhe); 0; schwarz; schwarz).
             ## Tasten, Knöpfe, Bewegung, Neuzeichnen, Größe und Fokus
             s/f/wähle_ereignisse(s/anzeige; fenster; 2261071).
             schließen | N64 = s/schließen.
@@ -1633,11 +1867,21 @@ FensterOsÖffnen || (z | *FensterZustand; titel | Text; breite | N64; höhe | N6
             }
 
             z/kennung = /X11 { /anzeige = s/anzeige; /fenster = fenster }.
-            z/breite = breite.
-            z/höhe = höhe.
+            z/breite = z/normal/breite.
+            z/höhe = z/normal/höhe.
             z/skalierung = s/skalierung.
             z/nächstes = fenster_erstes.
             fenster_erstes = /Etwas(z).
+            s/Mindestgröße(z).
+            wenn voll
+            {
+                ## Was vor dem Zeigen in _NET_WM_STATE steht, gilt gleich
+                worte | [2]N64 = {}.
+                worte[0] = s/stand_breit.
+                worte[1] = s/stand_hoch.
+                zustand | []N8 = ObjektAlsBytes(&worte).
+                s/f/eigenschaft(s/anzeige; fenster; s/stand; 4; 32; 0; zustand/daten; 2).
+            }
             wenn sichtbarkeit == /Sichtbar { s/f/zeige_fenster(s/anzeige; fenster). }
             s/f/spüle(s/anzeige).
             ergo /KeinFehler.
@@ -1842,7 +2086,52 @@ FensterOsKopieren || (ziel | [*]Farbe; quelle | [*]Farbe; bytes | N64)
 
 ## Die Titelleiste gehört hier dem System (`Fenster/SetzeTitelleiste`)
 FensterOsTitelleiste || (z | *FensterZustand; anbieter | Option[*dyn Titelleistenanbieter]) -> Fehler { ergo /NichtUnterstützt. }
-FensterOsMinimieren || (z | *FensterZustand) {}
-FensterOsMaximieren || (z | *FensterZustand) {}
-FensterOsWiederherstellen || (z | *FensterZustand) {}
-FensterOsIstMaximiert || (z | *FensterZustand) -> Bool { ergo unwahr. }
+
+FensterOsMinimieren || (z | *FensterZustand)
+{
+    weiche x11 { /Etwas(t) => { t/Minimiere(z). } /Nichts => {} }
+}
+
+FensterOsMaximieren || (z | *FensterZustand)
+{
+    weiche x11 { /Etwas(t) => { t/Maximiere(z; /Maximiert). } /Nichts => {} }
+}
+
+## Aus der Taskleiste kommt das Fenster zurück, wie es war; sonst hört es auf, maximiert zu sein
+FensterOsWiederherstellen || (z | *FensterZustand)
+{
+    weiche x11
+    {
+        /Etwas(t) =>
+        {
+            stand | X11Stand = t/Stand(z).
+            wenn stand/verborgen { t/Hervorholen(z). } sonst { t/Maximiere(z; /Zurück). }
+        }
+        /Nichts => {}
+    }
+}
+
+FensterOsIstMaximiert || (z | *FensterZustand) -> Bool
+{
+    weiche x11 { /Etwas(t) => { ergo t/Stand(z)/maximiert. } /Nichts => {} }
+    ergo unwahr.
+}
+
+FensterOsFesteGröße || (z | *FensterZustand) { FensterOsMindestgröße(z). }
+
+FensterOsLage || (z | *FensterZustand) -> Fensterlage
+{
+    ## Was beim letzten Abholen noch nicht feststand
+    weiche x11 { /Etwas(t) => { t/LagenMerken(). } /Nichts => {} }
+    erg | Fensterlage = z/normal.
+    erg/maximiert = FensterOsIstMaximiert(z) ∨ (z/vollbild ∧ z/normal/maximiert).
+    ergo erg.
+}
+
+FensterOsFarbschema || (z | *FensterZustand; schema | Farbschema) {}
+FensterOsMaterial || (z | *FensterZustand; material | Fenstermaterial) -> Fehler { ergo /NichtUnterstützt. }
+FensterOsSetzeLage || (z | *FensterZustand; lage | Fensterlage)
+{
+    l | Fensterlage = lage.
+    weiche x11 { /Etwas(t) => { t/Stelle(z; &l). } /Nichts => {} }
+}

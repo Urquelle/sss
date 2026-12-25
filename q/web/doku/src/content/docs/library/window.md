@@ -86,7 +86,7 @@ when nothing is pending.
 
 | Member | Meaning |
 |---|---|
-| `Fenster/Öffnen(titel; breite; höhe; sichtbarkeit; wirt)` | returns `(fenster; fehler)`; the size is that of the client area; `/Unsichtbar` keeps the window hidden |
+| `Fenster/Öffnen(titel; breite; höhe; sichtbarkeit; lage; wirt)` | returns `(fenster; fehler)`; the size is that of the client area; `/Unsichtbar` keeps the window hidden; `lage` puts it where it was last time |
 | `IstOffen()` | `wahr` until the user asks to close or the window is freed |
 | `OffenHalten()` | discard the request to close, for example after asking the user |
 | `NächstesEreignis(&e)` | next event without waiting; `unwahr` if there is none |
@@ -106,7 +106,12 @@ when nothing is pending.
 | `SetzeVollbild(an)`, `IstVollbild()` | fill the whole screen without a title bar, or go back to the old size and place |
 | `SetzeTitelleiste(anbieter)` | draw the title bar yourself (Windows), or `/Nichts` to give it back to the system; returns `Fehler` |
 | `HatEigeneTitelleiste()` | whether the program draws the title bar |
-| `Minimieren()`, `Maximieren()`, `Wiederherstellen()`, `IstMaximiert()` | what the system's window buttons do (Windows, visible windows only) |
+| `Minimieren()`, `Maximieren()`, `Wiederherstellen()`, `IstMaximiert()` | what the system's window buttons do (Windows and X11, visible windows only) |
+| `Lage()`, `SetzeLage(lage)` | read or restore place, size and maximized state; see [below](#remembering-the-window) |
+| `SetzeOrt(x; y)`, `SetzeGröße(breite; höhe)` | move or resize only |
+| `SetzeFesteGröße(an)`, `HatFesteGröße()` | the user can neither resize nor maximize the window; the program still can |
+| `SetzeMaterial(material)`, `Material()` | `/Mica`, `/MicaRegister` or `/Acryl` behind transparent parts (Windows 11); returns `Fehler` |
+| `SetzeFarbschema(schema)` | light or dark title bar (Windows) |
 | `BitteSchließen()` | the same as the system's close button: reports `/Schließen` |
 | `Zeige(&bild)` | show the image, stretched with nearest neighbour; returns `Fehler` |
 | `ZeigeTeil(&bild; { /x = 0; /y = 0; /breite = 64; /höhe = 64 })` | like `Zeige`, when only this part has changed since the last call: copies and draws nothing else. An image of another size counts as a whole |
@@ -140,8 +145,48 @@ means the same window, and only one of them may be freed.
 | `/Abgelegt(a)` | files were dropped: `x`, `y` (position in the window) and `anzahl` paths |
 
 A `Taste` follows the keyboard layout: `/Z` is the key labelled Z. It names letters, digits, the
-number pad, the function keys and the usual control keys. Other keys, such as umlauts and
-punctuation, are `/Unbekannt`; read what they type from `TextEingabe`.
+number pad, the function keys, the usual control keys and punctuation: `/Komma`, `/Punkt`, `/Minus`, `/Plus`,
+`/Gleichheitszeichen`, `/Strichpunkt`, `/Apostroph`, `/Raute`, `/Kleiner`, `/Schrägstrich`, `/Rückstrich`,
+`/KlammerAuf`, `/KlammerZu`, `/Akut`, `/Gravis`, `/Zirkumflex`, `/Ä`, `/Ö`, `/Ü` and `/Eszett`. A key is named after
+what it types without Shift, so not every keyboard has every key: a German one has `/Ü` where a US one has
+`/KlammerAuf`. A shortcut such as Ctrl+[ therefore needs an alternative or a way to rebind it. Anything else is
+`/Unbekannt`; read what it types from `TextEingabe`.
+
+## Remembering the window
+
+`f/Lage()` returns a `Fensterlage`: the corner of the client area on the desktop (`x`, `y`), its size in pixels, the
+scale it applies to, and whether the window is maximized. While it is maximized or full screen, the place is the one the
+window returns to. Save it when the program ends and pass it to `Öffnen` next time:
+
+```sss fragment
+zeile | Textwirt = {}.
+f/Lage()/AlsZeile(&zeile).                             ## »120 90 1 800 600 1500 0«
+
+f; fehler |= Fenster/Öffnen(»Title«; 800; 600; /Sichtbar; Fensterlage/AusZeile(gespeichert)).
+```
+
+On a screen with another scale the size is converted. If the place is on no screen any more, the system picks one. X11
+leaves the last word to the window manager; in the browser only the size can be read.
+
+## File dialogs and addresses
+
+`std/schreibtisch.sss` shows the system's own dialogs and opens web addresses:
+
+```sss fragment
+filter | [2]Dateifilter = { { /name = »Images«; /endungen = »png;jpg« }; { /name = »All files«; /endungen = »*« } }.
+auswahl | Dateiauswahl = Dateiauswahl/Neu().
+final auswahl/Freigeben().
+fehler |= Dateidialog({ /art = /Mehrere; /filter = filter[0..2] }; &auswahl; /Etwas(&f)).
+für i | 0..auswahl/Anzahl() { AusgabeZeile(auswahl/Pfad(i)). }     ## 0: the user cancelled
+```
+
+`art` is `/Öffnen`, `/Mehrere`, `/Speichern` or `/Ordner`; `titel`, `name` (suggested file name) and `ordner` are
+optional. The call returns when the user is done. Linux uses `zenity` or `kdialog`; without them, and in the browser, the
+result is `NichtUnterstützt`.
+
+`ÖffneAdresse(»https://example.org«)` opens the browser or mail program. It only accepts `https:`, `http:` and `mailto:`
+and returns `UngültigesArgument` for everything else, because a file path or another scheme could start a program.
+`IstUnbedenklich(adresse)` tells you beforehand.
 
 ## Dropped files
 
@@ -235,6 +280,10 @@ f/SetzeTitelleiste(/Etwas(anbieter)).
 `/MausTaste`. The provider must live until you set `/Nichts` or free the window. Elsewhere the call returns
 `NichtUnterstützt` and the system keeps the title bar. Wieland does all of this with
 [`ui/Titelleiste`](../wieland/).
+
+**Materials.** `SetzeMaterial(/Mica)` puts a Windows 11 material behind the window. It shows where the picture is
+transparent, which needs a `D3D12Grafikeinheit` whose surface is created after the call; colours are premultiplied by
+alpha. Older Windows, X11 and the browser return `NichtUnterstützt`.
 
 **Full screen.** In the browser `SetzeVollbild(wahr)` only works shortly after user input, and Escape leaves it;
 `IstVollbild()` follows. The page decides how large the window is there, so `SetzeMindestgröße` has no effect.

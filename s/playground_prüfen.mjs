@@ -136,6 +136,7 @@ prüfe('LSP Rahmen', lsp.nachrichtenLesen(rahmenBytes)[0].text === 'Größe »x�
 const { EREIGNIS, FensterWirt, tastennummer } = await import('../e/playground/fenster_wirt.js');
 const FENSTERPROGRAMM = `
 #import "std/fenster.sss".
+#import "std/schreibtisch.sss".
 #import "std/zeit.sss".
 #import "std/kern.sss".
 #import "std/text.sss".
@@ -205,6 +206,7 @@ Ausführen || () -> G32
     final symbol/Freigeben().
     AusgabeZeile(»symbol {}«; f/SetzeSymbol(&symbol)/IstIo()).
     f/SetzeVollbild(wahr).
+    AusgabeZeile(»adresse {} {}«; ÖffneAdresse(»https://example.org/ä?b=1«)/IstIo(); ÖffneAdresse(»javascript:alert(1)«)/IstIo()).
 
     e | Ereignis = {}.
     AusgabeZeile(»nichts {}«; f/WarteAufEreignisBis(&e; Dauer/AusMillisekunden(30))).
@@ -286,7 +288,7 @@ for (const modus of ['debug', 'schnell']) {
         await pause();
         ereignis(E.SCHLIESSEN);
     }, ['--modus', modus]);
-    const erwartet = ['offen 30 20 1,5 wahr', 'system 0,5 3 1,5 wahr', 'titel wahr unwahr', 'symbol wahr', 'nichts unwahr', 'fokus wahr', 'bewegt 10 -10', 'knopf wahr wahr 10 -10',
+    const erwartet = ['offen 30 20 1,5 wahr', 'system 0,5 3 1,5 wahr', 'titel wahr unwahr', 'symbol wahr', 'adresse wahr unwahr', 'nichts unwahr', 'fokus wahr', 'bewegt 10 -10', 'knopf wahr wahr 10 -10',
         'text 128578', 'rad 0 -1,5', 'taste wahr wahr unwahr', 'ablage wahr [vom Browser]', 'taste wahr wahr wahr',
         'ablage wahr [eins\nzwei]', 'taste unwahr wahr unwahr', 'geschrieben wahr', 'skalierung 2', 'größe 80 90',
         'darüber 3 4', 'abgelegt 5 6 2', '/ablage/1/Größe.txt wahr [Hallo ∧]', '/ablage/2/a_b wahr []', 'verlassen',
@@ -300,7 +302,7 @@ for (const modus of ['debug', 'schnell']) {
         { fenster: 1, was: 'öffnen', titel: 'Prüfung äß', breite: 40, höhe: 20 }, { fenster: 1, was: 'zeiger', form: 1 },
         { fenster: 1, was: 'titel', titel: 'Neuer Titel ß' },
         { fenster: 1, was: 'symbol', breite: 2, höhe: 1, pixel: Uint8ClampedArray.of(7, 8, 9, 255, 7, 8, 9, 255) },
-        { fenster: 1, was: 'vollbild', an: true },
+        { fenster: 1, was: 'vollbild', an: true }, { was: 'adresse', adresse: 'https://example.org/ä?b=1' },
         { was: 'ablage_lesen' }, { was: 'ablage_schreiben', text: 'Größe ∧ 🙂' }, { fenster: 1, was: 'schließen' }]),
         JSON.stringify(l.nachrichten));
 }
@@ -331,8 +333,11 @@ const oz = await imPlayground(['main.sss'], { zusätzlich: [['/main.sss', new Te
 prüfe('Ortszeit', oz.aus.includes(`versatz ${-new Date(1784116800000).getTimezoneOffset() * 60}\n`), oz.aus + oz.fehler);
 
 const tasten = [[{ key: 'a', code: 'KeyQ' }, 65], [{ key: 'ф', code: 'KeyA' }, 65], [{ key: '!', code: 'Digit1' }, 49], [{ key: '5', code: 'Numpad5' }, 101],
-    [{ key: 'F12', code: 'F12' }, 123], [{ key: 'ArrowLeft', code: 'ArrowLeft' }, 37], [{ key: 'ß', code: 'Minus' }, 0]];
-prüfe('Tastennummern', tasten.every(([e, n]) => tastennummer(e) === n), JSON.stringify(tasten.map(([e]) => tastennummer(e))));
+    [{ key: 'F12', code: 'F12' }, 123], [{ key: 'ArrowLeft', code: 'ArrowLeft' }, 37], [{ key: 'ß', code: 'Minus' }, 65536 + 0xDF],
+    [{ key: ',', code: 'Comma' }, 65536 + 0x2C], [{ key: ';', code: 'Comma', shiftKey: true }, 65536 + 0x2C], [{ key: ':', code: 'Period', shiftKey: true }, 0],
+    [{ key: '+', code: 'NumpadAdd' }, 107], [{ key: 'Dead', code: 'Equal' }, 0]];
+const belegung = new Map([['Comma', ',']]);
+prüfe('Tastennummern', tasten.every(([e, n]) => tastennummer(e, belegung) === n), JSON.stringify(tasten.map(([e]) => tastennummer(e, belegung))));
 
 // Warten geht nur, wo die VM anhalten kann
 const wartet = '#import "std/fenster.sss".\nT || () -> G32 { f; e |= Fenster/Öffnen(»x«; 9; 9). ergo 1. }\nx | G32 = T().\nAusführen || () -> G32 { ergo x. }\n';
