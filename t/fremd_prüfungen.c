@@ -608,6 +608,13 @@ fremd_prüfer_diagnosen_prüfen(SPF_schöpfer_t* schöpfer, Fremd_Prüfer* prüf
         { QS_B "fremd C { Ausführen || (). }", "Startroutine braucht einen Rumpf" },
         { QS_B "G || fremd typ.\nH || fremd typ.\nfremd C { f || (g | *G). }\nR || (h | *H) { f(h). }", "" },
         { "#import \"std/speicher.sss\". #import \"std/kern.sss\".\n" QS_B "G || fremd typ.\nfremd C { f || (g | *G) -> *G. h || (g | Option[*G]; z | [*]N8; a | *[*]N8) -> D32. }", NULL },
+        // `Name || #bibliothek`: kein Wert und ohne Mitglieder, gerufen wird ohne Vorsilbe (sss-42nv)
+        { QS_B "fremd C { abs || (x | G32) -> G32. }\nR || () -> G32 { ergo abs(1). }", NULL },
+        { QS_B "fremd C { abs || (x | G32) -> G32. }\nR || () -> G32 { ergo C/abs(1). }", "ruft man ohne »C/«" },
+        { QS_B "R || () { C/gibtsnicht(1). }", "ruft man ohne »C/«" },
+        { QS_B "fremd C { abs || (x | G32) -> G32. }\nR || () { y |= C/abs. }", "ruft man ohne »C/«" },
+        { QS_B "R || () { y |= C. }", "benennt nur die Bibliothek" },
+        { QS_B "F || (x | G32) { }\nR || () { F(C). }", "benennt nur die Bibliothek" },
         // Benannter Bereich `Name || fremd »…« { … }`
         { "C || fremd »c« { abs || (x | G32) -> G32. }\nD || fremd »c« { abs || (x | G32) -> G32. }\n"
           "abs || (x | G32) -> G32 { ergo x. }\nR || () -> G32 { ergo C/abs(1) + D/abs(2) + abs(3). }", NULL },

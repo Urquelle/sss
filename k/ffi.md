@@ -31,6 +31,7 @@ fremd SQLite
 
 - `Name || #bibliothek »…«.` names a library, analogous to naming a module with `#import`.
 - `fremd <library> { … }` declares the routines of that library. They are called without a prefix.
+- The library name is not a value and has no members. `SQLite/sqlite3_close(db)`, `x |= SQLite` and the like are errors; the diagnostic points to the call without a prefix and to 2.1.
 - `= »symbol«` gives the C symbol name. Without it, the SSS name is the C name.
 - `Name || fremd typ.` declares an **opaque type**, usable only behind a pointer. Distinct opaque types are not interchangeable.
 

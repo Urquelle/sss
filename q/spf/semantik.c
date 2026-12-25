@@ -2340,6 +2340,24 @@ sem_nur_adresse(const SEM_t* semantik, const SYN_knoten_t* name, const SEM_daten
     return k == name && k != NULL && (direkt || datentyp->art != SPF_DATENTYP_ART_ZEIGER);
 }
 
+// `C || #bibliothek »…«.` nennt nur die Bibliothek: `C` ist kein Wert, und in `C/` steht nichts (k/ffi.md 2)
+static w32
+sem_bibliothek_als_wert_melden(BIS_speicher_t* speicher, SEM_t* semantik, SPF_spanne_t spanne, const SEM_symbol_t* symbol)
+{
+    if (symbol->art != SYM_BIBLIOTHEK)
+    {
+        return false;
+    }
+    int n = (int)symbol->name.größe;
+    const char* name = symbol->name.daten;
+    spf_diagnostik_melden_fehler_fremd(speicher, semantik->diagnostik, spanne,
+        spf_diagnostik_formatieren(speicher,
+            "»%.*s« benennt nur die Bibliothek. Die Routinen aus »fremd %.*s { … }« ruft man ohne »%.*s/«; "
+            "mit Vorsilbe geht es über »%.*s || fremd »…« { … }«.",
+            n, name, n, name, n, name, n, name));
+    return true;
+}
+
 // `x |= F(x).` auf Dateiebene, auch über andere Variablen: `x` hat noch keinen Wert. In einem Rumpf
 // (Lambda, Ausprägung) ist nur der fehlende Datentyp ein Problem, denn er läuft später.
 static w32
@@ -6867,7 +6885,8 @@ sem_bezeichner_ausdruck_analysieren(
         knoten->datentyp = semantik->typen.ungültig;
         return;
     }
-    if (sem_globale_in_arbeit_melden(speicher, semantik, knoten, symbol))
+    if (sem_globale_in_arbeit_melden(speicher, semantik, knoten, symbol) ||
+        sem_bibliothek_als_wert_melden(speicher, semantik, knoten->spanne, symbol))
     {
         sem_verweis(semantik, knoten->spanne, symbol);
         knoten->datentyp = semantik->typen.ungültig;
@@ -7631,6 +7650,8 @@ sem_aufruf_analysieren(
         basis->ist_aufruf_ziel = true;
     }
 
+    w32 basis_gemeldet = false; // in `nix/M(…)` ist `nix` schon als Fehler gemeldet
+
     // Pruefen, ob es ein Varianten-Konstruktor ist: Form/Kreis(5,0) oder /Kreis(5,0)
     if (basis != NULL &&
         (basis->art == AST_KNOTEN_AUSDRUCK_VARIANTE_KURZ ||
@@ -7662,6 +7683,7 @@ sem_aufruf_analysieren(
             Syn_Ausdruck* eb = basis->ausdruck->eigenschaft.basis;
             Syn_Ausdruck* ef = basis->ausdruck->eigenschaft.eigenschaft;
             sem_ausdruck_analysieren(speicher, semantik, eb, NULL);
+            basis_gemeldet = eb != NULL && eb->datentyp == semantik->typen.ungültig;
             if (Datentyp_Gültig(eb->datentyp) && eb->datentyp->art == SPF_DATENTYP_ART_VARIANTE &&
                 eb->symbol != NULL && eb->symbol->art == SYM_DATENTYP &&
                 ef != NULL && ef->art == AST_KNOTEN_AUSDRUCK_BEZEICHNER)
@@ -8129,7 +8151,14 @@ sem_aufruf_analysieren(
         }
     }
 
-    sem_ausdruck_analysieren(speicher, semantik, basis, NULL);
+    if (basis_gemeldet)
+    {
+        basis->datentyp = semantik->typen.ungültig;
+    }
+    else
+    {
+        sem_ausdruck_analysieren(speicher, semantik, basis, NULL);
+    }
     if (!sem_überladung_auflösen(speicher, semantik, knoten))
     {
         knoten->datentyp = semantik->typen.ungültig;
@@ -8314,8 +8343,13 @@ sem_eigenschaft_analysieren(
             knoten->datentyp = semantik->typen.ungültig;
             return;
         }
-        eigenschaft->symbol = mod_sym;
         sem_verweis(semantik, eigenschaft->spanne, mod_sym);
+        if (sem_bibliothek_als_wert_melden(speicher, semantik, eigenschaft->spanne, mod_sym))
+        {
+            knoten->datentyp = semantik->typen.ungültig;
+            return;
+        }
+        eigenschaft->symbol = mod_sym;
         eigenschaft->datentyp = mod_sym->datentyp;
         knoten->symbol = mod_sym;
         knoten->datentyp = mod_sym->datentyp;

@@ -800,6 +800,8 @@ fremd SQLite
 }
 ```
 
+Die Routinen ruft man ohne Vorsilbe: `Version()`; `SQLite/Version()` ist ein Fehler.
+
 Die Kurzform deklariert Bibliothek und Namensbereich zugleich; so kollidieren C-Namen wie `abs`, `read` oder `close` nicht:
 
 ```sss

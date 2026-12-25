@@ -14,6 +14,8 @@ Das Format orientiert sich an [Keep a Changelog](https://keepachangelog.com/de/1
 
 ### Behoben
 - **C-Aufrufer behalten ihre XMM-Register (`sss-b1t1`):** Unter Windows löschten native `#export`-Routinen und Callbacks, die viele Kommazahlen zugleich halten, die obere Hälfte von `XMM6` bis `XMM15`. C-Code, der dort 128-Bit-Werte hielt (auch vom C-Ersteller selbst vektorisierter), rechnete danach falsch. Linux und reine SSS-Programme waren nicht betroffen.
+- **`C/routine(…)` bei `C || #bibliothek »…«.` ist jetzt ein Fehler (`sss-42nv`):** Der Ersteller nahm die Vorsilbe ohne Meldung an und übersetzte falsch: `#ausgabe` zeigte `<ungültig>`, und eine Routine als Callback kam in C als Nullzeiger an. Auch der Name der Bibliothek allein (`x |= C`) galt als Wert. Die Meldung nennt den Aufruf ohne Vorsilbe und die Form `C || fremd »…« { … }`.
+- **Unbekannter Name vor `/` nur noch einmal gemeldet:** `nix/Routine(…)` meldete `nix` zweimal.
 
 ## [0.63.0] - 2026-12-25
 

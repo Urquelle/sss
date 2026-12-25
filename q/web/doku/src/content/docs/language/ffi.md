@@ -19,6 +19,9 @@ fremd SQLite
 }
 ```
 
+Routines of a `fremd SQLite { … }` block are called without a prefix: `Version()`, not
+`SQLite/Version()`, which is an error.
+
 The short form declares a library and a namespace at once, so that C names such as `abs`, `read`
 or `close` do not clash:
 
