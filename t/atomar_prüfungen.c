@@ -389,7 +389,7 @@ atomar_prüfer_fäden_prüfen(SPF_schöpfer_t* schöpfer, Atomar_Prüfer* prüfe
     };
     static const char* const beispiele[] = {
         "d/beispiel_parallel.sss", "d/beispiel_pool.sss", "d/beispiel_kanal.sss", "d/beispiel_sperren.sss",
-        "d/beispiel_losloesen.sss",
+        "d/beispiel_losloesen.sss", "d/beispiel_auswahl.sss", "t/stdlib/auswahl.sss",
     };
     for (size_t b = 0; b < sizeof(beispiele) / sizeof(beispiele[0]); ++b)
     {
@@ -459,7 +459,7 @@ atomar_prüfer_vm_fäden_prüfen(SPF_schöpfer_t* schöpfer, Atomar_Prüfer* pr�
     // Dieselben Beispiele wie nativ
     static const char* const beispiele[] = {
         "d/beispiel_parallel.sss", "d/beispiel_pool.sss", "d/beispiel_kanal.sss", "d/beispiel_sperren.sss",
-        "d/beispiel_losloesen.sss",
+        "d/beispiel_losloesen.sss", "d/beispiel_auswahl.sss", "t/stdlib/auswahl.sss",
     };
     for (size_t b = 0; b < sizeof(beispiele) / sizeof(beispiele[0]); ++b)
     {
@@ -485,6 +485,9 @@ atomar_prüfer_vm_fäden_prüfen(SPF_schöpfer_t* schöpfer, Atomar_Prüfer* pr�
         // Ein zu kleiner Fadenstapel läuft über
         { QS_P "B || (x | *G32) { groß | [4096]G32. *x = groß[0]. }\n"
                "Ausführen || () -> G32 { z | G32. f; e |= P/Starten(B; &z; 4096). P/Warten(&f). ergo 0. }\n", "Speicherüberlauf" },
+        // Eine Auswahl, in der alle Fälle ruhen, würde nie enden
+        { QS_P "Ausführen || () -> G32 { k; e |= P/Kanal[N64]/Neu(1). z | Option[N64]. f |= k/Empfangsfall(&z). f/ruht = wahr. "
+               "n |= P/Wähle(&f). ergo G32(n). }\n", "Annahme" },
     };
     for (size_t i = 0; i < sizeof(fehler) / sizeof(fehler[0]); ++i)
     {
@@ -640,6 +643,8 @@ atomar_prüfer_datenrennen_prüfen(SPF_schöpfer_t* schöpfer, Atomar_Prüfer* p
         { "d/beispiel_kanal.sss", 0 },
         { "d/beispiel_sperren.sss", 0 },
         { "d/beispiel_losloesen.sss", 0 },
+        { "d/beispiel_auswahl.sss", 0 },
+        { "t/stdlib/auswahl.sss", 0 },
     };
     for (size_t i = 0; i < sizeof(beispiele) / sizeof(beispiele[0]); ++i)
     {

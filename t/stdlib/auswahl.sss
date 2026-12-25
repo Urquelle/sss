@@ -1,0 +1,331 @@
+## Prüfprogramm: Auswahl über mehrere Kanäle und Zeitgrenzen (std/parallel.sss)
+## Läuft in t/atomar_prüfungen.c in der VM, nativ und mit --datenrennen.
+
+#import "std/kern.sss".
+#import "std/zeit.sss".
+#import "std/parallel.sss".
+
+IstLeer || (o | Option[N64]) -> Bool
+{
+    weiche o
+    {
+        /Etwas(*) => { ergo unwahr. }
+        /Nichts   => { ergo wahr. }
+    }
+}
+
+Zahl || (o | Option[N64]) -> N64
+{
+    weiche o
+    {
+        /Etwas(z) => { ergo z. }
+        /Nichts   => { ergo N64/MAX. }
+    }
+}
+
+NeuerKanal || (plätze | N64) -> Kanal[N64]
+{
+    kanal; fehler |= Kanal[N64]/Neu(plätze).
+    annahme(fehler == /KeinFehler).
+    ergo kanal.
+}
+
+## Nach jeder Auswahl darf niemand mehr angemeldet sein
+PrüfeAbgemeldet || (kanal | *Kanal[N64])
+{
+    weiche kanal/empfangende { /Etwas(*) => { annahme(unwahr). } /Nichts => {} }
+    weiche kanal/sendende { /Etwas(*) => { annahme(unwahr). } /Nichts => {} }
+}
+
+## Gedränge: kleine Kanäle, damit ständig jemand schläft; jeder Wert kommt genau einmal an
+
+ANZAHL || 400.
+
+Bahn || schablone
+{
+    a       | *Kanal[N64].
+    b       | *Kanal[N64].
+    nummer  | N64.
+    summe   | N64.
+    anzahl  | N64.
+}
+
+## Bietet jeden Wert beiden Kanälen an
+Verteile || (bahn | *Bahn)
+{
+    für i | 0..ANZAHL
+    {
+        element | N64 = bahn/nummer * 1000 + N64(i).
+        in_a | Bool = wahr.
+        in_b | Bool = wahr.
+        wenn (N64(i) + bahn/nummer) % 2 == 0
+        {
+            nummer |= Wähle(bahn/a/Sendefall(element; &in_a); bahn/b/Sendefall(element; &in_b)).
+            annahme(nummer < 2).
+        }
+        sonst
+        {
+            nummer |= Wähle(bahn/b/Sendefall(element; &in_b); bahn/a/Sendefall(element; &in_a)).
+            annahme(nummer < 2).
+        }
+        annahme(in_a ∧ in_b).
+        bahn/summe += element.
+        bahn/anzahl += 1.
+    }
+}
+
+Sammle || (bahn | *Bahn)
+{
+    aus_a | Option[N64].
+    aus_b | Option[N64].
+    fall_a |= bahn/a/Empfangsfall(&aus_a).
+    fall_b |= bahn/b/Empfangsfall(&aus_b).
+    solange ¬fall_a/ruht ∨ ¬fall_b/ruht
+    {
+        nummer | N64 = 0.
+        ## Einer der Fäden lässt die Zeit immer wieder ablaufen
+        wenn bahn/nummer == 0
+        {
+            weiche WähleBis(Dauer/AusMikrosekunden(50); &fall_a; &fall_b)
+            {
+                /Etwas(n) => { nummer = n. }
+                /Nichts   => { weiter. }
+            }
+        }
+        sonst
+        {
+            nummer = Wähle(&fall_a; &fall_b).
+        }
+        gewählt | Option[N64] = aus_a.
+        wenn nummer == 1 { gewählt = aus_b. }
+        weiche gewählt
+        {
+            /Etwas(z) => { bahn/summe += z. bahn/anzahl += 1. }
+            /Nichts   =>
+            {
+                wenn nummer == 0 { fall_a/ruht = wahr. }
+                sonst { fall_b/ruht = wahr. }
+            }
+        }
+    }
+}
+
+## Ohne Auswahl, auf denselben Kanälen: Beide Arten zu warten dürfen sich keine Weckrufe wegnehmen
+SammleSchlicht || (bahn | *Bahn)
+{
+    für z | *bahn/a { bahn/summe += z. bahn/anzahl += 1. }
+}
+
+SendeSchlicht || (bahn | *Bahn)
+{
+    für i | 0..ANZAHL
+    {
+        gut |= bahn/b/Senden(N64(i)).
+        annahme(gut).
+        bahn/summe += N64(i).
+        bahn/anzahl += 1.
+    }
+}
+
+PrüfeGedränge || ()
+{
+    a |= NeuerKanal(1).
+    b |= NeuerKanal(1).
+    bahn | Bahn = { /a = &a; /b = &b }.
+    bahnen | [7]Bahn = { bahn; bahn; bahn; bahn; bahn; bahn; bahn }.
+    für i | 0..7 { bahnen[i]/nummer = N64(i % 4). }
+    fäden | [7]Faden.
+    für i | 0..7
+    {
+        faden | Faden.
+        fehler | Fehler.
+        wenn i < 3 { faden; fehler = Starten(Verteile; &bahnen[i]). }
+        sonst wenn i == 3 { faden; fehler = Starten(SendeSchlicht; &bahnen[i]). }
+        sonst wenn i < 6 { faden; fehler = Starten(Sammle; &bahnen[i]). }
+        sonst { faden; fehler = Starten(SammleSchlicht; &bahnen[i]). }
+        annahme(fehler == /KeinFehler).
+        fäden[i] = faden.
+    }
+    für i | 0..4 { Warten(&fäden[i]). }
+    a/Schließen().
+    b/Schließen().
+    für i | 4..7 { Warten(&fäden[i]). }
+
+    gesendet  | N64 = 0.
+    empfangen | N64 = 0.
+    für i | 0..4 { gesendet += bahnen[i]/summe. }
+    für i | 4..7 { empfangen += bahnen[i]/summe. }
+    annahme(gesendet == empfangen).
+    annahme(bahnen[4]/anzahl + bahnen[5]/anzahl + bahnen[6]/anzahl == 4 * ANZAHL).
+    PrüfeAbgemeldet(&a).
+    PrüfeAbgemeldet(&b).
+    a/Freigeben().
+    b/Freigeben().
+}
+
+PrüfeReihenfolge || ()
+{
+    a |= NeuerKanal(4).
+    b |= NeuerKanal(4).
+    aus_a | Option[N64] = /Etwas(100).
+    aus_b | Option[N64] = /Etwas(200).
+    a/Senden(1).
+    b/Senden(2).
+    b/Senden(3).
+
+    ## Der vorderste bereite Fall gewinnt, das Ziel des anderen bleibt unberührt
+    erster |= Wähle(b/Empfangsfall(&aus_b); a/Empfangsfall(&aus_a)).
+    annahme(erster == 0).
+    zahl_b |= Zahl(aus_b).
+    zahl_a |= Zahl(aus_a).
+    annahme(zahl_b == 2 ∧ zahl_a == 100).
+
+    ## Ein ruhender Fall zählt mit, wird aber übergangen
+    ruhend |= b/Empfangsfall(&aus_b).
+    ruhend/ruht = wahr.
+    zweiter |= Wähle(&ruhend; a/Empfangsfall(&aus_a)).
+    annahme(zweiter == 1).
+    zahl_a = Zahl(aus_a).
+    annahme(zahl_a == 1).
+
+    ## Derselbe Kanal in mehreren Fällen: voll wird empfangen, leer gesendet
+    c |= NeuerKanal(1).
+    aus_c | Option[N64].
+    für runde | 0..3
+    {
+        senden |= Wähle(c/Empfangsfall(&aus_c); c/Empfangsfall(&aus_c); c/Sendefall(5)).
+        empfangen |= Wähle(c/Sendefall(6); c/Empfangsfall(&aus_c)).
+        annahme(senden == 2 ∧ empfangen == 1).
+        zahl_c |= Zahl(aus_c).
+        annahme(zahl_c == 5).
+    }
+
+    ## Geschlossen, aber nicht leer: erst der Rest, dann /Nichts
+    b/Schließen().
+    rest |= Wähle(b/Empfangsfall(&aus_b)).
+    zahl_b = Zahl(aus_b).
+    annahme(rest == 0 ∧ zahl_b == 3).
+    ende |= Wähle(b/Empfangsfall(&aus_b)).
+    leer |= IstLeer(aus_b).
+    annahme(ende == 0 ∧ leer).
+    a/Freigeben().
+    b/Freigeben().
+    c/Freigeben().
+}
+
+Wartender || schablone
+{
+    a      | *Kanal[N64].
+    b      | *Kanal[N64].
+    nummer | N64.
+    offen  | Bool.
+}
+
+WarteAufSchluss || (w | *Wartender)
+{
+    aus | Option[N64].
+    w/nummer = Wähle(w/a/Empfangsfall(&aus); w/b/Sendefall(1; &w/offen)).
+}
+
+## Schließen weckt alle, auch wer mit einem Sendefall schläft
+PrüfeSchließen || ()
+{
+    für runde | 0..2
+    {
+        a |= NeuerKanal(1).
+        b |= NeuerKanal(1).
+        b/Senden(0). ## voll
+        w | Wartender = { /a = &a; /b = &b; /nummer = 9; /offen = wahr }.
+        wartende | [3]Wartender = { w; w; w }.
+        fäden | [3]Faden.
+        für i | 0..3
+        {
+            faden; fehler |= Starten(WarteAufSchluss; &wartende[i]).
+            annahme(fehler == /KeinFehler).
+            fäden[i] = faden.
+        }
+        Schlafen(5).
+        wenn runde == 0 { a/Schließen(). }
+        sonst { b/Schließen(). }
+        für i | 0..3
+        {
+            Warten(&fäden[i]).
+            annahme(wartende[i]/nummer == N64(runde)).
+            annahme(wartende[i]/offen == (runde == 0)).
+        }
+        PrüfeAbgemeldet(&a).
+        PrüfeAbgemeldet(&b).
+        a/Freigeben().
+        b/Freigeben().
+    }
+}
+
+Zeichen || schablone
+{
+    sperre    | Sperre.
+    bedingung | Bedingung.
+    gesetzt   | Bool.
+}
+
+SetzeSpäter || (z | *Zeichen)
+{
+    Schlafen(10).
+    z/sperre/Sperren().
+    z/gesetzt = wahr.
+    z/bedingung/Wecken().
+    z/sperre/Entsperren().
+}
+
+PrüfeZeitgrenzen || ()
+{
+    ## Ohne Wecken läuft die Zeit ab, und zwar nie zu früh
+    z | Zeichen = {}.
+    uhr |= Uhr/Starten().
+    grenze |= Dauer/AusMikrosekunden(12500).
+    z/sperre/Sperren().
+    solange z/bedingung/WartenBis(&z/sperre; grenze) {}
+    vergangen |= uhr/Vergangen().
+    annahme(vergangen/nanos >= 12000000).
+    sofort |= z/bedingung/WartenBis(&z/sperre; { /nanos = -5 }).
+    annahme(¬sofort).
+    z/sperre/Entsperren().
+
+    ## Geweckt lange vor Ablauf; Dauer/MAX läuft nicht über
+    faden; fehler |= Starten(SetzeSpäter; &z).
+    annahme(fehler == /KeinFehler).
+    z/sperre/Sperren().
+    solange ¬z/gesetzt
+    {
+        rechtzeitig |= z/bedingung/WartenBis(&z/sperre; Dauer/MAX).
+        annahme(rechtzeitig).
+    }
+    z/sperre/Entsperren().
+    Warten(&faden).
+
+    ## Ruhen alle Fälle, läuft bei WähleBis nur die Zeit ab
+    k |= NeuerKanal(1).
+    aus | Option[N64].
+    ruhend |= k/Empfangsfall(&aus).
+    ruhend/ruht = wahr.
+    k/Senden(4).
+    keiner |= IstLeer(WähleBis(Dauer/AusMillisekunden(2); &ruhend)).
+    annahme(keiner).
+
+    ## Ohne zu warten; negativ zählt wie null
+    da |= IstLeer(WähleBis({ /nanos = -1 }; k/Empfangsfall(&aus))).
+    zahl |= Zahl(aus).
+    nichts_da |= IstLeer(WähleBis(Dauer/NULL; k/Empfangsfall(&aus))).
+    annahme(¬da ∧ zahl == 4 ∧ nichts_da).
+    PrüfeAbgemeldet(&k).
+    k/Freigeben().
+}
+
+Ausführen || () -> G32
+{
+    PrüfeReihenfolge().
+    PrüfeSchließen().
+    PrüfeZeitgrenzen().
+    PrüfeGedränge().
+    #ausgabe 1618
+    ergo 0.
+}

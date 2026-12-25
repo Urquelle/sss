@@ -585,6 +585,7 @@ static const RENNEN_funktion_t rennen_funktionen[] = {
     { "pthread_mutex_unlock", 0, RENNEN_ENTSPERREN, -1, RENNEN_IMMER },
     { "pthread_cond_wait", 1, RENNEN_ENTSPERREN, RENNEN_SPERREN, RENNEN_IMMER },
     { "pthread_cond_timedwait", 1, RENNEN_ENTSPERREN, RENNEN_SPERREN, RENNEN_IMMER },
+    { "pthread_cond_clockwait", 1, RENNEN_ENTSPERREN, RENNEN_SPERREN, RENNEN_IMMER },
     { "pthread_rwlock_rdlock", 0, -1, RENNEN_LESEN_SPERREN, RENNEN_NULL },
     { "pthread_rwlock_tryrdlock", 0, -1, RENNEN_LESEN_SPERREN, RENNEN_NULL },
     { "pthread_rwlock_wrlock", 0, -1, RENNEN_SPERREN, RENNEN_NULL },

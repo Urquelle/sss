@@ -11,6 +11,11 @@ Das Format orientiert sich an [Keep a Changelog](https://keepachangelog.com/de/1
   - **Wie im Programm:** Überladungen werden aufgelöst, generische Routinen ausgeprägt, auch wenn das Programm diese Ausprägung nie benutzt. Methoden gehen auch über `*dyn`.
   - **Der Aufruf läuft wirklich:** Was er ändert, bleibt geändert. Beim Zeigen mit der Maus ruft der Inspektor deshalb nichts.
   - **Abbruch mit Meldung und Stelle** bei Laufzeitfehler, Haltepunkt im Aufruf, nach fünf Sekunden und wenn er einen anderen Faden bräuchte. Das Programm steht danach, wo es stand; schon Geändertes bleibt, und `final` läuft dann nicht.
+- **Parallel: auf mehrere Kanäle zugleich warten (`sss-xdle`):** Beispiel `d/beispiel_auswahl.sss`.
+  - **`Parallel/Wähle(a/Empfangsfall(&x); b/Sendefall(7))`** wartet, bis einer der Fälle bereit ist, führt genau diesen aus und liefert seine Nummer. Senden und Empfangen lassen sich mischen; Speicher fordert es nicht an.
+  - **Reihenfolge:** Sind mehrere bereit, gewinnt der vorderste. Ein Kanal zum Abbrechen gehört also nach vorn.
+  - **Geschlossene Kanäle** sind immer bereit und liefern `/Nichts`, beim Senden steht in `gesendet` dann `unwahr`. So bricht `Schließen` alle Wartenden auf einmal ab. `fall/ruht = wahr` nimmt einen Fall aus der Auswahl.
+  - **Zeitgrenze:** `Parallel/WähleBis(dauer; …)` gibt nach `dauer` auf, `Dauer/NULL` wartet gar nicht. Neu ist auch `Bedingung/WartenBis`.
 
 ## [0.62.0] - 2026-12-25
 

@@ -63,6 +63,7 @@ ins_ruf_wartet(const SPF_vm_ebene_t* ebene, const SPF_vm_befehl_t* b)
         { "SleepConditionVariableSRW", 0 }, { "SleepConditionVariableCS", 0 },
         { "pthread_mutex_lock", 4 }, { "pthread_rwlock_rdlock", 4 }, { "pthread_rwlock_wrlock", 4 },
         { "pthread_cond_wait", 0 }, { "pthread_cond_timedwait", 0 },
+        { "pthread_cond_clockwait", 0 },
     };
     if (b->op != SPF_IR_OP_AUFRUF || b->arg_anzahl < 1 || (n64)b->imm_ganz >= bis_sf_anzahl(&ebene->prog->routinen))
     {

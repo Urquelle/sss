@@ -1,7 +1,7 @@
 # Concept: Parallel Programming (`Parallel`, `Atomar`)
 
-**Status:** Implemented; waiting on several channels at once is open (section 11)  
-**Related Issues:** `sss-e92` (parallel programming), `sss-uaw.3` (C callbacks), `sss-hsd.1` (`#wenn`), `sss-52s` (`SeitenWirt`), `sss-7qn`, `sss-y11`, `sss-qi3`, `sss-ap4`, `sss-7sh`, `sss-7yd` (sections 2.5, 6.2, 9, 10)
+**Status:** Implemented  
+**Related Issues:** `sss-e92` (parallel programming), `sss-uaw.3` (C callbacks), `sss-hsd.1` (`#wenn`), `sss-52s` (`SeitenWirt`), `sss-7qn`, `sss-y11`, `sss-qi3`, `sss-ap4`, `sss-7sh`, `sss-7yd`, `sss-xdle` (sections 2.5, 6.2, 9, 10)
 
 ---
 
@@ -44,7 +44,7 @@ Parallel/Warten(&faden).
 
 - Zero-initialised values are ready to use; there is no `Neu` or `Zerstören`.
 - `Sperre`: `Sperren`, `Entsperren`. No recursive locking.
-- `Bedingung`: `Warten` (with a `Sperre`), `Wecken`, `AlleWecken`. No timeouts.
+- `Bedingung`: `Warten` (with a `Sperre`), `Wecken`, `AlleWecken`. `WartenBis(&sperre; dauer)` gives up after a `Dauer` and returns `unwahr` (monotonic clock: Windows `SleepConditionVariableSRW` rounded up to milliseconds, Linux `pthread_cond_clockwait`). `Sperre`, `Semaphor` and `Kanal` have no timeouts.
 - Written in SSS over operating system functions, selected with `#wenn` (Windows `SRWLOCK` / `CONDITION_VARIABLE`, Linux pthread).
 - Copying a lock is the programmer's responsibility.
 
@@ -180,11 +180,27 @@ Addieren || (ziel | *?T; zuwachs | T) -> T #eingebaut.
 - `Schließen` wakes everyone; what is already inside can still be received. `für nachricht | kanal { … }` runs until then.
 - After first use a channel must not be copied or moved.
 
+### 9.1 Waiting on several channels (`Parallel/Wähle`, `sss-xdle`)
+
+Decided in conversation on 2026-12-25: a library, no new statement.
+
+```sss
+weiche Parallel/Wähle(abbruch/Empfangsfall(&halt); aufträge/Empfangsfall(&auftrag); ergebnisse/Sendefall(7))
+{
+    0 => { ergo. }
+    …
+    sonst => { unerreichbar. }
+}
+```
+
+- `Wähle(fälle | ..*dyn Auswahlfall) -> N64` carries out exactly one case and returns its number. The targets of the other cases stay untouched.
+- **Order:** the first ready case wins. This is predictable and gives a cancel channel priority; a channel that is always ready starves the ones behind it.
+- **Closed** (for receiving: and empty) counts as ready, like in `Empfangen` and `Senden`: `/Nichts`, or `unwahr` in the optional `gesendet` target. The field `ruht` takes a case out; if all cases of `Wähle` rest, that is an error (`annahme`).
+- `WähleBis(dauer; …) -> Option[N64]` gives up after `dauer`; zero or less does not wait. A single channel with a time limit is `WähleBis` with one case.
+- **How it works:** each channel has two lists of waiting cases. A thread tries all cases, enters them into the lists, tries again and then sleeps on one `Auswahlzeichen` of its own. Every value sent or taken and `Schließen` wake all cases of the matching list. The list entries lie in the cases, so nothing is allocated.
+- **Lock order:** channel before `Auswahlzeichen`; never two channels at once. Waking happens under the lock of the channel, so after signing off no channel knows the `Auswahlzeichen` any more.
+
 ## 10. Thread-safe Allocator (`Parallel/Sperrwirt`, `sss-qi3`)
 
 - `Neu(&basis)` wraps any `Speicherwirt`; every call holds a lock. The base allocator may then only be used through it, or between `Sperren` and `Entsperren` (for example to reset an arena).
 - The heap and page allocators are already thread-safe and do not need it.
-
-## 11. Later Work
-
-Waiting on several channels at once (select, `sss-xdle`).

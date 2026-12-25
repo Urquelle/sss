@@ -55,7 +55,7 @@ Ausführen || () -> G32
 |---|---|---|
 | `Parallel/Sperre` | `Sperren`, `Entsperren` | one thread at a time |
 | `Parallel/LeseSchreibSperre` | `LesenSperren`, `LesenEntsperren`, `SchreibenSperren`, `SchreibenEntsperren` | many readers or one writer |
-| `Parallel/Bedingung` | `Warten(&sperre)`, `Wecken`, `AlleWecken` | wait until another thread signals |
+| `Parallel/Bedingung` | `Warten(&sperre)`, `WartenBis(&sperre; dauer)`, `Wecken`, `AlleWecken` | wait until another thread signals |
 | `Parallel/Semaphor` | `Neu(plätze)`, `Nehmen`, `VersucheNehmen`, `Abgeben` | at most so many threads at a time, or a signal |
 
 All of them are ready to use when zeroed; a zeroed `Semaphor` has no free slot. No lock may be locked
@@ -102,6 +102,74 @@ Ausführen || () -> G32
 - `Empfangen` returns `Option[T]`; `/Nichts` means closed and empty.
 - `VersucheSenden` and `VersucheEmpfangen` never wait.
 - Do not copy or move a channel after its first use.
+
+### Waiting for several channels
+
+`Parallel/Wähle` waits until one of its cases is ready, carries out exactly that one and returns its
+number, counted from 0. Receiving and sending can be mixed.
+
+```sss
+Parallel || #import "std/parallel.sss".
+#import "std/kern.sss".
+#import "std/zeit.sss".
+
+Ausführen || () -> G32
+{
+    aufträge; f1 |= Parallel/Kanal[N64]/Neu(2).
+    abbruch; f2 |= Parallel/Kanal[N8]/Neu(1).
+    annahme(f1 == /KeinFehler ∧ f2 == /KeinFehler).
+    aufträge/Senden(20).
+    aufträge/Senden(22).
+
+    summe   | N64.
+    auftrag | Option[N64].
+    halt    | Option[N8].
+    solange wahr
+    {
+        weiche Parallel/Wähle(abbruch/Empfangsfall(&halt); aufträge/Empfangsfall(&auftrag))
+        {
+            0 => { raus. }                      ## closed: stop
+            1 =>
+            {
+                weiche auftrag
+                {
+                    /Etwas(zahl) => { summe += zahl. }
+                    /Nichts      => { raus. }   ## no more work
+                }
+                wenn summe == 42 { abbruch/Schließen(). }
+            }
+            sonst => { unerreichbar. }
+        }
+    }
+    annahme(summe == 42).
+
+    ## Give up after 5 ms
+    weiche Parallel/WähleBis(Dauer/AusMillisekunden(5); aufträge/Empfangsfall(&auftrag))
+    {
+        /Etwas(*) => { annahme(unwahr). }
+        /Nichts   => {}
+    }
+    aufträge/Freigeben().
+    abbruch/Freigeben().
+    ergo 0.
+}
+```
+
+- **Order matters:** if several cases are ready, the first one wins. Put a channel for cancelling
+  first. If an earlier channel is always ready, the later ones never get a turn.
+- **Closed channels are always ready.** `Empfangsfall` then writes `/Nichts`. `Sendefall(element)`
+  loses its value; `Sendefall(element; &gesendet)` tells you. So `Schließen` works as a signal to all
+  waiting threads at once.
+- **Leaving a case out:** keep it in a variable, pass it with `&` and set `ruht`. At least one case of
+  `Wähle` must not rest.
+- **Time limit:** `WähleBis(dauer; …)` returns `Option[N64]`, `/Nichts` when the time is up.
+  `Dauer/NULL` does not wait at all.
+
+```sss fragment
+fall_links |= links/Empfangsfall(&von_links).
+fall_links/ruht = wahr.    ## links is closed and empty
+nummer |= Parallel/Wähle(&fall_links; rechts/Empfangsfall(&von_rechts)).
+```
 
 ## Detached threads
 

@@ -7,6 +7,7 @@
 
 #import "std/kern.sss".
 #import "std/speicher.sss".
+#import "std/zeit.sss".
 
 Faden || schablone
 {
@@ -100,6 +101,21 @@ Loslösen || (faden | *Faden)
             gut |= System/SleepConditionVariableSRW(ego; sperre; N32/MAX; 0).
             annahme(gut != 0).
         }
+
+        ##* Wie `Warten`, gibt aber nach `wartezeit` auf: `unwahr`, wenn sie abgelaufen ist. Die Sperre hält der
+        ##* Faden danach in jedem Fall wieder. Ist sie nicht positiv, wartet er nicht.
+        WartenBis  || (*ego; sperre | *Sperre; wartezeit | Dauer) -> Bool
+        {
+            ## Aufrunden, sonst dreht sich eine Schleife im letzten Bruchteil einer Millisekunde
+            millisekunden | G64 = wartezeit/nanos : 1000000.
+            wenn wartezeit/nanos % 1000000 > 0 { millisekunden += 1. }
+            wenn millisekunden < 0 { millisekunden = 0. }
+            ## N32/MAX hieße »ohne Ende«; nach rund 49 Tagen kehrt sie zurück wie ohne Wecken
+            gekürzt | Bool = millisekunden >= G64(N32/MAX).
+            wenn gekürzt { millisekunden = G64(N32/MAX) - 1. }
+            gut |= System/SleepConditionVariableSRW(ego; sperre; N32(millisekunden); 0).
+            ergo gut != 0 ∨ gekürzt.
+        }
         Wecken     || (*ego) { System/WakeConditionVariable(ego). }
         AlleWecken || (*ego) { System/WakeAllConditionVariable(ego). }
     }
@@ -123,6 +139,8 @@ sonst #wenn BETRIEBSSYSTEM == /Linux ∨ BETRIEBSSYSTEM == /Web
         pthread_mutex_lock     || (sperre | *Sperre) -> G32.
         pthread_mutex_unlock   || (sperre | *Sperre) -> G32.
         pthread_cond_wait      || (bedingung | *Bedingung; sperre | *Sperre) -> G32.
+        ## Anders als pthread_cond_timedwait nach der monotonen Uhr: Verstellen der Systemzeit stört nicht
+        pthread_cond_clockwait || (bedingung | *Bedingung; sperre | *Sperre; uhr | G32; ende | *ZeitSpanne) -> G32.
         pthread_cond_signal    || (bedingung | *Bedingung) -> G32.
         pthread_cond_broadcast || (bedingung | *Bedingung) -> G32.
         pthread_rwlock_rdlock  || (sperre | *LeseSchreibSperre) -> G32.
@@ -150,6 +168,20 @@ sonst #wenn BETRIEBSSYSTEM == /Linux ∨ BETRIEBSSYSTEM == /Web
     impl Bedingung
     {
         Warten     || (*ego; sperre | *Sperre) { fehler |= System/pthread_cond_wait(ego; sperre). annahme(fehler == 0). }
+
+        ##* Wie `Warten`, gibt aber nach `wartezeit` auf: `unwahr`, wenn sie abgelaufen ist. Die Sperre hält der
+        ##* Faden danach in jedem Fall wieder. Ist sie nicht positiv, wartet er nicht.
+        WartenBis  || (*ego; sperre | *Sperre; wartezeit | Dauer) -> Bool
+        {
+            ende | G64 = ZeitOsMonoton().
+            wenn wartezeit/nanos > G64/MAX - ende { ende = G64/MAX. }
+            sonst wenn wartezeit/nanos > 0 { ende += wartezeit/nanos. }
+            spanne | ZeitSpanne = { /sekunden = ende : 1000000000; /nanos = ende % 1000000000 }.
+            fehler |= System/pthread_cond_clockwait(ego; sperre; 1; &spanne). ##* CLOCK_MONOTONIC
+            annahme(fehler == 0 ∨ fehler == 110). ##* ETIMEDOUT
+            ergo fehler == 0.
+        }
+
         Wecken     || (*ego) { fehler |= System/pthread_cond_signal(ego). annahme(fehler == 0). }
         AlleWecken || (*ego) { fehler |= System/pthread_cond_broadcast(ego). annahme(fehler == 0). }
     }
@@ -246,6 +278,8 @@ impl Semaphor
 ##* Nach dem ersten Benutzen darf er weder kopiert noch verschoben werden.
 ##*
 ##*     für nachricht | kanal { … }   ## endet, wenn der Kanal geschlossen und leer ist
+##*
+##* Auf mehrere Kanäle zugleich wartet `Wähle`.
 Kanal[T] || schablone
 {
     sperre      | Sperre.
@@ -256,6 +290,8 @@ Kanal[T] || schablone
     anfang      | N64.
     belegt      | N64.
     geschlossen | Bool.
+    empfangende | Option[*Auswahlplatz]. ##* wartende Empfangsfälle von `Wähle`
+    sendende    | Option[*Auswahlplatz]. ##* wartende Sendefälle von `Wähle`
 }
 
 Kanalleser[T] || schablone
@@ -291,6 +327,7 @@ impl[T] Kanal[T]
         ego/puffer[(ego/anfang + ego/belegt) % ego/puffer/länge] = element.
         ego/belegt += 1.
         ego/gefüllt/Wecken().
+        AuswahlWecken(ego/empfangende).
     }
 
     ## Nur unter der Sperre und wenn ein Wert bereitliegt
@@ -300,6 +337,7 @@ impl[T] Kanal[T]
         ego/anfang = (ego/anfang + 1) % ego/puffer/länge.
         ego/belegt -= 1.
         ego/geleert/Wecken().
+        AuswahlWecken(ego/sendende).
         ergo erg.
     }
 
@@ -385,7 +423,30 @@ impl[T] Kanal[T]
         ego/geschlossen = wahr.
         ego/gefüllt/AlleWecken().
         ego/geleert/AlleWecken().
+        AuswahlWecken(ego/empfangende).
+        AuswahlWecken(ego/sendende).
         ego/sperre/Entsperren().
+    }
+
+    ##* Ein Fall für `Wähle`: empfängt einen Wert nach `ziel`. Ist der Kanal geschlossen und leer, wird der Fall
+    ##* auch gewählt und schreibt `/Nichts`. Wird ein anderer Fall gewählt, bleibt `ziel`, wie es ist.
+    Empfangsfall || (*ego; ziel | *Option[T]) -> Empfangsauswahl[T]
+    {
+        ergo { /kanal = ego; /ziel = ziel }.
+    }
+
+    ##* Ein Fall für `Wähle`: sendet `element`. Ist der Kanal geschlossen, wird der Fall auch gewählt, und der
+    ##* Wert geht verloren; wer das wissen muss, gibt `gesendet` mit.
+    Sendefall || (*ego; element | T) -> Sendeauswahl[T]
+    {
+        ergo { /kanal = ego; /element = element }.
+    }
+
+    ##* Schreibt nach `gesendet`, ob der Wert gesendet wurde (`unwahr`: Der Kanal ist geschlossen), aber nur, wenn
+    ##* dieser Fall gewählt wird
+    Sendefall || (*ego; element | T; gesendet | *Bool) -> Sendeauswahl[T]
+    {
+        ergo { /kanal = ego; /element = element; /gesendet = /Etwas(gesendet) }.
     }
 }
 
@@ -412,6 +473,310 @@ impl[T] MitFreigabe für Kanal[T]
         }
         *ego = {}.
     }
+}
+## }}}
+
+## Auswahl {{{
+## Warten auf mehrere Kanäle zugleich (k/parallel-programming.md 9.1).
+##
+##     auftrag | Option[Auftrag].
+##     halt    | Option[N8].
+##     weiche Parallel/Wähle(abbruch/Empfangsfall(&halt); aufträge/Empfangsfall(&auftrag))
+##     {
+##         0 => { ergo. }
+##         1 => { … }              ## auftrag: /Etwas(…), oder /Nichts, wenn der Kanal erschöpft ist
+##         sonst => { unerreichbar. }
+##     }
+
+##* Darauf schläft ein Faden in `Wähle`; jeder Kanal, bei dem er angemeldet ist, kann ihn wecken
+Auswahlzeichen || schablone
+{
+    sperre    | Sperre.
+    bedingung | Bedingung.
+    geweckt   | Bool.
+}
+
+##* Ein Glied in der Liste der Wartenden eines Kanals. Es liegt im Fall selbst, damit `Wähle` keinen Speicher
+##* anfordert.
+Auswahlplatz || schablone
+{
+    zeichen  | Option[*Auswahlzeichen].
+    nächster | Option[*Auswahlplatz].
+}
+
+## Die folgenden drei nur unter der Sperre des Kanals, zu dem die Liste gehört
+
+AuswahlWecken || (liste | Option[*Auswahlplatz])
+{
+    rest | Option[*Auswahlplatz] = liste.
+    solange wahr
+    {
+        weiche rest
+        {
+            /Nichts       => { ergo. }
+            /Etwas(platz) =>
+            {
+                weiche platz/zeichen
+                {
+                    /Nichts   => {}
+                    /Etwas(z) =>
+                    {
+                        z/sperre/Sperren().
+                        z/geweckt = wahr.
+                        z/bedingung/Wecken().
+                        z/sperre/Entsperren().
+                    }
+                }
+                rest = platz/nächster.
+            }
+        }
+    }
+}
+
+AuswahlEintragen || (liste | *Option[*Auswahlplatz]; platz | *Auswahlplatz; zeichen | *Auswahlzeichen)
+{
+    platz/zeichen = /Etwas(zeichen).
+    platz/nächster = *liste.
+    *liste = /Etwas(platz).
+}
+
+AuswahlAustragen || (liste | *Option[*Auswahlplatz]; platz | *Auswahlplatz)
+{
+    stelle | *Option[*Auswahlplatz] = liste.
+    solange wahr
+    {
+        weiche *stelle
+        {
+            /Nichts   => { ergo. }
+            /Etwas(p) =>
+            {
+                wenn p == platz
+                {
+                    *stelle = p/nächster.
+                    *platz = {}.
+                    ergo.
+                }
+                stelle = &p/nächster.
+            }
+        }
+    }
+}
+
+##* Ein Fall für `Wähle`. Ein Kanal liefert ihn mit `Empfangsfall` und `Sendefall`.
+Auswahlfall || vertrag
+{
+    ##* Führt den Fall aus, wenn er bereit ist, ohne zu warten; `unwahr`: nicht bereit
+    Versuche  || (*ego) -> Bool.
+    ##* Ab jetzt wird `zeichen` geweckt, sobald der Fall bereit sein könnte
+    Anmelden  || (*ego; zeichen | *Auswahlzeichen).
+    Abmelden  || (*ego).
+    ##* Stillgelegt: `Wähle` übergeht ihn
+    Ruht      || (*ego) -> Bool.
+}
+
+##* Entsteht mit `kanal/Empfangsfall(&ziel)`
+Empfangsauswahl[T] || schablone
+{
+    kanal | *Kanal[T].
+    ziel  | *Option[T].
+    ruht  | Bool. ##* `wahr` legt den Fall still, etwa wenn der Kanal erschöpft ist
+    platz | Auswahlplatz.
+}
+
+impl[T] Auswahlfall für Empfangsauswahl[T]
+{
+    Versuche || (*ego) -> Bool
+    {
+        kanal |= ego/kanal.
+        annahme(kanal/puffer/länge > 0).
+        kanal/sperre/Sperren().
+        final kanal/sperre/Entsperren().
+        wenn kanal/belegt > 0
+        {
+            *ego/ziel = /Etwas(kanal/Entnehmen()).
+            ergo wahr.
+        }
+        wenn kanal/geschlossen
+        {
+            *ego/ziel = /Nichts.
+        }
+        ergo kanal/geschlossen.
+    }
+
+    Anmelden || (*ego; zeichen | *Auswahlzeichen)
+    {
+        ego/kanal/sperre/Sperren().
+        AuswahlEintragen(&ego/kanal/empfangende; &ego/platz; zeichen).
+        ego/kanal/sperre/Entsperren().
+    }
+
+    Abmelden || (*ego)
+    {
+        ego/kanal/sperre/Sperren().
+        AuswahlAustragen(&ego/kanal/empfangende; &ego/platz).
+        ego/kanal/sperre/Entsperren().
+    }
+
+    Ruht || (*ego) -> Bool { ergo ego/ruht. }
+}
+
+##* Entsteht mit `kanal/Sendefall(element)`
+Sendeauswahl[T] || schablone
+{
+    kanal    | *Kanal[T].
+    element  | T.
+    gesendet | Option[*Bool].
+    ruht     | Bool. ##* `wahr` legt den Fall still, etwa wenn es nichts mehr zu senden gibt
+    platz    | Auswahlplatz.
+}
+
+impl[T] Auswahlfall für Sendeauswahl[T]
+{
+    Versuche || (*ego) -> Bool
+    {
+        kanal |= ego/kanal.
+        annahme(kanal/puffer/länge > 0).
+        kanal/sperre/Sperren().
+        final kanal/sperre/Entsperren().
+        offen | Bool = ¬kanal/geschlossen.
+        wenn offen ∧ kanal/belegt == kanal/puffer/länge
+        {
+            ergo unwahr.
+        }
+        wenn offen
+        {
+            kanal/Ablegen(ego/element).
+        }
+        weiche ego/gesendet
+        {
+            /Etwas(ziel) => { *ziel = offen. }
+            /Nichts      => {}
+        }
+        ergo wahr.
+    }
+
+    Anmelden || (*ego; zeichen | *Auswahlzeichen)
+    {
+        ego/kanal/sperre/Sperren().
+        AuswahlEintragen(&ego/kanal/sendende; &ego/platz; zeichen).
+        ego/kanal/sperre/Entsperren().
+    }
+
+    Abmelden || (*ego)
+    {
+        ego/kanal/sperre/Sperren().
+        AuswahlAustragen(&ego/kanal/sendende; &ego/platz).
+        ego/kanal/sperre/Entsperren().
+    }
+
+    Ruht || (*ego) -> Bool { ergo ego/ruht. }
+}
+
+## Der erste bereite Fall, ohne zu warten
+AuswahlVersuchen || (fälle | []*dyn Auswahlfall) -> Option[N64]
+{
+    für i | 0..fälle/länge
+    {
+        wenn ¬fälle[i]/Ruht() ∧ fälle[i]/Versuche()
+        {
+            ergo /Etwas(N64(i)).
+        }
+    }
+    ergo /Nichts.
+}
+
+## Schläft auf dem Zeichen, bis ein Fall bereit ist oder die Zeit um ist; ohne `wartezeit` beliebig lange
+AuswahlWarten || (fälle | []*dyn Auswahlfall; wartezeit | Option[Dauer]) -> Option[N64]
+{
+    beginn | Uhr = Uhr/Starten().
+    zeichen | Auswahlzeichen = {}.
+    für i | 0..fälle/länge
+    {
+        wenn ¬fälle[i]/Ruht() { fälle[i]/Anmelden(&zeichen). }
+    }
+
+    erg | Option[N64] = /Nichts.
+    abgelaufen | Bool = unwahr.
+    solange wahr
+    {
+        ## Auch nach dem Anmelden und nach Ablauf der Zeit: Was vorher bereit wurde, hat nicht geweckt
+        erg = AuswahlVersuchen(fälle).
+        gefunden | Bool = weiche erg { /Etwas(*) => wahr. /Nichts => unwahr. }.
+        wenn gefunden ∨ abgelaufen { raus. }
+
+        zeichen/sperre/Sperren().
+        solange ¬zeichen/geweckt ∧ ¬abgelaufen
+        {
+            weiche wartezeit
+            {
+                /Nichts       => { zeichen/bedingung/Warten(&zeichen/sperre). }
+                /Etwas(dauer) =>
+                {
+                    rest | G64 = dauer/nanos - beginn/Vergangen()/nanos.
+                    wenn rest <= 0 { abgelaufen = wahr. }
+                    sonst { zeichen/bedingung/WartenBis(&zeichen/sperre; { /nanos = rest }). }
+                }
+            }
+        }
+        zeichen/geweckt = unwahr.
+        zeichen/sperre/Entsperren().
+    }
+
+    ## Danach kennt kein Kanal das Zeichen mehr: Geweckt wird nur unter der Sperre des Kanals
+    für i | 0..fälle/länge
+    {
+        wenn ¬fälle[i]/Ruht() { fälle[i]/Abmelden(). }
+    }
+    ergo erg.
+}
+
+##* Wartet, bis einer der Fälle bereit ist, führt genau diesen aus und liefert seine Nummer, ab 0 gezählt.
+##*
+##* Sind mehrere bereit, gewinnt der vorderste. Ein Kanal zum Abbrechen gehört deshalb nach vorn; ist ein vorderer
+##* Kanal ständig bereit, kommen die hinteren nie dran.
+##*
+##* Ein geschlossener Kanal ist immer bereit. Wer danach weiter auf die übrigen warten will, hält den Fall in einer
+##* Variable, gibt ihn mit `&` mit und setzt `ruht = wahr`. Mindestens ein Fall darf nicht ruhen. Ein Fall gehört
+##* immer nur zu einem Faden.
+Wähle || (fälle | ..*dyn Auswahlfall) -> N64
+{
+    wache | Bool = unwahr.
+    für i | 0..fälle/länge
+    {
+        wenn ¬fälle[i]/Ruht() { wache = wahr. }
+    }
+    annahme(wache).
+
+    solange wahr
+    {
+        weiche AuswahlVersuchen(fälle)
+        {
+            /Etwas(nummer) => { ergo nummer. }
+            /Nichts        => {}
+        }
+        weiche AuswahlWarten(fälle; /Nichts)
+        {
+            /Etwas(nummer) => { ergo nummer. }
+            /Nichts        => {}
+        }
+    }
+    ergo 0.
+}
+
+##* Wie `Wähle`, gibt aber nach `wartezeit` auf: `/Nichts`, wenn bis dahin kein Fall bereit war. Ist sie nicht
+##* positiv, wartet es gar nicht. Anders als bei `Wähle` dürfen alle Fälle ruhen, dann läuft nur die Zeit ab.
+WähleBis || (wartezeit | Dauer; fälle | ..*dyn Auswahlfall) -> Option[N64]
+{
+    weiche AuswahlVersuchen(fälle)
+    {
+        /Etwas(nummer) => { ergo /Etwas(nummer). }
+        /Nichts        => {}
+    }
+    wenn wartezeit/nanos <= 0
+    {
+        ergo /Nichts.
+    }
+    ergo AuswahlWarten(fälle; /Etwas(wartezeit)).
 }
 ## }}}
 

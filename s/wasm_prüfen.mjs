@@ -14,6 +14,7 @@ const läufer = join(wurzel, 's', 'wasm_lauf.mjs');
 const fäden = /Fäden gibt es auf dieser Plattform \(WebAssembly\) nicht/;
 const fremd = /[Ff]remd.*\(WebAssembly\)/;
 const ohneWasm = {
+    auswahl: fäden,
     bedingte_generik: fremd,
     bedingte_uebersetzung: /Plattform nicht unterstützt/, // das Ziel `/Web` ist weder Windows noch Linux
     lsp_inaktive_zweige: /Plattform nicht unterstützt/,

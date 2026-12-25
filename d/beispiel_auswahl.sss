@@ -1,0 +1,210 @@
+## Beispielprogramm: auf mehrere Kanäle zugleich warten (std/parallel.sss)
+## Ausführen (VM):  e/sss d/beispiel_auswahl.sss
+## Nativ:           e/sss --backend x64 -o e/auswahl.exe d/beispiel_auswahl.sss  &&  e/auswahl.exe
+
+#import "std/kern.sss".
+#import "std/zeit.sss".
+Parallel || #import "std/parallel.sss".
+
+## 1. Ein Arbeiter, der sich jederzeit abbrechen lässt
+
+Werk || schablone
+{
+    aufträge   | *Parallel/Kanal[N64].
+    ergebnisse | *Parallel/Kanal[N64].
+    abbruch    | *Parallel/Kanal[N8].
+}
+
+Arbeite || (werk | *Werk)
+{
+    halt    | Option[N8].
+    auftrag | Option[N64].
+    solange wahr
+    {
+        ## Sind beide bereit, gewinnt der vordere Fall: Der Abbruch hat Vorrang
+        weiche Parallel/Wähle(werk/abbruch/Empfangsfall(&halt); werk/aufträge/Empfangsfall(&auftrag))
+        {
+            0 => { ergo. } ## Schließen genügt als Zeichen und erreicht alle Fäden
+            1 =>
+            {
+                weiche auftrag
+                {
+                    /Etwas(zahl) => { werk/ergebnisse/Senden(zahl * zahl). }
+                    /Nichts      => { ergo. }
+                }
+            }
+            sonst => { unerreichbar. }
+        }
+    }
+}
+
+BrichAb || ()
+{
+    aufträge; f1 |= Parallel/Kanal[N64]/Neu(4).
+    ergebnisse; f2 |= Parallel/Kanal[N64]/Neu(4).
+    abbruch; f3 |= Parallel/Kanal[N8]/Neu(1).
+    annahme(f1 == /KeinFehler ∧ f2 == /KeinFehler ∧ f3 == /KeinFehler).
+    werk | Werk = { /aufträge = &aufträge; /ergebnisse = &ergebnisse; /abbruch = &abbruch }.
+    fäden | [3]Parallel/Faden.
+    für i | 0..3
+    {
+        faden; fehler |= Parallel/Starten(Arbeite; &werk).
+        annahme(fehler == /KeinFehler).
+        fäden[i] = faden.
+    }
+
+    ## Senden und Empfangen in einer Auswahl: Aufträge verteilen und zugleich Ergebnisse abholen
+    nächster | N64 = 1.
+    summe    | N64 = 0.
+    anzahl   | N64 = 0.
+    ergebnis | Option[N64].
+    solange anzahl < 200
+    {
+        senden |= aufträge/Sendefall(nächster).
+        senden/ruht = nächster > 200. ## alles verteilt: nur noch abholen
+        weiche Parallel/Wähle(ergebnisse/Empfangsfall(&ergebnis); &senden)
+        {
+            0 =>
+            {
+                weiche ergebnis
+                {
+                    /Etwas(zahl) => { summe += zahl. }
+                    /Nichts      => { unerreichbar. }
+                }
+                anzahl += 1.
+            }
+            1     => { nächster += 1. }
+            sonst => { unerreichbar. }
+        }
+    }
+    annahme(summe == 2686700). ## 1² + 2² + … + 200²
+
+    abbruch/Schließen().
+    für i | 0..3 { Parallel/Warten(&fäden[i]). }
+    aufträge/Freigeben().
+    ergebnisse/Freigeben().
+    abbruch/Freigeben().
+}
+
+## 2. Zwei Quellen zusammenführen, bis beide erschöpft sind
+
+Zähle || (kanal | *Parallel/Kanal[N64])
+{
+    für i | 1..=500 { kanal/Senden(N64(i)). }
+    kanal/Schließen().
+}
+
+FühreZusammen || ()
+{
+    links; f1 |= Parallel/Kanal[N64]/Neu(2).
+    rechts; f2 |= Parallel/Kanal[N64]/Neu(2).
+    annahme(f1 == /KeinFehler ∧ f2 == /KeinFehler).
+    erster; f3 |= Parallel/Starten(Zähle; &links).
+    zweiter; f4 |= Parallel/Starten(Zähle; &rechts).
+    annahme(f3 == /KeinFehler ∧ f4 == /KeinFehler).
+
+    von_links  | Option[N64].
+    von_rechts | Option[N64].
+    fall_links  |= links/Empfangsfall(&von_links).
+    fall_rechts |= rechts/Empfangsfall(&von_rechts).
+    summe | N64 = 0.
+    solange ¬fall_links/ruht ∨ ¬fall_rechts/ruht
+    {
+        ## Ein erschöpfter Kanal ist immer bereit; »ruht« nimmt ihn aus der Auswahl
+        weiche Parallel/Wähle(&fall_links; &fall_rechts)
+        {
+            0 =>
+            {
+                weiche von_links
+                {
+                    /Etwas(zahl) => { summe += zahl. }
+                    /Nichts      => { fall_links/ruht = wahr. }
+                }
+            }
+            1 =>
+            {
+                weiche von_rechts
+                {
+                    /Etwas(zahl) => { summe += zahl. }
+                    /Nichts      => { fall_rechts/ruht = wahr. }
+                }
+            }
+            sonst => { unerreichbar. }
+        }
+    }
+    annahme(summe == 250500).
+    Parallel/Warten(&erster).
+    Parallel/Warten(&zweiter).
+    links/Freigeben().
+    rechts/Freigeben().
+}
+
+## 3. Mit Zeitgrenze
+
+IstAbgelaufen || (nummer | Option[N64]) -> Bool
+{
+    weiche nummer
+    {
+        /Etwas(*) => { ergo unwahr. }
+        /Nichts   => { ergo wahr. }
+    }
+}
+
+SendeSpäter || (kanal | *Parallel/Kanal[N64])
+{
+    Parallel/Schlafen(20).
+    kanal/Senden(7).
+}
+
+WarteMitGrenze || ()
+{
+    kanal; f1 |= Parallel/Kanal[N64]/Neu(1).
+    annahme(f1 == /KeinFehler).
+    zahl | Option[N64] = /Etwas(1).
+
+    ## Es kommt nichts: Die Zeit läuft ab, »zahl« bleibt, wie sie war
+    uhr |= Uhr/Starten().
+    grenze |= Dauer/AusMillisekunden(30).
+    leer |= IstAbgelaufen(Parallel/WähleBis(grenze; kanal/Empfangsfall(&zahl))).
+    vergangen |= uhr/Vergangen().
+    annahme(leer ∧ vergangen/nanos >= grenze/nanos).
+    weiche zahl
+    {
+        /Etwas(alt) => { annahme(alt == 1). }
+        /Nichts     => { annahme(unwahr). }
+    }
+
+    ## Rechtzeitig
+    faden; f2 |= Parallel/Starten(SendeSpäter; &kanal).
+    annahme(f2 == /KeinFehler).
+    zu_spät |= IstAbgelaufen(Parallel/WähleBis(Dauer/AusSekunden(60); kanal/Empfangsfall(&zahl))).
+    annahme(¬zu_spät).
+    weiche zahl
+    {
+        /Etwas(neu) => { annahme(neu == 7). }
+        /Nichts     => { annahme(unwahr). }
+    }
+    Parallel/Warten(&faden).
+
+    ## Dauer/NULL wartet gar nicht
+    gesendet | Bool.
+    frei |= IstAbgelaufen(Parallel/WähleBis(Dauer/NULL; kanal/Sendefall(1; &gesendet))).
+    annahme(¬frei ∧ gesendet).
+    voll |= IstAbgelaufen(Parallel/WähleBis(Dauer/NULL; kanal/Sendefall(2; &gesendet))).
+    annahme(voll).
+
+    ## Geschlossen: Der Sendefall ist bereit, sendet aber nicht
+    kanal/Schließen().
+    nummer |= Parallel/Wähle(kanal/Sendefall(3; &gesendet)).
+    annahme(nummer == 0 ∧ ¬gesendet).
+    kanal/Freigeben().
+}
+
+Ausführen || () -> G32
+{
+    BrichAb().
+    FühreZusammen().
+    WarteMitGrenze().
+    #ausgabe »Auswahl: ok«
+    ergo 0.
+}

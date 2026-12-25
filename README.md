@@ -936,6 +936,7 @@ Ausführen || () -> G32
 - Datenrennen verhindert der Ersteller nicht; `sss --datenrennen programm.sss` findet sie in der VM und nennt beide Stellen.
 - `Parallel/Sperre`, `Parallel/LeseSchreibSperre`, `Parallel/Bedingung` und `Parallel/Semaphor` sind genullt sofort benutzbar.
 - `Parallel/Kanal[T]` reicht Werte zwischen Fäden weiter (`Senden`, `Empfangen`, `Schließen`, `für nachricht | kanal`).
+- `Parallel/Wähle` wartet auf mehrere Kanäle zugleich, `Parallel/WähleBis` mit Zeitgrenze.
 - `Parallel/Sperrwirt` macht einen beliebigen Speicherwirt fadensicher.
 - Aufrufe mit Wirkung nie in `annahme(…)` schreiben: in `--modus schnell` und `klein` entfällt der ganze Ausdruck. Der Ersteller warnt, wenn der Aufgerufene einen Zeiger oder eine Sicht bekommt.
 
@@ -1112,6 +1113,7 @@ Alle Kernfeatures lassen sich direkt mit dem Ersteller ausführen:
 | [`d/beispiel_pool.sss`](d/beispiel_pool.sss) | Arbeiter-Pool mit zwei Aufgabenarten | `e/sss d/beispiel_pool.sss` |
 | [`d/beispiel_parallel.sss`](d/beispiel_parallel.sss) | Fäden, `Sperre`, `Bedingung`, `umgebung` je Faden | `e/sss d/beispiel_parallel.sss` |
 | [`d/beispiel_kanal.sss`](d/beispiel_kanal.sss) | `Kanal[T]`: Werte zwischen Fäden weiterreichen | `e/sss d/beispiel_kanal.sss` |
+| [`d/beispiel_auswahl.sss`](d/beispiel_auswahl.sss) | `Wähle`: auf mehrere Kanäle zugleich warten, auch mit Zeitgrenze | `e/sss d/beispiel_auswahl.sss` |
 | [`d/beispiel_sperren.sss`](d/beispiel_sperren.sss) | `Semaphor`, `LeseSchreibSperre` und `Sperrwirt` | `e/sss d/beispiel_sperren.sss` |
 | [`d/beispiel_losloesen.sss`](d/beispiel_losloesen.sss) | Einen Faden loslösen, statt auf ihn zu warten | `e/sss d/beispiel_losloesen.sss` |
 | [`d/beispiel_datenrennen.sss`](d/beispiel_datenrennen.sss) | Datenrennen in der VM finden | `e/sss --datenrennen d/beispiel_datenrennen.sss` |
