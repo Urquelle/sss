@@ -173,7 +173,7 @@ The JIT leaves to the interpreter what it does not know. In a hot loop that is s
 ### 6.2 Native x86-64
 
 - **Register allocation:** bundles share the XMM class with `D32`/`D64`. New is the width: a spilled bundle needs two 8-byte slots, as `SPF_X64_ORT_PAAR` does for 128-bit integers.
-- **Saved registers:** Win64 requires all 16 bytes of `XMM6` to `XMM15` to survive a call. The backend saves only 8 today (`movsd`), which already corrupts C callers of exported routines. This must be fixed first (`sss-b1t1`).
+- **Saved registers:** Win64 requires all 16 bytes of `XMM6` to `XMM15` to survive a call. The backend does so since `sss-b1t1`.
 - **Calls between SSS routines:** one XMM register per bundle, otherwise two stack slots; results in `XMM0`.
 - **Encoder:** the packed forms use the existing prefix-and-opcode scheme; the `0F 38` and `0F 3A` maps (`pshufb`, `pmulld`, `blendvps`, `roundps`, …) are new. `blendvps` and `pblendvb` read their mask from `XMM0`, which is never allocated.
 - **No memory operands** in packed instructions without VEX: they fault on unaligned addresses. Loads are always `movups`.
@@ -200,7 +200,7 @@ wenn Prozessor/Kann(/V3) { MischeZeileBreit(ziel; quelle). } sonst { MischeZeile
 
 ## 7. Stages
 
-1. **Type, VM, native x86-64.** 16-byte bundles and masks, all of section 3, IR, interpreter, SSE4.2 backend, `std/bündel.sss`, documentation and an example. Fix the saved XMM registers first.
+1. **Type, VM, native x86-64.** 16-byte bundles and masks, all of section 3, IR, interpreter, SSE4.2 backend, `std/bündel.sss`, documentation and an example.
 2. **JIT** for bundles.
 3. **Standard library:** blending in `std/grafik/software.sss`, colour conversion in JPEG, the »Up« filter in PNG, searching bytes in `std/text.sss`; shader mapping, then `Mat4`.
 4. **AVX2:** 32-byte bundles, splitting, marker, run-time question.

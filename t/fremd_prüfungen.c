@@ -1979,6 +1979,18 @@ static const char qs_export_sss_bib[] =
     "{\n"
     "  ergo C/abs(x).\n"
     "}\n"
+    // Elf Kommazahlen leben zugleich: mehr, als in die flüchtigen XMM-Register passen (sss-b1t1)
+    "VieleKommazahlen || (a | D64; b | D64; c | D64; n | G32) -> D64 #export »viele_kommazahlen«\n"
+    "{\n"
+    "  s | D64 = 0,0. t | D64 = 1,0. u | D64 = 2,0. v | D64 = 3,0.\n"
+    "  w | D64 = 4,0. x | D64 = 5,0. y | D64 = 6,0. z | D64 = 7,0.\n"
+    "  für i | 0..n\n"
+    "  {\n"
+    "    s = s + a * t. t = t + b * u. u = u - c * v. v = v + a * w.\n"
+    "    w = w - b * x. x = x + c * y. y = y - a * z. z = z + b * s.\n"
+    "  }\n"
+    "  ergo s + t + u + v + w + x + y + z.\n"
+    "}\n"
     "Sprengen || () #export »sprengen«\n"
     "{\n"
     "  annahme(unwahr).\n"
@@ -2007,6 +2019,32 @@ static const char qs_export_c_nutzer[] =
     "extern int64_t text_lang(void);\n"
     "extern int32_t c_abs(int32_t x);\n"
     "extern void sprengen(void);\n"
+    "extern double viele_kommazahlen(double a, double b, double c, int32_t n);\n"
+    // Win64: XMM6 bis XMM15 müssen einen Aufruf mit allen 16 Byte überstehen
+    "#if defined(_WIN32) || defined(WIN32)\n"
+    "static int xmm_verfaelscht(void) {\n"
+    "  uint64_t soll[20], ist[20];\n"
+    "  for (int i = 0; i < 20; ++i) soll[i] = 0x1122334455667788ull * (uint64_t)(i + 1);\n"
+    "  double halb = 0.5;\n"
+    "  __asm__ volatile(\n"
+    "    \"movups (%0), %%xmm6\\n movups 16(%0), %%xmm7\\n movups 32(%0), %%xmm8\\n movups 48(%0), %%xmm9\\n\"\n"
+    "    \"movups 64(%0), %%xmm10\\n movups 80(%0), %%xmm11\\n movups 96(%0), %%xmm12\\n\"\n"
+    "    \"movups 112(%0), %%xmm13\\n movups 128(%0), %%xmm14\\n movups 144(%0), %%xmm15\\n\"\n"
+    "    \"movsd (%2), %%xmm0\\n movsd (%2), %%xmm1\\n movsd (%2), %%xmm2\\n movl $3, %%r9d\\n\"\n"
+    // Clang sieht den Aufruf nicht und richtet den Stapel dafür nicht aus
+    "    \"movq %%rsp, %%r12\\n andq $-16, %%rsp\\n subq $32, %%rsp\\n callq *%3\\n movq %%r12, %%rsp\\n\"\n"
+    "    \"movups %%xmm6, (%1)\\n movups %%xmm7, 16(%1)\\n movups %%xmm8, 32(%1)\\n movups %%xmm9, 48(%1)\\n\"\n"
+    "    \"movups %%xmm10, 64(%1)\\n movups %%xmm11, 80(%1)\\n movups %%xmm12, 96(%1)\\n\"\n"
+    "    \"movups %%xmm13, 112(%1)\\n movups %%xmm14, 128(%1)\\n movups %%xmm15, 144(%1)\\n\"\n"
+    "    : : \"b\"(soll), \"S\"(ist), \"D\"(&halb), \"r\"(viele_kommazahlen)\n"
+    "    : \"rax\", \"rcx\", \"rdx\", \"r8\", \"r9\", \"r10\", \"r11\", \"r12\", \"xmm0\", \"xmm1\", \"xmm2\", \"xmm3\", \"xmm4\",\n"
+    "      \"xmm5\", \"xmm6\", \"xmm7\", \"xmm8\", \"xmm9\", \"xmm10\", \"xmm11\", \"xmm12\", \"xmm13\", \"xmm14\",\n"
+    "      \"xmm15\", \"memory\", \"cc\");\n"
+    "  return memcmp(soll, ist, sizeof(soll)) != 0;\n"
+    "}\n"
+    "#else\n"
+    "static int xmm_verfaelscht(void) { return 0; }\n"
+    "#endif\n"
     "static int32_t faden_erg = 0;\n"
     "static uint32_t faden_idx = 0;\n"
     "static int64_t faden_text = 0;\n"
@@ -2041,6 +2079,8 @@ static const char qs_export_c_nutzer[] =
     "  if (status(0) != 7 || status(9) != 0) return 6;\n"
     "  if (text_lang() != 10) return 7;\n"
     "  if (c_abs(-77) != 77) return 8;\n"
+    "  if (viele_kommazahlen(0.0, 0.0, 0.0, 3) != 28.0) return 12;\n"
+    "  if (xmm_verfaelscht()) return 13;\n"
     "  uint32_t haupt_idx = faden_nummer();\n"
     "#if defined(_WIN32) || defined(WIN32)\n"
     "  HANDLE h = (HANDLE)_beginthreadex(NULL, 0, arbeiter, NULL, 0, NULL);\n"
@@ -2137,7 +2177,7 @@ fremd_prüfer_export_nativ_prüfen(SPF_schöpfer_t* schöpfer, Fremd_Prüfer* pr
         SPF_diagnostik_t* diag = spf_diagnostik(&sp);
         SPF_x64_artefakt_t* art = (SPF_x64_artefakt_t*)spf_x64_übersetzen(&sp, modul, diag);
         TEST_ANNAHME(art != NULL && !spf_diagnostik_hat_fehler(*diag), "x64-Übersetzung der Export-Bibliothek");
-        TEST_ANNAHME_GL_G32(11, (g32)art->export_anzahl, "Genau 11 Export-Routinen erwartet");
+        TEST_ANNAHME_GL_G32(12, (g32)art->export_anzahl, "Genau 12 Export-Routinen erwartet");
 
         if (i == 2)
         {

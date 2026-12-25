@@ -95,7 +95,7 @@ struct SPF_x64_routine_bau_t
     SPF_x64_xmm_e gesicherte_xmms[16];
     g32 gesicherte_xmm_anzahl;
 
-    g32 xmm_save_basis;  // [rbp - xmm_save_basis - i*8]
+    g32 xmm_save_basis;  // [rbp - xmm_save_basis - i*16]: Win64 verlangt alle 16 Byte von XMM6 bis XMM15
     g32 param_basis;     // [rbp - param_basis - i*8]
     g32 spill_basis;     // [rbp - spill_basis - slot*8]
     g32 marke_versatz;        // [rbp - marke_versatz]
@@ -3296,8 +3296,8 @@ x64_routine_übersetzen(SPF_x64_modul_bau_t* mb, SPF_ir_routine_t* routine)
     }
     g32 cur = rb.gesicherte_gpr_anzahl * 8;
 
-    rb.xmm_save_basis = cur + 8;
-    cur += rb.gesicherte_xmm_anzahl * 8;
+    rb.xmm_save_basis = cur + 16;
+    cur += rb.gesicherte_xmm_anzahl * 16;
 
     rb.param_basis = cur + 8;
     if (!aw->parameter_direkt) cur += param_anz * 8;
@@ -3401,7 +3401,7 @@ x64_routine_übersetzen(SPF_x64_modul_bau_t* mb, SPF_ir_routine_t* routine)
     }
     for (g32 i = 0; i < rb.gesicherte_xmm_anzahl; ++i)
     {
-        spf_x64_movsd_mx(kod, SPF_X64_RBP, -(rb.xmm_save_basis + i * 8), rb.gesicherte_xmms[i]);
+        spf_x64_movups_mx(kod, SPF_X64_RBP, -(rb.xmm_save_basis + i * 16), rb.gesicherte_xmms[i]);
     }
 
     if (aw->parameter_direkt)
@@ -3569,7 +3569,7 @@ x64_routine_übersetzen(SPF_x64_modul_bau_t* mb, SPF_ir_routine_t* routine)
 
     for (g32 i = 0; i < rb.gesicherte_xmm_anzahl; ++i)
     {
-        spf_x64_movsd_xm(kod, rb.gesicherte_xmms[i], SPF_X64_RBP, -(rb.xmm_save_basis + i * 8));
+        spf_x64_movups_xm(kod, rb.gesicherte_xmms[i], SPF_X64_RBP, -(rb.xmm_save_basis + i * 16));
     }
     if (rb.gesicherte_gpr_anzahl > 0)
     {

@@ -12,6 +12,9 @@ Das Format orientiert sich an [Keep a Changelog](https://keepachangelog.com/de/1
 ### Geändert
 - **Fotos stehen richtig herum (`sss-dh7m`):** `Bild/Laden` und `Bild/LeseBytes` wenden die Drehung aus Exif an; hochkant aufgenommene Handyfotos lagen bisher auf der Seite. Breite und Höhe sind dann die des gedrehten Bilds. `Bild/LeseJpeg` liefert die Pixel weiter ungedreht.
 
+### Behoben
+- **C-Aufrufer behalten ihre XMM-Register (`sss-b1t1`):** Unter Windows löschten native `#export`-Routinen und Callbacks, die viele Kommazahlen zugleich halten, die obere Hälfte von `XMM6` bis `XMM15`. C-Code, der dort 128-Bit-Werte hielt (auch vom C-Ersteller selbst vektorisierter), rechnete danach falsch. Linux und reine SSS-Programme waren nicht betroffen.
+
 ## [0.63.0] - 2026-12-25
 
 ### Hinzugefügt
