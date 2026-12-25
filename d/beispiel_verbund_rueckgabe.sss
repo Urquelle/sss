@@ -1,0 +1,106 @@
+## Beispielprogramm: Routinen geben Verbunde zurück, nativ über einen Platz des Aufrufers (sss-h3rr)
+## Aufruf: e/sss d/beispiel_verbund_rueckgabe.sss
+## Nativ:  e/sss --backend x64 -o e/verbund_rueckgabe.exe d/beispiel_verbund_rueckgabe.sss
+##
+## Bis 128 Bytes schreibt eine Routine ihr Ergebnis gleich dorthin, wo der Aufrufer es braucht. Für das Programm
+## ändert sich nichts: Ein Verbund ist ein Wert, auch wenn Ziel und Argument derselbe sind.
+
+#import "std/ea.sss".
+#import "std/kern.sss".
+
+Klein  || schablone { a | N8. b | N16. c | N8. }                ## 6 Bytes
+Punkt  || schablone { x | G64. y | G64. z | G64. }
+Tafel  || schablone { w | [16]G64. }                            ## 128 Bytes, gerade noch
+Riese  || schablone { w | [40]G64. }                            ## 320 Bytes, geht über die Arena
+
+BaueKlein || (n | N8) -> Klein { ergo { /a = n; /b = N16(n) * 300; /c = n + 1 }. }
+BaueTafel || (n | G64) -> Tafel { t | Tafel. für i | 0..16 { t/w[i] = n * G64(i). } ergo t. }
+BaueRiese || (n | G64) -> Riese { t | Riese. für i | 0..40 { t/w[i] = n + G64(i). } ergo t. }
+
+Dreh || (p | Punkt) -> Punkt { ergo { /x = p/y; /y = p/z; /z = p/x }. }
+Gib || (p | *Punkt) -> *Punkt { ergo p. }
+ÜberZeiger || (n | G64) -> Punkt
+{
+    a | Punkt = { /x = n; /y = 1; /z = 2 }. b | Punkt = { /x = 0 - n; /y = 3; /z = 4 }.
+    wahl | *Punkt = &a.
+    wenn n > 2 { wahl = &b. }
+    ergo *Gib(wahl).
+}
+Tief || (n | G32) -> Punkt
+{
+    wenn n == 0 { ergo { /x = 1; /y = 2; /z = 3 }. }
+    vorher |= Tief(n - 1).
+    ergo Dreh({ /x = vorher/x + 1; /y = vorher/y; /z = vorher/z }).
+}
+Beides || (n | G64) -> (p | Punkt; t | Tafel; anzahl | G64)
+{
+    ergo Dreh({ /x = n; /y = n + 1; /z = n + 2 }); BaueTafel(n); n * 2.
+}
+Suche || (werte | []G64; gesucht | G64) -> Option[*G64]
+{
+    für i | 0..werte/länge { wenn werte[i] == gesucht { ergo /Etwas(&werte[i]). } }
+    ergo /Nichts.
+}
+Gruß || (laut | Bool) -> Text { wenn laut { ergo »HALLO«. } ergo »hallo«. }
+
+Form || vertrag { Mitte || (*ego; um | G64) -> Punkt. Raster || (*ego) -> Tafel. }
+impl Form für Klein
+{
+    Mitte || (*ego; um | G64) -> Punkt { ergo { /x = G64(ego/a) + um; /y = G64(ego/b); /z = um }. }
+    Raster || (*ego) -> Tafel { ergo BaueTafel(G64(ego/c)). }
+}
+impl Form für Punkt
+{
+    Mitte || (*ego; um | G64) -> Punkt { ergo *ego. }
+    Raster || (*ego) -> Tafel { ergo BaueTafel(ego/x). }
+}
+impl Punkt
+{
+    Plus || (*ego; b | Punkt) -> Punkt { ergo { /x = ego/x + b/x; /y = ego/y + b/y; /z = ego/z + b/z }. }
+}
+
+Zeige || (name | Text; p | Punkt) { Ausgabe(»{}: {} {} {}\n«; name; p/x; p/y; p/z). }
+
+Ausführen || () -> G32
+{
+    k |= BaueKlein(7).
+    t |= BaueTafel(3).
+    r |= BaueRiese(100).
+    Ausgabe(»{} {} {} | {} | {}\n«; k/a; k/b; k/c; t/w[15]; r/w[39]).
+
+    ## Ziel und Argument sind derselbe Verbund
+    p | Punkt = { /x = 1; /y = 2; /z = 3 }.
+    p = Dreh(p).
+    p = Dreh(Dreh(p)).
+    p = p/Plus(Dreh(p)).
+    Zeige(»gedreht«; p).
+    Zeige(»über Zeiger«; ÜberZeiger(1)).
+    Zeige(»über Zeiger«; ÜberZeiger(5)).
+    Zeige(»tief«; Tief(10)).
+
+    ## Direkt weiter gelesen, ohne eigene Variable
+    Ausgabe(»{} {}\n«; Dreh(p)/x + BaueTafel(2)/w[8]; BaueRiese(1)/w[3]).
+
+    ## Mehrere Werte
+    a; b; c |= Beides(20).
+    Ausgabe(»{} {} {}\n«; a/x; b/w[2]; c).
+
+    ## Über Routinenwerte und `*dyn`
+    f |= Dreh. bau | (G64) -> Tafel = BaueTafel. groß | (G64) -> Riese = BaueRiese.
+    Zeige(»Wert«; f(p)).
+    Ausgabe(»{} {}\n«; bau(4)/w[4]; groß(4)/w[4]).
+    formen | [2]*dyn Form = { &k; &p }.
+    summe | G64 = 0.
+    für i | 0..2 { summe += formen[i]/Mitte(5)/x + formen[i]/Raster()/w[1]. }
+    Ausgabe(»{}\n«; summe).
+
+    ## Option und Text
+    wenn /Etwas(z) = Suche(t/w[0..16]; 9) { *z = 1000. }
+    Ausgabe(»{} {} {}\n«; t/w[3]; Suche(t/w[0..16]; 9) == /Nichts; Gruß(wahr)).
+
+    ## In einer Schleife bekommt jede Runde ihren eigenen Wert
+    liste | [4]Punkt = undefiniert.
+    für i | 0..4 { liste[i] = Dreh({ /x = G64(i); /y = 10; /z = 20 }). }
+    Ausgabe(»{} {} {} {}\n«; liste[0]/z; liste[1]/z; liste[2]/z; liste[3]/z).
+    ergo 0.
+}

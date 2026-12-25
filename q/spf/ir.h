@@ -188,7 +188,7 @@ struct SPF_ir_anweisung_t
     g32 op2;             // Operanden-Wert-ID oder SPF_IR_WERT_UNGÜLTIG
 
     g64 ganz_wert;       // Konstante, Bytegröße, Versatz, Stride, Parameter-/Global-/Text-/Routine-Index
-    g64 ganz_hoch;       // obere 64 Bit einer 128-Bit-Ganzzahlkonstante
+    g64 ganz_hoch;       // obere 64 Bit einer 128-Bit-Ganzzahlkonstante; AUFRUF_INDIREKT: rückgabe_bytes der Ziele
     d64 dezimal_wert;    // Gleitkommakonstante
 
     g32 block_dann;      // Sprungziel / Dann-Block
@@ -233,6 +233,7 @@ struct SPF_ir_routine_t
     g32 id;
     BIS_text_t name;
     SPF_ir_typ_e rückgabe_typ;
+    g64 rückgabe_bytes;     // Größe des Verbunds, dessen Adresse die Routine liefert; 0: keiner, unbekannt oder mehrere Werte
     BIS_SegmentFeld(SPF_ir_typ_e) rückgabe_typen;
     BIS_SegmentFeld(SPF_ir_typ_e) parameter_typen;
     BIS_SegmentFeld(BIS_text_t) parameter_namen;

@@ -948,8 +948,13 @@ x64_prüfer_rahmen_alloka_prüfen(SPF_schöpfer_t* schöpfer, X64_Prüfer* prüf
         "    ergo *z.\n"
         "}\n"
         "Mehrere || (n | G64) -> (a | Paar; b | G64) { p | Paar = { /a = n; /b = 2 }. ergo p; n. }\n"
+        "Tafel || schablone { w | [17]G64. }\n"
+        "Zu_breit || (n | G64) -> Tafel { t | Tafel. t/w[n] = n. ergo t. }\n"
+        "Zu_breit_weiter || (n | G64) -> Tafel { t | Tafel. t/w[n] = n. z | *Tafel = &t. wenn n > 5 { z = z. } ergo *z. }\n"
+        "Ruft || (n | G64) -> G64 { ergo Direkt(n)/a. }\n"
         "Ausführen || () -> G32\n"
         "{\n"
+        "    f |= Zu_breit(2)/w[2] + Zu_breit_weiter(2)/w[2] + Ruft(1). wenn f == 0 { ergo 1. }\n"
         "    a |= Direkt(1). b |= Über_Aufruf(1). c |= Über_Zeiger(1). d; e |= Mehrere(1).\n"
         "    ergo G32(Voll(1) + Zu_groß(1) + Schleife(1) + a/a + b/a + c/a + d/a + e).\n"
         "}\n";
@@ -977,8 +982,12 @@ x64_prüfer_rahmen_alloka_prüfen(SPF_schöpfer_t* schöpfer, X64_Prüfer* prüf
     TEST_ANNAHME(aw->hat_arena_alloka, "Über SPF_X64_RAHMEN_ALLOKA bleibt die Arena");
     TEST_ANNAHME(aw->rahmen_bytes <= SPF_X64_RAHMEN_ALLOKA, "Der Rahmen hält seine Grenze ein");
 
-    // Der Aufrufer kopiert einen Verbund erst nach der Rückkehr, dann ist der Rahmen schon frei
-    static const char* const rückgaben[] = { "Direkt", "Über_Aufruf", "Über_Zeiger", "Mehrere" };
+    // Kleine Verbunde schreibt die Routine in den Platz des Aufrufers. Größere und mehrere Werte kopiert er erst nach
+    // der Rückkehr, dann ist der Rahmen schon frei: Sie müssen in der Arena liegen
+    static const struct { const char* name; w32 arena; } rückgaben[] = {
+        { "Direkt", false }, { "Über_Aufruf", false }, { "Über_Zeiger", false }, { "Ruft", false },
+        { "Zu_breit", true }, { "Zu_breit_weiter", true }, { "Mehrere", true },
+    };
     for (g32 stufe = 0; stufe < 2; ++stufe)
     {
         SPF_ir_modul_t* m = stufe == 0 ? modul : qs_x64_text_zu_ir(
@@ -987,14 +996,17 @@ x64_prüfer_rahmen_alloka_prüfen(SPF_schöpfer_t* schöpfer, X64_Prüfer* prüf
         TEST_ANNAHME_IST_NICHT_NULL(m, "IR-Modul für Rückgaben fehlgeschlagen");
         for (size_t i = 0; i < sizeof(rückgaben) / sizeof(rückgaben[0]); ++i)
         {
-            r = spf_ir_routine_suchen(m, bis_text((char*)rückgaben[i]));
+            r = spf_ir_routine_suchen(m, bis_text((char*)rückgaben[i].name));
             if (r == NULL && stufe > 0)
             {
                 continue; // eingesetzt
             }
             TEST_ANNAHME_IST_NICHT_NULL(r, "Routine mit Rückgabe nicht gefunden");
             aw = spf_x64_auswahl_berechnen(&sp, m, r, stufe > 0);
-            TEST_ANNAHME(aw->hat_arena_alloka, "Ein zurückgegebener Verbund darf nicht im Rahmen liegen");
+            TEST_ANNAHME(aw->hat_arena_alloka == rückgaben[i].arena,
+                "Zurückgegebene Verbunde: Platz des Aufrufers oder Arena, nie der eigene Rahmen");
+            TEST_ANNAHME((spf_x64_auswahl_rückgabe_platz_von(r) > 0) ==
+                (!rückgaben[i].arena && r->rückgabe_typ == SPF_IR_TYP_ZEIGER), "Größe des Platzes");
         }
     }
 

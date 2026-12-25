@@ -288,6 +288,40 @@ spf_x64_auswahl_entfällt(const SPF_x64_auswahl_t* aw, const SPF_ir_anweisung_t*
            (aw->wurzel[ia->ziel] != ia->ziel || aw->art[ia->ziel] != SPF_X64_WERT_EIGEN);
 }
 
+g32
+spf_x64_auswahl_rückgabe_platz_von(const SPF_ir_routine_t* routine)
+{
+    return !routine->ist_fremd && routine->rückgabe_bytes > 0 && routine->rückgabe_bytes <= SPF_X64_RÜCKGABE_PLATZ
+        ? (g32)routine->rückgabe_bytes : 0;
+}
+
+g32
+spf_x64_auswahl_rückgabe_platz(const SPF_ir_modul_t* modul, const SPF_ir_anweisung_t* aufruf)
+{
+    if (aufruf->op == SPF_IR_OP_AUFRUF)
+    {
+        return spf_x64_auswahl_rückgabe_platz_von(bis_sf_element(&modul->routinen, (n64)aufruf->ganz_wert));
+    }
+    return aufruf->op == SPF_IR_OP_AUFRUF_INDIREKT && aufruf->ganz_hoch > 0 && aufruf->ganz_hoch <= SPF_X64_RÜCKGABE_PLATZ
+        ? (g32)aufruf->ganz_hoch : 0;
+}
+
+// Die ALLOKA im Rahmen, deren Anfang `wert` ist
+static const SPF_ir_anweisung_t*
+aw_rahmen_alloka(const SPF_x64_auswahl_t* aw, g32 wert)
+{
+    const SPF_ir_anweisung_t* ia = aw_gültig(aw, wert) ? aw->herkunft[aw->wurzel[wert]] : NULL;
+    return ia != NULL && ia->op == SPF_IR_OP_ALLOKA && aw->alloka_versatz[ia->ziel] >= 0 ? ia : NULL;
+}
+
+w32
+spf_x64_auswahl_kopie_entfällt(const SPF_x64_auswahl_t* aw, const SPF_ir_anweisung_t* ia)
+{
+    const SPF_ir_anweisung_t* ziel = ia->op == SPF_IR_OP_KOPIEREN ? aw_rahmen_alloka(aw, ia->op1) : NULL;
+    return ziel != NULL && aw_gültig(aw, ia->op2) &&
+           aw->rückgabe_versatz[aw->wurzel[ia->op2]] == aw->alloka_versatz[ziel->ziel];
+}
+
 // Wie oft ein Wert auf welche Weise gelesen wird (je Wurzel)
 typedef struct AW_nutzung_t
 {
@@ -583,12 +617,16 @@ aw_sprung_merken(const SPF_x64_auswahl_t* aw, n8* merkmale, g32 block, g32 start
     return erg;
 }
 
-// Welche ALLOKA kann die Routine zurückgeben? Verbunde gehen als Adresse zurück, und der Aufrufer kopiert sie erst,
-// wenn der Rahmen schon frei ist; dann kann ihn jeder Aufruf und unter Linux jedes Signal überschreiben. Ein Platz in
-// der Arena hält bis zur nächsten ALLOKA. NULL: keine
+// Welche Adressen im Rahmen kann die Routine zurückgeben? Ohne Platz beim Aufrufer (SPF_X64_RÜCKGABE_PLATZ) gehen
+// Verbunde als Adresse zurück, und er kopiert sie erst, wenn der Rahmen schon frei ist; dann kann ihn jeder Aufruf und
+// unter Linux jedes Signal überschreiben. Ein Platz in der Arena hält bis zur nächsten ALLOKA. NULL: keine
 static n8*
 aw_rückgaben_suchen(BIS_speicher_t* speicher, const SPF_x64_auswahl_t* aw)
 {
+    if (spf_x64_auswahl_rückgabe_platz_von(aw->routine) > 0)
+    {
+        return NULL;
+    }
     n8* erg = (n8*)speicher->Anfordern(speicher, (g64)aw->wert_anzahl + 1);
     memset(erg, 0, (size_t)aw->wert_anzahl + 1);
     w32 neu = false;
@@ -679,9 +717,8 @@ aw_rückgaben_suchen(BIS_speicher_t* speicher, const SPF_x64_auswahl_t* aw)
 // Verteilt die ALLOKA auf Rahmen und Arena. In einer Schleife liefe sie mehrfach und bekäme jedes Mal neuen
 // Speicher; solche bleiben in der Arena, ebenso alle, die die Routine zurückgeben kann
 static void
-aw_alloka_verteilen(BIS_speicher_t* speicher, SPF_x64_auswahl_t* aw)
+aw_alloka_verteilen(BIS_speicher_t* speicher, SPF_x64_auswahl_t* aw, const n8* zurückgegeben)
 {
-    const n8* zurückgegeben = aw_rückgaben_suchen(speicher, aw);
     aw->alloka_versatz = (g32*)speicher->Anfordern(speicher, (g64)(aw->wert_anzahl + 1) * (g64)sizeof(g32));
     aw->alloka_nullen = (n8*)speicher->Anfordern(speicher, (g64)aw->wert_anzahl + 1);
     memset(aw->alloka_versatz, 0xFF, (size_t)(aw->wert_anzahl + 1) * sizeof(g32));
@@ -706,6 +743,63 @@ aw_alloka_verteilen(BIS_speicher_t* speicher, SPF_x64_auswahl_t* aw)
             }
             aw->alloka_versatz[ia->ziel] = aw->rahmen_bytes;
             aw->rahmen_bytes += ((g32)größe + 7) / 8 * 8;
+        }
+    }
+}
+
+// Gibt jedem Aufruf, der einen Verbund liefert, dafür einen Platz im Rahmen. Meist kopiert der nächste Befehl das
+// Ergebnis in eine eigene ALLOKA; dann schreibt die Routine gleich dorthin. Das darf sie, weil sie erst beim Beenden
+// schreibt und danach nichts mehr liest
+static void
+aw_rückgaben_verteilen(BIS_speicher_t* speicher, SPF_x64_auswahl_t* aw, const n8* zurückgegeben)
+{
+    aw->rückgabe_versatz = (g32*)speicher->Anfordern(speicher, (g64)(aw->wert_anzahl + 1) * (g64)sizeof(g32));
+    aw->rückgabe_arena = (n8*)speicher->Anfordern(speicher, (g64)aw->wert_anzahl + 1);
+    memset(aw->rückgabe_versatz, 0xFF, (size_t)(aw->wert_anzahl + 1) * sizeof(g32));
+    memset(aw->rückgabe_arena, 0, (size_t)aw->wert_anzahl + 1);
+    aw->rückgabe_geteilt = -1;
+    for (n64 bi = 0; bi < bis_sf_anzahl(&aw->routine->blöcke); ++bi)
+    {
+        SPF_ir_block_t* b = bis_sf_element(&aw->routine->blöcke, bi);
+        n64 anzahl = bis_sf_anzahl(&b->anweisungen);
+        for (n64 ai = 0; ai < anzahl; ++ai)
+        {
+            const SPF_ir_anweisung_t* ia = bis_sf_element(&b->anweisungen, ai);
+            g32 bytes = spf_x64_auswahl_rückgabe_platz(aw->modul, ia);
+            if (bytes == 0)
+            {
+                continue;
+            }
+            const SPF_ir_anweisung_t* danach = ai + 1 < anzahl ? bis_sf_element(&b->anweisungen, ai + 1) : NULL;
+            w32 gelesen = aw_gültig(aw, ia->ziel) && aw->nutzungen[ia->ziel] > 0;
+            w32 gleich_kopiert = gelesen && aw->nutzungen[ia->ziel] == 1 && danach != NULL &&
+                danach->op == SPF_IR_OP_KOPIEREN && danach->op2 == ia->ziel;
+            const SPF_ir_anweisung_t* alloka = gleich_kopiert ? aw_rahmen_alloka(aw, danach->op1) : NULL;
+            if (alloka != NULL && alloka->ganz_wert == bytes && danach->ganz_wert == bytes)
+            {
+                aw->rückgabe_versatz[ia->ziel] = aw->alloka_versatz[alloka->ziel];
+                continue;
+            }
+            if (!gelesen || gleich_kopiert)
+            {
+                if (aw->rückgabe_geteilt < 0)
+                {
+                    aw->rückgabe_geteilt = aw->rahmen_bytes;
+                    aw->rahmen_bytes += SPF_X64_RÜCKGABE_PLATZ;
+                }
+                if (gelesen)
+                {
+                    aw->rückgabe_versatz[ia->ziel] = aw->rückgabe_geteilt;
+                }
+                continue;
+            }
+            aw->rückgabe_versatz[ia->ziel] = aw->rahmen_bytes;
+            aw->rahmen_bytes += (bytes + 7) / 8 * 8;
+            if (zurückgegeben != NULL && zurückgegeben[ia->ziel])
+            {
+                aw->rückgabe_arena[ia->ziel] = 1;
+                aw->hat_arena_alloka = true;
+            }
         }
     }
 }
@@ -863,7 +957,8 @@ spf_x64_auswahl_berechnen(BIS_speicher_t* speicher, SPF_ir_modul_t* modul, SPF_i
     }
 
     aw_schleifen_messen(speicher, aw);
-    aw_alloka_verteilen(speicher, aw);
+    const n8* zurückgegeben = aw_rückgaben_suchen(speicher, aw);
+    aw_alloka_verteilen(speicher, aw, zurückgegeben);
 
     // Vorwärts: Konstanten und feste Adressen im Rahmen erkennen und Nutzungen zählen
     for (n64 bi = 0; bi < block_anz; ++bi)
@@ -915,6 +1010,7 @@ spf_x64_auswahl_berechnen(BIS_speicher_t* speicher, SPF_ir_modul_t* modul, SPF_i
             }
         }
     }
+    aw_rückgaben_verteilen(speicher, aw, zurückgegeben);
     if (!falten)
     {
         return aw;

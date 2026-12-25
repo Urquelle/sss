@@ -6,6 +6,9 @@ Das Format orientiert sich an [Keep a Changelog](https://keepachangelog.com/de/1
 
 ## [Unveröffentlicht]
 
+### Geändert
+- **Verbunde zurückgeben geht nativ schneller (`sss-h3rr`, x86-64-Backend):** Schablonen, Varianten mit Nutzdaten, feste Felder und Texte bis 128 Bytes schreibt eine Routine gleich in den Platz des Aufrufers, auch über Routinenwerte und `*dyn`. Eine Schleife mit `Vek3`-Rechnung läuft etwa doppelt so schnell, kleine Schablonen und `Option` etwa 1,3-mal, `Mat4` etwa 1,2-mal. Größere Verbunde und mehrere Rückgaben gehen weiter über die Arena. Beispiel `d/beispiel_verbund_rueckgabe.sss`.
+
 ## [0.61.0] - 2026-12-25
 
 ### Hinzugefügt

@@ -34,6 +34,9 @@ typedef struct SPF_x64_auswahl_t
     n8* alloka_nullen;             // je Wert: Die ALLOKA muss nullen, weil jemand die Bytes vor dem ersten Schreiben sähe
     g32 rahmen_bytes;              // Größe des Bereichs für ALLOKA im Rahmen
     w32 hat_arena_alloka;          // mindestens eine kommt aus der Arena
+    g32* rückgabe_versatz;         // je Ergebnis eines Aufrufs: Platz im Rahmen, in den die Routine ihren Verbund schreibt; -1: keiner
+    n8* rückgabe_arena;            // je Ergebnis eines Aufrufs: Der Verbund muss danach in die Arena, weil ihn die Routine weitergibt
+    g32 rückgabe_geteilt;          // Platz für Ergebnisse, die niemand liest oder gleich der nächste Befehl kopiert
     n8* schleifentiefe;            // je Block
     g32* innerste_schleife;        // je Block: Kopf der Schleife, wenn sie keine weitere enthält; sonst -1
 } SPF_x64_auswahl_t;
@@ -50,6 +53,13 @@ typedef struct SPF_x64_adress_teile_t
 // `falten` = unwahr (--inspektion): jeder Wert behält seinen Ort und jede Anweisung ihren Code
 SPF_x64_auswahl_t* spf_x64_auswahl_berechnen(
     BIS_speicher_t* speicher, SPF_ir_modul_t* modul, SPF_ir_routine_t* routine, w32 falten);
+
+// So viele Bytes schreibt die gerufene Routine in den Platz des Aufrufers; 0: Sie bekommt keinen
+g32 spf_x64_auswahl_rückgabe_platz(const SPF_ir_modul_t* modul, const SPF_ir_anweisung_t* aufruf);
+g32 spf_x64_auswahl_rückgabe_platz_von(const SPF_ir_routine_t* routine);
+
+// Ob KOPIEREN entfällt, weil der Aufruf davor schon an sein Ziel geschrieben hat
+w32 spf_x64_auswahl_kopie_entfällt(const SPF_x64_auswahl_t* aw, const SPF_ir_anweisung_t* ia);
 
 // Ob für die Anweisung selbst kein Code entsteht
 w32 spf_x64_auswahl_entfällt(const SPF_x64_auswahl_t* aw, const SPF_ir_anweisung_t* ia);
@@ -71,6 +81,9 @@ w32 spf_x64_auswahl_kanonisch(const SPF_x64_auswahl_t* aw, g32 wert);
 // So viel Platz für ALLOKA nimmt eine Routine höchstens in ihren Rahmen; der Rest kommt aus der Arena. Tiefe
 // Rekursion soll den Systemstapel nicht schneller füllen als bisher (Größe siehe x64_verknüpfen_kern)
 #define SPF_X64_RAHMEN_ALLOKA 4096
+// Verbunde bis zu dieser Größe schreibt eine Routine beim Beenden in einen Platz des Aufrufers, dessen Adresse in
+// RAX ankommt. Größere und mehrere Rückgaben liegen in der Arena, und der Aufrufer kopiert sie nach der Rückkehr
+#define SPF_X64_RÜCKGABE_PLATZ 128
 #define SPF_X64_KOPIEREN_DIREKT 32
 #define SPF_X64_NULLEN_DIREKT   64
 

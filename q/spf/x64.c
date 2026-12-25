@@ -103,6 +103,8 @@ struct SPF_x64_routine_bau_t
     g32 ret_versatz;          // [rbp - ret_versatz]
     g32 letztes_erg0_versatz; // [rbp - letztes_erg0_versatz]
     g32 temp128_versatz;      // [rbp - temp128_versatz], 48 Bytes aufwärts
+    g32 rückgabe_zeiger;      // [rbp - rückgabe_zeiger]: Adresse des Platzes, in den die Routine ihren Verbund schreibt
+    g32 rückgabe_bytes;       // Größe dieses Verbunds oder 0 (spf_x64_auswahl_rückgabe_platz_von)
     g32 alloka_basis;         // [rbp - alloka_basis + alloka_versatz] ist der Anfang einer ALLOKA im Rahmen
     w32 hat_umgebung_setzen;
     w32 hat_ergebnis;
@@ -1265,6 +1267,37 @@ x64_zum_block(SPF_x64_routine_bau_t* rb, g32 block)
     }
 }
 
+static SPF_x64_adresse_t
+x64_adresse_von(SPF_x64_reg_e basis)
+{
+    return (SPF_x64_adresse_t){ .basis = basis, .index = SPF_X64_REG_KEIN, .skala = 1 };
+}
+
+// Kopiert `anzahl` Bytes Stück für Stück; Ziel und Quelle sind gleich oder überlappen sich nicht. Benutzt R10 und XMM0
+static void
+x64_verbund_kopieren(SPF_x64_kodierer_t* kod, SPF_x64_adresse_t ziel, SPF_x64_adresse_t quelle, g32 anzahl)
+{
+    static const SPF_x64_mem_e laden[4] = {
+        SPF_X64_MEM_LADEN_64, SPF_X64_MEM_LADEN_Z32, SPF_X64_MEM_LADEN_Z16, SPF_X64_MEM_LADEN_Z8 };
+    static const SPF_x64_mem_e speichern[4] = {
+        SPF_X64_MEM_SPEICHERN_64, SPF_X64_MEM_SPEICHERN_32, SPF_X64_MEM_SPEICHERN_16, SPF_X64_MEM_SPEICHERN_8 };
+    g32 pos = 0;
+    for (; anzahl - pos >= 16; pos += 16)
+    {
+        spf_x64_mem(kod, SPF_X64_MEM_MOVUPS_LADEN, SPF_X64_XMM0, x64_adresse_plus(quelle, pos));
+        spf_x64_mem(kod, SPF_X64_MEM_MOVUPS_SPEICHERN, SPF_X64_XMM0, x64_adresse_plus(ziel, pos));
+    }
+    for (g32 art = 0; art < 4; ++art)
+    {
+        if (anzahl - pos >= 8 >> art)
+        {
+            spf_x64_mem(kod, laden[art], SPF_X64_R10, x64_adresse_plus(quelle, pos));
+            spf_x64_mem(kod, speichern[art], SPF_X64_R10, x64_adresse_plus(ziel, pos));
+            pos += 8 >> art;
+        }
+    }
+}
+
 static void
 x64_aufruf_ausgeben(SPF_x64_routine_bau_t* rb, const SPF_ir_anweisung_t* ia)
 {
@@ -1428,6 +1461,16 @@ x64_aufruf_ausgeben(SPF_x64_routine_bau_t* rb, const SPF_ir_anweisung_t* ia)
         spf_x64_mov_ri64(kod, SPF_X64_RAX, sysv_gleit_regs);
     }
 
+    // Platz für den Verbund, den die Routine liefert
+    g32 platz_bytes = spf_x64_auswahl_rückgabe_platz(rb->mb->modul, ia);
+    SPF_x64_adresse_t platz = { .basis = SPF_X64_RBP, .index = SPF_X64_REG_KEIN, .skala = 1 };
+    if (platz_bytes > 0)
+    {
+        g32 versatz = ia->ziel >= 0 && ia->ziel < rb->aw->wert_anzahl ? rb->aw->rückgabe_versatz[ia->ziel] : -1;
+        platz.disp = (versatz >= 0 ? versatz : rb->aw->rückgabe_geteilt) - rb->alloka_basis;
+        spf_x64_mem(kod, SPF_X64_MEM_LEA, (g32)SPF_X64_RAX, platz);
+    }
+
     // 2. Direkter oder indirekter Aufruf; `fremd (…)` ruft die Adresse aus op1
     if (indirekt)
     {
@@ -1437,6 +1480,12 @@ x64_aufruf_ausgeben(SPF_x64_routine_bau_t* rb, const SPF_ir_anweisung_t* ia)
     {
         g32 rid = (g32)ia->ganz_wert;
         spf_x64_call_relok(kod, rb->mb->routine_symbole[rid]);
+    }
+
+    if (platz_bytes > 0 && ia->ziel >= 0 && ia->ziel < rb->aw->wert_anzahl && rb->aw->rückgabe_arena[ia->ziel])
+    {
+        x64_rt_aufruf_1_imm(kod, ziel, "sss_rt_alloka", platz_bytes);
+        x64_verbund_kopieren(kod, x64_adresse_von(SPF_X64_RAX), platz, platz_bytes);
     }
 
     // Schablone in Registern: RAX/RDX und XMM0/XMM1 in den Puffer (das Argument lebt über den Aufruf hinweg,
@@ -2705,6 +2754,10 @@ x64_anweisung_ausgeben(SPF_x64_routine_bau_t* rb, const SPF_ir_anweisung_t* ia)
             break;
 
         case SPF_IR_OP_KOPIEREN:
+            if (spf_x64_auswahl_kopie_entfällt(rb->aw, ia))
+            {
+                break;
+            }
             if (ia->ganz_wert > 0 && ia->ganz_wert <= SPF_X64_KOPIEREN_DIREKT)
             {
                 x64_kopieren_direkt(rb, ia);
@@ -2965,6 +3018,14 @@ x64_anweisung_ausgeben(SPF_x64_routine_bau_t* rb, const SPF_ir_anweisung_t* ia)
                 {
                     x64_wert_laden_gpr(rb, erg0, SPF_X64_RAX);
                 }
+            }
+            else if (rb->rückgabe_bytes > 0 && ia->op1 != SPF_IR_WERT_UNGÜLTIG)
+            {
+                SPF_x64_adresse_t quelle = x64_adresse(rb, ia->op1, SPF_X64_RAX, SPF_X64_RAX);
+                x64_auf_nichts_prüfen(rb, ia, ia->op1, quelle);
+                spf_x64_mov_rm64(kod, SPF_X64_R11, SPF_X64_RBP, -rb->rückgabe_zeiger);
+                x64_verbund_kopieren(kod, x64_adresse_von(SPF_X64_R11), quelle, rb->rückgabe_bytes);
+                spf_x64_mov_rr(kod, SPF_X64_RAX, SPF_X64_R11);
             }
             else if (ia->op1 != SPF_IR_WERT_UNGÜLTIG)
             {
@@ -3247,6 +3308,10 @@ x64_routine_übersetzen(SPF_x64_modul_bau_t* mb, SPF_ir_routine_t* routine)
     cur = (cur + 15) / 16 * 16 + (aw->rahmen_bytes + 15) / 16 * 16;
     rb.alloka_basis = cur;
 
+    rb.rückgabe_bytes = spf_x64_auswahl_rückgabe_platz_von(routine);
+    rb.rückgabe_zeiger = cur + 8;
+    if (rb.rückgabe_bytes > 0) cur += 8;
+
     rb.marke_versatz = cur + 8;
     if (aw->hat_arena_alloka) cur += 8;
 
@@ -3329,6 +3394,10 @@ x64_routine_übersetzen(SPF_x64_modul_bau_t* mb, SPF_ir_routine_t* routine)
         {
             spf_x64_sub_ri32(kod, SPF_X64_RSP, lokal_bytes);
         }
+    }
+    if (rb.rückgabe_bytes > 0)
+    {
+        spf_x64_mov_mr64(kod, SPF_X64_RBP, -rb.rückgabe_zeiger, SPF_X64_RAX);
     }
     for (g32 i = 0; i < rb.gesicherte_xmm_anzahl; ++i)
     {
@@ -3648,6 +3717,10 @@ x64_einstieg_erzeugen(SPF_x64_modul_bau_t* mb, g32 haupt_id)
     rahmen += p_anz * 8; // Ablage für erzeugte Dummy-Parameter
     rahmen += 8;         // gesichertes R15 des C-Aufrufers
     g32 umg_sicherung = -((p_anz + 1) * 8);
+    // Platz für einen Verbund, den die Startroutine liefert; ihn liest niemand
+    g32 platz_bytes = spf_x64_auswahl_rückgabe_platz_von(haupt_r);
+    g32 platz = umg_sicherung - (platz_bytes + 7) / 8 * 8;
+    rahmen += umg_sicherung - platz;
     if ((rahmen % 16) != 0) rahmen += 16 - (rahmen % 16);
     if (rahmen < 32 && ziel == SPF_X64_ZIEL_WIN64) rahmen = 32;
 
@@ -3760,6 +3833,10 @@ x64_einstieg_erzeugen(SPF_x64_modul_bau_t* mb, g32 haupt_id)
     }
 
     // 4. Hauptroutine aufrufen
+    if (platz_bytes > 0)
+    {
+        spf_x64_lea_rm(kod, SPF_X64_RAX, SPF_X64_RBP, platz);
+    }
     spf_x64_call_relok(kod, mb->routine_symbole[haupt_id]);
     if (haupt_r->rückgabe_typ == SPF_IR_TYP_EINHEIT)
     {
@@ -3814,6 +3891,10 @@ x64_c_einstieg_erzeugen(SPF_x64_modul_bau_t* mb, g32 id, BIS_text_t symbol_name,
     g32 gleit_basis = win ? 64 : 48;
     g32 int_max = win ? 4 : 6;
     g32 gleit_max = win ? 4 : 8;
+    // Dahinter ist noch Platz für 8 Bytes, die eine `Option[*T]` als Ergebnis braucht
+    g32 platz = gleit_basis + 8 * gleit_max;
+    g32 platz_bytes = spf_x64_auswahl_rückgabe_platz_von(ziel_r);
+    rahmen += platz_bytes > 8 ? (platz_bytes - 8 + 15) / 16 * 16 : 0;
 
     SPF_x64_insp_routine_t* insp = x64_insp_schale_beginnen(mb, symbol_name, rahmen);
 
@@ -3876,6 +3957,10 @@ x64_c_einstieg_erzeugen(SPF_x64_modul_bau_t* mb, g32 id, BIS_text_t symbol_name,
         }
     }
 
+    if (platz_bytes > 0)
+    {
+        spf_x64_lea_rm(kod, SPF_X64_RAX, SPF_X64_RSP, platz);
+    }
     spf_x64_call_relok(kod, mb->routine_symbole[id]);
     if (ziel_r->rückgabe_ist_nische)
     {

@@ -85,7 +85,7 @@ x64_anweisung_ruft_auf(const SPF_x64_auswahl_t* aw, const SPF_ir_anweisung_t* ia
         case SPF_IR_OP_ALLOKA:
             return ia->ziel < 0 || ia->ziel >= aw->wert_anzahl || aw->alloka_versatz[ia->ziel] < 0;
         case SPF_IR_OP_KOPIEREN:
-            return ia->ganz_wert > SPF_X64_KOPIEREN_DIREKT;
+            return ia->ganz_wert > SPF_X64_KOPIEREN_DIREKT && !spf_x64_auswahl_kopie_entfällt(aw, ia);
         case SPF_IR_OP_NULLEN:
             return ia->ganz_wert > SPF_X64_NULLEN_DIREKT;
         case SPF_IR_OP_MATHE:

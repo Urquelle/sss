@@ -77,6 +77,20 @@ senker_datentyp_größe(SEM_datentyp_t* dt)
     return ir_gr > 0 ? ir_gr : 8;
 }
 
+// Wie viele Bytes die Routine vom Typ `r_dt` als Verbund `rückgabe` liefert (SPF_ir_routine_t.rückgabe_bytes).
+// Aufrufer und Routine müssen auf dieselbe Zahl kommen, auch über Routinenwerte und `*dyn`
+static g64
+senker_rückgabe_bytes(SEM_datentyp_t* r_dt, SEM_datentyp_t* rückgabe)
+{
+    SEM_datentyp_t* dt = sem_datentyp_voll(rückgabe);
+    if (r_dt == NULL || r_dt->art != SPF_DATENTYP_ART_ROUTINE || bis_feld_anzahl(r_dt->routine.rückgaben) > 1 ||
+        !senker_ist_aggregat(dt))
+    {
+        return 0;
+    }
+    return senker_datentyp_größe(dt);
+}
+
 static SPF_ir_typ_e
 senker_wert_typ(SPF_senker_t* s, g32 wert_id)
 {
@@ -3454,6 +3468,7 @@ senker_wert_aufruf_senken(SPF_senker_t* s, SYN_knoten_t* knoten)
         .op1 = ist_c ? SPF_IR_WERT_UNGÜLTIG : ziel,
         .op2 = SPF_IR_WERT_UNGÜLTIG,
         .ganz_wert = ist_c ? hülle : 1, // sonst 1: Aufruf über einen Routinenwert
+        .ganz_hoch = ist_c ? 0 : senker_rückgabe_bytes(r_dt, knoten->datentyp),
         .arg_start = arg_start,
         .arg_anzahl = ist_c ? anzahl + 1 : anzahl,
     };
@@ -4599,6 +4614,7 @@ senker_ausdruck_nach_art_senken(SPF_senker_t* s, SYN_knoten_t* knoten)
                     .typ = ret_t,
                     .op1 = fn_id,
                     .op2 = SPF_IR_WERT_UNGÜLTIG,
+                    .ganz_hoch = senker_rückgabe_bytes(mdt, knoten->datentyp),
                     .arg_start = arg_start,
                     .arg_anzahl = ges_args,
                 };
@@ -6337,6 +6353,7 @@ senker_c_zeiger_hülle(SPF_senker_t* s, SEM_datentyp_t* r_dt)
     SEM_datentyp_t* rdt = r_dt->routine.rückgabe;
     SPF_ir_typ_e rückgabe = rdt != NULL ? spf_ir_typ_von_datentyp(rdt) : SPF_IR_TYP_EINHEIT;
     SPF_ir_routine_t* r = spf_ir_routine_hinzufügen(s->speicher, s->modul, bis_text(name), rückgabe);
+    r->rückgabe_bytes = senker_rückgabe_bytes(r_dt, rdt);
     r->rückgabe_ist_nische = senker_variante_ist_nische(rdt);
     bis_sf_hinzufügen(s->speicher, &r->parameter_typen, SPF_IR_TYP_ZEIGER);
     bis_sf_hinzufügen(s->speicher, &r->parameter_namen, bis_text("adresse"));
@@ -7383,6 +7400,7 @@ senker_asb_deklarationen_registrieren(SPF_senker_t* s, SYN_asb_t* asb, BIS_text_
             SPF_ir_routine_t* r = spf_ir_routine_hinzufügen(s->speicher, s->modul, voll_name, rückgabe);
             if (r_dt != NULL && r_dt->art == SPF_DATENTYP_ART_ROUTINE)
             {
+                r->rückgabe_bytes = senker_rückgabe_bytes(r_dt, r_dt->routine.rückgabe);
                 r->rückgabe_ist_nische = senker_variante_ist_nische(r_dt->routine.rückgabe);
             }
 
@@ -7510,6 +7528,7 @@ senker_einzel_routine_registrieren(SPF_senker_t* s, SEM_symbol_t* sym, BIS_text_
     SPF_ir_routine_t* r = spf_ir_routine_hinzufügen(s->speicher, s->modul, voll_name, rückgabe);
     if (r_dt != NULL && r_dt->art == SPF_DATENTYP_ART_ROUTINE)
     {
+        r->rückgabe_bytes = senker_rückgabe_bytes(r_dt, r_dt->routine.rückgabe);
         r->rückgabe_ist_nische = senker_variante_ist_nische(r_dt->routine.rückgabe);
         g32 r_anz = bis_feld_anzahl(r_dt->routine.rückgaben);
         for (g32 k = 0; k < r_anz; ++k)
