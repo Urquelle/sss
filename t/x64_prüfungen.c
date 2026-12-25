@@ -46,6 +46,8 @@ x64_prüfer_alle_prüfungen_ausführen(
     x64_prüfer_prüfung_ausführen(schöpfer, prüfer, bis_text("x64 Schleifen belegen Stapelspeicher nur einmal"), x64_prüfer_schleifen_speicher_prüfen, ausgabe);
     x64_prüfer_prüfung_ausführen(schöpfer, prüfer, bis_text("x64 Kodierer, REX-Regeln & Marken-Auflösung"), x64_prüfer_kodierer_und_marken_prüfen, ausgabe);
     x64_prüfer_prüfung_ausführen(schöpfer, prüfer, bis_text("x64 Kurze Sprünge: Grenzen, Marken & Relokationen"), x64_prüfer_kurze_sprünge_prüfen, ausgabe);
+    x64_prüfer_prüfung_ausführen(schöpfer, prüfer, bis_text("x64 Schleifen ausrichten: Füllung, Marken & kurze Sprünge"), x64_prüfer_schleifen_ausrichten_prüfen, ausgabe);
+    x64_prüfer_prüfung_ausführen(schöpfer, prüfer, bis_text("x64 Blöcke innerster Schleifen stehen beisammen (-O0/-O2)"), x64_prüfer_schleifen_beisammen_prüfen, ausgabe);
     x64_prüfer_prüfung_ausführen(schöpfer, prüfer, bis_text("x64 Befehle mit Speicheroperanden"), x64_prüfer_speicheroperanden_prüfen, ausgabe);
     x64_prüfer_prüfung_ausführen(schöpfer, prüfer, bis_text("x64 Auswahl: gefaltete Werte & verschmolzene Kopien"), x64_prüfer_auswahl_prüfen, ausgabe);
     x64_prüfer_prüfung_ausführen(schöpfer, prüfer, bis_text("x64 ALLOKA im Rahmen & Schleifentiefe"), x64_prüfer_rahmen_alloka_prüfen, ausgabe);
@@ -614,6 +616,159 @@ x64_prüfer_kurze_sprünge_prüfen(SPF_schöpfer_t* schöpfer, X64_Prüfer* prü
     return prüfung_ergebnis_erfolg();
 }
 
+// Eine Schleife aus `rumpf` NOPs und dem Rücksprung (gekürzt 2 Bytes) hinter `davor` Bytes; liefert die Füllung
+static g32
+qs_x64_schleife_füllung(BIS_speicher_t* sp, g32 davor, g32 rumpf)
+{
+    SPF_x64_kodierer_t* kod = spf_x64_kodierer_erstellen(sp);
+    spf_x64_kodierer_init(sp, kod);
+    g32 kopf = spf_x64_kod_marke_neu(kod);
+    for (g32 i = 0; i < davor; ++i) spf_x64_ret(kod);
+    n32 von = spf_x64_kod_position(kod);
+    spf_x64_kod_marke_setzen(kod, kopf);
+    for (g32 i = 0; i < rumpf; ++i) spf_x64_ret(kod);
+    spf_x64_jmp_marke(kod, kopf);
+    spf_x64_kod_schleife_ausrichten(kod, von, spf_x64_kod_position(kod));
+    spf_x64_kod_sprünge_kürzen(kod);
+    if (!spf_x64_kod_marken_auflösen(kod))
+    {
+        return -1;
+    }
+    g32 füllung = (g32)spf_x64_kod_position(kod) - davor - rumpf - 2;
+    for (g32 i = 0; i < davor + füllung + rumpf; ++i)
+    {
+        w32 ist_füllung = i >= davor && i < davor + füllung;
+        if ((bis_sf_wert(&kod->bytes, (n64)i) == 0xC3) == ist_füllung)
+        {
+            return -2; // Code der Schleife verschoben oder überschrieben
+        }
+    }
+    g8 weite = (g8)bis_sf_wert(&kod->bytes, (n64)spf_x64_kod_position(kod) - 1);
+    return weite == -(rumpf + 2) ? füllung : -3;
+}
+
+Prüfung_Ergebnis
+x64_prüfer_schleifen_ausrichten_prüfen(SPF_schöpfer_t* schöpfer, X64_Prüfer* prüfer)
+{
+    (void)prüfer;
+    (void)schöpfer;
+    BIS_speicher_t sp = bis_speicher_arena(BIS_SPEICHER_MERKMAL_0);
+    TEST_ANNAHME_GL_G32(0, qs_x64_schleife_füllung(&sp, 0, 62), "Am Anfang einer Zeile");
+    TEST_ANNAHME_GL_G32(0, qs_x64_schleife_füllung(&sp, 44, 18), "Endet genau mit der Zeile");
+    TEST_ANNAHME_GL_G32(20, qs_x64_schleife_füllung(&sp, 44, 19), "Ragt ein Byte in die nächste Zeile");
+    TEST_ANNAHME_GL_G32(63, qs_x64_schleife_füllung(&sp, 1, 62), "Eine volle Zeile, größte Füllung");
+    TEST_ANNAHME_GL_G32(0, qs_x64_schleife_füllung(&sp, 1, 63), "Zu lang für eine Zeile");
+    for (g32 davor = 1; davor <= 64; ++davor)
+    {
+        g32 füllung = qs_x64_schleife_füllung(&sp, davor, 38);
+        TEST_ANNAHME_GL_G32(davor > 24 && davor < 64 ? 64 - davor : 0, füllung, "Jede Länge der Füllung");
+    }
+
+    // Zwei Schleifen, ein Sprung gleich vor der ersten, einer über beide und dahinter ein Aufruf. Ohne die
+    // Füllungen wäre der weite Sprung kurz
+    SPF_x64_kodierer_t* kod = spf_x64_kodierer_erstellen(&sp);
+    spf_x64_kodierer_init(&sp, kod);
+    g32 ende = spf_x64_kod_marke_neu(kod);
+    g32 köpfe[2] = { spf_x64_kod_marke_neu(kod), spf_x64_kod_marke_neu(kod) };
+    n32 von[2];
+    n32 bis[2];
+    for (g32 i = 0; i < 40; ++i) spf_x64_ret(kod);
+    spf_x64_jcc_marke(kod, SPF_X64_BED_E, ende); // 40, bleibt 6 Bytes
+    spf_x64_jmp_marke(kod, köpfe[0]);            // 46, wird 2
+    for (g32 s = 0; s < 2; ++s)
+    {
+        von[s] = spf_x64_kod_position(kod);
+        spf_x64_kod_marke_setzen(kod, köpfe[s]);
+        for (g32 i = 0; i < 40; ++i) spf_x64_ret(kod);
+        spf_x64_jcc_marke(kod, SPF_X64_BED_NE, köpfe[s]);
+        bis[s] = spf_x64_kod_position(kod);
+        spf_x64_kod_schleife_ausrichten(kod, von[s], bis[s]);
+    }
+    spf_x64_call_relok(kod, bis_text("ziel"));
+    for (g32 i = 0; i < 10; ++i) spf_x64_ret(kod);
+    spf_x64_kod_marke_setzen(kod, ende);
+    n32 relok = bis_sf_element(&kod->reloks, 0)->versatz;
+    spf_x64_kod_sprünge_kürzen(kod);
+    TEST_ANNAHME(spf_x64_kod_marken_auflösen(kod), "Marken nach dem Ausrichten");
+    TEST_ANNAHME_GL_G32(64, (g32)spf_x64_kod_neue_stelle(kod, von[0]), "Erste Schleife am Zeilenanfang");
+    TEST_ANNAHME_GL_G32(128, (g32)spf_x64_kod_neue_stelle(kod, von[1]), "Zweite Schleife am Zeilenanfang");
+    TEST_ANNAHME_GL_G32(170, (g32)spf_x64_kod_neue_stelle(kod, bis[1]), "Hinter der zweiten Schleife");
+    TEST_ANNAHME_GL_G32(171, (g32)bis_sf_element(&kod->reloks, 0)->versatz, "Relokation rückt nach");
+    TEST_ANNAHME_GL_G32(171, (g32)spf_x64_kod_neue_stelle(kod, relok), "Stelle der Relokation");
+    TEST_ANNAHME_GL_G32(0x0F, bis_sf_wert(&kod->bytes, 40), "Die Füllungen machen den weiten Sprung lang");
+    TEST_ANNAHME_GL_G32(185 - 46, bis_sf_wert(&kod->bytes, 42), "Weite des langen Sprungs");
+    TEST_ANNAHME_GL_G32(0xEB, bis_sf_wert(&kod->bytes, 46), "Sprung gleich vor der Füllung");
+    TEST_ANNAHME_GL_G32(64 - 48, bis_sf_wert(&kod->bytes, 47), "Er springt über sie hinweg");
+    TEST_ANNAHME_GL_G32(0x75, bis_sf_wert(&kod->bytes, 128 + 40), "Rücksprung der zweiten Schleife");
+    TEST_ANNAHME_GL_G32(-42, (g8)bis_sf_wert(&kod->bytes, 128 + 41), "Weite des Rücksprungs");
+    TEST_ANNAHME_GL_G32(185, (g32)spf_x64_kod_position(kod), "Länge des Codes");
+
+    bis_speicher_arena_zerstören(&sp);
+    return prüfung_ergebnis_erfolg();
+}
+
+// Die Blöcke jeder innersten Schleife müssen hintereinander stehen, auch wenn ein Weg aus ihr herausführt
+Prüfung_Ergebnis
+x64_prüfer_schleifen_beisammen_prüfen(SPF_schöpfer_t* schöpfer, X64_Prüfer* prüfer)
+{
+    (void)prüfer;
+    BIS_speicher_t sp = bis_speicher_arena(BIS_SPEICHER_MERKMAL_0);
+    const char* quelle =
+        "Finde || (f | []G64; x | G64) -> G64\n"
+        "{\n"
+        "    für i | 0..f/länge\n"
+        "    {\n"
+        "        wenn f[i] == x { ergo f[i] * 2. }\n"
+        "        wenn f[i] == x + 1 { raus. }\n"
+        "        für j | 0..i { wenn f[j] > x { ergo f[j]. } wenn f[j] == 7 { raus. } }\n"
+        "    }\n"
+        "    ergo 0.\n"
+        "}\n"
+        "Ausführen || () -> G32 { f | [4]G64 = { 1; 2; 3; 4 }. ergo G32(Finde(f[..]; 3)). }\n";
+    for (g32 stufe = 0; stufe < 2; ++stufe)
+    {
+        SPF_ir_modul_t* modul = qs_x64_text_zu_ir(
+            &sp, schöpfer->bs, bis_text("beisammen_test.sss"), bis_text((char*)quelle),
+            SPF_SICHERHEIT_RELEASE_SCHNELL, stufe == 0 ? SPF_OPT_STUFE_O0 : SPF_OPT_STUFE_O2);
+        TEST_ANNAHME_IST_NICHT_NULL(modul, "IR-Modul für die Anordnung fehlgeschlagen");
+        SPF_ir_routine_t* r = spf_ir_routine_suchen(modul, bis_text("Finde"));
+        TEST_ANNAHME_IST_NICHT_NULL(r, "Routine Finde nicht gefunden");
+        SPF_x64_routine_bau_t rb = {
+            .routine = r, .aw = spf_x64_auswahl_berechnen(&sp, modul, r, true) };
+        const g32* innerste = rb.aw->innerste_schleife;
+        g32 anzahl = (g32)bis_sf_anzahl(&r->blöcke);
+        n8* fertig = (n8*)sp.Anfordern(&sp, (g64)anzahl);
+        g32* offen = (g32*)sp.Anfordern(&sp, (g64)anzahl * (g64)sizeof(g32));
+        memset(fertig, 0, (size_t)anzahl);
+        memset(offen, 0, (size_t)anzahl * sizeof(g32));
+        g32 in_schleifen = 0;
+        for (g32 b = 0; b < anzahl; ++b)
+        {
+            if (innerste[b] >= 0) { offen[innerste[b]] += 1; in_schleifen += 1; }
+        }
+        TEST_ANNAHME(in_schleifen >= 2, "Die innere Schleife hat mehrere Blöcke");
+        g32 ausgegeben = 0;
+        for (g32 block = 0; block >= 0;)
+        {
+            TEST_ANNAHME(!fertig[block], "Jeder Block steht nur einmal da");
+            fertig[block] = 1;
+            ausgegeben += 1;
+            g32 erster = 0;
+            while (erster < anzahl && fertig[erster]) erster += 1;
+            g32 kopf = innerste[block];
+            if (kopf >= 0) offen[kopf] -= 1;
+            g32 folgender = x64_folgenden_wählen(
+                &rb, fertig, block, erster < anzahl ? erster : SPF_X64_EPILOG_FOLGT, kopf >= 0 ? offen[kopf] : 0);
+            TEST_ANNAHME(kopf < 0 || offen[kopf] == 0 || (folgender >= 0 && innerste[folgender] == kopf),
+                "Erst die ganze Schleife, dann der Weg heraus");
+            block = folgender;
+        }
+        TEST_ANNAHME_GL_G32(anzahl, ausgegeben, "Kein Block fehlt");
+    }
+    bis_speicher_arena_zerstören(&sp);
+    return prüfung_ergebnis_erfolg();
+}
+
 // Verglichen mit den Bytes, die Clang für denselben Assemblertext erzeugt
 Prüfung_Ergebnis
 x64_prüfer_speicheroperanden_prüfen(SPF_schöpfer_t* schöpfer, X64_Prüfer* prüfer)
@@ -825,6 +980,12 @@ x64_prüfer_rahmen_alloka_prüfen(SPF_schöpfer_t* schöpfer, X64_Prüfer* prüf
     }
     TEST_ANNAHME_GL_G32(0, aw->schleifentiefe[0], "Der Einstieg steckt in keiner Schleife");
     TEST_ANNAHME_GL_G32(2, größte, "Zwei verschachtelte Schleifen");
+    for (n64 bi = 0; bi < bis_sf_anzahl(&r->blöcke); ++bi)
+    {
+        g32 kopf = aw->innerste_schleife[bi];
+        TEST_ANNAHME((kopf >= 0) == (aw->schleifentiefe[bi] == 2), "Nur die innere Schleife enthält keine weitere");
+        TEST_ANNAHME(kopf < 0 || aw->innerste_schleife[kopf] == kopf, "Der Kopf gehört zu seiner Schleife");
+    }
 
     bis_speicher_arena_zerstören(&sp);
     return prüfung_ergebnis_erfolg();
@@ -985,6 +1146,7 @@ x64_prüfer_coff_und_elf64_objekt_prüfen(SPF_schöpfer_t* schöpfer, X64_Prüfe
     TEST_ANNAHME_GL_G32(0x64, art_win->objekt.daten[0], "COFF Machine Lo-Byte muss 0x64 sein");
     TEST_ANNAHME_GL_G32(0x86, art_win->objekt.daten[1], "COFF Machine Hi-Byte muss 0x86 sein");
     TEST_ANNAHME_GL_G32(6, art_win->objekt.daten[2], "COFF muss 4 Sektionen, .pdata und .xdata besitzen");
+    TEST_ANNAHME_GL_G32(0x70, art_win->objekt.daten[20 + 38] & 0xF0, ".text muss an Cachezeilen beginnen (ALIGN_64BYTES)");
     TEST_ANNAHME(art_win->statistik.code_bytes > 0, "COFF muss Maschinencode enthalten");
     TEST_ANNAHME(art_win->statistik.relro_bytes > 0, "COFF muss VTable/Texttabelle enthalten");
     TEST_ANNAHME(art_win->statistik.bss_bytes >= 8, "COFF muss globale .bss-Variable enthalten");

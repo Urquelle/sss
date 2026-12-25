@@ -104,12 +104,25 @@ struct SPF_x64_marke_fixup_t
     w32 kurz; // nur ein Byte Abstand
 };
 
-// Hinter einem verkürzten Sprung: Stelle im langen Code und wie viele Bytes bis dorthin wegfallen
+// Ab dieser Stelle im langen Code (hinter einem verkürzten Sprung oder am Kopf einer ausgerichteten Schleife)
+// fallen insgesamt so viele Bytes weg; negativ, wenn die Füllung davor länger ist
 typedef struct SPF_x64_kürzung_t
 {
     n32 ab;
-    n32 gespart;
+    g32 gespart;
 } SPF_x64_kürzung_t;
+
+// Schleife, die in möglichst wenigen Cachezeilen liegen soll. Stellen im langen Code
+typedef struct SPF_x64_ausrichtung_t
+{
+    n32 von;
+    n32 bis;
+    n32 füllung; // Bytes NOP vor `von`
+} SPF_x64_ausrichtung_t;
+
+#define SPF_X64_CACHEZEILE 64
+// Längere Schleifen bleiben, wo sie sind
+#define SPF_X64_AUSRICHTEN_HÖCHSTENS 64
 
 typedef struct SPF_x64_kodierer_t SPF_x64_kodierer_t;
 struct SPF_x64_kodierer_t
@@ -119,7 +132,8 @@ struct SPF_x64_kodierer_t
     BIS_SegmentFeld(SPF_x64_relok_t) reloks;
     BIS_SegmentFeld(g32) marken_versätze;
     BIS_SegmentFeld(SPF_x64_marke_fixup_t) marken_fixups;
-    BIS_SegmentFeld(SPF_x64_kürzung_t) kürzungen; // der laufenden Routine
+    BIS_SegmentFeld(SPF_x64_kürzung_t) kürzungen;         // der laufenden Routine
+    BIS_SegmentFeld(SPF_x64_ausrichtung_t) ausrichtungen; // der laufenden Routine, nach `von` geordnet
 };
 
 SPF_x64_ziel_e spf_x64_ziel_host(void);
@@ -134,9 +148,13 @@ void spf_x64_kod_marken_zurücksetzen(SPF_x64_kodierer_t* kod);
 g32 spf_x64_kod_marke_neu(SPF_x64_kodierer_t* kod);
 void spf_x64_kod_marke_setzen(SPF_x64_kodierer_t* kod, g32 marke_id);
 w32 spf_x64_kod_marken_auflösen(SPF_x64_kodierer_t* kod);
+// Merkt die Schleife von `von` bis `bis` für spf_x64_kod_sprünge_kürzen vor, in der Reihenfolge des Codes. Sie
+// bekommt NOPs vor den Kopf, wenn sie dadurch in weniger Cachezeilen passt
+void spf_x64_kod_schleife_ausrichten(SPF_x64_kodierer_t* kod, n32 von, n32 bis);
 // Vor spf_x64_kod_marken_auflösen: Sprünge zu Marken, die nah genug liegen, bekommen ihre kurze Form, und der
 // Code rückt zusammen. Marken und Relokationen ziehen mit; andere gemerkte Stellen übersetzt
-// spf_x64_kod_neue_stelle, bis die Marken zurückgesetzt werden. Im Code der Routine darf nichts ausgerichtet sein
+// spf_x64_kod_neue_stelle, bis die Marken zurückgesetzt werden (am Kopf einer Schleife: hinter die Füllung).
+// Im Code der Routine darf sonst nichts ausgerichtet sein
 void spf_x64_kod_sprünge_kürzen(SPF_x64_kodierer_t* kod);
 n32 spf_x64_kod_neue_stelle(const SPF_x64_kodierer_t* kod, n32 alte);
 

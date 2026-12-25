@@ -1,0 +1,54 @@
+## Beispielprogramm: Schleifen, deren Tempo davon abhängt, wo ihr Maschinencode liegt. Der Ersteller hält die Blöcke
+## einer innersten Schleife beisammen und legt sie in eine Cachezeile (64 Byte), wenn sie hineinpasst.
+## VM und natives Programm geben dasselbe aus:
+##   e\sss.exe d/beispiel_schleifen_lage.sss
+##   e\sss.exe --backend x64 --modus schnell -o e/lage.exe d/beispiel_schleifen_lage.sss
+
+#import "std/ea.sss".
+
+## Das `ergo` im Rumpf verlässt die Schleife; sein Code steht hinter ihr und nicht mittendrin
+Finde || (feld | []N64; gesucht | N64) -> G32
+{
+    für i | 0..feld/länge
+    {
+        wenn feld[i] == gesucht { ergo G32(i). }
+    }
+    ergo -1.
+}
+
+## Eine kurze Schleife ohne Ausgang: Mehr als eine Cachezeile braucht sie nie
+Zähle || (feld | []N64; teiler | N64) -> G64
+{
+    anzahl | G64 = 0.
+    für i | 0..feld/länge
+    {
+        wenn feld[i] % teiler == 0 { anzahl += 1. }
+    }
+    ergo anzahl.
+}
+
+## Nur die innere Schleife wird ausgerichtet; die äußere läuft dafür je Runde höchstens durch ein paar NOPs
+Paare || (feld | []N64; summe | N64) -> G64
+{
+    anzahl | G64 = 0.
+    für i | 0..feld/länge
+    {
+        für j | 0..feld/länge
+        {
+            wenn feld[j] > summe { raus. }
+            wenn feld[i] + feld[j] == summe { anzahl += 1. }
+        }
+    }
+    ergo anzahl.
+}
+
+Ausführen || () -> G32
+{
+    feld | [200]N64.
+    für i | 0..200 { feld[i] = N64(i) * 3. }
+    #ausgabe Finde(feld[..]; 300)
+    #ausgabe Finde(feld[..]; 301)
+    #ausgabe Zähle(feld[..]; 6)
+    #ausgabe Paare(feld[..]; 90)
+    ergo 0.
+}

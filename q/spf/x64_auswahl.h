@@ -35,6 +35,7 @@ typedef struct SPF_x64_auswahl_t
     g32 rahmen_bytes;              // Größe des Bereichs für ALLOKA im Rahmen
     w32 hat_arena_alloka;          // mindestens eine kommt aus der Arena
     n8* schleifentiefe;            // je Block
+    g32* innerste_schleife;        // je Block: Kopf der Schleife, wenn sie keine weitere enthält; sonst -1
 } SPF_x64_auswahl_t;
 
 // Adresse aus Basis, Index und Abstand; index ist UNGÜLTIG, wenn es keinen gibt

@@ -110,6 +110,7 @@ spf_x64_kodierer_init(BIS_speicher_t* speicher, SPF_x64_kodierer_t* kod)
     bis_sf_init(&kod->marken_versätze);
     bis_sf_init(&kod->marken_fixups);
     bis_sf_init(&kod->kürzungen);
+    bis_sf_init(&kod->ausrichtungen);
 }
 
 n32
@@ -145,6 +146,7 @@ spf_x64_kod_marken_zurücksetzen(SPF_x64_kodierer_t* kod)
     bis_sf_leeren(&kod->marken_versätze);
     bis_sf_leeren(&kod->marken_fixups);
     bis_sf_leeren(&kod->kürzungen);
+    bis_sf_leeren(&kod->ausrichtungen);
 }
 
 g32
@@ -206,7 +208,34 @@ spf_x64_kod_marken_auflösen(SPF_x64_kodierer_t* kod)
     return true;
 }
 
-// Letzte Kürzung mit `ab` <= stelle; davor fällt nichts weg
+// Füllt schon vorhandene Bytes mit möglichst wenigen Befehlen, die nichts tun
+static void
+x64_nops_schreiben(SPF_x64_kodierer_t* kod, n32 stelle, n32 anzahl)
+{
+    static const n8 nops[9][9] = {
+        { 0x90 },
+        { 0x66, 0x90 },
+        { 0x0F, 0x1F, 0x00 },
+        { 0x0F, 0x1F, 0x40, 0x00 },
+        { 0x0F, 0x1F, 0x44, 0x00, 0x00 },
+        { 0x66, 0x0F, 0x1F, 0x44, 0x00, 0x00 },
+        { 0x0F, 0x1F, 0x80, 0x00, 0x00, 0x00, 0x00 },
+        { 0x0F, 0x1F, 0x84, 0x00, 0x00, 0x00, 0x00, 0x00 },
+        { 0x66, 0x0F, 0x1F, 0x84, 0x00, 0x00, 0x00, 0x00, 0x00 },
+    };
+    while (anzahl > 0)
+    {
+        n32 länge = anzahl < 9 ? anzahl : 9;
+        for (n32 k = 0; k < länge; ++k)
+        {
+            *bis_sf_element(&kod->bytes, (n64)stelle + k) = nops[länge - 1][k];
+        }
+        stelle += länge;
+        anzahl -= länge;
+    }
+}
+
+// Letzte Kürzung mit `ab` <= stelle; davor verschiebt sich nichts
 n32
 spf_x64_kod_neue_stelle(const SPF_x64_kodierer_t* kod, n32 alte)
 {
@@ -218,7 +247,17 @@ spf_x64_kod_neue_stelle(const SPF_x64_kodierer_t* kod, n32 alte)
         if (bis_sf_element(&kod->kürzungen, mitte)->ab <= alte) unten = mitte + 1;
         else oben = mitte;
     }
-    return unten == 0 ? alte : alte - bis_sf_element(&kod->kürzungen, unten - 1)->gespart;
+    return unten == 0 ? alte : (n32)((g32)alte - bis_sf_element(&kod->kürzungen, unten - 1)->gespart);
+}
+
+void
+spf_x64_kod_schleife_ausrichten(SPF_x64_kodierer_t* kod, n32 von, n32 bis)
+{
+    if (kod == NULL || bis <= von)
+    {
+        return;
+    }
+    bis_sf_hinzufügen(kod->speicher, &kod->ausrichtungen, ((SPF_x64_ausrichtung_t){ .von = von, .bis = bis }));
 }
 
 // Bytes vor dem Abstand eines Sprungs: 1 bei JMP (E9), 2 bei Jcc (0F 8x), 0 bei LEA
@@ -227,6 +266,119 @@ x64_sprung_kopf(const SPF_x64_kodierer_t* kod, n32 patch_versatz)
 {
     n8 davor = bis_sf_wert(&kod->bytes, (n64)patch_versatz - 1);
     return davor == 0xE9 ? 1 : (davor & 0xF0) == 0x80 ? 2 : 0;
+}
+
+// Wie weit ein Sprung nach der jetzigen Lage reicht, wenn er kurz ist. Eine Füllung gleich hinter ihm liegt schon
+// auf seinem Weg, darum zählt die Stelle des Abstands und nicht die des nächsten Befehls
+static w32
+x64_sprung_passt_kurz(const SPF_x64_kodierer_t* kod, const SPF_x64_marke_fixup_t* f, n32 kopf)
+{
+    g32 ziel = f->marke_id >= 0 && (n64)f->marke_id < bis_sf_anzahl(&kod->marken_versätze)
+        ? bis_sf_wert(&kod->marken_versätze, (n64)f->marke_id) : -1;
+    if (kopf == 0 || ziel < 0)
+    {
+        return false;
+    }
+    g32 kürzer = (g32)kopf + 2; // 5 oder 6 Bytes werden 2
+    g32 von = (g32)spf_x64_kod_neue_stelle(kod, f->patch_versatz) + 4 - (f->kurz ? kürzer : 0);
+    g32 abstand = (g32)spf_x64_kod_neue_stelle(kod, (n32)ziel) - von;
+    // Nach hinten zählt der eigene Sprung mit: Er endet dann um seine Kürzung früher
+    if (abstand < 0 && !f->kurz) abstand += kürzer;
+    return abstand >= -128 && abstand <= 127;
+}
+
+// Füllung vor einer Schleife, die bei `von` beginnt: bis zur nächsten Cachezeile, wenn sie dann eine weniger belegt
+static n32
+x64_schleife_füllung(n32 von, n32 länge)
+{
+    n32 in_zeile = von % SPF_X64_CACHEZEILE;
+    if (länge == 0 || länge > SPF_X64_AUSRICHTEN_HÖCHSTENS || in_zeile == 0)
+    {
+        return 0;
+    }
+    n32 zeilen = (in_zeile + länge + SPF_X64_CACHEZEILE - 1) / SPF_X64_CACHEZEILE;
+    n32 mindestens = (länge + SPF_X64_CACHEZEILE - 1) / SPF_X64_CACHEZEILE;
+    return zeilen > mindestens ? SPF_X64_CACHEZEILE - in_zeile : 0;
+}
+
+// Trägt in `kürzungen` ein, was die kurzen Sprünge und, mit `ausrichten`, die Füllungen verschieben. Beide Listen
+// stehen in der Reihenfolge des Codes
+static void
+x64_lage_berechnen(SPF_x64_kodierer_t* kod, w32 ausrichten)
+{
+    n64 anzahl = bis_sf_anzahl(&kod->marken_fixups);
+    n64 schleifen = ausrichten ? bis_sf_anzahl(&kod->ausrichtungen) : 0;
+    g32 gespart = 0;
+    n64 i = 0;
+    bis_sf_leeren(&kod->kürzungen);
+    for (n64 s = 0; s <= schleifen; ++s)
+    {
+        SPF_x64_ausrichtung_t* a = s < schleifen ? bis_sf_element(&kod->ausrichtungen, s) : NULL;
+        for (; i < anzahl; ++i)
+        {
+            const SPF_x64_marke_fixup_t* f = bis_sf_element(&kod->marken_fixups, i);
+            if (a != NULL && f->patch_versatz >= a->von)
+            {
+                break;
+            }
+            if (f->kurz)
+            {
+                gespart += (g32)x64_sprung_kopf(kod, f->patch_versatz) + 2;
+                bis_sf_hinzufügen(kod->speicher, &kod->kürzungen,
+                    ((SPF_x64_kürzung_t){ .ab = f->patch_versatz + 4, .gespart = gespart }));
+            }
+        }
+        if (a == NULL)
+        {
+            break;
+        }
+        n32 länge = a->bis - a->von;
+        for (n64 k = i; k < anzahl && bis_sf_element(&kod->marken_fixups, k)->patch_versatz < a->bis; ++k)
+        {
+            const SPF_x64_marke_fixup_t* f = bis_sf_element(&kod->marken_fixups, k);
+            länge -= f->kurz ? x64_sprung_kopf(kod, f->patch_versatz) + 2 : 0;
+        }
+        a->füllung = x64_schleife_füllung((n32)((g32)a->von - gespart), länge);
+        if (a->füllung > 0)
+        {
+            gespart -= (g32)a->füllung;
+            bis_sf_hinzufügen(kod->speicher, &kod->kürzungen,
+                ((SPF_x64_kürzung_t){ .ab = a->von, .gespart = gespart }));
+        }
+    }
+}
+
+// Schiebt den Code hinter jeder Füllung auseinander, von hinten nach vorn. Die Sprünge sind schon zusammengerückt
+static void
+x64_füllungen_einsetzen(SPF_x64_kodierer_t* kod)
+{
+    n32 offen = 0; // Bytes aller Füllungen, die noch fehlen
+    for (n64 s = 0; s < bis_sf_anzahl(&kod->ausrichtungen); ++s)
+    {
+        offen += bis_sf_element(&kod->ausrichtungen, s)->füllung;
+    }
+    n32 lesen = spf_x64_kod_position(kod);
+    n32 schreiben = lesen + offen;
+    for (n32 k = 0; k < offen; ++k)
+    {
+        x64_u8(kod, 0);
+    }
+    for (n64 s = bis_sf_anzahl(&kod->ausrichtungen); s-- > 0 && offen > 0;)
+    {
+        const SPF_x64_ausrichtung_t* a = bis_sf_element(&kod->ausrichtungen, s);
+        if (a->füllung == 0)
+        {
+            continue;
+        }
+        n32 kopf = spf_x64_kod_neue_stelle(kod, a->von) - offen;
+        while (lesen > kopf)
+        {
+            *bis_sf_element(&kod->bytes, (n64)--schreiben) = bis_sf_wert(&kod->bytes, (n64)--lesen);
+        }
+        schreiben -= a->füllung;
+        x64_nops_schreiben(kod, schreiben, a->füllung);
+        offen -= a->füllung;
+    }
 }
 
 void
@@ -243,37 +395,30 @@ spf_x64_kod_sprünge_kürzen(SPF_x64_kodierer_t* kod)
         for (n64 i = 0; i < anzahl; ++i)
         {
             SPF_x64_marke_fixup_t* f = bis_sf_element(&kod->marken_fixups, i);
-            n32 kopf = f->kurz ? 0 : x64_sprung_kopf(kod, f->patch_versatz);
-            g32 ziel = f->marke_id >= 0 && (n64)f->marke_id < bis_sf_anzahl(&kod->marken_versätze)
-                ? bis_sf_wert(&kod->marken_versätze, (n64)f->marke_id) : -1;
-            if (kopf == 0 || ziel < 0)
-            {
-                continue;
-            }
-            g32 von = (g32)spf_x64_kod_neue_stelle(kod, f->patch_versatz + 4);
-            g32 abstand = (g32)spf_x64_kod_neue_stelle(kod, (n32)ziel) - von;
-            // Nach hinten zählt der eigene Sprung mit: Er endet dann um seine Kürzung früher
-            if (abstand < 0) abstand += (g32)kopf + 2;
-            if (abstand >= -128 && abstand <= 127)
+            if (!f->kurz && x64_sprung_passt_kurz(kod, f, x64_sprung_kopf(kod, f->patch_versatz)))
             {
                 f->kurz = true;
                 geändert = true;
             }
         }
-        if (!geändert)
+        if (geändert)
         {
-            break;
+            x64_lage_berechnen(kod, false);
         }
-        n32 gespart = 0;
-        bis_sf_leeren(&kod->kürzungen);
+    }
+    // Eine Füllung kann einen Sprung wieder zu weit machen. Er bleibt dann lang, auch wenn sich die Füllungen
+    // danach noch einmal ändern; darum endet auch das
+    for (w32 geändert = bis_sf_anzahl(&kod->ausrichtungen) > 0; geändert;)
+    {
+        geändert = false;
+        x64_lage_berechnen(kod, true);
         for (n64 i = 0; i < anzahl; ++i)
         {
-            const SPF_x64_marke_fixup_t* f = bis_sf_element(&kod->marken_fixups, i);
-            if (f->kurz)
+            SPF_x64_marke_fixup_t* f = bis_sf_element(&kod->marken_fixups, i);
+            if (f->kurz && !x64_sprung_passt_kurz(kod, f, x64_sprung_kopf(kod, f->patch_versatz)))
             {
-                gespart += x64_sprung_kopf(kod, f->patch_versatz) + 2; // 5 oder 6 Bytes werden 2
-                bis_sf_hinzufügen(kod->speicher, &kod->kürzungen,
-                    ((SPF_x64_kürzung_t){ .ab = f->patch_versatz + 4, .gespart = gespart }));
+                f->kurz = false;
+                geändert = true;
             }
         }
     }
@@ -307,18 +452,22 @@ spf_x64_kod_sprünge_kürzen(SPF_x64_kodierer_t* kod)
             *bis_sf_element(&kod->bytes, (n64)schreiben) = bis_sf_wert(&kod->bytes, (n64)lesen);
         }
         *bis_sf_element(&kod->bytes, (n64)schreiben) = befehl;
-        f->patch_versatz = schreiben + 1;
+        f->patch_versatz = spf_x64_kod_neue_stelle(kod, alt) - kopf + 1;
         schreiben += 2;
         lesen = alt + 4;
     }
-    for (; lesen < ende; ++lesen, ++schreiben)
+    if (lesen > 0)
     {
-        *bis_sf_element(&kod->bytes, (n64)schreiben) = bis_sf_wert(&kod->bytes, (n64)lesen);
+        for (; lesen < ende; ++lesen, ++schreiben)
+        {
+            *bis_sf_element(&kod->bytes, (n64)schreiben) = bis_sf_wert(&kod->bytes, (n64)lesen);
+        }
+        for (; schreiben < ende; ++schreiben)
+        {
+            bis_sf_entfernen_ende(&kod->bytes);
+        }
     }
-    for (; schreiben < ende; ++schreiben)
-    {
-        bis_sf_entfernen_ende(&kod->bytes);
-    }
+    x64_füllungen_einsetzen(kod);
 
     for (n64 i = 0; i < bis_sf_anzahl(&kod->marken_versätze); ++i)
     {

@@ -3089,6 +3089,37 @@ x64_block_ist_kalt(const SPF_x64_routine_bau_t* rb, n64 block)
            bis_sf_letztes(&b->anweisungen)->op == SPF_IR_OP_PANIK;
 }
 
+// Welcher Block auf `block` folgt: lieber einer, zu dem er ohnehin springt, dann fällt der Sprung weg. Eine
+// innerste Schleife bleibt beisammen, auch wenn der Weg aus ihr heraus kürzer wäre; in ihr sind noch `offen` Blöcke
+static g32
+x64_folgenden_wählen(const SPF_x64_routine_bau_t* rb, const n8* fertig, g32 block, g32 erster_offener, g32 offen)
+{
+    const g32* innerste = rb->aw->innerste_schleife;
+    const SPF_ir_anweisung_t* schluss = bis_sf_letztes(&bis_sf_element(&rb->routine->blöcke, (n64)block)->anweisungen);
+    g32 ziele[2] = {
+        schluss->op == SPF_IR_OP_VERZWEIGUNG || schluss->op == SPF_IR_OP_SPRUNG ? schluss->block_dann : -1,
+        schluss->op == SPF_IR_OP_VERZWEIGUNG ? schluss->block_sonst : -1,
+    };
+    for (g32 lauf = offen > 0 ? 0 : 1; lauf < 2; ++lauf)
+    {
+        for (g32 k = 0; k < 2; ++k)
+        {
+            if (ziele[k] >= 0 && !fertig[ziele[k]] && (lauf == 1 || innerste[ziele[k]] == innerste[block]))
+            {
+                return ziele[k];
+            }
+        }
+        for (g32 b = erster_offener; lauf == 0 && b >= 0 && (n64)b < bis_sf_anzahl(&rb->routine->blöcke); ++b)
+        {
+            if (!fertig[b] && innerste[b] == innerste[block])
+            {
+                return b;
+            }
+        }
+    }
+    return erster_offener;
+}
+
 static w32
 x64_routine_übersetzen(SPF_x64_modul_bau_t* mb, SPF_ir_routine_t* routine)
 {
@@ -3401,6 +3432,15 @@ x64_routine_übersetzen(SPF_x64_modul_bau_t* mb, SPF_ir_routine_t* routine)
         fertig[bi] = x64_block_ist_kalt(&rb, bi) ? 1 : 0;
     }
     n64 erster_offener = 0;
+    // Je Kopf einer innersten Schleife: Blöcke, die noch fehlen
+    g32* offen = (g32*)mb->speicher->Anfordern(mb->speicher, ((g64)block_anz + 1) * (g64)sizeof(g32));
+    memset(offen, 0, ((size_t)block_anz + 1) * sizeof(g32));
+    for (n64 bi = 0; bi < block_anz; ++bi)
+    {
+        if (!fertig[bi] && aw->innerste_schleife[bi] >= 0) offen[aw->innerste_schleife[bi]] += 1;
+    }
+    g32 schleife = -1; // Kopf der innersten Schleife, deren Blöcke gerade an der Reihe sind
+    n32 schleife_von = 0;
     for (g32 block = block_anz > 0 ? 0 : SPF_X64_EPILOG_FOLGT; block >= 0;)
     {
         fertig[block] = 1;
@@ -3411,19 +3451,20 @@ x64_routine_übersetzen(SPF_x64_modul_bau_t* mb, SPF_ir_routine_t* routine)
         g32 folgender = erster_offener < block_anz ? (g32)erster_offener : SPF_X64_EPILOG_FOLGT;
         if (!mb->insp.voll)
         {
-            // Lieber dorthin, wohin der Block ohnehin springt: Dann fällt der Sprung weg
-            const SPF_ir_anweisung_t* schluss = bis_sf_letztes(&bis_sf_element(&routine->blöcke, block)->anweisungen);
-            if (schluss->op == SPF_IR_OP_VERZWEIGUNG && !fertig[schluss->block_sonst])
+            g32 kopf = aw->innerste_schleife[block];
+            if (kopf != schleife)
             {
-                folgender = schluss->block_sonst;
+                schleife = kopf;
+                schleife_von = spf_x64_kod_position(kod);
             }
-            if ((schluss->op == SPF_IR_OP_VERZWEIGUNG || schluss->op == SPF_IR_OP_SPRUNG) &&
-                !fertig[schluss->block_dann])
-            {
-                folgender = schluss->block_dann;
-            }
+            if (kopf >= 0) offen[kopf] -= 1;
+            folgender = x64_folgenden_wählen(&rb, fertig, block, folgender, kopf >= 0 ? offen[kopf] : 0);
         }
         x64_block_ausgeben(&rb, insp, block, folgender);
+        if (schleife >= 0 && offen[schleife] == 0)
+        {
+            spf_x64_kod_schleife_ausrichten(kod, schleife_von, spf_x64_kod_position(kod));
+        }
         block = folgender;
     }
 

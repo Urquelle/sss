@@ -148,6 +148,7 @@ strtab_hinzufügen(SPF_x64_binaer_t* strtab, BIS_text_t name)
 #define COFF_SCN_ALIGN_4BYTES        0x00300000U
 #define COFF_SCN_ALIGN_8BYTES        0x00400000U
 #define COFF_SCN_ALIGN_16BYTES       0x00500000U
+#define COFF_SCN_ALIGN_64BYTES       0x00700000U
 #define COFF_SCN_MEM_DISCARDABLE     0x02000000U
 #define COFF_SCN_MEM_EXECUTE         0x20000000U
 #define COFF_SCN_MEM_READ            0x40000000U
@@ -418,7 +419,7 @@ spf_x64_objekt_coff_erzeugen(
     bin_u32(&bin, 0);
     bin_u16(&bin, (n16)(text_ovfl ? 0xFFFFU : eingabe->text_relok_anzahl));
     bin_u16(&bin, 0);
-    bin_u32(&bin, COFF_SCN_CNT_CODE | COFF_SCN_ALIGN_16BYTES | COFF_SCN_MEM_EXECUTE | COFF_SCN_MEM_READ |
+    bin_u32(&bin, COFF_SCN_CNT_CODE | COFF_SCN_ALIGN_64BYTES | COFF_SCN_MEM_EXECUTE | COFF_SCN_MEM_READ |
                   (text_ovfl ? COFF_SCN_LNK_NRELOC_OVFL : 0U));
 
     // Sektion 2: .rdata
@@ -895,7 +896,7 @@ spf_x64_objekt_elf64_erzeugen(
     bin_u16(&bin, 8);  // e_shstrndx (.shstrtab)
 
     // Sektionsdaten schreiben
-    bin_ausrichten(&bin, 16);
+    bin_ausrichten(&bin, SPF_X64_CACHEZEILE);
     n64 off_text = bin_pos(&bin);
     if (eingabe->text_größe > 0)
     {
@@ -974,7 +975,7 @@ spf_x64_objekt_elf64_erzeugen(
     // 0: NULL
     elf64_shdr_schreiben(&bin, 0, ELF_SHT_NULL, 0, 0, 0, 0, 0, 0, 0);
     // 1: .text
-    elf64_shdr_schreiben(&bin, sh_text, ELF_SHT_PROGBITS, ELF_SHF_ALLOC | ELF_SHF_EXECINSTR, off_text, eingabe->text_größe, 0, 0, 16, 0);
+    elf64_shdr_schreiben(&bin, sh_text, ELF_SHT_PROGBITS, ELF_SHF_ALLOC | ELF_SHF_EXECINSTR, off_text, eingabe->text_größe, 0, 0, SPF_X64_CACHEZEILE, 0);
     // 2: .rodata
     elf64_shdr_schreiben(&bin, sh_rodata, ELF_SHT_PROGBITS, ELF_SHF_ALLOC, off_rodata, eingabe->rodata_größe, 0, 0, 16, 0);
     // 3: .data.rel.ro

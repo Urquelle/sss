@@ -392,12 +392,15 @@ aw_schleifen_messen(BIS_speicher_t* speicher, SPF_x64_auswahl_t* aw)
     n64 anzahl = bis_sf_anzahl(&aw->routine->blöcke);
     aw->schleifentiefe = (n8*)speicher->Anfordern(speicher, (g64)anzahl + 1);
     memset(aw->schleifentiefe, 0, (size_t)anzahl + 1);
+    aw->innerste_schleife = (g32*)speicher->Anfordern(speicher, ((g64)anzahl + 1) * (g64)sizeof(g32));
+    memset(aw->innerste_schleife, 0xFF, ((size_t)anzahl + 1) * sizeof(g32));
     if (anzahl < 2)
     {
         // Der einzige Block kann nur in sich selbst springen
         for (n64 i = 0; anzahl == 1 && i < bis_sf_anzahl(&bis_sf_element(&aw->routine->blöcke, 0)->nachfolger); ++i)
         {
             aw->schleifentiefe[0] = 1;
+            aw->innerste_schleife[0] = 0;
         }
         return;
     }
@@ -471,6 +474,13 @@ aw_schleifen_messen(BIS_speicher_t* speicher, SPF_x64_auswahl_t* aw)
     }
 
     g32* gesehen = nächster; // Nummer der letzten Schleife + 1
+    n8* ist_kopf = zustand;  // ab hier: 1 am Kopf einer Schleife
+    memset(ist_kopf, 0, (size_t)anzahl);
+    for (n64 i = 0; i < rück_anzahl; ++i)
+    {
+        ist_kopf[bis_sf_element(&rücksprünge, i)->kopf] = 1;
+    }
+    g32* glieder = (g32*)speicher->Anfordern(speicher, (g64)anzahl * (g64)sizeof(g32));
     memset(gesehen, 0, (size_t)anzahl * sizeof(g32));
     for (n64 i = 0; i < rück_anzahl; ++i)
     {
@@ -494,9 +504,14 @@ aw_schleifen_messen(BIS_speicher_t* speicher, SPF_x64_auswahl_t* aw)
             rück->kopf = -1;
         }
         aw->schleifentiefe[kopf] += aw->schleifentiefe[kopf] < 255 ? 1 : 0;
+        g32 glied_anzahl = 0;
+        w32 ist_innerste = true;
+        glieder[glied_anzahl++] = kopf;
         while (offen > 0)
         {
             g32 b = weg[--offen];
+            glieder[glied_anzahl++] = b;
+            ist_innerste = ist_innerste && !ist_kopf[b];
             aw->schleifentiefe[b] += aw->schleifentiefe[b] < 255 ? 1 : 0;
             for (g32 k = ab[b]; k < ab[b + 1]; ++k)
             {
@@ -506,6 +521,10 @@ aw_schleifen_messen(BIS_speicher_t* speicher, SPF_x64_auswahl_t* aw)
                     weg[offen++] = von[k];
                 }
             }
+        }
+        for (g32 k = 0; ist_innerste && k < glied_anzahl; ++k)
+        {
+            aw->innerste_schleife[glieder[k]] = kopf;
         }
     }
 }
