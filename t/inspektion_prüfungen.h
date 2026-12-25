@@ -25,6 +25,7 @@ Prüfung_Ergebnis inspektion_prüfer_haltepunkte_prüfen(SPF_schöpfer_t* schöp
 Prüfung_Ergebnis inspektion_prüfer_schritte_prüfen(SPF_schöpfer_t* schöpfer, Inspektion_Prüfer* prüfer);
 Prüfung_Ergebnis inspektion_prüfer_werte_prüfen(SPF_schöpfer_t* schöpfer, Inspektion_Prüfer* prüfer);
 Prüfung_Ergebnis inspektion_prüfer_ausdrücke_prüfen(SPF_schöpfer_t* schöpfer, Inspektion_Prüfer* prüfer);
+Prüfung_Ergebnis inspektion_prüfer_aufrufe_prüfen(SPF_schöpfer_t* schöpfer, Inspektion_Prüfer* prüfer);
 Prüfung_Ergebnis inspektion_prüfer_ablauf_prüfen(SPF_schöpfer_t* schöpfer, Inspektion_Prüfer* prüfer);
 Prüfung_Ergebnis inspektion_prüfer_aufgegeben_prüfen(SPF_schöpfer_t* schöpfer, Inspektion_Prüfer* prüfer);
 

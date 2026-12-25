@@ -561,6 +561,7 @@ spf_bau_übersetzen_quellen(
     spf_schöpfer_phase(schöpfer, SPF_EREIGNIS_ART_BACKEND_BEGONNEN, dateiname);
     SPF_backend_t backend = spf_vm_backend();
     erg.artefakt = backend.Übersetzen(schöpfer->pspeicher, modul, diag);
+    erg.senker = e->inspektion ? senker : NULL;
     if (erg.artefakt != NULL)
     {
         bau_routinen_übersetzt(schöpfer, modul, 0);

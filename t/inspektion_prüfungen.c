@@ -62,6 +62,7 @@ inspektion_prüfer_alle_prüfungen_ausführen(SPF_schöpfer_t* schöpfer, Inspek
     inspektion_prüfer_prüfung_ausführen(schöpfer, prüfer, bis_text("Inspektor: Schritte und Aufrufstapel"), inspektion_prüfer_schritte_prüfen, ausgabe);
     inspektion_prüfer_prüfung_ausführen(schöpfer, prüfer, bis_text("Inspektor: Werte ansehen"), inspektion_prüfer_werte_prüfen, ausgabe);
     inspektion_prüfer_prüfung_ausführen(schöpfer, prüfer, bis_text("Inspektor: Ausdrücke und Ändern"), inspektion_prüfer_ausdrücke_prüfen, ausgabe);
+    inspektion_prüfer_prüfung_ausführen(schöpfer, prüfer, bis_text("Inspektor: Routinen in Ausdrücken rufen"), inspektion_prüfer_aufrufe_prüfen, ausgabe);
     inspektion_prüfer_prüfung_ausführen(schöpfer, prüfer, bis_text("Inspektor: Pause, Laufzeitfehler, Übersetzungsfehler und Trennen"), inspektion_prüfer_ablauf_prüfen, ausgabe);
     inspektion_prüfer_prüfung_ausführen(schöpfer, prüfer, bis_text("Inspektor: aufgegebene Fäden nach dem Ende"), inspektion_prüfer_aufgegeben_prüfen, ausgabe);
 }
@@ -325,7 +326,7 @@ inspektion_gespräch_führen(
     FILE* ausgabe = tmpfile();
     SPF_inspektor_leitung_t leitung = { .kontext = &g, .Lesen = inspektion_gespräch_lesen,
         .Schreiben = inspektion_gespräch_schreiben, .programm_ausgabe = ausgabe };
-    SPF_inspektor_vorgabe_t vorgabe = {0};
+    SPF_inspektor_vorgabe_t vorgabe = { .aufruf_ns = 200000000 };
     *geht_nicht = ausgabe == NULL || spf_inspektor_ausführen(bs, &leitung, &vorgabe) != 0;
     if (ausgabe != NULL)
     {
@@ -479,7 +480,15 @@ inspektion_prüfer_ausdrücke_prüfen(SPF_schöpfer_t* schöpfer, Inspektion_Pr�
         { "gewicht * 2 > 2 ∧ ¬(summe < rabatt)", "\"result\":\"wahr\"" },
         { "-summe : 7", "\"result\":\"-3\"" },
         { "summe : 0", "Division durch null" },
-        { "Summe(korb; 1)", "Routinen ruft der Inspektor nicht auf" },
+        { "Summe(korb; 1)", "\"result\":\"16\"" },
+        { "Summe(korb[0..2]; summe) - summe", "\"result\":\"7\"" },
+        { "teuerster/Betrag() + korb[1]/Betrag()", "\"result\":\"12\"" },
+        { "lager/Enthält(»Brot«)", "\"result\":\"wahr\"" },
+        { "&Summe(korb; 1)", "Dieser Wert hat keine Adresse" },
+        { "Summe(korb)", "Es fehlt »aufschlag«" },
+        { "Nirgends(1)", "'Nirgends'" },
+        { "mengen/Anhängen(9)", "\"result\":\"nichts\"" },
+        { "mengen[2]", "\"result\":\"9\"" },
         { "summe +", "\"success\":false" },
         { "nirgends", "»nirgends« gibt es hier nicht" },
     };
@@ -512,6 +521,145 @@ inspektion_prüfer_ausdrücke_prüfen(SPF_schöpfer_t* schöpfer, Inspektion_Pr�
         "\"reason\":\"exception\"", "\"result\":\"95\"", NULL,
     };
     INSPEKTION_GESPRÄCH(ändern, ändern_erwartet);
+    return prüfung_ergebnis_erfolg();
+}
+
+Prüfung_Ergebnis
+inspektion_prüfer_aufrufe_prüfen(SPF_schöpfer_t* schöpfer, Inspektion_Prüfer* prüfer)
+{
+    (void)prüfer;
+#define AUFRUFE "e/inspektor_aufrufe.sss" // Zeilennummern unten meinen diesen Text
+    static const char* programm =
+        "#import \"std/ea.sss\".\n"
+        "#import \"std/c.sss\".\n"
+        "Parallel || #import \"std/parallel.sss\".\n"
+        "Selbst || #import \"std/selbst.sss\".\n"
+        "Paar[T] || schablone { a | T. b | T. }\n"
+        "impl[T] Paar[T] { Tausche || (*ego) { c |= ego/a. ego/a = ego/b. ego/b = c. } }\n"
+        "Zeigbar || vertrag { Zeig || (*ego) -> Text. }\n"
+        "impl Zeigbar für Paar[G32] { Zeig || (*ego) -> Text { ergo »ganz«. } }\n"
+        "impl Zeigbar für Paar[D64] { Zeig || (*ego) -> Text { ergo »dezimal«. } }\n"
+        "C || fremd »c« { qsort || (daten | [*]G32; anzahl | CGröße; größe | CGröße; vergleich | (*G32; *G32) -> CGanz). }\n"
+        "sperre | Parallel/Sperre.\n"
+        "Art || (x | G32) -> Text { ergo »Ganzzahl«. }\n"
+        "Art || (x | D64) -> Text { ergo »Dezimal«. }\n"
+        "Größeres || (a | ?T; b | T) -> T { wenn a > b { ergo a. } ergo b. }\n"
+        "Name || (x | ?T) -> Text { ergo Selbst/Info(T)/name. }\n"
+        "Wer || (z | *dyn Zeigbar) -> Text { ergo z/Zeig(). }\n"
+        "Dreh || (p | Paar[G32]) -> Paar[G32] { ergo { /a = p/b; /b = p/a }. }\n"
+        "Teile || (a | G32; b | G32) -> G32\n"
+        "{\n"
+        "    ergo a : b.\n"
+        "}\n"
+        "Endlos || () -> G32 { n | N32 = 0. solange wahr { n = n +% 1. } ergo 0. }\n"
+        "Tief || (n | G32) -> G32 { ergo Tief(n + 1) + 1. }\n"
+        "Sperrt || () { sperre/Sperren(). sperre/Entsperren(). }\n"
+        "Arbeit || (zahl | *G32) { *zahl = 1. }\n"
+        "Startet || (zahl | *G32) { faden; fehler |= Parallel/Starten(Arbeit; zahl). Parallel/Warten(&faden). }\n"
+        "Vergleiche || (a | *G32; b | *G32) -> CGanz\n"
+        "{\n"
+        "    wenn *a < *b { ergo -1. }\n"
+        "    ergo 1.\n"
+        "}\n"
+        "Größte || () -> G32 { z | [3]G32. z[0] = 4. z[1] = 9. z[2] = 1. C/qsort(z/daten; 3; 4; Vergleiche). ergo z[2]. }\n"
+        "Innen || (x | ?T) -> T\n"
+        "{\n"
+        "    lokal | T = x.\n"
+        "    ergo lokal.\n"
+        "}\n"
+        "Ausführen || () -> G32\n"
+        "{\n"
+        "    p | Paar[G32] = { /a = 1; /b = 2 }.\n"
+        "    q | Paar[D64] = { /a = 1,5; /b = 2,5 }.\n"
+        "    @wert |= 6.\n"
+        "    sperre/Sperren().\n"
+        "    @wert = Innen(@wert).\n"
+        "    sperre/Entsperren().\n"
+        "    @wert -= p/a.\n"
+        "    später |= @wert.\n"
+        "    ergo später - 5.\n"
+        "}\n";
+    FILE* f = fopen(AUFRUFE, "wb");
+    TEST_ANNAHME(f != NULL, "Die Hilfsdatei muss sich schreiben lassen");
+    fputs(programm, f);
+    fclose(f);
+
+    // Ein abgebrochener Aufruf lässt das Programm stehen, wo es stand: der nächste geht wieder, und es endet mit 0
+    static const struct { const char* ausdruck; const char* ergebnis; } fälle[] = {
+        { "Art(@wert)", "\"result\":\"»Ganzzahl«\"" },
+        { "Art(q/a)", "\"result\":\"»Dezimal«\"" },
+        { "Größeres(q/a; q/b)", "\"result\":\"2,5\"" },
+        { "Größeres(p; p)", "'Ordnung'" },
+        { "Größeres(p; p)", "'Ordnung'" },
+        { "Größeres(3; 9)", "\"result\":\"9\"" },
+        { "Name(q)", "\"result\":\"»Paar[D64]«\"" },
+        { "Wer(&p)", "\"result\":\"»ganz«\"" },
+        { "Wer(&q)", "\"result\":\"»dezimal«\"" },
+        { "Dreh(p)", "\"result\":\"{ /a = 2; /b = 1 }\"" },
+        { "Dreh(p)/a + 1", "\"result\":\"3\"" },
+        { "p/a", "\"result\":\"1\"" },
+        { "q/Tausche()", "\"result\":\"nichts\"" },
+        { "q/a", "\"result\":\"2,5\"" },
+        { "Teile(1; 0)", "Laufzeitfehler im Aufruf: VM: Division durch Null (inspektor_aufrufe.sss:20)" },
+        { "Tief(0)", "Aufruftiefe" },
+        { "Endlos()", "dauert zu lange und ist abgebrochen (inspektor_aufrufe.sss:22)" },
+        { "Startet(&(p/a))", "laufen keine anderen Fäden" },
+        { "Größte()", "\"result\":\"9\"" },
+        { "Sperrt()", "auf einen anderen Faden warten" },
+        { "Teile(6; 2)", "\"result\":\"3\"" },
+    };
+    enum { ANZAHL = sizeof(fälle) / sizeof(fälle[0]), KOPF = 4 };
+    char anfragen[ANZAHL][256];
+    const char* drehbuch[KOPF + ANZAHL + 3] = {
+        INSPEKTION_START(AUFRUFE), INSPEKTION_HALT(AUFRUFE, "{\"line\":45}"), "configurationDone",
+    };
+    const char* erwartet[ANZAHL + 3] = { "\"reason\":\"breakpoint\"" };
+    for (n64 n = 0; n < ANZAHL; ++n)
+    {
+        snprintf(anfragen[n], sizeof(anfragen[n]), "evaluate {\"expression\":\"%s\",\"context\":\"watch\"}", fälle[n].ausdruck);
+        drehbuch[KOPF + n] = anfragen[n];
+        erwartet[1 + n] = fälle[n].ergebnis;
+    }
+    drehbuch[KOPF + ANZAHL] = "continue";
+    drehbuch[KOPF + ANZAHL + 1] = "disconnect";
+    erwartet[1 + ANZAHL] = "\"exitCode\":0";
+    INSPEKTION_GESPRÄCH(drehbuch, erwartet);
+
+    // Haltepunkte im Aufruf, auch in dem, den erst der Ausdruck ausprägt und den C zurückruft; Protokollpunkte
+    // schweigen. Zeigen mit der Maus ruft nichts
+    const char* halte[] = {
+        INSPEKTION_START(AUFRUFE),
+        INSPEKTION_HALT(AUFRUFE, "{\"line\":20,\"logMessage\":\"geteilt\"},{\"line\":29},{\"line\":35},{\"line\":46}"),
+        "configurationDone", "evaluate {\"expression\":\"Teile(T(8); 2)\"}", "evaluate {\"expression\":\"Innen(1,5)\"}",
+        "evaluate {\"expression\":\"Größte()\"}", "continue",
+        "evaluate {\"expression\":\"Teile(8; 2)\",\"context\":\"hover\"}",
+        "stackTrace {\"threadId\":1}", "scopes {\"frameId\":2}",
+        "setVariable {\"variablesReference\":1,\"name\":\"@wert\",\"value\":\"Teile(12; 2)\"}",
+        "continue", "disconnect", NULL,
+    };
+    const char* halte_erwartet[] = {
+        "\"reason\":\"breakpoint\"", "\"result\":\"4\"",
+        "steht ein Haltepunkt, dort ist er abgebrochen (inspektor_aufrufe.sss:35)",
+        "steht ein Haltepunkt, dort ist er abgebrochen (inspektor_aufrufe.sss:29)", "\"reason\":\"breakpoint\"",
+        "Beim Zeigen mit der Maus", "\"value\":\"6\"", "\"exitCode\":0", NULL,
+    };
+    INSPEKTION_GESPRÄCH(halte, halte_erwartet);
+
+    // Bedingung und Protokollpunkt; auch eine Bedingung, deren Aufruf scheitert, hält an
+    const char* bedingt[] = {
+        INSPEKTION_START(AUFRUFE),
+        INSPEKTION_HALT(AUFRUFE, "{\"line\":43,\"condition\":\"Teile(@wert; 2) == 4\"},"
+            "{\"line\":44,\"logMessage\":\"halb {Teile(@wert; 2)}\"},{\"line\":45,\"condition\":\"Teile(@wert; 2) == 3\"},"
+            "{\"line\":46,\"condition\":\"Teile(1; 0) == 3\"}"),
+        "configurationDone", "stackTrace {\"threadId\":1}", "continue", "continue", "disconnect", NULL,
+    };
+    const char* bedingt_erwartet[] = {
+        "halb 3", "\"reason\":\"breakpoint\"", "\"line\":45", "Division durch Null", "\"reason\":\"breakpoint\"",
+        "\"exitCode\":0", NULL,
+    };
+    INSPEKTION_GESPRÄCH(bedingt, bedingt_erwartet);
+    remove(AUFRUFE);
+#undef AUFRUFE
     return prüfung_ergebnis_erfolg();
 }
 

@@ -19,6 +19,7 @@
 #define SPF_VM_OHNE_GRENZE             0ULL
 #define SPF_VM_NULLSEITE               4096ULL
 #define SPF_VM_REGISTER_STAPEL_GRÖSSE  65536
+#define SPF_VM_NACHREICHEN_GRÖSSE      (1024ULL * 1024ULL) // Platz für `spf_vm_nachreichen`, nur beim Inspizieren
 
 typedef struct SPF_vm_jit_t SPF_vm_jit_t;
 
@@ -57,6 +58,33 @@ struct SPF_vm_ebene_t
     const n8* mem;
     const SPF_vm_wert_t* reg_stapel;
     const SPF_vm_rahmen_t* rahmen_stapel;
+    const struct vm_rückruf_kontext_t* kontext; // womit der Interpreter hier betreten wurde, für `spf_vm_ebene_rufen`
+};
+
+typedef struct SPF_vm_lauf_t SPF_vm_lauf_t;
+typedef struct SPF_vm_faden_t SPF_vm_faden_t;
+typedef struct SPF_vm_bereiche_t SPF_vm_bereiche_t;
+
+// Womit der Interpreter hinter dem Stand eines Aufrufers erneut betreten wird
+typedef struct vm_rückruf_kontext_t vm_rückruf_kontext_t;
+struct vm_rückruf_kontext_t
+{
+    BIS_speicher_t* speicher;
+    SPF_vm_programm_t* prog;
+    n8* mem;
+    n64 mem_größe;
+    n64* sp_zgr;
+    SPF_vm_wert_t* reg_stapel;      // erster freier Platz
+    SPF_vm_rahmen_t* rahmen_stapel; // erster freier Rahmen
+    g32 reg_kapazität;              // freie Plätze ab reg_stapel
+    g32 rahmen_kapazität;           // freie Rahmen ab rahmen_stapel
+    n64 max_schritte;
+    n64* schritte_zgr;
+    SPF_backend_optionen_t* opt;
+    SPF_vm_faden_t* faden;
+    SPF_vm_bereiche_t* bereiche;
+    n64 umgebung_adr;
+    vm_rückruf_kontext_t* vorheriger;
 };
 
 static w32
@@ -780,6 +808,7 @@ spf_vm_programm_init(BIS_speicher_t* speicher, SPF_vm_programm_t* programm)
     bis_sf_init(&programm->vtable_einträge);
     bis_sf_init(&programm->texte);
     bis_sf_init(&programm->text_versätze);
+    bis_sf_init(&programm->text_plätze);
     bis_sf_init(&programm->bibliotheken);
     programm->globale_bytes = 16; // Adresse 0 bleibt als Nullzeiger reserviert
     programm->haupt_routine_id = SPF_IR_ROUTINE_UNGÜLTIG;
@@ -791,6 +820,250 @@ vm_befehl_anfügen(BIS_speicher_t* speicher, SPF_vm_programm_t* prog, SPF_vm_bef
 {
     bis_sf_hinzufügen(speicher, &prog->befehle, befehl);
     bis_sf_hinzufügen(speicher, &prog->orte, ort);
+}
+
+// Linearisiert eine Routine in flachen Bytecode und hängt sie an
+static void
+vm_routine_übersetzen(BIS_speicher_t* speicher, SPF_vm_programm_t* prog, SPF_ir_routine_t* ir_r)
+{
+    n64 anfang_ns = bis_bs_zeit_ns(NULL);
+    SPF_vm_routine_t* vm_r = bis_sf_anfügen(speicher, &prog->routinen);
+    vm_r->id = ir_r->id;
+    vm_r->name = ir_r->name;
+    vm_r->rückgabe_typ = ir_r->rückgabe_typ;
+    vm_r->code_start = (g32)bis_sf_anzahl(&prog->befehle);
+    vm_r->register_anzahl = ir_r->nächste_wert_id;
+    vm_r->parameter_anzahl = (g32)bis_sf_anzahl(&ir_r->parameter_typen);
+    vm_r->arg_pool_start = (g32)bis_sf_anzahl(&prog->aufruf_argumente);
+    vm_r->ist_fremd = ir_r->ist_fremd;
+    vm_r->ist_c_variadisch = ir_r->ist_c_variadisch;
+    vm_r->ist_c_zeiger = ir_r->ist_c_zeiger;
+    vm_r->rückgabe_anzahl = ir_r->fremd_rückgabe_anzahl;
+    vm_r->rückgabe_klassen[0] = ir_r->fremd_rückgabe_klassen[0];
+    vm_r->rückgabe_klassen[1] = ir_r->fremd_rückgabe_klassen[1];
+    vm_r->parameter_stapel = NULL;
+    if (ir_r->ist_fremd && bis_sf_anzahl(&ir_r->parameter_stapel) > 0)
+    {
+        n64 st_anz = bis_sf_anzahl(&ir_r->parameter_stapel);
+        vm_r->parameter_stapel = speicher->Anfordern(speicher, (g64)st_anz * (g64)sizeof(n8));
+        for (n64 sk = 0; sk < st_anz; ++sk)
+        {
+            vm_r->parameter_stapel[sk] = bis_sf_wert(&ir_r->parameter_stapel, sk) != 0;
+        }
+    }
+    vm_r->fremd_symbol = ir_r->fremd_symbol;
+    vm_r->fremd_bibliothek = ir_r->fremd_bibliothek;
+    vm_r->parameter_typen = NULL;
+    if (vm_r->parameter_anzahl > 0)
+    {
+        vm_r->parameter_typen = speicher->Anfordern(
+            speicher, (g64)vm_r->parameter_anzahl * (g64)sizeof(SPF_ir_typ_e));
+        for (g32 k = 0; k < vm_r->parameter_anzahl; ++k)
+        {
+            vm_r->parameter_typen[k] = bis_sf_wert(&ir_r->parameter_typen, (n64)k);
+        }
+    }
+
+    n64 arg_anz = bis_sf_anzahl(&ir_r->aufruf_argumente);
+    for (n64 k = 0; k < arg_anz; ++k)
+    {
+        g32 arg_wert = bis_sf_wert(&ir_r->aufruf_argumente, k);
+        bis_sf_hinzufügen(speicher, &prog->aufruf_argumente, arg_wert);
+        bis_sf_hinzufügen(speicher, &prog->aufruf_argument_typen,
+            arg_wert >= 0 && (n64)arg_wert < bis_sf_anzahl(&ir_r->wert_typen)
+                ? bis_sf_wert(&ir_r->wert_typen, (n64)arg_wert) : SPF_IR_TYP_G64);
+    }
+
+    n64 block_anz = bis_sf_anzahl(&ir_r->blöcke);
+    g32* block_pc = (g32*)speicher->Anfordern(speicher, (g64)(block_anz > 0 ? block_anz : 1) * (g64)sizeof(g32));
+    g32 max_parallel_kopien = 0;
+
+    // Pass A: Befehle ausgeben und Block-PCs merken (inkl. Parallel-Kopie fuer Block-Parameter)
+    for (n64 b_idx = 0; b_idx < block_anz; ++b_idx)
+    {
+        block_pc[b_idx] = (g32)bis_sf_anzahl(&prog->befehle);
+        SPF_ir_block_t* b = bis_sf_element(&ir_r->blöcke, b_idx);
+        n64 a_anz = bis_sf_anzahl(&b->anweisungen);
+
+        for (n64 a_idx = 0; a_idx < a_anz; ++a_idx)
+        {
+            SPF_ir_anweisung_t* ia = bis_sf_element(&b->anweisungen, a_idx);
+
+            if (ia->op == SPF_IR_OP_SPRUNG && ia->arg_anzahl > 0)
+            {
+                SPF_ir_block_t* ziel_b = bis_sf_element(&ir_r->blöcke, (n64)ia->block_dann);
+                g32 tmp_basis = ir_r->nächste_wert_id;
+                if (ia->arg_anzahl > max_parallel_kopien)
+                {
+                    max_parallel_kopien = ia->arg_anzahl;
+                }
+                // Zuerst alle Quellen in temporaere Register sichern (zyklenfreie Parallel-Kopie!)
+                for (g32 k = 0; k < ia->arg_anzahl; ++k)
+                {
+                    g32 quelle = bis_sf_wert(&ir_r->aufruf_argumente, (n64)(ia->arg_start + k));
+                    SPF_vm_befehl_t kop = {
+                        .op = SPF_IR_OP_KOPIE,
+                        .typ = SPF_IR_TYP_G64,
+                        .ziel = tmp_basis + k,
+                        .a = quelle,
+                        .b = SPF_IR_WERT_UNGÜLTIG,
+                    };
+                    vm_befehl_anfügen(speicher, prog, kop, ia->ort);
+                }
+                for (g32 k = 0; k < ia->arg_anzahl; ++k)
+                {
+                    g32 param_id = bis_sf_wert(&ziel_b->parameter, (n64)k);
+                    SPF_vm_befehl_t kop = {
+                        .op = SPF_IR_OP_KOPIE,
+                        .typ = SPF_IR_TYP_G64,
+                        .ziel = param_id,
+                        .a = tmp_basis + k,
+                        .b = SPF_IR_WERT_UNGÜLTIG,
+                    };
+                    vm_befehl_anfügen(speicher, prog, kop, ia->ort);
+                }
+            }
+
+            if (ia->op == SPF_IR_OP_VERZWEIGUNG && (ia->arg_anzahl > 0 || ia->sonst_arg_anzahl > 0))
+            {
+                g32 verz_pc = (g32)bis_sf_anzahl(&prog->befehle);
+                SPF_vm_befehl_t verz = {
+                    .op = SPF_IR_OP_VERZWEIGUNG,
+                    .typ = ia->typ,
+                    .ziel = SPF_IR_WERT_UNGÜLTIG,
+                    .a = ia->op1,
+                    .b = ia->block_dann,
+                    .imm_ganz = ia->block_sonst,
+                };
+                vm_befehl_anfügen(speicher, prog, verz, ia->ort);
+
+                // Kanten-Trampolin fuer Dann-Zweig (mit negativ kodiertem fertigen PC)
+                if (ia->arg_anzahl > 0)
+                {
+                    g32 tramp_pc = (g32)bis_sf_anzahl(&prog->befehle);
+                    SPF_vm_befehl_t* vz = bis_sf_element(&prog->befehle, (n64)verz_pc);
+                    vz->b = -1 - tramp_pc;
+
+                    SPF_ir_block_t* ziel_b = bis_sf_element(&ir_r->blöcke, (n64)ia->block_dann);
+                    g32 tmp_basis = ir_r->nächste_wert_id;
+                    if (ia->arg_anzahl > max_parallel_kopien)
+                    {
+                        max_parallel_kopien = ia->arg_anzahl;
+                    }
+                    for (g32 k = 0; k < ia->arg_anzahl; ++k)
+                    {
+                        g32 quelle = bis_sf_wert(&ir_r->aufruf_argumente, (n64)(ia->arg_start + k));
+                        SPF_vm_befehl_t kop = { .op = SPF_IR_OP_KOPIE, .typ = SPF_IR_TYP_G64, .ziel = tmp_basis + k, .a = quelle, .b = SPF_IR_WERT_UNGÜLTIG };
+                        vm_befehl_anfügen(speicher, prog, kop, ia->ort);
+                    }
+                    for (g32 k = 0; k < ia->arg_anzahl; ++k)
+                    {
+                        g32 param_id = bis_sf_wert(&ziel_b->parameter, (n64)k);
+                        SPF_vm_befehl_t kop = { .op = SPF_IR_OP_KOPIE, .typ = SPF_IR_TYP_G64, .ziel = param_id, .a = tmp_basis + k, .b = SPF_IR_WERT_UNGÜLTIG };
+                        vm_befehl_anfügen(speicher, prog, kop, ia->ort);
+                    }
+                    SPF_vm_befehl_t jmp = { .op = SPF_IR_OP_SPRUNG, .ziel = SPF_IR_WERT_UNGÜLTIG, .a = ia->block_dann, .b = SPF_IR_WERT_UNGÜLTIG };
+                    vm_befehl_anfügen(speicher, prog, jmp, ia->ort);
+                }
+
+                // Kanten-Trampolin fuer Sonst-Zweig
+                if (ia->sonst_arg_anzahl > 0)
+                {
+                    g32 tramp_pc = (g32)bis_sf_anzahl(&prog->befehle);
+                    SPF_vm_befehl_t* vz = bis_sf_element(&prog->befehle, (n64)verz_pc);
+                    vz->imm_ganz = (g64)(-1 - tramp_pc);
+
+                    SPF_ir_block_t* ziel_b = bis_sf_element(&ir_r->blöcke, (n64)ia->block_sonst);
+                    g32 tmp_basis = ir_r->nächste_wert_id;
+                    if (ia->sonst_arg_anzahl > max_parallel_kopien)
+                    {
+                        max_parallel_kopien = ia->sonst_arg_anzahl;
+                    }
+                    for (g32 k = 0; k < ia->sonst_arg_anzahl; ++k)
+                    {
+                        g32 quelle = bis_sf_wert(&ir_r->aufruf_argumente, (n64)(ia->sonst_arg_start + k));
+                        SPF_vm_befehl_t kop = { .op = SPF_IR_OP_KOPIE, .typ = SPF_IR_TYP_G64, .ziel = tmp_basis + k, .a = quelle, .b = SPF_IR_WERT_UNGÜLTIG };
+                        vm_befehl_anfügen(speicher, prog, kop, ia->ort);
+                    }
+                    for (g32 k = 0; k < ia->sonst_arg_anzahl; ++k)
+                    {
+                        g32 param_id = bis_sf_wert(&ziel_b->parameter, (n64)k);
+                        SPF_vm_befehl_t kop = { .op = SPF_IR_OP_KOPIE, .typ = SPF_IR_TYP_G64, .ziel = param_id, .a = tmp_basis + k, .b = SPF_IR_WERT_UNGÜLTIG };
+                        vm_befehl_anfügen(speicher, prog, kop, ia->ort);
+                    }
+                    SPF_vm_befehl_t jmp = { .op = SPF_IR_OP_SPRUNG, .ziel = SPF_IR_WERT_UNGÜLTIG, .a = ia->block_sonst, .b = SPF_IR_WERT_UNGÜLTIG };
+                    vm_befehl_anfügen(speicher, prog, jmp, ia->ort);
+                }
+                continue;
+            }
+
+            SPF_vm_befehl_t bef = {
+                .op = ia->op,
+                .typ = ia->typ,
+                .ziel = ia->ziel,
+                .a = ia->op1,
+                .b = ia->op2,
+                .imm_ganz = ia->ganz_wert,
+                .imm_hoch = ia->ganz_hoch,
+                .imm_dezimal = ia->dezimal_wert,
+                .arg_start = vm_r->arg_pool_start + ia->arg_start,
+                .arg_anzahl = ia->arg_anzahl,
+                .panik_routine = ia->panik_routine,
+            };
+
+            if (ia->op == SPF_IR_OP_SPRUNG)
+            {
+                bef.a = ia->block_dann; // Wird in Pass B auf PC gepatcht
+            }
+            else if (ia->op == SPF_IR_OP_VERZWEIGUNG)
+            {
+                bef.b = ia->block_dann;        // Dann-Block
+                bef.imm_ganz = ia->block_sonst; // Sonst-Block
+            }
+            else if (ia->op == SPF_IR_OP_KONST_TEXT)
+            {
+                bef.imm_ganz = bis_sf_wert(&prog->text_plätze, (n64)ia->ganz_wert);
+            }
+            else if (ia->op >= SPF_IR_OP_GLEICH && ia->op <= SPF_IR_OP_GRÖSSER_GLEICH)
+            {
+                if (ia->op1 >= 0 && (n64)ia->op1 < bis_sf_anzahl(&ir_r->wert_typen))
+                {
+                    bef.imm_ganz = (g64)bis_sf_wert(&ir_r->wert_typen, (n64)ia->op1);
+                }
+                else
+                {
+                    bef.imm_ganz = (g64)SPF_IR_TYP_G64;
+                }
+            }
+
+            vm_befehl_anfügen(speicher, prog, bef, ia->ort);
+        }
+    }
+
+    vm_r->register_anzahl = ir_r->nächste_wert_id + max_parallel_kopien;
+    vm_r->code_anzahl = (g32)bis_sf_anzahl(&prog->befehle) - vm_r->code_start;
+
+    // Pass B: Block-IDs in Sprung-/Verzweigungsbefehlen auf absolute PCs patchen
+    for (g32 pc = vm_r->code_start; pc < vm_r->code_start + vm_r->code_anzahl; ++pc)
+    {
+        SPF_vm_befehl_t* bef = bis_sf_element(&prog->befehle, (n64)pc);
+        if (bef->op == SPF_IR_OP_SPRUNG)
+        {
+            bef->a = block_pc[bef->a];
+        }
+        else if (bef->op == SPF_IR_OP_VERZWEIGUNG)
+        {
+            bef->b = bef->b < 0 ? (-1 - bef->b) : block_pc[bef->b];
+            bef->imm_ganz = bef->imm_ganz < 0 ? (-1 - bef->imm_ganz) : (g64)block_pc[bef->imm_ganz];
+        }
+    }
+
+    if (vm_r->name.daten != NULL && vm_r->name.größe > 0)
+    {
+        bis_tabelle_setzen(speicher, prog->routinen_nach_name, vm_r->name, vm_r);
+    }
+    ir_r->backend_bytes = (n64)vm_r->code_anzahl * (n64)sizeof(SPF_vm_befehl_t);
+    ir_r->backend_ns = bis_bs_zeit_ns(NULL) - anfang_ns;
 }
 
 void*
@@ -863,6 +1136,7 @@ spf_vm_übersetzen(BIS_speicher_t* speicher, SPF_ir_modul_t* modul, SPF_diagnost
             versatz = vm_ausrichten(versatz, 8);
         }
         bis_sf_hinzufügen(speicher, &prog->text_versätze, versatz);
+        bis_sf_hinzufügen(speicher, &prog->text_plätze, (g64)i);
         versatz += (n64)bis_sf_wert(&prog->texte, i).größe + 1;
     }
     // 2d. Text-Verbunde { daten; länge }; Werte schreibt der Start des Laufs
@@ -871,248 +1145,106 @@ spf_vm_übersetzen(BIS_speicher_t* speicher, SPF_ir_modul_t* modul, SPF_diagnost
     versatz += text_anz * 16;
     prog->globale_bytes = vm_ausrichten(versatz, 16);
 
-    // 3. Routinen in flachen Bytecode linearisieren und Sprungziele patchen
-    n64 rout_anz = bis_sf_anzahl(&modul->routinen);
-    for (n64 r_idx = 0; r_idx < rout_anz; ++r_idx)
+    // 3. Routinen übersetzen
+    for (n64 i = 0; i < bis_sf_anzahl(&modul->routinen); ++i)
     {
-        SPF_ir_routine_t* ir_r = bis_sf_element(&modul->routinen, r_idx);
-        n64 anfang_ns = bis_bs_zeit_ns(NULL);
-        SPF_vm_routine_t* vm_r = bis_sf_anfügen(speicher, &prog->routinen);
-        vm_r->id = ir_r->id;
-        vm_r->name = ir_r->name;
-        vm_r->rückgabe_typ = ir_r->rückgabe_typ;
-        vm_r->code_start = (g32)bis_sf_anzahl(&prog->befehle);
-        vm_r->register_anzahl = ir_r->nächste_wert_id;
-        vm_r->parameter_anzahl = (g32)bis_sf_anzahl(&ir_r->parameter_typen);
-        vm_r->arg_pool_start = (g32)bis_sf_anzahl(&prog->aufruf_argumente);
-        vm_r->ist_fremd = ir_r->ist_fremd;
-        vm_r->ist_c_variadisch = ir_r->ist_c_variadisch;
-        vm_r->ist_c_zeiger = ir_r->ist_c_zeiger;
-        vm_r->rückgabe_anzahl = ir_r->fremd_rückgabe_anzahl;
-        vm_r->rückgabe_klassen[0] = ir_r->fremd_rückgabe_klassen[0];
-        vm_r->rückgabe_klassen[1] = ir_r->fremd_rückgabe_klassen[1];
-        vm_r->parameter_stapel = NULL;
-        if (ir_r->ist_fremd && bis_sf_anzahl(&ir_r->parameter_stapel) > 0)
-        {
-            n64 st_anz = bis_sf_anzahl(&ir_r->parameter_stapel);
-            vm_r->parameter_stapel = speicher->Anfordern(speicher, (g64)st_anz * (g64)sizeof(n8));
-            for (n64 sk = 0; sk < st_anz; ++sk)
-            {
-                vm_r->parameter_stapel[sk] = bis_sf_wert(&ir_r->parameter_stapel, sk) != 0;
-            }
-        }
-        vm_r->fremd_symbol = ir_r->fremd_symbol;
-        vm_r->fremd_bibliothek = ir_r->fremd_bibliothek;
-        vm_r->parameter_typen = NULL;
-        if (vm_r->parameter_anzahl > 0)
-        {
-            vm_r->parameter_typen = speicher->Anfordern(
-                speicher, (g64)vm_r->parameter_anzahl * (g64)sizeof(SPF_ir_typ_e));
-            for (g32 k = 0; k < vm_r->parameter_anzahl; ++k)
-            {
-                vm_r->parameter_typen[k] = bis_sf_wert(&ir_r->parameter_typen, (n64)k);
-            }
-        }
-
-        n64 arg_anz = bis_sf_anzahl(&ir_r->aufruf_argumente);
-        for (n64 k = 0; k < arg_anz; ++k)
-        {
-            g32 arg_wert = bis_sf_wert(&ir_r->aufruf_argumente, k);
-            bis_sf_hinzufügen(speicher, &prog->aufruf_argumente, arg_wert);
-            bis_sf_hinzufügen(speicher, &prog->aufruf_argument_typen,
-                arg_wert >= 0 && (n64)arg_wert < bis_sf_anzahl(&ir_r->wert_typen)
-                    ? bis_sf_wert(&ir_r->wert_typen, (n64)arg_wert) : SPF_IR_TYP_G64);
-        }
-
-        n64 block_anz = bis_sf_anzahl(&ir_r->blöcke);
-        g32* block_pc = (g32*)speicher->Anfordern(speicher, (g64)(block_anz > 0 ? block_anz : 1) * (g64)sizeof(g32));
-        g32 max_parallel_kopien = 0;
-
-        // Pass A: Befehle ausgeben und Block-PCs merken (inkl. Parallel-Kopie fuer Block-Parameter)
-        for (n64 b_idx = 0; b_idx < block_anz; ++b_idx)
-        {
-            block_pc[b_idx] = (g32)bis_sf_anzahl(&prog->befehle);
-            SPF_ir_block_t* b = bis_sf_element(&ir_r->blöcke, b_idx);
-            n64 a_anz = bis_sf_anzahl(&b->anweisungen);
-
-            for (n64 a_idx = 0; a_idx < a_anz; ++a_idx)
-            {
-                SPF_ir_anweisung_t* ia = bis_sf_element(&b->anweisungen, a_idx);
-
-                if (ia->op == SPF_IR_OP_SPRUNG && ia->arg_anzahl > 0)
-                {
-                    SPF_ir_block_t* ziel_b = bis_sf_element(&ir_r->blöcke, (n64)ia->block_dann);
-                    g32 tmp_basis = ir_r->nächste_wert_id;
-                    if (ia->arg_anzahl > max_parallel_kopien)
-                    {
-                        max_parallel_kopien = ia->arg_anzahl;
-                    }
-                    // Zuerst alle Quellen in temporaere Register sichern (zyklenfreie Parallel-Kopie!)
-                    for (g32 k = 0; k < ia->arg_anzahl; ++k)
-                    {
-                        g32 quelle = bis_sf_wert(&ir_r->aufruf_argumente, (n64)(ia->arg_start + k));
-                        SPF_vm_befehl_t kop = {
-                            .op = SPF_IR_OP_KOPIE,
-                            .typ = SPF_IR_TYP_G64,
-                            .ziel = tmp_basis + k,
-                            .a = quelle,
-                            .b = SPF_IR_WERT_UNGÜLTIG,
-                        };
-                        vm_befehl_anfügen(speicher, prog, kop, ia->ort);
-                    }
-                    for (g32 k = 0; k < ia->arg_anzahl; ++k)
-                    {
-                        g32 param_id = bis_sf_wert(&ziel_b->parameter, (n64)k);
-                        SPF_vm_befehl_t kop = {
-                            .op = SPF_IR_OP_KOPIE,
-                            .typ = SPF_IR_TYP_G64,
-                            .ziel = param_id,
-                            .a = tmp_basis + k,
-                            .b = SPF_IR_WERT_UNGÜLTIG,
-                        };
-                        vm_befehl_anfügen(speicher, prog, kop, ia->ort);
-                    }
-                }
-
-                if (ia->op == SPF_IR_OP_VERZWEIGUNG && (ia->arg_anzahl > 0 || ia->sonst_arg_anzahl > 0))
-                {
-                    g32 verz_pc = (g32)bis_sf_anzahl(&prog->befehle);
-                    SPF_vm_befehl_t verz = {
-                        .op = SPF_IR_OP_VERZWEIGUNG,
-                        .typ = ia->typ,
-                        .ziel = SPF_IR_WERT_UNGÜLTIG,
-                        .a = ia->op1,
-                        .b = ia->block_dann,
-                        .imm_ganz = ia->block_sonst,
-                    };
-                    vm_befehl_anfügen(speicher, prog, verz, ia->ort);
-
-                    // Kanten-Trampolin fuer Dann-Zweig (mit negativ kodiertem fertigen PC)
-                    if (ia->arg_anzahl > 0)
-                    {
-                        g32 tramp_pc = (g32)bis_sf_anzahl(&prog->befehle);
-                        SPF_vm_befehl_t* vz = bis_sf_element(&prog->befehle, (n64)verz_pc);
-                        vz->b = -1 - tramp_pc;
-
-                        SPF_ir_block_t* ziel_b = bis_sf_element(&ir_r->blöcke, (n64)ia->block_dann);
-                        g32 tmp_basis = ir_r->nächste_wert_id;
-                        if (ia->arg_anzahl > max_parallel_kopien)
-                        {
-                            max_parallel_kopien = ia->arg_anzahl;
-                        }
-                        for (g32 k = 0; k < ia->arg_anzahl; ++k)
-                        {
-                            g32 quelle = bis_sf_wert(&ir_r->aufruf_argumente, (n64)(ia->arg_start + k));
-                            SPF_vm_befehl_t kop = { .op = SPF_IR_OP_KOPIE, .typ = SPF_IR_TYP_G64, .ziel = tmp_basis + k, .a = quelle, .b = SPF_IR_WERT_UNGÜLTIG };
-                            vm_befehl_anfügen(speicher, prog, kop, ia->ort);
-                        }
-                        for (g32 k = 0; k < ia->arg_anzahl; ++k)
-                        {
-                            g32 param_id = bis_sf_wert(&ziel_b->parameter, (n64)k);
-                            SPF_vm_befehl_t kop = { .op = SPF_IR_OP_KOPIE, .typ = SPF_IR_TYP_G64, .ziel = param_id, .a = tmp_basis + k, .b = SPF_IR_WERT_UNGÜLTIG };
-                            vm_befehl_anfügen(speicher, prog, kop, ia->ort);
-                        }
-                        SPF_vm_befehl_t jmp = { .op = SPF_IR_OP_SPRUNG, .ziel = SPF_IR_WERT_UNGÜLTIG, .a = ia->block_dann, .b = SPF_IR_WERT_UNGÜLTIG };
-                        vm_befehl_anfügen(speicher, prog, jmp, ia->ort);
-                    }
-
-                    // Kanten-Trampolin fuer Sonst-Zweig
-                    if (ia->sonst_arg_anzahl > 0)
-                    {
-                        g32 tramp_pc = (g32)bis_sf_anzahl(&prog->befehle);
-                        SPF_vm_befehl_t* vz = bis_sf_element(&prog->befehle, (n64)verz_pc);
-                        vz->imm_ganz = (g64)(-1 - tramp_pc);
-
-                        SPF_ir_block_t* ziel_b = bis_sf_element(&ir_r->blöcke, (n64)ia->block_sonst);
-                        g32 tmp_basis = ir_r->nächste_wert_id;
-                        if (ia->sonst_arg_anzahl > max_parallel_kopien)
-                        {
-                            max_parallel_kopien = ia->sonst_arg_anzahl;
-                        }
-                        for (g32 k = 0; k < ia->sonst_arg_anzahl; ++k)
-                        {
-                            g32 quelle = bis_sf_wert(&ir_r->aufruf_argumente, (n64)(ia->sonst_arg_start + k));
-                            SPF_vm_befehl_t kop = { .op = SPF_IR_OP_KOPIE, .typ = SPF_IR_TYP_G64, .ziel = tmp_basis + k, .a = quelle, .b = SPF_IR_WERT_UNGÜLTIG };
-                            vm_befehl_anfügen(speicher, prog, kop, ia->ort);
-                        }
-                        for (g32 k = 0; k < ia->sonst_arg_anzahl; ++k)
-                        {
-                            g32 param_id = bis_sf_wert(&ziel_b->parameter, (n64)k);
-                            SPF_vm_befehl_t kop = { .op = SPF_IR_OP_KOPIE, .typ = SPF_IR_TYP_G64, .ziel = param_id, .a = tmp_basis + k, .b = SPF_IR_WERT_UNGÜLTIG };
-                            vm_befehl_anfügen(speicher, prog, kop, ia->ort);
-                        }
-                        SPF_vm_befehl_t jmp = { .op = SPF_IR_OP_SPRUNG, .ziel = SPF_IR_WERT_UNGÜLTIG, .a = ia->block_sonst, .b = SPF_IR_WERT_UNGÜLTIG };
-                        vm_befehl_anfügen(speicher, prog, jmp, ia->ort);
-                    }
-                    continue;
-                }
-
-                SPF_vm_befehl_t bef = {
-                    .op = ia->op,
-                    .typ = ia->typ,
-                    .ziel = ia->ziel,
-                    .a = ia->op1,
-                    .b = ia->op2,
-                    .imm_ganz = ia->ganz_wert,
-                    .imm_hoch = ia->ganz_hoch,
-                    .imm_dezimal = ia->dezimal_wert,
-                    .arg_start = vm_r->arg_pool_start + ia->arg_start,
-                    .arg_anzahl = ia->arg_anzahl,
-                    .panik_routine = ia->panik_routine,
-                };
-
-                if (ia->op == SPF_IR_OP_SPRUNG)
-                {
-                    bef.a = ia->block_dann; // Wird in Pass B auf PC gepatcht
-                }
-                else if (ia->op == SPF_IR_OP_VERZWEIGUNG)
-                {
-                    bef.b = ia->block_dann;        // Dann-Block
-                    bef.imm_ganz = ia->block_sonst; // Sonst-Block
-                }
-                else if (ia->op >= SPF_IR_OP_GLEICH && ia->op <= SPF_IR_OP_GRÖSSER_GLEICH)
-                {
-                    if (ia->op1 >= 0 && (n64)ia->op1 < bis_sf_anzahl(&ir_r->wert_typen))
-                    {
-                        bef.imm_ganz = (g64)bis_sf_wert(&ir_r->wert_typen, (n64)ia->op1);
-                    }
-                    else
-                    {
-                        bef.imm_ganz = (g64)SPF_IR_TYP_G64;
-                    }
-                }
-
-                vm_befehl_anfügen(speicher, prog, bef, ia->ort);
-            }
-        }
-
-        vm_r->register_anzahl = ir_r->nächste_wert_id + max_parallel_kopien;
-        vm_r->code_anzahl = (g32)bis_sf_anzahl(&prog->befehle) - vm_r->code_start;
-
-        // Pass B: Block-IDs in Sprung-/Verzweigungsbefehlen auf absolute PCs patchen
-        for (g32 pc = vm_r->code_start; pc < vm_r->code_start + vm_r->code_anzahl; ++pc)
-        {
-            SPF_vm_befehl_t* bef = bis_sf_element(&prog->befehle, (n64)pc);
-            if (bef->op == SPF_IR_OP_SPRUNG)
-            {
-                bef->a = block_pc[bef->a];
-            }
-            else if (bef->op == SPF_IR_OP_VERZWEIGUNG)
-            {
-                bef->b = bef->b < 0 ? (-1 - bef->b) : block_pc[bef->b];
-                bef->imm_ganz = bef->imm_ganz < 0 ? (-1 - bef->imm_ganz) : (g64)block_pc[bef->imm_ganz];
-            }
-        }
-
-        if (vm_r->name.daten != NULL && vm_r->name.größe > 0)
-        {
-            bis_tabelle_setzen(speicher, prog->routinen_nach_name, vm_r->name, vm_r);
-        }
-        ir_r->backend_bytes = (n64)vm_r->code_anzahl * (n64)sizeof(SPF_vm_befehl_t);
-        ir_r->backend_ns = bis_bs_zeit_ns(NULL) - anfang_ns;
+        vm_routine_übersetzen(speicher, prog, bis_sf_element(&modul->routinen, i));
     }
 
     return prog;
+}
+
+// Schreibt die Bytes eines Textes und seinen Verbund { daten; länge } in den Speicher des Laufs
+static void
+vm_text_ablegen(n8* mem, n64 ziel, n64 verbund, BIS_text_t text)
+{
+    if (text.größe > 0)
+    {
+        memcpy(mem + ziel, text.daten, (size_t)text.größe);
+    }
+    n64 werte[2] = { vm_adresse(mem, ziel), text.größe > 0 ? (n64)text.größe : 0 };
+    memcpy(mem + verbund, werte, sizeof(werte));
+}
+
+w32
+spf_vm_nachreichen(
+    BIS_speicher_t* speicher, const SPF_vm_ebene_t* ebene, SPF_diagnostik_t* diagnostik, BIS_text_t* fehler)
+{
+    const vm_rückruf_kontext_t* k = ebene->kontext;
+    SPF_vm_programm_t* prog = k->prog;
+    SPF_ir_modul_t* modul = prog->modul;
+    if (!spf_ir_routinen_prüfen(speicher, modul, bis_sf_anzahl(&prog->routinen), diagnostik))
+    {
+        *fehler = bis_text("Der Aufruf ergibt keinen gültigen Zwischencode");
+        return false;
+    }
+
+    // Erst rechnen, ob alles passt, dann in derselben Reihenfolge belegen
+    n64 platz = prog->nachreichen_frei;
+    for (w32 belegen = false; ; belegen = true)
+    {
+        n64 v = prog->nachreichen_frei;
+        for (n64 i = bis_sf_anzahl(&prog->global_versätze); i < bis_sf_anzahl(&modul->globale); ++i)
+        {
+            const SPF_ir_global_t* g = bis_sf_element(&modul->globale, i);
+            v = vm_ausrichten(v, g->ausrichtung > 0 ? (n64)g->ausrichtung : 8);
+            if (belegen)
+            {
+                bis_sf_hinzufügen(speicher, &prog->global_versätze, v);
+            }
+            v += g->byte_größe > 0 ? (n64)g->byte_größe : 8;
+        }
+        for (n64 i = bis_sf_anzahl(&prog->vtable_versätze); i < bis_sf_anzahl(&modul->vtables); ++i)
+        {
+            const SPF_ir_vtable_t* vt = bis_sf_element(&modul->vtables, i);
+            v = vm_ausrichten(v, 8);
+            if (belegen)
+            {
+                bis_sf_hinzufügen(speicher, &prog->vtable_versätze, v);
+                for (n64 m = 0; m < bis_sf_anzahl(&vt->methoden_ids); ++m)
+                {
+                    g64 id = (g64)bis_sf_wert(&vt->methoden_ids, m);
+                    memcpy(k->mem + v + m * 8, &id, sizeof(id));
+                }
+            }
+            v += 8 * (bis_sf_anzahl(&vt->methoden_ids) + 1);
+        }
+        for (n64 i = bis_sf_anzahl(&prog->texte); i < bis_sf_anzahl(&modul->texte); ++i)
+        {
+            BIS_text_t text = bis_sf_wert(&modul->texte, i);
+            // `KONST_TEXT` rechnet in Schritten von 16 Bytes ab `text_verbunde`
+            v = prog->text_verbunde + vm_ausrichten(v - prog->text_verbunde, 16);
+            if (belegen)
+            {
+                bis_sf_hinzufügen(speicher, &prog->texte, text);
+                bis_sf_hinzufügen(speicher, &prog->text_versätze, v + 16);
+                bis_sf_hinzufügen(speicher, &prog->text_plätze, (g64)((v - prog->text_verbunde) / 16));
+                vm_text_ablegen(k->mem, v + 16, v, text);
+            }
+            v += 16 + (n64)text.größe + 1;
+        }
+        platz = v;
+        if (belegen)
+        {
+            break;
+        }
+        if (platz > prog->nachreichen_ende)
+        {
+            *fehler = bis_text("Der Platz für weitere Aufrufe ist verbraucht; ein neuer Lauf hat wieder welchen");
+            return false;
+        }
+    }
+    prog->nachreichen_frei = platz;
+
+    for (n64 i = bis_sf_anzahl(&prog->bibliotheken); i < bis_sf_anzahl(&modul->bibliotheken); ++i)
+    {
+        bis_sf_hinzufügen(speicher, &prog->bibliotheken, bis_sf_wert(&modul->bibliotheken, i));
+    }
+    for (n64 i = bis_sf_anzahl(&prog->routinen); i < bis_sf_anzahl(&modul->routinen); ++i)
+    {
+        vm_routine_übersetzen(speicher, prog, bis_sf_element(&modul->routinen, i));
+    }
+    return true;
 }
 
 static SPF_backend_stelle_t
@@ -1153,34 +1285,10 @@ spf_vm_fehler_ausgeben(BIS_text_t text, SPF_backend_stelle_t stelle, FILE* ausga
     }
 }
 
-typedef struct SPF_vm_lauf_t SPF_vm_lauf_t;
-typedef struct SPF_vm_faden_t SPF_vm_faden_t;
-
 // --- Callbacks: C ruft SSS (k/ffi.md 5.5) ---
 // Vor jedem fremden Aufruf merkt sich der Faden, ab wo der Interpreter erneut betreten werden darf: hinter dem
 // Registerstapel und dem Rahmenstapel des Aufrufers, mit der umgebung des Aufrufers. Ein Callback aus einem Faden
 // ohne diesen Kontext (ein fremder Faden) beendet das Programm.
-typedef struct vm_rückruf_kontext_t vm_rückruf_kontext_t;
-struct vm_rückruf_kontext_t
-{
-    BIS_speicher_t* speicher;
-    SPF_vm_programm_t* prog;
-    n8* mem;
-    n64 mem_größe;
-    n64* sp_zgr;
-    SPF_vm_wert_t* reg_stapel;      // erster freier Platz
-    SPF_vm_rahmen_t* rahmen_stapel; // erster freier Rahmen
-    g32 reg_kapazität;              // freie Plätze ab reg_stapel
-    g32 rahmen_kapazität;           // freie Rahmen ab rahmen_stapel
-    n64 max_schritte;
-    n64* schritte_zgr;
-    SPF_backend_optionen_t* opt;
-    SPF_vm_faden_t* faden;
-    SPF_vm_bereiche_t* bereiche;
-    n64 umgebung_adr;
-    vm_rückruf_kontext_t* vorheriger;
-};
-
 static _Thread_local vm_rückruf_kontext_t* vm_rückruf_kontext = NULL;
 
 static void vm_faden_im_fremden(SPF_vm_faden_t* faden, g32 wert);
@@ -1282,7 +1390,7 @@ vm_rückruf_innen(void* prog_v, g32 routine_id, SPF_fremd_rückruf_args_t* a)
     {
         vm_rückruf_stehenbleiben(k->faden);
     }
-    if (!erg.erfolgreich)
+    if (!erg.erfolgreich && (k->opt->inspektion == NULL || !k->opt->inspektion->verschachtelt))
     {
         vm_rückruf_beenden(erg.fehler_text, erg.fehler_stelle, k->opt->ausgabe);
     }
@@ -2071,6 +2179,7 @@ vm_routine_ausführen_kern(
     SPF_vm_rennen_t* rennen = faden != NULL ? faden->lauf->rennen : NULL;
     SPF_vm_inspektion_t* inspektion = opt->inspektion;
     SPF_vm_ebene_t ebene;
+    vm_rückruf_kontext_t kontext_ebene;
     SPF_backend_optionen_t opt_ebene;
     if (inspektion != NULL)
     {
@@ -2082,6 +2191,14 @@ vm_routine_ausführen_kern(
             .mem = mem,
             .reg_stapel = reg_stapel,
             .rahmen_stapel = rahmen_stapel,
+            .kontext = &kontext_ebene,
+        };
+        kontext_ebene = (vm_rückruf_kontext_t){
+            .speicher = speicher, .prog = prog, .mem = mem, .mem_größe = mem_größe, .sp_zgr = sp_zgr,
+            .reg_stapel = reg_stapel, .rahmen_stapel = rahmen_stapel,
+            .reg_kapazität = reg_kapazität, .rahmen_kapazität = rahmen_kapazität,
+            .max_schritte = max_schritte, .schritte_zgr = schritte_zgr, .opt = &opt_ebene, .faden = faden,
+            .bereiche = bereiche, .umgebung_adr = standard_umgebung_adr,
         };
         opt_ebene = *opt; // Callbacks von hier aus sehen diese Ebene
         opt_ebene.ebene = &ebene;
@@ -3212,6 +3329,59 @@ ende:
     return erg;
 }
 
+SPF_backend_ergebnis_t
+spf_vm_ebene_rufen(BIS_speicher_t* speicher, const SPF_vm_ebene_t* ebene, const SPF_vm_ruf_t* ruf)
+{
+    const vm_rückruf_kontext_t* k = ebene->kontext;
+    const SPF_vm_rahmen_t* oben = &ebene->rahmen_stapel[ebene->tiefe];
+    const SPF_vm_routine_t* r = bis_sf_element(&k->prog->routinen, (n64)oben->routine_id);
+    g32 register_belegt = oben->reg_basis + r->register_anzahl;
+    g32 rahmen_belegt = ebene->tiefe + 1;
+    if (rahmen_belegt >= k->rahmen_kapazität)
+    {
+        return (SPF_backend_ergebnis_t){
+            .fehler_text = bis_text("VM: Maximale Aufruftiefe (Stack-Overflow) überschritten") };
+    }
+
+    SPF_backend_optionen_t opt = *k->opt;
+    opt.ergebnis_bytes = ruf->ergebnis_bytes;
+    opt.inspektion = ruf->zuschauer;
+    opt.ebene = (SPF_vm_ebene_t*)ebene;
+    opt.werkbank = NULL;
+    opt.fremd = opt.fremd != NULL ? opt.fremd : ruf->fremd;
+
+    SPF_vm_wert_t* werte = (SPF_vm_wert_t*)speicher->Anfordern(
+        speicher, ((g64)ruf->argument_anzahl + 1) * (g64)sizeof(SPF_vm_wert_t));
+    memset(werte, 0, ((size_t)ruf->argument_anzahl + 1) * sizeof(SPF_vm_wert_t));
+    for (g32 i = 0; i < ruf->argument_anzahl; ++i)
+    {
+        werte[i].n = ruf->argumente[i];
+    }
+
+    // Der Faden steht vielleicht mitten in einem mehrteiligen `#ausgabe`, oder ein anderer, der auch steht
+    w32 ausgabe_vorher = false;
+    if (k->faden != NULL)
+    {
+        ausgabe_vorher = k->faden->ausgabe_gesperrt;
+        k->faden->ausgabe_gesperrt = true;
+        k->faden->ausgabe_geliehen = true;
+    }
+    n64 sp_vorher = *k->sp_zgr;
+    n64 schritte = 0;
+    SPF_backend_ergebnis_t erg = vm_routine_ausführen_kern(
+        speicher, k->prog, ruf->routine_id, k->mem, k->mem_größe, k->sp_zgr, ruf->umgebung_adr,
+        k->reg_stapel + register_belegt, k->rahmen_stapel + rahmen_belegt, SPF_VM_OHNE_SCHRITTGRENZE, &schritte,
+        &opt, k->faden, k->bereiche, werte, ruf->argument_anzahl,
+        k->reg_kapazität - register_belegt, k->rahmen_kapazität - rahmen_belegt, NULL);
+    *k->sp_zgr = sp_vorher;
+    if (k->faden != NULL)
+    {
+        k->faden->ausgabe_gesperrt = ausgabe_vorher;
+        k->faden->ausgabe_geliehen = false;
+    }
+    return erg;
+}
+
 // Beginnt den Lauf in `halt` oder setzt ihn fort, wenn er wartet
 static SPF_backend_ergebnis_t
 vm_halt_ausführen(SPF_vm_halt_t* halt)
@@ -3301,6 +3471,10 @@ spf_vm_ausführen(
         }
     }
     mem_größe += text_bereich;
+    n64 nachreichen = optionen.inspektion != NULL ? SPF_VM_NACHREICHEN_GRÖSSE : 0;
+    prog->nachreichen_frei = prog->globale_bytes + text_bereich;
+    prog->nachreichen_ende = prog->nachreichen_frei + nachreichen;
+    mem_größe += nachreichen;
 
     SPF_vm_lauf_t* lauf = NULL;
     n8* mem = NULL;
@@ -3335,18 +3509,8 @@ spf_vm_ausführen(
 
     for (n64 i = 0; i < bis_sf_anzahl(&prog->text_versätze); ++i)
     {
-        n64 ziel = bis_sf_wert(&prog->text_versätze, i);
-        BIS_text_t t = bis_sf_wert(&prog->texte, i);
-        if (t.größe > 0 && ziel + (n64)t.größe < mem_größe)
-        {
-            memcpy(mem + ziel, t.daten, (size_t)t.größe);
-        }
-        n64 verbund = prog->text_verbunde + i * 16;
-        if (verbund + 16 <= mem_größe)
-        {
-            n64 werte[2] = { vm_adresse(mem, ziel), t.größe > 0 ? (n64)t.größe : 0 };
-            memcpy(mem + verbund, werte, sizeof(werte));
-        }
+        vm_text_ablegen(
+            mem, bis_sf_wert(&prog->text_versätze, i), prog->text_verbunde + i * 16, bis_sf_wert(&prog->texte, i));
     }
 
     SPF_vm_wert_t* reg_stapel = (SPF_vm_wert_t*)speicher->Anfordern(
@@ -3354,8 +3518,8 @@ spf_vm_ausführen(
     SPF_vm_rahmen_t* rahmen_stapel = (SPF_vm_rahmen_t*)speicher->Anfordern(
         speicher, (g64)SPF_VM_MAX_AUFRUF_TIEFE * (g64)sizeof(SPF_vm_rahmen_t));
 
-    // Der Textbereich liegt zwischen den globalen Daten und dem Stapel
-    n64 sp = prog->globale_bytes + text_bereich;
+    // Der Textbereich und der Platz für Nachgereichtes liegen zwischen den globalen Daten und dem Stapel
+    n64 sp = prog->nachreichen_ende;
     n64 umg_größe = prog->umgebung_größe > 0 ? (n64)prog->umgebung_größe : 64;
     n64 standard_umg_adr = vm_ausrichten(sp, 8);
     sp = vm_ausrichten(standard_umg_adr + umg_größe, 16);

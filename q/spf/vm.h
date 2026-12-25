@@ -68,6 +68,10 @@ struct SPF_vm_programm_t
     BIS_SegmentFeld(n64) vtable_versätze;
     BIS_SegmentFeld(n64) text_versätze;
     n64 text_verbunde; // je Text im Pool ein Verbund { daten; länge } ab diesem Versatz
+    // Je Text im Pool die Nummer seines Verbunds ab dort. Nur nachgereichte haben eine andere als im Pool
+    BIS_SegmentFeld(g64) text_plätze;
+    n64 nachreichen_frei; // Bereich für `spf_vm_nachreichen` im Speicher des Laufs
+    n64 nachreichen_ende;
     BIS_SegmentFeld(SPF_vm_vtable_init_t) vtable_einträge;
     BIS_SegmentFeld(BIS_text_t) texte;
     n64 globale_bytes;
@@ -92,6 +96,29 @@ SPF_backend_ergebnis_t spf_vm_ausführen(
 
 // Setzt einen angehaltenen Lauf fort; `wert` ist das Ergebnis des fremden Aufrufs, der ihn angehalten hat
 SPF_backend_ergebnis_t spf_vm_fortsetzen(SPF_vm_halt_t* halt, n64 wert);
+
+// Was im IR-Modul seit dem Übersetzen dazugekommen ist (Routinen, Texte, Globale, VTables), auch dem laufenden
+// Programm geben. Nur, solange es an `ebene` für den Zuschauer steht. Nach `unwahr` nicht noch einmal versuchen:
+// das Modul passt dann nicht mehr zum Programm
+struct SPF_vm_ebene_t;
+w32 spf_vm_nachreichen(
+    BIS_speicher_t* speicher, const struct SPF_vm_ebene_t* ebene, SPF_diagnostik_t* diagnostik, BIS_text_t* fehler);
+
+typedef struct SPF_vm_ruf_t
+{
+    g32 routine_id;
+    const n64* argumente;
+    g32 argument_anzahl;
+    n64 umgebung_adr;
+    n64 ergebnis_bytes;              // wie in SPF_backend_optionen_t
+    SPF_vm_inspektion_t* zuschauer;  // mit `verschachtelt`
+    struct SPF_fremd_t* fremd;       // falls dem Lauf selbst keiner erlaubt ist, weil er keinen erreicht
+} SPF_vm_ruf_t;
+
+// Führt eine Routine im angehaltenen Programm aus, über dem Aufrufstapel von `ebene`; danach steht es wie zuvor.
+// Das Ergebnis liegt in `speicher`
+SPF_backend_ergebnis_t spf_vm_ebene_rufen(
+    BIS_speicher_t* speicher, const struct SPF_vm_ebene_t* ebene, const SPF_vm_ruf_t* ruf);
 
 void spf_vm_fehler_ausgeben(BIS_text_t text, SPF_backend_stelle_t stelle, FILE* ausgabe);
 

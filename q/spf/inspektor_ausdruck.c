@@ -1,14 +1,16 @@
 // Ausdrücke am angehaltenen Programm: Variablen, Felder, `[i]`, `*z`, `&x`, Rechnen und Vergleichen; eingebunden von
-// inspektor.c. Es wird nur gelesen und nichts vom Programm ausgeführt, also auch keine Routine gerufen.
+// inspektor.c. Das alles liest nur; Aufrufe von Routinen führt das Programm aus (inspektor_aufruf.c).
 
 typedef struct INS_rechner_t
 {
     SPF_inspektor_t* i;
     g32 rahmen;
     BIS_text_t fehler;
+    w32 mit_aufruf; // der Ausdruck hat eine Routine gerufen
 } INS_rechner_t;
 
 static w32 ins_rechnen(INS_rechner_t* c, const SYN_knoten_t* k, INS_wert_t* erg);
+static w32 ins_aufruf_auswerten(INS_rechner_t* c, const SYN_knoten_t* k, INS_wert_t* erg);
 
 static BIS_text_t
 ins_verbinden(SPF_inspektor_t* i, const char* davor, BIS_text_t mitte, const char* danach)
@@ -43,6 +45,7 @@ ins_rechenwert_schreiben(BIS_json_schreiber_t* z, const INS_wert_t* w)
             ins_text_schreiben(z, w->text.daten, n, w->text.größe);
         } break;
         case INS_WERT_ZEIGER:  ins_format(z, "0x%llx", (unsigned long long)w->adresse); break;
+        case INS_WERT_NICHTS:  bis_json_schreiber_cstr(z, "nichts"); break;
         case INS_WERT_STELLE:  break; // schreibt ins_wert_felder_schreiben
     }
 }
@@ -96,6 +99,7 @@ ins_laden(INS_rechner_t* c, INS_wert_t* w)
             w->adresse = roh[0];
             w->datentyp = dt->zeiger.basis;
             w->art = INS_WERT_ZEIGER;
+            w->flüchtig = false;
             break;
         case SPF_DATENTYP_ART_TEXT:
         {
@@ -150,6 +154,7 @@ ins_ziel_verfolgen(INS_rechner_t* c, INS_wert_t* w)
             n64 paar[2] = {0};
             w->datentyp = ins_lesen(w->adresse, paar, 16) ? ins_dyn_typ(c->i->ebene, paar[1]) : NULL;
             w->adresse = paar[0];
+            w->flüchtig = false;
             if (w->datentyp == NULL)
             {
                 return ins_scheitern(c, "Welcher Typ hinter `*dyn` steckt, ist unbekannt", (BIS_text_t){0}, "");
@@ -323,6 +328,7 @@ ins_index_auswerten(INS_rechner_t* c, const SYN_knoten_t* k, INS_wert_t* erg)
             {
                 erg->datentyp = sem_datentyp_voll(wert->datentyp);
                 erg->adresse = basis + (n64)wert->versatz;
+                erg->flüchtig = false;
                 return true;
             }
         }
@@ -367,6 +373,7 @@ ins_index_auswerten(INS_rechner_t* c, const SYN_knoten_t* k, INS_wert_t* erg)
         return ins_scheitern(c, "Der Index liegt außerhalb", (BIS_text_t){0}, "");
     }
     g64 stelle = s.art == INS_SAMMLUNG_RING ? (s.anfang + index.ganz) % s.kapazität : index.ganz;
+    erg->flüchtig = erg->flüchtig && daten == erg->adresse;
     erg->art = INS_WERT_STELLE;
     erg->datentyp = element;
     erg->adresse = daten + (n64)(stelle * element->größe);
@@ -383,7 +390,7 @@ ins_unär_auswerten(INS_rechner_t* c, const SYN_knoten_t* k, INS_wert_t* erg)
     }
     if (op == AST_AUSDRUCK_UNÄR_ADRESSE)
     {
-        if (erg->art != INS_WERT_STELLE)
+        if (erg->art != INS_WERT_STELLE || erg->flüchtig)
         {
             return ins_scheitern(c, "Dieser Wert hat keine Adresse", (BIS_text_t){0}, "");
         }
@@ -598,8 +605,7 @@ ins_rechnen(INS_rechner_t* c, const SYN_knoten_t* k, INS_wert_t* erg)
         case AST_KNOTEN_AUSDRUCK_INDEX:       return ins_index_auswerten(c, k, erg);
         case AST_KNOTEN_AUSDRUCK_UNÄR:        return ins_unär_auswerten(c, k, erg);
         case AST_KNOTEN_AUSDRUCK_BINÄR:       return ins_binär_auswerten(c, k, erg);
-        case AST_KNOTEN_AUSDRUCK_AUFRUF:
-            return ins_scheitern(c, "Routinen ruft der Inspektor nicht auf", (BIS_text_t){0}, "");
+        case AST_KNOTEN_AUSDRUCK_AUFRUF:      return ins_aufruf_auswerten(c, k, erg);
         default:
             return ins_scheitern(c, "Solche Ausdrücke wertet der Inspektor nicht aus", (BIS_text_t){0}, "");
     }
@@ -619,7 +625,27 @@ ins_erste_meldung(SPF_diagnostik_t diagnostik)
     return (BIS_text_t){0};
 }
 
-// Ergebnis und Fehlertext gelten, bis der Speicher `kurz` zurückgesetzt wird
+// NULL mit Fehlertext, wenn `text` kein vollständiger Ausdruck ist
+static SYN_knoten_t*
+ins_ausdruck_einlesen(SPF_schöpfer_t* schöpfer, BIS_speicher_t* speicher, BIS_text_t text, BIS_text_t* fehler)
+{
+    BIS_text_t name = bis_text("<Ausdruck>");
+    SPF_lexer_t* lexer = spf_lexer(speicher, name, text);
+    BIS_Feld(SPF_glied_t*) glieder = spf_lexer_starten(schöpfer, lexer, 0);
+    SPF_syntax_t* syntax = spf_syntax(schöpfer, name, glieder);
+    SYN_knoten_t* knoten = spf_diagnostik_hat_fehler(lexer->diagnostik) ? NULL : spf_syn_ausdruck_einlesen(speicher, syntax);
+    if (knoten == NULL || spf_diagnostik_hat_fehler(syntax->diagnostik) || !spf_syn_dateiende(syntax))
+    {
+        BIS_text_t meldung = ins_erste_meldung(lexer->diagnostik);
+        meldung = meldung.größe > 0 ? meldung : ins_erste_meldung(syntax->diagnostik);
+        *fehler = meldung.größe > 0 ? meldung : bis_text("Das ist kein vollständiger Ausdruck");
+        return NULL;
+    }
+    return knoten;
+}
+
+// Ergebnis und Fehlertext gelten, bis der Speicher `kurz` zurückgesetzt wird, das Ergebnis eines Aufrufs so lange
+// wie `stand`
 static w32
 ins_auswerten(SPF_inspektor_t* i, g32 rahmen, BIS_text_t text, INS_wert_t* erg, BIS_text_t* fehler)
 {
@@ -629,20 +655,14 @@ ins_auswerten(SPF_inspektor_t* i, g32 rahmen, BIS_text_t text, INS_wert_t* erg, 
     }
     text = ins_text_kopieren(&i->kurz, text);
     SPF_schöpfer_t schöpfer = spf_schöpfer(&i->kurz, &i->kurz, i->bs);
-    BIS_text_t name = bis_text("<Ausdruck>");
-    SPF_lexer_t* lexer = spf_lexer(&i->kurz, name, text);
-    BIS_Feld(SPF_glied_t*) glieder = spf_lexer_starten(&schöpfer, lexer, 0);
-    SPF_syntax_t* syntax = spf_syntax(&schöpfer, name, glieder);
-    SYN_knoten_t* knoten = spf_diagnostik_hat_fehler(lexer->diagnostik) ? NULL : spf_syn_ausdruck_einlesen(&i->kurz, syntax);
-    if (knoten == NULL || spf_diagnostik_hat_fehler(syntax->diagnostik) || !spf_syn_dateiende(syntax))
+    SYN_knoten_t* knoten = ins_ausdruck_einlesen(&schöpfer, &i->kurz, text, fehler);
+    if (knoten == NULL)
     {
-        BIS_text_t meldung = ins_erste_meldung(lexer->diagnostik);
-        meldung = meldung.größe > 0 ? meldung : ins_erste_meldung(syntax->diagnostik);
-        *fehler = meldung.größe > 0 ? meldung : bis_text("Das ist kein vollständiger Ausdruck");
         return false;
     }
     INS_rechner_t c = { .i = i, .rahmen = rahmen };
     w32 ok = ins_rechnen(&c, knoten, erg);
+    erg->mit_aufruf = c.mit_aufruf;
     *fehler = c.fehler;
     return ok;
 }
@@ -699,7 +719,7 @@ ins_zuweisen(SPF_inspektor_t* i, const INS_wert_t* ziel, INS_wert_t* wert, BIS_t
     SEM_datentyp_t* dt = ziel->datentyp;
     n64 roh = 0;
     w32 passt = false;
-    if (ziel->art != INS_WERT_STELLE || !ins_laden(&c, wert))
+    if (ziel->art != INS_WERT_STELLE || ziel->flüchtig || !ins_laden(&c, wert))
     {
         *fehler = c.fehler.größe > 0 ? c.fehler : *fehler;
         return false;

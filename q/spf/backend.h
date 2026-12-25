@@ -87,6 +87,9 @@ struct SPF_vm_inspektion_t
     // Setzt die VM am Ende des Laufs: Ein aufgegebener Faden ruft hier noch an. Diese Struktur und der Kontext
     // müssen dann für immer bestehen bleiben
     w32 aufgegeben;
+    // Sieht nur einem Aufruf aus `spf_vm_ebene_rufen` zu. Scheitert darin ein Callback aus C, endet nicht das
+    // Programm: C bekommt null, und VorBefehl muss danach abbrechen
+    w32 verschachtelt;
 };
 
 // Für `max_schritte`: keine Grenze (gewöhnlicher Programmlauf)

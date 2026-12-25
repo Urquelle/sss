@@ -71,6 +71,7 @@ struct SPF_bau_ergebnis_t
     w32 x64;            // bei GEPRÜFT: das x64-Backend hat übersetzt
     n64 bytes;          // Codegröße (x64, GEPRÜFT) oder Objektgröße
     void* artefakt;     // nur BEREIT
+    struct SPF_senker_t* senker; // nur BEREIT mit `inspektion`: reicht der Inspektor Aufrufe nach
     BIS_text_t dateiname;
     const char* start;
 };

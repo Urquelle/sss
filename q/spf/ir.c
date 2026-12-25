@@ -878,10 +878,16 @@ spf_ir_modul_prüfen(
         return false;
     }
 
+    return spf_ir_routinen_prüfen(speicher, modul, 0, diagnostik);
+}
+
+w32
+spf_ir_routinen_prüfen(BIS_speicher_t* speicher, SPF_ir_modul_t* modul, n64 ab, SPF_diagnostik_t* diagnostik)
+{
     w32 ok = true;
     n64 routinen_anzahl = bis_sf_anzahl(&modul->routinen);
 
-    for (n64 r_idx = 0; r_idx < routinen_anzahl; ++r_idx)
+    for (n64 r_idx = ab; r_idx < routinen_anzahl; ++r_idx)
     {
         SPF_ir_routine_t* r = bis_sf_element(&modul->routinen, r_idx);
         n64 block_anzahl = bis_sf_anzahl(&r->blöcke);

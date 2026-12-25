@@ -6,6 +6,12 @@ Das Format orientiert sich an [Keep a Changelog](https://keepachangelog.com/de/1
 
 ## [Unveröffentlicht]
 
+### Hinzugefügt
+- **Inspektor: Routinen in Ausdrücken rufen (`sss-c0xj`):** `Summe(korb; 1)`, `lager/Enthält(»Brot«)` oder `Teuerster(korb)/name` gehen unter »Überwachen«, in der Konsole, in Bedingungen, Protokollpunkten und beim Ändern von Werten. Beispiel `d/beispiel_inspektor_aufrufe.sss`.
+  - **Wie im Programm:** Überladungen werden aufgelöst, generische Routinen ausgeprägt, auch wenn das Programm diese Ausprägung nie benutzt. Methoden gehen auch über `*dyn`.
+  - **Der Aufruf läuft wirklich:** Was er ändert, bleibt geändert. Beim Zeigen mit der Maus ruft der Inspektor deshalb nichts.
+  - **Abbruch mit Meldung und Stelle** bei Laufzeitfehler, Haltepunkt im Aufruf, nach fünf Sekunden und wenn er einen anderen Faden bräuchte. Das Programm steht danach, wo es stand; schon Geändertes bleibt, und `final` läuft dann nicht.
+
 ## [0.62.0] - 2026-12-25
 
 ### Hinzugefügt

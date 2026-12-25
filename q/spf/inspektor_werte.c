@@ -16,6 +16,7 @@ typedef enum INS_wert_art_e
     INS_WERT_BOOL,
     INS_WERT_TEXT,       // Bytes im Speicher des Inspektors
     INS_WERT_ZEIGER,     // `&x`: Zeiger auf `datentyp`
+    INS_WERT_NICHTS,     // Aufruf einer Routine ohne Rückgabe
 } INS_wert_art_e;
 
 typedef struct INS_wert_t
@@ -27,6 +28,8 @@ typedef struct INS_wert_t
     w32 vorzeichenlos;
     d64 dezimal;
     BIS_text_t text;
+    w32 flüchtig;   // Ergebnis eines Aufrufs: eine Kopie beim Inspektor, im Programm hat es keine Adresse
+    w32 mit_aufruf; // setzt `ins_auswerten`: Nochmal auswerten hieße nochmal rufen
 } INS_wert_t;
 
 typedef enum INS_sammlung_e

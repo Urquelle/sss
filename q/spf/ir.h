@@ -400,6 +400,10 @@ w32 spf_ir_modul_prüfen(
     SPF_ir_modul_t* modul,
     SPF_diagnostik_t* diagnostik);
 
+// Dasselbe nur für die Routinen ab Nummer `ab`
+w32 spf_ir_routinen_prüfen(
+    BIS_speicher_t* speicher, SPF_ir_modul_t* modul, n64 ab, SPF_diagnostik_t* diagnostik);
+
 // Erste fremde Routine, die von `start_id` (oder der Initialisierung) statisch erreichbar ist, sonst NULL.
 // Der Standard-Speicherwirt zählt mit, sobald erreichbarer Code umgebung/speicherwirt liest.
 // Erste von `start_id` erreichbare Routine, die eine Werkbank benutzt, sonst NULL

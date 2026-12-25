@@ -39,6 +39,7 @@ struct SPF_vm_faden_t
     n64 kontingent; // noch zugeteilte Schritte
     n64 schritte;
     w32 ausgabe_gesperrt; // hält gerade `lauf->ausgabe_sperre` für ein mehrteiliges `#ausgabe`
+    w32 ausgabe_geliehen; // `ausgabe_gesperrt` gilt ohne die Sperre: alle anderen Fäden stehen (spf_vm_ebene_rufen)
     SPF_vm_wert_t* reg_stapel;
     SPF_vm_rahmen_t* rahmen_stapel;
 };
@@ -110,7 +111,7 @@ vm_lauf_ausgabe_sperren(SPF_vm_faden_t* faden)
 static void
 vm_lauf_ausgabe_freigeben(SPF_vm_faden_t* faden)
 {
-    if (faden != NULL && faden->ausgabe_gesperrt)
+    if (faden != NULL && faden->ausgabe_gesperrt && !faden->ausgabe_geliehen)
     {
         faden->ausgabe_gesperrt = false;
         bis_bs_sperre_entsperren(&faden->lauf->ausgabe_sperre);

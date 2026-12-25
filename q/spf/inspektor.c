@@ -4,6 +4,7 @@
 #include "spf/bau.h"
 #include "spf/lexer.h"
 #include "spf/lsp.h"
+#include "spf/senker.h"
 #include "spf/syntax.h"
 #include "spf/vm.h"
 #include "spf/vm_fremd.h"
@@ -103,9 +104,13 @@ struct SPF_inspektor_t
     n8* marken;          // INS_MARKE_* je Befehl
     g32* zeilen;         // Zeile je Befehl, 0: ohne Quellstelle
     n64 befehle;
+    n64 befehle_platz;
+    n64 routinen;        // so viele sind in `marken`
     g32 start_routine;
     w32 ohne_halt; // `noDebug`: nur laufen lassen
     BIS_text_t* pfade;   // vollständiger Pfad je Quelle
+    n64 quellen;
+    n64 quellen_platz;
     BIS_SegmentFeld(INS_haltepunkt_t) haltepunkte;
     g32 nächste_kennung;
 
@@ -117,6 +122,11 @@ struct SPF_inspektor_t
     g32 schritt_tiefe;
     g32 schritt_zeile;
     g32 schritt_quelle;
+
+    // Aufrufe in Ausdrücken (inspektor_aufruf.c)
+    BIS_tabelle_t* aufrufe;      // INS_aufruf_t je Routine, Variablen und Text
+    BIS_text_t aufrufe_gesperrt; // nicht leer: warum in diesem Lauf keine neuen mehr gehen
+    w32 ohne_aufrufe;            // der laufende Ausdruck darf nichts ausführen
 
     // Nur solange das Programm steht
     const SPF_vm_ebene_t* ebene;
@@ -891,37 +901,66 @@ ins_pfad_vervollständigen(SPF_inspektor_t* i, BIS_text_t pfad)
         ? ins_text_kopieren(&i->dauer, bis_text(voll)) : erg;
 }
 
+// Vergrößert `alt` auf `platz` Elemente; der alte Platz bleibt in der Arena liegen
+static void*
+ins_vergrößern(SPF_inspektor_t* i, const void* alt, n64 anzahl, n64 platz, size_t größe)
+{
+    void* erg = i->dauer.Anfordern(&i->dauer, (g64)(platz * größe));
+    memset(erg, 0, (size_t)(platz * größe));
+    if (anzahl > 0)
+    {
+        memcpy(erg, alt, (size_t)(anzahl * größe));
+    }
+    return erg;
+}
+
+// Trägt zu allem, was seit dem letzten Mal im Programm dazugekommen ist, Zeilen, Marken und Pfade ein
 static void
-ins_programm_vermessen(SPF_inspektor_t* i)
+ins_befehle_vermessen(SPF_inspektor_t* i)
 {
     SPF_ir_modul_t* modul = i->prog->modul;
-    i->befehle = bis_sf_anzahl(&i->prog->befehle);
-    const SPF_vm_routine_t* start = bis_tabelle_suchen(i->prog->routinen_nach_name, bis_text((char*)i->bau.start));
-    i->start_routine = start != NULL ? start->id : i->prog->haupt_routine_id;
-    i->marken = (n8*)i->dauer.Anfordern(&i->dauer, (g64)i->befehle + 1);
-    i->zeilen = (g32*)i->dauer.Anfordern(&i->dauer, ((g64)i->befehle + 1) * (g64)sizeof(g32));
-    memset(i->marken, 0, (size_t)i->befehle + 1);
-    for (n64 pc = 0; pc < i->befehle; ++pc)
+    n64 befehle = bis_sf_anzahl(&i->prog->befehle);
+    if (befehle > i->befehle_platz)
+    {
+        i->befehle_platz = befehle + befehle / 2;
+        i->marken = ins_vergrößern(i, i->marken, i->befehle, i->befehle_platz, sizeof(*i->marken));
+        i->zeilen = ins_vergrößern(i, i->zeilen, i->befehle, i->befehle_platz, sizeof(*i->zeilen));
+    }
+    n64 pc = i->befehle;
+    i->befehle = befehle;
+    for (; pc < befehle; ++pc)
     {
         g32 spalte = 0;
         spf_ir_ort_auflösen(modul, *ins_ort(i, (g32)pc), &i->zeilen[pc], &spalte);
     }
-    for (n64 n = 0; n < bis_sf_anzahl(&i->prog->routinen); ++n)
+    for (; i->routinen < bis_sf_anzahl(&i->prog->routinen); ++i->routinen)
     {
-        const SPF_vm_routine_t* r = bis_sf_element(&i->prog->routinen, n);
-        const SPF_ir_routine_t* ir = bis_sf_element(&modul->routinen, n);
-        for (g32 pc = r->code_start; pc < r->code_start + r->code_anzahl; ++pc)
+        const SPF_vm_routine_t* r = bis_sf_element(&i->prog->routinen, i->routinen);
+        const SPF_ir_routine_t* ir = bis_sf_element(&modul->routinen, i->routinen);
+        for (g32 k = r->code_start; k < r->code_start + r->code_anzahl; ++k)
         {
-            i->marken[pc] = ins_ist_anweisung(i, (n64)pc, &ir->ort) ? INS_MARKE_ANWEISUNG : 0;
+            i->marken[k] = ins_ist_anweisung(i, (n64)k, &ir->ort) ? INS_MARKE_ANWEISUNG : 0;
         }
     }
 
     n64 quellen = bis_sf_anzahl(&modul->quellen);
-    i->pfade = (BIS_text_t*)i->dauer.Anfordern(&i->dauer, ((g64)quellen + 1) * (g64)sizeof(BIS_text_t));
-    for (n64 n = 0; n < quellen; ++n)
+    if (quellen > i->quellen_platz)
     {
-        i->pfade[n] = ins_pfad_vervollständigen(i, bis_sf_element(&modul->quellen, n)->name);
+        i->quellen_platz = quellen + quellen / 2 + 8;
+        i->pfade = ins_vergrößern(i, i->pfade, i->quellen, i->quellen_platz, sizeof(*i->pfade));
     }
+    for (; i->quellen < quellen; ++i->quellen)
+    {
+        i->pfade[i->quellen] = ins_pfad_vervollständigen(i, bis_sf_element(&modul->quellen, i->quellen)->name);
+    }
+}
+
+static void
+ins_programm_vermessen(SPF_inspektor_t* i)
+{
+    const SPF_vm_routine_t* start = bis_tabelle_suchen(i->prog->routinen_nach_name, bis_text((char*)i->bau.start));
+    i->start_routine = start != NULL ? start->id : i->prog->haupt_routine_id;
+    ins_befehle_vermessen(i);
 }
 
 // Die erste Zeile ab `zeile`, in der dort eine Anweisung steht; 0: keine
@@ -1051,6 +1090,8 @@ ins_haltepunkte_behandeln(SPF_inspektor_t* i, const BIS_json_wert_t* anfrage, co
     bis_json_schreiber_zeichen(z, ']');
     ins_antwort_ende(i);
 }
+
+#include "spf/inspektor_aufruf.c"
 
 // --- Übersetzen ---
 
@@ -1305,7 +1346,12 @@ ins_auswerten_behandeln(SPF_inspektor_t* i, const BIS_json_wert_t* anfrage, cons
     }
     INS_wert_t wert;
     BIS_text_t fehler = {0};
-    if (!ins_auswerten(i, (g32)rahmen, ausdruck, &wert, &fehler))
+    // Nur mit der Maus auf etwas zu zeigen, darf das Programm nicht verändern
+    i->ohne_aufrufe = bis_text_ist_gleich(
+        bis_json_text_wert(bis_json_objekt_feld(argumente, "context")), bis_text("hover"));
+    w32 gelungen = ins_auswerten(i, (g32)rahmen, ausdruck, &wert, &fehler);
+    i->ohne_aufrufe = false;
+    if (!gelungen)
     {
         ins_ablehnen(i, anfrage, fehler);
         return;
@@ -1313,8 +1359,9 @@ ins_auswerten_behandeln(SPF_inspektor_t* i, const BIS_json_wert_t* anfrage, cons
     BIS_json_schreiber_t* z = ins_antwort_anfang(i, anfrage);
     if (wert.art == INS_WERT_STELLE)
     {
-        ins_wert_felder_schreiben(
-            i, "result", (g32)rahmen, wert.datentyp, wert.adresse, ins_text_kopieren(&i->stand, ausdruck));
+        // Ohne Ausdruck lassen sich die Felder ansehen, aber nicht einzeln neu auswerten oder ändern
+        ins_wert_felder_schreiben(i, "result", (g32)rahmen, wert.datentyp, wert.adresse,
+            wert.mit_aufruf ? (BIS_text_t){0} : ins_text_kopieren(&i->stand, ausdruck));
     }
     else
     {
@@ -1349,8 +1396,10 @@ ins_setzen_behandeln(SPF_inspektor_t* i, const BIS_json_wert_t* anfrage, const B
     INS_wert_t ziel;
     INS_wert_t wert;
     BIS_text_t fehler = bis_text("Dieser Wert lässt sich nicht ändern");
-    if (ziel_ausdruck.größe <= 0 || !ins_auswerten(i, verweis.rahmen, ziel_ausdruck, &ziel, &fehler) ||
+    // Erst der Wert: Ein Aufruf darin kann das Ziel verschieben
+    if (ziel_ausdruck.größe <= 0 ||
         !ins_auswerten(i, verweis.rahmen, bis_json_text_wert(bis_json_objekt_feld(argumente, "value")), &wert, &fehler) ||
+        !ins_auswerten(i, verweis.rahmen, ziel_ausdruck, &ziel, &fehler) ||
         !ins_zuweisen(i, &ziel, &wert, &fehler))
     {
         ins_ablehnen(i, anfrage, fehler);

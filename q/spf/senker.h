@@ -195,4 +195,16 @@ SPF_ir_routine_t* spf_senker_ausdruck_routine_hinzufügen(
     BIS_text_t routine_name,
     SYN_knoten_t* ausdruck);
 
+// Für den Inspektor: senkt `ausdruck` nach dem Übersetzen als eigene Routine, samt allem, was die Semantik dafür
+// neu ausgeprägt hat. Die Routine nimmt je Variable in `variablen` deren Adresse und liefert die Adresse des
+// Ergebnisses (nichts bei `Einheit`). `vorher_id`: diese Routine muss einmal davor laufen, sonst UNGÜLTIG.
+// Schon übersetzte Routinen bleiben unverändert
+SPF_ir_routine_t* spf_senker_ausdruck_nachreichen(
+    SPF_senker_t* senker,
+    BIS_text_t routine_name,
+    SYN_knoten_t* ausdruck,
+    SEM_symbol_t* const* variablen,
+    g32 variablen_anzahl,
+    g32* vorher_id);
+
 #endif

@@ -6399,6 +6399,10 @@ senker_c_hüllen_senken(SPF_senker_t* s)
     {
         SPF_senker_c_hülle_t h = *(SPF_senker_c_hülle_t*)bis_sf_element(&s->c_hüllen, i);
         SPF_ir_routine_t* r = bis_sf_element(&s->modul->routinen, (n64)h.routine_id);
+        if (bis_sf_anzahl(&r->blöcke) > 0)
+        {
+            continue; // aus einem früheren Durchgang
+        }
         s->aktuelle_routine = r;
         s->aktueller_block = spf_ir_block_hinzufügen(s->speicher, r, bis_text("einstieg"))->id;
         s->ort = (SPF_stelle_t){0};
@@ -9210,6 +9214,24 @@ senker_datei_abschließen(SPF_senker_t* s, SEM_t* datei, SPF_ir_routine_t* init_
     *init_block_id = s->aktueller_block;
 }
 
+// Gibt den Routinen ab Nummer `ab`, die nur eine Signatur haben, einen leeren Rumpf und ordnet ihre `alloka`
+static void
+senker_routinen_abschließen(SPF_senker_t* s, n64 ab)
+{
+    for (n64 i = ab; i < bis_sf_anzahl(&s->modul->routinen); ++i)
+    {
+        SPF_ir_routine_t* r = bis_sf_element(&s->modul->routinen, i);
+        if (bis_sf_anzahl(&r->blöcke) == 0 && !r->ist_fremd)
+        {
+            SPF_ir_block_t* b = spf_ir_block_hinzufügen(s->speicher, r, bis_text("einstieg"));
+            s->aktuelle_routine = r;
+            s->aktueller_block = b->id;
+            senker_emit_rückgabe(s, SPF_IR_WERT_UNGÜLTIG);
+        }
+        senker_schleifen_allokas_hochziehen(s, r);
+    }
+}
+
 SPF_ir_modul_t*
 spf_senker_ausführen(SPF_senker_t* senker)
 {
@@ -9307,24 +9329,7 @@ spf_senker_ausführen(SPF_senker_t* senker)
     senker_c_hüllen_senken(senker);
     senker_hlsl_übersetzen(senker);
 
-    // Sicherstellen, dass jede deklarierte Signatur-Routine mindestens einen Block besitzt
-    n64 r_anz = bis_sf_anzahl(&senker->modul->routinen);
-    for (n64 i = 0; i < r_anz; ++i)
-    {
-        SPF_ir_routine_t* r = bis_sf_element(&senker->modul->routinen, i);
-        if (bis_sf_anzahl(&r->blöcke) == 0 && !r->ist_fremd)
-        {
-            SPF_ir_block_t* b = spf_ir_block_hinzufügen(senker->speicher, r, bis_text("einstieg"));
-            senker->aktuelle_routine = r;
-            senker->aktueller_block = b->id;
-            senker_emit_rückgabe(senker, SPF_IR_WERT_UNGÜLTIG);
-        }
-    }
-
-    for (n64 i = 0; i < bis_sf_anzahl(&senker->modul->routinen); ++i)
-    {
-        senker_schleifen_allokas_hochziehen(senker, bis_sf_element(&senker->modul->routinen, i));
-    }
+    senker_routinen_abschließen(senker, 0);
 
     if (spf_schöpfer_hat_empfänger(senker->schöpfer))
     {
@@ -9403,5 +9408,98 @@ spf_senker_ausdruck_routine_hinzufügen(
         senker_schleifen_allokas_hochziehen(senker, bis_sf_element(&senker->modul->routinen, (n64)h->routine_id));
     }
 
+    return r;
+}
+
+SPF_ir_routine_t*
+spf_senker_ausdruck_nachreichen(
+    SPF_senker_t* s,
+    BIS_text_t routine_name,
+    SYN_knoten_t* ausdruck,
+    SEM_symbol_t* const* variablen,
+    g32 variablen_anzahl,
+    g32* vorher_id)
+{
+    n64 vorher = bis_sf_anzahl(&s->modul->routinen);
+    *vorher_id = SPF_IR_ROUTINE_UNGÜLTIG;
+    senker_impls_und_generiks_registrieren(s);
+    senker_impls_und_generiks_senken(s);
+
+    g64 größe = senker_ist_größenlos(ausdruck->datentyp) ? 0 : senker_datentyp_größe(ausdruck->datentyp);
+    SPF_ir_routine_t* r = spf_ir_routine_hinzufügen(
+        s->speicher, s->modul, routine_name, größe > 0 ? SPF_IR_TYP_ZEIGER : SPF_IR_TYP_EINHEIT);
+    s->aktuelle_routine = r;
+    s->aktuelle_routine_dt = NULL;
+    s->aktueller_block = spf_ir_block_hinzufügen(s->speicher, r, bis_text("einstieg"))->id;
+    bis_sf_leeren(&s->lokale_symbole);
+    bis_sf_leeren(&s->schleifen);
+    bis_sf_leeren(&s->weichen);
+    bis_sf_leeren(&s->final_stapel);
+    bis_sf_leeren(&s->markierungen);
+    s->final_aktiv = false;
+    senker_routine_beginnen(s, ausdruck);
+    for (g32 i = 0; i < variablen_anzahl; ++i)
+    {
+        SPF_ir_anweisung_t parameter = {
+            .op = SPF_IR_OP_PARAMETER,
+            .typ = SPF_IR_TYP_ZEIGER,
+            .op1 = SPF_IR_WERT_UNGÜLTIG,
+            .op2 = SPF_IR_WERT_UNGÜLTIG,
+            .ganz_wert = i,
+        };
+        bis_sf_hinzufügen(s->speicher, &r->parameter_typen, SPF_IR_TYP_ZEIGER);
+        bis_sf_hinzufügen(s->speicher, &r->parameter_namen, variablen[i]->name);
+        bis_sf_hinzufügen(s->speicher, &r->parameter_nische, false);
+        SPF_senker_symbol_eintrag_t eintrag = {
+            .symbol = variablen[i],
+            .name = variablen[i]->name,
+            .wert_id = senker_emit(s, parameter, true),
+            .global_id = -1,
+            .routine_id = SPF_IR_ROUTINE_UNGÜLTIG,
+            .datentyp = variablen[i]->datentyp,
+        };
+        bis_sf_hinzufügen(s->speicher, &s->lokale_symbole, eintrag);
+    }
+    g32 ziel = SPF_IR_WERT_UNGÜLTIG;
+    if (größe > 0)
+    {
+        ziel = senker_emit_alloka(s, größe);
+        senker_ausdruck_in_ziel_senken(s, ausdruck, ziel, ausdruck->datentyp);
+    }
+    else
+    {
+        senker_ausdruck_senken(s, ausdruck);
+    }
+    if (!senker_block_abgeschlossen(s))
+    {
+        senker_emit_rückgabe(s, ziel);
+    }
+
+    senker_ausgabe_helfer_senken(s);
+    if (s->selbst_gefüllt < bis_sf_anzahl(&s->selbst))
+    {
+        // `__selbst_init` ist schon gelaufen: neue Tabellen füllt eine eigene Routine
+        s->selbst_init_id = senker_selbst_routine(s, "__selbst_nachgereicht")->id;
+        senker_emit_rückgabe(s, SPF_IR_WERT_UNGÜLTIG);
+        senker_selbst_abschließen(s);
+        *vorher_id = s->selbst_init_id;
+    }
+    senker_c_hüllen_senken(s);
+    if (spf_diagnostik_hat_fehler(*s->diagnostik))
+    {
+        // Die Routinen sind schon eingetragen; mit einem Rumpf, der scheitert, bleibt das Modul gültig
+        for (n64 i = vorher; i < bis_sf_anzahl(&s->modul->routinen); ++i)
+        {
+            SPF_ir_routine_t* neu = bis_sf_element(&s->modul->routinen, i);
+            bis_sf_leeren(&neu->blöcke);
+            s->aktuelle_routine = neu;
+            s->aktueller_block = spf_ir_block_hinzufügen(s->speicher, neu, bis_text("einstieg"))->id;
+            s->ort = (SPF_stelle_t){0};
+            senker_emit_panik(s, "Diese Routine ließ sich nicht übersetzen");
+        }
+        *vorher_id = SPF_IR_ROUTINE_UNGÜLTIG;
+        r = NULL;
+    }
+    senker_routinen_abschließen(s, vorher);
     return r;
 }

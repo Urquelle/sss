@@ -33,6 +33,7 @@ struct SPF_inspektor_vorgabe_t
     const char* programm;  // NULL: nennt `launch`
     w32 ohne_fremd;        // nie fremden Code ausführen
     g32 sicherheits_modus; // SPF_sicherheits_modus_e, wenn `launch` keinen nennt
+    n64 aufruf_ns;         // so lange darf ein Aufruf in einem Ausdruck laufen; 0: fünf Sekunden
 };
 
 // Bedient die Leitung bis zu `disconnect` oder bis sie zu ist; liefert den Rückgabewert des Prozesses

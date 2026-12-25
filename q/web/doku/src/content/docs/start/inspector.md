@@ -75,7 +75,28 @@ Watch expressions, hover, conditions and log messages accept:
   `Tabelle`), `*p` and `&x`
 - arithmetic, comparisons, `∧`, `∨`, `¬`, and `x == /Case` for variants
 
-They cannot call routines.
+- calls of routines and methods: `Summe(korb; 10)`, `lager/Enthält(»Brot«)`, `Teuerster(korb)/name`
+
+### Calling routines
+
+A call works as it would in the program at that point: overloads are resolved, and generic routines
+are instantiated even if the program never uses that instantiation. The call really runs. Whatever
+it changes stays changed, and its output appears in the debug console. Hovering therefore never
+calls anything.
+
+The call is aborted with a message, and the program stays where it stopped, if:
+
+- a run-time error occurs in it
+- it reaches a breakpoint. Log messages inside the call are skipped.
+- it runs for longer than five seconds. Time spent inside foreign code cannot be interrupted.
+- it starts a thread or waits for one, since all threads are stopped
+
+An aborted call does not undo what it already did, and its `final` blocks do not run. For example, a
+lock it took stays locked.
+
+The result is a copy: `&Summe(korb; 10)` is rejected. Memory the result owns, such as that of a
+returned `Liste`, is not freed and shows up in the leak report at the end. Of several return values
+you see the first.
 
 ## Threads and foreign code
 

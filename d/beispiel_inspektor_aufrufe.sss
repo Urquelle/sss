@@ -1,0 +1,101 @@
+## Routinen aus dem Inspektor rufen (sss-c0xj)
+##   In VS Code: Haltepunkt neben eine Zeilennummer setzen, F5 drücken, Ausdrücke unter »Überwachen« oder in der
+##   Konsole eingeben. Ohne Editor läuft das Programm einfach durch: `e/sss d/beispiel_inspektor_aufrufe.sss`
+##
+## Haltepunkt am Ende von `Ausführen`, dann zum Beispiel:
+##   warenkorb/Länge()                     Methode eines Zeigers auf `Warenkorb`
+##   Summe(warenkorb/posten/Sicht()[1..3])  Routine mit einem Teil der Liste
+##   Beschreibe(3)  Beschreibe(1,5)        die passende Überladung
+##   Größeres(»Birne«; »Apfel«)            generisch, auch wenn das Programm diese Ausprägung nie benutzt
+##   Teuerster(warenkorb)/name             mit dem Ergebnis weiterrechnen
+##   warenkorb/Lege(»Tee«; 7)              ändert das Programm wirklich
+##
+## In der Schleife als Bedingung `IstPrim(zahl) ∧ zahl > 20`, als Meldung eines Protokollpunkts
+## `{zahl}: {IstPrim(zahl)}`.
+
+#import "std/ea.sss".
+#import "std/sammlung/liste.sss".
+
+Posten || schablone
+{
+    name | Text.
+    preis | G32.
+}
+
+Warenkorb || schablone { posten | Liste[Posten]. }
+
+impl Warenkorb
+{
+    Lege || (*ego; name | Text; preis | G32)
+    {
+        ego/posten/Anhängen({ /name = name; /preis = preis }).
+    }
+
+    Länge || (*ego) -> N64
+    {
+        ergo ego/posten/länge.
+    }
+}
+
+Summe || (posten | []Posten) -> G32
+{
+    erg |= 0.
+    für i | 0..posten/länge
+    {
+        erg += posten[i]/preis.
+    }
+    ergo erg.
+}
+
+Teuerster || (korb | *Warenkorb) -> Posten
+{
+    erg |= korb/posten[0].
+    für i | 1..korb/posten/länge
+    {
+        wenn korb/posten[i]/preis > erg/preis { erg = korb/posten[i]. }
+    }
+    ergo erg.
+}
+
+Beschreibe || (zahl | G32) -> Text { ergo »eine Ganzzahl«. }
+Beschreibe || (zahl | D64) -> Text { ergo »eine Dezimalzahl«. }
+
+Größeres || (a | ?T; b | T) -> T
+{
+    wenn a > b { ergo a. }
+    ergo b.
+}
+
+IstPrim || (n | G32) -> Bool
+{
+    wenn n < 2 { ergo unwahr. }
+    teiler |= 2.
+    solange teiler * teiler <= n
+    {
+        wenn n % teiler == 0 { ergo unwahr. }
+        teiler += 1.
+    }
+    ergo wahr.
+}
+
+Ausführen || () -> G32
+{
+    korb | Warenkorb.
+    final korb/posten/Freigeben().
+    warenkorb |= &korb.
+    warenkorb/Lege(»Äpfel«; 3).
+    warenkorb/Lege(»Käse«; 8).
+    warenkorb/Lege(»Brot«; 4).
+
+    primzahlen |= 0.
+    für zahl | 0..30
+    {
+        wenn IstPrim(zahl) { primzahlen += 1. }
+    }
+
+    größte |= Größeres(primzahlen; 7).
+    AusgabeZeile(»{} Posten für {}, teuerster {}«; warenkorb/Länge(); Summe(korb/posten/Sicht()); Teuerster(warenkorb)/name).
+    AusgabeZeile(»{} Primzahlen, {} und {}«; größte; Beschreibe(größte); Beschreibe(0,5)).
+    annahme(größte == 10).
+    ergo 0.
+}
