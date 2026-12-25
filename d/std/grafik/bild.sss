@@ -74,6 +74,38 @@ Schnittbereich || schablone
     breite, höhe | N64.
 }
 
+##* Wie ein Bild zu drehen ist: erst im Uhrzeigersinn um den genannten Winkel, dann, bei »Gespiegelt«, links und rechts
+##* vertauscht. Das sind alle acht Lagen, die eine Kamera angeben kann.
+Bilddrehung || variante(N8)
+{
+    Keine.
+    ##* 90°
+    Rechts.
+    ##* 180°
+    Halb.
+    ##* 270°, also 90° gegen den Uhrzeigersinn
+    Links.
+    Gespiegelt.
+    ##* An der Diagonale von links oben nach rechts unten gespiegelt
+    RechtsGespiegelt.
+    ##* Oben und unten vertauscht
+    HalbGespiegelt.
+    ##* An der Diagonale von rechts oben nach links unten gespiegelt
+    LinksGespiegelt.
+}
+
+## Kehrt die Reihenfolge der Pixel um
+FarbenUmkehren || (farben | []Farbe)
+{
+    für i | 0..farben/länge : 2
+    {
+        j | N64 = farben/länge - 1 - i.
+        f | Farbe = farben[i].
+        farben[i] = farben[j].
+        farben[j] = f.
+    }
+}
+
 ##* Ein Bild im Speicher, zeilenweise von oben nach unten. `b/Freigeben()` gibt die Pixel zurück.
 Bild || schablone
 {
@@ -189,6 +221,46 @@ impl Bild
     Fülle || (*ego; farbe | Farbe)
     {
         FarbenFüllen(ego/pixel/Sicht(); farbe).
+    }
+
+    ##* Dreht das Bild an Ort und Stelle; bei 90° und 270° tauschen Breite und Höhe. Nur dafür braucht es kurz noch einmal
+    ##* so viel Speicher, aus dem Wirt des Bildes. Fehler: `KeinSpeicher`; dann bleibt das Bild, wie es war.
+    Drehe || (*ego; drehung | Bilddrehung) -> Fehler
+    {
+        alle | []Farbe = ego/pixel/Sicht().
+        weiche drehung
+        {
+            /Halb ∨ /HalbGespiegelt => { FarbenUmkehren(alle). }
+            /Rechts ∨ /RechtsGespiegelt ∨ /Links ∨ /LinksGespiegelt =>
+            {
+                kopie; f |= ego/pixel/VersucheKlone().
+                wenn f/IstNio() { ergo f. }
+                final kopie/Freigeben().
+                vorher | []Farbe = kopie/Sicht().
+                rechts | Bool = drehung == /Rechts ∨ drehung == /RechtsGespiegelt.
+                breite | N64 = ego/breite.
+                höhe | N64 = ego/höhe.
+                ego/breite = höhe.
+                ego/höhe = breite.
+                für y | 0..breite
+                {
+                    reihe | []Farbe = alle[y * höhe..(y + 1) * höhe].
+                    ## Eine neue Zeile ist eine alte Spalte: rechtsherum von unten nach oben gelesen
+                    wenn rechts { für x | 0..höhe { reihe[x] = vorher[(höhe - 1 - x) * breite + y]. } }
+                    sonst { für x | 0..höhe { reihe[x] = vorher[x * breite + breite - 1 - y]. } }
+                }
+            }
+            sonst => {}
+        }
+        weiche drehung
+        {
+            /Gespiegelt ∨ /RechtsGespiegelt ∨ /HalbGespiegelt ∨ /LinksGespiegelt =>
+            {
+                für y | 0..ego/höhe { FarbenUmkehren(ego/Zeile(y)). }
+            }
+            sonst => {}
+        }
+        ergo /KeinFehler.
     }
 
     ##* Eigene Kopie im Wirt des Originals

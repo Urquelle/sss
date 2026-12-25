@@ -8,6 +8,9 @@
 ##     wenn f/IstNio() { … }
 ##     final bild/Freigeben().
 ##
+## Fotos stehen danach richtig herum: Die Drehung, die Kameras und Telefone im JPEG vermerken (Exif), ist angewandt, und
+## `breite` und `höhe` sind die des gedrehten Bilds.
+##
 ## Wer nur ein Format braucht, importiert dessen Modul und bekommt ein kleineres Programm.
 
 #import "std/grafik/bild.sss".
@@ -59,7 +62,8 @@ impl Bildformat
 impl Bild
 {
     ##* Liest ein Bild aus Bytes im Speicher, etwa aus `#einbetten` oder dem Netz. Fehler: `UngültigesFormat`,
-    ##* `UnerwartetesEnde`, `NichtUnterstützt`, `KeinSpeicher`; dann ist das Bild leer und nichts belegt.
+    ##* `UnerwartetesEnde`, `NichtUnterstützt`, `KeinSpeicher`; dann ist das Bild leer und nichts belegt. Ein JPEG wird
+    ##* gedreht, wie es die Kamera vermerkt hat.
     LeseBytes || (daten | []N8; wirt | *dyn Speicherwirt = umgebung/speicherwirt) -> (bild | Ego = {}; fehler | Fehler = /KeinFehler)
     {
         weiche Bildformat/Von(daten)
@@ -72,7 +76,10 @@ impl Bild
             /Jpeg =>
             {
                 b; f |= Bild/LeseJpeg(daten; wirt).
-                ergo b; f.
+                wenn f/IstNio() { ergo b; f. }
+                g | Fehler = b/Drehe(Bild/LeseJpegDrehung(daten)).
+                wenn g/IstNio() { b/Freigeben(). }
+                ergo b; g.
             }
             sonst =>
             {

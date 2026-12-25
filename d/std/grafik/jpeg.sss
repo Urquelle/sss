@@ -2,10 +2,17 @@
 ##
 ## Einbinden mit:  #import "std/grafik/jpeg.sss".
 ##
-## Erweitert `Bild` um `Bild/LeseJpeg`. Gelesen werden Bilder mit 8 Bit nach dem Grundverfahren und stufenweise
+## Erweitert `Bild` um `Bild/LeseJpeg` und `Bild/LeseJpegDrehung`. Gelesen werden Bilder mit 8 Bit nach dem Grundverfahren und stufenweise
 ## gespeicherte (»progressive«), in Graustufen, YCbCr, RGB und CMYK, mit jeder Unterabtastung und mit Neustartmarken.
-## Arithmetisch gepackte, verlustfreie und solche mit 12 Bit melden `NichtUnterstützt`. Die Drehung aus den Angaben der
-## Kamera (Exif) und Farbprofile bleiben unbeachtet. Wer das Format nicht kennt, nimmt `std/grafik/bilddatei.sss`.
+## Arithmetisch gepackte, verlustfreie und solche mit 12 Bit melden `NichtUnterstützt`. Farbprofile bleiben unbeachtet.
+##
+## `LeseJpeg` liefert die Pixel, wie sie gespeichert sind. Hochkant aufgenommene Fotos liegen dann meist auf der Seite;
+## wie sie zu drehen sind, sagt `LeseJpegDrehung`:
+##
+##     bild; f |= Bild/LeseJpeg(daten).
+##     wenn f/IstIo() { f = bild/Drehe(Bild/LeseJpegDrehung(daten)). }
+##
+## `std/grafik/bilddatei.sss` dreht beim Laden von selbst und erkennt auch das Format.
 ##
 ## Gerechnet wird wie in libjpeg (ganzzahlige Rücktransformation, geglättete Farbflächen): Die Pixel sind dieselben.
 
@@ -860,15 +867,91 @@ impl JpegBild
     }
 }
 
+## Zahlen in den Angaben der Kamera: Je nach Gerät steht das höchstwertige Byte vorn oder hinten
+ExifLies16 || (d | []N8; stelle | N64; groß_zuerst | Bool) -> N64
+{
+    wenn groß_zuerst { ergo N64(d[stelle]) * 256 + N64(d[stelle + 1]). }
+    ergo N64(d[stelle + 1]) * 256 + N64(d[stelle]).
+}
+
+ExifLies32 || (d | []N8; stelle | N64; groß_zuerst | Bool) -> N64
+{
+    a | N64 = ExifLies16(d; stelle; groß_zuerst).
+    b | N64 = ExifLies16(d; stelle + 2; groß_zuerst).
+    wenn groß_zuerst { ergo a * 65536 + b. }
+    ergo b * 65536 + a.
+}
+
+## Sucht im ersten Verzeichnis die Angabe 274 (Orientation). `d` beginnt mit »II« oder »MM«, alle Stellen zählen von dort.
+ExifDrehung || (d | []N8) -> Bilddrehung
+{
+    wenn d/länge < 8 ∨ d[0] != d[1] ∨ (d[0] != 73 ∧ d[0] != 77) { ergo /Keine. }
+    groß | Bool = d[0] == 77.
+    wenn ExifLies16(d; 2; groß) != 42 { ergo /Keine. }
+    ab | N64 = ExifLies32(d; 4; groß).
+    wenn ab > d/länge - 2 { ergo /Keine. }
+    anzahl | N64 = ExifLies16(d; ab; groß).
+    ab += 2.
+    für 0..anzahl
+    {
+        ## Je Angabe 12 Bytes: Nummer, Typ, Anzahl, Wert
+        wenn d/länge - ab < 12 { ergo /Keine. }
+        wenn ExifLies16(d; ab; groß) == 274
+        {
+            wenn ExifLies16(d; ab + 2; groß) != 3 ∨ ExifLies32(d; ab + 4; groß) != 1 { ergo /Keine. }
+            weiche ExifLies16(d; ab + 8; groß)
+            {
+                2 => { ergo /Gespiegelt. }
+                3 => { ergo /Halb. }
+                4 => { ergo /HalbGespiegelt. }
+                5 => { ergo /RechtsGespiegelt. }
+                6 => { ergo /Rechts. }
+                7 => { ergo /LinksGespiegelt. }
+                8 => { ergo /Links. }
+                sonst => { ergo /Keine. }
+            }
+        }
+        ab += 12.
+    }
+    ergo /Keine.
+}
+
 impl Bild
 {
+    ##* Wie das Bild nach den Angaben der Kamera (Exif) zu drehen ist, damit es richtig herum steht; für `Drehe`. Liest nur
+    ##* den Anfang der Datei. Fehlt die Angabe oder ist sie kaputt: `/Keine`.
+    LeseJpegDrehung || (daten | []N8) -> Bilddrehung
+    {
+        wenn ¬Bild/IstJpeg(daten) { ergo /Keine. }
+        stelle | N64 = 2.
+        solange daten/länge - stelle >= 4
+        {
+            wenn daten[stelle] != 255 { ergo /Keine. }
+            marke | N8 = daten[stelle + 1].
+            ## Füllbyte
+            wenn marke == 255 { stelle += 1. weiter. }
+            ## Die Angaben stehen vor den Bilddaten
+            wenn marke == 218 ∨ marke == 217 { ergo /Keine. }
+            länge | N64 = N64(daten[stelle + 2]) * 256 + N64(daten[stelle + 3]).
+            wenn länge < 2 ∨ länge > daten/länge - stelle - 2 { ergo /Keine. }
+            d | []N8 = daten[stelle + 4..stelle + 2 + länge].
+            ## »Exif« und zwei Nullen; mit derselben Marke beginnt auch XMP
+            wenn marke == 225 ∧ d/länge >= 6 ∧ d[0] == 69 ∧ d[1] == 120 ∧ d[2] == 105 ∧ d[3] == 102 ∧ d[4] == 0 ∧ d[5] == 0
+            {
+                ergo ExifDrehung(d[6..d/länge]).
+            }
+            stelle += 2 + länge.
+        }
+        ergo /Keine.
+    }
+
     ##* Ob die Bytes wie ein JPEG beginnen
     IstJpeg || (daten | []N8) -> Bool
     {
         ergo daten/länge >= 3 ∧ daten[0] == 255 ∧ daten[1] == 216 ∧ daten[2] == 255.
     }
 
-    ##* Liest ein JPEG. Fehler: `UngültigesFormat` (kaputt oder kein JPEG), `UnerwartetesEnde` (abgeschnitten),
+    ##* Liest ein JPEG, ungedreht (siehe `LeseJpegDrehung`). Fehler: `UngültigesFormat` (kaputt oder kein JPEG), `UnerwartetesEnde` (abgeschnitten),
     ##* `NichtUnterstützt` (seltenes Verfahren), `KeinSpeicher`; dann ist das Bild leer und nichts belegt.
     LeseJpeg || (daten | []N8; wirt | *dyn Speicherwirt = umgebung/speicherwirt) -> (bild | Ego = {}; fehler | Fehler = /KeinFehler)
     {

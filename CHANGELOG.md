@@ -6,6 +6,12 @@ Das Format orientiert sich an [Keep a Changelog](https://keepachangelog.com/de/1
 
 ## [Unveröffentlicht]
 
+### Hinzugefügt
+- **Bilder drehen (`sss-dh7m`):** `bild/Drehe(/Rechts)` dreht ein Bild um 90°, 180° oder 270°, auf Wunsch gespiegelt (`Bilddrehung`). `Bild/LeseJpegDrehung(daten)` liest, wie ein Foto nach den Angaben der Kamera (Exif) zu drehen ist. Beispiel `d/beispiel_bilddrehung.sss`.
+
+### Geändert
+- **Fotos stehen richtig herum (`sss-dh7m`):** `Bild/Laden` und `Bild/LeseBytes` wenden die Drehung aus Exif an; hochkant aufgenommene Handyfotos lagen bisher auf der Seite. Breite und Höhe sind dann die des gedrehten Bilds. `Bild/LeseJpeg` liefert die Pixel weiter ungedreht.
+
 ## [0.63.0] - 2026-12-25
 
 ### Hinzugefügt

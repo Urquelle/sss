@@ -1,0 +1,55 @@
+## Beispielprogramm: Fotos richtig herum — die Drehung, die Kameras im JPEG vermerken (Exif)
+## Aufruf: e/sss d/beispiel_bilddrehung.sss
+## Nativ:  e/sss --backend x64 -o e/beispiel_bilddrehung.exe d/beispiel_bilddrehung.sss
+##
+## Ein Telefon speichert ein hochkant aufgenommenes Foto quer und schreibt dazu, wie es zu drehen ist.
+## `Bild/Laden` und `Bild/LeseBytes` drehen es von selbst; mit `LeseJpegDrehung` und `Drehe` geht es von Hand.
+
+#import "std/kern.sss".
+#import "std/ea.sss".
+#import "std/prüf.sss".
+#import "std/sammlung/liste.sss".
+#import "std/grafik/bild.sss".
+#import "std/grafik/jpeg.sss".
+#import "std/grafik/bilddatei.sss".
+
+FOTO || #einbetten »std/daten/landschaft.jpg«.
+
+## Die Angaben, wie sie ein Telefon hinter die ersten zwei Bytes setzt: »Exif«, Kopf »MM«, ein Eintrag 274 mit Wert 6
+ANGABEN | [36]N8 = {
+    255; 225; 0; 34; 69; 120; 105; 102; 0; 0;
+    77; 77; 0; 42; 0; 0; 0; 8;
+    0; 1; 1; 18; 0; 3; 0; 0; 0; 1; 0; 6; 0; 0;
+    0; 0; 0; 0
+}.
+
+Ausführen || () -> G32
+{
+    foto | []N8 = FOTO.
+    hochkant | Liste[N8] = {}.
+    final hochkant/Freigeben().
+    hochkant/AnhängenAlle(foto[0..2]).
+    hochkant/AnhängenAlle(ANGABEN).
+    hochkant/AnhängenAlle(foto[2..foto/länge]).
+
+    ## Von selbst
+    bild; f |= Bild/LeseBytes(hochkant/Sicht()).
+    wenn f/IstNio() { ergo 1. }
+    final bild/Freigeben().
+    AusgabeZeile(»geladen:     {} × {}«; bild/breite; bild/höhe).
+
+    ## Von Hand: erst die Pixel, wie sie gespeichert sind, dann drehen
+    roh; g |= Bild/LeseJpeg(hochkant/Sicht()).
+    wenn g/IstNio() { ergo 1. }
+    final roh/Freigeben().
+    AusgabeZeile(»gespeichert: {} × {}«; roh/breite; roh/höhe).
+    drehung | Bilddrehung = Bild/LeseJpegDrehung(hochkant/Sicht()).
+    PrüfeWahr(drehung == /Rechts; »90° im Uhrzeigersinn«).
+    wenn roh/Drehe(drehung)/IstNio() { ergo 1. }
+    AusgabeZeile(»gedreht:     {} × {}, wie geladen: {}«; roh/breite; roh/höhe; roh/IstGleich(&bild)).
+
+    ## `Drehe` geht mit jedem Bild; zweimal um 180° ist wieder das alte
+    wenn roh/Drehe(/Halb)/IstNio() ∨ roh/Drehe(/Halb)/IstNio() { ergo 1. }
+    PrüfeWahr(roh/IstGleich(&bild); »zweimal halb«).
+    ergo 0.
+}

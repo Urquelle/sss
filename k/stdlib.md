@@ -195,13 +195,14 @@ Eigene Issues: X11 für `Fenster`; Shader-Übersetzer (HLSL, später SPIR-V) und
 - `Farbe || schablone { r, g, b, a | N8. }`, ohne vormultipliziertes Alpha und ohne sRGB-Umrechnung.
 - `Bild` ist ein RGBA8-Pixelpuffer, zeilenweise von oben nach unten. **Ursprung oben links, y nach unten** — ebenso bei `Textur`, `Zeichner2D`, Sichtfeld, Schnittbereich und Maus. Gespiegelt wird nur beim BMP-Lesen und -Schreiben und im Rasterizer (Clip-Raum mit y nach oben auf Pixel).
 - Speicher wie bei `Textwirt` (verzögert gebundener `Speicherwirt`), Freigabe mit `Freigeben`.
+- `bild/Drehe(drehung)` dreht an Ort und Stelle. `Bilddrehung` nennt alle acht Lagen: `/Keine`, `/Rechts`, `/Halb`, `/Links`, jede auch gespiegelt (erst drehen, dann links und rechts vertauschen). 90° und 270° brauchen kurz eine Kopie; reicht der Speicher nicht, bleibt das Bild unverändert.
 - BMP (24 und 32 Bit, unkomprimiert) und PPM (P6) lesen und schreiben; alles andere lehnt das Laden mit `UngültigesFormat` ab.
 
 **PNG und JPEG (`sss-ntkx.2`)** sind eigene Module, damit ein Programm nur mitnimmt, was es braucht. Jedes erweitert `Bild`:
 
 - **`std/grafik/png.sss`:** `Bild/LesePng`, `SchreibePng`, `IstPng`. Gelesen werden alle Farbarten und Bittiefen, verschachtelte Bilder und durchsichtige Farben (`tRNS`); 16 Bit werden auf 8 gerundet. Geschrieben wird mit 8 Bit, ohne Alphakanal, wenn alles deckt. Farbprofile und Gamma bleiben unbeachtet.
-- **`std/grafik/jpeg.sss`:** `Bild/LeseJpeg`, `IstJpeg`; kein Schreiben. Grundverfahren und stufenweise, 8 Bit, Graustufen, YCbCr, RGB und CMYK. Die Pixel sind dieselben wie bei libjpeg-turbo mit seinen Vorgaben. Arithmetisch, verlustfrei und 12 Bit melden `NichtUnterstützt`. Die Drehung aus Exif wird **nicht** angewandt.
-- **`std/grafik/bilddatei.sss`:** `Bild/LeseBytes(daten)` und `Bild/Laden(pfad)` erkennen das Format am Inhalt (`Bildformat`), `SpeicherePng(pfad)` schreibt.
+- **`std/grafik/jpeg.sss`:** `Bild/LeseJpeg`, `IstJpeg`; kein Schreiben. Grundverfahren und stufenweise, 8 Bit, Graustufen, YCbCr, RGB und CMYK. Die Pixel sind dieselben wie bei libjpeg-turbo mit seinen Vorgaben. Arithmetisch, verlustfrei und 12 Bit melden `NichtUnterstützt`. `LeseJpeg` liefert die Pixel ungedreht; `Bild/LeseJpegDrehung(daten)` liest die Angabe der Kamera (Exif, Orientation 1 bis 8) als `Bilddrehung`. Fehlt sie oder ist sie kaputt, ist das `/Keine` und kein Fehler (`sss-dh7m`).
+- **`std/grafik/bilddatei.sss`:** `Bild/LeseBytes(daten)` und `Bild/Laden(pfad)` erkennen das Format am Inhalt (`Bildformat`) und wenden die Drehung aus Exif an, `SpeicherePng(pfad)` schreibt.
 - **`std/zlib.sss`:** `ZlibEntpacken`, `DeflateEntpacken` (in einen Puffer fester Größe), `ZlibPacken`, `Crc32`, `Adler32`.
 - **Fremden Dateien wird nicht getraut:** Bevor Speicher belegt wird, muss die Datei lang genug sein, um die angegebenen Maße überhaupt zu füllen. Abgeschnittenes meldet `UnerwartetesEnde`, Kaputtes `UngültigesFormat`, und nichts bleibt belegt. Ein halbes Bild gibt es nicht.
 

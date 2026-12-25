@@ -1104,6 +1104,7 @@ Alle Kernfeatures lassen sich direkt mit dem Ersteller ausführen:
 | [`d/beispiel_wieland_handel.sss`](d/beispiel_wieland_handel.sss) | `std/wieland`: Handelsplatz mit Beobachtungsliste, Kerzendiagramm, Orderbuch, Markt- und Limitaufträgen; erfundene Kurse (Windows, Linux mit X11) | `e/sss d/beispiel_wieland_handel.sss` |
 | [`d/beispiel_bild.sss`](d/beispiel_bild.sss) | `std/grafik/bild.sss`: Pixel, BMP und PPM | `e/sss d/beispiel_bild.sss` |
 | [`d/beispiel_bilddateien.sss`](d/beispiel_bilddateien.sss) | `std/grafik/bilddatei.sss`: PNG und JPEG lesen, eine Vorschau als PNG schreiben, kaputte Dateien erkennen | `e/sss d/beispiel_bilddateien.sss [bild.jpg]` |
+| [`d/beispiel_bilddrehung.sss`](d/beispiel_bilddrehung.sss) | `std/grafik/bilddatei.sss`: Fotos richtig herum laden (Exif), Bilder drehen und spiegeln | `e/sss d/beispiel_bilddrehung.sss` |
 | [`d/beispiel_annahme_metadaten.sss`](d/beispiel_annahme_metadaten.sss) | `#annahme`: Verträge und Prüfungen auf Felder, Parameterzahl und Variablentypen beim Erstellen | `e/sss d/beispiel_annahme_metadaten.sss` |
 | [`d/beispiel_metadaten.sss`](d/beispiel_metadaten.sss) | Methoden, Verträge, Module und Fragen in abhängigen `#wenn` | `e/sss d/beispiel_metadaten.sss` |
 | [`d/beispiel_werkbank.sss`](d/beispiel_werkbank.sss) | Werkbank: Bauskript mit Abo, Diagnosen | `e/sss d/beispiel_werkbank.sss` |

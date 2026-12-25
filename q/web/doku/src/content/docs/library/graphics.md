@@ -126,11 +126,36 @@ Ausführen || () -> G32
 - After an error the image is empty and nothing stays allocated. There are no half images.
 - Before memory is allocated, the file must be long enough for the size it claims. A forged header
   cannot make the program ask for gigabytes.
-- The rotation stored by cameras (Exif), color profiles and gamma are ignored.
+- Photos come out upright: `Laden` and `LeseBytes` apply the rotation that cameras and phones store
+  in a JPEG (Exif). `breite` and `höhe` are those of the rotated image.
+- Color profiles and gamma are ignored.
 - `Bildformat/Von(bytes)` tells the format without reading the image.
 
 A program that needs one format only can import `std/grafik/png.sss` (`Bild/LesePng`,
 `SchreibePng`) or `std/grafik/jpeg.sss` (`Bild/LeseJpeg`) and becomes smaller.
+
+`Bild/LeseJpeg` returns the pixels as they are stored. `Bild/LeseJpegDrehung(bytes)` tells how to
+turn them, and `bild/Drehe(drehung)` does it for any image:
+
+```sss
+#import "std/grafik/bild.sss".
+#import "std/kern.sss".
+
+Ausführen || () -> G32
+{
+    bild | Bild = Bild/Neu(64; 48; Farbe/Rgb(40; 90; 200)).
+    final bild/Freigeben().
+    wenn bild/Drehe(/Rechts)/IstNio() { ergo 1. }
+    #ausgabe bild/breite    ## 48
+    ergo 0.
+}
+```
+
+`Bilddrehung` has the cases `/Keine`, `/Rechts` (90° clockwise), `/Halb` (180°) and `/Links` (270°),
+and each of them mirrored: `/Gespiegelt`, `/RechtsGespiegelt`, `/HalbGespiegelt`,
+`/LinksGespiegelt`. Those turn first and then swap left and right. A quarter turn needs a copy of
+the pixels for a moment; if there is no memory for it, `Drehe` returns `KeinSpeicher` and the image
+stays as it was.
 
 ## zlib
 

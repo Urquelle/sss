@@ -1,4 +1,4 @@
-## Prüfprogramm (t/stdlib_prüfungen.c): std/grafik/png, jpeg und bilddatei (sss-ntkx.2). Die Bilder in `bilder/` sind
+## Prüfprogramm (t/stdlib_prüfungen.c): std/grafik/png, jpeg und bilddatei (sss-ntkx.2, sss-dh7m). Die Bilder in `bilder/` sind
 ## klein und decken die Arten ab; die Sollwerte (CRC32 über die Pixel als RGBA) kommen für PNG aus dem Erzeuger, für
 ## JPEG aus libjpeg-turbo (Pillow).
 
@@ -25,6 +25,10 @@ STUFEN_NEUSTART || #einbetten »bilder/foto_stufen_neustart.jpg«.
 GRAU || #einbetten »bilder/grau.jpg«.
 DRUCKFARBEN || #einbetten »bilder/druckfarben.jpg«.
 RGB || #einbetten »bilder/rgb.jpg«.
+
+## 22 × 13 Pixel mit Drehung 6, einmal »MM«, einmal »II« mit XMP davor und verschobenem Verzeichnis
+EXIF_MM || #einbetten »bilder/foto_exif_mm.jpg«.
+EXIF_II || #einbetten »bilder/foto_exif_ii.jpg«.
 
 ## Die Bytes eines Texts
 Bytes || (t | Text) -> []N8 { ergo t/daten[0..t/länge]. }
@@ -68,6 +72,56 @@ Beschädige || (daten | []N8; schritt | N64; name | Text)
     PrüfeWahr(¬wache/HatLeck(); name).
 }
 
+## Wo in den Angaben der Kamera die Drehung steht: hinter Nummer 274, Typ 3 und Anzahl 1
+Drehstelle || (d | []N8; groß | Bool) -> N64
+{
+    für i | 0..d/länge - 10
+    {
+        wenn groß ∧ d[i] == 1 ∧ d[i + 1] == 18 ∧ d[i + 3] == 3 ∧ d[i + 7] == 1 { ergo i + 9. }
+        wenn ¬groß ∧ d[i] == 18 ∧ d[i + 1] == 1 ∧ d[i + 2] == 3 ∧ d[i + 4] == 1 { ergo i + 8. }
+    }
+    ergo 0.
+}
+
+## Alle acht Lagen; die Sollwerte kommen aus Pillow (`ImageOps.exif_transpose`)
+PrüfeDrehung || (daten | []N8; groß | Bool; name | Text)
+{
+    summen | [10]N32 = { 3348540968; 3348540968; 4022960199; 2361196435; 1194110378; 3401107687; 238243992; 3800172094; 2505438809; 3348540968 }.
+    lagen | [10]Bilddrehung = { /Keine; /Keine; /Gespiegelt; /Halb; /HalbGespiegelt; /RechtsGespiegelt; /Rechts; /LinksGespiegelt; /Links; /Keine }.
+    kopie | Liste[N8] = {}.
+    final kopie/Freigeben().
+    kopie/AnhängenAlle(daten).
+    b | []N8 = kopie/Sicht().
+    stelle | N64 = Drehstelle(b; groß).
+    PrüfeGleich(b[stelle]; N8(6); name).
+    für i | 0..10
+    {
+        b[stelle] = N8(i).
+        PrüfeWahr(Bild/LeseJpegDrehung(b) == lagen[i]; name).
+        wenn i >= 5 ∧ i <= 8 { Prüfe(b; /Jpeg; 13; 22; summen[i]; name). }
+        sonst { Prüfe(b; /Jpeg; 22; 13; summen[i]; name). }
+    }
+    b[stelle] = 6.
+
+    ## `LeseJpeg` allein dreht nicht
+    roh; f |= Bild/LeseJpeg(b).
+    PrüfeFehler(f; /KeinFehler; name).
+    PrüfeGleich(roh/breite; N64(22); name).
+    roh/Freigeben().
+
+    ## Kaputte Angaben: nie ein Absturz, und das Bild bleibt lesbar
+    für i | 0..stelle + 12 { Bild/LeseJpegDrehung(b[0..i]). }
+    für i | 0..stelle + 12
+    {
+        alt | N8 = b[i].
+        b[i] = 255.
+        Bild/LeseJpegDrehung(b).
+        b[i] = alt.
+    }
+    b[stelle - 5] = 77.
+    PrüfeWahr(Bild/LeseJpegDrehung(b) == /Keine; name).
+}
+
 Ausführen || () -> G32
 {
     Prüfe(GRAU1; /Png; 19; 13; 489432739; »grau1«).
@@ -84,6 +138,30 @@ Ausführen || () -> G32
     Prüfe(DRUCKFARBEN; /Jpeg; 18; 20; 2451386309; »druckfarben«).
     Prüfe(RGB; /Jpeg; 15; 15; 1845812028; »rgb«).
 
+    PrüfeDrehung(EXIF_MM; wahr; »Drehung MM«).
+    PrüfeDrehung(EXIF_II; unwahr; »Drehung II«).
+    PrüfeWahr(Bild/LeseJpegDrehung(FOTO) == /Keine; »ohne Angabe«).
+
+    ## Reicht der Speicher nur zum Lesen, aber nicht zum Drehen, ist das ein Fehler und nichts bleibt belegt
+    fehlschläge | N64 = 0.
+    für runde | 0..40
+    {
+        block | [8192]N8.
+        knapp | Arenawirt = Arenawirt/Neu(block[0..(runde + 1) * 200]).
+        wache | Prüfwirt = Prüfwirt/Neu(&knapp).
+        bild; f |= Bild/LeseBytes(EXIF_MM; &wache).
+        wenn f/IstNio()
+        {
+            PrüfeFehler(f; /KeinSpeicher; »knapper Speicher«).
+            PrüfeGleich(bild/breite; N64(0); »knapper Speicher«).
+            fehlschläge += 1.
+        }
+        bild/Freigeben().
+        PrüfeWahr(¬wache/HatLeck(); »knapper Speicher«).
+    }
+    PrüfeWahr(fehlschläge > 0 ∧ fehlschläge < 40; »knapper Speicher«).
+
+    Beschädige(EXIF_MM; 23; »Drehung kaputt«).
     Beschädige(GRAU1; 2; »grau1 kaputt«).
     Beschädige(PALETTE4; 11; »palette4 kaputt«).
     Beschädige(FARBE_ALPHA; 29; »farbe_alpha kaputt«).
