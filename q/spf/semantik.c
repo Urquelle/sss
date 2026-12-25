@@ -6501,6 +6501,10 @@ sem_ausdruck_analysieren(
         k = k->ausdruck->klammer.ausdruck;
     }
 
+    if (sem_name_als_wert_melden(speicher, semantik, wurzel, ziel))
+    {
+        return;
+    }
     sem_einbettung_anpassen(speicher, semantik, wurzel, erwarteter_datentyp);
     sem_selbst_beliebig_prüfen(speicher, semantik, wurzel, erwarteter_datentyp);
 }
@@ -7682,8 +7686,9 @@ sem_aufruf_analysieren(
         {
             Syn_Ausdruck* eb = basis->ausdruck->eigenschaft.basis;
             Syn_Ausdruck* ef = basis->ausdruck->eigenschaft.eigenschaft;
+            eb->darf_name_sein = true;
             sem_ausdruck_analysieren(speicher, semantik, eb, NULL);
-            basis_gemeldet = eb != NULL && eb->datentyp == semantik->typen.ungültig;
+            basis_gemeldet = eb->datentyp == semantik->typen.ungültig;
             if (Datentyp_Gültig(eb->datentyp) && eb->datentyp->art == SPF_DATENTYP_ART_VARIANTE &&
                 eb->symbol != NULL && eb->symbol->art == SYM_DATENTYP &&
                 ef != NULL && ef->art == AST_KNOTEN_AUSDRUCK_BEZEICHNER)
@@ -7792,6 +7797,7 @@ sem_aufruf_analysieren(
         Syn_Ausdruck* ef = basis->ausdruck->eigenschaft.eigenschaft;
         if (eb != NULL && eb->datentyp == NULL)
         {
+            eb->darf_name_sein = true;
             sem_ausdruck_analysieren(speicher, semantik, eb, NULL);
         }
 
@@ -8313,6 +8319,7 @@ sem_eigenschaft_analysieren(
     Syn_Ausdruck* basis = ausdruck->eigenschaft.basis;
     Syn_Ausdruck* eigenschaft = ausdruck->eigenschaft.eigenschaft;
 
+    basis->darf_name_sein = true;
     sem_ausdruck_analysieren(speicher, semantik, basis, NULL);
 
     if (eigenschaft == NULL || eigenschaft->art != AST_KNOTEN_AUSDRUCK_BEZEICHNER)
@@ -8653,6 +8660,7 @@ sem_variante_konstrukt_analysieren(
     sem_mit_umschreiben(speicher, semantik, basis); // `Rechteck { … }` nach `mit Form.`
     if (basis != NULL && basis->art == AST_KNOTEN_AUSDRUCK_BEZEICHNER)
     {
+        basis->darf_name_sein = true;
         sem_ausdruck_analysieren(speicher, semantik, basis, NULL); // meldet einen unbekannten Namen
         if (!Datentyp_Gültig(basis->datentyp))
         {
@@ -8683,6 +8691,7 @@ sem_variante_konstrukt_analysieren(
     {
         Syn_Ausdruck* eb = basis->ausdruck->eigenschaft.basis;
         Syn_Ausdruck* ef = basis->ausdruck->eigenschaft.eigenschaft;
+        eb->darf_name_sein = true;
         sem_ausdruck_analysieren(speicher, semantik, eb, NULL);
         if (Datentyp_Gültig(eb->datentyp) && eb->datentyp->art == SPF_DATENTYP_ART_VARIANTE &&
             ef != NULL && ef->art == AST_KNOTEN_AUSDRUCK_BEZEICHNER)

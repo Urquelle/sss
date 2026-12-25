@@ -529,6 +529,7 @@ spf_modul_argumente_kennzeichnen(
     for (g32 k = 0; k < bis_feld_anzahl(liste); ++k)
     {
         SYN_ausdruck_kompositum_eigenschaft_t* e = bis_feld_zgr_element(liste, k);
+        e->ist_unbekannt = true;
         for (n64 i = 0; i < bis_sf_anzahl(&parameter); ++i)
         {
             const MODUL_listeneintrag_t* p = bis_sf_element(&parameter, i);
@@ -536,6 +537,7 @@ spf_modul_argumente_kennzeichnen(
             {
                 e->ist_typ = e->ist_typ || (p->ist_typ && modul_argument_kann_typ_sein(e->ausdruck));
                 e->ist_programmweit = p->programmweit;
+                e->ist_unbekannt = false;
                 break;
             }
         }

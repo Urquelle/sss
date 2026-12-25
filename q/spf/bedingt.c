@@ -2274,12 +2274,20 @@ bed_argument_auswerten(BED_t* b, SPF_auflösung_eintrag_t* e, SYN_ausdruck_kompo
     {
         ziel = syn_ausdruck_ausführen(b->speicher, ausdruck->spanne, ziel);
     }
+    BIS_feld_t* meldungen = &b->semantik->diagnostik->meldungen;
+    g32 gemeldet = bis_feld_anzahl(*meldungen);
     BED_ergebnis_e erg = bed_auswerten(
         b, e, e->knoten->herkunft, argument->glied_anfang, argument->glied_ende, NULL, ziel, NULL);
     if (erg == BED_OK)
     {
         ausdruck->wert = ziel->wert;
         ausdruck->datentyp = ziel->datentyp;
+    }
+    // `{ /Tippfehler = G32 }`: Vielleicht war ein Typparameter gemeint. Den falschen Namen meldet der Import
+    if (argument->ist_unbekannt && bis_feld_anzahl(*meldungen) == gemeldet + 1 &&
+        ((SPF_meldung_t*)bis_feld_zgr_element(*meldungen, gemeldet))->fehler->kennung == SPF_FEHLER_KENNUNG_KEIN_WERT)
+    {
+        bis_feld_kürzen(meldungen, gemeldet);
     }
     return erg;
 }

@@ -433,6 +433,7 @@ struct SYN_ausdruck_kompositum_eigenschaft_t
     w32 ist_typ;
     struct SEM_datentyp_t* typ; // beim Importeur aufgelöst; NULL: noch nicht oder fehlerhaft
     w32 ist_programmweit;       // Argument für ein `#programmparameter`
+    w32 ist_unbekannt;          // das importierte Modul hat keinen Parameter dieses Namens
 };
 
 struct SYN_ausdruck_t
@@ -1126,6 +1127,7 @@ struct SYN_knoten_t
 
     // @INFO: semantik
     w32 ist_aufruf_ziel; // steht direkt als Aufgerufenes da (sonst wäre ein Routinenname ein Wert)
+    w32 darf_name_sein; // hier darf auch ein Modul oder Typ stehen, etwa vor `/` (sonst ist nur ein Wert erlaubt)
     w32 fehler_gemeldet; // ungültiger Ausdruck, den schon der Parser gemeldet hat
     // Standardargument: Namensraum der Deklaration, in dem seine Namen gelten; sonst NULL
     struct SEM_zone_t* herkunft_zone;

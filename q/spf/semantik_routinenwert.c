@@ -413,3 +413,110 @@ sem_nicht_aufrufbar_melden(BIS_speicher_t* speicher, SEM_t* semantik, SYN_knoten
     spf_diagnostik_melden_fehler_nicht_aufrufbar(speicher, semantik->diagnostik,
         basis != NULL ? basis->spanne : knoten->spanne, sem_text_kopieren(speicher, text, (g64)strlen(text)));
 }
+
+// Das Symbol, wenn `k` ein Modul oder einen Typ nennt (`M`, `T`, `M/T`, `Liste[G32]`), sonst NULL
+static SEM_symbol_t*
+sem_name_ohne_wert(const SYN_knoten_t* k)
+{
+    const SYN_knoten_t* basis = NULL;
+    switch (k->art)
+    {
+        case AST_KNOTEN_AUSDRUCK_BEZEICHNER: break;
+        case AST_KNOTEN_AUSDRUCK_EIGENSCHAFT:
+        {
+            basis = k->ausdruck->eigenschaft.basis;
+            if (basis->symbol == NULL || basis->symbol->art != SYM_MODUL)
+            {
+                return NULL;
+            }
+        } break;
+        case AST_KNOTEN_AUSDRUCK_INDEX:
+        case AST_KNOTEN_AUSDRUCK_GENERIK_INSTANZ:
+        {
+            basis = k->art == AST_KNOTEN_AUSDRUCK_INDEX
+                ? k->ausdruck->index.basis : k->ausdruck->generik_instanz.basis;
+            if (!Datentyp_Gültig(k->datentyp) || basis->symbol == NULL || basis->symbol->art != SYM_DATENTYP ||
+                basis->datentyp == NULL || !basis->datentyp->ist_generisch_vorlage)
+            {
+                return NULL;
+            }
+            return basis->symbol;
+        }
+        default: return NULL;
+    }
+    return k->symbol != NULL && (k->symbol->art == SYM_MODUL || k->symbol->art == SYM_DATENTYP) ? k->symbol : NULL;
+}
+
+// Meldet ein Modul oder einen Typ an einer Stelle, an der ein Wert stehen muss. Bei der Auswahl einer Überladung
+// bleibt der Name stehen, denn das Argument kann zu `?T | typ` gehören
+static w32
+sem_name_als_wert_melden(BIS_speicher_t* speicher, SEM_t* semantik, SYN_knoten_t* wurzel, SYN_knoten_t* ziel)
+{
+    if (wurzel->darf_name_sein || wurzel->ist_aufruf_ziel || ziel->darf_name_sein || ziel->ist_aufruf_ziel ||
+        semantik->argumente_vorab > 0)
+    {
+        return false;
+    }
+    const SEM_symbol_t* symbol = sem_name_ohne_wert(ziel);
+    if (symbol == NULL)
+    {
+        return false;
+    }
+
+    SEM_datentyp_t* typ = sem_datentyp_voll(ziel->datentyp);
+    w32 ist_modul = symbol->art == SYM_MODUL;
+    BIS_text_t name = ziel->art == AST_KNOTEN_AUSDRUCK_BEZEICHNER || ist_modul || !Datentyp_Gültig(typ)
+        ? symbol->name : sem_typ_kurzname(speicher, typ);
+    wurzel->datentyp = semantik->typen.ungültig;
+    ziel->datentyp = semantik->typen.ungültig;
+
+    // Manche Ausdrücke werden mehrmals analysiert, Rümpfe generischer Routinen je Ausprägung
+    for (g32 i = 0; i < bis_feld_anzahl(semantik->diagnostik->meldungen); ++i)
+    {
+        const SPF_meldung_t* m = bis_feld_zgr_element(semantik->diagnostik->meldungen, i);
+        if (m->fehler != NULL && m->fehler->kennung == SPF_FEHLER_KENNUNG_KEIN_WERT &&
+            m->spanne.von.versatz == ziel->spanne.von.versatz &&
+            bis_text_ist_gleich(m->spanne.von.quelldatei, ziel->spanne.von.quelldatei))
+        {
+            return true;
+        }
+    }
+
+    int n = (int)(name.größe < 120 ? name.größe : 120);
+    char hilfe[256] = "";
+    const char* art = "Typ";
+    const char* artikel = "ein";
+    if (ist_modul)
+    {
+        art = symbol->knoten != NULL && symbol->knoten->art == AST_KNOTEN_DEKLARATION_BIBLIOTHEK
+            ? "Namensbereich" : "Modul";
+        snprintf(hilfe, sizeof(hilfe), " Was darin steht, heißt %.*s/Name.", n, name.daten);
+    }
+    else if (Datentyp_Gültig(typ))
+    {
+        if (typ->art == SPF_DATENTYP_ART_SCHABLONE || typ->art == SPF_DATENTYP_ART_VEREINIGUNG)
+        {
+            art = typ->art == SPF_DATENTYP_ART_SCHABLONE ? "Schablone" : "Vereinigung";
+            artikel = "eine";
+            snprintf(hilfe, sizeof(hilfe), " Einen Wert schreibt man so: x | %.*s%s = { /feld = … }.", n, name.daten,
+                typ->ist_generisch_vorlage ? "[…]" : "");
+        }
+        else if (typ->art == SPF_DATENTYP_ART_VARIANTE)
+        {
+            art = "Variante";
+            artikel = "eine";
+            snprintf(hilfe, sizeof(hilfe), " Einen Wert baut einer ihrer Fälle: %.*s/Fall.", n, name.daten);
+        }
+        else if (typ->art == SPF_DATENTYP_ART_VERTRAG)
+        {
+            art = "Vertrag";
+        }
+        else if (sem_datentyp_ist_arithmetisch(typ) || typ->art == SPF_DATENTYP_ART_BOOL)
+        {
+            snprintf(hilfe, sizeof(hilfe), " Umwandeln schreibt man so: %.*s(…).", n, name.daten);
+        }
+    }
+    spf_diagnostik_melden_fehler_kein_wert(speicher, semantik->diagnostik, ziel->spanne,
+        spf_diagnostik_formatieren(speicher, "»%.*s« ist %s %s und kein Wert.%s", n, name.daten, artikel, art, hilfe));
+    return true;
+}

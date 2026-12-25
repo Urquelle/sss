@@ -2536,6 +2536,7 @@ sem_generik_typ_instanziieren(
             }
             else
             {
+                arg_k->darf_name_sein = true;
                 sem_ausdruck_analysieren(speicher, semantik, arg_k, NULL);
                 adt = arg_k->datentyp;
             }

@@ -420,6 +420,7 @@ sem_mit_analysieren(
         }
     }
 
+    ziel->darf_name_sein = true;
     sem_ausdruck_analysieren(speicher, semantik, ziel, NULL);
 
     SEM_mit_kontext_t k = {

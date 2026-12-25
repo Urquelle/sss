@@ -202,6 +202,7 @@ routinenwert_prüfer_alle_prüfungen_ausführen(SPF_schöpfer_t* schöpfer, Rout
     routinenwert_prüfer_prüfung_ausführen(schöpfer, prüfer, bis_text("Routinenwerte: leerer Wert & Diagnosen"), routinenwert_prüfer_fehler_prüfen, ausgabe);
     routinenwert_prüfer_prüfung_ausführen(schöpfer, prüfer, bis_text("Argumentzahl: Routinen, Werte, Methoden, Schranken & Diagnosen"), routinenwert_prüfer_argumentzahl_prüfen, ausgabe);
     routinenwert_prüfer_prüfung_ausführen(schöpfer, prüfer, bis_text("Aufrufziel: keine Routine, ohne ego & Argumenttypen über Schranken"), routinenwert_prüfer_aufrufziel_prüfen, ausgabe);
+    routinenwert_prüfer_prüfung_ausführen(schöpfer, prüfer, bis_text("Kein Wert: Modul- und Typnamen als Ausdruck"), routinenwert_prüfer_kein_wert_prüfen, ausgabe);
     routinenwert_prüfer_prüfung_ausführen(schöpfer, prüfer, bis_text("umgebung/panik_steuerung & protokoll in VM und nativ"), routinenwert_prüfer_panik_prüfen, ausgabe);
 }
 
@@ -687,6 +688,58 @@ routinenwert_prüfer_aufrufziel_prüfen(SPF_schöpfer_t* schöpfer, Routinenwert
 #endif
     return qs_routinenwert_programm_prüfen(
         qs_schrankenaufruf_programm, qs_schrankenaufruf_programm, "e/qs_schrankenaufruf.sss", exe);
+}
+
+// Ein Modul oder Typ ist kein Wert (sss-8zc5). Vor `/`, in `mit`, als Typargument und im Aufruf bleibt der Name erlaubt
+Prüfung_Ergebnis
+routinenwert_prüfer_kein_wert_prüfen(SPF_schöpfer_t* schöpfer, Routinenwert_Prüfer* prüfer)
+{
+    (void)schöpfer;
+    (void)prüfer;
+    BIS_betriebssystem_t bs = bis_bs();
+
+#define QS_N \
+    "M || #import \"std/kern.sss\".\n" \
+    "A || fremd »c« { abs || (x | G32) -> G32. }\n" \
+    "T || schablone { x | G32. }\n" \
+    "impl T { Neu || () -> T { ergo { /x = 1 }. } Lies || (*ego) -> G32 { ergo ego/x. } }\n" \
+    "Paar[E] || schablone { a | E. }\n" \
+    "Farbe || variante { Rot. Blau. }\n" \
+    "F || (x | G32) { }\n" \
+    "Ü || (x | G32) { }\nÜ || (x | D64) { }\n" \
+    "Typ || (?E | typ; x | G32) -> G32 { ergo x. }\n"
+    static const char* const fälle[][2] = {
+        { QS_N "R || () { y |= M. }", "»M« ist ein Modul und kein Wert. Was darin steht, heißt M/Name." },
+        { QS_N "R || () { y |= A. }", "»A« ist ein Namensbereich und kein Wert." },
+        { QS_N "R || () { y |= T. }", "»T« ist eine Schablone und kein Wert. Einen Wert schreibt man so: x | T = {" },
+        { QS_N "R || () { y |= (T). }", "»T« ist eine Schablone und kein Wert." },
+        { QS_N "R || () { y |= Paar. }", "x | Paar[…] = {" },
+        { QS_N "R || () { y |= Paar[G32]. }", "»Paar[G32]« ist eine Schablone und kein Wert." },
+        { QS_N "R || () { y |= Farbe. }", "Einen Wert baut einer ihrer Fälle: Farbe/Fall." },
+        { QS_N "R || () { y |= M/Option. }", "»Option« ist eine Variante und kein Wert." },
+        { QS_N "R || () { F(M). }", "»M« ist ein Modul und kein Wert." },
+        { QS_N "R || () { F(G32). }", "»G32« ist ein Typ und kein Wert. Umwandeln schreibt man so: G32(…)." },
+        { QS_N "R || () { Ü(M). }", "»M« ist ein Modul und kein Wert." },
+        { QS_N "R || () { y |= Typ(G32; T). }", "»T« ist eine Schablone und kein Wert." },
+        { QS_N "R || () { y | T = T. }", "»T« ist eine Schablone und kein Wert." },
+        { QS_N "R || () { y | T = { /x = G32 }. }", "»G32« ist ein Typ und kein Wert." },
+        { QS_N "R || () { y |= &M. }", "»M« ist ein Modul und kein Wert." },
+        { QS_N "R || () { wenn Bool { } }", "»Bool« ist ein Typ und kein Wert." },
+        { QS_N "R || () { a | [3]G32. y |= a[G32]. }", "»G32« ist ein Typ und kein Wert." },
+        { QS_N "R || () -> G32 { ergo G32. }", "»G32« ist ein Typ und kein Wert." },
+        { QS_N "R || () { M. }", "»M« ist ein Modul und kein Wert." },
+        { QS_N "R || (x | ?E) { y |= E. }", "»E« ist ein Typ und kein Wert." },
+        { QS_N "x | G32 = M.", "»M« ist ein Modul und kein Wert." },
+        { QS_N "R || () { a |= Typ(G32; 1) + Typ(Paar[G32]; 2) + Typ(*T; 3) + Typ(M/Option[T]; 4). }", NULL },
+        { QS_N "R || () { t |= T/Neu(). f |= T/Neu. g |= (T)/Neu(). n |= T/Lies(&t) + G32/MAX + A/abs(1) + G32(2,5). }", NULL },
+        { QS_N "R || () { mit A. mit Farbe. x |= abs(1). y |= Rot. z | M/Option[G32] = /Nichts. w |= wahr. }", NULL },
+    };
+#undef QS_N
+    for (size_t i = 0; i < sizeof(fälle) / sizeof(fälle[0]); ++i)
+    {
+        TEST_ANNAHME(qs_fremd_meldet(bs, fälle[i][0], fälle[i][1]), "Diagnose fehlt oder ist falsch");
+    }
+    return prüfung_ergebnis_erfolg();
 }
 
 // umgebung/panik_steuerung und umgebung/protokoll (sss-2ew). `%s` ist die Anweisung in Zeile 11.

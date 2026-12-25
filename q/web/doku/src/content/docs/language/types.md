@@ -53,6 +53,9 @@ formen | [3]Form = { /Leer; /Kreis(2,5); /Rechteck { /breite = 1,0; /höhe = 2,0
 
 A literal may give fewer elements than an array or `schablone` holds, but not more (E0063).
 
+The name of a type or module is not a value: `x |= Vektor` or `F(G32)` is an error (E0064). Such names
+stand before `/`, in `mit`, in a conversion such as `G32(x)` and as an argument for `?T | typ`.
+
 Assigning a literal replaces the whole value. A `vereinigung` literal takes at most one named
 field (zeroing the remaining bytes first) and has no built-in `==`; implement `Gleich` if needed.
 `vereinigung` supports generics, `#wenn`, `#marke`, `mit` embedding (in structs and unions), C ABI
