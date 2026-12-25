@@ -6,6 +6,8 @@ Das Format orientiert sich an [Keep a Changelog](https://keepachangelog.com/de/1
 
 ## [Unveröffentlicht]
 
+## [0.61.0] - 2026-12-25
+
 ### Hinzugefügt
 - **Mehr Routinen als Werte (`sss-h1a`):** Bisher ging nur eine einfache Routine mit höchstens einer Rückgabe. Beispiel `d/beispiel_routinenwerte_arten.sss`.
   - **Mehrere Rückgaben:** Routinentypen wie `(G32; G32) -> (q | G32; r | G32)`, auch für Lambdas und Prägungen. `a; b |= f(…)`, `oder_ergo` und `ergo f(…)` gehen über den Wert wie beim direkten Aufruf.
