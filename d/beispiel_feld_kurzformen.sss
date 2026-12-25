@@ -1,0 +1,62 @@
+## Beispielprogramm: Fälle einer variante in Kurzform als Elemente eines Feldes (sss-phm)
+## Aufruf: e/sss d/beispiel_feld_kurzformen.sss
+##
+## In `{ … }` ist `/name = Wert` ein Feld einer schablone und `/Fall` ohne '=' der Fall einer variante.
+
+#import "std/kern.sss".
+
+Symbol || variante
+{
+    Sonne.
+    Mond.
+    Stern.
+}
+
+Form || variante
+{
+    Leer.
+    Kreis | G32.
+    Rechteck | { breite | G32. höhe | G32. }.
+}
+
+Himmel || schablone
+{
+    haupt | Symbol.
+    neben | [2]Symbol.
+}
+
+Fläche || (form | Form) -> G32
+{
+    ergo weiche form
+    {
+        /Leer => 0.
+        /Kreis(r) => 3 * r * r.
+        /Rechteck { /breite; /höhe } => breite * höhe.
+    }.
+}
+
+Ausführen || (parameter | []Text) -> G32
+{
+    symbole | [3]Symbol = { /Sonne; /Mond; /Stern }.
+    für s | symbole { #ausgabe s }
+
+    ## Fälle mit Werten gehen genauso, auch solche mit eigenen Feldern
+    formen | [3]Form = { /Kreis(2); /Rechteck { /breite = 3; /höhe = 4 }; /Leer }.
+    für f | formen { #ausgabe Fläche(f) }
+
+    messwerte | [3]Option[G32] = { /Etwas(7); /Nichts; /Etwas(9) }.
+    summe | G32 = 0.
+    für m | messwerte
+    {
+        wenn /Etwas(zahl) = m { summe += zahl. }
+    }
+    #ausgabe summe
+
+    ## Verschachtelt, und als Wert eines Feldes mit Namen
+    tafel | [2][2]Symbol = { { /Sonne; /Mond }; { /Mond; /Stern } }.
+    #ausgabe tafel[1][1]
+    himmel | Himmel = { /haupt = /Mond; /neben = { /Stern; /Sonne } }.
+    #ausgabe himmel/neben[0]
+
+    ergo 0.
+}

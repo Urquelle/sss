@@ -4882,6 +4882,20 @@ spf_syn_name_hinter_pisa_einlesen(BIS_speicher_t* speicher, SPF_syntax_t* syntax
     return syn_ausdruck_bezeichner(speicher, name->spanne, name->text);
 }
 
+// Steht in `{ … }` hier ein Feld `/name = …` und nicht der Fall einer variante (`/Sonne`, `/Etwas(3)`)?
+// Folgt ohne '=' gleich ein Wert (`/x 3`, `/x: 3`), ist auch ein Feld gemeint: Dann fehlt das '='.
+static w32
+spf_syn_ist_feldzuweisung(SPF_syntax_t* syntax)
+{
+    return spf_syn_ist(syntax, SPF_GLIED_PISA, 0) &&
+           (!spf_syn_ist(syntax, SPF_GLIED_BEZEICHNER, 1) ||
+            spf_syn_ist(syntax, SPF_GLIED_ZUWEISUNG, 2) ||
+            spf_syn_ist(syntax, SPF_GLIED_DOPPELPUNKT, 2) ||
+            spf_syn_ist(syntax, SPF_GLIED_GANZZAHL, 2) ||
+            spf_syn_ist(syntax, SPF_GLIED_DEZIMALZAHL, 2) ||
+            spf_syn_ist(syntax, SPF_GLIED_TEXT, 2));
+}
+
 static SYN_knoten_t*
 spf_syn_kompositum_ausdruck_einlesen(BIS_speicher_t* speicher, SPF_syntax_t* syntax)
 {
@@ -4896,8 +4910,12 @@ spf_syn_kompositum_ausdruck_einlesen(BIS_speicher_t* speicher, SPF_syntax_t* syn
         while (!spf_syn_ist(syntax, SPF_GLIED_GKLAMMER_ZU, 0) && !spf_syn_dateiende(syntax))
         {
             g32 vorher_index = syntax->glied_index;
-            if (spf_syn_passt(syntax, SPF_GLIED_PISA))
+            // Nach einem Feld und beim Import folgen nur Felder, dort fehlt sonst das '='
+            w32 ist_feld = spf_syn_ist_feldzuweisung(syntax) ||
+                ((ist_benamt || import_argumente) && spf_syn_ist(syntax, SPF_GLIED_PISA, 0));
+            if (ist_feld)
             {
+                spf_syn_weiter(syntax, 1);
                 ist_benamt = true;
 
                 SYN_knoten_t* a = spf_syn_name_hinter_pisa_einlesen(speicher, syntax);

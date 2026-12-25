@@ -389,7 +389,7 @@ focus, `Eingabe` and `Leertaste` trigger, the focus ring shows after keyboard us
 | Layout | `Kasten`, `Spalte`, `Zeile`, `Stapel`, `Raster`, `Blätterbereich`, `Teiler`, `Karte`, `Trennlinie`, `Abstand`, `Dehner` |
 | Display | `Text`, `TextFormat`, `Überschrift` (levels 1 to 4), `Nebentext`, `Symbol`, `Abzeichen`, `Bildansicht`, `Fortschrittsbalken`, `Ladekreis`, `Hinweiskasten`, `Leerzustand` |
 | Actions | `Knopf` (`Primär`, `Sekundär`, `Geist`, `Gefahr`; three sizes; optional icon; disabled), `Symbolknopf`, `Umschaltknopf`, `Link` |
-| Controls | `Kontrollkästchen`, `Schalter`, `Auswahlpunkt`, `Schieberegler`, `Segmentauswahl` (an icon per option with `{ /symbole = symbole }`, where `symbole \| [2]SymbolArt = { SymbolArt/Sonne; SymbolArt/Mond }`) |
+| Controls | `Kontrollkästchen`, `Schalter`, `Auswahlpunkt`, `Schieberegler`, `Segmentauswahl` (an icon per option with `{ /symbole = symbole }`, where `symbole \| [2]SymbolArt = { /Sonne; /Mond }`) |
 | Input and overlays | `Textfeld`, `Auswahlfeld`, `Kurzinfo`, `Dialog`, `Meldung`, `Register` |
 
 Controls without a style of their own take `{ /deaktiviert = wahr }` as their last argument, and

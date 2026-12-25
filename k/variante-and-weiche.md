@@ -73,7 +73,10 @@ f4 | Form = Form/Rechteck { /breite = 3,0; /höhe = 4,0 }.
 ## Context-inferred shorthand
 f5 | Form = /Kreis(2,5).
 f6 | Form = /Rechteck { /breite = 1,0; /höhe = 2,0 }.
+f7 | [3]Form = { /Leer; /Kreis(2,5); /Rechteck { /breite = 1,0; /höhe = 2,0 } }.
 ```
+
+Inside `{ … }`, `/name =` starts a named field, while `/Name` without `=` is a variant in shorthand. After the first named field every element must be one, so a missing `=` is still reported there.
 
 The leading `/` guarantees zero ambiguity between variant names and local pattern-binding variables without depending on letter casing.
 

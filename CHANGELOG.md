@@ -7,6 +7,7 @@ Das Format orientiert sich an [Keep a Changelog](https://keepachangelog.com/de/1
 ## [Unveröffentlicht]
 
 ### Hinzugefügt
+- **Kurzformen als Elemente eines Feldes (`sss-phm`):** `symbole | [2]SymbolArt = { /Sonne; /Mond }` geht jetzt ohne Klammern und ohne Typnamen, auch mit Werten (`{ /Etwas(3); /Nichts }`). `/name = …` bleibt ein Feld einer `schablone`; fehlt dort der Wert (`{ /x; /y }`), nennt die Meldung das Feld. Beispiel `d/beispiel_feld_kurzformen.sss`.
 - **Überladung: generisch, über mehrere `impl` und mehrere Module (`sss-z6f`, `k/overloading.md`):** Beispiel `d/beispiel_ueberladung_module.sss`.
   - **Generische Routinen und Methoden** stehen neben anderen gleichen Namens. Passen mehrere gleich gut, gewinnt die speziellere: `G32` vor `[]?T` vor `?T | Vertrag` vor `?T`. Auch eine Prägung, die generisch bleibt, darf eine Überladung sein.
   - **Methoden** gleichen Namens in verschiedenen `impl` eines Typs sind Überladungen, auch wenn ein Modul sie ergänzt. Bisher galt still der erste Block. Dieselben Parameter zweimal sind jetzt E0015.

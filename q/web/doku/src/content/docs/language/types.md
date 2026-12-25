@@ -44,6 +44,13 @@ v | Vektor = { /x = 1,0; /y = 2,0; /z = 0,5 }.
 z | ZahlBits = { /komma = 1,0 }.
 ```
 
+Without `=`, `/Name` in a literal is a variant in its short form, so arrays need neither parentheses
+nor the type name:
+
+```sss fragment
+formen | [3]Form = { /Leer; /Kreis(2,5); /Rechteck { /breite = 1,0; /höhe = 2,0 } }.
+```
+
 Assigning a literal replaces the whole value. A `vereinigung` literal takes at most one named
 field (zeroing the remaining bytes first) and has no built-in `==`; implement `Gleich` if needed.
 `vereinigung` supports generics, `#wenn`, `#marke`, `mit` embedding (in structs and unions), C ABI

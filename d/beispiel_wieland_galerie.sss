@@ -906,7 +906,7 @@ ReglerSeite || (ui | *Wieland; g | *Galerie)
 Materialwahl || (ui | *Wieland; g | *Galerie)
 {
     namen | [4]Text = { »Ohne«; »Mica«; »Mica für Register«; »Acryl« }.
-    materialien | [4]Fenstermaterial = { Fenstermaterial/Ohne; Fenstermaterial/Mica; Fenstermaterial/MicaRegister; Fenstermaterial/Acryl }.
+    materialien | [4]Fenstermaterial = { /Ohne; /Mica; /MicaRegister; /Acryl }.
     vorher | G32 = g/material.
     wenn ui/Segmentauswahl(»Material des Fensters##material«; namen; &g/material; { /deaktiviert = ¬g/mit_material })
     {
@@ -922,7 +922,7 @@ Materialwahl || (ui | *Wieland; g | *Galerie)
 EinstellungenSeite || (ui | *Wieland; g | *Galerie)
 {
     modi | [2]Text = { »Hell«; »Dunkel« }.
-    symbole | [2]SymbolArt = { SymbolArt/Sonne; SymbolArt/Mond }.
+    symbole | [2]SymbolArt = { /Sonne; /Mond }.
     wenn ui/Segmentauswahl(»Darstellung##modus«; modi; &g/modus; { /symbole = symbole })
     {
         wenn g/modus == 1 { ui/palette/SetzeModus(/Dunkel). } sonst { ui/palette/SetzeModus(/Hell). }
@@ -1908,7 +1908,7 @@ AssistentSeite || (ui | *Wieland; g | *Galerie)
         mit ui/Raster({ /breite = /Füllen; /spalten = 3; /abstand = 10,0 })
         {
             namen | [3]Text = { »Hafen«; »Wald«; »Stadt« }.
-            stände | [3]Auftragsstand = { Auftragsstand/Erfolgreich; Auftragsstand/InArbeit; Auftragsstand/Fehlgeschlagen }.
+            stände | [3]Auftragsstand = { /Erfolgreich; /InArbeit; /Fehlgeschlagen }.
             für n | 0..3
             {
                 wenn ui/Ergebniskarte(TextFormat(ui; »galerie_karte{}«; n); { /titel = namen[n]; /unterzeile = »Klick wählt«; /stand = /Etwas(stände[n]) }) { g/a_gewählt[n] = ¬g/a_gewählt[n]. }
@@ -1960,7 +1960,7 @@ ZuständeSeite || (ui | *Wieland; g | *Galerie)
     ui/Nebentext(»Zeiger, Tab und Eingabetaste zeigen auch die übrigen Zustände: darüber, im Fokus, gedrückt.«).
 
     Titel(ui; g; »Knopf«).
-    arten | [6]Knopfart = { Knopfart/Primär; Knopfart/Sekundär; Knopfart/Geist; Knopfart/Gefahr; Knopfart/Umriss; Knopfart/Verweis }.
+    arten | [6]Knopfart = { /Primär; /Sekundär; /Geist; /Gefahr; /Umriss; /Verweis }.
     artnamen | [6]Text = { »Primär«; »Sekundär«; »Geist«; »Gefahr«; »Umriss«; »Verweis« }.
     mit Reihe(ui)
     {

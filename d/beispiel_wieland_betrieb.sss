@@ -336,7 +336,7 @@ AssistentSeite || (ui | *Wieland; w | *Betrieb)
 ErgebnisseSeite || (ui | *Wieland; w | *Betrieb)
 {
     titel | [BILDER]Text = { »Morgenrot«; »Wiese«; »Lagune«; »Dämmerung« }.
-    stände | [BILDER]Auftragsstand = { Auftragsstand/Erfolgreich; Auftragsstand/InArbeit; Auftragsstand/InPrüfung; Auftragsstand/Fehlgeschlagen }.
+    stände | [BILDER]Auftragsstand = { /Erfolgreich; /InArbeit; /InPrüfung; /Fehlgeschlagen }.
     spalten | N32 = 4.
     wenn ui/IstEng(ui/Kennung(»karten«); 640,0) { spalten = 2. }
     mit ui/Raster({ /kennung = ui/Kennung(»karten«); /breite = /Füllen; /spalten = spalten; /abstand = 12,0 })

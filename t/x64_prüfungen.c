@@ -1647,6 +1647,7 @@ x64_prüfer_alle_beispiele_parität_prüfen(SPF_schöpfer_t* schöpfer, X64_Prü
     (void)prüfer;
     static const char* beispiele[] = {
         "d/beispiel_variante_weiche.sss",
+        "d/beispiel_feld_kurzformen.sss",
         "d/beispiel_mehrfach_rueckgabe.sss",
         "d/beispiel_vertrag_impl_generiks.sss",
         "d/beispiel_sicherheit_umgebung_ea.sss",

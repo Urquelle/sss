@@ -183,7 +183,7 @@ impl Wieland
                 mit ego/Zeile({ /breite = /Füllen; /quer = /Mitte; /abstand = 4,0; /innenabstand = 6,0 })
                 {
                     namen | [4]Text = { ego/Sprache()/alle_fehler; ego/Sprache()/warnungen; ego/Sprache()/hinweise; ego/Sprache()/tipps }.
-                    arten | [4]Problemart = { Problemart/Fehler; Problemart/Warnung; Problemart/Hinweis; Problemart/Tipp }.
+                    arten | [4]Problemart = { /Fehler; /Warnung; /Hinweis; /Tipp }.
                     für a | 0..4
                     {
                         k | N64 = N64(a).

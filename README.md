@@ -1181,6 +1181,7 @@ Alle Kernfeatures lassen sich direkt mit dem Ersteller ausführen:
 | [`d/beispiel_text_bytes.sss`](d/beispiel_text_bytes.sss) | UTF-8-Bytes eines Textes über `/länge` (Bytes) und `/daten` | `e/sss d/beispiel_text_bytes.sss` |
 | [`d/beispiel_text_laufzeit.sss`](d/beispiel_text_laufzeit.sss) | Texte zur Laufzeit aus Bytes erzeugen (`{ /daten; /länge }`, `BytesAlsText(b[a..c])`), Ausschnitte ohne Kopie | `e/sss d/beispiel_text_laufzeit.sss` |
 | [`d/beispiel_variante_weiche.sss`](d/beispiel_variante_weiche.sss) | `variante`, Tagged Unions, `weiche`-Ausdruck, Bereiche, `wert`, `@`-Escape | `e/sss d/beispiel_variante_weiche.sss` |
+| [`d/beispiel_feld_kurzformen.sss`](d/beispiel_feld_kurzformen.sss) | Fälle einer `variante` in Kurzform als Elemente eines Feldes: `{ /Sonne; /Mond }` | `e/sss d/beispiel_feld_kurzformen.sss` |
 | [`d/beispiel_vereinigung.sss`](d/beispiel_vereinigung.sss) | `vereinigung`: Bit-Uminterpretation, `mit`-Einbettung, Generics, `#!`, `#ausgabe` & `Selbst/Info` | `e/sss d/beispiel_vereinigung.sss` |
 | [`d/beispiel_mehrfach_rueckgabe.sss`](d/beispiel_mehrfach_rueckgabe.sss) | Mehrfach-Rückgabewerte, benamtes `ergo`, `*`, `final` & `oder_ergo` | `e/sss d/beispiel_mehrfach_rueckgabe.sss` |
 | [`d/beispiel_vertrag_impl_generiks.sss`](d/beispiel_vertrag_impl_generiks.sss) | `vertrag`, `impl`, Operator-Verträge, `*dyn`, Generics & Const-Generics | `e/sss d/beispiel_vertrag_impl_generiks.sss` |

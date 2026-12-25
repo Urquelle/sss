@@ -177,7 +177,7 @@ AkzentVon || (nummer | G32) -> Akzent
 EinstellungenSeite || (ui | *Wieland; h | *Heft)
 {
     modi | [2]Text = { »Hell«; »Dunkel« }.
-    symbole | [2]SymbolArt = { SymbolArt/Sonne; SymbolArt/Mond }.
+    symbole | [2]SymbolArt = { /Sonne; /Mond }.
     wenn ui/Segmentauswahl(»Darstellung##modus«; modi; &h/modus; { /symbole = symbole })
     {
         wenn h/modus == 1 { ui/palette/SetzeModus(/Dunkel). } sonst { ui/palette/SetzeModus(/Hell). }

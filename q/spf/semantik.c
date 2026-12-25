@@ -8856,6 +8856,40 @@ sem_oder_ergo_analysieren(
     }
 }
 
+// `{ /x; /y }` für eine schablone mit den Feldern x und y: gemeint war `/x = …`, nicht der Fall einer variante
+static w32
+sem_kompositum_feldwert_fehlt(
+    BIS_speicher_t* speicher,
+    SEM_t* semantik,
+    SYN_knoten_t* element,
+    SEM_datentyp_t* ziel_dt,
+    SEM_datentyp_t* erw_feld)
+{
+    if (element == NULL || element->art != AST_KNOTEN_AUSDRUCK_VARIANTE_KURZ ||
+        ziel_dt->art != SPF_DATENTYP_ART_SCHABLONE || ziel_dt->symbol == NULL || ziel_dt->symbol->zone == NULL)
+    {
+        return false;
+    }
+    BIS_text_t name = element->ausdruck->variante_kurz.name;
+    if (Datentyp_Gültig(erw_feld) && erw_feld->art == SPF_DATENTYP_ART_VARIANTE &&
+        sem_datentyp_variante_suchen(erw_feld, name) >= 0)
+    {
+        return false;
+    }
+    if (!Symbol_Gültig(spf_sem_zone_symbol_suchen(ziel_dt->symbol->zone, name, false)))
+    {
+        return false;
+    }
+    char text[320];
+    snprintf(text, sizeof(text), "Dem Feld »%.*s« fehlt ein Wert: '/%.*s = …'.",
+        (int)name.größe, name.daten, (int)name.größe, name.daten);
+    char* kopie = speicher->Anfordern(speicher, (g64)strlen(text) + 1);
+    memcpy(kopie, text, strlen(text) + 1);
+    spf_diagnostik_melden_fehler(speicher, semantik->diagnostik, element->spanne,
+        spf_fehler(speicher, bis_text(kopie), SPF_FEHLER_KENNUNG_GLIED_ERWARTET));
+    return true;
+}
+
 static void
 sem_kompositum_analysieren(
     BIS_speicher_t* speicher,
@@ -9101,6 +9135,11 @@ sem_kompositum_analysieren(
                 erw_feld = ziel_dt->feld.basis;
             }
 
+            if (sem_kompositum_feldwert_fehlt(speicher, semantik, e->ausdruck, ziel_dt, erw_feld))
+            {
+                e->ausdruck->datentyp = semantik->typen.ungültig;
+                continue;
+            }
             sem_ausdruck_analysieren(speicher, semantik, e->ausdruck, erw_feld);
             if (Datentyp_Gültig(erw_feld) && Datentyp_Gültig(e->ausdruck->datentyp) &&
                 !sem_typ_kompatibel_mit_dyn(semantik, erw_feld, e->ausdruck->datentyp, false))

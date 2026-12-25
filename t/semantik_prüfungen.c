@@ -126,6 +126,7 @@ semantik_prüfer_alle_prüfungen_ausführen(SPF_schöpfer_t* schöpfer, Semantik
     semantik_prüfer_prüfung_ausführen(schöpfer, prüfer, bis_text("L-Value und Rückgabe-Kontrolle"), semantik_prüfer_lvalue_und_rückgabe_kontrolle_prüfen, ausgabe);
     semantik_prüfer_prüfung_ausführen(schöpfer, prüfer, bis_text("Sprungmarken müssen in der Routine deklariert sein"), semantik_prüfer_sprungmarken_prüfen, ausgabe);
     semantik_prüfer_prüfung_ausführen(schöpfer, prüfer, bis_text("Sicht aus Elementliste wird abgelehnt"), semantik_prüfer_sicht_aus_liste_prüfen, ausgabe);
+    semantik_prüfer_prüfung_ausführen(schöpfer, prüfer, bis_text("Feld aus Kurzformen"), semantik_prüfer_feld_aus_kurzformen_prüfen, ausgabe);
     semantik_prüfer_prüfung_ausführen(schöpfer, prüfer, bis_text("Option Varianten und Eigenschaft"), semantik_prüfer_option_varianten_und_eigenschaft_prüfen, ausgabe);
     semantik_prüfer_prüfung_ausführen(schöpfer, prüfer, bis_text("Variante Layout, Tag-Typ & Fehler"), semantik_prüfer_variante_layout_und_fehler_prüfen, ausgabe);
     semantik_prüfer_prüfung_ausführen(schöpfer, prüfer, bis_text("Weiche Erschöpfung, OR-Bindung & Immutabilität"), semantik_prüfer_weiche_erschöpfung_und_muster_prüfen, ausgabe);
@@ -1239,6 +1240,62 @@ semantik_prüfer_sicht_aus_liste_prüfen(SPF_schöpfer_t* schöpfer, Semantik_Pr
     SEM_t* sem2 = semantik_prüfer_semantik_ausführen(schöpfer, asb2, false);
     TEST_ANNAHME_GL_G32(0, spf_diagnostik_hat_meldung(*sem2->diagnostik, SPF_FEHLER_KENNUNG_SICHT_AUS_LISTE),
         "leeres { } an eine Sicht bleibt gültig");
+
+    return prüfung_ergebnis_erfolg();
+}
+
+Prüfung_Ergebnis
+semantik_prüfer_feld_aus_kurzformen_prüfen(SPF_schöpfer_t* schöpfer, Semantik_Prüfer* prüfer)
+{
+    (void)prüfer;
+    // sss-phm: `/Fall` ohne '=' ist ein Element, `/name = …` ein Feld
+    static const struct
+    {
+        const char* zeile;
+        g32 kennung; // erwartete Meldung, -1: fehlerfrei
+    } fälle[] = {
+        { "a | [2]Farbe = { /Rot; /Grün }.\n", -1 },
+        { "a | [1]Farbe = { /Rot }.\n", -1 },
+        { "a | [3]Form = { /Kreis(2); /Eck { /seite = 3 }; /Leer }.\n", -1 },
+        { "a | [2][2]Farbe = { { /Rot; /Grün }; { /Grün; /Rot } }.\n", -1 },
+        { "a | Bild = { /Rot; 3 }.\n", -1 },
+        { "a | [2]Farbe = { /Rot; /Lila }.\n", SPF_FEHLER_KENNUNG_EIGENSCHAFT_NICHT_GEFUNDEN },
+        { "a | [2]Farbe = { /Rot; /x = 1 }.\n", SPF_FEHLER_KENNUNG_BENAMTE_EIGENSCHAFT },
+        { "a | []Farbe = { /Rot; /Grün }.\n", SPF_FEHLER_KENNUNG_SICHT_AUS_LISTE },
+        { "a | Punkt = { /x; /y }.\n", SPF_FEHLER_KENNUNG_GLIED_ERWARTET },
+    };
+    for (size_t i = 0; i < sizeof(fälle) / sizeof(fälle[0]); ++i)
+    {
+        char quelle[512];
+        snprintf(quelle, sizeof(quelle),
+            "Farbe || variante { Rot. Grün. }\n"
+            "Form || variante { Leer. Kreis | G32. Eck | { seite | G32. }. }\n"
+            "Punkt || schablone { x, y | G32. }\n"
+            "Bild || schablone { farbe | Farbe. größe | G32. }\n"
+            "%s", fälle[i].zeile);
+        SYN_asb_t* asb = semantik_prüfer_asb_erstellen(schöpfer, bis_text(quelle));
+        SEM_t* sem = semantik_prüfer_semantik_ausführen(schöpfer, asb, false);
+        if (fälle[i].kennung < 0)
+        {
+            TEST_ANNAHME_GL_G32(0, bis_feld_anzahl(sem->diagnostik->meldungen), fälle[i].zeile);
+        }
+        else
+        {
+            TEST_ANNAHME_GL_G32(1, spf_diagnostik_hat_meldung(*sem->diagnostik, fälle[i].kennung), fälle[i].zeile);
+        }
+    }
+
+    // Fehlt nur das '=', meldet es weiterhin der Parser
+    static const char* ohne_zuweisung[] = { "p = { /x 5 }.", "p = { /x: 5 }.", "p = { /x = 5; /y }." };
+    for (size_t i = 0; i < sizeof(ohne_zuweisung) / sizeof(ohne_zuweisung[0]); ++i)
+    {
+        SPF_lexer_t* lexer = spf_lexer(schöpfer->pspeicher, bis_text("test"), bis_text((char*)ohne_zuweisung[i]));
+        BIS_Feld(SPF_glied_t*) glieder = spf_lexer_starten(schöpfer, lexer, 0);
+        SPF_syntax_t* syntax = spf_syntax(schöpfer, bis_text("test"), glieder);
+        spf_syn_starten(syntax, 0);
+        TEST_ANNAHME_GL_G32(1, spf_diagnostik_hat_meldung(syntax->diagnostik, SPF_FEHLER_KENNUNG_GLIED_ERWARTET),
+            ohne_zuweisung[i]);
+    }
 
     return prüfung_ergebnis_erfolg();
 }

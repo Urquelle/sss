@@ -274,7 +274,7 @@ Ordnerleiste || (ui | *Wieland; p | *Postfach)
         sonst { neu = ui/Knopf(»Schreiben##neu«; ks). }
         wenn neu { p/Verfasse(»«; »«; »«). }
         ui/Abstand(6,0).
-        ordner | [ORDNER]Ordner = { Ordner/Eingang; Ordner/Entwürfe; Ordner/Gesendet; Ordner/Archiv; Ordner/Papierkorb }.
+        ordner | [ORDNER]Ordner = { /Eingang; /Entwürfe; /Gesendet; /Archiv; /Papierkorb }.
         für k | N64(0)..ORDNER
         {
             o | Ordner = ordner[k].
