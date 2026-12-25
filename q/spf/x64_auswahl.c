@@ -529,11 +529,159 @@ aw_schleifen_messen(BIS_speicher_t* speicher, SPF_x64_auswahl_t* aw)
     }
 }
 
+#define AW_RÜCKGABE     1 // der Wert kann die Rückgabe sein
+#define AW_AUS_DER_HAND 2 // andere kennen die Adresse: gespeichert, übergeben oder über eine Blockgrenze gereicht
+
+static w32
+aw_ist_adresse(const SPF_x64_auswahl_t* aw, g32 wert)
+{
+    SPF_ir_typ_e typ = aw_typ(aw, wert);
+    return typ == SPF_IR_TYP_ZEIGER || typ == SPF_IR_TYP_TEXT;
+}
+
+// Setzt `merkmal` für einen Zeiger und liefert, ob das neu war
+static w32
+aw_merken(const SPF_x64_auswahl_t* aw, n8* merkmale, g32 wert, n8 merkmal)
+{
+    if (!aw_gültig(aw, wert) || !aw_ist_adresse(aw, wert) || (merkmale[wert] & merkmal) == merkmal)
+    {
+        return false;
+    }
+    merkmale[wert] |= merkmal;
+    return true;
+}
+
+static w32
+aw_argumente_merken(const SPF_x64_auswahl_t* aw, n8* merkmale, g32 start, g32 anzahl, n8 merkmal)
+{
+    w32 erg = false;
+    for (g32 k = 0; k < anzahl; ++k)
+    {
+        erg |= aw_merken(aw, merkmale, bis_sf_wert(&aw->routine->aufruf_argumente, (n64)(start + k)), merkmal);
+    }
+    return erg;
+}
+
+// Die Argumente eines Sprungs übernehmen das Merkmal der Blockparameter, an die sie gehen
+static w32
+aw_sprung_merken(const SPF_x64_auswahl_t* aw, n8* merkmale, g32 block, g32 start, g32 anzahl)
+{
+    if (block < 0 || (n64)block >= bis_sf_anzahl(&aw->routine->blöcke))
+    {
+        return false;
+    }
+    const SPF_ir_block_t* b = bis_sf_element(&aw->routine->blöcke, (n64)block);
+    w32 erg = false;
+    for (g32 k = 0; k < anzahl && (n64)k < bis_sf_anzahl(&b->parameter); ++k)
+    {
+        g32 parameter = bis_sf_wert(&b->parameter, (n64)k);
+        if (aw_gültig(aw, parameter) && (merkmale[parameter] & AW_RÜCKGABE) != 0)
+        {
+            erg |= aw_argumente_merken(aw, merkmale, start + k, 1, AW_RÜCKGABE);
+        }
+    }
+    return erg;
+}
+
+// Welche ALLOKA kann die Routine zurückgeben? Verbunde gehen als Adresse zurück, und der Aufrufer kopiert sie erst,
+// wenn der Rahmen schon frei ist; dann kann ihn jeder Aufruf und unter Linux jedes Signal überschreiben. Ein Platz in
+// der Arena hält bis zur nächsten ALLOKA. NULL: keine
+static n8*
+aw_rückgaben_suchen(BIS_speicher_t* speicher, const SPF_x64_auswahl_t* aw)
+{
+    n8* erg = (n8*)speicher->Anfordern(speicher, (g64)aw->wert_anzahl + 1);
+    memset(erg, 0, (size_t)aw->wert_anzahl + 1);
+    w32 neu = false;
+    for (n64 bi = 0; bi < bis_sf_anzahl(&aw->routine->blöcke); ++bi)
+    {
+        const SPF_ir_block_t* b = bis_sf_element(&aw->routine->blöcke, bi);
+        const SPF_ir_anweisung_t* ia = bis_sf_anzahl(&b->anweisungen) > 0 ? bis_sf_letztes(&b->anweisungen) : NULL;
+        if (ia != NULL && ia->op == SPF_IR_OP_RÜCKGABE)
+        {
+            neu |= aw_merken(aw, erg, ia->op1, AW_RÜCKGABE);
+            neu |= aw_argumente_merken(aw, erg, ia->arg_start, ia->arg_anzahl, AW_RÜCKGABE);
+        }
+    }
+    if (!neu)
+    {
+        return NULL;
+    }
+    w32 fremd = false; // die Rückgabe kommt aus einem Aufruf oder dem Speicher und kann jede bekannte Adresse sein
+    while (neu)
+    {
+        neu = false;
+        // Rückwärts, weil Werte meist vor ihrer Nutzung entstehen
+        for (n64 bi = bis_sf_anzahl(&aw->routine->blöcke); bi-- > 0;)
+        {
+            const SPF_ir_block_t* b = bis_sf_element(&aw->routine->blöcke, bi);
+            for (n64 ai = bis_sf_anzahl(&b->anweisungen); ai-- > 0;)
+            {
+                const SPF_ir_anweisung_t* ia = bis_sf_element(&b->anweisungen, ai);
+                n8 merkmal = aw_gültig(aw, ia->ziel) ? erg[ia->ziel] : 0;
+                switch (ia->op)
+                {
+                    case SPF_IR_OP_ALLOKA:
+                    case SPF_IR_OP_PARAMETER:
+                    case SPF_IR_OP_KONST_TEXT:
+                    case SPF_IR_OP_KONST_NICHTS:
+                    case SPF_IR_OP_GLOBAL_ADRESSE:
+                    case SPF_IR_OP_VTABLE_ADRESSE:
+                    case SPF_IR_OP_ROUTINE_ADRESSE:
+                    case SPF_IR_OP_RÜCKRUF_ADRESSE:
+                    case SPF_IR_OP_RÜCKGABE:
+                    case SPF_IR_OP_NULLEN:
+                    case SPF_IR_OP_KOPIEREN:
+                    case SPF_IR_OP_SPEICHER_KOPIEREN:
+                    case SPF_IR_OP_SPEICHER_SETZEN:
+                    case SPF_IR_OP_SPEICHER_VERGLEICHEN:
+                    case SPF_IR_OP_TEXT_VERGLEICHEN:
+                        break;
+                    case SPF_IR_OP_ADRESSE_VERSATZ:
+                    case SPF_IR_OP_ADRESSE_INDEX:
+                    case SPF_IR_OP_KOPIE:
+                        neu |= merkmal != 0 && aw_merken(aw, erg, ia->op1, merkmal);
+                        break;
+                    case SPF_IR_OP_LADEN:
+                        fremd |= (merkmal & AW_RÜCKGABE) != 0;
+                        break;
+                    case SPF_IR_OP_SPEICHERN:
+                        neu |= aw_merken(aw, erg, ia->op2, AW_AUS_DER_HAND);
+                        break;
+                    case SPF_IR_OP_SPRUNG:
+                    case SPF_IR_OP_VERZWEIGUNG:
+                        neu |= aw_sprung_merken(aw, erg, ia->block_dann, ia->arg_start, ia->arg_anzahl);
+                        neu |= aw_argumente_merken(aw, erg, ia->arg_start, ia->arg_anzahl, AW_AUS_DER_HAND);
+                        if (ia->op == SPF_IR_OP_VERZWEIGUNG)
+                        {
+                            neu |= aw_sprung_merken(
+                                aw, erg, ia->block_sonst, ia->sonst_arg_start, ia->sonst_arg_anzahl);
+                            neu |= aw_argumente_merken(
+                                aw, erg, ia->sonst_arg_start, ia->sonst_arg_anzahl, AW_AUS_DER_HAND);
+                        }
+                        break;
+                    default:
+                        fremd |= (merkmal & AW_RÜCKGABE) != 0;
+                        neu |= aw_merken(aw, erg, ia->op1, AW_AUS_DER_HAND);
+                        neu |= aw_merken(aw, erg, ia->op2, AW_AUS_DER_HAND);
+                        neu |= aw_argumente_merken(aw, erg, ia->arg_start, ia->arg_anzahl, AW_AUS_DER_HAND);
+                        break;
+                }
+            }
+        }
+    }
+    for (g32 v = 0; v < aw->wert_anzahl; ++v)
+    {
+        erg[v] = (erg[v] & AW_RÜCKGABE) != 0 || (fremd && (erg[v] & AW_AUS_DER_HAND) != 0) ? 1 : 0;
+    }
+    return erg;
+}
+
 // Verteilt die ALLOKA auf Rahmen und Arena. In einer Schleife liefe sie mehrfach und bekäme jedes Mal neuen
-// Speicher; solche bleiben in der Arena
+// Speicher; solche bleiben in der Arena, ebenso alle, die die Routine zurückgeben kann
 static void
 aw_alloka_verteilen(BIS_speicher_t* speicher, SPF_x64_auswahl_t* aw)
 {
+    const n8* zurückgegeben = aw_rückgaben_suchen(speicher, aw);
     aw->alloka_versatz = (g32*)speicher->Anfordern(speicher, (g64)(aw->wert_anzahl + 1) * (g64)sizeof(g32));
     aw->alloka_nullen = (n8*)speicher->Anfordern(speicher, (g64)aw->wert_anzahl + 1);
     memset(aw->alloka_versatz, 0xFF, (size_t)(aw->wert_anzahl + 1) * sizeof(g32));
@@ -550,6 +698,7 @@ aw_alloka_verteilen(BIS_speicher_t* speicher, SPF_x64_auswahl_t* aw)
             }
             g64 größe = ia->ganz_wert > 0 ? ia->ganz_wert : 8;
             if (!aw_gültig(aw, ia->ziel) || aw->schleifentiefe[bi] > 0 ||
+                (zurückgegeben != NULL && zurückgegeben[ia->ziel]) ||
                 größe > SPF_X64_RAHMEN_ALLOKA - aw->rahmen_bytes)
             {
                 aw->hat_arena_alloka = true;
