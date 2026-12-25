@@ -6,6 +6,8 @@ Das Format orientiert sich an [Keep a Changelog](https://keepachangelog.com/de/1
 
 ## [Unveröffentlicht]
 
+## [0.63.0] - 2026-12-25
+
 ### Hinzugefügt
 - **Kurzformen als Elemente eines Feldes (`sss-phm`):** `symbole | [2]SymbolArt = { /Sonne; /Mond }` geht jetzt ohne Klammern und ohne Typnamen, auch mit Werten (`{ /Etwas(3); /Nichts }`). `/name = …` bleibt ein Feld einer `schablone`; fehlt dort der Wert (`{ /x; /y }`), nennt die Meldung das Feld. Beispiel `d/beispiel_feld_kurzformen.sss`.
 - **Überladung: generisch, über mehrere `impl` und mehrere Module (`sss-z6f`, `k/overloading.md`):** Beispiel `d/beispiel_ueberladung_module.sss`.
