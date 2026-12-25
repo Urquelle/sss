@@ -8890,6 +8890,57 @@ sem_kompositum_feldwert_fehlt(
     return true;
 }
 
+// Meldet Elemente ohne Namen, für die `ziel_dt` keinen Platz hat, am ersten überzähligen. Der Senker
+// schriebe sie sonst hinter das Feld oder über andere Werte.
+static w32
+sem_kompositum_zu_viele_elemente(
+    BIS_speicher_t* speicher,
+    SEM_t* semantik,
+    SYN_knoten_t* knoten,
+    SEM_datentyp_t* ziel_dt)
+{
+    BIS_feld_t elemente = knoten->ausdruck->kompositum.eigenschaften;
+    g64 anzahl = bis_feld_anzahl(elemente);
+    if (anzahl == 0 || knoten->ausdruck->kompositum.ist_benamt)
+    {
+        return false;
+    }
+
+    char text[256];
+    g64 platz = 0;
+    if (ziel_dt->art == SPF_DATENTYP_ART_FELD)
+    {
+        platz = ziel_dt->feld.anzahl;
+        snprintf(text, sizeof(text), "Zu viele Elemente: Das Feld hat Platz für %lld, hier stehen %lld.",
+            (long long)platz, (long long)anzahl);
+    }
+    else if (ziel_dt->art == SPF_DATENTYP_ART_SCHABLONE)
+    {
+        platz = bis_feld_anzahl(ziel_dt->schablone.eigenschaften);
+        snprintf(text, sizeof(text), "Zu viele Werte: Die Schablone hat %lld Felder, hier stehen %lld Werte.",
+            (long long)platz, (long long)anzahl);
+    }
+    else if (ziel_dt->art == SPF_DATENTYP_ART_GENERIK_PARAM)
+    {
+        return false;
+    }
+    else
+    {
+        snprintf(text, sizeof(text), "Dieser Typ hat keine Elemente: Schreibe den Wert ohne »{ }«.");
+    }
+    if (platz < 0 || anzahl <= platz)
+    {
+        return false;
+    }
+
+    SYN_ausdruck_kompositum_eigenschaft_t* erstes = bis_feld_zgr_element(elemente, (g32)platz);
+    char* kopie = speicher->Anfordern(speicher, (g64)strlen(text) + 1);
+    memcpy(kopie, text, strlen(text) + 1);
+    spf_diagnostik_melden_fehler(speicher, semantik->diagnostik, erstes->spanne,
+        spf_fehler(speicher, bis_text(kopie), SPF_FEHLER_KENNUNG_ZU_VIELE_ELEMENTE));
+    return true;
+}
+
 static void
 sem_kompositum_analysieren(
     BIS_speicher_t* speicher,
@@ -9050,6 +9101,14 @@ sem_kompositum_analysieren(
     }
     BIS_tabelle_t* gesehene_felder = bis_tabelle_erstellen(speicher);
     bis_tabelle_init(speicher, gesehene_felder, 16);
+
+    if (sem_kompositum_zu_viele_elemente(speicher, semantik, knoten, ziel_dt) &&
+        ziel_dt->art != SPF_DATENTYP_ART_FELD)
+    {
+        // Ohne Feld dazu fehlt den überzähligen Werten der Typ: nur die passenden prüfen, keine Folgefehler
+        anzahl = ziel_dt->art == SPF_DATENTYP_ART_SCHABLONE
+            ? bis_feld_anzahl(ziel_dt->schablone.eigenschaften) : 0;
+    }
 
     for (g32 i = 0; i < anzahl; ++i)
     {

@@ -127,6 +127,7 @@ semantik_prüfer_alle_prüfungen_ausführen(SPF_schöpfer_t* schöpfer, Semantik
     semantik_prüfer_prüfung_ausführen(schöpfer, prüfer, bis_text("Sprungmarken müssen in der Routine deklariert sein"), semantik_prüfer_sprungmarken_prüfen, ausgabe);
     semantik_prüfer_prüfung_ausführen(schöpfer, prüfer, bis_text("Sicht aus Elementliste wird abgelehnt"), semantik_prüfer_sicht_aus_liste_prüfen, ausgabe);
     semantik_prüfer_prüfung_ausführen(schöpfer, prüfer, bis_text("Feld aus Kurzformen"), semantik_prüfer_feld_aus_kurzformen_prüfen, ausgabe);
+    semantik_prüfer_prüfung_ausführen(schöpfer, prüfer, bis_text("Literal mit zu vielen Elementen"), semantik_prüfer_literal_zu_viele_elemente_prüfen, ausgabe);
     semantik_prüfer_prüfung_ausführen(schöpfer, prüfer, bis_text("Option Varianten und Eigenschaft"), semantik_prüfer_option_varianten_und_eigenschaft_prüfen, ausgabe);
     semantik_prüfer_prüfung_ausführen(schöpfer, prüfer, bis_text("Variante Layout, Tag-Typ & Fehler"), semantik_prüfer_variante_layout_und_fehler_prüfen, ausgabe);
     semantik_prüfer_prüfung_ausführen(schöpfer, prüfer, bis_text("Weiche Erschöpfung, OR-Bindung & Immutabilität"), semantik_prüfer_weiche_erschöpfung_und_muster_prüfen, ausgabe);
@@ -1295,6 +1296,54 @@ semantik_prüfer_feld_aus_kurzformen_prüfen(SPF_schöpfer_t* schöpfer, Semanti
         spf_syn_starten(syntax, 0);
         TEST_ANNAHME_GL_G32(1, spf_diagnostik_hat_meldung(syntax->diagnostik, SPF_FEHLER_KENNUNG_GLIED_ERWARTET),
             ohne_zuweisung[i]);
+    }
+
+    return prüfung_ergebnis_erfolg();
+}
+
+Prüfung_Ergebnis
+semantik_prüfer_literal_zu_viele_elemente_prüfen(SPF_schöpfer_t* schöpfer, Semantik_Prüfer* prüfer)
+{
+    (void)prüfer;
+    // sss-svt0: überzählige Elemente schrieb der Senker hinter das Feld bzw. über das erste Feld der schablone
+    static const struct
+    {
+        const char* zeile;
+        w32 zu_viele;
+    } fälle[] = {
+        { "a | [2]G32 = { 1; 2 }.\n", false },
+        { "a | [3]G32 = { 1; 2 }.\n", false },
+        { "a | [2]G32 = { }.\n", false },
+        { "a | Punkt = { 1; 2 }.\n", false },
+        { "a | Punkt = { 1 }.\n", false },
+        { "a | G32 = { }.\n", false },
+        { "a | [2]G32 = { 1; 2; 3 }.\n", true },
+        { "a | [2][2]G32 = { { 1; 2 }; { 3; 4; 5 } }.\n", true },
+        { "a | [1]Farbe = { /Rot; /Grün }.\n", true },
+        { "a | Punkt = { 1; 2; 3 }.\n", true },
+        { "a | Punkt = { 1; 2; /Rot }.\n", true },
+        { "a | Kiste = { /inhalt = { 1; 2; 3 } }.\n", true },
+        { "a | G32 = { 1 }.\n", true },
+        { "a | G32 = { »text« }.\n", true },
+        { "a | Farbe = { /Rot }.\n", true },
+    };
+    for (size_t i = 0; i < sizeof(fälle) / sizeof(fälle[0]); ++i)
+    {
+        char quelle[512];
+        snprintf(quelle, sizeof(quelle),
+            "Farbe || variante { Rot. Grün. }\n"
+            "Punkt || schablone { x, y | G32. }\n"
+            "Kiste || schablone { inhalt | [2]G32. }\n"
+            "%s", fälle[i].zeile);
+        SYN_asb_t* asb = semantik_prüfer_asb_erstellen(schöpfer, bis_text(quelle));
+        SEM_t* sem = semantik_prüfer_semantik_ausführen(schöpfer, asb, false);
+        // Genau eine Meldung: keine Folgefehler
+        TEST_ANNAHME_GL_G32(fälle[i].zu_viele ? 1 : 0, bis_feld_anzahl(sem->diagnostik->meldungen), fälle[i].zeile);
+        if (fälle[i].zu_viele)
+        {
+            TEST_ANNAHME_GL_G32(1, spf_diagnostik_hat_meldung(*sem->diagnostik, SPF_FEHLER_KENNUNG_ZU_VIELE_ELEMENTE),
+                fälle[i].zeile);
+        }
     }
 
     return prüfung_ergebnis_erfolg();

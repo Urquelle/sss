@@ -23,6 +23,7 @@ Das Format orientiert sich an [Keep a Changelog](https://keepachangelog.com/de/1
   - **Zeitgrenze:** `Parallel/WähleBis(dauer; …)` gibt nach `dauer` auf, `Dauer/NULL` wartet gar nicht. Neu ist auch `Bedingung/WartenBis`.
 
 ### Behoben
+- **Literale mit zu vielen Elementen (`sss-svt0`):** `[2]G32 = { 1; 2; 3 }` ging ohne Meldung durch und schrieb hinter das Feld, überzählige Werte einer `schablone` überschrieben deren erstes Feld. Einfache Typen nahmen sogar Werte fremden Typs an (`G32 = { »text« }`). Alles drei ist jetzt E0063; `{}` bleibt überall erlaubt.
 - **Überladung verschluckte Fehler (`sss-z6f`):** Passte zu einem fehlerhaften Argument keine Überladung, etwa `F(unbekannt; 1; 2)`, oder steckte der Fehler im Rumpf einer dabei ausgeprägten Routine, fehlte die Meldung, und die Übersetzung brach später ab.
 - **`x/Name()` neben `Typ/Name(…)` (`sss-z6f`):** Stand eine Funktion ohne `ego` vor der gleichnamigen Methode, fand der Aufruf am Wert die Methode nicht.
 

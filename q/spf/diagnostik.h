@@ -59,7 +59,8 @@
     X(SPF_FEHLER_KENNUNG_LOKALER_NAME,                           59, "Lokaler Name") \
     X(SPF_FEHLER_KENNUNG_BIBLIOTHEK_GELADEN,                     60, "Standardbibliothek mit #lade") \
     X(SPF_FEHLER_KENNUNG_ARGUMENTZAHL,                           61, "Falsche Argumentzahl") \
-    X(SPF_FEHLER_KENNUNG_NICHT_AUFRUFBAR,                        62, "Nicht aufrufbar")
+    X(SPF_FEHLER_KENNUNG_NICHT_AUFRUFBAR,                        62, "Nicht aufrufbar") \
+    X(SPF_FEHLER_KENNUNG_ZU_VIELE_ELEMENTE,                      63, "Zu viele Elemente")
 enum
 {
 #define X(N, W, ...) N = W,
