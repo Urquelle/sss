@@ -26,7 +26,7 @@ Das Format orientiert sich an [Keep a Changelog](https://keepachangelog.com/de/1
   - **Lage merken:** `f/Lage()` liefert Stelle, Größe und ob das Fenster maximiert ist, auch aus dem Vollbild heraus. `Fenster/Öffnen(…; lage)`, `f/SetzeLage`, `SetzeOrt` und `SetzeGröße` stellen es wieder so; `AlsZeile` und `AusZeile` speichern es. Eine Stelle auf einem abgezogenen Bildschirm gilt nicht. Windows und X11.
   - **Feste Größe:** `f/SetzeFesteGröße(wahr)`, in Wieland `Anwendungsstil/feste_größe`.
   - **`std/schreibtisch.sss`:** `Dateidialog(stil; &auswahl; fenster)` zeigt den Dialog des Systems zum Öffnen, Speichern oder für einen Ordner (Windows, unter Linux über `zenity` oder `kdialog`). `ÖffneAdresse(adresse)` öffnet Browser oder Mailprogramm und nimmt nur `https`, `http` und `mailto`.
-  - **Materialien von Windows 11:** `f/SetzeMaterial(/Mica)`, `/MicaRegister` oder `/Acryl`, in Wieland `Anwendungsstil/material`. Nur mit D3D12.
+  - **Materialien von Windows 11:** `f/SetzeMaterial(/Mica)`, `/MicaRegister` oder `/Acryl`, in Wieland `Anwendungsstil/material`, auch zusammen mit `eigene_titelleiste`. Nur mit D3D12. Umschalten lassen sie sich in den Einstellungen der Galerie.
   - **Satzzeichen als Tasten:** `Taste` kennt `/Komma`, `/Punkt`, `/Minus`, `/Plus`, `/KlammerAuf`, `/Ü`, `/Eszett` und weitere, auf jedem System nach der Belegung. Kürzel wie Strg+, lassen sich damit belegen, aufnehmen und anzeigen.
   - **X11:** `Maximieren`, `Minimieren`, `Wiederherstellen` und `IstMaximiert` wirken jetzt auch dort.
 - **Wieland: Fachkomponenten (`sss-ntkx.4`):** Bestehende Aufrufe bleiben, wie sie sind. Beispiel `d/beispiel_wieland_fachkomponenten.sss`.

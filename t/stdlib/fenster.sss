@@ -256,6 +256,77 @@ PrüfeUriListe || ()
         ergo p/y - r/oben.
     }
 
+    ## WM_WINDOWPOSCHANGING; WINDOWPOS sind zwei Zeiger, x, y, Breite, Höhe und Merkmale
+    Lagefrage || fremd »user32«
+    {
+        SendMessageW   || (hwnd | [*]N8; nachricht | N32; wparam | N64; lage | [*]G32) -> G64.
+        GetSystemMetrics || (nummer | G32) -> G32.
+        SystemParametersInfoW || (aktion | N32; zahl | N32; fläche | *FensterRechteck; merkmale | N32) -> G32.
+    }
+
+    HatRandbit || (hwnd | [*]N8) -> Bool { ergo (Prüfer/GetWindowLongPtrW(hwnd; -16) : 8388608) % 2 == 1. }
+
+    ##* Titelleiste des Programms über einem Material (sss-ntkx.5): Das System malte seine Fensterknöpfe noch dazu, solange
+    ##* das Fenster WS_CAPTION hatte. Sonst ändert sich nichts.
+    PrüfeTitelleisteMitMaterial || ()
+    {
+        f; fehler |= Fenster/Öffnen(»Material«; 300; 200; /Unsichtbar).
+        PrüfeWahr(fehler/IstIo()).
+        final f/Freigeben().
+        ## Vor Windows 11 22H2 und ohne Desktop gibt es keines
+        wenn f/SetzeMaterial(/Mica)/IstNio() { ergo. }
+        weiche f/Oberfläche()
+        {
+            /Win32 { /hwnd = hwnd; .. } =>
+            {
+                PrüfeWahr(HatRandbit(hwnd)).
+                leiste | Leiste = {}.
+                anbieter | *dyn Titelleistenanbieter = &leiste.
+                f/SetzeTitelleiste(/Etwas(anbieter)).
+                PrüfeWahr(¬HatRandbit(hwnd)).
+                f/SetzeMaterial(/Ohne).
+                PrüfeWahr(HatRandbit(hwnd)).
+                vorher, nachher | FensterRechteck = {}.
+                Prüfer/GetWindowRect(hwnd; &vorher).
+                f/SetzeMaterial(/Acryl).
+                PrüfeWahr(¬HatRandbit(hwnd)).
+                Prüfer/GetWindowRect(hwnd; &nachher).
+                PrüfeWahr(vorher/links == nachher/links ∧ vorher/oben == nachher/oben ∧ vorher/rechts == nachher/rechts ∧ vorher/unten == nachher/unten).
+                breite; höhe |= f/Größe().
+                PrüfeGleich(breite; 300).
+                PrüfeGleich(höhe; 200).
+                PrüfeGleich(ObererRand(hwnd); 0).
+                PrüfeGleich(TrefferBei(hwnd; 20; 20); 2).
+                PrüfeGleich(TrefferBei(hwnd; 160; 20); 9).
+                PrüfeGleich(TrefferBei(hwnd; 150; 202); 15).
+
+                ## Maximiert (nur dem Stil nach) bleibt die Taskleiste frei
+                stil | N64 = Prüfer/GetWindowLongPtrW(hwnd; -16).
+                Prüfer/SetWindowLongPtrW(hwnd; -16; stil + 16777216).
+                lage | [10]G32 = {}.
+                lage[6] = Lagefrage/GetSystemMetrics(0).
+                lage[7] = Lagefrage/GetSystemMetrics(1).
+                Lagefrage/SendMessageW(hwnd; 70; 0; lage/daten).
+                arbeit | FensterRechteck = {}.
+                Lagefrage/SystemParametersInfoW(48; 0; &arbeit; 0).
+                rand | G32 = arbeit/links - lage[4].
+                PrüfeWahr(rand >= 4 ∧ rand < 40).
+                PrüfeGleich(lage[4] + lage[6]; arbeit/rechts + rand).
+                PrüfeWahr(lage[5] < arbeit/oben ∧ lage[5] + lage[7] > arbeit/unten ∧ lage[5] + lage[7] < arbeit/unten + 40).
+                Prüfer/SetWindowPos(hwnd; /Nichts; lage[4]; lage[5]; lage[6]; lage[7]; 52).
+                voll_breite; voll_höhe |= f/Größe().
+                PrüfeGleich(G32(voll_breite); arbeit/rechts - arbeit/links).
+                PrüfeGleich(G32(voll_höhe); arbeit/unten - arbeit/oben).
+                Prüfer/SetWindowLongPtrW(hwnd; -16; stil).
+
+                f/SetzeTitelleiste(/Nichts).
+                PrüfeWahr(HatRandbit(hwnd)).
+            }
+            sonst => { Panik(»Win32 erwartet«). }
+        }
+        AusgabeZeile(»Titelleiste mit Material geprüft«).
+    }
+
     ##* Eigene Titelleiste: Die Fläche reicht bis oben, der Anbieter sagt, wo man das Fenster anfasst
     PrüfeTitelleiste || ()
     {
@@ -799,6 +870,7 @@ PrüfeUriListe || ()
             sonst => { Panik(»Win32-Kennung erwartet«). }
         }
         PrüfeTitelleiste().
+        PrüfeTitelleisteMitMaterial().
         ## Die Ereignisse gehören je einem Fenster
         anzahl; letztes |= Leeren(&zweites).
         PrüfeGleich(anzahl; 0).

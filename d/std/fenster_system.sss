@@ -879,22 +879,79 @@ FensterTaste || (code | N64) -> Taste
                 wenn FensterDwm/DwmExtendFrameIntoClientArea(hwnd; &ränder) < 0
                 {
                     ## Ohne Desktop gibt es keinen Aufbau der Fenster, und dann auch nichts zurückzunehmen
-                    wenn material == /Ohne { ergo /KeinFehler. }
+                    wenn material == /Ohne { z/material = /Ohne. FensterStilAngleichen(z; hwnd). ergo /KeinFehler. }
                     art = 1.
                     FensterDwm/DwmSetWindowAttribute(hwnd; 38; &art; 4).
                     ergo /NichtUnterstützt.
                 }
+                z/material = material.
+                FensterStilAngleichen(z; hwnd).
                 ergo /KeinFehler.
             }
         }
         ergo /NichtUnterstützt.
     }
 
-    ## WS_OVERLAPPEDWINDOW; bei fester Größe ohne WS_THICKFRAME und WS_MAXIMIZEBOX
+    ## Eigene Titelleiste und Material zusammen
+    FensterRandlos || (z | *FensterZustand) -> Bool
+    {
+        weiche z/titelleiste { /Etwas(*) => { ergo z/material != /Ohne. } /Nichts => {} }
+        ergo unwahr.
+    }
+
+    ## WS_OVERLAPPEDWINDOW; bei fester Größe ohne WS_THICKFRAME und WS_MAXIMIZEBOX. Hinter einem Material malt das System seine
+    ## Fensterknöpfe über die ganze Fläche, auch wenn die Titelleiste dem Programm gehört; ohne WS_BORDER hat das Fenster für
+    ## das System keine Titelleiste (WS_CAPTION), und der Rahmen bleibt mit WS_DLGFRAME so breit wie vorher
     FensterStil || (z | *FensterZustand) -> N32
     {
-        wenn z/feste_größe { ergo 13238272. }
-        ergo 13565952.
+        stil | N32 = 13565952.
+        wenn z/feste_größe { stil = 13238272. }
+        wenn FensterRandlos(z) { stil -= 8388608. }
+        ergo stil.
+    }
+
+    ## Nach einem Wechsel von Titelleiste oder Material: WS_BORDER setzen oder wegnehmen. Im Vollbild gibt es keinen Rahmen;
+    ## danach bekommt das Fenster den neuen
+    FensterStilAngleichen || (z | *FensterZustand; hwnd | [*]N8)
+    {
+        wenn z/vollbild { ergo. }
+        stil | N64 = FensterRahmen/GetWindowLongPtrW(hwnd; -16).
+        hat | Bool = (stil : 8388608) % 2 == 1.
+        wenn hat != FensterRandlos(z) { ergo. }
+        wenn hat { stil -= 8388608. } sonst { stil += 8388608. }
+        FensterRahmen/SetWindowLongPtrW(hwnd; -16; stil).
+        ## SWP_NOMOVE, SWP_NOSIZE, SWP_NOZORDER, SWP_NOACTIVATE, SWP_FRAMECHANGED
+        FensterOs/SetWindowPos(hwnd; /Nichts; 0; 0; 0; 0; 55).
+    }
+
+    ## WM_WINDOWPOSCHANGING: Ohne WS_CAPTION maximiert das System über den ganzen Bildschirm, samt Taskleiste. Dann gilt die
+    ## Arbeitsfläche, und der Rahmen ragt wie sonst über sie hinaus.
+    FensterMaximiertLegen || (z | *FensterZustand; hwnd | [*]N8; lparam | N64)
+    {
+        wenn z/vollbild ∨ ¬FensterRandlos(z) ∨ FensterRahmen/IsZoomed(hwnd) == 0 { ergo. }
+        ## WINDOWPOS: nach zwei Zeigern x, y, Breite, Höhe, Merkmale; SWP_NOSIZE und SWP_NOMOVE
+        p | [5]G32 = {}.
+        FensterLageLesen/RtlMoveMemory(p/daten; lparam + 16; 20).
+        wenn p[4] % 4 != 0 { ergo. }
+        r | FensterRechteck = { /links = p[0]; /oben = p[1]; /rechts = p[0] + p[2]; /unten = p[1] + p[3] }.
+        ## MONITOR_DEFAULTTONEAREST
+        weiche FensterRahmen/MonitorFromRect(&r; 2)
+        {
+            /Nichts   => {}
+            /Etwas(m) =>
+            {
+                schirm | [10]G32 = {}.
+                schirm[0] = 40.
+                wenn FensterRahmen/GetMonitorInfoW(m; schirm/daten) == 0 { ergo. }
+                außen | FensterPunkt = FensterAußenmaß(z; hwnd; N64(schirm[7] - schirm[5]); N64(schirm[8] - schirm[6])).
+                oben | G32 = FensterRandhöhe(hwnd).
+                p[0] = schirm[5] - FensterRahmenmaß(z; hwnd)/x.
+                p[1] = schirm[6] - oben.
+                p[2] = außen/x.
+                p[3] = außen/y + oben.
+                FensterLageSchreiben/RtlMoveMemory(lparam + 16; p/daten; 16).
+            }
+        }
     }
 
     ## So weit ragt der Rahmen links und oben über die Fläche hinaus
@@ -1055,6 +1112,7 @@ FensterTaste || (code | N64) -> Taste
                 höhe | N64 = z/höhe.
                 z/titelleiste = anbieter.
                 z/auf_maximieren = unwahr.
+                FensterStilAngleichen(z; hwnd).
                 ## SWP_NOMOVE, SWP_NOZORDER, SWP_NOACTIVATE, SWP_FRAMECHANGED: Das System fragt nach der Fläche (WM_NCCALCSIZE).
                 ## Maximiert, minimiert oder im Vollbild bleibt das Fenster, wie es ist (SWP_NOSIZE).
                 wenn z/vollbild ∨ breite == 0 ∨ höhe == 0 ∨ FensterRahmen/IsZoomed(hwnd) != 0
@@ -1240,6 +1298,7 @@ FensterTaste || (code | N64) -> Taste
     {
         weiche nachricht
         {
+            70 => { FensterMaximiertLegen(z; hwnd; N64(lparam)). }                  ## WM_WINDOWPOSCHANGING; das Übrige macht das System
             131 => { ergo wahr; FensterFläche(z; hwnd; wparam; lparam). }   ## WM_NCCALCSIZE
             132 => { ergo wahr; FensterTreffer(z; hwnd; lparam). }          ## WM_NCHITTEST
             160 =>   ## WM_NCMOUSEMOVE
@@ -1802,6 +1861,16 @@ FensterTaste || (code | N64) -> Taste
     FensterZiel || fremd »kernel32«
     {
         RtlMoveMemory || (ziel | N64; quelle | *FensterPunkt; bytes | N64).
+    }
+
+    ## Stelle, Größe und Merkmale aus WINDOWPOS
+    FensterLageLesen || fremd »kernel32«
+    {
+        RtlMoveMemory || (ziel | [*]G32; quelle | N64; bytes | N64).
+    }
+    FensterLageSchreiben || fremd »kernel32«
+    {
+        RtlMoveMemory || (ziel | N64; quelle | [*]G32; bytes | N64).
     }
 
     FensterZielfläche || fremd »kernel32«

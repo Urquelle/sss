@@ -82,6 +82,9 @@ Galerie || schablone
     adresse_meldung | Text.
     feste_größe | Bool.
     gemerkt | Option[Fensterlage].
+    ##* Einstellungen: das Material hinter dem Fenster (0: keins) und ob es hier eines gibt
+    material | G32.
+    mit_material | Bool.
     modus | G32.
     richtung | G32.
     ## Einstellungen: Hausfarbe, Dichte und Schriftfaktor (`Palettenvorgabe`)
@@ -900,6 +903,22 @@ ReglerSeite || (ui | *Wieland; g | *Galerie)
     }
 }
 
+Materialwahl || (ui | *Wieland; g | *Galerie)
+{
+    namen | [4]Text = { »Ohne«; »Mica«; »Mica für Register«; »Acryl« }.
+    materialien | [4]Fenstermaterial = { Fenstermaterial/Ohne; Fenstermaterial/Mica; Fenstermaterial/MicaRegister; Fenstermaterial/Acryl }.
+    vorher | G32 = g/material.
+    wenn ui/Segmentauswahl(»Material des Fensters##material«; namen; &g/material; { /deaktiviert = ¬g/mit_material })
+    {
+        weiche g/fenster
+        {
+            /Etwas(f) => { wenn f/SetzeMaterial(materialien[N64(g/material)])/IstNio() { g/material = vorher. } }
+            /Nichts => { g/material = vorher. }
+        }
+    }
+    wenn ¬g/mit_material { ui/Nebentext(»Materialien gibt es nur unter Windows 11 ab 22H2, wenn die Grafikkarte zeichnet.«). }
+}
+
 EinstellungenSeite || (ui | *Wieland; g | *Galerie)
 {
     modi | [2]Text = { »Hell«; »Dunkel« }.
@@ -908,6 +927,7 @@ EinstellungenSeite || (ui | *Wieland; g | *Galerie)
     {
         wenn g/modus == 1 { ui/palette/SetzeModus(/Dunkel). } sonst { ui/palette/SetzeModus(/Hell). }
     }
+    Materialwahl(ui; g).
     richtungen | [2]Text = { »Von links«; »Von rechts« }.
     wenn ui/Segmentauswahl(»Leserichtung##richtung«; richtungen; &g/richtung)
     {
@@ -2663,7 +2683,7 @@ Komponente || schablone
     titel | Text.
 }
 
-KOMPONENTEN || 224.
+KOMPONENTEN || 225.
 VERZEICHNIS | [KOMPONENTEN]Komponente = {
     { /name = »Knopf«; /seite = /Zustände; /titel = »Knopf« };
     { /name = »Symbolknopf«; /seite = /Zustände; /titel = »Knopf« };
@@ -2881,6 +2901,7 @@ VERZEICHNIS | [KOMPONENTEN]Komponente = {
     { /name = »Symboldock«; /seite = /Medien; /titel = »Schaltkachel, Symboldock und Reiterleiste« };
     { /name = »Reiterleiste«; /seite = /Medien; /titel = »Schaltkachel, Symboldock und Reiterleiste« };
     { /name = »Darstellung (hell, dunkel)«; /seite = /Einstellungen; /titel = »« };
+    { /name = »Material des Fensters (Mica, Acryl)«; /seite = /Einstellungen; /titel = »« };
     { /name = »Dateidialog des Systems«; /seite = /Fenster; /titel = »Dateidialog des Systems« };
     { /name = »Adresse öffnen«; /seite = /Fenster; /titel = »Adresse öffnen« };
     { /name = »Lage und Größe«; /seite = /Fenster; /titel = »Lage und Größe« };
@@ -3078,7 +3099,7 @@ Bauen || (ui | *Wieland; g | *Galerie)
 Ausführen || () -> G32
 {
     app; f |= WielandAnwendung/Neu({ /titel = »Wieland: Galerie«; /breite = 1920; /höhe = 1280; /mindest_breite = 480; /mindest_höhe = 360;
-                                     /eigene_titelleiste = wahr }).
+                                     /eigene_titelleiste = wahr; /material = /Mica }).
     wenn f/IstNio()
     {
         #ausgabe »Kein Fenster auf diesem Ziel.«
@@ -3092,6 +3113,10 @@ Ausführen || () -> G32
     BilderMalen(&galerie; app/Einheit()).
     FotoLaden(&galerie; app/Einheit()).
     galerie/fenster = /Etwas(app/Fenster()).
+    ## Durchsichtig kann nur eine Oberfläche sein, die mit einem Material entstand. Darum öffnet die Galerie mit Mica und
+    ## nimmt es gleich zurück; danach lässt es sich in den Einstellungen umschalten
+    galerie/mit_material = app/Fenster()/Material() != /Ohne.
+    app/Fenster()/SetzeMaterial(/Ohne).
     wenn ui/palette/modus == /Dunkel { galerie/modus = 1. }
 
     solange app/NächstesEinzelbild()
