@@ -1,0 +1,106 @@
+## Prüfprogramm (t/stdlib_prüfungen.c): std/zlib — entpacken, packen, Prüfsummen, kaputte Daten (sss-ntkx.2).
+## Die gepackten Bytes stammen aus zlib 1.3 (Python): eigene Bäume, ohne Packen, feste Bäume.
+
+#import "std/kern.sss".
+#import "std/zlib.sss".
+#import "std/prüf.sss".
+#import "std/speicher.sss".
+#import "std/text.sss".
+#import "std/sammlung/liste.sss".
+
+EIGENE | [178]N8 = {
+    120; 218; 85; 210; 185; 13; 195; 48; 16; 0; 193; 92; 85; 168; 132; 251; 73; 182; 162; 92; 129; 1; 193; 206;
+    92; 191; 129; 51; 147; 13; 55; 26; 220; 115; 221; 175; 231; 62; 229; 252; 126; 222; 167; 28; 87; 151; 118; 233;
+    46; 235; 178; 93; 222; 229; 187; 162; 43; 118; 101; 87; 238; 170; 174; 218; 245; 23; 6; 132; 9; 97; 65; 80;
+    1; 161; 10; 67; 13; 136; 58; 20; 13; 14; 146; 112; 180; 8; 13; 66; 147; 208; 2; 100; 2; 200; 20; 144;
+    25; 87; 230; 128; 44; 0; 89; 2; 178; 34; 52; 8; 77; 66; 11; 144; 11; 143; 163; 128; 220; 0; 185; 3;
+    242; 0; 228; 9; 200; 139; 208; 32; 52; 9; 45; 64; 33; 128; 66; 1; 133; 1; 10; 7; 20; 1; 40; 146;
+    255; 86; 132; 6; 161; 73; 104; 1; 74; 1; 148; 10; 40; 13; 80; 58; 63; 59; 0; 101; 2; 202; 34; 52;
+    8; 77; 66; 235; 248; 1; 20; 159; 0; 234
+}.
+
+OHNE | [20]N8 = {
+    120; 1; 1; 9; 0; 246; 255; 117; 110; 103; 101; 112; 97; 99; 107; 116; 18; 236; 3; 195
+}.
+
+FEST | [15]N8 = {
+    120; 1; 75; 76; 132; 131; 164; 100; 56; 2; 0; 96; 57; 8; 99
+}.
+
+## Die Bytes eines Texts
+Bytes || (t | Text) -> []N8 { ergo t/daten[0..t/länge]. }
+
+Lies || (gepackt | []N8; ziel | []N8; soll | Fehler; name | Text) -> Text
+{
+    n; f |= ZlibEntpacken(gepackt; ziel).
+    PrüfeFehler(f; soll; name).
+    ergo { /daten = ziel/daten; /länge = n }.
+}
+
+HinUndZurück || (daten | []N8; name | Text) -> N64
+{
+    p | Liste[N8] = {}.
+    final p/Freigeben().
+    PrüfeFehler(ZlibPacken(daten; &p); /KeinFehler; name).
+    z | Liste[N8] = {}.
+    final z/Freigeben().
+    für 0..daten/länge + 1 { z/Anhängen(0). }
+    s | []N8 = z/Sicht().
+    n; f |= ZlibEntpacken(p/Sicht(); s).
+    PrüfeFehler(f; /KeinFehler; name).
+    PrüfeGleich(n; daten/länge; name).
+    PrüfeGleich(Crc32(s[0..n]); Crc32(daten); name).
+    ergo p/länge.
+}
+
+Ausführen || () -> G32
+{
+    ziffern | Text = »123456789«.
+    PrüfeGleich(Crc32(Bytes(ziffern)); N32(3421780262); »CRC«).
+    PrüfeGleich(Crc32(Bytes(ziffern)[4..]; Crc32(Bytes(ziffern)[0..4])); N32(3421780262); »CRC in Stücken«).
+    PrüfeGleich(Adler32(Bytes(ziffern)); N32(152961502); »Adler«).
+
+    puffer | [890]N8 = {}.
+    a | Text = Lies(EIGENE; puffer; /KeinFehler; »eigene Bäume«).
+    PrüfeGleich(a/länge; N64(890); »Länge«).
+    PrüfeGleich(Crc32(Bytes(a)); N32(155354627); »Inhalt«).
+    PrüfeGleich(Lies(OHNE; puffer; /KeinFehler; »ohne Packen«); »ungepackt«; »ohne Packen«).
+    PrüfeGleich(Lies(FEST; puffer; /KeinFehler; »feste Bäume«); »aaaaaaaaaaabcabcabcabc«; »feste Bäume«).
+
+    ## zu wenig Platz, abgeschnitten an jeder Stelle, jedes Byte einmal verfälscht
+    n; f |= ZlibEntpacken(EIGENE; puffer[0..889]).
+    PrüfeFehler(f; /PufferVoll; »zu wenig Platz«).
+    alle | []N8 = EIGENE.
+    für i | 0..alle/länge
+    {
+        n; f |= ZlibEntpacken(alle[0..i]; puffer).
+        PrüfeWahr(f/IstNio(); »abgeschnitten«).
+    }
+    kaputt | [178]N8 = EIGENE.
+    für i | 0..alle/länge
+    {
+        kaputt[i] = kaputt[i] +% 85.
+        n; f |= ZlibEntpacken(kaputt; puffer).
+        PrüfeWahr(f/IstNio(); »verfälscht«).
+        kaputt[i] = alle[i].
+    }
+
+    ## Hin und zurück: nichts, ein Byte, lauter Gleiches, Text, Zufall
+    leer | [1]N8 = {}.
+    HinUndZurück(leer[0..0]; »nichts«).
+    HinUndZurück(leer; »ein Byte«).
+    gleiches | [3000]N8 = {}.
+    PrüfeWahr(HinUndZurück(gleiches; »Gleiches«) < 60; »Gleiches wird klein«).
+    Lies(EIGENE; puffer; /KeinFehler; »noch einmal«).
+    PrüfeWahr(HinUndZurück(puffer; »Text«) < 260; »Text wird klein«).
+    zufall | [3000]N8 = {}.
+    x | N32 = 1.
+    für i | 0..3000
+    {
+        x = x *% 1103515245 +% 12345.
+        zufall[i] = N8((x |> 16) % 256).
+    }
+    PrüfeWahr(HinUndZurück(zufall; »Zufall«) < 3100; »Zufall wächst kaum«).
+    #ausgabe 1618.
+    ergo 0.
+}

@@ -39,6 +39,7 @@
 Regex || #import "std/regex.sss".
 #import "std/datum.sss".
 #import "std/grafik/bild.sss".
+#import "std/grafik/bilddatei.sss".
 #import "std/grafik/einheit.sss".
 #import "std/kern.sss".
 Mathe || #import "std/mathe.sss".
@@ -261,6 +262,8 @@ Neuheiten || schablone
     runde | N32.
     ## Medien; die beiden Bilder malt `Ausführen`
     bilder | [2]Texturkennung.
+    ##* Aus einer Bilddatei geladen
+    foto | Texturkennung.
     folie, oberste, reiter | G32.
     spiel | Wiedergabe.
     teilung | D32.
@@ -354,7 +357,22 @@ impl Neuheiten
     }
 }
 
-##* Zwei Bilder für Vergleich, Betrachter und Zuschnitt: dieselbe Landschaft bei Tag und am Abend
+##* Ein Foto, wie es ein Programm mitbringt: 480 × 300 Pixel als JPEG
+FOTO || #einbetten »std/daten/landschaft.jpg«.
+
+##* Lädt das Foto auf die Grafikeinheit; misslingt es, bleibt die Stelle leer
+FotoLaden || (g | *Galerie; einheit | *dyn Grafikeinheit)
+{
+    bild; f |= Bild/LeseBytes(FOTO).
+    wenn f/IstNio() { ergo. }
+    final bild/Freigeben().
+    t; f2 |= einheit/ErstelleTextur(/Rgba8; bild/breite; bild/höhe).
+    wenn f2/IstNio() { ergo. }
+    einheit/SchreibeTextur(t; &bild).
+    g/n/foto = t.
+}
+
+##* Zwei gemalte Bilder für den Vergleich: dieselbe Landschaft bei Tag und am Abend
 BilderMalen || (g | *Galerie; einheit | *dyn Grafikeinheit)
 {
     für nr | 0..2
@@ -2269,9 +2287,9 @@ MedienSeite || (ui | *Wieland; g | *Galerie)
             Titel(ui; g; »Bildvergleich«).
             ui/Bildvergleich(»galerie_vergleich«; n/bilder[0]; n/bilder[1]; &n/teilung; { /höhe = 200,0; /verhältnis = 1,6 }).
             Titel(ui; g; »Bildbetrachter«).
-            ui/Bildbetrachter(»galerie_foto«; n/bilder[0]; 320,0; 200,0; &n/bildstand; { /höhe = 240,0 }).
+            ui/Bildbetrachter(»galerie_foto«; n/foto; 480,0; 300,0; &n/bildstand; { /höhe = 240,0 }).
             Titel(ui; g; »Zuschnitt«).
-            ui/Zuschnitt(»galerie_schnitt«; n/bilder[0]; 320,0; 200,0; &n/schnitt; { /höhe = 220,0; /rund = wahr }).
+            ui/Zuschnitt(»galerie_schnitt«; n/foto; 480,0; 300,0; &n/schnitt; { /höhe = 220,0; /rund = wahr }).
         }
     }
     Titel(ui; g; »Schaltkachel, Symboldock und Reiterleiste«).
@@ -2860,6 +2878,7 @@ Ausführen || () -> G32
     galerie | Galerie = Galerie/Neu().
     final galerie/Freigeben().
     BilderMalen(&galerie; app/Einheit()).
+    FotoLaden(&galerie; app/Einheit()).
     wenn ui/palette/modus == /Dunkel { galerie/modus = 1. }
 
     solange app/NächstesEinzelbild()

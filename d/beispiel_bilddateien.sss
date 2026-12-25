@@ -1,0 +1,103 @@
+## Beispielprogramm: std/grafik/bilddatei.sss — PNG und JPEG lesen, PNG schreiben, kaputte Dateien erkennen
+## Aufruf: e/sss d/beispiel_bilddateien.sss [bild.jpg]
+## Nativ:  e/sss --backend x64 -o e/beispiel_bilddateien.exe d/beispiel_bilddateien.sss
+##
+## Ohne Angabe nimmt es das mitgelieferte Foto. Mit einer eigenen Datei legt es daneben eine Vorschau als PNG an.
+
+#import "std/kern.sss".
+#import "std/ea.sss".
+#import "std/prüf.sss".
+#import "std/text.sss".
+#import "std/system.sss".
+#import "std/sammlung/liste.sss".
+#import "std/grafik/bild.sss".
+#import "std/grafik/bilddatei.sss".
+
+FOTO || #einbetten »std/daten/landschaft.jpg«.
+
+##* Verkleinert auf ein Viertel: je Pixel der Mittelwert aus 4 × 4
+Vorschau || (bild | *Bild) -> Bild
+{
+    klein | Bild = Bild/Neu(Max(bild/breite : 4; 1); Max(bild/höhe : 4; 1)).
+    für y | 0..klein/höhe
+    {
+        für x | 0..klein/breite
+        {
+            r, g, b, anzahl | N32 = 0.
+            für j | N64(0)..4
+            {
+                für i | N64(0)..4
+                {
+                    wenn x * 4 + i >= bild/breite ∨ y * 4 + j >= bild/höhe { weiter. }
+                    p | Farbe = bild/Zeile(y * 4 + j)[x * 4 + i].
+                    r += N32(p/r).
+                    g += N32(p/g).
+                    b += N32(p/b).
+                    anzahl += 1.
+                }
+            }
+            klein/Setze(x; y; Farbe/Rgb(N8(r : anzahl); N8(g : anzahl); N8(b : anzahl))).
+        }
+    }
+    ergo klein.
+}
+
+Mitgeliefert || () -> Fehler
+{
+    foto | []N8 = FOTO.
+    bild; f |= Bild/LeseBytes(foto).
+    wenn f/IstNio() { ergo f. }
+    final bild/Freigeben().
+    art | Bildformat = Bildformat/Von(foto).
+    AusgabeZeile(»{}: {} × {} Pixel aus {} Bytes«; art/Name(); bild/breite; bild/höhe; foto/länge).
+    #ausgabe bild/Zeile(118)[344]
+
+    ## Schreiben geht in alles, was Bytes annimmt: hier in einen Textwirt, sonst mit SpeicherePng in eine Datei
+    klein | Bild = Vorschau(&bild).
+    final klein/Freigeben().
+    png | Textwirt = {}.
+    final png/Freigeben().
+    klein/SchreibePng(&png) oder_ergo.
+    inhalt | Text = png/AlsText().
+    daten | []N8 = { /daten = inhalt/daten; /länge = inhalt/länge }.
+    zurück; g |= Bild/LeseBytes(daten).
+    wenn g/IstNio() { ergo g. }
+    final zurück/Freigeben().
+    art = Bildformat/Von(daten).
+    AusgabeZeile(»{}: {} × {} Pixel, ohne Verlust: {}«; art/Name(); zurück/breite; zurück/höhe; zurück/IstGleich(&klein)).
+
+    ## Eine halbe Datei ist ein Fehler und kein halbes Bild
+    halb; h |= Bild/LeseBytes(daten[0..daten/länge : 2]).
+    #ausgabe h
+    PrüfeWahr(halb/breite == 0; »kein halbes Bild«).
+    ergo /KeinFehler.
+}
+
+Eigene || (pfad | Text) -> Fehler
+{
+    bild; f |= Bild/Laden(pfad).
+    wenn f/IstNio() { ergo f. }
+    final bild/Freigeben().
+    klein | Bild = Vorschau(&bild).
+    final klein/Freigeben().
+    ziel | Textwirt = {}.
+    final ziel/Freigeben().
+    ziel/AnhängenText(pfad).
+    ziel/AnhängenText(».vorschau.png«).
+    klein/SpeicherePng(ziel/AlsText()) oder_ergo.
+    AusgabeZeile(»{} × {} Pixel; Vorschau in {}«; bild/breite; bild/höhe; ziel/AlsText()).
+    ergo /KeinFehler.
+}
+
+Ausführen || () -> G32
+{
+    f | Fehler = /KeinFehler.
+    angaben | []Text = Argumente().
+    wenn angaben/länge > 1 { f = Eigene(angaben[1]). } sonst { f = Mitgeliefert(). }
+    wenn f/IstNio()
+    {
+        #ausgabe f
+        ergo 1.
+    }
+    ergo 0.
+}

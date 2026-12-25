@@ -483,8 +483,8 @@ stdlib_prüfer_module_einzeln_prüfen(SPF_schöpfer_t* schöpfer, Stdlib_Prüfer
         "atomar", "c", "datei", "datum", "diff", "ea", "ersteller", "ersteller_statistik", "fenster", "json", "kern",
         "mathe", "mathe/rechteck", "parallel", "pfad", "prüf", "regex", "sammlung/algorithmen",
         "sammlung/gemeinsam", "sammlung/liste", "sammlung/menge", "sammlung/ring", "sammlung/tabelle",
-        "selbst", "speicher", "syntax", "system", "system_gemeinsam", "text", "zeit", "zeitplan", "zufall",
-        "grafik/bild", "grafik/d3d12", "grafik/einheit", "grafik/hlsl", "grafik/kennungsliste", "grafik/schrift",
+        "selbst", "speicher", "syntax", "system", "system_gemeinsam", "text", "zeit", "zeitplan", "zlib", "zufall",
+        "grafik/bild", "grafik/bilddatei", "grafik/jpeg", "grafik/png", "grafik/d3d12", "grafik/einheit", "grafik/hlsl", "grafik/kennungsliste", "grafik/schrift",
         "grafik/software", "grafik/zeichner2d",
     };
     static const g32 anzahl = (g32)(sizeof(module) / sizeof(module[0]));
@@ -613,6 +613,22 @@ stdlib_prüfer_bild_prüfen(SPF_schöpfer_t* schöpfer, Stdlib_Prüfer* prüfer)
     (void)schöpfer;
     (void)prüfer;
     return qs_stdlib_programm_prüfen("t/stdlib/bild.sss");
+}
+
+Prüfung_Ergebnis
+stdlib_prüfer_zlib_prüfen(SPF_schöpfer_t* schöpfer, Stdlib_Prüfer* prüfer)
+{
+    (void)schöpfer;
+    (void)prüfer;
+    return qs_stdlib_programm_prüfen("t/stdlib/zlib.sss");
+}
+
+Prüfung_Ergebnis
+stdlib_prüfer_bilddateien_prüfen(SPF_schöpfer_t* schöpfer, Stdlib_Prüfer* prüfer)
+{
+    (void)schöpfer;
+    (void)prüfer;
+    return qs_stdlib_programm_prüfen("t/stdlib/bilddateien.sss");
 }
 
 // Rastern in kleine Ziele; unter Windows dazu eine Oberfläche an einem unsichtbaren Fenster
@@ -1693,6 +1709,8 @@ stdlib_prüfer_alle_prüfungen_ausführen(SPF_schöpfer_t* schöpfer, Stdlib_Pr�
     stdlib_prüfer_prüfung_ausführen(schöpfer, prüfer, bis_text("Speicherwirt: Schranke über Modulgrenzen"), stdlib_prüfer_speicherwirt_prüfen, ausgabe);
     stdlib_prüfer_prüfung_ausführen(schöpfer, prüfer, bis_text("std/prüf: Prüfhelfer"), stdlib_prüfer_pruef_prüfen, ausgabe);
     stdlib_prüfer_prüfung_ausführen(schöpfer, prüfer, bis_text("std/grafik/bild: Pixel, BMP, PPM"), stdlib_prüfer_bild_prüfen, ausgabe);
+    stdlib_prüfer_prüfung_ausführen(schöpfer, prüfer, bis_text("std/zlib: Packen, Entpacken, Prüfsummen, kaputte Daten"), stdlib_prüfer_zlib_prüfen, ausgabe);
+    stdlib_prüfer_prüfung_ausführen(schöpfer, prüfer, bis_text("std/grafik/bilddatei: PNG und JPEG, auch abgeschnitten und verfälscht"), stdlib_prüfer_bilddateien_prüfen, ausgabe);
     stdlib_prüfer_prüfung_ausführen(schöpfer, prüfer, bis_text("std/grafik: Grafikeinheit und Softwarerasterer"), stdlib_prüfer_grafik_prüfen, ausgabe);
     stdlib_prüfer_prüfung_ausführen(schöpfer, prüfer, bis_text("std/grafik/zeichner2d: Formen, Schrift, Sprites"), stdlib_prüfer_zeichner2d_prüfen, ausgabe);
     stdlib_prüfer_mit_anspruch_ausführen(schöpfer, prüfer, bis_text("std/grafik/schrift: TTF, OTF, Rasterung und Schriftatlas"), stdlib_prüfer_schrift_prüfen, ausgabe, QS_ANSPRUCH_MITTEL);

@@ -1,0 +1,106 @@
+## Standardmodul: Bilddateien — Bilder jedes bekannten Formats laden (k/stdlib.md 7.2)
+##
+## Einbinden mit:  #import "std/grafik/bilddatei.sss".
+##
+## Erkennt BMP, PPM, PNG und JPEG am Inhalt, nicht am Namen der Datei:
+##
+##     bild; f |= Bild/Laden(»foto.jpg«).
+##     wenn f/IstNio() { … }
+##     final bild/Freigeben().
+##
+## Wer nur ein Format braucht, importiert dessen Modul und bekommt ein kleineres Programm.
+
+#import "std/grafik/bild.sss".
+#import "std/grafik/png.sss".
+#import "std/grafik/jpeg.sss".
+#import "std/sammlung/liste.sss".
+#import "std/datei.sss".
+#import "std/speicher.sss".
+#import "std/text.sss".
+#import "std/kern.sss".
+
+##* In welchem Format ein Bild gespeichert ist
+Bildformat || variante(N8)
+{
+    Unbekannt.
+    Bmp.
+    Ppm.
+    Png.
+    Jpeg.
+}
+
+impl Bildformat
+{
+    ##* Nach den ersten Bytes; ob der Rest in Ordnung ist, zeigt erst das Lesen
+    Von || (daten | []N8) -> Ego
+    {
+        wenn Bild/IstPng(daten) { ergo /Png. }
+        wenn Bild/IstJpeg(daten) { ergo /Jpeg. }
+        wenn daten/länge < 2 { ergo /Unbekannt. }
+        wenn daten[0] == 66 ∧ daten[1] == 77 { ergo /Bmp. }
+        wenn daten[0] == 80 ∧ daten[1] == 54 { ergo /Ppm. }
+        ergo /Unbekannt.
+    }
+
+    ##* Zum Anzeigen, etwa »PNG«
+    Name || (*ego) -> Text
+    {
+        weiche *ego
+        {
+            /Bmp => { ergo »BMP«. }
+            /Ppm => { ergo »PPM«. }
+            /Png => { ergo »PNG«. }
+            /Jpeg => { ergo »JPEG«. }
+            sonst => { ergo »unbekannt«. }
+        }
+    }
+}
+
+impl Bild
+{
+    ##* Liest ein Bild aus Bytes im Speicher, etwa aus `#einbetten` oder dem Netz. Fehler: `UngültigesFormat`,
+    ##* `UnerwartetesEnde`, `NichtUnterstützt`, `KeinSpeicher`; dann ist das Bild leer und nichts belegt.
+    LeseBytes || (daten | []N8; wirt | *dyn Speicherwirt = umgebung/speicherwirt) -> (bild | Ego = {}; fehler | Fehler = /KeinFehler)
+    {
+        weiche Bildformat/Von(daten)
+        {
+            /Png =>
+            {
+                b; f |= Bild/LesePng(daten; wirt).
+                ergo b; f.
+            }
+            /Jpeg =>
+            {
+                b; f |= Bild/LeseJpeg(daten; wirt).
+                ergo b; f.
+            }
+            sonst =>
+            {
+                b; f |= Bild/Lese(daten; wirt).
+                ergo b; f.
+            }
+        }
+    }
+
+    ##* Lädt eine Bilddatei. Fehler wie bei `LeseBytes`, dazu die der Datei (`NichtGefunden`, `ZugriffVerweigert`, …)
+    Laden || (pfad | Text; wirt | *dyn Speicherwirt = umgebung/speicherwirt) -> (bild | Ego = {}; fehler | Fehler = /KeinFehler)
+    {
+        leer | Bild = {}.
+        inhalt; f |= Datei/LeseAlles(pfad).
+        final inhalt/Freigeben().
+        wenn f/IstNio() { ergo leer; f. }
+        b; g |= Bild/LeseBytes(inhalt/Sicht(); wirt).
+        ergo b; g.
+    }
+
+    ##* Speichert das Bild als PNG; eine vorhandene Datei wird ersetzt
+    SpeicherePng || (*ego; pfad | Text) -> Fehler
+    {
+        datei; f |= Datei/Erstellen(pfad).
+        wenn f/IstNio() { ergo f. }
+        g | Fehler = ego/SchreibePng(&datei).
+        h | Fehler = datei/Schließen().
+        wenn g/IstNio() { ergo g. }
+        ergo h.
+    }
+}

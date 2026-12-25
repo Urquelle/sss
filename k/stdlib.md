@@ -41,7 +41,7 @@
 
 | Form | Module |
 |---|---|
-| `#import "std/….sss".` | `kern`, `speicher`, `sammlung/*` (außer `algorithmen`), `text`, `ea`, `datei`, `pfad`, `zeit`, `datum`, `zeitplan`, `prüf`, `c`, `fenster`, `mathe/rechteck`, `grafik/*`, `wieland`, `ersteller_statistik` |
+| `#import "std/….sss".` | `kern`, `speicher`, `sammlung/*` (außer `algorithmen`), `text`, `ea`, `datei`, `pfad`, `zeit`, `datum`, `zeitplan`, `prüf`, `zlib`, `c`, `fenster`, `mathe/rechteck`, `grafik/*`, `wieland`, `ersteller_statistik` |
 | `Name \|\| #import "std/….sss".` | `Mathe` (`mathe`), `Json` (`json`), `Regex` (`regex`), `Z` (`zufall`), `Atomar` (`atomar`), `Selbst` (`selbst`), `Parallel` (`parallel`), `Algorithmen` (`sammlung/algorithmen`), `Diff` (`diff`), `Syntax` (`syntax`), `Ersteller` (`ersteller`), `System` (`system`) |
 
 Ein Name steht dort, wo ein Modul allgemeine Wörter belegt (`Sin`, `E`, `Laden`, `Ereignis`) oder ein abgegrenztes Fachgebiet ist. Grundbausteine und Oberflächen bleiben kurz.
@@ -197,6 +197,14 @@ Eigene Issues: X11 für `Fenster`; Shader-Übersetzer (HLSL, später SPIR-V) und
 - Speicher wie bei `Textwirt` (verzögert gebundener `Speicherwirt`), Freigabe mit `Freigeben`.
 - BMP (24 und 32 Bit, unkomprimiert) und PPM (P6) lesen und schreiben; alles andere lehnt das Laden mit `UngültigesFormat` ab.
 
+**PNG und JPEG (`sss-ntkx.2`)** sind eigene Module, damit ein Programm nur mitnimmt, was es braucht. Jedes erweitert `Bild`:
+
+- **`std/grafik/png.sss`:** `Bild/LesePng`, `SchreibePng`, `IstPng`. Gelesen werden alle Farbarten und Bittiefen, verschachtelte Bilder und durchsichtige Farben (`tRNS`); 16 Bit werden auf 8 gerundet. Geschrieben wird mit 8 Bit, ohne Alphakanal, wenn alles deckt. Farbprofile und Gamma bleiben unbeachtet.
+- **`std/grafik/jpeg.sss`:** `Bild/LeseJpeg`, `IstJpeg`; kein Schreiben. Grundverfahren und stufenweise, 8 Bit, Graustufen, YCbCr, RGB und CMYK. Die Pixel sind dieselben wie bei libjpeg-turbo mit seinen Vorgaben. Arithmetisch, verlustfrei und 12 Bit melden `NichtUnterstützt`. Die Drehung aus Exif wird **nicht** angewandt.
+- **`std/grafik/bilddatei.sss`:** `Bild/LeseBytes(daten)` und `Bild/Laden(pfad)` erkennen das Format am Inhalt (`Bildformat`), `SpeicherePng(pfad)` schreibt.
+- **`std/zlib.sss`:** `ZlibEntpacken`, `DeflateEntpacken` (in einen Puffer fester Größe), `ZlibPacken`, `Crc32`, `Adler32`.
+- **Fremden Dateien wird nicht getraut:** Bevor Speicher belegt wird, muss die Datei lang genug sein, um die angegebenen Maße überhaupt zu füllen. Abgeschnittenes meldet `UnerwartetesEnde`, Kaputtes `UngültigesFormat`, und nichts bleibt belegt. Ein halbes Bild gibt es nicht.
+
 ### 7.3 `Fenster` (`std/fenster.sss`, `fenster_system.sss`)
 
 **Umgesetzt für Windows (`sss-heb.2`) und Linux mit X11 (`sss-heb.5`, `fenster_x11_system.sss`).** Festlegungen: `Öffnen` öffnet sichtbar, mit `/Unsichtbar` nicht (für Prüfungen), dazu `Größe()`. Das Fenster hält eine Kopie des gezeigten Bildes und zeichnet sie selbst nach; Alpha zählt nicht. Beim Wechsel der Bildschirmauflösung bleibt die Größe in Pixeln. Ohne Backend liefert `Öffnen` `NichtUnterstützt`, bevor etwas angefordert wird.
@@ -290,4 +298,4 @@ impl Shader für Einfarbig
   **Umgesetzt (`sss-heb.9`, gegrillt 2026-12-13).** `D3D12Grafikeinheit/Neu(stil; wirt) -> (einheit; fehler)`; `{ /software = wahr }` nimmt WARP, `{ /prüfschicht = wahr }` die Prüfschicht. Ohne D3D12 (auch außerhalb von Windows) kommt `NichtUnterstützt`; die DLLs werden erst zur Laufzeit geholt. Die COM-Tabellen sind von Hand bzw. aus den SDK-Kopfdateien geschrieben und werden in den Prüfungen per Clang gegen `d3d12.h` verglichen. `ErstelleShader` übersetzt mit `D3DCompile` (Shader Model 5.1); eine Ablehnung ist ein Fehler im Übersetzer und hält an. Am Ende jedes Einzelbilds wird auf die Grafikkarte gewartet. Geräteverlust kommt aus `Präsentieren` als `GrafikFehler`. Eine Oberfläche ist eine Swapchain (Flip-Modell, gestreckt wird gefiltert, nicht mit nächstem Nachbarn); ohne Desktop (Dienste, Sitzung 0) liefert `ErstelleOberfläche` `NichtUnterstützt`. `Prüfmeldungen()` zählt die Fehlermeldungen der Prüfschicht und gibt sie aus. Attribute beginnen bei Vielfachen von 4, Texturen sind höchstens 16384 breit und hoch.
   Geprüft wird gegen die Softwareeinheit: Auf WARP weichen die Prüfszenen höchstens um 1 je Farbanteil ab. Die Swapchain ist in einer Desktop-Sitzung von Hand geprüft (`sss-heb.10`, `d/beispiel_wuerfel.sss`).
 - **`Schrift` & `Schriftatlas` (`std/grafik/schrift.sss`):** TrueType (`.ttf`), OpenType-CFF (`.otf`) und Sammlungen (`.ttc`/`.otc`) in reinem SSS (VM, nativ und WebAssembly). Liest `cmap` (Format 0/4/6/12), `hmtx`, Kerning (`kern` und `GPOS` PairPos Format 1/2), quadratische/kubische Bézier-Umrisse samt zusammengesetzter Glyphen (`glyf`) und Type-2-Charstrings (`CFF `), rastert kantengeglättet per analytischer Flächenabdeckung (`RastereGlyphe`/`RastereText`) und zeichnet über einen mehrseitigen `Schriftatlas` auf jeder `Grafikeinheit` via `Zeichner2D` (`Softwaregrafikeinheit` und `D3D12Grafikeinheit`). `Schrift/bezug` legt fest, was `pixelhöhe` misst: `/Höhe` von der Oberlänge bis zur Unterlänge (Standard) oder `/Geviert` wie in CSS. Beispiel `d/beispiel_schrift.sss`.
-- **Vulkan und weitere Backends:** spätere Stufen hinter demselben Vertrag. PNG/JPEG folgen als eigene Module.
+- **Vulkan und weitere Backends:** spätere Stufen hinter demselben Vertrag. PNG und JPEG gibt es als eigene Module (7.2).

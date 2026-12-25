@@ -1,0 +1,543 @@
+## Standardmodul: PNG — Bilder verlustfrei lesen und schreiben (k/stdlib.md 7.2)
+##
+## Einbinden mit:  #import "std/grafik/png.sss".
+##
+## Erweitert `Bild` um `Bild/LesePng` und `bild/SchreibePng`. Gelesen wird jede Art PNG (Graustufen, Farbe, Palette, 1 bis
+## 16 Bit, durchsichtig, verschachtelt gespeichert); das Ergebnis hat immer 8 Bit je Kanal. Angaben zum Farbraum und
+## Bewegtbilder bleiben unbeachtet. Wer das Format nicht kennt, nimmt `std/grafik/bilddatei.sss`.
+
+#import "std/grafik/bild.sss".
+#import "std/sammlung/liste.sss".
+#import "std/zlib.sss".
+#import "std/ea.sss".
+#import "std/speicher.sss".
+#import "std/kern.sss".
+
+PNG_KENNUNG | [8]N8 = { 137; 80; 78; 71; 13; 10; 26; 10 }.
+
+## Die Namen der Abschnitte als Zahl
+PNG_IHDR || 1229472850.
+PNG_PLTE || 1347179589.
+PNG_TRNS || 1951551059.
+PNG_IDAT || 1229209940.
+PNG_IEND || 1229278788.
+
+## Anfang und Schrittweite der sieben Durchgänge eines verschachtelten Bilds
+PNG_X  | [7]N8 = { 0; 4; 0; 2; 0; 1; 0 }.
+PNG_Y  | [7]N8 = { 0; 0; 4; 0; 2; 0; 1 }.
+PNG_DX | [7]N8 = { 8; 8; 4; 4; 2; 2; 1 }.
+PNG_DY | [7]N8 = { 8; 8; 8; 4; 4; 2; 2 }.
+
+PngZahl || (d | []N8; stelle | N64) -> N64
+{
+    ergo N64(d[stelle]) * 16777216 + N64(d[stelle + 1]) * 65536 + N64(d[stelle + 2]) * 256 + N64(d[stelle + 3]).
+}
+
+## Was die Abschnitte vor den Bilddaten sagen
+PngKopf || schablone
+{
+    breite, höhe | N64.
+    ##* Bits je Kanal
+    tiefe | N64.
+    ##* 0 grau, 2 Farbe, 3 Palette, 4 grau mit Alpha, 6 Farbe mit Alpha
+    art | N64.
+    verschachtelt | Bool.
+    palette | [256]Farbe.
+    farben | N64.
+    ##* Dieser eine Wert (je Kanal) ist durchsichtig
+    mit_schlüssel | Bool.
+    schlüssel | [3]N64.
+}
+
+impl PngKopf
+{
+    Kanäle || (*ego) -> N64
+    {
+        wenn ego/art == 2 { ergo 3. }
+        wenn ego/art == 4 { ergo 2. }
+        wenn ego/art == 6 { ergo 4. }
+        ergo 1.
+    }
+
+    ## Bytes einer Zeile mit `breite` Pixeln, ohne das Byte mit dem Filter
+    Zeile || (*ego; breite | N64) -> N64
+    {
+        ergo (breite * ego/Kanäle() * ego/tiefe + 7) : 8.
+    }
+
+    ## Breite und Höhe des Durchgangs `nr`
+    Durchgang || (*ego; nr | N64) -> (breite | N64; höhe | N64)
+    {
+        wenn ¬ego/verschachtelt { ergo ego/breite; ego/höhe. }
+        dx | N64 = N64(PNG_DX[nr]).
+        dy | N64 = N64(PNG_DY[nr]).
+        ergo (ego/breite + dx - 1 - N64(PNG_X[nr])) : dx; (ego/höhe + dy - 1 - N64(PNG_Y[nr])) : dy.
+    }
+
+    ## Bytes aller Zeilen, entpackt
+    Rohgröße || (*ego) -> N64
+    {
+        erg | N64 = 0.
+        durchgänge | N64 = 1.
+        wenn ego/verschachtelt { durchgänge = 7. }
+        für nr | 0..durchgänge
+        {
+            b; h |= ego/Durchgang(nr).
+            wenn b > 0 { erg += (ego/Zeile(b) + 1) * h. }
+        }
+        ergo erg.
+    }
+
+    ## Liest IHDR
+    Setze || (*ego; d | []N8) -> Fehler
+    {
+        wenn d/länge != 13 { ergo /UngültigesFormat. }
+        ego/breite = PngZahl(d; 0).
+        ego/höhe = PngZahl(d; 4).
+        ego/tiefe = N64(d[8]).
+        ego/art = N64(d[9]).
+        wenn ego/breite == 0 ∨ ego/höhe == 0 ∨ ego/breite > BILD_SEITE_MAX ∨ ego/höhe > BILD_SEITE_MAX { ergo /UngültigesFormat. }
+        gültig | Bool = unwahr.
+        weiche ego/art
+        {
+            0 => { gültig = ego/tiefe == 1 ∨ ego/tiefe == 2 ∨ ego/tiefe == 4 ∨ ego/tiefe == 8 ∨ ego/tiefe == 16. }
+            3 => { gültig = ego/tiefe == 1 ∨ ego/tiefe == 2 ∨ ego/tiefe == 4 ∨ ego/tiefe == 8. }
+            2 ∨ 4 ∨ 6 => { gültig = ego/tiefe == 8 ∨ ego/tiefe == 16. }
+            sonst => {}
+        }
+        wenn ¬gültig ∨ d[10] != 0 ∨ d[11] != 0 ∨ d[12] > 1 { ergo /UngültigesFormat. }
+        ego/verschachtelt = d[12] == 1.
+        ergo /KeinFehler.
+    }
+
+    ## Liest tRNS
+    SetzeDurchsicht || (*ego; d | []N8) -> Fehler
+    {
+        wenn ego/art == 3
+        {
+            wenn ego/farben == 0 ∨ d/länge > ego/farben { ergo /UngültigesFormat. }
+            für i | 0..d/länge { ego/palette[i]/a = d[i]. }
+            ergo /KeinFehler.
+        }
+        ## Bilder mit Alpha brauchen ihn nicht
+        wenn ego/art > 3 { ergo /KeinFehler. }
+        kanäle | N64 = ego/Kanäle().
+        wenn d/länge != kanäle * 2 { ergo /UngültigesFormat. }
+        für k | 0..kanäle { ego/schlüssel[k] = (N64(d[k * 2]) * 256 + N64(d[k * 2 + 1])) % (N64(1) <| ego/tiefe). }
+        ego/mit_schlüssel = wahr.
+        ergo /KeinFehler.
+    }
+
+    ## Ein Kanalwert der Zeile; `nr` zählt Kanäle
+    Kanal || (*ego; zeile | []N8; nr | N64) -> N64
+    {
+        wenn ego/tiefe == 8 { ergo N64(zeile[nr]). }
+        wenn ego/tiefe == 16 { ergo N64(zeile[nr * 2]) * 256 + N64(zeile[nr * 2 + 1]). }
+        bit | N64 = nr * ego/tiefe.
+        ergo (N64(zeile[bit : 8]) |> (8 - ego/tiefe - bit % 8)) % (N64(1) <| ego/tiefe).
+    }
+
+    ## Auf 8 Bit gebracht, gerundet
+    Acht || (*ego; zahl | N64) -> N8
+    {
+        wenn ego/tiefe == 8 { ergo N8(zahl). }
+        höchst | N64 = (N64(1) <| ego/tiefe) - 1.
+        ergo N8((zahl * 255 + höchst : 2) : höchst).
+    }
+
+    ## Wandelt eine Zeile in Pixel: das erste nach `ziel[ab]`, die weiteren je `schritt` dahinter. `unwahr` bei einer
+    ## Farbe, die in der Palette fehlt.
+    Wandle || (*ego; zeile | []N8; anzahl | N64; ziel | []Farbe; ab | N64; schritt | N64) -> Bool
+    {
+        stelle | N64 = ab.
+        ## die beiden häufigsten Arten ohne Umweg
+        wenn ego/tiefe == 8 ∧ (ego/art == 6 ∨ (ego/art == 2 ∧ ¬ego/mit_schlüssel))
+        {
+            q | N64 = 0.
+            für 0..anzahl
+            {
+                f | Farbe = { /r = zeile[q]; /g = zeile[q + 1]; /b = zeile[q + 2]; /a = 255 }.
+                q += 3.
+                wenn ego/art == 6
+                {
+                    f/a = zeile[q].
+                    q += 1.
+                }
+                ziel[stelle] = f.
+                stelle += schritt.
+            }
+            ergo wahr.
+        }
+        für x | 0..anzahl
+        {
+            f | Farbe = {}.
+            wenn ego/art == 3
+            {
+                nr | N64 = ego/Kanal(zeile; x).
+                wenn nr >= ego/farben { ergo unwahr. }
+                f = ego/palette[nr].
+            }
+            sonst wenn ego/art == 0 ∨ ego/art == 4
+            {
+                kanäle | N64 = ego/Kanäle().
+                grau | N64 = ego/Kanal(zeile; x * kanäle).
+                g | N8 = ego/Acht(grau).
+                f = Farbe/Rgb(g; g; g).
+                wenn ego/art == 4 { f/a = ego/Acht(ego/Kanal(zeile; x * 2 + 1)). }
+                sonst wenn ego/mit_schlüssel ∧ grau == ego/schlüssel[0] { f/a = 0. }
+            }
+            sonst
+            {
+                kanäle | N64 = ego/Kanäle().
+                r | N64 = ego/Kanal(zeile; x * kanäle).
+                g | N64 = ego/Kanal(zeile; x * kanäle + 1).
+                b | N64 = ego/Kanal(zeile; x * kanäle + 2).
+                f = Farbe/Rgb(ego/Acht(r); ego/Acht(g); ego/Acht(b)).
+                wenn ego/art == 6 { f/a = ego/Acht(ego/Kanal(zeile; x * 4 + 3)). }
+                sonst wenn ego/mit_schlüssel ∧ r == ego/schlüssel[0] ∧ g == ego/schlüssel[1] ∧ b == ego/schlüssel[2] { f/a = 0. }
+            }
+            ziel[stelle] = f.
+            stelle += schritt.
+        }
+        ergo wahr.
+    }
+}
+
+PngAbstand || (a | G32; b | G32) -> G32
+{
+    wenn a > b { ergo a - b. }
+    ergo b - a.
+}
+
+## Der Nachbar (links, oben, links oben), der links + oben - links oben am nächsten kommt
+PngPaeth || (a | N8; b | N8; c | N8) -> N8
+{
+    p | G32 = G32(a) + G32(b) - G32(c).
+    pa | G32 = PngAbstand(p; G32(a)).
+    pb | G32 = PngAbstand(p; G32(b)).
+    pc | G32 = PngAbstand(p; G32(c)).
+    wenn pa <= pb ∧ pa <= pc { ergo a. }
+    wenn pb <= pc { ergo b. }
+    ergo c.
+}
+
+## Macht den Filter einer Zeile rückgängig; `oben` ist die fertige Zeile darüber oder leer
+PngEntfiltere || (filter | N8; zeile | []N8; oben | []N8; weite | N64) -> Bool
+{
+    n | N64 = zeile/länge.
+    mit_oben | Bool = oben/länge > 0.
+    weiche filter
+    {
+        0 => {}
+        1 => { für i | weite..n { zeile[i] = zeile[i] +% zeile[i - weite]. } }
+        2 => { wenn mit_oben { für i | 0..n { zeile[i] = zeile[i] +% oben[i]. } } }
+        3 =>
+        {
+            für i | 0..n
+            {
+                a, b | N32 = 0.
+                wenn i >= weite { a = N32(zeile[i - weite]). }
+                wenn mit_oben { b = N32(oben[i]). }
+                zeile[i] = zeile[i] +% N8((a + b) : 2).
+            }
+        }
+        4 =>
+        {
+            für i | 0..n
+            {
+                a, b, c | N8 = 0.
+                wenn i >= weite { a = zeile[i - weite]. }
+                wenn mit_oben
+                {
+                    b = oben[i].
+                    wenn i >= weite { c = oben[i - weite]. }
+                }
+                zeile[i] = zeile[i] +% PngPaeth(a; b; c).
+            }
+        }
+        sonst => { ergo unwahr. }
+    }
+    ergo wahr.
+}
+
+## Aus den entpackten Zeilen wird das Bild
+PngPixel || (k | *PngKopf; roh | []N8; bild | *Bild) -> Fehler
+{
+    weite | N64 = k/Kanäle() * k/tiefe : 8.
+    wenn weite == 0 { weite = 1. }
+    alle | []Farbe = bild/Pixel().
+    ab | N64 = 0.
+    durchgänge | N64 = 1.
+    wenn k/verschachtelt { durchgänge = 7. }
+    für nr | 0..durchgänge
+    {
+        breite; höhe |= k/Durchgang(nr).
+        wenn breite == 0 { weiter. }
+        x0, y0 | N64 = 0.
+        dx, dy | N64 = 1.
+        wenn k/verschachtelt
+        {
+            x0 = N64(PNG_X[nr]).
+            y0 = N64(PNG_Y[nr]).
+            dx = N64(PNG_DX[nr]).
+            dy = N64(PNG_DY[nr]).
+        }
+        länge | N64 = k/Zeile(breite).
+        oben | []N8 = {}.
+        für y | 0..höhe
+        {
+            zeile | []N8 = roh[ab + 1..ab + 1 + länge].
+            wenn ¬PngEntfiltere(roh[ab]; zeile; oben; weite) { ergo /UngültigesFormat. }
+            wenn ¬k/Wandle(zeile; breite; alle; (y0 + y * dy) * k/breite + x0; dx) { ergo /UngültigesFormat. }
+            oben = zeile.
+            ab += 1 + länge.
+        }
+    }
+    ergo /KeinFehler.
+}
+
+## Schreibt einen Abschnitt: Länge, Name, Inhalt, Prüfsumme über Name und Inhalt
+PngAbschnitt || (ziel | *dyn SchreiberQuelle; name | N64; inhalt | []N8) -> Fehler
+{
+    kopf | [8]N8 = {}.
+    für i | 0..4
+    {
+        kopf[i] = N8((inhalt/länge |> N64(24 - i * 8)) % 256).
+        kopf[i + 4] = N8((name |> N64(24 - i * 8)) % 256).
+    }
+    bytes | []N8 = kopf.
+    PngSchreibe(ziel; bytes) oder_ergo.
+    PngSchreibe(ziel; inhalt) oder_ergo.
+    summe | N64 = N64(Crc32(inhalt; Crc32(bytes[4..8]))).
+    ende | [4]N8 = {}.
+    für i | 0..4 { ende[i] = N8((summe |> N64(24 - i * 8)) % 256). }
+    ergo PngSchreibe(ziel; ende).
+}
+
+## Ein Ziel darf weniger nehmen, als es bekommt
+PngSchreibe || (ziel | *dyn SchreiberQuelle; daten | []N8) -> Fehler
+{
+    stelle | N64 = 0.
+    solange stelle < daten/länge
+    {
+        n; f |= ziel/SchreibeRoh(daten[stelle..daten/länge]).
+        wenn f/IstNio() { ergo f. }
+        wenn n == 0 { ergo /SchreibFehler. }
+        stelle += n.
+    }
+    ergo /KeinFehler.
+}
+
+## Filtert eine Zeile nach `ziel` und liefert die Summe der Beträge: Je kleiner, desto besser lässt sie sich packen
+PngFiltere || (filter | N8; zeile | []N8; oben | []N8; weite | N64; ziel | []N8) -> N64
+{
+    summe | N64 = 0.
+    für i | 0..zeile/länge
+    {
+        a, b, c | N8 = 0.
+        wenn i >= weite { a = zeile[i - weite]. }
+        wenn oben/länge > 0
+        {
+            b = oben[i].
+            wenn i >= weite { c = oben[i - weite]. }
+        }
+        v | N8 = 0.
+        weiche filter
+        {
+            1 => { v = a. }
+            2 => { v = b. }
+            3 => { v = N8((N32(a) + N32(b)) : 2). }
+            4 => { v = PngPaeth(a; b; c). }
+            sonst => {}
+        }
+        w | N8 = zeile[i] -% v.
+        ziel[i] = w.
+        wenn w < 128 { summe += N64(w). } sonst { summe += 256 - N64(w). }
+    }
+    ergo summe.
+}
+
+impl Bild
+{
+    ##* Ob die Bytes wie ein PNG beginnen
+    IstPng || (daten | []N8) -> Bool
+    {
+        wenn daten/länge < 8 { ergo unwahr. }
+        für i | 0..8 { wenn daten[i] != PNG_KENNUNG[i] { ergo unwahr. } }
+        ergo wahr.
+    }
+
+    ##* Liest ein PNG. Fehler: `UngültigesFormat` (kaputt oder kein PNG), `UnerwartetesEnde` (abgeschnitten),
+    ##* `KeinSpeicher`; dann ist das Bild leer und nichts belegt.
+    LesePng || (daten | []N8; wirt | *dyn Speicherwirt = umgebung/speicherwirt) -> (bild | Ego = {}; fehler | Fehler = /KeinFehler)
+    {
+        leer | Bild = {}.
+        wenn ¬Bild/IstPng(daten) { ergo leer; /UngültigesFormat. }
+        k | PngKopf = {}.
+        ## Die Bilddaten sind auf Abschnitte verteilt; liegt alles in einem, braucht es keine Kopie
+        einziger | []N8 = {}.
+        stücke | Liste[N8] = Liste[N8]/Neu(wirt).
+        final stücke/Freigeben().
+        anzahl | N64 = 0.
+        fertig | Bool = unwahr.
+        stelle | N64 = 8.
+        davor | N64 = 0.
+        solange ¬fertig
+        {
+            wenn daten/länge - stelle < 12 { ergo leer; /UnerwartetesEnde. }
+            länge | N64 = PngZahl(daten; stelle).
+            name | N64 = PngZahl(daten; stelle + 4).
+            wenn länge > 2147483647 { ergo leer; /UngültigesFormat. }
+            wenn länge > daten/länge - stelle - 12 { ergo leer; /UnerwartetesEnde. }
+            inhalt | []N8 = daten[stelle + 8..stelle + 8 + länge].
+            bekannt | Bool = name == PNG_IHDR ∨ name == PNG_PLTE ∨ name == PNG_TRNS ∨ name == PNG_IDAT ∨ name == PNG_IEND.
+            wenn bekannt ∧ PngZahl(daten; stelle + 8 + länge) != N64(Crc32(daten[stelle + 4..stelle + 8 + länge])) { ergo leer; /UngültigesFormat. }
+            ## IHDR kommt zuerst und genau einmal
+            wenn (name == PNG_IHDR) != (davor == 0) { ergo leer; /UngültigesFormat. }
+            status | Fehler = /KeinFehler.
+            wenn name == PNG_IHDR { status = k/Setze(inhalt). }
+            sonst wenn name == PNG_PLTE
+            {
+                wenn länge == 0 ∨ länge % 3 != 0 ∨ länge > 768 ∨ anzahl > 0 { ergo leer; /UngültigesFormat. }
+                k/farben = länge : 3.
+                für i | 0..k/farben { k/palette[i] = Farbe/Rgb(inhalt[i * 3]; inhalt[i * 3 + 1]; inhalt[i * 3 + 2]). }
+            }
+            sonst wenn name == PNG_TRNS
+            {
+                wenn anzahl > 0 { ergo leer; /UngültigesFormat. }
+                status = k/SetzeDurchsicht(inhalt).
+            }
+            sonst wenn name == PNG_IDAT
+            {
+                wenn anzahl > 0 ∧ davor != PNG_IDAT { ergo leer; /UngültigesFormat. }
+                wenn anzahl == 0 { einziger = inhalt. }
+                sonst
+                {
+                    wenn anzahl == 1 { status = stücke/VersucheAnhängenAlle(einziger). }
+                    wenn ¬status/IstNio() { status = stücke/VersucheAnhängenAlle(inhalt). }
+                }
+                anzahl += 1.
+            }
+            sonst wenn name == PNG_IEND { fertig = wahr. }
+            ## ein unbekannter Abschnitt mit großem Anfangsbuchstaben ist unentbehrlich
+            sonst wenn (name |> 29) % 2 == 0 { ergo leer; /UngültigesFormat. }
+            wenn status/IstNio() { ergo leer; status. }
+            davor = name.
+            stelle += 12 + länge.
+        }
+        gepackt | []N8 = einziger.
+        wenn anzahl > 1 { gepackt = stücke/Sicht(). }
+        wenn anzahl == 0 ∨ (k/art == 3 ∧ k/farben == 0) { ergo leer; /UngültigesFormat. }
+
+        ## Mehr, als aus den Daten werden kann, belegt auch ein gefälschter Kopf nicht
+        größe | N64 = k/Rohgröße().
+        wenn größe > gepackt/länge * ZLIB_VERHÄLTNIS_MAX { ergo leer; /UngültigesFormat. }
+        roh; f1 |= AnfordernBytes(größe; wirt).
+        wenn f1/IstNio() { ergo leer; f1. }
+        final FreigebenBytes(roh; wirt).
+        länge; f2 |= ZlibEntpacken(gepackt; roh).
+        ## Überzählige Daten am Ende schaden nicht
+        wenn f2/IstNio() ∧ f2 != /PufferVoll { ergo leer; f2. }
+        wenn länge < größe { ergo leer; /UnerwartetesEnde. }
+        bild; f3 |= Bild/VersucheNeu(k/breite; k/höhe; {}; wirt).
+        wenn f3/IstNio() { ergo leer; f3. }
+        f4 | Fehler = PngPixel(&k; roh; &bild).
+        wenn f4/IstNio()
+        {
+            bild/Freigeben().
+            ergo leer; f4.
+        }
+        ergo bild.
+    }
+
+    ##* Schreibt das Bild als PNG, ohne Alpha, wenn alle Pixel decken. Fehler: `KeinSpeicher` und was `ziel` meldet
+    ##*
+    ##*     datei; f |= Datei/Erstellen(»bild.png«).
+    ##*     bild/SchreibePng(&datei) oder_ergo.
+    SchreibePng || (*ego; ziel | *dyn SchreiberQuelle; wirt | *dyn Speicherwirt = umgebung/speicherwirt) -> Fehler
+    {
+        wenn ego/breite == 0 ∨ ego/höhe == 0 { ergo /UngültigeGröße. }
+        alle | []Farbe = ego/Pixel().
+        weite | N64 = 3.
+        für i | 0..alle/länge
+        {
+            wenn alle[i]/a != 255
+            {
+                weite = 4.
+                raus.
+            }
+        }
+        länge | N64 = ego/breite * weite.
+        ## Zwei Zeilen und zwei gefilterte zum Vergleichen, dahinter das ganze Bild
+        puffer; f1 |= AnfordernBytes(länge * 4 + (länge + 1) * ego/höhe; wirt).
+        wenn f1/IstNio() { ergo f1. }
+        final FreigebenBytes(puffer; wirt).
+        zeile | []N8 = puffer[0..länge].
+        darüber | []N8 = puffer[länge..länge * 2].
+        versuch | []N8 = puffer[länge * 2..länge * 3].
+        bester | []N8 = puffer[länge * 3..länge * 4].
+        roh | []N8 = puffer[länge * 4..puffer/länge].
+        oben | []N8 = {}.
+        für y | 0..ego/höhe
+        {
+            reihe | []Farbe = ego/Zeile(y).
+            q | N64 = 0.
+            für x | 0..ego/breite
+            {
+                f | Farbe = reihe[x].
+                zeile[q] = f/r.
+                zeile[q + 1] = f/g.
+                zeile[q + 2] = f/b.
+                wenn weite == 4 { zeile[q + 3] = f/a. }
+                q += weite.
+            }
+            wahl | N8 = 0.
+            kleinste | N64 = N64/MAX.
+            für n | 0..5
+            {
+                summe | N64 = PngFiltere(N8(n); zeile; oben; weite; versuch).
+                wenn summe < kleinste
+                {
+                    kleinste = summe.
+                    wahl = N8(n).
+                    t | []N8 = bester.
+                    bester = versuch.
+                    versuch = t.
+                }
+            }
+            roh[y * (länge + 1)] = wahl.
+            SpeicherKopieren(roh/daten + (y * (länge + 1) + 1); bester/daten; länge).
+            t | []N8 = darüber.
+            darüber = zeile.
+            zeile = t.
+            oben = darüber.
+        }
+        gepackt | Liste[N8] = Liste[N8]/Neu(wirt).
+        final gepackt/Freigeben().
+        ZlibPacken(roh; &gepackt; wirt) oder_ergo.
+
+        kennung | []N8 = PNG_KENNUNG.
+        PngSchreibe(ziel; kennung) oder_ergo.
+        kopf | [13]N8 = {}.
+        für i | 0..4
+        {
+            kopf[i] = N8((ego/breite |> N64(24 - i * 8)) % 256).
+            kopf[i + 4] = N8((ego/höhe |> N64(24 - i * 8)) % 256).
+        }
+        kopf[8] = 8.
+        kopf[9] = 2.
+        wenn weite == 4 { kopf[9] = 6. }
+        PngAbschnitt(ziel; PNG_IHDR; kopf) oder_ergo.
+        ## Ein Abschnitt fasst knapp 2 GiB
+        stelle | N64 = 0.
+        solange stelle < gepackt/länge
+        {
+            ende | N64 = stelle + 1073741824.
+            wenn ende > gepackt/länge { ende = gepackt/länge. }
+            alles | []N8 = gepackt/Sicht().
+            PngAbschnitt(ziel; PNG_IDAT; alles[stelle..ende]) oder_ergo.
+            stelle = ende.
+        }
+        ergo PngAbschnitt(ziel; PNG_IEND; {}).
+    }
+}

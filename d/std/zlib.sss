@@ -1,0 +1,762 @@
+## Standardmodul: Zlib — Deflate packen und entpacken, Prüfsummen (k/stdlib.md 5)
+##
+## Einbinden mit:  #import "std/zlib.sss".
+##
+## Das Verfahren hinter PNG, ZIP und gzip (RFC 1950 und 1951). `ZlibEntpacken` schreibt in einen Block fester Größe: Wer
+## fremde Daten entpackt, legt damit vorher fest, wie viel es höchstens wird. Kaputte Daten ergeben einen Fehler.
+
+#import "std/sammlung/liste.sss".
+#import "std/speicher.sss".
+#import "std/kern.sss".
+
+BitXoder || (a | N64; b | N64) -> N64 #eingebaut.
+
+##* Mehr als so viele Bytes werden aus einem gepackten Byte nie: So lässt sich eine behauptete Größe prüfen, bevor
+##* Speicher dafür belegt wird
+ZLIB_VERHÄLTNIS_MAX || 1032.
+
+## Grundlänge und Zusatzbits der Längen 257 bis 285, dasselbe für die Abstände 0 bis 29
+ZLIB_LÄNGE | [29]N16 = {
+    3; 4; 5; 6; 7; 8; 9; 10; 11; 13; 15; 17; 19; 23; 27; 31; 35; 43; 51; 59; 67; 83; 99; 115; 131; 163; 195; 227; 258
+}.
+ZLIB_LÄNGE_BITS | [29]N8 = { 0; 0; 0; 0; 0; 0; 0; 0; 1; 1; 1; 1; 2; 2; 2; 2; 3; 3; 3; 3; 4; 4; 4; 4; 5; 5; 5; 5; 0 }.
+ZLIB_ABSTAND | [30]N16 = {
+    1; 2; 3; 4; 5; 7; 9; 13; 17; 25; 33; 49; 65; 97; 129; 193; 257; 385; 513; 769; 1025; 1537; 2049; 3073; 4097; 6145;
+    8193; 12289; 16385; 24577
+}.
+ZLIB_ABSTAND_BITS | [30]N8 = {
+    0; 0; 0; 0; 1; 1; 2; 2; 3; 3; 4; 4; 5; 5; 6; 6; 7; 7; 8; 8; 9; 9; 10; 10; 11; 11; 12; 12; 13; 13
+}.
+## In dieser Reihenfolge stehen die Längen der Codelängen im Kopf eines Blocks
+ZLIB_KOPFFOLGE | [19]N8 = { 16; 17; 18; 0; 8; 7; 9; 6; 10; 5; 11; 4; 12; 3; 13; 2; 14; 1; 15 }.
+
+## ---------------------------------------------------------------------------
+## Prüfsummen
+## ---------------------------------------------------------------------------
+
+Crc32Tafel || () -> [256]N32
+{
+    erg | [256]N32 = {}.
+    für n | 0..256
+    {
+        c | N64 = N64(n).
+        für 0..8
+        {
+            wenn c % 2 == 1 { c = BitXoder(c |> 1; 3988292384). } sonst { c = c |> 1. }
+        }
+        erg[n] = N32(c).
+    }
+    ergo erg.
+}
+
+CRC32_TAFEL | [256]N32 = #! Crc32Tafel().
+
+##* CRC-32 wie in PNG, ZIP und gzip. Für Daten in mehreren Stücken das vorige Ergebnis als `bisher` mitgeben.
+Crc32 || (daten | []N8; bisher | N32 = 0) -> N32
+{
+    c | N64 = BitXoder(N64(bisher); 4294967295).
+    für i | 0..daten/länge
+    {
+        c = BitXoder(N64(CRC32_TAFEL[BitXoder(c; N64(daten[i])) % 256]); c |> 8).
+    }
+    ergo N32(BitXoder(c; 4294967295)).
+}
+
+##* Adler-32, die Prüfsumme am Ende eines zlib-Stroms
+Adler32 || (daten | []N8) -> N32
+{
+    a | N64 = 1.
+    b | N64 = 0.
+    stelle | N64 = 0.
+    solange stelle < daten/länge
+    {
+        ## So lange kann die Summe nicht überlaufen, dann einmal teilen
+        ende | N64 = stelle + 4096.
+        wenn ende > daten/länge { ende = daten/länge. }
+        solange stelle < ende
+        {
+            a += N64(daten[stelle]).
+            b += a.
+            stelle += 1.
+        }
+        a = a % 65521.
+        b = b % 65521.
+    }
+    ergo N32(b * 65536 + a).
+}
+
+## ---------------------------------------------------------------------------
+## Entpacken
+## ---------------------------------------------------------------------------
+
+## Liest Bits, das niederwertigste zuerst. Reichen die Daten nicht, kommen Nullen, und `fehlt` gilt.
+ZlibLeser || schablone
+{
+    daten | []N8.
+    stelle | N64.
+    vorrat | N64.
+    bits | N64.
+    fehlt | Bool.
+}
+
+impl ZlibLeser
+{
+    Fülle || (*ego)
+    {
+        solange ego/bits <= 48 ∧ ego/stelle < ego/daten/länge
+        {
+            ego/vorrat += N64(ego/daten[ego/stelle]) <| ego/bits.
+            ego/stelle += 1.
+            ego/bits += 8.
+        }
+    }
+
+    Nimm || (*ego; anzahl | N64) -> N64
+    {
+        wenn ego/bits < anzahl { ego/Fülle(). }
+        wenn ego/bits < anzahl
+        {
+            ego/fehlt = wahr.
+            ergo 0.
+        }
+        erg | N64 = ego/vorrat % (N64(1) <| anzahl).
+        ego/vorrat = ego/vorrat |> anzahl.
+        ego/bits -= anzahl.
+        ergo erg.
+    }
+}
+
+## Codes bis zu so vielen Bits stehen in der Tafel, längere werden Bit für Bit gelesen
+ZLIB_TAFELBITS || 10.
+ZLIB_TAFEL || 1024.
+
+## Ein Huffman-Baum: `tafel` hat zu den nächsten zehn Bits Zeichen * 16 + Länge, 0 heißt »länger oder ungültig«
+ZlibBaum || schablone
+{
+    tafel | [ZLIB_TAFEL]N16.
+    anzahl | [16]N16.
+    zeichen | [288]N16.
+}
+
+impl ZlibBaum
+{
+    ## Baut ihn aus den Codelängen; `unwahr`, wenn es mehr Codes sind, als Platz haben, oder Codes fehlen
+    Baue || (*ego; längen | []N8) -> Bool
+    {
+        *ego = {}.
+        für i | 0..längen/länge { ego/anzahl[N64(längen[i])] += 1. }
+        ego/anzahl[0] = 0.
+        frei | G64 = 1.
+        codes | N64 = 0.
+        für b | 1..16
+        {
+            frei = frei * 2 - G64(ego/anzahl[b]).
+            wenn frei < 0 { ergo unwahr. }
+            codes += N64(ego/anzahl[b]).
+        }
+        ## Ein unvollständiger Baum ist nur mit höchstens einem Code erlaubt (ein einziger Abstand)
+        wenn frei > 0 ∧ codes > 1 { ergo unwahr. }
+        anfang | [16]N64 = {}.
+        erster | [16]N64 = {}.
+        code | N64 = 0.
+        für b | 1..16
+        {
+            code = (code + N64(ego/anzahl[b - 1])) * 2.
+            erster[b] = code.
+            anfang[b] = anfang[b - 1] + N64(ego/anzahl[b - 1]).
+        }
+        platz | [16]N64 = anfang.
+        für i | 0..längen/länge
+        {
+            b | N64 = N64(längen[i]).
+            wenn b == 0 { weiter. }
+            ego/zeichen[platz[b]] = N16(i).
+            wenn b <= ZLIB_TAFELBITS
+            {
+                ## Der Code steht im Strom mit dem höchsten Bit zuerst, der Vorrat beginnt unten
+                eintrag | N16 = N16(i * 16 + b).
+                stelle | N64 = ZlibSpiegle(erster[b] + platz[b] - anfang[b]; b).
+                schritt | N64 = N64(1) <| b.
+                solange stelle < ZLIB_TAFEL
+                {
+                    ego/tafel[stelle] = eintrag.
+                    stelle += schritt.
+                }
+            }
+            platz[b] += 1.
+        }
+        ergo wahr.
+    }
+
+    ## Das nächste Zeichen; 65535 bei einem Code, den es nicht gibt
+    Lies || (*ego; q | *ZlibLeser) -> N64
+    {
+        wenn q/bits < 15 { q/Fülle(). }
+        eintrag | N64 = N64(ego/tafel[q/vorrat % ZLIB_TAFEL]).
+        wenn eintrag != 0
+        {
+            b | N64 = eintrag % 16.
+            wenn b > q/bits
+            {
+                q/fehlt = wahr.
+                ergo 65535.
+            }
+            q/vorrat = q/vorrat |> b.
+            q/bits -= b.
+            ergo eintrag : 16.
+        }
+        code, erster, stelle | G64 = 0.
+        für b | 1..16
+        {
+            wenn N64(b) > q/bits
+            {
+                q/fehlt = wahr.
+                ergo 65535.
+            }
+            code += G64((q/vorrat |> N64(b - 1)) % 2).
+            anzahl | G64 = G64(ego/anzahl[b]).
+            wenn code - erster < anzahl
+            {
+                q/vorrat = q/vorrat |> N64(b).
+                q/bits -= N64(b).
+                ergo N64(ego/zeichen[N64(stelle + code - erster)]).
+            }
+            stelle += anzahl.
+            erster = (erster + anzahl) * 2.
+            code = code * 2.
+        }
+        ergo 65535.
+    }
+}
+
+## Die untersten `bits` Bits in umgekehrter Reihenfolge
+ZlibSpiegle || (zahl | N64; bits | N64) -> N64
+{
+    erg | N64 = 0.
+    rest | N64 = zahl.
+    für 0..bits
+    {
+        erg = erg * 2 + rest % 2.
+        rest = rest |> 1.
+    }
+    ergo erg.
+}
+
+## Die Bäume des Blocktyps 1
+ZlibFesteLängen || (längen | []N8)
+{
+    für i | 0..288
+    {
+        b | N8 = 8.
+        wenn i >= 144 ∧ i < 256 { b = 9. }
+        sonst wenn i >= 256 ∧ i < 280 { b = 7. }
+        längen[i] = b.
+    }
+}
+
+## Liest die Bäume eines Blocks mit eigenen Bäumen
+ZlibBäume || (q | *ZlibLeser; zeichen | *ZlibBaum; abstände | *ZlibBaum) -> Fehler
+{
+    zeichen_zahl | N64 = q/Nimm(5) + 257.
+    abstand_zahl | N64 = q/Nimm(5) + 1.
+    kopf_zahl | N64 = q/Nimm(4) + 4.
+    wenn zeichen_zahl > 286 ∨ abstand_zahl > 30 { ergo /UngültigesFormat. }
+    längen | [320]N8 = {}.
+    für i | 0..kopf_zahl { längen[N64(ZLIB_KOPFFOLGE[i])] = N8(q/Nimm(3)). }
+    wenn q/fehlt { ergo /UnerwartetesEnde. }
+    alle | []N8 = längen.
+    wenn ¬zeichen/Baue(alle[0..19]) { ergo /UngültigesFormat. }
+    längen = {}.
+    stelle | N64 = 0.
+    summe | N64 = zeichen_zahl + abstand_zahl.
+    solange stelle < summe
+    {
+        z | N64 = zeichen/Lies(q).
+        wenn q/fehlt { ergo /UnerwartetesEnde. }
+        wenn z < 16
+        {
+            längen[stelle] = N8(z).
+            stelle += 1.
+            weiter.
+        }
+        mal | N64 = 0.
+        länge | N8 = 0.
+        wenn z == 16
+        {
+            wenn stelle == 0 { ergo /UngültigesFormat. }
+            länge = längen[stelle - 1].
+            mal = q/Nimm(2) + 3.
+        }
+        sonst wenn z == 17 { mal = q/Nimm(3) + 3. }
+        sonst wenn z == 18 { mal = q/Nimm(7) + 11. }
+        sonst { ergo /UngültigesFormat. }
+        wenn mal > summe - stelle { ergo /UngültigesFormat. }
+        für 0..mal
+        {
+            längen[stelle] = länge.
+            stelle += 1.
+        }
+    }
+    wenn q/fehlt { ergo /UnerwartetesEnde. }
+    ## ohne Code für das Blockende käme der Block nie an sein Ende
+    wenn längen[256] == 0 { ergo /UngültigesFormat. }
+    wenn ¬zeichen/Baue(alle[0..zeichen_zahl]) ∨ ¬abstände/Baue(alle[zeichen_zahl..summe]) { ergo /UngültigesFormat. }
+    ergo /KeinFehler.
+}
+
+##* Entpackt einen Deflate-Strom ohne Kopf (RFC 1951, so steht er in ZIP und gzip) nach `ziel`. `gelesen` sagt, wo er in
+##* `daten` endet. Fehler: `UnerwartetesEnde`, `UngültigesFormat`, `PufferVoll` (es kommt mehr, als `ziel` fasst; `länge`
+##* Bytes stehen darin)
+DeflateEntpacken || (daten | []N8; ziel | []N8) -> (länge | N64 = 0; gelesen | N64 = 0; fehler | Fehler = /KeinFehler)
+{
+    q | ZlibLeser = { /daten = daten }.
+    aus | N64 = 0.
+    zeichen, abstände | ZlibBaum = {}.
+    letzter | Bool = unwahr.
+    solange ¬letzter
+    {
+        letzter = q/Nimm(1) == 1.
+        blockart | N64 = q/Nimm(2).
+        wenn q/fehlt { ergo aus; q/stelle; /UnerwartetesEnde. }
+        wenn blockart == 3 { ergo aus; q/stelle; /UngültigesFormat. }
+        wenn blockart == 0
+        {
+            ## ungepackt: bis zur Bytegrenze überspringen, dann Länge und deren Komplement
+            q/Nimm(q/bits % 8).
+            anzahl | N64 = q/Nimm(16).
+            gegen | N64 = q/Nimm(16).
+            wenn q/fehlt { ergo aus; q/stelle; /UnerwartetesEnde. }
+            wenn anzahl + gegen != 65535 { ergo aus; q/stelle; /UngültigesFormat. }
+            ## ganze Bytes aus dem Vorrat zurückgeben
+            q/stelle -= q/bits : 8.
+            q/vorrat = 0.
+            q/bits = 0.
+            wenn anzahl > daten/länge - q/stelle { ergo aus; q/stelle; /UnerwartetesEnde. }
+            passt | N64 = anzahl.
+            wenn passt > ziel/länge - aus { passt = ziel/länge - aus. }
+            wenn passt > 0 { SpeicherKopieren(ziel/daten + aus; daten/daten + q/stelle; passt). }
+            aus += passt.
+            q/stelle += anzahl.
+            wenn passt < anzahl { ergo aus; q/stelle; /PufferVoll. }
+            weiter.
+        }
+        wenn blockart == 1
+        {
+            längen | [288]N8 = {}.
+            alle | []N8 = längen.
+            ZlibFesteLängen(alle).
+            zeichen/Baue(alle).
+            für i | 0..30 { längen[i] = 5. }
+            längen[30] = 5.
+            längen[31] = 5.
+            abstände/Baue(alle[0..32]).
+        }
+        sonst
+        {
+            status | Fehler = ZlibBäume(&q; &zeichen; &abstände).
+            wenn status/IstNio() { ergo aus; q/stelle; status. }
+        }
+        solange wahr
+        {
+            z | N64 = zeichen/Lies(&q).
+            wenn z < 256
+            {
+                wenn aus >= ziel/länge { ergo aus; q/stelle; /PufferVoll. }
+                ziel[aus] = N8(z).
+                aus += 1.
+                weiter.
+            }
+            wenn z == 256 { raus. }
+            wenn q/fehlt { ergo aus; q/stelle; /UnerwartetesEnde. }
+            wenn z > 285 { ergo aus; q/stelle; /UngültigesFormat. }
+            länge | N64 = N64(ZLIB_LÄNGE[z - 257]) + q/Nimm(N64(ZLIB_LÄNGE_BITS[z - 257])).
+            a | N64 = abstände/Lies(&q).
+            wenn q/fehlt { ergo aus; q/stelle; /UnerwartetesEnde. }
+            wenn a > 29 { ergo aus; q/stelle; /UngültigesFormat. }
+            abstand | N64 = N64(ZLIB_ABSTAND[a]) + q/Nimm(N64(ZLIB_ABSTAND_BITS[a])).
+            wenn q/fehlt { ergo aus; q/stelle; /UnerwartetesEnde. }
+            wenn abstand > aus { ergo aus; q/stelle; /UngültigesFormat. }
+            passt | N64 = länge.
+            wenn passt > ziel/länge - aus { passt = ziel/länge - aus. }
+            wenn abstand >= passt { wenn passt > 0 { SpeicherKopieren(ziel/daten + aus; ziel/daten + (aus - abstand); passt). } }
+            sonst wenn abstand == 1 { SpeicherSetzen(ziel/daten + aus; ziel[aus - 1]; passt). }
+            sonst
+            {
+                ## Quelle und Ziel überlappen: Das Stück wiederholt sich
+                für k | 0..passt { ziel[aus + k] = ziel[aus + k - abstand]. }
+            }
+            aus += passt.
+            wenn passt < länge { ergo aus; q/stelle; /PufferVoll. }
+        }
+    }
+    ergo aus; q/stelle - q/bits : 8; /KeinFehler.
+}
+
+##* Entpackt einen zlib-Strom (RFC 1950) nach `ziel` und vergleicht seine Prüfsumme. Fehler wie bei `DeflateEntpacken`.
+ZlibEntpacken || (daten | []N8; ziel | []N8) -> (länge | N64 = 0; fehler | Fehler = /KeinFehler)
+{
+    wenn daten/länge < 2 { ergo 0; /UnerwartetesEnde. }
+    kopf | N64 = N64(daten[0]) * 256 + N64(daten[1]).
+    ## Verfahren 8, Fenster bis 32 KiB, kein vorgegebenes Wörterbuch
+    wenn daten[0] % 16 != 8 ∨ daten[0] : 16 > 7 ∨ kopf % 31 != 0 ∨ (daten[1] |> 5) % 2 == 1 { ergo 0; /UngültigesFormat. }
+    länge; gelesen; fehler |= DeflateEntpacken(daten[2..daten/länge]; ziel).
+    wenn fehler/IstNio() { ergo länge; fehler. }
+    ab | N64 = 2 + gelesen.
+    wenn daten/länge - ab < 4 { ergo länge; /UnerwartetesEnde. }
+    summe | N64 = 0.
+    für i | 0..4 { summe = summe * 256 + N64(daten[ab + N64(i)]). }
+    wenn summe != N64(Adler32(ziel[0..länge])) { ergo länge; /UngültigesFormat. }
+    ergo länge.
+}
+
+## ---------------------------------------------------------------------------
+## Packen
+## ---------------------------------------------------------------------------
+
+ZLIB_FENSTER || 32768.
+ZLIB_STREU || 32768.
+## So viele frühere Stellen mit gleichem Anfang werden höchstens verglichen
+ZLIB_SUCHE_MAX || 48.
+## So viele Zeichen und Wiederholungen kommen in einen Block
+ZLIB_BLOCK || 32768.
+ZLIB_LEER || 4294967295.
+
+## Schreibt Bits ans Ende einer Liste, das niederwertigste zuerst
+ZlibSchreiber || schablone
+{
+    ziel | *Liste[N8].
+    vorrat | N64.
+    bits | N64.
+    fehler | Fehler.
+}
+
+impl ZlibSchreiber
+{
+    Gib || (*ego; zahl | N64; anzahl | N64)
+    {
+        ego/vorrat += zahl <| ego/bits.
+        ego/bits += anzahl.
+        solange ego/bits >= 8
+        {
+            ego/GibByte(N8(ego/vorrat % 256)).
+            ego/vorrat = ego/vorrat |> 8.
+            ego/bits -= 8.
+        }
+    }
+
+    GibByte || (*ego; b | N8)
+    {
+        wenn ego/fehler/IstNio() { ergo. }
+        ego/fehler = ego/ziel/VersucheAnhängen(b).
+    }
+}
+
+## Verteilt Codelängen bis `grenze` nach der Häufigkeit; was nie vorkommt, bekommt 0
+ZlibCodelängen || (häufig | []N32; grenze | N64; längen | []N8)
+{
+    ## Zeichen, die vorkommen, aufsteigend nach Häufigkeit
+    folge | [288]N16 = {}.
+    wie_oft | [288]N64 = {}.
+    n | N64 = 0.
+    für i | 0..häufig/länge
+    {
+        längen[i] = 0.
+        wenn häufig[i] == 0 { weiter. }
+        k | N64 = n.
+        solange k > 0 ∧ wie_oft[k - 1] > N64(häufig[i])
+        {
+            wie_oft[k] = wie_oft[k - 1].
+            folge[k] = folge[k - 1].
+            k -= 1.
+        }
+        wie_oft[k] = N64(häufig[i]).
+        folge[k] = N16(i).
+        n += 1.
+    }
+    ## Zwei Schlangen: die Blätter und die Knoten, die aus ihnen entstehen (beide schon sortiert)
+    gewicht | [288]N64 = {}.
+    eltern_blatt, eltern_knoten | [288]N16 = {}.
+    blatt, knoten | N64 = 0.
+    für neu | 0..n - 1
+    {
+        summe | N64 = 0.
+        für 0..2
+        {
+            wenn blatt < n ∧ (knoten >= N64(neu) ∨ wie_oft[blatt] <= gewicht[knoten])
+            {
+                summe += wie_oft[blatt].
+                eltern_blatt[blatt] = N16(neu).
+                blatt += 1.
+            }
+            sonst
+            {
+                summe += gewicht[knoten].
+                eltern_knoten[knoten] = N16(neu).
+                knoten += 1.
+            }
+        }
+        gewicht[neu] = summe.
+    }
+    ## Tiefe je Knoten von der Wurzel her, dann die Zahl der Blätter je Tiefe, zu tiefe an der Grenze
+    tiefe | [288]N64 = {}.
+    anzahl | [33]N64 = {}.
+    knoten = n - 1.
+    solange knoten > 1
+    {
+        knoten -= 1.
+        tiefe[knoten - 1] = tiefe[N64(eltern_knoten[knoten - 1])] + 1.
+    }
+    für i | 0..n
+    {
+        t | N64 = tiefe[N64(eltern_blatt[i])] + 1.
+        wenn t > grenze { t = grenze. }
+        anzahl[t] += 1.
+    }
+    ## An der Grenze ist jetzt vielleicht zu wenig Platz: kürzere Codes verlängern, bis es wieder aufgeht
+    voll | N64 = N64(1) <| grenze.
+    belegt | N64 = 0.
+    für t | 1..grenze + 1 { belegt += anzahl[t] <| (grenze - N64(t)). }
+    solange belegt > voll
+    {
+        anzahl[grenze] -= 1.
+        t | N64 = grenze - 1.
+        solange anzahl[t] == 0 { t -= 1. }
+        anzahl[t] -= 1.
+        anzahl[t + 1] += 2.
+        belegt -= 1.
+    }
+    ## die häufigsten bekommen die kürzesten
+    stelle | N64 = n.
+    für t | 1..grenze + 1
+    {
+        für 0..anzahl[t]
+        {
+            stelle -= 1.
+            längen[N64(folge[stelle])] = N8(t).
+        }
+    }
+}
+
+## Die Codes zu den Längen, schon in der Reihenfolge des Stroms
+ZlibCodes || (längen | []N8; codes | []N16)
+{
+    anzahl, nächster | [16]N64 = {}.
+    für i | 0..längen/länge { anzahl[N64(längen[i])] += 1. }
+    anzahl[0] = 0.
+    für b | 1..16 { nächster[b] = (nächster[b - 1] + anzahl[b - 1]) * 2. }
+    für i | 0..längen/länge
+    {
+        b | N64 = N64(längen[i]).
+        wenn b == 0 { weiter. }
+        codes[i] = N16(ZlibSpiegle(nächster[b]; b)).
+        nächster[b] += 1.
+    }
+}
+
+## Die Nummer des größten Eintrags, der `zahl` nicht übersteigt
+ZlibStufe || (tafel | []N16; zahl | N64) -> N64
+{
+    von | N64 = 0.
+    bis | N64 = tafel/länge.
+    solange bis - von > 1
+    {
+        mitte | N64 = (von + bis) : 2.
+        wenn N64(tafel[mitte]) <= zahl { von = mitte. } sonst { bis = mitte. }
+    }
+    ergo von.
+}
+
+## Schreibt einen Block mit eigenen Bäumen. Ein Eintrag ist ein Byte oder (Länge * 65536 + Abstand - 1).
+ZlibBlock || (s | *ZlibSchreiber; einträge | []N32; letzter | N64)
+{
+    oft | [286]N32 = {}.
+    oft_ab | [30]N32 = {}.
+    längen_tafel | []N16 = ZLIB_LÄNGE.
+    abstand_tafel | []N16 = ZLIB_ABSTAND.
+    für i | 0..einträge/länge
+    {
+        e | N64 = N64(einträge[i]).
+        wenn e < 256 { oft[e] += 1. weiter. }
+        oft[257 + ZlibStufe(längen_tafel; e |> 16)] += 1.
+        oft_ab[ZlibStufe(abstand_tafel; e % 65536 + 1)] += 1.
+    }
+    oft[256] = 1.
+    ## mindestens zwei Codes je Baum: Ein unvollständiger Baum ist nicht überall erlaubt
+    wenn einträge/länge == 0 { oft[0] = 1. }
+    für i | 0..2 { wenn oft_ab[i] == 0 { oft_ab[i] = 1. } }
+
+    ## Zeichen und Abstände hintereinander, so stehen sie auch im Kopf
+    längen | [316]N8 = {}.
+    alle | []N8 = längen.
+    codes | [286]N16 = {}.
+    codes_ab | [30]N16 = {}.
+    ZlibCodelängen(oft; 15; alle[0..286]).
+    zeichen_zahl | N64 = 286.
+    solange zeichen_zahl > 257 ∧ längen[zeichen_zahl - 1] == 0 { zeichen_zahl -= 1. }
+    ZlibCodes(alle[0..286]; codes).
+    für i | zeichen_zahl..286 { längen[i] = 0. }
+    ab_längen | [30]N8 = {}.
+    ZlibCodelängen(oft_ab; 15; ab_längen).
+    abstand_zahl | N64 = 30.
+    solange abstand_zahl > 2 ∧ ab_längen[abstand_zahl - 1] == 0 { abstand_zahl -= 1. }
+    ZlibCodes(ab_längen; codes_ab).
+    zeichen_längen | [286]N8 = {}.
+    für i | 0..286 { zeichen_längen[i] = längen[i]. }
+    für i | 0..abstand_zahl { längen[zeichen_zahl + i] = ab_längen[i]. }
+
+    ## Der Kopf: Läufe gleicher Längen als 16 (letzte noch einmal), 17 und 18 (Nullen); Zusatzbits in den oberen Bits
+    kopf | [316]N16 = {}.
+    kopf_oft | [19]N32 = {}.
+    k, stelle | N64 = 0.
+    summe | N64 = zeichen_zahl + abstand_zahl.
+    solange stelle < summe
+    {
+        b | N64 = N64(längen[stelle]).
+        lauf | N64 = 1.
+        solange stelle + lauf < summe ∧ N64(längen[stelle + lauf]) == b { lauf += 1. }
+        eintrag | N64 = b.
+        wenn b == 0 ∧ lauf >= 3
+        {
+            wenn lauf > 138 { lauf = 138. }
+            wenn lauf <= 10 { eintrag = 17 + (lauf - 3) * 32. } sonst { eintrag = 18 + (lauf - 11) * 32. }
+        }
+        sonst wenn b != 0 ∧ lauf >= 3 ∧ stelle > 0 ∧ N64(längen[stelle - 1]) == b
+        {
+            wenn lauf > 6 { lauf = 6. }
+            eintrag = 16 + (lauf - 3) * 32.
+        }
+        sonst { lauf = 1. }
+        kopf[k] = N16(eintrag).
+        kopf_oft[eintrag % 32] += 1.
+        k += 1.
+        stelle += lauf.
+    }
+    für i | 0..2 { wenn kopf_oft[i] == 0 { kopf_oft[i] = 1. } }
+    kopf_längen | [19]N8 = {}.
+    kopf_codes | [19]N16 = {}.
+    ZlibCodelängen(kopf_oft; 7; kopf_längen).
+    ZlibCodes(kopf_längen; kopf_codes).
+    kopf_zahl | N64 = 19.
+    solange kopf_zahl > 4 ∧ kopf_längen[N64(ZLIB_KOPFFOLGE[kopf_zahl - 1])] == 0 { kopf_zahl -= 1. }
+
+    s/Gib(letzter; 1).
+    s/Gib(2; 2).
+    s/Gib(zeichen_zahl - 257; 5).
+    s/Gib(abstand_zahl - 1; 5).
+    s/Gib(kopf_zahl - 4; 4).
+    für i | 0..kopf_zahl { s/Gib(N64(kopf_längen[N64(ZLIB_KOPFFOLGE[i])]); 3). }
+    für i | 0..k
+    {
+        e | N64 = N64(kopf[i]).
+        nr | N64 = e % 32.
+        s/Gib(N64(kopf_codes[nr]); N64(kopf_längen[nr])).
+        wenn nr == 16 { s/Gib(e : 32; 2). }
+        sonst wenn nr == 17 { s/Gib(e : 32; 3). }
+        sonst wenn nr == 18 { s/Gib(e : 32; 7). }
+    }
+    für i | 0..einträge/länge
+    {
+        e | N64 = N64(einträge[i]).
+        wenn e < 256
+        {
+            s/Gib(N64(codes[e]); N64(zeichen_längen[e])).
+            weiter.
+        }
+        länge | N64 = e |> 16.
+        abstand | N64 = e % 65536 + 1.
+        l | N64 = ZlibStufe(längen_tafel; länge).
+        s/Gib(N64(codes[257 + l]); N64(zeichen_längen[257 + l])).
+        s/Gib(länge - N64(ZLIB_LÄNGE[l]); N64(ZLIB_LÄNGE_BITS[l])).
+        a | N64 = ZlibStufe(abstand_tafel; abstand).
+        s/Gib(N64(codes_ab[a]); N64(ab_längen[a])).
+        s/Gib(abstand - N64(ZLIB_ABSTAND[a]); N64(ZLIB_ABSTAND_BITS[a])).
+    }
+    s/Gib(N64(codes[256]); N64(zeichen_längen[256])).
+}
+
+ZlibStreu || (d | []N8; i | N64) -> N64
+{
+    ergo ((N64(d[i]) * 65536 + N64(d[i + 1]) * 256 + N64(d[i + 2])) * 40503 |> 8) % ZLIB_STREU.
+}
+
+##* Packt `daten` als zlib-Strom und hängt ihn an `ziel` an. Fehler: `KeinSpeicher`, `UngültigeGröße` (ab 4 GiB)
+ZlibPacken || (daten | []N8; ziel | *Liste[N8]; wirt | *dyn Speicherwirt = umgebung/speicherwirt) -> Fehler
+{
+    wenn daten/länge >= ZLIB_LEER { ergo /UngültigeGröße. }
+    ## je Streuwert die letzte Stelle, je Stelle im Fenster die vorige mit demselben Wert
+    letzte, vorige, einträge | Liste[N32] = Liste[N32]/Neu(wirt).
+    final letzte/Freigeben().
+    final vorige/Freigeben().
+    final einträge/Freigeben().
+    letzte/VersucheReserviere(ZLIB_STREU) oder_ergo.
+    vorige/VersucheReserviere(ZLIB_FENSTER) oder_ergo.
+    einträge/VersucheReserviere(ZLIB_BLOCK) oder_ergo.
+    für 0..ZLIB_STREU { letzte/Anhängen(N32(ZLIB_LEER)). }
+    für 0..ZLIB_FENSTER { vorige/Anhängen(N32(ZLIB_LEER)). }
+    kopf | []N32 = letzte/Sicht().
+    kette | []N32 = vorige/Sicht().
+
+    s | ZlibSchreiber = { /ziel = ziel }.
+    s/Gib(120; 8).
+    s/Gib(156; 8).
+    i | N64 = 0.
+    n | N64 = daten/länge.
+    solange i < n
+    {
+        beste, bester_abstand | N64 = 0.
+        wenn n - i >= 3
+        {
+            streu | N64 = ZlibStreu(daten; i).
+            kandidat | N64 = N64(kopf[streu]).
+            höchstens | N64 = n - i.
+            wenn höchstens > 258 { höchstens = 258. }
+            versuche | N64 = 0.
+            solange kandidat != ZLIB_LEER ∧ i - kandidat <= ZLIB_FENSTER ∧ versuche < ZLIB_SUCHE_MAX
+            {
+                wenn beste == 0 ∨ daten[kandidat + beste] == daten[i + beste]
+                {
+                    l | N64 = 0.
+                    solange l < höchstens ∧ daten[kandidat + l] == daten[i + l] { l += 1. }
+                    wenn l > beste
+                    {
+                        beste = l.
+                        bester_abstand = i - kandidat.
+                        wenn l == höchstens { raus. }
+                    }
+                }
+                vor | N64 = N64(kette[kandidat % ZLIB_FENSTER]).
+                ## die Kette ist überschrieben, wenn sie nicht weiter zurückführt
+                wenn vor == ZLIB_LEER ∨ vor >= kandidat { raus. }
+                kandidat = vor.
+                versuche += 1.
+            }
+        }
+        schritt | N64 = 1.
+        wenn beste >= 3
+        {
+            einträge/Anhängen(N32(beste * 65536 + bester_abstand - 1)).
+            schritt = beste.
+        }
+        sonst { einträge/Anhängen(N32(daten[i])). }
+        für 0..schritt
+        {
+            wenn n - i >= 3
+            {
+                w | N64 = ZlibStreu(daten; i).
+                kette[i % ZLIB_FENSTER] = kopf[w].
+                kopf[w] = N32(i).
+            }
+            i += 1.
+        }
+        wenn einträge/länge == ZLIB_BLOCK ∧ i < n
+        {
+            ZlibBlock(&s; einträge/Sicht(); 0).
+            einträge/Leeren().
+        }
+    }
+    ZlibBlock(&s; einträge/Sicht(); 1).
+    wenn s/bits > 0 { s/Gib(0; 8 - s/bits). }
+    summe | N64 = N64(Adler32(daten)).
+    für k | 0..4 { s/Gib((summe |> N64(24 - k * 8)) % 256; 8). }
+    ergo s/fehler.
+}

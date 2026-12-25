@@ -35,7 +35,10 @@ for every one of them.
 | `std/mathe/rechteck.sss` | `#import` | `Rechteck` | [Math and random numbers](../math/#rectangles) |
 | `std/zufall.sss` | `Z \|\| #import` | `Zufall` (xoshiro256++), ranges, `Mischen` | [Math and random numbers](../math/) |
 | `std/json.sss` | `Json \|\| #import` | `JsonLese`, `JsonWert`, `JsonSchreibe`, `JsonSchreiber` | [JSON](../json/) |
+| `std/zlib.sss` | `#import` | `ZlibPacken`, `ZlibEntpacken`, `DeflateEntpacken`, `Crc32`, `Adler32` | [Images](../graphics/#zlib) |
 | `std/grafik/bild.sss` | `#import` | `Bild`, `Farbe`, reading and writing BMP and PPM | [Images](../graphics/) |
+| `std/grafik/bilddatei.sss` | `#import` | `Bild/Laden`, `Bild/LeseBytes`, `Bild/SpeicherePng`: any known format, recognized by content | [Images](../graphics/#png-and-jpeg) |
+| `std/grafik/png.sss`, `std/grafik/jpeg.sss` | `#import` | one format each: reading PNG and JPEG, writing PNG | [Images](../graphics/#png-and-jpeg) |
 | `std/grafik/einheit.sss`, `std/grafik/software.sss` | `#import` | `Grafikeinheit`, `Shader`, `Softwaregrafikeinheit` | [Graphics unit](../gpu/) |
 | `std/grafik/zeichner2d.sss` | `#import` | `Zeichner2D`: shapes, sprites, text | [Drawing in 2D](../drawing-2d/) |
 | `std/wieland.sss` | `#import` | Wieland, the immediate-mode GUI: frame, ids and typed state, input and focus, layout, palette and motion (headless core) | [Wieland](../wieland/) |

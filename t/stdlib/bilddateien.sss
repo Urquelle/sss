@@ -1,0 +1,145 @@
+## Prüfprogramm (t/stdlib_prüfungen.c): std/grafik/png, jpeg und bilddatei (sss-ntkx.2). Die Bilder in `bilder/` sind
+## klein und decken die Arten ab; die Sollwerte (CRC32 über die Pixel als RGBA) kommen für PNG aus dem Erzeuger, für
+## JPEG aus libjpeg-turbo (Pillow).
+
+#import "std/kern.sss".
+#import "std/zlib.sss".
+#import "std/prüf.sss".
+#import "std/ea.sss".
+#import "std/speicher.sss".
+#import "std/text.sss".
+#import "std/sammlung/liste.sss".
+#import "std/grafik/bild.sss".
+#import "std/grafik/bilddatei.sss".
+
+GRAU1 || #einbetten »bilder/grau1_verschachtelt.png«.
+GRAU16 || #einbetten »bilder/grau16_schluessel.png«.
+PALETTE4 || #einbetten »bilder/palette4_durchsichtig.png«.
+GRAU_ALPHA || #einbetten »bilder/grau_alpha8.png«.
+FARBE16 || #einbetten »bilder/farbe16_verschachtelt.png«.
+FARBE_ALPHA || #einbetten »bilder/farbe_alpha8.png«.
+FOTO || #einbetten »bilder/foto.jpg«.
+STUFEN || #einbetten »bilder/foto_stufen.jpg«.
+FOTO_422 || #einbetten »bilder/foto_422_neustart.jpg«.
+STUFEN_NEUSTART || #einbetten »bilder/foto_stufen_neustart.jpg«.
+GRAU || #einbetten »bilder/grau.jpg«.
+DRUCKFARBEN || #einbetten »bilder/druckfarben.jpg«.
+RGB || #einbetten »bilder/rgb.jpg«.
+
+## Die Bytes eines Texts
+Bytes || (t | Text) -> []N8 { ergo t/daten[0..t/länge]. }
+
+Prüfe || (daten | []N8; format | Bildformat; breite | N64; höhe | N64; summe | N32; name | Text)
+{
+    PrüfeWahr(Bildformat/Von(daten) == format; name).
+    bild; f |= Bild/LeseBytes(daten).
+    final bild/Freigeben().
+    PrüfeFehler(f; /KeinFehler; name).
+    PrüfeGleich(bild/breite; breite; name).
+    PrüfeGleich(bild/höhe; höhe; name).
+    PrüfeGleich(Crc32(AlsBytes(bild/Pixel())); summe; name).
+}
+
+## Abgeschnitten und verfälscht: nie ein Absturz, bei Fehlern bleibt nichts belegt
+Beschädige || (daten | []N8; schritt | N64; name | Text)
+{
+    wache | Prüfwirt = Prüfwirt/Neu(umgebung/speicherwirt).
+    i | N64 = 0.
+    solange i < daten/länge
+    {
+        bild; f |= Bild/LeseBytes(daten[0..i]; &wache).
+        wenn f/IstNio() { PrüfeGleich(bild/breite; N64(0); name). }
+        bild/Freigeben().
+        i += schritt.
+    }
+    kopie | Liste[N8] = {}.
+    final kopie/Freigeben().
+    kopie/AnhängenAlle(daten).
+    b | []N8 = kopie/Sicht().
+    i = 0.
+    solange i < daten/länge
+    {
+        b[i] = b[i] +% 85.
+        bild; f |= Bild/LeseBytes(b; &wache).
+        bild/Freigeben().
+        b[i] = daten[i].
+        i += schritt.
+    }
+    PrüfeWahr(¬wache/HatLeck(); name).
+}
+
+Ausführen || () -> G32
+{
+    Prüfe(GRAU1; /Png; 19; 13; 489432739; »grau1«).
+    Prüfe(GRAU16; /Png; 9; 7; 403271330; »grau16«).
+    Prüfe(PALETTE4; /Png; 21; 9; 4232304855; »palette4«).
+    Prüfe(GRAU_ALPHA; /Png; 8; 11; 2430518719; »grau_alpha«).
+    Prüfe(FARBE16; /Png; 11; 10; 3281158781; »farbe16«).
+    Prüfe(FARBE_ALPHA; /Png; 14; 12; 1032904549; »farbe_alpha«).
+    Prüfe(FOTO; /Jpeg; 37; 29; 517849060; »foto«).
+    Prüfe(STUFEN; /Jpeg; 37; 29; 517849060; »foto_stufen«).
+    Prüfe(FOTO_422; /Jpeg; 41; 18; 1352609776; »foto_422«).
+    Prüfe(STUFEN_NEUSTART; /Jpeg; 26; 31; 1800968960; »stufen_neustart«).
+    Prüfe(GRAU; /Jpeg; 23; 17; 1711452173; »grau«).
+    Prüfe(DRUCKFARBEN; /Jpeg; 18; 20; 2451386309; »druckfarben«).
+    Prüfe(RGB; /Jpeg; 15; 15; 1845812028; »rgb«).
+
+    Beschädige(GRAU1; 2; »grau1 kaputt«).
+    Beschädige(PALETTE4; 11; »palette4 kaputt«).
+    Beschädige(FARBE_ALPHA; 29; »farbe_alpha kaputt«).
+    Beschädige(FOTO; 41; »foto kaputt«).
+    Beschädige(STUFEN_NEUSTART; 37; »stufen kaputt«).
+    Beschädige(DRUCKFARBEN; 53; »druckfarben kaputt«).
+
+    ## Welcher Fehler gemeint ist
+    foto | []N8 = FOTO.
+    b1; f1 |= Bild/LeseBytes(foto[0..foto/länge - 200]).
+    PrüfeFehler(f1; /UnerwartetesEnde; »abgeschnittenes Foto«).
+    farbe | []N8 = FARBE_ALPHA.
+    b2; f2 |= Bild/LeseBytes(farbe[0..farbe/länge - 100]).
+    PrüfeFehler(f2; /UnerwartetesEnde; »abgeschnittenes PNG«).
+    unsinn | Text = »Das ist kein Bild«.
+    b3; f3 |= Bild/LeseBytes(Bytes(unsinn)).
+    PrüfeFehler(f3; /UngültigesFormat; »kein Bild«).
+    PrüfeWahr(Bildformat/Von(Bytes(unsinn)) == /Unbekannt; »unbekannt«).
+
+    ## Ein gefälschter Kopf mit 30000 × 30000 Pixeln darf keinen Speicher belegen
+    klein | [65536]N8.
+    arena | Arenawirt = Arenawirt/Neu(klein).
+    kopie | Liste[N8] = {}.
+    final kopie/Freigeben().
+    kopie/AnhängenAlle(foto).
+    für i | 0..kopie/länge - 9
+    {
+        wenn kopie[i] == 255 ∧ kopie[i + 1] == 192
+        {
+            kopie[i + 5] = 117. kopie[i + 6] = 48. kopie[i + 7] = 117. kopie[i + 8] = 48.
+            raus.
+        }
+    }
+    b4; f4 |= Bild/LeseBytes(kopie/Sicht(); &arena).
+    PrüfeFehler(f4; /UnerwartetesEnde; »riesiger Kopf«).
+    PrüfeGleich(arena/Belegt(); N64(0); »riesiger Kopf«).
+
+    ## Schreiben und wieder lesen, mit und ohne Durchsicht
+    für art | 0..2
+    {
+        quelle | Bild = Bild/Neu(31; 17).
+        final quelle/Freigeben().
+        für y | 0..17
+        {
+            für x | 0..31
+            {
+                deckung | N8 = 255.
+                wenn art == 1 { deckung = N8(x * 8). }
+                quelle/Setze(N64(x); N64(y); { /r = N8(x * 7); /g = N8(y * 13); /b = N8((x * y) % 256); /a = deckung }).
+            }
+        }
+        ziel | Textwirt = {}.
+        final ziel/Freigeben().
+        PrüfeFehler(quelle/SchreibePng(&ziel); /KeinFehler; »schreiben«).
+        Prüfe(Bytes(ziel/AlsText()); /Png; 31; 17; Crc32(AlsBytes(quelle/Pixel())); »geschrieben«).
+    }
+    #ausgabe 1618.
+    ergo 0.
+}

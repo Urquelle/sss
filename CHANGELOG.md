@@ -16,6 +16,12 @@ Das Format orientiert sich an [Keep a Changelog](https://keepachangelog.com/de/1
   - **Textfeld und Textbereich:** `/schreibgeschützt = wahr` lässt markieren und kopieren, aber nicht ändern. Bildschirmleser erfahren es.
   - **Mehrfachauswahl:** `MehrfachStil` mit `durchsuchbar` (Suchfeld über der Liste) und `marken` (so viele gewählte Namen als Marken mit Kreuz, der Rest als »+N«).
   - **Hinweiskasten:** mit einem `*Bool` als viertem Argument hat er ein Kreuz, das den Wert auf `unwahr` setzt.
+- **PNG und JPEG (`sss-ntkx.2`):** in reinem SSS, auch im Browser. Beispiel `d/beispiel_bilddateien.sss`.
+  - **Laden:** `Bild/Laden(pfad)` und `Bild/LeseBytes(daten)` aus `std/grafik/bilddatei.sss` erkennen PNG, JPEG, BMP und PPM am Inhalt. PNG geht in allen Farbarten und Bittiefen, auch verschachtelt; JPEG nach dem Grundverfahren und stufenweise, mit denselben Pixeln wie libjpeg-turbo.
+  - **Speichern:** `bild/SpeicherePng(pfad)` oder `bild/SchreibePng(&ziel)`, etwa für Bildschirmfotos.
+  - **Fremde Dateien:** Abgeschnittenes und Kaputtes ergibt einen Fehler und kein halbes Bild. Ein gefälschter Kopf mit riesigen Maßen belegt keinen Speicher.
+  - **`std/zlib.sss`:** Packen, Entpacken, `Crc32` und `Adler32`, auch einzeln zu gebrauchen.
+  - **Nicht dabei:** JPEG schreiben, die Drehung aus Exif, Farbprofile.
 
 ### Geändert
 - **Verbunde zurückgeben geht nativ schneller (`sss-h3rr`, x86-64-Backend):** Schablonen, Varianten mit Nutzdaten, feste Felder und Texte bis 128 Bytes schreibt eine Routine gleich in den Platz des Aufrufers, auch über Routinenwerte und `*dyn`. Eine Schleife mit `Vek3`-Rechnung läuft etwa doppelt so schnell, kleine Schablonen und `Option` etwa 1,3-mal, `Mat4` etwa 1,2-mal. Größere Verbunde und mehrere Rückgaben gehen weiter über die Arena. Beispiel `d/beispiel_verbund_rueckgabe.sss`.

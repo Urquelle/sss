@@ -1,0 +1,891 @@
+## Standardmodul: JPEG — Fotos lesen (k/stdlib.md 7.2)
+##
+## Einbinden mit:  #import "std/grafik/jpeg.sss".
+##
+## Erweitert `Bild` um `Bild/LeseJpeg`. Gelesen werden Bilder mit 8 Bit nach dem Grundverfahren und stufenweise
+## gespeicherte (»progressive«), in Graustufen, YCbCr, RGB und CMYK, mit jeder Unterabtastung und mit Neustartmarken.
+## Arithmetisch gepackte, verlustfreie und solche mit 12 Bit melden `NichtUnterstützt`. Die Drehung aus den Angaben der
+## Kamera (Exif) und Farbprofile bleiben unbeachtet. Wer das Format nicht kennt, nimmt `std/grafik/bilddatei.sss`.
+##
+## Gerechnet wird wie in libjpeg (ganzzahlige Rücktransformation, geglättete Farbflächen): Die Pixel sind dieselben.
+
+#import "std/grafik/bild.sss".
+#import "std/sammlung/liste.sss".
+#import "std/speicher.sss".
+#import "std/kern.sss".
+
+## Reihenfolge der 64 Koeffizienten im Strom
+JPEG_FOLGE | [64]N8 = {
+     0;  1;  8; 16;  9;  2;  3; 10; 17; 24; 32; 25; 18; 11;  4;  5;
+    12; 19; 26; 33; 40; 48; 41; 34; 27; 20; 13;  6;  7; 14; 21; 28;
+    35; 42; 49; 56; 57; 50; 43; 36; 29; 22; 15; 23; 30; 37; 44; 51;
+    58; 59; 52; 45; 38; 31; 39; 46; 53; 60; 61; 54; 47; 55; 62; 63
+}.
+
+JPEG_TAFELBITS || 9.
+JPEG_TAFEL || 512.
+## Kein Zeichen: kaputter Code oder Daten zu Ende
+JPEG_KEINS || 65535.
+
+## Liest Bits, das höchstwertige zuerst, und hält vor der nächsten Marke an. Reicht es nicht, gilt `fehlt`.
+JpegLeser || schablone
+{
+    daten | []N8.
+    stelle | N64.
+    vorrat | N64.
+    bits | N64.
+    marke | Bool.
+    fehlt | Bool.
+}
+
+impl JpegLeser
+{
+    Fülle || (*ego)
+    {
+        solange ego/bits <= 48 ∧ ¬ego/marke
+        {
+            wenn ego/stelle >= ego/daten/länge { ego/marke = wahr. raus. }
+            b | N8 = ego/daten[ego/stelle].
+            wenn b == 255
+            {
+                ## 255 0 steht für das Byte 255, alles andere ist eine Marke
+                wenn ego/stelle + 1 >= ego/daten/länge ∨ ego/daten[ego/stelle + 1] != 0 { ego/marke = wahr. raus. }
+                ego/stelle += 1.
+            }
+            ego/stelle += 1.
+            ego/vorrat = ego/vorrat % 72057594037927936 * 256 + N64(b).
+            ego/bits += 8.
+        }
+    }
+
+    Nimm || (*ego; anzahl | N64) -> N64
+    {
+        wenn ego/bits < anzahl { ego/Fülle(). }
+        wenn ego/bits < anzahl
+        {
+            ego/fehlt = wahr.
+            ergo 0.
+        }
+        ego/bits -= anzahl.
+        ergo (ego/vorrat |> ego/bits) % (N64(1) <| anzahl).
+    }
+
+    ## Eine Zahl mit Vorzeichen: Die untere Hälfte des Bereichs steht für die negativen
+    Wert || (*ego; anzahl | N64) -> G32
+    {
+        wenn anzahl == 0 { ergo 0. }
+        v | G32 = G32(ego/Nimm(anzahl)).
+        wenn v < G32(N64(1) <| (anzahl - 1)) { v = v - G32(N64(1) <| anzahl) + 1. }
+        ergo v.
+    }
+
+    ## Vergisst den Rest des Bytes und den Vorrat
+    Verwirf || (*ego)
+    {
+        ego/vorrat = 0.
+        ego/bits = 0.
+        ego/marke = unwahr.
+    }
+
+    ## Warum es nicht weitergeht
+    Grund || (*ego) -> Fehler
+    {
+        wenn ego/fehlt ∧ ego/stelle + 1 >= ego/daten/länge { ergo /UnerwartetesEnde. }
+        ergo /UngültigesFormat.
+    }
+}
+
+## `tafel` hat zu den nächsten neun Bits Zeichen * 32 + Länge; für längere Codes je Länge der größte Code und der Versatz
+JpegBaum || schablone
+{
+    da | Bool.
+    tafel | [JPEG_TAFEL]N16.
+    größter | [17]G32.
+    versatz | [17]G32.
+    zeichen | [256]N8.
+}
+
+impl JpegBaum
+{
+    ## `anzahl` hat 16 Einträge, dahinter stehen die Zeichen; `unwahr`, wenn die Codes keinen Platz haben
+    Baue || (*ego; anzahl | []N8; zeichen | []N8) -> Bool
+    {
+        *ego = {}.
+        code, nr | N64 = 0.
+        für i | 0..16
+        {
+            länge | N64 = N64(i) + 1.
+            n | N64 = N64(anzahl[i]).
+            wenn code + n > N64(1) <| länge { ergo unwahr. }
+            ego/versatz[länge] = G32(nr) - G32(code).
+            für 0..n
+            {
+                ego/zeichen[nr] = zeichen[nr].
+                wenn länge <= JPEG_TAFELBITS
+                {
+                    frei | N64 = JPEG_TAFELBITS - länge.
+                    eintrag | N16 = N16(N64(zeichen[nr]) * 32 + länge).
+                    für k | 0..N64(1) <| frei { ego/tafel[(code <| frei) + k] = eintrag. }
+                }
+                code += 1.
+                nr += 1.
+            }
+            ego/größter[länge] = -1.
+            wenn n > 0 { ego/größter[länge] = G32(code) - 1. }
+            code = code * 2.
+        }
+        ego/da = wahr.
+        ergo wahr.
+    }
+
+    Lies || (*ego; q | *JpegLeser) -> N64
+    {
+        wenn q/bits < 16 { q/Fülle(). }
+        kopf | N64 = 0.
+        wenn q/bits >= JPEG_TAFELBITS { kopf = (q/vorrat |> (q/bits - JPEG_TAFELBITS)) % JPEG_TAFEL. }
+        sonst { kopf = (q/vorrat <| (JPEG_TAFELBITS - q/bits)) % JPEG_TAFEL. }
+        eintrag | N64 = N64(ego/tafel[kopf]).
+        wenn eintrag != 0
+        {
+            länge | N64 = eintrag % 32.
+            wenn länge <= q/bits
+            {
+                q/bits -= länge.
+                ergo eintrag : 32.
+            }
+            q/fehlt = wahr.
+            ergo JPEG_KEINS.
+        }
+        für länge | JPEG_TAFELBITS + 1..17
+        {
+            l | N64 = N64(länge).
+            wenn l > q/bits
+            {
+                q/fehlt = wahr.
+                ergo JPEG_KEINS.
+            }
+            code | G32 = G32((q/vorrat |> (q/bits - l)) % (N64(1) <| l)).
+            wenn code <= ego/größter[l]
+            {
+                q/bits -= l.
+                ergo N64(ego/zeichen[N64(code + ego/versatz[l])]).
+            }
+        }
+        ergo JPEG_KEINS.
+    }
+}
+
+## Ein Farbkanal: seine Abtastung, wo seine Werte liegen und womit sie gepackt sind
+JpegKanal || schablone
+{
+    kennung | N8.
+    h, v | N64.
+    quant_nr | N64.
+    ##* Schrittweiten; sie gelten so, wie sie beim ersten Durchgang des Kanals waren
+    quant | [64]N16.
+    gelesen | Bool.
+    ##* Werte, die zum Bild gehören
+    breite, höhe | N64.
+    ##* Blöcke je Zeile und Spalte, aufgefüllt auf ganze Einheiten
+    blöcke_b, blöcke_h | N64.
+    ##* Anfang in den Werten und in den Koeffizienten
+    ab, ab_block | N64.
+    gleich_nr, wechsel_nr | N64.
+    ##* Der vorige Gleichanteil
+    vorher | G32.
+}
+
+JpegBild || schablone
+{
+    q | JpegLeser.
+    breite, höhe | N64.
+    stufenweise | Bool.
+    kanäle | [4]JpegKanal.
+    anzahl | N64.
+    h_max, v_max | N64.
+    quant | [4][64]N16.
+    quant_da | [4]Bool.
+    gleich, wechsel | [4]JpegBaum.
+    neustart | N64.
+    ##* Rest eines Laufs von Blöcken ohne weitere Werte
+    lauf | N64.
+    jfif, adobe | Bool.
+    adobe_art | N8.
+    werte | []N8.
+    koeffizienten | Liste[G16].
+}
+
+JpegBegrenze || (zahl | G64) -> N8
+{
+    wenn zahl < 0 { ergo 0. }
+    wenn zahl > 255 { ergo 255. }
+    ergo N8(zahl).
+}
+
+## Kaputte Daten dürfen nicht überlaufen
+JpegKoeffizient || (zahl | G32) -> G16
+{
+    wenn zahl < -32767 { ergo -32767. }
+    wenn zahl > 32767 { ergo 32767. }
+    ergo G16(zahl).
+}
+
+## Vier der acht Ergebnisse einer Rücktransformation sind Summen, die anderen vier Differenzen
+JpegWelle || (e | []G64)
+{
+    ## gerade
+    z1 | G64 = (e[2] + e[6]) * 4433.
+    t2 | G64 = z1 - e[6] * 15137.
+    t3 | G64 = z1 + e[2] * 6270.
+    t0 | G64 = (e[0] + e[4]) * 8192.
+    t1 | G64 = (e[0] - e[4]) * 8192.
+    s0 | G64 = t0 + t3.
+    s3 | G64 = t0 - t3.
+    s1 | G64 = t1 + t2.
+    s2 | G64 = t1 - t2.
+    ## ungerade
+    a0 | G64 = e[7].
+    a1 | G64 = e[5].
+    a2 | G64 = e[3].
+    a3 | G64 = e[1].
+    z5 | G64 = (a0 + a2 + a1 + a3) * 9633.
+    y1 | G64 = (a0 + a3) * -7373.
+    y2 | G64 = (a1 + a2) * -20995.
+    y3 | G64 = (a0 + a2) * -16069 + z5.
+    y4 | G64 = (a1 + a3) * -3196 + z5.
+    a0 = a0 * 2446 + y1 + y3.
+    a1 = a1 * 16819 + y2 + y4.
+    a2 = a2 * 25172 + y2 + y3.
+    a3 = a3 * 12299 + y1 + y4.
+    e[0] = s0 + a3.
+    e[7] = s0 - a3.
+    e[1] = s1 + a2.
+    e[6] = s1 - a2.
+    e[2] = s2 + a1.
+    e[5] = s2 - a1.
+    e[3] = s3 + a0.
+    e[4] = s3 - a0.
+}
+
+## Rechnet einen Block zurück in 8 × 8 Werte und schreibt sie ab `ab` nach `ziel`
+JpegBlock || (block | []G16; quant | []N16; ziel | []N8; ab | N64; zeile | N64)
+{
+    feld | [64]G64 = {}.
+    e | [8]G64 = {}.
+    für x | 0..8
+    {
+        leer | Bool = wahr.
+        für y | 1..8 { wenn block[y * 8 + x] != 0 { leer = unwahr. } }
+        wenn leer
+        {
+            gleich | G64 = G64(block[x]) * G64(quant[x]) * 4.
+            für y | 0..8 { feld[y * 8 + x] = gleich. }
+            weiter.
+        }
+        für y | 0..8 { e[y] = G64(block[y * 8 + x]) * G64(quant[y * 8 + x]). }
+        JpegWelle(e).
+        für y | 0..8 { feld[y * 8 + x] = (e[y] + 1024) |> 11. }
+    }
+    für y | 0..8
+    {
+        für x | 0..8 { e[x] = feld[y * 8 + x]. }
+        JpegWelle(e).
+        stelle | N64 = ab + N64(y) * zeile.
+        für x | 0..8 { ziel[stelle + N64(x)] = JpegBegrenze(((e[x] + 131072) |> 18) + 128). }
+    }
+}
+
+impl JpegBild
+{
+    ## Liest die Größe und die Kanäle (SOF)
+    LeseRahmen || (*ego; d | []N8; rest | N64) -> Fehler
+    {
+        wenn ego/anzahl > 0 ∨ d/länge < 6 { ergo /UngültigesFormat. }
+        wenn d[0] != 8 { ergo /NichtUnterstützt. }
+        ego/höhe = N64(d[1]) * 256 + N64(d[2]).
+        ego/breite = N64(d[3]) * 256 + N64(d[4]).
+        n | N64 = N64(d[5]).
+        wenn ego/breite == 0 ∨ ego/breite > BILD_SEITE_MAX ∨ ego/höhe > BILD_SEITE_MAX { ergo /UngültigesFormat. }
+        ## Höhe 0 heißt, sie kommt erst am Ende (DNL); das benutzt niemand
+        wenn ego/höhe == 0 ∨ n == 2 ∨ n > 4 { ergo /NichtUnterstützt. }
+        wenn n == 0 ∨ d/länge != 6 + n * 3 { ergo /UngültigesFormat. }
+        für i | 0..n
+        {
+            k | *JpegKanal = &ego/kanäle[i].
+            k/kennung = d[6 + i * 3].
+            für j | 0..i { wenn ego/kanäle[j]/kennung == k/kennung { ergo /UngültigesFormat. } }
+            k/h = N64(d[7 + i * 3]) : 16.
+            k/v = N64(d[7 + i * 3]) % 16.
+            k/quant_nr = N64(d[8 + i * 3]).
+            wenn k/h == 0 ∨ k/h > 4 ∨ k/v == 0 ∨ k/v > 4 ∨ k/quant_nr > 3 { ergo /UngültigesFormat. }
+            wenn k/h > ego/h_max { ego/h_max = k/h. }
+            wenn k/v > ego/v_max { ego/v_max = k/v. }
+        }
+        einheiten_b | N64 = (ego/breite + ego/h_max * 8 - 1) : (ego/h_max * 8).
+        einheiten_h | N64 = (ego/höhe + ego/v_max * 8 - 1) : (ego/v_max * 8).
+        blöcke | N64 = 0.
+        für i | 0..n
+        {
+            k | *JpegKanal = &ego/kanäle[i].
+            k/breite = (ego/breite * k/h + ego/h_max - 1) : ego/h_max.
+            k/höhe = (ego/höhe * k/v + ego/v_max - 1) : ego/v_max.
+            k/blöcke_b = einheiten_b * k/h.
+            k/blöcke_h = einheiten_h * k/v.
+            k/ab = blöcke * 64.
+            k/ab_block = blöcke * 64.
+            blöcke += k/blöcke_b * k/blöcke_h.
+        }
+        ## Jeder Block, der zum Bild gehört, braucht mindestens ein Bit: So belegt ein gefälschter Kopf keinen Speicher
+        nötig | N64 = 0.
+        für i | 0..n
+        {
+            k | *JpegKanal = &ego/kanäle[i].
+            nötig += ((k/breite + 7) : 8) * ((k/höhe + 7) : 8).
+        }
+        wenn nötig > rest * 8 { ergo /UnerwartetesEnde. }
+        ego/anzahl = n.
+        ergo /KeinFehler.
+    }
+
+    ## Belegt den Speicher für Werte und Koeffizienten
+    Belege || (*ego; wirt | *dyn Speicherwirt) -> Fehler
+    {
+        summe | N64 = 0.
+        für i | 0..ego/anzahl { summe += ego/kanäle[i]/blöcke_b * ego/kanäle[i]/blöcke_h * 64. }
+        werte; f |= AnfordernBytes(summe; wirt).
+        wenn f/IstNio() { ergo f. }
+        ego/werte = werte.
+        ego/koeffizienten = Liste[G16]/Neu(wirt).
+        ## Beim Grundverfahren ist jeder Block nach einem Durchgang fertig, dann reicht einer
+        zahl | N64 = 64.
+        wenn ego/stufenweise { zahl = summe. }
+        ego/koeffizienten/VersucheReserviere(zahl) oder_ergo.
+        ego/koeffizienten/länge = zahl.
+        bytes | []N8 = AlsBytes(ego/koeffizienten/Sicht()).
+        SpeicherSetzen(bytes/daten; 0; bytes/länge).
+        ergo /KeinFehler.
+    }
+
+    ## Schrittweiten (DQT)
+    LeseSchritte || (*ego; d | []N8) -> Fehler
+    {
+        stelle | N64 = 0.
+        solange stelle < d/länge
+        {
+            nr | N64 = N64(d[stelle]) % 16.
+            weite | N64 = N64(d[stelle]) : 16 + 1.
+            stelle += 1.
+            wenn nr > 3 ∨ weite > 2 ∨ d/länge - stelle < 64 * weite { ergo /UngültigesFormat. }
+            für i | 0..64
+            {
+                s | N16 = N16(d[stelle]).
+                wenn weite == 2 { s = s * 256 + N16(d[stelle + 1]). }
+                ego/quant[nr][N64(JPEG_FOLGE[i])] = s.
+                stelle += weite.
+            }
+            ego/quant_da[nr] = wahr.
+        }
+        ergo /KeinFehler.
+    }
+
+    ## Huffman-Bäume (DHT)
+    LeseBäume || (*ego; d | []N8) -> Fehler
+    {
+        stelle | N64 = 0.
+        solange stelle < d/länge
+        {
+            wenn d/länge - stelle < 17 { ergo /UngültigesFormat. }
+            nr | N64 = N64(d[stelle]) % 16.
+            klasse | N64 = N64(d[stelle]) : 16.
+            anzahl | []N8 = d[stelle + 1..stelle + 17].
+            summe | N64 = 0.
+            für i | 0..16 { summe += N64(anzahl[i]). }
+            stelle += 17.
+            wenn nr > 3 ∨ klasse > 1 ∨ summe > 256 ∨ summe > d/länge - stelle { ergo /UngültigesFormat. }
+            baum | *JpegBaum = &ego/gleich[nr].
+            wenn klasse == 1 { baum = &ego/wechsel[nr]. }
+            wenn ¬baum/Baue(anzahl; d[stelle..stelle + summe]) { ergo /UngültigesFormat. }
+            stelle += summe.
+        }
+        ergo /KeinFehler.
+    }
+
+    ## Ein Block nach dem Grundverfahren
+    LeseGanz || (*ego; k | *JpegKanal; block | []G16) -> Bool
+    {
+        q | *JpegLeser = &ego/q.
+        für i | 0..64 { block[i] = 0. }
+        bits | N64 = ego/gleich[k/gleich_nr]/Lies(q).
+        wenn bits > 15 { ergo unwahr. }
+        k/vorher = G32(JpegKoeffizient(k/vorher + q/Wert(bits))).
+        block[0] = G16(k/vorher).
+        baum | *JpegBaum = &ego/wechsel[k/wechsel_nr].
+        i | N64 = 1.
+        solange i < 64
+        {
+            z | N64 = baum/Lies(q).
+            wenn z == JPEG_KEINS { ergo unwahr. }
+            bits = z % 16.
+            nullen | N64 = z : 16.
+            wenn bits == 0
+            {
+                ## 16 Nullen oder Ende des Blocks
+                wenn nullen != 15 { raus. }
+                i += 16.
+                weiter.
+            }
+            i += nullen.
+            wenn i > 63 { ergo unwahr. }
+            block[N64(JPEG_FOLGE[i])] = JpegKoeffizient(q/Wert(bits)).
+            i += 1.
+        }
+        ergo ¬q/fehlt.
+    }
+
+    ## Ein Block einer Stufe: Koeffizienten `von` bis `bis`, die Bits ab `tief`; `hoch` ist 0 bei der ersten Stufe
+    LeseStufe || (*ego; k | *JpegKanal; block | []G16; von | N64; bis | N64; hoch | N64; tief | N64) -> Bool
+    {
+        q | *JpegLeser = &ego/q.
+        eins | G32 = G32(N64(1) <| tief).
+        wenn von == 0
+        {
+            wenn hoch > 0
+            {
+                wenn q/Nimm(1) == 1 { block[0] = JpegKoeffizient(G32(block[0]) + eins). }
+                ergo ¬q/fehlt.
+            }
+            bits | N64 = ego/gleich[k/gleich_nr]/Lies(q).
+            wenn bits > 15 { ergo unwahr. }
+            k/vorher = G32(JpegKoeffizient(k/vorher + q/Wert(bits))).
+            block[0] = JpegKoeffizient(k/vorher * eins).
+            ergo ¬q/fehlt.
+        }
+        baum | *JpegBaum = &ego/wechsel[k/wechsel_nr].
+        i | N64 = von.
+        wenn hoch == 0
+        {
+            wenn ego/lauf > 0
+            {
+                ego/lauf -= 1.
+                ergo wahr.
+            }
+            solange i <= bis
+            {
+                z | N64 = baum/Lies(q).
+                wenn z == JPEG_KEINS { ergo unwahr. }
+                bits | N64 = z % 16.
+                nullen | N64 = z : 16.
+                wenn bits == 0
+                {
+                    wenn nullen != 15
+                    {
+                        ego/lauf = (N64(1) <| nullen) - 1 + q/Nimm(nullen).
+                        raus.
+                    }
+                    i += 16.
+                    weiter.
+                }
+                i += nullen.
+                wenn i > 63 { ergo unwahr. }
+                block[N64(JPEG_FOLGE[i])] = JpegKoeffizient(q/Wert(bits) * eins).
+                i += 1.
+            }
+            ergo ¬q/fehlt.
+        }
+        ## Verfeinern: Jeder Wert, der schon da ist, bekommt ein Bit; neue haben den Betrag eins
+        wenn ego/lauf == 0
+        {
+            solange i <= bis
+            {
+                z | N64 = baum/Lies(q).
+                wenn z == JPEG_KEINS { ergo unwahr. }
+                nullen | N64 = z : 16.
+                neu | G32 = 0.
+                wenn z % 16 != 0 { wenn q/Nimm(1) == 1 { neu = eins. } sonst { neu = -eins. } }
+                sonst wenn nullen != 15
+                {
+                    ego/lauf = (N64(1) <| nullen) + q/Nimm(nullen).
+                    raus.
+                }
+                solange i <= bis
+                {
+                    stelle | N64 = N64(JPEG_FOLGE[i]).
+                    wenn block[stelle] != 0 { ego/Verfeinere(&block[stelle]; eins). }
+                    sonst
+                    {
+                        wenn nullen == 0
+                        {
+                            wenn neu != 0 { block[stelle] = JpegKoeffizient(neu). }
+                            raus.
+                        }
+                        nullen -= 1.
+                    }
+                    i += 1.
+                }
+                i += 1.
+                wenn q/fehlt { ergo unwahr. }
+            }
+        }
+        wenn ego/lauf > 0
+        {
+            solange i <= bis
+            {
+                stelle | N64 = N64(JPEG_FOLGE[i]).
+                wenn block[stelle] != 0 { ego/Verfeinere(&block[stelle]; eins). }
+                i += 1.
+            }
+            ego/lauf -= 1.
+        }
+        ergo ¬q/fehlt.
+    }
+
+    Verfeinere || (*ego; stand | *G16; eins | G32)
+    {
+        wenn ego/q/Nimm(1) == 0 { ergo. }
+        wenn *stand > 0 { *stand = JpegKoeffizient(G32(*stand) + eins). } sonst { *stand = JpegKoeffizient(G32(*stand) - eins). }
+    }
+
+    ## Liest einen Durchgang (SOS); `stelle` steht danach hinter seinen Daten
+    LeseDurchgang || (*ego; kopf | []N8; daten | []N8; stelle | *N64) -> Fehler
+    {
+        wenn ego/anzahl == 0 ∨ kopf/länge < 1 { ergo /UngültigesFormat. }
+        n | N64 = N64(kopf[0]).
+        wenn n == 0 ∨ n > ego/anzahl ∨ kopf/länge != 4 + n * 2 { ergo /UngültigesFormat. }
+        von | N64 = N64(kopf[1 + n * 2]).
+        bis | N64 = N64(kopf[2 + n * 2]).
+        hoch | N64 = N64(kopf[3 + n * 2]) : 16.
+        tief | N64 = N64(kopf[3 + n * 2]) % 16.
+        wenn ego/stufenweise
+        {
+            wenn bis > 63 ∨ von > bis ∨ tief > 13 ∨ (von == 0 ∧ bis != 0) ∨ (von > 0 ∧ n != 1) { ergo /UngültigesFormat. }
+        }
+        wahl | [4]N64 = {}.
+        je_einheit | N64 = 0.
+        für i | 0..n
+        {
+            nr | N64 = 4.
+            für j | 0..ego/anzahl { wenn ego/kanäle[j]/kennung == kopf[1 + i * 2] { nr = j. } }
+            wenn nr == 4 { ergo /UngültigesFormat. }
+            für j | 0..i { wenn wahl[j] == nr { ergo /UngültigesFormat. } }
+            wahl[i] = nr.
+            k | *JpegKanal = &ego/kanäle[nr].
+            k/gleich_nr = N64(kopf[2 + i * 2]) : 16.
+            k/wechsel_nr = N64(kopf[2 + i * 2]) % 16.
+            wenn k/gleich_nr > 3 ∨ k/wechsel_nr > 3 { ergo /UngültigesFormat. }
+            braucht_gleich | Bool = ¬ego/stufenweise ∨ (von == 0 ∧ hoch == 0).
+            braucht_wechsel | Bool = ¬ego/stufenweise ∨ von > 0.
+            wenn (braucht_gleich ∧ ¬ego/gleich[k/gleich_nr]/da) ∨ (braucht_wechsel ∧ ¬ego/wechsel[k/wechsel_nr]/da) { ergo /UngültigesFormat. }
+            wenn ¬k/gelesen
+            {
+                ## Die Gleichanteile kommen zuerst
+                wenn ¬ego/quant_da[k/quant_nr] ∨ (ego/stufenweise ∧ von > 0) { ergo /UngültigesFormat. }
+                k/quant = ego/quant[k/quant_nr].
+                k/gelesen = wahr.
+            }
+            k/vorher = 0.
+            je_einheit += k/h * k/v.
+        }
+        wenn n > 1 ∧ je_einheit > 10 { ergo /UngültigesFormat. }
+
+        ## Ein Kanal allein steht Block für Block da, mehrere wechseln sich je Einheit ab
+        erster | *JpegKanal = &ego/kanäle[wahl[0]].
+        spalten | N64 = (erster/breite + 7) : 8.
+        zeilen | N64 = (erster/höhe + 7) : 8.
+        wenn n > 1
+        {
+            spalten = erster/blöcke_b : erster/h.
+            zeilen = erster/blöcke_h : erster/v.
+        }
+        q | *JpegLeser = &ego/q.
+        *q = { /daten = daten; /stelle = *stelle }.
+        ego/lauf = 0.
+        alle | []G16 = ego/koeffizienten/Sicht().
+        bis_neustart | N64 = ego/neustart.
+        nächste | N64 = 0.
+        für ey | 0..zeilen
+        {
+            für ex | 0..spalten
+            {
+                wenn ego/neustart > 0 ∧ bis_neustart == 0
+                {
+                    ## Hier muss die nächste Neustartmarke stehen
+                    solange q/stelle + 1 < daten/länge ∧ daten[q/stelle] == 255 ∧ daten[q/stelle + 1] == 255 { q/stelle += 1. }
+                    wenn q/stelle + 1 >= daten/länge { ergo /UnerwartetesEnde. }
+                    wenn daten[q/stelle] != 255 ∨ N64(daten[q/stelle + 1]) != 208 + nächste { ergo /UngültigesFormat. }
+                    q/stelle += 2.
+                    q/Verwirf().
+                    nächste = (nächste + 1) % 8.
+                    bis_neustart = ego/neustart.
+                    ego/lauf = 0.
+                    für i | 0..n { ego/kanäle[wahl[i]]/vorher = 0. }
+                }
+                wenn ego/neustart > 0 { bis_neustart -= 1. }
+                für i | 0..n
+                {
+                    k | *JpegKanal = &ego/kanäle[wahl[i]].
+                    je_b, je_h | N64 = 1.
+                    wenn n > 1
+                    {
+                        je_b = k/h.
+                        je_h = k/v.
+                    }
+                    für by | 0..je_h
+                    {
+                        für bx | 0..je_b
+                        {
+                            x | N64 = ex * je_b + bx.
+                            y | N64 = ey * je_h + by.
+                            gut | Bool = wahr.
+                            wenn ego/stufenweise
+                            {
+                                ab | N64 = k/ab_block + (y * k/blöcke_b + x) * 64.
+                                gut = ego/LeseStufe(k; alle[ab..ab + 64]; von; bis; hoch; tief).
+                            }
+                            sonst
+                            {
+                                gut = ego/LeseGanz(k; alle).
+                                wenn gut { JpegBlock(alle; k/quant; ego/werte; k/ab + y * 8 * k/blöcke_b * 8 + x * 8; k/blöcke_b * 8). }
+                            }
+                            wenn ¬gut { ergo q/Grund(). }
+                        }
+                    }
+                }
+            }
+        }
+        *stelle = q/stelle.
+        ergo /KeinFehler.
+    }
+
+    ## Rechnet nach der letzten Stufe alle Blöcke zurück
+    RechneStufen || (*ego)
+    {
+        alle | []G16 = ego/koeffizienten/Sicht().
+        für i | 0..ego/anzahl
+        {
+            k | *JpegKanal = &ego/kanäle[i].
+            zeile | N64 = k/blöcke_b * 8.
+            für y | 0..k/blöcke_h
+            {
+                für x | 0..k/blöcke_b
+                {
+                    ab | N64 = k/ab_block + (y * k/blöcke_b + x) * 64.
+                    JpegBlock(alle[ab..ab + 64]; k/quant; ego/werte; k/ab + y * 8 * zeile + x * 8; zeile).
+                }
+            }
+        }
+    }
+
+    ## Die Werte eines Kanals für die Bildzeile `y`, auf die volle Breite gebracht. Halb so feine Kanäle werden zwischen
+    ## den Nachbarn geglättet (3 zu 1), sonst sähe man Treppen an farbigen Kanten.
+    Streckzeile || (*ego; k | *JpegKanal; y | N64; ziel | []N8)
+    {
+        weite | N64 = k/blöcke_b * 8.
+        n | N64 = ego/breite.
+        doppelt_b | Bool = k/h * 2 == ego/h_max.
+        doppelt_h | Bool = k/v * 2 == ego/v_max.
+        glatt | Bool = (k/h == ego/h_max ∧ (doppelt_h ∨ k/v == ego/v_max)) ∨ (doppelt_b ∧ k/breite > 2 ∧ (doppelt_h ∨ k/v == ego/v_max)).
+        wenn ¬glatt
+        {
+            ab | N64 = k/ab + y * k/v : ego/v_max * weite.
+            für x | 0..n { ziel[x] = ego/werte[ab + x * k/h : ego/h_max]. }
+            ergo.
+        }
+        nah | N64 = y.
+        fern | N64 = y.
+        wenn doppelt_h
+        {
+            nah = y : 2.
+            fern = nah.
+            wenn y % 2 == 0 { wenn nah > 0 { fern = nah - 1. } }
+            sonst wenn nah + 1 < k/höhe { fern = nah + 1. }
+        }
+        a | []N8 = ego/werte[k/ab + nah * weite..k/ab + (nah + 1) * weite].
+        b | []N8 = ego/werte[k/ab + fern * weite..k/ab + (fern + 1) * weite].
+        wenn ¬doppelt_b
+        {
+            wenn ¬doppelt_h
+            {
+                SpeicherKopieren(ziel/daten; a/daten; n).
+                ergo.
+            }
+            auf | N32 = 1.
+            wenn y % 2 == 1 { auf = 2. }
+            für x | 0..n { ziel[x] = N8((N32(a[x]) * 3 + N32(b[x]) + auf) : 4). }
+            ergo.
+        }
+        letzte | N64 = k/breite - 1.
+        für x | 0..n
+        {
+            i | N64 = x : 2.
+            j | N64 = i.
+            wenn x % 2 == 0 { wenn i > 0 { j = i - 1. } }
+            sonst wenn i < letzte { j = i + 1. }
+            wenn doppelt_h
+            {
+                hier | N32 = N32(a[i]) * 3 + N32(b[i]).
+                dort | N32 = N32(a[j]) * 3 + N32(b[j]).
+                ziel[x] = N8((hier * 3 + dort + 8 - N32(x % 2)) : 16).
+            }
+            sonst { ziel[x] = N8((N32(a[i]) * 3 + N32(a[j]) + 1 + N32(x % 2)) : 4). }
+        }
+    }
+
+    ## Aus den Kanälen werden Pixel
+    Färbe || (*ego; bild | *Bild; puffer | []N8)
+    {
+        n | N64 = ego/breite.
+        c0 | []N8 = puffer[0..n].
+        c1 | []N8 = puffer[n..n * 2].
+        c2 | []N8 = puffer[n * 2..n * 3].
+        c3 | []N8 = puffer[n * 3..n * 4].
+        ## drei Kanäle sind YCbCr, wenn nichts anderes dasteht
+        rgb | Bool = ego/adobe ∧ ego/adobe_art == 0.
+        wenn ¬ego/adobe ∧ ¬ego/jfif
+        {
+            rgb = ego/kanäle[0]/kennung == 82 ∧ ego/kanäle[1]/kennung == 71 ∧ ego/kanäle[2]/kennung == 66.
+        }
+        wenn ego/anzahl == 4 { rgb = ¬ego/adobe ∨ ego/adobe_art != 2. }
+        für y | 0..ego/höhe
+        {
+            reihe | []Farbe = bild/Zeile(y).
+            ego/Streckzeile(&ego/kanäle[0]; y; c0).
+            wenn ego/anzahl == 1
+            {
+                für x | 0..n { reihe[x] = Farbe/Rgb(c0[x]; c0[x]; c0[x]). }
+                weiter.
+            }
+            ego/Streckzeile(&ego/kanäle[1]; y; c1).
+            ego/Streckzeile(&ego/kanäle[2]; y; c2).
+            wenn ego/anzahl == 4 { ego/Streckzeile(&ego/kanäle[3]; y; c3). }
+            für x | 0..n
+            {
+                f | Farbe = Farbe/Rgb(c0[x]; c1[x]; c2[x]).
+                wenn ¬rgb
+                {
+                    hell | G64 = G64(c0[x]).
+                    cb | G64 = G64(c1[x]) - 128.
+                    cr | G64 = G64(c2[x]) - 128.
+                    f/r = JpegBegrenze(hell + ((91881 * cr + 32768) |> 16)).
+                    f/g = JpegBegrenze(hell + ((32768 - 22554 * cb - 46802 * cr) |> 16)).
+                    f/b = JpegBegrenze(hell + ((116130 * cb + 32768) |> 16)).
+                }
+                wenn ego/anzahl == 4
+                {
+                    ## Adobe speichert Druckfarben umgekehrt: 255 heißt keine Farbe
+                    schwarz | N32 = N32(c3[x]).
+                    wenn ¬rgb { f = Farbe/Rgb(255 - f/r; 255 - f/g; 255 - f/b). }
+                    wenn ¬ego/adobe
+                    {
+                        schwarz = 255 - schwarz.
+                        f = Farbe/Rgb(255 - f/r; 255 - f/g; 255 - f/b).
+                    }
+                    f/r = N8((N32(f/r) * schwarz + 127) : 255).
+                    f/g = N8((N32(f/g) * schwarz + 127) : 255).
+                    f/b = N8((N32(f/b) * schwarz + 127) : 255).
+                }
+                reihe[x] = f.
+            }
+        }
+    }
+
+    ## Liest Marke für Marke bis zum Ende des Bilds
+    LeseAlles || (*ego; d | []N8; wirt | *dyn Speicherwirt) -> Fehler
+    {
+        stelle | N64 = 2.
+        solange wahr
+        {
+            ## bis zur nächsten Marke; Füllbytes und Reste eines Durchgangs überspringen
+            solange stelle + 1 < d/länge ∧ (d[stelle] != 255 ∨ d[stelle + 1] == 255 ∨ d[stelle + 1] == 0) { stelle += 1. }
+            wenn stelle + 1 >= d/länge { ergo /UnerwartetesEnde. }
+            marke | N8 = d[stelle + 1].
+            stelle += 2.
+            wenn marke == 217 { raus. }
+            ## ohne Inhalt: Neustart und TEM
+            wenn (marke >= 208 ∧ marke <= 215) ∨ marke == 1 { weiter. }
+            wenn d/länge - stelle < 2 { ergo /UnerwartetesEnde. }
+            länge | N64 = N64(d[stelle]) * 256 + N64(d[stelle + 1]).
+            wenn länge < 2 { ergo /UngültigesFormat. }
+            wenn länge > d/länge - stelle { ergo /UnerwartetesEnde. }
+            inhalt | []N8 = d[stelle + 2..stelle + länge].
+            stelle += länge.
+            weiche marke
+            {
+                192 ∨ 193 ∨ 194 =>
+                {
+                    ego/stufenweise = marke == 194.
+                    ego/LeseRahmen(inhalt; d/länge - stelle) oder_ergo.
+                    ego/Belege(wirt) oder_ergo.
+                }
+                ## verlustfrei, in Schichten oder arithmetisch gepackt
+                195 ∨ 197 ∨ 198 ∨ 199 ∨ 201 ∨ 202 ∨ 203 ∨ 205 ∨ 206 ∨ 207 => { ergo /NichtUnterstützt. }
+                196 => { ego/LeseBäume(inhalt) oder_ergo. }
+                219 => { ego/LeseSchritte(inhalt) oder_ergo. }
+                221 =>
+                {
+                    wenn inhalt/länge != 2 { ergo /UngültigesFormat. }
+                    ego/neustart = N64(inhalt[0]) * 256 + N64(inhalt[1]).
+                }
+                224 =>
+                {
+                    ## »JFIF«
+                    wenn inhalt/länge >= 5 ∧ inhalt[0] == 74 ∧ inhalt[1] == 70 ∧ inhalt[2] == 73 ∧ inhalt[3] == 70 { ego/jfif = wahr. }
+                }
+                238 =>
+                {
+                    ## »Adobe«, am Ende die Art der Farben
+                    wenn inhalt/länge >= 12 ∧ inhalt[0] == 65 ∧ inhalt[1] == 100 ∧ inhalt[2] == 111 ∧ inhalt[3] == 98 ∧ inhalt[4] == 101
+                    {
+                        ego/adobe = wahr.
+                        ego/adobe_art = inhalt[11].
+                    }
+                }
+                218 =>
+                {
+                    ego/LeseDurchgang(inhalt; d; &stelle) oder_ergo.
+                    ## Nach dem Grundverfahren ist fertig, wer alle Kanäle hat; was folgt, gehört nicht mehr zum Bild
+                    wenn ¬ego/stufenweise ∧ ego/HatAlle() { raus. }
+                }
+                sonst => {}
+            }
+        }
+        wenn ¬ego/HatAlle() { ergo /UngültigesFormat. }
+        wenn ego/stufenweise { ego/RechneStufen(). }
+        ergo /KeinFehler.
+    }
+
+    HatAlle || (*ego) -> Bool
+    {
+        für i | 0..ego/anzahl { wenn ¬ego/kanäle[i]/gelesen { ergo unwahr. } }
+        ergo ego/anzahl > 0.
+    }
+}
+
+impl Bild
+{
+    ##* Ob die Bytes wie ein JPEG beginnen
+    IstJpeg || (daten | []N8) -> Bool
+    {
+        ergo daten/länge >= 3 ∧ daten[0] == 255 ∧ daten[1] == 216 ∧ daten[2] == 255.
+    }
+
+    ##* Liest ein JPEG. Fehler: `UngültigesFormat` (kaputt oder kein JPEG), `UnerwartetesEnde` (abgeschnitten),
+    ##* `NichtUnterstützt` (seltenes Verfahren), `KeinSpeicher`; dann ist das Bild leer und nichts belegt.
+    LeseJpeg || (daten | []N8; wirt | *dyn Speicherwirt = umgebung/speicherwirt) -> (bild | Ego = {}; fehler | Fehler = /KeinFehler)
+    {
+        leer | Bild = {}.
+        wenn ¬Bild/IstJpeg(daten) { ergo leer; /UngültigesFormat. }
+        j | JpegBild = {}.
+        final FreigebenBytes(j/werte; wirt).
+        final j/koeffizienten/Freigeben().
+        f1 | Fehler = j/LeseAlles(daten; wirt).
+        wenn f1/IstNio() { ergo leer; f1. }
+        j/koeffizienten/Freigeben().
+        puffer; f2 |= AnfordernBytes(j/breite * 4; wirt).
+        wenn f2/IstNio() { ergo leer; f2. }
+        final FreigebenBytes(puffer; wirt).
+        bild; f3 |= Bild/VersucheNeu(j/breite; j/höhe; {}; wirt).
+        wenn f3/IstNio() { ergo leer; f3. }
+        j/Färbe(&bild; puffer).
+        ergo bild.
+    }
+}

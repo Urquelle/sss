@@ -1,6 +1,6 @@
 ---
 title: Images
-description: RGBA8 images in memory, reading and writing BMP and PPM.
+description: RGBA8 images in memory, reading PNG, JPEG, BMP and PPM, writing PNG, BMP and PPM.
 sidebar:
   order: 10
 ---
@@ -89,3 +89,53 @@ Ausführen || () -> G32
 In a 32-bit BMP without a mask the fourth byte is taken as alpha, unless it is zero everywhere;
 then the image is opaque. Everything else is rejected with `UngültigesFormat`, and nothing stays
 allocated.
+
+## PNG and JPEG
+
+`std/grafik/bilddatei.sss` adds two ways to load any known format. The content decides, not the
+name of the file. `Bild/Laden(pfad)` reads a file, `Bild/LeseBytes(bytes)` reads bytes in memory,
+for example from `#einbetten`.
+
+```sss
+#import "std/grafik/bild.sss".
+#import "std/grafik/bilddatei.sss".
+#import "std/kern.sss".
+
+Ausführen || () -> G32
+{
+    bild | Bild = Bild/Neu(64; 48; Farbe/Rgb(40; 90; 200)).
+    final bild/Freigeben().
+    status | Fehler = bild/SpeicherePng(»blau.png«).
+    wenn status/IstNio() { ergo 1. }
+
+    zurück; fehler |= Bild/Laden(»blau.png«).
+    wenn fehler/IstNio() { ergo 1. }
+    final zurück/Freigeben().
+    #ausgabe zurück/IstGleich(&bild)
+    ergo 0.
+}
+```
+
+| Format | Reading | Writing |
+|---|---|---|
+| PNG | every color type and bit depth, interlaced images, transparent colors; 16 bit is rounded to 8 | `SchreibePng(&ziel)`, `SpeicherePng(pfad)`; 24 bit if every pixel is opaque, otherwise 32 bit |
+| JPEG | baseline and progressive, 8 bit, grayscale, YCbCr, RGB and CMYK, every subsampling | no |
+
+- `UngültigesFormat` means damaged or not an image, `UnerwartetesEnde` means cut off, and
+  `NichtUnterstützt` means a rare kind of JPEG: arithmetic coding, lossless or 12 bit.
+- After an error the image is empty and nothing stays allocated. There are no half images.
+- Before memory is allocated, the file must be long enough for the size it claims. A forged header
+  cannot make the program ask for gigabytes.
+- The rotation stored by cameras (Exif), color profiles and gamma are ignored.
+- `Bildformat/Von(bytes)` tells the format without reading the image.
+
+A program that needs one format only can import `std/grafik/png.sss` (`Bild/LesePng`,
+`SchreibePng`) or `std/grafik/jpeg.sss` (`Bild/LeseJpeg`) and becomes smaller.
+
+## zlib
+
+PNG packs its pixels with zlib, and `std/zlib.sss` is available on its own.
+`ZlibPacken(daten; &liste)` appends to a `Liste[N8]`. `ZlibEntpacken(daten; ziel)` writes into a
+buffer of fixed size and returns `(länge; fehler)`; `PufferVoll` means that the content is larger.
+`DeflateEntpacken` reads the raw stream without the zlib header. `Crc32(daten)` and
+`Adler32(daten)` are the usual checksums; `Crc32(mehr; bisher)` continues one.
