@@ -111,6 +111,7 @@ Galerie || schablone
     ## Regler
     pegel | D32.
     lautstärke | D32.
+    balance, frequenz, kanal, summe | D32.
     sterne | D32.
     kürzel | Tastenkürzel.
     ## die zuletzt abgelegte Datei und wie viele es waren
@@ -242,6 +243,7 @@ Ideenkarte || schablone
 Ideenlinie || schablone
 {
     id, von, nach | G32.
+    text | Textwirt.
 }
 
 ##* Was sich die Seiten der Ausbaustufe 9 merken
@@ -294,6 +296,21 @@ Neuheiten || schablone
     karten | Liste[Ideenkarte].
     linien | Liste[Ideenlinie].
     nummer | G32.
+    ##* Die Aufgabenliste der Seite »Code«
+    notizen | Textwirt.
+    ##* Ausbaustufe 11: der Sperrbereich und der Graph der Seite »Werkzeuge«
+    entsperrt | Bool.
+    klicks | G32.
+    graph | KnotenAnsicht.
+    graph_wahl | G32.
+}
+
+##* Fügt der Pinnwand eine Linie hinzu, wahlweise beschriftet
+LinieAnlegen || (n | *Neuheiten; id | G32; von | G32; nach | G32; text | Text = »«)
+{
+    l | Ideenlinie = { /id = id; /von = von; /nach = nach; /text = Textwirt/Neu() }.
+    l/text/AnhängenText(text).
+    n/linien/Anhängen(l).
 }
 
 impl Neuheiten
@@ -347,9 +364,12 @@ impl Neuheiten
         n/karten/Anhängen({ /id = 2; /ort = { /x = 260,0; /y = 0,0; /breite = 150,0; /höhe = 60,0 }; /titel = »Prüfungen«; /farbe = /Erfolg }).
         n/karten/Anhängen({ /id = 3; /ort = { /x = 260,0; /y = 130,0; /breite = 150,0; /höhe = 60,0 }; /titel = »Handbuch«; /farbe = /Warnung }).
         n/linien = Liste[Ideenlinie]/Neu().
-        n/linien/Anhängen({ /id = 1; /von = 1; /nach = 2 }).
-        n/linien/Anhängen({ /id = 2; /von = 1; /nach = 3 }).
+        LinieAnlegen(&n; 1; 1; 2; »braucht«).
+        LinieAnlegen(&n; 2; 1; 3; »steht in«).
         n/nummer = 10.
+        n/notizen = Textwirt/Neu().
+        n/notizen/AnhängenText(»**Wieland** rendert *kursiv*, `Code` und [Links](https://sss.dev).\n\n- [x] Fassung festlegen\n- [ ] Prüfungen laufen lassen\n- [ ] Handbuch durchsehen\n«).
+        n/graph_wahl = -1.
         ergo n.
     }
 
@@ -364,7 +384,9 @@ impl Neuheiten
         ego/html/Freigeben().
         ego/verlauf/Freigeben().
         ego/karten/Freigeben().
+        für k | 0..ego/linien/länge { ego/linien[k]/text/Freigeben(). }
         ego/linien/Freigeben().
+        ego/notizen/Freigeben().
     }
 }
 
@@ -463,6 +485,9 @@ impl Galerie
         g/zeit = { /stunde = 9; /minute = 30 }.
         g/pegel = 0,5.
         g/lautstärke = 35,0.
+        g/frequenz = 1000,0.
+        g/kanal = -6,0.
+        g/summe = -12,0.
         g/sterne = 3,0.
         g/heute = Datum/AusUnixSekunden(Zeitpunkt/Jetzt()/UnixSekunden()).
         g/tabs = Liste[DokumentTab]/Neu().
@@ -757,7 +782,9 @@ AuswahlSeite || (ui | *Wieland; g | *Galerie)
     Titel(ui; g; »Zeitraumwähler: Urlaub«).
     mit ui/Zeile({ /abstand = 16,0; /quer = /Mitte })
     {
-        ui/Zeitraumwähler(»Urlaub##urlaub«; &g/von; &g/bis; DatumsStil(g)).
+        zeitraum | DatumStil = DatumsStil(g).
+        zeitraum/vorgaben = ui/ÜblicheZeiträume(g/heute).
+        ui/Zeitraumwähler(»Urlaub##urlaub«; &g/von; &g/bis; zeitraum).
         wenn g/bis/jahr == 0 { ui/Nebentext(»Noch kein Zeitraum gewählt«). }
         sonst { ui/Nebentext(TextFormat(ui; »{} bis {}«; DatumText(ui; g/von); DatumText(ui; g/bis))). }
     }
@@ -773,6 +800,7 @@ AuswahlSeite || (ui | *Wieland; g | *Galerie)
     mit ui/Zeile({ /abstand = 16,0; /quer = /Mitte })
     {
         ui/Zeitwähler(»Uhrzeit##zeit«; &g/zeit; { /breite = /Punkt(120,0); /minuten_schritt = 5 }).
+        ui/Zeitwähler(»Uhrzeit mit AM und PM##zeit12«; &g/zeit; { /breite = /Punkt(120,0); /zwölf_stunden = wahr }).
         ui/Nebentext(TextFormat(ui; »{}«; g/zeit)).
     }
 
@@ -800,6 +828,18 @@ ReglerSeite || (ui | *Wieland; g | *Galerie)
         ui/Fader(»Lautstärke##laut«; &g/lautstärke; 0,0; 100,0; { /höhe = 120,0; /mit_wert = wahr; /einheit = »%« }).
     }
     ui/Nebentext(»Doppelklick auf den Drehregler setzt ihn auf die Mitte zurück; die Pfeiltasten verstellen beide.«).
+
+    ## ein Kanalzug: Balance ab der Mitte, Frequenz logarithmisch, Fader mit Marken und mitlaufendem Pegel
+    Titel(ui; g; »Kanalzug«).
+    marken | [5]D32 = { 6,0; 0,0; -12,0; -30,0; -60,0 }.
+    laut | [2]D32 = { g/pegel * 0,7; g/pegel }.
+    mit ui/Zeile({ /abstand = 24,0; /quer = /Mitte })
+    {
+        ui/Drehregler(»Balance##balance«; &g/balance; -1,0; 1,0; { /ab_mitte = wahr; /mit_wert = wahr; /nachkomma = 2; /hat_standard = wahr }).
+        ui/Drehregler(»Frequenz##frequenz«; &g/frequenz; 20,0; 20000,0; { /logarithmisch = wahr; /mit_wert = wahr; /einheit = »Hz«; /schritt = 1,0; /hat_standard = wahr; /standard = 1000,0 }).
+        ui/Fader(»Kanal##kanal«; &g/kanal; -60,0; 6,0; { /marken = marken; /pegel = laut; /mit_wert = wahr; /nachkomma = 1; /einheit = »dB«; /hat_standard = wahr }).
+        ui/Fader(»Summe##summe«; &g/summe; -60,0; 6,0; { /waagerecht = wahr; /höhe = 200,0; /marken = marken; /pegel = laut; /mit_wert = wahr; /nachkomma = 1; /einheit = »dB« }).
+    }
 
     ## der Drehregler steuert die Anzeige; ganz aufgedreht übersteuert der rechte Kanal
     Titel(ui; g; »Pegelanzeige«).
@@ -1379,7 +1419,7 @@ EinblendungenSeite || (ui | *Wieland; g | *Galerie)
 {
     ui/Dateidialog(»Öffnen##galerie«; &g/dialog; &g/ordner; &g/ziel).
     ## erst zwei Aktionen, dann jede Komponente: Die Palette sucht über alles
-    befehle | [2 + KOMPONENTEN]Befehl = {}.
+    befehle | [3 + KOMPONENTEN]Befehl = {}.
     befehle[0] = { /titel = »Schublade öffnen«; /symbol = /Etwas(/SeitenleisteLinks); /gruppe = »Aktionen« }.
     befehle[1] = { /titel = »Tour starten«; /symbol = /Etwas(/Flagge); /gruppe = »Aktionen« }.
     für i | 0..KOMPONENTEN
@@ -1388,7 +1428,23 @@ EinblendungenSeite || (ui | *Wieland; g | *Galerie)
         o | *Seitenangabe = &SEITEN[N64(k/seite)].
         befehle[i + 2] = { /titel = k/name; /symbol = /Etwas(o/symbol); /gruppe = o/name }.
     }
-    befehl | G32 = ui/Befehlspalette(»befehle«; &g/palette; befehle).
+    ## der letzte Befehl entsteht erst beim Tippen
+    anzahl | N64 = 2 + KOMPONENTEN.
+    getippt | Text = ui/Befehlspalettentext(»befehle«).
+    wenn getippt/länge > 0
+    {
+        befehle[anzahl] = { /titel = TextFormat(ui; »Aufgabe anlegen: {}«; getippt); /symbol = /Etwas(/Plus) }.
+        anzahl += 1.
+    }
+    befehl | G32 = ui/Befehlspalette(»befehle«; &g/palette; befehle[0..anzahl]).
+    wenn befehl == 2 + KOMPONENTEN
+    {
+        g/n/notizen/AnhängenText(»- [ ] «).
+        g/n/notizen/AnhängenText(getippt).
+        g/n/notizen/AnhängenText(»\n«).
+        Schlage(ui; g; G32(Galerieseite/Code)).
+        ergo.
+    }
     wenn befehl == 0 { g/schublade = wahr. }
     wenn befehl == 1 { g/tour = 0. }
     wenn befehl >= 2 { Öffne(ui; g; &VERZEICHNIS[N64(befehl) - 2]). }
@@ -1466,7 +1522,7 @@ CodeSeite || (ui | *Wieland; g | *Galerie)
         ui/Codeeditor(»galerie_ed«; &g/c_editor; { /sprache = »sss«; /höhe = /Punkt(150,0) }).
         Abschnitt(ui; g; »Diff-Ansicht, Markdown & JSON«).
         ui/DiffAnsicht(»galerie_diff«; »a | G32 = 1.\nb | G32 = 2.«; »a | G32 = 1.\nb | G32 = 42.«; { /sprache = »sss«; /höhe = /Punkt(140,0) }).
-        ui/MarkdownAnsicht(»galerie_md«; »**Wieland** rendert *kursiv*, `Code` und [Links](https://sss.dev).«; { /kompakt = wahr }).
+        ui/MarkdownAnsicht(»galerie_md«; g/n/notizen/AlsText(); { /kompakt = wahr; /abhakbar = wahr })/HakeAb(&g/n/notizen).
         ui/JsonAnsicht(»galerie_json«; »{"modul":"wieland","stufe":6,"ok":true}«).
         Abschnitt(ui; g; »Terminal, Log-Konsole & Hex-Ansicht«).
         ui/TerminalAnsicht(»galerie_term«; &g/c_term; { /höhe = /Punkt(150,0) }).
@@ -1619,7 +1675,12 @@ WerkzeugeSeite || (ui | *Wieland; g | *Galerie)
             { /name = »Einzelbild«; /bis = 0,016 }; { /name = »Eingabe«; /bis = 0,002; /tiefe = 1 }; { /name = »Aufbau«; /von = 0,002; /bis = 0,009; /tiefe = 1 };
             { /name = »Zeichnen«; /von = 0,009; /bis = 0,0155; /tiefe = 1 }
         }.
-        ui/Flammendiagramm(»galerie_flammen«; spannen; &g/w_sicht; &g/w_spanne; { /höhe = 90,0 }).
+        flammen | SpurenErgebnis = ui/Flammendiagramm(»galerie_flammen«; spannen; &g/w_sicht; &g/w_spanne; { /höhe = 90,0; /uhrzeit_ab = 1767276000,0 }).
+        weiche flammen/zeit
+        {
+            /Etwas(t) => { ui/Nebentext(TextFormat(ui; »Zeiger bei {}, das Lineal zeigt die Uhrzeit«; DauerText(ui; t))). }
+            /Nichts => { ui/Nebentext(»Das Lineal zeigt die Uhrzeit der Aufzeichnung«). }
+        }
         netz | [2]Netzanfrage = {
             { /name = »https://a.example/«; /status = 200; /art = »Dokument«; /größe = 18432; /phasen = { 0,0; 0,02; 0,03; 0,03; 0,08; 0,02 } };
             { /name = »https://a.example/app.js«; /status = 404; /art = »Skript«; /größe = 310; /beginn = 0,18; /phasen = { 0,02; 0,0; 0,0; 0,0; 0,05; 0,14 } }
@@ -1674,7 +1735,14 @@ WerkzeugeSeite || (ui | *Wieland; g | *Galerie)
                 ui/Saatfeld(»Saat##galerie_saat«; &g/w_saat; &g/w_fest).
             }
         }
-        ui/Nebentext(»Mehr davon, auch Abfragebauer, Abhängigkeitsgraph und Formatleiste, zeigt d/beispiel_wieland_werkstatt.sss.«).
+        Abschnitt(ui; g; »Abhängigkeitsgraph«).
+        module | [4]Graphknoten = { { /name = »Anwendung«; /farbe = /Akzent }; { /name = »Wieland« }; { /name = »Grafik« }; { /name = »Schrift« } }.
+        braucht | [4]Graphkante = {
+            { /von = 0; /nach = 1; /text = »baut mit«; /stärke = 2,0 }; { /von = 1; /nach = 2; /text = »malt auf« }; { /von = 1; /nach = 3 };
+            { /von = 3; /nach = 2; /strich = /Gestrichelt; /farbe = /Hinweis; /text = »nur Atlas« }
+        }.
+        ui/Abhängigkeitsgraph(»galerie_graph«; module; braucht; &g/n/graph; &g/n/graph_wahl; { /höhe = 180,0 }).
+        ui/Nebentext(»Mehr davon, auch Abfragebauer und Formatleiste, zeigt d/beispiel_wieland_werkstatt.sss.«).
     }
 }
 
@@ -2064,6 +2132,45 @@ ZuständeSeite || (ui | *Wieland; g | *Galerie)
     }
     wenn ¬g/z_hinweis { wenn ui/Knopf(»Hinweis wieder zeigen«; { /größe = /Klein }) { g/z_hinweis = wahr. } }
     ui/Hinweiskasten(/Info; »Lässt sich schließen##z_hinweis«; »Das Kreuz setzt einen Wert des Programms.«; &g/z_hinweis).
+
+    Titel(ui; g; »Sperrbereich, Auslösung, Ziffern und auslaufende Ränder«).
+    n | *Neuheiten = &g/n.
+    mit Reihe(ui)
+    {
+        mit Fall(ui; »Alles darin gesperrt«)
+        {
+            ui/Schalter(»Bearbeiten##z_frei«; &n/entsperrt).
+            mit ui/Sperrbereich({ /gesperrt = ¬n/entsperrt })
+            {
+                ui/Kontrollkästchen(»Rechnung beilegen##z_sperr_kasten«; &g/z_an).
+                ui/Schieberegler(»Menge##z_sperr_regler«; &g/z_regler; 0,0; 100,0).
+                ui/Knopf(»Speichern##z_sperr_knopf«).
+            }
+        }
+        mit Fall(ui; »Löst beim Drücken aus«)
+        {
+            mit ui/Auslösebereich(/BeimDrücken)
+            {
+                wenn ui/Knopf(»Zählen##z_sofort«; { /symbol = /Etwas(/Blitz) }) { n/klicks += 1. }
+            }
+            ui/Text(TextFormat(ui; »{} mal«; n/klicks); { /ziffern = /GleichBreit }).
+        }
+        mit Fall(ui; »Ziffern: normal, gleich breit«)
+        {
+            mit ui/Zeile({ /abstand = 24,0 })
+            {
+                mit ui/Spalte({ /quer = /Ende }) { ui/Text(»1.111,11«). ui/Text(»8.080,40«). }
+                mit ui/Spalte({ /quer = /Ende }) { ui/Text(»1.111,11«; { /ziffern = /GleichBreit }). ui/Text(»8.080,40«; { /ziffern = /GleichBreit }). }
+            }
+        }
+        mit Fall(ui; »Auslaufende Ränder«; /Punkt(200,0))
+        {
+            mit ui/Blätterbereich(ui/Kennung(»z_auslauf«); { /breite = /Füllen; /höhe = /Punkt(120,0); /leiste = /NurAuslaufend })
+            {
+                für k | 1..13 { ui/Text(TextFormat(ui; »Zeile {}«; k)). }
+            }
+        }
+    }
 }
 
 ## ---------------------------------------------------------------------------
@@ -2445,19 +2552,19 @@ GestaltenSeite || (ui | *Wieland; g | *Galerie)
         }
     }
     Titel(ui; g; »Pinnwand (Karten ziehen, am Griff verbinden, Doppelklick legt an)«).
-    mit p |= ui/Pinnwand(»galerie_pinnwand«; &n/ansicht; { /höhe = /Punkt(420,0) })
+    mit p |= ui/Pinnwand(»galerie_pinnwand«; &n/ansicht; { /höhe = /Punkt(420,0); /minikarte = wahr })
     {
         id | G32 = 0.
         nach | G32 = 0.
         x | D32 = 0,0.
         y | D32 = 0,0.
         solange p/GelöschteKarte(&id) { für k | 0..n/karten/länge { wenn n/karten[k]/id == id { n/karten/Entfernen(k). raus. } } }
-        solange p/EntfernteVerbindung(&id) { für k | 0..n/linien/länge { wenn n/linien[k]/id == id { n/linien/Entfernen(k). raus. } } }
-        solange p/NeueVerbindung(&id; &nach) { n/linien/Anhängen({ /id = n/nummer; /von = id; /nach = nach }). n/nummer += 1. }
+        solange p/EntfernteVerbindung(&id) { für k | 0..n/linien/länge { wenn n/linien[k]/id == id { n/linien[k]/text/Freigeben(). n/linien/Entfernen(k). raus. } } }
+        solange p/NeueVerbindung(&id; &nach) { LinieAnlegen(n; n/nummer; id; nach). n/nummer += 1. }
         solange p/AbgelegteVerbindung(&id; &x; &y)
         {
             n/karten/Anhängen({ /id = n/nummer; /ort = { /x = x; /y = y - 30,0; /breite = 140,0; /höhe = 60,0 }; /titel = »Neue Idee« }).
-            n/linien/Anhängen({ /id = n/nummer + 1; /von = id; /nach = n/nummer }).
+            LinieAnlegen(n; n/nummer + 1; id; n/nummer).
             n/nummer += 2.
         }
         solange p/Aktiviert(&id; &x; &y)
@@ -2471,7 +2578,14 @@ GestaltenSeite || (ui | *Wieland; g | *Galerie)
             karte | *Ideenkarte = &n/karten[k].
             mit p/Karte(karte/id; &karte/ort; { /titel = karte/titel; /farbe = karte/farbe }) {}
         }
-        für k | 0..n/linien/länge { p/Verbindung(n/linien[k]/id; n/linien[k]/von; n/linien[k]/nach; { /pfeil = wahr }). }
+        ## die erste Linie ist durchgezogen, die übrigen sind Vermutungen
+        für k | 0..n/linien/länge
+        {
+            l | *Ideenlinie = &n/linien[k].
+            s | PinnverbindungStil = { /ende = /Pfeil; /bearbeitbar = /Etwas(&l/text) }.
+            wenn k > 0 { s/strich = /Gestrichelt. s/anfang = /Punkt. }
+            p/Verbindung(l/id; l/von; l/nach; s).
+        }
     }
 }
 
@@ -2549,7 +2663,7 @@ Komponente || schablone
     titel | Text.
 }
 
-KOMPONENTEN || 221.
+KOMPONENTEN || 224.
 VERZEICHNIS | [KOMPONENTEN]Komponente = {
     { /name = »Knopf«; /seite = /Zustände; /titel = »Knopf« };
     { /name = »Symbolknopf«; /seite = /Zustände; /titel = »Knopf« };
@@ -2564,6 +2678,7 @@ VERZEICHNIS | [KOMPONENTEN]Komponente = {
     { /name = »Fortschrittsbalken«; /seite = /Zustände; /titel = »Segmentauswahl, Schieberegler, Fortschritt« };
     { /name = »Leerzustand«; /seite = /Zustände; /titel = »Inhalt: gefüllt, lädt, leer, gescheitert« };
     { /name = »Karte«; /seite = /Zustände; /titel = »Inhalt: gefüllt, lädt, leer, gescheitert« };
+    { /name = »Sperrbereich«; /seite = /Zustände; /titel = »Sperrbereich, Auslösung, Ziffern und auslaufende Ränder« };
     { /name = »Formularfeld«; /seite = /Eingaben; /titel = »E-Mail« };
     { /name = »Textbereich«; /seite = /Eingaben; /titel = »Notiz« };
     { /name = »Zahlenfeld«; /seite = /Eingaben; /titel = »Menge« };
@@ -2577,6 +2692,7 @@ VERZEICHNIS | [KOMPONENTEN]Komponente = {
     { /name = »Zeitraumwähler«; /seite = /Auswahl; /titel = »Zeitraumwähler: Urlaub« };
     { /name = »Kalenderblatt«; /seite = /Auswahl; /titel = »Kalenderblatt und Zeitraumkalender« };
     { /name = »Zeitraumkalender«; /seite = /Auswahl; /titel = »Kalenderblatt und Zeitraumkalender« };
+    { /name = »Kanalzug«; /seite = /Regler; /titel = »Kanalzug« };
     { /name = »Pegelanzeige«; /seite = /Regler; /titel = »Pegelanzeige« };
     { /name = »Zeitwähler«; /seite = /Auswahl; /titel = »Zeitwähler« };
     { /name = »Farbwähler«; /seite = /Auswahl; /titel = »Farbwähler« };
@@ -2653,6 +2769,7 @@ VERZEICHNIS | [KOMPONENTEN]Komponente = {
     { /name = »ProtokollKonsole«; /seite = /Code; /titel = »Terminal, Log-Konsole & Hex-Ansicht« };
     { /name = »HexAnsicht«; /seite = /Code; /titel = »Terminal, Log-Konsole & Hex-Ansicht« };
     { /name = »Flammendiagramm«; /seite = /Werkzeuge; /titel = »Messen« };
+    { /name = »Abhängigkeitsgraph«; /seite = /Werkzeuge; /titel = »Abhängigkeitsgraph« };
     { /name = »Netzwasserfall«; /seite = /Werkzeuge; /titel = »Messen« };
     { /name = »Commitgraph«; /seite = /Werkzeuge; /titel = »Verlauf, Bau & Prüfungen« };
     { /name = »Bauablauf«; /seite = /Werkzeuge; /titel = »Verlauf, Bau & Prüfungen« };

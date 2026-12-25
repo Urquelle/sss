@@ -16,6 +16,8 @@
 ##     }
 
 #lade "leinwand.sss"
+#lade "spuren.sss"
+#lade "textfeld.sss"
 #import "std/kern.sss".
 #import "std/fenster.sss".
 #import "std/mathe.sss".
@@ -39,6 +41,8 @@ PinnwandStil || schablone
     ohne_raster | Bool.
     ##* Nur ansehen und wählen: nichts wird bewegt, gelöscht oder verbunden
     schreibgeschützt | Bool.
+    ##* Unten rechts eine kleine Karte der ganzen Fläche; klicken oder ziehen darin fährt dorthin. Unter 320 mal 220 Punkten entfällt sie.
+    minikarte | Bool.
 }
 
 PinnkartenStil || schablone
@@ -62,13 +66,30 @@ Verbindungsweg || variante(N8)
     Winkel.
 }
 
+##* Womit eine Verbindung an einer Karte ankommt
+Verbindungsende || variante(N8)
+{
+    Ohne.
+    ##* Eine gefüllte Spitze, die die Karte berührt
+    Pfeil.
+    ##* Ein Punkt auf dem Rand der Karte
+    Punkt.
+}
+
 PinnverbindungStil || schablone
 {
     weg | Verbindungsweg.
-    ##* Spitze an der zweiten Karte
+    strich | Strichart.
+    ##* An der ersten und an der zweiten Karte
+    anfang, ende | Verbindungsende.
+    ##* Kurz für `/ende = /Pfeil`
     pfeil | Bool.
     ##* Text auf der Mitte der Linie
     text | Text.
+    ##* Statt `text`: ein Text des Programms, den der Benutzer auf der Linie bearbeitet. Ein Klick darauf öffnet ihn (bei gewählter
+    ##* Linie auch Eingabe oder F2); Eingabe oder ein Klick daneben übernimmt, Escape verwirft. Leer steht nur an der gewählten
+    ##* Linie eine Aufforderung. Was übernommen wurde, meldet `GeänderteBeschriftung`.
+    bearbeitbar | Option[*Textwirt].
     farbe | Farbton.
     ##* Strichbreite in Punkten der Fläche (0: 1,5)
     breite | D32.
@@ -87,6 +108,10 @@ LinienMerk || schablone
 {
     id, von, nach | G32.
     stil | PinnverbindungStil.
+    ##* Die Fläche hinter dem Text (Breite 0: keiner)
+    pille | Rechteck.
+    ##* Der Text lässt sich bearbeiten; `aufforderung`: er ist leer, gezeigt wird, was zu tun ist
+    bearbeitbar, aufforderung | Bool.
 }
 
 PinnEreignisart || variante(N8)
@@ -97,6 +122,7 @@ PinnEreignisart || variante(N8)
     Abgelegt.
     Aktiviert.
     Rechts.
+    Beschriftet.
 }
 
 PinnEreignis || schablone
@@ -113,6 +139,7 @@ PinnZug || variante(N8)
     Größe.
     Verbinden.
     Rahmen.
+    Minikarte.
 }
 
 Pinnwandzustand || schablone
@@ -139,6 +166,15 @@ Pinnwandzustand || schablone
     ##* Der Größenzug gilt noch für die Karten dieses Einzelbilds
     zug_endet | Bool.
     maus_x, maus_y | D32.
+    ##* Die Linie, deren Text gerade bearbeitet wird, und was im Feld steht
+    bearbeitet | G32 = -1.
+    entwurf | Textwirt.
+    ##* `öffnet`: das Feld entsteht in diesem Einzelbild; `übernimmt`: das nächste `Verbindung` schreibt den Entwurf ins Programm
+    öffnet, übernimmt | Bool.
+    ##* Der Linientext, auf dem die Maustaste gedrückt wurde: eine Aufforderung, die erst dadurch erscheint, zählt nicht
+    pille | G32 = -1.
+    ##* Die Linie, deren neuer Text im nächsten Einzelbild gemeldet wird
+    beschriftet | G32 = -1.
 }
 
 PinnwandFreigabe || (z | *Pinnwandzustand)
@@ -149,6 +185,7 @@ PinnwandFreigabe || (z | *Pinnwandzustand)
     z/linien_vorher/Freigeben().
     z/gewählt/Freigeben().
     z/ereignisse/Freigeben().
+    z/entwurf/Freigeben().
 }
 
 impl Pinnwandzustand
@@ -323,31 +360,75 @@ impl Leinwandmaler für LinienMaler
             wenn breite <= 0,0 { breite = 1,5. }
             farbe | Farbe = ui/Farbe(FarbtonToken(l/stil/farbe; /RahmenStark)).
             wenn z/linie == l/id { farbe = ui/Farbe(/Akzent). breite += 1,0. }
-            stift/Linienzug(punkte[0..n]; breite; farbe).
-            wenn l/stil/pfeil
+            ende | Verbindungsende = l/stil/ende.
+            wenn l/stil/pfeil ∧ ende == /Ohne { ende = /Pfeil. }
+            größe | D32 = 7,0 + breite * 2,0.
+            am_anfang | Vek2 = MaleVerbindungsende(stift; l/stil/anfang; punkte[0]; punkte[1]; größe; farbe).
+            am_ende | Vek2 = MaleVerbindungsende(stift; ende; punkte[n - 1]; punkte[n - 2]; größe; farbe).
+            punkte[0] = am_anfang.
+            punkte[n - 1] = am_ende.
+            stift/Linienzug(punkte[0..n]; breite; farbe; l/stil/strich).
+            wenn l/pille/breite > 0,0 ∧ z/bearbeitet != l/id
             {
-                ## die Richtung kommt vom letzten Stück, das lang genug ist
-                e | Vek2 = punkte[n - 1].
-                v | Vek2 = punkte[n - 2].
-                dx | D32 = e/x - v/x.
-                dy | D32 = e/y - v/y.
-                l0 | D32 = Max(Wurzel(dx * dx + dy * dy); 0,001).
-                dx = dx : l0.
-                dy = dy : l0.
-                stift/Linie(e/x; e/y; e/x - dx * 9,0 - dy * 5,0; e/y - dy * 9,0 + dx * 5,0; breite; farbe).
-                stift/Linie(e/x; e/y; e/x - dx * 9,0 + dy * 5,0; e/y - dy * 9,0 - dx * 5,0; breite; farbe).
-            }
-            wenn l/stil/text/länge > 0
-            {
-                m | Vek2 = punkte[n : 2].
-                wenn n == 4 ∨ n == 2 { m = { /x = (punkte[n : 2 - 1]/x + punkte[n : 2]/x) * 0,5; /y = (punkte[n : 2 - 1]/y + punkte[n : 2]/y) * 0,5 }. }
-                ts | Textstil = { /größe = 12,0 }.
-                b0; * |= ui/Schriften()/Maß(l/stil/text; &ts; ui/skalierung).
-                stift/Rechteck({ /x = m/x - b0 * 0,5 - 7,0; /y = m/y - 10,0; /breite = b0 + 14,0; /höhe = 20,0 }; ui/Farbe(/Fläche); 10,0; 1,0; farbe).
-                stift/Text(l/stil/text; m/x; m/y; 12,0; ui/Farbe(/TextSekundär); /Mitte).
+                ton | Farbe = ui/Farbe(/TextSekundär).
+                wenn l/aufforderung { ton = ui/Farbe(/TextGedämpft). }
+                stift/Rechteck(l/pille; ui/Farbe(/Fläche); 10,0; 1,0; farbe).
+                stift/Text(l/stil/text; l/pille/x + l/pille/breite * 0,5; l/pille/y + 10,0; 12,0; ton; /Mitte).
             }
         }
     }
+}
+
+## Zeichnet das Ende bei `e` (davor liegt `davor`) und liefert, bis wohin die Linie noch laufen darf: hinter der Spitze stünde
+## sie sonst neben ihr vor
+MaleVerbindungsende || (stift | *Leinwandstift; art | Verbindungsende; e | Vek2; davor | Vek2; größe | D32; farbe | Farbe) -> Vek2
+{
+    wenn art == /Ohne { ergo e. }
+    wenn art == /Punkt { stift/Kreis(e/x; e/y; größe * 0,4; farbe). ergo e. }
+    dx | D32 = e/x - davor/x.
+    dy | D32 = e/y - davor/y.
+    MalePfeilspitze(stift/zeichner; stift/X(e/x); stift/Y(e/y); dx; dy; größe * stift/ansicht/reinblende; farbe).
+    l | D32 = Wurzel(dx * dx + dy * dy).
+    wenn l < 0,001 { ergo e. }
+    zurück | D32 = Min(größe * 0,7; l * 0,9) : l.
+    ergo { /x = e/x - dx * zurück; /y = e/y - dy * zurück }.
+}
+
+## Der sichtbare Teil und die Karten in der Minikarte: Fläche im Fenster der Pinnwand, Maßstab und die Ecke der Fläche oben links
+Minikartenlage || schablone
+{
+    da | Bool.
+    fläche | Rechteck.
+    maß, x, y | D32.
+}
+
+MinikarteLegen || (breite | D32; höhe | D32; inhalt | *Rechteck) -> Minikartenlage
+{
+    wenn breite < 320,0 ∨ höhe < 220,0 ∨ inhalt/breite <= 0,0 { ergo {}. }
+    f | Rechteck = { /x = breite - 172,0; /y = höhe - 122,0; /breite = 160,0; /höhe = 110,0 }.
+    maß | D32 = Min((f/breite - 16,0) : inhalt/breite; (f/höhe - 16,0) : inhalt/höhe).
+    ergo {
+        /da = wahr; /fläche = f; /maß = maß;
+        /x = inhalt/x + inhalt/breite * 0,5 - f/breite * 0,5 : maß; /y = inhalt/y + inhalt/höhe * 0,5 - f/höhe * 0,5 : maß
+    }.
+}
+
+## Das Rechteck um alle Karten
+KartenGrenzen || (karten | *Liste[PinnMerk]) -> Rechteck
+{
+    inhalt | Rechteck = {}.
+    für k | 0..karten/länge
+    {
+        kr | Rechteck = (*karten)[k]/r.
+        wenn k == 0 { inhalt = kr. weiter. }
+        x1 | D32 = Max(inhalt/Rechts(); kr/Rechts()).
+        y1 | D32 = Max(inhalt/Unten(); kr/Unten()).
+        inhalt/x = Min(inhalt/x; kr/x).
+        inhalt/y = Min(inhalt/y; kr/y).
+        inhalt/breite = x1 - inhalt/x.
+        inhalt/höhe = y1 - inhalt/y.
+    }
+    ergo inhalt.
 }
 
 ## Über den Karten: Griffe, die laufende Verbindung und der Auswahlrahmen
@@ -355,7 +436,7 @@ PinnVordergrund || schablone
 {
     ui | *Wieland.
     zustand | *Pinnwandzustand.
-    griffe | Bool.
+    griffe, minikarte | Bool.
 }
 
 impl Leinwandmaler für PinnVordergrund
@@ -364,6 +445,7 @@ impl Leinwandmaler für PinnVordergrund
     {
         z | *Pinnwandzustand = ego/zustand.
         akzent | Farbe = ego/ui/Farbe(/Akzent).
+        wenn ego/minikarte { ego/MaleMinikarte(stift). }
         wenn z/zug == /Verbinden
         {
             k | G32 = z/Finde(&z/karten; z/karte).
@@ -398,6 +480,38 @@ impl Leinwandmaler für PinnVordergrund
     }
 }
 
+impl PinnVordergrund
+{
+    MaleMinikarte || (*ego; stift | *Leinwandstift)
+    {
+        ui | *Wieland = ego/ui.
+        z | *Zeichner = stift/zeichner.
+        inhalt | Rechteck = KartenGrenzen(&ego/zustand/karten).
+        m | Minikartenlage = MinikarteLegen(stift/fläche/breite; stift/fläche/höhe; &inhalt).
+        wenn ¬m/da { ergo. }
+        f | Rechteck = m/fläche.
+        f/x += stift/fläche/x.
+        f/y += stift/fläche/y.
+        z/RundRechteck(f; 8,0; MitAlpha(ui/Farbe(/FlächeErhöht); 0,94); 1,0; ui/Farbe(/Rahmen)).
+        mit z/Beschneide(f)
+        {
+            für k | 0..ego/zustand/karten/länge
+            {
+                p | *PinnMerk = &ego/zustand/karten[k].
+                farbe | Farbe = ui/Farbe(FarbtonToken(p/farbe; /RahmenStark)).
+                wenn ego/zustand/IstGewählt(p/id) { farbe = ui/Farbe(/Akzent). }
+                z/RundRechteck({
+                    /x = f/x + (p/r/x - m/x) * m/maß; /y = f/y + (p/r/y - m/y) * m/maß; /breite = Max(p/r/breite * m/maß; 3,0); /höhe = Max(p/r/höhe * m/maß; 2,0)
+                }; 1,5; farbe).
+            }
+            s | Rechteck = stift/Sicht().
+            z/RundRechteck({
+                /x = f/x + (s/x - m/x) * m/maß; /y = f/y + (s/y - m/y) * m/maß; /breite = s/breite * m/maß; /höhe = s/höhe * m/maß
+            }; 2,0; MitAlpha(ui/Farbe(/Akzent); 0,08); 1,0; ui/Farbe(/Akzent)).
+        }
+    }
+}
+
 ## So weit neben der Karte sitzen die Griffe, in Punkten des Fensters
 PINN_GRIFF || 12,0.
 
@@ -419,7 +533,7 @@ PinnwandRahmen || schablone
     kennung | Kennung.
     zustand | *Pinnwandzustand.
     ansicht | KnotenAnsicht.
-    schreibgeschützt | Bool.
+    schreibgeschützt, minikarte | Bool.
     fang | D32.
 }
 
@@ -463,6 +577,13 @@ impl PinnwandRahmen
     Rechtsgeklickt || (*ego; id | *G32; x | *D32; y | *D32) -> Bool
     {
         weiche ego/zustand/Nimm(/Rechts) { /Etwas(e) => { *id = e/a. *x = e/x. *y = e/y. ergo wahr. } /Nichts => { ergo unwahr. } }
+        unerreichbar.
+    }
+
+    ##* Der Benutzer hat den Text einer Verbindung geändert (`PinnverbindungStil/bearbeitbar`); er steht schon im Programm
+    GeänderteBeschriftung || (*ego; id | *G32) -> Bool
+    {
+        weiche ego/zustand/Nimm(/Beschriftet) { /Etwas(e) => { *id = e/a. ergo wahr. } /Nichts => { ergo unwahr. } }
         unerreichbar.
     }
 
@@ -535,10 +656,98 @@ impl PinnwandRahmen
     ##* Eine Linie zwischen zwei Karten; `wahr`, solange sie gewählt ist
     Verbindung || (*ego; id | G32; von | G32; nach | G32; stil | PinnverbindungStil = {}) -> Bool
     {
-        s | PinnverbindungStil = stil.
-        wenn s/text/länge > 0 { s/text = ego/ui/KopiereText(s/text). }
-        ego/zustand/linien/Anhängen({ /id = id; /von = von; /nach = nach; /stil = s }).
-        ergo ego/zustand/linie == id.
+        z | *Pinnwandzustand = ego/zustand.
+        l | LinienMerk = { /id = id; /von = von; /nach = nach; /stil = stil }.
+        weiche stil/bearbeitbar
+        {
+            /Etwas(text) =>
+            {
+                wenn z/bearbeitet == id ∧ z/öffnet { z/entwurf/Leeren(). z/entwurf/AnhängenText(text/AlsText()). }
+                wenn z/bearbeitet == id ∧ z/übernimmt
+                {
+                    wenn z/entwurf/AlsText() != text/AlsText()
+                    {
+                        text/Leeren().
+                        text/AnhängenText(z/entwurf/AlsText()).
+                        z/beschriftet = id.
+                    }
+                    z/bearbeitet = -1.
+                    z/übernimmt = unwahr.
+                }
+                l/bearbeitbar = ¬ego/schreibgeschützt.
+                l/stil/text = text/AlsText().
+                wenn l/stil/text/länge == 0 ∧ l/bearbeitbar ∧ z/linie == id
+                {
+                    l/aufforderung = wahr.
+                    l/stil/text = ego/ui/Sprache()/linie_beschriften.
+                }
+            }
+            /Nichts => {}
+        }
+        l/stil/bearbeitbar = /Nichts.
+        wenn l/stil/text/länge > 0 { l/stil/text = ego/ui/KopiereText(l/stil/text). }
+        z/linien/Anhängen(l).
+        ergo z/linie == id.
+    }
+
+    ## Wo die Texte auf den Linien stehen; die Karten sind jetzt alle bekannt
+    TexteLegen || (*ego)
+    {
+        z | *Pinnwandzustand = ego/zustand.
+        für k | 0..z/linien/länge
+        {
+            l | *LinienMerk = &z/linien[k].
+            wenn l/stil/text/länge == 0 ∧ z/bearbeitet != l/id { weiter. }
+            a | G32 = z/Finde(&z/karten; l/von).
+            b | G32 = z/Finde(&z/karten; l/nach).
+            wenn a < 0 ∨ b < 0 { weiter. }
+            punkte | [17]Vek2 = {}.
+            n | N64 = Linienweg(z/karten[N64(a)]/r; z/karten[N64(b)]/r; l/stil/weg; &punkte).
+            m | Vek2 = punkte[n : 2].
+            wenn n == 4 ∨ n == 2 { m = { /x = (punkte[n : 2 - 1]/x + punkte[n : 2]/x) * 0,5; /y = (punkte[n : 2 - 1]/y + punkte[n : 2]/y) * 0,5 }. }
+            breite | D32 = TextBreite(ego/ui; l/stil/text; /Fließtext; 12,0) + 14,0.
+            l/pille = { /x = m/x - breite * 0,5; /y = m/y - 10,0; /breite = breite; /höhe = 20,0 }.
+        }
+    }
+
+    ## Das Feld über der Linie, deren Text bearbeitet wird
+    TextfeldBauen || (*ego)
+    {
+        ui | *Wieland = ego/ui.
+        z | *Pinnwandzustand = ego/zustand.
+        wenn z/bearbeitet < 0 ∨ z/übernimmt { ergo. }
+        pille | Rechteck = {}.
+        für k | 0..z/linien/länge { wenn z/linien[k]/id == z/bearbeitet ∧ z/linien[k]/bearbeitbar { pille = z/linien[k]/pille. } }
+        ## die Linie ist fort
+        wenn pille/breite <= 0,0 { z/bearbeitet = -1. z/öffnet = unwahr. ergo. }
+        name | Text = TextFormat(ui; »{}##pinnlinie_{}«; ui/Sprache()/linie_beschriften; ego/kennung).
+        fid | Kennung = ui/Kennung(name).
+        verwerfen | Bool = ui/HatFokus(fid) ∧ ui/NimmTaste(/Escape).
+        breite | D32 = Begrenze(TextBreite(ui; z/entwurf/AlsText(); /Fließtext; ui/Maße()/text_körper) + 40,0; 160,0; 320,0).
+        hoch | D32 = ui/Maße()/höhe_mittel.
+        f | D32 = ego/ansicht/reinblende.
+        x | D32 = ego/ansicht/x + (pille/x + pille/breite * 0,5) * f - breite * 0,5.
+        y | D32 = ego/ansicht/y + (pille/y + 10,0) * f - hoch * 0,5.
+        r | TextfeldErgebnis = {}.
+        mit ui/Kasten({ /art = /Spalte; /breite = /Punkt(breite); /höhe = /Punkt(hoch); /außen = { /anfang = x; /oben = y }; /dekor = { /füllung = ui/Farbe(/Fläche); /radius = ui/Maße()/radius_feld } })
+        {
+            r = ui/Textfeld(name; &z/entwurf; { /breite = /Füllen; /eigene_eingabe = wahr }).
+        }
+        wenn z/öffnet
+        {
+            z/öffnet = unwahr.
+            ui/FordereFokus(fid).
+            ## alles ist gewählt: Tippen ersetzt es
+            feld | *TextfeldZustand = Zustand(ui; TextfeldZustand; fid).
+            feld/anker = 0.
+            feld/cursor = z/entwurf/länge.
+            ergo.
+        }
+        wenn verwerfen { z/bearbeitet = -1. }
+        sonst wenn r/bestätigt ∨ ¬ui/HatFokus(fid) { z/übernimmt = wahr. }
+        sonst { ergo. }
+        wenn verwerfen ∨ r/bestätigt { ui/FordereFokus(ego/kennung). }
+        ui/Animiert().
     }
 }
 
@@ -548,13 +757,15 @@ impl MitRahmen für PinnwandRahmen
     {
         ui | *Wieland = ego/ui.
         z | *Pinnwandzustand = ego/zustand.
+        ego/TexteLegen().
+        ego/TextfeldBauen().
         z/karten_vorher/Leeren().
         z/karten_vorher/AnhängenAlle(z/karten/Sicht()).
         z/linien_vorher/Leeren().
         z/linien_vorher/AnhängenAlle(z/linien/Sicht()).
         z/rasten = unwahr.
         wenn z/zug_endet { z/zug = /Keiner. z/zug_endet = unwahr. }
-        vorn | *dyn Leinwandmaler = Bilddaten(ui; PinnVordergrund; { /ui = ui; /zustand = z; /griffe = ¬ego/schreibgeschützt }).
+        vorn | *dyn Leinwandmaler = Bilddaten(ui; PinnVordergrund; { /ui = ui; /zustand = z; /griffe = ¬ego/schreibgeschützt; /minikarte = ego/minikarte }).
         inhalt | *dyn Maler = Bilddaten(ui; LeinwandInhalt; { /ui = ui; /ansicht = ego/ansicht; /maler = vorn; /schlicht = wahr }).
         ui/Blatt({ /breite = /Füllen; /höhe = /Füllen; /maler = /Etwas(inhalt) }).
         ui/anordnung/Schließe().
@@ -565,7 +776,8 @@ impl Wieland
 {
     ##* Karten auf einer freien Fläche mit Linien dazwischen. Rad blendet am Zeiger rein, Ziehen auf der leeren Fläche verschiebt
     ##* sie, mit Umschalt zieht es einen Auswahlrahmen. Karten: ziehen (mit der ganzen Auswahl), an Rand und Ecken die Größe, von
-    ##* einem der vier Griffe eine Verbindung. Tasten: Pfeile (Umschalt: ein Punkt), Entf, Strg+A, Escape, F zeigt alles.
+    ##* einem der vier Griffe eine Verbindung. Tasten: Pfeile (Umschalt: ein Punkt), Entf, Strg+A, Escape, F zeigt alles, F2
+    ##* bearbeitet den Text der gewählten Linie.
     Pinnwand || (*ego; beschriftung | Text; ansicht | *KnotenAnsicht; stil | PinnwandStil = {}) -> PinnwandRahmen
     {
         id | Kennung = ego/Kennung(beschriftung).
@@ -575,10 +787,11 @@ impl Wieland
             wirt | *dyn Speicherwirt = ego/Wirt().
             *z = {
                 /karten = Liste[PinnMerk]/Neu(wirt); /karten_vorher = Liste[PinnMerk]/Neu(wirt); /linien = Liste[LinienMerk]/Neu(wirt); /linien_vorher = Liste[LinienMerk]/Neu(wirt);
-                /gewählt = Liste[G32]/Neu(wirt); /ereignisse = Liste[PinnEreignis]/Neu(wirt)
+                /gewählt = Liste[G32]/Neu(wirt); /ereignisse = Liste[PinnEreignis]/Neu(wirt); /entwurf = Textwirt/Neu(wirt)
             }.
         }
         z/ereignisse/Leeren().
+        wenn z/beschriftet >= 0 { z/Melde(/Beschriftet; z/beschriftet). z/beschriftet = -1. }
         z/dx = 0,0.
         z/dy = 0,0.
         r | Rechteck = {}.
@@ -604,30 +817,41 @@ impl Wieland
             /art = /Stapel; /breite = breite; /höhe = höhe; /beschneiden = wahr; /kennung = id; /interaktiv = wahr; /fokussierbar = wahr; /maler = /Etwas(inhalt); /richtung = /Lnr;
             /dekor = { /füllung = ego/Farbe(/Fläche); /radius = ego/Maße()/radius_feld }
         }).
-        ergo { /ui = ego; /kennung = id; /zustand = z; /ansicht = sicht; /schreibgeschützt = stil/schreibgeschützt; /fang = stil/fang }.
+        ergo { /ui = ego; /kennung = id; /zustand = z; /ansicht = sicht; /schreibgeschützt = stil/schreibgeschützt; /minikarte = stil/minikarte; /fang = stil/fang }.
     }
 
     ## Zeiger und Tasten, gegen die Karten des vorigen Einzelbilds
     BedienePinnwand || (*ego; id | Kennung; z | *Pinnwandzustand; ansicht | *KnotenAnsicht; r | *Rechteck; stil | *PinnwandStil)
     {
         ändern | Bool = ¬stil/schreibgeschützt.
-        inhalt | Rechteck = {}.
-        für k | 0..z/karten_vorher/länge
-        {
-            kr | Rechteck = z/karten_vorher[k]/r.
-            wenn k == 0 { inhalt = kr. weiter. }
-            x1 | D32 = Max(inhalt/Rechts(); kr/Rechts()).
-            y1 | D32 = Max(inhalt/Unten(); kr/Unten()).
-            inhalt/x = Min(inhalt/x; kr/x).
-            inhalt/y = Min(inhalt/y; kr/y).
-            inhalt/breite = x1 - inhalt/x.
-            inhalt/höhe = y1 - inhalt/y.
-        }
+        inhalt | Rechteck = KartenGrenzen(&z/karten_vorher).
         wenn ansicht/reinblende <= 0,0 { ansicht/PasseEin(inhalt; r/breite; r/höhe). }
         i | Interaktion = ego/Interagiere(id).
         ## das Rad gilt auch über den Karten, das Ziehen der Fläche nur neben ihnen
         auf | Interaktion = i.
         auf/schwebt = ego/schwebt != 0 ∧ r/Enthält(ego/MausX(); ego/MausY()).
+        ## über der Minikarte gehört der Zeiger ihr
+        über_karte | Bool = unwahr.
+        wenn stil/minikarte
+        {
+            mk | Minikartenlage = MinikarteLegen(r/breite; r/höhe; &inhalt).
+            kx | D32 = ego/MausX() - r/x.
+            ky | D32 = ego/MausY() - r/y.
+            über_karte = mk/da ∧ auf/schwebt ∧ mk/fläche/Enthält(kx; ky).
+            wenn über_karte ∧ z/zug == /Keiner ∧ ego/eingabe/drücke_links > 0 { z/zug = /Minikarte. }
+            wenn z/zug == /Minikarte
+            {
+                wenn mk/da ∧ (ego/eingabe/halte_links ∨ ego/eingabe/drücke_links > 0)
+                {
+                    ansicht/x = r/breite * 0,5 - (mk/x + (kx - mk/fläche/x) : mk/maß) * ansicht/reinblende.
+                    ansicht/y = r/höhe * 0,5 - (mk/y + (ky - mk/fläche/y) : mk/maß) * ansicht/reinblende.
+                    ego/Animiert().
+                }
+                wenn ¬ego/eingabe/halte_links { z/zug = /Keiner. }
+                über_karte = wahr.
+            }
+            wenn über_karte { auf/schwebt = unwahr. auf/ziehen = unwahr. ego/SetzeZeiger(/Hand). }
+        }
         zusatz | Bool = ego/eingabe/umschalt ∨ ego/eingabe/strg.
         größter | D32 = stil/größter.
         wenn größter <= 0,0 { größter = 4,0. }
@@ -642,6 +866,7 @@ impl Wieland
         z/maus_y = my.
 
         unter | G32 = z/Unter(mx; my).
+        wenn über_karte { unter = -1. }
         unter_id | G32 = -1.
         wenn unter >= 0 { unter_id = z/karten_vorher[N64(unter)]/id. }
         ## der Griff, an dem der Zeiger steht: Er gehört zur Karte, über der er zuletzt war
@@ -718,13 +943,23 @@ impl Wieland
             }
             sonst
             {
-                linie | G32 = z/LinieBei(mx; my; 7,0 : f).
+                linie | G32 = z/PilleBei(mx; my).
+                z/pille = linie.
+                wenn linie < 0 { linie = z/LinieBei(mx; my; 7,0 : f). }
                 wenn ¬zusatz { z/gewählt/Leeren(). }
                 z/linie = linie.
                 wenn zusatz ∧ linie < 0 { z/zug = /Rahmen. }
             }
         }
-        wenn i/doppelt ∧ unter < 0 { z/Melde(/Aktiviert; -1; -1; mx; my). }
+        ## ein Klick auf den Text einer Linie bearbeitet ihn
+        pille | G32 = -1.
+        wenn unter < 0 ∧ auf/schwebt ∧ ändern { pille = z/PilleBei(mx; my). }
+        wenn pille >= 0 ∧ z/Beschriftbar(pille)
+        {
+            ego/SetzeZeiger(/Text).
+            wenn i/geklickt ∧ ¬zusatz ∧ z/pille == pille { z/ÖffneText(pille). }
+        }
+        wenn i/doppelt ∧ unter < 0 ∧ pille < 0 ∧ ¬über_karte { z/Melde(/Aktiviert; -1; -1; mx; my). }
         wenn unter >= 0
         {
             ki | Interaktion = ego/Interagiere(karten_id).
@@ -735,7 +970,7 @@ impl Wieland
                 z/Melde(/Rechts; unter_id; -1; mx; my).
             }
         }
-        sonst wenn i/rechts_geklickt { z/Melde(/Rechts; -1; -1; mx; my). }
+        sonst wenn i/rechts_geklickt ∧ ¬über_karte { z/Melde(/Rechts; -1; -1; mx; my). }
 
         ## ziehen und loslassen
         wenn z/zug != /Keiner
@@ -808,6 +1043,7 @@ impl Wieland
                 z/Melde(/Aktiviert; fokus; -1; k0/x + k0/breite * 0,5; k0/y + k0/höhe * 0,5).
             }
         }
+        wenn fokus < 0 ∧ ändern ∧ z/Beschriftbar(z/linie) { wenn ego/NimmTaste(/F2) ∨ ego/NimmTaste(/Eingabe) { z/ÖffneText(z/linie). } }
         wenn ego/NimmTaste(/F) ∨ ego/NimmTaste(/Pos1) { ansicht/PasseEin(inhalt; r/breite; r/höhe). ego/Animiert(). }
         wenn ego/NimmKürzel({ /taste = /A; /strg = wahr })
         {
@@ -840,6 +1076,27 @@ impl Pinnwandzustand
             }
         }
         ergo erg.
+    }
+
+    ## Die Linie, auf deren Text die Stelle liegt
+    PilleBei || (*ego; x | D32; y | D32) -> G32
+    {
+        für k | 0..ego/linien_vorher/länge { wenn ego/linien_vorher[k]/pille/Enthält(x; y) { ergo ego/linien_vorher[k]/id. } }
+        ergo -1.
+    }
+
+    Beschriftbar || (*ego; id | G32) -> Bool
+    {
+        für k | 0..ego/linien_vorher/länge { wenn ego/linien_vorher[k]/id == id { ergo ego/linien_vorher[k]/bearbeitbar. } }
+        ergo unwahr.
+    }
+
+    ÖffneText || (*ego; id | G32)
+    {
+        ego/linie = id.
+        ego/bearbeitet = id.
+        ego/öffnet = wahr.
+        ego/übernimmt = unwahr.
     }
 
     SindVerbunden || (*ego; a | G32; b | G32) -> Bool

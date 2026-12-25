@@ -206,9 +206,20 @@ Schriftbezug || variante(N8)
     Geviert.
 }
 
+##* Was `Schrift/Lese` mit den Bytes macht
+Schriftbytes || variante(N8)
+{
+    ##* Die Schrift bekommt eine eigene Kopie; der Aufrufer darf seinen Puffer freigeben
+    Kopieren.
+    ##* Die Schrift liest die Bytes des Aufrufers, die so lange leben müssen wie sie: für `#einbetten`
+    Leihen.
+}
+
 ##* Eine eingelesene TrueType- (.ttf) oder OpenType-Schriftart (.otf). `s/Freigeben()` gibt den Speicher zurück.
 Schrift || schablone
 {
+    ##* Die ganze Datei: die eigene Kopie in `daten` oder geliehen
+    bytes            | []N8.
     daten            | Liste[N8].
     wirt             | Option[*dyn Speicherwirt].
     gültig           | Bool.
@@ -240,6 +251,7 @@ impl MitFreigabe für Schrift
     Freigeben || (*ego)
     {
         ego/daten/Freigeben().
+        ego/bytes = {}.
         ego/gültig = unwahr.
         ego/ist_cff = unwahr.
         ego/einheiten_je_em = 0.
@@ -682,28 +694,32 @@ impl Schrift
 {
     ##* Liest eine Schriftart (TTF oder OTF) aus Bytes; bei einer Sammlung (.ttc/.otc) die erste Schrift.
     ##* Fehler: `UngültigesFormat`, `NichtUnterstützt`, `KeinSpeicher`
-    Lese || (daten | []N8; wirt | *dyn Speicherwirt = umgebung/speicherwirt)
+    Lese || (daten | []N8; wirt | *dyn Speicherwirt = umgebung/speicherwirt; art | Schriftbytes = /Kopieren)
         -> (schrift | Ego = {}; fehler | Fehler = /KeinFehler)
     {
-        s; f |= Schrift/LeseAusSammlung(daten; 0; wirt).
+        s; f |= Schrift/LeseAusSammlung(daten; 0; wirt; art).
         ergo s; f.
     }
 
     ##* Liest die `index`-te Schriftart aus einer Sammlung (.ttc/.otc) oder einer Einzeldatei (`index == 0`).
     ##* Fehler: `UngültigesFormat`, `UngültigesArgument`, `NichtUnterstützt`, `KeinSpeicher`
-    LeseAusSammlung || (daten | []N8; index | N64; wirt | *dyn Speicherwirt = umgebung/speicherwirt)
+    LeseAusSammlung || (daten | []N8; index | N64; wirt | *dyn Speicherwirt = umgebung/speicherwirt; art | Schriftbytes = /Kopieren)
         -> (schrift | Ego = {}; fehler | Fehler = /KeinFehler)
     {
         erg | Ego = {}.
         wenn daten/länge < 12 { ergo erg; /UngültigesFormat. }
 
-        ## Kopie der Rohbytes im eigenen Wirt, damit der Aufrufer seinen Puffer freigeben darf
         erg/wirt = /Etwas(wirt).
         erg/daten = Liste[N8]/Neu(wirt).
-        status | Fehler = erg/daten/VersucheAnhängenAlle(daten).
-        wenn status/IstNio() { erg/Freigeben(). ergo erg; status. }
+        erg/bytes = daten.
+        wenn art == /Kopieren
+        {
+            status | Fehler = erg/daten/VersucheAnhängenAlle(daten).
+            wenn status/IstNio() { erg/Freigeben(). ergo erg; status. }
+            erg/bytes = erg/daten/Sicht().
+        }
 
-        d | []N8 = erg/daten/Sicht().
+        d | []N8 = erg/bytes.
         verzeichnis_ab | N64 = 0.
         kennung | N32 = SfLiesN32(d; 0).
 
@@ -922,7 +938,7 @@ impl Schrift
     Glyphe || (*ego; zeichen | N32) -> N32
     {
         wenn ¬ego/gültig { ergo 0. }
-        d | []N8 = ego/daten/Sicht().
+        d | []N8 = ego/bytes.
         ab | N64 = ego/cmap_unter/ab.
         länge | N64 = ego/cmap_unter/länge.
 
@@ -1027,7 +1043,7 @@ impl Schrift
     Glyphenmetrik || (*ego; glyphe | N32; pixelhöhe | D32) -> Glyphenmetrik
     {
         wenn ¬ego/gültig ∨ glyphe >= ego/glyphen_anzahl { ergo {}. }
-        d | []N8 = ego/daten/Sicht().
+        d | []N8 = ego/bytes.
         skala | D32 = ego/Skala(pixelhöhe).
         vorschub | N32 = 0.
         lsb | G32 = 0.
@@ -1320,7 +1336,7 @@ impl Schrift
     UnterschneidungRoh || (*ego; links | N32; rechts | N32) -> G32
     {
         wenn ¬ego/gültig ∨ links >= ego/glyphen_anzahl ∨ rechts >= ego/glyphen_anzahl { ergo 0. }
-        d | []N8 = ego/daten/Sicht().
+        d | []N8 = ego/bytes.
         roh | G32 = 0.
         wenn ego/kern/länge > 0
         {
@@ -2171,7 +2187,7 @@ impl Schrift
         {
             ergo erg; /UngültigesArgument.
         }
-        d | []N8 = ego/daten/Sicht().
+        d | []N8 = ego/bytes.
 
         wenn ego/ist_cff
         {

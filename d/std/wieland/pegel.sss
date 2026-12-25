@@ -161,6 +161,36 @@ impl Maler für PegelLicht
     }
 }
 
+##* Führt die Pegel eines Einzelbilds nach: Balken springen hoch und fallen um `abfall` dB je Sekunde, Spitzen stehen erst
+##* `haltezeit` Sekunden. Liefert den lautesten Balken in dB.
+PegelFolge || (ui | *Wieland; z | *PegelZustand; kanäle | []D32; klein | D32; groß | D32; haltezeit | D32; abfall | D32) -> D32
+{
+    wenn ¬z/begonnen
+    {
+        z/begonnen = wahr.
+        für k | 0..PEGEL_KANÄLE { z/kanäle[k] = { /gezeigt = klein; /spitze = klein }. }
+    }
+    dt | D32 = Min(ui/delta; 0,1).
+    lautester | D32 = klein.
+    für k | N64(0)..Min(kanäle/länge; N64(PEGEL_KANÄLE))
+    {
+        c | *PegelKanal = &z/kanäle[k].
+        db | D32 = klein.
+        wenn kanäle[k] > 0,0 { db = Begrenze(20,0 * Log10(kanäle[k]); klein; groß). }
+        wenn kanäle[k] >= 1,0 { c/übersteuert = wahr. }
+        c/gezeigt = Max(db; c/gezeigt - abfall * dt).
+        wenn db >= c/spitze { c/spitze = db. c/alter = 0,0. }
+        sonst
+        {
+            c/alter += dt.
+            wenn c/alter > haltezeit { c/spitze = Max(c/gezeigt; c/spitze - abfall * dt). }
+        }
+        wenn c/gezeigt > db + 0,01 ∨ c/spitze > c/gezeigt + 0,01 { ui/Animiert(). }
+        lautester = Max(lautester; c/gezeigt).
+    }
+    ergo lautester.
+}
+
 impl Wieland
 {
     ##* Die Aussteuerung von bis zu acht Kanälen in dB. `kanäle` sind die höchsten Beträge der Abtastwerte seit dem letzten
@@ -176,36 +206,14 @@ impl Wieland
         groß | D32 = stil/groß.
         wenn klein == 0,0 ∧ groß == 0,0 { klein = -60,0. groß = 6,0. }
         wenn groß <= klein { groß = klein + 1,0. }
-        wenn ¬z/begonnen
-        {
-            z/begonnen = wahr.
-            für k | 0..PEGEL_KANÄLE { z/kanäle[k] = { /gezeigt = klein; /spitze = klein }. }
-        }
         haltezeit | D32 = stil/haltezeit.
         wenn haltezeit <= 0,0 { haltezeit = 1,5. }
         abfall | D32 = stil/abfall.
         wenn abfall <= 0,0 { abfall = 20,0. }
-        dt | D32 = Min(ego/delta; 0,1).
         n | N64 = Min(kanäle/länge; N64(PEGEL_KANÄLE)).
+        lautester | D32 = PegelFolge(ego; z; kanäle; klein; groß; haltezeit; abfall).
         an | Bool = unwahr.
-        lautester | D32 = klein.
-        für k | N64(0)..n
-        {
-            c | *PegelKanal = &z/kanäle[k].
-            db | D32 = klein.
-            wenn kanäle[k] > 0,0 { db = Begrenze(20,0 * Log10(kanäle[k]); klein; groß). }
-            wenn kanäle[k] >= 1,0 { c/übersteuert = wahr. }
-            c/gezeigt = Max(db; c/gezeigt - abfall * dt).
-            wenn db >= c/spitze { c/spitze = db. c/alter = 0,0. }
-            sonst
-            {
-                c/alter += dt.
-                wenn c/alter > haltezeit { c/spitze = Max(c/gezeigt; c/spitze - abfall * dt). }
-            }
-            wenn c/gezeigt > db + 0,01 ∨ c/spitze > c/gezeigt + 0,01 { ego/Animiert(). }
-            an = an ∨ c/übersteuert.
-            lautester = Max(lautester; c/gezeigt).
-        }
+        für k | N64(0)..n { an = an ∨ z/kanäle[k]/übersteuert. }
         i | Interaktion = ego/Bediene(lid; { /deaktiviert = ¬an }).
         erg | Bool = an ∧ i/geklickt.
         wenn erg

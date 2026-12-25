@@ -92,6 +92,19 @@ Sprachtafel || schablone
     heute | Text = »Heute«.
     stunde | Text = »Stunde«.
     minute | Text = »Minute«.
+    ##* Die Tageshälften der 12-Stunden-Anzeige
+    vormittags | Text = »AM«.
+    nachmittags | Text = »PM«.
+    ##* Fertige Zeiträume (`Wieland/ÜblicheZeiträume`)
+    letzte_tage | Text = »Letzte {} Tage«.
+    dieser_monat | Text = »Dieser Monat«.
+    letzter_monat | Text = »Letzter Monat«.
+    dieses_jahr | Text = »Dieses Jahr«.
+    ##* Emojiwähler
+    zuletzt_benutzt | Text = »Zuletzt benutzt«.
+    noch_keine_emojis | Text = »Noch keine benutzt«.
+    ohne_hautton | Text = »Ohne Hautton«.
+    hautton_stufe | Text = »Hautton {} von 5«.
     inhalt | Text = »Inhalt«.
     code | Text = »Code«.
     trenner | Text = »Trenner«.
@@ -373,6 +386,7 @@ Sprachtafel || schablone
     aufzählung | Text = »Aufzählung«.
     nummerierung | Text = »Nummerierung«.
     aufgabenliste | Text = »Aufgabenliste«.
+    linie_beschriften | Text = »Beschriften«.
     verweis | Text = »Verweis«.
     text_löschen | Text = »Diesen Text löschen?«.
     befehl_suchen | Text = »Befehl suchen …«.
@@ -630,7 +644,9 @@ SPRACHTAFEL_ENGLISCH | Sprachtafel = {
     /nichts_zum_filter = »Nothing matches the filter«; /keine_daten = »No data«; /von = »{} of {}«;
     /nummer = »No. {}«; /zeile_nummer = »Row {}«; /gruppe_nummer = »Group {}«; /wert = »Value«; /schlüssel = »Key«;
     /art = »Type«; /größe = »Size«; /anteil = »Share«; /anzahl = »Count«; /gesamt = »Total«; /datei = »File«;
-    /heute = »Today«; /stunde = »Hour«; /inhalt = »Content«; /trenner = »Splitter«; /teiler = »Splitter«;
+    /heute = »Today«; /letzte_tage = »Last {} days«; /dieser_monat = »This month«;
+    /letzter_monat = »Last month«; /dieses_jahr = »This year«; /zuletzt_benutzt = »Recently used«; /noch_keine_emojis = »None used yet«;
+    /ohne_hautton = »No skin tone«; /hautton_stufe = »Skin tone {} of 5«; /stunde = »Hour«; /inhalt = »Content«; /trenner = »Splitter«; /teiler = »Splitter«;
     /eingabe = »Input«; /tausend = »K«; /million = »M«; /milliarde = »B«; /prozent = »{}%«; /stufe_mehr = »more«;
     /stufe_weniger = »less«; /gerade_eben = »just now«; /vor_minuten = »{} min ago«; /vor_stunden = »{} h ago«;
     /gestern_klein = »yesterday«; /vor_tagen_klein = »{} days ago«; /vor_wochen = »{} weeks ago«;
@@ -701,7 +717,7 @@ SPRACHTAFEL_ENGLISCH | Sprachtafel = {
     /textfarbe = »Text color«; /farbe = »Color«; /fett = »Bold«; /kursiv = »Italic«; /unterstrichen = »Underline«;
     /ausrichtung = »Alignment«; /linksbündig = »Align left«; /zentriert = »Center«; /rechtsbündig = »Align right«;
     /blocksatz = »Justify«; /liste = »List«; /aufzählung = »Bulleted list«; /nummerierung = »Numbered list«;
-    /aufgabenliste = »Task list«; /verweis = »Link«; /text_löschen = »Delete this text?«;
+    /aufgabenliste = »Task list«; /linie_beschriften = »Add label«; /verweis = »Link«; /text_löschen = »Delete this text?«;
     /befehl_suchen = »Search commands …«; /karte = »Card«; /karten = »Cards«; /aufgabe = »Task«;
     /vorheriger_monat = »Previous month«; /nächster_monat = »Next month«; /weitere = »+{} more«;
     /alle_ausführen = »Run all«; /nur_gescheiterte = »Failed only«; /nur_bestandene = »Passed only«;

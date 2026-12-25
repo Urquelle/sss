@@ -46,6 +46,15 @@ DatumStil || schablone
     heute | Datum.
     ##* Frühester und spätester wählbarer Tag (`jahr` 0: ohne Grenze)
     klein, groß | Datum.
+    ##* Nur im `Zeitraumwähler`: fertige Zeiträume neben dem Kalender, etwa aus `ui/ÜblicheZeiträume(heute)`
+    vorgaben | []Zeitraumvorgabe.
+}
+
+##* Ein fertiger Zeitraum zum Anklicken
+Zeitraumvorgabe || schablone
+{
+    name | Text.
+    von, bis | Datum.
 }
 
 ##* Beschreibung eines offen stehenden Kalenders (`Kalenderblatt`, `Zeitraumkalender`)
@@ -129,6 +138,8 @@ ZeitStil || schablone
     deaktiviert | Bool.
     ##* Abstand der wählbaren Minuten (0: fünf); 1, 5, 10, 15 oder 30
     minuten_schritt | N32.
+    ##* Zeigt und wählt 12 Stunden mit AM und PM; `Uhrzeit/stunde` bleibt 0 bis 23
+    zwölf_stunden | Bool.
 }
 
 ##* Beschreibung eines Farbwählers
@@ -153,6 +164,11 @@ FarbZustand || schablone
 ##* Beschreibung eines Emoji-Wählers
 EmojiStil || schablone
 {
+    ##* Die zuletzt benutzten Emojis hintereinander, das neueste zuerst: Der Wähler liest sie und schreibt sie fort, das
+    ##* Programm kann sie speichern oder mehreren Wählern geben. Ohne Angabe merkt er sie sich selbst, solange es ihn gibt.
+    zuletzt | Option[*Textwirt].
+    ##* Der gewählte Hautton, 1 (hell) bis 5 (dunkel) oder 0; ohne Angabe merkt ihn sich der Wähler selbst
+    hautton | Option[*N32].
     größe | Steuergröße.
     deaktiviert | Bool.
 }
@@ -162,6 +178,9 @@ EmojiZustand || schablone
 {
     offen | Bool.
     kategorie | G32.
+    ##* Für Wähler ohne eigenen Speicher im Programm: die zuletzt benutzten Zeichen und der Hautton
+    zuletzt | [EMOJI_ZULETZT]N32.
+    hautton | N32.
 }
 
 ## ---------------------------------------------------------------------------
@@ -406,8 +425,7 @@ impl Wieland
         i | Interaktion = {}.
         wenn ¬stil/gesperrt
         {
-            i = ego/Interagiere(id).
-            wenn i/schwebt { ego/SetzeZeiger(/Hand). }
+            i = ego/Bediene(id).
         }
         h | D32 = ego/Schweben(id; i/schwebt).
         füllung | Farbe = MitAlpha(ego/Farbe(/Schweben); h).
@@ -724,12 +742,80 @@ impl Wieland
 ##* Die 24 Emojis einer Kategorie (0 bis 4) als ein Text; jedes ist ein Zeichen außerhalb der Basisebene, also 4 Bytes
 EmojiKategorie || (kategorie | G32) -> Text
 {
-        wenn kategorie == 0 { ergo »😀😃😄😁😆😅😂🤣😊😇🙂🙃😉😍😘😋😎🤔😐😴😢😭😡🥳«. }
-        wenn kategorie == 1 { ergo »👍👎👌🤞🤝👏🙌🙏💪👋🤚👈👉👆👇🖐🤙🤘🤟🙋🤷🤦👀🧠«. }
-        wenn kategorie == 2 { ergo »🌞🌙🌟🌈🔥💧🌊🌸🌹🌻🌲🌴🍀🍁🐶🐱🐭🐻🦊🦁🐸🐢🦋🐝«. }
-        wenn kategorie == 3 { ergo »🍎🍌🍇🍓🍒🍑🍍🥑🍅🥕🌽🍞🧀🍕🍔🍟🌭🍣🍰🍩🍪🍵🍺🍷«. }
-        wenn kategorie == 4 { ergo »💙💚💛💜🔔🎉🎁🏆🚀🚗💡📌📎🔒🔑🆗🚫🔴🟢🔵💯🎵📷💻«. }
+    wenn kategorie == 0 { ergo »😀😃😄😁😆😅😂🤣😊😇🙂🙃😉😍😘😋😎🤔😐😴😢😭😡🥳🥰😌😜🤪🤩🤗🤭🤫😏🙄😬😮😲🥺😳😱😤😠🤯🥶🥵🤒🤢😈«. }
+    wenn kategorie == 1 { ergo »👍👎👌🤞🤝👏🙌🙏💪👋🤚👈👉👆👇🖐🤙🤘🤟🙋🤷🤦👀🧠🤏👊🤛🤜👐🤲🖖🙅🙆💁🙇🤳👶👦👧👨👩👴👵🏃🚶💃🕺👂«. }
+    wenn kategorie == 2 { ergo »🌞🌙🌟🌈🔥💧🌊🌸🌹🌻🌲🌴🍀🍁🐶🐱🐭🐻🦊🦁🐸🐢🦋🐝🌍🌕🌧🌩🌪🌷🌵🍄🐰🐼🐨🐯🐮🐷🐵🐔🐧🐦🦉🐴🦄🐍🐟🐙«. }
+    wenn kategorie == 3 { ergo »🍎🍌🍇🍓🍒🍑🍍🥑🍅🥕🌽🍞🧀🍕🍔🍟🌭🍣🍰🍩🍪🍵🍺🍷🍐🍊🍋🍉🥝🥦🍆🥔🧅🧄🥐🥨🥚🍳🥞🥗🍝🍜🌮🍦🍫🍿🥂🍾«. }
+    wenn kategorie == 4 { ergo »💙💚💛💜🔔🎉🎁🏆🚀🚗💡📌📎🔒🔑🆗🚫🔴🟢🔵💯🎵📷💻🧡🖤💔💬📱📞📧📅📈📉📁📝📖🔍🔧🔨🧪🎯🎮🎨🏠🚲🚂🕒«. }
     ergo »«.
+}
+
+##* So viele zuletzt benutzte Emojis merkt sich ein `Emojiwähler`: so viele wie eine Kategorie hat
+EMOJI_ZULETZT || 48.
+
+## Höhe des Rasters: vier Zeilen zu 36 Punkten und die Lücken
+EMOJI_HÖHE || 168,0.
+## Die Kategorie der zuletzt benutzten; die übrigen zählen ab 0
+EMOJI_KATEGORIE_ZULETZT || 5.
+
+##* Ob es zu diesem Emoji Hauttöne gibt (Emoji_Modifier_Base in Unicode, ohne die alten Zeichen unter U+1F000)
+HatHautton || (z | N32) -> Bool
+{
+    bereiche | [37][2]N32 = {
+        { 127877; 127877 }; { 127938; 127940 }; { 127943; 127943 }; { 127946; 127948 }; { 128066; 128067 }; { 128070; 128080 };
+        { 128102; 128120 }; { 128124; 128124 }; { 128129; 128131 }; { 128133; 128135 }; { 128143; 128143 }; { 128145; 128145 };
+        { 128170; 128170 }; { 128372; 128373 }; { 128378; 128378 }; { 128400; 128400 }; { 128405; 128406 }; { 128581; 128583 };
+        { 128587; 128591 }; { 128675; 128675 }; { 128692; 128694 }; { 128704; 128704 }; { 128716; 128716 }; { 129292; 129292 };
+        { 129295; 129295 }; { 129304; 129311 }; { 129318; 129318 }; { 129328; 129337 }; { 129340; 129342 }; { 129399; 129399 };
+        { 129461; 129462 }; { 129464; 129465 }; { 129467; 129467 }; { 129485; 129487 }; { 129489; 129501 }; { 129731; 129733 };
+        { 129776; 129784 }
+    }.
+    für b | bereiche { wenn z >= b[0] ∧ z <= b[1] { ergo wahr. } }
+    ergo unwahr.
+}
+
+##* Die Länge des Emojis ab Byte `i` samt Hautton dahinter; höchstens bis zum Ende des Texts
+EmojiLänge || (text | Text; i | N64) -> N64
+{
+    *; l |= Dekodiere(text; i).
+    wenn i + l < text/länge
+    {
+        ton; tl |= Dekodiere(text; i + l).
+        wenn IstHautton(ton) { ergo l + tl. }
+    }
+    ergo l.
+}
+
+##* `emoji` mit dem Hautton `ton` (1 hell bis 5 dunkel, 0: ohne), wenn es einen annimmt; der Text lebt ein Einzelbild
+MitHautton || (ui | *Wieland; emoji | Text; ton | N32) -> Text
+{
+    wenn emoji/länge == 0 ∨ ton < 1 ∨ ton > 5 { ergo emoji. }
+    z; * |= Dekodiere(emoji; 0).
+    wenn ¬HatHautton(z) { ergo emoji. }
+    ergo TextFormat(ui; »{}{}«; emoji; HAUTTÖNE/Teiltext(N64(ton - 1) * 4; N64(ton) * 4)).
+}
+
+HAUTTÖNE || »🏻🏼🏽🏾🏿«.
+
+##* `15:05` oder, mit zwölf Stunden, `3:05 PM`
+UhrzeitText || (ui | *Wieland; zeit | Uhrzeit; zwölf_stunden | Bool) -> Text
+{
+    wenn ¬zwölf_stunden { ergo TextFormat(ui; »{}«; zeit). }
+    h | G32 = zeit/stunde % 12.
+    wenn h == 0 { h = 12. }
+    hälfte | Text = ui/Sprache()/vormittags.
+    wenn zeit/stunde >= 12 { hälfte = ui/Sprache()/nachmittags. }
+    ergo TextFormat(ui; »{}:{:02} {}«; h; zeit/minute; hälfte).
+}
+
+## Der Teil eines Zeitraums innerhalb der Grenzen (`jahr` 0: ohne)
+Eingegrenzt || (von | Datum; bis | Datum; klein | Datum; groß | Datum) -> (von | Datum; bis | Datum)
+{
+    a | Datum = von.
+    b | Datum = bis.
+    wenn klein/Gültig() ∧ a < klein { a = klein. }
+    wenn groß/Gültig() ∧ b > groß { b = groß. }
+    ergo a; b.
 }
 
 KategorieSymbol || (kategorie | G32) -> SymbolArt
@@ -738,6 +824,7 @@ KategorieSymbol || (kategorie | G32) -> SymbolArt
     wenn kategorie == 2 { ergo /Sonne. }
     wenn kategorie == 3 { ergo /Kreis. }
     wenn kategorie == 4 { ergo /Geschenk. }
+    wenn kategorie == EMOJI_KATEGORIE_ZULETZT { ergo /Uhr. }
     ergo /Lächeln.
 }
 
@@ -747,6 +834,7 @@ KategorieName || (ui | *Wieland; kategorie | G32) -> Text
     wenn kategorie == 2 { ergo ui/Sprache()/natur. }
     wenn kategorie == 3 { ergo ui/Sprache()/essen. }
     wenn kategorie == 4 { ergo ui/Sprache()/gegenstände. }
+    wenn kategorie == EMOJI_KATEGORIE_ZULETZT { ergo ui/Sprache()/zuletzt_benutzt. }
     ergo ui/Sprache()/gesichter.
 }
 
@@ -805,9 +893,29 @@ impl Wieland
         ergo erg.
     }
 
+    ##* Die Zeiträume, nach denen Auswertungen meist fragen, in der Sprache der Oberfläche und bis zum Tag `heute` einschließlich:
+    ##* heute, gestern, die letzten 7 und 30 Tage, dieser und der letzte Monat, dieses Jahr. Die Liste lebt ein Einzelbild.
+    ##*
+    ##*     ui/Zeitraumwähler(»Zeitraum«; &von; &bis; { /heute = heute; /vorgaben = ui/ÜblicheZeiträume(heute) }).
+    ÜblicheZeiträume || (*ego; heute | Datum) -> []Zeitraumvorgabe
+    {
+        s | *Sprachtafel = ego/Sprache().
+        erster | Datum = { /jahr = heute/jahr; /monat = heute/monat; /tag = 1 }.
+        letzter_monat | Datum = erster + { /monate = -1 }.
+        liste | []Zeitraumvorgabe = BildFeld(ego; Zeitraumvorgabe; 7).
+        liste[0] = { /name = s/heute; /von = heute; /bis = heute }.
+        liste[1] = { /name = s/gestern; /von = heute + { /tage = -1 }; /bis = heute + { /tage = -1 } }.
+        liste[2] = { /name = MusterText(ego; s/letzte_tage; 7); /von = heute + { /tage = -6 }; /bis = heute }.
+        liste[3] = { /name = MusterText(ego; s/letzte_tage; 30); /von = heute + { /tage = -29 }; /bis = heute }.
+        liste[4] = { /name = s/dieser_monat; /von = erster; /bis = heute }.
+        liste[5] = { /name = s/letzter_monat; /von = letzter_monat; /bis = erster + { /tage = -1 } }.
+        liste[6] = { /name = s/dieses_jahr; /von = { /jahr = heute/jahr; /monat = 1; /tag = 1 }; /bis = heute }.
+        ergo liste.
+    }
+
     ##* Ein Feld für einen Zeitraum von `von` bis `bis`: im Kalender setzt der erste Klick den Anfang, der zweite das Ende
-    ##* (ist es früher, tauschen beide); beim Wählen zeigt der Kalender den Bereich bis zum Zeiger. `wahr`, wenn sich
-    ##* der Zeitraum geändert hat.
+    ##* (ist es früher, tauschen beide); beim Wählen zeigt der Kalender den Bereich bis zum Zeiger. Fertige Zeiträume
+    ##* (`DatumStil/vorgaben`) stehen daneben. `wahr`, wenn sich der Zeitraum geändert hat.
     ##* Die `beschriftung` ist nicht zu sehen; mit sichtbarer Beschriftung, Hilfe und Fehler steht es in einem `Formularfeld`.
     Zeitraumwähler || (*ego; beschriftung | Text; von | *Datum; bis | *Datum; stil | DatumStil = {}) -> Bool
     {
@@ -835,25 +943,71 @@ impl Wieland
         ego/WählerFeld(id; i; anzeige; { /symbol = /Kalender; /größe = stil/größe; /breite = stil/breite; /leer = leer; /offen = z/offen; /deaktiviert = ¬aktiv }).
         wenn z/offen
         {
+            vorgabenbreite | D32 = 0,0.
+            wenn stil/vorgaben/länge > 0 { vorgabenbreite = 152,0. }
             weiche ego/Vorbild(id)
             {
                 /Etwas(a) =>
                 {
-                    mit ego/Kasten(ego/WählerMenü(a; menü; 276,0))
+                    mit ego/Kasten(ego/WählerMenü(a; menü; 276,0 + vorgabenbreite))
                     {
                         mit ego/Kennungsbereich(beschriftung)
                         {
-                            hv; hb |= z/Zeitraum(*von; *bis).
-                            klick; tag; über |= ego/Kalender(id; z; hv; hb; stil/heute; stil/klein; stil/groß).
-                            wenn z/wartet { z/vorschau = über. }
-                            wenn klick ∧ ¬(stil/klein/Gültig() ∧ tag < stil/klein) ∧ ¬(stil/groß/Gültig() ∧ tag > stil/groß)
+                            mit ego/Zeile({ /abstand = 12,0; /quer = /Anfang })
                             {
-                                fertig; neu |= z/SetzeEnde(tag; von; bis).
-                                erg = neu.
-                                wenn fertig
+                                wenn stil/vorgaben/länge > 0
                                 {
-                                    z/offen = unwahr.
-                                    ego/FordereFokus(id).
+                                    mit ego/Spalte({ /breite = /Punkt(140,0); /abstand = 2,0; /kennung = ego/KennungAus(id; »vorgaben«); /gruppe = /Senkrecht })
+                                    {
+                                        für nr | 0..stil/vorgaben/länge
+                                        {
+                                            v | *Zeitraumvorgabe = &stil/vorgaben[nr].
+                                            pv; pb |= Eingegrenzt(v/von; v/bis; stil/klein; stil/groß).
+                                            ## ganz außerhalb der Grenzen gibt es nichts zu wählen
+                                            geht | Bool = pv/Gültig() ∧ pb/Gültig() ∧ ¬(pb < pv).
+                                            vid | Kennung = KennungVonText(»vorgabe«; id + N64(nr)).
+                                            pi | Interaktion = ego/Bediene(vid; { /deaktiviert = ¬geht }).
+                                            gilt | Bool = geht ∧ *von == pv ∧ *bis == pb.
+                                            füllung | Farbe = MitAlpha(ego/Farbe(/Schweben); ego/Schweben(vid; pi/schwebt)).
+                                            schrift | Farbe = ego/Farbe(/Vordergrund).
+                                            wenn gilt { füllung = ego/Farbe(/AkzentLeise). schrift = ego/Farbe(/AkzentText). }
+                                            wenn ¬geht { schrift = MitAlpha(ego/Farbe(/TextGedämpft); 0,4). }
+                                            ego/MeldeZugang(vid; /Knopf; v/name).
+                                            mit ego/Zeile({
+                                                /breite = /Füllen; /min_höhe = 28,0; /quer = /Mitte; /innen = { /anfang = 8,0; /ende = 8,0 };
+                                                /kennung = vid; /interaktiv = geht; /fokussierbar = geht; /gewählt = Schaltstellung/Von(gilt);
+                                                /dekor = { /füllung = füllung; /radius = ego/Maße()/radius_steuerung - 2,0; /ring = pi/Ring() }
+                                            })
+                                            {
+                                                ego/Textblatt(v/name; { /größe = ego/Maße()/text_sm; /ellipsis = wahr }; schrift).
+                                            }
+                                            wenn pi/geklickt
+                                            {
+                                                erg = *von != pv ∨ *bis != pb.
+                                                *von = pv.
+                                                *bis = pb.
+                                                z/wartet = unwahr.
+                                                z/offen = unwahr.
+                                                ego/FordereFokus(id).
+                                            }
+                                        }
+                                    }
+                                }
+                                mit ego/Spalte({ /breite = /Punkt(252,0); /abstand = 8,0 })
+                                {
+                                    hv; hb |= z/Zeitraum(*von; *bis).
+                                    klick; tag; über |= ego/Kalender(id; z; hv; hb; stil/heute; stil/klein; stil/groß).
+                                    wenn z/wartet { z/vorschau = über. }
+                                    wenn klick ∧ ¬(stil/klein/Gültig() ∧ tag < stil/klein) ∧ ¬(stil/groß/Gültig() ∧ tag > stil/groß)
+                                    {
+                                        fertig; neu |= z/SetzeEnde(tag; von; bis).
+                                        erg = neu.
+                                        wenn fertig
+                                        {
+                                            z/offen = unwahr.
+                                            ego/FordereFokus(id).
+                                        }
+                                    }
                                 }
                             }
                         }
@@ -961,7 +1115,7 @@ impl Wieland
         ergo neu.
     }
 
-    ##* Ein Feld für eine Uhrzeit: zeigt `HH:MM` und öffnet ein Raster aus Stunden und Minuten. Der Klick auf eine Minute
+    ##* Ein Feld für eine Uhrzeit: zeigt `HH:MM` (mit `zwölf_stunden` etwa `3:05 PM`) und öffnet ein Raster aus Stunden und Minuten. Der Klick auf eine Minute
     ##* schließt es. Bei geschlossenem Feld ändern Hoch und Runter die Minuten, Bild auf und ab die Stunden.
     ##* `wahr`, wenn die Zeit geändert wurde.
     ##* Die `beschriftung` ist nicht zu sehen; mit sichtbarer Beschriftung, Hilfe und Fehler steht es in einem `Formularfeld`.
@@ -1004,7 +1158,7 @@ impl Wieland
         }
         anzeige | Text = stil/platzhalter.
         leer | Bool = zeit/stunde == 0 ∧ zeit/minute == 0 ∧ stil/platzhalter/länge > 0.
-        wenn ¬leer { anzeige = TextFormat(ego; »{}«; neu). }
+        wenn ¬leer { anzeige = UhrzeitText(ego; neu; stil/zwölf_stunden). }
         ego/MeldeZugang(id; /Auswahlfeld; beschriftung).
         ego/WählerFeld(id; i; anzeige; { /symbol = /Uhr; /größe = stil/größe; /breite = stil/breite; /leer = leer; /offen = z/offen; /deaktiviert = ¬aktiv }).
         wenn z/offen
@@ -1018,17 +1172,39 @@ impl Wieland
                         mit ego/Kennungsbereich(beschriftung)
                         {
                             ego/Textblatt(ego/Sprache()/stunde; { /größe = t/text_xs }; ego/Farbe(/TextGedämpft)).
-                            für zeile | 0..4
+                            stundenzeilen | G32 = 4.
+                            nachmittags | Bool = neu/stunde >= 12.
+                            wenn stil/zwölf_stunden { stundenzeilen = 2. }
+                            für zeile | 0..stundenzeilen
                             {
                                 mit ego/Zeile({ /abstand = 4,0 })
                                 {
                                     für spalte | 0..6
                                     {
                                         h | G32 = G32(zeile * 6 + spalte).
+                                        zahl | G32 = h.
+                                        wenn stil/zwölf_stunden
+                                        {
+                                            ## 12, 1, 2 … 11: Die 12 ist die nullte Stunde jeder Hälfte
+                                            wenn h == 0 { zahl = 12. }
+                                            wenn nachmittags { h += 12. }
+                                        }
                                         zi | Interaktion = ego/WählerZelle(KennungVonText(»stunde«; id + N64(h));
-                                                                           TextFormat(ego; »{:02}«; h); { /breite = 40,0; /höhe = 32,0; /schrift_größe = t/text_körper; /ausgewählt = h == neu/stunde }).
+                                                                           TextFormat(ego; »{:02}«; zahl); { /breite = 40,0; /höhe = 32,0; /schrift_größe = t/text_körper; /ausgewählt = h == neu/stunde }).
                                         wenn zi/geklickt { neu/stunde = h. }
                                     }
+                                }
+                            }
+                            wenn stil/zwölf_stunden
+                            {
+                                mit ego/Zeile({ /abstand = 4,0 })
+                                {
+                                    ai | Interaktion = ego/WählerZelle(ego/KennungAus(id; »vormittags«); ego/Sprache()/vormittags;
+                                                                       { /breite = 128,0; /höhe = 32,0; /schrift_größe = t/text_körper; /ausgewählt = ¬nachmittags }).
+                                    wenn ai/geklickt ∧ nachmittags { neu/stunde -= 12. }
+                                    ni | Interaktion = ego/WählerZelle(ego/KennungAus(id; »nachmittags«); ego/Sprache()/nachmittags;
+                                                                       { /breite = 128,0; /höhe = 32,0; /schrift_größe = t/text_körper; /ausgewählt = nachmittags }).
+                                    wenn ni/geklickt ∧ ¬nachmittags { neu/stunde += 12. }
                                 }
                             }
                             ego/Textblatt(ego/Sprache()/minute; { /größe = t/text_xs }; ego/Farbe(/TextGedämpft)).
@@ -1236,9 +1412,10 @@ impl Wieland
         ergo erg.
     }
 
-    ##* Ein Feld für ein Emoji: zeigt das gewählte (oder ein Lächeln) und öffnet ein Raster in fünf Kategorien. `emoji` ist der
-    ##* Text des Programms; er enthält danach genau das gewählte Zeichen. Die eingebetteten Schriften haben keine Emojis:
-    ##* wer sie sehen will, fügt mit `FügeErsatzschriftHinzu` eine Emoji-Schrift hinzu. `wahr`, wenn die Wahl geändert wurde.
+    ##* Ein Feld für ein Emoji: zeigt das gewählte (oder ein Lächeln) und öffnet ein Raster aus 240 Emojis in fünf Kategorien,
+    ##* dazu die zuletzt benutzten und eine Reihe für den Hautton. `emoji` ist der Text des Programms; er enthält danach genau
+    ##* das gewählte Zeichen, mit Hautton zwei Codepunkte. Die eingebettete Schrift ist einfarbig, sie zeigt jeden Ton
+    ##* gleich; wer den Text anderswo öffnet, sieht ihn. `wahr`, wenn die Wahl geändert wurde.
     ##* Die `beschriftung` ist nicht zu sehen; mit sichtbarer Beschriftung, Hilfe und Fehler steht es in einem `Formularfeld`.
     Emojiwähler || (*ego; beschriftung | Text; emoji | *Textwirt; stil | EmojiStil = {}) -> Bool
     {
@@ -1255,6 +1432,9 @@ impl Wieland
             wenn ego/WählerSchließt(id; menü) { z/offen = unwahr. }
         }
         sonst wenn aktiv ∧ (i/geklickt ∨ (i/fokussiert ∧ ego/NimmTaste(/Runter))) { z/offen = wahr. }
+        ## Hautton und Verlauf gehören dem Programm, wenn es sie haben will
+        ton | *N32 = &z/hautton.
+        weiche stil/hautton { /Etwas(h) => { ton = h. } /Nichts => {} }
         ## das Feld: quadratisch wie ein Symbolknopf
         gewählt | Text = ego/KopiereText(emoji/AlsText()).
         höhe | D32 = SteuerHöhe(stil/größe; t).
@@ -1297,7 +1477,7 @@ impl Wieland
                         {
                             mit ego/Zeile({ /abstand = 4,0; /kennung = ego/KennungAus(id; »kategorien«); /gruppe = /Waagerecht })
                             {
-                                für n | 0..5
+                                für n | 0..6
                                 {
                                     kid | Kennung = KennungVonText(»kategorie«; id + N64(n)).
                                     ki | Interaktion = ego/KnopfKern(kid; »«; { /art = /Geist; /größe = /Klein; /symbol = /Etwas(KategorieSymbol(G32(n))) };
@@ -1306,25 +1486,69 @@ impl Wieland
                                     wenn ki/geklickt { z/kategorie = G32(n). }
                                 }
                             }
-                            liste | Text = EmojiKategorie(z/kategorie).
-                            für zeile | 0..3
+                            mit ego/Zeile({ /abstand = 4,0; /quer = /Mitte; /kennung = ego/KennungAus(id; »hauttöne«); /gruppe = /Waagerecht })
                             {
-                                mit ego/Zeile({ /abstand = 2,0 })
+                                farben | [6]Farbe = {
+                                    { /r = 255; /g = 204; /b = 77; /a = 255 }; { /r = 247; /g = 222; /b = 206; /a = 255 };
+                                    { /r = 243; /g = 210; /b = 162; /a = 255 }; { /r = 213; /g = 171; /b = 136; /a = 255 };
+                                    { /r = 175; /g = 126; /b = 87; /a = 255 }; { /r = 124; /g = 83; /b = 62; /a = 255 }
+                                }.
+                                für n | 0..6
                                 {
-                                    für spalte | 0..8
+                                    tid | Kennung = KennungVonText(»hautton«; id + N64(n)).
+                                    ti | Interaktion = ego/Bediene(tid).
+                                    gilt | Bool = *ton == N32(n) ∨ (n == 0 ∧ *ton > 5).
+                                    name | Text = ego/Sprache()/ohne_hautton.
+                                    wenn n > 0 { name = MusterText(ego; ego/Sprache()/hautton_stufe; n). }
+                                    ego/MeldeZugang(tid; /Auswahlpunkt; name).
+                                    ego/MeldeStellung(tid; Zugangsstellung/Von(gilt)).
+                                    ego/MeldeKurzinfo(tid; name; ti).
+                                    rand | Farbe = ego/Farbe(/Rahmen).
+                                    dick | D32 = 1,0.
+                                    wenn gilt { rand = ego/Farbe(/AkzentText). dick = 2,0. }
+                                    ego/Blatt({
+                                        /breite = /Punkt(ZIEL_MIN); /höhe = /Punkt(ZIEL_MIN); /kennung = tid; /interaktiv = wahr; /fokussierbar = wahr;
+                                        /gewählt = Schaltstellung/Von(gilt);
+                                        /dekor = { /füllung = farben[n]; /rand_farbe = rand; /rand_breite = dick; /radius = ZIEL_MIN * 0,5; /ring = ti/Ring() }
+                                    }).
+                                    wenn ti/geklickt { *ton = N32(n). }
+                                }
+                            }
+                            liste | Text = EmojiKategorie(z/kategorie).
+                            wenn z/kategorie == EMOJI_KATEGORIE_ZULETZT
+                            {
+                                liste = ego/ZuletztBenutzt(z; &stil).
+                                wenn liste/länge == 0 { ego/Nebentext(ego/Sprache()/noch_keine_emojis). }
+                            }
+                            ## vier Zeilen sind zu sehen, der Rest lässt sich blättern: So rastert das Öffnen nicht gleich alle Emojis
+                            mit ego/Blätterbereich(KennungVonText(»emojis«; id + N64(z/kategorie)); { /breite = /Füllen; /höhe = /Punkt(EMOJI_HÖHE); /abstand = 8,0; /leiste = /Auslaufend })
+                            {
+                                ## die zuletzt benutzten sind schon getönt und verschieden lang
+                                stelle | N64 = 0.
+                                für zeile | 0..6
+                                {
+                                    mit ego/Zeile({ /abstand = 2,0 })
                                     {
-                                        nr | N64 = N64(zeile * 8 + spalte).
-                                        wenn (nr + 1) * 4 <= liste/länge
+                                        für spalte | 0..8
                                         {
-                                            e | Text = liste/Teiltext(nr * 4; nr * 4 + 4).
-                                            ei | Interaktion = ego/WählerZelle(KennungVonText(»emoji«; id + nr); e; { /breite = 36,0; /höhe = 36,0; /schrift_größe = 20,0; /ausgewählt = e == gewählt }).
-                                            wenn ei/geklickt
+                                            nr | N64 = N64(zeile * 8 + spalte).
+                                            wenn stelle < liste/länge
                                             {
-                                                emoji/Leeren().
-                                                emoji/AnhängenText(e).
-                                                z/offen = unwahr.
-                                                ego/FordereFokus(id).
-                                                erg = wahr.
+                                                länge | N64 = EmojiLänge(liste; stelle).
+                                                roh | Text = liste/Teiltext(stelle; stelle + länge).
+                                                stelle += länge.
+                                                e | Text = roh.
+                                                wenn z/kategorie != EMOJI_KATEGORIE_ZULETZT { e = MitHautton(ego; roh; *ton). }
+                                                ei | Interaktion = ego/WählerZelle(KennungVonText(»emoji«; id + nr); e; { /breite = 36,0; /höhe = 36,0; /schrift_größe = 20,0; /ausgewählt = e == gewählt }).
+                                                wenn ei/geklickt
+                                                {
+                                                    emoji/Leeren().
+                                                    emoji/AnhängenText(e).
+                                                    ego/MerkeEmoji(z; &stil; e).
+                                                    z/offen = unwahr.
+                                                    ego/FordereFokus(id).
+                                                    erg = wahr.
+                                                }
                                             }
                                         }
                                     }
@@ -1337,5 +1561,62 @@ impl Wieland
             }
         }
         ergo erg.
+    }
+
+    ## Die zuletzt benutzten Emojis hintereinander, das neueste zuerst
+    ZuletztBenutzt || (*ego; z | *EmojiZustand; stil | *EmojiStil) -> Text
+    {
+        weiche stil/zuletzt
+        {
+            /Etwas(tw) => { ergo ego/KopiereText(tw/AlsText()). }
+            /Nichts => {}
+        }
+        tw | Textwirt = Textwirt/Neu(&ego/arena).
+        für w | z/zuletzt
+        {
+            wenn w == 0 { raus. }
+            ## der Hautton steht in den oberen Bits
+            tw/AnhängenZeichen(Zeichen(w % 16777216)).
+            wenn w >= 16777216 { tw/AnhängenZeichen(Zeichen(127994 + w : 16777216)). }
+        }
+        ergo tw/AlsText().
+    }
+
+    ## Setzt `e` an den Anfang der zuletzt benutzten
+    MerkeEmoji || (*ego; z | *EmojiZustand; stil | *EmojiStil; e | Text)
+    {
+        bisher | Text = ego/ZuletztBenutzt(z; stil).
+        tw | Textwirt = Textwirt/Neu(&ego/arena).
+        tw/AnhängenText(e).
+        i | N64 = 0.
+        anzahl | N32 = 1.
+        solange i < bisher/länge ∧ anzahl < EMOJI_ZULETZT
+        {
+            l | N64 = EmojiLänge(bisher; i).
+            altes | Text = bisher/Teiltext(i; i + l).
+            wenn altes != e { tw/AnhängenText(altes). anzahl += 1. }
+            i += l.
+        }
+        weiche stil/zuletzt
+        {
+            /Etwas(ziel) => { ziel/Leeren(). ziel/AnhängenText(tw/AlsText()). ergo. }
+            /Nichts => {}
+        }
+        neu | Text = tw/AlsText().
+        z/zuletzt = {}.
+        i = 0.
+        für k | 0..EMOJI_ZULETZT
+        {
+            wenn i >= neu/länge { raus. }
+            zeichen; l |= Dekodiere(neu; i).
+            ganz | N64 = EmojiLänge(neu; i).
+            wenn ganz > l
+            {
+                ton; * |= Dekodiere(neu; i + l).
+                zeichen += (ton - 127994) * 16777216.
+            }
+            z/zuletzt[k] = zeichen.
+            i += ganz.
+        }
     }
 }

@@ -1,0 +1,103 @@
+## Prüfprogramm (t/stdlib_prüfungen.c): std/wieland, fertige Zeiträume und 12-Stunden-Anzeige (sss-ntkx.4). Ohne Fenster.
+
+#import "std/wieland.sss".
+#import "std/grafik/software.sss".
+#import "std/datum.sss".
+#import "std/prüf.sss".
+#import "std/fenster.sss".
+#import "std/kern.sss".
+#import "std/mathe.sss".
+#import "std/mathe/rechteck.sss".
+#import "std/text.sss".
+
+Werte || schablone
+{
+    von, bis | Datum.
+    geändert | N32.
+    zeit | Uhrzeit.
+}
+
+Zeichne || (ui | *Wieland; w | *Werte)
+{
+    heute | Datum = { /jahr = 2026; /monat = 3; /tag = 2 }.
+    mit ui/Einzelbild(700,0; 700,0; 1,0; 0,016)
+    {
+        mit ui/Spalte({ /quer = /Anfang; /innenabstand = 8,0; /abstand = 8,0 })
+        {
+            wenn ui/Zeitraumwähler(»Zeitraum«; &w/von; &w/bis; { /heute = heute; /klein = { /jahr = 2026; /monat = 2; /tag = 5 }; /vorgaben = ui/ÜblicheZeiträume(heute) }) { w/geändert += 1. }
+            ui/Zeitwähler(»Zeit«; &w/zeit; { /zwölf_stunden = wahr }).
+        }
+    }
+}
+
+KlickAuf || (ui | *Wieland; w | *Werte; id | Kennung)
+{
+    weiche ui/Vorbild(id)
+    {
+        /Etwas(r) =>
+        {
+            ui/MausBewegt(r/x + r/breite * 0,5; r/y + r/höhe * 0,5).
+            ui/MausTaste(/Links; /Gedrückt; r/x + r/breite * 0,5; r/y + r/höhe * 0,5).
+            Zeichne(ui; w).
+            ui/MausTaste(/Links; /Losgelassen; r/x + r/breite * 0,5; r/y + r/höhe * 0,5).
+            für 0..3 { Zeichne(ui; w). }
+        }
+        /Nichts => { PrüfeWahr(unwahr; »die Stelle steht im Bild«). }
+    }
+}
+
+Zeiträume || (ui | *Wieland; w | *Werte)
+{
+    id | Kennung = ui/Kennung(»Zeitraum«).
+    KlickAuf(ui; w; id).
+    KlickAuf(ui; w; KennungVonText(»vorgabe«; id + 2)).
+    PrüfeWahr(w/von == { /jahr = 2026; /monat = 2; /tag = 24 } ∧ w/bis == { /jahr = 2026; /monat = 3; /tag = 2 }; »die letzten sieben Tage samt heute«).
+    PrüfeWahr(w/geändert == 1 ∧ ui/HatFokus(id); »einmal geändert, das Feld hat den Fokus wieder«).
+    KlickAuf(ui; w; id).
+    KlickAuf(ui; w; KennungVonText(»vorgabe«; id + 5)).
+    PrüfeWahr(w/von == { /jahr = 2026; /monat = 2; /tag = 5 } ∧ w/bis == { /jahr = 2026; /monat = 2; /tag = 28 }; »der letzte Monat, soweit er wählbar ist«).
+    ## das Jahr beginnt vor der Grenze und wird gekürzt
+    KlickAuf(ui; w; id).
+    KlickAuf(ui; w; KennungVonText(»vorgabe«; id + 6)).
+    PrüfeWahr(w/von == { /jahr = 2026; /monat = 2; /tag = 5 } ∧ w/bis == { /jahr = 2026; /monat = 3; /tag = 2 }; »dieses Jahr«).
+}
+
+Zeiten || (ui | *Wieland; w | *Werte)
+{
+    PrüfeWahr(UhrzeitText(ui; { /stunde = 0; /minute = 5 }; wahr) == »12:05 AM«; »Mitternacht«).
+    PrüfeWahr(UhrzeitText(ui; { /stunde = 12; /minute = 0 }; wahr) == »12:00 PM«; »Mittag«).
+    PrüfeWahr(UhrzeitText(ui; { /stunde = 15; /minute = 5 }; wahr) == »3:05 PM«; »nachmittags«).
+    PrüfeWahr(UhrzeitText(ui; { /stunde = 15; /minute = 5 }; unwahr) == »15:05«; »vierundzwanzig«).
+    id | Kennung = ui/Kennung(»Zeit«).
+    KlickAuf(ui; w; id).
+    KlickAuf(ui; w; KennungVonText(»stunde«; id + 3)).
+    PrüfeWahr(w/zeit/stunde == 3; »drei Uhr früh«).
+    KlickAuf(ui; w; ui/KennungAus(id; »nachmittags«)).
+    PrüfeWahr(w/zeit/stunde == 15; »drei Uhr nachmittags«).
+    KlickAuf(ui; w; KennungVonText(»stunde«; id + 12)).
+    PrüfeWahr(w/zeit/stunde == 12; »zwölf Uhr mittags«).
+    KlickAuf(ui; w; ui/KennungAus(id; »vormittags«)).
+    PrüfeWahr(w/zeit/stunde == 0; »zwölf Uhr nachts«).
+    KlickAuf(ui; w; KennungVonText(»minute«; id + 30)).
+    PrüfeWahr(w/zeit/minute == 30; »die Minute schließt«).
+}
+
+Ausführen || () -> G32
+{
+    einheit | Softwaregrafikeinheit = Softwaregrafikeinheit/Neu().
+    final einheit/Freigeben().
+    satz; f |= Schriftsatz/Neu(&einheit).
+    PrüfeWahr(f == /KeinFehler; »Schriften«).
+    final satz/Freigeben().
+    ui; g |= Wieland/Neu().
+    PrüfeWahr(g == /KeinFehler; »Kern«).
+    final ui/Freigeben().
+    ui/SetzeSchriften(&satz).
+    ui/palette/SetzeReduzierteBewegung(wahr).
+    w | Werte = { /zeit = { /stunde = 9; /minute = 0 } }.
+    für 0..2 { Zeichne(&ui; &w). }
+    Zeiträume(&ui; &w).
+    Zeiten(&ui; &w).
+    #ausgabe 1618
+    ergo 0.
+}

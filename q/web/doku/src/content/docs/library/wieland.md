@@ -342,11 +342,12 @@ The runnable example `d/beispiel_wieland_kacheln.sss` prints the number of paint
 
 `Schriftsatz/Neu(&einheit)` loads the five embedded fonts (Inter Regular and Medium, Geist Medium, Geist Mono, and
 the Lucide icons; sizes about 184 KiB with their licenses) and a sixth, monochrome emoji font (Noto Emoji, cut down
-to the 120 emojis of the picker, about 63 KiB) as the first fallback font. A tiny seventh font draws `∧` and `∨`, which the others lack. A character that
+to the 240 emojis of the picker, about 131 KiB) as the first fallback font. A tiny seventh font draws `∧` and `∨`, which the others lack. A character that
 no font knows shows as a box, so missing text is visible. A `Textstil` picks the role (`Fließtext`, `Mittel`,
 `Anzeige`, `Festbreite`, `Symbole`), the size in points, line spacing, alignment, word wrap, `…` on overflow and
 a line limit. `SetzeSchriftRolle` swaps a role's font and `FügeErsatzschriftHinzu` adds a fallback font for
-characters the role font lacks.
+characters the role font lacks. Both copy the bytes; pass `/Leihen` as the last argument to skip the copy for data
+that outlives the font set, such as `#einbetten`.
 
 Measuring and drawing share the same code: `Maß` returns the size in points for a given width, `Breiten` the
 preferred and smallest width the layout asks for, `ZeichenAnStelle` the byte under a click and `StelleVonZeichen`
@@ -524,6 +525,19 @@ These are fields of the style, so a call without them looks as before:
 `ui/Hinweiskasten(/Info; »New here?«; »Take the tour.«; &visible)` has a cross that sets `visible` to `unwahr`; from then on
 the call draws nothing. The runnable example `d/beispiel_wieland_grundkomponenten.sss` uses most of these without a window.
 
+### For every component
+
+```sss
+mit ui/Sperrbereich({ /gesperrt = ¬logged_in }) { ui/Knopf(»Send«). }   ## disables everything inside
+mit ui/Auslösebereich(/BeimDrücken) { ui/Knopf(»Fire«). }               ## acts on press, not on release
+ui/Text(»1.024,50«; { /ziffern = /GleichBreit }).                       ## digits of equal width
+```
+
+- **`Sperrbereich`** greys out its block, takes no mouse, keys or `Tab`, and is announced as disabled. Scrolling still works.
+- **`SetzeAuslösung(/BeimDrücken)`** switches the whole program. Anything that can be dragged still waits for the release.
+- **Fading edges:** `/leiste = /Auslaufend` (with a scroll bar) or `/NurAuslaufend` (without) in the `Kastenstil` of a
+  `Blätterbereich` fade the content wherever there is more to scroll to.
+
 ## Extended inputs and pickers
 
 Seventeen more components follow the same pattern: a pointer to your value goes in, `wahr` comes out when the user
@@ -539,12 +553,12 @@ changed it in this frame, the label is the id, and everything works with the key
 | `Kombifeld` | `*Textwirt` | A text field with a list of matching `optionen` while you type; the text stays free |
 | `Mehrfachauswahl` | `[]Bool` | A select with a check per row; the list stays open while you choose. Optional search and chips |
 | `Datumswähler` | `*Datum` | A calendar menu: month arrows, weeks from Monday, `heute` outlined, `klein` and `groß` lock days, months and years. A click on the title shows the months of the year, a second one twelve years to pick from. Arrows, `BildAuf`, `BildAb` (with `Umschalt`: a year), `Strg+Hoch`/`Runter` (level) and `Eingabe` on the keyboard |
-| `Zeitraumwähler` | two `*Datum` | The first click sets the start, the second the end (swapped if earlier), with a preview up to the pointer; the same calendar, with months and years |
-| `Zeitwähler` | `*Uhrzeit` | A grid of hours and minutes (`minuten_schritt`); closed, `Hoch` and `Runter` change the minutes |
+| `Zeitraumwähler` | two `*Datum` | The first click sets the start, the second the end (swapped if earlier), with a preview up to the pointer; the same calendar, with months and years. `/vorgaben = ui/ÜblicheZeiträume(today)` lists ready-made ranges beside it, or pass your own `Zeitraumvorgabe`s |
+| `Zeitwähler` | `*Uhrzeit` | A grid of hours and minutes (`minuten_schritt`); closed, `Hoch` and `Runter` change the minutes. `zwölf_stunden` shows a 12-hour clock with AM and PM |
 | `Farbwähler` | `*Farbe` | A field of saturation and brightness, a hue band, eight swatches and `#RRGGBB`; it keeps the hue of a gray and the alpha |
-| `Emojiwähler` | `*Textwirt` | A grid of emojis in five categories. Shown in the embedded monochrome emoji font; others need your own font via `FügeErsatzschriftHinzu` |
-| `Drehregler` | `*D32` | A knob: drag (with `Umschalt` finer), wheel, arrows, double click for the default |
-| `Fader` | `*D32` | A vertical slider with a handle |
+| `Emojiwähler` | `*Textwirt` | A scrolling grid of 240 emojis in five categories, plus the recently used ones, with a choice of skin tones. Pass `zuletzt` (a `*Textwirt`) and `hautton` (a `*N32`) to keep both in your program. The tone is stored in the text, but the embedded font cannot show it. Shown in the embedded monochrome emoji font; others need your own font via `FügeErsatzschriftHinzu` |
+| `Drehregler` | `*D32` | A knob: drag (with `Umschalt` finer), wheel, arrows, double click for the default. `ab_mitte` fills from the centre (balance), `logarithmisch` suits frequencies |
+| `Fader` | `*D32` | A slider with a handle, vertical or `waagerecht`. `marken` labels the track, `pegel` draws a live level per channel beside it |
 | `Bewertung` | `*D32` | Stars with a preview on hover, `halbe`, `schreibgeschützt`; the same star again clears it |
 | `Kürzelrekorder` | `*Tastenkürzel` | Records the next key combination; `Escape` cancels, `Rücktaste` clears |
 | `Ablagefläche` | none | A drop zone. The host reports files with `Wieland/Ablegen`; the paths live for one frame (`AbgelegtePfade`). `WielandAnwendung` does this for files dropped on its window; on Windows the zone only reacts when the files are dropped, on X11 and in the browser also while they hover |
@@ -610,7 +624,7 @@ wahl | G32 = ui/Befehlspalette(»commands«; &palette; befehle).
 | `Menüleiste` / `l/Menü(titel)` | File, Edit, View | A press opens a menu; while one is open, hovering another title switches. `F10` puts the keyboard on the bar; `Links` and `Rechts` move, also inside an open menu. `Alt` and a letter open a menu: the first letter A to Z of its title that no title before it has. It is underlined while `Alt` is held. Not modal |
 | Menu entries | `m/Eintrag`, `m/Untermenü`, `m/Trenner`, `m/Abschnitt` | `MenüeintragStil`: `symbol`, `kürzel` (see below), `angehakt`, `gefahr`, `deaktiviert`. `Hoch`, `Runter`, `Pos1` and `Ende` skip disabled entries; `Eingabe` or `Leertaste` choose; typing jumps to the next entry that starts that way; the menu takes the focus and gives it back when it closes |
 | `m/Untermenü(text)` | A menu beside its entry | Opens when the pointer rests on the entry, on a click, and with `Rechts` or `Eingabe`; `Links` and `Escape` close only this level. It stays open while the pointer crosses other entries on its way there. Choosing an entry closes all levels |
-| `Befehlspalette` | A search over your `[]Befehl` | Modal, at the top centre. Fuzzy search (`Text/UnscharfeWertung`) ranks the hits; with an empty search the commands stand under their `gruppe`. Returns the chosen index or -1 and closes. You bind the shortcut that opens it; the `kürzel` of a command picks that command while the palette is closed |
+| `Befehlspalette` | A search over your `[]Befehl` | Modal, at the top centre. Fuzzy search (`Text/UnscharfeWertung`) ranks the hits; with an empty search the commands stand under their `gruppe`. Returns the chosen index or -1 and closes. You bind the shortcut that opens it; the `kürzel` of a command picks that command while the palette is closed. `ui/Befehlspalettentext(»commands«)` reads the text typed so far, for commands you create on the fly |
 | `Aufklappfenster(anker; &offen)` | A popover at a control | Not modal; `Escape` and a press outside it and outside the anchor close it. `AufklappStil`: `breite`, `platz`, `innenabstand`, `abstand` |
 | `Schublade` | A sheet that slides in from a `Seite` | Modal with a veil; `Escape`, the veil and the cross close it, and the focus goes back. The block runs while it is visible, also while it slides out. Content scrolls |
 | `Seitenleiste` | Sidebar navigation | One highlight glides to the selected entry; you keep the selection (`/gewählt`). `schmal` shows the symbols only, with the name as a tooltip |
@@ -748,7 +762,7 @@ hex_erg | HexErgebnis = ui/HexAnsicht(»hex«; bytes; /Etwas(&sel); { /bearbeitb
 | `Codeblock` | Syntax-highlighted code box | Uses standalone `std/syntax.sss` (`SyntaxZerlegen`) + OKLCH `SyntaxFarben` for SSS, C/C++, JS/TS, Python, Rust, Go, Shell, SQL, JSON, HTML/XML and plain text; header with language badge and copy button (check feedback), line numbers, line highlight range and optional scrolling (`max_höhe`) |
 | `Codeeditor` | Multi-line highlighted code editor | Built on `TextfeldZustand` primitives and the shared tokenizer; virtualized monospace grid, `Tab`/`Umschalt+Tab` indent via `TabFangen` (`Escape` releases Tab for focus), auto-indent after `{`/`[`/`(` or `:`, bracket matching, inline find (`Strg+F`, `F3`) and go-to-line (`Strg+G`), custom `Textmarke` highlights, `CodeeditorGeheZu`/`CodeeditorWähle`/`CodeeditorSuche` |
 | `DiffAnsicht` | Side-by-side or unified diff viewer | Uses standalone `std/diff.sss` (`DiffBerechnen` Myers O(ND) with step budget & `DiffWörter` word-level spans); cached until texts change, collapses unchanged stretches into clickable fold rows, auto-switches to unified below 560 pt, hunk navigation (`DiffGeheZu`, `N`/`P`/`F7`) |
-| `MarkdownAnsicht` | Native CommonMark/GFM renderer | Headings `#`..`######`, paragraphs with **bold**, *italic* (sheared glyphs), ~~strikethrough~~, `inline code`, clickable `[links](url)` and bare URLs (`geklickter_link`), blockquotes, bullet/numbered/task lists, horizontal rules, GFM tables and fenced code blocks via `Codeblock` |
+| `MarkdownAnsicht` | Native CommonMark/GFM renderer | Headings `#`..`######`, paragraphs with **bold**, *italic* (sheared glyphs), ~~strikethrough~~, `inline code`, clickable `[links](url)` and bare URLs (`geklickter_link`), blockquotes, bullet/numbered/task lists, horizontal rules, GFM tables and fenced code blocks via `Codeblock`. With `/abhakbar = wahr` tasks can be ticked: `md_erg/HakeAb(&text)` writes the change into your `Textwirt` |
 | `JsonAnsicht` | Collapsible JSON tree viewer | Frame-arena RFC 8259 parser preserving key order; fold/unfold containers, row selection returning path (`items[1].id`) and decoded value, error line and column on invalid JSON |
 | `TerminalAnsicht` | ANSI terminal with command input | Backed by `TerminalPuffer` (ring buffer, `Schreibe`, `SchreibeZeile`, `SchreibeSgr`): 16/256/24-bit RGB SGR colors, `\r`/`\t`/`\b`, block glyphs `U+2580..U+2593`, selection copy (`Strg+C`), interrupt (`Strg+C` without selection), clear (`Strg+L`) and command history |
 | `ProtokollKonsole` | Filterable log console | Backed by `ProtokollPuffer` (ring buffer, 5 `ProtokollStufe` levels with counts); toolbar with level toggles, search filter, follow mode, copy and clear, incremental filter index, virtualized rows and keyboard/mouse selection |
@@ -840,11 +854,11 @@ coordinates. The view is a `KnotenAnsicht` (`x`, `y`, `reinblende`), the same ty
 
 | Component | What it is | Notes |
 |---|---|---|
-| `Flammendiagramm` | Flame graph | Wheel zooms at the pointer, drag pans, `Umschalt`+drag measures; arrows walk to neighbours, parents and children |
-| `Spurenansicht` | Trace viewer | The same per track, with markers and arrows between spans |
+| `Flammendiagramm` | Flame graph | Wheel zooms at the pointer, drag pans, `Umschalt`+drag measures; arrows walk to neighbours, parents and children. `uhrzeit_ab` (the Unix time of time 0) puts clock times on the ruler, local or `weltzeit` (UTC); `erg/zeit` is the time under the pointer |
+| `Spurenansicht` | Trace viewer | The same per track, with markers and arrows between spans. `namen_breite` sets the width of the name column |
 | `Netzwasserfall` | Network waterfall | Six phases per `Netzanfrage`; failures in red, totals below |
 | `Commitgraph` | Commit history | Lanes from `elter` and `zweiter_elter`, badges for branches and tags, virtual rows |
-| `Abhängigkeitsgraph` | Layered graph | Layers by longest path; cycles are fine. The selection lights its neighbours |
+| `Abhängigkeitsgraph` | Layered graph | Layers by longest path; cycles are fine. The selection lights its neighbours. An edge (`Graphkante`) can have a `text`, `farbe`, `stärke` and `strich` (`/Gestrichelt`, `/Gepunktet`) |
 | `Bauablauf` | Pipeline | Stages side by side with the state of their jobs |
 | `Prüfübersicht` | Test explorer | A tree from a flat list with `tiefe`; search, filter by state, message below a failed test |
 | `Regexprüfer` | Regex tester | Matches and groups colored in the text and listed; built on `std/regex.sss` |
@@ -942,7 +956,7 @@ mit k |= ui/Karussell(»pages«; 3; &page) { für 0..3 { mit k/Folie() { … } }
 | `Karussell`, `Kartenstapel`, `Bildvergleich`, `Bildbetrachter`, `Zuschnitt`, `Kopfbildwahl` | Pictures and cards | The crop is in pixels of the picture |
 | `Wiedergabekarte`, `Reiterleiste`, `Symboldock`, `Schaltkachel` | Player card, tab bar, dock, toggle tile | The player only shows and reports |
 | `Inspektor`, `Verlaufseditor` | Property panel, gradient editor | Numbers, vectors, text, choices, colors and switches in folding groups |
-| `Pinnwand` | Pinboard | Cards to move and connect; `NeueVerbindung`, `GelöschteKarte` and others report changes |
+| `Pinnwand` | Pinboard | Cards to move and connect; `NeueVerbindung`, `GelöschteKarte` and others report changes. Lines take `strich`, `anfang` and `ende` (`/Pfeil`, `/Punkt`); with `/bearbeitbar = /Etwas(&text)` a click on the label edits it in place, reported by `GeänderteBeschriftung`. `/minikarte = wahr` adds an overview to click or drag |
 | `Titelleiste` | Title bar | The top row of a window that draws its own title bar, with window buttons; see `eigene_titelleiste` below |
 | `Pegelanzeige` | Level meter | Up to eight channels in dB with peak hold; the clip light stays on until clicked |
 | `Kalenderblatt`, `Zeitraumkalender` | Calendars in the page | The calendar of the date pickers without a field, for a range also two months side by side |

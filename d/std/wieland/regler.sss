@@ -2,7 +2,7 @@
 ##
 ## Teil von `std/wieland.sss`. Einbinden mit:  #import "std/wieland.sss".
 ##
-## `Drehregler` (Knob), `Fader` (senkrechter Schieber), `Bewertung` (Sterne), `Kürzelrekorder` (nimmt eine Tastenkombination
+## `Drehregler` (Knob), `Fader` (Schieber wie im Mischpult), `Bewertung` (Sterne), `Kürzelrekorder` (nimmt eine Tastenkombination
 ## auf) und `Ablagefläche` (Dropzone für Dateien). Wie alle Steuerelemente arbeiten sie auf einem Wert des Programms und
 ## liefern `wahr`, wenn der Benutzer ihn in diesem Einzelbild geändert hat.
 ##
@@ -10,6 +10,7 @@
 ##     ui/Drehregler(»Pegel##p«; &pegel; 0,0; 1,0; { /mit_wert = wahr; /nachkomma = 2 }).
 
 #lade "wähler.sss"
+#lade "pegel.sss"
 
 ## ---------------------------------------------------------------------------
 ## Typen
@@ -25,6 +26,10 @@ DrehreglerStil || schablone
     ##* Der Wert nach einem Doppelklick, wenn `hat_standard` gilt
     standard | D32.
     hat_standard | Bool.
+    ##* Der Bogen wächst von der Mitte nach beiden Seiten: für Balance und Anhebung
+    ab_mitte | Bool.
+    ##* Gleiche Wege vervielfachen den Wert, statt ihn zu erhöhen: für Frequenzen und Zeiten. Nur mit `klein` über 0.
+    logarithmisch | Bool.
     ##* Zeigt den Wert unter dem Regler
     mit_wert | Bool.
     nachkomma | N32.
@@ -35,7 +40,7 @@ DrehreglerStil || schablone
 ##* Der Zustand eines Drehreglers beim Ziehen
 DrehZustand || schablone
 {
-    ##* Der Wert beim Druck: das Ziehen misst von hier aus
+    ##* Die Stellung (0 bis 1) beim Druck: das Ziehen misst von hier aus
     start | D32.
     aktiv | Bool.
 }
@@ -43,7 +48,8 @@ DrehZustand || schablone
 ##* Der Regler mit Bahn, Wertbogen, Knopf und Zeiger
 DrehreglerInhalt || schablone
 {
-    anteil | D32.
+    ##* Der Bogen reicht von `basis` bis `anteil`
+    anteil, basis | D32.
     spur, füllung, knopf, knopf_rand, zeiger, ring | Farbe.
     fokus | Bool.
 }
@@ -60,7 +66,9 @@ impl Maler für DrehreglerInhalt
         länge | D32 = D32(TAU) * 0,75.
         wenn ego/fokus { zeichner/Kreis(mx; my; r + 2,5 + RING_LÜCKE + RING_BREITE; {}; RING_BREITE; ego/ring). }
         zeichner/Bogen(mx; my; r; 5,0; start; länge; ego/spur; /Rund).
-        wenn ego/anteil > 0,005 { zeichner/Bogen(mx; my; r; 5,0; start; länge * ego/anteil; ego/füllung; /Rund). }
+        von | D32 = Min(ego/basis; ego/anteil).
+        weit | D32 = Abs(ego/anteil - ego/basis).
+        wenn weit > 0,005 { zeichner/Bogen(mx; my; r; 5,0; start + länge * von; länge * weit; ego/füllung; /Rund). }
         zeichner/Kreis(mx; my; r - 8,0; ego/knopf; 1,0; ego/knopf_rand).
         w | D32 = start + länge * ego/anteil.
         zeichner/Linie(mx + Kos(w) * (r - 8,0) * 0,3; my + Sin(w) * (r - 8,0) * 0,3;
@@ -71,8 +79,18 @@ impl Maler für DrehreglerInhalt
 ##* Beschreibung eines Faders
 FaderStil || schablone
 {
-    ##* Höhe der Bahn in Punkten (0: 160)
+    ##* Länge der Bahn in Punkten (0: 160)
     höhe | D32.
+    ##* Die Bahn läuft von links nach rechts statt von unten nach oben
+    waagerecht | Bool.
+    ##* Werte, die neben der Bahn mit Strich und Zahl stehen, etwa dB-Marken
+    marken | []D32.
+    ##* Die höchsten Beträge der Abtastwerte je Kanal (1 ist 0 dB) wie bei der `Pegelanzeige`, die dann neben der Bahn
+    ##* mitläuft. Geht der Fader unter 0, gilt sein Bereich als dB auch für sie, sonst -60 bis 6.
+    pegel | []D32.
+    ##* Der Wert nach einem Doppelklick, wenn `hat_standard` gilt
+    standard | D32.
+    hat_standard | Bool.
     schritt | D32.
     mit_wert | Bool.
     nachkomma | N32.
@@ -83,32 +101,105 @@ FaderStil || schablone
 ##* Bahn, Füllung und Griff eines Faders
 FaderInhalt || schablone
 {
+    ui | *Wieland.
     anteil | D32.
+    ##* Platz vor der Bahn: senkrecht links für die Zahlen der Marken
+    links | D32.
+    marken | []D32.
+    klein, groß | D32.
+    nachkomma | N32.
+    schrift | Farbe.
+    waagerecht | Bool.
     spur, füllung, griff, griff_rand, strich, ring | Farbe.
     fokus | Bool.
+}
+
+## Vom Rand der Bahn bis zu ihrem Anfang und Ende, die halbe Länge des Griffs samt Luft
+FADER_RAND || 10,0.
+FADER_DICKE || 36,0.
+
+impl FaderInhalt
+{
+    ## Ein Rechteck um den Punkt `an` auf der Bahn (0 bis 1), `längs` lang und `quer` dick
+    Um || (*ego; r | Rechteck; an | D32; längs | D32; quer | D32) -> Rechteck
+    {
+        wenn ego/waagerecht
+        {
+            x | D32 = r/x + FADER_RAND + (r/breite - 2,0 * FADER_RAND) * an.
+            ergo { /x = x - längs * 0,5; /y = r/y + (FADER_DICKE - quer) * 0,5; /breite = längs; /höhe = quer }.
+        }
+        y | D32 = r/y + r/höhe - FADER_RAND - (r/höhe - 2,0 * FADER_RAND) * an.
+        ergo { /x = r/x + ego/links + (FADER_DICKE - quer) * 0,5; /y = y - längs * 0,5; /breite = quer; /höhe = längs }.
+    }
+
+    ## Die Strecke zwischen zwei Punkten der Bahn
+    Strecke || (*ego; r | Rechteck; von | D32; bis | D32; quer | D32) -> Rechteck
+    {
+        a | Rechteck = ego/Um(r; von; 0,0; quer).
+        b | Rechteck = ego/Um(r; bis; 0,0; quer).
+        wenn ego/waagerecht { ergo { /x = a/x; /y = a/y; /breite = b/x - a/x; /höhe = quer }. }
+        ergo { /x = a/x; /y = b/y; /breite = quer; /höhe = a/y - b/y }.
+    }
 }
 
 impl Maler für FaderInhalt
 {
     Male || (*ego; zeichner | *Zeichner; rechteck | Rechteck)
     {
-        mx | D32 = rechteck/x + rechteck/breite * 0,5.
-        y0 | D32 = rechteck/y + 10,0.
-        y1 | D32 = rechteck/y + rechteck/höhe - 10,0.
-        gy | D32 = y1 - (y1 - y0) * ego/anteil.
-        zeichner/RundRechteck({ /x = mx - 2,0; /y = y0 - 2,0; /breite = 4,0; /höhe = y1 - y0 + 4,0 }; 2,0; ego/spur).
+        spanne | D32 = ego/groß - ego/klein.
+        für w | ego/marken
+        {
+            wenn spanne <= 0,0 ∨ w < ego/klein ∨ w > ego/groß { weiter. }
+            m | Rechteck = ego/Um(rechteck; (w - ego/klein) : spanne; 1,0; 0,0).
+            text | Text = FaderZahl(ego/ui; w; ego/nachkomma).
+            wenn ego/waagerecht
+            {
+                zeichner/Rechteck({ /x = m/x; /y = rechteck/y + FADER_DICKE - 2,0; /breite = 1,0; /höhe = 5,0 }; ego/schrift).
+                SchreibeAn(ego/ui; zeichner; text; m/x + 0,5; rechteck/y + FADER_DICKE + 10,0; /Mitte; /Fließtext; 10,0; ego/schrift).
+            }
+            sonst
+            {
+                zeichner/Rechteck({ /x = rechteck/x + ego/links - 3,0; /y = m/y; /breite = 5,0; /höhe = 1,0 }; ego/schrift).
+                SchreibeAn(ego/ui; zeichner; text; rechteck/x + ego/links - 6,0; m/y + 0,5; /Rechts; /Fließtext; 10,0; ego/schrift).
+            }
+        }
+        bahn | Rechteck = ego/Strecke(rechteck; 0,0; 1,0; 4,0).
+        wenn ego/waagerecht { bahn/x -= 2,0. bahn/breite += 4,0. } sonst { bahn/y -= 2,0. bahn/höhe += 4,0. }
+        zeichner/RundRechteck(bahn; 2,0; ego/spur).
         wenn ego/anteil > 0,0
         {
-            zeichner/RundRechteck({ /x = mx - 2,0; /y = gy; /breite = 4,0; /höhe = y1 - gy + 2,0 }; 2,0; ego/füllung).
+            voll | Rechteck = ego/Strecke(rechteck; 0,0; ego/anteil; 4,0).
+            wenn ego/waagerecht { voll/x -= 2,0. voll/breite += 2,0. } sonst { voll/höhe += 2,0. }
+            zeichner/RundRechteck(voll; 2,0; ego/füllung).
         }
-        gr | Rechteck = { /x = mx - 14,0; /y = gy - 7,0; /breite = 28,0; /höhe = 14,0 }.
-        wenn ego/fokus
-        {
-            zeichner/RundRechteck({ /x = gr/x - 4,0; /y = gr/y - 4,0; /breite = 36,0; /höhe = 22,0 }; 8,0; {}; RING_BREITE; ego/ring).
-        }
-        zeichner/RundRechteck(gr; 4,0; ego/griff; 1,0; ego/griff_rand).
-        zeichner/RundRechteck({ /x = mx - 8,0; /y = gy - 0,75; /breite = 16,0; /höhe = 1,5 }; 0,75; ego/strich).
+        wenn ego/fokus { zeichner/RundRechteck(ego/Um(rechteck; ego/anteil; 22,0; 36,0); 8,0; {}; RING_BREITE; ego/ring). }
+        zeichner/RundRechteck(ego/Um(rechteck; ego/anteil; 14,0; 28,0); 4,0; ego/griff; 1,0; ego/griff_rand).
+        zeichner/RundRechteck(ego/Um(rechteck; ego/anteil; 1,5; 16,0); 0,75; ego/strich).
     }
+}
+
+## Die Zahl an einer Marke: Nachkommastellen nur, wo es welche gibt
+FaderZahl || (ui | *Wieland; w | D32; nachkomma | N32) -> Text
+{
+    wenn w == Runde(w) { ergo ZahlText(ui; D64(w); 0). }
+    ergo ZahlText(ui; D64(w); Max(nachkomma; 1)).
+}
+
+## Die Stellung eines Reglers (0 bis 1) zu einem Wert und zurück; `log`: gleiche Wege vervielfachen den Wert
+ReglerStellung || (w | D32; klein | D32; groß | D32; log | Bool) -> D32
+{
+    wenn groß <= klein { ergo 0,0. }
+    wenn log { ergo Begrenze(Log(Max(w; klein) : klein) : Log(groß : klein); 0,0; 1,0). }
+    ergo Begrenze((w - klein) : (groß - klein); 0,0; 1,0).
+}
+
+ReglerWert || (stellung | D32; klein | D32; groß | D32; log | Bool) -> D32
+{
+    p | D32 = Begrenze(stellung; 0,0; 1,0).
+    wenn p <= 0,0 { ergo klein. }
+    wenn p >= 1,0 { ergo groß. }
+    wenn log { ergo klein * Exp(p * Log(groß : klein)). }
+    ergo klein + (groß - klein) * p.
 }
 
 ##* Ein voller Stern: der Umriss des Symbols und darin fünf Vierecke, deren ungeglättete Kanten unter dem Strich liegen.
@@ -226,34 +317,43 @@ impl Wieland
         alt | D32 = Begrenze(*stand; klein; groß).
         neu | D32 = alt.
         spanne | D32 = groß - klein.
+        log | Bool = stil/logarithmisch ∧ klein > 0,0.
         wenn spanne > 0,0 ∧ aktiv
         {
             wenn i/gedrückt ∧ ¬z/aktiv
             {
                 z/aktiv = wahr.
-                z/start = alt.
+                z/start = ReglerStellung(alt; klein; groß; log).
             }
             wenn ¬i/gedrückt { z/aktiv = unwahr. }
             wenn z/aktiv ∧ i/ziehen
             {
                 fein | D32 = 1,0.
                 wenn ego/eingabe/umschalt { fein = 0,1. }
-                neu = z/start + spanne * ((i/zieh_dx - i/zieh_dy) : 200,0) * fein.
+                neu = ReglerWert(z/start + ((i/zieh_dx - i/zieh_dy) : 200,0) * fein; klein; groß; log).
             }
             wenn i/schwebt
             {
                 *; rad |= ego/NimmRad(id).
-                neu = neu + spanne * 0,02 * rad.
+                wenn rad != 0,0 { neu = ReglerWert(ReglerStellung(neu; klein; groß; log) + 0,02 * rad; klein; groß; log). }
             }
             wenn i/doppelt ∧ stil/hat_standard { neu = stil/standard. }
             wenn i/fokussiert
             {
-                s | D32 = stil/schritt.
-                wenn s <= 0,0 { s = spanne : 50,0. }
-                wenn ego/NimmTaste(/Links) { neu = neu - s. }
-                wenn ego/NimmTaste(/Runter) { neu = neu - s. }
-                wenn ego/NimmTaste(/Rechts) { neu = neu + s. }
-                wenn ego/NimmTaste(/Hoch) { neu = neu + s. }
+                weg | D32 = 0,0.
+                wenn ego/NimmTaste(/Links) { weg -= 1,0. }
+                wenn ego/NimmTaste(/Runter) { weg -= 1,0. }
+                wenn ego/NimmTaste(/Rechts) { weg += 1,0. }
+                wenn ego/NimmTaste(/Hoch) { weg += 1,0. }
+                ## auf logarithmischer Bahn wäre ein fester Schritt unten riesig und oben unmerklich
+                wenn stil/schritt > 0,0 ∧ ¬log { neu = neu + weg * stil/schritt. }
+                sonst wenn weg != 0,0
+                {
+                    davor | D32 = neu.
+                    neu = ReglerWert(ReglerStellung(neu; klein; groß; log) + weg * 0,02; klein; groß; log).
+                    ## mindestens ein Schritt, sonst rastete der Wert wieder auf den alten ein
+                    wenn stil/schritt > 0,0 ∧ Abs(neu - davor) < stil/schritt { neu = davor + weg * stil/schritt. }
+                }
                 wenn ego/NimmTaste(/Pos1) { neu = klein. }
                 wenn ego/NimmTaste(/Ende) { neu = groß. }
             }
@@ -265,8 +365,9 @@ impl Wieland
             wenn stil/schritt > 0,0 { neu = klein + Runde((neu - klein) : stil/schritt) * stil/schritt. }
             neu = Begrenze(neu; klein; groß).
         }
-        anteil | D32 = 0,0.
-        wenn spanne > 0,0 { anteil = (neu - klein) : spanne. }
+        anteil | D32 = ReglerStellung(neu; klein; groß; log).
+        basis | D32 = 0,0.
+        wenn stil/ab_mitte { basis = 0,5. }
         spur | Farbe = ego/Farbe(/SteuerBahn).
         füllung | Farbe = ego/Farbe(/SteuerAktiv).
         knopf | Farbe = ego/Farbe(/SteuerKnopf).
@@ -278,7 +379,7 @@ impl Wieland
             knopf = MitAlpha(knopf; 0,5).
         }
         inhalt | *DrehreglerInhalt = Bilddaten(ego; DrehreglerInhalt; {
-            /anteil = anteil; /spur = spur; /füllung = füllung; /knopf = knopf; /knopf_rand = ego/Farbe(/RahmenLeise);
+            /anteil = anteil; /basis = basis; /spur = spur; /füllung = füllung; /knopf = knopf; /knopf_rand = ego/Farbe(/RahmenLeise);
             /zeiger = Lesbar(ego/Farbe(/Vordergrund); ego/Farbe(/SteuerKnopf); 7,0); /ring = ego/Farbe(/Fokusring); /fokus = i/fokus_sichtbar
         }).
         maler | *dyn Maler = inhalt.
@@ -310,7 +411,9 @@ impl Wieland
     ## Fader
     ## -----------------------------------------------------------------------
 
-    ##* Ein Fader: senkrechter Schieber von `klein` (unten) bis `groß` (oben) mit einem Griff wie im Mischpult. Ziehen mit
+    ##* Ein Fader: Schieber von `klein` (unten, bei `waagerecht` links) bis `groß` mit einem Griff wie im Mischpult, auf
+    ##* Wunsch mit `marken` und einem mitlaufenden `pegel` daneben. Er läuft auch in rechtsläufigen Sprachen von links nach
+    ##* rechts, wie an den Geräten. Ziehen mit
     ##* der Maus, Hoch und Runter (ein Zwanzigstel oder ein Schritt), Bild auf und ab (ein Zehntel), Pos1 und Ende, das
     ##* Mausrad. `wahr`, wenn sich der Wert geändert hat.
     Fader || (*ego; beschriftung | Text; stand | *D32; klein | D32; groß | D32; stil | FaderStil = {}) -> Bool
@@ -334,8 +437,14 @@ impl Wieland
                 {
                     /Etwas(r) =>
                     {
-                        bahn | D32 = r/höhe - 20,0.
-                        wenn bahn > 0,0 { neu = klein + spanne * (1,0 - Begrenze((ego/MausY() - r/y - 10,0) : bahn; 0,0; 1,0)). }
+                        bahn | D32 = r/höhe - 2,0 * FADER_RAND.
+                        weg | D32 = r/y + r/höhe - FADER_RAND - ego/MausY().
+                        wenn stil/waagerecht
+                        {
+                            bahn = r/breite - 2,0 * FADER_RAND.
+                            weg = ego/MausX() - r/x - FADER_RAND.
+                        }
+                        wenn bahn > 0,0 { neu = klein + spanne * Begrenze(weg : bahn; 0,0; 1,0). }
                     }
                     /Nichts => {}
                 }
@@ -345,6 +454,7 @@ impl Wieland
                 *; rad |= ego/NimmRad(id).
                 neu = neu + spanne * 0,02 * rad.
             }
+            wenn i/doppelt ∧ stil/hat_standard { neu = stil/standard. }
             wenn i/fokussiert
             {
                 s | D32 = stil/schritt.
@@ -377,8 +487,24 @@ impl Wieland
             füllung = MitAlpha(füllung; 0,5).
             griff = MitAlpha(griff; 0,5).
         }
+        links | D32 = 0,0.
+        breite | D32 = FADER_DICKE.
+        höhe | D32 = h.
+        wenn stil/marken/länge > 0 ∧ ¬stil/waagerecht
+        {
+            für w | stil/marken { links = Max(links; TextBreite(ego; FaderZahl(ego; w; stil/nachkomma); /Fließtext; 10,0)). }
+            links = Boden(links + 9,0).
+            breite += links.
+        }
+        wenn stil/waagerecht
+        {
+            breite = h.
+            höhe = FADER_DICKE.
+            wenn stil/marken/länge > 0 { höhe += 18,0. }
+        }
         inhalt | *FaderInhalt = Bilddaten(ego; FaderInhalt; {
-            /anteil = anteil; /spur = spur; /füllung = füllung; /griff = griff; /griff_rand = ego/Farbe(/RahmenStark);
+            /ui = ego; /links = links; /marken = KopiereFeld(ego; stil/marken); /klein = klein; /groß = groß; /nachkomma = stil/nachkomma;
+            /schrift = ego/Farbe(/TextGedämpft); /waagerecht = stil/waagerecht; /anteil = anteil; /spur = spur; /füllung = füllung; /griff = griff; /griff_rand = ego/Farbe(/RahmenStark);
             /strich = ego/Farbe(/TextGedämpft); /ring = ego/Farbe(/Fokusring); /fokus = i/fokus_sichtbar
         }).
         maler | *dyn Maler = inhalt.
@@ -386,10 +512,42 @@ impl Wieland
         {
             ego/MeldeZugang(id; /Schieberegler; beschriftung).
             ego/MeldeZahl(id; { /ist = D64(neu); /klein = D64(klein); /groß = D64(groß); /schritt = D64(stil/schritt) }).
-            ego/Blatt({
-                /breite = /Punkt(36,0); /höhe = /Punkt(h); /kennung = id; /interaktiv = aktiv; /fokussierbar = aktiv;
+            blatt | Kastenstil = {
+                /breite = /Punkt(breite); /höhe = /Punkt(höhe); /kennung = id; /interaktiv = aktiv; /fokussierbar = aktiv;
                 /maler = /Etwas(maler)
-            }).
+            }.
+            wenn stil/pegel/länge == 0 { ego/Blatt(blatt). }
+            sonst
+            {
+                pk | D32 = klein.
+                pg | D32 = groß.
+                wenn klein >= 0,0 ∨ spanne <= 0,0 { pk = -60,0. pg = 6,0. }
+                pz | *PegelZustand = Zustand(ego; PegelZustand; ego/KennungAus(id; »pegel«)).
+                PegelFolge(ego; pz; stil/pegel; pk; pg; 1,5; 20,0).
+                n | N64 = Min(stil/pegel/länge; N64(PEGEL_KANÄLE)).
+                quer | D32 = D32(n) * 8,0 - 2,0.
+                balken | *dyn Maler = Bilddaten(ego; PegelInhalt; {
+                    /ui = ego; /kanäle = pz/kanäle; /anzahl = n; /klein = pk; /groß = pg; /dicke = 6,0; /waagerecht = stil/waagerecht;
+                    /bahn = ego/Farbe(/SteuerBahn); /zonen = { ego/Farbe(/Erfolg); ego/Farbe(/Warnung); ego/Farbe(/Gefahr) }
+                }).
+                ## die Balken enden, wo die Bahn endet, damit gleiche Werte auf gleicher Höhe stehen
+                wenn stil/waagerecht
+                {
+                    mit ego/Spalte({ /abstand = 2,0 })
+                    {
+                        ego/Blatt({ /breite = /Punkt(breite - 2,0 * FADER_RAND); /höhe = /Punkt(quer); /außen = { /anfang = FADER_RAND; /ende = FADER_RAND }; /maler = /Etwas(balken) }).
+                        ego/Blatt(blatt).
+                    }
+                }
+                sonst
+                {
+                    mit ego/Zeile({ /abstand = 2,0; /richtung = /Lnr })
+                    {
+                        ego/Blatt(blatt).
+                        ego/Blatt({ /breite = /Punkt(quer); /höhe = /Punkt(h - 2,0 * FADER_RAND); /außen = { /oben = FADER_RAND; /unten = FADER_RAND }; /maler = /Etwas(balken) }).
+                    }
+                }
+            }
             wenn stil/mit_wert
             {
                 text | Text = ZahlText(ego; D64(neu); stil/nachkomma).
@@ -659,7 +817,7 @@ impl Wieland
             /Etwas(r) =>
             {
                 wenn aktiv ∧ ego/ablage_über ∧ r/Enthält(ego/ablage_über_x; ego/ablage_über_y) { darüber = wahr. }
-                wenn aktiv ∧ ego/ablage_da ∧ r/Enthält(ego/ablage_x; ego/ablage_y) { erg/abgelegt = wahr. }
+                wenn aktiv ∧ ¬ego/IstGesperrt() ∧ ego/ablage_da ∧ r/Enthält(ego/ablage_x; ego/ablage_y) { erg/abgelegt = wahr. }
             }
             /Nichts => {}
         }

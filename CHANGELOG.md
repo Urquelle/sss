@@ -29,6 +29,23 @@ Das Format orientiert sich an [Keep a Changelog](https://keepachangelog.com/de/1
   - **Materialien von Windows 11:** `f/SetzeMaterial(/Mica)`, `/MicaRegister` oder `/Acryl`, in Wieland `Anwendungsstil/material`. Nur mit D3D12.
   - **Satzzeichen als Tasten:** `Taste` kennt `/Komma`, `/Punkt`, `/Minus`, `/Plus`, `/KlammerAuf`, `/Ü`, `/Eszett` und weitere, auf jedem System nach der Belegung. Kürzel wie Strg+, lassen sich damit belegen, aufnehmen und anzeigen.
   - **X11:** `Maximieren`, `Minimieren`, `Wiederherstellen` und `IstMaximiert` wirken jetzt auch dort.
+- **Wieland: Fachkomponenten (`sss-ntkx.4`):** Bestehende Aufrufe bleiben, wie sie sind. Beispiel `d/beispiel_wieland_fachkomponenten.sss`.
+  - **Bereiche sperren:** `mit ui/Sperrbereich({ /gesperrt = … }) { … }` sperrt alles darin auf einmal: blass, ohne Maus, Tasten und Tab.
+  - **Auslösen beim Drücken:** `ui/SetzeAuslösung(/BeimDrücken)` für alles, `mit ui/Auslösebereich(/BeimDrücken)` für einen Teil. Was sich ziehen lässt, wartet weiter auf das Loslassen.
+  - **Auslaufende Ränder:** `Kastenstil/leiste` kennt `/Auslaufend` und `/NurAuslaufend`. Der Inhalt läuft dort weich aus, wo es weitergeht.
+  - **Gleich breite Ziffern:** `Textstil/ziffern = /GleichBreit`, damit Zahlen untereinander stehen und beim Zählen nicht springen.
+  - **Drehregler:** `ab_mitte` (Balance, Verstimmung) und `logarithmisch` (Frequenzen).
+  - **Fader:** `waagerecht`, `marken` neben der Bahn und `pegel` je Kanal, der mitläuft.
+  - **Zeitraumwähler:** `DatumStil/vorgaben` zeigt fertige Zeiträume; `ui/ÜblicheZeiträume(heute)` liefert Heute, Gestern, Letzte 7 Tage und weitere.
+  - **Zeitwähler:** `ZeitStil/zwölf_stunden` mit AM und PM.
+  - **Emojiwähler:** 240 statt 120 Emojis, dazu eine Kategorie für die zuletzt benutzten und Hauttöne. Mit `EmojiStil/zuletzt` und `hautton` hält das Programm beides selbst. Die eingebettete Schrift ist einfarbig: Der Hautton steht im Text, zu sehen ist er in Wieland nicht.
+  - **Pinnwand:** Linien sind auch gestrichelt oder gepunktet (`strich`), mit Pfeil oder Punkt an jedem Ende (`anfang`, `ende`). Mit `bearbeitbar` ändert man ihren Text mit einem Klick darauf. `/minikarte = wahr` zeigt eine Übersicht zum Fahren.
+  - **Abhängigkeitsgraph:** `Graphkante` hat `text`, `farbe`, `stärke` und `strich`.
+  - **Flammendiagramm und Spurenansicht:** Mit `uhrzeit_ab` zeigt das Lineal Uhrzeiten statt Dauern. `erg/zeit` ist die Zeit unter dem Zeiger, `namen_breite` die Breite der Namensspalte.
+  - **Markdown-Ansicht:** Mit `/abhakbar = wahr` lassen sich Aufgaben anklicken; `erg/HakeAb(&text)` trägt es in den Text ein.
+  - **Befehlspalette:** `ui/Befehlspalettentext(…)` liest, was im Suchfeld steht, für Befehle, die erst beim Tippen entstehen.
+  - **Leinwand:** `stift/Linienzug(…; /Gestrichelt)` und `/Gepunktet`.
+  - **Weniger Speicher:** Die eingebetteten Schriften werden nicht mehr kopiert, das spart jedem Wieland-Programm rund 330 KB. Für eigene Schriften aus `#einbetten`: `Schrift/Lese(daten; wirt; /Leihen)`, ebenso als letztes Argument von `SetzeSchriftRolle` und `FügeErsatzschriftHinzu`.
 
 ### Geändert
 - **Umlaute und Satzzeichen sind nicht mehr `/Unbekannt` (`sss-ntkx.3`):** `TasteGedrückt` nennt sie beim Namen. Wer `/Unbekannt` als »Umlaut« deutete, muss das anpassen.

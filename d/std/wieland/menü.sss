@@ -1106,6 +1106,27 @@ impl MenüleistenRahmen
 
 impl Wieland
 {
+    ## Der Zustand der Palette `beschriftung`, beim ersten Mal angelegt
+    PalettenZustand || (*ego; id | Kennung) -> *BefehlspalettenZustand
+    {
+        z; neu |= ZustandNeu(ego; BefehlspalettenZustand; ego/KennungAus(id; »palette«); /Etwas(BefehlspaletteFreigeben)).
+        wenn neu { z/suche = Textwirt/Neu(ego/Wirt()). }
+        ergo z.
+    }
+
+    ##* Was im Suchfeld der Befehlspalette `beschriftung` steht, leer bei geschlossener Palette: für Befehle, die erst beim
+    ##* Tippen entstehen (Dateien, Treffer eines Dienstes). Im selben Kennungsbereich aufrufen wie die Palette; davor ist es
+    ##* der Stand des vorigen Einzelbilds. Der Text lebt ein Einzelbild.
+    ##*
+    ##*     befehle |= SucheDateien(ui/Befehlspalettentext(»befehle«)).
+    ##*     wahl |= ui/Befehlspalette(»befehle«; &offen; befehle).
+    Befehlspalettentext || (*ego; beschriftung | Text) -> Text
+    {
+        z | *BefehlspalettenZustand = ego/PalettenZustand(ego/Kennung(beschriftung)).
+        wenn ¬z/war_offen { ergo »«. }
+        ergo ego/KopiereText(z/suche/AlsText()).
+    }
+
     ##* Ein Suchfeld über den Befehlen des Programms, solange `offen` wahr ist: oben in der Mitte, modal, mit Schleier.
     ##* Die Suche ist unscharf (`Text/UnscharfeWertung`) und ordnet die Treffer nach Güte (bei gleicher Güte in der Reihenfolge
     ##* von `befehle`); bei leerer Suche stehen die Befehle unter den Überschriften ihrer Gruppen. Hoch und Runter bewegen
@@ -1117,8 +1138,7 @@ impl Wieland
         zh | D32 = ego/Maße()/Zeilenhöhe(GRUPPE_HÖHE).
         t | *Farbtafel = ego/Maße().
         id | Kennung = ego/Kennung(beschriftung).
-        z; z_neu |= ZustandNeu(ego; BefehlspalettenZustand; ego/KennungAus(id; »palette«); /Etwas(BefehlspaletteFreigeben)).
-        wenn z_neu { z/suche = Textwirt/Neu(ego/Wirt()). }
+        z | *BefehlspalettenZustand = ego/PalettenZustand(id).
         ziel_a | D32 = 0,0.
         wenn *offen { ziel_a = 1,0. }
         a | D32 = Annäherung(ego; ego/KennungAus(id; »alpha«); ziel_a; DAUER_ÖFFNEN).

@@ -517,7 +517,7 @@ impl Wieland
     {
         t | *Farbtafel = ego/Maße().
         id | Kennung = ego/Kennung(beschriftung).
-        i | Interaktion = ego/Bediene(id).
+        i | Interaktion = ego/Bediene(id; { /ziehbar = wahr }).
         z | *Betrachterzustand = Zustand(ego; Betrachterzustand; ego/KennungAus(id; »betrachter«)).
         davor | Bildstand = *stand.
         fläche | Rechteck = { /breite = 480,0; /höhe = 360,0 }.
@@ -672,7 +672,7 @@ impl Wieland
     {
         t | *Farbtafel = ego/Maße().
         id | Kennung = ego/Kennung(beschriftung).
-        i | Interaktion = ego/Bediene(id).
+        i | Interaktion = ego/Bediene(id; { /ziehbar = wahr }).
         z | *Zuschnittzustand = Zustand(ego; Zuschnittzustand; ego/KennungAus(id; »zuschnitt«)).
         davor | Rechteck = *schnitt.
         verhältnis | D32 = stil/verhältnis.
@@ -802,7 +802,7 @@ impl Wieland
             /Etwas(r) =>
             {
                 darüber = ego/ablage_über ∧ r/Enthält(ego/ablage_über_x; ego/ablage_über_y).
-                erg/abgelegt = ego/ablage_da ∧ r/Enthält(ego/ablage_x; ego/ablage_y).
+                erg/abgelegt = ego/ablage_da ∧ ¬ego/IstGesperrt() ∧ r/Enthält(ego/ablage_x; ego/ablage_y).
             }
             /Nichts => {}
         }

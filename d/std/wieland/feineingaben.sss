@@ -293,7 +293,7 @@ impl Wieland
         letzter | D32 = Max(Boden((groß - klein) : schritt + 0,001); 0,0).
         ziel | D32 = Begrenze((*stand - klein) : schritt; 0,0; letzter).
         wenn ¬z/bereit { z/lage = Feder/Sanft(ziel). z/bereit = wahr. }
-        i | Interaktion = ego/Bediene(id; { /deaktiviert = stil/deaktiviert }).
+        i | Interaktion = ego/Bediene(id; { /deaktiviert = stil/deaktiviert; /ziehbar = wahr }).
         richtung | D32 = -1,0.
         wenn ego/IstRnl() { richtung = 1,0. }
         neu | D32 = ziel.
@@ -526,7 +526,7 @@ impl Wieland
         zeile | D32 = t/Zeilenhöhe(32,0).
         ist | G32 = Begrenze(*stand; 0; Max(n - 1; 0)).
         wenn ¬z/bereit { z/lage = Feder/Sanft(D32(ist)). z/bereit = wahr. }
-        i | Interaktion = ego/Bediene(id; { /deaktiviert = stil/deaktiviert ∨ n == 0 }).
+        i | Interaktion = ego/Bediene(id; { /deaktiviert = stil/deaktiviert ∨ n == 0; /ziehbar = wahr }).
         neu | G32 = ist.
         wenn i/ziehen
         {
@@ -893,7 +893,7 @@ impl Wieland
         wenn schritt <= 0,0 { schritt = (groß - klein) : 100,0. }
         breite | Maß = stil/breite.
         wenn MaßArt(breite) == 0 { breite = /Füllen. }
-        i | Interaktion = ego/Bediene(id; { /deaktiviert = stil/deaktiviert ∨ z/offen }).
+        i | Interaktion = ego/Bediene(id; { /deaktiviert = stil/deaktiviert ∨ z/offen; /ziehbar = wahr }).
         neu | D64 = *stand.
         gerade | Bool = unwahr.
         wenn i/ziehen

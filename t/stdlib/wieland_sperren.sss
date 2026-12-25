@@ -1,0 +1,221 @@
+## Prüfprogramm (t/stdlib_prüfungen.c): std/wieland, gesperrte Bereiche, Auslösen beim Drücken, auslaufende Ränder und gleich
+## breite Ziffern (sss-ntkx.4). Ohne Fenster.
+
+#import "std/wieland.sss".
+#import "std/grafik/software.sss".
+#import "std/prüf.sss".
+#import "std/fenster.sss".
+#import "std/mathe/rechteck.sss".
+#import "std/text.sss".
+#import "std/kern.sss".
+#import "std/mathe.sss".
+#import "std/grafik/bild.sss".
+
+Werte || schablone
+{
+    gesperrt | Bool.
+    klicks, außen | N32.
+    haken | Bool.
+    zahl | D32.
+    name | Textwirt.
+}
+
+Fläche || (ui | *Wieland; id | Kennung) -> Rechteck
+{
+    weiche ui/Vorbild(id)
+    {
+        /Etwas(r) => { ergo r. }
+        /Nichts => { ergo {}. }
+    }
+    unerreichbar.
+}
+
+Zeichne || (ui | *Wieland; w | *Werte)
+{
+    mit ui/Einzelbild(400,0; 300,0; 1,0; 0,016)
+    {
+        mit ui/Spalte({ /breite = /Punkt(400,0); /abstand = 8,0 })
+        {
+            mit ui/Sperrbereich({ /gesperrt = w/gesperrt })
+            {
+                wenn ui/Knopf(»Senden«) { w/klicks += 1. }
+                ui/Kontrollkästchen(»Haken«; &w/haken).
+                ui/Textfeld(»Name«; &w/name).
+                ui/Schieberegler(»Zahl«; &w/zahl; 0,0; 10,0).
+                mit ui/Sperrbereich({ /gesperrt = unwahr }) { wenn ui/Knopf(»Innen«) { w/klicks += 1. } }
+            }
+            wenn ui/Knopf(»Außen«) { w/außen += 1. }
+        }
+    }
+}
+
+Maus || (ui | *Wieland; w | *Werte; stellung | Tastenstellung; name | Text)
+{
+    r | Rechteck = Fläche(ui; ui/Kennung(name)).
+    ui/MausBewegt(r/x + r/breite * 0,5; r/y + r/höhe * 0,5).
+    ui/MausTaste(/Links; stellung; r/x + r/breite * 0,5; r/y + r/höhe * 0,5).
+    Zeichne(ui; w).
+}
+
+Klick || (ui | *Wieland; w | *Werte; name | Text)
+{
+    Maus(ui; w; /Gedrückt; name).
+    Maus(ui; w; /Losgelassen; name).
+}
+
+##* Die kleinste Deckkraft und die Zahl der Ecken des Bilds
+Deckkraft || (ui | *Wieland; r | Rechteck) -> N8
+{
+    erg | N8 = 0.
+    liste | *Zeichenliste = ui/Zeichenliste().
+    für e | liste/ecken/Sicht()
+    {
+        wenn r/Enthält(e/x; e/y) ∧ e/farbe/a > erg { erg = e/farbe/a. }
+    }
+    ergo erg.
+}
+
+Sperren || (ui | *Wieland)
+{
+    w | Werte = { /zahl = 5,0 }.
+    final w/name/Freigeben().
+    für 0..2 { Zeichne(ui; &w). }
+    Klick(ui; &w; »Senden«).
+    Klick(ui; &w; »Innen«).
+    PrüfeWahr(w/klicks == 2; »offen gehen beide Knöpfe«).
+    hell | N8 = Deckkraft(ui; Fläche(ui; ui/Kennung(»Senden«))).
+    ui/FordereFokus(ui/Kennung(»Name«)).
+    Zeichne(ui; &w).
+    PrüfeWahr(ui/HatFokus(ui/Kennung(»Name«)); »das Feld hat den Fokus«).
+
+    w/gesperrt = wahr.
+    für 0..2 { Zeichne(ui; &w). }
+    PrüfeWahr(¬ui/HatFokus(ui/Kennung(»Name«)); »die Sperre nimmt den Fokus«).
+    ui/TextEingabe(Zeichen(65)).
+    Klick(ui; &w; »Senden«).
+    Klick(ui; &w; »Innen«).
+    Klick(ui; &w; »Haken«).
+    Klick(ui; &w; »Zahl«).
+    PrüfeWahr(w/klicks == 2 ∧ ¬w/haken ∧ w/zahl == 5,0 ∧ w/name/länge == 0; »gesperrt geht nichts«).
+    ui/WünscheZahl(ui/Kennung(»Zahl«); 7,0).
+    für 0..2 { Zeichne(ui; &w). }
+    PrüfeWahr(w/zahl == 5,0; »auch kein Wunsch«).
+    PrüfeWahr(Deckkraft(ui; Fläche(ui; ui/Kennung(»Senden«))) < hell; »und blass«).
+    ui/TasteGedrückt({ /taste = /Tabulator }).
+    Zeichne(ui; &w).
+    PrüfeWahr(ui/HatFokus(ui/Kennung(»Außen«)); »Tab geht vorbei«).
+    Klick(ui; &w; »Außen«).
+    PrüfeWahr(w/außen == 1; »draußen geht alles weiter«).
+    PrüfeWahr(Deckkraft(ui; Fläche(ui; ui/Kennung(»Außen«))) >= hell; »in voller Farbe«).
+    PrüfeWahr(¬ui/IstGesperrt(); »nichts bleibt gesperrt«).
+    w/gesperrt = unwahr.
+    für 0..2 { Zeichne(ui; &w). }
+    Klick(ui; &w; »Senden«).
+    PrüfeWahr(w/klicks == 3; »danach geht es wieder«).
+}
+
+Drücken || (ui | *Wieland)
+{
+    w | Werte = { /zahl = 5,0 }.
+    final w/name/Freigeben().
+    für 0..2 { Zeichne(ui; &w). }
+    Maus(ui; &w; /Gedrückt; »Senden«).
+    PrüfeWahr(w/klicks == 0; »sonst löst erst das Loslassen aus«).
+    Maus(ui; &w; /Losgelassen; »Senden«).
+    PrüfeWahr(w/klicks == 1; »genau einmal«).
+    ui/SetzeAuslösung(/BeimDrücken).
+    Maus(ui; &w; /Gedrückt; »Senden«).
+    PrüfeWahr(w/klicks == 2; »beim Drücken«).
+    für 0..3 { Zeichne(ui; &w). }
+    Maus(ui; &w; /Losgelassen; »Senden«).
+    PrüfeWahr(w/klicks == 2; »das Loslassen zählt nicht noch einmal«).
+    Maus(ui; &w; /Gedrückt; »Haken«).
+    PrüfeWahr(w/haken; »auch das Kästchen«).
+    Maus(ui; &w; /Losgelassen; »Haken«).
+    PrüfeWahr(w/haken; »es bleibt an«).
+    ui/LöseAus(ui/Kennung(»Senden«)).
+    für 0..2 { Zeichne(ui; &w). }
+    PrüfeWahr(w/klicks == 3; »ein Hilfsmittel löst weiter aus«).
+    ui/FordereFokus(ui/Kennung(»Senden«)).
+    ui/TasteGedrückt({ /taste = /Eingabe }).
+    Zeichne(ui; &w).
+    PrüfeWahr(w/klicks == 4; »die Eingabetaste auch«).
+    ui/SetzeAuslösung(/BeimLoslassen).
+}
+
+##* Malt eine lange Liste und zählt die Ecken in der Farbe des Hintergrunds, die durchsichtig sind (die eines Verlaufs)
+Verläufe || (ui | *Wieland; leiste | Leistenart; y | D32) -> N32
+{
+    für 0..2
+    {
+        mit ui/Einzelbild(200,0; 100,0; 1,0; 0,016)
+        {
+            mit ui/Blätterbereich(ui/Kennung(»liste«); { /breite = /Punkt(200,0); /höhe = /Punkt(100,0); /leiste = leiste })
+            {
+                für i | 0..20 { ui/Text(TextFormat(ui; »Zeile {}«; i)). }
+            }
+        }
+        ui/BlätterZu(ui/Kennung(»liste«); y).
+    }
+    g | Farbe = ui/Farbe(/Hintergrund).
+    erg | N32 = 0.
+    für e | ui/Zeichenliste()/ecken/Sicht()
+    {
+        wenn e/farbe/a == 0 ∧ e/farbe/r == g/r ∧ e/farbe/g == g/g ∧ e/farbe/b == g/b { erg += 1. }
+    }
+    ergo erg.
+}
+
+Auslauf || (ui | *Wieland)
+{
+    PrüfeWahr(Verläufe(ui; /Sichtbar; 0,0) == 0; »ohne Wunsch kein Verlauf«).
+    PrüfeWahr(Verläufe(ui; /Auslaufend; 0,0) == 2; »oben am Anfang nur unten«).
+    PrüfeWahr(Verläufe(ui; /Auslaufend; 60,0) == 4; »in der Mitte beide«).
+    PrüfeWahr(Verläufe(ui; /NurAuslaufend; 100000,0) == 2; »am Ende nur oben«).
+    ui/durchsichtig = wahr.
+    PrüfeWahr(Verläufe(ui; /Auslaufend; 60,0) == 0; »über einem Material keiner«).
+    ui/durchsichtig = unwahr.
+}
+
+Ziffern || (satz | *Schriftsatz)
+{
+    normal | Textstil = { /größe = 16,0 }.
+    gleich | Textstil = { /größe = 16,0; /ziffern = /GleichBreit }.
+    eins; * |= satz/Maß(»11:11«; &normal; 1,0).
+    acht; * |= satz/Maß(»08:48«; &normal; 1,0).
+    PrüfeWahr(acht > eins + 5,0; »von Natur aus ist die 1 schmaler«).
+    a; * |= satz/Maß(»11:11«; &gleich; 1,0).
+    b; * |= satz/Maß(»08:48«; &gleich; 1,0).
+    PrüfeWahr(Abs(a - b) < 0,01 ∧ a >= acht - 1,0; »gleich breit sind beide gleich lang«).
+    ## der Cursor passt dazu
+    x; *; * |= satz/StelleVonZeichen(»11:11«; &gleich; 1,0; 0,0; 2).
+    x2; *; * |= satz/StelleVonZeichen(»08:48«; &gleich; 1,0; 0,0; 2).
+    PrüfeWahr(Abs(x - x2) < 0,01; »auch bis zur zweiten Ziffer«).
+    c; * |= satz/Maß(»11:11«; &normal; 1,0).
+    PrüfeWahr(c == eins; »der Vorrat hält beide auseinander«).
+}
+
+Lauf || (satz | *Schriftsatz; prüfung | (*Wieland))
+{
+    ui; g |= Wieland/Neu().
+    PrüfeWahr(g == /KeinFehler; »Kern«).
+    final ui/Freigeben().
+    ui/SetzeSchriften(satz).
+    ui/palette/SetzeReduzierteBewegung(wahr).
+    prüfung(&ui).
+}
+
+Ausführen || () -> G32
+{
+    einheit | Softwaregrafikeinheit = Softwaregrafikeinheit/Neu().
+    final einheit/Freigeben().
+    satz; f |= Schriftsatz/Neu(&einheit).
+    PrüfeWahr(f == /KeinFehler; »Schriften«).
+    final satz/Freigeben().
+    Lauf(&satz; Sperren).
+    Lauf(&satz; Drücken).
+    Lauf(&satz; Auslauf).
+    Ziffern(&satz).
+    #ausgabe 1618
+    ergo 0.
+}

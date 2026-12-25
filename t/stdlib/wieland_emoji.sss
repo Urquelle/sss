@@ -1,0 +1,120 @@
+## Prüfprogramm (t/stdlib_prüfungen.c): std/wieland, Emoji-Wähler mit Hauttönen und zuletzt benutzten Emojis (sss-ntkx.4).
+## Ohne Fenster.
+
+#import "std/wieland.sss".
+#import "std/grafik/software.sss".
+#import "std/prüf.sss".
+#import "std/fenster.sss".
+#import "std/kern.sss".
+#import "std/mathe.sss".
+#import "std/mathe/rechteck.sss".
+#import "std/text.sss".
+
+Werte || schablone
+{
+    emoji, eigenes, verlauf | Textwirt.
+    ton | N32.
+}
+
+Zeichne || (ui | *Wieland; w | *Werte)
+{
+    mit ui/Einzelbild(700,0; 700,0; 1,0; 0,016)
+    {
+        mit ui/Spalte({ /quer = /Anfang; /innenabstand = 8,0; /abstand = 8,0 })
+        {
+            ui/Emojiwähler(»Emoji«; &w/emoji).
+            ui/Emojiwähler(»Eigenes«; &w/eigenes; { /zuletzt = /Etwas(&w/verlauf); /hautton = /Etwas(&w/ton) }).
+        }
+    }
+}
+
+KlickAuf || (ui | *Wieland; w | *Werte; id | Kennung)
+{
+    weiche ui/Vorbild(id)
+    {
+        /Etwas(r) =>
+        {
+            ui/MausBewegt(r/x + r/breite * 0,5; r/y + r/höhe * 0,5).
+            ui/MausTaste(/Links; /Gedrückt; r/x + r/breite * 0,5; r/y + r/höhe * 0,5).
+            Zeichne(ui; w).
+            ui/MausTaste(/Links; /Losgelassen; r/x + r/breite * 0,5; r/y + r/höhe * 0,5).
+            für 0..3 { Zeichne(ui; w). }
+        }
+        /Nichts => { PrüfeWahr(unwahr; »die Stelle steht im Bild«). }
+    }
+}
+
+Emojis || (ui | *Wieland; satz | *Schriftsatz; w | *Werte)
+{
+    für k | 0..5
+    {
+        liste | Text = EmojiKategorie(k).
+        PrüfeWahr(liste/länge == 48 * 4; »48 je Kategorie«).
+        für i | 0..48
+        {
+            z; * |= Dekodiere(liste; N64(i) * 4).
+            PrüfeWahr(satz/schriften[satz/Auflösen(/Fließtext; z)]/HatZeichen(z); »jedes Emoji steht in der Schrift«).
+        }
+    }
+    id | Kennung = ui/Kennung(»Eigenes«).
+    ## der dritte Ton, dann Daumen hoch (Gesten, das erste) und ein Gesicht, das keinen Ton annimmt
+    KlickAuf(ui; w; id).
+    KlickAuf(ui; w; KennungVonText(»hautton«; id + 3)).
+    PrüfeWahr(w/ton == 3; »der Ton gehört dem Programm«).
+    KlickAuf(ui; w; KennungVonText(»kategorie«; id + 1)).
+    KlickAuf(ui; w; KennungVonText(»emoji«; id + 0)).
+    PrüfeWahr(w/eigenes/AlsText() == »👍🏽«; »der Daumen ist getönt«).
+    KlickAuf(ui; w; id).
+    KlickAuf(ui; w; KennungVonText(»kategorie«; id + 0)).
+    KlickAuf(ui; w; KennungVonText(»emoji«; id + 1)).
+    PrüfeWahr(w/eigenes/AlsText() == »😃«; »das Gesicht nicht«).
+    PrüfeWahr(w/verlauf/AlsText() == »😃👍🏽«; »das neueste steht vorn«).
+    ## noch einmal der Daumen, jetzt aus den zuletzt benutzten: Er rückt vor, statt doppelt zu stehen
+    KlickAuf(ui; w; id).
+    KlickAuf(ui; w; KennungVonText(»kategorie«; id + 5)).
+    KlickAuf(ui; w; KennungVonText(»emoji«; id + 1)).
+    PrüfeWahr(w/eigenes/AlsText() == »👍🏽«; »samt Ton«).
+    PrüfeWahr(w/verlauf/AlsText() == »👍🏽😃«; »ohne Doppelte«).
+
+    ## ohne Speicher im Programm merkt der Wähler es sich selbst
+    id = ui/Kennung(»Emoji«).
+    KlickAuf(ui; w; id).
+    KlickAuf(ui; w; KennungVonText(»hautton«; id + 5)).
+    KlickAuf(ui; w; KennungVonText(»kategorie«; id + 1)).
+    KlickAuf(ui; w; KennungVonText(»emoji«; id + 9)).
+    KlickAuf(ui; w; id).
+    KlickAuf(ui; w; KennungVonText(»kategorie«; id + 5)).
+    KlickAuf(ui; w; KennungVonText(»emoji«; id + 0)).
+    PrüfeWahr(w/emoji/AlsText() == »👋🏿«; »aus dem eigenen Verlauf«).
+
+    ## ein getöntes Emoji ist so breit wie eins ohne Ton und ein Schritt
+    stil | Textstil = { /größe = 20,0 }.
+    a; * |= satz/Maß(»👍«; &stil; 1,0).
+    b; * |= satz/Maß(»👍🏽«; &stil; 1,0).
+    PrüfeWahr(a > 10,0 ∧ a == b; »der Ton nimmt keinen Platz«).
+}
+
+Ausführen || () -> G32
+{
+    einheit | Softwaregrafikeinheit = Softwaregrafikeinheit/Neu().
+    final einheit/Freigeben().
+    satz; f |= Schriftsatz/Neu(&einheit).
+    PrüfeWahr(f == /KeinFehler; »Schriften«).
+    final satz/Freigeben().
+    ui; g |= Wieland/Neu().
+    PrüfeWahr(g == /KeinFehler; »Kern«).
+    final ui/Freigeben().
+    ui/SetzeSchriften(&satz).
+    ui/palette/SetzeReduzierteBewegung(wahr).
+    w | Werte = {}.
+    final
+    {
+        w/emoji/Freigeben().
+        w/eigenes/Freigeben().
+        w/verlauf/Freigeben().
+    }
+    für 0..2 { Zeichne(&ui; &w). }
+    Emojis(&ui; &satz; &w).
+    #ausgabe 1618
+    ergo 0.
+}

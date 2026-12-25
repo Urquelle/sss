@@ -104,6 +104,8 @@ PlanPrüfen || (ui | *Wieland)
     breite | D32 = plan/grenzen/breite.
     hoch | D32 = plan/grenzen/höhe.
     PrüfeWahr(breite >= 150,0 + 2,0 * GRAPH_LÜCKE_U; »Lücken zwischen den Schichten«).
+    plan/Legen(maße; kanten; /NachRechts; &ui/arena; 100,0).
+    PrüfeWahr(plan/grenzen/breite == breite + 2,0 * (100,0 - GRAPH_LÜCKE_U); »größere Lücken«).
     plan/Legen(maße; kanten; /NachUnten; &ui/arena).
     PrüfeWahr(plan/grenzen/höhe > hoch; »von oben gestapelt«).
     plan/Legen({}; {}; /NachRechts; &ui/arena).
@@ -161,6 +163,32 @@ AblaufPrüfen || (ui | *Wieland)
     ui/MausWeg().
 }
 
+##* Texte auf den Kanten machen den Graphen breiter; Farbe, Stärke und Striche legen ihn nicht neu
+KantenPrüfen || (ui | *Wieland)
+{
+    knoten | [3]Graphknoten = { { /name = »eins« }; { /name = »zwei« }; { /name = »drei« } }.
+    kanten | [3]Graphkante = { { /von = 0; /nach = 1 }; { /von = 1; /nach = 2 }; { /von = 0; /nach = 2 } }.
+    a | KnotenAnsicht = {}.
+    w | G32 = -1.
+    breiten, ecken | [4]D32 = {}.
+    für fall | 0..4
+    {
+        wenn fall == 1 { kanten[0]/text = »wird gebaut aus«. }
+        wenn fall == 2 { für k | 0..3 { kanten[k]/farbe = /Gefahr. kanten[k]/stärke = 2,0. } }
+        wenn fall == 3 { kanten[0]/strich = /Gestrichelt. kanten[2]/strich = /Gepunktet. }
+        für 0..3
+        {
+            mit ui/Einzelbild(500,0; 220,0; 1,0; 0,016) { mit ui/Spalte({}) { ui/Abhängigkeitsgraph(»k«; knoten; kanten; &a; &w; { /höhe = 200,0 }). } }
+        }
+        z | *GraphZustand = Zustand(ui; GraphZustand; ui/KennungAus(ui/Kennung(»k«); »graph«)).
+        breiten[fall] = z/plan/grenzen/breite.
+        ecken[fall] = D32(ui/zeichner/liste/ecken/länge).
+    }
+    PrüfeWahr(breiten[1] > breiten[0]; »Platz für den Text«).
+    PrüfeWahr(breiten[2] == breiten[1] ∧ breiten[3] == breiten[1]; »das Aussehen legt nicht neu«).
+    PrüfeWahr(ecken[1] > ecken[0] ∧ ecken[3] != ecken[2]; »Text und Striche gezeichnet«).
+}
+
 Ausführen || () -> G32
 {
     einheit | Softwaregrafikeinheit = Softwaregrafikeinheit/Neu().
@@ -179,6 +207,7 @@ Ausführen || () -> G32
     CommitsPrüfen(&ui).
     PlanPrüfen(&ui).
     GraphPrüfen(&ui).
+    KantenPrüfen(&ui).
     AblaufPrüfen(&ui).
     #ausgabe 1618
     ergo 0.

@@ -172,7 +172,7 @@ MessenSeite || (ui | *Wieland; w | *Werkstatt)
     spuren | [2]Messspur = { { /name = »Hauptfaden« }; { /name = »Arbeiterfaden 1« } }.
     marken | [2]Spurmarke = { { /name = »Bildwechsel«; /zeit = 1,0005; /farbe = /Hinweis }; { /name = »Bereinigung«; /zeit = 1,011; /farbe = /Warnung } }.
     verbindungen | [2]Spurverbindung = { { /von = 1; /nach = 6 }; { /von = 7; /nach = 5; /gestrichelt = wahr } }.
-    ui/Spurenansicht(»spuren«; spuren; spannen; &w/spuren_sicht; &w/spanne; { /marken = marken; /verbindungen = verbindungen }).
+    ui/Spurenansicht(»spuren«; spuren; spannen; &w/spuren_sicht; &w/spanne; { /marken = marken; /verbindungen = verbindungen; /uhrzeit_ab = 1767276000,0; /namen_breite = 160,0 }).
     ui/Überschrift(»Anfragen einer Seite«; 4).
     netz | [5]Netzanfrage = {
         { /name = »https://a.example/«; /status = 200; /art = »Dokument«; /größe = 18432; /phasen = { 0,0; 0,02; 0,03; 0,03; 0,08; 0,02 } };
@@ -282,8 +282,8 @@ GraphenSeite || (ui | *Wieland; w | *Werkstatt)
         { /name = »json« }; { /name = »kern«; /farbe = /Erfolg }; { /name = »fenster«; /farbe = /Warnung }; { /name = »mathe« }
     }.
     braucht | [12]Graphkante = {
-        { /von = 0; /nach = 1 }; { /von = 0; /nach = 4 }; { /von = 1; /nach = 2 }; { /von = 1; /nach = 3 }; { /von = 2; /nach = 5 }; { /von = 3; /nach = 5 };
-        { /von = 4; /nach = 5 }; { /von = 0; /nach = 6 }; { /von = 6; /nach = 5 }; { /von = 2; /nach = 7 }; { /von = 0; /nach = 5 }; { /von = 7; /nach = 2 }
+        { /von = 0; /nach = 1; /text = »zeigt mit«; /stärke = 2,0; /farbe = /Akzent }; { /von = 0; /nach = 4; /strich = /Gestrichelt }; { /von = 1; /nach = 2; /text = »malt auf« }; { /von = 1; /nach = 3 }; { /von = 2; /nach = 5 }; { /von = 3; /nach = 5 };
+        { /von = 4; /nach = 5 }; { /von = 0; /nach = 6 }; { /von = 6; /nach = 5 }; { /von = 2; /nach = 7 }; { /von = 0; /nach = 5 }; { /von = 7; /nach = 2; /farbe = /Gefahr; /strich = /Gepunktet }
     }.
     mit ui/Zeile({ /breite = /Füllen; /abstand = 12,0; /quer = /Mitte })
     {

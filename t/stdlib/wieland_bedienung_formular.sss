@@ -173,12 +173,12 @@ Felder || (ui | *Wieland)
             ui/FordereFokus(ui/Kennung(Name(ui; d/art))).
             FormBild(ui; &d).
             Drücke(ui; /Eingabe).
-            FormBild(ui; &d; 4).
+            FormBild(ui; &d; 3).
             PrüfeWahr(ui/oberste_schicht != 0; TextFormat(ui; »Art {}: das Menü ist offen«; art)).
             rote = ZähleRänder(ui; rot).
             PrüfeWahr(rote <= 1; TextFormat(ui; »Art {}: {} rote Ränder bei offenem Menü«; art; rote)).
             Drücke(ui; /Escape).
-            FormBild(ui; &d; 4).
+            FormBild(ui; &d).
         }
         ui/fokus = 0.
     }

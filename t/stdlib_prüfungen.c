@@ -818,6 +818,30 @@ stdlib_prüfer_wieland_farbe_prüfen(SPF_schöpfer_t* schöpfer, Stdlib_Prüfer*
 }
 
 Prüfung_Ergebnis
+stdlib_prüfer_wieland_sperren_prüfen(SPF_schöpfer_t* schöpfer, Stdlib_Prüfer* prüfer)
+{
+    (void)schöpfer;
+    (void)prüfer;
+    return qs_stdlib_programm_prüfen("t/stdlib/wieland_sperren.sss");
+}
+
+Prüfung_Ergebnis
+stdlib_prüfer_wieland_waehler_prüfen(SPF_schöpfer_t* schöpfer, Stdlib_Prüfer* prüfer)
+{
+    (void)schöpfer;
+    (void)prüfer;
+    return qs_stdlib_programm_prüfen("t/stdlib/wieland_waehler.sss");
+}
+
+Prüfung_Ergebnis
+stdlib_prüfer_wieland_emoji_prüfen(SPF_schöpfer_t* schöpfer, Stdlib_Prüfer* prüfer)
+{
+    (void)schöpfer;
+    (void)prüfer;
+    return qs_stdlib_programm_prüfen("t/stdlib/wieland_emoji.sss");
+}
+
+Prüfung_Ergebnis
 stdlib_prüfer_wieland_regler_prüfen(SPF_schöpfer_t* schöpfer, Stdlib_Prüfer* prüfer)
 {
     (void)schöpfer;
@@ -1745,7 +1769,10 @@ stdlib_prüfer_alle_prüfungen_ausführen(SPF_schöpfer_t* schöpfer, Stdlib_Pr�
     stdlib_prüfer_mit_anspruch_ausführen(schöpfer, prüfer, bis_text("std/wieland: Kalenderrechnung, Datums- und Zeitraumwähler"), stdlib_prüfer_wieland_datum_prüfen, ausgabe, QS_ANSPRUCH_GROẞ);
     stdlib_prüfer_mit_anspruch_ausführen(schöpfer, prüfer, bis_text("std/wieland: Monate und Jahre im Kalender der Wähler"), stdlib_prüfer_wieland_kalenderebenen_prüfen, ausgabe, QS_ANSPRUCH_GROẞ);
     stdlib_prüfer_mit_anspruch_ausführen(schöpfer, prüfer, bis_text("std/wieland: Zeit-, Farb- und Emoji-Wähler"), stdlib_prüfer_wieland_farbe_prüfen, ausgabe, QS_ANSPRUCH_GROẞ);
-    stdlib_prüfer_mit_anspruch_ausführen(schöpfer, prüfer, bis_text("std/wieland: Drehregler, Fader und Bewertung"), stdlib_prüfer_wieland_regler_prüfen, ausgabe, QS_ANSPRUCH_GROẞ);
+    stdlib_prüfer_mit_anspruch_ausführen(schöpfer, prüfer, bis_text("std/wieland: Drehregler, Fader, Kanalzug und Bewertung"), stdlib_prüfer_wieland_regler_prüfen, ausgabe, QS_ANSPRUCH_GROẞ);
+    stdlib_prüfer_mit_anspruch_ausführen(schöpfer, prüfer, bis_text("std/wieland: Fertige Zeiträume und 12-Stunden-Anzeige"), stdlib_prüfer_wieland_waehler_prüfen, ausgabe, QS_ANSPRUCH_GROẞ);
+    stdlib_prüfer_mit_anspruch_ausführen(schöpfer, prüfer, bis_text("std/wieland: Emoji-Wähler mit Hauttönen und zuletzt benutzten Emojis"), stdlib_prüfer_wieland_emoji_prüfen, ausgabe, QS_ANSPRUCH_GROẞ);
+    stdlib_prüfer_mit_anspruch_ausführen(schöpfer, prüfer, bis_text("std/wieland: Sperrbereich, Auslösung, auslaufende Ränder und Ziffern"), stdlib_prüfer_wieland_sperren_prüfen, ausgabe, QS_ANSPRUCH_GROẞ);
     stdlib_prüfer_mit_anspruch_ausführen(schöpfer, prüfer, bis_text("std/wieland: Kürzelrekorder und Ablagefläche"), stdlib_prüfer_wieland_kuerzel_prüfen, ausgabe, QS_ANSPRUCH_GROẞ);
     stdlib_prüfer_mit_anspruch_ausführen(schöpfer, prüfer, bis_text("std/wieland: Menüknopf, Kontextmenü und Menüleiste"), stdlib_prüfer_wieland_menue_prüfen, ausgabe, QS_ANSPRUCH_GROẞ);
     stdlib_prüfer_mit_anspruch_ausführen(schöpfer, prüfer, bis_text("std/wieland: Untermenüs und Kurzbuchstaben"), stdlib_prüfer_wieland_menue_unter_prüfen, ausgabe, QS_ANSPRUCH_GROẞ);

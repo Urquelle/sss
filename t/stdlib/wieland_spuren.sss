@@ -171,6 +171,46 @@ SpurenPrüfen || (ui | *Wieland)
     ui/MausWeg().
 }
 
+##* Uhrzeiten am Lineal, die Zeit unter dem Zeiger und eine breitere Spalte
+UhrPrüfen || (ui | *Wieland)
+{
+    ## 1.767.225.600 ist der 1. Januar 2026, 0 Uhr Weltzeit
+    neujahr | D64 = 1767225600,0.
+    PrüfeWahr(UhrzeitstrichText(ui; neujahr; 52200,0; 1800,0) == »14:30«; »Minuten«).
+    PrüfeWahr(UhrzeitstrichText(ui; neujahr; 52205,0; 5,0) == »14:30:05«; »Sekunden«).
+    PrüfeWahr(UhrzeitstrichText(ui; neujahr; 52205,25; 0,05) == »14:30:05,25«; »Hundertstel«).
+    PrüfeWahr(UhrzeitstrichText(ui; neujahr; 52205,000002; 0,000001) == »14:30:05,000002«; »Mikrosekunden«).
+    PrüfeWahr(UhrzeitstrichText(ui; neujahr; 90000,0; 3600,0) == »01:00«; »über Mitternacht«).
+    PrüfeWahr(UhrzeitstrichText(ui; neujahr; -1,0; 1,0) == »23:59:59«; »vor Mitternacht«).
+    PrüfeWahr(UhrzeitstrichText(ui; neujahr; 86400,0; 86400,0) == »02.01.2026«; »Tage«).
+
+    s | [5]Messspanne = Spannen().
+    spuren | [2]Messspur = { { /name = »eins« }; { /name = »zwei« } }.
+    sicht | Spursicht = {}.
+    w | G32 = -1.
+    erg | SpurenErgebnis = {}.
+    zeit | D64 = -1,0.
+    für runde | 0..3
+    {
+        ## zuletzt steht der Zeiger auf den Namen
+        wenn runde == 1 { ui/MausBewegt(BREITE * 0,5 + 100,0; 10,0). }
+        wenn runde == 2 { ui/MausBewegt(150,0; 60,0). }
+        mit ui/Einzelbild(BREITE + 200,0; HÖHE; 1,0; 0,016)
+        {
+            mit ui/Spalte({}) { erg = ui/Spurenansicht(»u«; spuren; s; &sicht; &w; { /uhrzeit_ab = neujahr + 52200,0; /weltzeit = wahr; /namen_breite = 200,0 }). }
+        }
+        weiche erg/zeit
+        {
+            /Etwas(t) => { PrüfeWahr(runde == 1; »Zeit nur neben den Namen«). zeit = t. }
+            /Nichts => { PrüfeWahr(runde != 1; »Zeit auf dem Lineal«). }
+        }
+    }
+    ## die Achse beginnt bei 208 und endet 8 vor dem Rand
+    soll | D64 = sicht/von + D64((BREITE * 0,5 + 100,0 - 208,0) : (BREITE - 16,0)) * (sicht/bis - sicht/von).
+    PrüfeWahr(Abs(zeit - soll) < 0,001; »Zeit unter dem Zeiger bei breiterer Spalte«).
+    ui/MausWeg().
+}
+
 WasserfallBild || (ui | *Wieland; w | *G32) -> WasserfallErgebnis
 {
     q | [3]Netzanfrage = {
@@ -227,6 +267,7 @@ Ausführen || () -> G32
     SuchePrüfen().
     FlammePrüfen(&ui).
     SpurenPrüfen(&ui).
+    UhrPrüfen(&ui).
     WasserfallPrüfen(&ui).
     #ausgabe 1618
     ergo 0.

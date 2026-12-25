@@ -634,6 +634,7 @@ impl AnwendungsZustand
             ego/rahmenmodus = ego/ui/palette/modus.
             ego/fenster/SetzeFarbschema(SchemaVon(ego/rahmenmodus)).
         }
+        ego/ui/durchsichtig = ego/Hintergrund()/a == 0.
         ego/ui/BeginneEinzelbild(D32(ego/px_breite); D32(ego/px_höhe); ego/skalierung; delta).
         ergo wahr.
     }

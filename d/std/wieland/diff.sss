@@ -718,6 +718,8 @@ MarkdownStil || schablone
     kompakt | Bool.
     ##* Streaming-Modus: offene Marker am Textende werden wie geschlossen dargestellt
     strömend | Bool.
+    ##* Aufgaben (`- [ ]`) lassen sich anklicken und mit der Leertaste abhaken; das Programm trägt es mit `HakeAb` ein
+    abhakbar | Bool.
 }
 
 ##* Ergebnis der Markdown-Ansicht im Einzelbild
@@ -725,6 +727,33 @@ MarkdownErgebnis || schablone
 {
     ##* Ziel eines in diesem Einzelbild angeklickten Links (lebt ein Einzelbild)
     geklickter_link | Option[Text].
+    ##* Eine Aufgabe wurde umgeschaltet: die Stelle des Zeichens zwischen ihren eckigen Klammern, in Bytes ab dem Anfang
+    aufgabe | Option[N64].
+    ##* Ihre Zeile im Text, ab 1 (0: keine), und ob sie jetzt erledigt sein soll
+    aufgabe_zeile | N64.
+    aufgabe_erledigt | Bool.
+}
+
+impl MarkdownErgebnis
+{
+    ##* Trägt eine umgeschaltete Aufgabe in den Text ein, aus dem die Ansicht gebaut wurde. `unwahr`, wenn nichts umgeschaltet
+    ##* wurde oder dort keine Aufgabe mehr steht.
+    ##*
+    ##*     ui/MarkdownAnsicht(»notizen«; text/AlsText(); { /abhakbar = wahr })/HakeAb(&text).
+    HakeAb || (*ego; text | *Textwirt) -> Bool
+    {
+        stelle | N64 = 0.
+        weiche ego/aufgabe { /Etwas(n) => { stelle = n. } /Nichts => { ergo unwahr. } }
+        bytes | Text = text/AlsText().
+        wenn stelle == 0 ∨ stelle + 1 >= bytes/länge { ergo unwahr. }
+        wenn bytes/daten[stelle - 1] != 91 ∨ bytes/daten[stelle + 1] != 93 { ergo unwahr. }
+        c | N8 = bytes/daten[stelle].
+        wenn c != 32 ∧ c != 120 ∧ c != 88 { ergo unwahr. }
+        neu | N8 = 32.
+        wenn ego/aufgabe_erledigt { neu = 120. }
+        weiche text/daten { /Etwas(d) => { d[stelle] = neu. } /Nichts => { ergo unwahr. } }
+        ergo wahr.
+    }
 }
 
 ## Inline-Stil-Bitflags: 1 = Fett, 2 = Kursiv, 4 = Durchgestrichen, 8 = Code, 16 = Umbruch
@@ -1221,6 +1250,8 @@ impl Wieland
         s | Text = ego/KopiereText(markdown).
         seq | N32 = 0.
         code_nr | N32 = 0.
+        aufgabe_nr | N64 = 0.
+        aufgaben_id | Kennung = ego/KennungAus(id; »aufgaben«).
 
         außen | Kastenstil = { /art = /Spalte; /breite = stil/breite; /abstand = abstand; /kennung = id }.
         wenn MaßArt(außen/breite) == 0 { außen/breite = /Füllen. }
@@ -1431,6 +1462,7 @@ impl Wieland
                             inh_a | N64 = ja + 2.
                             wenn num_hier { inh_a = ne_hier + 2. }
                             aufgabe | G32 = -1.   ## 0 offen, 1 erledigt
+                            haken_bei | N64 = inh_a + 1.
                             wenn aufz_hier ∧ inh_a + 3 <= je ∧ s/daten[inh_a] == 91 ∧ s/daten[inh_a + 2] == 93
                             {
                                 c | N8 = s/daten[inh_a + 1].
@@ -1441,12 +1473,35 @@ impl Wieland
                             mit ego/Zeile({ /breite = /Füllen; /quer = /Anfang; /abstand = 6,0; /innen = { /anfang = einzug } })
                             {
                                 ## so hoch wie die erste Zeile des Absatzes daneben, sonst säße das Zeichen zu weit oben
-                                mit ego/Zeile({ /höhe = /Punkt(größe * lh_f); /quer = /Mitte })
+                                vorn | Kastenstil = { /höhe = /Punkt(größe * lh_f); /quer = /Mitte }.
+                                schwebt | Bool = unwahr.
+                                wenn aufgabe >= 0 ∧ stil/abhakbar
+                                {
+                                    aufgabe_nr += 1.
+                                    kid | Kennung = KennungNr(aufgaben_id; aufgabe_nr).
+                                    ki | Interaktion = ego/Bediene(kid).
+                                    wenn ki/geklickt
+                                    {
+                                        erg/aufgabe = /Etwas(haken_bei).
+                                        erg/aufgabe_erledigt = aufgabe == 0.
+                                        erg/aufgabe_zeile = 1.
+                                        für q | 0..j { wenn s/daten[q] == 10 { erg/aufgabe_zeile += 1. } }
+                                    }
+                                    schwebt = ki/schwebt.
+                                    vorn/kennung = kid.
+                                    vorn/interaktiv = wahr.
+                                    vorn/fokussierbar = wahr.
+                                    vorn/dekor = { /radius = 4,0; /ring = ki/Ring() }.
+                                    ego/MeldeZugang(kid; /Kontrollkästchen; s/Teiltext(inh_a; je)).
+                                    ego/MeldeStellung(kid; Zugangsstellung/Von(aufgabe == 1)).
+                                }
+                                mit ego/Zeile(vorn)
                                 {
                                     wenn aufgabe >= 0
                                     {
                                         sym | SymbolArt = /Quadrat.
                                         sf | Farbe = ego/Farbe(/TextGedämpft).
+                                        wenn schwebt { sf = ego/Farbe(/Vordergrund). }
                                         wenn aufgabe == 1 { sym = /KastenHaken. sf = ego/Farbe(/Erfolg). }
                                         ego/Symbolblatt(sym; 14,0; sf).
                                     }

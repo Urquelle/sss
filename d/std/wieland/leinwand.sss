@@ -53,6 +53,14 @@ impl KnotenAnsicht
 ## 2. Leinwand
 ## ---------------------------------------------------------------------------
 
+##* Wie eine Linie gezogen ist
+Strichart || variante(N8)
+{
+    Durchgezogen.
+    Gestrichelt.
+    Gepunktet.
+}
+
 ##* Zeichnet auf die Leinwand, in ihren eigenen Koordinaten: Verschiebung und Reinblende rechnet der Stift ein, auch in
 ##* Strichbreiten und Schriftgrößen (`Fein` hält eine Breite unabhängig von der Reinblende)
 Leinwandstift || schablone
@@ -104,11 +112,54 @@ impl Leinwandstift
         ego/zeichner/Linie(ego/X(x0); ego/Y(y0); ego/X(x1); ego/Y(y1); breite * ego/ansicht/reinblende; farbe).
     }
 
-    ##* Verbundene Strecken; die Stöße sind rund
-    Linienzug || (*ego; punkte | []Vek2; breite | D32; farbe | Farbe)
+    ##* Verbundene Strecken; die Stöße sind rund. Striche und Punkte laufen über die Stöße hinweg im selben Takt weiter.
+    Linienzug || (*ego; punkte | []Vek2; breite | D32; farbe | Farbe; art | Strichart = /Durchgezogen)
     {
+        ## so klein, dass die Lücken zusammenfallen, ist es eine Linie
+        wenn art != /Durchgezogen ∧ breite * ego/ansicht/reinblende >= 0,4
+        {
+            strich | D32 = 0,0.
+            wenn art == /Gestrichelt { strich = Max(breite * 3,0; 5,0). }
+            ego/Takt(punkte; breite; farbe; strich; strich + breite * 2,0 + 1,5).
+            ergo.
+        }
         wenn punkte/länge == 1 { ego/Kreis(punkte[0]/x; punkte[0]/y; breite * 0,5; farbe). }
         für i | 1..punkte/länge { ego/Linie(punkte[i - 1]/x; punkte[i - 1]/y; punkte[i]/x; punkte[i]/y; breite; farbe). }
+    }
+
+    ## Striche der Länge `strich` (0: Punkte) im Abstand `takt` entlang der Strecken, nur im sichtbaren Teil
+    Takt || (*ego; punkte | []Vek2; breite | D32; farbe | Farbe; strich | D32; takt | D32)
+    {
+        sicht | Rechteck = ego/Sicht().
+        rand | D32 = breite + strich.
+        ## Weg vom Anfang des Linienzugs bis zum Anfang der Strecke
+        weg | D32 = 0,0.
+        für i | 1..punkte/länge
+        {
+            a | Vek2 = punkte[i - 1].
+            b | Vek2 = punkte[i].
+            dx | D32 = b/x - a/x.
+            dy | D32 = b/y - a/y.
+            l | D32 = Wurzel(dx * dx + dy * dy).
+            wenn l < 0,0001 { weiter. }
+            dx = dx : l.
+            dy = dy : l.
+            ## der Strich, der vor dieser Strecke begonnen hat, geht hier weiter
+            n | D32 = Boden(weg : takt).
+            solange n * takt < weg + l
+            {
+                von | D32 = Max(n * takt - weg; 0,0).
+                bis | D32 = Min(n * takt + strich - weg; l).
+                neu | Bool = n * takt >= weg.
+                n += 1,0.
+                x | D32 = a/x + dx * von.
+                y | D32 = a/y + dy * von.
+                wenn x < sicht/x - rand ∨ y < sicht/y - rand ∨ x > sicht/Rechts() + rand ∨ y > sicht/Unten() + rand { weiter. }
+                wenn strich <= 0,0 { wenn neu { ego/Kreis(x; y; breite * 0,65; farbe). } weiter. }
+                wenn bis > von { ego/Linie(x; y; a/x + dx * bis; a/y + dy * bis; breite; farbe). }
+            }
+            weg += l.
+        }
     }
 
     ##* Text mit der Mitte seiner Zeile bei `y`; `x` ist je nach `lage` sein Anfang, seine Mitte oder sein Ende

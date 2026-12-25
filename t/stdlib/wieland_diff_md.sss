@@ -136,6 +136,56 @@ MarkdownPrüfen || (ui | *Wieland)
     annahme(ecken[0] > 0 ∧ ecken[1] == ecken[0] * 2).
 }
 
+AufgabenBild || (ui | *Wieland; text | *Textwirt) -> MarkdownErgebnis
+{
+    erg | MarkdownErgebnis = {}.
+    mit ui/Einzelbild(520,0; 300,0; 1,0; 0,016) { erg = ui/MarkdownAnsicht(»auf«; text/AlsText(); { /abhakbar = wahr }). }
+    ergo erg.
+}
+
+##* Eine Aufgabe anklicken, mit der Leertaste umschalten, und was geschieht, wenn der Text inzwischen ein anderer ist
+AufgabenPrüfen || (ui | *Wieland)
+{
+    text | Textwirt = Textwirt/Neu().
+    final text/Freigeben().
+    text/AnhängenText(»# Plan\n\n- [ ] Größe messen\n- [x] Bauen\n«).
+    für 0..2 { AufgabenBild(ui; &text). }
+    erste | Kennung = KennungNr(ui/KennungAus(ui/Kennung(»auf«); »aufgaben«); 1).
+    weiche ui/Vorbild(erste)
+    {
+        /Etwas(r) =>
+        {
+            ui/MausBewegt(r/x + 5,0; r/y + 8,0).
+            ui/MausTaste(/Links; /Gedrückt; r/x + 5,0; r/y + 8,0).
+            ui/MausTaste(/Links; /Losgelassen; r/x + 5,0; r/y + 8,0).
+        }
+        /Nichts => { annahme(unwahr). }
+    }
+    erg | MarkdownErgebnis = AufgabenBild(ui; &text).
+    annahme(erg/aufgabe_zeile == 3 ∧ erg/aufgabe_erledigt).
+    eingetragen | Bool = erg/HakeAb(&text).
+    annahme(eingetragen).
+    annahme(text/AlsText() == »# Plan\n\n- [x] Größe messen\n- [x] Bauen\n«).
+    ## ohne Klick geschieht nichts
+    erg = AufgabenBild(ui; &text).
+    eingetragen = erg/HakeAb(&text).
+    annahme(erg/aufgabe_zeile == 0 ∧ ¬eingetragen).
+    ## die zweite mit der Tastatur
+    ui/FordereFokus(KennungNr(ui/KennungAus(ui/Kennung(»auf«); »aufgaben«); 2)).
+    AufgabenBild(ui; &text).
+    ui/TasteGedrückt({ /taste = /Leertaste }).
+    erg = AufgabenBild(ui; &text).
+    annahme(erg/aufgabe_zeile == 4 ∧ ¬erg/aufgabe_erledigt).
+    anderer | Textwirt = Textwirt/Neu().
+    final anderer/Freigeben().
+    anderer/AnhängenText(»Ein ganz anderer Text, der lang genug für die Stelle ist.«).
+    eingetragen = erg/HakeAb(&anderer).
+    annahme(¬eingetragen).
+    eingetragen = erg/HakeAb(&text).
+    annahme(eingetragen).
+    annahme(text/AlsText() == »# Plan\n\n- [x] Größe messen\n- [ ] Bauen\n«).
+}
+
 Ausführen || () -> G32
 {
     DiffAlgorithmusPrüfen().
@@ -153,6 +203,7 @@ Ausführen || () -> G32
 
     DiffAnsichtPrüfen(&ui).
     MarkdownPrüfen(&ui).
+    AufgabenPrüfen(&ui).
 
     #ausgabe 1618
     ergo 0.

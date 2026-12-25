@@ -197,6 +197,76 @@ ReglerPrüfen || (ui | *Wieland)
     annahme(Nahe(w/halbe; 4,0; 0,001)).
 }
 
+## Balance, Frequenz und waagerechter Fader mit Marken und Pegel (sss-ntkx.4)
+Sonderwerte || schablone
+{
+    balance, frequenz, dämpfung | D32.
+    pegel | [2]D32.
+    ohne | D32.
+}
+
+Sonderbild || (ui | *Wieland; w | *Sonderwerte)
+{
+    marken | [4]D32 = { -60,0; -20,0; 0,0; 6,0 }.
+    mit ui/Einzelbild(BREITE; HÖHE; 1,0; 0,1)
+    {
+        mit ui/Spalte({ /quer = /Anfang; /innenabstand = 8,0; /abstand = 8,0 })
+        {
+            mit ui/Zeile({ /abstand = 16,0 })
+            {
+                ui/Drehregler(»Balance«; &w/balance; -1,0; 1,0; { /ab_mitte = wahr }).
+                ui/Drehregler(»Frequenz«; &w/frequenz; 20,0; 20000,0; { /logarithmisch = wahr; /schritt = 1,0 }).
+                ui/Fader(»Kanal«; &w/ohne; -60,0; 6,0; { /marken = marken; /pegel = w/pegel }).
+            }
+            ui/Fader(»Summe«; &w/dämpfung; -60,0; 6,0; { /waagerecht = wahr; /marken = marken; /pegel = w/pegel; /hat_standard = wahr }).
+        }
+    }
+}
+
+SonderPrüfen || (ui | *Wieland)
+{
+    w | Sonderwerte = { /frequenz = 20,0; /dämpfung = -60,0; /pegel = { 0,5; 0,1 } }.
+    für 0..2 { Sonderbild(ui; &w). }
+    ## der halbe Weg liegt beim geometrischen Mittel: 100 Punkte nach oben von 20 Hz
+    fr | Rechteck = Fläche(ui; ui/Kennung(»Frequenz«)).
+    mx | D32 = fr/x + 32,0.
+    my | D32 = fr/y + 32,0.
+    ui/MausTaste(/Links; /Gedrückt; mx; my).
+    Sonderbild(ui; &w).
+    ui/MausBewegt(mx; my - 100,0).
+    Sonderbild(ui; &w).
+    annahme(Nahe(w/frequenz; 632,0; 1,0)).
+    ui/MausTaste(/Links; /Losgelassen; mx; my - 100,0).
+    Sonderbild(ui; &w).
+    ## eine Taste vervielfacht, unten ist es mindestens ein ganzer Schritt
+    ui/FordereFokus(ui/Kennung(»Frequenz«)).
+    Drücke(ui; /Hoch).
+    Sonderbild(ui; &w).
+    annahme(Nahe(w/frequenz; 726,0; 2,0)).
+    Drücke(ui; /Pos1).
+    Sonderbild(ui; &w).
+    annahme(w/frequenz == 20,0).
+    Drücke(ui; /Hoch).
+    Sonderbild(ui; &w).
+    annahme(w/frequenz == 23,0).
+    ## der waagerechte Fader: 160 lang, 36 dick und 18 für die Zahlen; rechts ist oben
+    s | Rechteck = Fläche(ui; ui/Kennung(»Summe«)).
+    annahme(Nahe(s/breite; 160,0; 0,01) ∧ Nahe(s/höhe; 54,0; 0,01)).
+    ui/MausTaste(/Links; /Gedrückt; s/x + 80,0; s/y + 18,0).
+    Sonderbild(ui; &w).
+    annahme(Nahe(w/dämpfung; -27,0; 0,01)).
+    ui/MausTaste(/Links; /Losgelassen; s/x + 80,0; s/y + 18,0).
+    Sonderbild(ui; &w).
+    KlickBei(ui; s/x + 80,0; s/y + 18,0).
+    Sonderbild(ui; &w).
+    annahme(w/dämpfung == 0,0).
+    ## der senkrechte macht links Platz für die Zahlen; sein Pegel läuft in seinem Bereich mit
+    k | Rechteck = Fläche(ui; ui/Kennung(»Kanal«)).
+    annahme(k/breite > 44,0 ∧ k/breite < 70,0).
+    p | *PegelZustand = Zustand(ui; PegelZustand; ui/KennungAus(ui/Kennung(»Kanal«); »pegel«)).
+    annahme(Nahe(p/kanäle[0]/gezeigt; -6,02; 0,01) ∧ Nahe(p/kanäle[1]/gezeigt; -20,0; 0,01)).
+}
+
 Ausführen || () -> G32
 {
     einheit | Softwaregrafikeinheit = Softwaregrafikeinheit/Neu().
@@ -211,6 +281,7 @@ Ausführen || () -> G32
     ui/SetzeSchriften(&satz).
 
     ReglerPrüfen(&ui).
+    SonderPrüfen(&ui).
     #ausgabe 1618
     ergo 0.
 }

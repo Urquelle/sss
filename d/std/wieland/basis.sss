@@ -47,6 +47,8 @@ Knopfart || variante(N8)
 Steuerstil || schablone
 {
     deaktiviert | Bool.
+    ##* Die Komponente wertet auch das Ziehen aus: Ein Klick löst dann immer erst beim Loslassen aus (`Auslösung`)
+    ziehbar | Bool.
 }
 
 ##* Was einen Knopf aus `KnopfKern` besonders macht
@@ -276,6 +278,12 @@ impl Wieland
         erg | Interaktion = {}.
         wenn stil/deaktiviert { ergo erg. }
         erg = ego/Interagiere(kennung).
+        wenn ego/auslösung == /BeimDrücken ∧ ¬stil/ziehbar ∧ erg/gedrückt ∧ ego/eingabe/drücke_links > 0
+        {
+            erg/geklickt = wahr.
+            ego/sofort_von = kennung.
+        }
+        sonst wenn erg/geklickt ∧ ego/sofort_von == kennung { erg/geklickt = unwahr. }
         wenn erg/schwebt ∨ erg/gedrückt { ego/SetzeZeiger(/Hand). }
         wenn erg/fokussiert
         {

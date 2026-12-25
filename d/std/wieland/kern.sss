@@ -324,6 +324,22 @@ TastenName || (ui | *Wieland; t | Taste) -> Text
     unerreichbar.
 }
 
+##* Wann ein Klick auslöst (`Wieland/SetzeAuslösung`)
+Auslösung || variante(N8)
+{
+    ##* Beim Loslassen über demselben Element, wie es Windows und die Browser halten: Wer sich vertan hat, zieht weg
+    BeimLoslassen.
+    ##* Schon beim Drücken: für Spiele, Messgeräte und Berührschirme. Was sich ziehen lässt, wartet weiter.
+    BeimDrücken.
+}
+
+##* Beschreibung eines Sperrbereichs
+SperrbereichStil || schablone
+{
+    ##* Nur dann gilt die Sperre; sonst ändert der Block nichts
+    gesperrt | Bool.
+}
+
 ##* Ein Eintrag der Trefferliste: ein Knoten mit Kennung, der Eingaben bekommt
 Treffer || schablone
 {
@@ -701,6 +717,9 @@ ZIEH_SCHWELLE || 3,0.
 KURZINFO_LÜCKE || 6,0.
 KURZINFO_KENNUNG || 7031998244212290561.
 
+## So weit reicht ein weich auslaufender Rand (`Leistenart/Auslaufend`)
+AUSLAUF_LÄNGE || 24,0.
+
 ##* Wie weit eine Seite blättert: ein Rest der alten bleibt zur Orientierung stehen
 Seitenweg || (sicht | D32) -> D32
 {
@@ -727,7 +746,7 @@ SichtWeg || (von | D32; länge | D32; sicht_von | D32; sicht | D32) -> D32
 LeisteSenkrecht || (k | *Knoten; y | D32) -> (leiste | Rechteck = {}; daumen | Rechteck = {})
 {
     v | Rechteck = k/sichtbar/Schnitt(Schnittfläche(k)).
-    wenn k/stil/leiste == /Verborgen { ergo {}; {}. }
+    wenn ¬k/stil/leiste/HatLeiste() { ergo {}; {}. }
     l | Rechteck = { /x = v/x + v/breite - LEISTE_BREITE; /y = v/y; /breite = LEISTE_BREITE; /höhe = v/höhe }.
     wenn k/stil/richtung/IstRnl() { l/x = v/x. }
     wenn k/blättern_max <= 0,0 ∨ k/inhalt_h <= 0,0 { ergo l; {}. }
@@ -739,7 +758,7 @@ LeisteSenkrecht || (k | *Knoten; y | D32) -> (leiste | Rechteck = {}; daumen | R
 ##* Die Leiste im Streifen unter dem Inhalt und ihr Daumen beim Versatz `x`; beides leer, wenn der Inhalt passt
 LeisteWaagerecht || (k | *Knoten; x | D32) -> (leiste | Rechteck = {}; daumen | Rechteck = {})
 {
-    wenn k/blättern_max_x <= 0,0 ∨ k/inhalt_b <= 0,0 ∨ k/stil/leiste == /Verborgen { ergo {}; {}. }
+    wenn k/blättern_max_x <= 0,0 ∨ k/inhalt_b <= 0,0 ∨ ¬k/stil/leiste/HatLeiste() { ergo {}; {}. }
     s | Rechteck = Schnittfläche(k).
     streifen | Rechteck = { /x = s/x; /y = s/y + s/höhe; /breite = s/breite; /höhe = LEISTE_BREITE }.
     l | Rechteck = streifen/Schnitt(k/sichtbar).
@@ -769,6 +788,35 @@ impl MitRahmen für Kastenrahmen
 }
 
 ##* Ein laufendes Einzelbild; `Beende` ordnet alles an und schließt es ab (`mit ui/Einzelbild(…) { … }`)
+Sperrrahmen || schablone
+{
+    ui | *Wieland.
+    gesperrt | Bool.
+}
+
+impl MitRahmen für Sperrrahmen
+{
+    Beende || (*ego)
+    {
+        wenn ego/gesperrt { ego/ui/Entsperre(). }
+    }
+}
+
+##* Der Block von `Auslösebereich`
+Auslöserahmen || schablone
+{
+    ui | *Wieland.
+    vorher | Auslösung.
+}
+
+impl MitRahmen für Auslöserahmen
+{
+    Beende || (*ego)
+    {
+        ego/ui/auslösung = ego/vorher.
+    }
+}
+
 EinzelbildRahmen || schablone
 {
     ui | *Wieland.
@@ -950,6 +998,13 @@ Wieland || schablone
     zieht | Bool.
     letzter_klick | Kennung.
     letzter_klick_zeit | D64.
+    ##* Wann Knöpfe auslösen, und das Element, das im laufenden Druck schon ausgelöst hat
+    auslösung | Auslösung.
+    sofort_von | Kennung.
+    ##* Die Schale löscht durchsichtig (`Fenstermaterial`): Weiche Ränder haben dann keine Farbe, in die sie auslaufen
+    durchsichtig | Bool.
+    ##* Beim Malen die deckende Fläche unter dem Kasten; Alpha 0: keine
+    grundfarbe | Farbe.
     ##* Ein Druck außerhalb einer modalen Ebene (Schleier, Dialog schließen)
     schleier_klick | Bool.
     ##* Die höchste modale Schicht des vorigen Einzelbilds oder `KEIN`
@@ -1760,6 +1815,7 @@ impl Wieland
         ego/mittelklick = 0.
         ego/schleier_klick = unwahr.
         ego/rad_ziel = 0.
+        wenn ein/drücke_links > 0 ∨ (ein/lösen_links == 0 ∧ ¬ein/halte_links) { ego/sofort_von = 0. }
 
         ## die höchste modale Schicht und die oberste Fläche unter dem Zeiger
         ego/modale_schicht = KEIN.
@@ -1931,6 +1987,7 @@ impl Wieland
             /Etwas(t) =>
             {
                 ego/klick = ziel.
+                ego/sofort_von = 0.
                 wenn t/fokussierbar == /An
                 {
                     ego/fokus = ziel.
@@ -2416,6 +2473,7 @@ impl Wieland
     ##* `hauptklick`.
     MeldeHauptknopf || (*ego; kennung | Kennung)
     {
+        wenn ego/anordnung/sperren > 0 { ergo. }
         ego/hauptknöpfe/Anhängen(kennung).
     }
 
@@ -2967,7 +3025,7 @@ impl Wieland
     ##* Für Elemente, die sich `/PerWunsch` klappen lassen: die gewünschte Stellung, einmal
     NimmKlappe || (*ego; kennung | Kennung) -> Option[Zugangsstellung]
     {
-        wenn kennung == 0 ∨ ego/wunsch_klappe_für != kennung { ergo /Nichts. }
+        wenn kennung == 0 ∨ ego/wunsch_klappe_für != kennung ∨ ego/anordnung/sperren > 0 { ergo /Nichts. }
         ego/wunsch_klappe_für = 0.
         ergo /Etwas(ego/wunsch_klappe).
     }
@@ -2982,7 +3040,7 @@ impl Wieland
     ##* Für Regler: die gewünschte Zahl, einmal
     NimmZahl || (*ego; kennung | Kennung) -> Option[D64]
     {
-        wenn kennung == 0 ∨ ego/wunsch_zahl_für != kennung { ergo /Nichts. }
+        wenn kennung == 0 ∨ ego/wunsch_zahl_für != kennung ∨ ego/anordnung/sperren > 0 { ergo /Nichts. }
         ego/wunsch_zahl_für = 0.
         ergo /Etwas(ego/wunsch_zahl).
     }
@@ -3223,6 +3281,12 @@ impl Wieland
     {
         erg | Interaktion = {}.
         wenn kennung == 0 { ergo erg. }
+        wenn ego/anordnung/sperren > 0
+        {
+            ## wer den Fokus hatte, als die Sperre kam, gibt ihn ab
+            wenn ego/fokus == kennung { ego/fokus = 0. }
+            ergo erg.
+        }
         erg/schwebt = ego/schwebt == kennung ∧ (ego/aktiv == 0 ∨ ego/aktiv == kennung).
         erg/gedrückt = ego/aktiv == kennung ∧ ego/halte_links.
         erg/geklickt = ego/klick == kennung.
@@ -3243,7 +3307,7 @@ impl Wieland
 
     HatFokus || (*ego; kennung | Kennung) -> Bool
     {
-        ergo kennung != 0 ∧ ego/fokus == kennung.
+        ergo kennung != 0 ∧ ego/fokus == kennung ∧ ego/anordnung/sperren == 0.
     }
 
     FordereFokus || (*ego; kennung | Kennung)
@@ -3454,6 +3518,53 @@ impl Wieland
         ergo ego/Kasten(s).
     }
 
+    ##* Sperrt alles, was im Block entsteht, wenn `gesperrt` gilt: Es steht blass da, nimmt weder Maus noch Tasten, Tab
+    ##* geht vorbei, und ein Bildschirmleser nennt es gesperrt. Blättern geht weiter. Sperren schachteln sich; ein
+    ##* innerer Bereich hebt die äußere Sperre nicht auf. Ist nur ein einzelnes Element gesperrt, genügt sein `deaktiviert`.
+    ##*
+    ##*     mit ui/Sperrbereich({ /gesperrt = ¬angemeldet }) { ui/Knopf(»Senden«). }
+    Sperrbereich || (*ego; stil | SperrbereichStil) -> Sperrrahmen
+    {
+        wenn stil/gesperrt { ego/Sperre(). }
+        ergo { /ui = ego; /gesperrt = stil/gesperrt }.
+    }
+
+    ##* Wie `Sperrbereich` ohne Block: gilt bis zum passenden `Entsperre` im selben Einzelbild
+    Sperre || (*ego)
+    {
+        a | *Anordnung = &ego/anordnung.
+        wenn a/sperren == 0 { a/sperre_ab = N32(a/knoten/länge). }
+        a/sperren += 1.
+    }
+
+    Entsperre || (*ego)
+    {
+        wenn ego/anordnung/sperren == 0 { Panik(»Wieland: Entsperre ohne Sperre«). }
+        ego/anordnung/sperren -= 1.
+    }
+
+    ##* Ob gerade ein `Sperrbereich` gilt: für eigene Komponenten, die ohne `Interagiere` auf Eingaben hören
+    IstGesperrt || (*ego) -> Bool
+    {
+        ergo ego/anordnung/sperren > 0.
+    }
+
+    ##* Wann Klicks auslösen, für alles, was ab jetzt entsteht, auch in den nächsten Einzelbildern. Es gilt für Knöpfe,
+    ##* Schalter, Kästchen, Menüs und alles andere, was über `Bediene` geht; was sich ziehen lässt, wartet weiter auf das
+    ##* Loslassen.
+    SetzeAuslösung || (*ego; auslösung | Auslösung)
+    {
+        ego/auslösung = auslösung.
+    }
+
+    ##* Wie `SetzeAuslösung`, nur für den Block: `mit ui/Auslösebereich(/BeimDrücken) { … }`
+    Auslösebereich || (*ego; auslösung | Auslösung) -> Auslöserahmen
+    {
+        vorher | Auslösung = ego/auslösung.
+        ego/auslösung = auslösung.
+        ergo { /ui = ego; /vorher = vorher }.
+    }
+
     ##* Ein Blatt ohne Kinder; `messer` liefert seine Inhaltsmaße
     Blatt || (*ego; stil | Kastenstil = {}; messer | Option[*dyn Inhaltsmesser] = /Nichts) -> N32
     {
@@ -3473,6 +3584,9 @@ impl Wieland
         a | *Anordnung = &ego/anordnung.
         für r | 0..a/wurzeln/länge
         {
+            ## eine schwebende Ebene liegt über Beliebigem: Erst ihre eigene Füllung zählt
+            ego/grundfarbe = {}.
+            wenn r == 0 ∧ ¬ego/durchsichtig { ego/grundfarbe = ego/palette/Farbe(/Hintergrund). }
             ego/MaleKasten(a/wurzeln[r]).
         }
     }
@@ -3484,7 +3598,10 @@ impl Wieland
         k | *Knoten = ego/anordnung/Hole(i).
         r | Rechteck = k/rechteck.
         wenn r/breite <= 0,0 ∨ r/höhe <= 0,0 { ergo. }
+        wenn k/blass == /An { z/deckkraft = z/deckkraft * 0,5. }
+        grund | Farbe = ego/grundfarbe.
         dekor | Dekor = k/stil/dekor.
+        wenn dekor/füllung/a == 255 ∧ ¬dekor/gerastert { ego/grundfarbe = dekor/füllung. }
         wenn k/stil/richtung/IstRnl()
         {
             wenn dekor/rundung == /Links { dekor/rundung = /Rechts. }
@@ -3512,7 +3629,11 @@ impl Wieland
             ego/MaleKasten(c).
             c = ego/anordnung/Hole(c)/nächstes.
         }
-        wenn beschnitten { z/PopSchnitt(). }
+        wenn beschnitten
+        {
+            z/PopSchnitt().
+            wenn k/stil/leiste/LäuftAus() { ego/MaleAuslauf(k). }
+        }
         wenn k/blättern_max > 0,0 ∨ k/blättern_max_x > 0,0
         {
             ego/MaleLeisten(k).
@@ -3522,6 +3643,51 @@ impl Wieland
                 ring | Dekor = { /radius = 4,0; /ring = /Innen }.
                 z/MaleRing(r; &ring; &ego/palette/aktuell).
             }
+        }
+        ego/grundfarbe = grund.
+        wenn k/blass == /An { z/deckkraft = z/deckkraft * 2,0. }
+    }
+
+    ## Die weichen Ränder: je Kante, hinter der es weitergeht, ein Verlauf in die Farbe darunter. Er wächst mit dem Weg, damit
+    ## er beim ersten Blättern nicht aufspringt.
+    MaleAuslauf || (*ego; k | *Knoten)
+    {
+        wenn ego/grundfarbe/a != 255 { ergo. }
+        voll | Farbe = ego/grundfarbe.
+        leer | Farbe = MitAlpha(voll; 0,0).
+        z | *Zeichner = &ego/zeichner.
+        s | Rechteck = Schnittfläche(k).
+        x1 | D32 = s/x + s/breite.
+        y1 | D32 = s/y + s/höhe.
+        oben | D32 = Min(Min(k/blättern_ist; AUSLAUF_LÄNGE); s/höhe * 0,5).
+        unten | D32 = Min(Min(k/blättern_max - k/blättern_ist; AUSLAUF_LÄNGE); s/höhe * 0,5).
+        links | D32 = Min(Min(k/blättern_ist_x; AUSLAUF_LÄNGE); s/breite * 0,5).
+        rechts | D32 = Min(Min(k/blättern_max_x - k/blättern_ist_x; AUSLAUF_LÄNGE); s/breite * 0,5).
+        wenn k/stil/richtung/IstRnl()
+        {
+            tausch | D32 = links.
+            links = rechts.
+            rechts = tausch.
+        }
+        wenn oben > 0,5
+        {
+            z/FreiesViereck({ { /x = s/x; /y = s/y }; { /x = x1; /y = s/y }; { /x = x1; /y = s/y + oben }; { /x = s/x; /y = s/y + oben } };
+                            { voll; voll; leer; leer }).
+        }
+        wenn unten > 0,5
+        {
+            z/FreiesViereck({ { /x = s/x; /y = y1 - unten }; { /x = x1; /y = y1 - unten }; { /x = x1; /y = y1 }; { /x = s/x; /y = y1 } };
+                            { leer; leer; voll; voll }).
+        }
+        wenn links > 0,5
+        {
+            z/FreiesViereck({ { /x = s/x; /y = s/y }; { /x = s/x + links; /y = s/y }; { /x = s/x + links; /y = y1 }; { /x = s/x; /y = y1 } };
+                            { voll; leer; leer; voll }).
+        }
+        wenn rechts > 0,5
+        {
+            z/FreiesViereck({ { /x = x1 - rechts; /y = s/y }; { /x = x1; /y = s/y }; { /x = x1; /y = y1 }; { /x = x1 - rechts; /y = y1 } };
+                            { leer; voll; voll; leer }).
         }
     }
 

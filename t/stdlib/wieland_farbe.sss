@@ -220,8 +220,8 @@ EmojiPrüfen || (ui | *Wieland)
     TermineBild(ui; &w).
     annahme(z/offen).
     id | Kennung = ui/Kennung(»Emoji##e«).
-    ## 24 Emojis in 3 Zeilen zu 8
-    annahme(Fläche(ui; KennungVonText(»emoji«; id + 23))/breite > 30,0 ∧ Fläche(ui; KennungVonText(»emoji«; id + 24))/breite == 0,0).
+    ## 48 Emojis in 6 Zeilen zu 8
+    annahme(Fläche(ui; KennungVonText(»emoji«; id + 47))/breite > 30,0 ∧ Fläche(ui; KennungVonText(»emoji«; id + 48))/breite == 0,0).
     KlickAuf(ui; Fläche(ui; KennungVonText(»emoji«; id + 2))).
     TermineBild(ui; &w).
     annahme(w/e_geändert ∧ w/emoji/länge == 4 ∧ ¬z/offen).

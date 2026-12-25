@@ -410,6 +410,13 @@ Graphknoten || schablone
 Graphkante || schablone
 {
     von, nach | N64.
+    ##* Kurzer Text auf der Mitte der Kante; die Schichten rücken so weit auseinander, dass er dazwischen passt
+    text | Text.
+    ##* `/Standard`: die Farbe der Rahmen, hervorgehoben der Akzent
+    farbe | Farbton.
+    ##* Vielfaches der üblichen Strichbreite, 0,5 bis 4 (0: 1)
+    stärke | D32.
+    strich | Strichart.
 }
 
 ##* Ein Platz in einer Schicht: ein Knoten oder ein Punkt, durch den eine lange Kante läuft (`knoten` -1)
@@ -464,9 +471,11 @@ impl Graphplan
 
     ##* Legt den Graphen: Jede Kante führt in eine spätere Schicht (Kreise werden aufgebrochen), Kanten über mehrere
     ##* Schichten bekommen Zwischenpunkte, und jede Schicht wird nach der Mitte ihrer Nachbarn geordnet, damit sich wenig
-    ##* kreuzt. `maße` sind Breite und Höhe je Knoten; `richtung` sagt, wohin die Schichten aufeinander folgen.
-    Legen || (*ego; maße | []Vek2; kanten | []Graphkante; richtung | Graphrichtung; arena | *dyn Speicherwirt)
+    ##* kreuzt. `maße` sind Breite und Höhe je Knoten; `richtung` sagt, wohin die Schichten aufeinander folgen, `lücke` ist
+    ##* der Platz zwischen ihnen (mindestens `GRAPH_LÜCKE_U`).
+    Legen || (*ego; maße | []Vek2; kanten | []Graphkante; richtung | Graphrichtung; arena | *dyn Speicherwirt; lücke | D32 = 0,0)
     {
+        lücke_u | D32 = Max(lücke; GRAPH_LÜCKE_U).
         von_oben | Bool = richtung == /NachUnten.
         n | N64 = maße/länge.
         ego/plätze/länge = 0.
@@ -579,10 +588,10 @@ impl Graphplan
                 lo = Min(lo; p/v - p/vb * 0,5).
                 hi = Max(hi; p/v + p/vb * 0,5).
             }
-            u += dick + GRAPH_LÜCKE_U.
+            u += dick + lücke_u.
         }
-        ego/grenzen = { /x = 0,0; /y = lo; /breite = u - GRAPH_LÜCKE_U; /höhe = hi - lo }.
-        wenn von_oben { ego/grenzen = { /x = lo; /y = 0,0; /breite = hi - lo; /höhe = u - GRAPH_LÜCKE_U }. }
+        ego/grenzen = { /x = 0,0; /y = lo; /breite = u - lücke_u; /höhe = hi - lo }.
+        wenn von_oben { ego/grenzen = { /x = lo; /y = 0,0; /breite = hi - lo; /höhe = u - lücke_u }. }
     }
 
     ##* Anfang und Ende der Kante `k` in Legerichtung; `gilt` ist falsch für Schlingen und Stellen außerhalb
@@ -779,6 +788,34 @@ impl GraphMaler
         wenn ego/von_oben { ergo { /x = v; /y = u }. }
         ergo { /x = u; /y = v }.
     }
+
+    ## Die Texte der Kanten: auf dem mittleren Stück, also immer zwischen zwei Schichten
+    MaleTexte || (*ego; stift | *Leinwandstift; an | G32)
+    {
+        ui | *Wieland = ego/ui.
+        größe | D32 = ui/Maße()/text_xs.
+        für q | 0..ego/kanten/länge
+        {
+            e | *Graphkante = &ego/kanten[q].
+            wenn e/text/länge == 0 { weiter. }
+            ## die Stücke einer Kante stehen hintereinander
+            ab | N64 = 0.
+            solange ab < ego/plan/stücke/länge ∧ ego/plan/stücke[ab]/kante != q { ab += 1. }
+            ende | N64 = ab.
+            solange ende < ego/plan/stücke/länge ∧ ego/plan/stücke[ende]/kante == q { ende += 1. }
+            wenn ende == ab { weiter. }
+            st | *Graphstück = &ego/plan/stücke[ab + (ende - ab - 1) : 2].
+            a | *Graphplatz = &ego/plan/plätze[st/von].
+            b | *Graphplatz = &ego/plan/plätze[st/nach].
+            m | Vek2 = ego/Punkt((a/u + a/ub * 0,5 + b/u - b/ub * 0,5) * 0,5; (a/v + b/v) * 0,5).
+            deckung | D32 = 1,0.
+            wenn an >= 0 ∧ N64(an) != e/von ∧ N64(an) != e/nach { deckung = 0,4. }
+            breite | D32 = TextBreite(ui; e/text; /Fließtext; größe) + 12,0.
+            stift/Rechteck({ /x = m/x - breite * 0,5; /y = m/y - 9,0; /breite = breite; /höhe = 18,0 }; ui/Farbe(/Fläche); 9,0; 1,0;
+                           MitAlpha(ui/Farbe(FarbtonToken(e/farbe; /Rahmen)); deckung)).
+            stift/Text(e/text; m/x; m/y; größe; MitAlpha(ui/Farbe(/TextSekundär); deckung); /Mitte).
+        }
+    }
 }
 
 impl Leinwandmaler für GraphMaler
@@ -798,38 +835,37 @@ impl Leinwandmaler für GraphMaler
                 e | Graphkante = ego/kanten[st/kante].
                 stark | Bool = an >= 0 ∧ (N64(an) == e/von ∨ N64(an) == e/nach).
                 wenn stark != (gang == 1) { weiter. }
-                farbe | Farbe = ui/Farbe(/RahmenStark).
+                farbe | Farbe = ui/Farbe(FarbtonToken(e/farbe; /RahmenStark)).
                 dicke | D32 = 1,5.
-                wenn stark { farbe = ui/Farbe(/Akzent). dicke = 2,0. }
+                wenn stark { dicke = 2,0. wenn e/farbe == /Standard { farbe = ui/Farbe(/Akzent). } }
                 sonst wenn an >= 0 { farbe = MitAlpha(farbe; 0,5). }
                 a | *Graphplatz = &ego/plan/plätze[st/von].
                 b | *Graphplatz = &ego/plan/plätze[st/nach].
                 u0 | D32 = a/u + a/ub * 0,5.
                 u1 | D32 = b/u - b/ub * 0,5.
+                wenn e/stärke > 0,0 { dicke = dicke * Begrenze(e/stärke; 0,5; 4,0). }
+                größe | D32 = 6,5 + dicke.
+                ## die Spitze steht am Ziel der Kante, bei einer umgedrehten also am Anfang; die Linie endet hinter ihr
+                umgedreht | Bool = ego/plan/rückwärts[st/kante].
+                von_u | D32 = u0.
+                bis_u | D32 = u1.
+                wenn umgedreht ∧ a/knoten >= 0 { von_u += größe * 0,7. }
+                wenn ¬umgedreht ∧ b/knoten >= 0 { bis_u -= größe * 0,7. }
+                punkte | [14]Vek2 = {}.
                 ## durch einen Zwischenpunkt läuft die Kante gerade weiter
-                wenn a/knoten < 0
-                {
-                    p0 | Vek2 = ego/Punkt(a/u - a/ub * 0,5; a/v).
-                    p1 | Vek2 = ego/Punkt(u0; a/v).
-                    stift/Linie(p0/x; p0/y; p1/x; p1/y; dicke; farbe).
-                }
-                vor | Vek2 = ego/Punkt(u0; a/v).
-                punkt | Vek2 = vor.
-                vorletzter | Vek2 = vor.
-                für k | 1..13
+                punkte[0] = ego/Punkt(von_u; a/v).
+                wenn a/knoten < 0 { punkte[0] = ego/Punkt(a/u - a/ub * 0,5; a/v). }
+                für k | 0..13
                 {
                     x | D32 = D32(k) : 12,0.
                     s | D32 = x * x * (3,0 - 2,0 * x).
-                    punkt = ego/Punkt(u0 + (u1 - u0) * x; a/v + (b/v - a/v) * s).
-                    stift/Linie(vor/x; vor/y; punkt/x; punkt/y; dicke; farbe).
-                    vorletzter = vor.
-                    vor = punkt.
+                    punkte[k + 1] = ego/Punkt(von_u + (bis_u - von_u) * x; a/v + (b/v - a/v) * s).
                 }
-                ## die Spitze steht am Ziel der Kante, bei einer umgedrehten also am Anfang
-                spitze | Vek2 = punkt.
+                stift/Linienzug(punkte; dicke; farbe; e/strich).
+                spitze | Vek2 = ego/Punkt(u1; b/v).
                 her | Vek2 = ego/Punkt(u1 - 10,0; b/v).
                 zeigt | Bool = b/knoten >= 0.
-                wenn ego/plan/rückwärts[st/kante]
+                wenn umgedreht
                 {
                     spitze = ego/Punkt(u0; a/v).
                     her = ego/Punkt(u0 + 10,0; a/v).
@@ -837,10 +873,11 @@ impl Leinwandmaler für GraphMaler
                 }
                 wenn zeigt
                 {
-                    MalePfeilspitze(stift/zeichner; stift/X(spitze/x); stift/Y(spitze/y); spitze/x - her/x; spitze/y - her/y; 8,0 * stift/ansicht/reinblende; farbe).
+                    MalePfeilspitze(stift/zeichner; stift/X(spitze/x); stift/Y(spitze/y); spitze/x - her/x; spitze/y - her/y; größe * stift/ansicht/reinblende; farbe).
                 }
             }
         }
+        ego/MaleTexte(stift; an).
         für i | 0..ego/knoten/länge
         {
             k | *Graphknoten = &ego/knoten[i].
@@ -881,7 +918,7 @@ impl Wieland
     ##* Knoten und gerichtete Kanten, in Schichten gelegt: jede Kante führt in eine spätere Schicht (ein Kreis bekommt eine
     ##* Kante gegen die Richtung). Gelegt wird nur, wenn sich der Graph ändert. Der Knoten unter dem Zeiger oder der gewählte
     ##* hebt hervor, wovon er abhängt und was von ihm abhängt. Klick wählt, Doppelklick und Eingabe öffnen, Ziehen verschiebt,
-    ##* das Rad blendet rein; Pfeiltasten gehen zum nächsten Knoten in ihrer Richtung, Pos1 passt ein, Escape hebt die Wahl auf.
+    ##* das Rad blendet rein. Kanten tragen Text, Farbe, Stärke und Strichart (`Graphkante`). Pfeiltasten gehen zum nächsten Knoten in ihrer Richtung, Pos1 passt ein, Escape hebt die Wahl auf.
     Abhängigkeitsgraph || (*ego; beschriftung | Text; knoten | []Graphknoten; kanten | []Graphkante; ansicht | *KnotenAnsicht; gewählt | *G32;
                            stil | GraphStil = {}) -> ListenErgebnis
     {
@@ -902,7 +939,7 @@ impl Wieland
             h = KennungVonText(knoten[i]/detail; h).
             h = KennungNr(h; N64(knoten[i]/farbe)).
         }
-        für i | 0..kanten/länge { h = KennungNr(KennungNr(h; kanten[i]/von); kanten[i]/nach). }
+        für i | 0..kanten/länge { h = KennungVonText(kanten[i]/text; KennungNr(KennungNr(h; kanten[i]/von); kanten[i]/nach)). }
         wenn stil/von_oben { h = KennungNr(h; 1). }
         wenn ¬z/gelegt ∨ z/abdruck != h
         {
@@ -917,7 +954,14 @@ impl Wieland
             }
             richtung | Graphrichtung = /NachRechts.
             wenn stil/von_oben { richtung = /NachUnten. }
-            z/plan/Legen(maße; kanten; richtung; &ego/arena).
+            lücke | D32 = 0,0.
+            für i | 0..kanten/länge
+            {
+                wenn kanten[i]/text/länge == 0 { weiter. }
+                wenn stil/von_oben { lücke = Max(lücke; 60,0). weiter. }
+                lücke = Max(lücke; Boden(TextBreite(ego; kanten[i]/text; /Fließtext; t/text_xs)) + 48,0).
+            }
+            z/plan/Legen(maße; kanten; richtung; &ego/arena; lücke).
             ## ein anderer Graph wird neu eingepasst
             wenn z/gelegt { ansicht/reinblende = 0,0. }
             z/gelegt = wahr.
@@ -932,6 +976,7 @@ impl Wieland
             maler/knoten[i]/name = ego/KopiereText(knoten[i]/name).
             maler/knoten[i]/detail = ego/KopiereText(knoten[i]/detail).
         }
+        für i | 0..kanten/länge { maler/kanten[i]/text = ego/KopiereText(kanten[i]/text). }
 
         ## 2. Tasten zuerst, damit die Leinwand die Pfeile nicht zum Schieben nimmt
         wenn ego/HatFokus(id) ∧ n > 0 ∧ ¬ego/eingabe/umschalt

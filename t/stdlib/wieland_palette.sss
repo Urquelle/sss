@@ -62,6 +62,8 @@ Palettenwerte || schablone
 {
     offen | Bool.
     gewählt | G32.
+    ##* Wie viele Bytes im Suchfeld stehen, vor dem Aufruf der Palette gelesen
+    getippt | N64.
 }
 
 PalettenBild || (ui | *Wieland; w | *Palettenwerte)
@@ -80,6 +82,7 @@ PalettenBild || (ui | *Wieland; w | *Palettenwerte)
             wenn ui/NimmKürzel({ /taste = /K; /strg = wahr }) { w/offen = wahr. }
             wenn ui/Knopf(»Anderes«) { w/gewählt = 99. }
         }
+        w/getippt = ui/Befehlspalettentext(»befehle«)/länge.
         g | G32 = ui/Befehlspalette(»befehle«; &w/offen; befehle).
         wenn g >= 0 { w/gewählt = g. }
     }
@@ -112,10 +115,13 @@ PalettePrüfen || (ui | *Wieland)
     PalettenBild(ui; &w).
     Soll(Da(ui; ui/KennungAus(liste; »Einstellungen«))).
     Soll(¬Da(ui; ui/KennungAus(liste; »Neues Projekt«))).
+    ## das Programm liest den Suchtext mit; geschlossen ist er leer
+    Soll(w/getippt == 3).
     Drücke(ui; /Eingabe).
     PalettenBild(ui; &w).
     Soll(w/gewählt == 3 ∧ ¬w/offen).
     PalettenBild(ui; &w).
+    Soll(w/getippt == 0).
     Soll(¬Da(ui; pid) ∧ ui/HatFokus(andere)).
     ## wieder offen: die Suche ist leer, Runter und Eingabe wählen den zweiten Befehl
     w/gewählt = -1.

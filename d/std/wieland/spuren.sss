@@ -18,6 +18,8 @@
 #lade "dateien.sss"
 Algorithmen || #import "std/sammlung/algorithmen.sss".
 #import "std/kern.sss".
+#import "std/datum.sss".
+#import "std/zeit.sss".
 
 ## ---------------------------------------------------------------------------
 ## 1. Zeiten als Text
@@ -90,6 +92,24 @@ ZeitstrichText || (ui | *Wieland; t | D64; schritt | D64) -> Text
     ergo TextFormat(ui; »{} {}«; GruppenText(ui; t * faktor; stellen); einheit).
 }
 
+##* Die Uhrzeit des Strichs bei `t` Sekunden nach der Mitternacht `mitternacht` (Unixzeit, Ortsversatz eingerechnet), so genau,
+##* wie der Abstand `schritt` es braucht: »14:30«, »14:30:05«, »14:30:05,250«; bei Schritten von Tagen das Datum
+UhrzeitstrichText || (ui | *Wieland; mitternacht | D64; t | D64; schritt | D64) -> Text
+{
+    glatt | D64 = Runde(t : schritt) * schritt.
+    wenn schritt >= 86400,0 { ergo DatumText(ui; Datum/AusUnixSekunden(G64(Runde(mitternacht + glatt)))). }
+    v | D64 = glatt - Boden(glatt : 86400,0) * 86400,0.
+    ganz | D64 = Boden(v + schritt * 0,001).
+    s | N64 = N64(ganz) % 86400.
+    wenn schritt >= 60,0 { ergo TextFormat(ui; »{:02}:{:02}«; s : 3600; s % 3600 : 60). }
+    wenn schritt >= 1,0 { ergo TextFormat(ui; »{:02}:{:02}:{:02}«; s : 3600; s % 3600 : 60; s % 60). }
+    stellen | N32 = 0.
+    p | D64 = 1,0.
+    solange stellen < 9 ∧ schritt * p < 0,999 { stellen += 1. p = p * 10,0. }
+    ## der Bruchteil mit dem Komma der Sprache, ohne die Null davor
+    bruch | Text = ZahlText(ui; Max(v - ganz; 0,0); stellen).
+    ergo TextFormat(ui; »{:02}:{:02}:{:02}{}«; s : 3600; s % 3600 : 60; s % 60; bruch/Teiltext(1; bruch/länge)).
+}
 
 ##* `+` oder `-`, vom Ziffernblock oder getippt: 1, -1 oder 0
 NimmReinblendtaste || (ui | *Wieland) -> G32
@@ -193,6 +213,12 @@ SpurenStil || schablone
     kleinste_spanne | D64.
     marken | []Spurmarke.
     verbindungen | []Spurverbindung.
+    ##* Das Lineal zeigt Uhrzeiten statt Dauern: die Unixzeit in Sekunden, zu der die Zeit 0 der Spannen gehört (0: Dauern).
+    ##* Es ist die Ortszeit mit dem Versatz an diesem Zeitpunkt; mit `weltzeit` ist es die Weltzeit.
+    uhrzeit_ab | D64.
+    weltzeit | Bool.
+    ##* Nur in der Spurenansicht: Breite der Spalte mit den Namen (0: 132); für die Zeit bleiben immer 80 Punkte
+    namen_breite | D32.
 }
 
 ##* Was in diesem Einzelbild geschah
@@ -206,6 +232,9 @@ SpurenErgebnis || schablone
     gewählt_neu | Bool.
     ##* Der Ausschnitt oder die gemessene Strecke hat sich geändert
     sicht_neu | Bool.
+    ##* Die Zeit unter dem Zeiger, in der Zeit der Spannen, auch auf dem Lineal: für eine Anzeige daneben oder einen Zeiger in
+    ##* einem zweiten Diagramm. `/Nichts` neben der Zeitachse und beim Verschieben.
+    zeit | Option[D64].
 }
 
 ## ---------------------------------------------------------------------------
@@ -321,8 +350,10 @@ SpurenBild || schablone
     marken | []Spurmarke.
     bögen | []Spurbogen.
     sicht | Spursicht.
-    ##* Der Nullpunkt des Lineals: der Anfang der frühesten Spanne
+    ##* Der Nullpunkt des Lineals: der Anfang der frühesten Spanne, bei Uhrzeiten die Mitternacht davor
     ursprung | D64.
+    ##* Uhrzeiten statt Dauern: diese Mitternacht als Unixzeit samt Ortsversatz
+    mitternacht | Option[D64].
     zeile, inhalt_h, namen_b, marken_h | D32.
     schwebt, gewählt | G32.
     fokus, leer | Bool.
@@ -385,12 +416,18 @@ impl SpurenBild
     ##* Schritt der Striche: mindestens 80 Punkte auseinander
     Schritt || (*ego; p | *Rechteck) -> D64
     {
-        ergo Zeitschritt((ego/sicht/bis - ego/sicht/von) * 80,0 : D64(p/breite)).
+        punkt | D64 = (ego/sicht/bis - ego/sicht/von) : D64(p/breite).
+        schritt | D64 = Zeitschritt(punkt * 80,0).
+        ## Uhrzeiten mit Bruchteilen von Sekunden sind länger
+        wenn ego/mitternacht != /Nichts ∧ schritt < 1,0 { schritt = Zeitschritt(punkt * 124,0). }
+        ergo schritt.
     }
 }
 
-##* Zeichnet ein Lineal in `r`: Striche bei Vielfachen von `schritt` ab `ursprung`, beschriftet, dazu Linien durch `gitter`
-MaleZeitlineal || (ui | *Wieland; z | *Zeichner; r | Rechteck; gitter | Rechteck; von | D64; bis | D64; ursprung | D64; schritt | D64)
+##* Zeichnet ein Lineal in `r`: Striche bei Vielfachen von `schritt` ab `ursprung`, beschriftet, dazu Linien durch `gitter`.
+##* Mit `mitternacht` liegt bei `ursprung` diese Mitternacht, und die Striche tragen Uhrzeiten.
+MaleZeitlineal || (ui | *Wieland; z | *Zeichner; r | Rechteck; gitter | Rechteck; von | D64; bis | D64; ursprung | D64; schritt | D64;
+                   mitternacht | Option[D64] = /Nichts)
 {
     wenn ¬(bis > von) ∨ ¬(schritt > 0,0) { ergo. }
     fs | D32 = ui/Maße()/text_xs.
@@ -404,7 +441,12 @@ MaleZeitlineal || (ui | *Wieland; z | *Zeichner; r | Rechteck; gitter | Rechteck
         HaarSenkrecht(z; x; r/Unten() - 5,0; 5,0; ui/Farbe(/RahmenStark)).
         HaarSenkrecht(z; x; gitter/y; gitter/höhe; leise).
         ## die Beschriftung steht rechts vom Strich und bleibt weg, wo sie nicht hineinpasst
-        text | Text = ZeitstrichText(ui; n * schritt; schritt).
+        text | Text = »«.
+        weiche mitternacht
+        {
+            /Etwas(m) => { text = UhrzeitstrichText(ui; m; n * schritt; schritt). }
+            /Nichts => { text = ZeitstrichText(ui; n * schritt; schritt). }
+        }
         wenn x + 4,0 + TextBreite(ui; text; /Fließtext; fs) <= r/Rechts()
         {
             SchreibeAn(ui; z; text; x + 4,0; r/y + r/höhe * 0,5 - 1,0; /Anfang; /Fließtext; fs; ui/Farbe(/TextGedämpft)).
@@ -448,7 +490,7 @@ impl Maler für SpurenBild
             }
             achse | Rechteck = { /x = p/x; /y = p/y; /breite = p/breite; /höhe = r/Unten() - p/y }.
             MaleZeitlineal(ui; z; { /x = p/x; /y = r/y; /breite = p/breite + SPUREN_RAND; /höhe = SPUREN_LINEAL }; achse; ego/sicht/von; ego/sicht/bis;
-                           ego/ursprung; ego/Schritt(&p)).
+                           ego/ursprung; ego/Schritt(&p); ego/mitternacht).
             HaarWaagerecht(z; r/x; r/y + kopf_h; r/breite; ui/Farbe(/Rahmen)).
 
             inhalt | Rechteck = { /x = r/x; /y = p/y; /breite = r/breite; /höhe = r/Unten() - p/y }.
@@ -785,9 +827,18 @@ impl Wieland
 
         bild | *SpurenBild = Bilddaten(ego; SpurenBild; {
             /ui = ego; /spuren = KopiereFeld(ego; spuren); /lagen = lagen; /ursprung = lauf/von; /zeile = zh; /inhalt_h = lauf/inhalt_h;
-            /namen_b = namen_b; /marken_h = marken_h; /schwebt = -1; /leer = leer; /fokus = i/fokus_sichtbar; /sicht = *sicht
+            /marken_h = marken_h; /schwebt = -1; /leer = leer; /fokus = i/fokus_sichtbar; /sicht = *sicht
         }).
         für k | 0..spuren/länge { bild/spuren[k]/name = ego/KopiereText(spuren[k]/name). }
+        wenn stil/uhrzeit_ab != 0,0
+        {
+            unix | D64 = stil/uhrzeit_ab.
+            wenn ¬stil/weltzeit { unix += D64(Zeitpunkt/AusUnixSekunden(G64(Boden(stil/uhrzeit_ab)))/Ortsversatz()). }
+            ## die Mitternacht vor der frühesten Spanne: von ihr aus zählen die Striche, so bleiben auch Nanosekunden genau
+            tag | D64 = Boden((unix + lauf/von) : 86400,0) * 86400,0.
+            bild/ursprung = tag - unix.
+            bild/mitternacht = /Etwas(tag).
+        }
         r | Rechteck = { /breite = 600,0; /höhe = höhe }.
         hat_vor | Bool = unwahr.
         weiche ego/Vorbild(id)
@@ -795,6 +846,10 @@ impl Wieland
             /Etwas(v) => { r = v. hat_vor = wahr. }
             /Nichts => {}
         }
+        spalte | D32 = namen_b.
+        wenn namen_b > 0,0 ∧ stil/namen_breite > 0,0 { spalte = Max(stil/namen_breite; 48,0). }
+        wenn spalte > 0,0 { spalte = Min(spalte; Max(r/breite - 80,0; r/breite * 0,5)). }
+        bild/namen_b = spalte.
         p | Rechteck = bild/Plot(&r).
         mx | D32 = ego/MausX().
         my | D32 = ego/MausY().
@@ -822,7 +877,7 @@ impl Wieland
         }
 
         ## 3. Ziehen: verschieben oder messen
-        im_namen | Bool = mx < r/x + namen_b.
+        im_namen | Bool = mx < r/x + spalte.
         geklickt | Bool = i/geklickt ∧ z/modus == 0.
         wenn i/ziehen ∧ ¬leer ∧ hat_vor
         {
@@ -877,11 +932,12 @@ impl Wieland
                 }
             }
         }
-        wenn im_namen ∧ i/schwebt ∧ my >= p/y ∧ namen_b > 0,0 { ego/SetzeZeiger(/Hand). }
+        wenn im_namen ∧ i/schwebt ∧ my >= p/y ∧ spalte > 0,0 { ego/SetzeZeiger(/Hand). }
 
         ## 5. Tasten
         wenn i/fokussiert ∧ ¬leer { SpurenTasten(ego; &lauf; bild; spannen; gewählt). }
         bild/sicht = *sicht.
+        wenn i/schwebt ∧ z/modus != 1 ∧ hat_vor ∧ ¬leer ∧ mx >= p/x ∧ mx <= p/Rechts() { erg/zeit = /Etwas(bild/Zeit(&p; mx)). }
         bild/schwebt = erg/schwebt.
         bild/gewählt = *gewählt.
 
@@ -967,6 +1023,11 @@ impl Wieland
                 { /name = ego/Sprache()/dauer; /wert = DauerText(ego; dauer) }; { /name = ego/Sprache()/beginn; /wert = DauerText(ego; s/von - lauf/von) };
                 { /name = ego/Sprache()/anteil_ausschnitt; /wert = AnteilText(ego; dauer; sicht/bis - sicht/von) }
             }.
+            weiche bild/mitternacht
+            {
+                /Etwas(m) => { hz[1]/wert = UhrzeitstrichText(ego; m; s/von - bild/ursprung; 0,001). }
+                /Nichts => {}
+            }
             eltern | G32 = MessspanneEltern(spannen; k).
             wenn eltern >= 0
             {

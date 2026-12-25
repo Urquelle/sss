@@ -240,6 +240,8 @@ Zeichner || schablone
     leer       | Bool.
     stapel     | Liste[Schnittbereich].
     stapel_leer | Liste[Bool].
+    ##* Alles, was jetzt entsteht, steht um diesen Faktor durchsichtiger da (gesperrte Bereiche)
+    deckkraft  | D32 = 1,0.
 }
 
 ##* Wie eine Linie oder ein Bogen aufhört
@@ -263,6 +265,7 @@ impl Zeichner
         wenn skalierung > 0,0 { ego/skalierung = skalierung. }
         ego/stapel/länge = 0.
         ego/stapel_leer/länge = 0.
+        ego/deckkraft = 1,0.
         ego/bereich = { /x = 0; /y = 0; /breite = N64(Boden(breite + 0,5)); /höhe = N64(Boden(höhe + 0,5)) }.
         ego/leer = ego/bereich/breite == 0 ∨ ego/bereich/höhe == 0.
     }
@@ -383,12 +386,19 @@ impl Zeichner
     ## Hängt eine Ecke an
     Ecke || (*ego; f | *Form; x | D32; y | D32; u | D32; v | D32; lx | D32; ly | D32)
     {
+        farbe | Farbe = f/farbe.
+        rand_farbe | Farbe = f/rand_farbe.
+        wenn ego/deckkraft < 1,0
+        {
+            farbe/a = N8(D32(farbe/a) * ego/deckkraft + 0,5).
+            rand_farbe/a = N8(D32(rand_farbe/a) * ego/deckkraft + 0,5).
+        }
         ego/liste/ecken/Anhängen({
             /x = x; /y = y; /u = u; /v = v;
             /lx = lx; /ly = ly; /hb = f/hb; /hh = f/hh;
             /r_ol = f/r_ol; /r_or = f/r_or; /r_ur = f/r_ur; /r_ul = f/r_ul;
             /rand = f/rand; /modus = f/modus;
-            /farbe = f/farbe; /rand_farbe = f/rand_farbe
+            /farbe = farbe; /rand_farbe = rand_farbe
         }).
     }
 

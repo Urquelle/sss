@@ -1,0 +1,143 @@
+## Beispielprogramm: std/wieland — ein Versandplan mit den Optionen der Fachkomponenten, ohne Fenster
+## Aufruf: e/sss d/beispiel_wieland_fachkomponenten.sss
+##
+## Die Linien der Pinnwand tragen Texte, die man an Ort und Stelle bearbeitet; die Aufgaben stehen als Markdown im Programm und
+## werden darin abgehakt. Was in der Befehlspalette getippt ist, wird zum Befehl »Aufgabe anlegen«. Die Zeit unter dem Zeiger
+## liest das Programm aus dem Flammendiagramm. Bis der Plan freigegeben ist, sperrt ein Bereich alles auf einmal.
+
+#import "std/wieland.sss".
+#import "std/grafik/software.sss".
+#import "std/fenster.sss".
+#import "std/mathe/rechteck.sss".
+#import "std/speicher.sss".
+#import "std/ea.sss".
+#import "std/text.sss".
+
+Plan || schablone
+{
+    frei, palette | Bool.
+    ansicht | KnotenAnsicht = { /reinblende = 1,0 }.
+    orte | [2]Rechteck.
+    linie, aufgaben | Textwirt.
+    sicht | Spursicht.
+    spanne | G32 = -1.
+    zeit | D64.
+}
+
+Bauen || (ui | *Wieland; p | *Plan)
+{
+    mit ui/Einzelbild(640,0; 560,0; 1,0; 0,05)
+    {
+        mit ui/Spalte({ /breite = /Füllen; /innenabstand = 8,0; /abstand = 8,0 })
+        {
+            ui/Schalter(»Freigegeben«; &p/frei).
+            mit ui/Sperrbereich({ /gesperrt = ¬p/frei })
+            {
+                mit w |= ui/Pinnwand(»plan«; &p/ansicht; { /höhe = /Punkt(180,0) })
+                {
+                    id | G32 = 0.
+                    solange w/GeänderteBeschriftung(&id) { AusgabeZeile(»Linie {} heißt jetzt {}«; id; p/linie/AlsText()). }
+                    mit w/Karte(1; &p/orte[0]; { /titel = »Lager« }) {}
+                    mit w/Karte(2; &p/orte[1]; { /titel = »Kundschaft« }) {}
+                    w/Verbindung(7; 1; 2; { /strich = /Gestrichelt; /anfang = /Punkt; /ende = /Pfeil; /bearbeitbar = /Etwas(&p/linie) }).
+                }
+                md | MarkdownErgebnis = ui/MarkdownAnsicht(»aufgaben«; p/aufgaben/AlsText(); { /abhakbar = wahr }).
+                wenn md/HakeAb(&p/aufgaben) { AusgabeZeile(»Zeile {} erledigt: {}«; md/aufgabe_zeile; md/aufgabe_erledigt). }
+            }
+            spannen | [2]Messspanne = { { /name = »Packen«; /bis = 600,0 }; { /name = »Liefern«; /von = 600,0; /bis = 2400,0 } }.
+            f | SpurenErgebnis = ui/Flammendiagramm(»ablauf«; spannen; &p/sicht; &p/spanne; { /höhe = 80,0; /uhrzeit_ab = 1767261600,0; /weltzeit = wahr }).
+            weiche f/zeit { /Etwas(t) => { p/zeit = t. } /Nichts => {} }
+        }
+        ## der Befehl entsteht beim Tippen
+        getippt | Text = ui/Befehlspalettentext(»befehle«).
+        befehle | [1]Befehl = { { /titel = TextFormat(ui; »Aufgabe anlegen: {}«; getippt) } }.
+        wenn ui/Befehlspalette(»befehle«; &p/palette; befehle) == 0
+        {
+            p/aufgaben/AnhängenText(»- [ ] «).
+            p/aufgaben/AnhängenText(getippt).
+            p/aufgaben/AnhängenText(»\n«).
+        }
+    }
+}
+
+Fläche || (ui | *Wieland; id | Kennung) -> Rechteck
+{
+    weiche ui/Vorbild(id)
+    {
+        /Etwas(r) => { ergo r. }
+        /Nichts => { ergo {}. }
+    }
+    unerreichbar.
+}
+
+Klick || (ui | *Wieland; p | *Plan; x | D32; y | D32)
+{
+    ui/MausBewegt(x; y).
+    Bauen(ui; p).
+    ui/MausTaste(/Links; /Gedrückt; x; y).
+    Bauen(ui; p).
+    ui/MausTaste(/Links; /Losgelassen; x; y).
+    für 0..2 { Bauen(ui; p). }
+}
+
+Tippe || (ui | *Wieland; p | *Plan; text | Text)
+{
+    für i | 0..text/länge { ui/TextEingabe(Zeichen(text/daten[N64(i)])). }
+    Bauen(ui; p).
+    ui/TasteGedrückt({ /taste = /Eingabe }).
+    für 0..3 { Bauen(ui; p). }
+}
+
+Ausführen || () -> G32
+{
+    ## Ohne Haldenwirt (so läuft das Beispiel auch in WebAssembly): eine feste Arena für alles
+    speicher | [917504]N8.
+    arena | Arenawirt = Arenawirt/Neu(speicher).
+    mit umgebung/speicherwirt = &arena
+    {
+        einheit | Softwaregrafikeinheit = Softwaregrafikeinheit/Neu().
+        final einheit/Freigeben().
+        satz; f |= Schriftsatz/Neu(&einheit).
+        wenn f/IstNio() { ergo 1. }
+        final satz/Freigeben().
+        satz/seitengröße = 64.
+        ui; g |= Wieland/Neu().
+        wenn g/IstNio() { ergo 2. }
+        final ui/Freigeben().
+        ui/SetzeSchriften(&satz).
+        ui/palette/SetzeReduzierteBewegung(wahr).
+
+        p | Plan = { /linie = Textwirt/Neu(); /aufgaben = Textwirt/Neu() }.
+        final p/linie/Freigeben().
+        final p/aufgaben/Freigeben().
+        p/orte = { { /x = 20,0; /y = 40,0; /breite = 140,0; /höhe = 60,0 }; { /x = 420,0; /y = 40,0; /breite = 140,0; /höhe = 60,0 } }.
+        p/linie/AnhängenText(»liefert«).
+        p/aufgaben/AnhängenText(»- [ ] Ware packen\n- [ ] Fahrer rufen\n«).
+        für 0..3 { Bauen(&ui; &p). }
+
+        ## gesperrt: Der Klick auf die Aufgabe tut nichts
+        aufgabe | Rechteck = Fläche(&ui; KennungNr(ui/KennungAus(ui/Kennung(»aufgaben«); »aufgaben«); 1)).
+        Klick(&ui; &p; aufgabe/x + 6,0; aufgabe/y + 8,0).
+        AusgabeZeile(»gesperrt: {}«; p/aufgaben/AlsText()[0..5]).
+        p/frei = wahr.
+        Klick(&ui; &p; aufgabe/x + 6,0; aufgabe/y + 8,0).
+
+        ## der Text sitzt auf der Mitte der Linie
+        wand | Rechteck = Fläche(&ui; ui/Kennung(»plan«)).
+        Klick(&ui; &p; wand/x + 290,0; wand/y + 70,0).
+        Tippe(&ui; &p; »bringt«).
+
+        ## ein Befehl aus dem, was getippt ist
+        p/palette = wahr.
+        für 0..2 { Bauen(&ui; &p). }
+        Tippe(&ui; &p; »Beleg drucken«).
+        AusgabeZeile(»{}«; p/aufgaben/AlsText()).
+
+        ## die Zeit unter dem Zeiger, in der Zeit der Spannen
+        ablauf | Rechteck = Fläche(&ui; ui/Kennung(»ablauf«)).
+        ui/MausBewegt(ablauf/x + ablauf/breite * 0,5; ablauf/y + 40,0).
+        Bauen(&ui; &p).
+        AusgabeZeile(»Zeiger bei {}, um {} Uhr«; DauerText(&ui; p/zeit); UhrzeitstrichText(&ui; 1767225600,0; p/zeit + 36000,0; 60,0)).
+    }
+    ergo 0.
+}

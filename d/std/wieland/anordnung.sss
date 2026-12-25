@@ -167,6 +167,23 @@ Leistenart || variante(N8)
     Sichtbar.
     ##* Ohne Leiste und ohne Streifen dafür: Wer das nimmt, zeigt anders, dass es weitergeht (`Register` mit zwei Winkeln)
     Verborgen.
+    ##* Wie `/Sichtbar`; dazu läuft der Inhalt an jedem Rand, hinter dem es weitergeht, weich in den Hintergrund aus
+    Auslaufend.
+    ##* Weiche Ränder ohne Leiste
+    NurAuslaufend.
+}
+
+impl Leistenart
+{
+    HatLeiste || (*ego) -> Bool
+    {
+        ergo *ego == /Sichtbar ∨ *ego == /Auslaufend.
+    }
+
+    LäuftAus || (*ego) -> Bool
+    {
+        ergo *ego == /Auslaufend ∨ *ego == /NurAuslaufend.
+    }
 }
 
 ##* Die Stellung eines umschaltbaren Teils (statt eines Wahrheitswerts als Parameter)
@@ -302,8 +319,10 @@ Knoten || schablone
     rand_innen | Ränder.
     rand_außen | Ränder.
     ## Zwischenwerte der Verteilung
-    zeilenstart | Bool.
-    eingefroren | Bool.
+    ## je ein Byte: Ein `Bool` belegt vier
+    zeilenstart, eingefroren | Schaltstellung.
+    ##* Der äußerste Kasten eines `Sperrbereich`s: Er steht mit allem darin blass da
+    blass | Schaltstellung.
     spalten_ist | N32.
     ##* Die Schicht: die Stelle der Wurzel in `Anordnung/wurzeln` (0 ist der Haupt-Baum, danach die schwebenden Ebenen in Aufbaureihenfolge)
     schicht | N32.
@@ -332,6 +351,9 @@ Anordnung || schablone
     richtung | Richtung.
     ##* Ein Kasten dieses Einzelbilds läuft von rechts nach links
     hat_rnl | Bool.
+    ##* Wie viele Sperren gerade offen sind (`Wieland/Sperrbereich`) und die Stelle des ersten Knotens darin
+    sperren | N32.
+    sperre_ab | N32.
 }
 
 impl Anordnung
@@ -359,6 +381,7 @@ impl Anordnung
         ego/wurzeln/länge = 0.
         ego/offen/länge = 0.
         ego/hat_rnl = unwahr.
+        ego/sperren = 0.
         ego/sicht = sicht.
     }
 
@@ -442,6 +465,12 @@ impl Anordnung
             {
                 k/schicht = ego/knoten[N64(eltern)]/schicht.
             }
+        }
+        wenn ego/sperren > 0
+        {
+            k/stil/interaktiv = unwahr.
+            k/stil/fokussierbar = unwahr.
+            wenn k/eltern == KEIN ∨ k/eltern < ego/sperre_ab { k/blass = /An. }
         }
         ego/knoten/Anhängen(k).
         wenn stil/ebene == /Haupt ∧ k/eltern != KEIN
@@ -571,7 +600,7 @@ InnenBreite || (k | *Knoten) -> D32
 Schnittfläche || (k | *Knoten) -> Rechteck
 {
     r | Rechteck = k/rechteck.
-    wenn k/blättern_max_x > 0,0 ∧ k/stil/leiste == /Sichtbar { r/höhe = Max(r/höhe - LEISTE_BREITE; 0,0). }
+    wenn k/blättern_max_x > 0,0 ∧ k/stil/leiste/HatLeiste() { r/höhe = Max(r/höhe - LEISTE_BREITE; 0,0). }
     ergo r.
 }
 
@@ -659,7 +688,7 @@ Verteile || (a | *Anordnung; abstand | D32; erstes | N32; anzahl | N64; innen | 
     solange c != KEIN ∧ n < anzahl
     {
         ch | *Knoten = a/Hole(c).
-        ch/eingefroren = unwahr.
+        ch/eingefroren = /Aus.
         m | Maß = MaßAchse(ch; achse).
         art | N64 = MaßArt(m).
         v | D32 = 0,0.
@@ -688,7 +717,7 @@ Verteile || (a | *Anordnung; abstand | D32; erstes | N32; anzahl | N64; innen | 
                 ch | *Knoten = a/Hole(c).
                 m | Maß = MaßAchse(ch; achse).
                 art | N64 = MaßArt(m).
-                wenn (art == 1 ∨ art == 2) ∧ ¬ch/eingefroren
+                wenn (art == 1 ∨ art == 2) ∧ ch/eingefroren == /Aus
                 {
                     g | D32 = Anordnung/Gewicht(m).
                     v | D32 = je * g.
@@ -697,7 +726,7 @@ Verteile || (a | *Anordnung; abstand | D32; erstes | N32; anzahl | N64; innen | 
                     wenn v < klein ∨ v > groß
                     {
                         wenn v < klein { v = klein. } sonst { v = groß. }
-                        ch/eingefroren = wahr.
+                        ch/eingefroren = /An.
                         geändert = wahr.
                         rest -= v.
                         gewicht -= g.
@@ -909,7 +938,7 @@ LöseBreiten || (a | *Anordnung; i | N32)
             k/blättern_max_x = Min(über; k/inhalt_b).
             k/blättern_ist_x = Begrenze(k/stil/blättern_x; 0,0; k/blättern_max_x).
             ## die Leiste liegt unter dem Inhalt, nicht darauf
-            wenn k/stil/leiste == /Sichtbar { k/rand_innen/unten += LEISTE_BREITE. }
+            wenn k/stil/leiste/HatLeiste() { k/rand_innen/unten += LEISTE_BREITE. }
         }
     }
     innen | D32 = InnenBreite(k).
@@ -930,7 +959,7 @@ LöseBreiten || (a | *Anordnung; i | N32)
                         solange c != KEIN
                         {
                             ch | *Knoten = a/Hole(c).
-                            ch/zeilenstart = unwahr.
+                            ch/zeilenstart = /Aus.
                             art | N64 = MaßArt(ch/stil/breite).
                             b | D32 = ch/pref_b.
                             wenn art == 3 { b = MaßWert(ch/stil/breite). }
@@ -944,7 +973,7 @@ LöseBreiten || (a | *Anordnung; i | N32)
                             anzahl += 1.
                             c = ch/nächstes.
                         }
-                        a/Hole(start)/zeilenstart = wahr.
+                        a/Hole(start)/zeilenstart = /An.
                         Verteile(a; k/stil/abstand; start; anzahl; innen; /Waagerecht; /Schrumpfen).
                         wenn anzahl == 1
                         {
@@ -1064,7 +1093,7 @@ MissHöhe || (a | *Anordnung; i | N32)
             min_summe += cm.
             min_größt = Max(min_größt; cm).
             ## Zeilenumbruch: eine neue Zeile beginnt am Zeilenstart
-            wenn k/stil/umbruch ∧ ch/zeilenstart ∧ c != k/erstes
+            wenn k/stil/umbruch ∧ ch/zeilenstart == /An ∧ c != k/erstes
             {
                 zeilen += zeile_h.
                 zeilen_n += 1.
@@ -1252,7 +1281,7 @@ LöseHöhen || (a | *Anordnung; i | N32)
                         solange c != KEIN
                         {
                             ch | *Knoten = a/Hole(c).
-                            wenn anzahl > 0 ∧ ch/zeilenstart { raus. }
+                            wenn anzahl > 0 ∧ ch/zeilenstart == /An { raus. }
                             m | Maß = MaßAchse(ch; /Senkrecht).
                             art | N64 = MaßArt(m).
                             h | D32 = ch/pref_h.

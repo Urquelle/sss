@@ -1069,12 +1069,31 @@ KnapperSpeicherPrüfen || ()
     }
 }
 
+##* Geliehene Bytes kosten keinen Speicher und lesen sich wie die Kopie
+LeihenPrüfen || ()
+{
+    daten | Liste[N8] = BaueTestTtf(unwahr).
+    final daten/Freigeben().
+    platz | [64]N8.
+    knapp | Pufferwirt = Pufferwirt/Neu(platz).
+    kopie; kf |= Schrift/Lese(daten/Sicht(); &knapp).
+    PrüfeFehler(kf; /KeinSpeicher; »die Kopie passt nicht«).
+    kopie/Freigeben().
+    s; f |= Schrift/Lese(daten/Sicht(); &knapp; /Leihen).
+    PrüfeFehler(f; /KeinFehler; »geliehen lesen«).
+    PrüfeGleich(s/Glyphe(196); 6; »geliehen: Glyphe Ä«).
+    PrüfeNahe(D64(s/Metrik(20)/oberlänge); 16,0; »geliehen: Oberlänge«; 0,01).
+    s/Freigeben().
+    PrüfeWahr(daten/länge > 0 ∧ daten[0] == 0 ∧ daten[1] == 1; »die Bytes gehören weiter dem Aufrufer«).
+}
+
 Ausführen || () -> G32
 {
     prüfwirt | Prüfwirt = Prüfwirt/Neu(umgebung/speicherwirt).
     mit umgebung/speicherwirt = &prüfwirt
     {
         TtfPrüfen().
+        LeihenPrüfen().
         TtcPrüfen().
         OtfPrüfen().
         FehlerfällePrüfen().

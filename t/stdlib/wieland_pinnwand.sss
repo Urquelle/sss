@@ -5,6 +5,7 @@
 #import "std/grafik/software.sss".
 #import "std/fenster.sss".
 #import "std/prüf.sss".
+#import "std/text.sss".
 #import "std/mathe.sss".
 #import "std/mathe/rechteck.sss".
 
@@ -19,13 +20,17 @@ Werte || schablone
     ab_x, ab_y | D32.
     fang | D32.
     schutz | Bool.
+    ##* Die erste Linie trägt einen Text, der sich bearbeiten lässt, gestrichelt und mit Enden
+    text | Textwirt.
+    bearbeiten, minikarte | Bool.
+    beschriftet | G32.
 }
 
 Bild || (ui | *Wieland; w | *Werte; delta | D32 = 0,016)
 {
     mit ui/Einzelbild(600,0; 500,0; 1,0; delta)
     {
-        mit p |= ui/Pinnwand(»plan«; &w/ansicht; { /höhe = /Punkt(500,0); /fang = w/fang; /schreibgeschützt = w/schutz })
+        mit p |= ui/Pinnwand(»plan«; &w/ansicht; { /höhe = /Punkt(500,0); /fang = w/fang; /schreibgeschützt = w/schutz; /minikarte = w/minikarte })
         {
             id | G32 = 0.
             nach | G32 = 0.
@@ -36,12 +41,14 @@ Bild || (ui | *Wieland; w | *Werte; delta | D32 = 0,016)
             solange p/NeueVerbindung(&id; &nach) { w/neu_von = id. w/neu_nach = nach. w/verbunden = wahr. }
             solange p/AbgelegteVerbindung(&id; &x; &y) { w/abgelegt = id. w/ab_x = x. w/ab_y = y. }
             solange p/Aktiviert(&id; &x; &y) { w/aktiviert = id. }
+            solange p/GeänderteBeschriftung(&id) { w/beschriftet = id. }
             für k | 0..3
             {
                 wenn ¬w/da[k] { weiter. }
                 mit p/Karte(k; &w/orte[k]; { /titel = »Karte«; /farbe = /Akzent; /fest = k == 2 ∧ w/schutz }) { ui/Text(»Inhalt«). }
             }
-            wenn w/da[0] ∧ w/da[1] { p/Verbindung(5; 0; 1; { /pfeil = wahr; /text = »führt zu« }). }
+            wenn w/bearbeiten { p/Verbindung(5; 0; 1; { /strich = /Gestrichelt; /anfang = /Punkt; /ende = /Pfeil; /bearbeitbar = /Etwas(&w/text) }). }
+            sonst wenn w/da[0] ∧ w/da[1] { p/Verbindung(5; 0; 1; { /pfeil = wahr; /text = »führt zu« }). }
             wenn w/verbunden ∧ w/da[2] { p/Verbindung(7; w/neu_von; w/neu_nach; { /weg = /Winkel }). }
         }
     }
@@ -94,6 +101,90 @@ Ziehe || (ui | *Wieland; w | *Werte; x | D32; y | D32; dx | D32; dy | D32)
 
 Nah || (a | D32; b | D32) -> Bool { ergo Abs(a - b) < 0,05. }
 
+Tippe || (ui | *Wieland; w | *Werte; text | Text)
+{
+    für k | 0..text/länge { ui/TextEingabe(Zeichen(text/daten[k])). }
+    Bild(ui; w).
+}
+
+Klick || (ui | *Wieland; w | *Werte; x | D32; y | D32)
+{
+    ui/MausBewegt(x; y).
+    Bild(ui; w).
+    Maus(ui; w; /Gedrückt; x; y).
+    Maus(ui; w; /Losgelassen; x; y).
+    Bild(ui; w).
+}
+
+##* Karte 0 und 1 stehen auf einer Höhe, der Text der Linie sitzt in der Mitte zwischen ihnen
+BeschriftungPrüfen || (ui | *Wieland; w | *Werte)
+{
+    orte | [3]Rechteck = w/orte.
+    w/orte[0] = { /x = 50,0; /y = 50,0; /breite = 120,0; /höhe = 60,0 }.
+    w/orte[1] = { /x = 330,0; /y = 50,0; /breite = 120,0; /höhe = 60,0 }.
+    w/bearbeiten = wahr.
+    w/beschriftet = -1.
+    Bild(ui; w).
+    z | *Pinnwandzustand = Zustand(ui; Pinnwandzustand; ui/KennungAus(ui/Kennung(»plan«); »pinnwand«)).
+    ## leer steht nichts auf der Linie; ihr Klick wählt sie, dann fordert sie zum Beschriften auf
+    PrüfeWahr(z/linien_vorher[0]/pille/breite == 0,0; »leer: kein Text«).
+    Klick(ui; w; 250,0; 80,0).
+    PrüfeWahr(z/linie == 5 ∧ z/bearbeitet == -1 ∧ z/linien_vorher[0]/aufforderung; »gewählt: Aufforderung«).
+    ## der nächste Klick öffnet das Feld, Eingabe übernimmt
+    Klick(ui; w; 250,0; 80,0).
+    PrüfeWahr(z/bearbeitet == 5; »Feld offen«).
+    Tippe(ui; w; »hin«).
+    PrüfeWahr(w/text/länge == 0; »erst ein Entwurf«).
+    DrückeTaste(ui; w; /Eingabe).
+    Bild(ui; w).
+    PrüfeWahr(w/text/AlsText() == »hin« ∧ w/beschriftet == 5 ∧ z/bearbeitet == -1; »übernommen und gemeldet«).
+    ## F2 öffnet wieder, Tippen ersetzt alles, Escape verwirft
+    w/beschriftet = -1.
+    DrückeTaste(ui; w; /F2).
+    Tippe(ui; w; »weg«).
+    PrüfeWahr(z/bearbeitet == 5 ∧ z/entwurf/AlsText() == »weg«; »ersetzt«).
+    DrückeTaste(ui; w; /Escape).
+    PrüfeWahr(w/text/AlsText() == »hin« ∧ w/beschriftet == -1 ∧ z/bearbeitet == -1; »verworfen«).
+    ## ein Klick daneben übernimmt
+    DrückeTaste(ui; w; /Eingabe).
+    Tippe(ui; w; »her«).
+    Klick(ui; w; 100,0; 420,0).
+    Bild(ui; w).
+    PrüfeWahr(w/text/AlsText() == »her« ∧ w/beschriftet == 5; »Klick daneben übernimmt«).
+    ## schreibgeschützt öffnet nichts
+    w/schutz = wahr.
+    Bild(ui; w).
+    Klick(ui; w; 250,0; 80,0).
+    PrüfeWahr(z/bearbeitet == -1; »schreibgeschützt«).
+    w/schutz = unwahr.
+    w/bearbeiten = unwahr.
+    w/orte = orte.
+    w/ansicht = { /reinblende = 1,0 }.
+    Bild(ui; w).
+}
+
+##* Ein Klick in die Minikarte stellt die Stelle in die Mitte; Karten darunter bleiben unberührt
+MinikartePrüfen || (ui | *Wieland; w | *Werte)
+{
+    orte | [3]Rechteck = w/orte.
+    w/minikarte = wahr.
+    w/orte[0] = { /x = 0,0; /y = 0,0; /breite = 100,0; /höhe = 60,0 }.
+    w/orte[1] = { /x = 1900,0; /y = 0,0; /breite = 100,0; /höhe = 60,0 }.
+    w/orte[2] = { /x = 0,0; /y = 1000,0; /breite = 100,0; /höhe = 60,0 }.
+    Bild(ui; w).
+    ## die Karte steht bei 428|378 und misst 160 mal 110; ihre Mitte ist die Mitte des Inhalts (1000|530)
+    Klick(ui; w; 508,0; 433,0).
+    PrüfeWahr(Nah(w/ansicht/x; 300,0 - 1000,0) ∧ Nah(w/ansicht/y; 250,0 - 530,0); »zur Mitte gefahren«).
+    ## 36 Punkte weiter rechts sind bei 144 Punkten für 2000 genau 500 mehr, auch gezogen
+    Ziehe(ui; w; 508,0; 433,0; 36,0; 0,0).
+    PrüfeWahr(Nah(w/ansicht/x; 300,0 - 1500,0); »gezogen«).
+    PrüfeWahr(w/orte[1]/x == 1900,0; »keine Karte bewegt«).
+    w/minikarte = unwahr.
+    w/orte = orte.
+    w/ansicht = { /reinblende = 1,0 }.
+    Bild(ui; w).
+}
+
 Ausführen || () -> G32
 {
     einheit | Softwaregrafikeinheit = Softwaregrafikeinheit/Neu().
@@ -110,6 +201,8 @@ Ausführen || () -> G32
     ui | *Wieland = &ober.
     werte | Werte = {}.
     w | *Werte = &werte.
+    w/text = Textwirt/Neu().
+    final w/text/Freigeben().
     w/orte = {
         { /x = 50,0; /y = 50,0; /breite = 120,0; /höhe = 60,0 }; { /x = 300,0; /y = 50,0; /breite = 120,0; /höhe = 60,0 };
         { /x = 300,0; /y = 250,0; /breite = 120,0; /höhe = 60,0 }
@@ -176,6 +269,9 @@ Ausführen || () -> G32
     Bild(ui; w).
     Ziehe(ui; w; 370,0; 280,0; 25,0; 0,0).
     PrüfeWahr(w/orte[2]/x == 350,0 ∧ w/orte[2]/y == 250,0; »eingerastet«).
+
+    BeschriftungPrüfen(ui; w).
+    MinikartePrüfen(ui; w).
 
     ## Alles löschen meldet Karten und Linien
     ui/TasteGedrückt({ /taste = /A; /strg = wahr }).
