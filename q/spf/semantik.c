@@ -7893,6 +7893,12 @@ sem_aufruf_analysieren(
                 }
                 w32 über_typ = eb->symbol != NULL && eb->symbol->art == SYM_DATENTYP;
                 g32 versatz = !gefunden_vm->ist_methode || über_typ ? 0 : 1; // hinter `T/M(&x; …)` steht `ego` da
+                if (!gefunden_vm->ist_methode && !über_typ)
+                {
+                    sem_ohne_ego_melden(speicher, semantik, ef->spanne, mname, eb_ohne_zgr);
+                    knoten->datentyp = semantik->typen.ungültig;
+                    return;
+                }
                 sem_vertrag_aufruf_analysieren(speicher, semantik, knoten, eb_ohne_zgr, von, gefunden_vm, versatz);
                 return;
             }
@@ -8191,8 +8197,7 @@ sem_aufruf_analysieren(
     {
         if (basis->datentyp == NULL || basis->datentyp->art != SPF_DATENTYP_ART_UNGÜLTIG)
         {
-            spf_diagnostik_melden_fehler_unbekannter_ausdruck(
-                speicher, semantik->diagnostik, knoten->spanne, knoten);
+            sem_nicht_aufrufbar_melden(speicher, semantik, knoten);
         }
         knoten->datentyp = semantik->typen.ungültig;
         return;
@@ -8504,7 +8509,9 @@ sem_eigenschaft_analysieren(
         ? spf_sem_zone_symbol_suchen(feld_zone, name, false)
         : NULL;
 
-    if (!Symbol_Gültig(feld_sym) && sem_gebundene_methode_melden(speicher, semantik, knoten, ziel_dt))
+    if (!Symbol_Gültig(feld_sym) &&
+        (sem_gebundene_methode_melden(speicher, semantik, knoten, ziel_dt) ||
+         sem_aufruf_ohne_ego_melden(speicher, semantik, knoten, ziel_dt)))
     {
         knoten->datentyp = semantik->typen.ungültig;
         return;

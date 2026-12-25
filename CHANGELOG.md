@@ -26,6 +26,8 @@ Das Format orientiert sich an [Keep a Changelog](https://keepachangelog.com/de/1
 - **CI in Minuten statt Stunden (`sss-p9xa`):** Die Testsuite läuft optimiert gebaut und auf mehrere Rechner verteilt. Neu dafür: `e/qs --teil 1/4` sowie `optimiert` und `nur-sss` für `s\c.bat` und `s/c.sh`, die Ersteller und Testsuite jetzt zugleich bauen. Release-Fassungen durchlaufen dieselben Prüfungen wie die CI.
 
 ### Behoben
+- **Aufruf von etwas, das keine Routine ist (`sss-hu6x`):** Statt »Unbekannter Ausdruck« (`E0010`) sagt der Ersteller jetzt mit `E0062`, was es ist und was stattdessen geht: »Punkt« ist eine Schablone und keine Routine. Einen Wert schreibt man so: x | Punkt = { … }. Ebenso bei Varianten, Modulen, `Option[(…) -> …]` und Zeigern auf Routinen sowie bei `x/N(…)`, wenn `N` kein `ego` hat. Beispiel `d/beispiel_aufruf_ziele.sss`.
+- **Argumente über eine Schranke (`sss-j4yn`):** Bei `x | *?T | V` prüft `x/M(…)` die Typen der Argumente jetzt schon in der Definition. Bisher kam der Fehler erst beim Ausprägen, in einer Bibliothek also beim Aufrufer.
 - **Falsche Argumentzahl wird verständlich gemeldet (`sss-1fi3`):** Statt »Unbekannter Ausdruck« (`E0010`) oder »Ungültiger Ausdruck« (`E0001`) heißt es jetzt `E0061`: »Rahmen« erwartet 2 bis 3 Argumente, hier steht 1. Es fehlt »höhe«. Das gilt für Routinen, Routinenwerte, Methoden, generische und fremde Routinen; markiert sind bei zu vielen nur die überzähligen. Beispiel `d/beispiel_argumentzahl.sss`.
   - Aufrufe über eine Schranke (`x/M()` bei `x | *?T | V`) melden es schon in der Definition statt erst beim Ausprägen.
 - **`Modul/Routine` ist kein Schreibziel (`sss-h1a`):** `M/Laden = …` und `&M/Laden` wurden angenommen und melden jetzt wie bei Routinen der eigenen Datei einen Fehler.

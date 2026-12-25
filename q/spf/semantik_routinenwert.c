@@ -4,6 +4,8 @@
 // Parameter. Was erst der Aufruf festlegt, muss vorher feststehen: Eine generische Routine wird mit dem erwarteten
 // Routinentyp ausgeprägt, eine Methode nennt ihren Typ (`Vek/Länge`).
 //
+// Dazu die Meldungen, wenn ein Aufruf keine Routine nennt (sss-hu6x).
+//
 // Wird nach `semantik_schranke.c` eingebunden. Überladungen wählt `sem_überladung_als_wert_wählen`.
 
 static void
@@ -281,4 +283,129 @@ sem_gebundene_methode_melden(BIS_speicher_t* speicher, SEM_t* semantik, SYN_knot
         (int)(name.größe < 60 ? name.größe : 60), name.daten);
     sem_routinenwert_melden(speicher, semantik, knoten, text);
     return true;
+}
+
+// `x/N(…)`, aber `N` hat kein `ego`
+static void
+sem_ohne_ego_melden(
+    BIS_speicher_t* speicher, SEM_t* semantik, SPF_spanne_t spanne, BIS_text_t name, SEM_datentyp_t* typ)
+{
+    BIS_text_t typ_name = sem_typ_kurzname(speicher, typ);
+    char text[320];
+    snprintf(text, sizeof(text), "»%.*s« hat kein »ego« und wird über den Typ aufgerufen: %.*s/%.*s(…).",
+        (int)(name.größe < 60 ? name.größe : 60), name.daten,
+        (int)(typ_name.größe < 100 ? typ_name.größe : 100), typ_name.daten,
+        (int)(name.größe < 60 ? name.größe : 60), name.daten);
+    spf_diagnostik_melden_fehler_nicht_aufrufbar(
+        speicher, semantik->diagnostik, spanne, sem_text_kopieren(speicher, text, (g64)strlen(text)));
+}
+
+// Wie oben für den Aufruf an einem Wert vom Typ `typ`. Unwahr, wenn der keine solche Funktion hat
+static w32
+sem_aufruf_ohne_ego_melden(BIS_speicher_t* speicher, SEM_t* semantik, SYN_knoten_t* knoten, SEM_datentyp_t* typ)
+{
+    SYN_knoten_t* basis = knoten->ausdruck->eigenschaft.basis;
+    SYN_knoten_t* eigenschaft = knoten->ausdruck->eigenschaft.eigenschaft;
+    if (!knoten->ist_aufruf_ziel || (basis->symbol != NULL && basis->symbol->art == SYM_DATENTYP))
+    {
+        return false;
+    }
+    BIS_text_t name = eigenschaft->ausdruck->bezeichner.wert;
+    w32 mehrdeutig = false;
+    SEM_impl_methode_t* methode = sem_methode_für_typ_suchen(speicher, semantik, typ, name, NULL, NULL, &mehrdeutig);
+    if (methode == NULL || methode->ist_methode)
+    {
+        return false;
+    }
+    sem_ohne_ego_melden(speicher, semantik, eigenschaft->spanne, name, typ);
+    return true;
+}
+
+// Der Aufruf `knoten` ruft etwas auf, das keine Routine ist: sagt, was es ist und was stattdessen geht
+static void
+sem_nicht_aufrufbar_melden(BIS_speicher_t* speicher, SEM_t* semantik, SYN_knoten_t* knoten)
+{
+    SYN_knoten_t* basis = knoten->ausdruck->aufruf.basis;
+    SYN_knoten_t* kern = sem_ohne_klammern(basis);
+    SEM_symbol_t* symbol = kern != NULL ? kern->symbol : NULL;
+    SEM_datentyp_t* typ = sem_datentyp_voll(basis != NULL ? basis->datentyp : NULL);
+    BIS_text_t name = sem_aufruf_name(basis);
+    BIS_text_t typ_name = typ != NULL ? sem_typ_kurzname(speicher, typ) : bis_text("");
+    // Auch ein Literal trägt das Symbol seines Typs
+    w32 ist_typ = typ != NULL && symbol != NULL && symbol->art == SYM_DATENTYP &&
+        (name.größe > 0 || kern->art == AST_KNOTEN_AUSDRUCK_GENERIK_INSTANZ || kern->art == AST_KNOTEN_AUSDRUCK_INDEX);
+    if (name.größe == 0 && ist_typ)
+    {
+        name = typ_name; // `Liste[G32](…)`
+    }
+    name.größe = name.größe < 80 ? name.größe : 80;
+    typ_name.größe = typ_name.größe < 160 ? typ_name.größe : 160;
+    int n = (int)name.größe;
+    int tn = (int)typ_name.größe;
+
+    char wer[128] = "Dieser Ausdruck";
+    if (n > 0)
+    {
+        snprintf(wer, sizeof(wer), "»%.*s«", n, name.daten);
+    }
+    char text[640];
+    if (symbol != NULL && symbol->art == SYM_MODUL)
+    {
+        snprintf(text, sizeof(text), "%s ist ein Modul und keine Routine. Seine Routinen heißen %.*s/Name(…).",
+            wer, n, name.daten);
+    }
+    else if (typ == NULL)
+    {
+        snprintf(text, sizeof(text), "%s ist keine Routine und lässt sich nicht aufrufen.", wer);
+    }
+    else if (ist_typ && (sem_datentyp_ist_arithmetisch(typ) || typ->art == SPF_DATENTYP_ART_BOOL))
+    {
+        int anzahl = (int)bis_feld_anzahl(knoten->ausdruck->aufruf.argumente);
+        snprintf(text, sizeof(text), "Die Umwandlung »%.*s(…)« nimmt genau 1 Argument, hier %s.", n, name.daten,
+            anzahl == 0 ? "steht keines" : "stehen mehrere");
+        spf_diagnostik_melden_fehler_argumentzahl(speicher, semantik->diagnostik, knoten->spanne,
+            sem_text_kopieren(speicher, text, (g64)strlen(text)));
+        return;
+    }
+    else if (ist_typ && (typ->art == SPF_DATENTYP_ART_SCHABLONE || typ->art == SPF_DATENTYP_ART_VEREINIGUNG))
+    {
+        snprintf(text, sizeof(text), "%s ist eine %s und keine Routine. Einen Wert schreibt man so: "
+            "x | %.*s = { /feld = … }.", wer, typ->art == SPF_DATENTYP_ART_SCHABLONE ? "Schablone" : "Vereinigung",
+            n, name.daten);
+    }
+    else if (ist_typ && typ->art == SPF_DATENTYP_ART_VARIANTE)
+    {
+        snprintf(text, sizeof(text), "%s ist eine Variante und keine Routine. Einen Wert baut einer ihrer Fälle: "
+            "%.*s/Fall(…).", wer, n, name.daten);
+    }
+    else if (ist_typ)
+    {
+        snprintf(text, sizeof(text), "%s ist ein %s und keine Routine.", wer,
+            typ->art == SPF_DATENTYP_ART_VERTRAG ? "Vertrag" : "Typ");
+    }
+    else
+    {
+        // Eine Routine steckt dahinter: im Zeiger oder in `Option[(…) -> …]`
+        w32 ist_option = false;
+        for (g32 i = 0; typ->art == SPF_DATENTYP_ART_VARIANTE && typ->variante.ist_nische &&
+            i < bis_feld_anzahl(typ->variante.einträge); ++i)
+        {
+            SEM_datentyp_variante_eintrag_t* fall = bis_feld_zgr_element(typ->variante.einträge, i);
+            ist_option = ist_option ||
+                (fall->einzel_typ != NULL && fall->einzel_typ->art == SPF_DATENTYP_ART_ROUTINE);
+        }
+        const char* hilfe = "";
+        if (typ->art == SPF_DATENTYP_ART_ZEIGER && typ->zeiger.basis != NULL &&
+            typ->zeiger.basis->art == SPF_DATENTYP_ART_ROUTINE)
+        {
+            hilfe = " Durch den Zeiger ruft man so auf: (*f)(…).";
+        }
+        else if (ist_option)
+        {
+            hilfe = " Sie kann fehlen, darum erst auspacken: wenn /Etwas(g) = f { g(…). }.";
+        }
+        snprintf(text, sizeof(text), "%s ist vom Typ »%.*s« und keine Routine.%s", wer, tn, typ_name.daten, hilfe);
+    }
+    spf_diagnostik_melden_fehler_nicht_aufrufbar(speicher, semantik->diagnostik,
+        basis != NULL ? basis->spanne : knoten->spanne, sem_text_kopieren(speicher, text, (g64)strlen(text)));
 }

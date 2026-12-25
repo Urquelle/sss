@@ -201,6 +201,7 @@ routinenwert_prüfer_alle_prüfungen_ausführen(SPF_schöpfer_t* schöpfer, Rout
     routinenwert_prüfer_prüfung_ausführen(schöpfer, prüfer, bis_text("Routinenwerte: mehrere Rückgaben, variadisch, generisch, Methoden (-O0/-O2)"), routinenwert_prüfer_arten_prüfen, ausgabe);
     routinenwert_prüfer_prüfung_ausführen(schöpfer, prüfer, bis_text("Routinenwerte: leerer Wert & Diagnosen"), routinenwert_prüfer_fehler_prüfen, ausgabe);
     routinenwert_prüfer_prüfung_ausführen(schöpfer, prüfer, bis_text("Argumentzahl: Routinen, Werte, Methoden, Schranken & Diagnosen"), routinenwert_prüfer_argumentzahl_prüfen, ausgabe);
+    routinenwert_prüfer_prüfung_ausführen(schöpfer, prüfer, bis_text("Aufrufziel: keine Routine, ohne ego & Argumenttypen über Schranken"), routinenwert_prüfer_aufrufziel_prüfen, ausgabe);
     routinenwert_prüfer_prüfung_ausführen(schöpfer, prüfer, bis_text("umgebung/panik_steuerung & protokoll in VM und nativ"), routinenwert_prüfer_panik_prüfen, ausgabe);
 }
 
@@ -527,6 +528,165 @@ routinenwert_prüfer_argumentzahl_prüfen(SPF_schöpfer_t* schöpfer, Routinenwe
 #endif
     return qs_routinenwert_programm_prüfen(
         qs_argumentzahl_programm, qs_argumentzahl_programm, "e/qs_argumentzahl.sss", exe);
+}
+
+// Gültige Aufrufe über Schranken: Der Vergleich in der Definition darf hier nichts melden (sss-j4yn)
+static const char qs_schrankenaufruf_programm[] =
+    "#import \"std/kern.sss\".\n"
+    "Kiste[T] || schablone { w | T. }\n"
+    "Zeig || vertrag { Z || (*ego) -> G32. }\n"
+    "impl Zeig für G32 { Z || (*ego) -> G32 { ergo *ego. } }\n"
+    "Behälter || vertrag\n"
+    "{\n"
+    "    Element | typ.\n"
+    "    Hol || (*ego) -> Ego/Element.\n"
+    "    Setz || (*ego; e | Ego/Element).\n"
+    "    Alle || (*ego; e | []Ego/Element) -> N64.\n"
+    "    Viele || (*ego; e | ..Ego/Element) -> N64.\n"
+    "    Mit || (*ego; f | (Ego/Element) -> Ego/Element).\n"
+    "    In || (*ego; k | *Kiste[Ego/Element]).\n"
+    "}\n"
+    "Ablage[T] || vertrag\n"
+    "{\n"
+    "    Leg || (*ego; e | T; o | Option[T]) -> T.\n"
+    "    Sicht || (*ego; e | []T; k | Kiste[T]) -> N64.\n"
+    "}\n"
+    "Rest || vertrag\n"
+    "{\n"
+    "    D || (*ego; d | *dyn Zeig) -> G32.\n"
+    "    DD || (*ego; d | ..*dyn Zeig) -> N64.\n"
+    "    B || (*ego; x | D64; y | N8; z | G64; t | Text; f | (G32) -> G32; a | [2]G32) -> D64.\n"
+    "    E || (*ego; e | Ego; p | *Ego; s | []Ego) -> Ego.\n"
+    "    G || (*ego; u | ?U; v | U; k | Kiste[U]) -> U.\n"
+    "}\n"
+    "Fach[T] || schablone { x | T. }\n"
+    "impl[T] Behälter für Fach[T]\n"
+    "{\n"
+    "    Element | typ = T.\n"
+    "    Hol || (*ego) -> T { ergo ego/x. }\n"
+    "    Setz || (*ego; e | T) { ego/x = e. }\n"
+    "    Alle || (*ego; e | []T) -> N64 { ergo e/länge. }\n"
+    "    Viele || (*ego; e | ..T) -> N64 { ergo e/länge. }\n"
+    "    Mit || (*ego; f | (T) -> T) { ego/x = f(ego/x). }\n"
+    "    In || (*ego; k | *Kiste[T]) { ego/x = k/w. }\n"
+    "}\n"
+    "impl[T] Ablage[T] für Fach[T]\n"
+    "{\n"
+    "    Leg || (*ego; e | T; o | Option[T]) -> T { ego/x = e. ergo e. }\n"
+    "    Sicht || (*ego; e | []T; k | Kiste[T]) -> N64 { ergo e/länge. }\n"
+    "}\n"
+    "impl Rest für G32\n"
+    "{\n"
+    "    D || (*ego; d | *dyn Zeig) -> G32 { ergo d/Z(). }\n"
+    "    DD || (*ego; d | ..*dyn Zeig) -> N64 { ergo d/länge. }\n"
+    "    B || (*ego; x | D64; y | N8; z | G64; t | Text; f | (G32) -> G32; a | [2]G32) -> D64 { ergo x. }\n"
+    "    E || (*ego; e | Ego; p | *Ego; s | []Ego) -> Ego { ergo e + *p. }\n"
+    "    G || (*ego; u | ?U; v | U; k | Kiste[U]) -> U { ergo k/w. }\n"
+    "}\n"
+    "Q || (x | G32) -> G32 { ergo x + 1. }\n"
+    "\n"
+    "R1 || (b | *?B | Behälter; c | *B) -> N64\n"
+    "{\n"
+    "    e |= b/Hol().\n"
+    "    b/Setz(e). b/Setz(b/Hol()). B/Setz(b; c/Hol()). Behälter/Setz(b; e). (B als Behälter)/Setz(b; e).\n"
+    "    feld | [2]B/Element = undefiniert.\n"
+    "    feld[0] = e. feld[1] = e.\n"
+    "    k | Kiste[B/Element] = { /w = e }.\n"
+    "    b/In(&k).\n"
+    "    b/Mit((x | B/Element) -> B/Element { ergo x. }).\n"
+    "    ergo b/Alle(feld[0..2]) + b/Viele(e; e; e) + b/Viele() + b/Viele(..feld[0..1]).\n"
+    "}\n"
+    "R2 || (a | *?A | Ablage[G32]; w | G32) -> G32\n"
+    "{\n"
+    "    z | [2]G32 = { 1; 2 }.\n"
+    "    k | Kiste[G32] = { /w = 3 }.\n"
+    "    n |= a/Sicht(z[0..2]; k) + a/Sicht(z[0..1]; { /w = 1 }).\n"
+    "    ergo a/Leg(w; /Etwas(w)) + a/Leg(5; /Nichts) + G32(n).\n"
+    "}\n"
+    "R3 || (w | ?T; a | *?A | Ablage[T]; k | Kiste[T]) -> T\n"
+    "{\n"
+    "    s | [1]T = undefiniert. s[0] = w.\n"
+    "    n |= a/Sicht(s[0..1]; k).\n"
+    "    ergo a/Leg(w; /Etwas(w)).\n"
+    "}\n"
+    "R4 || (r | *?T | Rest; d | *?U | Zeig) -> G32\n"
+    "{\n"
+    "    g | G32 = 4.\n"
+    "    a | D64 = r/B(1; 2; 3; »t«; Q; { 1; 2 }).\n"
+    "    a = r/B(1,5; 2; g; »t«; (x | G32) { ergo x. }; { 1; 2 }).\n"
+    "    s | [1]T = undefiniert. s[0] = *r.\n"
+    "    e |= r/E(*r; r; s[0..1]).\n"
+    "    e = r/E(e; &e; s[0..0]).\n"
+    "    ergo r/D(d) + r/D(&g) + G32(r/DD(d; &g; 5)) + r/G(g; 7; { /w = 9 }) + G32(a).\n"
+    "}\n"
+    "Ausführen || () -> G32\n"
+    "{\n"
+    "    f | Fach[Text] = { /x = »x« }.\n"
+    "    fg | Fach[G32] = { /x = 1 }.\n"
+    "    z | G32 = 6.\n"
+    "    k | Kiste[Text] = { /w = »k« }.\n"
+    "    r1 |= R1(&f; &f). r2 |= R2(&fg; 8). r3 |= R3(»w«; &f; k). r4 |= R4(&z; &z).\n"
+    "    annahme(r1 == 6 ∧ r2 == 16 ∧ r3 == »w« ∧ r4 == 23).\n"
+    "    #ausgabe 2718\n"
+    "    ergo 0.\n"
+    "}\n";
+
+Prüfung_Ergebnis
+routinenwert_prüfer_aufrufziel_prüfen(SPF_schöpfer_t* schöpfer, Routinenwert_Prüfer* prüfer)
+{
+    (void)schöpfer;
+    (void)prüfer;
+    BIS_betriebssystem_t bs = bis_bs();
+
+#define QS_K "#import \"std/kern.sss\".\n"
+#define QS_S "S || schablone { a | G32. }\nimpl S { N || (x | G32) { } }\n"
+#define QS_V "V || vertrag { M || (*ego; x | G32; e | *Ego) -> Ego. N || (x | G32). }\n"
+    static const char* const fälle[][2] = {
+        // Keine Routine (sss-hu6x)
+        { "R || (x | G32) { x(2). }", "»x« ist vom Typ »G32« und keine Routine." },
+        { "R || () { a |= (1 + 2)(3). }", "Dieser Ausdruck ist vom Typ »G32« und keine Routine." },
+        { "R || () { a |= »t«(3). }", "Dieser Ausdruck ist vom Typ »Text« und keine Routine." },
+        { QS_S "R || (s | *S) { s(1). }", "»s« ist vom Typ »*S« und keine Routine." },
+        { QS_S "R || (s | *S) { s/a(1). }", "»a« ist vom Typ »G32« und keine Routine." },
+        { QS_S "R || () { s |= S(1). }", "»S« ist eine Schablone und keine Routine. Einen Wert schreibt man so: x | S = {" },
+        { "L[T] || schablone { a | T. }\nR || () { l |= L[G32](1). }", "»L[G32]« ist eine Schablone" },
+        { "F || variante { A. B | G32. }\nR || () { f |= F(1). }", "»F« ist eine Variante und keine Routine. Einen Wert baut einer ihrer Fälle: F/Fall(…)." },
+        { QS_V "R || () { v |= V(1). }", "»V« ist ein Vertrag und keine Routine." },
+        { "R || (t | ?T) { a |= T(1). }", "»T« ist ein Typ und keine Routine." },
+        { QS_K "R || (f | Option[(G32) -> G32]) { a |= f(1). }", "Sie kann fehlen, darum erst auspacken" },
+        { "R || (f | *(G32) -> G32) { a |= f(1). }", "Durch den Zeiger ruft man so auf: (*f)(…)." },
+        { "R || (f | *(G32) -> G32) { a |= (*f)(1). }", NULL },
+        { "K || #import \"std/kern.sss\".\nR || () { K(1). }", "»K« ist ein Modul und keine Routine. Seine Routinen heißen K/Name(…)." },
+        { "R || () { a |= G32(). }", "»G32(…)« nimmt genau 1 Argument, hier steht keines." },
+        { "R || () { a |= G32(1; 2). }", "»G32(…)« nimmt genau 1 Argument, hier stehen mehrere." },
+        // Funktionen ohne `ego` ruft der Typ auf
+        { QS_S "R || (s | *S) { s/N(1). }", "»N« hat kein »ego« und wird über den Typ aufgerufen: S/N(…)." },
+        { QS_V "R || (d | *?T | V) { d/N(1). }", "»N« hat kein »ego« und wird über den Typ aufgerufen: T/N(…)." },
+        { QS_S "R || (s | *S) { s/Fehlt(1). }", "'Fehlt' wurde in der Schablone nicht gefunden" },
+        // Argumente über eine Schranke, schon in der Definition (sss-j4yn)
+        { QS_V "R || (d | *?T | V) { d/M(»t«; d). }", "nicht kompatibel" },
+        { QS_V "R || (d | *?T | V) { d/M(1; 3). }", "nicht kompatibel" },
+        { QS_V "R || (d | *?T | V) { T/M(5; 1; d). }", "nicht kompatibel" },
+        { QS_V "R || (d | *?T | V) { V/M(d; »t«; d). }", "nicht kompatibel" },
+        { QS_V "R || (d | *?T | V; z | *?U | V) { d/M(1; z). }", "nicht kompatibel" },
+        { QS_V "R || (d | *?T | V) { T/N(»t«). }", "nicht kompatibel" },
+        { QS_V "R || (d | *?T | V) { a |= d/M(1; d). a = d/M(1; &a). a = T/M(d; 1; d). T/N(1). }", NULL },
+    };
+#undef QS_V
+#undef QS_S
+#undef QS_K
+    for (size_t i = 0; i < sizeof(fälle) / sizeof(fälle[0]); ++i)
+    {
+        TEST_ANNAHME(qs_fremd_meldet(bs, fälle[i][0], fälle[i][1]), "Diagnose fehlt oder ist falsch");
+    }
+
+#if defined(_WIN32) || defined(WIN32)
+    const char* exe = "e/qs_schrankenaufruf.exe";
+#else
+    const char* exe = "e/qs_schrankenaufruf";
+#endif
+    return qs_routinenwert_programm_prüfen(
+        qs_schrankenaufruf_programm, qs_schrankenaufruf_programm, "e/qs_schrankenaufruf.sss", exe);
 }
 
 // umgebung/panik_steuerung und umgebung/protokoll (sss-2ew). `%s` ist die Anweisung in Zeile 11.

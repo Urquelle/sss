@@ -585,6 +585,13 @@ spf_diagnostik_melden_fehler_argumentzahl(BIS_speicher_t* speicher, SPF_diagnost
 }
 
 void
+spf_diagnostik_melden_fehler_nicht_aufrufbar(BIS_speicher_t* speicher, SPF_diagnostik_t* diagnostik, SPF_spanne_t spanne, BIS_text_t nachricht)
+{
+    SPF_fehler_t* fehler = spf_fehler(speicher, nachricht, SPF_FEHLER_KENNUNG_NICHT_AUFRUFBAR);
+    spf_diagnostik_melden_fehler(speicher, diagnostik, spanne, fehler);
+}
+
+void
 spf_diagnostik_melden_fehler_routinenwert(BIS_speicher_t* speicher, SPF_diagnostik_t* diagnostik, SPF_spanne_t spanne, BIS_text_t nachricht)
 {
     SPF_fehler_t* fehler = spf_fehler(speicher, nachricht, SPF_FEHLER_KENNUNG_ROUTINENWERT_FEHLER);

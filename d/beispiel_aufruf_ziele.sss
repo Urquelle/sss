@@ -1,0 +1,55 @@
+## Beispielprogramm: Was sich aufrufen lässt, und was der Ersteller sonst dazu sagt (E0062, E0016)
+## Aufruf: e/sss d/beispiel_aufruf_ziele.sss
+## Nativ:  e/sss --backend x64 -o e/aufruf_ziele.exe d/beispiel_aufruf_ziele.sss
+
+#import "std/ea.sss".
+#import "std/kern.sss".
+
+Punkt || schablone { x | G32. y | G32. }
+
+Verschiebbar || vertrag
+{
+    Schiebe || (*ego; um | G32; name | Text) -> G32.
+    Ursprung || () -> Ego.
+}
+impl Verschiebbar für Punkt
+{
+    Schiebe || (*ego; um | G32; name | Text) -> G32
+    {
+        ego/x += um.
+        Ausgabe(»{}: {}\n«; name; ego/x).
+        ergo ego/x.
+    }
+    Ursprung || () -> Ego { ergo { /x = 0; /y = 0 }. }
+}
+
+## Über eine Schranke prüft der Ersteller die Argumente schon hier, nicht erst beim Ausprägen
+Zweimal || (p | *?T | Verschiebbar) -> G32
+{
+    start | T = T/Ursprung().
+    erg |= start/Schiebe(1; »Ursprung«).
+    ## p/Schiebe(»eins«; »p«).   E0016: Datentypen sind nicht kompatibel.
+    ## p/Ursprung().             »Ursprung« hat kein »ego« und wird über den Typ aufgerufen: T/Ursprung(…).
+    ergo erg + p/Schiebe(1; »p«) + T/Schiebe(p; 2; »p«).
+}
+
+Verdoppeln || (x | G32) -> G32 { ergo x * 2. }
+
+Ausführen || () -> G32
+{
+    p | Punkt = { /x = 3; /y = 4 }.
+    ## q |= Punkt(3; 4).         »Punkt« ist eine Schablone und keine Routine. Einen Wert schreibt man so: …
+    Ausgabe(»{}\n«; Zweimal(&p)).
+
+    ## p/x(1).                   »x« ist vom Typ »G32« und keine Routine.
+
+    vielleicht | Option[(G32) -> G32] = /Etwas(Verdoppeln).
+    ## vielleicht(4).            … Sie kann fehlen, darum erst auspacken: wenn /Etwas(g) = f { g(…). }.
+    wenn /Etwas(g) = vielleicht { Ausgabe(»{}\n«; g(4)). }
+
+    f |= Verdoppeln.
+    zeiger |= &f.
+    ## zeiger(5).                … Durch den Zeiger ruft man so auf: (*f)(…).
+    Ausgabe(»{} {}\n«; (*zeiger)(5); G32(2,5)).
+    ergo 0.
+}

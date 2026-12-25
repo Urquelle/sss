@@ -304,6 +304,12 @@ sem_vertrag_aufruf_analysieren(
             ? *(SEM_datentyp_t**)bis_feld_zgr_element(mdt->routine.parameter, i + versatz)
             : NULL;
         sem_ausdruck_analysieren(speicher, semantik, arg, pdt);
+        if (Datentyp_Gültig(pdt) && Datentyp_Gültig(arg->datentyp) &&
+            !sem_typ_kompatibel_mit_dyn(semantik, pdt, arg->datentyp, false))
+        {
+            spf_diagnostik_melden_fehler_datentypen_inkompatibel(
+                speicher, semantik->diagnostik, arg->spanne, pdt, arg->datentyp);
+        }
     }
     sem_verweis_auf(semantik, vm->name, basis->ausdruck->eigenschaft.eigenschaft->spanne, vm->deklaration->spanne,
         SPF_NAME_METHODE, mdt);
