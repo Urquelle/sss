@@ -291,6 +291,12 @@ sem_vertrag_aufruf_analysieren(
     SEM_datentyp_t* mdt = sem_vertrag_methode_signatur(speicher, semantik, vm, gz);
 
     sem_argumente_vorbereiten(speicher, vm->deklaration, &ausdruck->aufruf.argumente, knoten->spanne, versatz);
+    if (!sem_argumentzahl_prüfen(speicher, semantik, knoten, vm->deklaration,
+            bis_feld_anzahl(mdt->routine.parameter), versatz))
+    {
+        knoten->datentyp = semantik->typen.ungültig;
+        return;
+    }
     for (g32 i = 0; i < bis_feld_anzahl(ausdruck->aufruf.argumente); ++i)
     {
         SYN_knoten_t* arg = bis_feld_zgr_element(ausdruck->aufruf.argumente, i);

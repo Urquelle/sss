@@ -42,9 +42,8 @@ sem_generik_aufruf_binden(
     }
     sem_argumente_vorbereiten(speicher, gdekl, &ausdruck->aufruf.argumente, knoten->spanne, versatz);
     g32 arg_anz = bis_feld_anzahl(ausdruck->aufruf.argumente);
-    if (arg_anz != bis_feld_anzahl(rparams) - versatz)
+    if (!sem_argumentzahl_prüfen(speicher, semantik, knoten, gdekl, bis_feld_anzahl(rparams), versatz))
     {
-        spf_diagnostik_melden_fehler_ungültiger_ausdruck(speicher, semantik->diagnostik, knoten->spanne, knoten);
         return false;
     }
 

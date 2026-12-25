@@ -200,6 +200,7 @@ routinenwert_prüfer_alle_prüfungen_ausführen(SPF_schöpfer_t* schöpfer, Rout
     routinenwert_prüfer_prüfung_ausführen(schöpfer, prüfer, bis_text("Routinenwerte in VM und nativ (-O0/-O2)"), routinenwert_prüfer_ausführung_prüfen, ausgabe);
     routinenwert_prüfer_prüfung_ausführen(schöpfer, prüfer, bis_text("Routinenwerte: mehrere Rückgaben, variadisch, generisch, Methoden (-O0/-O2)"), routinenwert_prüfer_arten_prüfen, ausgabe);
     routinenwert_prüfer_prüfung_ausführen(schöpfer, prüfer, bis_text("Routinenwerte: leerer Wert & Diagnosen"), routinenwert_prüfer_fehler_prüfen, ausgabe);
+    routinenwert_prüfer_prüfung_ausführen(schöpfer, prüfer, bis_text("Argumentzahl: Routinen, Werte, Methoden, Schranken & Diagnosen"), routinenwert_prüfer_argumentzahl_prüfen, ausgabe);
     routinenwert_prüfer_prüfung_ausführen(schöpfer, prüfer, bis_text("umgebung/panik_steuerung & protokoll in VM und nativ"), routinenwert_prüfer_panik_prüfen, ausgabe);
 }
 
@@ -440,6 +441,92 @@ routinenwert_prüfer_fehler_prüfen(SPF_schöpfer_t* schöpfer, Routinenwert_Pr�
 
     bis_speicher_arena_zerstören(&sp);
     return prüfung_ergebnis_erfolg();
+}
+
+// `ego` zählt hinter `x/M(…)` nicht mit, hinter `T/M(x; …)` schon (sss-1fi3)
+static const char qs_argumentzahl_programm[] =
+    "#import \"std/speicher.sss\". #import \"std/kern.sss\".\n"
+    "V || vertrag\n"
+    "{\n"
+    "  M || (*ego; x | G32; y | G32 = 2) -> G32.\n"
+    "  N || (x | G32) -> G32.\n"
+    "  K || (*ego) -> G32 { ergo Ego/N(4) + ego/M(1). }\n"
+    "  W || (*ego; w | ..G32) -> N64.\n"
+    "  G || (*ego; u | ?U) -> U.\n"
+    "}\n"
+    "impl V für G32\n"
+    "{\n"
+    "  M || (*ego; x | G32; y | G32 = 2) -> G32 { ergo *ego * 100 + x * 10 + y. }\n"
+    "  N || (x | G32) -> G32 { ergo x. }\n"
+    "  W || (*ego; w | ..G32) -> N64 { ergo w/länge. }\n"
+    "  G || (*ego; u | ?U) -> U { ergo u. }\n"
+    "}\n"
+    "Prüfe || (stimmt | Bool) { annahme(stimmt). }\n"
+    "R || (d | *?T | V)\n"
+    "{\n"
+    "  Prüfe(d/M(1) == 112 ∧ d/M(1; 3) == 113 ∧ T/M(d; 5) == 152 ∧ T/M(d; 5; 6) == 156).\n"
+    "  Prüfe((T als V)/M(d; 7) == 172 ∧ V/M(d; 8) == 182 ∧ T/N(9) == 9 ∧ d/K() == 116 ∧ T/K(d) == 116).\n"
+    "  Prüfe(d/W() == 0 ∧ d/W(1; 2) == 2 ∧ T/W(d) == 0 ∧ T/W(d; 1; 2; 3) == 3 ∧ d/G(4) == 4 ∧ T/G(d; 5) == 5).\n"
+    "}\n"
+    "Ausführen || () -> G32 { z | G32 = 1. R(&z). #ausgabe 2718\n ergo 0. }\n";
+
+Prüfung_Ergebnis
+routinenwert_prüfer_argumentzahl_prüfen(SPF_schöpfer_t* schöpfer, Routinenwert_Prüfer* prüfer)
+{
+    (void)schöpfer;
+    (void)prüfer;
+    BIS_betriebssystem_t bs = bis_bs();
+
+#define QS_Q "Q || (x | G32; y | G32 = 1) { }\n"
+#define QS_M "S || schablone { a | G32. }\nimpl S { M || (*ego; x | G32) { } N || (x | G32) { } }\n"
+#define QS_V "V || vertrag { M || (*ego; x | G32). N || (x | G32). }\n"
+#define QS_T "T || (?X | typ; b | X; ?n | G32; c | G32 = 1) { }\n"
+    static const char* const fälle[][2] = {
+        { QS_Q "R || () { Q(). }", "»Q« erwartet 1 bis 2 Argumente, hier steht keines. Es fehlt »x«." },
+        { QS_Q "R || () { Q(1; 2; 3). }", "»Q« erwartet 1 bis 2 Argumente, hier stehen 3." },
+        { "Q || () { }\nR || () { Q(1). }", "»Q« erwartet kein Argument, hier steht 1." },
+        { "Q || (a | G32; b | G32) { }\nR || () { Q(). }", "Es fehlen »a«, »b«." },
+        { "Q || (x | G32; w | ..G32) { }\nR || () { Q(). }", "»Q« erwartet mindestens 1 Argument, hier steht keines." },
+        // Über einen Wert: ohne Standardwerte
+        { QS_Q "R || () { (Q)(1; 2; 3). }", "»Q« erwartet 2 Argumente, hier stehen 3." },
+        { QS_Q "R || () { f |= Q. f(1). }", "»f« erwartet 2 Argumente, hier steht 1." },
+        { "R || (f | () -> (G32) -> G32) { a |= f()(1; 2). }", "Die Routine erwartet 1 Argument, hier stehen 2." },
+        { "S || schablone { f | (G32). }\nR || (s | S) { s/f(). }", "»f« erwartet 1 Argument, hier steht keines." },
+        // Methoden
+        { QS_M "R || (s | S) { s/M(). }", "»M« erwartet 1 Argument, hier steht keines. Es fehlt »x«." },
+        { QS_M "R || (s | *S) { s/M(1; 2). }", "»M« erwartet 1 Argument, hier stehen 2." },
+        { QS_M "R || (s | *S) { S/M(s). }", "»M« erwartet 2 Argumente, hier steht 1. Es fehlt »x«." },
+        { QS_M "R || () { S/N(). }", "»N« erwartet 1 Argument, hier steht keines." },
+        { QS_V "R || (d | *dyn V) { d/M(1; 2). }", "»M« erwartet 1 Argument, hier stehen 2." },
+        // Über eine Schranke schon in der Definition
+        { QS_V "R || (d | *?T | V) { d/M(). }", "»M« erwartet 1 Argument, hier steht keines. Es fehlt »x«." },
+        { QS_V "R || (d | *?T | V) { T/M(d). }", "»M« erwartet 2 Argumente, hier steht 1. Es fehlt »x«." },
+        { QS_V "R || (d | *?T | V) { V/M(d). }", "»M« erwartet 2 Argumente, hier steht 1. Es fehlt »x«." },
+        { QS_V "R || (d | *?T | V) { T/N(1; 2). }", "»N« erwartet 1 Argument, hier stehen 2." },
+        { QS_V "R || (d | *?T | V) { d/M(1). T/M(d; 1). V/M(d; 1). T/N(1). }", NULL },
+        // Generisch: Argumente für `?T | typ` und `?n | G32` zählen mit
+        { "T || (a | ?X; b | X) { }\nR || () { T(1). }", "»T« erwartet 2 Argumente, hier steht 1. Es fehlt »b«." },
+        { QS_T "R || () { T(G32; 1; 2; 3; 4). }", "»T« erwartet 3 bis 4 Argumente, hier stehen 5." },
+        // C
+        { "C || #bibliothek »c«.\nfremd C { printf || (t | [*]N8; r | ...) -> G32. }\nR || () { a |= printf(). }", "»printf« erwartet mindestens 1 Argument" },
+        { "C || #bibliothek »c«.\nfremd C { abs || (x | G32) -> G32. }\nR || () { a |= abs(1; 2). }", "»abs« erwartet 1 Argument, hier stehen 2." },
+    };
+#undef QS_T
+#undef QS_V
+#undef QS_M
+#undef QS_Q
+    for (size_t i = 0; i < sizeof(fälle) / sizeof(fälle[0]); ++i)
+    {
+        TEST_ANNAHME(qs_fremd_meldet(bs, fälle[i][0], fälle[i][1]), "Diagnose fehlt oder ist falsch");
+    }
+
+#if defined(_WIN32) || defined(WIN32)
+    const char* exe = "e/qs_argumentzahl.exe";
+#else
+    const char* exe = "e/qs_argumentzahl";
+#endif
+    return qs_routinenwert_programm_prüfen(
+        qs_argumentzahl_programm, qs_argumentzahl_programm, "e/qs_argumentzahl.sss", exe);
 }
 
 // umgebung/panik_steuerung und umgebung/protokoll (sss-2ew). `%s` ist die Anweisung in Zeile 11.

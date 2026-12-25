@@ -215,7 +215,7 @@ fremd_prüfer_zeiger_vm_prüfen(SPF_schöpfer_t* schöpfer, Fremd_Prüfer* prüf
         {"F || (f | fremd (Bool)) { }\n", "'Bool'"},
         {"F || (f | fremd (Text) -> G32) { }\n", "'Text'"},
         {"T || schablone { f | fremd () -> []G32. }\n", "'fremd (…)'"},
-        {"F || (f | fremd (D32; G32) -> D32) { e | D32 = f(1,0). }\n", "Unbekannter Ausdruck"},
+        {"F || (f | fremd (D32; G32) -> D32) { e | D32 = f(1,0). }\n", "»f« erwartet 2 Argumente, hier steht 1."},
     };
     for (size_t i = 0; i < sizeof(diagnosen) / sizeof(diagnosen[0]); ++i)
     {

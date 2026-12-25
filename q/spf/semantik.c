@@ -26,6 +26,7 @@ static void sem_verweise_impl_kopf(SEM_t* semantik, SYN_deklaration_t* deklarati
 static void sem_verweise_generik_typ(SEM_t* semantik, SYN_knoten_t* knoten);
 static void sem_verweis_rückgabe(SEM_t* semantik, const SEM_datentyp_t* routine_typ, g32 index, SPF_spanne_t anker);
 static w32 sem_ist_erstellungszeit_wert(SEM_t* semantik, SYN_knoten_t* knoten);
+static SYN_knoten_t* sem_ohne_klammern(const SYN_knoten_t* k);
 static void sem_globale_bindung_registrieren(BIS_speicher_t* speicher, SEM_t* semantik, SYN_knoten_t* knoten);
 static void sem_globale_bindung_analysieren(BIS_speicher_t* speicher, SEM_t* semantik, SYN_knoten_t* knoten);
 
@@ -5430,6 +5431,127 @@ sem_argumente_vorbereiten(
     *argumente = neu;
 }
 
+static BIS_text_t
+sem_aufruf_name(SYN_knoten_t* basis)
+{
+    basis = sem_ohne_klammern(basis);
+    if (basis != NULL && basis->art == AST_KNOTEN_AUSDRUCK_EIGENSCHAFT)
+    {
+        basis = basis->ausdruck->eigenschaft.eigenschaft;
+    }
+    return basis != NULL && basis->art == AST_KNOTEN_AUSDRUCK_BEZEICHNER
+        ? basis->ausdruck->bezeichner.wert : bis_text("");
+}
+
+// Hat der Aufruf `knoten` nach `sem_argumente_vorbereiten` so viele Argumente wie die Routine Parameter? Meldet sonst,
+// was sie erwartet. `parameter` zählt die Parameter samt der `versatz` ersten ohne Argument (1: `ego` hinter
+// `x/M(…)`); `dekl` ist NULL beim Aufruf über einen Wert.
+static w32
+sem_argumentzahl_prüfen(
+    BIS_speicher_t* speicher, SEM_t* semantik, SYN_knoten_t* knoten, SYN_knoten_t* dekl, g32 parameter, g32 versatz)
+{
+    SYN_ausdruck_t* a = knoten->ausdruck;
+    BIS_feld_t argumente = a->aufruf.argumente;
+    g32 gegeben = bis_feld_anzahl(argumente);
+    g32 höchstens = parameter - versatz;
+    g32 mindestens = höchstens;
+    w32 beliebig_viele = false;
+
+    BIS_feld_t syn_params;
+    BIS_text_t fehlend = bis_text("");
+    g32 anzahl_fehlend = 0;
+    if (sem_routine_syntax_parameter(dekl, &syn_params) != NULL)
+    {
+        mindestens = 0;
+        höchstens = 0;
+        for (g32 i = versatz; i < bis_feld_anzahl(syn_params); ++i)
+        {
+            SYN_knoten_t* p = bis_feld_zgr_element(syn_params, i);
+            if (syn_parameter_ist_c_variadisch(p) || syn_parameter_ist_variadisch(p))
+            {
+                beliebig_viele = true;
+                continue;
+            }
+            höchstens += 1;
+            if (p->deklaration == NULL || Ausdruck_Gültig(p->deklaration->initialisierung))
+            {
+                continue;
+            }
+            mindestens = höchstens;
+            if (höchstens > gegeben && bis_feld_anzahl(p->deklaration->namen) > 0)
+            {
+                SYN_knoten_t* name = bis_feld_zgr_element(p->deklaration->namen, 0);
+                fehlend = sem_texte_verbinden(speicher, fehlend, bis_text(anzahl_fehlend++ > 0 ? "«, »" : "»"));
+                fehlend = sem_texte_verbinden(speicher, fehlend, SynAusdr_Text(name).wert);
+            }
+        }
+    }
+    if (gegeben >= mindestens && (beliebig_viele || gegeben <= höchstens))
+    {
+        return true;
+    }
+
+    SPF_spanne_t spanne = knoten->spanne;
+    if (gegeben > höchstens)
+    {
+        SYN_knoten_t* erstes = bis_feld_zgr_element(argumente, höchstens);
+        SYN_knoten_t* letztes = bis_feld_zgr_element(argumente, gegeben - 1);
+        spanne = spf_spanne_bereich(erstes->spanne, letztes->spanne);
+    }
+    // Argumente für `?T | typ` und `?n | G32` sind schon herausgelöst, im Aufruf stehen sie aber
+    if (a->aufruf.argumente_getrennt)
+    {
+        g32 erstellungszeit = bis_feld_anzahl(a->aufruf.erstellungszeit_argumente);
+        gegeben += erstellungszeit;
+        mindestens += erstellungszeit;
+        höchstens += erstellungszeit;
+    }
+
+    char erwartet[64];
+    if (beliebig_viele)
+    {
+        snprintf(erwartet, sizeof(erwartet), "mindestens %d Argument%s", (int)mindestens, mindestens == 1 ? "" : "e");
+    }
+    else if (mindestens < höchstens)
+    {
+        snprintf(erwartet, sizeof(erwartet), "%d bis %d Argumente", (int)mindestens, (int)höchstens);
+    }
+    else if (höchstens == 0)
+    {
+        snprintf(erwartet, sizeof(erwartet), "kein Argument");
+    }
+    else
+    {
+        snprintf(erwartet, sizeof(erwartet), "%d Argument%s", (int)höchstens, höchstens == 1 ? "" : "e");
+    }
+    char stehen[64];
+    if (gegeben == 0)
+    {
+        snprintf(stehen, sizeof(stehen), "hier steht keines");
+    }
+    else
+    {
+        snprintf(stehen, sizeof(stehen), "hier %s %d", gegeben == 1 ? "steht" : "stehen", (int)gegeben);
+    }
+
+    BIS_text_t name = sem_aufruf_name(a->aufruf.basis);
+    BIS_text_t text = bis_text("Die Routine");
+    if (name.größe > 0)
+    {
+        text = sem_texte_verbinden(speicher, sem_texte_verbinden(speicher, bis_text("»"), name), bis_text("«"));
+    }
+    char zahlen[160];
+    snprintf(zahlen, sizeof(zahlen), " erwartet %s, %s.", erwartet, stehen);
+    text = sem_texte_verbinden(speicher, text, bis_text(zahlen));
+    if (anzahl_fehlend > 0)
+    {
+        text = sem_texte_verbinden(speicher, text, bis_text(anzahl_fehlend == 1 ? " Es fehlt " : " Es fehlen "));
+        text = sem_texte_verbinden(speicher, sem_texte_verbinden(speicher, text, fehlend), bis_text("«."));
+    }
+    spf_diagnostik_melden_fehler_argumentzahl(speicher, semantik->diagnostik, spanne, text);
+    return false;
+}
+
 // Prüft das gebündelte Argument eines variadischen Parameters vom Typ `[]T`
 static void
 sem_variadisch_analysieren(
@@ -7700,13 +7822,11 @@ sem_aufruf_analysieren(
                 sem_routine_signatur_vorbereiten(speicher, semantik, &ms, sk);
                 semantik->global = ges_g;
 
-                g32 erw_args = bis_feld_anzahl(mdt->routine.parameter) - 1;
-                g32 arg_anz = bis_feld_anzahl(ausdruck->aufruf.argumente);
                 sem_argumente_vorbereiten(speicher, gefunden_vm->deklaration, &ausdruck->aufruf.argumente, knoten->spanne, 1);
-                arg_anz = bis_feld_anzahl(ausdruck->aufruf.argumente);
-                if (arg_anz != erw_args)
+                g32 arg_anz = bis_feld_anzahl(ausdruck->aufruf.argumente);
+                if (!sem_argumentzahl_prüfen(speicher, semantik, knoten, gefunden_vm->deklaration,
+                        bis_feld_anzahl(mdt->routine.parameter), 1))
                 {
-                    spf_diagnostik_melden_fehler_ungültiger_ausdruck(speicher, semantik->diagnostik, knoten->spanne, knoten);
                     knoten->datentyp = semantik->typen.ungültig;
                     return;
                 }
@@ -7772,8 +7892,7 @@ sem_aufruf_analysieren(
                     return;
                 }
                 w32 über_typ = eb->symbol != NULL && eb->symbol->art == SYM_DATENTYP;
-                g32 versatz = sem_ist_generische_routine(gefunden_vm->deklaration) &&
-                    (!gefunden_vm->ist_methode || über_typ) ? 0 : 1;
+                g32 versatz = !gefunden_vm->ist_methode || über_typ ? 0 : 1; // hinter `T/M(&x; …)` steht `ego` da
                 sem_vertrag_aufruf_analysieren(speicher, semantik, knoten, eb_ohne_zgr, von, gefunden_vm, versatz);
                 return;
             }
@@ -7831,12 +7950,11 @@ sem_aufruf_analysieren(
                 }
 
                 SEM_datentyp_t* mdt = gef_m->symbol->datentyp;
-                g32 p_anz = bis_feld_anzahl(mdt->routine.parameter);
                 sem_argumente_vorbereiten(speicher, gef_m->deklaration, &ausdruck->aufruf.argumente, knoten->spanne, 0);
                 arg_anz = bis_feld_anzahl(ausdruck->aufruf.argumente);
-                if (arg_anz != p_anz)
+                if (!sem_argumentzahl_prüfen(speicher, semantik, knoten, gef_m->deklaration,
+                        bis_feld_anzahl(mdt->routine.parameter), 0))
                 {
-                    spf_diagnostik_melden_fehler_ungültiger_ausdruck(speicher, semantik->diagnostik, knoten->spanne, knoten);
                     knoten->datentyp = semantik->typen.ungültig;
                     return;
                 }
@@ -7886,13 +8004,11 @@ sem_aufruf_analysieren(
                         return;
                     }
                     SEM_datentyp_t* mdt = gef_m->symbol->datentyp;
-                    g32 p_anz = bis_feld_anzahl(mdt->routine.parameter);
-                    g32 arg_anz = bis_feld_anzahl(ausdruck->aufruf.argumente);
                     sem_argumente_vorbereiten(speicher, gef_m->deklaration, &ausdruck->aufruf.argumente, knoten->spanne, 0);
-                    arg_anz = bis_feld_anzahl(ausdruck->aufruf.argumente);
-                    if (arg_anz != p_anz)
+                    g32 arg_anz = bis_feld_anzahl(ausdruck->aufruf.argumente);
+                    if (!sem_argumentzahl_prüfen(speicher, semantik, knoten, gef_m->deklaration,
+                            bis_feld_anzahl(mdt->routine.parameter), 0))
                     {
-                        spf_diagnostik_melden_fehler_ungültiger_ausdruck(speicher, semantik->diagnostik, knoten->spanne, knoten);
                         knoten->datentyp = semantik->typen.ungültig;
                         return;
                     }
@@ -7960,13 +8076,11 @@ sem_aufruf_analysieren(
                         sem_werkbank_abonniere_analysieren(speicher, semantik, knoten, mdt);
                         return;
                     }
-                    g32 erw_args = bis_feld_anzahl(mdt->routine.parameter) - 1;
-                    g32 arg_anz = bis_feld_anzahl(ausdruck->aufruf.argumente);
                     sem_argumente_vorbereiten(speicher, gef_m->deklaration, &ausdruck->aufruf.argumente, knoten->spanne, 1);
-                    arg_anz = bis_feld_anzahl(ausdruck->aufruf.argumente);
-                    if (arg_anz != erw_args)
+                    g32 arg_anz = bis_feld_anzahl(ausdruck->aufruf.argumente);
+                    if (!sem_argumentzahl_prüfen(speicher, semantik, knoten, gef_m->deklaration,
+                            bis_feld_anzahl(mdt->routine.parameter), 1))
                     {
-                        spf_diagnostik_melden_fehler_ungültiger_ausdruck(speicher, semantik->diagnostik, knoten->spanne, knoten);
                         knoten->datentyp = semantik->typen.ungültig;
                         return;
                     }
@@ -8085,16 +8199,10 @@ sem_aufruf_analysieren(
     }
 
     g32 anzahl_parameter = bis_feld_anzahl(basis->datentyp->routine.parameter);
-    g32 anzahl_argumente = bis_feld_anzahl(ausdruck->aufruf.argumente);
-
-    sem_argumente_vorbereiten(speicher, basis->datentyp->deklaration, &ausdruck->aufruf.argumente, knoten->spanne, 0);
-    anzahl_argumente = bis_feld_anzahl(ausdruck->aufruf.argumente);
-
     w32 ist_c_variadisch = basis->datentyp->ist_c_variadisch;
-    if (ist_c_variadisch ? anzahl_argumente < anzahl_parameter : anzahl_parameter != anzahl_argumente)
+    sem_argumente_vorbereiten(speicher, basis->datentyp->deklaration, &ausdruck->aufruf.argumente, knoten->spanne, 0);
+    if (!sem_argumentzahl_prüfen(speicher, semantik, knoten, basis->datentyp->deklaration, anzahl_parameter, 0))
     {
-        spf_diagnostik_melden_fehler_unbekannter_ausdruck(
-            speicher, semantik->diagnostik, knoten->spanne, knoten);
         knoten->datentyp = semantik->typen.ungültig;
         return;
     }

@@ -1,0 +1,55 @@
+## Beispielprogramm: Wie viele Argumente ein Aufruf nimmt (E0061 nennt erwartete und gegebene Zahl)
+## Aufruf: e/sss d/beispiel_argumentzahl.sss
+## Nativ:  e/sss --backend x64 -o e/argumentzahl.exe d/beispiel_argumentzahl.sss
+
+#import "std/ea.sss".
+
+Rahmen || (breite | G32; höhe | G32; rand | G32 = 1) -> G32
+{
+    ergo (breite + 2 * rand) * (höhe + 2 * rand).
+}
+
+Summe || (start | G32; werte | ..G32) -> G32
+{
+    summe |= start.
+    für w | werte { summe += w. }
+    ergo summe.
+}
+
+Skaliert || vertrag
+{
+    Mal || (*ego; faktor | G32; plus | G32 = 0) -> G32.
+    Aus || (z | G32) -> G32.
+}
+impl Skaliert für G32
+{
+    Mal || (*ego; faktor | G32; plus | G32 = 0) -> G32 { ergo *ego * faktor + plus. }
+    Aus || (z | G32) -> G32 { ergo z. }
+}
+
+## Hinter »x/M(…)« zählt »ego« nicht mit, hinter »T/M(x; …)« steht es als erstes Argument da
+Zeige || (x | *?T | Skaliert)
+{
+    Ausgabe(»{} {} {}\n«; x/Mal(3); x/Mal(3; 1); T/Mal(x; 4)).
+    Ausgabe(»{} {} {}\n«; T/Mal(x; 4; 1); Skaliert/Mal(x; 5); T/Aus(9)).
+    ## T/Mal(x).            »Mal« erwartet 2 bis 3 Argumente, hier steht 1. Es fehlt »faktor«.
+}
+
+Ausführen || () -> G32
+{
+    Ausgabe(»{} {}\n«; Rahmen(2; 3); Rahmen(2; 3; 0)).
+    ## Rahmen(2).           »Rahmen« erwartet 2 bis 3 Argumente, hier steht 1. Es fehlt »höhe«.
+    ## Rahmen(1; 2; 3; 4).  »Rahmen« erwartet 2 bis 3 Argumente, hier stehen 4.
+
+    Ausgabe(»{} {}\n«; Summe(1); Summe(1; 2; 3)).
+    ## Summe().             »Summe« erwartet mindestens 1 Argument, hier steht keines. Es fehlt »start«.
+
+    ## Über einen Wert gelten Standardwerte nicht
+    f |= Rahmen.
+    Ausgabe(»{}\n«; f(2; 3; 1)).
+    ## f(2; 3).             »f« erwartet 3 Argumente, hier stehen 2.
+
+    zahl | G32 = 7.
+    Zeige(&zahl).
+    ergo 0.
+}

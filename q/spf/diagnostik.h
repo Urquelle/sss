@@ -57,7 +57,8 @@
     X(SPF_FEHLER_KENNUNG_CLOSURE_IN_SCHLEIFE,                    57, "Closure in einer Schleife") \
     X(SPF_FEHLER_KENNUNG_MEHRFACHBINDUNG,                         58, "Mehrfachbindung fehlerhaft") \
     X(SPF_FEHLER_KENNUNG_LOKALER_NAME,                           59, "Lokaler Name") \
-    X(SPF_FEHLER_KENNUNG_BIBLIOTHEK_GELADEN,                     60, "Standardbibliothek mit #lade")
+    X(SPF_FEHLER_KENNUNG_BIBLIOTHEK_GELADEN,                     60, "Standardbibliothek mit #lade") \
+    X(SPF_FEHLER_KENNUNG_ARGUMENTZAHL,                           61, "Falsche Argumentzahl")
 enum
 {
 #define X(N, W, ...) N = W,
@@ -157,6 +158,7 @@ void spf_diagnostik_melden_fehler_vertrag(BIS_speicher_t* speicher, SPF_diagnost
 void spf_diagnostik_melden_fehler_generik(BIS_speicher_t* speicher, SPF_diagnostik_t* diagnostik, SPF_spanne_t spanne, BIS_text_t nachricht);
 void spf_diagnostik_melden_fehler_fremd(BIS_speicher_t* speicher, SPF_diagnostik_t* diagnostik, SPF_spanne_t spanne, BIS_text_t nachricht);
 void spf_diagnostik_melden_fehler_mehrfachbindung(BIS_speicher_t* speicher, SPF_diagnostik_t* diagnostik, SPF_spanne_t spanne, BIS_text_t nachricht);
+void spf_diagnostik_melden_fehler_argumentzahl(BIS_speicher_t* speicher, SPF_diagnostik_t* diagnostik, SPF_spanne_t spanne, BIS_text_t nachricht);
 void spf_diagnostik_melden_fehler_routinenwert(BIS_speicher_t* speicher, SPF_diagnostik_t* diagnostik, SPF_spanne_t spanne, BIS_text_t nachricht);
 void spf_diagnostik_melden_fehler_comptime_ergebnis(BIS_speicher_t* speicher, SPF_diagnostik_t* diagnostik, SPF_spanne_t spanne, BIS_text_t nachricht);
 void spf_diagnostik_melden_fehler_variadisch(BIS_speicher_t* speicher, SPF_diagnostik_t* diagnostik, SPF_spanne_t spanne, BIS_text_t nachricht);
