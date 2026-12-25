@@ -248,6 +248,24 @@ sem_methode_für_aufruf_suchen(
     return erg;
 }
 
+// Die Signatur der Vertragsmethode `vm`; `zone` kennt `Ego` und die Namen des Vertrags
+static SEM_datentyp_t*
+sem_vertrag_methode_signatur(
+    BIS_speicher_t* speicher, SEM_t* semantik, const SEM_datentyp_vertrag_methode_t* vm, SEM_zone_t* zone)
+{
+    SYN_knoten_t* klon = syn_knoten_klonen(speicher, vm->deklaration);
+    BIS_Feld(SEM_datentyp_t*) parameter = bis_feld_zgr(speicher, sizeof(SEM_datentyp_t*));
+    SEM_datentyp_t* erg = sem_datentyp_routine(speicher, parameter, NULL, klon);
+    erg->status = SPF_DATENTYP_STATUS_UNBEHANDELT;
+    SEM_symbol_t symbol = sem_symbol_datentyp(speicher, klon->spanne, SYM_ROUTINE, SYM_UNBEHANDELT, vm->name, erg);
+    symbol.zone = spf_sem_zone(speicher, vm->name, zone);
+    SEM_zone_t* vorher_global = semantik->global;
+    semantik->global = zone;
+    sem_routine_signatur_vorbereiten(speicher, semantik, &symbol, klon);
+    semantik->global = vorher_global;
+    return erg;
+}
+
 // Ein Aufruf, dessen Methode nur aus einem Vertrag bekannt ist, weil `ego_typ` ein offener Typparameter ist.
 // `vertrag` deklariert sie. `versatz` zählt die Parameter ohne Argument: 1 hinter `x/M(…)`, 0 hinter `Vertrag/M(x; …)`
 static void
@@ -270,16 +288,7 @@ sem_vertrag_aufruf_analysieren(
             return;
         }
     }
-    SYN_knoten_t* sk = syn_knoten_klonen(speicher, vm->deklaration);
-    BIS_Feld(SEM_datentyp_t*) vp = bis_feld_zgr(speicher, sizeof(SEM_datentyp_t*));
-    SEM_datentyp_t* mdt = sem_datentyp_routine(speicher, vp, NULL, sk);
-    mdt->status = SPF_DATENTYP_STATUS_UNBEHANDELT;
-    SEM_symbol_t ms = sem_symbol_datentyp(speicher, sk->spanne, SYM_ROUTINE, SYM_UNBEHANDELT, vm->name, mdt);
-    ms.zone = spf_sem_zone(speicher, vm->name, gz);
-    SEM_zone_t* vorher_global = semantik->global;
-    semantik->global = gz;
-    sem_routine_signatur_vorbereiten(speicher, semantik, &ms, sk);
-    semantik->global = vorher_global;
+    SEM_datentyp_t* mdt = sem_vertrag_methode_signatur(speicher, semantik, vm, gz);
 
     sem_argumente_vorbereiten(speicher, vm->deklaration, &ausdruck->aufruf.argumente, knoten->spanne, versatz);
     for (g32 i = 0; i < bis_feld_anzahl(ausdruck->aufruf.argumente); ++i)

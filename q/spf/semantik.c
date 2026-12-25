@@ -4961,13 +4961,33 @@ sem_spezifizierung_analysieren(
                 bis_feld_zgr_hinzufügen(speicher, &parameter, &param_datentyp);
             }
 
+            // `-> (A; B)`; die Namen darin beschreiben nur und gehören nicht zum Typ
+            BIS_Feld(SEM_datentyp_t*) rückgaben = bis_feld_zgr(speicher, sizeof(SEM_datentyp_t*));
+            g32 anzahl_rückgaben = bis_feld_anzahl(spezifizierung->routine.rückgaben);
+            for (g32 i = 0; anzahl_rückgaben > 1 && i < anzahl_rückgaben; ++i)
+            {
+                SYN_rückgabe_eintrag_t* r = bis_feld_zgr_element(spezifizierung->routine.rückgaben, i);
+                semantik->hinter_zeiger = hinter_zeiger;
+                SEM_datentyp_t* dt = sem_spezifizierung_analysieren(speicher, semantik, r->spezifizierung);
+                dt = dt != NULL ? dt : semantik->typen.ungültig;
+                bis_feld_zgr_hinzufügen(speicher, &rückgaben, &dt);
+                rückgabe = i == 0 ? dt : rückgabe;
+            }
             if (Spezifizierung_Gültig(spezifizierung->routine.rückgabe))
             {
                 semantik->hinter_zeiger = hinter_zeiger;
                 rückgabe = sem_spezifizierung_analysieren(speicher, semantik, spezifizierung->routine.rückgabe);
+                if (rückgabe != NULL)
+                {
+                    bis_feld_zgr_hinzufügen(speicher, &rückgaben, &rückgabe);
+                }
             }
 
             erg = sem_datentyp_routine(speicher, parameter, rückgabe, NULL);
+            if (erg != NULL)
+            {
+                sem_routine_rückgaben_setzen(speicher, erg, rückgaben);
+            }
             if (erg != NULL && spezifizierung->routine.ist_fremd)
             {
                 erg->routine.ist_c = true;
@@ -5140,6 +5160,12 @@ sem_ist_lwert(SYN_knoten_t* knoten)
 
     // Eine Teilsicht `b[a..c]` ist ein neuer Wert; beschreibbar sind erst ihre Elemente
     if (syn_ist_teilsicht(knoten))
+    {
+        return false;
+    }
+
+    // `Modul/Routine` und `Typ/Methode` sind Werte ohne Speicherstelle
+    if (knoten->art == AST_KNOTEN_AUSDRUCK_EIGENSCHAFT && knoten->symbol != NULL && knoten->symbol->art == SYM_ROUTINE)
     {
         return false;
     }
@@ -6148,39 +6174,32 @@ sem_literal_symbol(SEM_t* semantik, BIS_text_t name)
     return NULL;
 }
 
-// Grund, warum eine Routine noch kein Wert sein kann, sonst NULL
+// Grund, warum eine Routine kein Wert sein kann, sonst NULL
 static const char*
 sem_routine_kein_wert_grund(const SYN_knoten_t* dekl)
 {
-    if (dekl == NULL)
-    {
-        return NULL;
-    }
-    if (bis_feld_anzahl(dekl->deklaration->generik_parameter) > 0)
-    {
-        return "Eine generische Routine kann noch nicht als Wert verwendet werden.";
-    }
-    const SYN_knoten_t* routine = dekl->art == AST_KNOTEN_DEKLARATION_ROUTINE ? dekl->deklaration->routine.ausdruck : NULL;
+    const SYN_knoten_t* routine = dekl != NULL && dekl->art == AST_KNOTEN_DEKLARATION_ROUTINE
+        ? dekl->deklaration->routine.ausdruck : NULL;
     if (routine == NULL || routine->ausdruck == NULL)
     {
         return NULL;
     }
-    if (bis_feld_anzahl(routine->ausdruck->routine.rückgaben) > 1)
+    if (routine->ausdruck->routine.eingebaut >= SYN_EINGEBAUT_INFO)
     {
-        return "Eine Routine mit mehreren Rückgabewerten kann noch nicht als Wert verwendet werden.";
+        return "Diese eingebaute Routine wirkt nur am Aufruf und kann kein Wert sein.";
     }
     BIS_feld_t parameter = routine->ausdruck->routine.parameter;
+    if (sem_ist_format_signatur(parameter))
+    {
+        return "Eine Routine mit Formattext kann kein Wert sein: Er wird am Aufruf geprüft. Ein Lambda mit festem "
+               "Formattext geht: (x | G32) { Ausgabe(»{}«; x). }.";
+    }
     for (g32 i = 0; i < bis_feld_anzahl(parameter); ++i)
     {
-        if (syn_parameter_ist_variadisch(bis_feld_zgr_element(parameter, i)) ||
-            syn_parameter_ist_c_variadisch(bis_feld_zgr_element(parameter, i)))
+        if (syn_parameter_ist_c_variadisch(bis_feld_zgr_element(parameter, i)))
         {
-            return "Eine variadische Routine kann noch nicht als Wert verwendet werden.";
+            return "Eine C-variadische Routine kann kein Wert sein: Ihre Argumente stehen erst am Aufruf fest.";
         }
-    }
-    if (routine->ausdruck->routine.ist_methode)
-    {
-        return "Eine Methode kann noch nicht als Wert verwendet werden.";
     }
     return NULL;
 }
@@ -6253,38 +6272,7 @@ sem_zuweisungsziel_prüfen(BIS_speicher_t* speicher, SEM_t* semantik, SYN_knoten
 
 #include "spf/semantik_bindung.c"
 
-// Ein Routinenname, der nicht direkt aufgerufen wird, ist ein Wert.
-static void
-sem_routine_wert_prüfen(BIS_speicher_t* speicher, SEM_t* semantik, SYN_knoten_t* knoten)
-{
-    SEM_symbol_t* symbol = knoten->symbol;
-    if (knoten->ist_aufruf_ziel || symbol == NULL || symbol->art != SYM_ROUTINE ||
-        !Datentyp_Gültig(knoten->datentyp) || knoten->datentyp->art != SPF_DATENTYP_ART_ROUTINE)
-    {
-        return;
-    }
-
-    SEM_datentyp_t* dt = knoten->datentyp;
-    SYN_knoten_t* dekl = dt->deklaration;
-    // Bei Vorwärtsbezügen fehlt die Signatur noch
-    if (!dt->ist_generisch_vorlage && symbol->knoten != NULL &&
-        symbol->knoten->art == AST_KNOTEN_DEKLARATION_ROUTINE &&
-        bis_feld_anzahl(symbol->knoten->deklaration->generik_parameter) == 0)
-    {
-        sem_routine_signatur_vorbereiten(speicher, semantik, symbol, symbol->knoten);
-    }
-    const char* grund = dt->ist_generisch_vorlage
-        ? "Eine generische Routine kann noch nicht als Wert verwendet werden."
-        : sem_routine_kein_wert_grund(dekl);
-    if (grund != NULL)
-    {
-        spf_diagnostik_melden_fehler_routinenwert(speicher, semantik->diagnostik, knoten->spanne, bis_text((char*)grund));
-        knoten->datentyp = semantik->typen.ungültig;
-        return;
-    }
-
-    knoten->datentyp = sem_routinenwert_typ(speicher, dt);
-}
+#include "spf/semantik_routinenwert.c"
 
 void
 sem_ausdruck_analysieren(
@@ -6341,6 +6329,10 @@ sem_ausdruck_analysieren(
         ziel->symbol->ist_überladen)
     {
         sem_überladung_als_wert_wählen(speicher, semantik, ziel, erwarteter_datentyp);
+    }
+    if (sem_ist_generische_als_wert(ziel))
+    {
+        sem_generische_als_wert_wählen(speicher, semantik, ziel, erwarteter_datentyp);
     }
 
     if ((ziel->art == AST_KNOTEN_AUSDRUCK_BEZEICHNER || ziel->art == AST_KNOTEN_AUSDRUCK_EIGENSCHAFT) &&
@@ -6915,6 +6907,7 @@ sem_generik_instanz_analysieren(
     SYN_ausdruck_t* ausdruck = knoten->ausdruck;
     Syn_Ausdruck* basis = ausdruck->generik_instanz.basis;
     BIS_feld_t targs = ausdruck->generik_instanz.typ_argumente;
+    basis->ist_aufruf_ziel = true; // ob die Instanz ein Wert wäre, entscheidet dieser Knoten
     sem_ausdruck_analysieren(speicher, semantik, basis, NULL);
 
     if (basis->symbol != NULL && basis->datentyp != NULL && basis->datentyp->ist_generisch_vorlage)
@@ -8333,6 +8326,11 @@ sem_eigenschaft_analysieren(
         }
     }
 
+    if (sem_methode_als_wert_analysieren(speicher, semantik, knoten, basis))
+    {
+        return;
+    }
+
     // Auto-Deref fuer Feldzugriff ueber Zeiger: `ego/x` wenn `ego | *Vektor`
     SEM_datentyp_t* ziel_dt = basis->datentyp;
     if (ziel_dt->art == SPF_DATENTYP_ART_ZEIGER && ziel_dt->zeiger.basis != NULL)
@@ -8398,6 +8396,11 @@ sem_eigenschaft_analysieren(
         ? spf_sem_zone_symbol_suchen(feld_zone, name, false)
         : NULL;
 
+    if (!Symbol_Gültig(feld_sym) && sem_gebundene_methode_melden(speicher, semantik, knoten, ziel_dt))
+    {
+        knoten->datentyp = semantik->typen.ungültig;
+        return;
+    }
     if (!Symbol_Gültig(feld_sym))
     {
         spf_diagnostik_melden_fehler_eigenschaft_nicht_in_schablone(

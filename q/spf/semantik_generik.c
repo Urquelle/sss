@@ -94,6 +94,21 @@ sem_texte_verbinden(BIS_speicher_t* speicher, BIS_text_t erster, BIS_text_t zwei
     return (BIS_text_t){ .daten = buf, .größe = länge, .länge = 0 };
 }
 
+// Hängt die Rückgaben von `routine` an `kopf` an: `G32` oder `(G32;Text)`
+static BIS_text_t
+sem_rückgaben_verbinden(
+    BIS_speicher_t* speicher, BIS_text_t kopf, const SEM_datentyp_t* routine,
+    BIS_text_t (*benennen)(BIS_speicher_t*, SEM_datentyp_t*))
+{
+    g32 anzahl = sem_routine_rückgaben_anzahl(routine);
+    for (g32 i = 0; i < anzahl; ++i)
+    {
+        kopf = sem_texte_verbinden(speicher, kopf, bis_text(i > 0 ? ";" : anzahl > 1 ? "(" : ""));
+        kopf = sem_texte_verbinden(speicher, kopf, benennen(speicher, sem_routine_rückgabe(routine, i)));
+    }
+    return anzahl > 1 ? sem_texte_verbinden(speicher, kopf, bis_text(")")) : kopf;
+}
+
 static BIS_text_t
 sem_typ_kurzname(BIS_speicher_t* speicher, SEM_datentyp_t* dt)
 {
@@ -109,7 +124,7 @@ sem_typ_kurzname(BIS_speicher_t* speicher, SEM_datentyp_t* dt)
             name = sem_texte_verbinden(speicher, name, sem_typ_kurzname(speicher, p));
         }
         name = sem_texte_verbinden(speicher, name, bis_text(")->"));
-        return sem_texte_verbinden(speicher, name, sem_typ_kurzname(speicher, dt->routine.rückgabe));
+        return sem_rückgaben_verbinden(speicher, name, dt, sem_typ_kurzname);
     }
     if (dt->monomorph_name.daten != NULL && dt->monomorph_name.größe > 0)
     {
@@ -175,7 +190,7 @@ sem_typ_identität(BIS_speicher_t* speicher, SEM_datentyp_t* dt)
             name = sem_texte_verbinden(speicher, name, bis_text(";"));
         }
         name = sem_texte_verbinden(speicher, name, bis_text(")->"));
-        return sem_texte_verbinden(speicher, name, sem_typ_identität(speicher, dt->routine.rückgabe));
+        return sem_rückgaben_verbinden(speicher, name, dt, sem_typ_identität);
     }
     // Zwei Routinen nennen ihren Typparameter oft gleich, verlangen von ihm aber anderes (sss-ckno)
     if (dt->art == SPF_DATENTYP_ART_GENERIK_PARAM && dt->generik_param.identität.größe > 0)
@@ -391,6 +406,10 @@ sem_schachtelung_messen(SEM_schachtelung_t* m, const SEM_datentyp_t* dt, g32 ebe
                 {
                     sem_schachtelung_messen(
                         m, *(SEM_datentyp_t**)bis_feld_zgr_element(dt->routine.parameter, i), ebene + 1);
+                }
+                for (g32 i = 1; i < sem_routine_rückgaben_anzahl(dt); ++i)
+                {
+                    sem_schachtelung_messen(m, sem_routine_rückgabe(dt, i), ebene + 1);
                 }
                 m->zeiger -= 1;
             } break;
@@ -2999,6 +3018,14 @@ sem_generik_hat_markierung(SYN_knoten_t* spez)
                     return true;
                 }
             }
+            for (g32 i = 0; i < bis_feld_anzahl(s->routine.rückgaben); ++i)
+            {
+                if (sem_generik_hat_markierung(
+                        ((SYN_rückgabe_eintrag_t*)bis_feld_zgr_element(s->routine.rückgaben, i))->spezifizierung))
+                {
+                    return true;
+                }
+            }
             return sem_generik_hat_markierung(s->routine.rückgabe);
 
         default:
@@ -3135,7 +3162,14 @@ sem_generik_unifizieren(
                     *(SEM_datentyp_t**)bis_feld_zgr_element(arg_dt->routine.parameter, i),
                     gparams, gebunden_typen, gebunden_konst, gebunden_mask);
             }
-            if (arg_dt->routine.rückgabe != NULL)
+            BIS_feld_t sr = param_spez->spezifizierung->routine.rückgaben;
+            g32 rückgaben = bis_feld_anzahl(sr);
+            for (g32 i = 0; rückgaben > 1 && rückgaben == sem_routine_rückgaben_anzahl(arg_dt) && i < rückgaben; ++i)
+            {
+                sem_generik_unifizieren(((SYN_rückgabe_eintrag_t*)bis_feld_zgr_element(sr, i))->spezifizierung,
+                    sem_routine_rückgabe(arg_dt, i), gparams, gebunden_typen, gebunden_konst, gebunden_mask);
+            }
+            if (rückgaben <= 1 && arg_dt->routine.rückgabe != NULL)
             {
                 sem_generik_unifizieren(param_spez->spezifizierung->routine.rückgabe, arg_dt->routine.rückgabe,
                     gparams, gebunden_typen, gebunden_konst, gebunden_mask);

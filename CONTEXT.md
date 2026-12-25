@@ -91,7 +91,7 @@ Routinen und Methoden (eines `impl` ohne Vertrag) gleichen Namens im selben Bere
 _Avoid_: `operator`-Syntax, Mehrfachdefinition, Ad-hoc-Polymorphie
 
 **Routinenwert**:
-Eine Routine als Wert vom Typ `(G32) -> G32`: Variable, Parameter, Feld oder Rückgabe. Wie `*T` nie leer; optional als `Option[(…) -> …]` (genau ein Wort). Standardwerte von Parametern gelten beim Aufruf über den Wert nicht. Noch keine Werte: generische, variadische, Methoden und Routinen mit mehreren Rückgabewerten.
+Eine Routine als Wert vom Typ `(G32) -> G32`: Variable, Parameter, Feld oder Rückgabe. Wie `*T` nie leer; optional als `Option[(…) -> …]` (genau ein Wort). Standardwerte von Parametern gelten beim Aufruf über den Wert nicht. Mehrere Rückgaben gehören zum Typ: `(G32; G32) -> (G32; G32)`. `Typ/Methode` ist eine Methode als Wert mit `ego` als erstem Parameter; an einen Wert gebunden geht nur eine **Closure**. Eine generische Routine wird mit dem erwarteten Routinentyp ausgeprägt, eine variadische nimmt als Wert eine Folge. Keine Werte: C-variadische Routinen und solche mit Formattext.
 _Avoid_: Funktionszeiger, Closure
 
 **Lambda**:

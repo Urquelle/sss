@@ -71,6 +71,10 @@ Methods in `impl`, `impl[T]` and `vertrag` mark their own parameters the same wa
 - A generic method cannot be overloaded, and operators, `x[i]` and iteration never pick one.
 - The body is checked at the definition if the target type is concrete. In `impl[T]` it is checked per target type, like every method there.
 
+### 2.8 As a value (`sss-h1a`)
+
+`f | (G32) -> G32 = Gleich.` An expected routine type takes the role of the arguments: its parameters are unified with the marked places, then the result has to match. Without an expected type, or when it leaves a `?` name open (`?T | typ`, `?n | G32`), it is E0047; `#prägen` or a lambda fixes those. `T/Methode` with `T` from a bound is a value as well, resolved per instantiation.
+
 ---
 
 ## 3. Scope

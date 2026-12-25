@@ -267,6 +267,36 @@ sem_datentyp_routine(BIS_speicher_t* speicher, BIS_Feld(SEM_datentyp_t*) paramet
     return erg;
 }
 
+void
+sem_routine_rückgaben_setzen(BIS_speicher_t* speicher, SEM_datentyp_t* routine, BIS_Feld(SEM_datentyp_t*) rückgaben)
+{
+    BIS_text_t leer = bis_text("");
+    SYN_knoten_t* kein_standard = NULL;
+    routine->routine.rückgaben = rückgaben;
+    routine->routine.rückgabe_namen = bis_feld_zgr(speicher, sizeof(BIS_text_t));
+    routine->routine.rückgabe_standards = bis_feld_zgr(speicher, sizeof(SYN_knoten_t*));
+    for (g32 i = 0; i < bis_feld_anzahl(rückgaben); ++i)
+    {
+        bis_feld_zgr_hinzufügen(speicher, &routine->routine.rückgabe_namen, &leer);
+        bis_feld_zgr_hinzufügen(speicher, &routine->routine.rückgabe_standards, &kein_standard);
+    }
+}
+
+g32
+sem_routine_rückgaben_anzahl(const SEM_datentyp_t* routine)
+{
+    g32 anzahl = bis_feld_anzahl(routine->routine.rückgaben);
+    return anzahl > 1 ? anzahl : 1;
+}
+
+SEM_datentyp_t*
+sem_routine_rückgabe(const SEM_datentyp_t* routine, g32 index)
+{
+    return bis_feld_anzahl(routine->routine.rückgaben) > 1
+        ? *(SEM_datentyp_t**)bis_feld_zgr_element(routine->routine.rückgaben, index)
+        : routine->routine.rückgabe;
+}
+
 SEM_datentyp_t*
 sem_datentyp_variante(BIS_speicher_t* speicher, SEM_datentyp_t* tag_typ, SYN_knoten_t* deklaration)
 {
@@ -728,14 +758,22 @@ sem_datentypen_kompatibel(SEM_datentyp_t* ziel, SEM_datentyp_t* quelle, w32 impl
                 }
             }
 
-            if (ziel->routine.rückgabe == NULL && quelle->routine.rückgabe == NULL)
+            g32 rückgaben = sem_routine_rückgaben_anzahl(ziel);
+            if (rückgaben != sem_routine_rückgaben_anzahl(quelle))
             {
-                return SPF_DATENTYP_KOMPATIBILITÄT_KOMPATIBEL;
+                return SPF_DATENTYP_KOMPATIBILITÄT_INKOMPATIBEL;
             }
-
-            return sem_datentypen_gleiche_darstellung(ziel->routine.rückgabe, quelle->routine.rückgabe)
-                ? SPF_DATENTYP_KOMPATIBILITÄT_KOMPATIBEL
-                : SPF_DATENTYP_KOMPATIBILITÄT_INKOMPATIBEL;
+            for (g32 i = 0; i < rückgaben; ++i)
+            {
+                SEM_datentyp_t* z_rückgabe = sem_routine_rückgabe(ziel, i);
+                SEM_datentyp_t* q_rückgabe = sem_routine_rückgabe(quelle, i);
+                if ((z_rückgabe != NULL || q_rückgabe != NULL) &&
+                    !sem_datentypen_gleiche_darstellung(z_rückgabe, q_rückgabe))
+                {
+                    return SPF_DATENTYP_KOMPATIBILITÄT_INKOMPATIBEL;
+                }
+            }
+            return SPF_DATENTYP_KOMPATIBILITÄT_KOMPATIBEL;
         }
 
         case SPF_DATENTYP_ART_VARIANTE:

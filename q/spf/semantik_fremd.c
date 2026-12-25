@@ -606,7 +606,8 @@ sem_fremd_c_signaturen_prüfen(BIS_speicher_t* speicher, SEM_t* semantik)
         bis_sf_init(&p.besucht);
         bis_sf_init(&p.besucht_schreibbar);
 
-        const char* grund = NULL;
+        const char* grund = sem_routine_rückgaben_anzahl(dt) > 1
+            ? "Eine C-Funktion hat höchstens einen Rückgabewert." : NULL;
         g64 plätze = 0;
         g32 anzahl = bis_feld_anzahl(dt->routine.parameter);
         for (g32 k = 0; k < anzahl && grund == NULL; ++k)

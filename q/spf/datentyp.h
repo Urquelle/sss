@@ -213,6 +213,9 @@ struct SEM_datentyp_variante_eintrag_t
 
 SEM_datentyp_t* sem_datentyp(BIS_speicher_t* speicher, g32 art, g64 größe, w32 ist_abgeschlossen, g32 merkmale);
 SEM_datentyp_t* sem_datentyp_routine(BIS_speicher_t* speicher, BIS_Feld(SEM_datentyp_t*) parameter, SEM_datentyp_t* rückgabe, SYN_knoten_t* deklaration);
+void sem_routine_rückgaben_setzen(BIS_speicher_t* speicher, SEM_datentyp_t* routine, BIS_Feld(SEM_datentyp_t*) rückgaben); // ohne Namen und Standardwerte
+g32 sem_routine_rückgaben_anzahl(const SEM_datentyp_t* routine); // mindestens 1: ohne Wert ist es `Einheit` (oder NULL)
+SEM_datentyp_t* sem_routine_rückgabe(const SEM_datentyp_t* routine, g32 index);
 SEM_datentyp_t* sem_datentyp_variante(BIS_speicher_t* speicher, SEM_datentyp_t* tag_typ, SYN_knoten_t* deklaration);
 SEM_datentyp_t* sem_datentyp_feld(BIS_speicher_t* speicher, SEM_datentyp_t* basis, SEM_datentyp_t* index);
 SEM_datentyp_t* sem_datentyp_zeiger(BIS_speicher_t* speicher, SEM_datentyp_t* basis);

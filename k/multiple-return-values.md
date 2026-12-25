@@ -126,7 +126,20 @@ daten |= LeseDatei(pfad) oder_ergo.
 
 ---
 
-## 5. Compiler Impact Summary
+## 5. Routine types with several results (`sss-h1a`)
+
+```sss
+Wende || (f | (G32; G32) -> (q | G32; r | G32)) -> (G32; G32) { ergo f(17; 5). }
+```
+
+- All results belong to the type: count and representation of every slot have to match. Names in the type only describe; two types that differ in names are the same. A default (`r | G32 = 0`) is an error in a type, it belongs to the routine.
+- `-> (G32) -> G32` still returns a routine: a list is only read when no `->` follows the closing parenthesis.
+- Binding, `oder_ergo` and `ergo f(…)` read the results from the routine type, so a call through a value behaves like a direct one. The IR uses `AUFRUF_INDIREKT` plus `ERGEBNIS`, as for a direct call.
+- `fremd (…) -> (A; B)` and C callbacks with several results are E0046.
+
+---
+
+## 6. Compiler Impact Summary
 
 - **Parser & AST (`q/spf/syntax.c`, `q/spf/asb.h`):** Parenthesized multi-return list `-> (T1; T2)` with optional `name | Typ`; multi-operand & named `ergo`; multi-target binding `a; b |= ...` with `*` discard and a kind per target (`SYN_bindung_art_e`); optional `oder_ergo`.
 - **Semantics (`q/spf/semantik.c`, `q/spf/datentyp.h`):** Multi-return routine type signature with the default of each slot (`routine.rückgabe_standards`); named slots are no variables; `ergo` checks that omitted slots have a default; call-site arity & type checks; `||=` and places (`SYN_bindung_ziel_t.ort`) are resolved per target in `q/spf/semantik_bindung.c`.

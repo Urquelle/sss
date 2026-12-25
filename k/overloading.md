@@ -52,7 +52,8 @@ the chosen member, so code generation needs no change.
 
 An overloaded name that is not a call target needs the expected routine type
 (`f | (D64) -> Text = Beschreibe.`); the member with exactly that signature is taken. Without
-an expectation, or with none matching, it is E0041.
+an expectation, or with none matching, it is E0041. Overloaded methods (`Punkt/Schiebe`) work the
+same way.
 
 ### 2.4 Names in the IR
 

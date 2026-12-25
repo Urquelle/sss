@@ -6,6 +6,13 @@ Das Format orientiert sich an [Keep a Changelog](https://keepachangelog.com/de/1
 
 ## [Unveröffentlicht]
 
+### Hinzugefügt
+- **Mehr Routinen als Werte (`sss-h1a`):** Bisher ging nur eine einfache Routine mit höchstens einer Rückgabe. Beispiel `d/beispiel_routinenwerte_arten.sss`.
+  - **Mehrere Rückgaben:** Routinentypen wie `(G32; G32) -> (q | G32; r | G32)`, auch für Lambdas und Prägungen. `a; b |= f(…)`, `oder_ergo` und `ergo f(…)` gehen über den Wert wie beim direkten Aufruf.
+  - **Methoden:** `Vektor/Länge` ist ein Wert vom Typ `(*Vektor) -> G32`, ebenso `(Vektor als Vertrag)/Methode`, Funktionen ohne `ego` und `T/Methode` aus der Schranke eines Typparameters. `v/Länge` ohne Aufruf bleibt ein Fehler, der auf die Closure verweist.
+  - **Generische Routinen:** `f | (G32) -> G32 = Identität.` Der erwartete Routinentyp bestimmt die Typen.
+  - **Variadische Routinen** nehmen als Wert eine Folge: `Summe || (werte | ..G32)` hat den Typ `([]G32)`.
+
 ### Geändert
 - **Schnellere Schleifen (`sss-iuga`):** Einfache Variablen, die im Rumpf einer Schleife entstehen, und die Zähler innerer Schleifen liegen jetzt in Registern statt im Speicher, in der VM wie nativ. Verschachtelte Schleifen laufen nativ bis zu 2,7-mal so schnell, eine Sortierschleife etwa 1,9-mal. Beispiel `d/beispiel_schleifen_variablen.sss`.
 - **Schleifen laufen unabhängig von ihrer Lage gleich schnell (`sss-q4tq`, x86-64-Backend):** Der Code einer innersten Schleife steht jetzt am Stück und, wenn er in eine Cachezeile (64 Byte) passt, auch in einer einzigen. Bisher konnte dieselbe enge Schleife je nach Umgebung bis zu 1,5-mal so lange brauchen. Schleifen mit `ergo` im Rumpf, etwa eine Suche, laufen etwa 1,2- bis 1,4-mal so schnell. Programme werden um rund 0,2 % größer. Beispiel `d/beispiel_schleifen_lage.sss`.
@@ -19,6 +26,7 @@ Das Format orientiert sich an [Keep a Changelog](https://keepachangelog.com/de/1
 - **CI in Minuten statt Stunden (`sss-p9xa`):** Die Testsuite läuft optimiert gebaut und auf mehrere Rechner verteilt. Neu dafür: `e/qs --teil 1/4` sowie `optimiert` und `nur-sss` für `s\c.bat` und `s/c.sh`, die Ersteller und Testsuite jetzt zugleich bauen. Release-Fassungen durchlaufen dieselben Prüfungen wie die CI.
 
 ### Behoben
+- **`Modul/Routine` ist kein Schreibziel (`sss-h1a`):** `M/Laden = …` und `&M/Laden` wurden angenommen und melden jetzt wie bei Routinen der eigenen Datei einen Fehler.
 - **`{}` für einfache Typen (`sss-0km5`):** `x | G32 = {}` und in generischen Routinen `x | T = {}` lieferten eine Speicheradresse statt 0, in der VM wie nativ. Der IR-Prüfer lehnt außerdem ab, wenn `D32` und `D64` ohne Umwandlung zusammentreffen.
 - **Generik: Schranke mit Vertragsargument (`sss-ycvk`):** `M || (l | *?U | Lesbar[G32])` fand die Methode, kannte aber das `T` des Vertrags nicht (`E0026`, `E0041`) oder verwechselte es mit einem gleichnamigen Parameter der Routine (`E0016`). Typnamen in Methoden und Konstanten eines Vertrags gelten jetzt überall dort, wo der Vertrag steht, auch wenn er aus einem anderen Modul kommt. Beispiel `d/beispiel_schranke_vertragsargument.sss`.
 - **Schrift: Glyphen nehmen einer festen Arena nicht mehr die letzten Bytes (`sss-gvve`):** Fehlte Platz für eine neue Atlasseite, blieb bei jedem Versuch ein Stück Speicher liegen, bis eine Liste des Programms mit »Sammlung: kein Speicher« abbrach. `Schriftatlas` meldet jetzt `KeinSpeicher`, solange noch 16 KiB (`SCHRIFT_ATLAS_RESERVE`) frei sind; gescheiterte Versuche kosten nichts mehr.

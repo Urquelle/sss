@@ -518,7 +518,9 @@ sem_prägung_ausdruck_analysieren(BIS_speicher_t* speicher, SEM_t* semantik, SYN
         knoten->datentyp = semantik->typen.ungültig;
         return;
     }
-    const char* grund = sem_routine_kein_wert_grund(dekl);
+    const char* grund = bis_feld_anzahl(dekl->deklaration->generik_parameter) > 0
+        ? "Diese Prägung bleibt eine generische Routine: Als Wert muss sie auch die übrigen '?'-Parameter festlegen."
+        : sem_routine_kein_wert_grund(dekl);
     if (grund != NULL)
     {
         spf_diagnostik_melden_fehler_routinenwert(

@@ -82,7 +82,17 @@ senker_selbst_typ_text(SPF_senker_t* s, SEM_datentyp_t* dt, w32 schlüssel, g32 
                     senker_selbst_typ_text(s, p, schlüssel, tiefe + 1));
             }
             BIS_text_t rückgabe = leer;
-            if (dt->routine.rückgabe != NULL && dt->routine.rückgabe->art != SPF_DATENTYP_ART_EINHEIT)
+            g32 rückgaben = sem_routine_rückgaben_anzahl(dt);
+            for (g32 i = 0; rückgaben > 1 && i < rückgaben; ++i)
+            {
+                rückgabe = senker_selbst_verbinden(s, i == 0 ? " -> (" : "", rückgabe, i > 0 ? "; " : "",
+                    senker_selbst_typ_text(s, sem_routine_rückgabe(dt, i), schlüssel, tiefe + 1));
+            }
+            if (rückgaben > 1)
+            {
+                rückgabe = senker_selbst_verbinden(s, "", rückgabe, ")", leer);
+            }
+            else if (dt->routine.rückgabe != NULL && dt->routine.rückgabe->art != SPF_DATENTYP_ART_EINHEIT)
             {
                 rückgabe = senker_selbst_verbinden(s, " -> ",
                     senker_selbst_typ_text(s, dt->routine.rückgabe, schlüssel, tiefe + 1), "", leer);

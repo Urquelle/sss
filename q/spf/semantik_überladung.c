@@ -6,6 +6,9 @@
 //
 // Wird nach `semantik_standard.c` eingebunden (benutzt dessen `sem_routine_syntax_parameter`).
 
+static void sem_routinenwert_bilden(
+    BIS_speicher_t* speicher, SEM_t* semantik, SYN_knoten_t* knoten, const SEM_symbol_t* symbol);
+
 // Kann `dekl` neben `vorhanden` als Überladung stehen?
 static w32
 sem_überladung_möglich(const SEM_symbol_t* vorhanden, SYN_knoten_t* dekl)
@@ -509,6 +512,19 @@ sem_methode_überladung_eintragen(BIS_speicher_t* speicher, SEM_t* semantik, SEM
     }
 }
 
+static w32
+sem_überladung_rückgaben_gleich(BIS_speicher_t* speicher, const SEM_datentyp_t* a, const SEM_datentyp_t* b)
+{
+    g32 anzahl = sem_routine_rückgaben_anzahl(a);
+    w32 gleich = anzahl == sem_routine_rückgaben_anzahl(b);
+    for (g32 i = 0; i < anzahl && gleich; ++i)
+    {
+        gleich = bis_text_ist_gleich(sem_überladung_typ_schlüssel(speicher, sem_routine_rückgabe(a, i)),
+                                     sem_überladung_typ_schlüssel(speicher, sem_routine_rückgabe(b, i)));
+    }
+    return gleich;
+}
+
 // Eine überladene Routine als Wert (`f | (G32) -> G32 = Name`): der erwartete Routinentyp wählt das Glied
 static void
 sem_überladung_als_wert_wählen(BIS_speicher_t* speicher, SEM_t* semantik, SYN_knoten_t* ziel, SEM_datentyp_t* erwartet)
@@ -518,13 +534,12 @@ sem_überladung_als_wert_wählen(BIS_speicher_t* speicher, SEM_t* semantik, SYN_
     g32 treffer_anzahl = 0;
     if (Datentyp_Gültig(erwartet) && erwartet->art == SPF_DATENTYP_ART_ROUTINE)
     {
-        BIS_text_t rückgabe = sem_überladung_typ_schlüssel(speicher, erwartet->routine.rückgabe);
         for (SEM_symbol_t* s = kopf; s != NULL; s = s->überladung_nächste)
         {
             sem_routine_signatur_vorbereiten(speicher, semantik, s, s->knoten);
             if (s->datentyp != NULL && s->datentyp->routine.ist_c == erwartet->routine.ist_c &&
                 sem_überladung_signatur_gleich(speicher, s->datentyp, erwartet) &&
-                bis_text_ist_gleich(sem_überladung_typ_schlüssel(speicher, s->datentyp->routine.rückgabe), rückgabe))
+                sem_überladung_rückgaben_gleich(speicher, s->datentyp, erwartet))
             {
                 treffer = s;
                 treffer_anzahl += 1;
@@ -534,7 +549,7 @@ sem_überladung_als_wert_wählen(BIS_speicher_t* speicher, SEM_t* semantik, SYN_
     if (treffer_anzahl == 1)
     {
         ziel->symbol = treffer;
-        ziel->datentyp = treffer->datentyp;
+        sem_routinenwert_bilden(speicher, semantik, ziel, treffer);
         sem_verweis(semantik, ziel->art == AST_KNOTEN_AUSDRUCK_EIGENSCHAFT && ziel->ausdruck->eigenschaft.eigenschaft != NULL
             ? ziel->ausdruck->eigenschaft.eigenschaft->spanne : ziel->spanne, treffer);
         return;

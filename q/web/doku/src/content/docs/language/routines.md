@@ -177,8 +177,48 @@ Probe || () -> Text
 
 A routine name without a call is a value of a routine type such as `(G32) -> G32`. It fits in
 variables, parameters, fields and results, is one word wide and never empty; use
-`Option[(G32) -> G32]` if it may be missing. Generic and variadic routines, methods and routines
-with several results cannot be values yet.
+`Option[(G32) -> G32]` if it may be missing.
+
+```sss
+#import "std/speicher.sss".
+
+Teile || (a | G32; b | G32) -> (G32; G32) { ergo a : b; a % b. }
+Summe || (werte | ..G32) -> G32 { s | G32 = 0. für w | werte { s += w. } ergo s. }
+Gleich || (x | ?T) -> T { ergo x. }
+
+Vektor || schablone { x | G32. y | G32. }
+impl Vektor { Summe || (*ego) -> G32 { ergo ego/x + ego/y. } }
+
+Ausführen || () -> G32
+{
+    f | (G32; G32) -> (q | G32; r | G32) = Teile.
+    q; r |= f(17; 5).                          ## 3 and 2
+
+    summe | ([]G32) -> G32 = Summe.
+    zahlen | [3]G32 = { 1; 2; 3 }.
+    s |= summe(zahlen[0..3]).                  ## 6
+
+    v | Vektor = { /x = 3; /y = 4 }.
+    länge |= Vektor/Summe.                     ## (*Vektor) -> G32
+    gleich | (G32) -> G32 = Gleich.            ## T = G32
+    #ausgabe q + r + s + länge(&v) + gleich(1)
+    ergo 0.
+}
+```
+
+- **Several results** are part of the type; names in it only describe. Binding, `oder_ergo` and
+  `ergo f(…)` work as with a direct call.
+- **Methods:** `Typ/Methode` is a value whose first parameter is `ego`. This also holds for functions
+  without `ego`, for `(Typ als Vertrag)/Methode` and, inside a generic routine, for `T/Methode` if a bound of `T`
+  has the method. `v/Methode` without a call is an error, because a routine value is only an address; to bind
+  `v`, use a [closure](#closures).
+- **Generic** routines need an expected routine type that determines all their `?` names. An unannotated
+  `f |= Gleich.` is an error, and so is a `?T | typ` parameter, since types are not passed at run time;
+  `#prägen` fixes those.
+- **Variadic** routines take a sequence through the value, `..T` becomes `[]T`.
+- Defaults of parameters do not apply to calls through a value.
+- C-variadic routines and routines with a format text such as `Ausgabe` cannot be values: their arguments
+  are checked at the call. Wrap them in a lambda.
 
 ## Lambdas
 
@@ -215,7 +255,7 @@ Verschiebe || (x | G32; um | G32) -> G32
 }
 ```
 
-- Parameters of a lambda have no defaults, and a lambda is never generic or variadic.
+- Parameters of a lambda have no defaults, and a lambda is never generic or variadic. Several results are fine.
 - Named routines exist only at the top level. A lambda cannot call itself unless it is the value of a
   global variable with a written type; use a named routine for recursion.
 

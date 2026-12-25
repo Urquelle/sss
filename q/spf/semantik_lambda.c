@@ -176,10 +176,21 @@ sem_lambda_analysieren(BIS_speicher_t* speicher, SEM_t* semantik, SYN_knoten_t* 
     dekl->deklaration->generik_parameter = ausdruck->routine.generik_parameter;
 
     const char* grund = sem_lambda_verbot(knoten);
-    if (grund == NULL)
+    BIS_feld_t syn_parameter = ausdruck->routine.parameter;
+    if (grund == NULL && bis_feld_anzahl(ausdruck->routine.generik_parameter) > 0)
     {
-        grund = sem_routine_kein_wert_grund(dekl);
+        grund = "Ein Lambda ist nie generisch: seine Parameter haben feste Typen.";
     }
+    else if (grund == NULL && ausdruck->routine.ist_methode)
+    {
+        grund = "Ein Lambda ist keine Methode und nimmt kein »ego«.";
+    }
+    else if (grund == NULL && bis_feld_anzahl(syn_parameter) > 0 &&
+        syn_parameter_ist_variadisch(bis_feld_zgr_element(syn_parameter, bis_feld_anzahl(syn_parameter) - 1)))
+    {
+        grund = "Ein Lambda ist nie variadisch: Über den Wert bündelt der Aufruf nichts. Nimm eine Folge »[]T«.";
+    }
+    grund = grund != NULL ? grund : sem_routine_kein_wert_grund(dekl);
     if (grund != NULL)
     {
         spf_diagnostik_melden_fehler_routinenwert(
@@ -226,14 +237,16 @@ sem_lambda_analysieren(BIS_speicher_t* speicher, SEM_t* semantik, SYN_knoten_t* 
         SEM_datentyp_t* rückgabe = Datentyp_Gültig(erwartet) && erwartet->art == SPF_DATENTYP_ART_ROUTINE
             ? erwartet->routine.rückgabe
             : NULL;
-        if (rückgabe != NULL && rückgabe->art != SPF_DATENTYP_ART_EINHEIT)
+        if (rückgabe != NULL && (rückgabe->art != SPF_DATENTYP_ART_EINHEIT || sem_routine_rückgaben_anzahl(erwartet) > 1))
         {
-            BIS_text_t leer = bis_text("");
-            SYN_knoten_t* kein_standard = NULL;
+            BIS_Feld(SEM_datentyp_t*) rückgaben = bis_feld_zgr(speicher, sizeof(SEM_datentyp_t*));
+            for (g32 i = 0; i < sem_routine_rückgaben_anzahl(erwartet); ++i)
+            {
+                SEM_datentyp_t* r = sem_routine_rückgabe(erwartet, i);
+                bis_feld_zgr_hinzufügen(speicher, &rückgaben, &r);
+            }
             datentyp->routine.rückgabe = rückgabe;
-            bis_feld_zgr_hinzufügen(speicher, &datentyp->routine.rückgaben, &rückgabe);
-            bis_feld_zgr_hinzufügen(speicher, &datentyp->routine.rückgabe_namen, &leer);
-            bis_feld_zgr_hinzufügen(speicher, &datentyp->routine.rückgabe_standards, &kein_standard);
+            sem_routine_rückgaben_setzen(speicher, datentyp, rückgaben);
         }
         else if (rückgabe == NULL)
         {

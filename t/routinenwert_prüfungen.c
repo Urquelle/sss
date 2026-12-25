@@ -1,4 +1,4 @@
-// Prüfungen für Routinen als Werte (sss-5j4). Nutzt die Hilfen aus x64_ und fremd_prüfungen.c.
+// Prüfungen für Routinen als Werte (sss-5j4, sss-h1a). Nutzt die Hilfen aus x64_ und fremd_prüfungen.c.
 #include "routinenwert_prüfungen.h"
 
 #include <stdio.h>
@@ -76,6 +76,106 @@ static const char qs_routinenwert_programm[] =
     "  ergo 0.\n"
     "}\n";
 
+// Mehrere Rückgaben, variadische und generische Routinen, Methoden (sss-h1a)
+static const char qs_routinenwert_arten_programm[] =
+    "#import \"std/speicher.sss\". #import \"std/kern.sss\".\n"
+    "Punkt || schablone { x | G64. y | G64. z | G64. }\n"
+    "Fehl || variante { Keiner. Null. }\n"
+    "Teile || (a | G32; b | G32) -> (G32; G32) { ergo a : b; a % b. }\n"
+    "Punkte || (n | G64) -> (p | Punkt; q | D64) { ergo { /x = n; /y = n * 2; /z = n * 3 }; 1,5. }\n"
+    "Sicher || (a | G32; b | G32) -> (q | G32 = 0; fehler | Fehl = /Keiner)\n"
+    "{ wenn b == 0 { ergo fehler = /Null. } ergo a : b. }\n"
+    "Hundert || (f | (G32; G32) -> (G32; Fehl); a | G32; b | G32) -> (q | G32 = 0; fehler | Fehl = /Keiner)\n"
+    "{ x |= f(a; b) oder_ergo. ergo x + 100. }\n"
+    "Weiter || (f | (G32; G32) -> (q | G32; r | G32); a | G32; b | G32) -> (G32; G32) { ergo f(a; b). }\n"
+    "IstNull || (f | Fehl) -> Bool { ergo weiche f { /Null => wahr. sonst => unwahr. }. }\n"
+    "Summe || (start | G32; werte | ..G32) -> G32 { s |= start. für w | werte { s += w. } ergo s. }\n"
+    "Laut || vertrag { Ton || (*ego; n | G32) -> G32. Leise || (*ego) -> G32 { ergo ego/Ton(1) - 1. } }\n"
+    "Vek || schablone { x | G32. y | G32. }\n"
+    "impl Vek\n"
+    "{\n"
+    "  Neu || (x | G32; y | G32) -> Ego { ergo { /x = x; /y = y }. }\n"
+    "  Summe || (*ego) -> G32 { ergo ego/x + ego/y. }\n"
+    "  Kopie || (ego) -> G32 { ergo ego/x * 10. }\n"
+    "  Paar || (*ego) -> (G32; G32) { ergo ego/x; ego/y. }\n"
+    "  Setz || (*ego; n | G32) { ego/x = n. }\n"
+    "  Setz || (*ego; t | Text) { ego/x = G32(t/länge). }\n"
+    "  Mit || (*ego; u | ?U) -> (U; G32) { ergo u; ego/y. }\n"
+    "  Eigene || () -> (*Ego) -> G32 { ergo Ego/Summe. }\n"
+    "}\n"
+    "impl Laut für Vek { Ton || (*ego; n | G32) -> G32 { ergo ego/x * n. } }\n"
+    "impl Laut für G32 { Ton || (*ego; n | G32) -> G32 { ergo *ego + n. } }\n"
+    "Kiste[T] || schablone { inhalt | T. }\n"
+    "impl[T] Kiste[T] { Hol || (*ego) -> T { ergo ego/inhalt. } }\n"
+    "Identität || (x | ?X) -> X { ergo x. }\n"
+    "Tausch || (x | ?X; y | ?Y) -> (Y; X) { ergo y; x. }\n"
+    "Anzahl || (w | ..?X) -> N64 { ergo w/länge. }\n"
+    "Plätze || (f | [?n]G32) -> N64 { ergo n. }\n"
+    "Wende || (f | (G32) -> G32; x | G32) -> G32 { ergo f(x). }\n"
+    "Gib || () -> (G32) -> G32 { ergo Identität. }\n"
+    "TonVon || (t | *?T | Laut) -> G32 { f |= T/Ton. g |= (T als Laut)/Leise. ergo f(t; 7) + g(t). }\n"
+    "Drehe || (f | (?A) -> (?B; ?C); a | A) -> (C; B) { b; c |= f(a). ergo c; b. }\n"
+    "Zerlege || (x | G32) -> (Text; G32) { ergo »t«; x + 1. }\n"
+    "Tafel || schablone { teile | (G32; G32) -> (G32; G32). lies | (*Vek) -> G32 = Vek/Summe. gleich | (Text) -> Text = Identität. }\n"
+    "global_lies | (*Vek) -> G32 = Vek/Summe.\n"
+    "Prüfe || (stimmt | Bool) { annahme(stimmt). }\n"
+    "Ausführen || () -> G32\n"
+    "{\n"
+    "  f | (G32; G32) -> (G32; G32) = Teile.\n"
+    "  a; b |= f(17; 5).\n"
+    "  Prüfe(a == 3 ∧ b == 2 ∧ f == Teile).\n"
+    "  punkte |= Punkte.\n"
+    "  p; d |= punkte(3).\n"
+    "  Prüfe(p/x == 3 ∧ p/y == 6 ∧ p/z == 9 ∧ d == 1,5).\n"
+    "  a; b = Weiter(Teile; 29; 6).\n"
+    "  Prüfe(a == 4 ∧ b == 5).\n"
+    "  a; b = Weiter((x | G32; y | G32) { ergo y; x. }; 1; 2).\n"
+    "  Prüfe(a == 2 ∧ b == 1).\n"
+    "  fehler | Fehl.\n"
+    "  a; fehler = Hundert(Sicher; 9; 3).\n"
+    "  Prüfe(a == 103 ∧ ¬IstNull(fehler)).\n"
+    "  a; fehler = Hundert(Sicher; 9; 0).\n"
+    "  Prüfe(a == 0 ∧ IstNull(fehler)).\n"
+    "  o | Option[(G32; G32) -> (G32; G32)] = /Etwas(Teile).\n"
+    "  weiche o { /Etwas(h) => { a; b = h(11; 4). Prüfe(a == 2 ∧ b == 3). } /Nichts => { unerreichbar. } }\n"
+    "  summe | (G32; []G32) -> G32 = Summe.\n"
+    "  zahlen | [3]G32 = {1; 2; 3}.\n"
+    "  Prüfe(summe(10; zahlen[0..3]) == 16 ∧ Summe(1; 2; 3) == 6).\n"
+    "  neu |= Vek/Neu.\n"
+    "  v |= neu(3; 4).\n"
+    "  vs |= Vek/Summe. vk |= Vek/Kopie. vp |= Vek/Paar. vt |= Vek/Ton. vl |= (Vek als Laut)/Leise.\n"
+    "  a; b = vp(&v).\n"
+    "  Prüfe(vs(&v) == 7 ∧ vk(v) == 30 ∧ a == 3 ∧ b == 4 ∧ vt(&v; 5) == 15 ∧ vl(&v) == 2).\n"
+    "  setz_text | (*Vek; Text) = Vek/Setz. setz_zahl | (*Vek; G32) = Vek/Setz.\n"
+    "  setz_text(&v; »hallo«).\n"
+    "  Prüfe(v/x == 5).\n"
+    "  setz_zahl(&v; 6).\n"
+    "  Prüfe(v/x == 6 ∧ global_lies(&v) == 10 ∧ Vek/Eigene()(&v) == 10).\n"
+    "  mit_text | (*Vek; Text) -> (Text; G32) = Vek/Mit.\n"
+    "  t | Text.\n"
+    "  t; b = mit_text(&v; »u«).\n"
+    "  Prüfe(t == »u« ∧ b == 4).\n"
+    "  z | G32 = 20.\n"
+    "  gt |= G32/Ton.\n"
+    "  Prüfe(gt(&z; 2) == 22 ∧ TonVon(&v) == 47 ∧ TonVon(&z) == 47).\n"
+    "  k | Kiste[Text] = { /inhalt = »k« }.\n"
+    "  hol |= Kiste[Text]/Hol.\n"
+    "  Prüfe(hol(&k) == »k«).\n"
+    "  id | (G32) -> G32 = Identität.\n"
+    "  tausch | (G32; Text) -> (Text; G32) = Tausch.\n"
+    "  t; a = tausch(5; »b«).\n"
+    "  Prüfe(id(5) == 5 ∧ t == »b« ∧ a == 5 ∧ Wende(Identität; 8) == 8 ∧ Gib()(9) == 9).\n"
+    "  anzahl | ([]G32) -> N64 = Anzahl. plätze | ([3]G32) -> N64 = Plätze.\n"
+    "  Prüfe(anzahl(zahlen[0..2]) == 2 ∧ plätze(zahlen) == 3).\n"
+    "  a; t = Drehe(Zerlege; 12).\n"
+    "  Prüfe(a == 13 ∧ t == »t«).\n"
+    "  tafel | Tafel = { /teile = Teile }.\n"
+    "  a; b = tafel/teile(9; 4).\n"
+    "  Prüfe(a == 2 ∧ b == 1 ∧ tafel/lies(&v) == 10 ∧ tafel/gleich(»g«) == »g«).\n"
+    "  #ausgabe 2718\n"
+    "  ergo 0.\n"
+    "}\n";
+
 static void
 routinenwert_prüfer_prüfung_ausführen(
     SPF_schöpfer_t* schöpfer,
@@ -98,29 +198,23 @@ void
 routinenwert_prüfer_alle_prüfungen_ausführen(SPF_schöpfer_t* schöpfer, Routinenwert_Prüfer* prüfer, FILE* ausgabe)
 {
     routinenwert_prüfer_prüfung_ausführen(schöpfer, prüfer, bis_text("Routinenwerte in VM und nativ (-O0/-O2)"), routinenwert_prüfer_ausführung_prüfen, ausgabe);
+    routinenwert_prüfer_prüfung_ausführen(schöpfer, prüfer, bis_text("Routinenwerte: mehrere Rückgaben, variadisch, generisch, Methoden (-O0/-O2)"), routinenwert_prüfer_arten_prüfen, ausgabe);
     routinenwert_prüfer_prüfung_ausführen(schöpfer, prüfer, bis_text("Routinenwerte: leerer Wert & Diagnosen"), routinenwert_prüfer_fehler_prüfen, ausgabe);
     routinenwert_prüfer_prüfung_ausführen(schöpfer, prüfer, bis_text("umgebung/panik_steuerung & protokoll in VM und nativ"), routinenwert_prüfer_panik_prüfen, ausgabe);
 }
 
-Prüfung_Ergebnis
-routinenwert_prüfer_ausführung_prüfen(SPF_schöpfer_t* schöpfer, Routinenwert_Prüfer* prüfer)
+// Baut `quelle` nativ und für die VM, je mit -O0 und -O2. Das Programm prüft sich selbst und gibt zuletzt 2718 aus.
+// `vm_quelle` ist dasselbe Programm ohne fremde Routinen
+static Prüfung_Ergebnis
+qs_routinenwert_programm_prüfen(const char* quelle, const char* vm_quelle, const char* datei, const char* exe)
 {
-    (void)schöpfer;
-    (void)prüfer;
     BIS_speicher_t sp = bis_speicher_arena(BIS_SPEICHER_MERKMAL_0);
     BIS_betriebssystem_t bs = bis_bs();
-#if defined(_WIN32) || defined(WIN32)
-    const char* exe = "e/qs_routinenwert.exe";
-#else
-    const char* exe = "e/qs_routinenwert";
-#endif
-
     const SPF_opt_stufe_e stufen[] = {SPF_OPT_STUFE_O0, SPF_OPT_STUFE_O2};
     for (g32 i = 0; i < 2; ++i)
     {
         SPF_ir_modul_t* modul = qs_x64_text_zu_ir(
-            &sp, bs, bis_text("e/qs_routinenwert.sss"), bis_text((char*)qs_routinenwert_programm),
-            SPF_SICHERHEIT_DEBUG, stufen[i]);
+            &sp, bs, bis_text((char*)datei), bis_text((char*)quelle), SPF_SICHERHEIT_DEBUG, stufen[i]);
         TEST_ANNAHME(modul != NULL, "IR fehlt");
 
         char ausgabe[1024] = {0};
@@ -135,19 +229,10 @@ routinenwert_prüfer_ausführung_prüfen(SPF_schöpfer_t* schöpfer, Routinenwer
         TEST_ANNAHME(strstr(ausgabe, "2718") != NULL, "Ausgabe fehlt");
     }
 
-    // VM: dasselbe Programm ohne die fremde Routine
-    char ohne_fremd[sizeof(qs_routinenwert_programm)];
-    memcpy(ohne_fremd, qs_routinenwert_programm, sizeof(qs_routinenwert_programm));
-    char* fremd_zeile = strstr(ohne_fremd, "fremd C {");
-    char* aufruf = strstr(ohne_fremd, "  annahme(Anwenden(abs; -7) == 7).\n");
-    TEST_ANNAHME(fremd_zeile != NULL && aufruf != NULL, "Zeilen zum Ausblenden fehlen");
-    memset(aufruf, ' ', strlen("  annahme(Anwenden(abs; -7) == 7)."));
-    memset(fremd_zeile, ' ', strlen("fremd C { abs || (x | G32) -> G32. }"));
-
     for (g32 i = 0; i < 2; ++i)
     {
         SPF_ir_modul_t* modul = qs_x64_text_zu_ir(
-            &sp, bs, bis_text("e/qs_routinenwert.sss"), bis_text(ohne_fremd), SPF_SICHERHEIT_DEBUG, stufen[i]);
+            &sp, bs, bis_text((char*)datei), bis_text((char*)vm_quelle), SPF_SICHERHEIT_DEBUG, stufen[i]);
         TEST_ANNAHME(modul != NULL, "IR für die VM fehlt");
         SPF_diagnostik_t* diag = spf_diagnostik(&sp);
         SPF_backend_t backend = spf_vm_backend();
@@ -167,6 +252,43 @@ routinenwert_prüfer_ausführung_prüfen(SPF_schöpfer_t* schöpfer, Routinenwer
 
     bis_speicher_arena_zerstören(&sp);
     return prüfung_ergebnis_erfolg();
+}
+
+Prüfung_Ergebnis
+routinenwert_prüfer_ausführung_prüfen(SPF_schöpfer_t* schöpfer, Routinenwert_Prüfer* prüfer)
+{
+    (void)schöpfer;
+    (void)prüfer;
+#if defined(_WIN32) || defined(WIN32)
+    const char* exe = "e/qs_routinenwert.exe";
+#else
+    const char* exe = "e/qs_routinenwert";
+#endif
+
+    // VM: dasselbe Programm ohne die fremde Routine
+    char ohne_fremd[sizeof(qs_routinenwert_programm)];
+    memcpy(ohne_fremd, qs_routinenwert_programm, sizeof(qs_routinenwert_programm));
+    char* fremd_zeile = strstr(ohne_fremd, "fremd C {");
+    char* aufruf = strstr(ohne_fremd, "  annahme(Anwenden(abs; -7) == 7).\n");
+    TEST_ANNAHME(fremd_zeile != NULL && aufruf != NULL, "Zeilen zum Ausblenden fehlen");
+    memset(aufruf, ' ', strlen("  annahme(Anwenden(abs; -7) == 7)."));
+    memset(fremd_zeile, ' ', strlen("fremd C { abs || (x | G32) -> G32. }"));
+
+    return qs_routinenwert_programm_prüfen(qs_routinenwert_programm, ohne_fremd, "e/qs_routinenwert.sss", exe);
+}
+
+Prüfung_Ergebnis
+routinenwert_prüfer_arten_prüfen(SPF_schöpfer_t* schöpfer, Routinenwert_Prüfer* prüfer)
+{
+    (void)schöpfer;
+    (void)prüfer;
+#if defined(_WIN32) || defined(WIN32)
+    const char* exe = "e/qs_routinenwert_arten.exe";
+#else
+    const char* exe = "e/qs_routinenwert_arten";
+#endif
+    return qs_routinenwert_programm_prüfen(
+        qs_routinenwert_arten_programm, qs_routinenwert_arten_programm, "e/qs_routinenwert_arten.sss", exe);
 }
 
 Prüfung_Ergebnis
@@ -197,12 +319,46 @@ routinenwert_prüfer_fehler_prüfen(SPF_schöpfer_t* schöpfer, Routinenwert_Pr�
 #define QS_Q "Q || (x | G32) -> G32 { ergo x. }\n"
 #define QS_A "A || (f | (G32) -> G32) -> G32 { ergo f(1). }\n"
 #define QS_V "V || vertrag { M || (*ego; x | G32) -> G32. }\nD || (f | *dyn V) -> G32 { ergo f/M(1). }\n"
+#define QS_T "T || (a | ?X) -> X { ergo a. }\n"
+#define QS_Z "Z || () -> (G32; G32) { ergo 1; 2. }\n"
+#define QS_S "S || schablone { a | G32. }\nimpl S { M || (*ego) -> G32 { ergo ego/a. } G || (*ego; x | ?U) -> U { ergo x. } }\n"
     static const char* const fälle[][2] = {
-        { "T || (a | ?X) -> X { ergo a. }\nR || () { f |= T. }", "generische Routine" },
+        { "T || (a | ?X) -> X { ergo a. }\nR || () { f |= T. }", "braucht sie einen erwarteten Routinentyp" },
         { "T || (a | ?X) -> X { ergo a. }\nR || () { f |= T[G32]. }", "keine Typargumente" },
-        { "V || (w | ..G32) { }\nR || () { f |= V. }", "variadische Routine" },
-        { "Z || () -> (G32; G32) { ergo 1; 2. }\nR || () { f |= Z. }", "mehreren Rückgabewerten" },
-        { "S || schablone { a | G32. }\nimpl S { M || (*ego) { } }\nR || () { f |= S/M. }", "" },
+        // Generische: der erwartete Typ muss alles bestimmen (sss-h1a)
+        { QS_T "R || () { f | (G32) -> G32 = T. }", NULL },
+        { QS_T "R || () { f | (G32) -> D64 = T. }", "nicht kompatibel" },
+        { QS_T "R || () { f | (G32; G32) -> G32 = T. }", "verschieden viele Parameter (1 und 2)" },
+        { QS_T "R || () { f | G32 = T. }", "braucht sie einen erwarteten Routinentyp" },
+        { "T || (?X | typ; b | X) -> X { ergo b. }\nR || () { f | (G32) -> G32 = T. }", "bestimmt »X« nicht" },
+        { "V || vertrag { W || (ego). }\nT || (a | ?X | V) -> X { ergo a. }\nR || () { f | (G32) -> G32 = T. }", "Vertragsschranke" },
+        // Variadische nehmen über den Wert eine Folge
+        { "V || (w | ..G32) { }\nR || () { f | ([]G32) = V. }", NULL },
+        { "V || (w | ..G32) { }\nR || () { f |= V. f(1). }", "nicht kompatibel" },
+        { "V || (w | ..G32) { }\nR || () { f |= V. f(1; 2). }", "" },
+        { "#import \"std/ea.sss\".\nR || () { f |= Ausgabe. }", "Routine mit Formattext" },
+        { "#import \"std/selbst.sss\".\nR || () { f |= Info. }", "wirkt nur am Aufruf" },
+        // Mehrere Rückgaben gehören alle zum Typ
+        { QS_Z "R || () { f | () -> (a | G32; b | G32) = Z. }", NULL },
+        { QS_Z "R || () { f | () -> G32 = Z. }", "nicht kompatibel" },
+        { QS_Z "R || () { f | () -> (G32; D32) = Z. }", "nicht kompatibel" },
+        { QS_Z "R || () { f | () -> (G32; G32; G32) = Z. }", "nicht kompatibel" },
+        { "E || () -> G32 { ergo 1. }\nR || () { f | () -> (G32; G32) = E. }", "nicht kompatibel" },
+        { QS_Z "R || () { f | () -> (G32; b | G32 = 3) = Z. }", "Ein Standardwert steht an der Routine" },
+        { "R || () { f | fremd (G32) -> (G32; G32) = {}. }", "höchstens einen Rückgabewert" },
+        // Methoden: der Typ nennt sie, an einen Wert gebunden geht nur eine Closure
+        { QS_S "R || () { f | (*S) -> G32 = S/M. }", NULL },
+        { QS_S "R || () { f | () -> G32 = S/M. }", "nicht kompatibel" },
+        { QS_S "R || () { s | S. f |= s/M. }", "Als Wert geht »S/M«" },
+        { QS_S "R || () { f |= S/Fehlt. }", "'Fehlt' wurde in der Schablone nicht gefunden" },
+        { QS_S "R || () { f |= S/G. }", "braucht sie einen erwarteten Routinentyp" },
+        { QS_S "R || () { S/M = S/M. }", "Ungültiger Ausdruck" },
+        { QS_S "R || () { p |= &S/M. }", "Ungültiger Ausdruck" },
+        { "V || vertrag { M || (*ego). }\nR || () { f |= V/M. }", "»(Typ als Vertrag)/Methode«" },
+        { "V || vertrag { M || (*ego). }\nR || () { f |= (G32 als V)/M. }", "erfüllt diesen Vertrag nicht" },
+        { "R || (x | ?T) { f |= T/M. }", "keine Vertragsschranke" },
+        { "V || vertrag { M || (*ego). }\nW || vertrag { M || (*ego). }\nS || schablone { a | G32. }\n"
+          "impl V für S { M || (*ego) { } }\nimpl W für S { M || (*ego) { } }\nR || () { f |= S/M. }", "Mehrere Verträge" },
         { QS_Q "W || () -> (G32) -> G32 { ergo Q. }\nR || () { f |= #! W(). }", "Routinenwert in das Programm" },
         { QS_Q "R || () { f | (D64) -> Text = Q. }", "" },
         { QS_Q "R || () { f |= Q. f(1; 2). }", "" },
@@ -218,9 +374,9 @@ routinenwert_prüfer_fehler_prüfen(SPF_schöpfer_t* schöpfer, Routinenwert_Pr�
         { "R || () { f |= (x | G32) { ergo x. }. }", "Rückgabetyp des Lambdas steht hier nicht fest" },
         { "R || () { f |= (x | G32) -> G32 { }. }", "" },
         { "R || () { solange wahr { f |= () { raus. }. } }", "" },
-        { "R || () { f |= (x | ?T) -> T { ergo x. }. }", "generische Routine" },
-        { "R || () { f |= (x | ..G32) { }. }", "variadische Routine" },
-        { "R || () { f |= () -> (G32; G32) { ergo 1; 2. }. }", "mehreren Rückgabewerten" },
+        { "R || () { f |= (x | ?T) -> T { ergo x. }. }", "Lambda ist nie generisch" },
+        { "R || () { f |= (x | ..G32) { }. }", "Lambda ist nie variadisch" },
+        { "R || () { f |= () -> (G32; G32) { ergo 1; 2. }. a; b |= f(). }", NULL },
         { "R || () { f |= (x | G32 = 3) { }. }", "keinen Standardwert" },
         { "R || () { f |= (x | G32) -> G32. }", "fehlt der Rumpf" },
         { "R || () { Q || (x | G32) -> G32 { ergo x. } }", "Im Rumpf geht ein Lambda" },
@@ -275,6 +431,9 @@ routinenwert_prüfer_fehler_prüfen(SPF_schöpfer_t* schöpfer, Routinenwert_Pr�
         // "" steht für: irgendein Fehler
         TEST_ANNAHME(qs_fremd_meldet(bs, fälle[i][0], fälle[i][1]), "Diagnose fehlt oder ist falsch");
     }
+#undef QS_S
+#undef QS_Z
+#undef QS_T
 #undef QS_V
 #undef QS_A
 #undef QS_Q

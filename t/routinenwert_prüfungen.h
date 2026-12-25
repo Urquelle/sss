@@ -19,6 +19,7 @@ Routinenwert_Prüfer routinenwert_prüfer(void);
 void routinenwert_prüfer_alle_prüfungen_ausführen(SPF_schöpfer_t* schöpfer, Routinenwert_Prüfer* prüfer, FILE* ausgabe);
 
 Prüfung_Ergebnis routinenwert_prüfer_ausführung_prüfen(SPF_schöpfer_t* schöpfer, Routinenwert_Prüfer* prüfer);
+Prüfung_Ergebnis routinenwert_prüfer_arten_prüfen(SPF_schöpfer_t* schöpfer, Routinenwert_Prüfer* prüfer);
 Prüfung_Ergebnis routinenwert_prüfer_fehler_prüfen(SPF_schöpfer_t* schöpfer, Routinenwert_Prüfer* prüfer);
 Prüfung_Ergebnis routinenwert_prüfer_panik_prüfen(SPF_schöpfer_t* schöpfer, Routinenwert_Prüfer* prüfer);
 

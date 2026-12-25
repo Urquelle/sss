@@ -1,0 +1,91 @@
+## Beispielprogramm: Routinenwerte mit mehreren Rückgaben, variadisch, generisch und aus Methoden
+## Aufruf: e/sss d/beispiel_routinenwerte_arten.sss
+## Nativ:  e/sss --backend x64 -o e/routinenwerte_arten.exe d/beispiel_routinenwerte_arten.sss
+
+#import "std/ea.sss".
+
+## 1. Mehrere Rückgaben gehören zum Routinentyp. Die Namen darin beschreiben nur
+Teilen || (a | G32; b | G32) -> (G32; G32) { ergo a : b; a % b. }
+
+Beschreibe || (rechne | (G32; G32) -> (erster | G32; zweiter | G32); a | G32; b | G32)
+{
+    x; y |= rechne(a; b).
+    Ausgabe(»{} und {}: {} {}\n«; a; b; x; y).
+}
+
+Fehlschlag || variante { Keiner. DurchNull. }
+
+SicherTeilen || (a | G32; b | G32) -> (q | G32 = 0; fehler | Fehlschlag = /Keiner)
+{
+    wenn b == 0 { ergo fehler = /DurchNull. }
+    ergo a : b.
+}
+
+## »oder_ergo« geht auch über den Wert
+Hälfte || (teile | (G32; G32) -> (G32; Fehlschlag); a | G32; b | G32) -> (q | G32 = 0; fehler | Fehlschlag = /Keiner)
+{
+    q |= teile(a; b) oder_ergo.
+    ergo q : 2.
+}
+
+## 2. Eine variadische Routine nimmt als Wert eine Folge: Zu bündeln gibt es dort nichts
+Summe || (start | G32; werte | ..G32) -> G32
+{
+    summe |= start.
+    für w | werte { summe += w. }
+    ergo summe.
+}
+
+## 3. »Typ/Methode« ist die Methode als Wert, »ego« ihr erster Parameter
+Laut || vertrag { Ton || (*ego; mal | G32) -> G32. }
+
+Vektor || schablone { x | G32. y | G32. }
+impl Vektor
+{
+    Neu || (x | G32; y | G32) -> Ego { ergo { /x = x; /y = y }. }
+    Umfang || (*ego) -> G32 { ergo ego/x + ego/y. }
+    Fläche || (*ego) -> G32 { ergo ego/x * ego/y. }
+}
+impl Laut für Vektor { Ton || (*ego; mal | G32) -> G32 { ergo ego/x * mal. } }
+
+Messe || (maß | (*Vektor) -> G32; v | *Vektor) -> G32 { ergo maß(v). }
+
+## Auch von einem Typparameter, soweit seine Schranke die Methode verspricht
+Dreimal || (was | *?T | Laut) -> G32
+{
+    ton |= T/Ton.
+    ergo ton(was; 3).
+}
+
+## 4. Generische Routinen: Der erwartete Routinentyp bestimmt die Typen
+Gleich || (x | ?T) -> T { ergo x. }
+Tausche || (a | ?A; b | ?B) -> (B; A) { ergo b; a. }
+
+Anwenden || (f | (G32) -> G32; x | G32) -> G32 { ergo f(x). }
+
+Ausführen || () -> G32
+{
+    Beschreibe(Teilen; 17; 5).
+    Beschreibe((a | G32; b | G32) { ergo a + b; a * b. }; 17; 5).
+
+    h; f |= Hälfte(SicherTeilen; 40; 4).
+    annahme(h == 5).
+    h; f = Hälfte(SicherTeilen; 40; 0).
+    Ausgabe(»Durch Null: {}\n«; weiche f { /DurchNull => wahr. /Keiner => unwahr. }).
+
+    summe | (G32; []G32) -> G32 = Summe.
+    zahlen | [4]G32 = { 1; 2; 3; 4 }.
+    Ausgabe(»Summe: {} {}\n«; Summe(100; 1; 2; 3; 4); summe(100; zahlen[0..4])).
+
+    neu |= Vektor/Neu.
+    v |= neu(3; 4).
+    Ausgabe(»Vektor: {} {} {}\n«; Messe(Vektor/Umfang; &v); Messe(Vektor/Fläche; &v); Dreimal(&v)).
+    ton |= (Vektor als Laut)/Ton.          ## der Vertrag steht dabei, wo der Name mehrdeutig wäre
+    Ausgabe(»Ton: {}\n«; ton(&v; 10)).
+
+    gleich | (Text) -> Text = Gleich.
+    tausche | (G32; Text) -> (Text; G32) = Tausche.
+    t; z |= tausche(7; »sieben«).
+    Ausgabe(»Generisch: {} {} {} {}\n«; gleich(»a«); Anwenden(Gleich; 8); t; z).
+    ergo 0.
+}

@@ -42,6 +42,7 @@ static void spf_syn_bedingt_flachlegen(
     w32 dateiebene);
 
 static w32 spf_syn_ist_mehrfach_bindung(SPF_syntax_t* syntax);
+static w32 spf_syn_ist_typ_als_klammer(SPF_syntax_t* syntax);
 static SYN_knoten_t* spf_syn_name_hinter_pisa_einlesen(BIS_speicher_t* speicher, SPF_syntax_t* syntax);
 
 #include <assert.h>
@@ -141,6 +142,55 @@ spf_syn_folgt_pfeil_nach_klammer(SPF_syntax_t* syntax)
         }
     }
     return false;
+}
+
+// Hinter `->`: steht dort eine Liste `(T1; name | T2)`? Sonst beginnt mit der Klammer ein Typ: `(G32) -> G32`
+// oder `(T als Vertrag)/Element`
+static w32
+spf_syn_ist_rückgabeliste(SPF_syntax_t* syntax)
+{
+    return spf_syn_ist(syntax, SPF_GLIED_RKLAMMER_AUF, 0) && !spf_syn_folgt_pfeil_nach_klammer(syntax) &&
+        !spf_syn_ist_typ_als_klammer(syntax);
+}
+
+// Liest die Rückgaben einer Routine oder eines Routinentyps. Liefert die einzige, sonst eine ungültige Spezifizierung
+static SYN_knoten_t*
+spf_syn_rückgabeliste_einlesen(
+    BIS_speicher_t* speicher, SPF_syntax_t* syntax, BIS_Feld(SYN_rückgabe_eintrag_t*)* rückgaben)
+{
+    spf_syn_weiter(syntax, 1); // '('
+    while (!spf_syn_ist(syntax, SPF_GLIED_RKLAMMER_ZU, 0) && !spf_syn_dateiende(syntax))
+    {
+        BIS_text_t name = bis_text("");
+        SPF_spanne_t anfang = spf_syn_glied(syntax, 0)->spanne;
+        if (spf_syn_ist(syntax, SPF_GLIED_BEZEICHNER, 0) &&
+            spf_syn_ist(syntax, SPF_GLIED_BALKEN, 1))
+        {
+            SPF_glied_t* ng = spf_syn_weiter(syntax, 1);
+            spf_syn_weiter(syntax, 1); // '|'
+            name = ng->text;
+        }
+        SYN_knoten_t* spez = spf_syn_spezifizierung_einlesen(speicher, syntax);
+        SYN_knoten_t* standard = NULL;
+        SPF_spanne_t ende = spez->spanne;
+        if (spf_syn_passt(syntax, SPF_GLIED_ZUWEISUNG))
+        {
+            standard = spf_syn_ausdruck_einlesen(speicher, syntax);
+            ende = standard->spanne;
+        }
+        SYN_rückgabe_eintrag_t* eintrag = syn_rückgabe_eintrag(
+            speicher, spf_spanne_bereich(anfang, ende), name, spez);
+        eintrag->standard = standard;
+        bis_feld_zgr_hinzufügen(speicher, rückgaben, eintrag);
+        if (!spf_syn_passt(syntax, SPF_GLIED_STRICHPUNKT))
+        {
+            break;
+        }
+    }
+    spf_syn_erwarte(speicher, syntax, SPF_GLIED_RKLAMMER_ZU);
+    return bis_feld_anzahl(*rückgaben) == 1
+        ? ((SYN_rückgabe_eintrag_t*)bis_feld_zgr_element(*rückgaben, 0))->spezifizierung
+        : syn_spezifizierung_ungültig(speicher, spf_syn_glied(syntax, 0)->spanne);
 }
 
 static w32
@@ -4665,48 +4715,9 @@ spf_syn_routine_kern(BIS_speicher_t* speicher, SPF_syntax_t* syntax, SPF_glied_t
         BIS_Feld(SYN_rückgabe_eintrag_t*) rückgaben = bis_feld_zgr(speicher, sizeof(SYN_rückgabe_eintrag_t));
         if (spf_syn_passt(syntax, SPF_GLIED_PFEIL))
         {
-            if (spf_syn_ist(syntax, SPF_GLIED_RKLAMMER_AUF, 0) &&
-                !spf_syn_folgt_pfeil_nach_klammer(syntax))
+            if (spf_syn_ist_rückgabeliste(syntax))
             {
-                spf_syn_weiter(syntax, 1); // '('
-                while (!spf_syn_ist(syntax, SPF_GLIED_RKLAMMER_ZU, 0) && !spf_syn_dateiende(syntax))
-                {
-                    BIS_text_t rname = bis_text("");
-                    SPF_spanne_t ranf = spf_syn_glied(syntax, 0)->spanne;
-                    if (spf_syn_ist(syntax, SPF_GLIED_BEZEICHNER, 0) &&
-                        spf_syn_ist(syntax, SPF_GLIED_BALKEN, 1))
-                    {
-                        SPF_glied_t* ng = spf_syn_weiter(syntax, 1);
-                        spf_syn_weiter(syntax, 1); // '|'
-                        rname = ng->text;
-                    }
-                    SYN_knoten_t* rspez = spf_syn_spezifizierung_einlesen(speicher, syntax);
-                    SYN_knoten_t* rstandard = NULL;
-                    SPF_spanne_t rende = rspez->spanne;
-                    if (spf_syn_passt(syntax, SPF_GLIED_ZUWEISUNG))
-                    {
-                        rstandard = spf_syn_ausdruck_einlesen(speicher, syntax);
-                        rende = rstandard->spanne;
-                    }
-                    SYN_rückgabe_eintrag_t* re = syn_rückgabe_eintrag(
-                        speicher, spf_spanne_bereich(ranf, rende), rname, rspez);
-                    re->standard = rstandard;
-                    bis_feld_zgr_hinzufügen(speicher, &rückgaben, re);
-                    if (!spf_syn_passt(syntax, SPF_GLIED_STRICHPUNKT))
-                    {
-                        break;
-                    }
-                }
-                spf_syn_erwarte(speicher, syntax, SPF_GLIED_RKLAMMER_ZU);
-                if (bis_feld_anzahl(rückgaben) == 1)
-                {
-                    SYN_rückgabe_eintrag_t* r0 = bis_feld_zgr_element(rückgaben, 0);
-                    rückgabe = r0->spezifizierung;
-                }
-                else
-                {
-                    rückgabe = syn_spezifizierung_ungültig(speicher, spf_syn_glied(syntax, 0)->spanne);
-                }
+                rückgabe = spf_syn_rückgabeliste_einlesen(speicher, syntax, &rückgaben);
             }
             else
             {
@@ -5606,10 +5617,29 @@ spf_syn_spezifizierung_einlesen_kern(BIS_speicher_t* speicher, SPF_syntax_t* syn
         SPF_spanne_t bis = klammer_zu != NULL ? klammer_zu->spanne : spf_syn_glied(syntax, 0)->spanne;
 
         SYN_knoten_t* rückgabe = NULL;
+        BIS_Feld(SYN_rückgabe_eintrag_t*) rückgaben = bis_feld_zgr(speicher, sizeof(SYN_rückgabe_eintrag_t));
         if (spf_syn_passt(syntax, SPF_GLIED_PFEIL))
         {
-            rückgabe = spf_syn_spezifizierung_einlesen(speicher, syntax);
-            bis = rückgabe->spanne;
+            if (spf_syn_ist_rückgabeliste(syntax))
+            {
+                rückgabe = spf_syn_rückgabeliste_einlesen(speicher, syntax, &rückgaben);
+                bis = spf_syn_glied(syntax, -1)->spanne;
+                for (g32 i = 0; i < bis_feld_anzahl(rückgaben); ++i)
+                {
+                    SYN_rückgabe_eintrag_t* r = bis_feld_zgr_element(rückgaben, i);
+                    if (r->standard != NULL)
+                    {
+                        spf_diagnostik_melden_fehler_routinenwert(speicher, &syntax->diagnostik, r->standard->spanne,
+                            bis_text("Ein Standardwert steht an der Routine, nicht in einem Routinentyp."));
+                        r->standard = NULL;
+                    }
+                }
+            }
+            else
+            {
+                rückgabe = spf_syn_spezifizierung_einlesen(speicher, syntax);
+                bis = rückgabe->spanne;
+            }
         }
         else
         {
@@ -5621,6 +5651,7 @@ spf_syn_spezifizierung_einlesen_kern(BIS_speicher_t* speicher, SPF_syntax_t* syn
             spf_spanne_bereich(klammer_auf->spanne, bis),
             parameter,
             rückgabe);
+        erg->spezifizierung->routine.rückgaben = rückgaben;
 
         return erg;
     }
