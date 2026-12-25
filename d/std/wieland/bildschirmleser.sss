@@ -918,7 +918,7 @@
     {
         baum; i |= UiaFinde(f).
         wenn i >= baum/länge { ergo UIA_WEG. }
-        wenn baum[i]/gesperrt ∨ baum[i]/rolle != /Textfeld { ergo UIA_GESPERRT. }
+        wenn baum[i]/gesperrt ∨ baum[i]/schreibgeschützt ∨ baum[i]/rolle != /Textfeld { ergo UIA_GESPERRT. }
         länge | N64 = 0.
         solange text[länge] != 0 { länge += 1. }
         neu | Textwirt = {}.
@@ -949,7 +949,7 @@
         wenn i >= baum/länge { ergo UIA_WEG. }
         k | *Zugangsknoten = &baum[i].
         ## ein Regler, den man nicht erreicht, ist nur Anzeige
-        wenn ¬k/gesperrt ∧ k/fokussierbar ∧ (k/rolle == /Textfeld ∨ k/rolle == /Schieberegler) { *ziel = 0. }
+        wenn ¬k/gesperrt ∧ ¬k/schreibgeschützt ∧ k/fokussierbar ∧ (k/rolle == /Textfeld ∨ k/rolle == /Schieberegler) { *ziel = 0. }
         ergo UIA_OK.
     }
 

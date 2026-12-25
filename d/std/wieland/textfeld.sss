@@ -48,6 +48,8 @@ TextfeldStil || schablone
     ##* Das Programm wertet die Eingabetaste selbst aus (`bestätigt`): Sie löst dann nicht auch noch den Hauptknopf der
     ##* Schicht aus (`KnopfStil/standard`)
     eigene_eingabe | Bool.
+    ##* Der Text lässt sich markieren und kopieren, aber nicht ändern; anders als bei `deaktiviert` bleibt das Feld erreichbar
+    schreibgeschützt | Bool.
 }
 
 ##* Welche Zeichen ein Textfeld annimmt
@@ -330,6 +332,8 @@ Textbearbeitung || schablone
     filter     | Texteingabe.
     ##* Der Text läuft von rechts nach links: die Pfeiltasten tauschen die Seite
     rnl        | Bool.
+    ##* Nur Cursor, Auswahl und Kopieren
+    schreibgeschützt | Bool.
 }
 
 impl Wieland
@@ -486,7 +490,7 @@ impl Wieland
         wenn z/einfügen_erwartet
         {
             wenn ego/zeit - z/einfügen_seit > D64(EINFÜGEN_WARTEZEIT) { z/einfügen_erwartet = unwahr. }
-            sonst wenn ¬art/aktiv { z/einfügen_erwartet = unwahr. }
+            sonst wenn ¬art/aktiv ∨ art/schreibgeschützt { z/einfügen_erwartet = unwahr. }
             sonst
             {
                 zw | Text = ego/ZwischenablageInhalt().
@@ -499,7 +503,7 @@ impl Wieland
             }
         }
         ## Ein Hilfsmittel ersetzt den ganzen Text
-        wenn art/aktiv ∧ ego/wunsch_text_für != 0 ∧ ego/wunsch_text_für == ego/fokus
+        wenn art/aktiv ∧ ¬art/schreibgeschützt ∧ ego/wunsch_text_für != 0 ∧ ego/wunsch_text_für == ego/fokus
         {
             ego/wunsch_text_für = 0.
             z/anker = 0.
@@ -521,6 +525,17 @@ impl Wieland
                 {
                     wenn taste == /Links { taste = /Rechts. }
                     sonst wenn taste == /Rechts { taste = /Links. }
+                }
+                ## was ändern würde, bleibt dem Programm (Strg+Z); Ausschneiden kopiert
+                wenn art/schreibgeschützt
+                {
+                    weiche taste
+                    {
+                        /Rücktaste ∨ /Entfernen ∨ /V ∨ /Z ∨ /Y => { taste = /Unbekannt. }
+                        /X => { taste = /C. }
+                        /Eingabe => { wenn art/mehrzeilig { taste = /Unbekannt. } }
+                        sonst => {}
+                    }
                 }
                 verbraucht | Bool = wahr.
                 inhalt = text/AlsText().
@@ -656,7 +671,7 @@ impl Wieland
                 }
             }
             ## getippte Zeichen ersetzen die Auswahl
-            wenn ego/eingabe/zeichen/länge > 0
+            wenn ¬art/schreibgeschützt ∧ ego/eingabe/zeichen/länge > 0
             {
                 eingabe | Textwirt = Textwirt/Neu(&ego/arena).
                 für j | 0..ego/eingabe/zeichen/länge
@@ -761,8 +776,9 @@ impl Wieland
         ts | Textstil = ego/MitRichtung({ /größe = SteuerSchrift(stil/größe; t) }).
 
         ## Zeigen und Mausauswahl
-        art | Textbearbeitung = { /passwort = stil/passwort; /max = stil/max_länge; /filter = stil/filter }.
-        wenn aktiv { ego/HalteEntstehendes(id; z; text; art; erg; i/schwebt). }
+        art | Textbearbeitung = { /passwort = stil/passwort; /max = stil/max_länge; /filter = stil/filter;
+                                  /schreibgeschützt = stil/schreibgeschützt }.
+        wenn aktiv ∧ ¬stil/schreibgeschützt { ego/HalteEntstehendes(id; z; text; art; erg; i/schwebt). }
         inhalt | Text = text/AlsText().
         wenn aktiv ∧ i/schwebt { ego/SetzeZeiger(/Text). }
         druck | Bool = aktiv ∧ ego/eingabe/drücke_links > 0 ∧ i/schwebt.
@@ -812,7 +828,7 @@ impl Wieland
         ## Eine Eingabemethode schreibt im Feld, nur nicht in ein Passwort
         entsteht_von | N64 = 0.
         entsteht_bis | N64 = 0.
-        wenn fokus ∧ ¬stil/passwort
+        wenn fokus ∧ ¬stil/passwort ∧ ¬stil/schreibgeschützt
         {
             ego/SchreibtText(/ImFeld).
             weiche ego/MitEntstehendem(id; z; inhalt)
@@ -850,6 +866,7 @@ impl Wieland
             fläche = ego/Farbe(/FlächeGedämpft).
             rand = MitAlpha(rand; 0,5).
         }
+        sonst wenn stil/schreibgeschützt { fläche = ego/Farbe(/FlächeGedämpft). }
         wenn stil/rahmenlos
         {
             fläche = {}.
@@ -866,6 +883,7 @@ impl Wieland
         maler | *dyn Maler = maler_daten.
         ego/MeldeZugang(id; /Textfeld; beschriftung).
         wenn stil/passwort { ego/MeldeGeheim(id). } sonst { ego/MeldeWert(id; text/AlsText()). }
+        wenn stil/schreibgeschützt { ego/MeldeSchreibschutz(id). }
         k | Kastenstil = {
             /art = /Zeile; /quer = /Mitte; /breite = stil/breite; /höhe = /Punkt(SteuerHöhe(stil/größe; t));
             /innen = { /anfang = 10,0; /ende = 10,0 }; /abstand = 6,0;

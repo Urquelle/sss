@@ -68,7 +68,7 @@ Galerie || schablone
     z_wahl, z_ohne | G32.
     z_obst, z_obst_leer | [3]Bool.
     z_kein_tag, z_ein_tag | Datum.
-    z_an, z_aus | Bool.
+    z_an, z_aus, z_hinweis | Bool.
     z_regler | D32.
     modus | G32.
     richtung | G32.
@@ -122,6 +122,9 @@ Galerie || schablone
     akkordeon, tour | G32.
     ## die Meldung, deren Aktion noch gilt
     meldung | N64.
+    ##* Die Meldung mit Restzeit
+    läuft | N64.
+    auftrag_offen | Bool.
 
     ## Abzeichen
     ungelesen | N64 = 97.
@@ -410,6 +413,7 @@ impl Galerie
         g/z_obst[0] = wahr.
         g/z_ein_tag = { /jahr = 2026; /monat = 12; /tag = 24 }.
         g/z_an = wahr.
+        g/z_hinweis = wahr.
         g/z_regler = 40,0.
         g/email = Textwirt/Neu().
         g/notiz = Textwirt/Neu().
@@ -708,7 +712,7 @@ AuswahlSeite || (ui | *Wieland; g | *Galerie)
 
     früchte | [4]Text = { »Apfel«; »Birne«; »Kirsche«; »Pflaume« }.
     Titel(ui; g; »Mehrfachauswahl: Obst«).
-    ui/Mehrfachauswahl(»Obst##obst«; früchte; g/obst; { /breite = /Punkt(240,0); /platzhalter = »Wähle« }).
+    ui/Mehrfachauswahl(»Obst##obst«; früchte; g/obst; { /breite = /Punkt(300,0); /platzhalter = »Wähle«; /marken = 2; /durchsuchbar = wahr }).
 
     Titel(ui; g; »Datumswähler: Termin«).
     ui/Datumswähler(»Termin##tag«; &g/tag; DatumsStil(g)).
@@ -1198,8 +1202,29 @@ EinblendungenSeite || (ui | *Wieland; g | *Galerie)
     {
         wenn ui/Knopf(»Mit Aktion«) { g/meldung = ui/MeldungMitAktion(»Zeile gelöscht«; »Rückgängig«). Melde(&g/aktion; »Gelöscht«). }
         wenn ui/Knopf(»Mit Fehler«) { ui/Meldung(»Die Datei ist schreibgeschützt«; /Gefahr). }
+        wenn ui/Knopf(»Mit Restzeit«)
+        {
+            g/läuft = ui/MeldungMitStil(»Wird hochgeladen«; { /beschreibung = »bericht.pdf, 12 MB«; /dauer = 10,0; /restzeit = wahr }).
+        }
+        wenn ui/Knopf(»Vom Programm schließen«; { /art = /Geist }) { ui/SchließeMeldung(g/läuft). }
     }
     wenn ui/AktionGewählt(g/meldung) { Melde(&g/aktion; »Rückgängig gemacht«). }
+
+    Titel(ui; g; »Dialog«).
+    wenn ui/Knopf(»Auftrag senden##dialog_auf«) { g/auftrag_offen = wahr. }
+    dialogstil | DialogStil = {
+        /beschreibung = »Am Kopf lässt er sich verschieben, an den Rändern vergrößern. Ein Doppelklick auf den Kopf stellt ihn zurück.«;
+        /verschiebbar = wahr; /größe_änderbar = wahr
+    }.
+    mit d |= ui/Dialog(»Auftrag senden?##dialog«; &g/auftrag_offen; dialogstil)
+    {
+        ui/Text(»Das Lager beginnt sofort mit dem Packen.«; { /umbruch = wahr }).
+        mit d/Fuß()
+        {
+            wenn ui/Knopf(»Abbrechen##dialog_ab«) { g/auftrag_offen = unwahr. }
+            wenn ui/Knopf(»Senden##dialog_ok«; { /art = /Primär; /standard = wahr }) { g/auftrag_offen = unwahr. Melde(&g/aktion; »Auftrag gesendet«). }
+        }
+    }
 
     Titel(ui; g; »Kontextmenü«).
     mit ui/Karte({ /kennung = ui/Kennung(»karte«); /interaktiv = wahr; /breite = /Füllen; /max_breite = 360,0; /abstand = 4,0 })
@@ -1739,11 +1764,11 @@ ZuständeSeite || (ui | *Wieland; g | *Galerie)
     ui/Nebentext(»Zeiger, Tab und Eingabetaste zeigen auch die übrigen Zustände: darüber, im Fokus, gedrückt.«).
 
     Titel(ui; g; »Knopf«).
-    arten | [4]Knopfart = { Knopfart/Primär; Knopfart/Sekundär; Knopfart/Geist; Knopfart/Gefahr }.
-    artnamen | [4]Text = { »Primär«; »Sekundär«; »Geist«; »Gefahr« }.
+    arten | [6]Knopfart = { Knopfart/Primär; Knopfart/Sekundär; Knopfart/Geist; Knopfart/Gefahr; Knopfart/Umriss; Knopfart/Verweis }.
+    artnamen | [6]Text = { »Primär«; »Sekundär«; »Geist«; »Gefahr«; »Umriss«; »Verweis« }.
     mit Reihe(ui)
     {
-        für i | 0..4
+        für i | 0..6
         {
             mit Fall(ui; artnamen[i])
             {
@@ -1751,6 +1776,7 @@ ZuständeSeite || (ui | *Wieland; g | *Galerie)
                 {
                     ui/Knopf(»Speichern##z_an«; { /art = arten[i] }).
                     ui/Knopf(»Gesperrt##z_aus«; { /art = arten[i]; /deaktiviert = wahr }).
+                    ui/Knopf(»Speichert##z_lädt«; { /art = arten[i]; /lädt = wahr }).
                 }
             }
         }
@@ -1763,6 +1789,7 @@ ZuständeSeite || (ui | *Wieland; g | *Galerie)
         mit Fall(ui; »Mit Symbol, Abzeichen«)
         {
             ui/Knopf(»Senden##z_symbol«; { /symbol = /Etwas(/Senden) }).
+            ui/Knopf(»Weiter##z_symbol_ende«; { /symbol_ende = /Etwas(/PfeilRechts) }).
             ui/Knopf(»Eingang##z_abzeichen«; { /abzeichen = { /text = »3« } }).
         }
         mit Fall(ui; »Nur Symbol«)
@@ -1791,6 +1818,19 @@ ZuständeSeite || (ui | *Wieland; g | *Galerie)
                 }
             }
         }
+        mit Fall(ui; »Teilweise, mit Beschreibung«; /Punkt(300,0))
+        {
+            ## »Alle Wege« steht über den Wegen und ist gemischt, solange nur einige gewählt sind
+            gewählt | G32 = 0.
+            für i | 0..3 { wenn g/z_obst[i] { gewählt += 1. } }
+            alle | Bool = gewählt == 3.
+            wenn ui/Kontrollkästchen(»Alle Wege##z_alle«; &alle; { /teilweise = gewählt > 0 ∧ gewählt < 3; /beschreibung = »Gilt für jeden Weg der Liste, auch für später hinzugefügte« })
+            {
+                für i | 0..3 { g/z_obst[i] = alle. }
+            }
+            namen | [3]Text = { »Abholung##z_w«; »Versand##z_w«; »Bote##z_w« }.
+            für i | 0..3 { ui/Kontrollkästchen(namen[i]; &g/z_obst[i]). }
+        }
     }
 
     Titel(ui; g; »Textfeld«).
@@ -1802,6 +1842,7 @@ ZuständeSeite || (ui | *Wieland; g | *Galerie)
         mit Feldfall(ui; »Ausgefüllt##z_t2«) { ui/Textfeld(»t2«; &g/z_name). }
         mit Feldfall(ui; »Falsch##z_t3«; adresse) { ui/Textfeld(»t3«; &g/z_falsch; { /symbol = /Etwas(/Post) }). }
         mit Feldfall(ui; »Gesperrt##z_t4«) { ui/Textfeld(»t4«; &g/z_name; { /deaktiviert = wahr }). }
+        mit Feldfall(ui; »Nur lesen##z_t5«) { ui/Textfeld(»t5«; &g/z_name; { /schreibgeschützt = wahr }). }
     }
 
     Titel(ui; g; »Textbereich«).
@@ -1811,6 +1852,7 @@ ZuständeSeite || (ui | *Wieland; g | *Galerie)
         mit Feldfall(ui; »Ausgefüllt##z_b2«) { ui/Textbereich(»b2«; &g/z_text; { /zeilen = 2 }). }
         mit Feldfall(ui; »Falsch##z_b3«; »Höchstens 20 Zeichen«) { ui/Textbereich(»b3«; &g/z_text; { /zeilen = 2 }). }
         mit Feldfall(ui; »Gesperrt##z_b4«) { ui/Textbereich(»b4«; &g/z_text; { /zeilen = 2; /deaktiviert = wahr }). }
+        mit Feldfall(ui; »Nur lesen##z_b5«) { ui/Textbereich(»b5«; &g/z_text; { /zeilen = 2; /schreibgeschützt = wahr }). }
     }
 
     Titel(ui; g; »Zahlenfeld«).
@@ -1842,6 +1884,7 @@ ZuständeSeite || (ui | *Wieland; g | *Galerie)
         mit Feldfall(ui; »Mehrere, leer##z_m1«) { ui/Mehrfachauswahl(»m1«; wege; g/z_obst_leer; { /breite = /Füllen; /platzhalter = »Wege wählen« }). }
         mit Feldfall(ui; »Mehrere, gewählt##z_m2«) { ui/Mehrfachauswahl(»m2«; wege; g/z_obst; { /breite = /Füllen }). }
         mit Feldfall(ui; »Mehrere, gesperrt##z_m3«) { ui/Mehrfachauswahl(»m3«; wege; g/z_obst; { /breite = /Füllen; /deaktiviert = wahr }). }
+        mit Feldfall(ui; »Mehrere als Marken##z_m4«) { ui/Mehrfachauswahl(»m4«; wege; g/z_obst; { /breite = /Füllen; /marken = 1; /platzhalter = »Wege wählen« }). }
         mit Feldfall(ui; »Tag, leer##z_d1«) { ui/Datumswähler(»d1«; &g/z_kein_tag; { /breite = /Füllen; /heute = g/heute }). }
         mit Feldfall(ui; »Tag, gewählt##z_d2«) { ui/Datumswähler(»d2«; &g/z_ein_tag; { /breite = /Füllen; /heute = g/heute }). }
         mit Feldfall(ui; »Tag, gesperrt##z_d3«) { ui/Datumswähler(»d3«; &g/z_ein_tag; { /breite = /Füllen; /heute = g/heute; /deaktiviert = wahr }). }
@@ -1854,6 +1897,7 @@ ZuständeSeite || (ui | *Wieland; g | *Galerie)
         {
             ui/Segmentauswahl(»Weg##z_s1«; wege; &g/z_wahl).
             ui/Schieberegler(»Füllstand##z_r1«; &g/z_regler; 0,0; 100,0).
+            ui/Schieberegler(»Füllstand##z_r3«; &g/z_regler; 0,0; 100,0; 1,0; { /mit_wert = wahr; /einheit = »%« }).
         }
         mit Fall(ui; »Gesperrt«; /Punkt(280,0))
         {
@@ -1910,6 +1954,8 @@ ZuständeSeite || (ui | *Wieland; g | *Galerie)
         ui/Hinweiskasten(/Warnung; »Warnung«; »Nur noch zwei Stück am Lager.«).
         ui/Hinweiskasten(/Gefahr; »Fehler«; »Die Adresse ist unvollständig.«).
     }
+    wenn ¬g/z_hinweis { wenn ui/Knopf(»Hinweis wieder zeigen«; { /größe = /Klein }) { g/z_hinweis = wahr. } }
+    ui/Hinweiskasten(/Info; »Lässt sich schließen##z_hinweis«; »Das Kreuz setzt einen Wert des Programms.«; &g/z_hinweis).
 }
 
 ## ---------------------------------------------------------------------------
@@ -2393,7 +2439,7 @@ Komponente || schablone
     titel | Text.
 }
 
-KOMPONENTEN || 217.
+KOMPONENTEN || 218.
 VERZEICHNIS | [KOMPONENTEN]Komponente = {
     { /name = »Knopf«; /seite = /Zustände; /titel = »Knopf« };
     { /name = »Symbolknopf«; /seite = /Zustände; /titel = »Knopf« };
@@ -2444,6 +2490,7 @@ VERZEICHNIS | [KOMPONENTEN]Komponente = {
     { /name = »Schublade«; /seite = /Einblendungen; /titel = »Menüknopf, Aufklappfenster, Schublade, Befehlspalette und Tour« };
     { /name = »Befehlspalette«; /seite = /Einblendungen; /titel = »Menüknopf, Aufklappfenster, Schublade, Befehlspalette und Tour« };
     { /name = »Tour«; /seite = /Einblendungen; /titel = »Menüknopf, Aufklappfenster, Schublade, Befehlspalette und Tour« };
+    { /name = »Dialog«; /seite = /Einblendungen; /titel = »Dialog« };
     { /name = »Meldung«; /seite = /Einblendungen; /titel = »Meldungen: bleiben unter dem Zeiger stehen, Fehler bis zum Schließen« };
     { /name = »Kontextmenü«; /seite = /Einblendungen; /titel = »Kontextmenü« };
     { /name = »Klappbereich«; /seite = /Einblendungen; /titel = »Klappbereich und Akkordeon« };

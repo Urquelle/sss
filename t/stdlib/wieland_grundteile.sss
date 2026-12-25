@@ -1,0 +1,216 @@
+## Prüfprogramm (t/stdlib_prüfungen.c): std/wieland, Optionen der Grundkomponenten (sss-ntkx.1), Teil 1
+## Ladender Knopf, Umriss und Verweis, gemischtes Kästchen mit Beschreibung, Schieberegler mit Wert, schließbarer Hinweis
+## und schreibgeschützte Felder. Ohne Fenster.
+
+#import "std/wieland.sss".
+#import "std/grafik/software.sss".
+#import "std/prüf.sss".
+#import "std/kern.sss".
+#import "std/fenster.sss".
+#import "std/mathe/rechteck.sss".
+#import "std/text.sss".
+#import "std/speicher.sss".
+
+BREITE || 700,0.
+HÖHE   || 600,0.
+
+Fläche || (ui | *Wieland; id | Kennung) -> Rechteck
+{
+    weiche ui/Vorbild(id)
+    {
+        /Etwas(r) => { ergo r. }
+        /Nichts => { ergo {}. }
+    }
+    unerreichbar.
+}
+KlickAuf || (ui | *Wieland; id | Kennung)
+{
+    r | Rechteck = Fläche(ui; id).
+    x | D32 = r/x + r/breite * 0,5.
+    y | D32 = r/y + r/höhe * 0,5.
+    ui/MausTaste(/Links; /Gedrückt; x; y).
+    ui/MausTaste(/Links; /Losgelassen; x; y).
+}
+Drücke || (ui | *Wieland; t | Taste; strg | Bool = unwahr) { ui/TasteGedrückt({ /taste = t; /strg = strg }). }
+Tippe || (ui | *Wieland; text | Text)
+{
+    für i | 0..text/länge { ui/TextEingabe(Zeichen(text/daten[N64(i)])). }
+}
+Knoten_ || (ui | *Wieland; id | Kennung) -> Zugangsknoten
+{
+    für k | ui/Zugangsbaum() { wenn k/kennung == id { ergo k. } }
+    ergo {}.
+}
+
+Stand || schablone
+{
+    lädt, teilweise, an, hinweis, hinweis_zu | Bool.
+    klicks, verweise, umschalten | G32.
+    laut | D32.
+    feld, bereich | Textwirt.
+    e | TextfeldErgebnis.
+    geändert | Bool.
+}
+
+Bild || (ui | *Wieland; s | *Stand)
+{
+    mit ui/Einzelbild(BREITE; HÖHE; 1,0; 0,05)
+    {
+        mit ui/Spalte({ /quer = /Anfang; /innenabstand = 10,0; /abstand = 8,0; /breite = /Punkt(300,0) })
+        {
+            wenn ui/Knopf(»Speichern«; { /art = /Primär; /standard = wahr; /lädt = s/lädt }) { s/klicks += 1. }
+            wenn ui/Knopf(»Umriss«; { /art = /Umriss }) { s/klicks += 100. }
+            wenn ui/Knopf(»Hilfe«; { /art = /Verweis; /symbol_ende = /Etwas(/PfeilRechts) }) { s/verweise += 1. }
+            ui/Knopf(»Hilfe##ohne«; { /art = /Verweis }).
+            wenn ui/Kontrollkästchen(»Alle«; &s/an; { /teilweise = s/teilweise; /beschreibung = »Wählt jede Zeile der Liste, auch die, die gerade nicht zu sehen sind« })
+            {
+                s/umschalten += 1.
+            }
+            ui/Schieberegler(»Laut«; &s/laut; 0,0; 100,0; 1,0; { /mit_wert = wahr; /einheit = »%« }).
+            wenn ui/Hinweiskasten(/Info; »Neu##h«; »Text«; &s/hinweis) { s/hinweis_zu = wahr. }
+            s/e = ui/Textfeld(»Feld«; &s/feld; { /schreibgeschützt = wahr }).
+            wenn s/e/geändert { s/geändert = wahr. }
+            wenn ui/Textbereich(»Bereich«; &s/bereich; { /schreibgeschützt = wahr })/geändert { s/geändert = wahr. }
+        }
+    }
+}
+
+KnöpfePrüfen || (ui | *Wieland; s | *Stand)
+{
+    knopf | Kennung = ui/Kennung(»Speichern«).
+    Bild(ui; s).
+    Bild(ui; s).
+    schmal | D32 = Fläche(ui; knopf)/breite.
+    KlickAuf(ui; knopf).
+    Bild(ui; s).
+    PrüfeWahr(s/klicks == 1; »ohne Ladezustand zählt der Klick«).
+    s/lädt = wahr.
+    Bild(ui; s).
+    KlickAuf(ui; knopf).
+    Bild(ui; s).
+    PrüfeWahr(s/klicks == 1; »ladend nimmt er keinen Klick«).
+    PrüfeWahr(ui/fokus == knopf; »behält aber den Fokus«).
+    Drücke(ui; /Eingabe).
+    Bild(ui; s).
+    Drücke(ui; /Leertaste).
+    Bild(ui; s).
+    PrüfeWahr(s/klicks == 1; »und keine Taste, auch nicht als Hauptknopf«).
+    PrüfeWahr(Fläche(ui; knopf)/breite > schmal + 10,0; »der Kreisel steht vor dem Text«).
+    PrüfeWahr(Knoten_(ui; knopf)/wert == ui/Sprache()/lädt; »der Bildschirmleser erfährt es«).
+    s/lädt = unwahr.
+    Bild(ui; s).
+    KlickAuf(ui; knopf).
+    Bild(ui; s).
+    PrüfeWahr(s/klicks == 2; »danach geht er wieder«).
+    KlickAuf(ui; ui/Kennung(»Umriss«)).
+    KlickAuf(ui; ui/Kennung(»Umriss«)).
+    Bild(ui; s).
+    PrüfeWahr(s/klicks == 102; »Umriss«).
+    KlickAuf(ui; ui/Kennung(»Hilfe«)).
+    Bild(ui; s).
+    PrüfeWahr(s/verweise == 1; »Verweis«).
+    mit_symbol | Rechteck = Fläche(ui; ui/Kennung(»Hilfe«)).
+    ohne | Rechteck = Fläche(ui; ui/Kennung(»Hilfe##ohne«)).
+    PrüfeWahr(mit_symbol/breite >= ohne/breite + 16,0 ∧ mit_symbol/höhe == ohne/höhe; »das Symbol am Ende«).
+}
+
+KästchenPrüfen || (ui | *Wieland; s | *Stand)
+{
+    id | Kennung = ui/Kennung(»Alle«).
+    s/teilweise = wahr.
+    Bild(ui; s).
+    PrüfeWahr(Knoten_(ui; id)/stellung == /Gemischt; »teilweise ist gemischt«).
+    t | *Farbtafel = ui/Maße().
+    zwei | D32 = t/Zeilenhöhe(t/text_körper) + 2,0 + t/Zeilenhöhe(t/text_sm) * 2,0.
+    PrüfeWahr(Fläche(ui; id)/höhe >= zwei - 1,0 ∧ Fläche(ui; id)/breite <= 280,0; »die Beschreibung bricht um«).
+    KlickAuf(ui; id).
+    Bild(ui; s).
+    PrüfeWahr(s/an ∧ s/umschalten == 1; »der Klick schaltet um«).
+    s/teilweise = unwahr.
+    Bild(ui; s).
+    PrüfeWahr(Knoten_(ui; id)/stellung == /An; »danach ist es an«).
+}
+
+ReglerUndHinweisPrüfen || (ui | *Wieland; s | *Stand)
+{
+    id | Kennung = ui/Kennung(»Laut«).
+    s/laut = 5,0.
+    Bild(ui; s).
+    Bild(ui; s).
+    bahn | D32 = Fläche(ui; id)/breite.
+    PrüfeWahr(Knoten_(ui; id)/wert == »5 %«; »der Wert mit Einheit«).
+    s/laut = 100,0.
+    Bild(ui; s).
+    Bild(ui; s).
+    PrüfeWahr(Fläche(ui; id)/breite == bahn ∧ bahn < 270,0; »die Bahn bleibt gleich lang«).
+    PrüfeWahr(Knoten_(ui; id)/wert == »100 %«; »und zeigt den neuen Wert«).
+    kreuz | Kennung = ui/KennungAus(ui/Kennung(»Neu##h«); »schließen«).
+    PrüfeWahr(s/hinweis ∧ Fläche(ui; kreuz)/breite > 0,0; »der Hinweis hat ein Kreuz«).
+    KlickAuf(ui; kreuz).
+    Bild(ui; s).
+    PrüfeWahr(¬s/hinweis ∧ s/hinweis_zu; »das Kreuz schließt ihn«).
+    Bild(ui; s).
+    Bild(ui; s).
+    PrüfeWahr(Knoten_(ui; kreuz)/kennung == 0; »dann ist er weg«).
+}
+
+FelderPrüfen || (ui | *Wieland; s | *Stand)
+{
+    für nr | 0..2
+    {
+        id | Kennung = ui/Kennung(»Feld«).
+        soll | Text = »fest«.
+        wenn nr == 1
+        {
+            id = ui/Kennung(»Bereich«).
+            soll = »eins\nzwei«.
+        }
+        Bild(ui; s).
+        KlickAuf(ui; id).
+        Bild(ui; s).
+        PrüfeWahr(ui/fokus == id; »es nimmt den Fokus«).
+        PrüfeWahr(Knoten_(ui; id)/schreibgeschützt ∧ ¬Knoten_(ui; id)/gesperrt; »der Zugangsbaum kennt den Schreibschutz«).
+        Tippe(ui; »x«).
+        Bild(ui; s).
+        Drücke(ui; /Rücktaste).
+        Drücke(ui; /Entfernen).
+        Drücke(ui; /Eingabe).
+        Drücke(ui; /V; wahr).
+        Bild(ui; s).
+        ui/WünscheText(id; »neu«).
+        Bild(ui; s).
+        Bild(ui; s).
+        ui/zwischenablage_aus/Leeren().
+        Drücke(ui; /A; wahr).
+        Drücke(ui; /X; wahr).
+        Bild(ui; s).
+        PrüfeWahr(ui/zwischenablage_aus/AlsText() == soll; »Strg+X kopiert die Auswahl«).
+        PrüfeWahr(s/feld/AlsText() == »fest« ∧ s/bereich/AlsText() == »eins\nzwei« ∧ ¬s/geändert; »nichts davon ändert den Text«).
+    }
+}
+
+Ausführen || () -> G32
+{
+    einheit | Softwaregrafikeinheit = Softwaregrafikeinheit/Neu().
+    final einheit/Freigeben().
+    satz; f |= Schriftsatz/Neu(&einheit).
+    PrüfeWahr(f == /KeinFehler; »Schriften«).
+    final satz/Freigeben().
+    ui; g |= Wieland/Neu().
+    PrüfeWahr(g == /KeinFehler; »Kern«).
+    final ui/Freigeben().
+    ui/SetzeSchriften(&satz).
+    ui/palette/SetzeReduzierteBewegung(wahr).
+    ui/zugang_an = wahr.
+    s | Stand = { /hinweis = wahr; /feld = Textwirt/Neu(); /bereich = Textwirt/Neu() }.
+    final s/feld/Freigeben().
+    final s/bereich/Freigeben().
+    s/feld/AnhängenText(»fest«).
+    s/bereich/AnhängenText(»eins\nzwei«).
+    KnöpfePrüfen(&ui; &s).
+    KästchenPrüfen(&ui; &s).
+    ReglerUndHinweisPrüfen(&ui; &s).
+    FelderPrüfen(&ui; &s).
+    #ausgabe 1618
+    ergo 0.
+}

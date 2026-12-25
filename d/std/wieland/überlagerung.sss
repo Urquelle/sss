@@ -109,6 +109,60 @@ DialogStil || schablone
     breite | D32.
     ##* Weder Escape noch ein Klick neben den Dialog noch das Kreuz schließen ihn
     bindend | Bool.
+    ##* Kein Kreuz im Kopf; Escape und ein Klick daneben schließen ihn weiter
+    ohne_kreuz | Bool.
+    ##* Ein Satz unter dem Titel, der sagt, worum es geht
+    beschreibung | Text.
+    ##* Lässt sich am Kopf verschieben; ein Doppelklick darauf stellt ihn zurück in die Mitte. Beim nächsten Öffnen steht er
+    ##* wieder dort.
+    verschiebbar | Bool.
+    ##* Lässt sich an Rändern und Ecken ziehen; ein Doppelklick auf den Kopf gibt ihm die alte Größe zurück
+    größe_änderbar | Bool.
+}
+
+## So breit ist der Rand eines Dialogs, an dem sich die Größe ziehen lässt, und so weit reicht eine Ecke
+DIALOG_RAND || 6,0.
+DIALOG_ECKE || 16,0.
+## Kleiner lässt sich ein Dialog nicht ziehen; die Höhe gilt für den Teil unter dem Kopf
+DIALOG_BREITE_MIN || 240,0.
+DIALOG_INHALT_MIN || 100,0.
+
+##* Wo der Zeiger einen Dialog anfasst
+Dialogzone || schablone
+{
+    kopf, links, rechts, oben, unten | Bool.
+}
+
+impl Dialogzone
+{
+    AmRand || (*ego) -> Bool
+    {
+        ergo ego/links ∨ ego/rechts ∨ ego/oben ∨ ego/unten.
+    }
+
+    Zeiger || (*ego) -> Zeigerform
+    {
+        wenn (ego/links ∧ ego/oben) ∨ (ego/rechts ∧ ego/unten) { ergo /DiagonalFallend. }
+        wenn (ego/rechts ∧ ego/oben) ∨ (ego/links ∧ ego/unten) { ergo /DiagonalSteigend. }
+        wenn ego/links ∨ ego/rechts { ergo /Waagerecht. }
+        wenn ego/oben ∨ ego/unten { ergo /Senkrecht. }
+        ergo /Standard.
+    }
+}
+
+##* Wohin ein Dialog gezogen wurde
+Dialoglage || schablone
+{
+    ##* Das Einzelbild, in dem er zuletzt offen war
+    bild | N32.
+    verschoben | Bool.
+    x, y | D32.
+    ##* 0: die Größe aus dem Stil und dem Inhalt
+    breite, höhe | D32.
+    zieht | Bool.
+    zone | Dialogzone.
+    ##* Lage und Größe zu Beginn des Ziehens
+    start | Rechteck.
 }
 
 ##* Ein geöffneter Dialog; `Beende` schließt seinen Kasten
@@ -159,11 +213,28 @@ impl MitRahmen für DialogRahmen
     }
 }
 
+##* Beschreibung einer Meldung mit mehr als einem Text
+MeldungsStil || schablone
+{
+    art | Hinweisart = /Info.
+    ##* Sekunden; 0 richtet sich nach der Länge des Texts, unter 0 bleibt sie, bis man sie schließt
+    dauer | D32.
+    ##* Eine zweite, leisere Zeile
+    beschreibung | Text.
+    ##* Die Beschriftung eines Knopfs (`AktionGewählt`)
+    aktion | Text.
+    ##* Zeigt mit einer Linie am unteren Rand, wie lange sie noch steht
+    restzeit | Bool.
+}
+
 ##* Eine Meldung im Stapel
 MeldungsEintrag || schablone
 {
     text | Textwirt.
+    ##* Die zweite Zeile oder leer
+    beschreibung | Textwirt.
     art | Hinweisart.
+    restzeit | Bool.
     ##* Die Beschriftung des Aktionsknopfs oder leer
     aktion | Textwirt.
     ##* Seit wann sie zu sehen ist
@@ -180,6 +251,16 @@ MeldungsEintrag || schablone
     hält | Bool.
     ##* Die Zeit ihres vorigen Einzelbilds
     zuletzt | D64.
+}
+
+impl MeldungsEintrag
+{
+    Freigeben || (*ego)
+    {
+        ego/text/Freigeben().
+        ego/beschreibung/Freigeben().
+        ego/aktion/Freigeben().
+    }
 }
 
 ##* So lange steht eine Meldung: `dauer` in Sekunden, bei 0 nach der Länge des Texts (vier bis zehn Sekunden, mit Aktion
@@ -209,12 +290,7 @@ MELDUNGEN_MAX || 5.
 ##* Gibt die Meldungen eines Zustands zurück
 MeldungenFreigeben || (z | *MeldungsZustand)
 {
-    für j | 0..z/einträge/länge
-    {
-        e | *MeldungsEintrag = &z/einträge[N64(j)].
-        e/text/Freigeben().
-        e/aktion/Freigeben().
-    }
+    für j | 0..z/einträge/länge { z/einträge[N64(j)]/Freigeben(). }
     z/einträge/Freigeben().
 }
 
@@ -480,12 +556,12 @@ impl Wieland
 
     ##* Der Versatz einer blätternden Liste aus gleich hohen Zeilen unter einem Feld. Hat die Tastatur die Hervorhebung
     ##* bewegt (oder ist die Liste neu), blättert sie gerade so weit, dass die Zeile `markiert` zu sehen ist.
-    ListeBlättern || (*ego; menü | Kennung; markiert | G32; zeile | D32; folgen | Bool) -> D32
+    ListeBlättern || (*ego; menü | Kennung; markiert | G32; zeile | D32; folgen | Bool; abzug | D32 = 0,0) -> D32
     {
         s | *Blätterzustand = Zustand(ego; Blätterzustand; menü).
         wenn folgen ∧ markiert >= 0
         {
-            sicht | D32 = Min(LISTE_HÖHE_MAX; ego/höhe - 16,0) - 8,0.
+            sicht | D32 = Min(LISTE_HÖHE_MAX; ego/höhe - 16,0) - 8,0 - abzug.
             oben | D32 = D32(markiert) * zeile.
             wenn oben < s/y { s/y = oben. }
             sonst wenn oben + zeile > s/y + sicht { s/y = oben + zeile - sicht. }
@@ -514,7 +590,8 @@ impl Wieland
     ##* Ein Dialog, solange `offen` wahr ist: Schleier über dem Rest, der Dialog in der Mitte, modal (er fängt den Fokus
     ##* und alle Eingaben). Escape, ein Klick daneben und das Kreuz setzen `offen` auf unwahr, außer bei `bindend`.
     ##* Der Fokus geht beim Öffnen an den ersten Halt im Dialog und beim Schließen zurück an den, der ihn vorher hatte. Zu
-    ##* hoher Inhalt blättert; Knöpfe in `d/Fuß()` bleiben dabei stehen.
+    ##* hoher Inhalt blättert; Knöpfe in `d/Fuß()` bleiben dabei stehen. Mit `/verschiebbar` und `/größe_änderbar` lässt er
+    ##* sich mit der Maus wegziehen und vergrößern, bleibt aber ganz im Fenster.
     ##* Der Titel ist die Beschriftung bis `##`. `mit d |= ui/Dialog(…; &offen) { … }`
     Dialog || (*ego; beschriftung | Text; offen | *Bool; stil | DialogStil = {}) -> Option[DialogRahmen]
     {
@@ -535,6 +612,8 @@ impl Wieland
         breite | D32 = stil/breite.
         wenn breite <= 0,0 { breite = 400,0. }
         breite = Min(breite; Max(ego/breite - 32,0; 120,0)).
+        inhalt | Kennung = ego/KennungAus(id; »inhalt«).
+        lage | *Dialoglage = ego/ZieheDialog(id; inhalt; &stil).
         k | Kastenstil = {
             /art = /Spalte; /ebene = /Schwebend; /platz = /Mitte; /breite = /Punkt(breite);
             /max_höhe = Max(ego/höhe - 32,0; 120,0);
@@ -545,13 +624,41 @@ impl Wieland
                 /radius = t/radius_fläche; /erhebung = /Schwebend
             }
         }.
+        ## ganz im Fenster, auch wenn es inzwischen kleiner ist
+        wenn lage/breite > 0,0 { k/breite = /Punkt(Min(lage/breite; ego/breite)). }
+        wenn lage/höhe > 0,0
+        {
+            k/höhe = /Punkt(Min(lage/höhe; ego/höhe)).
+            k/max_höhe = ego/höhe.
+        }
+        wenn lage/verschoben
+        {
+            weiche ego/Vorbild(id)
+            {
+                /Etwas(r) =>
+                {
+                    b_ist, h_ist | D32 = 0,0.
+                    b_ist = r/breite.
+                    h_ist = r/höhe.
+                    wenn lage/breite > 0,0 { b_ist = Min(lage/breite; ego/breite). }
+                    wenn lage/höhe > 0,0 { h_ist = Min(lage/höhe; ego/höhe). }
+                    k/platz = /Fest.
+                    k/anker = {
+                        /x = Begrenze(lage/x; 0,0; Max(ego/breite - b_ist; 0,0)); /y = Begrenze(lage/y; 0,0; Max(ego/höhe - h_ist; 0,0))
+                    }.
+                }
+                /Nichts => {}
+            }
+        }
         ego/anordnung/Öffne(k).
-        ## Kopf: Titel und Kreuz
+        ## Kopf: Titel und Kreuz, darunter die Beschreibung
+        mit_beschreibung | Bool = stil/beschreibung/länge > 0.
+        wenn mit_beschreibung { ego/anordnung/Öffne({ /art = /Spalte; /breite = /Füllen; /abstand = 4,0 }). }
         mit ego/Zeile({ /breite = /Füllen; /quer = /Mitte; /innen = { /ende = DIALOG_LEISTE } })
         {
             ego/Textblatt(b/anzeige; { /rolle = /Anzeige; /größe = t/überschrift[2]; /ellipsis = wahr };
                           ego/Farbe(/Vordergrund); { /breite = /Füllen }).
-            wenn ¬stil/bindend
+            wenn ¬stil/bindend ∧ ¬stil/ohne_kreuz
             {
                 kid | Kennung = ego/KennungAus(id; »schließen«).
                 ki | Interaktion = ego/KnopfKern(kid; »«; { /art = /Geist; /größe = /Klein; /symbol = /Etwas(/Kreuz) };
@@ -561,13 +668,143 @@ impl Wieland
                 wenn ki/geklickt { *offen = unwahr. }
             }
         }
+        wenn mit_beschreibung
+        {
+            ego/Textblatt(stil/beschreibung; { /größe = t/text_körper; /umbruch = wahr }; ego/Farbe(/TextSekundär);
+                          { /breite = /Füllen; /innen = { /ende = DIALOG_LEISTE } }).
+            ego/anordnung/Schließe().
+        }
         ## der Inhalt blättert, wenn er höher ist als das Fenster; Kopf und Fuß bleiben stehen
-        inhalt | Kennung = ego/KennungAus(id; »inhalt«).
-        ego/anordnung/Öffne({
+        ik | Kastenstil = {
             /art = /Spalte; /breite = /Füllen; /abstand = 12,0; /innen = { /ende = DIALOG_LEISTE };
             /blättern = wahr; /kennung = inhalt; /blättern_y = Zustand(ego; Blätterzustand; inhalt)/y
-        }).
+        }.
+        wenn lage/höhe > 0,0 { ik/höhe = /Füllen. }
+        ego/anordnung/Öffne(ik).
         ergo /Etwas({ /ui = ego; /kennung = id; /offen = offen; /bindend = stil/bindend }).
+    }
+
+    ##* Wo der Punkt den Dialog anfasst: am Rand (Größe), am Kopf über `inhalt` (Lage) oder nirgends
+    DialogzoneBei || (*ego; id | Kennung; inhalt | Kennung; stil | *DialogStil; x | D32; y | D32) -> Dialogzone
+    {
+        zone | Dialogzone = {}.
+        weiche ego/Vorbild(id)
+        {
+            /Etwas(r) =>
+            {
+                wenn ¬r/Enthält(x; y) { ergo zone. }
+                wenn stil/größe_änderbar
+                {
+                    zone/links = x < r/x + DIALOG_RAND.
+                    zone/rechts = x >= r/x + r/breite - DIALOG_RAND.
+                    zone/oben = y < r/y + DIALOG_RAND.
+                    zone/unten = y >= r/y + r/höhe - DIALOG_RAND.
+                    ## an den Enden eines Rands beide Richtungen
+                    wenn zone/oben ∨ zone/unten
+                    {
+                        wenn x < r/x + DIALOG_ECKE { zone/links = wahr. }
+                        wenn x >= r/x + r/breite - DIALOG_ECKE { zone/rechts = wahr. }
+                    }
+                    sonst wenn zone/links ∨ zone/rechts
+                    {
+                        wenn y < r/y + DIALOG_ECKE { zone/oben = wahr. }
+                        wenn y >= r/y + r/höhe - DIALOG_ECKE { zone/unten = wahr. }
+                    }
+                }
+                wenn zone/AmRand() { ergo zone. }
+                weiche ego/Vorbild(inhalt)
+                {
+                    /Etwas(ir) => { zone/kopf = y < ir/y. }
+                    /Nichts => {}
+                }
+            }
+            /Nichts => {}
+        }
+        ergo zone.
+    }
+
+    ##* Verschiebt den Dialog am Kopf und ändert seine Größe am Rand; liefert, wo er steht
+    ZieheDialog || (*ego; id | Kennung; inhalt | Kennung; stil | *DialogStil) -> *Dialoglage
+    {
+        l | *Dialoglage = Zustand(ego; Dialoglage; ego/KennungAus(id; »lage«)).
+        wenn ego/BildNr() -% l/bild > 1 { *l = {}. }
+        l/bild = ego/BildNr().
+        wenn ¬stil/verschiebbar ∧ ¬stil/größe_änderbar { ergo l. }
+        i | Interaktion = ego/Interagiere(id).
+        wenn i/ziehen
+        {
+            wenn ¬l/zieht
+            {
+                l/zieht = wahr.
+                l/zone = ego/DialogzoneBei(id; inhalt; stil; ego/druck_x; ego/druck_y).
+                weiche ego/Vorbild(id)
+                {
+                    /Etwas(r) => { l/start = r. }
+                    /Nichts => { l/zone = {}. }
+                }
+            }
+            s | Rechteck = l/start.
+            ## bis an den Rand des Fensters und nicht kleiner, als Kopf und Fuß brauchen
+            b_min | D32 = Min(DIALOG_BREITE_MIN; s/breite).
+            h_min | D32 = s/höhe.
+            weiche ego/Vorbild(inhalt)
+            {
+                /Etwas(ir) =>
+                {
+                    weiche ego/Vorbild(id)
+                    {
+                        /Etwas(r) => { h_min = Min(r/höhe - ir/höhe + DIALOG_INHALT_MIN; s/höhe). }
+                        /Nichts => {}
+                    }
+                }
+                /Nichts => {}
+            }
+            wenn l/zone/AmRand()
+            {
+                links, oben, rechts, unten | D32 = 0,0.
+                links = s/x.
+                oben = s/y.
+                rechts = s/x + s/breite.
+                unten = s/y + s/höhe.
+                wenn l/zone/links { links = Begrenze(links + i/zieh_dx; 0,0; Max(rechts - b_min; 0,0)). }
+                wenn l/zone/rechts { rechts = Begrenze(rechts + i/zieh_dx; links + b_min; Max(ego/breite; links + b_min)). }
+                wenn l/zone/oben { oben = Begrenze(oben + i/zieh_dy; 0,0; Max(unten - h_min; 0,0)). }
+                wenn l/zone/unten { unten = Begrenze(unten + i/zieh_dy; oben + h_min; Max(ego/höhe; oben + h_min)). }
+                l/verschoben = wahr.
+                l/x = links.
+                l/y = oben.
+                wenn l/zone/links ∨ l/zone/rechts { l/breite = rechts - links. }
+                wenn l/zone/oben ∨ l/zone/unten { l/höhe = unten - oben. }
+            }
+            sonst wenn l/zone/kopf ∧ stil/verschiebbar
+            {
+                l/verschoben = wahr.
+                l/x = Begrenze(s/x + i/zieh_dx; 0,0; Max(ego/breite - s/breite; 0,0)).
+                l/y = Begrenze(s/y + i/zieh_dy; 0,0; Max(ego/höhe - s/höhe; 0,0)).
+            }
+            ego/SetzeZeiger(l/zone/Zeiger()).
+            ergo l.
+        }
+        wenn l/zieht
+        {
+            ## das Loslassen zählt nicht als Klick, sonst machten zwei kurze Züge einen Doppelklick
+            l/zieht = unwahr.
+            ego/letzter_klick = 0.
+            ergo l.
+        }
+        wenn i/schwebt ∨ i/doppelt
+        {
+            zone | Dialogzone = ego/DialogzoneBei(id; inhalt; stil; ego/MausX(); ego/MausY()).
+            wenn i/doppelt ∧ zone/kopf
+            {
+                l/verschoben = unwahr.
+                l/breite = 0,0.
+                l/höhe = 0,0.
+                ego/Animiert().
+            }
+            wenn zone/AmRand() { ego/SetzeZeiger(zone/Zeiger()). }
+        }
+        ergo l.
     }
 
     ##* Reiht eine Meldung in den Stapel ein (unten rechts); sie verschwindet nach `dauer` Sekunden oder mit ihrem Kreuz. Ohne
@@ -575,7 +812,35 @@ impl Wieland
     ##* Zeiger oder Fokus auf ihr liegt, läuft die Zeit nicht. Der Stapel wird mit jedem Einzelbild von selbst gebaut.
     Meldung || (*ego; text | Text; art | Hinweisart = /Info; dauer | D32 = 0,0)
     {
-        ego/ReiheMeldungEin(text; »«; art; dauer).
+        ego/ReiheMeldungEin(text; { /art = art; /dauer = dauer }).
+    }
+
+    ##* Eine Meldung mit zweiter Zeile, Knopf oder sichtbarer Restzeit. Liefert ihre Nummer für `AktionGewählt` und
+    ##* `SchließeMeldung`; nie 0.
+    ##*
+    ##*     nr = ui/MeldungMitStil(»Wird hochgeladen«; { /beschreibung = »bericht.pdf«; /dauer = -1,0 }).
+    ##*     …
+    ##*     ui/SchließeMeldung(nr).
+    MeldungMitStil || (*ego; text | Text; stil | MeldungsStil) -> N64
+    {
+        ergo ego/ReiheMeldungEin(text; stil).
+    }
+
+    ##* Nimmt die Meldung `nr` aus dem Stapel, etwa wenn sich erledigt hat, was sie sagt. `wahr`, wenn sie noch da war.
+    SchließeMeldung || (*ego; nr | N64) -> Bool
+    {
+        z | *MeldungsZustand = ego/MeldungsStapel().
+        für i | 0..z/einträge/länge
+        {
+            e | *MeldungsEintrag = &z/einträge[N64(i)].
+            wenn e/nummer == nr ∧ ¬e/geschlossen
+            {
+                e/geschlossen = wahr.
+                ego/Animiert().
+                ergo wahr.
+            }
+        }
+        ergo unwahr.
     }
 
     ##* Eine Meldung mit einem Knopf, etwa »Rückgängig«. Liefert ihre Nummer für `AktionGewählt`; nie 0.
@@ -584,7 +849,7 @@ impl Wieland
     ##*     wenn ui/AktionGewählt(nr) { … }
     MeldungMitAktion || (*ego; text | Text; aktion | Text; art | Hinweisart = /Info; dauer | D32 = 0,0) -> N64
     {
-        ergo ego/ReiheMeldungEin(text; aktion; art; dauer).
+        ergo ego/ReiheMeldungEin(text; { /art = art; /dauer = dauer; /aktion = aktion }).
     }
 
     ##* `wahr` in genau einem Einzelbild, nachdem der Knopf der Meldung `nr` gewählt wurde; bei 0 nie. In jedem Einzelbild
@@ -602,20 +867,23 @@ impl Wieland
         ergo z.
     }
 
-    ReiheMeldungEin || (*ego; text | Text; aktion | Text; art | Hinweisart; dauer | D32) -> N64
+    ReiheMeldungEin || (*ego; text | Text; stil | MeldungsStil) -> N64
     {
         ego/vor_anordnung = /Etwas(BaueMeldungen).
         z | *MeldungsZustand = ego/MeldungsStapel().
         e | MeldungsEintrag = {}.
         e/text = Textwirt/Neu(ego/Wirt()).
         e/text/AnhängenText(text).
+        e/beschreibung = Textwirt/Neu(ego/Wirt()).
+        e/beschreibung/AnhängenText(stil/beschreibung).
         e/aktion = Textwirt/Neu(ego/Wirt()).
-        e/aktion/AnhängenText(aktion).
-        e/art = art.
+        e/aktion/AnhängenText(stil/aktion).
+        e/art = stil/art.
+        e/restzeit = stil/restzeit.
         e/gezeigt = ego/zeit.
         e/start = ego/zeit.
         e/zuletzt = ego/zeit.
-        e/dauer = MeldungsDauer(text/länge; art; Schaltstellung/Von(aktion/länge > 0); dauer).
+        e/dauer = MeldungsDauer(text/länge + stil/beschreibung/länge; stil/art; Schaltstellung/Von(stil/aktion/länge > 0); stil/dauer).
         z/zähler += 1.
         e/nummer = z/zähler.
         wenn z/einträge/länge >= MELDUNGEN_MAX
@@ -630,9 +898,7 @@ impl Wieland
                     raus.
                 }
             }
-            a | *MeldungsEintrag = &z/einträge[weg].
-            a/text/Freigeben().
-            a/aktion/Freigeben().
+            z/einträge[weg]/Freigeben().
             z/einträge/Entfernen(weg).
         }
         z/einträge/Anhängen(e).
@@ -825,8 +1091,7 @@ BaueMeldungen || (ui | *Wieland)
         wenn e/geschlossen ∨ (RestDauer(ui; e) <= 0,0 ∧ ¬e/hält)
         {
             wenn fokussiert ∧ ui/InFokusreihe(z/fokus_vorher) { ui/FordereFokus(z/fokus_vorher). }
-            e/text/Freigeben().
-            e/aktion/Freigeben().
+            e/Freigeben().
             z/einträge/Entfernen(j).
         }
         sonst { j += 1. }
@@ -863,7 +1128,9 @@ BaueMeldungen || (ui | *Wieland)
                 e/angesagt = wahr.
                 ansageart | Ansageart = /Beiläufig.
                 wenn e/art == /Gefahr { ansageart = /Dringend. }
-                ui/SageAn(e/text/AlsText(); ansageart).
+                ansage | Text = e/text/AlsText().
+                wenn e/beschreibung/länge > 0 { ansage = TextFormat(ui; »{}. {}«; ansage; e/beschreibung/AlsText()). }
+                ui/SageAn(ansage; ansageart).
             }
             farbe | Farbe = ui/Farbe(token).
             ## Ein- und Ausblenden an den Rändern der Lebenszeit
@@ -878,11 +1145,38 @@ BaueMeldungen || (ui | *Wieland)
                     /rand_breite = 1,0; /radius = t/radius_feld; /erhebung = /Schwebend
                 }
             }.
+            wenn e/restzeit ∧ e/dauer > 0,0
+            {
+                rest | D32 = Begrenze(RestDauer(ui; e); 0,0; e/dauer).
+                ## jeder Schritt der Linie weckt einmal: ein Bildpunkt, bei reduzierter Bewegung eine Sekunde
+                schritt | D32 = e/dauer : (290,0 * Max(ui/skalierung; 1,0)).
+                wenn ui/palette/reduzierte_bewegung
+                {
+                    voll | D32 = Decke(rest).
+                    schritt = Max(rest - (voll - 1,0); 0,01).
+                    rest = Min(voll; e/dauer).
+                }
+                wenn ¬e/hält { nächste = Min(nächste; schritt). }
+                ## der Maler bekommt die Fläche ohne den Innenabstand; die Linie liegt darunter am Rand und endet vor den Ecken
+                linie |= MalerAus(ui; (zr | *Zeichner; r | Rechteck) mit (teil = rest : e/dauer; farbe = MitAlpha(farbe; alpha); ecke = t/radius_feld - 12,0)
+                {
+                    zr/Voll({ /x = r/x + ecke; /y = r/y + r/höhe + 12,0 - 3,0; /breite = (r/breite - ecke * 2,0) * teil; /höhe = 2,0 }; farbe).
+                }).
+                m/maler = /Etwas(linie).
+            }
             mit ui/Kasten(m)
             {
                 ui/Symbolblatt(symbol; 18,0; MitAlpha(farbe; alpha)).
+                mit_beschreibung | Bool = e/beschreibung/länge > 0.
+                wenn mit_beschreibung { ui/anordnung/Öffne({ /art = /Spalte; /breite = /Füllen; /abstand = 2,0 }). }
                 ui/Textblatt(e/text/AlsText(); { /größe = t/text_körper; /umbruch = wahr }; MitAlpha(ui/Farbe(/Vordergrund); alpha);
                              { /breite = /Füllen }).
+                wenn mit_beschreibung
+                {
+                    ui/Textblatt(e/beschreibung/AlsText(); { /größe = t/text_sm; /umbruch = wahr };
+                                 MitAlpha(ui/Farbe(/TextSekundär); alpha); { /breite = /Füllen }).
+                    ui/anordnung/Schließe().
+                }
                 wenn e/aktion/länge > 0
                 {
                     aid | Kennung = MeldungsTeil(e/nummer; »aktion«).

@@ -37,6 +37,10 @@ Knopfart || variante(N8)
     Geist.
     ##* Zerstörende Aktion
     Gefahr.
+    ##* Nur ein Rahmen, die Fläche dahinter scheint durch: auf farbigem Grund
+    Umriss.
+    ##* Wie ein `Link`, aber so hoch wie die Knöpfe daneben: für die Nebenaktion in einer Reihe
+    Verweis.
 }
 
 ##* Was einfache Steuerelemente gemeinsam haben: `ui/Schalter(»Ton«; &ton; { /deaktiviert = wahr })`
@@ -69,7 +73,12 @@ KnopfStil || schablone
     größe | Steuergröße.
     ##* Ein Symbol vor der Beschriftung
     symbol | Option[SymbolArt].
+    ##* Ein Symbol am Ende, etwa ein Pfeil nach außen; ein Symbolknopf hat keins
+    symbol_ende | Option[SymbolArt].
     deaktiviert | Bool.
+    ##* Die Arbeit läuft: Ein Kreisel steht anstelle des Symbols (ohne Symbol vor der Beschriftung), und Klicks und Tasten
+    ##* lösen nichts aus. Der Fokus bleibt. Mit Erfolg und Fehler am Ende zeigt es der `Statusknopf`.
+    lädt | Bool.
     ##* Standard: so breit wie der Inhalt
     breite | Maß.
     ##* Ein Abzeichen hinter der Beschriftung, bei einem Symbolknopf in der Ecke: `{ /text = »3«; /art = /Gefahr }`
@@ -230,9 +239,17 @@ SteuerSchrift || (g | Steuergröße; t | *Farbtafel) -> D32
     }.
 }
 
-## ---------------------------------------------------------------------------
-## Maler für Bild, Ladekreis
-## ---------------------------------------------------------------------------
+##* Die Zahl mit `n` Nachkommastellen (höchstens 6), in der Einzelbild-Arena
+ZahlText || (ui | *Wieland; zahl | D64; n | N32) -> Text
+{
+    wenn n == 0 { ergo TextFormat(ui; »{:.0}«; zahl). }
+    wenn n == 1 { ergo TextFormat(ui; »{:.1}«; zahl). }
+    wenn n == 2 { ergo TextFormat(ui; »{:.2}«; zahl). }
+    wenn n == 3 { ergo TextFormat(ui; »{:.3}«; zahl). }
+    wenn n == 4 { ergo TextFormat(ui; »{:.4}«; zahl). }
+    wenn n == 5 { ergo TextFormat(ui; »{:.5}«; zahl). }
+    ergo TextFormat(ui; »{:.6}«; zahl).
+}
 
 ## ---------------------------------------------------------------------------
 ## Die Methoden
@@ -517,9 +534,48 @@ impl Wieland
         ego/Blatt({ /breite = /Punkt(größe); /höhe = /Punkt(größe); /maler = /Etwas(maler) }).
     }
 
+    ##* Ein `Ladekreis` in einer eigenen Farbe, etwa auf einem gefüllten Knopf; bei reduzierter Bewegung steht er still
+    Kreisel || (*ego; größe | D32; farbe | Farbe)
+    {
+        start | D32 = 0,0.
+        wenn ¬ego/palette/reduzierte_bewegung
+        {
+            ego/Animiert().
+            start = D32(ego/zeit * 5,0 - Boden(ego/zeit * 5,0 : TAU) * TAU).
+        }
+        maler |= MalerAus(ego; (z | *Zeichner; r | Rechteck) mit (start; farbe; dicke = Max(größe * 0,125; 1,5))
+        {
+            m | D32 = Min(r/breite; r/höhe) * 0,5 - dicke * 0,5.
+            z/Bogen(r/x + r/breite * 0,5; r/y + r/höhe * 0,5; m; dicke; 0,0; D32(TAU); MitAlpha(farbe; 0,25); /Gerade).
+            z/Bogen(r/x + r/breite * 0,5; r/y + r/höhe * 0,5; m; dicke; start; 1,6; farbe; /Rund).
+        }).
+        ego/Blatt({ /breite = /Punkt(größe); /höhe = /Punkt(größe); /maler = /Etwas(maler) }).
+    }
+
     ##* Ein Hinweis mit Symbol, Titel und Text in der Farbe der Art
     Hinweiskasten || (*ego; art | Hinweisart; titel | Text; text | Text = »«)
     {
+        ego/HinweiskastenKern(art; titel; text; 0).
+    }
+
+    ##* Ein Hinweis, der sich schließen lässt: Das Kreuz setzt `sichtbar` auf `unwahr`, und dann ist nichts mehr zu sehen.
+    ##* `wahr` in dem Einzelbild, in dem er geschlossen wurde. `titel` trägt die Kennung (»Achtung##platz«).
+    ##*
+    ##*     ui/Hinweiskasten(/Info; »Neu hier?«; »Die Tour zeigt dir das Wichtigste.«; &hinweis).
+    Hinweiskasten || (*ego; art | Hinweisart; titel | Text; text | Text; sichtbar | *Bool) -> Bool
+    {
+        wenn ¬*sichtbar { ergo unwahr. }
+        kid | Kennung = ego/KennungAus(ego/Kennung(titel); »schließen«).
+        wenn ¬ego/HinweiskastenKern(art; Beschriftung/Von(titel)/anzeige; text; kid) { ergo unwahr. }
+        *sichtbar = unwahr.
+        ego/Animiert().
+        ergo wahr.
+    }
+
+    ##* Zeichnet den Hinweis; mit einer Kennung für das Kreuz hat er eins. `wahr`, wenn es gedrückt wurde.
+    HinweiskastenKern || (*ego; art | Hinweisart; titel | Text; text | Text; kreuz | Kennung) -> Bool
+    {
+        erg | Bool = unwahr.
         t | *Farbtafel = ego/Maße().
         token | FarbToken = /Hinweis.
         symbol | SymbolArt = /Info.
@@ -549,7 +605,19 @@ impl Wieland
                     ego/Textblatt(text; { /größe = t/text_sm; /umbruch = wahr }; ego/Farbe(/TextSekundär)).
                 }
             }
+            wenn kreuz != 0 { erg = ego/Schließkreuz(kreuz). }
         }
+        ergo erg.
+    }
+
+    ##* Das kleine Kreuz, mit dem etwas verschwindet; `wahr`, wenn es gedrückt wurde
+    Schließkreuz || (*ego; kennung | Kennung) -> Bool
+    {
+        i | Interaktion = ego/KnopfKern(kennung; »«; { /art = /Geist; /größe = /Klein; /symbol = /Etwas(/Kreuz) };
+                                        { /nur_symbol = wahr }).
+        ego/MeldeZugang(kennung; /Knopf; ego/Sprache()/schließen).
+        ego/MeldeKurzinfo(kennung; ego/Sprache()/schließen; i).
+        ergo i/geklickt.
     }
 
     ##* Anstelle eines leeren Inhalts: Symbol, Titel und ein erklärender Text, in der Mitte. Mit `aktion` steht darunter ein
@@ -624,8 +692,19 @@ impl Wieland
     KnopfKern || (*ego; kennung | Kennung; text | Text; stil | KnopfStil; zusatz | KnopfZusatz = {}) -> Interaktion
     {
         t | *Farbtafel = ego/Maße().
-        i | Interaktion = ego/Bediene(kennung; { /deaktiviert = stil/deaktiviert }).
-        wenn stil/standard ∧ ¬stil/deaktiviert
+        i | Interaktion = {}.
+        lädt | Bool = stil/lädt ∧ ¬stil/deaktiviert.
+        wenn lädt
+        {
+            ## der Fokus bleibt, sonst geschieht nichts
+            i = ego/Interagiere(kennung).
+            i/schwebt = unwahr.
+            i/gedrückt = unwahr.
+            i/geklickt = unwahr.
+            i/doppelt = unwahr.
+        }
+        sonst { i = ego/Bediene(kennung; { /deaktiviert = stil/deaktiviert }). }
+        wenn stil/standard ∧ ¬stil/deaktiviert ∧ ¬lädt
         {
             ego/MeldeHauptknopf(kennung).
             wenn ego/hauptklick == kennung { i/geklickt = wahr. }
@@ -633,6 +712,7 @@ impl Wieland
         rolle | Zugangsrolle = /Knopf.
         wenn zusatz/an { rolle = /Umschaltknopf. }
         ego/MeldeZugang(kennung; rolle; text).
+        wenn lädt { ego/MeldeWert(kennung; ego/Sprache()/lädt). }
         h | D32 = ego/Schweben(kennung; i/schwebt).
         wenn i/gedrückt { h = 1,0. }
         fläche | Farbe = {}.
@@ -656,6 +736,14 @@ impl Wieland
                 fläche = FarbeMischen(ego/Farbe(/Gefahr); Hex(0); h * 0,18).
                 schrift = ego/Farbe(/GefahrVordergrund).
             }
+            /Umriss =>
+            {
+                fläche = MitAlpha(ego/Farbe(/Schweben); h).
+                wenn i/gedrückt { fläche = ego/Farbe(/Aktiv). }
+                rand = ego/Farbe(/RahmenStark).
+                rand_breite = 1,0.
+            }
+            /Verweis => { schrift = FarbeMischen(ego/Farbe(/AkzentText); ego/Farbe(/Vordergrund); h * 0,35). }
             sonst =>
             {
                 fläche = FarbeMischen(ego/Farbe(/Fläche); ego/Farbe(/FlächeGedämpft); h).
@@ -667,7 +755,7 @@ impl Wieland
         {
             fläche = ego/Farbe(/AkzentLeise).
             schrift = ego/Farbe(/AkzentText).
-            wenn stil/art == /Sekundär { rand = schrift. }
+            wenn stil/art == /Sekundär ∨ stil/art == /Umriss { rand = schrift. }
         }
         wenn stil/deaktiviert
         {
@@ -683,14 +771,18 @@ impl Wieland
             /dekor = { /füllung = fläche; /rand_farbe = rand; /rand_breite = rand_breite; /radius = t/radius_steuerung; /ring = i/Ring() }
         }.
         wenn zusatz/nur_symbol { k/breite = /Punkt(höhe). }
+        ## ein Verweis hat keine Fläche, deren Rand Luft bräuchte
+        sonst wenn stil/art == /Verweis { k/innen = { /anfang = 4,0; /ende = 4,0 }. }
         sonst { k/innen = { /anfang = 14,0; /ende = 14,0 }. }
         mit ego/Kasten(k)
         {
+            wenn lädt { ego/Kreisel(16,0; schrift). }
             weiche stil/symbol
             {
                 /Etwas(s) =>
                 {
-                    wenn zusatz/nur_symbol
+                    wenn lädt {}
+                    sonst wenn zusatz/nur_symbol
                     {
                         ego/SymbolMitAbzeichen(s; 16,0; schrift; stil/abzeichen; { /deaktiviert = stil/deaktiviert }).
                     }
@@ -700,7 +792,25 @@ impl Wieland
             }
             wenn text/länge > 0
             {
-                ego/Textblatt(text; { /rolle = /Mittel; /größe = SteuerSchrift(stil/größe; t) }; schrift).
+                ts | Textstil = { /rolle = /Mittel; /größe = SteuerSchrift(stil/größe; t) }.
+                wenn stil/art == /Verweis ∧ h > 0,0
+                {
+                    ## unterstrichen wie ein `Link`, ohne den Text zu verschieben
+                    strich |= MalerAus(ego; (z | *Zeichner; r | Rechteck) mit (farbe = MitAlpha(schrift; h))
+                    {
+                        z/Voll({ /x = r/x; /y = r/y + r/höhe - 1,0; /breite = r/breite; /höhe = 1,0 }; farbe).
+                    }).
+                    mit ego/Kasten({ /art = /Zeile; /maler = /Etwas(strich) }) { ego/Textblatt(text; ts; schrift). }
+                }
+                sonst { ego/Textblatt(text; ts; schrift). }
+            }
+            wenn ¬zusatz/nur_symbol
+            {
+                weiche stil/symbol_ende
+                {
+                    /Etwas(s) => { ego/Symbolblatt(s; 16,0; schrift). }
+                    /Nichts => {}
+                }
             }
             wenn ¬zusatz/nur_symbol ∧ stil/abzeichen/IstGesetzt()
             {

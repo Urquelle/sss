@@ -74,6 +74,27 @@ impl Maler für GleiterInhalt
     }
 }
 
+##* Beschreibung eines Kontrollkästchens
+KästchenStil || schablone
+{
+    deaktiviert | Bool.
+    ##* Weder an noch aus: ein Strich statt des Hakens, etwa über einer Liste, von der nur einige gewählt sind. Es ändert nur
+    ##* das Aussehen; ein Klick schaltet `stand` um wie sonst, und das Programm stellt danach fest, ob es noch gilt.
+    teilweise | Bool.
+    ##* Eine kleinere Zeile darunter, die erklärt, was es bewirkt; dann füllt das Kästchen die Breite, damit sie umbrechen kann
+    beschreibung | Text.
+}
+
+##* Beschreibung eines Schiebereglers
+SchiebereglerStil || schablone
+{
+    deaktiviert | Bool.
+    ##* Zeigt den Wert hinter der Bahn, mit `nachkomma` Stellen und `einheit`
+    mit_wert | Bool.
+    nachkomma | N32.
+    einheit | Text.
+}
+
 ##* Beschreibung einer Segmentauswahl
 SegmentStil || schablone
 {
@@ -121,16 +142,18 @@ impl Wieland
     }
 
     ##* Ein Kästchen mit Beschriftung, das `stand` umschaltet; `wahr`, wenn es gerade umgeschaltet wurde
-    Kontrollkästchen || (*ego; beschriftung | Text; stand | *Bool; stil | Steuerstil = {}) -> Bool
+    ##*
+    ##*     ui/Kontrollkästchen(»Alle«; &alle; { /teilweise = einige }).
+    Kontrollkästchen || (*ego; beschriftung | Text; stand | *Bool; stil | KästchenStil = {}) -> Bool
     {
         t | *Farbtafel = ego/Maße().
         b | Beschriftung = Beschriftung/Von(beschriftung).
         id | Kennung = ego/Kennung(beschriftung).
-        i | Interaktion = ego/Bediene(id; stil).
+        i | Interaktion = ego/Bediene(id; { /deaktiviert = stil/deaktiviert }).
         h | D32 = ego/Schweben(id; i/schwebt).
         an | Bool = *stand.
         ziel | D32 = 0,0.
-        wenn an { ziel = 1,0. }
+        wenn an ∨ stil/teilweise { ziel = 1,0. }
         a | D32 = Annäherung(ego; ego/KennungAus(id; »an«); ziel; DAUER_ZUSTAND).
         fläche | Farbe = FarbeMischen(ego/Farbe(/Fläche); ego/Farbe(/SteuerAktiv); a).
         rand | Farbe = FarbeMischen(ego/Feldrand(h); ego/Farbe(/SteuerAktiv); a).
@@ -143,23 +166,47 @@ impl Wieland
             zeichen = MitAlpha(zeichen; 0,5).
             schrift = MitAlpha(schrift; 0,5).
         }
+        stellung | Zugangsstellung = Zugangsstellung/Von(an).
+        wenn stil/teilweise { stellung = /Gemischt. }
         ego/MeldeZugang(id; /Kontrollkästchen; beschriftung).
-        ego/MeldeStellung(id; Zugangsstellung/Von(an)).
+        ego/MeldeStellung(id; stellung).
         k | Kastenstil = {
             /art = /Zeile; /quer = /Mitte; /abstand = 8,0; /min_höhe = ZIEL_MIN;
             /kennung = id; /interaktiv = ¬stil/deaktiviert; /fokussierbar = ¬stil/deaktiviert
         }.
+        mit_beschreibung | Bool = stil/beschreibung/länge > 0.
+        wenn mit_beschreibung
+        {
+            k/quer = /Anfang.
+            k/breite = /Füllen.
+        }
         mit ego/Kasten(k)
         {
             kk | Kastenstil = {
                 /art = /Zeile; /haupt = /Mitte; /quer = /Mitte; /breite = /Punkt(18,0); /höhe = /Punkt(18,0);
                 /dekor = { /füllung = fläche; /rand_farbe = rand; /rand_breite = 1,5; /radius = 5,0; /ring = i/Ring() }
             }.
+            ## neben der ersten Zeile des Texts
+            wenn mit_beschreibung { kk/außen = { /oben = Max((t/Zeilenhöhe(t/text_körper) - 18,0) * 0,5; 0,0) }. }
             mit ego/Kasten(kk)
             {
-                ego/Symbolblatt(/Haken; 12,0; zeichen).
+                wenn stil/teilweise
+                {
+                    ego/Blatt({ /breite = /Punkt(8,0); /höhe = /Punkt(2,0); /dekor = { /füllung = zeichen; /radius = 1,0 } }).
+                }
+                sonst { ego/Symbolblatt(/Haken; 12,0; zeichen). }
             }
-            ego/Textblatt(b/anzeige; { /größe = t/text_körper }; schrift).
+            wenn mit_beschreibung
+            {
+                leise | Farbe = ego/Farbe(/TextSekundär).
+                wenn stil/deaktiviert { leise = MitAlpha(leise; 0,5). }
+                mit ego/Spalte({ /breite = /Füllen; /abstand = 2,0 })
+                {
+                    ego/Textblatt(b/anzeige; { /größe = t/text_körper; /umbruch = wahr }; schrift).
+                    ego/Textblatt(stil/beschreibung; { /größe = t/text_sm; /umbruch = wahr }; leise).
+                }
+            }
+            sonst { ego/Textblatt(b/anzeige; { /größe = t/text_körper }; schrift). }
         }
         wenn i/geklickt
         {
@@ -281,11 +328,13 @@ impl Wieland
     ##* Ziehen mit der Maus, Pfeiltasten (ein Zwanzigstel oder ein Schritt), Pos1 und Ende. `wahr`, wenn sich der Wert
     ##* geändert hat. `beschriftung` ist der Name für Kennung und Kurzinfo.
     ##* Die `beschriftung` ist nicht zu sehen; mit sichtbarer Beschriftung, Hilfe und Fehler steht es in einem `Formularfeld`.
+    ##*
+    ##*     ui/Schieberegler(»Lautstärke«; &laut; 0,0; 100,0; 1,0; { /mit_wert = wahr; /einheit = »%« }).
     Schieberegler || (*ego; beschriftung | Text; stand | *D32; klein | D32; groß | D32; schritt | D32 = 0,0;
-                      stil | Steuerstil = {}) -> Bool
+                      stil | SchiebereglerStil = {}) -> Bool
     {
         id | Kennung = ego/Kennung(beschriftung).
-        i | Interaktion = ego/Bediene(id; stil).
+        i | Interaktion = ego/Bediene(id; { /deaktiviert = stil/deaktiviert }).
         alt | D32 = Begrenze(*stand; klein; groß).
         neu | D32 = alt.
         spanne | D32 = groß - klein.
@@ -347,16 +396,43 @@ impl Wieland
         maler | *dyn Maler = inhalt.
         ego/MeldeZugang(id; /Schieberegler; beschriftung).
         ego/MeldeZahl(id; { /ist = D64(neu); /klein = D64(klein); /groß = D64(groß); /schritt = D64(schritt) }).
-        ego/Blatt({
+        bahn_stil | Kastenstil = {
             /breite = /Füllen; /höhe = /Punkt(ZIEL_MIN); /min_breite = 80,0;
             /kennung = id; /interaktiv = ¬stil/deaktiviert; /fokussierbar = ¬stil/deaktiviert; /maler = /Etwas(maler)
-        }).
+        }.
+        wenn stil/mit_wert
+        {
+            t | *Farbtafel = ego/Maße().
+            text | Text = ego/ReglerText(neu; stil).
+            ego/MeldeWert(id; text).
+            farbe | Farbe = ego/Farbe(/TextSekundär).
+            wenn stil/deaktiviert { farbe = MitAlpha(farbe; 0,5). }
+            ts | Textstil = { /größe = t/text_sm; /ausrichtung = /Ende }.
+            ## Platz für den längsten Wert, sonst änderte die Bahn beim Ziehen ihre Länge
+            b1; * |= ego/Schriften()/Maß(ego/ReglerText(klein; stil); &ts; ego/skalierung).
+            b2; * |= ego/Schriften()/Maß(ego/ReglerText(groß; stil); &ts; ego/skalierung).
+            b3; * |= ego/Schriften()/Maß(text; &ts; ego/skalierung).
+            mit ego/Kasten({ /art = /Zeile; /quer = /Mitte; /breite = /Füllen; /abstand = 10,0 })
+            {
+                ego/Blatt(bahn_stil).
+                ego/Textblatt(text; ts; farbe; { /breite = /Punkt(Decke(Max(Max(b1; b2); b3))) }).
+            }
+        }
+        sonst { ego/Blatt(bahn_stil). }
         wenn neu != *stand
         {
             *stand = neu.
             ergo wahr.
         }
         ergo unwahr.
+    }
+
+    ##* Der Wert eines Schiebereglers als Text, mit Nachkommastellen und Einheit
+    ReglerText || (*ego; zahl | D32; stil | SchiebereglerStil) -> Text
+    {
+        text | Text = ZahlText(ego; D64(zahl); stil/nachkomma).
+        wenn stil/einheit/länge > 0 { text = TextFormat(ego; »{} {}«; text; stil/einheit). }
+        ergo text.
     }
 
     ##* Mehrere nebeneinanderliegende Möglichkeiten, von denen eine gewählt ist (`stand` ist ihre Nummer ab 0). Die

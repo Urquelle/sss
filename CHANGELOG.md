@@ -6,6 +6,17 @@ Das Format orientiert sich an [Keep a Changelog](https://keepachangelog.com/de/1
 
 ## [Unveröffentlicht]
 
+### Hinzugefügt
+- **Wieland: mehr Optionen für die Grundkomponenten (`sss-ntkx.1`):** Bestehende Aufrufe bleiben, wie sie sind. Beispiel `d/beispiel_wieland_grundkomponenten.sss`.
+  - **Knopf:** `/lädt = wahr` zeigt einen Kreisel und nimmt weder Klick noch Taste, `/symbol_ende` setzt ein Symbol ans Ende, dazu die Arten `/Umriss` (nur ein Rahmen) und `/Verweis` (wie ein Link, in Knopfhöhe).
+  - **Kontrollkästchen:** `KästchenStil` mit `teilweise` (Strich statt Haken, für Bildschirmleser »gemischt«) und `beschreibung` als zweiter Zeile.
+  - **Schieberegler:** `SchiebereglerStil` mit `mit_wert`, `nachkomma` und `einheit` zeigt den Wert hinter der Bahn, wie beim Drehregler.
+  - **Dialog:** `beschreibung` unter dem Titel, `ohne_kreuz`, `verschiebbar` am Kopf und `größe_änderbar` an Rändern und Ecken. Er bleibt ganz im Fenster; ein Doppelklick auf den Kopf stellt ihn zurück.
+  - **Meldung:** `nr = ui/MeldungMitStil(text; { … })` mit zweiter Zeile (`beschreibung`), Knopf (`aktion`) und sichtbarer `restzeit`; `ui/SchließeMeldung(nr)` nimmt eine Meldung vom Programm aus weg.
+  - **Textfeld und Textbereich:** `/schreibgeschützt = wahr` lässt markieren und kopieren, aber nicht ändern. Bildschirmleser erfahren es.
+  - **Mehrfachauswahl:** `MehrfachStil` mit `durchsuchbar` (Suchfeld über der Liste) und `marken` (so viele gewählte Namen als Marken mit Kreuz, der Rest als »+N«).
+  - **Hinweiskasten:** mit einem `*Bool` als viertem Argument hat er ein Kreuz, das den Wert auf `unwahr` setzt.
+
 ### Geändert
 - **Verbunde zurückgeben geht nativ schneller (`sss-h3rr`, x86-64-Backend):** Schablonen, Varianten mit Nutzdaten, feste Felder und Texte bis 128 Bytes schreibt eine Routine gleich in den Platz des Aufrufers, auch über Routinenwerte und `*dyn`. Eine Schleife mit `Vek3`-Rechnung läuft etwa doppelt so schnell, kleine Schablonen und `Option` etwa 1,3-mal, `Mat4` etwa 1,2-mal. Größere Verbunde und mehrere Rückgaben gehen weiter über die Arena. Beispiel `d/beispiel_verbund_rueckgabe.sss`.
 

@@ -327,6 +327,21 @@ Baut direkt auf `std/grafik/schrift.sss` (`Schrift`, `Schriftatlas`) auf:
 - **Zeichnen:** `Abzeichenblatt` setzt es in die Zeile, `SymbolMitAbzeichen` in die Ecke eines quadratischen Knopfs, `AbzeichenAufFläche` in der Schriftfarbe auf kräftig gefüllte Knöpfe. Die Kästen sind nicht interaktiv, ein Klick darauf trifft die Komponente.
 - **`ui/Anzahlabzeichen(n; art; größte)`** macht aus einer Zahl eine Angabe: bei 0 keine, über 99 »99+«.
 
+### 6.1.2 Optionen der Grundkomponenten (`sss-ntkx.1`)
+
+Was CUI an den einfachen Komponenten mehr hatte, steht in Feldern der Stile; ohne sie sieht alles aus wie vorher.
+
+- **Knopf:** `KnopfStil/lädt` zeigt einen Kreisel anstelle des Symbols. Der Knopf behält den Fokus, löst aber nichts aus und ist so lange auch kein Hauptknopf. `symbol_ende` steht hinter der Beschriftung. `Knopfart/Umriss` hat nur einen Rahmen, `Knopfart/Verweis` sieht aus wie `Link` und ist so hoch wie die Knöpfe daneben.
+- **Kontrollkästchen:** `KästchenStil/teilweise` ändert nur das Aussehen und die Stellung im Zugangsbaum (`/Gemischt`). Ein Klick schaltet `stand` um; ob es danach noch gemischt ist, rechnet das Programm im nächsten Einzelbild aus.
+- **Schieberegler:** `SchiebereglerStil` hat dieselben Felder wie Drehregler und Fader (`mit_wert`, `nachkomma`, `einheit`). Der Platz richtet sich nach dem längsten Wert, damit die Bahn beim Ziehen gleich lang bleibt.
+- **Dialog:** `Dialoglage` merkt sich Lage und Größe, solange er offen ist. `ZieheDialog` fragt eine einzige Interaktion ab und entscheidet nach dem Druckpunkt: der Rand (`DIALOG_RAND`) ändert die Größe, alles über dem Inhalt verschiebt. Verschoben steht er mit `/platz = /Fest`, vorher auf das Fenster begrenzt.
+- **Meldung:** `MeldungMitStil` heißt nicht auch `Meldung`, weil die Kurzform `/Gefahr` bei zwei Überladungen keinen Typ mehr hat. Die Restzeit weckt je Bildpunkt der Linie einmal, bei reduzierter Bewegung einmal je Sekunde; sie hält mit an.
+- **Schreibschutz:** `Textbearbeitung/schreibgeschützt` lässt Cursor, Auswahl und Kopieren; Strg+X kopiert. `MeldeSchreibschutz` trägt es in den Zugangsbaum ein, UI Automation meldet es als `IsReadOnly`.
+- **Mehrfachauswahl:** Mit `durchsuchbar` steht ein Suchfeld fest über der blätternden Liste und hat den Fokus; dann wählt nur die Eingabetaste. `AuswahlZustand/markiert` zählt die sichtbaren Zeilen, `PassendeOptionen` führt zu den Nummern der Möglichkeiten.
+- **Grenzen:** Dialoge lassen sich nur mit der Maus verschieben und ziehen. Der Schieberegler nimmt keine `Zahlform`, denn die gehört zu den Diagrammen.
+
+Geprüft in `t/stdlib/wieland_grundteile.sss` und `wieland_grundebenen.sss`.
+
 ### 6.2 App-Schale (`WielandAnwendung`, `sss-nlc.8`)
 
 - `WielandAnwendung/Neu(stil)` öffnet das `Fenster` und wählt die Grafik: unter Windows bei einem sichtbaren Fenster zuerst `D3D12Grafikeinheit`, mit Rückfall auf die `Softwaregrafikeinheit`, wenn D3D12 fehlt oder keine Oberfläche anlegt (etwa ohne Desktop-Sitzung); sonst die Software (`/software = wahr` erzwingt sie). Ein unsichtbares Fenster (`/sichtbar = unwahr`) zeigt nichts an und zeichnet immer auf dem Rechner: auf einem Windows-Runner ohne Grafikkarte beendete das `Release` der Schwapp-Kette beim Freigeben den Prozess (Exit-Code 2173). Dann legt sie `Oberfläche`, `Schriftsatz`, `Wieland` und den Zeichner an: `WielandGrafikzeichner` auf der Grafikkarte, `WielandKachelzeichner` (5.4) auf dem Rechner. Ohne Fenstersystem (kein X-Server, WebAssembly ohne Seite) liefert `Neu` den Fehler `NichtUnterstützt` und fordert nichts an. `Anwendungsstil` hält Titel, Größe, `sichtbar`, `software`, `modus` (`/Hell`, `/Dunkel` oder, ohne Angabe, das Farbschema des Systems) und `akzent`.
@@ -376,7 +391,7 @@ Siebzehn weitere Komponenten in drei Dateien, alle als Methoden von `Wieland` na
 | `Schlagwortfeld` | `eingabe.sss` | `*Liste[Textwirt]` | Marken mit Kreuz, Komma und Eingabetaste schließen ein Wort ab, Rücktaste im leeren Feld nimmt die letzte Marke zurück, `max_anzahl`, keine Doppelten |
 | `Einmalcode` | `eingabe.sss` | `*Textwirt` | Eine Zelle je Stelle, Ziffern (oder Buchstaben, groß), Einfügen mit Strg+V, `vollständig` im Ergebnis, `gruppe`, `maskiert` |
 | `Kombifeld` | `eingabe.sss` | `*Textwirt` | Textfeld, dessen Liste beim Tippen die passenden `optionen` zeigt; der Text bleibt frei |
-| `Mehrfachauswahl` | `eingabe.sss` | `[]Bool` | Auswahlfeld mit Häkchen je Zeile; die Liste bleibt beim Wählen offen |
+| `Mehrfachauswahl` | `eingabe.sss` | `[]Bool` | Auswahlfeld mit Häkchen je Zeile; die Liste bleibt beim Wählen offen; auf Wunsch mit Suche (`durchsuchbar`) und Marken im Feld (`marken`) |
 | `Datumswähler` | `wähler.sss` | `*Datum` | Kalender mit Monatspfeilen, Wochentage ab Montag, 6 mal 7 Tage, `heute` umrandet, `klein`/`groß` sperren Tage, Monate und Jahre; der Titel führt zur Auswahl von Monat und Jahr; Pfeile, Bild auf/ab (Umschalt: ein Jahr), Strg+Hoch/Runter (Ebene) und Eingabetaste |
 | `Zeitraumwähler` | `wähler.sss` | `*Datum` zweimal | Erster Klick setzt den Anfang, der zweite das Ende (früher: tauschen), Vorschau bis zum Zeiger; derselbe Kalender mit Monats- und Jahresauswahl |
 | `Zeitwähler` | `wähler.sss` | `*Uhrzeit` | Raster aus Stunden und Minuten (`minuten_schritt`); geschlossen ändern Hoch/Runter die Minuten, Bild auf/ab die Stunde |

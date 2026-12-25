@@ -1,0 +1,271 @@
+## Prüfprogramm (t/stdlib_prüfungen.c): std/wieland, Optionen der Grundkomponenten (sss-ntkx.1), Teil 2
+## Dialog verschieben und ziehen, Meldung mit zweiter Zeile und Restzeit, Mehrfachauswahl mit Suche und Marken. Ohne Fenster.
+
+#import "std/wieland.sss".
+#import "std/grafik/software.sss".
+#import "std/prüf.sss".
+#import "std/kern.sss".
+#import "std/fenster.sss".
+#import "std/mathe/rechteck.sss".
+#import "std/text.sss".
+
+BREITE || 800,0.
+HÖHE   || 600,0.
+
+Fläche || (ui | *Wieland; id | Kennung) -> Rechteck
+{
+    weiche ui/Vorbild(id)
+    {
+        /Etwas(r) => { ergo r. }
+        /Nichts => { ergo {}. }
+    }
+    unerreichbar.
+}
+KlickBei || (ui | *Wieland; x | D32; y | D32)
+{
+    ui/MausTaste(/Links; /Gedrückt; x; y).
+    ui/MausTaste(/Links; /Losgelassen; x; y).
+}
+KlickAuf || (ui | *Wieland; r | Rechteck) { KlickBei(ui; r/x + r/breite * 0,5; r/y + r/höhe * 0,5). }
+Drücke || (ui | *Wieland; t | Taste) { ui/TasteGedrückt({ /taste = t }). }
+Tippe || (ui | *Wieland; text | Text)
+{
+    für i | 0..text/länge { ui/TextEingabe(Zeichen(text/daten[N64(i)])). }
+}
+Nah || (a | D32; b | D32) -> Bool { ergo a - b < 1,0 ∧ b - a < 1,0. }
+
+## ---------------------------------------------------------------------------
+## Dialog
+## ---------------------------------------------------------------------------
+
+DialogBild || (ui | *Wieland; offen | *Bool; breite | D32 = BREITE)
+{
+    mit ui/Einzelbild(breite; HÖHE; 1,0; 0,05)
+    {
+        stil | DialogStil = { /breite = 300,0; /verschiebbar = wahr; /größe_änderbar = wahr; /ohne_kreuz = wahr; /beschreibung = »Worum es geht« }.
+        mit d |= ui/Dialog(»Titel##d«; offen; stil)
+        {
+            ui/Textblatt(»Inhalt«; {}; ui/Farbe(/Vordergrund)).
+            mit d/Fuß() { ui/Knopf(»Fertig«). }
+        }
+    }
+}
+Ziehe || (ui | *Wieland; offen | *Bool; x | D32; y | D32; dx | D32; dy | D32)
+{
+    ui/MausBewegt(x; y).
+    DialogBild(ui; offen).
+    ui/MausTaste(/Links; /Gedrückt; x; y).
+    DialogBild(ui; offen).
+    ui/MausBewegt(x + dx; y + dy).
+    DialogBild(ui; offen).
+    ui/MausTaste(/Links; /Losgelassen; x + dx; y + dy).
+    DialogBild(ui; offen).
+    DialogBild(ui; offen).
+}
+
+DialogPrüfen || (ui | *Wieland)
+{
+    offen | Bool = wahr.
+    id | Kennung = ui/Kennung(»Titel##d«).
+    für 0..3 { DialogBild(ui; &offen). }
+    a | Rechteck = Fläche(ui; id).
+    PrüfeWahr(Nah(a/x; 250,0) ∧ Nah(a/y; (HÖHE - a/höhe) * 0,5); »zuerst in der Mitte«).
+    weiche ui/Vorbild(ui/KennungAus(id; »schließen«))
+    {
+        /Etwas(r) => { PrüfeWahr(unwahr; »ohne Kreuz«). }
+        /Nichts => {}
+    }
+    ## am Kopf verschieben
+    Ziehe(ui; &offen; a/x + 60,0; a/y + 20,0; 50,0; -40,0).
+    b | Rechteck = Fläche(ui; id).
+    PrüfeWahr(Nah(b/x; a/x + 50,0) ∧ Nah(b/y; a/y - 40,0) ∧ Nah(b/höhe; a/höhe); »der Kopf verschiebt ihn«).
+    ## im Inhalt geschieht nichts
+    Ziehe(ui; &offen; b/x + 100,0; b/y + b/höhe - 30,0; 30,0; 30,0).
+    PrüfeWahr(Nah(Fläche(ui; id)/x; b/x); »der Fuß nicht«).
+    ## nicht aus dem Fenster
+    Ziehe(ui; &offen; b/x + 60,0; b/y + 20,0; 2000,0; 2000,0).
+    c | Rechteck = Fläche(ui; id).
+    PrüfeWahr(Nah(c/x + c/breite; BREITE) ∧ Nah(c/y + c/höhe; HÖHE) ∧ offen; »er bleibt ganz im Fenster«).
+    für 0..2 { DialogBild(ui; &offen; 600,0). }
+    PrüfeWahr(Nah(Fläche(ui; id)/x + c/breite; 600,0); »auch wenn es kleiner wird«).
+    ## Größe an der Ecke oben links: Unten rechts bleibt stehen
+    für 0..2 { DialogBild(ui; &offen). }
+    ui/MausBewegt(c/x + 2,0; c/y + 2,0).
+    DialogBild(ui; &offen).
+    PrüfeWahr(ui/wünsche/zeiger == /DiagonalFallend; »der Zeiger zeigt es an«).
+    Ziehe(ui; &offen; c/x + 2,0; c/y + 2,0; -100,0; -80,0).
+    d | Rechteck = Fläche(ui; id).
+    PrüfeWahr(Nah(d/breite; c/breite + 100,0) ∧ Nah(d/höhe; c/höhe + 80,0) ∧ Nah(d/x + d/breite; BREITE) ∧ Nah(d/y + d/höhe; HÖHE);
+              »die Ecke ändert beide Maße«).
+    fuß | Rechteck = Fläche(ui; ui/Kennung(»Fertig«)).
+    PrüfeWahr(Nah(fuß/y + fuß/höhe; d/y + d/höhe - 20,0); »der Fuß steht unten«).
+    ## nicht unter die Mindestbreite
+    Ziehe(ui; &offen; d/x + 2,0; d/y + d/höhe * 0,5; 900,0; 0,0).
+    PrüfeWahr(Nah(Fläche(ui; id)/breite; DIALOG_BREITE_MIN); »und eine kleinste Breite«).
+    ## Doppelklick auf den Kopf
+    e | Rechteck = Fläche(ui; id).
+    für 0..2
+    {
+        KlickBei(ui; e/x + 60,0; e/y + 20,0).
+        DialogBild(ui; &offen).
+    }
+    für 0..2 { DialogBild(ui; &offen). }
+    PrüfeWahr(Nah(Fläche(ui; id)/x; a/x) ∧ Nah(Fläche(ui; id)/höhe; a/höhe); »ein Doppelklick stellt ihn zurück«).
+    ## neu geöffnet wieder in der Mitte
+    Ziehe(ui; &offen; a/x + 60,0; a/y + 20,0; 50,0; 40,0).
+    offen = unwahr.
+    für 0..3 { DialogBild(ui; &offen). }
+    offen = wahr.
+    für 0..2 { DialogBild(ui; &offen). }
+    PrüfeWahr(Nah(Fläche(ui; id)/x; a/x); »neu geöffnet wieder in der Mitte«).
+    Drücke(ui; /Escape).
+    DialogBild(ui; &offen).
+    PrüfeWahr(¬offen; »Escape schließt auch ohne Kreuz«).
+    für 0..3 { DialogBild(ui; &offen). }
+    ui/MausBewegt(5,0; 5,0).
+}
+
+## ---------------------------------------------------------------------------
+## Meldung
+## ---------------------------------------------------------------------------
+
+LeerBild || (ui | *Wieland; delta | D32 = 0,05) { mit ui/Einzelbild(BREITE; HÖHE; 1,0; delta) {} }
+Zahl || (ui | *Wieland) -> N64 { ergo ui/MeldungsStapel()/einträge/länge. }
+
+MeldungPrüfen || (ui | *Wieland)
+{
+    LeerBild(ui).
+    nr | N64 = ui/MeldungMitStil(»Hochladen«; { /art = /Erfolg; /beschreibung = »bericht.pdf«; /dauer = 4,0; /restzeit = wahr }).
+    LeerBild(ui).
+    PrüfeWahr(nr != 0 ∧ Zahl(ui) == 1 ∧ ui/MeldungsStapel()/einträge[0]/art == /Erfolg; »die Meldung steht«).
+    PrüfeWahr(ui/ansagen/länge == 1 ∧ ui/ansagen[0]/text == »Hochladen. bericht.pdf«; »angesagt mit der zweiten Zeile«).
+    LeerBild(ui; 0,5).
+    PrüfeWahr(ui/wünsche/weck_in > 0,2 ∧ ui/wünsche/weck_in <= 1,0; »mit reduzierter Bewegung weckt die Restzeit jede Sekunde«).
+    ui/palette/SetzeReduzierteBewegung(unwahr).
+    LeerBild(ui; 0,5).
+    PrüfeWahr(ui/wünsche/weck_in > 0,0 ∧ ui/wünsche/weck_in < 0,05; »sonst für jeden Bildpunkt«).
+    ui/palette/SetzeReduzierteBewegung(wahr).
+    PrüfeWahr(ui/SchließeMeldung(nr); »vom Programm aus geschlossen«).
+    LeerBild(ui).
+    PrüfeWahr(Zahl(ui) == 0 ∧ ¬ui/SchließeMeldung(nr) ∧ ¬ui/SchließeMeldung(0); »dann ist sie weg«).
+    bleibt | N64 = ui/MeldungMitStil(»Bleibt«; { /dauer = -1,0; /restzeit = wahr }).
+    für 0..20 { LeerBild(ui; 1,0). }
+    PrüfeWahr(Zahl(ui) == 1 ∧ ui/wünsche/weck_in < 0,0; »ohne Ende auch keine Restzeit«).
+    ui/SchließeMeldung(bleibt).
+    LeerBild(ui).
+}
+
+## ---------------------------------------------------------------------------
+## Mehrfachauswahl
+## ---------------------------------------------------------------------------
+
+Wahl || schablone
+{
+    gewählt | [5]Bool.
+    geändert | G32.
+}
+
+WahlBild || (ui | *Wieland; w | *Wahl)
+{
+    städte | [5]Text = { »Berlin«; »Bremen«; »Hamburg##hh«; »München«; »Nürnberg« }.
+    mit ui/Einzelbild(BREITE; HÖHE; 1,0; 0,05)
+    {
+        mit ui/Spalte({ /quer = /Anfang; /innenabstand = 8,0 })
+        {
+            wenn ui/Mehrfachauswahl(»Städte##s«; städte; w/gewählt; { /breite = /Punkt(300,0); /marken = 2; /durchsuchbar = wahr })
+            {
+                w/geändert += 1.
+            }
+        }
+    }
+}
+
+MehrfachPrüfen || (ui | *Wieland)
+{
+    w | Wahl = {}.
+    id | Kennung = ui/Kennung(»Städte##s«).
+    z | *AuswahlZustand = Zustand(ui; AuswahlZustand; id).
+    suche | Kennung = 0.
+    marke | [2]Kennung = {}.
+    mit ui/Kennungsbereich(»Städte##s«)
+    {
+        suche = ui/Kennung(»##mehrfach-suche«).
+        marke[0] = ui/Kennung(»##mehrfach-marke3«).
+        marke[1] = ui/Kennung(»##mehrfach-marke4«).
+    }
+    für 0..2 { WahlBild(ui; &w). }
+    leer | Rechteck = Fläche(ui; id).
+    KlickAuf(ui; leer).
+    für 0..3 { WahlBild(ui; &w). }
+    PrüfeWahr(z/offen ∧ ui/fokus == suche; »beim Öffnen steht der Fokus in der Suche«).
+    ## »nch« passt nur auf München
+    Tippe(ui; »n«).
+    WahlBild(ui; &w).
+    Drücke(ui; /Rücktaste).
+    WahlBild(ui; &w).
+    Tippe(ui; »nch«).
+    WahlBild(ui; &w).
+    Drücke(ui; /Eingabe).
+    für 0..2 { WahlBild(ui; &w). }
+    PrüfeWahr(w/gewählt[3] ∧ w/geändert == 1 ∧ z/offen; »die Eingabetaste wählt den Treffer, die Liste bleibt offen«).
+    ## die Leertaste schreibt
+    ui/TextEingabe(Zeichen(32)).
+    Drücke(ui; /Leertaste).
+    für 0..2 { WahlBild(ui; &w). }
+    PrüfeWahr(w/gewählt[3] ∧ w/geändert == 1; »die Leertaste wählt nicht«).
+    ## ohne Treffer wählt auch die Eingabetaste nichts
+    Drücke(ui; /Eingabe).
+    für 0..2 { WahlBild(ui; &w). }
+    PrüfeWahr(w/geändert == 1; »ohne Treffer keine Wahl«).
+    Drücke(ui; /Escape).
+    für 0..2 { WahlBild(ui; &w). }
+    PrüfeWahr(¬z/offen ∧ ui/fokus == id; »Escape schließt, der Fokus kehrt zurück«).
+    ## Marken: zwei zu sehen, der Rest als Zahl
+    w/gewählt[4] = wahr.
+    für 0..2 { WahlBild(ui; &w). }
+    PrüfeWahr(Fläche(ui; marke[0])/breite > 0,0 ∧ Fläche(ui; marke[1])/breite > 0,0; »beide Marken haben ein Kreuz«).
+    PrüfeWahr(Fläche(ui; id)/höhe == leer/höhe ∧ Fläche(ui; id)/breite == leer/breite; »das Feld bleibt gleich groß«).
+    KlickAuf(ui; Fläche(ui; marke[0])).
+    für 0..2 { WahlBild(ui; &w). }
+    PrüfeWahr(¬w/gewählt[3] ∧ w/gewählt[4] ∧ w/geändert == 2 ∧ ¬z/offen; »das Kreuz wählt ab, ohne die Liste zu öffnen«).
+    ## neu geöffnet ist die Suche leer: Die dritte Zeile ist Hamburg
+    KlickBei(ui; leer/x + leer/breite - 14,0; leer/y + 10,0).
+    für 0..3 { WahlBild(ui; &w). }
+    PrüfeWahr(z/offen; »wieder offen«).
+    Drücke(ui; /Runter).
+    WahlBild(ui; &w).
+    Drücke(ui; /Runter).
+    WahlBild(ui; &w).
+    zeile | G32 = z/markiert.
+    Drücke(ui; /Eingabe).
+    für 0..2 { WahlBild(ui; &w). }
+    PrüfeWahr(zeile == 2 ∧ w/gewählt[2] ∧ w/geändert == 3; »ohne Suche zählen alle Zeilen«).
+    zeile_h | Rechteck = {}.
+    mit ui/Kennungsbereich(»Städte##s«) { zeile_h = Fläche(ui; ui/Kennung(»Hamburg##hh«)). }
+    KlickAuf(ui; zeile_h).
+    für 0..2 { WahlBild(ui; &w). }
+    PrüfeWahr(¬w/gewählt[2] ∧ w/geändert == 4 ∧ z/offen; »ein Klick auf eine Zeile schaltet sie um«).
+    KlickBei(ui; 700,0; 500,0).
+    für 0..2 { WahlBild(ui; &w). }
+    PrüfeWahr(¬z/offen; »ein Klick daneben schließt«).
+}
+
+Ausführen || () -> G32
+{
+    einheit | Softwaregrafikeinheit = Softwaregrafikeinheit/Neu().
+    final einheit/Freigeben().
+    satz; f |= Schriftsatz/Neu(&einheit).
+    PrüfeWahr(f == /KeinFehler; »Schriften«).
+    final satz/Freigeben().
+    ui; g |= Wieland/Neu().
+    PrüfeWahr(g == /KeinFehler; »Kern«).
+    final ui/Freigeben().
+    ui/SetzeSchriften(&satz).
+    ui/palette/SetzeReduzierteBewegung(wahr).
+    ui/zugang_an = wahr.
+    DialogPrüfen(&ui).
+    MeldungPrüfen(&ui).
+    MehrfachPrüfen(&ui).
+    #ausgabe 1618
+    ergo 0.
+}

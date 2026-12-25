@@ -480,24 +480,6 @@ impl Wieland
         wenn stand != /Ruhig { ego/MeldeWert(id; text). }
         ergo erg.
     }
-
-    ##* Ein `Ladekreis` in einer eigenen Farbe, etwa auf einem gefüllten Knopf; bei reduzierter Bewegung steht er still
-    Kreisel || (*ego; größe | D32; farbe | Farbe)
-    {
-        start | D32 = 0,0.
-        wenn ¬ego/palette/reduzierte_bewegung
-        {
-            ego/Animiert().
-            start = D32(ego/zeit * 5,0 - Boden(ego/zeit * 5,0 : TAU) * TAU).
-        }
-        maler |= MalerAus(ego; (z | *Zeichner; r | Rechteck) mit (start; farbe; dicke = Max(größe * 0,125; 1,5))
-        {
-            m | D32 = Min(r/breite; r/höhe) * 0,5 - dicke * 0,5.
-            z/Bogen(r/x + r/breite * 0,5; r/y + r/höhe * 0,5; m; dicke; 0,0; D32(TAU); MitAlpha(farbe; 0,25); /Gerade).
-            z/Bogen(r/x + r/breite * 0,5; r/y + r/höhe * 0,5; m; dicke; start; 1,6; farbe; /Rund).
-        }).
-        ego/Blatt({ /breite = /Punkt(größe); /höhe = /Punkt(größe); /maler = /Etwas(maler) }).
-    }
 }
 
 ## ---------------------------------------------------------------------------

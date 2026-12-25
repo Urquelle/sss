@@ -490,6 +490,8 @@ Zugangsangabe || schablone
     pflicht | Bool.
     ##* Ein Passwortfeld (`MeldeGeheim`)
     geheim | Bool.
+    ##* Zu lesen und zu kopieren, nicht zu ändern (`MeldeSchreibschutz`)
+    schreibgeschützt | Bool.
     ##* Der Inhalt als Text (`MeldeWert`): das Geschriebene, die Wahl
     wert | Text.
     ##* Angekreuzt, eingeschaltet oder gewählt (`MeldeStellung`)
@@ -546,7 +548,7 @@ Zugangsknoten || schablone
     fokussierbar, fokussiert | Bool.
     ##* Lässt sich gerade nicht bedienen
     gesperrt | Bool.
-    fehlerhaft, pflicht, geheim | Bool.
+    fehlerhaft, pflicht, geheim, schreibgeschützt | Bool.
 }
 
 ##* Das offene Formularfeld: Das erste Eingabeelement darin übernimmt Namen, Beschreibung und roten Rand (`Formularfeld`)
@@ -2832,6 +2834,17 @@ impl Wieland
         weiche ego/Zugangsstelle(kennung)
         {
             /Etwas(z) => { z/wert = ego/KopiereText(text). }
+            /Nichts => {}
+        }
+    }
+
+    ##* Der Inhalt lässt sich lesen und kopieren, aber nicht ändern
+    MeldeSchreibschutz || (*ego; kennung | Kennung)
+    {
+        wenn ¬ego/zugang_an { ergo. }
+        weiche ego/Zugangsstelle(kennung)
+        {
+            /Etwas(z) => { z/schreibgeschützt = wahr. }
             /Nichts => {}
         }
     }

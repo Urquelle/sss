@@ -15,22 +15,6 @@
 #lade "überlagerung.sss"
 
 ## ---------------------------------------------------------------------------
-## Hilfen
-## ---------------------------------------------------------------------------
-
-##* Die Zahl mit `n` Nachkommastellen (höchstens 6), in der Einzelbild-Arena
-ZahlText || (ui | *Wieland; zahl | D64; n | N32) -> Text
-{
-    wenn n == 0 { ergo TextFormat(ui; »{:.0}«; zahl). }
-    wenn n == 1 { ergo TextFormat(ui; »{:.1}«; zahl). }
-    wenn n == 2 { ergo TextFormat(ui; »{:.2}«; zahl). }
-    wenn n == 3 { ergo TextFormat(ui; »{:.3}«; zahl). }
-    wenn n == 4 { ergo TextFormat(ui; »{:.4}«; zahl). }
-    wenn n == 5 { ergo TextFormat(ui; »{:.5}«; zahl). }
-    ergo TextFormat(ui; »{:.6}«; zahl).
-}
-
-## ---------------------------------------------------------------------------
 ## Textbereich
 ## ---------------------------------------------------------------------------
 
@@ -64,6 +48,8 @@ TextbereichStil || schablone
     eingabe_bestätigt | Bool.
     ##* Ein Abzeichen in der oberen Ecke am Ende (`{ /text = »neu« }`); der Text lässt ihm Platz
     abzeichen | Abzeichenangabe.
+    ##* Der Text lässt sich markieren und kopieren, aber nicht ändern
+    schreibgeschützt | Bool.
 }
 
 ##* Der Text eines Textbereichs als Blatt: Auswahl, umbrochener Text, Cursor und Leiste im Zeichen-Durchgang
@@ -492,7 +478,7 @@ impl Wieland
     ##* Die Tasten, die nur in mehreren Zeilen etwas bedeuten: Hoch, Runter, Bild auf und ab, Pos1 und Ende einer Zeile
     ##* und die Eingabetaste als Zeilenschaltung. Was übrig bleibt, bearbeitet `TextfeldBearbeite`.
     TextbereichTasten || (*ego; z | *TextfeldZustand; text | *Textwirt; ts | *Textstil; breite | D32; sichtbar | G32;
-                          max | N64; erg | *TextfeldErgebnis)
+                          stil | *TextbereichStil; erg | *TextfeldErgebnis)
     {
         für j | 0..ego/eingabe/tasten/länge
         {
@@ -520,9 +506,13 @@ impl Wieland
                 /Eingabe =>
                 {
                     bewegt = unwahr.
-                    von | N64 = Min(z/cursor; z/anker).
-                    bis | N64 = Max(z/cursor; z/anker).
-                    wenn ego/TextfeldErsetze(z; text; von; bis; »\n«; 3; max) { erg/geändert = wahr. }
+                    wenn stil/schreibgeschützt { verbraucht = unwahr. }
+                    sonst
+                    {
+                        von | N64 = Min(z/cursor; z/anker).
+                        bis | N64 = Max(z/cursor; z/anker).
+                        wenn ego/TextfeldErsetze(z; text; von; bis; »\n«; 3; stil/max_länge) { erg/geändert = wahr. }
+                    }
                 }
                 sonst =>
                 {
@@ -580,7 +570,7 @@ impl Wieland
             /Etwas(r) => { breite = r/breite. }
             /Nichts => {}
         }
-        wenn aktiv { ego/HalteEntstehendes(id; z; text; { /mehrzeilig = wahr; /max = stil/max_länge }; &erg; i/schwebt). }
+        wenn aktiv ∧ ¬stil/schreibgeschützt { ego/HalteEntstehendes(id; z; text; { /mehrzeilig = wahr; /max = stil/max_länge }; &erg; i/schwebt). }
         inhalt | Text = text/AlsText().
         wenn aktiv ∧ i/schwebt { ego/SetzeZeiger(/Text). }
         ## das Mausrad blättert (das Zeichnen hält das Ergebnis im Bereich)
@@ -609,9 +599,10 @@ impl Wieland
         wenn fokus
         {
             wenn stil/eingabe_bestätigt ∧ ego/NimmKürzel({ /taste = /Eingabe }) { erg/bestätigt = wahr. }
-            ego/TextbereichTasten(z; text; &ts; breite; G32(zeilen); stil/max_länge; &erg).
+            ego/TextbereichTasten(z; text; &ts; breite; G32(zeilen); &stil; &erg).
             ego/TextfeldBearbeite(z; text; { /aktiv = aktiv ∧ fokus; /mehrzeilig = wahr; /max = stil/max_länge;
-                                             /rnl = Schriftsatz/LäuftRnl(text/AlsText(); &ts) }; &erg).
+                                             /rnl = Schriftsatz/LäuftRnl(text/AlsText(); &ts);
+                                             /schreibgeschützt = stil/schreibgeschützt }; &erg).
         }
         ## Aufbau
         inhalt = text/AlsText().
@@ -622,7 +613,7 @@ impl Wieland
         e | Entstehung = { /cursor = z/cursor }.
         anker | N64 = z/anker.
         entsteht | Bool = unwahr.
-        wenn fokus
+        wenn fokus ∧ ¬stil/schreibgeschützt
         {
             ego/SchreibtText(/ImFeld).
             weiche ego/MitEntstehendem(id; z; inhalt)
@@ -675,6 +666,7 @@ impl Wieland
             fläche = ego/Farbe(/FlächeGedämpft).
             rand = MitAlpha(rand; 0,5).
         }
+        sonst wenn stil/schreibgeschützt { fläche = ego/Farbe(/FlächeGedämpft). }
         daten | *TextbereichInhalt = Bilddaten(ego; TextbereichInhalt; {
             /satz = ego/Schriften(); /anzeige = anzeige; /platzhalter = ego/KopiereText(stil/platzhalter);
             /stil = ts; /skalierung = ego/skalierung; /cursor = e/cursor; /anker = anker; /z = z; /fokus = fokus;
@@ -685,6 +677,7 @@ impl Wieland
         maler | *dyn Maler = daten.
         ego/MeldeZugang(id; /Textfeld; beschriftung).
         ego/MeldeWert(id; inhalt).
+        wenn stil/schreibgeschützt { ego/MeldeSchreibschutz(id). }
         k | Kastenstil = {
             /art = /Zeile; /breite = stil/breite; /höhe = /Punkt(lh * D32(zeilen) + 16,0);
             /innen = { /anfang = 10,0; /ende = 10,0; /oben = 8,0; /unten = 8,0 };
@@ -1252,14 +1245,63 @@ impl Wieland
 ## Mehrfachauswahl
 ## ---------------------------------------------------------------------------
 
+##* Beschreibung einer Mehrfachauswahl
+MehrfachStil || schablone
+{
+    ##* Standard: so breit wie der Inhalt, mindestens 160 Punkte
+    breite | Maß.
+    größe | Steuergröße.
+    deaktiviert | Bool.
+    ##* Wird gezeigt, solange nichts gewählt ist
+    platzhalter | Text.
+    ##* Ein Abzeichen im Feld vor dem Winkel (`{ /text = »3« }`)
+    abzeichen | Abzeichenangabe.
+    ##* Je Möglichkeit ein Abzeichen in der Liste, in derselben Reihenfolge; sind es weniger, bleiben die letzten ohne
+    abzeichen_optionen | []Abzeichenangabe.
+    ##* So viele gewählte Namen stehen als Marken im Feld, jede mit einem Kreuz zum Abwählen; die übrigen zählt »+N«.
+    ##* 0: alle Namen als Text, durch Komma getrennt
+    marken | N32.
+    ##* Über der Liste steht ein Suchfeld, das sie beim Tippen eingrenzt; dann wählt nur die Eingabetaste, denn die Leertaste
+    ##* schreibt
+    durchsuchbar | Bool.
+}
+
+##* Was im Suchfeld einer Mehrfachauswahl steht
+MehrfachSuche || schablone
+{
+    text | Textwirt.
+}
+
+MehrfachSucheFreigeben || (s | *MehrfachSuche)
+{
+    s/text/Freigeben().
+}
+
+##* So viel Höhe nimmt das Suchfeld über der Liste ein, samt Abstand
+MEHRFACH_SUCHE || 34,0.
+
+##* Die Nummern der Möglichkeiten, in deren Namen `suche` vorkommt; ohne Suche alle
+PassendeOptionen || (ui | *Wieland; optionen | []Text; suche | Text) -> Liste[N64]
+{
+    erg | Liste[N64] = Liste[N64]/Neu(&ui/arena).
+    für n | 0..optionen/länge
+    {
+        wenn suche/länge == 0 ∨ Beschriftung/Von(optionen[N64(n)])/anzeige/Enthält(suche; /GroßKleinschreibungIgnorieren)
+        {
+            erg/Anhängen(N64(n)).
+        }
+    }
+    ergo erg.
+}
+
 impl Wieland
 {
     ##* Ein Auswahlfeld, in dem mehrere Möglichkeiten gewählt sein können: `gewählt` hat für jede Möglichkeit ein `Bool`.
-    ##* Das Feld zeigt die gewählten Namen, durch Komma getrennt; die Liste bleibt beim Wählen offen (Escape, Klick daneben
+    ##* Das Feld zeigt die gewählten Namen, durch Komma getrennt oder als Marken (`/marken = 3`); die Liste bleibt beim Wählen offen (Escape, Klick daneben
     ##* oder das Feld selbst schließen sie). Hoch und Runter bewegen die Hervorhebung, Eingabe- und Leertaste schalten sie.
     ##* `wahr`, wenn sich eine Wahl geändert hat.
     ##* Die `beschriftung` ist nicht zu sehen; mit sichtbarer Beschriftung, Hilfe und Fehler steht es in einem `Formularfeld`.
-    Mehrfachauswahl || (*ego; beschriftung | Text; optionen | []Text; gewählt | []Bool; stil | AuswahlStil = {}) -> Bool
+    Mehrfachauswahl || (*ego; beschriftung | Text; optionen | []Text; gewählt | []Bool; stil | MehrfachStil = {}) -> Bool
     {
         erg | Bool = unwahr.
         t | *Farbtafel = ego/Maße().
@@ -1273,6 +1315,22 @@ impl Wieland
         wenn aktiv { i = ego/Interagiere(id). }
         vorher | G32 = z/markiert.
         geöffnet | Bool = ¬z/offen.
+        ## die Suche und was zu ihr passt; `markiert` zählt nur, was zu sehen ist
+        suche | Option[*MehrfachSuche].
+        sid | Kennung = 0.
+        treffer | Liste[N64] = {}.
+        wenn stil/durchsuchbar
+        {
+            mit ego/Kennungsbereich(beschriftung) { sid = ego/Kennung(»##mehrfach-suche«). }
+            s; s_neu |= ZustandNeu(ego; MehrfachSuche; ego/KennungAus(id; »suche«); /Etwas(MehrfachSucheFreigeben)).
+            wenn s_neu { s/text = Textwirt/Neu(ego/Wirt()). }
+            suche = /Etwas(s).
+            wenn z/offen
+            {
+                treffer = PassendeOptionen(ego; optionen; s/text/AlsText()).
+                anzahl = G32(treffer/länge).
+            }
+        }
         wenn aktiv ∧ z/offen
         {
             wenn i/geklickt { z/offen = unwahr. }
@@ -1285,12 +1343,17 @@ impl Wieland
                 }
                 wenn ego/NimmTaste(/Runter) ∧ z/markiert + 1 < anzahl { z/markiert += 1. }
                 wenn ego/NimmTaste(/Hoch) ∧ z/markiert > 0 { z/markiert -= 1. }
-                wenn ego/NimmTaste(/Eingabe) ∨ ego/NimmTaste(/Leertaste)
+                wenn ego/NimmTaste(/Eingabe) ∨ (¬stil/durchsuchbar ∧ ego/NimmTaste(/Leertaste))
                 {
-                    wenn z/markiert >= 0 ∧ z/markiert < anzahl ∧ N64(z/markiert) < gewählt/länge
+                    wenn z/markiert >= 0 ∧ z/markiert < anzahl
                     {
-                        gewählt[N64(z/markiert)] = ¬gewählt[N64(z/markiert)].
-                        erg = wahr.
+                        nr | N64 = N64(z/markiert).
+                        wenn stil/durchsuchbar { nr = treffer[nr]. }
+                        wenn nr < gewählt/länge
+                        {
+                            gewählt[nr] = ¬gewählt[nr].
+                            erg = wahr.
+                        }
                     }
                 }
                 wenn ego/eingabe/drücke_links > 0
@@ -1304,6 +1367,8 @@ impl Wieland
                     wenn ¬innen ∧ ¬i/schwebt { z/offen = unwahr. }
                 }
             }
+            ## das Suchfeld verschwindet mit der Liste, der Fokus kehrt zum Feld zurück
+            wenn ¬z/offen ∧ stil/durchsuchbar ∧ ego/HatFokus(sid) { ego/FordereFokus(id). }
         }
         sonst wenn aktiv
         {
@@ -1315,6 +1380,11 @@ impl Wieland
                 z/markiert = 0.
                 z/maus_x = ego/MausX().
                 z/maus_y = ego/MausY().
+                weiche suche
+                {
+                    /Etwas(s) => { s/text/Leeren(). }
+                    /Nichts => {}
+                }
             }
         }
         ## das Feld: die gewählten Namen
@@ -1355,6 +1425,8 @@ impl Wieland
         }
         ego/MeldeZugang(id; /Auswahlfeld; beschriftung).
         ego/MeldeKlappe(id; Zugangsstellung/Von(z/offen)).
+        mit_marken | Bool = stil/marken > 0 ∧ zusammen/länge > 0.
+        wenn mit_marken { ego/MeldeWert(id; anzeige). }
         k | Kastenstil = {
             /art = /Zeile; /quer = /Mitte; /breite = stil/breite; /höhe = /Punkt(SteuerHöhe(stil/größe; t));
             /innen = { /anfang = 12,0; /ende = 10,0 }; /abstand = 8,0;
@@ -1362,10 +1434,16 @@ impl Wieland
             /dekor = { /füllung = fläche; /rand_farbe = rand; /rand_breite = rb; /radius = t/radius_steuerung }
         }.
         wenn MaßArt(k/breite) == 0 { k/min_breite = 160,0. }
+        ## die Marken haben eigene Rundungen, sie rücken näher an den Rand
+        wenn mit_marken { k/innen/anfang = 6,0. }
         mit ego/Kasten(k)
         {
-            ego/Textblatt(anzeige; { /rolle = /Mittel; /größe = SteuerSchrift(stil/größe; t); /ellipsis = wahr }; schrift;
-                          { /breite = /Füllen }).
+            wenn mit_marken { wenn ego/MehrfachMarken(beschriftung; optionen; gewählt; &stil) { erg = wahr. } }
+            sonst
+            {
+                ego/Textblatt(anzeige; { /rolle = /Mittel; /größe = SteuerSchrift(stil/größe; t); /ellipsis = wahr }; schrift;
+                              { /breite = /Füllen }).
+            }
             ego/Abzeichenblatt(stil/abzeichen; { /deaktiviert = ¬aktiv }).
             ego/Symbolblatt(/WinkelObenUnten; 16,0; zeichen).
         }
@@ -1388,14 +1466,49 @@ impl Wieland
                             /radius = t/radius_feld; /erhebung = /Schwebend
                         }
                     }.
-                    ego/MeldeZugang(menü; /Liste; beschriftung).
+                    ## mit Suchfeld blättert nur die Liste darunter
+                    liste | Kennung = menü.
+                    wenn stil/durchsuchbar
+                    {
+                        liste = ego/KennungAus(id; »liste«).
+                        m/blättern = unwahr.
+                        m/blättern_y = 0,0.
+                        m/abstand = 4,0.
+                        m/max_höhe = Max(ego/höhe - 16,0; 80,0).
+                    }
                     mit ego/Kasten(m)
                     {
                         mit ego/Kennungsbereich(beschriftung)
                         {
-                            für n | 0..optionen/länge
+                            weiche suche
                             {
-                                nr | G32 = G32(n).
+                                /Etwas(s) =>
+                                {
+                                    r | TextfeldErgebnis = ego/Textfeld(»##mehrfach-suche«; &s/text; {
+                                        /größe = /Klein; /symbol = /Etwas(/Suche); /platzhalter = ego/Sprache()/suchen; /eigene_eingabe = wahr
+                                    }).
+                                    ego/MeldeZugang(sid; /Textfeld; ego/Sprache()/suchen).
+                                    wenn geöffnet { ego/FordereFokus(sid). }
+                                    treffer = PassendeOptionen(ego; optionen; s/text/AlsText()).
+                                    wenn r/geändert { z/markiert = 0. }
+                                    ego/anordnung/Öffne({
+                                        /art = /Spalte; /breite = /Füllen; /kennung = liste; /blättern = wahr; /interaktiv = wahr;
+                                        /max_höhe = Max(Min(LISTE_HÖHE_MAX; ego/höhe - 16,0) - 8,0 - MEHRFACH_SUCHE; zeile);
+                                        /blättern_y = ego/ListeBlättern(liste; z/markiert; zeile; geöffnet ∨ r/geändert ∨ vorher != z/markiert; MEHRFACH_SUCHE)
+                                    }).
+                                    wenn treffer/länge == 0
+                                    {
+                                        ego/Textblatt(ego/Sprache()/keine_treffer; { /größe = t/text_körper; /ausrichtung = /Mitte };
+                                                      ego/Farbe(/TextGedämpft); { /breite = /Füllen; /innen = { /oben = 8,0; /unten = 8,0 } }).
+                                    }
+                                }
+                                /Nichts => { treffer = PassendeOptionen(ego; optionen; »«). }
+                            }
+                            ego/MeldeZugang(liste; /Liste; beschriftung).
+                            für stelle | 0..treffer/länge
+                            {
+                                nr | G32 = G32(stelle).
+                                n | N64 = treffer[N64(stelle)].
                                 b | Beschriftung = Beschriftung/Von(optionen[N64(n)]).
                                 rid | Kennung = ego/Kennung(optionen[N64(n)]).
                                 ri | Interaktion = ego/Interagiere(rid).
@@ -1441,6 +1554,7 @@ impl Wieland
                                     erg = wahr.
                                 }
                             }
+                            wenn stil/durchsuchbar { ego/anordnung/Schließe(). }
                         }
                     }
                     ego/SetzeZeiger(/Hand).
@@ -1449,6 +1563,52 @@ impl Wieland
             }
             z/maus_x = ego/MausX().
             z/maus_y = ego/MausY().
+        }
+        ergo erg.
+    }
+
+    ##* Die gewählten Möglichkeiten als Marken im Feld; `wahr`, wenn das Kreuz einer Marke sie abgewählt hat
+    MehrfachMarken || (*ego; beschriftung | Text; optionen | []Text; gewählt | []Bool; stil | *MehrfachStil) -> Bool
+    {
+        erg | Bool = unwahr.
+        t | *Farbtafel = ego/Maße().
+        fläche | Farbe = ego/Farbe(/Aktiv).
+        schrift | Farbe = ego/Farbe(/Vordergrund).
+        wenn stil/deaktiviert
+        {
+            fläche = MitAlpha(fläche; 0,5).
+            schrift = MitAlpha(schrift; 0,5).
+        }
+        gezeigt, übrig | N32 = 0.
+        mit ego/Kennungsbereich(beschriftung)
+        {
+            mit ego/Kasten({ /art = /Zeile; /quer = /Mitte; /breite = /Füllen; /abstand = 4,0; /beschneiden = wahr })
+            {
+                für n | 0..optionen/länge
+                {
+                    wenn N64(n) >= gewählt/länge { raus. }
+                    wenn ¬gewählt[N64(n)] { weiter. }
+                    wenn gezeigt >= stil/marken { übrig += 1. weiter. }
+                    gezeigt += 1.
+                    mit ego/Kasten({
+                        /art = /Zeile; /quer = /Mitte; /höhe = /Punkt(24,0); /innen = { /anfang = 9,0 };
+                        /dekor = { /füllung = fläche; /radius = 12,0 }
+                    })
+                    {
+                        ego/Textblatt(Beschriftung/Von(optionen[N64(n)])/anzeige; { /rolle = /Mittel; /größe = t/text_sm; /ellipsis = wahr };
+                                      schrift; { /max_breite = 140,0 }).
+                        wenn ego/Feldknopf(TextFormat(ego; »##mehrfach-marke{}«; n); /Kreuz; { /deaktiviert = stil/deaktiviert })
+                        {
+                            gewählt[N64(n)] = unwahr.
+                            erg = wahr.
+                        }
+                    }
+                }
+                wenn übrig > 0
+                {
+                    ego/Abzeichenblatt({ /text = TextFormat(ego; »+{}«; übrig) }; { /deaktiviert = stil/deaktiviert }).
+                }
+            }
         }
         ergo erg.
     }

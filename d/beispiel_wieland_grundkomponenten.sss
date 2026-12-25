@@ -1,0 +1,172 @@
+## Beispielprogramm: std/wieland — ein Versand mit den Optionen der Grundkomponenten, ohne Fenster
+## Aufruf: e/sss d/beispiel_wieland_grundkomponenten.sss
+##
+## Die Auftragsnummer ist schreibgeschützt, die Empfänger stehen als Marken im Feld und lassen sich suchen, »Alle prüfen« ist
+## gemischt, solange nur einige gewählt sind. »Senden« lädt, bis die Arbeit fertig ist, und nimmt so lange keinen Klick;
+## die Meldung dazu schließt das Programm selbst. Der Dialog lässt sich am Kopf verschieben.
+
+#import "std/wieland.sss".
+#import "std/grafik/software.sss".
+#import "std/fenster.sss".
+#import "std/mathe/rechteck.sss".
+#import "std/speicher.sss".
+#import "std/ea.sss".
+#import "std/text.sss".
+
+PERSONEN || 4.
+
+Versand || schablone
+{
+    nummer | Textwirt.
+    empfänger | [PERSONEN]Bool.
+    offen, hinweis | Bool.
+    ##* So viele Einzelbilder dauert das Senden noch
+    arbeit | G32.
+    meldung | N64.
+    gesendet | G32.
+}
+
+Bauen || (ui | *Wieland; v | *Versand)
+{
+    namen | [PERSONEN]Text = { »Ada«; »Konrad«; »Grete«; »Emil« }.
+    mit ui/Einzelbild(640,0; 480,0; 1,0; 0,05)
+    {
+        wenn v/arbeit > 0
+        {
+            v/arbeit -= 1.
+            wenn v/arbeit == 0
+            {
+                v/gesendet += 1.
+                ui/SchließeMeldung(v/meldung).
+            }
+        }
+        stil | DialogStil = { /beschreibung = »Der Auftrag geht sofort an das Lager.«; /verschiebbar = wahr; /ohne_kreuz = wahr }.
+        mit d |= ui/Dialog(»Auftrag senden##dialog«; &v/offen; stil)
+        {
+            ui/Hinweiskasten(/Info; »Neu##hinweis«; »Marken im Feld wählen mit dem Kreuz ab.«; &v/hinweis).
+            ui/Textfeld(»Nummer«; &v/nummer; { /schreibgeschützt = wahr }).
+            ui/Mehrfachauswahl(»Empfänger«; namen; v/empfänger; { /marken = 2; /durchsuchbar = wahr; /platzhalter = »Empfänger« }).
+            gewählt | G32 = Gewählt(v).
+            alle | Bool = gewählt == PERSONEN.
+            wenn ui/Kontrollkästchen(»An alle«; &alle; { /teilweise = gewählt > 0 ∧ ¬alle; /beschreibung = »Auch an die, die gerade abwesend sind« })
+            {
+                für i | 0..PERSONEN { v/empfänger[i] = alle. }
+            }
+            mit d/Fuß()
+            {
+                wenn ui/Knopf(»Senden«; { /art = /Primär; /symbol_ende = /Etwas(/PfeilRechts); /lädt = v/arbeit > 0 })
+                {
+                    v/arbeit = 4.
+                    v/meldung = ui/MeldungMitStil(»Wird gesendet«; { /beschreibung = v/nummer/AlsText(); /dauer = 10,0; /restzeit = wahr }).
+                }
+            }
+        }
+    }
+}
+
+Gewählt || (v | *Versand) -> G32
+{
+    erg | G32 = 0.
+    für i | 0..PERSONEN { wenn v/empfänger[i] { erg += 1. } }
+    ergo erg.
+}
+
+Fläche || (ui | *Wieland; id | Kennung) -> Rechteck
+{
+    weiche ui/Vorbild(id)
+    {
+        /Etwas(r) => { ergo r. }
+        /Nichts => { ergo {}. }
+    }
+    unerreichbar.
+}
+
+Klick || (ui | *Wieland; v | *Versand; id | Kennung)
+{
+    r | Rechteck = Fläche(ui; id).
+    ui/MausTaste(/Links; /Gedrückt; r/x + r/breite * 0,5; r/y + r/höhe * 0,5).
+    ui/MausTaste(/Links; /Losgelassen; r/x + r/breite * 0,5; r/y + r/höhe * 0,5).
+    Bauen(ui; v).
+}
+
+Drücke || (ui | *Wieland; v | *Versand; taste | Taste)
+{
+    ui/TasteGedrückt({ /taste = taste }).
+    Bauen(ui; v).
+}
+
+Tippe || (ui | *Wieland; text | Text)
+{
+    für i | 0..text/länge { ui/TextEingabe(Zeichen(text/daten[N64(i)])). }
+}
+
+Zeige || (ui | *Wieland; v | *Versand; was | Text)
+{
+    AusgabeZeile(»{}: Nummer {}, {} Empfänger, {} gesendet, {} Meldungen«; was; v/nummer/AlsText(); Gewählt(v); v/gesendet;
+                 ui/MeldungsStapel()/einträge/länge).
+}
+
+Ausführen || () -> G32
+{
+    ## Ohne Haldenwirt (so läuft das Beispiel auch in WebAssembly): eine feste Arena für alles
+    speicher | [917504]N8.
+    arena | Arenawirt = Arenawirt/Neu(speicher).
+    mit umgebung/speicherwirt = &arena
+    {
+        einheit | Softwaregrafikeinheit = Softwaregrafikeinheit/Neu().
+        final einheit/Freigeben().
+        satz; f |= Schriftsatz/Neu(&einheit).
+        wenn f/IstNio() { ergo 1. }
+        final satz/Freigeben().
+        satz/seitengröße = 64.
+        ui; g |= Wieland/Neu().
+        wenn g/IstNio() { ergo 2. }
+        final ui/Freigeben().
+        ui/SetzeSchriften(&satz).
+        ui/palette/SetzeReduzierteBewegung(wahr).
+
+        v | Versand = { /nummer = Textwirt/Neu(); /offen = wahr; /hinweis = wahr }.
+        final v/nummer/Freigeben().
+        v/nummer/AnhängenText(»RE-2026-0142«).
+        für 0..3 { Bauen(&ui; &v). }
+
+        ## Tippen ändert die Nummer nicht
+        Klick(&ui; &v; ui/Kennung(»Nummer«)).
+        Tippe(&ui; »99«).
+        Bauen(&ui; &v).
+        Zeige(&ui; &v; »schreibgeschützt«).
+
+        ## »gre« passt auf Grete, die Eingabetaste wählt sie
+        Klick(&ui; &v; ui/Kennung(»Empfänger«)).
+        Bauen(&ui; &v).
+        Tippe(&ui; »gre«).
+        Bauen(&ui; &v).
+        Drücke(&ui; &v; /Eingabe).
+        Drücke(&ui; &v; /Escape).
+        Bauen(&ui; &v).
+        Zeige(&ui; &v; »gesucht«).
+        Klick(&ui; &v; ui/Kennung(»An alle«)).
+        Bauen(&ui; &v).
+        Zeige(&ui; &v; »an alle«).
+
+        ## Zwei Klicks auf »Senden«: Der zweite fällt in die Arbeit und zählt nicht
+        Klick(&ui; &v; ui/Kennung(»Senden«)).
+        Klick(&ui; &v; ui/Kennung(»Senden«)).
+        Zeige(&ui; &v; »sendet«).
+        für 0..4 { Bauen(&ui; &v). }
+        Zeige(&ui; &v; »fertig«).
+
+        ## am Kopf verschieben
+        kasten | Kennung = ui/Kennung(»Auftrag senden##dialog«).
+        a | Rechteck = Fläche(&ui; kasten).
+        ui/MausTaste(/Links; /Gedrückt; a/x + 60,0; a/y + 24,0).
+        Bauen(&ui; &v).
+        ui/MausBewegt(a/x + 90,0; a/y + 4,0).
+        Bauen(&ui; &v).
+        ui/MausTaste(/Links; /Losgelassen; a/x + 90,0; a/y + 4,0).
+        für 0..2 { Bauen(&ui; &v). }
+        b | Rechteck = Fläche(&ui; kasten).
+        AusgabeZeile(»verschoben um {} und {}«; b/x - a/x; b/y - a/y).
+    }
+    ergo 0.
+}

@@ -474,6 +474,9 @@ next option that starts with it. `Kurzinfo(ui/Kennung(…); text)` shows a tip w
 a second or keyboard focus stays there that long. `Escape` or a click closes it. A `Symbolknopf` shows its name without it.
 A `Register` that is too narrow for its tabs scrolls sideways and keeps the chosen tab in view. `Dialog` is a conditional `mit` frame: it is
 modal with a veil, traps the focus and closes with `Escape`, a click beside it or its cross unless it is `bindend`.
+`/ohne_kreuz = wahr` hides only the cross, and `beschreibung` adds a sentence under the title. With `/verschiebbar = wahr`
+the user can drag it by its header, with `/größe_änderbar = wahr` by its edges and corners. It always stays inside the
+window; a double click on the header puts it back.
 The first control in it gets the focus (`ui/FordereFokus` in the block picks another), and closing gives the focus back
 to where it was. Long content scrolls, while buttons in `mit d/Fuß() { … }` stay in place. `Escape` always closes only the
 topmost layer: first an open list, then the dialog.
@@ -483,7 +486,9 @@ See `d/beispiel_wieland_hauptknopf.sss`.
 `Meldung(text; art; dauer)` queues a toast at the bottom right; the stack builds itself every frame. Without `dauer` a
 toast stays four to ten seconds depending on its length, and `/Gefahr` stays until it is closed. The clock stops while
 the pointer or the focus is on it. `nr = ui/MeldungMitAktion(»Row deleted«; »Undo«)` adds a button, and
-`ui/AktionGewählt(nr)` is `wahr` in one frame after it was chosen. `Register` shows tabs with a marker that glides to the new choice.
+`ui/AktionGewählt(nr)` is `wahr` in one frame after it was chosen. `ui/MeldungMitStil(text; { … })` takes all of it as
+fields (`art`, `dauer`, `aktion`), plus `beschreibung` for a second line and `/restzeit = wahr` for a line that shows the
+time left. `ui/SchließeMeldung(nr)` removes a toast from the program. `Register` shows tabs with a marker that glides to the new choice.
 
 ```sss fragment
 mit d |= ui/Dialog(»Delete?##dlg«; &offen)
@@ -500,6 +505,25 @@ A floating component of your own joins the same order: call `ui/MeldeSchicht(id;
 which it is open, before its content, and close it when `ui/SchichtSchließt(id)` is `wahr`. The runnable example
 `d/beispiel_wieland_schichten.sss` operates a dialog with the keyboard only.
 
+### More options for the basics
+
+These are fields of the style, so a call without them looks as before:
+
+| Component | Field | Effect |
+|---|---|---|
+| `Knopf` | `lädt` | shows a spinner and ignores clicks and keys, but keeps the focus |
+| `Knopf` | `symbol_ende` | an icon after the label |
+| `Knopf` | `art` | besides `/Sekundär`, `/Primär`, `/Geist` and `/Gefahr`: `/Umriss` has only a border, `/Verweis` looks like a link |
+| `Kontrollkästchen` | `teilweise` | a dash instead of the check: neither on nor off. A click toggles the value as usual |
+| `Kontrollkästchen` | `beschreibung` | a smaller second line that wraps |
+| `Schieberegler` | `mit_wert`, `nachkomma`, `einheit` | shows the value after the track, with decimals and a unit |
+| `Textfeld`, `Textbereich` | `schreibgeschützt` | the text can be selected and copied, but not changed |
+| `Mehrfachauswahl` | `durchsuchbar` | a search field above the list; then only `Eingabe` chooses, because the space bar types |
+| `Mehrfachauswahl` | `marken` | shows that many chosen names as chips with a cross, and the rest as »+N« |
+
+`ui/Hinweiskasten(/Info; »New here?«; »Take the tour.«; &visible)` has a cross that sets `visible` to `unwahr`; from then on
+the call draws nothing. The runnable example `d/beispiel_wieland_grundkomponenten.sss` uses most of these without a window.
+
 ## Extended inputs and pickers
 
 Seventeen more components follow the same pattern: a pointer to your value goes in, `wahr` comes out when the user
@@ -513,7 +537,7 @@ changed it in this frame, the label is the id, and everything works with the key
 | `Schlagwortfeld` | `*Liste[Textwirt]` | Tags with a cross. A comma or `Eingabe` closes a word, `Rücktaste` in the empty field takes the last tag back. You own the words (`SchlagwörterFreigeben`) |
 | `Einmalcode` | `*Textwirt` | One cell per digit (`stellen`, `gruppe`, `maskiert`), `Strg+V` pastes. The result says `vollständig` |
 | `Kombifeld` | `*Textwirt` | A text field with a list of matching `optionen` while you type; the text stays free |
-| `Mehrfachauswahl` | `[]Bool` | A select with a check per row; the list stays open while you choose |
+| `Mehrfachauswahl` | `[]Bool` | A select with a check per row; the list stays open while you choose. Optional search and chips |
 | `Datumswähler` | `*Datum` | A calendar menu: month arrows, weeks from Monday, `heute` outlined, `klein` and `groß` lock days, months and years. A click on the title shows the months of the year, a second one twelve years to pick from. Arrows, `BildAuf`, `BildAb` (with `Umschalt`: a year), `Strg+Hoch`/`Runter` (level) and `Eingabe` on the keyboard |
 | `Zeitraumwähler` | two `*Datum` | The first click sets the start, the second the end (swapped if earlier), with a preview up to the pointer; the same calendar, with months and years |
 | `Zeitwähler` | `*Uhrzeit` | A grid of hours and minutes (`minuten_schritt`); closed, `Hoch` and `Runter` change the minutes |
