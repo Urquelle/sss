@@ -167,11 +167,35 @@ Probe || () -> Text
   fits, the message names the argument types and the overloads there are.
 - An overloaded routine used as a value needs the expected type to pick one:
   `f | (D64) -> Text = Beschreibe.` An unannotated `f |= Beschreibe.` is an error.
-- Overloads of methods live in one `impl` (also generic ones). In `impl … für …` the contract fixes
-  the signature, so there they do not apply. Foreign (`fremd`), `#export` and generic (`?T`)
-  routines are not overloaded.
-- Across modules: an `#import` without a name brings the overloads of the module along, and
-  your own file may add more to the same name. Two modules defining the same name clash.
+- Methods with the same name are overloads across all `impl` blocks of a type, also those a module
+  adds. In `impl … für …` the contract fixes the signature, so there they do not apply. Foreign
+  (`fremd`) and `#export` routines are not overloaded.
+- Across modules: an `#import` without a name brings the overloads of the module along. Several
+  modules may use the same name, and your own file may add more. Only the same parameter types
+  twice, or a routine next to something else, is an error.
+
+### Generic overloads
+
+Generic routines (`?T`) can be overloads too. If several fit equally well, the more specific one wins:
+`G32` before `[]?T` before `?T | Vertrag` before `?T`.
+
+```sss
+Art || (x | ?T) -> Text { ergo »irgendetwas«. }
+Art || (x | []?T) -> Text { ergo »eine Folge«. }
+Art || (x | G32) -> Text { ergo »eine Ganzzahl«. }
+
+Probe || () -> Text
+{
+    feld | [3]G32 = { 1; 2; 3 }.
+    ergo Art(feld[..]).                       ## »eine Folge«; Art(wahr) is »irgendetwas«
+}
+```
+
+- An exact fit counts more than a specific one: a value of type `N64` takes `Art(?T)`, not `Art(G32)`.
+- Two generic overloads that differ only in the names of their parameters are the same (E0015).
+  Different bounds make them different.
+- In the body of a generic routine, some overload must fit an unknown `T`. Each instance then picks
+  the best one for its own type.
 
 ## Routines as values
 

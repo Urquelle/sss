@@ -137,22 +137,27 @@ sem_closure_vertrag_passt(
     return erg->grund == NULL;
 }
 
-// Zur Auswahl einer Überladung: Kann das Lambda `arg` für einen Parameter vom Typ `ziel` stehen?
+// Zur Auswahl einer Überladung: Kann das Lambda `arg` den Vertrag erfüllen?
 static w32
-sem_closure_passt_zu(BIS_speicher_t* speicher, SEM_t* semantik, const SYN_knoten_t* arg, SEM_datentyp_t* ziel)
+sem_closure_passt_zu_vertrag(
+    BIS_speicher_t* speicher, SEM_t* semantik, const SYN_knoten_t* arg, SEM_datentyp_t* vertrag)
 {
     SYN_ausdruck_t* a = sem_ist_lambda(arg);
-    if (a == NULL || !sem_datentyp_ist_dyn_zeiger(ziel) || ziel->zeiger.basis->dyn.vertrag == NULL)
-    {
-        return false;
-    }
     SEM_closure_vertrag_t v;
-    if (!sem_closure_vertrag_passt(speicher, semantik, ziel->zeiger.basis->dyn.vertrag, &v))
+    if (a == NULL || !sem_closure_vertrag_passt(speicher, semantik, vertrag, &v))
     {
         return false;
     }
     SYN_knoten_t* r = v.methode->deklaration->deklaration->routine.ausdruck;
     return bis_feld_anzahl(r->ausdruck->routine.parameter) == bis_feld_anzahl(a->routine.parameter) + 1;
+}
+
+// Kann das Lambda `arg` für einen Parameter vom Typ `ziel` stehen?
+static w32
+sem_closure_passt_zu(BIS_speicher_t* speicher, SEM_t* semantik, const SYN_knoten_t* arg, SEM_datentyp_t* ziel)
+{
+    return sem_ist_lambda(arg) != NULL && sem_datentyp_ist_dyn_zeiger(ziel) && ziel->zeiger.basis->dyn.vertrag != NULL &&
+        sem_closure_passt_zu_vertrag(speicher, semantik, arg, ziel->zeiger.basis->dyn.vertrag);
 }
 
 // --- Aufbau -------------------------------------------------------------------------------------
@@ -760,12 +765,12 @@ sem_closure_schranke_offen(
     return false;
 }
 
-// Baut die Closure `arg` für den Typparameter an `stelle`, dessen Schranke mit den schon gebundenen Typen
-// ausgewertet wird
-static void
-sem_closure_für_schranke(
-    BIS_speicher_t* speicher, SEM_t* semantik, SYN_knoten_t* arg, SEM_symbol_t* vorlage, g32 stelle, w32 als_zeiger,
-    SEM_datentyp_t** gebunden_typen, g64* gebunden_konst, w32* gebunden, w32* ist_konst)
+// Der Vertrag, den der Typparameter an `stelle` mit den schon gebundenen Typen verlangt; sonst NULL und in `grund`,
+// warum er nicht feststeht
+static SEM_datentyp_t*
+sem_closure_schranke_vertrag(
+    BIS_speicher_t* speicher, SEM_t* semantik, SEM_symbol_t* vorlage, g32 stelle, SEM_datentyp_t** gebunden_typen,
+    g64* gebunden_konst, w32* gebunden, w32* ist_konst, const char** grund)
 {
     BIS_feld_t gparams = vorlage->knoten->deklaration->generik_parameter;
     g32 anzahl = bis_feld_anzahl(gparams);
@@ -777,16 +782,16 @@ sem_closure_für_schranke(
     }
 
     SEM_datentyp_t* vertrag = NULL;
-    const char* grund = NULL;
+    *grund = NULL;
     for (g32 i = 0; i < bis_feld_anzahl(gp->schranken); ++i)
     {
         if (sem_closure_schranke_offen(bis_feld_zgr_element(gp->schranken, i), gparams, gebunden))
         {
-            grund = "Der Vertrag für diese Closure steht nicht fest: Er hängt an einem Typ, den kein anderes "
-                    "Argument bestimmt.";
+            *grund = "Der Vertrag für diese Closure steht nicht fest: Er hängt an einem Typ, den kein anderes "
+                     "Argument bestimmt.";
         }
     }
-    if (grund == NULL)
+    if (*grund == NULL)
     {
         SEM_zone_t* vorher_global = semantik->global;
         SEM_zone_t* vorher_zone = semantik->zone;
@@ -799,11 +804,24 @@ sem_closure_für_schranke(
         semantik->global = vorher_global;
 
         semantik->zone = zone;
-        sem_closure_schranke_auswerten(speicher, semantik, gp->schranken, &vertrag, &grund);
+        sem_closure_schranke_auswerten(speicher, semantik, gp->schranken, &vertrag, grund);
         semantik->zone = vorher_zone;
     }
 
-    if (grund != NULL || vertrag == NULL)
+    return *grund == NULL ? vertrag : NULL;
+}
+
+// Baut die Closure `arg` für den Typparameter an `stelle`, dessen Schranke mit den schon gebundenen Typen
+// ausgewertet wird
+static void
+sem_closure_für_schranke(
+    BIS_speicher_t* speicher, SEM_t* semantik, SYN_knoten_t* arg, SEM_symbol_t* vorlage, g32 stelle, w32 als_zeiger,
+    SEM_datentyp_t** gebunden_typen, g64* gebunden_konst, w32* gebunden, w32* ist_konst)
+{
+    const char* grund = NULL;
+    SEM_datentyp_t* vertrag = sem_closure_schranke_vertrag(
+        speicher, semantik, vorlage, stelle, gebunden_typen, gebunden_konst, gebunden, ist_konst, &grund);
+    if (vertrag == NULL)
     {
         sem_closure_melden(speicher, semantik, arg->spanne,
             grund != NULL ? grund : "Der Vertrag für diese Closure steht nicht fest.");

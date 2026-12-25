@@ -211,8 +211,8 @@ polymorphie_prüfer_methoden_fehler_prüfen(SPF_schöpfer_t* schöpfer, Polymorp
 #define QS_K "K[T] || schablone { v | T. }\n"
 #define QS_Z QS_S "B || vertrag { Zeige || (*ego). }\nimpl A für S { Zeige || (*ego) { } }\nimpl B für S { Zeige || (*ego) { } }\n"
     static const char* const fälle[][2] = {
-        { QS_S "impl S { F || (*ego; y | ?U) { } F || (*ego; y | G32) { } }", "bereits vorhanden" },
-        { QS_S "impl S { F || (*ego; y | G32) { } F || (*ego; y | ?U) { } }", "bereits vorhanden" },
+        { QS_S "impl S { F || (*ego; y | ?U) { } F || (*ego; z | ?W) { } }", "bereits vorhanden" },
+        { QS_S "impl S { F || (*ego; y | G32) { } F || (*ego; y | ?U) { } }\nR || (s | *S) { s/F(1). s/F(wahr). }", NULL },
         { QS_S "impl S { F || (*ego; y | *?U | A) { } }\nR || () { s | S = {}. s/F(&s). }", "Vertragsschranke" },
         { QS_S "impl S { F || (*ego; ?n | G32) { } }\nR || (k | G32) { s | S = {}. s/F(k). }", "beim Erstellen feststehen" },
         { QS_S "impl S { F || (*ego; ?T | typ) { } }\nR || () { s | S = {}. s/F(). }", "fehlt das Argument" },

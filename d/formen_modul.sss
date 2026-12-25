@@ -1,0 +1,10 @@
+## Modul für d/beispiel_ueberladung_module.sss: Kreise
+
+Kreis || schablone { radius | D64. }
+
+Fläche || (k | Kreis) -> D64 { ergo 3,14159 * k/radius * k/radius. }
+
+impl Kreis
+{
+    Wachse || (*ego; um | D64) { ego/radius += um. }
+}

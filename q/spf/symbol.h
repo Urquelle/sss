@@ -67,7 +67,7 @@ struct SEM_symbol_t
     // Überladung: Routinen gleichen Namens im selben Bereich bilden eine Kette ab dem Symbol im Bereich
     // (`überladung_nächste`); nur dieses ist im Namensindex eingetragen, die übrigen nur über die Kette erreichbar.
     struct SEM_symbol_t* überladung_nächste;
-    w32 ist_überladen; // die Kette hat mindestens zwei Glieder: der IR-Name trägt die Parametertypen
+    w32 ist_überladen; // es gibt mehrere dieses Namens; der IR-Name einer freien Routine trägt die Parametertypen
     struct SEM_impl_eintrag_t* methoden_impl; // Methode mit eigenen `?`-Parametern: ihr `impl` (`Ego` der Ausprägung)
 };
 

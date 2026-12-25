@@ -252,6 +252,10 @@ sem_methode_als_wert_analysieren(BIS_speicher_t* speicher, SEM_t* semantik, SYN_
     eigenschaft->datentyp = methode->symbol->datentyp;
     knoten->symbol = methode->symbol;
     knoten->datentyp = methode->symbol->datentyp;
+    if (vertrag == NULL)
+    {
+        sem_methode_überladung_kennzeichnen(speicher, semantik, typ, methode);
+    }
     sem_routine_wert_prüfen(speicher, semantik, knoten);
     return true;
 }

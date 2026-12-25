@@ -335,7 +335,7 @@ Ausführen || () -> G32
 - A method in `impl … für …` needs the same `?` places as the contract. The names may differ, and its
   bounds may not demand more than the contract does.
 - A contract with such a method cannot be used as `*dyn`.
-- Generic methods cannot be overloaded.
+- Generic methods can be [overloaded](../routines/#generic-overloads).
 
 ## Baked arguments: `#prägen`
 

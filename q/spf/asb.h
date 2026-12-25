@@ -517,6 +517,7 @@ struct SYN_ausdruck_t
             // `?T | typ` und `?n | G32`: aus `argumente` herausgelöste Argumente, je Generik-Parameter
             BIS_Feld(SYN_knoten_t*) erstellungszeit_argumente;
             w32 argumente_getrennt;
+            struct SEM_symbol_t* überladung; // die gewählte; eine zweite Prüfung sieht andere Argumente
             // `Selbst/Info(…)`: der beschriebene Typ oder die beschriebene Routine bzw. das Modul
             w32 ist_info;
             struct SEM_datentyp_t* info_datentyp;

@@ -392,12 +392,6 @@ sem_prägung_deklaration_aufbauen(BIS_speicher_t* speicher, SEM_t* semantik, SYN
     semantik->zone = semantik->global;
     w32 ok = sem_prägung_aufbauen(speicher, semantik, routine, dekl);
     semantik->zone = vorher;
-    if (ok && bis_feld_anzahl(dekl->deklaration->generik_parameter) > 0 && symbol->ist_überladen)
-    {
-        sem_prägung_melden(speicher, semantik, dekl->spanne,
-            "»%.*s« bleibt generisch und kann keine Überladung sein.", symbol->name);
-        ok = false;
-    }
     if (!ok)
     {
         routine->ausdruck->routine.prägung_zustand = SYN_PRÄGUNG_FEHLER;

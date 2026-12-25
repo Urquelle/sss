@@ -36,7 +36,7 @@ It covers what Jai splits into `#bake_arguments` (values) and `#bake_constants` 
 | `?T` in any position | a type: `T = G32` |
 
 - A value at a `?` position binds the type: `#prägen Größer(a = G64(10))` fixes `T` as `G64`, an untyped `10` as `G32`.
-- Parameters that stay open keep their order, names, defaults and markers. If type parameters stay open, the result is generic.
+- Parameters that stay open keep their order, names, defaults and markers. If type parameters stay open, the result is generic; it can still be an overload.
 - Bounds are checked where `#prägen` stands. `wobei` waits until no parameter is open.
 - Variadic parameters cannot be fixed, those of the target may stay open.
 

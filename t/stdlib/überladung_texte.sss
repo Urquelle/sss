@@ -1,0 +1,9 @@
+## Hilfsmodul für überladung_module.sss: kennt überladung_kreise.sss nicht
+
+#import "überladung_formen.sss".
+
+Maß || (t | Text) -> G32 { ergo G32(t/länge). }
+Maß || (a | ?T; b | T; c | T) -> T { ergo b. }
+
+impl Form { Plus || (*ego; t | Text) -> G32 { ergo ego/kante + G32(t/länge) * 10. } }
+impl G32 { Extra || (*ego; n | G32) -> G32 { ergo *ego + n. } }

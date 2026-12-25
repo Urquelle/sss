@@ -1,0 +1,24 @@
+## Hilfsmodul für überladung_module.sss: überlädt `Maß` und erweitert Form, G32 und Kasten
+
+#import "überladung_formen.sss".
+
+Kreis || schablone { radius | G32. }
+
+Maß || (k | Kreis) -> G32 { ergo k/radius * 100. }
+Maß || (werte | []?T) -> G32 { ergo G32(werte/länge). }
+
+impl Form
+{
+    Plus || (*ego; b | Bool) -> G32 { wenn b { ergo ego/kante + 1000. } ergo 0. }
+    Plus || (*ego; a | ?U; b | U) -> U { ergo b. }
+    Name || (*ego) -> G32 { ergo 2. }
+}
+impl G32 { Extra || (*ego) -> G32 { ergo *ego + 1. } }
+impl[T] Kasten[T] { Leere || (*ego; ersatz | T) -> T { ego/inhalt = ersatz. ergo ego/inhalt. } }
+
+## Hier zählen nur die eigenen und die aus Formen
+KreiseIntern || () -> G32
+{
+    f | Form = { /kante = 3 }.
+    ergo Maß(f) + f/Plus(1) + f/Plus(wahr) + G32(7)/Extra().
+}

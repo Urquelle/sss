@@ -118,6 +118,7 @@ modul_prüfer_alle_prüfungen_ausführen(SPF_schöpfer_t* schöpfer, Modul_Prüf
     modul_prüfer_ausführen(schöpfer, prüfer, bis_text("Modul #programmparameter: Fehlermeldungen (sss-by8.3)"), modul_prüfer_programmparameter_fehler_prüfen, ausgabe);
     modul_prüfer_ausführen(schöpfer, prüfer, bis_text("Modul #lokal: Zugriff von außen (sss-by8.4)"), modul_prüfer_lokaler_zugriff_prüfen, ausgabe);
     modul_prüfer_ausführen(schöpfer, prüfer, bis_text("Modul: Importe sind privat, Vorgaben eines Vertrags, #lade der Bibliothek (sss-by8.8, sss-by8.10)"), modul_prüfer_lokaler_import_prüfen, ausgabe);
+    modul_prüfer_ausführen(schöpfer, prüfer, bis_text("Modul: Überladungen aus mehreren Modulen (sss-z6f)"), modul_prüfer_überladung_prüfen, ausgabe);
     modul_prüfer_ausführen(schöpfer, prüfer, bis_text("Modul #lokal: Typen in sichtbaren Signaturen, falsche Stellen (sss-by8.4)"), modul_prüfer_lokale_typen_prüfen, ausgabe);
 }
 
@@ -1295,6 +1296,59 @@ modul_prüfer_lokale_typen_prüfen(SPF_schöpfer_t* schöpfer, Modul_Prüfer* pr
         qs_lokal_analysieren(&lokal, quelle, "", &lokale, &fehler);
         TEST_ANNAHME_GL_G32(fälle[i].lokale, lokale, (char*)fälle[i].text);
         TEST_ANNAHME_GL_G32(fälle[i].lokale, fehler, (char*)fälle[i].text);
+    }
+    return prüfung_ergebnis_erfolg();
+}
+
+// Gleiche Namen aus mehreren Modulen sind Überladungen; was gewählt wird, prüft t/stdlib/überladung_module.sss
+Prüfung_Ergebnis
+modul_prüfer_überladung_prüfen(SPF_schöpfer_t* schöpfer, Modul_Prüfer* prüfer)
+{
+    (void)prüfer;
+    QS_virtuelle_datei_t dateien[] = {
+        { .pfad = "lk/a.sss", .inhalt = "P || schablone { x | G32. }\nF || (p | P) -> G32 { ergo 1. }\n" },
+        { .pfad = "lk/b.sss", .inhalt = "#import »a.sss«.\nF || (x | G32) -> G32 { ergo 2. }\nK || 1.\n"
+                                        "impl P { M || (*ego) -> G32 { ergo 1. } }\n" },
+        { .pfad = "lk/c.sss", .inhalt = "#import »a.sss«.\nF || (n | G32) -> G32 { ergo 3. }\n"
+                                        "impl P { M || (*ego) -> G32 { ergo 2. } M || (*ego; n | G32) -> G32 { ergo 3. } }\n" },
+        { .pfad = "lk/d.sss", .inhalt = "K || (x | Text) -> G32 { ergo 4. }\nF || (x | ?T; y | T) -> G32 { ergo 5. }\n" },
+        { .pfad = "lk/e.sss", .inhalt = "F || (u | ?U; v | U) -> G32 { ergo 6. }\n" },
+        { .pfad = "lk/m.sss", .inhalt = "#parameter (E | typ = G32).\nF || (e | E; f | Text) -> G32 { ergo 7. }\n" },
+    };
+    static const struct
+    {
+        const char* kopf;
+        const char* rumpf;
+        g32 fehler;
+    } fälle[] = {
+        { "#import »a.sss«.\n#import »b.sss«.", "p | P = {}. #ausgabe F(p) + F(1)", 0 },
+        { "#import »b.sss«.\n#import »a.sss«.\n#import »b.sss«.", "p | P = {}. #ausgabe F(p) + F(1)", 0 },
+        { "#import »b.sss«.", "#ausgabe F(1)", 0 },
+        // Was b.sss importiert, bringt es nicht mit
+        { "#import »b.sss«.\nA || #import »a.sss«.", "p | A/P = {}. #ausgabe F(p)", 1 },
+        // Dieselben Parameter bleiben ein Fehler, auch zwischen Vorlagen und mit einer eigenen Routine
+        { "#import »b.sss«.\n#import »c.sss«.", "#ausgabe 1", 1 },
+        { "#import »d.sss«.\n#import »e.sss«.", "#ausgabe 1", 1 },
+        { "#import »b.sss«.\nF || (z | G32) -> G32 { ergo 8. }", "#ausgabe 1", 1 },
+        // Eine Konstante und eine Routine sind keine Überladungen
+        { "#import »b.sss«.\n#import »d.sss«.", "#ausgabe 1", 1 },
+        { "#import »b.sss«.\nD || #import »d.sss«.", "#ausgabe D/K(»a«) + K", 0 },
+        // Ein Import mit eigenem Typ kommt erst nach den eigenen Deklarationen
+        { "#import »b.sss«.\nEigen || schablone { z | G32. }\nF || (e | Eigen) -> G32 { ergo 9. }\n"
+          "#import »m.sss« { /E = Eigen }.", "e | Eigen = {}. #ausgabe F(e; »a«) + F(e) + F(1)", 0 },
+        { "Eigen || schablone { z | G32. }\nF || (e | Eigen; t | Text) -> G32 { ergo 9. }\n"
+          "#import »m.sss« { /E = Eigen }.", "#ausgabe 1", 1 },
+        // Zwei Module, die einander nicht sehen, mit derselben Methode: erst der Aufruf ist mehrdeutig
+        { "#import »a.sss«.\nB || #import »b.sss«.\nC || #import »c.sss«.", "p | P = {}. #ausgabe p/M(1)", 0 },
+        { "#import »a.sss«.\nB || #import »b.sss«.\nC || #import »c.sss«.", "p | P = {}. #ausgabe p/M()", 1 },
+    };
+    for (g32 i = 0; i < (g32)(sizeof(fälle) / sizeof(fälle[0])); ++i)
+    {
+        SPF_schöpfer_t lokal = qs_modul_schöpfer_neu(schöpfer->pspeicher, dateien, 6);
+        g32 lokale = 0;
+        g32 fehler = 0;
+        qs_lokal_analysieren(&lokal, fälle[i].kopf, fälle[i].rumpf, &lokale, &fehler);
+        TEST_ANNAHME_GL_G32(fälle[i].fehler, fehler, (char*)fälle[i].kopf);
     }
     return prüfung_ergebnis_erfolg();
 }

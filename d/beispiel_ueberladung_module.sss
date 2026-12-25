@@ -1,0 +1,61 @@
+## Beispielprogramm: Generische Überladungen, Methoden aus mehreren `impl` und gleiche Namen aus mehreren Modulen
+## Aufruf: e/sss d/beispiel_ueberladung_module.sss
+## Nativ:  e/sss --backend x64 -o e/ueberladung_module.exe d/beispiel_ueberladung_module.sss
+##
+## Ergänzt beispiel_ueberladung.sss (k/overloading.md).
+
+#import "std/ea.sss".
+
+## Beide Module haben eine Routine `Fläche`. Ohne eigenen Namen importiert sind es Überladungen
+#import "formen_modul.sss".
+#import "platten_modul.sss".
+
+## --- Generische Überladungen ----------------------------------------------
+## Passen mehrere gleich gut, gewinnt die speziellere: G32 vor []?T vor ?T | Vertrag vor ?T
+
+Benannt || vertrag { Name || (*ego) -> Text. }
+impl Benannt für Kreis { Name || (*ego) -> Text { ergo »Kreis«. } }
+
+Art || (x | ?T) -> Text { ergo »irgendetwas«. }
+Art || (x | ?T | Benannt) -> Text { ergo x/Name(). }
+Art || (x | []?T) -> Text { ergo »eine Folge«. }
+Art || (x | G32) -> Text { ergo »eine Ganzzahl«. }
+
+## Eine eigene Überladung neben denen aus den Modulen: die Fläche mehrerer Dinge
+Fläche || (dinge | []?T; je | (T) -> D64) -> D64
+{
+    erg | D64 = 0,0.
+    für ding | dinge { erg += je(ding). }
+    ergo erg.
+}
+
+## --- Methoden aus mehreren `impl` -----------------------------------------
+## `Wachse(um)` steht im Modul, hier kommen zwei weitere dazu
+
+impl Kreis
+{
+    Wachse || (*ego) { ego/radius += 1,0. }
+    Wachse || (*ego; um | D64; höchstens | D64)
+    {
+        ego/Wachse(um).
+        wenn ego/radius > höchstens { ego/radius = höchstens. }
+    }
+}
+
+Ausführen || ()
+{
+    kreis | Kreis = { /radius = 1,0 }.
+    platte | Platte = { /breite = 2,0; /höhe = 3,0 }.
+    AusgabeZeile(»Kreis {}, Platte {}«; Fläche(kreis); Fläche(platte)).
+
+    platten | [2]Platte = { platte; { /breite = 1,0; /höhe = 1,0 } }.
+    AusgabeZeile(»Alle Platten: {}«; Fläche(platten[..]; Fläche)).
+
+    AusgabeZeile(»{}, {}, {}, {}«; Art(7); Art(platten[..]); Art(kreis); Art(platte)).
+
+    kreis/Wachse().
+    kreis/Wachse(0,5).
+    AusgabeZeile(»Radius {}«; kreis/radius).
+    kreis/Wachse(10,0; 4,0).
+    AusgabeZeile(»Radius {}«; kreis/radius).
+}

@@ -1,7 +1,7 @@
 # Concept: Function and operator overloading
 
 **Status:** Designed (2026-12-15) and implemented
-**Related Issues:** `sss-59j`, `sss-71y` (built-in type on the left)
+**Related Issues:** `sss-59j`, `sss-71y` (built-in type on the left), `sss-z6f` (generic routines, several `impl`, several modules)
 **Extends:** `k/contracts-impl-generics.md` section 2.2 (operator overloading through contracts)
 
 ---
@@ -17,16 +17,25 @@ assignments work on a `schablone` through contracts, now also with another type 
 
 ### 2.1 What is an overload
 
-- Free routines in one scope (a file, a module) and methods in **one inherent `impl`** (also a generic
-  `impl[T]`) with the same name form a chain: `SEM_symbol_t.überladung_nächste`. Only the first
-  member is in the name index of the zone; the others are reachable only through the chain.
+- Free routines in one scope (a file, a module) with the same name form a chain:
+  `SEM_symbol_t.überladung_nächste`. Only the first member is in the name index of the zone; the
+  others are reachable only through the chain.
+- Methods with the same name in **all inherent `impl`** of a type, also `impl[T]` and those from
+  modules, are overloads. There is no chain: the call collects them
+  (`sem_methode_überladungen_sammeln`). After `x/`, a function without `ego` does not count.
 - Parameter **types** tell them apart. The result, parameter names and defaults do not. The same
   parameter types twice is E0015 (»Bezeichner bereits vorhanden«).
-- Not overloaded: `fremd` routines, `#export` routines, built-ins, generic (`?T`) routines and
-  `impl Vertrag für Typ` methods (the contract fixes the signature). Those keep E0015.
-- An `#import "…"` without a name copies the head symbol into the importer's zone; the chain is
-  copied with it, so the importer may add overloads without changing the module. Two different
-  modules defining the same name still clash.
+- Generic (`?T`) routines and methods take part (section 2.5).
+- Not overloaded: `fremd` routines, `#export` routines, built-ins and `impl Vertrag für Typ` methods
+  (the contract fixes the signature). Those keep E0015.
+- An `#import "…"` without a name copies the chain of the module into the importer's zone, so the
+  importer may add overloads without changing the module. If the name is already there, from another
+  module or (for a late import with type arguments) from the file itself, the copies join that chain
+  (`sem_überladung_importieren`): imported members first, own ones last. The same routine through two
+  imports counts once. The same parameter types from two modules are E0015, as is a routine next to
+  something that is not one.
+- Two modules that do not see each other may add the same method to a type. Nothing is wrong with
+  either, so only a call that fits both is an error (»mehrdeutig«, naming the files).
 
 ### 2.2 Resolution (`q/spf/semantik_überladung.c`)
 
@@ -40,26 +49,61 @@ real check reports them again). Arguments whose type only the parameter gives (`
    literal adaption apply as everywhere).
 
 Among the viable ones the winner has the fewest *inexact* arguments, then the fewest filled-in
-parameters (defaults count, a variadic parameter counts one). An argument is exact when its type
+parameters (defaults count, a variadic parameter counts one), then the more specific signature
+(section 2.5). An argument is exact when its type
 is the parameter type, or when it is a number without a type and the parameter is its natural type
 (`1` → `G32`, `1,5` → `D64`). A tie is E0041 »mehrdeutig«; no viable candidate is E0041 »Keine
 Überladung … passt«. Nothing is converted to make a call work.
 
 The call is then analysed as for a single routine: `basis->symbol` and `basis->datentyp` are set to
-the chosen member, so code generation needs no change.
+the chosen member, so code generation needs no change. The call remembers its choice
+(`aufruf.überladung`): some calls are analysed twice, and the second time the arguments are already
+filled in, bundled and without the type arguments.
 
 ### 2.3 Routines as values
 
 An overloaded name that is not a call target needs the expected routine type
 (`f | (D64) -> Text = Beschreibe.`); the member with exactly that signature is taken. Without
 an expectation, or with none matching, it is E0041. Overloaded methods (`Punkt/Schiebe`) work the
-same way.
+same way. A member with fixed types goes first; if there is none, the generic ones are unified with
+the expected type and the most specific is instantiated.
 
 ### 2.4 Names in the IR
 
 Members of a chain get their parameter types in the IR name, `Zeige(G32)`, `Zeige(D64;G32)` and for
 methods `Punkt::Schiebe(*Punkt;D64)`, so the VM, the native backend and exports keep unique symbols.
-Routines that are not overloaded keep their names.
+Routines that are not overloaded keep their names. Methods of several `impl` get their parameter types
+when the plain name is taken; if that is still not unique (two modules, the same method), `~2` is
+appended (`sem_ausprägung_name_eindeutig`). Names already given never change, because the module that
+gave them is finished. Instances of generic routines have names of their own.
+
+### 2.5 Generic routines (`q/spf/semantik_überladung_generik.c`)
+
+A template has no signature, so whether it is viable is found by a **trial**: arguments at `?T | typ`
+and `?n | G32` are taken out, the ones at `?` places bind their parameters, every parameter must be
+bound, and its bounds must hold. With the bound types each argument is compared as in 2.2. A trial
+reports nothing and instantiates no body; only the chosen template is instantiated. A closure at
+`?F | Vertrag` is viable when the contract is known and has one open method with as many parameters.
+
+Among candidates that fit equally well, the one wins that is nowhere more general than any other and
+somewhere more specific. Per argument, from specific to general:
+
+1. a value fixed at compile time (`?T | typ`, `?n | G32`),
+2. a type without open parts (`G32`),
+3. a type with open parts (`[]?T`, `*?T`, `Liste[?T]`), compared part by part,
+4. `T`, which another parameter binds, and `?T` with a bound (these two cannot be compared),
+5. a bare `?T`.
+
+`F(?T; G32)` and `F(G32; ?T)` stay ambiguous for `F(1; 2)`. Note that exactness counts first: for a
+`N64` argument, `F(?T)` beats `F(G32)`.
+
+Two templates are the same overload (E0015) when they have the same `?` parameters at the same
+places, the same bounds and the same parameter types; names do not count. Different bounds are
+allowed, and `wobei` always counts as different; a call that cannot tell them apart is ambiguous.
+
+Inside a generic body, a call with a `T` argument is checked at the definition: some overload must
+fit an unknown `T`. Each instance then chooses again with its own type. That is how
+`Summe(f | []?T)` calls `Summe(G32)` for its elements, given a `Summe(x | ?T)` for the definition.
 
 ## 3. Operator overloading
 

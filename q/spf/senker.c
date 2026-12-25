@@ -7786,6 +7786,8 @@ senker_impls_und_generiks_senken(SPF_senker_t* s)
         for (n64 m = 0; m < bis_sf_anzahl(&imp->methoden); ++m)
         {
             SEM_impl_methode_t* me = bis_sf_element(&imp->methoden, m);
+            // Unter ihrem Namen kann eine Überladung aus einem anderen `impl` stehen
+            if (me->symbol->datentyp->ist_generisch_vorlage) continue;
             SPF_senker_symbol_eintrag_t* e = senker_modul_symbol_suchen(s, me->symbol, me->ir_name);
             if (e != NULL && e->routine_id != SPF_IR_ROUTINE_UNGÜLTIG)
             {

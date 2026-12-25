@@ -7,6 +7,10 @@ Das Format orientiert sich an [Keep a Changelog](https://keepachangelog.com/de/1
 ## [Unveröffentlicht]
 
 ### Hinzugefügt
+- **Überladung: generisch, über mehrere `impl` und mehrere Module (`sss-z6f`, `k/overloading.md`):** Beispiel `d/beispiel_ueberladung_module.sss`.
+  - **Generische Routinen und Methoden** stehen neben anderen gleichen Namens. Passen mehrere gleich gut, gewinnt die speziellere: `G32` vor `[]?T` vor `?T | Vertrag` vor `?T`. Auch eine Prägung, die generisch bleibt, darf eine Überladung sein.
+  - **Methoden** gleichen Namens in verschiedenen `impl` eines Typs sind Überladungen, auch wenn ein Modul sie ergänzt. Bisher galt still der erste Block. Dieselben Parameter zweimal sind jetzt E0015.
+  - **Module:** Zwei ohne Namen importierte Module dürfen gleichnamige Routinen haben, solange sich die Parameter unterscheiden.
 - **Inspektor: Routinen in Ausdrücken rufen (`sss-c0xj`):** `Summe(korb; 1)`, `lager/Enthält(»Brot«)` oder `Teuerster(korb)/name` gehen unter »Überwachen«, in der Konsole, in Bedingungen, Protokollpunkten und beim Ändern von Werten. Beispiel `d/beispiel_inspektor_aufrufe.sss`.
   - **Wie im Programm:** Überladungen werden aufgelöst, generische Routinen ausgeprägt, auch wenn das Programm diese Ausprägung nie benutzt. Methoden gehen auch über `*dyn`.
   - **Der Aufruf läuft wirklich:** Was er ändert, bleibt geändert. Beim Zeigen mit der Maus ruft der Inspektor deshalb nichts.
@@ -16,6 +20,10 @@ Das Format orientiert sich an [Keep a Changelog](https://keepachangelog.com/de/1
   - **Reihenfolge:** Sind mehrere bereit, gewinnt der vorderste. Ein Kanal zum Abbrechen gehört also nach vorn.
   - **Geschlossene Kanäle** sind immer bereit und liefern `/Nichts`, beim Senden steht in `gesendet` dann `unwahr`. So bricht `Schließen` alle Wartenden auf einmal ab. `fall/ruht = wahr` nimmt einen Fall aus der Auswahl.
   - **Zeitgrenze:** `Parallel/WähleBis(dauer; …)` gibt nach `dauer` auf, `Dauer/NULL` wartet gar nicht. Neu ist auch `Bedingung/WartenBis`.
+
+### Behoben
+- **Überladung verschluckte Fehler (`sss-z6f`):** Passte zu einem fehlerhaften Argument keine Überladung, etwa `F(unbekannt; 1; 2)`, oder steckte der Fehler im Rumpf einer dabei ausgeprägten Routine, fehlte die Meldung, und die Übersetzung brach später ab.
+- **`x/Name()` neben `Typ/Name(…)` (`sss-z6f`):** Stand eine Funktion ohne `ego` vor der gleichnamigen Methode, fand der Aufruf am Wert die Methode nicht.
 
 ## [0.62.0] - 2026-12-25
 

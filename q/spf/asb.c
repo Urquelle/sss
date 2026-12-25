@@ -2027,6 +2027,7 @@ syn_knoten_klonen_kern(BIS_speicher_t* speicher, SYN_knoten_t* knoten, w32 id_be
                     if (q->aufruf.argumente_getrennt)
                     {
                         z->aufruf.erstellungszeit_argumente = KLON_F(q->aufruf.erstellungszeit_argumente);
+                        z->aufruf.überladung = q->aufruf.überladung;
                     }
                     else if ((q->aufruf.ist_umdeuten || q->aufruf.typ_abfrage != 0 || q->aufruf.ist_info ||
                               q->aufruf.dahinter_als != 0) &&

@@ -60,6 +60,15 @@ spf_sem_zone_symbol_registrieren(BIS_speicher_t* speicher, SEM_zone_t* zone, BIS
     return erg;
 }
 
+void
+spf_sem_zone_symbol_voranstellen(BIS_speicher_t* speicher, SEM_zone_t* zone, struct SEM_symbol_t* symbol)
+{
+    if (speicher != NULL && zone != NULL && zone->index != NULL && symbol != NULL)
+    {
+        bis_tabelle_setzen(speicher, zone->index, symbol->name, symbol);
+    }
+}
+
 w32
 spf_sem_zone_symbol_ist_registriert(SEM_zone_t* zone, BIS_text_t name)
 {

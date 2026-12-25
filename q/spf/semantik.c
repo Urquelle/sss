@@ -57,7 +57,11 @@ static w32 sem_überladung_möglich(const SEM_symbol_t* vorhanden, SYN_knoten_t*
 static SEM_symbol_t* sem_überladung_anhängen(BIS_speicher_t* speicher, SEM_t* semantik, SEM_symbol_t* kopf, const SEM_symbol_t* neu);
 static void sem_überladungen_prüfen(BIS_speicher_t* speicher, SEM_t* semantik);
 static w32 sem_überladung_auflösen(BIS_speicher_t* speicher, SEM_t* semantik, SYN_knoten_t* knoten);
-static void sem_methode_überladung_eintragen(BIS_speicher_t* speicher, SEM_t* semantik, SEM_impl_eintrag_t* imp, SEM_impl_methode_t* neu);
+static w32 sem_überladung_importieren(
+    BIS_speicher_t* speicher, SEM_t* semantik, SEM_symbol_t* vorhanden, const SEM_symbol_t* symbol);
+static void sem_impl_überladungen_eintragen(BIS_speicher_t* speicher, SEM_t* semantik, SEM_impl_eintrag_t* imp);
+static SEM_impl_methode_t* sem_methode_mit_ego(
+    BIS_speicher_t* speicher, SEM_t* semantik, SEM_impl_eintrag_t* imp, SEM_impl_methode_t* gefunden);
 static SEM_impl_methode_t* sem_methode_überladung_wählen(BIS_speicher_t* speicher, SEM_t* semantik, SYN_knoten_t* knoten,
     SEM_impl_eintrag_t* imp, SEM_impl_methode_t* gefunden, g32 versatz);
 typedef struct SEM_operator_verträge_t
@@ -1038,6 +1042,8 @@ sem_init(
     bis_sf_init(&semantik->monomorph_routinen);
     semantik->monomorph_typen_cache = bis_tabelle_erstellen(speicher);
     bis_tabelle_init(speicher, semantik->monomorph_typen_cache, 32);
+    semantik->einzelne_methoden = bis_tabelle_erstellen(speicher);
+    bis_tabelle_init(speicher, semantik->einzelne_methoden, 16);
     semantik->aufgeschoben = bis_feld_zgr(speicher, sizeof(SEM_datentyp_t*));
     semantik->aufgeschoben_erledigt = 0;
     semantik->c_signaturen = bis_feld_zgr(speicher, sizeof(SEM_c_signatur_t));
@@ -1475,6 +1481,10 @@ sem_import_symbole_übernehmen(
             if (gleiches_symbol)
             {
                 // Idempotent bei mehrfachem Import desselben gecachten Moduls (Diamant)
+                continue;
+            }
+            if (sem_überladung_importieren(speicher, semantik, vorhanden, symbol))
+            {
                 continue;
             }
             spf_diagnostik_melden_fehler_bezeichner_bereits_vorhanden(
@@ -8058,6 +8068,7 @@ sem_aufruf_analysieren(
                     knoten->datentyp = semantik->typen.ungültig;
                     return;
                 }
+                gef_m = sem_methode_mit_ego(speicher, semantik, gef_imp, gef_m);
                 if (gef_m != NULL && gef_m->symbol != NULL && gef_m->ist_methode)
                 {
                     gef_m = sem_methode_überladung_wählen(speicher, semantik, knoten, gef_imp, gef_m, 1);

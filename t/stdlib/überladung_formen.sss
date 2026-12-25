@@ -1,0 +1,14 @@
+## Hilfsmodul für überladung_module.sss: eine Form und ihre Fläche
+
+Form || schablone { kante | G32. }
+Kasten[T] || schablone { inhalt | T. }
+
+Maß || (f | Form) -> G32 { ergo f/kante. }
+Maß || (f | Form; mal | G32) -> G32 { ergo f/kante * mal. }
+
+impl Form
+{
+    Plus || (*ego; n | G32) -> G32 { ergo ego/kante + n. }
+    Name || () -> G32 { ergo 1. }
+}
+impl[T] Kasten[T] { Leere || (*ego) -> G32 { ergo 10. } }

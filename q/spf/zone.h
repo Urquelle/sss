@@ -30,6 +30,9 @@ struct SEM_zone_t
 
 SEM_zone_t* spf_sem_zone(BIS_speicher_t* speicher, BIS_text_t name, SEM_zone_t* über);
 struct SEM_symbol_t* spf_sem_zone_symbol_registrieren(BIS_speicher_t* speicher, SEM_zone_t* zone, BIS_text_t name, struct SEM_symbol_t* symbol);
+// Lässt den Namen von `symbol` dieses finden. Das bisher gefundene bleibt in `symbole` und muss in der Kette von
+// `symbol` stehen
+void spf_sem_zone_symbol_voranstellen(BIS_speicher_t* speicher, SEM_zone_t* zone, struct SEM_symbol_t* symbol);
 w32 spf_sem_zone_symbol_ist_registriert(SEM_zone_t* zone, BIS_text_t name);
 struct SEM_symbol_t* spf_sem_zone_symbol_suchen(SEM_zone_t* zone, BIS_text_t name, w32 über_suche);
 struct SEM_symbol_t* spf_sem_zone_symbol(SEM_zone_t* zone, g32 index);

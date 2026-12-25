@@ -293,9 +293,29 @@ Prüfung_Ergebnis
         // als Wert braucht es den erwarteten Typ
         { "F || (x | G32) { }\nF || (x | D64) { }\nG || () { f |= F. }", "überladen" },
         { "F || (x | G32) { }\nF || (x | D64) { }\nG || () { f | (Bool) = F. }", "überladen" },
-        // fremde, generische und exportierte Routinen werden nicht überladen
+        // fremde und exportierte Routinen werden nicht überladen
         { "C || #bibliothek »c«.\nfremd C { f || (x | G32). }\nf || (x | D64) { }", "bereits vorhanden" },
-        { "F || (a | ?T) { }\nF || (a | G32) { }", "bereits vorhanden" },
+        // generische: der Name des Parameters zählt nicht, seine Schranke schon
+        { "F || (a | ?T) { }\nF || (b | ?U) { }", "bereits vorhanden" },
+        { "F || (a | ?T; b | []T) { }\nF || (x | ?A; y | []A) { }", "bereits vorhanden" },
+        { "F || (?T | typ) { }\nF || (?U | typ) { }", "bereits vorhanden" },
+        { "V || vertrag { M || (*ego). }\nF || (a | *?T | V) { }\nF || (b | *?U | V) { }", "bereits vorhanden" },
+        { "V || vertrag { M || (*ego). }\nF || (a | *?T | V) { }\nF || (b | *?U) { }\nG || (x | *G32) { F(x). }", NULL },
+        { "F || (a | ?T) { }\nF || (a | G32) { }\nG || () { F(1). F(wahr). }", NULL },
+        { "F || (a | ?T; b | G32) { }\nF || (a | G32; b | ?T) { }\nG || () { F(1; 2). }", "F(?T;G32) F(G32;?T)" },
+        { "F || (a | []?T) { }\nF || (a | G32) { }\nG || () { F(wahr). }", "Es gibt: F([]?T) F(G32)" },
+        // im Rumpf einer Vorlage ist nur bekannt, was die Schranken versprechen
+        { "F || (a | G32) { }\nF || (a | Text) { }\nG || (a | ?T) { F(a). }", "Keine Überladung von 'F'" },
+        { "F || (a | ?T) { }\nF || (a | D64) { }\nG || () { f |= F. }", "überladen" },
+        // mehrere impl eines Typs
+        { "S || schablone { a | G32. }\nimpl S { M || (*ego; x | G32) { } }\nimpl S { M || (*ego; y | G32) { } }", "bereits vorhanden" },
+        { "S || schablone { a | G32. }\nimpl S { M || (*ego; x | ?T) { } }\nimpl S { M || (*ego; y | ?U) { } }", "bereits vorhanden" },
+        { "S || schablone { a | G32. }\nimpl S { M || (*ego; x | G32) { } }\nimpl S { M || (*ego; y | Text) { } }\n"
+          "G || (s | *S) { s/M(1). s/M(»a«). }", NULL },
+        { "S || schablone { a | G32. }\nimpl S { M || (*ego; x | G32) { } }\nimpl S { M || (*ego; y | Text) { } }\n"
+          "G || (s | *S) { s/M(wahr). }", "Keine Überladung" },
+        // ein Fehler im Rumpf einer beim Auswählen ausgeprägten Routine geht nicht verloren
+        { "F || (x | G32) { }\nF || (x | Bool) { }\nG || () { F(unbekannt; 1; 2). }", "Unbekannter Bezeichner 'unbekannt'" },
         // Name von etwas anderem
         { "F || (x | G32) { }\nF || schablone { a | G32. }", "bereits vorhanden" },
         // Fehler in Argumenten werden einmal gemeldet, spätere Fehler bleiben erhalten

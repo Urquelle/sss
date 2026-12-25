@@ -67,6 +67,7 @@ struct SEM_impl_methode_t
     w32 ego_ist_zeiger;
     w32 ist_vorgabe; // Rumpf aus dem Vertrag: gilt mit den Namen von dessen Modul
     w32 ist_analysiert;
+    w32 doppelt; // eine andere Methode des Typs hat dieselben Parameter (gemeldet)
 };
 
 struct SEM_impl_assoz_typ_t
@@ -253,6 +254,7 @@ struct SEM_t
     SEM_datentyp_t* aktuelles_ego_typ;
     SEM_impl_eintrag_t* aktuelles_impl;
     BIS_SegmentFeld(SEM_impl_eintrag_t) impls;
+    BIS_tabelle_t* einzelne_methoden; // je Methode, bis zu welchem `impl` keine zweite ihres Namens kam
     BIS_SegmentFeld(SEM_monomorph_typ_t) monomorph_typen;
     BIS_SegmentFeld(SEM_monomorph_routine_t) monomorph_routinen;
     BIS_tabelle_t* monomorph_typen_cache;

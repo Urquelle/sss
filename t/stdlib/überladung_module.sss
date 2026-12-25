@@ -1,0 +1,120 @@
+## Prüfprogramm (t/stdlib_prüfungen.c): generische Überladungen, Überladungen über mehrere `impl` und mehrere Module
+## (sss-z6f, k/overloading.md)
+
+#import "std/prüf.sss".
+#import "std/sammlung/liste.sss".
+#import "überladung_formen.sss".
+#import "überladung_kreise.sss".
+#import "überladung_texte.sss".
+Ko || #import "überladung_kreise.sss".
+
+## Die eigene Überladung steht neben denen aus drei Modulen
+Maß || (b | Bool) -> G32 { ergo 77. }
+
+Anzeige || vertrag { Zeig || (*ego) -> G32. }
+Hund || schablone { a | G32. }
+Katze || schablone { a | G32. }
+impl Anzeige für Hund { Zeig || (*ego) -> G32 { ergo ego/a. } }
+
+## Die speziellere gewinnt
+F || (x | ?T) -> G32 { ergo 2. }
+F || (x | G32) -> G32 { ergo 1. }
+F || (x | []?T) -> G32 { ergo 3. }
+F || (x | *?T) -> G32 { ergo 4. }
+F || (x | ?T | Anzeige) -> G32 { ergo 5. }
+F || (x | ?T; y | T) -> G32 { ergo 6. }
+F || (x | ?T; y | ?U) -> G32 { ergo 7. }
+F || (x | Liste[?T]) -> G32 { ergo 8. }
+
+## Typen und Werte als Argumente
+N || (?T | typ) -> N64 { f | [2]T = undefiniert. ergo f/länge. }
+N || (?T | typ; n | T) -> T { ergo n. }
+N || (?n | G32; x | Text) -> G32 { ergo n. }
+V || (a | ?T; rest | ..T) -> G32 { ergo G32(rest/länge). }
+V || (a | Text) -> G32 { ergo 99. }
+
+## Eine Vorlage ruft sich selbst und die übrigen Überladungen; jede Ausprägung wählt mit ihrem Typ
+Summe || (x | ?T) -> G32 { ergo 1000. }
+Summe || (x | G32) -> G32 { ergo x. }
+Summe || (f | []?T) -> G32 { e | G32 = 0. für x | f { e += Summe(x). } ergo e. }
+
+## Methoden aus mehreren Blöcken, auch für einen festen Typ
+Box[T] || schablone { x | T. }
+impl[T] Box[T]
+{
+    M || (*ego) -> G32 { ergo 1. }
+    M || (*ego; a | T) -> G32 { ergo 2. }
+    M || (*ego; a | ?U; b | U) -> U { ergo b. }
+}
+impl[T] Box[T] { M || (*ego; a | Text) -> G32 { ergo 4. } }
+impl Box[G32] { M || (*ego; a | Bool) -> G32 { ergo 5. } }
+
+## Closures an Schranken
+Einer || vertrag { Mach || (*ego; n | G32) -> G32. }
+Zweier || vertrag { Tu || (*ego; n | G32; m | G32) -> G32. }
+R || (f | *?F | Einer; n | G32) -> G32 { ergo f/Mach(n). }
+R || (f | *?F | Zweier; n | G32) -> G32 { ergo f/Tu(n; 1). }
+R || (f | G32; n | G32) -> G32 { ergo f + n. }
+
+## Eine Prägung, die generisch bleibt
+Zwei || (a | ?T; b | G32) -> G32 { ergo b. }
+Fest || #prägen Zwei(b = 3).
+Fest || (a | Text) -> G32 { ergo 50. }
+
+Gleich2 || (x | ?T) -> T { ergo x. }
+Gleich2 || (x | Text) -> G32 { ergo 0. }
+
+BeimErstellen || #! Summe(3) + Maß(»abc«) + F(wahr).
+
+Ausführen || () -> G32
+{
+    form | Form = { /kante = 5 }.
+    kreis | Kreis = { /radius = 2 }.
+    feld | [3]G32 = { 1; 2; 3 }.
+    n | N64 = 3.
+    g | G32 = 2.
+
+    PrüfeWahr(Maß(form) == 5 ∧ Maß(form; 4) == 20 ∧ Maß(kreis) == 200; »Module«).
+    PrüfeWahr(Maß(»abcd«) == 4 ∧ Maß(wahr) == 77; »Zweites Modul und eigene«).
+    PrüfeWahr(Maß(feld[..]) == 3 ∧ Maß(7; 8; 9) == 8; »Generische aus Modulen«).
+    PrüfeWahr(Ko/Maß(kreis) == 200 ∧ Ko/KreiseIntern() == 1018; »Mit Namen und im Modul«).
+
+    PrüfeWahr(form/Plus(1) == 6 ∧ form/Plus(wahr) == 1005 ∧ form/Plus(»ab«) == 25; »impl aus drei Modulen«).
+    PrüfeWahr(form/Plus(n; 9) == N64(9); »Generische Methode«).
+    PrüfeWahr(Form/Name() == 1 ∧ form/Name() == 2; »Mit und ohne ego«).
+    PrüfeWahr(g/Extra() == 3 ∧ g/Extra(5) == 7; »Eingebauter Typ«).
+    kt | Kasten[Text] = { /inhalt = »a« }.
+    PrüfeWahr(kt/Leere() == 10 ∧ kt/Leere(»neu«) == »neu«; »impl[T] aus zwei Modulen«).
+
+    h | Hund = { /a = 1 }.
+    k | Katze = { /a = 2 }.
+    l | Liste[G32].
+    PrüfeWahr(F(1) == 1 ∧ F(n) == 2 ∧ F(feld[..]) == 3 ∧ F(&n) == 4; »Speziellere Form«).
+    PrüfeWahr(F(h) == 5 ∧ F(k) == 2 ∧ F(l) == 8; »Schranke und Vorlage«).
+    PrüfeWahr(F(g; g) == 6 ∧ F(g; n) == 7; »T bestimmt mehr als ein zweites ?U«).
+
+    PrüfeWahr(N(G32) == N64(2) ∧ N(N64; 12) == N64(12) ∧ N(13; »a«) == 13; »Typ- und Wertargumente«).
+    PrüfeWahr(V(1; 2; 3) == 2 ∧ V(»a«) == 99; »Variadisch«).
+    paare | [2][]G32 = { feld[..]; feld[..] }.
+    PrüfeWahr(Summe(paare[..]) == 12 ∧ Summe(wahr) == 1000; »Rekursion«).
+
+    b | Box[G32] = { /x = 1 }.
+    c | Box[N8] = { /x = 1 }.
+    PrüfeWahr(b/M() == 1 ∧ b/M(3) == 2 ∧ b/M(n; n) == n; »Ein Block«).
+    PrüfeWahr(b/M(»a«) == 4 ∧ b/M(wahr) == 5 ∧ c/M(»a«) == 4; »Mehrere Blöcke«).
+
+    PrüfeWahr(R((x | G32) -> G32 mit (g) { ergo x + g. }; 5) == 7; »Closure mit einem Parameter«).
+    PrüfeWahr(R((x | G32; y | G32) -> G32 mit (g) { ergo x * g + y. }; 5) == 11; »Closure mit zweien«).
+    PrüfeWahr(R(1; 5) == 6 ∧ Fest(wahr) == 3 ∧ Fest(»a«) == 50; »Ohne Closure, Prägung«).
+
+    w1 | (G32) -> G32 = Gleich2.
+    w2 | (Text) -> G32 = Gleich2.
+    w3 | (*Box[G32]; Bool) -> G32 = Box[G32]/M.
+    w4 | (*Form; Text) -> G32 = Form/Plus.
+    w5 | (Kreis) -> G32 = Maß.
+    PrüfeWahr(w1(5) == 5 ∧ w2(»a«) == 0 ∧ w3(&b; wahr) == 5 ∧ w4(&form; »a«) == 15 ∧ w5(kreis) == 200; »Als Wert«).
+
+    PrüfeWahr(BeimErstellen == 8; »Beim Erstellen«).
+    #ausgabe 1618
+    ergo 0.
+}

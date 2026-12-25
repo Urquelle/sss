@@ -68,7 +68,7 @@ Methods in `impl`, `impl[T]` and `vertrag` mark their own parameters the same wa
 - The method of an `impl … für …` must match the contract: same number of `?` parameters, same kinds, same places. The names may differ. Its bounds may not demand more than those of the contract.
 - A call through a bound (`x | *?F | Vertrag`) binds the parameters against the signature of the contract. Default methods may be generic too.
 - A contract with such a method is not object-safe: there is no `*dyn` of it.
-- A generic method cannot be overloaded, and operators, `x[i]` and iteration never pick one.
+- Generic methods can be overloaded (`k/overloading.md` 2.5). Operators, `x[i]` and iteration never pick one.
 - The body is checked at the definition if the target type is concrete. In `impl[T]` it is checked per target type, like every method there.
 
 ### 2.8 As a value (`sss-h1a`)
