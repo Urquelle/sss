@@ -1,4 +1,4 @@
-## Prüfprogramm (t/stdlib_prüfungen.c): wo die Standardbibliothek selbst mit Bündeln rechnet (sss-6unh.3). Überall muss
+## Prüfprogramm (t/stdlib_prüfungen.c): wo die Standardbibliothek selbst mit Bündeln rechnet (sss-6unh.3, sss-c8qo). Überall muss
 ## dasselbe herauskommen wie mit einzelnen Zahlen, auch an den Rändern der Gruppen.
 
 #import "std/bündel.sss".
@@ -16,27 +16,49 @@
 
 ## --- Mischen ---
 
-MischenPrüfen || ()
+## Teilen durch 255: jede mögliche Summe, in geraden und ungeraden Bytes. Das breite Bündel rechnet dasselbe
+TeilenPrüfen || ()
 {
-    ## Teilen durch 255: jedes mögliche Produkt
     x | N64 = 0.
     solange x <= 65025
     {
-        v | N16x8 = N16x8/Alle(N16(x)).
-        für i | N64(0)..8 { wenn x + i <= 65025 { v[i] = N16(x + i). } }
-        q | N16x8 = RasterDurch255(v).
-        für i | N64(0)..8 { wenn x + i <= 65025 { PrüfeWahr(N64(q[i]) == (x + i + 127) : 255; »Durch255«). } }
-        x += 8.
+        v | N16x16 = N16x16/Alle(128).
+        für i | N64(0)..16 { wenn x + i <= 65025 { v[i] = N16(x + i + 128). } }
+        ## `alt` ist 0, die Summe steht also ganz in `dazu`
+        q | N8x32 = RasterÜber(N8x32/Alle(0); N16x16/Alle(0); v; v).
+        unten | N8x16 = RasterÜber(N8x16/Alle(0); N16x8/Alle(0); v/UntereHälfte(); v/UntereHälfte()).
+        oben | N8x16 = RasterÜber(N8x16/Alle(0); N16x8/Alle(0); v/ObereHälfte(); v/ObereHälfte()).
+        PrüfeWahr((N8x32/Zusammen(unten; oben) == q)/JedeWahr(); »16 und 32 Byte«).
+        für i | N64(0)..16
+        {
+            wenn x + i > 65025 { raus. }
+            soll | N64 = (x + i + 127) : 255.
+            PrüfeWahr(N64(q[i * 2]) == soll ∧ N64(q[i * 2 + 1]) == soll; »Durch 255«).
+        }
+        x += 16.
     }
+    ## Und jedes Produkt mit einer Auswahl von `rest`
+    für rest | N64(0)..256 : 5
+    {
+        für alt | N64(0)..256 : 3
+        {
+            q | N8x16 = RasterÜber(N8x16/Alle(N8(alt)); N16x8/Alle(N16(rest)); N16x8/Alle(128); N16x8/Alle(128)).
+            PrüfeWahr((q == N8((alt * rest + 127) : 255))/JedeWahr(); »Produkt«).
+        }
+    }
+}
 
+## `RasterZeile` rechnet ab 16 Pixeln mit 32 Byte, `RasterMischeZeile` immer mit 16
+MischenPrüfen || ()
+{
     arten | [3]Mischart = { /Aus; /Alpha; /Vormultipliziert }.
     zustand | N32 = 1.
     für art | arten
     {
-        für länge | N64(0)..23
+        für länge | N64(0)..43
         {
-            alt | [23]Farbe = {}.
-            neu | [23]Farbe = {}.
+            alt | [43]Farbe = {}.
+            neu | [43]Farbe = {}.
             bytes_alt | []N8 = AlsBytes(alt).
             bytes_neu | []N8 = AlsBytes(neu).
             für i | 0..bytes_alt/länge
@@ -51,9 +73,9 @@ MischenPrüfen || ()
             neu[2] = { /r = 255; /g = 200; /b = 100; /a = 1 }.
             alt[2] = Farbe/Rgb(255; 255; 255).
 
-            zeile | [23]Farbe = alt.
+            zeile | [43]Farbe = alt.
             RasterMischeZeile(art; zeile[..länge]; neu[..länge]).
-            für i | N64(0)..23
+            für i | N64(0)..43
             {
                 soll | Farbe = alt[i].
                 wenn i < länge { soll = RasterGemischt(art; neu[i]; alt[i]). }
@@ -65,7 +87,7 @@ MischenPrüfen || ()
             farbe | Farbe = neu[länge].
             wenn länge % 5 == 4 { farbe/a = 255. }
             RasterZeile(art; zeile[..länge]; farbe).
-            für i | N64(0)..23
+            für i | N64(0)..43
             {
                 soll | Farbe = alt[i].
                 wenn i < länge { soll = RasterGemischt(art; farbe; alt[i]). }
@@ -141,6 +163,41 @@ Einzeln || (t | Text; teil | Text; vergleich | Textvergleich) -> G64
 }
 
 Stelle || (o | Option[N64]) -> G64 { ergo weiche o { /Etwas(i) => G64(i). /Nichts => -1. }. }
+
+## Weit genug für den Weg mit 32 Byte: ein Treffer an jeder Stelle, davor nur halbe
+LangPrüfen || ()
+{
+    puffer | [230]N8 = {}.
+    längen | [4]N64 = { 130; 131; 200; 230 }.
+    für länge | längen
+    {
+        stelle | N64 = 0.
+        solange stelle < länge
+        {
+            für i | N64(0)..länge { puffer[i] = weiche i % 7 { 0 => 97. 3 => 65. 5 => 95. sonst => 45. }. }
+            ## Vorn und hinten stimmt es öfter, ganz nur ab `stelle`
+            puffer[stelle] = 97.
+            wenn stelle + 3 < länge { puffer[stelle + 3] = 66. }
+            t | Text = BytesAlsText(puffer[..länge]).
+            ## Auch mit einem Zeichen am Rand, das kein Groß und Klein kennt
+            teile | [6]Text = { »a--B«; »A--b«; »a«; »B«; »a-_-b«; »_-B« }.
+            für teil | teile
+            {
+                PrüfeGleich(Stelle(t/Finde(teil)); Einzeln(t; teil; /GroßKleinschreibungBeachten); »Finde, lang«).
+                PrüfeGleich(Stelle(t/Finde(teil; /GroßKleinschreibungIgnorieren)); Einzeln(t; teil; /GroßKleinschreibungIgnorieren);
+                    »Finde ohne Groß und Klein, lang«).
+            }
+            stelle += 3.
+        }
+        PrüfeGleich(Stelle(BytesAlsText(puffer[..länge])/Finde(»fehlt«)); G64(-1); »Finde, lang«).
+    }
+    ## Nur Buchstaben kennen Groß und Klein: »@« (64) und »`« (96) trennt dasselbe Bit
+    für i | 0..230 { puffer[i] = 64. }
+    puffer[200] = 96.
+    t | Text = BytesAlsText(puffer).
+    PrüfeGleich(Stelle(t/Finde(»`«; /GroßKleinschreibungIgnorieren)); G64(200); »Finde, keine Buchstaben«).
+    PrüfeGleich(Stelle(t/Finde(»@`«; /GroßKleinschreibungIgnorieren)); G64(199); »Finde, keine Buchstaben«).
+}
 
 TextPrüfen || ()
 {
@@ -236,9 +293,56 @@ MatrixPrüfen || ()
     PrüfeWahr(r/w == a/werte[3] * v/x + a/werte[7] * v/y + a/werte[11] * v/z + a/werte[15] * v/w; »MalVek4«).
 }
 
+## --- Ohne AVX2 ---
+
+## Bei `#!` sagt `Prozessor/Kann` immer nein: So läuft der Weg für Prozessoren ohne AVX2 auch dort, wo es AVX2 gibt.
+## Zur Laufzeit muss dasselbe herauskommen.
+Zeile || (mischung | Mischart) -> [43]Farbe
+{
+    erg | [43]Farbe = {}.
+    für i | 0..43 { erg[i] = { /r = N8(i * 5); /g = N8(255 - i); /b = N8(i * 37 % 256); /a = N8(i * 91 % 256) }. }
+    RasterZeile(mischung; erg; { /r = 70; /g = 255; /b = 3; /a = 77 }).
+    ergo erg.
+}
+
+Fund || (stelle | N64; vergleich | Textvergleich) -> G64
+{
+    puffer | [150]N8 = {}.
+    für i | 0..150 { puffer[i] = 97. }
+    puffer[stelle] = 66.
+    ergo Stelle(BytesAlsText(puffer)/Finde(»aaab«; vergleich)).
+}
+
+KANN_IMMER_NEIN    | Bool = #! Prozessor/Kann(/Avx2).
+ZEILE_ALPHA        | [43]Farbe = #! Zeile(/Alpha).
+ZEILE_VOR          | [43]Farbe = #! Zeile(/Vormultipliziert).
+FUND_VORN          | G64 = #! Fund(40; /GroßKleinschreibungIgnorieren).
+FUND_HINTEN        | G64 = #! Fund(149; /GroßKleinschreibungIgnorieren).
+FUND_MITTE         | G64 = #! Fund(100; /GroßKleinschreibungIgnorieren).
+FUND_NICHTS        | G64 = #! Fund(100; /GroßKleinschreibungBeachten).
+
+OhneAvx2Prüfen || ()
+{
+    PrüfeWahr(¬KANN_IMMER_NEIN).
+    alpha | [43]Farbe = Zeile(/Alpha).
+    vor | [43]Farbe = Zeile(/Vormultipliziert).
+    für i | 0..43 { PrüfeWahr(alpha[i] == ZEILE_ALPHA[i] ∧ vor[i] == ZEILE_VOR[i]; »RasterZeile ohne AVX2«). }
+    PrüfeGleich(FUND_VORN; G64(37)).
+    PrüfeGleich(FUND_HINTEN; G64(146)).
+    PrüfeGleich(FUND_MITTE; G64(97)).
+    PrüfeGleich(FUND_NICHTS; G64(-1)).
+    PrüfeGleich(Fund(40; /GroßKleinschreibungIgnorieren); FUND_VORN).
+    PrüfeGleich(Fund(149; /GroßKleinschreibungIgnorieren); FUND_HINTEN).
+    PrüfeGleich(Fund(100; /GroßKleinschreibungIgnorieren); FUND_MITTE).
+    PrüfeGleich(Fund(100; /GroßKleinschreibungBeachten); FUND_NICHTS).
+}
+
 Ausführen || () -> G32
 {
+    OhneAvx2Prüfen().
+    TeilenPrüfen().
     MischenPrüfen().
+    LangPrüfen().
     JpegPrüfen().
     PngPrüfen().
     TextPrüfen().

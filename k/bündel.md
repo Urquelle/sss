@@ -1,6 +1,6 @@
 # Concept: Bundles (`Bündel`, SIMD)
 
-**Status:** Implemented: stage 1 (`sss-6unh.1`, 2026-12-25), stages 2 to 4 (`sss-6unh.2` to `.4`, 2026-12-26)  
+**Status:** Implemented: stage 1 (`sss-6unh.1`, 2026-12-25), stages 2 to 4 (`sss-6unh.2` to `.4`, 2026-12-26), AVX2 in the standard library (`sss-c8qo`, 2026-12-26)  
 **Related Issues:** `sss-520` (concept), `sss-6unh` (implementation, one issue per stage)  
 **Builds on:** [contracts-impl-generics.md](contracts-impl-generics.md), [overloading.md](overloading.md), [memory-safety-and-context.md](memory-safety-and-context.md), [stdlib.md](stdlib.md)
 
@@ -282,6 +282,30 @@ The dot product and the search run about twice as fast, blending 1.3 times with 
 - **The VM stays with 16 bytes.** Its registers have 16 bytes, so its JIT computes both halves with SSE.
 - **Checks in loops:** the call that reports an error counted as a call inside the loop, so every wide value went to the stack and the dot product in `sicher` was slower with 32 bytes (1.46 µs) than with 16. With the rule on panics in section 6.3 it takes 0.57 µs. Loops with single numbers did not change: their values already fit into the registers that survive a call.
 - **Cost:** the Ersteller needs about 1 ms more of 1060 ms for `t/stdlib/wieland_raster.sss`; the total time shows no clear difference.
+
+### 7.5 AVX2 in the standard library (`sss-c8qo`)
+
+**Natively with `--modus schnell` (2026-12-26, best of 9, stage 3 against now, same results):**
+
+| Work | 16 bytes, stage 3 | Now |
+|---|---|---|
+| `Text/Finde`, 4096 bytes | 732 ns | 262 ns |
+| `Text/Finde`, 300 bytes | 99 ns | 65 ns |
+| `Text/Finde`, 4 bytes | 12 ns | 19 ns |
+| Blend a row with one colour, premultiplied, 4096 pixels | 3114 ns | 579 ns |
+| The same, 100 pixels | 124 ns | 81 ns |
+| Blend a row with many colours, premultiplied, 4096 pixels (still 16 bytes) | 2619 ns | 1608 ns |
+| 200 rectangles of 400 × 200 with `Zeichner2D` | 22.1 ms | 12.2 ms |
+| 200 rectangles of 60 × 20, circles, text | | within 4 % |
+
+- **Even and odd bytes apart:** blending no longer widens and narrows. `RasterÜber` keeps the even and the odd bytes in two bundles, so no byte leaves its lane. This alone makes 16 bytes 1.6 times as fast, and the 32-byte version needs no extra instruction.
+- **Hand over instead of repeat:** the marked routine (`TextFindeBreit`, `RasterSchichtBreit`) does whole groups and returns how far it came; the 16-byte loop finishes. `Finde` changes over only after 64 places without a hit, because most hits are near the start.
+- **Left at 16 bytes, because it does not pay:**
+  - Searching a line end (`TextBytestelle`): faster only for lines of about 300 bytes and more, slower for ordinary ones.
+  - Blending groups of 16 colours (`RasterMischeZeile`): a few nanoseconds per group, next to the much slower sampling of the texture.
+  - PNG filter »Up«: twice as fast, but only 0.2 % of the time for a whole picture.
+  - JPEG colour conversion: a direct translation to 32 bytes was 1.5 times *slower*, and the step is only about 3 % of the time for a whole picture.
+- **Tests without AVX2:** `Prozessor/Kann` is always `unwahr` in `#!`. `t/stdlib/bündel_nutzung.sss` therefore computes some results there with 16 bytes and compares them at run time with 32.
 
 ---
 

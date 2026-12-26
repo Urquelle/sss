@@ -24,6 +24,9 @@ Das Format orientiert sich an [Keep a Changelog](https://keepachangelog.com/de/1
   - **Bilder:** Die Farbumrechnung bei JPEG ist 6-mal so schnell, der Filter »Up« bei PNG 35-mal.
   - **Zeichnen ohne Grafikkarte:** Halbdurchsichtige Flächen gehen 3-mal so schnell. Schrift wird rund 8 % langsamer, weil ihre Zeichen nur wenige Pixel breit sind.
   - **`Mat4`:** `Mal` ist 3-mal so schnell.
+- **Suchen und Mischen mit AVX2 (`sss-c8qo`):** Kann der Prozessor AVX2, rechnen `Text/Finde` und das Zeichnen ohne Grafikkarte von selbst mit 32 Byte. Die Ergebnisse bleiben dieselben. Nativ gemessen mit `--modus schnell` gegen die Fassung mit 16 Byte. Beispiel `d/beispiel_buendel_mischen.sss`.
+  - **Text:** `Finde` sucht in Texten ab etwa 1000 Byte rund doppelt so schnell. In Texten bis 100 Byte dauert eine Suche je nach Länge bis zu 30 ns weniger oder 7 ns mehr.
+  - **Zeichnen:** Halbdurchsichtige Zeilen in einer Farbe gehen ab 300 Pixeln 2,6- bis 6-mal so schnell, große Rechtecke als Ganzes 1,8-mal. Zeilen mit vielen Farben gewinnen auch ohne AVX2, rund 1,6-mal. Kleine Rechtecke, Kreise und Schrift bleiben gleich schnell.
 - **Höchstens 16 Ergebnisse je Routine werden jetzt gemeldet (`sss-6unh.4`):** Weitere kamen bisher ohne Meldung als 0 an. Ein Bündel zu 32 Byte zählt doppelt.
 - **Fotos stehen richtig herum (`sss-dh7m`):** `Bild/Laden` und `Bild/LeseBytes` wenden die Drehung aus Exif an; hochkant aufgenommene Handyfotos lagen bisher auf der Seite. Breite und Höhe sind dann die des gedrehten Bilds. `Bild/LeseJpeg` liefert die Pixel weiter ungedreht.
 

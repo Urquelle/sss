@@ -1,0 +1,63 @@
+## Beispielprogramm: eine Farbe über viele Pixel mischen, mit 32 Byte und AVX2, wo es geht (std/bündel.sss)
+## Zwei Kniffe, mit denen auch die Standardbibliothek rechnet (std/grafik/software.sss, `Text/Finde`):
+##  - Gerade und ungerade Bytes in eigenen Bündeln statt `ErweitereUnten` und `Verenge`: Jedes Byte bleibt in seiner
+##    Bahn, und 32 Byte brauchen nicht mehr Befehle als 16.
+##  - Die breite Routine macht nur volle Gruppen und sagt, wie weit sie kam. Den Rest erledigt der schmale Weg, der
+##    ohne AVX2 ohnehin alles macht. So steht das Ende nur einmal da.
+##     e/sss d/beispiel_buendel_mischen.sss
+##     e/sss --backend x64 --modus schnell -o e/mischen.exe d/beispiel_buendel_mischen.sss
+
+#import "std/bündel.sss".
+
+## Je Byte `(alt * rest + 127) : 255`, für jede Breite. `N` und `M` ergeben sich aus dem Aufruf.
+Verblasst || (alt | Bündel[N8; ?N]; rest | Bündel[N16; ?M]) -> Bündel[N8; N]
+{
+    beide | Bündel[N16; M] = Bündel[N16; M]/Umgedeutet(alt).
+    gerade | Bündel[N16; M] = beide/Und(Bündel[N16; M]/Alle(255)) *% rest +% 128.
+    ungerade | Bündel[N16; M] = (beide |> 8) *% rest +% 128.
+    ## Geteilt durch 255, gerundet. Bei den ungeraden steht das Ergebnis schon an seinem Platz, dem oberen Byte
+    gerade = (gerade +% (gerade |> 8)) |> 8.
+    ungerade = (ungerade +% (ungerade |> 8))/Und(Bündel[N16; M]/Alle(65280)).
+    ergo Bündel[N8; N]/Umgedeutet(gerade/Oder(ungerade)).
+}
+
+## Volle Gruppen zu 32 Byte; liefert, wie viele Bytes fertig sind
+MischeBreit || (ziel | []N8; farbe | N8x16; rest | N16) -> N64 #prozessor /Avx2
+{
+    auf | N8x32 = N8x32/Zusammen(farbe; farbe).
+    i | N64 = 0.
+    solange i + 32 <= ziel/länge
+    {
+        auf/AddiereGesättigt(Verblasst(N8x32/Lade(ziel; i); N16x16/Alle(rest)))/Speichere(ziel; i).
+        i += 32.
+    }
+    ergo i.
+}
+
+## `farbe` sind viermal dieselben vier Bytes Rot, Grün, Blau und Alpha, Rot bis Blau schon mit Alpha malgenommen
+Mische || (ziel | []N8; farbe | N8x16)
+{
+    rest | N16 = 255 - N16(farbe[3]).
+    i | N64 = 0.
+    wenn ziel/länge >= 64 ∧ Prozessor/Kann(/Avx2) { i = MischeBreit(ziel; farbe; rest). }
+    solange i < ziel/länge
+    {
+        ## Am Ende können es weniger als 16 Byte sein
+        neu | N8x16 = farbe/AddiereGesättigt(Verblasst(N8x16/LadeTeil(ziel; i); N16x8/Alle(rest))).
+        neu/SpeichereTeil(ziel; i; ziel/länge - i).
+        i += 16.
+    }
+}
+
+Ausführen || () -> G32
+{
+    ## 25 weiße Pixel, darüber halb durchsichtiges Rot
+    zeile | [100]N8 = {}.
+    für i | 0..100 { zeile[i] = 255. }
+    rot | N8x16 = { 128; 0; 0; 128; 128; 0; 0; 128; 128; 0; 0; 128; 128; 0; 0; 128 }.
+    Mische(zeile; rot).
+
+    #ausgabe N8x16/Lade(zeile).            ## { 255; 127; 127; 255; … }
+    #ausgabe N8x16/Lade(zeile; 84).        ## der Rest am Ende ist genauso gemischt
+    ergo 0.
+}

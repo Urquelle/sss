@@ -86,6 +86,46 @@ TextBytestelle || (bytes | []N8; byte | N8; ab | N64) -> N64
     ergo i.
 }
 
+## Ab dieser Stelle sucht `Finde` mit 32 Byte weiter, wenn der Prozessor es kann
+TEXT_BREIT_AB | N64 = 64.
+
+## Womit `Finde` vergleicht: Ein Byte `b` passt, wenn `b | dazu == byte`. Bei Buchstaben ohne Unterschied von Groß und
+## Klein ist `dazu` das Bit, das beide trennt.
+TextSuchbyte || (b | N8; vergleich | Textvergleich) -> (byte | N8; dazu | N8)
+{
+    wenn vergleich == /GroßKleinschreibungIgnorieren ∧ KleinByte(b) != GroßByte(b) { ergo KleinByte(b); 32. }
+    ergo b; 0.
+}
+
+## Sucht wie `Text/Finde` ab `ab`, immer 32 Stellen auf einmal. Liefert die Fundstelle oder die erste Stelle, die noch
+## nicht geprüft ist; was es ist, prüft der Aufrufer dort selbst.
+TextFindeBreit || (t | Text; teil | Text; vergleich | Textvergleich; ab | N64) -> N64 #prozessor /Avx2
+{
+    bytes | []N8 = { /daten = t/daten; /länge = t/länge }.
+    stellen | N64 = t/länge - teil/länge + 1.
+    hinten | N64 = teil/länge - 1.
+    erstes; erstes_dazu |= TextSuchbyte(teil/daten[0]; vergleich).
+    letztes; letztes_dazu |= TextSuchbyte(teil/daten[hinten]; vergleich).
+    vorn_dazu | N8x32 = N8x32/Alle(erstes_dazu).
+    hinten_dazu | N8x32 = N8x32/Alle(letztes_dazu).
+    i | N64 = ab.
+    solange i + 32 <= stellen
+    {
+        v | N8x32 = N8x32/Lade(bytes; i)/Oder(vorn_dazu).
+        h | N8x32 = N8x32/Lade(bytes; i + hinten)/Oder(hinten_dazu).
+        treffer | N64 = (v == erstes ∧ h == letztes)/Erste().
+        wenn treffer == 32
+        {
+            i += 32.
+            weiter.
+        }
+        i += treffer.
+        wenn TextPasst(t; i; teil; vergleich) { ergo i. }
+        i += 1.
+    }
+    ergo i.
+}
+
 IstLeerraum || (byte | N8) -> Bool
 {
     ergo byte == 32 ∨ byte == 9 ∨ byte == 10 ∨ byte == 13.
@@ -175,21 +215,28 @@ impl Text
         stellen | N64 = ego/länge - teil/länge + 1.
         ## Genau verglichen wird nur, wo das erste und das letzte Byte stimmen; das zeigen 16 Stellen auf einmal
         hinten | N64 = teil/länge - 1.
-        erstes, erstes_groß | N8 = teil/daten[0].
-        letztes, letztes_groß | N8 = teil/daten[hinten].
-        wenn vergleich == /GroßKleinschreibungIgnorieren
-        {
-            erstes = KleinByte(erstes).
-            erstes_groß = GroßByte(erstes).
-            letztes = KleinByte(letztes).
-            letztes_groß = GroßByte(letztes).
-        }
+        erstes; erstes_dazu |= TextSuchbyte(teil/daten[0]; vergleich).
+        letztes; letztes_dazu |= TextSuchbyte(teil/daten[hinten]; vergleich).
+        vorn_dazu | N8x16 = N8x16/Alle(erstes_dazu).
+        hinten_dazu | N8x16 = N8x16/Alle(letztes_dazu).
+        ## Meist steht der Treffer weit vorn. Erst dahinter lohnt der Aufruf für 32 Stellen auf einmal.
+        breit_ab | N64 = N64/MAX.
+        wenn stellen >= TEXT_BREIT_AB * 2 { breit_ab = TEXT_BREIT_AB. }
         i | N64 = 0.
         solange i + 16 <= stellen
         {
-            v | N8x16 = N8x16/Lade(bytes; i).
-            h | N8x16 = N8x16/Lade(bytes; i + hinten).
-            treffer | N64 = ((v == erstes ∨ v == erstes_groß) ∧ (h == letztes ∨ h == letztes_groß))/Erste().
+            wenn i >= breit_ab
+            {
+                breit_ab = N64/MAX.
+                wenn Prozessor/Kann(/Avx2)
+                {
+                    i = TextFindeBreit(*ego; teil; vergleich; i).
+                    weiter.
+                }
+            }
+            v | N8x16 = N8x16/Lade(bytes; i)/Oder(vorn_dazu).
+            h | N8x16 = N8x16/Lade(bytes; i + hinten)/Oder(hinten_dazu).
+            treffer | N64 = (v == erstes ∧ h == letztes)/Erste().
             wenn treffer == 16
             {
                 i += 16.
@@ -199,9 +246,10 @@ impl Text
             wenn TextPasst(*ego; i; teil; vergleich) { ergo /Etwas(i). }
             i += 1.
         }
+        erstes_groß | N8 = erstes - erstes_dazu.
         solange i < stellen
         {
-            wenn TextPasst(*ego; i; teil; vergleich) { ergo /Etwas(i). }
+            wenn (bytes[i] == erstes ∨ bytes[i] == erstes_groß) ∧ TextPasst(*ego; i; teil; vergleich) { ergo /Etwas(i). }
             i += 1.
         }
         ergo /Nichts.

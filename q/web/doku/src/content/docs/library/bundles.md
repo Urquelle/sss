@@ -189,6 +189,11 @@ Ausführen || ()
 
 - Mark the routine with the loop, not a small helper inside the loop: each call of a marked routine from an unmarked one costs time.
   Small unmarked helpers are fine; the compiler can build them into the marked routine.
+- Let the marked routine do whole groups only and return how far it came. The code for processors without AVX2 then finishes
+  the rest, so the end of the data is handled in one place. For short data the call costs more than it saves.
+- `ErweitereUnten`, `ErweitereOben`, `Verenge`, `VerzahneUnten` and `VerzahneOben` move lanes across the middle of the bundle, which costs extra
+  instructions with 32 bytes. To compute with bytes in 16 bits, keep the even and the odd bytes in two bundles instead:
+  `v/Und(N16x16/Alle(255))` and `v |> 8`. `d/beispiel_buendel_mischen.sss` blends pixels this way.
 - With `debug` and `sicher` a marked routine checks the processor itself and stops with a message if AVX2 is missing.
   With `schnell` it does not check, and the program ends with an illegal instruction.
 - In `#!` the answer of `Prozessor/Kann` is always `unwahr`, because nobody knows there on which processor the program will run.
