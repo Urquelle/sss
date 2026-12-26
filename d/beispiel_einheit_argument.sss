@@ -1,0 +1,40 @@
+## Beispielprogramm: Ein Aufruf ohne Ergebnis hat den Typ `Einheit` und darf überall als Wert stehen
+## Aufruf: e/sss d/beispiel_einheit_argument.sss
+##
+## Nützlich für generische Routinen: Sie nehmen jedes Ergebnis, auch keins.
+
+schritte | G32.
+
+Melde || (text | Text)
+{
+    schritte += 1.
+    #ausgabe text.
+}
+
+Rechne || (a, b | G32) -> G32
+{
+    schritte += 1.
+    ergo a * b.
+}
+
+## Zählt, was bis hierher lief, und reicht das Ergebnis weiter
+Protokoll || (ergebnis | ?T) -> T
+{
+    #ausgabe schritte.
+    ergo ergebnis.
+}
+
+Danach || (vorher | Einheit; zahl | G32) -> G32 { ergo zahl. }
+
+Ausführen || () -> G32
+{
+    Protokoll(Melde(»ohne Ergebnis«)).
+    #ausgabe Protokoll(Rechne(6; 7)).
+
+    ## Auch über einen Routinenwert
+    danach |= Danach.
+    #ausgabe danach(Melde(»erst melden«); 5).
+
+    annahme(schritte == 3).
+    ergo 0.
+}

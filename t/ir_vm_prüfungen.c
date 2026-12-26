@@ -452,6 +452,7 @@ ir_vm_prüfer_alle_prüfungen_ausführen(SPF_schöpfer_t* schöpfer, IR_VM_Prüf
     ir_vm_prüfer_ausführen(schöpfer, prüfer, bis_text("E2E #! rechnet nur nötige Anfangswerte aus"), ir_vm_prüfer_comptime_anfangswerte_prüfen, ausgabe);
     ir_vm_prüfer_ausführen(schöpfer, prüfer, bis_text("E2E #! ohne Ergebnis läuft nur beim Erstellen"), ir_vm_prüfer_comptime_ohne_ergebnis_prüfen, ausgabe);
     ir_vm_prüfer_ausführen(schöpfer, prüfer, bis_text("E2E #! mit Ergebnis in Modulen und Ausprägungen"), ir_vm_prüfer_comptime_module_prüfen, ausgabe);
+    ir_vm_prüfer_ausführen(schöpfer, prüfer, bis_text("E2E Aufruf ohne Ergebnis als Argument"), ir_vm_prüfer_einheit_als_argument_prüfen, ausgabe);
     ir_vm_prüfer_ausführen(schöpfer, prüfer, bis_text("E2E VM Laufzeit-Sicherheit (Div0 & Fuel)"), ir_vm_prüfer_laufzeit_sicherheit_prüfen, ausgabe);
     ir_vm_prüfer_ausführen(schöpfer, prüfer, bis_text("E2E REPL Sitzung, Befehle & Fehler-Reset"), ir_vm_prüfer_repl_sitzung_und_fehler_reset_prüfen, ausgabe);
     ir_vm_prüfer_ausführen(schöpfer, prüfer, bis_text("E2E REPL Zustand bleibt, Altes läuft nicht noch einmal"), ir_vm_prüfer_repl_zustand_prüfen, ausgabe);
@@ -1210,6 +1211,40 @@ ir_vm_prüfer_comptime_module_prüfen(SPF_schöpfer_t* schöpfer, IR_VM_Prüfer*
     QS_e2e_ergebnis_t falsch = qs_e2e_ausführen(schöpfer, "comptime_module.sss",
         "M || #import »e/qs_werte.sss«.\nAusführen || () { #ausgabe M/a. }\n", 0);
     TEST_ANNAHME(!falsch.kompilierung_ok, "Ein Fehler in einem #! des Moduls muss auffallen");
+    return prüfung_ergebnis_erfolg();
+}
+
+Prüfung_Ergebnis
+ir_vm_prüfer_einheit_als_argument_prüfen(SPF_schöpfer_t* schöpfer, IR_VM_Prüfer* prüfer)
+{
+    (void)prüfer;
+#define N "N || () { #ausgabe 0. }\n"
+    static const struct { const char* quelle; const char* ausgabe; } fälle[] = {
+        { N "A || (x | Einheit; y | G32) { #ausgabe y. }\nAusführen || () { A(N(); 1). A(A(N(); 2); 3). }\n", "0\n1\n0\n2\n3\n" },
+        { N "A || (x | Einheit) { #ausgabe 1. }\nAusführen || () { #ausgabe 100. A(#! N()). }\n", "0\n100\n1\n" },
+        // Generisch mit T = Einheit, auch als Rückgabe und in mehreren Rückgaben
+        { N "G || (x | ?T) -> T { ergo x. }\nZwei || (x | ?T) -> (T; G32) { ergo x; 9. }\n"
+          "Ausführen || () { G(G(N())). a; b |= Zwei(N()). #ausgabe b. }\n", "0\n0\n9\n" },
+        // Über einen Routinenwert und über `dyn`
+        { N "A || (x | Einheit; y | G32) -> G32 { ergo y. }\nAusführen || () { f |= A. #ausgabe f(N(); 7). }\n", "0\n7\n" },
+        { N "V || vertrag { M || (*ego; x | Einheit) -> G32. }\nP || schablone { a | G32. }\n"
+          "impl V für P { M || (*ego; x | Einheit) -> G32 { ergo ego/a. } }\n"
+          "Ausführen || () { p | P = { /a = 8 }. #ausgabe p/M(N()). d | *dyn V = &p. #ausgabe d/M(N()). }\n", "0\n8\n0\n8\n" },
+        // Als Empfänger
+        { N "impl Einheit { M || (*ego) -> G32 { ergo 7. } W || (ego) -> G32 { ergo 8. } }\n"
+          "Ausführen || () { #ausgabe N()/M(). #ausgabe N()/W(). }\n", "0\n7\n0\n8\n" },
+    };
+#undef N
+    for (size_t i = 0; i < sizeof(fälle) / sizeof(fälle[0]); ++i)
+    {
+        QS_e2e_ergebnis_t e = qs_e2e_ausführen(schöpfer, "einheit_argument.sss", fälle[i].quelle, 0);
+        TEST_ANNAHME(e.kompilierung_ok && e.vm_ergebnis.erfolgreich, (char*)fälle[i].quelle);
+        if (!bis_text_ist_gleich(e.ausgabe_text, bis_text((char*)fälle[i].ausgabe)))
+        {
+            fprintf(stderr, "\n  Fall %d: »%.*s«\n", (int)i, (int)e.ausgabe_text.größe, e.ausgabe_text.daten);
+            TEST_ANNAHME(false, (char*)fälle[i].quelle);
+        }
+    }
     return prüfung_ergebnis_erfolg();
 }
 

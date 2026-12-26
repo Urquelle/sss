@@ -1615,6 +1615,11 @@ static g32
 senker_ausdruck_mit_zieltyp_senken(SPF_senker_t* s, SYN_knoten_t* expr, SEM_datentyp_t* ziel_dt)
 {
     g32 w = senker_ausdruck_senken(s, expr);
+    // Ein Aufruf ohne Ergebnis liefert keinen Wert, ein Parameter `Einheit` belegt in der IR aber einen Platz
+    if (w == SPF_IR_WERT_UNGÜLTIG && ziel_dt != NULL && ziel_dt->art == SPF_DATENTYP_ART_EINHEIT)
+    {
+        return senker_konst_ganz(s, SPF_IR_TYP_G32, 0);
+    }
     // `*T` wird zu `Selbst/Beliebig` (k/introspection.md Abschnitt 5)
     if (expr != NULL && sem_datentyp_ist_beliebig(ziel_dt) &&
         expr->datentyp != NULL && expr->datentyp->art == SPF_DATENTYP_ART_ZEIGER)
@@ -4881,7 +4886,7 @@ senker_ausdruck_nach_art_senken(SPF_senker_t* s, SYN_knoten_t* knoten)
                         if (ew == SPF_IR_WERT_UNGÜLTIG)
                         {
                             // Nicht-L-Wert (z. B. Temporaerwert): in temporaeren Stack-Slot legen!
-                            g32 tmp_val = senker_ausdruck_senken(s, empf);
+                            g32 tmp_val = senker_ausdruck_mit_zieltyp_senken(s, empf, empf->datentyp);
                             if (senker_ist_aggregat(empf->datentyp))
                             {
                                 ew = tmp_val;
@@ -4905,7 +4910,7 @@ senker_ausdruck_nach_art_senken(SPF_senker_t* s, SYN_knoten_t* knoten)
                     }
                     else
                     {
-                        ew = senker_ausdruck_senken(s, empf);
+                        ew = senker_ausdruck_mit_zieltyp_senken(s, empf, empf->datentyp);
                     }
                     if (spf_ir_routine_parameter_anzahl(ziel_r) > 0)
                     {

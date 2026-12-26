@@ -1248,6 +1248,18 @@ spf_ir_routinen_prüfen(BIS_speicher_t* speicher, SPF_ir_modul_t* modul, n64 ab,
                         spf_ir_prüf_fehler(speicher, diagnostik, "IR-Verifier: Indirekter Aufruf-Argumentbereich ungültig");
                         ok = false;
                     }
+                    else
+                    {
+                        for (g32 k = 0; k < a->arg_anzahl; ++k)
+                        {
+                            g32 arg_id = bis_sf_wert(&r->aufruf_argumente, (n64)(a->arg_start + k));
+                            if (arg_id < 0 || arg_id >= wert_anzahl)
+                            {
+                                spf_ir_prüf_fehler(speicher, diagnostik, "IR-Verifier: Ungültige Argument-Wert-ID bei indirektem Aufruf");
+                                ok = false;
+                            }
+                        }
+                    }
                 }
                 else if (a->op == SPF_IR_OP_ROUTINE_ADRESSE || a->op == SPF_IR_OP_RÜCKRUF_ADRESSE)
                 {
