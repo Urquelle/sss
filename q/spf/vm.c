@@ -1,6 +1,7 @@
 #include "spf/vm.h"
 #include "spf/vm_fremd.h"
 #include "spf/x64_kodierer.h"
+#include "spf/x64_vektor.h"
 #include "rt/sss_128.h"
 #include "bis/bs.h"
 

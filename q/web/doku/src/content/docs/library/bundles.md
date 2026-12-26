@@ -35,8 +35,10 @@ Ausführen || () -> G32
 
 The results are the same bit for bit in the VM, in `#!`, in the browser and in native programs.
 Native programs that use bundles need a processor with SSE4.2 (x86-64-v2, common since about 2009). They check
-this when they start and end with a message if it is missing. Speed matters only there: the VM computes
-lane by lane.
+this when they start and end with a message if it is missing.
+
+Bundles are fast in native programs and, on a processor with SSE4.2, in the [JIT](../../reference/modes-backends/#jit)
+of the VM. In the browser and in code that runs only a few times the VM computes lane by lane.
 
 ## Types
 

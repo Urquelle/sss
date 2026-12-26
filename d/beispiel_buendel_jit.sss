@@ -1,0 +1,91 @@
+## Beispielprogramm: Bündel im JIT der VM (std/bündel.sss, k/bündel.md 6.1)
+## Häufig ausgeführte Routinen übersetzt die VM in Maschinencode. Bündel liegen dort in Prozessorregistern, und eine
+## Rechnung über alle Bahnen ist ein Befehl (x86-64 mit SSE4.2).
+##     e/sss --zeit d/beispiel_buendel_jit.sss
+##     e/sss --zeit --ohne-jit d/beispiel_buendel_jit.sss
+##
+## Am Programm ändert sich nichts: Die Ergebnisse sind mit und ohne JIT dieselben, Bit für Bit.
+
+#import "std/bündel.sss".
+
+## x : 255, gerundet
+Durch255 || (x | N16x8) -> N16x8
+{
+    y | N16x8 = x +% 128.
+    ergo (y +% (y |> 8)) |> 8.
+}
+
+## Vier Pixel (RGBA, mit Alpha vormultipliziert) über vier andere
+Über || (oben | N8x16; unten | N8x16) -> N8x16
+{
+    rest | N8x16 = oben/Ordne({ 3; 3; 3; 3; 7; 7; 7; 7; 11; 11; 11; 11; 15; 15; 15; 15 })/Nicht().
+    a | N16x8 = unten/ErweitereUnten() *% rest/ErweitereUnten().
+    b | N16x8 = unten/ErweitereOben() *% rest/ErweitereOben().
+    ergo oben/AddiereGesättigt(N8x16/Verenge(Durch255(a); Durch255(b))).
+}
+
+Mische || (ziel | []N8; quelle | []N8)
+{
+    i | N64 = 0.
+    solange i + 16 <= ziel/länge
+    {
+        Über(N8x16/Lade(quelle; i); N8x16/Lade(ziel; i))/Speichere(ziel; i).
+        i += 16.
+    }
+}
+
+## Dasselbe mit einzelnen Zahlen
+MischeEinzeln || (ziel | []N8; quelle | []N8)
+{
+    für i | 0..ziel/länge
+    {
+        rest | N32 = 255 - N32(quelle[i : 4 * 4 + 3]).
+        produkt | N32 = N32(ziel[i]) * rest + 128.
+        summe | N32 = N32(quelle[i]) + ((produkt + (produkt |> 8)) |> 8).
+        wenn summe > 255 { summe = 255. }
+        ziel[i] = N8(summe).
+    }
+}
+
+Punkt || (a | []D32; b | []D32) -> D32
+{
+    summen | D32x4 = {}.
+    i | N64 = 0.
+    solange i + 4 <= a/länge
+    {
+        summen += D32x4/Lade(a; i) * D32x4/Lade(b; i).
+        i += 4.
+    }
+    ergo summen/Summe().
+}
+
+Ausführen || () -> G32
+{
+    quelle | [4096]N8 = {}.
+    ziel | [4096]N8 = {}.
+    für i | 0..4096
+    {
+        quelle[i] = N8(i % 120).
+        ziel[i] = N8(i * 7 % 256).
+    }
+    einzeln | [4096]N8 = ziel.
+
+    für runde | 0..50 { Mische(ziel[0..4096]; quelle[0..4096]). }
+    für runde | 0..50 { MischeEinzeln(einzeln[0..4096]; quelle[0..4096]). }
+    gleich | Bool = wahr.
+    für i | 0..4096 { wenn ziel[i] != einzeln[i] { gleich = unwahr. } }
+    #ausgabe gleich                        ## wahr
+    #ausgabe N8x16/Lade(ziel[0..4096])
+
+    a | [1024]D32 = {}.
+    b | [1024]D32 = {}.
+    für i | 0..1024
+    {
+        a[i] = D32(i % 7).
+        b[i] = D32(i % 5) * 0,5.
+    }
+    summe | D32 = 0.
+    für runde | 0..200 { summe = Punkt(a[0..1024]; b[0..1024]). }
+    #ausgabe summe
+    ergo 0.
+}

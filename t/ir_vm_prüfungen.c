@@ -4397,7 +4397,8 @@ ir_vm_prüfer_variante_ganzzahl_umwandlung_prüfen(SPF_schöpfer_t* schöpfer, I
 // Dasselbe Artefakt einmal nur interpretiert, einmal mit sofort übersetzten Routinen. Von den Ergebnissen gelten
 // danach nur die Zahlen: Der Speicher der Läufe ist wieder frei.
 static w32
-qs_jit_gleich(void* artefakt, n64 max_schritte, SPF_backend_ergebnis_t* ohne, SPF_backend_ergebnis_t* mit)
+qs_jit_gleich(
+    void* artefakt, n64 max_schritte, w32 ohne_sse42, SPF_backend_ergebnis_t* ohne, SPF_backend_ergebnis_t* mit)
 {
     BIS_speicher_t speicher = bis_speicher_arena(BIS_SPEICHER_MERKMAL_0);
     BIS_speicher_t* sp = &speicher;
@@ -4408,6 +4409,7 @@ qs_jit_gleich(void* artefakt, n64 max_schritte, SPF_backend_ergebnis_t* ohne, SP
         bis_sf_init(&puffer[i]);
         SPF_backend_optionen_t opt = {
             .max_schritte = max_schritte, .ausgabe_puffer = &puffer[i], .ohne_jit = i == 0, .jit_schwelle = 1,
+            .jit_ohne_sse42 = ohne_sse42,
         };
         *erg[i] = spf_vm_backend().Ausführen(sp, artefakt, bis_text("Ausführen"), opt);
     }
@@ -4619,7 +4621,7 @@ ir_vm_prüfer_jit_prüfen(SPF_schöpfer_t* schöpfer, IR_VM_Prüfer* prüfer)
             TEST_ANNAHME_IST_NICHT_NULL(artefakt, programme[i].name);
             SPF_backend_ergebnis_t ohne = {0};
             SPF_backend_ergebnis_t mit = {0};
-            TEST_ANNAHME(qs_jit_gleich(artefakt, 200000, &ohne, &mit), programme[i].name);
+            TEST_ANNAHME(qs_jit_gleich(artefakt, 200000, false, &ohne, &mit), programme[i].name);
             TEST_ANNAHME(ohne.jit_routinen == 0, "»ohne_jit« darf nichts übersetzen");
 #if defined(__x86_64__) || defined(_M_X64)
             TEST_ANNAHME(mit.jit_routinen > 0, "Der JIT hat nichts übersetzt");
@@ -4631,7 +4633,7 @@ ir_vm_prüfer_jit_prüfen(SPF_schöpfer_t* schöpfer, IR_VM_Prüfer* prüfer)
             n64 weite = gesamt / 40 + 1;
             for (n64 grenze = 1; grenze <= gesamt; grenze += grenze < 30 ? 1 : weite)
             {
-                TEST_ANNAHME(qs_jit_gleich(artefakt, grenze, &ohne, &mit), programme[i].name);
+                TEST_ANNAHME(qs_jit_gleich(artefakt, grenze, false, &ohne, &mit), programme[i].name);
             }
             bis_speicher_arena_zerstören(&eigener);
         }

@@ -1505,6 +1505,150 @@ stdlib_prüfer_bündel_prüfen(SPF_schöpfer_t* schöpfer, Stdlib_Prüfer* prüf
     return qs_stdlib_programm_prüfen("t/stdlib/bündel.sss");
 }
 
+// Interpreter gegen JIT mit Bündeln in Registern und gegen den JIT ohne SSE4.2. `stellen` > 0: zusätzlich an rund so
+// vielen Stellen nach der erlaubten Schrittzahl aufhören. `läuft` erhält, ob das Programm bis zum Ende kommt
+static Prüfung_Ergebnis
+qs_bündel_jit_vergleichen(
+    const char* name, BIS_text_t quelltext, SPF_sicherheits_modus_e modus, SPF_opt_stufe_e stufe, g32 stellen, w32* läuft)
+{
+    BIS_speicher_t sp = bis_speicher_arena(BIS_SPEICHER_MERKMAL_0);
+    SPF_ir_modul_t* modul = qs_x64_text_zu_ir(&sp, bis_bs(), bis_text((char*)name), quelltext, modus, stufe);
+    TEST_ANNAHME(modul != NULL, "IR fehlt");
+    void* art = spf_vm_backend().Übersetzen(&sp, modul, spf_diagnostik(&sp));
+    TEST_ANNAHME(art != NULL, "VM-Übersetzung");
+    SPF_backend_ergebnis_t ohne = {0};
+    SPF_backend_ergebnis_t mit = {0};
+    TEST_ANNAHME(qs_jit_gleich(art, 200000000ULL, true, &ohne, &mit), "JIT ohne SSE4.2 weicht ab");
+    TEST_ANNAHME(qs_jit_gleich(art, 200000000ULL, false, &ohne, &mit), "JIT weicht ab");
+#if defined(__x86_64__) || defined(_M_X64)
+    TEST_ANNAHME(mit.jit_routinen > 0, "Der JIT hat nichts übersetzt");
+#endif
+    *läuft = ohne.erfolgreich;
+    n64 gesamt = ohne.schritte_ausgeführt;
+    for (n64 grenze = 1; stellen > 0 && grenze <= gesamt; grenze += gesamt / (n64)stellen + 1)
+    {
+        TEST_ANNAHME(qs_jit_gleich(art, grenze, false, &ohne, &mit), "JIT weicht nach einem Abbruch ab");
+    }
+    bis_speicher_arena_zerstören(&sp);
+    return prüfung_ergebnis_erfolg();
+}
+
+Prüfung_Ergebnis
+stdlib_prüfer_bündel_jit_prüfen(SPF_schöpfer_t* schöpfer, Stdlib_Prüfer* prüfer)
+{
+    (void)schöpfer;
+    (void)prüfer;
+    BIS_speicher_t sp = bis_speicher_arena(BIS_SPEICHER_MERKMAL_0);
+    w32 läuft = false;
+    Prüfung_Ergebnis erg = qs_bündel_jit_vergleichen("t/stdlib/bündel.sss",
+        qs_stdlib_datei_lesen(&sp, "t/stdlib/bündel.sss"), SPF_SICHERHEIT_DEBUG, SPF_OPT_STUFE_O0, 0, &läuft);
+    TEST_ANNAHME(erg.erfolg && läuft, "bündel.sss, O0");
+    erg = qs_bündel_jit_vergleichen("t/stdlib/bündel.sss",
+        qs_stdlib_datei_lesen(&sp, "t/stdlib/bündel.sss"), SPF_SICHERHEIT_RELEASE_SCHNELL, SPF_OPT_STUFE_O2, 0, &läuft);
+    TEST_ANNAHME(erg.erfolg && läuft, "bündel.sss, schnell");
+
+    // Mehr Bündel als Register, im Kreis getauscht, über Aufrufe und einen Ausstieg (#ausgabe) hinweg
+    static const char* const enge =
+        "#import \"std/bündel.sss\".\n"
+        "Dreh || (a | D32x4; b | N8x16; k | N64) -> (D32x4; N8x16)\n"
+        "{\n"
+        "    wenn k == 0 { ergo a; b. }\n"
+        "    x; y |= Dreh(a/Ordne({ 1; 2; 3; 0 }) + D32(k); b +% N8(k); k - 1).\n"
+        "    ergo x - a * 0,25; y/Xoder(b).\n"
+        "}\n"
+        "Ausführen || () -> G32\n"
+        "{\n"
+        "    a | D32x4 = { 1; 2; 3; 4 }. b | D32x4 = { 5; 6; 7; 8 }. c | D32x4 = { -1; 0,5; 9; 2 }.\n"
+        "    d | N8x16 = N8x16/Alle(3). e | N8x16 = N8x16/Alle(250). f | N16x8 = N16x8/Alle(77).\n"
+        "    g | G64x2 = { -5; 6 }. h | D64x2 = { 0,1; 0,2 }. k | G32x4 = { 1; -2; 3; -4 }.\n"
+        "    l | G32x4 = { 9; 8; 7; 6 }. m | N64x2 = { 1; 2 }. n | G16x8 = G16x8/Alle(-3).\n"
+        "    o | G8x16 = G8x16/Alle(5). p | D32x4 = D32x4/Alle(0,125). q | N32x4 = { 1; 2; 3; 4 }. r | N32x4 = N32x4/Alle(40).\n"
+        "    s | D32 = 0. t | N64 = 0.\n"
+        "    für i | N64(0)..60\n"
+        "    {\n"
+        "        z |= a. a = b. b = c. c = z * 0,5 + p + D32(i % 5).\n"
+        "        y |= k. k = l -% y. l = y +% (l |> G32(i % 40)). g = g |> G64(i % 3). m = m <| N64(i % 7).\n"
+        "        d = d/AddiereGesättigt(e)/Ordne({ 15; 14; 13; 12; 11; 10; 9; 8; 7; 6; 5; 4; 3; 2; 1; 0 }) -% N8(i). f = f +% d/ErweitereOben().\n"
+        "        h = h * 1,5 - g[1] % 7. n = n *% 5. o = o/Max(-o). q = r +% q. r = (q > r)/Wähle(q; r).\n"
+        "        d[3] = N8(i). s += a[2] - p[i % 4]. t += (d < e)/Anzahl() + (n == n/Abs())/Erste().\n"
+        "        wenn i % 20 == 7 { #ausgabe c. #ausgabe k. }\n"
+        "        wenn i % 9 == 4 { c; e = Dreh(c; e; i % 6). }\n"
+        "    }\n"
+        "    #ausgabe a. #ausgabe b. #ausgabe c. #ausgabe d. #ausgabe e. #ausgabe f. #ausgabe g. #ausgabe h. #ausgabe k.\n"
+        "    #ausgabe l. #ausgabe m. #ausgabe n. #ausgabe o. #ausgabe p. #ausgabe q. #ausgabe r. #ausgabe s. #ausgabe t.\n"
+        "    ergo 0.\n"
+        "}\n";
+    static const SPF_sicherheits_modus_e modi[] = { SPF_SICHERHEIT_DEBUG, SPF_SICHERHEIT_RELEASE_SCHNELL };
+    for (g32 i = 0; i < 2; ++i)
+    {
+        erg = qs_bündel_jit_vergleichen(
+            "jit_bündel_enge.sss", bis_text((char*)enge), modi[i], SPF_OPT_STUFE_O2, 150, &läuft);
+        if (!erg.erfolg) return erg;
+        TEST_ANNAHME(läuft, "jit_bündel_enge.sss");
+    }
+    bis_speicher_arena_zerstören(&sp);
+    return prüfung_ergebnis_erfolg();
+}
+
+// Überlauf und Teilen durch 0 mitten in einer übersetzten Schleife: Meldung, Schrittzahl und Stand wie interpretiert
+Prüfung_Ergebnis
+stdlib_prüfer_bündel_jit_fallen_prüfen(SPF_schöpfer_t* schöpfer, Stdlib_Prüfer* prüfer)
+{
+    (void)schöpfer;
+    (void)prüfer;
+    static const struct { const char* typ; g32 bahnen; w32 mal; w32 dezimal; } arten[] = {
+        { "G8", 16, false, false }, { "N8", 16, false, false }, { "G16", 8, true, false }, { "N16", 8, true, false },
+        { "G32", 4, true, false },  { "N32", 4, true, false },  { "G64", 2, false, false }, { "N64", 2, false, false },
+        { "D32", 4, false, true },  { "D64", 2, false, true },
+    };
+    // Bahn 1 scheitert zuerst. `w` wächst mit, sonst dauert es bei breiten Zahlen zu lange
+    static const char* const plus = "v += w. v[1] += 1. w = w +% w.";
+    static const char* const minus = "u -= w. u[1] -= 1. v = v/Max(u). w = w +% w.";
+    static const char* const mal = "v = v * w. v[1] += 1.";
+    static const char* const durch = "u -= w. v = v : u.";
+    for (n64 i = 0; i < sizeof(arten) / sizeof(arten[0]); ++i)
+    {
+        const char* rechnungen[] = {
+            arten[i].dezimal ? durch : plus, arten[i].dezimal ? NULL : minus, arten[i].mal ? mal : NULL };
+        for (g32 k = 0; k < 3; ++k)
+        {
+            if (rechnungen[k] == NULL)
+            {
+                continue;
+            }
+            char quelle[1024] = {0};
+            const char* t = arten[i].typ;
+            char u[16] = "20";
+            if (!arten[i].dezimal) snprintf(u, sizeof(u), "%s/MIN + 100", t);
+            snprintf(quelle, sizeof(quelle),
+                "#import \"std/bündel.sss\".\n"
+                "Ausführen || () -> G32\n"
+                "{\n"
+                "    v | %sx%d = %sx%d/Alle(1). u | %sx%d = %sx%d/Alle(%s). w | %sx%d = %sx%d/Alle(2).\n"
+                "    für i | 0..200 { %s }\n"
+                "    #ausgabe v. #ausgabe u. #ausgabe w.\n"
+                "    ergo 0.\n"
+                "}\n",
+                t, arten[i].bahnen, t, arten[i].bahnen, t, arten[i].bahnen, t, arten[i].bahnen,
+                u, t, arten[i].bahnen, t, arten[i].bahnen, rechnungen[k]);
+            w32 läuft = false;
+            Prüfung_Ergebnis erg = qs_bündel_jit_vergleichen(
+                "jit_bündel_falle.sss", bis_text(quelle), SPF_SICHERHEIT_DEBUG, SPF_OPT_STUFE_O2, 12, &läuft);
+            if (!erg.erfolg || läuft)
+            {
+                fprintf(stderr, "%s", quelle);
+            }
+            if (!erg.erfolg) return erg;
+            TEST_ANNAHME(!läuft, "Die Rechnung muss scheitern");
+            erg = qs_bündel_jit_vergleichen(
+                "jit_bündel_falle.sss", bis_text(quelle), SPF_SICHERHEIT_RELEASE_SCHNELL, SPF_OPT_STUFE_O2, 0, &läuft);
+            if (!erg.erfolg) return erg;
+            TEST_ANNAHME(läuft != arten[i].dezimal, "Nur Teilen durch 0 scheitert auch ohne Prüfungen");
+        }
+    }
+    return prüfung_ergebnis_erfolg();
+}
+
 // Jedes Modul unter d/std/wieland verspricht im Kopf, dass man es allein laden kann (sss-nlc.39). Mit `std/wieland.sss`
 // fällt eine fehlende `#lade`-Zeile nicht auf, weil ein anderes Modul sie mitbringt.
 enum { QS_WIELAND_MODULE_MAX = 256, QS_WIELAND_MODULE_TEILE = 4 };
@@ -1861,6 +2005,8 @@ stdlib_prüfer_alle_prüfungen_ausführen(SPF_schöpfer_t* schöpfer, Stdlib_Pr�
     stdlib_prüfer_mit_anspruch_ausführen(schöpfer, prüfer, bis_text("std/wieland: Schlüsselwerte, Anfrageleiste, Schnittstellen, Funktionsschalter"), stdlib_prüfer_wieland_anfragen_prüfen, ausgabe, QS_ANSPRUCH_GROẞ);
     stdlib_prüfer_mit_anspruch_ausführen(schöpfer, prüfer, bis_text("std/wieland: Zeitplanwähler, Tastenbelegung, Verfügbarkeit, Zeithistogramm"), stdlib_prüfer_wieland_betrieb_prüfen, ausgabe, QS_ANSPRUCH_GROẞ);
     stdlib_prüfer_prüfung_ausführen(schöpfer, prüfer, bis_text("std/bündel: jede Rechnung jeder Bahnart gegen einzelne Zahlen"), stdlib_prüfer_bündel_prüfen, ausgabe);
+    stdlib_prüfer_prüfung_ausführen(schöpfer, prüfer, bis_text("std/bündel: JIT wie interpretiert, mit und ohne SSE4.2"), stdlib_prüfer_bündel_jit_prüfen, ausgabe);
+    stdlib_prüfer_prüfung_ausführen(schöpfer, prüfer, bis_text("std/bündel: Fallen im JIT"), stdlib_prüfer_bündel_jit_fallen_prüfen, ausgabe);
     stdlib_prüfer_mit_anspruch_ausführen(schöpfer, prüfer, bis_text("std/wieland: Assistent, Ergebniskarte, Auswahlleiste, Verhältnisregler"), stdlib_prüfer_wieland_assistent_prüfen, ausgabe, QS_ANSPRUCH_GROẞ);
     stdlib_prüfer_mit_anspruch_ausführen(schöpfer, prüfer, bis_text("std/wieland: Speicherlecks von Befunden, Schnittstellen und Assistent"), stdlib_prüfer_wieland_lecks_befunde_prüfen, ausgabe, QS_ANSPRUCH_GROẞ);
     stdlib_prüfer_mit_anspruch_ausführen(schöpfer, prüfer, bis_text("std/wieland: Speicherlecks von Zeitplan, Tasten, Verfügbarkeit und Histogramm"), stdlib_prüfer_wieland_lecks_betrieb_prüfen, ausgabe, QS_ANSPRUCH_GROẞ);

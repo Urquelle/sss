@@ -547,6 +547,26 @@ x64_prüfer_kodierer_und_marken_prüfen(SPF_schöpfer_t* schöpfer, X64_Prüfer*
         TEST_ANNAHME_GL_G32(erwartet[i], bis_sf_wert(&kod->bytes, i), "Bytes der JIT-Befehle");
     }
 
+    // 5. Festdaten hinter dem Code: Der Abstand zählt ab dem Ende des Befehls, auch hinter einem Direktwert
+    kod = spf_x64_kodierer_erstellen(&sp);
+    spf_x64_kodierer_init(&sp, kod);
+    g32 fest = spf_x64_kod_marke_neu(kod);
+    spf_x64_vek_marke(kod, SPF_X64_VEK_PXOR, SPF_X64_XMM9, fest, -1);     // pxor xmm9, [rip + 23]
+    spf_x64_vek_marke(kod, SPF_X64_VEK_PSHUFD, SPF_X64_XMM1, fest, 0x1B); // pshufd xmm1, [rip + 14], 27
+    spf_x64_kod_festdaten(kod, 0x0807060504030201ULL, 0x1817161514131211ULL, fest);
+    TEST_ANNAHME(spf_x64_kod_marken_auflösen(kod), "Marke der Festdaten");
+    static const n8 mit_festdaten[] = {
+        0x66, 0x44, 0x0F, 0xEF, 0x0D, 0x17, 0x00, 0x00, 0x00,
+        0x66, 0x0F, 0x70, 0x0D, 0x0E, 0x00, 0x00, 0x00, 0x1B,
+        0xCC, 0xCC, 0xCC, 0xCC, 0xCC, 0xCC, 0xCC, 0xCC, 0xCC, 0xCC, 0xCC, 0xCC, 0xCC, 0xCC,
+        0x01, 0x02, 0x03, 0x04, 0x05, 0x06, 0x07, 0x08, 0x11, 0x12, 0x13, 0x14, 0x15, 0x16, 0x17, 0x18,
+    };
+    TEST_ANNAHME_GL_G32((g32)sizeof(mit_festdaten), (g32)spf_x64_kod_position(kod), "Länge mit Festdaten");
+    for (n64 i = 0; i < sizeof(mit_festdaten); ++i)
+    {
+        TEST_ANNAHME_GL_G32(mit_festdaten[i], bis_sf_wert(&kod->bytes, i), "Bytes mit Festdaten");
+    }
+
     bis_speicher_arena_zerstören(&sp);
     return prüfung_ergebnis_erfolg();
 }

@@ -1,6 +1,6 @@
 # Concept: Bundles (`Bündel`, SIMD)
 
-**Status:** Stage 1 implemented (`sss-6unh.1`, 2026-12-25); stages 2 to 4 designed  
+**Status:** Stages 1 (`sss-6unh.1`, 2026-12-25) and 2 (`sss-6unh.2`, 2026-12-26) implemented; stages 3 and 4 designed  
 **Related Issues:** `sss-520` (concept), `sss-6unh` (implementation, one issue per stage)  
 **Builds on:** [contracts-impl-generics.md](contracts-impl-generics.md), [overloading.md](overloading.md), [memory-safety-and-context.md](memory-safety-and-context.md), [stdlib.md](stdlib.md)
 
@@ -169,7 +169,12 @@ The VM decides what is right; native code must match it bit for bit, as for all 
 
 `SPF_vm_wert_t` is 16 bytes, so a bundle fits one VM register and nothing about frames changes. Each operation is a loop over the lanes in C. One step then handles up to 16 lanes, which also speeds up `#!` and the playground; nothing special is needed for WebAssembly.
 
-The JIT leaves to the interpreter what it does not know. In a hot loop that is slow, so it learns bundles in stage 2: `XMM2` to `XMM15` with full-width moves. It asks the processor first and keeps interpreting without SSE4.2.
+The JIT keeps bundles in `XMM2` to `XMM15` with full-width moves. The instructions for each operation are chosen in `x64_vektor.c`, which the native backend uses too, so both compute the same bits. What differs from native code:
+
+- **Processor:** the JIT asks for SSE4.2 when it starts. Without it bundles stay in their VM register, and each operation is a call to the C loop of the interpreter.
+- **Traps:** an overflow or a division by zero leaves the machine code before the result is stored. The interpreter repeats the operation and reports the error, as for single numbers.
+- **Constants** stand behind the code of the routine and are read relative to `RIP`.
+- **Memory operands:** VM registers are aligned to 16 bytes, so packed instructions may read them directly.
 
 ### 6.2 Native x86-64
 
@@ -202,7 +207,7 @@ wenn Prozessor/Kann(/V3) { MischeZeileBreit(ziel; quelle). } sonst { MischeZeile
 ## 7. Stages
 
 1. **Type, VM, native x86-64.** 16-byte bundles and masks, all of section 3, IR, interpreter, SSE4.2 backend, `std/bündel.sss`, documentation and an example.
-2. **JIT** for bundles.
+2. **JIT** for bundles: in registers instead of calls to C.
 3. **Standard library:** blending in `std/grafik/software.sss`, colour conversion in JPEG, the »Up« filter in PNG, searching bytes in `std/text.sss`; shader mapping, then `Mat4`.
 4. **AVX2:** 32-byte bundles, splitting, marker, run-time question.
 
@@ -221,6 +226,18 @@ wenn Prozessor/Kann(/V3) { MischeZeileBreit(ziel; quelle). } sonst { MischeZeile
 | Find a byte | 1.3 ms | 0.99 ms | 1.34 ms |
 
 `Sicher` misses the third limit by about 3 %: `Lade` checks its bounds and reads the view again in every pass, as any index does. Same bits: `t/stdlib/bündel.sss` compares every operation with single numbers, and random programs agreed in all variants (700 on Windows, 150 on Linux, 150 in WebAssembly). The speed of the Ersteller showed no clear difference in any phase.
+
+### 7.2 Result of stage 2
+
+**In the VM with `--modus schnell` (2026-12-26, best of 5, time for one pass):**
+
+| Loop | Stage 1 | Stage 2 | Single numbers |
+|---|---|---|---|
+| Blend RGBA8, 16 KiB | 2244 µs | 2.4 µs | 50 µs |
+| Dot product `D32`, 4096 numbers | 54 µs | 1.1 µs | 7.9 µs |
+| Find a byte, 16 KiB | 339 µs | 1.0 µs | 17.6 µs |
+
+In `Sicher` the three loops take 3.7, 2.2 and 1.7 µs, in `Debug` 28.8, 2.7 and 1.6 µs. The native code of `t/stdlib/bündel.sss` and `d/beispiel_buendel.sss` did not change by a single byte. Interpreter and JIT, with and without SSE4.2, agree on results, errors and step counts, also when a run is cut off in the middle; about 2900 random programs found no difference. The speed of the Ersteller showed no clear difference in any phase.
 
 ---
 

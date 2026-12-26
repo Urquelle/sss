@@ -198,7 +198,7 @@ spf_x64_kod_marken_auflösen(SPF_x64_kodierer_t* kod)
             *bis_sf_element(&kod->bytes, (n64)f.patch_versatz) = (n8)(g8)rel8;
             continue;
         }
-        g32 rel = ziel - (g32)(f.patch_versatz + 4);
+        g32 rel = ziel - (g32)(f.patch_versatz + 4 + f.dahinter);
         n32 u = (n32)rel;
         *bis_sf_element(&kod->bytes, (n64)f.patch_versatz + 0) = (n8)(u & 0xFFU);
         *bis_sf_element(&kod->bytes, (n64)f.patch_versatz + 1) = (n8)((u >> 8) & 0xFFU);
@@ -1764,4 +1764,33 @@ spf_x64_vek_rip_relok(SPF_x64_kodierer_t* kod, SPF_x64_vek_e op, g32 reg, BIS_te
     x64_u32(kod, 0);
     bis_sf_hinzufügen(kod->speicher, &kod->reloks, rel);
     x64_vek_ende(kod, imm);
+}
+
+void
+spf_x64_vek_marke(SPF_x64_kodierer_t* kod, SPF_x64_vek_e op, g32 reg, g32 marke_id, g32 imm)
+{
+    x64_vek_kopf(kod, op, reg, 0);
+    x64_u8(kod, (n8)(((reg & 7) << 3) | 5));
+    SPF_x64_marke_fixup_t fix = {
+        .patch_versatz = spf_x64_kod_position(kod),
+        .marke_id = marke_id,
+        .dahinter = imm >= 0 ? 1 : 0,
+    };
+    x64_u32(kod, 0);
+    bis_sf_hinzufügen(kod->speicher, &kod->marken_fixups, fix);
+    x64_vek_ende(kod, imm);
+}
+
+void
+spf_x64_kod_festdaten(SPF_x64_kodierer_t* kod, n64 unten, n64 oben, g32 marke_id)
+{
+    while (spf_x64_kod_position(kod) % 16 != 0)
+    {
+        x64_u8(kod, 0xCC);
+    }
+    spf_x64_kod_marke_setzen(kod, marke_id);
+    for (g32 i = 0; i < 4; ++i)
+    {
+        x64_u32(kod, (n32)((i < 2 ? unten : oben) >> (32 * (i % 2))));
+    }
 }

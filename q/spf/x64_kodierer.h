@@ -102,6 +102,7 @@ struct SPF_x64_marke_fixup_t
     n32 patch_versatz;
     g32 marke_id;
     w32 kurz; // nur ein Byte Abstand
+    n8 dahinter; // Bytes des Befehls hinter dem Abstand
 };
 
 // Ab dieser Stelle im langen Code (hinter einem verkürzten Sprung oder am Kopf einer ausgerichteten Schleife)
@@ -307,7 +308,6 @@ typedef enum SPF_x64_sse_e
     SPF_X64_SSE_SUBSS   = 0xF35C,
     SPF_X64_SSE_DIVSS   = 0xF35E,
     SPF_X64_SSE_UCOMISS = 0x002E,
-    SPF_X64_SSE_MOVUPS  = 0x0010, // lädt 16 Byte, egal wie ausgerichtet
 } SPF_x64_sse_e;
 void spf_x64_sse_xx(SPF_x64_kodierer_t* kod, SPF_x64_sse_e op, SPF_x64_xmm_e a, SPF_x64_xmm_e b);
 void spf_x64_sse_xm(SPF_x64_kodierer_t* kod, SPF_x64_sse_e op, SPF_x64_xmm_e a, SPF_x64_reg_e basis, g32 disp);
@@ -318,6 +318,7 @@ void spf_x64_sse_x_rip_relok(SPF_x64_kodierer_t* kod, SPF_x64_sse_e op, SPF_x64_
 #define SPF_X64_VEK_BREIT 0x01000000U
 typedef enum SPF_x64_vek_e
 {
+    SPF_X64_VEK_MOVUPS     = 0x000010, // lädt, egal wie ausgerichtet
     SPF_X64_VEK_ADDPS      = 0x000058,
     SPF_X64_VEK_MULPS      = 0x000059,
     SPF_X64_VEK_SUBPS      = 0x00005C,
@@ -458,6 +459,10 @@ void spf_x64_vek_rr(SPF_x64_kodierer_t* kod, SPF_x64_vek_e op, g32 reg, g32 rm, 
 void spf_x64_vek_rm(SPF_x64_kodierer_t* kod, SPF_x64_vek_e op, g32 reg, SPF_x64_reg_e basis, g32 disp, g32 imm);
 void spf_x64_vek_rip_relok(
     SPF_x64_kodierer_t* kod, SPF_x64_vek_e op, g32 reg, BIS_text_t symbol, g64 addend, g32 imm);
+// Operand sind die 16 Byte an einer Marke derselben Routine
+void spf_x64_vek_marke(SPF_x64_kodierer_t* kod, SPF_x64_vek_e op, g32 reg, g32 marke_id, g32 imm);
+// Füllt mit INT3 auf eine durch 16 teilbare Stelle auf und legt dort 16 Byte ab
+void spf_x64_kod_festdaten(SPF_x64_kodierer_t* kod, n64 unten, n64 oben, g32 marke_id);
 
 // Kontrollfluss & Aufrufe
 void spf_x64_jmp_marke(SPF_x64_kodierer_t* kod, g32 marke_id);

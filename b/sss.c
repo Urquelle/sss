@@ -35,6 +35,7 @@
 #include "spf/senker.c"
 #include "spf/vm.c"
 #include "spf/x64_kodierer.c"
+#include "spf/x64_vektor.c"
 #if defined(__wasm__)
 #include "spf/vm_fremd_web.c"
 #else

@@ -119,6 +119,7 @@ struct SPF_backend_optionen_t
     w32 ohne_jit;
     w32 datenrennen; // in einem Lauf mit Fäden Datenrennen suchen und nach `warnung_ausgabe` melden; viel langsamer
     g32 jit_schwelle; // so oft wird eine Routine betreten, bevor sie übersetzt wird; 0: Standard
+    w32 jit_ohne_sse42; // der JIT rechnet Bündel über C-Aufrufe wie auf einem Prozessor ohne SSE4.2 (für Prüfungen)
     struct SPF_vm_jit_t* jit; // setzt die VM selbst
     // NULL (Standard): niemand sieht zu. Sonst interpretiert die VM alles
     SPF_vm_inspektion_t* inspektion;

@@ -1,5 +1,6 @@
 #include "spf/x64.h"
 #include "spf/x64_inspektion.h"
+#include "spf/x64_vektor.h"
 
 #define SPF_X64_MAX_BIBLIOTHEKEN 64
 #define SPF_X64_UMGEBUNG         SPF_X64_R15 // reserviert, siehe x64_regalloc.c
@@ -265,28 +266,6 @@ x64_param_position(SPF_ir_routine_t* routine, g32 index)
     return pos;
 }
 
-// Wo ein 8-Byte-Teil eines Werts oder ein ganzes Bündel steht
-typedef enum SPF_x64_platz_art_e
-{
-    SPF_X64_PLATZ_KEINER = 0, // gelesen: 0; geschrieben: nichts
-    SPF_X64_PLATZ_GPR,
-    SPF_X64_PLATZ_XMM,
-    SPF_X64_PLATZ_RAHMEN,     // [rbp + zahl]
-    SPF_X64_PLATZ_KONST,      // die Zahl selbst
-    SPF_X64_PLATZ_DEZIMAL,    // die Bits einer Kommakonstante
-    SPF_X64_PLATZ_ADRESSE,    // gefaltete Adresse des Werts `zahl`; bei Kopien nur eine feste im Rahmen
-    SPF_X64_PLATZ_BÜNDEL,     // die 16 Byte in `zahl` und `hoch`
-} SPF_x64_platz_art_e;
-
-typedef struct SPF_x64_platz_t
-{
-    SPF_x64_platz_art_e art;
-    g32 reg;
-    g64 zahl;
-    g64 hoch;
-    w32 bündel; // 16 Byte statt 8
-} SPF_x64_platz_t;
-
 static SPF_x64_platz_t
 x64_platz_gpr(SPF_x64_reg_e reg)
 {
@@ -402,22 +381,40 @@ x64_dezimal_laden(SPF_x64_modul_bau_t* mb, SPF_x64_xmm_e ziel, g64 bits)
 static SPF_x64_adresse_t x64_adresse(
     SPF_x64_routine_bau_t* rb, g32 wert_id, SPF_x64_reg_e hilf_basis, SPF_x64_reg_e hilf_index);
 
-static void
-x64_bündel_laden(SPF_x64_modul_bau_t* mb, SPF_x64_xmm_e ziel, n64 unten, n64 oben)
+static g32 x64_falle(SPF_x64_routine_bau_t* rb, const SPF_ir_anweisung_t* ia, g32 grund);
+
+// Wofür spf/x64_vektor.c gerade Befehle wählt
+typedef struct x64_vek_wirt_t
 {
-    if ((unten | oben) == 0)
-    {
-        spf_x64_xorpd(mb->kod, ziel, ziel);
-    }
-    else if ((unten & oben) == ~(n64)0)
-    {
-        spf_x64_vek_rr(mb->kod, SPF_X64_VEK_PCMPEQD, (g32)ziel, (g32)ziel, -1);
-    }
-    else
-    {
-        spf_x64_sse_x_rip_relok(mb->kod, SPF_X64_SSE_MOVUPS, ziel, bis_text(".rdata"),
-            (g64)x64_rodata_bündel_hinzufügen(mb, unten, oben));
-    }
+    SPF_x64_routine_bau_t* rb;
+    const SPF_ir_anweisung_t* ia; // NULL: nur eine Kopie, die nicht scheitern kann
+} x64_vek_wirt_t;
+
+static void
+x64_vek_festdaten(void* wirt, SPF_x64_vek_e op, SPF_x64_xmm_e a, n64 unten, n64 oben, g32 imm)
+{
+    SPF_x64_modul_bau_t* mb = ((x64_vek_wirt_t*)wirt)->rb->mb;
+    spf_x64_vek_rip_relok(
+        mb->kod, op, (g32)a, bis_text(".rdata"), (g64)x64_rodata_bündel_hinzufügen(mb, unten, oben), imm);
+}
+
+static g32
+x64_vek_falle(void* wirt, g32 grund)
+{
+    x64_vek_wirt_t* w = wirt;
+    return x64_falle(w->rb, w->ia, grund);
+}
+
+static SPF_x64_vek_bau_t
+x64_vek_bau(x64_vek_wirt_t* wirt)
+{
+    return (SPF_x64_vek_bau_t){
+        .kod = wirt->rb->mb->kod,
+        .rahmen = SPF_X64_RBP,
+        .wirt = wirt,
+        .festdaten = x64_vek_festdaten,
+        .falle = x64_vek_falle,
+    };
 }
 
 static void x64_umzug(SPF_x64_routine_bau_t* rb, SPF_x64_platz_t ziel, SPF_x64_platz_t quelle);
@@ -429,13 +426,9 @@ x64_umzug_bündel(SPF_x64_routine_bau_t* rb, SPF_x64_platz_t ziel, SPF_x64_platz
     SPF_x64_kodierer_t* kod = rb->mb->kod;
     if (ziel.art == SPF_X64_PLATZ_XMM)
     {
-        SPF_x64_xmm_e reg = (SPF_x64_xmm_e)ziel.reg;
-        switch (quelle.art)
-        {
-            case SPF_X64_PLATZ_XMM:    spf_x64_movaps_xx(kod, reg, (SPF_x64_xmm_e)quelle.reg); break;
-            case SPF_X64_PLATZ_RAHMEN: spf_x64_movups_xm(kod, reg, SPF_X64_RBP, (g32)quelle.zahl); break;
-            default:                   x64_bündel_laden(rb->mb, reg, (n64)quelle.zahl, (n64)quelle.hoch); break;
-        }
+        x64_vek_wirt_t wirt = { .rb = rb };
+        SPF_x64_vek_bau_t bau = x64_vek_bau(&wirt);
+        spf_x64_vek_laden(&bau, (SPF_x64_xmm_e)ziel.reg, quelle);
         return;
     }
     if (quelle.art == SPF_X64_PLATZ_XMM)

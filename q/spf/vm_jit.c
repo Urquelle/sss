@@ -18,9 +18,14 @@
 // Ein Wert mit eigenem Register steht im VM-Register erst, wenn es jemand braucht: Lebt er über einen Befehl
 // hinweg, der den Maschinencode verlässt, wird er schon beim Entstehen gespeichert (`durchschreiben`), sonst
 // speichert ihn der Ausstieg.
+//
+// Bündel liegen wie Kommazahlen in XMM-Registern, aber mit allen 16 Byte; ihre Befehle wählt spf/x64_vektor.c. Ohne
+// SSE4.2 bleiben sie im VM-Register, und vm_jit_hilfe rechnet. Ein D32 steht im Register als double, in einer Bahn
+// als float.
 
 #if (defined(__x86_64__) || defined(_M_X64)) && !defined(__wasm__)
 #define SPF_VM_JIT 1
+#include <cpuid.h>
 #else
 #define SPF_VM_JIT 0
 #endif
@@ -130,6 +135,7 @@ struct SPF_vm_jit_t
     w32 ohne_grenze;
     w32 überlauf_prüfung;
     w32 mit_fäden;
+    w32 mit_sse42; // Bündel in Registern
     g32 schwelle;
     g32 vorlauf;
     g32 stand; // 0: noch nichts angelegt, 1: bereit, -1: geht hier nicht
@@ -162,7 +168,8 @@ typedef enum JIT_klasse_e
 {
     JIT_KLASSE_GANZ,
     JIT_KLASSE_GLEIT,
-    JIT_KLASSE_BREIT, // 128 Bit und Bündel: immer im VM-Register
+    JIT_KLASSE_BÜNDEL, // alle 16 Byte eines XMM-Registers
+    JIT_KLASSE_BREIT,  // 128 Bit, ohne SSE4.2 auch Bündel: immer im VM-Register
 } JIT_klasse_e;
 
 typedef enum JIT_art_e
@@ -229,6 +236,13 @@ typedef struct JIT_kopf_t
     g32* werte; // zu laden
 } JIT_kopf_t;
 
+typedef struct JIT_festdaten_t
+{
+    n64 unten;
+    n64 oben;
+    g32 marke;
+} JIT_festdaten_t;
+
 typedef struct JIT_t
 {
     SPF_vm_jit_t* jit;
@@ -260,6 +274,7 @@ typedef struct JIT_t
     g32 rückkehr_marke; // Rückgabe an den Interpreter; -1: kommt nicht vor
     BIS_SegmentFeld(JIT_ausstieg_t) ausstiege;
     BIS_SegmentFeld(JIT_kopf_t) köpfe;
+    BIS_SegmentFeld(JIT_festdaten_t) festdaten; // stehen hinter dem Code
     g32* eintritt_marken;
 } JIT_t;
 
@@ -479,11 +494,25 @@ jit_ist_ganz_64(SPF_ir_typ_e typ)
     return !jit_ist_breit(typ) && !spf_ir_typ_ist_dezimal(typ);
 }
 
+// Rechnet der Maschinencode damit nicht selbst?
+static w32
+jit_braucht_hilfe(const JIT_t* j, SPF_ir_typ_e typ)
+{
+    return jit_ist_breit(typ) && !(j->jit->mit_sse42 && spf_ir_typ_ist_bündel(typ));
+}
+
+// Typ, mit dem der Befehl rechnet: Vergleiche tragen den ihrer Operanden in imm_ganz
+static SPF_ir_typ_e
+jit_rechentyp(const SPF_vm_befehl_t* b)
+{
+    return jit_ist_vergleich(b->op) ? (SPF_ir_typ_e)b->imm_ganz : b->typ;
+}
+
 static JIT_art_e
 jit_art(JIT_t* j, const SPF_vm_befehl_t* b, w32 parameter_erlaubt)
 {
-    SPF_ir_typ_e typ = jit_ist_vergleich(b->op) ? (SPF_ir_typ_e)b->imm_ganz : b->typ;
-    w32 breit = jit_ist_breit(typ);
+    SPF_ir_typ_e typ = jit_rechentyp(b);
+    w32 breit = jit_braucht_hilfe(j, typ);
     switch (b->op)
     {
         case SPF_IR_OP_KONST_GANZ:
@@ -542,7 +571,7 @@ jit_art(JIT_t* j, const SPF_vm_befehl_t* b, w32 parameter_erlaubt)
         case SPF_IR_OP_MOD:
             return breit ? JIT_ART_HILFE : spf_ir_typ_ist_dezimal(typ) ? JIT_ART_AUSSTIEG : JIT_ART_NATIV;
         case SPF_IR_OP_WANDELN:
-            return breit || jit_ist_breit((SPF_ir_typ_e)b->imm_ganz) ? JIT_ART_HILFE : JIT_ART_NATIV;
+            return breit || jit_braucht_hilfe(j, (SPF_ir_typ_e)b->imm_ganz) ? JIT_ART_HILFE : JIT_ART_NATIV;
         case SPF_IR_OP_LADEN:
         case SPF_IR_OP_SPEICHERN:
             // Text und Einheit kann vm_speicher_lesen nicht: der Interpreter meldet das
@@ -555,7 +584,8 @@ jit_art(JIT_t* j, const SPF_vm_befehl_t* b, w32 parameter_erlaubt)
             return b->imm_ganz <= JIT_MAX_KOPIEREN ? JIT_ART_NATIV : JIT_ART_HILFE;
         case SPF_IR_OP_MATHE:
             return breit ? JIT_ART_HILFE
-                : b->imm_ganz == SPF_MATHE_WURZEL || b->imm_ganz == SPF_MATHE_ABS ? JIT_ART_NATIV : JIT_ART_HILFE;
+                : spf_ir_typ_ist_bündel(typ) || b->imm_ganz == SPF_MATHE_WURZEL || b->imm_ganz == SPF_MATHE_ABS
+                ? JIT_ART_NATIV : JIT_ART_HILFE;
         case SPF_IR_OP_KONST_BÜNDEL:
         case SPF_IR_OP_BÜNDEL_ALLE:
         case SPF_IR_OP_BÜNDEL_BAHN_LESEN:
@@ -564,6 +594,7 @@ jit_art(JIT_t* j, const SPF_vm_befehl_t* b, w32 parameter_erlaubt)
         case SPF_IR_OP_BÜNDEL_BITS:
         case SPF_IR_OP_BÜNDEL_ORDNEN:
         case SPF_IR_OP_BÜNDEL_RECHNEN:
+            return j->jit->mit_sse42 ? JIT_ART_NATIV : JIT_ART_HILFE;
         case SPF_IR_OP_SPEICHER_KOPIEREN:
         case SPF_IR_OP_SPEICHER_SETZEN:
         case SPF_IR_OP_SPEICHER_VERGLEICHEN:
@@ -832,7 +863,8 @@ jit_lebenszeiten(JIT_t* j)
         w->partner = -1;
         SPF_ir_typ_e typ = (n64)v < bis_sf_anzahl(&j->ir->wert_typen)
             ? bis_sf_wert(&j->ir->wert_typen, (n64)v) : SPF_IR_TYP_G128;
-        w->klasse = jit_ist_breit(typ) ? JIT_KLASSE_BREIT
+        w->klasse = jit_braucht_hilfe(j, typ) ? JIT_KLASSE_BREIT
+            : spf_ir_typ_ist_bündel(typ) ? JIT_KLASSE_BÜNDEL
             : spf_ir_typ_ist_dezimal(typ) ? JIT_KLASSE_GLEIT : JIT_KLASSE_GANZ;
     }
     for (g32 p = 0; p < j->n; ++p)
@@ -1065,7 +1097,7 @@ jit_register_verteilen(JIT_t* j)
         {
             continue;
         }
-        w32 gleit = w->klasse == JIT_KLASSE_GLEIT;
+        w32 gleit = w->klasse == JIT_KLASSE_GLEIT || w->klasse == JIT_KLASSE_BÜNDEL;
         g32 plätze = gleit ? JIT_XMM_ANZAHL : JIT_REGISTER_ANZAHL;
         JIT_wert_t** liste = belegt[gleit ? 1 : 0];
         const JIT_wert_t* partner = jit_wert(j, w->partner);
@@ -1177,6 +1209,7 @@ jit_holen_nach(JIT_t* j, g32 v, SPF_x64_reg_e reg)
     spf_x64_mov_rr(&j->kod, reg, jit_holen(j, v, reg));
 }
 
+// Nur für Kommazahlen; Bündel holt jit_bündel_platz
 static SPF_x64_xmm_e
 jit_holen_x(JIT_t* j, g32 v, SPF_x64_xmm_e zwischen)
 {
@@ -1233,6 +1266,21 @@ jit_fertig(JIT_t* j, g32 v, SPF_x64_reg_e reg)
     }
 }
 
+// Kommazahl oder Bündel aus einem XMM-Register in den Speicher
+static void
+jit_x_ablegen(JIT_t* j, const JIT_wert_t* w, SPF_x64_reg_e basis, g32 disp, SPF_x64_xmm_e x)
+{
+    if (w->klasse == JIT_KLASSE_BÜNDEL) spf_x64_movups_mx(&j->kod, basis, disp, x);
+    else spf_x64_movsd_mx(&j->kod, basis, disp, x);
+}
+
+static void
+jit_x_aufnehmen(JIT_t* j, const JIT_wert_t* w, SPF_x64_xmm_e x, SPF_x64_reg_e basis, g32 disp)
+{
+    if (w->klasse == JIT_KLASSE_BÜNDEL) spf_x64_movups_xm(&j->kod, x, basis, disp);
+    else spf_x64_movsd_xm(&j->kod, x, basis, disp);
+}
+
 static void
 jit_fertig_x(JIT_t* j, g32 v, SPF_x64_xmm_e x)
 {
@@ -1251,7 +1299,7 @@ jit_fertig_x(JIT_t* j, g32 v, SPF_x64_xmm_e x)
     }
     if (w->ort == JIT_ORT_SPEICHER || w->durchschreiben)
     {
-        spf_x64_movsd_mx(&j->kod, JIT_R, jit_platz(v), x);
+        jit_x_ablegen(j, w, JIT_R, jit_platz(v), x);
     }
 }
 
@@ -1277,7 +1325,7 @@ jit_in_register(JIT_t* j, g32 v)
     }
     else if (w->ort == JIT_ORT_XMM)
     {
-        spf_x64_movsd_xm(&j->kod, (SPF_x64_xmm_e)w->reg, JIT_R, jit_platz(v));
+        jit_x_aufnehmen(j, w, (SPF_x64_xmm_e)w->reg, JIT_R, jit_platz(v));
     }
 }
 
@@ -1291,7 +1339,7 @@ jit_in_speicher(JIT_t* j, g32 v)
     }
     else if (w->ort == JIT_ORT_XMM)
     {
-        spf_x64_movsd_mx(&j->kod, JIT_R, jit_platz(v), (SPF_x64_xmm_e)w->reg);
+        jit_x_ablegen(j, w, JIT_R, jit_platz(v), (SPF_x64_xmm_e)w->reg);
     }
     else if (w->ort == JIT_ORT_KONSTANTE)
     {
@@ -1784,6 +1832,13 @@ static void
 jit_laden(JIT_t* j, const SPF_vm_befehl_t* b)
 {
     JIT_stelle_t s = jit_stelle(j, b->a, (n64)spf_ir_typ_byte_größe(b->typ), JIT_A);
+    if (spf_ir_typ_ist_bündel(b->typ))
+    {
+        SPF_x64_xmm_e x = jit_ziel_x(j, b->ziel, JIT_X0);
+        spf_x64_movups_xm(&j->kod, x, s.basis, s.disp);
+        jit_fertig_x(j, b->ziel, x);
+        return;
+    }
     if (spf_ir_typ_ist_dezimal(b->typ))
     {
         SPF_x64_xmm_e x = jit_ziel_x(j, b->ziel, JIT_X0);
@@ -1819,10 +1874,17 @@ jit_laden(JIT_t* j, const SPF_vm_befehl_t* b)
     jit_fertig(j, b->ziel, ziel);
 }
 
+static void jit_ablegen(JIT_t* j, g32 v, SPF_x64_reg_e basis, g32 disp);
+
 static void
 jit_speichern(JIT_t* j, const SPF_vm_befehl_t* b)
 {
     JIT_stelle_t s = jit_stelle(j, b->a, (n64)spf_ir_typ_byte_größe(b->typ), JIT_A);
+    if (spf_ir_typ_ist_bündel(b->typ))
+    {
+        jit_ablegen(j, b->b, s.basis, s.disp);
+        return;
+    }
     if (spf_ir_typ_ist_dezimal(b->typ))
     {
         // RAX hält vielleicht die Adresse: ein Wert ohne XMM-Register kommt nie von dort
@@ -2049,14 +2111,14 @@ static void
 jit_ablegen(JIT_t* j, g32 v, SPF_x64_reg_e basis, g32 disp)
 {
     const JIT_wert_t* w = jit_wert(j, v);
-    if (w != NULL && w->klasse == JIT_KLASSE_BREIT)
+    if (w != NULL && w->ort == JIT_ORT_XMM)
+    {
+        jit_x_ablegen(j, w, basis, disp, (SPF_x64_xmm_e)w->reg);
+    }
+    else if (w != NULL && w->klasse >= JIT_KLASSE_BÜNDEL)
     {
         spf_x64_movups_xm(&j->kod, JIT_X0, JIT_R, jit_platz(v));
         spf_x64_movups_mx(&j->kod, basis, disp, JIT_X0);
-    }
-    else if (w != NULL && w->ort == JIT_ORT_XMM)
-    {
-        spf_x64_movsd_mx(&j->kod, basis, disp, (SPF_x64_xmm_e)w->reg);
     }
     else if (w != NULL && w->ort == JIT_ORT_KONSTANTE)
     {
@@ -2077,15 +2139,15 @@ jit_aufnehmen(JIT_t* j, g32 v, SPF_x64_reg_e basis, g32 disp)
     {
         return;
     }
-    if (w->klasse == JIT_KLASSE_BREIT)
+    if (w->ort == JIT_ORT_XMM)
+    {
+        jit_x_aufnehmen(j, w, (SPF_x64_xmm_e)w->reg, basis, disp);
+        jit_fertig_x(j, v, (SPF_x64_xmm_e)w->reg);
+    }
+    else if (w->klasse >= JIT_KLASSE_BÜNDEL)
     {
         spf_x64_movups_xm(&j->kod, JIT_X0, basis, disp);
         spf_x64_movups_mx(&j->kod, JIT_R, jit_platz(v), JIT_X0);
-    }
-    else if (w->ort == JIT_ORT_XMM)
-    {
-        spf_x64_movsd_xm(&j->kod, (SPF_x64_xmm_e)w->reg, basis, disp);
-        jit_fertig_x(j, v, (SPF_x64_xmm_e)w->reg);
     }
     else
     {
@@ -2105,9 +2167,10 @@ jit_bewegen(JIT_t* j, g32 nach, g32 von)
     {
         return;
     }
-    if (n->klasse == JIT_KLASSE_BREIT)
+    if (n->klasse >= JIT_KLASSE_BÜNDEL)
     {
-        jit_ablegen(j, von, JIT_R, jit_platz(nach));
+        if (v->ort == JIT_ORT_XMM) jit_fertig_x(j, nach, (SPF_x64_xmm_e)v->reg);
+        else jit_aufnehmen(j, nach, JIT_R, jit_platz(von));
     }
     else if (n->ort == JIT_ORT_XMM)
     {
@@ -2545,11 +2608,147 @@ jit_mathe(JIT_t* j, const SPF_vm_befehl_t* b)
     jit_fertig_x(j, b->ziel, JIT_X0);
 }
 
+// --- Bündel ---
+
+static SPF_x64_platz_t
+jit_bündel_platz(JIT_t* j, g32 v)
+{
+    const JIT_wert_t* w = jit_wert(j, v);
+    SPF_x64_platz_t p = { .bündel = true };
+    if (w != NULL)
+    {
+        p.art = w->ort == JIT_ORT_XMM ? SPF_X64_PLATZ_XMM : SPF_X64_PLATZ_RAHMEN;
+        p.reg = w->reg;
+        p.zahl = jit_platz(v);
+    }
+    return p;
+}
+
+static void
+jit_festdaten(void* wirt, SPF_x64_vek_e op, SPF_x64_xmm_e a, n64 unten, n64 oben, g32 imm)
+{
+    JIT_t* j = wirt;
+    JIT_festdaten_t* f = NULL;
+    for (n64 i = 0; i < bis_sf_anzahl(&j->festdaten) && f == NULL; ++i)
+    {
+        JIT_festdaten_t* da = bis_sf_element(&j->festdaten, i);
+        f = da->unten == unten && da->oben == oben ? da : NULL;
+    }
+    if (f == NULL)
+    {
+        f = bis_sf_anfügen(j->speicher, &j->festdaten);
+        *f = (JIT_festdaten_t){ .unten = unten, .oben = oben, .marke = spf_x64_kod_marke_neu(&j->kod) };
+    }
+    spf_x64_vek_marke(&j->kod, op, (g32)a, f->marke, imm);
+}
+
+static g32
+jit_bündel_falle(void* wirt, g32 grund)
+{
+    (void)grund; // den Fehler meldet der Interpreter
+    return jit_ausstieg(wirt, false);
+}
+
+// Einzelne Zahl für die Bahnen eines Bündels; benutzt RAX und `zwischen`
+static SPF_x64_platz_t
+jit_bahn_zahl(JIT_t* j, g32 v, SPF_ir_typ_e bahn, SPF_x64_xmm_e zwischen)
+{
+    if (!spf_ir_typ_ist_dezimal(bahn))
+    {
+        return (SPF_x64_platz_t){ .art = SPF_X64_PLATZ_GPR, .reg = (g32)jit_holen(j, v, JIT_A) };
+    }
+    SPF_x64_xmm_e x = jit_holen_x(j, v, zwischen);
+    if (bahn == SPF_IR_TYP_D32)
+    {
+        spf_x64_cvtsd2ss(&j->kod, zwischen, x);
+        x = zwischen;
+    }
+    return (SPF_x64_platz_t){ .art = SPF_X64_PLATZ_XMM, .reg = (g32)x };
+}
+
+static void
+jit_bündel(JIT_t* j, const SPF_vm_befehl_t* b)
+{
+    SPF_x64_vek_bau_t bau = {
+        .kod = &j->kod, .rahmen = JIT_R, .wirt = j, .festdaten = jit_festdaten, .falle = jit_bündel_falle,
+    };
+    SPF_ir_typ_e bahn = spf_ir_typ_bahn(b->typ);
+    const JIT_wert_t* w = jit_wert(j, b->ziel);
+    SPF_x64_vek_befehl_t bef = {
+        .op = b->op,
+        .typ = b->typ,
+        .quelle = jit_rechentyp(b),
+        .zahl = b->imm_ganz,
+        .hoch = b->imm_hoch,
+        .a = jit_bündel_platz(j, b->a),
+        .b = jit_bündel_platz(j, b->b),
+        .ziel = w != NULL && (w->ort == JIT_ORT_XMM || w->ort == JIT_ORT_REG) ? w->reg : -1,
+        .prüfen = j->jit->überlauf_prüfung,
+    };
+    n64 fest = 0;
+    switch (b->op)
+    {
+        case SPF_IR_OP_BÜNDEL_BITS:
+        case SPF_IR_OP_BÜNDEL_RECHNEN:
+            bef.quelle = (SPF_ir_typ_e)b->imm_hoch;
+            break;
+        case SPF_IR_OP_WANDELN:
+            bef.quelle = (SPF_ir_typ_e)b->imm_ganz;
+            break;
+        case SPF_IR_OP_BÜNDEL_WÄHLEN:
+            bef.c = jit_bündel_platz(j, jit_argument(j, b, 0));
+            break;
+        case SPF_IR_OP_BÜNDEL_ALLE:
+            bef.a = jit_konstante(j, b->a, &fest)
+                ? (SPF_x64_platz_t){ .art = SPF_X64_PLATZ_KONST, .zahl = (g64)fest } : jit_bahn_zahl(j, b->a, bahn, JIT_X0);
+            break;
+        case SPF_IR_OP_BÜNDEL_BAHN_SETZEN:
+            bef.b = jit_bahn_zahl(j, b->b, bahn, JIT_X1);
+            break;
+        case SPF_IR_OP_SCHIEBEN_LINKS:
+        case SPF_IR_OP_SCHIEBEN_RECHTS:
+            if (jit_konstante(j, b->b, &fest))
+            {
+                bef.b = (SPF_x64_platz_t){ .art = SPF_X64_PLATZ_KONST, .zahl = (g64)fest };
+                break;
+            }
+            jit_holen_nach(j, b->b, JIT_C);
+            bef.b = (SPF_x64_platz_t){ .art = SPF_X64_PLATZ_GPR, .reg = (g32)JIT_C };
+            // Das eigene VM-Register ist noch frei
+            bef.ablage = (SPF_x64_platz_t){ .art = SPF_X64_PLATZ_RAHMEN, .zahl = jit_platz(b->ziel) };
+            break;
+        default:
+            break;
+    }
+    if (!spf_ir_typ_ist_bündel(b->typ) && !spf_ir_typ_ist_dezimal(b->typ))
+    {
+        SPF_x64_reg_e reg = spf_x64_vek_auslesen(&bau, &bef);
+        if (!spf_ir_typ_ist_vorzeichenlos(b->typ))
+        {
+            jit_kürzen(j, b->typ, reg, reg);
+        }
+        jit_fertig(j, b->ziel, reg);
+        return;
+    }
+    SPF_x64_xmm_e x = spf_x64_vek_ausgeben(&bau, &bef);
+    if (b->typ == SPF_IR_TYP_D32)
+    {
+        spf_x64_cvtss2sd(&j->kod, x, x);
+    }
+    jit_fertig_x(j, b->ziel, x);
+}
+
 // Liefert die Zahl der zusätzlich erledigten Befehle
 static g32
 jit_befehl(JIT_t* j, const SPF_vm_befehl_t* b)
 {
     n64 fest = 0;
+    if (b->op == SPF_IR_OP_BÜNDEL_BITS || b->op == SPF_IR_OP_BÜNDEL_BAHN_LESEN ||
+        (spf_ir_typ_ist_bündel(jit_rechentyp(b)) && spf_x64_vek_rechnet(b->op)))
+    {
+        jit_bündel(j, b);
+        return 0;
+    }
     switch (b->op)
     {
         case SPF_IR_OP_KONST_DEZIMAL:
@@ -2578,7 +2777,7 @@ jit_befehl(JIT_t* j, const SPF_vm_befehl_t* b)
                     jit_in_speicher(j, b->ziel);
                 }
             }
-            else if (w != NULL && w->klasse == JIT_KLASSE_BREIT)
+            else if (w != NULL && w->klasse == JIT_KLASSE_BREIT && !spf_ir_typ_ist_bündel(b->typ))
             {
                 jit_konstante_speichern(j, JIT_R, jit_platz(b->ziel), (n64)b->imm_ganz, JIT_A);
                 jit_konstante_speichern(j, JIT_R, jit_platz(b->ziel) + 8, (n64)b->imm_hoch, JIT_A);
@@ -2813,7 +3012,7 @@ jit_ausgeben(JIT_t* j)
                 const JIT_wert_t* w = jit_wert(j, vorher->ziel);
                 if (w != NULL && w->ort != JIT_ORT_KEINER)
                 {
-                    if (w->klasse == JIT_KLASSE_BREIT)
+                    if (w->klasse >= JIT_KLASSE_BÜNDEL)
                     {
                         spf_x64_movups_xm(&j->kod, JIT_X0, JIT_Z, JIT_Z_FELD(rückgabe));
                         spf_x64_movups_mx(&j->kod, JIT_R, jit_platz(vorher->ziel), JIT_X0);
@@ -2923,6 +3122,11 @@ jit_ausgeben(JIT_t* j)
         spf_x64_kod_marke_setzen(&j->kod, j->rückkehr_marke);
         spf_x64_jmp_stelle(&j->kod, jit->ausstieg_rückkehr - j->basis);
     }
+    for (n64 i = 0; i < bis_sf_anzahl(&j->festdaten); ++i)
+    {
+        const JIT_festdaten_t* f = bis_sf_element(&j->festdaten, i);
+        spf_x64_kod_festdaten(&j->kod, f->unten, f->oben, f->marke);
+    }
     return spf_x64_kod_marken_auflösen(&j->kod);
 }
 
@@ -2966,6 +3170,7 @@ jit_übersetzen(SPF_vm_jit_t* jit, g32 id)
     j.basis = jit->code_benutzt;
     bis_sf_init(&j.ausstiege);
     bis_sf_init(&j.köpfe);
+    bis_sf_init(&j.festdaten);
     spf_x64_kodierer_init(j.speicher, &j.kod);
     j.bef = jit_anfordern(&j, (n64)j.n * sizeof(SPF_vm_befehl_t*));
     j.info = jit_anfordern(&j, ((n64)j.n + 1) * sizeof(JIT_befehl_t));
@@ -3112,6 +3317,15 @@ jit_bereitmachen(SPF_vm_jit_t* jit)
     return true;
 }
 
+// SSE3, SSSE3, SSE4.1, SSE4.2 und POPCNT, zusammen x86-64-v2 (wie sss_rt_prozessor_pruefen in rt/sss_rt.c)
+static w32
+jit_kann_sse42(void)
+{
+    const unsigned nötig = 1U << 0 | 1U << 9 | 1U << 19 | 1U << 20 | 1U << 23;
+    unsigned a = 0, b = 0, c = 0, d = 0;
+    return __get_cpuid(1, &a, &b, &c, &d) && (c & nötig) == nötig;
+}
+
 static void
 vm_jit_init(SPF_vm_jit_t* jit, SPF_vm_programm_t* prog, n8* mem, n64 mem_größe, const SPF_backend_optionen_t* opt, w32 mit_fäden)
 {
@@ -3123,6 +3337,7 @@ vm_jit_init(SPF_vm_jit_t* jit, SPF_vm_programm_t* prog, n8* mem, n64 mem_größe
     jit->überlauf_prüfung = prog->sicherheits_modus == SPF_SICHERHEIT_DEBUG ||
         prog->sicherheits_modus == SPF_SICHERHEIT_RELEASE_SICHER;
     jit->mit_fäden = mit_fäden;
+    jit->mit_sse42 = !opt->jit_ohne_sse42 && jit_kann_sse42();
     jit->schwelle = opt->jit_schwelle > 0 ? opt->jit_schwelle : JIT_SCHWELLE;
     jit->vorlauf = opt->jit_schwelle > 0 ? 0 : JIT_VORLAUF;
     if (mit_fäden)
