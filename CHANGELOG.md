@@ -6,6 +6,8 @@ Das Format orientiert sich an [Keep a Changelog](https://keepachangelog.com/de/1
 
 ## [Unveröffentlicht]
 
+## [0.64.0] - 2026-12-26
+
 ### Hinzugefügt
 - **Bündel: mehrere Zahlen mit einem Befehl rechnen (`sss-6unh.1`, `k/bündel.md`):** `std/bündel.sss` bringt `Bündel[T; N]` mit 16 Byte, kurz `D32x4`, `N8x16` und so weiter. Beispiel `d/beispiel_buendel.sss`.
   - **Rechnen wie mit einzelnen Zahlen:** `a * 2,0 + b` gilt für alle Bahnen, `+`, `-` und `*` prüfen auf Überlauf, `+%`, `-%` und `*%` brechen um. Dazu gesättigtes Rechnen, Umordnen, Verbreitern und Verengen.
