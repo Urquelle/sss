@@ -557,13 +557,15 @@ comptime_vorbereiten(
     SPF_diagnostik_t* diag,
     const SPF_backend_t* vm,
     SYN_knoten_t* k,
-    n64 nummer)
+    n64 nummer,
+    w32 in_sitzung)
 {
     SPF_comptime_lauf_t erg = {0};
     // Aktuellen Stand senken (bereits gefaltete innere #! stehen als Konstanten bereit)
     SPF_senker_t* senker = spf_senker_erstellen(speicher);
     spf_senker_init(speicher, senker, schöpfer, asb, semantik);
     senker->nur_anfangswerte = true;
+    senker->in_sitzung = in_sitzung;
     senker->diagnostik = diag;
     erg.senker = senker;
     erg.modul = spf_senker_ausführen(senker);
@@ -585,6 +587,99 @@ comptime_vorbereiten(
         erg.nach_außen = spf_ir_fremd_erreichbar(speicher, erg.modul, erg.routine->id);
     }
     return erg;
+}
+
+// Leer, wenn das Ergebnis nicht wiederzuerkennen ist: ohne Quelltext, oder wenn dieselbe Stelle mehrmals vorkommt
+// (Ausprägungen einer generischen Routine). Ändert sich eine Datei, gelten ihre Ergebnisse nicht mehr
+static BIS_text_t
+comptime_schlüssel(
+    BIS_speicher_t* speicher, const SPF_schöpfer_t* schöpfer, SPF_comptime_liste_t* liste, const SYN_knoten_t* k)
+{
+    const SPF_spanne_t* s = &k->spanne;
+    if (s->von.text.daten == NULL || s->bis.versatz <= s->von.versatz || s->bis.versatz > s->von.text.größe)
+    {
+        return bis_text("");
+    }
+    for (n64 i = 0; i < bis_sf_anzahl(liste); ++i)
+    {
+        const SYN_knoten_t* anderer = bis_sf_wert(liste, i);
+        if (anderer != NULL && anderer != k && anderer->spanne.von.versatz == s->von.versatz &&
+            anderer->spanne.von.text.daten == s->von.text.daten)
+        {
+            return bis_text("");
+        }
+    }
+    w32 wächst = schöpfer->fortsetzung != NULL && bis_text_ist_gleich(s->von.quelldatei, schöpfer->fortsetzung->quelle);
+    n64 prägung = wächst ? 0 : spf_fortsetzung_prägung(s->von.text);
+    g64 platz = s->von.quelldatei.größe + (s->bis.versatz - s->von.versatz) + 64;
+    char* erg = (char*)speicher->Anfordern(speicher, platz);
+    snprintf(erg, (size_t)platz, "%.*s@%d#%llx:%.*s", (int)s->von.quelldatei.größe, s->von.quelldatei.daten,
+        (int)s->von.versatz, (unsigned long long)prägung, (int)(s->bis.versatz - s->von.versatz), s->von.text.daten + s->von.versatz);
+    return bis_text(erg);
+}
+
+static BIS_text_t
+comptime_text_behalten(BIS_speicher_t* speicher, BIS_text_t text)
+{
+    char* kopie = (char*)speicher->Anfordern(speicher, text.größe + 1);
+    if (text.größe > 0)
+    {
+        memcpy(kopie, text.daten, (size_t)text.größe);
+    }
+    kopie[text.größe] = '\0';
+    text.daten = kopie;
+    return text;
+}
+
+static void
+comptime_merken(SPF_comptime_gedächtnis_t* g, BIS_text_t schlüssel, const SYN_knoten_t* k)
+{
+    SPF_comptime_ergebnis_t neu = {
+        .schlüssel = comptime_text_behalten(g->speicher, schlüssel),
+        .konstanten_anzahl = k->konstanten_anzahl,
+        .ist_konstante_bekannt = k->ist_konstante_bekannt,
+    };
+    if (k->wert != NULL)
+    {
+        if (k->wert->art == BIS_WERT_ART_TEXT)
+        {
+            neu.wert = bis_wert_text(g->speicher, comptime_text_behalten(g->speicher, k->wert->wert_txt));
+        }
+        else
+        {
+            neu.wert = (BIS_wert_t*)g->speicher->Anfordern(g->speicher, (g64)sizeof(BIS_wert_t));
+            *neu.wert = *k->wert;
+        }
+    }
+    if (k->konstanten != NULL)
+    {
+        neu.konstanten = (SYN_konstante_t*)g->speicher->Anfordern(
+            g->speicher, ((g64)k->konstanten_anzahl + 1) * (g64)sizeof(SYN_konstante_t));
+        for (g32 i = 0; i < k->konstanten_anzahl; ++i)
+        {
+            neu.konstanten[i] = k->konstanten[i];
+            neu.konstanten[i].text = comptime_text_behalten(g->speicher, k->konstanten[i].text);
+        }
+    }
+    bis_sf_hinzufügen(g->speicher, &g->ergebnisse, neu);
+}
+
+static w32
+comptime_erinnern(SPF_comptime_gedächtnis_t* g, BIS_text_t schlüssel, SYN_knoten_t* k)
+{
+    for (n64 i = 0; i < bis_sf_anzahl(&g->ergebnisse); ++i)
+    {
+        const SPF_comptime_ergebnis_t* e = bis_sf_element(&g->ergebnisse, i);
+        if (bis_text_ist_gleich(e->schlüssel, schlüssel))
+        {
+            k->wert = e->wert;
+            k->konstanten = e->konstanten;
+            k->konstanten_anzahl = e->konstanten_anzahl;
+            k->ist_konstante_bekannt = e->ist_konstante_bekannt;
+            return true;
+        }
+    }
+    return false;
 }
 
 w32
@@ -664,17 +759,26 @@ spf_comptime_ausführen(
             continue;
         }
 
+        BIS_text_t schlüssel = optionen.gedächtnis != NULL
+            ? comptime_schlüssel(speicher, schöpfer, &arbeitsliste, k) : bis_text("");
+        if (schlüssel.größe > 0 && comptime_erinnern(optionen.gedächtnis, schlüssel, k))
+        {
+            continue;
+        }
+
         BIS_speicher_t* ablage = darf_wegwerfen ? &wegwerf : speicher;
         wegwerf.Zurücksetzen(&wegwerf);
         SPF_diagnostik_t* meldungen = darf_wegwerfen ? spf_diagnostik(&wegwerf) : diag;
-        SPF_comptime_lauf_t lauf = comptime_vorbereiten(ablage, schöpfer, asb, semantik, meldungen, &vm, k, i);
+        w32 in_sitzung = optionen.gedächtnis != NULL;
+        SPF_comptime_lauf_t lauf =
+            comptime_vorbereiten(ablage, schöpfer, asb, semantik, meldungen, &vm, k, i, in_sitzung);
         if (darf_wegwerfen &&
             (lauf.artefakt == NULL || lauf.nach_außen != NULL || lauf.mit_werkbank != NULL ||
              bis_feld_anzahl(meldungen->meldungen) > 0))
         {
             // Diagnosen müssen bleiben, und fremder Code darf Zeiger in den Speicher der VM behalten: noch einmal, dauerhaft
             ablage = speicher;
-            lauf = comptime_vorbereiten(ablage, schöpfer, asb, semantik, diag, &vm, k, i);
+            lauf = comptime_vorbereiten(ablage, schöpfer, asb, semantik, diag, &vm, k, i, in_sitzung);
         }
         if (lauf.artefakt == NULL)
         {
@@ -731,7 +835,17 @@ spf_comptime_ausführen(
         w32 ist_text = k->datentyp != NULL && k->datentyp->art == SPF_DATENTYP_ART_TEXT;
         vm_opt.ergebnis_bytes = (zusammengesetzt || ist_text) && k->datentyp->größe > 0 ? (n64)k->datentyp->größe : 0;
 
-        SPF_backend_ergebnis_t erg = vm.Ausführen(ablage, lauf.artefakt, lauf.routine->name, vm_opt);
+        SPF_backend_ergebnis_t erg;
+        if (optionen.gedächtnis != NULL)
+        {
+            vm_opt.fremd = optionen.fremd; // schon frühere Zeilen können C-Speicher in Variablen gelegt haben
+            erg = spf_vm_sitzung_ausführen(ablage, optionen.gedächtnis->sitzung, lauf.artefakt, lauf.routine->id, vm_opt);
+            spf_vm_sitzung_globale_vergessen(optionen.gedächtnis->sitzung);
+        }
+        else
+        {
+            erg = vm.Ausführen(ablage, lauf.artefakt, lauf.routine->name, vm_opt);
+        }
         if (!erg.erfolgreich)
         {
             char meldung[256];
@@ -768,6 +882,10 @@ spf_comptime_ausführen(
             }
             k->konstanten_anzahl = k_anz;
             k->ist_konstante_bekannt = true;
+            if (schlüssel.größe > 0)
+            {
+                comptime_merken(optionen.gedächtnis, schlüssel, k);
+            }
             continue;
         }
 
@@ -778,6 +896,10 @@ spf_comptime_ausführen(
                 .ir_typ = (g32)erg.rückgabe_typ, .ganz = erg.rückgabe_ganz, .hoch = erg.rückgabe_hoch };
             k->konstanten_anzahl = 1;
             k->ist_konstante_bekannt = true;
+            if (schlüssel.größe > 0)
+            {
+                comptime_merken(optionen.gedächtnis, schlüssel, k);
+            }
             continue;
         }
 
@@ -811,6 +933,10 @@ spf_comptime_ausführen(
             {
                 k->wert->wert_128.oben = erg.rückgabe_hoch;
             }
+        }
+        if (schlüssel.größe > 0)
+        {
+            comptime_merken(optionen.gedächtnis, schlüssel, k);
         }
     }
 

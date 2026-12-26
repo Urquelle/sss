@@ -382,6 +382,7 @@ struct SPF_ir_global_t
     g64 byte_größe;
     g64 ausrichtung;
     struct SEM_datentyp_t* datentyp; // NULL: vom Ersteller angelegt
+    BIS_text_t modul; // Schlüssel des Moduls, leer: Hauptprogramm. Namen sind nur je Modul eindeutig
 };
 
 struct SPF_ir_vtable_t

@@ -83,6 +83,33 @@ spf_schöpfer_ziel_ist_host(const SPF_schöpfer_t* schöpfer)
     return strcmp(spf_schöpfer_ziel_name(schöpfer), spf_schöpfer_host_name()) == 0;
 }
 
+n64
+spf_fortsetzung_prägung(BIS_text_t inhalt)
+{
+    return bis_tabelle_hash_text(inhalt);
+}
+
+w32
+spf_schöpfer_schon_gelaufen(const SPF_schöpfer_t* schöpfer, const SPF_modul_t* modul, const SPF_stelle_t* stelle)
+{
+    const SPF_fortsetzung_t* f = schöpfer != NULL ? schöpfer->fortsetzung : NULL;
+    if (f == NULL)
+    {
+        return false;
+    }
+    if (modul != NULL)
+    {
+        const n64* prägung = (const n64*)bis_tabelle_suchen(f->module, modul->schlüssel);
+        return prägung != NULL && *prägung == modul->prägung;
+    }
+    if (bis_text_ist_gleich(stelle->quelldatei, f->quelle))
+    {
+        return stelle->versatz < f->bis;
+    }
+    const n64* prägung = (const n64*)bis_tabelle_suchen(f->geladene, stelle->quelldatei);
+    return prägung != NULL && *prägung == spf_fortsetzung_prägung(stelle->text);
+}
+
 void
 spf_schöpfer_pool_setzen(SPF_schöpfer_t* schöpfer, BIS_pool_t* pool)
 {

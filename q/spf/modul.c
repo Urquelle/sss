@@ -507,6 +507,7 @@ spf_modul_importieren(
     modul->parameterwerte = bis_text("");
     modul->ersatz = NULL;
     modul->status = SPF_MODUL_STATUS_WIRD_GELADEN;
+    modul->prägung = schöpfer->fortsetzung != NULL ? spf_fortsetzung_prägung(datei.inhalt) : 0;
     modul->rang = 0;
     modul->asb = NULL;
     modul->zone = NULL;

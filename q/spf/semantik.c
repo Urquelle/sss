@@ -682,9 +682,21 @@ sem_umgebung_platz(
     }
 
     g64 ausrichtung = dt->ausrichtung > 0 ? dt->ausrichtung : 1;
+    g64 platz = -1;
+    const SPF_fortsetzung_t* fortsetzung = semantik->schöpfer != NULL ? semantik->schöpfer->fortsetzung : NULL;
+    if (fortsetzung != NULL)
+    {
+        plan->größe = plan->größe > fortsetzung->umgebung_größe ? plan->größe : fortsetzung->umgebung_größe;
+        for (n64 i = 0; i < bis_sf_anzahl(&fortsetzung->umgebung) && platz < 0; ++i)
+        {
+            SPF_fortsetzung_platz_t alt = bis_sf_wert(&fortsetzung->umgebung, i);
+            // Größer geworden (die Datei hat sich geändert): es braucht einen neuen Platz
+            platz = bis_text_ist_gleich(alt.name, name) && alt.größe >= dt->größe ? alt.versatz : -1;
+        }
+    }
     SEM_umgebung_feld_t neu = {
         .name = name,
-        .versatz = sem_datentyp_ausrichten(plan->größe, ausrichtung),
+        .versatz = platz >= 0 ? platz : sem_datentyp_ausrichten(plan->größe, ausrichtung),
         .datentyp = dt,
         .standard = standard,
         .spanne = spanne,
@@ -694,7 +706,7 @@ sem_umgebung_platz(
     {
         plan->ausrichtung = ausrichtung;
     }
-    plan->größe = neu.versatz + dt->größe;
+    plan->größe = platz >= 0 ? plan->größe : neu.versatz + dt->größe;
     bis_sf_hinzufügen(speicher, &plan->felder, neu);
     return neu.versatz;
 }
@@ -2287,6 +2299,7 @@ static BIS_feld_t
 sem_globale_anweisungen_sammeln(BIS_speicher_t* speicher, SEM_t* semantik)
 {
     BIS_Feld(Syn_Anweisung) anweisungen = bis_feld_zgr(speicher, sizeof(SYN_knoten_t));
+    BIS_Feld(Syn_Anweisung) gelaufene = bis_feld_zgr(speicher, sizeof(SYN_knoten_t));
     g32 anzahl_elemente = bis_feld_anzahl(semantik->asb->anweisungen);
     for (g32 i = 0; i < anzahl_elemente; ++i)
     {
@@ -2298,13 +2311,19 @@ sem_globale_anweisungen_sammeln(BIS_speicher_t* speicher, SEM_t* semantik)
         {
             continue;
         }
+        // Eine Anweisung, die schon gelaufen ist (REPL), wird noch geprüft, aber nicht mehr ausgeführt
+        w32 gelaufen = spf_schöpfer_schon_gelaufen(semantik->schöpfer, semantik->modul, &anweisung->spanne.von);
         if (anweisung->art == AST_KNOTEN_ANWEISUNG_MEHRFACH_BINDUNG && anweisung->anweisung->mehrfach_bindung.ist_global)
         {
-            sem_globale_bindung_zuweisungen(speicher, semantik, anweisung, &anweisungen);
+            sem_globale_bindung_zuweisungen(speicher, semantik, anweisung, gelaufen ? &gelaufene : &anweisungen);
             continue;
         }
 
         sem_anweisung_analysieren(speicher, semantik, anweisung, NULL);
+        if (gelaufen)
+        {
+            continue;
+        }
         bis_feld_zgr_hinzufügen(speicher, &anweisungen, anweisung);
     }
     return anweisungen;

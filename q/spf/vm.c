@@ -958,6 +958,7 @@ vm_routine_übersetzen(BIS_speicher_t* speicher, SPF_vm_programm_t* prog, SPF_ir
     n64 anfang_ns = bis_bs_zeit_ns(NULL);
     SPF_vm_routine_t* vm_r = bis_sf_anfügen(speicher, &prog->routinen);
     vm_r->id = ir_r->id;
+    vm_r->ir = ir_r;
     vm_r->name = ir_r->name;
     vm_r->rückgabe_typ = ir_r->rückgabe_typ;
     vm_r->code_start = (g32)bis_sf_anzahl(&prog->befehle);
@@ -3550,6 +3551,80 @@ vm_halt_ausführen(SPF_vm_halt_t* halt)
     return erg;
 }
 
+static w32
+vm_hat_fäden(SPF_vm_programm_t* prog)
+{
+    for (n64 i = 0; i < bis_sf_anzahl(&prog->befehle); ++i)
+    {
+        SPF_ir_op_e op = ((SPF_vm_befehl_t*)bis_sf_element(&prog->befehle, i))->op;
+        if (op == SPF_IR_OP_FADEN_STARTEN || op == SPF_IR_OP_FADEN_WARTEN || op == SPF_IR_OP_FADEN_LOSLÖSEN)
+        {
+            return true;
+        }
+    }
+    return false;
+}
+
+// Führt `__init` und die Startroutine im fertig belegten Speicher aus, ohne Fäden
+static SPF_backend_ergebnis_t
+vm_ohne_fäden_ausführen(
+    BIS_speicher_t* speicher, SPF_vm_programm_t* prog, g32 start_id, n8* mem, n64 mem_größe, n64 sp, n64 standard_umg,
+    n64 max_schritte, w32 mit_bereichen, SPF_backend_optionen_t optionen)
+{
+    SPF_vm_wert_t* reg_stapel = (SPF_vm_wert_t*)speicher->Anfordern(
+        speicher, (g64)SPF_VM_REGISTER_STAPEL_GRÖSSE * (g64)sizeof(SPF_vm_wert_t));
+    SPF_vm_rahmen_t* rahmen_stapel = (SPF_vm_rahmen_t*)speicher->Anfordern(
+        speicher, (g64)SPF_VM_MAX_AUFRUF_TIEFE * (g64)sizeof(SPF_vm_rahmen_t));
+    n64 schritte = 0;
+
+    optionen.jit = NULL;
+    if (!optionen.ohne_jit)
+    {
+        optionen.jit = (SPF_vm_jit_t*)speicher->Anfordern(speicher, (g64)sizeof(SPF_vm_jit_t));
+        vm_jit_init(optionen.jit, prog, mem, mem_größe, &optionen, false);
+    }
+
+    SPF_vm_bereiche_t bereiche_speicher = { .speicher = speicher };
+    bis_sf_init(&bereiche_speicher.blöcke);
+    SPF_vm_bereiche_t* bereiche = mit_bereichen ? &bereiche_speicher : NULL;
+
+    // Globale Initialisierungen (__init) vor der Startroutine ausfuehren
+    if (prog->init_routine_id != SPF_IR_ROUTINE_UNGÜLTIG && prog->init_routine_id != start_id)
+    {
+        SPF_backend_ergebnis_t init_erg = vm_routine_ausführen_kern(
+            speicher, prog, prog->init_routine_id,
+            mem, mem_größe, &sp, standard_umg, reg_stapel, rahmen_stapel,
+            max_schritte, &schritte, &optionen, NULL, bereiche, NULL, 0,
+            SPF_VM_REGISTER_STAPEL_GRÖSSE, SPF_VM_MAX_AUFRUF_TIEFE, NULL);
+        if (!init_erg.erfolgreich)
+        {
+            init_erg.jit_routinen = vm_jit_anzahl(optionen.jit);
+            vm_jit_freigeben(optionen.jit);
+            return init_erg;
+        }
+    }
+
+    if (optionen.anhaltbar)
+    {
+        SPF_vm_halt_t* halt = (SPF_vm_halt_t*)speicher->Anfordern(speicher, (g64)sizeof(SPF_vm_halt_t));
+        *halt = (SPF_vm_halt_t){
+            .speicher = speicher, .prog = prog, .start_id = start_id, .mem = mem, .mem_größe = mem_größe,
+            .sp = sp, .standard_umg = standard_umg, .reg_stapel = reg_stapel, .rahmen_stapel = rahmen_stapel,
+            .max_schritte = max_schritte, .schritte = schritte, .optionen = optionen,
+            .bereiche_speicher = bereiche_speicher, .hat_bereiche = bereiche != NULL,
+        };
+        return vm_halt_ausführen(halt);
+    }
+    SPF_backend_ergebnis_t erg = vm_routine_ausführen_kern(
+        speicher, prog, start_id,
+        mem, mem_größe, &sp, standard_umg, reg_stapel, rahmen_stapel,
+        max_schritte, &schritte, &optionen, NULL, bereiche, NULL, 0,
+        SPF_VM_REGISTER_STAPEL_GRÖSSE, SPF_VM_MAX_AUFRUF_TIEFE, NULL);
+    erg.jit_routinen = vm_jit_anzahl(optionen.jit);
+    vm_jit_freigeben(optionen.jit);
+    return erg;
+}
+
 SPF_backend_ergebnis_t
 spf_vm_ausführen(
     BIS_speicher_t* speicher,
@@ -3593,14 +3668,7 @@ spf_vm_ausführen(
     optionen.ebene = NULL;
     optionen.ohne_jit = optionen.ohne_jit || optionen.inspektion != NULL || optionen.datenrennen;
 
-    w32 hat_fäden = false;
-    for (n64 i = 0; i < bis_sf_anzahl(&prog->befehle) && !hat_fäden; ++i)
-    {
-        SPF_vm_befehl_t* b = bis_sf_element(&prog->befehle, i);
-        hat_fäden = b->op == SPF_IR_OP_FADEN_STARTEN || b->op == SPF_IR_OP_FADEN_WARTEN ||
-            b->op == SPF_IR_OP_FADEN_LOSLÖSEN;
-    }
-    w32 mit_fäden = hat_fäden && optionen.fremd != NULL && !optionen.fäden_verboten && bis_bs_hat_fäden();
+    w32 mit_fäden = vm_hat_fäden(prog) && optionen.fremd != NULL && !optionen.fäden_verboten && bis_bs_hat_fäden();
 
     // Ohne erreichbaren fremden Aufruf bleibt es beim geprüften Lauf
     if (optionen.fremd != NULL && spf_ir_fremd_erreichbar(speicher, prog->modul, start_id) == NULL)
@@ -3630,7 +3698,7 @@ spf_vm_ausführen(
     n8* mem = NULL;
     if (mit_fäden)
     {
-        lauf = vm_lauf_erstellen(speicher, prog, optionen, mem_größe, max_schritte);
+        lauf = vm_lauf_erstellen(speicher, prog, optionen, NULL, mem_größe, max_schritte);
         if (lauf == NULL)
         {
             erg.erfolgreich = false;
@@ -3663,70 +3731,20 @@ spf_vm_ausführen(
             mem, bis_sf_wert(&prog->text_versätze, i), prog->text_verbunde + i * 16, bis_sf_wert(&prog->texte, i));
     }
 
-    SPF_vm_wert_t* reg_stapel = (SPF_vm_wert_t*)speicher->Anfordern(
-        speicher, (g64)SPF_VM_REGISTER_STAPEL_GRÖSSE * (g64)sizeof(SPF_vm_wert_t));
-    SPF_vm_rahmen_t* rahmen_stapel = (SPF_vm_rahmen_t*)speicher->Anfordern(
-        speicher, (g64)SPF_VM_MAX_AUFRUF_TIEFE * (g64)sizeof(SPF_vm_rahmen_t));
-
     // Der Textbereich und der Platz für Nachgereichtes liegen zwischen den globalen Daten und dem Stapel
     n64 sp = prog->nachreichen_ende;
     n64 umg_größe = prog->umgebung_größe > 0 ? (n64)prog->umgebung_größe : 64;
     n64 standard_umg_adr = vm_ausrichten(sp, 8);
     sp = vm_ausrichten(standard_umg_adr + umg_größe, 16);
     n64 standard_umg = vm_adresse(mem, standard_umg_adr);
-    n64 schritte = 0;
 
     if (lauf != NULL)
     {
         return vm_lauf_ausführen(lauf, start_id, sp, standard_umg);
     }
 
-    optionen.jit = NULL;
-    if (!optionen.ohne_jit)
-    {
-        optionen.jit = (SPF_vm_jit_t*)speicher->Anfordern(speicher, (g64)sizeof(SPF_vm_jit_t));
-        vm_jit_init(optionen.jit, prog, mem, mem_größe, &optionen, false);
-    }
-
-    SPF_vm_bereiche_t bereiche_speicher = { .speicher = speicher };
-    bis_sf_init(&bereiche_speicher.blöcke);
-    SPF_vm_bereiche_t* bereiche = text_bereich > 0 ? &bereiche_speicher : NULL;
-
-    // Globale Initialisierungen (__init) vor der Startroutine ausfuehren
-    if (prog->init_routine_id != SPF_IR_ROUTINE_UNGÜLTIG && prog->init_routine_id != start_id)
-    {
-        SPF_backend_ergebnis_t init_erg = vm_routine_ausführen_kern(
-            speicher, prog, prog->init_routine_id,
-            mem, mem_größe, &sp, standard_umg, reg_stapel, rahmen_stapel,
-            max_schritte, &schritte, &optionen, NULL, bereiche, NULL, 0,
-            SPF_VM_REGISTER_STAPEL_GRÖSSE, SPF_VM_MAX_AUFRUF_TIEFE, NULL);
-        if (!init_erg.erfolgreich)
-        {
-            init_erg.jit_routinen = vm_jit_anzahl(optionen.jit);
-            vm_jit_freigeben(optionen.jit);
-            return init_erg;
-        }
-    }
-
-    if (optionen.anhaltbar)
-    {
-        SPF_vm_halt_t* halt = (SPF_vm_halt_t*)speicher->Anfordern(speicher, (g64)sizeof(SPF_vm_halt_t));
-        *halt = (SPF_vm_halt_t){
-            .speicher = speicher, .prog = prog, .start_id = start_id, .mem = mem, .mem_größe = mem_größe,
-            .sp = sp, .standard_umg = standard_umg, .reg_stapel = reg_stapel, .rahmen_stapel = rahmen_stapel,
-            .max_schritte = max_schritte, .schritte = schritte, .optionen = optionen,
-            .bereiche_speicher = bereiche_speicher, .hat_bereiche = bereiche != NULL,
-        };
-        return vm_halt_ausführen(halt);
-    }
-    erg = vm_routine_ausführen_kern(
-        speicher, prog, start_id,
-        mem, mem_größe, &sp, standard_umg, reg_stapel, rahmen_stapel,
-        max_schritte, &schritte, &optionen, NULL, bereiche, NULL, 0,
-        SPF_VM_REGISTER_STAPEL_GRÖSSE, SPF_VM_MAX_AUFRUF_TIEFE, NULL);
-    erg.jit_routinen = vm_jit_anzahl(optionen.jit);
-    vm_jit_freigeben(optionen.jit);
-    return erg;
+    return vm_ohne_fäden_ausführen(
+        speicher, prog, start_id, mem, mem_größe, sp, standard_umg, max_schritte, text_bereich > 0, optionen);
 }
 
 SPF_backend_ergebnis_t
@@ -3769,6 +3787,8 @@ vm_routine_ausführen_intern(
         rahmen_stapel, max_schritte, schritte_zgr, opt, faden, NULL, argument, argument != NULL ? 1 : 0,
         SPF_VM_REGISTER_STAPEL_GRÖSSE, SPF_VM_MAX_AUFRUF_TIEFE, NULL);
 }
+
+#include "spf/vm_sitzung.c"
 
 SPF_backend_t
 spf_vm_backend(void)

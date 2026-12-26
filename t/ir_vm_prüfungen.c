@@ -451,6 +451,7 @@ ir_vm_prüfer_alle_prüfungen_ausführen(SPF_schöpfer_t* schöpfer, IR_VM_Prüf
     ir_vm_prüfer_ausführen(schöpfer, prüfer, bis_text("E2E Compile-Time Execution (#!) & Fuel"), ir_vm_prüfer_comptime_ausführen_und_fuel_prüfen, ausgabe);
     ir_vm_prüfer_ausführen(schöpfer, prüfer, bis_text("E2E VM Laufzeit-Sicherheit (Div0 & Fuel)"), ir_vm_prüfer_laufzeit_sicherheit_prüfen, ausgabe);
     ir_vm_prüfer_ausführen(schöpfer, prüfer, bis_text("E2E REPL Sitzung, Befehle & Fehler-Reset"), ir_vm_prüfer_repl_sitzung_und_fehler_reset_prüfen, ausgabe);
+    ir_vm_prüfer_ausführen(schöpfer, prüfer, bis_text("E2E REPL Zustand bleibt, Altes läuft nicht noch einmal"), ir_vm_prüfer_repl_zustand_prüfen, ausgabe);
     ir_vm_prüfer_ausführen(schöpfer, prüfer, bis_text("E2E Variante Tagged Union, weiche-Ausdruck, wert & @Escape"), ir_vm_prüfer_variante_tagged_union_und_weiche_ausdruck_prüfen, ausgabe);
     ir_vm_prüfer_ausführen(schöpfer, prüfer, bis_text("E2E weiche Bereiche, Text, Schablone, OR-Binding & wenn/solange"), ir_vm_prüfer_weiche_bereiche_text_schablone_und_kurzformen_prüfen, ausgabe);
     ir_vm_prüfer_ausführen(schöpfer, prüfer, bis_text("E2E Mehrfach-Rückgabe in Registern, Bindung & * Verwerfen"), ir_vm_prüfer_mehrfach_rückgabe_register_und_bindung_prüfen, ausgabe);
@@ -879,6 +880,161 @@ ir_vm_prüfer_laufzeit_sicherheit_prüfen(SPF_schöpfer_t* schöpfer, IR_VM_Prü
     TEST_ANNAHME_GL_G32(1, e3.kompilierung_ok, "Nullfeld-Programm muss kompilieren");
     TEST_ANNAHME_GL_G32(0, e3.vm_ergebnis.erfolgreich, "Zugriff über den Nullzeiger muss scheitern");
 
+    return prüfung_ergebnis_erfolg();
+}
+
+typedef struct
+{
+    const char* zeile;
+    const char* ausgabe; // NULL: die Zeile muss scheitern
+} QS_repl_schritt_t;
+
+// Führt die Zeilen nacheinander aus; liefert die erste, die etwas anderes tut als erwartet, sonst NULL
+static const char*
+qs_repl_schritte(BIS_speicher_t* sp, SPF_repl_t* repl, const QS_repl_schritt_t* schritte, size_t anzahl)
+{
+    SPF_ausgabe_puffer_t puf = {0};
+    bis_sf_init(&puf);
+    for (size_t i = 0; i < anzahl; ++i)
+    {
+        bis_sf_leeren(&puf);
+        SPF_repl_ergebnis_t erg = spf_repl_zeile_ausführen(repl, bis_text((char*)schritte[i].zeile), NULL, &puf);
+        size_t länge = (size_t)bis_sf_anzahl(&puf);
+        char* text = (char*)sp->Anfordern(sp, (g64)länge + 1);
+        for (size_t k = 0; k < länge; ++k)
+        {
+            text[k] = bis_sf_wert(&puf, k);
+        }
+        text[länge] = '\0';
+        if (erg.erfolgreich != (schritte[i].ausgabe != NULL) ||
+            (schritte[i].ausgabe != NULL && strcmp(text, schritte[i].ausgabe) != 0))
+        {
+            fprintf(stderr, "REPL: »%s« ergibt »%s«\n", schritte[i].zeile, text);
+            return schritte[i].zeile;
+        }
+    }
+    return NULL;
+}
+
+Prüfung_Ergebnis
+ir_vm_prüfer_repl_zustand_prüfen(SPF_schöpfer_t* schöpfer, IR_VM_Prüfer* prüfer)
+{
+    (void)schöpfer;
+    (void)prüfer;
+    BIS_speicher_t sp = bis_speicher_arena(BIS_SPEICHER_MERKMAL_0);
+    BIS_speicher_t flüchtig = bis_speicher_arena(BIS_SPEICHER_MERKMAL_0);
+    BIS_betriebssystem_t bs = bis_bs();
+    SPF_repl_t* repl = spf_repl_erstellen(&sp);
+    spf_repl_init(&sp, &flüchtig, bs, repl);
+
+    static const QS_repl_schritt_t schritte[] = {
+        // Nebenwirkungen kommen genau einmal
+        { "Lauf || () -> G32 { #ausgabe »lief«. ergo 7. }", "" },
+        { "a | G32 = Lauf()", "»lief«\n" },
+        { "a", "7\n" },
+        { "Lauf()", "»lief«\n7\n" },
+        { "a + 1", "8\n" },
+        { "a += 10", "" },
+        { "a += 10", "" },
+        { "a", "27\n" },
+        // `#!` läuft einmal, sieht die Werte von jetzt und ändert sie
+        { "b | G32 = #! a + 1", "" },
+        { "a = 1", "" },
+        { "b", "28\n" },
+        { "#! a + 1", "2\n" },
+        { "Hoch || () -> G32 { a += 1. ergo a. }", "" },
+        { "#! Hoch()", "2\n" },
+        { "#! Hoch()", "3\n" },
+        { "a", "3\n" },
+        // Zeiger, Texte, Routinenwerte und Lambdas gelten weiter
+        { "z | *G32 = &a", "" },
+        { "*z = 77", "" },
+        { "a", "77\n" },
+        { "t | Text = »eins«", "" },
+        { "t = »zwei«", "" },
+        { "t", "»zwei«\n" },
+        { "f | (G32) -> G32 = (n | G32) -> G32 { ergo n * 2. }", "" },
+        { "f(4)", "8\n" },
+        { "f = (n | G32) -> G32 { ergo n + a. }", "" },
+        { "1 + 1", "2\n" },
+        { "f(1)", "78\n" },
+        { "Plus || (n | G32) -> G32 { ergo n + 1000. }", "" },
+        { "f(1)", "78\n" },
+        // `dyn` in einer Variablen
+        { "Rechner || vertrag { Rechne || (*ego; x | G32) -> G32. }", "" },
+        { "Addierer || schablone { n | G32. }", "" },
+        { "impl Rechner für Addierer { Rechne || (*ego; x | G32) -> G32 { ergo ego/n + x. } }", "" },
+        { "ad | Addierer = { /n = 5 }", "" },
+        { "d | *dyn Rechner = &ad", "" },
+        { "d/Rechne(1)", "6\n" },
+        { "ad/n = 50", "" },
+        { "d/Rechne(1)", "51\n" },
+        // Ein Laufzeitfehler behält, was schon geschah, aber nicht die Deklaration
+        { "Null || () -> G32 { ergo 0. }", "" },
+        { "k | G32 = Hoch() : Null()", NULL },
+        { "a", "78\n" },
+        { "k", NULL },
+        { "k | G32", "" },
+        { "k", "0\n" },
+        // Der Name eines verworfenen Übersetzungsfehlers ist wieder frei
+        { "q | G32 = »falsch«", NULL },
+        { "q | Text = »richtig«", "" },
+        { "q", "»richtig«\n" },
+        // Felder der umgebung behalten ihren Platz, wenn neue dazukommen
+        { "#umgebung stufe | G32 = Lauf()", "»lief«\n" },
+        { "#umgebung breite | G64 = 9", "" },
+        { "umgebung/stufe", "7\n" },
+        { "#umgebung verworfen | G32 = 5 : Null()", NULL },
+        { "a", "78\n" },
+        { "#umgebung neu | G32 = 4", "" },
+        { "umgebung/neu", "4\n" },
+        { "umgebung/stufe", "7\n" },
+        { "umgebung/breite", "9\n" },
+        { "umgebung/breite", "9\n" },
+        { ":leeren", "REPL-Verlauf geleert.\n" },
+        { "a", NULL },
+        { "a | G32", "" },
+        { "a", "0\n" },
+    };
+    TEST_ANNAHME(qs_repl_schritte(&sp, repl, schritte, sizeof(schritte) / sizeof(schritte[0])) == NULL,
+        "Der Zustand der REPL muss bleiben");
+
+    // Ein Modul behält seinen Zustand; ändert sich die Datei, beginnt sie neu
+    BIS_text_t modul = bis_text("e/qs_repl_modul.sss");
+    BIS_text_t geladen = bis_text("e/qs_repl_geladen.sss");
+    TEST_ANNAHME(bis_bs_datei_schreiben(&bs, modul, bis_text(
+        "stand | G32 = 100.\nHoch || () -> G32 { stand += 1. ergo stand. }\nFEST || () -> G32 { ergo 2. }\n"
+        "fest | G32 = #! FEST().\n#ausgabe »Modul«\n")), "Datei schreiben");
+    TEST_ANNAHME(bis_bs_datei_schreiben(&bs, geladen, bis_text(
+        "teil | G32 = 5.\n#ausgabe »Teil«\n")), "Datei schreiben");
+    static const QS_repl_schritt_t dateien[] = {
+        { "M || #import »e/qs_repl_modul.sss«", "»Modul«\n" },
+        { "M/Hoch()", "101\n" },
+        { "M/Hoch()", "102\n" },
+        { "#lade »e/qs_repl_geladen.sss«", "»Teil«\n" },
+        { "teil += 1", "" },
+        { "teil", "6\n" },
+        { "M/stand", "102\n" },
+        { "M/fest", "2\n" },
+    };
+    TEST_ANNAHME(qs_repl_schritte(&sp, repl, dateien, sizeof(dateien) / sizeof(dateien[0])) == NULL,
+        "Module und geladene Dateien laufen einmal");
+    TEST_ANNAHME(bis_bs_datei_schreiben(&bs, modul, bis_text(
+        "stand | G32 = 500.\nHoch || () -> G32 { stand += 2. ergo stand. }\nFEST || () -> G32 { ergo 3. }\n"
+        "fest | G32 = #! FEST().\n")), "Datei schreiben");
+    static const QS_repl_schritt_t geändert[] = {
+        { "y | G32 = M/Hoch()", "" },
+        { "y", "502\n" },
+        { "M/Hoch()", "504\n" },
+        { "M/fest", "3\n" },
+        { "teil", "6\n" },
+    };
+    TEST_ANNAHME(qs_repl_schritte(&sp, repl, geändert, sizeof(geändert) / sizeof(geändert[0])) == NULL,
+        "Ein geändertes Modul beginnt neu");
+
+    spf_repl_freigeben(repl);
+    bis_speicher_arena_zerstören(&flüchtig);
+    bis_speicher_arena_zerstören(&sp);
     return prüfung_ergebnis_erfolg();
 }
 

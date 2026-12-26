@@ -1,0 +1,29 @@
+## Eingabe für die REPL: e\sss.exe --repl < d\beispiel_repl_zustand.txt
+## Jede Zeile läuft genau einmal, Variablen behalten ihren Wert bis `:leeren`.
+## Erwartete Ausgabe (ohne Prompts): »gemessen«, 21, 42, nichts, nichts, 2, 7, 99, »REPL-Verlauf geleert.«, 0
+Miss || () -> G32
+{
+    #ausgabe »gemessen«
+    ergo 21.
+}
+wert_a | G32 = Miss()       ## gibt »gemessen« aus, danach nie wieder
+wert_a
+wert_a += 21
+wert_a
+
+## Eine Liste auf der Halde wächst über mehrere Eingaben
+#import »std/sammlung/liste.sss«
+zahlen |= Liste[G32]/Neu()
+zahlen/Anhängen(3)
+zahlen/Anhängen(4)
+zahlen/länge
+zahlen[0] + zahlen[1]
+
+## Zeiger bleiben gültig
+z | *G32 = &wert_a
+*z = 99
+wert_a
+
+:leeren
+wert_a | G32
+wert_a

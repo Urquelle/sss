@@ -209,7 +209,7 @@ e/sss --backend x64 -c -o e/rechner.o --dekl e/rechner.h rechner.sss        # st
   and ends the process immediately with the message and exit code 1.
 
 :::note
-The REPL re-runs all stored lines on every input, so side effects of foreign calls repeat.
+In the REPL each foreign call runs once, and C memory stays valid across inputs.
 In the [playground](/sss/playground/) no libraries can be loaded, so your own foreign calls are not available.
 The few C functions the standard library needs (memory, clock, output) are built in.
 :::

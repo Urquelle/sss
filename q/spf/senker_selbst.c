@@ -139,9 +139,35 @@ senker_selbst_global(SPF_senker_t* s, g64 größe)
     char name[48];
     int n = snprintf(name, sizeof(name), "__selbst_daten_%llu",
         (unsigned long long)bis_sf_anzahl(&s->modul->globale));
-    SPF_ir_global_t* g = spf_ir_global_hinzufügen(
-        s->speicher, s->modul, senker_selbst_text(s, name, n), SPF_IR_TYP_ZEIGER, größe, 16);
+    BIS_text_t dauerhaft = senker_wächst(s)
+        ? senker_selbst_verbinden(s, "__selbst_daten_", s->selbst_eintrag, "", bis_text(""))
+        : senker_selbst_text(s, name, n);
+    SPF_ir_global_t* g = spf_ir_global_hinzufügen(s->speicher, s->modul, dauerhaft, SPF_IR_TYP_ZEIGER, größe, 16);
     return g->id;
+}
+
+// Der Schlüssel, aber ohne die Adressen darin: Die sind im nächsten Stück eines wachsenden Programms andere
+static BIS_text_t
+senker_selbst_dauerhaft(SPF_senker_t* s, const SPF_senker_selbst_t* e)
+{
+    if (e->typ != NULL)
+    {
+        return e->schlüssel;
+    }
+    if (e->modul != NULL)
+    {
+        return senker_selbst_verbinden(s, "M", e->modul->name, "", bis_text(""));
+    }
+    BIS_text_t signatur = e->signatur != NULL ? senker_selbst_typ_text(s, e->signatur, true, 0) : bis_text("");
+    if (e->dekl == NULL || e->dekl->spanne.von.text.daten == NULL)
+    {
+        return senker_selbst_verbinden(s, "", e->name, " ", signatur);
+    }
+    char puffer[40];
+    int n = snprintf(puffer, sizeof(puffer), "@%lld ", (long long)e->dekl->spanne.von.versatz);
+    BIS_text_t ort = senker_selbst_verbinden(
+        s, "", e->dekl->spanne.von.quelldatei, "", senker_selbst_text(s, puffer, n));
+    return senker_selbst_verbinden(s, "", ort, "", senker_selbst_verbinden(s, "", e->name, " ", signatur));
 }
 
 // Tabelle mit diesem Schlüssel; gefüllt wird sie erst von senker_selbst_abschließen
@@ -157,7 +183,10 @@ senker_selbst_anlegen(SPF_senker_t* s, SPF_senker_selbst_t neu)
             return e->global_id;
         }
     }
+    BIS_text_t außen = s->selbst_eintrag;
+    s->selbst_eintrag = senker_wächst(s) ? senker_selbst_dauerhaft(s, &neu) : außen;
     neu.global_id = senker_selbst_global(s, s->selbst_symbol->größe);
+    s->selbst_eintrag = außen;
     bis_sf_hinzufügen(s->speicher, &s->selbst, neu);
     return neu.global_id;
 }
@@ -1148,6 +1177,7 @@ senker_selbst_abschließen(SPF_senker_t* s)
         snprintf(name, sizeof(name), "__selbst_%llu", (unsigned long long)s->selbst_gefüllt);
         s->selbst_gefüllt += 1;
         SPF_ir_routine_t* füller = senker_selbst_routine(s, name);
+        s->selbst_eintrag = senker_wächst(s) ? senker_selbst_dauerhaft(s, &eintrag) : bis_text("");
         senker_selbst_füllen(s, eintrag);
         senker_emit_rückgabe(s, SPF_IR_WERT_UNGÜLTIG);
 

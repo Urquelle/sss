@@ -182,6 +182,36 @@ senker_routine_beginnen(SPF_senker_t* s, const SYN_knoten_t* dekl)
     }
 }
 
+// Wächst das Programm stückweise (REPL)? Dann müssen auch erzeugte Routinen und Globale von Stück zu Stück denselben
+// Namen tragen, gezählt werden sie darum nicht: Die VM erkennt sie daran wieder
+static w32
+senker_wächst(const SPF_senker_t* s)
+{
+    return s->schöpfer != NULL && s->schöpfer->fortsetzung != NULL;
+}
+
+// Lief der Anfangswert an dieser Stelle schon in einem früheren Stück? In frischem Speicher zählt das nicht
+static w32
+senker_schon_gelaufen(const SPF_senker_t* s, const SPF_modul_t* modul, const SPF_spanne_t* spanne)
+{
+    return (!s->nur_anfangswerte || s->in_sitzung) &&
+        spf_schöpfer_schon_gelaufen(s->schöpfer, modul, &spanne->von);
+}
+
+static BIS_text_t senker_selbst_typ_text(SPF_senker_t* s, SEM_datentyp_t* dt, w32 schlüssel, g32 tiefe);
+
+static BIS_text_t
+senker_typ_name(SPF_senker_t* s, const char* anfang, SEM_datentyp_t* dt)
+{
+    BIS_text_t typ = senker_selbst_typ_text(s, dt, true, 0);
+    size_t länge = strlen(anfang);
+    char* name = (char*)s->speicher->Anfordern(s->speicher, (g64)länge + typ.größe + 1);
+    memcpy(name, anfang, länge);
+    memcpy(name + länge, typ.daten, (size_t)typ.größe);
+    name[(g64)länge + typ.größe] = '\0';
+    return (BIS_text_t){ .daten = name, .größe = (g64)länge + typ.größe };
+}
+
 static g32 senker_emit(SPF_senker_t* s, SPF_ir_anweisung_t anw, w32 mit_ziel);
 static void senker_panik_stelle(SPF_senker_t* s, SPF_ir_anweisung_t* anw);
 
@@ -690,6 +720,11 @@ senker_panik_ortsroutine(SPF_senker_t* s)
     bis_sf_hinzufügen(s->speicher, &r->parameter_typen, SPF_IR_TYP_N64);
     bis_sf_hinzufügen(s->speicher, &r->parameter_namen, bis_text("grund"));
     bis_sf_hinzufügen(s->speicher, &r->parameter_nische, false);
+    if (senker_wächst(s))
+    {
+        r->name = bis_text("__panik_ort");
+        r->ort = senker_ir_ort(s, &s->ort);
+    }
 
     SPF_ir_routine_t* alt_routine = s->aktuelle_routine;
     g32 alt_block = s->aktueller_block;
@@ -6486,6 +6521,11 @@ senker_c_zeiger_hülle(SPF_senker_t* s, SEM_datentyp_t* r_dt)
     unsigned long long nr = (unsigned long long)bis_sf_anzahl(&s->c_hüllen);
     snprintf(name, 64, "fremdzeiger::%llu", nr);
     snprintf(extern_name, 64, "fremd::zeiger::%llu", nr);
+    if (senker_wächst(s))
+    {
+        name = (char*)senker_typ_name(s, "fremdzeiger::", r_dt).daten;
+        extern_name = (char*)senker_typ_name(s, "fremd::zeiger::", r_dt).daten;
+    }
 
     SEM_datentyp_t* rdt = r_dt->routine.rückgabe;
     SPF_ir_typ_e rückgabe = rdt != NULL ? spf_ir_typ_von_datentyp(rdt) : SPF_IR_TYP_EINHEIT;
@@ -7421,7 +7461,7 @@ senker_eingebaut_senken(SPF_senker_t* s, SPF_ir_routine_t* r, g32 eingebaut)
 }
 
 static void
-senker_globale_registrieren(SPF_senker_t* s, SEM_symbol_t* sym, BIS_text_t name, SEM_datentyp_t* dt)
+senker_globale_registrieren(SPF_senker_t* s, BIS_text_t modul, SEM_symbol_t* sym, BIS_text_t name, SEM_datentyp_t* dt)
 {
     if (sym != NULL && senker_modul_symbol_suchen(s, sym, bis_text("")) != NULL)
     {
@@ -7435,6 +7475,7 @@ senker_globale_registrieren(SPF_senker_t* s, SEM_symbol_t* sym, BIS_text_t name,
 
     SPF_ir_global_t* g = spf_ir_global_hinzufügen(s->speicher, s->modul, name, t, größe, ausr);
     g->datentyp = dt;
+    g->modul = modul;
     SPF_senker_symbol_eintrag_t eintrag = {
         .symbol = sym,
         .name = name,
@@ -7474,7 +7515,7 @@ senker_asb_deklarationen_registrieren(SPF_senker_t* s, SYN_asb_t* asb, BIS_text_
                 SYN_bindung_ziel_t* ziel = bis_feld_zgr_element(ziele, z);
                 if (ziel->symbol != NULL)
                 {
-                    senker_globale_registrieren(s, ziel->symbol, ziel->name, ziel->symbol->datentyp);
+                    senker_globale_registrieren(s, modul_präfix, ziel->symbol, ziel->name, ziel->symbol->datentyp);
                 }
             }
             continue;
@@ -7658,7 +7699,7 @@ senker_asb_deklarationen_registrieren(SPF_senker_t* s, SYN_asb_t* asb, BIS_text_
                 BIS_text_t name = SynAusdr_Text(nk).wert;
                 SEM_symbol_t* sym = nk->symbol != NULL ? nk->symbol : dekl->symbol;
                 SEM_datentyp_t* dt = (sym != NULL && sym->datentyp != NULL) ? sym->datentyp : dekl->datentyp;
-                senker_globale_registrieren(s, sym, name, dt);
+                senker_globale_registrieren(s, modul_präfix, sym, name, dt);
             }
         }
     }
@@ -7972,7 +8013,8 @@ senker_impls_und_generiks_senken(SPF_senker_t* s)
 #include "spf/senker_reihenfolge.c"
 
 static void
-senker_asb_rümpfe_senken(SPF_senker_t* s, SYN_asb_t* asb, SPF_ir_routine_t* init_routine, g32* init_block_id)
+senker_asb_rümpfe_senken(
+    SPF_senker_t* s, const SPF_modul_t* modul, SYN_asb_t* asb, SPF_ir_routine_t* init_routine, g32* init_block_id)
 {
     if (asb == NULL)
     {
@@ -7998,6 +8040,10 @@ senker_asb_rümpfe_senken(SPF_senker_t* s, SYN_asb_t* asb, SPF_ir_routine_t* ini
         SYN_knoten_t* anw = bis_feld_zgr_element(asb->anweisungen, i);
         if (senker_ist_globale_bindung(anw) && init_routine != NULL && init_block_id != NULL)
         {
+            if (senker_schon_gelaufen(s, modul, &anw->spanne))
+            {
+                continue;
+            }
             senker_abschnitt_beginnen(s, init_routine, anw, *init_block_id);
             BIS_feld_t ziele = anw->anweisung->mehrfach_bindung.ziele;
             for (g32 z = 0; z < bis_feld_anzahl(ziele); ++z)
@@ -8134,7 +8180,7 @@ senker_asb_rümpfe_senken(SPF_senker_t* s, SYN_asb_t* asb, SPF_ir_routine_t* ini
                 }
 
                 // Als erster Eintrag läuft die Speicherprüfung nach allen `final` der Startroutine
-                if (r->id == s->modul->haupt_routine_id && s->abschluss_routine > 0)
+                if (r->id == s->modul->haupt_routine_id && s->abschluss_routine > 0 && !senker_wächst(s))
                 {
                     SPF_senker_abschluss_t abschluss = {
                         .umgebung_wiederherstellen_adr = SPF_IR_WERT_UNGÜLTIG,
@@ -8176,6 +8222,10 @@ senker_asb_rümpfe_senken(SPF_senker_t* s, SYN_asb_t* asb, SPF_ir_routine_t* ini
         {
             SYN_knoten_t* init = dekl->deklaration->initialisierung;
             w32 ohne_wert = init == NULL || !syn_ausdruck_gültig(init);
+            if (senker_schon_gelaufen(s, modul, &dekl->spanne))
+            {
+                continue;
+            }
 
             senker_abschnitt_beginnen(s, init_routine, dekl, *init_block_id);
             s->aktuelle_routine = init_routine;
@@ -8405,6 +8455,10 @@ senker_ausgabe_helfer_id(SPF_senker_t* s, SEM_datentyp_t* dt)
     char* name_kopie = (char*)s->speicher->Anfordern(s->speicher, (g64)nlen + 1);
     memcpy(name_kopie, name_buf, (size_t)nlen + 1);
     BIS_text_t rname = { .daten = name_kopie, .größe = (g32)nlen, .länge = (g32)nlen };
+    if (senker_wächst(s))
+    {
+        rname = senker_typ_name(s, "__sss_ausgabe_", dt);
+    }
 
     SPF_ir_routine_t* r = spf_ir_routine_hinzufügen(s->speicher, s->modul, rname, SPF_IR_TYP_EINHEIT);
     SPF_ir_typ_e wert_typ = senker_ist_aggregat(dt) ? SPF_IR_TYP_ZEIGER : spf_ir_typ_von_datentyp(dt);
@@ -9284,6 +9338,16 @@ senker_umgebung_eingebaute_setzen(SPF_senker_t* s)
     {
         return;
     }
+    // Stehen sie schon, bleibt der Code dafür da und läuft nur nicht: An ihm erkennt spf_ir_fremd_erreichbar, wohin
+    // ein Speicherwirt aus der umgebung führt
+    SPF_ir_block_t* danach = NULL;
+    if (senker_wächst(s) && (!s->nur_anfangswerte || s->in_sitzung) && s->schöpfer->fortsetzung->speicherwirt_steht)
+    {
+        SPF_ir_block_t* setzen = spf_ir_block_hinzufügen(s->speicher, s->aktuelle_routine, bis_text("wirt_setzen"));
+        danach = spf_ir_block_hinzufügen(s->speicher, s->aktuelle_routine, bis_text("wirt_steht"));
+        senker_emit_verzweigung(s, senker_konst_bool(s, false), setzen->id, danach->id);
+        s->aktueller_block = setzen->id;
+    }
     SEM_umgebung_plan_t* plan = s->semantik->umgebung_plan;
     for (n64 i = 0; i < bis_sf_anzahl(&plan->felder); ++i)
     {
@@ -9299,6 +9363,11 @@ senker_umgebung_eingebaute_setzen(SPF_senker_t* s)
         senker_emit_kopieren(s,
             senker_adresse_versetzen(s, senker_global_adresse(s, s->standard_umgebung - 1), feld->versatz),
             adr, senker_datentyp_größe(feld->datentyp));
+    }
+    if (danach != NULL)
+    {
+        senker_emit_sprung(s, danach->id);
+        s->aktueller_block = danach->id;
     }
 }
 
@@ -9356,6 +9425,11 @@ senker_umgebung_standard_setzen(SPF_senker_t* s, const SEM_umgebung_feld_t* feld
 static void
 senker_datei_abschließen(SPF_senker_t* s, SEM_t* datei, SPF_ir_routine_t* init_r, g32* init_block_id)
 {
+    SPF_spanne_t ganze_datei = {0};
+    if (datei->modul != NULL && senker_schon_gelaufen(s, datei->modul, &ganze_datei))
+    {
+        return;
+    }
     s->aktuelle_routine = init_r;
     s->aktuelle_routine_dt = NULL;
     s->aktueller_block = *init_block_id;
@@ -9379,7 +9453,8 @@ senker_datei_abschließen(SPF_senker_t* s, SEM_t* datei, SPF_ir_routine_t* init_
                 eigenes = eigenes->ersetzt;
             }
             // Ein abgelöster Standard zählt nur, solange die Anweisungen dieses Moduls laufen
-            if (eigenes != NULL && (eigenes == feld || anweisungen != NULL))
+            if (eigenes != NULL && (eigenes == feld || anweisungen != NULL) &&
+                !senker_schon_gelaufen(s, datei->modul, &eigenes->spanne))
             {
                 senker_umgebung_standard_setzen(s, eigenes);
             }
@@ -9471,11 +9546,11 @@ spf_senker_ausführen(SPF_senker_t* senker)
     {
         if (module[i] != NULL)
         {
-            senker_asb_rümpfe_senken(senker, module[i]->asb, init_r, &init_block_id);
+            senker_asb_rümpfe_senken(senker, module[i], module[i]->asb, init_r, &init_block_id);
             senker_datei_abschließen(senker, module[i]->semantik, init_r, &init_block_id);
         }
     }
-    senker_asb_rümpfe_senken(senker, senker->asb, init_r, &init_block_id);
+    senker_asb_rümpfe_senken(senker, NULL, senker->asb, init_r, &init_block_id);
     if (senker->semantik != NULL)
     {
         senker_datei_abschließen(senker, senker->semantik, init_r, &init_block_id);

@@ -34,6 +34,7 @@ struct SPF_modul_t
     BIS_text_t parameterwerte; // alle Werte aus `#parameter`, auch die Standardwerte; sonst leer
     SPF_modul_t* ersatz;       // eine andere Ausprägung hat dieselben Werte: sie gilt statt dieser
     SPF_modul_status_e status;
+    n64 prägung; // aus dem Inhalt der Datei, nur mit SPF_schöpfer_t.fortsetzung
     n64 rang; // fertig geladen als wievieltes: nach allen Modulen, die es selbst importiert
     struct SYN_asb_t* asb;
     struct SEM_zone_t* zone;

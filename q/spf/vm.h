@@ -48,6 +48,7 @@ struct SPF_vm_routine_t
     BIS_text_t fremd_symbol;
     g32 fremd_bibliothek;
     SPF_ir_typ_e* parameter_typen; // nur bei C-Routinen
+    SPF_ir_routine_t* ir;          // für den JIT; NULL: nur interpretieren
 };
 
 typedef struct SPF_vm_vtable_init_t
@@ -119,6 +120,26 @@ typedef struct SPF_vm_ruf_t
 // Das Ergebnis liegt in `speicher`
 SPF_backend_ergebnis_t spf_vm_ebene_rufen(
     BIS_speicher_t* speicher, const struct SPF_vm_ebene_t* ebene, const SPF_vm_ruf_t* ruf);
+
+// Ein Programm, das stückweise wächst und dabei weiterläuft (REPL; SPF_schöpfer_t.fortsetzung). Jedes Stück bringt
+// das ganze Programm neu übersetzt mit. Was die Sitzung schon kennt, behält Adresse und Nummer, damit Zeiger,
+// Routinenwerte und `dyn` in Variablen und auf der Halde gültig bleiben.
+typedef struct SPF_vm_sitzung_t SPF_vm_sitzung_t;
+
+SPF_vm_sitzung_t* spf_vm_sitzung_erstellen(void);
+void spf_vm_sitzung_freigeben(SPF_vm_sitzung_t* sitzung);
+// Lebt bis zum Freigeben der Sitzung
+BIS_speicher_t* spf_vm_sitzung_speicher(SPF_vm_sitzung_t* sitzung);
+
+// Nimmt das nächste Stück auf, übersetzt mit `spf_vm_übersetzen`, und führt dessen `__init` und die Routine
+// `start_id` aus. Das Ergebnis liegt in `speicher`. In `artefakt` stehen danach die Plätze der Globalen in der Sitzung
+SPF_backend_ergebnis_t spf_vm_sitzung_ausführen(
+    BIS_speicher_t* speicher, SPF_vm_sitzung_t* sitzung, void* artefakt, g32 start_id, SPF_backend_optionen_t optionen);
+// Nach einem Lauf für `#!`: Die neuen Globalen legt der eigentliche Lauf noch einmal an, mit leerem Speicher
+void spf_vm_sitzung_globale_vergessen(SPF_vm_sitzung_t* sitzung);
+// Danach: Gehört das Stück ab jetzt zum Programm? Sonst vergisst die Sitzung die Namen daraus, denn das nächste darf
+// sie neu vergeben. Was schon darauf zeigt, bleibt gültig
+void spf_vm_sitzung_abschließen(SPF_vm_sitzung_t* sitzung, w32 behalten);
 
 #define SPF_VM_DEZIMAL_TEXT 128 // Platz für den längsten Text samt Endzeichen
 

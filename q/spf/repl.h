@@ -6,6 +6,7 @@
 #include "bis/speicher.h"
 #include "bis/text.h"
 #include "spf/backend.h"
+#include "spf/comptime.h"
 #include "spf/schöpfer.h"
 
 #include <stdio.h>
@@ -29,6 +30,11 @@ struct SPF_repl_t
     // NULL (Standard): fremder Code ist verboten. Der Aufrufer legt das Objekt an und gibt es frei;
     // es bleibt über alle Zeilen bestehen, damit Bibliotheken nur einmal geladen werden.
     struct SPF_fremd_t* fremd;
+
+    // Was von einer Zeile zur nächsten bleibt, ab der ersten, die etwas ausführt; `:leeren` verwirft es
+    struct SPF_vm_sitzung_t* sitzung;
+    SPF_fortsetzung_t fortsetzung;
+    SPF_comptime_gedächtnis_t gedächtnis; // Ergebnisse von `#!` in gespeicherten Zeilen
 };
 
 struct SPF_repl_ergebnis_t
@@ -46,6 +52,9 @@ void spf_repl_init(
     BIS_speicher_t* fspeicher,
     BIS_betriebssystem_t bs,
     SPF_repl_t* repl);
+
+// Verwirft Variablen, Routinen und den Speicher des laufenden Programms, nicht `fremd`
+void spf_repl_freigeben(SPF_repl_t* repl);
 
 SPF_repl_ergebnis_t spf_repl_zeile_ausführen(
     SPF_repl_t* repl,

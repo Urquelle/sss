@@ -22,6 +22,28 @@ typedef w32 (*SPF_datei_leser_fn)(
     BIS_datei_t* erg,
     void* kontext);
 
+// Ein `#umgebung`-Feld behält seinen Platz, wenn das Programm wächst
+typedef struct SPF_fortsetzung_platz_t
+{
+    BIS_text_t name;
+    g64 versatz;
+    g64 größe;
+} SPF_fortsetzung_platz_t;
+
+// Ein Programm, das stückweise wächst und dabei weiterläuft (REPL). Jedes Stück wird mit allen früheren zusammen
+// übersetzt, aber nur das neue wird ausgeführt: Hier steht, was schon gelaufen ist.
+typedef struct SPF_fortsetzung_t
+{
+    BIS_text_t quelle;       // Name des wachsenden Quelltexts
+    g32 bis;                 // was darin vor dieser Stelle beginnt, ist gelaufen
+    // Dateien, deren Anfangswerte stehen, je mit ihrer Prägung: Wurde eine seither geändert, beginnt sie neu
+    BIS_tabelle_t* module;   // Schlüssel des Moduls -> n64
+    BIS_tabelle_t* geladene; // mit `#lade` eingebundene Dateien, ebenso
+    w32 speicherwirt_steht;  // umgebung/speicherwirt hat seinen Anfangswert
+    BIS_SegmentFeld(SPF_fortsetzung_platz_t) umgebung;
+    g64 umgebung_größe;      // neue Felder kommen dahinter
+} SPF_fortsetzung_t;
+
 struct SPF_eingespeister_quelltext_t
 {
     BIS_text_t name;
@@ -56,6 +78,7 @@ struct SPF_schöpfer_t
     g32 sicherheits_modus; // SPF_sicherheits_modus_e aus »--modus«: bestimmt SICHERHEITSMODUS
     SPF_datei_leser_fn datei_leser;
     void* datei_leser_kontext;
+    SPF_fortsetzung_t* fortsetzung; // NULL: ein gewöhnliches Programm, alles läuft
     n64 routine_innen_ns; // Semantik: Zeit der in einer Routine geprüften anderen Routinen (Ereignisse)
     n64 empfänger_ns;     // Zeit, die Ereignis-Empfänger bisher gebraucht haben
     SYN_asb_t* stamm_asb; // unveränderter ASB über mehrere Einspeisungsrunden (Werkbank 2b)
@@ -69,6 +92,10 @@ SPF_schöpfer_t spf_schöpfer(BIS_speicher_t* pspeicher, BIS_speicher_t* fspeich
 const char* spf_schöpfer_ziel_name(const SPF_schöpfer_t* schöpfer);
 const char* spf_schöpfer_host_name(void);
 w32 spf_schöpfer_ziel_ist_host(const SPF_schöpfer_t* schöpfer);
+
+// Ist gelaufen, was in `modul` (NULL: Hauptprogramm) an dieser Stelle auf Dateiebene steht?
+w32 spf_schöpfer_schon_gelaufen(const SPF_schöpfer_t* schöpfer, const SPF_modul_t* modul, const SPF_stelle_t* stelle);
+n64 spf_fortsetzung_prägung(BIS_text_t inhalt);
 
 void spf_schöpfer_pool_setzen(SPF_schöpfer_t* schöpfer, BIS_pool_t* pool);
 void spf_schöpfer_datei_leser_setzen(SPF_schöpfer_t* schöpfer, SPF_datei_leser_fn leser, void* kontext);

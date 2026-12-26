@@ -8,6 +8,12 @@ Das Format orientiert sich an [Keep a Changelog](https://keepachangelog.com/de/1
 
 ### Hinzugefügt
 - **Mehrere Namen je Parameter (`sss-u2x1`):** `F || (a, b | G32)` hat jetzt zwei Parameter, wie es bei Variablen und Feldern schon geht. Typ und Standardwert gelten für jeden Namen, auch bei `?T`, in Methoden, Lambdas und Routinentypen. Bisher fiel `b` ohne Meldung weg. Beispiel `d/beispiel_parameter_namen.sss`.
+- **REPL mit bleibendem Zustand (`sss-5hx`):** Jede Eingabe läuft genau einmal. Bisher liefen bei jeder Eingabe alle früheren Zeilen noch einmal, samt Ausgaben, Dateizugriffen und fremden Aufrufen. Eingabe zum Ausprobieren: `d/beispiel_repl_zustand.txt`.
+  - **Bleibt bis `:leeren`:** Variablen, Halde, offene Dateien und der Zustand importierter Module. Zeiger, Routinenwerte und `dyn` gelten weiter.
+  - **Laufzeitfehler:** Was vor dem Fehler geschah, bleibt. Die Deklaration aus dieser Eingabe zählt nicht.
+  - **`#!`** rechnet im laufenden Programm, sieht also die aktuellen Werte und kann sie ändern.
+  - **Geänderte Dateien:** Ein Modul, dessen Datei sich ändert, beginnt mit der nächsten Eingabe neu.
+  - **Warnungen** zu früheren Zeilen erscheinen nicht mehr bei jeder Eingabe.
 
 ### Behoben
 - **Feste `Bool`-Werte bleiben `Bool` (`sss-vf2y`):** `#ausgabe ja` zeigte bei einem Parameter `?ja | Bool` `1` oder `0` statt `wahr` oder `unwahr`.

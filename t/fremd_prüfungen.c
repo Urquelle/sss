@@ -1502,6 +1502,29 @@ fremd_prüfer_repl_prüfen(SPF_schöpfer_t* schöpfer, Fremd_Prüfer* prüfer)
         "Aufruf in »#!«");
     TEST_ANNAHME(qs_fremd_repl_zeile(&sp, repl, "C/abs(-13)", aus, (g64)sizeof(aus)) && strstr(aus, "13") != NULL,
         "Weiterer Aufruf nach dem Zurücksetzen des Zeilenspeichers");
+
+    // Halde und Fäden arbeiten auf Variablen aus früheren Zeilen
+    static const struct { const char* zeile; const char* erwartet; } folge[] = {
+        { "#import »std/sammlung/liste.sss«", "" },
+        { "l |= Liste[G32]/Neu()", "" },
+        { "l/Anhängen(3)", "" },
+        { "l/Anhängen(4)", "" },
+        { "l/länge", "2" },
+        { "l[0] + l[1]", "7" },
+        { "x | G32 = 10", "" },
+        { "P || #import »std/parallel.sss«", "" },
+        { "Tu || (w | *G32) { *w = *w * 2. }", "" },
+        { "Tut || () -> G32 { f; e |= P/Starten(Tu; &x). P/Warten(&f). ergo x. }", "" },
+        { "Tut()", "20" },
+        { "Tut()", "40" },
+        { "l[1] + x", "44" },
+    };
+    for (size_t i = 0; i < sizeof(folge) / sizeof(folge[0]); ++i)
+    {
+        w32 ging = qs_fremd_repl_zeile(&sp, repl, folge[i].zeile, aus, (g64)sizeof(aus));
+        TEST_ANNAHME(ging && strstr(aus, folge[i].erwartet) != NULL, (char*)folge[i].zeile);
+    }
+    spf_repl_freigeben(repl);
     spf_fremd_freigeben(repl->fremd);
 
     // Ohne Erlaubnis (Standard der Bibliothek) läuft nichts Fremdes
@@ -1510,6 +1533,7 @@ fremd_prüfer_repl_prüfen(SPF_schöpfer_t* schöpfer, Fremd_Prüfer* prüfer)
     TEST_ANNAHME(!qs_fremd_repl_zeile(&sp, repl, "C/abs(-1)", aus, (g64)sizeof(aus)), "Aufruf ohne Erlaubnis");
     TEST_ANNAHME(!qs_fremd_repl_zeile(&sp, repl, "#! C/abs(-1)", aus, (g64)sizeof(aus)), "»#!« ohne Erlaubnis");
 
+    spf_repl_freigeben(repl);
     bis_speicher_arena_zerstören(&flüchtig);
     bis_speicher_arena_zerstören(&sp);
     return prüfung_ergebnis_erfolg();

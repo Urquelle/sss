@@ -560,6 +560,7 @@ main(int argc, char* argv[])
         {
             spf_repl_abschließen(repl, stdout, NULL);
         }
+        spf_repl_freigeben(repl);
     }
     else
     {

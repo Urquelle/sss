@@ -209,7 +209,7 @@ repl_quelltext_bauen(
     const char* rahmen_start = "\nAusführen || () {\n";
     const char* rahmen_ende  = "\n}\n";
 
-    g64 gesamt = (g64)verlauf_len + 1 + zusatz_oben.größe + 1 +
+    g64 gesamt = (g64)verlauf_len + zusatz_oben.größe + 1 +
                  (g64)strlen(rahmen_start) + ausführen_rumpf.größe + (g64)strlen(rahmen_ende) + 1;
     char* buf = (char*)speicher->Anfordern(speicher, gesamt);
     g64 pos = 0;
@@ -220,7 +220,7 @@ repl_quelltext_bauen(
     }
     if (zusatz_oben.größe > 0)
     {
-        buf[pos++] = '\n';
+        // Genau dort steht sie auch, wenn sie im Verlauf ist: an der Stelle erkennt die Sitzung sie wieder
         memcpy(buf + pos, zusatz_oben.daten, (size_t)zusatz_oben.größe);
         pos += zusatz_oben.größe;
         buf[pos++] = '\n';
@@ -251,6 +251,139 @@ repl_verlauf_anhängen(SPF_repl_t* repl, BIS_text_t zeile)
         bis_sf_hinzufügen(repl->pspeicher, &repl->verlauf, zeile.daten[i]);
     }
     bis_sf_hinzufügen(repl->pspeicher, &repl->verlauf, '\n');
+}
+
+// Muss die Eingabe im Verlauf stehen, damit spätere sie sehen? Reine Anweisungen haben gewirkt, das genügt
+static w32
+repl_deklariert(const SYN_asb_t* asb, BIS_text_t quelle, g32 ab)
+{
+    for (g32 i = 0; i < bis_feld_anzahl(asb->anweisungen); ++i)
+    {
+        const SYN_knoten_t* k = bis_feld_zgr_element(asb->anweisungen, i);
+        if (k == NULL || (bis_text_ist_gleich(k->spanne.von.quelldatei, quelle) && k->spanne.von.versatz < ab))
+        {
+            continue;
+        }
+        switch (k->art)
+        {
+            case AST_KNOTEN_ANWEISUNG_ZUWEISUNG:
+            case AST_KNOTEN_ANWEISUNG_WENN:
+            case AST_KNOTEN_ANWEISUNG_FÜR:
+            case AST_KNOTEN_ANWEISUNG_SOLANGE:
+            case AST_KNOTEN_ANWEISUNG_WEICHE:
+            case AST_KNOTEN_ANWEISUNG_BLOCK:
+            case AST_KNOTEN_ANWEISUNG_AUSDRUCK:
+            case AST_KNOTEN_ANWEISUNG_AUSGABE:
+            case AST_KNOTEN_ANWEISUNG_ANNAHME: break;
+            case AST_KNOTEN_ANWEISUNG_MEHRFACH_BINDUNG:
+                if (k->anweisung->mehrfach_bindung.ist_global)
+                {
+                    return true;
+                }
+                break;
+            default: return true;
+        }
+    }
+    return false;
+}
+
+static void
+repl_prägung_setzen(BIS_speicher_t* speicher, BIS_tabelle_t* tabelle, BIS_text_t datei, n64 prägung)
+{
+    n64* wert = (n64*)bis_tabelle_suchen(tabelle, datei);
+    if (wert == NULL)
+    {
+        wert = (n64*)speicher->Anfordern(speicher, (g64)sizeof(n64));
+        char* name = (char*)speicher->Anfordern(speicher, datei.größe + 1);
+        memcpy(name, datei.daten, (size_t)datei.größe);
+        name[datei.größe] = '\0';
+        bis_tabelle_setzen(speicher, tabelle, bis_text(name), wert);
+    }
+    *wert = prägung;
+}
+
+// Hält fest, was nach dieser Eingabe steht, damit die nächste es nicht noch einmal ausführt
+static void
+repl_fortsetzung_nachführen(SPF_repl_t* repl, const SPF_schöpfer_t* schöpfer, const SEM_t* sem)
+{
+    BIS_speicher_t* speicher = spf_vm_sitzung_speicher(repl->sitzung);
+    SPF_fortsetzung_t* f = &repl->fortsetzung;
+    f->bis = (g32)bis_sf_anzahl(&repl->verlauf);
+
+    for (n64 i = 0; i < bis_sf_anzahl(&schöpfer->module->module); ++i)
+    {
+        const SPF_modul_t* m = bis_sf_element(&schöpfer->module->module, i);
+        if (m->status == SPF_MODUL_STATUS_GELADEN)
+        {
+            repl_prägung_setzen(speicher, f->module, m->schlüssel, m->prägung);
+        }
+    }
+    for (g32 i = 0; i < bis_feld_anzahl(sem->asb->anweisungen); ++i)
+    {
+        const SYN_knoten_t* k = bis_feld_zgr_element(sem->asb->anweisungen, i);
+        const SPF_stelle_t* stelle = &k->spanne.von;
+        if (stelle->quelldatei.größe > 0 && !bis_text_ist_gleich(stelle->quelldatei, f->quelle) &&
+            !spf_schöpfer_schon_gelaufen(schöpfer, NULL, stelle))
+        {
+            repl_prägung_setzen(speicher, f->geladene, stelle->quelldatei, spf_fortsetzung_prägung(stelle->text));
+        }
+    }
+
+    const SEM_umgebung_plan_t* plan = sem->umgebung_plan;
+    for (n64 i = 0; i < bis_sf_anzahl(&plan->felder); ++i)
+    {
+        const SEM_umgebung_feld_t* feld = bis_sf_element(&plan->felder, i);
+        f->speicherwirt_steht = f->speicherwirt_steht || feld->eingebaut;
+        w32 bekannt = false;
+        for (n64 k = 0; k < bis_sf_anzahl(&f->umgebung) && !bekannt; ++k)
+        {
+            SPF_fortsetzung_platz_t* alt = bis_sf_element(&f->umgebung, k);
+            bekannt = bis_text_ist_gleich(alt->name, feld->name);
+            if (bekannt && alt->versatz != feld->versatz)
+            {
+                alt->versatz = feld->versatz;
+                alt->größe = feld->datentyp->größe;
+            }
+        }
+        if (!bekannt)
+        {
+            char* name = (char*)speicher->Anfordern(speicher, feld->name.größe + 1);
+            memcpy(name, feld->name.daten, (size_t)feld->name.größe);
+            name[feld->name.größe] = '\0';
+            SPF_fortsetzung_platz_t platz = { .name = bis_text(name), .versatz = feld->versatz,
+                .größe = feld->datentyp->größe };
+            bis_sf_hinzufügen(speicher, &f->umgebung, platz);
+        }
+    }
+}
+
+static void
+repl_sitzung_beginnen(SPF_repl_t* repl)
+{
+    if (repl->sitzung != NULL)
+    {
+        return;
+    }
+    repl->sitzung = spf_vm_sitzung_erstellen();
+    BIS_speicher_t* speicher = spf_vm_sitzung_speicher(repl->sitzung);
+    memset(&repl->fortsetzung, 0, sizeof(repl->fortsetzung));
+    repl->fortsetzung.quelle = bis_text("<repl>");
+    repl->fortsetzung.module = bis_tabelle_erstellen(speicher);
+    bis_tabelle_init(speicher, repl->fortsetzung.module, 32);
+    repl->fortsetzung.geladene = bis_tabelle_erstellen(speicher);
+    bis_tabelle_init(speicher, repl->fortsetzung.geladene, 8);
+    bis_sf_init(&repl->fortsetzung.umgebung);
+    repl->gedächtnis.speicher = speicher;
+    repl->gedächtnis.sitzung = repl->sitzung;
+    bis_sf_init(&repl->gedächtnis.ergebnisse);
+}
+
+void
+spf_repl_freigeben(SPF_repl_t* repl)
+{
+    bis_sf_leeren(&repl->verlauf);
+    spf_vm_sitzung_freigeben(repl->sitzung);
+    repl->sitzung = NULL;
 }
 
 SPF_repl_t*
@@ -302,6 +435,17 @@ spf_repl_init(
 #endif
 }
 
+// Die Eingabe kommt nicht in den Verlauf: ihre Namen sind wieder frei, und ihre `#!` laufen beim nächsten Mal wieder
+static void
+repl_eingabe_verwerfen(SPF_repl_t* repl, n64 ab)
+{
+    spf_vm_sitzung_abschließen(repl->sitzung, false);
+    while (bis_sf_anzahl(&repl->gedächtnis.ergebnisse) > ab)
+    {
+        bis_sf_entfernen_ende(&repl->gedächtnis.ergebnisse);
+    }
+}
+
 // Übersetzt und führt eine vollständige, getrimmte Eingabe aus.
 static SPF_repl_ergebnis_t
 repl_eingabe_ausführen(
@@ -323,6 +467,9 @@ repl_eingabe_ausführen(
     SPF_schöpfer_t schöpfer = spf_schöpfer(repl->fspeicher, repl->fspeicher, repl->bs);
     schöpfer.ziel_sysv = repl->ziel_sysv;
     schöpfer.ziel_web = repl->ziel_web;
+    repl_sitzung_beginnen(repl);
+    schöpfer.fortsetzung = &repl->fortsetzung;
+    n64 gemerkt_vorher = bis_sf_anzahl(&repl->gedächtnis.ergebnisse);
 
     // Deklarationen, Zuweisungen, Blöcke und '#'-Anweisungen sind keine Ausdrücke; '#!' ist einer
     w32 ausdruck_modus = !befund.balken && !befund.zuweisung &&
@@ -383,11 +530,17 @@ repl_eingabe_ausführen(
 
     if (!spf_diagnostik_hat_abbruchgrund(*gesamt_diag))
     {
+        // Ein Feld aus einer verworfenen Eingabe hinterlässt seinen Wert, sein Platz wird darum nicht wieder vergeben
+        if (sem->umgebung_plan->größe > repl->fortsetzung.umgebung_größe)
+        {
+            repl->fortsetzung.umgebung_größe = sem->umgebung_plan->größe;
+        }
         SPF_comptime_optionen_t ct_opt = {
             .max_schritte = SPF_COMPTIME_STANDARD_FUEL,
             .ausgabe = ausgabe,
             .ausgabe_puffer = ausgabe_puffer != NULL ? &lokaler_puffer : NULL,
             .fremd = repl->fremd,
+            .gedächtnis = &repl->gedächtnis,
         };
         // Nur die neuen Meldungen übernehmen: die Warnungen der Semantik sind schon da
         g32 vorher = bis_feld_anzahl(sem->diagnostik->meldungen);
@@ -405,7 +558,12 @@ repl_eingabe_ausführen(
         for (g32 i = 0; i < bis_feld_anzahl(gesamt_diag->meldungen); ++i)
         {
             SPF_meldung_t* m = bis_feld_zgr_element(gesamt_diag->meldungen, i);
-            spf_diagnostik_meldung_ausgeben(*m, ausgabe);
+            // Warnungen zu früheren Zeilen standen dort schon
+            if (!bis_text_ist_gleich(m->spanne.von.quelldatei, quelle) ||
+                !spf_schöpfer_schon_gelaufen(&schöpfer, NULL, &m->spanne.von))
+            {
+                spf_diagnostik_meldung_ausgeben(*m, ausgabe);
+            }
         }
     }
 
@@ -422,6 +580,7 @@ repl_eingabe_ausführen(
                 spf_diagnostik_meldung_ausgeben(*m, ausgabe);
             }
         }
+        repl_eingabe_verwerfen(repl, gemerkt_vorher);
         bis_speicher_bis_marke_zurücksetzen(repl->fspeicher, marke);
         return erg;
     }
@@ -439,6 +598,7 @@ repl_eingabe_ausführen(
             SPF_meldung_t* m = bis_feld_zgr_element(sem->diagnostik->meldungen, i);
             spf_diagnostik_meldung_ausgeben(*m, ausgabe);
         }
+        repl_eingabe_verwerfen(repl, gemerkt_vorher);
         bis_speicher_bis_marke_zurücksetzen(repl->fspeicher, marke);
         return erg;
     }
@@ -449,12 +609,12 @@ repl_eingabe_ausführen(
         spf_ir_modul_ausgeben(modul, ausgabe);
     }
 
-    SPF_backend_t vm = spf_vm_backend();
-    void* artefakt = vm.Übersetzen(repl->fspeicher, modul, gesamt_diag);
+    void* artefakt = spf_vm_übersetzen(repl->fspeicher, modul, gesamt_diag);
     if (artefakt == NULL)
     {
         erg.erfolgreich = false;
         erg.fehler_anzahl = bis_feld_anzahl(gesamt_diag->meldungen);
+        repl_eingabe_verwerfen(repl, gemerkt_vorher);
         bis_speicher_bis_marke_zurücksetzen(repl->fspeicher, marke);
         return erg;
     }
@@ -466,7 +626,8 @@ repl_eingabe_ausführen(
         .ausgabe_puffer = ausgabe_puffer != NULL ? &lokaler_puffer : NULL,
         .fremd = repl->fremd,
     };
-    SPF_backend_ergebnis_t vm_erg = vm.Ausführen(repl->fspeicher, artefakt, bis_text("Ausführen"), vm_opt);
+    SPF_backend_ergebnis_t vm_erg =
+        spf_vm_sitzung_ausführen(repl->fspeicher, repl->sitzung, artefakt, modul->haupt_routine_id, vm_opt);
 
     if (ausgabe_puffer != NULL)
     {
@@ -485,14 +646,21 @@ repl_eingabe_ausführen(
         snprintf(fbuf, sizeof(fbuf), "Laufzeitfehler: %.*s\n",
             (int)vm_erg.fehler_text.größe, vm_erg.fehler_text.daten != NULL ? vm_erg.fehler_text.daten : "");
         repl_text_ausgeben(repl->pspeicher, ausgabe, ausgabe_puffer, fbuf);
+        repl_eingabe_verwerfen(repl, gemerkt_vorher);
         bis_speicher_bis_marke_zurücksetzen(repl->fspeicher, marke);
         return erg;
     }
 
     // Nur bei fehlerfreier Ausfuehrung in den dauerhaften Verlauf uebernehmen!
-    if (in_verlauf_speichern)
+    if (in_verlauf_speichern && repl_deklariert(asb, quelle, repl->fortsetzung.bis))
     {
+        spf_vm_sitzung_abschließen(repl->sitzung, true);
         repl_verlauf_anhängen(repl, getrimmt);
+        repl_fortsetzung_nachführen(repl, &schöpfer, sem);
+    }
+    else
+    {
+        repl_eingabe_verwerfen(repl, gemerkt_vorher);
     }
 
     bis_speicher_bis_marke_zurücksetzen(repl->fspeicher, marke);
@@ -604,7 +772,7 @@ spf_repl_zeile_ausführen(
         }
         if (bis_text_ist_gleich(getrimmt, bis_text(":leeren")))
         {
-            bis_sf_leeren(&repl->verlauf);
+            spf_repl_freigeben(repl);
             repl_text_ausgeben(repl->pspeicher, ausgabe, ausgabe_puffer, "REPL-Verlauf geleert.\n");
             return erg;
         }
@@ -620,7 +788,7 @@ spf_repl_zeile_ausführen(
             repl_text_ausgeben(repl->pspeicher, ausgabe, ausgabe_puffer,
                 "SSS REPL-Befehle:\n"
                 "  :hilfe   - Diese Hilfe anzeigen\n"
-                "  :leeren  - Verlauf (Variablen & Routinen) zuruecksetzen\n"
+                "  :leeren  - Variablen, Routinen und Speicher zuruecksetzen\n"
                 "  :ir      - SSA-IR Ausgabe ein-/ausschalten\n"
                 "  :abbrechen - offene mehrzeilige Eingabe verwerfen\n"
                 "  :ende    - REPL beenden (auch :q)\n");

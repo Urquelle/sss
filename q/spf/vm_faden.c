@@ -65,6 +65,7 @@ struct SPF_vm_lauf_t
     w32 regulär;    // der Abbruch gilt nur losgelösten Fäden: `Ausführen` ist ohne Fehler zu Ende
     char meldung[512];
     SPF_backend_stelle_t stelle; // wo der erste Fehler auftrat
+    w32* aufgegeben; // NULL oder wohin zu melden ist, dass ein Faden hängt und den Speicher weiter benutzt
     w32 gesteuert; // die Meldung kam schon von umgebung/panik_steuerung
     SPF_vm_jit_t jit;
     struct SPF_vm_rennen_t* rennen; // NULL: Datenrennen werden nicht geprüft
@@ -466,6 +467,7 @@ vm_faden_loslösen(SPF_vm_lauf_t* lauf, n64 kennung)
 static SPF_vm_lauf_t*
 vm_lauf_erstellen(
     BIS_speicher_t* speicher, SPF_vm_programm_t* prog, SPF_backend_optionen_t optionen,
+    n8* mem, // NULL: eigener Speicher, sonst der einer Sitzung, schon belegt und mit Platz für SPF_VM_FADEN_BEREICH dahinter
     n64 haupt_größe, n64 max_schritte)
 {
     SPF_vm_lauf_t* lauf = (SPF_vm_lauf_t*)vm_lauf_anfordern(sizeof(SPF_vm_lauf_t));
@@ -480,14 +482,18 @@ vm_lauf_erstellen(
     lauf->mem_größe = lauf->bereich_anfang + SPF_VM_FADEN_BEREICH;
     lauf->rest_schritte = max_schritte;
     // Der Fadenbereich wird nicht vorab genullt: ALLOKA nullt, was ein Faden benutzt
-    lauf->roh = (n8*)bis_betriebssystem_speicher_anfordern((g64)(lauf->mem_größe + SPF_VM_AUSRICHTUNG));
-    if (lauf->roh == NULL)
+    lauf->mem = mem;
+    if (mem == NULL)
     {
-        bis_betriebssystem_speicher_freigeben(lauf);
-        return NULL;
+        lauf->roh = (n8*)bis_betriebssystem_speicher_anfordern((g64)(lauf->mem_größe + SPF_VM_AUSRICHTUNG));
+        if (lauf->roh == NULL)
+        {
+            bis_betriebssystem_speicher_freigeben(lauf);
+            return NULL;
+        }
+        lauf->mem = lauf->roh + (SPF_VM_AUSRICHTUNG - (uintptr_t)lauf->roh % SPF_VM_AUSRICHTUNG) % SPF_VM_AUSRICHTUNG;
+        memset(lauf->mem, 0, (size_t)lauf->bereich_anfang);
     }
-    lauf->mem = lauf->roh + (SPF_VM_AUSRICHTUNG - (uintptr_t)lauf->roh % SPF_VM_AUSRICHTUNG) % SPF_VM_AUSRICHTUNG;
-    memset(lauf->mem, 0, (size_t)lauf->bereich_anfang);
     bis_bs_sperre_init(&lauf->sperre);
     bis_bs_sperre_init(&lauf->ausgabe_sperre);
     bis_bs_bedingung_init(&lauf->geändert);
@@ -564,6 +570,10 @@ vm_lauf_abschließen(SPF_vm_lauf_t* lauf, w32 haupt_aufgegeben)
     if (aufgegeben)
     {
         spf_fremd_behalten(lauf->opt.fremd);
+        if (lauf->aufgegeben != NULL)
+        {
+            *lauf->aufgegeben = true;
+        }
         if (lauf->opt.inspektion != NULL)
         {
             lauf->opt.inspektion->aufgegeben = true;

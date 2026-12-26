@@ -3332,12 +3332,11 @@ jit_übersetzen(SPF_vm_jit_t* jit, g32 id)
     JIT_t j = { .jit = jit, .speicher = &jit->arbeit, .prog = jit->prog };
     j.routine = bis_sf_element(&jit->prog->routinen, (n64)id);
     j.n = j.routine->code_anzahl;
-    if (j.n <= 0 || j.n > JIT_MAX_BEFEHLE || jit->prog->modul == NULL ||
-        (n64)id >= bis_sf_anzahl(&jit->prog->modul->routinen))
+    if (j.n <= 0 || j.n > JIT_MAX_BEFEHLE || j.routine->ir == NULL)
     {
         return false;
     }
-    j.ir = bis_sf_element(&jit->prog->modul->routinen, (n64)id);
+    j.ir = j.routine->ir;
     j.ir_werte = j.ir->nächste_wert_id;
     j.wert_anzahl = j.routine->register_anzahl;
     j.basis = jit->code_benutzt;
