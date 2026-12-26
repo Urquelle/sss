@@ -1,0 +1,68 @@
+## Beispielprogramm: Bündel mit 32 Byte und AVX2 je Routine (std/bündel.sss, k/bündel.md 6.3)
+## `#prozessor /Avx2` übersetzt eine Routine mit AVX2-Befehlen, `Prozessor/Kann(/Avx2)` fragt zur Laufzeit danach.
+## So läuft dasselbe Programm auf jedem Prozessor und nutzt die breiten Register, wo es sie gibt.
+##     e/sss d/beispiel_buendel_avx2.sss
+##     e/sss --backend x64 --modus schnell -o e/avx2.exe d/beispiel_buendel_avx2.sss
+
+#import "std/bündel.sss".
+
+## Vier Zahlen je Runde: läuft überall
+PunktSchmal || (a | []D32; b | []D32) -> D32
+{
+    summen | D32x4 = {}.
+    für i | 0..a/länge : 4
+    {
+        summen += D32x4/Lade(a; i * 4) * D32x4/Lade(b; i * 4).
+    }
+    ergo summen/Summe().
+}
+
+## Acht Zahlen je Runde. Ohne AVX2 darf diese Routine nicht aufgerufen werden
+PunktBreit || (a | []D32; b | []D32) -> D32 #prozessor /Avx2
+{
+    summen | D32x8 = {}.
+    für i | 0..a/länge : 8
+    {
+        summen += D32x8/Lade(a; i * 8) * D32x8/Lade(b; i * 8).
+    }
+    ergo summen/Summe().
+}
+
+## Die Entscheidung fällt einmal, vor der Schleife
+Punkt || (a | []D32; b | []D32) -> D32
+{
+    wenn Prozessor/Kann(/Avx2)
+    {
+        ergo PunktBreit(a; b).
+    }
+    ergo PunktSchmal(a; b).
+}
+
+## Breite Bündel gehen auch ohne Kennzeichen: Der Ersteller zerlegt sie dann in zwei Hälften
+Größte || (werte | []G32) -> G32
+{
+    erg | G32x8 = G32x8/Lade(werte).
+    für i | 1..werte/länge : 8
+    {
+        erg = erg/Max(G32x8/Lade(werte; i * 8)).
+    }
+    ergo erg/Größte().
+}
+
+Ausführen || () -> G32
+{
+    a | [64]D32 = {}.
+    b | [64]D32 = {}.
+    werte | [64]G32 = {}.
+    für i | 0..64
+    {
+        a[i] = D32(i % 8).
+        b[i] = 0,5.
+        werte[i] = G32(i * 37 % 64) - 20.
+    }
+
+    #ausgabe Punkt(a; b).           ## 112,0
+    #ausgabe PunktSchmal(a; b).     ## 112,0
+    #ausgabe Größte(werte).         ## 43
+    ergo 0.
+}

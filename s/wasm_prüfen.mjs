@@ -108,8 +108,10 @@ prüfe('Dateisystem im Speicher', d.code === 0 && d.aus.includes('\n1618\n'), `C
 
 // Bündel rechnen im Browser dieselben Bits: Das Programm vergleicht jede Rechnung mit einzelnen Zahlen
 for (const modus of ['debug', 'schnell']) {
-    const b = await wasm(['--modus', modus, 't/stdlib/bündel.sss']);
-    prüfe(`Bündel (${modus})`, b.code === 0 && b.aus.includes('\n1618\n'), `Code ${b.code}\n${b.aus}${b.fehler}`);
+    for (const datei of ['bündel', 'bündel_breit']) {
+        const b = await wasm(['--modus', modus, `t/stdlib/${datei}.sss`]);
+        prüfe(`${datei} (${modus})`, b.code === 0 && b.aus.includes('\n1618\n'), `Code ${b.code}\n${b.aus}${b.fehler}`);
+    }
 }
 
 // Außerhalb des Projekts: nur die mit dem Modul ausgelieferte Bibliothek ist erreichbar

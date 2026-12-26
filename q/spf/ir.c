@@ -107,7 +107,7 @@ spf_ir_typ_von_datentyp(SEM_datentyp_t* dt)
             return SPF_IR_TYP_ZEIGER;
 
         case SPF_DATENTYP_ART_BÜNDEL:
-            return spf_ir_typ_bündel_von(spf_ir_typ_von_datentyp(dt->bündel.basis));
+            return spf_ir_typ_bündel_von(spf_ir_typ_von_datentyp(dt->bündel.basis), dt->größe);
 
         default:
             return SPF_IR_TYP_G64;
@@ -135,7 +135,7 @@ spf_ir_typ_byte_größe(SPF_ir_typ_e typ)
         case SPF_IR_TYP_TEXT:    return 8;
         case SPF_IR_TYP_G128:
         case SPF_IR_TYP_N128:    return 16;
-        default:                 return spf_ir_typ_ist_bündel(typ) ? 16 : 8;
+        default:                 return spf_ir_typ_ist_breites_bündel(typ) ? 32 : spf_ir_typ_ist_bündel(typ) ? 16 : 8;
     }
 }
 
@@ -304,6 +304,16 @@ spf_ir_typ_name(SPF_ir_typ_e typ)
         case SPF_IR_TYP_N64X2:   return "N64x2";
         case SPF_IR_TYP_D32X4:   return "D32x4";
         case SPF_IR_TYP_D64X2:   return "D64x2";
+        case SPF_IR_TYP_G8X32:   return "G8x32";
+        case SPF_IR_TYP_G16X16:  return "G16x16";
+        case SPF_IR_TYP_G32X8:   return "G32x8";
+        case SPF_IR_TYP_G64X4:   return "G64x4";
+        case SPF_IR_TYP_N8X32:   return "N8x32";
+        case SPF_IR_TYP_N16X16:  return "N16x16";
+        case SPF_IR_TYP_N32X8:   return "N32x8";
+        case SPF_IR_TYP_N64X4:   return "N64x4";
+        case SPF_IR_TYP_D32X8:   return "D32x8";
+        case SPF_IR_TYP_D64X4:   return "D64x4";
         default:                 return "?";
     }
 }
@@ -390,6 +400,9 @@ spf_ir_op_name(SPF_ir_op_e op)
         case SPF_IR_OP_BÜNDEL_BITS:        return "bündel.bits";
         case SPF_IR_OP_BÜNDEL_ORDNEN:      return "bündel.ordnen";
         case SPF_IR_OP_BÜNDEL_RECHNEN:     return "bündel.rechnen";
+        case SPF_IR_OP_BÜNDEL_FÜGEN:       return "bündel.fügen";
+        case SPF_IR_OP_BÜNDEL_HÄLFTE:      return "bündel.hälfte";
+        case SPF_IR_OP_PROZESSOR_KANN:     return "prozessor.kann";
         default:                        return "ungültig";
     }
 }
@@ -753,6 +766,7 @@ spf_ir_wert_neu(BIS_speicher_t* speicher, SPF_ir_routine_t* routine, SPF_ir_typ_
     g32 id = routine->nächste_wert_id;
     routine->nächste_wert_id += 1;
     bis_sf_hinzufügen(speicher, &routine->wert_typen, typ);
+    routine->hatte_breite_werte = routine->hatte_breite_werte || spf_ir_typ_ist_breites_bündel(typ);
     return id;
 }
 
@@ -859,6 +873,8 @@ ir_kommazahlen_passen(const SPF_ir_modul_t* modul, const SPF_ir_routine_t* r, co
             return a->arg_anzahl == 1 && ir_komma_passt(r, a->op1, spf_ir_typ_maske(a->typ)) &&
                 ir_komma_passt(r, a->op2, a->typ) &&
                 ir_komma_passt(r, bis_sf_wert(&r->aufruf_argumente, (n64)a->arg_start), a->typ);
+        case SPF_IR_OP_BÜNDEL_FÜGEN:
+            return ir_komma_passt(r, a->op1, spf_ir_typ_hälfte(a->typ)) && ir_komma_passt(r, a->op2, spf_ir_typ_hälfte(a->typ));
         case SPF_IR_OP_WANDELN:
             return ir_komma_passt(r, a->op1, (SPF_ir_typ_e)a->ganz_wert);
         case SPF_IR_OP_SPEICHERN:
@@ -1745,6 +1761,7 @@ spf_ir_modul_ausgeben(SPF_ir_modul_t* modul, FILE* ausgabe)
                         break;
                     case SPF_IR_OP_BÜNDEL_BAHN_LESEN:
                     case SPF_IR_OP_BÜNDEL_BITS:
+                    case SPF_IR_OP_BÜNDEL_HÄLFTE:
                         fprintf(ausgabe, " %%v%d, %lld", a->op1, (long long)a->ganz_wert);
                         break;
                     case SPF_IR_OP_BÜNDEL_ORDNEN:
@@ -1783,3 +1800,5 @@ spf_ir_modul_ausgeben(SPF_ir_modul_t* modul, FILE* ausgabe)
         fprintf(ausgabe, "}\n");
     }
 }
+
+#include "spf/ir_teilen.c"

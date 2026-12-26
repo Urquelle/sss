@@ -135,6 +135,10 @@ struct SPF_x64_kodierer_t
     BIS_SegmentFeld(SPF_x64_marke_fixup_t) marken_fixups;
     BIS_SegmentFeld(SPF_x64_kürzung_t) kürzungen;         // der laufenden Routine
     BIS_SegmentFeld(SPF_x64_ausrichtung_t) ausrichtungen; // der laufenden Routine, nach `von` geordnet
+    // Für Routinen mit `#prozessor /Avx2`; alles andere bleibt bei der alten Kodierung
+    w32 vex;          // Befehle auf XMM-Registern mit VEX kodieren
+    w32 breit;        // solange es gilt, rechnen spf_x64_vek_…, MOVAPS, MOVUPS und XORPD auf 32 Byte (nur mit `vex`)
+    w32 oben_benutzt; // vor jedem Aufruf VZEROUPPER
 };
 
 SPF_x64_ziel_e spf_x64_ziel_host(void);
@@ -276,6 +280,8 @@ typedef enum SPF_x64_mem_e
     SPF_X64_MEM_MOVSD_SPEICHERN,
     SPF_X64_MEM_MOVUPS_LADEN,
     SPF_X64_MEM_MOVUPS_SPEICHERN,
+    SPF_X64_MEM_VMOVUPS_LADEN, // 32 Byte, nur mit VEX
+    SPF_X64_MEM_VMOVUPS_SPEICHERN,
     SPF_X64_MEM_ANZAHL,
 } SPF_x64_mem_e;
 void spf_x64_mem(SPF_x64_kodierer_t* kod, SPF_x64_mem_e befehl, g32 reg, SPF_x64_adresse_t adr);
@@ -453,16 +459,33 @@ typedef enum SPF_x64_vek_e
     // beide GPR, 32 Bit
     SPF_X64_VEK_POPCNT     = 0xF300B8,
     SPF_X64_VEK_BSF        = 0x0000BC,
+    SPF_X64_VEK_BSF_64     = 0x0000BC | SPF_X64_VEK_BREIT,
+
+    // Nur mit VEX
+    SPF_X64_VEK_VBROADCASTSS = 0x660118, // die unterste Bahn von b überallhin
+    SPF_X64_VEK_VBROADCASTSD = 0x660119,
+    SPF_X64_VEK_VPBROADCASTB = 0x660178,
+    SPF_X64_VEK_VPBROADCASTW = 0x660179,
+    SPF_X64_VEK_VPBROADCASTD = 0x660158,
+    SPF_X64_VEK_VPBROADCASTQ = 0x660159,
+    SPF_X64_VEK_VPBLENDD     = 0x660202, // imm: welche 32-Bit-Bahnen aus b kommen
+    SPF_X64_VEK_VPERMQ       = 0x660200 | SPF_X64_VEK_BREIT, // imm: je 2 Bit die Stelle
+    SPF_X64_VEK_VPERM2I128   = 0x660246, // imm: 0x20 beide unteren Hälften, 0x31 beide oberen
+    SPF_X64_VEK_VINSERTI128  = 0x660238, // imm 1: b (16 Byte) wird die obere Hälfte
+    SPF_X64_VEK_VEXTRACTI128 = 0x660239, // imm 1: reg ist die Quelle, rm bekommt ihre obere Hälfte
 } SPF_x64_vek_e;
 // `imm` -1: der Befehl hat keins. Ein Operand im Speicher muss auf 16 Byte ausgerichtet sein
 void spf_x64_vek_rr(SPF_x64_kodierer_t* kod, SPF_x64_vek_e op, g32 reg, g32 rm, g32 imm);
 void spf_x64_vek_rm(SPF_x64_kodierer_t* kod, SPF_x64_vek_e op, g32 reg, SPF_x64_reg_e basis, g32 disp, g32 imm);
 void spf_x64_vek_rip_relok(
     SPF_x64_kodierer_t* kod, SPF_x64_vek_e op, g32 reg, BIS_text_t symbol, g64 addend, g32 imm);
-// Operand sind die 16 Byte an einer Marke derselben Routine
+// Operand sind die Festdaten an einer Marke derselben Routine
 void spf_x64_vek_marke(SPF_x64_kodierer_t* kod, SPF_x64_vek_e op, g32 reg, g32 marke_id, g32 imm);
 // Füllt mit INT3 auf eine durch 16 teilbare Stelle auf und legt dort 16 Byte ab
 void spf_x64_kod_festdaten(SPF_x64_kodierer_t* kod, n64 unten, n64 oben, g32 marke_id);
+
+void spf_x64_bts_r64_imm8(SPF_x64_kodierer_t* kod, SPF_x64_reg_e dst, n8 bit); // setzt das Bit
+void spf_x64_vzeroupper(SPF_x64_kodierer_t* kod); // nullt die oberen Hälften aller YMM-Register
 
 // Kontrollfluss & Aufrufe
 void spf_x64_jmp_marke(SPF_x64_kodierer_t* kod, g32 marke_id);

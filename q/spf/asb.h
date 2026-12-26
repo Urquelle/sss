@@ -605,6 +605,8 @@ struct SYN_ausdruck_t
             w32 ist_export;           // `#export` hinter der Signatur (k/ffi.md 5.6)
             BIS_text_t export_name;   // `#export »name«`; leer: der SSS-Name
             SPF_spanne_t export_spanne; // Ort von `#export`
+            g32 prozessor;              // `#prozessor /Avx2`: SPF_prozessor_stufe_e, sonst 0
+            SPF_spanne_t prozessor_spanne;
             struct SEM_monomorph_routine_t* lambda; // steht sie als Ausdruck: die namenlose Routine dazu
             w32 lambda_vorläufig; // nur zur Auswahl einer Überladung geprüft, die Meldungen fehlen noch
             // Closure (semantik_closure.c): `mit (n; &m; name = …)` als benamtes Kompositum, NULL ohne `mit`
@@ -961,6 +963,10 @@ typedef enum SYN_eingebaut_e
     SYN_EINGEBAUT_BÜNDEL_ERWEITERE_OBEN,
     SYN_EINGEBAUT_BÜNDEL_VERENGE,
     SYN_EINGEBAUT_BÜNDEL_UMGEDEUTET,
+    SYN_EINGEBAUT_BÜNDEL_ZUSAMMEN,
+    SYN_EINGEBAUT_BÜNDEL_UNTERE_HÄLFTE,
+    SYN_EINGEBAUT_BÜNDEL_OBERE_HÄLFTE,
+    SYN_EINGEBAUT_PROZESSOR_KANN, // `Prozessor/Kann(/Avx2)`
 } SYN_eingebaut_e;
 
 typedef enum SYN_prägung_e

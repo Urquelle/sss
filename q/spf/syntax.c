@@ -1348,10 +1348,11 @@ spf_syn_bündelmethode(BIS_text_t name)
         "Alle", "Lade", "LadeTeil", "Speichere", "SpeichereTeil", "Min", "Max", "Abs", "Und", "Oder", "Xoder", "Nicht",
         "AddiereGesättigt", "SubtrahiereGesättigt", "Mittel", "MalHoch", "MalPaare", "Summe", "Kleinste", "Größte",
         "Wähle", "JedeWahr", "EineWahr", "Anzahl", "Erste", "Bits", "Ordne", "VerzahneUnten", "VerzahneOben", "Tafel",
-        "Von", "ErweitereUnten", "ErweitereOben", "Verenge", "Umgedeutet",
+        "Von", "ErweitereUnten", "ErweitereOben", "Verenge", "Umgedeutet", "Zusammen", "UntereHälfte", "ObereHälfte",
+        "Kann",
     };
     _Static_assert(sizeof(bekannt) / sizeof(bekannt[0]) ==
-        SYN_EINGEBAUT_BÜNDEL_UMGEDEUTET - SYN_EINGEBAUT_BÜNDEL_ALLE + 1, "Namen und SYN_eingebaut_e passen nicht");
+        SYN_EINGEBAUT_PROZESSOR_KANN - SYN_EINGEBAUT_BÜNDEL_ALLE + 1, "Namen und SYN_eingebaut_e passen nicht");
     for (g32 i = 0; i < (g32)(sizeof(bekannt) / sizeof(bekannt[0])); ++i)
     {
         if (bis_text_ist_gleich(name, bis_text((char*)bekannt[i])))
@@ -1360,6 +1361,30 @@ spf_syn_bündelmethode(BIS_text_t name)
         }
     }
     return SYN_EINGEBAUT_KEINE;
+}
+
+// `#prozessor /Avx2`: liefert SPF_prozessor_stufe_e, 0 bei einem Fehler
+static g32
+spf_syn_prozessor_einlesen(BIS_speicher_t* speicher, SPF_syntax_t* syntax, SPF_spanne_t* spanne)
+{
+    SPF_glied_t* raute = spf_syn_weiter(syntax, 2);
+    *spanne = raute->spanne;
+    if (!spf_syn_ist(syntax, SPF_GLIED_PISA, 0) || !spf_syn_ist(syntax, SPF_GLIED_BEZEICHNER, 1))
+    {
+        spf_diagnostik_melden_fehler_fremd(speicher, &syntax->diagnostik, raute->spanne,
+            bis_text("Hinter '#prozessor' steht, was der Prozessor können muss: #prozessor /Avx2."));
+        return 0;
+    }
+    spf_syn_weiter(syntax, 1);
+    SPF_glied_t* name = spf_syn_weiter(syntax, 1);
+    *spanne = spf_spanne_bereich(raute->spanne, name->spanne);
+    if (bis_text_ist_gleich(name->text, bis_text("Avx2")))
+    {
+        return 1; // SPF_PROZESSOR_AVX2
+    }
+    spf_diagnostik_melden_fehler_fremd(speicher, &syntax->diagnostik, name->spanne,
+        bis_text("Diese Stufe kennt '#prozessor' nicht; es gibt /Avx2."));
+    return 0;
 }
 
 // `#eingebaut` hinter der Signatur einer Routine ohne Rumpf
@@ -4822,8 +4847,21 @@ spf_syn_routine_kern(BIS_speicher_t* speicher, SPF_syntax_t* syntax, SPF_glied_t
             }
         }
 
+        // `#prozessor /Avx2` hinter der Signatur (k/bündel.md 6.3)
+        g32 prozessor = 0;
+        SPF_spanne_t prozessor_spanne = spf_spanne();
+        if (spf_syn_ist_direktive(syntax, SCHLÜSSELWORT_PROZESSOR))
+        {
+            prozessor = spf_syn_prozessor_einlesen(speicher, syntax, &prozessor_spanne);
+        }
+
         if (spf_syn_glied(syntax, 0)->art != SPF_GLIED_GKLAMMER_AUF)
         {
+            if (prozessor != 0)
+            {
+                spf_diagnostik_melden_fehler_fremd(speicher, &syntax->diagnostik, prozessor_spanne,
+                    bis_text("'#prozessor' braucht eine Routine mit Rumpf: Es bestimmt, mit welchen Befehlen der übersetzt wird."));
+            }
             if (bis_feld_anzahl(mit_anweisungen) > 0)
             {
                 spf_diagnostik_melden_fehler_mit(
@@ -4894,6 +4932,8 @@ spf_syn_routine_kern(BIS_speicher_t* speicher, SPF_syntax_t* syntax, SPF_glied_t
                 rückgabe,
                 rumpf
             );
+            erg->ausdruck->routine.prozessor = prozessor;
+            erg->ausdruck->routine.prozessor_spanne = prozessor_spanne;
             erg->ausdruck->routine.einfang = einfang;
             erg->ausdruck->routine.rückgaben = rückgaben;
             erg->ausdruck->routine.wobei_schranken = wobei;

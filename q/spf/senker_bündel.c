@@ -32,7 +32,7 @@ static g32
 senker_bündel_alle_ganz(SPF_senker_t* s, g64 zahl, SPF_ir_typ_e typ)
 {
     SPF_ir_bündel_t b = { .teil = { 0, 0 } };
-    for (g32 i = 0; i < spf_ir_typ_bahnen(typ); ++i)
+    for (g32 i = 0; i < spf_ir_typ_bahnen(spf_ir_typ_hälfte(typ)); ++i)
     {
         spf_ir_bündel_bahn_ganz_setzen(&b, spf_ir_typ_bahn(typ), i, zahl);
     }
@@ -59,9 +59,46 @@ senker_bündel_umdeuten(SPF_senker_t* s, g32 wert, SPF_ir_typ_e typ)
         ? wert : senker_bündel_rechnen(s, SPF_BÜNDEL_UMDEUTEN, typ, wert, SPF_IR_WERT_UNGÜLTIG);
 }
 
+// Hälfte `nummer` (0 unten, 1 oben) eines Bündels zu 32 Byte
+static g32
+senker_bündel_hälfte(SPF_senker_t* s, g32 bündel, g64 nummer)
+{
+    SPF_ir_anweisung_t a = {
+        .op = SPF_IR_OP_BÜNDEL_HÄLFTE,
+        .typ = spf_ir_typ_hälfte(senker_wert_typ(s, bündel)),
+        .op1 = bündel,
+        .op2 = SPF_IR_WERT_UNGÜLTIG,
+        .ganz_wert = nummer,
+    };
+    return senker_emit(s, a, true);
+}
+
+static g32
+senker_bündel_fügen(SPF_senker_t* s, g32 unten, g32 oben)
+{
+    SPF_ir_anweisung_t a = {
+        .op = SPF_IR_OP_BÜNDEL_FÜGEN,
+        .typ = spf_ir_typ_bündel_von(spf_ir_typ_bahn(senker_wert_typ(s, unten)), 32),
+        .op1 = unten,
+        .op2 = oben,
+    };
+    return senker_emit(s, a, true);
+}
+
+static w32
+senker_bündel_ist_breit(SPF_senker_t* s, g32 wert)
+{
+    return spf_ir_typ_ist_breites_bündel(senker_wert_typ(s, wert));
+}
+
 static g32
 senker_bündel_lesen(SPF_senker_t* s, g32 bündel, g64 bahn)
 {
+    if (senker_bündel_ist_breit(s, bündel))
+    {
+        g64 hälfte = spf_ir_typ_bahnen(senker_wert_typ(s, bündel)) / 2;
+        return senker_bündel_lesen(s, senker_bündel_hälfte(s, bündel, bahn / hälfte), bahn % hälfte);
+    }
     SPF_ir_anweisung_t a = {
         .op = SPF_IR_OP_BÜNDEL_BAHN_LESEN,
         .typ = spf_ir_typ_bahn(senker_wert_typ(s, bündel)),
@@ -76,6 +113,13 @@ static g32
 senker_bündel_setzen(SPF_senker_t* s, g32 bündel, g64 bahn, g32 zahl)
 {
     SPF_ir_typ_e typ = senker_wert_typ(s, bündel);
+    if (spf_ir_typ_ist_breites_bündel(typ))
+    {
+        g64 je_hälfte = spf_ir_typ_bahnen(typ) / 2;
+        g32 hälften[2] = { senker_bündel_hälfte(s, bündel, 0), senker_bündel_hälfte(s, bündel, 1) };
+        hälften[bahn / je_hälfte] = senker_bündel_setzen(s, hälften[bahn / je_hälfte], bahn % je_hälfte, zahl);
+        return senker_bündel_fügen(s, hälften[0], hälften[1]);
+    }
     SPF_ir_anweisung_t a = {
         .op = SPF_IR_OP_BÜNDEL_BAHN_SETZEN,
         .typ = typ,
@@ -171,18 +215,28 @@ senker_bündel_literal(SPF_senker_t* s, SYN_knoten_t* knoten)
     SPF_ir_typ_e typ = spf_ir_typ_von_datentyp(knoten->datentyp);
     BIS_feld_t elemente = knoten->ausdruck->kompositum.eigenschaften;
     g32 anzahl = bis_feld_anzahl(elemente);
-    g32 zahlen[16];
-    for (g32 i = 0; i < anzahl && i < 16; ++i)
+    g32 zahlen[32];
+    for (g32 i = 0; i < anzahl && i < 32; ++i)
     {
         SYN_ausdruck_kompositum_eigenschaft_t* e = bis_feld_zgr_element(elemente, i);
         zahlen[i] = senker_ausdruck_senken(s, e->ausdruck);
     }
-    g32 erg = senker_bündel_konst(s, typ, (SPF_ir_bündel_t){ .teil = { 0, 0 } });
-    for (g32 i = 0; i < anzahl && i < 16; ++i)
+    if (anzahl == 0)
     {
-        erg = senker_bündel_setzen(s, erg, i, zahlen[i]);
+        return senker_bündel_konst(s, typ, (SPF_ir_bündel_t){ .teil = { 0, 0 } });
     }
-    return erg;
+    g32 hälften = spf_ir_typ_ist_breites_bündel(typ) ? 2 : 1;
+    g32 je_hälfte = spf_ir_typ_bahnen(typ) / hälften;
+    g32 erg[2];
+    for (g32 h = 0; h < hälften; ++h)
+    {
+        erg[h] = senker_bündel_konst(s, spf_ir_typ_hälfte(typ), (SPF_ir_bündel_t){ .teil = { 0, 0 } });
+        for (g32 i = 0; i < je_hälfte && h * je_hälfte + i < anzahl; ++i)
+        {
+            erg[h] = senker_bündel_setzen(s, erg[h], i, zahlen[h * je_hälfte + i]);
+        }
+    }
+    return hälften == 2 ? senker_bündel_fügen(s, erg[0], erg[1]) : erg[0];
 }
 
 // Eine Bahn als Ziel einer Zuweisung oder als Quelle
@@ -239,7 +293,7 @@ senker_bahn_lesen(SPF_senker_t* s, g32 bündel, const SPF_senker_bahn_t* bahn)
     {
         return senker_bündel_lesen(s, bündel, bahn->nummer);
     }
-    g32 platz = senker_emit_alloka(s, 16);
+    g32 platz = senker_emit_alloka(s, spf_ir_typ_byte_größe(bahn->typ));
     senker_emit_speichern(s, platz, bündel, bahn->typ);
     return senker_emit_laden(s, senker_bahn_im_rahmen(s, platz, bahn), spf_ir_typ_bahn(bahn->typ));
 }
@@ -280,7 +334,7 @@ senker_bahn_schreiben(SPF_senker_t* s, const SPF_senker_bahn_t* bahn, g32 zahl)
     }
     else
     {
-        g32 platz = senker_emit_alloka(s, 16);
+        g32 platz = senker_emit_alloka(s, spf_ir_typ_byte_größe(bahn->typ));
         senker_emit_speichern(s, platz, bündel, bahn->typ);
         senker_emit_speichern(s, senker_bahn_im_rahmen(s, platz, bahn), zahl, spf_ir_typ_bahn(bahn->typ));
         bündel = senker_emit_laden(s, platz, bahn->typ);
@@ -352,8 +406,8 @@ senker_bündel_lade_teil(SPF_senker_t* s, SPF_ir_typ_e typ, g32 sicht, g32 ab)
     g32 länge = senker_emit_laden(s, senker_adresse_versetzen(s, sicht, 8), SPF_IR_TYP_N64);
     g32 rest = senker_emit_binär(s, SPF_IR_OP_SUB_UMBRUCH, SPF_IR_TYP_N64, länge, ab);
     g32 bahnen = senker_bündel_höchstens(s, rest, spf_ir_typ_bahnen(typ));
-    g32 platz = senker_emit_alloka(s, 16);
-    senker_emit_speichern(s, platz, senker_bündel_alle_ganz(s, 0, SPF_IR_TYP_N64X2), SPF_IR_TYP_N64X2);
+    g32 platz = senker_emit_alloka(s, spf_ir_typ_byte_größe(typ));
+    senker_emit_speichern(s, platz, senker_bündel_konst(s, typ, (SPF_ir_bündel_t){ .teil = { 0, 0 } }), typ);
     senker_bündel_bytes_kopieren(s, platz, quelle, bahnen, schritt);
     return senker_emit_laden(s, platz, typ);
 }
@@ -365,7 +419,7 @@ senker_bündel_speichere_teil(SPF_senker_t* s, g32 bündel, g32 sicht, g32 ab, g
     g64 schritt = spf_ir_typ_byte_größe(spf_ir_typ_bahn(typ));
     g32 bahnen = senker_bündel_höchstens(s, anzahl, spf_ir_typ_bahnen(typ));
     g32 ziel = senker_bündel_stelle(s, sicht, ab, bahnen, schritt);
-    g32 platz = senker_emit_alloka(s, 16);
+    g32 platz = senker_emit_alloka(s, spf_ir_typ_byte_größe(typ));
     senker_emit_speichern(s, platz, bündel, typ);
     senker_bündel_bytes_kopieren(s, ziel, platz, bahnen, schritt);
 }
@@ -374,8 +428,16 @@ senker_bündel_speichere_teil(SPF_senker_t* s, g32 bündel, g32 sicht, g32 ab, g
 static g32
 senker_bündel_falten(SPF_senker_t* s, SYN_eingebaut_e methode, g32 bündel)
 {
-    SPF_ir_typ_e typ = senker_wert_typ(s, bündel);
+    SPF_ir_typ_e typ = spf_ir_typ_hälfte(senker_wert_typ(s, bündel));
+    SPF_bündel_rechnung_e auswahl = methode == SYN_EINGEBAUT_BÜNDEL_KLEINSTE ? SPF_BÜNDEL_MIN : SPF_BÜNDEL_MAX;
     g32 schritt = (g32)spf_ir_typ_byte_größe(spf_ir_typ_bahn(typ));
+    if (senker_bündel_ist_breit(s, bündel))
+    {
+        g32 unten = senker_bündel_hälfte(s, bündel, 0);
+        g32 oben = senker_bündel_hälfte(s, bündel, 1);
+        bündel = methode == SYN_EINGEBAUT_BÜNDEL_SUMME
+            ? senker_emit_binär(s, SPF_IR_OP_ADD, typ, unten, oben) : senker_bündel_rechnen(s, auswahl, typ, unten, oben);
+    }
     for (g32 hälfte = 8; hälfte >= schritt; hälfte /= 2)
     {
         // Oberhalb der Hälfte stehen Nullen: dort darf eine geprüfte Summe nicht überlaufen
@@ -387,8 +449,7 @@ senker_bündel_falten(SPF_senker_t* s, SYN_eingebaut_e methode, g32 bündel)
         g32 oben = senker_bündel_ordnen(s, bündel, muster);
         bündel = methode == SYN_EINGEBAUT_BÜNDEL_SUMME
             ? senker_emit_binär(s, SPF_IR_OP_ADD, typ, bündel, oben)
-            : senker_bündel_rechnen(
-                  s, methode == SYN_EINGEBAUT_BÜNDEL_KLEINSTE ? SPF_BÜNDEL_MIN : SPF_BÜNDEL_MAX, typ, bündel, oben);
+            : senker_bündel_rechnen(s, auswahl, typ, bündel, oben);
     }
     return senker_bündel_lesen(s, bündel, 0);
 }
@@ -406,7 +467,9 @@ senker_bündel_von(SPF_senker_t* s, g32 wert, SPF_ir_typ_e typ)
     {
         return wert;
     }
-    if ((quelle == SPF_IR_TYP_G32X4 && typ == SPF_IR_TYP_D32X4) || (quelle == SPF_IR_TYP_D32X4 && typ == SPF_IR_TYP_G32X4))
+    SPF_ir_typ_e von = spf_ir_typ_bahn(quelle);
+    SPF_ir_typ_e nach = spf_ir_typ_bahn(typ);
+    if ((von == SPF_IR_TYP_G32 && nach == SPF_IR_TYP_D32) || (von == SPF_IR_TYP_D32 && nach == SPF_IR_TYP_G32))
     {
         SPF_ir_anweisung_t a = {
             .op = SPF_IR_OP_WANDELN,
@@ -416,6 +479,12 @@ senker_bündel_von(SPF_senker_t* s, g32 wert, SPF_ir_typ_e typ)
             .ganz_wert = (g64)quelle,
         };
         return senker_emit(s, a, true);
+    }
+    if (spf_ir_typ_ist_breites_bündel(typ))
+    {
+        g32 unten = senker_bündel_von(s, senker_bündel_hälfte(s, wert, 0), spf_ir_typ_hälfte(typ));
+        return senker_bündel_fügen(
+            s, unten, senker_bündel_von(s, senker_bündel_hälfte(s, wert, 1), spf_ir_typ_hälfte(typ)));
     }
     g32 erg = senker_bündel_konst(s, typ, (SPF_ir_bündel_t){ .teil = { 0, 0 } });
     for (g32 i = 0; i < spf_ir_typ_bahnen(typ); ++i)
@@ -450,9 +519,17 @@ senker_bündel_verengen(SPF_senker_t* s, g32 unten, g32 oben, SPF_ir_typ_e typ)
     if (von == SPF_IR_TYP_N16 || von == SPF_IR_TYP_N32)
     {
         // Der Prozessor verengt nur Zahlen mit Vorzeichen; begrenzt liest er dieselben Bits richtig
-        SPF_ir_typ_e mit_vorzeichen = von == SPF_IR_TYP_N16 ? SPF_IR_TYP_G16X8 : SPF_IR_TYP_G32X4;
+        SPF_ir_typ_e mit_vorzeichen = spf_ir_typ_bündel_von(
+            von == SPF_IR_TYP_N16 ? SPF_IR_TYP_G16 : SPF_IR_TYP_G32, spf_ir_typ_byte_größe(quelle));
         unten = senker_bündel_umdeuten(s, senker_bündel_begrenzen(s, unten, spf_ir_typ_bahn(typ)), mit_vorzeichen);
         oben = senker_bündel_umdeuten(s, senker_bündel_begrenzen(s, oben, spf_ir_typ_bahn(typ)), mit_vorzeichen);
+    }
+    else if ((von == SPF_IR_TYP_G64 || von == SPF_IR_TYP_N64) && spf_ir_typ_ist_breites_bündel(quelle))
+    {
+        SPF_ir_typ_e hälfte = spf_ir_typ_hälfte(typ);
+        unten = senker_bündel_verengen(s, senker_bündel_hälfte(s, unten, 0), senker_bündel_hälfte(s, unten, 1), hälfte);
+        oben = senker_bündel_verengen(s, senker_bündel_hälfte(s, oben, 0), senker_bündel_hälfte(s, oben, 1), hälfte);
+        return senker_bündel_fügen(s, unten, oben);
     }
     else if (von == SPF_IR_TYP_G64 || von == SPF_IR_TYP_N64)
     {
@@ -480,7 +557,6 @@ senker_bündel_rechnung_von(SYN_eingebaut_e methode)
         case SYN_EINGEBAUT_BÜNDEL_MAL_PAARE:              return SPF_BÜNDEL_MAL_PAARE;
         case SYN_EINGEBAUT_BÜNDEL_VERZAHNE_UNTEN:         return SPF_BÜNDEL_VERZAHNEN_UNTEN;
         case SYN_EINGEBAUT_BÜNDEL_VERZAHNE_OBEN:          return SPF_BÜNDEL_VERZAHNEN_OBEN;
-        case SYN_EINGEBAUT_BÜNDEL_TAFEL:                  return SPF_BÜNDEL_TAFEL;
         default:                                          return -1;
     }
 }
@@ -493,13 +569,72 @@ senker_bündel_ordne(SPF_senker_t* s, const n8* stellen, g32 bündel)
     {
         return bündel;
     }
-    g32 schritt = (g32)spf_ir_typ_byte_größe(spf_ir_typ_bahn(senker_wert_typ(s, bündel)));
+    SPF_ir_typ_e typ = senker_wert_typ(s, bündel);
+    g32 schritt = (g32)spf_ir_typ_byte_größe(spf_ir_typ_bahn(typ));
+    n8 von[32]; // je Byte des Ergebnisses das Byte der Quelle
+    for (g32 i = 0; i < spf_ir_typ_byte_größe(typ); ++i)
+    {
+        von[i] = (n8)(stellen[i / schritt] * schritt + i % schritt);
+    }
     SPF_ir_bündel_t muster;
+    memcpy(muster.bytes, von, 16);
+    if (!spf_ir_typ_ist_breites_bündel(typ))
+    {
+        return senker_bündel_ordnen(s, bündel, muster);
+    }
+
+    // Bleibt jede Hälfte unter sich und ordnet sich wie die andere, ist es ein Befehl
+    w32 unter_sich = true;
     for (g32 i = 0; i < 16; ++i)
     {
-        muster.bytes[i] = (n8)(stellen[i / schritt] * schritt + i % schritt);
+        unter_sich = unter_sich && von[i] < 16 && von[i + 16] == von[i] + 16;
     }
-    return senker_bündel_ordnen(s, bündel, muster);
+    if (unter_sich)
+    {
+        return senker_bündel_ordnen(s, bündel, muster);
+    }
+    g32 quellen[2] = { senker_bündel_hälfte(s, bündel, 0), senker_bündel_hälfte(s, bündel, 1) };
+    g32 erg[2];
+    for (g32 h = 0; h < 2; ++h)
+    {
+        erg[h] = SPF_IR_WERT_UNGÜLTIG;
+        for (g32 q = 0; q < 2; ++q)
+        {
+            w32 gebraucht = false;
+            for (g32 i = 0; i < 16; ++i)
+            {
+                g32 stelle = von[h * 16 + i];
+                muster.bytes[i] = (n8)(stelle / 16 == q ? stelle % 16 : 0x80);
+                gebraucht = gebraucht || stelle / 16 == q;
+            }
+            if (gebraucht)
+            {
+                g32 teil = senker_bündel_ordnen(s, quellen[q], muster);
+                erg[h] = erg[h] == SPF_IR_WERT_UNGÜLTIG
+                    ? teil : senker_emit_binär(s, SPF_IR_OP_BIT_ODER, spf_ir_typ_hälfte(typ), erg[h], teil);
+            }
+        }
+    }
+    return senker_bündel_fügen(s, erg[0], erg[1]);
+}
+
+// `tafel/Tafel(stellen)`: Tafel und Stellen sind je 16 oder 32 Byte. Der Befehl schlägt in 16 Einträgen nach, je
+// Hälfte der Stellen, und liefert für andere Stellen 0
+static g32
+senker_bündel_tafel(SPF_senker_t* s, g32 tafel, g32 stellen)
+{
+    SPF_ir_typ_e typ = senker_wert_typ(s, stellen);
+    w32 breite_stellen = spf_ir_typ_ist_breites_bündel(typ);
+    if (!senker_bündel_ist_breit(s, tafel))
+    {
+        return senker_bündel_rechnen(
+            s, SPF_BÜNDEL_TAFEL, typ, breite_stellen ? senker_bündel_fügen(s, tafel, tafel) : tafel, stellen);
+    }
+    g32 unten = senker_bündel_tafel(s, senker_bündel_hälfte(s, tafel, 0), stellen);
+    // Stellen unter 16 brechen dabei um und liegen dann hinter dem Ende
+    stellen = senker_emit_binär(s, SPF_IR_OP_SUB_UMBRUCH, typ, stellen, senker_bündel_alle_ganz(s, 16, typ));
+    g32 oben = senker_bündel_tafel(s, senker_bündel_hälfte(s, tafel, 1), stellen);
+    return senker_emit_binär(s, SPF_IR_OP_BIT_ODER, typ, unten, oben);
 }
 
 // Setzt die eingebaute Methode `methode` um; `w` sind Empfänger und Argumente, `typ` der des Ergebnisses
@@ -574,6 +709,14 @@ senker_bündel_methode_senken(
             return senker_bündel_bits(s, w[0], SPF_BÜNDEL_ERSTE);
         case SYN_EINGEBAUT_BÜNDEL_BITS:
             return senker_bündel_bits(s, w[0], SPF_BÜNDEL_BITS);
+        case SYN_EINGEBAUT_BÜNDEL_TAFEL:
+            return senker_bündel_tafel(s, w[0], w[1]);
+        case SYN_EINGEBAUT_BÜNDEL_ZUSAMMEN:
+            return senker_bündel_fügen(s, w[0], w[1]);
+        case SYN_EINGEBAUT_BÜNDEL_UNTERE_HÄLFTE:
+            return senker_bündel_hälfte(s, w[0], 0);
+        case SYN_EINGEBAUT_BÜNDEL_OBERE_HÄLFTE:
+            return senker_bündel_hälfte(s, w[0], 1);
         case SYN_EINGEBAUT_BÜNDEL_ORDNE:
             return senker_bündel_ordne(s, stellen, w[0]);
         case SYN_EINGEBAUT_BÜNDEL_VON:
@@ -595,6 +738,11 @@ static g32
 senker_bündel_aufruf_senken(SPF_senker_t* s, SYN_knoten_t* knoten, SYN_eingebaut_e methode)
 {
     BIS_feld_t argumente = knoten->ausdruck->aufruf.argumente;
+    if (methode == SYN_EINGEBAUT_PROZESSOR_KANN)
+    {
+        SYN_knoten_t* stufe = sem_ohne_klammern(bis_feld_zgr_element(argumente, 0));
+        return senker_prozessor_kann(s, (SPF_prozessor_stufe_e)(1 + stufe->ausdruck->variante_kurz.aufgelöster_index), false);
+    }
     SEM_datentyp_t* routine_dt = knoten->ausdruck->aufruf.aufgelöste_routine->datentyp;
     g32 w[4] = { SPF_IR_WERT_UNGÜLTIG, SPF_IR_WERT_UNGÜLTIG, SPF_IR_WERT_UNGÜLTIG, SPF_IR_WERT_UNGÜLTIG };
     g32 anzahl = 0;

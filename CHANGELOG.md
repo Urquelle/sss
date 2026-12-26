@@ -13,6 +13,7 @@ Das Format orientiert sich an [Keep a Changelog](https://keepachangelog.com/de/1
   - **Überall dasselbe Ergebnis,** Bit für Bit: in der VM, bei `#!`, im Browser und nativ. Nativ laufen Punktprodukt, Bytesuche und das Mischen von Pixeln mit `--modus schnell` 5- bis 12-mal so schnell wie dieselbe Schleife mit einzelnen Zahlen.
   - **Auch in der VM schnell (`sss-6unh.2`):** Der JIT hält Bündel in Prozessorregistern, dieselben Schleifen laufen dort 7- bis 21-mal so schnell wie mit einzelnen Zahlen. Ohne SSE4.2 rechnet die VM weiter, nur langsamer. Beispiel `d/beispiel_buendel_jit.sss`.
   - **Auch in Shadern (`sss-6unh.3`):** `D32x4`, `G32x4`, `N32x4` und ihre Masken werden in HLSL zu `float4`, `int4`, `uint4` und `bool4`. Andere Bündel meldet der Ersteller dort als Fehler. Beispiel `d/beispiel_buendel_shader.sss`.
+  - **Auch mit 32 Byte (`sss-6unh.4`):** `D32x8`, `N8x32` und so weiter rechnen überall wie die schmalen Bündel. In einem Befehl geht das nativ in Routinen mit `#prozessor /Avx2` hinter der Signatur; `Prozessor/Kann(/Avx2)` fragt vorher, ob der Prozessor es kann. Punktprodukt und Bytesuche laufen damit noch einmal doppelt so schnell, das Mischen von Pixeln 1,3-mal. Beispiel `d/beispiel_buendel_avx2.sss`.
   - **Native Programme mit Bündeln brauchen SSE4.2** (x86-64-v2) und prüfen das beim Start. Das gilt auch für Programme, die `std/text.sss`, `std/mathe.sss`, `std/grafik/png.sss`, `std/grafik/jpeg.sss` oder `std/grafik/software.sss` importieren.
   - **Auch sonst bekannt:** `#ausgabe`, der Inspektor und `std/selbst.sss` (`Art/Bündel`) zeigen Bahnen. An C geht ein Bündel nur per Zeiger, `--dekl` schreibt es als Feld.
 - **Bilder drehen (`sss-dh7m`):** `bild/Drehe(/Rechts)` dreht ein Bild um 90°, 180° oder 270°, auf Wunsch gespiegelt (`Bilddrehung`). `Bild/LeseJpegDrehung(daten)` liest, wie ein Foto nach den Angaben der Kamera (Exif) zu drehen ist. Beispiel `d/beispiel_bilddrehung.sss`.
@@ -23,6 +24,7 @@ Das Format orientiert sich an [Keep a Changelog](https://keepachangelog.com/de/1
   - **Bilder:** Die Farbumrechnung bei JPEG ist 6-mal so schnell, der Filter »Up« bei PNG 35-mal.
   - **Zeichnen ohne Grafikkarte:** Halbdurchsichtige Flächen gehen 3-mal so schnell. Schrift wird rund 8 % langsamer, weil ihre Zeichen nur wenige Pixel breit sind.
   - **`Mat4`:** `Mal` ist 3-mal so schnell.
+- **Höchstens 16 Ergebnisse je Routine werden jetzt gemeldet (`sss-6unh.4`):** Weitere kamen bisher ohne Meldung als 0 an. Ein Bündel zu 32 Byte zählt doppelt.
 - **Fotos stehen richtig herum (`sss-dh7m`):** `Bild/Laden` und `Bild/LeseBytes` wenden die Drehung aus Exif an; hochkant aufgenommene Handyfotos lagen bisher auf der Seite. Breite und Höhe sind dann die des gedrehten Bilds. `Bild/LeseJpeg` liefert die Pixel weiter ungedreht.
 
 ### Behoben

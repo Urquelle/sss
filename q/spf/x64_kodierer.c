@@ -1120,9 +1120,20 @@ spf_x64_jcc_marke(SPF_x64_kodierer_t* kod, SPF_x64_bed_e bed, g32 marke_id)
     bis_sf_hinzufügen(kod->speicher, &kod->marken_fixups, fix);
 }
 
+// Der gerufene Code darf SSE-Befehle ohne VEX benutzen; mit vollen oberen Hälften wären die langsam
+static void
+x64_oben_leeren(SPF_x64_kodierer_t* kod)
+{
+    if (kod->oben_benutzt)
+    {
+        spf_x64_vzeroupper(kod);
+    }
+}
+
 void
 spf_x64_call_relok(SPF_x64_kodierer_t* kod, BIS_text_t symbol)
 {
+    x64_oben_leeren(kod);
     x64_u8(kod, 0xE8);
     n32 patch_pos = spf_x64_kod_position(kod);
     x64_u32(kod, 0);
@@ -1138,9 +1149,84 @@ spf_x64_call_relok(SPF_x64_kodierer_t* kod, BIS_text_t symbol)
 void
 spf_x64_call_r64(SPF_x64_kodierer_t* kod, SPF_x64_reg_e ziel_reg)
 {
+    x64_oben_leeren(kod);
     x64_rex(kod, false, 0, 0, (g32)ziel_reg, false);
     x64_u8(kod, 0xFF);
     x64_modrm_rr(kod, 2, (g32)ziel_reg);
+}
+
+// --- Gemeinsamer Kopf aller Befehle auf XMM- und YMM-Registern ---
+
+// Steht das Ziel bei VEX noch einmal als erster Operand da? »a = a op b« wird zu »a, a, b«
+typedef enum X64_form_e
+{
+    X64_FORM_ZWEI, // a = op b
+    X64_FORM_DREI, // a = a op b
+    X64_FORM_ZIEL_IN_RM, // Schieben um eine feste Weite: reg gehört zum Befehl, das Ziel steht in rm
+} X64_form_e;
+
+// `op` wie SPF_x64_vek_e: Pflichtpräfix, Tafel und Befehlsbyte; danach folgt das ModRM-Byte. `index` 0: keiner.
+// Ohne `kod->vex` die alte Kodierung mit REX, sonst VEX: 32 Byte breit, wenn `breit` gilt
+static void
+x64_befehl_kopf(SPF_x64_kodierer_t* kod, n32 op, X64_form_e form, w32 breit, g32 reg, g32 index, g32 rm)
+{
+    n8 präfix = (n8)(op >> 16);
+    n32 tafel = (op >> 8) & 0xFFU;
+    w32 w = (op & SPF_X64_VEK_BREIT) != 0;
+    if (!kod->vex)
+    {
+        if (präfix != 0)
+        {
+            x64_u8(kod, präfix);
+        }
+        x64_rex(kod, w, reg, index, rm, false);
+        x64_u8(kod, 0x0F);
+        if (tafel != 0)
+        {
+            x64_u8(kod, tafel == 1 ? 0x38 : 0x3A);
+        }
+        x64_u8(kod, (n8)op);
+        return;
+    }
+    // R, X, B und vvvv stehen umgedreht da
+    g32 erster = form == X64_FORM_DREI ? reg : form == X64_FORM_ZIEL_IN_RM ? rm : 0;
+    n8 ende = (n8)(((~erster & 15) << 3) | (breit ? 4 : 0) |
+        (präfix == 0x66 ? 1 : präfix == 0xF3 ? 2 : präfix == 0xF2 ? 3 : 0));
+    n8 r = reg >= 8 ? 0 : 0x80;
+    if (tafel == 0 && !w && index < 8 && rm < 8)
+    {
+        x64_u8(kod, 0xC5);
+        x64_u8(kod, r | ende);
+    }
+    else
+    {
+        x64_u8(kod, 0xC4);
+        x64_u8(kod, (n8)(r | (index >= 8 ? 0 : 0x40) | (rm >= 8 ? 0 : 0x20) | (tafel + 1)));
+        x64_u8(kod, (n8)((w ? 0x80 : 0) | ende));
+    }
+    x64_u8(kod, (n8)op);
+}
+
+static void
+x64_befehl_rr(SPF_x64_kodierer_t* kod, n32 op, X64_form_e form, w32 breit, g32 reg, g32 rm)
+{
+    x64_befehl_kopf(kod, op, form, breit, reg, 0, rm);
+    x64_modrm_rr(kod, reg, rm);
+}
+
+static void
+x64_befehl_rm(SPF_x64_kodierer_t* kod, n32 op, X64_form_e form, w32 breit, g32 reg, SPF_x64_reg_e basis, g32 disp)
+{
+    x64_befehl_kopf(kod, op, form, breit, reg, 0, (g32)basis);
+    x64_modrm_mem(kod, reg, basis, disp);
+}
+
+void
+spf_x64_vzeroupper(SPF_x64_kodierer_t* kod)
+{
+    x64_u8(kod, 0xC5);
+    x64_u8(kod, 0xF8);
+    x64_u8(kod, 0x77);
 }
 
 void
@@ -1150,40 +1236,25 @@ spf_x64_movsd_xx(SPF_x64_kodierer_t* kod, SPF_x64_xmm_e dst, SPF_x64_xmm_e src)
     {
         return;
     }
-    x64_u8(kod, 0xF2);
-    x64_rex(kod, false, (g32)dst, 0, (g32)src, false);
-    x64_u8(kod, 0x0F);
-    x64_u8(kod, 0x10);
-    x64_modrm_rr(kod, (g32)dst, (g32)src);
+    x64_befehl_rr(kod, 0xF20010, X64_FORM_DREI, false, (g32)dst, (g32)src);
 }
 
 void
 spf_x64_movsd_xm(SPF_x64_kodierer_t* kod, SPF_x64_xmm_e dst, SPF_x64_reg_e basis, g32 disp)
 {
-    x64_u8(kod, 0xF2);
-    x64_rex(kod, false, (g32)dst, 0, (g32)basis, false);
-    x64_u8(kod, 0x0F);
-    x64_u8(kod, 0x10);
-    x64_modrm_mem(kod, (g32)dst, basis, disp);
+    x64_befehl_rm(kod, 0xF20010, X64_FORM_ZWEI, false, (g32)dst, basis, disp);
 }
 
 void
 spf_x64_movsd_mx(SPF_x64_kodierer_t* kod, SPF_x64_reg_e basis, g32 disp, SPF_x64_xmm_e src)
 {
-    x64_u8(kod, 0xF2);
-    x64_rex(kod, false, (g32)src, 0, (g32)basis, false);
-    x64_u8(kod, 0x0F);
-    x64_u8(kod, 0x11);
-    x64_modrm_mem(kod, (g32)src, basis, disp);
+    x64_befehl_rm(kod, 0xF20011, X64_FORM_ZWEI, false, (g32)src, basis, disp);
 }
 
 void
 spf_x64_movsd_x_rip_relok(SPF_x64_kodierer_t* kod, SPF_x64_xmm_e dst, BIS_text_t symbol, g64 addend)
 {
-    x64_u8(kod, 0xF2);
-    x64_rex(kod, false, (g32)dst, 0, 0, false);
-    x64_u8(kod, 0x0F);
-    x64_u8(kod, 0x10);
+    x64_befehl_kopf(kod, 0xF20010, X64_FORM_ZWEI, false, (g32)dst, 0, 0);
     x64_u8(kod, (n8)((0 << 6) | (((g32)dst & 7) << 3) | 5));
     n32 patch_pos = spf_x64_kod_position(kod);
     x64_u32(kod, 0);
@@ -1200,151 +1271,91 @@ spf_x64_movsd_x_rip_relok(SPF_x64_kodierer_t* kod, SPF_x64_xmm_e dst, BIS_text_t
 void
 spf_x64_movss_xm(SPF_x64_kodierer_t* kod, SPF_x64_xmm_e dst, SPF_x64_reg_e basis, g32 disp)
 {
-    x64_u8(kod, 0xF3);
-    x64_rex(kod, false, (g32)dst, 0, (g32)basis, false);
-    x64_u8(kod, 0x0F);
-    x64_u8(kod, 0x10);
-    x64_modrm_mem(kod, (g32)dst, basis, disp);
+    x64_befehl_rm(kod, 0xF30010, X64_FORM_ZWEI, false, (g32)dst, basis, disp);
 }
 
 void
 spf_x64_movss_mx(SPF_x64_kodierer_t* kod, SPF_x64_reg_e basis, g32 disp, SPF_x64_xmm_e src)
 {
-    x64_u8(kod, 0xF3);
-    x64_rex(kod, false, (g32)src, 0, (g32)basis, false);
-    x64_u8(kod, 0x0F);
-    x64_u8(kod, 0x11);
-    x64_modrm_mem(kod, (g32)src, basis, disp);
+    x64_befehl_rm(kod, 0xF30011, X64_FORM_ZWEI, false, (g32)src, basis, disp);
 }
 
 void
 spf_x64_cvtss2sd(SPF_x64_kodierer_t* kod, SPF_x64_xmm_e dst, SPF_x64_xmm_e src)
 {
-    x64_u8(kod, 0xF3);
-    x64_rex(kod, false, (g32)dst, 0, (g32)src, false);
-    x64_u8(kod, 0x0F);
-    x64_u8(kod, 0x5A);
-    x64_modrm_rr(kod, (g32)dst, (g32)src);
+    x64_befehl_rr(kod, 0xF3005A, X64_FORM_DREI, false, (g32)dst, (g32)src);
 }
 
 void
 spf_x64_cvtsd2ss(SPF_x64_kodierer_t* kod, SPF_x64_xmm_e dst, SPF_x64_xmm_e src)
 {
-    x64_u8(kod, 0xF2);
-    x64_rex(kod, false, (g32)dst, 0, (g32)src, false);
-    x64_u8(kod, 0x0F);
-    x64_u8(kod, 0x5A);
-    x64_modrm_rr(kod, (g32)dst, (g32)src);
+    x64_befehl_rr(kod, 0xF2005A, X64_FORM_DREI, false, (g32)dst, (g32)src);
 }
 
 void
 spf_x64_addsd(SPF_x64_kodierer_t* kod, SPF_x64_xmm_e dst, SPF_x64_xmm_e src)
 {
-    x64_u8(kod, 0xF2);
-    x64_rex(kod, false, (g32)dst, 0, (g32)src, false);
-    x64_u8(kod, 0x0F);
-    x64_u8(kod, 0x58);
-    x64_modrm_rr(kod, (g32)dst, (g32)src);
+    x64_befehl_rr(kod, 0xF20058, X64_FORM_DREI, false, (g32)dst, (g32)src);
 }
 
 void
 spf_x64_subsd(SPF_x64_kodierer_t* kod, SPF_x64_xmm_e dst, SPF_x64_xmm_e src)
 {
-    x64_u8(kod, 0xF2);
-    x64_rex(kod, false, (g32)dst, 0, (g32)src, false);
-    x64_u8(kod, 0x0F);
-    x64_u8(kod, 0x5C);
-    x64_modrm_rr(kod, (g32)dst, (g32)src);
+    x64_befehl_rr(kod, 0xF2005C, X64_FORM_DREI, false, (g32)dst, (g32)src);
 }
 
 void
 spf_x64_mulsd(SPF_x64_kodierer_t* kod, SPF_x64_xmm_e dst, SPF_x64_xmm_e src)
 {
-    x64_u8(kod, 0xF2);
-    x64_rex(kod, false, (g32)dst, 0, (g32)src, false);
-    x64_u8(kod, 0x0F);
-    x64_u8(kod, 0x59);
-    x64_modrm_rr(kod, (g32)dst, (g32)src);
+    x64_befehl_rr(kod, 0xF20059, X64_FORM_DREI, false, (g32)dst, (g32)src);
 }
 
 void
 spf_x64_divsd(SPF_x64_kodierer_t* kod, SPF_x64_xmm_e dst, SPF_x64_xmm_e src)
 {
-    x64_u8(kod, 0xF2);
-    x64_rex(kod, false, (g32)dst, 0, (g32)src, false);
-    x64_u8(kod, 0x0F);
-    x64_u8(kod, 0x5E);
-    x64_modrm_rr(kod, (g32)dst, (g32)src);
+    x64_befehl_rr(kod, 0xF2005E, X64_FORM_DREI, false, (g32)dst, (g32)src);
 }
 
 void
 spf_x64_ucomisd(SPF_x64_kodierer_t* kod, SPF_x64_xmm_e a, SPF_x64_xmm_e b)
 {
-    x64_u8(kod, 0x66);
-    x64_rex(kod, false, (g32)a, 0, (g32)b, false);
-    x64_u8(kod, 0x0F);
-    x64_u8(kod, 0x2E);
-    x64_modrm_rr(kod, (g32)a, (g32)b);
+    x64_befehl_rr(kod, 0x66002E, X64_FORM_ZWEI, false, (g32)a, (g32)b);
 }
 
 void
 spf_x64_xorpd(SPF_x64_kodierer_t* kod, SPF_x64_xmm_e dst, SPF_x64_xmm_e src)
 {
-    x64_u8(kod, 0x66);
-    x64_rex(kod, false, (g32)dst, 0, (g32)src, false);
-    x64_u8(kod, 0x0F);
-    x64_u8(kod, 0x57);
-    x64_modrm_rr(kod, (g32)dst, (g32)src);
+    x64_befehl_rr(kod, 0x660057, X64_FORM_DREI, kod->breit, (g32)dst, (g32)src);
 }
 
 void
 spf_x64_movq_xr(SPF_x64_kodierer_t* kod, SPF_x64_xmm_e dst, SPF_x64_reg_e src)
 {
-    x64_u8(kod, 0x66);
-    x64_rex(kod, true, (g32)dst, 0, (g32)src, false);
-    x64_u8(kod, 0x0F);
-    x64_u8(kod, 0x6E);
-    x64_modrm_rr(kod, (g32)dst, (g32)src);
+    x64_befehl_rr(kod, 0x66006E | SPF_X64_VEK_BREIT, X64_FORM_ZWEI, false, (g32)dst, (g32)src);
 }
 
 void
 spf_x64_movq_rx(SPF_x64_kodierer_t* kod, SPF_x64_reg_e dst, SPF_x64_xmm_e src)
 {
-    x64_u8(kod, 0x66);
-    x64_rex(kod, true, (g32)src, 0, (g32)dst, false);
-    x64_u8(kod, 0x0F);
-    x64_u8(kod, 0x7E);
-    x64_modrm_rr(kod, (g32)src, (g32)dst);
+    x64_befehl_rr(kod, 0x66007E | SPF_X64_VEK_BREIT, X64_FORM_ZWEI, false, (g32)src, (g32)dst);
 }
 
 void
 spf_x64_cvtsi2sd_xr(SPF_x64_kodierer_t* kod, SPF_x64_xmm_e dst, SPF_x64_reg_e src)
 {
-    x64_u8(kod, 0xF2);
-    x64_rex(kod, true, (g32)dst, 0, (g32)src, false);
-    x64_u8(kod, 0x0F);
-    x64_u8(kod, 0x2A);
-    x64_modrm_rr(kod, (g32)dst, (g32)src);
+    x64_befehl_rr(kod, 0xF2002A | SPF_X64_VEK_BREIT, X64_FORM_DREI, false, (g32)dst, (g32)src);
 }
 
 void
 spf_x64_cvttsd2si_rx(SPF_x64_kodierer_t* kod, SPF_x64_reg_e dst, SPF_x64_xmm_e src)
 {
-    x64_u8(kod, 0xF2);
-    x64_rex(kod, true, (g32)dst, 0, (g32)src, false);
-    x64_u8(kod, 0x0F);
-    x64_u8(kod, 0x2C);
-    x64_modrm_rr(kod, (g32)dst, (g32)src);
+    x64_befehl_rr(kod, 0xF2002C | SPF_X64_VEK_BREIT, X64_FORM_ZWEI, false, (g32)dst, (g32)src);
 }
 
 void
 spf_x64_cvttss2si_rx(SPF_x64_kodierer_t* kod, SPF_x64_reg_e dst, SPF_x64_xmm_e src)
 {
-    x64_u8(kod, 0xF3);
-    x64_rex(kod, true, (g32)dst, 0, (g32)src, false);
-    x64_u8(kod, 0x0F);
-    x64_u8(kod, 0x2C);
-    x64_modrm_rr(kod, (g32)dst, (g32)src);
+    x64_befehl_rr(kod, 0xF3002C | SPF_X64_VEK_BREIT, X64_FORM_ZWEI, false, (g32)dst, (g32)src);
 }
 
 // --- Vom JIT der VM gebraucht (vm_jit.c) ---
@@ -1482,38 +1493,25 @@ spf_x64_movaps_xx(SPF_x64_kodierer_t* kod, SPF_x64_xmm_e dst, SPF_x64_xmm_e src)
     {
         return;
     }
-    x64_rex(kod, false, (g32)dst, 0, (g32)src, false);
-    x64_u8(kod, 0x0F);
-    x64_u8(kod, 0x28);
-    x64_modrm_rr(kod, (g32)dst, (g32)src);
+    x64_befehl_rr(kod, 0x000028, X64_FORM_ZWEI, kod->breit, (g32)dst, (g32)src);
 }
 
 void
 spf_x64_movups_xm(SPF_x64_kodierer_t* kod, SPF_x64_xmm_e dst, SPF_x64_reg_e basis, g32 disp)
 {
-    x64_rex(kod, false, (g32)dst, 0, (g32)basis, false);
-    x64_u8(kod, 0x0F);
-    x64_u8(kod, 0x10);
-    x64_modrm_mem(kod, (g32)dst, basis, disp);
+    x64_befehl_rm(kod, 0x000010, X64_FORM_ZWEI, kod->breit, (g32)dst, basis, disp);
 }
 
 void
 spf_x64_movups_mx(SPF_x64_kodierer_t* kod, SPF_x64_reg_e basis, g32 disp, SPF_x64_xmm_e src)
 {
-    x64_rex(kod, false, (g32)src, 0, (g32)basis, false);
-    x64_u8(kod, 0x0F);
-    x64_u8(kod, 0x11);
-    x64_modrm_mem(kod, (g32)src, basis, disp);
+    x64_befehl_rm(kod, 0x000011, X64_FORM_ZWEI, kod->breit, (g32)src, basis, disp);
 }
 
 void
 spf_x64_sqrtsd(SPF_x64_kodierer_t* kod, SPF_x64_xmm_e dst, SPF_x64_xmm_e src)
 {
-    x64_u8(kod, 0xF2);
-    x64_rex(kod, false, (g32)dst, 0, (g32)src, false);
-    x64_u8(kod, 0x0F);
-    x64_u8(kod, 0x51);
-    x64_modrm_rr(kod, (g32)dst, (g32)src);
+    x64_befehl_rr(kod, 0xF20051, X64_FORM_DREI, false, (g32)dst, (g32)src);
 }
 
 // --- Befehlsauswahl des Backends (x64.c) ---
@@ -1567,12 +1565,21 @@ spf_x64_mem(SPF_x64_kodierer_t* kod, SPF_x64_mem_e befehl, g32 reg, SPF_x64_adre
         [SPF_X64_MEM_MOVSD_SPEICHERN]  = { 0xF2, 0, 1, 0x11 },
         [SPF_X64_MEM_MOVUPS_LADEN]     = { 0x00, 0, 1, 0x10 },
         [SPF_X64_MEM_MOVUPS_SPEICHERN] = { 0x00, 0, 1, 0x11 },
+        [SPF_X64_MEM_VMOVUPS_LADEN]     = { 0x00, 0, 1, 0x10 },
+        [SPF_X64_MEM_VMOVUPS_SPEICHERN] = { 0x00, 0, 1, 0x11 },
     };
+    g32 index = adr.index == SPF_X64_REG_KEIN ? 0 : (g32)adr.index;
+    if (befehl >= SPF_X64_MEM_MOVSS_LADEN)
+    {
+        x64_befehl_kopf(kod, (n32)tafel[befehl].präfix << 16 | tafel[befehl].op, X64_FORM_ZWEI,
+            befehl >= SPF_X64_MEM_VMOVUPS_LADEN, reg, index, (g32)adr.basis);
+        x64_modrm_adresse(kod, reg, adr);
+        return;
+    }
     if (tafel[befehl].präfix != 0)
     {
         x64_u8(kod, tafel[befehl].präfix);
     }
-    g32 index = adr.index == SPF_X64_REG_KEIN ? 0 : (g32)adr.index;
     // SPL, BPL, SIL und DIL gibt es nur mit REX
     x64_rex(kod, tafel[befehl].breit, reg, index, (g32)adr.basis, befehl == SPF_X64_MEM_SPEICHERN_8 && reg >= 4);
     if (tafel[befehl].mit_0f)
@@ -1666,16 +1673,13 @@ spf_x64_idiv_r32(SPF_x64_kodierer_t* kod, SPF_x64_reg_e divisor)
     x64_modrm_rr(kod, 7, (g32)divisor);
 }
 
+// Skalare Befehle: Ein Vergleich hat kein Ziel, alle anderen behalten, was darin oben steht
 static void
 x64_sse_kopf(SPF_x64_kodierer_t* kod, SPF_x64_sse_e op, g32 reg, g32 rm)
 {
-    if ((n32)op >> 8 != 0)
-    {
-        x64_u8(kod, (n8)((n32)op >> 8));
-    }
-    x64_rex(kod, false, reg, 0, rm, false);
-    x64_u8(kod, 0x0F);
-    x64_u8(kod, (n8)((n32)op & 0xFFU));
+    w32 vergleich = op == SPF_X64_SSE_UCOMISD || op == SPF_X64_SSE_UCOMISS;
+    x64_befehl_kopf(kod, ((n32)op & 0xFF00U) << 8 | ((n32)op & 0xFFU),
+        vergleich ? X64_FORM_ZWEI : X64_FORM_DREI, false, reg, 0, rm);
 }
 
 void
@@ -1707,22 +1711,108 @@ spf_x64_sse_x_rip_relok(SPF_x64_kodierer_t* kod, SPF_x64_sse_e op, SPF_x64_xmm_e
     bis_sf_hinzufügen(kod->speicher, &kod->reloks, rel);
 }
 
-static void
-x64_vek_kopf(SPF_x64_kodierer_t* kod, SPF_x64_vek_e op, g32 reg, g32 rm)
+static X64_form_e
+x64_vek_form(SPF_x64_vek_e op, w32 register_operand)
 {
-    n8 präfix = (n8)((n32)op >> 16);
-    n32 tafel = ((n32)op >> 8) & 0xFFU;
-    if (präfix != 0)
+    switch (op)
     {
-        x64_u8(kod, präfix);
+        case SPF_X64_VEK_SCHIEBEN_W:
+        case SPF_X64_VEK_SCHIEBEN_D:
+        case SPF_X64_VEK_SCHIEBEN_Q:
+            return X64_FORM_ZIEL_IN_RM;
+        case SPF_X64_VEK_MOVSD:
+            return register_operand ? X64_FORM_DREI : X64_FORM_ZWEI;
+        case SPF_X64_VEK_MOVUPS:
+        case SPF_X64_VEK_SQRTPS:
+        case SPF_X64_VEK_SQRTPD:
+        case SPF_X64_VEK_ROUNDPS:
+        case SPF_X64_VEK_ROUNDPD:
+        case SPF_X64_VEK_CVTDQ2PS:
+        case SPF_X64_VEK_CVTTPS2DQ:
+        case SPF_X64_VEK_CVTPS2PD:
+        case SPF_X64_VEK_CVTPD2PS:
+        case SPF_X64_VEK_PABSB:
+        case SPF_X64_VEK_PABSW:
+        case SPF_X64_VEK_PABSD:
+        case SPF_X64_VEK_PTEST:
+        case SPF_X64_VEK_PSHUFD:
+        case SPF_X64_VEK_PSHUFLW:
+        case SPF_X64_VEK_PMOVSXBW:
+        case SPF_X64_VEK_PMOVSXWD:
+        case SPF_X64_VEK_PMOVSXDQ:
+        case SPF_X64_VEK_PMOVZXBW:
+        case SPF_X64_VEK_PMOVZXWD:
+        case SPF_X64_VEK_PMOVZXDQ:
+        case SPF_X64_VEK_MOVD:
+        case SPF_X64_VEK_PEXTRB:
+        case SPF_X64_VEK_PEXTRD:
+        case SPF_X64_VEK_PEXTRQ:
+        case SPF_X64_VEK_MOVD_GPR:
+        case SPF_X64_VEK_PEXTRW:
+        case SPF_X64_VEK_PMOVMSKB:
+        case SPF_X64_VEK_MOVMSKPS:
+        case SPF_X64_VEK_MOVMSKPD:
+        case SPF_X64_VEK_VBROADCASTSS:
+        case SPF_X64_VEK_VBROADCASTSD:
+        case SPF_X64_VEK_VPBROADCASTB:
+        case SPF_X64_VEK_VPBROADCASTW:
+        case SPF_X64_VEK_VPBROADCASTD:
+        case SPF_X64_VEK_VPBROADCASTQ:
+        case SPF_X64_VEK_VPERMQ:
+        case SPF_X64_VEK_VEXTRACTI128:
+            return X64_FORM_ZWEI;
+        default:
+            return X64_FORM_DREI;
     }
-    x64_rex(kod, ((n32)op & SPF_X64_VEK_BREIT) != 0, reg, 0, rm, false);
-    x64_u8(kod, 0x0F);
-    if (tafel != 0)
+}
+
+// Rechnet der Befehl mit `kod->breit` auf 32 Byte? Was einzelne Bahnen mit einem GPR tauscht, kennt nur 16
+static w32
+x64_vek_kann_breit(SPF_x64_vek_e op)
+{
+    switch (op)
     {
-        x64_u8(kod, tafel == 1 ? 0x38 : 0x3A);
+        case SPF_X64_VEK_MOVSD:
+        case SPF_X64_VEK_INSERTPS:
+        case SPF_X64_VEK_MOVD:
+        case SPF_X64_VEK_PINSRB:
+        case SPF_X64_VEK_PINSRW:
+        case SPF_X64_VEK_PINSRD:
+        case SPF_X64_VEK_PINSRQ:
+        case SPF_X64_VEK_PEXTRB:
+        case SPF_X64_VEK_PEXTRD:
+        case SPF_X64_VEK_PEXTRQ:
+        case SPF_X64_VEK_MOVD_GPR:
+        case SPF_X64_VEK_PEXTRW:
+            return false;
+        default:
+            return true;
     }
-    x64_u8(kod, (n8)((n32)op & 0xFFU));
+}
+
+// Mit VEX steht die Maske der beiden Auswahlbefehle in einem Byte hinter dem Befehl, hier immer XMM0
+static g32
+x64_vek_imm(const SPF_x64_kodierer_t* kod, SPF_x64_vek_e op, g32 imm)
+{
+    return kod->vex && (op == SPF_X64_VEK_PBLENDVB || op == SPF_X64_VEK_BLENDVPD) ? 0 : imm;
+}
+
+static void
+x64_vek_kopf(SPF_x64_kodierer_t* kod, SPF_x64_vek_e op, g32 reg, g32 rm, w32 register_operand)
+{
+    if (op == SPF_X64_VEK_POPCNT || op == SPF_X64_VEK_BSF || op == SPF_X64_VEK_BSF_64)
+    {
+        // Nur GPR: Diese Befehle gibt es nicht mit VEX
+        w32 vex = kod->vex;
+        kod->vex = false;
+        x64_befehl_kopf(kod, (n32)op, X64_FORM_ZWEI, false, reg, 0, rm);
+        kod->vex = vex;
+        return;
+    }
+    n32 kode = !kod->vex ? (n32)op
+        : op == SPF_X64_VEK_PBLENDVB ? 0x66024CU : op == SPF_X64_VEK_BLENDVPD ? 0x66024BU : (n32)op;
+    x64_befehl_kopf(
+        kod, kode, x64_vek_form(op, register_operand), kod->breit && x64_vek_kann_breit(op), reg, 0, rm);
 }
 
 static void
@@ -1737,23 +1827,24 @@ x64_vek_ende(SPF_x64_kodierer_t* kod, g32 imm)
 void
 spf_x64_vek_rr(SPF_x64_kodierer_t* kod, SPF_x64_vek_e op, g32 reg, g32 rm, g32 imm)
 {
-    x64_vek_kopf(kod, op, reg, rm);
+    x64_vek_kopf(kod, op, reg, rm, true);
     x64_modrm_rr(kod, reg, rm);
-    x64_vek_ende(kod, imm);
+    x64_vek_ende(kod, x64_vek_imm(kod, op, imm));
 }
 
 void
 spf_x64_vek_rm(SPF_x64_kodierer_t* kod, SPF_x64_vek_e op, g32 reg, SPF_x64_reg_e basis, g32 disp, g32 imm)
 {
-    x64_vek_kopf(kod, op, reg, (g32)basis);
+    x64_vek_kopf(kod, op, reg, (g32)basis, false);
     x64_modrm_mem(kod, reg, basis, disp);
-    x64_vek_ende(kod, imm);
+    x64_vek_ende(kod, x64_vek_imm(kod, op, imm));
 }
 
 void
 spf_x64_vek_rip_relok(SPF_x64_kodierer_t* kod, SPF_x64_vek_e op, g32 reg, BIS_text_t symbol, g64 addend, g32 imm)
 {
-    x64_vek_kopf(kod, op, reg, 0);
+    imm = x64_vek_imm(kod, op, imm);
+    x64_vek_kopf(kod, op, reg, 0, false);
     x64_u8(kod, (n8)(((reg & 7) << 3) | 5));
     SPF_x64_relok_t rel = {
         .versatz = spf_x64_kod_position(kod),
@@ -1769,7 +1860,8 @@ spf_x64_vek_rip_relok(SPF_x64_kodierer_t* kod, SPF_x64_vek_e op, g32 reg, BIS_te
 void
 spf_x64_vek_marke(SPF_x64_kodierer_t* kod, SPF_x64_vek_e op, g32 reg, g32 marke_id, g32 imm)
 {
-    x64_vek_kopf(kod, op, reg, 0);
+    imm = x64_vek_imm(kod, op, imm);
+    x64_vek_kopf(kod, op, reg, 0, false);
     x64_u8(kod, (n8)(((reg & 7) << 3) | 5));
     SPF_x64_marke_fixup_t fix = {
         .patch_versatz = spf_x64_kod_position(kod),
@@ -1793,4 +1885,14 @@ spf_x64_kod_festdaten(SPF_x64_kodierer_t* kod, n64 unten, n64 oben, g32 marke_id
     {
         x64_u32(kod, (n32)((i < 2 ? unten : oben) >> (32 * (i % 2))));
     }
+}
+
+void
+spf_x64_bts_r64_imm8(SPF_x64_kodierer_t* kod, SPF_x64_reg_e dst, n8 bit)
+{
+    x64_rex(kod, true, 0, 0, (g32)dst, false);
+    x64_u8(kod, 0x0F);
+    x64_u8(kod, 0xBA);
+    x64_modrm_rr(kod, 5, (g32)dst);
+    x64_u8(kod, bit);
 }

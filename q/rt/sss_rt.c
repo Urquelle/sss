@@ -114,6 +114,33 @@ sss_rt_prozessor_pruefen(void)
     geprüft = 1;
 }
 
+// `Prozessor/Kann`. Stufen wie SPF_prozessor_stufe_e: 0 kann jeder, 1 ist AVX2
+int64_t
+sss_rt_prozessor_kann(int64_t stufe)
+{
+    static int avx2 = -1; // unbekannt; zwei Fäden zugleich fragen höchstens doppelt
+    if (stufe != 1)
+    {
+        return stufe == 0;
+    }
+    if (avx2 < 0)
+    {
+        unsigned a = 0, b = 0, c = 0, d = 0;
+        int kann = 0;
+        const unsigned nötig = 1U << 27 | 1U << 28; // OSXSAVE und AVX
+        if (__get_cpuid_max(0, 0) >= 7 && __get_cpuid(1, &a, &b, &c, &d) && (c & nötig) == nötig)
+        {
+            // Das Betriebssystem muss die ganzen Register sichern, wenn es den Faden wechselt
+            unsigned sichert = 0, oben = 0;
+            __asm__ __volatile__("xgetbv" : "=a"(sichert), "=d"(oben) : "c"(0));
+            __cpuid_count(7, 0, a, b, c, d);
+            kann = (sichert & 6U) == 6U && (b >> 5 & 1U) != 0;
+        }
+        avx2 = kann;
+    }
+    return avx2;
+}
+
 void
 sss_rt_init(
     int64_t umgebung_größe,

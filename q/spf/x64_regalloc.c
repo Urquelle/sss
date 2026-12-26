@@ -14,6 +14,7 @@ struct SPF_x64_intervall_t
     g32 reg;
     w32 breit;    // 128-Bit-Zahl: braucht ein Registerpaar bzw. zwei Slots
     w32 bündel;   // ganzes XMM-Register bzw. zwei Slots auf einer durch 16 teilbaren Adresse
+    w32 bündel_32; // ganzes YMM-Register bzw. vier solche Slots; kein Aufruf erhält die obere Hälfte
     g32 reg_hoch;
     g32 spill_slot;
     g32 berechnet;      // Punkt der Anweisung oder des Blockanfangs, der ihn liefert
@@ -87,6 +88,7 @@ x64_anweisung_ruft_auf(const SPF_x64_auswahl_t* aw, const SPF_ir_anweisung_t* ia
         case SPF_IR_OP_UMGEBUNG_MERKEN:
         case SPF_IR_OP_TEXT_VERGLEICHEN:
         case SPF_IR_OP_PANIK:
+        case SPF_IR_OP_PROZESSOR_KANN:
             return true;
 
         case SPF_IR_OP_ALLOKA:
@@ -301,6 +303,8 @@ x64_rechnet_im_ersten(SPF_ir_op_e op)
         case SPF_IR_OP_BÜNDEL_BAHN_SETZEN:
         case SPF_IR_OP_BÜNDEL_ORDNEN:
         case SPF_IR_OP_BÜNDEL_RECHNEN:
+        case SPF_IR_OP_BÜNDEL_FÜGEN:
+        case SPF_IR_OP_BÜNDEL_HÄLFTE:
             return true;
         default:
             return false;
@@ -358,7 +362,7 @@ x64_ist_callee_saved_xmm(SPF_x64_ziel_e ziel, g32 xmm)
     return ziel == SPF_X64_ZIEL_WIN64 && xmm >= SPF_X64_XMM6 && xmm <= SPF_X64_XMM15;
 }
 
-// Zwei Slots bei 128 Bit: der höhere Index ist die niedrigere Adresse (untere Hälfte)
+// Zwei Slots bei 128 Bit, vier bei 256: der höchste Index ist die niedrigste Adresse (untere Hälfte)
 static void
 x64_auslagern(SPF_x64_intervall_t* iv, g32* spill_zähler)
 {
@@ -368,9 +372,9 @@ x64_auslagern(SPF_x64_intervall_t* iv, g32* spill_zähler)
     {
         *spill_zähler += 1; // der Bereich beginnt ausgerichtet (x64_routine_übersetzen), jedes Paar soll es auch
     }
-    w32 zwei = iv->breit || iv->bündel;
-    iv->spill_slot = *spill_zähler + (zwei ? 1 : 0);
-    *spill_zähler += zwei ? 2 : 1;
+    g32 slots = iv->bündel_32 ? 4 : iv->breit || iv->bündel ? 2 : 1;
+    iv->spill_slot = *spill_zähler + slots - 1;
+    *spill_zähler += slots;
 }
 
 static void
@@ -503,7 +507,8 @@ x64_argumente_verschmelzen(
         SPF_x64_intervall_t* p = &intervalle[param];
         SPF_x64_intervall_t* w = &intervalle[wert];
         // Ohne Überschneidung genügt der Wunsch nach demselben Register
-        if (aw->herkunft[wert] == NULL || w->vertreter != wert || w->breit || w->ist_dezimal != p->ist_dezimal || w->bündel != p->bündel ||
+        if (aw->herkunft[wert] == NULL || w->vertreter != wert || w->breit || w->ist_dezimal != p->ist_dezimal ||
+            w->bündel != p->bündel || w->bündel_32 != p->bündel_32 ||
             w->berechnet != w->start || w->start <= p->start || w->start >= p->ende)
         {
             continue;
@@ -655,6 +660,12 @@ x64_linear_scan_klasse(
             {
                 x64_auslagern(cur, spill_zähler);
             }
+            continue;
+        }
+
+        if (cur->bündel_32 && cur->überlebt_aufruf)
+        {
+            x64_auslagern(cur, spill_zähler);
             continue;
         }
 
@@ -834,6 +845,7 @@ spf_x64_regalloc_berechnen(
             .reg = -1,
             .breit = spf_ir_typ_ist_128(t),
             .bündel = spf_ir_typ_ist_bündel(t),
+            .bündel_32 = spf_ir_typ_ist_breites_bündel(t),
             .reg_hoch = -1,
             .spill_slot = -1,
             .berechnet = -1,
@@ -864,6 +876,12 @@ spf_x64_regalloc_berechnen(
     BIS_SegmentFeld(X64_aufruf_punkt_t) aufruf_punkte;
     bis_sf_init(&aufruf_punkte);
 
+    // Aufrufe in Blöcken, die mit einer Panik enden. Von dort kommt niemand zurück: Nur was der Block selbst noch
+    // liest, muss sie überleben, auch wenn er mitten in einer Schleife steht
+    typedef struct { g32 punkt; w32 lesen_danach; g32 block; } X64_kalter_punkt_t;
+    BIS_SegmentFeld(X64_kalter_punkt_t) kalte_punkte;
+    bis_sf_init(&kalte_punkte);
+
     // Punkte, an denen ein Befehl RCX bzw. RDX überschreibt, aufsteigend
     BIS_SegmentFeld(g32) rcx_punkte;
     BIS_SegmentFeld(g32) rdx_punkte;
@@ -884,7 +902,8 @@ spf_x64_regalloc_berechnen(
         {
             häufigkeit *= 8.0f;
         }
-        if (bis_sf_anzahl(&b->anweisungen) > 0 && bis_sf_letztes(&b->anweisungen)->op == SPF_IR_OP_PANIK)
+        w32 kalt = bis_sf_anzahl(&b->anweisungen) > 0 && bis_sf_letztes(&b->anweisungen)->op == SPF_IR_OP_PANIK;
+        if (kalt)
         {
             häufigkeit = 1.0f / 64.0f;
         }
@@ -939,7 +958,12 @@ spf_x64_regalloc_berechnen(
             }
 
             // Aufrufpunkt merken (alle Werte, die über diesen Punkt hinaus leben, kreuzen den Call)
-            if (x64_anweisung_ruft_auf(aw, ia))
+            if (x64_anweisung_ruft_auf(aw, ia) && kalt)
+            {
+                bis_sf_hinzufügen(speicher, &kalte_punkte, ((X64_kalter_punkt_t){
+                    .punkt = punkt, .lesen_danach = x64_liest_nach_aufruf(aw, ia), .block = (g32)bi }));
+            }
+            else if (x64_anweisung_ruft_auf(aw, ia))
             {
                 bis_sf_hinzufügen(speicher, &aufruf_punkte, ((X64_aufruf_punkt_t){
                     .punkt = punkt, .lesen_danach = x64_liest_nach_aufruf(aw, ia) }));
@@ -1078,6 +1102,23 @@ spf_x64_regalloc_berechnen(
     }
 
     // 4. Prüfen, welche Intervalle einen Funktionsaufruf überleben
+    for (n64 k = 0; k < bis_sf_anzahl(&kalte_punkte); ++k)
+    {
+        const X64_kalter_punkt_t* kp = bis_sf_element(&kalte_punkte, k);
+        const n64* in = live_in + (n64)kp->block * (n64)wörter;
+        const n64* def = def_sets + (n64)kp->block * (n64)wörter;
+        for (g32 w = 0; w < wörter; ++w)
+        {
+            for (n64 rest = in[w] | def[w]; rest != 0; rest &= rest - 1)
+            {
+                g32 v = w * 64 + (g32)__builtin_ctzll(rest);
+                SPF_x64_intervall_t* iv = &intervalle[intervalle[v].vertreter];
+                w32 vorher = x64_bit_testen(in, v) || intervalle[v].berechnet < kp->punkt;
+                iv->überlebt_aufruf = iv->überlebt_aufruf ||
+                    (vorher && (kp->punkt < iv->ende || (kp->punkt == iv->ende && kp->lesen_danach)));
+            }
+        }
+    }
     n64 call_anz = bis_sf_anzahl(&aufruf_punkte);
     for (g32 v = 0; v < wert_anz; ++v)
     {
@@ -1105,7 +1146,7 @@ spf_x64_regalloc_berechnen(
         if (unten < call_anz)
         {
             const X64_aufruf_punkt_t* cp = bis_sf_element(&aufruf_punkte, unten);
-            intervalle[v].überlebt_aufruf =
+            intervalle[v].überlebt_aufruf = intervalle[v].überlebt_aufruf ||
                 cp->punkt < intervalle[v].ende || (cp->punkt == intervalle[v].ende && cp->lesen_danach);
         }
         if (!intervalle[v].ist_dezimal && !intervalle[v].überlebt_aufruf)

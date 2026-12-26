@@ -5,7 +5,7 @@
 #include "spf/ir.h"
 #include "spf/x64_kodierer.h"
 
-// Rechnen mit Bündeln in SSE4.2, also x86-64-v2 (k/bündel.md 6). Das native Backend (x64_bündel.c) und der JIT der VM
+// Rechnen mit Bündeln in SSE4.2, also x86-64-v2, und zu 32 Byte in AVX2 (k/bündel.md 6). Das native Backend (x64_bündel.c) und der JIT der VM
 // (vm_jit.c) legen beide nur fest, wo die Operanden stehen und wohin das Ergebnis kommt; welche Befehle eine Rechnung
 // braucht, steht einmal hier.
 
@@ -19,7 +19,7 @@ typedef enum SPF_x64_platz_art_e
     SPF_X64_PLATZ_KONST,      // die Zahl selbst
     SPF_X64_PLATZ_DEZIMAL,    // die Bits einer Kommakonstante
     SPF_X64_PLATZ_ADRESSE,    // gefaltete Adresse des Werts `zahl`; bei Kopien nur eine feste im Rahmen
-    SPF_X64_PLATZ_BÜNDEL,     // die 16 Byte in `zahl` und `hoch`
+    SPF_X64_PLATZ_BÜNDEL,     // die 16 Byte in `zahl` und `hoch`; bei 32 Byte in beiden Hälften
 } SPF_x64_platz_art_e;
 
 typedef struct SPF_x64_platz_t
@@ -28,7 +28,8 @@ typedef struct SPF_x64_platz_t
     g32 reg;
     g64 zahl;
     g64 hoch;
-    w32 bündel; // 16 Byte statt 8
+    w32 bündel; // 16 oder 32 Byte statt 8
+    w32 breit;  // 32 Byte
 } SPF_x64_platz_t;
 
 typedef struct SPF_x64_vek_bau_t
@@ -36,7 +37,8 @@ typedef struct SPF_x64_vek_bau_t
     SPF_x64_kodierer_t* kod;
     SPF_x64_reg_e rahmen; // Basis von SPF_X64_PLATZ_RAHMEN; Bündel liegen dort auf durch 16 teilbaren Adressen
     void* wirt;           // für die beiden Rückrufe
-    // Gibt `op` mit 16 Byte Festdaten als zweitem Operanden aus; `imm` -1: der Befehl hat keins
+    // Gibt `op` mit 16 Byte Festdaten als zweitem Operanden aus, mit `kod->breit` zweimal hintereinander; `imm` -1: der
+    // Befehl hat keins
     void (*festdaten)(void* wirt, SPF_x64_vek_e op, SPF_x64_xmm_e a, n64 unten, n64 oben, g32 imm);
     // Marke, zu der eine gescheiterte Rechnung springt. `grund`: 1 Überlauf, 2 Teilen durch 0. Bis dahin sind nur
     // Hilfsregister verändert

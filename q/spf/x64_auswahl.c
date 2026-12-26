@@ -65,6 +65,7 @@ aw_kanonisch(const SPF_x64_auswahl_t* aw, g32 wert, g32 tiefe)
         case SPF_IR_OP_GRÖSSER_GLEICH:
         case SPF_IR_OP_BÜNDEL_BAHN_LESEN:
         case SPF_IR_OP_BÜNDEL_BITS:
+        case SPF_IR_OP_PROZESSOR_KANN:
             return true;
         case SPF_IR_OP_KONST_GANZ:
             return spf_ir_typ_ist_ganzzahl(ia->typ) && spf_ir_ganz_kürzen(ia->ganz_wert, ia->typ) == ia->ganz_wert;
@@ -153,7 +154,7 @@ aw_wurzel_auflösen(SPF_x64_auswahl_t* aw, g32 wert)
     w32 umdeuten = ia != NULL && ia->op == SPF_IR_OP_BÜNDEL_RECHNEN && ia->ganz_wert == SPF_BÜNDEL_UMDEUTEN;
     if (umdeuten && aw_gültig(aw, ia->op1))
     {
-        wurzel = aw_wurzel_auflösen(aw, ia->op1); // dieselben 16 Byte
+        wurzel = aw_wurzel_auflösen(aw, ia->op1); // dieselben 16 oder 32 Byte
     }
     else if (ia != NULL && (ia->op == SPF_IR_OP_KOPIE || ia->op == SPF_IR_OP_WANDELN) && aw_gültig(aw, ia->op1))
     {
@@ -204,6 +205,9 @@ aw_ist_wirkungslos(SPF_ir_op_e op)
         case SPF_IR_OP_BÜNDEL_BITS:
         case SPF_IR_OP_BÜNDEL_ORDNEN:
         case SPF_IR_OP_BÜNDEL_RECHNEN:
+        case SPF_IR_OP_BÜNDEL_FÜGEN:
+        case SPF_IR_OP_BÜNDEL_HÄLFTE:
+        case SPF_IR_OP_PROZESSOR_KANN:
             return true;
         default:
             return aw_ist_vergleich(op);

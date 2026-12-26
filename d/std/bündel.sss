@@ -2,14 +2,32 @@
 ##
 ## Einbinden mit:  #import "std/bündel.sss".
 ##
-## Ein `Bündel[T; N]` füllt 16 Byte. Eine seiner Zahlen heißt Bahn. Operatoren gelten für jede Bahn:
+## Ein `Bündel[T; N]` füllt 16 oder 32 Byte. Eine seiner Zahlen heißt Bahn. Operatoren gelten für jede Bahn:
 ## `+ - *` und `-v` wie bei einzelnen Zahlen, `+% -% *%` umbrechend, `:` für D32 und D64, `<| |>` um dieselbe Weite.
 ## Ein Vergleich liefert eine `Maske`, verknüpft mit `∧ ∨ ¬`. Eine Zahl neben einem Bündel gilt für alle Bahnen: `v * 2,0`.
 ##
 ## Dieselben Ergebnisse, Bit für Bit, in der VM, bei `#!`, im Browser und nativ. Native Programme mit Bündeln brauchen
 ## einen Prozessor mit SSE4.2 (x86-64-v2, seit etwa 2009) und prüfen das beim Start.
+##
+## Mit 32 Byte rechnet der Prozessor nur in Routinen mit `#prozessor /Avx2` hinter der Signatur in einem Befehl. Überall
+## sonst sind es zwei zu 16 Byte: dasselbe Ergebnis, nicht schneller. Vor dem Aufruf fragt `Prozessor/Kann(/Avx2)`:
+##
+##     wenn Prozessor/Kann(/Avx2) { MischeBreit(ziel; quelle). } sonst { Mische(ziel; quelle). }
 
-##* `N` Zahlen vom Typ `T` in einem Register, zusammen 16 Byte
+##* Was ein Prozessor über den Grundstock (SSE4.2) hinaus kann
+Prozessor || variante
+{
+    Avx2. ##* Bündel zu 32 Byte in einem Befehl; Intel seit 2013, AMD seit 2015
+}
+
+impl Prozessor
+{
+    ##* Darf eine Routine mit `#prozessor` und dieser Stufe hier laufen? In der VM immer, dort rechnet sie in Hälften.
+    ##* Bei `#!` heißt die Antwort `unwahr`: Auf welchem Prozessor das Programm später läuft, weiß dort niemand.
+    Kann || (stufe | Prozessor) -> Bool #eingebaut.
+}
+
+##* `N` Zahlen vom Typ `T` nebeneinander, zusammen 16 oder 32 Byte
 Bündel[T; N | N64] || schablone #eingebaut { }
 
 ##* Ein Wahrheitswert je Bahn, das Ergebnis eines Vergleichs. `T` ist die vorzeichenlose Zahl der Bahnbreite:
@@ -26,6 +44,17 @@ G64x2 || typ = Bündel[G64; 2].
 N64x2 || typ = Bündel[N64; 2].
 D32x4 || typ = Bündel[D32; 4].
 D64x2 || typ = Bündel[D64; 2].
+
+G8x32 || typ = Bündel[G8; 32].
+N8x32 || typ = Bündel[N8; 32].
+G16x16 || typ = Bündel[G16; 16].
+N16x16 || typ = Bündel[N16; 16].
+G32x8 || typ = Bündel[G32; 8].
+N32x8 || typ = Bündel[N32; 8].
+G64x4 || typ = Bündel[G64; 4].
+N64x4 || typ = Bündel[N64; 4].
+D32x8 || typ = Bündel[D32; 8].
+D64x4 || typ = Bündel[D64; 4].
 
 impl[T; N | N64] Bündel[T; N]
 {
@@ -71,8 +100,35 @@ impl[T; N | N64] Bündel[T; N]
     ##* Wandelt jede Bahn um wie `D32(x)` oder `G32(x)`; gleich viele Bahnen
     Von || (quelle | Bündel[?U; N]) -> Ego #eingebaut.
 
-    ##* Dieselben 16 Byte als anderes Bündel; nimmt auch eine Maske
+    ##* Dieselben Bytes als anderes, gleich großes Bündel; nimmt auch eine Maske
     Umgedeutet || (quelle | ?Q) -> Ego #eingebaut.
+
+    ##* `Zusammen` legt zwei Bündel zu 16 Byte hintereinander: `D32x8/Zusammen(a; b)[4]` ist `b[0]`. `UntereHälfte` und
+    ##* `ObereHälfte` nehmen eins zu 32 Byte wieder auseinander.
+    #wenn N == 32
+    {
+        Zusammen || (unten | Bündel[T; 16]; oben | Bündel[T; 16]) -> Ego #eingebaut.
+        UntereHälfte || (ego) -> Bündel[T; 16] #eingebaut.
+        ObereHälfte || (ego) -> Bündel[T; 16] #eingebaut.
+    }
+    sonst #wenn N == 16 ∧ (T == G16 ∨ T == N16)
+    {
+        Zusammen || (unten | Bündel[T; 8]; oben | Bündel[T; 8]) -> Ego #eingebaut.
+        UntereHälfte || (ego) -> Bündel[T; 8] #eingebaut.
+        ObereHälfte || (ego) -> Bündel[T; 8] #eingebaut.
+    }
+    sonst #wenn N == 8 ∧ (T == G32 ∨ T == N32 ∨ T == D32)
+    {
+        Zusammen || (unten | Bündel[T; 4]; oben | Bündel[T; 4]) -> Ego #eingebaut.
+        UntereHälfte || (ego) -> Bündel[T; 4] #eingebaut.
+        ObereHälfte || (ego) -> Bündel[T; 4] #eingebaut.
+    }
+    sonst #wenn N == 4 ∧ (T == G64 ∨ T == N64 ∨ T == D64)
+    {
+        Zusammen || (unten | Bündel[T; 2]; oben | Bündel[T; 2]) -> Ego #eingebaut.
+        UntereHälfte || (ego) -> Bündel[T; 2] #eingebaut.
+        ObereHälfte || (ego) -> Bündel[T; 2] #eingebaut.
+    }
 
     #wenn T == D32 ∨ T == D64
     {
@@ -114,51 +170,87 @@ impl[T; N | N64] Bündel[T; N]
     #wenn T == G16
     {
         ##* Malnehmen und je zwei Nachbarn addieren: `a[0] * b[0] + a[1] * b[1]; …`, umbrechend
-        MalPaare || (ego; andere | Ego) -> Bündel[G32; 4] #eingebaut.
+        #wenn N == 8 { MalPaare || (ego; andere | Ego) -> G32x4 #eingebaut. }
+        sonst { MalPaare || (ego; andere | Ego) -> G32x8 #eingebaut. }
     }
 
     #wenn T == N8
     {
-        ##* Schlägt jede Bahn in diesem Bündel nach: Bahn `i` bekommt `ego[stellen[i]]`, über 15 eine 0
-        Tafel || (ego; stellen | Ego) -> Ego #eingebaut.
+        ##* Schlägt jede Bahn in diesem Bündel nach: Bahn `i` bekommt `ego[stellen[i]]`, hinter dem Ende eine 0
+        Tafel || (ego; stellen | Bündel[N8; ?M]) -> Bündel[N8; M] #eingebaut.
     }
 
     ##* `ErweitereUnten` und `ErweitereOben` verdoppeln die Bahnbreite der unteren und der oberen Hälfte.
     ##* `Verenge` macht aus zwei Bündeln wieder eins und bleibt dabei an den Grenzen von `T` stehen (D32 rundet).
-    #wenn T == G8
+    #wenn T == G8 ∧ N == 16
     {
-        ErweitereUnten || (ego) -> Bündel[G16; 8] #eingebaut.
-        ErweitereOben || (ego) -> Bündel[G16; 8] #eingebaut.
+        ErweitereUnten || (ego) -> G16x8 #eingebaut.
+        ErweitereOben || (ego) -> G16x8 #eingebaut.
     }
-    sonst #wenn T == N8
+    sonst #wenn T == G8 ∧ N == 32
     {
-        ErweitereUnten || (ego) -> Bündel[N16; 8] #eingebaut.
-        ErweitereOben || (ego) -> Bündel[N16; 8] #eingebaut.
+        ErweitereUnten || (ego) -> G16x16 #eingebaut.
+        ErweitereOben || (ego) -> G16x16 #eingebaut.
     }
-    sonst #wenn T == G16
+    sonst #wenn T == N8 ∧ N == 16
     {
-        ErweitereUnten || (ego) -> Bündel[G32; 4] #eingebaut.
-        ErweitereOben || (ego) -> Bündel[G32; 4] #eingebaut.
+        ErweitereUnten || (ego) -> N16x8 #eingebaut.
+        ErweitereOben || (ego) -> N16x8 #eingebaut.
     }
-    sonst #wenn T == N16
+    sonst #wenn T == N8 ∧ N == 32
     {
-        ErweitereUnten || (ego) -> Bündel[N32; 4] #eingebaut.
-        ErweitereOben || (ego) -> Bündel[N32; 4] #eingebaut.
+        ErweitereUnten || (ego) -> N16x16 #eingebaut.
+        ErweitereOben || (ego) -> N16x16 #eingebaut.
     }
-    sonst #wenn T == G32
+    sonst #wenn T == G16 ∧ N == 8
     {
-        ErweitereUnten || (ego) -> Bündel[G64; 2] #eingebaut.
-        ErweitereOben || (ego) -> Bündel[G64; 2] #eingebaut.
+        ErweitereUnten || (ego) -> G32x4 #eingebaut.
+        ErweitereOben || (ego) -> G32x4 #eingebaut.
     }
-    sonst #wenn T == N32
+    sonst #wenn T == G16 ∧ N == 16
     {
-        ErweitereUnten || (ego) -> Bündel[N64; 2] #eingebaut.
-        ErweitereOben || (ego) -> Bündel[N64; 2] #eingebaut.
+        ErweitereUnten || (ego) -> G32x8 #eingebaut.
+        ErweitereOben || (ego) -> G32x8 #eingebaut.
     }
-    sonst #wenn T == D32
+    sonst #wenn T == N16 ∧ N == 8
     {
-        ErweitereUnten || (ego) -> Bündel[D64; 2] #eingebaut.
-        ErweitereOben || (ego) -> Bündel[D64; 2] #eingebaut.
+        ErweitereUnten || (ego) -> N32x4 #eingebaut.
+        ErweitereOben || (ego) -> N32x4 #eingebaut.
+    }
+    sonst #wenn T == N16 ∧ N == 16
+    {
+        ErweitereUnten || (ego) -> N32x8 #eingebaut.
+        ErweitereOben || (ego) -> N32x8 #eingebaut.
+    }
+    sonst #wenn T == G32 ∧ N == 4
+    {
+        ErweitereUnten || (ego) -> G64x2 #eingebaut.
+        ErweitereOben || (ego) -> G64x2 #eingebaut.
+    }
+    sonst #wenn T == G32 ∧ N == 8
+    {
+        ErweitereUnten || (ego) -> G64x4 #eingebaut.
+        ErweitereOben || (ego) -> G64x4 #eingebaut.
+    }
+    sonst #wenn T == N32 ∧ N == 4
+    {
+        ErweitereUnten || (ego) -> N64x2 #eingebaut.
+        ErweitereOben || (ego) -> N64x2 #eingebaut.
+    }
+    sonst #wenn T == N32 ∧ N == 8
+    {
+        ErweitereUnten || (ego) -> N64x4 #eingebaut.
+        ErweitereOben || (ego) -> N64x4 #eingebaut.
+    }
+    sonst #wenn T == D32 ∧ N == 4
+    {
+        ErweitereUnten || (ego) -> D64x2 #eingebaut.
+        ErweitereOben || (ego) -> D64x2 #eingebaut.
+    }
+    sonst #wenn T == D32 ∧ N == 8
+    {
+        ErweitereUnten || (ego) -> D64x4 #eingebaut.
+        ErweitereOben || (ego) -> D64x4 #eingebaut.
     }
 
     #wenn T == G8 ∨ T == N8 ∨ T == G16 ∨ T == N16 ∨ T == G32 ∨ T == N32 ∨ T == D32

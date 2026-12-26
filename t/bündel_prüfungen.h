@@ -22,5 +22,6 @@ Prüfung_Ergebnis bündel_prüfer_fehler_prüfen(SPF_schöpfer_t* schöpfer, Bü
 Prüfung_Ergebnis bündel_prüfer_laufzeitfehler_prüfen(SPF_schöpfer_t* schöpfer, Bündel_Prüfer* prüfer);
 Prüfung_Ergebnis bündel_prüfer_ausgabe_prüfen(SPF_schöpfer_t* schöpfer, Bündel_Prüfer* prüfer);
 Prüfung_Ergebnis bündel_prüfer_prozessor_prüfen(SPF_schöpfer_t* schöpfer, Bündel_Prüfer* prüfer);
+Prüfung_Ergebnis bündel_prüfer_breit_prüfen(SPF_schöpfer_t* schöpfer, Bündel_Prüfer* prüfer);
 
 #endif

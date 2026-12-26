@@ -1,0 +1,571 @@
+## Prüfprogramm (t/stdlib_prüfungen.c, s/wasm_prüfen.mjs): Bündel zu 32 Byte (k/bündel.md 6.3 und 7.1)
+##
+## t/stdlib/bündel.sss vergleicht 16 Byte mit einzelnen Zahlen. Hier müssen 32 Byte dasselbe liefern wie zweimal 16, und
+## wo eine Rechnung über die Mitte reicht, dasselbe wie einzelne Zahlen. Mit `#prozessor /Avx2` rechnet der native Code
+## in einem Befehl, wenn der Prozessor es kann; ohne das Kennzeichen, in der VM und im Browser in Hälften.
+
+#import "std/bündel.sss".
+#import "std/zufall.sss".
+#import "std/prüf.sss".
+#import "std/mathe.sss".
+
+RUNDEN | N64 = 40.
+
+## Zufällige Bits, dazwischen Randwerte
+Zahl || (?T | typ; nr | N64; zufall | *Zufall) -> T
+{
+    #wenn T == D32 ∨ T == D64
+    {
+        null | T = 0,0.
+        groß | T = 100000000000000000000,0.
+        für i | 0..5 { groß = groß * groß. }
+        ränder | [10]T = { 0,0; -null; 0,5; -1,5; 2,5; 8388609,0; groß; -groß; groß - groß; 0,49999997 }.
+        wenn nr < 10 { ergo ränder[nr]. }
+        ergo T(G64(zufall/Unter(4000000)) - 2000000) : 64,0.
+    }
+    sonst
+    {
+        wenn nr == 0 { ergo T/MIN. }
+        wenn nr == 1 { ergo T/MAX. }
+        wenn nr == 2 { ergo 0. }
+        wenn nr == 3 { ergo T(N64(T/MAX) - 1). }
+        ergo T(zufall/NächsteN64()).
+    }
+}
+
+Ziehe || (muster | Bündel[?T; ?N]; zufall | *Zufall) -> Bündel[T; N]
+{
+    erg | = muster.
+    für i | 0..N { erg[i] = Zahl(T; zufall/Unter(20); zufall). }
+    ergo erg.
+}
+
+## Auf jede Bahn einzeln, damit ein Fehler im Vergleich zweier Bündel hier nichts verdeckt
+Gleich || (ist | Bündel[?T; ?N]; soll | Bündel[T; N]; name | Text)
+{
+    i_bytes | = N8x32/Umgedeutet(ist).
+    s_bytes | = N8x32/Umgedeutet(soll).
+    für i | 0..32
+    {
+        wenn i_bytes[i] != s_bytes[i]
+        {
+            #ausgabe name. #ausgabe ist. #ausgabe soll.
+            PrüfeWahr(unwahr; name).
+        }
+    }
+}
+
+MaskeGleich || (ist | Maske[?T; ?N]; soll | [N]Bool; name | Text) #prozessor /Avx2
+{
+    anzahl | N64 = 0.
+    erste | N64 = N.
+    bits | N64 = 0.
+    für i | 0..N
+    {
+        wenn soll[N - 1 - i] { erste = N - 1 - i. }
+        wenn soll[i]
+        {
+            anzahl += 1.
+            bits += N64(1) <| i.
+        }
+    }
+    PrüfeWahr(N64(ist/Bits()) == bits; name).
+    PrüfeWahr(ist/Anzahl() == anzahl; name).
+    PrüfeWahr(ist/Erste() == erste; name).
+    PrüfeWahr(ist/JedeWahr() == (anzahl == N); name).
+    PrüfeWahr(ist/EineWahr() == (anzahl > 0); name).
+}
+
+VergleichePrüfen || (a | Bündel[?T; ?N]; b | Bündel[T; N]) #prozessor /Avx2
+{
+    s | [N]Bool = {}.
+    für i | 0..N { s[i] = a[i] == b[i]. }
+    MaskeGleich(a == b; s; »==«).
+    für i | 0..N { s[i] = a[i] != b[i]. }
+    MaskeGleich(a != b; s; »!=«).
+    für i | 0..N { s[i] = a[i] < b[i]. }
+    MaskeGleich(a < b; s; »<«).
+    für i | 0..N { s[i] = a[i] <= b[i]. }
+    MaskeGleich(a <= b; s; »<=«).
+    für i | 0..N { s[i] = a[i] > b[i]. }
+    MaskeGleich(a > b; s; »>«).
+    für i | 0..N { s[i] = a[i] >= b[i]. }
+    MaskeGleich(a >= b; s; »>=«).
+    für i | 0..N { s[i] = a[i] < b[i] ∨ a[i] == b[i]. }
+    MaskeGleich(a < b ∨ a == b; s; »∨«).
+    für i | 0..N { s[i] = a[i] <= b[i] ∧ a[i] >= b[i]. }
+    MaskeGleich(a <= b ∧ a >= b; s; »∧«).
+    für i | 0..N { s[i] = ¬(a[i] < b[i]). }
+    MaskeGleich(¬(a < b); s; »¬«).
+}
+
+## Was für jeden Bahntyp gilt. Die Hälften rechnen mit 16 Byte
+JedePrüfen || (a | Bündel[?T; ?N]; b | Bündel[T; N]) #prozessor /Avx2
+{
+    au | = a/UntereHälfte().
+    ao | = a/ObereHälfte().
+    bu | = b/UntereHälfte().
+    bo | = b/ObereHälfte().
+    hälfte | N64 = N : 2.
+    für i | 0..16
+    {
+        PrüfeWahr(N8x16/Umgedeutet(au)[i] == N8x32/Umgedeutet(a)[i]; »UntereHälfte«).
+        PrüfeWahr(N8x16/Umgedeutet(ao)[i] == N8x32/Umgedeutet(a)[16 + i]; »ObereHälfte«).
+    }
+    Gleich(Bündel[T; N]/Zusammen(au; ao); a; »Zusammen«).
+    Gleich(Bündel[T; N]/Zusammen(ao; ao); Bündel[T; N]/Zusammen(a/ObereHälfte(); a/ObereHälfte()); »Zusammen, zweimal dieselbe«).
+
+    Gleich(a/Min(b); Bündel[T; N]/Zusammen(au/Min(bu); ao/Min(bo)); »Min«).
+    Gleich(a/Max(b); Bündel[T; N]/Zusammen(au/Max(bu); ao/Max(bo)); »Max«).
+    Gleich((a < b)/Wähle(a; b); Bündel[T; N]/Zusammen((au < bu)/Wähle(au; bu); (ao < bo)/Wähle(ao; bo)); »Wähle«).
+    c | = a.
+    für i | 0..hälfte { c[2 * i] = a[i]. c[2 * i + 1] = b[i]. }
+    Gleich(a/VerzahneUnten(b); c; »VerzahneUnten«).
+    für i | 0..hälfte { c[2 * i] = a[hälfte + i]. c[2 * i + 1] = b[hälfte + i]. }
+    Gleich(a/VerzahneOben(b); c; »VerzahneOben«).
+
+    für i | 0..N { c[i] = a[N - 1 - i]. }
+    Gleich(Umgekehrt(a); c; »Ordne, umgekehrt«).
+    für i | 0..N { c[i] = a[(i + 1) % N]. }
+    Gleich(Gedreht(a); c; »Ordne, gedreht«).
+    für i | 0..hälfte { c[i] = a[hälfte - 1 - i]. c[hälfte + i] = a[N - 1 - i]. }
+    Gleich(JeHälfteUmgekehrt(a); c; »Ordne je Hälfte«).
+    für i | 0..N { c[i] = a[N - 1]. }
+    Gleich(Bündel[T; N]/Alle(a[N - 1]); c; »Alle«).
+
+    für i | 0..N
+    {
+        v | = a.
+        v[i] = b[i].
+        für k | 0..N
+        {
+            wenn k == i { PrüfeWahr(N8Gleich(v[k]; b[k]); »v[i] =«). }
+            sonst { PrüfeWahr(N8Gleich(v[k]; a[k]); »v[i] = lässt die übrigen«). }
+        }
+    }
+    v | = a.
+    v[0] = b[1].
+    v[hälfte] = b[0].
+    v[N - 1] = b[2].
+    c = a.
+    für i | 0..N
+    {
+        wenn i == 0 { c[i] = b[1]. }
+        wenn i == hälfte { c[i] = b[0]. }
+        wenn i == N - 1 { c[i] = b[2]. }
+    }
+    Gleich(v; c; »v[0] =«).
+
+    platz | [40]T = {}.
+    für ab | N64(0)..4
+    {
+        a/Speichere(platz; ab).
+        Gleich(Bündel[T; N]/Lade(platz; ab); a; »Speichere und Lade«).
+        b/SpeichereTeil(platz; ab; hälfte + 1).
+        c = a.
+        für i | 0..=hälfte { c[i] = b[i]. }
+        Gleich(Bündel[T; N]/Lade(platz; ab); c; »SpeichereTeil«).
+    }
+    a/Speichere(platz; 40 - N).
+    für rest | 0..=N
+    {
+        c = {}.
+        für i | 0..rest { c[i] = a[N - rest + i]. }
+        Gleich(Bündel[T; N]/LadeTeil(platz; 40 - rest); c; »LadeTeil«).
+    }
+}
+
+N8Gleich || (a | ?T; b | T) -> Bool
+{
+    #wenn T == D32 ∨ T == D64 { wenn a != a { ergo b != b. } }
+    ergo a == b.
+}
+
+Umgekehrt || (a | Bündel[?T; ?N]) -> Bündel[T; N] #prozessor /Avx2
+{
+    #wenn N == 4 { ergo a/Ordne({ 3; 2; 1; 0 }). }
+    sonst #wenn N == 8 { ergo a/Ordne({ 7; 6; 5; 4; 3; 2; 1; 0 }). }
+    sonst #wenn N == 16 { ergo a/Ordne({ 15; 14; 13; 12; 11; 10; 9; 8; 7; 6; 5; 4; 3; 2; 1; 0 }). }
+    sonst
+    {
+        ergo a/Ordne({ 31; 30; 29; 28; 27; 26; 25; 24; 23; 22; 21; 20; 19; 18; 17; 16;
+            15; 14; 13; 12; 11; 10; 9; 8; 7; 6; 5; 4; 3; 2; 1; 0 }).
+    }
+}
+
+Gedreht || (a | Bündel[?T; ?N]) -> Bündel[T; N] #prozessor /Avx2
+{
+    #wenn N == 4 { ergo a/Ordne({ 1; 2; 3; 0 }). }
+    sonst #wenn N == 8 { ergo a/Ordne({ 1; 2; 3; 4; 5; 6; 7; 0 }). }
+    sonst #wenn N == 16 { ergo a/Ordne({ 1; 2; 3; 4; 5; 6; 7; 8; 9; 10; 11; 12; 13; 14; 15; 0 }). }
+    sonst
+    {
+        ergo a/Ordne({ 1; 2; 3; 4; 5; 6; 7; 8; 9; 10; 11; 12; 13; 14; 15; 16;
+            17; 18; 19; 20; 21; 22; 23; 24; 25; 26; 27; 28; 29; 30; 31; 0 }).
+    }
+}
+
+JeHälfteUmgekehrt || (a | Bündel[?T; ?N]) -> Bündel[T; N] #prozessor /Avx2
+{
+    #wenn N == 4 { ergo a/Ordne({ 1; 0; 3; 2 }). }
+    sonst #wenn N == 8 { ergo a/Ordne({ 3; 2; 1; 0; 7; 6; 5; 4 }). }
+    sonst #wenn N == 16 { ergo a/Ordne({ 7; 6; 5; 4; 3; 2; 1; 0; 15; 14; 13; 12; 11; 10; 9; 8 }). }
+    sonst
+    {
+        ergo a/Ordne({ 15; 14; 13; 12; 11; 10; 9; 8; 7; 6; 5; 4; 3; 2; 1; 0;
+            31; 30; 29; 28; 27; 26; 25; 24; 23; 22; 21; 20; 19; 18; 17; 16 }).
+    }
+}
+
+GanzePrüfen || (a | Bündel[?T; ?N]; b | Bündel[T; N]) #prozessor /Avx2
+{
+    au | = a/UntereHälfte().
+    ao | = a/ObereHälfte().
+    bu | = b/UntereHälfte().
+    bo | = b/ObereHälfte().
+    Gleich(a +% b; Bündel[T; N]/Zusammen(au +% bu; ao +% bo); »+%«).
+    Gleich(a -% b; Bündel[T; N]/Zusammen(au -% bu; ao -% bo); »-%«).
+    Gleich(a/Und(b); Bündel[T; N]/Zusammen(au/Und(bu); ao/Und(bo)); »Und«).
+    Gleich(a/Oder(b); Bündel[T; N]/Zusammen(au/Oder(bu); ao/Oder(bo)); »Oder«).
+    Gleich(a/Xoder(b); Bündel[T; N]/Zusammen(au/Xoder(bu); ao/Xoder(bo)); »Xoder«).
+    Gleich(a/Nicht(); Bündel[T; N]/Zusammen(au/Nicht(); ao/Nicht()); »Nicht«).
+
+    ## Klein genug für `+ - *` ohne Überlauf, auch für die Summe
+    klein | = a.
+    kleiner | = b.
+    summe | T = 0.
+    kleinste | = a[0].
+    größte | = a[0].
+    für i | 0..N
+    {
+        klein[i] = (a[i] : 64) + 1.
+        #wenn T == G8 ∨ T == N8 { klein[i] = (a[i] : 64) : 2 + 1. }
+        kleiner[i] = 1.
+        wenn i % 3 == 0 { kleiner[i] = 0. }
+        wenn a[i] < kleinste { kleinste = a[i]. }
+        wenn a[i] > größte { größte = a[i]. }
+    }
+    für i | 0..N { summe += klein[i]. }
+    PrüfeWahr(klein/Summe() == summe; »Summe«).
+    PrüfeWahr(a/Kleinste() == kleinste; »Kleinste«).
+    PrüfeWahr(a/Größte() == größte; »Größte«).
+    ku | = klein/UntereHälfte().
+    ko | = klein/ObereHälfte().
+    eu | = kleiner/UntereHälfte().
+    eo | = kleiner/ObereHälfte().
+    Gleich(klein + kleiner; Bündel[T; N]/Zusammen(ku + eu; ko + eo); »+«).
+    klein += kleiner.
+    Gleich(klein - kleiner; Bündel[T; N]/Zusammen(ku; ko); »-«).
+
+    #wenn N == 8 ∨ N == 16
+    {
+        Gleich(a *% b; Bündel[T; N]/Zusammen(au *% bu; ao *% bo); »*%«).
+        Gleich(klein * kleiner; Bündel[T; N]/Zusammen((ku + eu) * eu; (ko + eo) * eo); »*«).
+    }
+    #wenn N <= 16
+    {
+        weiten | [7]N64 = { 0; 1; 7; 15; 16; 31; 63 }.
+        für w | weiten
+        {
+            Gleich(a <| w; Bündel[T; N]/Zusammen(au <| w; ao <| w); »<|«).
+            Gleich(a |> w; Bündel[T; N]/Zusammen(au |> w; ao |> w); »|>«).
+        }
+        Gleich(a <| 5; Bündel[T; N]/Zusammen(au <| 5; ao <| 5); »<| 5«).
+        Gleich(a |> 3; Bündel[T; N]/Zusammen(au |> 3; ao |> 3); »|> 3«).
+    }
+    #wenn T == G8 ∨ T == G16 ∨ T == G32 ∨ T == G64
+    {
+        Gleich(-a; Bündel[T; N]/Zusammen(-au; -ao); »-v«).
+        Gleich(a/Abs(); Bündel[T; N]/Zusammen(au/Abs(); ao/Abs()); »Abs«).
+    }
+    #wenn N >= 16
+    {
+        Gleich(a/AddiereGesättigt(b); Bündel[T; N]/Zusammen(au/AddiereGesättigt(bu); ao/AddiereGesättigt(bo)); »AddiereGesättigt«).
+        Gleich(a/SubtrahiereGesättigt(b);
+            Bündel[T; N]/Zusammen(au/SubtrahiereGesättigt(bu); ao/SubtrahiereGesättigt(bo)); »SubtrahiereGesättigt«).
+        Gleich(a/Mittel(b); Bündel[T; N]/Zusammen(au/Mittel(bu); ao/Mittel(bo)); »Mittel«).
+    }
+    #wenn N == 16
+    {
+        Gleich(a/MalHoch(b); Bündel[T; N]/Zusammen(au/MalHoch(bu); ao/MalHoch(bo)); »MalHoch«).
+    }
+    #wenn T == G16
+    {
+        Gleich(a/MalPaare(b); G32x8/Zusammen(au/MalPaare(bu); ao/MalPaare(bo)); »MalPaare«).
+    }
+}
+
+DezimalePrüfen || (a | Bündel[?T; ?N]; b | Bündel[T; N]) #prozessor /Avx2
+{
+    au | = a/UntereHälfte().
+    ao | = a/ObereHälfte().
+    bu | = b/UntereHälfte().
+    bo | = b/ObereHälfte().
+    Gleich(a + b; Bündel[T; N]/Zusammen(au + bu; ao + bo); »+«).
+    Gleich(a - b; Bündel[T; N]/Zusammen(au - bu; ao - bo); »-«).
+    Gleich(a * b; Bündel[T; N]/Zusammen(au * bu; ao * bo); »*«).
+    teiler | = (b == 0)/Wähle(Bündel[T; N]/Alle(3); b).
+    Gleich(a : teiler; Bündel[T; N]/Zusammen(au : teiler/UntereHälfte(); ao : teiler/ObereHälfte()); »:«).
+    Gleich(-a; Bündel[T; N]/Zusammen(-au; -ao); »-v«).
+    Gleich(a/Abs(); Bündel[T; N]/Zusammen(au/Abs(); ao/Abs()); »Abs«).
+    Gleich(Wurzel(a); Bündel[T; N]/Zusammen(Wurzel(au); Wurzel(ao)); »Wurzel«).
+    Gleich(Boden(a); Bündel[T; N]/Zusammen(Boden(au); Boden(ao)); »Boden«).
+    Gleich(Decke(a); Bündel[T; N]/Zusammen(Decke(au); Decke(ao)); »Decke«).
+    Gleich(Runde(a); Bündel[T; N]/Zusammen(Runde(au); Runde(ao)); »Runde«).
+    ## Zuerst kommt die obere Hälfte zur unteren
+    PrüfeWahr(N8Gleich(a/Summe(); (au + ao)/Summe()); »Summe«).
+}
+
+GanzeTypPrüfen || (muster | Bündel[?T; ?N]; zufall | *Zufall)
+{
+    für runde | 0..RUNDEN
+    {
+        a | = Ziehe(muster; zufall).
+        b | = Ziehe(muster; zufall).
+        GanzePrüfen(a; b).
+        wenn runde % 4 == 0
+        {
+            b[runde % N] = a[runde % N].
+            VergleichePrüfen(a; b).
+            VergleichePrüfen(a; a).
+            JedePrüfen(a; b).
+        }
+    }
+}
+
+DezimalTypPrüfen || (muster | Bündel[?T; ?N]; zufall | *Zufall)
+{
+    für runde | 0..RUNDEN
+    {
+        a | = Ziehe(muster; zufall).
+        b | = Ziehe(muster; zufall).
+        DezimalePrüfen(a; b).
+        VergleichePrüfen(a; b).
+        VergleichePrüfen(a; a).
+        wenn runde % 4 == 0 { JedePrüfen(a; b). }
+    }
+}
+
+## Wege zwischen Bahnbreiten reichen beim breiten Bündel über die Mitte
+BreitenPrüfen || (schmal | Bündel[?T; ?N]; breit | Bündel[?W; ?M]; zufall | *Zufall) #prozessor /Avx2
+{
+    für runde | 0..RUNDEN
+    {
+        a | = Ziehe(schmal; zufall).
+        c | = Ziehe(breit; zufall).
+        d | = Ziehe(breit; zufall).
+        au | = a/UntereHälfte().
+        ao | = a/ObereHälfte().
+        Gleich(a/ErweitereUnten(); Bündel[W; M]/Zusammen(au/ErweitereUnten(); au/ErweitereOben()); »ErweitereUnten«).
+        Gleich(a/ErweitereOben(); Bündel[W; M]/Zusammen(ao/ErweitereUnten(); ao/ErweitereOben()); »ErweitereOben«).
+        cu | = au.
+        co | = ao.
+        cu = Verengt(cu; c/UntereHälfte(); c/ObereHälfte()).
+        co = Verengt(co; d/UntereHälfte(); d/ObereHälfte()).
+        Gleich(Bündel[T; N]/Verenge(c; d); Bündel[T; N]/Zusammen(cu; co); »Verenge«).
+    }
+}
+
+Verengt || (muster | Bündel[?T; ?N]; unten | Bündel[?U; ?M]; oben | Bündel[U; M]) -> Bündel[T; N]
+{
+    ergo Bündel[T; N]/Verenge(unten; oben).
+}
+
+VonPrüfen || (ziel | Bündel[?T; ?N]; quelle | Bündel[?U; N]) #prozessor /Avx2
+{
+    erg | = Bündel[T; N]/Von(quelle).
+    für i | 0..N { PrüfeWahr(N8Gleich(erg[i]; T(quelle[i])); »Von«). }
+}
+
+UmwandlungPrüfen || (zufall | *Zufall) #prozessor /Avx2
+{
+    für runde | 0..RUNDEN
+    {
+        ganz | = Ziehe(G32x8/Alle(0); zufall).
+        VonPrüfen(D32x8/Alle(0); ganz).
+        VonPrüfen(N32x8/Alle(0); ganz).
+        VonPrüfen(D32x8/Alle(0); Ziehe(N32x8/Alle(0); zufall)).
+        VonPrüfen(D64x4/Alle(0); Ziehe(G64x4/Alle(0); zufall)).
+        VonPrüfen(D64x4/Alle(0); Ziehe(N64x4/Alle(0); zufall)).
+        VonPrüfen(G16x16/Alle(0); Ziehe(N16x16/Alle(0); zufall)).
+        komma | = Ziehe(D32x8/Alle(0); zufall).
+        VonPrüfen(G32x8/Alle(0); komma).
+        VonPrüfen(N32x8/Alle(0); komma).
+        doppelt | = Ziehe(D64x4/Alle(0); zufall).
+        VonPrüfen(G64x4/Alle(0); doppelt).
+        VonPrüfen(N64x4/Alle(0); doppelt).
+
+        ## Eine Tafel aus 32 Byte und eine aus 16, die für beide Hälften gilt
+        tafel | = Ziehe(N8x32/Alle(0); zufall).
+        stellen | = Ziehe(N8x32/Alle(0); zufall).
+        stellen = stellen/Und(N8x32/Alle(47)).
+        für i | 0..32 { wenn i % 5 == 4 { stellen[i] = 200. } }
+        aus_32 | N8x32 = {}.
+        aus_16 | N8x32 = {}.
+        für i | 0..32
+        {
+            wenn stellen[i] < 32 { aus_32[i] = tafel[N64(stellen[i])]. }
+            wenn stellen[i] < 16 { aus_16[i] = tafel[N64(stellen[i])]. }
+        }
+        Gleich(tafel/Tafel(stellen); aus_32; »Tafel zu 32«).
+        Gleich(tafel/UntereHälfte()/Tafel(stellen); aus_16; »Tafel zu 16, 32 Stellen«).
+        kurz | = tafel/Tafel(stellen/ObereHälfte()).
+        für i | 0..16 { PrüfeWahr(kurz[i] == aus_32[16 + i]; »Tafel zu 32, 16 Stellen«). }
+    }
+}
+
+## --- Übergabe, Speicher und Registerdruck ---
+
+Paar || schablone
+{
+    name | N8.
+    zahlen | D32x8.
+    maske | Maske[N32; 8].
+}
+
+Mischen || (a | D32x8; n | G32; b | G16x16; p | Paar) -> (G16x16; G32; D32x8; Paar)
+{
+    ergo b +% b; n + 1; a + p/zahlen; { /name = p/name + 1; /zahlen = a; /maske = ¬p/maske }.
+}
+
+## Mehr breite Werte zugleich, als es Register gibt, auch über einen Aufruf hinweg
+Druck || (daten | []G32; gerufen | *N64) -> G32x8 #prozessor /Avx2
+{
+    a | = G32x8/Lade(daten; 0).
+    b | = a +% G32x8/Lade(daten; 8).
+    c | = b *% G32x8/Lade(daten; 16).
+    d | = c -% G32x8/Lade(daten; 24).
+    e | = d/Xoder(a).
+    f | = e +% b.
+    g | = f/Und(c).
+    h | = g/Oder(d).
+    i | = h -% e.
+    j | = i *% f.
+    k | = j/Xoder(g).
+    l | = k +% h.
+    m | = l/Min(i).
+    n | = m/Max(j).
+    o | = n +% k.
+    p | = o/Xoder(l).
+    q | = p +% m.
+    r | = q -% n.
+    Zähle(gerufen).
+    ergo a/Xoder(b)/Xoder(c)/Xoder(d)/Xoder(e)/Xoder(f)/Xoder(g)/Xoder(h)/Xoder(i) +%
+        j/Xoder(k)/Xoder(l)/Xoder(m)/Xoder(n)/Xoder(o)/Xoder(p)/Xoder(q)/Xoder(r).
+}
+
+## Dasselbe in zwei Hälften
+DruckHalb || (daten | []G32; ab | N64) -> G32x4
+{
+    a | = G32x4/Lade(daten; ab).
+    b | = a +% G32x4/Lade(daten; ab + 8).
+    c | = b *% G32x4/Lade(daten; ab + 16).
+    d | = c -% G32x4/Lade(daten; ab + 24).
+    e | = d/Xoder(a).
+    f | = e +% b.
+    g | = f/Und(c).
+    h | = g/Oder(d).
+    i | = h -% e.
+    j | = i *% f.
+    k | = j/Xoder(g).
+    l | = k +% h.
+    m | = l/Min(i).
+    n | = m/Max(j).
+    o | = n +% k.
+    p | = o/Xoder(l).
+    q | = p +% m.
+    r | = q -% n.
+    ergo a/Xoder(b)/Xoder(c)/Xoder(d)/Xoder(e)/Xoder(f)/Xoder(g)/Xoder(h)/Xoder(i) +%
+        j/Xoder(k)/Xoder(l)/Xoder(m)/Xoder(n)/Xoder(o)/Xoder(p)/Xoder(q)/Xoder(r).
+}
+
+Zähle || (wie_oft | *N64) { *wie_oft += 1. }
+
+## Breite, schmale und einzelne Zahlen tauschen am Ende jeder Runde die Plätze
+Tausch || (runden | N64) -> (N32x8; N32x8; N32x4; D32; D32) #prozessor /Avx2
+{
+    a | N32x8 = { 1; 2; 3; 4; 5; 6; 7; 8 }.
+    b | N32x8 = { 10; 20; 30; 40; 50; 60; 70; 80 }.
+    c | N32x4 = { 100; 200; 300; 400 }.
+    x | D32 = 0,5.
+    y | D32 = 0,25.
+    für i | 0..runden
+    {
+        t | = a.
+        a = b.
+        b = t +% N32x8/Alle(1).
+        c = c +% a/ObereHälfte().
+        z | = x.
+        x = y + 1,0.
+        y = z.
+    }
+    ergo a; b; c; x; y.
+}
+
+ÜbergabePrüfen || () #prozessor /Avx2
+{
+    p | Paar = { /name = 7; /zahlen = D32x8/Alle(2); /maske = D32x8/Alle(1) > D32x8/Alle(0) }.
+    b; n; a; q |= Mischen({ 1; 2; 3; 4; 5; 6; 7; 8 }; 41; G16x16/Alle(-300); p).
+    Gleich(b; G16x16/Alle(-600); »erstes Ergebnis«).
+    PrüfeWahr(n == 42; »zweites Ergebnis«).
+    Gleich(a; { 3; 4; 5; 6; 7; 8; 9; 10 }; »drittes Ergebnis«).
+    PrüfeWahr(q/name == 8 ∧ ¬q/maske/EineWahr(); »viertes Ergebnis«).
+    Gleich(q/zahlen; { 1; 2; 3; 4; 5; 6; 7; 8 }; »Feld einer Schablone«).
+
+    viele | [3]Paar = { p; q; p }.
+    viele[1]/zahlen[6] = 70.
+    Gleich(viele[1]/zahlen; { 1; 2; 3; 4; 5; 6; 70; 8 }; »im Feld«).
+    Gleich(viele[2]/zahlen; D32x8/Alle(2); »daneben«).
+
+    zufall | = Zufall/AusSaat(7).
+    daten | [32]G32 = {}.
+    für i | 0..32 { daten[i] = G32(zufall/NächsteN64()). }
+    gerufen | N64 = 0.
+    Gleich(Druck(daten; &gerufen); G32x8/Zusammen(DruckHalb(daten; 0); DruckHalb(daten; 4)); »viele Werte«).
+    PrüfeWahr(gerufen == 1; »viele Werte, Aufruf«).
+
+    c; d; e; x; y |= Tausch(5).
+    Gleich(c; { 12; 22; 32; 42; 52; 62; 72; 82 }; »Tausch, a«).
+    Gleich(d; { 4; 5; 6; 7; 8; 9; 10; 11 }; »Tausch, b«).
+    soll | N32x4 = { 266; 398; 530; 662 }.
+    PrüfeWahr((e == soll)/JedeWahr(); »Tausch, c«).
+    PrüfeWahr(x == 3,25 ∧ y == 2,5; »Tausch, Kommazahlen«).
+
+    fest |= #! (N16x16/Alle(3) *% N16x16/Alle(7)).
+    Gleich(fest; N16x16/Alle(21); »#!«).
+    null | D64x4 = {}.
+    Gleich(null; D64x4/Alle(0); »{}«).
+    Gleich(1 - (null + 2,0) * 3; D64x4/Alle(-5); »Zahl neben Bündel«).
+}
+
+Ausführen || () -> G32
+{
+    wenn ¬Prozessor/Kann(/Avx2)
+    {
+        ## Die Routinen oben dürfen hier nicht laufen; ohne Kennzeichen prüft sie die VM
+        #ausgabe 1618.
+        ergo 0.
+    }
+    zufall | = Zufall/AusSaat(20261226).
+    GanzeTypPrüfen(G8x32/Alle(0); &zufall).
+    GanzeTypPrüfen(N8x32/Alle(0); &zufall).
+    GanzeTypPrüfen(G16x16/Alle(0); &zufall).
+    GanzeTypPrüfen(N16x16/Alle(0); &zufall).
+    GanzeTypPrüfen(G32x8/Alle(0); &zufall).
+    GanzeTypPrüfen(N32x8/Alle(0); &zufall).
+    GanzeTypPrüfen(G64x4/Alle(0); &zufall).
+    GanzeTypPrüfen(N64x4/Alle(0); &zufall).
+    DezimalTypPrüfen(D32x8/Alle(0); &zufall).
+    DezimalTypPrüfen(D64x4/Alle(0); &zufall).
+    BreitenPrüfen(G8x32/Alle(0); G16x16/Alle(0); &zufall).
+    BreitenPrüfen(N8x32/Alle(0); N16x16/Alle(0); &zufall).
+    BreitenPrüfen(G16x16/Alle(0); G32x8/Alle(0); &zufall).
+    BreitenPrüfen(N16x16/Alle(0); N32x8/Alle(0); &zufall).
+    BreitenPrüfen(G32x8/Alle(0); G64x4/Alle(0); &zufall).
+    BreitenPrüfen(N32x8/Alle(0); N64x4/Alle(0); &zufall).
+    BreitenPrüfen(D32x8/Alle(0); D64x4/Alle(0); &zufall).
+    UmwandlungPrüfen(&zufall).
+    ÜbergabePrüfen().
+    #ausgabe 1618.
+    ergo 0.
+}

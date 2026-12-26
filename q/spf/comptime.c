@@ -257,6 +257,7 @@ comptime_ist_zusammengesetzt(SEM_datentyp_t* dt)
         (dt->art == SPF_DATENTYP_ART_SCHABLONE ||
          dt->art == SPF_DATENTYP_ART_VEREINIGUNG ||
          dt->art == SPF_DATENTYP_ART_FELD ||
+         (dt->art == SPF_DATENTYP_ART_BÜNDEL && dt->größe == 32) ||
          (dt->art == SPF_DATENTYP_ART_VARIANTE && dt->variante.hat_payload));
 }
 
@@ -467,6 +468,11 @@ comptime_wert_lesen(SPF_comptime_leser_t* l, SEM_datentyp_t* dt, g64 versatz)
     if (dt->art == SPF_DATENTYP_ART_VARIANTE && dt->variante.hat_payload)
     {
         return comptime_variante_lesen(l, dt, versatz);
+    }
+    if (dt->art == SPF_DATENTYP_ART_BÜNDEL && dt->größe == 32)
+    {
+        SPF_ir_typ_e hälfte = spf_ir_typ_hälfte(spf_ir_typ_von_datentyp(dt));
+        return comptime_skalar_lesen(l, hälfte, versatz) && comptime_skalar_lesen(l, hälfte, versatz + 16);
     }
     if (dt->art == SPF_DATENTYP_ART_TEXT)
     {

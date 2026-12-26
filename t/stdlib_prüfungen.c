@@ -31,19 +31,16 @@ struct QS_stdlib_variante_t
     BIS_speicher_t speicher; // eigene Arena, damit die Varianten nebeneinander laufen können
     SPF_ir_modul_t* modul;
     SPF_opt_stufe_e stufe;
+    w32 nativ_zuerst; // sonst zerlegt die VM breite Bündel, bevor der native Ersteller sie sieht
     char exe[64];
     Prüfung_Ergebnis erg;
 };
 
 static Prüfung_Ergebnis
-qs_stdlib_variante_prüfen(QS_stdlib_variante_t* v)
+qs_stdlib_variante_vm_prüfen(QS_stdlib_variante_t* v)
 {
     BIS_speicher_t* sp = &v->speicher;
-    BIS_betriebssystem_t bs = bis_bs();
-    SPF_schöpfer_t schöpfer = spf_schöpfer(sp, sp, bs);
     SPF_diagnostik_t* diag = spf_diagnostik(sp);
-    TEST_ANNAHME(spf_opt_modul_ausführen(sp, &schöpfer, v->modul, v->stufe, diag, NULL), "Optimierung");
-
     SPF_backend_t backend = spf_vm_backend();
     void* art = backend.Übersetzen(sp, v->modul, diag);
     TEST_ANNAHME(art != NULL, "VM-Übersetzung");
@@ -60,7 +57,14 @@ qs_stdlib_variante_prüfen(QS_stdlib_variante_t* v)
     }
     TEST_ANNAHME(erg.erfolgreich, "VM-Ausführung");
     TEST_ANNAHME(bis_sf_anzahl(&puffer) > 0, "VM-Ausgabe fehlt");
+    return prüfung_ergebnis_erfolg();
+}
 
+static Prüfung_Ergebnis
+qs_stdlib_variante_nativ_prüfen(QS_stdlib_variante_t* v)
+{
+    BIS_speicher_t* sp = &v->speicher;
+    BIS_betriebssystem_t bs = bis_bs();
     char ausgabe[1024] = {0};
     g32 code = -1;
     TEST_ANNAHME(qs_x64_nativ_bauen_und_ausführen(
@@ -75,6 +79,21 @@ qs_stdlib_variante_prüfen(QS_stdlib_variante_t* v)
     return prüfung_ergebnis_erfolg();
 }
 
+static Prüfung_Ergebnis
+qs_stdlib_variante_prüfen(QS_stdlib_variante_t* v)
+{
+    BIS_speicher_t* sp = &v->speicher;
+    SPF_schöpfer_t schöpfer = spf_schöpfer(sp, sp, bis_bs());
+    TEST_ANNAHME(
+        spf_opt_modul_ausführen(sp, &schöpfer, v->modul, v->stufe, spf_diagnostik(sp), NULL), "Optimierung");
+    Prüfung_Ergebnis erg = v->nativ_zuerst ? qs_stdlib_variante_nativ_prüfen(v) : qs_stdlib_variante_vm_prüfen(v);
+    if (!erg.erfolg)
+    {
+        return erg;
+    }
+    return v->nativ_zuerst ? qs_stdlib_variante_vm_prüfen(v) : qs_stdlib_variante_nativ_prüfen(v);
+}
+
 static void
 qs_stdlib_variante_faden(void* kontext)
 {
@@ -85,7 +104,7 @@ qs_stdlib_variante_faden(void* kontext)
 // Übersetzt das Programm einmal bis zur Semantik und senkt es je Variante. `nebeneinander`: jede Variante
 // bekommt einen Faden; das geht nur, wenn sich mehrere Läufe des Programms nicht stören.
 static Prüfung_Ergebnis
-qs_stdlib_varianten_prüfen(const char* pfad, w32 nebeneinander)
+qs_stdlib_varianten_prüfen(const char* pfad, w32 nebeneinander, w32 nativ_zuerst)
 {
     static const struct { SPF_sicherheits_modus_e modus; SPF_opt_stufe_e stufe; const char* name; } läufe[] = {
         { SPF_SICHERHEIT_DEBUG, SPF_OPT_STUFE_O0, "o0" },
@@ -107,6 +126,7 @@ qs_stdlib_varianten_prüfen(const char* pfad, w32 nebeneinander)
         QS_stdlib_variante_t* v = &varianten[i];
         v->speicher = bis_speicher_arena(BIS_SPEICHER_MERKMAL_0);
         v->stufe = läufe[i].stufe;
+        v->nativ_zuerst = nativ_zuerst;
         qs_stdlib_exe(v->exe, sizeof(v->exe), läufe[i].name);
         v->modul = qs_x64_senken(&v->speicher, &frontend, läufe[i].modus);
         TEST_ANNAHME(v->modul != NULL, "IR fehlt");
@@ -149,14 +169,14 @@ qs_stdlib_varianten_prüfen(const char* pfad, w32 nebeneinander)
 static Prüfung_Ergebnis
 qs_stdlib_programm_prüfen(const char* pfad)
 {
-    return qs_stdlib_varianten_prüfen(pfad, true);
+    return qs_stdlib_varianten_prüfen(pfad, true, false);
 }
 
 // Für Programme mit Zustand außerhalb ihres Prozesses (Fenster, Zwischenablage, Dateien, D3D12-Prüfschicht)
 static Prüfung_Ergebnis
 qs_stdlib_programm_nacheinander_prüfen(const char* pfad)
 {
-    return qs_stdlib_varianten_prüfen(pfad, false);
+    return qs_stdlib_varianten_prüfen(pfad, false, false);
 }
 
 Prüfung_Ergebnis
@@ -1505,6 +1525,15 @@ stdlib_prüfer_bündel_prüfen(SPF_schöpfer_t* schöpfer, Stdlib_Prüfer* prüf
     return qs_stdlib_programm_prüfen("t/stdlib/bündel.sss");
 }
 
+// Zu 32 Byte: nativ mit AVX2 (wenn der Prozessor es kann), in der VM in Hälften
+Prüfung_Ergebnis
+stdlib_prüfer_bündel_breit_prüfen(SPF_schöpfer_t* schöpfer, Stdlib_Prüfer* prüfer)
+{
+    (void)schöpfer;
+    (void)prüfer;
+    return qs_stdlib_varianten_prüfen("t/stdlib/bündel_breit.sss", true, true);
+}
+
 // Text, Bilder, Mischen und Mat4 rechnen mit Bündeln dasselbe wie mit einzelnen Zahlen
 Prüfung_Ergebnis
 stdlib_prüfer_bündel_nutzung_prüfen(SPF_schöpfer_t* schöpfer, Stdlib_Prüfer* prüfer)
@@ -1564,6 +1593,9 @@ stdlib_prüfer_bündel_jit_prüfen(SPF_schöpfer_t* schöpfer, Stdlib_Prüfer* p
     erg = qs_bündel_jit_vergleichen("t/stdlib/bündel.sss",
         qs_stdlib_datei_lesen(&sp, "t/stdlib/bündel.sss"), SPF_SICHERHEIT_RELEASE_SCHNELL, SPF_OPT_STUFE_O2, 0, &läuft);
     TEST_ANNAHME(erg.erfolg && läuft, "bündel.sss, schnell");
+    erg = qs_bündel_jit_vergleichen("t/stdlib/bündel_breit.sss",
+        qs_stdlib_datei_lesen(&sp, "t/stdlib/bündel_breit.sss"), SPF_SICHERHEIT_DEBUG, SPF_OPT_STUFE_O2, 0, &läuft);
+    TEST_ANNAHME(erg.erfolg && läuft, "bündel_breit.sss, O2");
 
     // Mehr Bündel als Register, im Kreis getauscht, über Aufrufe und einen Ausstieg (#ausgabe) hinweg
     static const char* const enge =
@@ -1841,6 +1873,8 @@ stdlib_prüfer_hlsl_diagnosen_prüfen(SPF_schöpfer_t* schöpfer, Stdlib_Prüfer
         {"", "a | D32.", "z | *D32 = &ego/a.", "nur als Argument"},
         {"", "a | D32.", "#ausgabe 1", "Diese Anweisung"},
         {"", "a | N8x16.", "", "nur B\xC3\xBCndel mit vier Bahnen"},
+        {"", "a | D32x8.", "", "nur B\xC3\xBCndel mit vier Bahnen"},
+        {"", "a | D32.", "wenn Prozessor/Kann(/Avx2) { x | G32 = 1. }", "fragt nach dem Prozessor"},
         {"", "a | D32.", "x | N32x4 = N32x4/Umgedeutet(D64x2/Alle(1)).", "nur B\xC3\xBCndel mit vier Bahnen"},
         {"", "a | [4]D32.", "x | D32x4 = D32x4/LadeTeil(ego/a; 1).", "'LadeTeil' gibt es f\xC3\xBCr B\xC3\xBCndel im Shader nicht"},
         {"", "a | [4]D32.", "D32x4/Alle(1)/Speichere(ego/a).", "unver\xC3\xA4nderlich"},
@@ -2053,6 +2087,7 @@ stdlib_prüfer_alle_prüfungen_ausführen(SPF_schöpfer_t* schöpfer, Stdlib_Pr�
     stdlib_prüfer_mit_anspruch_ausführen(schöpfer, prüfer, bis_text("std/wieland: Schlüsselwerte, Anfrageleiste, Schnittstellen, Funktionsschalter"), stdlib_prüfer_wieland_anfragen_prüfen, ausgabe, QS_ANSPRUCH_GROẞ);
     stdlib_prüfer_mit_anspruch_ausführen(schöpfer, prüfer, bis_text("std/wieland: Zeitplanwähler, Tastenbelegung, Verfügbarkeit, Zeithistogramm"), stdlib_prüfer_wieland_betrieb_prüfen, ausgabe, QS_ANSPRUCH_GROẞ);
     stdlib_prüfer_prüfung_ausführen(schöpfer, prüfer, bis_text("std/bündel: jede Rechnung jeder Bahnart gegen einzelne Zahlen"), stdlib_prüfer_bündel_prüfen, ausgabe);
+    stdlib_prüfer_prüfung_ausführen(schöpfer, prüfer, bis_text("std/bündel: 32 Byte wie zweimal 16, nativ mit AVX2"), stdlib_prüfer_bündel_breit_prüfen, ausgabe);
     stdlib_prüfer_prüfung_ausführen(schöpfer, prüfer, bis_text("std/bündel: Text, Bilder, Mischen und Mat4 wie mit einzelnen Zahlen"), stdlib_prüfer_bündel_nutzung_prüfen, ausgabe);
     stdlib_prüfer_mit_anspruch_ausführen(schöpfer, prüfer, bis_text("std/bündel: Shader auf Softwareeinheit und D3D12 (WARP)"), stdlib_prüfer_bündel_shader_prüfen, ausgabe, QS_ANSPRUCH_MITTEL | QS_ANSPRUCH_BILDSCHIRM);
     stdlib_prüfer_prüfung_ausführen(schöpfer, prüfer, bis_text("std/bündel: JIT wie interpretiert, mit und ohne SSE4.2"), stdlib_prüfer_bündel_jit_prüfen, ausgabe);

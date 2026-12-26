@@ -55,7 +55,7 @@ _Avoid_: StringBuilder, Textpuffer
 _Avoid_: Container, Collection
 
 **Bündel**:
-Mehrere Zahlen desselben Typs in einem Prozessorregister (`Bündel[D32; 4]`, kurz `D32x4`, aus `std/bündel.sss`); eine davon heißt **Bahn**. Ein Vergleich liefert eine **Maske** mit einem Wahrheitswert je Bahn.
+Mehrere Zahlen desselben Typs in einem Prozessorregister (`Bündel[D32; 4]`, kurz `D32x4`, aus `std/bündel.sss`); eine davon heißt **Bahn**. Ein Vergleich liefert eine **Maske** mit einem Wahrheitswert je Bahn. Ein Bündel hat 16 oder 32 Byte; 32 Byte in einem Befehl gibt es nativ nur in Routinen mit `#prozessor /Avx2`.
 _Avoid_: Vektor (das sind `Vek2` bis `Vek4`), SIMD-Typ, Lane
 
 **EINHEIT**:

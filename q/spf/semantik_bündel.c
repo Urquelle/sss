@@ -331,8 +331,8 @@ sem_bündel_muster_prüfen(BIS_speicher_t* speicher, SEM_t* semantik, SYN_knoten
             "Laufzeit feststehen, gibt es »Tafel«.");
         return;
     }
-    n8* stellen = speicher->Anfordern(speicher, 16);
-    memset(stellen, 0, 16);
+    n8* stellen = speicher->Anfordern(speicher, 32);
+    memset(stellen, 0, 32);
     for (g32 i = 0; i < (g32)bahnen; ++i)
     {
         SYN_ausdruck_kompositum_eigenschaft_t* e = bis_feld_zgr_element(muster->ausdruck->kompositum.eigenschaften, i);
@@ -348,7 +348,7 @@ sem_bündel_muster_prüfen(BIS_speicher_t* speicher, SEM_t* semantik, SYN_knoten
     knoten->ausdruck->aufruf.bündel_muster = stellen;
 }
 
-// Die eingebaute Bündelmethode, die `knoten` ruft, sonst SYN_EINGEBAUT_KEINE
+// Die eingebaute Bündelmethode oder `Prozessor/Kann`, die `knoten` ruft, sonst SYN_EINGEBAUT_KEINE
 static SYN_eingebaut_e
 sem_bündel_methode(SYN_knoten_t* knoten)
 {
@@ -374,6 +374,17 @@ sem_bündel_aufruf_prüfen(BIS_speicher_t* speicher, SEM_t* semantik, SYN_knoten
     SYN_knoten_t* erstes = bis_feld_anzahl(knoten->ausdruck->aufruf.argumente) > 0
         ? bis_feld_zgr_element(knoten->ausdruck->aufruf.argumente, 0) : NULL;
     SEM_datentyp_t* quelle = erstes != NULL ? erstes->datentyp : NULL;
+    if (art == SYN_EINGEBAUT_PROZESSOR_KANN)
+    {
+        // Welche Stufe gefragt ist, steht im Befehl
+        SYN_knoten_t* stufe = sem_ohne_klammern(erstes);
+        if (stufe == NULL || stufe->art != AST_KNOTEN_AUSDRUCK_VARIANTE_KURZ)
+        {
+            sem_bündel_melden(speicher, semantik, stufe != NULL ? stufe->spanne : knoten->spanne,
+                "»Kann« fragt nach einer festen Stufe: 'Prozessor/Kann(/Avx2)'.");
+        }
+        return;
+    }
     if (art == SYN_EINGEBAUT_BÜNDEL_ORDNE)
     {
         if (!sem_enthält_generik_param(knoten->datentyp->bündel.basis, 0))
@@ -391,16 +402,24 @@ sem_bündel_aufruf_prüfen(BIS_speicher_t* speicher, SEM_t* semantik, SYN_knoten
     {
         sem_bündel_melden(speicher, semantik, erstes->spanne, "»Umgedeutet« nimmt ein Bündel oder eine Maske.");
     }
+    else if (art == SYN_EINGEBAUT_BÜNDEL_UMGEDEUTET && quelle->art == SPF_DATENTYP_ART_BÜNDEL &&
+        !sem_enthält_generik_param(quelle->bündel.basis, 0) && !sem_enthält_generik_param(knoten->datentyp->bündel.basis, 0) &&
+        quelle->größe != knoten->datentyp->größe)
+    {
+        sem_bündel_melden(speicher, semantik, erstes->spanne,
+            "»Umgedeutet« liest dieselben Bytes: Beide Bündel sind 16 oder beide 32 Byte groß. Zwei zu 16 Byte fügt "
+            "»Zusammen« aneinander, eine Hälfte liefern »UntereHälfte« und »ObereHälfte«.");
+    }
     if (art == SYN_EINGEBAUT_BÜNDEL_VERENGE && quelle->art == SPF_DATENTYP_ART_BÜNDEL &&
         !sem_enthält_generik_param(quelle, 0) && !sem_enthält_generik_param(quelle->bündel.basis, 0) &&
         !sem_enthält_generik_param(knoten->datentyp->bündel.basis, 0))
     {
         SEM_datentyp_t* von = quelle->bündel.basis;
         SEM_datentyp_t* nach = knoten->datentyp->bündel.basis;
-        if (von->art != nach->art || von->größe != nach->größe * 2)
+        if (von->art != nach->art || von->größe != nach->größe * 2 || quelle->größe != knoten->datentyp->größe)
         {
             sem_bündel_melden(speicher, semantik, erstes->spanne,
-                "»Verenge« nimmt zwei Bündel mit doppelt so breiten Bahnen, etwa N16x8 oder G16x8 für N8x16.");
+                "»Verenge« nimmt zwei gleich große Bündel mit doppelt so breiten Bahnen, etwa N16x8 oder G16x8 für N8x16.");
         }
     }
 }

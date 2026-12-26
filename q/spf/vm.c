@@ -1168,6 +1168,12 @@ vm_routine_übersetzen(BIS_speicher_t* speicher, SPF_vm_programm_t* prog, SPF_ir
             {
                 bef.imm_hoch = (g64)bis_sf_wert(&ir_r->wert_typen, (n64)ia->op1);
             }
+            else if (ia->op == SPF_IR_OP_PROZESSOR_KANN)
+            {
+                // Die VM rechnet in Hälften und führt jede Routine aus
+                bef.op = SPF_IR_OP_KONST_BOOL;
+                bef.imm_ganz = 1;
+            }
 
             vm_befehl_anfügen(speicher, prog, bef, ia->ort);
         }
@@ -1207,7 +1213,9 @@ spf_vm_übersetzen(BIS_speicher_t* speicher, SPF_ir_modul_t* modul, SPF_diagnost
         return NULL;
     }
 
-    if (!spf_ir_modul_prüfen(speicher, modul, diagnostik))
+    if (!spf_ir_modul_prüfen(speicher, modul, diagnostik) ||
+        (spf_ir_breite_bündel_teilen(speicher, modul, 0, SPF_PROZESSOR_GRUND) &&
+         !spf_ir_modul_prüfen(speicher, modul, diagnostik)))
     {
         return NULL;
     }
@@ -1306,7 +1314,9 @@ spf_vm_nachreichen(
     const vm_rückruf_kontext_t* k = ebene->kontext;
     SPF_vm_programm_t* prog = k->prog;
     SPF_ir_modul_t* modul = prog->modul;
-    if (!spf_ir_routinen_prüfen(speicher, modul, bis_sf_anzahl(&prog->routinen), diagnostik))
+    n64 neu = bis_sf_anzahl(&prog->routinen);
+    spf_ir_breite_bündel_teilen(speicher, modul, neu, SPF_PROZESSOR_GRUND);
+    if (!spf_ir_routinen_prüfen(speicher, modul, neu, diagnostik))
     {
         *fehler = bis_text("Der Aufruf ergibt keinen gültigen Zwischencode");
         return false;

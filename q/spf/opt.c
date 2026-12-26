@@ -78,11 +78,18 @@ opt_routine_alle_operanden_ersetzen(SPF_ir_routine_t* r, const g32* ersatz, g32 
     }
 }
 
-// Ein Wert von 16 Byte: 128-Bit-Zahl oder Bündel
+// Ein Wert von 16 oder 32 Byte: 128-Bit-Zahl oder Bündel
 static w32
 opt_ist_breit(SPF_ir_typ_e typ)
 {
     return spf_ir_typ_ist_128(typ) || spf_ir_typ_ist_bündel(typ);
+}
+
+// Füllt `typ` einen Platz von `größe` Bytes? Ab 16 Byte sonst nicht: dann ist es ein Aggregat
+static w32
+opt_typ_passt(SPF_ir_typ_e typ, g64 größe)
+{
+    return größe >= 16 ? opt_ist_breit(typ) && spf_ir_typ_byte_größe(typ) == größe : spf_ir_typ_byte_größe(typ) <= größe;
 }
 
 static SPF_ir_anweisung_t
@@ -625,6 +632,47 @@ opt_mem2reg_umbenennen(OPT_mem2reg_kontext_t* ktx, g32 b_id)
     }
 }
 
+// Fragt eine Routine mit `#prozessor` beim Eintritt nach dem Prozessor, beginnt ihr Rumpf erst im zweiten Block. Seine
+// Variablen sollen trotzdem in Register: Ihre Plätze ziehen in den ersten um, beide Blöcke laufen genau einmal
+static void
+opt_plätze_vor_die_frage(BIS_speicher_t* speicher, SPF_ir_routine_t* r)
+{
+    SPF_ir_block_t* erster = bis_sf_element(&r->blöcke, 0);
+    const SPF_ir_anweisung_t* schluss = bis_sf_anzahl(&erster->anweisungen) > 0 ? bis_sf_letztes(&erster->anweisungen) : NULL;
+    if (r->prozessor == SPF_PROZESSOR_GRUND || schluss == NULL || schluss->op != SPF_IR_OP_VERZWEIGUNG)
+    {
+        return;
+    }
+    SPF_ir_block_t* rumpf = bis_sf_element(&r->blöcke, (n64)schluss->block_dann);
+    BIS_SegmentFeld(SPF_ir_anweisung_t) vorn = {0};
+    BIS_SegmentFeld(SPF_ir_anweisung_t) hinten = {0};
+    BIS_SegmentFeld(SPF_ir_anweisung_t) rest = {0};
+    w32 gefragt = false;
+    for (n64 i = 0; i < bis_sf_anzahl(&erster->anweisungen); ++i)
+    {
+        SPF_ir_anweisung_t a = bis_sf_wert(&erster->anweisungen, i);
+        gefragt = gefragt || (a.op == SPF_IR_OP_PROZESSOR_KANN && a.ganz_hoch == 1 && a.ziel == schluss->op1);
+        if (gefragt) bis_sf_hinzufügen(speicher, &hinten, a);
+        else         bis_sf_hinzufügen(speicher, &vorn, a);
+    }
+    if (!gefragt || rumpf == erster || bis_sf_anzahl(&rumpf->vorgänger) != 1)
+    {
+        return;
+    }
+    for (n64 i = 0; i < bis_sf_anzahl(&rumpf->anweisungen); ++i)
+    {
+        SPF_ir_anweisung_t a = bis_sf_wert(&rumpf->anweisungen, i);
+        if (a.op == SPF_IR_OP_ALLOKA) bis_sf_hinzufügen(speicher, &vorn, a);
+        else                          bis_sf_hinzufügen(speicher, &rest, a);
+    }
+    for (n64 i = 0; i < bis_sf_anzahl(&hinten); ++i)
+    {
+        bis_sf_hinzufügen(speicher, &vorn, bis_sf_wert(&hinten, i));
+    }
+    erster->anweisungen.basis = vorn.basis;
+    rumpf->anweisungen.basis = rest.basis;
+}
+
 w32
 spf_opt_routine_mem2reg(BIS_speicher_t* speicher, SPF_ir_routine_t* r, SPF_opt_statistik_t* stat)
 {
@@ -635,6 +683,7 @@ spf_opt_routine_mem2reg(BIS_speicher_t* speicher, SPF_ir_routine_t* r, SPF_opt_s
 
     // Sicherstellen, dass alle Bloecke erreichbar sind und CFG aktuell ist
     spf_opt_routine_cfg_vereinfachen(speicher, r, stat);
+    opt_plätze_vor_die_frage(speicher, r);
 
     g32 block_anz = (g32)bis_sf_anzahl(&r->blöcke);
     g32 wert_anz = r->nächste_wert_id;
@@ -651,7 +700,7 @@ spf_opt_routine_mem2reg(BIS_speicher_t* speicher, SPF_ir_routine_t* r, SPF_opt_s
     {
         SPF_ir_anweisung_t* a = bis_sf_element(&einstieg->anweisungen, i);
         if (a->op == SPF_IR_OP_ALLOKA && a->ziel >= 0 && a->ziel < wert_anz &&
-            a->ganz_wert > 0 && (a->ganz_wert <= 8 || a->ganz_wert == 16))
+            a->ganz_wert > 0 && (a->ganz_wert <= 8 || a->ganz_wert == 16 || a->ganz_wert == 32))
         {
             ist_kandidat[a->ziel] = 1;
             alloka_größe[a->ziel] = a->ganz_wert;
@@ -671,8 +720,7 @@ spf_opt_routine_mem2reg(BIS_speicher_t* speicher, SPF_ir_routine_t* r, SPF_opt_s
             {
                 if (a->op1 >= 0 && a->op1 < wert_anz && ist_kandidat[a->op1])
                 {
-                    if (a->typ == SPF_IR_TYP_EINHEIT || spf_ir_typ_byte_größe(a->typ) > alloka_größe[a->op1] ||
-                        (alloka_größe[a->op1] == 16 && !opt_ist_breit(a->typ))) // sonst Aggregate
+                    if (a->typ == SPF_IR_TYP_EINHEIT || !opt_typ_passt(a->typ, alloka_größe[a->op1]))
                     {
                         ist_kandidat[a->op1] = 0;
                     }
@@ -698,9 +746,7 @@ spf_opt_routine_mem2reg(BIS_speicher_t* speicher, SPF_ir_routine_t* r, SPF_opt_s
                     SPF_ir_typ_e styp = (a->op2 >= 0 && a->op2 < wert_anz)
                         ? bis_sf_wert(&r->wert_typen, (n64)a->op2)
                         : a->typ;
-                    if (styp == SPF_IR_TYP_EINHEIT || a->typ != styp ||
-                        spf_ir_typ_byte_größe(styp) > alloka_größe[a->op1] ||
-                        (alloka_größe[a->op1] == 16 && !opt_ist_breit(styp)))
+                    if (styp == SPF_IR_TYP_EINHEIT || a->typ != styp || !opt_typ_passt(styp, alloka_größe[a->op1]))
                     {
                         ist_kandidat[a->op1] = 0;
                     }
@@ -1033,7 +1079,8 @@ struct OPT_konst_wert_t
     SPF_ir_op_e art; // KONST_GANZ, KONST_DEZIMAL, KONST_BOOL, KONST_TEXT, KONST_NICHTS, KONST_BÜNDEL
     SPF_ir_typ_e typ;
     g64 g;
-    g64 hoch; // obere Hälfte bei G128/N128 und Bündeln
+    g64 hoch; // obere Hälfte bei G128/N128 und Bündeln; ein Bündel zu 32 Byte hat zweimal dieselben 16.
+              // Nicht bekannt und `art` = BÜNDEL_FÜGEN: g und hoch sind die Werte, aus denen es gefügt ist
     d64 d;
 };
 
@@ -1173,6 +1220,63 @@ opt_128_falten(SPF_ir_anweisung_t* a, OPT_konst_wert_t* konst, g32 wert_anz, w32
     return true;
 }
 
+// FÜGEN merken, HÄLFTE durch das ersetzen, was gefügt wurde
+static w32
+opt_bündel_hälften(SPF_ir_anweisung_t* a, OPT_konst_wert_t* konst, g32 wert_anz)
+{
+    if (a->op == SPF_IR_OP_BÜNDEL_FÜGEN)
+    {
+        const OPT_konst_wert_t* u = &konst[a->op1];
+        const OPT_konst_wert_t* o = &konst[a->op2];
+        konst[a->ziel] = (OPT_konst_wert_t){ .art = a->op, .typ = a->typ, .g = a->op1, .hoch = a->op2 };
+        if (!u->bekannt || !o->bekannt || u->g != o->g || u->hoch != o->hoch)
+        {
+            return false;
+        }
+        konst[a->ziel] = (OPT_konst_wert_t){
+            .bekannt = 1, .art = SPF_IR_OP_KONST_BÜNDEL, .typ = a->typ, .g = u->g, .hoch = u->hoch };
+    }
+    else
+    {
+        const OPT_konst_wert_t q = konst[a->op1];
+        if (!q.bekannt && q.art == SPF_IR_OP_BÜNDEL_FÜGEN)
+        {
+            a->op = SPF_IR_OP_KOPIE;
+            a->op1 = (g32)(a->ganz_wert == 0 ? q.g : q.hoch);
+            a->ganz_wert = 0;
+            return a->op1 < wert_anz;
+        }
+        if (!q.bekannt)
+        {
+            return false;
+        }
+        konst[a->ziel] = q;
+        konst[a->ziel].typ = a->typ;
+    }
+    a->op = SPF_IR_OP_KONST_BÜNDEL;
+    a->ganz_wert = konst[a->ziel].g;
+    a->ganz_hoch = konst[a->ziel].hoch;
+    a->op1 = a->op2 = SPF_IR_WERT_UNGÜLTIG;
+    return true;
+}
+
+// Rechnet BÜNDEL_RECHNEN in jeder Hälfte für sich?
+static w32
+opt_bündel_je_hälfte(g64 rechnung)
+{
+    switch (rechnung)
+    {
+        case SPF_BÜNDEL_VERZAHNEN_UNTEN:
+        case SPF_BÜNDEL_VERZAHNEN_OBEN:
+        case SPF_BÜNDEL_ERWEITERN_UNTEN:
+        case SPF_BÜNDEL_ERWEITERN_OBEN:
+        case SPF_BÜNDEL_VERENGEN:
+            return false;
+        default:
+            return true;
+    }
+}
+
 // Anweisung mit einem Bündel als Ergebnis oder Operand. Falten lässt sich nur, was lauter Konstanten liest
 static w32
 opt_bündel_falten(
@@ -1187,6 +1291,10 @@ opt_bündel_falten(
         konst[a->ziel] = (OPT_konst_wert_t){
             .bekannt = 1, .art = a->op, .typ = a->typ, .g = a->ganz_wert, .hoch = a->ganz_hoch };
         return false;
+    }
+    if (a->op == SPF_IR_OP_BÜNDEL_FÜGEN || a->op == SPF_IR_OP_BÜNDEL_HÄLFTE)
+    {
+        return opt_bündel_hälften(a, konst, wert_anz);
     }
 
     // op1, op2 und das Argument von WÄHLEN
@@ -1224,6 +1332,15 @@ opt_bündel_falten(
     }
     SPF_ir_typ_e quelle = werte[0] >= 0 ? konst[werte[0]].typ : a->typ;
     SPF_ir_typ_e bahn = spf_ir_typ_bahn(a->typ);
+    SPF_ir_typ_e typ = spf_ir_typ_hälfte(a->typ); // bei 32 Byte sind beide Hälften gleich: eine rechnen
+    if (spf_ir_typ_ist_breites_bündel(quelle) || typ != a->typ)
+    {
+        if (a->op == SPF_IR_OP_BÜNDEL_BITS || (a->op == SPF_IR_OP_BÜNDEL_RECHNEN && !opt_bündel_je_hälfte(a->ganz_wert)))
+        {
+            return false;
+        }
+        quelle = spf_ir_typ_hälfte(quelle);
+    }
 
     OPT_konst_wert_t erg = { .bekannt = 1, .art = SPF_IR_OP_KONST_BÜNDEL, .typ = a->typ };
     if (a->op == SPF_IR_OP_BÜNDEL_BITS)
@@ -1249,7 +1366,7 @@ opt_bündel_falten(
         {
             const OPT_konst_wert_t* zahl = &konst[werte[a->op == SPF_IR_OP_BÜNDEL_ALLE ? 0 : 1]];
             g32 ab = a->op == SPF_IR_OP_BÜNDEL_ALLE ? 0 : (g32)a->ganz_wert;
-            g32 bis = a->op == SPF_IR_OP_BÜNDEL_ALLE ? spf_ir_typ_bahnen(a->typ) : ab + 1;
+            g32 bis = a->op == SPF_IR_OP_BÜNDEL_ALLE ? spf_ir_typ_bahnen(typ) : ab + 1;
             for (g32 i = ab; i < bis; ++i)
             {
                 if (spf_ir_typ_ist_dezimal(bahn))
@@ -1269,7 +1386,7 @@ opt_bündel_falten(
                 b[1] = (SPF_ir_bündel_t){ .teil = { (n64)a->ganz_wert, (n64)a->ganz_hoch } };
             }
             w32 schieben = a->op == SPF_IR_OP_SCHIEBEN_LINKS || a->op == SPF_IR_OP_SCHIEBEN_RECHTS;
-            if (!spf_ir_bündel_rechnen(a->op, a->typ, quelle, schieben ? (g64)b[1].teil[0] : a->ganz_wert,
+            if (!spf_ir_bündel_rechnen(a->op, typ, quelle, schieben ? (g64)b[1].teil[0] : a->ganz_wert,
                     &b[0], &b[1], &b[2], &neu) && (prüfe_überlauf || a->op == SPF_IR_OP_DIV))
             {
                 return false; // die Falle bleibt zur Laufzeit
@@ -1507,6 +1624,12 @@ spf_opt_routine_konstanten_falten(
                         konst[a->ziel] = konst[a->op1];
                     }
                     continue;
+                }
+
+                if (a->op == SPF_IR_OP_PROZESSOR_KANN && a->ganz_hoch == 0 && a->ganz_wert <= (g64)r->prozessor)
+                {
+                    a->op = SPF_IR_OP_KONST_BOOL; // sonst liefe die Routine gar nicht
+                    a->ganz_wert = 1;
                 }
 
                 if (spf_ir_typ_ist_bündel(a->typ) || a->op == SPF_IR_OP_BÜNDEL_BAHN_LESEN || a->op == SPF_IR_OP_BÜNDEL_BITS)
@@ -2054,6 +2177,9 @@ opt_anweisung_ist_rein(const SPF_ir_anweisung_t* a, w32 prüfe_überlauf)
         case SPF_IR_OP_BÜNDEL_BITS:
         case SPF_IR_OP_BÜNDEL_ORDNEN:
         case SPF_IR_OP_BÜNDEL_RECHNEN:
+        case SPF_IR_OP_BÜNDEL_FÜGEN:
+        case SPF_IR_OP_BÜNDEL_HÄLFTE:
+        case SPF_IR_OP_PROZESSOR_KANN:
             return true;
 
         case SPF_IR_OP_ADD:
@@ -2453,6 +2579,11 @@ opt_aufruf_einbetten(
         {
             SPF_ir_anweisung_t a = bis_sf_wert(&qb->anweisungen, ai);
 
+            if (a.op == SPF_IR_OP_PROZESSOR_KANN)
+            {
+                a.ganz_hoch = 0; // der Aufrufer hat schon geprüft
+            }
+
             if (a.op == SPF_IR_OP_PARAMETER)
             {
                 g32 p_idx = (g32)a.ganz_wert;
@@ -2647,7 +2778,8 @@ spf_opt_modul_einbetten(
                     }
 
                     SPF_ir_routine_t* ziel = bis_sf_element(&modul->routinen, (n64)ziel_id);
-                    if (!opt_routine_ist_einbettbar(ziel, aufrufer->id))
+                    // Ihre Befehle gibt es im Aufrufer nur, wenn er dasselbe voraussetzt
+                    if (ziel->prozessor > aufrufer->prozessor || !opt_routine_ist_einbettbar(ziel, aufrufer->id))
                     {
                         continue;
                     }

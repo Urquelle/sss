@@ -58,6 +58,7 @@ typedef enum SPF_wort_kategorie_e
     X(WENN,             "wenn",             SPF_WORT_BEDINGUNG,      1) /* if, #wenn */ \
     X(FEHLER,           "fehler",           SPF_WORT_NUR_DIREKTIVE,  1) /* compile error */ \
     X(EINGEBAUT,        "eingebaut",        SPF_WORT_NUR_DIREKTIVE,  1) /* builtin routine */ \
+    X(PROZESSOR,        "prozessor",        SPF_WORT_NUR_DIREKTIVE,  1) /* instruction set a routine requires */ \
     X(WAHR,             "wahr",             SPF_WORT_WAHRHEIT,       0) /* true */ \
     X(UNWAHR,           "unwahr",           SPF_WORT_WAHRHEIT,       0) /* false */ \
     X(NICHTS,           "nichts",           SPF_WORT_KONSTANTE,      0) /* unit value */ \

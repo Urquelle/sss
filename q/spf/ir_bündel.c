@@ -6,39 +6,53 @@
 w32
 spf_ir_typ_ist_bündel(SPF_ir_typ_e typ)
 {
-    return typ >= SPF_IR_TYP_G8X16 && typ <= SPF_IR_TYP_D64X2;
+    return typ >= SPF_IR_TYP_G8X16 && typ <= SPF_IR_TYP_D64X4;
+}
+
+w32
+spf_ir_typ_ist_breites_bündel(SPF_ir_typ_e typ)
+{
+    return typ >= SPF_IR_TYP_G8X32 && typ <= SPF_IR_TYP_D64X4;
+}
+
+SPF_ir_typ_e
+spf_ir_typ_hälfte(SPF_ir_typ_e typ)
+{
+    return spf_ir_typ_ist_breites_bündel(typ) ? (SPF_ir_typ_e)(typ - SPF_IR_TYP_G8X32 + SPF_IR_TYP_G8X16) : typ;
 }
 
 SPF_ir_typ_e
 spf_ir_typ_bahn(SPF_ir_typ_e typ)
 {
     // Die zehn Formen stehen in der Reihenfolge der Zahlentypen G8 bis D64
-    return spf_ir_typ_ist_bündel(typ) ? (SPF_ir_typ_e)(SPF_IR_TYP_G8 + (typ - SPF_IR_TYP_G8X16)) : typ;
+    return spf_ir_typ_ist_bündel(typ) ? (SPF_ir_typ_e)(SPF_IR_TYP_G8 + (spf_ir_typ_hälfte(typ) - SPF_IR_TYP_G8X16)) : typ;
 }
 
 SPF_ir_typ_e
-spf_ir_typ_bündel_von(SPF_ir_typ_e bahn)
+spf_ir_typ_bündel_von(SPF_ir_typ_e bahn, g64 bytes)
 {
     return bahn >= SPF_IR_TYP_G8 && bahn <= SPF_IR_TYP_D64
-        ? (SPF_ir_typ_e)(SPF_IR_TYP_G8X16 + (bahn - SPF_IR_TYP_G8)) : bahn;
+        ? (SPF_ir_typ_e)((bytes > 16 ? SPF_IR_TYP_G8X32 : SPF_IR_TYP_G8X16) + (bahn - SPF_IR_TYP_G8)) : bahn;
 }
 
 g32
 spf_ir_typ_bahnen(SPF_ir_typ_e typ)
 {
-    return spf_ir_typ_ist_bündel(typ) ? (g32)(16 / spf_ir_typ_byte_größe(spf_ir_typ_bahn(typ))) : 1;
+    return spf_ir_typ_ist_bündel(typ) ? (g32)(spf_ir_typ_byte_größe(typ) / spf_ir_typ_byte_größe(spf_ir_typ_bahn(typ))) : 1;
 }
 
 SPF_ir_typ_e
 spf_ir_typ_maske(SPF_ir_typ_e typ)
 {
+    SPF_ir_typ_e bahn = SPF_IR_TYP_N64;
     switch (spf_ir_typ_byte_größe(spf_ir_typ_bahn(typ)))
     {
-        case 1:  return SPF_IR_TYP_N8X16;
-        case 2:  return SPF_IR_TYP_N16X8;
-        case 4:  return SPF_IR_TYP_N32X4;
-        default: return SPF_IR_TYP_N64X2;
+        case 1:  bahn = SPF_IR_TYP_N8; break;
+        case 2:  bahn = SPF_IR_TYP_N16; break;
+        case 4:  bahn = SPF_IR_TYP_N32; break;
+        default: break;
     }
+    return spf_ir_typ_bündel_von(bahn, spf_ir_typ_byte_größe(typ));
 }
 
 g64

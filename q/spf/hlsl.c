@@ -1141,6 +1141,10 @@ hlsl_bündel_aufruf(HLSL_t* h, SYN_knoten_t* k, SYN_eingebaut_e art)
     {
         const SYN_deklaration_t* dekl = k->ausdruck->aufruf.aufgelöste_routine->knoten->deklaration;
         BIS_text_t name = SynAusdr_Text((SYN_knoten_t*)bis_feld_zgr_element(dekl->namen, 0)).wert;
+        if (art == SYN_EINGEBAUT_PROZESSOR_KANN)
+        {
+            return hlsl_fehler(h, k, "'Prozessor/Kann' fragt nach dem Prozessor; ein Shader läuft auf der Grafikkarte.");
+        }
         return hlsl_fehler(h, k, "'%.*s' gibt es für Bündel im Shader nicht.", (int)name.größe, name.daten);
     }
     return hlsl_temp(h, dt, erg, k);

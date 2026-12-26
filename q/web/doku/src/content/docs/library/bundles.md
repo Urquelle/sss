@@ -5,8 +5,8 @@ sidebar:
   order: 9
 ---
 
-A `Bündel[T; N]` holds `N` numbers of type `T` in one 16-byte processor register. One of its numbers is
-called a lane (*Bahn*). An operator works on all lanes at once.
+A `Bündel[T; N]` holds `N` numbers of type `T`, 16 bytes together, in one processor register. One of its numbers is
+called a lane (*Bahn*). An operator works on all lanes at once. Bundles of [32 bytes](#32-bytes-and-avx2) exist too.
 
 ```sss
 #import "std/bündel.sss".
@@ -49,6 +49,8 @@ of the VM. In the browser and in code that runs only a few times the VM computes
 | 8 of 16 bits | `G16x8` | `N16x8` | |
 | 4 of 32 bits | `G32x4` | `N32x4` | `D32x4` |
 | 2 of 64 bits | `G64x2` | `N64x2` | `D64x2` |
+
+The names with 32 bytes are `G8x32`, `N16x16`, `G32x8`, `D32x8`, `D64x4` and so on.
 
 `D32x4` is short for `Bündel[D32; 4]`. A bundle is an ordinary value: variable, parameter, result, field or element of
 an array or a list.
@@ -115,7 +117,7 @@ Ausführen || () -> G32
 | Convert | `B/Von(w)` converts each number, `B/Umgedeutet(w)` reads the same bits, `ErweitereUnten` and `ErweitereOben` double the lane width, `B/Verenge(lower; upper)` halves it and stops at the limits |
 
 `B` stands for a bundle type such as `N8x16`. `Wurzel`, `Abs`, `Boden`, `Decke`, `Runde` and `Mische` from
-[`std/mathe.sss`](../math/) also accept `D32x4` and `D64x2`.
+[`std/mathe.sss`](../math/) also accept bundles of `D32` and `D64`.
 
 `Summe` on decimals first adds the upper half to the lower half: `(v[0] + v[2]) + (v[1] + v[3])`. The rounding can therefore
 differ from a loop from left to right. In `Min` and `Max` the second operand wins if one is not a number.
@@ -142,6 +144,57 @@ Durch255 || (x | N16x8) -> N16x8
     ergo oben/AddiereGesättigt(N8x16/Verenge(Durch255(a); Durch255(b))).
 }
 ```
+
+## 32 bytes and AVX2
+
+A bundle may also have 32 bytes, for example `D32x8` or `N8x32`. All operators and methods work the same way, everywhere
+and with the same results. The processor computes them in one instruction only in routines marked with
+`#prozessor /Avx2`. Everywhere else the compiler splits them into two halves, which is about as fast as two bundles of 16 bytes.
+
+A marked routine needs a processor with AVX2 (Intel since 2013, AMD since 2015, but not every cheap model). Ask with
+`Prozessor/Kann(/Avx2)` before you call it:
+
+```sss
+#import "std/bündel.sss".
+
+## Eight numbers per pass
+PunktBreit || (a | []D32; b | []D32) -> D32 #prozessor /Avx2
+{
+    summen | D32x8 = {}.
+    für i | 0..a/länge : 8 { summen += D32x8/Lade(a; i * 8) * D32x8/Lade(b; i * 8). }
+    ergo summen/Summe().
+}
+
+## Four numbers per pass
+PunktSchmal || (a | []D32; b | []D32) -> D32
+{
+    summen | D32x4 = {}.
+    für i | 0..a/länge : 4 { summen += D32x4/Lade(a; i * 4) * D32x4/Lade(b; i * 4). }
+    ergo summen/Summe().
+}
+
+Punkt || (a | []D32; b | []D32) -> D32
+{
+    wenn Prozessor/Kann(/Avx2) { ergo PunktBreit(a; b). }
+    ergo PunktSchmal(a; b).
+}
+
+Ausführen || ()
+{
+    a | [16]D32 = {}.
+    für i | 0..16 { a[i] = D32(i). }
+    #ausgabe Punkt(a; a).      ## 1240,0
+}
+```
+
+- Mark the routine with the loop, not a small helper inside the loop: each call of a marked routine from an unmarked one costs time.
+  Small unmarked helpers are fine; the compiler can build them into the marked routine.
+- With `debug` and `sicher` a marked routine checks the processor itself and stops with a message if AVX2 is missing.
+  With `schnell` it does not check, and the program ends with an illegal instruction.
+- In `#!` the answer of `Prozessor/Kann` is always `unwahr`, because nobody knows there on which processor the program will run.
+- `Summe` on `D32x8` adds in a different order than `Summe` on `D32x4`, so the last digits of the two can differ.
+- `Zusammen(a; b)` makes one bundle of 32 bytes from two of 16; `UntereHälfte()` and `ObereHälfte()` take it apart again.
+- A routine returns at most 16 values, and a bundle of 32 bytes counts as two.
 
 ## In shaders
 

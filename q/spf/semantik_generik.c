@@ -2374,7 +2374,7 @@ sem_argument_im_layout(SEM_datentyp_t* dt, g32 tiefe)
     return false;
 }
 
-// `Bündel[T; N]` und `Maske[T; N]` (k/bündel.md 2): Element und Zahl der Bahnen müssen 16 Byte füllen
+// `Bündel[T; N]` und `Maske[T; N]` (k/bündel.md 2): Element und Zahl der Bahnen müssen 16 oder 32 Byte füllen
 static w32
 sem_bündel_argumente_prüfen(
     BIS_speicher_t* speicher,
@@ -2402,24 +2402,21 @@ sem_bündel_argumente_prüfen(
         return false;
     }
     g64 richtig = 16 / basis->größe;
-    if (*anzahl == richtig)
+    if (*anzahl == richtig || *anzahl == richtig * 2)
     {
         return true;
     }
     if (semantik->in_definitionsprüfung > 0)
     {
-        *anzahl = richtig; // ein noch offenes `N` kann nur diesen Wert haben
+        *anzahl = richtig; // ein noch offenes `N` kann diesen Wert haben
         return true;
     }
     char text[256];
-    snprintf(text, sizeof(text), "»%s[%.*s; %lld]« gibt es nicht: %.*s passt %lld-mal in die 16 Byte, also »%s[%.*s; %lld]«.",
-        art == SYN_SCHABLONE_MASKE ? "Maske" : "Bündel",
-        basis->symbol != NULL ? (int)basis->symbol->name.größe : 1, basis->symbol != NULL ? basis->symbol->name.daten : "T",
-        (long long)*anzahl,
-        basis->symbol != NULL ? (int)basis->symbol->name.größe : 1, basis->symbol != NULL ? basis->symbol->name.daten : "T",
-        (long long)richtig, art == SYN_SCHABLONE_MASKE ? "Maske" : "Bündel",
-        basis->symbol != NULL ? (int)basis->symbol->name.größe : 1, basis->symbol != NULL ? basis->symbol->name.daten : "T",
-        (long long)richtig);
+    BIS_text_t name = basis->symbol != NULL ? basis->symbol->name : bis_text("T");
+    snprintf(text, sizeof(text),
+        "»%s[%.*s; %lld]« gibt es nicht: Mit %.*s sind es %lld Bahnen (16 Byte) oder %lld (32 Byte).",
+        art == SYN_SCHABLONE_MASKE ? "Maske" : "Bündel", (int)name.größe, name.daten, (long long)*anzahl,
+        (int)name.größe, name.daten, (long long)richtig, (long long)richtig * 2);
     char* kopie = speicher->Anfordern(speicher, (g64)strlen(text) + 1);
     memcpy(kopie, text, strlen(text) + 1);
     spf_diagnostik_melden_fehler_generik(speicher, semantik->diagnostik, spanne, bis_text(kopie));
@@ -2631,8 +2628,10 @@ sem_generik_typ_ausprägen(
         neu_dt->bündel.basis = typ_args[0];
         neu_dt->bündel.anzahl = konst_args[1];
         neu_dt->bündel.ist_maske = bündel_art == SYN_SCHABLONE_MASKE;
-        neu_dt->größe = 16;
-        neu_dt->ausrichtung = 16;
+        // In der Definitionsprüfung kann das Element noch ein Typparameter sein
+        g64 bahn = sem_enthält_generik_param(typ_args[0], 0) ? 0 : sem_datentyp_voll(typ_args[0])->größe;
+        neu_dt->größe = bahn * konst_args[1] == 32 ? 32 : 16;
+        neu_dt->ausrichtung = 16; // auch bei 32 Byte: geladen wird überall ohne Annahme über die Adresse
         neu_dt->status = SPF_DATENTYP_STATUS_BEHANDELT;
         neu_dt->ist_abgeschlossen = true;
     }

@@ -68,6 +68,7 @@ sidebar:
 | `#bibliothek` | foreign library |
 | `#export` | exports a routine with a body as a C function, after the signature, optionally with the C name (`Addiere \|\| (a \| G32; b \| G32) -> G32 #export »addiere« { … }`); see [calling C](../../language/ffi/) |
 | `#marke` | names attached to a declaration, field, entry or parameter, read through [`Selbst/Info`](../../language/introspection/#marks-marke). Not a jump label (see [labels](../../language/basics/#labels-and-sprung)) |
+| `#prozessor` | compiles a routine for processors with more instructions, after the signature (`F \|\| (…) #prozessor /Avx2 { … }`). Ask `Prozessor/Kann(/Avx2)` before calling it; see [bundles](../../library/bundles/#32-bytes-and-avx2) |
 | `#eingebaut` | marks a routine without a body as implemented by the compiler, after the signature (`Laden \|\| (ziel \| *?T) -> T #eingebaut.`). Accepted only in the bundled `std` modules; elsewhere it is an error |
 
 ## Keywords as names

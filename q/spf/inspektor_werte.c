@@ -446,7 +446,7 @@ static void
 ins_kurz_schreiben(const SPF_vm_ebene_t* ebene, BIS_json_schreiber_t* z, SEM_datentyp_t* dt, n64 adresse, g32 tiefe)
 {
     dt = sem_datentyp_voll(dt);
-    n64 roh[2] = {0};
+    n64 roh[4] = {0}; // eine Maske füllt bis zu 32 Byte
     if (dt == NULL)
     {
         bis_json_schreiber_cstr(z, "?");
@@ -459,7 +459,8 @@ ins_kurz_schreiben(const SPF_vm_ebene_t* ebene, BIS_json_schreiber_t* z, SEM_dat
     }
     w32 ist_dyn = ins_ist_dyn(dt);
     w32 paar = ist_dyn || dt->art == SPF_DATENTYP_ART_TEXT || (dt->art == SPF_DATENTYP_ART_FELD && dt->feld.anzahl < 0);
-    g64 breite = paar ? 16 : dt->größe < 16 ? dt->größe : 16;
+    g64 höchstens = dt->art == SPF_DATENTYP_ART_BÜNDEL ? 32 : 16;
+    g64 breite = paar ? 16 : dt->größe < höchstens ? dt->größe : höchstens;
     if (breite > 0 && !ins_lesen(adresse, roh, breite))
     {
         bis_json_schreiber_cstr(z, adresse == 0 ? "<noch kein Speicher>" : "<nicht lesbar>");
@@ -562,7 +563,7 @@ ins_kurz_schreiben(const SPF_vm_ebene_t* ebene, BIS_json_schreiber_t* z, SEM_dat
             for (g64 n = 0; n < dt->bündel.anzahl; ++n)
             {
                 bis_json_schreiber_cstr(z, n == 0 ? "{ " : "; ");
-                bis_json_schreiber_cstr(z, ((const n8*)roh)[n * (16 / dt->bündel.anzahl)] != 0 ? "wahr" : "unwahr");
+                bis_json_schreiber_cstr(z, ((const n8*)roh)[n * (dt->größe / dt->bündel.anzahl)] != 0 ? "wahr" : "unwahr");
             }
             bis_json_schreiber_cstr(z, " }");
             break;

@@ -2568,6 +2568,29 @@ sem_routine_analysieren(
     spf_schöpfer_ereignis_melden(schöpfer, &ereignis);
 }
 
+// So viele Ergebnisse trägt ein Aufruf in der VM und nativ. Ein Bündel zu 32 Byte reist in zwei Hälften
+#define SEM_ERGEBNISSE_HÖCHSTENS 16
+
+static void
+sem_ergebnisse_zählen(BIS_speicher_t* speicher, SEM_t* semantik, const SEM_datentyp_t* routine_typ, SPF_spanne_t spanne)
+{
+    g32 plätze = 0;
+    w32 breite = false;
+    for (g32 i = 0; i < bis_feld_anzahl(routine_typ->routine.rückgaben); ++i)
+    {
+        const SEM_datentyp_t* dt = sem_datentyp_voll(*(SEM_datentyp_t**)bis_feld_zgr_element(routine_typ->routine.rückgaben, i));
+        w32 breit = dt != NULL && dt->art == SPF_DATENTYP_ART_BÜNDEL && dt->größe == 32;
+        plätze += breit ? 2 : 1;
+        breite = breite || breit;
+    }
+    if (plätze > SEM_ERGEBNISSE_HÖCHSTENS)
+    {
+        spf_diagnostik_melden_fehler_generik(speicher, semantik->diagnostik, spanne, breite
+            ? bis_text("Eine Routine liefert höchstens 16 Ergebnisse, und ein Bündel zu 32 Byte zählt doppelt: lieber eine Schablone zurückgeben.")
+            : bis_text("Eine Routine liefert höchstens 16 Ergebnisse: lieber eine Schablone zurückgeben."));
+    }
+}
+
 static void
 sem_routine_rumpf_analysieren(
     BIS_speicher_t* speicher,
@@ -2609,6 +2632,8 @@ sem_routine_rumpf_analysieren(
             SEM_datentyp_t* vorher_routine = semantik->aktuelle_routine_typ;
             semantik->aktuelle_routine_rückgabe = rückgabe;
             semantik->aktuelle_routine_typ = datentyp;
+            sem_ergebnisse_zählen(speicher, semantik, datentyp, Spezifizierung_Gültig(routine->ausdruck->routine.rückgabe)
+                ? routine->ausdruck->routine.rückgabe->spanne : knoten->spanne);
             BIS_Feld(SYN_knoten_t*) vorher_deklariert = semantik->marken_deklariert;
             BIS_Feld(SYN_knoten_t*) vorher_sprünge = semantik->marken_sprünge;
             w32 vorher_aktiv = semantik->marken_aktiv;

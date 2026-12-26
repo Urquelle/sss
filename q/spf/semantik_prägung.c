@@ -368,6 +368,7 @@ sem_prägung_aufbauen(BIS_speicher_t* speicher, SEM_t* semantik, SYN_knoten_t* k
     a->routine.rückgabe = q->routine.rückgabe;
     a->routine.rückgaben = q->routine.rückgaben;
     a->routine.rumpf = q->routine.rumpf;
+    a->routine.prozessor = q->routine.prozessor;
     a->routine.generik_parameter = offen;
     a->routine.wobei_schranken = klon->deklaration->wobei_schranken;
     a->routine.heimat_zone = heimat;

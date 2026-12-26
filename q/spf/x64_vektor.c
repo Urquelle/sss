@@ -6,6 +6,9 @@
 // nur XMM0, XMM1 und RAX. Alle drei Orte eines Operanden darf ein SSE-Befehl unmittelbar lesen. Was mehrere Schritte
 // braucht, rechnet in XMM0 und XMM1 und schreibt das Ziel erst am Ende, denn das Zielregister kann zugleich ein
 // Operand sein.
+//
+// Bündel zu 32 Byte gibt es hier nur mit AVX2 (`kod->vex`). Fast alle Befehle tun dann in jeder Hälfte dasselbe wie mit
+// 16 Byte, und `kod->breit` genügt. Wo sie anders über die Mitte reichen, als das Bündel es verlangt, steht es dabei.
 
 #define X64_VEK_VORZEICHEN_64 0x8000000000000000ULL
 
@@ -37,6 +40,32 @@ static void
 x64_vek_xx(const SPF_x64_vek_bau_t* bau, SPF_x64_vek_e op, SPF_x64_xmm_e a, SPF_x64_xmm_e b)
 {
     spf_x64_vek_rr(bau->kod, op, (g32)a, (g32)b, -1);
+}
+
+// Folgende Befehle mit 16 oder 32 Byte; liefert, was vorher galt
+static w32
+x64_vek_breite(const SPF_x64_vek_bau_t* bau, w32 breit)
+{
+    w32 vorher = bau->kod->breit;
+    bau->kod->breit = breit;
+    return vorher;
+}
+
+// ziel (16 Byte) = Hälfte `nummer` von `a` (32 Byte)
+static void
+x64_vek_hälfte(const SPF_x64_vek_bau_t* bau, SPF_x64_xmm_e ziel, SPF_x64_platz_t a, g32 nummer)
+{
+    if (a.art == SPF_X64_PLATZ_XMM && nummer == 1)
+    {
+        w32 vorher = x64_vek_breite(bau, true);
+        spf_x64_vek_rr(bau->kod, SPF_X64_VEK_VEXTRACTI128, a.reg, (g32)ziel, 1);
+        x64_vek_breite(bau, vorher);
+        return;
+    }
+    a.zahl += a.art == SPF_X64_PLATZ_RAHMEN ? 16 * nummer : 0;
+    w32 vorher = x64_vek_breite(bau, false);
+    spf_x64_vek_laden(bau, ziel, a);
+    x64_vek_breite(bau, vorher);
 }
 
 void
@@ -442,7 +471,7 @@ x64_vek_wandeln(const SPF_x64_vek_bau_t* bau, const SPF_x64_vek_befehl_t* bef)
 {
     SPF_x64_kodierer_t* kod = bau->kod;
     SPF_x64_platz_t a = bef->a;
-    if (bef->typ == SPF_IR_TYP_D32X4)
+    if (spf_ir_typ_bahn(bef->typ) == SPF_IR_TYP_D32)
     {
         SPF_x64_xmm_e z = x64_vek_ziel(bef, SPF_X64_XMM0);
         x64_vek(bau, SPF_X64_VEK_CVTDQ2PS, z, a, -1);
@@ -456,11 +485,30 @@ x64_vek_wandeln(const SPF_x64_vek_bau_t* bau, const SPF_x64_vek_befehl_t* bef)
     x64_vek_xx(bau, SPF_X64_VEK_PTEST, SPF_X64_XMM1, SPF_X64_XMM1);
     g32 fertig = spf_x64_kod_marke_neu(kod);
     spf_x64_jcc_marke(kod, SPF_X64_BED_E, fertig);
-    for (g32 i = 0; i < 4; ++i)
+    w32 breit = kod->breit;
+    for (g32 i = 0; i < spf_ir_typ_bahnen(bef->typ); ++i)
     {
-        x64_vek(bau, SPF_X64_VEK_PSHUFD, SPF_X64_XMM1, a, i);
+        SPF_x64_platz_t teil = a;
+        if (i >= 4)
+        {
+            x64_vek_hälfte(bau, SPF_X64_XMM1, a, 1);
+            teil = x64_vek_reg(SPF_X64_XMM1);
+        }
+        x64_vek_breite(bau, false);
+        x64_vek(bau, SPF_X64_VEK_PSHUFD, SPF_X64_XMM1, teil, i % 4);
         spf_x64_cvttss2si_rx(kod, SPF_X64_RAX, SPF_X64_XMM1);
-        spf_x64_vek_rr(kod, SPF_X64_VEK_PINSRD, (g32)SPF_X64_XMM0, (g32)SPF_X64_RAX, i);
+        if (breit)
+        {
+            // PINSRD nullte die obere Hälfte
+            spf_x64_vek_rr(kod, SPF_X64_VEK_MOVD, (g32)SPF_X64_XMM1, (g32)SPF_X64_RAX, -1);
+            x64_vek_breite(bau, true);
+            x64_vek_xx(bau, SPF_X64_VEK_VPBROADCASTD, SPF_X64_XMM1, SPF_X64_XMM1);
+            spf_x64_vek_rr(kod, SPF_X64_VEK_VPBLENDD, (g32)SPF_X64_XMM0, (g32)SPF_X64_XMM1, 1 << i);
+        }
+        else
+        {
+            spf_x64_vek_rr(kod, SPF_X64_VEK_PINSRD, (g32)SPF_X64_XMM0, (g32)SPF_X64_RAX, i);
+        }
     }
     spf_x64_kod_marke_setzen(kod, fertig);
     return SPF_X64_XMM0;
@@ -469,7 +517,7 @@ x64_vek_wandeln(const SPF_x64_vek_bau_t* bau, const SPF_x64_vek_befehl_t* bef)
 static SPF_x64_xmm_e
 x64_vek_mathe(const SPF_x64_vek_bau_t* bau, const SPF_x64_vek_befehl_t* bef)
 {
-    w32 kurz = bef->typ == SPF_IR_TYP_D32X4;
+    w32 kurz = spf_ir_typ_bahn(bef->typ) == SPF_IR_TYP_D32;
     SPF_x64_vek_e runden = kurz ? SPF_X64_VEK_ROUNDPS : SPF_X64_VEK_ROUNDPD;
     SPF_x64_platz_t a = bef->a;
     SPF_x64_xmm_e z = x64_vek_ziel(bef, SPF_X64_XMM0);
@@ -513,11 +561,26 @@ x64_vek_alle(const SPF_x64_vek_bau_t* bau, const SPF_x64_vek_befehl_t* bef)
     if (zahl.art == SPF_X64_PLATZ_KONST || zahl.art == SPF_X64_PLATZ_DEZIMAL)
     {
         SPF_ir_bündel_t fest = { .teil = { 0, 0 } };
-        for (g32 i = 0; i < spf_ir_typ_bahnen(bef->typ); ++i)
+        for (g32 i = 0; i < 16 >> stufe; ++i)
         {
             memcpy(fest.bytes + ((g64)i << stufe), &zahl.zahl, (size_t)1 << stufe);
         }
         spf_x64_vek_laden(bau, z, x64_vek_konstante(fest.teil[0]));
+        return z;
+    }
+    if (kod->breit)
+    {
+        static const SPF_x64_vek_e überallhin[4] = {
+            SPF_X64_VEK_VPBROADCASTB, SPF_X64_VEK_VPBROADCASTW, SPF_X64_VEK_VPBROADCASTD, SPF_X64_VEK_VPBROADCASTQ };
+        if (spf_ir_typ_ist_dezimal(bahn))
+        {
+            spf_x64_vek_rr(
+                kod, stufe == 2 ? SPF_X64_VEK_VBROADCASTSS : SPF_X64_VEK_VBROADCASTSD, (g32)z, zahl.reg, -1);
+            return z;
+        }
+        if (stufe == 3) spf_x64_movq_xr(kod, z, (SPF_x64_reg_e)zahl.reg);
+        else            spf_x64_vek_rr(kod, SPF_X64_VEK_MOVD, (g32)z, zahl.reg, -1);
+        x64_vek_xx(bau, überallhin[stufe], z, z);
         return z;
     }
     if (spf_ir_typ_ist_dezimal(bahn))
@@ -525,7 +588,7 @@ x64_vek_alle(const SPF_x64_vek_bau_t* bau, const SPF_x64_vek_befehl_t* bef)
         spf_x64_vek_rr(kod, SPF_X64_VEK_PSHUFD, (g32)z, zahl.reg, stufe == 2 ? 0x00 : 0x44);
         return z;
     }
-        if (stufe == 3) spf_x64_movq_xr(kod, z, (SPF_x64_reg_e)zahl.reg);
+    if (stufe == 3) spf_x64_movq_xr(kod, z, (SPF_x64_reg_e)zahl.reg);
     else            spf_x64_vek_rr(kod, SPF_X64_VEK_MOVD, (g32)z, zahl.reg, -1);
     if (stufe == 0)
     {
@@ -636,7 +699,17 @@ x64_vek_bits(const SPF_x64_vek_bau_t* bau, const SPF_x64_vek_befehl_t* bef)
     SPF_x64_reg_e z = bef->ziel >= 0 ? (SPF_x64_reg_e)bef->ziel : SPF_X64_RAX;
     SPF_x64_xmm_e a = bef->a.art == SPF_X64_PLATZ_XMM ? (SPF_x64_xmm_e)bef->a.reg : SPF_X64_XMM0;
     spf_x64_vek_laden(bau, a, bef->a);
-    if (stufe == 1)
+    w32 breit = kod->breit;
+    if (stufe == 1 && breit)
+    {
+        // PACKSSWB mischt die Hälften: die obere kommt als eigener Operand
+        x64_vek_hälfte(bau, SPF_X64_XMM1, x64_vek_reg(a), 1);
+        x64_vek_breite(bau, false);
+        spf_x64_movaps_xx(kod, SPF_X64_XMM0, a);
+        x64_vek_xx(bau, SPF_X64_VEK_PACKSSWB, SPF_X64_XMM0, SPF_X64_XMM1);
+        a = SPF_X64_XMM0;
+    }
+    else if (stufe == 1)
     {
         // Halb so breite Bahnen, die das Vorzeichen behalten; oben kommen Nullen dazu
         spf_x64_movaps_xx(kod, SPF_X64_XMM0, a);
@@ -645,6 +718,7 @@ x64_vek_bits(const SPF_x64_vek_bau_t* bau, const SPF_x64_vek_befehl_t* bef)
     }
     spf_x64_vek_rr(kod, stufe < 2 ? SPF_X64_VEK_PMOVMSKB : stufe == 2 ? SPF_X64_VEK_MOVMSKPS : SPF_X64_VEK_MOVMSKPD,
         (g32)z, (g32)a, -1);
+    x64_vek_breite(bau, breit);
     if (bef->zahl == SPF_BÜNDEL_ANZAHL)
     {
         spf_x64_vek_rr(kod, SPF_X64_VEK_POPCNT, (g32)z, (g32)z, -1);
@@ -652,13 +726,15 @@ x64_vek_bits(const SPF_x64_vek_bau_t* bau, const SPF_x64_vek_befehl_t* bef)
     else if (bef->zahl == SPF_BÜNDEL_ERSTE)
     {
         // Ein Bit hinter der letzten Bahn: Ist keine wahr, kommt ihre Zahl heraus
-        spf_x64_alu_ri32(kod, false, SPF_X64_ALU_OR, z, 1 << spf_ir_typ_bahnen(typ));
-        spf_x64_vek_rr(kod, SPF_X64_VEK_BSF, (g32)z, (g32)z, -1);
+        w32 alle = spf_ir_typ_bahnen(typ) == 32; // 32-Bit-Befehle reichen dann nicht
+        if (alle) spf_x64_bts_r64_imm8(kod, z, 32);
+        else      spf_x64_alu_ri32(kod, false, SPF_X64_ALU_OR, z, 1 << spf_ir_typ_bahnen(typ));
+        spf_x64_vek_rr(kod, alle ? SPF_X64_VEK_BSF_64 : SPF_X64_VEK_BSF, (g32)z, (g32)z, -1);
     }
     return z;
 }
 
-// Eine feste neue Reihenfolge der Bytes; Stellen über 15 werden 0
+// Eine feste neue Reihenfolge der Bytes, bei 32 Byte in jeder Hälfte dieselbe; Stellen über 15 werden 0
 static SPF_x64_xmm_e
 x64_vek_ordnen(const SPF_x64_vek_bau_t* bau, const SPF_x64_vek_befehl_t* bef)
 {
@@ -778,7 +854,12 @@ x64_vek_erweitern(const SPF_x64_vek_bau_t* bau, const SPF_x64_vek_befehl_t* bef,
         { SPF_X64_VEK_PMOVZXBW, SPF_X64_VEK_PMOVZXWD, SPF_X64_VEK_PMOVZXDQ } };
     SPF_x64_platz_t a = bef->a;
     SPF_x64_xmm_e z = x64_vek_ziel(bef, SPF_X64_XMM0);
-    if (bef->zahl == SPF_BÜNDEL_ERWEITERN_OBEN)
+    if (bef->zahl == SPF_BÜNDEL_ERWEITERN_OBEN && bau->kod->breit)
+    {
+        x64_vek_hälfte(bau, z, a, 1);
+        a = x64_vek_reg(z);
+    }
+    else if (bef->zahl == SPF_BÜNDEL_ERWEITERN_OBEN)
     {
         x64_vek(bau, SPF_X64_VEK_PSHUFD, z, a, 0xEE);
         a = x64_vek_reg(z);
@@ -786,6 +867,19 @@ x64_vek_erweitern(const SPF_x64_vek_bau_t* bau, const SPF_x64_vek_befehl_t* bef,
     x64_vek(bau, spf_ir_typ_ist_dezimal(von) ? SPF_X64_VEK_CVTPS2PD
         : erweitern[spf_ir_typ_ist_vorzeichenlos(von) ? 1 : 0][x64_vek_stufe(von)], z, a, -1);
     return z;
+}
+
+// PUNPCKL… und PUNPCKH… verzahnen je Hälfte; das Bündel will die ersten oder die letzten Bahnen des Ganzen
+static SPF_x64_xmm_e
+x64_vek_verzahnen_breit(const SPF_x64_vek_bau_t* bau, const SPF_x64_vek_befehl_t* bef, SPF_ir_typ_e von)
+{
+    spf_x64_vek_laden(bau, SPF_X64_XMM0, bef->a);
+    spf_x64_vek_laden(bau, SPF_X64_XMM1, bef->a);
+    x64_vek(bau, x64_vek_zweistellig(SPF_BÜNDEL_VERZAHNEN_UNTEN, von), SPF_X64_XMM0, bef->b, -1);
+    x64_vek(bau, x64_vek_zweistellig(SPF_BÜNDEL_VERZAHNEN_OBEN, von), SPF_X64_XMM1, bef->b, -1);
+    spf_x64_vek_rr(bau->kod, SPF_X64_VEK_VPERM2I128, (g32)SPF_X64_XMM0, (g32)SPF_X64_XMM1,
+        bef->zahl == SPF_BÜNDEL_VERZAHNEN_UNTEN ? 0x20 : 0x31);
+    return SPF_X64_XMM0;
 }
 
 static SPF_x64_xmm_e
@@ -842,13 +936,24 @@ x64_vek_rechnung(const SPF_x64_vek_bau_t* bau, const SPF_x64_vek_befehl_t* bef)
             {
                 x64_vek(bau, SPF_X64_VEK_CVTPD2PS, SPF_X64_XMM0, a, -1);
                 x64_vek(bau, SPF_X64_VEK_CVTPD2PS, SPF_X64_XMM1, b, -1);
+                if (bau->kod->breit)
+                {
+                    spf_x64_vek_rr(bau->kod, SPF_X64_VEK_VINSERTI128, (g32)SPF_X64_XMM0, (g32)SPF_X64_XMM1, 1);
+                    return SPF_X64_XMM0;
+                }
                 x64_vek_xx(bau, SPF_X64_VEK_PUNPCKLQDQ, SPF_X64_XMM0, SPF_X64_XMM1);
                 return SPF_X64_XMM0;
             }
             // Die Quellen lesen diese Befehle immer mit Vorzeichen; dafür sorgt der Senker
             w32 ohne = spf_ir_typ_ist_vorzeichenlos(spf_ir_typ_bahn(bef->typ));
-            return x64_vek_einfach(bau, bef, stufe == 1 ? (ohne ? SPF_X64_VEK_PACKUSWB : SPF_X64_VEK_PACKSSWB)
+            SPF_x64_xmm_e z = x64_vek_einfach(bau, bef, stufe == 1 ? (ohne ? SPF_X64_VEK_PACKUSWB : SPF_X64_VEK_PACKSSWB)
                 : ohne ? SPF_X64_VEK_PACKUSDW : SPF_X64_VEK_PACKSSDW, a, b, false, -1);
+            if (bau->kod->breit)
+            {
+                // Jetzt liegen a unten, b unten, a oben, b oben hintereinander
+                spf_x64_vek_rr(bau->kod, SPF_X64_VEK_VPERMQ, (g32)z, (g32)z, 0xD8);
+            }
+            return z;
         }
 
         case SPF_BÜNDEL_MITTEL:
@@ -875,6 +980,10 @@ x64_vek_rechnung(const SPF_x64_vek_bau_t* bau, const SPF_x64_vek_befehl_t* bef)
             return x64_vek_einfach(bau, bef, x64_vek_zweistellig(rechnung, von), a, b, ganz, -1);
 
         default:
+            if (bau->kod->breit && (rechnung == SPF_BÜNDEL_VERZAHNEN_UNTEN || rechnung == SPF_BÜNDEL_VERZAHNEN_OBEN))
+            {
+                return x64_vek_verzahnen_breit(bau, bef, von);
+            }
             return x64_vek_einfach(bau, bef, x64_vek_zweistellig(rechnung, von), a, b,
                 rechnung == SPF_BÜNDEL_ADDIERE_GESÄTTIGT || rechnung == SPF_BÜNDEL_MAL_HOCH ||
                 rechnung == SPF_BÜNDEL_MAL_PAARE, -1);
@@ -934,14 +1043,32 @@ spf_x64_vek_rechnet(SPF_ir_op_e op)
         case SPF_IR_OP_BÜNDEL_BITS:
         case SPF_IR_OP_BÜNDEL_ORDNEN:
         case SPF_IR_OP_BÜNDEL_RECHNEN:
+        case SPF_IR_OP_BÜNDEL_FÜGEN:
+        case SPF_IR_OP_BÜNDEL_HÄLFTE:
             return true;
         default:
             return false;
     }
 }
 
-SPF_x64_xmm_e
-spf_x64_vek_ausgeben(const SPF_x64_vek_bau_t* bau, const SPF_x64_vek_befehl_t* bef)
+// Zwei Bündel zu 16 Byte in einem Register
+static SPF_x64_xmm_e
+x64_vek_fügen(const SPF_x64_vek_bau_t* bau, const SPF_x64_vek_befehl_t* bef)
+{
+    SPF_x64_xmm_e z = x64_vek_ziel(bef, SPF_X64_XMM0);
+    if (bef->b.art == SPF_X64_PLATZ_XMM && bef->b.reg == (g32)z)
+    {
+        z = SPF_X64_XMM0;
+    }
+    x64_vek_breite(bau, false);
+    spf_x64_vek_laden(bau, z, bef->a);
+    x64_vek_breite(bau, true);
+    x64_vek(bau, SPF_X64_VEK_VINSERTI128, z, bef->b, 1);
+    return z;
+}
+
+static SPF_x64_xmm_e
+x64_vek_rechne(const SPF_x64_vek_bau_t* bau, const SPF_x64_vek_befehl_t* bef)
 {
     switch (bef->op)
     {
@@ -988,13 +1115,39 @@ spf_x64_vek_ausgeben(const SPF_x64_vek_bau_t* bau, const SPF_x64_vek_befehl_t* b
             return x64_vek_ordnen(bau, bef);
         case SPF_IR_OP_BÜNDEL_RECHNEN:
             return x64_vek_rechnung(bau, bef);
+        case SPF_IR_OP_BÜNDEL_FÜGEN:
+            return x64_vek_fügen(bau, bef);
+        case SPF_IR_OP_BÜNDEL_HÄLFTE:
+        {
+            SPF_x64_xmm_e z = x64_vek_ziel(bef, SPF_X64_XMM0);
+            x64_vek_hälfte(bau, z, bef->a, (g32)bef->zahl);
+            return z;
+        }
         default:
             return x64_vek_punkt_rechnen(bau, bef);
     }
 }
 
+static w32
+x64_vek_ist_breit(const SPF_x64_vek_befehl_t* bef)
+{
+    return spf_ir_typ_ist_breites_bündel(bef->typ) || spf_ir_typ_ist_breites_bündel(bef->quelle);
+}
+
+SPF_x64_xmm_e
+spf_x64_vek_ausgeben(const SPF_x64_vek_bau_t* bau, const SPF_x64_vek_befehl_t* bef)
+{
+    w32 vorher = x64_vek_breite(bau, x64_vek_ist_breit(bef));
+    SPF_x64_xmm_e erg = x64_vek_rechne(bau, bef);
+    x64_vek_breite(bau, vorher);
+    return erg;
+}
+
 SPF_x64_reg_e
 spf_x64_vek_auslesen(const SPF_x64_vek_bau_t* bau, const SPF_x64_vek_befehl_t* bef)
 {
-    return bef->op == SPF_IR_OP_BÜNDEL_BITS ? x64_vek_bits(bau, bef) : x64_vek_bahn_ganz(bau, bef);
+    w32 vorher = x64_vek_breite(bau, x64_vek_ist_breit(bef));
+    SPF_x64_reg_e erg = bef->op == SPF_IR_OP_BÜNDEL_BITS ? x64_vek_bits(bau, bef) : x64_vek_bahn_ganz(bau, bef);
+    x64_vek_breite(bau, vorher);
+    return erg;
 }

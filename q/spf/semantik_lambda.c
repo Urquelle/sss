@@ -128,6 +128,10 @@ sem_lambda_verbot(const SYN_knoten_t* knoten)
     {
         return "'#export' gilt nur für eine benannte Routine auf der obersten Ebene.";
     }
+    if (a->routine.prozessor != 0)
+    {
+        return "'#prozessor' gilt nur für eine benannte Routine.";
+    }
     if (bis_feld_anzahl(a->routine.wobei_schranken) > 0)
     {
         return "Ein Lambda ist nie generisch und nimmt keine 'wobei'-Schranken.";

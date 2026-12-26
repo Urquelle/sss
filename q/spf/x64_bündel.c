@@ -1,5 +1,6 @@
 // Bündel im x64-Backend (k/bündel.md 6.2; Teil von spf/x64.c). Die Befehle wählt spf/x64_vektor.c; hier steht, wo die
-// Operanden liegen und wohin das Ergebnis kommt. Hilfsregister sind XMM0, XMM1, RAX und R10.
+// Operanden liegen und wohin das Ergebnis kommt. Hilfsregister sind XMM0, XMM1, RAX und R10. Bündel zu 32 Byte gibt es
+// hier nur in Routinen mit `#prozessor /Avx2`, und nie als Argument oder Rückgabe (spf/ir_teilen.c).
 
 // Sichert ein Bündel aus XMM-Register `reg` oder (-1) vom Stapel des Aufrufers in den Rahmen
 static void
@@ -30,7 +31,8 @@ x64_bündel_anweisung(SPF_x64_routine_bau_t* rb, const SPF_ir_anweisung_t* ia, w
     if (ia->op == SPF_IR_OP_KONST_BÜNDEL)
     {
         x64_umzug(rb, ziel, (SPF_x64_platz_t){
-            .art = SPF_X64_PLATZ_BÜNDEL, .zahl = ia->ganz_wert, .hoch = ia->ganz_hoch, .bündel = true });
+            .art = SPF_X64_PLATZ_BÜNDEL, .zahl = ia->ganz_wert, .hoch = ia->ganz_hoch, .bündel = true,
+            .breit = spf_ir_typ_ist_breites_bündel(ia->typ) });
         return true;
     }
     SPF_x64_platz_t a = x64_platz(rb, ia->op1, 0);

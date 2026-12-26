@@ -54,6 +54,18 @@ typedef enum SPF_ir_typ_e
     SPF_IR_TYP_N64X2,
     SPF_IR_TYP_D32X4,
     SPF_IR_TYP_D64X2,
+    // Dieselben Formen zu 32 Byte. Es gibt sie nur bis zum Backend: spf_ir_breite_bündel_teilen lässt sie nur in
+    // Routinen mit `#prozessor /Avx2` stehen, und nie in Parametern, Argumenten und Rückgaben.
+    SPF_IR_TYP_G8X32,
+    SPF_IR_TYP_G16X16,
+    SPF_IR_TYP_G32X8,
+    SPF_IR_TYP_G64X4,
+    SPF_IR_TYP_N8X32,
+    SPF_IR_TYP_N16X16,
+    SPF_IR_TYP_N32X8,
+    SPF_IR_TYP_N64X4,
+    SPF_IR_TYP_D32X8,
+    SPF_IR_TYP_D64X4,
 } SPF_ir_typ_e;
 
 typedef enum SPF_ir_op_e
@@ -154,7 +166,8 @@ typedef enum SPF_ir_op_e
     SPF_IR_OP_PROTOKOLL_ZEILE,      // op1 = Stufe, op2 = Nachricht (Texte): Zeile auf die Fehlerausgabe
 
     // Bündel. Rechnen, Vergleiche (Ergebnis: Maske), BIT_…, SCHIEBEN_… (op2 = eine Weite für alle Bahnen), LADEN,
-    // SPEICHERN, MATHE und WANDELN (nur G32X4 <-> D32X4) gelten mit einem Bündeltyp je Bahn. Hinzu kommen:
+    // SPEICHERN, MATHE und WANDELN (nur G32X4 <-> D32X4) gelten mit einem Bündeltyp je Bahn. Bei 32 Byte gilt, was
+    // in ganz_wert und ganz_hoch steht, für jede Hälfte; BAHN_LESEN und BAHN_SETZEN gibt es dort nicht. Hinzu kommen:
     SPF_IR_OP_KONST_BÜNDEL,         // die 16 Byte in ganz_wert und ganz_hoch
     SPF_IR_OP_BÜNDEL_ALLE,          // op1 = Zahl für jede Bahn
     SPF_IR_OP_BÜNDEL_BAHN_LESEN,    // op1 = Bündel, ganz_wert = Bahn
@@ -163,6 +176,11 @@ typedef enum SPF_ir_op_e
     SPF_IR_OP_BÜNDEL_BITS,          // op1 = Maske, ganz_wert = SPF_bündel_frage_e; N32 bzw. N64
     SPF_IR_OP_BÜNDEL_ORDNEN,        // op1 = Bündel, ganz_wert/ganz_hoch = je Byte die Quellstelle, über 15 eine 0
     SPF_IR_OP_BÜNDEL_RECHNEN,       // op1, op2 = Bündel, ganz_wert = SPF_bündel_rechnung_e
+    SPF_IR_OP_BÜNDEL_FÜGEN,         // op1 = untere, op2 = obere Hälfte eines Bündels zu 32 Byte
+    SPF_IR_OP_BÜNDEL_HÄLFTE,        // op1 = Bündel zu 32 Byte, ganz_wert = 0 untere, 1 obere Hälfte
+    // Ob der Prozessor die Stufe ganz_wert (SPF_prozessor_stufe_e) kann. ganz_hoch = 1: Prüfung am Eintritt einer
+    // Routine, die sie voraussetzt
+    SPF_IR_OP_PROZESSOR_KANN,
 } SPF_ir_op_e;
 
 // Was SPF_IR_OP_BÜNDEL_BITS über eine Maske sagt
@@ -193,6 +211,14 @@ typedef enum SPF_bündel_rechnung_e
     SPF_BÜNDEL_UMDEUTEN,       // dieselben Bits
 } SPF_bündel_rechnung_e;
 
+// Befehle über den Grundstock hinaus, `#prozessor /Avx2`; ab 1 in der Reihenfolge von `Prozessor` in std/bündel
+typedef enum SPF_prozessor_stufe_e
+{
+    SPF_PROZESSOR_GRUND,
+    SPF_PROZESSOR_AVX2,
+} SPF_prozessor_stufe_e;
+
+// Ein Bündel zu 16 Byte
 typedef union SPF_ir_bündel_t
 {
     n64 teil[2];
@@ -243,6 +269,7 @@ struct SPF_ir_anweisung_t
     g32 ziel;            // SSA-Wert-ID oder SPF_IR_WERT_UNGÜLTIG
     g32 op1;             // Operanden-Wert-ID oder SPF_IR_WERT_UNGÜLTIG
     g32 op2;             // Operanden-Wert-ID oder SPF_IR_WERT_UNGÜLTIG
+    n32 breite_ergebnisse; // AUFRUF_INDIREKT: Bit k = Ergebnis k ist ein Bündel zu 32 Byte
 
     g64 ganz_wert;       // Konstante, Bytegröße, Versatz, Stride, Parameter-/Global-/Text-/Routine-Index
     g64 ganz_hoch;       // obere 64 Bit einer 128-Bit-Ganzzahlkonstante; AUFRUF_INDIREKT: rückgabe_bytes der Ziele
@@ -273,6 +300,13 @@ typedef struct SPF_ir_variable_t
     g32 bis;
 } SPF_ir_variable_t;
 
+typedef struct SPF_ir_signatur_t
+{
+    SPF_ir_typ_e rückgabe_typ;
+    BIS_SegmentFeld(SPF_ir_typ_e) rückgabe_typen;
+    BIS_SegmentFeld(SPF_ir_typ_e) parameter_typen;
+} SPF_ir_signatur_t;
+
 struct SPF_ir_block_t
 {
     g32 id;
@@ -293,6 +327,11 @@ struct SPF_ir_routine_t
     g64 rückgabe_bytes;     // Größe des Verbunds, dessen Adresse die Routine liefert; 0: keiner, unbekannt oder mehrere Werte
     BIS_SegmentFeld(SPF_ir_typ_e) rückgabe_typen;
     BIS_SegmentFeld(SPF_ir_typ_e) parameter_typen;
+    // Von spf_ir_breite_bündel_teilen: Die Signatur nennt jetzt Hälften, `ganz` ist die aus dem Quelltext
+    struct SPF_ir_signatur_t* ganz; // sonst NULL
+    w32 aufrufe_geteilt;    // auch ihre Aufrufe übergeben schon Hälften
+    w32 hatte_breite_werte; // ein Wert war einmal ein Bündel zu 32 Byte; sonst spart sich der Teiler die Suche
+    SPF_prozessor_stufe_e prozessor; // `#prozessor /…`: was die Routine voraussetzt
     BIS_SegmentFeld(BIS_text_t) parameter_namen;
     BIS_SegmentFeld(SPF_ir_block_t) blöcke;
     BIS_SegmentFeld(SPF_ir_typ_e) wert_typen;
@@ -393,9 +432,11 @@ w32 spf_ir_typ_ist_vorzeichenlos(SPF_ir_typ_e typ);
 w32 spf_ir_typ_ist_dezimal(SPF_ir_typ_e typ);
 w32 spf_ir_op_ist_terminator(SPF_ir_op_e op);
 
-w32 spf_ir_typ_ist_bündel(SPF_ir_typ_e typ);
+w32 spf_ir_typ_ist_bündel(SPF_ir_typ_e typ);            // 16 oder 32 Byte
+w32 spf_ir_typ_ist_breites_bündel(SPF_ir_typ_e typ);    // 32 Byte
+SPF_ir_typ_e spf_ir_typ_hälfte(SPF_ir_typ_e typ);       // 32 Byte -> 16 Byte mit denselben Bahnen; andere bleiben
 SPF_ir_typ_e spf_ir_typ_bahn(SPF_ir_typ_e typ);         // Zahlentyp einer Bahn; andere Typen bleiben
-SPF_ir_typ_e spf_ir_typ_bündel_von(SPF_ir_typ_e bahn);
+SPF_ir_typ_e spf_ir_typ_bündel_von(SPF_ir_typ_e bahn, g64 bytes);
 g32 spf_ir_typ_bahnen(SPF_ir_typ_e typ);
 SPF_ir_typ_e spf_ir_typ_maske(SPF_ir_typ_e typ);        // Typ eines Vergleichs zweier Bündel vom Typ `typ`
 // Bahnen als Ganzzahl (in der Form von spf_ir_ganz_kürzen) oder Kommazahl; `bahn` ist der Zahlentyp
@@ -405,7 +446,7 @@ d64 spf_ir_bündel_bahn_dezimal(const SPF_ir_bündel_t* b, SPF_ir_typ_e bahn, g3
 void spf_ir_bündel_bahn_dezimal_setzen(SPF_ir_bündel_t* b, SPF_ir_typ_e bahn, g32 i, d64 zahl);
 n32 spf_ir_bündel_bits(const SPF_ir_bündel_t* maske, SPF_ir_typ_e typ);
 n64 spf_ir_bündel_bits_auswerten(const SPF_ir_bündel_t* maske, SPF_ir_typ_e typ, g64 frage); // SPF_bündel_frage_e
-// Jede Operation, die aus Bündeln vom Typ `quelle` ein Bündel vom Typ `typ` macht. `zahl` ist die Weite beim Schieben,
+// Die Funktionen hier unten nehmen nur Bündel zu 16 Byte. Jede Operation, die aus Bündeln vom Typ `quelle` ein Bündel vom Typ `typ` macht. `zahl` ist die Weite beim Schieben,
 // sonst ganz_wert; das Muster von ORDNEN steht in `b`. false: ADD, SUB oder
 // MUL läuft über, DIV teilt durch 0
 w32 spf_ir_bündel_rechnen(
@@ -417,6 +458,18 @@ w32 spf_ir_bündel_rechnen(
     const SPF_ir_bündel_t* b,
     const SPF_ir_bündel_t* c,
     SPF_ir_bündel_t* erg);
+
+// Teilt Bündel zu 32 Byte in den Routinen ab Nummer `ab` in Hälften: in Parametern, Argumenten und Rückgaben immer,
+// darin gerechnet wird mit 32 Byte nur noch in Routinen, die mindestens `stufe` voraussetzen dürfen (ohne:
+// SPF_PROZESSOR_GRUND). Ändert das Modul; ein zweiter Aufruf findet nichts mehr. true: es gab etwas zu teilen
+w32 spf_ir_breite_bündel_teilen(
+    BIS_speicher_t* speicher, SPF_ir_modul_t* modul, n64 ab, SPF_prozessor_stufe_e stufe);
+
+// Die Signatur aus dem Quelltext, auch wenn die Routine schon geteilt ist
+SPF_ir_typ_e spf_ir_routine_rückgabe(const SPF_ir_routine_t* r);
+n64 spf_ir_routine_parameter_anzahl(const SPF_ir_routine_t* r);
+SPF_ir_typ_e spf_ir_routine_parameter(const SPF_ir_routine_t* r, n64 nummer);
+
 // Zyklomatische Komplexität nach McCabe: Verzweigungen der erreichbaren Blöcke + 1
 g32 spf_ir_routine_komplexität(SPF_ir_routine_t* routine);
 g32 spf_ir_routine_befehle(SPF_ir_routine_t* routine);

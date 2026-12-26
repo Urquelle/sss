@@ -36,6 +36,7 @@ typedef struct SPF_x64_dezimal_t
 typedef struct SPF_x64_bündel_konstante_t
 {
     n64 teil[2];
+    w32 breit;   // die 16 Byte stehen zweimal da
     n32 versatz; // in .rdata
     w32 gültig;
 } SPF_x64_bündel_konstante_t;
@@ -105,6 +106,8 @@ struct SPF_x64_routine_bau_t
     g32 gesicherte_gpr_anzahl;
     SPF_x64_xmm_e gesicherte_xmms[16];
     g32 gesicherte_xmm_anzahl;
+
+    w32 hat_breite; // rechnet mit Bündeln zu 32 Byte
 
     g32 xmm_save_basis;  // [rbp - xmm_save_basis - i*16]: Win64 verlangt alle 16 Byte von XMM6 bis XMM15
     g32 param_basis;     // [rbp - param_basis - i*8]
@@ -188,23 +191,26 @@ x64_rodata_d64_hinzufügen(SPF_x64_modul_bau_t* mb, d64 wert)
     return off;
 }
 
-// Wie oben für 16 Byte, auf 16 ausgerichtet: SSE-Befehle dürfen sie unmittelbar lesen
+// Wie oben für 16 Byte, auf 16 ausgerichtet: SSE-Befehle dürfen sie unmittelbar lesen. `breit`: zweimal hintereinander
 static n32
-x64_rodata_bündel_hinzufügen(SPF_x64_modul_bau_t* mb, n64 unten, n64 oben)
+x64_rodata_bündel_hinzufügen(SPF_x64_modul_bau_t* mb, n64 unten, n64 oben, w32 breit)
 {
     for (g32 i = 0; i < SPF_X64_LETZTE_DEZIMALE; ++i)
     {
         const SPF_x64_bündel_konstante_t* k = &mb->letzte_bündel[i];
-        if (k->gültig && k->teil[0] == unten && k->teil[1] == oben)
+        if (k->gültig && k->teil[0] == unten && k->teil[1] == oben && (k->breit || !breit))
         {
             return k->versatz;
         }
     }
-    n32 off = x64_dp_ausrichten(&mb->rodata, 16);
-    x64_dp_u64(&mb->rodata, unten);
-    x64_dp_u64(&mb->rodata, oben);
-    mb->letzte_bündel[mb->nächstes_bündel] =
-        (SPF_x64_bündel_konstante_t){ .teil = { unten, oben }, .versatz = off, .gültig = true };
+    n32 off = x64_dp_ausrichten(&mb->rodata, breit ? 32 : 16);
+    for (g32 i = 0; i < (breit ? 2 : 1); ++i)
+    {
+        x64_dp_u64(&mb->rodata, unten);
+        x64_dp_u64(&mb->rodata, oben);
+    }
+    mb->letzte_bündel[mb->nächstes_bündel] = (SPF_x64_bündel_konstante_t){
+        .teil = { unten, oben }, .breit = breit, .versatz = off, .gültig = true };
     mb->nächstes_bündel = (mb->nächstes_bündel + 1) % SPF_X64_LETZTE_DEZIMALE;
     return off;
 }
@@ -299,7 +305,8 @@ static SPF_x64_platz_t
 x64_platz_bündel(const SPF_x64_routine_bau_t* rb, g32 wert_id)
 {
     const SPF_x64_wert_ort_t* ort = &rb->ra->orte[wert_id];
-    SPF_x64_platz_t p = { .bündel = true };
+    SPF_x64_platz_t p = {
+        .bündel = true, .breit = spf_ir_typ_ist_breites_bündel(x64_wert_typ(rb->routine, wert_id)) };
     switch (ort->art)
     {
         case SPF_X64_ORT_XMM:
@@ -394,8 +401,8 @@ static void
 x64_vek_festdaten(void* wirt, SPF_x64_vek_e op, SPF_x64_xmm_e a, n64 unten, n64 oben, g32 imm)
 {
     SPF_x64_modul_bau_t* mb = ((x64_vek_wirt_t*)wirt)->rb->mb;
-    spf_x64_vek_rip_relok(
-        mb->kod, op, (g32)a, bis_text(".rdata"), (g64)x64_rodata_bündel_hinzufügen(mb, unten, oben), imm);
+    spf_x64_vek_rip_relok(mb->kod, op, (g32)a, bis_text(".rdata"),
+        (g64)x64_rodata_bündel_hinzufügen(mb, unten, oben, mb->kod->breit), imm);
 }
 
 static g32
@@ -419,21 +426,33 @@ x64_vek_bau(x64_vek_wirt_t* wirt)
 
 static void x64_umzug(SPF_x64_routine_bau_t* rb, SPF_x64_platz_t ziel, SPF_x64_platz_t quelle);
 
-// Eine Kopie von 16 Bytes in ein XMM-Register oder in den Rahmen
+// Eine Kopie von 16 oder 32 Bytes in ein XMM-Register oder in den Rahmen
 static void
 x64_umzug_bündel(SPF_x64_routine_bau_t* rb, SPF_x64_platz_t ziel, SPF_x64_platz_t quelle)
 {
     SPF_x64_kodierer_t* kod = rb->mb->kod;
+    w32 breit = ziel.breit || quelle.breit;
+    // Breite Bündel sind nie Argumente. Darum ist XMM0 frei, wenn eins von Platz zu Platz geht
+    if (breit && ziel.art != SPF_X64_PLATZ_XMM && quelle.art != SPF_X64_PLATZ_XMM)
+    {
+        SPF_x64_platz_t hilf = { .art = SPF_X64_PLATZ_XMM, .reg = SPF_X64_XMM0, .bündel = true, .breit = true };
+        x64_umzug_bündel(rb, hilf, quelle);
+        quelle = hilf;
+    }
     if (ziel.art == SPF_X64_PLATZ_XMM)
     {
         x64_vek_wirt_t wirt = { .rb = rb };
         SPF_x64_vek_bau_t bau = x64_vek_bau(&wirt);
+        kod->breit = breit;
         spf_x64_vek_laden(&bau, (SPF_x64_xmm_e)ziel.reg, quelle);
+        kod->breit = false;
         return;
     }
     if (quelle.art == SPF_X64_PLATZ_XMM)
     {
+        kod->breit = breit;
         spf_x64_movups_mx(kod, SPF_X64_RBP, (g32)ziel.zahl, (SPF_x64_xmm_e)quelle.reg);
+        kod->breit = false;
         return;
     }
     // Zwei Hälften über RAX: In XMM0 und XMM1 kann beim Verteilen von Argumenten schon eins liegen
@@ -570,21 +589,30 @@ x64_umzüge_ausgeben(SPF_x64_routine_bau_t* rb, SPF_x64_umzüge_t* liste)
         if (!fortschritt)
         {
             // Nur noch Kreise: ein Ziel beiseitelegen, dann läuft dieser Kreis ganz durch
+            // Wie viel dort steht, wissen die, die es noch lesen: Im selben Kreis können ein Bündel und eine Zahl
+            // ihre Register tauschen
             SPF_x64_platz_t ziel = bis_sf_element(liste, 0)->ziel;
-            SPF_x64_platz_t hilf = x64_platz_gpr(SPF_X64_R10);
-            if (bis_sf_element(liste, 0)->quelle.bündel)
+            SPF_x64_platz_t alt = { .art = ziel.art, .reg = ziel.reg, .zahl = ziel.zahl };
+            for (g64 k = 0; k < offen; ++k)
             {
-                hilf = x64_platz_rahmen(-rb->temp128_versatz);
-                hilf.bündel = true;
-                ziel.bündel = true;
+                SPF_x64_platz_t q = bis_sf_element(liste, (n64)k)->quelle;
+                w32 liest = x64_platz_gleich(q, ziel);
+                alt.bündel |= liest && q.bündel;
+                alt.breit |= liest && q.breit;
             }
-            x64_umzug(rb, hilf, ziel);
+            SPF_x64_platz_t hilf = alt.bündel ? x64_platz_rahmen(-rb->temp128_versatz) : x64_platz_gpr(SPF_X64_R10);
+            hilf.bündel = alt.bündel;
+            hilf.breit = alt.breit;
+            x64_umzug(rb, hilf, alt);
             for (g64 k = 0; k < offen; ++k)
             {
                 SPF_x64_umzug_t* u = bis_sf_element(liste, (n64)k);
                 if (x64_platz_gleich(u->quelle, ziel))
                 {
-                    u->quelle = hilf;
+                    SPF_x64_platz_t neu = hilf;
+                    neu.bündel = u->quelle.bündel;
+                    neu.breit = u->quelle.breit;
+                    u->quelle = neu;
                 }
             }
         }
@@ -2428,7 +2456,8 @@ x64_laden_ausgeben(SPF_x64_routine_bau_t* rb, const SPF_ir_anweisung_t* ia)
     {
         SPF_x64_xmm_e z = x64_ziel_xmm(rb, ia->ziel, SPF_X64_XMM0);
         spf_x64_mem(kod, ia->typ == SPF_IR_TYP_D32 ? SPF_X64_MEM_MOVSS_LADEN
-            : ia->typ == SPF_IR_TYP_D64 ? SPF_X64_MEM_MOVSD_LADEN : SPF_X64_MEM_MOVUPS_LADEN, (g32)z, adr);
+            : ia->typ == SPF_IR_TYP_D64 ? SPF_X64_MEM_MOVSD_LADEN
+            : spf_ir_typ_ist_breites_bündel(ia->typ) ? SPF_X64_MEM_VMOVUPS_LADEN : SPF_X64_MEM_MOVUPS_LADEN, (g32)z, adr);
         x64_wert_speichern_xmm(rb, ia->ziel, z);
         return;
     }
@@ -2463,7 +2492,8 @@ x64_speichern_ausgeben(SPF_x64_routine_bau_t* rb, const SPF_ir_anweisung_t* ia)
     if (spf_x64_typ_in_xmm(ia->typ))
     {
         spf_x64_mem(kod, ia->typ == SPF_IR_TYP_D32 ? SPF_X64_MEM_MOVSS_SPEICHERN
-            : ia->typ == SPF_IR_TYP_D64 ? SPF_X64_MEM_MOVSD_SPEICHERN : SPF_X64_MEM_MOVUPS_SPEICHERN,
+            : ia->typ == SPF_IR_TYP_D64 ? SPF_X64_MEM_MOVSD_SPEICHERN
+            : spf_ir_typ_ist_breites_bündel(ia->typ) ? SPF_X64_MEM_VMOVUPS_SPEICHERN : SPF_X64_MEM_MOVUPS_SPEICHERN,
             (g32)x64_quelle_xmm(rb, ia->op2, SPF_X64_XMM0), adr);
         return;
     }
@@ -3139,6 +3169,11 @@ x64_anweisung_ausgeben(SPF_x64_routine_bau_t* rb, const SPF_ir_anweisung_t* ia)
             }
             break;
 
+        case SPF_IR_OP_PROZESSOR_KANN:
+            x64_rt_aufruf_1_imm(kod, ziel, "sss_rt_prozessor_kann", ia->ganz_wert);
+            x64_wert_speichern_gpr(rb, ia->ziel, SPF_X64_RAX);
+            break;
+
         // Nur in unerreichbaren Routinen: erreichbare weist spf/bau.c vorher ab
         case SPF_IR_OP_WERKBANK:
             x64_rt_aufruf_1_imm(kod, ziel, "sss_rt_panik", 0);
@@ -3281,12 +3316,37 @@ x64_parameter_verteilen(SPF_x64_routine_bau_t* rb, const SPF_ir_typ_e* param_tei
     x64_umzüge_ausgeben(rb, &umzüge);
 }
 
+// Die Frage nach dem Prozessor am Eintritt und die Panik danach laufen auch, wo es AVX nicht gibt. Ein solcher Block
+// kommt ohne VEX aus, wenn er kein breites Bündel anfasst
+static w32
+x64_block_ohne_avx(const SPF_x64_routine_bau_t* rb, const SPF_ir_block_t* b)
+{
+    w32 erg = false;
+    for (n64 ai = 0; ai < bis_sf_anzahl(&b->anweisungen); ++ai)
+    {
+        const SPF_ir_anweisung_t* ia = bis_sf_element(&b->anweisungen, ai);
+        if (spf_ir_typ_ist_breites_bündel(ia->typ) ||
+            spf_ir_typ_ist_breites_bündel(x64_wert_typ(rb->routine, ia->op1)) || ia->op == SPF_IR_OP_SPRUNG ||
+            (ia->op == SPF_IR_OP_VERZWEIGUNG && ia->arg_anzahl + ia->sonst_arg_anzahl > 0))
+        {
+            return false;
+        }
+        erg = erg || ia->op == SPF_IR_OP_PANIK || (ia->op == SPF_IR_OP_PROZESSOR_KANN && ia->ganz_hoch == 1);
+    }
+    return erg;
+}
+
 static void
 x64_block_ausgeben(SPF_x64_routine_bau_t* rb, SPF_x64_insp_routine_t* insp, g32 block, g32 folgender)
 {
     SPF_x64_modul_bau_t* mb = rb->mb;
     SPF_x64_kodierer_t* kod = mb->kod;
     rb->folgender_block = folgender;
+    if (rb->routine->prozessor >= SPF_PROZESSOR_AVX2)
+    {
+        kod->vex = !x64_block_ohne_avx(rb, bis_sf_element(&rb->routine->blöcke, (n64)block));
+        kod->oben_benutzt = kod->vex && rb->hat_breite;
+    }
     spf_x64_kod_marke_setzen(kod, rb->block_marken[block]);
     SPF_ir_block_t* b = bis_sf_element(&rb->routine->blöcke, (n64)block);
     const SPF_ir_anweisung_t* schluss = bis_sf_letztes(&b->anweisungen);
@@ -3545,6 +3605,14 @@ x64_routine_übersetzen(SPF_x64_modul_bau_t* mb, SPF_ir_routine_t* routine)
     rb.trap_mod0_marke = spf_x64_kod_marke_neu(kod);
     rb.trap_nichts_marke = spf_x64_kod_marke_neu(kod);
 
+    // Eine Routine mit `#prozessor /Avx2` rechnet ganz in VEX: SSE-Befehle dazwischen müssten die oberen Hälften der
+    // Register bewahren und würden darauf warten
+    // (x64_block_ausgeben). Der Kopf rechnet noch nicht und bleibt bei SSE
+    for (n64 v = 0; v < bis_sf_anzahl(&routine->wert_typen) && !rb.hat_breite; ++v)
+    {
+        rb.hat_breite = spf_ir_typ_ist_breites_bündel(bis_sf_wert(&routine->wert_typen, v));
+    }
+
     // === PROLOG ===
     x64_insp_zeile(mb, insp, routine->ort);
     spf_x64_push(kod, SPF_X64_RBP);
@@ -3734,6 +3802,8 @@ x64_routine_übersetzen(SPF_x64_modul_bau_t* mb, SPF_ir_routine_t* routine)
     }
 
     // === EPILOG ===
+    kod->vex = routine->prozessor >= SPF_PROZESSOR_AVX2;
+    kod->oben_benutzt = rb.hat_breite;
     x64_insp_zeile(mb, insp, ende_ort);
     spf_x64_kod_marke_setzen(kod, rb.epilog_marke);
     if (aw->hat_arena_alloka || rb.hat_umgebung_setzen)
@@ -3767,6 +3837,12 @@ x64_routine_übersetzen(SPF_x64_modul_bau_t* mb, SPF_ir_routine_t* routine)
             spf_x64_mov_rm64(kod, SPF_X64_RDX, SPF_X64_RBP, -rb.ret_versatz + 8);
     }
 
+    if (kod->oben_benutzt)
+    {
+        spf_x64_vzeroupper(kod); // der Aufrufer rechnet vielleicht mit SSE weiter
+    }
+    kod->vex = false;
+    kod->oben_benutzt = false;
     for (g32 i = 0; i < rb.gesicherte_xmm_anzahl; ++i)
     {
         spf_x64_movups_xm(kod, rb.gesicherte_xmms[i], SPF_X64_RBP, -(rb.xmm_save_basis + i * 16));
@@ -3796,6 +3872,9 @@ x64_routine_übersetzen(SPF_x64_modul_bau_t* mb, SPF_ir_routine_t* routine)
             x64_block_ausgeben(&rb, insp, (g32)bi, SPF_X64_NICHTS_FOLGT);
         }
     }
+
+    kod->vex = false;
+    kod->oben_benutzt = false;
 
     // === LAUFZEIT-FALLEN (kalt am Routinenende) ===
     if (rb.braucht_trap_überlauf)
@@ -4293,7 +4372,9 @@ spf_x64_übersetzen_ziel(
     {
         return NULL;
     }
-    if (!spf_ir_modul_prüfen(speicher, modul, diagnostik))
+    if (!spf_ir_modul_prüfen(speicher, modul, diagnostik) ||
+        (spf_ir_breite_bündel_teilen(speicher, modul, 0, SPF_PROZESSOR_AVX2) &&
+         !spf_ir_modul_prüfen(speicher, modul, diagnostik)))
     {
         return NULL;
     }
@@ -4800,6 +4881,19 @@ static const char sss_rt_eingebettet[] =
     "    fflush(stdout); fprintf(stderr, \"Laufzeitfehler: B\xC3\xBC\"\"ndel brauchen einen Prozessor mit SSE4.2 (x86-64-v2)\\n\"); fflush(stderr); exit(1);\n"
     "  }\n"
     "  gut = 1;\n"
+    "}\n"
+    "int64_t sss_rt_prozessor_kann(int64_t stufe){\n"
+    "  static int avx2 = -1;\n"
+    "  if(stufe != 1) return stufe == 0;\n"
+    "  if(avx2 < 0){\n"
+    "    unsigned a=0, b=0, c=0, d=0, x=0, y=0; int kann = 0; const unsigned n = 1U << 27 | 1U << 28;\n"
+    "    if(__get_cpuid_max(0, 0) >= 7 && __get_cpuid(1, &a, &b, &c, &d) && (c & n) == n){\n"
+    "      __asm__ __volatile__(\"xgetbv\" : \"=a\"(x), \"=d\"(y) : \"c\"(0));\n"
+    "      __cpuid_count(7, 0, a, b, c, d); kann = (x & 6U) == 6U && (b >> 5 & 1U) != 0;\n"
+    "    }\n"
+    "    avx2 = kann;\n"
+    "  }\n"
+    "  return avx2;\n"
     "}\n"
     "void sss_rt_init(int64_t ug, const char* const* td, const int64_t* tl, int64_t ta){\n"
     "#if defined(_WIN32) || defined(WIN32)\n"

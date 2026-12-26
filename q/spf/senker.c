@@ -30,6 +30,7 @@ static void senker_ausgabe_anweisung_senken(SPF_senker_t* s, SYN_knoten_t* ausdr
 static void senker_ausgabe_helfer_senken(SPF_senker_t* s);
 static g32 senker_bündel_alle(SPF_senker_t* s, g32 zahl, SPF_ir_typ_e typ);
 static g32 senker_bündel_konst(SPF_senker_t* s, SPF_ir_typ_e typ, SPF_ir_bündel_t b);
+static g32 senker_bündel_fügen(SPF_senker_t* s, g32 unten, g32 oben);
 
 static w32
 senker_ist_aggregat(SEM_datentyp_t* dt)
@@ -91,6 +92,20 @@ senker_rückgabe_bytes(SEM_datentyp_t* r_dt, SEM_datentyp_t* rückgabe)
         return 0;
     }
     return senker_datentyp_größe(dt);
+}
+
+// SPF_ir_anweisung_t.breite_ergebnisse für einen Aufruf über einen Wert vom Typ `r_dt`
+static n32
+senker_breite_ergebnisse(const SEM_datentyp_t* r_dt)
+{
+    n32 erg = 0;
+    g32 anzahl = r_dt != NULL && r_dt->art == SPF_DATENTYP_ART_ROUTINE ? bis_feld_anzahl(r_dt->routine.rückgaben) : 0;
+    for (g32 k = 0; k < anzahl && k < 32; ++k)
+    {
+        SPF_ir_typ_e typ = spf_ir_typ_von_datentyp(*(SEM_datentyp_t**)bis_feld_zgr_element(r_dt->routine.rückgaben, k));
+        erg |= spf_ir_typ_ist_breites_bündel(typ) ? (n32)1 << k : 0;
+    }
+    return erg;
 }
 
 static SPF_ir_typ_e
@@ -159,6 +174,12 @@ senker_routine_beginnen(SPF_senker_t* s, const SYN_knoten_t* dekl)
     s->ort = (SPF_stelle_t){0};
     senker_ort_setzen(s, dekl);
     s->aktuelle_routine->ort = senker_ir_ort(s, &s->ort);
+    if (dekl->art == AST_KNOTEN_DEKLARATION_ROUTINE && dekl->deklaration->routine.ausdruck != NULL &&
+        dekl->deklaration->routine.ausdruck->ausdruck != NULL)
+    {
+        s->aktuelle_routine->prozessor =
+            (SPF_prozessor_stufe_e)dekl->deklaration->routine.ausdruck->ausdruck->routine.prozessor;
+    }
 }
 
 static g32 senker_emit(SPF_senker_t* s, SPF_ir_anweisung_t anw, w32 mit_ziel);
@@ -538,6 +559,44 @@ senker_emit_panik(SPF_senker_t* s, const char* meldung)
         .ganz_wert = tidx,
     };
     senker_emit(s, a, false);
+}
+
+// Ob der Prozessor `stufe` kann. Bei `#!` heißt es `unwahr`: Wo das Programm später läuft, weiß dort niemand
+static g32
+senker_prozessor_kann(SPF_senker_t* s, SPF_prozessor_stufe_e stufe, w32 am_eintritt)
+{
+    if (s->nur_anfangswerte)
+    {
+        return senker_konst_bool(s, false);
+    }
+    SPF_ir_anweisung_t a = {
+        .op = SPF_IR_OP_PROZESSOR_KANN,
+        .typ = SPF_IR_TYP_BOOL,
+        .op1 = SPF_IR_WERT_UNGÜLTIG,
+        .op2 = SPF_IR_WERT_UNGÜLTIG,
+        .ganz_wert = stufe,
+        .ganz_hoch = am_eintritt ? 1 : 0,
+    };
+    return senker_emit(s, a, true);
+}
+
+// Eine Routine mit `#prozessor` prüft mit Sicherheitsprüfungen beim Eintritt, ob sie hier laufen kann
+static void
+senker_prozessor_prüfen(SPF_senker_t* s)
+{
+    SPF_prozessor_stufe_e stufe = s->aktuelle_routine->prozessor;
+    if (stufe == SPF_PROZESSOR_GRUND || s->nur_anfangswerte || !senker_sicherheits_prüfungen_aktiv(s) ||
+        senker_block_abgeschlossen(s))
+    {
+        return;
+    }
+    g32 kann = senker_prozessor_kann(s, stufe, true);
+    g32 fehlt = spf_ir_block_hinzufügen(s->speicher, s->aktuelle_routine, bis_text("prozessor_fehlt"))->id;
+    g32 weiter = spf_ir_block_hinzufügen(s->speicher, s->aktuelle_routine, bis_text("prozessor_kann"))->id;
+    senker_emit_verzweigung(s, kann, weiter, fehlt);
+    s->aktueller_block = fehlt;
+    senker_emit_panik(s, "Diese Routine verlangt AVX2, und dieser Prozessor kann es nicht: vorher Prozessor/Kann(/Avx2) fragen");
+    s->aktueller_block = weiter;
 }
 
 // --- umgebung/panik_steuerung -------------------------------------------------------------------
@@ -1378,14 +1437,14 @@ senker_oder_ergo_wandeln(
     bis_sf_hinzufügen(s->speicher, &s->aktuelle_routine->aufruf_argumente, err_val);
     SPF_ir_anweisung_t call = {
         .op = SPF_IR_OP_AUFRUF,
-        .typ = zr->rückgabe_typ,
+        .typ = spf_ir_routine_rückgabe(zr),
         .op1 = SPF_IR_WERT_UNGÜLTIG,
         .op2 = SPF_IR_WERT_UNGÜLTIG,
         .ganz_wert = rid,
         .arg_start = arg_start,
         .arg_anzahl = 1,
     };
-    g32 res = senker_emit(s, call, zr->rückgabe_typ != SPF_IR_TYP_EINHEIT);
+    g32 res = senker_emit(s, call, spf_ir_routine_rückgabe(zr) != SPF_IR_TYP_EINHEIT);
     if (ziel_slot != SPF_IR_WERT_UNGÜLTIG && res != SPF_IR_WERT_UNGÜLTIG)
     {
         senker_emit_kopieren(s, ziel_slot, res, senker_datentyp_größe(ziel_dt));
@@ -1560,9 +1619,14 @@ senker_konstanten_aufbauen(SPF_senker_t* s, SYN_knoten_t* knoten)
     if (knoten->datentyp != NULL && knoten->datentyp->art == SPF_DATENTYP_ART_BÜNDEL)
     {
         // Ein Bündel ist ein Wert, kein Platz
-        const SYN_konstante_t* k = &knoten->konstanten[0];
-        SPF_ir_bündel_t b = { .teil = { (n64)k->ganz, (n64)k->hoch } };
-        return senker_bündel_konst(s, (SPF_ir_typ_e)k->ir_typ, b);
+        g32 hälften[2] = {0};
+        for (g32 i = 0; i < knoten->konstanten_anzahl && i < 2; ++i)
+        {
+            const SYN_konstante_t* k = &knoten->konstanten[i];
+            SPF_ir_bündel_t b = { .teil = { (n64)k->ganz, (n64)k->hoch } };
+            hälften[i] = senker_bündel_konst(s, (SPF_ir_typ_e)k->ir_typ, b);
+        }
+        return knoten->konstanten_anzahl > 1 ? senker_bündel_fügen(s, hälften[0], hälften[1]) : hälften[0];
     }
     g32 ziel = senker_emit_alloka(s, senker_datentyp_größe(knoten->datentyp));
     for (g32 i = 0; i < knoten->konstanten_anzahl; ++i)
@@ -2689,7 +2753,7 @@ senker_für_iterator_senken(SPF_senker_t* s, SYN_anweisung_t* anw, SYN_knoten_t*
         bis_sf_hinzufügen(s->speicher, &s->aktuelle_routine->aufruf_argumente, src_ptr);
         SPF_ir_anweisung_t start_call = {
             .op = SPF_IR_OP_AUFRUF,
-            .typ = sr->rückgabe_typ,
+            .typ = spf_ir_routine_rückgabe(sr),
             .op1 = SPF_IR_WERT_UNGÜLTIG,
             .op2 = SPF_IR_WERT_UNGÜLTIG,
             .ganz_wert = start_rid,
@@ -2768,7 +2832,7 @@ senker_für_iterator_senken(SPF_senker_t* s, SYN_anweisung_t* anw, SYN_knoten_t*
     bis_sf_hinzufügen(s->speicher, &s->aktuelle_routine->aufruf_argumente, iter_slot);
     SPF_ir_anweisung_t n_call = {
         .op = SPF_IR_OP_AUFRUF,
-        .typ = nr->rückgabe_typ,
+        .typ = spf_ir_routine_rückgabe(nr),
         .op1 = SPF_IR_WERT_UNGÜLTIG,
         .op2 = SPF_IR_WERT_UNGÜLTIG,
         .ganz_wert = nächstes_rid,
@@ -3498,6 +3562,7 @@ senker_wert_aufruf_senken(SPF_senker_t* s, SYN_knoten_t* knoten)
         .op2 = SPF_IR_WERT_UNGÜLTIG,
         .ganz_wert = ist_c ? hülle : 1, // sonst 1: Aufruf über einen Routinenwert
         .ganz_hoch = ist_c ? 0 : senker_rückgabe_bytes(r_dt, knoten->datentyp),
+        .breite_ergebnisse = ist_c ? 0 : senker_breite_ergebnisse(r_dt),
         .arg_start = arg_start,
         .arg_anzahl = ist_c ? anzahl + 1 : anzahl,
     };
@@ -3590,14 +3655,14 @@ senker_binär_methode_rufen(SPF_senker_t* s, SYN_knoten_t* knoten, g32 rid, g32 
         : SPF_IR_WERT_UNGÜLTIG;
     SPF_ir_anweisung_t call = {
         .op = SPF_IR_OP_AUFRUF,
-        .typ = zr->rückgabe_typ,
+        .typ = spf_ir_routine_rückgabe(zr),
         .op1 = SPF_IR_WERT_UNGÜLTIG,
         .op2 = SPF_IR_WERT_UNGÜLTIG,
         .ganz_wert = rid,
         .arg_start = arg_start,
         .arg_anzahl = 2,
     };
-    g32 res = senker_emit(s, call, zr->rückgabe_typ != SPF_IR_TYP_EINHEIT);
+    g32 res = senker_emit(s, call, spf_ir_routine_rückgabe(zr) != SPF_IR_TYP_EINHEIT);
     if (op_sicher_slot != SPF_IR_WERT_UNGÜLTIG && res != SPF_IR_WERT_UNGÜLTIG)
     {
         senker_emit_kopieren(s, op_sicher_slot, res, senker_datentyp_größe(knoten->datentyp));
@@ -3650,16 +3715,16 @@ senker_binär_methode_senken(SPF_senker_t* s, SYN_knoten_t* knoten, g32 rid)
         ? *(SEM_datentyp_t**)bis_feld_zgr_element(op_sym->datentyp->routine.parameter, 1) : NULL;
 
     g32 lval = senker_operand_senken(s, lk, p0);
-    if (p0 != NULL && p0->art != SPF_DATENTYP_ART_ZEIGER && bis_sf_anzahl(&zr->parameter_typen) > 0)
+    if (p0 != NULL && p0->art != SPF_DATENTYP_ART_ZEIGER && spf_ir_routine_parameter_anzahl(zr) > 0)
     {
-        lval = senker_wert_anpassen(s, lval, bis_sf_wert(&zr->parameter_typen, 0));
+        lval = senker_wert_anpassen(s, lval, spf_ir_routine_parameter(zr, 0));
     }
     g32 rval = (p1 != NULL && p1->art != SPF_DATENTYP_ART_ZEIGER)
         ? senker_ausdruck_mit_zieltyp_senken(s, rk, p1) // `…Mit[R]`: R als Wert
         : senker_operand_senken(s, rk, p1);
-    if (p1 != NULL && p1->art != SPF_DATENTYP_ART_ZEIGER && bis_sf_anzahl(&zr->parameter_typen) > 1)
+    if (p1 != NULL && p1->art != SPF_DATENTYP_ART_ZEIGER && spf_ir_routine_parameter_anzahl(zr) > 1)
     {
-        rval = senker_wert_anpassen(s, rval, bis_sf_wert(&zr->parameter_typen, 1));
+        rval = senker_wert_anpassen(s, rval, spf_ir_routine_parameter(zr, 1));
     }
     return senker_binär_methode_rufen(s, knoten, rid, lval, rval);
 }
@@ -4068,14 +4133,14 @@ senker_ausdruck_nach_art_senken(SPF_senker_t* s, SYN_knoten_t* knoten)
                         : SPF_IR_WERT_UNGÜLTIG;
                     SPF_ir_anweisung_t call = {
                         .op = SPF_IR_OP_AUFRUF,
-                        .typ = zr->rückgabe_typ,
+                        .typ = spf_ir_routine_rückgabe(zr),
                         .op1 = SPF_IR_WERT_UNGÜLTIG,
                         .op2 = SPF_IR_WERT_UNGÜLTIG,
                         .ganz_wert = rid,
                         .arg_start = arg_start,
                         .arg_anzahl = 1,
                     };
-                    g32 res = senker_emit(s, call, zr->rückgabe_typ != SPF_IR_TYP_EINHEIT);
+                    g32 res = senker_emit(s, call, spf_ir_routine_rückgabe(zr) != SPF_IR_TYP_EINHEIT);
                     if (sicher_slot != SPF_IR_WERT_UNGÜLTIG && res != SPF_IR_WERT_UNGÜLTIG)
                     {
                         senker_emit_kopieren(s, sicher_slot, res, senker_datentyp_größe(knoten->datentyp));
@@ -4661,6 +4726,7 @@ senker_ausdruck_nach_art_senken(SPF_senker_t* s, SYN_knoten_t* knoten)
                     .op1 = fn_id,
                     .op2 = SPF_IR_WERT_UNGÜLTIG,
                     .ganz_hoch = senker_rückgabe_bytes(mdt, knoten->datentyp),
+                    .breite_ergebnisse = senker_breite_ergebnisse(mdt),
                     .arg_start = arg_start,
                     .arg_anzahl = ges_args,
                 };
@@ -4800,9 +4866,9 @@ senker_ausdruck_nach_art_senken(SPF_senker_t* s, SYN_knoten_t* knoten)
                     {
                         ew = senker_ausdruck_senken(s, empf);
                     }
-                    if (bis_sf_anzahl(&ziel_r->parameter_typen) > 0)
+                    if (spf_ir_routine_parameter_anzahl(ziel_r) > 0)
                     {
-                        ew = senker_wert_anpassen(s, ew, bis_sf_wert(&ziel_r->parameter_typen, 0));
+                        ew = senker_wert_anpassen(s, ew, spf_ir_routine_parameter(ziel_r, 0));
                     }
                     arg_ids[0] = ew;
                 }
@@ -4821,9 +4887,9 @@ senker_ausdruck_nach_art_senken(SPF_senker_t* s, SYN_knoten_t* knoten)
                     {
                         w = senker_ausdruck_mit_zieltyp_senken(s, arg, pdt);
                     }
-                    if ((n64)(hat_empf + i) < bis_sf_anzahl(&ziel_r->parameter_typen))
+                    if ((n64)(hat_empf + i) < spf_ir_routine_parameter_anzahl(ziel_r))
                     {
-                        SPF_ir_typ_e erw = bis_sf_wert(&ziel_r->parameter_typen, (n64)(hat_empf + i));
+                        SPF_ir_typ_e erw = spf_ir_routine_parameter(ziel_r, (n64)(hat_empf + i));
                         w = senker_wert_anpassen(s, w, erw);
                     }
                     arg_ids[hat_empf + i] = w;
@@ -4841,14 +4907,14 @@ senker_ausdruck_nach_art_senken(SPF_senker_t* s, SYN_knoten_t* knoten)
                 : SPF_IR_WERT_UNGÜLTIG;
             SPF_ir_anweisung_t a = {
                 .op = SPF_IR_OP_AUFRUF,
-                .typ = ziel_r->rückgabe_typ,
+                .typ = spf_ir_routine_rückgabe(ziel_r),
                 .op1 = SPF_IR_WERT_UNGÜLTIG,
                 .op2 = SPF_IR_WERT_UNGÜLTIG,
                 .ganz_wert = routine_id,
                 .arg_start = arg_start,
                 .arg_anzahl = ges_args,
             };
-            g32 aufruf_res = senker_emit(s, a, ziel_r->rückgabe_typ != SPF_IR_TYP_EINHEIT);
+            g32 aufruf_res = senker_emit(s, a, spf_ir_routine_rückgabe(ziel_r) != SPF_IR_TYP_EINHEIT);
             if (aufruf_sicher_slot != SPF_IR_WERT_UNGÜLTIG && aufruf_res != SPF_IR_WERT_UNGÜLTIG)
             {
                 senker_emit_kopieren(s, aufruf_sicher_slot, aufruf_res, senker_datentyp_größe(knoten->datentyp));
@@ -7723,6 +7789,7 @@ senker_einzel_routine_rumpf_senken(SPF_senker_t* s, SPF_ir_routine_t* r, SEM_dat
         }
 
         senker_eingeprägte_senken(s, r_ausdruck);
+        senker_prozessor_prüfen(s);
         if (r_ausdruck->ausdruck->routine.rumpf != NULL)
         {
             senker_anweisung_senken(s, r_ausdruck->ausdruck->routine.rumpf);
@@ -8063,6 +8130,7 @@ senker_asb_rümpfe_senken(SPF_senker_t* s, SYN_asb_t* asb, SPF_ir_routine_t* ini
                 }
 
                 senker_eingeprägte_senken(s, r_ausdruck);
+                senker_prozessor_prüfen(s);
                 // Rumpf senken
                 if (r_ausdruck->ausdruck->routine.rumpf != NULL)
                 {
@@ -9478,7 +9546,10 @@ spf_senker_ausdruck_routine_hinzufügen(
     {
         erg_typ = SPF_IR_TYP_D64;
     }
-    SPF_ir_routine_t* r = spf_ir_routine_hinzufügen(senker->speicher, senker->modul, routine_name, erg_typ);
+    // Ein Bündel zu 32 Byte passt nicht in ein Ergebnis der VM: die Routine liefert seine Adresse
+    w32 über_speicher = spf_ir_typ_ist_breites_bündel(erg_typ);
+    SPF_ir_routine_t* r = spf_ir_routine_hinzufügen(
+        senker->speicher, senker->modul, routine_name, über_speicher ? SPF_IR_TYP_ZEIGER : erg_typ);
     SPF_ir_block_t* einstieg = spf_ir_block_hinzufügen(senker->speicher, r, bis_text("einstieg"));
 
     senker->aktuelle_routine = r;
@@ -9491,6 +9562,13 @@ spf_senker_ausdruck_routine_hinzufügen(
 
     n64 helfer_vorher = bis_sf_anzahl(&senker->ausgabe_helfer);
     g32 wert = senker_ausdruck_senken(senker, ausdruck);
+    if (über_speicher)
+    {
+        g32 ablage = senker_emit_alloka(senker, spf_ir_typ_byte_größe(erg_typ));
+        senker_emit_speichern(senker, ablage, wert, erg_typ);
+        wert = ablage;
+        erg_typ = SPF_IR_TYP_ZEIGER;
+    }
     if (!senker_block_abgeschlossen(senker))
     {
         senker_emit_rückgabe(senker, senker_wert_anpassen(senker, wert, erg_typ));

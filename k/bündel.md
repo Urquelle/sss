@@ -1,6 +1,6 @@
 # Concept: Bundles (`Bündel`, SIMD)
 
-**Status:** Stages 1 (`sss-6unh.1`, 2026-12-25) and 2 (`sss-6unh.2`, 2026-12-26) implemented; stages 3 and 4 designed  
+**Status:** Implemented: stage 1 (`sss-6unh.1`, 2026-12-25), stages 2 to 4 (`sss-6unh.2` to `.4`, 2026-12-26)  
 **Related Issues:** `sss-520` (concept), `sss-6unh` (implementation, one issue per stage)  
 **Builds on:** [contracts-impl-generics.md](contracts-impl-generics.md), [overloading.md](overloading.md), [memory-safety-and-context.md](memory-safety-and-context.md), [stdlib.md](stdlib.md)
 
@@ -54,9 +54,9 @@ Three loops that are typical of the standard library, each over 16 KiB per pass 
 
 ## 2. Type
 
-- `Bündel[T; N]` with `T` one of `G8`…`G64`, `N8`…`N64`, `D32`, `D64`. `N` times the size of `T` must be 16 bytes, from stage 4 also 32. Anything else is an error that names the valid `N`.
+- `Bündel[T; N]` with `T` one of `G8`…`G64`, `N8`…`N64`, `D32`, `D64`. `N` times the size of `T` must be 16 or 32 bytes. Anything else is an error that names the valid `N`.
 - `std/bündel.sss` declares it, so the name is not global and there is no new keyword. A program may keep its own type of that name if it imports the module with a name.
-- Short names: `G8x16`, `N8x16`, `G16x8`, `N16x8`, `G32x4`, `N32x4`, `G64x2`, `N64x2`, `D32x4`, `D64x2`.
+- Short names: `G8x16`, `N8x16`, `G16x8`, `N16x8`, `G32x4`, `N32x4`, `G64x2`, `N64x2`, `D32x4`, `D64x2`; with 32 bytes `G8x32` to `D64x4`.
 - Size and alignment are 16 bytes, as for `__m128`. **Generated code never relies on the alignment**: local variables are only aligned to 8 bytes today, and unaligned moves cost nothing extra on the processors in question.
 - A bundle is an ordinary value: variable, parameter, result, field, element of an array or a list, `undefiniert`, `{}` (all lanes 0). `&v` works. `&v[i]` is an error.
 - `BAHNEN | N64` is `N`.
@@ -143,7 +143,7 @@ Durch255 || (x | N16x8) -> N16x8
 
 The VM decides what is right; native code must match it bit for bit, as for all other operations. Where processors leave a choice, it is fixed here:
 
-- **No silent fusing** of `a * b + c` into one rounding step (FMA). An explicit `MalPlus` may follow in stage 4, defined with a single rounding.
+- **No silent fusing** of `a * b + c` into one rounding step (FMA). An explicit `MalPlus` may follow, defined with a single rounding. `/Avx2` does not include FMA.
 - **`Summe` on `D32`/`D64`** adds the upper half to the lower half, then again, until one lane is left: `(v0 + v2) + (v1 + v3)`. This differs from a loop from left to right.
 - **`Min`/`Max`** are `wenn a < b { a } sonst { b }` (`>` for `Max`), which is what `minps` computes: if one is not a number, the second operand wins. The only difference to `Min` in `std/kern.sss` is which of `0,0` and `-0,0` comes back.
 - **`Runde`** rounds halves away from zero, as in `std/mathe.sss`, not to even like the processor instruction.
@@ -154,7 +154,7 @@ The VM decides what is right; native code must match it bit for bit, as for all 
 
 - **Type:** a new `SPF_DATENTYP_ART_BÜNDEL` with element, count and »is mask«. `Bündel` and `Maske` are declared `#eingebaut` in the module; inside, `impl[T; N | N64] Bündel[T; N]` holds the methods, most of them `#eingebaut`.
 - **Operators** are typed directly in the binary-operator analysis, before the contract lookup, so there is no call per operation in `Debug`.
-- **IR types** are one per shape: `G8X16` … `D64X2`, in total ten. Existing operations (`ADD`, `MUL_UMBRUCH`, `KLEINER`, `LADEN`, `SPEICHERN`, `WANDELN`, `MATHE`, …) keep their meaning and apply per lane; the verifier can check shapes. Masks are integer shapes whose lanes are all ones or zero.
+- **IR types** are one per shape: `G8X16` … `D64X2`, in total ten, and ten more with 32 bytes. Existing operations (`ADD`, `MUL_UMBRUCH`, `KLEINER`, `LADEN`, `SPEICHERN`, `WANDELN`, `MATHE`, …) keep their meaning and apply per lane; the verifier can check shapes. Masks are integer shapes whose lanes are all ones or zero.
 - **New operations:** `BÜNDEL_ALLE`, `BÜNDEL_BAHN_LESEN`, `BÜNDEL_BAHN_SETZEN`, `BÜNDEL_WÄHLEN`, `BÜNDEL_BITS`, `BÜNDEL_ORDNEN` (pattern in `ganz_wert`/`ganz_hoch`), `BÜNDEL_TAFEL`, `BÜNDEL_ERWEITERN`, `BÜNDEL_VERENGEN`, `BÜNDEL_RECHNEN` (`Min`, `Max`, saturating and the other fixed-point operations by number, like `MATHE`) and `KONST_BÜNDEL` (its 16 bytes also fit `ganz_wert`/`ganz_hoch`).
 - **A bundle is a register value in the IR**, not the address of an aggregate as a `[N]T` is. Mem2Reg then works without change; folding needs the new operations.
 - Everything that lists types or purity needs an entry: `spf_ir_typ_byte_größe`, `wk_eingebaut` (assumptions), the race detector (16-byte accesses), `Selbst/Info` (new `Art/Bündel`), `#ausgabe` (like a fixed array; a mask shows truth values), LSP and the inspector. Native debug information describes a bundle as an array, so natvis and `darstellung.py` need nothing. Like a fixed array, a bundle is not `Formatierbar`.
@@ -187,16 +187,17 @@ The JIT keeps bundles in `XMM2` to `XMM15` with full-width moves. The instructio
 
 ### 6.3 32 bytes and AVX2 (stage 4)
 
-- `Bündel[D32; 8]` and the like are allowed everywhere. An IR pass splits each into two halves for the VM and for all routines without AVX2. The source stays the same; it is just not faster there than with 16 bytes.
-- A marker on the routine, proposed as `#prozessor /V3`, compiles it with VEX encoding and `YMM` registers. A question at run time, proposed as `Prozessor/Kann(/V3)`, decides which version is called:
+- `Bündel[D32; 8]` and the like are allowed everywhere. An IR pass (`q/spf/ir_teilen.c`) splits each into two halves for the VM and for all routines without AVX2. The source stays the same; it is just not faster there than with 16 bytes.
+- Every method works on the whole bundle, not on each half as many AVX2 instructions do: `Ordne`, `VerzahneUnten`, `Verenge` and `Tafel` take lanes from anywhere. This keeps generic code valid for both widths and may cost one more instruction.
+- The marker `#prozessor /Avx2` behind the signature compiles the routine with VEX encoding and `YMM` registers. `Prozessor/Kann(/Avx2)` decides at run time which version is called. `/Avx2` promises AVX2 and nothing else: no FMA, BMI or LZCNT (decided by the user on 2026-12-26).
 
 ```sss
-wenn Prozessor/Kann(/V3) { MischeZeileBreit(ziel; quelle). } sonst { MischeZeile(ziel; quelle). }
+wenn Prozessor/Kann(/Avx2) { MischeZeileBreit(ziel; quelle). } sonst { MischeZeile(ziel; quelle). }
 ```
 
-- A marked routine is never inlined into an unmarked one; the other way round is fine and is how small helpers get AVX2. In `Debug` and `Sicher` a marked routine checks the processor on entry.
-- 32-byte bundles are always passed and returned as two halves, so marked and unmarked routines can call each other. `vzeroupper` stands before every call and return of a marked routine.
-- `YMM` values never survive a call in a register: Win64 preserves only the lower half.
+- A marked routine is never inlined into an unmarked one; the other way round is fine and is how small helpers get AVX2. In `Debug` and `Sicher` a marked routine checks the processor on entry, with SSE instructions only. In `#!` the answer is always `unwahr`, since the program may run on another processor.
+- 32-byte bundles are always passed and returned as two halves, so marked and unmarked routines can call each other. A routine has at most 16 results, and a 32-byte bundle counts as two. `vzeroupper` stands before every call and return of a marked routine.
+- `YMM` values never survive a call in a register: Win64 preserves only the lower half. Calls in blocks that end in a panic do not count, because nothing comes back from there; otherwise every bounds check in a loop would push all wide values to the stack.
 
 ### 6.4 Shaders
 
@@ -265,9 +266,25 @@ Whole pictures with `Zeichner2D`: rectangles 27.2 → 9.1 ms, sprites 8.5 → 7.
 - **Cost:** `std/text.sss`, `std/mathe.sss` and the picture modules now import `std/bündel.sss`. A native program that imports one of them needs SSE4.2, even if it never calls a routine with bundles, because the routines are part of the program all the same.
 - **Found on the way:** a routine that returns a bundle and ends with `weiche` got an integer zero as its unreachable result, and the JIT then refused the whole routine.
 
+### 7.4 Result of stage 4
+
+**The loops of 1.1, natively, time for one pass (2026-12-26, best of 15):**
+
+| Loop | `schnell`, 16 bytes | `schnell`, 32 bytes | `sicher`, 16 bytes | `sicher`, 32 bytes |
+|---|---|---|---|---|
+| Blend RGBA8, 16 KiB | 1.65 µs | 1.31 µs | 2.4 µs | 1.50 µs |
+| Dot product `D32`, 4096 numbers | 0.67 µs | 0.34 µs | 1.10 µs | 0.57 µs |
+| Find a byte, 16 KiB | 0.54 µs | 0.27 µs | 0.67 µs | 0.34 µs |
+
+The dot product and the search run about twice as fast, blending 1.3 times with `schnell` and 1.6 times with `sicher`: `ErweitereUnten` and `Verenge` move lanes across the whole bundle and need extra instructions with AVX2.
+
+- **Same results:** `t/stdlib/bündel_breit.sss` compares every operation with two bundles of 16 bytes or with single numbers. Random programs agreed in the VM (O0, O2, with and without JIT) and natively on Windows and Linux.
+- **The VM stays with 16 bytes.** Its registers have 16 bytes, so its JIT computes both halves with SSE.
+- **Checks in loops:** the call that reports an error counted as a call inside the loop, so every wide value went to the stack and the dot product in `sicher` was slower with 32 bytes (1.46 µs) than with 16. With the rule on panics in section 6.3 it takes 0.57 µs. Loops with single numbers did not change: their values already fit into the registers that survive a call.
+- **Cost:** the Ersteller needs about 1 ms more of 1060 ms for `t/stdlib/wieland_raster.sss`; the total time shows no clear difference.
+
 ---
 
 ## 8. Open questions
 
-- Names of the marker and the run-time question in stage 4.
 - Whether bundles by value in `fremd` signatures (`__m128`) are ever needed.
