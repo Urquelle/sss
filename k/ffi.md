@@ -307,12 +307,12 @@ C/qsort(zahlen/daten; zahlen/länge; 4; Vergleiche).
 
 - The call site passes `SPF_IR_OP_RÜCKRUF_ADRESSE` (the routine id) instead of the routine address. The x64 backend creates one entry `sss_rueckruf_<id>` per target routine: it saves the argument registers, calls `sss_rt_callback_betreten` (which returns the saved `umgebung` and ends the program when the thread has no arena), sets `R15`, restores the arguments canonically (narrow integers, `D32` as `double`) and calls the routine. `R15` of the caller comes back on return.
 - If any foreign routine takes a callback, every foreign call saves `R15` first (`SPF_IR_OP_UMGEBUNG_MERKEN` calls `sss_rt_umgebung_merken`, a thread-local store in the runtime). Programs without callbacks pay nothing.
-- The entry passes only register arguments: Win64 four, SysV six integers/pointers and eight floating-point values. More is a diagnostic.
-- Checked on Win64 by running (qsort, bsearch, stored and nullable callbacks, `G8`/`D32`/`D64` arguments, a callback that calls C, a callback from a foreign thread); the SysV entry has not been executed.
+- Arguments that C puts on the stack are passed on there (`sss-66a8`): behind Win64 slot four, behind six integers/pointers and eight floating-point values on SysV. They sit at the bottom of the entry's frame, in the order of the parameters, exactly as SSS routines expect them. A callback has at most 32 parameters (`SPF_FREMD_RÜCKRUF_MAX_PARAMETER`, the VM collects them in a fixed array); an export has no limit.
+- Checked by running, natively and in the VM, on Win64 and SysV (qsort, bsearch, stored and nullable callbacks, nullable arguments and results, 18 mixed arguments, a callback that calls C); the callback from a foreign thread on Win64.
 
 **Implementation notes (VM)**
 
-- `SPF_IR_OP_RÜCKRUF_ADRESSE` creates, at run time, a small stub in executable memory (`spf_fremd_rückruf_einstieg`): it loads `R10` with the target and jumps into one shared entry, which stores the argument registers into a frame, calls into the interpreter and loads `RAX` and `XMM0` from the frame. The stubs live as long as the `SPF_fremd_t` object.
+- `SPF_IR_OP_RÜCKRUF_ADRESSE` creates, at run time, a small stub in executable memory (`spf_fremd_rückruf_einstieg`): it loads `R10` with the target and jumps into one shared entry, which stores the argument registers and the address of the stack arguments into a frame, calls into the interpreter and loads `RAX` and `XMM0` from the frame. The stubs live as long as the `SPF_fremd_t` object.
 - Before each foreign call the thread records where the interpreter may be entered again: behind the register stack and the frame stack of the caller, with the `umgebung` of the caller's frame (a thread-local context). The interpreter has a core with a start state and several arguments (`vm_routine_ausführen_kern`); the old entry is a thin wrapper.
 - A thread without such a context (a foreign thread) and an error inside the callback end the process with the message (`vm_rückruf_beenden`), as natively. This also holds when the VM runs inside another program, such as a test or the language server.
 
@@ -351,7 +351,7 @@ Addiere || (a | G32; b | G32) -> G32 #export »addiere«
 **Signatures**
 
 - The same rules as for callbacks (section 5.5): the arguments come from C, so integers up to 64 bits, `D32`, `D64`, pointers and `Option` of pointers; no variants and no `schablone` by value. The result may also be `Einheit` or a payload-free variant.
-- Only register arguments: Win64 four, SysV six integers/pointers and eight floating-point values.
+- Any number of parameters; what does not fit into registers comes from the stack (section 5.5).
 - Generic routines, methods, several return values and `Text` are errors with their own diagnostic. Strings go as `[*]N8` plus a length.
 
 **Start and threads**

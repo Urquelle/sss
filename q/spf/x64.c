@@ -4144,11 +4144,35 @@ x64_rückruf_symbol(SPF_x64_modul_bau_t* mb, g32 id)
     return bis_text(name);
 }
 
+// So viele Parameter der Routine legt C auf den Stapel
+static g32
+x64_stapel_parameter(const SPF_ir_routine_t* r, SPF_x64_ziel_e ziel)
+{
+    g32 ganz = 0;
+    g32 gleit = 0;
+    for (n64 k = 0; k < bis_sf_anzahl(&r->parameter_typen); ++k)
+    {
+        if (spf_ir_typ_ist_dezimal(bis_sf_wert(&r->parameter_typen, k)))
+        {
+            gleit += 1;
+        }
+        else
+        {
+            ganz += 1;
+        }
+    }
+    if (ziel == SPF_X64_ZIEL_WIN64)
+    {
+        return ganz + gleit > 4 ? ganz + gleit - 4 : 0;
+    }
+    return (ganz > 6 ? ganz - 6 : 0) + (gleit > 8 ? gleit - 8 : 0);
+}
+
 // C-ABI-Einstieg für Callbacks (k/ffi.md 5.5) und Exports (k/ffi.md 5.6) auf die SSS-Routine `id`:
 // C ruft ihn mit den Argumenten der Routine. Er sichert die Argumentregister, holt die umgebung des Fadens
 // aus der Laufzeit (Callback: sss_rt_callback_betreten; Export: sss_rt_export_betreten mit Modulbeschreibung),
 // setzt R15, stellt die Argumente kanonisch wieder her (schmale Ganzzahlen) und ruft die
-// Routine. R15 des Aufrufers bleibt erhalten. Nur Registerargumente.
+// Routine. R15 des Aufrufers bleibt erhalten. Argumente, die C auf den Stapel legt, reicht er dort weiter.
 static void
 x64_c_einstieg_erzeugen(SPF_x64_modul_bau_t* mb, g32 id, BIS_text_t symbol_name, w32 ist_export)
 {
@@ -4169,11 +4193,14 @@ x64_c_einstieg_erzeugen(SPF_x64_modul_bau_t* mb, g32 id, BIS_text_t symbol_name,
 
     // Rahmen: Win64 32 Byte Schattenraum, dann 4 Int- und 4 XMM-Plätze; SysV 6 Int- und 8 XMM-Plätze.
     // Nach push rbp / push r15 steht RSP bei 8 modulo 16, der Rahmen ergänzt auf 16.
-    g32 rahmen = win ? 104 : 120;
-    g32 int_basis = win ? 32 : 0;
-    g32 gleit_basis = win ? 64 : 48;
+    // Dazwischen, hinter dem Schattenraum, liegen die Stapelargumente für die Routine.
     g32 int_max = win ? 4 : 6;
     g32 gleit_max = win ? 4 : 8;
+    g32 stapel_basis = win ? 32 : 0;
+    g32 stapel_bytes = (x64_stapel_parameter(ziel_r, ziel) * 8 + 15) / 16 * 16;
+    g32 rahmen = (win ? 104 : 120) + stapel_bytes;
+    g32 int_basis = stapel_basis + stapel_bytes;
+    g32 gleit_basis = int_basis + 8 * int_max;
     // Dahinter ist noch Platz für 8 Bytes, die eine `Option[*T]` als Ergebnis braucht
     g32 platz = gleit_basis + 8 * gleit_max;
     g32 platz_bytes = spf_x64_auswahl_rückgabe_platz_von(ziel_r);
@@ -4209,10 +4236,34 @@ x64_c_einstieg_erzeugen(SPF_x64_modul_bau_t* mb, g32 id, BIS_text_t symbol_name,
     g32 p_anz = (g32)bis_sf_anzahl(&ziel_r->parameter_typen);
     g32 ganz_n = 0;
     g32 gleit_n = 0;
+    g32 stapel_n = 0;
     for (g32 k = 0; k < p_anz; ++k)
     {
         SPF_ir_typ_e t = bis_sf_wert(&ziel_r->parameter_typen, (n64)k);
-        if (spf_ir_typ_ist_dezimal(t))
+        w32 ist_nische = (n64)k < bis_sf_anzahl(&ziel_r->parameter_nische) &&
+            bis_sf_wert(&ziel_r->parameter_nische, (n64)k);
+        w32 dezimal = spf_ir_typ_ist_dezimal(t);
+        if (win ? k >= int_max : dezimal ? gleit_n >= gleit_max : ganz_n >= int_max)
+        {
+            // Über dem gesicherten RBP und der Rücksprungadresse (Win64: und dem Schattenraum)
+            g32 quelle = 16 + stapel_basis + 8 * stapel_n;
+            if (ist_nische)
+            {
+                spf_x64_lea_rm(kod, SPF_X64_RAX, SPF_X64_RBP, quelle);
+            }
+            else
+            {
+                spf_x64_mov_rm64(kod, SPF_X64_RAX, SPF_X64_RBP, quelle);
+                if (!dezimal)
+                {
+                    x64_ganzzahl_kanonisieren(kod, t, SPF_X64_RAX);
+                }
+            }
+            spf_x64_mov_mr64(kod, SPF_X64_RSP, stapel_basis + 8 * stapel_n, SPF_X64_RAX);
+            stapel_n += 1;
+            continue;
+        }
+        if (dezimal)
         {
             g32 reg = win ? k : gleit_n;
             gleit_n += 1;
@@ -4228,8 +4279,6 @@ x64_c_einstieg_erzeugen(SPF_x64_modul_bau_t* mb, g32 id, BIS_text_t symbol_name,
             if (reg < int_max)
             {
                 SPF_x64_reg_e r = spf_x64_abi_int_arg_reg(ziel, reg);
-                w32 ist_nische = (n64)k < bis_sf_anzahl(&ziel_r->parameter_nische) &&
-                    bis_sf_wert(&ziel_r->parameter_nische, (n64)k);
                 if (ist_nische)
                 {
                     // C übergibt den Zeigerwert direkt; SSS erwartet die Adresse des 8-Byte-Option-Slots
@@ -4283,27 +4332,6 @@ x64_init_schale_erzeugen(SPF_x64_modul_bau_t* mb, g32 init_id)
     spf_x64_add_ri32(kod, SPF_X64_RSP, 40);
     spf_x64_pop(kod, SPF_X64_UMGEBUNG);
     x64_insp_schale_enden(mb, insp);
-}
-
-static w32
-x64_export_register_reichen(const SPF_ir_routine_t* r, SPF_x64_ziel_e ziel)
-{
-    g32 ganz = 0;
-    g32 gleit = 0;
-    n64 p_anz = bis_sf_anzahl(&r->parameter_typen);
-    for (n64 k = 0; k < p_anz; ++k)
-    {
-        SPF_ir_typ_e t = bis_sf_wert(&r->parameter_typen, k);
-        if (spf_ir_typ_ist_dezimal(t))
-        {
-            gleit += 1;
-        }
-        else
-        {
-            ganz += 1;
-        }
-    }
-    return (ziel == SPF_X64_ZIEL_SYSV) ? (ganz <= 6 && gleit <= 8) : (ganz + gleit <= 4);
 }
 
 // `sss_faden_schale(routine, daten, umgebung)`: aus C heraus R15 setzen und die SSS-Routine rufen
@@ -4549,19 +4577,6 @@ spf_x64_übersetzen_ziel(
         SPF_ir_routine_t* r = bis_sf_element(&modul->routinen, ri);
         if (r->ist_export)
         {
-            if (!x64_export_register_reichen(r, ziel))
-            {
-                if (diagnostik != NULL)
-                {
-                    char meldung[256];
-                    snprintf(meldung, sizeof(meldung),
-                        "Export '%.*s' hat zu viele Parameter für die Zielplattform: nur Registerargumente werden unterstützt (Win64 höchstens 4, SysV höchstens 6 Ganzzahlen/Zeiger und 8 Dezimalzahlen).",
-                        (int)r->export_symbol.größe, r->export_symbol.daten != NULL ? r->export_symbol.daten : "");
-                    SPF_fehler_t* f = spf_fehler(speicher, x64_text_kopieren(speicher, meldung), SPF_FEHLER_KENNUNG_FREMD_FEHLER);
-                    spf_diagnostik_melden_fehler(speicher, diagnostik, r->export_spanne, f);
-                }
-                return NULL;
-            }
             export_anzahl += 1;
         }
     }

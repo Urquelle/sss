@@ -5,6 +5,7 @@
 #include "spf/modul.h"
 #include "spf/schlüsselwörter.h"
 #include "spf/selbst_schema.h"
+#include "spf/vm_fremd.h"
 
 #include <string.h>
 
@@ -6169,27 +6170,6 @@ senker_rückruf_argument_senken(SPF_senker_t* s, SYN_knoten_t* arg, SEM_datentyp
     return platz;
 }
 
-// Der Einstieg gibt die Argumente nur in Registern weiter: Win64 vier, SysV sechs Ganzzahlen/Zeiger und acht Fließkommazahlen
-static w32
-senker_rückruf_register_reichen(SPF_senker_t* s, SEM_datentyp_t* routine_dt)
-{
-    g32 ganz = 0;
-    g32 gleit = 0;
-    for (g32 i = 0; i < bis_feld_anzahl(routine_dt->routine.parameter); ++i)
-    {
-        SEM_datentyp_t* pt = *(SEM_datentyp_t**)bis_feld_zgr_element(routine_dt->routine.parameter, i);
-        if (spf_ir_typ_ist_dezimal(spf_ir_typ_von_datentyp(pt)))
-        {
-            gleit += 1;
-        }
-        else
-        {
-            ganz += 1;
-        }
-    }
-    return s->schöpfer->ziel_sysv ? (ganz <= 6 && gleit <= 8) : (ganz + gleit <= 4);
-}
-
 // --- Schablonen als Wert an C (k/ffi.md 5.4) ---
 // Die Hülle zerlegt jede Schablone nach der ABI in Skalare; die externe Routine bekommt nur Skalare.
 // Eine Schablone, die in Registern zurückkommt, landet in einem Puffer: das letzte Aufrufargument.
@@ -6465,11 +6445,10 @@ senker_fremd_anlegen(SPF_senker_t* s, SPF_ir_routine_t* r, SYN_knoten_t* dekl)
             {
                 s->hat_rückrufe = true;
                 SEM_datentyp_t* cb = pdt->art == SPF_DATENTYP_ART_ROUTINE ? pdt : pdt->variante.nische_typ;
-                if (!senker_rückruf_register_reichen(s, cb))
+                if (bis_feld_anzahl(cb->routine.parameter) > SPF_FREMD_RÜCKRUF_MAX_PARAMETER)
                 {
                     spf_diagnostik_melden_fehler_fremd(s->speicher, s->diagnostik, dekl->spanne,
-                        bis_text("Ein Callback hat zu viele Parameter: nur Registerargumente werden weitergegeben "
-                                 "(Win64 vier, SysV sechs Ganzzahlen/Zeiger und acht Fließkommazahlen)."));
+                        bis_text("Ein Callback darf höchstens 32 Parameter haben."));
                 }
             }
         }

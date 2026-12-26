@@ -76,6 +76,12 @@ PrüfeWert || (x | G32) -> Status #export »pruefe_wert«
     ergo Status/Gut.
 }
 
+## Mehr als vier Parameter legt C unter Windows auf den Stapel (Linux: ab der siebten Ganzzahl)
+Mische || (a | G32; b | D64; c | G32; d | D32; e | G64; f | G8; g | D64) -> D64 #export »mische«
+{
+    ergo D64(a) + b + D64(c) + D64(d) + D64(e) + D64(f) + g.
+}
+
 ## Auch direkt in SSS ausführbar (mit `--bib` ist `Ausführen` optional)
 Ausführen || () -> G32
 {
@@ -94,6 +100,10 @@ Ausführen || () -> G32
     annahme(summe == 42).
     annahme(ListeSumme(/Nichts) == 0).
     #ausgabe summe
+
+    gemischt |= Mische(1; 0,5; 2; 0,25; 1000; -3; 0,25).
+    annahme(gemischt == 1001,0).
+    #ausgabe gemischt
 
     annahme(PrüfeWert(5) == Status/Gut).
     annahme(PrüfeWert(-1) == Status/Fehler).

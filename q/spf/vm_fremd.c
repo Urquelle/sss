@@ -182,7 +182,7 @@ fremd_rückruf_eintritt_bauen(SPF_fremd_t* fremd)
     spf_x64_kod_marken_zurücksetzen(k);
 
     // Win64: 32 Byte Schattenraum, dann der Rahmen; die Summe hält RSP auf 16 ausgerichtet
-    g32 rahmen = 160;
+    g32 rahmen = (32 + (g32)sizeof(SPF_fremd_rückruf_args_t) + 15) / 16 * 16;
     g32 basis = win ? 32 : 0;
     spf_x64_push(k, SPF_X64_RBP);
     spf_x64_mov_rr(k, SPF_X64_RBP, SPF_X64_RSP);
@@ -198,6 +198,10 @@ fremd_rückruf_eintritt_bauen(SPF_fremd_t* fremd)
     {
         spf_x64_movsd_mx(k, SPF_X64_RSP, basis + R_OFFSET(gleit) + 8 * i, (SPF_x64_xmm_e)i);
     }
+
+    // Über dem gesicherten RBP und der Rücksprungadresse, bei Win64 auch über dem Schattenraum des Aufrufers
+    spf_x64_lea_rm(k, SPF_X64_RAX, SPF_X64_RBP, win ? 48 : 16);
+    spf_x64_mov_mr64(k, SPF_X64_RSP, basis + R_OFFSET(stapel), SPF_X64_RAX);
 
     // innen(ziel = R10, args = RSP + basis)
     spf_x64_mov_rr(k, win ? SPF_X64_RCX : SPF_X64_RDI, SPF_X64_R10);

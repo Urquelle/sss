@@ -448,6 +448,8 @@ vm_sitzung_code_übernehmen(
     if (!r->ist_fremd && vm_sitzung_code_gleich(s, stück, i, ziel, ab))
     {
         ziel->ir = r->ir;
+        ziel->parameter_nischen = r->parameter_nischen;
+        ziel->rückgabe_ist_nische = r->rückgabe_ist_nische;
         return;
     }
 

@@ -18,6 +18,7 @@ Das Format orientiert sich an [Keep a Changelog](https://keepachangelog.com/de/1
   - **Geänderte Dateien** erkennt die REPL weiterhin bei der nächsten Eingabe, auch mittelbar importierte und eingebettete.
   - **Mehr Speicher:** mit `std/wieland.sss` 1,8 statt 1,1 GB, mit `std/json.sss` 119 statt 76 MB.
   - **Wie bisher** läuft es, wenn ein `#import` Argumente hat oder in einem `#wenn` steht.
+- **Callbacks und Exporte mit mehr Parametern (`sss-66a8`):** C kann SSS-Routinen mit bis zu 32 Parametern zurückrufen, bei `#export` gibt es keine Grenze. Bisher waren es unter Windows vier, unter Linux sechs Ganzzahlen und acht Kommazahlen.
 
 ### Geändert
 - **Mehr Platz für lokale Variablen in der VM (`sss-htn`):** Der Hauptfaden hat 16 MiB wie in nativen Programmen, bisher 1 MiB. Das gilt auch in der REPL; ein `#!` behält 1 MiB. Beispiel `d/beispiel_grosse_felder.sss`.
@@ -34,6 +35,7 @@ Das Format orientiert sich an [Keep a Changelog](https://keepachangelog.com/de/1
 - **`#!` ohne Ergebnis läuft nur beim Erstellen (`sss-no09`):** `#! Prüfe().` lief danach auch im Programm, bei jedem Durchlauf. Beispiel `d/beispiel_erstellungszeit_ohne_ergebnis.sss`.
   - **Auch in Modulen und generischen Routinen:** in jeder Ausprägung einmal. Eine Vorlage, die niemand benutzt, führt kein `#!` mehr aus.
   - **Achtung:** Was ein solches `#!` an globalen Variablen ändert, sieht das Programm nicht mehr.
+- **`Option[*T]` in Callbacks (`sss-66a8`):** In der VM kam ein solcher Parameter falsch an und das Programm brach ab, nativ ging es.
 - **Aufruf ohne Ergebnis als Argument (`sss-ae9p`):** `A(N())` endete mit »IR-Verifier: Ungültige Argument-Wert-ID«, wenn `N` nichts zurückgibt, und über einen Routinenwert stürzte der Ersteller ab. Beides geht jetzt, auch generisch mit `T = Einheit`. Beispiel `d/beispiel_einheit_argument.sss`.
 - **Feste `Bool`-Werte bleiben `Bool` (`sss-vf2y`):** `#ausgabe ja` zeigte bei einem Parameter `?ja | Bool` `1` oder `0` statt `wahr` oder `unwahr`.
 - **`Bool` als Typargument (`sss-0udp`):** `Puffer[ring | Bool]` ließ sich nicht mit `Puffer[wahr]` verwenden (E0041), auch nicht mit einer Konstante `JA || wahr.`. Beides geht jetzt, Konstanten auch bei `F(JA)` für `?ja | Bool`. `Puffer[1]` ist jetzt ein Fehler, und Typnamen zeigen `Puffer[wahr]` statt `Puffer[1]`.

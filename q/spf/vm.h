@@ -47,7 +47,9 @@ struct SPF_vm_routine_t
     n8 rückgabe_klassen[2]; // 1 = INTEGER (RAX, RDX), 2 = SSE (XMM0, XMM1)
     BIS_text_t fremd_symbol;
     g32 fremd_bibliothek;
-    SPF_ir_typ_e* parameter_typen; // nur bei C-Routinen
+    SPF_ir_typ_e* parameter_typen;
+    n32 parameter_nischen;    // für Callbacks, ein Bit je Parameter: Option[*T] (SSS: Adresse des Platzes, C: der Zeiger)
+    w32 rückgabe_ist_nische;
     SPF_ir_routine_t* ir;          // für den JIT; NULL: nur interpretieren
 };
 

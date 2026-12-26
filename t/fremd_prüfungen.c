@@ -2022,6 +2022,17 @@ static const char qs_export_sss_bib[] =
     "  }\n"
     "  ergo s + t + u + v + w + x + y + z.\n"
     "}\n"
+    // Mehr Parameter als Argumentregister (sss-66a8)
+    "VieleArgumente || (a | G8; b | D32; p | Option[*G32]; c | N16; d | D64; e | G32; f | G64; g | D32; r | Option[*G32];\n"
+    "  h | G8; i | D64; j | D32; k | D64; l | D64; m | D64; n | D64; o | D64) -> D64 #export »viele_argumente«\n"
+    "{\n"
+    "  annahme(a == -1 ∧ c == 60000 ∧ e == -70000 ∧ f == 1099511627776 ∧ h == -9).\n"
+    "  annahme(b == 1,5 ∧ d == 2,25 ∧ g == 0,5 ∧ i == 4,0 ∧ j == 5,5 ∧ k == 6,0 ∧ l == 7,0 ∧ m == 8,0).\n"
+    "  erg | D64 = n * 100,0 + o.\n"
+    "  weiche p { /Etwas(z) => { erg += *z * 1000. } /Nichts => { } }\n"
+    "  weiche r { /Etwas(z) => { erg += *z * 100000. } /Nichts => { } }\n"
+    "  ergo erg.\n"
+    "}\n"
     "Sprengen || () #export »sprengen«\n"
     "{\n"
     "  annahme(unwahr).\n"
@@ -2051,6 +2062,8 @@ static const char qs_export_c_nutzer[] =
     "extern int32_t c_abs(int32_t x);\n"
     "extern void sprengen(void);\n"
     "extern double viele_kommazahlen(double a, double b, double c, int32_t n);\n"
+    "extern double viele_argumente(int8_t a, float b, int32_t* p, uint16_t c, double d, int32_t e, int64_t f, float g, int32_t* r,\n"
+    "  int8_t h, double i, float j, double k, double l, double m, double n, double o);\n"
     // Win64: XMM6 bis XMM15 müssen einen Aufruf mit allen 16 Byte überstehen
     "#if defined(_WIN32) || defined(WIN32)\n"
     "static int xmm_verfaelscht(void) {\n"
@@ -2112,6 +2125,8 @@ static const char qs_export_c_nutzer[] =
     "  if (c_abs(-77) != 77) return 8;\n"
     "  if (viele_kommazahlen(0.0, 0.0, 0.0, 3) != 28.0) return 12;\n"
     "  if (xmm_verfaelscht()) return 13;\n"
+    "  if (viele_argumente(-1, 1.5f, NULL, 60000, 2.25, -70000, 1ll << 40, 0.5f, &wert, -9, 4.0, 5.5f, 6.0, 7.0, 8.0, 9.0, 10.0)\n"
+    "      != 4100910.0) return 14;\n"
     "  uint32_t haupt_idx = faden_nummer();\n"
     "#if defined(_WIN32) || defined(WIN32)\n"
     "  HANDLE h = (HANDLE)_beginthreadex(NULL, 0, arbeiter, NULL, 0, NULL);\n"
@@ -2208,7 +2223,7 @@ fremd_prüfer_export_nativ_prüfen(SPF_schöpfer_t* schöpfer, Fremd_Prüfer* pr
         SPF_diagnostik_t* diag = spf_diagnostik(&sp);
         SPF_x64_artefakt_t* art = (SPF_x64_artefakt_t*)spf_x64_übersetzen(&sp, modul, diag);
         TEST_ANNAHME(art != NULL && !spf_diagnostik_hat_fehler(*diag), "x64-Übersetzung der Export-Bibliothek");
-        TEST_ANNAHME_GL_G32(12, (g32)art->export_anzahl, "Genau 12 Export-Routinen erwartet");
+        TEST_ANNAHME_GL_G32(13, (g32)art->export_anzahl, "Genau 13 Export-Routinen erwartet");
 
         if (i == 2)
         {
@@ -2340,7 +2355,7 @@ fremd_prüfer_export_nativ_prüfen(SPF_schöpfer_t* schöpfer, Fremd_Prüfer* pr
         bis_bs_datei_löschen(&bs, bis_text("e/qs_cli_ohne_exp.sss"));
     }
 
-    // 4. SysV-Objektdatei und Registerargument-Grenzen (Win64 <= 4; SysV <= 6 Ganz + <= 8 Dezimal)
+    // 4. SysV-Objektdatei
     {
         const char* q_sysv_ok =
             "SysVMax || (a | G32; b | G32; c | G32; d | G32; e | G32; f | G32;\n"
@@ -2350,15 +2365,10 @@ fremd_prüfer_export_nativ_prüfen(SPF_schöpfer_t* schöpfer, Fremd_Prüfer* pr
             bis_text((char*)q_sysv_ok), SPF_SICHERHEIT_DEBUG, SPF_OPT_STUFE_O0);
         TEST_ANNAHME(m_sysv != NULL, "IR für SysV-Max fehlt");
 
-        // Auf Win64: 14 Parameter > 4 -> Diagnose
-        SPF_diagnostik_t* d_win = spf_diagnostik(&sp);
-        TEST_ANNAHME(spf_x64_übersetzen_ziel(&sp, m_sysv, SPF_X64_ZIEL_WIN64, d_win) == NULL && spf_diagnostik_hat_fehler(*d_win),
-            "Win64 muss Export mit >4 Parametern ablehnen");
-
-        // Auf SysV: 6 Int + 8 Float erlaubt -> ELF64 mit Export-Symbol 'sysv_max'
+        // ELF64 mit Export-Symbol 'sysv_max'
         SPF_diagnostik_t* d_sysv = spf_diagnostik(&sp);
         SPF_x64_artefakt_t* art_sysv = (SPF_x64_artefakt_t*)spf_x64_übersetzen_ziel(&sp, m_sysv, SPF_X64_ZIEL_SYSV, d_sysv);
-        TEST_ANNAHME(art_sysv != NULL && !spf_diagnostik_hat_fehler(*d_sysv), "SysV muss 6 Int + 8 Float erlauben");
+        TEST_ANNAHME(art_sysv != NULL && !spf_diagnostik_hat_fehler(*d_sysv), "Export mit 14 Parametern für SysV");
         TEST_ANNAHME(art_sysv->objekt.größe > 64 && art_sysv->objekt.daten[0] == 0x7F && art_sysv->objekt.daten[1] == 'E',
             "SysV-Objekt muss gültiges ELF64 sein");
         // Prüfen, dass 'sysv_max' in der ELF64-Datei steht
@@ -2368,26 +2378,6 @@ fremd_prüfer_export_nativ_prüfen(SPF_schöpfer_t* schöpfer, Fremd_Prüfer* pr
             if (memcmp(art_sysv->objekt.daten + k, "sysv_max", 8) == 0) { gefunden = true; break; }
         }
         TEST_ANNAHME(gefunden, "ELF64-Objekt muss Export-Symbol 'sysv_max' enthalten");
-
-        // SysV: 7 Ganzzahl-Parameter -> Diagnose
-        const char* q_sysv_7int =
-            "ZuVielInt || (a | G32; b | G32; c | G32; d | G32; e | G32; f | G32; g | G32) -> G32 #export »zuviel_int«\n"
-            "{ ergo a + g. }\n";
-        SPF_ir_modul_t* m_7i = qs_fremd_bib_zu_ir(&sp, bs, bis_text("e/qs_sysv_7i.sss"),
-            bis_text((char*)q_sysv_7int), SPF_SICHERHEIT_DEBUG, SPF_OPT_STUFE_O0);
-        SPF_diagnostik_t* d_7i = spf_diagnostik(&sp);
-        TEST_ANNAHME(m_7i != NULL && spf_x64_übersetzen_ziel(&sp, m_7i, SPF_X64_ZIEL_SYSV, d_7i) == NULL && spf_diagnostik_hat_fehler(*d_7i),
-            "SysV muss Export mit 7 Ganzzahl-Parametern ablehnen");
-
-        // SysV: 9 Dezimal-Parameter -> Diagnose
-        const char* q_sysv_9flt =
-            "ZuVielFlt || (x1 | D64; x2 | D64; x3 | D64; x4 | D64; x5 | D64; x6 | D64; x7 | D64; x8 | D64; x9 | D64) -> D64 #export »zuviel_flt«\n"
-            "{ ergo x1 + x9. }\n";
-        SPF_ir_modul_t* m_9f = qs_fremd_bib_zu_ir(&sp, bs, bis_text("e/qs_sysv_9f.sss"),
-            bis_text((char*)q_sysv_9flt), SPF_SICHERHEIT_DEBUG, SPF_OPT_STUFE_O0);
-        SPF_diagnostik_t* d_9f = spf_diagnostik(&sp);
-        TEST_ANNAHME(m_9f != NULL && spf_x64_übersetzen_ziel(&sp, m_9f, SPF_X64_ZIEL_SYSV, d_9f) == NULL && spf_diagnostik_hat_fehler(*d_9f),
-            "SysV muss Export mit 9 Dezimal-Parametern ablehnen");
     }
 
     // 5. VM: ein Programm mit #export läuft in der VM wie gewohnt

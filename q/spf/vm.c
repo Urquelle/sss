@@ -983,6 +983,12 @@ vm_routine_übersetzen(BIS_speicher_t* speicher, SPF_vm_programm_t* prog, SPF_ir
     }
     vm_r->fremd_symbol = ir_r->fremd_symbol;
     vm_r->fremd_bibliothek = ir_r->fremd_bibliothek;
+    vm_r->rückgabe_ist_nische = ir_r->rückgabe_ist_nische;
+    vm_r->parameter_nischen = 0;
+    for (n64 k = 0; k < bis_sf_anzahl(&ir_r->parameter_nische) && k < SPF_FREMD_RÜCKRUF_MAX_PARAMETER; ++k)
+    {
+        vm_r->parameter_nischen |= bis_sf_wert(&ir_r->parameter_nische, k) ? 1U << k : 0;
+    }
     vm_r->parameter_typen = NULL;
     if (vm_r->parameter_anzahl > 0)
     {
@@ -1491,11 +1497,15 @@ vm_rückruf_innen(void* prog_v, g32 routine_id, SPF_fremd_rückruf_args_t* a)
     SPF_vm_programm_t* prog = prog_v;
     SPF_vm_routine_t* r = bis_sf_element(&prog->routinen, (n64)routine_id);
     w32 win = spf_x64_ziel_host() == SPF_X64_ZIEL_WIN64;
-    g32 anzahl = r->parameter_anzahl < 16 ? r->parameter_anzahl : 16;
-    SPF_vm_wert_t werte[16];
+    // Mehr Parameter lehnt der Senker ab
+    g32 anzahl = r->parameter_anzahl < SPF_FREMD_RÜCKRUF_MAX_PARAMETER ? r->parameter_anzahl : SPF_FREMD_RÜCKRUF_MAX_PARAMETER;
+    SPF_vm_wert_t werte[SPF_FREMD_RÜCKRUF_MAX_PARAMETER];
     memset(werte, 0, sizeof(werte));
+    g32 ganz_max = win ? 4 : 6;
+    g32 gleit_max = win ? 4 : 8;
     g32 ganz_n = 0;
     g32 gleit_n = 0;
+    g32 stapel_n = 0;
     for (g32 i = 0; i < anzahl; ++i)
     {
         SPF_ir_typ_e typ = r->parameter_typen != NULL ? r->parameter_typen[i] : SPF_IR_TYP_G64;
@@ -1503,7 +1513,7 @@ vm_rückruf_innen(void* prog_v, g32 routine_id, SPF_fremd_rückruf_args_t* a)
         {
             g32 idx = win ? i : gleit_n;
             gleit_n += 1;
-            n64 roh = idx < 8 ? a->gleit[idx] : 0;
+            n64 roh = idx < gleit_max ? a->gleit[idx] : a->stapel[stapel_n++];
             if (typ == SPF_IR_TYP_D32)
             {
                 d32 kurz = 0.0f;
@@ -1519,7 +1529,13 @@ vm_rückruf_innen(void* prog_v, g32 routine_id, SPF_fremd_rückruf_args_t* a)
         {
             g32 idx = win ? i : ganz_n;
             ganz_n += 1;
-            SPF_vm_wert_t roh = { .n = idx < 6 ? a->ganz[idx] : 0 };
+            const n64* platz = idx < ganz_max ? &a->ganz[idx] : &a->stapel[stapel_n++];
+            if ((r->parameter_nischen >> i & 1U) != 0)
+            {
+                werte[i].n = (n64)(uintptr_t)platz;
+                continue;
+            }
+            SPF_vm_wert_t roh = { .n = *platz };
             werte[i] = vm_wert_wandeln(roh, SPF_IR_TYP_N64, typ); // schmale Typen kanonisch
         }
     }
@@ -1553,6 +1569,10 @@ vm_rückruf_innen(void* prog_v, g32 routine_id, SPF_fremd_rückruf_args_t* a)
     else if (r->rückgabe_typ != SPF_IR_TYP_EINHEIT)
     {
         a->erg_ganz = (n64)erg.rückgabe_ganz;
+        if (r->rückgabe_ist_nische && a->erg_ganz != 0)
+        {
+            memcpy(&a->erg_ganz, (const void*)(uintptr_t)a->erg_ganz, sizeof(a->erg_ganz));
+        }
     }
     vm_faden_im_fremden(k->faden, 1); // zurück in C
 }

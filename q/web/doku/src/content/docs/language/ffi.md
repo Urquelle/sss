@@ -97,8 +97,7 @@ C/qsort(zahlen/daten; zahlen/länge; 4; Vergleiche).
   `/Nichts` or `/Etwas(Routine)`.
 - The arguments of the callback come from C: integers up to 64 bits, `D32`, `D64`, pointers and `Option` of
   pointers. Variants and structs by value are not allowed there. The result may also be `Einheit`.
-- Only register arguments are passed on: four on Win64, six integers/pointers and eight floating-point values
-  on System V. More is a diagnostic.
+- A callback has at most 32 parameters.
 - C may keep the pointer and call it later, on the same thread, in a later foreign call. The callback then sees
   the `umgebung` the thread had when it last entered foreign code. The pointer is valid until the program
   (native) or the run (VM) ends.
@@ -200,8 +199,8 @@ e/sss --backend x64 -c -o e/rechner.o --dekl e/rechner.h rechner.sss        # st
   (topologically sorted, opaque forward declarations for `fremd typ`), variant `typedef`s and constants, and
   function prototypes.
 - Signatures follow the callback rules: integers up to 64 bits, `D32`, `D64`, pointers and `Option` of pointers;
-  the result may also be `Einheit` or a payload-free variant with a fixed tag type. Only register arguments are
-  allowed (four on Win64; six integers/pointers and eight floating-point values on System V).
+  the result may also be `Einheit` or a payload-free variant with a fixed tag type. The number of
+  parameters is not limited.
 - Global initializers (`__init`) run once at the first export call in the process, guarded by a lock. Each C
   thread gets its own runtime lazily (arena and a copy of the base `umgebung`) and frees it automatically when
   the thread exits (`DLL_THREAD_DETACH`/FLS on Windows, `pthread_key` destructor on Linux).

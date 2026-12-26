@@ -62,13 +62,16 @@ w32 spf_fremd_aufrufen(
 
 // Callbacks (k/ffi.md 5.5): C ruft einen Einstieg, der die Argumentregister in `args` legt, `fn` ruft und
 // `erg_ganz` nach RAX, `erg_gleit` nach XMM0 lädt. `ganz`/`gleit` enthalten die Register in ABI-Reihenfolge
-// (Win64: Platz k belegt `ganz[k]` und `gleit[k]`; SysV: je Klasse gezählt).
+// (Win64: Platz k belegt `ganz[k]` und `gleit[k]`; SysV: je Klasse gezählt). Was nicht in Register passt, steht in
+// der Reihenfolge der Parameter ab `stapel`.
+#define SPF_FREMD_RÜCKRUF_MAX_PARAMETER 32
 typedef struct SPF_fremd_rückruf_args_t
 {
     n64 ganz[6];
     n64 gleit[8];
     n64 erg_ganz;
     n64 erg_gleit;
+    const n64* stapel;
 } SPF_fremd_rückruf_args_t;
 
 typedef void (*SPF_fremd_rückruf_fn)(void* prog, g32 routine_id, SPF_fremd_rückruf_args_t* args);
