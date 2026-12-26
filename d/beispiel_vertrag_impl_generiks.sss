@@ -108,6 +108,12 @@ impl[T] Option[T]
 }
 
 ## Generische Schablone mit Const-Generic
+Stimme[laut | Bool = wahr] || schablone { zähler | G32. }
+impl[laut | Bool] Stimme[laut]
+{
+    Ruf || (*ego) -> Text { #wenn laut { ergo »HALLO«. } sonst { ergo »hallo«. } }
+}
+
 Feld[T; N | N64] || schablone
 {
     daten | [N]T.
@@ -173,6 +179,12 @@ Ausführen || (parameter | []Text) -> G32
     f | Feld[G32; 3] = { /daten = { 7; 8; 9 } }.
     #ausgabe f/Größe()
     #ausgabe f/daten[2]
+
+    ## Bool als Typargument: jede Ausprägung kennt ihren Wert schon beim Erstellen
+    laut | Stimme = {}.
+    leise | Stimme[unwahr] = {}.
+    #ausgabe laut/Ruf()
+    #ausgabe leise/Ruf()
 
     ergo 0.
 }

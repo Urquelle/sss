@@ -184,6 +184,11 @@ polymorphie_prüfer_fehler_prüfen(SPF_schöpfer_t* schöpfer, Polymorphie_Prüf
         { "Box[T] || schablone { i | T. }\nF || (b | *?B | Box) { }\nG || () { x | G32 = 1. F(&x). }", "keine Ausprägung" },
         { QS_A "F || (a | *?T | A) { }\nG || () { x | G32 = 1. F(&x). }", "Vertragsschranke" },
         { "F || (a | ?T) { a/Zeige(). }", "keine Vertragsschranke" },
+        // Bool und Ganzzahl in der Liste eines Typs (sss-0udp)
+        { "K[ja | Bool] || schablone { x | G32. }\nG || (k | K[1]) { }", "nicht kompatibel" },
+        { "K[n | G32] || schablone { x | G32. }\nG || (k | K[wahr]) { }", "nicht kompatibel" },
+        { "JA || wahr.\nK[n | G32] || schablone { x | G32. }\nG || (k | K[JA]) { }", "nicht kompatibel" },
+        { "DREI || 3.\nK[ja | Bool] || schablone { x | G32. }\nG || (k | K[DREI]) { }", "nicht kompatibel" },
     };
     for (size_t i = 0; i < sizeof(fälle) / sizeof(fälle[0]); ++i)
     {

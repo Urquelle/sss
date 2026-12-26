@@ -11,6 +11,7 @@ Das Format orientiert sich an [Keep a Changelog](https://keepachangelog.com/de/1
 
 ### Behoben
 - **Feste `Bool`-Werte bleiben `Bool` (`sss-vf2y`):** `#ausgabe ja` zeigte bei einem Parameter `?ja | Bool` `1` oder `0` statt `wahr` oder `unwahr`.
+- **`Bool` als Typargument (`sss-0udp`):** `Puffer[ring | Bool]` ließ sich nicht mit `Puffer[wahr]` verwenden (E0041), auch nicht mit einer Konstante `JA || wahr.`. Beides geht jetzt, Konstanten auch bei `F(JA)` für `?ja | Bool`. `Puffer[1]` ist jetzt ein Fehler, und Typnamen zeigen `Puffer[wahr]` statt `Puffer[1]`.
 - **Inspektor zeigt Kommazahlen wie `#ausgabe` (`sss-sona`):** `10,0` erschien als `1e+01`, `1200,0` als `1,2e+03`.
 
 ## [0.64.0] - 2026-12-26

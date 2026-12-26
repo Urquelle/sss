@@ -278,12 +278,58 @@ sem_ausprägung_name_eindeutig(
 // Längere Ausprägungsnamen werden gekürzt: `P[X; X]` verdoppelt sich je Ebene
 #define SEM_MAX_AUSPRÄGUNGSNAME 400
 
+// Ein Bool, das beim Erstellen feststeht: `wahr`, `unwahr`, eine Konstante `JA || wahr.` oder ein fester Parameter
+static w32
+sem_fester_bool(SEM_t* semantik, const SYN_knoten_t* knoten, g64* wert)
+{
+    while (knoten != NULL && knoten->art == AST_KNOTEN_AUSDRUCK_KLAMMER)
+    {
+        knoten = knoten->ausdruck->klammer.ausdruck;
+    }
+    if (knoten == NULL)
+    {
+        return false;
+    }
+    if (knoten->wert != NULL && knoten->wert->art == BIS_WERT_ART_WAHRHEITSWERT)
+    {
+        *wert = knoten->wert->wert_w32 != 0;
+        return true;
+    }
+    const SEM_symbol_t* symbol = knoten->symbol;
+    if (symbol == NULL)
+    {
+        return false;
+    }
+    if (symbol == semantik->typen.symbol_wahr || symbol == semantik->typen.symbol_unwahr)
+    {
+        *wert = symbol == semantik->typen.symbol_wahr;
+        return true;
+    }
+    if (symbol->hat_konst_wert && Datentyp_Gültig(symbol->datentyp) &&
+        symbol->datentyp->art == SPF_DATENTYP_ART_BOOL)
+    {
+        *wert = symbol->konst_ganz_wert != 0;
+        return true;
+    }
+    return symbol->konst_ausdruck != NULL && symbol->konst_ausdruck != knoten &&
+        sem_fester_bool(semantik, symbol->konst_ausdruck, wert);
+}
+
+// `ja | Bool` in der Liste eines Typs, `?ja | Bool` in einer Routine
+static w32
+sem_generik_ist_bool(const SYN_generik_param_t* gp)
+{
+    return gp->ist_konst && gp->konst_typ != NULL && gp->konst_typ->art == AST_KNOTEN_SPEZIFIZIERUNG_BEZEICHNER &&
+        bis_text_ist_gleich(gp->konst_typ->spezifizierung->bezeichner.name, bis_text("Bool"));
+}
+
 // `Vorlage[Arg; …]`. Ein langer Name endet in einer Prüfsumme über den ganzen, denn er ist auch der
 // Schlüssel im Zwischenspeicher der Ausprägungen
 static BIS_text_t
 sem_monomorph_name_bilden(
     BIS_speicher_t* speicher,
     BIS_text_t basis_name,
+    BIS_Feld(SYN_generik_param_t*) gparams,
     SEM_datentyp_t** typ_args,
     g64* konst_args,
     w32* ist_konst_mask,
@@ -294,7 +340,12 @@ sem_monomorph_name_bilden(
     {
         char zahl[32];
         BIS_text_t teil;
-        if (ist_konst_mask != NULL && ist_konst_mask[i])
+        if (ist_konst_mask != NULL && ist_konst_mask[i] && i < bis_feld_anzahl(gparams) &&
+            sem_generik_ist_bool(bis_feld_zgr_element(gparams, i)))
+        {
+            teil = bis_text(konst_args[i] != 0 ? SCHLÜSSELWORT_WAHR : SCHLÜSSELWORT_UNWAHR);
+        }
+        else if (ist_konst_mask != NULL && ist_konst_mask[i])
         {
             snprintf(zahl, sizeof(zahl), "%lld", (long long)konst_args[i]);
             teil = bis_text(zahl);
@@ -2537,7 +2588,7 @@ sem_generik_typ_ausprägen(
     }
 
     BIS_text_t mname = sem_ausprägung_name_eindeutig(speicher, semantik, "name:",
-        sem_monomorph_name_bilden(speicher, vorlage_sym->name, typ_args, konst_args, ist_konst, gp_anz),
+        sem_monomorph_name_bilden(speicher, vorlage_sym->name, gparams, typ_args, konst_args, ist_konst, gp_anz),
         cache_schlüssel);
 
     g32 tiefe = sem_argumente_schachtelung(vorlage_sym->datentyp, typ_args, ist_konst, gp_anz);
@@ -2724,10 +2775,20 @@ sem_generik_typ_instanziieren(
         if (gp->ist_konst)
         {
             g64 kw = 0;
+            w32 ist_bool = sem_generik_ist_bool(gp);
+            SEM_datentyp_t* kdt = ist_bool
+                ? sem_spezifizierung_analysieren(speicher, semantik, gp->konst_typ)
+                : semantik->typen.n64;
             if (arg_k->kategorie == AST_KNOTEN_KATEGORIE_AUSDRUCK)
             {
-                sem_ausdruck_analysieren(speicher, semantik, arg_k, semantik->typen.n64);
-                if (!sem_konstante_ganzzahl_auswerten(arg_k, &kw))
+                sem_ausdruck_analysieren(speicher, semantik, arg_k, kdt);
+                if (Datentyp_Gültig(arg_k->datentyp) &&
+                    (arg_k->datentyp->art == SPF_DATENTYP_ART_BOOL) != ist_bool)
+                {
+                    spf_diagnostik_melden_fehler_datentypen_inkompatibel(
+                        speicher, semantik->diagnostik, arg_k->spanne, kdt, arg_k->datentyp);
+                }
+                else if (!(ist_bool ? sem_fester_bool(semantik, arg_k, &kw) : sem_konstante_ganzzahl_auswerten(arg_k, &kw)))
                 {
                     spf_diagnostik_melden_fehler_generik(
                         speicher, semantik->diagnostik, arg_k->spanne,
@@ -2757,9 +2818,24 @@ sem_generik_typ_instanziieren(
                     }
                 }
                 sem_verweis(semantik, arg_k->spanne, ksym);
-                if (ksym != NULL && ksym->hat_konst_wert)
+                w32 steht_fest = ksym != NULL && ksym->hat_konst_wert;
+                if (steht_fest)
                 {
                     kw = ksym->konst_ganz_wert;
+                }
+                else if (ksym != NULL && ksym->konst_ausdruck != NULL) // `JA || wahr.`
+                {
+                    steht_fest = sem_fester_bool(semantik, ksym->konst_ausdruck, &kw);
+                }
+                if (steht_fest && Datentyp_Gültig(ksym->datentyp) &&
+                    (ksym->datentyp->art == SPF_DATENTYP_ART_BOOL) != ist_bool)
+                {
+                    spf_diagnostik_melden_fehler_datentypen_inkompatibel(
+                        speicher, semantik->diagnostik, arg_k->spanne, kdt, ksym->datentyp);
+                }
+                else if (steht_fest)
+                {
+                    // Der Wert steht in `kw`
                 }
                 else
                 {
@@ -2889,7 +2965,7 @@ sem_generik_routine_instanziieren(
     }
 
     BIS_text_t schlüssel = sem_ausprägung_name_eindeutig(speicher, semantik, "routine:",
-        sem_monomorph_name_bilden(speicher, vorlage_sym->name, typ_args, konst_args, ist_konst_mask, gp_anz),
+        sem_monomorph_name_bilden(speicher, vorlage_sym->name, gparams, typ_args, konst_args, ist_konst_mask, gp_anz),
         cache_schlüssel);
 
     // Der Rumpf sieht die Namen der Datei, die die Vorlage deklariert, nicht die des Aufrufers
@@ -3512,13 +3588,7 @@ sem_generik_wert_argument(
             speicher, semantik->diagnostik, argument->spanne, typ, argument->datentyp);
         return false;
     }
-    if (argument->symbol != NULL &&
-        (argument->symbol == semantik->typen.symbol_wahr || argument->symbol == semantik->typen.symbol_unwahr))
-    {
-        *wert = argument->symbol == semantik->typen.symbol_wahr;
-        return true;
-    }
-    if (!sem_konstante_ganzzahl_auswerten(argument, wert))
+    if (!sem_fester_bool(semantik, argument, wert) && !sem_konstante_ganzzahl_auswerten(argument, wert))
     {
         spf_diagnostik_melden_fehler_generik(
             speicher, semantik->diagnostik, argument->spanne,

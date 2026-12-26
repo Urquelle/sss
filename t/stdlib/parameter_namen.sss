@@ -1,7 +1,8 @@
-## Prüfprogramm (t/stdlib_prüfungen.c): mehrere Namen je Parameter (sss-u2x1) und feste Bool-Werte (sss-vf2y)
+## Prüfprogramm (t/stdlib_prüfungen.c): mehrere Namen je Parameter (sss-u2x1) und feste Bool-Werte (sss-vf2y, sss-0udp)
 
 #import "std/kern.sss".
 #import "std/prüf.sss".
+Selbst || #import "std/selbst.sss".
 
 Punkt || schablone { x, y | G32. }
 
@@ -32,6 +33,18 @@ impl Rechner für Punkt
 }
 
 Ruf || (f | (x, y | G32) -> G32; g | (G32; y, z | G32) -> G32) -> G32 { ergo f(1; 2) * 1000 + g(4; 5; 6). }
+
+## Bool in der Liste eines Typs
+Puffer[ring | Bool = wahr; plätze | G32 = 2] || schablone { daten | [plätze]G32. }
+impl[ring | Bool; plätze | G32] Puffer[ring; plätze]
+{
+    IstRing || (*ego) -> Bool { ergo ring. }
+}
+impl Puffer[unwahr; 2] { NurFest || (*ego) -> G32 { ergo 5. } }
+IstRing || (puffer | *Puffer[?ring; ?plätze]) -> Bool { #wenn ring { ergo wahr. } sonst { ergo unwahr. } }
+JA || wahr.
+NEIN || ¬JA.
+Weiter || (?ring | Bool) -> Bool { puffer | Puffer[ring] = {}. ergo puffer/IstRing(). }
 
 Schalter || (?ja | Bool) -> Bool
 {
@@ -77,6 +90,17 @@ Ausführen || () -> G32
 
     PrüfeWahr(Schalter(wahr)).
     PrüfeWahr(¬Schalter(unwahr)).
+    PrüfeWahr(Schalter(JA) ∧ ¬Schalter(NEIN)).
+
+    ring | Puffer = {}.
+    fest | Puffer[unwahr] = {}.
+    benannt | Puffer[NEIN; 3] = {}.
+    gleich | Puffer[JA] = ring.
+    PrüfeWahr(ring/IstRing() ∧ gleich/IstRing() ∧ ¬fest/IstRing() ∧ ¬benannt/IstRing()).
+    PrüfeWahr(IstRing(&ring) ∧ ¬IstRing(&fest)).
+    PrüfeWahr(Weiter(wahr) ∧ ¬Weiter(unwahr)).
+    PrüfeWahr(fest/NurFest() == 5).
+    PrüfeWahr(Selbst/Info(Puffer[NEIN])/name == »Puffer[unwahr;2]«).
     #ausgabe 1618
     ergo 0.
 }

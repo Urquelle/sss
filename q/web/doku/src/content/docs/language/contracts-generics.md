@@ -242,6 +242,12 @@ Matrix[T; N | N64] || schablone
     daten | [N]T.
 }
 
+## constants are integers or Bool and may have a default: Puffer, Puffer[unwahr]
+Puffer[ring | Bool = wahr] || schablone
+{
+    daten | [4]G32.
+}
+
 ## a routine is generic when its signature marks a place with `?`
 Tausche || (a | *?T; b | *T)
 {
