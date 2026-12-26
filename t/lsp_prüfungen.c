@@ -1173,6 +1173,34 @@ lsp_prüfer_umbenennen_prüfen(SPF_schöpfer_t* schöpfer, LSP_Prüfer* prüfer)
     UMBENENNEN(geprägt, "Art = G32", 0, "T");
     ERWARTE("T", "umbenennen_praegen.sss:2 ", "umbenennen_praegen.sss:2 ", "umbenennen_praegen.sss:4 ");
 
+    // Der Block von `#anpassen` läuft erst je Aufruf; seine Namen zählen auch ohne einen (sss-8ot)
+    const char* angepasst = "file:///virt/umbenennen_anpassen.sss";
+    qs_lsp_dokument_öffnen(&sp, &server, angepasst, bis_text(
+        "Erlaubt || (n | N64) -> Bool { ergo n < 9. }\n"
+        "Feld || (?Art | typ; ?länge | N64) -> N64\n"
+        "#anpassen { #wenn Art == G8 { Art = G64. }\n"
+        "  wenn ¬Erlaubt(länge) { länge = 9. } }\n"
+        "{ f | [länge]Art = {}. ergo f/länge. }\n"));
+    UMBENENNEN(angepasst, "?Art", 1, "T");
+    ERWARTE("T", "umbenennen_anpassen.sss:2 ", "umbenennen_anpassen.sss:3 ", "umbenennen_anpassen.sss:3 ",
+        "umbenennen_anpassen.sss:5 ");
+    UMBENENNEN(angepasst, "?länge", 1, "n");
+    ERWARTE("n", "umbenennen_anpassen.sss:2 ", "umbenennen_anpassen.sss:4 ", "umbenennen_anpassen.sss:4 ",
+        "umbenennen_anpassen.sss:5 ");
+    UMBENENNEN(angepasst, "Erlaubt ||", 0, "Geht");
+    ERWARTE("Geht", "umbenennen_anpassen.sss:1 ", "umbenennen_anpassen.sss:4 ");
+
+    // Dasselbe mit Aufruf: Die Namen des erzeugten Rahmens kommen nicht dazu
+    const char* gerufen = "file:///virt/umbenennen_anpassen_ruf.sss";
+    qs_lsp_dokument_öffnen(&sp, &server, gerufen, bis_text(
+        "Größer || (x | ?Art) -> Art\n"
+        "#anpassen { #wenn Art == G8 { Art = G64. } }\n"
+        "{ ergo x. }\n"
+        "R || (a | G8) -> G64 { ergo Größer(a). }\n"));
+    UMBENENNEN(gerufen, "?Art", 1, "T");
+    ERWARTE("T", "umbenennen_anpassen_ruf.sss:1 ", "umbenennen_anpassen_ruf.sss:1 ",
+        "umbenennen_anpassen_ruf.sss:2 ", "umbenennen_anpassen_ruf.sss:2 ");
+
     // Syntaxfehler
     const char* kaputt = "file:///virt/umbenennen_kaputt.sss";
     qs_lsp_dokument_öffnen(&sp, &server, kaputt, bis_text("A || () -> G32 {\n    zahl | G32 = (1 .\n    ergo zahl.\n}\n"));

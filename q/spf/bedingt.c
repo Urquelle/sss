@@ -46,6 +46,14 @@ typedef struct BED_benutzt_t
     const SYN_knoten_t* eigentümer; // Deklaration der Dateiebene, in der die Entscheidung fiel, oder NULL
 } BED_benutzt_t;
 
+// Der Lauf eines `#anpassen` (anpassen.c)
+typedef struct BED_anpassung_t
+{
+    SYN_knoten_t* block;
+    BIS_text_t rahmen; // Quelltext der Deklarationen um den Block herum
+    const SPF_teilprogramm_t* teil; // danach: das Teilprogramm
+} BED_anpassung_t;
+
 typedef struct BED_t
 {
     SPF_schöpfer_t* schöpfer;
@@ -55,7 +63,10 @@ typedef struct BED_t
     BIS_SegmentFeld(BED_benutzt_t) benutzt; // Namen, von denen eine Entscheidung abhängt
     w32 nur_eigenständige; // was etwas aus dem Programm braucht, wartet (bed_programmparameter_vorziehen)
     w32 vorlauf;           // bestimmt nur die Werte von `#programmparameter`
+    BED_anpassung_t* anpassung; // NULL bei `#wenn` und Konstanten
 } BED_t;
+
+static void anpassen_deklarationen_einlesen(BED_t* b, BIS_Feld(SYN_knoten_t*)* anweisungen);
 
 SPF_auflösung_t*
 spf_auflösung(BIS_speicher_t* speicher)
@@ -626,6 +637,10 @@ bed_lokale_in_routine(const SPF_syntax_t* datei, const SYN_knoten_t* knoten)
             bis_feld_zgr_element(einfang->ausdruck->kompositum.eigenschaften, i);
         bed_lokal_vermerken(datei, e->name, bed_glied_ab(datei, e->spanne.von.versatz), von, bis);
         bed_lokale_im_knoten(datei, e->ausdruck);
+    }
+    if (a->routine.anpassen != NULL)
+    {
+        bed_lokale_im_knoten(datei, a->routine.anpassen);
     }
     bed_lokale_im_knoten(datei, rumpf);
 }
@@ -1894,7 +1909,7 @@ bed_typfragen_beantworten(BED_t* b, SEM_t* sem, SYN_knoten_t* k, SEM_datentyp_t*
     }
     if (vergleich)
     {
-        w32 gleich = sem_bedingt_typ_gleich(links, rechts);
+        w32 gleich = sem_bedingt_typ_gleich(sem, links, rechts);
         return bed_wahrheitswert(b, k->spanne, op == AST_AUSDRUCK_BINÄR_GLEICH ? gleich : !gleich);
     }
     SEM_bedingt_wert_t vertrag = { .art = SEM_BEDINGT_TYP, .typ = rechts };
@@ -1972,6 +1987,10 @@ bed_teilprogramm_ausführen(
     sch->module = module;
     BIS_kette_eintrag_t* vorher_empfänger = sch->empfänger.stamm;
     sch->empfänger.stamm = NULL;
+    if (b->anpassung != NULL)
+    {
+        anpassen_deklarationen_einlesen(b, &asb->anweisungen);
+    }
 
     SEM_zone_t* global = spf_sem_zone(sp, bis_text("global"), b->semantik->system);
     SEM_t* sem = sem_neu(sp, asb, b->semantik->system, global);
@@ -1980,6 +1999,15 @@ bed_teilprogramm_ausführen(
     sem->typgeber = b->semantik->typgeber;
     sem->haupt = bindungen != NULL ? b->semantik : NULL;
     sem->bedingt_tiefe = b->semantik->bedingt_tiefe + 1;
+    SPF_teilprogramm_t* teil = sp->Anfordern(sp, sizeof(SPF_teilprogramm_t));
+    *teil = (SPF_teilprogramm_t){ .semantik = sem, .module = module, .haupt = b->semantik,
+        .haupt_module = vorher_module, .spanne = ziel->spanne };
+    module->teilprogramm = teil;
+    if (b->anpassung != NULL)
+    {
+        b->anpassung->teil = teil;
+        sem->ergebnis_mit_typen = true;
+    }
     sem_starten(sch, sem, false);
     sem->zone = sem->global;
     if (bindungen != NULL)
@@ -2030,7 +2058,7 @@ bed_teilprogramm_ausführen(
             bis_text(""));
         erg = BED_FEHLER;
     }
-    else if (!fehler && !bed_einfacher_typ(ziel->datentyp))
+    else if (!fehler && b->anpassung == NULL && !bed_einfacher_typ(ziel->datentyp))
     {
         bed_melden(b, ziel->spanne,
             "Zur Übersetzungszeit sind nur einfache Werte möglich (Bool, Zahl, Text, Variante ohne Nutzdaten).%.*s",
@@ -2060,11 +2088,12 @@ bed_teilprogramm_ausführen(
 
         if (übersprungen > 0)
         {
-            bed_melden(b, ziel->spanne,
-                "Bedingungen von #wenn und Konstanten dürfen keinen fremden Code erreichen.%.*s", bis_text(""));
+            bed_melden(b, ziel->spanne, b->anpassung != NULL
+                ? "'#anpassen' darf keinen fremden Code erreichen.%.*s"
+                : "Bedingungen von #wenn und Konstanten dürfen keinen fremden Code erreichen.%.*s", bis_text(""));
             erg = BED_FEHLER;
         }
-        else if (!gelaufen || ziel->wert == NULL)
+        else if (!gelaufen || (b->anpassung != NULL ? !ziel->ist_konstante_bekannt : ziel->wert == NULL))
         {
             fehler = true;
         }
@@ -3005,6 +3034,29 @@ bed_parameter_binden(
     return true;
 }
 
+// Beginnt den Abschluss mit den Namen, die nicht `lokale` der Ausprägung sind
+static void
+bed_abschluss_ohne_lokale(BED_t* b, BED_abschluss_t* a, BED_namen_t* namen, BED_texte_t* lokale)
+{
+    bis_sf_init(&a->namen);
+    bis_sf_init(&a->elemente);
+    bis_sf_init(&a->lokale);
+    for (n64 n = 0; n < bis_sf_anzahl(namen); ++n)
+    {
+        BED_name_t name = bis_sf_wert(namen, n);
+        w32 lokal = false;
+        for (n64 i = 0; i < bis_sf_anzahl(lokale) && !lokal; ++i)
+        {
+            BIS_text_t anderer = bis_sf_wert(lokale, i);
+            lokal = bis_text_ist_gleich(anderer, name.name);
+        }
+        if (!lokal)
+        {
+            bis_sf_hinzufügen(b->speicher, &a->namen, name);
+        }
+    }
+}
+
 static SYN_knoten_t*
 spf_bedingt_abhängig_ausführen(SEM_t* semantik, SYN_knoten_t* ausdruck)
 {
@@ -3047,23 +3099,7 @@ spf_bedingt_abhängig_ausführen(SEM_t* semantik, SYN_knoten_t* ausdruck)
     sem_selbst_verträge_im_baum(sp, semantik, asb, modul);
 
     BED_abschluss_t a = {0};
-    bis_sf_init(&a.namen);
-    bis_sf_init(&a.elemente);
-    bis_sf_init(&a.lokale);
-    for (n64 n = 0; n < bis_sf_anzahl(&namen); ++n)
-    {
-        BED_name_t name = bis_sf_wert(&namen, n);
-        w32 lokal = false;
-        for (n64 i = 0; i < bis_sf_anzahl(&lokale) && !lokal; ++i)
-        {
-            BIS_text_t anderer = bis_sf_wert(&lokale, i);
-            lokal = bis_text_ist_gleich(anderer, name.name);
-        }
-        if (!lokal)
-        {
-            bis_sf_hinzufügen(sp, &a.namen, name);
-        }
-    }
+    bed_abschluss_ohne_lokale(&b, &a, &namen, &lokale);
 
     SPF_auflösung_eintrag_t selbst = { .knoten = ausdruck };
     SYN_knoten_t* ziel = syn_ausdruck_ausführen(sp, ausdruck->spanne, syn_knoten_klonen(sp, ausdruck));

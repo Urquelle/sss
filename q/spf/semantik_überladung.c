@@ -708,6 +708,12 @@ sem_überladung_wählen(
         BIS_text_t name = sem_überladung_text(speicher, kandidaten[i].symbol);
         text = sem_texte_verbinden(speicher, text, bis_text(" "));
         text = sem_texte_verbinden(speicher, text, name);
+        if (kandidaten[i].abgelehnt.größe > 0)
+        {
+            text = sem_texte_verbinden(speicher, text, bis_text(" (lehnt ab: "));
+            text = sem_texte_verbinden(speicher, text, kandidaten[i].abgelehnt);
+            text = sem_texte_verbinden(speicher, text, bis_text(")"));
+        }
         // Zwei Module, die einander nicht sehen, können dasselbe schreiben: Dann hilft nur die Datei weiter
         w32 zweimal = false;
         for (g32 k = 0; k < anzahl && !zweimal; ++k)

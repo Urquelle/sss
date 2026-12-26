@@ -93,6 +93,17 @@ static void sem_selbst_abschluss(BIS_speicher_t* speicher, SEM_t* semantik);
 // In spf/bedingt.c: Teilausdruck mit Aufrufen eines abhängigen `#wenn` ausführen; liefert den Knoten
 // mit Wert und Typ, NULL bei Fehler oder noch offenen Parametern
 static SYN_knoten_t* spf_bedingt_abhängig_ausführen(SEM_t* semantik, SYN_knoten_t* ausdruck);
+// In spf/anpassen.c: führt den Block von `#anpassen` der generischen Routine `vorlage` aus und setzt Typen und Werte neu
+typedef enum SEM_anpassung_e
+{
+    SEM_ANPASSUNG_GILT,      // auch ohne `#anpassen`
+    SEM_ANPASSUNG_ABGELEHNT, // der Grund steht in semantik->anpassung_grund
+    SEM_ANPASSUNG_FEHLER,    // im Block selbst, gemeldet
+} SEM_anpassung_e;
+static SEM_anpassung_e sem_anpassen(
+    SEM_t* semantik, SEM_symbol_t* vorlage, SEM_datentyp_t** typen, g64* konst, w32* ist_konst, g32 anzahl);
+static void anpassen_verweise_melden(SEM_t* semantik, SEM_zone_t* zone, SYN_knoten_t* block);
+static w32 sem_schranke_im_hauptprogramm(SEM_t* semantik, SEM_datentyp_t* typ, SEM_datentyp_t* vertrag);
 static void sem_marken_übernehmen(SEM_datentyp_t* schablone, SYN_knoten_t* eigenschaft);
 static w32 sem_selbst_aufruf_analysieren(
     BIS_speicher_t* speicher, SEM_t* semantik, SYN_knoten_t* knoten, SEM_symbol_t* basis);
@@ -1032,6 +1043,10 @@ sem_init(
     semantik->aktuelle_routine_typ = NULL;
     semantik->lambda_ohne_rückgabe = NULL;
     semantik->prägung_tiefe = 0;
+    semantik->ergebnis_mit_typen = false;
+    semantik->anpassungen = NULL;
+    semantik->anpassung_zu_tief = false;
+    semantik->anpassung_grund = bis_text("");
     semantik->argumente_vorab = 0;
     semantik->aktuelle_vorlage = NULL;
     semantik->beschriftet_aufrufe = false;
@@ -9556,7 +9571,7 @@ sem_ausdruck_analysieren_kern(
                 knoten->datentyp = ausdruck->ausführen.ausdruck->datentyp;
             }
             // Adressen der VM sind im erstellten Programm ungültig
-            const char* grund = Datentyp_Gültig(knoten->datentyp)
+            const char* grund = Datentyp_Gültig(knoten->datentyp) && !semantik->ergebnis_mit_typen
                 ? sem_comptime_adresse_suchen(knoten->datentyp) : NULL;
             if (grund != NULL)
             {

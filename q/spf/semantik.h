@@ -280,6 +280,10 @@ struct SEM_t
     g32 impl_rumpf_tiefe; // ineinander laufende Prüfungen von 'impl'-Rümpfen
     w32 impl_nachholen;   // die vorgemerkten Rümpfe werden gerade abgearbeitet
     // Abhängige `#wenn` (semantik_bedingt.c)
+    w32 ergebnis_mit_typen; // `#!` darf `*Selbst/Symbol` liefern: der Lauf eines `#anpassen` (spf/anpassen.c)
+    BIS_tabelle_t* anpassungen; // je Routine und Argumenten das Ergebnis ihres `#anpassen`; NULL ohne eines
+    BIS_text_t anpassung_grund; // damit hat das zuletzt gefragte `#anpassen` abgelehnt
+    w32 anpassung_zu_tief;      // ein `#anpassen` weiter innen hat die Grenze der Verschachtelung erreicht
     w32 unentschieden;           // eine Bedingung hing an offenen Parametern
     g32 in_definitionsprüfung;   // dort haben auch Wertparameter nur angenommene Werte
     w32 unter_zeiger; // die nächste Spezifizierung ist direktes Ziel eines '*'

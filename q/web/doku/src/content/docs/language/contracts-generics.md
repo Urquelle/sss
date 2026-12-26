@@ -380,6 +380,86 @@ Ausführen || () -> G32
 - `Name || #prägen …` stands at file level only. It can be baked again, and the order in the file does
   not matter.
 
+## Checking and changing type parameters: `#anpassen`
+
+A block between the signature and the body runs while compiling, once per combination of types and
+values. It can replace the `?` parameters or reject the call.
+
+```sss
+Speicher || #import "std/speicher.sss".
+mit Speicher/{TypGröße}.
+
+## small integers are added as G64
+Summe || (werte | ..?T) -> T
+#anpassen
+{
+    #wenn T == G8 ∨ T == G16 ∨ T == G32 { T = G64. }
+    sonst #wenn T != G64 { ergo »only for signed integers«. }
+}
+{
+    #wenn T == G64
+    {
+        erg | T = 0.
+        für w | werte { erg += w. }
+        ergo erg.
+    }
+}
+
+## the next power of two
+Fassung || (?plätze | N64) -> N64
+#anpassen
+{
+    passend | N64 = 1.
+    solange passend < plätze { passend = passend * 2. }
+    plätze = passend.
+}
+{
+    ring | [plätze]G32 = {}.
+    ergo ring/länge.
+}
+
+## too large: the overload with the pointer is left
+Merke || (wer | ?T) -> Text
+#anpassen { wenn TypGröße(T) > 16 { ergo »more than 16 bytes«. } }
+{
+    ergo »copy«.
+}
+Merke || (wer | *?T) -> Text { ergo »pointer«. }
+
+Ausführen || () -> G32
+{
+    a | G16 = 30000.
+    #ausgabe Summe(a; a; a)    ## 90000
+    #ausgabe Fassung(5)        ## 8
+    #ausgabe Merke(a)          ## »copy«
+    ergo 0.
+}
+```
+
+- `T = X.` sets a type parameter, `n = n + 1.` a value. `X` is a type or a `*Symbol` from
+  `std/selbst.sss`, so a helper routine can choose the type: `T = Breiter(T).`
+- `T` and `n` mean the type and value of the call in the whole block, even after an assignment. The last
+  assignment counts.
+- `ergo »reason«.` rejects the call. `ergo.`, an empty text or the end of the block accepts it, so
+  `ergo Prüfe(T).` shares one check between routines.
+- A rejected overload drops out. If no other fits, the error names the reason.
+- The block is ordinary code with loops, variables and calls. `#wenn T == …`, `#wenn T | Vertrag` and
+  `Info(T)` work as in a body. It cannot call foreign routines, and ordinary parameters have no value yet.
+- Signature and bounds apply to the final types. An argument that no longer fits is an error at the call.
+- `#prägen` fixes all `?` parameters of such a routine or none.
+- Methods of a contract cannot have the block, methods in a plain `impl` can.
+
+```sss fehler
+## error: 'Feld' rejects the call: at least one element
+Feld || (?n | G32) -> G32
+#anpassen { wenn n < 1 { ergo »at least one element«. } }
+{
+    ergo n.
+}
+
+Ausführen || () -> G32 { ergo Feld(0). }
+```
+
 ## Instantiation
 
 Every combination of type arguments is compiled on its own. A type or routine that asks for itself

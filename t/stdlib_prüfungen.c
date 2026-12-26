@@ -604,6 +604,14 @@ stdlib_prüfer_prägen_prüfen(SPF_schöpfer_t* schöpfer, Stdlib_Prüfer* prüf
 }
 
 Prüfung_Ergebnis
+stdlib_prüfer_anpassen_prüfen(SPF_schöpfer_t* schöpfer, Stdlib_Prüfer* prüfer)
+{
+    (void)schöpfer;
+    (void)prüfer;
+    return qs_stdlib_programm_prüfen("t/stdlib/anpassen.sss");
+}
+
+Prüfung_Ergebnis
 stdlib_prüfer_closures_prüfen(SPF_schöpfer_t* schöpfer, Stdlib_Prüfer* prüfer)
 {
     (void)schöpfer;
@@ -1964,6 +1972,7 @@ stdlib_prüfer_alle_prüfungen_ausführen(SPF_schöpfer_t* schöpfer, Stdlib_Pr�
     stdlib_prüfer_prüfung_ausführen(schöpfer, prüfer, bis_text("Generische Methoden: Aufruf über eine Schranke bei gleichen Namen"), stdlib_prüfer_schranken_methoden_prüfen, ausgabe);
     stdlib_prüfer_prüfung_ausführen(schöpfer, prüfer, bis_text("Überladung: generische Routinen, mehrere impl, mehrere Module"), stdlib_prüfer_überladung_module_prüfen, ausgabe);
     stdlib_prüfer_prüfung_ausführen(schöpfer, prüfer, bis_text("#prägen: Werte, Typen, Module, Überladung, Ausdrücke"), stdlib_prüfer_prägen_prüfen, ausgabe);
+    stdlib_prüfer_prüfung_ausführen(schöpfer, prüfer, bis_text("#anpassen: Typen, Werte, Überladung, Module, Methoden, #prägen"), stdlib_prüfer_anpassen_prüfen, ausgabe);
     stdlib_prüfer_prüfung_ausführen(schöpfer, prüfer, bis_text("Lambdas: Module, Generik, Überladung, Schleifen, #!"), stdlib_prüfer_lambdas_prüfen, ausgabe);
     stdlib_prüfer_prüfung_ausführen(schöpfer, prüfer, bis_text("Closures: Verträge, Module, Generik, Überladung, Rahmen"), stdlib_prüfer_closures_prüfen, ausgabe);
     stdlib_prüfer_prüfung_ausführen(schöpfer, prüfer, bis_text("Endlose und tief verschachtelte Generik"), stdlib_prüfer_generik_grenzen_prüfen, ausgabe);

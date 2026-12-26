@@ -246,6 +246,8 @@ typedef struct
     BIS_speicher_t* speicher;
     const SPF_backend_ergebnis_t* erg;
     n64 größe;
+    SPF_senker_t* senker; // kennt die Tabellen der Selbstwahrnehmung
+    const void* artefakt; // SPF_vm_programm_t
     SPF_comptime_konstanten_t konstanten;
 } SPF_comptime_leser_t;
 
@@ -337,6 +339,33 @@ comptime_skalar_lesen(SPF_comptime_leser_t* l, SPF_ir_typ_e typ, g64 versatz)
 
     bis_sf_hinzufügen(l->speicher, &l->konstanten, k);
     return true;
+}
+
+// Ein `*Selbst/Symbol` im Ergebnis eines `#anpassen`; andere Zeiger lässt die Semantik nicht zu. In `ganz` steht der
+// beschriebene Typ (SEM_datentyp_t*), 0 bei Routinen und Modulen
+static w32
+comptime_typ_lesen(SPF_comptime_leser_t* l, g64 versatz)
+{
+    if (l->erg->vm_speicher == NULL || versatz < 0 || (n64)versatz + 8 > l->größe)
+    {
+        return false;
+    }
+    n64 adresse;
+    memcpy(&adresse, l->erg->ergebnis_speicher + versatz, sizeof(adresse));
+    const SPF_vm_programm_t* programm = l->artefakt;
+    for (n64 i = 0; i < bis_sf_anzahl(&l->senker->selbst); ++i)
+    {
+        const SPF_senker_selbst_t* e = bis_sf_element(&l->senker->selbst, i);
+        n64 global = bis_sf_wert(&programm->global_versätze, (n64)e->global_id);
+        if (vm_adresse(l->erg->vm_speicher, global) == adresse)
+        {
+            SYN_konstante_t k = {
+                .versatz = versatz, .ir_typ = (g32)SPF_IR_TYP_ZEIGER, .ganz = (g64)(uintptr_t)e->typ };
+            bis_sf_hinzufügen(l->speicher, &l->konstanten, k);
+            return true;
+        }
+    }
+    return false;
 }
 
 static w32
@@ -474,6 +503,10 @@ comptime_wert_lesen(SPF_comptime_leser_t* l, SEM_datentyp_t* dt, g64 versatz)
         SPF_ir_typ_e hälfte = spf_ir_typ_hälfte(spf_ir_typ_von_datentyp(dt));
         return comptime_skalar_lesen(l, hälfte, versatz) && comptime_skalar_lesen(l, hälfte, versatz + 16);
     }
+    if (dt->art == SPF_DATENTYP_ART_ZEIGER)
+    {
+        return comptime_typ_lesen(l, versatz);
+    }
     if (dt->art == SPF_DATENTYP_ART_TEXT)
     {
         SYN_konstante_t k = { .versatz = versatz, .ir_typ = (g32)SPF_IR_TYP_TEXT };
@@ -509,6 +542,7 @@ typedef struct SPF_comptime_lauf_t
 {
     SPF_ir_modul_t* modul;
     SPF_ir_routine_t* routine;
+    SPF_senker_t* senker;
     void* artefakt; // NULL: nicht übersetzbar, die Diagnose steht in `diag`
     SPF_ir_routine_t* mit_werkbank;
     SPF_ir_routine_t* nach_außen;
@@ -531,6 +565,7 @@ comptime_vorbereiten(
     spf_senker_init(speicher, senker, schöpfer, asb, semantik);
     senker->nur_anfangswerte = true;
     senker->diagnostik = diag;
+    erg.senker = senker;
     erg.modul = spf_senker_ausführen(senker);
 
     char name[64];
@@ -712,7 +747,8 @@ spf_comptime_ausführen(
 
         if (zusammengesetzt)
         {
-            SPF_comptime_leser_t leser = { .speicher = speicher, .erg = &erg, .größe = vm_opt.ergebnis_bytes };
+            SPF_comptime_leser_t leser = { .speicher = speicher, .erg = &erg, .größe = vm_opt.ergebnis_bytes,
+                .senker = lauf.senker, .artefakt = lauf.artefakt };
             bis_sf_init(&leser.konstanten);
             if (vm_opt.ergebnis_bytes > 0 && !comptime_wert_lesen(&leser, k->datentyp, 0))
             {

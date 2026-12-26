@@ -50,7 +50,19 @@ struct SPF_modul_speicher_t
     n64 geladen_anzahl;
     g64 lade_zugriffe;
     g64 cache_treffer;
+    struct SPF_teilprogramm_t* teilprogramm; // NULL: die Module des Hauptprogramms
 };
+
+// Eine Bedingung oder ein `#anpassen` läuft als eigenes kleines Programm (bedingt.c). Was es nennt, legt es neu an;
+// hineingereichte Typen gehören dem Programm darum herum
+typedef struct SPF_teilprogramm_t
+{
+    struct SEM_t* semantik;
+    SPF_modul_speicher_t* module;
+    struct SEM_t* haupt;
+    SPF_modul_speicher_t* haupt_module;
+    SPF_spanne_t spanne;
+} SPF_teilprogramm_t;
 
 // Ein `#programmparameter` (k/module-parameters.md, Abschnitt 3). Der Wert gehört zur Datei mit der Deklaration
 // und gilt überall, wo sie vorkommt; darum steht er im Schöpfer und nicht am Modul.

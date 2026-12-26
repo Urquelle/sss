@@ -1,0 +1,27 @@
+## Modul zu anpassen.sss
+
+Selbst || #import "std/selbst.sss".
+
+Intern || schablone { z | G64. }
+Hülle[T] || schablone { inhalt | T. marke | N8. }
+GRENZE || 8.
+
+## Der Block sieht die Namen dieses Moduls und setzt Typen, die der Aufrufer nicht kennt
+Wähle || (?T | typ) -> Text
+#anpassen
+{
+    wenn Selbst/Info(T)/größe > GRENZE { T = Intern. }
+    sonst { T = Hülle[T]. }
+}
+{
+    #wenn T == Intern { ergo »Intern«. }
+    sonst { ergo Selbst/Info(T)/name. }
+}
+
+Nimm || (?T | typ) -> N64
+#anpassen { wenn Selbst/Info(T)/größe > GRENZE { ergo »zu groß«. } }
+{
+    ergo Selbst/Info(T)/größe.
+}
+
+Nimm || (?T | typ; ersatz | N64) -> N64 { ergo ersatz. }

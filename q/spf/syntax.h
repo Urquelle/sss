@@ -47,6 +47,8 @@ struct SPF_syntax_t
     // `?`-Markierungen der Parameterliste, die gerade gelesen wird; sonst NULL (dort ist `?` ein Fehler)
     BIS_feld_t* block_parameter; // `[T]` des `impl` oder `vertrag`, dessen Mitglieder gerade eingelesen werden
     BIS_feld_t* markierungen;
+    BIS_feld_t* anpassbar; // im Block von `#anpassen`: die Generik-Parameter der Routine; sonst NULL
+    w32 in_vertrag;        // Mitglieder eines `vertrag` oder `impl … für …`
 };
 
 SPF_syntax_t* spf_syntax(SPF_schöpfer_t* schöpfer, BIS_text_t quelle, BIS_Feld(SPF_glied_t*) glieder);

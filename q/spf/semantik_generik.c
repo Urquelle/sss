@@ -1926,7 +1926,8 @@ sem_schranke_erfüllt(BIS_speicher_t* speicher, SEM_t* semantik, SEM_datentyp_t*
         }
         imp->wird_gesucht = false;
     }
-    return erg || (!semantik->impls_erfasst && sem_erbe_absehbar(speicher, semantik, typ, vertrag));
+    return erg || (!semantik->impls_erfasst && sem_erbe_absehbar(speicher, semantik, typ, vertrag)) ||
+        sem_schranke_im_hauptprogramm(semantik, typ, vertrag);
 }
 
 static void
@@ -2835,6 +2836,19 @@ sem_generik_routine_instanziieren(
             bis_text("Anzahl der Typargumente stimmt nicht mit der generischen Routine überein."));
         return NULL;
     }
+    switch (sem_anpassen(semantik, vorlage_sym, typ_args, konst_args, ist_konst_mask, gp_anz))
+    {
+        case SEM_ANPASSUNG_GILT: break;
+        case SEM_ANPASSUNG_FEHLER: return NULL;
+        case SEM_ANPASSUNG_ABGELEHNT:
+        {
+            BIS_text_t text = sem_texte_verbinden(speicher, bis_text("'"), vorlage_sym->name);
+            text = sem_texte_verbinden(speicher, text, bis_text("' lehnt den Aufruf ab: "));
+            spf_diagnostik_melden_fehler_generik(speicher, semantik->diagnostik, spanne,
+                sem_texte_verbinden(speicher, text, semantik->anpassung_grund));
+            return NULL;
+        }
+    }
 
     BIS_text_t cache_schlüssel = sem_ausprägung_schlüssel(
         speicher, vorlage_sym, typ_args, konst_args, ist_konst_mask, gp_anz);
@@ -2989,10 +3003,13 @@ sem_generik_routine_instanziieren(
     }
 
     SEM_monomorph_routine_t* eintrag = bis_sf_anfügen(speicher, &semantik->monomorph_routinen);
-    eintrag->verworfen = impl != NULL && (impl->verworfen || sem_enthält_vorläufige_closure(impl->ziel_typ, 0));
+    eintrag->verworfen = impl != NULL && (impl->verworfen || sem_enthält_vorläufige_closure(impl->ziel_typ, 0) ||
+        sem_enthält_generik_param(impl->ziel_typ, 0));
     for (g32 i = 0; i < gp_anz; ++i)
     {
-        eintrag->verworfen = eintrag->verworfen || sem_enthält_vorläufige_closure(typ_args[i], 0);
+        // Mit offenem Typ entsteht sie nur beim Prüfen einer Vorlage; aufgerufen wird sie nie
+        eintrag->verworfen = eintrag->verworfen || sem_enthält_vorläufige_closure(typ_args[i], 0) ||
+            ((ist_konst_mask == NULL || !ist_konst_mask[i]) && sem_enthält_generik_param(typ_args[i], 0));
     }
     eintrag->schlüssel = schlüssel;
     eintrag->cache_schlüssel = cache_schlüssel;
@@ -3655,6 +3672,7 @@ sem_generik_routine_definition_prüfen(
     semantik->beschriftet_aufrufe = true;
     sem_routine_analysieren(speicher, semantik, &r_sym, klon);
     semantik->beschriftet_aufrufe = vorher_beschriftet;
+    anpassen_verweise_melden(semantik, def_zone, dekl->deklaration->routine.ausdruck->ausdruck->routine.anpassen);
     dekl->deklaration->aufrufe_geklärt = true;
     semantik->zone = vorher_zone;
 

@@ -32,6 +32,7 @@ typedef enum SPF_wort_kategorie_e
     X(LOKAL,            "lokal",            SPF_WORT_NUR_DIREKTIVE,  1) /* keep a name inside its module */ \
     X(EINBETTEN,        "einbetten",        SPF_WORT_NUR_DIREKTIVE,  1) /* embed raw file bytes */ \
     X(PRÄGEN,           "prägen",           SPF_WORT_NUR_DIREKTIVE,  1) /* bake arguments into a routine */ \
+    X(ANPASSEN,         "anpassen",         SPF_WORT_NUR_DIREKTIVE,  1) /* check or change the bound ? parameters */ \
     X(AUSGABE,          "ausgabe",          SPF_WORT_NUR_DIREKTIVE,  1) /* print */ \
     X(MIT,              "mit",              SPF_WORT_ANWEISUNG,      0) /* using */ \
     X(MARKE,            "marke",            SPF_WORT_NUR_DIREKTIVE,  1) /* anotation */ \

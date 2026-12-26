@@ -1,0 +1,159 @@
+## Prüfprogramm (t/stdlib_prüfungen.c): `#anpassen` prüft oder ändert die `?`-Parameter (sss-8ot)
+
+#import "std/prüf.sss".
+Selbst || #import "std/selbst.sss".
+M || #import "anpassen_modul.sss".
+
+Punkt || schablone { x | G32. y | G32. }
+Dreier || schablone { x | G64. y | G64. z | G64. }
+Paar[A; B] || schablone { a | A. b | B. }
+Messbar || vertrag { Maß || (*ego) -> G32. }
+impl Messbar für Punkt { Maß || (*ego) -> G32 { ergo ego/x. } }
+
+Größe || (?T | typ) -> N64 { ergo Selbst/Info(T)/größe. }
+Breite || (x | ?T) -> N64 { ergo Größe(T). }
+
+## Kleine Ganzzahlen rechnen in G64
+Summe || (a | ?T; b | T) -> T
+#anpassen { #wenn T == G8 ∨ T == G16 ∨ T == G32 { T = G64. } }
+{
+    ergo a.
+}
+
+## Jede Art Typ auf der rechten Seite
+Ziel || (?T | typ; ?fall | G32) -> Text
+#anpassen
+{
+    wenn fall == 1 { T = Punkt. }
+    sonst wenn fall == 2 { T = *Punkt. }
+    sonst wenn fall == 3 { T = [4]T. }
+    sonst wenn fall == 4 { T = []Punkt. }
+    sonst wenn fall == 5 { T = Paar[Punkt; T]. }
+    sonst wenn fall == 6 { T = Doppelt(T). }
+    sonst wenn fall == 7 { s |= Selbst/Info(D32). T = s. }
+    sonst wenn fall == 8 { T = Punkt. T = T. }
+}
+{
+    #wenn T == Punkt { ergo »Punkt«. }
+    #wenn T == *Punkt { ergo »*Punkt«. }
+    #wenn T == [4]G32 { ergo »[4]G32«. }
+    #wenn T == []Punkt { ergo »[]Punkt«. }
+    #wenn T == Paar[Punkt; G32] { ergo »Paar«. }
+    #wenn T == G64 { ergo »G64«. }
+    #wenn T == D32 { ergo »D32«. }
+    ergo »anders«.
+}
+
+## Eine Hilfsroutine wählt den Typ
+Doppelt || (?T | typ) -> *Selbst/Symbol
+{
+    #wenn T == G32 { ergo Selbst/Info(G64). }
+    ergo Selbst/Info(T).
+}
+
+## Werte: gerechnet mit Schleife und Verzweigung
+Aufrunden || (?n | G32) -> G32
+#anpassen { solange n % 8 != 0 { n = n + 1. } }
+{
+    ergo n.
+}
+
+## `n` meint im ganzen Block den Wert aus dem Aufruf
+Einmal || (?n | G32) -> G32 #anpassen { n = n + 1. n = n + 1. } { ergo n. }
+
+Schalter || (?k | G8; ?ja | Bool; ?groß | N64) -> G32
+#anpassen { k = -5. ja = ¬ja. groß = 18446744073709551615. }
+{
+    wenn ja ∧ groß == 18446744073709551615 { ergo G32(k). }
+    ergo 0.
+}
+
+## Abgelehnt: die nächste Überladung ist dran
+Art || (x | ?T) -> Text
+#anpassen { wenn Selbst/Info(T)/größe > 8 { ergo »zu groß«. } }
+{
+    ergo »klein«.
+}
+Art || (x | *Punkt; y | G32 = 0) -> Text { ergo »Punkt«. }
+Art || (x | Dreier) -> Text { ergo »Dreier«. }
+
+## Dieselben Fragen an T wie in einem Rumpf, auch in einer Hilfsroutine
+Frage || (?T | typ) -> G32
+#anpassen
+{
+    #wenn T | Messbar { T = G8. ergo. }
+    #wenn T == Paar[Punkt; G32] { T = G16. ergo. }
+    wenn IstDreier(T) { T = G32. ergo. }
+    T = G64.
+}
+{
+    ergo G32(Selbst/Info(T)/größe).
+}
+IstDreier || (?T | typ) -> Bool { #wenn T == Dreier { ergo wahr. } ergo unwahr. }
+Hat || (?T | typ) -> Bool { #wenn T | Messbar { ergo wahr. } ergo unwahr. }
+MitHilfe || (?T | typ) -> G32 { #wenn Hat(T) { ergo 1. } sonst #wenn IstDreier(T) { ergo 2. } sonst { ergo 3. } }
+
+## Erst die Ausprägung kennt T
+Weiter || (x | ?T) -> N64 { ergo Größe(T) * 100 + Hoch(T). }
+Hoch || (?T | typ) -> N64 #anpassen { T = [2]T. } { ergo Selbst/Info(T)/größe. }
+
+Kiste[T] || schablone { inhalt | T. }
+impl[T] Kiste[T]
+{
+    Passt || (*ego; x | ?U) -> Text
+    #anpassen { #wenn U == T { ergo »derselbe«. } }
+    {
+        ergo »ein anderer«.
+    }
+    Passt || (*ego; x | T; y | G32 = 0) -> Text { ergo »derselbe«. }
+}
+
+Mal || (x | G32; ?n | G32) -> G32 #anpassen { wenn n > 100 { n = 100. } } { ergo x * n. }
+Hundert || #prägen Mal(n = 500).
+MalZwei || #prägen Mal(x = 2).
+
+Viele || (werte | ..?T) -> N64 #anpassen { #wenn T == G32 { T = G64. } } { ergo Größe(T) * werte/länge. }
+
+Innen || () -> Text
+{
+    Lokal || schablone { a | G64. }
+    l | Lokal = { /a = 1 }.
+    ergo Art(l).
+}
+
+## Ein Aufruf in einer nur mit offenem T geprüften Routine darf nicht in die IR
+Stufe1 || (?T | typ) -> G32 { #wenn T == G32 { ergo 1. } ergo 2. }
+Stufe2 || (x | G32) -> G32 { ergo x. }
+Stufe3 || (?T | typ) -> G32 { k |= Stufe2(Stufe1(T)). ergo k. }
+Stufe4 || (?T | typ) -> G32 { ergo Stufe3(T). }
+
+Ausführen || () -> G32
+{
+    a | G16 = 3.
+    PrüfeWahr(Breite(Summe(a; a)) == 8 ∧ Breite(Summe(1,5; 2)) == 4; »G16 wird G64, D32 bleibt«).
+    PrüfeWahr(Ziel(G32; 0) == »anders« ∧ Ziel(G32; 1) == »Punkt« ∧ Ziel(G32; 2) == »*Punkt«; »Schablone, Zeiger«).
+    PrüfeWahr(Ziel(G32; 3) == »[4]G32« ∧ Ziel(G32; 4) == »[]Punkt« ∧ Ziel(G32; 5) == »Paar«; »Feld, Sicht, Paar«).
+    PrüfeWahr(Ziel(G32; 6) == »G64« ∧ Ziel(G32; 7) == »D32« ∧ Ziel(G32; 8) == »anders«; »Symbol, T bleibt T«).
+    PrüfeWahr(Aufrunden(16) == 16 ∧ Einmal(3) == 4; »Wert«).
+    PrüfeWahr(Schalter(1; unwahr; 0) == -5; »Vorzeichen, Bool, N64«).
+
+    p | Punkt = { /x = 1; /y = 2 }.
+    d | Dreier = { /x = 1; /y = 2; /z = 3 }.
+    PrüfeWahr(Art(p) == »klein« ∧ Art(d) == »Dreier«; »Überladung«).
+    PrüfeWahr(Frage(Punkt) == 1 ∧ Frage(Paar[Punkt; G32]) == 2 ∧ Frage(Dreier) == 4 ∧ Frage(G8) == 8; »Fragen an T«).
+    PrüfeWahr(MitHilfe(Punkt) == 1 ∧ MitHilfe(Dreier) == 2 ∧ MitHilfe(G32) == 3; »#wenn mit Hilfsroutine«).
+    PrüfeWahr(Weiter(1) == 408; »aus einer Ausprägung«).
+
+    k | Kiste[G32] = { /inhalt = 1 }.
+    PrüfeWahr(k/Passt(»a«) == »ein anderer« ∧ k/Passt(1) == »derselbe«; »Methode«).
+    PrüfeWahr(Hundert(2) == 200 ∧ MalZwei(300) == 200 ∧ MalZwei(4) == 8; »#prägen«).
+    PrüfeWahr(Viele(1; 2; 3) == 24; »variadisch«).
+    PrüfeWahr(Innen() == »klein«; »lokaler Typ«).
+    PrüfeWahr(M/Wähle(Dreier) == »Intern« ∧ M/Nimm(Punkt) == 8; »Modul«).
+    PrüfeWahr(M/Wähle(Punkt) == Selbst/Info(M/Hülle[Punkt])/name; »generischer Typ des Moduls«).
+    PrüfeWahr(Stufe4(G32) == 1; »offene Ausprägungen«).
+    PrüfeWahr(#! Aufrunden(24) == 24; »#!«).
+
+    #ausgabe 1618
+    ergo 0.
+}

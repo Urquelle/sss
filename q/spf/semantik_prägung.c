@@ -316,6 +316,26 @@ sem_prägung_aufbauen(BIS_speicher_t* speicher, SEM_t* semantik, SYN_knoten_t* k
         bis_feld_zgr_hinzufügen(speicher, &gebunden, gp);
     }
     g32 gebunden_anz = bis_feld_anzahl(gebunden);
+    if (q->routine.anpassen != NULL && gebunden_anz > 0)
+    {
+        if (bis_feld_anzahl(offen) > 0)
+        {
+            sem_prägung_melden(speicher, semantik, knoten->spanne,
+                "»%.*s« hat ein '#anpassen': '#prägen' legt dann alle '?'-Parameter fest oder keinen.", ziel->name);
+            return false;
+        }
+        SEM_anpassung_e urteil = sem_anpassen(semantik, ziel, geb_t, geb_k, ist_k, gebunden_anz);
+        if (urteil == SEM_ANPASSUNG_ABGELEHNT)
+        {
+            BIS_text_t text = sem_texte_verbinden(speicher, ziel->name, bis_text("« lehnt die Prägung ab: "));
+            sem_prägung_melden(speicher, semantik, knoten->spanne, "»%.*s",
+                sem_texte_verbinden(speicher, text, semantik->anpassung_grund));
+        }
+        if (urteil != SEM_ANPASSUNG_GILT)
+        {
+            return false;
+        }
+    }
     if (gebunden_anz > 0)
     {
         SEM_zone_t* vorher_global = semantik->global;
@@ -369,6 +389,7 @@ sem_prägung_aufbauen(BIS_speicher_t* speicher, SEM_t* semantik, SYN_knoten_t* k
     a->routine.rückgaben = q->routine.rückgaben;
     a->routine.rumpf = q->routine.rumpf;
     a->routine.prozessor = q->routine.prozessor;
+    a->routine.anpassen = bis_feld_anzahl(offen) > 0 ? q->routine.anpassen : NULL;
     a->routine.generik_parameter = offen;
     a->routine.wobei_schranken = klon->deklaration->wobei_schranken;
     a->routine.heimat_zone = heimat;

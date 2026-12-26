@@ -714,6 +714,14 @@ spf_syn_methode_prüfen(BIS_speicher_t* speicher, SPF_syntax_t* syntax, SYN_knot
         spf_syn_generik_fehler(speicher, syntax, mitglied->spanne,
             "'Name || #prägen …' steht nur auf der obersten Ebene, nicht in einem 'impl' oder 'vertrag'.");
     }
+    if (mitglied->art == AST_KNOTEN_DEKLARATION_ROUTINE && mitglied->deklaration->routine.ausdruck != NULL &&
+        syntax->in_vertrag && mitglied->deklaration->routine.ausdruck->ausdruck->routine.anpassen != NULL)
+    {
+        spf_syn_generik_fehler(speicher, syntax,
+            mitglied->deklaration->routine.ausdruck->ausdruck->routine.anpassen->spanne,
+            "Die Methode eines Vertrags kann kein '#anpassen' haben: Ein Aufruf über den Vertrag kennt nur dessen "
+            "Signatur.");
+    }
 }
 
 static BIS_Feld(SYN_wobei_schranke_t*)
@@ -1027,7 +1035,9 @@ spf_syn_impl_anweisung_einlesen(BIS_speicher_t* speicher, SPF_syntax_t* syntax)
 
     BIS_Feld(SYN_knoten_t*) mitglieder = bis_feld_zgr(speicher, sizeof(SYN_knoten_t));
     BIS_feld_t* vorher_block = syntax->block_parameter;
+    w32 vorher_vertrag = syntax->in_vertrag;
     syntax->block_parameter = &gparams;
+    syntax->in_vertrag = vertrag_spez != NULL;
     while (!spf_syn_ist(syntax, SPF_GLIED_GKLAMMER_ZU, 0) && !spf_syn_dateiende(syntax))
     {
         if (!spf_syn_listen_element(speicher, syntax, &mitglieder, SPF_LISTE_IMPL))
@@ -1035,6 +1045,7 @@ spf_syn_impl_anweisung_einlesen(BIS_speicher_t* speicher, SPF_syntax_t* syntax)
             break;
         }
     }
+    syntax->in_vertrag = vorher_vertrag;
     syntax->block_parameter = vorher_block;
 
     SPF_glied_t* zu = spf_syn_erwarte(speicher, syntax, SPF_GLIED_GKLAMMER_ZU);
@@ -1119,6 +1130,8 @@ spf_syntax(SPF_schöpfer_t* schöpfer, BIS_text_t quelle, BIS_Feld(SPF_glied_t*)
     erg->export_sperre = 0;
     erg->geladene = NULL;
     erg->markierungen = NULL;
+    erg->anpassbar = NULL;
+    erg->in_vertrag = false;
     erg->diagnostik.meldungen = bis_feld_zgr(schöpfer->pspeicher, sizeof(SPF_meldung_t));
 
     return erg;
@@ -2209,6 +2222,9 @@ static void spf_syn_parameter_liste_einlesen(
 static SYN_knoten_t* spf_syn_import_argumente_einlesen(
     BIS_speicher_t* speicher, SPF_syntax_t* syntax, BIS_text_t dateiname);
 static SYN_knoten_t* spf_syn_prägen_einlesen(BIS_speicher_t* speicher, SPF_syntax_t* syntax, SPF_glied_t* raute);
+static const SYN_generik_param_t* spf_syn_anpassbar_suchen(const SPF_syntax_t* syntax, const SYN_knoten_t* ziel);
+static SYN_knoten_t* spf_syn_anpassung_einlesen(
+    BIS_speicher_t* speicher, SPF_syntax_t* syntax, const SYN_generik_param_t* gp, SPF_glied_t* op, SYN_knoten_t** links);
 
 // Folgt hinter `||` eine Routine, ein Typ oder eine Direktive? Alles andere ist eine Konstante.
 static w32
@@ -2810,7 +2826,10 @@ spf_syn_anweisung_einlesen_kern(BIS_speicher_t* speicher, SPF_syntax_t* syntax)
         &&  aktuelles_glied->art <= SPF_GLIED_ZUWEISUNG_DOPPELPUNKT)
         {
             SPF_glied_t* op = spf_syn_weiter(syntax, 1);
-            SYN_knoten_t* rechts = spf_syn_ausdruck_einlesen(speicher, syntax);
+            const SYN_generik_param_t* angepasst = spf_syn_anpassbar_suchen(syntax, links);
+            SYN_knoten_t* rechts = angepasst != NULL
+                ? spf_syn_anpassung_einlesen(speicher, syntax, angepasst, op, &links)
+                : spf_syn_ausdruck_einlesen(speicher, syntax);
             spf_syn_erwarte(speicher, syntax, SPF_GLIED_PUNKT);
             SPF_spanne_t spanne = spf_spanne_bereich(links->spanne, rechts->spanne);
 
@@ -3633,6 +3652,12 @@ spf_syn_res_anweisung_einlesen(BIS_speicher_t* speicher, SPF_syntax_t* syntax)
         }
     }
 
+    if (syntax->anpassbar != NULL && bis_feld_anzahl(einträge) == 0)
+    {
+        // `#anpassen` nimmt an: ein leerer Text ist keine Ablehnung
+        bis_feld_zgr_hinzufügen(speicher, &einträge, syn_ergo_eintrag(speicher, schlüsselwort->spanne, bis_text(""),
+            false, syn_ausdruck_text(speicher, schlüsselwort->spanne, bis_text(""))));
+    }
     if (bis_feld_anzahl(einträge) == 1)
     {
         SYN_ergo_eintrag_t* e0 = bis_feld_zgr_element(einträge, 0);
@@ -3909,8 +3934,11 @@ spf_syn_deklaration_einlesen(BIS_speicher_t* speicher, SPF_syntax_t* syntax, w32
         else if (spf_syn_ist_schlüsselwort(syntax, SCHLÜSSELWORT_VERTRAG, 0))
         {
             BIS_feld_t* vorher_block = syntax->block_parameter;
+            w32 vorher_vertrag = syntax->in_vertrag;
             syntax->block_parameter = &gparams;
+            syntax->in_vertrag = true;
             SYN_knoten_t* ausdruck = spf_syn_vertrag_ausdruck_einlesen(speicher, syntax);
+            syntax->in_vertrag = vorher_vertrag;
             syntax->block_parameter = vorher_block;
             SPF_spanne_t spanne = spf_spanne_bereich(anfang->spanne, ausdruck->spanne);
             SYN_knoten_t* erg = syn_deklaration_vertrag(speicher, spanne, namen, ausdruck);
@@ -4613,6 +4641,85 @@ spf_syn_einfang_benutzung_prüfen(
     }
 }
 
+// Der Generik-Parameter, den eine Zuweisung an `ziel` im Block von `#anpassen` neu setzt, sonst NULL
+static const SYN_generik_param_t*
+spf_syn_anpassbar_suchen(const SPF_syntax_t* syntax, const SYN_knoten_t* ziel)
+{
+    if (syntax->anpassbar == NULL || ziel->art != AST_KNOTEN_AUSDRUCK_BEZEICHNER)
+    {
+        return NULL;
+    }
+    for (g32 i = 0; i < bis_feld_anzahl(*syntax->anpassbar); ++i)
+    {
+        const SYN_generik_param_t* gp = bis_feld_zgr_element(*syntax->anpassbar, i);
+        if (bis_text_ist_gleich(gp->name, ziel->ausdruck->bezeichner.wert))
+        {
+            return gp;
+        }
+    }
+    return NULL;
+}
+
+// Liest X in `T = X.` und schreibt die Zuweisung um: `__neu/T = __Setze_T(X).` Was die Namen meinen, steht
+// in spf/anpassen.c
+static SYN_knoten_t*
+spf_syn_anpassung_einlesen(
+    BIS_speicher_t* speicher, SPF_syntax_t* syntax, const SYN_generik_param_t* gp, SPF_glied_t* op, SYN_knoten_t** links)
+{
+    if (op->art != SPF_GLIED_ZUWEISUNG)
+    {
+        spf_syn_generik_fehler(speicher, syntax, op->spanne,
+            "In '#anpassen' setzt nur '=' einen Parameter neu: n = n + 1.");
+    }
+    SPF_spanne_t spanne = (*links)->spanne;
+    *links = syn_ausdruck_eigenschaft(speicher, spanne,
+        syn_ausdruck_bezeichner(speicher, spanne, bis_text("__neu")), syn_ausdruck_bezeichner(speicher, spanne, gp->name));
+
+    SYN_knoten_t* wert = spf_syn_argument_einlesen(speicher, syntax);
+    if (wert->art == AST_KNOTEN_AUSDRUCK_UNGÜLTIG)
+    {
+        return wert;
+    }
+    char* setzer = speicher->Anfordern(speicher, (g64)gp->name.größe + 16);
+    snprintf(setzer, (size_t)gp->name.größe + 16, "__Setze_%.*s", (int)gp->name.größe, gp->name.daten);
+    BIS_Feld(SYN_knoten_t*) argumente = bis_feld_zgr(speicher, sizeof(SYN_knoten_t));
+    bis_feld_zgr_hinzufügen(speicher, &argumente, wert);
+    return syn_ausdruck_aufruf(speicher, wert->spanne,
+        syn_ausdruck_bezeichner(speicher, wert->spanne, bis_text(setzer)), argumente);
+}
+
+// `#anpassen { … }` vor dem Rumpf. `markiert`: die `?`-Parameter der Routine. Liefert den Block
+static SYN_knoten_t*
+spf_syn_anpassen_einlesen(
+    BIS_speicher_t* speicher, SPF_syntax_t* syntax, BIS_Feld(SYN_generik_param_t*)* markiert)
+{
+    SPF_glied_t* raute = spf_syn_weiter(syntax, 1);
+    SPF_spanne_t kopf = spf_spanne_bereich(raute->spanne, spf_syn_weiter(syntax, 1)->spanne);
+    if (bis_feld_anzahl(*markiert) == 0)
+    {
+        spf_syn_generik_fehler(speicher, syntax, kopf,
+            "'#anpassen' prüft oder ändert die '?'-Parameter einer Routine; diese hat keinen.");
+    }
+    if (!spf_syn_ist(syntax, SPF_GLIED_GKLAMMER_AUF, 0))
+    {
+        spf_syn_generik_fehler(speicher, syntax, kopf,
+            "Hinter '#anpassen' steht ein Block: #anpassen { wenn … { T = G64. } }.");
+        return NULL;
+    }
+
+    g32 anfang = syntax->glied_index;
+    BIS_feld_t* vorher_anpassbar = syntax->anpassbar;
+    syntax->anpassbar = markiert;
+    syntax->export_sperre += 1;
+    SYN_knoten_t* erg = spf_syn_block_anweisung_einlesen(speicher, syntax);
+    syntax->export_sperre -= 1;
+    syntax->anpassbar = vorher_anpassbar;
+    erg->herkunft = syntax;
+    erg->glied_anfang = anfang;
+    erg->glied_ende = syntax->glied_index;
+    return erg;
+}
+
 static SYN_knoten_t*
 spf_syn_routine_kern(BIS_speicher_t* speicher, SPF_syntax_t* syntax, SPF_glied_t* klammer_auf)
 {
@@ -4855,8 +4962,19 @@ spf_syn_routine_kern(BIS_speicher_t* speicher, SPF_syntax_t* syntax, SPF_glied_t
             prozessor = spf_syn_prozessor_einlesen(speicher, syntax, &prozessor_spanne);
         }
 
+        SYN_knoten_t* anpassen = NULL;
+        if (spf_syn_ist_direktive(syntax, SCHLÜSSELWORT_ANPASSEN))
+        {
+            anpassen = spf_syn_anpassen_einlesen(speicher, syntax, &markiert);
+        }
+
         if (spf_syn_glied(syntax, 0)->art != SPF_GLIED_GKLAMMER_AUF)
         {
+            if (anpassen != NULL)
+            {
+                spf_syn_generik_fehler(speicher, syntax, anpassen->spanne,
+                    "Hinter dem Block von '#anpassen' folgt der Rumpf der Routine: F || (x | ?T) #anpassen { … } { … }.");
+            }
             if (prozessor != 0)
             {
                 spf_diagnostik_melden_fehler_fremd(speicher, &syntax->diagnostik, prozessor_spanne,
@@ -4934,6 +5052,7 @@ spf_syn_routine_kern(BIS_speicher_t* speicher, SPF_syntax_t* syntax, SPF_glied_t
             );
             erg->ausdruck->routine.prozessor = prozessor;
             erg->ausdruck->routine.prozessor_spanne = prozessor_spanne;
+            erg->ausdruck->routine.anpassen = anpassen;
             erg->ausdruck->routine.einfang = einfang;
             erg->ausdruck->routine.rückgaben = rückgaben;
             erg->ausdruck->routine.wobei_schranken = wobei;
@@ -4956,7 +5075,10 @@ static SYN_knoten_t*
 spf_syn_routine_versuchen(BIS_speicher_t* speicher, SPF_syntax_t* syntax, SPF_glied_t* klammer_auf)
 {
     BIS_feld_t* vorher = syntax->markierungen;
+    BIS_feld_t* vorher_anpassbar = syntax->anpassbar;
+    syntax->anpassbar = NULL; // ein Lambda im Block von `#anpassen` hat sein eigenes `ergo`
     SYN_knoten_t* erg = spf_syn_routine_kern(speicher, syntax, klammer_auf);
+    syntax->anpassbar = vorher_anpassbar;
     syntax->markierungen = vorher;
     return erg;
 }

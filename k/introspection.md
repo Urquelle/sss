@@ -252,7 +252,7 @@ Speicherbar || vertrag
 ### 12.2 Rejected
 
 - **Required fields in a contract** (`ego/id | G32.`), which would let a generic body read `x/id`: more syntax and semantics; can be added later without changing `#annahme`.
-- **A routine `(?T | typ) -> Bool` as a bound**: structural, against `k/polymorphism.md` 2.4, and close to `#modify` (`sss-8ot`).
+- **A routine `(?T | typ) -> Bool` as a bound**: structural, against `k/polymorphism.md` 2.4, and `#anpassen` (`k/polymorphism.md` 2.9) covers it: `#anpassen { ergo Prüfe(T). }`.
 
 ### 12.3 Implementation Notes
 

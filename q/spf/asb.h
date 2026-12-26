@@ -607,6 +607,9 @@ struct SYN_ausdruck_t
             SPF_spanne_t export_spanne; // Ort von `#export`
             g32 prozessor;              // `#prozessor /Avx2`: SPF_prozessor_stufe_e, sonst 0
             SPF_spanne_t prozessor_spanne;
+            // `#anpassen { … }` zwischen Signatur und Rumpf (spf/anpassen.c), sonst NULL. `T = X.` steht darin schon als
+            // `__neu/T = __Setze_T(X).` und `ergo.` als `ergo »«.`; Herkunft und Glieder des Blocks sind gesetzt
+            SYN_knoten_t* anpassen;
             struct SEM_monomorph_routine_t* lambda; // steht sie als Ausdruck: die namenlose Routine dazu
             w32 lambda_vorläufig; // nur zur Auswahl einer Überladung geprüft, die Meldungen fehlen noch
             // Closure (semantik_closure.c): `mit (n; &m; name = …)` als benamtes Kompositum, NULL ohne `mit`

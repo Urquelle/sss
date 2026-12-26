@@ -360,6 +360,15 @@ Größer      || (a | ?T; b | T) -> T { wenn a > b { ergo a. } ergo b. }
 Mindestens10 || #prägen Größer(a = 10).     ## (b | G32) -> G32
 GrößerG64    || #prägen Größer(T = G64).    ## (a | G64; b | G64) -> G64
 
+## Eigener Code prüft oder ändert die `?`-Parameter, bevor die Routine erstellt wird
+Klein || (x | ?T) -> T
+#anpassen
+{
+    #wenn T == G8 ∨ T == G16 { T = G32. }                       ## die Signatur sieht den neuen Typ
+    wenn TypGröße(T) > 16 { ergo »bitte als Zeiger übergeben«. }  ## abgelehnt: Fehler oder nächste Überladung
+}
+{ ergo x. }
+
 ## Dynamischer Dispatch über *dyn Bewertbar
 Zeige || (b | *dyn Bewertbar) -> G32 { ergo b/Punkte(). }
 ```
@@ -1173,6 +1182,7 @@ Alle Kernfeatures lassen sich direkt mit dem Ersteller ausführen:
 | [`d/beispiel_routinenwerte.sss`](d/beispiel_routinenwerte.sss) | Routinen als Parameter, Rückgabe, Feld & `Option` | `e/sss d/beispiel_routinenwerte.sss` |
 | [`d/beispiel_lambdas.sss`](d/beispiel_lambdas.sss) | Lambdas `(x \| G32) -> G32 { … }` als Argument, Rückgabe, Feldstandard & in Generik | `e/sss d/beispiel_lambdas.sss` |
 | [`d/beispiel_praegen.sss`](d/beispiel_praegen.sss) | `#prägen`: Argumente und Typen einer Routine fest einprägen, benannt & als Ausdruck | `e/sss d/beispiel_praegen.sss` |
+| [`d/beispiel_anpassen.sss`](d/beispiel_anpassen.sss) | `#anpassen`: die `?`-Parameter einer Routine beim Erstellen prüfen oder ändern | `e/sss d/beispiel_anpassen.sss` |
 | [`d/beispiel_closures.sss`](d/beispiel_closures.sss) | Closures: Lambdas mit `mit (n; &m; name = …)` für Verträge, dynamisch, statisch & als Wert | `e/sss d/beispiel_closures.sss` |
 | [`d/beispiel_datum.sss`](d/beispiel_datum.sss) | `std/datum.sss`: Tage vergleichen, Tage/Monate/Jahre addieren, vergangene Zeit, Unixzeit | `e/sss d/beispiel_datum.sss` |
 | [`d/beispiel_ueberladung.sss`](d/beispiel_ueberladung.sss) | Funktions- und Methodenüberladung, Operatoren mit anderem Typ rechts, `+=` | `e/sss d/beispiel_ueberladung.sss` |

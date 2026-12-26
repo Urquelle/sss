@@ -6607,6 +6607,14 @@ senker_hlsl_methode(SPF_senker_t* s, SEM_impl_eintrag_t* imp, const char* name, 
     return SPF_IR_ROUTINE_UNGÜLTIG;
 }
 
+// Beim Prüfen einer Vorlage mit offenen Typen entstanden: gerufen wird daraus nichts, und die offenen Ausprägungen,
+// die ihre Methoden rufen, fehlen in der IR
+static w32
+senker_impl_ist_offen(const SEM_impl_eintrag_t* imp)
+{
+    return imp->verworfen || (imp->ziel_typ != NULL && sem_enthält_generik_param(imp->ziel_typ, 0));
+}
+
 // Der Standardrumpf von `HlslQuelle` gibt einen Platzhaltertext zurück: hier kommt die Quelle hinein
 static void
 senker_hlsl_übersetzen(SPF_senker_t* s)
@@ -7825,7 +7833,7 @@ senker_impls_und_generiks_registrieren(SPF_senker_t* s)
     for (n64 i = 0; i < imp_anz; ++i)
     {
         SEM_impl_eintrag_t* imp = bis_sf_element(&s->semantik->impls, i);
-        if (imp->ist_generisch_vorlage || imp->verworfen) continue;
+        if (imp->ist_generisch_vorlage || senker_impl_ist_offen(imp)) continue;
         for (n64 m = 0; m < bis_sf_anzahl(&imp->methoden); ++m)
         {
             SEM_impl_methode_t* me = bis_sf_element(&imp->methoden, m);
@@ -7847,7 +7855,7 @@ senker_impls_und_generiks_registrieren(SPF_senker_t* s)
     for (n64 i = 0; i < imp_anz; ++i)
     {
         SEM_impl_eintrag_t* imp = bis_sf_element(&s->semantik->impls, i);
-        if (imp->ist_generisch_vorlage || imp->verworfen || imp->vertrag_typ == NULL || imp->ziel_typ == NULL) continue;
+        if (imp->ist_generisch_vorlage || senker_impl_ist_offen(imp) || imp->vertrag_typ == NULL || imp->ziel_typ == NULL) continue;
         if (!imp->vertrag_typ->vertrag.ist_objektsicher) continue;
 
         BIS_text_t vt_name = bis_text("");
@@ -7921,7 +7929,7 @@ senker_impls_und_generiks_senken(SPF_senker_t* s)
     for (n64 i = 0; i < imp_anz; ++i)
     {
         SEM_impl_eintrag_t* imp = bis_sf_element(&s->semantik->impls, i);
-        if (imp->ist_generisch_vorlage || imp->verworfen) continue;
+        if (imp->ist_generisch_vorlage || senker_impl_ist_offen(imp)) continue;
         for (n64 m = 0; m < bis_sf_anzahl(&imp->methoden); ++m)
         {
             SEM_impl_methode_t* me = bis_sf_element(&imp->methoden, m);

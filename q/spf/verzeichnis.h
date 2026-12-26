@@ -60,6 +60,9 @@ typedef struct SPF_name_stelle_t
     g32 gruppe_von;
 } SPF_name_stelle_t;
 
+// Der erzeugte Quelltext um den Block eines `#anpassen` (anpassen.c); seine Namen gehen niemanden etwas an
+#define SPF_QUELLE_ANPASSEN "<anpassen>"
+
 typedef struct SPF_verzeichnis_t SPF_verzeichnis_t;
 struct SPF_verzeichnis_t
 {

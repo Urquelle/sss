@@ -43,7 +43,9 @@ spf_verzeichnis_melden(
     g32 art,
     struct SEM_datentyp_t* datentyp)
 {
-    if (verzeichnis == NULL || name.größe <= 0 || anker.von.quelldatei.daten == NULL)
+    BIS_text_t rahmen = bis_text(SPF_QUELLE_ANPASSEN);
+    if (verzeichnis == NULL || name.größe <= 0 || anker.von.quelldatei.daten == NULL ||
+        bis_text_ist_gleich(anker.von.quelldatei, rahmen) || bis_text_ist_gleich(dekl_anker.von.quelldatei, rahmen))
     {
         return;
     }

@@ -95,6 +95,7 @@ polymorphie_prüfer_alle_prüfungen_ausführen(SPF_schöpfer_t* schöpfer, Polym
     polymorphie_prüfer_prüfung_ausführen(schöpfer, prüfer, bis_text("?-Parameter: Diagnosen"), polymorphie_prüfer_fehler_prüfen, ausgabe);
     polymorphie_prüfer_prüfung_ausführen(schöpfer, prüfer, bis_text("Generische Methoden: Diagnosen"), polymorphie_prüfer_methoden_fehler_prüfen, ausgabe);
     polymorphie_prüfer_prüfung_ausführen(schöpfer, prüfer, bis_text("#prägen: Diagnosen"), polymorphie_prüfer_prägen_fehler_prüfen, ausgabe);
+    polymorphie_prüfer_prüfung_ausführen(schöpfer, prüfer, bis_text("#anpassen: Diagnosen"), polymorphie_prüfer_anpassen_fehler_prüfen, ausgabe);
     polymorphie_prüfer_prüfung_ausführen(schöpfer, prüfer, bis_text("Generische Typen aus Modulen: Modul/Typ[T] in VM und nativ"), polymorphie_prüfer_modul_generik_prüfen, ausgabe);
 }
 
@@ -296,6 +297,61 @@ polymorphie_prüfer_prägen_fehler_prüfen(SPF_schöpfer_t* schöpfer, Polymorph
 #undef QS_S
 #undef QS_Ü
 #undef QS_G
+    for (size_t i = 0; i < sizeof(fälle) / sizeof(fälle[0]); ++i)
+    {
+        if (!qs_fremd_meldet(bs, fälle[i][0], fälle[i][1]))
+        {
+            fprintf(stderr, "Fall %d: %s\n", (int)i, fälle[i][0]);
+            TEST_ANNAHME(false, "Diagnose fehlt oder ist falsch");
+        }
+    }
+    return prüfung_ergebnis_erfolg();
+}
+
+// `#anpassen` (k/polymorphism.md 2.9, sss-8ot); die Ausführung prüft t/stdlib/anpassen.sss
+Prüfung_Ergebnis
+polymorphie_prüfer_anpassen_fehler_prüfen(SPF_schöpfer_t* schöpfer, Polymorphie_Prüfer* prüfer)
+{
+    (void)schöpfer;
+    (void)prüfer;
+    BIS_betriebssystem_t bs = bis_bs();
+
+#define QS_P "P || schablone { x | G32. }\nV || vertrag { M || (*ego). }\nimpl V für P { M || (*ego) { } }\n"
+#define QS_R "\nR || () { F(1). }"
+#define QS_N "F || (?n | G32) #anpassen { wenn n < 0 { ergo »nicht negativ«. } } { }\n"
+    static const char* const fälle[][2] = {
+        // Form
+        { "F || (x | G32) #anpassen { } { }", "diese hat keinen" },
+        { "F || (x | ?T) #anpassen { }", "folgt der Rumpf der Routine" },
+        { "F || (x | ?T) #anpassen T = G32. { }", "Hinter '#anpassen' steht ein Block" },
+        { "F || (?n | G32) #anpassen { n += 1. } { }", "setzt nur '='" },
+        { "V || vertrag { M || (*ego; x | ?T). }\nS || schablone { w | G32. }\n"
+          "impl V für S { M || (*ego; x | ?T) #anpassen { } { } }", "Die Methode eines Vertrags kann kein '#anpassen'" },
+        // Ablehnen
+        { QS_N "R || () { F(-1). }", "'F' lehnt den Aufruf ab: nicht negativ" },
+        { QS_N "F || (x | Text) { }\nR || () { F(-1). }", "(lehnt ab: nicht negativ)" },
+        { QS_N "R || () { F(1). F(-1). }", "nicht negativ" },
+        // Fehler im Block
+        { "F || (x | ?T) #anpassen { T = Quatsch. } { }" QS_R, "Unbekannter Bezeichner 'Quatsch'" },
+        { "F || (x | ?T) #anpassen { T = 3. } { }" QS_R, "Hier steht ein Typ oder ein »*Symbol«" },
+        { QS_P "F || (x | ?T) #anpassen { T = V. } { }" QS_R, "das kein Typ ist" },
+        { "F || (x | ?T) #anpassen { a |= x. } { }" QS_R, "»x« hat hier noch keinen Wert" },
+        { "F || (x | ?T) #anpassen { ergo 3. } { }" QS_R, "nicht kompatibel" },
+        { "F || (x | ?T) #anpassen { #fehler »eigener« } { }" QS_R, "eigener" },
+        { "F || (x | ?T) #anpassen { G(1). } { }\nG || (x | ?T) #anpassen { F(1). } { }" QS_R, "ruft sich selbst auf" },
+        { "C || #bibliothek »c«.\nfremd C { abs || (x | G32) -> G32. }\n"
+          "F || (?n | G32) #anpassen { n = abs(n). } { }" QS_R, "keinen fremden Code" },
+        // Das Ergebnis gilt wie geschrieben: Argumente und Schranken müssen dazu passen
+        { QS_P "F || (x | ?T) #anpassen { #wenn T == P { T = G32. } } { }\nR || (p | P) { F(p). }", "nicht kompatibel" },
+        { QS_P "F || (?T | typ | V) #anpassen { T = G32. } { }\nR || () { F(P). }", "Vertragsschranke" },
+        { "F || (x | [?N]G32) #anpassen { N = 4. } { }\nR || (f | [3]G32) { F(f). }", "nicht kompatibel" },
+        // #prägen
+        { "F || (?T | typ; ?n | G32) #anpassen { } { }\nG || #prägen F(n = 4).", "alle '?'-Parameter fest oder keinen" },
+        { QS_N "G || #prägen F(n = -1).", "»F« lehnt die Prägung ab: nicht negativ" },
+    };
+#undef QS_P
+#undef QS_R
+#undef QS_N
     for (size_t i = 0; i < sizeof(fälle) / sizeof(fälle[0]); ++i)
     {
         if (!qs_fremd_meldet(bs, fälle[i][0], fälle[i][1]))

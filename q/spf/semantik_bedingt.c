@@ -98,8 +98,51 @@ sem_bedingt_typ(SEM_t* semantik, SEM_datentyp_t* dt, SEM_bedingt_wert_t* erg)
     return true;
 }
 
+static const SEM_zone_t*
+sem_bedingt_programmzone(const SEM_datentyp_t* dt)
+{
+    const SEM_zone_t* z = dt->modul_zone != NULL ? dt->modul_zone : dt->symbol != NULL ? dt->symbol->zone : NULL;
+    while (z != NULL && z->über != NULL && z->über->über != NULL)
+    {
+        z = z->über;
+    }
+    return z;
+}
+
+static w32 sem_bedingt_typ_gleich(const SEM_t* semantik, SEM_datentyp_t* a, SEM_datentyp_t* b);
+
+// Ein Teilprogramm legt die Typen, die es nennt, neu an; hineingereicht bekommt es die des Hauptprogramms. Beide
+// meinen denselben, wenn sie an derselben Stelle deklariert sind
 static w32
-sem_bedingt_typ_gleich(SEM_datentyp_t* a, SEM_datentyp_t* b)
+sem_bedingt_typ_wiedererkannt(const SEM_t* semantik, SEM_datentyp_t* a, SEM_datentyp_t* b)
+{
+    const SEM_datentyp_t* va = a->generik_vorlage != NULL ? a->generik_vorlage : a;
+    const SEM_datentyp_t* vb = b->generik_vorlage != NULL ? b->generik_vorlage : b;
+    if (semantik->schöpfer->module->teilprogramm == NULL || va->deklaration == NULL || vb->deklaration == NULL ||
+        va->deklaration->spanne.von.versatz != vb->deklaration->spanne.von.versatz ||
+        !bis_text_ist_gleich(va->deklaration->spanne.von.quelldatei, vb->deklaration->spanne.von.quelldatei) ||
+        sem_bedingt_programmzone(va) == sem_bedingt_programmzone(vb))
+    {
+        return false;
+    }
+    if (a->generik_vorlage == NULL || b->generik_vorlage == NULL)
+    {
+        return a->generik_vorlage == b->generik_vorlage;
+    }
+    g32 anzahl = bis_feld_anzahl(a->generik_typ_args);
+    w32 gleich = anzahl == bis_feld_anzahl(b->generik_typ_args);
+    for (g32 i = 0; i < anzahl && gleich; ++i)
+    {
+        gleich = *(g64*)bis_feld_zgr_element(a->generik_konst_args, i) ==
+                *(g64*)bis_feld_zgr_element(b->generik_konst_args, i) &&
+            sem_bedingt_typ_gleich(semantik, *(SEM_datentyp_t**)bis_feld_zgr_element(a->generik_typ_args, i),
+                *(SEM_datentyp_t**)bis_feld_zgr_element(b->generik_typ_args, i));
+    }
+    return gleich;
+}
+
+static w32
+sem_bedingt_typ_gleich(const SEM_t* semantik, SEM_datentyp_t* a, SEM_datentyp_t* b)
 {
     if (a == b)
     {
@@ -112,13 +155,13 @@ sem_bedingt_typ_gleich(SEM_datentyp_t* a, SEM_datentyp_t* b)
     if (a->art == SPF_DATENTYP_ART_ZEIGER)
     {
         return a->zeiger.ist_mehrfach == b->zeiger.ist_mehrfach
-            && sem_bedingt_typ_gleich(a->zeiger.basis, b->zeiger.basis);
+            && sem_bedingt_typ_gleich(semantik, a->zeiger.basis, b->zeiger.basis);
     }
     if (a->art == SPF_DATENTYP_ART_FELD)
     {
-        return a->feld.anzahl == b->feld.anzahl && sem_bedingt_typ_gleich(a->feld.basis, b->feld.basis);
+        return a->feld.anzahl == b->feld.anzahl && sem_bedingt_typ_gleich(semantik, a->feld.basis, b->feld.basis);
     }
-    return sem_datentyp_ist_gleich_nominal(a, b);
+    return sem_datentyp_ist_gleich_nominal(a, b) || sem_bedingt_typ_wiedererkannt(semantik, a, b);
 }
 
 static w32
@@ -206,7 +249,7 @@ sem_bedingt_vergleichen(
 
     if (gleichheit && l.art == SEM_BEDINGT_TYP && r.art == SEM_BEDINGT_TYP)
     {
-        gleich = sem_bedingt_typ_gleich(l.typ, r.typ);
+        gleich = sem_bedingt_typ_gleich(semantik, l.typ, r.typ);
     }
     else if (gleichheit && l.art == SEM_BEDINGT_VARIANTE && r.art == SEM_BEDINGT_KURZ)
     {

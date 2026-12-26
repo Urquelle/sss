@@ -17,6 +17,10 @@ Das Format orientiert sich an [Keep a Changelog](https://keepachangelog.com/de/1
   - **Native Programme mit Bündeln brauchen SSE4.2** (x86-64-v2) und prüfen das beim Start. Das gilt auch für Programme, die `std/text.sss`, `std/mathe.sss`, `std/grafik/png.sss`, `std/grafik/jpeg.sss` oder `std/grafik/software.sss` importieren.
   - **Auch sonst bekannt:** `#ausgabe`, der Inspektor und `std/selbst.sss` (`Art/Bündel`) zeigen Bahnen. An C geht ein Bündel nur per Zeiger, `--dekl` schreibt es als Feld.
 - **Bilder drehen (`sss-dh7m`):** `bild/Drehe(/Rechts)` dreht ein Bild um 90°, 180° oder 270°, auf Wunsch gespiegelt (`Bilddrehung`). `Bild/LeseJpegDrehung(daten)` liest, wie ein Foto nach den Angaben der Kamera (Exif) zu drehen ist. Beispiel `d/beispiel_bilddrehung.sss`.
+- **`#anpassen`: Typen und Werte beim Erstellen prüfen oder ändern (`sss-8ot`, `k/polymorphism.md` 2.9):** Zwischen Signatur und Rumpf einer Routine mit `?`-Parametern steht auf Wunsch ein Block, der je Typ und Wert einmal beim Erstellen läuft. Beispiel `d/beispiel_anpassen.sss`.
+  - **Ändern:** `#wenn T == G16 { T = G64. }` setzt den Typ neu, `n = n * 2.` einen festen Wert. Die Signatur sieht schon das Ergebnis.
+  - **Ablehnen:** `ergo »zu groß«.` macht den Aufruf mit dieser Meldung zum Fehler. Gibt es Überladungen, ist stattdessen die nächste dran.
+  - **Beliebiger Code:** Schleifen, Variablen und eigene Hilfsroutinen, auch zum Wählen des Typs (`T = Breiter(T).`).
 
 ### Geändert
 - **Standardbibliothek rechnet mit Bündeln (`sss-6unh.3`):** Die Ergebnisse bleiben dieselben, nativ gemessen mit `--modus schnell`:
@@ -32,6 +36,8 @@ Das Format orientiert sich an [Keep a Changelog](https://keepachangelog.com/de/1
 - **Fotos stehen richtig herum (`sss-dh7m`):** `Bild/Laden` und `Bild/LeseBytes` wenden die Drehung aus Exif an; hochkant aufgenommene Handyfotos lagen bisher auf der Seite. Breite und Höhe sind dann die des gedrehten Bilds. `Bild/LeseJpeg` liefert die Pixel weiter ungedreht.
 
 ### Behoben
+- **Bedingungen mit eigenen Typen (`sss-8ot`):** Fragte ein `#wenn` über eine Hilfsroutine nach einer eigenen Schablone oder einem Vertrag (`#wenn IstPunkt(T)` mit `T == Punkt` darin), war die Antwort immer `unwahr`. Jetzt stimmt sie.
+- **Abbruch bei verschachtelter Generik (`sss-8ot`):** Rief eine generische Routine in einem Argument eine andere, deren Rumpf an `#wenn T == …` hängt, brach das Erstellen mit »IR-Verifier: Ungültige Argument-Wert-ID« ab.
 - **C-Aufrufer behalten ihre XMM-Register (`sss-b1t1`):** Unter Windows löschten native `#export`-Routinen und Callbacks, die viele Kommazahlen zugleich halten, die obere Hälfte von `XMM6` bis `XMM15`. C-Code, der dort 128-Bit-Werte hielt (auch vom C-Ersteller selbst vektorisierter), rechnete danach falsch. Linux und reine SSS-Programme waren nicht betroffen.
 - **`C/routine(…)` bei `C || #bibliothek »…«.` ist jetzt ein Fehler (`sss-42nv`):** Der Ersteller nahm die Vorsilbe ohne Meldung an und übersetzte falsch: `#ausgabe` zeigte `<ungültig>`, und eine Routine als Callback kam in C als Nullzeiger an. Auch der Name der Bibliothek allein (`x |= C`) galt als Wert. Die Meldung nennt den Aufruf ohne Vorsilbe und die Form `C || fremd »…« { … }`.
 - **Modul- und Typnamen sind kein Wert (`sss-8zc5`):** `y |= M`, `F(G32)`, `wenn Bool { }` oder `{ G32; 1 }` gingen ohne Meldung durch und ergaben bedeutungslose Werte oder einen Absturz in der VM. Der Ersteller meldet jetzt `E0064` und sagt, wie es richtig heißt, etwa »T« ist eine Schablone und kein Wert. Einen Wert schreibt man so: `x | T = { /feld = … }`.

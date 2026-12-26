@@ -2104,6 +2104,7 @@ syn_knoten_klonen_kern(BIS_speicher_t* speicher, SYN_knoten_t* knoten, w32 id_be
                     z->routine.export_spanne = q->routine.export_spanne;
                     z->routine.prozessor = q->routine.prozessor;
                     z->routine.prozessor_spanne = q->routine.prozessor_spanne;
+                    z->routine.anpassen = q->routine.anpassen; // wird vor jeder Auswertung geklont
                 } break;
                 case AST_KNOTEN_AUSDRUCK_VARIANTE:
                 {

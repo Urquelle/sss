@@ -16,6 +16,7 @@ typedef struct
     g32 ungültig;   // Argumente, die hier ein Wert sein müssten und sich nicht auswerten ließen
     g32 ungenau;    // Argumente, die nur durch Anpassung (Literal, Einbettung, `*dyn`) passen
     g32 aufgefüllt; // Standardwerte und variadische Reste
+    BIS_text_t abgelehnt; // die Meldung, mit der `#anpassen` abgelehnt hat; sonst leer
 } SEM_überladung_kandidat_t;
 
 static BIS_feld_t
@@ -224,7 +225,8 @@ sem_überladung_probe(BIS_speicher_t* speicher, SEM_t* semantik, SEM_symbol_t* v
 
 // Sind alle Parameter gebunden und ihre Schranken erfüllt? Liefert dann die Zone mit ihren Namen, sonst NULL
 static SEM_zone_t*
-sem_überladung_probe_abschließen(BIS_speicher_t* speicher, SEM_t* semantik, SEM_überladung_probe_t* p)
+sem_überladung_probe_abschließen(
+    BIS_speicher_t* speicher, SEM_t* semantik, SEM_überladung_kandidat_t* kd, SEM_überladung_probe_t* p)
 {
     for (g32 i = 0; i < p->anzahl; ++i)
     {
@@ -236,6 +238,12 @@ sem_überladung_probe_abschließen(BIS_speicher_t* speicher, SEM_t* semantik, SE
         {
             p->typen[i] = semantik->typen.n64;
         }
+    }
+    // Ein Fehler im Block verfällt hier; er wird gemeldet, wenn die Vorlage gewählt ist
+    if (sem_anpassen(semantik, p->vorlage, p->typen, p->konst, p->ist_konst, p->anzahl) == SEM_ANPASSUNG_ABGELEHNT)
+    {
+        kd->abgelehnt = semantik->anpassung_grund;
+        return NULL;
     }
     SEM_zone_t* zone = sem_überladung_zone(speicher, semantik, p->vorlage, p->typen, p->konst, p->ist_konst);
     return sem_generik_schranken_prüfen(speicher, semantik, p->gparams,
@@ -344,7 +352,7 @@ sem_überladung_vorlage_binden(
         }
     }
     semantik->in_definitionsprüfung += mit_closure ? 1 : 0; // Ausprägungen mit dem offenen Typ sind vorläufig
-    SEM_zone_t* erg = sem_überladung_probe_abschließen(speicher, semantik, &p);
+    SEM_zone_t* erg = sem_überladung_probe_abschließen(speicher, semantik, kd, &p);
     semantik->in_definitionsprüfung -= mit_closure ? 1 : 0;
     return erg;
 }
@@ -375,7 +383,7 @@ sem_überladung_vorlage_als_wert(
             return false; // Typen und Werte zur Erstellungszeit nennt ein Routinentyp nicht
         }
     }
-    SEM_zone_t* zone = sem_überladung_probe_abschließen(speicher, semantik, &p);
+    SEM_zone_t* zone = sem_überladung_probe_abschließen(speicher, semantik, kd, &p);
     for (g32 i = 0; zone != NULL && i < anzahl; ++i)
     {
         SEM_datentyp_t* typ = sem_überladung_typ_in_zone(speicher, semantik, kd->symbol, kd->stellen[i], zone);

@@ -1,0 +1,88 @@
+## Beispielprogramm: `#anpassen` prüft oder ändert die `?`-Parameter (k/polymorphism.md 2.9)
+## Aufruf: e/sss d/beispiel_anpassen.sss
+## Nativ:  e/sss --backend x64 -o e/anpassen.exe d/beispiel_anpassen.sss
+##
+## Der Block zwischen Signatur und Rumpf läuft beim Erstellen, einmal je Typ und Wert. `T = …` setzt einen Parameter
+## neu, `ergo »Grund«.` lehnt den Aufruf ab, `ergo.` oder das Ende des Blocks nimmt ihn an.
+
+#import "std/prüf.sss".
+Selbst || #import "std/selbst.sss".
+
+## Ganze Zahlen werden in G64 addiert, Dezimalzahlen in D64: Die Signatur sieht schon den neuen Typ
+Summe || (werte | ..?T) -> T
+#anpassen
+{
+    #wenn T == G8 ∨ T == G16 ∨ T == G32 { T = G64. }
+    sonst #wenn T == D32 { T = D64. }
+    sonst #wenn T != G64 ∧ T != D64 { ergo »nur für Zahlen mit Vorzeichen«. }
+}
+{
+    #wenn T == G64 ∨ T == D64
+    {
+        erg | T = 0.
+        für w | werte { erg += w. }
+        ergo erg.
+    }
+}
+
+## Ein fester Wert, gerechnet mit gewöhnlichem Code: die nächste Zweierpotenz
+Fassung || (?plätze | N64) -> N64
+#anpassen
+{
+    wenn plätze == 0 { ergo »ein Ring braucht mindestens einen Platz«. }
+    passend | N64 = 1.
+    solange passend < plätze { passend = passend * 2. }
+    plätze = passend.
+}
+{
+    ring | [plätze]G32 = {}.
+    ergo ring/länge.
+}
+
+## Ablehnen: Unter Überladungen scheidet diese aus, und die nächste ist dran
+Merke || (wer | ?T) -> Text
+#anpassen { ergo ZuGroß(T). }
+{
+    ergo »als Kopie«.
+}
+Merke || (wer | *?T) -> Text { ergo »über einen Zeiger«. }
+
+## Eine Prüfung für mehrere Routinen. Ein leerer Text ist keine Ablehnung
+ZuGroß || (?T | typ) -> Text
+{
+    wenn Selbst/Info(T)/größe > 16 { ergo »mehr als 16 Byte, bitte als Zeiger übergeben«. }
+    ergo »«.
+}
+
+## Auch einen Typ kann eine Hilfsroutine wählen: als Beschreibung aus std/selbst.sss
+Breiter || (?T | typ) -> *Selbst/Symbol
+{
+    #wenn T == N8 { ergo Selbst/Info(N16). }
+    #wenn T == N16 { ergo Selbst/Info(N32). }
+    ergo Selbst/Info(T).
+}
+Bytes || (?T | typ) -> N64
+#anpassen { T = Breiter(T). }
+{
+    ergo Selbst/Info(T)/größe.
+}
+
+Punkt || schablone { x | G32. y | G32. }
+
+Ausführen || () -> G32
+{
+    a | G16 = 30000.
+    PrüfeWahr(Summe(a; a; a) == 90000; »in G16 wäre das ein Überlauf«).
+    PrüfeWahr(Summe(0,5; 0,25) == 0,75; »D32 wird D64«).
+
+    PrüfeWahr(Fassung(5) == 8 ∧ Fassung(16) == 16; »Zweierpotenz«).
+    ## Fassung(0) meldet: 'Fassung' lehnt den Aufruf ab: ein Ring braucht mindestens einen Platz
+
+    p | Punkt = { /x = 1; /y = 2 }.
+    PrüfeWahr(Merke(p) == »als Kopie« ∧ Merke(&p) == »über einen Zeiger«; »Überladung«).
+    PrüfeWahr(Bytes(N8) == 2 ∧ Bytes(N16) == 4 ∧ Bytes(D64) == 8; »Hilfsroutine wählt den Typ«).
+
+    #ausgabe Summe(a; a; a)
+    #ausgabe Fassung(5)
+    ergo 0.
+}

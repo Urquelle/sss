@@ -1,7 +1,7 @@
 # Concept: Polymorphic routine parameters (`?T`)
 
 **Status:** Designed (grilled on 2026-12-10) and implemented  
-**Related Issues:** `sss-nrk`  
+**Related Issues:** `sss-nrk`, `sss-8ot` (2.9, grilled and implemented on 2026-12-26)  
 **Replaces:** the `[…]` generic parameter list **of routines** in `k/contracts-impl-generics.md` section 4
 
 ---
@@ -75,13 +75,39 @@ Methods in `impl`, `impl[T]` and `vertrag` mark their own parameters the same wa
 
 `f | (G32) -> G32 = Gleich.` An expected routine type takes the role of the arguments: its parameters are unified with the marked places, then the result has to match. Without an expected type, or when it leaves a `?` name open (`?T | typ`, `?n | G32`), it is E0047; `#prägen` or a lambda fixes those. `T/Methode` with `T` from a bound is a value as well, resolved per instantiation.
 
+### 2.9 Checking and changing: `#anpassen` (`sss-8ot`)
+
+Jai's `#modify`. A block between the signature and the body runs at creation time, once per combination of types and values, after the `?` names are bound and before anything is instantiated:
+
+```sss
+Summe || (a | ?T; b | T) -> T
+#anpassen
+{
+    #wenn T == G16 { T = G64. }
+    wenn Selbst/Info(T)/größe > 8 { ergo »zu groß«. }
+}
+{ … }
+```
+
+- **Position:** the last item of the head, after `wobei`, `#export` and `#prozessor`.
+- **Arbitrary code** on the VM: loops, variables, calls of other routines of the module. No foreign code. Ordinary parameters have no value yet.
+- **`T` is a type**, as in a body: `#wenn T == G16`, `#wenn T | Vertrag`, `Selbst/Info(T)`, `Prüfe(T)`.
+- **`T = X.` sets it anew.** `X` is a type (`G64`, `[4]Punkt`, `Paar[T; G32]`) or a `*Selbst/Symbol`, so a helper routine can choose the type. `n = n + 1.` does the same for a value. Only `=` is allowed, and only for the `?` parameters of the routine itself, not for the `T` of an `impl[T]`.
+- **`T` and `n` keep the meaning of the call** in the whole block, also after an assignment. The last assignment counts.
+- **`ergo »reason«.` rejects.** `ergo.`, an empty text and the end of the block accept, so `ergo Prüfe(T).` works with a shared check.
+- **Rejection:** the error stands at the call and quotes the reason. Among overloads the candidate drops out; if none is left, the list of candidates names the reason. An error **inside** the block is an error of the program, never a silent rejection.
+- **Afterwards everything applies to the final types:** signature, bounds (`?T | Vertrag`, `wobei`), the instantiation key. If an argument no longer fits, that is the ordinary error at the call.
+- **The body** is still checked at the definition with an open `T` (2.6).
+- **`#prägen`:** with all `?` parameters fixed the block runs on them. With none fixed it moves on to the result. Fixing only some is an error, because the block needs all of them.
+- **Not allowed** for methods of a `vertrag` or an `impl … für …`: a call through the contract knows only its signature.
+
 ---
 
 ## 3. Scope
 
 - `schablone`, `variante`, `vertrag`, `impl` and `typ` aliases keep `[…]` for now. Methods inside `impl[T]` take `T` from the block. Methods with parameters of their own are described in 2.7.
 - Fixing arguments from the outside (`#prägen`, Jai's `#bake_arguments`) is described in [baked-arguments.md](baked-arguments.md).
-- Later, separate work: `??x` (fixed if the argument is constant, otherwise an ordinary parameter) and `#modify` (own code that checks or changes `T`).
+- Later, separate work: `??x` (fixed if the argument is constant, otherwise an ordinary parameter). Own code that checks or changes `T` (Jai's `#modify`) is described in 2.9.
 
 ---
 
@@ -106,6 +132,10 @@ Methods in `impl`, `impl[T]` and `vertrag` mark their own parameters the same wa
 - The parser turns every `?` into the generic parameter list that `[…]` used to produce, so definition-site checking, monomorphization and the backends are unchanged. Only inference changed: it binds at marked places alone (`SYN_spezifizierung_t.ist_bestimmend`).
 - `?T | typ` and `?n | …` never become parameters of the instance. The call removes their arguments (`aufruf.erstellungszeit_argumente`) by position.
 - Arguments that are no expression (`[4]G32`, `T`, `*[*]T`) are parsed as `AST_KNOTEN_AUSDRUCK_TYP`; the others are reinterpreted as types when the parameter is `typ`.
+- `#anpassen` (`q/spf/anpassen.c`) runs as a sub-program like a dependent `#wenn`. The block becomes the body of a generated generic routine with the same `?` parameters. The parser has already rewritten `T = X.` to `__neu/T = __Setze_T(X).` The result holds one `*Selbst/Symbol` per type; the reader maps its address back to the type.
+- That type belongs to the sub-program. The main program looks up the same declaration by file and position and rebuilds pointers, arrays, routines and generic instances around it.
+- The other way round, a sub-program recognises the types of the main program by their declaration (`sem_bedingt_typ_wiedererkannt`) and asks the main program for their `impl` (`sem_schranke_im_hauptprogramm`). This also holds for helper routines called by a dependent `#wenn`.
+- Results are cached per routine and arguments. With an open `T` (definition check) the block does not run; the instantiation decides.
 - Whether `?X` in `Name[?X]` is a type or a constant comes from the declaration of `Name`.
 
 ---

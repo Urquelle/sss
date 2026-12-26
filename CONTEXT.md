@@ -90,6 +90,10 @@ Kontextfreie generische Typen (`Option[T]`, `Feld[T; N | N64]`), generische Rout
 Aus einer Routine eine neue machen, in der genannte Parameter feststehen: `Fünf || #prägen Addiere(a = 5).`, `GrößerG64 || #prägen Größer(T = G64).` Die Parameter entfallen in der Signatur, der Rumpf wird für die Werte eigens erstellt. Als Ausdruck ergibt es einen **Routinenwert**. Das Ergebnis heißt »Prägung«, ein fester Parameter ist »eingeprägt«.
 _Avoid_: backen, binden, Currying, partielle Anwendung
 
+**Anpassen** (`#anpassen { … }`, `k/polymorphism.md` 2.9):
+Ein Block zwischen Signatur und Rumpf einer generischen Routine, der beim Erstellen je Ausprägung läuft und ihre `?`-Parameter prüft oder ändert: `T = G64.` setzt einen neu, `ergo »Grund«.` **lehnt** den Aufruf **ab**, `ergo.` nimmt ihn an. `T` meint im Block immer den Typ aus dem Aufruf. Unter Überladungen scheidet eine ablehnende aus.
+_Avoid_: modifizieren, Modify, Wächter
+
 **Überladung** (`k/overloading.md`):
 Routinen gleichen Namens im selben Bereich, auch aus mehreren Modulen, und Methoden gleichen Namens in allen `impl` ohne Vertrag eines Typs, die sich in Anzahl oder Typ der Parameter unterscheiden. Der Aufruf wählt die Überladung, die genau passt (Literale ohne Typ nehmen den Parametertyp an, passen aber als `G32` bzw. `D64` am besten); unter gleich guten gewinnt die speziellere (`G32` vor `[]?T` vor `?T | Vertrag` vor `?T`), sonst ist der Aufruf mehrdeutig. Operatoren bleiben Verträge: `Addierbar`, `Negierbar`, `Gleich` … für gleiche Typen, `MultiplizierbarMit[R]`, `GleichMit[R]` … mit einem anderen Typ rechts (Wert, Ergebnistyp `Ausgabe`), auch für einen eingebauten Typ links (`impl MultiplizierbarMit[Vek] für D64`, im Modul von `Vek`); `a += b` ist `a = a + b`. Nicht überladbar: `fremd`, `#export` und Vertrags-`impl`-Methoden.
 _Avoid_: `operator`-Syntax, Mehrfachdefinition, Ad-hoc-Polymorphie
