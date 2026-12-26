@@ -41,6 +41,10 @@ static const char qs_fremd_c_quelle[] =
     "E void qs_zählen(void) { ++qs_zähler; }\n"
     "E i32 qs_stand(void) { return qs_zähler; }\n"
     "E i32* qs_null(void) { return 0; }\n"
+    "struct paar { const i32* p; const i32* q[2]; };\n"
+    "static const i32 qs_sieben = 7;\n"
+    "E void qs_paar_leeren(struct paar* s) { s->p = 0; s->q[0] = &qs_sieben; s->q[1] = 0; }\n"
+    "E struct paar qs_paar(void) { struct paar s; qs_paar_leeren(&s); return s; }\n"
     "E const i32* qs_vielleicht(i32 x) { static i32 w; w = x; return x ? &w : 0; }\n"
     "E i32 qs_va_ganz(i32 n, ...) { __builtin_va_list a; __builtin_va_start(a, n); i32 s = 0;\n"
     "  for (i32 i = 0; i < n; ++i) s += __builtin_va_arg(a, i32); __builtin_va_end(a); return s; }\n"
@@ -62,6 +66,7 @@ static const char qs_fremd_c_quelle[] =
     "Satz || schablone { a | G8. b | G32. c | G16. d | G64. e | D32. f | [5]N8. g | D64. }\n" \
     "Knoten || schablone { wert | G32. nächster | Option[*Knoten]. }\n" \
     "Farbe || variante(G32) { Rot = 1. Blau = 21. }\n" \
+    "Paar || schablone { p | *G32. q | [2]*G32. }\n" \
     "fremd Q {\n" \
     "  Viele || (a | G8; b | N8; c | G16; d | N16; e | G32; f | N32; g | G64; h | N64; i | G8; j | G16) -> G64 = »qs_viele«.\n" \
     "  Gleit || (a | D32; b | D64; c | D32; d | D64; e | D32; f | D64; g | D32; h | D64; i | D32; j | D32) -> D64 = »qs_gleit«.\n" \
@@ -78,6 +83,8 @@ static const char qs_fremd_c_quelle[] =
     "  qs_stand || () -> G32.\n" \
     "  Vielleicht || (x | G32) -> Option[*G32] = »qs_vielleicht«.\n" \
     "  qs_null || () -> *G32.\n" \
+    "  PaarFüllen || (s | *Paar) = »qs_paar_leeren«.\n" \
+    "  qs_paar || () -> Paar.\n" \
     "}\n" \
     "A || fremd »./qs_fremd_c.obj« { qs_i32 || () -> G32.  qs_u8 || () -> N8.  Viertel || (x | D32) -> D32 = »qs_f32«. }\n" \
     "B || fremd »./qs_fremd_c.obj« { qs_i32 || () -> G32.  Doppelt || (f | G32) -> G32 = »qs_farbe«. }\n" \
@@ -168,6 +175,33 @@ static const char qs_fremd_null_programm[] =
     "  z |= qs_null().\n"
     "  ergo *z.\n"
     "}\n";
+
+// Zeigerfelder, die C beschreibt (k/ffi.md 5.4): Erst das Lesen eines `*T`, das null ist, bricht ab
+#define QS_FREMD_FELD_NULL(HOLEN, LESEN) \
+    QS_FREMD_KOPF \
+    "Ausführen || () -> G32\n" \
+    "{\n" \
+    "  s | Paar = " HOLEN "\n" \
+    "  annahme(*s/q[0] == 7).\n" \
+    "  ort |= &s/p.\n" \
+    "  kopie |= s.\n" \
+    "  #ausgabe 4711\n" \
+    "  " LESEN "\n" \
+    "  ergo 0.\n" \
+    "}\n"
+
+typedef struct qs_fremd_feld_null_t
+{
+    const char* programm;
+    const char* feld; // steht in der Meldung; NULL: läuft durch
+} qs_fremd_feld_null_t;
+
+static const qs_fremd_feld_null_t qs_fremd_feld_null[] = {
+    {QS_FREMD_FELD_NULL("qs_paar().", "ergo *s/p."), "Paar/p"},
+    {QS_FREMD_FELD_NULL("qs_paar(). s/p = s/q[0]. s/q[1] = s/p. PaarFüllen(&s).", "z |= &s. ergo *z/p."), "Paar/p"},
+    {QS_FREMD_FELD_NULL("qs_paar().", "ergo *s/q[1]."), "Paar/q"},
+    {QS_FREMD_FELD_NULL("qs_paar().", "x | G32 = 3. s/p = &x. annahme(*s/p == 3)."), NULL},
+};
 
 // Exportierte Funktionen lassen den Binder Importbibliotheken anlegen
 static void
@@ -454,6 +488,15 @@ fremd_prüfer_nativ_prüfen(SPF_schöpfer_t* schöpfer, Fremd_Prüfer* prüfer)
         "Programm zur Nullprüfung verknüpfen");
     TEST_ANNAHME_GL_G32(1, code, "Null für *T muss eine Panik auslösen");
     TEST_ANNAHME(strstr(ausgabe, "qs_null") != NULL, "Panik muss die Routine nennen");
+
+    modul = qs_x64_text_zu_ir(&sp, bs, bis_text("e/qs_fremd.sss"), bis_text((char*)qs_fremd_feld_null[0].programm),
+        SPF_SICHERHEIT_DEBUG, SPF_OPT_STUFE_O2);
+    TEST_ANNAHME(modul != NULL, "IR für die Nullprüfung eines Felds fehlt");
+    code = -1;
+    TEST_ANNAHME(qs_x64_nativ_bauen_und_ausführen(&sp, &bs, modul, exe, &code, ausgabe, (g64)sizeof(ausgabe)),
+        "Programm zur Nullprüfung eines Felds verknüpfen");
+    TEST_ANNAHME_GL_G32(1, code, "Null in einem *T-Feld muss beim Lesen eine Panik auslösen");
+    TEST_ANNAHME(strstr(ausgabe, "4711") != NULL && strstr(ausgabe, "Paar/p") != NULL, "Panik muss das Feld nennen");
 
     bis_bs_datei_löschen(&bs, bis_text("e/qs_fremd_c.c"));
     bis_bs_datei_löschen(&bs, bis_text("e/qs_fremd_c.obj"));
@@ -1293,6 +1336,22 @@ fremd_prüfer_vm_prüfen(SPF_schöpfer_t* schöpfer, Fremd_Prüfer* prüfer)
         SPF_OPT_STUFE_O0, fremd, ausgabe, (g64)sizeof(ausgabe));
     TEST_ANNAHME(!erg.erfolgreich && qs_fremd_text_enthält(erg.fehler_text, "qs_null"),
         "Null für *T muss wie nativ eine Panik auslösen");
+
+    for (size_t i = 0; i < sizeof(qs_fremd_feld_null) / sizeof(qs_fremd_feld_null[0]); ++i)
+    {
+        const qs_fremd_feld_null_t* f = &qs_fremd_feld_null[i];
+        SPF_fremd_t* feld_fremd = spf_fremd_erstellen(&sp);
+        erg = qs_fremd_vm_lauf(&sp, bs, qs_fremd_für_vm(&sp, f->programm), SPF_OPT_STUFE_O0, feld_fremd, ausgabe,
+            (g64)sizeof(ausgabe));
+        spf_fremd_freigeben(feld_fremd);
+        if (erg.erfolgreich != (f->feld == NULL))
+        {
+            fprintf(stderr, "\n  Fall %d: %.*s\n", (int)i, (int)erg.fehler_text.größe, erg.fehler_text.daten);
+        }
+        TEST_ANNAHME(strstr(ausgabe, "4711") != NULL, "Kopieren und Adresse eines Felds prüfen nicht auf null");
+        TEST_ANNAHME(erg.erfolgreich == (f->feld == NULL), "Null in einem *T-Feld fällt genau beim Lesen auf");
+        TEST_ANNAHME(f->feld == NULL || qs_fremd_text_enthält(erg.fehler_text, f->feld), "Meldung nennt das Feld");
+    }
 
     // Ohne Erlaubnis kein Aufruf
     erg = qs_fremd_vm_lauf(&sp, bs, programm, SPF_OPT_STUFE_O0, NULL, ausgabe, (g64)sizeof(ausgabe));

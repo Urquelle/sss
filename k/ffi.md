@@ -241,7 +241,13 @@ fremd C { Länge || (p | Punkt) -> D32.  Mitte || (a | Punkt; b | Punkt) -> Punk
 
 - The same rules as for `*S`: C-compatible fields, nested `schablone`s and arrays of fixed length `[N]T`. `Bool`, `Text`, slices and `*dyn` stay forbidden.
 - Payload-free variants are allowed as a field **in arguments only**, not in a returned `schablone` (rule 4.3: C could produce a value no variant names).
-- Pointer fields of a returned `schablone` are not checked for null, as with `*S` that C writes through. Use `Option[*T]` where C may return null. A real check of all pointer fields (by value and by pointer) is separate work.
+- Use `Option[*T]` for a pointer field where C may write null.
+
+**Null in a `*T` field (`sss-16r`, decided on 2026-12-26)**
+
+- C can write null into a `*T` field, in a returned `schablone` or through `*S`. The check sits at the **read of the field**, not after the foreign call: it finds null at any depth, names the field and the line, and does not fire when a failed call leaves the `schablone` unfilled and the program looks at the error code first.
+- `sem_fremd_ziel_prüfen` marks every `schablone` and `vereinigung` it reaches from a C signature (`ist_c_sichtbar`), also behind pointers and in exports and callbacks. The lowering checks reads of `*T`/`[*]T` fields of marked types, and elements of a fixed array field `[N]*T`, in debug and safe (`senker_c_zeigerfeld_prüfen`).
+- Not checked: copying the `schablone`, the address of the field, assignments, and `fremd (…)` fields (their call checks already, section 5.7).
 
 **ABI**
 
@@ -432,7 +438,7 @@ A foreign routine that is reachable but missing is an error before the program s
 
 ## 7. Later Work
 
-Callbacks from foreign threads (`sss-uaw.11`), callbacks and exports with a `schablone` by value,  per-platform library names, global C variables. Variadic C functions (section 5.3) and `schablone` by value (section 5.4) are implemented; open extensions are spreading slices and `..T` parameters (runtime length), a `schablone` by value together with `name | ...`, and a null check of pointer fields (`sss-16r`).
+Callbacks from foreign threads (`sss-uaw.11`), callbacks and exports with a `schablone` by value,  per-platform library names, global C variables. Variadic C functions (section 5.3) and `schablone` by value (section 5.4) are implemented; open extensions are spreading slices and `..T` parameters (runtime length) and a `schablone` by value together with `name | ...`.
 
 ---
 

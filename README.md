@@ -1178,6 +1178,7 @@ Alle Kernfeatures lassen sich direkt mit dem Ersteller ausführen:
 | [`d/beispiel_fremd_erstellungszeit.sss`](d/beispiel_fremd_erstellungszeit.sss) | Fremde Aufrufe in `#!` | `e/sss d/beispiel_fremd_erstellungszeit.sss` |
 | [`d/beispiel_fremd_variadisch.sss`](d/beispiel_fremd_variadisch.sss) | Variadische C-Funktionen (`name \| ...`), Promotionen & Spreizung | `e/sss d/beispiel_fremd_variadisch.sss` |
 | [`d/beispiel_fremd_schablone_wert.sss`](d/beispiel_fremd_schablone_wert.sss) | Schablonen als Wert nach C-ABI | `e/sss d/beispiel_fremd_schablone_wert.sss` |
+| [`d/beispiel_fremd_null.sss`](d/beispiel_fremd_null.sss) | Zeigerfelder, die C füllt: `*T` oder `Option[*T]` | `e/sss d/beispiel_fremd_null.sss` |
 | [`d/beispiel_fremd_fehlerkennung.sss`](d/beispiel_fremd_fehlerkennung.sss) | C-`errno` über `CFehlerkennung` & `CFehler` (`std/c.sss`) | `e/sss d/beispiel_fremd_fehlerkennung.sss` |
 | [`d/beispiel_fremd_callback.sss`](d/beispiel_fremd_callback.sss) | C-Callbacks (`qsort`, `bsearch`) in VM und nativ | `e/sss d/beispiel_fremd_callback.sss` |
 | [`d/beispiel_fremd_export.sss`](d/beispiel_fremd_export.sss) | `#export` als C-Bibliothek (`--bib`, `--dekl`) und direkt ausführbar | `e/sss --backend x64 --bib -o e/export.dll --dekl e/export.h d/beispiel_fremd_export.sss` |

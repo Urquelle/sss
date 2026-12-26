@@ -20,6 +20,7 @@ Das Format orientiert sich an [Keep a Changelog](https://keepachangelog.com/de/1
   - **Wie bisher** läuft es, wenn ein `#import` Argumente hat oder in einem `#wenn` steht.
 - **Dateien schweben über dem Fenster, jetzt auch unter Windows (`sss-7x0`):** `/AblageÜber` und `/AblageVerlassen` kommen schon, bevor die Dateien losgelassen werden; bisher gab es das nur unter X11 und im Browser. Die `Ablagefläche` von Wieland leuchtet damit auch dort auf. Beispiel `d/beispiel_dateien_ablegen.sss`.
 - **Callbacks und Exporte mit mehr Parametern (`sss-66a8`):** C kann SSS-Routinen mit bis zu 32 Parametern zurückrufen, bei `#export` gibt es keine Grenze. Bisher waren es unter Windows vier, unter Linux sechs Ganzzahlen und acht Kommazahlen.
+- **Null in Zeigerfeldern, die C füllt (`sss-16r`):** Schreibt C null in ein `*T`-Feld, nennt SSS beim Lesen das Feld, in der VM auch die Zeile. Bisher stürzten native Programme ohne Meldung ab. Gilt mit `--modus debug` und `sicher`. Beispiel `d/beispiel_fremd_null.sss`.
 
 ### Geändert
 - **Mehr Platz für lokale Variablen in der VM (`sss-htn`):** Der Hauptfaden hat 16 MiB wie in nativen Programmen, bisher 1 MiB. Das gilt auch in der REPL; ein `#!` behält 1 MiB. Beispiel `d/beispiel_grosse_felder.sss`.

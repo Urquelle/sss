@@ -68,8 +68,25 @@ ergebnis |= C/div(17; 5).      ## ergebnis/quot is 3, ergebnis/rem is 2
 - A payload-free variant is allowed as a field in an argument, but not in a returned struct (C could
   produce a value no variant names).
 - C works on a copy; it never changes your value.
-- Pointer fields of a returned struct are not checked for null. Use `Option[*T]` where C may return null.
 - A struct by value together with `name | ...` (see below) is not supported yet.
+
+### Pointer fields that C fills
+
+`*T` is never null, but C may still write null into such a field: in a returned struct, or through a `*S` you
+passed. Use `Option[*T]` wherever C may do that; the field has the same size.
+
+If a `*T` field is null anyway, **reading** it ends the program with a message that names the field, in the VM
+also with the line:
+
+```text
+Zeigerfeld 'Eintrag/wert' ist null, darf es aber nicht sein; wo C null liefern kann, gehört Option[*T] hin
+```
+
+- This applies to every struct that appears in a `fremd` signature or an export, also behind pointers, and to elements
+  of a fixed array field `[N]*T`.
+- Copying the struct, taking the address of the field and assigning to it are not checked. So after a failed call you
+  can look at the error code first.
+- With `--modus schnell` and `klein` there is no check.
 
 ## Callbacks
 

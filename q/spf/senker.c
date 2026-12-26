@@ -1032,6 +1032,94 @@ senker_wert_laden(SPF_senker_t* s, g32 adresse, SEM_datentyp_t* dt)
     return senker_emit_laden(s, adresse, spf_ir_typ_von_datentyp(dt));
 }
 
+// Schablone, aus der `knoten` ein Feld liest, wenn C sie beschreiben kann (k/ffi.md 5.4), sonst NULL.
+// Ein Element eines festen Felds `[N]*T` zählt zum Feld, in dem es liegt.
+static SEM_datentyp_t*
+senker_c_schablone_des_felds(const SYN_knoten_t* knoten, BIS_text_t* feld_name)
+{
+    while (knoten != NULL)
+    {
+        if (knoten->art == AST_KNOTEN_AUSDRUCK_KLAMMER)
+        {
+            knoten = knoten->ausdruck->klammer.ausdruck;
+            continue;
+        }
+        if (knoten->art != AST_KNOTEN_AUSDRUCK_INDEX)
+        {
+            break;
+        }
+        knoten = knoten->ausdruck->index.basis;
+        const SEM_datentyp_t* feld = knoten != NULL ? knoten->datentyp : NULL;
+        if (feld == NULL || feld->art != SPF_DATENTYP_ART_FELD || feld->feld.anzahl < 0)
+        {
+            return NULL;
+        }
+    }
+    if (knoten == NULL || knoten->art != AST_KNOTEN_AUSDRUCK_EIGENSCHAFT)
+    {
+        return NULL;
+    }
+    const SYN_knoten_t* basis = knoten->ausdruck->eigenschaft.basis;
+    const SYN_knoten_t* eig = knoten->ausdruck->eigenschaft.eigenschaft;
+    SEM_datentyp_t* dt = basis != NULL ? basis->datentyp : NULL;
+    if (dt != NULL && dt->art == SPF_DATENTYP_ART_ZEIGER)
+    {
+        dt = dt->zeiger.basis;
+    }
+    if (dt == NULL || eig == NULL || (dt->art != SPF_DATENTYP_ART_SCHABLONE && dt->art != SPF_DATENTYP_ART_VEREINIGUNG))
+    {
+        return NULL;
+    }
+    const SEM_datentyp_t* voll = dt->symbol != NULL ? dt->symbol->datentyp : NULL;
+    if (!dt->ist_c_sichtbar && (voll == NULL || !voll->ist_c_sichtbar))
+    {
+        return NULL;
+    }
+    *feld_name = eig->ausdruck->bezeichner.wert;
+    return dt;
+}
+
+// Gelesenes Zeigerfeld einer Schablone, die C beschreiben kann: Ein `*T` darf nicht null sein
+static g32
+senker_c_zeigerfeld_prüfen(SPF_senker_t* s, const SYN_knoten_t* knoten, g32 wert)
+{
+    if (knoten->datentyp == NULL || knoten->datentyp->art != SPF_DATENTYP_ART_ZEIGER ||
+        !senker_sicherheits_prüfungen_aktiv(s) || senker_block_abgeschlossen(s))
+    {
+        return wert;
+    }
+    BIS_text_t feld = {0};
+    SEM_datentyp_t* dt = senker_c_schablone_des_felds(knoten, &feld);
+    if (dt == NULL)
+    {
+        return wert;
+    }
+    SPF_ir_anweisung_t cmp = {
+        .op = SPF_IR_OP_GLEICH,
+        .typ = SPF_IR_TYP_BOOL,
+        .op1 = wert,
+        .op2 = senker_konst_ganz(s, SPF_IR_TYP_ZEIGER, 0),
+    };
+    g32 ist_null = senker_emit(s, cmp, true);
+    g32 b_panik = spf_ir_block_hinzufügen(s->speicher, s->aktuelle_routine, bis_text("feld_null"))->id;
+    g32 b_ok = spf_ir_block_hinzufügen(s->speicher, s->aktuelle_routine, bis_text("feld_ok"))->id;
+    senker_emit_verzweigung(s, ist_null, b_panik, b_ok);
+
+    s->aktueller_block = b_panik;
+    BIS_text_t typ = dt->symbol != NULL ? dt->symbol->name : bis_text("");
+    char puffer[256];
+    snprintf(puffer, sizeof(puffer),
+        "Zeigerfeld '%.*s%s%.*s' ist null, darf es aber nicht sein; wo C null liefern kann, gehört Option[*T] hin",
+        (int)typ.größe, typ.daten, typ.größe > 0 ? "/" : "", (int)feld.größe, feld.daten);
+    g64 länge = (g64)strlen(puffer);
+    char* meldung = s->speicher->Anfordern(s->speicher, länge + 1);
+    memcpy(meldung, puffer, (size_t)länge + 1);
+    senker_emit_panik(s, meldung);
+
+    s->aktueller_block = b_ok;
+    return wert;
+}
+
 static void
 senker_emit_speichern(SPF_senker_t* s, g32 adresse, g32 wert, SPF_ir_typ_e ziel_typ)
 {
@@ -4313,7 +4401,7 @@ senker_ausdruck_nach_art_senken(SPF_senker_t* s, SYN_knoten_t* knoten)
             {
                 return senker_konst_ganz(s, SPF_IR_TYP_G32, 0);
             }
-            return senker_wert_laden(s, adr, knoten->datentyp);
+            return senker_c_zeigerfeld_prüfen(s, knoten, senker_wert_laden(s, adr, knoten->datentyp));
         }
 
         case AST_KNOTEN_AUSDRUCK_INDEX:
@@ -4327,7 +4415,7 @@ senker_ausdruck_nach_art_senken(SPF_senker_t* s, SYN_knoten_t* knoten)
             {
                 return senker_konst_ganz(s, SPF_IR_TYP_G32, 0);
             }
-            return senker_wert_laden(s, adr, knoten->datentyp);
+            return senker_c_zeigerfeld_prüfen(s, knoten, senker_wert_laden(s, adr, knoten->datentyp));
         }
 
         case AST_KNOTEN_AUSDRUCK_KOMPOSITUM:

@@ -1,0 +1,46 @@
+## Beispielprogramm: Zeigerfelder, die C füllt (k/ffi.md 5.4)
+## Aufruf: e/sss d/beispiel_fremd_null.sss
+##
+## `*T` ist nie null. Schreibt C trotzdem null in ein solches Feld, meldet das der erste Zugriff mit Feld und Zeile
+## (mit --modus debug und sicher). Wo C null liefern darf, gehört `Option[*T]` hin: Das Feld hat dieselbe Größe,
+## und das Programm muss den leeren Fall behandeln.
+
+#import "std/c.sss".
+#import "std/kern.sss".
+#import "std/speicher.sss".
+
+Eintrag || schablone
+{
+    wert     | *G32.
+    nächster | Option[*Eintrag].
+}
+
+C || fremd »c«
+{
+    ## Liefert genullten Speicher: Beide Felder sind danach null
+    calloc || (anzahl | CGröße; größe | CGröße) -> Option[*Eintrag].
+    free   || (e | *Eintrag).
+}
+
+Ausführen || () -> G32
+{
+    weiche C/calloc(1; TypGröße(Eintrag))
+    {
+        /Nichts   => { ergo 1. }
+        /Etwas(e) =>
+        {
+            final C/free(e).
+            weiche e/nächster
+            {
+                /Etwas(_) => { ergo 2. }
+                /Nichts   => { #ausgabe »letzter Eintrag« }
+            }
+
+            ## Hier bräche `*e/wert` ab: Zeigerfeld 'Eintrag/wert' ist null, darf es aber nicht sein
+            zahl | G32 = 42.
+            e/wert = &zahl.
+            #ausgabe *e/wert
+        }
+    }
+    ergo 0.
+}

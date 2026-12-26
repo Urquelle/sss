@@ -126,6 +126,7 @@ sem_fremd_ziel_prüfen(SEM_fremd_prüfung_t* p, SEM_datentyp_t* dt, w32 schreibb
             {
                 return NULL;
             }
+            dt->ist_c_sichtbar = true;
             n64 anz = bis_sf_anzahl(&p->besucht);
             for (n64 i = 0; i < anz; ++i)
             {
