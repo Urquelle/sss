@@ -19,6 +19,9 @@ Das Format orientiert sich an [Keep a Changelog](https://keepachangelog.com/de/1
   - **Mehr Speicher:** mit `std/wieland.sss` 1,8 statt 1,1 GB, mit `std/json.sss` 119 statt 76 MB.
   - **Wie bisher** läuft es, wenn ein `#import` Argumente hat oder in einem `#wenn` steht.
 
+### Geändert
+- **Mehr Platz für lokale Variablen in der VM (`sss-htn`):** Der Hauptfaden hat 16 MiB wie in nativen Programmen, bisher 1 MiB. Das gilt auch in der REPL; ein `#!` behält 1 MiB. Beispiel `d/beispiel_grosse_felder.sss`.
+
 ### Behoben
 - **`#!` rechnet nur aus, was es braucht (`sss-e0ds`):** `b | G32 = #! Lauf().` rief `Lauf` zweimal auf, und jedes weitere `#!` im Programm rechnete alle globalen Anfangswerte noch einmal aus, samt Ausgaben. Beispiel `d/beispiel_erstellungszeit_anfangswerte.sss`.
   - **Nur nötige Anfangswerte:** die der benutzten Variablen, auch über Routinen, und solche, die eine davon verändern können.

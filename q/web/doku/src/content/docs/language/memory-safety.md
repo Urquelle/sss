@@ -163,3 +163,6 @@ is the start value: `V || variante { A = 5. B = 6. }` starts as `/A`.
 Every iteration of a loop uses the same stack slot for the values declared in its body, and
 initializes them again. A pointer or slice to such a value is valid only until the iteration ends.
 To keep a value per iteration, also as data for a thread, declare the storage outside the loop.
+
+The main thread has 16 MiB for local variables, in the VM as in native programs; global variables do not
+count. A `#!` has 1 MiB. A program that needs more ends with a runtime error.

@@ -13,7 +13,7 @@
 #include <string.h>
 
 #define SPF_VM_STANDARD_MAX_SCHRITTE   10000000ULL
-#define SPF_VM_STANDARD_SPEICHER_GRÖSSE (1024ULL * 1024ULL)
+#define SPF_VM_STANDARD_SPEICHER_GRÖSSE (16ULL * 1024ULL * 1024ULL) // wie nativ, SSS_RT_ARENA_GRÖSSE in q/rt/sss_rt.c
 #define SPF_VM_MAX_AUFRUF_TIEFE        1024
 #define SPF_VM_ROUTINENWERT            (1ULL << 62)
 #define SPF_VM_AUSRICHTUNG             4096ULL
@@ -3711,8 +3711,8 @@ spf_vm_ausführen(
     else
     {
         n8* roh = (n8*)speicher->Anfordern(speicher, (g64)(mem_größe + SPF_VM_AUSRICHTUNG));
+        // Schon genullt; hier noch einmal zu nullen würde jede Seite anfassen, auch die nie benutzten
         mem = roh + (SPF_VM_AUSRICHTUNG - (uintptr_t)roh % SPF_VM_AUSRICHTUNG) % SPF_VM_AUSRICHTUNG;
-        memset(mem, 0, (size_t)mem_größe);
     }
 
     // VTable-Eintraege in den linearen Speicher schreiben

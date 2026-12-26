@@ -926,7 +926,8 @@ spf_comptime_ausführen(
     SPF_backend_t vm = spf_vm_backend();
     SPF_backend_optionen_t vm_opt = {
         .max_schritte = optionen.max_schritte > 0 ? optionen.max_schritte : SPF_COMPTIME_STANDARD_FUEL,
-        .speicher_größe = 0,
+        // Weniger als im Programm: Der Wegwerf-Speicher wird für jedes »#!« neu genullt
+        .speicher_größe = 1024 * 1024,
         .ausgabe = optionen.ausgabe,
     };
 

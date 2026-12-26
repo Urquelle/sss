@@ -98,7 +98,7 @@ struct SPF_vm_inspektion_t
 struct SPF_backend_optionen_t
 {
     n64 max_schritte; // 0: Standardgrenze der VM
-    n64 speicher_größe;
+    n64 speicher_größe; // für lokale Variablen des Hauptfadens; 0: so viel wie nativ
     FILE* ausgabe;
     SPF_ausgabe_puffer_t* ausgabe_puffer;
     FILE* warnung_ausgabe; // NULL: stderr

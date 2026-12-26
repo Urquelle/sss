@@ -469,6 +469,7 @@ ir_vm_prüfer_alle_prüfungen_ausführen(SPF_schöpfer_t* schöpfer, IR_VM_Prüf
     ir_vm_prüfer_ausführen(schöpfer, prüfer, bis_text("E2E Speichersicherheit, Umbruch-Arithmetik & Modi"), ir_vm_prüfer_speicher_sicherheit_und_modi_prüfen, ausgabe);
     ir_vm_prüfer_ausführen(schöpfer, prüfer, bis_text("E2E Umgebung, #umgebung & mit umgebung LIFO"), ir_vm_prüfer_umgebung_und_mit_umgebung_prüfen, ausgabe);
     ir_vm_prüfer_ausführen(schöpfer, prüfer, bis_text("E2E Schleifen belegen Stapelspeicher nur einmal"), ir_vm_prüfer_schleifen_speicher_prüfen, ausgabe);
+    ir_vm_prüfer_ausführen(schöpfer, prüfer, bis_text("E2E Hauptfaden hat so viel Platz wie nativ"), ir_vm_prüfer_hauptfaden_speicher_prüfen, ausgabe);
     ir_vm_prüfer_ausführen(schöpfer, prüfer, bis_text("E2E Feldstandards wie in Jai"), ir_vm_prüfer_feldstandards_prüfen, ausgabe);
     ir_vm_prüfer_ausführen(schöpfer, prüfer, bis_text("E2E Speicherwirt (Arena/Prüf) & Gepufferte E/A"), ir_vm_prüfer_speicherwirt_und_ea_prüfen, ausgabe);
     ir_vm_prüfer_ausführen(schöpfer, prüfer, bis_text("E2E mit: Felder, Methoden, Konstanten, Parameter & Module"), ir_vm_prüfer_mit_felder_methoden_parameter_und_module_prüfen, ausgabe);
@@ -1008,6 +1009,9 @@ ir_vm_prüfer_repl_zustand_prüfen(SPF_schöpfer_t* schöpfer, IR_VM_Prüfer* pr
         { "t | Text = »eins«", "" },
         { "t = »zwei«", "" },
         { "t", "»zwei«\n" },
+        // Lokale Variablen haben so viel Platz wie im Programm
+        { "Weit || () -> N64 { feld | [1500000]N64. feld[7] = 3. ergo feld[7] + feld[1499999]. }", "" },
+        { "Weit()", "3\n" },
         { "f | (G32) -> G32 = (n | G32) -> G32 { ergo n * 2. }", "" },
         { "f(4)", "8\n" },
         { "f = (n | G32) -> G32 { ergo n + a. }", "" },
@@ -2421,6 +2425,29 @@ ir_vm_prüfer_schleifen_speicher_prüfen(SPF_schöpfer_t* schöpfer, IR_VM_Prüf
         TEST_ANNAHME(e.vm_ergebnis.erfolgreich, "Schleife darf den VM-Speicher nicht erschöpfen");
         TEST_ANNAHME_GL_G32(42, (g32)e.vm_ergebnis.rückgabe_ganz, "Werte beginnen je Durchlauf genullt");
     }
+    return prüfung_ergebnis_erfolg();
+}
+
+// 16 MiB für lokale Variablen wie nativ; globale Variablen zählen nicht mit (sss-htn)
+Prüfung_Ergebnis
+ir_vm_prüfer_hauptfaden_speicher_prüfen(SPF_schöpfer_t* schöpfer, IR_VM_Prüfer* prüfer)
+{
+    (void)prüfer;
+#define QS_TIEF "Tief || (n | G32) -> G32 { feld | [100000]N64. feld[n] = 1. wenn n == 0 { ergo 0. } ergo Tief(n - 1) + n. }\n"
+    QS_e2e_ergebnis_t passt = qs_e2e_ausführen(schöpfer, "hauptfaden.sss",
+        "vorrat | [20000000]N8.\n" QS_TIEF
+        "Ausführen || () -> G32 { vorrat[19999999] = 5. ergo Tief(18) + G32(vorrat[19999999]). }\n", 0);
+    TEST_ANNAHME_GL_G32(1, passt.kompilierung_ok, "Programm muss übersetzen");
+    TEST_ANNAHME(passt.vm_ergebnis.erfolgreich, "Rund 15 MB lokale Variablen müssen in den Hauptfaden passen");
+    TEST_ANNAHME_GL_G32(176, (g32)passt.vm_ergebnis.rückgabe_ganz, "Summe über alle Tiefen");
+
+    QS_e2e_ergebnis_t zu_viel = qs_e2e_ausführen(schöpfer, "hauptfaden.sss",
+        QS_TIEF "Ausführen || () -> G32 { ergo Tief(25). }\n", 0);
+    TEST_ANNAHME_GL_G32(1, zu_viel.kompilierung_ok, "Programm muss übersetzen");
+    TEST_ANNAHME(!zu_viel.vm_ergebnis.erfolgreich &&
+        bis_text_ist_gleich(zu_viel.vm_ergebnis.fehler_text, bis_text("VM: Speicherüberlauf bei Allokation")),
+        "Rund 20 MB müssen als Überlauf gemeldet werden");
+#undef QS_TIEF
     return prüfung_ergebnis_erfolg();
 }
 
@@ -5132,7 +5159,7 @@ ir_vm_prüfer_jit_prüfen(SPF_schöpfer_t* schöpfer, IR_VM_Prüfer* prüfer)
             "Ausführen || () -> G32 { ergo G32(Tief(0)). }\n" },
         { "jit_zeiger.sss", false,
             "Ausführen || () -> G32 { feld | [4]G64. sicht | []G64 = feld. p |= sicht/daten. x | G64 = 1. i | N64 = 0.\n"
-            "  solange i < 9 { x += p[i * i * i * i * 100]. i += 1. } ergo G32(x). }\n" },
+            "  solange i < 9 { x += p[i * i * i * i * 10000]. i += 1. } ergo G32(x). }\n" },
     };
 
     static const SPF_sicherheits_modus_e modi[] = { SPF_SICHERHEIT_DEBUG, SPF_SICHERHEIT_RELEASE_SCHNELL };

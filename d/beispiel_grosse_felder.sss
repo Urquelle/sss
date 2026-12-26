@@ -1,0 +1,26 @@
+## Große lokale Felder: 16 MiB für den Hauptfaden, in der VM wie nativ
+##
+##   e/sss.exe d/beispiel_grosse_felder.sss
+
+GRÖSSE || 1500000.
+
+## Das Sieb liegt als lokales Feld im Speicher der Routine, ohne Halde
+ZählePrimzahlen || () -> N64
+{
+    gestrichen | [GRÖSSE]N8.
+    anzahl | N64 = 0.
+    für i | 2..N64(GRÖSSE)
+    {
+        wenn gestrichen[i] != 0 { weiter. }
+        anzahl += 1.
+        k | N64 = i * i.
+        solange k < GRÖSSE { gestrichen[k] = 1. k += i. }
+    }
+    ergo anzahl.
+}
+
+Ausführen || () -> G32
+{
+    #ausgabe ZählePrimzahlen().
+    ergo 0.
+}

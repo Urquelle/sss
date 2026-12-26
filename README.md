@@ -1149,6 +1149,7 @@ Alle Kernfeatures lassen sich direkt mit dem Ersteller ausführen:
 | [`d/beispiel_speicherwirt_modul.sss`](d/beispiel_speicherwirt_modul.sss) | Eigener `Speicherwirt` auf der Schranke `W \| Speicherwirt` eines importierten Moduls | `e/sss d/beispiel_speicherwirt_modul.sss` |
 | [`d/beispiel_leckmeldung.sss`](d/beispiel_leckmeldung.sss) | Leckmeldung im Modus `debug`, `SICHERHEITSMODUS` | `e/sss d/beispiel_leckmeldung.sss` |
 | [`d/beispiel_bedingte_uebersetzung.sss`](d/beispiel_bedingte_uebersetzung.sss) | `#wenn`, `#fehler`, `fremd` je Plattform | `e/sss d/beispiel_bedingte_uebersetzung.sss` |
+| [`d/beispiel_grosse_felder.sss`](d/beispiel_grosse_felder.sss) | 16 MiB für lokale Variablen, in der VM wie nativ: ein Primzahlsieb ohne Halde | `e/sss d/beispiel_grosse_felder.sss` |
 | [`d/beispiel_bedingte_generik.sss`](d/beispiel_bedingte_generik.sss) | `#wenn` in Typen, `impl`, `fremd` und Generik | `e/sss d/beispiel_bedingte_generik.sss` |
 | [`d/beispiel_konstanten.sss`](d/beispiel_konstanten.sss) | Eigene Konstanten (`Name \|\| …`) und `#wenn` damit | `e/sss d/beispiel_konstanten.sss` |
 | [`d/beispiel_lokal.sss`](d/beispiel_lokal.sss) | Namen im Modul zurückhalten mit `#lokal` | `e/sss d/beispiel_lokal.sss` |

@@ -481,7 +481,7 @@ vm_lauf_erstellen(
     lauf->bereich_anfang = vm_ausrichten(haupt_größe, 16);
     lauf->mem_größe = lauf->bereich_anfang + SPF_VM_FADEN_BEREICH;
     lauf->rest_schritte = max_schritte;
-    // Der Fadenbereich wird nicht vorab genullt: ALLOKA nullt, was ein Faden benutzt
+    // Das Betriebssystem liefert genullten Speicher; im Fadenbereich nullt ALLOKA, was ein Faden benutzt
     lauf->mem = mem;
     if (mem == NULL)
     {
@@ -492,7 +492,6 @@ vm_lauf_erstellen(
             return NULL;
         }
         lauf->mem = lauf->roh + (SPF_VM_AUSRICHTUNG - (uintptr_t)lauf->roh % SPF_VM_AUSRICHTUNG) % SPF_VM_AUSRICHTUNG;
-        memset(lauf->mem, 0, (size_t)lauf->bereich_anfang);
     }
     bis_bs_sperre_init(&lauf->sperre);
     bis_bs_sperre_init(&lauf->ausgabe_sperre);
