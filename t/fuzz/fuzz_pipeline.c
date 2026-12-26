@@ -40,6 +40,7 @@
 #include "spf/senker.c"
 #include "spf/vm.c"
 #include "spf/x64_kodierer.c"
+#include "spf/x64_vektor.c"
 #include "spf/vm_fremd.c"
 #include "spf/comptime.c"
 #include "spf/bedingt.c"
