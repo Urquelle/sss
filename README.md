@@ -95,6 +95,8 @@ e/qs --zeiten          # zusätzlich die längsten Aufträge nennen
 e/qs --teil 1/4        # nur das erste Viertel; alle Teile zusammen sind die ganze Suite
 ```
 
+`node s/inspektor_prüfen.mjs` prüft `sss inspizieren` als eigenen Prozess, so wie ein Editor es startet.
+
 Linux lässt sich auch von Windows aus prüfen: `docker build -f Dockerfile.linux -t sss-linux .` und `docker run --rm sss-linux`.
 
 ### WebAssembly
@@ -1168,6 +1170,7 @@ Alle Kernfeatures lassen sich direkt mit dem Ersteller ausführen:
 | [`d/beispiel_inspektion_werte.sss`](d/beispiel_inspektion_werte.sss) | Varianten, Texte und Sammlungen in gdb, lldb und Visual Studio | `e/sss --backend x64 --inspektion -o e/inspektion_werte d/beispiel_inspektion_werte.sss` |
 | [`d/beispiel_inspektor.sss`](d/beispiel_inspektor.sss) | Inspektor: Haltepunkte, Schritte und Werte aller Art zum Ausprobieren in VS Code | `e/sss d/beispiel_inspektor.sss` oder F5 in VS Code |
 | [`d/beispiel_inspektor_aufrufe.sss`](d/beispiel_inspektor_aufrufe.sss) | Inspektor: Routinen in Ausdrücken, Bedingungen und Protokollpunkten rufen | `e/sss d/beispiel_inspektor_aufrufe.sss` oder F5 in VS Code |
+| [`d/beispiel_inspektor_eingabe.sss`](d/beispiel_inspektor_eingabe.sss) | Inspektor: Standardeingabe aus der Debugging-Konsole oder einer Datei | `e/sss d/beispiel_inspektor_eingabe.sss` oder F5 in VS Code |
 | [`d/beispiel_buendel_shader.sss`](d/beispiel_buendel_shader.sss) | Bündel im Shader: das Licht von vier Lampen auf einmal, auf dem Rechner und als HLSL | `e/sss d/beispiel_buendel_shader.sss` |
 | [`d/beispiel_buendel_jit.sss`](d/beispiel_buendel_jit.sss) | Bündel im JIT der VM: Pixel mischen und Punktprodukt, Vergleich mit `--ohne-jit` | `e/sss --zeit d/beispiel_buendel_jit.sss` |
 | [`d/beispiel_buendel_avx2.sss`](d/beispiel_buendel_avx2.sss) | Bündel mit 32 Byte: `#prozessor /Avx2` je Routine, `Prozessor/Kann(/Avx2)` zur Laufzeit | `e/sss d/beispiel_buendel_avx2.sss` |
@@ -1253,7 +1256,7 @@ Alle Kernfeatures lassen sich direkt mit dem Ersteller ausführen:
 
 ## Editor-Integration (LSP und Inspektor)
 
-- **VS Code** ([`editors/vscode-sss/`](editors/vscode-sss/)): Erweiterung `urquelle.sss-lsp` mit TextMate-Syntaxhervorhebung (`syntaxes/sss.tmLanguage.json`), Sprachkonfiguration (`language-configuration.json`) und Language-Client für `sss --lsp` (konfigurierbar über `sss.lsp.path` und `sss.lsp.threads`). Mit F5 läuft die offene Datei im Inspektor (`sss inspizieren`): Haltepunkte (auch mit Bedingung, Trefferzahl oder Protokolltext), Schritte, Aufrufstapel, Variablen und Ausdrücke, auch mit Aufrufen von Routinen.
+- **VS Code** ([`editors/vscode-sss/`](editors/vscode-sss/)): Erweiterung `urquelle.sss-lsp` mit TextMate-Syntaxhervorhebung (`syntaxes/sss.tmLanguage.json`), Sprachkonfiguration (`language-configuration.json`) und Language-Client für `sss --lsp` (konfigurierbar über `sss.lsp.path` und `sss.lsp.threads`). Mit F5 läuft die offene Datei im Inspektor (`sss inspizieren`): Haltepunkte (auch mit Bedingung, Trefferzahl oder Protokolltext), Schritte, Aufrufstapel, Variablen und Ausdrücke, auch mit Aufrufen von Routinen. Was man in die Debugging-Konsole tippt, während das Programm läuft, ist dessen Standardeingabe.
 - **Inspektor in anderen Editoren:** `sss inspizieren` spricht das Debug Adapter Protocol über stdio, für Neovim etwa mit `nvim-dap`: `dap.adapters.sss = { type = 'executable', command = 'sss', args = { 'inspizieren' } }`.
 - **Syntaxhervorhebung für Neovim/Vim:** `sss --syntax vim -o <nvim-config>/syntax/sss.vim` erzeugt die Syntaxdatei passend zum Ersteller (Zielordner muss existieren). Zusätzlich braucht es die Dateityp-Erkennung in `ftdetect/sss.vim`: `autocmd BufRead,BufNewFile *.sss setfiletype sss`.
 - **Strukturierte Syntaxdaten (JSON):** `sss --syntax json [-o <Pfad>]` gibt Schlüsselwörter (nach Kategorie gruppiert), eingebaute Datentypen, Direktiven, Operatoren, Kommentare, Texte, Zahlen und Präfixe als maschinenlesbares UTF-8-JSON aus derselben Quelle (`q/spf/schlüsselwörter.h`, `q/spf/datentypen.h`) aus.

@@ -173,8 +173,11 @@ w32 bis_bs_hat_verknüpfungen(void);
 w32 bis_bs_speicher_lesen(const void* quelle, void* ziel, g64 größe);
 
 // Trennt stdin und stdout des Prozesses von dem, was das laufende Programm benutzt: `ein` und `aus` sind danach die
-// ursprünglichen, das Programm liest nichts mehr und schreibt (auch stderr) in eine Leitung mit dem Ende `programm`
-w32 bis_bs_leitungen_trennen(FILE** ein, FILE** aus, FILE** programm);
+// ursprünglichen. Das Programm schreibt (auch stderr) in eine Leitung mit dem Ende `programm` und liest aus einer, die
+// `eingabe` füllt; wird `eingabe` geschlossen, sieht es das Ende
+w32 bis_bs_leitungen_trennen(FILE** ein, FILE** aus, FILE** programm, FILE** eingabe);
+// Das Programm liest seine Eingabe ab jetzt aus dieser Datei (UTF-8); `unwahr`, wenn sie sich nicht öffnen lässt
+w32 bis_bs_eingabe_aus_datei(const char* pfad);
 // Schließt die Ausgabe des Programms: `programm` endet, sobald alles gelesen ist
 void bis_bs_leitungen_programm_schließen(void);
 // Beendet den Prozess, auch wenn Fäden noch in einer Leitung lesen; `exit` würde auf deren Ströme warten.
@@ -182,6 +185,8 @@ void bis_bs_leitungen_programm_schließen(void);
 void bis_bs_prozess_abbrechen(int code);
 // Liest, was da ist (mindestens ein Byte); 0 am Ende
 g64 bis_bs_leitung_lesen(FILE* leitung, char* puffer, g64 größe);
+// Schreibt alles ungepuffert und wartet, wenn die Leitung voll ist; `unwahr`, wenn niemand mehr liest
+w32 bis_bs_leitung_schreiben(FILE* leitung, const char* daten, g64 größe);
 
 // Binär-Modus für stdin/stdout (für JSON-RPC/LSP ohne CRLF-Umwandlung unter Windows)
 void bis_bs_konsole_binär_modus(void);

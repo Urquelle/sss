@@ -13,6 +13,13 @@
 // Alles geschieht in dem Faden, der das Programm ausführt: Die VM fragt vor jedem Befehl nach. Steht das Programm,
 // beantwortet der Inspektor Nachrichten, bis eine es weiterlaufen lässt.
 
+typedef enum SPF_inspektor_lauf_e
+{
+    SPF_INSPEKTOR_STEHT = 0, // auch vor dem Start und nach dem Ende
+    SPF_INSPEKTOR_LÄUFT,
+    SPF_INSPEKTOR_RUFT,      // steht, führt aber gerade eine Routine in einem Ausdruck aus
+} SPF_inspektor_lauf_e;
+
 typedef struct SPF_inspektor_leitung_t SPF_inspektor_leitung_t;
 struct SPF_inspektor_leitung_t
 {
@@ -24,6 +31,11 @@ struct SPF_inspektor_leitung_t
     void (*Schreiben)(void* kontext, BIS_text_t nachricht);
     // Das Programm ist fertig: was es ausgegeben hat, soll vor den nächsten Nachrichten ankommen. Darf NULL sein
     void (*ProgrammFertig)(void* kontext);
+    // Wechselt zwischen Laufen und Stehen; kommt vor der Nachricht, die es dem Editor sagt. Wartet das Programm auf
+    // Eingabe, holt niemand Nachrichten ab: Was dafür bestimmt ist, muss die Leitung selbst zustellen. Darf NULL sein
+    void (*Lauf)(void* kontext, SPF_inspektor_lauf_e lauf);
+    // Das Programm liest seine Eingabe aus dieser Datei; `unwahr`, wenn sie sich nicht öffnen lässt. Darf NULL sein
+    w32 (*EingabeAusDatei)(void* kontext, const char* pfad);
     FILE* programm_ausgabe;
 };
 

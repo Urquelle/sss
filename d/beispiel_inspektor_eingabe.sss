@@ -1,0 +1,37 @@
+## Ein Programm inspizieren, das von der Standardeingabe liest (sss-cpae)
+##   In VS Code: Haltepunkt neben `summe += zahl` setzen, F5 drücken. Fragt das Programm, die Antwort in die Konsole
+##   (»Debugging-Konsole«) tippen. Steht das Programm, rechnet die Konsole wieder Ausdrücke aus, etwa `summe * 2`.
+##   Immer dieselbe Eingabe: in launch.json `"eingabe": "zahlen.txt"`; am Ende der Datei endet auch die Eingabe.
+##
+## Ohne Editor: `e/sss d/beispiel_inspektor_eingabe.sss`. Eine leere Zeile oder das Ende der Eingabe hört auf.
+
+#import "std/ea.sss".
+#import "std/kern.sss".
+#import "std/text.sss".
+
+Ausführen || () -> G32
+{
+    eingabe | StandardEingabe.
+    puffer | [256]N8.
+    leser | Leser = Leser/Neu(&eingabe; puffer).
+    zeile | Textwirt = {}.
+    final zeile/Freigeben().
+
+    summe | G64 = 0.
+    solange wahr
+    {
+        AusgabeZeile(»Zahl (leer: fertig)?«).
+        gefunden; fehler |= LeseZeile(&leser; &zeile).
+        wenn ¬gefunden ∨ fehler/IstNio() { raus. }
+        wenn zeile/AlsText()/länge == 0 { raus. }
+        zahl; gelesen |= LeseG64(zeile/AlsText()).
+        wenn gelesen/IstNio()
+        {
+            AusgabeZeile(»{} ist keine Zahl«; zeile/AlsText()).
+            weiter.
+        }
+        summe += zahl.
+    }
+    AusgabeZeile(»Summe {}«; summe).
+    ergo 0.
+}

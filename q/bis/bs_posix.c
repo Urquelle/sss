@@ -6,6 +6,7 @@
 #include <fcntl.h>
 #include <limits.h>
 #include <pthread.h>
+#include <signal.h>
 #include <stdint.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -677,15 +678,15 @@ bis_bs_speicher_lesen(const void* quelle, void* ziel, g64 größe)
 }
 
 w32
-bis_bs_leitungen_trennen(FILE** ein, FILE** aus, FILE** programm)
+bis_bs_leitungen_trennen(FILE** ein, FILE** aus, FILE** programm, FILE** eingabe)
 {
     fflush(stdout);
     fflush(stderr);
     int enden[2];
     int ein_fd = dup(STDIN_FILENO);
     int aus_fd = dup(STDOUT_FILENO);
-    int leer = open("/dev/null", O_RDONLY);
-    if (ein_fd < 0 || aus_fd < 0 || leer < 0 || pipe(enden) != 0)
+    int ein_enden[2];
+    if (ein_fd < 0 || aus_fd < 0 || pipe(ein_enden) != 0 || pipe(enden) != 0)
     {
         return false;
     }
@@ -693,16 +694,31 @@ bis_bs_leitungen_trennen(FILE** ein, FILE** aus, FILE** programm)
     (void)fcntl(ein_fd, F_SETFD, FD_CLOEXEC);
     (void)fcntl(aus_fd, F_SETFD, FD_CLOEXEC);
     (void)fcntl(enden[0], F_SETFD, FD_CLOEXEC);
-    if (dup2(leer, STDIN_FILENO) < 0 || dup2(enden[1], STDOUT_FILENO) < 0 || dup2(enden[1], STDERR_FILENO) < 0)
+    (void)fcntl(ein_enden[1], F_SETFD, FD_CLOEXEC);
+    if (dup2(ein_enden[0], STDIN_FILENO) < 0 || dup2(enden[1], STDOUT_FILENO) < 0 || dup2(enden[1], STDERR_FILENO) < 0)
     {
         return false;
     }
-    close(leer);
+    close(ein_enden[0]);
     close(enden[1]);
     *ein = fdopen(ein_fd, "rb");
     *aus = fdopen(aus_fd, "wb");
     *programm = fdopen(enden[0], "rb");
-    return *ein != NULL && *aus != NULL && *programm != NULL;
+    *eingabe = fdopen(ein_enden[1], "wb");
+    return *ein != NULL && *aus != NULL && *programm != NULL && *eingabe != NULL;
+}
+
+w32
+bis_bs_eingabe_aus_datei(const char* pfad)
+{
+    int datei = open(pfad, O_RDONLY);
+    struct stat st;
+    w32 erg = datei >= 0 && fstat(datei, &st) == 0 && !S_ISDIR(st.st_mode) && dup2(datei, STDIN_FILENO) == 0;
+    if (datei > 0)
+    {
+        close(datei);
+    }
+    return erg;
 }
 
 void
@@ -734,6 +750,39 @@ bis_bs_leitung_lesen(FILE* leitung, char* puffer, g64 größe)
         n = read(fileno(leitung), puffer, (size_t)größe);
     } while (n < 0 && errno == EINTR);
     return n > 0 ? (g64)n : 0;
+}
+
+w32
+bis_bs_leitung_schreiben(FILE* leitung, const char* daten, g64 größe)
+{
+    // Schließt das Programm seine Eingabe, soll SIGPIPE nicht den ganzen Prozess beenden
+    sigset_t menge;
+    sigset_t vorher;
+    sigemptyset(&menge);
+    sigaddset(&menge, SIGPIPE);
+    pthread_sigmask(SIG_BLOCK, &menge, &vorher);
+    w32 erg = true;
+    while (erg && größe > 0)
+    {
+        ssize_t n = write(fileno(leitung), daten, (size_t)größe);
+        if (n > 0)
+        {
+            daten += n;
+            größe -= n;
+        }
+        else if (errno == EPIPE)
+        {
+            int signal_nummer = 0;
+            (void)sigwait(&menge, &signal_nummer); // es steht an und käme sonst nach
+            erg = false;
+        }
+        else
+        {
+            erg = errno == EINTR;
+        }
+    }
+    pthread_sigmask(SIG_SETMASK, &vorher, NULL);
+    return erg;
 }
 
 w32

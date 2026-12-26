@@ -225,11 +225,28 @@ bis_bs_speicher_lesen(const void* quelle, void* ziel, g64 größe)
 }
 
 w32
-bis_bs_leitungen_trennen(FILE** ein, FILE** aus, FILE** programm)
+bis_bs_leitungen_trennen(FILE** ein, FILE** aus, FILE** programm, FILE** eingabe)
 {
     (void)ein;
     (void)aus;
     (void)programm;
+    (void)eingabe;
+    return false;
+}
+
+w32
+bis_bs_eingabe_aus_datei(const char* pfad)
+{
+    (void)pfad;
+    return false;
+}
+
+w32
+bis_bs_leitung_schreiben(FILE* leitung, const char* daten, g64 größe)
+{
+    (void)leitung;
+    (void)daten;
+    (void)größe;
     return false;
 }
 

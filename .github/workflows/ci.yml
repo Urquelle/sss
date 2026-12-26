@@ -103,6 +103,9 @@ jobs:
       - name: Codebeispiele der Dokumentation übersetzen
         run: node s/doku_beispiele.mjs
 
+      - name: Inspektor als Prozess prüfen
+        run: node s/inspektor_prüfen.mjs
+
       - name: Beispielprogramme ausführen (Debug & ReleaseSchnell)
         shell: bash
         run: |

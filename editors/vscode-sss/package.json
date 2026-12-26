@@ -2,7 +2,7 @@
   "name": "sss-lsp",
   "displayName": "SSS Language Support (LSP)",
   "description": "Sprachunterstützung, Syntaxhervorhebung, Language-Server (sss --lsp) und Inspektor (sss inspizieren) für SSS",
-  "version": "0.3.0",
+  "version": "0.4.0",
   "publisher": "urquelle",
   "engines": {
     "vscode": "^1.85.0"
@@ -72,6 +72,11 @@
                 "type": "string",
                 "description": "Arbeitsverzeichnis des Programms; ohne Angabe der Ordner im Workspace",
                 "default": "${workspaceFolder}"
+              },
+              "eingabe": {
+                "type": "string",
+                "description": "Datei, die das Programm als Standardeingabe liest. Ohne Angabe geht an das laufende Programm, was in die Debugging-Konsole getippt wird",
+                "default": "${workspaceFolder}/eingabe.txt"
               },
               "stopOnEntry": {
                 "type": "boolean",

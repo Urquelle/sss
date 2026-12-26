@@ -22,6 +22,7 @@
 // Was der Inspektor zu jedem Befehl der VM weiß
 #define INS_MARKE_ANWEISUNG  1 // hier darf er nach einem Schritt stehen bleiben
 #define INS_MARKE_HALTEPUNKT 2
+#define INS_MARKE_FREMD      4 // ruft C und wartet dort womöglich, etwa auf Eingabe
 
 typedef enum INS_schritt_e
 {
@@ -155,6 +156,15 @@ ins_senden(SPF_inspektor_t* i)
 {
     i->leitung->Schreiben(i->leitung->kontext, bis_json_schreiber_text(&i->antwort));
     bis_json_schreiber_leeren(&i->antwort);
+}
+
+static void
+ins_lauf_melden(SPF_inspektor_t* i, SPF_inspektor_lauf_e lauf)
+{
+    if (i->leitung->Lauf != NULL)
+    {
+        i->leitung->Lauf(i->leitung->kontext, lauf);
+    }
 }
 
 // Beginnt ein Ereignis; der Aufrufer schreibt die Felder von `body` und ruft `ins_ereignis_ende`
@@ -656,6 +666,7 @@ ins_anhalten(SPF_inspektor_t* i, const SPF_vm_ebene_t* ebene, const char* grund,
     {
         fflush(i->leitung->programm_ausgabe);
     }
+    ins_lauf_melden(i, SPF_INSPEKTOR_STEHT);
 
     BIS_json_schreiber_t* z = ins_ereignis_anfang(i, "stopped");
     ins_format(z, "\"reason\":\"%s\",\"threadId\":%lld,\"allThreadsStopped\":true", grund, (long long)ebene->faden + 1);
@@ -675,6 +686,7 @@ ins_anhalten(SPF_inspektor_t* i, const SPF_vm_ebene_t* ebene, const char* grund,
         ins_post(i, true);
     }
     i->phase = INS_PHASE_LÄUFT;
+    ins_lauf_melden(i, SPF_INSPEKTOR_LÄUFT);
     i->ebene = NULL;
     i->fehler_steht = false;
     ins_stand_verwerfen(i);
@@ -808,7 +820,7 @@ ins_vor_befehl(void* kontext, SPF_vm_ebene_t* ebene)
     }
     g32 pc = ebene->rahmen_stapel[ebene->tiefe].pc;
     n8 marke = i->marken[pc];
-    if (marke != 0 && !i->ohne_halt && i->abbruch == 0)
+    if ((marke & (INS_MARKE_ANWEISUNG | INS_MARKE_HALTEPUNKT)) != 0 && !i->ohne_halt && i->abbruch == 0)
     {
         INS_haltepunkt_t* h = (marke & INS_MARKE_HALTEPUNKT) != 0 ? ins_haltepunkt_suchen(i, pc) : NULL;
         if (h != NULL && ins_haltepunkt_gilt(i, ebene, h))
@@ -821,6 +833,15 @@ ins_vor_befehl(void* kontext, SPF_vm_ebene_t* ebene)
                 i->schritt == INS_SCHRITT_EINTRITT ? "entry" : "step";
             ins_anhalten(i, ebene, grund, (BIS_text_t){0}, 0);
         }
+    }
+    if ((marke & INS_MARKE_FREMD) != 0)
+    {
+        // Wartet C, soll die Frage des Programms schon zu lesen sein und danach als Erstes die Post drankommen
+        if (i->leitung->programm_ausgabe != NULL)
+        {
+            fflush(i->leitung->programm_ausgabe);
+        }
+        i->takt = INS_POST_TAKT;
     }
     w32 weiter = i->abbruch == 0;
     ins_anruf_beenden(i);
@@ -893,6 +914,14 @@ ins_ist_anweisung(const SPF_inspektor_t* i, n64 pc, const SPF_ir_ort_t* deklarat
         !(ort->quelle == deklaration->quelle && ort->versatz == deklaration->versatz);
 }
 
+static w32
+ins_ruft_fremd(const SPF_inspektor_t* i, n64 pc)
+{
+    const SPF_vm_befehl_t* b = bis_sf_element(&i->prog->befehle, pc);
+    return b->op == SPF_IR_OP_AUFRUF && (n64)b->imm_ganz < bis_sf_anzahl(&i->prog->routinen) &&
+        ((const SPF_vm_routine_t*)bis_sf_element(&i->prog->routinen, (n64)b->imm_ganz))->ist_fremd;
+}
+
 static BIS_text_t
 ins_pfad_vervollständigen(SPF_inspektor_t* i, BIS_text_t pfad)
 {
@@ -940,7 +969,8 @@ ins_befehle_vermessen(SPF_inspektor_t* i)
         const SPF_ir_routine_t* ir = bis_sf_element(&modul->routinen, i->routinen);
         for (g32 k = r->code_start; k < r->code_start + r->code_anzahl; ++k)
         {
-            i->marken[k] = ins_ist_anweisung(i, (n64)k, &ir->ort) ? INS_MARKE_ANWEISUNG : 0;
+            i->marken[k] = (n8)((ins_ist_anweisung(i, (n64)k, &ir->ort) ? INS_MARKE_ANWEISUNG : 0) |
+                (ins_ruft_fremd(i, (n64)k) ? INS_MARKE_FREMD : 0));
         }
     }
 
@@ -973,7 +1003,7 @@ ins_zeile_mit_anweisung(const SPF_inspektor_t* i, BIS_text_t pfad, g32 zeile)
     w32 passt = false;
     for (n64 pc = 0; pc < i->befehle; ++pc)
     {
-        if (i->marken[pc] == 0 || i->zeilen[pc] < zeile || (erg != 0 && i->zeilen[pc] >= erg))
+        if ((i->marken[pc] & INS_MARKE_ANWEISUNG) == 0 || i->zeilen[pc] < zeile || (erg != 0 && i->zeilen[pc] >= erg))
         {
             continue;
         }
@@ -1178,6 +1208,7 @@ ins_starten_behandeln(SPF_inspektor_t* i, const BIS_json_wert_t* anfrage, const 
     }
     programm = ins_text_kopieren(&i->dauer, programm);
     BIS_text_t start = bis_json_text_wert(bis_json_objekt_feld(argumente, "start"));
+    BIS_text_t eingabe = bis_json_text_wert(bis_json_objekt_feld(argumente, "eingabe"));
     w32 ohne_fremd = i->vorgabe->ohne_fremd || bis_json_bool_wert(bis_json_objekt_feld(argumente, "ohneFremd"), false);
 
     i->schöpfer.sicherheits_modus = ins_modus_lesen(
@@ -1204,6 +1235,12 @@ ins_starten_behandeln(SPF_inspektor_t* i, const BIS_json_wert_t* anfrage, const 
     {
         ins_ablehnen(i, anfrage, i->bau.meldung.größe > 0 ? i->bau.meldung
             : bis_text("Das Programm lässt sich nicht übersetzen, siehe Ausgabe"));
+        return;
+    }
+    if (eingabe.größe > 0 && (i->leitung->EingabeAusDatei == NULL ||
+        !i->leitung->EingabeAusDatei(i->leitung->kontext, ins_text_kopieren(&i->kurz, eingabe).daten)))
+    {
+        ins_ablehnen(i, anfrage, ins_verbinden(i, "Die Datei für die Eingabe lässt sich nicht öffnen: ", eingabe, ""));
         return;
     }
     i->prog = (SPF_vm_programm_t*)i->bau.artefakt;
@@ -1550,12 +1587,14 @@ static void
 ins_programm_ausführen(SPF_inspektor_t* i)
 {
     i->phase = INS_PHASE_LÄUFT;
+    ins_lauf_melden(i, SPF_INSPEKTOR_LÄUFT);
     SPF_backend_ergebnis_t lauf = spf_bau_ausführen(&i->schöpfer, &i->einstellungen, &i->bau, false);
     // Steht ein aufgegebener Faden noch an einem Haltepunkt, wartet das, bis es dort weitergeht
     bis_bs_sperre_sperren(&i->anschluss->sperre);
     i->anschluss->inspektor = NULL;
     bis_bs_sperre_entsperren(&i->anschluss->sperre);
     i->phase = INS_PHASE_FERTIG;
+    ins_lauf_melden(i, SPF_INSPEKTOR_STEHT);
     if (i->leitung->programm_ausgabe != NULL)
     {
         fflush(i->leitung->programm_ausgabe);
@@ -1651,6 +1690,7 @@ spf_inspektor_ausführen(
 // --- stdin und stdout ---
 
 #define INS_POST_PLÄTZE 256
+#define INS_RUF_GEDULD_NS 1000000000ULL // so lange gilt Getipptes während eines Aufrufs noch als nächster Ausdruck
 
 typedef struct INS_stdio_t
 {
@@ -1658,7 +1698,7 @@ typedef struct INS_stdio_t
     SPF_lsp_eingabe_t ein;
     FILE* aus;
     FILE* programm;
-    BIS_sperre_t sperre;     // Post
+    BIS_sperre_t sperre;     // Post, Lauf und Eingabe
     BIS_bedingung_t neues;
     BIS_text_t post[INS_POST_PLÄTZE];
     g32 anfang;
@@ -1669,28 +1709,194 @@ typedef struct INS_stdio_t
     BIS_faden_t leser;
     BIS_faden_t mitleser;
     w32 mitleser_läuft;
+
+    // Eingabe des Programms. Schreiben kann warten, wenn es nichts liest, deshalb tut das ein eigener Faden
+    BIS_faden_t zusteller;
+    FILE* eingabe;
+    BIS_json_schreiber_t eingetippt; // noch nicht zugestellt
+    w32 eingabe_zu;                  // das Programm soll das Ende sehen
+    w32 aus_datei;
+    SPF_inspektor_lauf_e lauf;
+    n64 lauf_seit_ns;
 } INS_stdio_t;
+
+static void
+ins_stdio_schreiben(void* kontext, BIS_text_t nachricht)
+{
+    INS_stdio_t* s = (INS_stdio_t*)kontext;
+    bis_bs_sperre_sperren(&s->aus_sperre);
+    fprintf(s->aus, "Content-Length: %lld\r\n\r\n", (long long)nachricht.größe);
+    fwrite(nachricht.daten, 1, (size_t)nachricht.größe, s->aus);
+    fflush(s->aus);
+    bis_bs_sperre_entsperren(&s->aus_sperre);
+}
+
+// --- Eingabe des Programms ---
+
+typedef enum INS_post_art_e
+{
+    INS_POST_SONST = 0,
+    INS_POST_GETIPPT, // `evaluate` aus der Konsole
+    INS_POST_ENDE,    // das Programm soll enden
+} INS_post_art_e;
+
+static INS_post_art_e
+ins_stdio_art(const BIS_json_wert_t* anfrage)
+{
+    BIS_text_t befehl = bis_json_text_wert(bis_json_objekt_feld(anfrage, "command"));
+    if (bis_text_ist_gleich(befehl, bis_text("disconnect")) || bis_text_ist_gleich(befehl, bis_text("terminate")))
+    {
+        return INS_POST_ENDE;
+    }
+    BIS_text_t kontext = bis_json_text_wert(
+        bis_json_objekt_feld(bis_json_objekt_feld(anfrage, "arguments"), "context"));
+    return bis_text_ist_gleich(befehl, bis_text("evaluate")) && bis_text_ist_gleich(kontext, bis_text("repl"))
+        ? INS_POST_GETIPPT : INS_POST_SONST;
+}
+
+// Ist Getipptes jetzt Eingabe des Programms und kein Ausdruck? Unter `sperre`
+static w32
+ins_stdio_programm_hört(INS_stdio_t* s)
+{
+    // Ein Aufruf in einem Ausdruck ist meist sofort fertig; dauert er, wartet er wohl selbst auf Eingabe
+    return s->lauf == SPF_INSPEKTOR_LÄUFT ||
+        (s->lauf == SPF_INSPEKTOR_RUFT && bis_bs_zeit_ns(&s->bs) - s->lauf_seit_ns > INS_RUF_GEDULD_NS);
+}
+
+// Gibt Getipptes als Zeile an das Programm und beantwortet die Anfrage. Unter `sperre`
+static void
+ins_stdio_eingabe_annehmen(INS_stdio_t* s, const BIS_json_wert_t* anfrage)
+{
+    BIS_text_t zeile = bis_json_text_wert(
+        bis_json_objekt_feld(bis_json_objekt_feld(anfrage, "arguments"), "expression"));
+    if (!s->aus_datei)
+    {
+        bis_json_schreiber_roh(&s->eingetippt, zeile.daten, zeile.größe);
+        bis_json_schreiber_zeichen(&s->eingetippt, '\n');
+        bis_bs_bedingung_wecken_alle(&s->neues);
+    }
+    BIS_json_schreiber_t z;
+    bis_json_schreiber_init(&z, s->bs);
+    ins_format(&z, "{\"seq\":0,\"type\":\"response\",\"request_seq\":%lld,\"command\":\"evaluate\",",
+        (long long)bis_json_ganz_wert(bis_json_objekt_feld(anfrage, "seq"), 0));
+    bis_json_schreiber_cstr(&z, s->aus_datei
+        ? "\"success\":false,\"message\":\"Das Programm läuft und liest seine Eingabe aus einer Datei\"}"
+        : "\"success\":true,\"body\":{\"result\":\"→ Eingabe\",\"variablesReference\":0}}");
+    ins_stdio_schreiben(s, bis_json_schreiber_text(&z));
+    bis_json_schreiber_zerstören(&z);
+}
+
+static void
+ins_stdio_lauf(void* kontext, SPF_inspektor_lauf_e lauf)
+{
+    INS_stdio_t* s = (INS_stdio_t*)kontext;
+    bis_bs_sperre_sperren(&s->sperre);
+    s->lauf = lauf;
+    s->lauf_seit_ns = bis_bs_zeit_ns(&s->bs);
+    // Was der Editor gleich nach `continue` geschickt hat, liegt schon in der Post
+    if (lauf == SPF_INSPEKTOR_LÄUFT && s->anzahl > 0)
+    {
+        BIS_speicher_t speicher = bis_speicher_arena(BIS_SPEICHER_MERKMAL_0);
+        g32 bleiben = 0;
+        for (g32 n = 0; n < s->anzahl; ++n)
+        {
+            BIS_text_t nachricht = s->post[(s->anfang + n) % INS_POST_PLÄTZE];
+            w32 ok = false;
+            const BIS_json_wert_t* anfrage = bis_json_parsen(&speicher, nachricht, &ok);
+            if (ok && ins_stdio_art(anfrage) == INS_POST_GETIPPT)
+            {
+                ins_stdio_eingabe_annehmen(s, anfrage);
+                s->bs.Freigeben(nachricht.daten);
+                continue;
+            }
+            s->post[(s->anfang + bleiben++) % INS_POST_PLÄTZE] = nachricht;
+        }
+        s->anzahl = bleiben;
+        bis_bs_bedingung_wecken_alle(&s->neues);
+        bis_speicher_arena_zerstören(&speicher);
+    }
+    bis_bs_sperre_entsperren(&s->sperre);
+}
+
+static void
+ins_stdio_zusteller(void* kontext)
+{
+    INS_stdio_t* s = (INS_stdio_t*)kontext;
+    BIS_json_schreiber_t dran;
+    bis_json_schreiber_init(&dran, s->bs);
+    bis_bs_sperre_sperren(&s->sperre);
+    while (!s->eingabe_zu)
+    {
+        if (s->eingetippt.größe == 0)
+        {
+            bis_bs_bedingung_warten(&s->neues, &s->sperre);
+            continue;
+        }
+        BIS_json_schreiber_t leer = dran;
+        dran = s->eingetippt;
+        s->eingetippt = leer;
+        bis_bs_sperre_entsperren(&s->sperre);
+        // Hat das Programm seine Eingabe geschlossen, fällt Getipptes weg
+        BIS_text_t text = bis_json_schreiber_text(&dran);
+        (void)bis_bs_leitung_schreiben(s->eingabe, text.daten, text.größe);
+        bis_json_schreiber_leeren(&dran);
+        bis_bs_sperre_sperren(&s->sperre);
+    }
+    bis_bs_sperre_entsperren(&s->sperre);
+    fclose(s->eingabe);
+    bis_json_schreiber_zerstören(&dran);
+}
+
+static w32
+ins_stdio_eingabe_aus_datei(void* kontext, const char* pfad)
+{
+    INS_stdio_t* s = (INS_stdio_t*)kontext;
+    w32 erg = bis_bs_eingabe_aus_datei(pfad);
+    bis_bs_sperre_sperren(&s->sperre);
+    s->aus_datei = erg;
+    bis_bs_sperre_entsperren(&s->sperre);
+    return erg;
+}
+
+// --- Post ---
 
 // Liest neben dem Programm her, damit eine Pause auch ankommt, während es läuft
 static void
 ins_stdio_leser(void* kontext)
 {
     INS_stdio_t* s = (INS_stdio_t*)kontext;
+    BIS_speicher_t speicher = bis_speicher_arena(BIS_SPEICHER_MERKMAL_0);
+    BIS_speicher_marke_t leer = bis_speicher_marke(&speicher);
     BIS_text_t nachricht;
     while (spf_lsp_nachricht_lesen(&s->bs, &s->ein, &nachricht))
     {
+        w32 ok = false;
+        const BIS_json_wert_t* anfrage = bis_json_parsen(&speicher, nachricht, &ok);
+        INS_post_art_e art = ok ? ins_stdio_art(anfrage) : INS_POST_SONST;
         bis_bs_sperre_sperren(&s->sperre);
-        while (s->anzahl == INS_POST_PLÄTZE)
+        while (s->anzahl == INS_POST_PLÄTZE && !(art == INS_POST_GETIPPT && ins_stdio_programm_hört(s)))
         {
             bis_bs_bedingung_warten(&s->neues, &s->sperre);
         }
-        s->post[(s->anfang + s->anzahl) % INS_POST_PLÄTZE] = nachricht;
-        s->anzahl += 1;
+        if (art == INS_POST_GETIPPT && ins_stdio_programm_hört(s))
+        {
+            ins_stdio_eingabe_annehmen(s, anfrage);
+            s->bs.Freigeben(nachricht.daten);
+        }
+        else
+        {
+            s->post[(s->anfang + s->anzahl) % INS_POST_PLÄTZE] = nachricht;
+            s->anzahl += 1;
+            // Wartet das Programm auf Eingabe, muss es davon loskommen, um das Ende zu sehen
+            s->eingabe_zu = s->eingabe_zu || art == INS_POST_ENDE;
+        }
         bis_bs_bedingung_wecken_alle(&s->neues);
         bis_bs_sperre_entsperren(&s->sperre);
+        bis_speicher_bis_marke_zurücksetzen(&speicher, leer);
     }
     bis_bs_sperre_sperren(&s->sperre);
     s->zu = true;
+    s->eingabe_zu = true;
     bis_bs_bedingung_wecken_alle(&s->neues);
     bis_bs_sperre_entsperren(&s->sperre);
 
@@ -1725,17 +1931,6 @@ ins_stdio_lesen(void* kontext, w32 warten, BIS_text_t* nachricht, w32* zu)
     *zu = !erg && s->zu;
     bis_bs_sperre_entsperren(&s->sperre);
     return erg;
-}
-
-static void
-ins_stdio_schreiben(void* kontext, BIS_text_t nachricht)
-{
-    INS_stdio_t* s = (INS_stdio_t*)kontext;
-    bis_bs_sperre_sperren(&s->aus_sperre);
-    fprintf(s->aus, "Content-Length: %lld\r\n\r\n", (long long)nachricht.größe);
-    fwrite(nachricht.daten, 1, (size_t)nachricht.größe, s->aus);
-    fflush(s->aus);
-    bis_bs_sperre_entsperren(&s->aus_sperre);
 }
 
 // Reicht weiter, was das Programm ausgibt. Ein angebrochenes Zeichen wartet auf den Rest
@@ -1804,7 +1999,7 @@ spf_inspektor_stdio(BIS_betriebssystem_t bs, const SPF_inspektor_vorgabe_t* vorg
     }
     memset(s, 0, sizeof(*s));
     s->bs = bs; // bleibt stehen: der Leser benutzt `s` bis zum Ende des Prozesses
-    if (!bis_bs_hat_fäden() || !bis_bs_leitungen_trennen(&s->ein.leitung, &s->aus, &s->programm))
+    if (!bis_bs_hat_fäden() || !bis_bs_leitungen_trennen(&s->ein.leitung, &s->aus, &s->programm, &s->eingabe))
     {
         fprintf(stderr, "Fehler: Der Inspektor braucht Fäden und Leitungen; auf dieser Plattform gibt es sie nicht.\n");
         return 1;
@@ -1812,8 +2007,10 @@ spf_inspektor_stdio(BIS_betriebssystem_t bs, const SPF_inspektor_vorgabe_t* vorg
     bis_bs_sperre_init(&s->sperre);
     bis_bs_sperre_init(&s->aus_sperre);
     bis_bs_bedingung_init(&s->neues);
+    bis_json_schreiber_init(&s->eingetippt, bs);
     s->mitleser_läuft = bis_bs_faden_starten(&s->mitleser, ins_stdio_mitleser, s);
-    if (!s->mitleser_läuft || !bis_bs_faden_starten(&s->leser, ins_stdio_leser, s))
+    if (!s->mitleser_läuft || !bis_bs_faden_starten(&s->zusteller, ins_stdio_zusteller, s) ||
+        !bis_bs_faden_starten(&s->leser, ins_stdio_leser, s))
     {
         return 1;
     }
@@ -1822,6 +2019,8 @@ spf_inspektor_stdio(BIS_betriebssystem_t bs, const SPF_inspektor_vorgabe_t* vorg
         .Lesen = ins_stdio_lesen,
         .Schreiben = ins_stdio_schreiben,
         .ProgrammFertig = ins_stdio_programm_fertig,
+        .Lauf = ins_stdio_lauf,
+        .EingabeAusDatei = ins_stdio_eingabe_aus_datei,
         .programm_ausgabe = stdout,
     };
     int erg = spf_inspektor_ausführen(bs, &leitung, vorgabe);

@@ -134,7 +134,7 @@ The two options keep it from stopping to ask about a missing repository field an
 ### Install
 
 ```bash
-code --install-extension sss-lsp-0.3.0.vsix --force
+code --install-extension sss-lsp-0.4.0.vsix --force
 ```
 
 Use the file name the build printed. `--force` also replaces an installed copy with the same version

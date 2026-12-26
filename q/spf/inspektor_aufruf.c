@@ -165,7 +165,16 @@ ins_routine_rufen(
         .zuschauer = &zuschauer,
         .fremd = i->einstellungen.fremd,
     };
+    w32 steht = i->phase == INS_PHASE_STEHT; // sonst rechnet das eine Bedingung aus, während das Programm läuft
+    if (steht)
+    {
+        ins_lauf_melden(i, SPF_INSPEKTOR_RUFT);
+    }
     *erg = spf_vm_ebene_rufen(&i->stand, i->ebene, &ruf);
+    if (steht)
+    {
+        ins_lauf_melden(i, SPF_INSPEKTOR_STEHT);
+    }
     if (wache.grund.größe > 0)
     {
         return ins_scheitern(c, "", wache.grund, "");

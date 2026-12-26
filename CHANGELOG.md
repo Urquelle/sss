@@ -7,6 +7,10 @@ Das Format orientiert sich an [Keep a Changelog](https://keepachangelog.com/de/1
 ## [Unveröffentlicht]
 
 ### Hinzugefügt
+- **Inspektor: Standardeingabe (`sss-cpae`):** Was man in die Debugging-Konsole tippt, während das Programm läuft, bekommt es als Eingabezeile. Bisher war seine Eingabe immer leer. Steht es, rechnet die Konsole wie bisher Ausdrücke aus. Beispiel `d/beispiel_inspektor_eingabe.sss`.
+  - **Aus einer Datei:** `"eingabe": "zahlen.txt"` in `launch.json`, für Programme, die bis zum Ende der Eingabe lesen. VS-Code-Erweiterung 0.4.0 kennt die Einstellung.
+  - **Achtung:** Ohne diese Einstellung wartet ein Programm jetzt auf Eingabe, statt sofort deren Ende zu sehen.
+  - **Ausgaben erscheinen früher:** spätestens, bevor das Programm C aufruft und dort wartet. Bisher kam eine Frage wie »Name?« erst beim nächsten Halt an.
 - **Mehrere Namen je Parameter (`sss-u2x1`):** `F || (a, b | G32)` hat jetzt zwei Parameter, wie es bei Variablen und Feldern schon geht. Typ und Standardwert gelten für jeden Namen, auch bei `?T`, in Methoden, Lambdas und Routinentypen. Bisher fiel `b` ohne Meldung weg. Beispiel `d/beispiel_parameter_namen.sss`.
 - **REPL mit bleibendem Zustand (`sss-5hx`):** Jede Eingabe läuft genau einmal. Bisher liefen bei jeder Eingabe alle früheren Zeilen noch einmal, samt Ausgaben, Dateizugriffen und fremden Aufrufen. Eingabe zum Ausprobieren: `d/beispiel_repl_zustand.txt`.
   - **Bleibt bis `:leeren`:** Variablen, Halde, offene Dateien und der Zustand importierter Module. Zeiger, Routinenwerte und `dyn` gelten weiter.

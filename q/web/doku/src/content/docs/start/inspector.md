@@ -37,6 +37,7 @@ This works without a `launch.json`. To pass arguments or change other settings, 
 | `program` | the file to run |
 | `args` | arguments for the program, see `Argumente()` in [Files, time and system](../../library/system/) |
 | `cwd` | working directory; default is the workspace folder |
+| `eingabe` | file the program reads as standard input, see [Standard input](#standard-input) |
 | `stopOnEntry` | stop before the first statement |
 | `start` | start routine, default `Ausführen` |
 | `modus` | `debug` (default), `sicher`, `schnell` or `klein`, see [Modes and backends](../../reference/modes-backends/) |
@@ -98,17 +99,37 @@ The result is a copy: `&Summe(korb; 10)` is rejected. Memory the result owns, su
 returned `Liste`, is not freed and shows up in the leak report at the end. Of several return values
 you see the first.
 
+## Standard input
+
+While the program runs, each line you enter in the debug console goes to its standard input. The
+console answers `→ Eingabe`. Once the program stops, the console evaluates expressions again.
+
+To use the same input every time, name a file in the launch configuration. A relative path starts
+at `cwd`:
+
+```json
+"eingabe": "numbers.txt"
+```
+
+A program that reads until the end of its input needs such a file, because the console cannot signal
+the end. Ending the session also ends the input.
+
+If a routine you call from the console reads input itself, wait a second before you type the line.
+Until then the console takes it as the next expression.
+
 ## Threads and foreign code
 
 When one thread stops, all threads stop. A step applies to the thread you step in; the others run
 meanwhile. Routines called back from C appear in the call stack below the C routine. The inspector
-does not see into foreign code: a program waiting in a foreign call stops only after it returns.
+does not see into foreign code: a program waiting in a foreign call, for example for input, stops only
+after it returns.
 
 ## Good to know
 
 - The program is compiled as with `--inspektion`: not optimized and without the JIT, so it runs
   slower than usual.
-- The program's output appears in the debug console. It gets no standard input.
+- The program's output appears in the debug console. It is not a terminal: a program that asks for one
+  does not find it.
 - Code run at compile time (`#!`) cannot be inspected.
 - Programs compiled with `--backend x64` need a native debugger, see below.
 
