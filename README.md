@@ -591,6 +591,8 @@ Ausführen || () -> G32
 
 Das Ergebnis darf eine Zahl, ein `Bool`, ein `Text` oder daraus zusammengesetzt sein (Schablone, Feld, Variante, `Option`, auch verschachtelt). Enthält der Ergebnistyp irgendwo einen Zeiger, eine Sicht, einen `*dyn`-Wert oder eine Routine, ist das ein Fehler, weil Adressen der Erstellungszeit im Programm ungültig sind. Das gilt auch für `Option[*T]` mit dem Wert `/Nichts`.
 
+Ein `#!` ohne Ergebnis, etwa `#! Prüfe().`, läuft nur beim Erstellen und hinterlässt im Programm nichts, auch in Modulen und je Ausprägung einer generischen Routine einmal.
+
 #### Standardbibliothek einbinden
 
 `#import "std/text.sss".` bringt die Namen eines Moduls ins Programm. Die Fachmodule stehen üblicherweise unter einem Namen: `Mathe || #import "std/mathe.sss".`, dann `Mathe/Sin(x)`.

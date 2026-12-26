@@ -450,6 +450,7 @@ ir_vm_prüfer_alle_prüfungen_ausführen(SPF_schöpfer_t* schöpfer, IR_VM_Prüf
     ir_vm_prüfer_ausführen(schöpfer, prüfer, bis_text("E2E Modulübergreifender Funktionsaufruf"), ir_vm_prüfer_modul_übergreifend_ausführen_prüfen, ausgabe);
     ir_vm_prüfer_ausführen(schöpfer, prüfer, bis_text("E2E Compile-Time Execution (#!) & Fuel"), ir_vm_prüfer_comptime_ausführen_und_fuel_prüfen, ausgabe);
     ir_vm_prüfer_ausführen(schöpfer, prüfer, bis_text("E2E #! rechnet nur nötige Anfangswerte aus"), ir_vm_prüfer_comptime_anfangswerte_prüfen, ausgabe);
+    ir_vm_prüfer_ausführen(schöpfer, prüfer, bis_text("E2E #! ohne Ergebnis läuft nur beim Erstellen"), ir_vm_prüfer_comptime_ohne_ergebnis_prüfen, ausgabe);
     ir_vm_prüfer_ausführen(schöpfer, prüfer, bis_text("E2E VM Laufzeit-Sicherheit (Div0 & Fuel)"), ir_vm_prüfer_laufzeit_sicherheit_prüfen, ausgabe);
     ir_vm_prüfer_ausführen(schöpfer, prüfer, bis_text("E2E REPL Sitzung, Befehle & Fehler-Reset"), ir_vm_prüfer_repl_sitzung_und_fehler_reset_prüfen, ausgabe);
     ir_vm_prüfer_ausführen(schöpfer, prüfer, bis_text("E2E REPL Zustand bleibt, Altes läuft nicht noch einmal"), ir_vm_prüfer_repl_zustand_prüfen, ausgabe);
@@ -1087,6 +1088,68 @@ ir_vm_prüfer_repl_zustand_prüfen(SPF_schöpfer_t* schöpfer, IR_VM_Prüfer* pr
     spf_repl_freigeben(repl);
     bis_speicher_arena_zerstören(&flüchtig);
     bis_speicher_arena_zerstören(&sp);
+    return prüfung_ergebnis_erfolg();
+}
+
+Prüfung_Ergebnis
+ir_vm_prüfer_comptime_ohne_ergebnis_prüfen(SPF_schöpfer_t* schöpfer, IR_VM_Prüfer* prüfer)
+{
+    (void)prüfer;
+    BIS_betriebssystem_t bs = bis_bs();
+    TEST_ANNAHME(bis_bs_datei_schreiben(&bs, bis_text("e/qs_ohne_ergebnis.sss"), bis_text(
+        "S || (n | G32) { #ausgabe n. }\n#! S(20).\nF || () -> G32 { #! S(21). ergo 22. }\n"
+        "Gen || (x | ?T) -> T { #! S(23). ergo x. }\n")), "Modul schreiben");
+#define S "S || (n | G32) { #ausgabe n. }\n"
+    // `100` trennt, was beim Erstellen, und was im Programm geschrieben wird
+    static const struct { const char* quelle; const char* ausgabe; } fälle[] = {
+        // Einmal, so oft die Routine auch gerufen wird; auch auf Dateiebene und hinter `ergo`
+        { S "F || () { #! S(1). }\n#! S(2).\nL || () { ergo #! S(3). }\n"
+          "Ausführen || () { #ausgabe 100. F(). F(). L(). wenn wahr { #! S(4). } }\n", "1\n2\n3\n4\n100\n" },
+        // Was es an Variablen ändert, sieht das Programm nicht
+        { "g | G32.\nSetze || () { g = 5. }\nAusführen || () { #! Setze(). #ausgabe g. }\n", "0\n" },
+        // In einer Routine, die selbst ein `#!` ruft: einmal, vor diesem
+        { S "Q || (n | G32) -> G32 { #! S(1). #ausgabe n. ergo n. }\nq | G32 = #! Q(2).\n"
+          "Ausführen || () { #ausgabe 100. #ausgabe Q(q + 1). }\n", "1\n2\n100\n3\n3\n" },
+        // Je Ausprägung einmal; eine Vorlage ohne Ausprägung nie
+        { S "G || (x | ?T) -> T { #! S(1). ergo x. }\nU || (x | ?T) { #! S(99). }\n"
+          "Ausführen || () { #ausgabe 100. #ausgabe G(3). #ausgabe G(4). #ausgabe G(wahr). }\n", "1\n1\n100\n3\n4\nwahr\n" },
+        { S "K[T] || schablone { a | T. }\nimpl[T] K[T] { M || (*ego) { #! S(1). } }\n"
+          "H || schablone { a | G32. }\nimpl H { M || (*ego) { #! S(2). } }\n"
+          "Ausführen || () { #ausgabe 100. k | K[G32]. k/M(). k/M(). h | H. h/M(). }\n", "2\n1\n100\n" },
+        // In Modulen, die des Moduls vor denen des Programms
+        { "M || #import »e/qs_ohne_ergebnis.sss«.\n" S "#! S(1).\n"
+          "Ausführen || () { #ausgabe 100. #ausgabe M/F(). #ausgabe M/F(). #ausgabe M/Gen(7). }\n",
+          "20\n21\n1\n23\n100\n22\n22\n7\n" },
+    };
+#undef S
+    for (size_t i = 0; i < sizeof(fälle) / sizeof(fälle[0]); ++i)
+    {
+        QS_e2e_ergebnis_t e = qs_e2e_ausführen(schöpfer, "comptime_ohne_ergebnis.sss", fälle[i].quelle, 0);
+        TEST_ANNAHME(e.kompilierung_ok && e.vm_ergebnis.erfolgreich, (char*)fälle[i].quelle);
+        if (!bis_text_ist_gleich(e.ausgabe_text, bis_text((char*)fälle[i].ausgabe)))
+        {
+            fprintf(stderr, "\n  Fall %d: »%.*s«\n", (int)i, (int)e.ausgabe_text.größe, e.ausgabe_text.daten);
+            TEST_ANNAHME(false, (char*)fälle[i].quelle);
+        }
+    }
+
+    // In der REPL läuft es mit seiner Eingabe, und die nächsten Eingaben kommen daran vorbei
+    BIS_speicher_t sp = bis_speicher_arena(BIS_SPEICHER_MERKMAL_0);
+    BIS_speicher_t flüchtig = bis_speicher_arena(BIS_SPEICHER_MERKMAL_0);
+    SPF_repl_t* repl = spf_repl_erstellen(&sp);
+    spf_repl_init(&sp, &flüchtig, bs, repl);
+    static const QS_repl_schritt_t schritte[] = {
+        { "S || (n | G32) { #ausgabe n. }", "" },
+        { "#! S(1).", "1\n" },
+        { "1 + 1", "2\n" },
+        { "F || () -> G32 { #! S(2). ergo 3. }", "2\n" },
+        { "F()", "3\n" },
+        { "G || (x | ?T) -> T { #! S(4). ergo x. }", "" },
+        { "a |= G(5)", "4\n" },
+        { "a + G(6)", "11\n" },
+    };
+    TEST_ANNAHME(qs_repl_schritte(&sp, repl, schritte, sizeof(schritte) / sizeof(schritte[0])) == NULL, "REPL");
+    spf_repl_freigeben(repl);
     return prüfung_ergebnis_erfolg();
 }
 

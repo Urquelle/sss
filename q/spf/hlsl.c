@@ -1325,6 +1325,10 @@ hlsl_ausdruck(HLSL_t* h, SYN_knoten_t* k, SEM_datentyp_t* erwartet)
             return hlsl_ausdruck(h, k->ausdruck->klammer.ausdruck, erwartet);
         case AST_KNOTEN_AUSDRUCK_AUSFÜHREN:
         {
+            if (k->datentyp != NULL && k->datentyp->art == SPF_DATENTYP_ART_EINHEIT)
+            {
+                return ""; // läuft nur beim Erstellen, womöglich erst nach dieser Übersetzung
+            }
             const char* c = hlsl_konstante(h, k, dt);
             return c != NULL ? c : hlsl_ausdruck(h, k->ausdruck->ausführen.ausdruck, erwartet);
         }

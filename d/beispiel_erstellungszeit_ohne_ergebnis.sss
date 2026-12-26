@@ -1,0 +1,42 @@
+## Beispielprogramm: Ein `#!` ohne Ergebnis läuft nur beim Erstellen
+## Aufruf: e/sss d/beispiel_erstellungszeit_ohne_ergebnis.sss
+##
+## Vor »--- Ausführung ---« stehen die Zeilen, die `#!` schreibt: 64 aus `Prüfe`, dann zweimal »geprägt«.
+## Das Programm selbst schreibt nur noch 128 und 2.
+
+TAFEL_GRÖSSE || 64.
+
+## Bricht das Erstellen ab, wenn die Größe nicht passt; das Programm kostet das nichts
+Prüfe || (größe | G32)
+{
+    annahme(größe > 0 ∧ größe % 16 == 0).
+    #ausgabe größe.
+}
+
+#! Prüfe(TAFEL_GRÖSSE).
+
+Melde || () { #ausgabe »geprägt«. }
+
+## Je Ausprägung einmal, so oft sie auch gerufen wird
+Reiche || (x | ?T) -> T
+{
+    #! Melde().
+    ergo x.
+}
+
+zähler | G32 = 2.
+Erhöhe || () { zähler += 1. }
+
+Ausführen || () -> G32
+{
+    summe | G32.
+    für i | 0..TAFEL_GRÖSSE { summe += Reiche(2). }
+    #ausgabe summe.
+
+    ## Ändert `zähler` nur beim Erstellen
+    #! Erhöhe().
+    #ausgabe zähler.
+
+    annahme(Reiche(1,5) == 1,5 ∧ summe == 128 ∧ zähler == 2).
+    ergo 0.
+}

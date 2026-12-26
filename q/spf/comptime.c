@@ -11,7 +11,45 @@
 
 typedef BIS_SegmentFeld(SYN_knoten_t*) SPF_comptime_liste_t;
 
+// Ein »#!« in einer Ausprägung: Alle teilen sich die Stelle im Quelltext, der Name der Routine unterscheidet sie
+typedef struct SPF_comptime_herkunft_t
+{
+    const SYN_knoten_t* knoten;
+    BIS_text_t routine;
+} SPF_comptime_herkunft_t;
+
+typedef BIS_SegmentFeld(SPF_comptime_herkunft_t) SPF_comptime_herkünfte_t;
+
 static void comptime_knoten_sammeln(BIS_speicher_t* speicher, SYN_knoten_t* knoten, SPF_comptime_liste_t* liste);
+
+static w32
+comptime_ohne_ergebnis(const SYN_knoten_t* k)
+{
+    return k->datentyp != NULL && k->datentyp->art == SPF_DATENTYP_ART_EINHEIT;
+}
+
+// Behält ab Stelle `ab` nur die »#!« ohne Ergebnis
+static void
+comptime_liste_filtern(SPF_comptime_liste_t* liste, n64 ab)
+{
+    n64 ziel = ab;
+    for (n64 i = ab; i < bis_sf_anzahl(liste); ++i)
+    {
+        SYN_knoten_t* k = bis_sf_wert(liste, i);
+        if (comptime_ohne_ergebnis(k))
+        {
+            bis_sf_wert(liste, ziel) = k;
+            ziel += 1;
+        }
+    }
+    while (bis_sf_anzahl(liste) > ziel)
+    {
+        bis_sf_entfernen_ende(liste);
+    }
+}
+
+static void
+comptime_routine_teile_sammeln(BIS_speicher_t* speicher, SYN_ausdruck_t* e, SPF_comptime_liste_t* liste);
 
 static void
 comptime_feld_sammeln(BIS_speicher_t* speicher, BIS_feld_t feld, SPF_comptime_liste_t* liste)
@@ -224,10 +262,11 @@ comptime_knoten_sammeln(BIS_speicher_t* speicher, SYN_knoten_t* knoten, SPF_comp
                     }
                 } break;
                 case AST_KNOTEN_AUSDRUCK_ROUTINE:
-                    comptime_feld_sammeln(speicher, e->routine.parameter, liste);
-                    comptime_feld_sammeln(speicher, e->routine.eingeprägt, liste);
-                    comptime_knoten_sammeln(speicher, e->routine.einfang, liste);
-                    comptime_knoten_sammeln(speicher, e->routine.rumpf, liste);
+                    // Eine Vorlage läuft nie selbst, nur ihre Ausprägungen; ihr Rumpf hat keine Typen
+                    if (bis_feld_anzahl(e->routine.generik_parameter) == 0)
+                    {
+                        comptime_routine_teile_sammeln(speicher, e, liste);
+                    }
                     break;
                 default:
                     break;
@@ -590,12 +629,38 @@ comptime_vorbereiten(
     return erg;
 }
 
+static void
+comptime_routine_teile_sammeln(BIS_speicher_t* speicher, SYN_ausdruck_t* e, SPF_comptime_liste_t* liste)
+{
+    comptime_feld_sammeln(speicher, e->routine.parameter, liste);
+    comptime_feld_sammeln(speicher, e->routine.eingeprägt, liste);
+    comptime_knoten_sammeln(speicher, e->routine.einfang, liste);
+    comptime_knoten_sammeln(speicher, e->routine.rumpf, liste);
+}
+
+// Leer außerhalb von Ausprägungen
+static BIS_text_t
+comptime_routine_von(SPF_comptime_herkünfte_t* herkünfte, const SYN_knoten_t* k)
+{
+    for (n64 i = 0; i < bis_sf_anzahl(herkünfte); ++i)
+    {
+        const SPF_comptime_herkunft_t* h = bis_sf_element(herkünfte, i);
+        if (h->knoten == k)
+        {
+            return h->routine;
+        }
+    }
+    return bis_text("");
+}
+
 // Leer, wenn das Ergebnis nicht wiederzuerkennen ist: ohne Quelltext, oder wenn dieselbe Stelle mehrmals vorkommt
-// (Ausprägungen einer generischen Routine). Ändert sich eine Datei, gelten ihre Ergebnisse nicht mehr
+// (und nicht am Namen der Ausprägung zu unterscheiden). Ändert sich eine Datei, gelten ihre Ergebnisse nicht mehr
 static BIS_text_t
 comptime_schlüssel(
-    BIS_speicher_t* speicher, const SPF_schöpfer_t* schöpfer, SPF_comptime_liste_t* liste, const SYN_knoten_t* k)
+    BIS_speicher_t* speicher, const SPF_schöpfer_t* schöpfer, SPF_comptime_liste_t* liste,
+    SPF_comptime_herkünfte_t* herkünfte, const SYN_knoten_t* k)
 {
+    BIS_text_t routine = comptime_routine_von(herkünfte, k);
     const SPF_spanne_t* s = &k->spanne;
     if (s->von.text.daten == NULL || s->bis.versatz <= s->von.versatz || s->bis.versatz > s->von.text.größe)
     {
@@ -605,17 +670,19 @@ comptime_schlüssel(
     {
         const SYN_knoten_t* anderer = bis_sf_wert(liste, i);
         if (anderer != NULL && anderer != k && anderer->spanne.von.versatz == s->von.versatz &&
-            anderer->spanne.von.text.daten == s->von.text.daten)
+            anderer->spanne.von.text.daten == s->von.text.daten &&
+            bis_text_ist_gleich(comptime_routine_von(herkünfte, anderer), routine))
         {
             return bis_text("");
         }
     }
     w32 wächst = schöpfer->fortsetzung != NULL && bis_text_ist_gleich(s->von.quelldatei, schöpfer->fortsetzung->quelle);
     n64 prägung = wächst ? 0 : spf_fortsetzung_prägung(s->von.text);
-    g64 platz = s->von.quelldatei.größe + (s->bis.versatz - s->von.versatz) + 64;
+    g64 platz = s->von.quelldatei.größe + routine.größe + (s->bis.versatz - s->von.versatz) + 64;
     char* erg = (char*)speicher->Anfordern(speicher, platz);
-    snprintf(erg, (size_t)platz, "%.*s@%d#%llx:%.*s", (int)s->von.quelldatei.größe, s->von.quelldatei.daten,
-        (int)s->von.versatz, (unsigned long long)prägung, (int)(s->bis.versatz - s->von.versatz), s->von.text.daten + s->von.versatz);
+    snprintf(erg, (size_t)platz, "%.*s@%d#%llx%.*s:%.*s", (int)s->von.quelldatei.größe,
+        s->von.quelldatei.daten, (int)s->von.versatz, (unsigned long long)prägung, (int)routine.größe, routine.daten,
+        (int)(s->bis.versatz - s->von.versatz), s->von.text.daten + s->von.versatz);
     return bis_text(erg);
 }
 
@@ -696,6 +763,86 @@ comptime_liste_enthält(SPF_comptime_liste_t* liste, const SYN_knoten_t* k)
     return false;
 }
 
+static void
+comptime_routine_sammeln(
+    BIS_speicher_t* speicher, SYN_knoten_t* deklaration, BIS_text_t name, SPF_comptime_liste_t* liste,
+    SPF_comptime_herkünfte_t* herkünfte)
+{
+    n64 vorher = bis_sf_anzahl(liste);
+    SYN_knoten_t* routine = deklaration != NULL && deklaration->deklaration != NULL
+        ? deklaration->deklaration->routine.ausdruck : NULL;
+    if (routine != NULL && routine->art == AST_KNOTEN_AUSDRUCK_ROUTINE && routine->ausdruck != NULL)
+    {
+        // Nicht über den Knoten selbst: an einer Ausprägung hängen noch die Typparameter der Vorlage
+        comptime_routine_teile_sammeln(speicher, routine->ausdruck, liste);
+    }
+    comptime_liste_filtern(liste, vorher);
+    for (n64 i = vorher; i < bis_sf_anzahl(liste); ++i)
+    {
+        SPF_comptime_herkunft_t h = { .knoten = bis_sf_wert(liste, i), .routine = name };
+        bis_sf_hinzufügen(speicher, herkünfte, h);
+    }
+}
+
+// Ein »#!« ohne Ergebnis läuft nur beim Erstellen, auch in Modulen und in jeder Ausprägung: erst die Module, dann das
+// Hauptprogramm in der Reihenfolge im Quelltext, dann die Ausprägungen. Mit Ergebnis rechnen es
+// diese bisher erst im Programm aus (sss-5wtb)
+static void
+comptime_module_sammeln(BIS_speicher_t* speicher, const SPF_schöpfer_t* schöpfer, SPF_comptime_liste_t* liste)
+{
+    SPF_modul_speicher_t* ms = schöpfer != NULL ? schöpfer->module : NULL;
+    n64 vorher = bis_sf_anzahl(liste);
+    // Jedes Modul hinter denen, die es importiert
+    for (n64 rang = 0; ms != NULL && rang < ms->geladen_anzahl; ++rang)
+    {
+        for (n64 i = 0; i < bis_sf_anzahl(&ms->module); ++i)
+        {
+            const SPF_modul_t* m = bis_sf_element(&ms->module, i);
+            if (m->status == SPF_MODUL_STATUS_GELADEN && m->asb != NULL && m->rang == rang)
+            {
+                comptime_feld_sammeln(speicher, m->asb->anweisungen, liste);
+            }
+        }
+    }
+    comptime_liste_filtern(liste, vorher);
+}
+
+static void
+comptime_ausprägungen_sammeln(
+    BIS_speicher_t* speicher, SEM_t* semantik, SPF_comptime_liste_t* liste, SPF_comptime_herkünfte_t* herkünfte)
+{
+    if (semantik == NULL)
+    {
+        return;
+    }
+
+    // Dieselben Routinen wie in senker_impls_und_generiks_senken
+    for (n64 i = 0; i < bis_sf_anzahl(&semantik->impls); ++i)
+    {
+        SEM_impl_eintrag_t* imp = bis_sf_element(&semantik->impls, i);
+        if (imp->ist_generisch_vorlage || senker_impl_ist_offen(imp) || imp->nur_signatur)
+        {
+            continue;
+        }
+        for (n64 m = 0; m < bis_sf_anzahl(&imp->methoden); ++m)
+        {
+            const SEM_impl_methode_t* me = bis_sf_element(&imp->methoden, m);
+            if (!me->symbol->datentyp->ist_generisch_vorlage)
+            {
+                comptime_routine_sammeln(speicher, me->deklaration, me->ir_name, liste, herkünfte);
+            }
+        }
+    }
+    for (n64 i = 0; i < bis_sf_anzahl(&semantik->monomorph_routinen); ++i)
+    {
+        const SEM_monomorph_routine_t* mr = bis_sf_element(&semantik->monomorph_routinen, i);
+        if (!mr->verworfen)
+        {
+            comptime_routine_sammeln(speicher, mr->deklaration, mr->schlüssel, liste, herkünfte);
+        }
+    }
+}
+
 w32
 spf_comptime_ausführen(
     BIS_speicher_t* speicher,
@@ -718,14 +865,24 @@ spf_comptime_ausführen(
     }
 
     SPF_comptime_liste_t arbeitsliste = {0};
+    SPF_comptime_herkünfte_t herkünfte = {0};
     bis_sf_init(&arbeitsliste);
+    bis_sf_init(&herkünfte);
     if (optionen.nur != NULL)
     {
         comptime_knoten_sammeln(speicher, optionen.nur, &arbeitsliste);
     }
     else
     {
+        if (!optionen.ohne_module)
+        {
+            comptime_module_sammeln(speicher, schöpfer, &arbeitsliste);
+        }
         comptime_feld_sammeln(speicher, asb->anweisungen, &arbeitsliste);
+        if (!optionen.ohne_module)
+        {
+            comptime_ausprägungen_sammeln(speicher, semantik, &arbeitsliste, &herkünfte);
+        }
     }
 
     n64 anzahl = bis_sf_anzahl(&arbeitsliste);
@@ -774,9 +931,10 @@ spf_comptime_ausführen(
         }
 
         BIS_text_t schlüssel = optionen.gedächtnis != NULL && comptime_liste_enthält(&arbeitsliste, k)
-            ? comptime_schlüssel(speicher, schöpfer, &arbeitsliste, k) : bis_text("");
+            ? comptime_schlüssel(speicher, schöpfer, &arbeitsliste, &herkünfte, k) : bis_text("");
         if (schlüssel.größe > 0 && comptime_erinnern(optionen.gedächtnis, schlüssel, k))
         {
+            bis_sf_entfernen_ende(&stapel); // auch ohne Wert: sonst käme es immer wieder dran
             continue;
         }
 
@@ -987,6 +1145,10 @@ spf_comptime_ausführen(
             {
                 k->wert->wert_128.oben = erg.rückgabe_hoch;
             }
+        }
+        else if (comptime_ohne_ergebnis(k))
+        {
+            k->ist_konstante_bekannt = true; // gelaufen: im Programm bleibt nichts davon
         }
         if (schlüssel.größe > 0)
         {

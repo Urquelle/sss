@@ -4968,6 +4968,10 @@ senker_ausdruck_nach_art_senken(SPF_senker_t* s, SYN_knoten_t* knoten)
         {
             if (knoten->ist_konstante_bekannt)
             {
+                if (knoten->datentyp != NULL && knoten->datentyp->art == SPF_DATENTYP_ART_EINHEIT)
+                {
+                    return SPF_IR_WERT_UNGÜLTIG; // ist beim Erstellen gelaufen und liefert nichts
+                }
                 return senker_konstanten_aufbauen(s, knoten);
             }
             // Falls Comptime (#!) den Ausdruck bereits zu einer Konstante gefaltet hat:

@@ -25,6 +25,9 @@ Das Format orientiert sich an [Keep a Changelog](https://keepachangelog.com/de/1
   - **Reihenfolge:** Braucht ein `#!` ein anderes, kommt das zuerst dran, in beliebiger Reihenfolge im Quelltext.
   - **Fremder Code:** Ruft ein Anfangswert C auf, bleibt nur noch ein `#!` unausgewertet, das ihn braucht.
   - **Neuer Fehler (E0025):** Liest ein `#!` die Variable, deren Anfangswert es ist, wird das gemeldet. Bisher rechnete es ohne Meldung mit 0.
+- **`#!` ohne Ergebnis läuft nur beim Erstellen (`sss-no09`):** `#! Prüfe().` lief danach auch im Programm, bei jedem Durchlauf. Beispiel `d/beispiel_erstellungszeit_ohne_ergebnis.sss`.
+  - **Auch in Modulen und generischen Routinen:** in jeder Ausprägung einmal. Eine Vorlage, die niemand benutzt, führt kein `#!` mehr aus.
+  - **Achtung:** Was ein solches `#!` an globalen Variablen ändert, sieht das Programm nicht mehr.
 - **Feste `Bool`-Werte bleiben `Bool` (`sss-vf2y`):** `#ausgabe ja` zeigte bei einem Parameter `?ja | Bool` `1` oder `0` statt `wahr` oder `unwahr`.
 - **`Bool` als Typargument (`sss-0udp`):** `Puffer[ring | Bool]` ließ sich nicht mit `Puffer[wahr]` verwenden (E0041), auch nicht mit einer Konstante `JA || wahr.`. Beides geht jetzt, Konstanten auch bei `F(JA)` für `?ja | Bool`. `Puffer[1]` ist jetzt ein Fehler, und Typnamen zeigen `Puffer[wahr]` statt `Puffer[1]`.
 - **Inspektor zeigt Kommazahlen wie `#ausgabe` (`sss-sona`):** `10,0` erschien als `1e+01`, `1200,0` als `1,2e+03`.

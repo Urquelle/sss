@@ -590,6 +590,7 @@ lsp_dokument_analysieren(SPF_lsp_server_t* server, SPF_lsp_dokument_t* dok, w32 
             .max_schritte = server->comptime_fuel > 0 ? server->comptime_fuel : SPF_LSP_COMPTIME_FUEL,
             .ausgabe = NULL,
             .ausgabe_puffer = &ausgabe_puffer,
+            .ohne_module = true,
         };
         SPF_diagnostik_t* vorher_diag = dok->semantik->diagnostik;
         SPF_diagnostik_t* ct_diag = spf_diagnostik(sp);

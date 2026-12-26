@@ -52,10 +52,14 @@ impl Alles
     }
 }
 
+## Mit einem Text gäbe es das in HLSL nicht: Ein `#!` ohne Ergebnis kommt nicht in den Shader
+BeimErstellen || (name | Text) { annahme(name/länge > 0). }
+
 impl Shader für Alles
 {
     Vertex || (*ego; ein | *Vertexeingabe) -> Vertexausgabe
     {
+        #! BeimErstellen(»Alles«).
         aus | Vertexausgabe = {}.
         l | Licht = {}.
         a | Vek3 = { /x = 1; /y = 2; /z = 3 }.

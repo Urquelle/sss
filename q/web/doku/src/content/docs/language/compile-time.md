@@ -42,6 +42,10 @@ Quadrat || (n | G32) -> G32 { ergo n * n. }
 A `#!` in the initial value of a variable cannot read that variable, not even through a routine
 (error E0025).
 
+A `#!` without a result, such as `#! Prüfe().`, runs only while compiling and leaves nothing in the program. It runs
+once for each place in the source, in a generic routine once for each instance, also in imported modules.
+What it changes in global variables is not kept: the program starts with their initial values.
+
 ## Constants
 
 `Name || expression.` declares a constant. Its value is computed while compiling (`#!` is implied),
