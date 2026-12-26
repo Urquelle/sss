@@ -1,0 +1,39 @@
+## Beispielprogramm: `#!` in generischen Routinen und Typen wird je Ausprägung einmal ausgerechnet
+## Aufruf: e/sss d/beispiel_erstellungszeit_auspraegungen.sss
+##
+## Vor »--- Ausführung ---« stehen die Größen, für die `Maske` beim Erstellen lief: je Typ eine Zeile.
+
+#import »std/speicher.sss«.
+
+## So viele gesetzte Bits, wie der Typ breit ist
+Maske || (bytes | N64) -> N64
+{
+    #ausgabe bytes.
+    erg | N64 = 0.
+    für 0..bytes * 8 { erg = erg * 2 + 1. }
+    ergo erg.
+}
+
+## Das Programm rechnet nichts davon: hier steht für jeden Typ eine fertige Zahl
+Grenze || (x | ?T) -> N64
+{
+    ergo #! Maske(TypGröße(T)).
+}
+
+Zähler[T] || schablone
+{
+    stand | T.
+    ende  | N64 = #! Maske(TypGröße(T)).
+}
+
+Ausführen || () -> G32
+{
+    #ausgabe Grenze(N8(1)).
+    #ausgabe Grenze(N16(1)).
+
+    z | Zähler[N32].
+    #ausgabe z/ende.
+
+    annahme(Grenze(N8(9)) == 255 ∧ z/ende == 4294967295).
+    ergo 0.
+}

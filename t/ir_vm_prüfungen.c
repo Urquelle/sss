@@ -451,6 +451,7 @@ ir_vm_prüfer_alle_prüfungen_ausführen(SPF_schöpfer_t* schöpfer, IR_VM_Prüf
     ir_vm_prüfer_ausführen(schöpfer, prüfer, bis_text("E2E Compile-Time Execution (#!) & Fuel"), ir_vm_prüfer_comptime_ausführen_und_fuel_prüfen, ausgabe);
     ir_vm_prüfer_ausführen(schöpfer, prüfer, bis_text("E2E #! rechnet nur nötige Anfangswerte aus"), ir_vm_prüfer_comptime_anfangswerte_prüfen, ausgabe);
     ir_vm_prüfer_ausführen(schöpfer, prüfer, bis_text("E2E #! ohne Ergebnis läuft nur beim Erstellen"), ir_vm_prüfer_comptime_ohne_ergebnis_prüfen, ausgabe);
+    ir_vm_prüfer_ausführen(schöpfer, prüfer, bis_text("E2E #! mit Ergebnis in Modulen und Ausprägungen"), ir_vm_prüfer_comptime_module_prüfen, ausgabe);
     ir_vm_prüfer_ausführen(schöpfer, prüfer, bis_text("E2E VM Laufzeit-Sicherheit (Div0 & Fuel)"), ir_vm_prüfer_laufzeit_sicherheit_prüfen, ausgabe);
     ir_vm_prüfer_ausführen(schöpfer, prüfer, bis_text("E2E REPL Sitzung, Befehle & Fehler-Reset"), ir_vm_prüfer_repl_sitzung_und_fehler_reset_prüfen, ausgabe);
     ir_vm_prüfer_ausführen(schöpfer, prüfer, bis_text("E2E REPL Zustand bleibt, Altes läuft nicht noch einmal"), ir_vm_prüfer_repl_zustand_prüfen, ausgabe);
@@ -1150,6 +1151,65 @@ ir_vm_prüfer_comptime_ohne_ergebnis_prüfen(SPF_schöpfer_t* schöpfer, IR_VM_P
     };
     TEST_ANNAHME(qs_repl_schritte(&sp, repl, schritte, sizeof(schritte) / sizeof(schritte[0])) == NULL, "REPL");
     spf_repl_freigeben(repl);
+    return prüfung_ergebnis_erfolg();
+}
+
+Prüfung_Ergebnis
+ir_vm_prüfer_comptime_module_prüfen(SPF_schöpfer_t* schöpfer, IR_VM_Prüfer* prüfer)
+{
+    (void)prüfer;
+    BIS_betriebssystem_t bs = bis_bs();
+    TEST_ANNAHME(bis_bs_datei_schreiben(&bs, bis_text("e/qs_werte.sss"), bis_text(
+        "L || (n | G32) -> G32 { #ausgabe n. ergo n. }\n"
+        "a | G32 = #! L(1).\n"
+        "Paar || schablone { x | G32. t | Text. }\n"
+        "MachPaar || () -> Paar { ergo { /x = L(2); /t = »zwei« }. }\n"
+        "p | Paar = #! MachPaar().\n"
+        "F || () -> G32 { ergo #! L(3). }\n"
+        "Zwei || (n | G32) -> (x | G32; y | G32 = #! L(4)) { ergo x = n. }\n"
+        "Gen || (x | ?T) -> G32 { annahme(#! L(5) == 5). ergo 5. }\n"
+        "Kiste[T] || schablone { t | T. n | G32 = #! L(6). }\n"
+        "impl[T] Kiste[T] { M || (*ego) -> G32 { ergo #! L(7). } }\n"
+        "Zeig || vertrag { Vor || (*ego) -> G32 { ergo #! L(8). } }\n"
+        "impl Zeig für Paar { }\n"
+        "Innen || () -> G32 { k | Kiste[Bool]. ergo k/n. }\n")), "Modul schreiben");
+#define MODUL "M || #import »e/qs_werte.sss«.\n"
+    // Hinter `100` steht, was das Programm schreibt: dort darf `L` nie laufen
+    static const struct { const char* quelle; const char* ausgabe; } fälle[] = {
+        { MODUL "Ausführen || () { #ausgabe 100. #ausgabe M/a + M/p/x. #ausgabe M/p/t. #ausgabe M/F(). #ausgabe M/F(). }\n",
+          "100\n3\n»zwei«\n3\n3\n" },
+        { MODUL "Ausführen || () { #ausgabe 100. u; v |= M/Zwei(1). #ausgabe u + v. #ausgabe M/Gen(1). #ausgabe M/Gen(wahr). }\n",
+          "100\n5\n5\n5\n" },
+        { MODUL "Ausführen || () { #ausgabe 100. k | M/Kiste[G32]. #ausgabe k/n + k/M(). p | M/Paar. #ausgabe p/Vor(). "
+          "#ausgabe M/Innen(). }\n", "100\n13\n8\n6\n" },
+        // Je Ausprägung ein eigener Wert
+        { "L || (n | N64) -> N64 { #ausgabe n. ergo n. }\nGröße[T] || schablone { t | T. n | N64 = #! L(T/BITS). }\n"
+          "Ausführen || () { #ausgabe 100. a | Größe[N8]. b | Größe[G64]. #ausgabe a/n. #ausgabe b/n. }\n",
+          "100\n8\n64\n" },
+    };
+#undef MODUL
+    for (size_t i = 0; i < sizeof(fälle) / sizeof(fälle[0]); ++i)
+    {
+        QS_e2e_ergebnis_t e = qs_e2e_ausführen(schöpfer, "comptime_module.sss", fälle[i].quelle, 0);
+        TEST_ANNAHME(e.kompilierung_ok && e.vm_ergebnis.erfolgreich, (char*)fälle[i].quelle);
+        BIS_text_t soll = bis_text((char*)fälle[i].ausgabe);
+        BIS_text_t ist = e.ausgabe_text;
+        // Was beim Erstellen geschrieben wird, prüft der Vergleich des Endes mit: `100` steht nur einmal davor
+        w32 gleich = ist.größe > soll.größe &&
+            memcmp(ist.daten + ist.größe - soll.größe, soll.daten, (size_t)soll.größe) == 0;
+        if (!gleich)
+        {
+            fprintf(stderr, "\n  Fall %d: »%.*s«\n", (int)i, (int)ist.größe, ist.daten);
+            TEST_ANNAHME(false, (char*)fälle[i].quelle);
+        }
+    }
+
+    // Ein Fehler in einem `#!` des Moduls ist einer beim Erstellen
+    TEST_ANNAHME(bis_bs_datei_schreiben(&bs, bis_text("e/qs_werte.sss"),
+        bis_text("Null || () -> G32 { ergo 0. }\na | G32 = #! 1 : Null().\n")), "Modul schreiben");
+    QS_e2e_ergebnis_t falsch = qs_e2e_ausführen(schöpfer, "comptime_module.sss",
+        "M || #import »e/qs_werte.sss«.\nAusführen || () { #ausgabe M/a. }\n", 0);
+    TEST_ANNAHME(!falsch.kompilierung_ok, "Ein Fehler in einem #! des Moduls muss auffallen");
     return prüfung_ergebnis_erfolg();
 }
 

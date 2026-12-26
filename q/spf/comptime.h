@@ -43,7 +43,7 @@ struct SPF_comptime_optionen_t
     SPF_comptime_gedächtnis_t* gedächtnis; // NULL (Standard): jedes »#!« läuft
     n64* übersprungen; // optional: erhält die Anzahl der unausgewerteten »#!«
     SYN_knoten_t* nur; // optional: nur dieses »#!« (und die darin liegenden) auswerten
-    w32 ohne_module;   // »#!« ohne Ergebnis in Modulen und Ausprägungen bleiben liegen (Language-Server)
+    w32 ohne_module;   // »#!« in Modulen und Ausprägungen bleiben liegen (Language-Server)
 };
 
 w32 spf_comptime_ausführen(

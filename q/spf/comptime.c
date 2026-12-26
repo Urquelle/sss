@@ -28,26 +28,6 @@ comptime_ohne_ergebnis(const SYN_knoten_t* k)
     return k->datentyp != NULL && k->datentyp->art == SPF_DATENTYP_ART_EINHEIT;
 }
 
-// Behält ab Stelle `ab` nur die »#!« ohne Ergebnis
-static void
-comptime_liste_filtern(SPF_comptime_liste_t* liste, n64 ab)
-{
-    n64 ziel = ab;
-    for (n64 i = ab; i < bis_sf_anzahl(liste); ++i)
-    {
-        SYN_knoten_t* k = bis_sf_wert(liste, i);
-        if (comptime_ohne_ergebnis(k))
-        {
-            bis_sf_wert(liste, ziel) = k;
-            ziel += 1;
-        }
-    }
-    while (bis_sf_anzahl(liste) > ziel)
-    {
-        bis_sf_entfernen_ende(liste);
-    }
-}
-
 static void
 comptime_routine_teile_sammeln(BIS_speicher_t* speicher, SYN_ausdruck_t* e, SPF_comptime_liste_t* liste);
 
@@ -145,6 +125,13 @@ comptime_knoten_sammeln(BIS_speicher_t* speicher, SYN_knoten_t* knoten, SPF_comp
                 case AST_KNOTEN_ANWEISUNG_AUSGABE:
                     comptime_knoten_sammeln(speicher, a->ausgabe.ausdruck, liste);
                     break;
+                case AST_KNOTEN_ANWEISUNG_ANNAHME:
+                    comptime_knoten_sammeln(speicher, a->annahme.bedingung, liste);
+                    break;
+                case AST_KNOTEN_ANWEISUNG_MIT:
+                    comptime_knoten_sammeln(speicher, a->mit.ziel, liste);
+                    comptime_knoten_sammeln(speicher, a->mit.versteckte_deklaration, liste);
+                    break;
                 case AST_KNOTEN_ANWEISUNG_FINAL:
                     comptime_knoten_sammeln(speicher, a->final.anweisung, liste);
                     break;
@@ -174,7 +161,7 @@ comptime_knoten_sammeln(BIS_speicher_t* speicher, SYN_knoten_t* knoten, SPF_comp
             {
                 comptime_knoten_sammeln(speicher, d->routine.ausdruck, liste);
             }
-            if (knoten->art == AST_KNOTEN_DEKLARATION_SCHABLONE)
+            if (knoten->art == AST_KNOTEN_DEKLARATION_SCHABLONE && bis_feld_anzahl(d->generik_parameter) == 0)
             {
                 comptime_feld_sammeln(speicher, d->schablone.eigenschaften, liste);
             }
@@ -634,6 +621,11 @@ comptime_routine_teile_sammeln(BIS_speicher_t* speicher, SYN_ausdruck_t* e, SPF_
 {
     comptime_feld_sammeln(speicher, e->routine.parameter, liste);
     comptime_feld_sammeln(speicher, e->routine.eingeprägt, liste);
+    for (g32 i = 0; i < bis_feld_anzahl(e->routine.rückgaben); ++i)
+    {
+        const SYN_rückgabe_eintrag_t* r = bis_feld_zgr_element(e->routine.rückgaben, i);
+        comptime_knoten_sammeln(speicher, r->standard, liste);
+    }
     comptime_knoten_sammeln(speicher, e->routine.einfang, liste);
     comptime_knoten_sammeln(speicher, e->routine.rumpf, liste);
 }
@@ -764,6 +756,40 @@ comptime_liste_enthält(SPF_comptime_liste_t* liste, const SYN_knoten_t* k)
 }
 
 static void
+comptime_herkunft_merken(
+    BIS_speicher_t* speicher, SPF_comptime_liste_t* liste, n64 ab, BIS_text_t name, SPF_comptime_herkünfte_t* herkünfte)
+{
+    for (n64 i = ab; i < bis_sf_anzahl(liste); ++i)
+    {
+        SPF_comptime_herkunft_t h = { .knoten = bis_sf_wert(liste, i), .routine = name };
+        bis_sf_hinzufügen(speicher, herkünfte, h);
+    }
+}
+
+// Die Standardwerte der Felder generischer Typen: Jede Ausprägung hat eigene Knoten
+static void
+comptime_typen_sammeln(
+    BIS_speicher_t* speicher, SEM_t* semantik, SPF_comptime_liste_t* liste, SPF_comptime_herkünfte_t* herkünfte)
+{
+    for (n64 i = 0; semantik != NULL && i < bis_sf_anzahl(&semantik->monomorph_typen); ++i)
+    {
+        const SEM_monomorph_typ_t* mt = bis_sf_element(&semantik->monomorph_typen, i);
+        const SEM_datentyp_t* dt = mt->datentyp;
+        if (dt == NULL || dt->art != SPF_DATENTYP_ART_SCHABLONE || sem_enthält_generik_param(dt, 0))
+        {
+            continue;
+        }
+        n64 vorher = bis_sf_anzahl(liste);
+        for (g32 f = 0; f < bis_feld_anzahl(dt->schablone.eigenschaften); ++f)
+        {
+            const SEM_datentyp_schablone_eigenschaft_t* e = bis_feld_zgr_element(dt->schablone.eigenschaften, f);
+            comptime_knoten_sammeln(speicher, e->standard, liste);
+        }
+        comptime_herkunft_merken(speicher, liste, vorher, mt->schlüssel, herkünfte);
+    }
+}
+
+static void
 comptime_routine_sammeln(
     BIS_speicher_t* speicher, SYN_knoten_t* deklaration, BIS_text_t name, SPF_comptime_liste_t* liste,
     SPF_comptime_herkünfte_t* herkünfte)
@@ -776,22 +802,15 @@ comptime_routine_sammeln(
         // Nicht über den Knoten selbst: an einer Ausprägung hängen noch die Typparameter der Vorlage
         comptime_routine_teile_sammeln(speicher, routine->ausdruck, liste);
     }
-    comptime_liste_filtern(liste, vorher);
-    for (n64 i = vorher; i < bis_sf_anzahl(liste); ++i)
-    {
-        SPF_comptime_herkunft_t h = { .knoten = bis_sf_wert(liste, i), .routine = name };
-        bis_sf_hinzufügen(speicher, herkünfte, h);
-    }
+    comptime_herkunft_merken(speicher, liste, vorher, name, herkünfte);
 }
 
-// Ein »#!« ohne Ergebnis läuft nur beim Erstellen, auch in Modulen und in jeder Ausprägung: erst die Module, dann das
-// Hauptprogramm in der Reihenfolge im Quelltext, dann die Ausprägungen. Mit Ergebnis rechnen es
-// diese bisher erst im Programm aus (sss-5wtb)
+// Ein »#!« läuft nur beim Erstellen, auch in Modulen und in jeder Ausprägung: erst die Module, dann das Hauptprogramm in
+// der Reihenfolge im Quelltext, dann die Ausprägungen
 static void
 comptime_module_sammeln(BIS_speicher_t* speicher, const SPF_schöpfer_t* schöpfer, SPF_comptime_liste_t* liste)
 {
     SPF_modul_speicher_t* ms = schöpfer != NULL ? schöpfer->module : NULL;
-    n64 vorher = bis_sf_anzahl(liste);
     // Jedes Modul hinter denen, die es importiert
     for (n64 rang = 0; ms != NULL && rang < ms->geladen_anzahl; ++rang)
     {
@@ -804,18 +823,30 @@ comptime_module_sammeln(BIS_speicher_t* speicher, const SPF_schöpfer_t* schöpf
             }
         }
     }
-    comptime_liste_filtern(liste, vorher);
 }
 
 static void
 comptime_ausprägungen_sammeln(
-    BIS_speicher_t* speicher, SEM_t* semantik, SPF_comptime_liste_t* liste, SPF_comptime_herkünfte_t* herkünfte)
+    BIS_speicher_t* speicher, const SPF_schöpfer_t* schöpfer, SEM_t* semantik, SPF_comptime_liste_t* liste,
+    SPF_comptime_herkünfte_t* herkünfte)
 {
     if (semantik == NULL)
     {
         return;
     }
 
+    // Anders als die Routinen stehen die Typen, die ein Modul ausprägt, nur in dessen Liste
+    SPF_modul_speicher_t* ms = schöpfer != NULL ? schöpfer->module : NULL;
+    for (n64 i = 0; ms != NULL && i < bis_sf_anzahl(&ms->module); ++i)
+    {
+        const SPF_modul_t* m = bis_sf_element(&ms->module, i);
+        if (m->status == SPF_MODUL_STATUS_GELADEN)
+        {
+            comptime_typen_sammeln(speicher, m->semantik, liste, herkünfte);
+        }
+    }
+
+    comptime_typen_sammeln(speicher, semantik, liste, herkünfte);
     // Dieselben Routinen wie in senker_impls_und_generiks_senken
     for (n64 i = 0; i < bis_sf_anzahl(&semantik->impls); ++i)
     {
@@ -881,7 +912,7 @@ spf_comptime_ausführen(
         comptime_feld_sammeln(speicher, asb->anweisungen, &arbeitsliste);
         if (!optionen.ohne_module)
         {
-            comptime_ausprägungen_sammeln(speicher, semantik, &arbeitsliste, &herkünfte);
+            comptime_ausprägungen_sammeln(speicher, schöpfer, semantik, &arbeitsliste, &herkünfte);
         }
     }
 

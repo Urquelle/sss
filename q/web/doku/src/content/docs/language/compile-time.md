@@ -42,9 +42,24 @@ Quadrat || (n | G32) -> G32 { ergo n * n. }
 A `#!` in the initial value of a variable cannot read that variable, not even through a routine
 (error E0025).
 
-A `#!` without a result, such as `#! Prüfe().`, runs only while compiling and leaves nothing in the program. It runs
-once for each place in the source, in a generic routine once for each instance, also in imported modules.
-What it changes in global variables is not kept: the program starts with their initial values.
+This also applies in imported modules. In a generic routine or type, a `#!` is evaluated once for each instance, so its
+value may depend on the type:
+
+```sss
+#import "std/speicher.sss".
+
+Tafel[T] || schablone { wert | T. bits | N64 = #! TypGröße(T) * 8. }
+
+Ausführen || () -> G32
+{
+    a | Tafel[N8].       ## bits: 8
+    b | Tafel[G64].      ## bits: 64
+    annahme(a/bits == 8 ∧ b/bits == 64).
+    ergo 0.
+}
+```
+
+A `#!` without a result, such as `#! Prüfe().`, leaves nothing in the program. What it changes in global variables is not kept: the program starts with their initial values.
 
 ## Constants
 

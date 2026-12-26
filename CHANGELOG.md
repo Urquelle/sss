@@ -25,6 +25,9 @@ Das Format orientiert sich an [Keep a Changelog](https://keepachangelog.com/de/1
   - **Reihenfolge:** Braucht ein `#!` ein anderes, kommt das zuerst dran, in beliebiger Reihenfolge im Quelltext.
   - **Fremder Code:** Ruft ein Anfangswert C auf, bleibt nur noch ein `#!` unausgewertet, das ihn braucht.
   - **Neuer Fehler (E0025):** Liest ein `#!` die Variable, deren Anfangswert es ist, wird das gemeldet. Bisher rechnete es ohne Meldung mit 0.
+- **`#!` rechnet auch in Modulen beim Erstellen (`sss-5wtb`):** In importierten Modulen, generischen Routinen und Typen und in `annahme(…)` wurde ein `#!` erst im Programm ausgerechnet, bei jedem Durchlauf. `std/zlib.sss` baute so seine CRC-Tafel bei jedem Programmstart neu auf. Beispiel `d/beispiel_erstellungszeit_auspraegungen.sss`.
+  - **Je Ausprägung ein eigener Wert:** `#! Tafel(TypGröße(T))` wird für jeden Typ einmal gerechnet.
+  - **Neue Fehler beim Erstellen:** Auch diese `#!` unterliegen jetzt der Schrittgrenze, und ein Fehler darin bricht das Erstellen ab.
 - **`#!` ohne Ergebnis läuft nur beim Erstellen (`sss-no09`):** `#! Prüfe().` lief danach auch im Programm, bei jedem Durchlauf. Beispiel `d/beispiel_erstellungszeit_ohne_ergebnis.sss`.
   - **Auch in Modulen und generischen Routinen:** in jeder Ausprägung einmal. Eine Vorlage, die niemand benutzt, führt kein `#!` mehr aus.
   - **Achtung:** Was ein solches `#!` an globalen Variablen ändert, sieht das Programm nicht mehr.
