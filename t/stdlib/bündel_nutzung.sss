@@ -1,0 +1,248 @@
+## Prüfprogramm (t/stdlib_prüfungen.c): wo die Standardbibliothek selbst mit Bündeln rechnet (sss-6unh.3). Überall muss
+## dasselbe herauskommen wie mit einzelnen Zahlen, auch an den Rändern der Gruppen.
+
+#import "std/bündel.sss".
+#import "std/ea.sss".
+#import "std/grafik/bild.sss".
+#import "std/grafik/einheit.sss".
+#import "std/grafik/jpeg.sss".
+#import "std/grafik/png.sss".
+#import "std/grafik/software.sss".
+#import "std/kern.sss".
+#import "std/mathe.sss".
+#import "std/prüf.sss".
+#import "std/speicher.sss".
+#import "std/text.sss".
+
+## --- Mischen ---
+
+MischenPrüfen || ()
+{
+    ## Teilen durch 255: jedes mögliche Produkt
+    x | N64 = 0.
+    solange x <= 65025
+    {
+        v | N16x8 = N16x8/Alle(N16(x)).
+        für i | N64(0)..8 { wenn x + i <= 65025 { v[i] = N16(x + i). } }
+        q | N16x8 = RasterDurch255(v).
+        für i | N64(0)..8 { wenn x + i <= 65025 { PrüfeWahr(N64(q[i]) == (x + i + 127) : 255; »Durch255«). } }
+        x += 8.
+    }
+
+    arten | [3]Mischart = { /Aus; /Alpha; /Vormultipliziert }.
+    zustand | N32 = 1.
+    für art | arten
+    {
+        für länge | N64(0)..23
+        {
+            alt | [23]Farbe = {}.
+            neu | [23]Farbe = {}.
+            bytes_alt | []N8 = AlsBytes(alt).
+            bytes_neu | []N8 = AlsBytes(neu).
+            für i | 0..bytes_alt/länge
+            {
+                zustand = zustand *% 1664525 +% 1013904223.
+                bytes_alt[i] = N8(zustand |> 24).
+                bytes_neu[i] = N8((zustand |> 16) % 256).
+            }
+            ## Die Ränder: nichts, alles, und mehr Farbe als Alpha (vormultipliziert läuft das über)
+            neu[0] = {}.
+            neu[1] = Farbe/Rgb(255; 255; 255).
+            neu[2] = { /r = 255; /g = 200; /b = 100; /a = 1 }.
+            alt[2] = Farbe/Rgb(255; 255; 255).
+
+            zeile | [23]Farbe = alt.
+            RasterMischeZeile(art; zeile[..länge]; neu[..länge]).
+            für i | N64(0)..23
+            {
+                soll | Farbe = alt[i].
+                wenn i < länge { soll = RasterGemischt(art; neu[i]; alt[i]). }
+                PrüfeWahr(zeile[i] == soll; »RasterMischeZeile«).
+            }
+
+            wenn länge == 0 { weiter. }
+            zeile = alt.
+            farbe | Farbe = neu[länge].
+            wenn länge % 5 == 4 { farbe/a = 255. }
+            RasterZeile(art; zeile[..länge]; farbe).
+            für i | N64(0)..23
+            {
+                soll | Farbe = alt[i].
+                wenn i < länge { soll = RasterGemischt(art; farbe; alt[i]). }
+                PrüfeWahr(zeile[i] == soll; »RasterZeile«).
+            }
+        }
+    }
+}
+
+## --- Bilder ---
+
+JpegPrüfen || ()
+{
+    n | N64 = 35.
+    c0, c1, c2 | [35]N8 = {}.
+    reihe | [35]Farbe = {}.
+    für cb | N64(0)..18
+    {
+        für cr | N64(0)..18
+        {
+            für i | N64(0)..n
+            {
+                c0[i] = N8((i * 15) % 256).
+                c1[i] = N8((cb * 15 + i : 16) % 256).
+                c2[i] = N8((cr * 15 + i % 2) % 256).
+            }
+            fertig | N64 = JpegFärbeBündel(reihe; c0; c1; c2; unwahr).
+            PrüfeGleich(fertig; N64(32)).
+            für i | 0..fertig
+            {
+                hell | G64 = G64(c0[i]).
+                b | G64 = G64(c1[i]) - 128.
+                r | G64 = G64(c2[i]) - 128.
+                PrüfeWahr(reihe[i]/r == JpegBegrenze(hell + ((91881 * r + 32768) |> 16)); »JPEG rot«).
+                PrüfeWahr(reihe[i]/g == JpegBegrenze(hell + ((32768 - 22554 * b - 46802 * r) |> 16)); »JPEG grün«).
+                PrüfeWahr(reihe[i]/b == JpegBegrenze(hell + ((116130 * b + 32768) |> 16)); »JPEG blau«).
+                PrüfeWahr(reihe[i]/a == 255; »JPEG Alpha«).
+            }
+        }
+    }
+    JpegFärbeBündel(reihe; c0; c1; c2; wahr).
+    für i | 0..32 { PrüfeWahr(reihe[i] == Farbe/Rgb(c0[i]; c1[i]; c2[i]); »JPEG RGB«). }
+}
+
+PngPrüfen || ()
+{
+    für länge | N64(0)..50
+    {
+        zeile, oben | [50]N8 = {}.
+        für i | 0..50
+        {
+            zeile[i] = N8(i * 37 % 256).
+            oben[i] = N8(i * 91 % 256).
+        }
+        vorher | [50]N8 = zeile.
+        PngAddiere(zeile[..länge]; oben[..länge]).
+        für i | N64(0)..50
+        {
+            soll | N8 = vorher[i].
+            wenn i < länge { soll = soll +% oben[i]. }
+            PrüfeWahr(zeile[i] == soll; »PNG Up«).
+        }
+    }
+}
+
+## --- Text ---
+
+Einzeln || (t | Text; teil | Text; vergleich | Textvergleich) -> G64
+{
+    wenn teil/länge > t/länge { ergo -1. }
+    für i | 0..=t/länge - teil/länge { wenn TextPasst(t; i; teil; vergleich) { ergo G64(i). } }
+    ergo -1.
+}
+
+Stelle || (o | Option[N64]) -> G64 { ergo weiche o { /Etwas(i) => G64(i). /Nichts => -1. }. }
+
+TextPrüfen || ()
+{
+    puffer | [60]N8 = {}.
+    für länge | N64(0)..60
+    {
+        ## Viele halbe Treffer: nur die Buchstaben a, b und B
+        zustand | N32 = N32(länge) + 7.
+        für i | 0..60
+        {
+            zustand = zustand *% 1664525 +% 1013904223.
+            puffer[i] = weiche (zustand |> 24) % 5 { 0 => 98. 1 => 66. sonst => 97. }.
+        }
+        t | Text = BytesAlsText(puffer[..länge]).
+        teile | [8]Text = { »a«; »b«; »ab«; »aBa«; »bab«; »abaaaabaaabaaaaaaaba«; »x«; »« }.
+        für teil | teile
+        {
+            PrüfeGleich(Stelle(t/Finde(teil)); Einzeln(t; teil; /GroßKleinschreibungBeachten); »Finde«).
+            PrüfeGleich(Stelle(t/Finde(teil; /GroßKleinschreibungIgnorieren)); Einzeln(t; teil; /GroßKleinschreibungIgnorieren); »Finde«).
+        }
+        ## Ein einziges Zeilenende an jeder Stelle
+        für stelle | N64(0)..länge
+        {
+            alt | N8 = puffer[stelle].
+            puffer[stelle] = 10.
+            PrüfeGleich(TextBytestelle(puffer[..länge]; 10; 0); stelle; »TextBytestelle«).
+            PrüfeGleich(TextBytestelle(puffer[..länge]; 10; stelle + 1); länge; »TextBytestelle«).
+            anzahl | N64 = 0.
+            bytes | N64 = 0.
+            für z | t/Zeilen()
+            {
+                anzahl += 1.
+                bytes += z/länge.
+            }
+            PrüfeGleich(bytes; länge - 1; »Zeilen«).
+            wenn stelle + 1 < länge { PrüfeGleich(anzahl; N64(2); »Zeilen«). } sonst { PrüfeGleich(anzahl; N64(1); »Zeilen«). }
+            puffer[stelle] = alt.
+        }
+    }
+    ## Umlaute und Bytes über 127
+    u | Text = »Straße für Straße, Übermut tut selten gut: ÄÖÜ«.
+    PrüfeGleich(Stelle(u/Finde(»ÄÖÜ«)); G64(u/länge) - 6).
+    PrüfeGleich(Stelle(u/Finde(»übermut«; /GroßKleinschreibungIgnorieren)); G64(-1)).
+}
+
+## --- Matrizen ---
+
+## Unterscheidet auch 0 und -0
+Bits || (x | D32) -> N32 { ergo N32x4/Umgedeutet(D32x4/Alle(x))[0]. }
+
+MatrixPrüfen || ()
+{
+    a, b | Mat4 = {}.
+    für i | 0..16
+    {
+        a/werte[i] = D32(i * i) * 0,37 - 11.
+        b/werte[i] = 5 - D32(i) * 1,3.
+    }
+    ## Eine Null mit Vorzeichen: Summen beginnen bei +0
+    b/werte[4] = 0. b/werte[5] = 0. b/werte[6] = 0. b/werte[7] = 0.
+    p | Mat4 = a/Mal(b).
+    t | Mat4 = a/Transponiert().
+    d | Mat4 = a : 3.
+    für s | 0..4
+    {
+        für z | 0..4
+        {
+            summe | D32 = 0.
+            für k | 0..4 { summe += a/werte[k * 4 + z] * b/werte[s * 4 + k]. }
+            PrüfeWahr(Bits(p/werte[s * 4 + z]) == Bits(summe); »Mal«).
+            PrüfeWahr(t/werte[s * 4 + z] == a/werte[z * 4 + s]; »Transponiert«).
+        }
+    }
+    plus | Mat4 = a + b.
+    minus | Mat4 = a - b.
+    mal | Mat4 = a * 1,7.
+    für i | 0..16
+    {
+        PrüfeWahr(plus/werte[i] == a/werte[i] + b/werte[i]; »Plus«).
+        PrüfeWahr(minus/werte[i] == a/werte[i] - b/werte[i]; »Minus«).
+        PrüfeWahr(mal/werte[i] == a/werte[i] * 1,7; »Skaliere«).
+        PrüfeWahr(d/werte[i] == a/werte[i] : 3; »DividiereMit«).
+        c | Mat4 = a.
+        PrüfeWahr(c == a; »Gleich«).
+        c/werte[i] = 1000.
+        PrüfeWahr(¬(c == a); »Gleich«).
+    }
+    v | Vek4 = { /x = 1,5; /y = -2; /z = 0,1; /w = 7 }.
+    r | Vek4 = a/MalVek4(v).
+    PrüfeWahr(r/x == a/werte[0] * v/x + a/werte[4] * v/y + a/werte[8] * v/z + a/werte[12] * v/w; »MalVek4«).
+    PrüfeWahr(r/y == a/werte[1] * v/x + a/werte[5] * v/y + a/werte[9] * v/z + a/werte[13] * v/w; »MalVek4«).
+    PrüfeWahr(r/z == a/werte[2] * v/x + a/werte[6] * v/y + a/werte[10] * v/z + a/werte[14] * v/w; »MalVek4«).
+    PrüfeWahr(r/w == a/werte[3] * v/x + a/werte[7] * v/y + a/werte[11] * v/z + a/werte[15] * v/w; »MalVek4«).
+}
+
+Ausführen || () -> G32
+{
+    MischenPrüfen().
+    JpegPrüfen().
+    PngPrüfen().
+    TextPrüfen().
+    MatrixPrüfen().
+    #ausgabe 1618
+    ergo 0.
+}

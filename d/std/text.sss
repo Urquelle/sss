@@ -7,6 +7,7 @@
 
 #import "std/sammlung/gemeinsam.sss".
 #import "std/sammlung/liste.sss".
+#import "std/bündel.sss".
 #import "std/ea.sss".
 #import "std/kern.sss".
 #import "std/speicher.sss".
@@ -68,6 +69,21 @@ TextPasst || (t | Text; ab | N64; teil | Text; vergleich | Textvergleich = /Gro�
         wenn KleinByte(t/daten[ab + i]) != KleinByte(teil/daten[i]) { ergo unwahr. }
     }
     ergo wahr.
+}
+
+## Stelle des ersten Bytes `byte` ab `ab`; `bytes/länge`, wenn es dort nicht vorkommt
+TextBytestelle || (bytes | []N8; byte | N8; ab | N64) -> N64
+{
+    i | N64 = ab.
+    gesucht | N8x16 = N8x16/Alle(byte).
+    solange i + 16 <= bytes/länge
+    {
+        treffer | N64 = (N8x16/Lade(bytes; i) == gesucht)/Erste().
+        wenn treffer < 16 { ergo i + treffer. }
+        i += 16.
+    }
+    solange i < bytes/länge ∧ bytes[i] != byte { i += 1. }
+    ergo i.
 }
 
 IstLeerraum || (byte | N8) -> Bool
@@ -154,9 +170,39 @@ impl Text
     Finde || (*ego; teil | Text; vergleich | Textvergleich = /GroßKleinschreibungBeachten) -> Option[N64]
     {
         wenn teil/länge > ego/länge { ergo /Nichts. }
-        für i | 0..=ego/länge - teil/länge
+        wenn teil/länge == 0 { ergo /Etwas(0). }
+        bytes | []N8 = { /daten = ego/daten; /länge = ego/länge }.
+        stellen | N64 = ego/länge - teil/länge + 1.
+        ## Genau verglichen wird nur, wo das erste und das letzte Byte stimmen; das zeigen 16 Stellen auf einmal
+        hinten | N64 = teil/länge - 1.
+        erstes, erstes_groß | N8 = teil/daten[0].
+        letztes, letztes_groß | N8 = teil/daten[hinten].
+        wenn vergleich == /GroßKleinschreibungIgnorieren
+        {
+            erstes = KleinByte(erstes).
+            erstes_groß = GroßByte(erstes).
+            letztes = KleinByte(letztes).
+            letztes_groß = GroßByte(letztes).
+        }
+        i | N64 = 0.
+        solange i + 16 <= stellen
+        {
+            v | N8x16 = N8x16/Lade(bytes; i).
+            h | N8x16 = N8x16/Lade(bytes; i + hinten).
+            treffer | N64 = ((v == erstes ∨ v == erstes_groß) ∧ (h == letztes ∨ h == letztes_groß))/Erste().
+            wenn treffer == 16
+            {
+                i += 16.
+                weiter.
+            }
+            i += treffer.
+            wenn TextPasst(*ego; i; teil; vergleich) { ergo /Etwas(i). }
+            i += 1.
+        }
+        solange i < stellen
         {
             wenn TextPasst(*ego; i; teil; vergleich) { ergo /Etwas(i). }
+            i += 1.
         }
         ergo /Nichts.
     }
@@ -381,8 +427,7 @@ impl Iterator für ZeilenIterator
         wenn ego/stelle >= ego/text/länge { ergo /Nichts. }
         bytes | []N8 = { /daten = ego/text/daten; /länge = ego/text/länge }.
         von | N64 = ego/stelle.
-        bis | N64 = von.
-        solange bis < bytes/länge ∧ bytes[bis] != 10 { bis += 1. }
+        bis | N64 = TextBytestelle(bytes; 10; von).
         ego/stelle = bis + 1.
         wenn bis > von ∧ bytes[bis - 1] == 13 { bis -= 1. }
         ergo /Etwas(ego/text/Teiltext(von; bis)).
@@ -889,8 +934,7 @@ LeseZeile || (leser | *Leser; ziel | *Textwirt) -> (gefunden | Bool; fehler | Fe
             }
             wenn n == 0 { raus. }
         }
-        i | N64 = leser/such.
-        solange i < leser/ende ∧ leser/puffer[i] != 10 { i += 1. }
+        i | N64 = TextBytestelle(leser/puffer[..leser/ende]; 10; leser/such).
         stück | []N8 = leser/puffer[leser/such..i].
         angehängt | Fehler = ziel/VersucheAnhängenBytes(stück).
         wenn angehängt/IstNio() { ergo etwas; angehängt. }

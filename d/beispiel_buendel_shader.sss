@@ -1,0 +1,90 @@
+## Beispielprogramm: Bündel im Shader (std/bündel.sss, std/grafik; k/bündel.md 6.4)
+## Der Shader rechnet das Licht von vier Lampen auf einmal, jede in einer Bahn. Auf dem Rechner sind das SIMD-Befehle, in der
+## Übersetzung für die Grafikkarte werden aus `D32x4` und `Maske` die Typen `float4` und `bool4`.
+##     e/sss d/beispiel_buendel_shader.sss
+
+#import "std/bündel.sss".
+#import "std/ea.sss".
+#import "std/grafik/bild.sss".
+#import "std/grafik/einheit.sss".
+#import "std/grafik/hlsl.sss".
+#import "std/grafik/software.sss".
+#import "std/kern.sss".
+Mathe || #import "std/mathe.sss".
+#import "std/text.sss".
+
+BREITE || 48.
+HÖHE   || 16.
+
+## Vier Lampen: je Bahn eine
+Lampen || schablone
+{
+    x, y       | D32x4.
+    reichweite | D32x4.
+}
+
+impl Shader für Lampen
+{
+    ## Ein Dreieck, das den ganzen Bildschirm überdeckt
+    Vertex || (*ego; ein | *Vertexeingabe) -> Vertexausgabe
+    {
+        aus | Vertexausgabe = {}.
+        aus/ort = { /x = -1; /y = -1; /z = 0; /w = 1 }.
+        wenn ein/nummer == 1 { aus/ort/x = 3. }
+        wenn ein/nummer == 2 { aus/ort/y = 3. }
+        ergo aus.
+    }
+
+    Fragment || (*ego; ein | *Fragmenteingabe) -> Option[Mathe/Vek4]
+    {
+        ## Eine Zeile des Bilds zählt doppelt, weil Zeichen höher als breit sind
+        dx | D32x4 = ego/x - ein/ort/x.
+        dy | D32x4 = ego/y - ein/ort/y * 2.
+        abstand | D32x4 = Mathe/Wurzel(dx * dx + dy * dy).
+        licht | D32x4 = (abstand < ego/reichweite)/Wähle(1 - abstand : ego/reichweite; {}).
+        hell | D32 = licht/Summe().
+        ergo /Etwas({ /x = hell; /y = hell; /z = hell; /w = 1 }).
+    }
+}
+
+Ausführen || () -> G32
+{
+    lampen | Lampen = {
+        /x = { 8; 22; 30; 42 };
+        /y = { 10; 22; 6; 18 };
+        /reichweite = { 10; 9; 12; 14 } }.
+
+    soft | Softwaregrafikeinheit = Softwaregrafikeinheit/Neu().
+    final soft/Freigeben().
+    einheit | *dyn Grafikeinheit = &soft.
+    kennung; f1 |= einheit/ErstelleShader(&lampen).
+    beschreibung | Leitungsbeschreibung = { /shader = kennung }.
+    leitung; f2 |= einheit/ErstelleLeitung(&beschreibung).
+    ziel; f3 |= einheit/ErstelleTextur(/Rgba8; BREITE; HÖHE).
+    wenn f1/IstNio() ∨ f2/IstNio() ∨ f3/IstNio() { ergo 1. }
+
+    einheit/EinzelbildBeginnen().
+    durchgang | Durchgang = { /farbe = ziel; /farbe_leeren = /Etwas(Farbe/Rgb(0; 0; 0)) }.
+    einheit/DurchgangBeginnen(&durchgang).
+    einheit/SetzeLeitung(leitung).
+    einheit/Zeichne(3).
+    einheit/DurchgangBeenden().
+    einheit/EinzelbildBeenden().
+
+    ## Das Bild als Zeichen, von dunkel nach hell
+    bild; f4 |= einheit/LeseTextur(ziel).
+    final bild/Freigeben().
+    stufen | Text = » .:-=+*#%@«.
+    für y | N64(0)..HÖHE
+    {
+        zeile | [BREITE]N8 = {}.
+        reihe | []Farbe = bild/Zeile(y).
+        für x | N64(0)..BREITE { zeile[x] = stufen/daten[N64(reihe[x]/r) * 9 : 255]. }
+        AusgabeZeile(»{}«; BytesAlsText(zeile)).
+    }
+
+    ## Dieselbe Rechnung für die Grafikkarte
+    shader | *dyn Shader = &lampen.
+    AusgabeZeile(»Die Übersetzung nach HLSL rechnet mit float4: {}«; shader/HlslQuelle()/Enthält(»float4 «)).
+    ergo 0.
+}

@@ -35,7 +35,8 @@ Ausführen || () -> G32
 
 The results are the same bit for bit in the VM, in `#!`, in the browser and in native programs.
 Native programs that use bundles need a processor with SSE4.2 (x86-64-v2, common since about 2009). They check
-this when they start and end with a message if it is missing.
+this when they start and end with a message if it is missing. `std/text.sss`, `std/mathe.sss` and the modules for PNG, JPEG
+and software rendering use bundles themselves, so a native program that imports one of them needs SSE4.2 too.
 
 Bundles are fast in native programs and, on a processor with SSE4.2, in the [JIT](../../reference/modes-backends/#jit)
 of the VM. In the browser and in code that runs only a few times the VM computes lane by lane.
@@ -142,9 +143,25 @@ Durch255 || (x | N16x8) -> N16x8
 }
 ```
 
+## In shaders
+
+[Shaders](../gpu/#translating-a-shader-to-hlsl) can use `D32x4`, `G32x4`, `N32x4` and their masks. On the graphics card they become
+`float4`, `int4`, `uint4` and `bool4`. This shader method computes the light of four lamps at once:
+
+```sss fragment
+dx | D32x4 = ego/x - ein/ort/x.
+dy | D32x4 = ego/y - ein/ort/y.
+abstand | D32x4 = Wurzel(dx * dx + dy * dy).
+licht | D32x4 = (abstand < ego/reichweite)/Wähle(1 - abstand : ego/reichweite; {}).
+hell | D32 = licht/Summe().
+```
+
+- Other bundles are an error there, and so are `LadeTeil` and `SpeichereTeil`.
+- `Lade` and `Speichere` need an array of fixed length such as `[16]D32`, not a view.
+- As everywhere in shaders, the graphics card checks neither overflow nor indices.
+
 ## Limits
 
 - C routines take a bundle only through a pointer (`*D32x4`). In a header made with `--dekl` it is an array, `float (*v)[4]`.
   A `Maske` cannot be passed to C.
-- [Shaders](../gpu/) have no bundles. Use `Vek2`, `Vek3` and `Vek4` there.
 - `Bündel` does not fulfil contracts such as `Gleich` or `Addierbar`, so it cannot be the key of a `Tabelle`.

@@ -12,6 +12,7 @@
 
 #import "std/grafik/einheit.sss".
 #import "std/grafik/kennungsliste.sss".
+#import "std/bündel.sss".
 #import "std/kern.sss".
 #import "std/fenster.sss".
 #import "std/grafik/bild.sss".
@@ -258,7 +259,54 @@ RasterWirkungslos || (mischung | Mischart; farbe | Farbe) -> Bool
     }.
 }
 
-## Mischt dieselbe Farbe über eine Pixelzeile. Der Grund ist meist über lange Strecken gleich: dann genügt eine Rechnung.
+## `(x + 127) : 255`, richtig für jedes `x` bis 65025
+RasterDurch255 || (x | N16x8) -> N16x8
+{
+    y | N16x8 = x +% 128.
+    ergo (y +% (y |> 8)) |> 8.
+}
+
+## Vier Pixel wie `RasterGemischt`
+RasterVierGemischt || (mischung | Mischart; farben | N8x16; alt | N8x16) -> N8x16
+{
+    a | N8x16 = farben/Ordne({ 3; 3; 3; 3; 7; 7; 7; 7; 11; 11; 11; 11; 15; 15; 15; 15 }).
+    rest | N8x16 = a/Nicht().
+    unten | N16x8 = alt/ErweitereUnten() *% rest/ErweitereUnten().
+    oben | N16x8 = alt/ErweitereOben() *% rest/ErweitereOben().
+    weiche mischung
+    {
+        /Aus              => { ergo farben. }
+        /Alpha            =>
+        {
+            ## Alpha selbst wird nicht mit Alpha malgenommen, also mit 255 statt mit sich
+            neu | N8x16 = farben/Oder({ 0; 0; 0; 255; 0; 0; 0; 255; 0; 0; 0; 255; 0; 0; 0; 255 }).
+            unten = unten +% neu/ErweitereUnten() *% a/ErweitereUnten().
+            oben = oben +% neu/ErweitereOben() *% a/ErweitereOben().
+            ergo N8x16/Verenge(RasterDurch255(unten); RasterDurch255(oben)).
+        }
+        /Vormultipliziert => { ergo farben/AddiereGesättigt(N8x16/Verenge(RasterDurch255(unten); RasterDurch255(oben))). }
+    }
+}
+
+## Mischt jede Farbe über den Pixel an derselben Stelle der Zeile
+RasterMischeZeile || (mischung | Mischart; zeile | []Farbe; farben | []Farbe)
+{
+    ziel | []N8 = AlsBytes(zeile).
+    quelle | []N8 = AlsBytes(farben).
+    i | N64 = 0.
+    solange i + 4 <= zeile/länge
+    {
+        RasterVierGemischt(mischung; N8x16/Lade(quelle; i * 4); N8x16/Lade(ziel; i * 4))/Speichere(ziel; i * 4).
+        i += 4.
+    }
+    solange i < zeile/länge
+    {
+        zeile[i] = RasterGemischt(mischung; farben[i]; zeile[i]).
+        i += 1.
+    }
+}
+
+## Mischt dieselbe Farbe über eine Pixelzeile. Ist der Grund überall gleich, genügt eine Rechnung.
 RasterZeile || (mischung | Mischart; zeile | []Farbe; farbe | Farbe)
 {
     deckt | Bool = weiche mischung { /Aus => wahr. /Alpha => farbe/a == 255. /Vormultipliziert => farbe/a == 255. }.
@@ -267,15 +315,19 @@ RasterZeile || (mischung | Mischart; zeile | []Farbe; farbe | Farbe)
         FarbenFüllen(zeile; RasterGemischt(mischung; farbe; zeile[0])).
         ergo.
     }
-    von | N64 = 0.
-    solange von < zeile/länge
+    vier | [4]Farbe = { farbe; farbe; farbe; farbe }.
+    farben | N8x16 = N8x16/Lade(AlsBytes(vier)).
+    ziel | []N8 = AlsBytes(zeile).
+    i | N64 = 0.
+    solange i + 4 <= zeile/länge
     {
-        bis | N64 = von + 16.
-        wenn bis > zeile/länge { bis = zeile/länge. }
-        stück | []Farbe = zeile[von..bis].
-        wenn FarbenGleich(stück) { FarbenFüllen(stück; RasterGemischt(mischung; farbe; stück[0])). }
-        sonst { für i | 0..stück/länge { stück[i] = RasterGemischt(mischung; farbe; stück[i]). } }
-        von = bis.
+        RasterVierGemischt(mischung; farben; N8x16/Lade(ziel; i * 4))/Speichere(ziel; i * 4).
+        i += 4.
+    }
+    solange i < zeile/länge
+    {
+        zeile[i] = RasterGemischt(mischung; farbe; zeile[i]).
+        i += 1.
     }
 }
 
@@ -413,6 +465,8 @@ RasterDreieck || (auftrag | *Rasterauftrag; ein | *Fragmenteingabe;
                 wenn ein_texel { RasterZeile(mischung; zeile; flächenfarbe). }
                 sonst
                 {
+                    ## Erst eine Gruppe von Farben, dann alle auf einmal mischen
+                    gruppe | [16]Farbe = undefiniert.
                     für i | 0..zeile/länge
                     {
                         k | G64 = k0 + G64(i).
@@ -426,8 +480,9 @@ RasterDreieck || (auftrag | *Rasterauftrag; ein | *Fragmenteingabe;
                         texel | Vek4 = ein/Abtaste(0; {
                             /x = la * a/werte[0]/x + lb * b/werte[0]/x + lc * c/werte[0]/x;
                             /y = la * a/werte[0]/y + lb * b/werte[0]/y + lc * c/werte[0]/y }).
-                        farbe | Farbe = RasterFarbe(texel/Mal(a/werte[1])).
-                        wenn ¬RasterWirkungslos(mischung; farbe) { zeile[i] = RasterGemischt(mischung; farbe; zeile[i]). }
+                        n | N64 = i % 16.
+                        gruppe[n] = RasterFarbe(texel/Mal(a/werte[1])).
+                        wenn n == 15 ∨ i + 1 == zeile/länge { RasterMischeZeile(mischung; zeile[i - n..=i]; gruppe[..=n]). }
                     }
                 }
             }

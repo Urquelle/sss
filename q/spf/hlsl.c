@@ -1,8 +1,9 @@
 // Übersetzer von Shadern nach HLSL (k/stdlib.md 7.5)
 //
 // Abbildung: `D32` → float, `G32`/`N32` → int/uint, `G64`/`N64` → ebenfalls 32 Bit, `Vek2/3/4` →
-// float2/3/4, Schablonen → struct, Varianten ohne Nutzdaten → int, `Option[Vek4]` → struct. Zeiger gibt es
-// nur als Parameter; sie werden zu `inout`. Jeder Aufruf landet erst in einer Variablen, damit die
+// float2/3/4, `D32x4`/`G32x4`/`N32x4` → float4/int4/uint4, `Maske[N32; 4]` → bool4, Schablonen → struct,
+// Varianten ohne Nutzdaten → int, `Option[Vek4]` → struct. Zeiger gibt es nur als Parameter; sie werden zu
+// `inout`. Jeder Aufruf landet erst in einer Variablen, damit die
 // Reihenfolge wie in SSS bleibt und jeder Empfänger ein Ort ist.
 
 #include "spf/hlsl.h"
@@ -293,6 +294,19 @@ hlsl_schablone(HLSL_t* h, SEM_datentyp_t* dt, const SYN_knoten_t* ort)
     return name;
 }
 
+// `float4`, `int4`, `uint4` oder für Masken `bool4`; NULL, wenn die Grafikkarte dieses Bündel nicht kennt
+static const char*
+hlsl_bündel(const SEM_datentyp_t* dt)
+{
+    if (dt == NULL || dt->art != SPF_DATENTYP_ART_BÜNDEL || dt->bündel.anzahl != 4 || dt->bündel.basis->größe != 4)
+    {
+        return NULL;
+    }
+    return dt->bündel.ist_maske ? "bool4"
+         : dt->bündel.basis->art == SPF_DATENTYP_ART_DEZIMAL_ZAHL ? "float4"
+         : sem_datentyp_ist_vorzeichenlos(dt->bündel.basis) ? "uint4" : "int4";
+}
+
 static const char*
 hlsl_typ(HLSL_t* h, SEM_datentyp_t* dt, const SYN_knoten_t* ort)
 {
@@ -351,7 +365,11 @@ hlsl_typ(HLSL_t* h, SEM_datentyp_t* dt, const SYN_knoten_t* ort)
         case SPF_DATENTYP_ART_DYN:
             return hlsl_fehler(h, ort, "'*dyn' gibt es im Shader nicht.");
         case SPF_DATENTYP_ART_BÜNDEL:
-            return hlsl_fehler(h, ort, "Bündel und Masken gibt es im Shader nicht; dort rechnen 'Vek2', 'Vek3' und 'Vek4'.");
+        {
+            const char* name = hlsl_bündel(dt);
+            return name != NULL ? name
+                : hlsl_fehler(h, ort, "Im Shader gibt es nur Bündel mit vier Bahnen zu 32 Bit: 'D32x4', 'G32x4' und 'N32x4'.");
+        }
         default:
             return hlsl_fehler(h, ort, "Diesen Typ gibt es im Shader nicht.");
     }
@@ -692,6 +710,19 @@ hlsl_kompositum(HLSL_t* h, SYN_knoten_t* k, SEM_datentyp_t* dt)
              : hlsl_format(h, "float4(%s, %s, %s, %s)", teile[0], teile[1], teile[2], teile[3]);
     }
 
+    if (dt->art == SPF_DATENTYP_ART_BÜNDEL)
+    {
+        const char* typ = hlsl_typ(h, dt, k);
+        const char* bahnen[4];
+        for (g32 i = 0; i < 4 && anzahl == 4; ++i)
+        {
+            SYN_ausdruck_kompositum_eigenschaft_t* e = bis_feld_zgr_element(eigenschaften, i);
+            bahnen[i] = hlsl_temp(h, dt->bündel.basis, hlsl_ausdruck(h, e->ausdruck, dt->bündel.basis), e->ausdruck);
+        }
+        return anzahl == 4 ? hlsl_format(h, "%s(%s, %s, %s, %s)", typ, bahnen[0], bahnen[1], bahnen[2], bahnen[3])
+                           : hlsl_format(h, "((%s)0)", typ);
+    }
+
     if (dt->art != SPF_DATENTYP_ART_SCHABLONE && dt->art != SPF_DATENTYP_ART_FELD)
     {
         return hlsl_fehler(h, k, "Dieses Kompositum lässt sich nicht übersetzen.");
@@ -957,6 +988,164 @@ hlsl_rufe(HLSL_t* h, const SPF_hlsl_routine_t* ziel, SYN_knoten_t* empfänger, S
     return hlsl_temp(h, rdt, ruf.daten, k);
 }
 
+// Die eingebaute Bündelmethode, die `k` ruft, sonst SYN_EINGEBAUT_KEINE
+static SYN_eingebaut_e
+hlsl_bündel_methode(const SYN_knoten_t* k)
+{
+    const SEM_symbol_t* r = k->ausdruck->aufruf.aufgelöste_routine;
+    if (r == NULL || r->knoten == NULL || r->knoten->art != AST_KNOTEN_DEKLARATION_ROUTINE)
+    {
+        return SYN_EINGEBAUT_KEINE;
+    }
+    const SYN_knoten_t* rumpf = r->knoten->deklaration->routine.ausdruck;
+    SYN_eingebaut_e art = rumpf != NULL && rumpf->ausdruck != NULL ? rumpf->ausdruck->routine.eingebaut : SYN_EINGEBAUT_KEINE;
+    return art >= SYN_EINGEBAUT_BÜNDEL_ALLE ? art : SYN_EINGEBAUT_KEINE;
+}
+
+// `Lade` und `Speichere`: Sichten gibt es im Shader nicht, also steht dort ein Feld fester Länge
+static const char*
+hlsl_bündel_speicher(HLSL_t* h, SYN_knoten_t* k, SYN_knoten_t* feld, SYN_knoten_t* ab, const char* bündel, const char* typ)
+{
+    SEM_datentyp_t* dt = sem_datentyp_voll(feld->datentyp);
+    if (dt == NULL || dt->art != SPF_DATENTYP_ART_FELD || dt->feld.anzahl <= 0)
+    {
+        return hlsl_fehler(h, k, "»Lade« und »Speichere« brauchen im Shader ein Feld fester Länge, etwa '[16]D32'.");
+    }
+    if (bündel != NULL && hlsl_ist_uniform(h, feld))
+    {
+        return hlsl_fehler(h, k, "Uniforms ('ego') sind im Shader unveränderlich.");
+    }
+    const char* ort = hlsl_ort(h, feld);
+    if (ort == NULL)
+    {
+        ort = hlsl_temp(h, dt, hlsl_ausdruck(h, feld, NULL), feld);
+    }
+    // Eine feste Stelle bleibt ein Literal: So sieht `fxc` ohne Abrollen, welche Elemente gemeint sind
+    g64 fest = 0;
+    w32 ist_fest = ab == NULL || (ab->art == AST_KNOTEN_AUSDRUCK_GANZZAHL && ab->ausdruck->ganzzahl.hoch == 0);
+    const char* stelle = "";
+    if (!ist_fest)
+    {
+        stelle = hlsl_temp(h, ab->datentyp, hlsl_ausdruck(h, ab, NULL), ab);
+    }
+    else if (ab != NULL)
+    {
+        fest = (g64)ab->ausdruck->ganzzahl.wert;
+        if (fest < 0 || fest > dt->feld.anzahl - 4)
+        {
+            return hlsl_fehler(h, k, "Die vier Bahnen liegen nicht alle im Feld.");
+        }
+    }
+    const char* bahnen[4];
+    for (g32 i = 0; i < 4; ++i)
+    {
+        bahnen[i] = ist_fest ? hlsl_format(h, "%s[%lld]", ort, (long long)(fest + i)) : hlsl_format(h, "%s[%s + %d]", ort, stelle, i);
+        if (bündel != NULL)
+        {
+            hlsl_zeile(h, "%s = %s.%c;", bahnen[i], bündel, "xyzw"[i]);
+        }
+    }
+    return bündel != NULL ? ""
+        : hlsl_temp(h, k->datentyp, hlsl_format(h, "%s(%s, %s, %s, %s)", typ, bahnen[0], bahnen[1], bahnen[2], bahnen[3]), k);
+}
+
+// Eine eingebaute Methode von `Bündel` oder `Maske`. Empfänger und Argumente stehen danach in Variablen, das Ergebnis auch.
+static const char*
+hlsl_bündel_aufruf(HLSL_t* h, SYN_knoten_t* k, SYN_eingebaut_e art)
+{
+    BIS_feld_t argumente = k->ausdruck->aufruf.argumente;
+    SYN_knoten_t* teile[3] = {NULL, NULL, NULL}; // Empfänger, dann die Argumente
+    g32 n = 0;
+    if (k->ausdruck->aufruf.ist_methoden_aufruf && k->ausdruck->aufruf.empfänger != NULL)
+    {
+        teile[n++] = k->ausdruck->aufruf.empfänger;
+    }
+    for (g32 i = 0; i < bis_feld_anzahl(argumente) && n < 3; ++i)
+    {
+        teile[n++] = bis_feld_zgr_element(argumente, i);
+    }
+    SEM_datentyp_t* dt = sem_datentyp_voll(k->datentyp);
+    // Nur `Speichere` liefert nichts
+    const char* typ = art == SYN_EINGEBAUT_BÜNDEL_SPEICHERE ? "" : hlsl_typ(h, dt, k);
+    if (n == 0 || h->fehler)
+    {
+        return hlsl_fehler(h, k, "Dieser Aufruf lässt sich nicht übersetzen.");
+    }
+    if (art == SYN_EINGEBAUT_BÜNDEL_ALLE)
+    {
+        SEM_datentyp_t* bahn = dt->bündel.basis;
+        return hlsl_temp(h, dt, hlsl_format(h, "(%s)(%s)", typ, hlsl_temp(h, bahn, hlsl_ausdruck(h, teile[0], bahn), k)), k);
+    }
+    if (art == SYN_EINGEBAUT_BÜNDEL_LADE)
+    {
+        return hlsl_bündel_speicher(h, k, teile[0], teile[1], NULL, typ);
+    }
+
+    // `Ordne` hat statt eines zweiten Werts ein festes Muster, `Speichere` ein Ziel
+    g32 werte = art == SYN_EINGEBAUT_BÜNDEL_ORDNE || art == SYN_EINGEBAUT_BÜNDEL_SPEICHERE ? 1 : n;
+    const char* w[3] = {"", "", ""};
+    for (g32 i = 0; i < werte; ++i)
+    {
+        w[i] = hlsl_temp(h, sem_datentyp_voll(teile[i]->datentyp), hlsl_ausdruck(h, teile[i], NULL), teile[i]);
+    }
+    const char* a = w[0];
+    const char* b = w[1];
+    SEM_datentyp_t* quelle = sem_datentyp_voll(teile[0]->datentyp);
+    const char* erg = NULL;
+    switch (art)
+    {
+        case SYN_EINGEBAUT_BÜNDEL_SPEICHERE:
+            return hlsl_bündel_speicher(h, k, teile[1], teile[2], a, "");
+        case SYN_EINGEBAUT_BÜNDEL_MIN:        erg = hlsl_format(h, "min(%s, %s)", a, b); break;
+        case SYN_EINGEBAUT_BÜNDEL_MAX:        erg = hlsl_format(h, "max(%s, %s)", a, b); break;
+        case SYN_EINGEBAUT_BÜNDEL_BETRAG:     erg = hlsl_format(h, "abs(%s)", a); break;
+        case SYN_EINGEBAUT_BÜNDEL_UND:        erg = hlsl_format(h, "%s & %s", a, b); break;
+        case SYN_EINGEBAUT_BÜNDEL_ODER:       erg = hlsl_format(h, "%s | %s", a, b); break;
+        case SYN_EINGEBAUT_BÜNDEL_XODER:      erg = hlsl_format(h, "%s ^ %s", a, b); break;
+        case SYN_EINGEBAUT_BÜNDEL_NICHT:      erg = hlsl_format(h, "~%s", a); break;
+        case SYN_EINGEBAUT_BÜNDEL_SUMME:      erg = hlsl_format(h, "(%s.x + %s.z) + (%s.y + %s.w)", a, a, a, a); break;
+        case SYN_EINGEBAUT_BÜNDEL_KLEINSTE:   erg = hlsl_format(h, "min(min(%s.x, %s.z), min(%s.y, %s.w))", a, a, a, a); break;
+        case SYN_EINGEBAUT_BÜNDEL_GRÖẞTE:     erg = hlsl_format(h, "max(max(%s.x, %s.z), max(%s.y, %s.w))", a, a, a, a); break;
+        case SYN_EINGEBAUT_BÜNDEL_WÄHLE:      erg = hlsl_format(h, "%s ? %s : %s", a, b, w[2]); break;
+        case SYN_EINGEBAUT_BÜNDEL_JEDE_WAHR:  erg = hlsl_format(h, "all(%s)", a); break;
+        case SYN_EINGEBAUT_BÜNDEL_EINE_WAHR:  erg = hlsl_format(h, "any(%s)", a); break;
+        case SYN_EINGEBAUT_BÜNDEL_ANZAHL:     erg = hlsl_format(h, "dot((uint4)%s, uint4(1u, 1u, 1u, 1u))", a); break;
+        case SYN_EINGEBAUT_BÜNDEL_BITS:       erg = hlsl_format(h, "dot((uint4)%s, uint4(1u, 2u, 4u, 8u))", a); break;
+        case SYN_EINGEBAUT_BÜNDEL_ERSTE:
+            erg = hlsl_format(h, "%s.x ? 0u : %s.y ? 1u : %s.z ? 2u : %s.w ? 3u : 4u", a, a, a, a);
+            break;
+        case SYN_EINGEBAUT_BÜNDEL_ORDNE:
+        {
+            const n8* m = k->ausdruck->aufruf.bündel_muster;
+            erg = m == NULL ? NULL
+                : hlsl_format(h, "%s.%c%c%c%c", a, "xyzw"[m[0] & 3], "xyzw"[m[1] & 3], "xyzw"[m[2] & 3], "xyzw"[m[3] & 3]);
+        } break;
+        case SYN_EINGEBAUT_BÜNDEL_VERZAHNE_UNTEN:
+            erg = hlsl_format(h, "%s(%s.x, %s.x, %s.y, %s.y)", typ, a, b, a, b);
+            break;
+        case SYN_EINGEBAUT_BÜNDEL_VERZAHNE_OBEN:
+            erg = hlsl_format(h, "%s(%s.z, %s.z, %s.w, %s.w)", typ, a, b, a, b);
+            break;
+        case SYN_EINGEBAUT_BÜNDEL_VON:
+            erg = hlsl_format(h, "(%s)%s", typ, a);
+            break;
+        case SYN_EINGEBAUT_BÜNDEL_UMGEDEUTET:
+        {
+            const char* von = quelle != NULL && quelle->bündel.ist_maske
+                ? hlsl_format(h, "(%s ? uint4(~0u, ~0u, ~0u, ~0u) : uint4(0u, 0u, 0u, 0u))", a) : a;
+            erg = hlsl_format(h, "%s(%s)", strcmp(typ, "float4") == 0 ? "asfloat" : strcmp(typ, "int4") == 0 ? "asint" : "asuint", von);
+        } break;
+        default: break;
+    }
+    if (erg == NULL)
+    {
+        const SYN_deklaration_t* dekl = k->ausdruck->aufruf.aufgelöste_routine->knoten->deklaration;
+        BIS_text_t name = SynAusdr_Text((SYN_knoten_t*)bis_feld_zgr_element(dekl->namen, 0)).wert;
+        return hlsl_fehler(h, k, "'%.*s' gibt es für Bündel im Shader nicht.", (int)name.größe, name.daten);
+    }
+    return hlsl_temp(h, dt, erg, k);
+}
+
 static const char*
 hlsl_aufruf(HLSL_t* h, SYN_knoten_t* k)
 {
@@ -988,6 +1177,12 @@ hlsl_aufruf(HLSL_t* h, SYN_knoten_t* k)
         SYN_knoten_t* a = bis_feld_zgr_element(argumente, 0);
         const char* typ = hlsl_typ(h, dt, k);
         return hlsl_format(h, "((%s)(%s))", typ, hlsl_ausdruck(h, a, NULL));
+    }
+
+    SYN_eingebaut_e bündel_methode = hlsl_bündel_methode(k);
+    if (bündel_methode != SYN_EINGEBAUT_KEINE)
+    {
+        return hlsl_bündel_aufruf(h, k, bündel_methode);
     }
 
     const SPF_hlsl_routine_t* ziel = hlsl_ziel(h, k);
@@ -1028,6 +1223,21 @@ hlsl_binär(HLSL_t* h, SYN_knoten_t* k)
             return hlsl_format(h, "(%s %s 0)", erg, hlsl_operator(k->ausdruck->binär.operator_vergleich_op, false));
         }
         return erg;
+    }
+
+    SEM_datentyp_t* bündel = sem_datentyp_voll(links->datentyp);
+    if (bündel == NULL || bündel->art != SPF_DATENTYP_ART_BÜNDEL)
+    {
+        bündel = sem_datentyp_voll(rechts->datentyp);
+    }
+    if (bündel != NULL && bündel->art == SPF_DATENTYP_ART_BÜNDEL)
+    {
+        (void)hlsl_typ(h, bündel, k);
+        // Beide Seiten einer Maske gelten immer; eine Zahl neben dem Bündel gilt für jede Bahn
+        const char* l = hlsl_ausdruck(h, links, bündel->bündel.basis);
+        const char* r = hlsl_ausdruck(h, rechts, bündel->bündel.basis);
+        const char* zeichen = op == AST_AUSDRUCK_BINÄR_LUND ? "&&" : op == AST_AUSDRUCK_BINÄR_LODER ? "||" : hlsl_operator(op, false);
+        return hlsl_format(h, "(%s %s %s)", l, zeichen, r);
     }
 
     if (op == AST_AUSDRUCK_BINÄR_LUND || op == AST_AUSDRUCK_BINÄR_LODER)
@@ -1509,7 +1719,9 @@ hlsl_anweisung(HLSL_t* h, SYN_knoten_t* k)
             }
             SEM_datentyp_t* dt = sem_datentyp_voll(links->datentyp);
             g32 op = a->zuweisung.op != NULL ? a->zuweisung.op->art : SPF_GLIED_ZUWEISUNG;
-            const char* wert = hlsl_ausdruck(h, a->zuweisung.rechts, dt);
+            // `v += 1`: die Zahl gilt für jede Bahn
+            w32 bündel_rechnen = op != SPF_GLIED_ZUWEISUNG && dt != NULL && dt->art == SPF_DATENTYP_ART_BÜNDEL;
+            const char* wert = hlsl_ausdruck(h, a->zuweisung.rechts, bündel_rechnen ? dt->bündel.basis : dt);
             const char* ziel = hlsl_ort(h, links);
             if (ziel == NULL)
             {
@@ -1520,10 +1732,25 @@ hlsl_anweisung(HLSL_t* h, SYN_knoten_t* k)
                 op == SPF_GLIED_ZUWEISUNG_MINUS ? "-=" : op == SPF_GLIED_ZUWEISUNG_STERN ? "*=" :
                 op == SPF_GLIED_ZUWEISUNG_DOPPELPUNKT || op == SPF_GLIED_ZUWEISUNG_PISA ? "/=" :
                 op == SPF_GLIED_ZUWEISUNG_PROZENT ? "%=" : NULL;
-            if (zeichen == NULL || (op != SPF_GLIED_ZUWEISUNG && dt != NULL &&
+            if (zeichen == NULL || (op != SPF_GLIED_ZUWEISUNG && dt != NULL && !bündel_rechnen &&
                                     dt->art != SPF_DATENTYP_ART_GANZE_ZAHL && dt->art != SPF_DATENTYP_ART_DEZIMAL_ZAHL))
             {
                 hlsl_fehler(h, k, "Diese Zuweisung gibt es im Shader nicht; schreibe den Ausdruck aus.");
+                break;
+            }
+            SYN_knoten_t* z = hlsl_ohne_klammern(links);
+            if (z->art == AST_KNOTEN_AUSDRUCK_INDEX && hlsl_bündel(sem_datentyp_voll(z->ausdruck->index.basis->datentyp)) != NULL &&
+                z->ausdruck->index.index->art != AST_KNOTEN_AUSDRUCK_GANZZAHL)
+            {
+                // In eine Bahn, die erst zur Laufzeit feststeht, schreibt `fxc` nicht: das ganze Bündel neu setzen
+                const char* v = hlsl_ort(h, z->ausdruck->index.basis);
+                const char* bahn = hlsl_temp(h, z->ausdruck->index.index->datentyp,
+                    hlsl_ausdruck(h, z->ausdruck->index.index, NULL), k);
+                const char* neu = hlsl_temp(h, dt, op == SPF_GLIED_ZUWEISUNG ? wert
+                    : op == SPF_GLIED_ZUWEISUNG_PROZENT && dt->art == SPF_DATENTYP_ART_DEZIMAL_ZAHL
+                        ? hlsl_format(h, "fmod(%s[%s], %s)", v, bahn, wert)
+                        : hlsl_format(h, "%s[%s] %.1s %s", v, bahn, zeichen, wert), k);
+                hlsl_zeile(h, "%s = uint4(0u, 1u, 2u, 3u) == (uint)%s ? (%s4)%s : %s;", v, bahn, hlsl_typ(h, dt, k), neu, v);
                 break;
             }
             if (op == SPF_GLIED_ZUWEISUNG_PROZENT && dt != NULL && dt->art == SPF_DATENTYP_ART_DEZIMAL_ZAHL)
@@ -1777,6 +2004,17 @@ hlsl_uniform_laden(HLSL_t* h, HLSL_puffer_t* p, SEM_datentyp_t* dt, const char* 
             hlsl_uniform_laden(h, p, e->datentyp, feld, versatz + e->versatz);
         }
     }
+    else if (hlsl_bündel(dt) != NULL)
+    {
+        for (g32 i = 0; i < 4; ++i)
+        {
+            const char* wort = hlsl_wort(h, versatz + i * 4);
+            const char* bahn = dt->bündel.ist_maske ? hlsl_format(h, "%s != 0u", wort)
+                : hlsl_format(h, "%s(%s)", dt->bündel.basis->art == SPF_DATENTYP_ART_DEZIMAL_ZAHL ? "asfloat"
+                    : sem_datentyp_ist_vorzeichenlos(dt->bündel.basis) ? "asuint" : "asint", wort);
+            hlsl_schreibe(h, p, "    %s.%c = %s;\n", ort, "xyzw"[i], bahn);
+        }
+    }
     else if (dt->art == SPF_DATENTYP_ART_FELD && dt->feld.anzahl > 0)
     {
         g64 schritt = dt->größe / dt->feld.anzahl;
@@ -1788,7 +2026,7 @@ hlsl_uniform_laden(HLSL_t* h, HLSL_puffer_t* p, SEM_datentyp_t* dt, const char* 
     else
     {
         hlsl_fehler(h, NULL, "Ein Feld des Shaders hat einen Typ, den es im Shader nicht gibt "
-            "(erlaubt sind D32, G32, N32, G64, N64, Bool, Vek2/3/4, Mat4, Schablonen und Felder daraus).");
+            "(erlaubt sind D32, G32, N32, G64, N64, Bool, Vek2/3/4, Mat4, D32x4, G32x4, N32x4, Schablonen und Felder daraus).");
     }
 }
 
@@ -1863,7 +2101,8 @@ spf_hlsl_übersetzen(const SPF_hlsl_auftrag_t* auftrag)
         "struct sss_option { uint hat; float4 wert; };\n"
         "sss_option sss_nichts() { sss_option o = (sss_option)0; return o; }\n"
         "sss_option sss_etwas(float4 w) { sss_option o; o.hat = 1u; o.wert = w; return o; }\n"
-        "float sss_runde(float x) { return sign(x) * floor(abs(x) + 0.5); }\n\n");
+        "float sss_runde(float x) { return sign(x) * floor(abs(x) + 0.5); }\n"
+        "float4 sss_runde(float4 x) { return sign(x) * floor(abs(x) + 0.5); }\n\n");
     hlsl_anhängen(&h, &q, h.typen.daten != NULL ? h.typen.daten : "", h.typen.länge);
     hlsl_schreibe(&h, &q, "\nstatic %s sss_ego;\n\n", shader_typ);
     hlsl_schreibe(&h, &q, "void sss_laden()\n{\n    %s e = (%s)0;\n%s    sss_ego = e;\n}\n\n",

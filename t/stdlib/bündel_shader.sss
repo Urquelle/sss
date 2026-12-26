@@ -1,0 +1,215 @@
+## Prüfprogramm (t/stdlib_prüfungen.c): Bündel und Mat4 im Shader (sss-6unh.3)
+## Jede Spalte des Bilds rechnet etwas anderes, jede Zeile mit anderen Zahlen. Die Softwaregrafikeinheit und D3D12 auf WARP
+## müssen auf eine Stufe je Kanal dasselbe Bild liefern.
+
+#import "std/grafik/software.sss".
+#import "std/grafik/d3d12.sss".
+#import "std/grafik/bild.sss".
+#import "std/grafik/einheit.sss".
+#import "std/bündel.sss".
+#import "std/fenster.sss".
+#import "std/kern.sss".
+#import "std/mathe.sss".
+#import "std/prüf.sss".
+#import "std/speicher.sss".
+
+BREITE || 32.
+HÖHE   || 8.
+
+Rechner || schablone
+{
+    b       | D32x4.
+    ganz    | G32x4.
+    natur   | N32x4.
+    maske   | Maske[N32; 4].
+    zahlen  | [7]D32.
+    paare   | [2]D32x4.
+    matrix  | Mat4.
+}
+
+Doppelt || (v | D32x4) -> D32x4 { ergo v * 2,0. }
+Setze || (v | *D32x4; bahn | N32) { (*v)[bahn] = 111. }
+
+impl Rechner
+{
+    Rechne || (*ego; fall | N32; y | N32) -> D32x4
+    {
+        t | D32 = D32(y).
+        a | D32x4 = { t * 10; 200 - t * 20; 37; 3 + t }.
+        b | D32x4 = ego/b.
+        g | G32x4 = G32x4/Von(a).
+        u | N32x4 = N32x4/Von(a).
+        feld | [9]D32 = { 10; 20; 30; 40; 50; 60; 70; 80; 90 }.
+        weiche fall
+        {
+            0 => { ergo a + b. }
+            1 => { ergo (a - b)/Abs(). }
+            2 => { ergo a * b * 0,01 + a : b. }
+            3 => { ergo a/Min(b). }
+            4 => { ergo a/Max(b). }
+            5 => { ergo (a < b)/Wähle(a; 255 - b). }
+            6 => { ergo (a < b ∧ ¬(a >= 40))/Wähle(a; b). }
+            7 => { ergo (a > b ∨ ego/maske)/Wähle(b; {}). }
+            8 => { m | Maske[N32; 4] = a > b. ergo { D32(m/Anzahl()) * 50; D32(m/Erste()) * 50; D32(m/Bits()) * 10; D32(D32x4/BAHNEN) }. }
+            9 =>
+            {
+                r | D32x4 = {}.
+                wenn (a > 5)/JedeWahr() { r[0] = 200. }
+                wenn (a == 37)/EineWahr() { r[1] = 100. }
+                wenn (a != b)/JedeWahr() { r[2] = 50. }
+                ergo r.
+            }
+            10 => { ergo { (a * 0,25)/Summe(); a/Kleinste(); a/Größte(); D32(g/Summe()) * 0,25 }. }
+            11 => { ergo a/Ordne({ 3; 0; 0; 2 }). }
+            12 => { ergo a/VerzahneUnten(b). }
+            13 => { ergo a/VerzahneOben(b). }
+            14 => { ergo D32x4/Von((g + ego/ganz)/Max(-ego/ganz)). }
+            15 => { ergo D32x4/Von((g * 3 - 7) |> 2) + D32x4/Von(((ego/ganz |> 1)/Abs() <| 2)/Und(G32x4/Alle(63))). }
+            16 => { ergo D32x4/Von(u/Und(ego/natur)/Oder(N32x4/Alle(1))/Xoder({ 2; 4; 8; 16 })). }
+            17 => { ergo D32x4/Von(u/Nicht()/Und(N32x4/Alle(255))). }
+            18 => { ergo D32x4/Von((u +% 4000000000 *% ego/natur) |> 24). }
+            19 => { ergo D32x4/Von((N32x4/Umgedeutet(a) |> 19)/Und(N32x4/Alle(255))). }
+            20 => { ergo D32x4/Umgedeutet(N32x4/Umgedeutet(a < b)/Und(N32x4/Umgedeutet(b))) + D32x4/Umgedeutet(G32x4/Umgedeutet(a)). }
+            21 => { ergo D32x4/Lade(feld; 5) + D32x4/Lade(ego/zahlen; N64(y) % 4). }
+            22 =>
+            {
+                a/Speichere(feld; 1).
+                b/Speichere(feld; N64(y) % 6).
+                ergo { feld[1]; feld[3]; feld[4]; feld[6] }.
+            }
+            23 =>
+            {
+                a[y % 4] = b[(y + 1) % 4].
+                Setze(&a; (y + 2) % 4).
+                ergo a.
+            }
+            24 =>
+            {
+                a += b.
+                a *= 0,5.
+                a -= 3.
+                a := { 1; 2; 0,5; 1 }.
+                g += 2.
+                ergo a + D32x4/Von(g) * 0,1.
+            }
+            25 => { ergo Wurzel(a) * 9 + Boden(a * 0,3) + Decke(b * 0,3). }
+            26 => { ergo Mische(a; b; D32x4/Alle(0,25)) + Runde(a * 0,07)/Max(D32x4/Alle(0)) + Abs(-b) * 0,1. }
+            27 =>
+            {
+                m | Mat4 = ego/matrix/Mal(Mat4/DrehungZ(t * 0,1)).
+                v | Vek4 = m/MalVek4({ /x = 40; /y = 50 + t; /z = 60; /w = 1 }).
+                ergo { v/x; v/y; v/z; v/w * 100 }.
+            }
+            28 =>
+            {
+                m | Mat4 = ego/matrix/Transponiert() + ego/matrix * t - Mat4/Identität().
+                ergo D32x4/Lade(m/werte; 4) * 10 + D32x4/Lade(m/werte; 12) + D32x4/Lade(m/werte) * 5.
+            }
+            29 => { ergo Doppelt(Doppelt(a) * 0,3) + b * 0,1. }
+            30 => { ergo ego/paare[0] + ego/paare[y % 2]. }
+            sonst =>
+            {
+                r | Mat4 = ego/matrix.
+                wenn ego/matrix == r ∧ ¬(ego/matrix == Mat4/Identität()) { ergo D32x4/Alle(t * 30). }
+                ergo {}.
+            }
+        }
+    }
+}
+
+impl Shader für Rechner
+{
+    ## Ein Dreieck über den ganzen Bildschirm
+    Vertex || (*ego; ein | *Vertexeingabe) -> Vertexausgabe
+    {
+        aus | Vertexausgabe = {}.
+        aus/ort = { /x = -1; /y = -1; /z = 0,5; /w = 1 }.
+        wenn ein/nummer == 1 { aus/ort/x = 3. }
+        wenn ein/nummer == 2 { aus/ort/y = 3. }
+        ergo aus.
+    }
+
+    Fragment || (*ego; ein | *Fragmenteingabe) -> Option[Vek4]
+    {
+        r | D32x4 = ego/Rechne(N32(ein/ort/x); N32(ein/ort/y)) : 255.
+        ergo /Etwas({ /x = r[0]; /y = r[1]; /z = r[2]; /w = r[3] }).
+    }
+}
+
+Zeichne || (einheit | *dyn Grafikeinheit) -> Bild
+{
+    shader | Rechner = {
+        /b = { 50; 60; 30; 80 }; /ganz = { -5; 9; -100; 40 }; /natur = { 12; 255; 7; 3 };
+        /zahlen = { 1; 2; 4; 8; 16; 32; 64 }; /matrix = Mat4/Verschiebung({ /x = 5; /y = 6; /z = 7 }) }.
+    shader/maske = shader/ganz < 0.
+    shader/paare[0] = { 1; 20; 40; 60 }.
+    shader/paare[1] = { 100; 5; 9; 77 }.
+    kennung; f1 |= einheit/ErstelleShader(&shader).
+    b | Leitungsbeschreibung = { /shader = kennung }.
+    leitung; f2 |= einheit/ErstelleLeitung(&b).
+    PrüfeFehler(f2; /KeinFehler).
+    ziel; f3 |= einheit/ErstelleTextur(/Rgba8; BREITE; HÖHE).
+    einheit/EinzelbildBeginnen().
+    d | Durchgang = { /farbe = ziel; /tiefe = /Nichts; /farbe_leeren = /Etwas(Farbe/Rgb(9; 9; 9)); /tiefe_leeren = /Nichts }.
+    einheit/DurchgangBeginnen(&d).
+    einheit/SetzeLeitung(leitung).
+    einheit/Zeichne(3).
+    einheit/DurchgangBeenden().
+    einheit/EinzelbildBeenden().
+    bild; f4 |= einheit/LeseTextur(ziel).
+    PrüfeFehler(f4; /KeinFehler).
+    ergo bild.
+}
+
+Vergleiche || (a | *Bild; b | *Bild)
+{
+    links | []N8 = AlsBytes(a/Pixel()).
+    rechts | []N8 = AlsBytes(b/Pixel()).
+    PrüfeGleich(links/länge; rechts/länge).
+    für x | N64(0)..BREITE
+    {
+        gleich | Bool = wahr.
+        bunt | Bool = unwahr.
+        für y | N64(0)..HÖHE
+        {
+            für k | N64(0)..4
+            {
+                i | N64 = (y * BREITE + x) * 4 + k.
+                abstand | G32 = G32(links[i]) - G32(rechts[i]).
+                wenn abstand < -1 ∨ abstand > 1 { gleich = unwahr. }
+                wenn links[i] != 0 ∧ links[i] != 255 { bunt = wahr. }
+            }
+        }
+        wenn ¬gleich
+        {
+            #ausgabe x
+            für y | N64(0)..HÖHE
+            {
+                #ausgabe a/Pixel()[y * BREITE + x]
+                #ausgabe b/Pixel()[y * BREITE + x]
+            }
+        }
+        PrüfeWahr(gleich; »Software und D3D12 rechnen verschieden«).
+        PrüfeWahr(bunt; »Spalte ohne Aussage«).
+    }
+}
+
+Ausführen || () -> G32
+{
+    soft | Softwaregrafikeinheit = Softwaregrafikeinheit/Neu().
+    final soft/Freigeben().
+    a | Bild = Zeichne(&soft).
+    final a/Freigeben().
+    gpu; f |= D3D12Grafikeinheit/Neu({ /software = wahr; /prüfschicht = wahr }).
+    wenn f/IstIo()
+    {
+        final gpu/Freigeben().
+        b | Bild = Zeichne(&gpu).
+        final b/Freigeben().
+        Vergleiche(&a; &b).
+        PrüfeGleich(gpu/Prüfmeldungen(); N64(0)).
+    }
+    sonst { PrüfeFehler(f; /NichtUnterstützt). }
+    #ausgabe 1618
+    ergo 0.
+}

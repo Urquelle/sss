@@ -1505,6 +1505,24 @@ stdlib_prüfer_bündel_prüfen(SPF_schöpfer_t* schöpfer, Stdlib_Prüfer* prüf
     return qs_stdlib_programm_prüfen("t/stdlib/bündel.sss");
 }
 
+// Text, Bilder, Mischen und Mat4 rechnen mit Bündeln dasselbe wie mit einzelnen Zahlen
+Prüfung_Ergebnis
+stdlib_prüfer_bündel_nutzung_prüfen(SPF_schöpfer_t* schöpfer, Stdlib_Prüfer* prüfer)
+{
+    (void)schöpfer;
+    (void)prüfer;
+    return qs_stdlib_programm_prüfen("t/stdlib/bündel_nutzung.sss");
+}
+
+// Derselbe Shader mit Bündeln auf der Softwaregrafikeinheit und auf D3D12 (WARP)
+Prüfung_Ergebnis
+stdlib_prüfer_bündel_shader_prüfen(SPF_schöpfer_t* schöpfer, Stdlib_Prüfer* prüfer)
+{
+    (void)schöpfer;
+    (void)prüfer;
+    return qs_stdlib_programm_nacheinander_prüfen("t/stdlib/bündel_shader.sss");
+}
+
 // Interpreter gegen JIT mit Bündeln in Registern und gegen den JIT ohne SSE4.2. `stellen` > 0: zusätzlich an rund so
 // vielen Stellen nach der erlaubten Schrittzahl aufhören. `läuft` erhält, ob das Programm bis zum Ende kommt
 static Prüfung_Ergebnis
@@ -1578,6 +1596,30 @@ stdlib_prüfer_bündel_jit_prüfen(SPF_schöpfer_t* schöpfer, Stdlib_Prüfer* p
         "    #ausgabe l. #ausgabe m. #ausgabe n. #ausgabe o. #ausgabe p. #ausgabe q. #ausgabe r. #ausgabe s. #ausgabe t.\n"
         "    ergo 0.\n"
         "}\n";
+    // Hinter der `weiche` steht eine Rückgabe ohne Wert; an ihr scheiterte bei Bündeln die Übersetzung der ganzen Routine.
+    // Mit einer einzelnen Zahl übersetzt der JIT genauso viele Routinen.
+    static const char* const ende[] = {
+        "#import \"std/bündel.sss\".\n"
+        "Wahl || (k | G32; v | N32x4) -> N32x4 { weiche k { 0 => { ergo v. } sonst => { ergo v +% v. } } }\n"
+        "Ausführen || () -> G32 { v | N32x4 = N32x4/Alle(3). für i | 0..9 { v = Wahl(i % 2; v). } ergo 0. }\n",
+        "#import \"std/bündel.sss\".\n"
+        "Wahl || (k | G32; v | N32) -> N32 { weiche k { 0 => { ergo v. } sonst => { ergo v +% v. } } }\n"
+        "Ausführen || () -> G32 { v | N32 = 3. für i | 0..9 { v = Wahl(i % 2; v). } ergo 0. }\n",
+    };
+    n64 übersetzt[2] = {0};
+    for (g32 i = 0; i < 2; ++i)
+    {
+        SPF_ir_modul_t* modul = qs_x64_text_zu_ir(&sp, bis_bs(), bis_text("jit_bündel_ende.sss"), bis_text((char*)ende[i]),
+            SPF_SICHERHEIT_DEBUG, SPF_OPT_STUFE_O0);
+        TEST_ANNAHME(modul != NULL, "IR fehlt");
+        void* art = spf_vm_backend().Übersetzen(&sp, modul, spf_diagnostik(&sp));
+        SPF_backend_ergebnis_t ohne = {0};
+        SPF_backend_ergebnis_t mit = {0};
+        TEST_ANNAHME(art != NULL && qs_jit_gleich(art, 200000000ULL, false, &ohne, &mit), "JIT weicht ab");
+        übersetzt[i] = mit.jit_routinen;
+    }
+    TEST_ANNAHME(übersetzt[0] == übersetzt[1], "Der JIT hat die Routine mit Bündeln nicht übersetzt");
+
     static const SPF_sicherheits_modus_e modi[] = { SPF_SICHERHEIT_DEBUG, SPF_SICHERHEIT_RELEASE_SCHNELL };
     for (g32 i = 0; i < 2; ++i)
     {
@@ -1798,13 +1840,19 @@ stdlib_prüfer_hlsl_diagnosen_prüfen(SPF_schöpfer_t* schöpfer, Stdlib_Prüfer
         {"", "a | N8.", "", "8, 16 und 128 Bit"},
         {"", "a | D32.", "z | *D32 = &ego/a.", "nur als Argument"},
         {"", "a | D32.", "#ausgabe 1", "Diese Anweisung"},
+        {"", "a | N8x16.", "", "nur B\xC3\xBCndel mit vier Bahnen"},
+        {"", "a | D32.", "x | N32x4 = N32x4/Umgedeutet(D64x2/Alle(1)).", "nur B\xC3\xBCndel mit vier Bahnen"},
+        {"", "a | [4]D32.", "x | D32x4 = D32x4/LadeTeil(ego/a; 1).", "'LadeTeil' gibt es f\xC3\xBCr B\xC3\xBCndel im Shader nicht"},
+        {"", "a | [4]D32.", "D32x4/Alle(1)/Speichere(ego/a).", "unver\xC3\xA4nderlich"},
+        {"", "a | [5]D32.", "x | D32x4 = D32x4/Lade(ego/a; 2).", "liegen nicht alle im Feld"},
+        {"", "a | D32x4.", "ego/a[1] = 2.", "unver\xC3\xA4nderlich"},
     };
     for (size_t i = 0; i < sizeof(fälle) / sizeof(fälle[0]); ++i)
     {
         char quelle[2048];
         snprintf(quelle, sizeof(quelle),
             "#import \"std/grafik/hlsl.sss\". #import \"std/grafik/einheit.sss\". "
-            "#import \"std/mathe.sss\". #import \"std/kern.sss\".\n%s\n"
+            "#import \"std/mathe.sss\". #import \"std/kern.sss\". #import \"std/bündel.sss\".\n%s\n"
             "S || schablone { %s }\n"
             "impl Shader f\xC3\xBCr S\n{\n"
             "  Vertex || (*ego; ein | *Vertexeingabe) -> Vertexausgabe { aus | Vertexausgabe = {}. ergo aus. }\n"
@@ -2005,6 +2053,8 @@ stdlib_prüfer_alle_prüfungen_ausführen(SPF_schöpfer_t* schöpfer, Stdlib_Pr�
     stdlib_prüfer_mit_anspruch_ausführen(schöpfer, prüfer, bis_text("std/wieland: Schlüsselwerte, Anfrageleiste, Schnittstellen, Funktionsschalter"), stdlib_prüfer_wieland_anfragen_prüfen, ausgabe, QS_ANSPRUCH_GROẞ);
     stdlib_prüfer_mit_anspruch_ausführen(schöpfer, prüfer, bis_text("std/wieland: Zeitplanwähler, Tastenbelegung, Verfügbarkeit, Zeithistogramm"), stdlib_prüfer_wieland_betrieb_prüfen, ausgabe, QS_ANSPRUCH_GROẞ);
     stdlib_prüfer_prüfung_ausführen(schöpfer, prüfer, bis_text("std/bündel: jede Rechnung jeder Bahnart gegen einzelne Zahlen"), stdlib_prüfer_bündel_prüfen, ausgabe);
+    stdlib_prüfer_prüfung_ausführen(schöpfer, prüfer, bis_text("std/bündel: Text, Bilder, Mischen und Mat4 wie mit einzelnen Zahlen"), stdlib_prüfer_bündel_nutzung_prüfen, ausgabe);
+    stdlib_prüfer_mit_anspruch_ausführen(schöpfer, prüfer, bis_text("std/bündel: Shader auf Softwareeinheit und D3D12 (WARP)"), stdlib_prüfer_bündel_shader_prüfen, ausgabe, QS_ANSPRUCH_MITTEL | QS_ANSPRUCH_BILDSCHIRM);
     stdlib_prüfer_prüfung_ausführen(schöpfer, prüfer, bis_text("std/bündel: JIT wie interpretiert, mit und ohne SSE4.2"), stdlib_prüfer_bündel_jit_prüfen, ausgabe);
     stdlib_prüfer_prüfung_ausführen(schöpfer, prüfer, bis_text("std/bündel: Fallen im JIT"), stdlib_prüfer_bündel_jit_fallen_prüfen, ausgabe);
     stdlib_prüfer_mit_anspruch_ausführen(schöpfer, prüfer, bis_text("std/wieland: Assistent, Ergebniskarte, Auswahlleiste, Verhältnisregler"), stdlib_prüfer_wieland_assistent_prüfen, ausgabe, QS_ANSPRUCH_GROẞ);

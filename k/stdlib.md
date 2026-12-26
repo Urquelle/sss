@@ -308,7 +308,7 @@ impl Shader für Einfarbig
 
 **Umgesetzt.** Der Übersetzer sitzt im Ersteller (`q/spf/hlsl.c`) und arbeitet auf dem typisierten Syntaxbaum. Er läuft, sobald `std/grafik/hlsl.sss` geladen ist (`d3d12.sss` tut das), für jedes `impl Shader`; er füllt die Methoden `HlslQuelle`, `HlslUniformGröße` und `HlslUniforms` des Vertrags. Ergebnis ist Shader Model 5.1 mit den Einstiegen `sss_vs` und `sss_ps`.
 
-- **Erlaubt:** lokale Variablen, Rechnen und Vergleiche, `wenn`, `für` über Bereiche und Felder, `solange`, `weiche`, eigene Routinen und Methoden (auch generische), `std/mathe` mit `Vek2/3/4` und `Mat4`, eigene `schablone`n, Varianten ohne Nutzdaten, `Option[Vek4]`, `ein/Abtaste`.
+- **Erlaubt:** lokale Variablen, Rechnen und Vergleiche, `wenn`, `für` über Bereiche und Felder, `solange`, `weiche`, eigene Routinen und Methoden (auch generische), `std/mathe` mit `Vek2/3/4` und `Mat4`, die Bündel `D32x4`, `G32x4` und `N32x4` samt Maske, eigene `schablone`n, Varianten ohne Nutzdaten, `Option[Vek4]`, `ein/Abtaste`.
 - **Verboten:** Zeiger außer als Parameter, Sichten, `Text`, Speicheranforderung, `*dyn`, veränderliche Globale, Rekursion, `fremd`, Schreiben in `ego`. Was sich nicht übersetzen lässt, ist ein Erstellungsfehler mit Fundstelle.
 - **Zahlen:** `N64` und `G64` werden auf der Grafikkarte 32 Bit breit; `N8`, `N16`, `G8`, `G16`, `D64` und 128 Bit sind Fehler.
 - **Keine Laufzeitprüfungen:** `annahme` und `Panik` entfallen, ein Index außerhalb eines Felds wird nicht gemeldet. Die Softwareeinheit bleibt der Ort, an dem solche Fehler auffallen.

@@ -6,6 +6,7 @@
 ## Quaternionen rechnen in D32. Koordinaten sind rechtshändig, die Tiefe läuft von 0 bis 1.
 ## Matrizen liegen spaltenweise: `m/werte[spalte * 4 + zeile]`, Vektoren werden rechts angehängt.
 
+#import "std/bündel.sss".
 #import "std/kern.sss".
 
 ## `Min`, `Max` und `Begrenze` stehen in `std/kern.sss`
@@ -366,7 +367,7 @@ impl Mat4
     Skaliere || (*ego; faktor | D32) -> Mat4
     {
         erg | Mat4 = {}.
-        für i | 0..16 { erg/werte[i] = ego/werte[i] * faktor. }
+        für s | N64(0)..4 { (D32x4/Lade(ego/werte; s * 4) * faktor)/Speichere(erg/werte; s * 4). }
         ergo erg.
     }
 
@@ -374,14 +375,12 @@ impl Mat4
     Mal || (*ego; andere | Mat4) -> Mat4
     {
         r | Mat4 = {}.
-        für s | 0..4
+        für s | N64(0)..4
         {
-            für z | 0..4
-            {
-                summe | D32 = 0.
-                für k | 0..4 { summe += ego/werte[k * 4 + z] * andere/werte[s * 4 + k]. }
-                r/werte[s * 4 + z] = summe.
-            }
+            ## Eine Spalte des Ergebnisses: die Spalten von `ego`, gewichtet mit einer Spalte von `andere`
+            summe | D32x4 = {}.
+            für k | N64(0)..4 { summe += D32x4/Lade(ego/werte; k * 4) * andere/werte[s * 4 + k]. }
+            summe/Speichere(r/werte; s * 4).
         }
         ergo r.
     }
@@ -389,23 +388,22 @@ impl Mat4
     Plus || (*ego; andere | Mat4) -> Mat4
     {
         r | Mat4 = {}.
-        für i | 0..16 { r/werte[i] = ego/werte[i] + andere/werte[i]. }
+        für s | N64(0)..4 { (D32x4/Lade(ego/werte; s * 4) + D32x4/Lade(andere/werte; s * 4))/Speichere(r/werte; s * 4). }
         ergo r.
     }
 
     Minus || (*ego; andere | Mat4) -> Mat4
     {
         r | Mat4 = {}.
-        für i | 0..16 { r/werte[i] = ego/werte[i] - andere/werte[i]. }
+        für s | N64(0)..4 { (D32x4/Lade(ego/werte; s * 4) - D32x4/Lade(andere/werte; s * 4))/Speichere(r/werte; s * 4). }
         ergo r.
     }
 
     MalVek4 || (*ego; v | Vek4) -> Vek4
     {
-        ergo { /x = ego/werte[0] * v/x + ego/werte[4] * v/y + ego/werte[8]  * v/z + ego/werte[12] * v/w;
-               /y = ego/werte[1] * v/x + ego/werte[5] * v/y + ego/werte[9]  * v/z + ego/werte[13] * v/w;
-               /z = ego/werte[2] * v/x + ego/werte[6] * v/y + ego/werte[10] * v/z + ego/werte[14] * v/w;
-               /w = ego/werte[3] * v/x + ego/werte[7] * v/y + ego/werte[11] * v/z + ego/werte[15] * v/w }.
+        r | D32x4 = D32x4/Lade(ego/werte) * v/x + D32x4/Lade(ego/werte; 4) * v/y
+                  + D32x4/Lade(ego/werte; 8) * v/z + D32x4/Lade(ego/werte; 12) * v/w.
+        ergo { /x = r[0]; /y = r[1]; /z = r[2]; /w = r[3] }.
     }
 
     ##* Bildet einen Ort ab (mit Verschiebung), ohne durch w zu teilen
@@ -433,10 +431,18 @@ impl Mat4
     Transponiert || (*ego) -> Mat4
     {
         r | Mat4 = {}.
-        für s | 0..4
-        {
-            für z | 0..4 { r/werte[s * 4 + z] = ego/werte[z * 4 + s]. }
-        }
+        a | D32x4 = D32x4/Lade(ego/werte).
+        b | D32x4 = D32x4/Lade(ego/werte; 4).
+        c | D32x4 = D32x4/Lade(ego/werte; 8).
+        d | D32x4 = D32x4/Lade(ego/werte; 12).
+        ac | D32x4 = a/VerzahneUnten(c).
+        bd | D32x4 = b/VerzahneUnten(d).
+        ac/VerzahneUnten(bd)/Speichere(r/werte).
+        ac/VerzahneOben(bd)/Speichere(r/werte; 4).
+        ac = a/VerzahneOben(c).
+        bd = b/VerzahneOben(d).
+        ac/VerzahneUnten(bd)/Speichere(r/werte; 8).
+        ac/VerzahneOben(bd)/Speichere(r/werte; 12).
         ergo r.
     }
 
@@ -599,7 +605,7 @@ impl DividierbarMit[D32] für Mat4
     DividiereMit || (*ego; teiler | D32) -> Mat4
     {
         erg | Mat4 = {}.
-        für i | 0..16 { erg/werte[i] = ego/werte[i] : teiler. }
+        für s | N64(0)..4 { (D32x4/Lade(ego/werte; s * 4) : teiler)/Speichere(erg/werte; s * 4). }
         ergo erg.
     }
 }
@@ -607,9 +613,9 @@ impl Gleich für Mat4
 {
     IstGleich || (*ego; andere | *Mat4) -> Bool
     {
-        für i | 0..16
+        für s | N64(0)..4
         {
-            wenn ego/werte[i] != andere/werte[i] { ergo unwahr. }
+            wenn (D32x4/Lade(ego/werte; s * 4) != D32x4/Lade(andere/werte; s * 4))/EineWahr() { ergo unwahr. }
         }
         ergo wahr.
     }

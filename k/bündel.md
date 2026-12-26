@@ -200,7 +200,11 @@ wenn Prozessor/Kann(/V3) { MischeZeileBreit(ziel; quelle). } sonst { MischeZeile
 
 ### 6.4 Shaders
 
-`std/mathe` is translated to HLSL from its bodies. `Mat4/Mal` can therefore only use bundles once `D32x4`, `G32x4` and `N32x4` map to `float4`, `int4` and `uint4`. Until then bundles in shaders are an error, and `Vek4` and `Mat4` keep their fields and layout in any case.
+`std/mathe` is translated to HLSL from its bodies, so `Mat4/Mal` needs a mapping for the bundles it uses. `D32x4`, `G32x4`, `N32x4` and their masks map to `float4`, `int4`, `uint4` and `bool4` (`q/spf/hlsl.c`, stage 3). Every other bundle in a shader is an error at its place.
+
+- **`Lade` and `Speichere`** take arrays of fixed length, because shaders have no views. `LadeTeil` and `SpeichereTeil` are errors.
+- **Writing a lane whose number is known only at run time:** `fxc` does not accept `v[i] = x` as a target. The translation writes the whole bundle and selects the lane by comparing with `(0, 1, 2, 3)`.
+- `Vek4` and `Mat4` keep their fields and layout.
 
 ---
 
@@ -238,6 +242,28 @@ wenn Prozessor/Kann(/V3) { MischeZeileBreit(ziel; quelle). } sonst { MischeZeile
 | Find a byte, 16 KiB | 339 µs | 1.0 µs | 17.6 µs |
 
 In `Sicher` the three loops take 3.7, 2.2 and 1.7 µs, in `Debug` 28.8, 2.7 and 1.6 µs. The native code of `t/stdlib/bündel.sss` and `d/beispiel_buendel.sss` did not change by a single byte. Interpreter and JIT, with and without SSE4.2, agree on results, errors and step counts, also when a run is cut off in the middle; about 2900 random programs found no difference. The speed of the Ersteller showed no clear difference in any phase.
+
+### 7.3 Result of stage 3
+
+**Natively with `--modus schnell` (2026-12-26, same results before and after):**
+
+| Work | Single numbers | Bundles |
+|---|---|---|
+| PNG filter »Up«, one row | 23.7 µs | 0.67 µs |
+| Blend a row with one colour, premultiplied | 39.9 µs | 4.6 µs |
+| Blend a row with one colour, alpha | 47.0 µs | 4.9 µs |
+| JPEG, colour conversion | 45.4 µs | 7.9 µs |
+| `Text/Finde` in a long text | 98.4 µs | 3.3 µs |
+| `Text/Finde` in short texts, 1000 calls | 44.2 µs | 44.6 µs |
+| Lines of a text | 23.3 µs | 11.5 µs |
+| `Mat4/Mal`, 1000 calls | 68 µs | 22.6 µs |
+| `Mat4/MalVek4`, 1000 calls | 14.9 µs | 14.2 µs |
+
+Whole pictures with `Zeichner2D`: rectangles 27.2 → 9.1 ms, sprites 8.5 → 7.1 ms, text 6.6 → 7.1 ms. Text gets slower because its glyphs are small and blend only a few pixels per row.
+
+- **Same results:** `t/stdlib/bündel_nutzung.sss` compares each place with single numbers, including the edges of the groups of 16 and every product when dividing by 255. `t/stdlib/bündel_shader.sss` draws one shader with 32 columns of bundle arithmetic on the software unit and on D3D12 (WARP).
+- **Cost:** `std/text.sss`, `std/mathe.sss` and the picture modules now import `std/bündel.sss`. A native program that imports one of them needs SSE4.2, even if it never calls a routine with bundles, because the routines are part of the program all the same.
+- **Found on the way:** a routine that returns a bundle and ends with `weiche` got an integer zero as its unreachable result, and the JIT then refused the whole routine.
 
 ---
 

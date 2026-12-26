@@ -1155,6 +1155,7 @@ Alle Kernfeatures lassen sich direkt mit dem Ersteller ausführen:
 | [`d/beispiel_inspektion_werte.sss`](d/beispiel_inspektion_werte.sss) | Varianten, Texte und Sammlungen in gdb, lldb und Visual Studio | `e/sss --backend x64 --inspektion -o e/inspektion_werte d/beispiel_inspektion_werte.sss` |
 | [`d/beispiel_inspektor.sss`](d/beispiel_inspektor.sss) | Inspektor: Haltepunkte, Schritte und Werte aller Art zum Ausprobieren in VS Code | `e/sss d/beispiel_inspektor.sss` oder F5 in VS Code |
 | [`d/beispiel_inspektor_aufrufe.sss`](d/beispiel_inspektor_aufrufe.sss) | Inspektor: Routinen in Ausdrücken, Bedingungen und Protokollpunkten rufen | `e/sss d/beispiel_inspektor_aufrufe.sss` oder F5 in VS Code |
+| [`d/beispiel_buendel_shader.sss`](d/beispiel_buendel_shader.sss) | Bündel im Shader: das Licht von vier Lampen auf einmal, auf dem Rechner und als HLSL | `e/sss d/beispiel_buendel_shader.sss` |
 | [`d/beispiel_buendel_jit.sss`](d/beispiel_buendel_jit.sss) | Bündel im JIT der VM: Pixel mischen und Punktprodukt, Vergleich mit `--ohne-jit` | `e/sss --zeit d/beispiel_buendel_jit.sss` |
 | [`d/beispiel_jit.sss`](d/beispiel_jit.sss) | JIT der VM: häufige Routinen als Maschinencode, Vergleich mit `--ohne-jit` | `e/sss --zeit d/beispiel_jit.sss` |
 | [`d/beispiel_fremd_vm.sss`](d/beispiel_fremd_vm.sss) | Fremde C-Aufrufe in der VM, Speicher aus `malloc` | `e/sss d/beispiel_fremd_vm.sss` |

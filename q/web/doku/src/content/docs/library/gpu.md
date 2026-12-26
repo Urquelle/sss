@@ -70,7 +70,8 @@ A shader whose `Fragment` always returns `ein/Abtaste(0; uv)` times `werte[1]`, 
 then fills whole rows of pixels instead of calling `Fragment` for each one. `Zeichner2D` does this.
 
 A shader that the translator takes may use local variables, arithmetic, `wenn`, `für` over ranges and
-arrays, `solange`, `weiche`, its own routines and methods (also generic), `std/mathe`, structs, variants
+arrays, `solange`, `weiche`, its own routines and methods (also generic), `std/mathe`, [bundles](../bundles/#in-shaders)
+of four 32-bit lanes (`D32x4`, `G32x4`, `N32x4`), structs, variants
 without data, `Option[Vek4]` and `ein/Abtaste`. It may **not** use pointers other than as parameters,
 slices, `Text`, allocation, `*dyn`, mutable globals, recursion, `fremd` routines, or write to `ego`.
 What cannot be translated is a compile error at its place.

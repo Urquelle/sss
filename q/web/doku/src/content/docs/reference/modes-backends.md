@@ -71,8 +71,9 @@ developer prompt is needed. The compiled C runtime is kept in `%LOCALAPPDATA%\ss
 `$XDG_CACHE_HOME/sss` or `~/.cache/sss` elsewhere. It is rebuilt when the runtime, the options or Clang change, and
 you can delete the folder at any time.
 
-Native programs run on every x86-64 processor. Only programs that use [bundles](../../library/bundles/) need SSE4.2
-(x86-64-v2); they check this when they start.
+Native programs run on every x86-64 processor unless they use [bundles](../../library/bundles/). Those need SSE4.2
+(x86-64-v2, common since about 2009) and check this when they start. `std/text.sss`, `std/mathe.sss` and the modules for PNG,
+JPEG and software rendering use bundles, so a program that imports one of them needs SSE4.2 too.
 
 Both backends use the same IR, so a program behaves the same on either. Threads and foreign calls
 in the VM need the same permission; `--ohne-fremd` forbids both.

@@ -17,6 +17,7 @@
 ## Gerechnet wird wie in libjpeg (ganzzahlige Rücktransformation, geglättete Farbflächen): Die Pixel sind dieselben.
 
 #import "std/grafik/bild.sss".
+#import "std/bündel.sss".
 #import "std/sammlung/liste.sss".
 #import "std/speicher.sss".
 #import "std/kern.sss".
@@ -300,6 +301,59 @@ JpegBlock || (block | []G16; quant | []N16; ziel | []N8; ab | N64; zeile | N64)
         stelle | N64 = ab + N64(y) * zeile.
         für x | 0..8 { ziel[stelle + N64(x)] = JpegBegrenze(((e[x] + 131072) |> 18) + 128). }
     }
+}
+
+## `(cb * a + cr * b + 32768) |> 16` für acht Pixel; `unten` und `oben` haben cb und cr abwechselnd, `faktoren` a und b
+JpegAnteil || (unten | G16x8; oben | G16x8; faktoren | G16x8) -> G16x8
+{
+    ergo G16x8/Verenge((unten/MalPaare(faktoren) +% 32768) |> 16; (oben/MalPaare(faktoren) +% 32768) |> 16).
+}
+
+## Acht Pixel in YCbCr nach Rot, Grün und Blau, noch nicht begrenzt. Die Faktoren in `JpegBild/Färbe` sind größer als ein
+## G16; ihre Vielfachen von 65536 kommen deshalb als ganzes cb oder cr dazu, das Ergebnis ist dasselbe.
+JpegAchtPixel || (hell | N16x8; blau | N16x8; rot | N16x8) -> (r | G16x8; g | G16x8; b | G16x8)
+{
+    y | G16x8 = G16x8/Umgedeutet(hell).
+    cb | G16x8 = G16x8/Umgedeutet(blau) -% 128.
+    cr | G16x8 = G16x8/Umgedeutet(rot) -% 128.
+    unten | G16x8 = cb/VerzahneUnten(cr).
+    oben | G16x8 = cb/VerzahneOben(cr).
+    r | G16x8 = y +% cr +% JpegAnteil(unten; oben; { 0; 26345; 0; 26345; 0; 26345; 0; 26345 }).
+    g | G16x8 = y -% cr +% JpegAnteil(unten; oben; { -22554; 18734; -22554; 18734; -22554; 18734; -22554; 18734 }).
+    b | G16x8 = y +% cb +% cb +% JpegAnteil(unten; oben; { -14942; 0; -14942; 0; -14942; 0; -14942; 0 }).
+    ergo r; g; b.
+}
+
+## Färbt die Zeile in Gruppen von 16 Pixeln und liefert, wie viele fertig sind; den Rest macht `JpegBild/Färbe`
+JpegFärbeBündel || (reihe | []Farbe; c0 | []N8; c1 | []N8; c2 | []N8; rgb | Bool) -> N64
+{
+    ziel | []N8 = AlsBytes(reihe).
+    alpha | N8x16 = N8x16/Alle(255).
+    x | N64 = 0.
+    solange x + 16 <= reihe/länge
+    {
+        r | N8x16 = N8x16/Lade(c0; x).
+        g | N8x16 = N8x16/Lade(c1; x).
+        b | N8x16 = N8x16/Lade(c2; x).
+        wenn ¬rgb
+        {
+            r0; g0; b0 |= JpegAchtPixel(r/ErweitereUnten(); g/ErweitereUnten(); b/ErweitereUnten()).
+            r1; g1; b1 |= JpegAchtPixel(r/ErweitereOben(); g/ErweitereOben(); b/ErweitereOben()).
+            r = N8x16/Verenge(r0; r1).
+            g = N8x16/Verenge(g0; g1).
+            b = N8x16/Verenge(b0; b1).
+        }
+        rg | N16x8 = N16x8/Umgedeutet(r/VerzahneUnten(g)).
+        ba | N16x8 = N16x8/Umgedeutet(b/VerzahneUnten(alpha)).
+        N8x16/Umgedeutet(rg/VerzahneUnten(ba))/Speichere(ziel; x * 4).
+        N8x16/Umgedeutet(rg/VerzahneOben(ba))/Speichere(ziel; x * 4 + 16).
+        rg = N16x8/Umgedeutet(r/VerzahneOben(g)).
+        ba = N16x8/Umgedeutet(b/VerzahneOben(alpha)).
+        N8x16/Umgedeutet(rg/VerzahneUnten(ba))/Speichere(ziel; x * 4 + 32).
+        N8x16/Umgedeutet(rg/VerzahneOben(ba))/Speichere(ziel; x * 4 + 48).
+        x += 16.
+    }
+    ergo x.
 }
 
 impl JpegBild
@@ -764,7 +818,9 @@ impl JpegBild
             ego/Streckzeile(&ego/kanäle[1]; y; c1).
             ego/Streckzeile(&ego/kanäle[2]; y; c2).
             wenn ego/anzahl == 4 { ego/Streckzeile(&ego/kanäle[3]; y; c3). }
-            für x | 0..n
+            fertig | N64 = 0.
+            wenn ego/anzahl == 3 { fertig = JpegFärbeBündel(reihe; c0; c1; c2; rgb). }
+            für x | fertig..n
             {
                 f | Farbe = Farbe/Rgb(c0[x]; c1[x]; c2[x]).
                 wenn ¬rgb

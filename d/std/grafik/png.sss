@@ -7,6 +7,7 @@
 ## Bewegtbilder bleiben unbeachtet. Wer das Format nicht kennt, nimmt `std/grafik/bilddatei.sss`.
 
 #import "std/grafik/bild.sss".
+#import "std/bündel.sss".
 #import "std/sammlung/liste.sss".
 #import "std/zlib.sss".
 #import "std/ea.sss".
@@ -221,6 +222,22 @@ PngPaeth || (a | N8; b | N8; c | N8) -> N8
     ergo c.
 }
 
+## Der Filter »Up« rückwärts: Jedes Byte bekommt das darüber dazu, umbrechend
+PngAddiere || (zeile | []N8; oben | []N8)
+{
+    i | N64 = 0.
+    solange i + 16 <= zeile/länge
+    {
+        (N8x16/Lade(zeile; i) +% N8x16/Lade(oben; i))/Speichere(zeile; i).
+        i += 16.
+    }
+    solange i < zeile/länge
+    {
+        zeile[i] = zeile[i] +% oben[i].
+        i += 1.
+    }
+}
+
 ## Macht den Filter einer Zeile rückgängig; `oben` ist die fertige Zeile darüber oder leer
 PngEntfiltere || (filter | N8; zeile | []N8; oben | []N8; weite | N64) -> Bool
 {
@@ -230,7 +247,7 @@ PngEntfiltere || (filter | N8; zeile | []N8; oben | []N8; weite | N64) -> Bool
     {
         0 => {}
         1 => { für i | weite..n { zeile[i] = zeile[i] +% zeile[i - weite]. } }
-        2 => { wenn mit_oben { für i | 0..n { zeile[i] = zeile[i] +% oben[i]. } } }
+        2 => { wenn mit_oben { PngAddiere(zeile; oben). } }
         3 =>
         {
             für i | 0..n

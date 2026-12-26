@@ -232,7 +232,8 @@ static g32
 senker_konst_ganz(SPF_senker_t* s, SPF_ir_typ_e typ, g64 wert)
 {
     SPF_ir_anweisung_t a = {
-        .op = SPF_IR_OP_KONST_GANZ,
+        // Auch »nichts zurückgegeben« kommt hier an, dann mit 0 in jedem Typ
+        .op = spf_ir_typ_ist_bündel(typ) ? SPF_IR_OP_KONST_BÜNDEL : SPF_IR_OP_KONST_GANZ,
         .typ = typ,
         .op1 = SPF_IR_WERT_UNGÜLTIG,
         .op2 = SPF_IR_WERT_UNGÜLTIG,
