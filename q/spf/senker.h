@@ -114,6 +114,15 @@ typedef struct SPF_senker_abschnitt_t
     n64 globale;     // seine Variablen in `abschnitt_globale` ebenso
 } SPF_senker_abschnitt_t;
 
+// Ein `#!`, das beim Senken noch kein Ergebnis hatte: sein Ausdruck steht im Code und liefe mit
+typedef struct SPF_senker_offen_t
+{
+    SYN_knoten_t* knoten;
+    g32 routine_id;
+    g32 abschnitt; // in `abschnitte`, wenn es in `__init` steht, sonst -1
+    w32 gebraucht; // die Auswertung von `ausführen` erreicht es
+} SPF_senker_offen_t;
+
 struct SPF_senker_t
 {
     BIS_speicher_t* speicher;
@@ -163,6 +172,13 @@ struct SPF_senker_t
     SPF_hlsl_aufrufe_t hlsl_aufrufe;
     SPF_sicherheits_modus_e sicherheits_modus;
     w32 nur_anfangswerte; // für `#!`: die Anweisungen der Module laufen erst mit dem Programm
+    // Mit `nur_anfangswerte`: Dieses `#!` wird ausgewertet, seinen Ausdruck senkt `ausführen_name`. `__init` setzt
+    // dann nur, was es braucht
+    SYN_knoten_t* ausführen;
+    BIS_text_t ausführen_name;
+    g32 ausführen_id;
+    BIS_text_t ausführen_kreis; // nicht leer: Es liest diese Variable, deren Anfangswert es selbst ist
+    BIS_SegmentFeld(SPF_senker_offen_t) offene;
 
     // umgebung/panik_steuerung: Routine-IDs + 1 aus std/kern, 0 = keine
     g32 panik_builtin;
@@ -190,12 +206,6 @@ SPF_ir_modul_t* spf_senker_ausführen(SPF_senker_t* senker);
 // Mit »--ohne-sw«: meldet jedes `Selbst/Info`, das von `start_name`, `__init` oder einem Export aus
 // erreichbar ist, und liefert dann falsch
 w32 spf_senker_selbst_prüfen(SPF_senker_t* senker, BIS_text_t start_name);
-
-// Hilfsfunktion fuer Comptime (#!): senkt einen einzelnen Ausdruck als Hilfsroutine in das Modul
-SPF_ir_routine_t* spf_senker_ausdruck_routine_hinzufügen(
-    SPF_senker_t* senker,
-    BIS_text_t routine_name,
-    SYN_knoten_t* ausdruck);
 
 // Für den Inspektor: senkt `ausdruck` nach dem Übersetzen als eigene Routine, samt allem, was die Semantik dafür
 // neu ausgeprägt hat. Die Routine nimmt je Variable in `variablen` deren Adresse und liefert die Adresse des

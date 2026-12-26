@@ -1,4 +1,5 @@
-// Reihenfolge der globalen Variablen einer Datei in `__init` (Teil von spf/senker.c).
+// Reihenfolge der globalen Variablen einer Datei in `__init` (Teil von spf/senker.c), und für `#!`: welche davon
+// es braucht.
 //
 // `a |= b + 1. b |= 5.` setzt `b` zuerst. Wovon ein Anfangswert abhängt, steht in der fertigen IR: dort
 // sind auch überladene Operatoren, Vertragsmethoden und Rümpfe aufgelöst. Gesenkt wird deshalb in der
@@ -19,6 +20,7 @@ typedef struct SPF_senker_verweis_t
     g32 id; // Global-ID oder Routine-ID
     w32 ist_routine;
     g32 art;
+    w32 schreibt; // oder gibt die Adresse weiter, sodass ein anderer schreiben kann
 } SPF_senker_verweis_t;
 
 typedef struct SPF_senker_verweise_t
@@ -47,6 +49,7 @@ typedef struct SPF_senker_ordner_t
     // Für die laufende Datei
     SPF_senker_abschnitt_t* abschnitte; // `anzahl` Stück, dahinter das Ende
     g32 anzahl;
+    const n8* weg; // NULL oder je Abschnitt: `#!` braucht ihn nicht
     SPF_senker_kanten_t* kanten;
     g32* besucht_routine; // Stempel der letzten Suche
     g32* besucht_abschnitt;
@@ -116,7 +119,8 @@ senker_params_als_wert(SPF_ir_routine_t* r)
 }
 
 static void
-senker_verweis_hinzufügen(SPF_senker_ordner_t* o, SPF_senker_verweise_t* v, g64 id, w32 ist_routine, g32 art)
+senker_verweis_hinzufügen(
+    SPF_senker_ordner_t* o, SPF_senker_verweise_t* v, g64 id, w32 ist_routine, g32 art, w32 schreibt)
 {
     if (id < 0)
     {
@@ -130,10 +134,11 @@ senker_verweis_hinzufügen(SPF_senker_ordner_t* o, SPF_senker_verweise_t* v, g64
         if (alt->id == (g32)id && alt->ist_routine == ist_routine)
         {
             alt->art = alt->art > art ? alt->art : art;
+            alt->schreibt = alt->schreibt || schreibt;
             return;
         }
     }
-    SPF_senker_verweis_t neu = { .id = (g32)id, .ist_routine = ist_routine, .art = art };
+    SPF_senker_verweis_t neu = { .id = (g32)id, .ist_routine = ist_routine, .art = art, .schreibt = schreibt };
     bis_sf_hinzufügen(o->s->speicher, &v->liste, neu);
 }
 
@@ -142,7 +147,17 @@ senker_wert_benutzt(SPF_senker_ordner_t* o, SPF_senker_verweise_t* v, g32 wert, 
 {
     if (wert >= 0 && o->wert_global[wert] > 0)
     {
-        senker_verweis_hinzufügen(o, v, o->wert_global[wert] - 1, false, art);
+        senker_verweis_hinzufügen(o, v, o->wert_global[wert] - 1, false, art, art == SENKER_ABHÄNGIG_BENUTZT);
+    }
+}
+
+// Über die abgelegte Adresse kann später jemand schreiben
+static void
+senker_adresse_weitergeben(SPF_senker_ordner_t* o, SPF_senker_verweise_t* v, g32 wert)
+{
+    if (wert >= 0 && o->wert_global[wert] > 0)
+    {
+        senker_verweis_hinzufügen(o, v, o->wert_global[wert] - 1, false, SENKER_ABHÄNGIG_LOSE, true);
     }
 }
 
@@ -155,7 +170,7 @@ senker_anweisung_verweise(
     {
         case SPF_IR_OP_GLOBAL_ADRESSE:
             o->wert_global[a->ziel] = (g32)a->ganz_wert + 1;
-            senker_verweis_hinzufügen(o, v, a->ganz_wert, false, SENKER_ABHÄNGIG_LOSE);
+            senker_verweis_hinzufügen(o, v, a->ganz_wert, false, SENKER_ABHÄNGIG_LOSE, false);
             break;
         case SPF_IR_OP_ADRESSE_VERSATZ:
         case SPF_IR_OP_ADRESSE_INDEX:
@@ -167,7 +182,8 @@ senker_anweisung_verweise(
             break;
         case SPF_IR_OP_SPEICHERN:
             senker_wert_benutzt(o, v, a->op1, SENKER_ABHÄNGIG_BENUTZT);
-            break; // `op2` legt höchstens die Adresse ab
+            senker_adresse_weitergeben(o, v, a->op2); // `op2` legt höchstens die Adresse ab
+            break;
         case SPF_IR_OP_KOPIEREN:
         case SPF_IR_OP_SPEICHER_KOPIEREN:
             senker_wert_benutzt(o, v, a->op1, SENKER_ABHÄNGIG_BENUTZT);
@@ -178,17 +194,20 @@ senker_anweisung_verweise(
             senker_wert_benutzt(o, v, a->op1, SENKER_ABHÄNGIG_GELESEN);
             senker_wert_benutzt(o, v, a->op2, SENKER_ABHÄNGIG_GELESEN);
             break;
-        case SPF_IR_OP_LADEN:
-        case SPF_IR_OP_ATOMAR_LADEN:
         case SPF_IR_OP_ATOMAR_ADDIEREN:
         case SPF_IR_OP_ATOMAR_TAUSCHEN:
         case SPF_IR_OP_ATOMAR_TAUSCHEN_WENN:
+            senker_wert_benutzt(o, v, a->op1, SENKER_ABHÄNGIG_BENUTZT);
+            senker_wert_benutzt(o, v, a->op1, SENKER_ABHÄNGIG_GELESEN);
+            break;
+        case SPF_IR_OP_LADEN:
+        case SPF_IR_OP_ATOMAR_LADEN:
         case SPF_IR_OP_AUSGABE:
             senker_wert_benutzt(o, v, a->op1, SENKER_ABHÄNGIG_GELESEN);
             break;
         case SPF_IR_OP_AUFRUF:
         {
-            senker_verweis_hinzufügen(o, v, a->ganz_wert, true, SENKER_ABHÄNGIG_GELESEN);
+            senker_verweis_hinzufügen(o, v, a->ganz_wert, true, SENKER_ABHÄNGIG_GELESEN, false);
             n64 als_wert = 0;
             w32 gefragt = false;
             for (g32 k = 0; k < a->arg_anzahl; ++k)
@@ -209,7 +228,7 @@ senker_anweisung_verweise(
         } break;
         case SPF_IR_OP_ROUTINE_ADRESSE:
         case SPF_IR_OP_RÜCKRUF_ADRESSE:
-            senker_verweis_hinzufügen(o, v, a->ganz_wert, true, SENKER_ABHÄNGIG_LOSE);
+            senker_verweis_hinzufügen(o, v, a->ganz_wert, true, SENKER_ABHÄNGIG_LOSE, false);
             break;
         case SPF_IR_OP_VTABLE_ADRESSE:
             if (a->ganz_wert >= 0 && (n64)a->ganz_wert < bis_sf_anzahl(&modul->vtables))
@@ -218,11 +237,13 @@ senker_anweisung_verweise(
                 for (n64 m = 0; m < bis_sf_anzahl(&vt->methoden_ids); ++m)
                 {
                     senker_verweis_hinzufügen(
-                        o, v, bis_sf_wert(&vt->methoden_ids, m), true, SENKER_ABHÄNGIG_LOSE);
+                        o, v, bis_sf_wert(&vt->methoden_ids, m), true, SENKER_ABHÄNGIG_LOSE, false);
                 }
             }
             break;
         case SPF_IR_OP_RÜCKGABE:
+            senker_adresse_weitergeben(o, v, a->op1);
+            break;
         case SPF_IR_OP_SPRUNG:
         case SPF_IR_OP_VERZWEIGUNG:
             break;
@@ -585,6 +606,21 @@ senker_init_verbinden(SPF_senker_ordner_t* o, g32 von, g32 nach)
 }
 
 static void
+senker_init_leeren(SPF_senker_ordner_t* o, g32 block)
+{
+    SPF_ir_block_t* b = bis_sf_element(&o->init->blöcke, (n64)block);
+    bis_sf_leeren(&b->anweisungen);
+    SPF_ir_anweisung_t zurück = {
+        .op = SPF_IR_OP_RÜCKGABE,
+        .typ = SPF_IR_TYP_EINHEIT,
+        .ziel = SPF_IR_WERT_UNGÜLTIG,
+        .op1 = SPF_IR_WERT_UNGÜLTIG,
+        .op2 = SPF_IR_WERT_UNGÜLTIG,
+    };
+    bis_sf_hinzufügen(o->s->speicher, &b->anweisungen, zurück);
+}
+
+static void
 senker_abschnitte_umhängen(SPF_senker_ordner_t* o)
 {
     g32* anfang = senker_ordner_feld(o->s, (n64)o->anzahl + 1, sizeof(g32));
@@ -594,7 +630,7 @@ senker_abschnitte_umhängen(SPF_senker_ordner_t* o)
         anfang[i] = senker_init_teilen(o, &o->abschnitte[i]);
     }
     g32 davor = o->abschnitte[0].block;
-    for (g32 k = 0; k < o->anzahl; ++k)
+    for (g32 k = 0; k < o->folge_anzahl; ++k)
     {
         g32 nr = o->folge[k];
         senker_init_verbinden(o, davor, anfang[nr]);
@@ -602,15 +638,27 @@ senker_abschnitte_umhängen(SPF_senker_ordner_t* o)
         davor = o->abschnitte[nr + 1].block == o->abschnitte[nr].block ? anfang[nr] : o->abschnitte[nr + 1].block;
     }
     senker_init_verbinden(o, davor, anfang[o->anzahl]);
+    // Was wegfällt, erreicht niemand mehr. Der Code darf auch nicht mehr als erreichbar gelten
+    for (g32 nr = 0; nr < o->anzahl; ++nr)
+    {
+        if (o->weg == NULL || !o->weg[nr])
+        {
+            continue;
+        }
+        senker_init_leeren(o, anfang[nr]);
+        for (g32 bi = o->abschnitte[nr].neue_blöcke; bi < o->abschnitte[nr + 1].neue_blöcke; ++bi)
+        {
+            senker_init_leeren(o, bi);
+        }
+    }
     spf_ir_cfg_neu_aufbauen(o->s->speicher, o->init);
 }
 
-// Was der Abschnitt `nr` selbst braucht. Liefert falsch, wenn nichts dabei ist.
-static w32
-senker_abschnitt_verweise(SPF_senker_ordner_t* o, g32 nr, SPF_senker_verweise_t* v)
+static void
+senker_abschnitt_lesen(
+    SPF_senker_ordner_t* o, const SPF_senker_abschnitt_t* ab, const SPF_senker_abschnitt_t* danach,
+    SPF_senker_verweise_t* v)
 {
-    const SPF_senker_abschnitt_t* ab = &o->abschnitte[nr];
-    const SPF_senker_abschnitt_t* danach = ab + 1;
     // Der angefangene Block, dann die neuen; der nächste Abschnitt setzt im letzten davon fort
     g32 bi = ab->block;
     g32 weiter = ab->neue_blöcke;
@@ -628,6 +676,13 @@ senker_abschnitt_verweise(SPF_senker_ordner_t* o, g32 nr, SPF_senker_verweise_t*
         }
         bi = weiter++;
     }
+}
+
+// Was der Abschnitt `nr` selbst braucht. Liefert falsch, wenn nichts dabei ist.
+static w32
+senker_abschnitt_verweise(SPF_senker_ordner_t* o, g32 nr, SPF_senker_verweise_t* v)
+{
+    senker_abschnitt_lesen(o, &o->abschnitte[nr], &o->abschnitte[nr + 1], v);
 
     // Die eigenen Variablen setzt er; liest er sie selbst, hat das schon die Semantik gemeldet
     w32 erg = false;
@@ -686,7 +741,12 @@ senker_datei_ordnen(SPF_senker_ordner_t* o)
     {
         senker_kreise_melden(o, eigene);
     }
-    if (!umordnen)
+    w32 anders = false;
+    for (g32 nr = 0; o->weg != NULL && nr < o->anzahl; ++nr)
+    {
+        anders = anders || o->weg[nr];
+    }
+    if (!umordnen && !anders)
     {
         return;
     }
@@ -694,7 +754,6 @@ senker_datei_ordnen(SPF_senker_ordner_t* o)
     o->fertig = senker_ordner_feld(s, (n64)o->anzahl, 1);
     o->folge = senker_ordner_feld(s, (n64)o->anzahl, sizeof(g32));
     o->folge_anzahl = 0;
-    w32 anders = false;
     for (g32 nr = 0; nr < o->anzahl; ++nr)
     {
         if (!o->fertig[nr])
@@ -708,8 +767,273 @@ senker_datei_ordnen(SPF_senker_ordner_t* o)
     }
     if (anders)
     {
+        g32 bleiben = 0;
+        for (g32 k = 0; k < o->folge_anzahl; ++k)
+        {
+            if (o->weg == NULL || !o->weg[o->folge[k]])
+            {
+                o->folge[bleiben++] = o->folge[k];
+            }
+        }
+        o->folge_anzahl = bleiben;
         senker_abschnitte_umhängen(o);
     }
+}
+
+typedef struct SPF_senker_bedarf_t
+{
+    SPF_senker_ordner_t* o;
+    SPF_senker_verweise_t* eigene; // je Abschnitt
+    g32* von_global;               // Abschnitt + 1
+    n8* abschnitte;                // je Abschnitt: gebraucht?
+    n8* globale;                   // ebenso
+    n8* routinen;                  // ebenso
+    g32* offen_abschnitte;
+    n64 offen_abschnitte_anz;
+    n64 offen_routinen_anz;
+    g32 eigener; // der Abschnitt, in dem das `#!` steht, sonst -1
+} SPF_senker_bedarf_t;
+
+static void
+senker_bedarf_vormerken(SPF_senker_bedarf_t* b, const SPF_senker_verweise_t* v)
+{
+    for (n64 i = 0; i < bis_sf_anzahl(&v->liste); ++i)
+    {
+        const SPF_senker_verweis_t* verweis = bis_sf_element(&v->liste, i);
+        if (verweis->ist_routine)
+        {
+            if (!b->routinen[verweis->id])
+            {
+                b->routinen[verweis->id] = 1;
+                b->o->offen[b->offen_routinen_anz++] = verweis->id;
+            }
+            continue;
+        }
+        b->globale[verweis->id] = 1;
+        g32 ziel = b->von_global[verweis->id] - 1;
+        if (ziel >= 0 && ziel != b->eigener && !b->abschnitte[ziel])
+        {
+            b->abschnitte[ziel] = 1;
+            b->offen_abschnitte[b->offen_abschnitte_anz++] = ziel;
+        }
+    }
+}
+
+static void
+senker_bedarf_verfolgen(SPF_senker_bedarf_t* b)
+{
+    for (;;)
+    {
+        if (b->offen_routinen_anz > 0)
+        {
+            senker_bedarf_vormerken(b, senker_routine_verweise(b->o, b->o->offen[--b->offen_routinen_anz]));
+        }
+        else if (b->offen_abschnitte_anz > 0)
+        {
+            senker_bedarf_vormerken(b, &b->eigene[b->offen_abschnitte[--b->offen_abschnitte_anz]]);
+        }
+        else
+        {
+            return;
+        }
+    }
+}
+
+// Kann der Anfangswert, auch über Routinen, eine Variable verändern, die schon gebraucht wird? `ok |= FülleTafel().`
+// Liest er eine Variable, in der eine Adresse liegt, zählt auch, wohin die zeigt: `p |= &tafel. ok |= FülleÜber(p).`
+static w32
+senker_abschnitt_schreibt_gebrauchtes(SPF_senker_bedarf_t* b, n64 nr)
+{
+    SPF_senker_ordner_t* o = b->o;
+    ++o->stempel;
+    n64 offen_anz = 0;
+    n64 abschnitte_anz = 0;
+    const SPF_senker_verweise_t* v = &b->eigene[nr];
+    o->besucht_abschnitt[nr] = o->stempel;
+    for (;;)
+    {
+        for (n64 i = 0; i < bis_sf_anzahl(&v->liste); ++i)
+        {
+            const SPF_senker_verweis_t* verweis = bis_sf_element(&v->liste, i);
+            if (!verweis->ist_routine)
+            {
+                if (verweis->schreibt && b->globale[verweis->id])
+                {
+                    return true;
+                }
+                g32 ziel = b->von_global[verweis->id] - 1;
+                if (ziel >= 0 && o->besucht_abschnitt[ziel] != o->stempel)
+                {
+                    o->besucht_abschnitt[ziel] = o->stempel;
+                    b->offen_abschnitte[abschnitte_anz++] = ziel;
+                }
+            }
+            else if (o->besucht_routine[verweis->id] != o->stempel)
+            {
+                o->besucht_routine[verweis->id] = o->stempel;
+                o->offen[offen_anz++] = verweis->id;
+            }
+        }
+        if (offen_anz > 0)
+        {
+            v = senker_routine_verweise(o, o->offen[--offen_anz]);
+        }
+        else if (abschnitte_anz > 0)
+        {
+            v = &b->eigene[b->offen_abschnitte[--abschnitte_anz]];
+        }
+        else
+        {
+            return false;
+        }
+    }
+}
+
+// `x | G32 = #! L().`, und `L` liest `x`. Wie bei senker_kreise_melden zählt nur, was sicher gelesen wird
+static w32
+senker_ausführen_liest_sich(SPF_senker_bedarf_t* b, n64 gesamt)
+{
+    SPF_senker_ordner_t* o = b->o;
+    n8* gesehen = senker_ordner_feld(o->s, gesamt, 1);
+    ++o->stempel;
+    n64 routinen = 0;
+    n64 abschnitte = 0;
+    const SPF_senker_verweise_t* v = senker_routine_verweise(o, o->s->ausführen_id);
+    for (;;)
+    {
+        for (n64 i = 0; i < bis_sf_anzahl(&v->liste); ++i)
+        {
+            const SPF_senker_verweis_t* verweis = bis_sf_element(&v->liste, i);
+            if (verweis->art != SENKER_ABHÄNGIG_GELESEN)
+            {
+                continue;
+            }
+            if (verweis->ist_routine)
+            {
+                if (o->besucht_routine[verweis->id] != o->stempel)
+                {
+                    o->besucht_routine[verweis->id] = o->stempel;
+                    o->offen[routinen++] = verweis->id;
+                }
+                continue;
+            }
+            g32 ziel = b->von_global[verweis->id] - 1;
+            if (ziel >= 0 && ziel == b->eigener)
+            {
+                return true;
+            }
+            if (ziel >= 0 && !gesehen[ziel])
+            {
+                gesehen[ziel] = 1;
+                b->offen_abschnitte[abschnitte++] = ziel;
+            }
+        }
+        if (routinen > 0)
+        {
+            v = senker_routine_verweise(o, o->offen[--routinen]);
+        }
+        else if (abschnitte > 0)
+        {
+            v = &b->eigene[b->offen_abschnitte[--abschnitte]];
+        }
+        else
+        {
+            return false;
+        }
+    }
+}
+
+// Für `#!`: je Abschnitt, ob er wegfällt. Es braucht die Variablen, die sein Ausdruck benutzt, die Anfangswerte, von
+// denen sie abhängen, und jeden, der sie verändert. Merkt auch, welche offenen `#!` es dabei erreicht
+static n8*
+senker_anfangswerte_beschränken(SPF_senker_ordner_t* o, const SPF_senker_abschnitt_t* alle, n64 gesamt)
+{
+    SPF_senker_t* s = o->s;
+    SPF_senker_bedarf_t b = {
+        .o = o,
+        .eigene = senker_ordner_feld(s, gesamt + 1, sizeof(SPF_senker_verweise_t)),
+        .von_global = senker_ordner_feld(s, bis_sf_anzahl(&s->modul->globale), sizeof(g32)),
+        .abschnitte = senker_ordner_feld(s, gesamt, 1),
+        .globale = senker_ordner_feld(s, bis_sf_anzahl(&s->modul->globale), 1),
+        .routinen = senker_ordner_feld(s, bis_sf_anzahl(&s->modul->routinen), 1),
+        .offen_abschnitte = senker_ordner_feld(s, gesamt, sizeof(g32)),
+        .eigener = -1,
+    };
+    for (n64 i = 0; i < bis_sf_anzahl(&s->offene); ++i)
+    {
+        const SPF_senker_offen_t* offen = bis_sf_element(&s->offene, i);
+        if (offen->knoten == s->ausführen && offen->abschnitt >= 0 && alle[offen->abschnitt].knoten != NULL)
+        {
+            b.eigener = offen->abschnitt;
+        }
+    }
+
+    // Vor dem ersten Abschnitt stehen die Speicherwirte, hinter jeder Datei ihre `#umgebung`-Standardwerte: beides bleibt
+    SPF_senker_abschnitt_t ende = { .block = -1, .neue_blöcke = (g32)bis_sf_anzahl(&o->init->blöcke) };
+    SPF_senker_abschnitt_t anfang = { .neue_blöcke = 1 };
+    senker_werte_vorbereiten(o, o->init);
+    bis_sf_init(&b.eigene[gesamt].liste);
+    senker_abschnitt_lesen(o, &anfang, gesamt > 0 ? &alle[0] : &ende, &b.eigene[gesamt]);
+    for (n64 i = 0; i < gesamt; ++i)
+    {
+        bis_sf_init(&b.eigene[i].liste);
+        senker_abschnitt_lesen(o, &alle[i], i + 1 < gesamt ? &alle[i + 1] : &ende, &b.eigene[i]);
+        n64 globale_bis = i + 1 < gesamt ? alle[i + 1].globale : bis_sf_anzahl(&s->abschnitt_globale);
+        for (n64 g = alle[i].globale; g < globale_bis; ++g)
+        {
+            b.von_global[bis_sf_wert(&s->abschnitt_globale, g)] = (g32)i + 1;
+        }
+    }
+
+    b.routinen[s->ausführen_id] = 1;
+    o->offen[b.offen_routinen_anz++] = s->ausführen_id;
+    senker_bedarf_vormerken(&b, &b.eigene[gesamt]);
+    for (n64 i = 0; i < gesamt; ++i)
+    {
+        if (alle[i].knoten == NULL)
+        {
+            b.abschnitte[i] = 1;
+            senker_bedarf_vormerken(&b, &b.eigene[i]);
+        }
+    }
+    senker_bedarf_verfolgen(&b);
+    for (w32 mehr = true; mehr;)
+    {
+        mehr = false;
+        for (n64 i = 0; i < gesamt; ++i)
+        {
+            if (!b.abschnitte[i] && (g32)i != b.eigener && senker_abschnitt_schreibt_gebrauchtes(&b, i))
+            {
+                mehr = true;
+                b.abschnitte[i] = 1;
+                senker_bedarf_vormerken(&b, &b.eigene[i]);
+                senker_bedarf_verfolgen(&b);
+            }
+        }
+    }
+
+    for (n64 i = 0; i < bis_sf_anzahl(&s->offene); ++i)
+    {
+        SPF_senker_offen_t* offen = bis_sf_element(&s->offene, i);
+        offen->gebraucht = offen->routine_id != o->init->id ? b.routinen[offen->routine_id]
+            : offen->abschnitt < 0 || b.abschnitte[offen->abschnitt];
+    }
+    if (b.eigener >= 0 && senker_ausführen_liest_sich(&b, gesamt))
+    {
+        BIS_text_t name = {0};
+        for (n64 g = alle[b.eigener].globale; g < alle[b.eigener + 1].globale && name.größe == 0; ++g)
+        {
+            BIS_text_t n = senker_global_name(o, bis_sf_wert(&s->abschnitt_globale, g));
+            name = n.größe > 0 && n.daten[0] != '$' ? n : name;
+        }
+        s->ausführen_kreis = name.größe > 0 ? name : bis_text("?");
+    }
+
+    for (n64 i = 0; i < gesamt; ++i)
+    {
+        b.abschnitte[i] = !b.abschnitte[i];
+    }
+    return b.abschnitte;
 }
 
 // Nach allen Rümpfen und vor `__selbst_init`: ordnet die globalen Variablen jeder Datei
@@ -735,6 +1059,8 @@ senker_globale_ordnen(SPF_senker_t* s, SPF_ir_routine_t* init)
         alle[i] = bis_sf_wert(&s->abschnitte, i);
     }
 
+    const n8* weg = s->ausführen != NULL ? senker_anfangswerte_beschränken(&o, alle, gesamt) : NULL;
+
     // Die letzte Datei zuerst: Umhängen verschiebt nur, was hinter der Stelle steht
     n64 ende = gesamt;
     while (ende > 0)
@@ -746,6 +1072,7 @@ senker_globale_ordnen(SPF_senker_t* s, SPF_ir_routine_t* init)
         }
         o.abschnitte = &alle[anfang];
         o.anzahl = (g32)(ende - anfang);
+        o.weg = weg != NULL ? &weg[anfang] : NULL;
         for (n64 nr = anfang; nr < ende; ++nr)
         {
             for (n64 g = alle[nr].globale; g < alle[nr + 1].globale; ++g)

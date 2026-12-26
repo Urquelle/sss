@@ -1,0 +1,35 @@
+## Beispielprogramm: `#!` rechnet nur die Anfangswerte aus, die es braucht, und jedes `#!` läuft einmal
+## Aufruf: e/sss d/beispiel_erstellungszeit_anfangswerte.sss
+##
+## Vor »--- Ausführung ---« stehen die Zeilen, die `#!` beim Erstellen schreibt: 1, 11 und 100, jede einmal.
+
+Messe || (n | G32) -> G32
+{
+    #ausgabe n.
+    ergo n.
+}
+
+## Braucht `rand`: das `#!` dort kommt zuerst dran, obwohl es weiter unten steht
+breite | G32 = #! Messe(rand + 10).
+rand   | G32 = #! Messe(1).
+
+## Kein `#!` braucht `start`: der Wert entsteht erst, wenn das Programm läuft
+start | G32 = Messe(7).
+
+## Wer eine gebrauchte Variable füllt, gehört dazu
+tafel | [4]G32.
+Fülle || () -> Bool
+{
+    für i | 0..4 { tafel[i] = i * i. }
+    ergo wahr.
+}
+gefüllt | Bool = Fülle().
+
+Ausführen || () -> G32
+{
+    allein |= #! Messe(100).
+    letztes |= #! tafel[3].
+    #ausgabe breite + rand + start + allein + letztes.
+    annahme(breite == 11 ∧ rand == 1 ∧ start == 7 ∧ allein == 100 ∧ letztes == 9).
+    ergo 0.
+}

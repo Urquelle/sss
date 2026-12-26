@@ -29,6 +29,19 @@ The result may be a number, a `Bool`, a `Text` or composed of these (struct, arr
 anywhere is an error, because compile-time addresses mean nothing in the program. This also holds
 for an `Option[*T]` whose value is `/Nichts`.
 
+A `#!` may read global variables. Only the initial values it needs are computed for it: those of the
+variables it uses, also through routines, and those that may change one of these. If one of them
+contains another `#!`, that one is evaluated first, and only once.
+
+```sss
+breite | G32 = #! Quadrat(rand + 1).   ## needs `rand`: computed second, 9
+rand   | G32 = #! Quadrat(1) + 1.      ## computed first, 2
+Quadrat || (n | G32) -> G32 { ergo n * n. }
+```
+
+A `#!` in the initial value of a variable cannot read that variable, not even through a routine
+(error E0025).
+
 ## Constants
 
 `Name || expression.` declares a constant. Its value is computed while compiling (`#!` is implied),
@@ -117,7 +130,7 @@ für i | 0..10 { tabelle[i] = G32(i * i). }
 - Each module starts once, after the modules it imports and before the file that imports it: first its
   global variables ([in the order they need each other](../basics/#declarations-and-literals)), then its `#umgebung` defaults, then its statements.
 - A `final` at file level of a module runs after the module's other statements.
-- `#!` sees only the initial values of global variables. It never runs statements at file level.
+- `#!` sees only the initial values of global variables ([those it needs](#compile-time-execution)). It never runs statements at file level.
 - A C library (`--bib`) runs the statements at the first call of an export.
 
 ### Module parameters

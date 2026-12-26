@@ -1189,6 +1189,7 @@ Alle Kernfeatures lassen sich direkt mit dem Ersteller ausführen:
 | [`d/beispiel_ueberladung.sss`](d/beispiel_ueberladung.sss) | Funktions- und Methodenüberladung, Operatoren mit anderem Typ rechts, `+=` | `e/sss d/beispiel_ueberladung.sss` |
 | [`d/beispiel_ueberladung_module.sss`](d/beispiel_ueberladung_module.sss) | Generische Überladungen, Methoden aus mehreren `impl`, gleiche Namen aus mehreren Modulen | `e/sss d/beispiel_ueberladung_module.sss` |
 | [`d/beispiel_skalar_links.sss`](d/beispiel_skalar_links.sss) | Zahl links vom Operator: `2,0 * vek`, eigene und generische Typen, `std/mathe.sss` | `e/sss d/beispiel_skalar_links.sss` |
+| [`d/beispiel_erstellungszeit_anfangswerte.sss`](d/beispiel_erstellungszeit_anfangswerte.sss) | Welche Anfangswerte ein `#!` ausrechnet | `e/sss d/beispiel_erstellungszeit_anfangswerte.sss` |
 | [`d/beispiel_erstellungszeit_werte.sss`](d/beispiel_erstellungszeit_werte.sss) | Tabellen, Schablonen, Varianten & `Option` aus `#!` | `e/sss d/beispiel_erstellungszeit_werte.sss` |
 | [`d/beispiel_einbetten.sss`](d/beispiel_einbetten.sss) | `#einbetten`: rohe Binärdaten (`[]N8`), Deduplizierung, `#!` & Wieland-Schriften | `e/sss d/beispiel_einbetten.sss` |
 | [`d/beispiel_reservierte_namen.sss`](d/beispiel_reservierte_namen.sss) | Schlüsselwörter als Namen: frei nur mit `@`, hinter `/` immer | `e/sss d/beispiel_reservierte_namen.sss` |

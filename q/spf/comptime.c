@@ -568,18 +568,19 @@ comptime_vorbereiten(
     senker->in_sitzung = in_sitzung;
     senker->diagnostik = diag;
     erg.senker = senker;
-    erg.modul = spf_senker_ausführen(senker);
 
     char name[64];
     snprintf(name, sizeof(name), "__comptime_%llu", (unsigned long long)nummer);
     char* name_kopie = (char*)speicher->Anfordern(speicher, (g64)strlen(name) + 1);
     strcpy(name_kopie, name);
-    erg.routine = spf_senker_ausdruck_routine_hinzufügen(
-        senker, bis_text(name_kopie), k->ausdruck->ausführen.ausdruck);
-    if (erg.routine == NULL)
+    senker->ausführen = k;
+    senker->ausführen_name = bis_text(name_kopie);
+    erg.modul = spf_senker_ausführen(senker);
+    if (erg.modul == NULL)
     {
         return erg;
     }
+    erg.routine = bis_sf_element(&erg.modul->routinen, (n64)senker->ausführen_id);
     erg.artefakt = vm->Übersetzen(speicher, erg.modul, diag);
     if (erg.artefakt != NULL)
     {
@@ -682,6 +683,19 @@ comptime_erinnern(SPF_comptime_gedächtnis_t* g, BIS_text_t schlüssel, SYN_knot
     return false;
 }
 
+static w32
+comptime_liste_enthält(SPF_comptime_liste_t* liste, const SYN_knoten_t* k)
+{
+    for (n64 i = 0; i < bis_sf_anzahl(liste); ++i)
+    {
+        if (bis_sf_wert(liste, i) == k)
+        {
+            return true;
+        }
+    }
+    return false;
+}
+
 w32
 spf_comptime_ausführen(
     BIS_speicher_t* speicher,
@@ -726,7 +740,6 @@ spf_comptime_ausführen(
         .max_schritte = optionen.max_schritte > 0 ? optionen.max_schritte : SPF_COMPTIME_STANDARD_FUEL,
         .speicher_größe = 0,
         .ausgabe = optionen.ausgabe,
-        .ausgabe_puffer = optionen.ausgabe_puffer,
     };
 
     w32 alles_ok = true;
@@ -737,29 +750,30 @@ spf_comptime_ausführen(
     w32 darf_wegwerfen = optionen.werkbank == NULL && (schöpfer == NULL || schöpfer->empfänger.stamm == NULL);
     BIS_speicher_t wegwerf = bis_speicher_scratch_erstellen(0);
 
-    for (n64 i = 0; i < anzahl; ++i)
+    // Braucht ein »#!« ein anderes, das noch kein Ergebnis hat, kommt das zuerst dran: sonst liefe es doppelt
+    SPF_comptime_liste_t stapel = {0};
+    SPF_comptime_liste_t begonnen = {0};
+    SPF_comptime_liste_t bearbeitet = {0};
+    bis_sf_init(&stapel);
+    bis_sf_init(&begonnen);
+    bis_sf_init(&bearbeitet);
+    for (n64 i = anzahl; i > 0; --i)
     {
-        SYN_knoten_t* k = bis_sf_wert(&arbeitsliste, i);
-        if (k == NULL || k->ausdruck == NULL || k->ausdruck->ausführen.ausdruck == NULL)
-        {
-            continue;
-        }
-        if (k->wert != NULL || k->ist_konstante_bekannt)
-        {
-            continue; // Bereits gefaltet
-        }
+        bis_sf_hinzufügen(speicher, &stapel, bis_sf_wert(&arbeitsliste, i - 1));
+    }
+
+    while (bis_sf_anzahl(&stapel) > 0)
+    {
+        SYN_knoten_t* k = bis_sf_wert(&stapel, bis_sf_anzahl(&stapel) - 1);
         // `ergo #! …` wird zweimal gesammelt; ein unausgewertetes »#!« darf nur einmal gemeldet werden
-        w32 schon_bearbeitet = false;
-        for (n64 j = 0; j < i && !schon_bearbeitet; ++j)
+        if (k == NULL || k->ausdruck == NULL || k->ausdruck->ausführen.ausdruck == NULL ||
+            k->wert != NULL || k->ist_konstante_bekannt || comptime_liste_enthält(&bearbeitet, k))
         {
-            schon_bearbeitet = bis_sf_wert(&arbeitsliste, j) == k;
-        }
-        if (schon_bearbeitet)
-        {
+            bis_sf_entfernen_ende(&stapel);
             continue;
         }
 
-        BIS_text_t schlüssel = optionen.gedächtnis != NULL
+        BIS_text_t schlüssel = optionen.gedächtnis != NULL && comptime_liste_enthält(&arbeitsliste, k)
             ? comptime_schlüssel(speicher, schöpfer, &arbeitsliste, k) : bis_text("");
         if (schlüssel.größe > 0 && comptime_erinnern(optionen.gedächtnis, schlüssel, k))
         {
@@ -770,18 +784,50 @@ spf_comptime_ausführen(
         wegwerf.Zurücksetzen(&wegwerf);
         SPF_diagnostik_t* meldungen = darf_wegwerfen ? spf_diagnostik(&wegwerf) : diag;
         w32 in_sitzung = optionen.gedächtnis != NULL;
+        n64 nummer = bis_sf_anzahl(&bearbeitet);
         SPF_comptime_lauf_t lauf =
-            comptime_vorbereiten(ablage, schöpfer, asb, semantik, meldungen, &vm, k, i, in_sitzung);
+            comptime_vorbereiten(ablage, schöpfer, asb, semantik, meldungen, &vm, k, nummer, in_sitzung);
+
+        if (!comptime_liste_enthält(&begonnen, k))
+        {
+            bis_sf_hinzufügen(speicher, &begonnen, k);
+        }
+        w32 warten = false;
+        for (n64 i = bis_sf_anzahl(&lauf.senker->offene); i > 0; --i)
+        {
+            const SPF_senker_offen_t* offen = bis_sf_element(&lauf.senker->offene, i - 1);
+            if (offen->gebraucht && !comptime_liste_enthält(&begonnen, offen->knoten))
+            {
+                bis_sf_hinzufügen(speicher, &stapel, offen->knoten);
+                warten = true;
+            }
+        }
+        if (warten)
+        {
+            continue;
+        }
+        bis_sf_hinzufügen(speicher, &bearbeitet, k);
         if (darf_wegwerfen &&
             (lauf.artefakt == NULL || lauf.nach_außen != NULL || lauf.mit_werkbank != NULL ||
              bis_feld_anzahl(meldungen->meldungen) > 0))
         {
             // Diagnosen müssen bleiben, und fremder Code darf Zeiger in den Speicher der VM behalten: noch einmal, dauerhaft
             ablage = speicher;
-            lauf = comptime_vorbereiten(ablage, schöpfer, asb, semantik, diag, &vm, k, i, in_sitzung);
+            lauf = comptime_vorbereiten(ablage, schöpfer, asb, semantik, diag, &vm, k, nummer, in_sitzung);
         }
         if (lauf.artefakt == NULL)
         {
+            alles_ok = false;
+            continue;
+        }
+
+        BIS_text_t kreis = lauf.senker->ausführen_kreis;
+        if (kreis.größe > 0)
+        {
+            spf_diagnostik_melden_fehler_kreis(speicher, diag, k->spanne, spf_diagnostik_formatieren(speicher,
+                "Der Anfangswert von »%.*s« hängt von sich selbst ab: Dieses »#!« liest die Variable, "
+                "bevor sie einen Wert hat.",
+                (int)kreis.größe, kreis.daten));
             alles_ok = false;
             continue;
         }
@@ -835,6 +881,10 @@ spf_comptime_ausführen(
         w32 ist_text = k->datentyp != NULL && k->datentyp->art == SPF_DATENTYP_ART_TEXT;
         vm_opt.ergebnis_bytes = (zusammengesetzt || ist_text) && k->datentyp->größe > 0 ? (n64)k->datentyp->größe : 0;
 
+        // Der Puffer wächst im Speicher des Laufs, und der ist danach weg
+        SPF_ausgabe_puffer_t ausgabe = {0};
+        bis_sf_init(&ausgabe);
+        vm_opt.ausgabe_puffer = optionen.ausgabe_puffer != NULL ? &ausgabe : NULL;
         SPF_backend_ergebnis_t erg;
         if (optionen.gedächtnis != NULL)
         {
@@ -845,6 +895,10 @@ spf_comptime_ausführen(
         else
         {
             erg = vm.Ausführen(ablage, lauf.artefakt, lauf.routine->name, vm_opt);
+        }
+        for (n64 i = 0; i < bis_sf_anzahl(&ausgabe); ++i)
+        {
+            bis_sf_hinzufügen(speicher, optionen.ausgabe_puffer, bis_sf_wert(&ausgabe, i));
         }
         if (!erg.erfolgreich)
         {

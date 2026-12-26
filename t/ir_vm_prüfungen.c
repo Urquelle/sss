@@ -449,6 +449,7 @@ ir_vm_prüfer_alle_prüfungen_ausführen(SPF_schöpfer_t* schöpfer, IR_VM_Prüf
     ir_vm_prüfer_ausführen(schöpfer, prüfer, bis_text("E2E final (Defer) LIFO-Ausführung"), ir_vm_prüfer_final_defer_lifo_prüfen, ausgabe);
     ir_vm_prüfer_ausführen(schöpfer, prüfer, bis_text("E2E Modulübergreifender Funktionsaufruf"), ir_vm_prüfer_modul_übergreifend_ausführen_prüfen, ausgabe);
     ir_vm_prüfer_ausführen(schöpfer, prüfer, bis_text("E2E Compile-Time Execution (#!) & Fuel"), ir_vm_prüfer_comptime_ausführen_und_fuel_prüfen, ausgabe);
+    ir_vm_prüfer_ausführen(schöpfer, prüfer, bis_text("E2E #! rechnet nur nötige Anfangswerte aus"), ir_vm_prüfer_comptime_anfangswerte_prüfen, ausgabe);
     ir_vm_prüfer_ausführen(schöpfer, prüfer, bis_text("E2E VM Laufzeit-Sicherheit (Div0 & Fuel)"), ir_vm_prüfer_laufzeit_sicherheit_prüfen, ausgabe);
     ir_vm_prüfer_ausführen(schöpfer, prüfer, bis_text("E2E REPL Sitzung, Befehle & Fehler-Reset"), ir_vm_prüfer_repl_sitzung_und_fehler_reset_prüfen, ausgabe);
     ir_vm_prüfer_ausführen(schöpfer, prüfer, bis_text("E2E REPL Zustand bleibt, Altes läuft nicht noch einmal"), ir_vm_prüfer_repl_zustand_prüfen, ausgabe);
@@ -839,6 +840,56 @@ ir_vm_prüfer_comptime_ausführen_und_fuel_prüfen(SPF_schöpfer_t* schöpfer, I
     TEST_ANNAHME_GL_G32(0, e_endlos.kompilierung_ok, "Endlosschleife in #! muss per Fuel-Limit abgebrochen werden");
     TEST_ANNAHME(e_endlos.diagnose_anzahl >= 1, "Fuel-Überschreitung in #! muss Diagnose melden");
 
+    return prüfung_ergebnis_erfolg();
+}
+
+Prüfung_Ergebnis
+ir_vm_prüfer_comptime_anfangswerte_prüfen(SPF_schöpfer_t* schöpfer, IR_VM_Prüfer* prüfer)
+{
+    (void)prüfer;
+#define LAUF "Lauf || (n | G32) -> G32 { #ausgabe n. ergo n. }\n"
+    // Die Ausgabe enthält erst, was `#!` schreibt, dann das Programm
+    static const struct { const char* quelle; const char* ausgabe; } fälle[] = {
+        // Der eigene Anfangswert läuft einmal
+        { LAUF "b | G32 = #! Lauf(7).\nAusführen || () { }\n", "7\n" },
+        // Andere Anfangswerte nur, wenn sie gebraucht werden: `a` für das erste, für das zweite nichts
+        { LAUF "a | G32 = Lauf(1).\nAusführen || () { x |= #! Lauf(a + 1). y |= #! Lauf(5). }\n", "1\n2\n5\n1\n" },
+        // Das gebrauchte `#!` kommt zuerst, auch über Routinen und in Mehrfachbindungen
+        { LAUF "a | G32 = #! Lauf(b + 1).\nb | G32 = #! Lauf(1).\nAusführen || () { #ausgabe a. }\n", "1\n2\n2\n" },
+        { LAUF "F || () -> G32 { ergo #! Lauf(4). }\ny | G32 = F().\nz | G32 = #! F() + y.\n"
+          "Ausführen || () { #ausgabe z. }\n", "4\n8\n" },
+        { LAUF "Zwei || (n | G32) -> (G32; G32) { #ausgabe n. ergo n; n + 1. }\na; b |= Zwei(3).\n"
+          "c | G32 = #! Lauf(b).\nd |= #! Lauf(#! Lauf(8) + 1).\nAusführen || () { #ausgabe c + d. }\n",
+          "3\n4\n8\n9\n3\n13\n" },
+        // `#umgebung`-Standardwerte
+        { LAUF "#umgebung tiefe | G32 = #! Lauf(6).\nAusführen || () { #ausgabe #! Lauf(umgebung/tiefe + 1). }\n",
+          "6\n7\n7\n" },
+        // Wer eine gebrauchte Variable verändert, gehört dazu, auch über eine abgelegte Adresse
+        { "t | [3]G32.\nFülle || () -> Bool { t[1] = 9. ergo wahr. }\nok | Bool = Fülle().\n"
+          "Ausführen || () { #ausgabe #! t[1]. }\n", "9\n" },
+        { "x | G32 = 3.\np | *G32 = &x.\nSchreibe || () -> Bool { *p = 77. ergo wahr. }\nok | Bool = Schreibe().\n"
+          "Ausführen || () { #ausgabe #! x + 1. }\n", "78\n" },
+    };
+#undef LAUF
+    for (size_t i = 0; i < sizeof(fälle) / sizeof(fälle[0]); ++i)
+    {
+        QS_e2e_ergebnis_t e = qs_e2e_ausführen(schöpfer, "comptime_anfangswerte.sss", fälle[i].quelle, 0);
+        TEST_ANNAHME(e.kompilierung_ok && e.vm_ergebnis.erfolgreich, (char*)fälle[i].quelle);
+        if (!bis_text_ist_gleich(e.ausgabe_text, bis_text((char*)fälle[i].ausgabe)))
+        {
+            fprintf(stderr, "\n  Fall %d: »%.*s«\n", (int)i, (int)e.ausgabe_text.größe, e.ausgabe_text.daten);
+            TEST_ANNAHME(false, (char*)fälle[i].quelle);
+        }
+    }
+
+    // Ein `#!`, das seine eigene Variable liest, auch über eine zweite
+    QS_e2e_ergebnis_t kreis = qs_e2e_ausführen(schöpfer, "comptime_kreis.sss",
+        "L || () -> G32 { ergo b + 1. }\nb | G32 = #! L().\nAusführen || () { #ausgabe b. }\n", 0);
+    TEST_ANNAHME(!kreis.kompilierung_ok && kreis.diagnose_anzahl == 1, "Kreis über #! muss ein Fehler sein");
+    kreis = qs_e2e_ausführen(schöpfer, "comptime_kreis2.sss",
+        "F || () -> G32 { ergo b + 1. }\nG || () -> G32 { ergo a + 1. }\na | G32 = #! F().\nb | G32 = #! G().\n"
+        "Ausführen || () { #ausgabe a. }\n", 0);
+    TEST_ANNAHME(!kreis.kompilierung_ok, "Kreis über zwei #! muss ein Fehler sein");
     return prüfung_ergebnis_erfolg();
 }
 

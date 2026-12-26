@@ -5000,6 +5000,16 @@ senker_ausdruck_nach_art_senken(SPF_senker_t* s, SYN_knoten_t* knoten)
                         break;
                 }
             }
+            if (s->ausführen != NULL)
+            {
+                w32 in_init = s->aktuelle_routine->id == s->modul->init_routine_id;
+                SPF_senker_offen_t offen = {
+                    .knoten = knoten,
+                    .routine_id = s->aktuelle_routine->id,
+                    .abschnitt = in_init ? (g32)bis_sf_anzahl(&s->abschnitte) - 1 : -1,
+                };
+                bis_sf_hinzufügen(s->speicher, &s->offene, offen);
+            }
             return senker_ausdruck_senken(s, knoten->ausdruck->ausführen.ausdruck);
         }
 
@@ -9223,6 +9233,8 @@ spf_senker_init(
     bis_sf_init(&senker->ausgabe_helfer);
     bis_sf_init(&senker->abschnitte);
     bis_sf_init(&senker->abschnitt_globale);
+    bis_sf_init(&senker->offene);
+    senker->ausführen_id = SPF_IR_ROUTINE_UNGÜLTIG;
     bis_sf_init(&senker->selbst);
     bis_sf_init(&senker->selbst_verwendungen);
     bis_sf_init(&senker->selbst_impl_schlüssel);
@@ -9412,6 +9424,13 @@ senker_umgebung_standard_setzen(SPF_senker_t* s, const SEM_umgebung_feld_t* feld
     {
         return;
     }
+    // Ein `#!` rechnet den Standardwert erst aus, in dem es steht
+    if (s->ausführen != NULL && s->ausführen->spanne.von.text.daten == init->spanne.von.text.daten &&
+        s->ausführen->spanne.von.versatz >= init->spanne.von.versatz &&
+        s->ausführen->spanne.bis.versatz <= init->spanne.bis.versatz)
+    {
+        return;
+    }
     senker_ausdruck_in_ziel_senken(
         s, init, senker_adresse_versetzen(s, senker_umgebung_laden(s), feld->versatz), feld->datentyp);
     senker_emit_kopieren(s,
@@ -9483,6 +9502,46 @@ senker_routinen_abschließen(SPF_senker_t* s, n64 ab)
         }
         senker_schleifen_allokas_hochziehen(s, r);
     }
+}
+
+// Der Ausdruck von `#!` als eigene Routine
+static void
+senker_ausführen_senken(SPF_senker_t* senker)
+{
+    SYN_knoten_t* ausdruck = senker->ausführen->ausdruck->ausführen.ausdruck;
+    SPF_ir_typ_e erg_typ = spf_ir_typ_von_datentyp(ausdruck->datentyp);
+    // Ein untypisiertes Dezimalergebnis behält seine volle Genauigkeit, bis die Verwendung den Typ festlegt
+    if (erg_typ == SPF_IR_TYP_D32 && (ausdruck->datentyp->merkmale & SPF_DATENTYP_MERKMAL_UNTYPISIERT) != 0)
+    {
+        erg_typ = SPF_IR_TYP_D64;
+    }
+    // Ein Bündel zu 32 Byte passt nicht in ein Ergebnis der VM: die Routine liefert seine Adresse
+    w32 über_speicher = spf_ir_typ_ist_breites_bündel(erg_typ);
+    SPF_ir_routine_t* r = spf_ir_routine_hinzufügen(
+        senker->speicher, senker->modul, senker->ausführen_name, über_speicher ? SPF_IR_TYP_ZEIGER : erg_typ);
+    SPF_ir_block_t* einstieg = spf_ir_block_hinzufügen(senker->speicher, r, bis_text("einstieg"));
+
+    senker->aktuelle_routine = r;
+    senker->aktueller_block = einstieg->id;
+    bis_sf_leeren(&senker->lokale_symbole);
+    bis_sf_leeren(&senker->schleifen);
+    bis_sf_leeren(&senker->final_stapel);
+    bis_sf_leeren(&senker->markierungen);
+    senker->final_aktiv = false;
+
+    g32 wert = senker_ausdruck_senken(senker, ausdruck);
+    if (über_speicher)
+    {
+        g32 ablage = senker_emit_alloka(senker, spf_ir_typ_byte_größe(erg_typ));
+        senker_emit_speichern(senker, ablage, wert, erg_typ);
+        wert = ablage;
+        erg_typ = SPF_IR_TYP_ZEIGER;
+    }
+    if (!senker_block_abgeschlossen(senker))
+    {
+        senker_emit_rückgabe(senker, senker_wert_anpassen(senker, wert, erg_typ));
+    }
+    senker->ausführen_id = r->id;
 }
 
 SPF_ir_modul_t*
@@ -9572,6 +9631,10 @@ spf_senker_ausführen(SPF_senker_t* senker)
     {
         senker_emit_rückgabe(senker, SPF_IR_WERT_UNGÜLTIG);
     }
+    if (senker->ausführen != NULL)
+    {
+        senker_ausführen_senken(senker);
+    }
 
     // Hilfsroutinen für strukturiertes `#ausgabe` senken (inkl. verschachtelter Typen)
     senker_ausgabe_helfer_senken(senker);
@@ -9616,62 +9679,6 @@ spf_senker_ausführen(SPF_senker_t* senker)
         senker->schöpfer, senker->asb->dateiname, senker->modul, senker->diagnostik);
 
     return senker->modul;
-}
-
-SPF_ir_routine_t*
-spf_senker_ausdruck_routine_hinzufügen(
-    SPF_senker_t* senker,
-    BIS_text_t routine_name,
-    SYN_knoten_t* ausdruck)
-{
-    if (senker == NULL || senker->modul == NULL || ausdruck == NULL)
-    {
-        return NULL;
-    }
-
-    SPF_ir_typ_e erg_typ = spf_ir_typ_von_datentyp(ausdruck->datentyp);
-    // Ein untypisiertes Dezimalergebnis behält seine volle Genauigkeit, bis die Verwendung den Typ festlegt
-    if (erg_typ == SPF_IR_TYP_D32 && (ausdruck->datentyp->merkmale & SPF_DATENTYP_MERKMAL_UNTYPISIERT) != 0)
-    {
-        erg_typ = SPF_IR_TYP_D64;
-    }
-    // Ein Bündel zu 32 Byte passt nicht in ein Ergebnis der VM: die Routine liefert seine Adresse
-    w32 über_speicher = spf_ir_typ_ist_breites_bündel(erg_typ);
-    SPF_ir_routine_t* r = spf_ir_routine_hinzufügen(
-        senker->speicher, senker->modul, routine_name, über_speicher ? SPF_IR_TYP_ZEIGER : erg_typ);
-    SPF_ir_block_t* einstieg = spf_ir_block_hinzufügen(senker->speicher, r, bis_text("einstieg"));
-
-    senker->aktuelle_routine = r;
-    senker->aktueller_block = einstieg->id;
-    bis_sf_leeren(&senker->lokale_symbole);
-    bis_sf_leeren(&senker->schleifen);
-    bis_sf_leeren(&senker->final_stapel);
-    bis_sf_leeren(&senker->markierungen);
-    senker->final_aktiv = false;
-
-    n64 helfer_vorher = bis_sf_anzahl(&senker->ausgabe_helfer);
-    g32 wert = senker_ausdruck_senken(senker, ausdruck);
-    if (über_speicher)
-    {
-        g32 ablage = senker_emit_alloka(senker, spf_ir_typ_byte_größe(erg_typ));
-        senker_emit_speichern(senker, ablage, wert, erg_typ);
-        wert = ablage;
-        erg_typ = SPF_IR_TYP_ZEIGER;
-    }
-    if (!senker_block_abgeschlossen(senker))
-    {
-        senker_emit_rückgabe(senker, senker_wert_anpassen(senker, wert, erg_typ));
-    }
-    senker_ausgabe_helfer_senken(senker);
-    senker_schleifen_allokas_hochziehen(senker, r);
-    senker_selbst_abschließen(senker);
-    for (n64 i = helfer_vorher; i < bis_sf_anzahl(&senker->ausgabe_helfer); ++i)
-    {
-        SPF_senker_ausgabe_helfer_t* h = bis_sf_element(&senker->ausgabe_helfer, i);
-        senker_schleifen_allokas_hochziehen(senker, bis_sf_element(&senker->modul->routinen, (n64)h->routine_id));
-    }
-
-    return r;
 }
 
 SPF_ir_routine_t*

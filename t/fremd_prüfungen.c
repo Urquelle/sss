@@ -1453,13 +1453,13 @@ fremd_prüfer_erstellungszeit_prüfen(SPF_schöpfer_t* schöpfer, Fremd_Prüfer*
     erg = qs_fremd_comptime(bs, zweig, false, false, "nicht ausgewertet");
     TEST_ANNAHME(erg.übersprungen == 1 && strstr(erg.ausgabe, "4711") == NULL, "Nicht teilweise ausführen");
 
-    // Globale Initialisierung mit fremdem Aufruf betrifft jedes »#!«
+    // Ein Anfangswert mit fremdem Aufruf betrifft nur ein »#!«, das ihn braucht
     const char* global_init =
         "C || fremd »c« { abs || (x | G32) -> G32. }\n"
         "g | G32 = C/abs(-3).\n"
-        "Ausführen || () -> G32 { ergo #! 1 + 1. }\n";
+        "Ausführen || () -> G32 { x |= #! 1 + 1. ergo #! g + 1. }\n";
     erg = qs_fremd_comptime(bs, global_init, false, false, "nicht ausgewertet");
-    TEST_ANNAHME(erg.übersprungen == 1, "Globale Initialisierung zählt");
+    TEST_ANNAHME(erg.übersprungen == 1 && erg.hinweise == 1, "Nur das »#!« mit »g« bleibt unausgewertet");
 
     return prüfung_ergebnis_erfolg();
 }
