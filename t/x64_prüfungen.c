@@ -636,12 +636,14 @@ x64_prüfer_kurze_sprünge_prüfen(SPF_schöpfer_t* schöpfer, X64_Prüfer* prü
     return prüfung_ergebnis_erfolg();
 }
 
-// Eine Schleife aus `rumpf` NOPs und dem Rücksprung (gekürzt 2 Bytes) hinter `davor` Bytes; liefert die Füllung
+// Eine Schleife aus `rumpf` NOPs und dem Rücksprung (gekürzt 2 Bytes) hinter `davor` Bytes; liefert die Füllung.
+// `höchstens` 0: wie im nativen Backend
 static g32
-qs_x64_schleife_füllung(BIS_speicher_t* sp, g32 davor, g32 rumpf)
+qs_x64_schleife_füllung_bis(BIS_speicher_t* sp, g32 davor, g32 rumpf, n32 höchstens)
 {
     SPF_x64_kodierer_t* kod = spf_x64_kodierer_erstellen(sp);
     spf_x64_kodierer_init(sp, kod);
+    kod->ausrichten_höchstens = höchstens;
     g32 kopf = spf_x64_kod_marke_neu(kod);
     for (g32 i = 0; i < davor; ++i) spf_x64_ret(kod);
     n32 von = spf_x64_kod_position(kod);
@@ -667,6 +669,12 @@ qs_x64_schleife_füllung(BIS_speicher_t* sp, g32 davor, g32 rumpf)
     return weite == -(rumpf + 2) ? füllung : -3;
 }
 
+static g32
+qs_x64_schleife_füllung(BIS_speicher_t* sp, g32 davor, g32 rumpf)
+{
+    return qs_x64_schleife_füllung_bis(sp, davor, rumpf, 0);
+}
+
 Prüfung_Ergebnis
 x64_prüfer_schleifen_ausrichten_prüfen(SPF_schöpfer_t* schöpfer, X64_Prüfer* prüfer)
 {
@@ -682,6 +690,21 @@ x64_prüfer_schleifen_ausrichten_prüfen(SPF_schöpfer_t* schöpfer, X64_Prüfer
     {
         g32 füllung = qs_x64_schleife_füllung(&sp, davor, 38);
         TEST_ANNAHME_GL_G32(davor > 24 && davor < 64 ? 64 - davor : 0, füllung, "Jede Länge der Füllung");
+    }
+
+    // Längere Schleifen richtet nur der JIT aus: so wenige Zeilen wie möglich, vorn und hinten gleich viel Platz
+    for (g32 davor = 0; davor < 64; ++davor)
+    {
+        g32 füllung = qs_x64_schleife_füllung_bis(&sp, davor, 98, 512);
+        TEST_ANNAHME_GL_G32(davor <= 28 ? 0 : 78 - davor, füllung, "100 Bytes in zwei Zeilen");
+        füllung = qs_x64_schleife_füllung_bis(&sp, davor, 64, 512);
+        TEST_ANNAHME_GL_G32(
+            davor >= 15 && davor <= 47 ? 0 : (31 + 64 - davor) % 64, füllung, "66 Bytes nicht dicht am Rand");
+        füllung = qs_x64_schleife_füllung_bis(&sp, davor, 126, 512);
+        TEST_ANNAHME_GL_G32((64 - davor) % 64, füllung, "Zwei ganz volle Zeilen");
+        TEST_ANNAHME_GL_G32(0, qs_x64_schleife_füllung_bis(&sp, davor, 98, 99), "Ein Byte länger als erlaubt");
+        TEST_ANNAHME_GL_G32(qs_x64_schleife_füllung(&sp, davor, 38), qs_x64_schleife_füllung_bis(&sp, davor, 38, 512),
+            "Kurze Schleifen wie im nativen Backend");
     }
 
     // Zwei Schleifen, ein Sprung gleich vor der ersten, einer über beide und dahinter ein Aufruf. Ohne die

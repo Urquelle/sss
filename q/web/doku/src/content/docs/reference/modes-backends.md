@@ -86,7 +86,8 @@ program runs. This also applies to `#!`, the REPL and threads. Results, error me
 limits are the same with and without it; only the speed differs. Foreign calls, output and
 workbench calls always go through the interpreter. In the browser the VM interprets everything.
 [Bundles](../../library/bundles/) stay in processor registers if the processor has SSE4.2; without it
-each bundle operation is a slower call into the VM.
+each bundle operation is a slower call into the VM. The blocks of an innermost loop are kept together and
+aligned to cache lines, so the speed of a tight loop hardly depends on where its code ends up in memory.
 
 `--ohne-jit` turns it off, for example to compare run times:
 

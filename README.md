@@ -1160,6 +1160,7 @@ Alle Kernfeatures lassen sich direkt mit dem Ersteller ausführen:
 | [`d/beispiel_buendel_avx2.sss`](d/beispiel_buendel_avx2.sss) | Bündel mit 32 Byte: `#prozessor /Avx2` je Routine, `Prozessor/Kann(/Avx2)` zur Laufzeit | `e/sss d/beispiel_buendel_avx2.sss` |
 | [`d/beispiel_buendel_mischen.sss`](d/beispiel_buendel_mischen.sss) | Pixel mischen mit 32 Byte, wo es geht: gerade und ungerade Bytes getrennt, eine Rechnung für beide Breiten | `e/sss d/beispiel_buendel_mischen.sss` |
 | [`d/beispiel_jit.sss`](d/beispiel_jit.sss) | JIT der VM: häufige Routinen als Maschinencode, Vergleich mit `--ohne-jit` | `e/sss --zeit d/beispiel_jit.sss` |
+| [`d/beispiel_jit_schleifen.sss`](d/beispiel_jit_schleifen.sss) | Enge Schleifen im JIT der VM: Rumpf am Stück, auch mit `ergo` mittendrin | `e/sss --zeit --modus schnell d/beispiel_jit_schleifen.sss` |
 | [`d/beispiel_fremd_vm.sss`](d/beispiel_fremd_vm.sss) | Fremde C-Aufrufe in der VM, Speicher aus `malloc` | `e/sss d/beispiel_fremd_vm.sss` |
 | [`d/beispiel_fremd_erstellungszeit.sss`](d/beispiel_fremd_erstellungszeit.sss) | Fremde Aufrufe in `#!` | `e/sss d/beispiel_fremd_erstellungszeit.sss` |
 | [`d/beispiel_fremd_variadisch.sss`](d/beispiel_fremd_variadisch.sss) | Variadische C-Funktionen (`name \| ...`), Promotionen & Spreizung | `e/sss d/beispiel_fremd_variadisch.sss` |

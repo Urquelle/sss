@@ -122,8 +122,7 @@ typedef struct SPF_x64_ausrichtung_t
 } SPF_x64_ausrichtung_t;
 
 #define SPF_X64_CACHEZEILE 64
-// Längere Schleifen bleiben, wo sie sind
-#define SPF_X64_AUSRICHTEN_HÖCHSTENS 64
+#define SPF_X64_MARKE_OFFEN (-0x7FFFFFFF - 1) // Versatz einer Marke, die noch niemand gesetzt hat
 
 typedef struct SPF_x64_kodierer_t SPF_x64_kodierer_t;
 struct SPF_x64_kodierer_t
@@ -135,6 +134,7 @@ struct SPF_x64_kodierer_t
     BIS_SegmentFeld(SPF_x64_marke_fixup_t) marken_fixups;
     BIS_SegmentFeld(SPF_x64_kürzung_t) kürzungen;         // der laufenden Routine
     BIS_SegmentFeld(SPF_x64_ausrichtung_t) ausrichtungen; // der laufenden Routine, nach `von` geordnet
+    n32 ausrichten_höchstens; // längere Schleifen bleiben, wo sie sind; 0: eine Cachezeile
     // Für Routinen mit `#prozessor /Avx2`; alles andere bleibt bei der alten Kodierung
     w32 vex;          // Befehle auf XMM-Registern mit VEX kodieren
     w32 breit;        // solange es gilt, rechnen spf_x64_vek_…, MOVAPS, MOVUPS und XORPD auf 32 Byte (nur mit `vex`)
@@ -154,7 +154,8 @@ g32 spf_x64_kod_marke_neu(SPF_x64_kodierer_t* kod);
 void spf_x64_kod_marke_setzen(SPF_x64_kodierer_t* kod, g32 marke_id);
 w32 spf_x64_kod_marken_auflösen(SPF_x64_kodierer_t* kod);
 // Merkt die Schleife von `von` bis `bis` für spf_x64_kod_sprünge_kürzen vor, in der Reihenfolge des Codes. Sie
-// bekommt NOPs vor den Kopf, wenn sie dadurch in weniger Cachezeilen passt
+// bekommt NOPs vor den Kopf, wenn sie dadurch in weniger Cachezeilen passt (bis `ausrichten_höchstens` Bytes). Dafür
+// muss der Kodierer auf einer Cachezeile beginnen
 void spf_x64_kod_schleife_ausrichten(SPF_x64_kodierer_t* kod, n32 von, n32 bis);
 // Vor spf_x64_kod_marken_auflösen: Sprünge zu Marken, die nah genug liegen, bekommen ihre kurze Form, und der
 // Code rückt zusammen. Marken und Relokationen ziehen mit; andere gemerkte Stellen übersetzt
@@ -496,7 +497,7 @@ void spf_x64_jmp_r64(SPF_x64_kodierer_t* kod, SPF_x64_reg_e ziel_reg);
 void spf_x64_jmp_m64(SPF_x64_kodierer_t* kod, SPF_x64_reg_e basis, g32 disp);
 // Adresse einer Marke derselben Routine (RIP-relativ)
 void spf_x64_lea_marke(SPF_x64_kodierer_t* kod, SPF_x64_reg_e dst, g32 marke_id);
-// Sprung zu einer festen Stelle: `ziel` ist ihr Abstand vom Anfang des Kodierers, auch negativ
+// Sprung zu einer festen Stelle vor diesem Code: `ziel` ist ihr Abstand vom Anfang des Kodierers, also negativ
 void spf_x64_jmp_stelle(SPF_x64_kodierer_t* kod, g64 ziel);
 
 // SSE2 Gleitkomma (d64 / d32)

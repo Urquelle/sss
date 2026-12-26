@@ -153,7 +153,7 @@ g32
 spf_x64_kod_marke_neu(SPF_x64_kodierer_t* kod)
 {
     g32 id = (g32)bis_sf_anzahl(&kod->marken_versätze);
-    bis_sf_hinzufügen(kod->speicher, &kod->marken_versätze, -1);
+    bis_sf_hinzufügen(kod->speicher, &kod->marken_versätze, SPF_X64_MARKE_OFFEN);
     return id;
 }
 
@@ -184,7 +184,7 @@ spf_x64_kod_marken_auflösen(SPF_x64_kodierer_t* kod)
             return false;
         }
         g32 ziel = bis_sf_wert(&kod->marken_versätze, (n64)f.marke_id);
-        if (ziel < 0)
+        if (ziel == SPF_X64_MARKE_OFFEN)
         {
             return false;
         }
@@ -287,18 +287,29 @@ x64_sprung_passt_kurz(const SPF_x64_kodierer_t* kod, const SPF_x64_marke_fixup_t
     return abstand >= -128 && abstand <= 127;
 }
 
-// Füllung vor einer Schleife, die bei `von` beginnt: bis zur nächsten Cachezeile, wenn sie dann eine weniger belegt
+// Füllung vor einer Schleife, die bei `von` beginnt. Passt sie in eine Cachezeile, beginnt sie höchstens mit der
+// nächsten. Längere (nur der JIT lässt sie zu) belegen möglichst wenige Zeilen und verteilen sich gleichmäßig auf sie:
+// In einer ganz vollen stehen oft mehr Befehle, als der Prozessor auf einmal fertig übersetzt holt
 static n32
-x64_schleife_füllung(n32 von, n32 länge)
+x64_schleife_füllung(const SPF_x64_kodierer_t* kod, n32 von, n32 länge)
 {
-    n32 in_zeile = von % SPF_X64_CACHEZEILE;
-    if (länge == 0 || länge > SPF_X64_AUSRICHTEN_HÖCHSTENS || in_zeile == 0)
+    n32 höchstens = kod->ausrichten_höchstens > 0 ? kod->ausrichten_höchstens : SPF_X64_CACHEZEILE;
+    if (länge == 0 || länge > höchstens)
     {
         return 0;
     }
-    n32 zeilen = (in_zeile + länge + SPF_X64_CACHEZEILE - 1) / SPF_X64_CACHEZEILE;
-    n32 mindestens = (länge + SPF_X64_CACHEZEILE - 1) / SPF_X64_CACHEZEILE;
-    return zeilen > mindestens ? SPF_X64_CACHEZEILE - in_zeile : 0;
+    n32 in_zeile = von % SPF_X64_CACHEZEILE;
+    if (länge <= SPF_X64_CACHEZEILE)
+    {
+        return in_zeile + länge > SPF_X64_CACHEZEILE ? SPF_X64_CACHEZEILE - in_zeile : 0;
+    }
+    n32 mitte = (SPF_X64_CACHEZEILE - länge % SPF_X64_CACHEZEILE) % SPF_X64_CACHEZEILE / 2;
+    n32 spielraum = mitte < SPF_X64_CACHEZEILE / 4 ? mitte : SPF_X64_CACHEZEILE / 4;
+    if (in_zeile >= mitte - spielraum && in_zeile <= mitte + spielraum)
+    {
+        return 0;
+    }
+    return (mitte + SPF_X64_CACHEZEILE - in_zeile) % SPF_X64_CACHEZEILE;
 }
 
 // Trägt in `kürzungen` ein, was die kurzen Sprünge und, mit `ausrichten`, die Füllungen verschieben. Beide Listen
@@ -338,7 +349,7 @@ x64_lage_berechnen(SPF_x64_kodierer_t* kod, w32 ausrichten)
             const SPF_x64_marke_fixup_t* f = bis_sf_element(&kod->marken_fixups, k);
             länge -= f->kurz ? x64_sprung_kopf(kod, f->patch_versatz) + 2 : 0;
         }
-        a->füllung = x64_schleife_füllung((n32)((g32)a->von - gespart), länge);
+        a->füllung = x64_schleife_füllung(kod, (n32)((g32)a->von - gespart), länge);
         if (a->füllung > 0)
         {
             gespart -= (g32)a->füllung;
@@ -1482,8 +1493,9 @@ spf_x64_lea_marke(SPF_x64_kodierer_t* kod, SPF_x64_reg_e dst, g32 marke_id)
 void
 spf_x64_jmp_stelle(SPF_x64_kodierer_t* kod, g64 ziel)
 {
-    x64_u8(kod, 0xE9);
-    x64_u32(kod, (n32)(g32)(ziel - ((g64)spf_x64_kod_position(kod) + 4)));
+    g32 marke = spf_x64_kod_marke_neu(kod);
+    *bis_sf_element(&kod->marken_versätze, (n64)marke) = (g32)ziel;
+    spf_x64_jmp_marke(kod, marke);
 }
 
 void

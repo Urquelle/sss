@@ -1,0 +1,50 @@
+## Beispielprogramm: enge Schleifen im JIT der VM. Der JIT hält die Blöcke einer innersten Schleife beisammen und wählt
+## ihre Lage im Speicher so, dass sie möglichst wenige Cachezeilen (64 Byte) belegt.
+## Ausführen:       e/sss --zeit --modus schnell d/beispiel_jit_schleifen.sss
+## Zum Vergleich:   e/sss --zeit --modus schnell --ohne-jit d/beispiel_jit_schleifen.sss
+##
+## Die Ergebnisse sind mit und ohne JIT dieselben.
+
+#import "std/ea.sss".
+
+## `ergo` verlässt die Schleife mittendrin. Sein Code steht hinter ihr, der Rumpf bleibt kurz
+Finde || (feld | []N8; gesucht | N8) -> G64
+{
+    für i | 0..feld/länge
+    {
+        wenn feld[i] == gesucht { ergo G64(i). }
+    }
+    ergo -1.
+}
+
+## Mehrere Wege durch den Rumpf: Alle, die zum nächsten Durchlauf führen, stehen am Stück
+Bewerte || (feld | []N8) -> G64
+{
+    s | G64 = 0.
+    für i | 0..feld/länge
+    {
+        byte |= G64(feld[i]).
+        wenn byte == 255 { ergo -s. }
+        wenn byte % 2 == 0
+        {
+            wenn byte > 100 { s -= byte. } sonst { s += byte. }
+        }
+        sonst { s += 1. }
+    }
+    ergo s.
+}
+
+Ausführen || () -> G32
+{
+    feld | [16384]N8.
+    für i | 0..16384 { feld[i] = N8(i * 7 % 200). }
+
+    gefunden | G64 = 0.
+    für k | 0..100 { gefunden += Finde(feld[..]; N8(201 + k % 3)). }
+
+    summe | G64 = 0.
+    für k | 0..100 { summe += Bewerte(feld[..]). }
+
+    AusgabeZeile(»{} {} {}«; Finde(feld[..]; 77); gefunden; summe).
+    ergo 0.
+}

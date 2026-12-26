@@ -103,6 +103,7 @@ vm_jit_laufen(SPF_vm_jit_t* jit, SPF_vm_jit_zustand_t* zustand, void* code)
 #define JIT_MAX_BEFEHLE     30000  // größere Routinen bleiben beim Interpreter
 #define JIT_MAX_NULLEN      256    // bis hier ohne Schleife
 #define JIT_MAX_KOPIEREN    128    // bis hier ohne Aufruf
+#define JIT_AUSRICHTEN      512    // längere Schleifen bleiben, wo sie im Codespeicher gerade landen
 #define JIT_MIN_STRECKE     4      // so viele Befehle bis zum nächsten Ausstieg lohnen einen Wiedereintritt
 
 typedef struct SPF_vm_jit_code_t
@@ -218,6 +219,7 @@ typedef struct JIT_block_t
     g32 anfang;
     g32 ende; // einschließlich
     g32 nach[2];
+    g32 schleife; // Kopf der innersten Schleife, zu der er gehört, sonst -1
 } JIT_block_t;
 
 typedef struct JIT_ausstieg_t
@@ -264,7 +266,9 @@ typedef struct JIT_t
     g32 sortiert_anzahl;
     n64* satz_liest;    // Bitfelder des Blocks, den jit_lebenszeiten gerade ansieht
     n64* satz_schreibt;
+    g32* reihenfolge; // der Blöcke im Maschinencode
     // Während der Ausgabe
+    g32 danach; // erster Befehl des Blocks, der im Maschinencode folgt, sonst `n`
     g32 nächster;
     g32* aktiv;
     g32 aktiv_anzahl;
@@ -676,7 +680,7 @@ jit_zerlegen(JIT_t* j)
         if (j->info[p].block_anfang)
         {
             ++block;
-            j->blöcke[block] = (JIT_block_t){ .anfang = p, .nach = { -1, -1 } };
+            j->blöcke[block] = (JIT_block_t){ .anfang = p, .nach = { -1, -1 }, .schleife = -1 };
         }
         j->blöcke[block].ende = p;
         j->info[p].block = block;
@@ -782,6 +786,144 @@ jit_zerlegen(JIT_t* j)
                 }
             }
             j->info[p + 1].eintritt = lohnt;
+        }
+    }
+}
+
+// Sucht die innersten Schleifen (`schleife` der Blöcke) und legt die Reihenfolge der Blöcke im Maschinencode fest:
+// Jede dieser Schleifen steht am Stück, der Kopf vorn, der Rest nach dem Ablauf; Wege hinaus kommen erst dahinter.
+// Alles andere bleibt in der Reihenfolge der Befehle. Lebenszeiten und Register folgen den Befehlen und merken von
+// der Reihenfolge nichts
+static void
+jit_reihen(JIT_t* j)
+{
+    g32 n = j->block_anzahl;
+    j->reihenfolge = jit_anfordern(j, (n64)n * sizeof(g32));
+
+    // Tiefensuche: `ablauf` nennt ab `erster` die erreichbaren Blöcke, jeden vor allen, zu denen er nicht zurückspringt
+    g32* stapel = jit_anfordern(j, (n64)n * sizeof(g32));
+    g32* ablauf = jit_anfordern(j, (n64)n * sizeof(g32));
+    g32* platz = jit_anfordern(j, (n64)n * sizeof(g32)); // Stelle in `ablauf`
+    n8* gesehen = jit_anfordern(j, (n64)n);
+    n8* kante = jit_anfordern(j, (n64)n); // Nachfolger, den die Suche als Nächstes ansieht
+    g32 erster = n;
+    g32 höhe = 0;
+    stapel[höhe++] = 0;
+    gesehen[0] = 1;
+    while (höhe > 0)
+    {
+        g32 i = stapel[höhe - 1];
+        if (kante[i] == 2)
+        {
+            ablauf[--erster] = i;
+            platz[i] = erster;
+            --höhe;
+            continue;
+        }
+        g32 nach = j->blöcke[i].nach[kante[i]++];
+        if (nach >= 0 && !gesehen[nach])
+        {
+            gesehen[nach] = 1;
+            stapel[höhe++] = nach;
+        }
+    }
+
+    // Vorgänger von Block `i`: vorher[ab[i]] bis vorher[ab[i + 1] - 1]
+    g32* ab = jit_anfordern(j, ((n64)n + 2) * sizeof(g32));
+    g32* vorher = jit_anfordern(j, 2 * (n64)n * sizeof(g32));
+    n8* ist_kopf = jit_anfordern(j, (n64)n);
+    for (g32 k = erster; k < n; ++k)
+    {
+        for (g32 z = 0; z < 2; ++z)
+        {
+            g32 nach = j->blöcke[ablauf[k]].nach[z];
+            if (nach >= 0)
+            {
+                ab[nach + 2] += 1;
+                ist_kopf[nach] |= platz[nach] <= k;
+            }
+        }
+    }
+    for (g32 i = 2; i < n + 2; ++i)
+    {
+        ab[i] += ab[i - 1];
+    }
+    for (g32 k = erster; k < n; ++k)
+    {
+        for (g32 z = 0; z < 2; ++z)
+        {
+            g32 nach = j->blöcke[ablauf[k]].nach[z];
+            if (nach >= 0)
+            {
+                vorher[ab[nach + 1]++] = ablauf[k];
+            }
+        }
+    }
+
+    // Zu einer Schleife gehört, wovon ein Weg zum Rücksprung führt, ohne über den Kopf zu gehen. Liegt darin ein
+    // anderer Kopf, ist sie nicht die innerste. Führt auch ein Sprung mitten hinein, bleibt sie, wie sie ist
+    g32* zuletzt = jit_anfordern(j, (n64)n * sizeof(g32)); // Kopf + 1 der Schleife, die den Block zuletzt sah
+    g32* umfang = jit_anfordern(j, (n64)n * sizeof(g32));  // beim Kopf: Blöcke der Schleife
+    for (g32 k = erster; k < n; ++k)
+    {
+        g32 kopf = ablauf[k];
+        if (!ist_kopf[kopf])
+        {
+            continue;
+        }
+        g32 anzahl = 0;
+        stapel[anzahl++] = kopf;
+        zuletzt[kopf] = kopf + 1;
+        w32 innerste = true;
+        for (g32 q = 0; q < anzahl && innerste; ++q)
+        {
+            g32 i = stapel[q];
+            innerste = j->blöcke[i].schleife < 0 && (q == 0 || !ist_kopf[i]);
+            for (g32 v = ab[i]; v < ab[i + 1]; ++v)
+            {
+                g32 von = vorher[v];
+                if (platz[von] < k)
+                {
+                    innerste = innerste && q == 0; // nur der Kopf darf von außen erreichbar sein
+                }
+                else if (zuletzt[von] != kopf + 1)
+                {
+                    zuletzt[von] = kopf + 1;
+                    stapel[anzahl++] = von;
+                }
+            }
+        }
+        for (g32 q = 0; q < anzahl && innerste; ++q)
+        {
+            j->blöcke[stapel[q]].schleife = kopf;
+        }
+        umfang[kopf] = anzahl;
+    }
+
+    n8* steht = jit_anfordern(j, (n64)n);
+    g32 fertig = 0;
+    for (g32 i = 0; i < n; ++i)
+    {
+        if (steht[i])
+        {
+            continue;
+        }
+        g32 kopf = j->blöcke[i].schleife;
+        if (kopf < 0)
+        {
+            j->reihenfolge[fertig++] = i;
+            continue;
+        }
+        j->reihenfolge[fertig++] = kopf;
+        steht[kopf] = 1;
+        for (g32 k = platz[kopf] + 1, offen = umfang[kopf] - 1; offen > 0; ++k)
+        {
+            if (j->blöcke[ablauf[k]].schleife == kopf)
+            {
+                j->reihenfolge[fertig++] = ablauf[k];
+                steht[ablauf[k]] = 1;
+                --offen;
+            }
         }
     }
 }
@@ -1665,25 +1807,24 @@ static void
 jit_sprung(JIT_t* j, g64 pc)
 {
     g32 p = (g32)(pc - j->routine->code_start);
-    g32 nächster = j->pc + 1;
-    if (p != nächster)
+    if (p != j->danach)
     {
         spf_x64_jmp_marke(&j->kod, j->info[p].marke);
     }
 }
 
 static void
-jit_verzweigen(JIT_t* j, SPF_x64_bed_e bed, const SPF_vm_befehl_t* v, g32 p)
+jit_verzweigen(JIT_t* j, SPF_x64_bed_e bed, const SPF_vm_befehl_t* v)
 {
     g32 dann = (g32)(v->b - j->routine->code_start);
     g32 sonst = (g32)(v->imm_ganz - j->routine->code_start);
-    if (dann == p + 1)
+    if (dann == j->danach)
     {
         spf_x64_jcc_marke(&j->kod, (SPF_x64_bed_e)((g32)bed ^ 1), j->info[sonst].marke);
         return;
     }
     spf_x64_jcc_marke(&j->kod, bed, j->info[dann].marke);
-    if (sonst != p + 1)
+    if (sonst != j->danach)
     {
         spf_x64_jmp_marke(&j->kod, j->info[sonst].marke);
     }
@@ -1745,7 +1886,7 @@ jit_vergleichen(JIT_t* j, const SPF_vm_befehl_t* b)
 
     if (verschmelzen && !nur_geordnet && !auch_ungeordnet)
     {
-        jit_verzweigen(j, bed, v, j->pc + 1);
+        jit_verzweigen(j, bed, v);
         return true;
     }
     spf_x64_setcc_r8(&j->kod, bed, JIT_A);
@@ -1759,7 +1900,7 @@ jit_vergleichen(JIT_t* j, const SPF_vm_befehl_t* b)
     if (verschmelzen)
     {
         spf_x64_test_rr(&j->kod, JIT_A, JIT_A);
-        jit_verzweigen(j, SPF_X64_BED_NE, v, j->pc + 1);
+        jit_verzweigen(j, SPF_X64_BED_NE, v);
         return true;
     }
     jit_fertig(j, b->ziel, JIT_A);
@@ -2946,7 +3087,7 @@ jit_befehl(JIT_t* j, const SPF_vm_befehl_t* b)
         {
             SPF_x64_reg_e ra = jit_holen(j, b->a, JIT_A);
             spf_x64_test_rr(&j->kod, ra, ra);
-            jit_verzweigen(j, SPF_X64_BED_NE, b, j->pc);
+            jit_verzweigen(j, SPF_X64_BED_NE, b);
         } break;
         case SPF_IR_OP_RÜCKGABE:
             jit_zurückgeben(j, b);
@@ -2979,6 +3120,7 @@ jit_ausgeben(JIT_t* j)
 {
     SPF_vm_jit_t* jit = j->jit;
     w32 erreichbar = true;
+    n32 schleife_von = 0; // Anfang der innersten Schleife, deren Blöcke gerade an der Reihe sind
     j->rückkehr_marke = -1;
     for (g32 p = 0; p < j->n; ++p)
     {
@@ -2989,103 +3131,127 @@ jit_ausgeben(JIT_t* j)
         }
     }
 
-    for (g32 p = 0; p < j->n; ++p)
+    for (g32 i = 0; i < j->block_anzahl; ++i)
     {
-        JIT_befehl_t* info = &j->info[p];
-        const SPF_vm_befehl_t* b = j->bef[p];
-        if (info->art == JIT_ART_TEIL)
+        g32 nummer = j->reihenfolge[i];
+        const JIT_block_t* block = &j->blöcke[nummer];
+        j->danach = i + 1 < j->block_anzahl ? j->blöcke[j->reihenfolge[i + 1]].anfang : j->n;
+        if (i > 0 && nummer < j->reihenfolge[i - 1])
         {
-            continue;
+            j->nächster = 0; // zurück in den Befehlen: die Liste der lebenden Werte neu aufbauen
+            j->aktiv_anzahl = 0;
         }
-        j->pc = p;
-        jit_aktiv_nachführen(j, p);
-        w32 neue_strecke = false;
-
-        if (info->eintritt)
+        for (g32 p = block->anfang; p <= block->ende; ++p)
         {
-            const SPF_vm_befehl_t* vorher = j->bef[p - 1];
-            if (j->info[p - 1].art == JIT_ART_AUFRUF && j->eintritt_marken[p] >= 0)
+            JIT_befehl_t* info = &j->info[p];
+            const SPF_vm_befehl_t* b = j->bef[p];
+            if (info->art == JIT_ART_TEIL)
             {
-                // Rückkehr aus Maschinencode: Der Interpreter hätte das Ergebnis schon ins VM-Register gelegt
+                continue;
+            }
+            j->pc = p;
+            jit_aktiv_nachführen(j, p);
+            w32 neue_strecke = false;
+
+            if (info->eintritt)
+            {
+                const SPF_vm_befehl_t* vorher = j->bef[p - 1];
+                if (j->info[p - 1].art == JIT_ART_AUFRUF && j->eintritt_marken[p] >= 0)
+                {
+                    // Rückkehr aus Maschinencode: Der Interpreter hätte das Ergebnis schon ins VM-Register gelegt
+                    spf_x64_kod_marke_setzen(&j->kod, j->eintritt_marken[p]);
+                    spf_x64_sub_ri32(&j->kod, JIT_R, (j->routine->register_anzahl + vorher->arg_anzahl) * 16);
+                    const JIT_wert_t* w = jit_wert(j, vorher->ziel);
+                    if (w != NULL && w->ort != JIT_ORT_KEINER)
+                    {
+                        if (w->klasse >= JIT_KLASSE_BÜNDEL)
+                        {
+                            spf_x64_movups_xm(&j->kod, JIT_X0, JIT_Z, JIT_Z_FELD(rückgabe));
+                            spf_x64_movups_mx(&j->kod, JIT_R, jit_platz(vorher->ziel), JIT_X0);
+                        }
+                        else
+                        {
+                            spf_x64_mov_rm64(&j->kod, JIT_A, JIT_Z, JIT_Z_FELD(rückgabe));
+                            spf_x64_mov_mr64(&j->kod, JIT_R, jit_platz(vorher->ziel), JIT_A);
+                        }
+                    }
+                }
+                j->eintritt_marken[p] = spf_x64_kod_marke_neu(&j->kod);
                 spf_x64_kod_marke_setzen(&j->kod, j->eintritt_marken[p]);
-                spf_x64_sub_ri32(&j->kod, JIT_R, (j->routine->register_anzahl + vorher->arg_anzahl) * 16);
-                const JIT_wert_t* w = jit_wert(j, vorher->ziel);
-                if (w != NULL && w->ort != JIT_ORT_KEINER)
+                for (g32 k = 0; k < j->aktiv_anzahl; ++k)
                 {
-                    if (w->klasse >= JIT_KLASSE_BÜNDEL)
-                    {
-                        spf_x64_movups_xm(&j->kod, JIT_X0, JIT_Z, JIT_Z_FELD(rückgabe));
-                        spf_x64_movups_mx(&j->kod, JIT_R, jit_platz(vorher->ziel), JIT_X0);
-                    }
-                    else
-                    {
-                        spf_x64_mov_rm64(&j->kod, JIT_A, JIT_Z, JIT_Z_FELD(rückgabe));
-                        spf_x64_mov_mr64(&j->kod, JIT_R, jit_platz(vorher->ziel), JIT_A);
-                    }
+                    jit_in_register(j, j->aktiv[k]);
+                }
+                erreichbar = true;
+                neue_strecke = true;
+            }
+            if (info->block_anfang)
+            {
+                spf_x64_kod_marke_setzen(&j->kod, info->marke);
+                erreichbar = true;
+                neue_strecke = true;
+            }
+            if (p == block->anfang && block->schleife == nummer)
+            {
+                schleife_von = spf_x64_kod_position(&j->kod);
+            }
+            if (info->schleifen_kopf && !info->eintritt)
+            {
+                JIT_kopf_t* kopf = bis_sf_anfügen(j->speicher, &j->köpfe);
+                kopf->pc = p;
+                kopf->anzahl = jit_aktive_sammeln(j, true, &kopf->werte);
+            }
+            if (!erreichbar)
+            {
+                continue;
+            }
+            if (neue_strecke)
+            {
+                j->letzter_ausstieg = NULL;
+                j->strecke_ende = jit_strecke(j, p);
+                if (j->strecke_ende > p)
+                {
+                    spf_x64_sub_ri32(&j->kod, JIT_N, j->strecke_ende - p);
+                    spf_x64_jcc_marke(&j->kod, SPF_X64_BED_B, jit_ausstieg(j, false));
                 }
             }
-            j->eintritt_marken[p] = spf_x64_kod_marke_neu(&j->kod);
-            spf_x64_kod_marke_setzen(&j->kod, j->eintritt_marken[p]);
-            for (g32 i = 0; i < j->aktiv_anzahl; ++i)
-            {
-                jit_in_register(j, j->aktiv[i]);
-            }
-            erreichbar = true;
-            neue_strecke = true;
-        }
-        if (info->block_anfang)
-        {
-            spf_x64_kod_marke_setzen(&j->kod, info->marke);
-            erreichbar = true;
-            neue_strecke = true;
-        }
-        if (info->schleifen_kopf && !info->eintritt)
-        {
-            JIT_kopf_t* kopf = bis_sf_anfügen(j->speicher, &j->köpfe);
-            kopf->pc = p;
-            kopf->anzahl = jit_aktive_sammeln(j, true, &kopf->werte);
-        }
-        if (!erreichbar)
-        {
-            continue;
-        }
-        if (neue_strecke)
-        {
-            j->letzter_ausstieg = NULL;
-            j->strecke_ende = jit_strecke(j, p);
-            if (j->strecke_ende > p)
-            {
-                spf_x64_sub_ri32(&j->kod, JIT_N, j->strecke_ende - p);
-                spf_x64_jcc_marke(&j->kod, SPF_X64_BED_B, jit_ausstieg(j, false));
-            }
-        }
 
-        switch ((JIT_art_e)info->art)
-        {
-            case JIT_ART_AUSSTIEG:
-                spf_x64_jmp_marke(&j->kod, jit_ausstieg(j, false));
-                erreichbar = false;
-                break;
-            case JIT_ART_AUFRUF:
-                jit_aufrufen(j, b);
-                erreichbar = false;
-                break;
-            case JIT_ART_HILFE:
-                jit_hilfe_rufen(j, b);
-                break;
-            case JIT_ART_PARALLEL:
-                jit_parallel(j, p);
-                break;
-            default:
+            switch ((JIT_art_e)info->art)
             {
-                g32 zusätzlich = jit_befehl(j, b);
-                if (zusätzlich < 0)
+                case JIT_ART_AUSSTIEG:
+                    spf_x64_jmp_marke(&j->kod, jit_ausstieg(j, false));
+                    erreichbar = false;
+                    break;
+                case JIT_ART_AUFRUF:
+                    jit_aufrufen(j, b);
+                    erreichbar = false;
+                    break;
+                case JIT_ART_HILFE:
+                    jit_hilfe_rufen(j, b);
+                    break;
+                case JIT_ART_PARALLEL:
+                    jit_parallel(j, p);
+                    break;
+                default:
                 {
-                    return false;
-                }
-                p += zusätzlich;
-                erreichbar = !spf_ir_op_ist_terminator(j->bef[p]->op);
-            } break;
+                    g32 zusätzlich = jit_befehl(j, b);
+                    if (zusätzlich < 0)
+                    {
+                        return false;
+                    }
+                    p += zusätzlich;
+                    erreichbar = !spf_ir_op_ist_terminator(j->bef[p]->op);
+                } break;
+            }
+        }
+        if (erreichbar && !spf_ir_op_ist_terminator(j->bef[block->ende]->op) && j->danach != block->ende + 1)
+        {
+            spf_x64_jmp_marke(&j->kod, j->info[block->ende + 1].marke);
+        }
+        if (block->schleife >= 0 &&
+            (i + 1 == j->block_anzahl || j->blöcke[j->reihenfolge[i + 1]].schleife != block->schleife))
+        {
+            spf_x64_kod_schleife_ausrichten(&j->kod, schleife_von, spf_x64_kod_position(&j->kod));
         }
     }
 
@@ -3122,6 +3288,12 @@ jit_ausgeben(JIT_t* j)
         spf_x64_kod_marke_setzen(&j->kod, j->rückkehr_marke);
         spf_x64_jmp_stelle(&j->kod, jit->ausstieg_rückkehr - j->basis);
     }
+    // Nur wegen der Schleifen: Kürzere Sprünge allein bringen hier nichts, die meisten führen weit weg zu Ausstiegen
+    if (bis_sf_anzahl(&j->kod.ausrichtungen) > 0)
+    {
+        spf_x64_kod_sprünge_kürzen(&j->kod);
+    }
+    // Erst jetzt steht fest, wo der Code endet; die Festdaten müssen auf 16 Byte liegen
     for (n64 i = 0; i < bis_sf_anzahl(&j->festdaten); ++i)
     {
         const JIT_festdaten_t* f = bis_sf_element(&j->festdaten, i);
@@ -3148,8 +3320,9 @@ jit_ablegen_code(SPF_vm_jit_t* jit, BIS_speicher_t* speicher, SPF_x64_kodierer_t
     {
         return -1;
     }
+    // Der Kodierer richtet Schleifen nach dem Anfang der Routine aus, darum beginnt sie auf einer Cachezeile.
     // Mit Fäden bekommt jede Übersetzung eigene Seiten: Auf angefangenen läuft vielleicht gerade jemand
-    jit->code_benutzt = (g64)vm_ausrichten((n64)(versatz + größe), jit->mit_fäden ? 4096 : 16);
+    jit->code_benutzt = (g64)vm_ausrichten((n64)(versatz + größe), jit->mit_fäden ? 4096 : SPF_X64_CACHEZEILE);
     return versatz;
 }
 
@@ -3172,6 +3345,7 @@ jit_übersetzen(SPF_vm_jit_t* jit, g32 id)
     bis_sf_init(&j.köpfe);
     bis_sf_init(&j.festdaten);
     spf_x64_kodierer_init(j.speicher, &j.kod);
+    j.kod.ausrichten_höchstens = JIT_AUSRICHTEN;
     j.bef = jit_anfordern(&j, (n64)j.n * sizeof(SPF_vm_befehl_t*));
     j.info = jit_anfordern(&j, ((n64)j.n + 1) * sizeof(JIT_befehl_t));
     j.werte = jit_anfordern(&j, (n64)j.wert_anzahl * sizeof(JIT_wert_t));
@@ -3187,6 +3361,7 @@ jit_übersetzen(SPF_vm_jit_t* jit, g32 id)
     }
 
     jit_zerlegen(&j);
+    jit_reihen(&j);
     jit_lebenszeiten(&j);
     jit_konstanten(&j);
     jit_register_verteilen(&j);
