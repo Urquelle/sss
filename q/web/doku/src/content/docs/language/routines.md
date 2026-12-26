@@ -102,6 +102,29 @@ Ausführen || () -> G32
   `i; f[i] = F().` the index is the old value of `i`.
 - `|=` and `||=` need at least one new variable; otherwise use `=` (error E0058).
 
+## Several names for one type
+
+`a, b | T` declares one parameter per name, as it does for variables and fields. Type and default value hold
+for each of them, and a call passes one argument per name.
+
+```sss
+Fläche || (breite, höhe | G32 = 10) -> G32 { ergo breite * höhe. }
+Gleiche || (a, b | ?T) -> Bool { ergo a == b. }             ## the first argument determines T
+Rechne || (f | (a, b | G32) -> G32) -> G32 { ergo f(3; 4). }
+
+Ausführen || () -> G32
+{
+    #ausgabe Fläche(4; 5)       ## 20
+    #ausgabe Fläche(4)          ## 40
+    #ausgabe Gleiche(»a«; »a«)  ## wahr
+    #ausgabe Rechne(Fläche)     ## 12
+    ergo 0.
+}
+```
+
+This also works in methods, lambdas and routine types. A variadic parameter (`..T`) and a parameter fixed at
+creation time (`?n | T`) take exactly one name.
+
 ## Default arguments
 
 A parameter may have a default after its type. A call that leaves the argument out evaluates the

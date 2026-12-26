@@ -1183,6 +1183,7 @@ Alle Kernfeatures lassen sich direkt mit dem Ersteller ausführen:
 | [`d/beispiel_lambdas.sss`](d/beispiel_lambdas.sss) | Lambdas `(x \| G32) -> G32 { … }` als Argument, Rückgabe, Feldstandard & in Generik | `e/sss d/beispiel_lambdas.sss` |
 | [`d/beispiel_praegen.sss`](d/beispiel_praegen.sss) | `#prägen`: Argumente und Typen einer Routine fest einprägen, benannt & als Ausdruck | `e/sss d/beispiel_praegen.sss` |
 | [`d/beispiel_anpassen.sss`](d/beispiel_anpassen.sss) | `#anpassen`: die `?`-Parameter einer Routine beim Erstellen prüfen oder ändern | `e/sss d/beispiel_anpassen.sss` |
+| [`d/beispiel_parameter_namen.sss`](d/beispiel_parameter_namen.sss) | Mehrere Namen je Parameter: `(a, b \| G32 = 10)`, auch bei `?T` & in Routinentypen | `e/sss d/beispiel_parameter_namen.sss` |
 | [`d/beispiel_closures.sss`](d/beispiel_closures.sss) | Closures: Lambdas mit `mit (n; &m; name = …)` für Verträge, dynamisch, statisch & als Wert | `e/sss d/beispiel_closures.sss` |
 | [`d/beispiel_datum.sss`](d/beispiel_datum.sss) | `std/datum.sss`: Tage vergleichen, Tage/Monate/Jahre addieren, vergangene Zeit, Unixzeit | `e/sss d/beispiel_datum.sss` |
 | [`d/beispiel_ueberladung.sss`](d/beispiel_ueberladung.sss) | Funktions- und Methodenüberladung, Operatoren mit anderem Typ rechts, `+=` | `e/sss d/beispiel_ueberladung.sss` |

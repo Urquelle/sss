@@ -4720,6 +4720,38 @@ spf_syn_anpassen_einlesen(
     return erg;
 }
 
+// `a, b | T` als Parameter: Jeder Name wird ein eigener Parameter mit demselben Typ, Standardwert und denselben Marken.
+// Variadische Parameter bleiben ganz, sie dürfen nur einen Namen haben (Meldung in spf_syn_routine_kern).
+static g32
+spf_syn_parameter_aufteilen(BIS_speicher_t* speicher, BIS_Feld(Syn_Deklaration)* parameter, g32 index)
+{
+    SYN_knoten_t* erster = bis_feld_zgr_element(*parameter, index);
+    BIS_Feld(Syn_Ausdruck) namen = erster->deklaration->namen;
+    g32 anzahl = bis_feld_anzahl(namen);
+    if (anzahl < 2 || syn_parameter_ist_variadisch(erster) || syn_parameter_ist_c_variadisch(erster))
+    {
+        return 1;
+    }
+    for (g32 i = 0; i < anzahl; ++i)
+    {
+        SYN_knoten_t* name = bis_feld_zgr_element(namen, i);
+        BIS_Feld(Syn_Ausdruck) einer = bis_feld_zgr(speicher, sizeof(Syn_Ausdruck));
+        bis_feld_zgr_hinzufügen(speicher, &einer, name);
+        if (i == 0)
+        {
+            erster->deklaration->namen = einer;
+            continue;
+        }
+        // Das Feld kann beim Hinzufügen umziehen
+        SYN_knoten_t* weiterer = syn_knoten_klonen(speicher, bis_feld_zgr_element(*parameter, index));
+        weiterer->spanne = spf_spanne_bereich(name->spanne, weiterer->spanne);
+        weiterer->deklaration->namen = einer;
+        weiterer->deklaration->ist_weiterer_name = true;
+        bis_feld_zgr_hinzufügen(speicher, parameter, weiterer);
+    }
+    return anzahl;
+}
+
 static SYN_knoten_t*
 spf_syn_routine_kern(BIS_speicher_t* speicher, SPF_syntax_t* syntax, SPF_glied_t* klammer_auf)
 {
@@ -4848,6 +4880,7 @@ spf_syn_routine_kern(BIS_speicher_t* speicher, SPF_syntax_t* syntax, SPF_glied_t
             {
                 SYN_knoten_t* letzter = bis_feld_zgr_element(parameter, vor_marken);
                 letzter->deklaration->marken = marken;
+                stellen += spf_syn_parameter_aufteilen(speicher, &parameter, vor_marken) - 1;
             }
             else
             {
@@ -5822,19 +5855,28 @@ spf_syn_spezifizierung_einlesen_kern(BIS_speicher_t* speicher, SPF_syntax_t* syn
                     break;
                 }
 
-                SPF_glied_t* g0 = spf_syn_glied(syntax, 0);
-                SPF_glied_t* g1 = spf_syn_glied(syntax, 1);
-
-                if (g0->art == SPF_GLIED_BEZEICHNER && g1->art == SPF_GLIED_BALKEN)
+                // `x | T` und `x, y | T`: Der Typ kennt nur, wie viele es sind
+                g32 namen = 0;
+                while (spf_syn_ist(syntax, SPF_GLIED_BEZEICHNER, 2 * namen) &&
+                       spf_syn_ist(syntax, SPF_GLIED_KOMMA, 2 * namen + 1))
                 {
-                    (void)spf_syn_ausdruck_einlesen(speicher, syntax);
-                    spf_syn_erwarte(speicher, syntax, SPF_GLIED_BALKEN);
+                    namen += 1;
+                }
+                if (spf_syn_ist(syntax, SPF_GLIED_BEZEICHNER, 2 * namen) &&
+                    spf_syn_ist(syntax, SPF_GLIED_BALKEN, 2 * namen + 1))
+                {
+                    namen += 1;
+                    spf_syn_weiter(syntax, 2 * namen);
+                }
+                else
+                {
+                    namen = 1; // nur der Typ
                 }
 
                 SYN_knoten_t* spez = spf_syn_spezifizierung_einlesen(speicher, syntax);
-                if (spez->art != AST_KNOTEN_SPEZIFIZIERUNG_UNGÜLTIG)
+                for (g32 i = 0; i < namen && spez->art != AST_KNOTEN_SPEZIFIZIERUNG_UNGÜLTIG; ++i)
                 {
-                    bis_feld_zgr_hinzufügen(speicher, &parameter, spez);
+                    bis_feld_zgr_hinzufügen(speicher, &parameter, i == 0 ? spez : syn_knoten_klonen(speicher, spez));
                 }
 
                 if (!spf_syn_passt(syntax, SPF_GLIED_STRICHPUNKT))

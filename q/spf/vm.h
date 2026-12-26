@@ -120,6 +120,11 @@ typedef struct SPF_vm_ruf_t
 SPF_backend_ergebnis_t spf_vm_ebene_rufen(
     BIS_speicher_t* speicher, const struct SPF_vm_ebene_t* ebene, const SPF_vm_ruf_t* ruf);
 
+#define SPF_VM_DEZIMAL_TEXT 128 // Platz für den längsten Text samt Endzeichen
+
+// Kürzester Text, der wieder dieselbe Kommazahl ergibt, in der Schreibweise von `#ausgabe` (`10,0`)
+void spf_vm_dezimal_text(char* b, d64 w, w32 einfach);
+
 void spf_vm_fehler_ausgeben(BIS_text_t text, SPF_backend_stelle_t stelle, FILE* ausgabe);
 
 SPF_backend_t spf_vm_backend(void);

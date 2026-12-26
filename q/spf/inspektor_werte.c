@@ -83,26 +83,9 @@ ins_format(BIS_json_schreiber_t* z, const char* format, ...)
 static void
 ins_dezimal_schreiben(BIS_json_schreiber_t* z, d64 wert, w32 ist_d32)
 {
-    char puffer[64];
-    for (g32 stellen = 1; stellen <= 17; ++stellen)
-    {
-        snprintf(puffer, sizeof(puffer), "%.*g", stellen, wert);
-        d64 zurück = strtod(puffer, NULL);
-        if (ist_d32 ? (d32)zurück == (d32)wert : zurück == wert)
-        {
-            break;
-        }
-    }
-    char* punkt = strchr(puffer, '.');
-    if (punkt != NULL)
-    {
-        *punkt = ',';
-    }
+    char puffer[SPF_VM_DEZIMAL_TEXT];
+    spf_vm_dezimal_text(puffer, wert, ist_d32); // dieselbe Schreibweise wie `#ausgabe`
     bis_json_schreiber_cstr(z, puffer);
-    if (strpbrk(puffer, ",enai") == NULL)
-    {
-        bis_json_schreiber_cstr(z, ",0");
-    }
 }
 
 static void

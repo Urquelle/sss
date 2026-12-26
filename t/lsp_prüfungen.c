@@ -1173,6 +1173,18 @@ lsp_prüfer_umbenennen_prüfen(SPF_schöpfer_t* schöpfer, LSP_Prüfer* prüfer)
     UMBENENNEN(geprägt, "Art = G32", 0, "T");
     ERWARTE("T", "umbenennen_praegen.sss:2 ", "umbenennen_praegen.sss:2 ", "umbenennen_praegen.sss:4 ");
 
+    // `a, b | T` in Parameterlisten: Der gemeinsame Typ zählt einmal (sss-u2x1)
+    const char* namen = "file:///virt/umbenennen_namen.sss";
+    qs_lsp_dokument_öffnen(&sp, &server, namen, bis_text(
+        "Punkt || schablone { x, y | G32. }\n"
+        "Summe || (a, b | Punkt) -> G32 { ergo a/x + b/x. }\n"
+        "Ruf || (f | (x, y | Punkt) -> G32; p | Punkt) -> G32 { ergo f(p; p). }\n"));
+    UMBENENNEN(namen, "b | Punkt", 0, "zweiter");
+    ERWARTE("zweiter", "umbenennen_namen.sss:2 ", "umbenennen_namen.sss:2 ");
+    UMBENENNEN(namen, "Punkt ||", 0, "Ort");
+    ERWARTE("Ort", "umbenennen_namen.sss:1 ", "umbenennen_namen.sss:2 ", "umbenennen_namen.sss:3 ",
+        "umbenennen_namen.sss:3 ");
+
     // Der Block von `#anpassen` läuft erst je Aufruf; seine Namen zählen auch ohne einen (sss-8ot)
     const char* angepasst = "file:///virt/umbenennen_anpassen.sss";
     qs_lsp_dokument_öffnen(&sp, &server, angepasst, bis_text(

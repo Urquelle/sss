@@ -1,0 +1,49 @@
+## Beispielprogramm: mehrere Namen je Parameter, `a, b | T`
+## Aufruf: e/sss d/beispiel_parameter_namen.sss
+## Nativ:  e/sss --backend x64 -o e/parameter_namen.exe d/beispiel_parameter_namen.sss
+##
+## Jeder Name ist ein eigener Parameter. Typ und Standardwert gelten für alle, beim Aufruf steht für jeden ein Argument.
+
+#import "std/prüf.sss".
+
+Punkt || schablone { x, y | G32. }
+
+Abstand || (von, nach | Punkt) -> G32
+{
+    dx |= nach/x - von/x.
+    dy |= nach/y - von/y.
+    ergo dx * dx + dy * dy.
+}
+
+## Der Standardwert gilt für jeden Namen
+Kasten || (breite, höhe | G32 = 10; rand | G32 = 1) -> G32
+{
+    ergo (breite + 2 * rand) * (höhe + 2 * rand).
+}
+
+## Auch bei `?T`: Das erste Argument bestimmt den Typ für beide
+Gleiche || (a, b | ?T) -> Bool { ergo a == b. }
+
+## Und in Routinentypen: `(a, b | G32) -> G32` ist dasselbe wie `(G32; G32) -> G32`
+Verknüpfe || (f | (a, b | G32) -> G32; a, b | G32) -> G32 { ergo f(a; b). }
+
+## Ein fester Wert vom Typ Bool bleibt ein Bool
+Melde || (?laut | Bool; a, b | Text)
+{
+    #ausgabe laut                        ## wahr, dann unwahr
+    #wenn laut { #ausgabe a } sonst { #ausgabe b }
+}
+
+Ausführen || () -> G32
+{
+    PrüfeWahr(Abstand({ /x = 1; /y = 2 }; { /x = 4; /y = 6 }) == 25).
+    PrüfeWahr(Kasten() == 144).
+    PrüfeWahr(Kasten(4) == 72).
+    PrüfeWahr(Kasten(4; 2; 0) == 8).
+    PrüfeWahr(Gleiche(»ja«; »ja«) ∧ ¬Gleiche(1; 2)).
+    PrüfeWahr(Verknüpfe((x, y | G32) { ergo x * y. }; 6; 7) == 42).
+
+    Melde(wahr; »HALLO«; »hallo«).
+    Melde(unwahr; »HALLO«; »hallo«).
+    ergo 0.
+}

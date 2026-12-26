@@ -6,6 +6,13 @@ Das Format orientiert sich an [Keep a Changelog](https://keepachangelog.com/de/1
 
 ## [Unveröffentlicht]
 
+### Hinzugefügt
+- **Mehrere Namen je Parameter (`sss-u2x1`):** `F || (a, b | G32)` hat jetzt zwei Parameter, wie es bei Variablen und Feldern schon geht. Typ und Standardwert gelten für jeden Namen, auch bei `?T`, in Methoden, Lambdas und Routinentypen. Bisher fiel `b` ohne Meldung weg. Beispiel `d/beispiel_parameter_namen.sss`.
+
+### Behoben
+- **Feste `Bool`-Werte bleiben `Bool` (`sss-vf2y`):** `#ausgabe ja` zeigte bei einem Parameter `?ja | Bool` `1` oder `0` statt `wahr` oder `unwahr`.
+- **Inspektor zeigt Kommazahlen wie `#ausgabe` (`sss-sona`):** `10,0` erschien als `1e+01`, `1200,0` als `1,2e+03`.
+
 ## [0.64.0] - 2026-12-26
 
 ### Hinzugefügt

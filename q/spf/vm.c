@@ -1909,8 +1909,8 @@ vm_ausgabe_schreiben_faden(
     vm_ausgabe_schreiben(speicher, opt, text, länge);
 }
 
-static void
-vm_dezimal_debug_text(char* b, double w, int einfach)
+void
+spf_vm_dezimal_text(char* b, d64 w, w32 einfach)
 {
     if (w != w)
     {
@@ -3125,7 +3125,7 @@ vm_routine_ausführen_kern(
                 }
                 else if (spf_ir_typ_ist_dezimal(bef->typ))
                 {
-                    vm_dezimal_debug_text(puffer, regs[bef->a].d, bef->typ == SPF_IR_TYP_D32);
+                    spf_vm_dezimal_text(puffer, regs[bef->a].d, bef->typ == SPF_IR_TYP_D32);
                     vm_ausgabe_schreiben_faden(speicher, opt, faden, puffer, strlen(puffer));
                 }
                 else if (spf_ir_typ_ist_128(bef->typ))

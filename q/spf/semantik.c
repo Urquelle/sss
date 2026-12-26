@@ -394,9 +394,14 @@ sem_routine_signatur_vorbereiten(
 
     SEM_zone_t* vorher_zone = semantik->zone;
     sem_zone_betreten(speicher, semantik, symbol->zone);
+    Syn_Deklaration* vorheriger = NULL;
+    w32 vorheriger_fehlerhaft = false;
     for (g32 i = 0; i < anzahl_parameter; ++i)
     {
         Syn_Deklaration* p = bis_feld_zgr_element(parameter_liste, i);
+        g32 meldungen_vorher = bis_feld_anzahl(semantik->diagnostik->meldungen);
+        // `a, b | T`: Fehler im gemeinsamen Typ oder Standardwert stehen schon beim ersten Namen
+        w32 schon_gemeldet = p->deklaration->ist_weiterer_name && vorheriger != NULL && vorheriger_fehlerhaft;
         if (syn_parameter_ist_c_variadisch(p))
         {
             // `name | ...`: kein Parameter im Sinne der Typen; nur in fremden Routinen erlaubt
@@ -411,10 +416,19 @@ sem_routine_signatur_vorbereiten(
             sem_verweis_auf(semantik, SynAusdr_Text(rest).wert, rest->spanne, rest->spanne, SPF_NAME_PARAMETER, NULL);
             continue;
         }
-        SEM_datentyp_t* p_dt = sem_spezifizierung_analysieren(
-            speicher, semantik, SynDekl(p)->spezifizierung);
+        if (schon_gemeldet)
+        {
+            p->deklaration->initialisierung = vorheriger->deklaration->initialisierung;
+        }
+        SEM_datentyp_t* p_dt = schon_gemeldet
+            ? vorheriger->datentyp
+            : sem_spezifizierung_analysieren(speicher, semantik, SynDekl(p)->spezifizierung);
 
-        if (!Datentyp_Gültig(p_dt))
+        if (schon_gemeldet)
+        {
+            // Typ und Standardwert vom vorigen Namen übernommen
+        }
+        else if (!Datentyp_Gültig(p_dt))
         {
             spf_diagnostik_melden_fehler_datentyp_ermitteln(speicher, semantik->diagnostik, p->spanne);
             p_dt = semantik->typen.ungültig;
@@ -425,7 +439,7 @@ sem_routine_signatur_vorbereiten(
         }
 
         Syn_Ausdruck* p_init = p->deklaration->initialisierung;
-        if (Ausdruck_Gültig(p_init))
+        if (Ausdruck_Gültig(p_init) && !schon_gemeldet)
         {
             sem_ausdruck_analysieren(speicher, semantik, p_init, p_dt);
             if (Datentyp_Gültig(p_dt) && Datentyp_Gültig(p_init->datentyp) &&
@@ -435,6 +449,10 @@ sem_routine_signatur_vorbereiten(
                     speicher, semantik->diagnostik, p_init->spanne, p_dt, p_init->datentyp);
             }
         }
+
+        vorheriger_fehlerhaft = schon_gemeldet ||
+            bis_feld_anzahl(semantik->diagnostik->meldungen) > meldungen_vorher;
+        vorheriger = p;
 
         Syn_Ausdruck* name_knoten = bis_feld_zgr_element(p->deklaration->namen, 0);
         BIS_text_t name = SynAusdr_Text(name_knoten).wert;

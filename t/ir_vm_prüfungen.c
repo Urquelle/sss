@@ -3104,6 +3104,21 @@ ir_vm_prüfer_debug_ausgabe_prüfen(SPF_schöpfer_t* schöpfer, IR_VM_Prüfer* p
     TEST_ANNAHME(strstr(ez.ausgabe_text.daten, "&…") != NULL,
         "Zyklus-Ausgabe muss am Tiefenlimit mit &… abbrechen");
 
+    // Ein fester Bool-Wert ist auch in der Ausgabe ein Bool, an Routinen und Methoden (sss-vf2y)
+    QS_e2e_ergebnis_t fest = qs_e2e_ausführen(schöpfer, "ausgabe_fester_bool.sss",
+        "K || schablone { x | G32. }\nimpl K { Zeig || (*ego; ?offen | Bool) { #ausgabe offen } }\n"
+        "A || (?ja | Bool) { #ausgabe ja\n b |= ja. #ausgabe b\n #ausgabe ¬ja\n }\n"
+        "Ausführen || () -> G32 {\n"
+        "    A(wahr). A(unwahr).\n"
+        "    k | K = { /x = 1 }.\n"
+        "    k/Zeig(wahr).\n"
+        "    ergo 0.\n"
+        "}\n",
+        0);
+    TEST_ANNAHME_GL_G32(1, fest.kompilierung_ok, "Fester Bool-Wert: Kompilierung fehlgeschlagen");
+    TEST_ANNAHME(bis_text_ist_gleich(fest.ausgabe_text, bis_text("wahr\nwahr\nunwahr\nunwahr\nunwahr\nwahr\nwahr\n")),
+        "Feste Bool-Werte erscheinen als wahr und unwahr");
+
     return prüfung_ergebnis_erfolg();
 }
 

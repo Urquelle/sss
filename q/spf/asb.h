@@ -779,6 +779,7 @@ struct SYN_deklaration_t
     SEM_symbol_t* symbol;
     w32 ist_eingebettet; // Schablonenfeld mit vorangestelltem »mit«
     BIS_Feld(SYN_marke_t*) marken; // `#marke` davor (k/introspection.md Abschnitt 6)
+    w32 ist_weiterer_name; // Parameter aus `a, b | T` ab dem zweiten Namen: Typ und Standardwert wie beim vorigen
     w32 ist_lokal; // `#lokal` davor: Importeure des Moduls sehen den Namen nicht
     w32 ist_beliebig; // `schablone #eingebaut`: `Selbst/Beliebig`
     SYN_eingebaute_schablone_e bündel_art; // `schablone #eingebaut` in std/bündel

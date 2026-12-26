@@ -1,0 +1,82 @@
+## Prüfprogramm (t/stdlib_prüfungen.c): mehrere Namen je Parameter (sss-u2x1) und feste Bool-Werte (sss-vf2y)
+
+#import "std/kern.sss".
+#import "std/prüf.sss".
+
+Punkt || schablone { x, y | G32. }
+
+Ziffern || (a, b | G32) -> G32 { ergo a * 10 + b. }
+Vorgabe || (a, b | G32 = 3; c | G32 = 1) -> G32 { ergo a * 100 + b * 10 + c. }
+Größeres || (a, b | ?T | Ordnung) -> T { wenn a > b { ergo a. } ergo b. }
+Kisten || (a, b | Option[?T]; sonstiges | T) -> T
+{
+    wenn /Etwas(x) = b { ergo x. }
+    wenn /Etwas(x) = a { ergo x. }
+    ergo sonstiges.
+}
+Fest || (a, b | G32; ?n | G32; c, d | G32) -> G32 { ergo (a + b) * n + c - d. }
+Tausche || (a, b | *G32)
+{
+    alt |= *a.
+    *a = *b.
+    *b = alt.
+}
+Viele || (a, b, c | G32; rest | ..G32) -> G64 { ergo G64(a + b + c) + G64(rest/länge). }
+MitPunkt || (mit p | Punkt; a, b | G32) -> G32 { ergo x * a + y * b. }
+
+Rechner || vertrag { Rechne || (*ego; a, b | G32) -> G32. }
+impl Punkt { Maß || (*ego; a, b | G32; ?n | G32) -> G32 { ergo (ego/x * a + ego/y * b) * n. } }
+impl Rechner für Punkt
+{
+    Rechne || (*ego; a, b | G32) -> G32 { ergo ego/x * a + ego/y * b. }
+}
+
+Ruf || (f | (x, y | G32) -> G32; g | (G32; y, z | G32) -> G32) -> G32 { ergo f(1; 2) * 1000 + g(4; 5; 6). }
+
+Schalter || (?ja | Bool) -> Bool
+{
+    #ausgabe ja
+    kopie |= ja.
+    #ausgabe kopie
+    ergo ja ∧ kopie.
+}
+
+Ausführen || () -> G32
+{
+    PrüfeWahr(Ziffern(1; 2) == 12).
+    PrüfeWahr(Vorgabe() == 331).
+    PrüfeWahr(Vorgabe(5) == 531).
+    PrüfeWahr(Vorgabe(5; 6; 7) == 567).
+    PrüfeWahr(Größeres(5; 2) == 5).
+    PrüfeWahr(Größeres(9000000000; 7) == 9000000000).
+    PrüfeWahr(Fest(1; 2; 5; 9; 4) == 20).
+    PrüfeWahr(Viele(1; 2; 3; 0; 0) == 8).
+
+    eins | Option[G32] = /Etwas(4).
+    zwei | Option[G32] = /Etwas(5).
+    leer | Option[G32] = /Nichts.
+    PrüfeWahr(Kisten(eins; zwei; 1) == 5).
+    PrüfeWahr(Kisten(eins; leer; 1) == 4).
+
+    i | G32 = 1.
+    j | G32 = 2.
+    Tausche(&i; &j).
+    PrüfeWahr(i == 2 ∧ j == 1).
+
+    p | Punkt = { /x = 1; /y = 2 }.
+    PrüfeWahr(MitPunkt(p; 3; 4) == 11).
+    PrüfeWahr(p/Rechne(3; 4) == 11).
+    PrüfeWahr(p/Maß(3; 4; 2) == 22).
+    q | *dyn Rechner = &p.
+    PrüfeWahr(q/Rechne(4; 3) == 10).
+
+    PrüfeWahr(Ruf(Ziffern; Vorgabe) == 12456).
+    minus |= (x, y | G32) -> G32 { ergo x - y. }.
+    PrüfeWahr(minus(9; 4) == 5).
+    PrüfeWahr(#! Ziffern(7; 8) == 78).
+
+    PrüfeWahr(Schalter(wahr)).
+    PrüfeWahr(¬Schalter(unwahr)).
+    #ausgabe 1618
+    ergo 0.
+}

@@ -621,6 +621,12 @@ inspektion_prüfer_aufrufe_prüfen(SPF_schöpfer_t* schöpfer, Inspektion_Prüfe
         { "Endlos()", "dauert zu lange und ist abgebrochen (inspektor_aufrufe.sss:22)" },
         { "Startet(&(p/a))", "laufen keine anderen Fäden" },
         { "Größte()", "\"result\":\"9\"" },
+        // Kommazahlen wie bei `#ausgabe`, mit Exponent erst ab 1e20 (sss-sona)
+        { "q/a * 4,0", "\"result\":\"10,0\"" },
+        { "q/a * 480,0", "\"result\":\"1200,0\"" },
+        { "q/a * -20,0", "\"result\":\"-50,0\"" },
+        { "q/a : 1000,0", "\"result\":\"0,0025\"" },
+        { "Innen(10,0)", "\"result\":\"10,0\"" },
         { "Sperrt()", "auf einen anderen Faden warten" },
         { "Teile(6; 2)", "\"result\":\"3\"" },
     };

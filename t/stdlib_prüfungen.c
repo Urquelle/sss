@@ -377,6 +377,32 @@ stdlib_prüfer_ergo_weiterreichen_prüfen(SPF_schöpfer_t* schöpfer, Stdlib_Pr�
     return prüfung_ergebnis_erfolg();
 }
 
+// `a, b | T` in Parameterlisten (sss-u2x1), feste Bool-Werte bleiben Bool (sss-vf2y)
+Prüfung_Ergebnis
+stdlib_prüfer_parameter_namen_prüfen(SPF_schöpfer_t* schöpfer, Stdlib_Prüfer* prüfer)
+{
+    (void)schöpfer;
+    (void)prüfer;
+    Prüfung_Ergebnis erg = qs_stdlib_programm_prüfen("t/stdlib/parameter_namen.sss");
+    if (!erg.erfolg)
+    {
+        return erg;
+    }
+
+    BIS_betriebssystem_t bs = bis_bs();
+    static const char* const fälle[][2] = {
+        { "F || (a, b | G32) { }\nAusführen || () -> G32 { F(1). ergo 0. }\n", "Es fehlt »b«" },
+        { "F || (a, a | G32) { }\nAusführen || () -> G32 { ergo 0. }\n", "'a' ist bereits vorhanden" },
+        { "F || (a, b | Nirgends) { }\nAusführen || () -> G32 { ergo 0. }\n", "'Nirgends'" },
+        { "F || (a, b | ..G32) { }\nAusführen || () -> G32 { ergo 0. }\n", "genau einen Namen" },
+    };
+    for (n64 i = 0; i < sizeof(fälle) / sizeof(fälle[0]); ++i)
+    {
+        TEST_ANNAHME(qs_fremd_meldet(bs, fälle[i][0], fälle[i][1]), "Diagnose fehlt oder ist falsch");
+    }
+    return prüfung_ergebnis_erfolg();
+}
+
 Prüfung_Ergebnis
 stdlib_prüfer_generik_signatur_prüfen(SPF_schöpfer_t* schöpfer, Stdlib_Prüfer* prüfer)
 {
@@ -1967,6 +1993,7 @@ stdlib_prüfer_alle_prüfungen_ausführen(SPF_schöpfer_t* schöpfer, Stdlib_Pr�
     stdlib_prüfer_prüfung_ausführen(schöpfer, prüfer, bis_text("Programmargumente in der VM"), stdlib_prüfer_argumente_prüfen, ausgabe);
     stdlib_prüfer_prüfung_ausführen(schöpfer, prüfer, bis_text("Panik und Speichermangel in jedem Modus"), stdlib_prüfer_abbruch_prüfen, ausgabe);
     stdlib_prüfer_prüfung_ausführen(schöpfer, prüfer, bis_text("»ergo F().« reicht alle Werte weiter"), stdlib_prüfer_ergo_weiterreichen_prüfen, ausgabe);
+    stdlib_prüfer_prüfung_ausführen(schöpfer, prüfer, bis_text("Parameter mit mehreren Namen, feste Bool-Werte"), stdlib_prüfer_parameter_namen_prüfen, ausgabe);
     stdlib_prüfer_prüfung_ausführen(schöpfer, prüfer, bis_text("Generische Signaturen mit dem eigenen Typ"), stdlib_prüfer_generik_signatur_prüfen, ausgabe);
     stdlib_prüfer_prüfung_ausführen(schöpfer, prüfer, bis_text("Generische Methoden: impl, Vertrag, Vorgabe, Module, Einbettung"), stdlib_prüfer_generische_methoden_prüfen, ausgabe);
     stdlib_prüfer_prüfung_ausführen(schöpfer, prüfer, bis_text("Generische Methoden: Aufruf über eine Schranke bei gleichen Namen"), stdlib_prüfer_schranken_methoden_prüfen, ausgabe);

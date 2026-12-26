@@ -277,12 +277,18 @@ senker_konst_dezimal(SPF_senker_t* s, SPF_ir_typ_e typ, d64 wert)
     return senker_emit(s, a, true);
 }
 
-// Konstante Ganzzahl im Typ der Verwendung; steht dort eine Kommazahl, entsteht sie als solche
+static g32 senker_konst_bool(SPF_senker_t* s, w32 wert);
+
+// Konstante Ganzzahl (oder Bool) im Typ der Verwendung; steht dort eine Kommazahl, entsteht sie als solche
 static g32
 senker_zahl_konstante(SPF_senker_t* s, SYN_knoten_t* knoten)
 {
     SPF_ir_typ_e t = spf_ir_typ_von_datentyp(knoten->datentyp);
     g64 wert = knoten->symbol->konst_ganz_wert;
+    if (t == SPF_IR_TYP_BOOL)
+    {
+        return senker_konst_bool(s, wert != 0);
+    }
     if (spf_ir_typ_ist_dezimal(t))
     {
         w32 vorzeichenlos = knoten->symbol->datentyp != NULL &&

@@ -2236,6 +2236,7 @@ syn_knoten_klonen_kern(BIS_speicher_t* speicher, SYN_knoten_t* knoten, w32 id_be
             k->merkmale = knoten->merkmale;
             z->ist_eingebettet = q->ist_eingebettet;
             z->marken = q->marken;
+            z->ist_weiterer_name = q->ist_weiterer_name;
             z->ist_lokal = q->ist_lokal;
             z->ist_beliebig = q->ist_beliebig;
             z->bündel_art = q->bündel_art;
