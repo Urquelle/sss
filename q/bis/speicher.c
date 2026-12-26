@@ -375,6 +375,60 @@ bis_speicher_bis_marke_zurücksetzen(BIS_speicher_t* speicher, BIS_speicher_mark
     return true;
 }
 
+w32
+bis_speicher_abbild_erstellen(BIS_speicher_t* speicher, BIS_speicher_abbild_t* erg)
+{
+    *erg = (BIS_speicher_abbild_t){ .marke = bis_speicher_marke(speicher) };
+    if (erg->marke.block == NULL)
+    {
+        return false;
+    }
+    BIS_speicher_block_t* ende = erg->marke.block->nachfolger;
+    for (BIS_speicher_block_t* b = speicher->anfang; b != ende; b = b->nachfolger)
+    {
+        erg->größe += b->verwendet;
+    }
+    erg->daten = (g8*)speicher->bs.Anfordern(erg->größe > 0 ? erg->größe : 1);
+    if (erg->daten == NULL)
+    {
+        return false;
+    }
+    g64 stelle = 0;
+    for (BIS_speicher_block_t* b = speicher->anfang; b != ende; b = b->nachfolger)
+    {
+        BIS_ASAN_ENTGIFTEN(b->daten, b->verwendet); // auch die Lücken zwischen den Stücken
+        memcpy(erg->daten + stelle, b->daten, (size_t)b->verwendet);
+        stelle += b->verwendet;
+    }
+    return true;
+}
+
+w32
+bis_speicher_abbild_zurückspielen(BIS_speicher_t* speicher, const BIS_speicher_abbild_t* abbild)
+{
+    if (abbild->daten == NULL || !bis_speicher_bis_marke_zurücksetzen(speicher, abbild->marke))
+    {
+        return false;
+    }
+    g64 stelle = 0;
+    for (BIS_speicher_block_t* b = speicher->anfang; b != abbild->marke.block->nachfolger; b = b->nachfolger)
+    {
+        memcpy(b->daten, abbild->daten + stelle, (size_t)b->verwendet);
+        stelle += b->verwendet;
+    }
+    return true;
+}
+
+void
+bis_speicher_abbild_freigeben(BIS_speicher_t* speicher, BIS_speicher_abbild_t* abbild)
+{
+    if (abbild->daten != NULL)
+    {
+        speicher->bs.Freigeben(abbild->daten);
+    }
+    *abbild = (BIS_speicher_abbild_t){0};
+}
+
 BIS_speicher_statistik_t
 bis_speicher_statistik(const BIS_speicher_t* speicher)
 {

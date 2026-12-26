@@ -47,6 +47,14 @@ struct BIS_speicher_marke_t
     n64 generation;
 };
 
+// Kopie einer Arena bis zur Marke, Block für Block
+typedef struct BIS_speicher_abbild_t
+{
+    BIS_speicher_marke_t marke;
+    g8* daten;
+    g64 größe;
+} BIS_speicher_abbild_t;
+
 struct BIS_speicher_statistik_t
 {
     g64 gesamt_reserviert;
@@ -98,6 +106,11 @@ void bis_speicher_scratch_zerstören(BIS_speicher_t* scratch);
 
 BIS_speicher_marke_t bis_speicher_marke(BIS_speicher_t* speicher);
 w32 bis_speicher_bis_marke_zurücksetzen(BIS_speicher_t* speicher, BIS_speicher_marke_t marke);
+
+// Hält den Inhalt einer Arena fest und stellt ihn wieder her: Adressen bleiben, alles Spätere ist weg
+w32 bis_speicher_abbild_erstellen(BIS_speicher_t* speicher, BIS_speicher_abbild_t* erg);
+w32 bis_speicher_abbild_zurückspielen(BIS_speicher_t* speicher, const BIS_speicher_abbild_t* abbild);
+void bis_speicher_abbild_freigeben(BIS_speicher_t* speicher, BIS_speicher_abbild_t* abbild);
 
 BIS_speicher_statistik_t bis_speicher_statistik(const BIS_speicher_t* speicher);
 w32 bis_speicher_datei_einlesen(

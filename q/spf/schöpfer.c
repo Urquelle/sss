@@ -154,7 +154,64 @@ spf_schöpfer_datei_einlesen(
         }
     }
 
-    return bis_speicher_datei_einlesen(speicher, &schöpfer->bs, dateiname, erg);
+    w32 gelesen = bis_speicher_datei_einlesen(speicher, &schöpfer->bs, dateiname, erg);
+    spf_schöpfer_datei_merken(schöpfer, dateiname, gelesen ? SPF_GELESEN_INHALT : SPF_GELESEN_FEHLT, erg->inhalt);
+    return gelesen;
+}
+
+void
+spf_schöpfer_datei_merken(SPF_schöpfer_t* schöpfer, BIS_text_t pfad, SPF_gelesen_e art, BIS_text_t inhalt)
+{
+    if (schöpfer->gelesene == NULL)
+    {
+        return;
+    }
+    SPF_gelesene_datei_t neu = { .art = art, .prägung = art == SPF_GELESEN_INHALT ? spf_fortsetzung_prägung(inhalt) : 0 };
+    for (n64 i = 0; i < bis_sf_anzahl(schöpfer->gelesene); ++i)
+    {
+        const SPF_gelesene_datei_t* alt = bis_sf_element(schöpfer->gelesene, i);
+        if (alt->art == neu.art && alt->prägung == neu.prägung && bis_text_ist_gleich(alt->pfad, pfad))
+        {
+            return;
+        }
+    }
+    char* kopie = (char*)schöpfer->pspeicher->Anfordern(schöpfer->pspeicher, pfad.größe + 1);
+    if (pfad.größe > 0)
+    {
+        memcpy(kopie, pfad.daten, (size_t)pfad.größe);
+    }
+    kopie[pfad.größe] = '\0';
+    neu.pfad = bis_text(kopie);
+    bis_sf_hinzufügen(schöpfer->pspeicher, schöpfer->gelesene, neu);
+}
+
+w32
+spf_gelesene_dateien_unverändert(BIS_betriebssystem_t* bs, SPF_gelesene_dateien_t* dateien)
+{
+    for (n64 i = 0; i < bis_sf_anzahl(dateien); ++i)
+    {
+        const SPF_gelesene_datei_t* d = bis_sf_element(dateien, i);
+        if (d->art != SPF_GELESEN_INHALT)
+        {
+            if (bis_bs_datei_existiert(bs, d->pfad) != (d->art == SPF_GELESEN_VORHANDEN))
+            {
+                return false;
+            }
+            continue;
+        }
+        BIS_datei_t datei = {0};
+        if (!bs->DateiEinlesen(d->pfad, &datei))
+        {
+            return false;
+        }
+        w32 gleich = spf_fortsetzung_prägung(datei.inhalt) == d->prägung;
+        bis_bs_datei_freigeben(bs, &datei);
+        if (!gleich)
+        {
+            return false;
+        }
+    }
+    return true;
 }
 
 void

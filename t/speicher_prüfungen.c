@@ -29,6 +29,7 @@ speicher_prüfer_alle_prüfungen_ausführen(BIS_speicher_t* speicher, Speicher_P
     speicher_prüfer_prüfung_ausführen(speicher, prüfer, bis_text("Speicher feste Größe & Überlauf-Schutz"), speicher_prüfer_feste_größe_und_überlauf_prüfen, ausgabe);
     speicher_prüfer_prüfung_ausführen(speicher, prüfer, bis_text("Speicher Generation, Statistik & Scratch"), speicher_prüfer_generation_und_statistik_prüfen, ausgabe);
     speicher_prüfer_prüfung_ausführen(speicher, prüfer, bis_text("Speicher Datei-Einlesen ohne OS-Leak"), speicher_prüfer_datei_einlesen_ohne_leak_prüfen, ausgabe);
+    speicher_prüfer_prüfung_ausführen(speicher, prüfer, bis_text("Speicher Abbild & Zurückspielen"), speicher_prüfer_abbild_prüfen, ausgabe);
     speicher_prüfer_prüfung_ausführen(speicher, prüfer, bis_text("Speicher ASan-Poisoning Verifikation"), speicher_prüfer_asan_poisoning_aktiv_prüfen, ausgabe);
 }
 
@@ -280,6 +281,47 @@ speicher_prüfer_datei_einlesen_ohne_leak_prüfen(BIS_speicher_t* speicher, Spei
     TEST_ANNAHME(bis_text_ist_gleich(datei.inhalt, bis_text("Ausführen || () -> G32 { ergo 42. }\n")),
         "Dateiinhalt in der Arena stimmt nicht");
 
+    bis_speicher_scratch_zerstören(&sp);
+    return prüfung_ergebnis_erfolg();
+}
+
+Prüfung_Ergebnis
+speicher_prüfer_abbild_prüfen(BIS_speicher_t* speicher, Speicher_Prüfer* prüfer)
+{
+    (void)speicher;
+    (void)prüfer;
+    BIS_speicher_t sp = bis_speicher_scratch_erstellen(KB(4));
+    // Über mehrere Blöcke, mit krummen Größen
+    g8* stücke[40];
+    for (g32 i = 0; i < 40; ++i)
+    {
+        stücke[i] = (g8*)sp.Anfordern(&sp, 700 + i);
+        memset(stücke[i], i + 1, (size_t)(700 + i));
+    }
+    BIS_speicher_abbild_t abbild;
+    TEST_ANNAHME(bis_speicher_abbild_erstellen(&sp, &abbild), "Abbild erstellen");
+    n32 blöcke = sp.anzahl_blöcke;
+    for (g32 runde = 0; runde < 3; ++runde)
+    {
+        g8* danach = NULL;
+        for (g32 i = 0; i < 40; ++i)
+        {
+            memset(stücke[i], 99, (size_t)(700 + i));
+            danach = (g8*)sp.Anfordern(&sp, 900);
+            TEST_ANNAHME(danach[0] == 0 && danach[899] == 0, "Neuer Speicher muss genullt sein");
+            memset(danach, 77, 900);
+        }
+        TEST_ANNAHME(bis_speicher_abbild_zurückspielen(&sp, &abbild), "Zurückspielen");
+        for (g32 i = 0; i < 40; ++i)
+        {
+            TEST_ANNAHME(stücke[i][0] == i + 1 && stücke[i][699 + i] == i + 1, "Der alte Inhalt muss wieder da sein");
+        }
+    }
+    TEST_ANNAHME(sp.anzahl_blöcke > blöcke && sp.anzahl_blöcke < blöcke * 3, "Blöcke müssen wiederverwendet werden");
+    sp.Zurücksetzen(&sp);
+    TEST_ANNAHME(!bis_speicher_abbild_zurückspielen(&sp, &abbild), "Nach dem Zurücksetzen gilt das Abbild nicht mehr");
+    bis_speicher_abbild_freigeben(&sp, &abbild);
+    TEST_ANNAHME(abbild.daten == NULL, "Abbild freigeben");
     bis_speicher_scratch_zerstören(&sp);
     return prüfung_ergebnis_erfolg();
 }

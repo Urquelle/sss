@@ -22,6 +22,23 @@ typedef w32 (*SPF_datei_leser_fn)(
     BIS_datei_t* erg,
     void* kontext);
 
+// Welche Dateien ein Ergebnis bestimmt haben: auch solche, die gesucht wurden und fehlten
+typedef enum SPF_gelesen_e
+{
+    SPF_GELESEN_INHALT = 0,
+    SPF_GELESEN_VORHANDEN, // nur danach gefragt
+    SPF_GELESEN_FEHLT,
+} SPF_gelesen_e;
+
+typedef struct SPF_gelesene_datei_t
+{
+    BIS_text_t pfad;
+    n64 prägung;
+    SPF_gelesen_e art;
+} SPF_gelesene_datei_t;
+
+typedef BIS_SegmentFeld(SPF_gelesene_datei_t) SPF_gelesene_dateien_t;
+
 // Ein `#umgebung`-Feld behält seinen Platz, wenn das Programm wächst
 typedef struct SPF_fortsetzung_platz_t
 {
@@ -78,6 +95,7 @@ struct SPF_schöpfer_t
     g32 sicherheits_modus; // SPF_sicherheits_modus_e aus »--modus«: bestimmt SICHERHEITSMODUS
     SPF_datei_leser_fn datei_leser;
     void* datei_leser_kontext;
+    SPF_gelesene_dateien_t* gelesene; // NULL: nicht mitschreiben
     SPF_fortsetzung_t* fortsetzung; // NULL: ein gewöhnliches Programm, alles läuft
     n64 routine_innen_ns; // Semantik: Zeit der in einer Routine geprüften anderen Routinen (Ereignisse)
     n64 empfänger_ns;     // Zeit, die Ereignis-Empfänger bisher gebraucht haben
@@ -104,6 +122,10 @@ w32 spf_schöpfer_datei_einlesen(
     BIS_speicher_t* speicher,
     BIS_text_t dateiname,
     BIS_datei_t* erg);
+
+// Für `gelesene`: Die Analyse hat nach dieser Datei gesehen. `inhalt` nur bei SPF_GELESEN_INHALT
+void spf_schöpfer_datei_merken(SPF_schöpfer_t* schöpfer, BIS_text_t pfad, SPF_gelesen_e art, BIS_text_t inhalt);
+w32 spf_gelesene_dateien_unverändert(BIS_betriebssystem_t* bs, SPF_gelesene_dateien_t* dateien);
 
 // Abonnement & Abbruchsteuerung
 n32 spf_ereignis_empfänger_abo(BIS_speicher_t* speicher, SPF_schöpfer_t* schöpfer, SPF_ereignis_empfänger_t* empfänger);

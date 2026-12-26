@@ -6634,6 +6634,7 @@ sem_einbetten_datei_versuchen(
     g64 größe = 0;
     if (!bis_bs_datei_größe(pfad, &größe))
     {
+        spf_schöpfer_datei_merken(schöpfer, pfad, SPF_GELESEN_FEHLT, bis_text(""));
         return false;
     }
     if (größe > SPF_EINBETTEN_MAX_GRÖSSE)
@@ -6675,6 +6676,8 @@ sem_einbetten_datei_versuchen(
     }
     kopie[echte_größe] = '\0';
     bis_bs_datei_freigeben(&schöpfer->bs, &roh);
+    spf_schöpfer_datei_merken(schöpfer, pfad, SPF_GELESEN_INHALT,
+        (BIS_text_t){ .daten = kopie, .größe = echte_größe, .länge = echte_größe });
 
     datei->name = pfad;
     datei->größe = echte_größe;

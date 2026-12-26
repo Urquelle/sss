@@ -296,10 +296,10 @@ Strukturierte Fehlerbehandlung mit aktuell 44 Fehlercodes und Quelltext-Spans. M
 Backend-agnostische, typisierte SSA-IR mit Block-Parametern (statt Phi-Knoten), Verifier und 5 Optimierungspässen (Mem2Reg, Constant Folding & Propagation, CFG-Vereinfachung, Dead Code Elimination, Funktions-Inlining) in `q/spf/ir.{h,c}` und `q/spf/opt.{h,c}` mit austauschbarer Backend-Schnittstelle `SPF_backend_t` (Bytecode-VM für Ausführung, REPL & `#!` sowie direktes natives x86-64-AOT-Backend für COFF `.obj` / ELF64 `.o` & verknüpfte Executables). Abkürzung: IR.
 
 **REPL**:
-Interaktiver Modus des Erstellers (`-r` / `-repl`). Übersetzt bei jeder Eingabe alles neu, führt aber nur das Neue aus.
+Interaktiver Modus des Erstellers (`-r` / `-repl`). Übersetzt bei jeder Eingabe das ganze Programm (importierte Module bleiben analysiert), führt aber nur das Neue aus.
 
 **Sitzung**:
-Das laufende Programm der REPL (`SPF_vm_sitzung_t`): Speicher, Routinen und Texte bleiben von Eingabe zu Eingabe an ihrem Platz, bis `:leeren`.
+Das laufende Programm der REPL (`SPF_vm_sitzung_t`): Speicher, Routinen und Texte bleiben von Eingabe zu Eingabe an ihrem Platz, bis `:leeren`. Der Vorspann (`q/spf/repl_vorspann.c`) hält dazu die analysierten Module in einer eigenen Arena; nach jeder Eingabe wird deren Abbild zurückgespielt.
 
 ## Typnamen-Konvention
 

@@ -1,0 +1,14 @@
+## Eingabe für die REPL: e\sss.exe --repl < d\beispiel_repl_module.txt
+## Module werden einmal analysiert und bleiben es: Nur die Zeile mit dem `#import` dauert länger.
+## Erwartete Ausgabe (ohne Prompts): nichts, nichts, 2, »blau«, 7,5
+#import »std/sammlung/liste.sss«
+#import »std/json.sss«
+
+## Eigene Typen in Schablonen aus einem Modul: jede Eingabe prägt neu, ohne das Modul zu verändern
+Farbe || schablone { name | Text. anteil | D64. }
+farben |= Liste[Farbe]/Neu()
+farben/Anhängen({ /name = »rot«; /anteil = 2,5 })
+farben/Anhängen({ /name = »blau«; /anteil = 5,0 })
+farben/länge
+farben[1]/name
+farben[0]/anteil + farben[1]/anteil

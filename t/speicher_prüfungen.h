@@ -26,6 +26,7 @@ Prüfung_Ergebnis speicher_prüfer_wiederverwendung_genullt_prüfen(BIS_speicher
 Prüfung_Ergebnis speicher_prüfer_feste_größe_und_überlauf_prüfen(BIS_speicher_t* speicher, Speicher_Prüfer* prüfer);
 Prüfung_Ergebnis speicher_prüfer_generation_und_statistik_prüfen(BIS_speicher_t* speicher, Speicher_Prüfer* prüfer);
 Prüfung_Ergebnis speicher_prüfer_datei_einlesen_ohne_leak_prüfen(BIS_speicher_t* speicher, Speicher_Prüfer* prüfer);
+Prüfung_Ergebnis speicher_prüfer_abbild_prüfen(BIS_speicher_t* speicher, Speicher_Prüfer* prüfer);
 Prüfung_Ergebnis speicher_prüfer_asan_poisoning_aktiv_prüfen(BIS_speicher_t* speicher, Speicher_Prüfer* prüfer);
 
 #endif

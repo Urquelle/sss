@@ -160,6 +160,7 @@ Each input runs once, so foreign calls do not repeat (`sss-5hx`). The REPL still
 
 - A VM session (`q/spf/vm_sitzung.c`) keeps memory and program between inputs. It recognizes routines and globals by name and source location, and texts by content. These keep their number and address, so pointers, routine values, `dyn` and callbacks held by C stay valid.
 - `SPF_schöpfer_t.fortsetzung` tells semantics and lowering which initial values have already run.
+- The imported modules are analysed once and kept in an arena of their own (`q/spf/repl_vorspann.c`, `sss-0d4c`). An input may change them; afterwards a saved copy of the arena is restored. A changed file, also an embedded or indirectly imported one, discards it.
 - Once an input has reached foreign code, the bounds check stays off for the rest of the session, because variables may hold C addresses.
 
 **Findings of the prototype** (`sss-uaw.2.1`, throwaway code; 12 cases passed on Win64 with clang and on SysV with gcc, both `-O0` and `-O2`)

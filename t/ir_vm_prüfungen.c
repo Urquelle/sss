@@ -453,6 +453,7 @@ ir_vm_prüfer_alle_prüfungen_ausführen(SPF_schöpfer_t* schöpfer, IR_VM_Prüf
     ir_vm_prüfer_ausführen(schöpfer, prüfer, bis_text("E2E VM Laufzeit-Sicherheit (Div0 & Fuel)"), ir_vm_prüfer_laufzeit_sicherheit_prüfen, ausgabe);
     ir_vm_prüfer_ausführen(schöpfer, prüfer, bis_text("E2E REPL Sitzung, Befehle & Fehler-Reset"), ir_vm_prüfer_repl_sitzung_und_fehler_reset_prüfen, ausgabe);
     ir_vm_prüfer_ausführen(schöpfer, prüfer, bis_text("E2E REPL Zustand bleibt, Altes läuft nicht noch einmal"), ir_vm_prüfer_repl_zustand_prüfen, ausgabe);
+    ir_vm_prüfer_ausführen(schöpfer, prüfer, bis_text("E2E REPL: Module bleiben zwischen Eingaben analysiert"), ir_vm_prüfer_repl_vorspann_prüfen, ausgabe);
     ir_vm_prüfer_ausführen(schöpfer, prüfer, bis_text("E2E Variante Tagged Union, weiche-Ausdruck, wert & @Escape"), ir_vm_prüfer_variante_tagged_union_und_weiche_ausdruck_prüfen, ausgabe);
     ir_vm_prüfer_ausführen(schöpfer, prüfer, bis_text("E2E weiche Bereiche, Text, Schablone, OR-Binding & wenn/solange"), ir_vm_prüfer_weiche_bereiche_text_schablone_und_kurzformen_prüfen, ausgabe);
     ir_vm_prüfer_ausführen(schöpfer, prüfer, bis_text("E2E Mehrfach-Rückgabe in Registern, Bindung & * Verwerfen"), ir_vm_prüfer_mehrfach_rückgabe_register_und_bindung_prüfen, ausgabe);
@@ -1084,6 +1085,108 @@ ir_vm_prüfer_repl_zustand_prüfen(SPF_schöpfer_t* schöpfer, IR_VM_Prüfer* pr
         "Ein geändertes Modul beginnt neu");
 
     spf_repl_freigeben(repl);
+    bis_speicher_arena_zerstören(&flüchtig);
+    bis_speicher_arena_zerstören(&sp);
+    return prüfung_ergebnis_erfolg();
+}
+
+Prüfung_Ergebnis
+ir_vm_prüfer_repl_vorspann_prüfen(SPF_schöpfer_t* schöpfer, IR_VM_Prüfer* prüfer)
+{
+    (void)schöpfer;
+    (void)prüfer;
+    BIS_speicher_t sp = bis_speicher_arena(BIS_SPEICHER_MERKMAL_0);
+    BIS_speicher_t flüchtig = bis_speicher_arena(BIS_SPEICHER_MERKMAL_0);
+    BIS_betriebssystem_t bs = bis_bs();
+    SPF_repl_t* repl = spf_repl_erstellen(&sp);
+    spf_repl_init(&sp, &flüchtig, bs, repl);
+
+    BIS_text_t oben = bis_text("e/qs_vorspann_oben.sss");
+    BIS_text_t unten = bis_text("e/qs_vorspann_unten.sss");
+    BIS_text_t daten = bis_text("e/qs_vorspann_daten.txt");
+    BIS_text_t werte = bis_text("e/qs_vorspann_werte.sss");
+#define OBEN "#import »qs_vorspann_unten.sss«.\n" \
+        "Form || vertrag { Fläche || (*ego) -> G32. }\n" \
+        "Kiste[T] || schablone { wert | T. n | G32. }\n" \
+        "impl[T] Kiste[T] { Lege || (*ego; w | T) { ego/wert = w. ego/n += 1. } }\n" \
+        "Miss || (f | *dyn Form) -> G32 { ergo f/Fläche(). }\n" \
+        "Größer || (a, b | ?T) -> T { wenn a > b { ergo a. } ergo b. }\n" \
+        "Bytes || () -> N64 { d | []N8 = #einbetten »qs_vorspann_daten.txt«. ergo d/länge. }\n" \
+        "Oben || () -> G32 { ergo Unten() + 1. }\n"
+    TEST_ANNAHME(bis_bs_datei_schreiben(&bs, oben, bis_text(OBEN)) &&
+        bis_bs_datei_schreiben(&bs, unten, bis_text("#umgebung tiefe | G32 = 3.\nUnten || () -> G32 { ergo 10. }\n")) &&
+        bis_bs_datei_schreiben(&bs, daten, bis_text("abc")) &&
+        bis_bs_datei_schreiben(&bs, werte, bis_text("#parameter ( G | G32 = 1 ).\nWert || () -> G32 { ergo G. }\n")),
+        "Dateien schreiben");
+
+    // Eine gescheiterte Eingabe bringt den Import nicht ins Programm
+    static const QS_repl_schritt_t anfang[] = {
+        { "#import »e/qs_vorspann_oben.sss«. y | G32 = »falsch«", NULL },
+        { "Oben()", NULL },
+        { "#import »e/qs_vorspann_oben.sss«", "" },
+        { "Oben()", "11\n" },
+    };
+    TEST_ANNAHME(qs_repl_schritte(&sp, repl, anfang, sizeof(anfang) / sizeof(anfang[0])) == NULL, "Import");
+    SPF_repl_vorspann_t* vorspann = repl->vorspann;
+    TEST_ANNAHME(vorspann != NULL, "Die Module müssen analysiert bleiben");
+
+    // Was eine Eingabe an den Modulen ändert, darf die nächste nicht sehen
+    static const QS_repl_schritt_t benutzen[] = {
+        { "k | Kiste[G32]", "" },
+        { "k/Lege(5)", "nichts\n" },
+        { "Eigen || schablone { a | G32. }", "" },
+        { "e | Kiste[Eigen] = { /wert = { /a = 7 } }", "" },
+        { "Größer(3; 9)", "9\n" },
+        { "Größer(2,5; 1,5)", "2,5\n" },
+        { "e/wert/a + k/wert + k/n", "13\n" },
+        { "falsch | Kiste[Unbekannt]", NULL },
+        { "Q || schablone { s | G32. }", "" },
+        { "impl Form für Q { Fläche || (*ego) -> G32 { ergo ego/s * ego/s. } }", "" },
+        { "q | Q = { /s = 4 }", "" },
+        { "Miss(&q)", "16\n" },
+        { "#umgebung breite | G64 = 9", "" },
+        { "umgebung/tiefe", "3\n" },
+        { "umgebung/breite", "9\n" },
+        { "e/wert/a + Oben()", "18\n" },
+        { "g | G32 = #! Größer(Oben(); 4)", "" },
+        { "g", "11\n" },
+        { "Bytes()", "3\n" },
+        { "3 +", NULL },
+        { "Miss(&q)", "16\n" },
+    };
+    TEST_ANNAHME(qs_repl_schritte(&sp, repl, benutzen, sizeof(benutzen) / sizeof(benutzen[0])) == NULL,
+        "Module zwischen Eingaben");
+    TEST_ANNAHME(repl->vorspann == vorspann, "Ohne neuen Import bleibt der Vorspann");
+
+    // Jede beteiligte Datei zählt: mittelbar importiert, eingebettet, kaputt und wieder heil
+    TEST_ANNAHME(bis_bs_datei_schreiben(&bs, unten, bis_text(
+        "#umgebung tiefe | G32 = 4.\nUnten || () -> G32 { ergo 20. }\n")), "Datei schreiben");
+    static const QS_repl_schritt_t tiefer[] = { { "Oben()", "21\n" }, { "umgebung/tiefe", "4\n" }, { "Bytes()", "3\n" } };
+    TEST_ANNAHME(qs_repl_schritte(&sp, repl, tiefer, 3) == NULL, "Mittelbar importierte Datei geändert");
+    TEST_ANNAHME(bis_bs_datei_schreiben(&bs, daten, bis_text("abcde")), "Datei schreiben");
+    static const QS_repl_schritt_t eingebettet[] = { { "Bytes()", "5\n" }, { "Bytes()", "5\n" } };
+    TEST_ANNAHME(qs_repl_schritte(&sp, repl, eingebettet, 2) == NULL, "Eingebettete Datei geändert");
+    TEST_ANNAHME(bis_bs_datei_schreiben(&bs, oben, bis_text("Oben || () -> G32 { ergo »nein«. }\n")), "Datei schreiben");
+    static const QS_repl_schritt_t kaputt[] = { { "Oben()", NULL }, { "1 + 1", NULL } };
+    TEST_ANNAHME(qs_repl_schritte(&sp, repl, kaputt, 2) == NULL, "Fehler im geänderten Modul");
+    TEST_ANNAHME(bis_bs_datei_schreiben(&bs, oben, bis_text(OBEN)), "Datei schreiben");
+#undef OBEN
+    // Ein Import mit Argumenten hängt vom Programm ab: dann ohne Vorspann
+    static const QS_repl_schritt_t argumente[] = {
+        { "Oben()", "21\n" },
+        { "W || #import »e/qs_vorspann_werte.sss« { /G = 7 }", "" },
+        { "W/Wert()", "7\n" },
+        { "Oben() + W/Wert()", "28\n" },
+        { ":leeren", "REPL-Verlauf geleert.\n" },
+        { "Oben()", NULL },
+        { "#import »e/qs_vorspann_oben.sss«", "" },
+        { "Oben()", "21\n" },
+    };
+    TEST_ANNAHME(qs_repl_schritte(&sp, repl, argumente, sizeof(argumente) / sizeof(argumente[0])) == NULL,
+        "Import mit Argumenten");
+
+    spf_repl_freigeben(repl);
+    TEST_ANNAHME(repl->vorspann == NULL, "Freigeben verwirft den Vorspann");
     bis_speicher_arena_zerstören(&flüchtig);
     bis_speicher_arena_zerstören(&sp);
     return prüfung_ergebnis_erfolg();

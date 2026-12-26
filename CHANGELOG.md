@@ -14,6 +14,10 @@ Das Format orientiert sich an [Keep a Changelog](https://keepachangelog.com/de/1
   - **`#!`** rechnet im laufenden Programm, sieht also die aktuellen Werte und kann sie ändern.
   - **Geänderte Dateien:** Ein Modul, dessen Datei sich ändert, beginnt mit der nächsten Eingabe neu.
   - **Warnungen** zu früheren Zeilen erscheinen nicht mehr bei jeder Eingabe.
+- **REPL antwortet mit Modulen schneller (`sss-0d4c`):** Importierte Module werden nur noch einmal analysiert. Eine Eingabe braucht mit `std/wieland.sss` 0,6 s statt 2,4 s und mit `std/json.sss` 20 ms statt 75 ms, nur die mit dem `#import` dauert so lange wie bisher. Eingabe zum Ausprobieren: `d/beispiel_repl_module.txt`.
+  - **Geänderte Dateien** erkennt die REPL weiterhin bei der nächsten Eingabe, auch mittelbar importierte und eingebettete.
+  - **Mehr Speicher:** mit `std/wieland.sss` 1,8 statt 1,1 GB, mit `std/json.sss` 119 statt 76 MB.
+  - **Wie bisher** läuft es, wenn ein `#import` Argumente hat oder in einem `#wenn` steht.
 
 ### Behoben
 - **`#!` rechnet nur aus, was es braucht (`sss-e0ds`):** `b | G32 = #! Lauf().` rief `Lauf` zweimal auf, und jedes weitere `#!` im Programm rechnete alle globalen Anfangswerte noch einmal aus, samt Ausgaben. Beispiel `d/beispiel_erstellungszeit_anfangswerte.sss`.

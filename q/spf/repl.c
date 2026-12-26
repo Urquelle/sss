@@ -4,6 +4,7 @@
 #include "spf/diagnostik.h"
 #include "spf/ir.h"
 #include "spf/lexer.h"
+#include "spf/modul.h"
 #include "spf/semantik.h"
 #include "spf/senker.h"
 #include "spf/syntax.h"
@@ -13,6 +14,8 @@
 #include <ctype.h>
 #include <stdio.h>
 #include <string.h>
+
+#include "spf/repl_vorspann.c"
 
 static void
 repl_text_ausgeben(BIS_speicher_t* speicher, FILE* ausgabe, SPF_ausgabe_puffer_t* puffer, const char* text)
@@ -384,6 +387,8 @@ spf_repl_freigeben(SPF_repl_t* repl)
     bis_sf_leeren(&repl->verlauf);
     spf_vm_sitzung_freigeben(repl->sitzung);
     repl->sitzung = NULL;
+    repl_vorspann_freigeben(repl);
+    repl->vorspann_zu_groß = false;
 }
 
 SPF_repl_t*
@@ -444,6 +449,7 @@ repl_eingabe_verwerfen(SPF_repl_t* repl, n64 ab)
     {
         bis_sf_entfernen_ende(&repl->gedächtnis.ergebnisse);
     }
+    repl_vorspann_nach_verwerfen(repl);
 }
 
 // Übersetzt und führt eine vollständige, getrimmte Eingabe aus.
@@ -464,11 +470,7 @@ repl_eingabe_ausführen(
 
     // Fluechtige Arena mit Checkpoint schuetzen (0 Memory-Leaks im Dauerbetrieb!)
     BIS_speicher_marke_t marke = bis_speicher_marke(repl->fspeicher);
-    SPF_schöpfer_t schöpfer = spf_schöpfer(repl->fspeicher, repl->fspeicher, repl->bs);
-    schöpfer.ziel_sysv = repl->ziel_sysv;
-    schöpfer.ziel_web = repl->ziel_web;
     repl_sitzung_beginnen(repl);
-    schöpfer.fortsetzung = &repl->fortsetzung;
     n64 gemerkt_vorher = bis_sf_anzahl(&repl->gedächtnis.ergebnisse);
 
     // Deklarationen, Zuweisungen, Blöcke und '#'-Anweisungen sind keine Ausdrücke; '#!' ist einer
@@ -503,26 +505,26 @@ repl_eingabe_ausführen(
     }
 
     BIS_text_t quelle = bis_text("<repl>");
-    SPF_lexer_t* lexer = spf_lexer(repl->fspeicher, quelle, bis_text(quelltext));
-    BIS_Feld(SPF_glied_t*) glieder = spf_lexer_starten(&schöpfer, lexer, 0);
+    SPF_schöpfer_t eigener = repl_schöpfer(repl, repl->fspeicher);
+    repl_programm_t programm = repl_programm_beginnen(repl, &eigener, bis_text(quelltext));
+    BIS_speicher_t* sp = programm.speicher;
+    SPF_schöpfer_t* schöpfer = programm.schöpfer;
+    SYN_asb_t* asb = programm.asb;
 
-    SPF_syntax_t* syntax = spf_syntax(&schöpfer, quelle, glieder);
-    SYN_asb_t* asb = spf_syn_starten(syntax, 0);
-
-    SPF_diagnostik_t* gesamt_diag = spf_diagnostik(repl->fspeicher);
-    spf_diagnostik_übernehmen(repl->fspeicher, gesamt_diag, &lexer->diagnostik);
-    spf_diagnostik_übernehmen(repl->fspeicher, gesamt_diag, &syntax->diagnostik);
+    SPF_diagnostik_t* gesamt_diag = spf_diagnostik(sp);
+    spf_diagnostik_übernehmen(sp, gesamt_diag, &programm.lexer->diagnostik);
+    spf_diagnostik_übernehmen(sp, gesamt_diag, &programm.syntax->diagnostik);
+    if (programm.vorspann_neu)
+    {
+        spf_diagnostik_übernehmen(sp, gesamt_diag, programm.vorspann->semantik->diagnostik); // Warnungen der Module
+    }
 
     SEM_t* sem = NULL;
     if (!spf_diagnostik_hat_abbruchgrund(*gesamt_diag))
     {
-        SEM_zone_t* system = spf_sem_zone(repl->fspeicher, bis_text("system"), NULL);
-        sem_system_zone_init(repl->fspeicher, system);
-        SEM_zone_t* global = spf_sem_zone(repl->fspeicher, bis_text("global"), system);
-
-        sem = sem_neu(repl->fspeicher, asb, system, global);
-        sem_starten(&schöpfer, sem, true);
-        spf_diagnostik_übernehmen(repl->fspeicher, gesamt_diag, sem->diagnostik);
+        sem = repl_semantik_neu(&programm);
+        sem_starten(schöpfer, sem, true);
+        spf_diagnostik_übernehmen(sp, gesamt_diag, sem->diagnostik);
     }
 
     SPF_ausgabe_puffer_t lokaler_puffer = {0};
@@ -544,11 +546,11 @@ repl_eingabe_ausführen(
         };
         // Nur die neuen Meldungen übernehmen: die Warnungen der Semantik sind schon da
         g32 vorher = bis_feld_anzahl(sem->diagnostik->meldungen);
-        spf_comptime_ausführen(repl->fspeicher, &schöpfer, asb, sem, ct_opt);
+        spf_comptime_ausführen(sp, schöpfer, asb, sem, ct_opt);
         for (g32 i = vorher; i < bis_feld_anzahl(sem->diagnostik->meldungen); ++i)
         {
             SPF_meldung_t* m = bis_feld_zgr_element(sem->diagnostik->meldungen, i);
-            spf_diagnostik_melden(repl->fspeicher, gesamt_diag, m);
+            spf_diagnostik_melden(sp, gesamt_diag, m);
         }
     }
 
@@ -560,7 +562,7 @@ repl_eingabe_ausführen(
             SPF_meldung_t* m = bis_feld_zgr_element(gesamt_diag->meldungen, i);
             // Warnungen zu früheren Zeilen standen dort schon
             if (!bis_text_ist_gleich(m->spanne.von.quelldatei, quelle) ||
-                !spf_schöpfer_schon_gelaufen(&schöpfer, NULL, &m->spanne.von))
+                !spf_schöpfer_schon_gelaufen(schöpfer, NULL, &m->spanne.von))
             {
                 spf_diagnostik_meldung_ausgeben(*m, ausgabe);
             }
@@ -585,8 +587,8 @@ repl_eingabe_ausführen(
         return erg;
     }
 
-    SPF_senker_t* senker = spf_senker_erstellen(repl->fspeicher);
-    spf_senker_init(repl->fspeicher, senker, &schöpfer, asb, sem);
+    SPF_senker_t* senker = spf_senker_erstellen(sp);
+    spf_senker_init(sp, senker, schöpfer, asb, sem);
     g32 meldungen_vorher = bis_feld_anzahl(sem->diagnostik->meldungen);
     SPF_ir_modul_t* modul = spf_senker_ausführen(senker);
     if (spf_diagnostik_hat_fehler(*sem->diagnostik))
@@ -609,7 +611,7 @@ repl_eingabe_ausführen(
         spf_ir_modul_ausgeben(modul, ausgabe);
     }
 
-    void* artefakt = spf_vm_übersetzen(repl->fspeicher, modul, gesamt_diag);
+    void* artefakt = spf_vm_übersetzen(sp, modul, gesamt_diag);
     if (artefakt == NULL)
     {
         erg.erfolgreich = false;
@@ -627,7 +629,7 @@ repl_eingabe_ausführen(
         .fremd = repl->fremd,
     };
     SPF_backend_ergebnis_t vm_erg =
-        spf_vm_sitzung_ausführen(repl->fspeicher, repl->sitzung, artefakt, modul->haupt_routine_id, vm_opt);
+        spf_vm_sitzung_ausführen(sp, repl->sitzung, artefakt, modul->haupt_routine_id, vm_opt);
 
     if (ausgabe_puffer != NULL)
     {
@@ -656,7 +658,7 @@ repl_eingabe_ausführen(
     {
         spf_vm_sitzung_abschließen(repl->sitzung, true);
         repl_verlauf_anhängen(repl, getrimmt);
-        repl_fortsetzung_nachführen(repl, &schöpfer, sem);
+        repl_fortsetzung_nachführen(repl, schöpfer, sem);
     }
     else
     {

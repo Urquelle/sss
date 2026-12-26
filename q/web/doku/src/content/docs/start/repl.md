@@ -55,6 +55,8 @@ until `:leeren`, and pointers and routine values stay valid:
 - **`#!`** runs in the live program. It sees the current values and can change them.
 - **Changed files:** If an imported or loaded file has changed since, the next input starts it anew,
   with its initial values.
+- **Imported modules** are analysed once, so only the input with the `#import` takes longer. This does not
+  apply while an `#import` has arguments or stands inside `#wenn`: then every input analyses them again.
 - **Threads** end with the input that started them. Wait for a thread in the same input.
 - **Memory:** Global variables and texts share 64 MiB. The heap is not limited by this.
 

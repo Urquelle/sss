@@ -13,6 +13,7 @@
 
 typedef struct SPF_repl_t SPF_repl_t;
 typedef struct SPF_repl_ergebnis_t SPF_repl_ergebnis_t;
+typedef struct SPF_repl_vorspann_t SPF_repl_vorspann_t;
 
 struct SPF_repl_t
 {
@@ -35,6 +36,8 @@ struct SPF_repl_t
     struct SPF_vm_sitzung_t* sitzung;
     SPF_fortsetzung_t fortsetzung;
     SPF_comptime_gedächtnis_t gedächtnis; // Ergebnisse von `#!` in gespeicherten Zeilen
+    SPF_repl_vorspann_t* vorspann;        // die analysierten Module, oder NULL
+    w32 vorspann_zu_groß;
 };
 
 struct SPF_repl_ergebnis_t

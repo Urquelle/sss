@@ -1217,7 +1217,10 @@ spf_syn_bibliothek_pfad(SPF_schöpfer_t* schöpfer, BIS_text_t dateiname, BIS_te
             continue;
         }
         BIS_text_t kandidat = spf_modul_pfad_normalisieren(schöpfer->pspeicher, bis_text(voll));
-        if (bis_bs_datei_existiert(&schöpfer->bs, kandidat))
+        w32 vorhanden = bis_bs_datei_existiert(&schöpfer->bs, kandidat);
+        spf_schöpfer_datei_merken(
+            schöpfer, kandidat, vorhanden ? SPF_GELESEN_VORHANDEN : SPF_GELESEN_FEHLT, bis_text(""));
+        if (vorhanden)
         {
             *pfad = kandidat;
             return true;
