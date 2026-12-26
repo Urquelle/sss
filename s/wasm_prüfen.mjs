@@ -41,6 +41,7 @@ const ohneWasm = {
 const ohneFenster = /»?(Kein Fenster auf diesem Ziel\.|Fenster gibt es auf dieser Plattform noch nicht\.)«?\n\nErgebnis: 0\n/;
 const andersAlsNativ = {
     d3d12: /»D3D12 gibt es hier nicht«\n\nErgebnis: 0\n/,
+    dateien_ablegen: ohneFenster,
     dateisystem: /\n\nErgebnis: 1\n/, // Dateien lassen sich nicht anlegen
     fenster: ohneFenster,
     fenster_teil: ohneFenster,

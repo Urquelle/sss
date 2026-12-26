@@ -323,6 +323,7 @@ FensterTaste || (code | N64) -> Taste
         GetSystemMetricsForDpi   || (nummer | G32; dpi | N32) -> G32.
         TrackMouseEvent          || (angaben | *FensterVerfolgung) -> G32.
         WindowFromPoint          || (punkt | FensterPunkt) -> Option[[*]N8].
+        PostMessageW             || (hwnd | [*]N8; nachricht | N32; wparam | N64; lparam | G64) -> G32.
     }
 
     FensterRegister || fremd »advapi32«
@@ -452,7 +453,7 @@ FensterTaste || (code | N64) -> Taste
                 z/nächstes = fenster_erstes.
                 fenster_erstes = /Etwas(z).
                 FensterOs/SetWindowLongPtrW(hwnd; -4; FensterProzedur).
-                FensterShell/DragAcceptFiles(hwnd; 1).
+                FensterAblageAnmelden(z; hwnd).
 
                 zeigen | G32 = 5.   ## SW_SHOW
                 weiche z/wunschlage
@@ -483,7 +484,11 @@ FensterTaste || (code | N64) -> Taste
         weiche FensterOsHwnd(z)
         {
             /Nichts      => {}
-            /Etwas(hwnd) => { FensterOs/DestroyWindow(hwnd). }
+            /Etwas(hwnd) =>
+            {
+                FensterAblageAbmelden(z; hwnd).
+                FensterOs/DestroyWindow(hwnd).
+            }
         }
         weiche z/symbol
         {
@@ -1887,11 +1892,17 @@ FensterTaste || (code | N64) -> Taste
         ergo kennung.
     }
 
-    ## Hängt die Pfade der Ablage UTF-8 und mit Nullbyte an `z/ablage` und meldet sie
     FensterAblage || (z | *FensterZustand; ablage | [*]N8)
     {
         punkt | FensterPunkt = {}.
         FensterShell/DragQueryPoint(ablage; &punkt).
+        FensterAblageMelden(z; ablage; punkt).
+        FensterShell/DragFinish(ablage).
+    }
+
+    ## Hängt die Pfade der Ablage UTF-8 und mit Nullbyte an `z/ablage` und meldet sie; `unwahr`, wenn keine dabei sind
+    FensterAblageMelden || (z | *FensterZustand; ablage | [*]N8; punkt | FensterPunkt) -> Bool
+    {
         ## 0xFFFFFFFF: nur die Anzahl der Dateien
         anzahl | N32 = FensterShell/DragQueryFileW(ablage; N32/MAX; /Nichts; 0).
         versatz | N64 = z/ablage/länge.
@@ -1916,9 +1927,261 @@ FensterTaste || (code | N64) -> Taste
             wenn z/ablage/VersucheAnhängen(0)/IstNio() { weiter. }
             gemeldet += 1.
         }
-        FensterShell/DragFinish(ablage).
-        wenn gemeldet == 0 { ergo. }
+        wenn gemeldet == 0 { ergo unwahr. }
         FensterMelde(z; /Abgelegt({ /x = punkt/x; /y = punkt/y; /anzahl = gemeldet; /versatz = versatz })).
+        ergo wahr.
+    }
+
+    ## ---------------------------------------------------------------------------
+    ## Dateien, die über dem Fenster schweben: IDropTarget (OLE)
+    ##
+    ## Windows ruft die Methoden aus der Ereignisschleife im Faden des Fensters. AddRef und Release rufen kein SSS: Das
+    ## Objekt liegt in `FensterZustand` und lebt so lange wie das Fenster. Nimmt OLE das Fenster nicht an, etwa weil das
+    ## Programm den Faden schon anders bei COM angemeldet hat, bleibt WM_DROPFILES: nur das Ablegen, kein Schweben.
+    ## ---------------------------------------------------------------------------
+
+    ## IDataObject: was gezogen wird
+    FensterZiehdaten || schablone { tabelle | *FensterZiehtafel. }
+    FensterZiehtafel || schablone
+    {
+        lücke0       | [3]N64.
+        GetData      | fremd (*FensterZiehdaten; *FensterZiehart; *FensterZiehinhalt) -> G32.
+        lücke1       | [1]N64.
+        QueryGetData | fremd (*FensterZiehdaten; *FensterZiehart) -> G32.
+    }
+
+    FensterZiehart || schablone   ## FORMATETC
+    {
+        format  | N16.
+        gerät   | Option[[*]N8].
+        ansicht | N32.
+        teil    | G32.
+        träger  | N32.
+    }
+
+    FensterZiehinhalt || schablone   ## STGMEDIUM
+    {
+        träger   | N32.
+        inhalt   | Option[[*]N8].
+        besitzer | Option[[*]N8].
+    }
+
+    FensterZiehkennung || schablone { teile | [4]N32. }   ## GUID
+
+    FensterOle || fremd »ole32«
+    {
+        OleInitialize    || (leer | Option[[*]N8]) -> G32.
+        OleUninitialize  || ().
+        RegisterDragDrop || (hwnd | [*]N8; ziel | *FensterAblageziel) -> G32.
+        RevokeDragDrop   || (hwnd | [*]N8) -> G32.
+        ReleaseStgMedium || (inhalt | *FensterZiehinhalt).
+    }
+
+    FensterZiehkern || fremd »kernel32«
+    {
+        GetModuleHandleA || (name | [*]N8) -> N64.
+        GetProcAddress   || (modul | N64; name | [*]N8) -> N64.
+        ## Eine Routine wird nur als Argument einer fremden Routine zum C-Zeiger: `EncodePointer` nimmt ihn an, und
+        ## `DecodePointer` gibt ihn als Zahl für die Tabelle zurück. Je Signatur ein eigener Bereich.
+        DecodePointer    || (zeiger | N64) -> N64.
+    }
+
+    FensterRufFrage    || fremd »kernel32« { EncodePointer || (r | (*FensterAblageziel; *FensterZiehkennung; *Option[*FensterAblageziel]) -> G32) -> N64. }
+    FensterRufDaten    || fremd »kernel32« { EncodePointer || (r | (*FensterAblageziel; *FensterZiehdaten; N32; N64; *N32) -> G32) -> N64. }
+    FensterRufBewegung || fremd »kernel32« { EncodePointer || (r | (*FensterAblageziel; N32; N64; *N32) -> G32) -> N64. }
+    FensterRufEnde     || fremd »kernel32« { EncodePointer || (r | (*FensterAblageziel) -> G32) -> N64. }
+
+    ## Die Methoden von IDropTarget, für alle Fenster dieselben
+    fenster_ziehtabelle | [7]N64 = {}.
+
+    FensterAblageAnmelden || (z | *FensterZustand; hwnd | [*]N8)
+    {
+        wenn fenster_ziehtabelle[0] == 0
+        {
+            modul | Text = »kernel32.dll\0«.
+            ## irgendeine harmlose Routine, die nie 0 liefert, steht für AddRef und Release
+            zähler | Text = »GetCurrentProcessId\0«.
+            halten | N64 = FensterZiehkern/GetProcAddress(FensterZiehkern/GetModuleHandleA(modul/daten); zähler/daten).
+            fenster_ziehtabelle[0] = FensterZiehkern/DecodePointer(FensterRufFrage/EncodePointer(FensterZiehFrage)).
+            fenster_ziehtabelle[1] = halten.
+            fenster_ziehtabelle[2] = halten.
+            fenster_ziehtabelle[3] = FensterZiehkern/DecodePointer(FensterRufDaten/EncodePointer(FensterZiehEintritt)).
+            fenster_ziehtabelle[4] = FensterZiehkern/DecodePointer(FensterRufBewegung/EncodePointer(FensterZiehBewegung)).
+            fenster_ziehtabelle[5] = FensterZiehkern/DecodePointer(FensterRufEnde/EncodePointer(FensterZiehAustritt)).
+            fenster_ziehtabelle[6] = FensterZiehkern/DecodePointer(FensterRufDaten/EncodePointer(FensterZiehAblage)).
+        }
+        tabelle | []N64 = fenster_ziehtabelle[..].
+        z/ablageziel = { /tabelle = /Etwas(tabelle/daten); /hwnd = /Etwas(hwnd) }.
+        wenn FensterOle/OleInitialize(/Nichts) >= 0
+        {
+            wenn FensterOle/RegisterDragDrop(hwnd; &z/ablageziel) == 0
+            {
+                z/ablageziel/angemeldet = 1.
+                ergo.
+            }
+            FensterOle/OleUninitialize().
+        }
+        FensterShell/DragAcceptFiles(hwnd; 1).
+    }
+
+    FensterAblageAbmelden || (z | *FensterZustand; hwnd | [*]N8)
+    {
+        wenn z/ablageziel/angemeldet == 0 { ergo. }
+        z/ablageziel/angemeldet = 0.
+        FensterOle/RevokeDragDrop(hwnd).
+        FensterOle/OleUninitialize().
+    }
+
+    ## CF_HDROP, DVASPECT_CONTENT, TYMED_HGLOBAL: eine Liste von Dateien
+    FensterDateiart || () -> FensterZiehart
+    {
+        ergo { /format = 15; /ansicht = 1; /teil = -1; /träger = 1 }.
+    }
+
+    FensterZiehFenster || (ziel | *FensterAblageziel) -> Option[*FensterZustand]
+    {
+        lauf | Option[*FensterZustand] = fenster_erstes.
+        solange wahr
+        {
+            weiche lauf
+            {
+                /Nichts   => { raus. }
+                /Etwas(z) =>
+                {
+                    wenn &z/ablageziel == ziel { raus. }
+                    lauf = z/nächstes.
+                }
+            }
+        }
+        ergo lauf.
+    }
+
+    ## Weckt die Ereignisschleife auch dann, wenn Windows die Methode ruft, ohne dass eine Nachricht in der Warteschlange
+    ## stand
+    FensterZiehWecke || (z | *FensterZustand)
+    {
+        weiche z/ablageziel/hwnd
+        {
+            /Nichts   => {}
+            /Etwas(h) => { FensterRahmen/PostMessageW(h; 0; 0; 0). }   ## WM_NULL
+        }
+    }
+
+    FensterZiehMelde || (ziel | *FensterAblageziel; e | Ereignis)
+    {
+        weiche FensterZiehFenster(ziel)
+        {
+            /Nichts   => {}
+            /Etwas(z) => { FensterMelde(z; e). FensterZiehWecke(z). }
+        }
+    }
+
+    ## POINTL aus Bildschirmpixeln, als Wert in einem Register, in Pixel der Fläche
+    FensterZiehstelle || (ziel | *FensterAblageziel; stelle | N64) -> FensterPunkt
+    {
+        x | G64 = G64(stelle % 4294967296).
+        y | G64 = G64(stelle : 4294967296).
+        wenn x >= 2147483648 { x -= 4294967296. }
+        wenn y >= 2147483648 { y -= 4294967296. }
+        punkt | FensterPunkt = { /x = G32(x); /y = G32(y) }.
+        weiche ziel/hwnd
+        {
+            /Nichts   => {}
+            /Etwas(h) => { FensterOs/ScreenToClient(h; &punkt). }
+        }
+        ergo punkt.
+    }
+
+    ## DROPEFFECT: Wir kopieren oder verknüpfen; beim Verschieben löschte die Quelle ihre Dateien
+    FensterZiehwirkung || (ziel | *FensterAblageziel; erlaubt | N32) -> N32
+    {
+        wenn ziel/annahme == 0 { ergo 0. }
+        wenn erlaubt % 2 == 1 { ergo 1. }
+        wenn (erlaubt : 4) % 2 == 1 { ergo 4. }
+        ergo 0.
+    }
+
+    ## QueryInterface: IUnknown und IDropTarget
+    FensterZiehFrage || (ziel | *FensterAblageziel; art | *FensterZiehkennung; antwort | *Option[*FensterAblageziel]) -> G32
+    {
+        *antwort = /Nichts.
+        g | [4]N32 = art/teile.
+        wenn (g[0] != 0 ∧ g[0] != 290) ∨ g[1] != 0 ∨ g[2] != 192 ∨ g[3] != 1174405120
+        {
+            ergo -2147467262.   ## E_NOINTERFACE
+        }
+        *antwort = /Etwas(ziel).
+        ergo 0.
+    }
+
+    FensterZiehEintritt || (ziel | *FensterAblageziel; daten | *FensterZiehdaten; tasten | N32; stelle | N64; wirkung | *N32) -> G32
+    {
+        art | FensterZiehart = FensterDateiart().
+        ziel/annahme = 0.
+        ziel/darüber = 0.
+        wenn daten/tabelle/QueryGetData(daten; &art) == 0 { ziel/annahme = 1. }
+        ergo FensterZiehBewegung(ziel; tasten; stelle; wirkung).
+    }
+
+    FensterZiehBewegung || (ziel | *FensterAblageziel; tasten | N32; stelle | N64; wirkung | *N32) -> G32
+    {
+        *wirkung = FensterZiehwirkung(ziel; *wirkung).
+        wenn *wirkung == 0 { ergo FensterZiehEnde(ziel). }
+        punkt | FensterPunkt = FensterZiehstelle(ziel; stelle).
+        ## Windows fragt auch dann immer wieder, wenn der Zeiger ruht
+        wenn ziel/darüber == 1 ∧ punkt/x == ziel/x ∧ punkt/y == ziel/y { ergo 0. }
+        ziel/darüber = 1.
+        ziel/x = punkt/x.
+        ziel/y = punkt/y.
+        FensterZiehMelde(ziel; /AblageÜber { /x = punkt/x; /y = punkt/y }).
+        ergo 0.
+    }
+
+    ## Das Schweben ist zu Ende, ohne dass Dateien abgelegt wurden
+    FensterZiehEnde || (ziel | *FensterAblageziel) -> G32
+    {
+        wenn ziel/darüber == 1 { FensterZiehMelde(ziel; /AblageVerlassen). }
+        ziel/darüber = 0.
+        ergo 0.
+    }
+
+    FensterZiehAustritt || (ziel | *FensterAblageziel) -> G32
+    {
+        ziel/annahme = 0.
+        ergo FensterZiehEnde(ziel).
+    }
+
+    FensterZiehAblage || (ziel | *FensterAblageziel; daten | *FensterZiehdaten; tasten | N32; stelle | N64; wirkung | *N32) -> G32
+    {
+        *wirkung = FensterZiehwirkung(ziel; *wirkung).
+        ziel/annahme = 0.
+        gemeldet | Bool = unwahr.
+        wenn *wirkung != 0 { gemeldet = FensterZiehHolen(ziel; daten; FensterZiehstelle(ziel; stelle)). }
+        ## Ein `Abgelegt` beendet das Schweben von selbst
+        wenn gemeldet { ziel/darüber = 0. ergo 0. }
+        *wirkung = 0.
+        ergo FensterZiehEnde(ziel).
+    }
+
+    FensterZiehHolen || (ziel | *FensterAblageziel; daten | *FensterZiehdaten; punkt | FensterPunkt) -> Bool
+    {
+        art | FensterZiehart = FensterDateiart().
+        inhalt | FensterZiehinhalt = {}.
+        wenn daten/tabelle/GetData(daten; &art; &inhalt) != 0 { ergo unwahr. }
+        final FensterOle/ReleaseStgMedium(&inhalt).
+        weiche inhalt/inhalt
+        {
+            /Nichts        => {}
+            /Etwas(ablage) =>
+            {
+                weiche FensterZiehFenster(ziel)
+                {
+                    /Nichts   => {}
+                    /Etwas(z) => { FensterZiehWecke(z). ergo FensterAblageMelden(z; ablage; punkt). }
+                }
+            }
+        }
+        ergo unwahr.
     }
 
     FensterMaleInKontext || (z | *FensterZustand; hwnd | [*]N8; zahl | N64)

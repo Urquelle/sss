@@ -59,6 +59,41 @@ PrüfeUriListe || ()
         SetWindowLongPtrW || (hwnd | [*]N8; stelle | G32; stil | N64) -> N64.
     }
 
+    ## Das Ablageziel, wie OLE es am Fenster hinterlegt, und die Daten eines ziehenden Programms: So prüft das Programm
+    ## IDropTarget über dieselben Tabellen wie Windows, ohne dass jemand eine Maus bewegt.
+    Ablageziel || schablone { tabelle | *Ablagezieltafel. }
+    Ablagezieltafel || schablone
+    {
+        Frage    | fremd (*Ablageziel; *FensterZiehkennung; *Option[*Ablageziel]) -> G32.
+        AddRef   | fremd (*Ablageziel) -> N32.
+        Release  | fremd (*Ablageziel) -> N32.
+        Eintritt | fremd (*Ablageziel; *Ziehdaten; N32; FensterPunkt; *N32) -> G32.
+        Bewegung | fremd (*Ablageziel; N32; FensterPunkt; *N32) -> G32.
+        Austritt | fremd (*Ablageziel) -> G32.
+        Ablage   | fremd (*Ablageziel; *Ziehdaten; N32; FensterPunkt; *N32) -> G32.
+    }
+
+    Ziehdaten || schablone { tabelle | *Ziehdatentafel. }
+    Ziehdatentafel || schablone
+    {
+        lücke0  | [2]N64.
+        Release | fremd (*Ziehdaten) -> N32.
+        lücke1  | [4]N64.
+        SetData | fremd (*Ziehdaten; *FensterZiehart; *Ziehinhalt; G32) -> G32.
+    }
+
+    Ziehinhalt || schablone { träger | N32. inhalt | N64. besitzer | N64. }   ## STGMEDIUM
+
+    Zielfrage || fremd »user32«
+    {
+        GetPropW || (hwnd | [*]N8; name | [*]N16) -> Option[*Ablageziel].
+    }
+
+    Ziehquelle || fremd »shell32«
+    {
+        SHCreateDataObject || (ordner | N64; anzahl | N32; kinder | N64; innen | N64; art | *FensterZiehkennung; daten | *Option[*Ziehdaten]) -> G32.
+    }
+
     Zeichnung || fremd »gdi32«
     {
         CreateCompatibleDC     || (dc | [*]N8) -> [*]N8.
@@ -730,6 +765,153 @@ PrüfeUriListe || ()
         ergo speicher.
     }
 
+    ## Die GUIDs von OLE unterscheiden sich nur vorn
+    Ziehkennung || (vorn | N32) -> FensterZiehkennung
+    {
+        k | FensterZiehkennung = {}.
+        k/teile[0] = vorn.
+        k/teile[2] = 192.
+        k/teile[3] = 1174405120.
+        ergo k.
+    }
+
+    ## Was ein Programm beim Ziehen anbietet: mit `dateien` eine Liste von zwei Dateien, sonst einen Text
+    BaueZiehdaten || (dateien | Bool) -> *Ziehdaten
+    {
+        ## IID_IDataObject
+        art | FensterZiehkennung = Ziehkennung(270).
+        daten | Option[*Ziehdaten] = /Nichts.
+        PrüfeGleich(Ziehquelle/SHCreateDataObject(0; 0; 0; 0; &art; &daten); 0).
+        weiche daten
+        {
+            /Nichts   => { Panik(»SHCreateDataObject ohne Daten«). }
+            /Etwas(d) =>
+            {
+                form | FensterZiehart = FensterDateiart().
+                wenn ¬dateien { form/format = 13. }   ## CF_UNICODETEXT
+                inhalt | Ziehinhalt = { /träger = 1; /inhalt = BaueAblage(»C:\\Daten\\Grüße 😀.txt«; »D:\\zwei.png«; 0; 0) }.
+                PrüfeGleich(d/tabelle/SetData(d; &form; &inhalt; 1); 0).
+                ergo d.
+            }
+        }
+        unerreichbar.
+    }
+
+    ErwarteSchweben || (f | *Fenster; x | G32; y | G32)
+    {
+        weiche Nächstes(f)
+        {
+            /AblageÜber { /x = ax; /y = ay } => { PrüfeGleich(ax; x). PrüfeGleich(ay; y). }
+            sonst => { Panik(»AblageÜber erwartet«). }
+        }
+        anzahl; letztes |= Leeren(f).
+        PrüfeGleich(anzahl; 0).
+    }
+
+    ErwarteVerlassen || (f | *Fenster)
+    {
+        weiche Nächstes(f)
+        {
+            /AblageVerlassen => {}
+            sonst => { Panik(»AblageVerlassen erwartet«). }
+        }
+        anzahl; letztes |= Leeren(f).
+        PrüfeGleich(anzahl; 0).
+    }
+
+    ## Dateien schweben über dem Fenster (IDropTarget), gehen wieder oder werden abgelegt
+    PrüfeSchweben || (hwnd | [*]N8; f | *Fenster)
+    {
+        Leeren(f).
+        name | Liste[N16] = {}.
+        final name/Freigeben().
+        PrüfeWahr(OsWeit(»OleDropTargetInterface«; &name)/IstIo()).
+        einheiten | []N16 = name/Sicht().
+        weiche Zielfrage/GetPropW(hwnd; einheiten/daten)
+        {
+            /Nichts   => { Panik(»Das Fenster ist bei OLE nicht angemeldet«). }
+            /Etwas(t) => { PrüfeSchwebenÜber(hwnd; f; t). }
+        }
+    }
+
+    PrüfeSchwebenÜber || (hwnd | [*]N8; f | *Fenster; t | *Ablageziel)
+    {
+        ## IDropTarget ja, IDataObject nein
+        art | FensterZiehkennung = Ziehkennung(290).
+        selbst | Option[*Ablageziel] = /Nichts.
+        PrüfeGleich(t/tabelle/Frage(t; &art; &selbst); 0).
+        weiche selbst { /Etwas(s) => { PrüfeWahr(s == t). } /Nichts => { Panik(»IDropTarget erwartet«). } }
+        art/teile[0] = 270.
+        PrüfeWahr(t/tabelle/Frage(t; &art; &selbst) < 0).
+        weiche selbst { /Etwas(*) => { Panik(»IDataObject gibt es hier nicht«). } /Nichts => {} }
+
+        dateien | *Ziehdaten = BaueZiehdaten(wahr).
+        final dateien/tabelle/Release(dateien).
+        text | *Ziehdaten = BaueZiehdaten(unwahr).
+        final text/tabelle/Release(text).
+
+        ## Kopieren, Verschieben und Verknüpfen sind erlaubt; Stellen kommen in Bildschirmpixeln, auch negative
+        wirkung | N32 = 7.
+        p | FensterPunkt = { /x = 12; /y = 34 }.
+        Prüfer/ClientToScreen(hwnd; &p).
+        PrüfeGleich(t/tabelle/Eintritt(t; dateien; 1; p; &wirkung); 0).
+        PrüfeGleich(wirkung; 1).
+        ErwarteSchweben(f; 12; 34).
+        ## Ruht der Zeiger, kommt nichts Neues
+        wirkung = 7.
+        t/tabelle/Bewegung(t; 1; p; &wirkung).
+        PrüfeGleich(wirkung; 1).
+        anzahl; letztes |= Leeren(f).
+        PrüfeGleich(anzahl; 0).
+        null_punkt | FensterPunkt = {}.
+        Prüfer/ClientToScreen(hwnd; &null_punkt).
+        t/tabelle/Bewegung(t; 1; { /x = -5; /y = -70000 }; &wirkung).
+        ErwarteSchweben(f; -5 - null_punkt/x; -70000 - null_punkt/y).
+        t/tabelle/Austritt(t).
+        ErwarteVerlassen(f).
+
+        ## Nur Verknüpfen; darf nur verschoben werden, nehmen wir nichts
+        wirkung = 4.
+        t/tabelle/Eintritt(t; dateien; 1; p; &wirkung).
+        PrüfeGleich(wirkung; 4).
+        ErwarteSchweben(f; 12; 34).
+        wirkung = 2.
+        t/tabelle/Bewegung(t; 1; p; &wirkung).
+        PrüfeGleich(wirkung; 0).
+        ErwarteVerlassen(f).
+        t/tabelle/Austritt(t).
+
+        ## Ein Text ist keine Datei
+        wirkung = 7.
+        t/tabelle/Eintritt(t; text; 1; p; &wirkung).
+        PrüfeGleich(wirkung; 0).
+        wirkung = 7.
+        t/tabelle/Ablage(t; text; 1; p; &wirkung).
+        PrüfeGleich(wirkung; 0).
+        anzahl; letztes = Leeren(f).
+        PrüfeGleich(anzahl; 0).
+
+        ## Loslassen: `Abgelegt` ohne `AblageVerlassen`
+        wirkung = 7.
+        t/tabelle/Eintritt(t; dateien; 1; p; &wirkung).
+        ErwarteSchweben(f; 12; 34).
+        wirkung = 7.
+        PrüfeGleich(t/tabelle/Ablage(t; dateien; 1; p; &wirkung); 0).
+        PrüfeGleich(wirkung; 1).
+        weiche Nächstes(f)
+        {
+            /Abgelegt(a) =>
+            {
+                PrüfeWahr(a/x == 12 ∧ a/y == 34 ∧ a/anzahl == 2).
+                PrüfeGleich(f/AbgelegterPfad(a; 0); »C:\\Daten\\Grüße 😀.txt«).
+                PrüfeGleich(f/AbgelegterPfad(a; 1); »D:\\zwei.png«).
+            }
+            sonst => { Panik(»Abgelegt erwartet«). }
+        }
+        anzahl; letztes = Leeren(f).
+        PrüfeGleich(anzahl; 0).
+    }
+
     ## Dateien ablegen (WM_DROPFILES): Stelle, Pfade samt Umlaut und Zeichen außerhalb der BMP
     PrüfeAblage || (hwnd | [*]N8; f | *Fenster)
     {
@@ -865,6 +1047,7 @@ PrüfeUriListe || ()
                 PrüfeLage(hwnd; &f).
                 PrüfeSatzzeichen(hwnd; &f).
                 PrüfeAblage(hwnd; &f).
+                PrüfeSchweben(hwnd; &f).
                 PrüfeAnzeige(hwnd; &f).
             }
             sonst => { Panik(»Win32-Kennung erwartet«). }

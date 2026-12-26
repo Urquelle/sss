@@ -181,8 +181,7 @@ Ereignis || variante
     ##* `Fenster/EntstehenderText`. Er ist noch nicht eingegeben; fertige Zeichen kommen als `TextEingabe`. Nur mit
     ##* `SetzeEingabemethode(/ImFeld; …)`, nur unter Windows.
     TextEntsteht.
-    ##* Dateien schweben bei (`x`; `y`) über der Fläche und sind noch nicht losgelassen. Das melden X11 und der
-    ##* Browser; Windows sagt erst beim Loslassen etwas (`Abgelegt`).
+    ##* Dateien schweben bei (`x`; `y`) über der Fläche und sind noch nicht losgelassen
     AblageÜber      | { x | G32. y | G32. }.
     ##* Die schwebenden Dateien haben die Fläche verlassen, ohne abgelegt zu werden. Ein `Abgelegt` beendet das
     ##* Schweben von selbst.
@@ -327,12 +326,25 @@ impl Fensterlage
 }
 
 ## Zustand eines Fensters; er liegt fest im Speicher, `Fenster` ist nur der Verweis darauf
+## Windows: das COM-Objekt (IDropTarget), dem das System gezogene Dateien meldet. Der erste Zeiger ist nach den Regeln von
+## COM der auf die Tabelle der Methoden; C sieht nur schlichte Daten.
+FensterAblageziel || schablone
+{
+    tabelle    | Option[[*]N64].
+    hwnd       | Option[[*]N8].
+    angemeldet | N32.
+    annahme    | N32.   ## 1: gezogen werden Dateien, die wir nehmen
+    darüber    | N32.   ## 1: `AblageÜber` wurde gemeldet, das Ende noch nicht
+    x, y       | G32.   ## Stelle der letzten Meldung
+}
+
 FensterZustand || schablone
 {
     nächstes    | Option[*FensterZustand].
     kennung     | Oberflächenkennung.
     ereignisse  | Ring[Ereignis].
     ablage      | Liste[N8].      ## Pfade abgelegter Dateien, je mit Nullbyte am Ende
+    ablageziel  | FensterAblageziel.
     bild        | Liste[Farbe].   ## Kopie des gezeigten Bildes zum Nachzeichnen
     bild_breite | N64.
     bild_höhe   | N64.

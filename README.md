@@ -1069,6 +1069,7 @@ Alle Kernfeatures lassen sich direkt mit dem Ersteller ausführen:
 | [`d/beispiel_selbstwahrnehmung.sss`](d/beispiel_selbstwahrnehmung.sss) | `Selbst/Info`: Metadaten von Typen und Routinen, `--ohne-sw` | `e/sss d/beispiel_selbstwahrnehmung.sss` |
 | [`d/beispiel_beliebig.sss`](d/beispiel_beliebig.sss) | `Selbst/Beliebig` und `Selbst/Dahinter`: Werte beliebigen Typs | `e/sss d/beispiel_beliebig.sss` |
 | [`d/beispiel_fenster.sss`](d/beispiel_fenster.sss) | `std/fenster.sss`: Fenster zum Malen mit Maus und Tastatur (Windows, Linux mit X11, Playground) | `e/sss d/beispiel_fenster.sss` |
+| [`d/beispiel_dateien_ablegen.sss`](d/beispiel_dateien_ablegen.sss) | `std/fenster.sss`: Dateien auf das Fenster ziehen; meldet sie schon beim Schweben (`AblageÜber`, `AblageVerlassen`, `Abgelegt`) | `e/sss d/beispiel_dateien_ablegen.sss` |
 | [`d/beispiel_fenster_teil.sss`](d/beispiel_fenster_teil.sss) | `std/fenster.sss`: `ZeigeTeil` zeigt nur den geänderten Bereich eines Bildes, mit Zeitvergleich | `e/sss d/beispiel_fenster_teil.sss` |
 | [`d/beispiel_fenster_werte.sss`](d/beispiel_fenster_werte.sss) | `std/fenster.sss`: Titel, Symbol, Mindestgröße, Vollbild und `Systemwerte` | `e/sss d/beispiel_fenster_werte.sss` |
 | [`d/beispiel_schreibtisch.sss`](d/beispiel_schreibtisch.sss) | `std/schreibtisch.sss`: unbedenkliche Adressen, und wie ein Programm die Lage seines Fensters speichert (ohne Fenster) | `e/sss d/beispiel_schreibtisch.sss` |

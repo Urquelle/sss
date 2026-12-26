@@ -1,0 +1,76 @@
+## Beispielprogramm: std/fenster — Dateien aus einem anderen Programm auf das Fenster ziehen (k/stdlib.md 7.3)
+## Aufruf: e/sss d/beispiel_dateien_ablegen.sss
+##
+## Solange Dateien über dem Fenster schweben, ist es grün, und ein heller Fleck folgt dem Zeiger. Losgelassen stehen
+## ihre Pfade in der Konsole. Escape oder der Schließen-Knopf beendet.
+
+#import "std/fenster.sss".
+#import "std/ea.sss".
+#import "std/grafik/bild.sss".
+#import "std/kern.sss".
+
+Ablage || schablone
+{
+    schwebt | Bool.
+    x, y    | G32.
+    fertig  | Bool.
+}
+
+Behandle || (a | *Ablage; f | *Fenster; e | *Ereignis)
+{
+    weiche *e
+    {
+        /Schließen => { a/fertig = wahr. }
+        /TasteGedrückt(t) => { wenn t/taste == /Escape { a/fertig = wahr. } }
+        /AblageÜber { /x = x; /y = y } =>
+        {
+            a/schwebt = wahr.
+            a/x = x.
+            a/y = y.
+        }
+        /AblageVerlassen => { a/schwebt = unwahr. }
+        ## Danach kommt kein `AblageVerlassen` mehr
+        /Abgelegt(d) =>
+        {
+            a/schwebt = unwahr.
+            AusgabeZeile(»{} Dateien bei ({}; {})«; d/anzahl; d/x; d/y).
+            für i | 0..d/anzahl { AusgabeZeile(»  {}«; f/AbgelegterPfad(d; i)). }
+        }
+        sonst => {}
+    }
+}
+
+Male || (a | *Ablage; f | *Fenster; b | *Bild)
+{
+    wenn ¬a/schwebt { b/Fülle(Farbe/Rgb(40; 40; 60)). ergo. }
+    b/Fülle(Farbe/Rgb(40; 110; 70)).
+    breite; höhe |= f/Größe().
+    wenn a/x < 0 ∨ a/y < 0 ∨ N64(a/x) >= breite ∨ N64(a/y) >= höhe { ergo. }
+    b/Setze(N64(a/x) * b/breite : breite; N64(a/y) * b/höhe : höhe; Farbe/Rgb(230; 255; 200)).
+}
+
+Ausführen || () -> G32
+{
+    f; fehler |= Fenster/Öffnen(»Dateien hierher ziehen«; 480; 320).
+    wenn fehler == /NichtUnterstützt
+    {
+        AusgabeZeile(»Fenster gibt es auf dieser Plattform noch nicht.«).
+        ergo 0.
+    }
+    offen | Bool = fehler/IstIo().
+    annahme(offen).
+    final f/Freigeben().
+
+    b | Bild = Bild/Neu(48; 32).
+    final b/Freigeben().
+    a | Ablage = {}.
+    solange ¬a/fertig
+    {
+        Male(&a; &f; &b).
+        f/Zeige(&b).
+        e | Ereignis = {}.
+        wenn f/WarteAufEreignis(&e) { Behandle(&a; &f; &e). }
+        solange f/NächstesEreignis(&e) { Behandle(&a; &f; &e). }
+    }
+    ergo 0.
+}

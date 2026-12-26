@@ -18,6 +18,7 @@ Das Format orientiert sich an [Keep a Changelog](https://keepachangelog.com/de/1
   - **Geänderte Dateien** erkennt die REPL weiterhin bei der nächsten Eingabe, auch mittelbar importierte und eingebettete.
   - **Mehr Speicher:** mit `std/wieland.sss` 1,8 statt 1,1 GB, mit `std/json.sss` 119 statt 76 MB.
   - **Wie bisher** läuft es, wenn ein `#import` Argumente hat oder in einem `#wenn` steht.
+- **Dateien schweben über dem Fenster, jetzt auch unter Windows (`sss-7x0`):** `/AblageÜber` und `/AblageVerlassen` kommen schon, bevor die Dateien losgelassen werden; bisher gab es das nur unter X11 und im Browser. Die `Ablagefläche` von Wieland leuchtet damit auch dort auf. Beispiel `d/beispiel_dateien_ablegen.sss`.
 - **Callbacks und Exporte mit mehr Parametern (`sss-66a8`):** C kann SSS-Routinen mit bis zu 32 Parametern zurückrufen, bei `#export` gibt es keine Grenze. Bisher waren es unter Windows vier, unter Linux sechs Ganzzahlen und acht Kommazahlen.
 
 ### Geändert

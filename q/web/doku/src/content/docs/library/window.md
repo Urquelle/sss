@@ -140,7 +140,7 @@ means the same window, and only one of them may be freed.
 | `/MausVerlassen` | the pointer left the window, or is over a part of your own title bar that moves it (Windows) |
 | `/Fokus(wahr)` | the window gained or lost the keyboard |
 | `/SkalierungGeändert(faktor)` | new value of `Skalierung()`, for example after moving the window to another monitor |
-| `/AblageÜber { x; y }` | files are being dragged over the window (X11 and the browser) |
+| `/AblageÜber { x; y }` | files are being dragged over the window |
 | `/AblageVerlassen` | the dragged files left the window without being dropped |
 | `/Abgelegt(a)` | files were dropped: `x`, `y` (position in the window) and `anzahl` paths |
 
@@ -195,11 +195,15 @@ reports the drop with the position `a/x`, `a/y` in the client area and `a/anzahl
 `f/AbgelegterPfad(a; i)` returns the `i`-th path as UTF-8 `Text`. The paths live in the window and stay
 valid until `NächstesEreignis` is called with an empty event queue, so copy a path you want to keep.
 
-On Windows the window accepts files through `WM_DROPFILES` and reports only the drop itself. On X11 it
-implements the receiving side of XDND (version 5) for `text/uri-list` and also reports
-`/AblageÜber` while the files hover, and `/AblageVerlassen` if they leave again. Only `file:` addresses
-of this computer count; `%XX` escapes are decoded. A drop of something that is not a list of files
-(plain text, for example) is turned down and gives no event.
+While the files hover, the window reports `/AblageÜber`, and `/AblageVerlassen` if they leave again; an
+`/Abgelegt` ends the hovering by itself. Something that is not a list of files (plain text, for example)
+is turned down and gives no event. Example: `d/beispiel_dateien_ablegen.sss`.
+
+- **Windows:** the window registers with OLE (`RegisterDragDrop`). It offers to copy or link, never to move, so
+  the source keeps its files. If the program has already set up its main thread for COM in another way
+  (`COINIT_MULTITHREADED`), the window falls back to `WM_DROPFILES` and reports only the drop.
+- **X11:** the receiving side of XDND (version 5) for `text/uri-list`. Only `file:` addresses of this
+  computer count; `%XX` escapes are decoded.
 
 ```sss fragment
 weiche e

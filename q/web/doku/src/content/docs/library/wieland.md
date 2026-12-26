@@ -561,7 +561,7 @@ changed it in this frame, the label is the id, and everything works with the key
 | `Fader` | `*D32` | A slider with a handle, vertical or `waagerecht`. `marken` labels the track, `pegel` draws a live level per channel beside it |
 | `Bewertung` | `*D32` | Stars with a preview on hover, `halbe`, `schreibgeschützt`; the same star again clears it |
 | `Kürzelrekorder` | `*Tastenkürzel` | Records the next key combination; `Escape` cancels, `Rücktaste` clears |
-| `Ablagefläche` | none | A drop zone. The host reports files with `Wieland/Ablegen`; the paths live for one frame (`AbgelegtePfade`). `WielandAnwendung` does this for files dropped on its window; on Windows the zone only reacts when the files are dropped, on X11 and in the browser also while they hover |
+| `Ablagefläche` | none | A drop zone. The host reports files with `Wieland/Ablegen`; the paths live for one frame (`AbgelegtePfade`). `WielandAnwendung` does this for files dropped on its window and highlights the zone while they hover |
 
 ```sss fragment
 menge | D64 = 3,0.
