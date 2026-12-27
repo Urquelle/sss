@@ -208,6 +208,21 @@ _Avoid_: Hülle, Wrapper
 Schale um den gesamten Ersteller mit eigenen Einstellungen, Rechten und Diagnosen. Jede Übersetzung läuft in einer Werkbank, standardmäßig in der **Standardwerkbank**; Code kann weitere erzeugen und deren **Ereignisse** abonnieren. Zeiten in Ereignissen laufen nach der **Uhr des Erstellers** (monoton, ohne die Zeit in Abonnenten); `std/ersteller_statistik.sss` fasst sie zur **Statistik** zusammen.
 _Avoid_: Workspace, Arbeitsbereich
 
+**Erweiterung** (`k/extensions.md`, *entworfen, noch nicht umgesetzt*):
+Nachladbare C-Bibliothek, die den Ersteller erweitert oder verändert: als Spracherweiterung (`#erweiterung "name".` im Kopf einer Datei, gilt nur dort), als **Frontend** (nach der Dateiendung), als Backend (`--backend`) oder als Durchlauf über die IR (`--durchlauf`). Geladen wird sie nur aus eingerichteten Ordnern. Sie sieht den Ersteller über Kennungen und eine Funktionstabelle, nie über seine inneren Strukturen.
+_Avoid_: Plugin, Plug-in, Addon
+
+**Auslöser**:
+Zeichen, Zeichenfolge, Wort oder Zeichenklasse, bei der der Lexer zuerst die Erweiterung fragt.
+_Avoid_: Trigger, Hook
+
+**Rohblock**:
+Block, dessen Inhalt der Lexer unverändert an eine Erweiterung gibt, etwa `#sql { … }`. Er endet an der passenden Klammer.
+_Avoid_: DSL-Block, Heredoc
+
+**Erweiterungsknoten**:
+Knoten des Syntaxbaums, den eine Erweiterung anlegt und in der Semantik durch gewöhnliche Knoten ersetzt.
+
 **Unveränderlichkeit** / **undefiniert** / **`[*]T`** / **`+%`/`-%`/`*%`**:
 Speichersicherheits-Konstrukte (Block 3): unveränderliche Wertparameter, `für`-Elemente und Konstanten ohne `konst` im Typsystem (wie Jai; hinter Zeigern und Sichten darf immer geschrieben werden), Null-Initialisierung als Standard mit explizitem Opt-out `undefiniert`, strikte Trennung von Einzelzeigern (`*T`, nicht-null, keine Zeigerarithmetik) und Mehrfachzeigern (`[*]T`), explizite Umbruch-Arithmetik (`+%`, `-%`, `*%`) sowie geprüfter Überlauf und Index-Grenzenprüfung in `Debug`/`ReleaseSicher` (`--modus <debug|sicher|schnell|klein>`).
 

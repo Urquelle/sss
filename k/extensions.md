@@ -1,0 +1,144 @@
+# Concept: Extensions (`Erweiterung`)
+
+**Status:** Designed (grilled 2026-12-27); nothing implemented yet  
+**Related Issues:** `sss-4kq` (epic), `sss-ew0.4` (IR access from a workbench, shares the C functions of stage 6), `sss-zq4` (Ersteller as a library, shares the header)
+
+---
+
+## 1. Model
+
+An extension is a loadable C library (`.dll`/`.so`) that adds to or changes the Ersteller. One library may take several roles:
+
+| Role | What it does | Switched on by |
+|---|---|---|
+| Language extension | changes lexer, parser and semantics of a file | `#erweiterung "name".` at the head of that file |
+| Frontend | reads a file that is not SSS | the file ending |
+| Backend | translates the finished IR | `--backend <name>` |
+| IR pass (`Durchlauf`) | changes the IR | `--durchlauf <name>` |
+
+Backends and IR passes work on the whole program and are therefore chosen from outside: command line or workbench settings.
+
+Extensions need not be written in C: `--bib` builds a C library from the `#export` routines of an SSS program. There are no loadable extensions in the browser (playground).
+
+### 1.1 Interface
+
+- One public header, `sss_erweiterung.h`. It contains only opaque handles (`Kennung`: node, type, symbol, IR routine, block, instruction) and a table of functions which the Ersteller passes on loading. Internal headers (`asb.h`, `semantik.h`, `ir.h`) are never part of it.
+- The table carries a version and only grows at its end.
+- Node kinds, IR operations and IR types have their own fixed numbers in the header. The internal enumerations grow in the middle, so a test in `qs` compares both lists.
+- The price: an extension can only do what the table offers.
+
+### 1.2 Loading and trust
+
+- The source names an extension, never a path. It is searched for in the extension folder of the user, next to `sss.exe`, and in folders given explicitly (`--erweiterungen <folder>` or an editor setting). It is **not** searched for in the project folder: cloning a project and opening a file must not run native code.
+- Putting a library into such a folder is the consent. From then on everything loads it: build, `--check`, REPL, language server.
+- A missing extension yields exactly one diagnostic for the file, not a flood of syntax errors.
+- `--ohne-erweiterungen` turns loading off. `--ohne-fremd` is separate: it governs the translated program, not the Ersteller.
+- An extension runs inside the process of the Ersteller. If it crashes, the language server crashes too. The promise that no phase ever crashes holds without extensions only.
+
+---
+
+## 2. Language extensions
+
+```sss
+#erweiterung "sql".
+
+grenze |= 18.
+kunden |= #sql {
+    SELECT name FROM kunden WHERE land = 'DE' AND alter > {grenze}
+}.
+```
+
+- `#erweiterung` stands before everything else and holds for this file only, not for `#lade`d or imported files. The head is read before lexing, because the lexer processes the whole file before the parser starts.
+- Extensions may introduce unmarked keywords and operators and may change existing constructs. The goal of an unambiguous, context-free grammar therefore holds for SSS without extensions; `AGENTS.md` is to be adapted in stage 2.
+- If two extensions of a file claim the same word, operator or trigger at the same place, that is an error. The loading order never decides silently.
+
+### 2.1 Lexer
+
+- An extension registers **triggers** (`Auslöser`): a character (`'`), a sequence (`<!--`), a word (`#sql`) or a class such as digits. There the lexer asks it before SSS. It returns tokens and says how far it has read, or it declines and SSS goes on normally.
+- Besides the tokens of SSS there is one general kind, "extension", with a number of its own. Only the extension that made such a token can accept it in the parser.
+- Every token names its range in the source, without overlaps and always forwards. The Ersteller checks this.
+- Files are lexed in parallel. What an extension has to remember lives in a context which the Ersteller gives it per file.
+- **Raw block** (`Rohblock`): offered ready-made for DSLs. The content reaches the extension unchanged, the end is found by counting braces: `{ … }`, or `{{ … }}` if the content contains single braces. An extension that needs more reads the block itself and determines the end.
+- An extension can hand a section of its text to the normal parser, such as `{grenze}` above.
+
+### 2.2 Parser
+
+- An extension registers for places in the grammar (statement, expression, declaration, type) and returns nodes: ordinary ones, or an **extension node** (`Erweiterungsknoten`).
+- There is one extension node per category. It has children and carries the number of its extension.
+- The Ersteller reads nodes again from the remembered tokens (`#wenn`, constants). The parser of the file (`herkunft`) therefore knows its extensions.
+
+### 2.3 Semantics
+
+- **Own nodes:** the semantic analysis checks the children of an extension node and then calls the extension. It sees their types and returns ordinary nodes as a replacement, which are checked normally. After that the extension node is gone, so lowering, VM, x64 and HLSL never see one.
+- **Existing nodes:** an extension can register for a node kind
+  - *before* the check: replace the node,
+  - *after* the check: read types, report, replace,
+  - *instead of an error*: a name, method, operator or conversion was not found. If the extension returns a replacement, there is no error.
+- Everything an extension returns passes the normal check. The rules of SSS (types, scopes) cannot be overridden, because lowering relies on them.
+- Several extensions run in the order of their lines in the head; each sees the result of the previous one.
+- A generic routine follows the extensions of the file in which it is written, even if another file instantiates it.
+- Replacement nodes inherit the position of the node they replace, so diagnostics show the source of the user.
+
+What SSS cannot express is out of reach for syntax, for example coroutines with a suspended stack frame.
+
+---
+
+## 3. Frontends
+
+- A frontend returns an SSS syntax tree, built with the same functions as in 2.2, including extension nodes. It never returns IR. It can hand SSS text for parts of it to the normal parser.
+- The file is then an ordinary module: `#import "regeln.matrix"` provides types, routines and generics with full checking. Positions are file plus offset, so diagnostics and inspector point into the foreign file.
+- The ending names the frontend: `regeln.matrix` loads the extension `matrix`. `.sss` is reserved.
+- The interventions of the same library into the semantics also hold for its own files.
+
+---
+
+## 4. Backends
+
+- A backend reads the optimised IR through handles and cannot change it.
+- On loading it states what it delivers: `/Objekt` (the Ersteller links it with `sss_rt`, as for x64, so `-o`, `-c` and `--bib` work) or `/Datei` (its output is the final result).
+- It also states its capabilities: IR operations and switches (threads, `Bündel`, 128 bit, `--bib`, `--inspektion`). If a program needs more, the Ersteller reports that beforehand with a position. An old backend thus survives new IR operations.
+- `#!` always runs in the built-in VM, so the result of a translation does not depend on the backend.
+- `bau.c` chooses backends from a table instead of `w32 x64`; VM and x64 are entries of it.
+- Names and signatures in `sss_rt` become part of the public interface for `/Objekt`.
+- The IR is already lowered for 64 bit and Win64 or SysV (structs by value in the FFI). A 32-bit target needs work in the lowering first.
+
+---
+
+## 5. IR passes
+
+- A pass gets the routines through handles and may insert, replace and remove instructions and create blocks. It states whether it runs before or after the optimisation.
+- The IR verifier runs after it, as after every built-in pass. If it finds something, the build ends with a diagnostic that names the extension. The verifier recognises malformed IR, not wrong calculations.
+- There are no own IR operations: neither VM nor inspector nor x64 would understand them.
+- Passes do not affect `#!`.
+
+---
+
+## 6. Editor
+
+- Go to definition, references, rename and hover come from the name directory and work by themselves for everything that follows from ordinary nodes, such as `{grenze}` in the SQL block.
+- For its own ranges an extension can offer services: colours (a class per token, delivered through `semanticTokens`), hover, go to definition, completion. It has no access to the protocol itself.
+- Names that exist only in a replacement appear neither in references nor in rename, as with the generated text of `#anpassen`.
+
+---
+
+## 7. Stages
+
+| Stage | Content | Needs |
+|---|---|---|
+| 1 | Foundation: header, version, loading, `#erweiterung`, `--erweiterungen`, `--ohne-erweiterungen`, reading the checked tree and reporting | – |
+| 2 | Own syntax: lexer triggers, raw block, parser, extension nodes with their replacement, colours in the editor | 1 |
+| 3 | Existing semantics: before, after, instead of an error | 1 |
+| 4 | Frontends | 2 |
+| 5 | Backends | 1 |
+| 6 | IR passes (shared C functions with `sss-ew0.4`) | 5 |
+| 7 | Editor services: hover, go to definition, completion | 2 |
+
+Every stage has an example extension that `qs` builds and loads. At least one is written in SSS and built with `--bib`.
+
+---
+
+## 8. Open
+
+- **`asm` blocks** (`sss-qw24`) are not possible with this design: the replacement must be ordinary SSS, which cannot express machine instructions. They would need an IR operation of their own with rules for registers, VM, `#!` and other backends.
+- REPL: how a session switches on a language extension (stage 2).
+- Source injected by a workbench (`Einspeisen`): whether it may have a head with `#erweiterung` (stage 2).
