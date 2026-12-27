@@ -270,7 +270,10 @@ senker_werte_vorbereiten(SPF_senker_ordner_t* o, const SPF_ir_routine_t* r)
         o->wert_global = senker_ordner_feld(o->s, o->wert_global_platz, sizeof(g32));
         return;
     }
-    memset(o->wert_global, 0, (size_t)werte * sizeof(g32));
+    if (werte > 0) // sonst ist das Feld vielleicht noch nicht angelegt
+    {
+        memset(o->wert_global, 0, (size_t)werte * sizeof(g32));
+    }
 }
 
 static SPF_senker_verweise_t*
