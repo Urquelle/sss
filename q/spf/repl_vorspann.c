@@ -47,6 +47,7 @@ repl_schöpfer(SPF_repl_t* repl, BIS_speicher_t* speicher)
     erg.ziel_sysv = repl->ziel_sysv;
     erg.ziel_web = repl->ziel_web;
     erg.fortsetzung = &repl->fortsetzung;
+    erg.wachsende_quelle = bis_text("<repl>");
     return erg;
 }
 

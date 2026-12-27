@@ -51,6 +51,15 @@ typedef struct SYN_deklaration_t                     SYN_deklaration_t;
 
 typedef struct SYN_ausdruck_kompositum_eigenschaft_t SYN_ausdruck_kompositum_eigenschaft_t;
 
+// Knoten einer Erweiterung. Die Semantik ersetzt ihn durch gewöhnliche (spf/erweiterung_syntax.c)
+typedef struct SYN_eigener_t
+{
+    struct SPF_datei_erweiterung_t* von;
+    n32 nummer;
+    BIS_text_t text;
+    BIS_Feld(SYN_knoten_t) kinder;
+} SYN_eigener_t;
+
 #define Syn_Knoten_Art                                                   \
     X(AST_KNOTEN_AUSDRUCK_UNGÜLTIG, 0, "Ungültiger Ausdruck")            \
     X(AST_KNOTEN_ANWEISUNG_UNGÜLTIG, 1, "Ungültige Anweisung")           \
@@ -88,6 +97,7 @@ typedef struct SYN_ausdruck_kompositum_eigenschaft_t SYN_ausdruck_kompositum_eig
     X(AST_KNOTEN_AUSDRUCK_TYP, 87, "Ausdruck Typ")                       \
     X(AST_KNOTEN_AUSDRUCK_EINBETTEN, 88, "Ausdruck Einbetten")           \
     X(AST_KNOTEN_AUSDRUCK_VEREINIGUNG, 77, "Ausdruck Vereinigung")       \
+    X(AST_KNOTEN_AUSDRUCK_ERWEITERUNG, 90, "Ausdruck Erweiterung")       \
                                                                          \
     X(AST_KNOTEN_SPEZIFIZIERUNG_BEZEICHNER, 30, "Spezifizierung Name")   \
     X(AST_KNOTEN_SPEZIFIZIERUNG_FELD, 31, "Spezifizierung Feld")         \
@@ -136,6 +146,7 @@ typedef struct SYN_ausdruck_kompositum_eigenschaft_t SYN_ausdruck_kompositum_eig
     X(AST_KNOTEN_ANWEISUNG_BEDINGT, 81, "Anweisung #wenn")               \
     X(AST_KNOTEN_ANWEISUNG_FEHLER, 82, "Anweisung #fehler")              \
     X(AST_KNOTEN_ANWEISUNG_MIT_RAHMEN, 84, "Anweisung MitRahmen")        \
+    X(AST_KNOTEN_ANWEISUNG_ERWEITERUNG, 91, "Anweisung Erweiterung")     \
                                                                          \
     X(AST_KNOTEN_DATEI, 89, "Datei")
 
@@ -583,6 +594,8 @@ struct SYN_ausdruck_t
             BIS_text_t inhalt;
             w32 geladen;
         } einbetten;
+
+        SYN_eigener_t* eigener; // AST_KNOTEN_AUSDRUCK_ERWEITERUNG
 
         struct
         {
@@ -1159,6 +1172,8 @@ struct SYN_anweisung_t
             struct SEM_symbol_t* beende_sym;        // setzt die Semantik: aufgelöste Methode Beende
             BIS_text_t beende_ir_name;              // setzt die Semantik: IR-Name von Beende
         } mit_rahmen;
+
+        SYN_eigener_t* eigener; // AST_KNOTEN_ANWEISUNG_ERWEITERUNG
     };
 };
 

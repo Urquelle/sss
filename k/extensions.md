@@ -1,6 +1,6 @@
 # Concept: Extensions (`Erweiterung`)
 
-**Status:** Designed (grilled 2026-12-27); stage 1 implemented (`q/erw/sss_erweiterung.h`, `q/spf/erweiterung.c`), stages 2 to 7 open  
+**Status:** Designed (grilled 2026-12-27); stages 1 and 2 implemented (`q/erw/sss_erweiterung.h`, `q/spf/erweiterung.c`, `q/spf/erweiterung_syntax.c`), stages 3 to 7 open  
 **Related Issues:** `sss-4kq` (epic), `sss-ew0.4` (IR access from a workbench, shares the C functions of stage 6), `sss-zq4` (Ersteller as a library, shares the header)
 
 ---
@@ -25,7 +25,8 @@ Extensions need not be written in C: `--bib` builds a C library from the `#expor
 - One public header, `sss_erweiterung.h`. It contains only opaque handles (`Kennung`: node, type, symbol, IR routine, block, instruction) and a table of functions which the Ersteller passes on every call. Internal headers (`asb.h`, `semantik.h`, `ir.h`) are never part of it.
 - The table carries a version and only grows at its end.
 - Node kinds, IR operations and IR types have their own fixed numbers in the header. The internal enumerations grow in the middle, so a test in `qs` compares both lists.
-- An extension exports one C function per role instead of filling in function pointers, because SSS cannot store a routine in a C function pointer (`k/ffi.md` 5.7). Stage 1: `erweiterung_version`, checked first, and `erweiterung_datei`, which runs once for each file that names the extension.
+- An extension exports one C function per role instead of filling in function pointers, because SSS cannot store a routine in a C function pointer (`k/ffi.md` 5.7). Stage 1: `erweiterung_version`, checked first, and `erweiterung_datei`, which runs once for each file that names the extension. Stage 2 (version 2): `erweiterung_anmelden` (names triggers and operators), `erweiterung_lexen`, `erweiterung_lesen` (parser) and `erweiterung_ersetzen` (semantics). Each is optional.
+- Callbacks never run in two threads at once: one lock per process covers all extensions, because one can call the Ersteller and thereby another extension.
 - An extension built for an older version of the header still loads; one built for a newer version is an error.
 - The price: an extension can only do what the table offers.
 
@@ -51,8 +52,8 @@ kunden |= #sql {
 ```
 
 - `#erweiterung` stands before everything else and holds for this file only, not for `#lade`d or imported files. The head is read before lexing, because the lexer processes the whole file before the parser starts.
-- Extensions may introduce unmarked keywords and operators and may change existing constructs. The goal of an unambiguous, context-free grammar therefore holds for SSS without extensions; `AGENTS.md` is to be adapted in stage 2.
-- If two extensions of a file claim the same word, operator or trigger at the same place, that is an error. The loading order never decides silently.
+- Extensions may introduce unmarked keywords and operators and may change existing constructs. The goal of an unambiguous, context-free grammar therefore holds for SSS without extensions; `AGENTS.md` says so.
+- If two extensions of a file claim the same word, operator or trigger at the same place, that is an error. The loading order never decides silently. Different triggers may overlap: the longest text is asked first, a class last, and if it declines, the next shorter one.
 
 ### 2.1 Lexer
 
@@ -60,18 +61,22 @@ kunden |= #sql {
 - Besides the tokens of SSS there is one general kind, "extension", with a number of its own. Only the extension that made such a token can accept it in the parser.
 - Every token names its range in the source, without overlaps and always forwards. The Ersteller checks this.
 - Files are lexed in parallel. What an extension has to remember lives in a context which the Ersteller gives it per file.
-- **Raw block** (`Rohblock`): offered ready-made for DSLs. The content reaches the extension unchanged, the end is found by counting braces: `{ … }`, or `{{ … }}` if the content contains single braces. An extension that needs more reads the block itself and determines the end.
-- An extension can hand a section of its text to the normal parser, such as `{grenze}` above.
+- **Raw block** (`Rohblock`): offered ready-made for DSLs. The content reaches the extension unchanged, the end is found by counting braces: `{ … }`, or `{{ … }}` if the content contains single braces. Braces are counted as text, also inside literals; a `{{` block ends at the next `}}`, so it cannot contain another one. An extension that needs more reads the block itself and determines the end.
+- An extension can hand a section of its text to the normal parser, such as `{grenze}` above. The Ersteller finds its end, because only it knows literals and comments of SSS.
 
 ### 2.2 Parser
 
-- An extension registers for places in the grammar (statement, expression, declaration, type) and returns nodes: ordinary ones, or an **extension node** (`Erweiterungsknoten`).
-- There is one extension node per category. It has children and carries the number of its extension.
+- The parser asks an extension wherever one of its tokens stands: at a statement or declaration, an expression, a type, or as an operator behind an expression. It returns nodes: ordinary ones, or an **extension node** (`Erweiterungsknoten`).
+- There is one extension node for expressions and one for statements. It has children, a number and a text. Types have none: they are needed before the semantic analysis runs, so there the extension returns an ordinary type.
+- An operator has a binding strength on the scale of the built-in ones; they are left-associative.
+- **Ordinary nodes come from templates** (`Vorlage`): SSS text in which `$1`, `$2` … stand for the children of an own node, for example `Potenz($1; $2)`. There is no function per node kind. A child that is a plain name may also stand where no expression is allowed (`$1 || schablone { … }`).
 - The Ersteller reads nodes again from the remembered tokens (`#wenn`, constants). The parser of the file (`herkunft`) therefore knows its extensions.
 
 ### 2.3 Semantics
 
 - **Own nodes:** the semantic analysis checks the children of an extension node and then calls the extension. It sees their types and returns ordinary nodes as a replacement, which are checked normally. After that the extension node is gone, so lowering, VM, x64 and HLSL never see one.
+- **Names must be known after parsing.** Declarations at file level, `#wenn` and constants can therefore only come from a template in `erweiterung_lesen`, not from the replacement. For a node inside a constant, `#wenn` or `#!` the extension names what its replacement will use (`Benutzt`).
+- **Generic routines:** in the check of the definition, extension nodes stay undecided like a `#wenn` that depends on a type parameter. They are replaced in each instance, where the types are known.
 - **Existing nodes:** an extension can register for a node kind
   - *before* the check: replace the node,
   - *after* the check: read types, report, replace,
@@ -118,7 +123,7 @@ What SSS cannot express is out of reach for syntax, for example coroutines with 
 ## 6. Editor
 
 - Go to definition, references, rename and hover come from the name directory and work by themselves for everything that follows from ordinary nodes, such as `{grenze}` in the SQL block.
-- For its own ranges an extension can offer services: colours (a class per token, delivered through `semanticTokens`), hover, go to definition, completion. It has no access to the protocol itself.
+- For its own ranges an extension can offer services: colours (a class per token, delivered through `semanticTokens`; done), hover, go to definition, completion (stage 7). It has no access to the protocol itself.
 - Names that exist only in a replacement appear neither in references nor in rename, as with the generated text of `#anpassen`.
 
 ---
@@ -142,5 +147,8 @@ Every stage has an example extension that `qs` builds and loads. At least one is
 ## 8. Open
 
 - **`asm` blocks** (`sss-qw24`) are not possible with this design: the replacement must be ordinary SSS, which cannot express machine instructions. They would need an IR operation of their own with rules for registers, VM, `#!` and other backends.
-- REPL: how a session switches on a language extension (stage 2).
-- Source injected by a workbench (`Einspeisen`): whether it may have a head with `#erweiterung` (stage 2).
+
+Decided in stage 2 (2026-12-27):
+
+- **REPL:** `#erweiterung "name".` is an input of its own, possible at any time. It holds for all following inputs until `:leeren`; earlier inputs keep their meaning.
+- **Workbench:** source for `Einspeisen` is a file of its own with its own head and inherits nothing. Text for `Ersetze`, `FügeDavorEin` and `FügeDanachEin` has no head and follows the extensions of the file it goes into.

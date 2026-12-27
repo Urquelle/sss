@@ -1264,7 +1264,7 @@ lsp_prüfer_hervorhebung_prüfen(SPF_schöpfer_t* schöpfer, LSP_Prüfer* prüfe
     BIS_json_wert_t* legende = bis_json_objekt_feld(anbieter, "legend");
     BIS_json_wert_t* arten = bis_json_objekt_feld(legende, "tokenTypes");
     BIS_json_wert_t* merkmale = bis_json_objekt_feld(legende, "tokenModifiers");
-    TEST_ANNAHME(bis_json_feld_anzahl(arten) == 13 && bis_json_feld_anzahl(merkmale) == 3, "Legende fehlt");
+    TEST_ANNAHME(bis_json_feld_anzahl(arten) == 18 && bis_json_feld_anzahl(merkmale) == 3, "Legende fehlt");
 
     // Der Umlaut vor »wert« verschiebt Bytes gegenüber UTF-16-Spalten
     static const char* quelle =

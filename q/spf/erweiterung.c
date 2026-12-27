@@ -2,10 +2,14 @@
 
 #include "spf/asb.h"
 #include "spf/asb_kinder.h"
+#include "spf/bedingt.h"
 #include "spf/diagnostik.h"
+#include "spf/lexer.h"
 #include "spf/quelle.h"
 #include "spf/schöpfer.h"
 #include "spf/semantik.h"
+#include "spf/syntax.h"
+#include "spf/zeichen.h"
 
 #include <stdio.h>
 #include <string.h>
@@ -13,6 +17,8 @@
 #define SPF_ERWEITERUNG_NAME_MAX 64
 
 static BIS_text_t sem_typ_kurzname(BIS_speicher_t* speicher, SEM_datentyp_t* dt);
+static w32 erw_anmelden_lassen(SPF_erweiterungen_t* e, SPF_erweiterung_t* erweiterung);
+static BIS_text_t erw_doppelbelegung(const SPF_erweiterung_t* a, const SPF_erweiterung_t* b);
 
 static BIS_text_t
 erw_text_kopieren(BIS_speicher_t* speicher, const char* daten, g64 größe)
@@ -39,6 +45,7 @@ spf_erweiterungen_init(SPF_erweiterungen_t* e, BIS_betriebssystem_t bs)
 {
     *e = (SPF_erweiterungen_t){ .bs = bs, .speicher = bis_speicher_arena(BIS_SPEICHER_MERKMAL_0) };
     bis_bs_sperre_init(&e->sperre);
+    bis_bs_sperre_init(&e->lauf_sperre);
     bis_sf_init(&e->ordner);
     bis_sf_init(&e->geladene);
 }
@@ -50,10 +57,7 @@ spf_erweiterungen_freigeben(SPF_erweiterungen_t* e)
     {
         return;
     }
-    for (n64 i = 0; i < bis_sf_anzahl(&e->geladene); ++i)
-    {
-        bis_bs_sperre_zerstören(&bis_sf_wert(&e->geladene, i)->sperre);
-    }
+    bis_bs_sperre_zerstören(&e->lauf_sperre);
     bis_bs_sperre_zerstören(&e->sperre);
     bis_speicher_arena_zerstören(&e->speicher);
 }
@@ -150,14 +154,18 @@ erw_laden(SPF_erweiterungen_t* e, BIS_speicher_t* speicher, BIS_text_t name, con
         return NULL;
     }
     uint32_t (*Version)(void);
-    void (*Datei)(const SSS_ersteller_t*, SSS_lauf_t*, SSS_knoten_t*);
+    SPF_erweiterung_t neu = { .name = erw_text_kopieren(&e->speicher, name.daten, name.größe) };
     *(void**)&Version = bis_bs_bibliothek_symbol(bibliothek, "erweiterung_version");
-    *(void**)&Datei = bis_bs_bibliothek_symbol(bibliothek, "erweiterung_datei");
-    if (Version == NULL || Datei == NULL)
+    *(void**)&neu.Anmelden = bis_bs_bibliothek_symbol(bibliothek, "erweiterung_anmelden");
+    *(void**)&neu.Lexen = bis_bs_bibliothek_symbol(bibliothek, "erweiterung_lexen");
+    *(void**)&neu.Lesen = bis_bs_bibliothek_symbol(bibliothek, "erweiterung_lesen");
+    *(void**)&neu.Ersetzen = bis_bs_bibliothek_symbol(bibliothek, "erweiterung_ersetzen");
+    *(void**)&neu.Datei = bis_bs_bibliothek_symbol(bibliothek, "erweiterung_datei");
+    if (Version == NULL || (neu.Datei == NULL && neu.Anmelden == NULL))
     {
         *meldung = spf_diagnostik_formatieren(speicher,
             "%s ist keine Erweiterung: Sie exportiert %s nicht.", pfad,
-            Version == NULL ? "»erweiterung_version«" : "»erweiterung_datei«");
+            Version == NULL ? "»erweiterung_version«" : "weder »erweiterung_datei« noch »erweiterung_anmelden«");
         bis_bs_bibliothek_schließen(bibliothek);
         return NULL;
     }
@@ -172,11 +180,18 @@ erw_laden(SPF_erweiterungen_t* e, BIS_speicher_t* speicher, BIS_text_t name, con
     }
 
     SPF_erweiterung_t* erg = e->speicher.Anfordern(&e->speicher, sizeof(SPF_erweiterung_t));
-    *erg = (SPF_erweiterung_t){
-        .name = erw_text_kopieren(&e->speicher, name.daten, name.größe),
-        .Datei = Datei,
-    };
-    bis_bs_sperre_init(&erg->sperre);
+    *erg = neu;
+    bis_sf_init(&erg->auslöser);
+    bis_sf_init(&erg->operatoren);
+    if (!erw_anmelden_lassen(e, erg))
+    {
+        *meldung = spf_diagnostik_formatieren(speicher,
+            "Die Erweiterung »%s« meldet einen Auslöser an, der nicht geht: Er braucht eine Nummer über 0, einen Text von "
+            "1 bis %d Bytes ohne Leerzeichen am Anfang und »erweiterung_lexen« oder »erweiterung_lesen«; die Stärke eines "
+            "Operators liegt zwischen 1 und 89.", name.daten, SPF_ERWEITERUNG_NAME_MAX);
+        bis_bs_bibliothek_schließen(bibliothek);
+        return NULL;
+    }
     bis_sf_hinzufügen(&e->speicher, &e->geladene, erg);
     return erg;
 }
@@ -210,7 +225,7 @@ erw_bereitstellen(SPF_erweiterungen_t* e, BIS_speicher_t* speicher, BIS_text_t n
 }
 
 BIS_text_t
-spf_erweiterung_einschalten(SPF_schöpfer_t* schöpfer, BIS_text_t quelle, BIS_text_t name)
+spf_erweiterung_einschalten(SPF_schöpfer_t* schöpfer, SPF_lexer_t* lexer, BIS_text_t name)
 {
     BIS_speicher_t* sp = schöpfer->pspeicher;
     SPF_erweiterungen_t* e = schöpfer->erweiterungen;
@@ -239,19 +254,45 @@ spf_erweiterung_einschalten(SPF_schöpfer_t* schöpfer, BIS_text_t quelle, BIS_t
         bis_bs_sperre_entsperren(&e->sperre);
     }
 
-    SPF_datei_erweiterungen_t* dateien = schöpfer->datei_erweiterungen;
-    for (n64 i = 0; i < bis_sf_anzahl(&dateien->liste); ++i)
+    for (n64 i = 0; geladen != NULL && i < bis_sf_anzahl(&lexer->aktive); ++i)
     {
-        const SPF_datei_erweiterung_t* da = bis_sf_element(&dateien->liste, i);
-        if (da->erweiterung == geladen && bis_text_ist_gleich(da->quelle, quelle))
+        const SPF_erweiterung_t* andere = bis_sf_wert(&lexer->aktive, i)->erweiterung;
+        if (andere == geladen)
         {
-            return meldung; // dieselbe Zeile doppelt oder die Datei zum zweiten Mal eingelesen
+            return meldung; // dieselbe Zeile doppelt
+        }
+        BIS_text_t doppelt = erw_doppelbelegung(andere, geladen);
+        if (doppelt.größe > 0)
+        {
+            meldung = spf_diagnostik_formatieren(sp,
+                "Die Erweiterungen »%s« und »%s« wollen beide »%s« lesen und gehen darum nicht in einer Datei zusammen.",
+                andere->name.daten, name.daten, doppelt.daten);
+            geladen = NULL;
         }
     }
-    SPF_datei_erweiterung_t neu = { .quelle = quelle, .erweiterung = geladen };
+
+    SPF_datei_erweiterungen_t* dateien = schöpfer->datei_erweiterungen;
+    SPF_datei_erweiterung_t neu = { .quelle = lexer->quelle, .erweiterung = geladen };
     bis_sf_hinzufügen(sp, &dateien->liste, neu);
     dateien->fehlt = dateien->fehlt || geladen == NULL;
+    if (geladen != NULL)
+    {
+        bis_sf_hinzufügen(sp, &lexer->aktive, bis_sf_letztes(&dateien->liste));
+    }
     return meldung;
+}
+
+void
+spf_erweiterungen_datei_beginnen(SPF_schöpfer_t* schöpfer, BIS_text_t quelle)
+{
+    SPF_datei_erweiterungen_t* dateien = schöpfer->datei_erweiterungen;
+    dateien->fehlt = false;
+    for (n64 i = 0; i < bis_sf_anzahl(&dateien->liste); ++i)
+    {
+        SPF_datei_erweiterung_t* da = bis_sf_element(&dateien->liste, i);
+        da->überholt = da->überholt || bis_text_ist_gleich(da->quelle, quelle);
+        dateien->fehlt = dateien->fehlt || (!da->überholt && da->erweiterung == NULL);
+    }
 }
 
 w32
@@ -261,7 +302,7 @@ spf_erweiterung_fehlt(const SPF_schöpfer_t* schöpfer, BIS_text_t quelle)
     for (n64 i = 0; dateien->fehlt && i < bis_sf_anzahl(&dateien->liste); ++i)
     {
         const SPF_datei_erweiterung_t* da = bis_sf_element(&dateien->liste, i);
-        if (da->erweiterung == NULL && bis_text_ist_gleich(da->quelle, quelle))
+        if (!da->überholt && da->erweiterung == NULL && bis_text_ist_gleich(da->quelle, quelle))
         {
             return true;
         }
@@ -278,18 +319,47 @@ struct SSS_knoten_t
     SSS_knoten_t* kinder; // entstehen erst, wenn jemand danach fragt
     g64 anzahl;
     w32 gesammelt;
+    SEM_datentyp_t* vorab; // erw_typ_vorab
+    w32 vorab_geprüft;
 };
 
+typedef enum ERW_phase_e
+{
+    ERW_PHASE_DATEI = 0,
+    ERW_PHASE_ANMELDEN,
+    ERW_PHASE_LEXEN,
+    ERW_PHASE_LESEN,
+    ERW_PHASE_ERSETZEN,
+} ERW_phase_e;
+
+// Ein Aufruf einer Erweiterung. Was die Phase nicht hat, ist NULL
 struct SSS_lauf_t
 {
-    BIS_speicher_t speicher;
+    ERW_phase_e phase;
+    BIS_speicher_t* speicher; // für alles, was nur die Erweiterung sieht
     SPF_schöpfer_t* schöpfer;
     SEM_t* semantik;
-    const SPF_erweiterung_t* erweiterung;
+    SPF_erweiterung_t* erweiterung;
+    SPF_datei_erweiterung_t* von;
+    SPF_diagnostik_t* diagnostik;
+    SPF_spanne_t hier; // wo sie gerade arbeitet
     BIS_text_t quelle;
     BIS_text_t inhalt;
     SSS_knoten_t datei;
+    w32 fehlerhaft; // sie hat Unzulässiges verlangt
+
+    SPF_lexer_t* lexer;
+    BIS_feld_t* glieder;
+    g64 ab;       // ihr Text beginnt hier in der Datei
+    g64 länge;
+    g64 zuletzt;  // Ende des letzten Glieds, ab `ab`
+
+    SPF_syntax_t* syntax;
+    SPF_glied_t* anfang; // das Glied, an dem der Parser sie gerufen hat
+    g32 bindung;         // als Operator: so stark bindet der rechte Operand mindestens
 };
+
+static SEM_datentyp_t* erw_typ_vorab(SSS_lauf_t* lauf, SSS_knoten_t* knoten);
 
 g32
 spf_erweiterung_knotenart(g32 art)
@@ -305,7 +375,7 @@ spf_erweiterung_knotenart(g32 art)
         ART(AUSDRUCK_SCHABLONE) ART(AUSDRUCK_ZERLEGEN) ART(AUSDRUCK_WEICHE) ART(AUSDRUCK_VARIANTE_KURZ)
         ART(AUSDRUCK_VARIANTE_KONSTRUKT) ART(AUSDRUCK_ODER_ERGO) ART(AUSDRUCK_VERTRAG) ART(AUSDRUCK_TYP_ALIAS)
         ART(AUSDRUCK_GENERIK_INSTANZ) ART(AUSDRUCK_TYP_ALS) ART(AUSDRUCK_UNDEFINIERT) ART(AUSDRUCK_VARIADISCH)
-        ART(AUSDRUCK_TYP) ART(AUSDRUCK_EINBETTEN) ART(AUSDRUCK_VEREINIGUNG) ART(SPEZIFIZIERUNG_UNGÜLTIG)
+        ART(AUSDRUCK_TYP) ART(AUSDRUCK_EINBETTEN) ART(AUSDRUCK_VEREINIGUNG) ART(AUSDRUCK_ERWEITERUNG) ART(SPEZIFIZIERUNG_UNGÜLTIG)
         ART(SPEZIFIZIERUNG_BEZEICHNER) ART(SPEZIFIZIERUNG_FELD) ART(SPEZIFIZIERUNG_ZEIGER)
         ART(SPEZIFIZIERUNG_ROUTINE) ART(SPEZIFIZIERUNG_DYN) ART(SPEZIFIZIERUNG_ASSOZIIERT)
         ART(DEKLARATION_UNGÜLTIG) ART(DEKLARATION_VARIABLE) ART(DEKLARATION_SCHABLONE) ART(DEKLARATION_ROUTINE)
@@ -318,7 +388,7 @@ spf_erweiterung_knotenart(g32 art)
         ART(ANWEISUNG_RAUS) ART(ANWEISUNG_MARKIERUNG) ART(ANWEISUNG_AUSGABE) ART(ANWEISUNG_WERT)
         ART(ANWEISUNG_MEHRFACH_BINDUNG) ART(ANWEISUNG_ANNAHME) ART(ANWEISUNG_UNERREICHBAR)
         ART(ANWEISUNG_MIT) ART(ANWEISUNG_BEDINGT) ART(ANWEISUNG_FEHLER)
-        ART(ANWEISUNG_MIT_RAHMEN)
+        ART(ANWEISUNG_MIT_RAHMEN) ART(ANWEISUNG_ERWEITERUNG)
         case AST_KNOTEN_ANWEISUNG_RES: return SSS_KNOTEN_ANWEISUNG_ERGO;
         case AST_KNOTEN_ANWEISUNG_SCHIEBE_UMGEBUNG: return SSS_KNOTEN_ANWEISUNG_MIT_UMGEBUNG;
     }
@@ -337,7 +407,7 @@ erw_text(BIS_text_t text)
 static SYN_knoten_t*
 erw_geschrieben(const SSS_lauf_t* lauf, SYN_knoten_t* k)
 {
-    return k == lauf->semantik->hauptblock ? lauf->semantik->hauptrumpf : k;
+    return lauf->semantik != NULL && k == lauf->semantik->hauptblock ? lauf->semantik->hauptrumpf : k;
 }
 
 static void
@@ -348,7 +418,7 @@ erw_kinder_sammeln(SSS_lauf_t* lauf, SSS_knoten_t* knoten)
         return;
     }
     knoten->gesammelt = true;
-    BIS_speicher_t* sp = &lauf->speicher;
+    BIS_speicher_t* sp = lauf->speicher;
     BIS_Feld(SYN_platz_t) plätze;
     if (knoten->knoten == NULL)
     {
@@ -419,7 +489,13 @@ erw_name(SSS_lauf_t* lauf, SSS_knoten_t* knoten)
     {
         return erw_text(bis_text(""));
     }
-    return erw_text(knoten->knoten != NULL ? syn_knoten_name(knoten->knoten) : lauf->quelle);
+    const SYN_knoten_t* k = knoten->knoten;
+    if (k != NULL && (k->art == AST_KNOTEN_AUSDRUCK_ERWEITERUNG || k->art == AST_KNOTEN_ANWEISUNG_ERWEITERUNG))
+    {
+        return erw_text(k->art == AST_KNOTEN_AUSDRUCK_ERWEITERUNG
+            ? k->ausdruck->eigener->text : k->anweisung->eigener->text);
+    }
+    return erw_text(k != NULL ? syn_knoten_name(k) : lauf->quelle);
 }
 
 static SSS_text_t
@@ -430,6 +506,20 @@ erw_quelltext(SSS_lauf_t* lauf, SSS_knoten_t* knoten)
         return erw_text(bis_text(""));
     }
     return erw_text(knoten->knoten != NULL ? syn_knoten_quelltext(knoten->knoten) : lauf->inhalt);
+}
+
+static void
+erw_stelle_schreiben(const SPF_spanne_t* s, SSS_stelle_t* erg)
+{
+    erg->datei = erw_text(s->von.quelldatei);
+    if (s->von.text.daten != NULL)
+    {
+        SPF_quelle_position_t p = spf_quelle_position_aus_text(s->von.text, s->von.versatz);
+        erg->anfang = s->von.versatz;
+        erg->ende = s->bis.versatz > s->von.versatz ? s->bis.versatz : s->von.versatz;
+        erg->zeile = p.zeile;
+        erg->spalte = p.spalte_utf8;
+    }
 }
 
 static void
@@ -449,16 +539,7 @@ erw_stelle(SSS_lauf_t* lauf, SSS_knoten_t* knoten, SSS_stelle_t* erg)
         *erg = (SSS_stelle_t){ .datei = erw_text(lauf->quelle), .ende = lauf->inhalt.größe, .zeile = 1, .spalte = 1 };
         return;
     }
-    const SPF_spanne_t* s = &knoten->knoten->spanne;
-    erg->datei = erw_text(s->von.quelldatei);
-    if (s->von.text.daten != NULL)
-    {
-        SPF_quelle_position_t p = spf_quelle_position_aus_text(s->von.text, s->von.versatz);
-        erg->anfang = s->von.versatz;
-        erg->ende = s->bis.versatz > s->von.versatz ? s->bis.versatz : s->von.versatz;
-        erg->zeile = p.zeile;
-        erg->spalte = p.spalte_utf8;
-    }
+    erw_stelle_schreiben(&knoten->knoten->spanne, erg);
 }
 
 static SSS_text_t
@@ -466,6 +547,10 @@ erw_typname(SSS_lauf_t* lauf, SSS_knoten_t* knoten)
 {
     const SYN_knoten_t* k = knoten != NULL ? knoten->knoten : NULL;
     SEM_datentyp_t* dt = k != NULL ? k->datentyp : NULL;
+    if (k != NULL && lauf->phase == ERW_PHASE_ERSETZEN)
+    {
+        dt = k->kategorie == AST_KNOTEN_KATEGORIE_AUSDRUCK ? erw_typ_vorab(lauf, knoten) : NULL;
+    }
     // Der Name einer Deklaration hat ihren Typ. Bei mehreren Namen steht er nur fest, wenn er im Quelltext steht
     if (dt == NULL && k != NULL && k->art == AST_KNOTEN_AUSDRUCK_BEZEICHNER && knoten->eltern != NULL)
     {
@@ -492,13 +577,17 @@ erw_typname(SSS_lauf_t* lauf, SSS_knoten_t* knoten)
     {
         return erw_text(bis_text(""));
     }
-    return erw_text(sem_typ_kurzname(&lauf->speicher, dt));
+    return erw_text(sem_typ_kurzname(lauf->speicher, dt));
 }
 
 static void
 erw_melden(SSS_lauf_t* lauf, uint32_t schwere, SSS_knoten_t* knoten, SSS_text_t text)
 {
-    SPF_spanne_t spanne = { .von = { .quelldatei = lauf->quelle, .text = lauf->inhalt } };
+    if (lauf->diagnostik == NULL)
+    {
+        return;
+    }
+    SPF_spanne_t spanne = lauf->hier;
     if (knoten != NULL && knoten->knoten != NULL)
     {
         spanne = knoten->knoten->spanne;
@@ -508,10 +597,12 @@ erw_melden(SSS_lauf_t* lauf, uint32_t schwere, SSS_knoten_t* knoten, SSS_text_t 
     char* kopie = sp->Anfordern(sp, größe + lauf->erweiterung->name.größe + 32);
     snprintf(kopie, (size_t)(größe + lauf->erweiterung->name.größe + 32), "%.*s (Erweiterung »%s«)", (int)größe,
         größe > 0 ? text.daten : "", lauf->erweiterung->name.daten);
-    spf_diagnostik_melden_fehler(sp, lauf->semantik->diagnostik, spanne,
+    spf_diagnostik_melden_fehler(sp, lauf->diagnostik, spanne,
         spf_fehler_mit_schwere(sp, bis_text(kopie), SPF_FEHLER_KENNUNG_ERWEITERUNG_MELDUNG,
             schwere == SSS_SCHWERE_WARNUNG ? SPF_DIAGNOSTIK_SCHWERE_WARNUNG : SPF_DIAGNOSTIK_SCHWERE_FEHLER));
 }
+
+#include "spf/erweiterung_syntax.c"
 
 static const SSS_ersteller_t erw_ersteller = {
     .version = SSS_ERWEITERUNG_VERSION,
@@ -524,25 +615,47 @@ static const SSS_ersteller_t erw_ersteller = {
     .Stelle = erw_stelle,
     .Typname = erw_typname,
     .Melden = erw_melden,
+    .Speicher = erw_dateispeicher,
+    .Auslöser = erw_auslöser,
+    .Klasse = erw_klasse,
+    .Rohblock = erw_rohblock,
+    .Operator = erw_operator,
+    .Glied = erw_glied,
+    .Sss = erw_sss,
+    .Stattdessen = erw_stattdessen,
+    .Vorschau = erw_vorschau,
+    .Weiter = erw_weiter,
+    .Erwarte = erw_erwarte,
+    .Lesen = erw_lesen,
+    .Eigener = erw_eigener,
+    .Anhängen = erw_anhängen,
+    .Nummer = erw_nummer,
+    .Benutzt = erw_benutzt,
+    .Vorlage = erw_vorlage,
 };
 
 // --- Ausführen -----------------------------------------------------------------------------------
 
 static void
-erw_datei_prüfen(SPF_schöpfer_t* schöpfer, SEM_t* semantik, SPF_erweiterung_t* erweiterung, const SPF_stelle_t* stelle)
+erw_datei_prüfen(SPF_schöpfer_t* schöpfer, SEM_t* semantik, SPF_datei_erweiterung_t* von, const SPF_stelle_t* stelle)
 {
+    BIS_speicher_t speicher = bis_speicher_arena(BIS_SPEICHER_MERKMAL_0);
     SSS_lauf_t lauf = {
-        .speicher = bis_speicher_arena(BIS_SPEICHER_MERKMAL_0),
+        .phase = ERW_PHASE_DATEI,
+        .speicher = &speicher,
         .schöpfer = schöpfer,
         .semantik = semantik,
-        .erweiterung = erweiterung,
+        .erweiterung = von->erweiterung,
+        .von = von,
+        .diagnostik = semantik->diagnostik,
+        .hier = { .von = { .quelldatei = stelle->quelldatei, .text = stelle->text } },
         .quelle = stelle->quelldatei,
         .inhalt = stelle->text,
     };
-    bis_bs_sperre_sperren(&erweiterung->sperre);
-    erweiterung->Datei(&erw_ersteller, &lauf, &lauf.datei);
-    bis_bs_sperre_entsperren(&erweiterung->sperre);
-    bis_speicher_arena_zerstören(&lauf.speicher);
+    erw_betreten(schöpfer->erweiterungen);
+    von->erweiterung->Datei(&erw_ersteller, &lauf, &lauf.datei);
+    erw_verlassen(schöpfer->erweiterungen);
+    bis_speicher_arena_zerstören(&speicher);
 }
 
 void
@@ -575,13 +688,17 @@ spf_erweiterungen_ausführen(SPF_schöpfer_t* schöpfer, SEM_t* semantik)
 
     for (n64 i = 0; i < bis_sf_anzahl(&dateien->liste); ++i)
     {
-        const SPF_datei_erweiterung_t* da = bis_sf_element(&dateien->liste, i);
+        SPF_datei_erweiterung_t* da = bis_sf_element(&dateien->liste, i);
+        if (da->überholt || da->erweiterung->Datei == NULL)
+        {
+            continue;
+        }
         for (g32 k = 0; k < bis_feld_anzahl(semantik->asb->anweisungen); ++k)
         {
             const SYN_knoten_t* anw = bis_feld_zgr_element(semantik->asb->anweisungen, k);
             if (anw != NULL && bis_text_ist_gleich(anw->spanne.von.quelldatei, da->quelle))
             {
-                erw_datei_prüfen(schöpfer, semantik, da->erweiterung, &anw->spanne.von);
+                erw_datei_prüfen(schöpfer, semantik, da, &anw->spanne.von);
                 break;
             }
         }

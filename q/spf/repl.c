@@ -86,6 +86,10 @@ repl_untersuchen(SPF_repl_t* repl, BIS_text_t eingabe)
     SPF_schöpfer_t schöpfer = spf_schöpfer(repl->fspeicher, repl->fspeicher, repl->bs);
     schöpfer.erweiterungen = repl->erweiterungen;
     SPF_lexer_t* lexer = spf_lexer(repl->fspeicher, bis_text("<repl>"), eingabe);
+    for (n64 i = 0; i < bis_sf_anzahl(&repl->eingeschaltet); ++i)
+    {
+        spf_erweiterung_einschalten(&schöpfer, lexer, bis_sf_wert(&repl->eingeschaltet, i));
+    }
     BIS_Feld(SPF_glied_t*) glieder = spf_lexer_starten(&schöpfer, lexer, 0);
 
     g32 anzahl = bis_feld_anzahl(glieder) - 1; // das letzte Glied ist das Dateiende
@@ -387,6 +391,7 @@ void
 spf_repl_freigeben(SPF_repl_t* repl)
 {
     bis_sf_leeren(&repl->verlauf);
+    bis_sf_leeren(&repl->eingeschaltet);
     spf_vm_sitzung_freigeben(repl->sitzung);
     repl->sitzung = NULL;
     repl_vorspann_freigeben(repl);
@@ -426,6 +431,7 @@ spf_repl_init(
     repl->fspeicher = fspeicher;
     repl->bs = bs;
     bis_sf_init(&repl->verlauf);
+    bis_sf_init(&repl->eingeschaltet);
     bis_sf_init(&repl->offen);
     repl->zeige_ir = false;
     repl->beenden = false;
@@ -657,8 +663,16 @@ repl_eingabe_ausführen(
     }
 
     // Nur bei fehlerfreier Ausfuehrung in den dauerhaften Verlauf uebernehmen!
-    if (in_verlauf_speichern && repl_deklariert(asb, quelle, repl->fortsetzung.bis))
+    n64 eingeschaltet = bis_sf_anzahl(&repl->eingeschaltet);
+    w32 schaltet_ein = bis_sf_anzahl(&programm.lexer->aktive) > eingeschaltet;
+    if (in_verlauf_speichern && (schaltet_ein || repl_deklariert(asb, quelle, repl->fortsetzung.bis)))
     {
+        for (n64 i = eingeschaltet; i < bis_sf_anzahl(&programm.lexer->aktive); ++i)
+        {
+            // Der Name gehört der geladenen Erweiterung und bleibt so lange wie sie
+            bis_sf_hinzufügen(repl->pspeicher, &repl->eingeschaltet,
+                bis_sf_wert(&programm.lexer->aktive, i)->erweiterung->name);
+        }
         spf_vm_sitzung_abschließen(repl->sitzung, true);
         repl_verlauf_anhängen(repl, getrimmt);
         repl_fortsetzung_nachführen(repl, schöpfer, sem);

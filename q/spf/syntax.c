@@ -1133,6 +1133,8 @@ spf_syntax(SPF_schöpfer_t* schöpfer, BIS_text_t quelle, BIS_Feld(SPF_glied_t*)
     erg->markierungen = NULL;
     erg->anpassbar = NULL;
     erg->in_vertrag = false;
+    erg->einsätze = NULL;
+    erg->einsätze_benutzt = NULL;
     erg->diagnostik.meldungen = bis_feld_zgr(schöpfer->pspeicher, sizeof(SPF_meldung_t));
 
     return erg;
@@ -2129,6 +2131,13 @@ spf_syn_starten(SPF_syntax_t* syntax, g32 index)
             continue;
         }
 
+        if (spf_syn_ist_direktive(syntax, SCHLÜSSELWORT_ERWEITERUNG) && schöpfer->wachsende_quelle.größe > 0 &&
+            bis_text_ist_gleich(schöpfer->wachsende_quelle, syntax->quelle))
+        {
+            spf_syn_kopf_einlesen(syntax);
+            continue;
+        }
+
         g32 vorher_index = syntax->glied_index;
         SYN_knoten_t* knoten = spf_syn_anweisung_einlesen(schöpfer->pspeicher, syntax);
         if (syntax->glied_index == vorher_index)
@@ -2545,6 +2554,20 @@ spf_syn_anweisung_einlesen_kern(BIS_speicher_t* speicher, SPF_syntax_t* syntax)
 
     SYN_knoten_t* anweisung = NULL;
     SPF_glied_t* aktuelles_glied = spf_syn_glied(syntax, 0);
+
+    if (spf_syn_ist(syntax, SPF_GLIED_EIGEN, 0) || spf_syn_ist(syntax, SPF_GLIED_EINSATZ, 0))
+    {
+        anweisung = aktuelles_glied->art == SPF_GLIED_EIGEN
+            ? spf_erweiterung_lesen(syntax, SSS_ORT_ANWEISUNG, NULL)
+            : spf_erweiterung_einsatz(syntax, AST_KNOTEN_KATEGORIE_ANWEISUNG);
+        if (anweisung != NULL)
+        {
+            spf_syn_marken_verboten(speicher, syntax, marken);
+            spf_syn_passt(syntax, SPF_GLIED_PUNKT);
+            return anweisung;
+        }
+        aktuelles_glied = spf_syn_glied(syntax, 0);
+    }
 
     if (spf_syn_ist(syntax, SPF_GLIED_GKLAMMER_AUF, 0))
     {
@@ -4432,9 +4455,28 @@ spf_syn_pratt_ausdruck_einlesen_kern(BIS_speicher_t* speicher, SPF_syntax_t* syn
         {
             bindung = 65;
         }
+        if (op->art == SPF_GLIED_EIGEN)
+        {
+            bindung = (g32)op->eigen->stärke;
+        }
         if (bindung == 0 || bindung < min_bindung)
         {
             break;
+        }
+
+        if (op->art == SPF_GLIED_EIGEN)
+        {
+            if (tiefe >= SPF_SYNTAX_MAX_OPERATOREN)
+            {
+                spf_syn_operatoren_melden(speicher, syntax, op->spanne);
+                spf_syn_weiter(syntax, 1);
+                spf_syn_pratt_ausdruck_einlesen(speicher, syntax, bindung + 1);
+                continue;
+            }
+            syntax->operator_tiefe = 0;
+            links = spf_erweiterung_lesen(syntax, SSS_ORT_OPERATOR, links);
+            tiefe = 1 + (syntax->operator_tiefe > tiefe ? syntax->operator_tiefe : tiefe);
+            continue;
         }
 
         spf_syn_weiter(syntax, 1);
@@ -5462,6 +5504,18 @@ SYN_knoten_t*
 spf_syn_basis_ausdruck_einlesen(BIS_speicher_t* speicher, SPF_syntax_t* syntax)
 {
     SPF_glied_t* t = spf_syn_glied(syntax, 0);
+    if (t->art == SPF_GLIED_EIGEN)
+    {
+        return spf_erweiterung_lesen(syntax, SSS_ORT_AUSDRUCK, NULL);
+    }
+    if (t->art == SPF_GLIED_EINSATZ)
+    {
+        SYN_knoten_t* einsatz = spf_erweiterung_einsatz(syntax, AST_KNOTEN_KATEGORIE_AUSDRUCK);
+        if (einsatz != NULL)
+        {
+            return einsatz;
+        }
+    }
 
     switch (t->art)
     {
@@ -5734,6 +5788,19 @@ spf_syn_spezifizierung_typ_argumente_einlesen(
 static SYN_knoten_t*
 spf_syn_spezifizierung_einlesen_kern(BIS_speicher_t* speicher, SPF_syntax_t* syntax)
 {
+    if (spf_syn_ist(syntax, SPF_GLIED_EIGEN, 0))
+    {
+        return spf_erweiterung_lesen(syntax, SSS_ORT_TYP, NULL);
+    }
+    if (spf_syn_ist(syntax, SPF_GLIED_EINSATZ, 0))
+    {
+        SYN_knoten_t* einsatz = spf_erweiterung_einsatz(syntax, AST_KNOTEN_KATEGORIE_SPEZIFIZIERUNG);
+        if (einsatz != NULL)
+        {
+            return einsatz;
+        }
+    }
+
     // `?T`: diese Stelle bestimmt T; `| Vertrag` dahinter schränkt ein
     if (spf_syn_ist(syntax, SPF_GLIED_FRAGEZEICHEN, 0))
     {

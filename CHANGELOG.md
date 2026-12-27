@@ -7,6 +7,13 @@ Das Format orientiert sich an [Keep a Changelog](https://keepachangelog.com/de/1
 ## [Unveröffentlicht]
 
 ### Hinzugefügt
+- **Eigene Syntax durch Erweiterungen (`sss-4kq.2`, `k/extensions.md`):** Eine Erweiterung kann jetzt Blöcke wie `#sql { … {grenze} … }`, Wörter, Zeichen, Operatoren und Anweisungen mitbringen. Sie macht daraus gewöhnliches SSS, das der Ersteller normal prüft. Beispiel `d/beispiel_eigene_syntax.sss`.
+  - **Schreiben:** Den Ersatz gibt sie als SSS-Text mit Platzhaltern an, etwa `Potenz($1; $2)`. Die Typen der Ausdrücke kennt sie dabei. Beispiele in C: `d/erweiterungen/sql.c` und `rechnen.c`.
+  - **Im Editor:** Sprungziel, Umbenennen und Umbauten gehen auch in Ausdrücken innerhalb eines Blocks. Eigene Glieder färbt die Erweiterung selbst.
+  - **Wollen zwei Erweiterungen einer Datei dasselbe lesen,** ist das ein Fehler.
+  - **REPL:** `#erweiterung "name".` geht jederzeit als eigene Eingabe und gilt bis `:leeren`. Frühere Eingaben behalten ihre Bedeutung.
+  - **Werkbank:** Text für `Einspeisen` ist eine eigene Datei mit eigenem Kopf. Was `Ersetze` und `Füge…Ein` einsetzen, folgt den Erweiterungen der Zieldatei. `Knotenart` hat zwei neue Fälle, `/AusdruckErweiterung` und `/AnweisungErweiterung`.
+  - **Schnittstelle:** Version 2. Erweiterungen für Version 1 laden weiterhin.
 - **Erweiterungen des Erstellers, Stufe 1 (`sss-4kq.1`, `k/extensions.md`):** `#erweiterung "name".` am Anfang einer Datei lädt eine native Bibliothek, die den geprüften Syntaxbaum liest und eigene Fehler und Warnungen meldet. Beispiel `d/beispiel_erweiterung.sss`.
   - **Selbst schreiben:** in C mit `q/erw/sss_erweiterung.h` oder in SSS mit `--bib`. Je ein Beispiel liegt in `d/erweiterungen/`.
   - **Gesucht wird nur in eingerichteten Ordnern,** nie im Projekt: `--erweiterungen <Ordner>`, der Ordner des Benutzers und `erweiterungen/` neben dem Ersteller. `--ohne-erweiterungen` schaltet das Laden ab.

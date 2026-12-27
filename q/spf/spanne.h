@@ -26,6 +26,8 @@ struct SPF_spanne_t
         g32 versatz;
     } bis; // in derselben Datei
     g32 länge;
+    // Aus der Vorlage einer Erweiterung: Die Spanne ist die des ersetzten Knotens, der Name steht dort nicht
+    w32 erzeugt;
 };
 
 SPF_spanne_t spf_spanne(void);

@@ -44,7 +44,7 @@ spf_verzeichnis_melden(
     struct SEM_datentyp_t* datentyp)
 {
     BIS_text_t rahmen = bis_text(SPF_QUELLE_ANPASSEN);
-    if (verzeichnis == NULL || name.größe <= 0 || anker.von.quelldatei.daten == NULL ||
+    if (verzeichnis == NULL || name.größe <= 0 || anker.erzeugt || dekl_anker.erzeugt || anker.von.quelldatei.daten == NULL ||
         bis_text_ist_gleich(anker.von.quelldatei, rahmen) || bis_text_ist_gleich(dekl_anker.von.quelldatei, rahmen))
     {
         return;
@@ -67,7 +67,7 @@ spf_verzeichnis_gruppe(
     SPF_spanne_t anker,
     SPF_spanne_t gruppe_anker)
 {
-    if (verzeichnis == NULL || name.größe <= 0 || anker.von.quelldatei.daten == NULL)
+    if (verzeichnis == NULL || name.größe <= 0 || anker.erzeugt || anker.von.quelldatei.daten == NULL)
     {
         return;
     }

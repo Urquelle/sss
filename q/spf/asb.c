@@ -1333,6 +1333,12 @@ syn_anweisung_ausgeben(BIS_speicher_t* speicher, SYN_knoten_t* knoten, g32 tiefe
             syn_ausgabe(ausgabe, "SchiebeUmgebung\n");
         } break;
 
+        case AST_KNOTEN_ANWEISUNG_ERWEITERUNG:
+        {
+            syn_einschub_ausgeben(speicher, tiefe, ausgabe);
+            syn_ausgabe(ausgabe, "Erweiterung\n");
+        } break;
+
         case AST_KNOTEN_ANWEISUNG_MIT_RAHMEN:
         {
             syn_einschub_ausgeben(speicher, tiefe, ausgabe);
@@ -1377,6 +1383,12 @@ syn_ausdruck_ausgeben(BIS_speicher_t* speicher, SYN_knoten_t* knoten, g32 tiefe,
             syn_ausgabe(ausgabe, "Text (»");
             bis_text_ausgeben(ausdruck->text.wert, ausgabe);
             syn_ausgabe(ausgabe, "«)");
+        } break;
+
+        case AST_KNOTEN_AUSDRUCK_ERWEITERUNG:
+        {
+            syn_einschub_ausgeben(speicher, tiefe, ausgabe);
+            syn_ausgabe(ausgabe, "Erweiterung");
         } break;
 
         case AST_KNOTEN_AUSDRUCK_EINBETTEN:
@@ -1946,6 +1958,15 @@ syn_wobei_schranken_klonen(BIS_speicher_t* speicher, BIS_Feld(SYN_wobei_schranke
 static SYN_knoten_t*
 syn_knoten_klonen_kern(BIS_speicher_t* speicher, SYN_knoten_t* knoten, w32 id_behalten);
 
+static SYN_eigener_t*
+syn_eigener_klonen(BIS_speicher_t* speicher, const SYN_eigener_t* eigener, w32 id_behalten)
+{
+    SYN_eigener_t* erg = speicher->Anfordern(speicher, sizeof(SYN_eigener_t));
+    *erg = *eigener;
+    erg->kinder = syn_feld_knoten_klonen(speicher, eigener->kinder, id_behalten);
+    return erg;
+}
+
 static SYN_knoten_t*
 syn_ausdruck_kopf_klonen(BIS_speicher_t* speicher, SYN_knoten_t* knoten, w32 id_behalten)
 {
@@ -2003,6 +2024,9 @@ syn_knoten_klonen_kern(BIS_speicher_t* speicher, SYN_knoten_t* knoten, w32 id_be
                     break;
                 case AST_KNOTEN_AUSDRUCK_EINBETTEN:
                     z->einbetten = q->einbetten;
+                    break;
+                case AST_KNOTEN_AUSDRUCK_ERWEITERUNG:
+                    z->eigener = syn_eigener_klonen(speicher, q->eigener, id_behalten);
                     break;
                 case AST_KNOTEN_AUSDRUCK_UNÄR:
                     z->unär.op = q->unär.op;
@@ -2431,6 +2455,9 @@ syn_knoten_klonen_kern(BIS_speicher_t* speicher, SYN_knoten_t* knoten, w32 id_be
                     z->schiebe_umgebung.feld_name = q->schiebe_umgebung.feld_name;
                     z->schiebe_umgebung.ausdruck = KLON_K(q->schiebe_umgebung.ausdruck);
                     z->schiebe_umgebung.rumpf = KLON_K(q->schiebe_umgebung.rumpf);
+                    break;
+                case AST_KNOTEN_ANWEISUNG_ERWEITERUNG:
+                    z->eigener = syn_eigener_klonen(speicher, q->eigener, id_behalten);
                     break;
                 case AST_KNOTEN_ANWEISUNG_MIT_RAHMEN:
                     z->mit_rahmen.name = KLON_K(q->mit_rahmen.name);

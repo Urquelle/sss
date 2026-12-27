@@ -82,6 +82,13 @@ spf_auflösung(BIS_speicher_t* speicher)
 }
 
 w32
+spf_auflösung_ist_leer(const SPF_auflösung_t* auflösung)
+{
+    return bis_sf_anzahl(&auflösung->bedingte) == 0 && bis_sf_anzahl(&auflösung->konstanten) == 0 &&
+        bis_sf_anzahl(&auflösung->importe) == 0;
+}
+
+w32
 spf_auflösung_ist_ausgelassen(const SPF_auflösung_t* auflösung, const SPF_syntax_t* datei)
 {
     for (n64 i = 0; auflösung != NULL && i < bis_sf_anzahl(&auflösung->ausgelassene); ++i)
@@ -693,6 +700,8 @@ bed_lokale_im_knoten(const SPF_syntax_t* datei, const SYN_knoten_t* knoten)
             case AST_KNOTEN_AUSDRUCK_EIGENSCHAFT: weiter = a->eigenschaft.basis; break;
             case AST_KNOTEN_AUSDRUCK_VARIANTE_KONSTRUKT: weiter = a->variante_konstrukt.kompositum; break;
             case AST_KNOTEN_AUSDRUCK_VARIADISCH: bed_lokale_in_jedem(datei, a->variadisch.elemente); break;
+            case AST_KNOTEN_AUSDRUCK_ERWEITERUNG: bed_lokale_in_jedem(datei, a->eigener->kinder); break;
+            case AST_KNOTEN_ANWEISUNG_ERWEITERUNG: bed_lokale_in_jedem(datei, w->eigener->kinder); break;
             case AST_KNOTEN_AUSDRUCK_ROUTINE: bed_lokale_in_routine(datei, knoten); break;
             case AST_KNOTEN_AUSDRUCK_VERTRAG: bed_lokale_in_liste(datei, a->vertrag.methoden, 0); break;
             case AST_KNOTEN_AUSDRUCK_VARIANTE: bed_lokale_in_einträgen(datei, a->variante.einträge); break;
@@ -902,6 +911,15 @@ bed_namen_sammeln(BED_t* b, BED_namen_t* namen, const SPF_syntax_t* datei, g32 a
     for (g32 i = anfang; i < ende && i < anzahl; ++i)
     {
         SPF_glied_t* g = bed_glied(datei, i);
+        // Was der Ersatz einer Erweiterung benutzt, steht nicht im Quelltext
+        for (n64 k = 0; g->art == SPF_GLIED_EIGEN && k < bis_sf_anzahl(&g->eigen->namen); ++k)
+        {
+            BIS_text_t name = bis_sf_wert(&g->eigen->namen, k);
+            if (!bed_ist_eingebauter_typ(b, name))
+            {
+                bed_name_merken(b, namen, name, direkt, false);
+            }
+        }
         if (g->art == SPF_GLIED_BEZEICHNER && (i == 0 || bed_glied(datei, i - 1)->art != SPF_GLIED_PISA)
             && !bed_ist_lokal(datei, i, anfang))
         {

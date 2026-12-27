@@ -50,6 +50,8 @@ typedef struct SPF_auflösung_t
 } SPF_auflösung_t;
 
 SPF_auflösung_t* spf_auflösung(BIS_speicher_t* speicher);
+// Kein `#wenn`, keine Konstante, kein `#import` mit Argumenten
+w32 spf_auflösung_ist_leer(const SPF_auflösung_t* auflösung);
 w32 spf_auflösung_ist_ausgelassen(const SPF_auflösung_t* auflösung, const SPF_syntax_t* datei);
 
 // Vom Parser aufgerufen

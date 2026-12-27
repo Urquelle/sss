@@ -57,6 +57,9 @@ spf_lexer(BIS_speicher_t* speicher, BIS_text_t quelle, BIS_text_t inhalt)
     spf_quelle_init(speicher, erg->quelle_daten, 0, quelle, inhalt);
     erg->intern = NULL;
     erg->nächste_glied_id = 0;
+    erg->tiefe = 0;
+    erg->vorlage = false;
+    bis_sf_init(&erg->aktive);
     erg->diagnostik.meldungen = bis_feld_zgr(speicher, sizeof(SPF_meldung_t));
 
     return erg;
@@ -73,9 +76,9 @@ typedef enum LEX_kopf_e
 } LEX_kopf_e;
 
 static LEX_kopf_e
-spf_lexer_kopf_weiter(LEX_kopf_e kopf, const SPF_glied_t* g)
+spf_lexer_kopf_weiter(LEX_kopf_e kopf, w32 jederzeit, const SPF_glied_t* g)
 {
-    if ((kopf == LEX_KOPF_ANFANG || kopf == LEX_KOPF_NAME) && g->art == SPF_GLIED_RAUTE)
+    if ((kopf == LEX_KOPF_ANFANG || kopf == LEX_KOPF_NAME || (kopf == LEX_KOPF_ENDE && jederzeit)) && g->art == SPF_GLIED_RAUTE)
     {
         return LEX_KOPF_RAUTE;
     }
@@ -89,6 +92,16 @@ spf_lexer_kopf_weiter(LEX_kopf_e kopf, const SPF_glied_t* g)
         return LEX_KOPF_WORT;
     }
     return kopf == LEX_KOPF_WORT && g->art == SPF_GLIED_TEXT ? LEX_KOPF_NAME : LEX_KOPF_ENDE;
+}
+
+// `#erweiterung` selbst kann keine Erweiterung an sich ziehen
+static w32
+spf_lexer_steht_erweiterung(const SPF_lexer_t* lexer)
+{
+    BIS_text_t wort = bis_text(SCHLÜSSELWORT_ERWEITERUNG);
+    const char* hier = lexer->inhalt.daten + lexer->index;
+    return lexer->inhalt.größe - (g64)lexer->index > wort.größe && hier[0] == '#' &&
+        memcmp(hier + 1, wort.daten, (size_t)wort.größe) == 0;
 }
 
 BIS_Feld(SPF_glied_t*)
@@ -108,7 +121,10 @@ spf_lexer_starten(SPF_schöpfer_t* schöpfer, SPF_lexer_t* lexer, g32 position)
         return erg;
     }
 
+    spf_erweiterungen_datei_beginnen(schöpfer, lexer->quelle);
     LEX_kopf_e kopf = position <= 0 ? LEX_KOPF_ANFANG : LEX_KOPF_ENDE;
+    // In der REPL kommt eine Eingabe nach der anderen dazu, und jede darf Erweiterungen einschalten
+    w32 jederzeit = schöpfer->wachsende_quelle.größe > 0 && bis_text_ist_gleich(schöpfer->wachsende_quelle, lexer->quelle);
     g32 kopf_gelesen = 0;
     BIS_text_t fehlende_meldung = bis_text("");
     SPF_spanne_t fehlende_spanne = spf_spanne();
@@ -119,14 +135,14 @@ spf_lexer_starten(SPF_schöpfer_t* schöpfer, SPF_lexer_t* lexer, g32 position)
             break;
         }
         // Eine Erweiterung steht bereit, bevor das erste Zeichen hinter ihrer Zeile gelesen wird
-        for (g32 i = kopf_gelesen; kopf != LEX_KOPF_ENDE && i < bis_feld_anzahl(erg); ++i)
+        for (g32 i = kopf_gelesen; (jederzeit || kopf != LEX_KOPF_ENDE) && i < bis_feld_anzahl(erg); ++i)
         {
             const SPF_glied_t* g = bis_feld_zgr_element(erg, i);
-            kopf = spf_lexer_kopf_weiter(kopf, g);
+            kopf = spf_lexer_kopf_weiter(kopf, jederzeit, g);
             kopf_gelesen = i + 1;
             if (kopf == LEX_KOPF_NAME)
             {
-                BIS_text_t meldung = spf_erweiterung_einschalten(schöpfer, lexer->quelle, g->text);
+                BIS_text_t meldung = spf_erweiterung_einschalten(schöpfer, lexer, g->text);
                 if (meldung.größe > 0 && fehlende_meldung.größe == 0)
                 {
                     fehlende_meldung = meldung;
@@ -137,14 +153,13 @@ spf_lexer_starten(SPF_schöpfer_t* schöpfer, SPF_lexer_t* lexer, g32 position)
         spf_lexer_leerzeichen_einlesen(lexer);
         SPF_zeichen_t z = spf_lexer_nächstes_zeichen(lexer, 0);
         g32 vorher = bis_feld_anzahl(erg);
-        w32 weiter = spf_lexer_glied_einlesen(schöpfer->pspeicher, lexer, &erg, z);
-        if (schöpfer->empfänger.stamm != NULL && bis_feld_anzahl(erg) > vorher)
+        w32 weiter = ((kopf == LEX_KOPF_ENDE || kopf == LEX_KOPF_ANFANG) && z.codepunkt != '\0' &&
+                !spf_lexer_steht_erweiterung(lexer) && spf_erweiterung_auslösen(schöpfer, lexer, &erg))
+            || spf_lexer_glied_einlesen(schöpfer->pspeicher, lexer, &erg, z);
+        for (g32 i = vorher; schöpfer->empfänger.stamm != NULL && weiter && i < bis_feld_anzahl(erg); ++i)
         {
-            SPF_glied_t* g = bis_feld_zgr_element(erg, bis_feld_anzahl(erg) - 1);
-            if (spf_schöpfer_glied_erstellt(schöpfer, lexer->quelle, g) == SPF_EREIGNIS_ANTWORT_ABBRECHEN)
-            {
-                break;
-            }
+            SPF_glied_t* g = bis_feld_zgr_element(erg, i);
+            weiter = spf_schöpfer_glied_erstellt(schöpfer, lexer->quelle, g) != SPF_EREIGNIS_ANTWORT_ABBRECHEN;
         }
         if (!weiter)
         {
@@ -206,6 +221,19 @@ spf_lexer_glied_einlesen(BIS_speicher_t* speicher, SPF_lexer_t* lexer, BIS_feld_
         {
             spf_lexer_einfaches_glied_einlesen(speicher, lexer, glieder, SPF_GLIED_KLAMMERAFFE, anfang);
         }
+    }
+
+    else if (z.codepunkt == '$' && lexer->vorlage && spf_zeichen_ist_ziffer(spf_lexer_nächstes_zeichen(lexer, 1)))
+    {
+        g32 nummer = 0;
+        SPF_zeichen_t cur = spf_lexer_weiter(lexer, 1);
+        for (; spf_zeichen_ist_ziffer(cur); cur = spf_lexer_weiter(lexer, 1))
+        {
+            nummer = nummer < 1000 ? nummer * 10 + (g32)(cur.codepunkt - '0') : nummer;
+        }
+        SPF_glied_t glied = spf_lexer_glied_erzeugen(speicher, lexer, SPF_GLIED_EINSATZ, spf_spanne_zeichen(anfang, cur));
+        glied.einsatz = nummer;
+        bis_feld_zgr_hinzufügen(speicher, glieder, &glied);
     }
 
     else if (z.codepunkt == '.')

@@ -2,6 +2,7 @@
 #define __SPF_GLIED_H__
 
 #include "bis/definitionen.h"
+#include "bis/segment_feld.h"
 #include "bis/text.h"
 #include "spf/spanne.h"
 
@@ -66,6 +67,9 @@ typedef struct SPF_glied_t     SPF_glied_t;
     X(SPF_GLIED_MINUS_PROZENT,    66, "MinusProzent") \
     X(SPF_GLIED_STERN_PROZENT,    67, "SternProzent") \
     \
+    X(SPF_GLIED_EIGEN,            70, "Glied einer Erweiterung") \
+    X(SPF_GLIED_EINSATZ,          71, "Platzhalter") \
+    \
     X(SPF_GLIED_ILLEGAL,           100, "Illegal")
 typedef enum SPF_glied_art_e
 {
@@ -73,6 +77,17 @@ typedef enum SPF_glied_art_e
     Glied_Art
 #undef X
 } SPF_glied_art_e;
+
+// Was ein Glied einer Erweiterung trägt (spf/erweiterung_syntax.c)
+typedef struct SPF_eigenes_glied_t
+{
+    struct SPF_datei_erweiterung_t* von;
+    n32 nummer;
+    n32 farbe;  // SSS_farbe_e
+    n32 stärke; // als zweistelliger Operator, sonst 0
+    // Namen der Datei, die der Ersatz benutzt. Am ersten Glied des gelesenen Stücks, für bed_namen_sammeln
+    BIS_SegmentFeld(BIS_text_t) namen;
+} SPF_eigenes_glied_t;
 
 struct SPF_glied_t
 {
@@ -94,6 +109,9 @@ struct SPF_glied_t
         struct {
             d64 wert;
         } dz;
+
+        SPF_eigenes_glied_t* eigen; // SPF_GLIED_EIGEN
+        g32 einsatz;                // SPF_GLIED_EINSATZ: `$1` ist 1
     };
 };
 

@@ -104,7 +104,7 @@ with `sonst => { }`.
 
 Subscribers receive a `/Deklaration(d)` event after semantic analysis for every top-level declaration and every method, carrying its `*Selbst/Symbol`. You can also query `bank/Deklarationen()` and `bank/Module()` inside any callback (current state) and after `Erstellen` until `bank/Zerstöre()`. The same symbol always has the same pointer; accessing a symbol after `Zerstöre` is a run-time error.
 
-In any callback up to the end of semantic analysis, `bank/Einspeisen(name; quelltext)` injects new SSS source code into the build (up to 64 rounds; diagnostics report `name`, or `<generiert:N>` when empty). Injected code runs through lexing, parsing and semantics and emits its own events:
+In any callback up to the end of semantic analysis, `bank/Einspeisen(name; quelltext)` injects new SSS source code into the build (up to 64 rounds; diagnostics report `name`, or `<generiert:N>` when empty). Injected code runs through lexing, parsing and semantics and emits its own events. It is a file of its own: if it needs an [extension](../../reference/extensions/), it starts with its own `#erweiterung`.
 
 ```sss
 Ersteller || #import "std/ersteller.sss".
@@ -122,7 +122,7 @@ Calling `Einspeisen` after semantic analysis has finished (for instance during `
 `bank/Wurzelknoten(datei)` returns `Option[Knotenkennung]` for any parsed file (empty `datei` selects the main file). Every `Knotenkennung` lives until `bank/Zerstöre()` (accessing a removed node or a handle after `Zerstöre` is a run-time error) and offers:
 
 - **Reading** (from `PhaseBeendet(/Parsen)` onward and after `Erstellen` until `Zerstöre`): `Art()` (`variante Knotenart`, 1:1 mirror of the compiler's node kinds), `Text()`, `Name()`, `Spanne()`, `Eltern()` (`Option[Knotenkennung]`), and `Kinder()` (`[]Knotenkennung`).
-- **Rewriting** (only between `PhaseBeendet(/Parsen)` and the start of semantic analysis): `Ersetze(»…«)`, `FügeDavorEin(»…«)`, `FügeDanachEin(»…«)` (source parsed in the node's syntactic context), `Entferne()`, and `Verschiebe(ziel)`. Syntax or structural errors emit a diagnostic, leave the tree unchanged, and return `unwahr`. Semantic analysis checks the rewritten tree normally.
+- **Rewriting** (only between `PhaseBeendet(/Parsen)` and the start of semantic analysis): `Ersetze(»…«)`, `FügeDavorEin(»…«)`, `FügeDanachEin(»…«)` (source parsed in the node's syntactic context, with the extensions of that file), `Entferne()`, and `Verschiebe(ziel)`. Syntax or structural errors emit a diagnostic, leave the tree unchanged, and return `unwahr`. Semantic analysis checks the rewritten tree normally.
 - **Semantic queries** (read-only after `PhaseBeendet(/Semantik)` and after `Erstellen`): `Typ()` and `Bezug()` return `Option[*Selbst/Symbol]` with the same pointer identity as `Deklarationen()` and `Module()`.
 
 Full runnable example: `d/beispiel_werkbank_umbau.sss` (inserts a log call at the start of every routine and `impl` method).

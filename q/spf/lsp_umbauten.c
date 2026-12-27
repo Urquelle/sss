@@ -165,6 +165,9 @@ umbau_ausdruck_kinder(UMBAU_baum_t* b, SYN_knoten_t* k, g32 ich)
         case AST_KNOTEN_AUSDRUCK_GENERIK_INSTANZ:
             umbau_sammeln(b, a->generik_instanz.basis, ich, UMBAU_KANTE_SONST);
             break;
+        case AST_KNOTEN_AUSDRUCK_ERWEITERUNG:
+            umbau_liste(b, a->eigener->kinder, ich, UMBAU_KANTE_SONST);
+            break;
         case AST_KNOTEN_AUSDRUCK_VERTRAG:
             umbau_liste(b, a->vertrag.methoden, ich, UMBAU_KANTE_SONST);
             break;
@@ -275,6 +278,9 @@ umbau_anweisung_kinder(UMBAU_baum_t* b, SYN_knoten_t* k, g32 ich)
         case AST_KNOTEN_ANWEISUNG_SCHIEBE_UMGEBUNG:
             umbau_sammeln(b, a->schiebe_umgebung.ausdruck, ich, UMBAU_KANTE_SONST);
             umbau_sammeln(b, a->schiebe_umgebung.rumpf, ich, UMBAU_KANTE_SONST);
+            break;
+        case AST_KNOTEN_ANWEISUNG_ERWEITERUNG:
+            umbau_liste(b, a->eigener->kinder, ich, UMBAU_KANTE_SONST);
             break;
         case AST_KNOTEN_ANWEISUNG_MIT_RAHMEN:
             umbau_sammeln(b, a->mit_rahmen.ausdruck, ich, UMBAU_KANTE_SONST);
@@ -617,6 +623,7 @@ umbau_knoten_wirkt(const UMBAU_t* u, g32 i)
             return !umbau_ist_umwandlung(u, i);
         case AST_KNOTEN_AUSDRUCK_ODER_ERGO:
         case AST_KNOTEN_AUSDRUCK_AUSFÜHREN:
+        case AST_KNOTEN_AUSDRUCK_ERWEITERUNG: // was daraus wird, steht hier noch nicht fest
             return true;
         case AST_KNOTEN_AUSDRUCK_BINÄR:
         {

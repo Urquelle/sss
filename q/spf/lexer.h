@@ -2,6 +2,7 @@
 #define __SPF_LEXER_H__
 
 #include "bis/intern.h"
+#include "bis/segment_feld.h"
 #include "spf/quelle.h"
 #include "spf/spanne.h"
 #include "spf/diagnostik.h"
@@ -19,6 +20,10 @@ struct SPF_lexer_t
     BIS_intern_t* intern;
     g64 nächste_glied_id;
     SPF_diagnostik_t diagnostik;
+    // Erweiterungen dieser Datei ab der gelesenen Stelle (spf/erweiterung_syntax.c)
+    BIS_SegmentFeld(struct SPF_datei_erweiterung_t*) aktive;
+    g32 tiefe;   // Bereiche einer Erweiterung, die wieder SSS sind
+    w32 vorlage; // `$1` ist ein Platzhalter
 };
 
 SPF_lexer_t* spf_lexer(BIS_speicher_t* speicher, BIS_text_t quelle, BIS_text_t inhalt);

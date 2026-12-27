@@ -6530,8 +6530,20 @@ sem_ausdruck_analysieren(
     SYN_knoten_t* wurzel = knoten;
     SYN_knoten_t* ziel = knoten;
     g32 klammer_schritte = 0;
-    while (ziel != NULL && ziel->art == AST_KNOTEN_AUSDRUCK_KLAMMER && ziel->ausdruck != NULL && klammer_schritte < 1024)
+    for (;;)
     {
+        if (ziel != NULL && ziel->art == AST_KNOTEN_AUSDRUCK_ERWEITERUNG)
+        {
+            SEM_zone_t* zone = semantik->zone;
+            semantik->zone = wurzel->herkunft_zone != NULL ? wurzel->herkunft_zone : zone;
+            spf_erweiterung_knoten_ersetzen(semantik, ziel);
+            semantik->zone = zone;
+            continue;
+        }
+        if (ziel == NULL || ziel->art != AST_KNOTEN_AUSDRUCK_KLAMMER || ziel->ausdruck == NULL || klammer_schritte >= 1024)
+        {
+            break;
+        }
         ziel = ziel->ausdruck->klammer.ausdruck;
         klammer_schritte += 1;
     }
@@ -9670,6 +9682,11 @@ sem_anweisung_analysieren(
     {
         sem_melden_zu_tief(speicher, semantik, knoten->spanne);
         return false;
+    }
+
+    while (knoten->art == AST_KNOTEN_ANWEISUNG_ERWEITERUNG)
+    {
+        spf_erweiterung_knoten_ersetzen(semantik, knoten);
     }
 
     semantik->rekursion_tiefe += 1;

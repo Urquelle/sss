@@ -24,5 +24,10 @@ Prüfung_Ergebnis erweiterung_prüfer_baum_prüfen(BIS_betriebssystem_t* bs);
 Prüfung_Ergebnis erweiterung_prüfer_fehlende_prüfen(BIS_betriebssystem_t* bs);
 Prüfung_Ergebnis erweiterung_prüfer_kopf_prüfen(BIS_betriebssystem_t* bs);
 Prüfung_Ergebnis erweiterung_prüfer_dienste_prüfen(BIS_betriebssystem_t* bs);
+Prüfung_Ergebnis erweiterung_prüfer_syntax_prüfen(BIS_betriebssystem_t* bs);
+Prüfung_Ergebnis erweiterung_prüfer_falsche_prüfen(BIS_betriebssystem_t* bs);
+Prüfung_Ergebnis erweiterung_prüfer_auslöser_prüfen(BIS_betriebssystem_t* bs);
+Prüfung_Ergebnis erweiterung_prüfer_editor_prüfen(BIS_betriebssystem_t* bs);
+Prüfung_Ergebnis erweiterung_prüfer_eingaben_prüfen(BIS_betriebssystem_t* bs);
 
 #endif

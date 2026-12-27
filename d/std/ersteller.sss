@@ -207,6 +207,7 @@ Knotenart || variante
     AusdruckTyp.
     AusdruckEinbetten.
     AusdruckVereinigung.
+    AusdruckErweiterung.
 
     SpezifizierungBezeichner.
     SpezifizierungFeld.
@@ -255,6 +256,7 @@ Knotenart || variante
     AnweisungBedingt.
     AnweisungFehler.
     AnweisungMitRahmen.
+    AnweisungErweiterung.
 
     Datei.
 }
@@ -372,52 +374,54 @@ WerkbankKnotenart || (zahl | G64) -> Knotenart
         32 => /AusdruckTyp.
         33 => /AusdruckEinbetten.
         34 => /AusdruckVereinigung.
-        35 => /SpezifizierungBezeichner.
-        36 => /SpezifizierungFeld.
-        37 => /SpezifizierungZeiger.
-        38 => /SpezifizierungRoutine.
-        39 => /SpezifizierungDyn.
-        40 => /SpezifizierungAssoziiert.
-        41 => /DeklarationVariable.
-        42 => /DeklarationSchablone.
-        43 => /DeklarationRoutine.
-        44 => /DeklarationImport.
-        45 => /DeklarationVariante.
-        46 => /DeklarationVertrag.
-        47 => /DeklarationTypAlias.
-        48 => /DeklarationImpl.
-        49 => /DeklarationUmgebungFeld.
-        50 => /DeklarationBibliothek.
-        51 => /DeklarationFremdTyp.
-        52 => /DeklarationKonstante.
-        53 => /DeklarationVereinigung.
-        54 => /AnweisungZuweisung.
-        55 => /AnweisungWenn.
-        56 => /AnweisungFür.
-        57 => /AnweisungBlock.
-        58 => /AnweisungDeklaration.
-        59 => /AnweisungImport.
-        60 => /AnweisungLade.
-        61 => /AnweisungAusdruck.
-        62 => /AnweisungFinal.
-        63 => /AnweisungWeiche.
-        64 => /AnweisungErgo.
-        65 => /AnweisungSolange.
-        66 => /AnweisungWeiter.
-        67 => /AnweisungSprung.
-        68 => /AnweisungRaus.
-        69 => /AnweisungMarkierung.
-        70 => /AnweisungAusgabe.
-        71 => /AnweisungWert.
-        72 => /AnweisungMehrfachBindung.
-        73 => /AnweisungAnnahme.
-        74 => /AnweisungUnerreichbar.
-        75 => /AnweisungMitUmgebung.
-        76 => /AnweisungMit.
-        77 => /AnweisungBedingt.
-        78 => /AnweisungFehler.
-        79 => /AnweisungMitRahmen.
-        80 => /Datei.
+        35 => /AusdruckErweiterung.
+        36 => /SpezifizierungBezeichner.
+        37 => /SpezifizierungFeld.
+        38 => /SpezifizierungZeiger.
+        39 => /SpezifizierungRoutine.
+        40 => /SpezifizierungDyn.
+        41 => /SpezifizierungAssoziiert.
+        42 => /DeklarationVariable.
+        43 => /DeklarationSchablone.
+        44 => /DeklarationRoutine.
+        45 => /DeklarationImport.
+        46 => /DeklarationVariante.
+        47 => /DeklarationVertrag.
+        48 => /DeklarationTypAlias.
+        49 => /DeklarationImpl.
+        50 => /DeklarationUmgebungFeld.
+        51 => /DeklarationBibliothek.
+        52 => /DeklarationFremdTyp.
+        53 => /DeklarationKonstante.
+        54 => /DeklarationVereinigung.
+        55 => /AnweisungZuweisung.
+        56 => /AnweisungWenn.
+        57 => /AnweisungFür.
+        58 => /AnweisungBlock.
+        59 => /AnweisungDeklaration.
+        60 => /AnweisungImport.
+        61 => /AnweisungLade.
+        62 => /AnweisungAusdruck.
+        63 => /AnweisungFinal.
+        64 => /AnweisungWeiche.
+        65 => /AnweisungErgo.
+        66 => /AnweisungSolange.
+        67 => /AnweisungWeiter.
+        68 => /AnweisungSprung.
+        69 => /AnweisungRaus.
+        70 => /AnweisungMarkierung.
+        71 => /AnweisungAusgabe.
+        72 => /AnweisungWert.
+        73 => /AnweisungMehrfachBindung.
+        74 => /AnweisungAnnahme.
+        75 => /AnweisungUnerreichbar.
+        76 => /AnweisungMitUmgebung.
+        77 => /AnweisungMit.
+        78 => /AnweisungBedingt.
+        79 => /AnweisungFehler.
+        80 => /AnweisungMitRahmen.
+        81 => /AnweisungErweiterung.
+        82 => /Datei.
         sonst => /AusdruckUngültig.
     }.
 }

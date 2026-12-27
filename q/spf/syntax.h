@@ -48,6 +48,9 @@ struct SPF_syntax_t
     BIS_feld_t* block_parameter; // `[T]` des `impl` oder `vertrag`, dessen Mitglieder gerade eingelesen werden
     BIS_feld_t* markierungen;
     BIS_feld_t* anpassbar; // im Block von `#anpassen`: die Generik-Parameter der Routine; sonst NULL
+    // Kinder für `$1`, `$2` in der Vorlage einer Erweiterung; ab dem zweiten Mal kommt eine Kopie
+    struct SYN_eigener_t* einsätze;
+    w32* einsätze_benutzt;
     w32 in_vertrag;        // Mitglieder eines `vertrag` oder `impl … für …`
 };
 

@@ -11,6 +11,7 @@
 #ifndef SSS_ERWEITERUNG_H
 #define SSS_ERWEITERUNG_H
 
+#include <stddef.h> // NULL
 #include <stdint.h>
 
 #ifdef __cplusplus
@@ -19,7 +20,7 @@ extern "C" {
 
 // Fassung der Schnittstelle. Jede Ergänzung erhöht sie; sie steht immer am Ende, darum lädt ein Ersteller auch
 // Erweiterungen für frühere Fassungen. Eine für eine spätere lehnt er ab.
-#define SSS_ERWEITERUNG_VERSION 1
+#define SSS_ERWEITERUNG_VERSION 2
 
 #if defined(_WIN32)
 #define SSS_ERWEITERUNG_EXPORT __declspec(dllexport)
@@ -34,7 +35,7 @@ typedef struct SSS_text_t
 } SSS_text_t;
 
 // Undurchsichtige Kennungen. Sie und alle Texte aus der Tabelle gelten, bis der laufende Rückruf zurückkehrt
-typedef struct SSS_lauf_t SSS_lauf_t;     // eine Datei, die gerade geprüft wird
+typedef struct SSS_lauf_t SSS_lauf_t;     // eine Datei, an der die Erweiterung gerade arbeitet
 typedef struct SSS_knoten_t SSS_knoten_t; // ein Knoten ihres Syntaxbaums; NULL ist überall erlaubt
 
 typedef struct SSS_stelle_t
@@ -88,6 +89,7 @@ typedef enum SSS_knoten_art_e
     SSS_KNOTEN_AUSDRUCK_TYP = 129,
     SSS_KNOTEN_AUSDRUCK_EINBETTEN = 130,
     SSS_KNOTEN_AUSDRUCK_VEREINIGUNG = 131,
+    SSS_KNOTEN_AUSDRUCK_ERWEITERUNG = 132, // eigener Knoten einer Erweiterung, nur bis zu seinem Ersatz
 
     // Spezifizierungen: ein geschriebener Typ
     SSS_KNOTEN_SPEZIFIZIERUNG_UNGÜLTIG = 200,
@@ -142,7 +144,50 @@ typedef enum SSS_knoten_art_e
     SSS_KNOTEN_ANWEISUNG_BEDINGT = 424,
     SSS_KNOTEN_ANWEISUNG_FEHLER = 425,
     SSS_KNOTEN_ANWEISUNG_MIT_RAHMEN = 426,
+    SSS_KNOTEN_ANWEISUNG_ERWEITERUNG = 427, // eigener Knoten einer Erweiterung, nur bis zu seinem Ersatz
 } SSS_knoten_art_e;
+
+// --- Eigene Syntax ---
+
+// Wo ein Stück Quelltext steht
+typedef enum SSS_ort_e
+{
+    SSS_ORT_AUSDRUCK = 1,
+    SSS_ORT_ANWEISUNG = 2, // auch Deklarationen
+    SSS_ORT_TYP = 3,
+    SSS_ORT_OPERATOR = 4, // hinter einem Ausdruck, nur für Glieder, die `Operator` angemeldet hat
+} SSS_ort_e;
+
+typedef enum SSS_klasse_e
+{
+    SSS_KLASSE_ZIFFERN = 1, // ein Glied, das mit 0 bis 9 beginnt
+    SSS_KLASSE_WÖRTER = 2,  // ein Glied, das wie ein Bezeichner beginnt
+} SSS_klasse_e;
+
+// Farbe eines eigenen Glieds im Editor
+typedef enum SSS_farbe_e
+{
+    SSS_FARBE_KEINE = 0,
+    SSS_FARBE_SCHLÜSSELWORT = 1,
+    SSS_FARBE_TEXT = 2,
+    SSS_FARBE_ZAHL = 3,
+    SSS_FARBE_KOMMENTAR = 4,
+    SSS_FARBE_OPERATOR = 5,
+    SSS_FARBE_VARIABLE = 6,
+    SSS_FARBE_FELD = 7,
+    SSS_FARBE_TYP = 8,
+    SSS_FARBE_ROUTINE = 9,
+} SSS_farbe_e;
+
+// Nummer des Glieds, mit dem ein Rohblock endet
+#define SSS_GLIED_BLOCKENDE 0xFFFFFFFFu
+
+typedef struct SSS_glied_t
+{
+    uint32_t nummer; // die eigene Nummer; 0: ein Glied von SSS oder einer anderen Erweiterung
+    SSS_text_t text;
+    SSS_stelle_t stelle;
+} SSS_glied_t;
 
 // Die Tabelle, die jeder Rückruf bekommt; sie gilt, solange der Prozess läuft. Neue Funktionen kommen ans Ende
 typedef struct SSS_ersteller_t
@@ -164,6 +209,55 @@ typedef struct SSS_ersteller_t
 
     // Meldet eine Diagnose am Knoten (SSS_schwere_e). Der Ersteller kopiert den Text und nennt die Erweiterung dazu
     void (*Melden)(SSS_lauf_t* lauf, uint32_t schwere, SSS_knoten_t* knoten, SSS_text_t text);
+
+    // --- Ab Version 2. Jede Funktion wirkt nur in den Rückrufen, die dahinter stehen; sonst geschieht nichts, und sie
+    // liefert 0 oder NULL. `Melden` geht in allen außer erweiterung_anmelden; mit NULL trifft es die laufende Stelle ---
+
+    // Null Bytes, die für diese Datei bleiben: beim ersten Aufruf angelegt und genullt, danach dieselben. Der Lexer
+    // beginnt mit neuen. (alle außer erweiterung_anmelden)
+    void* (*Speicher)(SSS_lauf_t* lauf, int64_t größe);
+
+    // Auslöser: Dort fragt der Lexer erweiterung_lexen, bevor er selbst liest. `nummer` ist nicht 0. Von mehreren gilt der
+    // längste Text, eine Klasse zuletzt. Belegen zwei Erweiterungen einer Datei denselben, ist das ein Fehler.
+    // (erweiterung_anmelden)
+    void (*Auslöser)(SSS_lauf_t* lauf, uint32_t nummer, SSS_text_t text);
+    void (*Klasse)(SSS_lauf_t* lauf, uint32_t nummer, uint32_t klasse); // SSS_klasse_e
+    // `wort { … }`: Den Inhalt liest nicht SSS. Er endet an der passenden Klammer, bei `wort {{ … }}` am nächsten `}}`.
+    // Daraus werden ein Glied `nummer` für den Anfang, die Glieder aus erweiterung_lexen (oder eins mit `nummer` und dem
+    // ganzen Inhalt) und eins mit SSS_GLIED_BLOCKENDE
+    void (*Rohblock)(SSS_lauf_t* lauf, uint32_t nummer, SSS_text_t wort);
+    // Eigene Glieder mit dieser Nummer sind zweistellige Operatoren. Stärken von SSS: `∨` 20, `∧` 30, `==` 40, `<` 50,
+    // `+` 70, `*` 80
+    void (*Operator)(SSS_lauf_t* lauf, uint32_t nummer, uint32_t stärke);
+
+    // Glieder für den Bereich [anfang, ende) des Texts, der Reihe nach und ohne Überlappung. (erweiterung_lexen)
+    void (*Glied)(SSS_lauf_t* lauf, int64_t anfang, int64_t ende, uint32_t nummer, uint32_t farbe); // SSS_farbe_e
+    // Ab `anfang` steht gewöhnliches SSS, höchstens bis `ende`. Es hört früher auf vor einer schließenden Klammer, die darin
+    // nicht aufgeht; Klammern in Texten und Kommentaren zählen nicht. Liefert, wo es aufgehört hat
+    int64_t (*Sss)(SSS_lauf_t* lauf, int64_t anfang, int64_t ende);
+    // statt des Bereichs gewöhnliche Glieder aus `text`
+    void (*Stattdessen)(SSS_lauf_t* lauf, int64_t anfang, int64_t ende, SSS_text_t text);
+
+    // Die Glieder ab der laufenden Stelle; `versatz` 0 ist das nächste. Liefert 0 am Ende der Datei. (erweiterung_lesen)
+    uint32_t (*Vorschau)(SSS_lauf_t* lauf, int64_t versatz, SSS_glied_t* erg);
+    void (*Weiter)(SSS_lauf_t* lauf);
+    // Überspringt das nächste Glied, wenn es diesen Text hat; sonst eine Meldung und 0
+    uint32_t (*Erwarte)(SSS_lauf_t* lauf, SSS_text_t text);
+    // Liest ab hier gewöhnliches SSS. NULL, wenn das misslingt; das ist dann gemeldet
+    SSS_knoten_t* (*Lesen)(SSS_lauf_t* lauf, uint32_t ort);
+
+    // Ein eigener Knoten: ein Ausdruck oder eine Anweisung. erweiterung_ersetzen macht daraus später gewöhnliche; bis
+    // dahin trägt er `nummer`, `text` (über `Name`) und Kinder. (erweiterung_lesen)
+    SSS_knoten_t* (*Eigener)(SSS_lauf_t* lauf, uint32_t ort, uint32_t nummer, SSS_text_t text);
+    void (*Anhängen)(SSS_lauf_t* lauf, SSS_knoten_t* eigener, SSS_knoten_t* kind);
+    uint32_t (*Nummer)(SSS_lauf_t* lauf, SSS_knoten_t* eigener); // auch in erweiterung_ersetzen
+    // Diesen Namen der Datei benutzt der spätere Ersatz. Nur nötig, wenn der Knoten in einer Konstante, einem `#wenn` oder
+    // `#!` stehen kann: Dort entscheidet sich vor der Semantik, was gebraucht wird. (erweiterung_lesen)
+    void (*Benutzt)(SSS_lauf_t* lauf, SSS_text_t name);
+
+    // Gewöhnliche Knoten aus SSS-Text. `$1` ist das erste Kind von `eigener`, `$2` das zweite; ohne Platzhalter darf er
+    // NULL sein. Namen gelten wie an der Stelle des eigenen Knotens. (erweiterung_lesen, erweiterung_ersetzen)
+    SSS_knoten_t* (*Vorlage)(SSS_lauf_t* lauf, uint32_t ort, SSS_text_t text, SSS_knoten_t* eigener);
 } SSS_ersteller_t;
 
 // --- Was eine Erweiterung exportiert: je Aufgabe eine Funktion ---
@@ -174,8 +268,29 @@ typedef struct SSS_ersteller_t
 // Liefert SSS_ERWEITERUNG_VERSION. Wird zuerst gerufen: passt sie nicht, geschieht nichts weiter
 SSS_ERWEITERUNG_EXPORT uint32_t erweiterung_version(void);
 
+// Die folgenden Funktionen sind einzeln freiwillig, eine davon muss da sein. Sie laufen nie in zwei Fäden zugleich
+
+// Läuft einmal nach dem Laden und nennt Auslöser und Operatoren
+SSS_ERWEITERUNG_EXPORT void erweiterung_anmelden(const SSS_ersteller_t* ersteller, SSS_lauf_t* lauf);
+
+// An einem Auslöser: `text` ist der Rest der Datei ab dort, bei einem Rohblock sein Inhalt. Liefert, wie viele Bytes davon
+// gelesen sind; 0 lehnt ab, dann liest der Lexer selbst. Ein Rohblock ist immer ganz gelesen
+SSS_ERWEITERUNG_EXPORT int64_t erweiterung_lexen(
+    const SSS_ersteller_t* ersteller, SSS_lauf_t* lauf, uint32_t nummer, SSS_text_t text);
+
+// Der Parser steht vor einem Glied dieser Erweiterung, bei SSS_ORT_OPERATOR hinter dem Ausdruck `links`. Liefert einen
+// Knoten aus `Eigener`, `Vorlage` oder `Lesen`. NULL an SSS_ORT_ANWEISUNG, ohne etwas zu lesen: Hier beginnt ein Ausdruck.
+// An SSS_ORT_TYP gibt es keine eigenen Knoten
+SSS_ERWEITERUNG_EXPORT SSS_knoten_t* erweiterung_lesen(
+    const SSS_ersteller_t* ersteller, SSS_lauf_t* lauf, uint32_t ort, SSS_knoten_t* links);
+
+// Während der Prüfung: Liefert mit `Vorlage`, was an die Stelle des eigenen Knotens tritt. `Typname` nennt hier die Typen
+// der Kinder, die Ausdrücke sind; leer, wenn ein Kind einen Fehler hat oder sein Typ noch offen ist
+SSS_ERWEITERUNG_EXPORT SSS_knoten_t* erweiterung_ersetzen(
+    const SSS_ersteller_t* ersteller, SSS_lauf_t* lauf, SSS_knoten_t* eigener);
+
 // Läuft für jede Datei, die die Erweiterung einschaltet, sobald sie ohne Fehler geprüft ist. `datei` ist die Wurzel ihres
-// Syntaxbaums. Nie von zwei Fäden zugleich, aber auch nicht immer vom selben
+// Syntaxbaums
 SSS_ERWEITERUNG_EXPORT void erweiterung_datei(
     const SSS_ersteller_t* ersteller, SSS_lauf_t* lauf, SSS_knoten_t* datei);
 

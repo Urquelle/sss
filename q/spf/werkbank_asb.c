@@ -955,12 +955,17 @@ wb_asb_fragment_parsen(
         temp.ziel_web = bank->schöpfer->ziel_web;
         temp.sicherheits_modus = bank->schöpfer->sicherheits_modus;
         temp.erweiterungen = bank->schöpfer->erweiterungen;
+        temp.datei_erweiterungen = bank->schöpfer->datei_erweiterungen;
         temp.datei_leser = bank->schöpfer->datei_leser;
         temp.datei_leser_kontext = bank->schöpfer->datei_leser_kontext;
     }
 
     SPF_diagnostik_t* diag = spf_diagnostik(sp);
     SPF_lexer_t* lexer = spf_lexer(sp, frag_name, inhalt);
+    if (datei != NULL && datei->asb != NULL)
+    {
+        spf_erweiterungen_übernehmen(&temp, lexer, datei->asb->dateiname);
+    }
     BIS_Feld(SPF_glied_t*) glieder = spf_lexer_starten(&temp, lexer, 0);
     spf_diagnostik_übernehmen(sp, diag, &lexer->diagnostik);
     if (spf_diagnostik_hat_fehler(*diag))

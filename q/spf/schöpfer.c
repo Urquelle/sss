@@ -49,6 +49,7 @@ spf_schöpfer(BIS_speicher_t* pspeicher, BIS_speicher_t* fspeicher, BIS_betriebs
         .datei_leser_kontext = NULL,
         .erweiterungen = NULL,
         .datei_erweiterungen = spf_datei_erweiterungen(pspeicher),
+        .wachsende_quelle = { .daten = "" },
     };
     bis_sf_init(&erg.eingespeiste_quelltexte);
     bis_sf_init(&erg.programmparameter);

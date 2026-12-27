@@ -32,6 +32,7 @@ struct SPF_repl_t
     // es bleibt über alle Zeilen bestehen, damit Bibliotheken nur einmal geladen werden.
     struct SPF_fremd_t* fremd;
     struct SPF_erweiterungen_t* erweiterungen; // NULL: keine laden; gehört ebenso dem Aufrufer
+    BIS_SegmentFeld(BIS_text_t) eingeschaltet; // Namen aus `#erweiterung` im Verlauf
 
     // Was von einer Zeile zur nächsten bleibt, ab der ersten, die etwas ausführt; `:leeren` verwirft es
     struct SPF_vm_sitzung_t* sitzung;

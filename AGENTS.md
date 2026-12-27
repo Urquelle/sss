@@ -3,7 +3,7 @@ in diesem projekt wird ein compiler für eine neue programmiersprache mit C17 er
 die erstellung wird Clang (`s\c.bat`, optional `s\c.bat asan` mit ASan/UBSan) verwendet.
 
 ## architekturziele
-- ki-freundliche sprache: eindeutige, kontextfreie grammatik, konsistente regeln und präzise diagnosen.
+- ki-freundliche sprache: eindeutige, kontextfreie grammatik (gilt für SSS ohne erweiterungen; mit `#erweiterung` bestimmt die erweiterung die syntax dieser datei mit), konsistente regeln und präzise diagnosen.
 - parallelisierbarer compiler: kein veränderlicher globaler/statischer zustand; daten-parallele phasen (pro datei bzw. pro routine) mit deterministischer diagnose-sortierung.
 - bibliothek & language-server: jede phase ist robust, re-entrant und stürzt bei fehlerhaften eingaben niemals ab (diagnose statt `assert`/`abort`/`exit`).
 - auswechselbares backend & erstellungszeit-ausführung (`#!`): gemeinsame SSA-IR mit erstem backend als bytecode-vm (auch für `#!` und REPL), später auswechselbare native backends.

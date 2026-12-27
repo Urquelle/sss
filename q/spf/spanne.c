@@ -32,6 +32,14 @@ spf_spanne_bereich(SPF_spanne_t von, SPF_spanne_t bis)
     {
         erg.bis.versatz = von.von.versatz;
     }
+    // Erzeugte Glieder haben alle dieselbe Spanne, und ein Kind darin eine kleinere
+    if (von.erzeugt || bis.erzeugt)
+    {
+        erg.erzeugt = true;
+        w32 gleich = von.von.text.daten == bis.von.text.daten;
+        erg.von.versatz = gleich && bis.von.versatz < von.von.versatz ? bis.von.versatz : von.von.versatz;
+        erg.bis.versatz = !gleich || von.bis.versatz > bis.bis.versatz ? von.bis.versatz : bis.bis.versatz;
+    }
 
     spf_spanne_länge_berechnen(&erg);
 

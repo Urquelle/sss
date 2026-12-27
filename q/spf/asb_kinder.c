@@ -63,6 +63,26 @@ syn_platz_liste(
     }
 }
 
+// Ein Knoten einer Erweiterung mischt Ausdrücke, Anweisungen und Typen
+static void
+syn_eigener_kinder(BIS_speicher_t* sp, BIS_Feld(SYN_platz_t)* aus, SYN_eigener_t* eigener)
+{
+    g32 ab = bis_feld_anzahl(*aus);
+    syn_platz_liste(sp, aus, &eigener->kinder, SYN_KONTEXT_AUSDRUCK);
+    for (g32 i = ab; i < bis_feld_anzahl(*aus); ++i)
+    {
+        SYN_platz_t* p = bis_feld_zgr_element(*aus, i);
+        if (p->kind->kategorie == AST_KNOTEN_KATEGORIE_ANWEISUNG)
+        {
+            p->kontext = SYN_KONTEXT_ANWEISUNG_BLOCK;
+        }
+        else if (p->kind->kategorie == AST_KNOTEN_KATEGORIE_SPEZIFIZIERUNG)
+        {
+            p->kontext = SYN_KONTEXT_SPEZIFIZIERUNG;
+        }
+    }
+}
+
 BIS_Feld(SYN_platz_t)
 syn_kinder_sammeln(BIS_speicher_t* sp, SYN_knoten_t* k)
 {
@@ -208,6 +228,9 @@ syn_kinder_sammeln(BIS_speicher_t* sp, SYN_knoten_t* k)
                     break;
                 case AST_KNOTEN_AUSDRUCK_ODER_ERGO:
                     syn_platz_einzel(sp, &aus, &a->oder_ergo.ausdruck, SYN_KONTEXT_AUSDRUCK, false);
+                    break;
+                case AST_KNOTEN_AUSDRUCK_ERWEITERUNG:
+                    syn_eigener_kinder(sp, &aus, a->eigener);
                     break;
                 case AST_KNOTEN_AUSDRUCK_VERTRAG:
                     syn_platz_liste(sp, &aus, &a->vertrag.super_verträge, SYN_KONTEXT_SPEZIFIZIERUNG);
@@ -435,6 +458,9 @@ syn_kinder_sammeln(BIS_speicher_t* sp, SYN_knoten_t* k)
                 case AST_KNOTEN_ANWEISUNG_SCHIEBE_UMGEBUNG:
                     syn_platz_einzel(sp, &aus, &w->schiebe_umgebung.ausdruck, SYN_KONTEXT_AUSDRUCK, false);
                     syn_platz_einzel(sp, &aus, &w->schiebe_umgebung.rumpf, SYN_KONTEXT_ANWEISUNG_BLOCK, false);
+                    break;
+                case AST_KNOTEN_ANWEISUNG_ERWEITERUNG:
+                    syn_eigener_kinder(sp, &aus, w->eigener);
                     break;
                 case AST_KNOTEN_ANWEISUNG_MIT_RAHMEN:
                     syn_platz_einzel(sp, &aus, &w->mit_rahmen.name, SYN_KONTEXT_AUSDRUCK, true);

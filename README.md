@@ -1230,6 +1230,7 @@ Alle Kernfeatures lassen sich direkt mit dem Ersteller ausführen:
 | [`d/beispiel_ssa_optimierung.sss`](d/beispiel_ssa_optimierung.sss) | SSA-Block-Parameter, Mem2Reg, Constant Folding, DCE & Inlining | `e/sss --modus schnell --ir d/beispiel_ssa_optimierung.sss` |
 | [`d/beispiel_lsp_parallel.sss`](d/beispiel_lsp_parallel.sss) | Parallele Pipeline (`--threads 4`), Multi-Datei-`--check` & Language-Server (`--lsp`) | `e/sss --modus schnell --threads 4 d/beispiel_lsp_parallel.sss` |
 | [`d/beispiel_erweiterung.sss`](d/beispiel_erweiterung.sss) | `#erweiterung`: eigene Prüfungen aus geladenen Bibliotheken, eine in C, eine in SSS (Bauanleitung im Kopf der Datei) | `e/sss --erweiterungen e d/beispiel_erweiterung.sss` |
+| [`d/beispiel_eigene_syntax.sss`](d/beispiel_eigene_syntax.sss) | Eigene Syntax aus Erweiterungen: Block `#sql { … {grenze} … }`, Operator `hoch`, Anweisung `wiederhole` (Bauanleitung im Kopf der Datei) | `e/sss --erweiterungen e d/beispiel_eigene_syntax.sss` |
 | [`d/beispiel_lsp_inaktive_zweige.sss`](d/beispiel_lsp_inaktive_zweige.sss) | Language-Server: inaktive `#wenn`-Zweige ausgrauen (`DiagnosticTag.Unnecessary`) | `e/sss d/beispiel_lsp_inaktive_zweige.sss` |
 | [`d/beispiel_natives_backend.sss`](d/beispiel_natives_backend.sss) | Natives x86-64-AOT-Backend (Linear-Scan, Win64/SysV-ABI, COFF/ELF64, `*dyn`, SSE2, `#!`) | `e/sss --backend x64 --modus schnell -o e/nativ d/beispiel_natives_backend.sss` |
 
@@ -1237,14 +1238,22 @@ Alle Kernfeatures lassen sich direkt mit dem Ersteller ausführen:
 
 ## Erweiterungen des Erstellers
 
-Eine Erweiterung ist eine native Bibliothek (`.dll`/`.so`), die der Ersteller beim Übersetzen lädt. Sie liest den geprüften Syntaxbaum und meldet eigene Fehler und Warnungen. Eine Datei schaltet sie vor allem anderen ein:
+Eine Erweiterung ist eine native Bibliothek (`.dll`/`.so`), die der Ersteller beim Übersetzen lädt. Sie bringt eigene Syntax mit oder liest den geprüften Syntaxbaum und meldet eigene Fehler und Warnungen. Eine Datei schaltet sie vor allem anderen ein:
 
 ```sss
-#erweiterung "namen".
+#erweiterung "sql".
+
+Ältere || (grenze | G64) -> N64
+{
+    ergo #sql { select name from personen where alter > {grenze} }.
+}
 ```
 
 - **Gesucht wird nur in eingerichteten Ordnern:** `--erweiterungen <Ordner>`, dann der Ordner des Benutzers (`%LOCALAPPDATA%\sss\erweiterungen` bzw. `~/.local/share/sss/erweiterungen`), dann `erweiterungen/` neben dem Ersteller. Nie im Projekt: Wer ein fremdes Projekt öffnet, führt damit keinen nativen Code aus.
-- **Schreiben** lässt sie sich in jeder Sprache, die C-Funktionen exportiert. Schnittstelle: [`q/erw/sss_erweiterung.h`](q/erw/sss_erweiterung.h). Beispiele: [`d/erweiterungen/dezimalvergleich.c`](d/erweiterungen/dezimalvergleich.c) und [`d/erweiterungen/namen.sss`](d/erweiterungen/namen.sss).
+- **Eigene Syntax** sind Blöcke wie `#sql { … }`, Wörter, Zeichen, Operatoren und Anweisungen. Die Erweiterung macht daraus gewöhnliches SSS, das der Ersteller normal prüft; der Block oben wird zu `Abfrage("… alter > ?"; /Zahl(G64(grenze)))`. Sie läuft damit überall, auch in `#!` und nativ. In `{grenze}` gehen Sprungziel und Umbenennen wie sonst, und der Editor färbt den Block.
+- **Wollen zwei Erweiterungen dasselbe Wort lesen,** ist das ein Fehler.
+- **In der REPL** ist `#erweiterung "name".` jederzeit eine eigene Eingabe. Sie gilt für alle folgenden bis `:leeren`.
+- **Schreiben** lässt sie sich in jeder Sprache, die C-Funktionen exportiert. Schnittstelle: [`q/erw/sss_erweiterung.h`](q/erw/sss_erweiterung.h). Beispiele für eigene Syntax: [`sql.c`](d/erweiterungen/sql.c) und [`rechnen.c`](d/erweiterungen/rechnen.c), für eigene Prüfungen: [`dezimalvergleich.c`](d/erweiterungen/dezimalvergleich.c) und [`namen.sss`](d/erweiterungen/namen.sss).
 - **Fehlt sie oder passt ihre Version nicht,** gibt es genau eine Meldung. `--ohne-erweiterungen` schaltet das Laden ab.
 
 ---
@@ -1256,7 +1265,7 @@ Eine Erweiterung ist eine native Bibliothek (`.dll`/`.so`), die der Ersteller be
 | `q/bis/` (**BIS**) | Arena-Speicher (ASan-Poisoning, Generation-Guard), UTF-8-Text, Hash-Tabelle, String-Interning, `SegmentFeld`, minimaler UTF-8-JSON-Parser/-Schreiber (`json.c`), deterministischer Worker-Pool (`pool.c`), Betriebssystem-, Prozess- & Threading-Abstraktion (`bs_win32.c`, `bs_posix.c`) |
 | `q/dst/` (**DST**) | Dienste wie die Kommandozeilen-Auswertung (`kmd`) |
 | `q/spf/` (**SPF**) | Lexer (`lexer.c`), Pratt-Parser (`syntax.c`), Modulsystem (`modul.c`), Semantik & Generics (`semantik.c`, `semantik_generik.c`, `datentyp.c`), Comptime `#!` (`comptime.c`), aktives Ereignis-System (`ereignis.c`), Übersetzungsablauf (`bau.c`), Werkbänke (`werkbank.c`), parallele Multi-Datei-Pipeline (`parallel.c`), Language-Server-Bibliothek (`lsp.c`), Inspektor (`inspektor.c`), Erzeuger der Syntaxdateien für Neovim/Vim und JSON (`syntaxdatei.c`) & C-Header-Erzeuger (`c_dekl.c`), typisierte SSA-IR mit Block-Parametern, Verifier & parallelen Optimierungspässen (`ir.c`, `senker.c`, `opt.c`), Backend-Schnittstelle (`backend.h`), Register-Bytecode-VM (`vm.c`) mit Fäden (`vm_faden.c`), Prüfung auf Datenrennen (`vm_datenrennen.c`) und JIT für x86-64 (`vm_jit.c`), natives x86-64-AOT-Backend (`x64_kodierer.c`, `x64_vektor.c`, `x64_auswahl.c`, `x64_regalloc.c`, `x64_objekt.c`, `x64.c`) & REPL (`repl.c`) |
-| `q/erw/` | Öffentliche Schnittstelle für Erweiterungen des Erstellers (`sss_erweiterung.h`); geladen werden sie in `q/spf/erweiterung.c` |
+| `q/erw/` | Öffentliche Schnittstelle für Erweiterungen des Erstellers (`sss_erweiterung.h`); geladen werden sie in `q/spf/erweiterung.c`, eigene Syntax liegt in `q/spf/erweiterung_syntax.c` |
 | `q/rt/` (**Laufzeit**) | Kompakte C17-Laufzeitbibliothek (`sss_rt.c`) für nativ kompilierte x86-64-Programme und exportierte C-Bibliotheken |
 | `b/sss.c` | Ausführbarer Einstiegspunkt (Unity-Build, inkl. `--backend x64`, `-o`, `-c`, `--bib`, `--dekl`, `--lsp`, `--syntax vim|json` & `--threads <N>`) |
 | `t/qs.c` | Vollständige Qualitätssicherung (436 Tests inkl. Standardbibliothek, `std/diff` & `std/syntax`, `std/wieland` Ausbaustufen 1–10, Werkbank, x86-64-Backend & VM-Parität, Nebenläufigkeit, paralleler Pipeline, JSON, LSP, SSA-Optimierung, Hook-/Ereignis-System, Fuzz-Corpus-Replay & 500 Mutationen, Unity-Build) |

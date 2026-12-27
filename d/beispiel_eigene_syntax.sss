@@ -1,0 +1,52 @@
+## Beispielprogramm: eigene Syntax durch Erweiterungen (k/extensions.md)
+##
+## »sql« liest einen ganzen Block selbst, »rechnen« bringt einen Operator und eine Anweisung mit. Zuerst bauen
+## (Windows; unter Linux ».so« und -fPIC):
+##   clang -shared -fexec-charset=utf-8 -Iq/erw -o e/sql.dll d/erweiterungen/sql.c
+##   clang -shared -fexec-charset=utf-8 -Iq/erw -o e/rechnen.dll d/erweiterungen/rechnen.c
+##
+## Aufruf: e/sss --erweiterungen e d/beispiel_eigene_syntax.sss
+
+#erweiterung "sql".
+#erweiterung "rechnen".
+
+#import "std/ea.sss".
+
+Wert || variante { Zahl | G64. Wort | Text. }
+
+## Hier stünde die Anbindung an eine Datenbank. Text und Werte bleiben getrennt
+Abfrage || (text | Text; werte | ..Wert) -> N64
+{
+    AusgabeZeile(»{}«; text).
+    für w | werte
+    {
+        weiche w
+        {
+            /Zahl(z) => { AusgabeZeile(»  Zahl {}«; z). }
+            /Wort(t) => { AusgabeZeile(»  Wort {}«; t). }
+        }
+    }
+    ergo werte/länge.
+}
+
+Potenz || (basis | G64; exponent | G64) -> G64
+{
+    erg | G64 = 1.
+    für i | 0..exponent { erg *= basis. }
+    ergo erg.
+}
+
+Ausführen || () -> G32
+{
+    grenze | G32 = 30.
+    ort |= »Köln«.
+    werte |= #sql {
+        select name, alter from personen
+        where alter > {grenze + 1} and ort = {ort} and art <> 'intern'
+    }.
+    AusgabeZeile(»{}«; werte).
+
+    AusgabeZeile(»{}«; 2 * 3 hoch 2 + 1).
+    wiederhole 2 { AusgabeZeile(»noch einmal«). }
+    ergo 0.
+}

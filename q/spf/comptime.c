@@ -139,6 +139,9 @@ comptime_knoten_sammeln(BIS_speicher_t* speicher, SYN_knoten_t* knoten, SPF_comp
                     comptime_knoten_sammeln(speicher, a->schiebe_umgebung.ausdruck, liste);
                     comptime_knoten_sammeln(speicher, a->schiebe_umgebung.rumpf, liste);
                     break;
+                case AST_KNOTEN_ANWEISUNG_ERWEITERUNG:
+                    comptime_feld_sammeln(speicher, a->eigener->kinder, liste);
+                    break;
                 case AST_KNOTEN_ANWEISUNG_MIT_RAHMEN:
                     comptime_knoten_sammeln(speicher, a->mit_rahmen.spezifizierung, liste);
                     comptime_knoten_sammeln(speicher, a->mit_rahmen.ausdruck, liste);
@@ -209,6 +212,9 @@ comptime_knoten_sammeln(BIS_speicher_t* speicher, SYN_knoten_t* knoten, SPF_comp
                     break;
                 case AST_KNOTEN_AUSDRUCK_VARIADISCH:
                     comptime_feld_sammeln(speicher, e->variadisch.elemente, liste);
+                    break;
+                case AST_KNOTEN_AUSDRUCK_ERWEITERUNG:
+                    comptime_feld_sammeln(speicher, e->eigener->kinder, liste);
                     break;
                 case AST_KNOTEN_AUSDRUCK_ODER_ERGO:
                     comptime_knoten_sammeln(speicher, e->oder_ergo.ausdruck, liste);

@@ -57,6 +57,8 @@ until `:leeren`, and pointers and routine values stay valid:
   with its initial values.
 - **Imported modules** are analysed once, so only the input with the `#import` takes longer. This does not
   apply while an `#import` has arguments or stands inside `#wenn`: then every input analyses them again.
+- **Extensions:** `#erweiterung "name".` is an input of its own, possible at any time. It holds for all following
+  inputs until `:leeren`. Earlier inputs keep their meaning.
 - **Threads** end with the input that started them. Wait for a thread in the same input.
 - **Memory:** Global variables and texts share 64 MiB. The heap is not limited by this.
 
