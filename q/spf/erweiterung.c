@@ -5,6 +5,8 @@
 #include "spf/bedingt.h"
 #include "spf/diagnostik.h"
 #include "spf/ir.h"
+#include "spf/ir_streng.h"
+#include "spf/opt.h"
 #include "spf/lexer.h"
 #include "spf/quelle.h"
 #include "spf/schöpfer.h"
@@ -20,8 +22,18 @@
 
 static BIS_text_t sem_typ_kurzname(BIS_speicher_t* speicher, SEM_datentyp_t* dt);
 static void sem_überladung_argument_vorab(BIS_speicher_t* speicher, SEM_t* semantik, SYN_knoten_t* arg);
-static w32 erw_anmelden_lassen(SPF_erweiterungen_t* e, SPF_erweiterung_t* erweiterung, w32* eingriff_falsch,
-    w32* backend_falsch);
+
+// Was sie falsch angemeldet hat
+typedef enum ERW_anmeldung_e
+{
+    ERW_ANMELDUNG_GUT = 0,
+    ERW_ANMELDUNG_AUSLÖSER,
+    ERW_ANMELDUNG_EINGRIFF,
+    ERW_ANMELDUNG_BACKEND,
+    ERW_ANMELDUNG_DURCHLAUF,
+} ERW_anmeldung_e;
+
+static ERW_anmeldung_e erw_anmelden_lassen(SPF_erweiterungen_t* e, SPF_erweiterung_t* erweiterung);
 static BIS_text_t erw_doppelbelegung(const SPF_erweiterung_t* a, const SPF_erweiterung_t* b);
 
 static BIS_text_t
@@ -46,6 +58,7 @@ const SPF_erweiterung_rückruf_t spf_erweiterung_rückrufe[] = {
         { "*Erstellertabelle", "*Lauf", "N32", "N32", "Option[*Knoten]" } },
     { "erweiterung_datei", NULL, { "*Erstellertabelle", "*Lauf", "Option[*Knoten]" } },
     { "erweiterung_backend", NULL, { "*Erstellertabelle", "*Lauf" } },
+    { "erweiterung_durchlauf", NULL, { "*Erstellertabelle", "*Lauf", "N32" } },
     { NULL, NULL, { NULL } },
 };
 
@@ -193,6 +206,7 @@ erw_laden(SPF_erweiterungen_t* e, BIS_speicher_t* speicher, BIS_text_t name, con
     *(void**)&neu.Eingreifen = bis_bs_bibliothek_symbol(bibliothek, "erweiterung_eingreifen");
     *(void**)&neu.Datei = bis_bs_bibliothek_symbol(bibliothek, "erweiterung_datei");
     *(void**)&neu.Übersetzen = bis_bs_bibliothek_symbol(bibliothek, "erweiterung_backend");
+    *(void**)&neu.Durchlaufen = bis_bs_bibliothek_symbol(bibliothek, "erweiterung_durchlauf");
     if (Version == NULL || (neu.Datei == NULL && neu.Anmelden == NULL))
     {
         *meldung = spf_diagnostik_formatieren(speicher,
@@ -217,30 +231,34 @@ erw_laden(SPF_erweiterungen_t* e, BIS_speicher_t* speicher, BIS_text_t name, con
     bis_sf_init(&erg->operatoren);
     bis_sf_init(&erg->eingriffe);
     bis_sf_init(&erg->namen);
-    w32 eingriff_falsch = false;
-    w32 backend_falsch = false;
-    if (!erw_anmelden_lassen(e, erg, &eingriff_falsch, &backend_falsch))
+    ERW_anmeldung_e falsch = erw_anmelden_lassen(e, erg);
+    switch (falsch)
     {
-        if (backend_falsch)
-        {
+        case ERW_ANMELDUNG_GUT: break;
+        case ERW_ANMELDUNG_AUSLÖSER:
             *meldung = spf_diagnostik_formatieren(speicher,
-                "Die Erweiterung »%s« meldet ein Backend an, das nicht geht: Es braucht »erweiterung_backend«, eine Angabe, was "
-                "es liefert, und Nummern aus der Kopfdatei für das, was es kann.", name.daten);
-            bis_bs_bibliothek_schließen(bibliothek);
-            return NULL;
-        }
-        if (eingriff_falsch)
-        {
+                "Die Erweiterung »%s« meldet einen Auslöser an, der nicht geht: Er braucht eine Nummer über 0, einen Text von "
+                "1 bis %d Bytes ohne Leerzeichen am Anfang und »erweiterung_lexen« oder »erweiterung_lesen«; die Stärke eines "
+                "Operators liegt zwischen 1 und 89.", name.daten, SPF_ERWEITERUNG_NAME_MAX);
+            break;
+        case ERW_ANMELDUNG_EINGRIFF:
             *meldung = spf_diagnostik_formatieren(speicher,
                 "Die Erweiterung »%s« meldet einen Eingriff an, der nicht geht: Er braucht einen Zeitpunkt, eine Art von "
                 "Knoten, die Eingriffe erlaubt, oder einen Fehler, und »erweiterung_eingreifen«.", name.daten);
-            bis_bs_bibliothek_schließen(bibliothek);
-            return NULL;
-        }
-        *meldung = spf_diagnostik_formatieren(speicher,
-            "Die Erweiterung »%s« meldet einen Auslöser an, der nicht geht: Er braucht eine Nummer über 0, einen Text von "
-            "1 bis %d Bytes ohne Leerzeichen am Anfang und »erweiterung_lexen« oder »erweiterung_lesen«; die Stärke eines "
-            "Operators liegt zwischen 1 und 89.", name.daten, SPF_ERWEITERUNG_NAME_MAX);
+            break;
+        case ERW_ANMELDUNG_BACKEND:
+            *meldung = spf_diagnostik_formatieren(speicher,
+                "Die Erweiterung »%s« meldet ein Backend an, das nicht geht: Es braucht »erweiterung_backend«, eine Angabe, was "
+                "es liefert, und Nummern aus der Kopfdatei für das, was es kann.", name.daten);
+            break;
+        case ERW_ANMELDUNG_DURCHLAUF:
+            *meldung = spf_diagnostik_formatieren(speicher,
+                "Die Erweiterung »%s« meldet einen Durchlauf an, der nicht geht: Er braucht »erweiterung_durchlauf« und als "
+                "Zeitpunkt SSS_VOR_OPTIMIERUNG oder SSS_NACH_OPTIMIERUNG.", name.daten);
+            break;
+    }
+    if (falsch != ERW_ANMELDUNG_GUT)
+    {
         bis_bs_bibliothek_schließen(bibliothek);
         return NULL;
     }
@@ -385,6 +403,7 @@ typedef enum ERW_phase_e
     ERW_PHASE_ERSETZEN,
     ERW_PHASE_EINGREIFEN,
     ERW_PHASE_BACKEND,
+    ERW_PHASE_DURCHLAUF,
 } ERW_phase_e;
 
 // Ein Aufruf einer Erweiterung. Was die Phase nicht hat, ist NULL
@@ -404,6 +423,7 @@ struct SSS_lauf_t
     w32 fehlerhaft; // sie hat Unzulässiges verlangt
     w32 eingriff_falsch;
     w32 backend_falsch;
+    w32 durchlauf_falsch;
 
     SPF_lexer_t* lexer;
     BIS_feld_t* glieder;
@@ -420,7 +440,7 @@ struct SSS_lauf_t
     SEM_datentyp_t* ziel; // SSS_FEHLER_UMWANDLUNG
     n8 stempel[4];        // SYN_knoten_t.eingriffe für neue Knoten
 
-    struct ERW_bau_t* bau; // Backend
+    struct ERW_bau_t* bau; // Backend und Durchlauf
 };
 
 static SEM_datentyp_t* erw_typ_vorab(SSS_lauf_t* lauf, SSS_knoten_t* knoten);
@@ -682,6 +702,7 @@ erw_melden(SSS_lauf_t* lauf, uint32_t schwere, SSS_knoten_t* knoten, SSS_text_t 
 #include "spf/erweiterung_syntax.c"
 #include "spf/erweiterung_eingriff.c"
 #include "spf/erweiterung_backend.c"
+#include "spf/erweiterung_durchlauf.c"
 
 static const SSS_ersteller_t erw_ersteller = {
     .version = SSS_ERWEITERUNG_VERSION,
@@ -736,6 +757,17 @@ static const SSS_ersteller_t erw_ersteller = {
     .Ausgabepfad = erw_ausgabepfad,
     .Ausgeben = erw_ausgeben,
     .MeldenBefehl = erw_melden_befehl,
+    .Durchlauf = erw_durchlauf,
+    .NeuerWert = erw_neuer_wert,
+    .NeuerBlock = erw_neuer_block,
+    .NeuerBlockparameter = erw_neuer_blockparameter,
+    .TeileBlock = erw_teile_block,
+    .FügeBefehlEin = erw_füge_befehl_ein,
+    .ErsetzeBefehl = erw_ersetze_befehl,
+    .EntferneBefehl = erw_entferne_befehl,
+    .ErsetzeWert = erw_ersetze_wert,
+    .NeuerText = erw_neuer_text,
+    .NeuesGlobal = erw_neues_global,
 };
 
 // --- Ausführen -----------------------------------------------------------------------------------

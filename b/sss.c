@@ -32,6 +32,7 @@
 #include "spf/semantik.c"
 #include "spf/erweiterung.c"
 #include "spf/ir.c"
+#include "spf/ir_streng.c"
 #include "spf/opt.c"
 #include "spf/hlsl.c"
 #include "spf/senker.c"
@@ -82,6 +83,8 @@ sss_hilfe_ausgeben(void)
         "      --threads <N>     Anzahl Arbeiter-Fäden für parallele Pipeline (Standard: 1, 0 = automatisch)\n"
         "  -s, --start <Name>    Startroutine wählen (Standard: Ausführen)\n"
         "      --backend <Name>  Backend wählen: vm (Standard), x64 (nativer x86-64-AOT-Ersteller) oder eine Erweiterung\n"
+        "      --durchlauf <Name>\n"
+        "                        Die Zwischensprache (IR) von einer Erweiterung ändern lassen; mehrfach möglich, in dieser Reihenfolge\n"
         "  -o, --ausgabe <Pfad>  Ausgabedatei, außer bei vm erforderlich\n"
         "  -c, --nur-objekt      Bei --backend x64 nur relokierbare Objektdatei (.obj/.o) erzeugen\n"
         "      --bib             Bei --backend x64 eine gemeinsame C-Bibliothek (.dll + .lib / .so) erzeugen\n"
@@ -419,6 +422,8 @@ main(int argc, char* argv[])
     char** erweiterungsordner = NULL;
     g32 erweiterungsordner_anzahl =
         sss_schalter_entnehmen(&pspeicher, "--erweiterungen", &argc, argv, &eigene, &erweiterungsordner);
+    char** durchläufe = NULL;
+    g32 durchläufe_anzahl = sss_schalter_entnehmen(&pspeicher, "--durchlauf", &argc, argv, &eigene, &durchläufe);
     dst_kmd_einlesen(&kmd, eigene, argv);
 
     g32 fäden = 1;
@@ -739,6 +744,8 @@ main(int argc, char* argv[])
         SPF_bau_einstellungen_t einstellungen = {
             .start = start_name,
             .backend = backend,
+            .durchläufe = (const char* const*)durchläufe,
+            .durchläufe_anzahl = durchläufe_anzahl,
             .ziel_gesetzt = dst_kmd_gesetzt(&kmd, "ziel"), // oben geprüft und im Schöpfer festgehalten
             .ausgabe = ausgabe_pfad,
             .nur_objekt = dst_kmd_gesetzt(&kmd, "c") || dst_kmd_gesetzt(&kmd, "nur-objekt"),

@@ -3051,9 +3051,8 @@ opt_pass_verifizieren(
     return spf_ir_modul_prüfen(speicher, modul, diagnostik);
 }
 
-// Variablen, deren Platz weggefallen ist, haben für den Inspektor keinen Ort mehr
-static void
-opt_variablen_abgleichen(BIS_speicher_t* speicher, SPF_ir_modul_t* modul)
+void
+spf_opt_variablen_abgleichen(BIS_speicher_t* speicher, SPF_ir_modul_t* modul)
 {
     for (n64 ri = 0; ri < bis_sf_anzahl(&modul->routinen); ++ri)
     {
@@ -3223,6 +3222,6 @@ spf_opt_modul_ausführen(
         }
     }
 
-    opt_variablen_abgleichen(speicher, modul);
+    spf_opt_variablen_abgleichen(speicher, modul);
     return true;
 }

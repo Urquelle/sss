@@ -32,6 +32,7 @@ Einstellungen || schablone
 {
     start              | Text = »Ausführen«.
     backend            | Backend = /Vm.
+    durchläufe         | []Text.                ##* Erweiterungen, die die IR ändern, wie »--durchlauf« in dieser Reihenfolge
     ausgabe            | Text = »«.             ##* Zieldatei, außer bei /Vm nötig
     nur_objekt         | Bool = unwahr.
     bib                | Bool = unwahr.
@@ -761,6 +762,8 @@ impl Werkbank
         WerkbankText(kennung; 3; e/arbeitsverzeichnis).
         WerkbankZahl(kennung; 0; weiche e/backend { /Vm => 0. /X64 => 1. /Erweiterung(_) => 2. }).
         WerkbankText(kennung; 4; weiche e/backend { /Erweiterung(name) => name. sonst => »«. }).
+        WerkbankZahl(kennung; 12; 0). ## leert die Liste
+        für name | e/durchläufe { WerkbankText(kennung; 5; name). }
         WerkbankZahl(kennung; 1; weiche e/ziel { /Rechner => 0. /Windows => 1. /Linux => 2. /Web => 3. }).
         WerkbankZahl(kennung; 2; weiche e/modus { /Debug => 0. /Sicher => 1. /Schnell => 2. /Klein => 3. }).
         WerkbankZahl(kennung; 3; weiche e/opt

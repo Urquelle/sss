@@ -113,21 +113,23 @@ erw_operator(SSS_lauf_t* lauf, uint32_t nummer, uint32_t stärke)
     bis_sf_hinzufügen(lauf->speicher, &lauf->erweiterung->operatoren, neu);
 }
 
-// Unter `e->sperre`; unwahr, wenn sie Unbrauchbares anmeldet
-static w32
-erw_anmelden_lassen(SPF_erweiterungen_t* e, SPF_erweiterung_t* erweiterung, w32* eingriff_falsch, w32* backend_falsch)
+// Unter `e->sperre`
+static ERW_anmeldung_e
+erw_anmelden_lassen(SPF_erweiterungen_t* e, SPF_erweiterung_t* erweiterung)
 {
     if (erweiterung->Anmelden == NULL)
     {
-        return true;
+        return ERW_ANMELDUNG_GUT;
     }
     SSS_lauf_t lauf = { .phase = ERW_PHASE_ANMELDEN, .speicher = &e->speicher, .erweiterung = erweiterung };
     erweiterung->Anmelden(&erw_ersteller, &lauf);
-    *eingriff_falsch = lauf.eingriff_falsch ||
-        (bis_sf_anzahl(&erweiterung->eingriffe) > 0 && erweiterung->Eingreifen == NULL);
-    *backend_falsch = lauf.backend_falsch || (erweiterung->liefert != 0 && erweiterung->Übersetzen == NULL);
-    return !*eingriff_falsch && !*backend_falsch && !lauf.fehlerhaft && (bis_sf_anzahl(&erweiterung->auslöser) == 0 || erweiterung->Lexen != NULL ||
-        erweiterung->Lesen != NULL);
+    w32 kann_lesen = erweiterung->Lexen != NULL || erweiterung->Lesen != NULL;
+    return lauf.durchlauf_falsch || (erweiterung->durchlauf != 0 && erweiterung->Durchlaufen == NULL) ? ERW_ANMELDUNG_DURCHLAUF
+        : lauf.backend_falsch || (erweiterung->liefert != 0 && erweiterung->Übersetzen == NULL) ? ERW_ANMELDUNG_BACKEND
+        : lauf.eingriff_falsch || (bis_sf_anzahl(&erweiterung->eingriffe) > 0 && erweiterung->Eingreifen == NULL)
+            ? ERW_ANMELDUNG_EINGRIFF
+        : lauf.fehlerhaft || (bis_sf_anzahl(&erweiterung->auslöser) > 0 && !kann_lesen) ? ERW_ANMELDUNG_AUSLÖSER
+        : ERW_ANMELDUNG_GUT;
 }
 
 // Belegen beide denselben Auslöser? Sein Text, sonst leer

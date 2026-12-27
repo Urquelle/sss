@@ -79,6 +79,7 @@ typedef struct SPF_erweiterung_t
         SSS_knoten_t* knoten);
     void (*Datei)(const SSS_ersteller_t* ersteller, SSS_lauf_t* lauf, SSS_knoten_t* datei);
     void (*Übersetzen)(const SSS_ersteller_t* ersteller, SSS_lauf_t* lauf); // »erweiterung_backend«
+    void (*Durchlaufen)(const SSS_ersteller_t* ersteller, SSS_lauf_t* lauf, uint32_t zeitpunkt); // »erweiterung_durchlauf«
     BIS_SegmentFeld(SPF_auslöser_t) auslöser;
     BIS_SegmentFeld(SPF_eigener_operator_t) operatoren;
     BIS_SegmentFeld(SPF_eingriff_t) eingriffe;
@@ -86,6 +87,7 @@ typedef struct SPF_erweiterung_t
     n32 liefert; // SSS_liefert_e; 0: kein Backend
     n32 kann;    // Bit k: SSS_kann_e k
     n8 befehle[SPF_ERWEITERUNG_BEFEHLE]; // je SSS_befehl_art_e
+    n32 durchlauf; // Bit k: läuft zum Zeitpunkt SSS_durchlauf_e k; 0: kein Durchlauf
 } SPF_erweiterung_t;
 
 // Was der Prozess geladen hat und woher. Alle Schöpfer eines Prozesses teilen es sich, auch über Fäden hinweg.
@@ -187,10 +189,11 @@ SPF_datei_erweiterung_t* spf_erweiterung_der_datei(
 // Feste Nummer aus erw/sss_erweiterung.h zu einer inneren Knotenart
 g32 spf_erweiterung_knotenart(g32 art);
 
-// Backends (spf/erweiterung_backend.c)
+// Backends (spf/erweiterung_backend.c) und Durchläufe (spf/erweiterung_durchlauf.c)
 typedef struct SPF_backend_auftrag_t
 {
-    struct SPF_ir_modul_t* modul; // optimiert, `haupt_routine_id` ist die Startroutine
+    struct SPF_ir_modul_t* modul; // für ein Backend optimiert
+    g32 start;                    // Nummer der Startroutine, sonst -1
     BIS_text_t ausgabe;           // leer: nur prüfen
     n32 ziel;                     // SSS_ziel_e
     w32 bib;
@@ -202,5 +205,12 @@ SPF_erweiterung_t* spf_erweiterung_backend_laden(struct SPF_schöpfer_t* schöpf
 // `unwahr`: Der Grund steht in der Diagnostik
 w32 spf_erweiterung_übersetzen(struct SPF_schöpfer_t* schöpfer, SPF_erweiterung_t* erweiterung,
     const SPF_backend_auftrag_t* auftrag, BIS_text_t* ergebnis);
+
+// NULL mit `meldung`, wenn es keinen mit diesem Namen gibt
+SPF_erweiterung_t* spf_erweiterung_durchlauf_laden(struct SPF_schöpfer_t* schöpfer, BIS_text_t name, BIS_text_t* meldung);
+// Tut nichts, wenn sie sich für `zeitpunkt` (SSS_durchlauf_e) nicht angemeldet hat. Danach ist das Modul geprüft.
+// `unwahr`: Der Grund steht in der Diagnostik
+w32 spf_erweiterung_durchlaufen(struct SPF_schöpfer_t* schöpfer, SPF_erweiterung_t* erweiterung,
+    const SPF_backend_auftrag_t* auftrag, n32 zeitpunkt);
 
 #endif

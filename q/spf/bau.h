@@ -22,6 +22,8 @@ struct SPF_bau_einstellungen_t
     w32 inspektion;         // Optimierung aus: jede Variable behält ihren Platz; geht vor »opt«
     const char* start;   // NULL: Ausführen
     const char* backend; // NULL: vm. Sonst x64 oder der Name einer Erweiterung
+    const char* const* durchläufe; // Erweiterungen, die die IR ändern, in dieser Reihenfolge
+    g32 durchläufe_anzahl;
     w32 ziel_gesetzt;    // »--ziel«: das Ziel folgt dem Schöpfer statt dem Rechner
     const char* ausgabe; // NULL oder leer: keine
     w32 nur_objekt;

@@ -1,4 +1,4 @@
-// Backends aus Erweiterungen (k/extensions.md 4). Wird von erweiterung.c eingebunden.
+// Backends aus Erweiterungen und wie sie die IR lesen (k/extensions.md 4). Wird von erweiterung.c eingebunden.
 //
 // Die Erweiterung liest die IR über Nummern. Jede Auskunft prüft sie, denn eine falsche Nummer soll höchstens eine leere
 // Antwort liefern. Was das Programm nie erreicht, sieht sie nicht: Dafür muss sie auch nichts können.
@@ -7,14 +7,16 @@ typedef struct ERW_bau_t
 {
     const SPF_backend_auftrag_t* auftrag;
     SPF_ir_modul_t* modul;
-    const n8* erreichbar; // je Routine
+    const n8* erreichbar; // je Routine; NULL: alle
     char* ausgabe;
     g64 größe;
     g64 platz;
     w32 voll; // kein Speicher mehr
+    w32 geändert;   // Durchlauf
+    w32 abgelehnt;  // eine Änderung ging nicht und ist gemeldet
 } ERW_bau_t;
 
-// SSS_typ_e; 0: gibt es nach dem Teilen der Bündel nicht mehr
+// SSS_typ_e
 static uint32_t
 erw_ir_typ(SPF_ir_typ_e typ)
 {
@@ -25,15 +27,14 @@ erw_ir_typ(SPF_ir_typ_e typ)
         TYP(EINHEIT) TYP(BOOL) TYP(G8) TYP(G16) TYP(G32) TYP(G64) TYP(N8) TYP(N16) TYP(N32) TYP(N64) TYP(D32) TYP(D64)
         TYP(ZEIGER) TYP(TEXT) TYP(G128) TYP(N128) TYP(G8X16) TYP(G16X8) TYP(G32X4) TYP(G64X2) TYP(N8X16) TYP(N16X8)
         TYP(N32X4) TYP(N64X2) TYP(D32X4) TYP(D64X2)
-        case SPF_IR_TYP_G8X32: case SPF_IR_TYP_G16X16: case SPF_IR_TYP_G32X8: case SPF_IR_TYP_G64X4:
-        case SPF_IR_TYP_N8X32: case SPF_IR_TYP_N16X16: case SPF_IR_TYP_N32X8: case SPF_IR_TYP_N64X4:
-        case SPF_IR_TYP_D32X8: case SPF_IR_TYP_D64X4: return 0;
+        // Ein Backend sieht nur geteilte Bündel
+        TYP(G8X32) TYP(G16X16) TYP(G32X8) TYP(G64X4) TYP(N8X32) TYP(N16X16) TYP(N32X8) TYP(N64X4) TYP(D32X8) TYP(D64X4)
     }
 #undef TYP
     return 0;
 }
 
-// SSS_befehl_art_e; 0: Den bekommt kein Backend zu sehen
+// SSS_befehl_art_e
 static uint32_t
 erw_ir_befehl(SPF_ir_op_e op)
 {
@@ -55,8 +56,8 @@ erw_ir_befehl(SPF_ir_op_e op)
         BEFEHL(PROZESSOR_KANN) BEFEHL(SPRUNG) BEFEHL(VERZWEIGUNG) BEFEHL(RÜCKGABE) BEFEHL(PANIK) BEFEHL(KONST_BÜNDEL)
         BEFEHL(BÜNDEL_ALLE) BEFEHL(BÜNDEL_BAHN_LESEN) BEFEHL(BÜNDEL_BAHN_SETZEN) BEFEHL(BÜNDEL_WÄHLEN)
         BEFEHL(BÜNDEL_BITS) BEFEHL(BÜNDEL_ORDNEN) BEFEHL(BÜNDEL_RECHNEN) BEFEHL(BÜNDEL_FÜGEN) BEFEHL(BÜNDEL_HÄLFTE)
+        BEFEHL(WERKBANK) // von einem Backend weist ihn spf/bau.c vorher ab, wenn er erreichbar ist
         case SPF_IR_OP_UNGÜLTIG: return 0;
-        case SPF_IR_OP_WERKBANK: return 0; // erreichbare weist spf/bau.c vorher ab
     }
 #undef BEFEHL
     return 0;
@@ -136,7 +137,8 @@ static SPF_ir_routine_t*
 erw_ir_routine(const SSS_lauf_t* lauf, int64_t nummer)
 {
     ERW_bau_t* bau = lauf->bau;
-    return bau != NULL && nummer >= 0 && (n64)nummer < bis_sf_anzahl(&bau->modul->routinen) && bau->erreichbar[nummer]
+    return bau != NULL && nummer >= 0 && (n64)nummer < bis_sf_anzahl(&bau->modul->routinen) &&
+            (bau->erreichbar == NULL || bau->erreichbar[nummer])
         ? bis_sf_element(&bau->modul->routinen, (n64)nummer) : NULL;
 }
 
@@ -175,7 +177,7 @@ erw_programm(SSS_lauf_t* lauf, SSS_programm_t* erg)
         .vtables = (int64_t)bis_sf_anzahl(&m->vtables),
         .texte = (int64_t)bis_sf_anzahl(&m->texte),
         .bibliotheken = (int64_t)bis_sf_anzahl(&m->bibliotheken),
-        .start = erw_ir_routine(lauf, m->haupt_routine_id) != NULL ? m->haupt_routine_id : -1,
+        .start = erw_ir_routine(lauf, auftrag->start) != NULL ? auftrag->start : -1,
         .vorbereitung = erw_ir_routine(lauf, m->init_routine_id) != NULL ? m->init_routine_id : -1,
         .umgebung_bytes = m->umgebung_größe > 0 ? m->umgebung_größe : 64,
         .ziel = auftrag->ziel,
@@ -275,7 +277,7 @@ erw_befehl(SSS_lauf_t* lauf, int64_t routine, int64_t block, int64_t index, SSS_
     }
     w32 springt = a->op == SPF_IR_OP_SPRUNG || a->op == SPF_IR_OP_VERZWEIGUNG;
     w32 verzweigt = a->op == SPF_IR_OP_VERZWEIGUNG;
-    // Hier steht ein innerer Typ in der Zahl; ein breites Bündel kommt darin nicht mehr vor
+    // Hier steht ein innerer Typ in der Zahl
     w32 zahl_ist_typ = a->op == SPF_IR_OP_WANDELN;
     *erg = (SSS_befehl_t){
         .art = erw_ir_befehl(a->op),
@@ -422,7 +424,7 @@ erw_ausgeben(SSS_lauf_t* lauf, SSS_text_t bytes)
 {
     ERW_bau_t* bau = lauf->bau;
     int64_t größe = bytes.größe;
-    if (bau == NULL || bytes.daten == NULL || größe <= 0 || bau->voll)
+    if (lauf->phase != ERW_PHASE_BACKEND || bytes.daten == NULL || größe <= 0 || bau->voll)
     {
         return;
     }
@@ -604,7 +606,7 @@ spf_erweiterung_übersetzen(
     ERW_bau_t bau = {
         .auftrag = auftrag,
         .modul = modul,
-        .erreichbar = spf_ir_laufzeit_routinen(sp, modul, modul->haupt_routine_id),
+        .erreichbar = spf_ir_laufzeit_routinen(sp, modul, auftrag->start),
     };
     SSS_lauf_t lauf = {
         .phase = ERW_PHASE_BACKEND,

@@ -1,0 +1,31 @@
+## Beispielprogramm: Erweiterungen ändern die Zwischensprache des fertigen Programms (k/extensions.md)
+##
+## Zuerst bauen (unter Linux ».so«, bei clang zusätzlich »-fPIC«):
+##   e/sss --backend x64 --bib -o e/spur.dll d/erweiterungen/spur.sss
+##   clang -shared -fexec-charset=utf-8 -Iq/erw -o e/teilen.dll d/erweiterungen/teilen.c
+##
+## Aufruf: e/sss --erweiterungen e --durchlauf spur --durchlauf teilen d/beispiel_durchlauf.sss
+##
+## Ohne die Durchläufe rechnet das Programm dasselbe, nur ohne die Spur »-> …«. Was `teilen` ändert, zeigt `--ir`: Aus
+## `div` und `mod` werden `shr` und `and`.
+
+#import "std/ea.sss".
+
+Seite || (adresse | N64) -> N64 { ergo adresse : 4096. }
+Rest  || (adresse | N64) -> N64 { ergo adresse % 4096. }
+
+## Läuft im Ersteller und bleibt darum ohne Spur
+ERSTE || #! Seite(8192).
+
+Ausführen || () -> G32
+{
+    summe | N64 = 0.
+    für i | N64(1)..4
+    {
+        adresse |= i * 5000.
+        AusgabeZeile(»{} liegt auf Seite {} bei {}«; adresse; Seite(adresse); Rest(adresse)).
+        summe += Seite(adresse).
+    }
+    AusgabeZeile(»Summe {}, erste {}«; summe; ERSTE).
+    ergo 0.
+}

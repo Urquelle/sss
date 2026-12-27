@@ -1,6 +1,6 @@
 # Concept: Extensions (`Erweiterung`)
 
-**Status:** Designed (grilled 2026-12-27); stages 1 to 3 and 5 implemented (`q/erw/sss_erweiterung.h`, `q/spf/erweiterung.c`, `q/spf/erweiterung_syntax.c`, `q/spf/erweiterung_eingriff.c`, `q/spf/erweiterung_backend.c`), stages 4, 6 and 7 open  
+**Status:** Designed (grilled 2026-12-27); stages 1 to 3, 5 and 6 implemented (`q/erw/sss_erweiterung.h`, `q/spf/erweiterung.c`, `q/spf/erweiterung_syntax.c`, `q/spf/erweiterung_eingriff.c`, `q/spf/erweiterung_backend.c`, `q/spf/erweiterung_durchlauf.c`), stages 4 and 7 open  
 **Related Issues:** `sss-4kq` (epic), `sss-ew0.4` (IR access from a workbench, shares the C functions of stage 6), `sss-zq4` (Ersteller as a library, shares the header)
 
 ---
@@ -25,7 +25,7 @@ Extensions need not be written in C: `--bib` builds a C library from the `#expor
 - One public header, `sss_erweiterung.h`. It contains only opaque handles for nodes, numbers for everything in the IR (routine, block, instruction, value) and a table of functions which the Ersteller passes on every call. Internal headers (`asb.h`, `semantik.h`, `ir.h`) are never part of it.
 - The table carries a version and only grows at its end.
 - Node kinds, IR operations and IR types have their own fixed numbers in the header. The internal enumerations grow in the middle: a test in `qs` compares the node kinds, and for the IR a `switch` without `default` makes the C compiler complain about a missing entry.
-- An extension exports one C function per role instead of filling in function pointers, because SSS cannot store a routine in a C function pointer (`k/ffi.md` 5.7). Stage 1: `erweiterung_version`, checked first, and `erweiterung_datei`, which runs once for each file that names the extension. Stage 2 (version 2): `erweiterung_anmelden` (names triggers and operators), `erweiterung_lexen`, `erweiterung_lesen` (parser) and `erweiterung_ersetzen` (semantics). Stage 3 (version 3): `erweiterung_eingreifen` (existing nodes). Stage 5 (version 4): `erweiterung_backend`. Each is optional.
+- An extension exports one C function per role instead of filling in function pointers, because SSS cannot store a routine in a C function pointer (`k/ffi.md` 5.7). Stage 1: `erweiterung_version`, checked first, and `erweiterung_datei`, which runs once for each file that names the extension. Stage 2 (version 2): `erweiterung_anmelden` (names triggers and operators), `erweiterung_lexen`, `erweiterung_lesen` (parser) and `erweiterung_ersetzen` (semantics). Stage 3 (version 3): `erweiterung_eingreifen` (existing nodes). Stage 5 (version 4): `erweiterung_backend`. Stage 6 (version 5): `erweiterung_durchlauf`. Each is optional.
 - Callbacks never run in two threads at once: one lock per process covers all extensions, because one can call the Ersteller and thereby another extension.
 - `std/erweiterung.sss` is the same interface for extensions written in SSS. A test in `qs` generates its table and numbers from the header and compares them. No callback takes a `schablone` by value, because `#export` cannot (`sss-4kq.9`).
 - For `#export` in SSS the Ersteller knows the names and signatures of all callbacks: an unknown `erweiterung_…` next to a known one is a warning, a wrong signature an error. Loading cannot check either.
@@ -123,8 +123,13 @@ What SSS cannot express is out of reach for syntax, for example coroutines with 
 
 ## 5. IR passes
 
-- A pass gets the routines through handles and may insert, replace and remove instructions and create blocks. It states whether it runs before or after the optimisation.
+- A pass gets the routines through handles and may insert, replace and remove instructions and create blocks. It states whether it runs before or after the optimisation, or both. Several passes run in the order of the command line, also at `--opt 0` and with `--check`.
 - The IR verifier runs after it, as after every built-in pass. If it finds something, the build ends with a diagnostic that names the extension. The verifier recognises malformed IR, not wrong calculations.
+- The verifier for built-in passes trusts them in many places. After a pass from outside a strict one runs first (`q/spf/ir_streng.c`): required operands, types, number ranges, and that every value exists on each path to its use. It accepts whatever the Ersteller itself produces; a test writes every instruction back unchanged and compares the object files.
+- A change that cannot be represented (unknown number, type or instruction) is refused at once and also ends the build. Block 0 cannot have parameters or be a jump target.
+- What the numbers do not show stays with the Ersteller: a replaced instruction of the same kind keeps its hidden marks, an inserted one takes the source place of its neighbour.
+- `WERKBANK` instructions are visible because `#!` routines are part of the module; a pass can keep or remove them but not create any.
+- Not in REPL, inspector and language server: they show the program as it was written.
 - There are no own IR operations: neither VM nor inspector nor x64 would understand them.
 - Passes do not affect `#!`.
 
@@ -147,7 +152,7 @@ What SSS cannot express is out of reach for syntax, for example coroutines with 
 | 3 | Existing semantics: before, after, instead of an error | 1 |
 | 4 | Frontends | 2 |
 | 5 | Backends (done) | 1 |
-| 6 | IR passes (shared C functions with `sss-ew0.4`) | 5 |
+| 6 | IR passes (done; `sss-ew0.4` can share the C functions) | 5 |
 | 7 | Editor services: hover, go to definition, completion | 2 |
 
 Every stage has an example extension that `qs` builds and loads. At least one is written in SSS and built with `--bib`.

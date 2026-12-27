@@ -20,7 +20,7 @@ extern "C" {
 
 // Fassung der Schnittstelle. Jede Ergänzung erhöht sie; sie steht immer am Ende, darum lädt ein Ersteller auch
 // Erweiterungen für frühere Fassungen. Eine für eine spätere lehnt er ab.
-#define SSS_ERWEITERUNG_VERSION 4
+#define SSS_ERWEITERUNG_VERSION 5
 
 #if defined(_WIN32)
 #define SSS_ERWEITERUNG_EXPORT __declspec(dllexport)
@@ -230,6 +230,20 @@ typedef enum SSS_kann_e
     SSS_KANN_BÜNDEL = 6, // die Typen ab SSS_TYP_G8X16
 } SSS_kann_e;
 
+// --- Durchläufe ---
+//
+// Ein Durchlauf ändert die IR: `--durchlauf name` ruft erweiterung_durchlauf. Er liest sie mit denselben Funktionen wie ein
+// Backend und sieht dabei alle Routinen, auch die, die das Programm nie erreicht. Auf `#!` wirkt er nicht. Danach prüft der
+// Ersteller die IR. Findet er etwas, endet der Bau mit einem Fehler, der die Erweiterung nennt. Ob sie noch richtig rechnet,
+// prüft niemand
+
+// Wann ein Durchlauf läuft
+typedef enum SSS_durchlauf_e
+{
+    SSS_VOR_OPTIMIERUNG = 1,  // jeder Aufruf aus dem Quelltext steht noch da, Variablen liegen in ALLOKA
+    SSS_NACH_OPTIMIERUNG = 2, // so geht die IR an das Backend
+} SSS_durchlauf_e;
+
 // Wofür die IR gemacht ist. Zeiger haben immer 64 Bit
 typedef enum SSS_ziel_e
 {
@@ -284,6 +298,16 @@ typedef enum SSS_typ_e
     SSS_TYP_N64X2 = 27,
     SSS_TYP_D32X4 = 28,
     SSS_TYP_D64X2 = 29,
+    SSS_TYP_G8X32 = 30, // Bündel zu 32 Bytes, nur in erweiterung_durchlauf
+    SSS_TYP_G16X16 = 31,
+    SSS_TYP_G32X8 = 32,
+    SSS_TYP_G64X4 = 33,
+    SSS_TYP_N8X32 = 34,
+    SSS_TYP_N16X16 = 35,
+    SSS_TYP_N32X8 = 36,
+    SSS_TYP_N64X4 = 37,
+    SSS_TYP_D32X8 = 38,
+    SSS_TYP_D64X4 = 39,
 } SSS_typ_e;
 
 // Funktionen von SSS_BEFEHL_MATHE
@@ -425,6 +449,7 @@ typedef enum SSS_befehl_art_e
     SSS_BEFEHL_LECK_MELDEN = 122, // offene Blöcke links, doppelte Freigaben rechts
     SSS_BEFEHL_PROGRAMM_ARGUMENTE = 123, // ziel = 0: Das Programm fragt das Betriebssystem selbst
     SSS_BEFEHL_PROZESSOR_KANN = 124, // ziel = Stufe `zahl` vorhanden? 0 immer, 1 ist AVX2
+    SSS_BEFEHL_WERKBANK = 125, // ruft den Ersteller (`#!` und VM); nur in erweiterung_durchlauf, dort nicht anzulegen
     // Enden: genau einer als letzter Befehl eines Blocks
     SSS_BEFEHL_SPRUNG = 200, // nach `dann_block`; die Argumente werden dessen Parameter, alle zugleich
     SSS_BEFEHL_VERZWEIGUNG = 201, // links wahr: `dann_block` mit `argumente`, sonst `sonst_block` mit `sonst_argumente`
@@ -441,8 +466,8 @@ typedef enum SSS_befehl_art_e
     SSS_BEFEHL_BÜNDEL_BITS = 305,
     SSS_BEFEHL_BÜNDEL_ORDNEN = 306, // je Byte die Quellstelle in `zahl` und `hoch`, über 15 wird 0
     SSS_BEFEHL_BÜNDEL_RECHNEN = 307, // SSS_bündel_e in `zahl`
-    SSS_BEFEHL_BÜNDEL_FÜGEN = 308, // kommt in geteilten Bündeln nicht vor
-    SSS_BEFEHL_BÜNDEL_HÄLFTE = 309, // ebenso
+    SSS_BEFEHL_BÜNDEL_FÜGEN = 308, // links und rechts sind die Hälften von 32 Bytes; nur in erweiterung_durchlauf
+    SSS_BEFEHL_BÜNDEL_HÄLFTE = 309, // die untere (`zahl` 0) oder obere (1) davon; ebenso
 } SSS_befehl_art_e;
 
 typedef struct SSS_programm_t
@@ -483,6 +508,22 @@ typedef struct SSS_befehl_t
     int64_t panik_routine;  // -1: keine
 } SSS_befehl_t;
 
+// Ein Befehl ohne Werte, Blöcke und Argumente, zum Ausfüllen: 0 wäre überall eine gültige Nummer
+static inline SSS_befehl_t
+sss_befehl(uint32_t art, uint32_t typ)
+{
+    SSS_befehl_t b;
+    b.art = art;
+    b.typ = typ;
+    b.ziel = b.links = b.rechts = -1;
+    b.zahl = b.hoch = 0;
+    b.dezimal = 0;
+    b.dann_block = b.sonst_block = -1;
+    b.argumente = b.sonst_argumente = 0;
+    b.panik_routine = -1;
+    return b;
+}
+
 typedef struct SSS_global_t
 {
     SSS_text_t name;
@@ -516,7 +557,7 @@ typedef struct SSS_ersteller_t
     // liefert 0 oder NULL. `Melden` geht in allen außer erweiterung_anmelden; mit NULL trifft es die laufende Stelle ---
 
     // Null Bytes, die für diese Datei bleiben: beim ersten Aufruf angelegt und genullt, danach dieselben. Der Lexer
-    // beginnt mit neuen. (alle außer erweiterung_anmelden und erweiterung_backend)
+    // beginnt mit neuen. (alle außer erweiterung_anmelden, erweiterung_backend und erweiterung_durchlauf)
     void* (*Speicher)(SSS_lauf_t* lauf, int64_t größe);
 
     // Auslöser: Dort fragt der Lexer erweiterung_lexen, bevor er selbst liest. `nummer` ist nicht 0. Von mehreren gilt der
@@ -582,9 +623,10 @@ typedef struct SSS_ersteller_t
     void (*Kann)(SSS_lauf_t* lauf, uint32_t fähigkeit);
     // SSS_befehl_art_e, je Befehl ein Aufruf. (erweiterung_anmelden)
     void (*KannBefehl)(SSS_lauf_t* lauf, uint32_t art);
-    // Alles Folgende nur in erweiterung_backend. Eine Nummer außerhalb liefert 0, bei Nummern als Ergebnis -1
+    // Alles Folgende nur in erweiterung_backend und erweiterung_durchlauf. Eine Nummer außerhalb liefert 0, bei Nummern
+    // als Ergebnis -1
     void (*Programm)(SSS_lauf_t* lauf, SSS_programm_t* erg);
-    // 0 auch für Routinen, die das Programm nie erreicht; auf sie zeigt höchstens eine Vtable
+    // In erweiterung_backend 0 auch für Routinen, die das Programm nie erreicht; auf sie zeigt höchstens eine Vtable
     uint32_t (*Routine)(SSS_lauf_t* lauf, int64_t routine, SSS_routine_t* erg);
     uint32_t (*ParameterTyp)(SSS_lauf_t* lauf, int64_t routine, int64_t index);
     // SSS_parameter_merkmal_e
@@ -609,12 +651,47 @@ typedef struct SSS_ersteller_t
     SSS_text_t (*Festtext)(SSS_lauf_t* lauf, int64_t index);
     // Bibliothek, die ein `fremd`-Block nennt; bei SSS_LIEFERT_OBJEKT bindet der Ersteller sie
     SSS_text_t (*Bibliothek)(SSS_lauf_t* lauf, int64_t index);
-    // Was hinter `-o` steht; leer bei `--check`: Dann genügt es, alles bis auf das Ergebnis zu prüfen
+    // Was hinter `-o` steht; leer bei `--check`: Dann genügt es, alles bis auf das Ergebnis zu prüfen.
+    // (erweiterung_backend)
     SSS_text_t (*Ausgabepfad)(SSS_lauf_t* lauf);
-    // Hängt Bytes an das Ergebnis an. Der Ersteller schreibt es, wenn die Erweiterung keinen Fehler meldet
+    // Hängt Bytes an das Ergebnis an. Der Ersteller schreibt es, wenn die Erweiterung keinen Fehler meldet.
+    // (erweiterung_backend)
     void (*Ausgeben)(SSS_lauf_t* lauf, SSS_text_t bytes);
     // Wie `Melden`, an der Stelle des Befehls
     void (*MeldenBefehl)(SSS_lauf_t* lauf, uint32_t schwere, int64_t routine, int64_t block, int64_t index, SSS_text_t text);
+
+    // --- Ab Version 5 ---
+
+    // Meldet einen Durchlauf an: SSS_durchlauf_e, je Zeitpunkt ein Aufruf. (erweiterung_anmelden)
+    void (*Durchlauf)(SSS_lauf_t* lauf, uint32_t zeitpunkt);
+    // Alles Folgende nur in erweiterung_durchlauf. Eine Änderung, die nicht geht, liefert 0 oder -1, und der Bau endet mit
+    // einem Fehler.
+    //
+    // - Hinter einem AUFRUF stehen seine ERGEBNIS und das KOPIEREN eines gelieferten Verbunds. Erst dahinter ist Platz für
+    //   einen anderen AUFRUF oder eine ALLOKA
+    // - `index` zählt die Befehle im Block; nach dem Einfügen und Entfernen gelten die neuen Stellen
+
+    // Ein neuer Wert für `ziel` eines Befehls
+    int64_t (*NeuerWert)(SSS_lauf_t* lauf, int64_t routine, uint32_t typ);
+    // Ein leerer Block; er braucht noch ein Ende
+    int64_t (*NeuerBlock)(SSS_lauf_t* lauf, int64_t routine);
+    // Der Wert des neuen Parameters. Jeder Sprung zu diesem Block braucht dann ein Argument mehr; Block 0 kann keine haben
+    int64_t (*NeuerBlockparameter)(SSS_lauf_t* lauf, int64_t routine, int64_t block, uint32_t typ);
+    // Verschiebt die Befehle ab `index` in einen neuen Block und springt am Ende des alten dorthin. Liefert den neuen
+    int64_t (*TeileBlock)(SSS_lauf_t* lauf, int64_t routine, int64_t block, int64_t index);
+    // Fügt vor `index` ein; `Befehlszahl` ist hinter dem letzten. Der Befehl gilt als an der Stelle geschrieben, an der er
+    // jetzt steht. `werte` sind die Argumente, erst `argumente` viele, dann `sonst_argumente`; ohne sie NULL
+    uint32_t (*FügeBefehlEin)(SSS_lauf_t* lauf, int64_t routine, int64_t block, int64_t index, const SSS_befehl_t* b, const int64_t* werte);
+    // Ebenso anstelle des Befehls `index`. Mit NULL bleiben dessen Argumente, wenn die Anzahlen gleich sind
+    uint32_t (*ErsetzeBefehl)(SSS_lauf_t* lauf, int64_t routine, int64_t block, int64_t index, const SSS_befehl_t* b, const int64_t* werte);
+    uint32_t (*EntferneBefehl)(SSS_lauf_t* lauf, int64_t routine, int64_t block, int64_t index);
+    // Wer `alt` liest, liest jetzt `neu`; nur der Befehl nicht, der `neu` erzeugt. Liefert, wie oft
+    int64_t (*ErsetzeWert)(SSS_lauf_t* lauf, int64_t routine, int64_t alt, int64_t neu);
+    // Nummer eines festen Texts für KONST_TEXT und PANIK; gleiche Texte haben dieselbe
+    int64_t (*NeuerText)(SSS_lauf_t* lauf, SSS_text_t text);
+    // Genullter Speicher für das ganze Programm, für GLOBAL_ADRESSE. Unter demselben Namen liefert dieselbe Erweiterung
+    // dieselbe Nummer. `ausrichtung` ist 1, 2, 4, 8 oder 16
+    int64_t (*NeuesGlobal)(SSS_lauf_t* lauf, SSS_text_t name, int64_t bytes, int64_t ausrichtung);
 } SSS_ersteller_t;
 
 // --- Was eine Erweiterung exportiert: je Aufgabe eine Funktion ---
@@ -628,7 +705,7 @@ SSS_ERWEITERUNG_EXPORT uint32_t erweiterung_version(void);
 
 // Die folgenden Funktionen sind einzeln freiwillig, eine davon muss da sein. Sie laufen nie in zwei Fäden zugleich
 
-// Läuft einmal nach dem Laden und nennt Auslöser, Operatoren, Eingriffe und das Backend
+// Läuft einmal nach dem Laden und nennt Auslöser, Operatoren, Eingriffe, das Backend und den Durchlauf
 SSS_ERWEITERUNG_EXPORT void erweiterung_anmelden(const SSS_ersteller_t* ersteller, SSS_lauf_t* lauf);
 
 // An einem Auslöser: `text` ist der Rest der Datei ab dort, bei einem Rohblock sein Inhalt. Liefert, wie viele Bytes davon
@@ -673,6 +750,10 @@ SSS_ERWEITERUNG_EXPORT void erweiterung_datei(
 // `--backend name`: übersetzt das ganze Programm und gibt das Ergebnis mit `Ausgeben` ab. Fehler nennt sie mit `Melden`
 // oder `MeldenBefehl`. Keine Datei muss die Erweiterung dafür einschalten
 SSS_ERWEITERUNG_EXPORT void erweiterung_backend(const SSS_ersteller_t* ersteller, SSS_lauf_t* lauf);
+
+// `--durchlauf name`: ändert die IR des ganzen Programms, zu jedem angemeldeten `zeitpunkt` (SSS_durchlauf_e) einmal.
+// Mehrere Durchläufe kommen in der Reihenfolge der Befehlszeile dran. Nach einem Fehler aus `Melden` endet der Bau
+SSS_ERWEITERUNG_EXPORT void erweiterung_durchlauf(const SSS_ersteller_t* ersteller, SSS_lauf_t* lauf, uint32_t zeitpunkt);
 
 #ifdef __cplusplus
 }

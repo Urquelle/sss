@@ -18,6 +18,7 @@ enum
     WB_TEXT_DEKL,
     WB_TEXT_ARBEITSVERZEICHNIS,
     WB_TEXT_BACKEND, // Name der Erweiterung, wenn WB_ZAHL_BACKEND 2 ist
+    WB_TEXT_DURCHLAUF, // jeder hängt einen an, WB_ZAHL_DURCHLÄUFE leert die Liste
     WB_TEXT_ANZAHL,
 };
 
@@ -35,6 +36,7 @@ enum
     WB_ZAHL_NUR_PRÜFEN,
     WB_ZAHL_ASB,
     WB_ZAHL_IR,
+    WB_ZAHL_DURCHLÄUFE,
     WB_ZAHL_ANZAHL,
 };
 
@@ -157,6 +159,7 @@ struct SPF_werkbank_t
     BIS_text_t name;
     BIS_text_t texte[WB_TEXT_ANZAHL];
     g64 zahlen[WB_ZAHL_ANZAHL];
+    BIS_SegmentFeld(const char*) durchläufe;
     BIS_SegmentFeld(wb_eingabe_t) eingaben;
     BIS_SegmentFeld(wb_abo_t) abos;
     BIS_SegmentFeld(SPF_programmparameter_angabe_t) programmparameter;
@@ -681,12 +684,21 @@ werkbank_übersetzen(SPF_werkbank_t* bank, BIS_speicher_t* pspeicher, BIS_speich
         parameter[i].arbeitspfad = werkbank_pfad(bank, pspeicher, parameter[i].datei);
     }
 
+    n64 durchläufe_anzahl = bis_sf_anzahl(&bank->durchläufe);
+    const char** durchläufe = pspeicher->Anfordern(pspeicher, (g64)(durchläufe_anzahl + 1) * (g64)sizeof(const char*));
+    for (n64 i = 0; i < durchläufe_anzahl; ++i)
+    {
+        durchläufe[i] = bis_sf_wert(&bank->durchläufe, i);
+    }
+
     static const g32 stufen[] = { -1, SPF_OPT_STUFE_O0, SPF_OPT_STUFE_O1, SPF_OPT_STUFE_O2, SPF_OPT_STUFE_OS };
     g64 opt = bank->zahlen[WB_ZAHL_OPT];
     SPF_bau_einstellungen_t einstellungen = {
         .start = start.größe > 0 ? start.daten : NULL,
         .backend = bank->zahlen[WB_ZAHL_BACKEND] == 1 ? "x64"
             : bank->zahlen[WB_ZAHL_BACKEND] == 2 ? werkbank_kopie(pspeicher, bank->texte[WB_TEXT_BACKEND]).daten : NULL,
+        .durchläufe = durchläufe,
+        .durchläufe_anzahl = (g32)durchläufe_anzahl,
         .ziel_gesetzt = bank->zahlen[WB_ZAHL_ZIEL] != 0,
         .ausgabe = ausgabe.größe > 0 ? ausgabe.daten : NULL,
         .nur_objekt = bank->zahlen[WB_ZAHL_NUR_OBJEKT] != 0,
@@ -867,6 +879,7 @@ werkbank_neu(
         bank->texte[i] = bis_text("");
     }
     bank->zahlen[WB_ZAHL_FÄDEN] = 1;
+    bis_sf_init(&bank->durchläufe);
     bis_sf_init(&bank->eingaben);
     bis_sf_init(&bank->abos);
     bis_sf_init(&bank->programmparameter);
@@ -1002,13 +1015,22 @@ werkbank_ausführen(
             return true;
         }
         case SPF_WERKBANK_TEXT:
-            if (argumente[1] < WB_TEXT_ANZAHL)
+            if (argumente[1] == WB_TEXT_DURCHLAUF)
+            {
+                BIS_text_t name = werkbank_kopie(&bank->speicher, sicht->TextLesen(sicht, argumente[2]));
+                bis_sf_hinzufügen(&bank->speicher, &bank->durchläufe, name.daten);
+            }
+            else if (argumente[1] < WB_TEXT_ANZAHL)
             {
                 bank->texte[argumente[1]] = werkbank_kopie(&bank->speicher, sicht->TextLesen(sicht, argumente[2]));
             }
             return true;
         case SPF_WERKBANK_ZAHL:
-            if (argumente[1] < WB_ZAHL_ANZAHL)
+            if (argumente[1] == WB_ZAHL_DURCHLÄUFE)
+            {
+                bis_sf_init(&bank->durchläufe);
+            }
+            else if (argumente[1] < WB_ZAHL_ANZAHL)
             {
                 bank->zahlen[argumente[1]] = (g64)argumente[2];
             }

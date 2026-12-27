@@ -176,6 +176,37 @@ bau_backend_wählen(SPF_schöpfer_t* schöpfer, const char* name, BAU_backend_t*
     return true;
 }
 
+static n32
+bau_ziel(const SPF_schöpfer_t* schöpfer)
+{
+    return schöpfer->ziel_web ? SSS_ZIEL_WEB : schöpfer->ziel_sysv ? SSS_ZIEL_LINUX : SSS_ZIEL_WINDOWS;
+}
+
+// Lässt jede Erweiterung aus »--durchlauf« die IR ändern, die sich für `zeitpunkt` angemeldet hat
+static w32
+bau_durchlaufen(
+    SPF_schöpfer_t* schöpfer, const SPF_bau_einstellungen_t* e, SPF_erweiterung_t* const* durchläufe,
+    SPF_ir_modul_t* modul, const char* start, n32 zeitpunkt)
+{
+    SPF_ir_routine_t* start_r = spf_ir_routine_suchen(modul, bis_text((char*)start));
+    SPF_backend_auftrag_t auftrag = {
+        .modul = modul,
+        .start = start_r != NULL ? start_r->id : modul->haupt_routine_id,
+        .ausgabe = bis_text(""),
+        .ziel = bau_ziel(schöpfer),
+        .bib = e->bib,
+        .diagnostik = spf_diagnostik(schöpfer->pspeicher),
+    };
+    w32 gut = e->durchläufe_anzahl == 0 || spf_ir_modul_prüfen(schöpfer->pspeicher, modul, auftrag.diagnostik);
+    for (g32 i = 0; i < e->durchläufe_anzahl && gut; ++i)
+    {
+        gut = spf_erweiterung_durchlaufen(schöpfer, durchläufe[i], &auftrag, zeitpunkt) &&
+            !spf_schöpfer_ist_abgebrochen(schöpfer);
+    }
+    bau_melden(e, auftrag.diagnostik, true);
+    return gut;
+}
+
 // Übersetzt mit einer Erweiterung. Ihre Objektdatei geht danach denselben Weg wie die von x64
 static SPF_x64_artefakt_t*
 bau_erweiterung_übersetzen(
@@ -184,8 +215,9 @@ bau_erweiterung_übersetzen(
 {
     SPF_backend_auftrag_t auftrag = {
         .modul = modul,
+        .start = modul->haupt_routine_id,
         .ausgabe = bis_text(e->nur_prüfen || e->ausgabe == NULL ? "" : (char*)e->ausgabe),
-        .ziel = schöpfer->ziel_web ? SSS_ZIEL_WEB : ziel == SPF_X64_ZIEL_WIN64 ? SSS_ZIEL_WINDOWS : SSS_ZIEL_LINUX,
+        .ziel = bau_ziel(schöpfer),
         .bib = e->bib,
         .diagnostik = diag,
     };
@@ -372,6 +404,17 @@ spf_bau_übersetzen_quellen(
     if (!bau_backend_wählen(schöpfer, e->backend, &backend, &backend_meldung))
     {
         return bau_fehler(schöpfer, "%s", backend_meldung.daten);
+    }
+    SPF_erweiterung_t** durchläufe = schöpfer->pspeicher->Anfordern(
+        schöpfer->pspeicher, ((g64)e->durchläufe_anzahl + 1) * (g64)sizeof(SPF_erweiterung_t*));
+    for (g32 i = 0; i < e->durchläufe_anzahl; ++i)
+    {
+        BIS_text_t meldung = {0};
+        durchläufe[i] = spf_erweiterung_durchlauf_laden(schöpfer, bis_text((char*)e->durchläufe[i]), &meldung);
+        if (durchläufe[i] == NULL)
+        {
+            return bau_fehler(schöpfer, "%s", meldung.daten);
+        }
     }
     if (quellen == NULL || quellen_anzahl <= 0)
     {
@@ -634,11 +677,22 @@ spf_bau_übersetzen_quellen(
     SPF_opt_stufe_e opt_stufe = e->inspektion ? SPF_OPT_STUFE_O0 : e->opt >= 0
         ? (SPF_opt_stufe_e)e->opt
         : spf_opt_stufe_von_modus(senker->sicherheits_modus);
+    if (modul != NULL)
+    {
+        modul->inspektion = e->inspektion;
+        if (!bau_durchlaufen(schöpfer, e, durchläufe, modul, start, SSS_VOR_OPTIMIERUNG))
+        {
+            return bau_gescheitert();
+        }
+    }
     if (modul == NULL || !spf_opt_modul_ausführen(schöpfer->pspeicher, schöpfer, modul, opt_stufe, diag, NULL))
     {
         return bau_abbruch(e, diag);
     }
-    modul->inspektion = e->inspektion;
+    if (!bau_durchlaufen(schöpfer, e, durchläufe, modul, start, SSS_NACH_OPTIMIERUNG))
+    {
+        return bau_gescheitert();
+    }
     if (e->ir_ausgabe != NULL)
     {
         fprintf(e->ir_ausgabe, "--- SSA-IR ---\n");

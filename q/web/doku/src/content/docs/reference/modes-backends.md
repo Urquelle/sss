@@ -61,6 +61,8 @@ option also adds [data for native debuggers](../../start/inspector/#native-progr
 | `x64` | native x86-64 program or object file | COFF `.obj` and ELF64 `.o`; `--ziel` picks Windows or System V |
 | the name of an extension | whatever it delivers | see [Extensions](../extensions/#backends) |
 
+An extension can also change the program before a backend gets it, see [IR passes](../extensions/#ir-passes).
+
 ```bash
 e/sss --backend x64 --modus schnell -o prog program.sss      # executable
 e/sss --backend x64 -c -o prog.o program.sss                 # object file for your own linker

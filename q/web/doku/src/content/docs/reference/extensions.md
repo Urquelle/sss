@@ -1,6 +1,6 @@
 ---
 title: Extensions
-description: Native libraries that add syntax to SSS, change its meaning, check its source or translate the program with a backend of their own.
+description: Native libraries that add syntax to SSS, change its meaning, check its source, rewrite its instructions or translate the program with a backend of their own.
 sidebar:
   order: 4
 ---
@@ -11,6 +11,7 @@ An **extension** (`Erweiterung`) is a native library that the compiler loads whi
 - **replace** ordinary expressions and statements, for example where there would be an error
 - **check** the source: read the finished syntax tree and report errors and warnings, for example rules of a team
 - **translate** the finished program as a [backend](#backends) of its own
+- **rewrite** the instructions of the finished program in an [IR pass](#ir-passes)
 
 ## Using an extension
 
@@ -122,6 +123,25 @@ sss --backend aufrufe -o calls.dot program.sss      # another one: draws who cal
 
 `d/beispiel_backend.sss` says how to build both examples and try them.
 
+## IR passes
+
+Before the VM or a backend gets a program, it exists as an intermediate representation (IR): routines made of simple
+instructions. `--durchlauf <name>` lets an extension change it. Repeat the option for several passes; they run in that order.
+
+```bash
+sss --durchlauf spur program.sss            # the example extension: prints each routine the program enters
+sss --durchlauf teilen --ir program.sss     # another one: divides by powers of two with a shift; --ir shows the result
+```
+
+- **Before or after the optimization:** the extension decides. Before it, every call from the source is still there.
+- **With every backend,** also with `--check`.
+- **The compiler checks the IR after each pass.** If it is malformed, the build ends with an error that names the
+  extension, the routine and the instruction. Nobody checks whether the program still computes the same.
+- **`#!` stays as it is,** and so do the REPL, the inspector and the language server.
+- **From a [workbench](../../language/workbench/):** `bank/einstellungen/durchläufe`, a `[]Text` with the names.
+
+`d/beispiel_durchlauf.sss` says how to build both examples and try them.
+
 ## Writing an extension
 
 An extension exports C functions. `sss_erweiterung.h` declares them; it lies next to the compiler in a release and
@@ -137,6 +157,7 @@ in `q/erw/` in the repository. `erweiterung_version` is always there, the others
 | `erweiterung_eingreifen` | in the semantic analysis; may replace an ordinary node |
 | `erweiterung_datei` | once for each file, when the program has no errors |
 | `erweiterung_backend` | for `--backend <name>`: translates the whole program |
+| `erweiterung_durchlauf` | for `--durchlauf <name>`: changes the IR of the whole program |
 
 They never run in two threads at once.
 
@@ -371,6 +392,62 @@ erweiterung_backend(const SSS_ersteller_t* e, SSS_lauf_t* lauf)
 
 `d/erweiterungen/clang.c` is a complete backend for object files, `aufrufe.sss` one in SSS.
 
+### Writing an IR pass
+
+A pass reads the program with the same functions as a backend and changes it with a few more. This one makes each routine
+print its name when it starts. It also exports `erweiterung_version`:
+
+```c
+#include "sss_erweiterung.h"
+
+SSS_ERWEITERUNG_EXPORT void
+erweiterung_anmelden(const SSS_ersteller_t* e, SSS_lauf_t* lauf)
+{
+    e->Durchlauf(lauf, SSS_VOR_OPTIMIERUNG);
+}
+
+SSS_ERWEITERUNG_EXPORT void
+erweiterung_durchlauf(const SSS_ersteller_t* e, SSS_lauf_t* lauf, uint32_t zeitpunkt)
+{
+    (void)zeitpunkt; // SSS_VOR_OPTIMIERUNG, the only one named above
+    SSS_programm_t p;
+    e->Programm(lauf, &p);
+    for (int64_t i = 0; i < p.routinen; ++i)
+    {
+        SSS_routine_t r;
+        if (!e->Routine(lauf, i, &r) || r.blöcke == 0)
+        {
+            continue; // comes from C
+        }
+        SSS_befehl_t name = sss_befehl(SSS_BEFEHL_KONST_TEXT, SSS_TYP_TEXT);
+        name.ziel = e->NeuerWert(lauf, i, SSS_TYP_TEXT);
+        name.zahl = e->NeuerText(lauf, r.name);
+        SSS_befehl_t ausgabe = sss_befehl(SSS_BEFEHL_AUSGABE, SSS_TYP_TEXT);
+        ausgabe.links = name.ziel;
+        ausgabe.zahl = SSS_AUSGABE_WERT;
+        e->FügeBefehlEin(lauf, i, 0, 0, &name, NULL);
+        e->FügeBefehlEin(lauf, i, 0, 1, &ausgabe, NULL);
+    }
+}
+```
+
+| Function | Use |
+|---|---|
+| `Durchlauf` | in `erweiterung_anmelden`: `SSS_VOR_OPTIMIERUNG` or `SSS_NACH_OPTIMIERUNG`; call it twice for both |
+| `NeuerWert`, `NeuerText`, `NeuesGlobal` | a new value, a fixed text, zeroed memory for the whole program |
+| `FügeBefehlEin`, `ErsetzeBefehl`, `EntferneBefehl` | change the instructions of a block |
+| `ErsetzeWert` | whoever read one value now reads another |
+| `NeuerBlock`, `NeuerBlockparameter`, `TeileBlock` | an empty block, a parameter for a block, two blocks out of one |
+
+- **Start with `sss_befehl(art, typ)`,** in SSS `IrBefehl/Neu(art; @typ)`: in a zeroed `SSS_befehl_t` every number would
+  mean value 0 or block 0.
+- **All routines are visible,** also those the program never reaches. Look at the instructions with `--ir`.
+- **Calls:** the `ERGEBNIS` instructions of a call and the `KOPIEREN` of a returned `schablone` stand right behind it. Put
+  another call or an `ALLOKA` only after them.
+- **A change that is not possible,** such as a block that does not exist, returns 0 or -1 and ends the build with an error.
+
+`d/erweiterungen/teilen.c` replaces instructions after the optimization, `spur.sss` is a pass in SSS.
+
 ### In SSS
 
 `std/erweiterung.sss` has the same interface for SSS. This extension replaces `a == b` by `FastGleich(a; b)` when both are
@@ -405,4 +482,5 @@ Build it as a C library: `sss --backend x64 --bib -o fast_gleich.dll fast_gleich
 
 Examples in SSS lie in `d/erweiterungen`: `fast_gleich.sss` and `namen.sss`, which warns about routine names that start with
 a small letter. Examples in C lie next to them: `dezimalvergleich.c` warns about `==` between decimal numbers, `sql.c` and
-`rechnen.c` add syntax, `bequem.c` replaces ordinary code, `clang.c` is a backend. `aufrufe.sss` is a backend in SSS.
+`rechnen.c` add syntax, `bequem.c` replaces ordinary code, `clang.c` is a backend and `teilen.c` an IR pass. In SSS, `aufrufe.sss` is a backend and
+`spur.sss` an IR pass.

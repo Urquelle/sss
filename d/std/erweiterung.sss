@@ -20,7 +20,7 @@
 
 #import "std/kern.sss".
 
-ERWEITERUNG_VERSION || 4.
+ERWEITERUNG_VERSION || 5.
 
 ## --- Texte und Kennungen ---
 
@@ -175,9 +175,10 @@ KNOTEN_ANWEISUNG_FEHLER            || 425.
 KNOTEN_ANWEISUNG_MIT_RAHMEN        || 426.
 KNOTEN_ANWEISUNG_ERWEITERUNG       || 427.
 
-## --- Backends ---
+## --- Backends und Durchläufe ---
 ##
-## Bedeutung von allem hier: q/erw/sss_erweiterung.h, Abschnitt »Backends«. Beispiel: d/erweiterungen/aufrufe.sss
+## Bedeutung von allem hier: q/erw/sss_erweiterung.h, Abschnitte »Backends« und »Durchläufe«. Beispiele:
+## d/erweiterungen/aufrufe.sss und spur.sss
 
 ## Was ein Backend liefert
 LIEFERT_OBJEKT || 1.
@@ -190,6 +191,10 @@ KANN_FREMD           || 3.
 KANN_FREMD_SCHABLONE || 4.
 KANN_GANZ128         || 5.
 KANN_BÜNDEL          || 6.
+
+## Wann ein Durchlauf läuft
+VOR_OPTIMIERUNG  || 1. ##* jeder Aufruf aus dem Quelltext steht noch da
+NACH_OPTIMIERUNG || 2. ##* so geht die IR an das Backend
 
 ## Wofür die IR gemacht ist. Zeiger haben immer 64 Bit
 ZIEL_WINDOWS || 1.
@@ -234,6 +239,16 @@ TYP_N32X4   || 26.
 TYP_N64X2   || 27.
 TYP_D32X4   || 28.
 TYP_D64X2   || 29.
+TYP_G8X32   || 30.
+TYP_G16X16  || 31.
+TYP_G32X8   || 32.
+TYP_G64X4   || 33.
+TYP_N8X32   || 34.
+TYP_N16X16  || 35.
+TYP_N32X8   || 36.
+TYP_N64X4   || 37.
+TYP_D32X8   || 38.
+TYP_D64X4   || 39.
 
 ## Funktionen von SSS_BEFEHL_MATHE
 MATHE_WURZEL || 0.
@@ -346,6 +361,7 @@ BEFEHL_PROTOKOLL_ZEILE      || 121.
 BEFEHL_LECK_MELDEN          || 122.
 BEFEHL_PROGRAMM_ARGUMENTE   || 123.
 BEFEHL_PROZESSOR_KANN       || 124.
+BEFEHL_WERKBANK             || 125.
 BEFEHL_SPRUNG               || 200.
 BEFEHL_VERZWEIGUNG          || 201.
 BEFEHL_RÜCKGABE             || 202.
@@ -398,6 +414,24 @@ IrBefehl || schablone
     dann_block | G64. sonst_block | G64.
     argumente | G64. sonst_argumente | G64.
     panik_routine | G64.
+}
+
+impl IrBefehl
+{
+    ##* Ohne Werte, Blöcke und Argumente, zum Ausfüllen: 0 wäre überall eine gültige Nummer
+    Neu || (art | N32; @typ | N32) -> IrBefehl
+    {
+        ergo {
+            /art = art;
+            /typ = @typ;
+            /ziel = -1; /links = -1; /rechts = -1;
+            /zahl = 0; /hoch = 0;
+            /dezimal = 0,0;
+            /dann_block = -1; /sonst_block = -1;
+            /argumente = 0; /sonst_argumente = 0;
+            /panik_routine = -1;
+        }.
+    }
 }
 
 ##* `SSS_global_t`
@@ -466,4 +500,17 @@ Erstellertabelle || schablone
     Ausgabepfad       | fremd (*Lauf) -> CText.
     Ausgeben          | fremd (*Lauf; CText).
     MeldenBefehl      | fremd (*Lauf; N32; G64; G64; G64; CText).
+
+    ## Ab Version 5
+    Durchlauf           | fremd (*Lauf; N32).
+    NeuerWert           | fremd (*Lauf; G64; N32) -> G64.
+    NeuerBlock          | fremd (*Lauf; G64) -> G64.
+    NeuerBlockparameter | fremd (*Lauf; G64; G64; N32) -> G64.
+    TeileBlock          | fremd (*Lauf; G64; G64; G64) -> G64.
+    FügeBefehlEin       | fremd (*Lauf; G64; G64; G64; *IrBefehl; Option[[*]G64]) -> N32.
+    ErsetzeBefehl       | fremd (*Lauf; G64; G64; G64; *IrBefehl; Option[[*]G64]) -> N32.
+    EntferneBefehl      | fremd (*Lauf; G64; G64; G64) -> N32.
+    ErsetzeWert         | fremd (*Lauf; G64; G64; G64) -> G64.
+    NeuerText           | fremd (*Lauf; CText) -> G64.
+    NeuesGlobal         | fremd (*Lauf; CText; G64; G64) -> G64.
 }

@@ -71,6 +71,7 @@ e/sss --syntax json -o syntax.json          # export structured syntax data as J
 | `--threads <N>` | worker threads for the parallel pipeline; default 1, 0 chooses automatically |
 | `-s`, `--start <name>` | start routine, default `Ausführen` |
 | `--backend <name>` | `vm` (default), `x64` or the name of an extension, see [Modes and backends](../../reference/modes-backends/) |
+| `--durchlauf <name>` | let an [extension](../../reference/extensions/#ir-passes) change the IR of the program; may be repeated, in this order |
 | `-o`, `--ausgabe <path>` | output file; required with every backend except `vm` |
 | `-c`, `--nur-objekt` | with `--backend x64`: relocatable object file (`.obj` or `.o`) only; link it with `q/rt/sss_rt.c` (on Linux with `-pthread -lm`) |
 | `--bib` | with `--backend x64`: shared C library (`.dll` + `.lib` on Windows, `.so` on Linux) from `#export` routines |

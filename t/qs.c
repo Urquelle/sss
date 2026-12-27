@@ -30,6 +30,7 @@
 #include "spf/schöpfer.c"
 #include "spf/modul.c"
 #include "spf/ir.c"
+#include "spf/ir_streng.c"
 #include "spf/opt.c"
 #include "spf/hlsl.c"
 #include "spf/senker.c"

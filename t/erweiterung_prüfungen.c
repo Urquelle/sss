@@ -35,9 +35,9 @@ qs_erw_ohne_wagenrücklauf(char* text)
 static w32
 qs_erw_lauf(BIS_betriebssystem_t* bs, const char* const* argumente, g32* code, char* ausgabe)
 {
-    const char* args[12] = { QS_ERW_ERSTELLER };
+    const char* args[16] = { QS_ERW_ERSTELLER };
     g32 anzahl = 1;
-    for (; argumente[anzahl - 1] != NULL && anzahl < 12; ++anzahl)
+    for (; argumente[anzahl - 1] != NULL && anzahl < 16; ++anzahl)
     {
         args[anzahl] = argumente[anzahl - 1];
     }
@@ -1315,12 +1315,14 @@ static const char*
 qs_erw_typ(const char* c)
 {
     static const char* const typen[][2] = {
-        { "uint32_t", "N32" }, { "int32_t", "G32" }, { "int64_t", "G64" }, { "SSS_text_t", "CText" },
+        { "int64_t*", "Option[[*]G64]" }, { "uint32_t", "N32" }, { "int32_t", "G32" }, { "int64_t", "G64" }, { "SSS_text_t", "CText" },
         { "double", "D64" }, { "SSS_lauf_t*", "*Lauf" }, { "SSS_knoten_t*", "Option[*Knoten]" }, { "SSS_stelle_t*", "*Quellstelle" },
         { "SSS_glied_t*", "*Vorschauglied" }, { "SSS_programm_t*", "*IrProgramm" },
         { "SSS_routine_t*", "*IrRoutine" }, { "SSS_befehl_t*", "*IrBefehl" }, { "SSS_global_t*", "*IrGlobal" },
         { "void*", "Option[[*]N8]" }, { "void", "" },
     };
+    c += strncmp(c, "const", 5) == 0 ? 5 : 0;
+    c += *c == ' ' ? 1 : 0;
     for (size_t i = 0; i < sizeof(typen) / sizeof(typen[0]); ++i)
     {
         if (strncmp(c, typen[i][0], strlen(typen[i][0])) == 0)
@@ -1875,6 +1877,307 @@ erweiterung_prüfer_exporte_prüfen(BIS_betriebssystem_t* bs)
     return prüfung_ergebnis_erfolg();
 }
 
+#define QS_ERW_DURCHLAUF_ENDE "SSS_ERWEITERUNG_EXPORT void erweiterung_durchlauf(const SSS_ersteller_t* e, SSS_lauf_t* l, uint32_t z)\n"
+
+#define QS_ERW_DURCHLAUF_AUSGABE \
+    "-> Ausführen\n-> Seite\n-> Rest\n5000 liegt auf Seite 1 bei 904\n-> Seite\n" \
+    "-> Seite\n-> Rest\n10000 liegt auf Seite 2 bei 1808\n-> Seite\n" \
+    "-> Seite\n-> Rest\n15000 liegt auf Seite 3 bei 2712\n-> Seite\n" \
+    "Summe 6, erste 2\n"
+
+Prüfung_Ergebnis
+erweiterung_prüfer_durchlauf_prüfen(BIS_betriebssystem_t* bs)
+{
+    const char* bauen[] = { "--backend", "x64", "--bib", "-o", "e/spur" SPF_ERWEITERUNG_ENDUNG, "d/erweiterungen/spur.sss", NULL };
+    TEST_ANNAHME(qs_erw_erwarte(bs, bauen, 0, "Bibliothek erstellt"), "spur.sss bauen");
+    TEST_ANNAHME(qs_erw_bereit(bs, "d/erweiterungen/teilen.c", "teilen"), "teilen.c bauen");
+
+    // Jede Routine steht so oft da, wie sie gerufen wird, auch wenn die Optimierung sie einsetzt. `#!` bleibt ohne Spur
+    const char* vm[] = { "--erweiterungen", "e", "--durchlauf", "spur", "--durchlauf", "teilen", "--modus", "schnell",
+        "d/beispiel_durchlauf.sss", NULL };
+    TEST_ANNAHME(qs_erw_erwarte(bs, vm, 0, "--- Ausführung ---\n" QS_ERW_DURCHLAUF_AUSGABE), "Durchläufe in der VM");
+    static const char* const modi[] = { "debug", "schnell" };
+    for (g32 i = 0; i < 2; ++i)
+    {
+        const char* nativ[] = { "--erweiterungen", "e", "--durchlauf", "spur", "--durchlauf", "teilen", "--modus", modi[i],
+            "--backend", "x64", "-o", "e/qs_erw_durchlauf" QS_ERW_PROGRAMM, "d/beispiel_durchlauf.sss", NULL };
+        TEST_ANNAHME(qs_erw_erwarte(bs, nativ, 0, "Ausführbare Datei erstellt"), "Durchläufe nativ bauen");
+        TEST_ANNAHME(qs_erw_programm(bs, "e/qs_erw_durchlauf" QS_ERW_PROGRAMM, 0, QS_ERW_DURCHLAUF_AUSGABE), "Durchläufe nativ");
+    }
+
+    // Nach der Optimierung, auch wenn die nichts tut, und auch bei `--check`
+    static char ausgabe[QS_ERW_AUSGABE_GRÖSSE];
+    TEST_ANNAHME(qs_erw_schreiben(bs, "e/qs_erw_teilen.sss", // ohne Import, sonst wird die Ausgabe zu lang
+        "Seite || (x | N64) -> N64 { ergo x : 4096. }\nAusführen || () -> G32 { #ausgabe Seite(9000). ergo 0. }\n"),
+        "Teilen schreiben");
+    for (g32 i = 0; i < 2; ++i)
+    {
+        const char* ir[] = { "--erweiterungen", "e", "--durchlauf", "teilen", "--ir", "--check", "--modus", modi[i],
+            "e/qs_erw_teilen.sss", NULL };
+        g32 code = -1;
+        TEST_ANNAHME(qs_erw_lauf(bs, ir, &code, ausgabe) && code == 0, "IR ausgeben");
+        const char* seite = strstr(ausgabe, "routine @Seite(");
+        const char* ende = seite != NULL ? strstr(seite, "\n}") : NULL;
+        const char* shr = seite != NULL ? strstr(seite, " = shr ") : NULL;
+        const char* div = seite != NULL ? strstr(seite, " = div ") : NULL;
+        TEST_ANNAHME(ende != NULL && shr != NULL && shr < ende && (div == NULL || div > ende), "Teilen wird Schieben");
+    }
+
+    // Aus einer Werkbank; ein zweiter Bau hat nur noch die Durchläufe, die dann eingestellt sind
+    TEST_ANNAHME(qs_erw_schreiben(bs, "e/qs_erw_durchlauf_bau.sss",
+        "#import \"std/ersteller.sss\".\n"
+        "Ausführen || () -> G32\n"
+        "{\n"
+        "    bank |= Werkbank/Neu(»w«).\n"
+        "    final bank/Zerstöre().\n"
+        "    namen | [2]Text = { »spur«; »teilen« }.\n"
+        "    bank/einstellungen/durchläufe = namen[..].\n"
+        "    bank/FügeDateiHinzu(»d/beispiel_durchlauf.sss«).\n"
+        "    ok |= bank/Erstellen().\n"
+        "    annahme(ok).\n"
+        "    bank/einstellungen/durchläufe = namen[1..].\n"
+        "    ok = bank/Erstellen().\n"
+        "    annahme(ok).\n"
+        "    ergo 0.\n"
+        "}\n"), "Bauskript schreiben");
+    const char* werk[] = { "--erweiterungen", "e", "e/qs_erw_durchlauf_bau.sss", NULL };
+    TEST_ANNAHME(qs_erw_erwarte(bs, werk, 0, QS_ERW_DURCHLAUF_AUSGABE "5000 liegt auf Seite 1 bei 904\n"), "Werkbank");
+
+    // Schreibt jeden Befehl so zurück, wie sie ihn gelesen hat: Die Schnittstelle zeigt und nimmt alles, und der strenge
+    // Prüfer beanstandet nichts, was der Ersteller selbst erzeugt
+    static const char gleich[] = QS_ERW_BACKEND_KOPF
+        "{ e->Durchlauf(l, SSS_VOR_OPTIMIERUNG); e->Durchlauf(l, SSS_NACH_OPTIMIERUNG); }\n"
+        QS_ERW_DURCHLAUF_ENDE
+        "{\n"
+        "    SSS_programm_t p; SSS_routine_t r; SSS_befehl_t b; static int64_t w[4096];\n"
+        "    int gut = z == SSS_VOR_OPTIMIERUNG || z == SSS_NACH_OPTIMIERUNG;\n"
+        "    e->Programm(l, &p);\n"
+        "    for (int64_t i = 0; i < p.routinen; ++i)\n"
+        "    {\n"
+        "        gut = gut && e->Routine(l, i, &r);\n"
+        "        for (int64_t j = 0; gut && j < r.blöcke; ++j)\n"
+        "            for (int64_t k = 0; gut && k < e->Befehlszahl(l, i, j); ++k)\n"
+        "            {\n"
+        "                gut = e->Befehl(l, i, j, k, &b) && b.art != 0 && b.argumente + b.sonst_argumente <= 4096;\n"
+        "                for (int64_t n = 0; gut && n < b.argumente + b.sonst_argumente; ++n) w[n] = e->Argument(l, i, j, k, n);\n"
+        "                SSS_befehl_t leer = sss_befehl(SSS_BEFEHL_KONST_GANZ, SSS_TYP_G64);\n"
+        "                gut = gut && e->ErsetzeBefehl(l, i, j, k, &b, k % 2 ? w : NULL) &&\n"
+        "                    e->FügeBefehlEin(l, i, j, k, &leer, NULL) && e->EntferneBefehl(l, i, j, k);\n"
+        "            }\n"
+        "    }\n"
+        "    if (!gut) e->MeldenBefehl(l, SSS_SCHWERE_FEHLER, 0, 0, 0, T(\"schlecht\"));\n"
+        "}\n";
+    TEST_ANNAHME(qs_erw_schreiben(bs, "e/qs_erw_d_gleich.c", gleich) &&
+        qs_erw_bibliothek(bs, "e/qs_erw_d_gleich.c", "qs_erw_d_gleich"), "Durchlauf bauen");
+    static const char* const programme[] = { "d/beispiel_buendel_avx2.sss", "d/beispiel_mehrfach_rueckgabe.sss",
+        "d/beispiel_faeden_vm.sss", "d/beispiel_ganzzahlen_128.sss", "d/beispiel_backend.sss", "d/beispiel_formatierung.sss" };
+    static char ohne[QS_ERW_AUSGABE_GRÖSSE];
+    BIS_speicher_t sp = bis_speicher_arena(BIS_SPEICHER_MERKMAL_0);
+    for (g32 i = 0; i < 2 * (g32)(sizeof(programme) / sizeof(programme[0])); ++i)
+    {
+        const char* objekt[] = { "--modus", modi[i % 2], "--backend", "x64", "-c", "-o", "e/qs_erw_gleich.o", programme[i / 2],
+            "--erweiterungen", "e", NULL, "qs_erw_d_gleich", NULL };
+        BIS_datei_t bytes[2] = {0};
+        g32 code = -1;
+        for (g32 k = 0; k < 2; ++k)
+        {
+            objekt[10] = k == 1 ? "--durchlauf" : NULL;
+            TEST_ANNAHME(qs_erw_lauf(bs, objekt, &code, ohne) && code == 0, (char*)programme[i / 2]);
+            TEST_ANNAHME(bis_speicher_datei_einlesen(&sp, bs, bis_text("e/qs_erw_gleich.o"), &bytes[k]), "Objektdatei lesen");
+        }
+        TEST_ANNAHME(bytes[0].inhalt.größe > 0 && bytes[0].inhalt.größe == bytes[1].inhalt.größe &&
+            memcmp(bytes[0].inhalt.daten, bytes[1].inhalt.daten, (size_t)bytes[0].inhalt.größe) == 0, "Objektdatei bleibt gleich");
+    }
+    bis_speicher_arena_zerstören(&sp);
+    return prüfung_ergebnis_erfolg();
+}
+
+Prüfung_Ergebnis
+erweiterung_prüfer_durchlauffehler_prüfen(BIS_betriebssystem_t* bs)
+{
+    // Die Routine heißt nach dem Fall: `Vor3` vor der Optimierung, `Nach3` danach
+    static const char kaputt[] = QS_ERW_BACKEND_KOPF
+        "{ e->Durchlauf(l, SSS_VOR_OPTIMIERUNG); e->Durchlauf(l, SSS_NACH_OPTIMIERUNG); }\n"
+        "static int64_t suche(const SSS_ersteller_t* e, SSS_lauf_t* l, int64_t r, uint32_t art, SSS_befehl_t* b, int64_t* block)\n"
+        "{\n"
+        "    for (*block = 0; e->Befehlszahl(l, r, *block) > 0; ++*block)\n"
+        "        for (int64_t i = 0; e->Befehl(l, r, *block, i, b); ++i) if (b->art == art) return i;\n"
+        "    return -1;\n"
+        "}\n"
+        "static void ändere(const SSS_ersteller_t* e, SSS_lauf_t* l, int64_t r, int fall)\n"
+        "{\n"
+        "    SSS_befehl_t b, c = sss_befehl(SSS_BEFEHL_KONST_GANZ, SSS_TYP_G32), jetzt; int64_t block = 0, i, wert = 7000, neu;\n"
+        "    int64_t letzter = e->Befehlszahl(l, r, 0) - 1;\n"
+        "    switch (fall)\n"
+        "    {\n"
+        "        case 1: e->EntferneBefehl(l, r, 0, letzter); break;\n"
+        "        case 2: i = suche(e, l, r, SSS_BEFEHL_ADD, &b, &block); b.links = e->NeuerWert(l, r, b.typ);\n"
+        "                e->ErsetzeBefehl(l, r, block, i, &b, NULL); break;\n"
+        "        case 3: i = suche(e, l, r, SSS_BEFEHL_ADD, &b, &block); c = sss_befehl(SSS_BEFEHL_NEG, b.typ);\n"
+        "                c.ziel = e->NeuerWert(l, r, b.typ); c.links = b.ziel; e->FügeBefehlEin(l, r, 0, 0, &c, NULL); break;\n"
+        "        case 4: i = suche(e, l, r, SSS_BEFEHL_ADD, &b, &block); e->FügeBefehlEin(l, r, block, i, &b, NULL); break;\n"
+        "        case 5: i = suche(e, l, r, SSS_BEFEHL_ADD, &b, &block); b.typ = SSS_TYP_D64; e->ErsetzeBefehl(l, r, block, i, &b, NULL); break;\n"
+        "        case 6: c = sss_befehl(SSS_BEFEHL_PANIK, SSS_TYP_EINHEIT); c.zahl = e->NeuerText(l, T(\"x\"));\n"
+        "                e->FügeBefehlEin(l, r, 0, 0, &c, NULL); break;\n"
+        "        case 7: block = e->NeuerBlock(l, r); c = sss_befehl(SSS_BEFEHL_SPRUNG, SSS_TYP_EINHEIT); c.dann_block = 0;\n"
+        "                e->FügeBefehlEin(l, r, block, 0, &c, NULL); break;\n"
+        "        case 8: e->NeuerBlock(l, r); break;\n"
+        "        case 9: c = sss_befehl(SSS_BEFEHL_AUFRUF, SSS_TYP_G32); c.ziel = e->NeuerWert(l, r, SSS_TYP_G32); c.zahl = r;\n"
+        "                e->FügeBefehlEin(l, r, 0, 0, &c, NULL); break;\n"
+        "        case 10: c.art = SSS_BEFEHL_ERGEBNIS; c.ziel = e->NeuerWert(l, r, SSS_TYP_G32); e->FügeBefehlEin(l, r, 0, 0, &c, NULL); break;\n"
+        "        case 11: c.art = 9999; e->ErsetzeBefehl(l, r, 0, 0, &c, NULL); e->EntferneBefehl(l, r, 0, 99); break;\n"
+        "        case 12: e->FügeBefehlEin(l, r, 0, 9999, &c, NULL); break;\n"
+        "        case 13: if (e->NeuerWert(l, r, 77) != -1) e->NeuerWert(l, -1, 77); break;\n"
+        "        case 14: c.argumente = 1; e->FügeBefehlEin(l, r, 0, 0, &c, &wert); break;\n"
+        "        case 15: c.art = SSS_BEFEHL_WERKBANK; e->FügeBefehlEin(l, r, 0, 0, &c, NULL); break;\n"
+        "        case 16: i = suche(e, l, r, SSS_BEFEHL_ADD, &b, &block); b.rechts = -1; e->ErsetzeBefehl(l, r, block, i, &b, NULL); break;\n"
+        "        case 17: e->NeuerBlockparameter(l, r, 1, SSS_TYP_G32); break;\n"
+        "        case 18: c = sss_befehl(SSS_BEFEHL_GLOBAL_ADRESSE, SSS_TYP_ZEIGER); c.zahl = 9999; c.ziel = e->NeuerWert(l, r, c.typ);\n"
+        "                e->FügeBefehlEin(l, r, 0, 0, &c, NULL); break;\n"
+        "        case 19: c = sss_befehl(SSS_BEFEHL_KONST_TEXT, SSS_TYP_TEXT); c.zahl = -4; c.ziel = e->NeuerWert(l, r, c.typ);\n"
+        "                e->FügeBefehlEin(l, r, 0, 0, &c, NULL); break;\n"
+        "        case 20: e->MeldenBefehl(l, SSS_SCHWERE_FEHLER, r, 0, 0, T(\"so nicht\")); break;\n"
+        "        case 21: e->NeuerBlockparameter(l, r, 0, SSS_TYP_G32); break;\n"
+        "        case 22: e->NeuesGlobal(l, T(\"x\"), 8, 8); e->NeuesGlobal(l, T(\"x\"), 16, 8); break;\n"
+        "        case 23: e->ErsetzeWert(l, r, 0, 7000); break;\n"
+        "        case 24: e->Ausgeben(l, T(\"x\")); e->Backend(l, 1); e->Durchlauf(l, 1);\n"
+        "                 if (!e->Ausgabepfad(l).größe) e->MeldenBefehl(l, SSS_SCHWERE_WARNUNG, r, 0, 0, T(\"alles still\")); break;\n"
+        // Zählt in einem Global und rechnet mit 40 statt mit dem Parameter; dazwischen ein Block mit Parameter
+        "        case 30:\n"
+        "            i = suche(e, l, r, SSS_BEFEHL_PARAMETER, &b, &block);\n"
+        "            block = e->TeileBlock(l, r, 0, i + 1);\n"
+        "            wert = e->NeuerBlockparameter(l, r, block, b.typ);\n"
+        "            e->ErsetzeWert(l, r, b.ziel, wert);\n"
+        "            c.typ = b.typ; c.zahl = 40; c.ziel = neu = e->NeuerWert(l, r, b.typ);\n"
+        "            e->Befehl(l, r, 0, i + 1, &jetzt); jetzt.argumente = 1;\n"
+        "            e->ErsetzeBefehl(l, r, 0, i + 1, &jetzt, &neu); e->FügeBefehlEin(l, r, 0, i + 1, &c, NULL);\n"
+        "            b = sss_befehl(SSS_BEFEHL_GLOBAL_ADRESSE, SSS_TYP_ZEIGER); b.zahl = e->NeuesGlobal(l, T(\"zähler\"), 8, 8);\n"
+        "            b.ziel = e->NeuerWert(l, r, SSS_TYP_ZEIGER); e->FügeBefehlEin(l, r, block, 0, &b, NULL);\n"
+        "            c = sss_befehl(SSS_BEFEHL_KONST_GANZ, SSS_TYP_N64); c.zahl = 5; c.ziel = e->NeuerWert(l, r, c.typ);\n"
+        "            e->FügeBefehlEin(l, r, block, 1, &c, NULL);\n"
+        "            jetzt = sss_befehl(SSS_BEFEHL_ATOMAR_ADDIEREN, SSS_TYP_N64); jetzt.links = b.ziel; jetzt.rechts = c.ziel;\n"
+        "            jetzt.ziel = wert = e->NeuerWert(l, r, SSS_TYP_N64); e->FügeBefehlEin(l, r, block, 2, &jetzt, NULL);\n"
+        "            jetzt = sss_befehl(SSS_BEFEHL_AUSGABE, SSS_TYP_N64); jetzt.links = wert;\n"
+        "            e->FügeBefehlEin(l, r, block, 3, &jetzt, NULL); break;\n"
+        "    }\n"
+        "}\n"
+        QS_ERW_DURCHLAUF_ENDE
+        "{\n"
+        "    SSS_programm_t p; SSS_routine_t r; e->Programm(l, &p);\n"
+        "    const char* vorsatz = z == SSS_VOR_OPTIMIERUNG ? \"Vor\" : \"Nach\"; size_t n = strlen(vorsatz);\n"
+        "    for (int64_t i = 0; i < p.routinen; ++i)\n"
+        "        if (e->Routine(l, i, &r) && r.name.größe > (int64_t)n && memcmp(r.name.daten, vorsatz, n) == 0)\n"
+        "        {\n"
+        "            int fall = 0; for (int64_t k = (int64_t)n; k < r.name.größe; ++k) fall = fall * 10 + r.name.daten[k] - '0';\n"
+        "            ändere(e, l, i, fall);\n"
+        "        }\n"
+        "}\n";
+    static const char stumm[] = QS_ERW_BACKEND_KOPF "{ e->Durchlauf(l, SSS_VOR_OPTIMIERUNG); }\n";
+    static const char falsch[] = QS_ERW_BACKEND_KOPF "{ e->Durchlauf(l, 3); }\n"
+        QS_ERW_DURCHLAUF_ENDE "{ (void)e; (void)l; (void)z; }\n";
+    static const char keiner[] = QS_ERW_BACKEND_KOPF "{ (void)e; (void)l; }\n";
+    static const char* const quellen[][2] = { { "qs_erw_d_kaputt", kaputt }, { "qs_erw_d_stumm", stumm },
+        { "qs_erw_d_falsch", falsch }, { "qs_erw_d_keiner", keiner } };
+    for (g32 i = 0; i < 4; ++i)
+    {
+        char pfad[64];
+        snprintf(pfad, sizeof(pfad), "e/%s.c", quellen[i][0]);
+        TEST_ANNAHME(qs_erw_schreiben(bs, pfad, quellen[i][1]) && qs_erw_bibliothek(bs, pfad, quellen[i][0]), "Durchlauf bauen");
+    }
+
+#define UNGÜLTIG "Nach dem Durchlauf »qs_erw_d_kaputt« ist die IR ungültig: »"
+#define ABGELEHNT "Der Durchlauf »qs_erw_d_kaputt« verlangt eine Änderung"
+    static const struct { const char* name; const char* kopf; const char* teil; } fälle[] = {
+        { "Vor1", UNGÜLTIG, "endet nicht mit SPRUNG, VERZWEIGUNG, RÜCKGABE oder PANIK" },
+        { "Vor2", UNGÜLTIG, "liest einen Wert, den kein Befehl erzeugt" },
+        { "Vor3", UNGÜLTIG, "liest einen Wert, der hier noch nicht auf jedem Weg entstanden ist" },
+        { "Vor4", UNGÜLTIG, "den schon ein anderer Befehl erzeugt" },
+        { "Vor5", UNGÜLTIG, "nennt einen anderen Typ, als sein Ziel hat" },
+        { "Vor6", UNGÜLTIG, "beendet den Block, steht aber nicht am Ende" },
+        { "Vor7", UNGÜLTIG, "springt zum Einstieg der Routine" },
+        { "Vor8", UNGÜLTIG, "endet nicht mit SPRUNG" },
+        { "Vor9", UNGÜLTIG, "hat nicht so viele Argumente, wie die Routine Parameter hat" },
+        { "Vor10", UNGÜLTIG, "hat im selben Block keinen Aufruf davor" },
+        { "Vor11", ABGELEHNT, "die nicht geht: Diese Art von Befehl gibt es nicht." },
+        { "Vor12", ABGELEHNT, "Die Stelle gibt es nicht." },
+        { "Vor13", ABGELEHNT, "Einen Wert mit diesem Typ gibt es nicht." },
+        { "Vor14", ABGELEHNT, "Ein Argument ist ein Wert, den es nicht gibt." },
+        { "Vor15", ABGELEHNT, "Diese Art von Befehl gibt es nicht." },
+        { "Vor16", UNGÜLTIG, "braucht rechts einen Wert" },
+        { "Vor17", UNGÜLTIG, "hat nicht so viele Argumente, wie der Block Parameter hat" },
+        { "Vor18", UNGÜLTIG, "nennt ein Global, das es nicht gibt" },
+        { "Vor19", UNGÜLTIG, "nennt einen Text, den es nicht gibt" },
+        { "Vor20", "so nicht (Erweiterung »qs_erw_d_kaputt«)", "" },
+        { "Vor21", ABGELEHNT, "Der Einstieg kann keine Parameter haben." },
+        { "Vor22", ABGELEHNT, "Das Global gibt es schon in anderer Größe." },
+        { "Vor23", ABGELEHNT, "Den Wert gibt es nicht." },
+        { "Nach1", UNGÜLTIG, "endet nicht mit" },
+        { "Nach8", UNGÜLTIG, "endet nicht mit" },
+        { "Nach18", UNGÜLTIG, "nennt ein Global, das es nicht gibt" },
+        { "Vor24", NULL, "warnung: alles still (Erweiterung »qs_erw_d_kaputt«)" },
+        { "Nach24", NULL, "warnung: alles still (Erweiterung »qs_erw_d_kaputt«)" },
+    };
+    static char ausgabe[QS_ERW_AUSGABE_GRÖSSE];
+    static const char programm[] =
+        "%s || (x | G32) -> G32\n{\n    wenn x > 3 { ergo x + 1. }\n    ergo x * 2.\n}\n"
+        "Ausführen || () -> G32\n{\n    #ausgabe %s(5).\n    #ausgabe %s(1).\n    ergo 0.\n}\n";
+    char quelle[1024];
+    g32 anzahl = (g32)(sizeof(fälle) / sizeof(fälle[0]));
+    for (g32 i = 0; i < 2 * anzahl; ++i)
+    {
+        const char* name = fälle[i / 2].name;
+        const char* kopf = fälle[i / 2].kopf;
+        snprintf(quelle, sizeof(quelle), programm, name, name, name);
+        TEST_ANNAHME(qs_erw_schreiben(bs, "e/qs_erw_d_fall.sss", quelle), "Fall schreiben");
+        const char* args[] = { "--erweiterungen", "e", "--durchlauf", "qs_erw_d_kaputt", "--opt", i % 2 == 0 ? "0" : "2", "--check",
+            "e/qs_erw_d_fall.sss", NULL };
+        g32 code = -1;
+        TEST_ANNAHME(qs_erw_lauf(bs, args, &code, ausgabe), "Ersteller starten");
+        // Mit -O2 ist die Routine zuletzt eingesetzt, bleibt aber stehen
+        if (code != (kopf != NULL) || strstr(ausgabe, fälle[i / 2].teil) == NULL ||
+            (kopf != NULL && (strstr(ausgabe, kopf) == NULL || qs_erw_zählen(ausgabe, "[E0") != 1)))
+        {
+            printf("\n  Fall %s, --opt %s, Code %d\n%s\n", name, args[5], (int)code, ausgabe);
+            return prüfung_ergebnis_fehlschlag(__FILE__, __LINE__, bis_text("Fehler eines Durchlaufs"));
+        }
+    }
+#undef UNGÜLTIG
+#undef ABGELEHNT
+
+    // Global, geteilter Block, Blockparameter und ersetzter Wert zusammen, vor und nach der Optimierung
+    static const char* const gute[] = { "Vor30", "Nach30" };
+    for (g32 i = 0; i < 4; ++i)
+    {
+        snprintf(quelle, sizeof(quelle), programm, gute[i % 2], gute[i % 2], gute[i % 2]);
+        TEST_ANNAHME(qs_erw_schreiben(bs, "e/qs_erw_d_fall.sss", quelle), "Fall schreiben");
+        // Mit -O2 riefe nach der Optimierung niemand mehr die Routine
+        const char* opt = i == 2 ? "2" : "0";
+        const char* vm[] = { "--erweiterungen", "e", "--durchlauf", "qs_erw_d_kaputt", "--opt", opt, "e/qs_erw_d_fall.sss", NULL };
+        TEST_ANNAHME(qs_erw_erwarte(bs, vm, 0, "0\n41\n5\n41\n"), "Geänderte Routine in der VM");
+        const char* nativ[] = { "--erweiterungen", "e", "--durchlauf", "qs_erw_d_kaputt", "--opt", opt, "--backend", "x64", "-o",
+            "e/qs_erw_d_fall" QS_ERW_PROGRAMM, "e/qs_erw_d_fall.sss", NULL };
+        TEST_ANNAHME(qs_erw_erwarte(bs, nativ, 0, "Ausführbare Datei erstellt"), "Geänderte Routine bauen");
+        TEST_ANNAHME(qs_erw_programm(bs, "e/qs_erw_d_fall" QS_ERW_PROGRAMM, 0, "0\n41\n5\n41\n"), "Geänderte Routine nativ");
+    }
+
+    // Was schon an der Befehlszeile scheitert
+    static const struct { const char* name; const char* schalter; const char* teil; } namen[] = {
+        { "qs_erw_d_stumm", NULL, "Die Erweiterung »qs_erw_d_stumm« meldet einen Durchlauf an, der nicht geht" },
+        { "qs_erw_d_falsch", NULL, "Die Erweiterung »qs_erw_d_falsch« meldet einen Durchlauf an, der nicht geht" },
+        { "qs_erw_d_keiner", NULL, "Die Erweiterung »qs_erw_d_keiner« ist kein Durchlauf." },
+        { "gibt_es_nicht", NULL, "Die Erweiterung »gibt_es_nicht« ist nicht eingerichtet." },
+        { "../e/spur", NULL, "Unbekannter Durchlauf '../e/spur'" },
+        { "spur", "--ohne-erweiterungen", "Den Durchlauf »spur« gibt es nicht, denn Erweiterungen sind abgeschaltet." },
+    };
+    for (g32 i = 0; i < (g32)(sizeof(namen) / sizeof(namen[0])); ++i)
+    {
+        const char* args[] = { "--erweiterungen", "e", "--durchlauf", namen[i].name, "--check", "d/beispiel_durchlauf.sss",
+            namen[i].schalter, NULL };
+        TEST_ANNAHME(qs_erw_erwarte(bs, args, 1, namen[i].teil), "Meldung zu --durchlauf");
+    }
+    return prüfung_ergebnis_erfolg();
+}
+
 static void
 erweiterung_prüfer_prüfung_ausführen(
     BIS_betriebssystem_t* bs, Erweiterung_Prüfer* prüfer, BIS_text_t name, Erweiterung_Prüfung* prüfung, FILE* ausgabe)
@@ -1910,4 +2213,6 @@ erweiterung_prüfer_alle_prüfungen_ausführen(BIS_betriebssystem_t* bs, Erweite
     erweiterung_prüfer_prüfung_ausführen(bs, prüfer, bis_text("Erweiterung: Namen und Signaturen der Exporte"), erweiterung_prüfer_exporte_prüfen, ausgabe);
     erweiterung_prüfer_prüfung_ausführen(bs, prüfer, bis_text("Erweiterung: Backends, Objekt und Datei"), erweiterung_prüfer_backend_prüfen, ausgabe);
     erweiterung_prüfer_prüfung_ausführen(bs, prüfer, bis_text("Erweiterung: fehlende Fähigkeiten und fehlerhafte Backends"), erweiterung_prüfer_backendfehler_prüfen, ausgabe);
+    erweiterung_prüfer_prüfung_ausführen(bs, prüfer, bis_text("Erweiterung: Durchläufe in VM, nativ und Werkbank"), erweiterung_prüfer_durchlauf_prüfen, ausgabe);
+    erweiterung_prüfer_prüfung_ausführen(bs, prüfer, bis_text("Erweiterung: ungültige IR und fehlerhafte Durchläufe"), erweiterung_prüfer_durchlauffehler_prüfen, ausgabe);
 }

@@ -1,0 +1,65 @@
+## Beispiel für einen Durchlauf in SSS: Das Programm meldet jede Routine, die es betritt (k/extensions.md)
+##
+## Bauen:
+##   Windows: e/sss --backend x64 --bib -o <Ordner>/spur.dll d/erweiterungen/spur.sss
+##   Linux:   e/sss --backend x64 --bib -o <Ordner>/spur.so d/erweiterungen/spur.sss
+##
+## Benutzen: `sss --erweiterungen <Ordner> --durchlauf spur datei.sss`
+##
+## Er läuft vor der Optimierung: Danach sind kleine Routinen schon in ihre Aufrufer eingesetzt und fehlten in der Spur.
+## Gemeldet werden nur Routinen aus der Datei mit der Startroutine, sonst ginge sie in der Standardbibliothek unter.
+
+#import "std/erweiterung.sss".
+#import "std/kern.sss".
+
+Spur || schablone
+{
+    e       | *Erstellertabelle.
+    lauf    | *Lauf.
+    routine | G64.
+    index   | G64. ##* so viele Befehle stehen schon am Anfang der Routine
+}
+
+impl Spur
+{
+    ##* Fügt am Anfang ein, was `text` ohne »« ausgibt
+    Gib || (*ego; text | CText)
+    {
+        festtext |= IrBefehl/Neu(BEFEHL_KONST_TEXT; TYP_TEXT).
+        festtext/ziel = ego/e/NeuerWert(ego/lauf; ego/routine; TYP_TEXT).
+        festtext/zahl = ego/e/NeuerText(ego/lauf; text).
+        ausgabe |= IrBefehl/Neu(BEFEHL_AUSGABE; TYP_TEXT).
+        ausgabe/links = festtext/ziel.
+        ausgabe/zahl = AUSGABE_ROH_TEXT.
+        ego/e/FügeBefehlEin(ego/lauf; ego/routine; 0; ego/index; &festtext; /Nichts).
+        ego/e/FügeBefehlEin(ego/lauf; ego/routine; 0; ego/index + 1; &ausgabe; /Nichts).
+        ego/index += 2.
+    }
+}
+
+ErweiterungVersion || () -> N32 #export »erweiterung_version« { ergo ERWEITERUNG_VERSION. }
+
+ErweiterungAnmelden || (e | *Erstellertabelle; lauf | *Lauf) #export »erweiterung_anmelden«
+{
+    e/Durchlauf(lauf; VOR_OPTIMIERUNG).
+}
+
+ErweiterungDurchlauf || (e | *Erstellertabelle; lauf | *Lauf; zeitpunkt | N32) #export »erweiterung_durchlauf«
+{
+    p | IrProgramm.
+    e/Programm(lauf; &p).
+    start | Quellstelle = undefiniert.
+    e/BefehlStelle(lauf; p/start; -1; -1; &start).
+    für i | 0..p/routinen
+    {
+        stelle | Quellstelle = undefiniert.
+        e/BefehlStelle(lauf; i; -1; -1; &stelle).
+        r | IrRoutine = undefiniert.
+        wenn e/Routine(lauf; i; &r) == 0 ∨ r/blöcke == 0 ∨ stelle/zeile == 0 { weiter. }
+        wenn stelle/datei/AlsText() != start/datei/AlsText() { weiter. }
+        spur | Spur = { /e = e; /lauf = lauf; /routine = i; /index = 0 }.
+        spur/Gib(CText/Aus(»-> «)).
+        spur/Gib(r/name).
+        spur/Gib(CText/Aus(»\n«)).
+    }
+}

@@ -50,6 +50,9 @@ w32 spf_opt_modul_einbetten(
     SPF_opt_stufe_e stufe,
     SPF_opt_statistik_t* stat);
 
+// Variablen, deren Platz weggefallen ist, haben für den Inspektor keinen Ort mehr
+void spf_opt_variablen_abgleichen(BIS_speicher_t* speicher, SPF_ir_modul_t* modul);
+
 // Vollstaendige Optimierungs-Pipeline inkl. Verifier-Lauf nach jedem Pass & Event-Benachrichtigung
 w32 spf_opt_modul_ausführen(
     BIS_speicher_t* speicher,

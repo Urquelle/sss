@@ -59,6 +59,7 @@ same defaults:
 |---|---|
 | `start` | `--start` |
 | `backend` (`/Vm`, `/X64`, `/Erweiterung(»name«)`) | `--backend` |
+| `durchläufe` (`[]Text`) | `--durchlauf` |
 | `ausgabe` | `-o` |
 | `nur_objekt`, `bib`, `dekl` | `-c`, `--bib`, `--dekl` |
 | `ziel` (`/Rechner`, `/Windows`, `/Linux`, `/Web`) | `--ziel` |
