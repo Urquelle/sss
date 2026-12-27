@@ -470,7 +470,7 @@ sem_eingeprägte_vorbereiten(BIS_speicher_t* speicher, SEM_t* semantik, SEM_zone
         {
             w32 leerer_zeiger = dt->art == SPF_DATENTYP_ART_ZEIGER && wert->symbol != NULL &&
                 wert->symbol == semantik->typen.symbol_nichts;
-            if (leerer_zeiger || !sem_typ_kompatibel_mit_dyn(semantik, dt, wert->datentyp, false))
+            if (leerer_zeiger || !sem_wert_passt(speicher, semantik, dt, wert))
             {
                 spf_diagnostik_melden_fehler_datentypen_inkompatibel(
                     speicher, semantik->diagnostik, wert->spanne, dt, wert->datentyp);

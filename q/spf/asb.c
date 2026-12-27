@@ -166,6 +166,7 @@ syn_knoten(BIS_speicher_t* speicher, g32 art, g32 kategorie, SPF_spanne_t spanne
     erg->datentyp = NULL;
     erg->fehler_gemeldet = false;
     erg->herkunft_zone = NULL;
+    memset(erg->eingriffe, 0, sizeof(erg->eingriffe));
     return erg;
 }
 // ausdruck {{{
@@ -1975,6 +1976,7 @@ syn_ausdruck_kopf_klonen(BIS_speicher_t* speicher, SYN_knoten_t* knoten, w32 id_
     k->merkmale = 0;
     k->fehler_gemeldet = knoten->fehler_gemeldet;
     k->herkunft_zone = knoten->herkunft_zone;
+    memcpy(k->eingriffe, knoten->eingriffe, sizeof(k->eingriffe));
     return k;
 }
 
@@ -2331,6 +2333,7 @@ syn_knoten_klonen_kern(BIS_speicher_t* speicher, SYN_knoten_t* knoten, w32 id_be
         case AST_KNOTEN_KATEGORIE_ANWEISUNG:
         {
             SYN_knoten_t* k = syn_anweisung(speicher, knoten->art, knoten->spanne);
+            memcpy(k->eingriffe, knoten->eingriffe, sizeof(k->eingriffe));
             if (id_behalten) { k->id = knoten->id; }
             SYN_anweisung_t* q = knoten->anweisung;
             SYN_anweisung_t* z = k->anweisung;

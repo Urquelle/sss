@@ -51,6 +51,7 @@ struct SPF_syntax_t
     // Kinder für `$1`, `$2` in der Vorlage einer Erweiterung; ab dem zweiten Mal kommt eine Kopie
     struct SYN_eigener_t* einsätze;
     w32* einsätze_benutzt;
+    BIS_feld_t* eingesetzt; // SYN_knoten_t.id dessen, was für Platzhalter eingesetzt ist; NULL: wird nicht gebraucht
     w32 in_vertrag;        // Mitglieder eines `vertrag` oder `impl … für …`
 };
 

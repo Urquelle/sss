@@ -16,7 +16,7 @@ const node = (skript, argumente) => starte(process.execPath, ['--no-warnings', j
 
 // Baut eine ausführbare Datei und braucht dafür den Linker des Rechners; ersteller_statistik gibt gemessene Zeiten
 // aus (wie in s/wasm_prüfen.mjs)
-const nurNativ = new Set(['beispiel_werkbank_exe.sss', 'beispiel_ersteller_statistik.sss', 'beispiel_erweiterung.sss', 'beispiel_eigene_syntax.sss']);
+const nurNativ = new Set(['beispiel_werkbank_exe.sss', 'beispiel_ersteller_statistik.sss', 'beispiel_erweiterung.sss', 'beispiel_eigene_syntax.sss', 'beispiel_eingriffe.sss']);
 const beispiele = readdirSync(join(wurzel, 'd')).filter((n) => /^beispiel_.*\.sss$/.test(n) && !nurNativ.has(n)).sort();
 await gleichzeitig(beispiele, async (datei) => {
     const p = await node('playground_lauf.mjs', [`d/${datei}`]);

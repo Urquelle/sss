@@ -115,7 +115,7 @@ erw_operator(SSS_lauf_t* lauf, uint32_t nummer, uint32_t stärke)
 
 // Unter `e->sperre`; unwahr, wenn sie Unbrauchbares anmeldet
 static w32
-erw_anmelden_lassen(SPF_erweiterungen_t* e, SPF_erweiterung_t* erweiterung)
+erw_anmelden_lassen(SPF_erweiterungen_t* e, SPF_erweiterung_t* erweiterung, w32* eingriff_falsch)
 {
     if (erweiterung->Anmelden == NULL)
     {
@@ -123,7 +123,9 @@ erw_anmelden_lassen(SPF_erweiterungen_t* e, SPF_erweiterung_t* erweiterung)
     }
     SSS_lauf_t lauf = { .phase = ERW_PHASE_ANMELDEN, .speicher = &e->speicher, .erweiterung = erweiterung };
     erweiterung->Anmelden(&erw_ersteller, &lauf);
-    return !lauf.fehlerhaft && (bis_sf_anzahl(&erweiterung->auslöser) == 0 || erweiterung->Lexen != NULL ||
+    *eingriff_falsch = lauf.eingriff_falsch ||
+        (bis_sf_anzahl(&erweiterung->eingriffe) > 0 && erweiterung->Eingreifen == NULL);
+    return !*eingriff_falsch && !lauf.fehlerhaft && (bis_sf_anzahl(&erweiterung->auslöser) == 0 || erweiterung->Lexen != NULL ||
         erweiterung->Lesen != NULL);
 }
 
@@ -560,12 +562,15 @@ void
 spf_erweiterungen_übernehmen(SPF_schöpfer_t* schöpfer, SPF_lexer_t* lexer, BIS_text_t quelle)
 {
     SPF_datei_erweiterungen_t* dateien = schöpfer->datei_erweiterungen;
-    for (n64 i = 0; i < bis_sf_anzahl(&dateien->liste); ++i)
+    n64 anzahl = bis_sf_anzahl(&dateien->liste);
+    for (n64 i = 0; i < anzahl; ++i)
     {
         SPF_datei_erweiterung_t* da = bis_sf_element(&dateien->liste, i);
-        if (!da->überholt && da->erweiterung != NULL && bis_text_ist_gleich(da->quelle, quelle))
+        if (!da->überholt && da->für == NULL && da->erweiterung != NULL && bis_text_ist_gleich(da->quelle, quelle))
         {
             bis_sf_hinzufügen(schöpfer->pspeicher, &lexer->aktive, da);
+            SPF_datei_erweiterung_t bruchstück = { .quelle = lexer->quelle, .erweiterung = da->erweiterung, .für = da };
+            bis_sf_hinzufügen(schöpfer->pspeicher, &dateien->liste, bruchstück);
         }
     }
 }
@@ -620,16 +625,58 @@ erw_einlesen(SPF_syntax_t* syntax, uint32_t ort)
     return erw_passt_an(erg, ort) ? erg : NULL;
 }
 
+// Knoten aus der Vorlage eines Eingriffs kommen zu diesem Zeitpunkt nicht noch einmal an dieselbe Erweiterung. Was für einen
+// Platzhalter dasteht, behält seinen Stand; ein Name ist dafür neu entstanden (erw_vorlage)
+static void
+erw_stempeln(SSS_lauf_t* lauf, SYN_knoten_t* knoten, const SYN_eigener_t* kinder, BIS_Feld(g64) eingesetzt)
+{
+    for (g32 i = 0; i < bis_feld_anzahl(eingesetzt); ++i)
+    {
+        if (*(g64*)bis_feld_zgr_element(eingesetzt, i) == knoten->id)
+        {
+            return;
+        }
+    }
+    const n8* stempel = lauf->stempel;
+    for (g32 i = 0; knoten->art == AST_KNOTEN_AUSDRUCK_BEZEICHNER && kinder != NULL && i < bis_feld_anzahl(kinder->kinder); ++i)
+    {
+        const SYN_knoten_t* kind = bis_feld_zgr_element(kinder->kinder, i);
+        if (kind->art == AST_KNOTEN_AUSDRUCK_BEZEICHNER && kind->spanne.von.versatz == knoten->spanne.von.versatz &&
+            bis_text_ist_gleich(kind->ausdruck->bezeichner.wert, knoten->ausdruck->bezeichner.wert) &&
+            bis_text_ist_gleich(kind->spanne.von.quelldatei, knoten->spanne.von.quelldatei))
+        {
+            stempel = kind->eingriffe;
+            break;
+        }
+    }
+    memcpy(knoten->eingriffe, stempel, sizeof(knoten->eingriffe));
+    BIS_Feld(SYN_platz_t) plätze = syn_kinder_sammeln(lauf->speicher, knoten);
+    for (g32 i = 0; i < bis_feld_anzahl(plätze); ++i)
+    {
+        erw_stempeln(lauf, ((SYN_platz_t*)bis_feld_zgr_element(plätze, i))->kind, kinder, eingesetzt);
+    }
+}
+
 static SSS_knoten_t*
 erw_vorlage(SSS_lauf_t* lauf, uint32_t ort, SSS_text_t text, SSS_knoten_t* eigener)
 {
-    if (lauf->phase != ERW_PHASE_LESEN && lauf->phase != ERW_PHASE_ERSETZEN)
+    w32 eingriff = lauf->phase == ERW_PHASE_EINGREIFEN;
+    if (lauf->phase != ERW_PHASE_LESEN && lauf->phase != ERW_PHASE_ERSETZEN && !eingriff)
     {
         return NULL;
     }
     SPF_schöpfer_t* schöpfer = lauf->schöpfer;
     BIS_speicher_t* sp = schöpfer->pspeicher;
     SYN_eigener_t* kinder = erw_eigener_von(lauf, eigener);
+    if (kinder == NULL && eingriff && eigener != NULL)
+    {
+        kinder = sp->Anfordern(sp, sizeof(SYN_eigener_t));
+        *kinder = (SYN_eigener_t){ .von = lauf->von, .kinder = bis_feld_zgr(sp, sizeof(SYN_knoten_t)) };
+        for (int64_t i = 0; i < erw_kinderzahl(lauf, eigener); ++i)
+        {
+            bis_feld_zgr_hinzufügen(sp, &kinder->kinder, eigener->kinder[i].knoten);
+        }
+    }
     SPF_spanne_t spanne = lauf->hier;
     SPF_diagnostik_t* diag = spf_diagnostik(sp);
     BIS_Feld(SPF_glied_t) glieder = bis_feld_zgr(sp, sizeof(SPF_glied_t));
@@ -642,7 +689,7 @@ erw_vorlage(SSS_lauf_t* lauf, uint32_t ort, SSS_text_t text, SSS_knoten_t* eigen
         SPF_glied_t* g = bis_feld_zgr_element(glieder, i);
         const SYN_knoten_t* kind = g->art == SPF_GLIED_EINSATZ && kinder != NULL && g->einsatz >= 1 &&
             g->einsatz <= bis_feld_anzahl(kinder->kinder) ? bis_feld_zgr_element(kinder->kinder, g->einsatz - 1) : NULL;
-        if (kind != NULL && kind->art == AST_KNOTEN_AUSDRUCK_BEZEICHNER)
+        if (kind != NULL && kind->art == AST_KNOTEN_AUSDRUCK_BEZEICHNER && kind->herkunft_zone == NULL)
         {
             const SPF_spanne_t* s = &kind->spanne;
             g->art = SPF_GLIED_BEZEICHNER;
@@ -658,8 +705,14 @@ erw_vorlage(SSS_lauf_t* lauf, uint32_t ort, SSS_text_t text, SSS_knoten_t* eigen
         ? sp->Anfordern(sp, (g64)bis_feld_anzahl(kinder->kinder) * (g64)sizeof(w32)) : NULL;
     if (syntax->einsätze_benutzt != NULL)
     {
-        memset(syntax->einsätze_benutzt, 0, (size_t)bis_feld_anzahl(kinder->kinder) * sizeof(w32));
+        // Ein Eingriff setzt nur Kopien ein: Geprüfte Knoten müssen ihr Ergebnis vergessen
+        for (g32 i = 0; i < bis_feld_anzahl(kinder->kinder); ++i)
+        {
+            syntax->einsätze_benutzt[i] = eingriff;
+        }
     }
+    BIS_Feld(g64) eingesetzt = bis_feld_zgr(sp, sizeof(g64));
+    syntax->eingesetzt = eingriff ? &eingesetzt : NULL;
     if (lauf->phase == ERW_PHASE_LESEN)
     {
         syntax->auflösung = lauf->syntax->auflösung;
@@ -703,19 +756,24 @@ erw_vorlage(SSS_lauf_t* lauf, uint32_t ort, SSS_text_t text, SSS_knoten_t* eigen
     {
         grund = bis_text("Hinter ihrem Ende steht noch etwas.");
     }
-    else if (grund.größe == 0 && lauf->phase == ERW_PHASE_ERSETZEN && !spf_auflösung_ist_leer(syntax->auflösung))
+    else if (grund.größe == 0 && lauf->phase != ERW_PHASE_LESEN && !spf_auflösung_ist_leer(syntax->auflösung))
     {
         grund = bis_text("#wenn und Konstanten gehen nur, solange die Erweiterung liest (erweiterung_lesen).");
     }
     if (grund.größe > 0)
     {
         BIS_text_t vorlage = erw_eingabe(text);
+        lauf->fehlerhaft = lauf->fehlerhaft || eingriff;
         spf_diagnostik_melden_fehler(sp, lauf->diagnostik, spanne,
             spf_fehler(sp, spf_diagnostik_formatieren(sp,
                 "Die Vorlage »%.*s« der Erweiterung »%s« ist kein gültiges SSS: %.*s",
                 (int)(vorlage.größe < 200 ? vorlage.größe : 200), vorlage.daten, lauf->erweiterung->name.daten,
                 (int)grund.größe, grund.daten), SPF_FEHLER_KENNUNG_ERWEITERUNG_MELDUNG));
         return NULL;
+    }
+    if (eingriff)
+    {
+        erw_stempeln(lauf, erg, kinder, eingesetzt);
     }
     return erw_knoten_neu(lauf, erg);
 }
@@ -743,7 +801,12 @@ spf_erweiterung_einsatz(SPF_syntax_t* syntax, g32 kategorie)
     spf_syn_weiter(syntax, 1);
     if (syntax->einsätze_benutzt[index])
     {
-        return syn_knoten_klonen(sp, kind);
+        SYN_knoten_t* kopie = syn_knoten_klonen(sp, kind);
+        if (syntax->eingesetzt != NULL)
+        {
+            bis_feld_zgr_hinzufügen(sp, syntax->eingesetzt, &kopie->id);
+        }
+        return kopie;
     }
     syntax->einsätze_benutzt[index] = true;
     return kind;
@@ -827,7 +890,7 @@ erw_lesen(SSS_lauf_t* lauf, uint32_t ort)
 static SSS_knoten_t*
 erw_eigener(SSS_lauf_t* lauf, uint32_t ort, uint32_t nummer, SSS_text_t text)
 {
-    if (lauf->phase != ERW_PHASE_LESEN ||
+    if ((lauf->phase != ERW_PHASE_LESEN && lauf->phase != ERW_PHASE_EINGREIFEN) ||
         (ort != SSS_ORT_AUSDRUCK && ort != SSS_ORT_ANWEISUNG && ort != SSS_ORT_OPERATOR))
     {
         return NULL;
@@ -856,7 +919,7 @@ static void
 erw_anhängen(SSS_lauf_t* lauf, SSS_knoten_t* eigener, SSS_knoten_t* kind)
 {
     SYN_eigener_t* e = erw_eigener_von(lauf, eigener);
-    if (lauf->phase != ERW_PHASE_LESEN || e == NULL || kind == NULL || kind->knoten == NULL || kind == eigener)
+    if ((lauf->phase != ERW_PHASE_LESEN && lauf->phase != ERW_PHASE_EINGREIFEN) || e == NULL || kind == NULL || kind->knoten == NULL || kind == eigener)
     {
         return;
     }
@@ -875,6 +938,11 @@ erw_nummer(SSS_lauf_t* lauf, SSS_knoten_t* eigener)
 static void
 erw_benutzt(SSS_lauf_t* lauf, SSS_text_t name)
 {
+    if (lauf->phase == ERW_PHASE_ANMELDEN && erw_eingabe(name).größe > 0)
+    {
+        BIS_text_t kopie = erw_text_kopieren(lauf->speicher, name.daten, name.größe);
+        bis_sf_hinzufügen(lauf->speicher, &lauf->erweiterung->namen, kopie);
+    }
     if (lauf->phase == ERW_PHASE_LESEN && name.größe > 0)
     {
         BIS_speicher_t* sp = lauf->schöpfer->pspeicher;
@@ -949,14 +1017,31 @@ spf_erweiterung_lesen(SPF_syntax_t* syntax, g32 ort, SYN_knoten_t* links)
 
 // --- Semantik ------------------------------------------------------------------------------------
 
-// Eigene Knoten in einem Kind werden zuerst ersetzt. Sonst entstünde ihr Ersatz bei jeder Probe neu, und das bei
-// Verschachtelung auf jeder Ebene. In Routinen und `weiche` gelten Namen, die es hier noch nicht gibt
-static void
-erw_innere_ersetzen(SEM_t* semantik, SYN_knoten_t* knoten)
+static w32
+erw_ist_feldname(const SSS_knoten_t* knoten)
 {
-    while (knoten->art == AST_KNOTEN_AUSDRUCK_ERWEITERUNG)
+    const SYN_knoten_t* e = knoten->eltern != NULL ? knoten->eltern->knoten : NULL;
+    return e != NULL && e->art == AST_KNOTEN_AUSDRUCK_EIGENSCHAFT &&
+        e->ausdruck->eigenschaft.eigenschaft == knoten->knoten;
+}
+
+// Eigene Knoten in einem Kind werden zuerst ersetzt, ebenso was vor der Prüfung eingreift. Sonst entstünde der Ersatz bei
+// jeder Probe neu, und das bei Verschachtelung auf jeder Ebene. In Routinen und `weiche` gelten Namen, die es hier noch
+// nicht gibt
+static void
+erw_innere_ersetzen(SEM_t* semantik, SYN_knoten_t* knoten, w32 ist_aufruf_basis)
+{
+    for (;;)
     {
-        spf_erweiterung_knoten_ersetzen(semantik, knoten);
+        if (knoten->art == AST_KNOTEN_AUSDRUCK_ERWEITERUNG)
+        {
+            spf_erweiterung_knoten_ersetzen(semantik, knoten);
+        }
+        else if ((ist_aufruf_basis && knoten->art == AST_KNOTEN_AUSDRUCK_EIGENSCHAFT) ||
+            !spf_erweiterung_vorher(semantik, knoten))
+        {
+            break;
+        }
     }
     if (knoten->kategorie != AST_KNOTEN_KATEGORIE_AUSDRUCK || knoten->art == AST_KNOTEN_AUSDRUCK_ROUTINE ||
         knoten->art == AST_KNOTEN_AUSDRUCK_WEICHE)
@@ -967,7 +1052,11 @@ erw_innere_ersetzen(SEM_t* semantik, SYN_knoten_t* knoten)
     BIS_Feld(SYN_platz_t) plätze = syn_kinder_sammeln(sp, knoten);
     for (g32 i = 0; i < bis_feld_anzahl(plätze); ++i)
     {
-        erw_innere_ersetzen(semantik, ((SYN_platz_t*)bis_feld_zgr_element(plätze, i))->kind);
+        if (knoten->art != AST_KNOTEN_AUSDRUCK_EIGENSCHAFT || i == 0) // dahinter steht der Name eines Felds
+        {
+            erw_innere_ersetzen(semantik, ((SYN_platz_t*)bis_feld_zgr_element(plätze, i))->kind,
+                knoten->art == AST_KNOTEN_AUSDRUCK_AUFRUF && i == 0);
+        }
     }
 }
 
@@ -982,7 +1071,10 @@ erw_typ_vorab(SSS_lauf_t* lauf, SSS_knoten_t* knoten)
     knoten->vorab_geprüft = true;
     SEM_t* semantik = lauf->semantik;
     BIS_speicher_t* sp = lauf->schöpfer->pspeicher;
-    erw_innere_ersetzen(semantik, knoten->knoten);
+    erw_innere_ersetzen(semantik, knoten->knoten,
+        knoten->eltern != NULL && knoten->eltern->knoten != NULL &&
+        knoten->eltern->knoten->art == AST_KNOTEN_AUSDRUCK_AUFRUF &&
+        knoten->eltern->knoten->ausdruck->aufruf.basis == knoten->knoten);
     g32 gemeldet = bis_feld_anzahl(semantik->diagnostik->meldungen);
     w32 unentschieden = semantik->unentschieden;
     w32 endlos = semantik->generik_endlos;
@@ -999,6 +1091,29 @@ erw_typ_vorab(SSS_lauf_t* lauf, SSS_knoten_t* knoten)
     }
     bis_feld_kürzen(&semantik->diagnostik->meldungen, gemeldet);
     return knoten->vorab;
+}
+
+// Auf Dateiebene stehen alle Namen vor der Semantik fest
+static w32
+erw_deklariert(const SYN_knoten_t* anweisung)
+{
+    return anweisung->art == AST_KNOTEN_ANWEISUNG_DEKLARATION || anweisung->art == AST_KNOTEN_ANWEISUNG_LADE ||
+        anweisung->art == AST_KNOTEN_ANWEISUNG_IMPORT || anweisung->art == AST_KNOTEN_ANWEISUNG_MIT ||
+        anweisung->art == AST_KNOTEN_ANWEISUNG_MEHRFACH_BINDUNG;
+}
+
+static void
+erw_einsetzen(SYN_knoten_t* knoten, const SYN_knoten_t* ersatz)
+{
+    SYN_knoten_t alt = *knoten;
+    *knoten = *ersatz;
+    knoten->id = alt.id;
+    knoten->ist_aufruf_ziel = alt.ist_aufruf_ziel;
+    knoten->darf_name_sein = alt.darf_name_sein;
+    knoten->herkunft_zone = ersatz->herkunft_zone != NULL ? ersatz->herkunft_zone : alt.herkunft_zone;
+    knoten->herkunft = alt.herkunft;
+    knoten->glied_anfang = alt.glied_anfang;
+    knoten->glied_ende = alt.glied_ende;
 }
 
 void
@@ -1037,6 +1152,7 @@ spf_erweiterung_knoten_ersetzen(SEM_t* semantik, SYN_knoten_t* knoten)
     };
     SYN_knoten_t alt = *knoten;
     SSS_knoten_t wurzel = { .knoten = &alt };
+    lauf.wurzel = &wurzel;
     g32 gemeldet = bis_feld_anzahl(semantik->diagnostik->meldungen);
     SYN_knoten_t* ersatz = NULL;
     if (lauf.erweiterung->Ersetzen != NULL)
@@ -1046,10 +1162,7 @@ spf_erweiterung_knoten_ersetzen(SEM_t* semantik, SYN_knoten_t* knoten)
         erw_verlassen(schöpfer->erweiterungen);
         ersatz = k != NULL && k != &wurzel ? k->knoten : NULL;
     }
-    if (ersatz != NULL && ist_anweisung && semantik->zone == semantik->global &&
-        (ersatz->art == AST_KNOTEN_ANWEISUNG_DEKLARATION || ersatz->art == AST_KNOTEN_ANWEISUNG_LADE ||
-         ersatz->art == AST_KNOTEN_ANWEISUNG_IMPORT || ersatz->art == AST_KNOTEN_ANWEISUNG_MIT ||
-         ersatz->art == AST_KNOTEN_ANWEISUNG_MEHRFACH_BINDUNG))
+    if (ersatz != NULL && ist_anweisung && semantik->zone == semantik->global && erw_deklariert(ersatz))
     {
         erw_melden_text(&lauf, knoten->spanne, "Die Erweiterung »%s« deklariert erst beim Ersetzen etwas auf Dateiebene. "
             "Dort müssen alle Namen schon nach dem Lesen feststehen (erweiterung_lesen).");
@@ -1064,12 +1177,5 @@ spf_erweiterung_knoten_ersetzen(SEM_t* semantik, SYN_knoten_t* knoten)
         ersatz = erw_ungültig(schöpfer->pspeicher, ort, knoten->spanne);
         ersatz->datentyp = semantik->typen.ungültig;
     }
-    *knoten = *ersatz;
-    knoten->id = alt.id;
-    knoten->ist_aufruf_ziel = alt.ist_aufruf_ziel;
-    knoten->darf_name_sein = alt.darf_name_sein;
-    knoten->herkunft_zone = alt.herkunft_zone;
-    knoten->herkunft = alt.herkunft;
-    knoten->glied_anfang = alt.glied_anfang;
-    knoten->glied_ende = alt.glied_ende;
+    erw_einsetzen(knoten, ersatz);
 }

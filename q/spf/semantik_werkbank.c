@@ -51,7 +51,7 @@ sem_werkbank_abonniere_analysieren(
 
     sem_ausdruck_analysieren(speicher, semantik, behandle, erwartet);
     if (Datentyp_Gültig(behandle->datentyp) &&
-        !sem_typ_kompatibel_mit_dyn(semantik, erwartet, behandle->datentyp, false))
+        !sem_wert_passt(speicher, semantik, erwartet, behandle))
     {
         spf_diagnostik_melden_fehler_datentypen_inkompatibel(
             speicher, semantik->diagnostik, behandle->spanne, erwartet, behandle->datentyp);

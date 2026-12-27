@@ -145,6 +145,62 @@ sem_kette_links(const SYN_knoten_t* knoten)
         links->herkunft_zone == NULL ? links : NULL;
 }
 
+// Was der laufende Ausdruck jetzt noch meldet, ist ein Fehler dieser Art (SSS_fehler_e)
+static void
+sem_kann_fehlen(SEM_t* semantik, n32 fehler)
+{
+    semantik->fehlt = fehler;
+    semantik->fehlt_ab = bis_feld_anzahl(semantik->diagnostik->meldungen);
+}
+
+// Der Wert passt nicht zu `ziel`: Hat eine Erweiterung daraus einen anderen gemacht? Der ist dann schon geprüft
+static w32
+sem_wert_umwandeln(BIS_speicher_t* speicher, SEM_t* semantik, SEM_datentyp_t* ziel, SYN_knoten_t* wert)
+{
+    SYN_knoten_t* innen = wert;
+    while (innen->art == AST_KNOTEN_AUSDRUCK_KLAMMER && innen->ausdruck->klammer.ausdruck != NULL)
+    {
+        innen = innen->ausdruck->klammer.ausdruck;
+    }
+    if (!spf_erweiterung_umwandeln(semantik, innen, ziel))
+    {
+        return false;
+    }
+    sem_ausdruck_analysieren(speicher, semantik, wert, ziel);
+    return true;
+}
+
+// Unwahr, wenn der geprüfte `wert` keinen Typ hat, der in `ziel` passt. Hatte erst sein Ersatz einen Fehler, ist der gemeldet
+static w32
+sem_wert_passt(BIS_speicher_t* speicher, SEM_t* semantik, SEM_datentyp_t* ziel, SYN_knoten_t* wert)
+{
+    w32 ersetzt = false;
+    while (!(ersetzt && !Datentyp_Gültig(wert->datentyp)) &&
+        !sem_typ_kompatibel_mit_dyn(semantik, ziel, wert->datentyp, false))
+    {
+        if (!sem_wert_umwandeln(speicher, semantik, ziel, wert))
+        {
+            return false;
+        }
+        ersetzt = true;
+    }
+    return true;
+}
+
+// Dasselbe für Bedingungen
+static w32
+sem_wert_ist_bool(BIS_speicher_t* speicher, SEM_t* semantik, SYN_knoten_t* wert)
+{
+    while (Datentyp_Gültig(wert->datentyp) && wert->datentyp->art != SPF_DATENTYP_ART_BOOL)
+    {
+        if (!sem_wert_umwandeln(speicher, semantik, semantik->typen.bool_typ, wert))
+        {
+            return false;
+        }
+    }
+    return true;
+}
+
 static SEM_symbol_t* sem_zeigerziel_analysieren(BIS_speicher_t* speicher, SEM_t* semantik, BIS_text_t name);
 static void sem_instanz_fertigstellen(BIS_speicher_t* speicher, SEM_t* semantik, SEM_datentyp_t* datentyp);
 static w32 sem_alias_ist_offen(BIS_speicher_t* speicher, SEM_t* semantik, SEM_symbol_t* symbol, SPF_spanne_t spanne);
@@ -443,7 +499,7 @@ sem_routine_signatur_vorbereiten(
         {
             sem_ausdruck_analysieren(speicher, semantik, p_init, p_dt);
             if (Datentyp_Gültig(p_dt) && Datentyp_Gültig(p_init->datentyp) &&
-                !sem_typ_kompatibel_mit_dyn(semantik, p_dt, p_init->datentyp, false))
+                !sem_wert_passt(speicher, semantik, p_dt, p_init))
             {
                 spf_diagnostik_melden_fehler_datentypen_inkompatibel(
                     speicher, semantik->diagnostik, p_init->spanne, p_dt, p_init->datentyp);
@@ -518,7 +574,7 @@ sem_routine_signatur_vorbereiten(
             {
                 sem_ausdruck_analysieren(speicher, semantik, re->standard, r_dt);
                 if (Datentyp_Gültig(r_dt) && Datentyp_Gültig(re->standard->datentyp) &&
-                    !sem_typ_kompatibel_mit_dyn(semantik, r_dt, re->standard->datentyp, false))
+                    !sem_wert_passt(speicher, semantik, r_dt, re->standard))
                 {
                     spf_diagnostik_melden_fehler_datentypen_inkompatibel(
                         speicher, semantik->diagnostik, re->standard->spanne, r_dt, re->standard->datentyp);
@@ -1034,7 +1090,7 @@ sem_umgebung_standardwerte_analysieren(BIS_speicher_t* speicher, SEM_t* semantik
         sem_ausdruck_analysieren(speicher, semantik, init, dekl->datentyp);
         sem_closure_global_prüfen(speicher, semantik, init);
         if (Datentyp_Gültig(init->datentyp) &&
-            !sem_typ_kompatibel_mit_dyn(semantik, dekl->datentyp, init->datentyp, false))
+            !sem_wert_passt(speicher, semantik, dekl->datentyp, init))
         {
             spf_diagnostik_melden_fehler_datentypen_inkompatibel(
                 speicher, semantik->diagnostik, init->spanne, dekl->datentyp, init->datentyp);
@@ -1074,6 +1130,9 @@ sem_init(
     semantik->lambda_ohne_rückgabe = NULL;
     semantik->prägung_tiefe = 0;
     semantik->ergebnis_mit_typen = false;
+    semantik->aufruf_basis = NULL;
+    semantik->fehlt = 0;
+    semantik->fehlt_ab = 0;
     semantik->anpassungen = NULL;
     semantik->anpassung_zu_tief = false;
     semantik->anpassung_grund = bis_text("");
@@ -2492,7 +2551,7 @@ sem_variable_analysieren(
                     speicher, semantik->diagnostik, init->spanne,
                     bis_text("nichts darf keinem Non-Null-Zeiger zugewiesen werden; verwende Option[*T]."));
             }
-            else if (!sem_typ_kompatibel_mit_dyn(semantik, datentyp, init->datentyp, false))
+            else if (!sem_wert_passt(speicher, semantik, datentyp, init))
             {
                 spf_diagnostik_melden_fehler_datentypen_inkompatibel(
                     speicher, semantik->diagnostik, init->spanne, datentyp, init->datentyp);
@@ -4555,7 +4614,7 @@ sem_weiche_analysieren(
             {
                 sem_ausdruck_analysieren(speicher, semantik, syn_muster->wächter, semantik->typen.bool_typ);
                 if (Datentyp_Gültig(syn_muster->wächter->datentyp) &&
-                    syn_muster->wächter->datentyp->art != SPF_DATENTYP_ART_BOOL)
+                    !sem_wert_ist_bool(speicher, semantik, syn_muster->wächter))
                 {
                     spf_diagnostik_melden_fehler_datentypen_inkompatibel(
                         speicher, semantik->diagnostik, syn_muster->wächter->spanne,
@@ -4688,7 +4747,7 @@ sem_deklaration_analysieren(
                         speicher, semantik->diagnostik, deklaration->initialisierung->spanne,
                         bis_text("nichts darf keinem Non-Null-Zeiger zugewiesen werden; verwende Option[*T]."));
                 }
-                else if (!sem_typ_kompatibel_mit_dyn(semantik, dt_spez, dt_init, false))
+                else if (!sem_wert_passt(speicher, semantik, dt_spez, syn_init))
                 {
                     SPF_spanne_t spanne = deklaration->initialisierung->spanne;
                     spf_diagnostik_melden_fehler_datentypen_inkompatibel(
@@ -5745,7 +5804,7 @@ sem_variadisch_analysieren(
                 speicher, semantik->diagnostik, element->spanne,
                 bis_text("nichts darf keinem Non-Null-Zeigerparameter übergeben werden."));
         }
-        else if (!sem_typ_kompatibel_mit_dyn(semantik, ziel, element->datentyp, false))
+        else if (!sem_wert_passt(speicher, semantik, ziel, element))
         {
             spf_diagnostik_melden_fehler_datentypen_inkompatibel(
                 speicher, semantik->diagnostik, element->spanne, ziel, element->datentyp);
@@ -6514,17 +6573,17 @@ sem_zuweisungsziel_prüfen(BIS_speicher_t* speicher, SEM_t* semantik, SYN_knoten
 #include "spf/semantik_routinenwert.c"
 #include "spf/semantik_bündel.c"
 
-void
-sem_ausdruck_analysieren(
+// Wahr, wenn eine Erweiterung den Ausdruck nach seiner Prüfung oder statt eines Fehlers ersetzt hat: Dann beginnt sie neu.
+// `ist_aufruf_basis`: Er ist `x/M` in `x/M(…)` und gehört zum Aufruf
+static w32
+sem_ausdruck_prüfen(
     BIS_speicher_t* speicher,
     SEM_t* semantik,
     SYN_knoten_t* knoten,
-    SEM_datentyp_t* erwarteter_datentyp)
+    SEM_datentyp_t* erwarteter_datentyp,
+    w32 ist_aufruf_basis)
 {
-    if (knoten == NULL || semantik == NULL)
-    {
-        return;
-    }
+    w32 eingriffe = spf_erweiterung_hat_eingriffe(semantik);
 
     // Verschachtelte Klammern iterativ entpacken (verhindert tiefe Stack-Rekursion)
     SYN_knoten_t* wurzel = knoten;
@@ -6542,6 +6601,18 @@ sem_ausdruck_analysieren(
         }
         if (ziel == NULL || ziel->art != AST_KNOTEN_AUSDRUCK_KLAMMER || ziel->ausdruck == NULL || klammer_schritte >= 1024)
         {
+            w32 ersetzt = false;
+            if (eingriffe && ziel != NULL && !(ist_aufruf_basis && ziel->art == AST_KNOTEN_AUSDRUCK_EIGENSCHAFT))
+            {
+                SEM_zone_t* zone = semantik->zone;
+                semantik->zone = wurzel->herkunft_zone != NULL ? wurzel->herkunft_zone : zone;
+                ersetzt = spf_erweiterung_vorher(semantik, ziel);
+                semantik->zone = zone;
+            }
+            if (ersetzt)
+            {
+                continue;
+            }
             break;
         }
         ziel = ziel->ausdruck->klammer.ausdruck;
@@ -6550,14 +6621,16 @@ sem_ausdruck_analysieren(
 
     if (ziel == NULL)
     {
-        return;
+        return false;
     }
+    w32 gehört_zum_aufruf = ist_aufruf_basis && ziel->art == AST_KNOTEN_AUSDRUCK_EIGENSCHAFT;
+    SPF_eingriff_stand_t stand = spf_erweiterung_stand(semantik);
 
     if (semantik->rekursion_tiefe >= SEM_MAX_TIEFE)
     {
         sem_melden_zu_tief(speicher, semantik, ziel->spanne);
         ziel->datentyp = semantik->typen.ungültig;
-        return;
+        return false;
     }
 
     // `Beliebig` hilft keinem Teilausdruck beim Ableiten seines Typs: `&x` entsteht für sich und wird
@@ -6574,7 +6647,14 @@ sem_ausdruck_analysieren(
     semantik->rekursion_tiefe += 1;
     sem_ausdruck_analysieren_kern(speicher, semantik, ziel, innen_erwartet);
     semantik->rekursion_tiefe -= 1;
+    w32 ersetzt = eingriffe && semantik->fehlt != 0 &&
+        !(gehört_zum_aufruf && semantik->fehlt == SSS_FEHLER_EIGENSCHAFT) &&
+        spf_erweiterung_statt_fehler(semantik, ziel, &stand);
     semantik->zone = aufrufer_zone;
+    if (ersetzt)
+    {
+        return true;
+    }
 
     if ((ziel->art == AST_KNOTEN_AUSDRUCK_BEZEICHNER || ziel->art == AST_KNOTEN_AUSDRUCK_EIGENSCHAFT) &&
         !ziel->ist_aufruf_ziel && ziel->symbol != NULL && ziel->symbol->art == SYM_ROUTINE &&
@@ -6605,10 +6685,49 @@ sem_ausdruck_analysieren(
 
     if (sem_name_als_wert_melden(speicher, semantik, wurzel, ziel))
     {
-        return;
+        return false;
+    }
+    if (eingriffe && !gehört_zum_aufruf && Datentyp_Gültig(ziel->datentyp))
+    {
+        semantik->zone = wurzel->herkunft_zone != NULL ? wurzel->herkunft_zone : aufrufer_zone;
+        ersetzt = spf_erweiterung_nachher(semantik, ziel, &stand);
+        semantik->zone = aufrufer_zone;
+        if (ersetzt)
+        {
+            return true;
+        }
     }
     sem_einbettung_anpassen(speicher, semantik, wurzel, erwarteter_datentyp);
     sem_selbst_beliebig_prüfen(speicher, semantik, wurzel, erwarteter_datentyp);
+    return false;
+}
+
+void
+sem_ausdruck_analysieren(
+    BIS_speicher_t* speicher,
+    SEM_t* semantik,
+    SYN_knoten_t* knoten,
+    SEM_datentyp_t* erwarteter_datentyp)
+{
+    if (knoten == NULL || semantik == NULL)
+    {
+        return;
+    }
+    w32 ist_aufruf_basis = semantik->aufruf_basis == knoten;
+    n32 fehlt = semantik->fehlt;
+    g32 fehlt_ab = semantik->fehlt_ab;
+    semantik->aufruf_basis = NULL;
+    semantik->fehlt = 0;
+    while (sem_ausdruck_prüfen(speicher, semantik, knoten, erwarteter_datentyp, ist_aufruf_basis))
+    {
+        semantik->fehlt = 0;
+    }
+    // Die fehlende Methode in `x/M(…)` ist ein Fehler des Aufrufs
+    if (!ist_aufruf_basis || semantik->fehlt != SSS_FEHLER_EIGENSCHAFT)
+    {
+        semantik->fehlt = fehlt;
+        semantik->fehlt_ab = fehlt_ab;
+    }
 }
 
 #define SPF_EINBETTEN_MAX_GRÖSSE (64LL * 1024LL * 1024LL)
@@ -6988,6 +7107,7 @@ sem_bezeichner_ausdruck_analysieren(
             knoten->datentyp = semantik->typen.ungültig;
             return;
         }
+        sem_kann_fehlen(semantik, SSS_FEHLER_NAME);
         spf_diagnostik_melden_fehler_unbekannter_bezeichner(
             speicher, semantik->diagnostik, knoten->spanne, ausdruck->bezeichner.wert);
         sem_korrektur_name(speicher, semantik, semantik->zone, ausdruck->bezeichner.wert, false);
@@ -7145,6 +7265,7 @@ sem_index_analysieren(
         }
         else if (basis->datentyp->art == SPF_DATENTYP_ART_ZEIGER && !basis->datentyp->zeiger.ist_mehrfach)
         {
+            sem_kann_fehlen(semantik, SSS_FEHLER_OPERATOR);
             spf_diagnostik_melden_fehler_speicher_sicherheit(
                 speicher, semantik->diagnostik, knoten->spanne,
                 bis_text("Indexzugriff ist nur auf Mehrfach-Zeigern [*]T, Feldern und Typen mit MitIndex erlaubt, nicht auf Einzel-Zeigern *T."));
@@ -7152,6 +7273,7 @@ sem_index_analysieren(
         }
         else
         {
+            sem_kann_fehlen(semantik, SSS_FEHLER_OPERATOR);
             spf_diagnostik_melden_fehler_datentypen_inkompatibel(
                 speicher, semantik->diagnostik, basis->spanne, semantik->typen.ungültig, basis->datentyp);
             knoten->datentyp = semantik->typen.ungültig;
@@ -7236,6 +7358,10 @@ sem_unär_analysieren(
         return;
     }
 
+    if (ausdruck->unär.op != AST_AUSDRUCK_UNÄR_ADRESSE && ausdruck->unär.op != AST_AUSDRUCK_UNÄR_DEREF)
+    {
+        sem_kann_fehlen(semantik, SSS_FEHLER_OPERATOR);
+    }
     if (operand->datentyp->art == SPF_DATENTYP_ART_BÜNDEL && ausdruck->unär.op != AST_AUSDRUCK_UNÄR_ADRESSE)
     {
         sem_bündel_unär_typ_bestimmen(speicher, semantik, knoten);
@@ -7366,6 +7492,10 @@ sem_binär_typ_bestimmen(
     Syn_Ausdruck* links = ausdruck->binär.links;
     Syn_Ausdruck* rechts = ausdruck->binär.rechts;
 
+    if (Datentyp_Gültig(links->datentyp) && Datentyp_Gültig(rechts->datentyp))
+    {
+        sem_kann_fehlen(semantik, SSS_FEHLER_OPERATOR);
+    }
     if ((links->datentyp != NULL && links->datentyp->art == SPF_DATENTYP_ART_BÜNDEL) ||
         (rechts->datentyp != NULL && rechts->datentyp->art == SPF_DATENTYP_ART_BÜNDEL))
     {
@@ -7397,6 +7527,7 @@ sem_binär_typ_bestimmen(
         knoten->datentyp = semantik->typen.ungültig;
         return;
     }
+    sem_kann_fehlen(semantik, SSS_FEHLER_OPERATOR); // ein Literal, das nicht in den Typ passt, ist keiner
 
     // Operator-Ueberladung ueber Standard-Vertraege (Addierbar, Subtrahierbar, Multiplizierbar, Dividierbar, Gleich, Ordnung)
     if (links->datentyp->art == SPF_DATENTYP_ART_SCHABLONE ||
@@ -7732,9 +7863,18 @@ sem_binär_analysieren(
     SYN_knoten_t* knoten,
     SEM_datentyp_t* erwarteter_datentyp)
 {
+    w32 eingriffe = spf_erweiterung_hat_eingriffe(semantik);
+    SPF_eingriff_stand_t stand = spf_erweiterung_stand(semantik);
     g32 anzahl = 1;
     for (SYN_knoten_t* k = knoten; sem_kette_links(k) != NULL; k = sem_kette_links(k))
     {
+        while (eingriffe && sem_kette_links(k) != NULL && spf_erweiterung_vorher(semantik, sem_kette_links(k)))
+        {
+        }
+        if (sem_kette_links(k) == NULL)
+        {
+            break;
+        }
         anzahl += 1;
     }
 
@@ -7758,11 +7898,18 @@ sem_binär_analysieren(
         {
             erwartet = sem_ist_logisch(kette[i - 1]->ausdruck->binär.op) ? semantik->typen.bool_typ : NULL;
         }
+        semantik->fehlt = 0;
         sem_binär_operanden_analysieren(speicher, semantik, kette[i], i < anzahl - 1);
         sem_binär_typ_bestimmen(speicher, semantik, kette[i], erwartet);
-        if (i > 0)
+        // Den Abschluss des äußersten Glieds macht `sem_ausdruck_analysieren`
+        if (i > 0 && eingriffe &&
+            ((semantik->fehlt != 0 && spf_erweiterung_statt_fehler(semantik, kette[i], &stand)) ||
+             (Datentyp_Gültig(kette[i]->datentyp) && spf_erweiterung_nachher(semantik, kette[i], &stand))))
         {
-            // Den Abschluss des äußersten Glieds macht `sem_ausdruck_analysieren`
+            sem_ausdruck_analysieren(speicher, semantik, kette[i], erwartet);
+        }
+        else if (i > 0)
+        {
             sem_einbettung_anpassen(speicher, semantik, kette[i], erwartet);
             sem_selbst_beliebig_prüfen(speicher, semantik, kette[i], erwartet);
         }
@@ -7875,7 +8022,7 @@ sem_aufruf_analysieren(
                 SYN_knoten_t* arg = bis_feld_zgr_element(ausdruck->aufruf.argumente, 0);
                 sem_ausdruck_analysieren(speicher, semantik, arg, eintrag->einzel_typ);
                 if (Datentyp_Gültig(eintrag->einzel_typ) && Datentyp_Gültig(arg->datentyp) &&
-                    !sem_typ_kompatibel_mit_dyn(semantik, eintrag->einzel_typ, arg->datentyp, false))
+                    !sem_wert_passt(speicher, semantik, eintrag->einzel_typ, arg))
                 {
                     spf_diagnostik_melden_fehler_datentypen_inkompatibel(
                         speicher, semantik->diagnostik, arg->spanne, eintrag->einzel_typ, arg->datentyp);
@@ -7898,7 +8045,7 @@ sem_aufruf_analysieren(
                     SYN_knoten_t* arg = bis_feld_zgr_element(ausdruck->aufruf.argumente, k);
                     sem_ausdruck_analysieren(speicher, semantik, arg, t_dt);
                     if (Datentyp_Gültig(t_dt) && Datentyp_Gültig(arg->datentyp) &&
-                        !sem_typ_kompatibel_mit_dyn(semantik, t_dt, arg->datentyp, false))
+                        !sem_wert_passt(speicher, semantik, t_dt, arg))
                     {
                         spf_diagnostik_melden_fehler_datentypen_inkompatibel(
                             speicher, semantik->diagnostik, arg->spanne, t_dt, arg->datentyp);
@@ -7962,6 +8109,7 @@ sem_aufruf_analysieren(
                 }
                 if (gefunden_vm == NULL)
                 {
+                    sem_kann_fehlen(semantik, SSS_FEHLER_EIGENSCHAFT);
                     spf_diagnostik_melden_fehler_vertrag(
                         speicher, semantik->diagnostik, ef->spanne,
                         bis_text("Methode ist im dyn-Vertrag nicht vorhanden."));
@@ -8004,7 +8152,7 @@ sem_aufruf_analysieren(
                     SYN_knoten_t* arg = bis_feld_zgr_element(ausdruck->aufruf.argumente, ai);
                     sem_ausdruck_analysieren(speicher, semantik, arg, pdt);
                     if (Datentyp_Gültig(pdt) && Datentyp_Gültig(arg->datentyp) &&
-                        !sem_typ_kompatibel_mit_dyn(semantik, pdt, arg->datentyp, false))
+                        !sem_wert_passt(speicher, semantik, pdt, arg))
                     {
                         spf_diagnostik_melden_fehler_datentypen_inkompatibel(speicher, semantik->diagnostik, arg->spanne, pdt, arg->datentyp);
                     }
@@ -8138,7 +8286,7 @@ sem_aufruf_analysieren(
                     SYN_knoten_t* arg = bis_feld_zgr_element(ausdruck->aufruf.argumente, ai);
                     sem_ausdruck_analysieren(speicher, semantik, arg, pdt);
                     if (Datentyp_Gültig(pdt) && Datentyp_Gültig(arg->datentyp) &&
-                        !sem_typ_kompatibel_mit_dyn(semantik, pdt, arg->datentyp, false))
+                        !sem_wert_passt(speicher, semantik, pdt, arg))
                     {
                         spf_diagnostik_melden_fehler_datentypen_inkompatibel(speicher, semantik->diagnostik, arg->spanne, pdt, arg->datentyp);
                     }
@@ -8192,7 +8340,7 @@ sem_aufruf_analysieren(
                         SYN_knoten_t* arg = bis_feld_zgr_element(ausdruck->aufruf.argumente, ai);
                         sem_ausdruck_analysieren(speicher, semantik, arg, pdt);
                         if (Datentyp_Gültig(pdt) && Datentyp_Gültig(arg->datentyp) &&
-                            !sem_typ_kompatibel_mit_dyn(semantik, pdt, arg->datentyp, false))
+                            !sem_wert_passt(speicher, semantik, pdt, arg))
                         {
                             spf_diagnostik_melden_fehler_datentypen_inkompatibel(speicher, semantik->diagnostik, arg->spanne, pdt, arg->datentyp);
                         }
@@ -8265,7 +8413,7 @@ sem_aufruf_analysieren(
                         SYN_knoten_t* arg = bis_feld_zgr_element(ausdruck->aufruf.argumente, ai);
                         sem_ausdruck_analysieren(speicher, semantik, arg, pdt);
                         if (Datentyp_Gültig(pdt) && Datentyp_Gültig(arg->datentyp) &&
-                            !sem_typ_kompatibel_mit_dyn(semantik, pdt, arg->datentyp, false))
+                            !sem_wert_passt(speicher, semantik, pdt, arg))
                         {
                             spf_diagnostik_melden_fehler_datentypen_inkompatibel(speicher, semantik->diagnostik, arg->spanne, pdt, arg->datentyp);
                         }
@@ -8293,6 +8441,7 @@ sem_aufruf_analysieren(
     }
     else
     {
+        semantik->aufruf_basis = basis;
         sem_ausdruck_analysieren(speicher, semantik, basis, NULL);
     }
     if (!sem_überladung_auflösen(speicher, semantik, knoten))
@@ -8405,7 +8554,7 @@ sem_aufruf_analysieren(
                     speicher, semantik->diagnostik, argument->spanne,
                     bis_text("nichts darf keinem Non-Null-Zeigerparameter übergeben werden."));
             }
-            else if (!sem_typ_kompatibel_mit_dyn(semantik, parameter, argument->datentyp, false))
+            else if (!sem_wert_passt(speicher, semantik, parameter, argument))
             {
                 spf_diagnostik_melden_fehler_datentypen_inkompatibel(
                     speicher, semantik->diagnostik, argument->spanne, parameter, argument->datentyp);
@@ -8474,6 +8623,7 @@ sem_eigenschaft_analysieren(
         }
         if (!Symbol_Gültig(mod_sym) || mod_sym->ist_mit_alias)
         {
+            sem_kann_fehlen(semantik, SSS_FEHLER_NAME);
             spf_diagnostik_melden_fehler_unbekannter_bezeichner(
                 speicher, semantik->diagnostik, eigenschaft->spanne, name);
             sem_korrektur_name(speicher, semantik, basis->symbol->zone, name, false);
@@ -8700,6 +8850,7 @@ sem_eigenschaft_analysieren(
     }
     if (!Symbol_Gültig(feld_sym))
     {
+        sem_kann_fehlen(semantik, SSS_FEHLER_EIGENSCHAFT);
         spf_diagnostik_melden_fehler_eigenschaft_nicht_in_schablone(
             speicher, semantik->diagnostik, eigenschaft->spanne, ziel_dt->symbol, name);
         knoten->datentyp = semantik->typen.ungültig;
@@ -9328,7 +9479,7 @@ sem_kompositum_analysieren(
                 sem_verweis_auf(semantik, e->name, e->spanne, spf_spanne(), SPF_NAME_FELD, erw_feld);
                 sem_ausdruck_analysieren(speicher, semantik, e->ausdruck, erw_feld);
                 if (Datentyp_Gültig(erw_feld) && Datentyp_Gültig(e->ausdruck->datentyp) &&
-                    !sem_typ_kompatibel_mit_dyn(semantik, erw_feld, e->ausdruck->datentyp, false))
+                    !sem_wert_passt(speicher, semantik, erw_feld, e->ausdruck))
                 {
                     spf_diagnostik_melden_fehler_datentypen_inkompatibel(
                         speicher, semantik->diagnostik, e->ausdruck->spanne, erw_feld, e->ausdruck->datentyp);
@@ -9350,7 +9501,7 @@ sem_kompositum_analysieren(
             sem_verweis(semantik, e->spanne, feld_sym);
             sem_ausdruck_analysieren(speicher, semantik, e->ausdruck, feld_sym->datentyp);
             if (Datentyp_Gültig(feld_sym->datentyp) && Datentyp_Gültig(e->ausdruck->datentyp) &&
-                !sem_typ_kompatibel_mit_dyn(semantik, feld_sym->datentyp, e->ausdruck->datentyp, false))
+                !sem_wert_passt(speicher, semantik, feld_sym->datentyp, e->ausdruck))
             {
                 spf_diagnostik_melden_fehler_datentypen_inkompatibel(
                     speicher, semantik->diagnostik, e->ausdruck->spanne, feld_sym->datentyp, e->ausdruck->datentyp);
@@ -9382,7 +9533,7 @@ sem_kompositum_analysieren(
             }
             sem_ausdruck_analysieren(speicher, semantik, e->ausdruck, erw_feld);
             if (Datentyp_Gültig(erw_feld) && Datentyp_Gültig(e->ausdruck->datentyp) &&
-                !sem_typ_kompatibel_mit_dyn(semantik, erw_feld, e->ausdruck->datentyp, false))
+                !sem_wert_passt(speicher, semantik, erw_feld, e->ausdruck))
             {
                 spf_diagnostik_melden_fehler_datentypen_inkompatibel(
                     speicher, semantik->diagnostik, e->ausdruck->spanne, erw_feld, e->ausdruck->datentyp);
@@ -9684,15 +9835,29 @@ sem_anweisung_analysieren(
         return false;
     }
 
-    while (knoten->art == AST_KNOTEN_ANWEISUNG_ERWEITERUNG)
+    // Den Block um die Anweisungen der Dateiebene hat niemand geschrieben
+    w32 eingriffe = spf_erweiterung_hat_eingriffe(semantik) &&
+        knoten != semantik->hauptblock && knoten != semantik->globale_anweisungen;
+    for (;;)
     {
-        spf_erweiterung_knoten_ersetzen(semantik, knoten);
+        if (knoten->art == AST_KNOTEN_ANWEISUNG_ERWEITERUNG)
+        {
+            spf_erweiterung_knoten_ersetzen(semantik, knoten);
+            continue;
+        }
+        if (eingriffe && spf_erweiterung_vorher(semantik, knoten))
+        {
+            continue;
+        }
+        SPF_eingriff_stand_t stand = spf_erweiterung_stand(semantik);
+        semantik->rekursion_tiefe += 1;
+        w32 erg = sem_anweisung_analysieren_kern(speicher, semantik, knoten, ziel_typ);
+        semantik->rekursion_tiefe -= 1;
+        if (!eingriffe || !spf_erweiterung_nachher(semantik, knoten, &stand))
+        {
+            return erg;
+        }
     }
-
-    semantik->rekursion_tiefe += 1;
-    w32 erg = sem_anweisung_analysieren_kern(speicher, semantik, knoten, ziel_typ);
-    semantik->rekursion_tiefe -= 1;
-    return erg;
 }
 
 static w32
@@ -9783,7 +9948,7 @@ sem_anweisung_analysieren_kern(
             {
                 sem_ausdruck_analysieren(speicher, semantik, bed, semantik->typen.bool_typ);
                 if (Ausdruck_Gültig(bed) && Datentyp_Gültig(bed->datentyp) &&
-                    bed->datentyp->art != SPF_DATENTYP_ART_BOOL)
+                    !sem_wert_ist_bool(speicher, semantik, bed))
                 {
                     spf_diagnostik_melden_fehler_datentypen_inkompatibel(
                         speicher, semantik->diagnostik, bed->spanne, semantik->typen.bool_typ, bed->datentyp);
@@ -10078,7 +10243,7 @@ sem_anweisung_analysieren_kern(
                     sem_verweis_rückgabe(semantik, r_typ, gefunden, e->spanne);
                     sem_ausdruck_analysieren(speicher, semantik, e->ausdruck, slot_dt);
                     if (Datentyp_Gültig(slot_dt) && Datentyp_Gültig(e->ausdruck->datentyp) &&
-                        !sem_typ_kompatibel_mit_dyn(semantik, slot_dt, e->ausdruck->datentyp, false))
+                        !sem_wert_passt(speicher, semantik, slot_dt, e->ausdruck))
                     {
                         spf_diagnostik_melden_fehler_datentypen_inkompatibel(
                             speicher, semantik->diagnostik, e->ausdruck->spanne, slot_dt, e->ausdruck->datentyp);
@@ -10128,7 +10293,7 @@ sem_anweisung_analysieren_kern(
                         sem_ausdruck_analysieren(speicher, semantik, e->ausdruck, slot_dt);
                     }
                     if (Datentyp_Gültig(slot_dt) && Datentyp_Gültig(e->ausdruck->datentyp) &&
-                        !sem_typ_kompatibel_mit_dyn(semantik, slot_dt, e->ausdruck->datentyp, false))
+                        !sem_wert_passt(speicher, semantik, slot_dt, e->ausdruck))
                     {
                         spf_diagnostik_melden_fehler_datentypen_inkompatibel(
                             speicher, semantik->diagnostik, e->ausdruck->spanne, slot_dt, e->ausdruck->datentyp);
@@ -10153,7 +10318,7 @@ sem_anweisung_analysieren_kern(
             {
                 sem_ausdruck_analysieren(speicher, semantik, ausdruck, ziel_typ);
                 if (Datentyp_Gültig(ausdruck->datentyp) &&
-                    !sem_typ_kompatibel_mit_dyn(semantik, ziel_typ, ausdruck->datentyp, false))
+                    !sem_wert_passt(speicher, semantik, ziel_typ, ausdruck))
                 {
                     spf_diagnostik_melden_fehler_datentypen_inkompatibel(
                         speicher, semantik->diagnostik, ausdruck->spanne, ziel_typ, ausdruck->datentyp);
@@ -10348,7 +10513,7 @@ sem_anweisung_analysieren_kern(
             {
                 sem_ausdruck_analysieren(speicher, semantik, bedingung, semantik->typen.bool_typ);
                 if (Ausdruck_Gültig(bedingung) && Datentyp_Gültig(bedingung->datentyp) &&
-                    bedingung->datentyp->art != SPF_DATENTYP_ART_BOOL)
+                    !sem_wert_ist_bool(speicher, semantik, bedingung))
                 {
                     spf_diagnostik_melden_fehler_datentypen_inkompatibel(
                         speicher, semantik->diagnostik, bedingung->spanne, semantik->typen.bool_typ, bedingung->datentyp);
@@ -10478,7 +10643,7 @@ sem_anweisung_analysieren_kern(
                         speicher, semantik->diagnostik, rechts->spanne,
                         bis_text("nichts darf keinem Non-Null-Zeiger zugewiesen werden; verwende Option[*T]."));
                 }
-                else if (!sem_typ_kompatibel_mit_dyn(semantik, links->datentyp, rechts->datentyp, false))
+                else if (!sem_wert_passt(speicher, semantik, links->datentyp, rechts))
                 {
                     spf_diagnostik_melden_fehler_datentypen_inkompatibel(
                         speicher, semantik->diagnostik, rechts->spanne, links->datentyp, rechts->datentyp);
@@ -10491,7 +10656,7 @@ sem_anweisung_analysieren_kern(
             Syn_Ausdruck* bed = anweisung->annahme.bedingung;
             sem_ausdruck_analysieren(speicher, semantik, bed, semantik->typen.bool_typ);
             if (Ausdruck_Gültig(bed) && Datentyp_Gültig(bed->datentyp) &&
-                bed->datentyp->art != SPF_DATENTYP_ART_BOOL)
+                !sem_wert_ist_bool(speicher, semantik, bed))
             {
                 spf_diagnostik_melden_fehler_datentypen_inkompatibel(
                     speicher, semantik->diagnostik, bed->spanne, semantik->typen.bool_typ, bed->datentyp);
@@ -10542,7 +10707,7 @@ sem_anweisung_analysieren_kern(
                     }
                     sem_ausdruck_analysieren(speicher, semantik, expr, fsym->datentyp);
                     if (Datentyp_Gültig(fsym->datentyp) && Datentyp_Gültig(expr->datentyp) &&
-                        !sem_typ_kompatibel_mit_dyn(semantik, fsym->datentyp, expr->datentyp, false))
+                        !sem_wert_passt(speicher, semantik, fsym->datentyp, expr))
                     {
                         spf_diagnostik_melden_fehler_datentypen_inkompatibel(
                             speicher, semantik->diagnostik, expr->spanne, fsym->datentyp, expr->datentyp);
@@ -10625,8 +10790,11 @@ sem_anweisung_analysieren_kern(
 
         default:
         {
-            spf_diagnostik_melden_fehler_unbekannte_anweisung(
-                speicher, semantik->diagnostik, knoten->spanne, knoten);
+            if (!knoten->fehler_gemeldet)
+            {
+                spf_diagnostik_melden_fehler_unbekannte_anweisung(
+                    speicher, semantik->diagnostik, knoten->spanne, knoten);
+            }
         } break;
     }
 

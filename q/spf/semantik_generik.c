@@ -1476,7 +1476,7 @@ sem_impl_eintrag_vorbereiten(
             kausdr = ak_dekl->deklaration->initialisierung;
             sem_ausdruck_analysieren(speicher, semantik, kausdr, kdt);
             if (Datentyp_Gültig(kdt) && Datentyp_Gültig(kausdr->datentyp) &&
-                !sem_typ_kompatibel_mit_dyn(semantik, kdt, kausdr->datentyp, false))
+                !sem_wert_passt(speicher, semantik, kdt, kausdr))
             {
                 spf_diagnostik_melden_fehler_datentypen_inkompatibel(
                     speicher, semantik->diagnostik, kausdr->spanne, kdt, kausdr->datentyp);
@@ -3582,7 +3582,7 @@ sem_generik_wert_argument(
     {
         return false;
     }
-    if (!sem_typ_kompatibel_mit_dyn(semantik, typ, argument->datentyp, false))
+    if (!sem_wert_passt(speicher, semantik, typ, argument))
     {
         spf_diagnostik_melden_fehler_datentypen_inkompatibel(
             speicher, semantik->diagnostik, argument->spanne, typ, argument->datentyp);

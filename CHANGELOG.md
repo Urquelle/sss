@@ -7,6 +7,11 @@ Das Format orientiert sich an [Keep a Changelog](https://keepachangelog.com/de/1
 ## [Unveröffentlicht]
 
 ### Hinzugefügt
+- **Erweiterungen greifen in gewöhnliches SSS ein (`sss-4kq.3`, `k/extensions.md`):** Eine Erweiterung kann jetzt vorhandene Ausdrücke und Anweisungen ersetzen, vor ihrer Prüfung, danach oder statt eines Fehlers. Beispiel `d/beispiel_eingriffe.sss` mit `d/erweiterungen/bequem.c`.
+  - **Statt eines Fehlers** geht bei unbekannten Namen, fehlenden Feldern und Methoden, Operatoren und Umwandlungen. So wird `x/Quadrat()` zu `Quadrat(x)` oder `»Nr. « + 5` zu einem Text.
+  - **Den Ersatz prüft der Ersteller** wie jeden anderen Quelltext. Ist er falsch, steht der Fehler an der ersetzten Stelle.
+  - **Mehrere Erweiterungen** kommen in der Reihenfolge des Dateikopfs dran, und jede sieht, was die vorige geliefert hat. Eine generische Routine folgt den Erweiterungen der Datei, in der sie steht.
+  - **Schnittstelle:** Version 3 mit `erweiterung_eingreifen`, `Eingriff`, `Zieltyp` und `Zeichen`. Erweiterungen für ältere Versionen laden weiterhin.
 - **Eigene Syntax durch Erweiterungen (`sss-4kq.2`, `k/extensions.md`):** Eine Erweiterung kann jetzt Blöcke wie `#sql { … {grenze} … }`, Wörter, Zeichen, Operatoren und Anweisungen mitbringen. Sie macht daraus gewöhnliches SSS, das der Ersteller normal prüft. Beispiel `d/beispiel_eigene_syntax.sss`.
   - **Schreiben:** Den Ersatz gibt sie als SSS-Text mit Platzhaltern an, etwa `Potenz($1; $2)`. Die Typen der Ausdrücke kennt sie dabei. Beispiele in C: `d/erweiterungen/sql.c` und `rechnen.c`.
   - **Im Editor:** Sprungziel, Umbenennen und Umbauten gehen auch in Ausdrücken innerhalb eines Blocks. Eigene Glieder färbt die Erweiterung selbst.

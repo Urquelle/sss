@@ -17,7 +17,8 @@
 #define SPF_ERWEITERUNG_NAME_MAX 64
 
 static BIS_text_t sem_typ_kurzname(BIS_speicher_t* speicher, SEM_datentyp_t* dt);
-static w32 erw_anmelden_lassen(SPF_erweiterungen_t* e, SPF_erweiterung_t* erweiterung);
+static void sem_überladung_argument_vorab(BIS_speicher_t* speicher, SEM_t* semantik, SYN_knoten_t* arg);
+static w32 erw_anmelden_lassen(SPF_erweiterungen_t* e, SPF_erweiterung_t* erweiterung, w32* eingriff_falsch);
 static BIS_text_t erw_doppelbelegung(const SPF_erweiterung_t* a, const SPF_erweiterung_t* b);
 
 static BIS_text_t
@@ -160,6 +161,7 @@ erw_laden(SPF_erweiterungen_t* e, BIS_speicher_t* speicher, BIS_text_t name, con
     *(void**)&neu.Lexen = bis_bs_bibliothek_symbol(bibliothek, "erweiterung_lexen");
     *(void**)&neu.Lesen = bis_bs_bibliothek_symbol(bibliothek, "erweiterung_lesen");
     *(void**)&neu.Ersetzen = bis_bs_bibliothek_symbol(bibliothek, "erweiterung_ersetzen");
+    *(void**)&neu.Eingreifen = bis_bs_bibliothek_symbol(bibliothek, "erweiterung_eingreifen");
     *(void**)&neu.Datei = bis_bs_bibliothek_symbol(bibliothek, "erweiterung_datei");
     if (Version == NULL || (neu.Datei == NULL && neu.Anmelden == NULL))
     {
@@ -183,8 +185,19 @@ erw_laden(SPF_erweiterungen_t* e, BIS_speicher_t* speicher, BIS_text_t name, con
     *erg = neu;
     bis_sf_init(&erg->auslöser);
     bis_sf_init(&erg->operatoren);
-    if (!erw_anmelden_lassen(e, erg))
+    bis_sf_init(&erg->eingriffe);
+    bis_sf_init(&erg->namen);
+    w32 eingriff_falsch = false;
+    if (!erw_anmelden_lassen(e, erg, &eingriff_falsch))
     {
+        if (eingriff_falsch)
+        {
+            *meldung = spf_diagnostik_formatieren(speicher,
+                "Die Erweiterung »%s« meldet einen Eingriff an, der nicht geht: Er braucht einen Zeitpunkt, eine Art von "
+                "Knoten, die Eingriffe erlaubt, oder einen Fehler, und »erweiterung_eingreifen«.", name.daten);
+            bis_bs_bibliothek_schließen(bibliothek);
+            return NULL;
+        }
         *meldung = spf_diagnostik_formatieren(speicher,
             "Die Erweiterung »%s« meldet einen Auslöser an, der nicht geht: Er braucht eine Nummer über 0, einen Text von "
             "1 bis %d Bytes ohne Leerzeichen am Anfang und »erweiterung_lexen« oder »erweiterung_lesen«; die Stärke eines "
@@ -272,11 +285,12 @@ spf_erweiterung_einschalten(SPF_schöpfer_t* schöpfer, SPF_lexer_t* lexer, BIS_
     }
 
     SPF_datei_erweiterungen_t* dateien = schöpfer->datei_erweiterungen;
-    SPF_datei_erweiterung_t neu = { .quelle = lexer->quelle, .erweiterung = geladen };
+    SPF_datei_erweiterung_t neu = { .quelle = lexer->quelle, .erweiterung = geladen, .ab = lexer->index };
     bis_sf_hinzufügen(sp, &dateien->liste, neu);
     dateien->fehlt = dateien->fehlt || geladen == NULL;
     if (geladen != NULL)
     {
+        dateien->eingriffe = dateien->eingriffe || bis_sf_anzahl(&geladen->eingriffe) > 0;
         bis_sf_hinzufügen(sp, &lexer->aktive, bis_sf_letztes(&dateien->liste));
     }
     return meldung;
@@ -330,6 +344,7 @@ typedef enum ERW_phase_e
     ERW_PHASE_LEXEN,
     ERW_PHASE_LESEN,
     ERW_PHASE_ERSETZEN,
+    ERW_PHASE_EINGREIFEN,
 } ERW_phase_e;
 
 // Ein Aufruf einer Erweiterung. Was die Phase nicht hat, ist NULL
@@ -347,6 +362,7 @@ struct SSS_lauf_t
     BIS_text_t inhalt;
     SSS_knoten_t datei;
     w32 fehlerhaft; // sie hat Unzulässiges verlangt
+    w32 eingriff_falsch;
 
     SPF_lexer_t* lexer;
     BIS_feld_t* glieder;
@@ -357,9 +373,15 @@ struct SSS_lauf_t
     SPF_syntax_t* syntax;
     SPF_glied_t* anfang; // das Glied, an dem der Parser sie gerufen hat
     g32 bindung;         // als Operator: so stark bindet der rechte Operand mindestens
+
+    SSS_knoten_t* wurzel; // ersetzen, eingreifen: der Knoten, um den es geht
+    uint32_t zeitpunkt;
+    SEM_datentyp_t* ziel; // SSS_FEHLER_UMWANDLUNG
+    n8 stempel[4];        // SYN_knoten_t.eingriffe für neue Knoten
 };
 
 static SEM_datentyp_t* erw_typ_vorab(SSS_lauf_t* lauf, SSS_knoten_t* knoten);
+static w32 erw_ist_feldname(const SSS_knoten_t* knoten);
 
 g32
 spf_erweiterung_knotenart(g32 art)
@@ -547,9 +569,21 @@ erw_typname(SSS_lauf_t* lauf, SSS_knoten_t* knoten)
 {
     const SYN_knoten_t* k = knoten != NULL ? knoten->knoten : NULL;
     SEM_datentyp_t* dt = k != NULL ? k->datentyp : NULL;
-    if (k != NULL && lauf->phase == ERW_PHASE_ERSETZEN)
+    w32 vorher = lauf->phase == ERW_PHASE_ERSETZEN ||
+        (lauf->phase == ERW_PHASE_EINGREIFEN && lauf->zeitpunkt == SSS_VOR_PRÜFUNG);
+    if (k != NULL && vorher)
     {
-        dt = k->kategorie == AST_KNOTEN_KATEGORIE_AUSDRUCK ? erw_typ_vorab(lauf, knoten) : NULL;
+        // Den eigenen Typ gibt es noch nicht: Danach zu fragen hieße, dieselbe Erweiterung noch einmal zu rufen
+        dt = k->kategorie == AST_KNOTEN_KATEGORIE_AUSDRUCK && knoten != lauf->wurzel && !erw_ist_feldname(knoten)
+            ? erw_typ_vorab(lauf, knoten) : NULL;
+    }
+    else if (dt == NULL && k != NULL && k->kategorie == AST_KNOTEN_KATEGORIE_AUSDRUCK &&
+        lauf->phase == ERW_PHASE_EINGREIFEN && lauf->zeitpunkt == SSS_STATT_FEHLER && knoten != lauf->wurzel &&
+        !erw_ist_feldname(knoten))
+    {
+        // Gibt es die Methode nicht, sind ihre Argumente noch nicht geprüft
+        sem_überladung_argument_vorab(lauf->schöpfer->pspeicher, lauf->semantik, knoten->knoten);
+        dt = k->datentyp;
     }
     // Der Name einer Deklaration hat ihren Typ. Bei mehreren Namen steht er nur fest, wenn er im Quelltext steht
     if (dt == NULL && k != NULL && k->art == AST_KNOTEN_AUSDRUCK_BEZEICHNER && knoten->eltern != NULL)
@@ -603,6 +637,7 @@ erw_melden(SSS_lauf_t* lauf, uint32_t schwere, SSS_knoten_t* knoten, SSS_text_t 
 }
 
 #include "spf/erweiterung_syntax.c"
+#include "spf/erweiterung_eingriff.c"
 
 static const SSS_ersteller_t erw_ersteller = {
     .version = SSS_ERWEITERUNG_VERSION,
@@ -632,6 +667,9 @@ static const SSS_ersteller_t erw_ersteller = {
     .Nummer = erw_nummer,
     .Benutzt = erw_benutzt,
     .Vorlage = erw_vorlage,
+    .Eingriff = erw_eingriff,
+    .Zieltyp = erw_zieltyp,
+    .Zeichen = erw_zeichen,
 };
 
 // --- Ausführen -----------------------------------------------------------------------------------
@@ -689,7 +727,7 @@ spf_erweiterungen_ausführen(SPF_schöpfer_t* schöpfer, SEM_t* semantik)
     for (n64 i = 0; i < bis_sf_anzahl(&dateien->liste); ++i)
     {
         SPF_datei_erweiterung_t* da = bis_sf_element(&dateien->liste, i);
-        if (da->überholt || da->erweiterung->Datei == NULL)
+        if (da->überholt || da->für != NULL || da->erweiterung->Datei == NULL)
         {
             continue;
         }

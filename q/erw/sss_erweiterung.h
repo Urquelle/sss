@@ -20,7 +20,7 @@ extern "C" {
 
 // Fassung der Schnittstelle. Jede Ergänzung erhöht sie; sie steht immer am Ende, darum lädt ein Ersteller auch
 // Erweiterungen für frühere Fassungen. Eine für eine spätere lehnt er ab.
-#define SSS_ERWEITERUNG_VERSION 2
+#define SSS_ERWEITERUNG_VERSION 3
 
 #if defined(_WIN32)
 #define SSS_ERWEITERUNG_EXPORT __declspec(dllexport)
@@ -189,6 +189,23 @@ typedef struct SSS_glied_t
     SSS_stelle_t stelle;
 } SSS_glied_t;
 
+// --- Eingriffe in gewöhnliche Knoten ---
+
+typedef enum SSS_zeitpunkt_e
+{
+    SSS_VOR_PRÜFUNG = 1,  // der Knoten hat noch keinen Typ
+    SSS_NACH_PRÜFUNG = 2, // er ist ohne Fehler geprüft
+    SSS_STATT_FEHLER = 3, // er hat genau einen der Fehler aus SSS_fehler_e
+} SSS_zeitpunkt_e;
+
+typedef enum SSS_fehler_e
+{
+    SSS_FEHLER_NAME = 1,        // der Name ist unbekannt. Knoten: BEZEICHNER, bei `Modul/Name` EIGENSCHAFT
+    SSS_FEHLER_EIGENSCHAFT = 2, // weder Feld noch Methode. Knoten: bei `x/M(…)` der AUFRUF, sonst die EIGENSCHAFT
+    SSS_FEHLER_OPERATOR = 3,    // geht mit diesen Typen nicht. Knoten: BINÄR, UNÄR oder INDEX
+    SSS_FEHLER_UMWANDLUNG = 4,  // der Wert hat nicht den Typ, den die Stelle verlangt (`Zieltyp`). Knoten: der Wert
+} SSS_fehler_e;
+
 // Die Tabelle, die jeder Rückruf bekommt; sie gilt, solange der Prozess läuft. Neue Funktionen kommen ans Ende
 typedef struct SSS_ersteller_t
 {
@@ -201,6 +218,8 @@ typedef struct SSS_ersteller_t
     SSS_knoten_t* (*Kind)(SSS_lauf_t* lauf, SSS_knoten_t* knoten, int64_t index); // NULL außerhalb
     // Was der Knoten nennt oder einführt, bei der Datei ihr Pfad; leer, wenn er keinen Namen hat
     SSS_text_t (*Name)(SSS_lauf_t* lauf, SSS_knoten_t* knoten);
+    // Wie es in der Datei steht. Was eine Erweiterung eingesetzt hat, steht dort nicht: Es nennt die Stelle, die es ersetzt.
+    // Ein Text am Rand kommt ohne sein Anführungszeichen
     SSS_text_t (*Quelltext)(SSS_lauf_t* lauf, SSS_knoten_t* knoten);
     void (*Stelle)(SSS_lauf_t* lauf, SSS_knoten_t* knoten, SSS_stelle_t* erg);
     // Der Typ, den der Ersteller bestimmt hat, z. B. `G32` oder `*Punkt`. Leer, wenn der Knoten keinen hat oder er
@@ -252,12 +271,25 @@ typedef struct SSS_ersteller_t
     void (*Anhängen)(SSS_lauf_t* lauf, SSS_knoten_t* eigener, SSS_knoten_t* kind);
     uint32_t (*Nummer)(SSS_lauf_t* lauf, SSS_knoten_t* eigener); // auch in erweiterung_ersetzen
     // Diesen Namen der Datei benutzt der spätere Ersatz. Nur nötig, wenn der Knoten in einer Konstante, einem `#wenn` oder
-    // `#!` stehen kann: Dort entscheidet sich vor der Semantik, was gebraucht wird. (erweiterung_lesen)
+    // `#!` stehen kann: Dort entscheidet sich vor der Semantik, was gebraucht wird. (erweiterung_lesen; in
+    // erweiterung_anmelden gilt es für jede solche Stelle der Datei, für die Eingriffe)
     void (*Benutzt)(SSS_lauf_t* lauf, SSS_text_t name);
 
     // Gewöhnliche Knoten aus SSS-Text. `$1` ist das erste Kind von `eigener`, `$2` das zweite; ohne Platzhalter darf er
-    // NULL sein. Namen gelten wie an der Stelle des eigenen Knotens. (erweiterung_lesen, erweiterung_ersetzen)
+    // NULL sein. Namen gelten wie an der Stelle des eigenen Knotens. (erweiterung_lesen, erweiterung_ersetzen,
+    // erweiterung_eingreifen; dort darf `eigener` auch ein gewöhnlicher Knoten sein)
     SSS_knoten_t* (*Vorlage)(SSS_lauf_t* lauf, uint32_t ort, SSS_text_t text, SSS_knoten_t* eigener);
+
+    // --- Ab Version 3 ---
+
+    // Meldet einen Eingriff an. `art` ist die Art der Knoten (SSS_knoten_art_e), bei SSS_STATT_FEHLER der Fehler
+    // (SSS_fehler_e). Es gehen Ausdrücke mit einem Wert und Anweisungen, nicht aber UNGÜLTIG, KLAMMER, REIHE, VARIADISCH,
+    // TYP, Deklarationen von Typen, IMPORT, LADE, BEDINGT, FEHLER und ERWEITERUNG. (erweiterung_anmelden)
+    void (*Eingriff)(SSS_lauf_t* lauf, uint32_t zeitpunkt, uint32_t art);
+    // Bei SSS_FEHLER_UMWANDLUNG der Typ, den die Stelle verlangt, geschrieben wie bei `Typname`; sonst leer
+    SSS_text_t (*Zieltyp)(SSS_lauf_t* lauf);
+    // Das Zeichen von BINÄR, UNÄR und ZUWEISUNG, etwa `+`, `∧` oder `+=`; sonst leer. (überall)
+    SSS_text_t (*Zeichen)(SSS_lauf_t* lauf, SSS_knoten_t* knoten);
 } SSS_ersteller_t;
 
 // --- Was eine Erweiterung exportiert: je Aufgabe eine Funktion ---
@@ -270,7 +302,7 @@ SSS_ERWEITERUNG_EXPORT uint32_t erweiterung_version(void);
 
 // Die folgenden Funktionen sind einzeln freiwillig, eine davon muss da sein. Sie laufen nie in zwei Fäden zugleich
 
-// Läuft einmal nach dem Laden und nennt Auslöser und Operatoren
+// Läuft einmal nach dem Laden und nennt Auslöser, Operatoren und Eingriffe
 SSS_ERWEITERUNG_EXPORT void erweiterung_anmelden(const SSS_ersteller_t* ersteller, SSS_lauf_t* lauf);
 
 // An einem Auslöser: `text` ist der Rest der Datei ab dort, bei einem Rohblock sein Inhalt. Liefert, wie viele Bytes davon
@@ -288,6 +320,24 @@ SSS_ERWEITERUNG_EXPORT SSS_knoten_t* erweiterung_lesen(
 // der Kinder, die Ausdrücke sind; leer, wenn ein Kind einen Fehler hat oder sein Typ noch offen ist
 SSS_ERWEITERUNG_EXPORT SSS_knoten_t* erweiterung_ersetzen(
     const SSS_ersteller_t* ersteller, SSS_lauf_t* lauf, SSS_knoten_t* eigener);
+
+// Während der Prüfung an jedem Knoten, für den `Eingriff` angemeldet ist; `fehler` ist 0 oder aus SSS_fehler_e. Liefert mit
+// `Vorlage`, was an seine Stelle tritt, oder eines seiner Kinder. NULL: Er bleibt. Der Ersatz wird geprüft wie jeder
+// andere Knoten; zum selben Zeitpunkt kommt er nicht noch einmal an diese Erweiterung, wohl aber an die nächsten im Kopf
+// der Datei.
+//
+// - `$1`, `$2` in der Vorlage sind die Kinder von `knoten`. Für andere Knoten oder ihn selbst sammelt sie `Eigener` mit
+//   `Anhängen`; der eigene Knoten ist dann nur die Liste und nie der Ersatz
+// - Vor der Prüfung bestimmt `Typname` den Typ eines Kindes an einer Kopie
+// - SSS_STATT_FEHLER: Mit einem Ersatz entfällt der Fehler. Meldet die Erweiterung ohne Ersatz selbst einen, gilt ihrer
+// - Derselbe Quelltext kann mehrmals drankommen: in Kopien für `Typname` und in jeder Ausprägung einer generischen
+//   Routine. In deren Definition, wo die Typen offen sind, geschieht nichts
+// - Ein Ersatz, der erst nach der Prüfung oder statt eines Fehlers kommt, geht nicht mehr an SSS_VOR_PRÜFUNG dieser
+//   Erweiterung und der vor ihr
+// - Nicht angeboten werden Feldnamen hinter `/`, das `x/M` in `x/M(…)`, unbekannte Typen und die Wahl einer Überladung
+// - Die Eltern des Knotens sind nicht zu sehen
+SSS_ERWEITERUNG_EXPORT SSS_knoten_t* erweiterung_eingreifen(
+    const SSS_ersteller_t* ersteller, SSS_lauf_t* lauf, uint32_t zeitpunkt, uint32_t fehler, SSS_knoten_t* knoten);
 
 // Läuft für jede Datei, die die Erweiterung einschaltet, sobald sie ohne Fehler geprüft ist. `datei` ist die Wurzel ihres
 // Syntaxbaums

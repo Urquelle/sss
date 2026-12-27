@@ -1,0 +1,57 @@
+## Beispielprogramm: Eine Erweiterung greift in gewöhnliches SSS ein (k/extensions.md)
+##
+## »bequem« ersetzt Ausdrücke vor der Prüfung, nach der Prüfung oder dort, wo sonst ein Fehler stünde. Was sie einsetzt,
+## prüft der Ersteller wie jeden anderen Quelltext. Zuerst bauen (Windows; unter Linux ».so« und -fPIC):
+##   clang -shared -fexec-charset=utf-8 -Iq/erw -o e/bequem.dll d/erweiterungen/bequem.c
+##
+## Aufruf: e/sss --erweiterungen e d/beispiel_eingriffe.sss
+
+#erweiterung "bequem".
+
+#import "std/ea.sss".
+#import "std/text.sss".
+#import "std/speicher.sss".
+
+ZeigeWert || (quelltext | Text; ergebnis | Text) { AusgabeZeile(»{} ist {}«; quelltext; ergebnis). }
+
+Teile || (a | G64; b | G64) -> G64
+{
+    wenn b == 0 { ergo 0. }
+    ## Dieses `:` wird wieder zu `Teile`, darum steht hier eine Division, die »bequem« nicht anfasst
+    ergo G64(G128(a) : G128(b)).
+}
+
+Verbunden || (a | Text; b | Text) -> Text { ergo FormatiereTemp(»{}{}«; a; b). }
+
+Quadrat || (x | G64) -> G64 { ergo x * x. }
+Plus    || (x | G64; y | G64) -> G64 { ergo x + y. }
+
+Einstellung || (name | Text) -> Text { ergo Verbunden(name; » aus der Datei«). }
+
+HÄLFTE || G64(84) : 2.
+
+## Generisch: Hier entscheidet erst der Typ, ob eingegriffen wird
+Halbiere || (x | ?T) -> T { ergo x : 2. }
+
+Ausführen || () -> G32
+{
+    a | G64 = 7.
+    null_wert | G64 = 0.
+
+    ## Vor der Prüfung
+    Zeige(a * 2).
+
+    ## Nach der Prüfung
+    Zeige(a : null_wert).
+    Zeige(Halbiere(9,0)).
+    Zeige(Halbiere(a)).
+    Zeige(HÄLFTE).
+
+    ## Statt eines Fehlers
+    Zeige(a/Quadrat()/Plus(1)).
+    t | Text = a.
+    Zeige(t).
+    AusgabeZeile(»{}«; »Nr. « + 5 + » von « + a).
+    AusgabeZeile(»{}«; konf_sprache).
+    ergo 0.
+}

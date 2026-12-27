@@ -1135,6 +1135,7 @@ spf_syntax(SPF_schöpfer_t* schöpfer, BIS_text_t quelle, BIS_Feld(SPF_glied_t*)
     erg->in_vertrag = false;
     erg->einsätze = NULL;
     erg->einsätze_benutzt = NULL;
+    erg->eingesetzt = NULL;
     erg->diagnostik.meldungen = bis_feld_zgr(schöpfer->pspeicher, sizeof(SPF_meldung_t));
 
     return erg;

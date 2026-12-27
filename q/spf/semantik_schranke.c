@@ -305,7 +305,7 @@ sem_vertrag_aufruf_analysieren(
             : NULL;
         sem_ausdruck_analysieren(speicher, semantik, arg, pdt);
         if (Datentyp_Gültig(pdt) && Datentyp_Gültig(arg->datentyp) &&
-            !sem_typ_kompatibel_mit_dyn(semantik, pdt, arg->datentyp, false))
+            !sem_wert_passt(speicher, semantik, pdt, arg))
         {
             spf_diagnostik_melden_fehler_datentypen_inkompatibel(
                 speicher, semantik->diagnostik, arg->spanne, pdt, arg->datentyp);

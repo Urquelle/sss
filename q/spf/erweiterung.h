@@ -17,6 +17,7 @@ struct SPF_lexer_t;
 struct SPF_glied_t;
 struct SPF_syntax_t;
 struct SYN_knoten_t;
+struct SEM_datentyp_t;
 
 #if defined(_WIN32) || defined(WIN32)
 #define SPF_ERWEITERUNG_ENDUNG ".dll"
@@ -45,6 +46,12 @@ typedef struct SPF_eigener_operator_t
     n32 stärke;
 } SPF_eigener_operator_t;
 
+typedef struct SPF_eingriff_t
+{
+    n32 zeitpunkt; // SSS_zeitpunkt_e
+    n32 art;       // SSS_knoten_art_e, bei SSS_STATT_FEHLER SSS_fehler_e
+} SPF_eingriff_t;
+
 // Die Funktionen heißen wie die Exporte in erw/sss_erweiterung.h; jede kann fehlen
 typedef struct SPF_erweiterung_t
 {
@@ -53,9 +60,13 @@ typedef struct SPF_erweiterung_t
     int64_t (*Lexen)(const SSS_ersteller_t* ersteller, SSS_lauf_t* lauf, uint32_t nummer, SSS_text_t text);
     SSS_knoten_t* (*Lesen)(const SSS_ersteller_t* ersteller, SSS_lauf_t* lauf, uint32_t ort, SSS_knoten_t* links);
     SSS_knoten_t* (*Ersetzen)(const SSS_ersteller_t* ersteller, SSS_lauf_t* lauf, SSS_knoten_t* eigener);
+    SSS_knoten_t* (*Eingreifen)(const SSS_ersteller_t* ersteller, SSS_lauf_t* lauf, uint32_t zeitpunkt, uint32_t fehler,
+        SSS_knoten_t* knoten);
     void (*Datei)(const SSS_ersteller_t* ersteller, SSS_lauf_t* lauf, SSS_knoten_t* datei);
     BIS_SegmentFeld(SPF_auslöser_t) auslöser;
     BIS_SegmentFeld(SPF_eigener_operator_t) operatoren;
+    BIS_SegmentFeld(SPF_eingriff_t) eingriffe;
+    BIS_SegmentFeld(BIS_text_t) namen; // `Benutzt` beim Anmelden: für jede Konstante und jedes `#wenn` der Datei
 } SPF_erweiterung_t;
 
 // Was der Prozess geladen hat und woher. Alle Schöpfer eines Prozesses teilen es sich, auch über Fäden hinweg.
@@ -80,6 +91,9 @@ typedef struct SPF_datei_erweiterung_t
     BIS_text_t quelle;
     SPF_erweiterung_t* erweiterung; // NULL: ließ sich nicht laden oder verträgt sich nicht, ist gemeldet
     w32 überholt;                   // die Datei wurde noch einmal eingelesen
+    n32 ab;                         // gilt für Knoten ab hier; nur in der REPL nicht der Kopf
+    // `quelle` ist ein Bruchstück, das in die Datei dieses Eintrags eingesetzt wird, sonst NULL
+    struct SPF_datei_erweiterung_t* für;
     void* merken;                   // `Speicher` der Schnittstelle
     g64 merken_größe;
 } SPF_datei_erweiterung_t;
@@ -88,6 +102,7 @@ typedef struct SPF_datei_erweiterungen_t
 {
     BIS_SegmentFeld(SPF_datei_erweiterung_t) liste;
     w32 fehlt; // mindestens eine Datei hat ihre Erweiterung nicht
+    w32 eingriffe; // mindestens eine greift in gewöhnliche Knoten ein
 } SPF_datei_erweiterungen_t;
 
 SPF_erweiterungen_t* spf_erweiterungen_erstellen(BIS_speicher_t* speicher);
@@ -121,6 +136,34 @@ struct SYN_knoten_t* spf_erweiterung_lesen(struct SPF_syntax_t* syntax, g32 ort,
 struct SYN_knoten_t* spf_erweiterung_einsatz(struct SPF_syntax_t* syntax, g32 kategorie);
 // Semantik: aus dem eigenen Knoten wird an Ort und Stelle ein gewöhnlicher
 void spf_erweiterung_knoten_ersetzen(struct SEM_t* semantik, struct SYN_knoten_t* knoten);
+
+// Eingriffe in gewöhnliche Knoten (spf/erweiterung_eingriff.c). Je Knoten zählt SYN_knoten_t.eingriffe, wie viele
+// Erweiterungen seiner Datei schon gefragt sind
+typedef enum SPF_eingriff_zähler_e
+{
+    SPF_EINGRIFF_VOR = 0,
+    SPF_EINGRIFF_NACH,
+    SPF_EINGRIFF_STATT,
+    SPF_EINGRIFF_UMWANDLUNG,
+} SPF_eingriff_zähler_e;
+
+// Wie lang die Listen der Semantik waren, bevor ein Knoten geprüft wurde
+typedef struct SPF_eingriff_stand_t
+{
+    g32 meldungen, annahmen, sprünge, marken;
+} SPF_eingriff_stand_t;
+
+w32 spf_erweiterung_hat_eingriffe(const struct SEM_t* semantik);
+SPF_eingriff_stand_t spf_erweiterung_stand(const struct SEM_t* semantik);
+// Alle: wahr, wenn an Ort und Stelle ein Ersatz steht, der noch zu prüfen ist
+w32 spf_erweiterung_vorher(struct SEM_t* semantik, struct SYN_knoten_t* knoten);
+w32 spf_erweiterung_nachher(struct SEM_t* semantik, struct SYN_knoten_t* knoten, const SPF_eingriff_stand_t* stand);
+// Für den Fehler in SEM_t.fehlt
+w32 spf_erweiterung_statt_fehler(struct SEM_t* semantik, struct SYN_knoten_t* knoten, const SPF_eingriff_stand_t* stand);
+w32 spf_erweiterung_umwandeln(struct SEM_t* semantik, struct SYN_knoten_t* knoten, struct SEM_datentyp_t* ziel);
+// Die Erweiterung mit Nummer `index` für Knoten von `quelle` ab `versatz`, sonst NULL
+SPF_datei_erweiterung_t* spf_erweiterung_der_datei(
+    const struct SPF_schöpfer_t* schöpfer, BIS_text_t quelle, g32 versatz, g32 index);
 
 // Feste Nummer aus erw/sss_erweiterung.h zu einer inneren Knotenart
 g32 spf_erweiterung_knotenart(g32 art);

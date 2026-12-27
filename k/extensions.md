@@ -1,6 +1,6 @@
 # Concept: Extensions (`Erweiterung`)
 
-**Status:** Designed (grilled 2026-12-27); stages 1 and 2 implemented (`q/erw/sss_erweiterung.h`, `q/spf/erweiterung.c`, `q/spf/erweiterung_syntax.c`), stages 3 to 7 open  
+**Status:** Designed (grilled 2026-12-27); stages 1 to 3 implemented (`q/erw/sss_erweiterung.h`, `q/spf/erweiterung.c`, `q/spf/erweiterung_syntax.c`, `q/spf/erweiterung_eingriff.c`), stages 4 to 7 open  
 **Related Issues:** `sss-4kq` (epic), `sss-ew0.4` (IR access from a workbench, shares the C functions of stage 6), `sss-zq4` (Ersteller as a library, shares the header)
 
 ---
@@ -25,7 +25,7 @@ Extensions need not be written in C: `--bib` builds a C library from the `#expor
 - One public header, `sss_erweiterung.h`. It contains only opaque handles (`Kennung`: node, type, symbol, IR routine, block, instruction) and a table of functions which the Ersteller passes on every call. Internal headers (`asb.h`, `semantik.h`, `ir.h`) are never part of it.
 - The table carries a version and only grows at its end.
 - Node kinds, IR operations and IR types have their own fixed numbers in the header. The internal enumerations grow in the middle, so a test in `qs` compares both lists.
-- An extension exports one C function per role instead of filling in function pointers, because SSS cannot store a routine in a C function pointer (`k/ffi.md` 5.7). Stage 1: `erweiterung_version`, checked first, and `erweiterung_datei`, which runs once for each file that names the extension. Stage 2 (version 2): `erweiterung_anmelden` (names triggers and operators), `erweiterung_lexen`, `erweiterung_lesen` (parser) and `erweiterung_ersetzen` (semantics). Each is optional.
+- An extension exports one C function per role instead of filling in function pointers, because SSS cannot store a routine in a C function pointer (`k/ffi.md` 5.7). Stage 1: `erweiterung_version`, checked first, and `erweiterung_datei`, which runs once for each file that names the extension. Stage 2 (version 2): `erweiterung_anmelden` (names triggers and operators), `erweiterung_lexen`, `erweiterung_lesen` (parser) and `erweiterung_ersetzen` (semantics). Stage 3 (version 3): `erweiterung_eingreifen` (existing nodes). Each is optional.
 - Callbacks never run in two threads at once: one lock per process covers all extensions, because one can call the Ersteller and thereby another extension.
 - An extension built for an older version of the header still loads; one built for a newer version is an error.
 - The price: an extension can only do what the table offers.
@@ -81,6 +81,10 @@ kunden |= #sql {
   - *before* the check: replace the node,
   - *after* the check: read types, report, replace,
   - *instead of an error*: a name, method, operator or conversion was not found. If the extension returns a replacement, there is no error.
+- **Termination:** each node counts, per point in time, how many extensions of its file it has passed. New nodes of a replacement start behind the extension that made them; children put into the template keep their own count. So an extension never sees its own result at the same point in time, and a replacement after the check or instead of an error does not go back to interventions before the check.
+- **Not offered:** field names behind `/`, the `x/M` of `x/M(…)` (the call is offered instead), ranges, unknown types, the choice of an overload, and declarations at file level.
+- **Declarations** can be replaced before the check only; afterwards their name is taken.
+- **Constants and `#wenn`** are computed in a program of their own that contains only what they name. An extension therefore names in `erweiterung_anmelden` what its interventions use (`Benutzt`).
 - Everything an extension returns passes the normal check. The rules of SSS (types, scopes) cannot be overridden, because lowering relies on them.
 - Several extensions run in the order of their lines in the head; each sees the result of the previous one.
 - A generic routine follows the extensions of the file in which it is written, even if another file instantiates it.

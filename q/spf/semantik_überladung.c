@@ -584,7 +584,9 @@ sem_überladung_meldungen_verwerfen(BIS_speicher_t* speicher, SEM_t* semantik, g
     for (g32 i = anfang; i < bis_feld_anzahl(*meldungen); ++i)
     {
         SPF_meldung_t* m = bis_feld_zgr_element(*meldungen, i);
-        if (m->spanne.von.versatz < arg->spanne.von.versatz || m->spanne.von.versatz > arg->spanne.bis.versatz ||
+        // Eine Erweiterung sieht den Knoten nur einmal
+        if (m->fehler->kennung == SPF_FEHLER_KENNUNG_ERWEITERUNG_MELDUNG ||
+            m->spanne.von.versatz < arg->spanne.von.versatz || m->spanne.von.versatz > arg->spanne.bis.versatz ||
             !bis_text_ist_gleich(m->spanne.von.quelldatei, arg->spanne.von.quelldatei))
         {
             bis_feld_zgr_hinzufügen(speicher, &behalten, m);

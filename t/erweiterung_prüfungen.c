@@ -316,7 +316,7 @@ erweiterung_prüfer_fehlende_prüfen(BIS_betriebssystem_t* bs)
     // Dahinter steht jeweils, was ohne die Erweiterung viele Fehler ergäbe
     static const struct { const char* name; const char* schalter; const char* text; } fälle[] = {
         { "qs_erw_fehlt", "--erweiterungen=e", "»qs_erw_fehlt« ist nicht eingerichtet" },
-        { "qs_erw_neu", "--erweiterungen=e", "»qs_erw_neu« ist für Version 3 der Schnittstelle gebaut" },
+        { "qs_erw_neu", "--erweiterungen=e", "»qs_erw_neu« ist für Version 4 der Schnittstelle gebaut" },
         { "qs_erw_null", "--erweiterungen=e", "»qs_erw_null« ist für Version 0 der Schnittstelle gebaut" },
         { "qs_erw_andere", "--erweiterungen=e", "Sie exportiert »erweiterung_version« nicht" },
         { "qs_erw_keine", "--erweiterungen=e", "»qs_erw_keine« lässt sich nicht laden" },
@@ -997,6 +997,296 @@ erweiterung_prüfer_eingaben_prüfen(BIS_betriebssystem_t* bs)
     return prüfung_ergebnis_erfolg();
 }
 
+#define QS_ERW_GRIFF_KOPF \
+    "#erweiterung \"qs_erw_griff\".\n" \
+    "Punkt || schablone { a | G32. }\n" \
+    "AlsPunkt || (x | G32) -> Punkt { ergo { /a = x }. }\n" \
+    "F || (x | G32) -> G32 { ergo x + 1. }\n" \
+    "Nach || (x | G32) -> G32 { ergo x. }\n" \
+    "NachMeldet || (x | G32) -> G32 { ergo x. }\n" \
+    "Meldet || (x | G32) -> G32 { ergo x. }\n" \
+    "Da || (p | Punkt; x | G32) -> G32 { ergo p/a * 100 + x. }\n" \
+    "Plus || (p | Punkt; q | Punkt) -> Punkt { ergo { /a = p/a + q/a }. }\n" \
+    "Nimm || (p | Punkt) -> G32 { ergo p/a. }\n" \
+    "Über || (x | G32) -> G32 { ergo 1000 + x. }\n" \
+    "Über || (x | Text) -> G32 { ergo 2000. }\n" \
+    "Setze || (p | Punkt; q | Punkt = AlsPunkt(1)) -> G32 { ergo p/a + q/a. }\n" \
+    "Zurück || (x | G32) -> Punkt { ergo x. }\n" \
+    "Gen || (x | ?T) -> G32 { ergo x + 4. }\n" \
+    "GenP || (x | ?T) -> Punkt { ergo x + 4. }\n" \
+    "K || Doppelt(4) + zwei.\n" \
+    "#wenn K == 10 { ZEHN || 10. } sonst { ZEHN || 0. }\n"
+
+// Eine Erweiterung ersetzt gewöhnliche Knoten vor ihrer Prüfung, danach und statt eines Fehlers
+Prüfung_Ergebnis
+erweiterung_prüfer_eingriffe_prüfen(BIS_betriebssystem_t* bs)
+{
+    static char ausgabe[QS_ERW_AUSGABE_GRÖSSE];
+    static char nativ[QS_ERW_AUSGABE_GRÖSSE];
+    g32 code = -1;
+    TEST_ANNAHME(qs_erw_bibliothek(bs, "d/erweiterungen/bequem.c", "bequem"), "»bequem« bauen");
+    TEST_ANNAHME(qs_erw_bibliothek(bs, "t/erweiterung_eingriffe.c", "qs_erw_griff"), "Erweiterung bauen");
+    const char* beispiel[] = { "--erweiterungen", "e", "d/beispiel_eingriffe.sss", NULL };
+    TEST_ANNAHME(qs_erw_lauf(bs, beispiel, &code, ausgabe) && code == 0, "Beispiel läuft");
+    TEST_ANNAHME(strstr(ausgabe, "a * 2 ist 14\na : null_wert ist 0\nHalbiere(9,0) ist 4,5\nHalbiere(a) ist 3\nHÄLFTE ist 42\n"
+        "a/Quadrat()/Plus(1) ist 50\nt ist 7\nNr. 5 von 7\nsprache aus der Datei\n") != NULL, "Ausgabe des Beispiels");
+
+    // Zeile und was sie ausgibt
+    static const struct { const char* zeile; const char* soll; } fälle[] = {
+        { "#ausgabe Kind(5).", "5\n" },
+        { "#ausgabe Doppelt(Doppelt(3)).", "12\n" },
+        { "#ausgabe Typ(Typ(Doppelt(4))).", "1\n" },
+        { "#ausgabe Feld(p/a).", "7\n" },
+        { "#ausgabe Nach(Nach(5)).", "500\n" },
+        { "#ausgabe zwei + 1.", "3\n" },
+        { "#ausgabe p/halb.", "1\n" },
+        { "#ausgabe p/Fehlt(p/Fehlt(zwei)).", "602\n" },
+        { "#ausgabe p[5].", "305\n" },
+        { "#ausgabe -p.", "3\n" },
+        { "#ausgabe (p + p + p + 1)/a.", "10\n" },
+        { "#ausgabe 1 + Nimm(p + p).", "7\n" },
+        { "#ausgabe Nimm((5)).", "5\n" },
+        { "{ q | Punkt = 8. #ausgabe q/a. q = 9. #ausgabe q/a. }", "8\n9\n" },
+        { "#ausgabe Setze(1) + Setze(1; 2).", "5\n" },
+        { "#ausgabe Zurück(6)/a.", "6\n" },
+        { "{ l | [2]Punkt = {1; 2}. #ausgabe l[1]/a. }", "2\n" },
+        { "wenn 5 { #ausgabe 77. }", "77\n" },
+        { "{ i | G32 = 2. solange i { #ausgabe i. i -= 1. } }", "2\n1\n" },
+        { "annahme(5).", "" },
+        { "{ um | G32 = 1. #ausgabe um. #ausgabe um * 2. }", "2\n4\n" },
+        { "#ausgabe 7 |> 2 |> 1.", "4\n" },
+        { "#ausgabe »neu«.", "»alt«\n" },
+        { "#ausgabe 100.", "101\n102\n" },
+        { "#ausgabe 200.", "201\n" },
+        { "{ vorn | G32 = 1. #ausgabe ersatz. }", "9\n" },
+        { "{ sprung ende. #ausgabe 5. <ende>. #ausgabe 6. }", "300\n5\n6\n" },
+        { "{ #ausgabe 1. #ausgabe 11. }", "2\n" },
+        { "#ausgabe Über(zwei) + Über(»neu«) + Über(Kind(6)).", "4008\n" },
+        { "{ f |= (x | Punkt) -> G32 { ergo x/a. }. #ausgabe f(3). }", "3\n" },
+        { "für j | 0..zwei { #ausgabe j. }", "0\n1\n" },
+        { "weiche Doppelt(2) { 4 => { #ausgabe 44. } sonst => { } }", "44\n" },
+        { "#ausgabe Gen(1). #ausgabe GenP(p)/a.", "5\n7\n" },
+        { "#ausgabe K + ZEHN. #ausgabe #! Doppelt(8) + zwei.", "20\n18\n" },
+    };
+    static char datei[16384];
+    static char soll[4096];
+    g32 n = snprintf(datei, sizeof(datei), "%sAusführen || () -> G32\n{\n    p | Punkt = { /a = 3 }.\n", QS_ERW_GRIFF_KOPF);
+    g32 m = 0;
+    for (g32 i = 0; i < (g32)(sizeof(fälle) / sizeof(fälle[0])); ++i)
+    {
+        n += snprintf(datei + n, sizeof(datei) - (size_t)n, "    #ausgabe %d.\n    %s\n", (int)(1100 + i), fälle[i].zeile);
+        m += snprintf(soll + m, sizeof(soll) - (size_t)m, "%d\n%s", (int)(1100 + i), fälle[i].soll);
+    }
+    snprintf(datei + n, sizeof(datei) - (size_t)n, "    ergo 0.\n}\n");
+    TEST_ANNAHME(qs_erw_schreiben(bs, "e/qs_erw_griff.sss", datei), "Datei schreiben");
+    const char* vm[] = { "--erweiterungen", "e", "e/qs_erw_griff.sss", NULL };
+    TEST_ANNAHME(qs_erw_lauf(bs, vm, &code, ausgabe), "Ersteller starten");
+    if (code != 0 || strstr(ausgabe, soll) == NULL)
+    {
+        printf("%s\n", ausgabe);
+        return prüfung_ergebnis_fehlschlag(__FILE__, __LINE__, bis_text("Ausgabe in der VM"));
+    }
+    const char* bau[] = { "--erweiterungen", "e", "--backend", "x64", "-o", "e/qs_erw_griff.exe", "e/qs_erw_griff.sss", NULL };
+    TEST_ANNAHME(qs_erw_lauf(bs, bau, &code, ausgabe) && code == 0, "Nativ übersetzen");
+    const char* args[] = { "e/qs_erw_griff.exe" };
+    g64 länge = 0;
+    memset(nativ, 0, sizeof(nativ));
+    TEST_ANNAHME(bis_bs_prozess_ausführen(bs, args, 1, &code, nativ, sizeof(nativ), &länge) && code == 0, "Nativ starten");
+    qs_erw_ohne_wagenrücklauf(nativ);
+    TEST_ANNAHME(strcmp(nativ, soll) == 0, "Nativ dieselbe Ausgabe");
+
+    // Jede Ebene wird ersetzt, ohne dass die inneren jedes Mal wieder von vorn beginnen
+    n = snprintf(datei, sizeof(datei), "%sAusführen || () -> G32\n{\n    #ausgabe 0 * ", QS_ERW_GRIFF_KOPF);
+    for (g32 i = 0; i < 20; ++i)
+    {
+        n += snprintf(datei + n, sizeof(datei) - (size_t)n, "p/Fehlt(Kind(");
+    }
+    n += snprintf(datei + n, sizeof(datei) - (size_t)n, "zwei");
+    for (g32 i = 0; i < 20; ++i)
+    {
+        n += snprintf(datei + n, sizeof(datei) - (size_t)n, "))");
+    }
+    snprintf(datei + n, sizeof(datei) - (size_t)n, ".\n    ergo 0.\n}\np | Punkt = { /a = 3 }.\n");
+    TEST_ANNAHME(qs_erw_schreiben(bs, "e/qs_erw_fall.sss", datei), "Datei schreiben");
+    const char* tief[] = { "--check", "--erweiterungen", "e", "e/qs_erw_fall.sss", NULL };
+    TEST_ANNAHME(qs_erw_lauf(bs, tief, &code, ausgabe), "Ersteller starten");
+    if (code != 0)
+    {
+        printf("%s\n", ausgabe);
+        return prüfung_ergebnis_fehlschlag(__FILE__, __LINE__, bis_text("Tiefe Schachtelung"));
+    }
+    return prüfung_ergebnis_erfolg();
+}
+
+// Ersatz, der nicht geht oder selbst falsch ist: immer genau eine Meldung, nie ein Absturz
+Prüfung_Ergebnis
+erweiterung_prüfer_eingriffsfehler_prüfen(BIS_betriebssystem_t* bs)
+{
+    static char ausgabe[QS_ERW_AUSGABE_GRÖSSE];
+    static const char passt_nicht[] = "»qs_erw_griff« liefert hier einen Ersatz, der an diese Stelle nicht passt.";
+    static const struct { const char* zeile; const char* text; g32 code; } fälle[] = {
+        { "#ausgabe Selbst_zurück(5).", "Unbekannter Bezeichner 'Selbst_zurück'", 1 },
+        { "#ausgabe Endlos(5).", "Unbekannter Bezeichner 'Endlos'", 1 },
+        { "#ausgabe Anweisung(5).", passt_nicht, 1 },
+        { "#ausgabe Eigen(5).", passt_nicht, 1 },
+        { "#ausgabe Über(Eigen(5)).", passt_nicht, 1 },
+        { "#ausgabe Falsch(5).", "Die Vorlage »1 + )« der Erweiterung »qs_erw_griff« ist kein gültiges SSS", 1 },
+        { "#ausgabe Fehlt3(5).", "Für $3 gibt es kein Kind.", 1 },
+        { "#ausgabe Unbekannt(5).", "Unbekannter Bezeichner 'gibts_nicht'", 1 },
+        { "#ausgabe kreis.", "Unbekannter Bezeichner 'kreis'", 1 },
+        { "#ausgabe ich.", "Unbekannter Bezeichner 'ich'", 1 },
+        { "#ausgabe eigener_fehler.", "fehler: so nicht (Erweiterung »qs_erw_griff«)", 1 },
+        { "#ausgabe Über(eigener_fehler).", "fehler: so nicht (Erweiterung »qs_erw_griff«)", 1 },
+        { "x | G32 = text_statt_zahl.", "[E0016]", 1 },
+        { "#ausgabe p/Fehlt(»a«).", "Eigenschaft 'Fehlt' wurde in der Schablone nicht gefunden", 1 },
+        { "#ausgabe p/Fehlt(gibts_nicht).", "Eigenschaft 'Fehlt' wurde in der Schablone nicht gefunden", 1 },
+        { "#ausgabe p/Anders(4).", "Eigenschaft 'Anders' wurde in der Schablone nicht gefunden", 1 },
+        { "#ausgabe p - p.", "[E0041]", 1 },
+        { "x | Punkt = »a«.", "[E0016]", 1 },
+        { "hinten | G32 = 1.", "ersetzt eine Deklaration nach ihrer Prüfung", 1 },
+        { "#ausgabe Meldet(5).", "warnung: vorher gesehen", 0 },
+        { "#ausgabe Über(Meldet(5)).", "warnung: vorher gesehen", 0 },
+        { "#ausgabe NachMeldet(5).", "warnung: nachher gesehen", 0 },
+    };
+    g32 code = -1;
+    TEST_ANNAHME(qs_erw_bereit(bs, "t/erweiterung_eingriffe.c", "qs_erw_griff"), "Erweiterung bauen");
+    for (g32 i = 0; i < (g32)(sizeof(fälle) / sizeof(fälle[0])); ++i)
+    {
+        static char datei[4096];
+        snprintf(datei, sizeof(datei), "%sAusführen || () -> G32\n{\n    p | Punkt = { /a = 3 }.\n    %s\n    ergo 0.\n}\n",
+            QS_ERW_GRIFF_KOPF, fälle[i].zeile);
+        TEST_ANNAHME(qs_erw_schreiben(bs, "e/qs_erw_fall.sss", datei), "Datei schreiben");
+        const char* lauf[] = { "--check", "--erweiterungen", "e", "e/qs_erw_fall.sss", NULL };
+        TEST_ANNAHME(qs_erw_lauf(bs, lauf, &code, ausgabe), "Ersteller starten");
+        if (code != fälle[i].code || strstr(ausgabe, fälle[i].text) == NULL || qs_erw_zählen(ausgabe, " [E0") != 1)
+        {
+            printf("\n  Code %d\n%s\n", (int)code, ausgabe);
+            return prüfung_ergebnis_fehlschlag(__FILE__, __LINE__, bis_text((char*)fälle[i].zeile));
+        }
+    }
+
+    // Was beim Anmelden nicht geht
+    static const char* const anmeldungen[] = {
+        "e->Eingriff(l, SSS_VOR_PRÜFUNG, SSS_KNOTEN_AUSDRUCK_KLAMMER);",
+        "e->Eingriff(l, SSS_STATT_FEHLER, 5);",
+        "e->Eingriff(l, 9, SSS_KNOTEN_AUSDRUCK_AUFRUF);",
+        "e->Eingriff(l, SSS_VOR_PRÜFUNG, SSS_KNOTEN_AUSDRUCK_AUFRUF);", // ohne erweiterung_eingreifen
+    };
+    for (g32 i = 0; i < (g32)(sizeof(anmeldungen) / sizeof(anmeldungen[0])); ++i)
+    {
+        char quelle[1024];
+        snprintf(quelle, sizeof(quelle), "#include \"sss_erweiterung.h\"\n"
+            "SSS_ERWEITERUNG_EXPORT uint32_t erweiterung_version(void) { return SSS_ERWEITERUNG_VERSION; }\n"
+            "SSS_ERWEITERUNG_EXPORT void erweiterung_anmelden(const SSS_ersteller_t* e, SSS_lauf_t* l) { %s }\n"
+            "%s", anmeldungen[i], i == 3 ? "" :
+            "SSS_ERWEITERUNG_EXPORT SSS_knoten_t* erweiterung_eingreifen(const SSS_ersteller_t* e, SSS_lauf_t* l, uint32_t z,\n"
+            "    uint32_t f, SSS_knoten_t* k) { (void)e; (void)l; (void)z; (void)f; return k; }\n");
+        TEST_ANNAHME(qs_erw_schreiben(bs, "e/qs_erw_anmelden.c", quelle) &&
+            qs_erw_bibliothek(bs, "e/qs_erw_anmelden.c", "qs_erw_anmelden") &&
+            qs_erw_schreiben(bs, "e/qs_erw_fall.sss",
+                "#erweiterung \"qs_erw_anmelden\".\nAusführen || () -> G32 { ergo 0. }\n"), "Erweiterung bauen");
+        const char* lauf[] = { "--check", "--erweiterungen", "e", "e/qs_erw_fall.sss", NULL };
+        TEST_ANNAHME(qs_erw_lauf(bs, lauf, &code, ausgabe) && code == 1 &&
+            strstr(ausgabe, "»qs_erw_anmelden« meldet einen Eingriff an, der nicht geht") != NULL, (char*)anmeldungen[i]);
+    }
+    return prüfung_ergebnis_erfolg();
+}
+
+// Die Reihenfolge im Kopf entscheidet, und jede Datei folgt nur ihren eigenen Erweiterungen, auch in generischen Routinen,
+// die eine andere Datei ausprägt, in der REPL und in Eingesetztem
+Prüfung_Ergebnis
+erweiterung_prüfer_reihenfolge_prüfen(BIS_betriebssystem_t* bs)
+{
+    static char ausgabe[QS_ERW_AUSGABE_GRÖSSE];
+    for (g32 i = 0; i < 2; ++i)
+    {
+        // »qs_erw_a« macht aus Eins() ein Zwei(), »qs_erw_b« aus Zwei() ein Drei()
+        char quelle[1536];
+        snprintf(quelle, sizeof(quelle), "#include \"sss_erweiterung.h\"\n#include <string.h>\n"
+            "SSS_ERWEITERUNG_EXPORT uint32_t erweiterung_version(void) { return SSS_ERWEITERUNG_VERSION; }\n"
+            "SSS_ERWEITERUNG_EXPORT void erweiterung_anmelden(const SSS_ersteller_t* e, SSS_lauf_t* l)\n"
+            "{ e->Eingriff(l, SSS_VOR_PRÜFUNG, SSS_KNOTEN_AUSDRUCK_AUFRUF); e->Benutzt(l, (SSS_text_t){ \"%s\", 4 }); }\n"
+            "SSS_ERWEITERUNG_EXPORT SSS_knoten_t* erweiterung_eingreifen(const SSS_ersteller_t* e, SSS_lauf_t* l, uint32_t z,\n"
+            "    uint32_t f, SSS_knoten_t* k)\n"
+            "{\n"
+            "    SSS_text_t q = e->Name(l, e->Kind(l, k, 0)); (void)z; (void)f;\n"
+            "    return q.größe == 4 && memcmp(q.daten, \"%s\", 4) == 0\n"
+            "        ? e->Vorlage(l, SSS_ORT_AUSDRUCK, (SSS_text_t){ \"%s()\", 6 }, NULL) : NULL;\n"
+            "}\n", i == 0 ? "Zwei" : "Drei", i == 0 ? "Eins" : "Zwei", i == 0 ? "Zwei" : "Drei");
+        const char* name = i == 0 ? "qs_erw_a" : "qs_erw_b";
+        TEST_ANNAHME(qs_erw_schreiben(bs, "e/qs_erw_folge.c", quelle) && qs_erw_bibliothek(bs, "e/qs_erw_folge.c", name),
+            "Erweiterung bauen");
+    }
+    static const struct { const char* modul; const char* haupt; const char* soll; } fälle[] = {
+        { "", "#erweiterung \"qs_erw_a\".\n#erweiterung \"qs_erw_b\".\n", "\n3\n3\n1\n1\n" },
+        { "", "#erweiterung \"qs_erw_b\".\n#erweiterung \"qs_erw_a\".\n", "\n2\n3\n1\n1\n" },
+        { "#erweiterung \"qs_erw_a\".\n", "", "\n1\n2\n2\n2\n" },
+        { "#erweiterung \"qs_erw_b\".\n", "#erweiterung \"qs_erw_a\".\n", "\n2\n2\n1\n1\n" },
+    };
+    g32 code = -1;
+    for (g32 i = 0; i < (g32)(sizeof(fälle) / sizeof(fälle[0])); ++i)
+    {
+        char datei[1024];
+        snprintf(datei, sizeof(datei), "%sEins || () -> G64 { ergo 1. }\nZwei || () -> G64 { ergo 2. }\nDrei || () -> G64 { ergo 3. }\n"
+            "Gen || (x | ?T) -> G64 { ergo Eins(). }\nFest || Eins().\n", fälle[i].modul);
+        TEST_ANNAHME(qs_erw_schreiben(bs, "e/qs_erw_modul.sss", datei), "Modul schreiben");
+        snprintf(datei, sizeof(datei), "%s#import \"qs_erw_modul.sss\".\n"
+            "Ausführen || () -> G32 { #ausgabe Eins(). #ausgabe Zwei(). #ausgabe Gen(»a«). #ausgabe Fest. ergo 0. }\n", fälle[i].haupt);
+        TEST_ANNAHME(qs_erw_schreiben(bs, "e/qs_erw_haupt.sss", datei), "Hauptdatei schreiben");
+        const char* lauf[] = { "--erweiterungen", "e", "e/qs_erw_haupt.sss", NULL };
+        TEST_ANNAHME(qs_erw_lauf(bs, lauf, &code, ausgabe), "Ersteller starten");
+        if (code != 0 || strstr(ausgabe, fälle[i].soll) == NULL)
+        {
+            printf("\n  Fall %d\n%s\n", (int)i, ausgabe);
+            return prüfung_ergebnis_fehlschlag(__FILE__, __LINE__, bis_text("Reihenfolge und Datei"));
+        }
+    }
+
+    BIS_speicher_t sp = bis_speicher_arena(BIS_SPEICHER_MERKMAL_0);
+    BIS_speicher_t fs = bis_speicher_arena(BIS_SPEICHER_MERKMAL_0);
+    SPF_erweiterungen_t* erweiterungen = spf_erweiterungen_erstellen(&sp);
+    spf_erweiterungen_init(erweiterungen, *bs);
+    spf_erweiterungen_ordner_hinzufügen(erweiterungen, bis_text("e"));
+    SPF_repl_t* repl = spf_repl_erstellen(&sp);
+    spf_repl_init(&sp, &fs, *bs, repl);
+    repl->erweiterungen = erweiterungen;
+    static const struct { const char* zeile; const char* text; } eingaben[] = {
+        { "Eins || () -> G64 { ergo 1. }", "" },
+        { "Zwei || () -> G64 { ergo 2. }", "" },
+        { "Drei || () -> G64 { ergo 3. }", "" },
+        { "Vorher || () -> G64 { ergo Eins(). }", "" },
+        { "Eins()", "1" },
+        { "#erweiterung \"qs_erw_a\".", "" },
+        { "Eins()", "2" },
+        { "Vorher()", "1" },
+        { "#erweiterung \"qs_erw_b\".", "" },
+        { "Eins()", "3" },
+        { "Vorher()", "1" },
+    };
+    for (g32 i = 0; i < (g32)(sizeof(eingaben) / sizeof(eingaben[0])); ++i)
+    {
+        SPF_ausgabe_puffer_t puffer = {0};
+        bis_sf_init(&puffer);
+        SPF_repl_ergebnis_t erg = spf_repl_zeile_ausführen(repl, bis_text((char*)eingaben[i].zeile), NULL, &puffer);
+        g64 n = 0;
+        for (; n < (g64)bis_sf_anzahl(&puffer) && n < QS_ERW_AUSGABE_GRÖSSE - 1; ++n)
+        {
+            ausgabe[n] = bis_sf_wert(&puffer, (n64)n);
+        }
+        ausgabe[n] = '\0';
+        if (!erg.erfolgreich || strstr(ausgabe, eingaben[i].text) == NULL)
+        {
+            printf("\n  %d %s\n%s\n", (int)i, eingaben[i].zeile, ausgabe);
+            return prüfung_ergebnis_fehlschlag(__FILE__, __LINE__, bis_text("Eingabe der REPL"));
+        }
+    }
+    spf_repl_freigeben(repl);
+    spf_erweiterungen_freigeben(erweiterungen);
+    bis_speicher_arena_zerstören(&fs);
+    bis_speicher_arena_zerstören(&sp);
+    return prüfung_ergebnis_erfolg();
+}
+
 static void
 erweiterung_prüfer_prüfung_ausführen(
     BIS_betriebssystem_t* bs, Erweiterung_Prüfer* prüfer, BIS_text_t name, Erweiterung_Prüfung* prüfung, FILE* ausgabe)
@@ -1025,4 +1315,7 @@ erweiterung_prüfer_alle_prüfungen_ausführen(BIS_betriebssystem_t* bs, Erweite
     erweiterung_prüfer_prüfung_ausführen(bs, prüfer, bis_text("Erweiterung: Auslöser zweier Erweiterungen"), erweiterung_prüfer_auslöser_prüfen, ausgabe);
     erweiterung_prüfer_prüfung_ausführen(bs, prüfer, bis_text("Erweiterung: eigene Syntax im Editor"), erweiterung_prüfer_editor_prüfen, ausgabe);
     erweiterung_prüfer_prüfung_ausführen(bs, prüfer, bis_text("Erweiterung: eigene Syntax in REPL und Werkbank"), erweiterung_prüfer_eingaben_prüfen, ausgabe);
+    erweiterung_prüfer_prüfung_ausführen(bs, prüfer, bis_text("Erweiterung: Eingriffe vor, nach und statt eines Fehlers"), erweiterung_prüfer_eingriffe_prüfen, ausgabe);
+    erweiterung_prüfer_prüfung_ausführen(bs, prüfer, bis_text("Erweiterung: fehlerhafte Eingriffe"), erweiterung_prüfer_eingriffsfehler_prüfen, ausgabe);
+    erweiterung_prüfer_prüfung_ausführen(bs, prüfer, bis_text("Erweiterung: Reihenfolge der Eingriffe, je Datei und in der REPL"), erweiterung_prüfer_reihenfolge_prüfen, ausgabe);
 }

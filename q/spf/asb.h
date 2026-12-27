@@ -1215,6 +1215,7 @@ struct SYN_knoten_t
     struct SPF_syntax_t* herkunft;
     g32 glied_anfang, glied_ende;
     w32 lokale_vermerkt; // SPF_glied_t.lokal_ab ist für die Glieder dieses Knotens gesetzt
+    n8 eingriffe[4];     // SPF_eingriff_zähler_e: so viele Erweiterungen der Datei sind schon gefragt
 
     union
     {

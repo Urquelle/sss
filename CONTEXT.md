@@ -208,7 +208,7 @@ _Avoid_: Hülle, Wrapper
 Schale um den gesamten Ersteller mit eigenen Einstellungen, Rechten und Diagnosen. Jede Übersetzung läuft in einer Werkbank, standardmäßig in der **Standardwerkbank**; Code kann weitere erzeugen und deren **Ereignisse** abonnieren. Zeiten in Ereignissen laufen nach der **Uhr des Erstellers** (monoton, ohne die Zeit in Abonnenten); `std/ersteller_statistik.sss` fasst sie zur **Statistik** zusammen.
 _Avoid_: Workspace, Arbeitsbereich
 
-**Erweiterung** (`k/extensions.md`, *Stufen 1 und 2 umgesetzt: laden, Syntaxbaum lesen, melden, eigene Syntax*):
+**Erweiterung** (`k/extensions.md`, *Stufen 1 bis 3 umgesetzt: laden, Syntaxbaum lesen, melden, eigene Syntax, Eingriffe*):
 Nachladbare C-Bibliothek, die den Ersteller erweitert oder verändert: als Spracherweiterung (`#erweiterung "name".` im Kopf einer Datei, gilt nur dort), als **Frontend** (nach der Dateiendung), als Backend (`--backend`) oder als Durchlauf über die IR (`--durchlauf`). Geladen wird sie nur aus eingerichteten Ordnern. Sie sieht den Ersteller über Kennungen und eine Funktionstabelle, nie über seine inneren Strukturen.
 _Avoid_: Plugin, Plug-in, Addon
 
@@ -222,6 +222,10 @@ _Avoid_: DSL-Block, Heredoc
 
 **Erweiterungsknoten**:
 Ausdruck oder Anweisung im Syntaxbaum, die eine Erweiterung anlegt und in der Semantik durch gewöhnliche Knoten ersetzt. Den Ersatz schreibt sie als **Vorlage**: SSS-Text, in dem `$1`, `$2` … für die Kinder des Knotens stehen.
+
+**Eingriff**:
+Stelle in der Semantik, an der eine Erweiterung einen gewöhnlichen Knoten sieht und ersetzen darf: vor der Prüfung, nach der Prüfung oder statt eines Fehlers. Der Ersatz wird geprüft wie jeder andere Knoten.
+_Avoid_: Hook, Callback, Patch
 
 **Unveränderlichkeit** / **undefiniert** / **`[*]T`** / **`+%`/`-%`/`*%`**:
 Speichersicherheits-Konstrukte (Block 3): unveränderliche Wertparameter, `für`-Elemente und Konstanten ohne `konst` im Typsystem (wie Jai; hinter Zeigern und Sichten darf immer geschrieben werden), Null-Initialisierung als Standard mit explizitem Opt-out `undefiniert`, strikte Trennung von Einzelzeigern (`*T`, nicht-null, keine Zeigerarithmetik) und Mehrfachzeigern (`[*]T`), explizite Umbruch-Arithmetik (`+%`, `-%`, `*%`) sowie geprüfter Überlauf und Index-Grenzenprüfung in `Debug`/`ReleaseSicher` (`--modus <debug|sicher|schnell|klein>`).

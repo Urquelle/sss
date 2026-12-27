@@ -241,6 +241,11 @@ struct SEM_t
     SYN_knoten_t* hauptrumpf;
     SYN_knoten_t* globale_anweisungen; // Block für `__init`; NULL, wenn sie vor `Ausführen` laufen oder fehlen
     const SYN_knoten_t* adresse_operand; // Operand des `&`, das gerade geprüft wird
+    const SYN_knoten_t* aufruf_basis;    // `x/M` in `x/M(…)`, wenn es als Nächstes geprüft wird
+    // SSS_fehler_e: Damit kann der laufende Ausdruck scheitern, dann darf eine Erweiterung ihn ersetzen. Die Meldungen
+    // dazu stehen ab `fehlt_ab`
+    n32 fehlt;
+    g32 fehlt_ab;
     g32 markierung_index;
     BIS_stapel_t markierungen;
     w32 marken_aktiv; // INFO: innerhalb einer Routine

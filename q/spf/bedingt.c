@@ -908,6 +908,24 @@ static void
 bed_namen_sammeln(BED_t* b, BED_namen_t* namen, const SPF_syntax_t* datei, g32 anfang, g32 ende, w32 direkt)
 {
     g32 anzahl = bis_feld_anzahl(datei->glieder);
+    // Was die Eingriffe einer Erweiterung benutzen, nennt sie beim Anmelden
+    for (g32 i = 0; anfang < ende && anfang < anzahl; ++i)
+    {
+        const SPF_datei_erweiterung_t* da = spf_erweiterung_der_datei(
+            datei->schöpfer, datei->quelle, bed_glied(datei, anfang)->spanne.von.versatz, i);
+        if (da == NULL)
+        {
+            break;
+        }
+        for (n64 k = 0; k < bis_sf_anzahl(&da->erweiterung->namen); ++k)
+        {
+            BIS_text_t name = bis_sf_wert(&da->erweiterung->namen, k);
+            if (!bed_ist_eingebauter_typ(b, name))
+            {
+                bed_name_merken(b, namen, name, direkt, false);
+            }
+        }
+    }
     for (g32 i = anfang; i < ende && i < anzahl; ++i)
     {
         SPF_glied_t* g = bed_glied(datei, i);
