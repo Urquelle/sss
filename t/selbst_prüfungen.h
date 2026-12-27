@@ -26,5 +26,6 @@ Prüfung_Ergebnis selbst_prüfer_beliebig_prüfen(SPF_schöpfer_t* schöpfer, Se
 Prüfung_Ergebnis selbst_prüfer_abbruch_prüfen(SPF_schöpfer_t* schöpfer, Selbst_Prüfer* prüfer);
 Prüfung_Ergebnis selbst_prüfer_marken_prüfen(SPF_schöpfer_t* schöpfer, Selbst_Prüfer* prüfer);
 Prüfung_Ergebnis selbst_prüfer_selbstbezug_prüfen(SPF_schöpfer_t* schöpfer, Selbst_Prüfer* prüfer);
+Prüfung_Ergebnis selbst_prüfer_schalen_prüfen(SPF_schöpfer_t* schöpfer, Selbst_Prüfer* prüfer);
 
 #endif

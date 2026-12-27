@@ -85,7 +85,15 @@ struct SPF_senker_selbst_t
     w32 generisch;
     BIS_text_t name;          // Routine und generisches Symbol
     SYN_knoten_t* dekl;       // für Marken und Parameternamen
+    SEM_symbol_t* routine;    // Routine oder Methode mit Rumpf: `Selbst/Rufe` kann sie rufen
 };
+
+// Schale für `Selbst/Rufe`, eine je Signatur
+typedef struct SPF_senker_selbst_schale_t
+{
+    BIS_text_t schlüssel; // Schreibweise der Signatur
+    g32 routine_id;
+} SPF_senker_selbst_schale_t;
 
 // Eine Stelle, die Metadaten braucht (`Info`, `Beliebig`, `Dahinter`), für die Prüfung von `--ohne-sw`
 typedef struct SPF_senker_selbst_verwendung_t SPF_senker_selbst_verwendung_t;
@@ -154,6 +162,14 @@ struct SPF_senker_t
     // Typschlüssel des Ziels je `impl` (gleiche Stelle wie in SEM_t.impls), gilt für ein Abschließen
     BIS_SegmentFeld(BIS_text_t) selbst_impl_schlüssel;
     g32 selbst_init_id;
+    n64 selbst_füller; // Nummer der nächsten Füllroutine
+    // Aufruf über Metadaten: Routine-IDs + 1 aus std/selbst, 0 = nicht geladen
+    g32 selbst_rufe;
+    g32 selbst_kann_rufen;
+    g32 selbst_aufrufstelle;
+    SEM_datentyp_t* selbst_beliebig; // der Typ `Selbst/Beliebig`
+    w32 selbst_aufrufbar; // das Programm ruft über Metadaten: die Tabellen nennen Adresse und Schale
+    BIS_SegmentFeld(SPF_senker_selbst_schale_t) selbst_schalen;
 
     // Zustand der aktuell gesenkten Routine
     SPF_ir_routine_t* aktuelle_routine;

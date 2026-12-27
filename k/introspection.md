@@ -1,6 +1,6 @@
 # Concept: Introspection (Selbstwahrnehmung)
 
-**Status:** Designed (grilled on 2026-12-11); all four stages implemented; contracts on metadata (section 12) decided and implemented on 2026-12-22  
+**Status:** Designed (grilled on 2026-12-11); all four stages implemented; contracts on metadata (section 12) decided and implemented on 2026-12-22; calling routines (section 13) decided and implemented on 2026-12-27  
 **Related Issues:** `sss-2e7` (this concept), `sss-eeo` (contracts on metadata), `sss-x3d` (`#marke` has no effect), `sss-uaw.6` (variadic flag, `k/ffi.md` 5.3)
 
 ---
@@ -70,7 +70,7 @@ Symbol || schablone
 | `vertrag` | methods, associated types and constants, super contracts |
 | module | its symbols |
 
-Not included: routine bodies. Nothing can be **called** through metadata.
+Not included: routine bodies. Routines can be called through their symbol (section 13).
 
 - `methoden` and `verträge` are fields of `Symbol`, not part of `/Schablone`: any type with an `impl` has them. A method names itself, its signature (a `/Routine` symbol, the same pointer as `Info(Type/Name)`), the contract it comes from and its marks.
 - A contract signature is not made of real types: `Ego` and associated types appear as `/Platzhalter` symbols with their name, and `*Ego` is a pointer to one.
@@ -192,8 +192,7 @@ Konto || schablone
 Each is a separate concept or ticket:
 
 - Generating code, as in Jai, starting with `#einfügen` of a `Text` built at creation time. The representation of section 3 must be usable by it without change.
-- Calling a routine through its metadata.
-- Access to routine bodies.
+- Access to routine bodies (`sss-e88`, waits for `sss-4qj`).
 - Values on marks (for example `#marke name »id«`).
 
 ---
@@ -260,3 +259,45 @@ Speicherbar || vertrag
 - `sem_vertrag_annahmen_prüfen` (`q/spf/semantik_generik.c`) evaluates them in the zone of the contract's module with `Ego` and the type arguments bound.
 - A condition that asks for the type of a local name is *dependent*: it is decided when the semantic analysis reaches it (`bed_fragt_lokalen_typ` in `q/spf/bedingt.c`).
 - In the small program of another condition, `#annahme` is skipped. The main program checks it, and otherwise a method that asks about its own type would call itself.
+
+---
+
+## 13. Calling Routines (`sss-dzr`)
+
+There are two ways, because a program either knows the signature or it does not.
+
+| Routine | Result |
+|---|---|
+| `Rufe(symbol; ergebnisse; ..argumente)` | calls the routine; arguments and results are `Beliebig` |
+| `KannRufen(symbol; ergebnisse; ..argumente)` | `Bool`: would `Rufe` accept this? |
+| `AlsRoutine(T; symbol)` | the routine as a value of the routine type `T` |
+| `IstRoutine(T; symbol)` | `Bool`: does the routine have the type `T`? |
+
+```sss
+summe | G32.
+ziel | [1]Selbst/Beliebig = { &summe }.
+Selbst/Rufe(Selbst/Info(Addiere); ziel; &a; &b).
+
+Rechenart || typ = (G32; G32) -> G32.
+f |= Selbst/AlsRoutine(Rechenart; Selbst/Info(Addiere)).
+```
+
+### 13.1 Rules
+
+- Number and types must match exactly, there is no conversion. `Rufe` and `AlsRoutine` abort otherwise, like `Als` and `Feld`. Like there, the check is an `annahme` and is gone with `--modus schnell` and `klein`; `KannRufen` and `IstRoutine` always work.
+- A method takes its `ego` as the first argument. For `*ego` that is a pointer to a pointer. A `..T` parameter is one argument of type `[]T`. Default values do not apply.
+- Results are written after all of them have been read, so a target may also be an argument.
+- Not callable: contract methods, uninstantiated generics, built-in and C-variadic routines, routines with a format text, and symbols from a Werkbank. `KannRufen` and `IstRoutine` are `unwahr` for them.
+- In the condition of a dependent `#wenn`, methods of a type passed in are not callable either: the small program that decides the condition has the type, but not the bodies of its methods.
+- **Cost:** as soon as a program uses one of the four routines, every routine described by its metadata stays in the program. Without such a use nothing changes.
+- `--ohne-sw` treats them like every other run-time use of metadata.
+
+### 13.2 Rejected
+
+- **Marking callable routines one by one** (for example with a `#marke`): cheaper, but a missing mark would only show at run time.
+
+### 13.3 Implementation Notes
+
+- `Signatur/aufruf` holds the address of the routine and of a *shell*, both 0 if the routine is not callable. There is one shell per signature. It loads the arguments, makes an ordinary indirect call and stores the results (`q/spf/senker_selbst_aufruf.c`). Backends need nothing new.
+- The Ersteller recognizes a use by a call to `Rufe`, `KannRufen` or `AufrufstelleVon` from outside of `std/selbst.sss`. In the REPL the addresses are always there, because a later input may call through a symbol taken earlier.
+- Whoever calls through metadata depends on every routine in the tables. `senker_reihenfolge.c` therefore links `AufrufstelleVon` to `__selbst_init`, so global variables used by those routines get their values first.

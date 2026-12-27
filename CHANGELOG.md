@@ -7,6 +7,9 @@ Das Format orientiert sich an [Keep a Changelog](https://keepachangelog.com/de/1
 ## [Unveröffentlicht]
 
 ### Hinzugefügt
+- **Routinen über ihre Metadaten rufen (`sss-dzr`):** `Selbst/Rufe(symbol; ergebnisse; ..argumente)` ruft eine Routine, deren Signatur das Programm erst beim Laufen kennt. Ist sie bekannt, macht `Selbst/AlsRoutine(T; symbol)` daraus einen Routinenwert. Beispiel `d/beispiel_routine_rufen.sss`.
+  - **Typen müssen genau passen**, sonst bricht das Programm ab. `KannRufen` und `IstRoutine` fragen vorher.
+  - **Programmgröße:** Wer eine der vier Routinen benutzt, behält alle Routinen im Programm, die seine Metadaten beschreiben. Sonst ändert sich nichts.
 - **Inspektor: Standardeingabe (`sss-cpae`):** Was man in die Debugging-Konsole tippt, während das Programm läuft, bekommt es als Eingabezeile. Bisher war seine Eingabe immer leer. Steht es, rechnet die Konsole wie bisher Ausdrücke aus. Beispiel `d/beispiel_inspektor_eingabe.sss`.
   - **Aus einer Datei:** `"eingabe": "zahlen.txt"` in `launch.json`, für Programme, die bis zum Ende der Eingabe lesen. VS-Code-Erweiterung 0.4.0 kennt die Einstellung.
   - **Achtung:** Ohne diese Einstellung wartet ein Programm jetzt auf Eingabe, statt sofort deren Ende zu sehen.
@@ -30,6 +33,7 @@ Das Format orientiert sich an [Keep a Changelog](https://keepachangelog.com/de/1
 - **Mehr Platz für lokale Variablen in der VM (`sss-htn`):** Der Hauptfaden hat 16 MiB wie in nativen Programmen, bisher 1 MiB. Das gilt auch in der REPL; ein `#!` behält 1 MiB. Beispiel `d/beispiel_grosse_felder.sss`.
 
 ### Behoben
+- **Überladene Routinen in der Modulliste (`sss-dzr`):** `Selbst/EigenesModul()` und `Selbst/Info(Modul)` nannten für jede Überladung die Signatur der ersten.
 - **Wieland: Fehlerbehebungen nach den offenen CUI-PRs:**
   - **Abgerundete Beschneidung (`#294`, `#347`):** Kind-Hintergründe in einem beschneidenden Kasten mit Eckenradius sowie die Trennlinie im `Bildvergleich` ragen nicht mehr über abgerundete Ecken hinaus; Rahmen beschneidender Kästen werden nach den Kindern gemalt.
   - **Glattes Falten ohne Sprünge (`#296`, `#298`):** `Faltkörper` (`Banner`, `Einrichtungsliste`, `Klappkarte`, `Inspektor/Gruppe`, `Überlegung`, `Werkzeugaufruf`) und `KlappKern` (`Akkordeon`, `Klappbereich`) falten ihre Höhe im selben Anordnungsdurchgang (`falt_höhe`) ohne Ein-Frame-Sprung; `Banner` und `Einrichtungsliste` falten zudem ihren Spaltenabstand (`gefaltet`) gleichmäßig mit weg.

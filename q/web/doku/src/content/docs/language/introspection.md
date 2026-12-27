@@ -346,8 +346,66 @@ Ausführen || () -> G32
 }
 ```
 
-Nothing can be called through metadata, so such a list is for reports and checks.
+The routines in such a list can also be [called](#calling-routines), for example to run all checks.
 `EigenesModul` is not available in `#wenn` and constants, where the module is still incomplete.
+
+## Calling routines
+
+`Selbst/Rufe` calls the routine behind a symbol. Every argument is a pointer to its value, and every
+result is written to where `ergebnisse` points. `{}` stands for no results.
+
+```sss
+Selbst || #import "std/selbst.sss".
+
+Addiere || (a, b | G32) -> G32 { ergo a + b. }
+
+Ausführen || () -> G32
+{
+    a | G32 = 3.
+    b | G32 = 4.
+    summe | G32.
+    ziel | [1]Selbst/Beliebig = { &summe }.
+    Selbst/Rufe(Selbst/Info(Addiere); ziel; &a; &b).
+    #ausgabe summe                                          ## 7
+    #ausgabe Selbst/KannRufen(Selbst/Info(Addiere); {}; &a) ## unwahr
+    ergo 0.
+}
+```
+
+- Number and types must match exactly, otherwise the program aborts. `KannRufen` takes the same
+  arguments and tells beforehand.
+- With `--modus schnell` and `klein` this check is left out, as for `Als`. Ask `KannRufen` if the
+  symbol or the values come from outside.
+- A method takes its `ego` as the first argument. For `*ego` that is a pointer to a pointer.
+- A `..T` parameter is one argument of type `[]T`. Default values do not apply.
+
+If you know the signature, `AlsRoutine` turns the symbol into an ordinary routine value.
+`IstRoutine` asks first. The routine type needs a name:
+
+```sss
+Selbst || #import "std/selbst.sss".
+
+Rechenart || typ = (G32; G32) -> G32.
+Addiere || (a, b | G32) -> G32 { ergo a + b. }
+
+Ausführen || () -> G32
+{
+    symbol |= Selbst/Info(Addiere).
+    wenn Selbst/IstRoutine(Rechenart; symbol)
+    {
+        f |= Selbst/AlsRoutine(Rechenart; symbol).
+        #ausgabe f(3; 4)    ## 7
+    }
+    ergo 0.
+}
+```
+
+Contract methods, generic routines without type arguments, built-in and C-variadic routines and
+routines with a format text cannot be called this way. `KannRufen` and `IstRoutine` are `unwahr` for
+them, and also for methods of `T` in the condition of a `#wenn` in generic code.
+
+As soon as a program uses one of these four routines, every routine its metadata describes stays in
+the program. With `EigenesModul` that is the whole module.
 
 ## In generic code
 
@@ -439,5 +497,4 @@ Ausführen || () -> G32
 
 ## Not available
 
-Routine bodies are not described, nothing can be called through metadata, and code cannot be
-generated from it yet.
+Routine bodies are not described, and code cannot be generated from metadata yet.

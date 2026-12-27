@@ -562,7 +562,7 @@ wb_selbst_signatur(wb_selbst_bauer_t* b, n8* ziel, SEM_datentyp_t* r_dt, SYN_kno
 
     wb_selbst_bool(ziel, sc->signatur_variadisch, variadisch);
     wb_selbst_bool(ziel, sc->signatur_fremd,
-        dekl != NULL && dekl->deklaration != NULL && dekl->deklaration->ist_fremd);
+        r_dt->routine.ist_c || (dekl != NULL && dekl->deklaration != NULL && dekl->deklaration->ist_fremd));
 }
 
 static void

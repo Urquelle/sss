@@ -9,6 +9,9 @@
 ##
 ## `Beliebig` ist ein Zeiger auf einen Wert samt dessen Beschreibung. Es entsteht von selbst aus
 ## `&name`, wo `Beliebig` erwartet ist, und aus `Selbst/Dahinter(…)`. Seine Felder sind nur lesbar.
+##
+## `Rufe` ruft eine Routine über ihr Symbol, `AlsRoutine` macht daraus einen Routinenwert. Sobald ein Programm eines
+## davon benutzt, bleiben alle Routinen darin, die seine Metadaten beschreiben (bei `EigenesModul()` das ganze Modul).
 
 Symbol || schablone
 {
@@ -86,7 +89,16 @@ Signatur || schablone
     parameter  | []Parameter.
     ergebnisse | []Ergebnis.
     variadisch | Bool.                   ##* letzter Parameter `..T` oder `name | ...`
-    fremd      | Bool.
+    fremd      | Bool.                   ##* mit `fremd` deklariert, oder der Typ `fremd (…) -> R`
+    aufruf     | Aufrufstelle.           ##* für `Rufe` und `AlsRoutine`
+}
+
+##* Wo der Code einer Routine steht. Nur für die Routinen dieses Moduls; null, wenn sie nicht aufrufbar ist oder das
+##* Programm nichts über Metadaten ruft.
+Aufrufstelle || schablone
+{
+    adresse | N64.
+    schale  | N64.                       ##* ruft `adresse` mit Listen von `Beliebig`, siehe `Schalentyp`
 }
 
 Parameter || schablone
@@ -411,4 +423,112 @@ Ziel || (beliebig | Beliebig) -> Beliebig
         sonst => {}
     }
     unerreichbar.
+}
+
+## Routinen über ihr Symbol rufen
+
+#lokal Schalentyp || typ = (N64; [*]Beliebig; [*]Beliebig).
+
+## Diesen Namen und die von `Rufe` und `KannRufen` kennt der Ersteller (q/spf/senker_selbst_aufruf.c)
+#lokal AufrufstelleVon || (symbol | *Symbol) -> Aufrufstelle
+{
+    weiche symbol/art
+    {
+        /Routine(signatur) => { ergo signatur/aufruf. }
+        sonst => {}
+    }
+    leer | Aufrufstelle.
+    ergo leer.
+}
+
+##* Geht `Rufe` mit diesen Argumenten? Anzahl und Typen müssen genau stimmen. `unwahr` auch bei Symbolen, hinter denen
+##* kein Code steht: Typen, Vertragsmethoden, generische, eingebaute und C-variadische Routinen, solche mit Formattext
+##* und alles aus einer Werkbank.
+KannRufen || (symbol | *Symbol; ergebnisse | []Beliebig; argumente | ..Beliebig) -> Bool
+{
+    wenn AufrufstelleVon(symbol)/schale == 0 { ergo unwahr. }
+    weiche symbol/art
+    {
+        /Routine(signatur) =>
+        {
+            wenn signatur/parameter/länge != argumente/länge { ergo unwahr. }
+            wenn signatur/ergebnisse/länge != ergebnisse/länge { ergo unwahr. }
+            für i | 0..argumente/länge
+            {
+                wenn signatur/parameter[i]/typ != argumente[i]/typ { ergo unwahr. }
+            }
+            für i | 0..ergebnisse/länge
+            {
+                wenn signatur/ergebnisse[i]/typ != ergebnisse[i]/typ { ergo unwahr. }
+            }
+            ergo wahr.
+        }
+        sonst => {}
+    }
+    ergo unwahr.
+}
+
+##* Ruft die Routine hinter `symbol`. Jedes Argument ist ein Zeiger auf seinen Wert, jedes Ergebnis landet dort, wohin
+##* `ergebnisse` zeigt; `{}` steht für keins.
+##*
+##*     summe | G32.
+##*     ziel | [1]Selbst/Beliebig = { &summe }.
+##*     Selbst/Rufe(Selbst/Info(Addiere); ziel; &a; &b).
+##*
+##* Eine Methode bekommt ihr `ego` als erstes Argument, bei `*ego` also einen Zeiger auf einen Zeiger; eine Folge `..T`
+##* ist ein Argument vom Typ `[]T`. Bricht ab, wenn etwas nicht passt (vorher `KannRufen` fragen). Wie bei `Als` entfällt
+##* diese Prüfung mit `--modus schnell` und `klein`.
+Rufe || (symbol | *Symbol; ergebnisse | []Beliebig; argumente | ..Beliebig)
+{
+    annahme(KannRufen(symbol; ergebnisse; ..argumente)).
+    stelle | Aufrufstelle = AufrufstelleVon(symbol).
+    zelle | Beliebig = &stelle/schale.
+    schale | Schalentyp = *Umdeuten(Schalentyp; zelle/daten).
+    schale(stelle/adresse; ergebnisse/daten; argumente/daten).
+}
+
+##* Passt die Routine hinter `symbol` zum Routinentyp `T`? Namen zählen nicht, Anzahl und Typen müssen genau stimmen.
+IstRoutine || (?T | typ; symbol | *Symbol) -> Bool
+{
+    wenn AufrufstelleVon(symbol)/adresse == 0 { ergo unwahr. }
+    weiche Info(T)/art
+    {
+        /Routinentyp(gesucht) =>
+        {
+            weiche symbol/art
+            {
+                /Routine(signatur) => { ergo ¬gesucht/fremd ∧ SignaturPasst(gesucht; signatur). }
+                sonst => {}
+            }
+        }
+        sonst => {}
+    }
+    ergo unwahr.
+}
+
+#lokal SignaturPasst || (a, b | Signatur) -> Bool
+{
+    wenn a/parameter/länge != b/parameter/länge ∨ a/ergebnisse/länge != b/ergebnisse/länge { ergo unwahr. }
+    für i | 0..a/parameter/länge
+    {
+        wenn a/parameter[i]/typ != b/parameter[i]/typ { ergo unwahr. }
+    }
+    für i | 0..a/ergebnisse/länge
+    {
+        wenn a/ergebnisse[i]/typ != b/ergebnisse[i]/typ { ergo unwahr. }
+    }
+    ergo wahr.
+}
+
+##* Die Routine hinter `symbol` als Wert vom Routinentyp `T`, ohne den Umweg über `Beliebig`. Bricht ab, wenn sie nicht
+##* passt (vorher `IstRoutine` fragen).
+##*
+##*     Rechenart || typ = (G32; G32) -> G32.
+##*     f |= Selbst/AlsRoutine(Rechenart; symbol).
+AlsRoutine || (?T | typ; symbol | *Symbol) -> T
+{
+    annahme(IstRoutine(T; symbol)).
+    stelle | Aufrufstelle = AufrufstelleVon(symbol).
+    zelle | Beliebig = &stelle/adresse.
+    ergo *Umdeuten(T; zelle/daten).
 }

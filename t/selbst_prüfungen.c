@@ -328,6 +328,130 @@ static const char qs_selbst_stufe4[] =
     "  ergo 0.\n"
     "}\n";
 
+// Aufrufe über Metadaten (sss-dzr): Typen und Übergabearten, Überladungen, Methoden, Routinenwerte
+static const char qs_selbst_rufen[] =
+    QS_SW
+    "Option[T] || variante { Nichts. Etwas | T. }\n"
+    "Punkt || schablone { x, y | G32. }\n"
+    "Gross || schablone { a | [40]G64. }\n"
+    "Form || variante { Leer. Kreis | G32. }\n"
+    "Rechenart || typ = (G32; G32) -> G32.\n"
+    "Komma || typ = (D32; D32) -> D32.\n"
+    "Nichtsda || typ = ().\n"
+    "Paarig || typ = (G32) -> (G32; Punkt).\n"
+    "zähler | G32 = 100.\n"
+    "Add || (a, b | G32) -> G32 { ergo a + b. }\n"
+    "Add || (a, b | D32) -> D32 { ergo a + b. }\n"
+    "Zwei || (a | G32) -> (n | G32; p | Punkt) { ergo n = a * 2; p = { /x = a; /y = a + 1 }. }\n"
+    "Erhöhe || () { zähler += 1. }\n"
+    "Summe || (werte | ..G32) -> G64 { s | G64 = 0. für w | werte { s += w. } ergo s. }\n"
+    "Groß || (g | Gross; f | N8; t | Text; o | Option[*G32]) -> Gross { e | Gross = g. e/a[0] = f. e/a[1] = G64(t/länge). weiche o { /Etwas(z) => { e/a[2] = *z. } sonst => {} } ergo e. }\n"
+    "Wechsle || (f | Form; b | Bool; d | D64) -> Form { wenn b { ergo /Kreis(G32(d)). } ergo f. }\n"
+    "Tausche || (a, b | *Punkt) -> (Punkt; Punkt) { ergo *b; *a. }\n"
+    "Gen || (x | ?T) -> T { ergo x. }\n"
+    "Verschieb || vertrag { Schieb || (*ego; um | G32). Weit || (ego) -> G32. }\n"
+    "impl Verschieb für Punkt { Schieb || (*ego; um | G32) { ego/x += um. } Weit || (ego) -> G32 { ergo ego/x * 1000. } }\n"
+    "Rufer || typ = (*Selbst/Symbol) -> G32.\n"
+    "Finde || (name | Text) -> *Selbst/Symbol\n"
+    "{\n"
+    "    weiche Selbst/EigenesModul()/art { /Modul(alle) => { für s | alle { wenn s/name == name { ergo s. } } } sonst => {} }\n"
+    "    unerreichbar.\n"
+    "}\n"
+    "BeimErstellen || () -> G32 { a | G32 = 40. b | G32 = 2. e | G32. z | [1]Selbst/Beliebig = { &e }. Selbst/Rufe(Finde(»Add«); z; &a; &b). ergo e. }\n"
+    "Ausführen || () -> G32\n"
+    "{\n"
+    "    a | G32 = 3. b | G32 = 4. e | G32.\n"
+    "    ez | [1]Selbst/Beliebig = { &e }.\n"
+    "    add |= Selbst/Info(Add).\n"
+    "    annahme(Selbst/KannRufen(add; ez; &a; &b)).\n"
+    "    annahme(¬Selbst/KannRufen(add; ez; &a)).\n"
+    "    annahme(¬Selbst/KannRufen(add; {}; &a; &b)).\n"
+    "    Selbst/Rufe(add; ez; &a; &b). annahme(e == 7).\n"
+    "    ## zweite Überladung über das Modul\n"
+    "    x | D32 = 1,5. y | D32 = 2,25. s | D32. sz | [1]Selbst/Beliebig = { &s }. n | G32 = 0.\n"
+    "    weiche Selbst/EigenesModul()/art { /Modul(alle) => { für r | alle { wenn Selbst/KannRufen(r; sz; &x; &y) { Selbst/Rufe(r; sz; &x; &y). n += 1. f |= Selbst/AlsRoutine(Komma; r). annahme(f(x; y) == 3,75). } } } sonst => {} }\n"
+    "    annahme(n == 1 ∧ s == 3,75).\n"
+    "    p | Punkt. zz | [2]Selbst/Beliebig = { &e; &p }.\n"
+    "    Selbst/Rufe(Selbst/Info(Zwei); zz; &a). annahme(e == 6 ∧ p/x == 3 ∧ p/y == 4).\n"
+    "    e2; p2 |= Selbst/AlsRoutine(Paarig; Selbst/Info(Zwei))(a). annahme(e2 == 6 ∧ p2/y == 4).\n"
+    "    Selbst/Rufe(Selbst/Info(Erhöhe); {}). Selbst/AlsRoutine(Nichtsda; Selbst/Info(Erhöhe))(). annahme(zähler == 102).\n"
+    "    zahlen | [3]G32 = { 5; 6; 7 }. folge | []G32 = zahlen. summe | G64. suz | [1]Selbst/Beliebig = { &summe }.\n"
+    "    Selbst/Rufe(Selbst/Info(Summe); suz; &folge). annahme(summe == 18).\n"
+    "    g | Gross. g/a[39] = 77. ge | Gross. gz | [1]Selbst/Beliebig = { &ge }. f8 | N8 = 250. t | Text = »hallo«. o | Option[*G32] = /Etwas(&a).\n"
+    "    Selbst/Rufe(Selbst/Info(Groß); gz; &g; &f8; &t; &o). annahme(ge/a[0] == 250 ∧ ge/a[1] == 5 ∧ ge/a[2] == 3 ∧ ge/a[39] == 77 ∧ g/a[0] == 0).\n"
+    "    form | Form = /Leer. fz | [1]Selbst/Beliebig = { &form }. ja | Bool = wahr. d | D64 = 9,0.\n"
+    "    Selbst/Rufe(Selbst/Info(Wechsle); fz; &form; &ja; &d). weiche form { /Kreis(r) => { annahme(r == 9). } sonst => { unerreichbar. } }\n"
+    "    p1 | Punkt = { /x = 1; /y = 2 }. q1 | Punkt = { /x = 3; /y = 4 }. pz1 | *Punkt = &p1. qz1 | *Punkt = &q1. tz | [2]Selbst/Beliebig = { &p1; &q1 }.\n"
+    "    Selbst/Rufe(Selbst/Info(Tausche); tz; &pz1; &qz1). annahme(p1/x == 3 ∧ q1/x == 1 ∧ q1/y == 2).\n"
+    "    pz | *Punkt = &p. um | G32 = 10.\n"
+    "    Selbst/Rufe(Selbst/Info(Punkt/Schieb); {}; &pz; &um). annahme(p/x == 13).\n"
+    "    für m | Selbst/Info(Punkt)/methoden { wenn m/name == »Weit« { Selbst/Rufe(m/signatur; ez; &p). annahme(e == 13000). } }\n"
+    "    weiche Selbst/Info(Verschieb)/art { /Vertrag(v) => { annahme(¬Selbst/KannRufen(v/methoden[0]/signatur; {}; &pz; &um)). } sonst => {} }\n"
+    "    annahme(¬Selbst/KannRufen(Finde(»Gen«); ez; &a) ∧ ¬Selbst/KannRufen(Selbst/Info(G32); {})).\n"
+    "    annahme(Selbst/IstRoutine(Rechenart; add) ∧ ¬Selbst/IstRoutine(Komma; add) ∧ ¬Selbst/IstRoutine(G32; add) ∧ ¬Selbst/IstRoutine(Rechenart; Selbst/Info(Rechenart))).\n"
+    "    c |= #! BeimErstellen(). annahme(c == 42).\n"
+    "    #ausgabe 2718\n"
+    "    ergo 0.\n"
+    "}\n";
+
+// Anfangswerte und »#!«, die über Metadaten Routinen rufen: Deren Variablen haben schon ihren Wert
+static const char qs_selbst_rufen_reihenfolge[] =
+    QS_SW
+    "Hol || (s | *Selbst/Symbol) -> G32 { e | G32. z | [1]Selbst/Beliebig = { &e }. Selbst/Rufe(s; z). ergo e. }\n"
+    "früh |= Hol(Selbst/Info(LiesSpät)).\n"
+    "fest |= #! Hol(Selbst/Info(LiesSpät)).\n"
+    "spät | G32 = Rechne().\n"
+    "Rechne || () -> G32 { ergo 41 + 1. }\n"
+    "LiesSpät || () -> G32 { ergo spät. }\n"
+    "Alle || () -> G32 { n | G32 = 0. weiche Selbst/EigenesModul()/art { /Modul(m) => { für s | m { wenn s/marken/länge > 0 { n += Hol(s). } } } sonst => {} } ergo n. }\n"
+    "#marke p\n"
+    "Eins || () -> G32 { ergo spät + 1. }\n"
+    "#marke p\n"
+    "Zwo || () -> G32 { ergo Innen(). }\n"
+    "Innen || () -> G32 { c |= #! 5 + 6. ergo c. }\n"
+    "Ausführen || () -> G32\n"
+    "{\n"
+    "    annahme(früh == 42 ∧ fest == 42).\n"
+    "    k |= #! Alle().\n"
+    "    annahme(k == 54 ∧ Alle() == 54).\n"
+    "    #ausgabe 2718\n"
+    "    ergo 0.\n"
+    "}\n";
+
+// Bündel, Generik, `#prägen` und alle passenden Routinen eines Moduls
+static const char qs_selbst_rufen_modul[] =
+    QS_SW
+    "Punkt || schablone { x | G32. }\n"
+    "Kiste[T] || schablone { wert | T. }\n"
+    "impl[T] Kiste[T] { Hole || (*ego) -> T { ergo ego/wert. } }\n"
+    "Mal || (p | Punkt) -> G32 { ergo p/x * 5. }\n"
+    "Mal || (p | Punkt; q | G32) -> G32 { ergo p/x * q. }\n"
+    "Geheim || () -> G32 { ergo 9. }\n"
+    "#import \"std/bündel.sss\".\n"
+    "Breit || (a, b | Bündel[D32; 8]; f | D32) -> Bündel[D32; 8] { ergo a * b + Bündel[D32; 8]/Alle(f). }\n"
+    "Vier || (a | Bündel[D32; 4]) -> (Bündel[D32; 4]; G32) { ergo a + a; 7. }\n"
+    "Um || (x | G32; faktor | G32) -> G32 { ergo x * faktor. }\n"
+    "Drei || #prägen Um(faktor = 3).\n"
+    "Ausführen || () -> G32\n"
+    "{\n"
+    "    n | G32 = 0. p | Punkt = { /x = 6 }. q | G32 = 7. e | G32. z | [1]Selbst/Beliebig = { &e }.\n"
+    "    weiche Selbst/EigenesModul()/art { /Modul(m) => { für s | m {\n"
+    "        wenn Selbst/KannRufen(s; z; &p) { Selbst/Rufe(s; z; &p). annahme(e == 30). n += 1. }\n"
+    "        wenn Selbst/KannRufen(s; z; &p; &q) { Selbst/Rufe(s; z; &p; &q). annahme(e == 42). n += 10. }\n"
+    "        wenn s/name == »Geheim« ∧ Selbst/KannRufen(s; z) { Selbst/Rufe(s; z). annahme(e == 9). n += 100. }\n"
+    "    } } sonst => {} }\n"
+    "    annahme(n == 111).\n"
+    "    k | Kiste[G32] = { /wert = 8 }. kz |= &k.\n"
+    "    Selbst/Rufe(Selbst/Info(Kiste[G32])/methoden[0]/signatur; z; &kz). annahme(e == 8).\n"
+    "    a | Bündel[D32; 8] = Bündel[D32; 8]/Alle(2,0). b | Bündel[D32; 8] = Bündel[D32; 8]/Alle(3,0). f | D32 = 1,0. r | Bündel[D32; 8]. rz | [1]Selbst/Beliebig = { &r }.\n"
+    "    Selbst/Rufe(Selbst/Info(Breit); rz; &a; &b; &f). annahme(r[0] == 7,0 ∧ r[7] == 7,0).\n"
+    "    v | Bündel[D32; 4] = Bündel[D32; 4]/Alle(2,0). w | Bündel[D32; 4]. vz | [2]Selbst/Beliebig = { &w; &e }.\n"
+    "    Selbst/Rufe(Selbst/Info(Vier); vz; &v). annahme(w[3] == 4,0 ∧ e == 7).\n"
+    "    annahme(Selbst/KannRufen(Selbst/Info(Drei); z; &q)).\n"
+    "    #ausgabe 2718\n"
+    "    ergo 0.\n"
+    "}\n";
+
 static void
 selbst_prüfer_prüfung_ausführen(
     SPF_schöpfer_t* schöpfer,
@@ -357,6 +481,7 @@ selbst_prüfer_alle_prüfungen_ausführen(SPF_schöpfer_t* schöpfer, Selbst_Pr�
     selbst_prüfer_prüfung_ausführen(schöpfer, prüfer, bis_text("Selbst/Beliebig: Abbruch bei falschem Zugriff"), selbst_prüfer_abbruch_prüfen, ausgabe);
     selbst_prüfer_prüfung_ausführen(schöpfer, prüfer, bis_text("#marke: erlaubte und verbotene Stellen"), selbst_prüfer_marken_prüfen, ausgabe);
     selbst_prüfer_prüfung_ausführen(schöpfer, prüfer, bis_text("Selbstbezug über Zeiger und Sicht, Zyklen als Wert"), selbst_prüfer_selbstbezug_prüfen, ausgabe);
+    selbst_prüfer_prüfung_ausführen(schöpfer, prüfer, bis_text("Selbst/Rufe: Schalen nur, wenn das Programm ruft"), selbst_prüfer_schalen_prüfen, ausgabe);
 }
 
 Prüfung_Ergebnis
@@ -373,8 +498,9 @@ selbst_prüfer_ausführung_prüfen(SPF_schöpfer_t* schöpfer, Selbst_Prüfer* p
 #endif
 
     const SPF_opt_stufe_e stufen[] = {SPF_OPT_STUFE_O0, SPF_OPT_STUFE_O2};
-    const char* const programme[] = {qs_selbst_programm, qs_selbst_beliebig, qs_selbst_stufe4, qs_selbst_setzen};
-    for (g32 i = 0; i < 8; ++i)
+    const char* const programme[] = {qs_selbst_programm, qs_selbst_beliebig, qs_selbst_stufe4, qs_selbst_setzen,
+        qs_selbst_rufen, qs_selbst_rufen_reihenfolge, qs_selbst_rufen_modul};
+    for (g32 i = 0; i < 2 * (g32)(sizeof(programme) / sizeof(programme[0])); ++i)
     {
         SPF_ir_modul_t* modul = qs_x64_text_zu_ir(
             &sp, bs, bis_text("e/qs_selbst.sss"), bis_text((char*)programme[i / 2]),
@@ -626,6 +752,9 @@ selbst_prüfer_abbruch_prüfen(SPF_schöpfer_t* schöpfer, Selbst_Prüfer* prüf
 #define QS_ABB(A) QS_SW "Option[T] || variante { Nichts. Etwas | T. }\n" "K || schablone { a | G32. }\n" \
     "S || (w | Selbst/Beliebig) { p |= Selbst/Als(G32; w). *p = 1. }\n" \
     "Ausführen || () -> G32 { x | G32. k | K. w | [2]G32. " A " ergo 0. }"
+#define QS_RUF(A) QS_SW "Weit || typ = (G64) -> G32.\nF || (x | G32) -> G32 { ergo x. }\n" \
+    "Ausführen || () -> G32 { x | G32. g | G64. z | [1]Selbst/Beliebig = { &x }. " \
+    "falsch | [1]Selbst/Beliebig = { &g }. " A " ergo 0. }"
     static const char* const fälle[] = {
         QS_ABB("p |= Selbst/Als(G64; &x)."),
         QS_ABB("S(Selbst/Element(&w; 2))."),
@@ -637,6 +766,13 @@ selbst_prüfer_abbruch_prüfen(SPF_schöpfer_t* schöpfer, Selbst_Prüfer* prüf
         QS_ABB("o | Option[*G32] = /Nichts. Selbst/SetzeEintrag(&o; 1)."),
         QS_SW "V || vertrag { M || (*ego). }\nimpl V für G32 { M || (*ego) { } }\nimpl V für G64 { M || (*ego) { } }\n"
               "Ausführen || () -> G32 { x | G32. d | *dyn V = &x. p |= Selbst/DahinterAls(G64; d). ergo 0. }",
+        QS_RUF("Selbst/Rufe(Selbst/Info(F); z)."),
+        QS_RUF("Selbst/Rufe(Selbst/Info(F); {}; &x)."),
+        QS_RUF("Selbst/Rufe(Selbst/Info(F); z; &g)."),
+        QS_RUF("Selbst/Rufe(Selbst/Info(F); falsch; &x)."),
+        QS_RUF("Selbst/Rufe(Selbst/Info(G32); {})."),
+        QS_RUF("f |= Selbst/AlsRoutine(Weit; Selbst/Info(F))."),
+        QS_RUF("f |= Selbst/AlsRoutine(Weit; Selbst/Info(G32))."),
     };
     for (size_t i = 0; i < sizeof(fälle) / sizeof(fälle[0]); ++i)
     {
@@ -654,6 +790,7 @@ selbst_prüfer_abbruch_prüfen(SPF_schöpfer_t* schöpfer, Selbst_Prüfer* prüf
         bis_speicher_arena_zerstören(&sp);
     }
 #undef QS_ABB
+#undef QS_RUF
 
     return prüfung_ergebnis_erfolg();
 }
@@ -693,6 +830,47 @@ selbst_prüfer_marken_prüfen(SPF_schöpfer_t* schöpfer, Selbst_Prüfer* prüfe
         "V || vertrag { #marke b\n N || (*ego). }\nS || schablone { }\nimpl S { #marke c\n O || () { } }", NULL),
         "Marken an fremden Routinen und Methoden sind erlaubt");
 
+    return prüfung_ergebnis_erfolg();
+}
+
+// Zählt Routinen, deren Name mit `anfang` beginnt
+static g32
+qs_selbst_routinen_zählen(SPF_ir_modul_t* modul, const char* anfang)
+{
+    g32 erg = 0;
+    for (n64 i = 0; i < bis_sf_anzahl(&modul->routinen); ++i)
+    {
+        BIS_text_t name = bis_sf_element(&modul->routinen, i)->name;
+        erg += name.größe >= (g64)strlen(anfang) && memcmp(name.daten, anfang, strlen(anfang)) == 0;
+    }
+    return erg;
+}
+
+Prüfung_Ergebnis
+selbst_prüfer_schalen_prüfen(SPF_schöpfer_t* schöpfer, Selbst_Prüfer* prüfer)
+{
+    (void)schöpfer;
+    (void)prüfer;
+    BIS_speicher_t sp = bis_speicher_arena(BIS_SPEICHER_MERKMAL_0);
+    BIS_betriebssystem_t bs = bis_bs();
+
+#define QS_SCHALE(A) QS_SW "F || (x | G32) -> G32 { ergo x. }\nG || (y | G32) -> G32 { ergo y + 1. }\n" \
+    "Ausführen || () -> G32 { x | G32. z | [1]Selbst/Beliebig = { &x }. #ausgabe Selbst/Info(F)/name " \
+    "#ausgabe Selbst/Info(G)/name " A " ergo 0. }"
+    static const struct { const char* quelle; g32 schalen; } fälle[] = {
+        { QS_SCHALE(""), 0 },
+        { QS_SCHALE("Selbst/Rufe(Selbst/Info(F); z; &x)."), 1 }, // eine für beide: gleiche Signatur
+    };
+    for (size_t i = 0; i < sizeof(fälle) / sizeof(fälle[0]); ++i)
+    {
+        SPF_ir_modul_t* modul = qs_x64_text_zu_ir(&sp, bs, bis_text("e/qs_selbst_schale.sss"),
+            bis_text((char*)fälle[i].quelle), SPF_SICHERHEIT_DEBUG, SPF_OPT_STUFE_O0);
+        TEST_ANNAHME(modul != NULL, "IR fehlt");
+        TEST_ANNAHME_GL_G32(fälle[i].schalen, qs_selbst_routinen_zählen(modul, "__selbst_schale::"), "Anzahl der Schalen");
+    }
+#undef QS_SCHALE
+
+    bis_speicher_arena_zerstören(&sp);
     return prüfung_ergebnis_erfolg();
 }
 

@@ -200,6 +200,9 @@ senker_schon_gelaufen(const SPF_senker_t* s, const SPF_modul_t* modul, const SPF
 }
 
 static BIS_text_t senker_selbst_typ_text(SPF_senker_t* s, SEM_datentyp_t* dt, w32 schlüssel, g32 tiefe);
+static w32 senker_selbst_ist_aufruf(BIS_text_t name);
+static void senker_selbst_aufruf_merken(
+    SPF_senker_t* s, BIS_text_t name, BIS_text_t datei, g32 routine_id, const SEM_datentyp_t* r_dt);
 
 static BIS_text_t
 senker_typ_name(SPF_senker_t* s, const char* anfang, SEM_datentyp_t* dt)
@@ -7736,6 +7739,11 @@ senker_asb_deklarationen_registrieren(SPF_senker_t* s, SYN_asb_t* asb, BIS_text_
                 s->abschluss_routine = r->id + 1;
             }
 
+            if (senker_selbst_ist_aufruf(kurz_name) && spf_syn_pfad_ist_mitgeliefert(dekl->spanne.von.quelldatei))
+            {
+                senker_selbst_aufruf_merken(s, kurz_name, dekl->spanne.von.quelldatei, r->id, r_dt);
+            }
+
             if ((bis_text_ist_gleich(kurz_name, bis_text("Panik")) ||
                  bis_text_ist_gleich(kurz_name, bis_text("PanikMelden")) ||
                  bis_text_ist_gleich(kurz_name, bis_text("PanikGrundMelden"))) &&
@@ -9314,6 +9322,7 @@ spf_senker_init(
     bis_sf_init(&senker->selbst);
     bis_sf_init(&senker->selbst_verwendungen);
     bis_sf_init(&senker->selbst_impl_schlüssel);
+    bis_sf_init(&senker->selbst_schalen);
     senker->selbst_init_id = SPF_IR_ROUTINE_UNGÜLTIG;
     bis_sf_init(&senker->lokale_symbole);
     bis_sf_init(&senker->schleifen);
@@ -9715,9 +9724,10 @@ spf_senker_ausführen(SPF_senker_t* senker)
     // Hilfsroutinen für strukturiertes `#ausgabe` senken (inkl. verschachtelter Typen)
     senker_ausgabe_helfer_senken(senker);
 
-    senker_globale_ordnen(senker, init_r);
-
+    // Die Tabellen zuerst: Wer über Metadaten ruft, hängt von den Routinen darin ab
     senker_selbst_abschließen(senker);
+    senker_globale_ordnen(senker, init_r);
+    senker_selbst_in_init(senker);
     senker_c_hüllen_senken(senker);
     senker_hlsl_übersetzen(senker);
 
@@ -9822,7 +9832,7 @@ spf_senker_ausdruck_nachreichen(
     }
 
     senker_ausgabe_helfer_senken(s);
-    if (s->selbst_gefüllt < bis_sf_anzahl(&s->selbst))
+    if (s->selbst_gefüllt < bis_sf_anzahl(&s->selbst) || (!s->selbst_aufrufbar && senker_selbst_wird_gerufen(s)))
     {
         // `__selbst_init` ist schon gelaufen: neue Tabellen füllt eine eigene Routine
         s->selbst_init_id = senker_selbst_routine(s, "__selbst_nachgereicht")->id;

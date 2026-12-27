@@ -293,6 +293,11 @@ senker_routine_verweise(SPF_senker_ordner_t* o, g32 id)
             senker_anweisung_verweise(o, r, bis_sf_element(&b->anweisungen, ai), erg);
         }
     }
+    // Wer über Metadaten ruft, kann jede Routine meinen, deren Adresse in einer Tabelle steht
+    if (o->s->selbst_aufrufbar && id + 1 == o->s->selbst_aufrufstelle)
+    {
+        senker_verweis_hinzufügen(o, erg, o->s->selbst_init_id, true, SENKER_ABHÄNGIG_LOSE, false);
+    }
     return erg;
 }
 
@@ -1036,7 +1041,8 @@ senker_anfangswerte_beschränken(SPF_senker_ordner_t* o, const SPF_senker_abschn
     return b.abschnitte;
 }
 
-// Nach allen Rümpfen und vor `__selbst_init`: ordnet die globalen Variablen jeder Datei
+// Nach allen Rümpfen und bevor `__init` die Tabellen der Selbstwahrnehmung füllen lässt: ordnet die globalen
+// Variablen jeder Datei
 static void
 senker_globale_ordnen(SPF_senker_t* s, SPF_ir_routine_t* init)
 {

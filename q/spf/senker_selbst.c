@@ -207,7 +207,7 @@ senker_selbst_typ_eintrag(SPF_senker_t* s, SEM_datentyp_t* typ)
         .schlüssel = senker_selbst_typ_text(s, typ, true, 0), .typ = typ });
 }
 
-// Routine, Methode oder Vertragsmethode; `was` unterscheidet sie
+// Methode eines Vertrags; `was` unterscheidet sie
 static g32
 senker_selbst_routine_eintrag(
     SPF_senker_t* s, const void* was, BIS_text_t name, SEM_datentyp_t* signatur, SYN_knoten_t* dekl)
@@ -247,8 +247,9 @@ senker_selbst_eintrag(SPF_senker_t* s, SEM_datentyp_t* typ, SEM_symbol_t* symbol
             break;
         }
     }
-    return senker_selbst_routine_eintrag(s, symbol->knoten != NULL ? (void*)symbol->knoten : (void*)symbol,
-        name, symbol->datentyp, symbol->knoten);
+    return senker_selbst_anlegen(s, (SPF_senker_selbst_t){
+        .schlüssel = senker_selbst_schlüssel(s, "R", symbol->knoten != NULL ? (void*)symbol->knoten : (void*)symbol),
+        .name = name, .signatur = symbol->datentyp, .dekl = symbol->knoten, .routine = symbol });
 }
 
 // `zeiger` ist ein `*konst Selbst/Symbol`: Daraus kennt der Senker die Schablone `Symbol`
@@ -317,6 +318,7 @@ senker_selbst_name(SPF_senker_t* s, g32 adr, SEM_datentyp_t* dt, const char* nam
 }
 
 static g32 senker_selbst_sicht(SPF_senker_t* s, g32 adr, SEM_datentyp_t* element, g64 anzahl);
+static SPF_ir_routine_t* senker_selbst_routine(SPF_senker_t* s, const char* name);
 
 // `marken | []Text` aus den `#marke`-Namen einer Deklaration
 static void
@@ -546,8 +548,10 @@ senker_selbst_signatur(SPF_senker_t* s, g32 adr, SEM_datentyp_t* signatur, SEM_d
 
     senker_selbst_bool(s, adr, signatur, "variadisch", variadisch);
     senker_selbst_bool(s, adr, signatur, "fremd",
-        dekl != NULL && dekl->deklaration != NULL && dekl->deklaration->ist_fremd);
+        r_dt->routine.ist_c || (dekl != NULL && dekl->deklaration != NULL && dekl->deklaration->ist_fremd));
 }
+
+#include "spf/senker_selbst_aufruf.c"
 
 // Eintrag der Variante `Art` an `adr` wählen; liefert die Adresse der Nutzdaten
 static g32
@@ -790,7 +794,9 @@ senker_selbst_modul(SPF_senker_t* s, g32 adr, SEM_datentyp_t* symbol, g32 liste_
             continue; // eingebaute Routinen haben keine Signatur, die etwas aussagt
         }
         SYN_knoten_t* name = bis_feld_zgr_element(k->deklaration->namen, 0);
-        SEM_symbol_t* sym = spf_sem_zone_symbol_suchen(zone, SynAusdr_Text(name).wert, false);
+        // Unter dem Namen einer überladenen Routine steht in der Zone nur die erste
+        SEM_symbol_t* sym = r != NULL && name->symbol != NULL && name->symbol->art == SYM_ROUTINE
+            ? name->symbol : spf_sem_zone_symbol_suchen(zone, SynAusdr_Text(name).wert, false);
         if (sym == NULL || sym->datentyp == NULL)
         {
             continue;
@@ -825,7 +831,9 @@ senker_selbst_füllen(SPF_senker_t* s, SPF_senker_selbst_t eintrag)
         senker_selbst_name(s, adr, symbol, "name", eintrag.name);
         senker_selbst_marken(s, adr, symbol, senker_selbst_dekl_marken(eintrag.dekl));
         g32 daten = senker_selbst_art(s, art_adr, art, "Routine", &e);
-        senker_selbst_signatur(s, daten, senker_selbst_voll(e->einzel_typ), eintrag.signatur, eintrag.dekl);
+        SEM_datentyp_t* signatur = senker_selbst_voll(e->einzel_typ);
+        senker_selbst_signatur(s, daten, signatur, eintrag.signatur, eintrag.dekl);
+        senker_selbst_aufrufstelle(s, daten, signatur, &eintrag);
         return;
     }
     if (eintrag.generisch)
@@ -1120,6 +1128,10 @@ senker_selbst_routine(SPF_senker_t* s, const char* name)
 static void
 senker_selbst_in_init(SPF_senker_t* s)
 {
+    if (s->selbst_init_id == SPF_IR_ROUTINE_UNGÜLTIG)
+    {
+        return; // keine Tabellen
+    }
     SPF_ir_routine_t* anfang = bis_sf_element(&s->modul->routinen, (n64)s->modul->init_routine_id);
     SPF_ir_block_t* block = bis_sf_element(&anfang->blöcke, 0);
     SPF_ir_anweisung_t aufruf = {
@@ -1145,6 +1157,12 @@ senker_selbst_in_init(SPF_senker_t* s)
 static void
 senker_selbst_abschließen(SPF_senker_t* s)
 {
+    if (!s->selbst_aufrufbar && senker_selbst_wird_gerufen(s))
+    {
+        // Nachgereichter Code ruft als erster über Metadaten: Den fertigen Tabellen fehlen die Adressen
+        s->selbst_aufrufbar = true;
+        s->selbst_gefüllt = 0;
+    }
     if (s->selbst_gefüllt == bis_sf_anzahl(&s->selbst))
     {
         return;
@@ -1158,7 +1176,6 @@ senker_selbst_abschließen(SPF_senker_t* s)
     {
         init = senker_selbst_routine(s, "__selbst_init");
         s->selbst_init_id = init->id;
-        senker_selbst_in_init(s);
     }
     else
     {
@@ -1174,7 +1191,8 @@ senker_selbst_abschließen(SPF_senker_t* s)
     {
         SPF_senker_selbst_t eintrag = *(SPF_senker_selbst_t*)bis_sf_element(&s->selbst, s->selbst_gefüllt);
         char name[48];
-        snprintf(name, sizeof(name), "__selbst_%llu", (unsigned long long)s->selbst_gefüllt);
+        snprintf(name, sizeof(name), "__selbst_%llu", (unsigned long long)s->selbst_füller);
+        s->selbst_füller += 1;
         s->selbst_gefüllt += 1;
         SPF_ir_routine_t* füller = senker_selbst_routine(s, name);
         s->selbst_eintrag = senker_wächst(s) ? senker_selbst_dauerhaft(s, &eintrag) : bis_text("");

@@ -568,7 +568,7 @@ inspektion_prüfer_aufrufe_prüfen(SPF_schöpfer_t* schöpfer, Inspektion_Prüfe
         "    ergo a : b.\n"
         "}\n"
         "Endlos || () -> G32 { n | N32 = 0. solange wahr { n = n +% 1. } ergo 0. }\n"
-        "Tief || (n | G32) -> G32 { ergo Tief(n + 1) + 1. }\n"
+        "Tief || (n | G32) -> G32 { ergo Tief(n + 1) + 1. } Teiler || typ = (G32; G32) -> G32.\n"
         "Sperrt || () { sperre/Sperren(). sperre/Entsperren(). }\n"
         "Arbeit || (zahl | *G32) { *zahl = 1. }\n"
         "Startet || (zahl | *G32) { faden; fehler |= Parallel/Starten(Arbeit; zahl). Parallel/Warten(&faden). }\n"
@@ -629,6 +629,10 @@ inspektion_prüfer_aufrufe_prüfen(SPF_schöpfer_t* schöpfer, Inspektion_Prüfe
         { "Innen(10,0)", "\"result\":\"10,0\"" },
         { "Sperrt()", "auf einen anderen Faden warten" },
         { "Teile(6; 2)", "\"result\":\"3\"" },
+        // Erst dieser Ausdruck ruft über Metadaten: die Tabelle bekommt ihre Adressen nachträglich (sss-dzr)
+        { "Selbst/KannRufen(Selbst/Info(Endlos); {})", "\"result\":\"unwahr\"" },
+        { "Selbst/IstRoutine(Teiler; Selbst/Info(Teile))", "\"result\":\"wahr\"" },
+        { "Selbst/AlsRoutine(Teiler; Selbst/Info(Teile))(8; 2)", "\"result\":\"4\"" },
     };
     enum { ANZAHL = sizeof(fälle) / sizeof(fälle[0]), KOPF = 4 };
     char anfragen[ANZAHL][256];

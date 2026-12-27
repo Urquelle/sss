@@ -1007,6 +1007,7 @@ Ausführen || () -> G32
 - `Selbst/Beliebig` ist ein Zeiger auf einen Wert samt Beschreibung. Es entsteht aus `&name`, wo `Beliebig` erwartet ist (auch bei `..Beliebig`), seine Felder sind nur lesbar. Zugriff mit `Als`, `Länge`, `Feld`, `Element`, `Ziel`, `AktiverEintrag`, `AlsGanzzahl` und `AlsDezimalzahl`; `Selbst/Dahinter(d)` liefert das Objekt hinter einem `*dyn`. `IstDahinter(T; d)` und `DahinterAls(T; d)` prüfen bzw. holen einen bekannten Typ hinter einem `*dyn` allein über die Methodentabelle, also auch mit `--ohne-sw`.
 - `Info` beschreibt auch Verträge (`Ego` und assoziierte Typen als Platzhalter), Module und Methoden (`Typ/Name`); `Selbst/EigenesModul()` das eigene Programm. Jeder Typ nennt seine `methoden` und `verträge`.
 - `HatFeld`, `HatEintrag`, `HatMethode`, `HatMarke` und `FeldTyp` fragen einen Typ, auch in abhängigen `#wenn`. `AnzahlEinträge(T)` zählt die Einträge einer `variante`; mit `#!` ergibt das eine Konstante, auch für Feldgrößen (`N || #! Selbst/AnzahlEinträge(Art).`).
+- `Rufe(symbol; ergebnisse; ..argumente)` ruft eine Routine über ihr Symbol, mit `Beliebig` für jedes Argument und Ergebnis; `AlsRoutine(T; symbol)` macht daraus einen Routinenwert. Anzahl und Typen müssen genau stimmen, sonst bricht das Programm ab; `KannRufen` und `IstRoutine` fragen vorher.
 - Verträge auf Metadaten schreibt `#annahme`: `Speicherbar || vertrag { #annahme Selbst/HatFeld(Ego; »id«) »braucht id«. }`, ebenso für Routinen und Variablen (`#annahme Selbst/Info(summe) == Selbst/Info(G64).`).
 
 Einzelheiten: [`k/introspection.md`](k/introspection.md).
@@ -1069,6 +1070,7 @@ Alle Kernfeatures lassen sich direkt mit dem Ersteller ausführen:
 | Datei | Inhalt | Aufruf |
 |---|---|---|
 | [`d/beispiel_selbstwahrnehmung.sss`](d/beispiel_selbstwahrnehmung.sss) | `Selbst/Info`: Metadaten von Typen und Routinen, `--ohne-sw` | `e/sss d/beispiel_selbstwahrnehmung.sss` |
+| [`d/beispiel_routine_rufen.sss`](d/beispiel_routine_rufen.sss) | `Selbst/Rufe` und `Selbst/AlsRoutine`: Routinen über ihre Metadaten rufen, ein kleiner Prüfungslauf und eine Befehlszeile | `e/sss d/beispiel_routine_rufen.sss` |
 | [`d/beispiel_beliebig.sss`](d/beispiel_beliebig.sss) | `Selbst/Beliebig` und `Selbst/Dahinter`: Werte beliebigen Typs | `e/sss d/beispiel_beliebig.sss` |
 | [`d/beispiel_fenster.sss`](d/beispiel_fenster.sss) | `std/fenster.sss`: Fenster zum Malen mit Maus und Tastatur (Windows, Linux mit X11, Playground) | `e/sss d/beispiel_fenster.sss` |
 | [`d/beispiel_dateien_ablegen.sss`](d/beispiel_dateien_ablegen.sss) | `std/fenster.sss`: Dateien auf das Fenster ziehen; meldet sie schon beim Schweben (`AblageÜber`, `AblageVerlassen`, `Abgelegt`) | `e/sss d/beispiel_dateien_ablegen.sss` |

@@ -1,0 +1,120 @@
+## Beispielprogramm: Routinen über ihre Metadaten rufen (k/introspection.md 13)
+## Ausführen: e/sss d/beispiel_routine_rufen.sss
+## Nativ:     e/sss --backend x64 -o e/routine_rufen.exe d/beispiel_routine_rufen.sss
+
+Selbst || #import "std/selbst.sss".
+
+Trägt || (symbol | *Selbst/Symbol; marke | Text) -> Bool
+{
+    für m | symbol/marken { wenn m == marke { ergo wahr. } }
+    ergo unwahr.
+}
+
+## 1. Ein Prüfungslauf: Er findet seine Prüfungen selbst, an der Marke. Niemand führt eine Liste.
+
+Prüfung || typ = () -> Bool.
+
+#marke prüfung
+SummeStimmt || () -> Bool { ergo Addiere(2; 3) == 5. }
+
+#marke prüfung
+QuadratStimmt || () -> Bool { ergo Quadrat(4) == 15. }    ## falsch, damit man etwas sieht
+
+PrüfeAlles || () -> G32
+{
+    fehlschläge | G32 = 0.
+    weiche Selbst/EigenesModul()/art
+    {
+        /Modul(symbole) =>
+        {
+            für symbol | symbole
+            {
+                wenn ¬Trägt(symbol; »prüfung«) { weiter. }
+                ## Die Signatur ist bekannt, also genügt ein Routinenwert
+                prüfe |= Selbst/AlsRoutine(Prüfung; symbol).
+                #ausgabe symbol/name
+                wenn prüfe() { #ausgabe »  bestanden« }
+                sonst
+                {
+                    #ausgabe »  fehlgeschlagen«
+                    fehlschläge += 1.
+                }
+            }
+        }
+        sonst => {}
+    }
+    ergo fehlschläge.
+}
+
+## 2. Befehle: Name und Argumente kommen erst zur Laufzeit, die Signaturen sind verschieden.
+
+#marke befehl
+Addiere || (a, b | G32) -> G32 { ergo a + b. }
+
+#marke befehl
+Quadrat || (a | G32) -> G32 { ergo a * a. }
+
+BefehlAusführen || (name | Text; zahlen | []G32)
+{
+    weiche Selbst/EigenesModul()/art
+    {
+        /Modul(symbole) =>
+        {
+            für symbol | symbole
+            {
+                wenn symbol/name != name ∨ ¬Trägt(symbol; »befehl«) { weiter. }
+
+                erg | G32.
+                ziel | [1]Selbst/Beliebig = { &erg }.
+                ## Der leere Platz ist nur zum Füllen da: `Beliebig` hat keinen leeren Wert
+                platz | G32.
+                argumente | [4]Selbst/Beliebig = { &platz; &platz; &platz; &platz }.
+                annahme(zahlen/länge <= 4).
+                für i | 0..zahlen/länge { argumente[i] = &zahlen[i]. }
+
+                gegeben |= argumente[0..zahlen/länge].
+                wenn Selbst/KannRufen(symbol; ziel; ..gegeben)
+                {
+                    Selbst/Rufe(symbol; ziel; ..gegeben).
+                    #ausgabe erg
+                }
+                sonst { #ausgabe »Die Argumente passen nicht« }
+                ergo.
+            }
+        }
+        sonst => {}
+    }
+    #ausgabe »Unbekannter Befehl«
+}
+
+## 3. Methoden: `ego` ist das erste Argument, bei `*ego` ein Zeiger auf einen Zeiger.
+
+Konto || schablone { stand | G64. }
+
+impl Konto
+{
+    Verzinse || (*ego; prozent | G64) { ego/stand += ego/stand * prozent : 100. }
+}
+
+Ausführen || () -> G32
+{
+    fehlschläge |= PrüfeAlles().
+    annahme(fehlschläge == 1).
+
+    zahlen | [2]G32 = { 6; 7 }.
+    BefehlAusführen(»Addiere«; zahlen).          ## 13
+    BefehlAusführen(»Quadrat«; zahlen[0..1]).    ## 36
+    BefehlAusführen(»Quadrat«; zahlen).          ## Die Argumente passen nicht
+    BefehlAusführen(»Wurzel«; zahlen).           ## Unbekannter Befehl
+
+    konto | Konto = { /stand = 200 }.
+    ego_zeiger | *Konto = &konto.
+    prozent | G64 = 5.
+    für methode | Selbst/Info(Konto)/methoden
+    {
+        Selbst/Rufe(methode/signatur; {}; &ego_zeiger; &prozent).
+    }
+    #ausgabe konto/stand                          ## 210
+    annahme(konto/stand == 210).
+    ergo 0.
+}
