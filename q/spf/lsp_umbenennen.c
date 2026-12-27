@@ -90,6 +90,7 @@ lsp_name_ist_gültig(SPF_lsp_server_t* server, BIS_speicher_t* speicher, BIS_tex
     }
     BIS_text_t kopie = lsp_text_ablegen(speicher, name.daten, name.größe);
     SPF_schöpfer_t schöpfer = spf_schöpfer(speicher, speicher, server->bs);
+    schöpfer.erweiterungen = server->erweiterungen;
     SPF_lexer_t* lexer = spf_lexer(speicher, bis_text("<neuer name>"), kopie);
     BIS_Feld(SPF_glied_t*) glieder = spf_lexer_starten(&schöpfer, lexer, 0);
     if (bis_feld_anzahl(glieder) < 1 || spf_diagnostik_hat_fehler(lexer->diagnostik))
@@ -157,6 +158,7 @@ lsp_syntaxfehler(LSP_suche_t* suche, g32 nummer, g32* zeile)
 
     BIS_speicher_t speicher = bis_speicher_arena(BIS_SPEICHER_MERKMAL_0);
     SPF_schöpfer_t schöpfer = spf_schöpfer(&speicher, &speicher, suche->server->bs);
+    schöpfer.erweiterungen = suche->server->erweiterungen;
     spf_schöpfer_datei_leser_setzen(&schöpfer, lsp_overlay_datei_lesen, suche->server);
     SPF_lexer_t* lexer = spf_lexer(&speicher, datei->pfad, datei->inhalt);
     BIS_Feld(SPF_glied_t*) glieder = spf_lexer_starten(&schöpfer, lexer, 0);

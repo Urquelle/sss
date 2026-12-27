@@ -1,0 +1,61 @@
+## Beispiel einer Erweiterung in SSS: warnt vor Routinen, deren Name klein beginnt (k/extensions.md)
+##
+## Bauen:
+##   Windows: e/sss --backend x64 --bib -o <Ordner>/namen.dll d/erweiterungen/namen.sss
+##   Linux:   e/sss --backend x64 --bib -o <Ordner>/namen.so d/erweiterungen/namen.sss
+##
+## Benutzen: `#erweiterung "namen".` in den Kopf einer Datei und `sss --erweiterungen <Ordner> datei.sss`
+
+#import "std/kern.sss".
+
+## --- Aus q/erw/sss_erweiterung.h, soweit gebraucht. Die Reihenfolge der Felder zählt ---
+
+VERSION             || 1.
+SCHWERE_WARNUNG     || 1.
+KNOTEN_DEKL_ROUTINE || 303.
+
+Lauf   || fremd typ.
+Knoten || fremd typ.
+
+CText || schablone { daten | [*]N8. größe | G64. }
+Stelle || schablone { datei | CText. anfang | G64. ende | G64. zeile | G32. spalte | G32. }
+
+Ersteller || schablone
+{
+    version    | N32.
+    Art        | fremd (*Lauf; Option[*Knoten]) -> N32.
+    Eltern     | fremd (*Lauf; Option[*Knoten]) -> Option[*Knoten].
+    Kinderzahl | fremd (*Lauf; Option[*Knoten]) -> G64.
+    Kind       | fremd (*Lauf; Option[*Knoten]; G64) -> Option[*Knoten].
+    Name       | fremd (*Lauf; Option[*Knoten]) -> CText.
+    Quelltext  | fremd (*Lauf; Option[*Knoten]) -> CText.
+    Stelle     | fremd (*Lauf; Option[*Knoten]; *Stelle).
+    Typname    | fremd (*Lauf; Option[*Knoten]) -> CText.
+    Melden     | fremd (*Lauf; N32; Option[*Knoten]; CText).
+}
+
+## --- Die Erweiterung ---
+
+KnotenPrüfen || (e | *Ersteller; lauf | *Lauf; knoten | Option[*Knoten])
+{
+    wenn e/Art(lauf; knoten) == KNOTEN_DEKL_ROUTINE
+    {
+        name |= e/Name(lauf; knoten).
+        wenn name/größe > 0 ∧ name/daten[0] >= 97 ∧ name/daten[0] <= 122
+        {
+            text |= »Der Name einer Routine beginnt mit einem Großbuchstaben.«.
+            e/Melden(lauf; SCHWERE_WARNUNG; knoten; { /daten = text/daten; /größe = G64(text/länge) }).
+        }
+    }
+    für i | 0..e/Kinderzahl(lauf; knoten)
+    {
+        KnotenPrüfen(e; lauf; e/Kind(lauf; knoten; i)).
+    }
+}
+
+ErweiterungVersion || () -> N32 #export »erweiterung_version« { ergo VERSION. }
+
+ErweiterungDatei || (e | *Ersteller; lauf | *Lauf; datei | Option[*Knoten]) #export »erweiterung_datei«
+{
+    KnotenPrüfen(e; lauf; datei).
+}

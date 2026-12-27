@@ -43,6 +43,7 @@ static SPF_schöpfer_t
 repl_schöpfer(SPF_repl_t* repl, BIS_speicher_t* speicher)
 {
     SPF_schöpfer_t erg = spf_schöpfer(speicher, speicher, repl->bs);
+    erg.erweiterungen = repl->erweiterungen;
     erg.ziel_sysv = repl->ziel_sysv;
     erg.ziel_web = repl->ziel_web;
     erg.fortsetzung = &repl->fortsetzung;

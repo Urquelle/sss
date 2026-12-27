@@ -79,6 +79,14 @@ bis_bs_zwischenspeicher_verzeichnis(char* ziel, g64 ziel_größe)
 }
 
 w32
+bis_bs_erweiterungen_verzeichnis(char* ziel, g64 ziel_größe)
+{
+    (void)ziel;
+    (void)ziel_größe;
+    return false;
+}
+
+w32
 bis_bs_datei_umbenennen(const char* von, const char* nach)
 {
     (void)von;
@@ -153,6 +161,13 @@ BIS_BETRIEBSSYSTEM_PROZESS_AUSFÜHREN(bis_betriebssystem_prozess_ausführen)
 
 void*
 bis_bs_bibliothek_laden(const char* pfad)
+{
+    (void)pfad;
+    return NULL;
+}
+
+void*
+bis_bs_bibliothek_laden_genau(const char* pfad)
 {
     (void)pfad;
     return NULL;

@@ -486,7 +486,8 @@ lsp_lade_stelle(LSP_korrekturen_t* k, BIS_text_t pfad, w32 import)
         SPF_glied_t* ziel = bis_feld_zgr_element(k->dok->glieder, i + 2);
         if (raute->art == SPF_GLIED_RAUTE && wort->art == SPF_GLIED_BEZEICHNER && ziel->art == SPF_GLIED_TEXT &&
             (bis_text_ist_gleich(wort->text, bis_text(SCHLÜSSELWORT_LADE)) ||
-             bis_text_ist_gleich(wort->text, bis_text(SCHLÜSSELWORT_IMPORT))))
+             bis_text_ist_gleich(wort->text, bis_text(SCHLÜSSELWORT_IMPORT)) ||
+             bis_text_ist_gleich(wort->text, bis_text(SCHLÜSSELWORT_ERWEITERUNG)))) // bleibt vor allem anderen
         {
             hinter = ziel->spanne.bis.versatz;
         }
@@ -570,6 +571,7 @@ lsp_lade_vorschlagen(LSP_korrekturen_t* k, const SPF_meldung_t* meldung)
 
     LSP_suche_t suche = { .server = server, .speicher = k->speicher };
     suche.schöpfer = spf_schöpfer(k->speicher, k->speicher, server->bs);
+    suche.schöpfer.erweiterungen = server->erweiterungen;
     spf_schöpfer_datei_leser_setzen(&suche.schöpfer, lsp_overlay_datei_lesen, server);
     bis_sf_init(&suche.dateien);
     suche.nummern = bis_tabelle_erstellen(k->speicher);

@@ -95,6 +95,9 @@ struct SPF_schöpfer_t
     g32 sicherheits_modus; // SPF_sicherheits_modus_e aus »--modus«: bestimmt SICHERHEITSMODUS
     SPF_datei_leser_fn datei_leser;
     void* datei_leser_kontext;
+    // NULL: keine laden. Gehört dem Aufrufer und gilt für alle Schöpfer eines Prozesses (spf/erweiterung.h)
+    struct SPF_erweiterungen_t* erweiterungen;
+    struct SPF_datei_erweiterungen_t* datei_erweiterungen;
     SPF_gelesene_dateien_t* gelesene; // NULL: nicht mitschreiben
     SPF_fortsetzung_t* fortsetzung; // NULL: ein gewöhnliches Programm, alles läuft
     n64 routine_innen_ns; // Semantik: Zeit der in einer Routine geprüften anderen Routinen (Ereignisse)

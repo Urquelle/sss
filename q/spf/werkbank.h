@@ -26,6 +26,7 @@ struct SPF_werkbank_dienst_t
     BIS_betriebssystem_t bs;
     FILE* ausgabe;          // Ausgaben der Programme in den Werkbänken
     FILE* fehler_ausgabe;   // Diagnosen der Werkbänke
+    struct SPF_erweiterungen_t* erweiterungen; // NULL: keine laden; gehört dem Aufrufer
     g32 tiefe;              // 0: der Dienst der Standardwerkbank
     BIS_SegmentFeld(SPF_werkbank_t*) bänke;
 };

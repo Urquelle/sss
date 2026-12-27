@@ -40,6 +40,7 @@ Der Ersteller ist in **C17 (Clang)** geschrieben, nutzt eine arena-basierte, zus
   - [11. Fremdschnittstelle zu C (`fremd`)](#11-fremdschnittstelle-zu-c-fremd)
   - [17. Werkbank (`std/ersteller.sss`)](#17-werkbank-stderstellersss)
 - [Ausführbare Beispielprogramme](#ausführbare-beispielprogramme)
+- [Erweiterungen des Erstellers](#erweiterungen-des-erstellers)
 - [Architektur & Pipeline](#architektur--pipeline)
 - [CI/CD & Releases](#cicd--releases)
 
@@ -151,6 +152,7 @@ e/sss --check --threads 4 a.sss b.sss         # Parallele Multi-Datei-Prüfung (
 e/sss --modus schnell --threads 4 d/beispiel_lsp_parallel.sss # Parallele Routine-IR-Optimierung (Stufe 2)
 e/sss --lsp                                   # Language-Server (JSON-RPC über stdio) starten
 e/sss --backend x64 --inspektion -o prog datei.sss  # Natives Programm mit Zeilen, Variablen und Typen für Visual Studio, gdb und lldb
+e/sss --erweiterungen e d/beispiel_erweiterung.sss # Weiterer Ordner für Erweiterungen (abschalten: --ohne-erweiterungen)
 e/sss inspizieren                             # Inspektor für Editoren (Debug Adapter Protocol über stdio)
 e/sss --ereignisse d/beispiel_ereignisse_pipeline.sss # Pipeline-Ereignisse mit Zeitstempel protokollieren
 e/sss --zeit d/beispiel_plattform_pfade.sss   # Ausführungszeit in Millisekunden ausgeben
@@ -1227,8 +1229,23 @@ Alle Kernfeatures lassen sich direkt mit dem Ersteller ausführen:
 | [`d/beispiel_ereignisse_pipeline.sss`](d/beispiel_ereignisse_pipeline.sss) | Vollständige Pipeline-Ereignisse (`--ereignisse`) & `#!`-Comptime | `e/sss --ereignisse --zeit d/beispiel_ereignisse_pipeline.sss` |
 | [`d/beispiel_ssa_optimierung.sss`](d/beispiel_ssa_optimierung.sss) | SSA-Block-Parameter, Mem2Reg, Constant Folding, DCE & Inlining | `e/sss --modus schnell --ir d/beispiel_ssa_optimierung.sss` |
 | [`d/beispiel_lsp_parallel.sss`](d/beispiel_lsp_parallel.sss) | Parallele Pipeline (`--threads 4`), Multi-Datei-`--check` & Language-Server (`--lsp`) | `e/sss --modus schnell --threads 4 d/beispiel_lsp_parallel.sss` |
+| [`d/beispiel_erweiterung.sss`](d/beispiel_erweiterung.sss) | `#erweiterung`: eigene Prüfungen aus geladenen Bibliotheken, eine in C, eine in SSS (Bauanleitung im Kopf der Datei) | `e/sss --erweiterungen e d/beispiel_erweiterung.sss` |
 | [`d/beispiel_lsp_inaktive_zweige.sss`](d/beispiel_lsp_inaktive_zweige.sss) | Language-Server: inaktive `#wenn`-Zweige ausgrauen (`DiagnosticTag.Unnecessary`) | `e/sss d/beispiel_lsp_inaktive_zweige.sss` |
 | [`d/beispiel_natives_backend.sss`](d/beispiel_natives_backend.sss) | Natives x86-64-AOT-Backend (Linear-Scan, Win64/SysV-ABI, COFF/ELF64, `*dyn`, SSE2, `#!`) | `e/sss --backend x64 --modus schnell -o e/nativ d/beispiel_natives_backend.sss` |
+
+---
+
+## Erweiterungen des Erstellers
+
+Eine Erweiterung ist eine native Bibliothek (`.dll`/`.so`), die der Ersteller beim Übersetzen lädt. Sie liest den geprüften Syntaxbaum und meldet eigene Fehler und Warnungen. Eine Datei schaltet sie vor allem anderen ein:
+
+```sss
+#erweiterung "namen".
+```
+
+- **Gesucht wird nur in eingerichteten Ordnern:** `--erweiterungen <Ordner>`, dann der Ordner des Benutzers (`%LOCALAPPDATA%\sss\erweiterungen` bzw. `~/.local/share/sss/erweiterungen`), dann `erweiterungen/` neben dem Ersteller. Nie im Projekt: Wer ein fremdes Projekt öffnet, führt damit keinen nativen Code aus.
+- **Schreiben** lässt sie sich in jeder Sprache, die C-Funktionen exportiert. Schnittstelle: [`q/erw/sss_erweiterung.h`](q/erw/sss_erweiterung.h). Beispiele: [`d/erweiterungen/dezimalvergleich.c`](d/erweiterungen/dezimalvergleich.c) und [`d/erweiterungen/namen.sss`](d/erweiterungen/namen.sss).
+- **Fehlt sie oder passt ihre Version nicht,** gibt es genau eine Meldung. `--ohne-erweiterungen` schaltet das Laden ab.
 
 ---
 
@@ -1239,6 +1256,7 @@ Alle Kernfeatures lassen sich direkt mit dem Ersteller ausführen:
 | `q/bis/` (**BIS**) | Arena-Speicher (ASan-Poisoning, Generation-Guard), UTF-8-Text, Hash-Tabelle, String-Interning, `SegmentFeld`, minimaler UTF-8-JSON-Parser/-Schreiber (`json.c`), deterministischer Worker-Pool (`pool.c`), Betriebssystem-, Prozess- & Threading-Abstraktion (`bs_win32.c`, `bs_posix.c`) |
 | `q/dst/` (**DST**) | Dienste wie die Kommandozeilen-Auswertung (`kmd`) |
 | `q/spf/` (**SPF**) | Lexer (`lexer.c`), Pratt-Parser (`syntax.c`), Modulsystem (`modul.c`), Semantik & Generics (`semantik.c`, `semantik_generik.c`, `datentyp.c`), Comptime `#!` (`comptime.c`), aktives Ereignis-System (`ereignis.c`), Übersetzungsablauf (`bau.c`), Werkbänke (`werkbank.c`), parallele Multi-Datei-Pipeline (`parallel.c`), Language-Server-Bibliothek (`lsp.c`), Inspektor (`inspektor.c`), Erzeuger der Syntaxdateien für Neovim/Vim und JSON (`syntaxdatei.c`) & C-Header-Erzeuger (`c_dekl.c`), typisierte SSA-IR mit Block-Parametern, Verifier & parallelen Optimierungspässen (`ir.c`, `senker.c`, `opt.c`), Backend-Schnittstelle (`backend.h`), Register-Bytecode-VM (`vm.c`) mit Fäden (`vm_faden.c`), Prüfung auf Datenrennen (`vm_datenrennen.c`) und JIT für x86-64 (`vm_jit.c`), natives x86-64-AOT-Backend (`x64_kodierer.c`, `x64_vektor.c`, `x64_auswahl.c`, `x64_regalloc.c`, `x64_objekt.c`, `x64.c`) & REPL (`repl.c`) |
+| `q/erw/` | Öffentliche Schnittstelle für Erweiterungen des Erstellers (`sss_erweiterung.h`); geladen werden sie in `q/spf/erweiterung.c` |
 | `q/rt/` (**Laufzeit**) | Kompakte C17-Laufzeitbibliothek (`sss_rt.c`) für nativ kompilierte x86-64-Programme und exportierte C-Bibliotheken |
 | `b/sss.c` | Ausführbarer Einstiegspunkt (Unity-Build, inkl. `--backend x64`, `-o`, `-c`, `--bib`, `--dekl`, `--lsp`, `--syntax vim|json` & `--threads <N>`) |
 | `t/qs.c` | Vollständige Qualitätssicherung (436 Tests inkl. Standardbibliothek, `std/diff` & `std/syntax`, `std/wieland` Ausbaustufen 1–10, Werkbank, x86-64-Backend & VM-Parität, Nebenläufigkeit, paralleler Pipeline, JSON, LSP, SSA-Optimierung, Hook-/Ereignis-System, Fuzz-Corpus-Replay & 500 Mutationen, Unity-Build) |
@@ -1258,7 +1276,7 @@ Alle Kernfeatures lassen sich direkt mit dem Ersteller ausführen:
 
 ## Editor-Integration (LSP und Inspektor)
 
-- **VS Code** ([`editors/vscode-sss/`](editors/vscode-sss/)): Erweiterung `urquelle.sss-lsp` mit TextMate-Syntaxhervorhebung (`syntaxes/sss.tmLanguage.json`), Sprachkonfiguration (`language-configuration.json`) und Language-Client für `sss --lsp` (konfigurierbar über `sss.lsp.path` und `sss.lsp.threads`). Mit F5 läuft die offene Datei im Inspektor (`sss inspizieren`): Haltepunkte (auch mit Bedingung, Trefferzahl oder Protokolltext), Schritte, Aufrufstapel, Variablen und Ausdrücke, auch mit Aufrufen von Routinen. Was man in die Debugging-Konsole tippt, während das Programm läuft, ist dessen Standardeingabe.
+- **VS Code** ([`editors/vscode-sss/`](editors/vscode-sss/)): Erweiterung `urquelle.sss-lsp` mit TextMate-Syntaxhervorhebung (`syntaxes/sss.tmLanguage.json`), Sprachkonfiguration (`language-configuration.json`) und Language-Client für `sss --lsp` (konfigurierbar über `sss.lsp.path`, `sss.lsp.threads` und `sss.erweiterungen`). Mit F5 läuft die offene Datei im Inspektor (`sss inspizieren`): Haltepunkte (auch mit Bedingung, Trefferzahl oder Protokolltext), Schritte, Aufrufstapel, Variablen und Ausdrücke, auch mit Aufrufen von Routinen. Was man in die Debugging-Konsole tippt, während das Programm läuft, ist dessen Standardeingabe.
 - **Inspektor in anderen Editoren:** `sss inspizieren` spricht das Debug Adapter Protocol über stdio, für Neovim etwa mit `nvim-dap`: `dap.adapters.sss = { type = 'executable', command = 'sss', args = { 'inspizieren' } }`.
 - **Syntaxhervorhebung für Neovim/Vim:** `sss --syntax vim -o <nvim-config>/syntax/sss.vim` erzeugt die Syntaxdatei passend zum Ersteller (Zielordner muss existieren). Zusätzlich braucht es die Dateityp-Erkennung in `ftdetect/sss.vim`: `autocmd BufRead,BufNewFile *.sss setfiletype sss`.
 - **Strukturierte Syntaxdaten (JSON):** `sss --syntax json [-o <Pfad>]` gibt Schlüsselwörter (nach Kategorie gruppiert), eingebaute Datentypen, Direktiven, Operatoren, Kommentare, Texte, Zahlen und Präfixe als maschinenlesbares UTF-8-JSON aus derselben Quelle (`q/spf/schlüsselwörter.h`, `q/spf/datentypen.h`) aus.

@@ -7,6 +7,11 @@ Das Format orientiert sich an [Keep a Changelog](https://keepachangelog.com/de/1
 ## [Unveröffentlicht]
 
 ### Hinzugefügt
+- **Erweiterungen des Erstellers, Stufe 1 (`sss-4kq.1`, `k/extensions.md`):** `#erweiterung "name".` am Anfang einer Datei lädt eine native Bibliothek, die den geprüften Syntaxbaum liest und eigene Fehler und Warnungen meldet. Beispiel `d/beispiel_erweiterung.sss`.
+  - **Selbst schreiben:** in C mit `q/erw/sss_erweiterung.h` oder in SSS mit `--bib`. Je ein Beispiel liegt in `d/erweiterungen/`.
+  - **Gesucht wird nur in eingerichteten Ordnern,** nie im Projekt: `--erweiterungen <Ordner>`, der Ordner des Benutzers und `erweiterungen/` neben dem Ersteller. `--ohne-erweiterungen` schaltet das Laden ab.
+  - **Fehlt eine Erweiterung oder passt ihre Version nicht,** gibt es genau eine Meldung statt vieler Folgefehler.
+  - **Im Editor:** Der Language-Server lädt dieselben Erweiterungen. VS-Code-Erweiterung 0.5.0 kennt dafür die Einstellung `sss.erweiterungen`.
 - **Routinen über ihre Metadaten rufen (`sss-dzr`):** `Selbst/Rufe(symbol; ergebnisse; ..argumente)` ruft eine Routine, deren Signatur das Programm erst beim Laufen kennt. Ist sie bekannt, macht `Selbst/AlsRoutine(T; symbol)` daraus einen Routinenwert. Beispiel `d/beispiel_routine_rufen.sss`.
   - **Typen müssen genau passen**, sonst bricht das Programm ab. `KannRufen` und `IstRoutine` fragen vorher.
   - **Programmgröße:** Wer eine der vier Routinen benutzt, behält alle Routinen im Programm, die seine Metadaten beschreiben. Sonst ändert sich nichts.

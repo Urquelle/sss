@@ -51,6 +51,7 @@ struct SPF_lsp_server_t
     w32 arena_aktiv;
     BIS_SegmentFeld(SPF_lsp_dokument_t) dokumente;
     BIS_SegmentFeld(BIS_text_t) ordner; // Arbeitsordner aus `initialize`
+    struct SPF_erweiterungen_t* erweiterungen; // NULL: keine laden; gehört dem Aufrufer
     BIS_tabelle_t* ersatz;              // nur während der Konfliktprüfung: Pfadschlüssel -> BIS_text_t*
     w32 kann_annotationen;              // Editor zeigt Änderungen zur Bestätigung an
     g32 fäden;

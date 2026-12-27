@@ -1,5 +1,6 @@
 #include "spf/schöpfer.h"
 
+#include "spf/erweiterung.h"
 #include "spf/lexer.h"
 #include "spf/syntax.h"
 
@@ -46,6 +47,8 @@ spf_schöpfer(BIS_speicher_t* pspeicher, BIS_speicher_t* fspeicher, BIS_betriebs
 #endif
         .datei_leser = NULL,
         .datei_leser_kontext = NULL,
+        .erweiterungen = NULL,
+        .datei_erweiterungen = spf_datei_erweiterungen(pspeicher),
     };
     bis_sf_init(&erg.eingespeiste_quelltexte);
     bis_sf_init(&erg.programmparameter);

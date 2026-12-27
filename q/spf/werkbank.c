@@ -625,6 +625,7 @@ werkbank_übersetzen(SPF_werkbank_t* bank, BIS_speicher_t* pspeicher, BIS_speich
     wb_abschluss_t ab = { .ausgabe = bis_text("") };
 
     SPF_schöpfer_t schöpfer = spf_schöpfer(pspeicher, fspeicher, dienst->bs);
+    schöpfer.erweiterungen = dienst->erweiterungen;
     bank->module_speicher = schöpfer.module;
     bank->einspeisen_erlaubt = true;
     schöpfer.ohne_sw = bank->zahlen[WB_ZAHL_OHNE_SW] != 0;
@@ -668,6 +669,7 @@ werkbank_übersetzen(SPF_werkbank_t* bank, BIS_speicher_t* pspeicher, BIS_speich
     SPF_werkbank_dienst_t* innen = spf_werkbank_dienst_erstellen(pspeicher);
     spf_werkbank_dienst_init(pspeicher, innen, dienst->bs, dienst->ausgabe, dienst->fehler_ausgabe);
     innen->tiefe = dienst->tiefe + 1;
+    innen->erweiterungen = dienst->erweiterungen;
 
     n64 parameter_anzahl = bis_sf_anzahl(&bank->programmparameter);
     SPF_programmparameter_angabe_t* parameter = pspeicher->Anfordern(

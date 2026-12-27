@@ -56,6 +56,7 @@ sidebar:
 | `#!` | evaluate at compile time |
 | `#lade` | join a file with this one, as parts of one module |
 | `#import` | import a module, optionally with arguments: `#import "file.sss" { /NAME = value }` |
+| `#erweiterung` | switch on an [extension of the compiler](../extensions/) for this file; stands before everything else |
 | `#parameter` | declare the [parameters of a module](../../language/compile-time/#module-parameters) |
 | `#programmparameter` | declare [constants with one value in the whole program](../../language/compile-time/#program-parameters) |
 | `#lokal` | keep a [name inside its module](../../language/compile-time/#local-names) |

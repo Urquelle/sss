@@ -2,6 +2,7 @@
 // Eingebunden von q/spf/werkbank.c.
 
 #include "spf/asb.h"
+#include "spf/asb_kinder.h"
 #include "spf/lexer.h"
 #include "spf/quelle.h"
 #include "spf/syntax.h"
@@ -44,30 +45,6 @@ enum
     WB_KNOTEN_SYMBOL_TYP = 0,
     WB_KNOTEN_SYMBOL_BEZUG,
 };
-
-typedef enum wb_asb_kontext_e
-{
-    WB_KONTEXT_KEINER = 0,
-    WB_KONTEXT_ANWEISUNG_DATEI,
-    WB_KONTEXT_ANWEISUNG_BLOCK,
-    WB_KONTEXT_AUSDRUCK,
-    WB_KONTEXT_SPEZIFIZIERUNG,
-    WB_KONTEXT_DEKLARATION,
-    WB_KONTEXT_PARAMETER,
-    WB_KONTEXT_FELD,
-    WB_KONTEXT_IMPL_MITGLIED,
-} wb_asb_kontext_e;
-
-typedef struct wb_asb_slot_t
-{
-    SYN_knoten_t* kind;
-    w32 ist_liste;
-    w32 optional;
-    BIS_feld_t* liste;
-    g32 listen_idx;
-    SYN_knoten_t** einzelfeld;
-    wb_asb_kontext_e kontext;
-} wb_asb_slot_t;
 
 // 1:1-Mapping von AST_knoten_art_e auf den 0-basierten Tag von `variante Knotenart` in std/ersteller.sss
 g32
@@ -164,7 +141,7 @@ wb_asb_id_eintragen(SPF_werkbank_t* bank, g64 id, n64 idx)
 
 static n64
 wb_asb_knoten_registrieren(
-    SPF_werkbank_t* bank, g32 datei_idx, SYN_knoten_t* knoten, n64 eltern_idx, wb_asb_kontext_e rolle)
+    SPF_werkbank_t* bank, g32 datei_idx, SYN_knoten_t* knoten, n64 eltern_idx, SYN_kontext_e rolle)
 {
     if (knoten == NULL || bank->bau_speicher == NULL)
     {
@@ -181,7 +158,7 @@ wb_asb_knoten_registrieren(
             {
                 e->eltern_idx = eltern_idx;
             }
-            if (rolle != WB_KONTEXT_KEINER)
+            if (rolle != SYN_KONTEXT_KEINER)
             {
                 e->rolle = (g32)rolle;
             }
@@ -203,74 +180,11 @@ wb_asb_knoten_registrieren(
     return idx;
 }
 
-static void
-wb_asb_slot_einzel(
-    BIS_speicher_t* sp, BIS_Feld(wb_asb_slot_t)* aus, SYN_knoten_t** feld,
-    wb_asb_kontext_e kontext, w32 optional)
-{
-    if (feld == NULL || *feld == NULL)
-    {
-        return;
-    }
-    SYN_knoten_t* k = *feld;
-    if (kontext == WB_KONTEXT_SPEZIFIZIERUNG && !Spezifizierung_Gültig(k))
-    {
-        return;
-    }
-    if (kontext == WB_KONTEXT_AUSDRUCK && !Ausdruck_Gültig(k))
-    {
-        return;
-    }
-    if ((kontext == WB_KONTEXT_ANWEISUNG_BLOCK || kontext == WB_KONTEXT_ANWEISUNG_DATEI) && !Anweisung_Gültig(k))
-    {
-        return;
-    }
-    wb_asb_slot_t s = {
-        .kind = k,
-        .ist_liste = false,
-        .optional = optional,
-        .liste = NULL,
-        .listen_idx = -1,
-        .einzelfeld = feld,
-        .kontext = kontext,
-    };
-    bis_feld_zgr_hinzufügen(sp, aus, &s);
-}
-
-static void
-wb_asb_slot_liste(
-    BIS_speicher_t* sp, BIS_Feld(wb_asb_slot_t)* aus, BIS_feld_t* liste, wb_asb_kontext_e kontext)
-{
-    if (liste == NULL)
-    {
-        return;
-    }
-    g32 anzahl = bis_feld_anzahl(*liste);
-    for (g32 i = 0; i < anzahl; ++i)
-    {
-        SYN_knoten_t* k = bis_feld_zgr_element(*liste, i);
-        if (k == NULL)
-        {
-            continue;
-        }
-        wb_asb_slot_t s = {
-            .kind = k,
-            .ist_liste = true,
-            .optional = false,
-            .liste = liste,
-            .listen_idx = i,
-            .einzelfeld = NULL,
-            .kontext = kontext,
-        };
-        bis_feld_zgr_hinzufügen(sp, aus, &s);
-    }
-}
-
-// Einzige Quelle der Wahrheit für alle Kind-Slots eines Knotens (Lesen, Ändern, Re-Indizieren)
-static BIS_Feld(wb_asb_slot_t)
+// Kinder eines Eintrags (Lesen, Ändern, Re-Indizieren); für alles außer der Datei gilt syn_kinder_sammeln
+static BIS_Feld(SYN_platz_t)
 wb_asb_kinder_sammeln(BIS_speicher_t* sp, SPF_werkbank_t* bank, const wb_asb_knoten_t* eintrag)
 {
-    BIS_Feld(wb_asb_slot_t) aus = bis_feld_zgr(sp, (g32)sizeof(wb_asb_slot_t));
+    BIS_Feld(SYN_platz_t) aus = bis_feld_zgr(sp, (g32)sizeof(SYN_platz_t));
     if (eintrag == NULL)
     {
         return aus;
@@ -294,424 +208,32 @@ wb_asb_kinder_sammeln(BIS_speicher_t* sp, SPF_werkbank_t* bank, const wb_asb_kno
                     {
                         continue;
                     }
-                    wb_asb_slot_t s = {
+                    SYN_platz_t s = {
                         .kind = k->knoten,
                         .ist_liste = false,
                         .optional = false,
                         .liste = NULL,
                         .listen_idx = -1,
                         .einzelfeld = NULL,
-                        .kontext = WB_KONTEXT_ANWEISUNG_DATEI,
+                        .kontext = SYN_KONTEXT_ANWEISUNG_DATEI,
                     };
                     bis_feld_zgr_hinzufügen(sp, &aus, &s);
                 }
             }
             else if (d->asb != NULL)
             {
-                wb_asb_slot_liste(sp, &aus, &d->asb->anweisungen, WB_KONTEXT_ANWEISUNG_DATEI);
+                syn_platz_liste(sp, &aus, &d->asb->anweisungen, SYN_KONTEXT_ANWEISUNG_DATEI);
             }
         }
         return aus;
     }
 
-    SYN_knoten_t* k = eintrag->knoten;
-    if (k == NULL)
-    {
-        return aus;
-    }
-
-    switch (k->kategorie)
-    {
-        case AST_KNOTEN_KATEGORIE_AUSDRUCK:
-        {
-            SYN_ausdruck_t* a = k->ausdruck;
-            if (a == NULL) break;
-            switch (k->art)
-            {
-                case AST_KNOTEN_AUSDRUCK_BINÄR:
-                    wb_asb_slot_einzel(sp, &aus, &a->binär.links, WB_KONTEXT_AUSDRUCK, false);
-                    wb_asb_slot_einzel(sp, &aus, &a->binär.rechts, WB_KONTEXT_AUSDRUCK, false);
-                    break;
-                case AST_KNOTEN_AUSDRUCK_UNÄR:
-                    wb_asb_slot_einzel(sp, &aus, &a->unär.ausdruck, WB_KONTEXT_AUSDRUCK, false);
-                    break;
-                case AST_KNOTEN_AUSDRUCK_KLAMMER:
-                    wb_asb_slot_einzel(sp, &aus, &a->klammer.ausdruck, WB_KONTEXT_AUSDRUCK, false);
-                    break;
-                case AST_KNOTEN_AUSDRUCK_INDEX:
-                    wb_asb_slot_einzel(sp, &aus, &a->index.basis, WB_KONTEXT_AUSDRUCK, false);
-                    wb_asb_slot_einzel(sp, &aus, &a->index.index, WB_KONTEXT_AUSDRUCK, false);
-                    break;
-                case AST_KNOTEN_AUSDRUCK_EIGENSCHAFT:
-                    wb_asb_slot_einzel(sp, &aus, &a->eigenschaft.basis, WB_KONTEXT_AUSDRUCK, false);
-                    wb_asb_slot_einzel(sp, &aus, &a->eigenschaft.eigenschaft, WB_KONTEXT_AUSDRUCK, false);
-                    break;
-                case AST_KNOTEN_AUSDRUCK_AUFRUF:
-                    wb_asb_slot_einzel(sp, &aus, &a->aufruf.basis, WB_KONTEXT_AUSDRUCK, false);
-                    wb_asb_slot_liste(sp, &aus, &a->aufruf.argumente, WB_KONTEXT_AUSDRUCK);
-                    break;
-                case AST_KNOTEN_AUSDRUCK_AUSFÜHREN:
-                    wb_asb_slot_einzel(sp, &aus, &a->ausführen.ausdruck, WB_KONTEXT_AUSDRUCK, false);
-                    break;
-                case AST_KNOTEN_AUSDRUCK_REIHE:
-                    wb_asb_slot_einzel(sp, &aus, &a->reihe.min, WB_KONTEXT_AUSDRUCK, false);
-                    wb_asb_slot_einzel(sp, &aus, &a->reihe.max, WB_KONTEXT_AUSDRUCK, false);
-                    break;
-                case AST_KNOTEN_AUSDRUCK_KOMPOSITUM:
-                    wb_asb_slot_einzel(sp, &aus, &a->kompositum.spezifizierung, WB_KONTEXT_SPEZIFIZIERUNG, true);
-                    for (g32 i = 0; i < bis_feld_anzahl(a->kompositum.eigenschaften); ++i)
-                    {
-                        SYN_ausdruck_kompositum_eigenschaft_t* e = bis_feld_zgr_element(a->kompositum.eigenschaften, i);
-                        if (e != NULL)
-                        {
-                            wb_asb_slot_einzel(sp, &aus, &e->ausdruck, WB_KONTEXT_AUSDRUCK, false);
-                        }
-                    }
-                    break;
-                case AST_KNOTEN_AUSDRUCK_ROUTINE:
-                    if (a->routine.prägung_ziel != NULL)
-                    {
-                        wb_asb_slot_einzel(sp, &aus, &a->routine.prägung_ziel, WB_KONTEXT_AUSDRUCK, false);
-                        for (g32 i = 0;
-                             i < bis_feld_anzahl(a->routine.prägung_argumente->ausdruck->kompositum.eigenschaften); ++i)
-                        {
-                            SYN_ausdruck_kompositum_eigenschaft_t* e = bis_feld_zgr_element(
-                                a->routine.prägung_argumente->ausdruck->kompositum.eigenschaften, i);
-                            wb_asb_slot_einzel(sp, &aus, &e->ausdruck, WB_KONTEXT_AUSDRUCK, false);
-                        }
-                        break;
-                    }
-                    wb_asb_slot_liste(sp, &aus, &a->routine.parameter, WB_KONTEXT_PARAMETER);
-                    if (bis_feld_anzahl(a->routine.rückgaben) > 0)
-                    {
-                        for (g32 i = 0; i < bis_feld_anzahl(a->routine.rückgaben); ++i)
-                        {
-                            SYN_rückgabe_eintrag_t* re = bis_feld_zgr_element(a->routine.rückgaben, i);
-                            if (re != NULL)
-                            {
-                                wb_asb_slot_einzel(sp, &aus, &re->spezifizierung, WB_KONTEXT_SPEZIFIZIERUNG, false);
-                                wb_asb_slot_einzel(sp, &aus, &re->standard, WB_KONTEXT_AUSDRUCK, true);
-                            }
-                        }
-                    }
-                    else
-                    {
-                        wb_asb_slot_einzel(sp, &aus, &a->routine.rückgabe, WB_KONTEXT_SPEZIFIZIERUNG, true);
-                    }
-                    for (g32 i = 0; a->routine.einfang != NULL &&
-                         i < bis_feld_anzahl(a->routine.einfang->ausdruck->kompositum.eigenschaften); ++i)
-                    {
-                        SYN_ausdruck_kompositum_eigenschaft_t* e =
-                            bis_feld_zgr_element(a->routine.einfang->ausdruck->kompositum.eigenschaften, i);
-                        if (e != NULL)
-                        {
-                            wb_asb_slot_einzel(sp, &aus, &e->ausdruck, WB_KONTEXT_AUSDRUCK, false);
-                        }
-                    }
-                    wb_asb_slot_einzel(sp, &aus, &a->routine.rumpf, WB_KONTEXT_ANWEISUNG_BLOCK, false);
-                    break;
-                case AST_KNOTEN_AUSDRUCK_SCHABLONE:
-                    wb_asb_slot_liste(sp, &aus, &a->schablone.eigenschaften, WB_KONTEXT_FELD);
-                    break;
-                case AST_KNOTEN_AUSDRUCK_VEREINIGUNG:
-                    wb_asb_slot_liste(sp, &aus, &a->vereinigung.eigenschaften, WB_KONTEXT_FELD);
-                    break;
-                case AST_KNOTEN_AUSDRUCK_VARIANTE:
-                    wb_asb_slot_einzel(sp, &aus, &a->variante.tag_typ, WB_KONTEXT_SPEZIFIZIERUNG, true);
-                    for (g32 i = 0; i < bis_feld_anzahl(a->variante.einträge); ++i)
-                    {
-                        SYN_variante_eintrag_t* ve = bis_feld_zgr_element(a->variante.einträge, i);
-                        if (ve == NULL) continue;
-                        if (ve->art == SYN_VARIANTE_EINTRAG_BEDINGT)
-                        {
-                            wb_asb_slot_einzel(sp, &aus, &ve->bedingt, WB_KONTEXT_ANWEISUNG_BLOCK, false);
-                        }
-                        else
-                        {
-                            wb_asb_slot_einzel(sp, &aus, &ve->einzel_typ, WB_KONTEXT_SPEZIFIZIERUNG, false);
-                            wb_asb_slot_liste(sp, &aus, &ve->tupel_typen, WB_KONTEXT_SPEZIFIZIERUNG);
-                            wb_asb_slot_liste(sp, &aus, &ve->felder, WB_KONTEXT_FELD);
-                            wb_asb_slot_einzel(sp, &aus, &ve->diskriminante, WB_KONTEXT_AUSDRUCK, true);
-                        }
-                    }
-                    break;
-                case AST_KNOTEN_AUSDRUCK_VARIANTE_KONSTRUKT:
-                    wb_asb_slot_einzel(sp, &aus, &a->variante_konstrukt.basis, WB_KONTEXT_AUSDRUCK, false);
-                    wb_asb_slot_einzel(sp, &aus, &a->variante_konstrukt.kompositum, WB_KONTEXT_AUSDRUCK, false);
-                    break;
-                case AST_KNOTEN_AUSDRUCK_WEICHE:
-                    wb_asb_slot_einzel(sp, &aus, &a->weiche.ausdruck, WB_KONTEXT_AUSDRUCK, false);
-                    for (g32 i = 0; i < bis_feld_anzahl(a->weiche.muster); ++i)
-                    {
-                        SYN_muster_t* m = bis_feld_zgr_element(a->weiche.muster, i);
-                        if (m != NULL)
-                        {
-                            wb_asb_slot_einzel(sp, &aus, &m->wächter, WB_KONTEXT_AUSDRUCK, true);
-                            wb_asb_slot_einzel(sp, &aus, &m->anweisung, WB_KONTEXT_ANWEISUNG_BLOCK, false);
-                        }
-                    }
-                    break;
-                case AST_KNOTEN_AUSDRUCK_VARIADISCH:
-                    wb_asb_slot_liste(sp, &aus, &a->variadisch.elemente, WB_KONTEXT_AUSDRUCK);
-                    break;
-                case AST_KNOTEN_AUSDRUCK_ODER_ERGO:
-                    wb_asb_slot_einzel(sp, &aus, &a->oder_ergo.ausdruck, WB_KONTEXT_AUSDRUCK, false);
-                    break;
-                case AST_KNOTEN_AUSDRUCK_VERTRAG:
-                    wb_asb_slot_liste(sp, &aus, &a->vertrag.super_verträge, WB_KONTEXT_SPEZIFIZIERUNG);
-                    wb_asb_slot_liste(sp, &aus, &a->vertrag.methoden, WB_KONTEXT_IMPL_MITGLIED);
-                    wb_asb_slot_liste(sp, &aus, &a->vertrag.assoziierte_konstanten, WB_KONTEXT_DEKLARATION);
-                    break;
-                case AST_KNOTEN_AUSDRUCK_TYP_ALIAS:
-                    wb_asb_slot_einzel(sp, &aus, &a->typ_alias.ziel, WB_KONTEXT_SPEZIFIZIERUNG, false);
-                    break;
-                case AST_KNOTEN_AUSDRUCK_GENERIK_INSTANZ:
-                    wb_asb_slot_einzel(sp, &aus, &a->generik_instanz.basis, WB_KONTEXT_AUSDRUCK, false);
-                    wb_asb_slot_liste(sp, &aus, &a->generik_instanz.typ_argumente, WB_KONTEXT_SPEZIFIZIERUNG);
-                    break;
-                case AST_KNOTEN_AUSDRUCK_TYP_ALS:
-                    wb_asb_slot_einzel(sp, &aus, &a->typ_als.typ_spez, WB_KONTEXT_SPEZIFIZIERUNG, false);
-                    wb_asb_slot_einzel(sp, &aus, &a->typ_als.vertrag_spez, WB_KONTEXT_SPEZIFIZIERUNG, false);
-                    break;
-                case AST_KNOTEN_AUSDRUCK_TYP:
-                    wb_asb_slot_einzel(sp, &aus, &a->typ.spezifizierung, WB_KONTEXT_SPEZIFIZIERUNG, false);
-                    break;
-                case AST_KNOTEN_AUSDRUCK_IMPORT:
-                    wb_asb_slot_einzel(sp, &aus, &a->import.argumente, WB_KONTEXT_AUSDRUCK, true);
-                    break;
-                default:
-                    break;
-            }
-        } break;
-
-        case AST_KNOTEN_KATEGORIE_SPEZIFIZIERUNG:
-        {
-            SYN_spezifizierung_t* s = k->spezifizierung;
-            if (s == NULL) break;
-            switch (k->art)
-            {
-                case AST_KNOTEN_SPEZIFIZIERUNG_BEZEICHNER:
-                    wb_asb_slot_liste(sp, &aus, &s->bezeichner.typ_argumente, WB_KONTEXT_SPEZIFIZIERUNG);
-                    break;
-                case AST_KNOTEN_SPEZIFIZIERUNG_FELD:
-                    wb_asb_slot_einzel(sp, &aus, &s->feld.basis, WB_KONTEXT_SPEZIFIZIERUNG, false);
-                    wb_asb_slot_einzel(sp, &aus, &s->feld.index, WB_KONTEXT_AUSDRUCK, true);
-                    break;
-                case AST_KNOTEN_SPEZIFIZIERUNG_ZEIGER:
-                    wb_asb_slot_einzel(sp, &aus, &s->zeiger.basis, WB_KONTEXT_SPEZIFIZIERUNG, false);
-                    break;
-                case AST_KNOTEN_SPEZIFIZIERUNG_ROUTINE:
-                    wb_asb_slot_liste(sp, &aus, &s->routine.parameter, WB_KONTEXT_SPEZIFIZIERUNG);
-                    if (bis_feld_anzahl(s->routine.rückgaben) > 0)
-                    {
-                        for (g32 i = 0; i < bis_feld_anzahl(s->routine.rückgaben); ++i)
-                        {
-                            SYN_rückgabe_eintrag_t* re = bis_feld_zgr_element(s->routine.rückgaben, i);
-                            if (re != NULL)
-                            {
-                                wb_asb_slot_einzel(sp, &aus, &re->spezifizierung, WB_KONTEXT_SPEZIFIZIERUNG, false);
-                                wb_asb_slot_einzel(sp, &aus, &re->standard, WB_KONTEXT_AUSDRUCK, true);
-                            }
-                        }
-                    }
-                    else
-                    {
-                        wb_asb_slot_einzel(sp, &aus, &s->routine.rückgabe, WB_KONTEXT_SPEZIFIZIERUNG, true);
-                    }
-                    break;
-                case AST_KNOTEN_SPEZIFIZIERUNG_DYN:
-                    wb_asb_slot_einzel(sp, &aus, &s->dyn.vertrag_spez, WB_KONTEXT_SPEZIFIZIERUNG, false);
-                    break;
-                case AST_KNOTEN_SPEZIFIZIERUNG_ASSOZIIERT:
-                    wb_asb_slot_einzel(sp, &aus, &s->assoziiert.basis_spez, WB_KONTEXT_SPEZIFIZIERUNG, false);
-                    wb_asb_slot_einzel(sp, &aus, &s->assoziiert.vertrag_spez, WB_KONTEXT_SPEZIFIZIERUNG, true);
-                    wb_asb_slot_liste(sp, &aus, &s->assoziiert.typ_argumente, WB_KONTEXT_SPEZIFIZIERUNG);
-                    break;
-                default:
-                    break;
-            }
-        } break;
-
-        case AST_KNOTEN_KATEGORIE_DEKLARATION:
-        {
-            SYN_deklaration_t* d = k->deklaration;
-            if (d == NULL) break;
-            if (k->art != AST_KNOTEN_DEKLARATION_IMPL)
-            {
-                wb_asb_slot_liste(sp, &aus, &d->namen, WB_KONTEXT_AUSDRUCK);
-                wb_asb_slot_einzel(sp, &aus, &d->spezifizierung, WB_KONTEXT_SPEZIFIZIERUNG, true);
-                wb_asb_slot_einzel(sp, &aus, &d->initialisierung, WB_KONTEXT_AUSDRUCK, true);
-            }
-            switch (k->art)
-            {
-                case AST_KNOTEN_DEKLARATION_ROUTINE:
-                    wb_asb_slot_einzel(sp, &aus, &d->routine.ausdruck, WB_KONTEXT_AUSDRUCK, false);
-                    break;
-                case AST_KNOTEN_DEKLARATION_SCHABLONE:
-                    wb_asb_slot_liste(sp, &aus, &d->schablone.eigenschaften, WB_KONTEXT_FELD);
-                    break;
-                case AST_KNOTEN_DEKLARATION_VEREINIGUNG:
-                    wb_asb_slot_liste(sp, &aus, &d->vereinigung.eigenschaften, WB_KONTEXT_FELD);
-                    break;
-                case AST_KNOTEN_DEKLARATION_IMPORT:
-                    wb_asb_slot_einzel(sp, &aus, &d->import.ausdruck, WB_KONTEXT_AUSDRUCK, false);
-                    break;
-                case AST_KNOTEN_DEKLARATION_VARIANTE:
-                    wb_asb_slot_einzel(sp, &aus, &d->variante.ausdruck, WB_KONTEXT_AUSDRUCK, false);
-                    break;
-                case AST_KNOTEN_DEKLARATION_VERTRAG:
-                    wb_asb_slot_einzel(sp, &aus, &d->vertrag.ausdruck, WB_KONTEXT_AUSDRUCK, false);
-                    break;
-                case AST_KNOTEN_DEKLARATION_TYP_ALIAS:
-                    wb_asb_slot_einzel(sp, &aus, &d->typ_alias.ziel, WB_KONTEXT_SPEZIFIZIERUNG, false);
-                    break;
-                case AST_KNOTEN_DEKLARATION_IMPL:
-                    wb_asb_slot_einzel(sp, &aus, &d->impl.vertrag_spez, WB_KONTEXT_SPEZIFIZIERUNG, true);
-                    wb_asb_slot_einzel(sp, &aus, &d->impl.ziel_spez, WB_KONTEXT_SPEZIFIZIERUNG, false);
-                    if (d->impl.hat_mitglieder)
-                    {
-                        wb_asb_slot_liste(sp, &aus, &d->impl.mitglieder, WB_KONTEXT_IMPL_MITGLIED);
-                    }
-                    else
-                    {
-                        wb_asb_slot_liste(sp, &aus, &d->impl.methoden, WB_KONTEXT_IMPL_MITGLIED);
-                        wb_asb_slot_liste(sp, &aus, &d->impl.assoziierte_typen, WB_KONTEXT_IMPL_MITGLIED);
-                        wb_asb_slot_liste(sp, &aus, &d->impl.assoziierte_konstanten, WB_KONTEXT_IMPL_MITGLIED);
-                    }
-                    break;
-                default:
-                    break;
-            }
-        } break;
-
-        case AST_KNOTEN_KATEGORIE_ANWEISUNG:
-        {
-            SYN_anweisung_t* w = k->anweisung;
-            if (w == NULL) break;
-            switch (k->art)
-            {
-                case AST_KNOTEN_ANWEISUNG_ZUWEISUNG:
-                    wb_asb_slot_einzel(sp, &aus, &w->zuweisung.links, WB_KONTEXT_AUSDRUCK, false);
-                    wb_asb_slot_einzel(sp, &aus, &w->zuweisung.rechts, WB_KONTEXT_AUSDRUCK, false);
-                    break;
-                case AST_KNOTEN_ANWEISUNG_WENN:
-                    wb_asb_slot_einzel(sp, &aus, &w->wenn.bedingung, WB_KONTEXT_AUSDRUCK, false);
-                    wb_asb_slot_einzel(sp, &aus, &w->wenn.rumpf, WB_KONTEXT_ANWEISUNG_BLOCK, false);
-                    wb_asb_slot_einzel(sp, &aus, &w->wenn.alternative, WB_KONTEXT_ANWEISUNG_BLOCK, true);
-                    break;
-                case AST_KNOTEN_ANWEISUNG_FÜR:
-                    wb_asb_slot_einzel(sp, &aus, &w->für.index, WB_KONTEXT_AUSDRUCK, true);
-                    wb_asb_slot_einzel(sp, &aus, &w->für.bedingung, WB_KONTEXT_AUSDRUCK, false);
-                    wb_asb_slot_einzel(sp, &aus, &w->für.rumpf, WB_KONTEXT_ANWEISUNG_BLOCK, false);
-                    break;
-                case AST_KNOTEN_ANWEISUNG_SOLANGE:
-                    wb_asb_slot_einzel(sp, &aus, &w->solange.bedingung, WB_KONTEXT_AUSDRUCK, false);
-                    wb_asb_slot_einzel(sp, &aus, &w->solange.rumpf, WB_KONTEXT_ANWEISUNG_BLOCK, false);
-                    break;
-                case AST_KNOTEN_ANWEISUNG_IMPORT:
-                    wb_asb_slot_einzel(sp, &aus, &w->import.argumente, WB_KONTEXT_AUSDRUCK, true);
-                    break;
-                case AST_KNOTEN_ANWEISUNG_BLOCK:
-                    wb_asb_slot_liste(sp, &aus, &w->block.anweisungen, WB_KONTEXT_ANWEISUNG_BLOCK);
-                    break;
-                case AST_KNOTEN_ANWEISUNG_DEKLARATION:
-                    wb_asb_slot_einzel(sp, &aus, &w->deklaration.deklaration, WB_KONTEXT_DEKLARATION, false);
-                    break;
-                case AST_KNOTEN_ANWEISUNG_AUSDRUCK:
-                    wb_asb_slot_einzel(sp, &aus, &w->ausdruck.ausdruck, WB_KONTEXT_AUSDRUCK, false);
-                    break;
-                case AST_KNOTEN_ANWEISUNG_FINAL:
-                    wb_asb_slot_einzel(sp, &aus, &w->final.anweisung, WB_KONTEXT_ANWEISUNG_BLOCK, false);
-                    break;
-                case AST_KNOTEN_ANWEISUNG_WEICHE:
-                    wb_asb_slot_einzel(sp, &aus, &w->weiche.ausdruck, WB_KONTEXT_AUSDRUCK, false);
-                    for (g32 i = 0; i < bis_feld_anzahl(w->weiche.muster); ++i)
-                    {
-                        SYN_muster_t* m = bis_feld_zgr_element(w->weiche.muster, i);
-                        if (m != NULL)
-                        {
-                            wb_asb_slot_einzel(sp, &aus, &m->wächter, WB_KONTEXT_AUSDRUCK, true);
-                            wb_asb_slot_einzel(sp, &aus, &m->anweisung, WB_KONTEXT_ANWEISUNG_BLOCK, false);
-                        }
-                    }
-                    break;
-                case AST_KNOTEN_ANWEISUNG_RES:
-                    if (bis_feld_anzahl(w->res.einträge) > 0)
-                    {
-                        for (g32 i = 0; i < bis_feld_anzahl(w->res.einträge); ++i)
-                        {
-                            SYN_ergo_eintrag_t* e = bis_feld_zgr_element(w->res.einträge, i);
-                            if (e != NULL)
-                            {
-                                wb_asb_slot_einzel(sp, &aus, &e->ausdruck, WB_KONTEXT_AUSDRUCK, false);
-                            }
-                        }
-                    }
-                    else
-                    {
-                        wb_asb_slot_einzel(sp, &aus, &w->res.ausdruck, WB_KONTEXT_AUSDRUCK, true);
-                    }
-                    break;
-                case AST_KNOTEN_ANWEISUNG_SPRUNG:
-                    wb_asb_slot_einzel(sp, &aus, &w->sprung.markierung, WB_KONTEXT_AUSDRUCK, false);
-                    break;
-                case AST_KNOTEN_ANWEISUNG_AUSGABE:
-                    wb_asb_slot_einzel(sp, &aus, &w->ausgabe.ausdruck, WB_KONTEXT_AUSDRUCK, false);
-                    break;
-                case AST_KNOTEN_ANWEISUNG_WERT:
-                    wb_asb_slot_einzel(sp, &aus, &w->wert.ausdruck, WB_KONTEXT_AUSDRUCK, false);
-                    break;
-                case AST_KNOTEN_ANWEISUNG_MEHRFACH_BINDUNG:
-                    for (g32 i = 0; i < bis_feld_anzahl(w->mehrfach_bindung.ziele); ++i)
-                    {
-                        SYN_bindung_ziel_t* bz = bis_feld_zgr_element(w->mehrfach_bindung.ziele, i);
-                        if (bz != NULL)
-                        {
-                            wb_asb_slot_einzel(sp, &aus, &bz->ort, WB_KONTEXT_AUSDRUCK, false);
-                            wb_asb_slot_einzel(sp, &aus, &bz->spezifizierung, WB_KONTEXT_SPEZIFIZIERUNG, true);
-                        }
-                    }
-                    wb_asb_slot_einzel(sp, &aus, &w->mehrfach_bindung.ausdruck, WB_KONTEXT_AUSDRUCK, false);
-                    break;
-                case AST_KNOTEN_ANWEISUNG_ANNAHME:
-                    wb_asb_slot_einzel(sp, &aus, &w->annahme.bedingung, WB_KONTEXT_AUSDRUCK, false);
-                    break;
-                case AST_KNOTEN_ANWEISUNG_MIT:
-                    wb_asb_slot_einzel(sp, &aus, &w->mit.ziel, WB_KONTEXT_AUSDRUCK, false);
-                    wb_asb_slot_liste(sp, &aus, &w->mit.auswahl, WB_KONTEXT_AUSDRUCK);
-                    break;
-                case AST_KNOTEN_ANWEISUNG_SCHIEBE_UMGEBUNG:
-                    wb_asb_slot_einzel(sp, &aus, &w->schiebe_umgebung.ausdruck, WB_KONTEXT_AUSDRUCK, false);
-                    wb_asb_slot_einzel(sp, &aus, &w->schiebe_umgebung.rumpf, WB_KONTEXT_ANWEISUNG_BLOCK, false);
-                    break;
-                case AST_KNOTEN_ANWEISUNG_MIT_RAHMEN:
-                    wb_asb_slot_einzel(sp, &aus, &w->mit_rahmen.name, WB_KONTEXT_AUSDRUCK, true);
-                    wb_asb_slot_einzel(sp, &aus, &w->mit_rahmen.spezifizierung, WB_KONTEXT_SPEZIFIZIERUNG, true);
-                    wb_asb_slot_einzel(sp, &aus, &w->mit_rahmen.ausdruck, WB_KONTEXT_AUSDRUCK, false);
-                    wb_asb_slot_einzel(sp, &aus, &w->mit_rahmen.rumpf, WB_KONTEXT_ANWEISUNG_BLOCK, false);
-                    break;
-                case AST_KNOTEN_ANWEISUNG_BEDINGT:
-                    wb_asb_slot_einzel(sp, &aus, &w->bedingt.bedingung, WB_KONTEXT_AUSDRUCK, false);
-                    if (!w->bedingt.varianten)
-                    {
-                        wb_asb_slot_liste(sp, &aus, &w->bedingt.dann, WB_KONTEXT_ANWEISUNG_BLOCK);
-                        wb_asb_slot_liste(sp, &aus, &w->bedingt.sonst, WB_KONTEXT_ANWEISUNG_BLOCK);
-                    }
-                    break;
-                default:
-                    break;
-            }
-        } break;
-
-        default:
-            break;
-    }
-    return aus;
+    return syn_kinder_sammeln(sp, eintrag->knoten);
 }
 
 // Nach jeder Listen-Umbildung: Zeiger aller bekannten Handles für Elemente dieser Liste nachziehen
 static void
-wb_asb_liste_handles_aktualisieren(SPF_werkbank_t* bank, BIS_feld_t* liste, n64 eltern_idx, wb_asb_kontext_e rolle)
+wb_asb_liste_handles_aktualisieren(SPF_werkbank_t* bank, BIS_feld_t* liste, n64 eltern_idx, SYN_kontext_e rolle)
 {
     if (liste == NULL)
     {
@@ -736,7 +258,7 @@ wb_asb_liste_handles_aktualisieren(SPF_werkbank_t* bank, BIS_feld_t* liste, n64 
                 {
                     e->eltern_idx = eltern_idx;
                 }
-                if (rolle != WB_KONTEXT_KEINER)
+                if (rolle != SYN_KONTEXT_KEINER)
                 {
                     e->rolle = (g32)rolle;
                 }
@@ -754,10 +276,10 @@ wb_asb_nachkommen_entfernen(SPF_werkbank_t* bank, SYN_knoten_t* knoten, w32 inkl
         return;
     }
     wb_asb_knoten_t temp = { .ist_wurzel = false, .knoten = knoten };
-    BIS_Feld(wb_asb_slot_t) kinder = wb_asb_kinder_sammeln(bank->bau_speicher, bank, &temp);
+    BIS_Feld(SYN_platz_t) kinder = wb_asb_kinder_sammeln(bank->bau_speicher, bank, &temp);
     for (g32 i = 0; i < bis_feld_anzahl(kinder); ++i)
     {
-        wb_asb_slot_t* s = bis_feld_zgr_element(kinder, i);
+        SYN_platz_t* s = bis_feld_zgr_element(kinder, i);
         if (s != NULL && s->kind != NULL)
         {
             wb_asb_nachkommen_entfernen(bank, s->kind, true);
@@ -799,10 +321,10 @@ wb_asb_knoten_reindizieren(
         }
     }
     wb_asb_knoten_t temp = { .ist_wurzel = false, .datei_idx = datei_idx, .knoten = knoten };
-    BIS_Feld(wb_asb_slot_t) kinder = wb_asb_kinder_sammeln(bank->bau_speicher, bank, &temp);
+    BIS_Feld(SYN_platz_t) kinder = wb_asb_kinder_sammeln(bank->bau_speicher, bank, &temp);
     for (g32 i = 0; i < bis_feld_anzahl(kinder); ++i)
     {
-        wb_asb_slot_t* s = bis_feld_zgr_element(kinder, i);
+        SYN_platz_t* s = bis_feld_zgr_element(kinder, i);
         if (s != NULL && s->kind != NULL)
         {
             wb_asb_knoten_reindizieren(bank, datei_idx, s->kind, mein_idx, tiefe + 1);
@@ -858,7 +380,7 @@ wb_asb_datei_registrieren(SPF_werkbank_t* bank, BIS_text_t dateiname, SYN_asb_t*
         .knoten_id = 0,
         .knoten = NULL,
         .eltern_idx = 0,
-        .rolle = WB_KONTEXT_KEINER,
+        .rolle = SYN_KONTEXT_KEINER,
     };
     bis_sf_hinzufügen(sp, &bank->asb_knoten, wurzel);
     n64 wurzel_idx = bis_sf_anzahl(&bank->asb_knoten);
@@ -939,7 +461,7 @@ wb_asb_semantik_beendet(SPF_werkbank_t* bank, SEM_t* semantik, SYN_asb_t* asb)
                     SYN_knoten_t* anw = bis_feld_zgr_element(asb->anweisungen, k);
                     if (anw != NULL)
                     {
-                        n64 h = wb_asb_knoten_registrieren(bank, (g32)i, anw, d->wurzel_idx, WB_KONTEXT_ANWEISUNG_DATEI);
+                        n64 h = wb_asb_knoten_registrieren(bank, (g32)i, anw, d->wurzel_idx, SYN_KONTEXT_ANWEISUNG_DATEI);
                         bis_sf_hinzufügen(sp, &d->top_level_handles, h);
                         wb_asb_knoten_reindizieren(bank, (g32)i, anw, d->wurzel_idx, 0);
                     }
@@ -970,7 +492,7 @@ wb_asb_semantik_beendet(SPF_werkbank_t* bank, SEM_t* semantik, SYN_asb_t* asb)
                 SYN_knoten_t* anw = bis_feld_zgr_element(d->asb->anweisungen, k);
                 if (anw != NULL)
                 {
-                    n64 h = wb_asb_knoten_registrieren(bank, (g32)i, anw, d->wurzel_idx, WB_KONTEXT_ANWEISUNG_DATEI);
+                    n64 h = wb_asb_knoten_registrieren(bank, (g32)i, anw, d->wurzel_idx, SYN_KONTEXT_ANWEISUNG_DATEI);
                     bis_sf_hinzufügen(sp, &d->top_level_handles, h);
                 }
             }
@@ -1099,33 +621,6 @@ wb_asb_vm_text(SPF_werkbank_t* bank, SPF_vm_sicht_t* sicht, BIS_text_t text, n64
 }
 
 static BIS_text_t
-wb_asb_dekl_name(SYN_knoten_t* dekl)
-{
-    if (dekl == NULL || dekl->kategorie != AST_KNOTEN_KATEGORIE_DEKLARATION || dekl->deklaration == NULL)
-    {
-        return bis_text("");
-    }
-    if (dekl->art == AST_KNOTEN_DEKLARATION_IMPL)
-    {
-        SYN_knoten_t* ziel = dekl->deklaration->impl.ziel_spez;
-        if (ziel != NULL && ziel->art == AST_KNOTEN_SPEZIFIZIERUNG_BEZEICHNER && ziel->spezifizierung != NULL)
-        {
-            return ziel->spezifizierung->bezeichner.name;
-        }
-        return bis_text("");
-    }
-    if (bis_feld_anzahl(dekl->deklaration->namen) > 0)
-    {
-        SYN_knoten_t* nk = bis_feld_zgr_element(dekl->deklaration->namen, 0);
-        if (nk != NULL && nk->ausdruck != NULL)
-        {
-            return SynAusdr_Bez(nk).wert;
-        }
-    }
-    return bis_text("");
-}
-
-static BIS_text_t
 wb_asb_knoten_name(SPF_werkbank_t* bank, const wb_asb_knoten_t* eintrag)
 {
     if (eintrag->ist_wurzel)
@@ -1133,62 +628,7 @@ wb_asb_knoten_name(SPF_werkbank_t* bank, const wb_asb_knoten_t* eintrag)
         wb_asb_datei_t* d = bis_sf_element(&bank->asb_dateien, (n64)eintrag->datei_idx);
         return d->dateiname;
     }
-    SYN_knoten_t* k = eintrag->knoten;
-    if (k == NULL)
-    {
-        return bis_text("");
-    }
-    switch (k->kategorie)
-    {
-        case AST_KNOTEN_KATEGORIE_AUSDRUCK:
-            if (k->ausdruck == NULL) return bis_text("");
-            switch (k->art)
-            {
-                case AST_KNOTEN_AUSDRUCK_BEZEICHNER:    return k->ausdruck->bezeichner.wert;
-                case AST_KNOTEN_AUSDRUCK_VARIANTE_KURZ: return k->ausdruck->variante_kurz.name;
-                case AST_KNOTEN_AUSDRUCK_IMPORT:        return k->ausdruck->import.dateiname;
-                case AST_KNOTEN_AUSDRUCK_EINBETTEN:     return k->ausdruck->einbetten.dateiname;
-                default:                                return bis_text("");
-            }
-        case AST_KNOTEN_KATEGORIE_SPEZIFIZIERUNG:
-            if (k->spezifizierung == NULL) return bis_text("");
-            switch (k->art)
-            {
-                case AST_KNOTEN_SPEZIFIZIERUNG_BEZEICHNER: return k->spezifizierung->bezeichner.name;
-                case AST_KNOTEN_SPEZIFIZIERUNG_ASSOZIIERT: return k->spezifizierung->assoziiert.name;
-                default:                                   return bis_text("");
-            }
-        case AST_KNOTEN_KATEGORIE_DEKLARATION:
-            return wb_asb_dekl_name(k);
-        case AST_KNOTEN_KATEGORIE_ANWEISUNG:
-            if (k->anweisung == NULL) return bis_text("");
-            switch (k->art)
-            {
-                case AST_KNOTEN_ANWEISUNG_DEKLARATION:
-                    return wb_asb_dekl_name(k->anweisung->deklaration.deklaration);
-                case AST_KNOTEN_ANWEISUNG_MARKIERUNG:
-                    return k->anweisung->markierung.markierung;
-                case AST_KNOTEN_ANWEISUNG_IMPORT:
-                    return k->anweisung->import.dateiname;
-                case AST_KNOTEN_ANWEISUNG_LADE:
-                    return k->anweisung->lade.dateiname;
-                case AST_KNOTEN_ANWEISUNG_SCHIEBE_UMGEBUNG:
-                    return k->anweisung->schiebe_umgebung.ist_einzelfeld
-                        ? k->anweisung->schiebe_umgebung.feld_name : bis_text("");
-                case AST_KNOTEN_ANWEISUNG_MIT_RAHMEN:
-                    if (k->anweisung->mit_rahmen.name != NULL &&
-                        k->anweisung->mit_rahmen.name->art == AST_KNOTEN_AUSDRUCK_BEZEICHNER &&
-                        k->anweisung->mit_rahmen.name->ausdruck != NULL)
-                    {
-                        return k->anweisung->mit_rahmen.name->ausdruck->bezeichner.wert;
-                    }
-                    return bis_text("");
-                default:
-                    return bis_text("");
-            }
-        default:
-            return bis_text("");
-    }
+    return syn_knoten_name(eintrag->knoten);
 }
 
 static BIS_text_t
@@ -1199,25 +639,7 @@ wb_asb_knoten_quelltext(SPF_werkbank_t* bank, const wb_asb_knoten_t* eintrag)
         wb_asb_datei_t* d = bis_sf_element(&bank->asb_dateien, (n64)eintrag->datei_idx);
         return d->quelltext;
     }
-    SYN_knoten_t* k = eintrag->knoten;
-    if (k == NULL || k->spanne.von.text.daten == NULL || k->spanne.von.text.größe <= 0)
-    {
-        return bis_text("");
-    }
-    g32 anfang = k->spanne.von.versatz;
-    g32 ende = k->spanne.bis.versatz;
-    if (anfang < 0) anfang = 0;
-    if (ende < anfang) ende = anfang + (k->spanne.länge > 0 ? k->spanne.länge : 0);
-    if (ende > k->spanne.von.text.größe) ende = k->spanne.von.text.größe;
-    if (anfang >= ende)
-    {
-        return bis_text("");
-    }
-    return (BIS_text_t){
-        .daten = k->spanne.von.text.daten + anfang,
-        .größe = ende - anfang,
-        .länge = ende - anfang,
-    };
+    return syn_knoten_quelltext(eintrag->knoten);
 }
 
 typedef struct wb_asb_spanne_info_t
@@ -1344,7 +766,7 @@ wb_asb_symbol_ermitteln(SPF_werkbank_t* bank, SPF_vm_sicht_t* sicht, const wb_as
         {
             SYN_knoten_t* gk = dekl_k != NULL ? dekl_k : dt->deklaration;
             BIS_text_t name = dt->symbol != NULL && dt->symbol->name.größe > 0
-                ? dt->symbol->name : wb_asb_dekl_name(gk);
+                ? dt->symbol->name : syn_deklaration_name(gk);
             return wb_selbst_generisch(&b,
                 wb_selbst_ort_schlüssel(sp, "G:", gk, name, gk != NULL ? (void*)gk : (void*)dt),
                 wb_selbst_kurzname(sp, name), gk);
@@ -1501,7 +923,7 @@ wb_asb_diagnostik_ausliefern(SPF_werkbank_t* bank, SPF_diagnostik_t* diag)
 // Parst ein Quelltext-Fragment im Kontext ohne Ereignis-Rekursion; liefert geparste Knoten oder leer bei Fehler
 static w32
 wb_asb_fragment_parsen(
-    SPF_werkbank_t* bank, wb_asb_datei_t* datei, wb_asb_kontext_e kontext,
+    SPF_werkbank_t* bank, wb_asb_datei_t* datei, SYN_kontext_e kontext,
     BIS_text_t quelltext, w32 mehrere_erlaubt, SPF_spanne_t fehler_spanne,
     BIS_Feld(SYN_knoten_t*)* erg_knoten)
 {
@@ -1532,6 +954,7 @@ wb_asb_fragment_parsen(
         temp.ziel_sysv = bank->schöpfer->ziel_sysv;
         temp.ziel_web = bank->schöpfer->ziel_web;
         temp.sicherheits_modus = bank->schöpfer->sicherheits_modus;
+        temp.erweiterungen = bank->schöpfer->erweiterungen;
         temp.datei_leser = bank->schöpfer->datei_leser;
         temp.datei_leser_kontext = bank->schöpfer->datei_leser_kontext;
     }
@@ -1554,7 +977,7 @@ wb_asb_fragment_parsen(
         syntax->auflösung = datei->asb->auflösung;
     }
 
-    if (kontext == WB_KONTEXT_ANWEISUNG_DATEI)
+    if (kontext == SYN_KONTEXT_ANWEISUNG_DATEI)
     {
         SYN_asb_t* frag_asb = spf_syn_starten(syntax, 0);
         spf_diagnostik_übernehmen(sp, diag, &syntax->diagnostik);
@@ -1570,7 +993,7 @@ wb_asb_fragment_parsen(
             }
         }
     }
-    else if (kontext == WB_KONTEXT_ANWEISUNG_BLOCK)
+    else if (kontext == SYN_KONTEXT_ANWEISUNG_BLOCK)
     {
         syntax->export_sperre = 1;
         while (!spf_syn_dateiende(syntax))
@@ -1595,7 +1018,7 @@ wb_asb_fragment_parsen(
         }
         spf_diagnostik_übernehmen(sp, diag, &syntax->diagnostik);
     }
-    else if (kontext == WB_KONTEXT_AUSDRUCK)
+    else if (kontext == SYN_KONTEXT_AUSDRUCK)
     {
         for (;;)
         {
@@ -1618,7 +1041,7 @@ wb_asb_fragment_parsen(
         }
         spf_diagnostik_übernehmen(sp, diag, &syntax->diagnostik);
     }
-    else if (kontext == WB_KONTEXT_SPEZIFIZIERUNG)
+    else if (kontext == SYN_KONTEXT_SPEZIFIZIERUNG)
     {
         for (;;)
         {
@@ -1641,11 +1064,11 @@ wb_asb_fragment_parsen(
         }
         spf_diagnostik_übernehmen(sp, diag, &syntax->diagnostik);
     }
-    else if (kontext == WB_KONTEXT_DEKLARATION || kontext == WB_KONTEXT_PARAMETER ||
-             kontext == WB_KONTEXT_FELD || kontext == WB_KONTEXT_IMPL_MITGLIED)
+    else if (kontext == SYN_KONTEXT_DEKLARATION || kontext == SYN_KONTEXT_PARAMETER ||
+             kontext == SYN_KONTEXT_FELD || kontext == SYN_KONTEXT_IMPL_MITGLIED)
     {
-        w32 mit_abschluss = kontext != WB_KONTEXT_PARAMETER;
-        syntax->export_sperre = kontext == WB_KONTEXT_IMPL_MITGLIED ? 1 : 0;
+        w32 mit_abschluss = kontext != SYN_KONTEXT_PARAMETER;
+        syntax->export_sperre = kontext == SYN_KONTEXT_IMPL_MITGLIED ? 1 : 0;
         for (;;)
         {
             if (spf_syn_dateiende(syntax))
@@ -1655,7 +1078,7 @@ wb_asb_fragment_parsen(
             g32 vorher = syntax->glied_index;
             BIS_Feld(SYN_marke_t*) marken = spf_syn_marken_einlesen(sp, syntax);
             w32 ist_eingebettet = false;
-            if (kontext == WB_KONTEXT_FELD)
+            if (kontext == SYN_KONTEXT_FELD)
             {
                 SPF_glied_t* g0 = spf_syn_glied(syntax, 0);
                 if (g0 != NULL && g0->art == SPF_GLIED_BEZEICHNER && !g0->ist_eskapiert &&
@@ -1666,7 +1089,7 @@ wb_asb_fragment_parsen(
                     ist_eingebettet = true;
                 }
             }
-            syntax->deklaration_als_mitglied = kontext == WB_KONTEXT_FELD || kontext == WB_KONTEXT_IMPL_MITGLIED;
+            syntax->deklaration_als_mitglied = kontext == SYN_KONTEXT_FELD || kontext == SYN_KONTEXT_IMPL_MITGLIED;
             SYN_knoten_t* k = spf_syn_deklaration_einlesen(sp, syntax, mit_abschluss);
             if (syntax->glied_index == vorher || k == NULL || k->art == AST_KNOTEN_DEKLARATION_UNGÜLTIG)
             {
@@ -1690,7 +1113,7 @@ wb_asb_fragment_parsen(
             {
                 break;
             }
-            if (kontext == WB_KONTEXT_PARAMETER)
+            if (kontext == SYN_KONTEXT_PARAMETER)
             {
                 if (!spf_syn_passt(syntax, SPF_GLIED_STRICHPUNKT))
                 {
@@ -1741,7 +1164,7 @@ wb_asb_fragment_parsen(
 // Findet den Slot von `ziel_eintrag` in seinem Elternteil
 static w32
 wb_asb_slot_suchen(
-    SPF_werkbank_t* bank, const wb_asb_knoten_t* ziel_eintrag, wb_asb_slot_t* slot_erg)
+    SPF_werkbank_t* bank, const wb_asb_knoten_t* ziel_eintrag, SYN_platz_t* slot_erg)
 {
     if (ziel_eintrag == NULL || ziel_eintrag->ist_wurzel || ziel_eintrag->eltern_idx == 0 ||
         ziel_eintrag->eltern_idx > bis_sf_anzahl(&bank->asb_knoten))
@@ -1753,10 +1176,10 @@ wb_asb_slot_suchen(
     {
         return false;
     }
-    BIS_Feld(wb_asb_slot_t) slots = wb_asb_kinder_sammeln(bank->bau_speicher, bank, eltern);
+    BIS_Feld(SYN_platz_t) slots = wb_asb_kinder_sammeln(bank->bau_speicher, bank, eltern);
     for (g32 i = 0; i < bis_feld_anzahl(slots); ++i)
     {
-        wb_asb_slot_t* s = bis_feld_zgr_element(slots, i);
+        SYN_platz_t* s = bis_feld_zgr_element(slots, i);
         if (s != NULL && (s->kind == ziel_eintrag->knoten ||
             (s->kind != NULL && ziel_eintrag->knoten != NULL && s->kind->id == ziel_eintrag->knoten->id)))
         {
@@ -1787,14 +1210,14 @@ wb_asb_ist_nachkomme(SPF_werkbank_t* bank, n64 kandidat_idx, n64 vorfahre_idx)
 }
 
 static w32
-wb_asb_kontext_kompatibel(wb_asb_kontext_e quelle, wb_asb_kontext_e ziel)
+wb_asb_kontext_kompatibel(SYN_kontext_e quelle, SYN_kontext_e ziel)
 {
     if (quelle == ziel)
     {
         return true;
     }
-    w32 q_anw = quelle == WB_KONTEXT_ANWEISUNG_DATEI || quelle == WB_KONTEXT_ANWEISUNG_BLOCK;
-    w32 z_anw = ziel == WB_KONTEXT_ANWEISUNG_DATEI || ziel == WB_KONTEXT_ANWEISUNG_BLOCK;
+    w32 q_anw = quelle == SYN_KONTEXT_ANWEISUNG_DATEI || quelle == SYN_KONTEXT_ANWEISUNG_BLOCK;
+    w32 z_anw = ziel == SYN_KONTEXT_ANWEISUNG_DATEI || ziel == SYN_KONTEXT_ANWEISUNG_BLOCK;
     return q_anw && z_anw;
 }
 
@@ -1855,7 +1278,7 @@ wb_asb_ändern_ausführen(
         return true;
     }
 
-    wb_asb_slot_t slot = {0};
+    SYN_platz_t slot = {0};
     if (!wb_asb_slot_suchen(bank, eintrag, &slot))
     {
         wb_asb_umbau_diagnose(bank, spanne, "Die Position dieses Knotens im Elternknoten wurde nicht gefunden.");
@@ -2024,7 +1447,7 @@ wb_asb_verschiebe_ausführen(
         return true;
     }
 
-    wb_asb_slot_t q_slot = {0};
+    SYN_platz_t q_slot = {0};
     if (!wb_asb_slot_suchen(q_bank, q_eintrag, &q_slot) || !q_slot.ist_liste || q_slot.liste == NULL)
     {
         wb_asb_umbau_diagnose(q_bank, spanne, "Nur Knoten in einer Liste können verschoben werden.");
@@ -2036,7 +1459,7 @@ wb_asb_verschiebe_ausführen(
     BIS_feld_t* ziel_liste = NULL;
     g32 ziel_pos = -1; // -1 = ans Ende
     n64 neues_eltern_idx = 0;
-    wb_asb_kontext_e ziel_kontext = WB_KONTEXT_KEINER;
+    SYN_kontext_e ziel_kontext = SYN_KONTEXT_KEINER;
 
     if (z_eintrag->ist_wurzel)
     {
@@ -2044,7 +1467,7 @@ wb_asb_verschiebe_ausführen(
         ziel_liste = zd->asb != NULL ? &zd->asb->anweisungen : NULL;
         ziel_pos = -1;
         neues_eltern_idx = z_idx;
-        ziel_kontext = WB_KONTEXT_ANWEISUNG_DATEI;
+        ziel_kontext = SYN_KONTEXT_ANWEISUNG_DATEI;
     }
     else if (z_eintrag->knoten != NULL && z_eintrag->knoten->art == AST_KNOTEN_ANWEISUNG_BLOCK &&
              z_eintrag->knoten->anweisung != NULL)
@@ -2052,11 +1475,11 @@ wb_asb_verschiebe_ausführen(
         ziel_liste = &z_eintrag->knoten->anweisung->block.anweisungen;
         ziel_pos = -1;
         neues_eltern_idx = z_idx;
-        ziel_kontext = WB_KONTEXT_ANWEISUNG_BLOCK;
+        ziel_kontext = SYN_KONTEXT_ANWEISUNG_BLOCK;
     }
     else
     {
-        wb_asb_slot_t z_slot = {0};
+        SYN_platz_t z_slot = {0};
         if (!wb_asb_slot_suchen(z_bank, z_eintrag, &z_slot) || !z_slot.ist_liste || z_slot.liste == NULL)
         {
             wb_asb_umbau_diagnose(q_bank, spanne, "Das Ziel von »Verschiebe« muss ein Block, eine Datei oder ein Listen-Knoten sein.");
@@ -2232,7 +1655,7 @@ wb_asb_knoten_ruf(
     if (ruf == SPF_WERKBANK_KNOTEN_KINDER)
     {
         BIS_speicher_t* sp = bank->bau_speicher;
-        BIS_Feld(wb_asb_slot_t) slots = wb_asb_kinder_sammeln(sp, bank, eintrag);
+        BIS_Feld(SYN_platz_t) slots = wb_asb_kinder_sammeln(sp, bank, eintrag);
         g32 anzahl = bis_feld_anzahl(slots);
         n64* handles = NULL;
         if (anzahl > 0)
@@ -2240,7 +1663,7 @@ wb_asb_knoten_ruf(
             handles = sp->Anfordern(sp, (g64)anzahl * (g64)sizeof(n64));
             for (g32 i = 0; i < anzahl; ++i)
             {
-                wb_asb_slot_t* s = bis_feld_zgr_element(slots, i);
+                SYN_platz_t* s = bis_feld_zgr_element(slots, i);
                 n64 k_idx = wb_asb_knoten_registrieren(bank, eintrag->datei_idx, s->kind, idx, s->kontext);
                 handles[i] = wb_asb_handle_packen(bank->kennung, k_idx);
             }

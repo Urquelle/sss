@@ -236,6 +236,9 @@ struct SEM_t
     SPF_diagnostik_t* diagnostik;
     SYN_asb_t* asb;
     Syn_Deklaration* hauptmethode;
+    // Der Rumpf der Hauptmethode samt den Anweisungen der Dateiebene, und darin der geschriebene; sonst NULL
+    SYN_knoten_t* hauptblock;
+    SYN_knoten_t* hauptrumpf;
     SYN_knoten_t* globale_anweisungen; // Block für `__init`; NULL, wenn sie vor `Ausführen` laufen oder fehlen
     const SYN_knoten_t* adresse_operand; // Operand des `&`, das gerade geprüft wird
     g32 markierung_index;

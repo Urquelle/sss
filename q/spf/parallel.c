@@ -90,6 +90,7 @@ spf_parallel_datei_aufgabe(g32 aufgabe_index, g32 arbeiter_index, void* kontext)
         lokal_schöpfer.ziel_web = ctx->haupt_schöpfer->ziel_web;
         lokal_schöpfer.ohne_sw = ctx->haupt_schöpfer->ohne_sw;
         lokal_schöpfer.sicherheits_modus = ctx->haupt_schöpfer->sicherheits_modus;
+        lokal_schöpfer.erweiterungen = ctx->haupt_schöpfer->erweiterungen;
         lokal_schöpfer.datei_leser = ctx->haupt_schöpfer->datei_leser;
         lokal_schöpfer.datei_leser_kontext = ctx->haupt_schöpfer->datei_leser_kontext;
     }

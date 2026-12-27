@@ -220,6 +220,25 @@ bis_bs_zwischenspeicher_verzeichnis(char* ziel, g64 ziel_größe)
     return true;
 }
 
+w32
+bis_bs_erweiterungen_verzeichnis(char* ziel, g64 ziel_größe)
+{
+    // Relative Pfade in XDG_DATA_HOME sind laut XDG-Spezifikation zu ignorieren
+    const char* basis = getenv("XDG_DATA_HOME");
+    const char* unterordner = "";
+    if (basis == NULL || basis[0] != '/')
+    {
+        basis = getenv("HOME");
+        unterordner = "/.local/share";
+    }
+    if (ziel == NULL || ziel_größe <= 1 || basis == NULL || basis[0] != '/')
+    {
+        return false;
+    }
+    int n = snprintf(ziel, (size_t)ziel_größe, "%s%s/sss/erweiterungen", basis, unterordner);
+    return n > 0 && (g64)n < ziel_größe;
+}
+
 _Static_assert(sizeof(pthread_t) <= sizeof(((BIS_faden_t*)0)->roh), "BIS_faden_t roh zu klein");
 _Static_assert(sizeof(pthread_mutex_t) <= sizeof(((BIS_sperre_t*)0)->roh), "BIS_sperre_t roh zu klein");
 _Static_assert(sizeof(pthread_rwlock_t) <= sizeof(((BIS_rw_sperre_t*)0)->roh), "BIS_rw_sperre_t roh zu klein");
@@ -579,6 +598,12 @@ void*
 bis_bs_bibliothek_laden(const char* pfad)
 {
     return dlopen(pfad, RTLD_NOW | RTLD_LOCAL);
+}
+
+void*
+bis_bs_bibliothek_laden_genau(const char* pfad)
+{
+    return bis_bs_bibliothek_laden(pfad);
 }
 
 void*

@@ -4,6 +4,7 @@
 #include "bis/intern.h"
 #include "spf/asb.h"
 #include "spf/bedingt.h"
+#include "spf/erweiterung.h"
 #include "spf/lexer.h"
 #include "spf/schlüsselwörter.h"
 #include "spf/schöpfer.h"
@@ -536,6 +537,11 @@ spf_modul_importieren(
     semantik_neu->modul = modul;
     semantik_neu->typgeber = typargumente.größe > 0 ? aufrufer : NULL;
     sem_starten(schöpfer, semantik_neu, false);
+
+    if (!spf_diagnostik_hat_fehler(lexer->diagnostik) && !spf_diagnostik_hat_fehler(syntax_neu->diagnostik))
+    {
+        spf_erweiterungen_ausführen(schöpfer, semantik_neu);
+    }
 
     if (modul->ersatz != NULL)
     {

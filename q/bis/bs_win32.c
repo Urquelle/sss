@@ -558,6 +558,19 @@ bis_bs_zwischenspeicher_verzeichnis(char* ziel, g64 ziel_größe)
 }
 
 w32
+bis_bs_erweiterungen_verzeichnis(char* ziel, g64 ziel_größe)
+{
+    WCHAR pfad_weit[4096];
+    DWORD n = GetEnvironmentVariableW(L"LOCALAPPDATA", pfad_weit, 4096);
+    if (ziel == NULL || ziel_größe <= 1 || n == 0 || n >= 4096 - 32)
+    {
+        return false;
+    }
+    wcscat(pfad_weit, L"\\sss\\erweiterungen");
+    return WideCharToMultiByte(CP_UTF8, 0, pfad_weit, -1, ziel, (int)ziel_größe, NULL, NULL) > 0;
+}
+
+w32
 bis_bs_arbeitsverzeichnis(char* ziel, g64 ziel_größe)
 {
     if (ziel == NULL || ziel_größe <= 1)
@@ -1201,8 +1214,8 @@ bis_bs_argumente_utf8(int* argc, char*** argv)
     LocalFree(weit);
 }
 
-void*
-bis_bs_bibliothek_laden(const char* pfad)
+static void*
+bis_win32_bibliothek_laden(const char* pfad, DWORD merkmale)
 {
     WCHAR* weit = bis_win32_utf8_zu_weit(bis_text((char*)pfad));
     if (weit == NULL)
@@ -1219,10 +1232,22 @@ bis_bs_bibliothek_laden(const char* pfad)
     // Eine fehlende Abhängigkeit darf kein Meldungsfenster öffnen
     DWORD vorher = 0;
     SetThreadErrorMode(SEM_FAILCRITICALERRORS, &vorher);
-    HMODULE erg = LoadLibraryW(weit);
+    HMODULE erg = LoadLibraryExW(weit, NULL, merkmale);
     SetThreadErrorMode(vorher, NULL);
     bis_betriebssystem_speicher_freigeben(weit);
     return (void*)erg;
+}
+
+void*
+bis_bs_bibliothek_laden(const char* pfad)
+{
+    return bis_win32_bibliothek_laden(pfad, 0);
+}
+
+void*
+bis_bs_bibliothek_laden_genau(const char* pfad)
+{
+    return bis_win32_bibliothek_laden(pfad, LOAD_LIBRARY_SEARCH_DLL_LOAD_DIR | LOAD_LIBRARY_SEARCH_DEFAULT_DIRS);
 }
 
 void*

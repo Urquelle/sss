@@ -44,6 +44,7 @@ steps:
       cp README.md dist/README.md
       cp CHANGELOG.md dist/CHANGELOG.md
       cp -r d/std dist/std
+      cp q/erw/sss_erweiterung.h dist/sss_erweiterung.h
 
       ARCHIVE="sss-${TAG}-linux-x64.tar.gz"
       tar -czf "artifacts/${ARCHIVE}" -C dist .

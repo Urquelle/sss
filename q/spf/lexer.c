@@ -1,5 +1,7 @@
 #include "rt/sss_128.h"
 #include "spf/lexer.h"
+#include "spf/erweiterung.h"
+#include "spf/schlüsselwörter.h"
 #include "spf/zeichen.h"
 #include "bis/feld.h"
 
@@ -60,6 +62,35 @@ spf_lexer(BIS_speicher_t* speicher, BIS_text_t quelle, BIS_text_t inhalt)
     return erg;
 }
 
+// Der Kopf einer Datei: eine Folge von `#erweiterung "name".`
+typedef enum LEX_kopf_e
+{
+    LEX_KOPF_ANFANG = 0,
+    LEX_KOPF_RAUTE,
+    LEX_KOPF_WORT,
+    LEX_KOPF_NAME, // eben gelesen
+    LEX_KOPF_ENDE,
+} LEX_kopf_e;
+
+static LEX_kopf_e
+spf_lexer_kopf_weiter(LEX_kopf_e kopf, const SPF_glied_t* g)
+{
+    if ((kopf == LEX_KOPF_ANFANG || kopf == LEX_KOPF_NAME) && g->art == SPF_GLIED_RAUTE)
+    {
+        return LEX_KOPF_RAUTE;
+    }
+    if (kopf == LEX_KOPF_NAME && g->art == SPF_GLIED_PUNKT)
+    {
+        return LEX_KOPF_ANFANG;
+    }
+    if (kopf == LEX_KOPF_RAUTE && g->art == SPF_GLIED_BEZEICHNER &&
+        bis_text_ist_gleich(g->text, bis_text(SCHLÜSSELWORT_ERWEITERUNG)))
+    {
+        return LEX_KOPF_WORT;
+    }
+    return kopf == LEX_KOPF_WORT && g->art == SPF_GLIED_TEXT ? LEX_KOPF_NAME : LEX_KOPF_ENDE;
+}
+
 BIS_Feld(SPF_glied_t*)
 spf_lexer_starten(SPF_schöpfer_t* schöpfer, SPF_lexer_t* lexer, g32 position)
 {
@@ -77,11 +108,31 @@ spf_lexer_starten(SPF_schöpfer_t* schöpfer, SPF_lexer_t* lexer, g32 position)
         return erg;
     }
 
+    LEX_kopf_e kopf = position <= 0 ? LEX_KOPF_ANFANG : LEX_KOPF_ENDE;
+    g32 kopf_gelesen = 0;
+    BIS_text_t fehlende_meldung = bis_text("");
+    SPF_spanne_t fehlende_spanne = spf_spanne();
     for (;;)
     {
         if (spf_schöpfer_ist_abgebrochen(schöpfer))
         {
             break;
+        }
+        // Eine Erweiterung steht bereit, bevor das erste Zeichen hinter ihrer Zeile gelesen wird
+        for (g32 i = kopf_gelesen; kopf != LEX_KOPF_ENDE && i < bis_feld_anzahl(erg); ++i)
+        {
+            const SPF_glied_t* g = bis_feld_zgr_element(erg, i);
+            kopf = spf_lexer_kopf_weiter(kopf, g);
+            kopf_gelesen = i + 1;
+            if (kopf == LEX_KOPF_NAME)
+            {
+                BIS_text_t meldung = spf_erweiterung_einschalten(schöpfer, lexer->quelle, g->text);
+                if (meldung.größe > 0 && fehlende_meldung.größe == 0)
+                {
+                    fehlende_meldung = meldung;
+                    fehlende_spanne = g->spanne;
+                }
+            }
         }
         spf_lexer_leerzeichen_einlesen(lexer);
         SPF_zeichen_t z = spf_lexer_nächstes_zeichen(lexer, 0);
@@ -99,6 +150,14 @@ spf_lexer_starten(SPF_schöpfer_t* schöpfer, SPF_lexer_t* lexer, g32 position)
         {
             break;
         }
+    }
+
+    // Ohne ihre Erweiterung wären alle anderen Fehler der Datei nur Folgen
+    if (fehlende_meldung.größe > 0)
+    {
+        spf_diagnostik_meldungen_löschen(&lexer->diagnostik);
+        spf_diagnostik_melden_fehler(schöpfer->pspeicher, &lexer->diagnostik, fehlende_spanne,
+            spf_fehler(schöpfer->pspeicher, fehlende_meldung, SPF_FEHLER_KENNUNG_ERWEITERUNG));
     }
 
     spf_schöpfer_lexen_beendet(schöpfer, lexer->quelle);

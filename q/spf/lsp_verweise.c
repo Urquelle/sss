@@ -581,6 +581,7 @@ lsp_suche_beginnen(
 {
     *suche = (LSP_suche_t){ .server = server, .speicher = speicher };
     suche->schöpfer = spf_schöpfer(speicher, speicher, server->bs);
+    suche->schöpfer.erweiterungen = server->erweiterungen;
     spf_schöpfer_datei_leser_setzen(&suche->schöpfer, lsp_overlay_datei_lesen, server);
     bis_sf_init(&suche->dateien);
     bis_sf_init(&suche->treffer);

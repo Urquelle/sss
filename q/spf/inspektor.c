@@ -1218,6 +1218,7 @@ ins_starten_behandeln(SPF_inspektor_t* i, const BIS_json_wert_t* anfrage, const 
         FILE* aus = i->leitung->programm_ausgabe;
         SPF_werkbank_dienst_t* dienst = spf_werkbank_dienst_erstellen(&i->dauer);
         spf_werkbank_dienst_init(&i->dauer, dienst, i->bs, aus, aus);
+        dienst->erweiterungen = i->vorgabe->erweiterungen;
         i->einstellungen.werkbank = &dienst->dienst;
     }
     i->einstellungen.argumente = ins_argumente_bilden(i, programm, bis_json_objekt_feld(argumente, "args"));
@@ -1647,6 +1648,7 @@ spf_inspektor_ausführen(
     BIS_speicher_t flüchtig = bis_speicher_arena(BIS_SPEICHER_MERKMAL_0);
     i.stand_leer = bis_speicher_marke(&i.stand);
     i.schöpfer = spf_schöpfer(&i.dauer, &flüchtig, bs);
+    i.schöpfer.erweiterungen = vorgabe->erweiterungen;
     *anschluss = (INS_anschluss_t){
         .zuschauer = { .kontext = anschluss, .Betreten = ins_betreten, .Verlassen = ins_verlassen,
             .VorBefehl = ins_vor_befehl, .Fehler = ins_fehler },

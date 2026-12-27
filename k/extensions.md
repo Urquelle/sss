@@ -1,6 +1,6 @@
 # Concept: Extensions (`Erweiterung`)
 
-**Status:** Designed (grilled 2026-12-27); nothing implemented yet  
+**Status:** Designed (grilled 2026-12-27); stage 1 implemented (`q/erw/sss_erweiterung.h`, `q/spf/erweiterung.c`), stages 2 to 7 open  
 **Related Issues:** `sss-4kq` (epic), `sss-ew0.4` (IR access from a workbench, shares the C functions of stage 6), `sss-zq4` (Ersteller as a library, shares the header)
 
 ---
@@ -22,14 +22,16 @@ Extensions need not be written in C: `--bib` builds a C library from the `#expor
 
 ### 1.1 Interface
 
-- One public header, `sss_erweiterung.h`. It contains only opaque handles (`Kennung`: node, type, symbol, IR routine, block, instruction) and a table of functions which the Ersteller passes on loading. Internal headers (`asb.h`, `semantik.h`, `ir.h`) are never part of it.
+- One public header, `sss_erweiterung.h`. It contains only opaque handles (`Kennung`: node, type, symbol, IR routine, block, instruction) and a table of functions which the Ersteller passes on every call. Internal headers (`asb.h`, `semantik.h`, `ir.h`) are never part of it.
 - The table carries a version and only grows at its end.
 - Node kinds, IR operations and IR types have their own fixed numbers in the header. The internal enumerations grow in the middle, so a test in `qs` compares both lists.
+- An extension exports one C function per role instead of filling in function pointers, because SSS cannot store a routine in a C function pointer (`k/ffi.md` 5.7). Stage 1: `erweiterung_version`, checked first, and `erweiterung_datei`, which runs once for each file that names the extension.
+- An extension built for an older version of the header still loads; one built for a newer version is an error.
 - The price: an extension can only do what the table offers.
 
 ### 1.2 Loading and trust
 
-- The source names an extension, never a path. It is searched for in the extension folder of the user, next to `sss.exe`, and in folders given explicitly (`--erweiterungen <folder>` or an editor setting). It is **not** searched for in the project folder: cloning a project and opening a file must not run native code.
+- The source names an extension, never a path. It is searched for in folders given explicitly (`--erweiterungen <folder>` or an editor setting that a project cannot set), in the extension folder of the user and in the folder `erweiterungen` next to `sss.exe`. It is **not** searched for in the project folder: cloning a project and opening a file must not run native code.
 - Putting a library into such a folder is the consent. From then on everything loads it: build, `--check`, REPL, language server.
 - A missing extension yields exactly one diagnostic for the file, not a flood of syntax errors.
 - `--ohne-erweiterungen` turns loading off. `--ohne-fremd` is separate: it governs the translated program, not the Ersteller.

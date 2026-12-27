@@ -3,6 +3,7 @@
 
 #include "spf/bedingt.h"
 #include "spf/comptime.h"
+#include "spf/erweiterung.h"
 #include "spf/lexer.h"
 #include "spf/modul.h"
 #include "spf/schlüsselwörter.h"
@@ -554,6 +555,7 @@ lsp_dokument_analysieren(SPF_lsp_server_t* server, SPF_lsp_dokument_t* dok, w32 
     spf_quelle_init(sp, dok->quelle, 1, pfad, inhalt);
 
     dok->schöpfer = spf_schöpfer(sp, sp, server->bs);
+    dok->schöpfer.erweiterungen = server->erweiterungen;
     spf_schöpfer_datei_leser_setzen(&dok->schöpfer, lsp_overlay_datei_lesen, server);
 
     dok->diagnostik = spf_diagnostik(sp);
@@ -579,6 +581,10 @@ lsp_dokument_analysieren(SPF_lsp_server_t* server, SPF_lsp_dokument_t* dok, w32 
     dok->verzeichnis = spf_verzeichnis(sp);
     dok->semantik->verzeichnis = dok->verzeichnis;
     sem_starten(&dok->schöpfer, dok->semantik, false);
+    if (!spf_diagnostik_hat_fehler(*dok->diagnostik) || dok->schöpfer.datei_erweiterungen->fehlt)
+    {
+        spf_erweiterungen_ausführen(&dok->schöpfer, dok->semantik);
+    }
     spf_diagnostik_übernehmen(sp, dok->diagnostik, dok->semantik->diagnostik);
 
     // 4. Sandboxed #! Erstellungszeit-Ausführung (Fuel-Limit 10.000, Ausgabe gepuffert, nie auf stdout!)
@@ -2113,7 +2119,8 @@ lsp_completion_behandeln(
         // Direktiven-Vervollständigung nach '#'
         if (p_start > 0 && src[p_start - 1] == '#')
         {
-            static const char* direktiven[] = { "import", "lade", "parameter", "programmparameter", "lokal", "umgebung", "wenn", "annahme", "fehler", "!" };
+            static const char* direktiven[] = { "import", "lade", "parameter", "programmparameter", "lokal", "umgebung", "wenn", "annahme", "fehler",
+                "erweiterung", "!" };
             for (g32 i = 0; i < (g32)(sizeof(direktiven) / sizeof(direktiven[0])); ++i)
             {
                 BIS_text_t d = bis_text((char*)direktiven[i]);

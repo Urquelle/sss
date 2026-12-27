@@ -1,0 +1,31 @@
+## Beispielprogramm: Erweiterungen des Erstellers einschalten (k/extensions.md)
+##
+## Beide Erweiterungen warnen nur; das Programm läuft trotzdem. Zuerst bauen (Windows; unter Linux ».so« und -fPIC):
+##   clang -shared -fexec-charset=utf-8 -Iq/erw -o e/dezimalvergleich.dll d/erweiterungen/dezimalvergleich.c
+##   e/sss --backend x64 --bib -o e/namen.dll d/erweiterungen/namen.sss
+##
+## Aufruf: e/sss --erweiterungen e d/beispiel_erweiterung.sss
+
+#erweiterung "dezimalvergleich".
+#erweiterung "namen".
+
+#import "std/kern.sss".
+
+## »namen«: Der Name einer Routine beginnt mit einem Großbuchstaben
+hälfte || (x | D64) -> D64
+{
+    ergo x * 0,5.
+}
+
+Ausführen || () -> G32
+{
+    ## »dezimalvergleich«: 0,1 + 0,2 ist nicht genau 0,3
+    zehntel | D64 = 0,1.
+    summe |= zehntel + 0,2.
+    wenn summe == 0,3 { #ausgabe »gleich« }
+    sonst { #ausgabe »nicht gleich« }
+
+    ## Ganze Zahlen darf man vergleichen
+    wenn 1 + 2 == 3 { #ausgabe hälfte(3,0) }
+    ergo 0.
+}

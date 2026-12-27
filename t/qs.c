@@ -21,7 +21,9 @@
 #include "spf/lexer.c"
 #include "spf/syntax.c"
 #include "spf/asb.c"
+#include "spf/asb_kinder.c"
 #include "spf/semantik.c"
+#include "spf/erweiterung.c"
 #include "spf/datentyp.c"
 #include "spf/symbol.c"
 #include "spf/zone.c"
@@ -84,6 +86,7 @@
 #include "lsp_prüfungen.c"
 #include "fuzz_prüfungen.c"
 #include "werkbank_prüfungen.c"
+#include "erweiterung_prüfungen.c"
 #include "inspektion_prüfungen.c"
 
 // Jeder Abschnitt baut seinen Prüfer selbst und zählt in `erg`
@@ -137,6 +140,7 @@ QS_ABSCHNITT(Parallel_Prüfer, parallel_prüfer, &k->schöpfer)
 QS_ABSCHNITT(LSP_Prüfer, lsp_prüfer, &k->schöpfer)
 QS_ABSCHNITT(Fuzz_Prüfer, fuzz_prüfer, &k->speicher, &k->bs)
 QS_ABSCHNITT(Werkbank_Prüfer, werkbank_prüfer, &k->bs)
+QS_ABSCHNITT(Erweiterung_Prüfer, erweiterung_prüfer, &k->bs)
 QS_ABSCHNITT(Inspektion_Prüfer, inspektion_prüfer, &k->schöpfer)
 
 typedef struct QS_abschnitt_t QS_abschnitt_t;
@@ -181,6 +185,7 @@ static const QS_abschnitt_t qs_abschnitte[] = {
     { "Language-Server (LSP) Prüfungen", qs_abschnitt_lsp_prüfer, false, QS_ANSPRUCH_NORMAL },
     { "Fuzzing & Robustheits-Prüfungen", qs_abschnitt_fuzz_prüfer, false, QS_ANSPRUCH_NORMAL },
     { "Werkbank", qs_abschnitt_werkbank_prüfer, false, QS_ANSPRUCH_NORMAL },
+    { "Erweiterungen", qs_abschnitt_erweiterung_prüfer, false, QS_ANSPRUCH_NORMAL },
     { "Inspektion", qs_abschnitt_inspektion_prüfer, false, QS_ANSPRUCH_NORMAL },
 };
 

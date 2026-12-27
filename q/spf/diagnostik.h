@@ -61,7 +61,9 @@
     X(SPF_FEHLER_KENNUNG_ARGUMENTZAHL,                           61, "Falsche Argumentzahl") \
     X(SPF_FEHLER_KENNUNG_NICHT_AUFRUFBAR,                        62, "Nicht aufrufbar") \
     X(SPF_FEHLER_KENNUNG_ZU_VIELE_ELEMENTE,                      63, "Zu viele Elemente") \
-    X(SPF_FEHLER_KENNUNG_KEIN_WERT,                              64, "Kein Wert")
+    X(SPF_FEHLER_KENNUNG_KEIN_WERT,                              64, "Kein Wert") \
+    X(SPF_FEHLER_KENNUNG_ERWEITERUNG,                            65, "Erweiterung fehlerhaft") \
+    X(SPF_FEHLER_KENNUNG_ERWEITERUNG_MELDUNG,                    66, "Meldung einer Erweiterung")
 enum
 {
 #define X(N, W, ...) N = W,

@@ -2,7 +2,7 @@
   "name": "sss-lsp",
   "displayName": "SSS Language Support (LSP)",
   "description": "Sprachunterstützung, Syntaxhervorhebung, Language-Server (sss --lsp) und Inspektor (sss inspizieren) für SSS",
-  "version": "0.4.0",
+  "version": "0.5.0",
   "publisher": "urquelle",
   "engines": {
     "vscode": "^1.85.0"
@@ -148,6 +148,15 @@
           "default": 0,
           "minimum": 0,
           "description": "Anzahl Arbeiter-Fäden für --threads (0 = Standard des Servers)."
+        },
+        "sss.erweiterungen": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "default": [],
+          "scope": "machine",
+          "description": "Weitere Ordner für Erweiterungen des Erstellers (--erweiterungen). Gilt nur in den Benutzereinstellungen: Ein Projekt kann keine Ordner mit nativem Code vorgeben."
         },
         "sss.lsp.trace.server": {
           "type": "string",

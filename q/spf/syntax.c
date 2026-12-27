@@ -4,6 +4,7 @@
 #include "bis/text.h"
 #include "spf/asb.h"
 #include "spf/bedingt.h"
+#include "spf/erweiterung.h"
 #include "spf/fehler.h"
 #include "spf/glied.h"
 #include "spf/lexer.h"
@@ -2052,6 +2053,31 @@ spf_syn_fremd_mitglied(
 static SYN_knoten_t* spf_syn_kompositum_ausdruck_einlesen(BIS_speicher_t* speicher, SPF_syntax_t* syntax);
 #include "spf/syntax_bedingt.c"
 
+// `#erweiterung "name".` am Anfang der Datei. Geladen hat sie schon der Lexer; hat er eine nicht bekommen, ist das
+// gemeldet und der Rest der Datei nicht zu verstehen
+static void
+spf_syn_kopf_einlesen(SPF_syntax_t* syntax)
+{
+    BIS_speicher_t* speicher = syntax->schöpfer->pspeicher;
+    while (spf_syn_ist_direktive(syntax, SCHLÜSSELWORT_ERWEITERUNG))
+    {
+        spf_syn_weiter(syntax, 2);
+        if (spf_syn_erwarte(speicher, syntax, SPF_GLIED_TEXT) != NULL)
+        {
+            spf_syn_erwarte(speicher, syntax, SPF_GLIED_PUNKT);
+        }
+        else if (spf_syn_passt(syntax, SPF_GLIED_BEZEICHNER))
+        {
+            spf_syn_passt(syntax, SPF_GLIED_PUNKT); // `#erweiterung name.`: eine Meldung genügt
+        }
+    }
+    if (spf_erweiterung_fehlt(syntax->schöpfer, syntax->quelle))
+    {
+        spf_diagnostik_meldungen_löschen(&syntax->diagnostik);
+        syntax->glied_index = bis_feld_anzahl(syntax->glieder) - 1;
+    }
+}
+
 SYN_asb_t*
 spf_syn_starten(SPF_syntax_t* syntax, g32 index)
 {
@@ -2083,6 +2109,10 @@ spf_syn_starten(SPF_syntax_t* syntax, g32 index)
 
     // Erst die ganze Datei einlesen, dann `#lade` ausführen; `#wenn` entscheidet erst die Auflösung
     BIS_Feld(SYN_knoten_t*) eingelesen = bis_feld_zgr(schöpfer->pspeicher, sizeof(SYN_knoten_t));
+    if (index <= 0)
+    {
+        spf_syn_kopf_einlesen(syntax);
+    }
     for (;;)
     {
         if (spf_syn_dateiende(syntax) || spf_schöpfer_ist_abgebrochen(schöpfer))
@@ -2748,6 +2778,19 @@ spf_syn_anweisung_einlesen_kern(BIS_speicher_t* speicher, SPF_syntax_t* syntax)
                 spf_syn_passt(syntax, SPF_GLIED_PUNKT);
                 anweisung = syn_anweisung_lade(speicher, knoten->spanne, knoten->ausdruck->text.wert);
             }
+        }
+
+        else if (spf_syn_ist_direktive(syntax, SCHLÜSSELWORT_ERWEITERUNG))
+        {
+            SPF_spanne_t spanne = spf_syn_glied(syntax, 0)->spanne;
+            spf_diagnostik_melden_fehler(speicher, &syntax->diagnostik,
+                spf_spanne_bereich(spanne, nächstes_glied->spanne), spf_fehler(speicher,
+                    bis_text("#erweiterung steht am Anfang der Datei, vor allem anderen."),
+                    SPF_FEHLER_KENNUNG_ERWEITERUNG));
+            spf_syn_weiter(syntax, 2);
+            spf_syn_passt(syntax, SPF_GLIED_TEXT);
+            spf_syn_passt(syntax, SPF_GLIED_PUNKT);
+            anweisung = syn_anweisung_ungültig(speicher, spanne);
         }
 
         else if (spf_syn_ist_direktive(syntax, SCHLÜSSELWORT_LOKAL))

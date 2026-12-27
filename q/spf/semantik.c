@@ -2344,6 +2344,8 @@ sem_globale_anweisungen_der_hauptmethode_zuordnen(BIS_speicher_t* speicher, SEM_
 
     SYN_knoten_t* block = syn_anweisung_block(speicher, spf_spanne_bereich(rumpf->spanne, rumpf->spanne), anweisungen);
     hauptmethode->deklaration->routine.ausdruck->ausdruck->routine.rumpf = block;
+    semantik->hauptblock = block;
+    semantik->hauptrumpf = rumpf;
 }
 
 void

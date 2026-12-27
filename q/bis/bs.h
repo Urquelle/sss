@@ -144,6 +144,9 @@ w32 bis_bs_programm_suchen(const char* name, char* ziel, g64 ziel_größe);
 // Verzeichnis des Benutzers für Dateien, die sich jederzeit neu erzeugen lassen; legt es an. `unwahr`, wenn es keins gibt.
 // Windows: %LOCALAPPDATA%/sss/zwischenspeicher, sonst $XDG_CACHE_HOME/sss oder ~/.cache/sss
 w32 bis_bs_zwischenspeicher_verzeichnis(char* ziel, g64 ziel_größe);
+// Ordner des Benutzers für Erweiterungen des Erstellers; legt ihn nicht an. `unwahr`, wenn es keinen gibt.
+// Windows: %LOCALAPPDATA%/sss/erweiterungen, sonst $XDG_DATA_HOME/sss/erweiterungen oder ~/.local/share/sss/erweiterungen
+w32 bis_bs_erweiterungen_verzeichnis(char* ziel, g64 ziel_größe);
 
 // Ruft `besuchen` für jeden Eintrag eines Verzeichnisses auf (ohne ».« und »..«); unwahr, wenn es
 // sich nicht lesen lässt. Verknüpfte Verzeichnisse werden ausgelassen, damit kein Kreis entsteht.
@@ -152,6 +155,9 @@ w32 bis_bs_verzeichnis_auflisten(const char* pfad, BIS_Verzeichnis_Besuch* besuc
 
 // Gemeinsame Bibliotheken (DLL bzw. .so); `pfad` ist UTF-8
 void* bis_bs_bibliothek_laden(const char* pfad);
+// Genau diese Datei. `pfad` ist vollständig; was sie selbst braucht, sucht Windows neben ihr und im System, aber weder
+// im Arbeitsverzeichnis noch über PATH
+void* bis_bs_bibliothek_laden_genau(const char* pfad);
 void* bis_bs_bibliothek_symbol(void* bibliothek, const char* name);
 void bis_bs_bibliothek_schließen(void* bibliothek);
 // Ausführbare Kopie von `code`; erst beschreibbar, dann nur noch les- und ausführbar

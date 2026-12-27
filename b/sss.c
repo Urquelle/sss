@@ -27,8 +27,10 @@
 #include "spf/glied.c"
 #include "spf/lexer.c"
 #include "spf/asb.c"
+#include "spf/asb_kinder.c"
 #include "spf/syntax.c"
 #include "spf/semantik.c"
+#include "spf/erweiterung.c"
 #include "spf/ir.c"
 #include "spf/opt.c"
 #include "spf/hlsl.c"
@@ -92,6 +94,10 @@ sss_hilfe_ausgeben(void)
         "      --asb             Abstrakten Syntaxbaum (ASB) ausgeben\n"
         "      --check           Nur prüfen (Lexer, Parser, Semantik, Comptime, IR-Verifier)\n"
         "      --ohne-fremd      Nie fremden Code ausführen (»--check« tut das ohnehin nicht)\n"
+        "      --erweiterungen <Ordner>\n"
+        "                        Dort zuerst nach den Erweiterungen aus »#erweiterung« suchen; mehrfach möglich\n"
+        "      --ohne-erweiterungen\n"
+        "                        Keine Erweiterung laden; eine Datei, die eine braucht, ist dann ein Fehler\n"
         "      --ohne-sw         Keine Selbstwahrnehmung zur Laufzeit (»Selbst/Info« nur noch in »#!«)\n"
         "      --ohne-jit        Die VM nur interpretieren lassen (ohne Maschinencode für häufige Routinen)\n"
         "      --datenrennen     Die VM sucht Datenrennen zwischen Fäden und meldet beide Stellen (viel langsamer);\n"
@@ -280,29 +286,44 @@ sss_cli_ereignis_protokoll(
     return SPF_EREIGNIS_ANTWORT_WEITER;
 }
 
-// Sammelt jedes »--programmparameter Datei:Name=Wert« und entfernt es aus `argv`: der allgemeine Leser der
-// Kommandozeile behält je Schalter nur einen Wert. Liefert -1 nach einem Fehler (gemeldet)
+// Entnimmt `argv` jedes Vorkommen eines Schalters mit Wert (»--name wert« oder »--name=wert«) und liefert die Werte:
+// Der allgemeine Leser der Kommandozeile behält je Schalter nur einen
 static g32
-sss_programmparameter_lesen(
-    BIS_speicher_t* speicher, int* argc, char* argv[], int* eigene, SPF_programmparameter_angabe_t** erg)
+sss_schalter_entnehmen(
+    BIS_speicher_t* speicher, const char* schalter, int* argc, char* argv[], int* eigene, char*** werte)
 {
-    static const char SCHALTER[] = "--programmparameter";
-    *erg = speicher->Anfordern(speicher, (g64)(*argc + 1) * (g64)sizeof(SPF_programmparameter_angabe_t));
+    *werte = speicher->Anfordern(speicher, (g64)(*argc + 1) * (g64)sizeof(char*));
     g32 anzahl = 0;
     int ziel = 1;
     int grenze = *eigene;
+    size_t länge = strlen(schalter);
     for (int i = 1; i < *argc; ++i)
     {
-        size_t länge = sizeof(SCHALTER) - 1;
-        w32 ist_schalter = i < grenze && strncmp(argv[i], SCHALTER, länge) == 0
+        w32 ist_schalter = i < grenze && strncmp(argv[i], schalter, länge) == 0
             && (argv[i][länge] == '\0' || argv[i][länge] == '=');
         if (!ist_schalter)
         {
             argv[ziel++] = argv[i];
             continue;
         }
-        *eigene -= argv[i][länge] == '=' ? 1 : 2;
-        char* angabe = argv[i][länge] == '=' ? argv[i] + länge + 1 : i + 1 < grenze ? argv[++i] : "";
+        *eigene -= argv[i][länge] == '=' || i + 1 >= grenze ? 1 : 2;
+        (*werte)[anzahl++] = argv[i][länge] == '=' ? argv[i] + länge + 1 : i + 1 < grenze ? argv[++i] : "";
+    }
+    *argc = ziel;
+    return anzahl;
+}
+
+// Jedes »--programmparameter Datei:Name=Wert«. Liefert -1 nach einem Fehler (gemeldet)
+static g32
+sss_programmparameter_lesen(
+    BIS_speicher_t* speicher, int* argc, char* argv[], int* eigene, SPF_programmparameter_angabe_t** erg)
+{
+    char** angaben = NULL;
+    g32 anzahl = sss_schalter_entnehmen(speicher, "--programmparameter", argc, argv, eigene, &angaben);
+    *erg = speicher->Anfordern(speicher, (g64)(anzahl + 1) * (g64)sizeof(SPF_programmparameter_angabe_t));
+    for (g32 i = 0; i < anzahl; ++i)
+    {
+        char* angabe = angaben[i];
         // Der Pfad darf ein Laufwerk nennen (C:/…), der Wert beliebige Zeichen: es zählt der letzte ':' vor dem '='
         char* gleich = strchr(angabe, '=');
         char* trenner = NULL;
@@ -317,15 +338,13 @@ sss_programmparameter_lesen(
         }
         *trenner = '\0';
         *gleich = '\0';
-        SPF_programmparameter_angabe_t neu = {
+        (*erg)[i] = (SPF_programmparameter_angabe_t){
             .datei = bis_text(angabe),
             .arbeitspfad = bis_text(angabe),
             .name = bis_text(trenner + 1),
             .wert = bis_text(gleich + 1),
         };
-        (*erg)[anzahl++] = neu;
     }
-    *argc = ziel;
     return anzahl;
 }
 
@@ -352,6 +371,7 @@ main(int argc, char* argv[])
     dst_kmd_marke(&kmd, "asb");
     dst_kmd_marke(&kmd, "check");
     dst_kmd_marke(&kmd, "ohne-fremd");
+    dst_kmd_marke(&kmd, "ohne-erweiterungen");
     dst_kmd_marke(&kmd, "ohne-sw");
     dst_kmd_marke(&kmd, "ohne-jit");
     dst_kmd_marke(&kmd, "datenrennen");
@@ -396,6 +416,9 @@ main(int argc, char* argv[])
         bis_speicher_arena_zerstören(&pspeicher);
         return 1;
     }
+    char** erweiterungsordner = NULL;
+    g32 erweiterungsordner_anzahl =
+        sss_schalter_entnehmen(&pspeicher, "--erweiterungen", &argc, argv, &eigene, &erweiterungsordner);
     dst_kmd_einlesen(&kmd, eigene, argv);
 
     g32 fäden = 1;
@@ -444,6 +467,22 @@ main(int argc, char* argv[])
     }
 
     int rückgabe_code = 0;
+    // Im Browser bleibt es NULL: dort lässt sich keine Bibliothek laden
+    SPF_erweiterungen_t* erweiterungen = NULL;
+#if !defined(__wasm__)
+    erweiterungen = spf_erweiterungen_erstellen(&pspeicher);
+    spf_erweiterungen_init(erweiterungen, bs);
+    erweiterungen->abgeschaltet = dst_kmd_gesetzt(&kmd, "ohne-erweiterungen");
+#endif
+    for (g32 i = 0; erweiterungen != NULL && i < erweiterungsordner_anzahl; ++i)
+    {
+        spf_erweiterungen_ordner_hinzufügen(erweiterungen, bis_text(erweiterungsordner[i]));
+    }
+    if (erweiterungen != NULL)
+    {
+        spf_erweiterungen_standardordner_hinzufügen(erweiterungen);
+    }
+    schöpfer.erweiterungen = erweiterungen;
     // Erlaubnis für fremden Code; bleibt bei »--check« und »--ohne-fremd« NULL
     SPF_fremd_t* fremd_erlaubnis = NULL;
     SPF_werkbank_dienst_t* werkbank = NULL;
@@ -511,6 +550,7 @@ main(int argc, char* argv[])
     {
         SPF_lsp_server_t* lsp = spf_lsp_server_erstellen(&pspeicher);
         spf_lsp_server_init(lsp, bs, fäden);
+        lsp->erweiterungen = erweiterungen;
         rückgabe_code = spf_lsp_stdio_schleife(lsp, stdin, stdout);
         spf_lsp_server_zerstören(lsp);
         goto aufräumen;
@@ -522,6 +562,7 @@ main(int argc, char* argv[])
             .programm = dst_kmd_freie_werte_anzahl(&kmd) > 1 ? dst_kmd_freier_wert(&kmd, 1) : NULL,
             .ohne_fremd = dst_kmd_gesetzt(&kmd, "ohne-fremd"),
             .sicherheits_modus = schöpfer.sicherheits_modus,
+            .erweiterungen = erweiterungen,
         };
         rückgabe_code = spf_inspektor_stdio(bs, &vorgabe);
         goto aufräumen;
@@ -531,6 +572,7 @@ main(int argc, char* argv[])
     {
         SPF_repl_t* repl = spf_repl_erstellen(&pspeicher);
         spf_repl_init(&pspeicher, &fspeicher, bs, repl);
+        repl->erweiterungen = erweiterungen;
         if (!dst_kmd_gesetzt(&kmd, "ohne-fremd"))
         {
             fremd_erlaubnis = spf_fremd_erstellen(&pspeicher);
@@ -705,6 +747,7 @@ main(int argc, char* argv[])
 
         werkbank = spf_werkbank_dienst_erstellen(schöpfer.pspeicher);
         spf_werkbank_dienst_init(schöpfer.pspeicher, werkbank, bs, stdout, stderr);
+        werkbank->erweiterungen = erweiterungen;
 
         // Die Standardwerkbank: der Lauf der Kommandozeile
         SPF_bau_einstellungen_t einstellungen = {
@@ -805,6 +848,7 @@ main(int argc, char* argv[])
 aufräumen:
     spf_werkbank_dienst_freigeben(werkbank);
     spf_fremd_freigeben(fremd_erlaubnis);
+    spf_erweiterungen_freigeben(erweiterungen);
     if (pool != NULL)
     {
         bis_pool_zerstören(pool);

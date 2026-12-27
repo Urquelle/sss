@@ -2,6 +2,7 @@
 
 #include "spf/comptime.h"
 #include "spf/diagnostik.h"
+#include "spf/erweiterung.h"
 #include "spf/ir.h"
 #include "spf/lexer.h"
 #include "spf/modul.h"
@@ -83,6 +84,7 @@ repl_untersuchen(SPF_repl_t* repl, BIS_text_t eingabe)
 
     BIS_speicher_marke_t marke = bis_speicher_marke(repl->fspeicher);
     SPF_schöpfer_t schöpfer = spf_schöpfer(repl->fspeicher, repl->fspeicher, repl->bs);
+    schöpfer.erweiterungen = repl->erweiterungen;
     SPF_lexer_t* lexer = spf_lexer(repl->fspeicher, bis_text("<repl>"), eingabe);
     BIS_Feld(SPF_glied_t*) glieder = spf_lexer_starten(&schöpfer, lexer, 0);
 
@@ -524,6 +526,7 @@ repl_eingabe_ausführen(
     {
         sem = repl_semantik_neu(&programm);
         sem_starten(schöpfer, sem, true);
+        spf_erweiterungen_ausführen(schöpfer, sem);
         spf_diagnostik_übernehmen(sp, gesamt_diag, sem->diagnostik);
     }
 

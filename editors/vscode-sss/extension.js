@@ -45,6 +45,17 @@ function findeSssBinary() {
 }
 
 /**
+ * Ordner für Erweiterungen des Erstellers als Argumente; das Projekt kann sie nicht vorgeben (scope "machine").
+ * @returns {string[]}
+ */
+function erweiterungsArgumente() {
+    const ordner = vscode.workspace.getConfiguration('sss').get('erweiterungen', []);
+    return (Array.isArray(ordner) ? ordner : [])
+        .filter((o) => typeof o === 'string' && o.trim() !== '')
+        .flatMap((o) => ['--erweiterungen', o.trim()]);
+}
+
+/**
  * Startet den SSS-Language-Server über stdio.
  * @param {vscode.ExtensionContext} context
  */
@@ -53,7 +64,7 @@ async function starteClient(context) {
     const cfg = vscode.workspace.getConfiguration('sss.lsp');
     const threads = cfg.get('threads', 0);
 
-    const args = ['--lsp'];
+    const args = ['--lsp', ...erweiterungsArgumente()];
     if (typeof threads === 'number' && threads > 0) {
         args.push('--threads', String(threads));
     }
@@ -115,7 +126,7 @@ const inspektorStart = {
     createDebugAdapterDescriptor(sitzung) {
         const ordner = sitzung.workspaceFolder ? sitzung.workspaceFolder.uri.fsPath : undefined;
         const cwd = sitzung.configuration.cwd || ordner || path.dirname(sitzung.configuration.program);
-        return new vscode.DebugAdapterExecutable(findeSssBinary(), ['inspizieren'], { cwd });
+        return new vscode.DebugAdapterExecutable(findeSssBinary(), ['inspizieren', ...erweiterungsArgumente()], { cwd });
     },
 };
 

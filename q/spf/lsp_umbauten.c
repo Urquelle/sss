@@ -1014,6 +1014,7 @@ umbau_parsen(UMBAU_t* u, BIS_text_t inhalt)
 {
     SPF_schöpfer_t* schöpfer = u->speicher->Anfordern(u->speicher, (g64)sizeof(SPF_schöpfer_t));
     *schöpfer = spf_schöpfer(u->speicher, u->speicher, u->server->bs);
+    schöpfer->erweiterungen = u->server->erweiterungen;
     spf_schöpfer_datei_leser_setzen(schöpfer, lsp_overlay_datei_lesen, u->server);
     SPF_lexer_t* lexer = spf_lexer(u->speicher, u->dok->quelle->name, inhalt);
     BIS_Feld(SPF_glied_t*) glieder = spf_lexer_starten(schöpfer, lexer, 0);

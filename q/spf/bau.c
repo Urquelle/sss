@@ -5,6 +5,7 @@
 #include "spf/bedingt.h"
 #include "spf/c_dekl.h"
 #include "spf/comptime.h"
+#include "spf/erweiterung.h"
 #include "spf/lexer.h"
 #include "spf/opt.h"
 #include "spf/semantik.h"
@@ -452,6 +453,7 @@ spf_bau_übersetzen_quellen(
     {
         e->SemantikFertig(e->melden_kontext, semantik, asb);
     }
+    spf_erweiterungen_ausführen(schöpfer, semantik);
     spf_diagnostik_übernehmen(schöpfer->pspeicher, diag, semantik->diagnostik);
 
     if (spf_diagnostik_hat_abbruchgrund(*diag))
